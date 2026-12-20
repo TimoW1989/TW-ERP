@@ -1,0 +1,71 @@
+name: CI
+
+# Bei jedem Push und Pull Request: .NET-Prüfstufen und Web-Prüfstufen getrennt.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  dotnet:
+    name: .NET (Format, Build, Tests, Schwachstellen)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore TwErp.slnx
+
+      - name: Format-Check
+        run: dotnet format TwErp.slnx --verify-no-changes --no-restore
+
+      - name: Build (Release, Warnungen sind Fehler)
+        run: dotnet build TwErp.slnx -c Release --no-restore
+
+      - name: Tests mit Coverage
+        run: dotnet test TwErp.slnx -c Release --no-build --collect:"XPlat Code Coverage" --results-directory TestResults
+
+      - name: Coverage hochladen
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-dotnet
+          path: TestResults/**/coverage.cobertura.xml
+          if-no-files-found: ignore
+
+      - name: Schwachstellencheck (NuGet, transitiv)
+        shell: pwsh
+        run: ./tools-dotnet/check-vulnerable.ps1
+
+  web:
+    name: Web (Typen, Lint, Kontrast, Unit-Tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run contrast
+      - run: npm test

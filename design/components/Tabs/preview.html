@@ -1,0 +1,19 @@
+<!-- @dsCard group="Rahmen" height=100 -->
+<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><title>Tabs – Vorschau</title></head>
+<body>
+<div id="root" class="tw-pad"></div>
+<script>
+  var T = window.TwErp, h = React.createElement;
+  function Demo() {
+    var s = React.useState('ops');
+    var text = { head: 'Kopfdaten des Angebots', ops: 'Fünf Arbeitsgänge von Laser bis Pulvern', mat: 'Werkstoff, Abmessungen, Verschnitt', docs: 'Zeichnung 4711-02 Rev. C, STEP, Prüfplan' };
+    return h('div', { style: { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 'var(--radius-sm)' } },
+      h(T.Tabs, { label: 'Abschnitte', selected: s[0], onSelect: s[1], items: [{ id: 'head', label: 'Kopf' }, { id: 'ops', label: 'Arbeitsgänge', count: 5 }, { id: 'mat', label: 'Material' }, { id: 'docs', label: 'Dokumente', count: 3 }] }),
+      h('div', { style: { padding: '12px 16px', color: 'var(--ink-muted)' } }, text[s[0]]));
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(h(Demo));
+</script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{json,props,csproj,slnx,yml,ts,tsx,css,html,md}]
+indent_size = 2
+
+# Windows PowerShell 5.1 liest Skripte ohne BOM als ANSI; Umlaute brauchen die BOM.
+[*.ps1]
+charset = utf-8-bom
+
+[*.cs]
+csharp_style_namespace_declarations = file_scoped:warning
+dotnet_style_qualification_for_field = false
+
+# EF-Core-Migrationen erzeugt `dotnet ef migrations add`; Analyzer und Codestil gelten dort nicht.
+[**/Migrations/*.cs]
+generated_code = true

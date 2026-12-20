@@ -1,0 +1,20 @@
+<!-- @dsCard group="Status" height=200 -->
+<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><title>MessageStrip – Vorschau</title></head>
+<body>
+<div id="root" class="tw-pad tw-stack"></div>
+<script>
+  var T = window.TwErp, h = React.createElement;
+  function Demo() {
+    var M = T.MessageStrip;
+    return h(React.Fragment, null,
+      h(M, { tone: 'information', title: 'Technologie-Version 3.' }, 'Aktuell ist Version 4. Neu kalkulieren übernimmt die neuen Schnittwerte.'),
+      h(M, { tone: 'positive', closable: true }, 'Charge 24-77812 gescannt. Zeugnis 3.1 liegt vor.'),
+      h(M, { tone: 'warning', title: 'Material fehlt.' }, 'S355 8 mm ist erst am 23.12.2026 verfügbar.'),
+      h(M, { tone: 'negative', title: 'Qualifikation abgelaufen.' }, 'Schweißer 1042 darf WPS 135-P-BW nicht schweißen (ISO 9606-1 bis 30.11.2026).'));
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(h(Demo));
+</script>
+</body>
+</html>

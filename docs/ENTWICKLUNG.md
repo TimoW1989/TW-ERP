@@ -1,0 +1,181 @@
+# Entwicklung (.NET-Seite)
+
+Kurzanleitung für Bauen, Starten und die Prüfstufen des Backends. Die Weboberfläche
+und ihre Prüfungen beschreibt [TESTSTRATEGIE.md](TESTSTRATEGIE.md).
+
+## Voraussetzungen
+
+- .NET SDK 10.0.405 oder neueres Feature-Band (siehe `global.json`), installiert z. B. mit
+  `winget install --id Microsoft.DotNet.SDK.10 --exact`.
+- PostgreSQL 18 als Windows-Dienst auf Port 5432 (Einrichtung siehe [Datenbank](#datenbank)).
+- Node.js 24 für Oberfläche und Web-Prüfungen (siehe [TESTSTRATEGIE.md](TESTSTRATEGIE.md)).
+- Lokale Werkzeuge (Stryker, dotnet-ef) einmalig: `dotnet tool restore`
+- PowerShell-Skripte unter Windows mit `powershell -ExecutionPolicy Bypass -File …` aufrufen,
+  falls die Ausführungsrichtlinie Skripte sperrt.
+
+## Bauen und Starten
+
+```powershell
+dotnet build TwErp.slnx                       # Debug
+dotnet build TwErp.slnx -c Release            # wie CI, Warnungen sind Fehler
+dotnet run --project src/Host/TwErp.Host      # http://localhost:5080
+```
+
+## Prüfstufen
+
+| Stufe | Befehl |
+|---|---|
+| Format/Codestil | `dotnet format TwErp.slnx --verify-no-changes` |
+| Analyse (Analyzer `latest-recommended`, Codestil im Build) | `dotnet build TwErp.slnx -c Release` (muss ohne Warnung bauen) |
+| Unit- und Eigenschaftstests (xUnit, FsCheck) | `dotnet test tests/TwErp.Kalkulation.Tests` |
+| Architekturtests (Modulgrenzen) | `dotnet test tests/TwErp.ArchitectureTests` |
+| Integrationstests (Host im Speicher, HTTP, ohne Datenbank) | `dotnet test tests/TwErp.Host.Tests` |
+| Datenbanktests (echte PostgreSQL, überspringen sich ohne Verbindung) | `dotnet test tests/TwErp.Datenbank.Tests` |
+| Alle Tests | `dotnet test TwErp.slnx` |
+| Coverage (lokal, ohne Schwellen) | `dotnet test TwErp.slnx --collect:"XPlat Code Coverage" --results-directory TestResults` → `TestResults/*/coverage.cobertura.xml` |
+| Mutationstests (Stryker.NET, Kalkulation) | `cd tests/TwErp.Kalkulation.Tests; dotnet stryker` → `StrykerOutput/*/reports/mutation-report.html` |
+| Schwachstellen (NuGet, transitiv) | `powershell -ExecutionPolicy Bypass -File tools-dotnet/check-vulnerable.ps1` (Exit 1 bei Funden) |
+| Freigabe (Format, Release-Build, Tests, Schwachstellen, Start-Rauchtest) | `powershell -ExecutionPolicy Bypass -File tools-dotnet/freigabe.ps1` |
+
+Abgeschwächte Analyzer-Regeln stehen mit Begründung in den `.editorconfig`-Dateien
+(`tests/.editorconfig`: CA1707 für Testnamen mit Unterstrichen).
+
+Die Freigabe startet den Host aus `bin/Release` auf Port 5099 (Parameter `-Port`), fragt
+`/health` und `/api/system` ab und beendet ihn wieder. Exit 0 nur, wenn alle Stufen grün sind.
+
+## Datenbank
+
+PostgreSQL 18, eine Datenbank `twerp`, je Modul ein Schema: `kern` (Mandantenstamm `kern.mandant`),
+`kalkulation` (gespeicherte Kalkulationen `kalkulation.kalkulation`, `.arbeitsgang`, `.fremdleistung`).
+Jedes Schema hat seine eigene Migrationshistorie (`<schema>.__ef_migrations_history`) und seinen
+eigenen DbContext; Module sehen keine fremden Schemas. Namen sind snake_case. Jede Abfrage auf
+mandanteneigene Tabellen ist automatisch nach dem Mandanten gefiltert.
+
+**Ohne Verbindungszeichenfolge** startet der Host trotzdem: Rechen-Endpunkte (`/berechnen`,
+`/staffel`, `/beispiel`, …) arbeiten, Persistenz-Endpunkte antworten 503 mit ProblemDetails.
+So laufen CI und die Web-E2E-Tests ohne Datenbank.
+
+### Einrichtung (einmalig)
+
+Rolle und Datenbank als Superuser `postgres` anlegen; das Passwort fragt `psql` ab (`\password`),
+es steht so in keinem Befehlsverlauf:
+
+```powershell
+& 'C:\Program Files\PostgreSQL\18\bin\psql.exe' -U postgres -c "CREATE ROLE twerp LOGIN" -c "CREATE DATABASE twerp OWNER twerp"
+& 'C:\Program Files\PostgreSQL\18\bin\psql.exe' -U postgres -c "\password twerp"
+```
+
+Die Rolle braucht kein `CREATEDB`: die Datenbanktests arbeiten mit Schemapräfix in `twerp` (s. u.).
+
+Verbindungszeichenfolge als User Secret des Hosts setzen, Passwort verdeckt eingeben:
+
+```powershell
+$pw = Read-Host 'Passwort für twerp' -AsSecureString
+$klar = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($pw))
+dotnet user-secrets set 'ConnectionStrings:TwErp' "Host=localhost;Port=5432;Database=twerp;Username=twerp;Password=$klar" --project src/Host/TwErp.Host
+Remove-Variable klar, pw
+```
+
+Nicht `dotnet user-secrets list` ausführen (zeigt das Passwort). User Secrets gelten nur in
+`Development`; in Produktion kommt die Verbindung aus der Umgebung (`ConnectionStrings__TwErp`).
+
+### Konfiguration
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `ConnectionStrings:TwErp` | – | Verbindung; fehlt sie, antworten Persistenz-Endpunkte 503 |
+| `Datenbank:MigrationBeimStart` | `true` nur in Development | Host wendet ausstehende Migrationen beim Start an (kern zuerst, dann Module) |
+| `Datenbank:DemoBeimStart` | wie `MigrationBeimStart` | Demomandant 900 „Demo Lohnfertigung GmbH“ samt Beispielkalkulation anlegen (idempotent) |
+| `Datenbank:SchemaPraefix` | leer | Präfix vor jedem Schema, nur für Tests (`t_1a2b3c4d_kern`) |
+
+Der Mandant kommt vorerst aus dem Header `X-Mandant` (Standard `900`); unbekannte Mandanten → 404,
+ungültige Nummern → 400.
+
+### Migrationen
+
+Je DbContext ein eigenes Projekt und Verzeichnis. Neue Migration nach Modelländerung:
+
+```powershell
+dotnet tool restore
+# Kern (Schema kern)
+dotnet ef migrations add <Name> --project src/Kernel/TwErp.Kernel.Data --startup-project src/Kernel/TwErp.Kernel.Data --context KernDbContext --output-dir Kern/Migrations
+# Kalkulation (Schema kalkulation)
+dotnet ef migrations add <Name> --project src/Modules/Kalkulation/TwErp.Kalkulation --startup-project src/Modules/Kalkulation/TwErp.Kalkulation --context KalkulationDbContext --output-dir Persistenz/Migrations
+```
+
+`migrations add` braucht keine Datenbank. Der Architekturtest `Migrationen_passen_zum_Modell`
+schlägt fehl, wenn eine Modelländerung ohne Migration eingecheckt wird. Migrationsdateien gelten
+als generierter Code (`.editorconfig`, `[**/Migrations/*.cs]`).
+
+### Migration-Bundles (Auslieferung)
+
+Für Installation und Update werden die Migrationen als eigenständige Programme ausgeliefert
+(ein Bundle je Schema, Reihenfolge kern → Module):
+
+```powershell
+dotnet ef migrations bundle --project src/Kernel/TwErp.Kernel.Data --startup-project src/Kernel/TwErp.Kernel.Data --context KernDbContext -o artifacts/migrationen/kern.exe --force
+dotnet ef migrations bundle --project src/Modules/Kalkulation/TwErp.Kalkulation --startup-project src/Modules/Kalkulation/TwErp.Kalkulation --context KalkulationDbContext -o artifacts/migrationen/kalkulation.exe --force
+# für einen Zielrechner ohne .NET zusätzlich: --self-contained -r win-x64
+```
+
+Ausführen: die Bundles lesen die Verbindung aus `ConnectionStrings__TwErp` (nicht `--connection`
+verwenden, sonst steht das Passwort im Befehlsverlauf):
+
+```powershell
+$env:ConnectionStrings__TwErp = '<aus dem Tresor bzw. per Read-Host wie oben>'
+.\artifacts\migrationen\kern.exe; .\artifacts\migrationen\kalkulation.exe
+Remove-Item Env:ConnectionStrings__TwErp
+```
+
+In Produktion `Datenbank:MigrationBeimStart` aus lassen und die Bundles vor dem Start des Hosts ausführen.
+
+### Demomandant zurücksetzen
+
+`POST /api/system/demo/zuruecksetzen` (Mandant aus `X-Mandant`, Standard 900) löscht alle Daten des
+Mandanten in allen Modulen und legt die Demodaten neu an. Für Mandanten ohne Demokennzeichen → 403.
+
+```powershell
+Invoke-RestMethod -Method Post http://localhost:5080/api/system/demo/zuruecksetzen
+```
+
+### API gespeicherte Kalkulationen
+
+| Methode | Pfad | Antwort |
+|---|---|---|
+| GET | `/api/kalkulation` | Liste des Mandanten |
+| GET | `/api/kalkulation/{id}` | Auftrag + berechnetes Ergebnis, `version` |
+| POST | `/api/kalkulation` | Body `Kalkulationsauftrag` → 201; nicht rechenbar → 400 |
+| PUT | `/api/kalkulation/{id}` | Body `{ version, auftrag }` → 200; veraltete Version → 409 |
+| DELETE | `/api/kalkulation/{id}?version=n` | 204; `version` optional, veraltet → 409 |
+
+### Datenbanktests
+
+`tests/TwErp.Datenbank.Tests` startet den Host gegen die lokale Datenbank. Verbindung: Umgebungsvariable
+`TWERP_TEST_DB` oder das User Secret des Hosts. Fehlt beides (CI), werden die Tests übersprungen.
+Da die Rolle `twerp` keine Datenbanken anlegen darf, isoliert jeder Testlauf seine Daten über ein
+Schemapräfix (`t_<8 hex>_kern`, `t_<8 hex>_kalkulation`) und löscht diese Schemas danach. Nach einem
+abgebrochenen Lauf übrig gebliebene Schemas: `select nspname from pg_namespace where nspname ~ '^t_[0-9a-f]{8}_'`.
+
+## CI
+
+- `.github/workflows/ci.yml` bei Push und Pull Request: Job `dotnet` (Restore, Format, Build,
+  Tests mit Coverage-Artefakt, Schwachstellen) und Job `web` (Typen, Lint, Kontrast, Unit-Tests).
+- `.github/workflows/e2e.yml` nachts und manuell: Playwright gegen den echten Host.
+
+## Git-Hook vor dem Push
+
+`.githooks/pre-push` baut und testet die Solution und bricht den Push bei Fehlern ab.
+Aktivieren, einmal je Klon: `git config core.hooksPath .githooks`
+
+## Stand (20.12.2026)
+
+Fertig und lokal grün: Analyzer/Format, .NET-Tests (Architektur, Kalkulation inkl. FsCheck-Eigenschaften,
+Integration ohne Datenbank, Datenbanktests gegen PostgreSQL), Coverage, Stryker (Basiswert 56 %),
+Schwachstellencheck, Freigabe-Skript, CI-Workflows, pre-push-Hook, Persistenz (Schemas kern und
+kalkulation, Migrationen, Bundles, Demomandant).
+
+Offen:
+- CI noch nie auf GitHub gelaufen (kein Commit/Push bisher); Datenbanktests laufen dort mangels Verbindung nicht (übersprungen).
+- Beim ersten `git add`: `git update-index --chmod=+x .githooks/pre-push` (Windows setzt das Ausführungsbit nicht).
+- Mutationsscore anheben: überlebende Mutanten v. a. in Rechenweg-Texten und `KalkulationModule` (nur über Host-Tests abgedeckt).
+- Mandant kommt vorerst aus `X-Mandant`; mit der Anmeldung aus dem Benutzerkontext.

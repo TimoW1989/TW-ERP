@@ -1,0 +1,254 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using TwErp.Kalkulation.Demo;
+using TwErp.Kalkulation.Domain;
+using TwErp.Kernel.Data;
+using TwErp.Kernel.Data.Kern;
+using TwErp.Kernel.Persistenz;
+
+namespace TwErp.Datenbank.Tests;
+
+/// <summary>
+/// Persistenz gegen die echte PostgreSQL-Datenbank, über die HTTP-Schnittstelle des Hosts.
+/// Alle Tests einer Klasse laufen nacheinander; die Fixture teilt Host und Schemas.
+/// </summary>
+public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<DatenbankFixture>
+{
+    private static readonly string Beispiel = Beispielkalkulation.Konsole().Bezeichnung;
+
+    private static async Task<JsonElement> Json(HttpResponseMessage antwort)
+    {
+        await using var strom = await antwort.Content.ReadAsStreamAsync();
+        using var dokument = await JsonDocument.ParseAsync(strom);
+        return dokument.RootElement.Clone();
+    }
+
+    private static Uri U(string pfad) => new(pfad, UriKind.Relative);
+
+    private static async Task<JsonElement> Anlegen(HttpClient client, Kalkulationsauftrag auftrag)
+    {
+        using var antwort = await client.PostAsJsonAsync(U("/api/kalkulation"), auftrag);
+        Assert.Equal(HttpStatusCode.Created, antwort.StatusCode);
+        return await Json(antwort);
+    }
+
+    private async Task MandantAnlegen(string nummer, bool demo = false)
+    {
+        await using var scope = db.Factory.Services.CreateAsyncScope();
+        var kern = scope.ServiceProvider.GetRequiredService<KernDbContext>();
+        if (await kern.Mandanten.FindAsync(nummer) is null)
+        {
+            kern.Mandanten.Add(new MandantEintrag { Nummer = nummer, Name = $"Testmandant {nummer}", IstDemo = demo });
+            await kern.SaveChangesAsync();
+        }
+    }
+
+    [DatenbankFact]
+    public async Task Migrationen_sind_in_beiden_Schemas_angewendet()
+    {
+        await using var scope = db.Factory.Services.CreateAsyncScope();
+        var datenbanken = scope.ServiceProvider.GetServices<IModulDatenbank>().ToList();
+
+        Assert.Equal([db.Praefix + "kern", db.Praefix + "kalkulation"], datenbanken.Select(d => d.Schema));
+        foreach (var datenbank in datenbanken)
+        {
+            Assert.Empty(await datenbank.AusstehendeMigrationenAsync());
+        }
+        Assert.Equal(1, await db.ZaehleAsync("select count(*) from \"{p}kern\".__ef_migrations_history"));
+        Assert.Equal(1, await db.ZaehleAsync("select count(*) from \"{p}kalkulation\".__ef_migrations_history"));
+        Assert.Equal(3, await db.ZaehleAsync("select count(*) from information_schema.tables where table_schema = '{p}kalkulation' and table_name in ('kalkulation', 'arbeitsgang', 'fremdleistung')"));
+    }
+
+    [DatenbankFact]
+    public async Task Seeder_ist_idempotent()
+    {
+        await db.Factory.Services.BereiteDatenbankVorAsync();
+        await db.Factory.Services.BereiteDatenbankVorAsync();
+
+        Assert.Equal(1, await db.ZaehleAsync("select count(*) from \"{p}kern\".mandant where nummer = '900' and ist_demo"));
+        Assert.Equal(1, await db.ZaehleAsync($"select count(*) from \"{{p}}kalkulation\".kalkulation where mandant_nummer = '900' and bezeichnung = '{Beispiel}'"));
+        Assert.Equal(4, await db.ZaehleAsync($"select count(*) from \"{{p}}kalkulation\".arbeitsgang a join \"{{p}}kalkulation\".kalkulation k on k.id = a.kalkulation_id where k.mandant_nummer = '900' and k.bezeichnung = '{Beispiel}'"));
+    }
+
+    [DatenbankFact]
+    public async Task Demo_Kalkulation_ist_sichtbar_und_rechnet_den_Referenzpreis()
+    {
+        using var client = db.Client();
+
+        using var liste = await client.GetAsync(U("/api/kalkulation"));
+        Assert.Equal(HttpStatusCode.OK, liste.StatusCode);
+        var demo = (await Json(liste)).EnumerateArray().Single(k => k.GetProperty("bezeichnung").GetString() == Beispiel);
+
+        using var antwort = await client.GetAsync(U($"/api/kalkulation/{demo.GetProperty("id").GetGuid()}"));
+        Assert.Equal(HttpStatusCode.OK, antwort.StatusCode);
+        var detail = await Json(antwort);
+        Assert.Equal("900", detail.GetProperty("mandant").GetString());
+        Assert.Equal(25.03m, detail.GetProperty("ergebnis").GetProperty("verkaufspreisJeStueck").GetDecimal());
+        Assert.Equal(4, detail.GetProperty("auftrag").GetProperty("arbeitsgaenge").GetArrayLength());
+        Assert.Equal("S235JR 3 mm, 0,59 kg inkl. Verschnitt", detail.GetProperty("auftrag").GetProperty("materialHinweis").GetString());
+    }
+
+    [DatenbankFact]
+    public async Task Anlegen_lesen_aendern_loeschen()
+    {
+        using var client = db.Client("900");
+        var auftrag = Beispielkalkulation.Konsole(100) with { Bezeichnung = "CRUD-Test Konsole" };
+
+        var angelegt = await Anlegen(client, auftrag);
+        var id = angelegt.GetProperty("id").GetGuid();
+        Assert.Equal(1, angelegt.GetProperty("version").GetInt32());
+
+        using (var gelesen = await client.GetAsync(U($"/api/kalkulation/{id}")))
+        {
+            var detail = await Json(gelesen);
+            Assert.Equal(100, detail.GetProperty("auftrag").GetProperty("losgroesse").GetInt32());
+            Assert.Equal(
+                ["0010", "0020", "0030", "0040"],
+                detail.GetProperty("auftrag").GetProperty("arbeitsgaenge").EnumerateArray().Select(a => a.GetProperty("nummer").GetString()));
+        }
+
+        var geaendert = auftrag with
+        {
+            Losgroesse = 10,
+            Arbeitsgaenge = [auftrag.Arbeitsgaenge[0]],
+            Fremdleistungen = [],
+        };
+        using (var antwort = await client.PutAsJsonAsync(U($"/api/kalkulation/{id}"), new { version = 1, auftrag = geaendert }))
+        {
+            Assert.Equal(HttpStatusCode.OK, antwort.StatusCode);
+            var detail = await Json(antwort);
+            Assert.Equal(2, detail.GetProperty("version").GetInt32());
+        }
+
+        using (var gelesen = await client.GetAsync(U($"/api/kalkulation/{id}")))
+        {
+            var detail = await Json(gelesen);
+            Assert.Equal(2, detail.GetProperty("version").GetInt32());
+            Assert.Equal(10, detail.GetProperty("auftrag").GetProperty("losgroesse").GetInt32());
+            Assert.Equal(1, detail.GetProperty("auftrag").GetProperty("arbeitsgaenge").GetArrayLength());
+            Assert.Equal(0, detail.GetProperty("auftrag").GetProperty("fremdleistungen").GetArrayLength());
+            Assert.Equal(Zuschlagskalkulation.Berechne(geaendert).VerkaufspreisJeStueck, detail.GetProperty("ergebnis").GetProperty("verkaufspreisJeStueck").GetDecimal());
+        }
+
+        using (var geloescht = await client.DeleteAsync(U($"/api/kalkulation/{id}")))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, geloescht.StatusCode);
+        }
+        using (var weg = await client.GetAsync(U($"/api/kalkulation/{id}")))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, weg.StatusCode);
+        }
+        Assert.Equal(0, await db.ZaehleAsync($"select count(*) from \"{{p}}kalkulation\".arbeitsgang where kalkulation_id = '{id}'"));
+    }
+
+    [DatenbankFact]
+    public async Task Ungueltiger_Auftrag_wird_mit_400_abgelehnt_und_nicht_gespeichert()
+    {
+        using var client = db.Client();
+        var vorher = await db.ZaehleAsync("select count(*) from \"{p}kalkulation\".kalkulation");
+
+        using var antwort = await client.PostAsJsonAsync(U("/api/kalkulation"), Beispielkalkulation.Konsole() with { Losgroesse = 0 });
+
+        Assert.Equal(HttpStatusCode.BadRequest, antwort.StatusCode);
+        Assert.Equal("Losgröße muss größer 0 sein.", (await Json(antwort)).GetProperty("detail").GetString());
+        Assert.Equal(vorher, await db.ZaehleAsync("select count(*) from \"{p}kalkulation\".kalkulation"));
+    }
+
+    [DatenbankFact]
+    public async Task Gleichzeitige_Aenderung_liefert_409()
+    {
+        using var client = db.Client();
+        var auftrag = Beispielkalkulation.Konsole() with { Bezeichnung = "Concurrency-Test" };
+        var id = (await Anlegen(client, auftrag)).GetProperty("id").GetGuid();
+
+        using var erste = await client.PutAsJsonAsync(U($"/api/kalkulation/{id}"), new { version = 1, auftrag = auftrag with { Losgroesse = 20 } });
+        using var zweite = await client.PutAsJsonAsync(U($"/api/kalkulation/{id}"), new { version = 1, auftrag = auftrag with { Losgroesse = 30 } });
+        using var loeschenAlt = await client.DeleteAsync(U($"/api/kalkulation/{id}?version=1"));
+
+        Assert.Equal(HttpStatusCode.OK, erste.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, zweite.StatusCode);
+        Assert.Contains("Version ist 2", (await Json(zweite)).GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Conflict, loeschenAlt.StatusCode);
+
+        using var gelesen = await client.GetAsync(U($"/api/kalkulation/{id}"));
+        Assert.Equal(20, (await Json(gelesen)).GetProperty("auftrag").GetProperty("losgroesse").GetInt32());
+    }
+
+    [DatenbankFact]
+    public async Task Mandant_100_sieht_keine_Daten_von_900()
+    {
+        await MandantAnlegen("100");
+        using var demo = db.Client("900");
+        using var andere = db.Client("100");
+
+        var eigene = await Anlegen(andere, Beispielkalkulation.Konsole() with { Bezeichnung = "Teil von Mandant 100" });
+        Assert.Equal("100", eigene.GetProperty("mandant").GetString());
+
+        using var listeDemo = await demo.GetAsync(U("/api/kalkulation"));
+        var demoListe = (await Json(listeDemo)).EnumerateArray().ToList();
+        var demoId = demoListe.First(k => k.GetProperty("bezeichnung").GetString() == Beispiel).GetProperty("id").GetGuid();
+        Assert.DoesNotContain(demoListe, k => k.GetProperty("bezeichnung").GetString() == "Teil von Mandant 100");
+
+        using var listeAndere = await andere.GetAsync(U("/api/kalkulation"));
+        var andereListe = (await Json(listeAndere)).EnumerateArray().ToList();
+        Assert.Contains(andereListe, k => k.GetProperty("bezeichnung").GetString() == "Teil von Mandant 100");
+        Assert.DoesNotContain(andereListe, k => k.GetProperty("id").GetGuid() == demoId);
+
+        using var fremdLesen = await andere.GetAsync(U($"/api/kalkulation/{demoId}"));
+        using var fremdAendern = await andere.PutAsJsonAsync(U($"/api/kalkulation/{demoId}"), new { version = 1, auftrag = Beispielkalkulation.Konsole() });
+        using var fremdLoeschen = await andere.DeleteAsync(U($"/api/kalkulation/{demoId}"));
+        Assert.Equal(HttpStatusCode.NotFound, fremdLesen.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, fremdAendern.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, fremdLoeschen.StatusCode);
+
+        using var demoNoch = await demo.GetAsync(U($"/api/kalkulation/{demoId}"));
+        Assert.Equal(HttpStatusCode.OK, demoNoch.StatusCode);
+    }
+
+    [DatenbankFact]
+    public async Task Unbekannter_oder_ungueltiger_Mandant_wird_abgewiesen()
+    {
+        using var unbekannt = db.Client("4711");
+        using var ungueltig = db.Client("9 0 0;drop");
+
+        using var a = await unbekannt.GetAsync(U("/api/kalkulation"));
+        using var b = await ungueltig.GetAsync(U("/api/kalkulation"));
+
+        Assert.Equal(HttpStatusCode.NotFound, a.StatusCode);
+        Assert.Equal("Mandant unbekannt", (await Json(a)).GetProperty("title").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, b.StatusCode);
+    }
+
+    [DatenbankFact]
+    public async Task Demo_zuruecksetzen_stellt_den_Auslieferungszustand_her_und_nur_fuer_Demomandanten()
+    {
+        await MandantAnlegen("100");
+        using var demo = db.Client();
+        using var andere = db.Client("100");
+        await Anlegen(demo, Beispielkalkulation.Konsole() with { Bezeichnung = "Wird beim Zurücksetzen gelöscht" });
+        await Anlegen(andere, Beispielkalkulation.Konsole() with { Bezeichnung = "Bleibt bei Mandant 100" });
+        using (var liste = await demo.GetAsync(U("/api/kalkulation")))
+        {
+            var beispielId = (await Json(liste)).EnumerateArray().First(k => k.GetProperty("bezeichnung").GetString() == Beispiel).GetProperty("id").GetGuid();
+            using var weg = await demo.DeleteAsync(U($"/api/kalkulation/{beispielId}"));
+            Assert.Equal(HttpStatusCode.NoContent, weg.StatusCode);
+        }
+
+        using var verboten = await andere.PostAsync(U("/api/system/demo/zuruecksetzen"), null);
+        using var zurueck = await demo.PostAsync(U("/api/system/demo/zuruecksetzen"), null);
+
+        Assert.Equal(HttpStatusCode.Forbidden, verboten.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, zurueck.StatusCode);
+
+        using var danach = await demo.GetAsync(U("/api/kalkulation"));
+        var demoListe = (await Json(danach)).EnumerateArray().ToList();
+        var einzige = Assert.Single(demoListe);
+        Assert.Equal(Beispiel, einzige.GetProperty("bezeichnung").GetString());
+        Assert.Equal(1, einzige.GetProperty("version").GetInt32());
+
+        using var andereDanach = await andere.GetAsync(U("/api/kalkulation"));
+        Assert.Contains((await Json(andereDanach)).EnumerateArray(), k => k.GetProperty("bezeichnung").GetString() == "Bleibt bei Mandant 100");
+    }
+}

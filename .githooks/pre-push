@@ -1,0 +1,19 @@
+#!/bin/sh
+# Vor jedem Push: .NET bauen und testen. Schlägt etwas fehl, wird der Push abgebrochen.
+# Aktivieren (einmal je Klon):  git config core.hooksPath .githooks
+# Im Notfall überspringen:      git push --no-verify
+
+# Release wie in der CI; sperrt außerdem nicht die Debug-Dateien eines laufenden Entwicklungsservers.
+echo "pre-push: dotnet build -c Release" >&2
+dotnet build TwErp.slnx -c Release --nologo -v q || {
+	echo "pre-push: Build fehlgeschlagen – Push abgebrochen." >&2
+	exit 1
+}
+
+echo "pre-push: dotnet test" >&2
+dotnet test TwErp.slnx -c Release --no-build --nologo || {
+	echo "pre-push: Tests rot – Push abgebrochen." >&2
+	exit 1
+}
+
+exit 0

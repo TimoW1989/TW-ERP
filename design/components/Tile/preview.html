@@ -1,0 +1,18 @@
+<!-- @dsCard group="Rahmen" height=230 -->
+<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><title>Tile – Vorschau</title></head>
+<body>
+<div id="root" class="tw-pad tw-row"></div>
+<script>
+  var T = window.TwErp, h = React.createElement;
+  function Demo() {
+    return h(React.Fragment, null,
+      h(T.Tile, { title: 'Kalkulation anlegen', subtitle: 'Einzelteil oder Baugruppe', tcode: 'KA01' }),
+      h(T.Tile, { title: 'Angebote', subtitle: 'offen, älter 14 Tage', value: 7, footer: 'nachfassen', tcode: 'VA25' }),
+      h(T.Tile, { title: 'Arbeitsvorrat Laser', subtitle: 'Schachtelpläne heute', value: 3, unit: 'Pläne', footer: '4:12 h', tcode: 'CO11' }));
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(h(Demo));
+</script>
+</body>
+</html>

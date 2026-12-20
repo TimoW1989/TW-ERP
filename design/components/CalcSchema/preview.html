@@ -1,0 +1,30 @@
+<!-- @dsCard group="Daten" height=520 -->
+<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><title>CalcSchema – Vorschau</title></head>
+<body>
+<div id="root" class="tw-pad"></div>
+<script>
+  var T = window.TwErp, h = React.createElement;
+  function Demo() {
+    var rows = [
+      { key: '10', label: 'Materialeinzelkosten', note: 'S235JR 3 mm, 0,59 kg inkl. Verschnitt', value: 4.64 },
+      { key: '20', label: 'Materialgemeinkosten', base: 4.64, rate: 8, value: 0.37 },
+      { key: '30', label: 'Materialkosten', value: 5.01, kind: 'subtotal' },
+      { key: '40', label: 'Fertigungskosten', note: 'Summe (tr / n + te) × Stundensatz, 4 Arbeitsgänge', value: 8.75 },
+      { key: '50', label: 'Sondereinzelkosten Fertigung', note: '45,00 € je Los / 50 Stk', value: 0.90 },
+      { key: '60', label: 'Fremdleistung Pulvern', value: 3.99 },
+      { key: '70', label: 'Fremdleistungszuschlag', base: 3.99, rate: 10, value: 0.40 },
+      { key: '80', label: 'Herstellkosten', value: 19.05, kind: 'subtotal' },
+      { key: '90', label: 'Verwaltungsgemeinkosten', base: 19.05, rate: 9, value: 1.71 },
+      { key: '100', label: 'Vertriebsgemeinkosten', base: 19.05, rate: 6, value: 1.14 },
+      { key: '110', label: 'Selbstkosten', value: 21.90, kind: 'subtotal' },
+      { key: '120', label: 'Gewinn', base: 21.90, rate: 12, value: 2.63 },
+      { key: '130', label: 'Skonto im Hundert', rate: 2, value: 0.50 },
+      { key: '140', label: 'Verkaufspreis je Stück', value: 25.03, kind: 'total' }];
+    return h('div', { style: { border: '1px solid var(--line)', borderRadius: 'var(--radius-sm)', overflow: 'hidden' } }, h(T.CalcSchema, { rows: rows }));
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(h(Demo));
+</script>
+</body>
+</html>

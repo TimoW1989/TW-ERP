@@ -1,0 +1,22 @@
+<!-- @dsCard group="Status" height=110 -->
+<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><title>StatusBadge – Vorschau</title></head>
+<body>
+<div id="root" class="tw-pad tw-stack"></div>
+<script>
+  var T = window.TwErp, h = React.createElement;
+  function Demo() {
+    var B = T.StatusBadge;
+    return h(React.Fragment, null,
+      h('div', { className: 'tw-row' },
+        h(B, { tone: 'neutral' }, 'Angelegt'), h(B, { tone: 'information' }, 'In Kalkulation'), h(B, { tone: 'positive' }, 'Freigegeben'),
+        h(B, { tone: 'warning' }, 'Termin gefährdet'), h(B, { tone: 'negative' }, 'Gesperrt')),
+      h('div', { className: 'tw-row' },
+        h(B, { tone: 'neutral', inverted: true }, 'Rüsten'), h(B, { tone: 'information', inverted: true }, 'Bearbeiten'), h(B, { tone: 'positive', inverted: true }, 'Fertig'),
+        h(B, { tone: 'warning', inverted: true }, 'Unterbrochen'), h(B, { tone: 'negative', inverted: true }, 'Störung')));
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(h(Demo));
+</script>
+</body>
+</html>

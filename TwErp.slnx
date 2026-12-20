@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Host/TwErp.Host/TwErp.Host.csproj" />
+    <Project Path="src/Kernel/TwErp.Kernel.Data/TwErp.Kernel.Data.csproj" />
+    <Project Path="src/Kernel/TwErp.Kernel/TwErp.Kernel.csproj" />
+    <Project Path="src/Modules/Kalkulation/TwErp.Kalkulation/TwErp.Kalkulation.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TwErp.ArchitectureTests/TwErp.ArchitectureTests.csproj" />
+    <Project Path="tests/TwErp.Datenbank.Tests/TwErp.Datenbank.Tests.csproj" />
+    <Project Path="tests/TwErp.Host.Tests/TwErp.Host.Tests.csproj" />
+    <Project Path="tests/TwErp.Kalkulation.Tests/TwErp.Kalkulation.Tests.csproj" />
+  </Folder>
+</Solution>

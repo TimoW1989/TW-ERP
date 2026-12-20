@@ -1,0 +1,65 @@
+<!-- @dsCard height=288 -->
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>TW-ERP</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--page); color: var(--ink); font-family: var(--font-sans); overflow: hidden; }
+  .cover { position: relative; width: 960px; height: 288px; overflow: hidden; }
+  .art { position: absolute; top: 0; left: 480px; width: 480px; height: 288px; overflow: hidden; }
+  .art svg { display: block; width: 480px; height: 288px; }
+  .brand { fill: var(--accent); }
+  .tint { fill: var(--control-line); }
+  .sheet { fill: var(--ink); }
+  .cut { fill: var(--page); }
+  .hole { fill: var(--ink); }
+  .soft { fill: var(--accent-soft); }
+  .blk { rx: var(--radius-md); }
+  .part { rx: var(--radius-sm); }
+  .words { position: absolute; left: var(--space-6); bottom: var(--space-6); max-width: 440px; }
+  .name { margin: 0; font-size: 104px; line-height: .9; font-weight: 700; letter-spacing: -.02em; color: var(--ink); }
+  .tag { margin: var(--space-2) 0 0 4px; font-size: 14px; line-height: 20px; color: var(--ink-muted); }
+</style>
+</head>
+<body>
+<div class="cover">
+<div class="art" aria-hidden="true">
+<svg viewBox="0 0 480 288" width="480" height="288">
+<!--
+  blocks      accent 80×152 bled off the top · control-line 80×104 below it (steel grey, visible on page in both themes) · ink 368×240 slab (the Blechtafel) bleeding off the right edge — ≈39% of 960×288
+  arrangement one tall slab with two satellites stacked on the left, space-4 gutters, slab top and bottom space-5 from the edges
+  pattern     a literal motif from "Lohnfertigung und Blechbearbeitung": a Schachtelplan, parts cut out of the slab in page colour, holes left in ink, two parts of a second order in accent-soft
+  scales      gutters space-4, part gaps space-2, slab inset space-4; corners radius-md (blocks), radius-sm (parts), discs r = half the side
+-->
+<rect class="brand blk" x="16" y="-16" width="80" height="160" rx="8"/>
+<rect class="tint blk" x="16" y="160" width="80" height="104" rx="8"/>
+<rect class="sheet part" x="112" y="24" width="384" height="240" rx="4"/>
+
+<rect class="cut part" x="128" y="40" width="96" height="80" rx="4"/>
+<circle class="hole" cx="176" cy="80" r="10"/>
+<rect class="cut part" x="232" y="40" width="96" height="80" rx="4"/>
+<circle class="hole" cx="280" cy="80" r="10"/>
+<path class="soft" d="M336 40h128v48h-64v32h-64z"/>
+
+<rect class="cut part" x="128" y="128" width="96" height="120" rx="4"/>
+<circle class="hole" cx="176" cy="160" r="10"/>
+<circle class="hole" cx="176" cy="216" r="10"/>
+<circle class="cut" cx="272" cy="168" r="32"/>
+<circle class="hole" cx="272" cy="168" r="12"/>
+<circle class="cut" cx="272" cy="232" r="16"/>
+<circle class="soft" cx="352" cy="160" r="24"/>
+<rect class="cut part" x="400" y="96" width="64" height="96" rx="4"/>
+<rect class="cut part" x="320" y="200" width="144" height="48" rx="4"/>
+<circle class="hole" cx="344" cy="224" r="8"/>
+<circle class="hole" cx="440" cy="224" r="8"/>
+</svg>
+</div>
+<div class="words">
+<h1 class="name">TW-ERP</h1>
+<p class="tag">Kalkulation, Fertigung und Faktura für Lohnfertiger.</p>
+</div>
+</div>
+</body>
+</html>

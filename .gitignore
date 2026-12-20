@@ -1,0 +1,24 @@
+# .NET
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+artifacts/
+# Web
+web/node_modules/
+web/dist/
+# Lokale Geheimnisse und Daten
+appsettings.Local.json
+*.local.json
+.env
+data/
+# Oberfläche und Prüfstufen (Visual-Baselines unter e2e/visual/__screenshots__ werden eingecheckt)
+node_modules/
+src/Host/TwErp.Host/wwwroot/
+test-results/
+playwright-report/
+coverage/
+reports/
+.stryker-tmp/
+StrykerOutput/

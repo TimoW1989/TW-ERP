@@ -1,0 +1,157 @@
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
+
+/* TW-ERP Komponenten. Werte nur aus tokens.css (var(--…)). Präfix tw- */
+body { margin: 0; font-family: var(--font-sans); font-size: 14px; line-height: 20px; background: var(--page); color: var(--ink); font-variant-numeric: tabular-nums; }
+.tw-pad { padding: var(--space-4); }
+.tw-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.tw-stack { display: flex; flex-direction: column; gap: var(--space-3); }
+
+/* Fokus: überall gleich */
+.tw-btn:focus-visible, .tw-input:focus-visible, .tw-tab:focus-visible, .tw-tile:focus-visible, .tw-touch:focus-visible, .tw-shell-input:focus-visible, .tw-table tbody tr:focus-visible, .tw-strip-close:focus-visible {
+  outline: 2px solid var(--focus); outline-offset: 1px;
+}
+
+/* Button */
+.tw-btn { font: inherit; font-size: 14px; line-height: 20px; height: var(--control-compact); padding: 0 var(--space-3); border-radius: var(--radius-sm); border: 1px solid var(--control-line); background: var(--surface); color: var(--accent); cursor: pointer; display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+.tw-btn:hover { background: var(--accent-soft); }
+.tw-btn-emphasized { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.tw-btn-emphasized:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.tw-btn-transparent { border-color: transparent; background: transparent; }
+.tw-btn-negative { border-color: var(--negative); color: var(--negative); }
+.tw-btn-negative:hover { background: var(--negative-soft); }
+.tw-btn-positive { border-color: var(--positive); color: var(--positive); }
+.tw-btn-positive:hover { background: var(--positive-soft); }
+.tw-btn[disabled] { opacity: .45; cursor: not-allowed; }
+.tw-btn-cozy { height: var(--control-cozy); padding: 0 var(--space-4); }
+.tw-btn-key { font-family: var(--font-mono); font-size: 12px; color: inherit; opacity: .75; }
+
+/* StatusBadge (ObjectStatus) */
+.tw-badge { display: inline-flex; align-items: center; gap: var(--space-1); font-size: 12px; line-height: 16px; font-weight: 600; padding: 2px var(--space-2); border-radius: var(--radius-sm); white-space: nowrap; }
+.tw-badge-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.tw-badge-neutral { background: var(--neutral-soft); color: var(--neutral); }
+.tw-badge-information { background: var(--accent-soft); color: var(--accent); }
+.tw-badge-positive { background: var(--positive-soft); color: var(--positive); }
+.tw-badge-warning { background: var(--warning-soft); color: var(--warning); }
+.tw-badge-negative { background: var(--negative-soft); color: var(--negative); }
+.tw-badge-inv.tw-badge-neutral { background: var(--neutral); color: var(--on-neutral); }
+.tw-badge-inv.tw-badge-information { background: var(--accent); color: var(--on-accent); }
+.tw-badge-inv.tw-badge-positive { background: var(--positive); color: var(--on-positive); }
+.tw-badge-inv.tw-badge-warning { background: var(--warning); color: var(--on-warning); }
+.tw-badge-inv.tw-badge-negative { background: var(--negative); color: var(--on-negative); }
+
+/* MessageStrip */
+.tw-strip { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); border: 1px solid; font-size: 14px; line-height: 20px; color: var(--ink); }
+.tw-strip-icon { flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; line-height: 1; }
+.tw-strip-body { flex: 1 1 auto; min-width: 0; }
+.tw-strip-title { font-weight: 600; margin-right: var(--space-1); }
+.tw-strip-close { flex: none; border: none; background: none; color: var(--ink-muted); font: inherit; font-size: 16px; line-height: 20px; cursor: pointer; padding: 0 var(--space-1); border-radius: var(--radius-sm); }
+.tw-strip-information { background: var(--accent-soft); border-color: var(--accent); }
+.tw-strip-information .tw-strip-icon { background: var(--accent); color: var(--on-accent); }
+.tw-strip-positive { background: var(--positive-soft); border-color: var(--positive); }
+.tw-strip-positive .tw-strip-icon { background: var(--positive); color: var(--on-positive); }
+.tw-strip-warning { background: var(--warning-soft); border-color: var(--warning); }
+.tw-strip-warning .tw-strip-icon { background: var(--warning); color: var(--on-warning); }
+.tw-strip-negative { background: var(--negative-soft); border-color: var(--negative); }
+.tw-strip-negative .tw-strip-icon { background: var(--negative); color: var(--on-negative); }
+
+/* Field */
+.tw-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.tw-label { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); }
+.tw-req { color: var(--negative); margin-left: 2px; }
+.tw-control { display: flex; align-items: stretch; height: var(--control-compact); border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: var(--surface); overflow: hidden; }
+.tw-control:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+.tw-input { flex: 1 1 auto; min-width: 0; border: none; background: transparent; color: var(--ink); font: inherit; font-size: 14px; padding: 0 var(--space-2); font-variant-numeric: tabular-nums; }
+.tw-input:focus-visible { outline: none; }
+.tw-input-end { text-align: right; }
+.tw-unit { flex: none; display: flex; align-items: center; padding: 0 var(--space-2); color: var(--ink-muted); background: var(--surface-alt); border-left: 1px solid var(--line); font-size: 13px; }
+.tw-field-readonly .tw-control { background: var(--surface-alt); border-color: var(--line); }
+.tw-field-error .tw-control { border-color: var(--negative); border-width: 2px; }
+.tw-field-warning .tw-control { border-color: var(--warning); border-width: 2px; }
+.tw-msg { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.tw-field-error .tw-msg { color: var(--negative); }
+.tw-field-warning .tw-msg { color: var(--warning); }
+
+/* Tabs */
+.tw-tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); background: var(--surface); }
+.tw-tab { font: inherit; font-size: 14px; height: 40px; padding: 0 var(--space-4); border: none; border-bottom: 3px solid transparent; background: none; color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; gap: var(--space-2); }
+.tw-tab:hover { color: var(--accent); }
+.tw-tab[aria-selected="true"] { color: var(--accent); font-weight: 600; border-bottom-color: var(--accent); }
+.tw-tab-count { font-size: 12px; line-height: 16px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--surface-alt); color: var(--ink-muted); font-weight: 500; }
+
+/* ShellBar */
+.tw-shell { display: flex; align-items: center; gap: var(--space-3); height: var(--shell-height); padding: 0 var(--space-4); background: var(--shell); color: var(--on-shell); border-bottom: 1px solid var(--line); }
+.tw-shell-product { font-weight: 700; font-size: 16px; letter-spacing: .01em; white-space: nowrap; }
+.tw-shell-tenant { font-size: 12px; color: var(--on-shell-muted); white-space: nowrap; }
+.tw-shell-demo { font-size: 11px; line-height: 16px; font-weight: 700; letter-spacing: .06em; padding: 0 6px; border-radius: var(--radius-sm); background: var(--warning); color: var(--on-warning); }
+.tw-shell-input { font-family: var(--font-mono); font-size: 13px; height: 28px; box-sizing: border-box; padding: 0 var(--space-2); border-radius: var(--radius-sm); border: 1px solid transparent; background: var(--shell-field); color: var(--on-shell); }
+.tw-shell-input::placeholder { color: var(--on-shell-muted); }
+.tw-shell-tcode { width: 132px; }
+.tw-shell-search { flex: 1 1 auto; max-width: 420px; font-family: var(--font-sans); }
+.tw-shell-spacer { flex: 1 1 auto; }
+.tw-shell-user { width: 28px; height: 28px; border-radius: var(--radius-pill); background: var(--on-shell-muted); color: var(--shell); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex: none; }
+
+/* ObjectHeader */
+.tw-objhead { background: var(--surface); border-bottom: 1px solid var(--line); padding: var(--space-4) var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-6); align-items: flex-start; }
+.tw-objhead-main { flex: 1 1 280px; min-width: 0; }
+.tw-objhead-titlerow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.tw-objhead-title { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; }
+.tw-objhead-sub { margin: var(--space-1) 0 0; color: var(--ink-muted); }
+.tw-objhead-id { font-family: var(--font-mono); font-size: 13px; color: var(--ink-muted); }
+.tw-objhead-figures { display: flex; flex-wrap: wrap; gap: var(--space-5); }
+.tw-figure-label { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); }
+.tw-figure-value { font-size: 24px; line-height: 28px; font-weight: 600; white-space: nowrap; }
+.tw-figure-unit { font-size: 14px; font-weight: 400; color: var(--ink-muted); margin-left: 4px; }
+.tw-figure-emph .tw-figure-value { color: var(--accent); }
+.tw-objhead-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); flex-basis: 100%; }
+
+/* DataTable (ALV) */
+.tw-table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.tw-table { border-collapse: collapse; width: 100%; font-size: 13px; line-height: 18px; }
+.tw-table th { text-align: left; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--ink-muted); background: var(--surface-alt); padding: 6px var(--space-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tw-table td { padding: 0 var(--space-2); height: var(--control-compact); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tw-table .tw-end { text-align: right; }
+.tw-table-zebra tbody tr:nth-child(even) td { background: var(--surface-alt); }
+.tw-table tbody tr { cursor: default; }
+.tw-table tbody tr:hover td { background: var(--accent-soft); }
+.tw-table tbody tr[aria-selected="true"] td { background: var(--accent-soft); box-shadow: inset 0 0 0 0 transparent; }
+.tw-table tbody tr[aria-selected="true"] td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.tw-table tfoot td { font-weight: 600; background: var(--surface-alt); border-top: 2px solid var(--control-line); border-bottom: none; }
+
+/* Tile (Launchpad) */
+.tw-tile { font: inherit; text-align: left; width: 176px; height: 176px; box-sizing: border-box; padding: var(--space-4); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-card); display: flex; flex-direction: column; cursor: pointer; }
+.tw-tile:hover { border-color: var(--accent); }
+.tw-tile-title { font-size: 14px; line-height: 20px; font-weight: 600; }
+.tw-tile-sub { font-size: 12px; line-height: 16px; color: var(--ink-muted); margin-top: 2px; }
+.tw-tile-value { margin-top: auto; font-size: 32px; line-height: 36px; font-weight: 600; color: var(--accent); }
+.tw-tile-unit { font-size: 14px; font-weight: 400; color: var(--ink-muted); margin-left: 4px; }
+.tw-tile-foot { display: flex; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-2); font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.tw-tile-tcode { font-family: var(--font-mono); }
+
+/* TouchAction (Werker-Terminal) */
+.tw-touch { font: inherit; font-size: 18px; line-height: 24px; font-weight: 600; min-height: var(--touch-primary); width: 100%; padding: 0 var(--space-4); border-radius: var(--radius-lg); border: 2px solid; background: var(--surface); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: var(--space-2); }
+.tw-touch-neutral { border-color: var(--neutral); color: var(--neutral); }
+.tw-touch-information { border-color: var(--accent); color: var(--accent); }
+.tw-touch-warning { border-color: var(--warning); color: var(--warning); }
+.tw-touch-negative { border-color: var(--negative); color: var(--negative); }
+.tw-touch-positive { border-color: var(--positive); color: var(--positive); }
+.tw-touch[aria-pressed="true"].tw-touch-neutral { background: var(--neutral); color: var(--on-neutral); }
+.tw-touch[aria-pressed="true"].tw-touch-information { background: var(--accent); color: var(--on-accent); }
+.tw-touch[aria-pressed="true"].tw-touch-warning { background: var(--warning); color: var(--on-warning); }
+.tw-touch[aria-pressed="true"].tw-touch-negative { background: var(--negative); color: var(--on-negative); }
+.tw-touch[aria-pressed="true"].tw-touch-positive { background: var(--positive); color: var(--on-positive); }
+.tw-touch-mark { width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; flex: none; }
+.tw-touch[aria-pressed="true"] .tw-touch-mark { background: currentColor; }
+
+/* CalcSchema (Kalkulationsschema) */
+.tw-calc { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 18px; background: var(--surface); }
+.tw-calc th { text-align: left; font-size: 12px; font-weight: 600; color: var(--ink-muted); padding: 6px var(--space-2); border-bottom: 1px solid var(--line); background: var(--surface-alt); }
+.tw-calc td { padding: 5px var(--space-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tw-calc .tw-end { text-align: right; }
+.tw-calc-key { font-family: var(--font-mono); color: var(--ink-muted); width: 56px; }
+.tw-calc-base, .tw-calc-rate { color: var(--ink-muted); }
+.tw-calc-subtotal td { font-weight: 600; border-top: 1px solid var(--control-line); background: var(--surface-alt); }
+.tw-calc-total td { font-weight: 700; font-size: 15px; line-height: 22px; border-top: 2px solid var(--ink); border-bottom: none; padding-top: var(--space-2); padding-bottom: var(--space-2); }
+.tw-calc-total td:last-child { color: var(--accent); }
+.tw-calc-note { display: block; font-size: 12px; line-height: 16px; font-weight: 400; color: var(--ink-muted); }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

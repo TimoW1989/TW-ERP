@@ -1,0 +1,48 @@
+/* UI5-Parameter auf TW-ERP-Tokens (Tabelle in design/README.md, „Umsetzung mit UI5 Web Components“).
+   html[data-theme] ist spezifischer als das :root des UI5-Themas, das UI5 zur Laufzeit einhängt. */
+html[data-theme] {
+  --sapBrandColor: var(--accent);
+  --sapButton_Emphasized_Background: var(--accent);
+  --sapButton_Emphasized_BorderColor: var(--accent);
+  --sapButton_Emphasized_TextColor: var(--on-accent);
+  --sapButton_Emphasized_Hover_Background: var(--accent-hover);
+  --sapShellColor: var(--shell);
+  --sapShell_Background: var(--shell);
+  --sapShell_TextColor: var(--on-shell);
+  --sapShell_InteractiveTextColor: var(--on-shell);
+  --sapShell_TitleColor: var(--on-shell);
+  --sapShell_SubBrand_TextColor: var(--on-shell-muted);
+  --sapShell_Hover_Background: var(--shell-field);
+  --sapShell_Active_Background: var(--shell-field);
+  --sapShell_Active_TextColor: var(--on-shell);
+  --sapShell_Selected_Background: var(--shell-field);
+  --sapShell_Selected_TextColor: var(--on-shell);
+  --sapShell_Selected_Hover_Background: var(--shell-field);
+  --sapShell_Navigation_TextColor: var(--on-shell);
+  --sapShell_BorderColor: var(--shell);
+  --sapShell_InteractiveBorderColor: var(--on-shell-muted);
+  --sapBackgroundColor: var(--page);
+  --sapBaseColor: var(--surface);
+  --sapList_Background: var(--surface);
+  --sapField_Background: var(--surface);
+  --sapField_BorderColor: var(--control-line);
+  --sapField_TextColor: var(--ink);
+  --sapTextColor: var(--ink);
+  --sapContent_LabelColor: var(--ink-muted);
+  --sapContent_FocusColor: var(--focus);
+  --sapPositiveColor: var(--positive);
+  --sapCriticalColor: var(--warning);
+  --sapNegativeColor: var(--negative);
+  --sapNeutralColor: var(--neutral);
+  --sapField_InvalidColor: var(--negative);
+  --sapFontFamily: var(--font-sans);
+  --sapFontHeaderFamily: var(--font-sans);
+  --sapFontBoldFamily: var(--font-sans);
+  --sapFontSemiboldFamily: var(--font-sans);
+  --sapFontSemiboldDuplexFamily: var(--font-sans);
+  --sapFontLightFamily: var(--font-sans);
+  --sapFontSize: var(--text-body-size);
+  --sapButton_BorderCornerRadius: var(--radius-sm);
+  --sapField_BorderCornerRadius: var(--radius-sm);
+  --sapElement_Compact_Height: var(--control-compact);
+}

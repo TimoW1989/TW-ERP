@@ -1,0 +1,19 @@
+<!-- @dsCard group="Rahmen" height=150 -->
+<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><title>ShellBar – Vorschau</title></head>
+<body>
+<div id="root" class="tw-stack"></div>
+<script>
+  var T = window.TwErp, h = React.createElement;
+  function Demo() {
+    var s = React.useState('Transaktionscode eingeben und Enter drücken');
+    return h(React.Fragment, null,
+      h(T.ShellBar, { tenant: '100', user: 'TW', userName: 'Beispielbenutzer', onTcode: function (c) { s[1]('Aufgerufen: ' + (c || '(leer)')); } }),
+      h(T.ShellBar, { tenant: '900', demo: true, user: 'TW' }),
+      h('div', { className: 'tw-msg', style: { padding: '0 16px' } }, s[0]));
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(h(Demo));
+</script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+<!-- @dsCard group="Aktionen" height=120 -->
+<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><title>Button – Vorschau</title></head>
+<body>
+<div id="root" class="tw-pad tw-stack"></div>
+<script>
+  var T = window.TwErp, h = React.createElement;
+  function Demo() {
+    return h(React.Fragment, null,
+      h('div', { className: 'tw-row' },
+        h(T.Button, { variant: 'emphasized', shortcut: 'Strg+S' }, 'Sichern'),
+        h(T.Button, null, 'Neu kalkulieren'),
+        h(T.Button, { variant: 'positive' }, 'Freigeben'),
+        h(T.Button, { variant: 'negative' }, 'Stornieren'),
+        h(T.Button, { variant: 'transparent' }, 'Exportieren'),
+        h(T.Button, { disabled: true }, 'Drucken')),
+      h('div', { className: 'tw-row' },
+        h(T.Button, { variant: 'emphasized', size: 'cozy' }, 'Angebot anlegen'),
+        h(T.Button, { size: 'cozy' }, 'Abbrechen')));
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(h(Demo));
+</script>
+</body>
+</html>

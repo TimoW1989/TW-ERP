@@ -1,0 +1,46 @@
+namespace TwErp.Kernel.Persistenz;
+
+/// <summary>
+/// Datenbankeinstellungen des Hosts. Ohne Verbindungszeichenfolge startet das System trotzdem:
+/// Rechen-Endpunkte arbeiten, Persistenz-Endpunkte antworten 503.
+/// </summary>
+/// <param name="Verbindung">Verbindungszeichenfolge <c>ConnectionStrings:TwErp</c> (User Secrets), sonst null.</param>
+/// <param name="SchemaPraefix">Präfix vor jedem Schemanamen (<c>Datenbank:SchemaPraefix</c>), nur für Tests.</param>
+/// <param name="MigrationBeimStart">Migrationen beim Start anwenden (<c>Datenbank:MigrationBeimStart</c>).</param>
+/// <param name="DemoBeimStart">Demomandant beim Start anlegen (<c>Datenbank:DemoBeimStart</c>).</param>
+public sealed record DatenbankOptionen(
+    string? Verbindung,
+    string SchemaPraefix = "",
+    bool MigrationBeimStart = false,
+    bool DemoBeimStart = false)
+{
+    public const string Verbindungsname = "TwErp";
+
+    public bool IstKonfiguriert => !string.IsNullOrWhiteSpace(Verbindung);
+
+    /// <summary>Physischer Schemaname, z. B. "kalkulation" oder im Test "t_1a2b3c4d_kalkulation".</summary>
+    public string Schema(string logisch) => SchemaPraefix + logisch;
+}
+
+/// <summary>Die Datenbank eines Moduls (bzw. des Kerns): eigenes Schema, eigene Migrationen.</summary>
+public interface IModulDatenbank
+{
+    /// <summary>Physischer Schemaname.</summary>
+    string Schema { get; }
+
+    Task MigrierenAsync(CancellationToken ct = default);
+
+    Task<IReadOnlyList<string>> AusstehendeMigrationenAsync(CancellationToken ct = default);
+}
+
+/// <summary>
+/// Demodaten eines Moduls. Der Kern legt den Demomandanten an und ruft danach jedes Modul auf.
+/// </summary>
+public interface IDemodaten
+{
+    /// <summary>Legt fehlende Demodaten an; mehrfach aufrufbar ohne Doppel.</summary>
+    Task AnlegenAsync(string mandant, CancellationToken ct = default);
+
+    /// <summary>Löscht alle Daten des Mandanten in diesem Modul und legt die Demodaten neu an.</summary>
+    Task ZuruecksetzenAsync(string mandant, CancellationToken ct = default);
+}

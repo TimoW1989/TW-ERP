@@ -1,0 +1,113 @@
+import { euro, expect, losgroesse, openKalkulation, openLaunchpad, tcodeFeld, test, verkaufspreis } from './fixtures'
+
+test.describe('Launchpad', () => {
+  test('lädt mit Mandant und DEMO-Kennzeichen', async ({ page }) => {
+    await openLaunchpad(page)
+    await expect(page.getByText('DEMO', { exact: true })).toBeVisible()
+    await expect(page.getByText(/900 · Demo Lohnfertigung GmbH/)).toBeVisible()
+    await expect(page.getByRole('button', { name: /Kalkulation anlegen/ })).toBeVisible()
+    await expect(page.getByRole('list', { name: 'Geplante Module' }).getByRole('listitem')).toHaveCount(5)
+  })
+
+  test('Kachel öffnet die Kalkulation', async ({ page }) => {
+    await openLaunchpad(page)
+    await page.getByRole('button', { name: /Kalkulation anlegen/ }).click()
+    await expect(page).toHaveURL(/#\/kalkulation$/)
+    await expect(page.getByText('In Kalkulation', { exact: true })).toBeVisible()
+    await expect(verkaufspreis(page)).toContainText('25,03 €')
+  })
+
+  test('kein Seitenscrollen bei 1707×960', async ({ page }) => {
+    await openLaunchpad(page)
+    const m = await page.evaluate(() => ({
+      sh: document.documentElement.scrollHeight, ch: document.documentElement.clientHeight,
+      sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+      main: (() => { const el = document.querySelector('main'); return el ? el.scrollHeight - el.clientHeight : -1 })(),
+    }))
+    expect(m.sh).toBeLessThanOrEqual(m.ch)
+    expect(m.sw).toBeLessThanOrEqual(m.cw)
+    expect(m.main).toBe(0)
+  })
+})
+
+test.describe('Kalkulation', () => {
+  test('Losgröße 50 ergibt 25,03 € je Stück', async ({ page }) => {
+    await openKalkulation(page)
+    await expect(losgroesse(page)).toHaveValue('50')
+    await expect(page.getByRole('group', { name: 'Herstellkosten je Stück' })).toContainText('19,05 €')
+    const schema = page.getByRole('table', { name: 'Kalkulationsschema' })
+    await expect(schema.getByRole('columnheader')).toHaveText(['Zeile', 'Position', 'Basis', 'Satz', 'Betrag je Stück'])
+    await expect(schema.getByRole('row', { name: /Verkaufspreis je Stück/ })).toContainText('25,03 €')
+    await expect(schema.getByRole('row', { name: /Materialgemeinkosten/ }).getByRole('cell')).toHaveText(['20', /^Materialgemeinkosten/, '4,64 €', '8,0 %', '0,37 €'])
+    await expect(page.getByRole('table', { name: 'Arbeitsgänge' }).getByRole('row')).toHaveCount(6)
+    await expect(page.getByRole('table', { name: 'Arbeitsgänge' }).getByRole('row', { name: /Fertigungskosten/ })).toContainText('8,75 €')
+    await expect(page.getByRole('table', { name: 'Staffelpreise' }).locator('[aria-current="true"]')).toContainText('25,03 €')
+  })
+
+  test('Einheit steht im Feld rechts mit Trennlinie', async ({ page }) => {
+    await openKalkulation(page)
+    const control = losgroesse(page).locator('xpath=..')
+    await expect(control).toHaveClass('tw-control')
+    const unit = control.locator('.tw-unit')
+    await expect(unit).toHaveText('Stk')
+    await expect(unit).toHaveCSS('border-left-style', 'solid')
+    const feld = await losgroesse(page).boundingBox()
+    const einheit = await unit.boundingBox()
+    expect(einheit && feld && einheit.x >= feld.x + feld.width - 1).toBe(true)
+    await expect(losgroesse(page)).toHaveCSS('text-align', 'right')
+  })
+
+  test('Losgröße 1 ergibt einen höheren Preis', async ({ page }) => {
+    await openKalkulation(page)
+    const vorher = euro((await verkaufspreis(page).textContent()) ?? '')
+    await losgroesse(page).fill('1')
+    await expect(page.getByRole('group', { name: 'Losgröße' })).toContainText('1 Stk')
+    const nachher = euro((await verkaufspreis(page).textContent()) ?? '')
+    expect(nachher).toBeGreaterThan(vorher)
+    await expect(verkaufspreis(page)).toContainText('202,36 €')
+  })
+
+  test('Transaktionscode /nKA01 öffnet die Kalkulation', async ({ page }) => {
+    await openLaunchpad(page)
+    await tcodeFeld(page).fill('/nKA01')
+    await tcodeFeld(page).press('Enter')
+    await expect(page).toHaveURL(/#\/kalkulation$/)
+    await expect(verkaufspreis(page)).toContainText('25,03 €')
+    await expect(tcodeFeld(page)).toHaveValue('')
+  })
+
+  test('unbekannter Transaktionscode nennt den Code', async ({ page }) => {
+    await openLaunchpad(page)
+    await tcodeFeld(page).fill('/nXY99')
+    await tcodeFeld(page).press('Enter')
+    await expect(page.getByRole('alert').filter({ hasText: 'Transaktion' })).toHaveText('Transaktion /nXY99 gibt es nicht.')
+    await expect(page).toHaveURL(/#\/$/)
+  })
+})
+
+test('Theme-Umschalter wechselt Hell/Dunkel und merkt sich die Wahl', async ({ page }) => {
+  await openLaunchpad(page)
+  const html = page.locator('html')
+  await expect(html).toHaveAttribute('data-theme', 'light')
+  const bgHell = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  await page.getByRole('button', { name: 'Dunkel' }).click()
+  await expect(html).toHaveAttribute('data-theme', 'dark')
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe(bgHell)
+  expect(await page.evaluate(() => localStorage.getItem('tw-erp.theme'))).toBe('dark')
+  await page.reload()
+  await expect(html).toHaveAttribute('data-theme', 'dark')
+})
+
+test.describe('Kalkulation mit ungültiger Eingabe', () => {
+  // Der Server antwortet absichtlich mit 400 (ProblemDetails); der Browser protokolliert das als Konsolenfehler.
+  test.use({ expectedConsoleErrors: [/status of 400 \(Bad Request\)/] })
+
+  test('Losgröße 0 zeigt die Meldung des Servers', async ({ page }) => {
+      await openKalkulation(page)
+      await losgroesse(page).fill('0')
+      await expect(page.getByRole('alert').filter({ hasText: 'Losgröße' })).toHaveText('Losgröße muss größer 0 sein.')
+      await losgroesse(page).fill('10')
+      await expect(page.getByRole('alert').filter({ hasText: 'Losgröße' })).toHaveCount(0)
+      await expect(verkaufspreis(page)).toContainText('39,51 €')
+    })
+})

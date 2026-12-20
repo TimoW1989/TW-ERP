@@ -1,0 +1,276 @@
+/* TW-ERP Oberfläche. Werte nur aus tokens.css (var(--…)), siehe design/README.md und tools/lint-design.mjs. */
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+  background: var(--page);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+h1, h2, p { margin: 0; }
+.tw-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tw-mono { font-family: var(--font-mono); }
+.tw-muted, .tw-caption { color: var(--ink-muted); }
+.tw-caption { font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+.tw-end { text-align: right; }
+
+/* Maße der Referenzkomponenten (design/components/bundle.css), für die tokens.json kein eigenes Token hat. */
+:root {
+  --dim-head-pad-block: 6px;      /* Tabellenkopf: 6px 8px */
+  --dim-calc-pad-block: 5px;      /* CalcSchema-Zelle: 5px 8px */
+  --dim-calc-total-size: 15px;    /* CalcSchema-Ergebnis: 15/22 */
+  --dim-calc-total-line: 22px;
+  --dim-badge-pad-block: 2px;     /* StatusBadge: 2px 8px */
+  --dim-shell-demo-size: 11px;    /* DEMO-Kennzeichen: 11/16, 0 6px */
+  --dim-shell-demo-pad-inline: 6px;
+  --dim-tile-sub-gap: 2px;        /* Tile: Untertitel 2px unter dem Titel */
+}
+
+/* Fokus: überall gleich, 2px Ring mit 1px Abstand */
+.tw-tile:focus-visible, .tw-shell-input:focus-visible, .tw-control:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* Rahmen: Shell oben, Inhalt füllt den Rest */
+.tw-app { display: flex; flex-direction: column; height: 100%; }
+.tw-main { flex: 1 1 auto; min-height: 0; overflow: auto; }
+/* ShellBar wie design/components/ShellBar: 44px hoch, 16px Rand, Linie unten, Produktname in on-shell,
+   Mandant in on-shell-muted, keine Trennlinie vor den Inhalten. Der Wirt übernimmt die Werte per Vererbung. */
+.tw-shellbar {
+  flex: none;
+  padding: 0 var(--space-1);
+  --_ui5_shellbar_root_height: var(--shell-height);
+  --_ui5-shellbar_separator-color: transparent;
+  --sapPageHeader_BorderColor: var(--line);
+  --sapShell_SubBrand_TextColor: var(--on-shell);
+  --sapShell_TextColor: var(--on-shell-muted);
+}
+.tw-shell-demo {
+  font-size: var(--dim-shell-demo-size);
+  line-height: var(--text-label-line);
+  font-weight: 700;
+  letter-spacing: .06em;
+  padding: 0 var(--dim-shell-demo-pad-inline);
+  border-radius: var(--radius-sm);
+  background: var(--warning);
+  color: var(--on-warning);
+}
+.tw-shell-tcode-wrap { display: inline-flex; align-items: center; }
+.tw-shell-input {
+  font-family: var(--font-mono);
+  font-size: var(--text-code-size);
+  height: var(--control-compact);
+  box-sizing: border-box;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: var(--shell-field);
+  color: var(--on-shell);
+}
+.tw-shell-input::placeholder { color: var(--on-shell-muted); }
+.tw-shell-tcode { width: 132px; }
+.tw-theme-toggle { color: var(--on-shell); }
+
+/* Meldungsleiste */
+.tw-strip { padding: var(--space-2) var(--space-4); border-left: 4px solid var(--negative); }
+.tw-strip-negative { background: var(--negative-soft); color: var(--ink); }
+
+/* Launchpad */
+.tw-launchpad { padding: var(--space-5) var(--space-6); display: flex; flex-direction: column; gap: var(--space-5); }
+.tw-group-title {
+  font-size: var(--text-title-m-size);
+  line-height: var(--text-title-m-line);
+  font-weight: var(--text-title-m-weight);
+  margin-bottom: var(--space-3);
+}
+.tw-tiles { display: flex; flex-wrap: wrap; gap: var(--space-4); list-style: none; margin: 0; padding: 0; }
+.tw-tile {
+  font: inherit;
+  text-align: left;
+  width: 176px;
+  height: 176px;
+  box-sizing: border-box;
+  padding: var(--space-4);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+}
+button.tw-tile:hover { border-color: var(--accent); }
+.tw-tile-title { font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: 600; }
+.tw-tile-sub { font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--ink-muted); margin-top: var(--dim-tile-sub-gap); }
+.tw-tile-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: auto;
+  font-size: var(--text-caption-size);
+  line-height: var(--text-caption-line);
+  color: var(--ink-muted);
+}
+.tw-tile-tcode { font-family: var(--font-mono); }
+.tw-tile-planned { cursor: default; background: var(--surface-alt); box-shadow: none; border-style: dashed; }
+.tw-modules { max-width: 880px; }
+
+/* Karten */
+.tw-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-card); }
+.tw-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+.tw-card-title { font-size: var(--text-title-m-size); line-height: var(--text-title-m-line); font-weight: var(--text-title-m-weight); }
+.tw-card-body { padding: var(--space-4); }
+.tw-card-body:has(> table) { padding: 0; }
+
+/* Tabellen (DataTable, ALV): Kopf 12/16 auf surface-alt, Zeilen in control-compact */
+.tw-table, .tw-calc {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-table-size);
+  line-height: var(--text-table-line);
+  background: var(--surface);
+}
+.tw-table th, .tw-calc th {
+  text-align: left;
+  font-size: var(--text-label-size);
+  font-weight: 600;
+  color: var(--ink-muted);
+  padding: var(--dim-head-pad-block) var(--space-2);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-alt);
+  white-space: nowrap;
+}
+.tw-table th { line-height: var(--text-label-line); }
+.tw-table th.tw-end, .tw-calc th.tw-end { text-align: right; }
+.tw-table td { padding: 0 var(--space-2); height: var(--control-compact); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tw-table .tw-col-key { width: 56px; }
+.tw-table tfoot td { font-weight: 600; background: var(--surface-alt); border-top: 2px solid var(--control-line); border-bottom: 0; }
+.tw-row-selected td { background: var(--accent-soft); }
+.tw-row-selected td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.tw-modules .tw-table { border-radius: 0 0 var(--radius-md) var(--radius-md); }
+
+/* Kalkulationsschema (CalcSchema) */
+.tw-calc td { padding: var(--dim-calc-pad-block) var(--space-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tw-calc-key { font-family: var(--font-mono); color: var(--ink-muted); width: 56px; }
+.tw-calc-pos { white-space: normal; }
+.tw-calc-base, .tw-calc-rate { color: var(--ink-muted); }
+.tw-calc-subtotal td { font-weight: 600; border-top: 1px solid var(--control-line); background: var(--surface-alt); }
+.tw-calc-total td {
+  font-weight: 700;
+  font-size: var(--dim-calc-total-size);
+  line-height: var(--dim-calc-total-line);
+  border-top: 2px solid var(--ink);
+  border-bottom: 0;
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+}
+.tw-calc-total td.tw-calc-amount { color: var(--accent); }
+.tw-calc-note {
+  display: block;
+  font-size: var(--text-caption-size);
+  line-height: var(--text-caption-line);
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+
+/* Objektseite (ObjectHeader) */
+.tw-objhead {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  padding: var(--space-4) var(--space-5);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-6);
+  align-items: flex-start;
+}
+.tw-objhead-main { flex: 1 1 280px; min-width: 0; }
+.tw-objhead-titlerow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.tw-objhead-title { font-size: var(--text-title-l-size); line-height: var(--text-title-l-line); font-weight: var(--text-title-l-weight); }
+.tw-objhead-sub { margin-top: var(--space-1); color: var(--ink-muted); }
+.tw-objhead-figures { display: flex; flex-wrap: wrap; gap: var(--space-5); }
+.tw-figure-label { font-size: var(--text-label-size); line-height: var(--text-label-line); font-weight: var(--text-label-weight); color: var(--ink-muted); }
+.tw-figure-value { font-size: var(--text-figure-size); line-height: var(--text-figure-line); font-weight: var(--text-figure-weight); white-space: nowrap; }
+.tw-figure-unit { font-size: var(--text-body-size); font-weight: 400; color: var(--ink-muted); margin-left: var(--space-1); }
+.tw-figure-emph .tw-figure-value { color: var(--accent); }
+
+.tw-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-label-size);
+  line-height: var(--text-label-line);
+  font-weight: 600;
+  padding: var(--dim-badge-pad-block) var(--space-2);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+.tw-badge-dot { width: 8px; height: 8px; border-radius: var(--radius-pill); background: currentColor; flex: none; }
+.tw-badge-information { background: var(--accent-soft); color: var(--accent); }
+
+.tw-objbody {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5) var(--space-6);
+  align-items: start;
+}
+.tw-col-main, .tw-col-side { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+@media (max-width: 1100px) {
+  .tw-objbody { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Formularfeld (Field): Beschriftung darüber, Einheit im Feld rechts mit Trennlinie, Meldung darunter */
+.tw-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.tw-field-number .tw-control { width: 180px; }
+.tw-label { font-size: var(--text-label-size); line-height: var(--text-label-line); font-weight: var(--text-label-weight); color: var(--ink-muted); }
+.tw-control {
+  display: flex;
+  align-items: stretch;
+  height: var(--control-compact);
+  box-sizing: border-box;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  overflow: hidden;
+}
+.tw-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-body-size);
+  padding: 0 var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+.tw-input:focus-visible { outline: none; }
+.tw-input-end { text-align: right; }
+.tw-unit {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--space-2);
+  color: var(--ink-muted);
+  background: var(--surface-alt);
+  border-left: 1px solid var(--line);
+  font-size: var(--text-table-size);
+}
+.tw-field-error .tw-control { border: 2px solid var(--negative); }
+.tw-msg { font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--ink-muted); }
+.tw-field-error .tw-msg { color: var(--negative); }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none; animation: none; }
+}

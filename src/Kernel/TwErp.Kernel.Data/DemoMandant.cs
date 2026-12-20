@@ -1,0 +1,105 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using TwErp.Kernel.Data.Kern;
+using TwErp.Kernel.Persistenz;
+using TwErp.Kernel.Tenancy;
+
+namespace TwErp.Kernel.Data;
+
+public enum DemoErgebnis
+{
+    Zurueckgesetzt,
+    MandantUnbekannt,
+    KeinDemomandant,
+}
+
+/// <summary>Legt den Demomandanten 900 samt Demodaten aller Module an und setzt Demomandanten zurück.</summary>
+public sealed class DemoMandant(KernDbContext kern, MandantKontext kontext, IEnumerable<IDemodaten> module)
+{
+    /// <summary>Idempotent: fehlender Mandant und fehlende Demodaten werden angelegt, Vorhandenes bleibt.</summary>
+    public async Task AnlegenAsync(CancellationToken ct = default)
+    {
+        var demo = Mandant.Demo;
+        kontext.Setze(demo.Nummer);
+
+        if (!await kern.Mandanten.AnyAsync(m => m.Nummer == demo.Nummer, ct))
+        {
+            kern.Mandanten.Add(new MandantEintrag { Nummer = demo.Nummer, Name = demo.Name, IstDemo = true });
+            await kern.SaveChangesAsync(ct);
+        }
+
+        foreach (var modul in module)
+        {
+            await modul.AnlegenAsync(demo.Nummer, ct);
+        }
+    }
+
+    /// <summary>Löscht alle Daten des Mandanten in allen Modulen und legt die Demodaten neu an. Nur für Demomandanten.</summary>
+    public async Task<DemoErgebnis> ZuruecksetzenAsync(string nummer, CancellationToken ct = default)
+    {
+        var mandant = await kern.Mandanten.FirstOrDefaultAsync(m => m.Nummer == nummer, ct);
+        if (mandant is null)
+        {
+            return DemoErgebnis.MandantUnbekannt;
+        }
+        if (!mandant.IstDemo)
+        {
+            return DemoErgebnis.KeinDemomandant;
+        }
+
+        kontext.Setze(nummer);
+        foreach (var modul in module)
+        {
+            await modul.ZuruecksetzenAsync(nummer, ct);
+        }
+        return DemoErgebnis.Zurueckgesetzt;
+    }
+}
+
+/// <summary>Beim Start: Migrationen anwenden und Demomandant anlegen, je nach <see cref="DatenbankOptionen"/>.</summary>
+public static partial class DatenbankStart
+{
+    public static async Task BereiteDatenbankVorAsync(this IServiceProvider dienste, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(dienste);
+        var optionen = dienste.GetRequiredService<DatenbankOptionen>();
+        var log = dienste.GetRequiredService<ILoggerFactory>().CreateLogger("TwErp.Datenbank");
+
+        if (!optionen.IstKonfiguriert)
+        {
+            KeineDatenbank(log, DatenbankOptionen.Verbindungsname);
+            return;
+        }
+
+        await using var scope = dienste.CreateAsyncScope();
+        if (optionen.MigrationBeimStart)
+        {
+            // Kern zuerst, dann die Module in Katalogreihenfolge (Registrierungsreihenfolge).
+            foreach (var datenbank in scope.ServiceProvider.GetServices<IModulDatenbank>())
+            {
+                var offen = await datenbank.AusstehendeMigrationenAsync(ct);
+                if (offen.Count > 0)
+                {
+                    Migriere(log, datenbank.Schema, offen);
+                    await datenbank.MigrierenAsync(ct);
+                }
+            }
+        }
+
+        if (optionen.DemoBeimStart)
+        {
+            await scope.ServiceProvider.GetRequiredService<DemoMandant>().AnlegenAsync(ct);
+            DemoBereit(log, Mandant.DemoNummer);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Keine Datenbank konfiguriert (ConnectionStrings:{Name}). Berechnungen laufen, Persistenz-Endpunkte antworten 503.")]
+    private static partial void KeineDatenbank(ILogger log, string name);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Schema {Schema}: wende Migrationen an: {Migrationen}")]
+    private static partial void Migriere(ILogger log, string schema, IReadOnlyList<string> migrationen);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Demomandant {Mandant} bereit.")]
+    private static partial void DemoBereit(ILogger log, string mandant);
+}

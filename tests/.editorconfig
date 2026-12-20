@@ -1,0 +1,6 @@
+# Regeln nur für Testprojekte.
+
+[*.cs]
+# CA1707: Testnamen sind Sätze mit Unterstrichen (z. B. Losgroesse_muss_positiv_sein),
+# damit der Testbericht ohne Übersetzung lesbar ist. Kein öffentliches API.
+dotnet_diagnostic.CA1707.severity = none

@@ -1,0 +1,23 @@
+<!-- @dsCard group="Eingabe" height=190 -->
+<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><title>Field – Vorschau</title></head>
+<body>
+<div id="root" class="tw-pad"></div>
+<script>
+  var T = window.TwErp, h = React.createElement;
+  function Demo() {
+    var n = React.useState('50');
+    var bad = !(parseFloat(n[0].replace(',', '.')) > 0);
+    return h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '12px 16px' } },
+      h(T.Field, { label: 'Losgröße', required: true, unit: 'Stk', align: 'end', value: n[0], onChange: function (e) { n[1](e.target.value); }, state: bad ? 'error' : 'none', message: bad ? 'Losgröße muss größer 0 sein.' : undefined }),
+      h(T.Field, { label: 'Blechdicke', unit: 'mm', align: 'end', defaultValue: '3,0' }),
+      h(T.Field, { label: 'Stundensatz Laser', unit: '€/h', align: 'end', defaultValue: '174,00', state: 'warning', message: 'Weicht 20 % vom Standard ab.' }),
+      h(T.Field, { label: 'Werkstoff', defaultValue: 'S235JR' }),
+      h(T.Field, { label: 'Herstellkosten', unit: '€', align: 'end', value: '19,05', readOnly: true }),
+      h(T.Field, { label: 'Kunde', required: true, placeholder: 'Name oder Nummer' }));
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(h(Demo));
+</script>
+</body>
+</html>
