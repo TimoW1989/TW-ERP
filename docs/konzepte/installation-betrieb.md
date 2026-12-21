@@ -276,3 +276,17 @@ Prüfsummen, Kiosk-Tablets.
 3. **Sicherungsziel:** NAS vorhanden (SMB/NFS)? Wie lange sollen Prod-Sicherungen aufbewahrt werden?
 4. **Prod auf dem Laptop:** schon echte Daten (dann ab Paket 1 Migrationen eingefroren) oder nur Probebetrieb,
    der beim Umzug auf Proxmox noch neu aufgesetzt werden darf?
+
+## Befund Proxmox-Host
+
+Der Befund (Ressourcen, vorhandene VMs, Sicherungsziele) steht im internen Repo. Ergebnis: Zwei
+Debian-LXC (Prod, Dev) mit PostgreSQL + Host brauchen zusammen etwa 3–4 GiB RAM und passen auf den Host;
+Sicherung täglich als LXC-Sicherung, zusätzlich `pg_dump` je Umgebung mit Kopie außer Haus.
+
+## Entscheidung Hostnamen/Zertifikat (Nutzer 21.12.: „erstmal relativ einfach“)
+
+- Zunächst Namen im lokalen Netz über den Router (z. B. `twerp` und `twerp-dev`) und Caddy mit
+  eigener interner Zertifizierungsstelle (`tls internal`); das Stammzertifikat wird einmal auf
+  Laptop und Tablets importiert.
+- Später möglich: Let's-Encrypt-Zertifikat über die eigene Domain (DNS-Challenge), ohne Umbau
+  der Anwendung.

@@ -470,12 +470,10 @@ Scan; Dokument-Upload; Plantafelwirkung der Betriebsmittel, Werkzeugversionen, E
 Bewertung zu Herstellkosten, Kuppelprodukte; Änderungen am Rechenkern (BL 3) und an der Materialposition (BL 8);
 Maschinenanbindung; Rücknahme von Kundenresten (entfällt).
 
-## 9 Offene Fachfragen an den Nutzer
+## 9 Fachfragen – vom Nutzer entschieden (21.12.2026)
 
-1. **Angussrücklauf:** Gilt direkt an der Maschine wieder zugeführter, sortenreiner Anguss als
-   „recycelte Ware“ im Sinn der Kundensperre? Annahme im Konzept: ja, jede Mahlgutzugabe zählt, Grenze exakt 0 %.
-2. **Soll- oder Istgewicht:** Werden Platten und Zuschnitte für Bestand und Verkauf je kg **rechnerisch** (Maß ×
-   Dichte) geführt oder **gewogen**? Annahme: rechnerisch; `masse_kg` an der Charge nimmt ein Wiegeergebnis auf,
-   falls gewünscht.
-3. **Chargenpflicht bei Metall:** Reicht „nur wenn der Kunde ein Zeugnis 3.1 verlangt“ (Annahme, Schalter je
-   Artikel), oder soll jedes Metall-Halbzeug grundsätzlich mit Schmelze geführt werden (Vorgriff auf EN 1090)?
+1. **Direkt rückgeführter Anguss** zählt als recycelte Ware: jede Mahlgut-/Anguss-Zugabe, Grenze exakt 0 %.
+2. **Gewicht** von Platten und Zuschnitten wird **rechnerisch** geführt (Maß × Dichte); `masse_kg` an der
+   Charge darf ein Wiegeergebnis aufnehmen, ist aber nicht der Regelfall.
+3. **Chargenpflicht bei Metall nur, wenn gefordert** (z. B. Zeugnis 3.1) – Schalter je Artikel; keine
+   grundsätzliche Schmelzführung.
