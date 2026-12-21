@@ -57,6 +57,17 @@ Einmalig nach `npm ci`: `npx playwright install chromium`.
 | Schichtmodell aus einfacher Eingabe (gleiche Schichten an gewählten Tagen) | `kalender.test.ts` („Schichten“) |
 | Barrierefreiheit Hell/Dunkel, Aussehen | `e2e/a11y.spec.ts`, `e2e/visual/arbeitsplaetze.visual.ts` |
 
+## Akzeptanzkriterien Arbeitsvorbereitung aus der Nutzung (OP4A ändern, CR01 gesperrte, SCAL je Bundesland, CM01)
+
+| Kriterium | Test |
+| --- | --- |
+| Schichtmodell ändern und umbenennen, wirkt auf die Kapazität der Plätze, 409 mit aktueller Version, doppelter Name → 400, Anzahl betroffener Plätze | `FertigungsplanungDatenbankTests` „Schichtmodell_aendern…“, `schicht.test.ts` (Editorzeilen, fast-check), `api.test.ts`, `e2e/arbeitsvorbereitung.spec.ts` „Schichtmodell ändern“ |
+| CR01: gesperrte standardmäßig aus, Schalter mit Zähler | `Fertigungsplanung.test.tsx` (`filterArbeitsplaetze`), `e2e/arbeitsvorbereitung.spec.ts` „Arbeitsplatzliste“, `e2e/arbeitsplaetze.spec.ts` „Sperren und Freigeben“ |
+| Landesfeiertage aller 16 Länder (Anzahl 2027, Bayern, Sachsen, BB/HE-Sonntage, Einführungsjahre), Buß- und Bettag, 24./31.12. betriebsfrei, Kürzel | `LandesfeiertageTests` (inkl. Eigenschaft Buß- und Bettag), `FertigungsplanungHostTests` (Vorschlag BY, 400, Länderliste) |
+| Feiertage je Bundesland übernehmen, idempotent; Auswahl im Browser gemerkt | `FertigungsplanungDatenbankTests` „Feiertage_Bayern…“, `feiertagsauswahl.test.ts`, `e2e/arbeitsvorbereitung.spec.ts` „Betriebskalender je Bundesland“ |
+| CM01: 8 KW ab Montag, Stunden je Platz/Gruppe/Summe passen zusammen, freie Tage je KW, gesperrte nicht enthalten, Belastung leer, Mandantentrennung | `KapazitaetsuebersichtTests` (Demo ab Weihnachten 2026, Bayern, Eigenschaft Summen), `FertigungsplanungDatenbankTests` „Kapazitaetsuebersicht…“, `kapazitaet.test.ts`, `Kapazitaetsuebersicht.test.tsx`, `e2e/arbeitsvorbereitung.spec.ts` „Kapazitätsübersicht“, `router.test.ts` (CM01) |
+| Barrierefreiheit Hell/Dunkel, Aussehen | `e2e/a11y.spec.ts` (Kapazitätsübersicht, Schichtmodell ändern), `e2e/visual/kapazitaet.visual.ts` (CM01, SCAL Bayern) |
+
 ## Akzeptanzkriterien Kalkulation mit Arbeitsplätzen (KA01/KA02/KA03) und ihre Tests
 
 | Kriterium | Test |

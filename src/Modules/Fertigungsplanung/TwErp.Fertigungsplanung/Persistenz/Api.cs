@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.AspNetCore.Http;
 using TwErp.Fertigungsplanung.Domain;
 
 namespace TwErp.Fertigungsplanung.Persistenz;
@@ -17,7 +18,8 @@ public sealed record SchichtAngabe(int Wochentag, string? Beginn, string? Ende, 
 public sealed record SchichtmodellEingabe(string? Name, IReadOnlyList<SchichtAngabe>? Schichten, int Version = 0);
 
 /// <param name="StundenJeWoche">Arbeitsstunden einer Woche ohne Pausen (ein Platz, 100 %).</param>
-public sealed record SchichtmodellAusgabe(Guid Id, string Name, IReadOnlyList<SchichtAngabe> Schichten, decimal StundenJeWoche, int Version);
+/// <param name="AnzahlArbeitsplaetze">Arbeitsplätze mit diesem Schichtmodell (eine Änderung wirkt auf deren Kapazität).</param>
+public sealed record SchichtmodellAusgabe(Guid Id, string Name, IReadOnlyList<SchichtAngabe> Schichten, decimal StundenJeWoche, int Version, int AnzahlArbeitsplaetze = 0);
 
 public sealed record KalendertagEingabe(DateOnly? Datum, string? Bezeichnung, string? Art, int Version = 0);
 
@@ -75,8 +77,8 @@ internal static class Schichtumwandlung
         e.Name,
         [.. e.Schichten.Select(s => new Schicht(Wochentage.AusIso(s.Wochentag), Uhrzeit(s.Beginn)!.Value, Uhrzeit(s.Ende)!.Value, s.PauseMinuten))]);
 
-    public static SchichtmodellAusgabe ZuAusgabe(SchichtmodellEintrag e) =>
-        new(e.Id, e.Name, [.. e.Schichten.Select(ZuAngabe)], ZuDomain(e).StundenJeWoche, e.Version);
+    public static SchichtmodellAusgabe ZuAusgabe(SchichtmodellEintrag e, int anzahlArbeitsplaetze = 0) =>
+        new(e.Id, e.Name, [.. e.Schichten.Select(ZuAngabe)], ZuDomain(e).StundenJeWoche, e.Version, anzahlArbeitsplaetze);
 
     public static TimeOnly? Uhrzeit(string? text) =>
         TimeOnly.TryParseExact(text, Uhrzeitformat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : null;
@@ -119,4 +121,25 @@ internal static class Schichtumwandlung
                 PauseMinuten = s.PauseMinuten,
             }),
     ];
+}
+
+/// <summary>Gemeinsame Prüfung von <c>jahr</c> und <c>bundesland</c> für Feiertagsvorschlag und -übernahme.</summary>
+internal static class FeiertagsParameter
+{
+    /// <summary>Fehler als 400 mit Feld, sonst <c>Fehler</c> null.</summary>
+    public static (IResult? Fehler, int Jahr) Lesen(int? jahr, string? bundesland)
+    {
+        if (jahr is not ({ } j and >= Feiertage.MinJahr and <= Feiertage.MaxJahr))
+        {
+            return (Antworten.Ungueltig("Kalender", "jahr", $"Das Jahr fehlt oder liegt nicht zwischen {Feiertage.MinJahr} und {Feiertage.MaxJahr}."), 0);
+        }
+        if (!string.IsNullOrWhiteSpace(bundesland) && !Bundeslaender.TryLesen(bundesland, out _))
+        {
+            return (Antworten.Ungueltig("Kalender", "bundesland", $"Das Bundesland „{bundesland}“ gibt es nicht. Erlaubt sind die Kürzel {string.Join(", ", Enum.GetNames<Bundesland>())}."), 0);
+        }
+        return (null, j);
+    }
+
+    /// <summary>Bundesland zum (geprüften) Kürzel; leer → null (nur bundesweite Feiertage).</summary>
+    public static Bundesland? Land(string? bundesland) => Bundeslaender.TryLesen(bundesland, out var land) ? land : null;
 }

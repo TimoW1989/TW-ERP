@@ -3,8 +3,22 @@ import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
-import { ApiError, createKalenderzeitraum, deleteKalendertag, getKalender, uebernehmeFeiertage, type Kalenderart, type Kalendertag } from '../lib/api'
-import { formatRange, parseIsoDate, WOCHENTAGE } from '../lib/datum'
+import {
+  ApiError,
+  createKalenderzeitraum,
+  deleteKalendertag,
+  getBundeslaender,
+  getFeiertagsvorschlag,
+  getKalender,
+  uebernehmeFeiertage,
+  type Bundesland,
+  type Feiertagsauswahl,
+  type Feiertagsvorschlag,
+  type Kalenderart,
+  type Kalendertag,
+} from '../lib/api'
+import { formatDate, formatRange, parseIsoDate, WOCHENTAGE } from '../lib/datum'
+import { ladeFeiertagsauswahl, speichereFeiertagsauswahl } from '../lib/feiertagsauswahl'
 import { gruppiereKalender } from '../lib/kalender'
 import type { Route } from '../lib/router'
 
@@ -12,7 +26,10 @@ interface Meldung { tone: Tone; title: string; text: string }
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const wochentag = (iso: string) => WOCHENTAGE[((parseIsoDate(iso)?.getDay() ?? 1) + 6) % 7]
 
-/** Betriebskalender (SCAL): Tage ohne Kapazität je Jahr – Feiertage übernehmen, Betriebsurlaub von–bis eintragen. */
+/**
+ * Betriebskalender (SCAL): Tage ohne Kapazität je Jahr – Feiertage (bundesweit oder je Bundesland, optional 24./31.12.)
+ * als Vorschlag ansehen und übernehmen, Betriebsurlaub von–bis eintragen. Bundesland und 24./31.12. merkt der Browser.
+ */
 export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void }) {
   const [jahr, setJahr] = useState(() => new Date().getFullYear())
   const [tage, setTage] = useState<Kalendertag[] | null>(null)
@@ -24,6 +41,24 @@ export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void })
   const [art, setArt] = useState<Kalenderart>('Betriebsurlaub')
   const [feldfehler, setFeldfehler] = useState<Record<string, string>>({})
   const [arbeitet, setArbeitet] = useState(false)
+  const [auswahl, setAuswahl] = useState<Feiertagsauswahl>(() => ladeFeiertagsauswahl(window.localStorage))
+  const [laender, setLaender] = useState<Bundesland[]>([])
+  const [vorschlag, setVorschlag] = useState<Feiertagsvorschlag[] | null>(null)
+
+  useEffect(() => {
+    const ctrl = new AbortController()
+    getBundeslaender(ctrl.signal).then(setLaender, () => setLaender([]))
+    return () => ctrl.abort()
+  }, [])
+
+  useEffect(() => {
+    speichereFeiertagsauswahl(window.localStorage, auswahl)
+    const ctrl = new AbortController()
+    getFeiertagsvorschlag(jahr, auswahl, ctrl.signal).then(setVorschlag, (e: unknown) => {
+      if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Vorschlag nicht geladen.', text: text(e) })
+    })
+    return () => ctrl.abort()
+  }, [jahr, auswahl])
 
   useEffect(() => {
     const ctrl = new AbortController()
@@ -34,6 +69,9 @@ export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void })
   }, [jahr, stand])
 
   const zeitraeume = useMemo(() => gruppiereKalender(tage ?? []), [tage])
+  const eingetragen = useMemo(() => new Set((tage ?? []).map((t) => t.datum)), [tage])
+  const neu = (vorschlag ?? []).filter((v) => !eingetragen.has(v.datum)).length
+  const landName = laender.find((l) => l.kuerzel === auswahl.bundesland)?.name
 
   const ausfuehren = async (aktion: () => Promise<Meldung>) => {
     setArbeitet(true)
@@ -50,8 +88,8 @@ export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void })
   }
 
   const feiertage = () => ausfuehren(async () => {
-    const r = await uebernehmeFeiertage(jahr)
-    return { tone: 'positive', title: `Feiertage ${jahr} übernommen.`, text: `${r.angelegt.length} neu eingetragen, ${r.vorhanden} waren schon vorhanden. Landesfeiertage bei Bedarf als Zeitraum ergänzen.` }
+    const r = await uebernehmeFeiertage(jahr, auswahl)
+    return { tone: 'positive', title: `Feiertage ${jahr} übernommen${landName ? ` (${landName})` : ''}.`, text: `${r.angelegt.length} neu eingetragen, ${r.vorhanden} waren schon vorhanden.` }
   })
 
   const eintragen = () => ausfuehren(async () => {
@@ -77,9 +115,7 @@ export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void })
           <div className="tw-objhead-actions tw-objhead-actions-start">
             <button type="button" className="tw-btn" title="Vorjahr" onClick={() => setJahr((j) => j - 1)}><span aria-hidden="true">‹ </span>{jahr - 1}</button>
             <button type="button" className="tw-btn" title="Folgejahr" onClick={() => setJahr((j) => j + 1)}>{jahr + 1}<span aria-hidden="true"> ›</span></button>
-            <button type="button" className="tw-btn tw-btn-emphasized" disabled={arbeitet} onClick={() => void feiertage()}>
-              Bundesweite Feiertage {jahr} übernehmen
-            </button>
+            <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen({ page: 'kapazitaet' })}>Kapazitätsübersicht</button>
             <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen({ page: 'arbeitsplaetze' })}>Zu den Arbeitsplätzen</button>
           </div>
         </div>
@@ -116,13 +152,50 @@ export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void })
                   </tr>
                 ))}
                 {tage && zeitraeume.length === 0 ? (
-                  <tr><td colSpan={6} className="tw-muted">Für {jahr} ist nichts eingetragen. Mit „Bundesweite Feiertage {jahr} übernehmen“ beginnen.</td></tr>
+                  <tr><td colSpan={6} className="tw-muted">Für {jahr} ist nichts eingetragen. Rechts Bundesland wählen und die Feiertage übernehmen.</td></tr>
                 ) : null}
               </tbody>
             </table>
           </Card>
         </div>
         <div className="tw-col-side">
+          <Card title={`Feiertage ${jahr}`} id="card-feiertage">
+            <div className="tw-form-grid tw-form-grid-1 tw-card-section">
+              <Field id="kal-land" label="Bundesland" hint="Wird in diesem Browser gemerkt">
+                <select id="kal-land" className="tw-input tw-select" value={auswahl.bundesland} onChange={(e) => setAuswahl((a) => ({ ...a, bundesland: e.target.value }))} {...fieldAria('kal-land', null, 'hint')}>
+                  <option value="">Nur bundesweite Feiertage</option>
+                  {laender.map((l) => <option key={l.kuerzel} value={l.kuerzel}>{l.name}</option>)}
+                </select>
+              </Field>
+              <label className="tw-check">
+                <input type="checkbox" checked={auswahl.heiligabendSilvester} onChange={(e) => setAuswahl((a) => ({ ...a, heiligabendSilvester: e.target.checked }))} />
+                24.12. und 31.12. ohne Kapazität (betriebsfrei)
+              </label>
+            </div>
+            <table className="tw-table" aria-label={`Vorschlag Feiertage ${jahr}`}>
+              <thead>
+                <tr>
+                  <th scope="col">Datum</th>
+                  <th scope="col">Bezeichnung</th>
+                  <th scope="col">Stand</th>
+                </tr>
+              </thead>
+              <tbody>
+                {vorschlag?.map((v) => (
+                  <tr key={v.datum + v.bezeichnung}>
+                    <td>{wochentag(v.datum)} {formatDate(v.datum)}</td>
+                    <td className="tw-cell-wrap">{v.bezeichnung}{v.hinweis ? <span className="tw-calc-note">{v.hinweis}</span> : null}</td>
+                    <td>{eingetragen.has(v.datum) ? <StatusBadge tone="positive">Eingetragen</StatusBadge> : <StatusBadge tone="information">Neu</StatusBadge>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="tw-card-note">
+              <button type="button" className="tw-btn tw-btn-emphasized" disabled={arbeitet || !vorschlag || neu === 0} onClick={() => void feiertage()}>
+                {neu === 0 && vorschlag ? `Alle Feiertage ${jahr} sind eingetragen` : `${neu} ${neu === 1 ? 'Feiertag' : 'Feiertage'} ${jahr} übernehmen`}
+              </button>
+            </div>
+          </Card>
           <Card title="Zeitraum eintragen" id="card-zeitraum">
             <form className="tw-form-grid tw-form-grid-1" onSubmit={(e) => { e.preventDefault(); void eintragen() }}>
               <Field id="kal-von" label="Von" required error={feldfehler.von}>

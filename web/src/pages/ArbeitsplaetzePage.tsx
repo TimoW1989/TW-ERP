@@ -6,22 +6,24 @@ import { formatHours } from '../lib/datum'
 import { formatNumber } from '../lib/format'
 import { hrefFor, type Route } from '../lib/router'
 
-/** Suche über Nummer und Bezeichnung (Groß-/Kleinschreibung egal), Filter nach Gruppe. */
-export function filterArbeitsplaetze(liste: readonly Arbeitsplatz[], suche: string, gruppeId: string): Arbeitsplatz[] {
+/** Suche über Nummer und Bezeichnung (Groß-/Kleinschreibung egal), Filter nach Gruppe; gesperrte optional ausblenden. */
+export function filterArbeitsplaetze(liste: readonly Arbeitsplatz[], suche: string, gruppeId: string, gesperrteAnzeigen = true): Arbeitsplatz[] {
   const s = suche.trim().toLocaleLowerCase('de-DE')
   return liste.filter(
     (a) =>
+      (gesperrteAnzeigen || !a.gesperrt) &&
       (!gruppeId || a.gruppeId === gruppeId) &&
       (!s || a.nummer.toLocaleLowerCase('de-DE').includes(s) || a.bezeichnung.toLocaleLowerCase('de-DE').includes(s)),
   )
 }
 
-/** Arbeitsplätze (CR01): Liste mit Suche, Gruppenfilter und Summenzeile. */
+/** Arbeitsplätze (CR01): Liste mit Suche, Gruppenfilter, gesperrte ein-/ausblenden (Standard: aus) und Summenzeile. */
 export function ArbeitsplaetzePage({ onOpen }: { onOpen: (r: Route) => void }) {
   const [liste, setListe] = useState<Arbeitsplatz[] | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
   const [suche, setSuche] = useState('')
   const [gruppe, setGruppe] = useState('')
+  const [gesperrteAnzeigen, setGesperrteAnzeigen] = useState(false)
 
   useEffect(() => {
     const ctrl = new AbortController()
@@ -37,7 +39,8 @@ export function ArbeitsplaetzePage({ onOpen }: { onOpen: (r: Route) => void }) {
     return [...m.entries()].sort((x, y) => x[1].localeCompare(y[1], 'de'))
   }, [liste])
 
-  const sichtbar = useMemo(() => filterArbeitsplaetze(liste ?? [], suche, gruppe), [liste, suche, gruppe])
+  const sichtbar = useMemo(() => filterArbeitsplaetze(liste ?? [], suche, gruppe, gesperrteAnzeigen), [liste, suche, gruppe, gesperrteAnzeigen])
+  const gesperrt = liste?.filter((a) => a.gesperrt).length ?? 0
   const summePlaetze = sichtbar.reduce((s, a) => s + a.plaetze, 0)
   const summeKapazitaet = sichtbar.filter((a) => !a.gesperrt).reduce((s, a) => s + a.kapazitaetStundenJeWoche, 0)
 
@@ -53,6 +56,7 @@ export function ArbeitsplaetzePage({ onOpen }: { onOpen: (r: Route) => void }) {
         <div className="tw-objhead-actions">
           <a className="tw-btn" href={hrefFor({ page: 'schichtmodelle' })}>Gruppen und Schichtmodelle</a>
           <a className="tw-btn" href={hrefFor({ page: 'betriebskalender' })}>Betriebskalender</a>
+          <a className="tw-btn" href={hrefFor({ page: 'kapazitaet' })}>Kapazitätsübersicht</a>
           <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => onOpen({ page: 'arbeitsplatz-anlegen' })}>
             Arbeitsplatz anlegen
           </button>
@@ -80,8 +84,12 @@ export function ArbeitsplaetzePage({ onOpen }: { onOpen: (r: Route) => void }) {
               </select>
             </div>
           </div>
+          <label className="tw-check tw-filterbar-check">
+            <input type="checkbox" role="switch" checked={gesperrteAnzeigen} onChange={(e) => setGesperrteAnzeigen(e.target.checked)} />
+            Gesperrte anzeigen ({gesperrt})
+          </label>
           <p className="tw-caption tw-filterbar-count" aria-live="polite">
-            {liste ? `${sichtbar.length} von ${liste.length} Arbeitsplätzen` : 'Arbeitsplätze werden geladen …'}
+            {liste ? `${sichtbar.length} von ${liste.length} Arbeitsplätzen${!gesperrteAnzeigen && gesperrt ? ` · ${gesperrt} gesperrte ausgeblendet` : ''}` : 'Arbeitsplätze werden geladen …'}
           </p>
         </div>
 
@@ -120,7 +128,7 @@ export function ArbeitsplaetzePage({ onOpen }: { onOpen: (r: Route) => void }) {
               {liste && sichtbar.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="tw-muted">
-                    {liste.length === 0 ? 'Noch keine Arbeitsplätze angelegt. Mit „Arbeitsplatz anlegen“ beginnen.' : 'Kein Arbeitsplatz passt zur Suche.'}
+                    {liste.length === 0 ? 'Noch keine Arbeitsplätze angelegt. Mit „Arbeitsplatz anlegen“ beginnen.' : `Kein Arbeitsplatz passt zur Suche${!gesperrteAnzeigen && gesperrt ? ' (gesperrte sind ausgeblendet)' : ''}.`}
                   </td>
                 </tr>
               ) : null}

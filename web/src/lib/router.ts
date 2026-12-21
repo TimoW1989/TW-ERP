@@ -3,6 +3,7 @@
 //   #/arbeitsplaetze → Arbeitsplätze (CR01), #/arbeitsplaetze/3101 → Arbeitsplatz 3101 ändern (CR02),
 //   #/arbeitsplatz-anlegen[/3201] → neuer Arbeitsplatz [mit 3201 als Vorlage], #/arbeitsplatz-aendern → Einstieg CR02 (Nummer eingeben),
 //   #/betriebskalender → Feiertage und Betriebsurlaub (SCAL), #/schichtmodelle → Gruppen und Schichtmodelle (OP4A),
+//   #/kapazitaet → Kapazitätsübersicht je Gruppe und Woche (CM01),
 //   #/kalkulationen → Kalkulationsliste (KA03), #/kalkulationen/12 → Kalkulation 12 bearbeiten (KA02),
 //   #/kalkulation/vorlage/12 → neue Kalkulation mit 12 als Vorlage, #/kalkulation/beispiel → mit dem Beispielteil.
 // Direktaufruf per Link: #/t/KA03, #/t/KA02/12 oder ?t=KA03 bzw. ?t=KA02%2012 (wie im Transaktionscode-Feld).
@@ -18,6 +19,7 @@ export type Route =
   | { page: 'arbeitsplatz-einstieg' }
   | { page: 'betriebskalender' }
   | { page: 'schichtmodelle' }
+  | { page: 'kapazitaet' }
 
 const FEST: Record<string, Route> = {
   '': { page: 'launchpad' },
@@ -29,6 +31,7 @@ const FEST: Record<string, Route> = {
   '/arbeitsplatz-aendern': { page: 'arbeitsplatz-einstieg' },
   '/betriebskalender': { page: 'betriebskalender' },
   '/schichtmodelle': { page: 'schichtmodelle' },
+  '/kapazitaet': { page: 'kapazitaet' },
 }
 
 /** Transaktionscodes → Route (Groß-/Kleinschreibung egal). CR02 mit Nummer: „/nCR02 3101“. */
@@ -40,6 +43,7 @@ export const TCODES: Readonly<Record<string, Route>> = {
   CR02: { page: 'arbeitsplatz-einstieg' },
   SCAL: { page: 'betriebskalender' },
   OP4A: { page: 'schichtmodelle' },
+  CM01: { page: 'kapazitaet' },
 }
 
 export function parseHash(hash: string): Route {
@@ -71,6 +75,7 @@ export function hrefFor(route: Route): string {
     case 'arbeitsplatz-einstieg': return '#/arbeitsplatz-aendern'
     case 'betriebskalender': return '#/betriebskalender'
     case 'schichtmodelle': return '#/schichtmodelle'
+    case 'kapazitaet': return '#/kapazitaet'
   }
 }
 

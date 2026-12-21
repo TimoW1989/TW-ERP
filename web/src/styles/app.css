@@ -393,3 +393,28 @@ button.tw-tile:hover { border-color: var(--accent); }
 .tw-input-cell:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .tw-input-short { width: 96px; flex: none; }
 .tw-msg-error { color: var(--negative); }
+
+/* Kapazitätsübersicht (CM01): Zeilenköpfe wie Zellen, Gruppen aufklappbar, KW-Spalten mit Zeitraum */
+.tw-table-kapazitaet tbody th, .tw-table-kapazitaet tfoot th {
+  width: 100%;
+  height: var(--control-compact);
+  padding: 0 var(--space-2);
+  font-size: var(--text-table-size);
+  line-height: var(--text-table-line);
+  font-weight: 400;
+  color: var(--ink);
+  background: var(--surface);
+}
+.tw-table-kapazitaet tfoot th { font-weight: 600; background: var(--surface-alt); border-top: 2px solid var(--control-line); border-bottom: 0; }
+.tw-table-kapazitaet thead th { vertical-align: top; }
+.tw-table-kapazitaet td { min-width: 72px; }
+.tw-th-sub { display: block; font-weight: 400; }
+.tw-th-frei { color: var(--ink); font-weight: 600; }
+.tw-row-group th, .tw-row-group td { font-weight: 600; }
+.tw-table-kapazitaet .tw-row-group th { font-weight: 600; }
+.tw-tree-toggle { display: inline-flex; align-items: center; gap: var(--space-1); border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; border-radius: var(--radius-sm); }
+.tw-tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.tw-tree-icon { display: inline-block; width: var(--space-4); color: var(--ink-muted); }
+.tw-table-kapazitaet .tw-tree-child { padding-left: var(--space-7); }
+.tw-filterbar-check { min-height: var(--control-compact); }
+.tw-card-section { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }

@@ -10,6 +10,7 @@ import { ArbeitsplatzEinstiegPage } from './pages/ArbeitsplatzEinstiegPage'
 import { ArbeitsplatzPage } from './pages/ArbeitsplatzPage'
 import { BetriebskalenderPage } from './pages/BetriebskalenderPage'
 import { KalkulationenPage } from './pages/KalkulationenPage'
+import { KapazitaetsuebersichtPage } from './pages/KapazitaetsuebersichtPage'
 import { KalkulationPage } from './pages/KalkulationPage'
 import { SchichtmodellePage } from './pages/SchichtmodellePage'
 import { LaunchpadPage } from './pages/LaunchpadPage'
@@ -120,6 +121,7 @@ function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | 
     case 'arbeitsplatz-einstieg': return <ArbeitsplatzEinstiegPage onOpen={navigate} />
     case 'betriebskalender': return <BetriebskalenderPage onOpen={navigate} />
     case 'schichtmodelle': return <SchichtmodellePage onOpen={navigate} />
+    case 'kapazitaet': return <KapazitaetsuebersichtPage onOpen={navigate} />
     case 'launchpad': return <LaunchpadPage system={system} onOpen={navigate} />
   }
 }

@@ -17,6 +17,8 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
   { name: 'Arbeitsplatz 3101', db: true, open: (p, t) => openArbeitsplatz(p, '3101', t) },
   { name: 'Arbeitsplatz anlegen', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/arbeitsplatz-anlegen'); await expect(p.getByLabel('Schichtmodell')).not.toHaveValue('') } },
   { name: 'Betriebskalender', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/betriebskalender'); await expect(p.getByRole('table', { name: /Tage ohne Kapazität/ }).locator('tbody tr').first()).toBeVisible() } },
+  { name: 'Kapazitätsübersicht', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/kapazitaet'); await p.getByRole('button', { name: 'Alle aufklappen' }).click(); await expect(p.getByRole('link', { name: '3101' })).toBeVisible() } },
+  { name: 'Schichtmodell ändern', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/schichtmodelle'); await p.getByRole('button', { name: 'Schichtmodell 1-Schicht bearbeiten' }).click(); await expect(p.getByLabel('Zeile 1 Tag')).toBeVisible() } },
   { name: 'Gruppen und Schichtmodelle', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/schichtmodelle'); await expect(p.getByRole('cell', { name: '2-Schicht Mo–Fr', exact: true })).toBeVisible() } },
 ]
 

@@ -162,6 +162,7 @@ test.describe('Arbeitsplätze', () => {
       await expect(page.getByRole('status').filter({ hasText: `Arbeitsplatz ${nr} gesperrt.` })).toBeVisible()
       await expect(page.locator('.tw-objhead').getByText('Gesperrt', { exact: true })).toBeVisible()
       await page.getByRole('button', { name: /Zur Liste/ }).click()
+      await page.getByRole('switch', { name: /Gesperrte anzeigen/ }).check()
       await expect(page.getByRole('row', { name: new RegExp(nr) })).toContainText('Gesperrt')
       await page.getByRole('link', { name: nr }).click()
       await page.getByRole('button', { name: 'Freigeben' }).click()

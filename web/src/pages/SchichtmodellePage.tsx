@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
@@ -9,18 +9,22 @@ import {
   deleteSchichtmodell,
   getGruppen,
   getSchichtmodelle,
+  updateSchichtmodell,
+  ApiError,
   type Arbeitsplatzgruppe,
   type Schichtmodell,
 } from '../lib/api'
 import { describeSchichtmodell, formatHours, WOCHENTAGE } from '../lib/datum'
 import type { Route } from '../lib/router'
-import { baueSchichten, type Schichtvorlage } from '../lib/schicht'
+import { baueSchichten, pruefeSchichtzeilen, stundenJeWoche, zeilenAusSchichten, type Schichtvorlage, type Schichtzeile } from '../lib/schicht'
 
-interface Meldung { tone: Tone; title: string; text: string }
+interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
+interface Bearbeitung { id: string; version: number; name: string; zeilen: Schichtzeile[]; anzahl: number }
+const betrifft = (n: number) => (n === 1 ? '1 Arbeitsplatz' : `${n} Arbeitsplätze`)
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const LEER: Schichtvorlage[] = [{ beginn: '06:00', ende: '14:00', pause: '30' }, { beginn: '', ende: '', pause: '' }, { beginn: '', ende: '', pause: '' }]
 
-/** Arbeitsplatzgruppen und Schichtmodelle (OP4A): anlegen und löschen, Voraussetzung für neue Arbeitsplätze. */
+/** Arbeitsplatzgruppen und Schichtmodelle (OP4A): anlegen, Schichtmodelle ändern (mit Hinweis auf betroffene Arbeitsplätze), löschen. */
 export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
   const [gruppen, setGruppen] = useState<Arbeitsplatzgruppe[] | null>(null)
   const [modelle, setModelle] = useState<Schichtmodell[] | null>(null)
@@ -33,6 +37,10 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
   const [tage, setTage] = useState<number[]>([1, 2, 3, 4, 5])
   const [zeilen, setZeilen] = useState<Schichtvorlage[]>(LEER)
   const [feldfehler, setFeldfehler] = useState<Record<string, string>>({})
+  const [bearbeitung, setBearbeitung] = useState<Bearbeitung | null>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => { if (bearbeitung) nameRef.current?.focus() }, [bearbeitung?.id]) // eslint-disable-line react-hooks/exhaustive-deps -- nur beim Öffnen
 
   useEffect(() => {
     const ctrl = new AbortController()
@@ -51,7 +59,8 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
     } catch (e) {
       const felder = e instanceof Error && 'fields' in e ? (e.fields as Record<string, string>) : {}
       setFeldfehler(Object.fromEntries(Object.entries(felder).map(([k, v]) => [praefix + k, v])))
-      setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: text(e) })
+      const konflikt = e instanceof ApiError && e.status === 409
+      setMeldung({ tone: 'negative', title: konflikt ? 'Konflikt.' : 'Nicht gesichert.', text: text(e), neuLaden: konflikt && praefix === 'e-' })
     } finally {
       setArbeitet(false)
     }
@@ -78,6 +87,46 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
     }, 'm-')
   }
 
+  const bearbeiten = (m: Schichtmodell) => {
+    setFeldfehler({})
+    setMeldung(null)
+    setBearbeitung({ id: m.id, version: m.version, name: m.name, zeilen: zeilenAusSchichten(m.schichten), anzahl: m.anzahlArbeitsplaetze })
+  }
+
+  const aenderungSichern = () => {
+    if (!bearbeitung) return
+    const { schichten, fehler } = pruefeSchichtzeilen(bearbeitung.zeilen)
+    if (fehler) {
+      setFeldfehler({ 'e-schichten': fehler })
+      setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: fehler })
+      return
+    }
+    void ausfuehren(async () => {
+      const m = await updateSchichtmodell(bearbeitung.id, { name: bearbeitung.name.trim(), schichten, version: bearbeitung.version })
+      setBearbeitung(null)
+      return {
+        tone: 'positive',
+        title: `Schichtmodell „${m.name}“ gesichert.`,
+        text: `${formatHours(m.stundenJeWoche)} h je Woche und Platz.${m.anzahlArbeitsplaetze ? ` Die Kapazität von ${betrifft(m.anzahlArbeitsplaetze)} rechnet ab sofort damit.` : ''}`,
+      }
+    }, 'e-')
+  }
+
+  /** Nach einem Konflikt: aktuellen Stand laden und die Bearbeitung damit neu beginnen. */
+  const neuLaden = async () => {
+    const id = bearbeitung?.id
+    const aktuell = (await getSchichtmodelle()).find((m) => m.id === id)
+    setStand((s) => s + 1)
+    if (aktuell) bearbeiten(aktuell)
+    else setBearbeitung(null)
+    setMeldung({ tone: 'information', title: 'Neu geladen.', text: aktuell ? `Aktueller Stand von „${aktuell.name}“ (Version ${aktuell.version}). Änderung erneut vornehmen.` : 'Das Schichtmodell gibt es nicht mehr.' })
+  }
+
+  const setzeBearbeitung = (i: number, feld: keyof Schichtzeile, wert: string) =>
+    setBearbeitung((b) => b && { ...b, zeilen: b.zeilen.map((z, j) => (j === i ? { ...z, [feld]: feld === 'wochentag' ? Number(wert) : wert } : z)) })
+
+  const vorschau = bearbeitung ? pruefeSchichtzeilen(bearbeitung.zeilen) : null
+
   const setzeZeile = (i: number, feld: keyof Schichtvorlage, wert: string) =>
     setZeilen((zs) => zs.map((z, j) => (j === i ? { ...z, [feld]: wert } : z)))
 
@@ -94,7 +143,16 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
       </header>
       <div className="tw-objbody tw-objbody-even">
         <div className="tw-col-main">
-          {meldung ? <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
+          {meldung ? (
+            <MessageStrip
+              tone={meldung.tone}
+              title={meldung.title}
+              onClose={() => setMeldung(null)}
+              actions={meldung.neuLaden ? <button type="button" className="tw-btn" onClick={() => void neuLaden()}>Neu laden</button> : undefined}
+            >
+              {meldung.text}
+            </MessageStrip>
+          ) : null}
           <Card title="Schichtmodelle" id="card-modelle">
             <table className="tw-table" aria-labelledby="card-modelle">
               <thead>
@@ -102,16 +160,19 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
                   <th scope="col">Name</th>
                   <th scope="col">Schichten</th>
                   <th scope="col" className="tw-end">h/Woche</th>
+                  <th scope="col" className="tw-end">Arbeitsplätze</th>
                   <th scope="col"><span className="tw-visually-hidden">Aktion</span></th>
                 </tr>
               </thead>
               <tbody>
                 {modelle?.map((m) => (
-                  <tr key={m.id}>
+                  <tr key={m.id} className={bearbeitung?.id === m.id ? 'tw-row-selected' : undefined}>
                     <td>{m.name}</td>
                     <td className="tw-cell-wrap">{describeSchichtmodell(m).split(' · ').slice(0, 2).join(' · ')} · {[...new Set(m.schichten.map((s) => `${s.beginn}–${s.ende}`))].join(', ')}</td>
                     <td className="tw-end">{formatHours(m.stundenJeWoche)}</td>
+                    <td className="tw-end">{m.anzahlArbeitsplaetze}</td>
                     <td className="tw-end">
+                      <button type="button" className="tw-btn tw-btn-transparent" disabled={arbeitet} aria-label={`Schichtmodell ${m.name} bearbeiten`} onClick={() => bearbeiten(m)}>Bearbeiten</button>
                       <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" disabled={arbeitet} aria-label={`Schichtmodell ${m.name} löschen`} onClick={() => void ausfuehren(async () => { await deleteSchichtmodell(m.id, m.version); return { tone: 'information', title: 'Gelöscht.', text: `Schichtmodell „${m.name}“.` } })}>Löschen</button>
                     </td>
                   </tr>
@@ -119,6 +180,61 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
               </tbody>
             </table>
           </Card>
+          {bearbeitung ? (
+          <Card title={`Schichtmodell ändern: ${modelle?.find((m) => m.id === bearbeitung.id)?.name ?? bearbeitung.name}`} id="card-modell-aendern">
+            <form className="tw-form-grid tw-form-grid-1" onSubmit={(e) => { e.preventDefault(); aenderungSichern() }}>
+              <MessageStrip tone={bearbeitung.anzahl ? 'warning' : 'information'}>
+                {bearbeitung.anzahl
+                  ? `Betrifft ${betrifft(bearbeitung.anzahl)}: deren Kapazität (Arbeitsplatz, Kapazitätsübersicht) rechnet nach dem Sichern sofort mit den neuen Schichten.`
+                  : 'Noch kein Arbeitsplatz nutzt dieses Schichtmodell.'}
+              </MessageStrip>
+              <Field id="e-name" label="Name" required error={feldfehler['e-name']}>
+                <input id="e-name" ref={nameRef} className="tw-input" value={bearbeitung.name} maxLength={100} aria-required="true" onChange={(e) => setBearbeitung({ ...bearbeitung, name: e.target.value })} {...fieldAria('e-name', feldfehler['e-name'])} />
+              </Field>
+              <table className="tw-table tw-table-form">
+                <caption className="tw-label tw-caption-start">Schichten einzeln (über Mitternacht zählt zum Beginntag; leere Zeilen entfallen)</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Tag</th>
+                    <th scope="col">Beginn</th>
+                    <th scope="col">Ende</th>
+                    <th scope="col" className="tw-end">Pause min</th>
+                    <th scope="col"><span className="tw-visually-hidden">Aktion</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bearbeitung.zeilen.map((z, i) => (
+                    <tr key={i}>
+                      <td>
+                        <select className="tw-input-cell" aria-label={`Zeile ${i + 1} Tag`} value={z.wochentag} onChange={(e) => setzeBearbeitung(i, 'wochentag', e.target.value)}>
+                          {WOCHENTAGE.map((t, j) => <option key={t} value={j + 1}>{t}</option>)}
+                        </select>
+                      </td>
+                      <td><input className="tw-input tw-input-cell" aria-label={`Zeile ${i + 1} Beginn`} placeholder="hh:mm" value={z.beginn} onChange={(e) => setzeBearbeitung(i, 'beginn', e.target.value)} /></td>
+                      <td><input className="tw-input tw-input-cell" aria-label={`Zeile ${i + 1} Ende`} placeholder="hh:mm" value={z.ende} onChange={(e) => setzeBearbeitung(i, 'ende', e.target.value)} /></td>
+                      <td><input className="tw-input tw-input-cell tw-input-end" aria-label={`Zeile ${i + 1} Pause in Minuten`} inputMode="numeric" value={z.pause} onChange={(e) => setzeBearbeitung(i, 'pause', e.target.value)} /></td>
+                      <td className="tw-end">
+                        <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" aria-label={`Zeile ${i + 1} entfernen`} onClick={() => setBearbeitung({ ...bearbeitung, zeilen: bearbeitung.zeilen.filter((_, j) => j !== i) })}>Entfernen</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {feldfehler['e-schichten'] ? <p className="tw-msg tw-msg-error" role="alert">{feldfehler['e-schichten']}</p> : null}
+              <p className="tw-caption" aria-live="polite">
+                {vorschau && !vorschau.fehler ? `${vorschau.schichten.length} Schichten · ${formatHours(stundenJeWoche(vorschau.schichten))} h je Woche und Platz bei 100 % Nutzungsgrad` : 'Zeilen prüfen.'}
+              </p>
+              <div className="tw-form-row">
+                <button type="button" className="tw-btn" onClick={() => {
+                  const letzte = bearbeitung.zeilen[bearbeitung.zeilen.length - 1]
+                  setBearbeitung({ ...bearbeitung, zeilen: [...bearbeitung.zeilen, { wochentag: Math.min(7, (letzte?.wochentag ?? 0) + 1), beginn: letzte?.beginn ?? '', ende: letzte?.ende ?? '', pause: letzte?.pause ?? '' }] })
+                }}>Schicht hinzufügen</button>
+                <button type="submit" className="tw-btn tw-btn-emphasized" disabled={arbeitet}>Sichern</button>
+                <button type="button" className="tw-btn tw-btn-transparent" onClick={() => { setBearbeitung(null); setFeldfehler({}) }}>Abbrechen</button>
+              </div>
+            </form>
+          </Card>
+          ) : null}
           <Card title="Schichtmodell anlegen" id="card-modell-neu">
             <form className="tw-form-grid tw-form-grid-1" onSubmit={(e) => { e.preventDefault(); modellAnlegen() }}>
               <Field id="m-name" label="Name" required error={feldfehler['m-name']}>

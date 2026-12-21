@@ -56,14 +56,19 @@ describe('Field', () => {
 })
 
 describe('filterArbeitsplaetze', () => {
-  const ap = (nummer: string, bezeichnung: string, gruppeId: string) => ({ nummer, bezeichnung, gruppeId }) as Arbeitsplatz
-  const liste = [ap('3101', 'Laser TruLaser 3030', 'ble'), ap('3201', 'Kantpresse', 'ble'), ap('2101', 'Drehen CNC', 'zer')]
+  const ap = (nummer: string, bezeichnung: string, gruppeId: string, gesperrt = false) => ({ nummer, bezeichnung, gruppeId, gesperrt }) as Arbeitsplatz
+  const liste = [ap('3101', 'Laser TruLaser 3030', 'ble'), ap('3201', 'Kantpresse', 'ble'), ap('2101', 'Drehen CNC', 'zer'), ap('3102', 'Laser alt', 'ble', true)]
   it('sucht in Nummer und Bezeichnung, ohne Groß-/Kleinschreibung', () => {
-    expect(filterArbeitsplaetze(liste, 'laser', '').map((a) => a.nummer)).toEqual(['3101'])
+    expect(filterArbeitsplaetze(liste, 'laser', '', false).map((a) => a.nummer)).toEqual(['3101'])
     expect(filterArbeitsplaetze(liste, ' 32 ', '').map((a) => a.nummer)).toEqual(['3201'])
   })
   it('filtert nach Gruppe und kombiniert mit der Suche', () => {
-    expect(filterArbeitsplaetze(liste, '', 'ble')).toHaveLength(2)
+    expect(filterArbeitsplaetze(liste, '', 'ble', false)).toHaveLength(2)
     expect(filterArbeitsplaetze(liste, 'dreh', 'ble')).toHaveLength(0)
+  })
+  it('gesperrte nur mit Schalter', () => {
+    expect(filterArbeitsplaetze(liste, 'laser', '', true).map((a) => a.nummer)).toEqual(['3101', '3102'])
+    expect(filterArbeitsplaetze(liste, '', 'ble')).toHaveLength(3)
+    expect(filterArbeitsplaetze(liste, '', '', false).some((a) => a.gesperrt)).toBe(false)
   })
 })

@@ -53,10 +53,7 @@ Regeln:
 ## Aus der Nutzung
 
 - Arbeitsplatz: Kapazitätsvorschau zeigt erst nach dem Sichern den neuen Stand (live rechnen).
-- Betriebskalender: Landesfeiertage je Bundesland, 24./31.12. und halbe Tage vorschlagen.
-- Schichtmodelle bearbeiten (bisher nur anlegen/löschen; API kann PUT).
-- Arbeitsplatzliste: gesperrte ausblenden/filtern.
-- Kapazität je Arbeitsplatzgruppe und Woche als Übersicht (Vorstufe Plantafel).
+- Betriebskalender: halbe Tage vorschlagen (z. B. 24./31.12. bis 12 Uhr; Landesfeiertage und 24./31.12. ganztägig erledigt).
 - Kalkulation: Arbeitsplatz löschen prüft nicht, ob Kalkulationen ihn nutzen (nur Hinweis „nicht im Stamm“);
   Verwendungsnachweis über einen Vertrag der Kalkulation.
 - Kalkulation: Arbeitsgänge per Drag & Drop umsortieren; Spaltenbreiten der AG-Tabelle (Bezeichnung breiter).

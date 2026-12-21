@@ -97,3 +97,15 @@ describe('Kalkulation: Routen, Transaktionscodes und Links', () => {
     expect(startRoute('', '#/kalkulationen')).toEqual({ route: { page: 'kalkulationen' }, umschreiben: false })
   })
 })
+
+describe('Kapazitätsübersicht CM01', () => {
+  it.each(['/nCM01', 'cm01', '/NCM01'])('%s öffnet die Kapazitätsübersicht', (code) => {
+    expect(routeForTcode(code)).toEqual({ page: 'kapazitaet' })
+  })
+  it('#/kapazitaet und #/t/CM01, Rundreise über hrefFor', () => {
+    expect(parseHash('#/kapazitaet')).toEqual({ page: 'kapazitaet' })
+    expect(parseHash('#/t/CM01')).toEqual({ page: 'kapazitaet' })
+    expect(hrefFor({ page: 'kapazitaet' })).toBe('#/kapazitaet')
+    expect(startRoute('?t=CM01', '')).toEqual({ route: { page: 'kapazitaet' }, umschreiben: true })
+  })
+})

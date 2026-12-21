@@ -35,17 +35,16 @@ public sealed class FertigungsplanungModule : IModule
     {
         var api = endpoints.MapGroup("/api/fertigungsplanung").WithTags("Fertigungsplanung");
 
-        // Ohne Datenbank nutzbar: Vorschlag der bundesweiten Feiertage eines Jahres.
-        api.MapGet("/feiertage/vorschlag", (int? jahr) =>
-            jahr is { } j and >= Feiertage.MinJahr and <= Feiertage.MaxJahr
-                ? Results.Ok(Feiertage.Bundesweit(j))
-                : Results.Problem(
-                    title: "Jahr ungültig",
-                    detail: $"Das Jahr fehlt oder liegt nicht zwischen {Feiertage.MinJahr} und {Feiertage.MaxJahr}.",
-                    statusCode: StatusCodes.Status400BadRequest));
+        // Ohne Datenbank nutzbar: Bundesländer und Feiertagsvorschlag eines Jahres (optional mit Landesfeiertagen).
+        api.MapGet("/feiertage/bundeslaender", () => Results.Ok(Bundeslaender.Alle));
+        api.MapGet("/feiertage/vorschlag", (int? jahr, string? bundesland, bool? heiligabendSilvester) =>
+            FeiertagsParameter.Lesen(jahr, bundesland) is { Fehler: { } fehler }
+                ? fehler
+                : Results.Ok(Feiertage.Vorschlag(jahr!.Value, FeiertagsParameter.Land(bundesland), heiligabendSilvester ?? false)));
 
         var gespeichert = api.MapGroup("").ErfordertDatenbankUndMandant();
         gespeichert.MapStammdaten();
         gespeichert.MapArbeitsplaetze();
+        gespeichert.MapKapazitaet();
     }
 }

@@ -124,13 +124,14 @@ internal static class StammdatenEndpunkte
 
     private static async Task<IResult> SchichtmodellListe(FertigungsplanungDbContext db, CancellationToken ct)
     {
+        var anzahl = await db.Arbeitsplaetze.AsNoTracking().GroupBy(a => a.SchichtmodellId).Select(g => new { g.Key, Anzahl = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Anzahl, ct);
         var modelle = await db.Schichtmodelle.AsNoTracking().OrderBy(s => s.Name).ToListAsync(ct);
-        return Results.Ok(modelle.Select(Schichtumwandlung.ZuAusgabe));
+        return Results.Ok(modelle.Select(m => Schichtumwandlung.ZuAusgabe(m, anzahl.GetValueOrDefault(m.Id))));
     }
 
     private static async Task<IResult> SchichtmodellLesen(Guid id, FertigungsplanungDbContext db, CancellationToken ct) =>
         await db.Schichtmodelle.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct) is { } s
-            ? Results.Ok(Schichtumwandlung.ZuAusgabe(s))
+            ? Results.Ok(Schichtumwandlung.ZuAusgabe(s, await db.Arbeitsplaetze.CountAsync(a => a.SchichtmodellId == id, ct)))
             : Antworten.NichtGefunden(Modell, id);
 
     private static async Task<(Schichtmodell? Modell, IResult? Fehler)> PruefeSchichtmodell(FertigungsplanungDbContext db, SchichtmodellEingabe e, Guid? eigeneId, CancellationToken ct)
@@ -179,8 +180,9 @@ internal static class StammdatenEndpunkte
         s.Name = modell!.Name;
         s.Schichten = Schichtumwandlung.ZuDaten(modell);
         Antworten.NaechsteVersion(db, s, eingabe.Version);
+        var anzahl = await db.Arbeitsplaetze.CountAsync(a => a.SchichtmodellId == id, ct);
         return await Antworten.SichernAsync(db, Modell, "name", $"Das Schichtmodell „{s.Name}“ gibt es schon.", ct)
-            ?? Results.Ok(Schichtumwandlung.ZuAusgabe(s));
+            ?? Results.Ok(Schichtumwandlung.ZuAusgabe(s, anzahl));
     }
 
     private static async Task<IResult> SchichtmodellLoeschen(Guid id, int? version, FertigungsplanungDbContext db, CancellationToken ct)
@@ -294,15 +296,21 @@ internal static class StammdatenEndpunkte
         return await Antworten.SichernAsync(db, Tag, "datum", "", ct) ?? Results.NoContent();
     }
 
-    /// <summary>Legt die bundesweiten Feiertage des Jahres an, soweit für das Datum noch kein Eintrag besteht.</summary>
-    private static async Task<IResult> FeiertageUebernehmen(int? jahr, FertigungsplanungDbContext db, CancellationToken ct)
+    /// <summary>
+    /// Legt die Feiertage des Jahres an (bundesweit, mit <c>bundesland</c> auch Landesfeiertage, mit
+    /// <c>heiligabendSilvester</c> 24./31.12. als betriebsfrei), soweit für das Datum noch kein Eintrag besteht.
+    /// </summary>
+    private static async Task<IResult> FeiertageUebernehmen(int? jahr, string? bundesland, bool? heiligabendSilvester, FertigungsplanungDbContext db, CancellationToken ct)
     {
-        if (jahr is not ({ } j and >= Feiertage.MinJahr and <= Feiertage.MaxJahr))
+        var (fehler, j) = FeiertagsParameter.Lesen(jahr, bundesland);
+        if (fehler is not null)
         {
-            return Antworten.Ungueltig("Kalender", "jahr", $"Das Jahr fehlt oder liegt nicht zwischen {Feiertage.MinJahr} und {Feiertage.MaxJahr}.");
+            return fehler;
         }
-        var angelegt = await FeiertageAnlegenAsync(db, j, mandant: null, ct);
-        return Results.Ok(new KalendertageAngelegt([.. angelegt.Select(Ausgabe)], Feiertage.Bundesweit(j).Select(f => f.Datum).Distinct().Count() - angelegt.Count));
+        var land = FeiertagsParameter.Land(bundesland);
+        var hs = heiligabendSilvester ?? false;
+        var angelegt = await FeiertageAnlegenAsync(db, j, mandant: null, land, hs, ct);
+        return Results.Ok(new KalendertageAngelegt([.. angelegt.Select(Ausgabe)], Feiertage.Vorschlag(j, land, hs).Select(f => f.Datum).Distinct().Count() - angelegt.Count));
     }
 
     /// <summary>Betriebsurlaub o. Ä. von–bis: legt jeden Tag an, der noch keinen Eintrag hat (vorhandene Feiertage bleiben).</summary>
@@ -348,7 +356,11 @@ internal static class StammdatenEndpunkte
     }
 
     /// <summary>Fehlende bundesweite Feiertage anlegen; <paramref name="mandant"/> null = Mandant der Anfrage.</summary>
-    internal static async Task<List<KalendertagEintrag>> FeiertageAnlegenAsync(FertigungsplanungDbContext db, int jahr, string? mandant, CancellationToken ct)
+    internal static Task<List<KalendertagEintrag>> FeiertageAnlegenAsync(FertigungsplanungDbContext db, int jahr, string? mandant, CancellationToken ct) =>
+        FeiertageAnlegenAsync(db, jahr, mandant, land: null, heiligabendSilvester: false, ct);
+
+    /// <summary>Fehlende Feiertage laut <see cref="Feiertage.Vorschlag"/> anlegen; <paramref name="mandant"/> null = Mandant der Anfrage.</summary>
+    internal static async Task<List<KalendertagEintrag>> FeiertageAnlegenAsync(FertigungsplanungDbContext db, int jahr, string? mandant, Bundesland? land, bool heiligabendSilvester, CancellationToken ct)
     {
         var von = new DateOnly(jahr, 1, 1);
         var bis = new DateOnly(jahr, 12, 31);
@@ -356,9 +368,9 @@ internal static class StammdatenEndpunkte
         var vorhanden = (await abfrage.Where(k => k.Datum >= von && k.Datum <= bis).Select(k => k.Datum).ToListAsync(ct)).ToHashSet();
 
         var neu = new List<KalendertagEintrag>();
-        foreach (var f in Feiertage.Bundesweit(jahr).Where(f => vorhanden.Add(f.Datum)))
+        foreach (var f in Feiertage.Vorschlag(jahr, land, heiligabendSilvester).Where(f => vorhanden.Add(f.Datum)))
         {
-            neu.Add(new KalendertagEintrag { Id = Guid.CreateVersion7(), MandantNummer = mandant ?? "", Datum = f.Datum, Bezeichnung = f.Bezeichnung, Art = "Feiertag", Version = 1 });
+            neu.Add(new KalendertagEintrag { Id = Guid.CreateVersion7(), MandantNummer = mandant ?? "", Datum = f.Datum, Bezeichnung = f.Bezeichnung, Art = f.Art, Version = 1 });
         }
         db.Kalendertage.AddRange(neu);
         await db.SaveChangesAsync(ct);
