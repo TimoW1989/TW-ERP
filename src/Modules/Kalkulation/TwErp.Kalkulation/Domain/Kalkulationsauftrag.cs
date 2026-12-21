@@ -131,7 +131,10 @@ public sealed record Einmalkosten(
     Eigentum Eigentum = Eigentum.Eigen,
     string? Betriebsmittel = null);
 
-/// <summary>Zuschlagssätze in Prozent (Satzübersteuerungen des Standardschemas, Zeilen 20, 70, 90, 100, 120, 130, 150).</summary>
+/// <summary>
+/// Zuschlagssätze in Prozent des Standardschemas (Zeilen 20, 70, 90, 100, 120, 130, 150): Format bis Paket 1 und Eingabe des
+/// eingefrorenen <see cref="Regelwerk1"/>; Kalkulationen tragen seit Paket 2 <see cref="Satzwert"/>e je Schemazeile.
+/// </summary>
 /// <param name="MaterialgemeinkostenProzent">MGK auf die Materialeinzelkosten.</param>
 /// <param name="FremdleistungszuschlagProzent">Zuschlag auf Fremdleistungen (Handling, Risiko).</param>
 /// <param name="VerwaltungsgemeinkostenProzent">VwGK auf die Herstellkosten.</param>
@@ -155,12 +158,13 @@ public sealed record Zuschlagssaetze(
 /// <param name="MaterialHinweis">Rechenweg zum Material, z. B. "S235JR 3 mm, 0,59 kg inkl. Verschnitt".</param>
 /// <param name="Arbeitsgaenge">Fertigungsfolge aus eigenen und Fremdarbeitsgängen.</param>
 /// <param name="Einmalkosten">Einmalkosten mit Verrechnung.</param>
-/// <param name="Zuschlaege">Zuschlagssätze.</param>
+/// <param name="Saetze">Satzübersteuerungen je Schemazeile; fehlt eine Zeile, gilt die Satzvorgabe des Schemas.</param>
 /// <param name="Preiseinheit">Preiseinheit PE in Stück: 1, 10, 100 oder 1000 (R3).</param>
 /// <param name="FertiggewichtKg">Fertiggewicht je Stück in kg (Bezug für Fremdleistung je kg).</param>
 /// <param name="OberflaecheM2">Oberfläche je Stück in m² (Bezug für Fremdleistung je m²).</param>
 /// <param name="Einstellteile">Mehrmenge je Los: Einstellteile in Stück.</param>
 /// <param name="AusschussProzent">Mehrmenge je Los: Ausschuss in % (aufgerundet auf ganze Stück).</param>
+/// <param name="Schema">Verwendetes Kalkulationsschema (Kennung, Version); leer = Vorgabe des Mandanten bzw. STANDARD 1.</param>
 public sealed record Kalkulationsauftrag(
     string Bezeichnung,
     int Losgroesse,
@@ -168,9 +172,10 @@ public sealed record Kalkulationsauftrag(
     string? MaterialHinweis,
     IReadOnlyList<Arbeitsgang> Arbeitsgaenge,
     IReadOnlyList<Einmalkosten> Einmalkosten,
-    Zuschlagssaetze Zuschlaege,
+    IReadOnlyList<Satzwert> Saetze,
     int Preiseinheit = 1,
     decimal? FertiggewichtKg = null,
     decimal? OberflaecheM2 = null,
     int Einstellteile = 0,
-    decimal AusschussProzent = 0m);
+    decimal AusschussProzent = 0m,
+    Schemabezug? Schema = null);

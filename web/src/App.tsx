@@ -16,6 +16,8 @@ import { KalkulationenPage } from './pages/KalkulationenPage'
 import { KapazitaetsuebersichtPage } from './pages/KapazitaetsuebersichtPage'
 import { KalkulationPage } from './pages/KalkulationPage'
 import { SchnittwertePage } from './pages/SchnittwertePage'
+import { SchemataPage } from './pages/SchemataPage'
+import { SchemaPage } from './pages/SchemaPage'
 import { SchichtmodellePage } from './pages/SchichtmodellePage'
 import { LaunchpadPage } from './pages/LaunchpadPage'
 import { AnmeldungPage } from './pages/AnmeldungPage'
@@ -255,6 +257,10 @@ function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | 
     case 'betriebskalender': return <BetriebskalenderPage onOpen={navigate} />
     case 'schichtmodelle': return <SchichtmodellePage onOpen={navigate} />
     case 'schnittwerte': return <SchnittwertePage />
+    case 'schemata': return <SchemataPage key={route.nurAnzeigen ? 'ks03' : 'ks02'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    // Eigener Key je Schema und für KS01: nach dem Anlegen lädt die Seite den neuen Entwurf frisch.
+    case 'schema': return <SchemaPage key={`ks-${route.id}-${route.nurAnzeigen ? 'a' : 'b'}`} id={route.id} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'schema-anlegen': return <SchemaPage key={`ks-neu-${route.vorlage ?? ''}`} id={null} vorlage={route.vorlage} onOpen={navigate} />
     case 'kapazitaet': return <KapazitaetsuebersichtPage onOpen={navigate} />
     case 'benutzer': return <BenutzerlistePage onOpen={navigate} />
     case 'benutzer-detail': return <BenutzerPage key={route.id} id={route.id} onOpen={navigate} />

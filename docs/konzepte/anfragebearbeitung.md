@@ -1,0 +1,236 @@
+# Konzept Anfragebearbeitung: Sammelerfassung, Schnellkalkulation, Vorartikel
+
+> Stand 21.12.2026. Kurzentwurf für Planung und Zielmodell; die Fragen in Abschnitt 7 sind offen.
+> Bezug: [kalkulation-ausbau.md](kalkulation-ausbau.md) (Paket 3, Frage 5), [artikelanlage.md](artikelanlage.md)
+> (Kreis 5, Vorlagen), [detailkalkulation-technologien.md](detailkalkulation-technologien.md),
+> [vorgangskommunikation.md](vorgangskommunikation.md), Leitplanken B1, B4–B6, B9, F1–F5, F13, T4, T5, R1–R5.
+
+## 1 Ziel
+
+Eine Kundenanfrage bringt oft 20 bis 60 neue Zeichnungsteile (Drehen, Fräsen, Blech, sonstige Lohnfertigung).
+Heute hieße das: je Teil eine Kalkulation einzeln anlegen, Kopf füllen, Seite wechseln. Ziel ist, dass Kalkulator und
+AV eine solche Anfrage in einem Zug abarbeiten: Positionen in einem Schritt erfassen, je Position sofort die
+Arbeitsgänge pflegen, mit einer Taste zur nächsten. Der Artikel entsteht dabei von selbst als **Vorartikel** und wird
+erst zum Auftrag vervollständigt.
+
+## 2 Ablauf
+
+| Schritt | Wer | Was |
+|---|---|---|
+| 1 Anfrage anlegen | Vertrieb | Kopf: Kunde, Kundenreferenz, Eingang, Angebotsfrist. Vorgaben **für alle Positionen**: Staffelmengen, Hauptmenge, Preiseinheit, Schema, Stand der Materialpreise. |
+| 2 Sammelerfassung | Vertrieb | Positionen als Tabelle: Zeichnungsnummer, Index, Bezeichnung, Werkstoff, optional Menge und Verfahren. Eintippen, **Einfügen aus der Zwischenablage** (Tabellenzeilen) oder CSV. Später: Zeichnungen aus `dms` hineinziehen, Zeichnungsnummer und Index werden aus dem Dateinamen vorgeschlagen (Muster je Mandant, z. B. `<Nummer>_<Index>.pdf`) und immer bestätigt. |
+| 3 Prüfung beim Übernehmen | System | Je Zeile Dublettenprüfung (3.3), Vorartikel anlegen oder vorhandenen Artikel finden, Kalkulation mit den Vorgaben der Anfrage anlegen. Eine bekannte Zeichnung zeigt „schon kalkuliert, Index B“ und bietet die alte Kalkulation als Kopie an. |
+| 4 Aufteilen | Kalkulator, AV | Jede Position hat einen **Bearbeiter**. Zuweisen einzeln, für markierte Zeilen oder „nehme ich“ beim Öffnen; Filter „meine“ und „ohne Bearbeiter“. |
+| 5 Schnellkalkulation | Kalkulator, AV | Eine Seite: Positionsliste links, Position in der Mitte, Preis je Staffel rechts. Kein Seitenwechsel: `Strg+Enter` sichert und springt zur nächsten offenen eigenen Position, `Alt+↑/↓` blättert, `F3` zurück zur Anfrage. |
+| 6 Status je Position | Kalkulator, AV | offen → in Arbeit → kalkuliert → freigegeben; daneben **Rückfrage** und **nicht machbar**, beide mit Pflichtgrund (Auswahl + Text). Rückfrage wird mit dem Modul `vorgang` ein Vorgang an den Vertrieb. |
+| 7 Übersicht | alle | Liste mit Status, Bearbeiter, Preis der Hauptmenge, Hinweisen; Fortschrittsbalken und Zähler („7 von 40 kalkuliert, 2 Rückfragen“). |
+| 8 Angebot | Vertrieb | Alle freigegebenen Positionen gehen als Positionen ins Angebot (Modul `angebot`); „nicht machbar“ erscheint dort als abgelehnte Position mit Grund. |
+| 9 Auftrag | Vertrieb, AV | Bestellte Positionen werden Auftragspositionen; ihre Vorartikel werden freigegeben (3.4). |
+
+**Schnell wird es durch vier Dinge:**
+
+- **Arbeitsgangfolgen:** benannte Vorlagen im Modul `kalkulation` (z. B. „Drehteil von der Stange“: Sägen → CNC-Drehen →
+  Entgraten → Prüfen, mit Arbeitsplatz und Richtzeiten). `F7` füllt die Arbeitsgänge; je Mandant pflegbar. Der
+  Vorschlag kommt aus der Vorlage des Vorartikels (`drehteil`, `fraesteil`, `blechteil` …).
+- **Ähnlichteile:** Treffer nach Kunde, Werkstoff, Verfahren und Abmessung; „kopieren“ übernimmt Arbeitsgänge und
+  Material einer vorhandenen Kalkulation (auch einer anderen Position derselben Anfrage).
+- **Einmal für alle:** Staffeln, Preiseinheit, Schema und Materialpreisstand stehen an der Anfrage und gelten als
+  Vorgabe; je Position übersteuerbar, Abweichungen sind markiert. Sammeländerung für markierte Positionen (Staffel,
+  Werkstoff, Arbeitsgangfolge, Bearbeiter).
+- **Schätzen oder rechnen:** Eine eingetippte Zeit ist eine **Schätzung**, die Detailkalkulation liefert eine
+  **gerechnete** Zeit. Die Herkunft steht je Arbeitsgang und verdichtet an der Position (B6); ein Angebot darf auf
+  Schätzungen beruhen, vor der Freigabe ist sichtbar, welche Positionen nur geschätzt sind.
+
+**Mehrere Bearbeiter, kein Überschreiben:** Jede Position ist eine eigene Kalkulation mit eigener Zeilenversion; wer
+an Position 7 arbeitet, stört Position 8 nicht. Öffnet jemand eine fremde Position, steht dort „in Arbeit bei …“,
+ändern geht erst nach „übernehmen“ (bewusster Wechsel des Bearbeiters, protokolliert). Sichern auf einem veralteten
+Stand führt wie überall zur Meldung mit „Neu laden“ (B9). Kopf und gemeinsame Vorgaben der Anfrage haben eine eigene
+Zeilenversion; eine geänderte Vorgabe wirkt auf fremde Positionen erst beim nächsten Öffnen als Hinweis mit Knopf (B7).
+
+Tastatur (B4): `Strg+S`, `Esc`, `Einfg` (Arbeitsgang), `F6` (Detailkalkulation) bleiben gleich belegt; neu sind
+`Strg+Enter` „Sichern und nächste“, `F7` Arbeitsgangfolge, `F8` „Kalkulieren ab nächster offener“.
+
+## 3 Vorartikel
+
+### 3.1 Drei Wege
+
+| Kriterium | (a) echter Artikel im Status „Vorartikel“, endgültige Nummer aus Kreis 5 | (b) eigener vorläufiger Kreis, neue Nummer zum Auftrag | (c) nur Anfrageposition, kein Artikel (Stand Frage 5) |
+|---|---|---|---|
+| Viele Anfragen werden nie Aufträge | Stamm wächst, bleibt aber über den Status ausgeblendet | wie (a), dazu ein zweiter Kreis | Stamm bleibt leer |
+| Nummernverbrauch | Kreis 5 hat rund 10 Mio. Nummern (3.5) | spart Nummern in Kreis 5, die niemand braucht | keiner |
+| Wiedererkennen derselben Zeichnung | eine Stelle: Artikel + Indexliste in `material` | wie (a) | nur über Suche in alten Kalkulationen; Kunde ist dort bis `partner` Freitext |
+| Indexänderung zwischen Anfrage und Auftrag | neuer Index am selben Artikel, Kalkulation bekommt „neuer Index“ | wie (a) | kein Ort für die Indexhistorie; entsteht erst beim Auftrag |
+| F3 (Zeichnung mit Index am Artikel) | erfüllt ab der Anfrage; Zeichnungsdatei hängt sofort richtig | erfüllt, Dokumente müssen beim Nummernwechsel mitziehen | Zeichnung hängt an der Kalkulation und muss beim Auftrag umgehängt werden |
+| F5 (Vorgang speichert Artikel + Index) | wörtlich erfüllt | erfüllt, aber der Bezug ändert sich | nur als Auslegung erfüllt |
+| F13 (Nummer unveränderlich) | erfüllt | **verletzt**: dasselbe Teil hat zwei Nummern, alte Belege zeigen die alte | – |
+| Suche und Listen | Vorgabe-Filter „ohne Vorartikel“ nötig | wie (a) | sauber |
+| Übergang zum Auftrag | ergänzen und freigeben | umnummerieren, alle Bezüge nachziehen | Artikel neu anlegen, Daten übernehmen |
+| Aufräumen | Archivieren nach Frist | wie (a) | nichts zu tun |
+
+### 3.2 Empfehlung: (a)
+
+Der Vorartikel ist ein normaler Artikel der Art 5 (Fertigteil) bzw. 6 (Baugruppe) mit **endgültiger Nummer** und
+einem neuen **Artikelstatus**. (b) bringt gegenüber (a) nur einen Nachteil mehr (zweite Nummer). (c) hält den Stamm
+sauber, bezahlt das aber genau dort, wo es in der Lohnfertigung weh tut: Wiederholanfragen werden nicht erkannt,
+Zeichnung und Index haben vor dem Auftrag kein Zuhause, und beim Auftrag wird doch alles noch einmal angefasst.
+Die berechtigte Sorge hinter (c) – ein Stamm voller Teile, die es nie geben wird – löst (a) über Status,
+Vorgabe-Filter und Archiv statt über das Weglassen des Artikels.
+
+**Das ändert die Entscheidung zu Frage 5** aus [kalkulation-ausbau.md](kalkulation-ausbau.md) („Artikel freiwillig,
+erst bei der Übernahme in den Auftrag verlangt“). Neu: Jede Kalkulation eines Zeichnungsteils trägt von Anfang an
+Artikel + Index; der Artikel ist bis zum Auftrag ein Vorartikel und wird vom System angelegt, nicht vom Benutzer.
+Was bleibt: Zeichnungsnummer und Index sind ab der ersten Sicherung Pflicht, und die vollständige Artikelanlage wird
+erst zum Auftrag verlangt. Die Auslegung von F5 für die Anfragephase entfällt. Das braucht die Zustimmung des Nutzers
+(Frage 1). Ohne installiertes Modul `material` (T4) bleibt der bisherige Weg: Zeichnungsnummer + Index als Text.
+
+### 3.3 Regeln
+
+| Thema | Regel |
+|---|---|
+| Artikelstatus | `Vorartikel` → `Freigegeben` → (`Archiviert`); Sperren bleibt der vorhandene Schalter. Zurück zu `Vorartikel` geht nur aus dem Archiv. |
+| Anlage | nur über das Kommando `IVorartikel.AnlegenOderFinden(Kunde, Zeichnungsnummer, Index, Bezeichnung, Vorlage, Werkstoff?)`: idempotent, liefert bei Treffer den vorhandenen Artikel und legt höchstens den fehlenden Index an. Kein Durchlauf durch die geführte Anlage. |
+| Dublettenschlüssel | Kunde + **normalisierte** Zeichnungsnummer (Großschrift, ohne Leerzeichen, Punkte, Bindestriche) = ein Artikel; der Index ist eine Zeile am Artikel. Gleiche Nummer bei anderem Kunden: Hinweis, kein Treffer. |
+| Kunde am Artikel | neues Feld, bis `partner` Text, danach Partnernummer als fachlicher Schlüssel (T5). `material` prüft ihn nicht gegen `partner` (Stammdaten sind gerichtet: `partner` nutzt `material`); das tut das aufrufende Modul. |
+| Pflichtfelder Vorartikel | Art, Vorlage, Bezeichnung, Zeichnungsnummer, Index (Status „in Arbeit“), Kunde, Basiseinheit Stk. Kann: Werkstoff, Kunden-Sachnummer. Die Vorlage ist am Vorartikel noch änderbar (das Verfahren steht erst nach der Kalkulation fest), ab Freigabe fest. |
+| Pflichtfelder zur Freigabe | zusätzlich Werkstoff aus dem Stamm, Stückgewicht, Einheiten, Chargenpflicht/Zeugnis, Rezyklat-Einordnung, bestellter Index „freigegeben“ mit Zeichnungsdokument (sobald `dms` da ist). Später: Arbeitsplan und Stückliste in `technik`. |
+| Was ein Vorartikel darf | Kalkulation, Angebot, Erfassung einer Auftragsposition. **Nicht:** Lagerbuchung, Bestellung, Fertigungsauftrag, Auftragsbestätigung. |
+| Sichtbarkeit | Artikelliste, Suchhilfen und `IArtikelAuskunft.SucheAsync` liefern in der Vorgabe **keine** Vorartikel und keine archivierten; Filter „mit Vorartikeln“ und eigener Zähler. `ArtikelInfo` erhält `Status`. |
+| Indexänderung | Wird ein anderer Index bestellt als kalkuliert, bekommt der Artikel den neuen Index; die Kalkulation zeigt „neuer Index“ und wird als neue Version bewertet (Verhalten aus Paket 3). |
+
+### 3.4 Übergang zum Auftrag
+
+1. Der Vertrieb erfasst die Auftragsposition mit Artikel + Index aus dem Angebot. Bei einem Vorartikel steht die
+   Position auf „wartet auf Artikelfreigabe“.
+2. Es entsteht ein Vorgang „Artikel freigeben“ an die AV (mit `vorgang`; bis dahin die Arbeitsliste „Vorartikel mit
+   Auftrag“ in `material`).
+3. Die AV öffnet den Vorartikel in der geführten Anlage (vorbelegt aus Vorartikel und freigegebener Kalkulation:
+   Werkstoff, Rohmaß, Fertiggewicht) und ergänzt die fehlenden Angaben.
+4. Prüfung bei „Freigeben“: Pflichtfelder vollständig, bestellter Index vorhanden und freigegeben, Dublette erneut
+   geprüft, Abweichung bestellter ↔ kalkulierter Index angezeigt. Recht `material.artikel.freigeben`. Ergebnis: Status
+   `Freigegeben`, Ereignis `ArtikelFreigegeben`; die Auftragsposition wird frei.
+
+Wiederholauftrag: Der Artikel ist schon freigegeben, es passiert nichts weiter.
+
+### 3.5 Abgelehnte Anfragen, Aufräumen, Nummern
+
+- Anfrage ohne Auftrag (abgelehnt, verloren, abgelaufen): Status und Grund stehen an der Anfrage; Kalkulationen und
+  Vorartikel bleiben. Kommt dieselbe Zeichnung wieder, greift die Dublettenprüfung – auch für „nicht machbar“ („im März
+  abgelehnt: Verzahnen nicht im Haus“).
+- **Archivieren:** Vorartikel ohne Auftrag und ohne offene Anfrage werden nach einer Frist (Vorgabe 24 Monate, je
+  Mandant einstellbar) in einer Liste vorgeschlagen und gesammelt bestätigt. Archivierte sind überall ausgeblendet,
+  werden von der Dublettenprüfung aber gefunden und dabei wieder zum Vorartikel. Gelöscht wird nichts (F13). Ob ein
+  Artikel noch gebraucht wird, beantworten die Belegmodule über einen Erweiterungspunkt (R4).
+- **Nummernverbrauch Artikel:** Kreis `material.artikel.fertigteil` 50000001–59999999, rund 10 Mio. Nummern. Bei 400
+  neuen Positionen je Arbeitstag × 250 Tage = 100.000 Vorartikel im Jahr reicht der Kreis rund 100 Jahre;
+  Wiederholanfragen verbrauchen nichts. Die Warnschwelle aus SNRO gilt unverändert.
+- **Weitere Kreise** (je Mandant erweiterbar): Kalkulation `kalkulation.kalkulation` 10000001–99999999 (eine je
+  Position, 100.000 im Jahr → 900 Jahre; heute ohne Bereich, mit Paket N1 nachziehen). Anfrage `kalkulation.anfrage`
+  1000001–9999999 (selbst bei 400 Anfragen je Tag 90 Jahre). Die Positionsnummer ist eine laufende Zahl je Anfrage
+  (1 bis 9999), kein Nummernkreis; mehr Positionen sind fachlich eine zweite Anfrage.
+
+## 4 Einordnung ins Zielmodell
+
+| Objekt | Besitzer (Schicht) | Begründung |
+|---|---|---|
+| Vorartikel, Dublettenprüfung, Freigabe, Archiv | `material` (2) | Es ist ein Artikel mit Status; Index und Zeichnung gehören dorthin (F3). |
+| **Anfragemappe**: Kopf, gemeinsame Vorgaben, Positionen mit Status, Grund und Bearbeiter; Arbeitsgangfolgen | `kalkulation` (3) | Arbeitsvorrat von Kalkulator und AV; jede Position **ist** eine Kalkulation. Die Schnellkalkulation muss in den Seiten von `kalkulation` liegen (Seiten eines Moduls importieren keine fremden Seiten). |
+| Kaufmännische Anfrage und Angebot: Ansprechpartner, Bedingungen, Ausgabe, Nachfassen, gewonnen/verloren | `angebot` (4) | wie im Zielmodell; kommt später und verweist abwärts auf die Mappe. |
+| Auftragsposition, Sperre „wartet auf Artikelfreigabe“ | `auftrag` (4) | abonniert `ArtikelFreigegeben`. |
+
+Verweise nur abwärts: `kalkulation` → `material` (`IVorartikel`, `IArtikelAuskunft`), `ressourcen`; `angebot` →
+`kalkulation` (`IKalkulationAuskunft`, neu `IAnfragemappe`: Mappe anlegen, Positionen lesen). Solange `angebot` fehlt,
+trägt die Mappe Kunde (Text), Kundenreferenz, Eingang und Frist selbst – die Felder sind im Kalkulationskopf ohnehin
+vorgesehen. Mit `angebot` bleibt die Mappe bestehen und erhält den `Objektbezug` der Anfrage als Herkunft (Kern-Werttyp,
+kein Vertragsverweis nach oben). Nach oben nur Ereignisse: `ArtikelFreigegeben` (`material`), `KalkulationFreigegeben`
+und neu `AnfragemappeKalkuliert` (`kalkulation`).
+
+Verworfen: `angebot` vorziehen und die Anfrage dort ansiedeln. Dann läge die Positionsnavigation in einem Modul, das
+die Kalkulationsseiten nicht einbinden darf, und `angebot` entstünde vor `partner`, `preise`, `dms` und `vorgang`.
+
+**Rechte und Rollen** (Nutzerentscheidung 21.12.2026: AV und Kalkulation arbeiten eng zusammen)
+
+| Recht | Zweck | Vertrieb | Kalkulator | AV |
+|---|---|---|---|---|
+| `kalkulation.anfrage.anzeigen` | Mappe und Positionsstatus sehen | ✓ | ✓ | ✓ |
+| `kalkulation.anfrage.pflegen` | Kopf, Positionen erfassen, Bearbeiter zuweisen | ✓ | ✓ | ✓ |
+| `kalkulation.kalkulation.anlegen` / `.pflegen` | Kalkulation anlegen; Arbeitsgänge, Rüst- und Stückzeiten, Material ändern; Status und Grund setzen | – | ✓ | ✓ |
+| Feldrechte Kosten und Sätze, Verkaufspreis | Herstellkosten, Sätze, Preis je Staffel sehen | nur Preis (Preisgrenze einzeln) | ✓ | ✓ |
+| Zuschläge und Gewinn ändern, `…kalkulation.loeschen`, `…kalkulation.freigeben` | Schema-Sätze übersteuern, löschen, freigeben | – | ✓ | – (Annahme) |
+| `kalkulation.arbeitsgangfolge.pflegen` | Vorlagen pflegen | – | ✓ | ✓ |
+| `material.vorartikel.anlegen` | Vorartikel über das Kommando (kein MM01-Recht nötig) | ✓ | ✓ | ✓ |
+| `material.artikel.freigeben`, `.archivieren` | Vorartikel vervollständigen, freigeben, archivieren | – | – | ✓ |
+
+Administrator: alles. T-Codes: `KA21` Anfrage anlegen, `KA22` bearbeiten (mit Ansicht „Kalkulieren“), `KA23`
+anzeigen; `MM05` Vorartikel freigeben (Arbeitsliste).
+
+## 5 Textvorschläge (21.12.2026 in ARCHITEKTUR.md und BACKLOG.md übernommen)
+
+**ARCHITEKTUR.md, Zielmodell, Tabelle „Module“:**
+
+- `material`, Verantwortung ergänzen: „… Artikel mit Index **und Status (Vorartikel, freigegeben, archiviert),
+  Dublettenprüfung je Kunde und Zeichnung** …“; Bietet: „K `IVorartikel`“; Ereignisse: „`ArtikelFreigegeben`“.
+- `kalkulation`, Verantwortung: „… Staffel, Technologiedaten, **Anfragemappe (Sammelerfassung, Positionsstatus,
+  Bearbeiter, Arbeitsgangfolgen)**“; Eigene Daten: „Anfragemappe, Arbeitsgangfolge“; Bietet: „K `IAnfragemappe`“;
+  Ereignisse: „`AnfragemappeKalkuliert`“.
+- `angebot`, Verantwortung: „**Kaufmännische** Anfrage, Angebot mit Positionen …; die Kalkulation der Positionen läuft
+  in der Anfragemappe von `kalkulation`“.
+- „Wo die Kernobjekte wohnen“, neue Zeile: „Anfrage mit Positionen (Kalkulationsvorrat) | `kalkulation` (kaufmännischer
+  Beleg und Angebot in `angebot`, Vorartikel in `material`)“.
+- Querschnitt „Artikel und Index“ ergänzen: „Zeichnungsteile haben ab der Anfrage einen Artikel (Vorartikel); nur
+  freigegebene Artikel dürfen in Lager, Einkauf und Fertigung verwendet werden.“
+
+**BACKLOG.md, „Als Nächstes“, neuer Punkt nach 5:**
+
+> 5a. **Anfragebearbeitung** nach [Konzept](konzepte/anfragebearbeitung.md): Vorartikel (Status am Artikel, Kommando,
+> Dublettenprüfung, Freigabe) mit N2/N3; Anfragemappe mit Sammelerfassung, Bearbeiter je Position und
+> Schnellkalkulation nach Kalkulation Paket 3; Anbindung an `partner`, `dms`, `vorgang`, `angebot`, `auftrag` jeweils
+> mit dem Modul. Ändert Frage 5 der Kalkulation: Artikel ab der Anfrage als Vorartikel. Rolle AV erhält Anlegen und
+> Pflegen von Kalkulationen sowie die Feldrechte Kosten und Preis.
+
+Unter „Annahmen“: „Kunde am Vorartikel und an der Anfragemappe ist bis `partner` Freitext; Zuordnung zu Partnernummern
+einmalig über eine Zuordnungsliste.“ – „Zuschläge/Gewinn ändern, Löschen und Freigeben bleiben beim Kalkulator.“
+
+## 6 Pakete und Reihenfolge
+
+GUI-Rahmen → Kalkulationsseite → N1/N2 → **A1** → N3 → Detailkalkulation Grundlage → Fräsen → Kalkulation Paket 3 →
+**A2 → A3** → Paket 4 → `partner` → `preise` → `dms` → `vorgang` → `angebot` (**A4** jeweils mit dem Modul).
+
+| Paket | Inhalt | Braucht | Testideen |
+|---|---|---|---|
+| **A1 Vorartikel** (`material`) | Artikelstatus, Feld Kunde (Text), normalisierte Zeichnungsnummer, Kommando `IVorartikel`, Freigabeprüfung, Filter in Liste/Suche/Auskunft, Archivliste, Arbeitsliste `MM05` | N2 (Kreise, Vorlagen); N3 nutzt dieselbe Führung für die Freigabe | FsCheck: Normalisierung idempotent, zwei Schreibweisen derselben Zeichnung ergeben nie zwei Artikel; Datenbank: 100 parallele `AnlegenOderFinden` mit demselben Schlüssel → ein Artikel, eine Nummer; Statusautomat; Suche ohne Filter liefert keinen Vorartikel; Rechte; E2E Freigabe als AV |
+| **A2 Anfragemappe** (`kalkulation`) | Kopf mit Kunde als Text, Vorgaben für alle, Sammelerfassung (Tabelle, Zwischenablage, CSV), Positionsliste mit Status, Grund, Bearbeiter, Fortschritt, Dublettenhinweis, Filter „meine“, `KA21`–`KA23`; Rolle AV erweitern | Kalkulation Paket 3 (Kopf, Versionen, Staffeln, Artikel + Index), A1 | Vitest: Einfügeparser (Tab, Semikolon, Anführungszeichen, leere Zeilen, 500 Zeilen); Übernahme idempotent (zweimal einfügen ≠ doppelte Positionen); Vorgabe ändern wirkt nur auf nicht übersteuerte Positionen; Statusübergänge mit Pflichtgrund; AV sieht Kosten, ändert Zeiten, kann nicht freigeben (Host-Test je Recht); E2E „40 Positionen einfügen“; a11y, Visual hell/dunkel, B13 |
+| **A3 Schnellkalkulation** (`kalkulation`) | Ansicht „Kalkulieren“ mit Positionsliste, Weiter/Zurück, Arbeitsgangfolgen (Stamm + Übernehmen), Ähnlichteile kopieren, Sammeländerung, Kennzeichen geschätzt/gerechnet, „übernehmen“ fremder Positionen | A2; Detailkalkulation Grundlage (und Fräsen) für „gerechnet“ | Kopie einer Arbeitsgangfolge rechnet gleich der Handeingabe; E2E nur Tastatur: 5 Positionen ohne Maus, keine Eingabe verloren; zwei Sitzungen: fremde Position ist schreibgeschützt bis „übernehmen“, veralteter Stand → 409 mit „Neu laden“; ungesicherte Änderung + Blättern fragt nach |
+| **A4 Anbindungen** | `partner`: Kunde Text → Partnernummer; `dms`: Zeichnungen ablegen, Dateiname → Nummer/Index; `vorgang`: Rückfrage und „Artikel freigeben“ als Vorgangstypen; `angebot`: Angebot aus der Mappe; `auftrag`: Sperre bis Freigabe | das jeweilige Modul | Dateinamenmuster datengetrieben; Ereignis `ArtikelFreigegeben` doppelt zugestellt = einmal gewirkt; Belegfluss Anfrage → Angebot → Auftrag |
+
+**Früh ohne `partner`, `dms`, `angebot` baubar:** A1 bis A3 vollständig (Kunde als Text, Zeichnung als Nummer ohne
+Datei, Angebot vorerst als Liste der freigegebenen Preise aus der Mappe). Die Kalkulationsseite (G2) sollte schon
+jetzt so geschnitten werden, dass links eine schmale Positionsliste Platz hat.
+
+**Risiken**
+
+| Risiko | Gegenmaßnahme |
+|---|---|
+| Stamm füllt sich mit Vorartikeln, Listen werden unbrauchbar | Vorgabe-Filter überall, Test „Suche ohne Filter liefert keinen Vorartikel“, Archivliste |
+| Dubletten trotz Prüfung (Schreibweisen, Freitext-Kunde) | Normalisierung, Hinweis bei gleicher Nummer und anderem Kunden, Zusammenführen = einen sperren mit `ersetzt_durch`; mit `partner` wird der Kunde eindeutig |
+| Zwei Benutzer erfassen dieselbe Zeichnung gleichzeitig | eindeutiger Index auf Mandant + Kunde + normalisierte Nummer, Kommando idempotent |
+| Zwei Personen bearbeiten dieselbe Position | Bearbeiter je Position, „übernehmen“ statt stiller Änderung, Zeilenversion je Kalkulation (B9) |
+| Zwei „Anfragen“ (Mappe und kaufmännischer Beleg) verwirren | in der Oberfläche heißt beides „Anfrage“ mit derselben Nummer; `angebot` legt die Mappe selbst an |
+| Schätzungen landen ungeprüft im Angebot | Herkunft sichtbar, Zähler „davon geschätzt“ vor der Freigabe |
+| Vorartikel gelangt in Fertigung oder Lager | Prüfung in den Kommandos der Belegmodule gegen `ArtikelInfo.Status`, Test je Modul |
+
+## 7 Fragen an den Nutzer
+
+**Entschieden 21.12.2026: alle vier Fragen nach Empfehlung.**
+
+1. **Vorartikel als echter Artikel mit endgültiger Nummer (Weg a) – und damit Frage 5 ändern?**
+   *Empfehlung: ja.* Eine Nummer von der Anfrage bis zur Lieferung, Wiederholanfragen und Indexänderungen werden
+   erkannt, die Zeichnung hat sofort ihren Platz; der Stamm bleibt über Status, Filter und Archiv sauber.
+2. **Wann entsteht der Vorartikel: beim Übernehmen jeder Position oder erst beim ersten Sichern der Kalkulation?**
+   *Empfehlung: beim Übernehmen.* Dann werden auch abgelehnte und nie kalkulierte Teile wiedererkannt, und die
+   Zeichnung kann sofort am Artikel abgelegt werden. Der Nummernverbrauch ist unkritisch (3.5).
+3. **Wer gibt den Vorartikel zum Auftrag frei?** (a) die AV mit eigenem Recht; der Vertrieb darf den Auftrag erfassen,
+   bestätigt wird erst nach der Freigabe. (b) der Vertrieb selbst. *Empfehlung: (a).* Werkstoff, Zeugnis, Gewicht und
+   Index sind Fertigungsangaben; der Vertrieb wird nicht aufgehalten, weil die Erfassung möglich bleibt.
+4. **Archivieren von Vorartikeln ohne Auftrag:** (a) Vorschlagsliste nach 24 Monaten, bestätigt durch die AV;
+   (b) automatisch; (c) nie. *Empfehlung: (a).* Automatik überrascht, „nie“ lässt die Liste der Vorartikel
+   unbegrenzt wachsen; die Frist ist je Mandant einstellbar.

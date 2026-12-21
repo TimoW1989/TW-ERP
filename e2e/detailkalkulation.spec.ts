@@ -74,7 +74,7 @@ test('Demo-Welle: Detail öffnen, Absatz ergänzen, sichern, wieder öffnen', as
     await dialog.getByRole('button', { name: /tr\/te übernehmen/ }).click()
     await expect(page.getByRole('textbox', { name: 'Stückzeit 0010' })).toHaveValue(neu)
     await page.keyboard.press('Control+s')
-    await expect(page.getByText(/gesichert/i).first()).toBeVisible()
+    await expect(page.getByText(`Kalkulation ${nummer} gesichert.`)).toBeVisible()
     await page.reload()
     await expect(page.getByRole('textbox', { name: 'Stückzeit 0010' })).toHaveValue(neu)
     const wieder = await openDetail(page, '0010')

@@ -334,6 +334,27 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("regelwerk");
 
+                    b.Property<string>("Saetze")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("saetze")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
+                    b.Property<string>("SchemaKennung")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("STANDARD")
+                        .HasColumnName("schema_kennung");
+
+                    b.Property<int>("SchemaVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("schema_version");
+
                     b.Property<string>("Schnappschuss")
                         .HasColumnType("jsonb")
                         .HasColumnName("schnappschuss");
@@ -353,7 +374,170 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_kalkulation_mandant_nummer_nummer");
 
+                    b.HasIndex("MandantNummer", "SchemaKennung", "SchemaVersion")
+                        .HasDatabaseName("ix_kalkulation_mandant_nummer_schema_kennung_schema_version");
+
                     b.ToTable("kalkulation", "kalkulation");
+                });
+
+            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.SchemaEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Bezeichnung")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("bezeichnung");
+
+                    b.Property<DateTimeOffset>("ErstelltAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("erstellt_am");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<DateOnly?>("GueltigAb")
+                        .HasColumnType("date")
+                        .HasColumnName("gueltig_ab");
+
+                    b.Property<string>("Kennung")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kennung");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<int>("SchemaVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("schema_version");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<bool>("Vorgabe")
+                        .HasColumnType("boolean")
+                        .HasColumnName("vorgabe");
+
+                    b.HasKey("Id")
+                        .HasName("pk_schema");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_schema_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "Kennung", "SchemaVersion")
+                        .IsUnique()
+                        .HasDatabaseName("ix_schema_mandant_nummer_kennung_schema_version");
+
+                    b.ToTable("schema", "kalkulation");
+                });
+
+            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.SchemazeileEintrag", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Basis")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("basis");
+
+                    b.Property<decimal>("BetragEuro")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("betrag_euro");
+
+                    b.Property<string>("Bezeichnung")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("bezeichnung");
+
+                    b.Property<string>("Bezug")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("bezug");
+
+                    b.Property<bool>("ImAngebotAusweisen")
+                        .HasColumnType("boolean")
+                        .HasColumnName("im_angebot_ausweisen");
+
+                    b.Property<string>("Kostenarten")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("kostenarten");
+
+                    b.Property<string>("Nummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("nummer");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Rolle")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("rolle");
+
+                    b.Property<decimal>("SatzProzent")
+                        .HasPrecision(14, 4)
+                        .HasColumnType("numeric(14,4)")
+                        .HasColumnName("satz_prozent");
+
+                    b.Property<Guid>("SchemaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("schema_id");
+
+                    b.Property<string>("Typ")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("typ");
+
+                    b.Property<bool>("Uebersteuerbar")
+                        .HasColumnType("boolean")
+                        .HasColumnName("uebersteuerbar");
+
+                    b.Property<bool>("Zwischensumme")
+                        .HasColumnType("boolean")
+                        .HasColumnName("zwischensumme");
+
+                    b.HasKey("Id")
+                        .HasName("pk_schemazeile");
+
+                    b.HasIndex("SchemaId", "Position")
+                        .IsUnique()
+                        .HasDatabaseName("ix_schemazeile_schema_id_position");
+
+                    b.ToTable("schemazeile", "kalkulation");
                 });
 
             modelBuilder.Entity("TwErp.Kalkulation.Persistenz.SchnittwertEintrag", b =>
@@ -656,48 +840,18 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                                 .HasForeignKey("KalkulationEintragId");
                         });
 
-                    b.OwnsOne("TwErp.Kalkulation.Persistenz.ZuschlagsDaten", "Zuschlaege", b1 =>
-                        {
-                            b1.Property<Guid>("KalkulationEintragId");
-
-                            b1.Property<decimal>("EinmalkostenSeparatProzent")
-                                .HasJsonPropertyName("einmalkosten_separat_prozent");
-
-                            b1.Property<decimal>("FremdleistungszuschlagProzent")
-                                .HasJsonPropertyName("fremdleistungszuschlag_prozent");
-
-                            b1.Property<decimal>("GewinnProzent")
-                                .HasJsonPropertyName("gewinn_prozent");
-
-                            b1.Property<decimal>("MaterialgemeinkostenProzent")
-                                .HasJsonPropertyName("materialgemeinkosten_prozent");
-
-                            b1.Property<decimal>("SkontoProzent")
-                                .HasJsonPropertyName("skonto_prozent");
-
-                            b1.Property<decimal>("VertriebsgemeinkostenProzent")
-                                .HasJsonPropertyName("vertriebsgemeinkosten_prozent");
-
-                            b1.Property<decimal>("VerwaltungsgemeinkostenProzent")
-                                .HasJsonPropertyName("verwaltungsgemeinkosten_prozent");
-
-                            b1.HasKey("KalkulationEintragId");
-
-                            b1.ToTable("kalkulation", "kalkulation");
-
-                            b1
-                                .ToJson("zuschlaege")
-                                .HasColumnType("jsonb");
-
-                            b1.WithOwner()
-                                .HasForeignKey("KalkulationEintragId");
-                        });
-
                     b.Navigation("Material")
                         .IsRequired();
+                });
 
-                    b.Navigation("Zuschlaege")
-                        .IsRequired();
+            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.SchemazeileEintrag", b =>
+                {
+                    b.HasOne("TwErp.Kalkulation.Persistenz.SchemaEintrag", null)
+                        .WithMany("Zeilen")
+                        .HasForeignKey("SchemaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_schemazeile_schema_schema_id");
                 });
 
             modelBuilder.Entity("TwErp.Kalkulation.Persistenz.KalkulationEintrag", b =>
@@ -705,6 +859,11 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                     b.Navigation("Arbeitsgaenge");
 
                     b.Navigation("Einmalkosten");
+                });
+
+            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.SchemaEintrag", b =>
+                {
+                    b.Navigation("Zeilen");
                 });
 #pragma warning restore 612, 618
         }

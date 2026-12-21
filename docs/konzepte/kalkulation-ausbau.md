@@ -471,6 +471,26 @@ aller Kostenart-Zeilen = Summe des Mengengerüsts; Zuschlag mit Satz 0 ändert n
 ist ohne Einfluss; Schnappschuss ↔ Neuberechnung bitgleich; Serialisierung des Schnappschusses verlustfrei.
 Datenbank: Mandantentrennung der Schemata, Migrationstest M5.
 
+**Stand 21.12.2026: umgesetzt (nicht committet).** Abweichungen und Festlegungen bei der Umsetzung:
+
+- Zeilenart `Festbetrag` (je Stück, je Los, je Staffelmenge) kam dazu, z. B. Verpackung; Unterteile folgen mit
+  Paket 4. Rüsten und Laufen gibt es als Gesamtkostenart und geteilt in Maschine, Lohn, Energie (für Gemeinkosten
+  auf Lohn); STANDARD nutzt die Gesamtkostenarten und rechnet so bitgleich wie Paket 1.
+- Die Kalkulation speichert Schema (Kennung + Version) und nur die übersteuerten Sätze; die Herkunft je Zeile
+  ergibt sich daraus. M5 überträgt nur Zuschläge, die von den Vorgaben abweichen; die Down-Migration stellt die
+  Zuschläge aus Vorgaben und Übersteuerungen wieder her.
+- Entwürfe werden beim Sichern nur formal geprüft, fachlich beim Aktivieren (400 mit Meldung am Feld); die Probe
+  zeigt alle Meldungen schon während der Eingabe. Aktive und abgelöste Versionen sind unveränderlich, Änderungen
+  über „Neue Version“ (höchstens ein Entwurf je Kennung). „Gültig ab“ ist Information, keine Stichtagsrechnung.
+- Rollen Materialkosten und Selbstkosten sind optional (Kennzahlen fallen dann auf Kostenart Material bzw. HK
+  zurück); Herstellkosten und Verkaufspreis sind Pflicht. Zusätzlich geprüft: jede Zeile fließt genau einmal in den
+  Verkaufspreis (sonst „fällt unter den Tisch“ bzw. „doppelt gezählt“), Summen nur als Zuschlagsbasis sind erlaubt.
+- Der Schnappschuss Regelwerk 2 enthält das vollständige Ergebnis; KA02 zeigt bei abgelöster Version „Auf …
+  umstellen“, danach den neu gerechneten Preis neben dem gesicherten mit Differenz. Ein eigener Knopf „Neu
+  rechnen“ entfällt: Sichern rechnet neu.
+- Nicht eigens getestet: Abnahme (4) „Stammsatzänderung ändert keinen Schnappschuss“ (gleicher Mechanismus wie (3))
+  und die FsCheck-Idee „Reihenfolge unabhängiger Zeilen ohne Einfluss“.
+
 ### Paket 3 – Kopf, Versionen, Staffeln, Artikel und Index (Backlog 5, Teil 1; Backlog 8 soweit nötig)
 
 Inhalt: Kopf/Version/Staffel/Knoten (zunächst nur Wurzel)/Materialposition, Migration M6; Statusfolge, Freigabe,
@@ -588,7 +608,9 @@ Vier-Augen-Zwang bremst kleine Betriebe und lässt sich später als Vorgangstyp 
 schon zum Freigeben Pflicht. (c) Artikel ist von Anfang an Pflicht.
 *Empfehlung: (a).* Viele Anfragen werden nie zum Auftrag; (b) und (c) füllen den Artikelstamm mit Teilen, die es nie
 geben wird. Der Index ist trotzdem immer festgehalten. Das ist eine bewusste Auslegung von F5 für die Anfragephase
-und braucht deshalb die Zustimmung. **Entschieden 21.12.2026: Empfehlung (a).**
+und braucht deshalb die Zustimmung. **Entschieden 21.12.2026: Empfehlung (a).** **Am selben Tag geändert:**
+Zeichnungsteile erhalten schon ab der Anfrage einen Vorartikel mit endgültiger Nummer; vollständig angelegt wird er
+erst zum Auftrag ([Konzept Anfragebearbeitung](anfragebearbeitung.md)).
 
 **Frage 6 – Was sieht der Vertrieb von einer Kalkulation?**
 (a) Preis je Preiseinheit und Positionswert je Staffel, separat ausgewiesene Einmalkosten, Zeiten und

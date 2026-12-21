@@ -106,6 +106,33 @@ describe('Schnittwerte (KA11)', () => {
   })
 })
 
+describe('Kalkulationsschemata (KS01–KS03)', () => {
+  it('Transaktionscodes öffnen Anlegen, Ändern und Anzeigen', () => {
+    expect(routeForTcode('/nKS01')).toEqual({ page: 'schema-anlegen' })
+    expect(routeForTcode('ks02')).toEqual({ page: 'schemata' })
+    expect(routeForTcode('/nks03')).toEqual({ page: 'schemata', nurAnzeigen: true })
+  })
+  it.each([
+    [{ page: 'schemata' } as const, '#/schemata'],
+    [{ page: 'schemata', nurAnzeigen: true } as const, '#/schemata-anzeigen'],
+    [{ page: 'schema', id: 'a1' } as const, '#/schemata/a1'],
+    [{ page: 'schema', id: 'a1', nurAnzeigen: true } as const, '#/schemata-anzeigen/a1'],
+    [{ page: 'schema-anlegen' } as const, '#/schema-anlegen'],
+    [{ page: 'schema-anlegen', vorlage: 'a1' } as const, '#/schema-anlegen/a1'],
+  ])('%o ↔ %s', (route, hash) => {
+    expect(hrefFor(route)).toBe(hash)
+    expect(parseHash(hash)).toEqual(route)
+  })
+  it('Rechte und Transaktionscode je Seite', () => {
+    expect(berechtigungFuer({ page: 'schemata' })).toBe('kalkulation.schema.sehen')
+    expect(berechtigungFuer({ page: 'schema', id: 'x' })).toBe('kalkulation.schema.sehen')
+    expect(berechtigungFuer({ page: 'schema-anlegen' })).toBe('kalkulation.schema.aendern')
+    expect(tcodeFuer({ page: 'schema', id: 'x', nurAnzeigen: true })).toBe('KS03')
+    expect(tcodeFuer({ page: 'schemata' })).toBe('KS02')
+    expect(tcodeFuer({ page: 'schema-anlegen' })).toBe('KS01')
+  })
+})
+
 describe('Kapazitätsübersicht CM01', () => {
   it.each(['/nCM01', 'cm01', '/NCM01'])('%s öffnet die Kapazitätsübersicht', (code) => {
     expect(routeForTcode(code)).toEqual({ page: 'kapazitaet' })

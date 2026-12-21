@@ -32,18 +32,20 @@ public static class Rechenkern
 
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
 
-    /// <summary>Eine Staffelmenge = ein Fertigungslos (Paket 1).</summary>
-    public static Kalkulationsergebnis Berechne(Kalkulationsauftrag auftrag) =>
-        Berechne(auftrag, auftrag?.Losgroesse ?? 0, auftrag?.Losgroesse ?? 0);
+    /// <summary>Eine Staffelmenge = ein Fertigungslos; ohne Schema rechnet <see cref="Standardschema.Vorlage"/> (STANDARD 1).</summary>
+    public static Kalkulationsergebnis Berechne(Kalkulationsauftrag auftrag, Kalkulationsschema? schema = null) =>
+        Berechne(auftrag, auftrag?.Losgroesse ?? 0, auftrag?.Losgroesse ?? 0, schema);
 
     /// <summary>Staffelmenge <paramref name="menge"/>, gefertigt in Losen zu <paramref name="fertigungslos"/> Stück (das letzte kann kleiner sein).</summary>
-    public static Kalkulationsergebnis Berechne(Kalkulationsauftrag auftrag, int menge, int fertigungslos)
+    public static Kalkulationsergebnis Berechne(Kalkulationsauftrag auftrag, int menge, int fertigungslos, Kalkulationsschema? schema = null)
     {
         ArgumentNullException.ThrowIfNull(auftrag);
+        schema ??= Standardschema.Vorlage;
         Pruefe(auftrag, menge, fertigungslos);
+        var saetze = Saetze(auftrag, schema);
         try
         {
-            return Rechne(auftrag, menge, fertigungslos);
+            return Rechne(auftrag, menge, fertigungslos, schema, saetze);
         }
         catch (OverflowException)
         {
@@ -52,15 +54,50 @@ public static class Rechenkern
     }
 
     /// <summary>Staffelpreise: je Menge ein Los, aufsteigend und ohne Dubletten.</summary>
-    public static IReadOnlyList<Staffelstufe> Staffel(Kalkulationsauftrag auftrag, IEnumerable<int> mengen)
+    public static IReadOnlyList<Staffelstufe> Staffel(Kalkulationsauftrag auftrag, IEnumerable<int> mengen, Kalkulationsschema? schema = null)
     {
         ArgumentNullException.ThrowIfNull(mengen);
         return [.. mengen.Distinct().Order().Select(m =>
         {
-            var e = Berechne(auftrag, m, m);
+            var e = Berechne(auftrag, m, m, schema);
             var fremd = e.Arbeitsgaenge.Sum(a => a.Fremdkosten);
             return new Staffelstufe(m, e.Herstellkosten, fremd, e.Preiseinheit, e.PreisJePreiseinheit, e.Positionswert, e.VerkaufspreisExakt);
         })];
+    }
+
+    /// <summary>
+    /// Wirksamer Satz je Schemazeile mit Satz: Übersteuerung der Kalkulation oder Satzvorgabe des Schemas. Übersteuert
+    /// werden darf nur eine Zeile, die das Schema als übersteuerbar kennzeichnet, und nur in den Wertgrenzen.
+    /// </summary>
+    public static IReadOnlyDictionary<string, (decimal Wert, Satzherkunft Herkunft)> Saetze(Kalkulationsauftrag auftrag, Kalkulationsschema schema)
+    {
+        ArgumentNullException.ThrowIfNull(auftrag);
+        ArgumentNullException.ThrowIfNull(schema);
+        if (Schemapruefung.Pruefe(schema) is [var erster, ..])
+        {
+            throw new ArgumentException($"Schema {schema.Bezug} ist ungültig: {erster.Meldung}", nameof(schema));
+        }
+        var ergebnis = schema.Zeilen.Where(z => z.HatSatz).ToDictionary(z => z.Nummer, z => (z.Vorgabe, Satzherkunft.Schema), StringComparer.Ordinal);
+        foreach (var s in auftrag.Saetze)
+        {
+            var zeile = schema.Zeilen.FirstOrDefault(z => z.Nummer == s?.Zeile);
+            if (s is null || zeile is null || !zeile.HatSatz)
+            {
+                throw new ArgumentException($"Satz für Zeile {s?.Zeile}: Schema {schema.Bezug} hat keine solche Zeile mit Satz.", nameof(auftrag));
+            }
+            var name = $"Zeile {zeile.Nummer} {zeile.Bezeichnung}";
+            if (!zeile.Uebersteuerbar)
+            {
+                throw new ArgumentException($"{name}: Der Satz ist im Schema nicht übersteuerbar.", nameof(auftrag));
+            }
+            if (zeile.Typ == Zeilentyp.ZuschlagImHundert && s.Wert is < 0 or >= 100)
+            {
+                throw new ArgumentException($"{name}: Der Satz muss zwischen 0 und unter 100 % liegen.", nameof(auftrag));
+            }
+            Bereich(s.Wert, zeile.Typ == Zeilentyp.Festbetrag ? Grenzen.Betrag : Grenzen.Prozent, zeile.Typ == Zeilentyp.Festbetrag ? $"{name}: Festbetrag" : $"{name}: Satz");
+            ergebnis[zeile.Nummer] = (s.Wert, Satzherkunft.Uebersteuert);
+        }
+        return ergebnis;
     }
 
     /// <summary>Kaufmännisch auf Cent (Anzeige und Belegwert).</summary>
@@ -79,7 +116,7 @@ public static class Rechenkern
 
     private sealed record Kostenblock(decimal Betrag, List<string> Weg);
 
-    private static Kalkulationsergebnis Rechne(Kalkulationsauftrag a, int m, int n)
+    private static Kalkulationsergebnis Rechne(Kalkulationsauftrag a, int m, int n, Kalkulationsschema schema, IReadOnlyDictionary<string, (decimal Wert, Satzherkunft Herkunft)> saetze)
     {
         var lose = Lose(m, n);
         var nF = lose.Select(l => Fertigungsmenge(l, a.Einstellteile, a.AusschussProzent)).ToList();
@@ -109,8 +146,8 @@ public static class Rechenkern
         }
 
         // Einmalkosten: umgelegt in die Kostenart, separat als eigene Zeile außerhalb des Preises.
-        var schema = Standardschema.Mit(a.Zuschlaege);
-        var separatSatz = schema.Zeilen.FirstOrDefault(z => z.Typ == Zeilentyp.EinmalkostenSeparat)?.SatzProzent ?? 0m;
+        var separatZeile = schema.Zeilen.FirstOrDefault(z => z.Typ == Zeilentyp.EinmalkostenSeparat);
+        var separatSatz = separatZeile is null ? 0m : saetze[separatZeile.Nummer].Wert;
         var separat = new List<EinmalkostenAusweis>();
         foreach (var e in a.Einmalkosten)
         {
@@ -137,10 +174,10 @@ public static class Rechenkern
             }
         }
 
-        var zeilen = Interpretiere(schema, kosten, m, a.Preiseinheit);
-        decimal Rolle(Schemarolle r) => zeilen.Single(z => z.Rolle == r).Zeile.Exakt;
-        var vk = Rolle(Schemarolle.Verkaufspreis);
-        var hk = Rolle(Schemarolle.Herstellkosten);
+        var zeilen = Interpretiere(schema, saetze, kosten, new Mengenangabe(m, n, anzahlLose, summeNF), a.Preiseinheit);
+        decimal? Rolle(Schemarolle r) => zeilen.SingleOrDefault(z => z.Rolle == r)?.Zeile.Exakt;
+        var vk = Rolle(Schemarolle.Verkaufspreis)!.Value;
+        var hk = Rolle(Schemarolle.Herstellkosten)!.Value;
 
         var preis = Cent(vk * a.Preiseinheit / m);
         var positionswert = Cent(preis * m / a.Preiseinheit);
@@ -156,10 +193,10 @@ public static class Rechenkern
             $"{schema.Kennung} {schema.Version}",
             [.. zeilen.Select(z => z.Zeile)],
             agKosten,
-            Rolle(Schemarolle.Materialkosten),
+            Rolle(Schemarolle.Materialkosten) ?? kosten[Kostenart.Material].Betrag,
             kosten[Kostenart.Ruesten].Betrag + kosten[Kostenart.Laufen].Betrag + kosten[Kostenart.Verbrauch].Betrag,
-            hk, hk / m, Rolle(Schemarolle.Selbstkosten), vk,
-            preis, positionswert, positionswert - vk, abweichenderVorschlag, separat, hinweise);
+            hk, hk / m, Rolle(Schemarolle.Selbstkosten) ?? hk, vk,
+            preis, positionswert, positionswert - vk, abweichenderVorschlag, separat, hinweise, schema.Bezeichnung);
     }
 
     /// <summary>R7: unter 1 € je Stück Preiseinheit 100, unter 0,10 € Preiseinheit 1000.</summary>
@@ -184,6 +221,15 @@ public static class Rechenkern
         var vKern = $"{Zahl(summeNF)} × {Eur(ag.VerbrauchJeStueckEuro)}";
         buche(Kostenart.Ruesten, ruesten, $"{ag.Nummer}: {rKern}");
         buche(Kostenart.Laufen, laufen, $"{ag.Nummer}: {lKern}");
+        // Getrennt nach Maschine, Lohn und Energie für Schemata mit eigener Lohn- oder Energiezeile (z. B. FGK auf Lohn).
+        var tr = $"{losFaktor}{Zahl(ag.RuestzeitMin)} min / 60";
+        var te = $"{Zahl(summeNF)} × {Zahl(ag.StueckzeitMin)} min / 60";
+        buche(Kostenart.RuestenMaschine, anzahlLose * ag.RuestzeitMin * ag.MaschinensatzEuro / 60m, $"{ag.Nummer}: {tr} × {Zahl2(ag.MaschinensatzEuro)} €/h");
+        buche(Kostenart.RuestenLohn, anzahlLose * ag.RuestzeitMin * ag.RuestlohnWirksam() / 60m, $"{ag.Nummer}: {tr} × {Zahl2(ag.RuestlohnWirksam())} €/h");
+        buche(Kostenart.RuestenEnergie, anzahlLose * ag.RuestzeitMin * ag.EnergieBereitschaftEuro / 60m, ag.EnergieBereitschaftEuro == 0m ? null : $"{ag.Nummer}: {tr} × {Zahl2(ag.EnergieBereitschaftEuro)} €/h");
+        buche(Kostenart.LaufenMaschine, summeNF * ag.StueckzeitMin * ag.MaschinensatzEuro / 60m, $"{ag.Nummer}: {te} × {Zahl2(ag.MaschinensatzEuro)} €/h");
+        buche(Kostenart.LaufenLohn, summeNF * ag.StueckzeitMin * ag.LohnsatzEuro * ag.Bedienanteil / 60m, $"{ag.Nummer}: {te} × {Zahl2(ag.LohnsatzEuro)} €/h × {Zahl(ag.Bedienanteil)}");
+        buche(Kostenart.LaufenEnergie, summeNF * ag.StueckzeitMin * ag.EnergieBetriebEuro / 60m, ag.EnergieBetriebEuro == 0m ? null : $"{ag.Nummer}: {te} × {Zahl2(ag.EnergieBetriebEuro)} €/h");
         buche(Kostenart.Verbrauch, verbrauch, ag.VerbrauchJeStueckEuro == 0m ? null : $"{ag.Nummer}: {vKern}");
         var summe = ruesten + laufen + verbrauch;
         var zeit = ((anzahlLose * ag.RuestzeitMin) + (summeNF * ag.StueckzeitMin)) / m;
@@ -230,8 +276,10 @@ public static class Rechenkern
     private sealed record Interpretiert(Schemazeile Zeile, Schemarolle Rolle);
 
     /// <summary>Schema auswerten: Kostenart-Zeilen aus dem Mengengerüst, Zuschläge auf die ungerundete Basis, Summen ungerundet.</summary>
-    private static List<Interpretiert> Interpretiere(Kalkulationsschema schema, IReadOnlyDictionary<Kostenart, Kostenblock> kosten, int m, int pe)
+    private static List<Interpretiert> Interpretiere(Kalkulationsschema schema, IReadOnlyDictionary<string, (decimal Wert, Satzherkunft Herkunft)> saetze,
+        IReadOnlyDictionary<Kostenart, Kostenblock> kosten, Mengenangabe mengen, int pe)
     {
+        var m = mengen.Menge;
         var werte = new Dictionary<string, decimal>(StringComparer.Ordinal);
         var ergebnis = new List<Interpretiert>();
         foreach (var z in schema.Zeilen.Where(z => z.Typ != Zeilentyp.EinmalkostenSeparat))
@@ -241,6 +289,7 @@ public static class Rechenkern
             decimal? satz = null;
             string? weg;
             decimal? rundung = null;
+            Satzherkunft? herkunft = z.HatSatz ? saetze[z.Nummer].Herkunft : null;
             switch (z.Typ)
             {
                 case Zeilentyp.Kostenart:
@@ -250,15 +299,24 @@ public static class Rechenkern
                     break;
                 case Zeilentyp.ZuschlagVomHundert:
                     basis = z.Basis.Sum(b => werte[b]);
-                    satz = z.SatzProzent;
-                    exakt = basis.Value * z.SatzProzent / 100m;
-                    weg = $"{Zahl(z.SatzProzent)} % von {Zeilenliste(z.Basis)}";
+                    satz = saetze[z.Nummer].Wert;
+                    exakt = basis.Value * satz.Value / 100m;
+                    weg = $"{Zahl(satz.Value)} % von {Zeilenliste(z.Basis)}";
                     break;
                 case Zeilentyp.ZuschlagImHundert:
                     basis = z.Basis.Sum(b => werte[b]);
-                    satz = z.SatzProzent;
-                    exakt = (basis.Value / (1m - (z.SatzProzent / 100m))) - basis.Value;
-                    weg = $"{Zahl(z.SatzProzent)} % im Hundert: {Eur(basis.Value)} / {Zahl(1m - (z.SatzProzent / 100m))} − {Eur(basis.Value)}";
+                    satz = saetze[z.Nummer].Wert;
+                    exakt = (basis.Value / (1m - (satz.Value / 100m))) - basis.Value;
+                    weg = $"{Zahl(satz.Value)} % im Hundert: {Eur(basis.Value)} / {Zahl(1m - (satz.Value / 100m))} − {Eur(basis.Value)}";
+                    break;
+                case Zeilentyp.Festbetrag:
+                    var betrag = saetze[z.Nummer].Wert;
+                    (exakt, weg) = z.Bezug switch
+                    {
+                        Festbetragsbezug.JeStueck => (betrag * m, $"{Eur(betrag)} je Stk × {Stk(m)}"),
+                        Festbetragsbezug.JeLos => (betrag * mengen.Lose, $"{Eur(betrag)} je Los × {mengen.Lose} {(mengen.Lose == 1 ? "Los" : "Lose")}"),
+                        _ => (betrag, $"{Eur(betrag)} je Staffelmenge"),
+                    };
                     break;
                 default:
                     exakt = z.Basis.Sum(b => werte[b]);
@@ -269,7 +327,7 @@ public static class Rechenkern
             }
             werte[z.Nummer] = exakt;
             var art = z.Rolle == Schemarolle.Verkaufspreis ? ZeilenArt.Ergebnis : z.Zwischensumme ? ZeilenArt.Zwischensumme : ZeilenArt.Position;
-            ergebnis.Add(new(new Schemazeile(z.Nummer, z.Bezeichnung, art, Cent(exakt), exakt, exakt * pe / m, basis, satz, weg, rundung), z.Rolle));
+            ergebnis.Add(new(new Schemazeile(z.Nummer, z.Bezeichnung, art, Cent(exakt), exakt, exakt * pe / m, basis, satz, weg, rundung, herkunft), z.Rolle));
         }
         return ergebnis;
     }
@@ -305,9 +363,9 @@ public static class Rechenkern
         {
             throw new ArgumentOutOfRangeException(nameof(fertigungslos), fertigungslos, "Das Fertigungslos muss größer 0 und höchstens die Menge sein.");
         }
-        if (auftrag.Arbeitsgaenge is null || auftrag.Einmalkosten is null || auftrag.Zuschlaege is null)
+        if (auftrag.Arbeitsgaenge is null || auftrag.Einmalkosten is null || auftrag.Saetze is null)
         {
-            throw new ArgumentException("Arbeitsgänge, Einmalkosten und Zuschläge müssen angegeben sein (Listen dürfen leer sein).", nameof(auftrag));
+            throw new ArgumentException("Arbeitsgänge, Einmalkosten und Sätze müssen angegeben sein (Listen dürfen leer sein).", nameof(auftrag));
         }
         if (!Preiseinheiten.Contains(auftrag.Preiseinheit))
         {
@@ -363,20 +421,6 @@ public static class Rechenkern
             {
                 throw new ArgumentException($"Einmalkosten „{e.Bezeichnung}“: Amortisation braucht eine Amortisationsmenge größer 0.", nameof(auftrag));
             }
-        }
-        var z = auftrag.Zuschlaege;
-        foreach (var (wert, name) in new[]
-        {
-            (z.MaterialgemeinkostenProzent, "MGK"), (z.FremdleistungszuschlagProzent, "Zuschlag Fremdleistung"),
-            (z.VerwaltungsgemeinkostenProzent, "VwGK"), (z.VertriebsgemeinkostenProzent, "VtGK"), (z.GewinnProzent, "Gewinn"),
-            (z.EinmalkostenSeparatProzent, "Zuschlag Einmalkosten"),
-        })
-        {
-            Bereich(wert, Grenzen.Prozent, name);
-        }
-        if (z.SkontoProzent is < 0 or >= 100)
-        {
-            throw new ArgumentOutOfRangeException(nameof(auftrag), z.SkontoProzent, "Skonto muss zwischen 0 und unter 100 % liegen.");
         }
     }
 

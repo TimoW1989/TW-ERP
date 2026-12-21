@@ -3,28 +3,6 @@ using System.Globalization;
 namespace TwErp.Kalkulation.Domain;
 
 /// <summary>
-/// Ergebnis einer Kalkulation, wie es zu einem Zeitpunkt gerechnet wurde („Stand von damals“, B7). Paket 1 schreibt nur
-/// Schnappschüsse mit Regelwerk 1 für den Altbestand (Migration M4); Paket 2 schreibt beim Sichern jeden Schnappschuss.
-/// </summary>
-/// <param name="Regelwerk">Rechenregeln, mit denen gerechnet wurde.</param>
-/// <param name="Zeitpunkt">Wann gerechnet wurde.</param>
-/// <param name="Schema">Schemazeilen je Stück (Regelwerk 1: jede Zeile auf Cent gerundet).</param>
-/// <param name="HerstellkostenJeStueck">Herstellkosten je Stück (sensibel).</param>
-/// <param name="VerkaufspreisJeStueck">Verkaufspreis je Stück.</param>
-/// <param name="PreisJePreiseinheit">Belegwert je Preiseinheit.</param>
-/// <param name="Positionswert">Wert der Losgröße.</param>
-public sealed record Schnappschuss(
-    int Regelwerk,
-    DateTimeOffset Zeitpunkt,
-    int Losgroesse,
-    int Preiseinheit,
-    IReadOnlyList<Schemazeile> Schema,
-    decimal HerstellkostenJeStueck,
-    decimal VerkaufspreisJeStueck,
-    decimal PreisJePreiseinheit,
-    decimal Positionswert);
-
-/// <summary>
 /// Regelwerk 1, eingefroren (Annahme A7): der Rechenkern bis v2026.12.5. Jede Schemazeile je Stück auf Cent gerundet,
 /// Zuschläge auf die gerundete Basis, Fertigungskosten als gerundete Summe der ungerundeten Arbeitsgänge, Sondereinzelkosten
 /// je Los durch die Losgröße. Nur noch zum Erzeugen der Schnappschüsse des Altbestands (Migration M4); bleibt im Code, bis
@@ -68,7 +46,7 @@ public static class Regelwerk1
             [.. a.Arbeitsgaenge.Where(g => g.Fremd is null).Select(g => new Arbeitsgang(g.Nummer, g.Bezeichnung, g.RuestzeitMin, g.StueckzeitMin, g.MaschinensatzEuro + (g.LohnsatzEuro * g.Bedienanteil) + g.EnergieBetriebEuro))],
             a.Einmalkosten.Where(e => e.Verrechnung != Verrechnung.Separat).Sum(e => e.BetragEuro),
             [.. a.Arbeitsgaenge.Where(g => g.Fremd is not null).Select(g => new Fremdleistung(g.Bezeichnung, g.Fremd!.PreisEuro))],
-            a.Zuschlaege);
+            Standardschema.Zuschlaege(a.Saetze));
     }
 
     /// <summary>Schnappschuss des Altbestands mit Regelwerk 1.</summary>

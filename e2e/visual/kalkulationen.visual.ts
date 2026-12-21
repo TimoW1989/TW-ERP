@@ -1,6 +1,6 @@
 import { demoKalkulation, demoWelle, expect, KA, mitDatenbank, OHNE_DB, openKalkulationBearbeiten, openDetail, openKalkulationen, test } from '../fixtures'
 
-// Visuelle Regression: Kalkulationsliste (KA03) und Demo-Kalkulation bearbeiten (KA02) in Hell und Dunkel (1707×960).
+// Visuelle Regression: Kalkulationsliste (KA03), Demo-Kalkulation bearbeiten (KA02) und Schema FGK-PROVISION (KS02) in Hell und Dunkel (1707×960).
 // Vorher Demomandant zurücksetzen: danach gibt es genau die Demo-Kalkulationen Konsole, Welle und Distanzbuchse (alle Regelwerk 2).
 // Änderungsdaten werden maskiert.
 test.beforeAll(async ({ request }) => {
@@ -32,6 +32,17 @@ for (const theme of ['light', 'dark'] as const) {
     await page.waitForLoadState('networkidle')
     await page.evaluate(() => document.fonts.ready)
     await expect(page).toHaveScreenshot(`kalkulation-distanzbuchse-${theme}.png`, { mask: [page.locator('.tw-objhead-sub')] })
+  })
+  test(`Kalkulationsschema FGK-PROVISION ${theme}`, async ({ page, request }) => {
+    test.skip(!(await mitDatenbank(request)), OHNE_DB)
+    await page.addInitScript((t) => window.localStorage.setItem('tw-erp.theme', t), theme)
+    await page.goto('/#/schemata')
+    await page.getByRole('link', { name: 'FGK-PROVISION', exact: true }).click()
+    await expect(page.getByText('Schema ist gültig.')).toBeVisible()
+    await expect(page.getByRole('table', { name: 'Probe Kalkulationsschema' })).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    await page.evaluate(() => document.fonts.ready)
+    await expect(page).toHaveScreenshot(`schema-fgk-${theme}.png`, { mask: [page.locator('.tw-objhead-sub')] })
   })
   test(`Detailkalkulation ${theme}`, async ({ page, request }) => {
     test.skip(!(await mitDatenbank(request)), OHNE_DB)

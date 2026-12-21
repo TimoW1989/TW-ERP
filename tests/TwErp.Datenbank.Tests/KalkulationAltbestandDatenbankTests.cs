@@ -129,12 +129,21 @@ public sealed class KalkulationAltbestandDatenbankTests(DatenbankFixture db) : I
         Assert.False(gefiltert.TryGetProperty("schema", out _) || gefiltert.TryGetProperty("herstellkostenJeStueck", out _));
         Assert.Equal(202.36m, gefiltert.GetProperty("verkaufspreisJeStueck").GetDecimal());
 
-        // 4. Neu sichern: Regelwerk 2, Schnappschuss entfällt, neuer Preis.
+        // Migration M5: alle Kalkulationen auf STANDARD 1, Mandanten mit Standardschema, Zuschläge = Vorgaben → keine Übersteuerung.
+        Assert.Equal(anzahl, await Zaehle(q, """select count(*) from "{q}kalkulation".kalkulation where schema_kennung = 'STANDARD' and schema_version = 1 and saetze = '[]'::jsonb"""));
+        Assert.True(await Zaehle(q, """select count(*) from "{q}kalkulation".schema where kennung = 'STANDARD' and schema_version = 1 and status = 'Aktiv' and vorgabe""") >= 1);
+        Assert.Equal(0, await Zaehle(q, "select count(*) from information_schema.columns where table_schema = '{q}kalkulation' and table_name = 'kalkulation' and column_name = 'zuschlaege'"));
+
+        // 4. Neu sichern: Regelwerk 2 mit Schnappschuss (Schema STANDARD 1 und Ergebnis eingefroren), neuer Preis.
         var auftrag = detail.GetProperty("auftrag").Deserialize<Kalkulationsauftrag>(JsonSerializerOptions.Web)!;
         var version = detail.GetProperty("version").GetInt32();
         var gesichert = await Json(await admin.PutAsJsonAsync(U($"/api/kalkulation/{id}"), new { version, auftrag }));
         Assert.Equal(Rechenkern.Regelwerk, gesichert.GetProperty("regelwerk").GetInt32());
-        Assert.Equal(JsonValueKind.Null, gesichert.GetProperty("schnappschuss").ValueKind);
+        var stand = gesichert.GetProperty("schnappschuss");
+        Assert.Equal(Rechenkern.Regelwerk, stand.GetProperty("regelwerk").GetInt32());
+        Assert.Equal("STANDARD", stand.GetProperty("schemaBezug").GetProperty("kennung").GetString());
+        Assert.Equal(202.35m, stand.GetProperty("preisJePreiseinheit").GetDecimal());
+        Assert.Equal(202.35m, stand.GetProperty("ergebnis").GetProperty("preisJePreiseinheit").GetDecimal());
         var nachher = (await Json(await admin.GetAsync(U($"/api/kalkulation?nummer={alt.GetProperty("nummer").GetInt32()}")))).EnumerateArray().Single();
         Assert.Equal((2, 202.35m), (nachher.GetProperty("regelwerk").GetInt32(), nachher.GetProperty("preisJePreiseinheit").GetDecimal()));
     }

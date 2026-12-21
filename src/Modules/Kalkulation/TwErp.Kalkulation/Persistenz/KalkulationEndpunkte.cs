@@ -14,6 +14,7 @@ using TwErp.Kernel.Data;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Kernel.Tenancy;
 
 namespace TwErp.Kalkulation.Persistenz;
 
@@ -34,7 +35,8 @@ public sealed record KalkulationUebersicht(
     int Preiseinheit = 1,
     decimal PreisJePreiseinheit = 0m,
     decimal Positionswert = 0m,
-    int Regelwerk = Rechenkern.Regelwerk);
+    int Regelwerk = Rechenkern.Regelwerk,
+    string? Kalkulationsschema = null);
 
 /// <summary>Arbeitsplatz zur Auswahl im Arbeitsgang: Stammsätze einzeln und Energie am Stichtag (nur mit Schalter „Energie getrennt“).</summary>
 public sealed record ArbeitsplatzAuswahl(
@@ -54,8 +56,9 @@ public sealed record ArbeitsplatzAuswahl(
     [property: Feldrecht(RessourcenFeldrechte.SaetzeSehen)] decimal EnergieBereitschaftEuro);
 
 /// <summary>
-/// Gespeicherte Kalkulation mit dem Ergebnis des Rechenkerns und dem Abgleich mit dem Arbeitsplatzstamm. Altbestand
-/// (Regelwerk 1) bringt zusätzlich den Schnappschuss „Stand von damals“; das Ergebnis ist dann die Neuberechnung.
+/// Gespeicherte Kalkulation mit Ergebnis und Abgleich mit dem Arbeitsplatzstamm. Das Ergebnis ist der beim Sichern
+/// geschriebene Schnappschuss (Konzept 5, Regel 1); nur der Altbestand (Regelwerk 1) bringt seinen Schnappschuss „Stand
+/// von damals“ und als Ergebnis die Neuberechnung mit Regelwerk 2.
 /// </summary>
 public sealed record GespeicherteKalkulation(
     Guid Id,
@@ -71,10 +74,11 @@ public sealed record GespeicherteKalkulation(
     Schnappschuss? Schnappschuss = null);
 
 /// <summary>Vorgaben einer neuen Kalkulation (KA01) und Auswahllisten; eine Tabelle je Vorgabe, leicht änderbar.</summary>
+/// <param name="Schema">Vorgabeschema des Mandanten (ohne Datenbank STANDARD 1).</param>
 public sealed record Kalkulationsvorgaben(
     IReadOnlyList<int> Preiseinheiten,
     IReadOnlyDictionary<Einmalkostenart, Verrechnung> Verrechnung,
-    Zuschlagssaetze Zuschlaege,
+    Schemabezug Schema,
     int Regelwerk);
 
 /// <summary>Änderung einer gespeicherten Kalkulation; <paramref name="Version"/> ist die zuletzt gelesene.</summary>
@@ -91,9 +95,7 @@ internal static class KalkulationEndpunkte
         // Ohne Datenbank liefert die Auswahl eine leere Liste (Kalkulieren geht weiter, Sätze von Hand).
         api.MapGet("/arbeitsplaetze", Arbeitsplaetze).Berechtigung(KalkulationBerechtigungen.Sehen);
         // Vorgaben für die Oberfläche: Verrechnung je Einmalkostenart (Frage F2), zulässige Preiseinheiten (R3).
-        api.MapGet("/vorgaben", () => Results.Ok(new Kalkulationsvorgaben(
-            Rechenkern.Preiseinheiten, Einmalkostenvorgaben.Verrechnung, Beispielkalkulation.Standardzuschlaege, Rechenkern.Regelwerk)))
-            .Berechtigung(KalkulationBerechtigungen.Sehen);
+        api.MapGet("/vorgaben", Vorgaben).Berechtigung(KalkulationBerechtigungen.Sehen);
 
         var gespeichert = api.MapGroup("").ErfordertDatenbankUndMandant();
 
@@ -108,7 +110,14 @@ internal static class KalkulationEndpunkte
         gespeichert.MapGet("/{id:guid}/staffel", Staffel).Berechtigung(KalkulationBerechtigungen.Sehen);
     }
 
-    /// <summary>Kalkulationsliste (optional genau eine Nummer), neueste zuerst; Kennzahlen werden aus den gespeicherten Daten gerechnet.</summary>
+    /// <summary>Vorgaben für KA01: Verrechnung je Einmalkostenart (Frage F2), Preiseinheiten (R3), Vorgabeschema des Mandanten.</summary>
+    private static async Task<IResult> Vorgaben(HttpContext http, CancellationToken ct)
+    {
+        var (schema, _) = await Schemabestand.FuerRechnenAsync(http, null, ct);
+        return Results.Ok(new Kalkulationsvorgaben(Rechenkern.Preiseinheiten, Einmalkostenvorgaben.Verrechnung, (schema ?? Standardschema.Vorlage).Bezug, Rechenkern.Regelwerk));
+    }
+
+    /// <summary>Kalkulationsliste (optional genau eine Nummer), neueste zuerst; Kennzahlen aus dem Schnappschuss.</summary>
     private static async Task<IResult> Liste(int? nummer, KalkulationDbContext db, CancellationToken ct)
     {
         var eintraege = await db.Kalkulationen.AsNoTracking()
@@ -116,18 +125,26 @@ internal static class KalkulationEndpunkte
             .Include(k => k.Arbeitsgaenge).Include(k => k.Einmalkosten).AsSplitQuery()
             .OrderByDescending(k => k.Nummer)
             .ToListAsync(ct);
-        var liste = eintraege.Select(k =>
+        Dictionary<Schemabezug, Kalkulationsschema>? schemata = null;
+        var liste = new List<KalkulationUebersicht>();
+        foreach (var k in eintraege)
         {
+            var schema = $"{k.SchemaKennung} {k.SchemaVersion}";
             if (Altstand(k) is { } alt)
             {
-                return new KalkulationUebersicht(k.Id, k.Nummer, k.Bezeichnung, k.Losgroesse, alt.HerstellkostenJeStueck, alt.VerkaufspreisJeStueck,
-                    k.Version, k.ErstelltAm, k.GeaendertAm, alt.Preiseinheit, alt.PreisJePreiseinheit, alt.Positionswert, alt.Regelwerk);
+                liste.Add(new KalkulationUebersicht(k.Id, k.Nummer, k.Bezeichnung, k.Losgroesse, alt.HerstellkostenJeStueck, alt.VerkaufspreisJeStueck,
+                    k.Version, k.ErstelltAm, k.GeaendertAm, alt.Preiseinheit, alt.PreisJePreiseinheit, alt.Positionswert, alt.Regelwerk, schema));
+                continue;
             }
-            var e = Rechenkern.Berechne(k.ZuAuftrag());
-            return new KalkulationUebersicht(k.Id, k.Nummer, k.Bezeichnung, k.Losgroesse, e.HerstellkostenJeStueck, e.VerkaufspreisExakt / e.Losgroesse,
-                k.Version, k.ErstelltAm, k.GeaendertAm, e.Preiseinheit, e.PreisJePreiseinheit, e.Positionswert, e.Regelwerk);
-        });
-        return Results.Ok(liste.ToList());
+            if (k.LeseSchnappschuss()?.Ergebnis is not { } e)
+            {
+                schemata ??= await Schemabestand.AlleAsync(db, ct);
+                e = Rechenkern.Berechne(k.ZuAuftrag(), schemata.GetValueOrDefault(new Schemabezug(k.SchemaKennung, k.SchemaVersion)));
+            }
+            liste.Add(new KalkulationUebersicht(k.Id, k.Nummer, k.Bezeichnung, k.Losgroesse, e.HerstellkostenJeStueck, e.VerkaufspreisExakt / e.Losgroesse,
+                k.Version, k.ErstelltAm, k.GeaendertAm, e.Preiseinheit, e.PreisJePreiseinheit, e.Positionswert, e.Regelwerk, schema));
+        }
+        return Results.Ok(liste);
     }
 
     /// <summary>
@@ -175,11 +192,16 @@ internal static class KalkulationEndpunkte
 
     private static async Task<IResult> Anlegen(Kalkulationsauftrag auftrag, KalkulationDbContext db, IServiceProvider dienste, Elementkatalog katalog, CancellationToken ct)
     {
-        if (Pruefe(auftrag, katalog) is { } fehler)
+        var (schema, schemafehler) = await Schemabestand.FuerSichernAsync(db, auftrag?.Schema, null, ct);
+        if (schemafehler is not null)
+        {
+            return Schemabestand.Problem(schemafehler);
+        }
+        if (Pruefe(auftrag, katalog, schema) is { } fehler)
         {
             return fehler;
         }
-        var (vorbereitet, problem) = await Zuordnen(auftrag, null, Heute(), dienste, ct);
+        var (vorbereitet, problem) = await Zuordnen(auftrag!, null, Heute(), dienste, ct);
         if (problem is not null)
         {
             return problem;
@@ -192,7 +214,7 @@ internal static class KalkulationEndpunkte
             var jetzt = DateTimeOffset.UtcNow;
             var naechste = checked((int)(await nummern.NaechsteAsync(KalkulationNummernbestand.Kreis, ct)).Laufnummer);
             var eintrag = new KalkulationEintrag { Id = Guid.CreateVersion7(), Nummer = naechste, ErstelltAm = jetzt, GeaendertAm = jetzt, Version = 1 };
-            eintrag.Uebernehmen(vorbereitet!);
+            eintrag.Sichern(vorbereitet!, schema!, jetzt, Benutzer(dienste));
             db.Kalkulationen.Add(eintrag);
             try
             {
@@ -211,9 +233,9 @@ internal static class KalkulationEndpunkte
 
     private static async Task<IResult> Aendern(Guid id, KalkulationAenderung aenderung, KalkulationDbContext db, IServiceProvider dienste, Elementkatalog katalog, CancellationToken ct)
     {
-        if (Pruefe(aenderung?.Auftrag, katalog) is { } fehler)
+        if (aenderung?.Auftrag is null)
         {
-            return fehler;
+            return Pruefe(null, katalog, null)!;
         }
 
         var eintrag = await Laden(db, id, ct, verfolgen: true);
@@ -221,7 +243,7 @@ internal static class KalkulationEndpunkte
         {
             return NichtGefunden(id);
         }
-        if (eintrag.Version != aenderung!.Version)
+        if (eintrag.Version != aenderung.Version)
         {
             return Konflikt(eintrag.Version);
         }
@@ -231,6 +253,17 @@ internal static class KalkulationEndpunkte
     /// <summary>Gemeinsamer Teil von PUT und „Detail speichern“: Arbeitsplatzzuordnung, neue Version, Konflikterkennung.</summary>
     internal static async Task<IResult> Speichern(KalkulationEintrag eintrag, int gelesen, Kalkulationsauftrag auftrag, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
     {
+        // Ohne Angabe bleibt die Kalkulation auf ihrer Schemaversion (auch wenn sie inzwischen abgelöst ist).
+        var bisher = new Schemabezug(eintrag.SchemaKennung, eintrag.SchemaVersion);
+        var (schema, schemafehler) = await Schemabestand.FuerSichernAsync(db, auftrag.Schema ?? bisher, bisher, ct);
+        if (schemafehler is not null)
+        {
+            return Schemabestand.Problem(schemafehler);
+        }
+        if (Pruefe(auftrag, dienste.GetRequiredService<Elementkatalog>(), schema) is { } fehler)
+        {
+            return fehler;
+        }
         var (vorbereitet, problem) = await Zuordnen(auftrag, eintrag.ZuAuftrag(), Stichtag(eintrag), dienste, ct);
         if (problem is not null)
         {
@@ -239,9 +272,10 @@ internal static class KalkulationEndpunkte
 
         // Die gelesene Version ist das Kriterium im UPDATE ... WHERE version = @alt.
         db.Entry(eintrag).Property(k => k.Version).OriginalValue = gelesen;
-        eintrag.Uebernehmen(vorbereitet!);
+        var jetzt = DateTimeOffset.UtcNow;
+        eintrag.Sichern(vorbereitet!, schema!, jetzt, Benutzer(dienste));
         eintrag.Version = gelesen + 1;
-        eintrag.GeaendertAm = DateTimeOffset.UtcNow;
+        eintrag.GeaendertAm = jetzt;
 
         try
         {
@@ -287,7 +321,9 @@ internal static class KalkulationEndpunkte
         }
         try
         {
-            return Results.Ok(Rechenkern.Staffel(eintrag.ZuAuftrag(), losgroessen));
+            var auftrag = eintrag.ZuAuftrag();
+            var schema = await Schemabestand.LadenAsync(db, auftrag.Schema!, ct);
+            return Results.Ok(Rechenkern.Staffel(auftrag, losgroessen, schema?.ZuSchema()));
         }
         catch (ArgumentException ex)
         {
@@ -316,10 +352,20 @@ internal static class KalkulationEndpunkte
         var nummern = Arbeitsplatzzuordnung.Nummern(auftrag);
         var stamm = await Stamm(dienste, nummern, ct);
         var energie = await Energie(dienste, [.. nummern.Where(n => stamm.TryGetValue(n, out var p) && p.EnergieGetrennt)], Stichtag(eintrag), ct);
+        var schnappschuss = Altstand(eintrag) ?? eintrag.LeseSchnappschuss();
+        var ergebnis = schnappschuss?.Ergebnis;
+        if (ergebnis is null)
+        {
+            // Altbestand (Regelwerk 1) oder noch ohne Schnappschuss: mit dem Schema der Kalkulation neu rechnen.
+            var db = dienste.GetRequiredService<KalkulationDbContext>();
+            ergebnis = Rechenkern.Berechne(auftrag, (await Schemabestand.LadenAsync(db, auftrag.Schema!, ct))?.ZuSchema());
+        }
         return new(
             eintrag.Id, eintrag.Nummer, eintrag.MandantNummer, eintrag.Version, eintrag.ErstelltAm, eintrag.GeaendertAm,
-            auftrag, Rechenkern.Berechne(auftrag), Arbeitsplatzzuordnung.Abgleichen(auftrag, stamm, energie), eintrag.Regelwerk, Altstand(eintrag));
+            auftrag, ergebnis, Arbeitsplatzzuordnung.Abgleichen(auftrag, stamm, energie), eintrag.Regelwerk, schnappschuss);
     }
+
+    private static string Benutzer(IServiceProvider dienste) => dienste.GetService<IAktuellerBenutzer>()?.Name ?? Systemkontext.Benutzername;
 
     /// <summary>Stichtag der Energiepreise einer Kalkulation: ihr Anlagedatum (Annahme, Konzept 3.4).</summary>
     private static DateOnly Stichtag(KalkulationEintrag eintrag) => DateOnly.FromDateTime(eintrag.ErstelltAm.UtcDateTime);
@@ -340,15 +386,15 @@ internal static class KalkulationEndpunkte
             : (null, Results.Problem(title: "Kalkulation nicht möglich", detail: grund, statusCode: StatusCodes.Status400BadRequest));
     }
 
-    /// <summary>Formale Prüfung und Probeberechnung: gespeichert wird nur, was sich rechnen lässt.</summary>
-    internal static IResult? Pruefe(Kalkulationsauftrag? auftrag, Elementkatalog katalog)
+    /// <summary>Formale Prüfung und Probeberechnung mit dem Schema: gespeichert wird nur, was sich rechnen lässt.</summary>
+    internal static IResult? Pruefe(Kalkulationsauftrag? auftrag, Elementkatalog katalog, Kalkulationsschema? schema)
     {
         string? grund = auftrag switch
         {
             null => "Der Kalkulationsauftrag fehlt.",
             { Bezeichnung: null or { Length: 0 } } => "Die Bezeichnung fehlt.",
             { Bezeichnung.Length: > KalkulationEintrag.BezeichnungMaxLaenge } => $"Die Bezeichnung ist länger als {KalkulationEintrag.BezeichnungMaxLaenge} Zeichen.",
-            { Arbeitsgaenge: null } or { Einmalkosten: null } or { Zuschlaege: null } => "Arbeitsgänge, Einmalkosten und Zuschläge müssen angegeben sein (Listen dürfen leer sein).",
+            { Arbeitsgaenge: null } or { Einmalkosten: null } or { Saetze: null } => "Arbeitsgänge, Einmalkosten und Sätze müssen angegeben sein (Listen dürfen leer sein).",
             _ when auftrag.Arbeitsgaenge.Any(a => a is null || string.IsNullOrEmpty(a.Nummer) || a.Nummer.Length > 20 || string.IsNullOrEmpty(a.Bezeichnung) || a.Bezeichnung.Length > 200)
                 => "Jeder Arbeitsgang braucht eine Nummer (bis 20 Zeichen) und eine Bezeichnung (bis 200 Zeichen).",
             _ when auftrag.Arbeitsgaenge.Any(a => a.Fremd?.Lieferant is { Length: > 200 })
@@ -364,7 +410,7 @@ internal static class KalkulationEndpunkte
         {
             try
             {
-                Rechenkern.Berechne(auftrag!);
+                Rechenkern.Berechne(auftrag!, schema);
             }
             catch (ArgumentException ex)
             {

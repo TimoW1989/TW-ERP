@@ -36,6 +36,9 @@ public sealed class KalkulationModule : IModule
             new("KA02", "Kalkulation ändern", KalkulationBerechtigungen.Sehen),
             new("KA03", "Kalkulation anzeigen", KalkulationBerechtigungen.Sehen),
             new("KA11", "Schnittwerte", KalkulationBerechtigungen.SchnittwerteSehen),
+            new("KS01", "Kalkulationsschema anlegen", KalkulationBerechtigungen.SchemaAendern),
+            new("KS02", "Kalkulationsschema ändern", KalkulationBerechtigungen.SchemaSehen),
+            new("KS03", "Kalkulationsschema anzeigen", KalkulationBerechtigungen.SchemaSehen),
         ],
     };
 
@@ -64,13 +67,15 @@ public sealed class KalkulationModule : IModule
         var api = endpoints.MapGroup("/api/kalkulation").WithTags("Kalkulation");
 
         // Sätze, Zuschläge, Gewinn und Kosten entfernt der Feldfilter ohne details.sehen (KalkulationBerechtigungen.Details).
-        api.MapPost("/berechnen", (Kalkulationsauftrag auftrag) => Ausfuehren(() => Rechenkern.Berechne(auftrag)))
+        // Das Schema kommt aus dem Auftrag (Kennung, Version) bzw. der Vorgabe des Mandanten; ohne Datenbank STANDARD 1.
+        api.MapPost("/berechnen", async (Kalkulationsauftrag auftrag, HttpContext http, CancellationToken ct) =>
+            await MitSchema(http, auftrag, schema => Rechenkern.Berechne(auftrag, schema), ct))
             .Berechtigung(KalkulationBerechtigungen.Sehen);
 
         // Losgrößen kommen aus der Abfrage (?losgroessen=1&losgroessen=10), der Auftrag aus dem Body;
         // zwei Body-Parameter kann Minimal API nicht binden.
-        api.MapPost("/staffel", (Kalkulationsauftrag auftrag, [FromQuery] int[] losgroessen) =>
-            Ausfuehren(() => Rechenkern.Staffel(auftrag, losgroessen)))
+        api.MapPost("/staffel", async (Kalkulationsauftrag auftrag, [FromQuery] int[] losgroessen, HttpContext http, CancellationToken ct) =>
+            await MitSchema(http, auftrag, schema => Rechenkern.Staffel(auftrag, losgroessen, schema), ct))
             .Berechtigung(KalkulationBerechtigungen.Sehen);
 
         api.MapGet("/beispiel", (int? losgroesse) =>
@@ -90,6 +95,19 @@ public sealed class KalkulationModule : IModule
 
         // Detailkalkulation: /detail/stamm, /detail/berechnen, Detail je Arbeitsgang, Schnittwerte, Bausteinbibliothek.
         api.MapDetailkalkulation();
+
+        // Kalkulationsschema als Daten (KS01–KS03): /schemata, /schemata/auswahl, /schemata/probe.
+        api.MapSchemata();
+    }
+
+    private static async Task<IResult> MitSchema<T>(HttpContext http, Kalkulationsauftrag? auftrag, Func<Kalkulationsschema, T> berechnung, CancellationToken ct)
+    {
+        if (auftrag is null)
+        {
+            return Schemabestand.Problem("Der Kalkulationsauftrag fehlt.");
+        }
+        var (schema, problem) = await Schemabestand.FuerRechnenAsync(http, auftrag.Schema, ct);
+        return problem ?? Ausfuehren(() => berechnung(schema!));
     }
 
     private static IResult Ausfuehren<T>(Func<T> berechnung)
@@ -117,6 +135,8 @@ public static class KalkulationBerechtigungen
     public const string SchnittwerteAendern = "kalkulation.schnittwerte.aendern";
     public const string VorlagenSehen = "kalkulation.vorlagen.sehen";
     public const string VorlagenAendern = "kalkulation.vorlagen.aendern";
+    public const string SchemaSehen = "kalkulation.schema.sehen";
+    public const string SchemaAendern = "kalkulation.schema.aendern";
 
     private const string Kalkulationen = "Kalkulationen";
 
@@ -132,6 +152,7 @@ public static class KalkulationBerechtigungen
         "verbrauchJeStueckEuro", "preisEuro", "mindestpreisEuro", "transportEuro", "betragEuro", "zuschlagProzent",
         "zuschlagEuro", "ruestkosten", "laufkosten", "verbrauchskosten", "fremdkosten", "kostenJeLos", "kostenweg",
         "stammMaschinensatzEuro", "stammLohnsatzEuro", "stammEnergieBetriebEuro", "stammEnergieBereitschaftEuro",
+        "saetze", "satzProzent",
     ];
 
     public static IReadOnlyList<Berechtigung> Alle { get; } =
@@ -145,13 +166,15 @@ public static class KalkulationBerechtigungen
         new(SchnittwerteAendern, "Schnittwerte ändern, Richtwerte übernehmen", "Schnittwerte", Voraussetzt: [SchnittwerteSehen]),
         new(VorlagenSehen, "Bausteinbibliothek anzeigen", "Bausteine"),
         new(VorlagenAendern, "Bausteine anlegen und löschen", "Bausteine", Voraussetzt: [VorlagenSehen]),
+        new(SchemaSehen, "Kalkulationsschemata anzeigen", "Kalkulationsschema"),
+        new(SchemaAendern, "Kalkulationsschemata anlegen, ändern und aktivieren", "Kalkulationsschema", Voraussetzt: [SchemaSehen, Details]),
     ];
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
     {
-        [Systemrollen.Kalkulator] = [Sehen, Anlegen, Aendern, Loeschen, Details, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen, VorlagenAendern],
+        [Systemrollen.Kalkulator] = [Sehen, Anlegen, Aendern, Loeschen, Details, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen, VorlagenAendern, SchemaSehen, SchemaAendern],
         [Systemrollen.Arbeitsvorbereitung] = [Sehen, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen],
         [Systemrollen.Vertrieb] = [Sehen],
-        [Systemrollen.NurLesen] = [Sehen, SchnittwerteSehen, VorlagenSehen],
+        [Systemrollen.NurLesen] = [Sehen, SchnittwerteSehen, VorlagenSehen, SchemaSehen],
     };
 }

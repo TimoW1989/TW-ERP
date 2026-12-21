@@ -10,8 +10,10 @@ import type {
   Eigentum,
   Einmalkostenart,
   Kalkulationsauftrag,
+  SchemaAuswahl,
+  Schemabezug,
+  Schemazeilenvorgabe,
   Verrechnung,
-  Zuschlagssaetze,
 } from './api'
 import { formatNumber, parseNumber } from './format'
 
@@ -56,7 +58,6 @@ export interface EkZeile {
   eigentum: Eigentum
   betriebsmittel: string | null
 }
-export interface ZuschlagsFormular { mgk: string; fl: string; vwgk: string; vtgk: string; gewinn: string; skonto: string; ek: string }
 export interface KalkulationsFormular {
   bezeichnung: string
   losgroesse: string
@@ -69,7 +70,10 @@ export interface KalkulationsFormular {
   ausschuss: string
   arbeitsgaenge: AgZeile[]
   einmalkosten: EkZeile[]
-  zuschlaege: ZuschlagsFormular
+  /** Schema der Kalkulation; null = Vorgabeschema des Mandanten. */
+  schema: Schemabezug | null
+  /** Übersteuerte Sätze je Schemazeile, wie eingegeben; nicht genannte Zeilen rechnen mit dem Schemasatz. */
+  saetze: Readonly<Record<string, string>>
 }
 /** Stammsätze je Arbeitsplatznummer: aus der Auswahl (aktive) und dem Abgleich der gespeicherten Kalkulation. */
 export interface StammEintrag {
@@ -107,8 +111,6 @@ const zahl = (n: number, stellen = 2) => formatNumber(n, stellen)
  */
 export const feldwert = (n: number | null | undefined) => (n == null ? '' : zahl(n, 10).replace(/,?0+$/, ''))
 
-export const STANDARD_ZUSCHLAEGE: ZuschlagsFormular = { mgk: '8', fl: '10', vwgk: '9', vtgk: '6', gewinn: '12', skonto: '2', ek: '10' }
-
 export function leereAgZeile(nummer = '0010'): AgZeile {
   return { key: key(), nummer, arbeitsplatz: '', bezeichnung: '', tr: '0', te: '', ms: '', ls: '0', rl: '', bed: '1', eb: '0', es: '0', verbrauch: '0', uebersteuert: false, ungeteilt: false, detail: null, zeitenUebersteuert: false, fremd: null }
 }
@@ -122,7 +124,7 @@ export function leereEkZeile(art: Einmalkostenart = 'Werkzeug', verrechnung: Ver
 }
 
 export function leeresKalkulationsFormular(): KalkulationsFormular {
-  return { bezeichnung: '', losgroesse: '', preiseinheit: 1, mek: '', materialHinweis: '', fertiggewicht: '', oberflaeche: '', einstellteile: '0', ausschuss: '0', arbeitsgaenge: [leereAgZeile()], einmalkosten: [], zuschlaege: { ...STANDARD_ZUSCHLAEGE } }
+  return { bezeichnung: '', losgroesse: '', preiseinheit: 1, mek: '', materialHinweis: '', fertiggewicht: '', oberflaeche: '', einstellteile: '0', ausschuss: '0', arbeitsgaenge: [leereAgZeile()], einmalkosten: [], schema: null, saetze: {} }
 }
 
 /** Nächste AG-Nummer im Zehnerschritt: 0010, 0020, … */
@@ -165,7 +167,6 @@ function agZeile(g: AuftragArbeitsgang): AgZeile {
 
 /** Ohne kalkulation.details.sehen fehlen Sätze, Zuschläge und Kosten im Auftrag: Felder bleiben dann leer (nur Anzeige). */
 export function formularAusAuftrag(a: Kalkulationsauftrag): KalkulationsFormular {
-  const z: Partial<Zuschlagssaetze> = a.zuschlaege ?? {}
   return {
     bezeichnung: a.bezeichnung,
     losgroesse: String(a.losgroesse),
@@ -188,15 +189,8 @@ export function formularAusAuftrag(a: Kalkulationsauftrag): KalkulationsFormular
       eigentum: e.eigentum ?? 'Eigen',
       betriebsmittel: e.betriebsmittel ?? null,
     })),
-    zuschlaege: {
-      mgk: feldwert(z.materialgemeinkostenProzent),
-      fl: feldwert(z.fremdleistungszuschlagProzent),
-      vwgk: feldwert(z.verwaltungsgemeinkostenProzent),
-      vtgk: feldwert(z.vertriebsgemeinkostenProzent),
-      gewinn: feldwert(z.gewinnProzent),
-      skonto: feldwert(z.skontoProzent),
-      ek: feldwert(z.einmalkostenSeparatProzent),
-    },
+    schema: a.schema ?? null,
+    saetze: Object.fromEntries((a.saetze ?? []).map((x) => [x.zeile, feldwert(x.wert)])),
   }
 }
 
@@ -406,16 +400,7 @@ export function formularZuAuftrag(f: KalkulationsFormular): { auftrag: Kalkulati
       betriebsmittel: z.betriebsmittel,
     }
   })
-  const zf = f.zuschlaege
-  const zuschlaege = {
-    materialgemeinkostenProzent: num('mgk', zf.mgk, 'MGK', true),
-    fremdleistungszuschlagProzent: num('fl', zf.fl, 'Zuschlag Fremdleistung', true),
-    verwaltungsgemeinkostenProzent: num('vwgk', zf.vwgk, 'VwGK', true),
-    vertriebsgemeinkostenProzent: num('vtgk', zf.vtgk, 'VtGK', true),
-    gewinnProzent: num('gewinn', zf.gewinn, 'Gewinn', true),
-    skontoProzent: num('skonto', zf.skonto, 'Skonto', true),
-    einmalkostenSeparatProzent: num('ek', zf.ek, 'Zuschlag Einmalkosten separat', true),
-  }
+  const saetze = Object.entries(f.saetze).map(([zeile, t]) => ({ zeile, wert: num(satzSchluessel(zeile), t, `Zeile ${zeile}: Satz`) }))
 
   if (Object.keys(fehler).length > 0) return { auftrag: null, fehler }
   return {
@@ -426,7 +411,8 @@ export function formularZuAuftrag(f: KalkulationsFormular): { auftrag: Kalkulati
       materialHinweis: f.materialHinweis.trim() || null,
       arbeitsgaenge,
       einmalkosten,
-      zuschlaege,
+      saetze,
+      schema: f.schema,
       preiseinheit: f.preiseinheit,
       fertiggewichtKg: fertiggewicht,
       oberflaecheM2: oberflaeche,
@@ -441,4 +427,50 @@ export function formularZuAuftrag(f: KalkulationsFormular): { auftrag: Kalkulati
 export function parseStaffel(text: string): number[] {
   const zahlen = text.split(/[\s;,]+/).map((t) => Number(t.replace(/\./g, ''))).filter((n) => Number.isInteger(n) && n > 0)
   return [...new Set(zahlen)].sort((a, b) => a - b).slice(0, 10)
+}
+
+// ---------- Schema und Sätze in der Kalkulation ----------
+
+/** Schlüssel des Feldfehlers zum Satz einer Schemazeile (Feld-ID „ka-satz-20“). */
+export const satzSchluessel = (zeile: string) => `satz-${zeile}`
+
+/** Zeilen mit Satz: Zuschläge, Einmalkosten separat und Festbeträge (Betrag in €). */
+export const hatSatz = (z: Schemazeilenvorgabe) => z.typ !== 'Kostenart' && z.typ !== 'Summe'
+/** Satz laut Schema; ohne kalkulation.details.sehen fehlt er (null). */
+export const schemasatz = (z: Schemazeilenvorgabe): number | null => (z.typ === 'Festbetrag' ? (z.betragEuro ?? null) : (z.satzProzent ?? null))
+
+export const bezugText = (b: Schemabezug) => `${b.kennung} ${b.version}`
+export const gleicherBezug = (a: Schemabezug | null | undefined, b: { kennung: string; schemaVersion: number } | null | undefined) =>
+  !!a && !!b && a.kennung === b.kennung && a.version === b.schemaVersion
+
+/**
+ * Schema der Kalkulation aus der Auswahl: gewünschte Version, sonst das Vorgabeschema. Neue Kalkulationen (auch
+ * Vorlagen) nehmen statt einer abgelösten Version die aktive derselben Kennung, sonst die Vorgabe.
+ */
+export function schemaAusAuswahl(bezug: Schemabezug | null, auswahl: readonly SchemaAuswahl[], neu: boolean): SchemaAuswahl | undefined {
+  const vorgabe = auswahl.find((s) => s.vorgabe) ?? auswahl[0]
+  if (!bezug) return vorgabe
+  const genau = auswahl.find((s) => gleicherBezug(bezug, s))
+  if (genau && (!neu || genau.status === 'Aktiv')) return genau
+  return (neu ? auswahl.find((s) => s.kennung === bezug.kennung && s.status === 'Aktiv') : undefined) ?? genau ?? vorgabe
+}
+
+/** Neuere aktive Version derselben Kennung, wenn das Schema der Kalkulation abgelöst ist („auf aktuelles Schema umstellen“). */
+export const nachfolger = (schema: SchemaAuswahl | undefined, auswahl: readonly SchemaAuswahl[]) =>
+  schema && schema.status === 'Abgeloest' ? auswahl.find((s) => s.kennung === schema.kennung && s.status === 'Aktiv' && s.schemaVersion > schema.schemaVersion) : undefined
+
+/**
+ * Satz einer Zeile setzen: gleich dem Schemasatz (oder leer) entfernt die Übersteuerung, sonst bleibt der Text wie
+ * eingegeben (die Prüfung meldet keine Zahl am Feld).
+ */
+export function setzeSchemasatz(saetze: Readonly<Record<string, string>>, zeile: Schemazeilenvorgabe, text: string): Record<string, string> {
+  const rest = Object.fromEntries(Object.entries(saetze).filter(([k]) => k !== zeile.nummer))
+  const n = parseNumber(text)
+  return !text.trim() || n === schemasatz(zeile) ? rest : { ...rest, [zeile.nummer]: text }
+}
+
+/** Beim Schemawechsel bleiben nur Übersteuerungen von Zeilen, die das neue Schema mit Satz und übersteuerbar hat. */
+export function saetzeFuerSchema(saetze: Readonly<Record<string, string>>, schema: SchemaAuswahl): Record<string, string> {
+  const erlaubt = new Set(schema.zeilen.filter((z) => hatSatz(z) && z.uebersteuerbar).map((z) => z.nummer))
+  return Object.fromEntries(Object.entries(saetze).filter(([k]) => erlaubt.has(k)))
 }

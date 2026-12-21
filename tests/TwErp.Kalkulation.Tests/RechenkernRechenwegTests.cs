@@ -29,7 +29,7 @@ public class RechenkernRechenwegTests
             new Einmalkosten(Einmalkostenart.Vorrichtung, "Vorrichtung", 100m, Verrechnung.Amortisation, 40),
             new Einmalkosten(Einmalkostenart.Werkzeug, "Werkzeug", 200m, Verrechnung.Separat, Eigentum: Eigentum.Kunde),
         ],
-        Saetze, preiseinheit, FertiggewichtKg: 0.5m);
+        Standardschema.Saetze(Saetze), preiseinheit, FertiggewichtKg: 0.5m);
 
     private static Schemazeile Zeile(Kalkulationsergebnis e, string nr) => e.Schema.Single(z => z.Zeile == nr);
 
@@ -252,7 +252,7 @@ public class RechenkernRechenwegTests
         Assert.Equal("Losgröße darf höchstens 10.000.000 Stück sein.", Meldung(ex));
     }
 
-    public static TheoryData<string> FehlendeListen => ["Arbeitsgaenge", "Einmalkosten", "Zuschlaege"];
+    public static TheoryData<string> FehlendeListen => ["Arbeitsgaenge", "Einmalkosten", "Saetze"];
 
     [Theory]
     [MemberData(nameof(FehlendeListen))]
@@ -262,12 +262,12 @@ public class RechenkernRechenwegTests
         {
             "Arbeitsgaenge" => Teil() with { Arbeitsgaenge = null! },
             "Einmalkosten" => Teil() with { Einmalkosten = null! },
-            _ => Teil() with { Zuschlaege = null! },
+            _ => Teil() with { Saetze = null! },
         };
 
         var ex = Assert.Throws<ArgumentException>(() => Rechenkern.Berechne(a));
 
-        Assert.Equal("Arbeitsgänge, Einmalkosten und Zuschläge müssen angegeben sein (Listen dürfen leer sein).", Meldung(ex));
+        Assert.Equal("Arbeitsgänge, Einmalkosten und Sätze müssen angegeben sein (Listen dürfen leer sein).", Meldung(ex));
     }
 
     public static TheoryData<string, string> Negative => new()
@@ -289,13 +289,13 @@ public class RechenkernRechenwegTests
         { "OhneFlaeche", "Arbeitsgang 0020: Abrechnung je m² braucht die Oberfläche je Stück." },
         { "Einmalkosten", "Einmalkosten „Programm“ darf nicht negativ sein." },
         { "Amortisation", "Einmalkosten „Vorrichtung“: Amortisation braucht eine Amortisationsmenge größer 0." },
-        { "MGK", "MGK darf nicht negativ sein." },
-        { "MGKZuGross", "MGK ist zu groß (höchstens 1.000)." },
-        { "Fremdzuschlag", "Zuschlag Fremdleistung darf nicht negativ sein." },
-        { "VwGK", "VwGK darf nicht negativ sein." },
-        { "VtGK", "VtGK darf nicht negativ sein." },
-        { "Gewinn", "Gewinn darf nicht negativ sein." },
-        { "EkZuschlag", "Zuschlag Einmalkosten darf nicht negativ sein." },
+        { "MGK", "Zeile 20 Materialgemeinkosten: Satz darf nicht negativ sein." },
+        { "MGKZuGross", "Zeile 20 Materialgemeinkosten: Satz ist zu groß (höchstens 1.000)." },
+        { "Fremdzuschlag", "Zeile 70 Fremdleistungszuschlag: Satz darf nicht negativ sein." },
+        { "VwGK", "Zeile 90 Verwaltungsgemeinkosten: Satz darf nicht negativ sein." },
+        { "VtGK", "Zeile 100 Vertriebsgemeinkosten: Satz darf nicht negativ sein." },
+        { "Gewinn", "Zeile 120 Gewinn: Satz darf nicht negativ sein." },
+        { "EkZuschlag", "Zeile 150 Einmalkosten separat: Satz darf nicht negativ sein." },
     };
 
     [Theory]
@@ -326,13 +326,13 @@ public class RechenkernRechenwegTests
             "OhneFlaeche" => MitFremd(f0 with { Basis = Abrechnungsbasis.JeM2 }) with { OberflaecheM2 = 0m },
             "Einmalkosten" => t with { Einmalkosten = [t.Einmalkosten[0] with { BetragEuro = -1m }] },
             "Amortisation" => t with { Einmalkosten = [t.Einmalkosten[1] with { Amortisationsmenge = 0 }] },
-            "MGK" => t with { Zuschlaege = Saetze with { MaterialgemeinkostenProzent = -1m } },
-            "MGKZuGross" => t with { Zuschlaege = Saetze with { MaterialgemeinkostenProzent = 1_000.01m } },
-            "Fremdzuschlag" => t with { Zuschlaege = Saetze with { FremdleistungszuschlagProzent = -1m } },
-            "VwGK" => t with { Zuschlaege = Saetze with { VerwaltungsgemeinkostenProzent = -1m } },
-            "VtGK" => t with { Zuschlaege = Saetze with { VertriebsgemeinkostenProzent = -1m } },
-            "Gewinn" => t with { Zuschlaege = Saetze with { GewinnProzent = -1m } },
-            _ => t with { Zuschlaege = Saetze with { EinmalkostenSeparatProzent = -1m } },
+            "MGK" => t with { Saetze = Standardschema.Saetze(Saetze with { MaterialgemeinkostenProzent = -1m }) },
+            "MGKZuGross" => t with { Saetze = Standardschema.Saetze(Saetze with { MaterialgemeinkostenProzent = 1_000.01m }) },
+            "Fremdzuschlag" => t with { Saetze = Standardschema.Saetze(Saetze with { FremdleistungszuschlagProzent = -1m }) },
+            "VwGK" => t with { Saetze = Standardschema.Saetze(Saetze with { VerwaltungsgemeinkostenProzent = -1m }) },
+            "VtGK" => t with { Saetze = Standardschema.Saetze(Saetze with { VertriebsgemeinkostenProzent = -1m }) },
+            "Gewinn" => t with { Saetze = Standardschema.Saetze(Saetze with { GewinnProzent = -1m }) },
+            _ => t with { Saetze = Standardschema.Saetze(Saetze with { EinmalkostenSeparatProzent = -1m }) },
         };
 
         var ex = Assert.Throws<ArgumentException>(() => Rechenkern.Berechne(a));

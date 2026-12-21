@@ -12,7 +12,7 @@ using TwErp.Kernel.Tenancy;
 namespace TwErp.Kalkulation.Persistenz;
 
 /// <summary>
-/// Migration M4 (Konzept Kalkulation-Ausbau 6): Kalkulationen aus der Zeit vor dem Rechenkern (Regelwerk 1) bekommen
+/// Migrationen M4 und M5 (Konzept Kalkulation-Ausbau 7): je Mandant das Schema STANDARD 1; Kalkulationen aus der Zeit vor dem Rechenkern (Regelwerk 1) bekommen
 /// einmalig ihren Schnappschuss „Stand von damals“, gerechnet mit dem eingefrorenen <see cref="Regelwerk1"/>. Läuft beim
 /// Start nach den Migrationen (Hosted Service), je Mandant im Systemkontext und ohne Änderungsprotokoll (keine
 /// Benutzeränderung, Version bleibt). Mehrfach aufrufbar; fehlt die Datenbank oder ist sie nicht migriert, nur ein Log-Eintrag
@@ -48,7 +48,10 @@ internal sealed partial class AltbestandSchnappschuesse(
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    /// <summary>Schreibt fehlende Schnappschüsse aller Mandanten; liefert die Anzahl.</summary>
+    /// <summary>
+    /// Schreibt fehlende Schnappschüsse aller Mandanten (Regelwerk 1 für den Altbestand, Regelwerk 2 für Kalkulationen aus
+    /// Paket 1 ohne Schnappschuss) und legt je Mandant das Schema STANDARD 1 an (Migration M5); liefert die Anzahl Schnappschüsse.
+    /// </summary>
     public static async Task<int> SchreibenAsync(IServiceProvider dienste, CancellationToken ct = default)
     {
         List<string> mandanten;
@@ -56,22 +59,37 @@ internal sealed partial class AltbestandSchnappschuesse(
         {
             var db = scope.ServiceProvider.GetRequiredService<KalkulationDbContext>();
             mandanten = await db.Kalkulationen.IgnoreQueryFilters()
-                .Where(k => k.Regelwerk == Regelwerk1.Nummer && k.Schnappschuss == null)
+                .Where(k => k.Schnappschuss == null)
                 .Select(k => k.MandantNummer).Distinct().ToListAsync(ct);
+            var mitSchema = await db.Schemata.IgnoreQueryFilters().Select(s => s.MandantNummer).Distinct().ToListAsync(ct);
+            var alle = scope.ServiceProvider.GetService<IMandantVerzeichnis>() is { } verzeichnis
+                ? (await verzeichnis.AlleAsync(ct)).Select(m => m.Nummer)
+                : [];
+            mandanten = [.. mandanten.Union(alle.Except(mitSchema)).Distinct()];
         }
 
         var anzahl = 0;
         foreach (var mandant in mandanten)
         {
-            await using var scope = Systemkontext.Beginnen(dienste, mandant, "Altbestand Regelwerk 1");
+            await using var scope = Systemkontext.Beginnen(dienste, mandant, "Kalkulationsschema und Schnappschüsse");
             scope.ServiceProvider.GetRequiredService<Protokollschalter>().Aus = true;
             var db = scope.ServiceProvider.GetRequiredService<KalkulationDbContext>();
+            await Schemabestand.SicherstellenAsync(db, ct);
+            var schemata = await Schemabestand.AlleAsync(db, ct);
             var offen = await db.Kalkulationen.Include(k => k.Arbeitsgaenge).Include(k => k.Einmalkosten).AsSplitQuery()
-                .Where(k => k.Regelwerk == Regelwerk1.Nummer && k.Schnappschuss == null)
+                .Where(k => k.Schnappschuss == null)
                 .ToListAsync(ct);
             foreach (var k in offen)
             {
-                k.SchreibeSchnappschuss(Regelwerk1.Schnappschuss(k.ZuAuftrag(), k.GeaendertAm));
+                var auftrag = k.ZuAuftrag();
+                if (k.Regelwerk == Regelwerk1.Nummer)
+                {
+                    k.SchreibeSchnappschuss(Regelwerk1.Schnappschuss(auftrag, k.GeaendertAm));
+                }
+                else if (schemata.GetValueOrDefault(auftrag.Schema!) is { } schema)
+                {
+                    k.SchreibeSchnappschuss(Schnappschuss.Aus(Rechenkern.Berechne(auftrag, schema), schema.Bezug, k.GeaendertAm, Systemkontext.Benutzername));
+                }
             }
             await db.SaveChangesAsync(ct);
             anzahl += offen.Count;
@@ -79,7 +97,7 @@ internal sealed partial class AltbestandSchnappschuesse(
         return anzahl;
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Kalkulation: {Anzahl} Schnappschüsse Regelwerk 1 für den Altbestand geschrieben.")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Kalkulation: {Anzahl} Schnappschüsse für den Bestand geschrieben.")]
     private static partial void Geschrieben(ILogger log, int anzahl);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Kalkulation: Schnappschüsse Regelwerk 1 nicht geschrieben ({Fehler}); sie werden beim Lesen gerechnet.")]

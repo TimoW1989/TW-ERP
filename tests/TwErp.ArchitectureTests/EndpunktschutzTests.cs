@@ -191,7 +191,7 @@ public class BerechtigungskatalogTests
         { Systemrollen.Kalkulator, [
             "kalkulation.kalkulation.sehen", "kalkulation.kalkulation.anlegen", "kalkulation.kalkulation.aendern", "kalkulation.kalkulation.loeschen",
             "kalkulation.details.sehen", "kalkulation.schnittwerte.sehen", "kalkulation.schnittwerte.aendern", "kalkulation.vorlagen.sehen",
-            "kalkulation.vorlagen.aendern", "ressourcen.arbeitsplatz.sehen", "ressourcen.saetze.sehen",
+            "kalkulation.vorlagen.aendern", "kalkulation.schema.sehen", "kalkulation.schema.aendern", "ressourcen.arbeitsplatz.sehen", "ressourcen.saetze.sehen",
             "ressourcen.stammdaten.sehen", "ressourcen.kalender.sehen", "ressourcen.betriebsmittel.sehen",
             "material.werkstoff.sehen", "material.werkstoff.anlegen", "material.werkstoff.aendern", "material.werkstoff.loeschen",
             "material.artikel.sehen", "material.artikel.anlegen", "material.artikel.aendern", "material.artikel.loeschen",
@@ -212,7 +212,7 @@ public class BerechtigungskatalogTests
         { Systemrollen.Werker, ["ressourcen.arbeitsplatz.sehen", "ressourcen.kalender.sehen", "ressourcen.betriebsmittel.sehen", "material.werkstoff.sehen", "material.artikel.sehen",
             "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen"] },
         { Systemrollen.NurLesen, [
-            "kalkulation.kalkulation.sehen", "kalkulation.schnittwerte.sehen", "kalkulation.vorlagen.sehen",
+            "kalkulation.kalkulation.sehen", "kalkulation.schnittwerte.sehen", "kalkulation.vorlagen.sehen", "kalkulation.schema.sehen",
             "ressourcen.arbeitsplatz.sehen", "ressourcen.stammdaten.sehen", "ressourcen.kalender.sehen", "ressourcen.betriebsmittel.sehen",
             "material.werkstoff.sehen", "material.artikel.sehen", "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen", "system.mengeneinheit.sehen"] },
     };

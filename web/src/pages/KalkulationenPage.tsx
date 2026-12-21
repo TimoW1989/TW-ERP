@@ -70,6 +70,7 @@ export function KalkulationenPage({ onOpen }: { onOpen: (r: Route) => void }) {
               <tr>
                 <th scope="col" className="tw-col-key">Nummer</th>
                 <th scope="col">Bezeichnung</th>
+                <th scope="col">Schema</th>
                 <th scope="col" className="tw-end">Losgröße Stk</th>
                 {details ? <th scope="col" className="tw-end">HK je Stk</th> : null}
                 <th scope="col" className="tw-end">Preis</th>
@@ -90,6 +91,7 @@ export function KalkulationenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                     {k.bezeichnung}
                     {k.regelwerk === 1 ? <span className="tw-caption">{' · Regelwerk 1, Stand von damals'}</span> : null}
                   </td>
+                  <td className="tw-mono">{k.kalkulationsschema ?? '–'}</td>
                   <td className="tw-end">{formatNumber(k.losgroesse, 0)}</td>
                   {details ? <td className="tw-end">{k.herstellkostenJeStueck === undefined ? '–' : formatCurrency(k.herstellkostenJeStueck)}</td> : null}
                   <td className="tw-end">{formatCurrency(k.preisJePreiseinheit)}</td>
@@ -100,7 +102,7 @@ export function KalkulationenPage({ onOpen }: { onOpen: (r: Route) => void }) {
               ))}
               {liste && sichtbar.length === 0 ? (
                 <tr>
-                  <td colSpan={details ? 8 : 7} className="tw-muted">
+                  <td colSpan={details ? 9 : 8} className="tw-muted">
                     {liste.length === 0 ? 'Noch keine Kalkulation gespeichert. Mit „Kalkulation anlegen“ beginnen.' : 'Keine Kalkulation passt zur Suche.'}
                   </td>
                 </tr>

@@ -20,6 +20,7 @@ import {
   getKalkulationStaffel,
   getKalkulationsArbeitsplaetze,
   getKalkulationsvorgaben,
+  getSchemaAuswahl,
   updateKalkulation,
   type Abrechnungsbasis,
   type ArbeitsplatzAuswahl,
@@ -28,6 +29,7 @@ import {
   type Einmalkostenart,
   type GespeicherteKalkulation,
   type Kalkulation,
+  type SchemaAuswahl,
   type Staffelpreis,
   type Verrechnung,
 } from '../lib/api'
@@ -36,19 +38,29 @@ import { formatCurrency, formatNumber } from '../lib/format'
 import {
   agHinweis,
   BASIS_TEXT,
+  bezugText,
   EINMALKOSTENARTEN,
   formularAusAuftrag,
+  feldwert,
   formularZuAuftrag,
+  gleicherBezug,
+  hatSatz,
   laufsatz,
   leereAgZeile,
   leereEkZeile,
   leererFremdarbeitsgang,
   leeresKalkulationsFormular,
+  nachfolger,
   naechsteAgNummer,
   parseStaffel,
   PREISEINHEITEN,
+  saetzeFuerSchema,
+  satzSchluessel,
+  schemaAusAuswahl,
+  schemasatz,
   setzeEinmalkostenart,
   setzeSatz,
+  setzeSchemasatz,
   setzeZeit,
   STANDARD_VERRECHNUNG,
   stammAus,
@@ -61,7 +73,6 @@ import {
   type FremdFormular,
   type KalkulationsFormular,
   type SatzFeld,
-  type ZuschlagsFormular,
 } from '../lib/kalkulationFormular'
 import { useDarf } from '../lib/berechtigungen'
 import type { Route } from '../lib/router'
@@ -72,15 +83,7 @@ const DEBOUNCE_MS = 250
 const START_STAFFEL = '1 10 50 100 500'
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-const ZUSCHLAG_FELDER: readonly [keyof ZuschlagsFormular, string][] = [
-  ['mgk', 'Materialgemeinkosten'],
-  ['fl', 'Zuschlag Fremdleistung'],
-  ['vwgk', 'Verwaltungsgemeinkosten'],
-  ['vtgk', 'Vertriebsgemeinkosten'],
-  ['gewinn', 'Gewinn'],
-  ['skonto', 'Skonto'],
-  ['ek', 'Zuschlag Einmalkosten separat'],
-]
+const schemaWert = (s: SchemaAuswahl) => `${s.kennung}|${s.schemaVersion}`
 const ART_TEXT: Readonly<Record<Einmalkostenart, string>> = { Programmierung: 'Programmierung', Vorrichtung: 'Vorrichtung', Werkzeug: 'Werkzeug', Erstmuster: 'Erstmuster', Sonstiges: 'Sonstiges' }
 const VERRECHNUNG_TEXT: Readonly<Record<Verrechnung, string>> = { Separat: 'separat ausweisen', Umlegen: 'umlegen', Amortisation: 'amortisieren' }
 const BASEN: readonly Abrechnungsbasis[] = ['JeStueck', 'JeKg', 'JeM2', 'Pauschal']
@@ -98,6 +101,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
   const nurLesen = !darf(nummer !== null ? 'kalkulation.kalkulation.aendern' : 'kalkulation.kalkulation.anlegen')
   const darfAnlegen = darf('kalkulation.kalkulation.anlegen')
   const darfLoeschen = darf('kalkulation.kalkulation.loeschen')
+  const darfSchemata = darf('kalkulation.schema.sehen')
   const [form, setForm] = useState<KalkulationsFormular>(leeresKalkulationsFormular)
   const [gespeichert, setGespeichert] = useState<GespeicherteKalkulation | null>(null)
   const [auswahl, setAuswahl] = useState<ArbeitsplatzAuswahl[]>([])
@@ -115,6 +119,8 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
   const [detailStamm, setDetailStamm] = useState<DetailStamm | null>(null)
   /** Verrechnung je Einmalkostenart und Preiseinheiten vom Server; bis dahin die gleichen Vorgaben im Browser. */
   const [verrechnung, setVerrechnung] = useState<Readonly<Record<Einmalkostenart, Verrechnung>>>(STANDARD_VERRECHNUNG)
+  /** Schemata zur Wahl (aktive und die Version der gesicherten Kalkulation). */
+  const [schemata, setSchemata] = useState<SchemaAuswahl[]>([])
   /** Schema ungerundet anzeigen (Rechenweg prüfen). */
   const [genau, setGenau] = useState(false)
   /** Nummer der angezeigten gesicherten Kalkulation; null erzwingt das (Neu-)Laden. */
@@ -139,6 +145,12 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
 
   const stamm = useMemo(() => stammAus(auswahl, gespeichert?.abgleich), [auswahl, gespeichert])
 
+  // Vorlage mit abgelöstem oder unbekanntem Schema: die neue Kalkulation nimmt die aktive Version bzw. die Vorgabe.
+  const schemaNeu = !gespeichert && form.schema ? schemaAusAuswahl(form.schema, schemata, true) : undefined
+  if (schemaNeu && form.schema && !gleicherBezug(form.schema, schemaNeu)) {
+    setForm((f) => ({ ...f, schema: { kennung: schemaNeu.kennung, version: schemaNeu.schemaVersion }, saetze: saetzeFuerSchema(f.saetze, schemaNeu) }))
+  }
+
   // Auswahl der Arbeitsplätze (aktiv, mit Sätzen); Energie zum Stichtag = Anlagedatum der Kalkulation. Ohne Datenbank leer.
   const stichtag = gespeichert?.erstelltAm.slice(0, 10)
   useEffect(() => {
@@ -154,6 +166,16 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
     getKalkulationsvorgaben(ctrl.signal).then((v) => setVerrechnung(v.verrechnung), () => undefined)
     return () => ctrl.abort()
   }, [])
+
+  // Schemata zur Wahl; die gesicherte Version kommt mit, auch wenn sie inzwischen abgelöst ist.
+  const wunschKennung = gespeichert?.auftrag.schema?.kennung
+  const wunschVersion = gespeichert?.auftrag.schema?.version
+  useEffect(() => {
+    const ctrl = new AbortController()
+    const bezug = wunschKennung && wunschVersion ? { kennung: wunschKennung, version: wunschVersion } : null
+    getSchemaAuswahl(ctrl.signal, bezug).then(setSchemata, () => undefined)
+    return () => ctrl.abort()
+  }, [wunschKennung, wunschVersion])
 
   // Kalkulation laden (KA02) bzw. Vorlage übernehmen (KA01 mit Vorlage).
   useEffect(() => {
@@ -311,8 +333,8 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
 
   const setzeKopf = (feld: 'bezeichnung' | 'losgroesse' | 'mek' | 'materialHinweis' | 'fertiggewicht' | 'oberflaeche' | 'einstellteile' | 'ausschuss') => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [feld]: e.target.value }))
-  const setzeZuschlag = (feld: keyof ZuschlagsFormular) => (e: { target: { value: string } }) =>
-    setForm((f) => ({ ...f, zuschlaege: { ...f.zuschlaege, [feld]: e.target.value } }))
+  const waehleSchema = (s: SchemaAuswahl) =>
+    setForm((f) => ({ ...f, schema: { kennung: s.kennung, version: s.schemaVersion }, saetze: saetzeFuerSchema(f.saetze, s) }))
   const aendereAg = (key: number, aendern: (z: AgZeile) => AgZeile) =>
     setForm((f) => ({ ...f, arbeitsgaenge: f.arbeitsgaenge.map((z) => (z.key === key ? aendern(z) : z)) }))
   const aendereEk = (key: number, aendern: (z: EkZeile) => EkZeile) =>
@@ -332,6 +354,14 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
   const pe = aktuell?.preiseinheit ?? form.preiseinheit
   const vkLabel = `Verkaufspreis je ${peText(pe)}`
   const altbestand = gespeichert?.regelwerk === 1 ? gespeichert.schnappschuss : null
+  /** Eingefrorener Stand (Regelwerk 2): Schemaversion und Preis beim Sichern. */
+  const stand = gespeichert?.regelwerk === 2 ? gespeichert.schnappschuss : null
+  const standAbweichung = stand && aktuell && !nurLesen && (aktuell.preisJePreiseinheit !== stand.preisJePreiseinheit || aktuell.preiseinheit !== stand.preiseinheit)
+    ? aktuell.preisJePreiseinheit - stand.preisJePreiseinheit
+    : null
+  const schema = schemaAusAuswahl(form.schema, schemata, !gespeichert)
+  const gespeichertesSchema = gespeichert ? schemata.find((x) => gleicherBezug(gespeichert.auftrag.schema, x)) : undefined
+  const neueresSchema = gleicherBezug(form.schema, gespeichertesSchema) ? nachfolger(gespeichertesSchema, schemata) : undefined
   const fremdSumme = aktuell?.arbeitsgaenge.reduce((n, a) => n + (a.fremdkosten ?? 0), 0)
   const spalten = details ? 9 : 5
   /** Erste offene Eingabe, solange das Formular nicht rechenbar ist (nach Bezeichnung und Losgröße). */
@@ -798,15 +828,60 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
               )}
             </Card>
 
-            {details ? <Card title="Zuschläge" id="card-zuschlaege">
+            <Card title="Schema und Sätze" id="card-saetze">
+              {neueresSchema && form.schema && !nurLesen ? (
+                <MessageStrip
+                  tone="information"
+                  title={`Schema ${bezugText(form.schema)} ist abgelöst.`}
+                  actions={<button type="button" className="tw-btn" onClick={() => waehleSchema(neueresSchema)}>{`Auf ${neueresSchema.kennung} ${neueresSchema.schemaVersion} umstellen`}</button>}
+                >
+                  {`Aktuell ist Version ${neueresSchema.schemaVersion}. Der gesicherte Preis bleibt, bis neu gesichert wird; umstellen rechnet mit der neuen Version und zeigt die Abweichung im Kalkulationsschema.`}
+                </MessageStrip>
+              ) : null}
               <div className="tw-form-grid">
-                {ZUSCHLAG_FELDER.map(([feld, name]) => (
-                  <Field key={feld} id={`ka-${feld}`} label={name} unit="%" number error={feldfehler[feld]}>
-                    <input id={`ka-${feld}`} className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.zuschlaege[feld]} onChange={setzeZuschlag(feld)} {...fieldAria(`ka-${feld}`, feldfehler[feld])} />
+                {nurLesen ? (
+                  <Field id="ka-schema" label="Kalkulationsschema" wide>
+                    <input id="ka-schema" className="tw-input" readOnly value={aktuell ? `${aktuell.schemaKennung}${aktuell.schemaBezeichnung ? ` – ${aktuell.schemaBezeichnung}` : ''}` : ''} />
                   </Field>
-                ))}
+                ) : (
+                  <Field
+                    id="ka-schema"
+                    label="Kalkulationsschema"
+                    wide
+                    hint={schema ? `${schema.bezeichnung}${schema.status === 'Abgeloest' ? ' · abgelöst' : ''}` : null}
+                    extra={darfSchemata ? <button type="button" className="tw-link" onClick={() => onOpen({ page: 'schemata' })}>Schemata anzeigen (KS03)</button> : null}
+                  >
+                    <select id="ka-schema" className="tw-input tw-select" value={schema ? schemaWert(schema) : ''} onChange={(e) => { const s = schemata.find((x) => schemaWert(x) === e.target.value); if (s) waehleSchema(s) }} {...fieldAria('ka-schema', null, schema ? 'hint' : null)}>
+                      {schemata.length === 0 ? <option value="">Vorgabeschema</option> : schemata.map((x) => (
+                        <option key={schemaWert(x)} value={schemaWert(x)}>{`${x.kennung} ${x.schemaVersion}${x.vorgabe ? ' (Vorgabe)' : ''}${x.status === 'Abgeloest' ? ' (abgelöst)' : ''}`}</option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+                {details && schema && !nurLesen ? schema.zeilen.filter(hatSatz).map((z) => {
+                  const id = `ka-${satzSchluessel(z.nummer)}`
+                  const vorgabe = schemasatz(z)
+                  const eigen = form.saetze[z.nummer]
+                  const einheit = z.typ === 'Festbetrag' ? '€' : '%'
+                  const fehler = feldfehler[satzSchluessel(z.nummer)] ?? live.fehler[satzSchluessel(z.nummer)]
+                  const hint = !z.uebersteuerbar ? 'im Schema fest' : eigen !== undefined ? `übersteuert; Schema ${feldwert(vorgabe)} ${einheit}` : 'aus dem Schema'
+                  return (
+                    <Field
+                      key={z.nummer}
+                      id={id}
+                      label={`${z.nummer} ${z.bezeichnung}`}
+                      unit={einheit}
+                      number
+                      hint={hint}
+                      error={fehler}
+                      extra={eigen !== undefined ? <button type="button" className="tw-link" onClick={() => setForm((f) => ({ ...f, saetze: setzeSchemasatz(f.saetze, z, '') }))}>Schemasatz übernehmen</button> : null}
+                    >
+                      <input id={id} className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" disabled={!z.uebersteuerbar} value={eigen ?? feldwert(vorgabe)} onChange={(e) => { const t = e.target.value; setForm((f) => ({ ...f, saetze: setzeSchemasatz(f.saetze, z, t) })) }} {...fieldAria(id, fehler, hint)} />
+                    </Field>
+                  )
+                }) : null}
               </div>
-            </Card> : null}
+            </Card>
             </fieldset>
           </form>
           {gespeichert ? <Aenderungen laden={ladeAenderungen} stand={`${gespeichert.id}-${gespeichert.version}`} /> : null}
@@ -825,11 +900,18 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                       genau (ungerundet)
                     </label>
                   </div>
+                  <p className="tw-caption tw-caption-inset">{`Schema ${aktuell.schemaKennung}${aktuell.schemaBezeichnung ? ` · ${aktuell.schemaBezeichnung}` : ''}`}</p>
                   <CalcSchema rows={aktuell.schema} preiseinheit={aktuell.preiseinheit} genau={genau} />
                   <p className="tw-card-note tw-caption">
                     {`Belegwert ${formatCurrency(aktuell.preisJePreiseinheit)} je ${peText(aktuell.preiseinheit)} · Positionswert ${formatCurrency(aktuell.positionswert)}`}
                     {aktuell.rundungPreiseinheit !== 0 ? ` · Rundung durch Preiseinheit ${formatCurrency(aktuell.rundungPreiseinheit)}` : ''}
                   </p>
+                  {stand ? (
+                    <p className="tw-card-note tw-caption" aria-label="Gesicherter Stand">
+                      {`Gesichert ${formatDate(stand.zeitpunkt.slice(0, 10))}${stand.benutzer ? ` von ${stand.benutzer}` : ''} mit Schema ${stand.schemaBezug ? bezugText(stand.schemaBezug) : '–'}: ${formatCurrency(stand.preisJePreiseinheit)} je ${peText(stand.preiseinheit)}; der Preis bleibt so, bis neu gesichert wird.`}
+                      {standAbweichung !== null ? ` Jetzt gerechnet ${formatCurrency(aktuell.preisJePreiseinheit)} je ${peText(aktuell.preiseinheit)} (${standAbweichung >= 0 ? '+' : '−'}${formatCurrency(Math.abs(standAbweichung))}).` : ''}
+                    </p>
+                  ) : null}
                 </>
               ) : <p className="tw-muted">{laedt ? 'Kalkulation wird geladen …' : offen ? `Noch nicht rechenbar: ${offen}` : 'Bezeichnung, Losgröße und Arbeitsgänge eintragen; das Schema rechnet mit.'}</p>}
               {aktuell && aktuell.hinweise.length > 0 ? (

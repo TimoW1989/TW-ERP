@@ -12,7 +12,7 @@ public class KalkulationGrenzfallTests
     private static readonly Zuschlagssaetze OhneZuschlaege = new(0m, 0m, 0m, 0m, 0m, 0m);
 
     /// <summary>Teil ohne Material, Arbeitsgänge und Einmalkosten.</summary>
-    private static Kalkulationsauftrag Leer(int losgroesse = 1) => new("Teil", losgroesse, 0m, null, [], [], OhneZuschlaege);
+    private static Kalkulationsauftrag Leer(int losgroesse = 1) => new("Teil", losgroesse, 0m, null, [], [], Standardschema.Saetze(OhneZuschlaege));
 
     private static Arbeitsgang Fremd(Abrechnungsbasis basis, decimal preis, decimal mindest = 0m, decimal transport = 0m) =>
         new("0090", "Fremd", 0m, 0m, 0m, Fremd: new Fremdbezug(basis, preis, mindest, transport));
@@ -33,7 +33,7 @@ public class KalkulationGrenzfallTests
     [Fact]
     public void Ohne_Zuschlaege_ist_Verkaufspreis_gleich_Herstellkosten()
     {
-        var e = Rechenkern.Berechne(Beispielkalkulation.Konsole() with { Zuschlaege = OhneZuschlaege });
+        var e = Rechenkern.Berechne(Beispielkalkulation.Konsole() with { Saetze = Standardschema.Saetze(OhneZuschlaege) });
 
         Assert.Equal(e.Herstellkosten, e.VerkaufspreisExakt);
     }
@@ -41,7 +41,7 @@ public class KalkulationGrenzfallTests
     [Fact]
     public void Skonto_wird_im_Hundert_aufgeschlagen()
     {
-        var e = Rechenkern.Berechne(Leer() with { MaterialeinzelkostenJeStueck = 98m, Zuschlaege = OhneZuschlaege with { SkontoProzent = 2m } });
+        var e = Rechenkern.Berechne(Leer() with { MaterialeinzelkostenJeStueck = 98m, Saetze = Standardschema.Saetze(OhneZuschlaege with { SkontoProzent = 2m }) });
 
         Assert.Equal(2m, Zeile(e, "130").Exakt);
         Assert.Equal(100.00m, e.PreisJePreiseinheit);
@@ -268,7 +268,7 @@ public class KalkulationGrenzfallTests
         var ag = new Arbeitsgang("0010", "Max", Rechenkern.Grenzen.ZeitMin, Rechenkern.Grenzen.ZeitMin, Rechenkern.Grenzen.SatzEuro, Rechenkern.Grenzen.SatzEuro,
             Bedienanteil: Rechenkern.Grenzen.Bedienanteil, VerbrauchJeStueckEuro: Rechenkern.Grenzen.Betrag);
         var z = new Zuschlagssaetze(1000m, 1000m, 1000m, 1000m, 1000m, 99m, 1000m);
-        var auftrag = new Kalkulationsauftrag("Max", Rechenkern.Grenzen.Menge, Rechenkern.Grenzen.Betrag, null, [ag], [], z, 1000,
+        var auftrag = new Kalkulationsauftrag("Max", Rechenkern.Grenzen.Menge, Rechenkern.Grenzen.Betrag, null, [ag], [], Standardschema.Saetze(z), 1000,
             Einstellteile: Rechenkern.Grenzen.Einstellteile, AusschussProzent: 99.99m);
 
         var e = Rechenkern.Berechne(auftrag);

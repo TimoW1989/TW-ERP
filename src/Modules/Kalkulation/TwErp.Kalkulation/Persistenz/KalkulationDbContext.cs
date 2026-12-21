@@ -18,6 +18,8 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
 
     public DbSet<BausteinvorlageEintrag> Bausteinvorlagen => Set<BausteinvorlageEintrag>();
 
+    public DbSet<SchemaEintrag> Schemata => Set<SchemaEintrag>();
+
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<KalkulationEintrag>(k =>
@@ -30,9 +32,12 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
             k.Property(x => x.OberflaecheM2).HasPrecision(14, 6);
             k.Property(x => x.AusschussProzent).HasPrecision(7, 4);
             k.Property(x => x.Schnappschuss).HasColumnType("jsonb");
+            k.Property(x => x.SchemaKennung).HasMaxLength(Schemapruefung.KennungMaxLaenge).IsRequired().HasDefaultValue(Standardschema.Kennung);
+            k.Property(x => x.SchemaVersion).HasDefaultValue(1);
+            k.Property(x => x.Saetze).HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb");
+            k.HasIndex(x => new { x.MandantNummer, x.SchemaKennung, x.SchemaVersion });
             k.Property(x => x.Version).IsConcurrencyToken();
             k.OwnsOne(x => x.Material, m => m.ToJson("material"));
-            k.OwnsOne(x => x.Zuschlaege, z => z.ToJson("zuschlaege"));
             k.HasMany(x => x.Arbeitsgaenge).WithOne().HasForeignKey(a => a.KalkulationId).OnDelete(DeleteBehavior.Cascade);
             k.HasMany(x => x.Einmalkosten).WithOne().HasForeignKey(f => f.KalkulationId).OnDelete(DeleteBehavior.Cascade);
         });
@@ -88,6 +93,35 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
             b.Property(x => x.Name).HasMaxLength(BausteinvorlageEintrag.NameMaxLaenge).IsRequired();
             b.Property(x => x.Elemente).HasColumnType("jsonb").IsRequired();
             b.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<SchemaEintrag>(s =>
+        {
+            s.ToTable("schema");
+            s.HasKey(x => x.Id);
+            s.HasIndex(x => new { x.MandantNummer, x.Kennung, x.SchemaVersion }).IsUnique();
+            s.Property(x => x.Kennung).HasMaxLength(Schemapruefung.KennungMaxLaenge).IsRequired();
+            s.Property(x => x.Bezeichnung).HasMaxLength(Schemapruefung.BezeichnungMaxLaenge).IsRequired();
+            s.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            s.Property(x => x.Version).IsConcurrencyToken();
+            s.Ignore(x => x.Bezugstext);
+            s.HasMany(x => x.Zeilen).WithOne().HasForeignKey(z => z.SchemaId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SchemazeileEintrag>(z =>
+        {
+            z.ToTable("schemazeile");
+            z.HasKey(x => x.Id);
+            z.HasIndex(x => new { x.SchemaId, x.Position }).IsUnique();
+            z.Property(x => x.Nummer).HasMaxLength(Schemapruefung.NummerMaxLaenge).IsRequired();
+            z.Property(x => x.Bezeichnung).HasMaxLength(Schemapruefung.BezeichnungMaxLaenge).IsRequired();
+            z.Property(x => x.Typ).HasConversion<string>().HasMaxLength(30);
+            z.Property(x => x.Kostenarten).HasMaxLength(300).IsRequired();
+            z.Property(x => x.Basis).HasMaxLength(300).IsRequired();
+            z.Property(x => x.SatzProzent).HasPrecision(14, 4);
+            z.Property(x => x.BetragEuro).HasPrecision(18, 6);
+            z.Property(x => x.Bezug).HasConversion<string>().HasMaxLength(20);
+            z.Property(x => x.Rolle).HasConversion<string>().HasMaxLength(30);
         });
 
         modelBuilder.Entity<EinmalkostenEintrag>(e =>

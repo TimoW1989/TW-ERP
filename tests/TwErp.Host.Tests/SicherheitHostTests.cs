@@ -175,6 +175,46 @@ public sealed partial class SicherheitHostTests(OhneDatenbankFactory factory) : 
         }
     }
 
+    [Theory]
+    [InlineData(Systemrollen.Vertrieb, false)]
+    [InlineData(Systemrollen.NurLesen, false)]
+    [InlineData(Systemrollen.Kalkulator, true)]
+    public async Task Schemaauswahl_ohne_Datenbank_ist_STANDARD_1_und_Saetze_nur_mit_details_sehen(string rolle, bool sieht)
+    {
+        using var client = factory.Als(rolle);
+        using var antwort = await client.GetAsync(new Uri("/api/kalkulation/schemata/auswahl", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.OK, antwort.StatusCode);
+        using var dokument = JsonDocument.Parse(await antwort.Content.ReadAsStringAsync());
+        var schema = Assert.Single(dokument.RootElement.EnumerateArray());
+        Assert.Equal("STANDARD", schema.GetProperty("kennung").GetString());
+        Assert.Equal(1, schema.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal("Aktiv", schema.GetProperty("status").GetString());
+        var zeile20 = schema.GetProperty("zeilen").EnumerateArray().Single(z => z.GetProperty("nummer").GetString() == "20");
+        Assert.Equal("ZuschlagVomHundert", zeile20.GetProperty("typ").GetString());
+        Assert.Equal(["10"], zeile20.GetProperty("basis").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal(sieht, zeile20.TryGetProperty("satzProzent", out _));
+    }
+
+    [Theory]
+    [InlineData(Systemrollen.Vertrieb, "GET", "/api/kalkulation/schemata", HttpStatusCode.Forbidden, "kalkulation.schema.sehen")]
+    [InlineData(Systemrollen.Werker, "GET", "/api/kalkulation/schemata/auswahl", HttpStatusCode.Forbidden, "kalkulation.kalkulation.sehen")]
+    [InlineData(Systemrollen.NurLesen, "GET", "/api/kalkulation/schemata", HttpStatusCode.ServiceUnavailable, null)]
+    [InlineData(Systemrollen.NurLesen, "POST", "/api/kalkulation/schemata", HttpStatusCode.Forbidden, "kalkulation.schema.aendern")]
+    [InlineData(Systemrollen.NurLesen, "POST", "/api/kalkulation/schemata/00000000-0000-0000-0000-000000000001/aktivieren", HttpStatusCode.Forbidden, "kalkulation.schema.aendern")]
+    [InlineData(Systemrollen.Arbeitsvorbereitung, "POST", "/api/kalkulation/schemata/probe", HttpStatusCode.Forbidden, "kalkulation.schema.sehen")]
+    [InlineData(Systemrollen.Kalkulator, "POST", "/api/kalkulation/schemata", HttpStatusCode.ServiceUnavailable, null)]
+    public async Task Schemapflege_KS01_bis_KS03_braucht_die_Schemarechte(string rolle, string methode, string pfad, HttpStatusCode erwartet, string? schluessel)
+    {
+        using var client = factory.Als(rolle);
+        using var anfrage = Anfrage(methode, pfad);
+        using var antwort = await client.SendAsync(anfrage);
+        Assert.Equal(erwartet, antwort.StatusCode);
+        if (schluessel is not null)
+        {
+            Assert.Equal(schluessel, (await Problem(antwort)).GetProperty("berechtigung").GetString());
+        }
+    }
+
     [Fact]
     public async Task Werker_sieht_nur_Kapazitaet_Kalender_Betriebsmittel_und_Material()
     {

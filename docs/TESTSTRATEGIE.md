@@ -113,6 +113,19 @@ Einmalig nach `npm ci`: `npx playwright install chromium`.
 | Rechenweg je Zeile, Hinweise und Prüfmeldungen (Feld und Arbeitsgang im Text); Mutationstest `Rechenkern.cs` 95 % | `RechenkernRechenwegTests`, Stryker (`dotnet stryker` in `tests/TwErp.Kalkulation.Tests`) |
 | Ohne `details.sehen` keine Sätze, HK, Einmalkosten- und Fremdbeträge; Arbeitsplatz bleibt bekannt | `KalkulationAltbestandDatenbankTests` (Vertrieb), `e2e/berechtigungen.spec.ts`, `ArchitekturTests` (Vertragsfelder mit `[Feldrecht]`) |
 
+## Akzeptanzkriterien Kalkulationsschema als Daten (Paket 2) und ihre Tests
+
+| Kriterium | Test |
+|---|---|
+| STANDARD 1 (auch über die Tabellenform) rechnet bitgleich wie Paket 1; Referenzen 25,03 / 202,35 / 217,27 € | `KalkulationsschemaEigenschaftsTests` (FsCheck, unabhängige Nachrechnung), `KalkulationsschemaTests` |
+| Zweites Schema FGK auf Lohn + Provision im Hundert rechnet die Handreferenz (Konsole 29,62 €) | `KalkulationsschemaTests`, `e2e/schemata.spec.ts` |
+| Zufällige gültige Schemata (nur Rückwärtsbezüge, jede Kostenart einmal) sind gültig, rechnen deterministisch; Kostenart-Zeilen = Mengengerüst; Sätze 0 ⇒ VK = HK | `KalkulationsschemaEigenschaftsTests` (Generator innerhalb der Wertgrenzen) |
+| Ungültige Schemata (Vorwärtsbezug, unbekannte Basis, fehlende/doppelte Kostenart, Rolle, doppelt im Preis) mit Meldung am Feld | `KalkulationsschemaTests`, `KalkulationsschemaDatenbankTests` (Aktivieren 400), `e2e/schemata.spec.ts` |
+| Übersteuerung mit Herkunft; nicht übersteuerbar/unbekannt abgelehnt; Festbetrag je Stück/Los/Staffelmenge | `KalkulationsschemaTests`, `CalcSchema.test.tsx`, `schema.test.ts` |
+| Schnappschuss verlustfrei, gleich der Neuberechnung; spätere Schemaversion ändert ihn nicht | `KalkulationsschemaEigenschaftsTests`, `KalkulationsschemaDatenbankTests` |
+| Lebenszyklus Entwurf → aktiv → abgelöst, Umstellen, Mandantentrennung, Feldrecht im Schnappschuss, Migration M5 hin und zurück | `KalkulationsschemaDatenbankTests`, `KalkulationAltbestandDatenbankTests` |
+| Rechte KS01–KS03 und Sätze nur mit `details.sehen` | `SicherheitHostTests`, `ArchitectureTests` (Rollentabelle, T-Codes), `e2e/schemata.spec.ts`, `a11y.spec.ts` (KS01–KS03 hell/dunkel) |
+
 ## Akzeptanzkriterien Detailkalkulation Etappe 1 (Drehen, Bohren/Gewinde, Planzeit) und ihre Tests
 
 | Kriterium | Test |

@@ -179,11 +179,31 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    Doppel-Absenden. Tests: `AnmeldungPage.test.tsx`, `e2e/anmeldung-umgebung.spec.ts`, axe Dev mit Fehler, alle
    Visual-Baselines neu (Kopfleiste und Tastenkappe ändern jede Seite).
 
-2e. **Reihenfolge danach (Zielmodell):** Kalkulation 3–6 → `partner` (Kunden/Lieferanten mit Rollen,
-   Rezyklat-Sperre anbinden, Kundeneigentum) → `preise` (Standard-/Kundenmaterialpreise, Preisblätter,
-   Mindermenge; mit 8) → `dms`-Minimum → `vorgang`-Kern → `angebot` (Zuschnitte durch den Vertrieb) →
-   `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` → `plantafel` CNC → `versand`
-   → `faktura`. Ausbau/Komfort laut docs/ARCHITEKTUR.md.
+2e. **Reihenfolge (Nutzer 21.12.2026, Entwürfe und Empfehlungen freigegeben):**
+   1. **R1 Funde der AV-Testrunde:** Charge nicht überbuchen (Rest vorschlagen, Überverbrauch nur mit Begründung,
+      Hinweis bei Los schwerer als Einsatz); Suche nach einzelnen Wörtern, Ø und Leerzeichen egal, Werkstoff auch
+      über Kurznamen; Rückfrage bei ungesicherten Änderungen auf allen Pflegeseiten; Rolle AV: Kalkulationen anlegen,
+      Zeiten und Arbeitsgänge ändern, Kosten und Preise sehen (Zuschläge/Gewinn, Löschen, Freigabe beim Kalkulator).
+   2. **G1 GUI-Rahmen** im bestehenden Stil: Startseite über Titel und Haus-Symbol, Pfadanzeige, eigene
+      Auswahllisten statt nativer, flachere Kacheln mit „Zuletzt bearbeitet“, Artikelliste mit Trefferzahl.
+   3. **G2 Kalkulationsseite:** kompakter Kopf, einzeilige Arbeitsgänge ohne Überlauf ab 1280 px, Werte unter den
+      Spaltenköpfen; links Platz für eine schmale Positionsliste lassen.
+   4. **N1+N2** Nummernkreise mit Bereich und Warnung, 8-stellige Artikelnummern je Artikelart, neun Artikelarten,
+      Umnummerierung der Demo ([Konzept](konzepte/artikelanlage.md)); im selben Release **A1 Vorartikel**
+      ([Konzept](konzepte/anfragebearbeitung.md)).
+   5. **N3** geführte Artikelanlage (Artikelart → Werkstoff → Angaben → Zusammenfassung).
+   6. **Detailkalkulation je Technologie** ([Konzept](konzepte/detailkalkulation-technologien.md)): 5a Grundlage und
+      Drehen, 5b Fräsen; ohne Arbeitsplatz erst Technologie wählen. Danach Sägen mit Hobeln und Plattenpressen vor Blech
+      ([Plattenbearbeitung](konzepte/plattenbearbeitung.md): Übermaß, Zwischenstärken, Reihenfolge).
+   7. **Kalkulation Paket 3** (Kopf, Versionen, Staffeln, Freigabe; Materialposition mit Zuschnittmaß und Teilen je
+      Zuschnitt, Zeitbezug am Arbeitsgang) → **A2 Anfragemappe** → **A3 Schnellkalkulation**
+      → Kalkulation Paket 4 (Baugruppen, Bausteine).
+   8. `partner` (Kunden/Lieferanten mit Rollen, Rezyklat-Sperre anbinden, Kundeneigentum) → `preise`
+      (Standard-/Kundenmaterialpreise, Preisblätter, Mindermenge; mit 8) → `dms`-Minimum → `vorgang`-Kern → `angebot`
+      (Zuschnitte durch den Vertrieb) → `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` →
+      `plantafel` CNC → `versand` → `faktura`; **A4** Anbindungen der Anfrage jeweils mit dem Modul.
+   Nach jedem Paket eine Testrunde in wechselnder Rolle (Kalkulator, AV, Vertrieb, Meister, Lager/Einkauf,
+   Administrator). Ausbau/Komfort laut docs/ARCHITEKTUR.md.
 
 3. **Rechenkern berichtigen:** intern ungerundet rechnen, erst im Ergebnis runden; Preiseinheit
    (je 1/100/1000 Stk) für Kleinteile; getrennte Sätze Maschine/Lohn und Rüsten/Laufen;
@@ -205,12 +225,25 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    202,36 €). Offen: Pulverbeschichtung als Baustein (Paket 4), Lieferant als Partner (mit `partner`).
 4. **Kalkulationsschema als Daten je Mandant** (Zeilen, Basen, Sätze konfigurierbar) und
    Ergebnis-Schnappschuss beim Sichern. Konzept Paket 2; entschieden: Baukasten aus festen Zeilenarten.
+   **Stand 21.12. (nicht committet):** Paket 2 umgesetzt. Zeilenarten Kostenart, Zuschlag vom/im Hundert, Summe,
+   Festbetrag (je Stück/Los/Staffelmenge), Einmalkosten separat; Kostenarten Rüsten/Laufen auch geteilt in Maschine,
+   Lohn, Energie (FGK auf Lohn). Schema je Mandant mit Kennung, Version, Status Entwurf/Aktiv/Abgelöst, gültig ab,
+   Vorgabe; KS01 anlegen, KS02 ändern, KS03 anzeigen (Rechte `kalkulation.schema.sehen`/`.aendern`, Sätze unter
+   `kalkulation.details.sehen`, Protokoll je Version). Prüfung mit Meldung am Feld (Zyklus/Vorwärtsbezug,
+   unbekannte Basis, jede Kostenart genau einmal, Rollen HK/VK genau einmal, jede Zeile genau einmal im Preis),
+   Probe live mit dem Beispielteil. STANDARD 1 rechnet bitgleich wie Paket 1 (FsCheck); Referenzen unverändert.
+   Kalkulation speichert Schema und nur übersteuerte Sätze; Sichern friert Schemaversion und Ergebnis im
+   Schnappschuss ein. Migration M5: Zuschläge → Übersteuerungen an STANDARD 1 (auch zurück); Demo 900 zusätzlich
+   FGK-PROVISION 1 (FGK 60 % auf Lohn, Vertreterprovision 5 % i. H.; Konsole 29,62 €).
+   Offen: Zeilenart „Unterteile“ (Paket 4), Ausweis von Zeilen im Angebot (Feld da, Auswertung mit Angebot),
+   Schema je Kunde/Warengruppe automatisch vorschlagen (mit `partner`).
 5. **Datenmodell Kalkulationskopf:** Kunde, Anfrage, Zeichnungsnummer/Index, Status und
    Versionen, Staffelmengen am Kopf, Baugruppenbaum (mehrstufig), Fremdleistung als Arbeitsgang (mit Paket 1
    erledigt). Konzept Pakete 3–4; entschieden: ein Baum je Kalkulation, Freigabe mit eigenem Recht ohne zweite
-   Person, Zeichnungsnummer/Index ab der ersten Sicherung, Artikel erst zum Auftrag, Vertrieb mit Feldrecht
+   Person, Zeichnungsnummer/Index ab der ersten Sicherung, Artikel ab der Anfrage als Vorartikel, Vertrieb mit Feldrecht
    `kalkulation.preisgrenze.sehen`.
-6. **Detailkalkulation Fräsen** (Nutzerwunsch: noch Phase 1). Konzept Paket 5.
+6. **Detailkalkulation Fräsen** (Nutzerwunsch: noch Phase 1). Jetzt 5a/5b nach
+   [Konzept](konzepte/detailkalkulation-technologien.md).
 7. **Bedienung wie ein Werkzeug:** Raster mit Tastatur (Pfeile, Enter, Einfg/Entf), Undo,
    Rückfrage bei ungesicherten Änderungen, fixierter Kopf mit Ergebnis, Druckansicht/PDF.
 8. **Material strukturiert:** Werkstoffstamm (Dichte, Preis/kg, Werkstoffgruppe), Halbzeuge
@@ -249,10 +282,13 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- AV-Testrunde (v2026.12.6, 21.12.), noch offen neben R1/G1/G2: kein Restbestand in Chargenliste und Charge, kein Weg vom Artikel zu seinen Chargen; CR02 ohne Arbeitsraumdaten (max. Dreh-Ø, Drehlänge, Stangendurchlass) und ohne Liste zugeordneter Betriebsmittel; CM01 zählt freie Samstage als „Tage frei“; Text in CR02 „Kalkulation nutzt die Energie noch nicht“ veraltet; CF03 ohne Filter „fällig/überfällig“ und ohne Art „Spannmittel“, überfällig nicht gelb; MSC1 ohne Erfolgsmeldung, schlägt bei Stahl „Pressung“ vor; CR02 per T-Code zeigt sofort „fehlt“; Startfokus, Enter in der Suche und Fokus nach Fehler; Anzeigemodus wirkt änderbar; Kacheltexte und Rechtemeldung je Rolle verständlich.
 - Rest aus dem Anmelde-Gutachten (21.12.): Restzeit einer Kontosperre in der Meldung; „Passwort anzeigen“ auch in der Ersteinrichtung; Dev-Favicon in `--warning`; `tw-input-short` bei MM01 und Charge; „Dunkle Darstellung“ ganz rechts in der Kopfleiste; Version in Dev doppelt (Kopfleiste und Karte).
 - Ereignisse: Oberfläche für die Totliste (Ansehen, erneut zustellen) fehlt; erster Nutzer von IBetriebskalender steht aus.
 - Material: Sperrgrund wird per Browser-Dialog abgefragt – durch UI5-Dialog ersetzen; Datumsfelder zeigen in Tests mm/dd/yyyy (Locale fest auf de-DE setzen).
-- Änderungen (KA02/CR02): Feldnamen technisch („Zuschlaege · Gewinn Prozent“) – fachliche Bezeichnungen mit Umlauten und Einheit („Zuschläge · Gewinn %“) anzeigen.
+- Änderungen (KA02/CR02): Feldnamen technisch („Zuschlaege · Gewinn Prozent“) – fachliche Bezeichnungen mit Umlauten und Einheit („Zuschläge · Gewinn %“) anzeigen. Übersteuerte Sätze stehen als ein Feld „Sätze“ („Zeile 120: 13,5“), nicht je Zeile mit Bezeichnung.
+- Schema (KS02, 21.12.): Die Zeilentabelle ist breiter als die Hauptspalte; Rolle und Optionen erst nach waagerechtem Scrollen. Besser: Zeile aufklappen (Details unter der Zeile) oder Seite ohne Seitenspalte. Kostenarten als zwölf Kästchen je Zeile sind lang; Vorschlag: „Rüsten/Laufen teilen“ als Schalter.
+- Praxisrunde Kalkulator Demo 900 (21.12.): Schema aus STANDARD mit VtGK 9 % angelegt und aktiviert, Konsole damit 25,69 € (STANDARD 25,03 €) gesichert; Version 2 mit 12 % aktiviert → gesicherte Kalkulation bleibt bei Version 1 und 25,69 €, auch nach erneutem Sichern; Umstellen auf 2 ergibt 26,34 €. Reibungen: ein aktives, nirgends verwendetes Schema lässt sich weder löschen noch stilllegen (409) – Test- und Fehlanlagen bleiben in der Auswahl; „Stilllegen“ (Status abgelöst ohne Nachfolger) ergänzen. Protokoll der neuen Version zeigt „Angelegt“ ohne Herkunft („aus Version 1“) und das Feld technisch („Zeile 100.SatzProzent“). Ein Neuanlegen „Als Vorlage kopieren“ verlangt eine neue Kennung; dass „Neue Version“ der Weg für Satzänderungen ist, erklärt nur der Hinweis auf der Seite.
 - Protokoll: zentrale Protokollseite (wie SM20) für Systemverwalter fehlt, nur API vorhanden.
 - Detail (Flansch, 21.12.): In der 2. Aufspannung schlägt „Ø außen“ weiter den Ausgangs-Ø vor statt des fertig gedrehten Ø – Vorschlag aus vorheriger Aufspannung übernehmen.
 - Detail: Außermittige Bohrungen auf der Drehmaschine werden ohne Prüfung auf angetriebene Werkzeuge gerechnet – Maschinenmerkmal „angetriebene Werkzeuge / C-Achse“ und Warnung.
@@ -284,6 +320,9 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Annahmen
 
+- Artikelanlage (21.12., Empfehlungen, nicht einzeln bestätigt): Kunden-Sachnummer ist bis `partner` ein Feld am Artikel; keine Unterkreise je Gruppe; beigestelltes Material über den Eigentümer am Bestand; Wechsel der Artikelart = neuer Artikel, alter gesperrt mit „ersetzt durch“. Demo-Umnummerierung einmalige Ausnahme von F13.
+- Detailkalkulation je Technologie (21.12., Empfehlungen, nicht einzeln bestätigt): mehrere Technologien je Arbeitsplatz mit Haupttechnologie; Sägen und Plattenpressen vor Blech; Maschinen- und Personenzeit getrennt.
+- Anfragebearbeitung (21.12.): Kunde am Vorartikel und an der Anfragemappe ist bis `partner` Freitext, Zuordnung zu Partnernummern einmalig über eine Zuordnungsliste. Zuschläge/Gewinn ändern, Löschen und Freigeben bleiben beim Kalkulator.
 - Umgebungswahl (2f, 21.12.): Statt UI5 SegmentedButton zwei Segmente als Liste in einer `nav` „Umgebung“: die
   aktuelle Umgebung als markierter Text (`aria-current`), die andere als gewöhnlicher Link – eine Wahl ist ein
   Seitenwechsel, Tastatur und Screenreader verhalten sich wie bei jedem Link. Der Link führt auf die Startadresse der
@@ -327,6 +366,16 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 - Kalkulation → Fertigungsplanung nur über Contracts (fachlicher Schlüssel Arbeitsplatznummer, kein Fremdschlüssel).
   Stammsatz = Maschine + Lohn; „bestehender“ AG = gleiche AG-Nummer und gleicher Arbeitsplatz in der bisherigen
   Fassung. Gesperrte Plätze bleiben in bestehenden Kalkulationen gültig; Kopie („Als Vorlage“) prüft wie neu.
+- Kalkulationsschema (Paket 2, 21.12.): Die Kalkulation speichert nur Übersteuerungen (`saetze`), die Herkunft
+  „aus dem Schema/übersteuert“ folgt daraus; ein Satz gleich dem Schemasatz entfernt die Übersteuerung. Rüsten und
+  Laufen bleiben als Gesamtkostenart neben ihren Teilen bestehen, damit STANDARD bitgleich zu Paket 1 rechnet.
+  Entwürfe prüfen beim Sichern nur formal (Kennung, Längen, Zeilenzahl), fachlich erst beim Aktivieren; die Probe
+  zeigt die Meldungen sofort. „Gültig ab“ setzt das Aktivieren (leer = heute) und ist Information, keine
+  Stichtagsrechnung. Rollen Materialkosten/Selbstkosten sind optional. Festbeträge sind über `saetze` übersteuerbar
+  (Wert = Betrag €). STANDARD 1 legt der Start bzw. der erste Zugriff je Mandant an (Startaufgabe wie M4, kein SQL über
+  Schemas). Gesicherte Kalkulationen dürfen bei ihrer abgelösten Version bleiben; neue nur aktive Versionen; Vorlagen
+  springen auf die aktive Version derselben Kennung. Ohne `details.sehen` fehlen Sätze, Schemabezug am Auftrag und
+  Schnappschussdetails (Feldfilter „schema“); die Liste zeigt das Schema als `kalkulationsschema`.
 - Rechenkern (Paket 1, 21.12.): Regelwerk 1 bleibt eingefroren (`Regelwerk1`) nur für Schnappschüsse und das Lesen
   von Altbestand ohne Schnappschuss; die Startaufgabe `AltbestandSchnappschuesse` schreibt sie einmalig (Schalter
   `Kalkulation:AltbestandBeimStart`, in Tests aus), die Version der Kalkulation bleibt dabei unverändert. Migrierte

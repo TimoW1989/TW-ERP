@@ -46,6 +46,9 @@ describe('Änderungsprotokoll', () => {
     expect(feldname('Arbeitsgang 0010.StueckzeitMin')).toBe('Arbeitsgang 0010 · Stückzeit Min')
     expect(protokollwert({ feld: 'x', alt: '8', neu: '9.5' }, 'neu')).toBe('9,5')
     expect(protokollwert({ feld: 'x', alt: null, neu: null }, 'neu')).toBe('geändert')
+    expect(feldname('Saetze')).toBe('Sätze')
+    expect(protokollwert({ feld: 'Saetze', alt: '[]', neu: '[{"zeile":"120","wert":13.5},{"zeile":"100","wert":7}]' }, 'neu')).toBe('Zeile 120: 13,5 · Zeile 100: 7')
+    expect(protokollwert({ feld: 'Saetze', alt: '[]', neu: '[]' }, 'alt')).toBe('aus dem Schema')
     expect(protokollwert({ feld: 'x', alt: '', neu: 'a' }, 'alt')).toBe('–')
   })
 

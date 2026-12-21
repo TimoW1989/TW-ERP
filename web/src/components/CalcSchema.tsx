@@ -14,7 +14,7 @@ const euro = (n: number, genau: boolean) => (genau ? `${formatNumber(n, 4)}\u00A
  * Kalkulationsschema (Zuschlagskalkulation) wie design/components/CalcSchema:
  * Zeile, Position mit Rechenweg, Basis (€), Satz (%), Betrag je Staffelmenge und je Preiseinheit (€).
  * Der Rechenkern rechnet ungerundet; „genau“ zeigt die ungerundeten Werte, sonst ist die Anzeige auf Cent gerundet und
- * Summenzeilen nennen die Rundungsdifferenz. Ohne Preiseinheit (Schnappschuss Regelwerk 1) nur „Betrag je Stück“.
+ * Summenzeilen nennen die Rundungsdifferenz. In der Kalkulation übersteuerte Sätze sind gekennzeichnet. Ohne Preiseinheit (Schnappschuss Regelwerk 1) nur „Betrag je Stück“.
  */
 export function CalcSchema({ rows, caption = 'Kalkulationsschema', preiseinheit, genau = false }: { rows: SchemaZeile[]; caption?: string; preiseinheit?: number; genau?: boolean }) {
   const jePe = preiseinheit !== undefined
@@ -40,7 +40,10 @@ export function CalcSchema({ rows, caption = 'Kalkulationsschema', preiseinheit,
               {!genau && r.rundungsdifferenz ? <span className="tw-calc-note">{`Rundungsdifferenz ${formatCurrency(r.rundungsdifferenz)} zur Summe der Zeilen`}</span> : null}
             </td>
             <td className="tw-end tw-calc-base">{r.basis != null ? euro(r.basis, genau) : ''}</td>
-            <td className="tw-end tw-calc-rate">{r.satzProzent != null ? formatPercent(r.satzProzent) : ''}</td>
+            <td className="tw-end tw-calc-rate">
+              {r.satzProzent != null ? formatPercent(r.satzProzent) : ''}
+              {r.herkunft === 'Uebersteuert' ? <span className="tw-calc-note">übersteuert</span> : null}
+            </td>
             <td className="tw-end tw-calc-amount">{euro(genau && r.exakt !== undefined ? r.exakt : r.betrag, genau)}</td>
             {jePe ? <td className="tw-end tw-calc-amount">{r.jePreiseinheit !== undefined ? euro(r.jePreiseinheit, genau) : ''}</td> : null}
           </tr>

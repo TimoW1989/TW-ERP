@@ -7,6 +7,7 @@
 //   #/kalkulationen → Kalkulationsliste (KA03), #/kalkulationen/12 → Kalkulation 12 bearbeiten (KA02),
 //   #/kalkulation/vorlage/12 → neue Kalkulation mit 12 als Vorlage, #/kalkulation/beispiel → mit dem Beispielteil,
 //   #/schnittwerte → Schnittwerte der Detailkalkulation (KA11),
+//   #/schemata → Kalkulationsschemata (KS02), #/schemata-anzeigen (KS03), #/schemata/<id> → Schema, #/schema-anlegen[/<id>] (KS01),
 //   #/benutzer[/<id>|/neu] → Benutzer (SU01), #/rollen[/<id>|/neu[/<vorlage>]] → Rollen (PFCG), #/passwort → eigenes Passwort (SU3),
 //   #/mandanten → Mandantenverwaltung (SCC4, nur Systemverwalter),
 //   #/einheiten → Mengeneinheiten (CUNI), #/werkstoffe[/<nr>] → Werkstoffe (MW02), #/werkstoff-anlegen[/<vorlage>] (MW01),
@@ -30,6 +31,9 @@ export type Route =
   | { page: 'betriebskalender' }
   | { page: 'schichtmodelle' }
   | { page: 'schnittwerte' }
+  | { page: 'schemata'; nurAnzeigen?: boolean }
+  | { page: 'schema'; id: string; nurAnzeigen?: boolean }
+  | { page: 'schema-anlegen'; vorlage?: string }
   | { page: 'kapazitaet' }
   | { page: 'benutzer' }
   | { page: 'benutzer-detail'; id: string }
@@ -65,6 +69,9 @@ const FEST: Record<string, Route> = {
   '/betriebskalender': { page: 'betriebskalender' },
   '/schichtmodelle': { page: 'schichtmodelle' },
   '/schnittwerte': { page: 'schnittwerte' },
+  '/schemata': { page: 'schemata' },
+  '/schemata-anzeigen': { page: 'schemata', nurAnzeigen: true },
+  '/schema-anlegen': { page: 'schema-anlegen' },
   '/kapazitaet': { page: 'kapazitaet' },
   '/benutzer': { page: 'benutzer' },
   '/rollen': { page: 'rollen' },
@@ -91,6 +98,9 @@ export const TCODES: Readonly<Record<string, Route>> = {
   KA02: { page: 'kalkulationen' },
   KA03: { page: 'kalkulationen' },
   KA11: { page: 'schnittwerte' },
+  KS01: { page: 'schema-anlegen' },
+  KS02: { page: 'schemata' },
+  KS03: { page: 'schemata', nurAnzeigen: true },
   CR01: { page: 'arbeitsplaetze' },
   CR02: { page: 'arbeitsplatz-einstieg' },
   SCAL: { page: 'betriebskalender' },
@@ -127,6 +137,15 @@ export function parseHash(hash: string): Route {
   if (k?.[1]) return { page: 'kalkulation-bearbeiten', nummer: Number(k[1]) }
   const kv = /^\/kalkulation\/vorlage\/(\d+)$/.exec(path)
   if (kv?.[1]) return { page: 'kalkulation', vorlage: kv[1] }
+  const ks = /^\/(schemata|schemata-anzeigen|schema-anlegen)\/([^/]+)$/i.exec(path)
+  if (ks?.[1] && ks[2]) {
+    const id = decodeURIComponent(ks[2])
+    switch (ks[1].toLowerCase()) {
+      case 'schemata': return { page: 'schema', id }
+      case 'schemata-anzeigen': return { page: 'schema', id, nurAnzeigen: true }
+      default: return { page: 'schema-anlegen', vorlage: id }
+    }
+  }
   const m = /^\/arbeitsplaetze\/([^/]+)$/i.exec(path)
   if (m?.[1]) return { page: 'arbeitsplatz', nummer: decodeURIComponent(m[1]) }
   const v = /^\/arbeitsplatz-anlegen\/([^/]+)$/i.exec(path)
@@ -183,6 +202,9 @@ export function hrefFor(route: Route): string {
     case 'betriebskalender': return '#/betriebskalender'
     case 'schichtmodelle': return '#/schichtmodelle'
     case 'schnittwerte': return '#/schnittwerte'
+    case 'schemata': return route.nurAnzeigen ? '#/schemata-anzeigen' : '#/schemata'
+    case 'schema': return `#/${route.nurAnzeigen ? 'schemata-anzeigen' : 'schemata'}/${encodeURIComponent(route.id)}`
+    case 'schema-anlegen': return route.vorlage ? `#/schema-anlegen/${encodeURIComponent(route.vorlage)}` : '#/schema-anlegen'
     case 'kapazitaet': return '#/kapazitaet'
     case 'benutzer': return '#/benutzer'
     case 'benutzer-detail': return `#/benutzer/${encodeURIComponent(route.id)}`
@@ -280,6 +302,9 @@ export function berechtigungFuer(route: Route): string | null {
     case 'kalkulationen':
     case 'kalkulation-bearbeiten': return 'kalkulation.kalkulation.sehen'
     case 'schnittwerte': return 'kalkulation.schnittwerte.sehen'
+    case 'schemata':
+    case 'schema': return 'kalkulation.schema.sehen'
+    case 'schema-anlegen': return 'kalkulation.schema.aendern'
     case 'arbeitsplaetze':
     case 'arbeitsplatz':
     case 'arbeitsplatz-einstieg':
@@ -328,5 +353,6 @@ export function tcodeFuer(route: Route): string | null {
   if (route.page === 'artikel') return route.nurAnzeigen ? 'MM03' : 'MM02'
   if (route.page === 'charge' || route.page === 'chargen') return route.nurAnzeigen ? 'MSC3' : 'MSC2'
   if (route.page === 'betriebsmittel' || route.page === 'betriebsmittelliste') return route.nurAnzeigen ? 'CF03' : 'CF02'
+  if (route.page === 'schema' || route.page === 'schemata') return route.nurAnzeigen ? 'KS03' : 'KS02'
   return TCODE_JE_SEITE[route.page] ?? Object.entries(TCODES).find(([, r]) => r.page === route.page)?.[0] ?? null
 }

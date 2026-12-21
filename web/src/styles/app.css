@@ -423,6 +423,15 @@ button.tw-link { background: none; border: 0; padding: 0; font: inherit; font-we
 /* Rahmenlose Klammer um ein Formular: disabled schaltet ohne Schreibrecht alle Eingaben auf nur lesen, Layout bleibt. */
 .tw-fieldset-plain { display: contents; }
 .tw-checks { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.tw-checks-compact { gap: var(--space-1) var(--space-3); max-width: 28rem; border: 0; padding: 0; margin: 0; min-width: 0; }
+.tw-schema-scroll { overflow-x: auto; }
+.tw-schema-table .tw-schema-nr { width: 5rem; }
+.tw-schema-table .tw-schema-text { min-width: 12rem; }
+.tw-schema-table .tw-schema-art { min-width: 9.5rem; }
+.tw-schema-table .tw-schema-kosten { min-width: 9rem; max-width: 16rem; }
+.tw-cell-msg { display: block; color: var(--negative); padding-top: var(--space-1); }
+.tw-cell-unit { display: inline-flex; align-items: center; gap: var(--space-1); }
+.tw-nowrap { white-space: nowrap; }
 .tw-check { display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; }
 .tw-check input { accent-color: var(--accent); margin: 0; }
 .tw-caption-start { text-align: left; padding-bottom: var(--space-1); }

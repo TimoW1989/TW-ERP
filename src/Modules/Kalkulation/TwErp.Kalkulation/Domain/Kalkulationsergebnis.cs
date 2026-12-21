@@ -18,6 +18,7 @@ public enum ZeilenArt
 /// <param name="SatzProzent">Zuschlagssatz in Prozent, falls die Zeile ein Zuschlag ist.</param>
 /// <param name="Rechenweg">Herleitung, z. B. "8 % von Zeile 10".</param>
 /// <param name="Rundungsdifferenz">Bei Zwischensummen: gerundete exakte Summe minus Summe der gerundeten Zeilen, wenn ungleich 0 (R5).</param>
+/// <param name="Herkunft">Bei Zeilen mit Satz: Satzvorgabe des Schemas oder in der Kalkulation übersteuert (B6).</param>
 public sealed record Schemazeile(
     string Zeile,
     string Bezeichnung,
@@ -28,7 +29,8 @@ public sealed record Schemazeile(
     decimal? Basis = null,
     decimal? SatzProzent = null,
     string? Rechenweg = null,
-    decimal? Rundungsdifferenz = null);
+    decimal? Rundungsdifferenz = null,
+    Satzherkunft? Herkunft = null);
 
 /// <summary>Kosten eines Arbeitsgangs je Staffelmenge, ungerundet.</summary>
 /// <param name="Fremd">Fremdarbeitsgang.</param>
@@ -90,6 +92,7 @@ public sealed record Mengenangabe(int Menge, int Fertigungslos, int Lose, int Fe
 /// <param name="PreiseinheitVorschlag">Vorschlag nach R7, wenn er von der gewählten Preiseinheit abweicht.</param>
 /// <param name="EinmalkostenSeparat">Separat ausgewiesene Einmalkosten (nicht im Preis).</param>
 /// <param name="Hinweise">Hinweise ohne Beträge (Mindestpreis, Amortisation, Preiseinheit).</param>
+/// <param name="SchemaBezeichnung">Bezeichnung des verwendeten Schemas.</param>
 public sealed record Kalkulationsergebnis(
     int Regelwerk,
     string Bezeichnung,
@@ -110,7 +113,8 @@ public sealed record Kalkulationsergebnis(
     decimal RundungPreiseinheit,
     int? PreiseinheitVorschlag,
     IReadOnlyList<EinmalkostenAusweis> EinmalkostenSeparat,
-    IReadOnlyList<string> Hinweise)
+    IReadOnlyList<string> Hinweise,
+    string? SchemaBezeichnung = null)
 {
     /// <summary>Summe der Angebotswerte separat ausgewiesener Einmalkosten.</summary>
     public decimal EinmalkostenSeparatSumme => EinmalkostenSeparat.Sum(e => e.Angebotswert);

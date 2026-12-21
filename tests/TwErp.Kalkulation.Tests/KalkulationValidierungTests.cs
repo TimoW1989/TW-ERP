@@ -57,12 +57,11 @@ public class KalkulationValidierungTests
     [InlineData(150)]
     public void Skonto_ausserhalb_null_bis_unter_hundert_Prozent_wird_abgelehnt(double skonto)
     {
-        var auftrag = Konsole with { Zuschlaege = Konsole.Zuschlaege with { SkontoProzent = (decimal)skonto } };
+        var auftrag = Konsole with { Saetze = [new Satzwert("130", (decimal)skonto)] };
 
-        var ex = Assert.Throws<ArgumentOutOfRangeException>(() => Rechenkern.Berechne(auftrag));
+        var ex = Assert.Throws<ArgumentException>(() => Rechenkern.Berechne(auftrag));
 
-        Assert.Equal("Skonto muss zwischen 0 und unter 100 % liegen.", Meldung(ex));
-        Assert.Equal((decimal)skonto, ex.ActualValue);
+        Assert.Equal("Zeile 130 Skonto im Hundert: Der Satz muss zwischen 0 und unter 100 % liegen.", Meldung(ex));
     }
 
     [Theory]

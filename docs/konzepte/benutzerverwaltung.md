@@ -59,6 +59,7 @@ A = Administrator, K = Kalkulator, AV = Arbeitsvorbereitung, V = Vertrieb, W = W
 | `kalkulation.details.sehen` (Feld) | Stundensätze, Zuschlagssätze, Gewinn, Schemazeilen, Material-/Fertigungs-/Herstell-/Selbstkosten, Kosten je Arbeitsgang | x | x |  |  |  |  |
 | `kalkulation.schnittwerte.sehen` / `.aendern` | Schnittwerte lesen / ändern, Richtwerte übernehmen | x | x | x / x |  |  | x / – |
 | `kalkulation.vorlagen.sehen` / `.aendern` | Bausteinbibliothek lesen / anlegen, löschen | x | x | x / – |  |  | x / – |
+| `kalkulation.schema.sehen` / `.aendern` | Kalkulationsschemata lesen, Proberechnung (KS02/KS03) / anlegen, Entwurf ändern, aktivieren, neue Version, Vorgabe (KS01); `.aendern` setzt `details.sehen` voraus | x | x |  |  |  | x / – |
 | `ressourcen.arbeitsplatz.sehen` | Liste, Lesen, Kapazität (AmTerminal) | x | x | x |  | x | x |
 | `ressourcen.arbeitsplatz.anlegen` / `.aendern` / `.loeschen` | POST / PUT / DELETE | x |  | x |  |  |  |
 | `ressourcen.saetze.sehen` (Feld) | Maschinen-, Lohn-, Gesamtstundensatz, Kostenstelle, Energiepreise und Energiekosten, Anschaffungswert der Betriebsmittel | x | x | x |  |  |  |

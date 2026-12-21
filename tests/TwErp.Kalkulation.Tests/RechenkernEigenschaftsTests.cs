@@ -52,7 +52,7 @@ public class RechenkernEigenschaftsTests
         from sep in Betrag(maxCent)
         select new Zuschlagssaetze(mgk, flz, vwgk, vtgk, gewinn, skonto, sep);
 
-    private static Gen<Kalkulationsauftrag> AuftragGen(int maxZuschlagCent = 5_000) =>
+    internal static Gen<Kalkulationsauftrag> AuftragGen(int maxZuschlagCent = 5_000) =>
         from m in Gen.Choose(1, 20_000)
         from mek in Betrag(100_000)
         from eigen in Gen.Choose(0, 5).SelectMany(k => EigenGen.ArrayOf(k))
@@ -64,7 +64,7 @@ public class RechenkernEigenschaftsTests
         from flaeche in Gen.Choose(1, 10_000).Select(f => f / 10_000m)
         from einstell in Gen.Choose(0, 5)
         from ausschuss in Gen.Elements(0m, 0.5m, 2m, 10m)
-        select new Kalkulationsauftrag("Teil", m, mek, null, [.. eigen, .. fremd], einmal, z, pe, gewicht, flaeche, einstell, ausschuss);
+        select new Kalkulationsauftrag("Teil", m, mek, null, [.. eigen, .. fremd], einmal, Standardschema.Saetze(z), pe, gewicht, flaeche, einstell, ausschuss);
 
     private static readonly string[] HkZeilen = ["30", "40", "41", "42", "50", "60", "70"];
 
@@ -132,7 +132,7 @@ public class RechenkernEigenschaftsTests
             (from f in FremdGen from m in Gen.Choose(1, 5_000) from mehr in Gen.Choose(0, 5_000) select (f, m, mehr)).ToArbitrary(),
             t =>
             {
-                var a = new Kalkulationsauftrag("Teil", t.m, 0m, null, [t.f], [], new Zuschlagssaetze(0m, 0m, 0m, 0m, 0m, 0m), FertiggewichtKg: 0.3m, OberflaecheM2: 0.02m);
+                var a = new Kalkulationsauftrag("Teil", t.m, 0m, null, [t.f], [], Standardschema.Saetze(new Zuschlagssaetze(0m, 0m, 0m, 0m, 0m, 0m)), FertiggewichtKg: 0.3m, OberflaecheM2: 0.02m);
                 var klein = Rechenkern.Berechne(a).Arbeitsgaenge.Single().Fremdkosten;
                 var gross = Rechenkern.Berechne(a with { Losgroesse = t.m + t.mehr }).Arbeitsgaenge.Single().Fremdkosten;
                 return klein >= t.f.Fremd!.MindestpreisEuro + t.f.Fremd.TransportEuro && gross >= klein;
@@ -177,7 +177,7 @@ public class RechenkernEigenschaftsTests
              from z in ZuschlaegeGen(2_000)
              select new Kalkulationsauftrag("Alt", m, mek, null,
                  [.. ags, new Arbeitsgang("0900", "FL", 0m, 0m, 0m, Fremd: new Fremdbezug(Abrechnungsbasis.JeStueck, fl))],
-                 [new Einmalkosten(Einmalkostenart.Sonstiges, "SEKF", sekf, Verrechnung.Umlegen, JeLos: true)], z)).ToArbitrary(),
+                 [new Einmalkosten(Einmalkostenart.Sonstiges, "SEKF", sekf, Verrechnung.Umlegen, JeLos: true)], Standardschema.Saetze(z))).ToArbitrary(),
             a =>
             {
                 // Regelwerk 1 rundet jede Zeile (≤ 0,5 Cent, bis 14 Zeilen) und rechnet die Zuschläge auf gerundete Basen.
@@ -191,7 +191,7 @@ public class RechenkernEigenschaftsTests
         Prop.ForAll(AuftragGen().ToArbitrary(), a =>
         {
             var e = Rechenkern.Berechne(a);
-            var z = a.Zuschlaege;
+            var z = Standardschema.Zuschlaege(a.Saetze);
             var faktor = (1m + ((z.VerwaltungsgemeinkostenProzent + z.VertriebsgemeinkostenProzent) / 100m))
                 * (1m + (z.GewinnProzent / 100m)) / (1m - (z.SkontoProzent / 100m));
             return Math.Abs(e.VerkaufspreisExakt - (e.Herstellkosten * faktor)) <= 0.000_000_1m;
@@ -205,7 +205,7 @@ public class RechenkernEigenschaftsTests
              select (m, ags)).ToArbitrary(),
             t =>
             {
-                var a = new Kalkulationsauftrag("Alt", t.m, 0m, null, t.ags, [], new Zuschlagssaetze(0m, 0m, 0m, 0m, 0m, 0m));
+                var a = new Kalkulationsauftrag("Alt", t.m, 0m, null, t.ags, [], Standardschema.Saetze(new Zuschlagssaetze(0m, 0m, 0m, 0m, 0m, 0m)));
                 var regelwerk1 = t.ags.Sum(g => ((g.RuestzeitMin / t.m) + g.StueckzeitMin) * g.MaschinensatzEuro / 60m) * t.m;
                 return Math.Abs(Rechenkern.Berechne(a).Fertigungskosten - regelwerk1) <= 0.000_000_1m;
             });
@@ -223,7 +223,7 @@ public class RechenkernEigenschaftsTests
                 var mindest = t.grenze * t.preis;
                 decimal Kosten(int m) => Rechenkern.Berechne(new Kalkulationsauftrag("Teil", m, 0m, null,
                     [new Arbeitsgang("0900", "Fremd", 0m, 0m, 0m, Fremd: new Fremdbezug(Abrechnungsbasis.JeStueck, t.preis, mindest, t.transport))],
-                    [], new Zuschlagssaetze(0m, 0m, 0m, 0m, 0m, 0m))).Arbeitsgaenge.Single().Fremdkosten;
+                    [], Standardschema.Saetze(new Zuschlagssaetze(0m, 0m, 0m, 0m, 0m, 0m)))).Arbeitsgaenge.Single().Fremdkosten;
                 return Kosten(t.grenze) == mindest + t.transport
                     && Kosten(t.grenze + 1) == mindest + t.preis + t.transport
                     && (t.grenze == 1 || Kosten(t.grenze - 1) == mindest + t.transport);
@@ -236,7 +236,7 @@ public class RechenkernEigenschaftsTests
             t =>
             {
                 var a = new Kalkulationsauftrag("Teil", t.m, 0m, null, [],
-                    [new Einmalkosten(Einmalkostenart.Vorrichtung, "V", t.b, Verrechnung.Amortisation, t.n)], new Zuschlagssaetze(0m, 0m, 0m, 0m, 0m, 0m));
+                    [new Einmalkosten(Einmalkostenart.Vorrichtung, "V", t.b, Verrechnung.Amortisation, t.n)], Standardschema.Saetze(new Zuschlagssaetze(0m, 0m, 0m, 0m, 0m, 0m)));
                 var umgelegt = Z(Rechenkern.Berechne(a), "50").Exakt;
                 return umgelegt <= t.b && (t.n < t.m || umgelegt == t.b * t.m / t.n);
             });

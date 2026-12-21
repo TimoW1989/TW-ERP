@@ -292,13 +292,19 @@ Invoke-RestMethod -Method Post http://localhost:5080/api/system/demo/zuruecksetz
 
 | Methode | Pfad | Antwort |
 |---|---|---|
-| GET | `/api/kalkulation?nummer=` | Liste des Mandanten (optional genau eine Nummer), neueste Nummer zuerst: `nummer`, Bezeichnung, Losgröße, `herstellkostenJeStueck`, `verkaufspreisJeStueck` (ungerundet), `preiseinheit`, `preisJePreiseinheit`, `positionswert`, `regelwerk` (1 = Altbestand, Werte aus dem Schnappschuss), `geaendertAm` |
+| GET | `/api/kalkulation?nummer=` | Liste des Mandanten (optional genau eine Nummer), neueste Nummer zuerst: `nummer`, Bezeichnung, Losgröße, `herstellkostenJeStueck`, `verkaufspreisJeStueck` (ungerundet), `preiseinheit`, `preisJePreiseinheit`, `positionswert`, `regelwerk` (1 = Altbestand, Werte aus dem Schnappschuss), `kalkulationsschema` („STANDARD 1“), `geaendertAm` |
 | GET | `/api/kalkulation/arbeitsplaetze?stichtag=` | Auswahl für Arbeitsgänge: nicht gesperrte Arbeitsplätze `{ nummer, bezeichnung, gruppe, maschinenstundensatzEuro, lohnstundensatzEuro, energieGetrennt, energieBetriebEuro, energieBereitschaftEuro, gesperrt }` (Sätze und Energie am Stichtag, Vorgabe heute, unter `ressourcen.saetze.sehen`); ohne Modul Ressourcen oder Datenbank leer (200) |
-| GET | `/api/kalkulation/vorgaben` | Vorgabe der Verrechnung je Einmalkostenart (Werkzeug/Vorrichtung separat, Programmierung/Erstmuster/Sonstiges umlegen) |
-| GET | `/api/kalkulation/{id}` | Auftrag + Ergebnis (Regelwerk 2: Schema mit `exakt`/`jePreiseinheit`, Arbeitsgänge mit Rüst-/Lauf-/Fremdkosten, `preisJePreiseinheit`, `positionswert`, `einmalkostenSeparat`, `hinweise`), `nummer`, `version`, `regelwerk`, `schnappschuss` (Stand von damals bei Regelwerk 1), `abgleich` je Arbeitsgang (`stammMaschinensatzEuro`, `stammLohnsatzEuro`, Energie, `satzUngeteilt`, `gesperrt`, `bekannt`, `abweichung`) |
+| GET | `/api/kalkulation/vorgaben` | Vorgabe der Verrechnung je Einmalkostenart (Werkzeug/Vorrichtung separat, Programmierung/Erstmuster/Sonstiges umlegen), Vorgabeschema `schema { kennung, version }` |
+| GET | `/api/kalkulation/{id}` | Auftrag + Ergebnis (Regelwerk 2: Schema mit `exakt`/`jePreiseinheit`, Arbeitsgänge mit Rüst-/Lauf-/Fremdkosten, `preisJePreiseinheit`, `positionswert`, `einmalkostenSeparat`, `hinweise`), `nummer`, `version`, `regelwerk`, `schnappschuss` (Regelwerk 1: Stand von damals; Regelwerk 2: beim Sichern eingefroren mit `schemaBezug`, `ergebnis`, `benutzer`, `zeitpunkt`), `abgleich` je Arbeitsgang (`stammMaschinensatzEuro`, `stammLohnsatzEuro`, Energie, `satzUngeteilt`, `gesperrt`, `bekannt`, `abweichung`) |
 | GET | `/api/kalkulation/{id}/staffel?losgroessen=` | Staffel je Menge: `preiseinheit`, `preisJePreiseinheit`, `positionswert`, `verkaufspreisExakt` |
-| POST | `/api/kalkulation` | Body `Kalkulationsauftrag` (Arbeitsgänge mit `maschinensatzEuro`, `lohnsatzEuro`, `bedienanteil`, Energie, `fremd`; `einmalkosten`, `preiseinheit`, `fertiggewichtKg`, `oberflaecheM2`, `einstellteile`, `ausschussProzent`) → 201 mit fortlaufender `nummer` je Mandant; nicht rechenbar, unbekannter oder gesperrter Arbeitsplatz → 400 |
-| PUT | `/api/kalkulation/{id}` | Body `{ version, auftrag }` → 200, rechnet immer mit Regelwerk 2 (Schnappschuss entfällt); veraltete Version → 409 |
+| POST | `/api/kalkulation` | Body `Kalkulationsauftrag` (Arbeitsgänge mit `maschinensatzEuro`, `lohnsatzEuro`, `bedienanteil`, Energie, `fremd`; `einmalkosten`, `preiseinheit`, `fertiggewichtKg`, `oberflaecheM2`, `einstellteile`, `ausschussProzent`, `schema { kennung, version }` (fehlt = Vorgabeschema; nur aktive Versionen), `saetze [{ zeile, wert }]` nur Übersteuerungen) → 201 mit fortlaufender `nummer` je Mandant; nicht rechenbar, unbekannter oder gesperrter Arbeitsplatz, Schema nicht aktiv, Satz nicht übersteuerbar → 400 |
+| PUT | `/api/kalkulation/{id}` | Body `{ version, auftrag }` → 200, rechnet mit Regelwerk 2 und dem Schema (bisherige, auch abgelöste Version oder eine aktive) und schreibt den Schnappschuss neu; veraltete Version → 409 |
+| GET | `/api/kalkulation/schemata/auswahl?kennung=&version=` | Schemata zur Wahl (aktive, dazu die genannte Version) mit Zeilen; ohne Datenbank STANDARD 1 (`kalkulation.kalkulation.sehen`) |
+| GET | `/api/kalkulation/schemata[/{id}]` | KS02/KS03: Liste bzw. Version mit `zeilen`, `fehler` (Prüfung), `verwendungen`, `versionen`; Sätze unter `kalkulation.details.sehen` (`kalkulation.schema.sehen`) |
+| POST | `/api/kalkulation/schemata/probe` | `{ kennung, bezeichnung, zeilen, kalkulationId? }` → `{ fehler, kalkulation, ergebnis, vergleichSchema, vergleichPreisJePreiseinheit }` mit dem Beispielteil oder der Kalkulation |
+| POST/PUT/DELETE | `/api/kalkulation/schemata[/{id}]` | KS01: Entwurf anlegen (Version 1, nur formale Prüfung), Entwurf ändern bzw. löschen; kein Entwurf → 409 (`kalkulation.schema.aendern`) |
+| POST | `/api/kalkulation/schemata/{id}/aktivieren` \| `/neue-version` \| `/vorgabe` | `{ version, gueltigAb? }`: aktivieren prüft fachlich (400 mit Feld wie `zeilen[3].basis`) und löst die aktive Version ab; neue Version kopiert in einen Entwurf (einer je Kennung); Vorgabe nur aktive |
+| GET | `/api/kalkulation/schemata/{id}/aenderungen` | Protokoll der Schemaversion |
 | DELETE | `/api/kalkulation/{id}?version=n` | 204; `version` optional, veraltet → 409 |
 | GET | `/api/kalkulation/detail/stamm` | Detailkalkulation: Werkstoffgruppen (ISO P–H, Kunststoff KW/KT), Schneidstoffe, Bearbeitungen, Elementtypen mit Eingabeschema (`parameter`: Name, Einheit, Typ, Standard, Min/Max, Gruppe), Kopfvorgabe; ohne Datenbank |
 | POST | `/api/kalkulation/detail/berechnen` | Body `{ arbeitsplatz?, detail: { kopf, aufspannungen: [{ bezeichnung, werkstueckwechselS, ruestzeitMin, elemente: [{ typ, bezeichnung, werkzeug, werte }] }] } }` → `Detailergebnis` (te, tr, th, tn, je Element Rechenweg und Meldungen). Maschinendaten des Arbeitsplatzes und Schnittwerte des Mandanten nur mit Datenbank, sonst Richtwerte ohne Grenzen; formal ungültig → 400 |
@@ -314,7 +320,13 @@ außer `satzUebersteuert`. Bestehende Arbeitsgänge behalten ihren Satz; ändert
 `abgleich[].abweichung` das, die Oberfläche bietet „Stammsatz übernehmen“. Gesperrte Arbeitsplätze sind nur
 erlaubt, wenn die bisherige Fassung sie schon verwendet (Warnung), sonst 400. Regeln: `Domain/Arbeitsplatzzuordnung.cs`.
 
-Oberfläche: Launchpad-Gruppe „Kalkulation“, `/nKA01` Kalkulation anlegen (leer, Standardzuschläge;
+Tabellen `kalkulation.schema` (je Mandant, eindeutig Kennung + `schema_version`, Status, gültig ab, Vorgabe) und
+`kalkulation.schemazeile` (Nummer, Zeilenart, Kostenarten, Basis, Satz, Betrag, Bezug, Rolle, Optionen); an der
+Kalkulation `schema_kennung`, `schema_version`, `saetze` (jsonb, nur Übersteuerungen). Prüfregeln:
+`Domain/Schemapruefung.cs`; Standardschema: `Domain/Kalkulationsschema.cs`. Oberfläche `/nKS01` anlegen,
+`/nKS02` ändern, `/nKS03` anzeigen (ohne Kachel, Link aus KA01/KA02).
+
+Oberfläche: Launchpad-Gruppe „Kalkulation“, `/nKA01` Kalkulation anlegen (leer, Sätze des Vorgabeschemas;
 `#/kalkulation/beispiel` mit dem Beispielteil, ohne Datenbank rechenbar), `/nKA02 <Nummer>` bearbeiten
 (`#/kalkulationen/<Nummer>`), `/nKA03` bzw. `/nKA02` ohne Nummer Liste. Arbeitsplatz je Arbeitsgang über ein
 Eingabefeld mit Vorschlagsliste (Nummer tippen oder auswählen); Satz und Bezeichnung werden vorbelegt, ein anderer

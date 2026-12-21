@@ -96,7 +96,7 @@ public sealed class PaketBDatenbankTests(DatenbankFixture db) : IClassFixture<Da
         var k = await Json(await vertrieb.GetAsync(U($"/api/kalkulation/{kalkulation}")));
         Assert.NotNull(k["ergebnis"]!["preisJePreiseinheit"]);
         Assert.NotNull(k["auftrag"]!["arbeitsgaenge"]![0]!["stueckzeitMin"]);
-        Assert.Null(k["auftrag"]!["zuschlaege"]);
+        Assert.Null(k["auftrag"]!["saetze"]);
         Assert.Null(k["ergebnis"]!["schema"]);
         Assert.Null(k["auftrag"]!["arbeitsgaenge"]![0]!["maschinensatzEuro"]);
         Assert.Null(k["auftrag"]!["arbeitsgaenge"]![0]!["lohnsatzEuro"]);
@@ -139,14 +139,14 @@ public sealed class PaketBDatenbankTests(DatenbankFixture db) : IClassFixture<Da
     }
 
     [DatenbankFact]
-    public async Task Zuschlag_aendern_steht_im_Protokoll_und_ist_nur_mit_Feldrecht_lesbar()
+    public async Task Satz_uebersteuern_steht_im_Protokoll_und_ist_nur_mit_Feldrecht_lesbar()
     {
         var (kalkulation, _, _, _) = await DemoIdsAsync();
         using var kalkulator = db.Factory.Als(Systemrollen.Kalkulator);
         var k = await Json(await kalkulator.GetAsync(U($"/api/kalkulation/{kalkulation}")));
         var auftrag = k["auftrag"]!.DeepClone();
-        var alt = auftrag["zuschlaege"]!["gewinnProzent"]!.GetValue<decimal>();
-        auftrag["zuschlaege"]!["gewinnProzent"] = alt + 1.5m;
+        Assert.Empty(auftrag["saetze"]!.AsArray());
+        auftrag["saetze"] = new JsonArray(new JsonObject { ["zeile"] = "120", ["wert"] = 13.5m });
         auftrag["bezeichnung"] = "Protokolltest";
         using (var put = await kalkulator.PutAsJsonAsync(U($"/api/kalkulation/{kalkulation}"), new { version = k["version"]!.GetValue<int>(), auftrag }))
         {
@@ -158,16 +158,16 @@ public sealed class PaketBDatenbankTests(DatenbankFixture db) : IClassFixture<Da
         Assert.Equal("Geändert", zeile["aktion"]!.GetValue<string>());
         Assert.Equal("test", zeile["benutzer"]!.GetValue<string>());
         var felder = zeile["felder"]!.AsArray();
-        var gewinn = felder.Single(f => f!["feld"]!.GetValue<string>() == "Zuschlaege.GewinnProzent")!;
-        Assert.Equal(decimal.Parse(gewinn["alt"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture), alt);
-        Assert.Equal(decimal.Parse(gewinn["neu"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture), alt + 1.5m);
+        var saetze = felder.Single(f => f!["feld"]!.GetValue<string>() == "Saetze")!;
+        Assert.Equal("[]", saetze["alt"]!.GetValue<string>());
+        Assert.Equal("[{\"wert\":13.5,\"zeile\":\"120\"}]", saetze["neu"]!.GetValue<string>());
         Assert.Contains(felder, f => f!["feld"]!.GetValue<string>() == "Bezeichnung");
         // Unveränderte Arbeitsgänge (neu angelegte Kindzeilen beim Sichern) erzeugen keine Einträge.
         Assert.True(!felder.Any(f => f!["feld"]!.GetValue<string>().StartsWith("Arbeitsgang", StringComparison.Ordinal)), felder.ToJsonString());
 
         using var vertrieb = db.Factory.Als(Systemrollen.Vertrieb);
         var gesehen = (await vertrieb.GetFromJsonAsync<JsonArray>(U($"/api/kalkulation/{kalkulation}/aenderungen")))![0]!;
-        Assert.DoesNotContain(gesehen["felder"]!.AsArray(), f => f!["feld"]!.GetValue<string>().StartsWith("Zuschlaege", StringComparison.Ordinal));
+        Assert.DoesNotContain(gesehen["felder"]!.AsArray(), f => f!["feld"]!.GetValue<string>().StartsWith("Saetze", StringComparison.Ordinal));
         Assert.True(gesehen["verborgen"]!.GetValue<int>() >= 1);
 
         // Zentral (SM20) nur mit system.protokoll.sehen.

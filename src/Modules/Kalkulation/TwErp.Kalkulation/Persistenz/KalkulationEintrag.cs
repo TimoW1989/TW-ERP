@@ -35,16 +35,22 @@ internal sealed class KalkulationEintrag : IMandantEigen
     /// <summary>Rechenregeln, mit denen der gezeigte Stand gilt: 1 = Altbestand mit <see cref="Schnappschuss"/>, 2 = Rechenkern.</summary>
     public int Regelwerk { get; set; } = Rechenkern.Regelwerk;
 
-    /// <summary>Ergebnis „Stand von damals“ (jsonb, Spalte <c>schnappschuss</c>); nur Altbestand mit Regelwerk 1 in Paket 1.</summary>
+    /// <summary>Ergebnis „Stand von damals“ (jsonb, Spalte <c>schnappschuss</c>): Regelwerk 1 für den Altbestand, sonst beim Sichern geschrieben.</summary>
     [OhneWert]
     public string? Schnappschuss { get; set; }
 
+    /// <summary>Kennung des verwendeten Kalkulationsschemas (fachlicher Schlüssel, T5).</summary>
+    public string SchemaKennung { get; set; } = Standardschema.Kennung;
+
+    /// <summary>Version des verwendeten Kalkulationsschemas; bleibt, bis die Kalkulation umgestellt wird.</summary>
+    public int SchemaVersion { get; set; } = 1;
+
+    /// <summary>Satzübersteuerungen je Schemazeile (jsonb, Spalte <c>saetze</c>), Migration M5 aus den Zuschlägen.</summary>
+    [Feldberechtigung(KalkulationBerechtigungen.Details)]
+    public string Saetze { get; set; } = "[]";
+
     /// <summary>Spalte <c>material</c> (jsonb).</summary>
     public MaterialDaten Material { get; set; } = new();
-
-    /// <summary>Spalte <c>zuschlaege</c> (jsonb).</summary>
-    [Feldberechtigung(KalkulationBerechtigungen.Details)]
-    public ZuschlagsDaten Zuschlaege { get; set; } = new();
 
     public DateTimeOffset ErstelltAm { get; set; }
 
@@ -57,7 +63,18 @@ internal sealed class KalkulationEintrag : IMandantEigen
 
     public ICollection<EinmalkostenEintrag> Einmalkosten { get; } = [];
 
-    /// <summary>Übernimmt die Werte des Auftrags; Kindzeilen werden vollständig ersetzt. Sichern rechnet mit Regelwerk 2.</summary>
+    /// <summary>
+    /// Sichern: Werte übernehmen, mit dem Schema rechnen und den Schnappschuss schreiben (Konzept 5: der Server rechnet;
+    /// Anzeige, Liste und später das Angebot lesen nur diesen Stand). Der Auftrag muss rechenbar sein.
+    /// </summary>
+    public void Sichern(Kalkulationsauftrag auftrag, Kalkulationsschema schema, DateTimeOffset zeitpunkt, string? benutzer)
+    {
+        var mitSchema = auftrag with { Schema = schema.Bezug };
+        Uebernehmen(mitSchema);
+        SchreibeSchnappschuss(Domain.Schnappschuss.Aus(Rechenkern.Berechne(mitSchema, schema), schema.Bezug, zeitpunkt, benutzer));
+    }
+
+    /// <summary>Übernimmt die Werte des Auftrags; Kindzeilen werden vollständig ersetzt (ohne Schnappschuss, siehe <see cref="Sichern"/>).</summary>
     public void Uebernehmen(Kalkulationsauftrag auftrag)
     {
         Bezeichnung = auftrag.Bezeichnung;
@@ -70,17 +87,9 @@ internal sealed class KalkulationEintrag : IMandantEigen
         Regelwerk = Rechenkern.Regelwerk;
         Schnappschuss = null;
         Material = new MaterialDaten { EinzelkostenJeStueck = auftrag.MaterialeinzelkostenJeStueck, Hinweis = auftrag.MaterialHinweis };
-        var z = auftrag.Zuschlaege;
-        Zuschlaege = new ZuschlagsDaten
-        {
-            MaterialgemeinkostenProzent = z.MaterialgemeinkostenProzent,
-            FremdleistungszuschlagProzent = z.FremdleistungszuschlagProzent,
-            VerwaltungsgemeinkostenProzent = z.VerwaltungsgemeinkostenProzent,
-            VertriebsgemeinkostenProzent = z.VertriebsgemeinkostenProzent,
-            GewinnProzent = z.GewinnProzent,
-            SkontoProzent = z.SkontoProzent,
-            EinmalkostenSeparatProzent = z.EinmalkostenSeparatProzent,
-        };
+        Saetze = JsonSerializer.Serialize(auftrag.Saetze, DetailJson.Optionen);
+        SchemaKennung = auftrag.Schema?.Kennung ?? Standardschema.Kennung;
+        SchemaVersion = auftrag.Schema?.Version ?? 1;
 
         Arbeitsgaenge.Clear();
         foreach (var (ag, i) in auftrag.Arbeitsgaenge.Select((ag, i) => (ag, i)))
@@ -139,19 +148,13 @@ internal sealed class KalkulationEintrag : IMandantEigen
         Material.Hinweis,
         [.. Arbeitsgaenge.OrderBy(a => a.Position).Select(a => a.ZuArbeitsgang())],
         [.. Einmalkosten.OrderBy(e => e.Position).Select(e => new Domain.Einmalkosten(e.Art, e.Bezeichnung, e.BetragEuro, e.Verrechnung, e.Amortisationsmenge, e.JeLos, e.Eigentum, e.Betriebsmittel))],
-        new Zuschlagssaetze(
-            Zuschlaege.MaterialgemeinkostenProzent,
-            Zuschlaege.FremdleistungszuschlagProzent,
-            Zuschlaege.VerwaltungsgemeinkostenProzent,
-            Zuschlaege.VertriebsgemeinkostenProzent,
-            Zuschlaege.GewinnProzent,
-            Zuschlaege.SkontoProzent,
-            Zuschlaege.EinmalkostenSeparatProzent),
+        JsonSerializer.Deserialize<List<Satzwert>>(Saetze, DetailJson.Optionen) ?? [],
         Preiseinheit,
         FertiggewichtKg,
         OberflaecheM2,
         Einstellteile,
-        AusschussProzent);
+        AusschussProzent,
+        new Schemabezug(SchemaKennung, SchemaVersion));
 
     /// <summary>Gespeicherter Schnappschuss oder null.</summary>
     public Schnappschuss? LeseSchnappschuss() =>
@@ -168,24 +171,6 @@ internal sealed class MaterialDaten
     public decimal EinzelkostenJeStueck { get; set; }
 
     public string? Hinweis { get; set; }
-}
-
-internal sealed class ZuschlagsDaten
-{
-    public decimal MaterialgemeinkostenProzent { get; set; }
-
-    public decimal FremdleistungszuschlagProzent { get; set; }
-
-    public decimal VerwaltungsgemeinkostenProzent { get; set; }
-
-    public decimal VertriebsgemeinkostenProzent { get; set; }
-
-    public decimal GewinnProzent { get; set; }
-
-    public decimal SkontoProzent { get; set; }
-
-    /// <summary>Zuschlag auf separat ausgewiesene Einmalkosten (Zeile 150); fehlt im Altbestand → 0.</summary>
-    public decimal EinmalkostenSeparatProzent { get; set; }
 }
 
 /// <summary>Arbeitsgang einer gespeicherten Kalkulation (Tabelle <c>kalkulation.arbeitsgang</c>).</summary>

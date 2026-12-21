@@ -13,7 +13,7 @@ test.describe('Launchpad', () => {
     await openLaunchpad(page)
     await page.getByRole('button', { name: /Kalkulation anlegen/ }).click()
     await expect(page).toHaveURL(/#\/kalkulation$/)
-    // KA01 legt neu an: leeres Formular mit Standardzuschlägen, noch nichts gerechnet.
+    // KA01 legt neu an: leeres Formular mit den Sätzen des Vorgabeschemas, noch nichts gerechnet.
     await expect(page.getByRole('heading', { level: 1, name: 'Kalkulation anlegen' })).toBeVisible()
     await expect(page.getByText('Neu, nicht gesichert', { exact: true })).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Gewinn' })).toHaveValue('12')

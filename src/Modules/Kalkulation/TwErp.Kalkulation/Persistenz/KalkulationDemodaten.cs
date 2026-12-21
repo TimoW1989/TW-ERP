@@ -9,13 +9,15 @@ namespace TwErp.Kalkulation.Persistenz;
 
 /// <summary>
 /// Demodaten der Kalkulation: Beispielkalkulationen „Konsole 3 mm“, „Welle Ø40×120 C45“ (mit Detailkalkulation) und
-/// „Distanzbuchse“ (Preiseinheit 100, Fremdarbeitsgang je kg, Einmalkosten),
+/// „Distanzbuchse“ (Preiseinheit 100, Fremdarbeitsgang je kg, Einmalkosten), die Schemata STANDARD 1 und FGK-PROVISION 1,
 /// Schnittwerte als Richtwerte und die Bausteinbibliothek. Idempotent: Fehlendes wird ergänzt.
 /// </summary>
 internal sealed class KalkulationDemodaten(KalkulationDbContext db, INummernkreise nummern) : IDemodaten
 {
     public async Task AnlegenAsync(string mandant, CancellationToken ct = default)
     {
+        await Schemabestand.SicherstellenAsync(db, ct);
+        await FgkSchemaAsync(ct);
         await KonsoleAsync(mandant, ct);
         await NeuAnlegenAsync(mandant, Beispielkalkulation.Welle(), ct);
         await NeuAnlegenAsync(mandant, Beispielkalkulation.Distanzbuchse(), ct);
@@ -56,8 +58,33 @@ internal sealed class KalkulationDemodaten(KalkulationDbContext db, INummernkrei
         var jetzt = DateTimeOffset.UtcNow;
         var nummer = checked((int)(await nummern.NaechsteAsync(KalkulationNummernbestand.Kreis, ct)).Laufnummer);
         var eintrag = new KalkulationEintrag { Id = Guid.CreateVersion7(), MandantNummer = mandant, Nummer = nummer, ErstelltAm = jetzt, GeaendertAm = jetzt, Version = 1 };
-        eintrag.Uebernehmen(beispiel);
+        eintrag.Sichern(beispiel, Standardschema.Vorlage, jetzt, null);
         db.Kalkulationen.Add(eintrag);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Zweites Demoschema „FGK-PROVISION“ (aktiv, nicht Vorgabe), damit der Kalkulator ein abweichendes Schema sieht.</summary>
+    private async Task FgkSchemaAsync(CancellationToken ct)
+    {
+        var vorlage = Beispielkalkulation.FgkProvision();
+        if (await db.Schemata.AnyAsync(s => s.Kennung == vorlage.Kennung, ct))
+        {
+            return;
+        }
+        var jetzt = DateTimeOffset.UtcNow;
+        var eintrag = new SchemaEintrag
+        {
+            Id = Guid.CreateVersion7(),
+            Kennung = vorlage.Kennung,
+            SchemaVersion = vorlage.Version,
+            Status = Schemastatus.Aktiv,
+            GueltigAb = DateOnly.FromDateTime(jetzt.UtcDateTime),
+            ErstelltAm = jetzt,
+            GeaendertAm = jetzt,
+            Version = 1,
+        };
+        eintrag.Uebernehmen(vorlage.Bezeichnung!, vorlage.Zeilen);
+        db.Schemata.Add(eintrag);
         await db.SaveChangesAsync(ct);
     }
 
@@ -86,6 +113,7 @@ internal sealed class KalkulationDemodaten(KalkulationDbContext db, INummernkrei
         await db.Kalkulationen.IgnoreQueryFilters().Where(k => k.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Schnittwerte.IgnoreQueryFilters().Where(s => s.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Bausteinvorlagen.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Schemata.IgnoreQueryFilters().Where(s => s.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         db.ChangeTracker.Clear();
         await AnlegenAsync(mandant, ct);
         await transaktion.CommitAsync(ct);

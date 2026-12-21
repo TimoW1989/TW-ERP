@@ -11,7 +11,7 @@ export function zeitpunkt(iso: string): string {
 
 // Eigenschaftsnamen schreiben Umlaute aus; die häufigen Wörter zurück in Deutsch.
 const WOERTER: Readonly<Record<string, string>> = {
-  Zuschlaege: 'Zuschläge', Ruestzeit: 'Rüstzeit', Stueckzeit: 'Stückzeit', Stueck: 'Stück', Losgroesse: 'Losgröße',
+  Zuschlaege: 'Zuschläge', Saetze: 'Sätze', Ruestzeit: 'Rüstzeit', Stueckzeit: 'Stückzeit', Stueck: 'Stück', Losgroesse: 'Losgröße',
   Uebersteuert: 'übersteuert', Je: 'je', Prozent: '%', Euro: '€', Fuer: 'für', Gesperrt: 'gesperrt',
 }
 
@@ -28,5 +28,19 @@ export function protokollwert(f: AenderungFeld, seite: 'alt' | 'neu'): string {
   if (f.alt === null && f.neu === null) return seite === 'neu' ? 'geändert' : ''
   const wert = f[seite]
   if (wert === null || wert === '') return '–'
+  if (f.feld === 'Saetze') return saetzeText(wert)
   return /^-?\d+(\.\d+)?$/.test(wert) ? wert.replace('.', ',') : wert
+}
+
+/** Übersteuerte Sätze der Kalkulation (JSON) lesbar: „Zeile 120: 13,5 · Zeile 100: 7“, keine = „aus dem Schema“. */
+function saetzeText(json: string): string {
+  try {
+    const liste = JSON.parse(json) as unknown
+    if (!Array.isArray(liste)) return json
+    const teile = liste.map((x) => (x && typeof x === 'object' && 'zeile' in x && 'wert' in x ? `Zeile ${String(x.zeile)}: ${String(x.wert).replace('.', ',')}` : null))
+    if (teile.some((t) => t === null)) return json
+    return teile.length === 0 ? 'aus dem Schema' : teile.join(' · ')
+  } catch {
+    return json
+  }
 }

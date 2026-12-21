@@ -54,6 +54,8 @@ export interface SchemaZeile {
   rechenweg?: string | null
   /** Nur auf Summenzeilen: Abstand der gerundeten Anzeige zur Summe der gerundeten Positionen. */
   rundungsdifferenz?: number | null
+  /** Zeilen mit Satz: aus dem Schema oder in der Kalkulation übersteuert. */
+  herkunft?: Satzherkunft | null
 }
 export interface Arbeitsgang {
   nummer: string
@@ -91,7 +93,9 @@ export interface Kalkulation {
   losgroesse: number
   mengen: Mengenangabe
   preiseinheit: number
+  /** Schema und Version, z. B. „STANDARD 1“ (Regelwerk 1: „RW1“). */
   schemaKennung: string
+  schemaBezeichnung?: string | null
   schema?: SchemaZeile[]
   arbeitsgaenge: Arbeitsgang[]
   materialkosten?: number
@@ -350,15 +354,10 @@ export interface Einmalkosten {
   eigentum?: Eigentum
   betriebsmittel?: string | null
 }
-export interface Zuschlagssaetze {
-  materialgemeinkostenProzent: number
-  fremdleistungszuschlagProzent: number
-  verwaltungsgemeinkostenProzent: number
-  vertriebsgemeinkostenProzent: number
-  gewinnProzent: number
-  skontoProzent: number
-  einmalkostenSeparatProzent?: number
-}
+/** Übersteuerter Satz einer Schemazeile (Prozent; bei Festbeträgen der Betrag in €). */
+export interface Satzwert { zeile: string; wert: number }
+/** Kennung und Version des Kalkulationsschemas. */
+export interface Schemabezug { kennung: string; version: number }
 export interface Kalkulationsauftrag {
   bezeichnung: string
   losgroesse: number
@@ -366,7 +365,10 @@ export interface Kalkulationsauftrag {
   materialHinweis: string | null
   arbeitsgaenge: AuftragArbeitsgang[]
   einmalkosten: Einmalkosten[]
-  zuschlaege?: Zuschlagssaetze
+  /** Nur Übersteuerungen; alle anderen Sätze kommen aus dem Schema (ohne kalkulation.details.sehen ausgeblendet). */
+  saetze?: Satzwert[]
+  /** Schema der Kalkulation; null = Vorgabeschema des Mandanten. */
+  schema?: Schemabezug | null
   preiseinheit?: number
   fertiggewichtKg?: number | null
   oberflaecheM2?: number | null
@@ -416,8 +418,13 @@ export interface KalkulationUebersicht {
   version: number
   erstelltAm: string
   geaendertAm: string
+  /** „STANDARD 1“; Regelwerk 1 ohne Schema. */
+  kalkulationsschema?: string | null
 }
-/** Stand von damals (Altbestand Regelwerk 1): unverändert angezeigt, bis neu gesichert wird. */
+/**
+ * Eingefrorener Stand beim Sichern: Regelwerk 1 (Altbestand, Schemazeilen) oder Regelwerk 2 mit Schemaversion und
+ * vollständigem Ergebnis; spätere Schemaänderungen ändern ihn nicht.
+ */
 export interface Schnappschuss {
   regelwerk: number
   zeitpunkt: string
@@ -428,6 +435,10 @@ export interface Schnappschuss {
   verkaufspreisJeStueck: number
   preisJePreiseinheit: number
   positionswert: number
+  ergebnis?: Kalkulation | null
+  schemaBezug?: Schemabezug | null
+  schemaBezeichnung?: string | null
+  benutzer?: string | null
 }
 export interface GespeicherteKalkulation {
   id: string
@@ -442,11 +453,11 @@ export interface GespeicherteKalkulation {
   regelwerk: number
   schnappschuss: Schnappschuss | null
 }
-/** Vorgaben einer neuen Kalkulation: Preiseinheiten, Verrechnung je Einmalkostenart, Zuschläge. */
+/** Vorgaben einer neuen Kalkulation: Preiseinheiten, Verrechnung je Einmalkostenart, Vorgabeschema. */
 export interface Kalkulationsvorgaben {
   preiseinheiten: number[]
   verrechnung: Record<Einmalkostenart, Verrechnung>
-  zuschlaege?: Zuschlagssaetze
+  schema?: Schemabezug
   regelwerk: number
 }
 
@@ -472,6 +483,77 @@ export const deleteKalkulation = (id: string, version: number) => request<void>(
 /** Staffel einer gesicherten Kalkulation, auf dem Server gerechnet (auch ohne Sätze im Browser). */
 export const getKalkulationStaffel = (id: string, losgroessen: readonly number[], signal?: AbortSignal) =>
   getJson<Staffelpreis[]>(`${KA}/${id}/staffel?${losgroessen.map((l) => `losgroessen=${l}`).join('&')}`, signal)
+
+// ---------- Kalkulationsschemata (KS01–KS03) ----------
+
+export type Satzherkunft = 'Schema' | 'Uebersteuert'
+export type Zeilentyp = 'Kostenart' | 'ZuschlagVomHundert' | 'ZuschlagImHundert' | 'Summe' | 'EinmalkostenSeparat' | 'Festbetrag'
+export type Kostenart =
+  | 'Material' | 'Ruesten' | 'Laufen' | 'Verbrauch' | 'EinmalkostenUmgelegt' | 'Fremdleistung'
+  | 'RuestenMaschine' | 'RuestenLohn' | 'RuestenEnergie' | 'LaufenMaschine' | 'LaufenLohn' | 'LaufenEnergie'
+export type Schemarolle = 'Keine' | 'Materialkosten' | 'Fertigungskosten' | 'Herstellkosten' | 'Selbstkosten' | 'Verkaufspreis'
+export type Festbetragsbezug = 'JeStueck' | 'JeLos' | 'JeStaffelmenge'
+export type Schemastatus = 'Entwurf' | 'Aktiv' | 'Abgeloest'
+/** Zeile eines Schemas; Satz und Betrag fehlen ohne kalkulation.details.sehen. */
+export interface Schemazeilenvorgabe {
+  nummer: string
+  bezeichnung: string
+  typ: Zeilentyp
+  kostenarten: Kostenart[]
+  basis: string[]
+  satzProzent?: number
+  rolle: Schemarolle
+  zwischensumme: boolean
+  uebersteuerbar: boolean
+  betragEuro?: number
+  bezug: Festbetragsbezug
+  imAngebotAusweisen: boolean
+}
+/** Prüfmeldung; feld wie „zeilen[3].basis“ oder „kennung“. */
+export interface Schemafehler { feld: string; meldung: string }
+export interface SchemaAuswahl { kennung: string; schemaVersion: number; bezeichnung: string; status: Schemastatus; vorgabe: boolean; zeilen: Schemazeilenvorgabe[] }
+export interface SchemaUebersicht {
+  id: string
+  kennung: string
+  schemaVersion: number
+  bezeichnung: string
+  status: Schemastatus
+  gueltigAb: string | null
+  vorgabe: boolean
+  zeilen: number
+  verwendungen: number
+  version: number
+  geaendertAm: string
+}
+export interface SchemaDetail extends Omit<SchemaUebersicht, 'zeilen'> {
+  erstelltAm: string
+  zeilen: Schemazeilenvorgabe[]
+  fehler: Schemafehler[]
+  versionen: number[]
+}
+export interface SchemaProbeErgebnis {
+  fehler: Schemafehler[]
+  kalkulation: string
+  ergebnis: Kalkulation | null
+  vergleichSchema: string
+  vergleichPreisJePreiseinheit: number | null
+}
+
+const KS = `${KA}/schemata`
+/** Aktive Schemata zur Wahl in der Kalkulation, dazu die gewünschte Version (auch abgelöst); ohne Datenbank STANDARD 1. */
+export const getSchemaAuswahl = (signal?: AbortSignal, bezug?: Schemabezug | null) =>
+  getJson<SchemaAuswahl[]>(`${KS}/auswahl${bezug ? `?kennung=${encodeURIComponent(bezug.kennung)}&version=${bezug.version}` : ''}`, signal)
+export const getSchemata = (signal?: AbortSignal) => getJson<SchemaUebersicht[]>(KS, signal)
+export const getSchema = (id: string, signal?: AbortSignal) => getJson<SchemaDetail>(`${KS}/${id}`, signal)
+export const getSchemaAenderungen = (id: string, signal?: AbortSignal) => getJson<Aenderung[]>(`${KS}/${id}/aenderungen`, signal)
+export const probeSchema = (p: { kennung: string; bezeichnung: string; zeilen: Schemazeilenvorgabe[]; kalkulationId?: string | null }, signal?: AbortSignal) =>
+  request<SchemaProbeErgebnis>('POST', `${KS}/probe`, p, signal)
+export const createSchema = (s: { kennung: string; bezeichnung: string; zeilen: Schemazeilenvorgabe[] }) => request<SchemaDetail>('POST', KS, s)
+export const updateSchema = (id: string, s: { version: number; bezeichnung: string; zeilen: Schemazeilenvorgabe[] }) => request<SchemaDetail>('PUT', `${KS}/${id}`, s)
+export const deleteSchema = (id: string, version: number) => request<void>('DELETE', `${KS}/${id}?version=${version}`)
+export const aktiviereSchema = (id: string, version: number, gueltigAb?: string | null) => request<SchemaDetail>('POST', `${KS}/${id}/aktivieren`, { version, gueltigAb: gueltigAb ?? null })
+export const neueSchemaVersion = (id: string, version: number) => request<SchemaDetail>('POST', `${KS}/${id}/neue-version`, { version })
+export const setzeSchemaVorgabe = (id: string, version: number) => request<SchemaDetail>('POST', `${KS}/${id}/vorgabe`, { version })
 
 // ---------- Änderungsprotokoll ----------
 

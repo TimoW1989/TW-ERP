@@ -74,4 +74,9 @@ describe('CalcSchema', () => {
     render(<CalcSchema rows={[]} caption="Vorkalkulation" />)
     expect(screen.getByRole('table', { name: 'Vorkalkulation' })).toBeTruthy()
   })
+  it('kennzeichnet in der Kalkulation übersteuerte Sätze, Schemasätze nicht', () => {
+    render(<CalcSchema rows={[{ ...rows[1]!, herkunft: 'Uebersteuert', satzProzent: 9 }, { zeile: '90', bezeichnung: 'VwGK', betrag: 1, art: 'Position', basis: 10, satzProzent: 9, herkunft: 'Schema' }]} />)
+    expect(within(screen.getByRole('row', { name: /Materialgemeinkosten/ })).getAllByRole('cell')[3]?.textContent).toBe('9,0\u00A0%übersteuert')
+    expect(within(screen.getByRole('row', { name: /VwGK/ })).getAllByRole('cell')[3]?.textContent).toBe('9,0\u00A0%')
+  })
 })

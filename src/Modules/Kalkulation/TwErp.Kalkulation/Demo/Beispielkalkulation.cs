@@ -10,15 +10,41 @@ namespace TwErp.Kalkulation.Demo;
 /// </summary>
 public static class Beispielkalkulation
 {
-    /// <summary>Standardzuschläge einer neuen Kalkulation (KA01): 8/10/9/6/12/2 %, Einmalkosten separat 10 %.</summary>
-    public static Zuschlagssaetze Standardzuschlaege { get; } = new(
-        MaterialgemeinkostenProzent: 8m,
-        FremdleistungszuschlagProzent: 10m,
-        VerwaltungsgemeinkostenProzent: 9m,
-        VertriebsgemeinkostenProzent: 6m,
-        GewinnProzent: 12m,
-        SkontoProzent: 2m,
-        EinmalkostenSeparatProzent: 10m);
+    /// <summary>Standardzuschläge einer neuen Kalkulation (KA01): 8/10/9/6/12/2 %, Einmalkosten separat 10 % (Satzvorgaben von STANDARD 1).</summary>
+    public static Zuschlagssaetze Standardzuschlaege => Standardschema.Vorgabesaetze;
+
+    /// <summary>Kennung des zweiten Demoschemas.</summary>
+    public const string FgkSchemaKennung = "FGK-PROVISION";
+
+    /// <summary>
+    /// Zweites Demoschema (Abnahme Paket 2): Maschinen- und Lohnkosten getrennt, Fertigungsgemeinkosten 60 % auf den
+    /// Fertigungslohn, Barverkaufspreis, Vertreterprovision 5 % und Skonto 2 % im Hundert. Sonst wie STANDARD 1.
+    /// </summary>
+    public static Kalkulationsschema FgkProvision() => new(FgkSchemaKennung, 1,
+    [
+        new("10", "Materialeinzelkosten", Zeilentyp.Kostenart, [Kostenart.Material], []),
+        new("20", "Materialgemeinkosten", Zeilentyp.ZuschlagVomHundert, [], ["10"], 8m, Uebersteuerbar: true),
+        new("30", "Materialkosten", Zeilentyp.Summe, [], ["10", "20"], Rolle: Schemarolle.Materialkosten, Zwischensumme: true),
+        new("40", "Maschinenkosten", Zeilentyp.Kostenart,
+            [Kostenart.RuestenMaschine, Kostenart.RuestenEnergie, Kostenart.LaufenMaschine, Kostenart.LaufenEnergie], []),
+        new("41", "Fertigungslohn", Zeilentyp.Kostenart, [Kostenart.RuestenLohn, Kostenart.LaufenLohn], []),
+        new("42", "Fertigungsgemeinkosten", Zeilentyp.ZuschlagVomHundert, [], ["41"], 60m, Uebersteuerbar: true),
+        new("43", "Verbrauchsmaterial", Zeilentyp.Kostenart, [Kostenart.Verbrauch], []),
+        new("45", "Fertigungskosten", Zeilentyp.Summe, [], ["40", "41", "42", "43"], Rolle: Schemarolle.Fertigungskosten, Zwischensumme: true),
+        new("50", "Einmalkosten umgelegt", Zeilentyp.Kostenart, [Kostenart.EinmalkostenUmgelegt], []),
+        new("60", "Fremdleistungen", Zeilentyp.Kostenart, [Kostenart.Fremdleistung], []),
+        new("70", "Fremdleistungszuschlag", Zeilentyp.ZuschlagVomHundert, [], ["60"], 10m, Uebersteuerbar: true),
+        new("80", "Herstellkosten", Zeilentyp.Summe, [], ["30", "45", "50", "60", "70"], Rolle: Schemarolle.Herstellkosten, Zwischensumme: true),
+        new("90", "Verwaltungsgemeinkosten", Zeilentyp.ZuschlagVomHundert, [], ["80"], 9m, Uebersteuerbar: true),
+        new("100", "Vertriebsgemeinkosten", Zeilentyp.ZuschlagVomHundert, [], ["80"], 6m, Uebersteuerbar: true),
+        new("110", "Selbstkosten", Zeilentyp.Summe, [], ["80", "90", "100"], Rolle: Schemarolle.Selbstkosten, Zwischensumme: true),
+        new("120", "Gewinn", Zeilentyp.ZuschlagVomHundert, [], ["110"], 12m, Uebersteuerbar: true),
+        new("125", "Barverkaufspreis", Zeilentyp.Summe, [], ["110", "120"], Rolle: Schemarolle.Barverkaufspreis, Zwischensumme: true),
+        new("130", "Vertreterprovision im Hundert", Zeilentyp.ZuschlagImHundert, [], ["125"], 5m, Uebersteuerbar: true),
+        new("135", "Skonto im Hundert", Zeilentyp.ZuschlagImHundert, [], ["125", "130"], 2m, Uebersteuerbar: true),
+        new("140", "Verkaufspreis Staffelmenge", Zeilentyp.Summe, [], ["125", "130", "135"], Rolle: Schemarolle.Verkaufspreis, Zwischensumme: true),
+        new("150", "Einmalkosten separat", Zeilentyp.EinmalkostenSeparat, [], [], 10m, Uebersteuerbar: true),
+    ], "Fertigungsgemeinkosten auf Lohn, Provision");
 
     public static Kalkulationsauftrag Konsole(int losgroesse = 50) => new(
         Bezeichnung: "Konsole 3 mm, gelasert und gekantet",
@@ -34,7 +60,7 @@ public static class Beispielkalkulation
             new("0050", "Pulverbeschichten RAL 7016", 0m, 0m, 0m, Fremd: new Fremdbezug(Abrechnungsbasis.JeStueck, 3.99m, LieferzeitAt: 5)),
         ],
         Einmalkosten: [new(Einmalkostenart.Programmierung, "Laserprogramm und Abwicklung", 45m, Verrechnung.Umlegen)],
-        Zuschlaege: Standardzuschlaege);
+        Saetze: []);
 
     /// <summary>
     /// Distanzbuchse Ø20 × 30 aus Automatenstahl, galvanisch verzinkt (Konzept 3.7): Preiseinheit 100, Drehen auf 2101 mit
@@ -56,7 +82,7 @@ public static class Beispielkalkulation
             new(Einmalkostenart.Programmierung, "CNC-Programm", 60m, Verrechnung.Umlegen),
             new(Einmalkostenart.Werkzeug, "Spannbacken weich", 180m, Verrechnung.Separat),
         ],
-        Zuschlaege: Standardzuschlaege,
+        Saetze: [],
         Preiseinheit: 100,
         FertiggewichtKg: 0.052m);
 
@@ -97,7 +123,7 @@ public static class Beispielkalkulation
                 new("0010", "Drehen CNC", ergebnis.TrMin, ergebnis.TeMin, 50m, 38m, Arbeitsplatz: "2101", Detail: detail),
             ],
             Einmalkosten: [],
-            Zuschlaege: Standardzuschlaege);
+            Saetze: []);
     }
 
     /// <summary>Bausteinbibliothek des Demomandanten.</summary>

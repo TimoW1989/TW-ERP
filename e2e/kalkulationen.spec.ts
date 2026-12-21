@@ -31,7 +31,7 @@ async function kalkulationPerApi(request: APIRequestContext, bezeichnung: string
     data: {
       bezeichnung, losgroesse: 100, materialeinzelkostenJeStueck: 2, materialHinweis: null, einmalkosten: [],
       arbeitsgaenge: [{ nummer: '0010', bezeichnung: 'Kanten', ruestzeitMin: 20, stueckzeitMin: 0.5, maschinensatzEuro: satz, arbeitsplatz, satzUebersteuert: false }],
-      zuschlaege: { materialgemeinkostenProzent: 8, fremdleistungszuschlagProzent: 10, verwaltungsgemeinkostenProzent: 9, vertriebsgemeinkostenProzent: 6, gewinnProzent: 12, skontoProzent: 2 },
+      saetze: [],
     },
   })
   expect(res.status()).toBe(201)
@@ -44,7 +44,7 @@ test.describe('Kalkulationen', () => {
     await page.getByRole('button', { name: /Kalkulationen anzeigen/ }).click()
     await expect(page).toHaveURL(/#\/kalkulationen$/)
     const liste = page.getByRole('table', { name: 'Kalkulationsliste' })
-    await expect(liste.getByRole('columnheader')).toHaveText(['Nummer', 'Bezeichnung', 'Losgröße Stk', 'HK je Stk', 'Preis', 'PE Stk', 'Positionswert', 'Geändert am'])
+    await expect(liste.getByRole('columnheader')).toHaveText(['Nummer', 'Bezeichnung', 'Schema', 'Losgröße Stk', 'HK je Stk', 'Preis', 'PE Stk', 'Positionswert', 'Geändert am'])
     const demo = liste.getByRole('row', { name: /Konsole 3 mm/ })
     await expect(demo).toContainText('25,03 €')
     await expect(demo).toContainText('1.251,50 €')
