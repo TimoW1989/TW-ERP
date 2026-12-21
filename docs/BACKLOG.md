@@ -60,6 +60,11 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    (Staffel gesicherter Kalkulationen rechnet der Server). Abschnitt „Änderungen“ in KA02/CR02, „Anmeldungen“ in SU01,
    SCC4 Mandantenverwaltung (nur Systemverwalter), Einrichtung mit erstem Mandanten. Offen: zentrale
    Protokollansicht (SM20-artig, API steht), Benutzeroberfläche für Mandanten-Admins ohne Systemverwalter.
+2a. **Installation Paket 1** nach `docs/konzepte/installation-betrieb.md` (Nutzerwunsch 21.12.: früh,
+   erst Laptop, Prod und Dev strikt getrennt, Releases erst in Dev, dann in Prod aktiv schalten):
+   Umgebungskennung, Konfiguration/Cookie/Data-Protection je Umgebung, Umgebungsmarke in der DB,
+   Migrieren-Befehl, /health mit DB, Windows-Dienst/systemd, release.yml, `twerp-betrieb`
+   (einrichten, aktualisieren, zurück, sichern). Paket 2: Proxmox (Debian-LXC je Umgebung, Caddy, HTTPS).
 2b. **Kern-Datenmodell** (Querschnitt): Mengeneinheiten
    mit Umrechnung (Stk, kg, m, m², Dicke × Dichte), Chargen (mehrstufig), Betriebsmittel als zweite
    Ressource neben der Maschine (Werkzeug/Form, Pressform, Gehänge, Peripherie), Kostenart Energie.
