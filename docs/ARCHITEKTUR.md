@@ -114,3 +114,195 @@ Nur Namen, Einzelheiten in den Konzepten und im Backlog; Schema und Vertrag erst
 - **Betriebsmittel, Energie** – Ausbau der Fertigungsplanung (Paket B).
 - **werker-terminal** – Rückmeldung, Zeichnungen und Prüfpläne an der Maschine, Anmeldung per PIN/Ausweis.
 - **einkauf, lager/versand, qualität, faktura, personal** – spätere Phasen laut Backlog.
+
+## Zielmodell (entschieden 21.12.2026)
+
+Der Ist-Stand oben wird schrittweise in dieses Zielmodell überführt. Module starten klein und wachsen in Ausbaustufen (Kern, Ausbau, Komfort).
+
+Neutrale Fassung des Zielmodells (Module, Verträge, Regeln). Vorgesehen zur Übernahme in `docs/ARCHITEKTUR.md` als
+Abschnitt „Zielmodell“. Der Ist-Stand steht dort im Abschnitt „Bausteine“; was hier steht, ist Ziel, nicht gebaut.
+Bezug: [LEITPLANKEN.md](LEITPLANKEN.md) (T1–T19, F1–F14).
+
+### 1 Bauform
+
+Modularer Monolith: ein Host, eine Datenbank mit einem Schema je Modul. Module sprechen nur über den Kern und über
+öffentliche Verträge (`*.Contracts`) miteinander, zwischen Modulen gelten fachliche Schlüssel statt Fremdschlüssel.
+Maschinen werden über einen getrennten Adapterdienst angebunden, Fremdsysteme über ein Integrationsmodul.
+
+### 2 Schichten
+
+| Schicht | Module | Darf referenzieren |
+|---|---|---|
+| 0 Kern | Module, Mengen, Sicherheit, Mandant, Persistenzbasis, Änderungsprotokoll, Nummernkreise, Ausgangsbuch für Ereignisse, Objektbezug, Kalender-Schnittstelle | nichts |
+| 1 Plattform | `system`, `dms`, `vorgang`, `integration` | Kern |
+| 2 Stammdaten | `material`, `ressourcen`, `partner`, `preise`, `personal` | Kern, Plattform; untereinander gerichtet |
+| 3 Vorgaben | `kalkulation`, `technik`, `maschinendaten` | 0–2 |
+| 4 Abwicklung | `lager`, `einkauf`, `angebot`, `auftrag`, `fertigung`, `instandhaltung`, `plantafel`, `qualitaet`, `versand`, `faktura` | 0–3 und Module, die in dieser Reihenfolge davor stehen |
+| 4T Technologie-Bausteine | `zerspanung`, `blech`, `halbzeug`, `spritzguss`, `beschichtung` | 0–4; werden selbst von niemandem referenziert |
+| 5 Sichten | `terminal`, `monitor`, `crm`, `portal` | 0–4 |
+
+```mermaid
+flowchart TB
+  subgraph S5["5 Sichten"]
+    TERM[terminal] ; MON[monitor] ; CRM[crm] ; PORT[portal]
+  end
+  subgraph S4T["4T Technologie-Bausteine"]
+    ZER[zerspanung] ; BLE[blech] ; HAL[halbzeug] ; SPR[spritzguss] ; BES[beschichtung]
+  end
+  subgraph S4["4 Abwicklung (Reihenfolge = Kette)"]
+    LAG[lager] --> EIN[einkauf] --> ANG[angebot] --> AUF[auftrag] --> FER[fertigung]
+    FER --> INS[instandhaltung] --> PLA[plantafel] --> QUA[qualitaet] --> VER[versand] --> FAK[faktura]
+  end
+  subgraph S3["3 Vorgaben"]
+    KAL[kalkulation] ; TEC[technik] ; MDE[maschinendaten]
+  end
+  subgraph S2["2 Stammdaten"]
+    MAT[material] ; RES[ressourcen] ; PAR[partner] ; PRE[preise] ; PER[personal]
+  end
+  subgraph S1["1 Plattform"]
+    SYS[system] ; DMS[dms] ; VOR[vorgang] ; INT[integration]
+  end
+  K["0 Kern"]
+  AD(["Adapterdienst (eigener Prozess)"])
+  EXT(["Fremdsysteme: Buchhaltung, E-Rechnung, Zeiterfassung, E-Mail"])
+
+  S5 --> S4
+  S4T -. Erweiterungspunkte .-> S4
+  S4T -. Erweiterungspunkte .-> S3
+  S4 --> S3 --> S2 --> S1 --> K
+  AD -- Maschinenereignisse --> MDE
+  INT --- EXT
+```
+
+In Schicht 4 zeigt der Pfeil die Kette; referenziert wird entgegen dem Pfeil (das hintere Modul kennt den Vertrag des
+vorderen).
+
+### 3 Module
+
+Vertragsarten: **A** Auskunft (nur lesend), **K** Kommando (idempotent), **E** Erweiterungspunkt (andere Module
+implementieren). Kern, `dms` (Dokumentverweise) und `vorgang` (Vorgänge anlegen) nutzt jedes Modul ab Schicht 2;
+sie stehen nicht in der Spalte „Nutzt“.
+
+| Modul | Verantwortung | Eigene Daten | Bietet | Nutzt | Ereignisse |
+|---|---|---|---|---|---|
+| `system` | Anmeldung, Benutzer, Rollen, Mandanten, Protokollsicht, Pflege der Nummernkreise | Benutzer, Rollen, Mandant | Kern-Schnittstellen | – | `BenutzerGesperrt` |
+| `dms` | Dokumente mit Versionen am Objekt, Zeichnungsfreigabe je Index, Volltextsuche | Dokument, Version, Verknüpfung | A `IDokumente`, K `Ablegen`, E `IDokumentart` | – | `DokumentAbgelegt`, `DokumentFreigegeben` |
+| `vorgang` | Anliegen, Fristen, Eskalation, Posteingang | Vorgang, Verlauf, Typ-Einstellungen | K `IVorgaenge`; E `IObjektbezugAufloeser` (Kern) | Kern `IBetriebskalender` | `VorgangAngelegt`, `VorgangEntschieden`, `VorgangErledigt`, `FristUeberschritten` |
+| `integration` | Schnittstellenkatalog, Übertragungsprotokoll, Import/Export, Dateiübergaben, E-Mail-Ausgang, Gerätezugänge | Schnittstelle, Übertragung, Gerätezugang | K `IUebertragung`; E `IImportformat`, `IExportformat` | – | `UebertragungFehlgeschlagen` |
+| `material` | Werkstoff, Artikel mit Index, Chargenstamm mit Herkunft, Zeugnis, Rezyklatregel, Änderungsdienst für Indizes | Werkstoff, Artikel, Index, Charge, Zeugnis | A `IWerkstoffAuskunft`, `IArtikelAuskunft`, `IChargenAuskunft`, `IRezyklatPruefung`; K `IChargen`; E `IIndexverwendung` | – | `ArtikelindexFreigegeben`, `ArtikelindexGesperrt`, `ChargeGesperrt` |
+| `ressourcen` | Arbeitsplatz, Gruppe, Schichtmodell, Betriebskalender, Kapazitätsangebot, Betriebsmittel, Energie | Arbeitsplatz, Kalender, Betriebsmittel, Zählerjournal, Energiepreis | A `IArbeitsplatzAuskunft`, `IBetriebsmittelAuskunft`, `IKapazitaetsangebot`; K `IZaehlerbuchung`; implementiert `IBetriebskalender` | – | `BetriebsmittelWartungFaellig`, `ArbeitsplatzGesperrt` |
+| `partner` | Geschäftspartner mit Rollen (Kunde, Lieferant, Fremdbearbeiter, Spediteur), Ansprechpartner, Bedingungen, Vorgaben des Kunden | Partner, Rolle, Ansprechpartner, Vorgabe | A `IKundenAuskunft`, `ILieferantenAuskunft` | `material` | `KundeGesperrt`, `VorgabeGeaendert` |
+| `preise` | Preisfindung im Verkauf: Preislisten mit Gültigkeit, kundenbezogene Preise mit Vorrang, Mengenregeln, Rechenweg | Preisliste, Preiszeile, Regel | A `IPreisAuskunft` (Preis, Herkunft, Rechenweg) | `material`, `partner` | `PreislisteGueltig` |
+| `personal` | Mitarbeiter, Qualifikationen, Unterweisungen, importierte Zeitbuchungen | Mitarbeiter, Qualifikation, Zeitbuchung | A `IMitarbeiterAuskunft`, `IQualifikation` | `integration` | `QualifikationLaeuftAb` |
+| `kalkulation` | Vor- und Nachkalkulation, Schema je Mandant, Staffel, Technologiedaten | Kalkulation, Arbeitsgang, Schema | A `IKalkulationAuskunft`; E `IBearbeitungselement`, `IKostenbaustein` | `ressourcen`, `material`, `preise`, `partner` | `KalkulationFreigegeben` |
+| `technik` | Stückliste, Stammarbeitsplan, Rezeptur, Programm-Zuordnung je Artikel und Index | Stückliste, Arbeitsplan, Rezeptur | A `IFertigungsunterlagen`; E `IArbeitsgangart` | `material`, `ressourcen`, `kalkulation` | `ArbeitsplanFreigegeben` |
+| `maschinendaten` | Eingang der Maschinenereignisse, Verdichtung zu Zustand, Stückzahl, Störung; Anbindungsstamm | Anbindung, Zustandsfenster, Zählerstand | K `IMaschinenereignisEingang`; A `IMaschinenzustand` | `ressourcen` | `MaschinenzustandGewechselt`, `StueckzahlGemeldet`, `StoerungGemeldet` |
+| `lager` | Bestand je Artikel, Index, Charge, Platz und Eigentümer; Buchung, Reservierung, Inventur, Reststücke | Bestand, Buchung, Reservierung, Platz | A `IBestandAuskunft`; K `ILagerbuchung`; implementiert `IIndexverwendung` | `material` | `BestandGeaendert`, `ReservierungFehlgeschlagen`, `MindestbestandUnterschritten` |
+| `einkauf` | Bedarf, Anfrage, Bestellung, Wareneingang, Fremdbearbeitung, Einkaufskonditionen | Bestellung, Position, Fremdauftrag, Kondition | A `IBestellAuskunft`; K `IBedarfMelden` | `material`, `partner`, `lager` | `BestellungAusgeloest`, `WareneingangGebucht`, `LieferterminVerschoben`, `FremdbearbeitungZurueck` |
+| `angebot` | Anfrage, Angebot mit Positionen und Versionen, Ausgabe, Nachfassen | Angebot, Position, Version | A `IAngebotAuskunft` | `partner`, `material`, `preise`, `kalkulation` | `AngebotVersendet`, `AngebotAngenommen` |
+| `auftrag` | Kundenauftrag mit Artikel und Index je Position, Bestätigung, Termin, Änderung, Abschluss | Auftrag, Position, Terminhistorie | A `IAuftragAuskunft`; K `ILiefertermin` | `angebot`, `partner`, `material`, `preise`, `lager`, `technik` | `AuftragFreigegeben`, `AuftragGeaendert`, `AuftragStorniert`, `AuftragAbgeschlossen` |
+| `fertigung` | Fertigungsauftrag, Auftragsarbeitsplan, Materialeinsatz, Rückmeldung, Laufkarte mit Code | Fertigungsauftrag, Arbeitsgang, Rückmeldung | A `IFertigungsauftragAuskunft`; K `IRueckmeldung`; E `IRueckmeldemaske`, `ILosergaenzung` | `auftrag`, `technik`, `ressourcen`, `material`, `lager`, `maschinendaten` | `FertigungsauftragFreigegeben`, `ArbeitsgangGemeldet`, `AusschussGemeldet`, `FertigungsauftragFertig` |
+| `instandhaltung` | Wartungspläne, Prüffristen, Kalibrierung, Störungsbehebung, Ersatzteile | Plan, Auftrag, Fristobjekt | A `ISperrfenster` | `ressourcen`, `maschinendaten`, `lager` | `SperrfensterGeaendert`, `PruefungFaellig` |
+| `plantafel` | Terminierung und Belegung von Arbeitsplatz und Betriebsmittel, Reihenfolge, Planungsbereiche | Belegung, Planstand | A `ITerminAuskunft`; E `IPlanungsregel` | `fertigung`, `ressourcen`, `instandhaltung`, `auftrag` | `TerminGeaendert`, `TerminGefaehrdet` |
+| `qualitaet` | Prüfplan, Prüfauftrag, Ergebnis, Sperre, Erstmuster, Intervallprüfungen, Schweißnachweise | Prüfplan, Prüfauftrag, Ergebnis | A `IPruefstatus`; E `IPruefmerkmalart` | `fertigung`, `einkauf`, `lager`, `material`, `personal`, `ressourcen` | `PruefungBestanden`, `PruefungNichtBestanden`, `ErstmusterFreigegeben` |
+| `versand` | Lieferung, Kommissionierung, Lieferschein, Packstücke, Touren | Lieferung, Packstück, Tour | A `ILieferAuskunft` | `auftrag`, `lager`, `material`, `partner`, `qualitaet` | `LieferungVersandbereit`, `LieferscheinGebucht` |
+| `faktura` | Rechnung, Gutschrift, E-Rechnung, Buchungsexport | Rechnung, Position, Exportlauf | A `IRechnungAuskunft` | `versand`, `auftrag`, `partner`, `integration` | `RechnungGebucht` |
+| Technologie-Bausteine | Bearbeitungselemente, Kostenbausteine, Arbeitsgangarten, Rückmeldemasken, Planungsregeln und Losdaten je Technologie | technologiespezifische Losdaten, Technologietabellen | implementieren die Erweiterungspunkte | `kalkulation`, `technik`, `fertigung`, `plantafel`, `qualitaet`, Stammdaten | Losmeldungen der Technologie |
+| `terminal` | Werker-Oberfläche, Geräteanmeldung, Laufkarte, Zeichnung, Störmeldung | Gerät, Anmeldemerkmal | – | `fertigung`, `qualitaet`, `personal` | – |
+| `monitor` | Statusmonitore, Kennzahlen, Schichtbericht | Lesemodelle | – | Ereignisse und Auskünfte aller Module | – |
+| `crm` | Aktivitäten, Chancen, Telefon-Zuordnung | Aktivität, Chance | – | `partner`, `angebot`, `integration` | – |
+
+#### Wo die Kernobjekte wohnen
+
+| Objekt | Besitzer |
+|---|---|
+| Artikel und Index, Werkstoff, Chargenstamm, Zeugnis | `material` (Zeichnungsdatei in `dms`, Bestand in `lager`) |
+| Geschäftspartner (Kunde, Lieferant) | `partner` |
+| Verkaufspreise und Preislisten | `preise` (Einkaufskonditionen in `einkauf`, Sätze in `ressourcen`, Zuschläge in `kalkulation`) |
+| Arbeitsplatz/Maschine, Kalender, Betriebsmittel (Werkzeug, Form, Vorrichtung, Prüfmittel) | `ressourcen` (Wartung in `instandhaltung`, Anbindung in `maschinendaten`) |
+| Stückliste, Stammarbeitsplan, Rezeptur | `technik` |
+| Fertigungsauftrag und Rückmeldung | `fertigung` (Belegung und Termin in `plantafel`) |
+| Bestand, Reservierung | `lager` |
+
+### 4 Querschnitt
+
+| Thema | Regel |
+|---|---|
+| Mandant | aus der Sitzung, automatischer Filter; Hintergrundarbeit läuft in einem Systemkontext, dessen Mandant aus dem Ereignis stammt und nie leer ist |
+| Rechte und Feldfilter | Rechte im Manifest; Feldrechte gelten auch für Felder, die über einen Vertrag in ein anderes Modul gelangen |
+| Änderungsprotokoll | je Schema in derselben Transaktion; Folgeänderungen tragen den Auslöser (Vorgang, Ereignis) |
+| Mengen | Werttypen und Umrechnung im Kern, nur `decimal` |
+| Artikel und Index | gemeinsamer Werttyp `Artikelbezug`; der Änderungsdienst fragt über `IIndexverwendung` alle Module nach offenen Belegen und Beständen |
+| Vorgänge | Typen im Manifest des besitzenden Moduls; der Vorgangsdienst ändert keine fremden Daten, er veröffentlicht die Entscheidung |
+| Dokumente | Module speichern nur `Dokumentverweis` (Nummer, Version); Ablage am `Objektbezug` |
+| Nummernkreise | Kern-Dienst, Kreise im Manifest, je Mandant eindeutig und lückenlos |
+| Ereignisse | Ausgangsbuch je Schema in der Fachtransaktion, Zusteller im Host, Eingangsbuch für Idempotenz; Ereignisse sind versionierte Records in den Verträgen des veröffentlichenden Moduls |
+| Betriebskalender | Kern-Schnittstelle `IBetriebskalender`, implementiert von `ressourcen` |
+| Objektbezug und Belegfluss | Werttyp `Objektbezug(modul, objektart, schluessel)`; Auflöser je Modul; Vorgänger und Nachfolger eines Belegs als gemeinsame Sicht |
+| Druck, Listen, Import | je ein gemeinsamer Dienst bzw. eine gemeinsame Komponente |
+
+#### Maschinen
+
+Ein Adapterdienst läuft als eigener Prozess, puffert lokal und liefert Maschinenereignisse an `maschinendaten`
+(Maschine, Zeitstempel, Art, Wert, Quelle, Idempotenzschlüssel). Eine manuelle Rückmeldung erzeugt dasselbe Ereignis
+mit Quelle „Mensch“. Ausbau in Stufen: (1) Code auf der Laufkarte und manuelle Meldung, (2) Dateiübergabe für
+Programme und Schachtel- bzw. Zuschnittergebnisse, (3) offene Maschinenstandards mit Branchenprofilen, nur lesend,
+(4) Nachrichtenprotokolle und Signale für ältere Maschinen und Zähler.
+
+#### Fremdsysteme
+
+Alle Wege laufen über `integration` mit Schnittstellenkatalog und Übertragungsprotokoll: Buchungsexport und
+E-Rechnung (`faktura`), Zeitbuchungs-Import (`personal`), E-Mail-Ausgang, Datei-Import und -Export. Kein Modul ruft
+zur Laufzeit einen fremden Dienst außerhalb des eigenen Netzes auf.
+
+### 5 Abhängigkeitsregeln
+
+| Nr | Regel |
+|---|---|
+| R1 | Jedes Modul hat genau eine Schicht. Referenziert werden nur Verträge tieferer Schichten; in Schicht 4 zusätzlich Module, die in der festgelegten Reihenfolge davor stehen. |
+| R2 | Der Graph aller Vertragsreferenzen ist zyklenfrei, auch über optional aufgelöste Verträge. |
+| R3 | Nach oben wird nur über Ereignisse (oben abonniert unten) oder Erweiterungspunkte (unten definiert, oben implementiert) gesprochen. |
+| R4 | Stammdatenmodule kennen keine Belege. „In Verwendung?“ beantworten Belegmodule über einen Erweiterungspunkt. |
+| R5 | Belege speichern fachliche Schlüssel und den Stand der übernommenen Stammwerte; Abweichungen werden angezeigt, nicht still übernommen. |
+| R6 | Technologie-Bausteine werden von keinem Modul referenziert; ohne Baustein läuft die Kette mit freien Arbeitsgängen. |
+| R7 | Änderungen in einem fremden Modul nur über dessen Kommando-Vertrag (idempotent, eigene Transaktion) oder ein Ereignis; kein SQL auf fremde Schemas. |
+| R8 | Auskünfte sind nebenwirkungsfrei und liefern Records mit fachlichen Schlüsseln; sensible Felder sind gekennzeichnet. |
+| R9 | Sichten halten nur Einstellungen und Lesemodelle. |
+| R10 | Adapterdienst und Fremdsysteme sprechen nur mit `maschinendaten` bzw. `integration`. |
+
+#### Vertragsarten
+
+| Art | Kennzeichen | Implementiert von |
+|---|---|---|
+| Auskunft | `I…Auskunft`, nur lesend | Besitzer |
+| Kommando | Schnittstelle mit Verb, Idempotenzschlüssel | Besitzer |
+| Erweiterungspunkt | Attribut `[Erweiterungspunkt]` | beliebig viele höhere Module |
+| Ereignis | versionierter Record mit Mandant und Zeit | veröffentlicht vom Besitzer |
+
+#### Manifest und Architekturtests
+
+Das Manifest nennt zusätzlich: Schicht, optional genutzte Verträge, Vorgangstypen, Ereignisse, Nummernkreise,
+Transaktionscodes.
+
+| Test | Prüft |
+|---|---|
+| Module automatisch finden | jedes Modul nimmt an den Grenztests teil, ohne Handliste |
+| Manifest = Wirklichkeit | angegebene Abhängigkeiten entsprechen den referenzierten Verträgen |
+| Schichten und Zyklen | R1, R2 |
+| Vertragsarten | jede Schnittstelle ist Auskunft/Kommando (im Besitzer implementiert) oder Erweiterungspunkt; Ereignisse versioniert und serialisierbar |
+| Kein fremdes Schema | Migrationen und SQL eines Moduls nennen nur das eigene Schema |
+| Nummernkreise | jede fachliche Nummer kommt aus einem Kreis des Manifests |
+| Feldrechte in Verträgen | sensible Felder erscheinen in Antworten nutzender Module nur mit Recht |
+| Teilinstallation | der Host startet mit jedem Modul allein samt Pflichtabhängigkeiten |
+| Transaktionscodes | eindeutig über alle Module |
+| Hintergrund ohne Mandant | Zugriff mit leerem Mandanten scheitert |
+| Oberfläche | Seiten eines Moduls importieren keine Seiten anderer Module |
+
+### 6 Ausbaustufen
+
+| Stufe | Inhalt |
+|---|---|
+| 0 Plattform | Manifest und Architekturtests erweitern, Nummernkreise, Objektbezug, Ausgangsbuch mit Zusteller, Kalender-Schnittstelle, Feldfilter über Vertragsgrenzen, Oberfläche in Modulordnern |
+| Kern | `kalkulation` (Rechenkern, Schema, Kopf) → `partner` → `preise` → `dms` (Minimum) → `vorgang` (Kern) → `angebot` → `technik` → `auftrag` → `lager` → `einkauf` → `fertigung` → `plantafel` → `versand` (Lieferschein) |
+| Ausbau | Technologie-Bausteine der Halbzeugherstellung und Blechbearbeitung, `terminal`, Änderungsdienst, `qualitaet`, `monitor`, `faktura`, Nachkalkulation, Beschichtung, `instandhaltung` |
+| Komfort | weitere Technologie-Bausteine, `maschinendaten` mit Adapterdienst, `personal`, Tourenplanung, `crm`, `portal` |

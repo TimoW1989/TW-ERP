@@ -108,6 +108,21 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    Versand), Ausnahme `material.rezyklat.freigeben` mit dem ersten Beleg, Zeugnisdatei über DMS, Bestand/Lagerplatz je
    Charge (Lager), Chargenzuordnung aus Fertigungsauftrag und Wareneingang, Paket B2 (Betriebsmittel, Energie).
    Bezug Kalkulation/Auftrag/Bestand je Artikel + Index, Zeichnungsdateien je Index (DMS).
+2c. **Stufe 0 – Plattform-Nachträge** (Architektur-Zielmodell 21.12., vor allen neuen Fachmodulen):
+   Nummernkreisdienst im Kernel statt „höchste Nummer + 1“; Outbox je Schema mit Zusteller und Systemkontext
+   (Mandant ohne Sitzung); ModuleManifest um Schicht, genutzte Contracts, Ereignisse, Vorgangstypen und T-Codes
+   erweitern, Architekturtests mit automatischer Modulsuche und Schichtregel (Verweise nur nach unten,
+   nach oben nur Ereignisse/Erweiterungspunkte); Feldfilter modulübergreifend (Daten aus fremden Contracts
+   ebenfalls gefiltert); Erweiterungspunkte als eigene Vertragsart; `IBetriebskalender` als Kern-Schnittstelle.
+2d. **`fertigungsplanung` aufteilen:** Stamm (Arbeitsplätze, Kapazität, Kalender) → Modul `ressourcen`;
+   Fertigungsaufträge später → `fertigung`; Plantafel → `plantafel`. Jetzt umbenennen, solange nur Demodaten
+   existieren (Migration, T-Codes bleiben). Danach Kern-Datenmodell Paket B2 (Betriebsmittel, Energie) in `ressourcen`.
+2e. **Reihenfolge danach (Zielmodell):** Kalkulation 3–6 → `partner` (Kunden/Lieferanten mit Rollen,
+   Rezyklat-Sperre anbinden, Kundeneigentum) → `preise` (Standard-/Kundenmaterialpreise, Preisblätter,
+   Mindermenge; mit 8) → `dms`-Minimum → `vorgang`-Kern → `angebot` (Zuschnitte durch den Vertrieb) →
+   `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` → `plantafel` CNC → `versand`
+   → `faktura`. Ausbau/Komfort laut docs/ARCHITEKTUR.md.
+
 3. **Rechenkern berichtigen:** intern ungerundet rechnen, erst im Ergebnis runden; Preiseinheit
    (je 1/100/1000 Stk) für Kleinteile; getrennte Sätze Maschine/Lohn und Rüsten/Laufen;
    Einmalkosten (Programmierung, Vorrichtung, Werkzeug) wahlweise separat ausweisen statt
