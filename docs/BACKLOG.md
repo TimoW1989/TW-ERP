@@ -380,6 +380,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-21 `ac4443d` Kalkulation Paket 1 Rechenkern (Backlog 3, Konzept kalkulation-ausbau.md); Release v2026.12.6.
 - 2026-12-21 Sporadisch roter Kernel-Test `Preis_haengt_nicht_von_der_Einheit_der_Menge_ab`: Generator erzeugte Fälle über der Wertgrenze (Tonnen → mm²); Eigenschaft prüft jetzt, dass beide Wege die Grenze gleich melden.
 - 2026-12-21 `f1252ed` Anmeldeseite nach Variante A (Entwurf und Gutachten 21.12.); Release v2026.12.5.
 - 2026-12-21 `4ad60ca` Umgebungswahl Produktiv/Entwicklung bei der Anmeldung, dezentes Dev-Kennzeichen; Release v2026.12.4.
