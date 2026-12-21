@@ -27,6 +27,7 @@ test('Anmelden, falsches Passwort, Abmelden', async ({ page }) => {
   await anmelden(page, ROLLEN.kalkulator.anmeldename, 'falsch-falsch-falsch')
   await expect(page.getByText(/Anmeldename oder Passwort falsch/)).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Passwort', exact: true })).toHaveValue('')
+  await expect(page.getByRole('textbox', { name: 'Passwort', exact: true })).toBeFocused()
 
   await anmelden(page, ROLLEN.kalkulator.anmeldename, ROLLEN.kalkulator.passwort)
   await expect(page.getByRole('heading', { name: 'Installierte Module' })).toBeVisible()

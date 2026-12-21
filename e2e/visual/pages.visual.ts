@@ -25,7 +25,8 @@ test.describe('ohne Anmeldung', () => {
       await page.evaluate(() => document.fonts.ready)
       await expect(page).toHaveScreenshot(`anmeldung-${theme}.png`)
     })
-    // Dev mit Partnerumgebung: Umgebungswahl Produktiv | Entwicklung und Hinweis „Entwicklung · Version …“ in der Kopfleiste.
+    // Dev mit Partnerumgebung: Umgebungswahl Produktiv | Entwicklung (gewählt mit Haken), Badge, Kartenkante und Linie
+    // in der Warnfarbe, Hinweis „Entwicklung · Version …“ in der Kopfleiste, Demohinweis in der Fußzeile.
     test(`Anmeldung Dev ${theme}`, async ({ page }) => {
       await openAnmeldung(page, theme, DEV_MIT_PARTNER)
       await expect(page.getByRole('navigation', { name: 'Umgebung' })).toBeVisible()

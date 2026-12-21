@@ -25,6 +25,8 @@ export function pairs() {
     ['on-accent', 'accent', TEXT],
     ['accent', 'accent-soft', TEXT],
     ['ink', 'accent-soft', TEXT],
+    ['accent', 'surface-alt', TEXT], // Zusatzknopf im Feld („Anzeigen“ am Passwort)
+    ['ink', 'warning-soft', TEXT], // gewählte Umgebung Entwicklung in der Umgebungswahl
   )
   for (const s of ['positive', 'warning', 'negative', 'neutral']) {
     p.push([s, 'surface', TEXT], [s, `${s}-soft`, TEXT], [`on-${s}`, s, TEXT])

@@ -63,10 +63,19 @@ for (const theme of ['light', 'dark'] as const) {
 test.describe('ohne Anmeldung', () => {
   test.use({ storageState: ANONYM, expectedConsoleErrors: [/status of 401/] })
   for (const [theme, dev] of [['light', false], ['dark', false], ['light', true], ['dark', true]] as const) {
-    // Dev mit Partnerumgebung: Umgebungswahl auf der Seite und Entwicklungshinweis in der Kopfleiste.
-    test(`axe · Anmeldung${dev ? ' Dev mit Umgebungswahl' : ''} · ${theme === 'light' ? 'Hell' : 'Dunkel'}`, async ({ page }, info) => {
+    // Dev mit Partnerumgebung: Umgebungswahl, Badge, Kante und Linie, Entwicklungshinweis in der Kopfleiste; dazu eine
+    // falsche Anmeldung (Fehlermeldung mit Umgebung) und das angezeigte Passwort.
+    test(`axe · Anmeldung${dev ? ' Dev mit Umgebungswahl und Fehler' : ''} · ${theme === 'light' ? 'Hell' : 'Dunkel'}`, async ({ page }, info) => {
+      if (dev) await page.route('**/api/system/anmeldung', (r) => r.fulfill({ status: 401, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Anmeldung nicht möglich', status: 401, detail: 'Anmeldename oder Passwort falsch.' }) }))
       await openAnmeldung(page, theme, dev ? DEV_MIT_PARTNER : {})
-      if (dev) await expect(page.getByRole('navigation', { name: 'Umgebung' })).toBeVisible()
+      if (dev) {
+        await expect(page.getByRole('navigation', { name: 'Umgebung' })).toBeVisible()
+        await page.getByLabel('Anmeldename').fill('demo.kalkulator')
+        await page.getByRole('textbox', { name: 'Passwort', exact: true }).fill('falsch')
+        await page.getByRole('button', { name: 'Anmelden', exact: true }).click()
+        await expect(page.locator('#login-fehler')).toContainText('Umgebung Entwicklung')
+        await page.getByRole('button', { name: 'Anzeigen' }).click()
+      }
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
       const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
       const blocking = result.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')

@@ -268,7 +268,7 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
           <div className="tw-objhead-actions tw-objhead-actions-start">
             {nurLesen ? null : (
               <button type="button" className="tw-btn tw-btn-emphasized" disabled={sichert || nichtGefunden || laedt} onClick={() => void sichern(a?.gesperrt ?? false, 'gesichert')}>
-                Sichern <span className="tw-btn-key">Strg+S</span>
+                Sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span>
               </button>
             )}
             {nurAnzeigen && a && darfAendern ? <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => onOpen({ page: 'artikel', nummer: a.nummer })}>Ändern</button> : null}
@@ -279,7 +279,7 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
             ) : null}
             {a && darf('material.artikel.anlegen') ? <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'artikel-anlegen', vorlage: a.nummer })}>Als Vorlage kopieren</button> : null}
             {a && !nurAnzeigen && darf('material.artikel.loeschen') ? <button type="button" className="tw-btn tw-btn-negative" onClick={() => void loeschen()}>Löschen</button> : null}
-            <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen({ page: 'artikelliste' })}>Zur Liste <span className="tw-btn-key">F3</span></button>
+            <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen({ page: 'artikelliste' })}>Zur Liste <span className="tw-btn-key" aria-hidden="true">F3</span></button>
           </div>
         </div>
         <div className="tw-objhead-figures" aria-busy={laedt}>

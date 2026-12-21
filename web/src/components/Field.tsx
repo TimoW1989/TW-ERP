@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
  * Das Steuerelement (input/select) kommt als children und braucht id={id}; aria-Attribute setzt der Aufrufer
  * über fieldAria().
  */
-export function Field({ id, label, unit, error, hint, required, number, wide, children }: {
+export function Field({ id, label, unit, error, hint, required, number, wide, short, extra, children }: {
   id: string
   label: string
   unit?: string
@@ -14,10 +14,14 @@ export function Field({ id, label, unit, error, hint, required, number, wide, ch
   required?: boolean
   number?: boolean
   wide?: boolean
+  /** Kurzes Feld (96 px, z. B. Mandant, Index): die Breite sitzt am Rahmen .tw-control, nicht am input. */
+  short?: boolean
+  /** Zusatz unter der Meldung, z. B. der Feststelltasten-Hinweis am Passwort. */
+  extra?: ReactNode
   children: ReactNode
 }) {
   const meldung = error ?? hint
-  const cls = ['tw-field', number ? 'tw-field-number' : '', wide ? 'tw-field-wide' : '', error ? 'tw-field-error' : ''].filter(Boolean).join(' ')
+  const cls = ['tw-field', number ? 'tw-field-number' : '', wide ? 'tw-field-wide' : '', short ? 'tw-field-short' : '', error ? 'tw-field-error' : ''].filter(Boolean).join(' ')
   return (
     <div className={cls}>
       <label htmlFor={id} className="tw-label">
@@ -33,6 +37,7 @@ export function Field({ id, label, unit, error, hint, required, number, wide, ch
           {meldung}
         </p>
       ) : null}
+      {extra}
     </div>
   )
 }

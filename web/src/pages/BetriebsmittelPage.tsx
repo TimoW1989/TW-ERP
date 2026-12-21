@@ -205,13 +205,13 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
           <div className="tw-objhead-actions tw-objhead-actions-start">
             {nurLesen ? null : (
               <button type="button" className="tw-btn tw-btn-emphasized" disabled={sichert || nichtGefunden || laedt} onClick={() => void sichern()}>
-                Sichern <span className="tw-btn-key">Strg+S</span>
+                Sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span>
               </button>
             )}
             {b && nurAnzeigen && darf('ressourcen.betriebsmittel.aendern') ? <a className="tw-btn" href={hrefFor({ page: 'betriebsmittel', nummer: b.nummer })}>Ändern</a> : null}
             {b && darf('ressourcen.betriebsmittel.anlegen') ? <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'betriebsmittel-anlegen', vorlage: b.nummer })}>Als Vorlage kopieren</button> : null}
             {b && !nurAnzeigen && darf('ressourcen.betriebsmittel.loeschen') ? <button type="button" className="tw-btn tw-btn-negative" onClick={() => void loeschen()}>Löschen</button> : null}
-            <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen(liste)}>Zur Liste <span className="tw-btn-key">F3</span></button>
+            <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen(liste)}>Zur Liste <span className="tw-btn-key" aria-hidden="true">F3</span></button>
           </div>
         </div>
         <div className="tw-objhead-figures" aria-busy={laedt}>

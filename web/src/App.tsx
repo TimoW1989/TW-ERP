@@ -179,10 +179,12 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
             design="Transparent"
             onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
           >
-            Dunkel
+            Dunkle Darstellung
           </ToggleButton>,
         ]}
       />
+      {/* Dev: Linie in der Warnfarbe unter der Kopfleiste, vor und nach der Anmeldung auf jeder Seite. */}
+      {system?.umgebung === 'dev' ? <div className="tw-shell-linie" data-umgebung="dev" aria-hidden="true" /> : null}
       {/* Benutzermenü neben (nicht in) der ShellBar: UI5 blendet Inhalte ohne feste Breite sonst aus. */}
       {ich ? <Benutzermenue ich={ich} onPasswort={() => navigate({ page: 'passwort' })} onMandant={(n) => void wechsle(n)} onAbmelden={() => void abmelde()} /> : null}
       {tcodeError ? (

@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { DEV_FAVICON, umgebungsanzeige, umgebungswahl } from './umgebung'
+import { DEV_FAVICON, umgebungsanzeige, umgebungsbezeichnung, umgebungswahl } from './umgebung'
+
+describe('umgebungsbezeichnung', () => {
+  it('nennt Prod und Dev im Klartext, ohne Umgebung nichts', () => {
+    expect(umgebungsbezeichnung({ umgebung: 'prod', umgebungName: 'PROD' })).toEqual({ kennung: 'prod', text: 'Produktiv' })
+    expect(umgebungsbezeichnung({ umgebung: 'dev', umgebungName: 'DEV' })).toEqual({ kennung: 'dev', text: 'Entwicklung' })
+    expect(umgebungsbezeichnung({ umgebung: 'dev', umgebungName: null })).toEqual({ kennung: 'dev', text: 'Entwicklung' })
+    expect(umgebungsbezeichnung({ umgebung: null, umgebungName: null })).toBeNull()
+    expect(umgebungsbezeichnung(null)).toBeNull()
+  })
+
+  it('übernimmt einen eigenen Dev-Umgebungsnamen', () => {
+    expect(umgebungsbezeichnung({ umgebung: 'dev', umgebungName: 'SCHULUNG' })).toEqual({ kennung: 'dev', text: 'SCHULUNG' })
+  })
+})
 
 describe('umgebungsanzeige', () => {
   it('zeigt in Dev einen kleinen Hinweis, Titelpräfix und eigenes Favicon', () => {

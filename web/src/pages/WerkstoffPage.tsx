@@ -187,7 +187,7 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
           <div className="tw-objhead-actions tw-objhead-actions-start">
             {nurLesen ? null : (
               <button type="button" className="tw-btn tw-btn-emphasized" disabled={sichert || nichtGefunden || laedt} onClick={() => void sichern(w?.gesperrt ?? false, 'gesichert')}>
-                Sichern <span className="tw-btn-key">Strg+S</span>
+                Sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span>
               </button>
             )}
             {w && !nurLesen ? (
@@ -197,7 +197,7 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
             ) : null}
             {w && darf('material.werkstoff.anlegen') ? <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'werkstoff-anlegen', vorlage: w.nummer })}>Als Vorlage kopieren</button> : null}
             {w && darf('material.werkstoff.loeschen') ? <button type="button" className="tw-btn tw-btn-negative" onClick={() => void loeschen()}>Löschen</button> : null}
-            <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen({ page: 'werkstoffe' })}>Zur Liste <span className="tw-btn-key">F3</span></button>
+            <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen({ page: 'werkstoffe' })}>Zur Liste <span className="tw-btn-key" aria-hidden="true">F3</span></button>
           </div>
         </div>
         <div className="tw-objhead-figures" aria-busy={laedt}>

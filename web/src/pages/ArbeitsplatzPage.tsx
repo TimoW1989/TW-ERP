@@ -270,7 +270,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
           <div className="tw-objhead-actions tw-objhead-actions-start">
             {nurLesen ? null : (
               <button type="button" className="tw-btn tw-btn-emphasized" disabled={sichert || nichtGefunden || laedt} onClick={() => void sichern(ap?.gesperrt ?? false, 'gesichert')}>
-                Sichern <span className="tw-btn-key">Strg+S</span>
+                Sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span>
               </button>
             )}
             {ap && !nurLesen ? (
@@ -284,7 +284,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
               </button>
             ) : null}
             <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen({ page: 'arbeitsplaetze' })}>
-              Zur Liste <span className="tw-btn-key">F3</span>
+              Zur Liste <span className="tw-btn-key" aria-hidden="true">F3</span>
             </button>
           </div>
         </div>

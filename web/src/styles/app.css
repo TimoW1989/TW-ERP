@@ -94,6 +94,8 @@ h1, h2, p { margin: 0; }
 .tw-shell-input::placeholder { color: var(--on-shell-muted); }
 .tw-shell-tcode { width: 132px; }
 .tw-theme-toggle { color: var(--on-shell); }
+/* Dev: 3px-Linie in der Warnfarbe unter der Kopfleiste (dezent, aber auf jeder Seite). */
+.tw-shell-linie { flex: none; height: 3px; background: var(--warning); }
 
 /* Meldungsleiste */
 .tw-strip { padding: var(--space-2) var(--space-4); border-left: 4px solid var(--negative); }
@@ -331,7 +333,18 @@ button.tw-tile:hover { border-color: var(--accent); }
 .tw-btn-positive { border-color: var(--positive); color: var(--positive); }
 .tw-btn-positive:hover { background: var(--positive-soft); }
 .tw-btn[disabled] { opacity: .45; cursor: not-allowed; }
-.tw-btn-key { font-family: var(--font-mono); font-size: var(--text-label-size); font-weight: 400; color: inherit; } /* nur geladene Mono-Schnitte (400/500), sonst unsauberes Kunstfett im hervorgehobenen Knopf */
+/* Tastenkürzel als Tastenkappe: eigener Rahmen, 8px zum Knopftext, für Screenreader ausgeblendet (aria-hidden). */
+.tw-btn-key {
+  font-family: var(--font-sans);
+  font-size: var(--text-label-size);
+  line-height: var(--text-label-line);
+  font-weight: 500;
+  padding: 0 var(--space-1);
+  margin-left: var(--space-1);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  color: inherit;
+}
 
 /* Statusbadges (design/components/StatusBadge) */
 .tw-badge-neutral { background: var(--neutral-soft); color: var(--neutral); }
@@ -417,6 +430,45 @@ button.tw-tile:hover { border-color: var(--accent); }
 .tw-input-cell:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .tw-input-cell[aria-invalid="true"] { border: 2px solid var(--negative); }
 .tw-input-short { width: 96px; flex: none; }
+/* Kurzes Feld im Field: Breite am Rahmen, sonst streckt sich .tw-control auf die volle Breite. */
+.tw-field-short .tw-control { width: 96px; }
+/* Zusatzknopf im Feld rechts, z. B. „Anzeigen“ am Passwort; Trennlinie wie die Einheit. */
+.tw-control-toggle {
+  flex: none;
+  min-width: 76px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: var(--surface-alt);
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--text-label-size);
+  padding: 0 var(--space-2);
+  cursor: pointer;
+}
+.tw-control-toggle:hover { background: var(--accent-soft); }
+.tw-control-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* Feststelltasten-Hinweis unter dem Passwort: Warnfarbe, Symbol und Text; leer ausgeblendet. */
+.tw-feststell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-caption-size);
+  line-height: var(--text-caption-line);
+  font-weight: 600;
+  color: var(--warning);
+}
+.tw-feststell:empty { display: none; }
+.tw-feststell-symbol {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-sm);
+  background: var(--warning);
+  color: var(--on-warning);
+  font-size: var(--dim-shell-demo-size);
+}
 .tw-msg-error { color: var(--negative); }
 
 /* Detailkalkulation (Dialog im Arbeitsgang): Kopf, Liste | Maske | Zeiten, Fuß mit Übernehmen */
@@ -502,15 +554,57 @@ button.tw-tile:hover { border-color: var(--accent); }
 .tw-card-section-end { border-bottom: 0; }
 
 /* Anmeldung und Benutzermenü (Benutzerverwaltung Paket A) */
-.tw-login { min-height: calc(100vh - var(--shell-height)); display: flex; align-items: flex-start; justify-content: center; padding: var(--space-6) var(--space-4); box-sizing: border-box; }
+.tw-login { min-height: 100%; display: flex; align-items: flex-start; justify-content: center; padding: var(--space-6) var(--space-4); box-sizing: border-box; }
 .tw-login-card { width: 100%; max-width: 440px; }
+/* Dev: Kartenkante in der Warnfarbe (Verwechslungsschutz, immer zusammen mit Badge und Text). */
+.tw-login-card-dev { border-top: 3px solid var(--warning); }
 .tw-login-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-/* Umgebungswahl der Anmeldung (Produktiv | Entwicklung): Segmente wie design/components/Button, aktuelle hervorgehoben. */
-.tw-umgebungswahl { display: flex; flex-direction: column; gap: var(--space-1); margin-bottom: var(--space-4); }
-.tw-umgebungswahl-liste { display: inline-flex; align-self: flex-start; margin: 0; padding: 0; list-style: none; }
+/* Umgebungs-Badge im Kartenkopf: sagt, wo man sich anmeldet; immer mit Text, nie nur Farbe. */
+.tw-login-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-label-size);
+  line-height: var(--text-label-line);
+  font-weight: 600;
+  padding: var(--dim-badge-pad-block) var(--space-2);
+  border-radius: var(--radius-sm);
+  border: 1px solid;
+  white-space: nowrap;
+}
+.tw-login-badge::before { content: ""; width: 8px; height: 8px; border-radius: var(--radius-pill); background: currentColor; }
+.tw-login-badge-prod { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
+.tw-login-badge-prod::before { background: var(--accent); }
+.tw-login-badge-dev { background: var(--warning-soft); border-color: var(--warning); color: var(--warning); }
+/* Fußzeile der Karte: Demohinweis (Dev) bzw. Zugangshinweis links, Version rechts. */
+.tw-login-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--line);
+  background: var(--surface-alt);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+.tw-login-version { margin-left: auto; }
+/* Umgebungswahl (Produktiv | Entwicklung) als beschriftete Zeile über dem Formular. Die aktuelle Umgebung ist
+   „gewählt“ (helle Fläche, Haken, Text ink), nicht gefüllt im Akzent: Blau gefüllt bleibt allein der Knopf „Anmelden“. */
+.tw-umgebungswahl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding-bottom: var(--space-3);
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+.tw-umgebungswahl > .tw-caption { grid-column: 1 / -1; }
+.tw-umgebungswahl-liste { display: inline-flex; justify-self: start; margin: 0; padding: 0; list-style: none; }
 .tw-umgebungswahl-option {
   display: inline-flex;
   align-items: center;
+  gap: var(--space-1);
   height: var(--control-compact);
   box-sizing: border-box;
   padding: 0 var(--space-3);
@@ -522,10 +616,15 @@ button.tw-tile:hover { border-color: var(--accent); }
   text-decoration: none;
 }
 .tw-umgebungswahl-liste > li:first-child > .tw-umgebungswahl-option { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
-.tw-umgebungswahl-liste > li:last-child > .tw-umgebungswahl-option { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; border-left-width: 0; }
-a.tw-umgebungswahl-option:hover { background: var(--accent-soft); }
+.tw-umgebungswahl-liste > li:last-child > .tw-umgebungswahl-option { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+/* Gemeinsame Trennlinie: die gewählte Umgebung behält ihren farbigen Rand rundum. */
+.tw-umgebungswahl-liste > li + li > .tw-umgebungswahl-option:not([aria-current]) { border-left-width: 0; }
+.tw-umgebungswahl-liste > li:has(+ li > [aria-current]) > .tw-umgebungswahl-option { border-right-width: 0; }
+a.tw-umgebungswahl-option:hover { background: var(--accent-soft); text-decoration: underline; }
 a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.tw-umgebungswahl-option[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.tw-umgebungswahl-option[aria-current] { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); font-weight: 600; }
+.tw-umgebungswahl-option[aria-current]::before { content: "✓"; }
+.tw-umgebungswahl-option-dev[aria-current] { background: var(--warning-soft); border-color: var(--warning); }
 .tw-app { position: relative; }
 .tw-shell-user { position: absolute; top: 0; right: var(--space-4); z-index: 10; height: var(--shell-height); display: flex; align-items: center; color: var(--on-shell); }
 .tw-shell-user > summary {

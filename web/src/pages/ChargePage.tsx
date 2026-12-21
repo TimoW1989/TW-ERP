@@ -223,14 +223,14 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
           <div className="tw-objhead-actions tw-objhead-actions-start">
             {nurLesen ? null : (
               <button type="button" className="tw-btn tw-btn-emphasized" disabled={sichert || laedt} onClick={() => void sichern()}>
-                Sichern <span className="tw-btn-key">Strg+S</span>
+                Sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span>
               </button>
             )}
             {c ? <a className="tw-btn" href={hrefFor({ page: 'verwendung', nummer: c.nummer })}>Verwendungsnachweis</a> : null}
             {c && darf('material.charge.anlegen') ? <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'charge-anlegen', eltern: c.nummer })}>Folgecharge anlegen</button> : null}
             {c && nurAnzeigen && darf('material.charge.aendern') ? <a className="tw-btn" href={hrefFor({ page: 'charge', nummer: c.nummer })}>Ändern</a> : null}
             {c && !nurAnzeigen && darf('material.charge.loeschen') ? <button type="button" className="tw-btn tw-btn-negative" disabled={c.kinder.length > 0} title={c.kinder.length > 0 ? 'Charge hat Kind-Chargen; sperren statt löschen.' : undefined} onClick={() => void loeschen()}>Löschen</button> : null}
-            <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen({ page: 'chargen', nurAnzeigen: nurLesen })}>Zur Liste <span className="tw-btn-key">F3</span></button>
+            <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen({ page: 'chargen', nurAnzeigen: nurLesen })}>Zur Liste <span className="tw-btn-key" aria-hidden="true">F3</span></button>
           </div>
         </div>
         <div className="tw-objhead-figures" aria-busy={laedt}>

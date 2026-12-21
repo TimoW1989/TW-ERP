@@ -318,10 +318,10 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
               ))}
             </select>
             <div className="tw-detail-buttons">
-              <button type="button" className="tw-btn" disabled={!element} onClick={kopiereAuswahl}>Kopieren <span className="tw-btn-key">Strg+D</span></button>
+              <button type="button" className="tw-btn" disabled={!element} onClick={kopiereAuswahl}>Kopieren <span className="tw-btn-key" aria-hidden="true">Strg+D</span></button>
               <button type="button" className="tw-btn" disabled={!element} aria-label="Element nach oben" onClick={() => verschiebeAuswahl(-1)}>↑</button>
               <button type="button" className="tw-btn" disabled={!element} aria-label="Element nach unten" onClick={() => verschiebeAuswahl(1)}>↓</button>
-              <button type="button" className="tw-btn tw-btn-negative" disabled={!element && !(form.aufspannungen.length > 1 && aufspannung?.elemente.length === 0)} onClick={entferneAuswahl}>Entfernen <span className="tw-btn-key">Entf</span></button>
+              <button type="button" className="tw-btn tw-btn-negative" disabled={!element && !(form.aufspannungen.length > 1 && aufspannung?.elemente.length === 0)} onClick={entferneAuswahl}>Entfernen <span className="tw-btn-key" aria-hidden="true">Entf</span></button>
             </div>
             <button type="button" className="tw-btn" onClick={neueAufspannungAnlegen}>Aufspannung hinzufügen (umspannen)</button>
           </div>
@@ -440,10 +440,10 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
 
       <footer className="tw-detail-foot">
         <button type="button" className="tw-btn tw-btn-emphasized" disabled={!kannUebernehmen} onClick={uebernehmen}>
-          tr/te übernehmen <span className="tw-btn-key">Strg+Enter</span>
+          tr/te übernehmen <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span>
         </button>
         <button type="button" className="tw-btn tw-btn-transparent" onClick={onAbbrechen}>
-          Abbrechen <span className="tw-btn-key">Esc</span>
+          Abbrechen <span className="tw-btn-key" aria-hidden="true">Esc</span>
         </button>
         {aktuell && !aktuell.rechenbar ? <span className="tw-caption tw-msg-error">Übernehmen erst ohne Fehler (rot markierte Elemente und Aufspannungen).</span> : null}
       </footer>

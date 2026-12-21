@@ -313,7 +313,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
           <div className="tw-objhead-actions tw-objhead-actions-start">
             {nurLesen ? null : (
               <button type="button" className="tw-btn tw-btn-emphasized" disabled={sichert || laedt} onClick={() => void sichern()}>
-                Sichern <span className="tw-btn-key">Strg+S</span>
+                Sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span>
               </button>
             )}
             {gespeichert && darfAnlegen ? (
@@ -327,7 +327,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
               </button>
             ) : null}
             <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen({ page: 'kalkulationen' })}>
-              Zur Liste <span className="tw-btn-key">F3</span>
+              Zur Liste <span className="tw-btn-key" aria-hidden="true">F3</span>
             </button>
           </div>
         </div>

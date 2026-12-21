@@ -20,12 +20,27 @@ export const DEV_FAVICON =
 export function umgebungsanzeige(system: Pick<SystemInfo, 'umgebung' | 'umgebungName' | 'version'> | null): Umgebungsanzeige {
   const name = system?.umgebungName ?? system?.umgebung?.toUpperCase() ?? null
   if (system?.umgebung === 'dev') {
-    // Eigener Umgebungsname (z. B. SCHULUNG) statt „Entwicklung“; Standard DEV.
-    const bezeichnung = name && name !== 'DEV' ? name : 'Entwicklung'
+    const bezeichnung = umgebungsbezeichnung(system)?.text ?? 'Entwicklung'
     return { titel: `[${name}] TW-ERP`, chip: null, hinweis: `${bezeichnung} · Version ${system.version}`, favicon: DEV_FAVICON }
   }
   if (system?.umgebung === 'prod') return { titel: 'TW-ERP', chip: name, hinweis: null, favicon: null }
   return { titel: 'TW-ERP', chip: null, hinweis: null, favicon: null }
+}
+
+/** Umgebung im Klartext für Badge und Fehlertext der Anmeldung. */
+export interface Umgebungsbezeichnung {
+  kennung: 'prod' | 'dev'
+  /** „Produktiv“, „Entwicklung“ oder ein eigener Dev-Umgebungsname (z. B. SCHULUNG). */
+  text: string
+}
+
+/** Klartext der Umgebung; null ohne Umgebung (Entwicklung am Arbeitsplatz, Testversion) und vor dem Laden. */
+export function umgebungsbezeichnung(system: Pick<SystemInfo, 'umgebung' | 'umgebungName'> | null): Umgebungsbezeichnung | null {
+  if (system?.umgebung === 'prod') return { kennung: 'prod', text: 'Produktiv' }
+  if (system?.umgebung !== 'dev') return null
+  // Eigener Umgebungsname (z. B. SCHULUNG) statt „Entwicklung“; Standard DEV.
+  const name = system.umgebungName?.trim()
+  return { kennung: 'dev', text: name && name.toUpperCase() !== 'DEV' ? name : 'Entwicklung' }
 }
 
 /** Eine Wahl der Umgebungswahl: die aktuelle ohne Adresse, die andere mit Adresse ihrer Anmeldeseite. */

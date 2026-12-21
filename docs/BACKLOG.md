@@ -167,6 +167,17 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    der ShellBar (`warning` auf `warning-soft`); `twerp-betrieb einrichten`/`aktualisieren` tragen den Partner nach.
    Nebenbei: Tastenhinweis im Knopf (`.tw-btn-key`) mit geladenem Mono-Schnitt 400 statt Kunstfett. Offen:
    gemeinsame Startadresse (optional), Release.
+2g. **Anmeldeseite Variante A (Entwurf 21.12.)** (Nutzer 21.12.: nach Empfehlung umsetzen, Sofort und Folgepaket aus
+   dem Gutachten zur Anmeldeseite). *Stand 21.12.2026 (nicht committet):* gebaut. Umgebungswahl als beschriftete
+   Zeile „Umgebung“, gewählte Umgebung hell mit Haken (`accent-soft`, in Dev `warning-soft`), `aria-current="page"`,
+   Hilfetext einzeilig; Umgebungs-Badge im Kartenkopf, Version einmal in der neuen Fußzeile der Karte; Dev:
+   Kartenkante und 3-px-Linie unter der Kopfleiste in `--warning` (Linie auch nach der Anmeldung). Fehlertext bei
+   401 mit „Passwort neu eingeben. Anmeldedaten gelten nur in der Umgebung …“, Fokus ins Passwort; Demohinweis nur in
+   Dev (ohne „LIESMICH“), sonst „Zugang vergessen? Systemverwalter fragen.“; Feststelltasten-Hinweis, „Anzeigen/
+   Verbergen“ am Passwort; Tastenkürzel als Tastenkappe mit `aria-hidden` in allen Knöpfen; Mandant 96 px (`Field
+   short`); „Dunkle Darstellung“ (ToggleButton, `aria-pressed`); Ladezustand „Anmelden …“ mit `aria-busy`, kein
+   Doppel-Absenden. Tests: `AnmeldungPage.test.tsx`, `e2e/anmeldung-umgebung.spec.ts`, axe Dev mit Fehler, alle
+   Visual-Baselines neu (Kopfleiste und Tastenkappe ändern jede Seite).
 
 2e. **Reihenfolge danach (Zielmodell):** Kalkulation 3–6 → `partner` (Kunden/Lieferanten mit Rollen,
    Rezyklat-Sperre anbinden, Kundeneigentum) → `preise` (Standard-/Kundenmaterialpreise, Preisblätter,
@@ -258,6 +269,17 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   Neustart bzw. Update). Bestehende Installationen bis 2026.12.2: das alte Werkzeug kennt den Partner nicht, also
   nach dem Update einmal das neue `einrichten --umgebung prod` (siehe BETRIEB.md). Mit eigenem Umgebungsnamen zeigt
   der Dev-Hinweis diesen statt „Entwicklung“.
+
+- Anmeldeseite Variante A (2g, 21.12.), Abweichungen vom Entwurf: Der Hinweis „Entwicklung · Version …“ in der
+  Kopfleiste bleibt (Vorgabe), in Dev steht die Version damit in Kopfleiste und Fußzeile der Karte. Das Badge zeigt
+  sich bei jeder Umgebung prod/dev, auch ohne Partnerumgebung (Verwechslungsschutz), ohne Umgebung (Entwicklung am
+  Arbeitsplatz) fehlt es. Der Fehlertext behält die Server-Meldung („… falsch, oder das Konto ist gesperrt bzw.
+  deaktiviert.“, gleich für falschen Namen und falsches Passwort) und ergänzt Umgebung und „Passwort neu eingeben“;
+  Restzeit einer Sperre bleibt offen (Backend unverändert). Mandant `maxlength` 10 statt 3 (Nummer bis 10 Zeichen).
+  Hilfetext der Umgebungswahl „Jede Umgebung hat eigene Benutzer, Passwörter und Daten.“ (passt in eine Zeile).
+  „Dunkle Darstellung“ bleibt an ihrer Stelle in der ShellBar (UI5-Inhaltsbereich), nicht ganz rechts. Offen aus dem
+  Gutachten: „Anzeigen“ auch in der Ersteinrichtung, Dev-Favicon-Farbe aus `--warning`, `tw-input-short` in MM01/
+  Charge (gleiche Breitenfrage wie beim Mandanten, jetzt per `Field short` lösbar).
 
 - Betriebsmittel und Energie (Paket B2, 21.12.): Leistung ist eine eigene Dimension im Kern (W, kW; Produkt mit der Zeit
   über `Leistungsrechnung.Energie`, F7), sonst stünde die Einheitenrechnung im Modul. Der Arbeitsplatz eines

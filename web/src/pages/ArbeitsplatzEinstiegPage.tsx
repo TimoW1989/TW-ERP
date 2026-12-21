@@ -33,7 +33,7 @@ export function ArbeitsplatzEinstiegPage({ onOpen }: { onOpen: (r: Route) => voi
             <Field id="einstieg-nummer" label="Nummer" required error={fehler}>
               <input id="einstieg-nummer" className="tw-input tw-mono" value={nummer} autoComplete="off" autoFocus aria-required="true" onChange={(e) => { setNummer(e.target.value); setFehler(null) }} {...fieldAria('einstieg-nummer', fehler)} />
             </Field>
-            <button type="submit" className="tw-btn tw-btn-emphasized">Weiter <span className="tw-btn-key">Enter</span></button>
+            <button type="submit" className="tw-btn tw-btn-emphasized">Weiter <span className="tw-btn-key" aria-hidden="true">Enter</span></button>
             <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen({ page: 'arbeitsplaetze' })}>Liste anzeigen</button>
           </form>
         </Card>
