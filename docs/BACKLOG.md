@@ -75,7 +75,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
 2a+. **Repo öffentlich vorbereiten** (erledigt 21.12.2026 bis auf das Umschalten der Sichtbarkeit durch den
    Nutzer): Geschäftsunterlagen liegen im privaten Repo `TW-ERP-intern`, Historie bereinigt, LIESMICH mit
    „Alle Rechte vorbehalten“.
-2a++. **Neues Repo** (Nutzer 21.12.: „neues Repo mit bereinigter Historie anlegen“): GitHub-Repo TW-ERP →
+2a++. ~~**Neues Repo**~~ (erledigt 21.12.) (Nutzer 21.12.: „neues Repo mit bereinigter Historie anlegen“): GitHub-Repo TW-ERP →
    TW-ERP-alt (privat) umbenennen, neues privates TW-ERP mit bereinigter Historie + Tags, Releases
    (v2026.12.1, testversion-0.1.0-1/-2) samt Dateien übertragen, CI/Release prüfen, lokal umstellen.
    Öffentlich schaltet der Nutzer. Direkt nach Commit von 2b Paket A.
@@ -175,6 +175,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-21 Neues Repo: altes Repo heißt TW-ERP-alt (privat), neues privates TW-ERP mit bereinigter Historie, Tags und Releases (v2026.12.1 neu gebaut, Testversionen übertragen); CI und Release grün. Öffentlich schaltet der Nutzer.
 - 2026-12-21 `14aceb9` Kern-Datenmodell Paket A: Mengen im Kernel, Modul Material (Werkstoff, Halbzeugform, Artikel), Artikelindex.
 - 2026-12-21 `8121b41` Geschäftsunterlagen ins interne Repo ausgelagert, Historie bereinigt, README „Alle Rechte vorbehalten“ (Öffentlichschalten macht der Nutzer).
 - 2026-12-21 `18e845c` Installation Paket 1: Prod/Dev getrennt, Umgebungsmarke, release.yml, twerp-betrieb, docs/BETRIEB.md.
