@@ -52,7 +52,8 @@ public sealed record ArbeitsplatzEingabe(
     decimal? WerkstueckwechselS = null,
     decimal? NebenzeitJeSchnittS = null,
     decimal? Kalibrierfaktor = null,
-    IReadOnlyList<EnergiebedarfAngabe>? Energiebedarf = null);
+    IReadOnlyList<EnergiebedarfAngabe>? Energiebedarf = null,
+    bool? EnergieGetrennt = null);
 
 /// <summary>Energiebedarf einer Energieart: Leistungen in <c>Einheit</c> (<c>W</c> oder <c>KW</c>); Betrieb leer = Anschlussleistung, Bereitschaft leer = 0.</summary>
 public sealed record EnergiebedarfAngabe(string? Energieart, string? Einheit, decimal? Anschlussleistung, decimal? LeistungBetrieb, decimal? LeistungBereitschaft);
@@ -87,7 +88,8 @@ public sealed record ArbeitsplatzAusgabe(
     decimal? WerkstueckwechselS,
     decimal? NebenzeitJeSchnittS,
     decimal? Kalibrierfaktor,
-    IReadOnlyList<EnergiebedarfAngabe> Energiebedarf);
+    IReadOnlyList<EnergiebedarfAngabe> Energiebedarf,
+    bool EnergieGetrennt);
 
 /// <summary>Kosten einer Energieart je Stunde mit Rechenweg und Preisstand (null = kein Preis am Stichtag).</summary>
 public sealed record EnergiekostenzeileAusgabe(string Energieart, DateOnly? Preisstand, decimal BetriebEuroJeStunde, decimal BereitschaftEuroJeStunde, string Rechenweg);

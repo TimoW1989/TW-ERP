@@ -38,13 +38,51 @@ test.describe('Kalkulation', () => {
     await openKalkulation(page)
     await expect(losgroesse(page)).toHaveValue('50')
     await expect(page.getByRole('group', { name: 'Herstellkosten je Stück' })).toContainText('19,05 €')
+    await expect(page.getByRole('group', { name: 'Positionswert' })).toContainText('1.251,50 €')
+    // Rechenkern: Schema je Staffelmenge und je Preiseinheit, gerundet erst im Ergebnis.
     const schema = page.getByRole('table', { name: 'Kalkulationsschema' })
-    await expect(schema.getByRole('columnheader')).toHaveText(['Zeile', 'Position', 'Basis', 'Satz', 'Betrag je Stück'])
-    await expect(schema.getByRole('row', { name: /Verkaufspreis je Stück/ })).toContainText('25,03 €')
-    await expect(schema.getByRole('row', { name: /Materialgemeinkosten/ }).getByRole('cell')).toHaveText(['20', /^Materialgemeinkosten/, '4,64 €', '8,0 %', '0,37 €'])
-    await expect(page.getByRole('table', { name: 'Arbeitsgänge' }).getByRole('row')).toHaveCount(6)
-    await expect(page.getByRole('table', { name: 'Arbeitsgänge' }).getByRole('row', { name: /Fertigungskosten/ })).toContainText('8,75 €')
+    await expect(schema.getByRole('columnheader')).toHaveText(['Zeile', 'Position', 'Basis', 'Satz', 'Betrag', 'je Stück'])
+    await expect(schema.getByRole('row', { name: /Verkaufspreis Staffelmenge/ }).getByRole('cell').nth(4)).toHaveText('1.251,65 €')
+    await expect(schema.getByRole('row', { name: /Verkaufspreis Staffelmenge/ }).getByRole('cell').nth(5)).toHaveText('25,03 €')
+    await expect(schema.getByRole('row', { name: /Materialgemeinkosten/ }).getByRole('cell')).toHaveText(['20', /^Materialgemeinkosten/, '232,00 €', '8,0 %', '18,56 €', '0,37 €'])
+    await page.getByRole('checkbox', { name: 'genau (ungerundet)' }).check()
+    await expect(schema.getByRole('row', { name: /Verkaufspreis Staffelmenge/ }).getByRole('cell').nth(4)).toHaveText('1.251,6512 €')
+    // Vier eigene Arbeitsgänge und der Fremdarbeitsgang Pulverbeschichten, je mit Zusatzzeile.
+    const ag = page.getByRole('table', { name: 'Arbeitsgänge' })
+    await expect(ag.getByRole('row')).toHaveCount(12)
+    await expect(ag.getByRole('textbox', { name: 'Maschinensatz 0010' })).toHaveValue('110')
+    await expect(ag.getByRole('textbox', { name: 'Lohnsatz 0010', exact: true })).toHaveValue('35')
+    await expect(ag.getByRole('textbox', { name: 'Preis 0050 je Stk' })).toHaveValue('3,99')
+    await expect(ag.getByRole('row', { name: /Fertigungskosten/ })).toContainText('437,33 €')
+    await expect(page.getByRole('table', { name: 'Einmalkosten' }).getByRole('textbox', { name: 'Betrag Einmalkosten Zeile 1' })).toHaveValue('45')
     await expect(page.getByRole('table', { name: 'Staffelpreise' }).locator('[aria-current="true"]')).toContainText('25,03 €')
+  })
+
+  test('Preiseinheit 100: Preis je 100 Stück, Positionswert aus dem gerundeten Preis', async ({ page }) => {
+    await openKalkulation(page)
+    await page.getByRole('combobox', { name: 'Preiseinheit' }).selectOption('100')
+    await expect(page.getByRole('group', { name: 'Verkaufspreis je 100 Stk' })).toContainText('2.503,30 €')
+    await expect(page.getByRole('group', { name: 'Positionswert' })).toContainText('1.251,65 €')
+    await expect(page.getByRole('table', { name: 'Staffelpreise' }).getByRole('columnheader', { name: 'Preis je 100 Stk' })).toBeVisible()
+  })
+
+  test('Fremdarbeitsgang je kg mit Mindestpreis und separates Werkzeug', async ({ page }) => {
+    await openKalkulation(page)
+    await page.getByRole('textbox', { name: 'Fertiggewicht je Stück' }).fill('0,59')
+    await page.getByRole('combobox', { name: 'Abrechnung 0050' }).selectOption('JeKg')
+    await page.getByRole('textbox', { name: 'Preis 0050 je kg' }).fill('0,95')
+    await page.getByRole('textbox', { name: 'Mindestpreis 0050' }).fill('85')
+    await page.getByRole('textbox', { name: 'Transport 0050' }).fill('25')
+    // 50 × 0,59 kg × 0,95 € = 28,03 € < 85 € Mindestpreis; + 25 € Transport.
+    await expect(page.getByRole('table', { name: 'Arbeitsgänge' }).getByText('Mindestpreis greift')).toBeVisible()
+    await expect(page.getByRole('table', { name: 'Kalkulationsschema' }).getByRole('row', { name: /^60 Fremdleistungen/ })).toContainText('110,00 €')
+    await page.getByRole('button', { name: 'Einmalkosten hinzufügen' }).click()
+    await expect(page.getByRole('combobox', { name: 'Verrechnung Einmalkosten Zeile 2' })).toHaveValue('Separat')
+    await page.getByRole('textbox', { name: 'Bezeichnung Einmalkosten Zeile 2' }).fill('Biegewerkzeug Sonderradius')
+    await page.getByRole('textbox', { name: 'Betrag Einmalkosten Zeile 2' }).fill('300')
+    const separat = page.getByRole('table', { name: 'Einmalkosten separat ausgewiesen' })
+    await expect(separat).toContainText('330,00 €')
+    await expect(page.getByRole('group', { name: 'Einmalkosten separat' })).toContainText('330,00 €')
   })
 
   test('Einheit steht im Feld rechts mit Trennlinie', async ({ page }) => {
@@ -67,7 +105,8 @@ test.describe('Kalkulation', () => {
     await expect(page.getByRole('group', { name: 'Losgröße' })).toContainText('1 Stk')
     const nachher = euro((await verkaufspreis(page).textContent()) ?? '')
     expect(nachher).toBeGreaterThan(vorher)
-    await expect(verkaufspreis(page)).toContainText('202,36 €')
+    // Regelwerk 2 rundet erst im Ergebnis: 202,35 € (Regelwerk 1: 202,36 €).
+    await expect(verkaufspreis(page)).toContainText('202,35 €')
   })
 
   test('Transaktionscode /nKA01 öffnet die Kalkulation', async ({ page }) => {

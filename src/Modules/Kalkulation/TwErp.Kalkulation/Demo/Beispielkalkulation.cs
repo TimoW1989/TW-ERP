@@ -4,13 +4,22 @@ using TwErp.Kalkulation.Domain.Detail;
 namespace TwErp.Kalkulation.Demo;
 
 /// <summary>
-/// Beispielteil des Demomandanten: Konsole 3 mm, gelasert, entgratet, gekantet,
-/// geschweißt und fremd gepulvert. Die Arbeitsgänge verweisen auf die Demo-Arbeitsplätze
-/// 3101, 3301, 3201 und 4101; die Sätze entsprechen deren Stammsätzen. Dieselben Werte zeigen die GUI-Entwürfe und das
-/// Designsystem; sie dienen zugleich als Referenztest.
+/// Beispielteile des Demomandanten. Konsole 3 mm: gelasert, entgratet, gekantet, geschweißt und fremd gepulvert; die
+/// Arbeitsgänge verweisen auf die Demo-Arbeitsplätze 3101, 3301, 3201 und 4101, die Sätze (Maschine + Lohn) entsprechen
+/// deren Stammsätzen. Dieselben Werte zeigen die GUI-Entwürfe und das Designsystem; sie dienen zugleich als Referenztest.
 /// </summary>
 public static class Beispielkalkulation
 {
+    /// <summary>Standardzuschläge einer neuen Kalkulation (KA01): 8/10/9/6/12/2 %, Einmalkosten separat 10 %.</summary>
+    public static Zuschlagssaetze Standardzuschlaege { get; } = new(
+        MaterialgemeinkostenProzent: 8m,
+        FremdleistungszuschlagProzent: 10m,
+        VerwaltungsgemeinkostenProzent: 9m,
+        VertriebsgemeinkostenProzent: 6m,
+        GewinnProzent: 12m,
+        SkontoProzent: 2m,
+        EinmalkostenSeparatProzent: 10m);
+
     public static Kalkulationsauftrag Konsole(int losgroesse = 50) => new(
         Bezeichnung: "Konsole 3 mm, gelasert und gekantet",
         Losgroesse: losgroesse,
@@ -18,20 +27,38 @@ public static class Beispielkalkulation
         MaterialHinweis: "S235JR 3 mm, 0,59 kg inkl. Verschnitt",
         Arbeitsgaenge:
         [
-            new("0010", "Laser TruLaser 3030", RuestzeitMin: 15m, StueckzeitMin: 0.62m, StundensatzEuro: 145m, Arbeitsplatz: "3101"),
-            new("0020", "Entgraten", 5m, 0.8m, 58m, "3301"),
-            new("0030", "Kanten", 25m, 1.1m, 95m, "3201"),
-            new("0040", "Schweißen MAG", 10m, 2.4m, 72m, "4101"),
+            new("0010", "Laser TruLaser 3030", RuestzeitMin: 15m, StueckzeitMin: 0.62m, MaschinensatzEuro: 110m, LohnsatzEuro: 35m, Arbeitsplatz: "3101"),
+            new("0020", "Entgraten", 5m, 0.8m, 18m, 40m, Arbeitsplatz: "3301"),
+            new("0030", "Kanten", 25m, 1.1m, 58m, 37m, Arbeitsplatz: "3201"),
+            new("0040", "Schweißen MAG", 10m, 2.4m, 30m, 42m, Arbeitsplatz: "4101"),
+            new("0050", "Pulverbeschichten RAL 7016", 0m, 0m, 0m, Fremd: new Fremdbezug(Abrechnungsbasis.JeStueck, 3.99m, LieferzeitAt: 5)),
         ],
-        SondereinzelkostenFertigungJeLos: 45m,
-        Fremdleistungen: [new("Pulverbeschichten RAL 7016", 3.99m)],
-        Zuschlaege: new(
-            MaterialgemeinkostenProzent: 8m,
-            FremdleistungszuschlagProzent: 10m,
-            VerwaltungsgemeinkostenProzent: 9m,
-            VertriebsgemeinkostenProzent: 6m,
-            GewinnProzent: 12m,
-            SkontoProzent: 2m));
+        Einmalkosten: [new(Einmalkostenart.Programmierung, "Laserprogramm und Abwicklung", 45m, Verrechnung.Umlegen)],
+        Zuschlaege: Standardzuschlaege);
+
+    /// <summary>
+    /// Distanzbuchse Ø20 × 30 aus Automatenstahl, galvanisch verzinkt (Konzept 3.7): Preiseinheit 100, Drehen auf 2101 mit
+    /// übersteuerten Sätzen (Stangenlader, Bedienanteil 0,5, Energie getrennt), Verzinken je kg mit Mindestpreis, Programmierung
+    /// umgelegt, Spannbacken separat. Material: 0,081383 kg × 1,04 Verschnitt × 1,45 €/kg je Stück.
+    /// </summary>
+    public static Kalkulationsauftrag Distanzbuchse(int losgroesse = 500) => new(
+        Bezeichnung: "Distanzbuchse Ø20×30, verzinkt",
+        Losgroesse: losgroesse,
+        MaterialeinzelkostenJeStueck: 0.081383m * 1.04m * 1.45m,
+        MaterialHinweis: "Automatenstahl Rund 20, Abschnitt 33 mm, 0,081383 kg × 1,04 × 1,45 €/kg",
+        Arbeitsgaenge:
+        [
+            new("0010", "Drehen CNC mit Stangenlader", 45m, 0.85m, 52m, 36m, 36m, 0.5m, 2.40m, 0.60m, Arbeitsplatz: "2101", SatzUebersteuert: true),
+            new("0020", "Verzinken galvanisch", 0m, 0m, 0m, Fremd: new Fremdbezug(Abrechnungsbasis.JeKg, 0.95m, 85m, 25m, 5)),
+        ],
+        Einmalkosten:
+        [
+            new(Einmalkostenart.Programmierung, "CNC-Programm", 60m, Verrechnung.Umlegen),
+            new(Einmalkostenart.Werkzeug, "Spannbacken weich", 180m, Verrechnung.Separat),
+        ],
+        Zuschlaege: Standardzuschlaege,
+        Preiseinheit: 100,
+        FertiggewichtKg: 0.052m);
 
     /// <summary>Maschinenparameter des Demo-Arbeitsplatzes 2101 „Drehen CNC“ (wie im Demostamm des Moduls Ressourcen).</summary>
     public static Maschinendaten DrehenCnc { get; } = new(4000, 15m, 3m, "Arbeitsplatz 2101");
@@ -67,11 +94,10 @@ public static class Beispielkalkulation
             MaterialHinweis: "C45 Rund 40 Stange, 125 mm je Teil mit Abstich, 1,23 kg",
             Arbeitsgaenge:
             [
-                new("0010", "Drehen CNC", ergebnis.TrMin, ergebnis.TeMin, 88m, "2101", Detail: detail),
+                new("0010", "Drehen CNC", ergebnis.TrMin, ergebnis.TeMin, 50m, 38m, Arbeitsplatz: "2101", Detail: detail),
             ],
-            SondereinzelkostenFertigungJeLos: 0m,
-            Fremdleistungen: [],
-            Zuschlaege: Konsole().Zuschlaege);
+            Einmalkosten: [],
+            Zuschlaege: Standardzuschlaege);
     }
 
     /// <summary>Bausteinbibliothek des Demomandanten.</summary>

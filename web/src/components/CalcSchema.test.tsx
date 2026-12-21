@@ -53,6 +53,23 @@ describe('CalcSchema', () => {
     expect(cells[3]?.className).toBe('tw-end tw-calc-rate')
     expect(cells[4]?.className).toBe('tw-end tw-calc-amount')
   })
+  it('mit Preiseinheit: Betrag je Staffelmenge und je Preiseinheit; Rundungsdifferenz an der Summe', () => {
+    const neu: SchemaZeile[] = [
+      { zeile: '40', bezeichnung: 'Rüsten', betrag: 92.67, exakt: 92.666_667, jePreiseinheit: 185.333_333, art: 'Position' },
+      { zeile: '60', bezeichnung: 'Fertigungskosten', betrag: 437.33, exakt: 437.333_333, jePreiseinheit: 874.666_667, art: 'Zwischensumme', rundungsdifferenz: -0.01 },
+    ]
+    render(<CalcSchema rows={neu} preiseinheit={100} />)
+    const table = screen.getByRole('table', { name: 'Kalkulationsschema' })
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Zeile', 'Position', 'Basis', 'Satz', 'Betrag', 'je 100 Stk'])
+    const summe = within(screen.getByRole('row', { name: /Fertigungskosten/ })).getAllByRole('cell').map((c) => c.textContent)
+    expect(summe[1]).toBe('FertigungskostenRundungsdifferenz -0,01\u00A0€ zur Summe der Zeilen')
+    expect(summe.slice(4)).toEqual(['437,33\u00A0€', '874,67\u00A0€'])
+  })
+  it('genau: ungerundet mit vier Nachkommastellen, ohne Rundungsdifferenz', () => {
+    render(<CalcSchema rows={[{ zeile: '60', bezeichnung: 'Fertigungskosten', betrag: 437.33, exakt: 437.333_333, jePreiseinheit: 8.746_667, art: 'Zwischensumme', rundungsdifferenz: -0.01 }]} preiseinheit={1} genau />)
+    const cells = within(screen.getByRole('row', { name: /Fertigungskosten/ })).getAllByRole('cell').map((c) => c.textContent)
+    expect(cells).toEqual(['60', 'Fertigungskosten', '', '', '437,3333\u00A0€', '8,7467\u00A0€'])
+  })
   it('eigene Beschriftung', () => {
     render(<CalcSchema rows={[]} caption="Vorkalkulation" />)
     expect(screen.getByRole('table', { name: 'Vorkalkulation' })).toBeTruthy()

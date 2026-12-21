@@ -20,6 +20,10 @@ public static class RessourcenFeldrechte
 /// <param name="AntriebsleistungKw">Maschinenparameter: Antriebsleistung der Hauptspindel in kW.</param>
 /// <param name="WerkzeugwechselS">Maschinenparameter: Span-zu-Span-Zeit je Werkzeugwechsel in s.</param>
 /// <param name="Vorgaben">Zeitvorgaben für die Detailkalkulation (leer = Standard der Kalkulation).</param>
+/// <param name="MaschinenstundensatzEuro">Maschinenstundensatz in €/h; sensibel wie <paramref name="StundensatzEuro"/>.</param>
+/// <param name="LohnstundensatzEuro">Lohnstundensatz in €/h; sensibel wie <paramref name="StundensatzEuro"/>.</param>
+/// <param name="EnergieGetrennt">Schalter „Energie getrennt rechnen“: die Kalkulation rechnet Energie aus <see cref="IEnergieAuskunft"/>
+/// zusätzlich zum Maschinensatz (sonst steckt sie darin; verhindert Doppelzählung, Annahme A1).</param>
 public sealed record ArbeitsplatzInfo(
     string Nummer,
     string Bezeichnung,
@@ -29,7 +33,10 @@ public sealed record ArbeitsplatzInfo(
     int? DrehzahlMax = null,
     decimal? AntriebsleistungKw = null,
     decimal? WerkzeugwechselS = null,
-    Zeitvorgaben? Vorgaben = null);
+    Zeitvorgaben? Vorgaben = null,
+    [property: Feldrecht(RessourcenFeldrechte.SaetzeSehen)] decimal MaschinenstundensatzEuro = 0m,
+    [property: Feldrecht(RessourcenFeldrechte.SaetzeSehen)] decimal LohnstundensatzEuro = 0m,
+    bool EnergieGetrennt = false);
 
 /// <summary>Zeitvorgaben eines Arbeitsplatzes für die Detailkalkulation; jeder Wert darf fehlen.</summary>
 /// <param name="VerteilzeitProzent">Verteilzeitzuschlag zv in %.</param>

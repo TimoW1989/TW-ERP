@@ -91,7 +91,7 @@ public sealed class DetailHostTests(OhneDatenbankFactory factory) : IClassFixtur
         using var antwort = await _client.PostAsJsonAsync(U("/api/kalkulation/berechnen"), Beispielkalkulation.Welle());
 
         Assert.Equal(HttpStatusCode.OK, antwort.StatusCode);
-        // (50 / 50 + 2,53) · 88 / 60 = 5,177 → Fertigungskosten 5,18 €
-        Assert.Equal(5.18m, (await Json(antwort)).GetProperty("fertigungskosten").GetDecimal());
+        // Fertigungskosten je Staffelmenge, ungerundet: (50 + 50 × 2,53) min × (50 + 38) €/h / 60 = 258,8667 €
+        Assert.Equal(258.8667m, Math.Round((await Json(antwort)).GetProperty("fertigungskosten").GetDecimal(), 4));
     }
 }

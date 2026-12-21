@@ -13,6 +13,7 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
   { name: 'Kalkulation anlegen (leer)', open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/kalkulation'); await expect(p.getByRole('heading', { level: 1, name: 'Kalkulation anlegen' })).toBeVisible() } },
   { name: 'Kalkulationen', db: true, open: openKalkulationen },
   { name: 'Kalkulation bearbeiten', db: true, open: async (p, t) => openKalkulationBearbeiten(p, await demoKalkulation(p.request), t) },
+  { name: 'Kalkulation Distanzbuchse (Fremdarbeitsgang, Einmalkosten, PE 100)', db: true, open: async (p, t) => { const l = (await (await p.request.get('/api/kalkulation')).json()) as { nummer: number; bezeichnung: string }[]; await openKalkulationBearbeiten(p, l.find((k) => k.bezeichnung.startsWith('Distanzbuchse'))?.nummer ?? 0, t); await p.getByRole('checkbox', { name: 'genau (ungerundet)' }).check() } },
   { name: 'Detailkalkulation Welle', db: true, open: async (p, t) => { await openKalkulationBearbeiten(p, await demoWelle(p.request), t); const d = await openDetail(p, '0010'); await expect(d.getByRole('group', { name: 'te je Stück' })).not.toContainText('–') } },
   { name: 'Schnittwerte', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/schnittwerte'); await expect(p.getByRole('row', { name: /Schruppen/ }).first()).toBeVisible() } },
   { name: 'Arbeitsplätze', db: true, open: openArbeitsplaetze },

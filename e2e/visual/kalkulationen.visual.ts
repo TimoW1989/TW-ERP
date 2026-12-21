@@ -1,7 +1,8 @@
-import { demoKalkulation, demoWelle, expect, mitDatenbank, OHNE_DB, openKalkulationBearbeiten, openDetail, openKalkulationen, test } from '../fixtures'
+import { demoKalkulation, demoWelle, expect, KA, mitDatenbank, OHNE_DB, openKalkulationBearbeiten, openDetail, openKalkulationen, test } from '../fixtures'
 
 // Visuelle Regression: Kalkulationsliste (KA03) und Demo-Kalkulation bearbeiten (KA02) in Hell und Dunkel (1707×960).
-// Vorher Demomandant zurücksetzen: danach gibt es genau die Demo-Kalkulationen Konsole und Welle. Änderungsdaten werden maskiert.
+// Vorher Demomandant zurücksetzen: danach gibt es genau die Demo-Kalkulationen Konsole, Welle und Distanzbuchse (alle Regelwerk 2).
+// Änderungsdaten werden maskiert.
 test.beforeAll(async ({ request }) => {
   if (await mitDatenbank(request)) expect((await request.post('/api/system/demo/zuruecksetzen')).status()).toBe(200)
 })
@@ -21,6 +22,16 @@ for (const theme of ['light', 'dark'] as const) {
     await page.waitForLoadState('networkidle')
     await page.evaluate(() => document.fonts.ready)
     await expect(page).toHaveScreenshot(`kalkulation-bearbeiten-${theme}.png`, { mask: [page.locator('.tw-objhead-sub')] })
+  })
+  test(`Kalkulation Distanzbuchse ${theme}`, async ({ page, request }) => {
+    test.skip(!(await mitDatenbank(request)), OHNE_DB)
+    const liste = (await (await request.get(KA)).json()) as { nummer: number; bezeichnung: string }[]
+    await openKalkulationBearbeiten(page, liste.find((k) => k.bezeichnung.startsWith('Distanzbuchse'))?.nummer ?? 0, theme)
+    await expect(page.getByRole('table', { name: 'Einmalkosten separat ausgewiesen' })).toBeVisible()
+    await expect(page.getByRole('table', { name: 'Staffelpreise' }).getByRole('row')).toHaveCount(6)
+    await page.waitForLoadState('networkidle')
+    await page.evaluate(() => document.fonts.ready)
+    await expect(page).toHaveScreenshot(`kalkulation-distanzbuchse-${theme}.png`, { mask: [page.locator('.tw-objhead-sub')] })
   })
   test(`Detailkalkulation ${theme}`, async ({ page, request }) => {
     test.skip(!(await mitDatenbank(request)), OHNE_DB)

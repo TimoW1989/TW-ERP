@@ -37,6 +37,11 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("arbeitsplatz");
 
+                    b.Property<decimal>("Bedienanteil")
+                        .HasPrecision(8, 4)
+                        .HasColumnType("numeric(8,4)")
+                        .HasColumnName("bedienanteil");
+
                     b.Property<string>("Bezeichnung")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -47,9 +52,58 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("detail");
 
+                    b.Property<decimal>("EnergieBereitschaftEuro")
+                        .HasPrecision(14, 4)
+                        .HasColumnType("numeric(14,4)")
+                        .HasColumnName("energie_bereitschaft_euro");
+
+                    b.Property<decimal>("EnergieBetriebEuro")
+                        .HasPrecision(14, 4)
+                        .HasColumnType("numeric(14,4)")
+                        .HasColumnName("energie_betrieb_euro");
+
+                    b.Property<string>("FremdBasis")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("fremd_basis");
+
+                    b.Property<string>("FremdLieferant")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("fremd_lieferant");
+
+                    b.Property<int?>("FremdLieferzeitAt")
+                        .HasColumnType("integer")
+                        .HasColumnName("fremd_lieferzeit_at");
+
+                    b.Property<decimal>("FremdMindestpreisEuro")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("fremd_mindestpreis_euro");
+
+                    b.Property<decimal>("FremdPreisEuro")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("fremd_preis_euro");
+
+                    b.Property<decimal>("FremdTransportEuro")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("fremd_transport_euro");
+
                     b.Property<Guid>("KalkulationId")
                         .HasColumnType("uuid")
                         .HasColumnName("kalkulation_id");
+
+                    b.Property<decimal>("LohnsatzEuro")
+                        .HasPrecision(14, 4)
+                        .HasColumnType("numeric(14,4)")
+                        .HasColumnName("lohnsatz_euro");
+
+                    b.Property<decimal>("MaschinensatzEuro")
+                        .HasPrecision(14, 4)
+                        .HasColumnType("numeric(14,4)")
+                        .HasColumnName("maschinensatz_euro");
 
                     b.Property<string>("Nummer")
                         .IsRequired()
@@ -61,6 +115,11 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("position");
 
+                    b.Property<decimal?>("RuestlohnsatzEuro")
+                        .HasPrecision(14, 4)
+                        .HasColumnType("numeric(14,4)")
+                        .HasColumnName("ruestlohnsatz_euro");
+
                     b.Property<decimal>("RuestzeitMin")
                         .HasPrecision(14, 4)
                         .HasColumnType("numeric(14,4)")
@@ -70,15 +129,19 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("satz_uebersteuert");
 
+                    b.Property<bool>("SatzUngeteilt")
+                        .HasColumnType("boolean")
+                        .HasColumnName("satz_ungeteilt");
+
                     b.Property<decimal>("StueckzeitMin")
                         .HasPrecision(14, 4)
                         .HasColumnType("numeric(14,4)")
                         .HasColumnName("stueckzeit_min");
 
-                    b.Property<decimal>("StundensatzEuro")
-                        .HasPrecision(14, 4)
-                        .HasColumnType("numeric(14,4)")
-                        .HasColumnName("stundensatz_euro");
+                    b.Property<decimal>("VerbrauchJeStueckEuro")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("verbrauch_je_stueck_euro");
 
                     b.Property<bool>("ZeitenUebersteuert")
                         .HasColumnType("boolean")
@@ -140,7 +203,7 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                     b.ToTable("bausteinvorlage", "kalkulation");
                 });
 
-            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.FremdleistungEintrag", b =>
+            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.EinmalkostenEintrag", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -149,11 +212,41 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<int?>("Amortisationsmenge")
+                        .HasColumnType("integer")
+                        .HasColumnName("amortisationsmenge");
+
+                    b.Property<string>("Art")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("art");
+
+                    b.Property<decimal>("BetragEuro")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("betrag_euro");
+
+                    b.Property<string>("Betriebsmittel")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("betriebsmittel");
+
                     b.Property<string>("Bezeichnung")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("bezeichnung");
+
+                    b.Property<string>("Eigentum")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("eigentum");
+
+                    b.Property<bool>("JeLos")
+                        .HasColumnType("boolean")
+                        .HasColumnName("je_los");
 
                     b.Property<Guid>("KalkulationId")
                         .HasColumnType("uuid")
@@ -163,19 +256,20 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("position");
 
-                    b.Property<decimal>("PreisJeStueck")
-                        .HasPrecision(14, 4)
-                        .HasColumnType("numeric(14,4)")
-                        .HasColumnName("preis_je_stueck");
+                    b.Property<string>("Verrechnung")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("verrechnung");
 
                     b.HasKey("Id")
-                        .HasName("pk_fremdleistung");
+                        .HasName("pk_einmalkosten");
 
                     b.HasIndex("KalkulationId", "Position")
                         .IsUnique()
-                        .HasDatabaseName("ix_fremdleistung_kalkulation_id_position");
+                        .HasDatabaseName("ix_einmalkosten_kalkulation_id_position");
 
-                    b.ToTable("fremdleistung", "kalkulation");
+                    b.ToTable("einmalkosten", "kalkulation");
                 });
 
             modelBuilder.Entity("TwErp.Kalkulation.Persistenz.KalkulationEintrag", b =>
@@ -185,15 +279,29 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<decimal>("AusschussProzent")
+                        .HasPrecision(7, 4)
+                        .HasColumnType("numeric(7,4)")
+                        .HasColumnName("ausschuss_prozent");
+
                     b.Property<string>("Bezeichnung")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("bezeichnung");
 
+                    b.Property<int>("Einstellteile")
+                        .HasColumnType("integer")
+                        .HasColumnName("einstellteile");
+
                     b.Property<DateTimeOffset>("ErstelltAm")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("erstellt_am");
+
+                    b.Property<decimal?>("FertiggewichtKg")
+                        .HasPrecision(14, 6)
+                        .HasColumnType("numeric(14,6)")
+                        .HasColumnName("fertiggewicht_kg");
 
                     b.Property<DateTimeOffset>("GeaendertAm")
                         .HasColumnType("timestamp with time zone")
@@ -213,10 +321,22 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("nummer");
 
-                    b.Property<decimal>("SondereinzelkostenFertigungJeLos")
-                        .HasPrecision(14, 4)
-                        .HasColumnType("numeric(14,4)")
-                        .HasColumnName("sondereinzelkosten_fertigung_je_los");
+                    b.Property<decimal?>("OberflaecheM2")
+                        .HasPrecision(14, 6)
+                        .HasColumnType("numeric(14,6)")
+                        .HasColumnName("oberflaeche_m2");
+
+                    b.Property<int>("Preiseinheit")
+                        .HasColumnType("integer")
+                        .HasColumnName("preiseinheit");
+
+                    b.Property<int>("Regelwerk")
+                        .HasColumnType("integer")
+                        .HasColumnName("regelwerk");
+
+                    b.Property<string>("Schnappschuss")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("schnappschuss");
 
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
@@ -502,14 +622,14 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasConstraintName("fk_arbeitsgang_kalkulation_kalkulation_id");
                 });
 
-            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.FremdleistungEintrag", b =>
+            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.EinmalkostenEintrag", b =>
                 {
                     b.HasOne("TwErp.Kalkulation.Persistenz.KalkulationEintrag", null)
-                        .WithMany("Fremdleistungen")
+                        .WithMany("Einmalkosten")
                         .HasForeignKey("KalkulationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_fremdleistung_kalkulation_kalkulation_id");
+                        .HasConstraintName("fk_einmalkosten_kalkulation_kalkulation_id");
                 });
 
             modelBuilder.Entity("TwErp.Kalkulation.Persistenz.KalkulationEintrag", b =>
@@ -539,6 +659,9 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                     b.OwnsOne("TwErp.Kalkulation.Persistenz.ZuschlagsDaten", "Zuschlaege", b1 =>
                         {
                             b1.Property<Guid>("KalkulationEintragId");
+
+                            b1.Property<decimal>("EinmalkostenSeparatProzent")
+                                .HasJsonPropertyName("einmalkosten_separat_prozent");
 
                             b1.Property<decimal>("FremdleistungszuschlagProzent")
                                 .HasJsonPropertyName("fremdleistungszuschlag_prozent");
@@ -581,7 +704,7 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                 {
                     b.Navigation("Arbeitsgaenge");
 
-                    b.Navigation("Fremdleistungen");
+                    b.Navigation("Einmalkosten");
                 });
 #pragma warning restore 612, 618
         }

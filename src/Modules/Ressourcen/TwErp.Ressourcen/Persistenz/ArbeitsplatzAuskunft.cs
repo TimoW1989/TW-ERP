@@ -24,5 +24,6 @@ internal sealed class ArbeitsplatzAuskunft(RessourcenDbContext db) : IArbeitspla
         from a in plaetze.AsNoTracking()
         join g in db.Gruppen on a.GruppeId equals g.Id
         select new ArbeitsplatzInfo(a.Nummer, a.Bezeichnung, g.Nummer, a.MaschinenstundensatzEuro + a.LohnstundensatzEuro, a.Gesperrt, a.DrehzahlMax, a.AntriebsleistungKw, a.WerkzeugwechselS,
-            new Zeitvorgaben(a.VerteilzeitProzent, a.GrundruestzeitMin, a.RuestzeitJeWerkzeugMin, a.WerkstueckwechselS, a.NebenzeitJeSchnittS, a.Kalibrierfaktor));
+            new Zeitvorgaben(a.VerteilzeitProzent, a.GrundruestzeitMin, a.RuestzeitJeWerkzeugMin, a.WerkstueckwechselS, a.NebenzeitJeSchnittS, a.Kalibrierfaktor),
+            a.MaschinenstundensatzEuro, a.LohnstundensatzEuro, a.EnergieGetrennt);
 }

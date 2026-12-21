@@ -168,7 +168,7 @@ public sealed partial class SicherheitHostTests(OhneDatenbankFactory factory) : 
         using var antwort = await client.GetAsync(new Uri("/api/kalkulation/beispiel", UriKind.Relative));
         Assert.Equal(HttpStatusCode.OK, antwort.StatusCode);
         var json = await antwort.Content.ReadAsStringAsync();
-        Assert.Contains("\"verkaufspreisJeStueck\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"preisJePreiseinheit\"", json, StringComparison.Ordinal);
         foreach (var feld in new[] { "\"schema\"", "\"selbstkosten\"", "\"herstellkosten\"", "\"kostenJeStueck\"" })
         {
             Assert.Equal(sieht, json.Contains(feld, StringComparison.Ordinal));

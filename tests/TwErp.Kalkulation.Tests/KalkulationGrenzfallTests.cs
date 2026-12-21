@@ -4,255 +4,315 @@ using TwErp.Kalkulation.Domain;
 namespace TwErp.Kalkulation.Tests;
 
 /// <summary>
-/// Grenzfälle aus Sicht des Kalkulators: Werte, die in der Praxis vorkommen und
-/// trotzdem selten durchgerechnet werden (beigestelltes Material, reine Rüstarbeitsgänge,
-/// Zuschlagssatz 0 %, sehr große Lose, Rundung genau auf den halben Cent).
+/// Grenzfälle aus Sicht des Kalkulators: beigestelltes Material, reine Rüstarbeitsgänge, Zuschläge 0 %, Fremdleistung je
+/// kg/m²/pauschal mit und ohne Mindestpreis, Bedienanteil, mehrere Lose, Einmalkosten, sehr große Mengen, Preiseinheit.
 /// </summary>
 public class KalkulationGrenzfallTests
 {
     private static readonly Zuschlagssaetze OhneZuschlaege = new(0m, 0m, 0m, 0m, 0m, 0m);
 
-    private static readonly string[] Zuschlagszeilen = ["20", "70", "90", "100", "120", "130"];
+    /// <summary>Teil ohne Material, Arbeitsgänge und Einmalkosten.</summary>
+    private static Kalkulationsauftrag Leer(int losgroesse = 1) => new("Teil", losgroesse, 0m, null, [], [], OhneZuschlaege);
 
-    /// <summary>Teil ohne Material, Arbeitsgänge, Sonderkosten und Fremdleistungen.</summary>
-    private static Kalkulationsauftrag Leer(int losgroesse = 1) =>
-        new("Teil", losgroesse, 0m, null, [], 0m, [], OhneZuschlaege);
+    private static Arbeitsgang Fremd(Abrechnungsbasis basis, decimal preis, decimal mindest = 0m, decimal transport = 0m) =>
+        new("0090", "Fremd", 0m, 0m, 0m, Fremd: new Fremdbezug(basis, preis, mindest, transport));
 
     private static Schemazeile Zeile(Kalkulationsergebnis e, string zeile) => e.Schema.Single(s => s.Zeile == zeile);
 
-    // ---------- Zulässige Nullwerte ----------
+    // ---------- Nullwerte ----------
 
     [Fact]
     public void Beigestelltes_Material_mit_MEK_null_ist_zulaessig()
     {
-        var e = Zuschlagskalkulation.Berechne(Beispielkalkulation.Konsole() with { MaterialeinzelkostenJeStueck = 0m });
+        var e = Rechenkern.Berechne(Beispielkalkulation.Konsole() with { MaterialeinzelkostenJeStueck = 0m });
 
         Assert.Equal(0m, Zeile(e, "10").Betrag);
-        Assert.Equal(0m, Zeile(e, "20").Betrag);
         Assert.Equal(0m, e.Materialkosten);
-    }
-
-    [Fact]
-    public void Ohne_Sondereinzelkosten_ist_Zeile_50_null()
-    {
-        var e = Zuschlagskalkulation.Berechne(Beispielkalkulation.Konsole() with { SondereinzelkostenFertigungJeLos = 0m });
-
-        Assert.Equal(0m, Zeile(e, "50").Betrag);
-        Assert.Equal("0,00\u00a0€ je Los / 50 Stk", Zeile(e, "50").Rechenweg);
-    }
-
-    [Fact]
-    public void Ohne_Ruestzeit_haengen_Arbeitsgangkosten_nicht_von_der_Losgroesse_ab()
-    {
-        var auftrag = Leer() with { Arbeitsgaenge = [new Arbeitsgang("0010", "Sägen", 0m, 1.5m, 60m)] };
-
-        var einzeln = Zuschlagskalkulation.Berechne(auftrag);
-        var serie = Zuschlagskalkulation.Berechne(auftrag with { Losgroesse = 1_000 });
-
-        // 1,5 min × 60 €/h / 60 = 1,50 € unabhängig vom Los
-        Assert.Equal(1.50m, einzeln.Fertigungskosten);
-        Assert.Equal(1.50m, serie.Fertigungskosten);
-    }
-
-    [Fact]
-    public void Reiner_Ruestarbeitsgang_ohne_Stueckzeit_verteilt_sich_auf_das_Los()
-    {
-        var auftrag = Leer(10) with { Arbeitsgaenge = [new Arbeitsgang("0005", "Programmierung", 30m, 0m, 80m)] };
-
-        var ag = Zuschlagskalkulation.Berechne(auftrag).Arbeitsgaenge.Single();
-
-        // 30 min / 10 Stk = 3 min × 80 €/h / 60 = 4,00 €
-        Assert.Equal(3m, ag.ZeitJeStueckMin);
-        Assert.Equal(4.00m, ag.KostenJeStueck);
-    }
-
-    [Fact]
-    public void Arbeitsgang_ohne_Stundensatz_ist_zulaessig_und_kostet_nichts()
-    {
-        var auftrag = Leer() with { Arbeitsgaenge = [new Arbeitsgang("0090", "Sichtprüfung durch Kunde", 5m, 1m, 0m)] };
-
-        var e = Zuschlagskalkulation.Berechne(auftrag);
-
-        Assert.Equal(6m, e.Arbeitsgaenge.Single().ZeitJeStueckMin);
-        Assert.Equal(0m, e.Fertigungskosten);
-    }
-
-    [Fact]
-    public void Fremdleistung_zum_Preis_null_ist_zulaessig()
-    {
-        var auftrag = Leer() with { Fremdleistungen = [new Fremdleistung("Verzinken, vom Kunden beigestellt", 0m)] };
-
-        var e = Zuschlagskalkulation.Berechne(auftrag);
-
-        Assert.Equal(0m, Zeile(e, "60").Betrag);
-        Assert.Equal("Verzinken, vom Kunden beigestellt", Zeile(e, "60").Rechenweg);
-    }
-
-    [Fact]
-    public void Fremdleistung_ohne_Zuschlag_geht_zum_Einkaufspreis_in_die_Herstellkosten()
-    {
-        var konsole = Beispielkalkulation.Konsole();
-        var e = Zuschlagskalkulation.Berechne(konsole with { Zuschlaege = konsole.Zuschlaege with { FremdleistungszuschlagProzent = 0m } });
-
-        Assert.Equal(3.99m, Zeile(e, "60").Betrag);
-        Assert.Equal(0m, Zeile(e, "70").Betrag);
-        Assert.Equal(19.05m - 0.40m, e.Herstellkosten);
     }
 
     [Fact]
     public void Ohne_Zuschlaege_ist_Verkaufspreis_gleich_Herstellkosten()
     {
-        var konsole = Beispielkalkulation.Konsole();
-        var e = Zuschlagskalkulation.Berechne(konsole with { Zuschlaege = OhneZuschlaege });
+        var e = Rechenkern.Berechne(Beispielkalkulation.Konsole() with { Zuschlaege = OhneZuschlaege });
 
-        Assert.All(Zuschlagszeilen, z => Assert.Equal(0m, Zeile(e, z).Betrag));
-        Assert.Equal(e.Herstellkosten, e.Selbstkosten);
-        Assert.Equal(e.Herstellkosten, e.VerkaufspreisJeStueck);
+        Assert.Equal(e.Herstellkosten, e.VerkaufspreisExakt);
     }
 
     [Fact]
-    public void Ohne_Skonto_ist_Verkaufspreis_gleich_Barverkaufspreis()
+    public void Skonto_wird_im_Hundert_aufgeschlagen()
     {
-        var konsole = Beispielkalkulation.Konsole();
-        var e = Zuschlagskalkulation.Berechne(konsole with { Zuschlaege = konsole.Zuschlaege with { SkontoProzent = 0m } });
+        var e = Rechenkern.Berechne(Leer() with { MaterialeinzelkostenJeStueck = 98m, Zuschlaege = OhneZuschlaege with { SkontoProzent = 2m } });
 
-        Assert.Equal(0m, Zeile(e, "130").Betrag);
-        Assert.Equal(21.90m + 2.63m, e.VerkaufspreisJeStueck);
-    }
-
-    // ---------- Skonto im Hundert und Rundung ----------
-
-    [Fact]
-    public void Skonto_wird_im_Hundert_aufgeschlagen_nicht_vom_Hundert()
-    {
-        // Barverkaufspreis 98,00 €, 2 % Skonto im Hundert: 98 / 0,98 = 100,00 € (vom Hundert wären es 99,96 €)
-        var auftrag = Leer() with
-        {
-            MaterialeinzelkostenJeStueck = 98m,
-            Zuschlaege = OhneZuschlaege with { SkontoProzent = 2m },
-        };
-
-        var e = Zuschlagskalkulation.Berechne(auftrag);
-
-        Assert.Equal(2.00m, Zeile(e, "130").Betrag);
-        Assert.Equal(100.00m, e.VerkaufspreisJeStueck);
+        Assert.Equal(2m, Zeile(e, "130").Exakt);
+        Assert.Equal(100.00m, e.PreisJePreiseinheit);
     }
 
     [Fact]
-    public void Zuschlag_genau_auf_halben_Cent_wird_aufgerundet()
+    public void Reiner_Ruestarbeitsgang_verteilt_sich_auf_das_Los()
     {
-        // 10,25 € × 10 % = 1,025 € -> 1,03 € (kaufmännisch, nicht 1,02 € wie bei Bankrundung)
-        var auftrag = Leer() with
-        {
-            MaterialeinzelkostenJeStueck = 10.25m,
-            Zuschlaege = OhneZuschlaege with { MaterialgemeinkostenProzent = 10m },
-        };
+        var e = Rechenkern.Berechne(Leer(10) with { Arbeitsgaenge = [new Arbeitsgang("0005", "Programmierung", 30m, 0m, 80m)] });
+        var ag = e.Arbeitsgaenge.Single();
 
-        var e = Zuschlagskalkulation.Berechne(auftrag);
-
-        Assert.Equal(1.03m, Zeile(e, "20").Betrag);
-        Assert.Equal(11.28m, e.Materialkosten);
+        Assert.Equal(40m, ag.KostenJeLos);
+        Assert.Equal(4m, ag.KostenJeStueck);
+        Assert.Equal(3m, ag.ZeitJeStueckMin);
     }
 
     [Fact]
-    public void Kleinstbetraege_der_Arbeitsgaenge_gehen_in_den_Fertigungskosten_nicht_verloren()
+    public void Kleinstbetraege_gehen_ohne_Zwischenrundung_nicht_verloren()
     {
-        // je Arbeitsgang 0,004 € -> gerundet 0,00 €, zusammen aber 0,012 € -> 0,01 €
         var ag = new Arbeitsgang("0010", "Etikettieren", 0m, 0.004m, 60m);
-        var auftrag = Leer() with { Arbeitsgaenge = [ag, ag with { Nummer = "0020" }, ag with { Nummer = "0030" }] };
+        var e = Rechenkern.Berechne(Leer() with { Arbeitsgaenge = [ag, ag with { Nummer = "0020" }, ag with { Nummer = "0030" }] });
 
-        var e = Zuschlagskalkulation.Berechne(auftrag);
-
-        Assert.All(e.Arbeitsgaenge, a => Assert.Equal(0m, a.KostenJeStueck));
-        Assert.Equal(0.01m, e.Fertigungskosten);
+        Assert.Equal(0.012m, e.Fertigungskosten);
+        Assert.Equal(0.01m, e.PreisJePreiseinheit);
     }
 
-    // ---------- Losgrößen ----------
-
-    [Fact]
-    public void Losgroesse_eins_traegt_die_vollen_Sondereinzelkosten()
-    {
-        var e = Zuschlagskalkulation.Berechne(Beispielkalkulation.Konsole(1));
-
-        Assert.Equal(45.00m, Zeile(e, "50").Betrag);
-        Assert.Equal("45,00\u00a0€ je Los / 1 Stk", Zeile(e, "50").Rechenweg);
-    }
-
-    [Fact]
-    public void Sehr_grosses_Los_zeigt_Tausenderpunkte_im_Rechenweg_und_Sonderkosten_unter_einem_Cent()
-    {
-        var e = Zuschlagskalkulation.Berechne(Beispielkalkulation.Konsole(1_000_000) with { SondereinzelkostenFertigungJeLos = 1_200m });
-
-        // 1.200 € / 1.000.000 Stk = 0,0012 € -> 0,00 €
-        Assert.Equal(0m, Zeile(e, "50").Betrag);
-        Assert.Equal("1.200,00\u00a0€ je Los / 1.000.000 Stk", Zeile(e, "50").Rechenweg);
-        Assert.Equal(1_000_000 * e.VerkaufspreisJeStueck, e.VerkaufspreisJeLos);
-    }
-
-    // ---------- Rechenweg-Texte ----------
+    // ---------- Lohn, Bedienanteil, Energie ----------
 
     [Theory]
-    [InlineData(0, "Summe (tr / n + te) × Stundensatz, 0 Arbeitsgänge")]
-    [InlineData(1, "Summe (tr / n + te) × Stundensatz, 1 Arbeitsgang")]
-    [InlineData(2, "Summe (tr / n + te) × Stundensatz, 2 Arbeitsgänge")]
-    public void Rechenweg_Fertigung_nennt_Anzahl_der_Arbeitsgaenge(int anzahl, string erwartet)
+    [InlineData(0, 60)]     // mannlos: nur Maschine
+    [InlineData(0.5, 80)]   // Mehrmaschinenbedienung
+    [InlineData(1, 100)]
+    public void Bedienanteil_wirkt_nur_auf_den_Lohn_der_Laufzeit(double b, double laufenJeStunde)
     {
-        var ags = Enumerable.Range(1, anzahl).Select(i => new Arbeitsgang($"00{i}0", $"AG {i}", 1m, 1m, 60m)).ToList();
+        var ag = new Arbeitsgang("0010", "Drehen", 60m, 60m, 60m, 40m, Bedienanteil: (decimal)b);
+        var e = Rechenkern.Berechne(Leer() with { Arbeitsgaenge = [ag] }).Arbeitsgaenge.Single();
 
-        var e = Zuschlagskalkulation.Berechne(Leer() with { Arbeitsgaenge = ags });
-
-        Assert.Equal(erwartet, Zeile(e, "40").Rechenweg);
+        Assert.Equal((decimal)laufenJeStunde, e.Laufkosten);
+        Assert.Equal(100m, e.Ruestkosten);   // Rüsten immer mit vollem Rüstlohn
     }
 
     [Fact]
-    public void Rechenweg_Fremdleistung_zaehlt_alle_Fremdleistungen_auf()
+    public void Ruestlohn_und_Energie_getrennt_fuer_Ruesten_und_Laufen()
     {
-        var auftrag = Leer() with
+        var ag = new Arbeitsgang("0010", "Drehen", 60m, 60m, 50m, 30m, RuestlohnsatzEuro: 40m, EnergieBetriebEuro: 5m, EnergieBereitschaftEuro: 1m);
+        var e = Rechenkern.Berechne(Leer() with { Arbeitsgaenge = [ag] }).Arbeitsgaenge.Single();
+
+        Assert.Equal(91m, e.Ruestkosten);   // 50 + 1 + 40
+        Assert.Equal(85m, e.Laufkosten);    // 50 + 5 + 30
+    }
+
+    [Fact]
+    public void Verbrauchsmaterial_je_Stueck_hat_eine_eigene_Zeile()
+    {
+        var ag = new Arbeitsgang("0010", "Schweißen", 0m, 0m, 0m, VerbrauchJeStueckEuro: 0.35m);
+        var e = Rechenkern.Berechne(Leer(20) with { Arbeitsgaenge = [ag] });
+
+        Assert.Equal(7m, Zeile(e, "42").Exakt);
+    }
+
+    // ---------- Mengengerüst ----------
+
+    [Fact]
+    public void Einstellteile_und_Ausschuss_erhoehen_die_Fertigungsmenge()
+    {
+        var auftrag = Leer(100) with { MaterialeinzelkostenJeStueck = 1m, Einstellteile = 2, AusschussProzent = 1.5m };
+        var e = Rechenkern.Berechne(auftrag);
+
+        Assert.Equal(104, e.Mengen.Fertigungsmenge);   // 100 + 2 + ⌈1,5⌉
+        Assert.Equal(104m, Zeile(e, "10").Exakt);
+    }
+
+    [Fact]
+    public void Zwei_Lose_ruesten_zweimal_und_tragen_Einmalkosten_je_Los_doppelt()
+    {
+        var auftrag = Leer(100) with
         {
-            Fremdleistungen = [new Fremdleistung("Verzinken", 1.20m), new Fremdleistung("Pulverbeschichten RAL 7016", 3.99m)],
+            Arbeitsgaenge = [new Arbeitsgang("0010", "Drehen", 60m, 0m, 60m)],
+            Einmalkosten = [new Einmalkosten(Einmalkostenart.Sonstiges, "je Los", 10m, Verrechnung.Umlegen, JeLos: true)],
         };
+        var e = Rechenkern.Berechne(auftrag, 100, 60);
 
-        var e = Zuschlagskalkulation.Berechne(auftrag);
+        Assert.Equal(2, e.Mengen.Lose);
+        Assert.Equal(120m, e.Arbeitsgaenge.Single().Ruestkosten);
+        Assert.Equal(20m, Zeile(e, "50").Exakt);
+        Assert.Equal([60, 40], Rechenkern.Lose(100, 60));
+    }
 
-        Assert.Equal(5.19m, Zeile(e, "60").Betrag);
-        Assert.Equal("Verzinken, Pulverbeschichten RAL 7016", Zeile(e, "60").Rechenweg);
+    // ---------- Fremdleistung ----------
+
+    [Theory]
+    [InlineData(Abrechnungsbasis.JeStueck, 0.20, 0, 10, 20.00)]      // 100 Stk × 0,20
+    [InlineData(Abrechnungsbasis.JeKg, 1.00, 0, 10, 5.00)]           // 100 × 0,05 kg × 1,00
+    [InlineData(Abrechnungsbasis.JeM2, 10.00, 0, 10, 2.00)]          // 100 × 0,002 m² × 10,00
+    [InlineData(Abrechnungsbasis.Pauschal, 30.00, 0, 10, 30.00)]
+    [InlineData(Abrechnungsbasis.JeKg, 1.00, 25, 10, 25.00)]         // Mindestpreis greift
+    public void Fremdleistung_nach_Basis_mit_Mindestpreis_und_Transport(Abrechnungsbasis basis, double preis, double mindest, double transport, double wert)
+    {
+        var auftrag = Leer(100) with { FertiggewichtKg = 0.05m, OberflaecheM2 = 0.002m, Arbeitsgaenge = [Fremd(basis, (decimal)preis, (decimal)mindest, (decimal)transport)] };
+        var e = Rechenkern.Berechne(auftrag);
+
+        Assert.Equal((decimal)wert + (decimal)transport, Zeile(e, "60").Exakt);
+        Assert.Equal(mindest > 0, e.Arbeitsgaenge.Single().MindestpreisGreift);
     }
 
     [Fact]
-    public void Ohne_Fremdleistung_hat_Zeile_60_keinen_Rechenweg()
+    public void Fremdleistung_je_kg_ohne_Fertiggewicht_wird_abgelehnt()
     {
-        var e = Zuschlagskalkulation.Berechne(Leer());
+        var ex = Assert.Throws<ArgumentException>(() => Rechenkern.Berechne(Leer() with { Arbeitsgaenge = [Fremd(Abrechnungsbasis.JeKg, 1m)] }));
 
-        Assert.Null(Zeile(e, "60").Rechenweg);
+        Assert.StartsWith("Arbeitsgang 0090: Abrechnung je kg braucht das Fertiggewicht", ex.Message, StringComparison.Ordinal);
+    }
+
+    // ---------- Einmalkosten ----------
+
+    [Fact]
+    public void Separate_Einmalkosten_aendern_den_Stueckpreis_nicht()
+    {
+        var ohne = Rechenkern.Berechne(Beispielkalkulation.Distanzbuchse() with { Einmalkosten = [] });
+        var mit = Rechenkern.Berechne(Beispielkalkulation.Distanzbuchse() with
+        {
+            Einmalkosten = [new Einmalkosten(Einmalkostenart.Werkzeug, "Spannbacken", 180m, Verrechnung.Separat)],
+        });
+
+        Assert.Equal(ohne.VerkaufspreisExakt, mit.VerkaufspreisExakt);
+        Assert.Equal(198m, mit.EinmalkostenSeparatSumme);
     }
 
     [Fact]
-    public void Rechenweg_Material_uebernimmt_den_Materialhinweis()
+    public void Amortisation_verteilt_auf_die_Amortisationsmenge()
     {
-        var e = Zuschlagskalkulation.Berechne(Beispielkalkulation.Konsole());
+        var auftrag = Leer(250) with { Einmalkosten = [new Einmalkosten(Einmalkostenart.Vorrichtung, "Vorrichtung", 1000m, Verrechnung.Amortisation, 1000)] };
+        var e = Rechenkern.Berechne(auftrag);
 
-        Assert.Equal("S235JR 3 mm, 0,59 kg inkl. Verschnitt", Zeile(e, "10").Rechenweg);
+        Assert.Equal(250m, Zeile(e, "50").Exakt);
+        Assert.Contains(e.Hinweise, h => h.Contains("anteilig umgelegt", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Amortisation_ohne_Menge_wird_abgelehnt()
+    {
+        var auftrag = Leer() with { Einmalkosten = [new Einmalkosten(Einmalkostenart.Vorrichtung, "V", 10m, Verrechnung.Amortisation)] };
+
+        Assert.Throws<ArgumentException>(() => Rechenkern.Berechne(auftrag));
+    }
+
+    [Theory]
+    [InlineData(Einmalkostenart.Werkzeug, Verrechnung.Separat)]
+    [InlineData(Einmalkostenart.Vorrichtung, Verrechnung.Separat)]
+    [InlineData(Einmalkostenart.Programmierung, Verrechnung.Umlegen)]
+    [InlineData(Einmalkostenart.Erstmuster, Verrechnung.Umlegen)]
+    public void Vorgabe_der_Verrechnung_je_Art(Einmalkostenart art, Verrechnung erwartet)
+    {
+        Assert.Equal(erwartet, Einmalkostenvorgaben.Fuer(art));
+    }
+
+    // ---------- Preiseinheit und Rundung ----------
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(10)]
+    [InlineData(100)]
+    [InlineData(1000)]
+    public void Preiseinheit_aendert_den_exakten_Verkaufspreis_nicht(int pe)
+    {
+        var basis = Rechenkern.Berechne(Beispielkalkulation.Distanzbuchse());
+        var e = Rechenkern.Berechne(Beispielkalkulation.Distanzbuchse() with { Preiseinheit = pe });
+
+        Assert.Equal(basis.VerkaufspreisExakt, e.VerkaufspreisExakt);
+        Assert.Equal(Rechenkern.Cent(e.VerkaufspreisExakt * pe / 500m), e.PreisJePreiseinheit);
+    }
+
+    [Theory]
+    [InlineData(7)]
+    [InlineData(0)]
+    public void Unzulaessige_Preiseinheit_wird_abgelehnt(int pe)
+    {
+        var ex = Assert.Throws<ArgumentException>(() => Rechenkern.Berechne(Beispielkalkulation.Konsole() with { Preiseinheit = pe }));
+
+        Assert.StartsWith("Die Preiseinheit muss 1, 10, 100 oder 1.000 Stück sein.", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0.50, 100)]
+    [InlineData(0.05, 1000)]
+    [InlineData(1.50, null)]
+    public void Kleine_Stueckpreise_schlagen_eine_groessere_Preiseinheit_vor(double materialJeStueck, int? vorschlag)
+    {
+        var e = Rechenkern.Berechne(Leer(1000) with { MaterialeinzelkostenJeStueck = (decimal)materialJeStueck });
+
+        Assert.Equal(vorschlag, e.PreiseinheitVorschlag);
+    }
+
+    [Fact]
+    public void Vorschlag_nur_zu_groesserer_Preiseinheit()
+    {
+        var e = Rechenkern.Berechne(Leer(1000) with { MaterialeinzelkostenJeStueck = 0.5m, Preiseinheit = 1000 });
+
+        Assert.Null(e.PreiseinheitVorschlag);
+    }
+
+    [Theory]
+    [InlineData(0.005, 0.01)]
+    [InlineData(0.004, 0.00)]
+    [InlineData(2.345, 2.35)]
+    public void Rundung_ist_kaufmaennisch(double betrag, double erwartet)
+    {
+        Assert.Equal((decimal)erwartet, Rechenkern.Cent((decimal)betrag));
+    }
+
+    // ---------- Große Mengen und Wertgrenzen ----------
+
+    [Fact]
+    public void Sehr_grosses_Los_zeigt_Tausenderpunkte_im_Rechenweg()
+    {
+        var e = Rechenkern.Berechne(Beispielkalkulation.Konsole(1_000_000));
+
+        Assert.StartsWith("4,64\u00a0€ je Stk × 1.000.000 Stk", Zeile(e, "10").Rechenweg, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Groesste_zulaessige_Werte_rechnen_ohne_Ueberlauf()
+    {
+        var ag = new Arbeitsgang("0010", "Max", Rechenkern.Grenzen.ZeitMin, Rechenkern.Grenzen.ZeitMin, Rechenkern.Grenzen.SatzEuro, Rechenkern.Grenzen.SatzEuro,
+            Bedienanteil: Rechenkern.Grenzen.Bedienanteil, VerbrauchJeStueckEuro: Rechenkern.Grenzen.Betrag);
+        var z = new Zuschlagssaetze(1000m, 1000m, 1000m, 1000m, 1000m, 99m, 1000m);
+        var auftrag = new Kalkulationsauftrag("Max", Rechenkern.Grenzen.Menge, Rechenkern.Grenzen.Betrag, null, [ag], [], z, 1000,
+            Einstellteile: Rechenkern.Grenzen.Einstellteile, AusschussProzent: 99.99m);
+
+        var e = Rechenkern.Berechne(auftrag);
+
+        Assert.True(e.VerkaufspreisExakt > 0m);
+    }
+
+    [Fact]
+    public void Zu_grosse_Werte_werden_mit_Meldung_abgelehnt()
+    {
+        var ex = Assert.Throws<ArgumentException>(() => Rechenkern.Berechne(Leer() with { MaterialeinzelkostenJeStueck = Rechenkern.Grenzen.Betrag + 1m }));
+
+        Assert.StartsWith("Materialeinzelkosten ist zu groß", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Zu_grosse_Menge_wird_abgelehnt()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Rechenkern.Berechne(Leer(Rechenkern.Grenzen.Menge + 1)));
     }
 
     // ---------- Staffel ----------
 
     [Fact]
-    public void Staffel_ohne_Losgroessen_ist_leer()
+    public void Staffel_ist_sortiert_ohne_Dubletten()
     {
-        Assert.Empty(Zuschlagskalkulation.Staffel(Beispielkalkulation.Konsole(), []));
+        var staffel = Rechenkern.Staffel(Beispielkalkulation.Konsole(), [500, 1, 50, 10, 100, 50]);
+
+        Assert.Equal([1, 10, 50, 100, 500], staffel.Select(s => s.Losgroesse));
+        for (var i = 1; i < staffel.Count; i++)
+        {
+            Assert.True(staffel[i].VerkaufspreisExakt / staffel[i].Losgroesse < staffel[i - 1].VerkaufspreisExakt / staffel[i - 1].Losgroesse);
+        }
     }
 
     [Fact]
-    public void Staffelstufe_entspricht_der_Einzelkalkulation_dieser_Losgroesse()
+    public void Staffel_ohne_Mengen_ist_leer()
     {
-        var stufe = Zuschlagskalkulation.Staffel(Beispielkalkulation.Konsole(1), [50, 50]).Single();
-
-        Assert.Equal(new Staffelstufe(50, 19.05m, 25.03m, 1251.50m), stufe);
+        Assert.Empty(Rechenkern.Staffel(Beispielkalkulation.Konsole(), []));
     }
 
     [Fact]
-    public void Staffel_mit_Losgroesse_null_wird_abgelehnt()
+    public void Staffel_mit_Menge_null_wird_abgelehnt()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => Zuschlagskalkulation.Staffel(Beispielkalkulation.Konsole(), [10, 0]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Rechenkern.Staffel(Beispielkalkulation.Konsole(), [10, 0]));
     }
 }

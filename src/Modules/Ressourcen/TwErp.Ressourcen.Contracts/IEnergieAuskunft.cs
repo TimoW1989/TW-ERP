@@ -43,7 +43,8 @@ public sealed record EnergieInfo(
 
 /// <summary>
 /// Energiepreise und Energiebedarf für die Kalkulation (Kostenart Energie). Implementiert das Modul Ressourcen; die
-/// Kalkulation nutzt den Vertrag noch nicht (Stundensatz = Maschine + Lohn wie bisher, Energie folgt mit dem Rechenkern).
+/// Kalkulation übernimmt Betrieb und Bereitschaft je Stunde in neue Arbeitsgänge, wenn am Arbeitsplatz
+/// <see cref="ArbeitsplatzInfo.EnergieGetrennt"/> gesetzt ist (Stichtag = Anlagedatum der Kalkulation).
 /// </summary>
 public interface IEnergieAuskunft
 {

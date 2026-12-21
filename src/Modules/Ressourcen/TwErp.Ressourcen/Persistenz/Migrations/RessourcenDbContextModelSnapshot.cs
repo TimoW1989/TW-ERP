@@ -208,6 +208,10 @@ namespace TwErp.Ressourcen.Persistenz.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("drehzahl_max");
 
+                    b.Property<bool>("EnergieGetrennt")
+                        .HasColumnType("boolean")
+                        .HasColumnName("energie_getrennt");
+
                     b.Property<DateTimeOffset>("ErstelltAm")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("erstellt_am");

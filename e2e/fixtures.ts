@@ -63,7 +63,8 @@ export const DEV_MIT_PARTNER = {
   partner: { kennung: 'prod', name: 'PROD', adresse: 'http://twerp.localhost:5100/' },
 }
 
-export const verkaufspreis = (page: Page) => page.getByRole('group', { name: 'Verkaufspreis je Stück' })
+/** Kennzahl „Verkaufspreis je Stück“ bzw. „je 100 Stk“ (Belegwert je Preiseinheit). */
+export const verkaufspreis = (page: Page) => page.getByRole('group', { name: /^Verkaufspreis je / })
 export const losgroesse = (page: Page) => page.getByRole('textbox', { name: 'Losgröße' })
 export const tcodeFeld = (page: Page) => page.getByRole('textbox', { name: 'Transaktionscode' })
 

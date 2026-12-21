@@ -186,7 +186,7 @@ button.tw-tile:hover { border-color: var(--accent); }
 /* Kalkulationsschema (CalcSchema) */
 .tw-calc td { padding: var(--dim-calc-pad-block) var(--space-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
 .tw-calc-key { font-family: var(--font-mono); color: var(--ink-muted); width: 56px; }
-.tw-calc-pos { white-space: normal; }
+.tw-calc td.tw-calc-pos { white-space: normal; }
 .tw-calc-base, .tw-calc-rate { color: var(--ink-muted); }
 .tw-calc-subtotal td { font-weight: 600; border-top: 1px solid var(--control-line); background: var(--surface-alt); }
 .tw-calc-total td {
@@ -302,6 +302,8 @@ button.tw-tile:hover { border-color: var(--accent); }
 .tw-tilegroup-row { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-7); }
 .tw-link { color: var(--accent); text-decoration: none; font-weight: 600; }
 .tw-link:hover { text-decoration: underline; }
+/* Link-Optik auf einer Schaltfläche (z. B. „übernehmen“): ohne Hintergrund und Rahmen des Browsers. */
+button.tw-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--accent); cursor: pointer; }
 .tw-btn:focus-visible, .tw-link:focus-visible, .tw-message-close:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
 /* Knöpfe (design/components/Button) */
@@ -430,6 +432,13 @@ button.tw-tile:hover { border-color: var(--accent); }
 .tw-input-cell:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .tw-input-cell[aria-invalid="true"] { border: 2px solid var(--negative); }
 .tw-input-short { width: 96px; flex: none; }
+.tw-input-xs { width: 72px; flex: none; }
+.tw-input-key { width: 64px; flex: none; }
+/* Kalkulation: Zusatzzeile je Arbeitsgang (Rüstlohn, Energie, Verbrauch, Fremdbezug) unter der Hauptzeile. */
+.tw-row-sub td { border-top: 0; padding-top: 0; }
+.tw-subfields { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); align-items: center; }
+.tw-subfield { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--ink-muted); }
+.tw-subfield .tw-input-cell { color: var(--ink); }
 /* Kurzes Feld im Field: Breite am Rahmen, sonst streckt sich .tw-control auf die volle Breite. */
 .tw-field-short .tw-control { width: 96px; }
 /* Zusatzknopf im Feld rechts, z. B. „Anzeigen“ am Passwort; Trennlinie wie die Einheit. */

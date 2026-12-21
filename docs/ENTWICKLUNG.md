@@ -87,7 +87,8 @@ Die Freigabe startet den Host aus `bin/Release` auf Port 5099 (Parameter `-Port`
 ## Datenbank
 
 PostgreSQL 18, eine Datenbank `twerp`, je Modul ein Schema: `kern` (Mandantenstamm `kern.mandant`),
-`kalkulation` (gespeicherte Kalkulationen `kalkulation.kalkulation`, `.arbeitsgang`, `.fremdleistung`),
+`kalkulation` (gespeicherte Kalkulationen `kalkulation.kalkulation` mit `regelwerk` und Schnappschuss, `.arbeitsgang`
+samt Fremdarbeitsgängen, `.einmalkosten`),
 `ressourcen` (Arbeitsplatzstamm: `.arbeitsplatzgruppe`, `.schichtmodell` mit Schichten als jsonb,
 `.arbeitsplatz`, `.kalendertag` für Feiertage und Betriebsurlaub), `material` (`.werkstoff`, `.artikel`,
 `.artikel_einheit`); eigene Zähleinheiten in `kern.mengeneinheit`. Migrationsreihenfolge kern → benutzer → material → übrige.
@@ -291,11 +292,13 @@ Invoke-RestMethod -Method Post http://localhost:5080/api/system/demo/zuruecksetz
 
 | Methode | Pfad | Antwort |
 |---|---|---|
-| GET | `/api/kalkulation?nummer=` | Liste des Mandanten (optional genau eine Nummer), neueste Nummer zuerst: `nummer`, Bezeichnung, Losgröße, `herstellkostenJeStueck`, `verkaufspreisJeStueck`, `geaendertAm` |
-| GET | `/api/kalkulation/arbeitsplaetze` | Auswahl für Arbeitsgänge: nicht gesperrte Arbeitsplätze `{ nummer, bezeichnung, gruppe, stundensatzEuro, gesperrt }`; ohne Modul Ressourcen oder Datenbank leer (200) |
-| GET | `/api/kalkulation/{id}` | Auftrag + berechnetes Ergebnis, `nummer`, `version`, `abgleich` je Arbeitsgang mit Arbeitsplatz (`stammsatzEuro`, `gesperrt`, `bekannt`, `abweichung`) |
-| POST | `/api/kalkulation` | Body `Kalkulationsauftrag` → 201 mit fortlaufender `nummer` je Mandant; nicht rechenbar, unbekannter oder gesperrter Arbeitsplatz → 400 |
-| PUT | `/api/kalkulation/{id}` | Body `{ version, auftrag }` → 200; veraltete Version → 409 |
+| GET | `/api/kalkulation?nummer=` | Liste des Mandanten (optional genau eine Nummer), neueste Nummer zuerst: `nummer`, Bezeichnung, Losgröße, `herstellkostenJeStueck`, `verkaufspreisJeStueck` (ungerundet), `preiseinheit`, `preisJePreiseinheit`, `positionswert`, `regelwerk` (1 = Altbestand, Werte aus dem Schnappschuss), `geaendertAm` |
+| GET | `/api/kalkulation/arbeitsplaetze?stichtag=` | Auswahl für Arbeitsgänge: nicht gesperrte Arbeitsplätze `{ nummer, bezeichnung, gruppe, maschinenstundensatzEuro, lohnstundensatzEuro, energieGetrennt, energieBetriebEuro, energieBereitschaftEuro, gesperrt }` (Sätze und Energie am Stichtag, Vorgabe heute, unter `ressourcen.saetze.sehen`); ohne Modul Ressourcen oder Datenbank leer (200) |
+| GET | `/api/kalkulation/vorgaben` | Vorgabe der Verrechnung je Einmalkostenart (Werkzeug/Vorrichtung separat, Programmierung/Erstmuster/Sonstiges umlegen) |
+| GET | `/api/kalkulation/{id}` | Auftrag + Ergebnis (Regelwerk 2: Schema mit `exakt`/`jePreiseinheit`, Arbeitsgänge mit Rüst-/Lauf-/Fremdkosten, `preisJePreiseinheit`, `positionswert`, `einmalkostenSeparat`, `hinweise`), `nummer`, `version`, `regelwerk`, `schnappschuss` (Stand von damals bei Regelwerk 1), `abgleich` je Arbeitsgang (`stammMaschinensatzEuro`, `stammLohnsatzEuro`, Energie, `satzUngeteilt`, `gesperrt`, `bekannt`, `abweichung`) |
+| GET | `/api/kalkulation/{id}/staffel?losgroessen=` | Staffel je Menge: `preiseinheit`, `preisJePreiseinheit`, `positionswert`, `verkaufspreisExakt` |
+| POST | `/api/kalkulation` | Body `Kalkulationsauftrag` (Arbeitsgänge mit `maschinensatzEuro`, `lohnsatzEuro`, `bedienanteil`, Energie, `fremd`; `einmalkosten`, `preiseinheit`, `fertiggewichtKg`, `oberflaecheM2`, `einstellteile`, `ausschussProzent`) → 201 mit fortlaufender `nummer` je Mandant; nicht rechenbar, unbekannter oder gesperrter Arbeitsplatz → 400 |
+| PUT | `/api/kalkulation/{id}` | Body `{ version, auftrag }` → 200, rechnet immer mit Regelwerk 2 (Schnappschuss entfällt); veraltete Version → 409 |
 | DELETE | `/api/kalkulation/{id}?version=n` | 204; `version` optional, veraltet → 409 |
 | GET | `/api/kalkulation/detail/stamm` | Detailkalkulation: Werkstoffgruppen (ISO P–H, Kunststoff KW/KT), Schneidstoffe, Bearbeitungen, Elementtypen mit Eingabeschema (`parameter`: Name, Einheit, Typ, Standard, Min/Max, Gruppe), Kopfvorgabe; ohne Datenbank |
 | POST | `/api/kalkulation/detail/berechnen` | Body `{ arbeitsplatz?, detail: { kopf, aufspannungen: [{ bezeichnung, werkstueckwechselS, ruestzeitMin, elemente: [{ typ, bezeichnung, werkzeug, werte }] }] } }` → `Detailergebnis` (te, tr, th, tn, je Element Rechenweg und Meldungen). Maschinendaten des Arbeitsplatzes und Schnittwerte des Mandanten nur mit Datenbank, sonst Richtwerte ohne Grenzen; formal ungültig → 400 |

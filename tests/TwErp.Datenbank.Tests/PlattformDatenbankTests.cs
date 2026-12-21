@@ -317,7 +317,7 @@ public sealed class PlattformDatenbankTests(DatenbankFixture db) : IClassFixture
     }
 
     private static Kalkulationsauftrag Auftrag(string? arbeitsplatz) =>
-        Beispielkalkulation.Konsole() with { Bezeichnung = "Plattformtest", Arbeitsgaenge = [new Arbeitsgang("0010", "Prüfen", 0m, 1m, 50m, arbeitsplatz)] };
+        Beispielkalkulation.Konsole() with { Bezeichnung = "Plattformtest", Arbeitsgaenge = [new Arbeitsgang("0010", "Prüfen", 0m, 1m, 50m, Arbeitsplatz: arbeitsplatz)] };
 
     // ---- Feldrechte modulübergreifend ----
 
@@ -334,8 +334,9 @@ public sealed class PlattformDatenbankTests(DatenbankFixture db) : IClassFixture
 
         Assert.NotEmpty(verborgen);
         Assert.All(verborgen, p => Assert.False(p.TryGetProperty("stundensatzEuro", out _)));
+        Assert.All(verborgen, p => Assert.False(p.TryGetProperty("maschinenstundensatzEuro", out _) || p.TryGetProperty("lohnstundensatzEuro", out _)));
         Assert.All(verborgen, p => Assert.True(p.TryGetProperty("bezeichnung", out _)));
-        Assert.All(sichtbar, p => Assert.True(p.TryGetProperty("stundensatzEuro", out _)));
+        Assert.All(sichtbar, p => Assert.True(p.TryGetProperty("stundensatzEuro", out _) && p.TryGetProperty("lohnstundensatzEuro", out _)));
 
         // Auch im Abgleich der Kalkulation (Stammsatz aus dem Modul Ressourcen).
         var demo = (await Json(await mit.GetAsync(U("/api/kalkulation")))).EnumerateArray()

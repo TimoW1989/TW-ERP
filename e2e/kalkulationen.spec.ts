@@ -29,8 +29,8 @@ const agTabelle = (page: Page) => page.getByRole('table', { name: 'Arbeitsgänge
 async function kalkulationPerApi(request: APIRequestContext, bezeichnung: string, arbeitsplatz: string, satz: number) {
   const res = await request.post(KA, {
     data: {
-      bezeichnung, losgroesse: 100, materialeinzelkostenJeStueck: 2, materialHinweis: null, sondereinzelkostenFertigungJeLos: 0, fremdleistungen: [],
-      arbeitsgaenge: [{ nummer: '0010', bezeichnung: 'Kanten', ruestzeitMin: 20, stueckzeitMin: 0.5, stundensatzEuro: satz, arbeitsplatz, satzUebersteuert: false }],
+      bezeichnung, losgroesse: 100, materialeinzelkostenJeStueck: 2, materialHinweis: null, einmalkosten: [],
+      arbeitsgaenge: [{ nummer: '0010', bezeichnung: 'Kanten', ruestzeitMin: 20, stueckzeitMin: 0.5, maschinensatzEuro: satz, arbeitsplatz, satzUebersteuert: false }],
       zuschlaege: { materialgemeinkostenProzent: 8, fremdleistungszuschlagProzent: 10, verwaltungsgemeinkostenProzent: 9, vertriebsgemeinkostenProzent: 6, gewinnProzent: 12, skontoProzent: 2 },
     },
   })
@@ -44,9 +44,11 @@ test.describe('Kalkulationen', () => {
     await page.getByRole('button', { name: /Kalkulationen anzeigen/ }).click()
     await expect(page).toHaveURL(/#\/kalkulationen$/)
     const liste = page.getByRole('table', { name: 'Kalkulationsliste' })
-    await expect(liste.getByRole('columnheader')).toHaveText(['Nummer', 'Bezeichnung', 'Losgröße Stk', 'HK je Stk', 'VK je Stk', 'Geändert am'])
+    await expect(liste.getByRole('columnheader')).toHaveText(['Nummer', 'Bezeichnung', 'Losgröße Stk', 'HK je Stk', 'Preis', 'PE Stk', 'Positionswert', 'Geändert am'])
     const demo = liste.getByRole('row', { name: /Konsole 3 mm/ })
     await expect(demo).toContainText('25,03 €')
+    await expect(demo).toContainText('1.251,50 €')
+    await expect(liste.getByRole('row', { name: /Distanzbuchse/ })).toContainText('217,27 €')
     await page.getByRole('searchbox', { name: 'Suche' }).fill('konsole')
     await expect(liste.locator('tbody tr')).toHaveCount(1)
     await demo.click()
@@ -56,6 +58,22 @@ test.describe('Kalkulationen', () => {
       await expect(page.getByRole('combobox', { name: `Arbeitsplatz ${ag}` })).toHaveValue(ap ?? '')
     }
     await expect(page.getByText('Stammsatz geändert.')).toHaveCount(0)
+  })
+
+  test('Demo Distanzbuchse: Preiseinheit 100, Fremdarbeitsgang Verzinken mit Mindestpreis, Werkzeug separat', async ({ page, request }) => {
+    const liste = (await (await request.get(KA)).json()) as { nummer: number; bezeichnung: string }[]
+    const nr = liste.find((k) => k.bezeichnung.startsWith('Distanzbuchse'))?.nummer ?? 0
+    await openKalkulationBearbeiten(page, nr)
+    await expect(page.getByRole('group', { name: 'Verkaufspreis je 100 Stk' })).toContainText('217,27 €')
+    await expect(page.getByRole('group', { name: 'Positionswert' })).toContainText('1.086,35 €')
+    await expect(page.getByRole('group', { name: 'Einmalkosten separat' })).toContainText('198,00 €')
+    await expect(page.getByRole('combobox', { name: 'Preiseinheit' })).toHaveValue('100')
+    await expect(agTabelle(page).getByText('Mindestpreis greift')).toBeVisible()
+    await expect(page.getByRole('list', { name: 'Hinweise zur Rechnung' })).toContainText('Mindestpreis greift')
+    const staffel = page.getByRole('table', { name: 'Staffelpreise' })
+    await page.getByRole('textbox', { name: 'Staffelmengen' }).fill('100 500 1000 5000')
+    await expect(staffel.getByRole('row', { name: /^1\.000 / })).toBeVisible()
+    await expect(staffel.locator('tbody tr')).toHaveCount(4)
   })
 
   test('anlegen mit Arbeitsplatz-Auswahl: Satz vorbelegt, übersteuern, sichern, Liste, öffnen, kopieren', async ({ page, request }, info) => {
@@ -69,17 +87,18 @@ test.describe('Kalkulationen', () => {
       await page.getByRole('textbox', { name: /Materialeinzelkosten/ }).fill('2,10')
 
       await page.getByRole('combobox', { name: 'Arbeitsplatz 0010' }).fill('3101')
-      await expect(page.getByRole('textbox', { name: 'Satz 0010' })).toHaveValue('145')
+      await expect(page.getByRole('textbox', { name: 'Maschinensatz 0010' })).toHaveValue('110')
+      await expect(page.getByRole('textbox', { name: 'Lohnsatz 0010', exact: true })).toHaveValue('35')
       await expect(page.getByRole('textbox', { name: 'Bezeichnung 0010' })).toHaveValue('Laser TruLaser 3030')
       await page.getByRole('textbox', { name: 'Rüstzeit 0010' }).fill('10')
       await page.getByRole('textbox', { name: 'Stückzeit 0010' }).fill('0,5')
 
-      await page.getByRole('button', { name: 'Arbeitsgang hinzufügen' }).click()
+      await page.getByRole('button', { name: 'Arbeitsgang hinzufügen', exact: true }).click()
       await page.getByRole('combobox', { name: 'Arbeitsplatz 0020' }).fill('3201')
-      await expect(page.getByRole('textbox', { name: 'Satz 0020' })).toHaveValue('95')
+      await expect(page.getByRole('textbox', { name: 'Maschinensatz 0020' })).toHaveValue('58')
       await page.getByRole('textbox', { name: 'Stückzeit 0020' }).fill('0,8')
-      await page.getByRole('textbox', { name: 'Satz 0020' }).fill('90')
-      await expect(agTabelle(page).getByText(/übersteuert, Stamm 95,00/)).toBeVisible()
+      await page.getByRole('textbox', { name: 'Maschinensatz 0020' }).fill('53')
+      await expect(agTabelle(page).getByText(/übersteuert, Stamm Maschine 58,00 \/ Lohn 37,00/)).toBeVisible()
       await expect(verkaufspreis(page)).not.toContainText('–')
 
       await page.keyboard.press('Control+s')
@@ -94,8 +113,8 @@ test.describe('Kalkulationen', () => {
       const zeile = page.getByRole('table', { name: 'Kalkulationsliste' }).getByRole('row', { name: new RegExp(bezeichnung) })
       await expect(zeile).toContainText('200')
       await zeile.click()
-      await expect(page.getByRole('textbox', { name: 'Satz 0020' })).toHaveValue('90')
-      await expect(page.getByRole('textbox', { name: 'Satz 0010' })).toHaveValue('145')
+      await expect(page.getByRole('textbox', { name: 'Maschinensatz 0020' })).toHaveValue('53')
+      await expect(page.getByRole('textbox', { name: 'Maschinensatz 0010' })).toHaveValue('110')
       await expect(agTabelle(page).getByText(/übersteuert/)).toHaveCount(1)
 
       await page.getByRole('button', { name: 'Als Vorlage kopieren' }).click()
@@ -106,7 +125,7 @@ test.describe('Kalkulationen', () => {
       const kopie = nummerAusUrl(page)
       angelegt.push(kopie)
       expect(kopie).toBeGreaterThan(nr)
-      await expect(page.getByRole('textbox', { name: 'Satz 0020' })).toHaveValue('90')
+      await expect(page.getByRole('textbox', { name: 'Maschinensatz 0020' })).toHaveValue('53')
     } finally {
       for (const n of angelegt) await kalkulationLoeschen(request, n)
     }
@@ -117,7 +136,7 @@ test.describe('Kalkulationen', () => {
     const platz = await arbeitsplatzPerApi(request, ap)
     const k = await kalkulationPerApi(request, `E2E Abweichung ${ap}`, ap, 0)
     try {
-      expect((k.auftrag.arbeitsgaenge as { stundensatzEuro: number }[])[0]?.stundensatzEuro).toBe(95)
+      expect((k.auftrag.arbeitsgaenge as { maschinensatzEuro: number; lohnsatzEuro: number }[])[0]).toMatchObject({ maschinensatzEuro: 58, lohnsatzEuro: 37 })
       const geaendert = await request.put(`${FP}/arbeitsplaetze/${platz.id}`, { data: { ...platz, lohnstundensatzEuro: 47, gesperrt: true } })
       expect(geaendert.status()).toBe(200)
 
@@ -125,19 +144,19 @@ test.describe('Kalkulationen', () => {
       await expect(page.getByRole('status').filter({ hasText: 'Stammsatz geändert.' })).toHaveCount(0)
       await expect(page.getByRole('status').filter({ hasText: 'Arbeitsplatz gesperrt.' })).toContainText(`0010 (${ap})`)
 
-      // Freigeben: jetzt zählt die Abweichung 95 → 105.
+      // Freigeben: jetzt zählt die Abweichung Lohn 37 → 47.
       const frei = await request.put(`${FP}/arbeitsplaetze/${platz.id}`, { data: { ...platz, lohnstundensatzEuro: 47, gesperrt: false, version: 2 } })
       expect(frei.status()).toBe(200)
       await page.reload()
       const hinweis = page.getByRole('status').filter({ hasText: 'Stammsatz geändert.' })
       await expect(hinweis).toContainText('Arbeitsgang 0010')
-      await expect(page.getByRole('textbox', { name: 'Satz 0010' })).toHaveValue('95')
+      await expect(page.getByRole('textbox', { name: 'Lohnsatz 0010', exact: true })).toHaveValue('37')
       await hinweis.getByRole('button', { name: 'Stammsätze übernehmen' }).click()
-      await expect(page.getByRole('textbox', { name: 'Satz 0010' })).toHaveValue('105')
+      await expect(page.getByRole('textbox', { name: 'Lohnsatz 0010', exact: true })).toHaveValue('47')
       await page.keyboard.press('Control+s')
       await expect(page.getByRole('status').filter({ hasText: /gesichert/ })).toBeVisible()
       await page.reload()
-      await expect(page.getByRole('textbox', { name: 'Satz 0010' })).toHaveValue('105')
+      await expect(page.getByRole('textbox', { name: 'Lohnsatz 0010', exact: true })).toHaveValue('47')
       await expect(page.getByRole('status').filter({ hasText: 'Stammsatz geändert.' })).toHaveCount(0)
     } finally {
       await kalkulationLoeschen(request, k.nummer)

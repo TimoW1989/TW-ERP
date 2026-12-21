@@ -1,8 +1,21 @@
 // Formularzustand der Kalkulation (KA01/KA02): Texte wie eingegeben, Umwandlung in den Kalkulationsauftrag,
-// Arbeitsplatzwahl mit Stammsatz, Übersteuern und Abweichung vom Stamm.
-import type { ArbeitsgangAbgleich, ArbeitsplatzAuswahl, Detailauftrag, Detailergebnis, Kalkulationsauftrag, Zuschlagssaetze } from './api'
+// Arbeitsplatzwahl mit Stammsätzen (Maschine, Lohn, Energie), Übersteuern, Fremdarbeitsgänge und Einmalkosten.
+import type {
+  Abrechnungsbasis,
+  ArbeitsgangAbgleich,
+  ArbeitsplatzAuswahl,
+  AuftragArbeitsgang,
+  Detailauftrag,
+  Detailergebnis,
+  Eigentum,
+  Einmalkostenart,
+  Kalkulationsauftrag,
+  Verrechnung,
+  Zuschlagssaetze,
+} from './api'
 import { formatNumber, parseNumber } from './format'
 
+export interface FremdFormular { basis: Abrechnungsbasis; preis: string; mindest: string; transport: string; lieferzeit: string; lieferant: string }
 export interface AgZeile {
   key: number
   nummer: string
@@ -10,47 +23,106 @@ export interface AgZeile {
   bezeichnung: string
   tr: string
   te: string
-  satz: string
+  /** Maschinensatz €/h. */
+  ms: string
+  /** Lohnsatz €/h. */
+  ls: string
+  /** Rüstlohnsatz €/h; leer = wie Lohnsatz. */
+  rl: string
+  /** Bedienanteil (Mehrmaschinenbedienung), 1 = eine Person je Maschine. */
+  bed: string
+  /** Energie Betrieb / Bereitschaft €/h (nur Arbeitsplätze mit „Energie getrennt“). */
+  eb: string
+  es: string
+  /** Verbrauchsmaterial € je Stück. */
+  verbrauch: string
   uebersteuert: boolean
+  /** Altbestand: alter Gesamtsatz steht ungeteilt im Maschinensatz. */
+  ungeteilt: boolean
   /** Detailkalkulation; tr/te kommen daraus, bis sie von Hand geändert werden (zeitenUebersteuert). */
   detail: Detailauftrag | null
   zeitenUebersteuert: boolean
+  /** Fremdarbeitsgang (Lohnarbeit außer Haus) statt eigener Fertigung. */
+  fremd: FremdFormular | null
 }
-export interface FlZeile { key: number; bezeichnung: string; preis: string }
-export interface ZuschlagsFormular { mgk: string; fl: string; vwgk: string; vtgk: string; gewinn: string; skonto: string }
+export interface EkZeile {
+  key: number
+  art: Einmalkostenart
+  bezeichnung: string
+  betrag: string
+  verrechnung: Verrechnung
+  amortisation: string
+  jeLos: boolean
+  eigentum: Eigentum
+  betriebsmittel: string | null
+}
+export interface ZuschlagsFormular { mgk: string; fl: string; vwgk: string; vtgk: string; gewinn: string; skonto: string; ek: string }
 export interface KalkulationsFormular {
   bezeichnung: string
   losgroesse: string
+  preiseinheit: number
   mek: string
   materialHinweis: string
-  sekf: string
+  fertiggewicht: string
+  oberflaeche: string
+  einstellteile: string
+  ausschuss: string
   arbeitsgaenge: AgZeile[]
-  fremdleistungen: FlZeile[]
+  einmalkosten: EkZeile[]
   zuschlaege: ZuschlagsFormular
 }
-/** Stammdaten je Arbeitsplatznummer: aus der Auswahl (aktive) und dem Abgleich der gespeicherten Kalkulation. */
-export interface StammEintrag { bezeichnung: string; satz: number; gesperrt: boolean }
+/** Stammsätze je Arbeitsplatznummer: aus der Auswahl (aktive) und dem Abgleich der gespeicherten Kalkulation. */
+export interface StammEintrag {
+  bezeichnung: string
+  ms: number
+  ls: number
+  energieGetrennt: boolean
+  eb: number
+  es: number
+  gesperrt: boolean
+  /** Sätze sichtbar (ressourcen.saetze.sehen); ohne Feldrecht nur Nummer, Bezeichnung und Sperre. */
+  saetze: boolean
+}
 export type Stamm = Readonly<Record<string, StammEintrag>>
+
+export const PREISEINHEITEN = [1, 10, 100, 1000] as const
+export const EINMALKOSTENARTEN: readonly Einmalkostenart[] = ['Programmierung', 'Vorrichtung', 'Werkzeug', 'Erstmuster', 'Sonstiges']
+/** Vorgabe je Art (wie Server-Tabelle Einmalkostenvorgaben): Werkzeug/Vorrichtung separat, sonst umgelegt. */
+export const STANDARD_VERRECHNUNG: Readonly<Record<Einmalkostenart, Verrechnung>> = {
+  Programmierung: 'Umlegen',
+  Vorrichtung: 'Separat',
+  Werkzeug: 'Separat',
+  Erstmuster: 'Umlegen',
+  Sonstiges: 'Umlegen',
+}
+export const BASIS_TEXT: Readonly<Record<Abrechnungsbasis, string>> = { JeStueck: 'je Stk', JeKg: 'je kg', JeM2: 'je m²', Pauschal: 'pauschal je Los' }
 
 let naechsterKey = 1
 const key = () => naechsterKey++
 
 const zahl = (n: number, stellen = 2) => formatNumber(n, stellen)
-/** Zahl für ein Eingabefeld: ohne unnötige Nachkommastellen („15“, „0,62“). */
-export const feldwert = (n: number | undefined) => (n === undefined ? '' : zahl(n, 4).replace(/,?0+$/, ''))
+/**
+ * Zahl für ein Eingabefeld: ohne unnötige Nachkommastellen („15“, „0,62“), aber ohne zu runden (bis 10 Stellen),
+ * damit die Live-Rechnung denselben Preis ergibt wie der gesicherte Stand.
+ */
+export const feldwert = (n: number | null | undefined) => (n == null ? '' : zahl(n, 10).replace(/,?0+$/, ''))
 
-export const STANDARD_ZUSCHLAEGE: ZuschlagsFormular = { mgk: '8', fl: '10', vwgk: '9', vtgk: '6', gewinn: '12', skonto: '2' }
+export const STANDARD_ZUSCHLAEGE: ZuschlagsFormular = { mgk: '8', fl: '10', vwgk: '9', vtgk: '6', gewinn: '12', skonto: '2', ek: '10' }
 
 export function leereAgZeile(nummer = '0010'): AgZeile {
-  return { key: key(), nummer, arbeitsplatz: '', bezeichnung: '', tr: '0', te: '', satz: '', uebersteuert: false, detail: null, zeitenUebersteuert: false }
+  return { key: key(), nummer, arbeitsplatz: '', bezeichnung: '', tr: '0', te: '', ms: '', ls: '0', rl: '', bed: '1', eb: '0', es: '0', verbrauch: '0', uebersteuert: false, ungeteilt: false, detail: null, zeitenUebersteuert: false, fremd: null }
 }
 
-export function leereFlZeile(): FlZeile {
-  return { key: key(), bezeichnung: '', preis: '' }
+export function leererFremdarbeitsgang(nummer: string): AgZeile {
+  return { ...leereAgZeile(nummer), tr: '0', te: '0', ms: '0', fremd: { basis: 'JeStueck', preis: '', mindest: '0', transport: '0', lieferzeit: '', lieferant: '' } }
+}
+
+export function leereEkZeile(art: Einmalkostenart = 'Werkzeug', verrechnung: Verrechnung = STANDARD_VERRECHNUNG[art]): EkZeile {
+  return { key: key(), art, bezeichnung: '', betrag: '', verrechnung, amortisation: '', jeLos: false, eigentum: 'Eigen', betriebsmittel: null }
 }
 
 export function leeresKalkulationsFormular(): KalkulationsFormular {
-  return { bezeichnung: '', losgroesse: '', mek: '', materialHinweis: '', sekf: '0', arbeitsgaenge: [leereAgZeile()], fremdleistungen: [], zuschlaege: { ...STANDARD_ZUSCHLAEGE } }
+  return { bezeichnung: '', losgroesse: '', preiseinheit: 1, mek: '', materialHinweis: '', fertiggewicht: '', oberflaeche: '', einstellteile: '0', ausschuss: '0', arbeitsgaenge: [leereAgZeile()], einmalkosten: [], zuschlaege: { ...STANDARD_ZUSCHLAEGE } }
 }
 
 /** Nächste AG-Nummer im Zehnerschritt: 0010, 0020, … */
@@ -59,28 +131,63 @@ export function naechsteAgNummer(zeilen: readonly AgZeile[]): string {
   return String(Math.floor(max / 10) * 10 + 10).padStart(4, '0')
 }
 
+function agZeile(g: AuftragArbeitsgang): AgZeile {
+  return {
+    key: key(),
+    nummer: g.nummer,
+    arbeitsplatz: g.arbeitsplatz ?? '',
+    bezeichnung: g.bezeichnung,
+    tr: feldwert(g.ruestzeitMin),
+    te: feldwert(g.stueckzeitMin),
+    ms: feldwert(g.maschinensatzEuro),
+    ls: feldwert(g.lohnsatzEuro),
+    rl: feldwert(g.ruestlohnsatzEuro),
+    bed: feldwert(g.bedienanteil),
+    eb: feldwert(g.energieBetriebEuro),
+    es: feldwert(g.energieBereitschaftEuro),
+    verbrauch: feldwert(g.verbrauchJeStueckEuro),
+    uebersteuert: g.satzUebersteuert ?? false,
+    ungeteilt: g.satzUngeteilt ?? false,
+    detail: g.detail ?? null,
+    zeitenUebersteuert: g.detail ? (g.zeitenUebersteuert ?? false) : false,
+    fremd: g.fremd
+      ? {
+          basis: g.fremd.basis,
+          preis: feldwert(g.fremd.preisEuro),
+          mindest: feldwert(g.fremd.mindestpreisEuro),
+          transport: feldwert(g.fremd.transportEuro),
+          lieferzeit: g.fremd.lieferzeitAt == null ? '' : String(g.fremd.lieferzeitAt),
+          lieferant: g.fremd.lieferant ?? '',
+        }
+      : null,
+  }
+}
+
 /** Ohne kalkulation.details.sehen fehlen Sätze, Zuschläge und Kosten im Auftrag: Felder bleiben dann leer (nur Anzeige). */
 export function formularAusAuftrag(a: Kalkulationsauftrag): KalkulationsFormular {
   const z: Partial<Zuschlagssaetze> = a.zuschlaege ?? {}
   return {
     bezeichnung: a.bezeichnung,
     losgroesse: String(a.losgroesse),
+    preiseinheit: a.preiseinheit ?? 1,
     mek: feldwert(a.materialeinzelkostenJeStueck),
     materialHinweis: a.materialHinweis ?? '',
-    sekf: feldwert(a.sondereinzelkostenFertigungJeLos),
-    arbeitsgaenge: a.arbeitsgaenge.map((g) => ({
+    fertiggewicht: feldwert(a.fertiggewichtKg),
+    oberflaeche: feldwert(a.oberflaecheM2),
+    einstellteile: String(a.einstellteile ?? 0),
+    ausschuss: feldwert(a.ausschussProzent ?? 0),
+    arbeitsgaenge: a.arbeitsgaenge.map(agZeile),
+    einmalkosten: (a.einmalkosten ?? []).map((e) => ({
       key: key(),
-      nummer: g.nummer,
-      arbeitsplatz: g.arbeitsplatz ?? '',
-      bezeichnung: g.bezeichnung,
-      tr: feldwert(g.ruestzeitMin),
-      te: feldwert(g.stueckzeitMin),
-      satz: feldwert(g.stundensatzEuro),
-      uebersteuert: g.satzUebersteuert ?? false,
-      detail: g.detail ?? null,
-      zeitenUebersteuert: g.detail ? (g.zeitenUebersteuert ?? false) : false,
+      art: e.art,
+      bezeichnung: e.bezeichnung,
+      betrag: feldwert(e.betragEuro),
+      verrechnung: e.verrechnung,
+      amortisation: e.amortisationsmenge == null ? '' : String(e.amortisationsmenge),
+      jeLos: e.jeLos ?? false,
+      eigentum: e.eigentum ?? 'Eigen',
+      betriebsmittel: e.betriebsmittel ?? null,
     })),
-    fremdleistungen: a.fremdleistungen.map((f) => ({ key: key(), bezeichnung: f.bezeichnung, preis: feldwert(f.preisJeStueck) })),
     zuschlaege: {
       mgk: feldwert(z.materialgemeinkostenProzent),
       fl: feldwert(z.fremdleistungszuschlagProzent),
@@ -88,6 +195,7 @@ export function formularAusAuftrag(a: Kalkulationsauftrag): KalkulationsFormular
       vtgk: feldwert(z.vertriebsgemeinkostenProzent),
       gewinn: feldwert(z.gewinnProzent),
       skonto: feldwert(z.skontoProzent),
+      ek: feldwert(z.einmalkostenSeparatProzent),
     },
   }
 }
@@ -96,14 +204,47 @@ export function formularAusAuftrag(a: Kalkulationsauftrag): KalkulationsFormular
 export function stammAus(auswahl: readonly ArbeitsplatzAuswahl[], abgleich: readonly ArbeitsgangAbgleich[] = []): Stamm {
   const s: Record<string, StammEintrag> = {}
   for (const a of abgleich) {
-    if (a.bekannt && a.stammsatzEuro != null) s[a.arbeitsplatz] = { bezeichnung: a.bezeichnung ?? '', satz: a.stammsatzEuro, gesperrt: a.gesperrt }
+    if (a.bekannt) {
+      s[a.arbeitsplatz] = {
+        bezeichnung: a.bezeichnung ?? '',
+        ms: a.stammMaschinensatzEuro ?? 0,
+        ls: a.stammLohnsatzEuro ?? 0,
+        energieGetrennt: a.energieGetrennt,
+        eb: a.stammEnergieBetriebEuro ?? 0,
+        es: a.stammEnergieBereitschaftEuro ?? 0,
+        gesperrt: a.gesperrt,
+        saetze: a.stammMaschinensatzEuro != null,
+      }
+    }
   }
-  for (const a of auswahl) s[a.nummer] = { bezeichnung: a.bezeichnung, satz: a.stundensatzEuro ?? 0, gesperrt: a.gesperrt }
+  for (const a of auswahl) {
+    s[a.nummer] = {
+      bezeichnung: a.bezeichnung,
+      ms: a.maschinenstundensatzEuro ?? 0,
+      ls: a.lohnstundensatzEuro ?? 0,
+      energieGetrennt: a.energieGetrennt,
+      eb: a.energieBetriebEuro ?? 0,
+      es: a.energieBereitschaftEuro ?? 0,
+      gesperrt: a.gesperrt,
+      saetze: a.maschinenstundensatzEuro !== undefined,
+    }
+  }
   return s
 }
 
+const mitStamm = (zeile: AgZeile, s: StammEintrag): AgZeile => ({
+  ...zeile,
+  ms: feldwert(s.ms),
+  ls: feldwert(s.ls),
+  rl: '',
+  eb: feldwert(s.energieGetrennt ? s.eb : 0),
+  es: feldwert(s.energieGetrennt ? s.es : 0),
+  uebersteuert: false,
+  ungeteilt: false,
+})
+
 /**
- * Arbeitsplatz in der Zeile setzen. Bekannt und nicht gesperrt: Satz aus dem Stamm (nicht übersteuert), Bezeichnung
+ * Arbeitsplatz in der Zeile setzen. Bekannt und nicht gesperrt: Sätze aus dem Stamm (nicht übersteuert), Bezeichnung
  * vorbelegt, wenn sie leer ist oder noch die des vorigen Arbeitsplatzes war.
  */
 export function waehleArbeitsplatz(zeile: AgZeile, eingabe: string, stamm: Stamm): AgZeile {
@@ -112,39 +253,55 @@ export function waehleArbeitsplatz(zeile: AgZeile, eingabe: string, stamm: Stamm
   const vorher = stamm[zeile.arbeitsplatz.trim()]
   if (!neu || neu.gesperrt) return { ...zeile, arbeitsplatz: eingabe }
   const bezeichnungVorbelegen = !zeile.bezeichnung.trim() || zeile.bezeichnung === vorher?.bezeichnung
-  return { ...zeile, arbeitsplatz: nummer, bezeichnung: bezeichnungVorbelegen ? neu.bezeichnung : zeile.bezeichnung, satz: feldwert(neu.satz), uebersteuert: false }
+  const gewaehlt = { ...zeile, arbeitsplatz: nummer, bezeichnung: bezeichnungVorbelegen ? neu.bezeichnung : zeile.bezeichnung }
+  return neu.saetze ? mitStamm(gewaehlt, neu) : gewaehlt
 }
 
-/** Satz von Hand: übersteuert, sobald er vom Stammsatz des gewählten Arbeitsplatzes abweicht. */
-export function setzeSatz(zeile: AgZeile, text: string, stamm: Stamm): AgZeile {
+export type SatzFeld = 'ms' | 'ls' | 'rl' | 'eb' | 'es'
+
+const weichtAb = (z: AgZeile, s: StammEintrag) => {
+  const n = (t: string) => parseNumber(t || '0')
+  return n(z.ms) !== s.ms || n(z.ls) !== s.ls || z.rl.trim() !== '' || n(z.eb) !== (s.energieGetrennt ? s.eb : 0) || n(z.es) !== (s.energieGetrennt ? s.es : 0)
+}
+
+/** Satz von Hand: übersteuert, sobald ein Satz vom Stamm des gewählten Arbeitsplatzes abweicht; teilt Altbestand. */
+export function setzeSatz(zeile: AgZeile, feld: SatzFeld, text: string, stamm: Stamm): AgZeile {
+  const neu = { ...zeile, [feld]: text, ungeteilt: false }
   const s = stamm[zeile.arbeitsplatz.trim()]
-  const wert = parseNumber(text)
-  return { ...zeile, satz: text, uebersteuert: s !== undefined && !Number.isNaN(wert) && wert !== s.satz }
+  return { ...neu, uebersteuert: s?.saetze === true && weichtAb(neu, s) }
 }
 
 export type AgHinweis =
   | { art: 'keiner' }
   | { art: 'unbekannt' }
   | { art: 'gesperrt' }
-  | { art: 'uebersteuert'; stammsatz: number }
-  | { art: 'abweichung'; stammsatz: number }
+  | { art: 'uebersteuert'; stamm: StammEintrag }
+  | { art: 'abweichung'; stamm: StammEintrag }
+  | { art: 'ungeteilt'; stamm: StammEintrag }
 
-/** Hinweis je Zeile: Stammsatz geändert (nicht übersteuert, Satz ≠ Stamm), übersteuert, gesperrt oder unbekannt. */
+/** Hinweis je Zeile: Altbestand ungeteilt, Stammsatz geändert (nicht übersteuert), übersteuert, gesperrt oder unbekannt. */
 export function agHinweis(zeile: AgZeile, stamm: Stamm): AgHinweis {
   const nummer = zeile.arbeitsplatz.trim()
-  if (!nummer) return { art: 'keiner' }
+  if (zeile.fremd || !nummer) return { art: 'keiner' }
   const s = stamm[nummer]
   if (!s) return { art: 'unbekannt' }
   if (s.gesperrt) return { art: 'gesperrt' }
-  if (zeile.uebersteuert) return { art: 'uebersteuert', stammsatz: s.satz }
-  const wert = parseNumber(zeile.satz)
-  return !Number.isNaN(wert) && wert !== s.satz ? { art: 'abweichung', stammsatz: s.satz } : { art: 'keiner' }
+  if (!s.saetze) return { art: 'keiner' }
+  if (zeile.ungeteilt) return { art: 'ungeteilt', stamm: s }
+  if (zeile.uebersteuert) return { art: 'uebersteuert', stamm: s }
+  return weichtAb(zeile, s) ? { art: 'abweichung', stamm: s } : { art: 'keiner' }
 }
 
-/** Stammsatz übernehmen (eine Zeile oder alle mit Abweichung). */
+/** Stammsätze übernehmen (eine Zeile oder alle mit Abweichung); teilt den alten Gesamtsatz nach dem Stamm auf. */
 export function uebernimmStammsatz(zeile: AgZeile, stamm: Stamm): AgZeile {
   const s = stamm[zeile.arbeitsplatz.trim()]
-  return s ? { ...zeile, satz: feldwert(s.satz), uebersteuert: false } : zeile
+  return s?.saetze && !zeile.fremd ? mitStamm(zeile, s) : zeile
+}
+
+/** Summe der Sätze, mit der Laufzeit rechnet: MS + EB + LS × Bedienanteil (€/h). */
+export function laufsatz(z: AgZeile): number {
+  const n = (t: string) => parseNumber(t || '0')
+  return n(z.ms) + n(z.eb) + n(z.ls) * n(z.bed || '1')
 }
 
 /** tr oder te von Hand: mit Detail gilt die Zeit danach als übersteuert. */
@@ -157,14 +314,19 @@ export function uebernimmDetail(zeile: AgZeile, detail: Detailauftrag, ergebnis:
   return { ...zeile, detail, tr: feldwert(ergebnis.trMin), te: feldwert(ergebnis.teMin), zeitenUebersteuert: false }
 }
 
+/** Art der Einmalkosten wechseln: Verrechnung folgt der Vorgabe, solange sie noch die der bisherigen Art war. */
+export function setzeEinmalkostenart(zeile: EkZeile, art: Einmalkostenart, vorgabe: Readonly<Record<Einmalkostenart, Verrechnung>> = STANDARD_VERRECHNUNG): EkZeile {
+  return { ...zeile, art, verrechnung: zeile.verrechnung === vorgabe[zeile.art] ? vorgabe[art] : zeile.verrechnung }
+}
+
 export type Feldfehler = Record<string, string>
 
-/** Formular → Kalkulationsauftrag. Fehlerschlüssel: Feldname bzw. „ag-<key>-<feld>“ / „fl-<key>-<feld>“. */
+/** Formular → Kalkulationsauftrag. Fehlerschlüssel: Feldname bzw. „ag-<key>-<feld>“ / „ek-<key>-<feld>“. */
 export function formularZuAuftrag(f: KalkulationsFormular): { auftrag: Kalkulationsauftrag | null; fehler: Feldfehler } {
   const fehler: Feldfehler = {}
-  const num = (schluessel: string, text: string, name: string, leerErlaubt = false): number => {
+  const num = (schluessel: string, text: string, name: string, leerErlaubt = false, leerWert = 0): number => {
     if (!text.trim()) {
-      if (leerErlaubt) return 0
+      if (leerErlaubt) return leerWert
       fehler[schluessel] = `${name} fehlt.`
       return 0
     }
@@ -172,30 +334,77 @@ export function formularZuAuftrag(f: KalkulationsFormular): { auftrag: Kalkulati
     if (Number.isNaN(n)) fehler[schluessel] = `${name}: keine Zahl.`
     return n
   }
+  const ganz = (schluessel: string, text: string, name: string, leerErlaubt = true): number => {
+    const n = num(schluessel, text, name, leerErlaubt)
+    if (!fehler[schluessel] && !Number.isInteger(n)) fehler[schluessel] = `${name} muss eine ganze Zahl sein.`
+    return n
+  }
+  const optional = (schluessel: string, text: string, name: string): number | null => (text.trim() ? num(schluessel, text, name) : null)
 
   if (!f.bezeichnung.trim()) fehler.bezeichnung = 'Bezeichnung fehlt.'
-  const los = num('losgroesse', f.losgroesse, 'Losgröße')
-  if (!fehler.losgroesse && !Number.isInteger(los)) fehler.losgroesse = 'Losgröße muss eine ganze Zahl sein.'
+  const los = ganz('losgroesse', f.losgroesse, 'Losgröße', false)
   const mek = num('mek', f.mek, 'Materialeinzelkosten', true)
-  const sekf = num('sekf', f.sekf, 'Sondereinzelkosten', true)
+  const fertiggewicht = optional('fertiggewicht', f.fertiggewicht, 'Fertiggewicht')
+  const oberflaeche = optional('oberflaeche', f.oberflaeche, 'Oberfläche')
+  const einstellteile = ganz('einstellteile', f.einstellteile, 'Einstellteile')
+  const ausschuss = num('ausschuss', f.ausschuss, 'Ausschuss', true)
 
-  const arbeitsgaenge = f.arbeitsgaenge.map((z) => {
-    if (!z.nummer.trim()) fehler[`ag-${z.key}-nummer`] = 'AG-Nummer fehlt.'
-    if (!z.bezeichnung.trim()) fehler[`ag-${z.key}-bezeichnung`] = `Arbeitsgang ${z.nummer}: Bezeichnung fehlt.`
+  const arbeitsgaenge = f.arbeitsgaenge.map((z): AuftragArbeitsgang => {
+    const ag = `Arbeitsgang ${z.nummer}`
+    const k = (feld: string) => `ag-${z.key}-${feld}`
+    if (!z.nummer.trim()) fehler[k('nummer')] = 'AG-Nummer fehlt.'
+    if (!z.bezeichnung.trim()) fehler[k('bezeichnung')] = `${ag}: Bezeichnung fehlt.`
+    if (z.fremd) {
+      const lieferzeit = z.fremd.lieferzeit.trim() ? ganz(k('lieferzeit'), z.fremd.lieferzeit, `${ag}: Lieferzeit`) : null
+      return {
+        nummer: z.nummer.trim(),
+        bezeichnung: z.bezeichnung.trim(),
+        ruestzeitMin: 0,
+        stueckzeitMin: 0,
+        maschinensatzEuro: 0,
+        fremd: {
+          basis: z.fremd.basis,
+          preisEuro: num(k('preis'), z.fremd.preis, `${ag}: Preis`),
+          mindestpreisEuro: num(k('mindest'), z.fremd.mindest, `${ag}: Mindestpreis`, true),
+          transportEuro: num(k('transport'), z.fremd.transport, `${ag}: Transport`, true),
+          lieferzeitAt: lieferzeit,
+          lieferant: z.fremd.lieferant.trim() || null,
+        },
+      }
+    }
+    const rl = z.rl.trim() ? num(k('rl'), z.rl, `${ag}: Rüstlohnsatz`) : null
     return {
       nummer: z.nummer.trim(),
       bezeichnung: z.bezeichnung.trim(),
-      ruestzeitMin: num(`ag-${z.key}-tr`, z.tr, `Arbeitsgang ${z.nummer}: Rüstzeit`, true),
-      stueckzeitMin: num(`ag-${z.key}-te`, z.te, `Arbeitsgang ${z.nummer}: Stückzeit`),
-      stundensatzEuro: num(`ag-${z.key}-satz`, z.satz, `Arbeitsgang ${z.nummer}: Satz`),
+      ruestzeitMin: num(k('tr'), z.tr, `${ag}: Rüstzeit`, true),
+      stueckzeitMin: num(k('te'), z.te, `${ag}: Stückzeit`),
+      maschinensatzEuro: num(k('ms'), z.ms, `${ag}: Maschinensatz`),
+      lohnsatzEuro: num(k('ls'), z.ls, `${ag}: Lohnsatz`, true),
+      ruestlohnsatzEuro: rl,
+      bedienanteil: num(k('bed'), z.bed, `${ag}: Bedienanteil`, true, 1),
+      energieBetriebEuro: num(k('eb'), z.eb, `${ag}: Energie Betrieb`, true),
+      energieBereitschaftEuro: num(k('es'), z.es, `${ag}: Energie Bereitschaft`, true),
+      verbrauchJeStueckEuro: num(k('verbrauch'), z.verbrauch, `${ag}: Verbrauch`, true),
       arbeitsplatz: z.arbeitsplatz.trim() || null,
       satzUebersteuert: z.arbeitsplatz.trim() ? z.uebersteuert : false,
+      satzUngeteilt: z.ungeteilt,
       ...(z.detail ? { detail: z.detail, zeitenUebersteuert: z.zeitenUebersteuert } : {}),
     }
   })
-  const fremdleistungen = f.fremdleistungen.map((z) => {
-    if (!z.bezeichnung.trim()) fehler[`fl-${z.key}-bezeichnung`] = 'Fremdleistung: Bezeichnung fehlt.'
-    return { bezeichnung: z.bezeichnung.trim(), preisJeStueck: num(`fl-${z.key}-preis`, z.preis, `Fremdleistung ${z.bezeichnung}: Preis`) }
+  const einmalkosten = f.einmalkosten.map((z) => {
+    const k = (feld: string) => `ek-${z.key}-${feld}`
+    if (!z.bezeichnung.trim()) fehler[k('bezeichnung')] = 'Einmalkosten: Bezeichnung fehlt.'
+    const menge = z.verrechnung === 'Amortisation' ? ganz(k('amortisation'), z.amortisation, `Einmalkosten ${z.bezeichnung}: Amortisationsmenge`, false) : null
+    return {
+      art: z.art,
+      bezeichnung: z.bezeichnung.trim(),
+      betragEuro: num(k('betrag'), z.betrag, `Einmalkosten ${z.bezeichnung}: Betrag`),
+      verrechnung: z.verrechnung,
+      amortisationsmenge: menge,
+      jeLos: z.verrechnung === 'Umlegen' ? z.jeLos : false,
+      eigentum: z.eigentum,
+      betriebsmittel: z.betriebsmittel,
+    }
   })
   const zf = f.zuschlaege
   const zuschlaege = {
@@ -205,6 +414,7 @@ export function formularZuAuftrag(f: KalkulationsFormular): { auftrag: Kalkulati
     vertriebsgemeinkostenProzent: num('vtgk', zf.vtgk, 'VtGK', true),
     gewinnProzent: num('gewinn', zf.gewinn, 'Gewinn', true),
     skontoProzent: num('skonto', zf.skonto, 'Skonto', true),
+    einmalkostenSeparatProzent: num('ek', zf.ek, 'Zuschlag Einmalkosten separat', true),
   }
 
   if (Object.keys(fehler).length > 0) return { auftrag: null, fehler }
@@ -215,9 +425,13 @@ export function formularZuAuftrag(f: KalkulationsFormular): { auftrag: Kalkulati
       materialeinzelkostenJeStueck: mek,
       materialHinweis: f.materialHinweis.trim() || null,
       arbeitsgaenge,
-      sondereinzelkostenFertigungJeLos: sekf,
-      fremdleistungen,
+      einmalkosten,
       zuschlaege,
+      preiseinheit: f.preiseinheit,
+      fertiggewichtKg: fertiggewicht,
+      oberflaecheM2: oberflaeche,
+      einstellteile,
+      ausschussProzent: ausschuss,
     },
     fehler,
   }

@@ -39,36 +39,87 @@ export function beiAbmeldung(hoerer: () => void): () => void {
   return () => { abmeldeHoerer.delete(hoerer) }
 }
 export type SchemaArt = 'Position' | 'Zwischensumme' | 'Ergebnis'
+/** Zeile des Kalkulationsschemas je Staffelmenge (ungerundet); Kostenfelder fehlen ohne kalkulation.details.sehen. */
 export interface SchemaZeile {
   zeile: string
   bezeichnung: string
   betrag: number
   art: SchemaArt
+  /** Ungerundeter Betrag je Staffelmenge (Regelwerk 2); im Schnappschuss Regelwerk 1 fehlt er. */
+  exakt?: number
+  /** Betrag je Preiseinheit (ungerundet). */
+  jePreiseinheit?: number
   basis?: number | null
   satzProzent?: number | null
   rechenweg?: string | null
+  /** Nur auf Summenzeilen: Abstand der gerundeten Anzeige zur Summe der gerundeten Positionen. */
+  rundungsdifferenz?: number | null
 }
 export interface Arbeitsgang {
   nummer: string
   bezeichnung: string
+  fremd: boolean
   zeitJeStueckMin: number
   // Sensible Felder (kalkulation.details.sehen) fehlen ohne Feldberechtigung ganz: daher optional.
+  ruestkosten?: number
+  laufkosten?: number
+  verbrauchskosten?: number
+  fremdkosten?: number
+  kostenJeLos?: number
   kostenJeStueck?: number
-  kostenJeStueckExakt?: number
+  mindestpreisGreift: boolean
+  kostenweg?: string | null
 }
+export type Einmalkostenart = 'Programmierung' | 'Vorrichtung' | 'Werkzeug' | 'Erstmuster' | 'Sonstiges'
+export type Verrechnung = 'Separat' | 'Umlegen' | 'Amortisation'
+export type Eigentum = 'Eigen' | 'Kunde'
+export type Abrechnungsbasis = 'JeStueck' | 'JeKg' | 'JeM2' | 'Pauschal'
+/** Separat ausgewiesene Einmalkosten als Angebotswert (Betrag + Zuschlag). */
+export interface EinmalkostenAusweis {
+  art: Einmalkostenart
+  bezeichnung: string
+  eigentum: Eigentum
+  betragEuro?: number
+  zuschlagProzent?: number
+  zuschlagEuro?: number
+  angebotswert: number
+}
+export interface Mengenangabe { menge: number; fertigungslos: number; lose: number; fertigungsmenge: number }
 export interface Kalkulation {
+  regelwerk: number
   bezeichnung: string
   losgroesse: number
+  mengen: Mengenangabe
+  preiseinheit: number
+  schemaKennung: string
   schema?: SchemaZeile[]
   arbeitsgaenge: Arbeitsgang[]
   materialkosten?: number
   fertigungskosten?: number
   herstellkosten?: number
+  herstellkostenJeStueck?: number
   selbstkosten?: number
-  verkaufspreisJeStueck: number
-  verkaufspreisJeLos: number
+  /** Verkaufspreis der Staffelmenge, ungerundet. */
+  verkaufspreisExakt: number
+  /** Belegwert: Preis je Preiseinheit auf Cent. */
+  preisJePreiseinheit: number
+  /** Positionswert = Preis je PE × Menge / PE auf Cent. */
+  positionswert: number
+  rundungPreiseinheit: number
+  preiseinheitVorschlag: number | null
+  einmalkostenSeparat: EinmalkostenAusweis[]
+  einmalkostenSeparatSumme: number
+  hinweise: string[]
 }
-export interface Staffelpreis { losgroesse: number; herstellkosten?: number; verkaufspreisJeStueck: number; verkaufspreisJeLos: number }
+export interface Staffelpreis {
+  losgroesse: number
+  herstellkosten?: number
+  fremdkosten?: number
+  preiseinheit: number
+  preisJePreiseinheit: number
+  positionswert: number
+  verkaufspreisExakt: number
+}
 
 export class ApiError extends Error {
   readonly status: number
@@ -167,6 +218,8 @@ export interface ArbeitsplatzEingabe {
   kalibrierfaktor?: number | null
   /** Energiebedarf je Energieart (W oder kW); fehlt das Feld, bleibt der gespeicherte Bedarf unverändert. */
   energiebedarf?: Energiebedarf[] | null
+  /** Kalkulation rechnet Energie getrennt (Betrieb/Bereitschaft je Stunde); sonst steckt sie im Maschinenstundensatz. */
+  energieGetrennt?: boolean | null
   version: number
 }
 export interface Arbeitsplatz extends Omit<ArbeitsplatzEingabe, 'kostenstelle' | 'maschinenstundensatzEuro' | 'lohnstundensatzEuro'> {
@@ -257,19 +310,46 @@ export const getKapazitaetsuebersicht = (ab: string, wochen: number, signal?: Ab
 
 const KA = '/api/kalkulation'
 
+/** Fremdarbeitsgang: Preis je Stück, kg, m² oder pauschal je Los, Mindestpreis und Transport je Los. */
+export interface Fremdbezug {
+  basis: Abrechnungsbasis
+  preisEuro?: number
+  mindestpreisEuro?: number
+  transportEuro?: number
+  lieferzeitAt?: number | null
+  lieferant?: string | null
+}
 export interface AuftragArbeitsgang {
   nummer: string
   bezeichnung: string
   ruestzeitMin: number
   stueckzeitMin: number
-  stundensatzEuro?: number
+  maschinensatzEuro?: number
+  lohnsatzEuro?: number
+  ruestlohnsatzEuro?: number | null
+  bedienanteil?: number
+  energieBetriebEuro?: number
+  energieBereitschaftEuro?: number
+  verbrauchJeStueckEuro?: number
   arbeitsplatz?: string | null
   satzUebersteuert?: boolean
+  /** Altbestand: der alte Gesamtsatz steht ungeteilt im Maschinensatz. */
+  satzUngeteilt?: boolean
   /** Detailkalkulation des Arbeitsgangs (tr/te daraus übernommen, solange nicht übersteuert). */
   detail?: Detailauftrag | null
   zeitenUebersteuert?: boolean
+  fremd?: Fremdbezug | null
 }
-export interface AuftragFremdleistung { bezeichnung: string; preisJeStueck?: number }
+export interface Einmalkosten {
+  art: Einmalkostenart
+  bezeichnung: string
+  betragEuro?: number
+  verrechnung: Verrechnung
+  amortisationsmenge?: number | null
+  jeLos?: boolean
+  eigentum?: Eigentum
+  betriebsmittel?: string | null
+}
 export interface Zuschlagssaetze {
   materialgemeinkostenProzent: number
   fremdleistungszuschlagProzent: number
@@ -277,6 +357,7 @@ export interface Zuschlagssaetze {
   vertriebsgemeinkostenProzent: number
   gewinnProzent: number
   skontoProzent: number
+  einmalkostenSeparatProzent?: number
 }
 export interface Kalkulationsauftrag {
   bezeichnung: string
@@ -284,12 +365,27 @@ export interface Kalkulationsauftrag {
   materialeinzelkostenJeStueck?: number
   materialHinweis: string | null
   arbeitsgaenge: AuftragArbeitsgang[]
-  sondereinzelkostenFertigungJeLos?: number
-  fremdleistungen: AuftragFremdleistung[]
+  einmalkosten: Einmalkosten[]
   zuschlaege?: Zuschlagssaetze
+  preiseinheit?: number
+  fertiggewichtKg?: number | null
+  oberflaecheM2?: number | null
+  einstellteile?: number
+  ausschussProzent?: number
 }
-/** Arbeitsplatz zur Auswahl im Arbeitsgang (Satz = Maschine + Lohn). */
-export interface ArbeitsplatzAuswahl { nummer: string; bezeichnung: string; gruppe: string; stundensatzEuro?: number; gesperrt: boolean }
+/** Arbeitsplatz zur Auswahl im Arbeitsgang: Sätze einzeln, Energie am Stichtag nur mit „Energie getrennt“. */
+export interface ArbeitsplatzAuswahl {
+  nummer: string
+  bezeichnung: string
+  gruppe: string
+  stundensatzEuro?: number
+  maschinenstundensatzEuro?: number
+  lohnstundensatzEuro?: number
+  energieGetrennt: boolean
+  energieBetriebEuro?: number
+  energieBereitschaftEuro?: number
+  gesperrt: boolean
+}
 export interface ArbeitsgangAbgleich {
   index: number
   arbeitsgang: string
@@ -297,8 +393,14 @@ export interface ArbeitsgangAbgleich {
   bekannt: boolean
   bezeichnung: string | null
   stammsatzEuro?: number | null
+  stammMaschinensatzEuro?: number | null
+  stammLohnsatzEuro?: number | null
+  energieGetrennt: boolean
+  stammEnergieBetriebEuro?: number | null
+  stammEnergieBereitschaftEuro?: number | null
   gesperrt: boolean
   abweichung: boolean
+  ungeteilt: boolean
 }
 export interface KalkulationUebersicht {
   id: string
@@ -307,9 +409,25 @@ export interface KalkulationUebersicht {
   losgroesse: number
   herstellkostenJeStueck?: number
   verkaufspreisJeStueck: number
+  preiseinheit: number
+  preisJePreiseinheit: number
+  positionswert: number
+  regelwerk: number
   version: number
   erstelltAm: string
   geaendertAm: string
+}
+/** Stand von damals (Altbestand Regelwerk 1): unverändert angezeigt, bis neu gesichert wird. */
+export interface Schnappschuss {
+  regelwerk: number
+  zeitpunkt: string
+  losgroesse: number
+  preiseinheit: number
+  schema?: SchemaZeile[]
+  herstellkostenJeStueck?: number
+  verkaufspreisJeStueck: number
+  preisJePreiseinheit: number
+  positionswert: number
 }
 export interface GespeicherteKalkulation {
   id: string
@@ -321,6 +439,15 @@ export interface GespeicherteKalkulation {
   auftrag: Kalkulationsauftrag
   ergebnis: Kalkulation
   abgleich: ArbeitsgangAbgleich[]
+  regelwerk: number
+  schnappschuss: Schnappschuss | null
+}
+/** Vorgaben einer neuen Kalkulation: Preiseinheiten, Verrechnung je Einmalkostenart, Zuschläge. */
+export interface Kalkulationsvorgaben {
+  preiseinheiten: number[]
+  verrechnung: Record<Einmalkostenart, Verrechnung>
+  zuschlaege?: Zuschlagssaetze
+  regelwerk: number
 }
 
 export const getKalkulationen = (signal?: AbortSignal) => getJson<KalkulationUebersicht[]>(KA, signal)
@@ -332,7 +459,9 @@ export const findKalkulation = async (nummer: number, signal?: AbortSignal): Pro
 }
 
 export const getBeispielauftrag = (signal?: AbortSignal) => getJson<Kalkulationsauftrag>(`${KA}/beispiel/auftrag`, signal)
-export const getKalkulationsArbeitsplaetze = (signal?: AbortSignal) => getJson<ArbeitsplatzAuswahl[]>(`${KA}/arbeitsplaetze`, signal)
+export const getKalkulationsArbeitsplaetze = (signal?: AbortSignal, stichtag?: string) =>
+  getJson<ArbeitsplatzAuswahl[]>(`${KA}/arbeitsplaetze${stichtag ? `?stichtag=${encodeURIComponent(stichtag)}` : ''}`, signal)
+export const getKalkulationsvorgaben = (signal?: AbortSignal) => getJson<Kalkulationsvorgaben>(`${KA}/vorgaben`, signal)
 export const berechne = (a: Kalkulationsauftrag, signal?: AbortSignal) => request<Kalkulation>('POST', `${KA}/berechnen`, a, signal)
 export const berechneStaffel = (a: Kalkulationsauftrag, losgroessen: readonly number[], signal?: AbortSignal) =>
   request<Staffelpreis[]>('POST', `${KA}/staffel?${losgroessen.map((n) => `losgroessen=${n}`).join('&')}`, a, signal)

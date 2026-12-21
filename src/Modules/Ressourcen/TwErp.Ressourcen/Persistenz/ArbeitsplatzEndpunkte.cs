@@ -178,6 +178,11 @@ internal static class ArbeitsplatzEndpunkte
         {
             a.Energiebedarf = Energierechnung.ZuDaten(bedarf);
         }
+        // Ohne Feld (ältere Aufrufer) bleibt der Schalter stehen.
+        if (e.EnergieGetrennt is { } getrennt)
+        {
+            a.EnergieGetrennt = getrennt;
+        }
         a.GeaendertAm = jetzt;
     }
 
@@ -239,7 +244,7 @@ internal static class ArbeitsplatzEndpunkte
                 a.Plaetze, a.NutzungsgradProzent, a.SchichtmodellId, s.Name, woche, a.Gesperrt, a.Version, a.GeaendertAm,
                 a.DrehzahlMax, a.AntriebsleistungKw, a.WerkzeugwechselS,
                 a.VerteilzeitProzent, a.GrundruestzeitMin, a.RuestzeitJeWerkzeugMin, a.WerkstueckwechselS, a.NebenzeitJeSchnittS, a.Kalibrierfaktor,
-                [.. a.Energiebedarf.Select(Energierechnung.ZuAngabe)]);
+                [.. a.Energiebedarf.Select(Energierechnung.ZuAngabe)], a.EnergieGetrennt);
         }
     }
 }

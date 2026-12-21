@@ -10,12 +10,16 @@ const laser: Arbeitsplatz = {
 }
 
 describe('Arbeitsplatzformular', () => {
+  it('Schalter „Energie getrennt“: aus beim Neuanlegen, wird gelesen und gesendet', () => {
+    expect(leeresFormular().energieGetrennt).toBe(false)
+    expect(formularZuEingabe(formularAus({ ...laser, energieGetrennt: true }), false, 3).eingabe.energieGetrennt).toBe(true)
+  })
   it('zeigt Werte im deutschen Format und gibt sie unverändert zurück', () => {
     const f = formularAus({ ...laser, lohnstundensatzEuro: 1234.5, nutzungsgradProzent: 82.5 })
     expect(f).toMatchObject({ maschinenstundensatzEuro: '110,00', lohnstundensatzEuro: '1.234,50', nutzungsgradProzent: '82,5', plaetze: '1' })
     const { eingabe, fehler } = formularZuEingabe(f, true, 3)
     expect(fehler).toEqual({})
-    expect(eingabe).toEqual({ nummer: '3101', bezeichnung: 'Laser TruLaser 3030', gruppeId: 'g1', kostenstelle: '3100', maschinenstundensatzEuro: 110, lohnstundensatzEuro: 1234.5, plaetze: 1, nutzungsgradProzent: 82.5, schichtmodellId: 's1', drehzahlMax: null, antriebsleistungKw: null, werkzeugwechselS: null, verteilzeitProzent: null, grundruestzeitMin: null, ruestzeitJeWerkzeugMin: null, werkstueckwechselS: null, nebenzeitJeSchnittS: null, kalibrierfaktor: null, gesperrt: true, version: 3 })
+    expect(eingabe).toEqual({ nummer: '3101', bezeichnung: 'Laser TruLaser 3030', gruppeId: 'g1', kostenstelle: '3100', maschinenstundensatzEuro: 110, lohnstundensatzEuro: 1234.5, plaetze: 1, nutzungsgradProzent: 82.5, schichtmodellId: 's1', drehzahlMax: null, antriebsleistungKw: null, werkzeugwechselS: null, verteilzeitProzent: null, grundruestzeitMin: null, ruestzeitJeWerkzeugMin: null, werkstueckwechselS: null, nebenzeitJeSchnittS: null, kalibrierfaktor: null, energieGetrennt: false, gesperrt: true, version: 3 })
   })
   it('Vorgaben Detailkalkulation: leer bleibt null, Werte ohne unnötige Nullen', () => {
     const f = formularAus({ ...laser, verteilzeitProzent: 12, grundruestzeitMin: 40, ruestzeitJeWerkzeugMin: 5.5, werkstueckwechselS: 25, nebenzeitJeSchnittS: 1.5, kalibrierfaktor: 1.05 })

@@ -26,12 +26,15 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
             k.HasKey(x => x.Id);
             k.HasIndex(x => new { x.MandantNummer, x.Nummer }).IsUnique();
             k.Property(x => x.Bezeichnung).HasMaxLength(KalkulationEintrag.BezeichnungMaxLaenge).IsRequired();
-            k.Property(x => x.SondereinzelkostenFertigungJeLos).HasPrecision(14, 4);
+            k.Property(x => x.FertiggewichtKg).HasPrecision(14, 6);
+            k.Property(x => x.OberflaecheM2).HasPrecision(14, 6);
+            k.Property(x => x.AusschussProzent).HasPrecision(7, 4);
+            k.Property(x => x.Schnappschuss).HasColumnType("jsonb");
             k.Property(x => x.Version).IsConcurrencyToken();
             k.OwnsOne(x => x.Material, m => m.ToJson("material"));
             k.OwnsOne(x => x.Zuschlaege, z => z.ToJson("zuschlaege"));
             k.HasMany(x => x.Arbeitsgaenge).WithOne().HasForeignKey(a => a.KalkulationId).OnDelete(DeleteBehavior.Cascade);
-            k.HasMany(x => x.Fremdleistungen).WithOne().HasForeignKey(f => f.KalkulationId).OnDelete(DeleteBehavior.Cascade);
+            k.HasMany(x => x.Einmalkosten).WithOne().HasForeignKey(f => f.KalkulationId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<ArbeitsgangEintrag>(a =>
@@ -43,7 +46,18 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
             a.Property(x => x.Bezeichnung).HasMaxLength(200).IsRequired();
             a.Property(x => x.RuestzeitMin).HasPrecision(14, 4);
             a.Property(x => x.StueckzeitMin).HasPrecision(14, 4);
-            a.Property(x => x.StundensatzEuro).HasPrecision(14, 4);
+            a.Property(x => x.MaschinensatzEuro).HasPrecision(14, 4);
+            a.Property(x => x.LohnsatzEuro).HasPrecision(14, 4);
+            a.Property(x => x.RuestlohnsatzEuro).HasPrecision(14, 4);
+            a.Property(x => x.Bedienanteil).HasPrecision(8, 4);
+            a.Property(x => x.EnergieBetriebEuro).HasPrecision(14, 4);
+            a.Property(x => x.EnergieBereitschaftEuro).HasPrecision(14, 4);
+            a.Property(x => x.VerbrauchJeStueckEuro).HasPrecision(18, 6);
+            a.Property(x => x.FremdBasis).HasConversion<string>().HasMaxLength(20);
+            a.Property(x => x.FremdPreisEuro).HasPrecision(18, 6);
+            a.Property(x => x.FremdMindestpreisEuro).HasPrecision(18, 6);
+            a.Property(x => x.FremdTransportEuro).HasPrecision(18, 6);
+            a.Property(x => x.FremdLieferant).HasMaxLength(200);
             a.Property(x => x.Arbeitsplatz).HasMaxLength(Arbeitsplatzzuordnung.NummerMaxLaenge);
             a.Property(x => x.Detail).HasColumnType("jsonb");
         });
@@ -76,13 +90,17 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
             b.Property(x => x.Version).IsConcurrencyToken();
         });
 
-        modelBuilder.Entity<FremdleistungEintrag>(f =>
+        modelBuilder.Entity<EinmalkostenEintrag>(e =>
         {
-            f.ToTable("fremdleistung");
-            f.HasKey(x => x.Id);
-            f.HasIndex(x => new { x.KalkulationId, x.Position }).IsUnique();
-            f.Property(x => x.Bezeichnung).HasMaxLength(200).IsRequired();
-            f.Property(x => x.PreisJeStueck).HasPrecision(14, 4);
+            e.ToTable("einmalkosten");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.KalkulationId, x.Position }).IsUnique();
+            e.Property(x => x.Art).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Bezeichnung).HasMaxLength(200).IsRequired();
+            e.Property(x => x.BetragEuro).HasPrecision(18, 6);
+            e.Property(x => x.Verrechnung).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Eigentum).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Betriebsmittel).HasMaxLength(200);
         });
     }
 }

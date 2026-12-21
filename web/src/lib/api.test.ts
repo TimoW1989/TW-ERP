@@ -22,9 +22,9 @@ describe('API-Client', () => {
     expect((f.mock.calls[0]?.[1]?.headers as Record<string, string>).Accept).toBe('application/json')
   })
   it('getKalkulation übergibt die Losgröße', async () => {
-    const f = mockFetch(async () => json({ losgroesse: 50, verkaufspreisJeStueck: 25.03 }))
+    const f = mockFetch(async () => json({ losgroesse: 50, preisJePreiseinheit: 25.03 }))
     const k = await getKalkulation(50)
-    expect(k.verkaufspreisJeStueck).toBe(25.03)
+    expect(k.preisJePreiseinheit).toBe(25.03)
     expect(f.mock.calls[0]?.[0]).toBe('/api/kalkulation/beispiel?losgroesse=50')
   })
   it('getStaffel ruft die Staffel', async () => {

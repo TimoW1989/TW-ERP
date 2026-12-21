@@ -41,8 +41,10 @@ public sealed class KalkulationModule : IModule
 
     public void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
-        // Die Zuschlagskalkulation selbst ist reine Fachlogik; gespeichert wird im Schema "kalkulation".
+        // Der Rechenkern selbst ist reine Fachlogik; gespeichert wird im Schema "kalkulation".
         services.AddModulDbContext<KalkulationDbContext>();
+        // Migration M4: Schnappschuss „Regelwerk 1“ für den Altbestand beim Start (abschaltbar: Kalkulation:AltbestandBeimStart).
+        services.AddHostedService<AltbestandSchnappschuesse>();
         services.AddScoped<IDemodaten, KalkulationDemodaten>();
         services.AddScoped<INummernkreisBestand, KalkulationNummernbestand>();
         // Erweiterungspunkt des Moduls Ressourcen: Arbeitsplatz in Kalkulationen verwendet → nicht löschbar.
@@ -62,17 +64,17 @@ public sealed class KalkulationModule : IModule
         var api = endpoints.MapGroup("/api/kalkulation").WithTags("Kalkulation");
 
         // Sätze, Zuschläge, Gewinn und Kosten entfernt der Feldfilter ohne details.sehen (KalkulationBerechtigungen.Details).
-        api.MapPost("/berechnen", (Kalkulationsauftrag auftrag) => Ausfuehren(() => Zuschlagskalkulation.Berechne(auftrag)))
+        api.MapPost("/berechnen", (Kalkulationsauftrag auftrag) => Ausfuehren(() => Rechenkern.Berechne(auftrag)))
             .Berechtigung(KalkulationBerechtigungen.Sehen);
 
         // Losgrößen kommen aus der Abfrage (?losgroessen=1&losgroessen=10), der Auftrag aus dem Body;
         // zwei Body-Parameter kann Minimal API nicht binden.
         api.MapPost("/staffel", (Kalkulationsauftrag auftrag, [FromQuery] int[] losgroessen) =>
-            Ausfuehren(() => Zuschlagskalkulation.Staffel(auftrag, losgroessen)))
+            Ausfuehren(() => Rechenkern.Staffel(auftrag, losgroessen)))
             .Berechtigung(KalkulationBerechtigungen.Sehen);
 
         api.MapGet("/beispiel", (int? losgroesse) =>
-            Ausfuehren(() => Zuschlagskalkulation.Berechne(Beispielkalkulation.Konsole(losgroesse ?? 50))))
+            Ausfuehren(() => Rechenkern.Berechne(Beispielkalkulation.Konsole(losgroesse ?? 50))))
             .Berechtigung(KalkulationBerechtigungen.Sehen);
 
         // Eingaben des Beispielteils als Vorlage für die Oberfläche (ohne Datenbank).
@@ -80,7 +82,7 @@ public sealed class KalkulationModule : IModule
             .Berechtigung(KalkulationBerechtigungen.Sehen);
 
         api.MapGet("/beispiel/staffel", () =>
-            Ausfuehren(() => Zuschlagskalkulation.Staffel(Beispielkalkulation.Konsole(), [1, 10, 50, 100, 500])))
+            Ausfuehren(() => Rechenkern.Staffel(Beispielkalkulation.Konsole(), [1, 10, 50, 100, 500])))
             .Berechtigung(KalkulationBerechtigungen.Sehen);
 
         // Gespeicherte Kalkulationen je Mandant: GET/POST /api/kalkulation, GET/PUT/DELETE /api/kalkulation/{id}.
@@ -118,12 +120,18 @@ public static class KalkulationBerechtigungen
 
     private const string Kalkulationen = "Kalkulationen";
 
-    /// <summary>JSON-Felder, die nur mit <see cref="Details"/> ausgegeben werden (Feldfilter, in jeder Tiefe).</summary>
+    /// <summary>
+    /// JSON-Felder, die nur mit <see cref="Details"/> ausgegeben werden (Feldfilter, in jeder Tiefe). Sichtbar bleiben
+    /// Belegwerte: Preis je Preiseinheit, Positionswert, Verkaufspreis, Angebotswert separater Einmalkosten.
+    /// </summary>
     public static IReadOnlyList<string> DetailFelder { get; } =
     [
         "stundensatzEuro", "stammsatzEuro", "zuschlaege", "schema", "materialkosten", "fertigungskosten", "herstellkosten",
-        "herstellkostenJeStueck", "selbstkosten", "kostenJeStueck", "kostenJeStueckExakt", "materialeinzelkostenJeStueck",
-        "sondereinzelkostenFertigungJeLos", "preisJeStueck",
+        "herstellkostenJeStueck", "selbstkosten", "kostenJeStueck", "materialeinzelkostenJeStueck",
+        "maschinensatzEuro", "lohnsatzEuro", "ruestlohnsatzEuro", "energieBetriebEuro", "energieBereitschaftEuro",
+        "verbrauchJeStueckEuro", "preisEuro", "mindestpreisEuro", "transportEuro", "betragEuro", "zuschlagProzent",
+        "zuschlagEuro", "ruestkosten", "laufkosten", "verbrauchskosten", "fremdkosten", "kostenJeLos", "kostenweg",
+        "stammMaschinensatzEuro", "stammLohnsatzEuro", "stammEnergieBetriebEuro", "stammEnergieBereitschaftEuro",
     ];
 
     public static IReadOnlyList<Berechtigung> Alle { get; } =

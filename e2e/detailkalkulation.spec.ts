@@ -113,7 +113,7 @@ test('Vorgaben in CR02 pflegen: Detail übernimmt sie als Vorschlag mit Herkunft
 
     const welle = (await (await request.get(`${KA}?nummer=${await demoWelle(request)}`)).json()) as { id: string }[]
     const auftrag = ((await (await request.get(`${KA}/${welle[0]?.id}`)).json()) as { auftrag: Record<string, unknown> }).auftrag
-    const ag = { nummer: '0010', bezeichnung: 'Drehen', ruestzeitMin: 10, stueckzeitMin: 1, stundensatzEuro: 95, arbeitsplatz: nr, satzUebersteuert: false, detail: null, zeitenUebersteuert: false }
+    const ag = { nummer: '0010', bezeichnung: 'Drehen', ruestzeitMin: 10, stueckzeitMin: 1, maschinensatzEuro: 95, arbeitsplatz: nr, satzUebersteuert: false, detail: null, zeitenUebersteuert: false }
     const neu = await request.post(KA, { data: { ...auftrag, bezeichnung: `Vorgaben E2E ${nr}`, arbeitsgaenge: [ag] } })
     expect(neu.status()).toBe(201)
     kalkulation = ((await neu.json()) as { nummer: number }).nummer

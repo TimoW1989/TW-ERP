@@ -441,6 +441,13 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
                 </table>
               ) : <p className="tw-muted">Kein Energiebedarf gepflegt.</p>}
               {energieMeldungen.length > 0 ? <p className="tw-msg tw-card-note" role="alert">{energieMeldungen.join(' ')}</p> : null}
+              <div className="tw-card-note">
+                <label className="tw-check">
+                  <input type="checkbox" checked={form.energieGetrennt} onChange={(e) => setForm((x) => ({ ...x, energieGetrennt: e.target.checked }))} />
+                  Energie in der Kalkulation getrennt rechnen
+                </label>
+                <p className="tw-caption">{form.energieGetrennt ? 'Neue Kalkulationen rechnen Betrieb und Bereitschaft zum Energiepreis am Anlagedatum; der Maschinenstundensatz enthält dann keine Energie.' : 'Aus: Die Energie steckt im Maschinenstundensatz.'}</p>
+              </div>
               <p className="tw-caption tw-card-note">
                 Mittlere Leistung in Betrieb (leer = Anschlussleistung) und in Bereitschaft (leer = 0). Preise je Energieart in <a className="tw-link" href={hrefFor({ page: 'energiepreise' })}>Energiepreise (OP4E)</a>.
               </p>

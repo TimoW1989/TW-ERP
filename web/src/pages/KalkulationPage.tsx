@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { Aenderungen } from '../components/Aenderungen'
 import { CalcSchema } from '../components/CalcSchema'
 import { DetailDialog } from '../components/DetailDialog'
@@ -19,34 +19,48 @@ import {
   getKalkulationAenderungen,
   getKalkulationStaffel,
   getKalkulationsArbeitsplaetze,
+  getKalkulationsvorgaben,
   updateKalkulation,
+  type Abrechnungsbasis,
   type ArbeitsplatzAuswahl,
   type DetailStamm,
+  type Eigentum,
+  type Einmalkostenart,
   type GespeicherteKalkulation,
   type Kalkulation,
   type Staffelpreis,
+  type Verrechnung,
 } from '../lib/api'
 import { formatDate } from '../lib/datum'
 import { formatCurrency, formatNumber } from '../lib/format'
 import {
   agHinweis,
+  BASIS_TEXT,
+  EINMALKOSTENARTEN,
   formularAusAuftrag,
   formularZuAuftrag,
+  laufsatz,
   leereAgZeile,
-  leereFlZeile,
+  leereEkZeile,
+  leererFremdarbeitsgang,
   leeresKalkulationsFormular,
   naechsteAgNummer,
   parseStaffel,
+  PREISEINHEITEN,
+  setzeEinmalkostenart,
   setzeSatz,
   setzeZeit,
+  STANDARD_VERRECHNUNG,
   stammAus,
   uebernimmDetail,
   uebernimmStammsatz,
   waehleArbeitsplatz,
   type AgZeile,
+  type EkZeile,
   type Feldfehler,
-  type FlZeile,
+  type FremdFormular,
   type KalkulationsFormular,
+  type SatzFeld,
   type ZuschlagsFormular,
 } from '../lib/kalkulationFormular'
 import { useDarf } from '../lib/berechtigungen'
@@ -65,7 +79,12 @@ const ZUSCHLAG_FELDER: readonly [keyof ZuschlagsFormular, string][] = [
   ['vtgk', 'Vertriebsgemeinkosten'],
   ['gewinn', 'Gewinn'],
   ['skonto', 'Skonto'],
+  ['ek', 'Zuschlag Einmalkosten separat'],
 ]
+const ART_TEXT: Readonly<Record<Einmalkostenart, string>> = { Programmierung: 'Programmierung', Vorrichtung: 'Vorrichtung', Werkzeug: 'Werkzeug', Erstmuster: 'Erstmuster', Sonstiges: 'Sonstiges' }
+const VERRECHNUNG_TEXT: Readonly<Record<Verrechnung, string>> = { Separat: 'separat ausweisen', Umlegen: 'umlegen', Amortisation: 'amortisieren' }
+const BASEN: readonly Abrechnungsbasis[] = ['JeStueck', 'JeKg', 'JeM2', 'Pauschal']
+const peText = (pe: number) => (pe === 1 ? 'Stück' : `${formatNumber(pe, 0)} Stk`)
 
 /**
  * Kalkulation anlegen (KA01, leer oder mit Vorlage) und bearbeiten (KA02): Kopf, Arbeitsgänge mit
@@ -94,6 +113,10 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
   const [detailZeile, setDetailZeile] = useState<number | null>(null)
   const [fokusZeile, setFokusZeile] = useState<number | null>(null)
   const [detailStamm, setDetailStamm] = useState<DetailStamm | null>(null)
+  /** Verrechnung je Einmalkostenart und Preiseinheiten vom Server; bis dahin die gleichen Vorgaben im Browser. */
+  const [verrechnung, setVerrechnung] = useState<Readonly<Record<Einmalkostenart, Verrechnung>>>(STANDARD_VERRECHNUNG)
+  /** Schema ungerundet anzeigen (Rechenweg prüfen). */
+  const [genau, setGenau] = useState(false)
   /** Nummer der angezeigten gesicherten Kalkulation; null erzwingt das (Neu-)Laden. */
   const [geladen, setGeladen] = useState<number | null>(null)
   const [laedt, setLaedt] = useState(nummer !== null || vorlage !== undefined)
@@ -116,12 +139,19 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
 
   const stamm = useMemo(() => stammAus(auswahl, gespeichert?.abgleich), [auswahl, gespeichert])
 
-  // Auswahl der Arbeitsplätze (aktiv, mit Satz); ohne Datenbank leer.
+  // Auswahl der Arbeitsplätze (aktiv, mit Sätzen); Energie zum Stichtag = Anlagedatum der Kalkulation. Ohne Datenbank leer.
+  const stichtag = gespeichert?.erstelltAm.slice(0, 10)
   useEffect(() => {
     const ctrl = new AbortController()
-    getKalkulationsArbeitsplaetze(ctrl.signal).then(setAuswahl, (e: unknown) => {
+    getKalkulationsArbeitsplaetze(ctrl.signal, stichtag).then(setAuswahl, (e: unknown) => {
       if (!ctrl.signal.aborted) setMeldung({ tone: 'warning', title: 'Arbeitsplätze nicht geladen.', text: `${text(e)} Sätze von Hand eintragen.` })
     })
+    return () => ctrl.abort()
+  }, [stichtag])
+
+  useEffect(() => {
+    const ctrl = new AbortController()
+    getKalkulationsvorgaben(ctrl.signal).then((v) => setVerrechnung(v.verrechnung), () => undefined)
     return () => ctrl.abort()
   }, [])
 
@@ -219,7 +249,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
       setGeladen(neu.nummer)
       setForm(formularAusAuftrag(neu.auftrag))
       setFeldfehler({})
-      setMeldung({ tone: 'positive', title: `Kalkulation ${neu.nummer} ${gespeichert ? 'gesichert' : 'angelegt'}.`, text: `Verkaufspreis ${formatCurrency(neu.ergebnis.verkaufspreisJeStueck)} je Stück bei ${formatNumber(neu.auftrag.losgroesse, 0)} Stk.` })
+      setMeldung({ tone: 'positive', title: `Kalkulation ${neu.nummer} ${gespeichert ? 'gesichert' : 'angelegt'}.`, text: `Verkaufspreis ${formatCurrency(neu.ergebnis.preisJePreiseinheit)} je ${peText(neu.ergebnis.preiseinheit)} bei ${formatNumber(neu.auftrag.losgroesse, 0)} Stk, Positionswert ${formatCurrency(neu.ergebnis.positionswert)}.` })
       if (!gespeichert) onOpen({ page: 'kalkulation-bearbeiten', nummer: neu.nummer })
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
@@ -279,23 +309,34 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const setzeKopf = (feld: 'bezeichnung' | 'losgroesse' | 'mek' | 'materialHinweis' | 'sekf') => (e: { target: { value: string } }) =>
+  const setzeKopf = (feld: 'bezeichnung' | 'losgroesse' | 'mek' | 'materialHinweis' | 'fertiggewicht' | 'oberflaeche' | 'einstellteile' | 'ausschuss') => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [feld]: e.target.value }))
   const setzeZuschlag = (feld: keyof ZuschlagsFormular) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, zuschlaege: { ...f.zuschlaege, [feld]: e.target.value } }))
   const aendereAg = (key: number, aendern: (z: AgZeile) => AgZeile) =>
     setForm((f) => ({ ...f, arbeitsgaenge: f.arbeitsgaenge.map((z) => (z.key === key ? aendern(z) : z)) }))
-  const aendereFl = (key: number, aendern: (z: FlZeile) => FlZeile) =>
-    setForm((f) => ({ ...f, fremdleistungen: f.fremdleistungen.map((z) => (z.key === key ? aendern(z) : z)) }))
+  const aendereEk = (key: number, aendern: (z: EkZeile) => EkZeile) =>
+    setForm((f) => ({ ...f, einmalkosten: f.einmalkosten.map((z) => (z.key === key ? aendern(z) : z)) }))
+  const aendereFremd = (key: number, feld: keyof FremdFormular, wert: string) =>
+    aendereAg(key, (x) => (x.fremd ? { ...x, fremd: { ...x.fremd, [feld]: wert } } : x))
 
   const hinweise = form.arbeitsgaenge.map((z) => agHinweis(z, stamm))
   const abweichend = form.arbeitsgaenge.filter((_, i) => hinweise[i]?.art === 'abweichung')
+  const ungeteilt = form.arbeitsgaenge.filter((_, i) => hinweise[i]?.art === 'ungeteilt')
   const gesperrt = form.arbeitsgaenge.filter((_, i) => hinweise[i]?.art === 'gesperrt')
 
   // Losgröße: eigene Prüfung sofort, Meldung des Servers (z. B. „muss größer 0 sein“) am Feld.
   const losFehler = (form.losgroesse.trim() ? live.fehler.losgroesse : undefined) ?? (rechenfehler?.includes('Losgröße') ? rechenfehler : undefined) ?? feldfehler.losgroesse
   const sonstigerRechenfehler = rechenfehler && !rechenfehler.includes('Losgröße') ? rechenfehler : null
   const aktuell = nurLesen ? (gespeichert?.ergebnis ?? null) : live.auftrag && !rechenfehler ? ergebnis : null
+  const pe = aktuell?.preiseinheit ?? form.preiseinheit
+  const vkLabel = `Verkaufspreis je ${peText(pe)}`
+  const altbestand = gespeichert?.regelwerk === 1 ? gespeichert.schnappschuss : null
+  const fremdSumme = aktuell?.arbeitsgaenge.reduce((n, a) => n + (a.fremdkosten ?? 0), 0)
+  const spalten = details ? 9 : 5
+  /** Erste offene Eingabe, solange das Formular nicht rechenbar ist (nach Bezeichnung und Losgröße). */
+  const offen = !live.auftrag && form.bezeichnung.trim() && form.losgroesse.trim() ? (Object.values(live.fehler)[0] ?? null) : null
+  const vorschlag = aktuell?.preiseinheitVorschlag != null && aktuell.preiseinheitVorschlag !== form.preiseinheit ? aktuell.preiseinheitVorschlag : null
   const titel = gespeichert ? `${gespeichert.nummer} ${gespeichert.auftrag.bezeichnung}` : form.bezeichnung.trim() || 'Kalkulation anlegen'
 
   return (
@@ -333,9 +374,10 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
         </div>
         <div className="tw-objhead-figures" aria-busy={laedt}>
           <Figure label="Losgröße" value={aktuell ? formatNumber(aktuell.losgroesse, 0) : '–'} unit={aktuell ? 'Stk' : undefined} />
-          {details ? <Figure label="Herstellkosten je Stück" value={aktuell?.herstellkosten !== undefined ? formatNumber(aktuell.herstellkosten) : '–'} unit={aktuell ? '€' : undefined} /> : null}
-          <Figure label="Verkaufspreis je Stück" value={aktuell ? formatNumber(aktuell.verkaufspreisJeStueck) : '–'} unit={aktuell ? '€' : undefined} emphasized />
-          <Figure label="Verkaufspreis je Los" value={aktuell ? formatNumber(aktuell.verkaufspreisJeLos) : '–'} unit={aktuell ? '€' : undefined} />
+          {details ? <Figure label="Herstellkosten je Stück" value={aktuell?.herstellkostenJeStueck !== undefined ? formatNumber(aktuell.herstellkostenJeStueck) : '–'} unit={aktuell ? '€' : undefined} /> : null}
+          <Figure label={vkLabel} value={aktuell ? formatNumber(aktuell.preisJePreiseinheit) : '–'} unit={aktuell ? '€' : undefined} emphasized />
+          <Figure label="Positionswert" value={aktuell ? formatNumber(aktuell.positionswert) : '–'} unit={aktuell ? '€' : undefined} />
+          {aktuell && aktuell.einmalkostenSeparat.length > 0 ? <Figure label="Einmalkosten separat" value={formatNumber(aktuell.einmalkostenSeparatSumme)} unit="€" /> : null}
         </div>
       </header>
 
@@ -375,7 +417,32 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                 </button>
               )}
             >
-              {`Arbeitsgang ${abweichend.map((z) => z.nummer).join(', ')}: Der Satz im Arbeitsplatzstamm hat sich seit dem Anlegen geändert.`}
+              {`Arbeitsgang ${abweichend.map((z) => z.nummer).join(', ')}: Die Sätze im Arbeitsplatzstamm haben sich seit dem Anlegen geändert.`}
+            </MessageStrip>
+          ) : null}
+          {altbestand ? (
+            <MessageStrip
+              tone="information"
+              title={`Gerechnet mit Regelwerk 1 (Stand ${formatDate(altbestand.zeitpunkt.slice(0, 10))}).`}
+              actions={nurLesen ? undefined : <button type="button" className="tw-btn" disabled={sichert || laedt} onClick={() => void sichern()}>Neu rechnen und sichern</button>}
+            >
+              {`Gültiger Preis bis zum neuen Sichern: ${formatCurrency(altbestand.preisJePreiseinheit)} je Stück bei ${formatNumber(altbestand.losgroesse, 0)} Stk (Positionswert ${formatCurrency(altbestand.positionswert)}). `
+                + (gespeichert && gespeichert.ergebnis.preiseinheit === altbestand.preiseinheit && gespeichert.ergebnis.preisJePreiseinheit === altbestand.preisJePreiseinheit
+                  ? 'Der neue Rechenkern ergibt denselben Preis.'
+                  : `Der neue Rechenkern ergibt ${gespeichert ? formatCurrency(gespeichert.ergebnis.preisJePreiseinheit) : '–'} je ${peText(gespeichert?.ergebnis.preiseinheit ?? 1)} (gerundet erst im Ergebnis statt je Zeile).`)}
+            </MessageStrip>
+          ) : null}
+          {ungeteilt.length > 0 && details && !nurLesen ? (
+            <MessageStrip
+              tone="information"
+              title="Satz ungeteilt aus dem Altbestand."
+              actions={(
+                <button type="button" className="tw-btn" onClick={() => setForm((f) => ({ ...f, arbeitsgaenge: f.arbeitsgaenge.map((z) => (agHinweis(z, stamm).art === 'ungeteilt' ? uebernimmStammsatz(z, stamm) : z)) }))}>
+                  Nach Stamm aufteilen
+                </button>
+              )}
+            >
+              {`Arbeitsgang ${ungeteilt.map((z) => z.nummer).join(', ')}: Der alte Gesamtsatz steht im Maschinensatz. „Nach Stamm aufteilen“ übernimmt Maschinen- und Lohnsatz aus dem Arbeitsplatz.`}
             </MessageStrip>
           ) : null}
           {gesperrt.length > 0 ? (
@@ -395,26 +462,48 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                 <Field id="losgroesse" label="Losgröße" unit="Stk" number required error={losFehler}>
                   <input id="losgroesse" className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" value={form.losgroesse} aria-required="true" onChange={setzeKopf('losgroesse')} {...fieldAria('losgroesse', losFehler)} />
                 </Field>
+                <Field
+                  id="ka-preiseinheit"
+                  label="Preiseinheit"
+                  unit="Stk"
+                  number
+                  hint={vorschlag ? `Preis unter ${vorschlag === 100 ? '1 €' : '0,10 €'} je Stück: Preiseinheit ${formatNumber(vorschlag, 0)} empfohlen.` : 'Preis gilt je 1, 10, 100 oder 1.000 Stück.'}
+                  extra={vorschlag && !nurLesen ? <button type="button" className="tw-link" onClick={() => setForm((f) => ({ ...f, preiseinheit: vorschlag }))}>{`Preiseinheit ${formatNumber(vorschlag, 0)} übernehmen`}</button> : null}
+                >
+                  <select id="ka-preiseinheit" className="tw-input tw-select tw-input-end" value={form.preiseinheit} onChange={(e) => setForm((f) => ({ ...f, preiseinheit: Number(e.target.value) }))} {...fieldAria('ka-preiseinheit', null, 'hint')}>
+                    {PREISEINHEITEN.map((n) => <option key={n} value={n}>{formatNumber(n, 0)}</option>)}
+                  </select>
+                </Field>
                 {details ? (
                   <Field id="ka-mek" label="Materialeinzelkosten je Stück" unit="€" number error={feldfehler.mek}>
                     <input id="ka-mek" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.mek} onChange={setzeKopf('mek')} {...fieldAria('ka-mek', feldfehler.mek)} />
                   </Field>
                 ) : null}
-                <Field id="ka-material" label="Material (Rechenweg)" hint="z. B. S355 5 mm, 0,82 kg inkl. Verschnitt">
+                <Field id="ka-material" label="Material (Rechenweg)" hint="z. B. S355 5 mm, 0,82 kg inkl. Verschnitt" wide={!details}>
                   <input id="ka-material" className="tw-input" autoComplete="off" maxLength={200} value={form.materialHinweis} onChange={setzeKopf('materialHinweis')} {...fieldAria('ka-material', null, 'hint')} />
                 </Field>
-                {details ? (
-                  <Field id="ka-sekf" label="Sondereinzelkosten Fertigung je Los" unit="€" number hint="Programmierung, Vorrichtung" error={feldfehler.sekf}>
-                    <input id="ka-sekf" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.sekf} onChange={setzeKopf('sekf')} {...fieldAria('ka-sekf', feldfehler.sekf, 'hint')} />
-                  </Field>
-                ) : null}
+                <Field id="ka-fertiggewicht" label="Fertiggewicht je Stück" unit="kg" number hint="für Fremdleistung je kg" error={feldfehler.fertiggewicht}>
+                  <input id="ka-fertiggewicht" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.fertiggewicht} onChange={setzeKopf('fertiggewicht')} {...fieldAria('ka-fertiggewicht', feldfehler.fertiggewicht, 'hint')} />
+                </Field>
+                <Field id="ka-oberflaeche" label="Oberfläche je Stück" unit="m²" number hint="für Fremdleistung je m²" error={feldfehler.oberflaeche}>
+                  <input id="ka-oberflaeche" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.oberflaeche} onChange={setzeKopf('oberflaeche')} {...fieldAria('ka-oberflaeche', feldfehler.oberflaeche, 'hint')} />
+                </Field>
+                <Field id="ka-einstellteile" label="Einstellteile je Los" unit="Stk" number hint="zum Einfahren, nicht verkauft" error={feldfehler.einstellteile}>
+                  <input id="ka-einstellteile" className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" value={form.einstellteile} onChange={setzeKopf('einstellteile')} {...fieldAria('ka-einstellteile', feldfehler.einstellteile, 'hint')} />
+                </Field>
+                <Field id="ka-ausschuss" label="Ausschuss" unit="%" number hint="Mehrmenge, aufgerundet" error={feldfehler.ausschuss}>
+                  <input id="ka-ausschuss" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.ausschuss} onChange={setzeKopf('ausschuss')} {...fieldAria('ka-ausschuss', feldfehler.ausschuss, 'hint')} />
+                </Field>
               </div>
+              {aktuell && aktuell.mengen.fertigungsmenge !== aktuell.mengen.menge ? (
+                <p className="tw-caption">{`Gefertigt werden ${formatNumber(aktuell.mengen.fertigungsmenge, 0)} Stk in ${formatNumber(aktuell.mengen.lose, 0)} Los${aktuell.mengen.lose === 1 ? '' : 'en'} für ${formatNumber(aktuell.mengen.menge, 0)} Stk.`}</p>
+              ) : null}
             </Card>
 
             <Card title="Arbeitsgänge" id="card-ag">
               <datalist id="ka-arbeitsplaetze">
                 {auswahl.map((a) => (
-                  <option key={a.nummer} value={a.nummer}>{a.stundensatzEuro === undefined ? a.bezeichnung : `${a.bezeichnung} · ${formatNumber(a.stundensatzEuro)} €/h`}</option>
+                  <option key={a.nummer} value={a.nummer}>{a.maschinenstundensatzEuro === undefined ? a.bezeichnung : `${a.bezeichnung} · Maschine ${formatNumber(a.maschinenstundensatzEuro)} €/h, Lohn ${formatNumber(a.lohnstundensatzEuro ?? 0)} €/h`}</option>
                 ))}
               </datalist>
               <table className="tw-table tw-table-form" aria-labelledby="card-ag">
@@ -425,8 +514,10 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                     <th scope="col">Arbeitsgang</th>
                     <th scope="col" className="tw-end">tr min</th>
                     <th scope="col" className="tw-end">te min</th>
-                    {details ? <th scope="col" className="tw-end">Satz €/h</th> : null}
-                    {details ? <th scope="col" className="tw-end">Kosten je Stk</th> : null}
+                    {details ? <th scope="col" className="tw-end">Maschine €/h</th> : null}
+                    {details ? <th scope="col" className="tw-end">Lohn €/h</th> : null}
+                    {details ? <th scope="col" className="tw-end">Rüsten €</th> : null}
+                    {details ? <th scope="col" className="tw-end">Laufen €</th> : null}
                     {nurLesen ? null : <th scope="col"><span className="tw-visually-hidden">Detailkalkulation</span></th>}
                     {nurLesen ? null : <th scope="col"><span className="tw-visually-hidden">Entfernen</span></th>}
                   </tr>
@@ -434,102 +525,274 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                 <tbody>
                   {form.arbeitsgaenge.map((z, i) => {
                     const h = hinweise[i] ?? { art: 'keiner' as const }
-                    const kosten = aktuell?.arbeitsgaenge[i]?.kostenJeStueck
+                    const k = aktuell?.arbeitsgaenge[i]
                     const f = (feld: string) => (feldfehler[`ag-${z.key}-${feld}`] ? true : undefined)
                     const setze = (feld: 'nummer' | 'bezeichnung') => (e: { target: { value: string } }) => aendereAg(z.key, (x) => ({ ...x, [feld]: e.target.value }))
                     const zeit = (feld: 'tr' | 'te') => (e: { target: { value: string } }) => aendereAg(z.key, (x) => setzeZeit(x, feld, e.target.value))
+                    const satz = (feld: SatzFeld) => (e: { target: { value: string } }) => aendereAg(z.key, (x) => setzeSatz(x, feld, e.target.value, stamm))
+                    const entfernen = nurLesen ? null : (
+                      <td>
+                        <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Arbeitsgang ${z.nummer} entfernen`} onClick={() => setForm((x) => ({ ...x, arbeitsgaenge: x.arbeitsgaenge.filter((y) => y.key !== z.key) }))}>×</button>
+                      </td>
+                    )
+                    const nummerZelle = (
+                      <td>
+                        <input className="tw-input-cell tw-input-key tw-mono" aria-label={`AG-Nummer Zeile ${i + 1}`} value={z.nummer} maxLength={20} aria-invalid={f('nummer')} onChange={setze('nummer')} />
+                      </td>
+                    )
+                    const bezeichnungZelle = (
+                      <td>
+                        <input className="tw-input-cell" aria-label={`Bezeichnung ${z.nummer}`} title={z.bezeichnung || undefined} value={z.bezeichnung} maxLength={200} aria-invalid={f('bezeichnung')} onChange={setze('bezeichnung')} />
+                      </td>
+                    )
+                    if (z.fremd) {
+                      const fr = z.fremd
+                      return (
+                        <Fragment key={z.key}>
+                          <tr onFocusCapture={() => setFokusZeile(z.key)} data-fremd="true">
+                            {nummerZelle}
+                            <td><StatusBadge tone="neutral">Fremd</StatusBadge></td>
+                            {bezeichnungZelle}
+                            <td colSpan={2}>
+                              <select className="tw-input-cell" aria-label={`Abrechnung ${z.nummer}`} value={fr.basis} onChange={(e) => aendereFremd(z.key, 'basis', e.target.value)}>
+                                {BASEN.map((b) => <option key={b} value={b}>{BASIS_TEXT[b]}</option>)}
+                              </select>
+                            </td>
+                            {details ? <td>
+                              <input className="tw-input-cell tw-input-xs tw-input-end" inputMode="decimal" aria-label={`Preis ${z.nummer} ${BASIS_TEXT[fr.basis]}`} title={`Preis ${BASIS_TEXT[fr.basis]}`} value={fr.preis} aria-invalid={f('preis')} onChange={(e) => aendereFremd(z.key, 'preis', e.target.value)} />
+                              <p className="tw-caption">{`€ ${BASIS_TEXT[fr.basis]}`}</p>
+                            </td> : null}
+                            {details ? <td>
+                              <input className="tw-input-cell tw-input-xs tw-input-end" inputMode="decimal" aria-label={`Mindestpreis ${z.nummer}`} title="Mindestpreis je Los" value={fr.mindest} aria-invalid={f('mindest')} onChange={(e) => aendereFremd(z.key, 'mindest', e.target.value)} />
+                              <p className="tw-caption">Mindestpreis</p>
+                            </td> : null}
+                            {details ? <td className="tw-end" colSpan={2}>
+                              {k?.fremdkosten === undefined ? '–' : formatCurrency(k.fremdkosten)}
+                              {k?.mindestpreisGreift ? <p className="tw-caption">Mindestpreis greift</p> : null}
+                            </td> : null}
+                            {nurLesen ? null : <td />}
+                            {entfernen}
+                          </tr>
+                          <tr className="tw-row-sub">
+                            <td />
+                            <td colSpan={spalten - 1 + (nurLesen ? 0 : 2)}>
+                              <div className="tw-subfields">
+                                {details ? (
+                                  <label className="tw-subfield">
+                                    Transport
+                                    <input className="tw-input-cell tw-input-xs tw-input-end" inputMode="decimal" aria-label={`Transport ${z.nummer}`} value={fr.transport} aria-invalid={f('transport')} onChange={(e) => aendereFremd(z.key, 'transport', e.target.value)} />
+                                    € je Los
+                                  </label>
+                                ) : null}
+                                <label className="tw-subfield">
+                                  Lieferzeit
+                                  <input className="tw-input-cell tw-input-xs tw-input-end" inputMode="numeric" aria-label={`Lieferzeit ${z.nummer}`} value={fr.lieferzeit} aria-invalid={f('lieferzeit')} onChange={(e) => aendereFremd(z.key, 'lieferzeit', e.target.value)} />
+                                  AT
+                                </label>
+                                <label className="tw-subfield">
+                                  Lieferant
+                                  <input className="tw-input-cell" aria-label={`Lieferant ${z.nummer}`} maxLength={200} value={fr.lieferant} onChange={(e) => aendereFremd(z.key, 'lieferant', e.target.value)} />
+                                </label>
+                                {details && k?.kostenweg ? <span className="tw-subfield">{k.kostenweg}</span> : null}
+                              </div>
+                            </td>
+                          </tr>
+                        </Fragment>
+                      )
+                    }
+                    const energie = stamm[z.arbeitsplatz.trim()]?.energieGetrennt === true || (z.eb.trim() !== '' && z.eb.trim() !== '0') || (z.es.trim() !== '' && z.es.trim() !== '0')
                     return (
-                      <tr key={z.key} onFocusCapture={() => setFokusZeile(z.key)}>
-                        <td>
-                          <input className="tw-input-cell tw-input-short tw-mono" aria-label={`AG-Nummer Zeile ${i + 1}`} value={z.nummer} maxLength={20} aria-invalid={f('nummer')} onChange={setze('nummer')} />
-                        </td>
-                        <td>
-                          <input className="tw-input-cell tw-input-short tw-mono" list="ka-arbeitsplaetze" aria-label={`Arbeitsplatz ${z.nummer}`} placeholder="Suche" autoComplete="off" value={z.arbeitsplatz} maxLength={20} onChange={(e) => aendereAg(z.key, (x) => waehleArbeitsplatz(x, e.target.value, stamm))} />
-                          {h.art === 'gesperrt' ? <p className="tw-caption tw-msg-error">gesperrt</p> : h.art === 'unbekannt' ? <p className="tw-caption tw-msg-error">nicht im Stamm</p> : null}
-                        </td>
-                        <td>
-                          <input className="tw-input-cell" aria-label={`Bezeichnung ${z.nummer}`} value={z.bezeichnung} maxLength={200} aria-invalid={f('bezeichnung')} onChange={setze('bezeichnung')} />
-                        </td>
-                        <td>
-                          <input className="tw-input-cell tw-input-short tw-input-end" inputMode="decimal" aria-label={`Rüstzeit ${z.nummer}`} value={z.tr} aria-invalid={f('tr')} onChange={zeit('tr')} />
-                        </td>
-                        <td>
-                          <input className="tw-input-cell tw-input-short tw-input-end" inputMode="decimal" aria-label={`Stückzeit ${z.nummer}`} value={z.te} aria-invalid={f('te')} onChange={zeit('te')} />
-                          {z.detail ? <p className="tw-caption">{z.zeitenUebersteuert ? 'übersteuert' : 'aus Detail'}</p> : null}
-                        </td>
-                        {details ? <td>
-                          <input className="tw-input-cell tw-input-short tw-input-end" inputMode="decimal" aria-label={`Satz ${z.nummer}`} value={z.satz} aria-invalid={f('satz')} onChange={(e) => aendereAg(z.key, (x) => setzeSatz(x, e.target.value, stamm))} />
-                          {h.art === 'uebersteuert' || h.art === 'abweichung' ? (
-                            <p className="tw-caption">
-                              {h.art === 'uebersteuert' ? 'übersteuert' : 'Stamm geändert'}, Stamm {formatNumber(h.stammsatz)}{' '}
-                              <button type="button" className="tw-link" aria-label={`Stammsatz ${z.nummer} übernehmen`} onClick={() => aendereAg(z.key, (x) => uebernimmStammsatz(x, stamm))}>übernehmen</button>
-                            </p>
-                          ) : null}
-                        </td> : null}
-                        {details ? <td className="tw-end">{kosten === undefined ? '–' : formatCurrency(kosten)}</td> : null}
-                        {nurLesen ? null : <td>
-                          <button type="button" className={z.detail ? 'tw-btn tw-btn-detail-on' : 'tw-btn tw-btn-transparent'} title="Detailkalkulation (F6)" onClick={() => void oeffneDetail(z.key)}>
-                            Detail<span className="tw-visually-hidden">{` Arbeitsgang ${z.nummer}`}</span>
-                          </button>
-                        </td>}
-                        {nurLesen ? null : <td>
-                          <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Arbeitsgang ${z.nummer} entfernen`} onClick={() => setForm((x) => ({ ...x, arbeitsgaenge: x.arbeitsgaenge.filter((y) => y.key !== z.key) }))}>×</button>
-                        </td>}
-                      </tr>
+                      <Fragment key={z.key}>
+                        <tr onFocusCapture={() => setFokusZeile(z.key)}>
+                          {nummerZelle}
+                          <td>
+                            <input className="tw-input-cell tw-input-key tw-mono" list="ka-arbeitsplaetze" aria-label={`Arbeitsplatz ${z.nummer}`} placeholder="Suche" autoComplete="off" value={z.arbeitsplatz} maxLength={20} onChange={(e) => aendereAg(z.key, (x) => waehleArbeitsplatz(x, e.target.value, stamm))} />
+                            {h.art === 'gesperrt' ? <p className="tw-caption tw-msg-error">gesperrt</p> : h.art === 'unbekannt' ? <p className="tw-caption tw-msg-error">nicht im Stamm</p> : null}
+                          </td>
+                          {bezeichnungZelle}
+                          <td>
+                            <input className="tw-input-cell tw-input-xs tw-input-end" inputMode="decimal" aria-label={`Rüstzeit ${z.nummer}`} value={z.tr} aria-invalid={f('tr')} onChange={zeit('tr')} />
+                          </td>
+                          <td>
+                            <input className="tw-input-cell tw-input-xs tw-input-end" inputMode="decimal" aria-label={`Stückzeit ${z.nummer}`} value={z.te} aria-invalid={f('te')} onChange={zeit('te')} />
+                            {z.detail ? <p className="tw-caption">{z.zeitenUebersteuert ? 'übersteuert' : 'aus Detail'}</p> : null}
+                          </td>
+                          {details ? <td>
+                            <input className="tw-input-cell tw-input-xs tw-input-end" inputMode="decimal" aria-label={`Maschinensatz ${z.nummer}`} value={z.ms} aria-invalid={f('ms')} onChange={satz('ms')} />
+                          </td> : null}
+                          {details ? <td>
+                            <input className="tw-input-cell tw-input-xs tw-input-end" inputMode="decimal" aria-label={`Lohnsatz ${z.nummer}`} value={z.ls} aria-invalid={f('ls')} onChange={satz('ls')} />
+                          </td> : null}
+                          {details ? <td className="tw-end">{k?.ruestkosten === undefined ? '–' : formatCurrency(k.ruestkosten)}</td> : null}
+                          {details ? <td className="tw-end">{k?.laufkosten === undefined ? '–' : formatCurrency(k.laufkosten + (k.verbrauchskosten ?? 0))}</td> : null}
+                          {nurLesen ? null : <td>
+                            <button type="button" className={z.detail ? 'tw-btn tw-btn-detail-on' : 'tw-btn tw-btn-transparent'} title="Detailkalkulation (F6)" onClick={() => void oeffneDetail(z.key)}>
+                              Detail<span className="tw-visually-hidden">{` Arbeitsgang ${z.nummer}`}</span>
+                            </button>
+                          </td>}
+                          {entfernen}
+                        </tr>
+                        {details ? (
+                          <tr className="tw-row-sub">
+                            <td />
+                            <td colSpan={spalten - 1 + (nurLesen ? 0 : 2)}>
+                              <div className="tw-subfields">
+                                <label className="tw-subfield" title="Bedienanteil: 1 = eine Person je Maschine, 0,5 = eine Person für zwei">
+                                  Bedienanteil
+                                  <input className="tw-input-cell tw-input-xs tw-input-end" inputMode="decimal" aria-label={`Bedienanteil ${z.nummer}`} value={z.bed} aria-invalid={f('bed')} onChange={(e) => aendereAg(z.key, (x) => ({ ...x, bed: e.target.value }))} />
+                                </label>
+                                <label className="tw-subfield">
+                                  Rüstlohn
+                                  <input className="tw-input-cell tw-input-xs tw-input-end" inputMode="decimal" aria-label={`Rüstlohnsatz ${z.nummer}`} placeholder="wie Lohn" value={z.rl} aria-invalid={f('rl')} onChange={satz('rl')} />
+                                  €/h
+                                </label>
+                                {energie ? (
+                                  <>
+                                    <label className="tw-subfield">
+                                      Energie Betrieb
+                                      <input className="tw-input-cell tw-input-xs tw-input-end" inputMode="decimal" aria-label={`Energie Betrieb ${z.nummer}`} value={z.eb} aria-invalid={f('eb')} onChange={satz('eb')} />
+                                      €/h
+                                    </label>
+                                    <label className="tw-subfield">
+                                      Bereitschaft
+                                      <input className="tw-input-cell tw-input-xs tw-input-end" inputMode="decimal" aria-label={`Energie Bereitschaft ${z.nummer}`} value={z.es} aria-invalid={f('es')} onChange={satz('es')} />
+                                      €/h
+                                    </label>
+                                  </>
+                                ) : null}
+                                <label className="tw-subfield">
+                                  Verbrauch
+                                  <input className="tw-input-cell tw-input-xs tw-input-end" inputMode="decimal" aria-label={`Verbrauch je Stück ${z.nummer}`} value={z.verbrauch} aria-invalid={f('verbrauch')} onChange={(e) => aendereAg(z.key, (x) => ({ ...x, verbrauch: e.target.value }))} />
+                                  € je Stk
+                                </label>
+                                <span className="tw-subfield">{`Laufsatz ${formatNumber(laufsatz(z))} €/h`}</span>
+                                {h.art === 'uebersteuert' || h.art === 'abweichung' || h.art === 'ungeteilt' ? (
+                                  <span className="tw-subfield">
+                                    {h.art === 'uebersteuert' ? 'übersteuert' : h.art === 'ungeteilt' ? 'ungeteilt (Altbestand)' : 'Stamm geändert'}
+                                    {`, Stamm Maschine ${formatNumber(h.stamm.ms)} / Lohn ${formatNumber(h.stamm.ls)} €/h`}
+                                    {h.stamm.energieGetrennt ? `, Energie ${formatNumber(h.stamm.eb)} / ${formatNumber(h.stamm.es)} €/h` : ''}
+                                    {nurLesen ? null : <button type="button" className="tw-link" aria-label={`Stammsätze ${z.nummer} übernehmen`} onClick={() => aendereAg(z.key, (x) => uebernimmStammsatz(x, stamm))}>übernehmen</button>}
+                                  </span>
+                                ) : null}
+                              </div>
+                            </td>
+                          </tr>
+                        ) : null}
+                      </Fragment>
                     )
                   })}
                 </tbody>
                 {details ? (
                   <tfoot>
                     <tr>
-                      <td colSpan={6}>Fertigungskosten</td>
-                      <td className="tw-end">{aktuell?.fertigungskosten !== undefined ? formatCurrency(aktuell.fertigungskosten) : '–'}</td>
+                      <td colSpan={7}>{`Fertigungskosten${fremdSumme ? ' · Fremdleistungen' : ''}`}</td>
+                      <td className="tw-end" colSpan={2}>
+                        {aktuell?.fertigungskosten !== undefined ? formatCurrency(aktuell.fertigungskosten) : '–'}
+                        {fremdSumme ? ` · ${formatCurrency(fremdSumme)}` : ''}
+                      </td>
                       {nurLesen ? null : <><td /><td /></>}
                     </tr>
                   </tfoot>
                 ) : null}
               </table>
               {nurLesen ? null : (
-                <p className="tw-card-note">
+                <p className="tw-card-note tw-form-row">
                   <button type="button" className="tw-btn" onClick={() => setForm((f) => ({ ...f, arbeitsgaenge: [...f.arbeitsgaenge, leereAgZeile(naechsteAgNummer(f.arbeitsgaenge))] }))}>
                     Arbeitsgang hinzufügen
+                  </button>
+                  <button type="button" className="tw-btn" onClick={() => setForm((f) => ({ ...f, arbeitsgaenge: [...f.arbeitsgaenge, leererFremdarbeitsgang(naechsteAgNummer(f.arbeitsgaenge))] }))}>
+                    Fremdarbeitsgang hinzufügen
                   </button>
                 </p>
               )}
             </Card>
 
-            <Card title="Fremdleistungen" id="card-fl">
-              <table className="tw-table tw-table-form" aria-labelledby="card-fl">
+            <Card title="Einmalkosten" id="card-ek">
+              <table className="tw-table tw-table-form" aria-labelledby="card-ek">
                 <thead>
                   <tr>
-                    <th scope="col">Fremdleistung</th>
-                    {details ? <th scope="col" className="tw-end">Preis je Stk €</th> : null}
+                    <th scope="col">Art</th>
+                    <th scope="col">Bezeichnung</th>
+                    {details ? <th scope="col" className="tw-end">Betrag €</th> : null}
+                    <th scope="col">Verrechnung</th>
+                    <th scope="col">Menge / Los</th>
+                    <th scope="col">Eigentum</th>
                     {nurLesen ? null : <th scope="col"><span className="tw-visually-hidden">Entfernen</span></th>}
                   </tr>
                 </thead>
                 <tbody>
-                  {form.fremdleistungen.map((z, i) => (
-                    <tr key={z.key}>
-                      <td>
-                        <input className="tw-input-cell" aria-label={`Fremdleistung Zeile ${i + 1}`} value={z.bezeichnung} maxLength={200} aria-invalid={feldfehler[`fl-${z.key}-bezeichnung`] ? true : undefined} onChange={(e) => aendereFl(z.key, (x) => ({ ...x, bezeichnung: e.target.value }))} />
-                      </td>
-                      {details ? <td>
-                        <input className="tw-input-cell tw-input-short tw-input-end" inputMode="decimal" aria-label={`Preis Fremdleistung Zeile ${i + 1}`} value={z.preis} aria-invalid={feldfehler[`fl-${z.key}-preis`] ? true : undefined} onChange={(e) => aendereFl(z.key, (x) => ({ ...x, preis: e.target.value }))} />
-                      </td> : null}
-                      {nurLesen ? null : <td>
-                        <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Fremdleistung Zeile ${i + 1} entfernen`} onClick={() => setForm((x) => ({ ...x, fremdleistungen: x.fremdleistungen.filter((y) => y.key !== z.key) }))}>×</button>
-                      </td>}
-                    </tr>
-                  ))}
-                  {form.fremdleistungen.length === 0 ? (
-                    <tr><td colSpan={3} className="tw-muted">Keine Fremdleistung.</td></tr>
+                  {form.einmalkosten.map((z, i) => {
+                    const f = (feld: string) => (feldfehler[`ek-${z.key}-${feld}`] ? true : undefined)
+                    return (
+                      <tr key={z.key}>
+                        <td>
+                          <select className="tw-input-cell" aria-label={`Art Einmalkosten Zeile ${i + 1}`} value={z.art} onChange={(e) => aendereEk(z.key, (x) => setzeEinmalkostenart(x, e.target.value as Einmalkostenart, verrechnung))}>
+                            {EINMALKOSTENARTEN.map((a) => <option key={a} value={a}>{ART_TEXT[a]}</option>)}
+                          </select>
+                        </td>
+                        <td>
+                          <input className="tw-input-cell" aria-label={`Bezeichnung Einmalkosten Zeile ${i + 1}`} value={z.bezeichnung} maxLength={200} aria-invalid={f('bezeichnung')} onChange={(e) => aendereEk(z.key, (x) => ({ ...x, bezeichnung: e.target.value }))} />
+                        </td>
+                        {details ? <td>
+                          <input className="tw-input-cell tw-input-short tw-input-end" inputMode="decimal" aria-label={`Betrag Einmalkosten Zeile ${i + 1}`} value={z.betrag} aria-invalid={f('betrag')} onChange={(e) => aendereEk(z.key, (x) => ({ ...x, betrag: e.target.value }))} />
+                        </td> : null}
+                        <td>
+                          <select className="tw-input-cell" aria-label={`Verrechnung Einmalkosten Zeile ${i + 1}`} value={z.verrechnung} onChange={(e) => aendereEk(z.key, (x) => ({ ...x, verrechnung: e.target.value as Verrechnung }))}>
+                            {(['Separat', 'Umlegen', 'Amortisation'] as const).map((v) => <option key={v} value={v}>{VERRECHNUNG_TEXT[v]}</option>)}
+                          </select>
+                        </td>
+                        <td>
+                          {z.verrechnung === 'Amortisation' ? (
+                            <input className="tw-input-cell tw-input-short tw-input-end" inputMode="numeric" aria-label={`Amortisationsmenge Einmalkosten Zeile ${i + 1}`} placeholder="Stk" value={z.amortisation} aria-invalid={f('amortisation')} onChange={(e) => aendereEk(z.key, (x) => ({ ...x, amortisation: e.target.value }))} />
+                          ) : z.verrechnung === 'Umlegen' ? (
+                            <label className="tw-check">
+                              <input type="checkbox" checked={z.jeLos} onChange={(e) => aendereEk(z.key, (x) => ({ ...x, jeLos: e.target.checked }))} />
+                              je Los
+                            </label>
+                          ) : <span className="tw-muted">–</span>}
+                        </td>
+                        <td>
+                          <select className="tw-input-cell" aria-label={`Eigentum Einmalkosten Zeile ${i + 1}`} value={z.eigentum} onChange={(e) => aendereEk(z.key, (x) => ({ ...x, eigentum: e.target.value as Eigentum }))}>
+                            <option value="Eigen">eigen</option>
+                            <option value="Kunde">Kunde</option>
+                          </select>
+                        </td>
+                        {nurLesen ? null : <td>
+                          <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Einmalkosten Zeile ${i + 1} entfernen`} onClick={() => setForm((x) => ({ ...x, einmalkosten: x.einmalkosten.filter((y) => y.key !== z.key) }))}>×</button>
+                        </td>}
+                      </tr>
+                    )
+                  })}
+                  {form.einmalkosten.length === 0 ? (
+                    <tr><td colSpan={7} className="tw-muted">Keine Einmalkosten.</td></tr>
                   ) : null}
                 </tbody>
               </table>
+              {aktuell && aktuell.einmalkostenSeparat.length > 0 ? (
+                <table className="tw-table" aria-label="Einmalkosten separat ausgewiesen">
+                  <caption className="tw-caption tw-caption-start tw-caption-inset">Separat ausgewiesen, nicht im Stückpreis</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Einmalkosten</th>
+                      <th scope="col">Eigentum</th>
+                      <th scope="col" className="tw-end">Angebotswert</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {aktuell.einmalkostenSeparat.map((e, i) => (
+                      <tr key={`${e.bezeichnung}-${i}`}>
+                        <td>{`${ART_TEXT[e.art]}: ${e.bezeichnung}`}{details && e.betragEuro !== undefined ? <span className="tw-caption">{` · ${formatCurrency(e.betragEuro)} + ${formatNumber(e.zuschlagProzent ?? 0, 1)} %`}</span> : null}</td>
+                        <td>{e.eigentum === 'Kunde' ? 'Kunde' : 'eigen'}</td>
+                        <td className="tw-end">{formatCurrency(e.angebotswert)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : null}
               {nurLesen ? null : (
                 <p className="tw-card-note">
-                  <button type="button" className="tw-btn" onClick={() => setForm((f) => ({ ...f, fremdleistungen: [...f.fremdleistungen, leereFlZeile()] }))}>
-                    Fremdleistung hinzufügen
+                  <button type="button" className="tw-btn" onClick={() => setForm((f) => ({ ...f, einmalkosten: [...f.einmalkosten, leereEkZeile('Werkzeug', verrechnung.Werkzeug)] }))}>
+                    Einmalkosten hinzufügen
                   </button>
                 </p>
               )}
@@ -553,17 +816,42 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
           {details ? (
             <Card title="Kalkulationsschema" id="card-schema">
               {sonstigerRechenfehler ? <MessageStrip tone="negative" title="Nicht rechenbar.">{sonstigerRechenfehler}</MessageStrip> : null}
-              {aktuell?.schema ? <CalcSchema rows={aktuell.schema} /> : <p className="tw-muted">{laedt ? 'Kalkulation wird geladen …' : 'Bezeichnung, Losgröße und Arbeitsgänge eintragen; das Schema rechnet mit.'}</p>}
+              {aktuell?.schema ? (
+                <>
+                  <div className="tw-form-row tw-caption-inset">
+                    <span className="tw-caption">{`Je Staffelmenge ${formatNumber(aktuell.losgroesse, 0)} Stk und je ${peText(aktuell.preiseinheit)}; gerundet wird erst im Ergebnis.`}</span>
+                    <label className="tw-check tw-caption">
+                      <input type="checkbox" checked={genau} onChange={(e) => setGenau(e.target.checked)} />
+                      genau (ungerundet)
+                    </label>
+                  </div>
+                  <CalcSchema rows={aktuell.schema} preiseinheit={aktuell.preiseinheit} genau={genau} />
+                  <p className="tw-card-note tw-caption">
+                    {`Belegwert ${formatCurrency(aktuell.preisJePreiseinheit)} je ${peText(aktuell.preiseinheit)} · Positionswert ${formatCurrency(aktuell.positionswert)}`}
+                    {aktuell.rundungPreiseinheit !== 0 ? ` · Rundung durch Preiseinheit ${formatCurrency(aktuell.rundungPreiseinheit)}` : ''}
+                  </p>
+                </>
+              ) : <p className="tw-muted">{laedt ? 'Kalkulation wird geladen …' : offen ? `Noch nicht rechenbar: ${offen}` : 'Bezeichnung, Losgröße und Arbeitsgänge eintragen; das Schema rechnet mit.'}</p>}
+              {aktuell && aktuell.hinweise.length > 0 ? (
+                <ul className="tw-caption tw-caption-inset" aria-label="Hinweise zur Rechnung">
+                  {aktuell.hinweise.map((t) => <li key={t}>{t}</li>)}
+                </ul>
+              ) : null}
+            </Card>
+          ) : null}
+          {details && altbestand?.schema ? (
+            <Card title="Stand von damals (Regelwerk 1)" id="card-altstand">
+              <CalcSchema rows={altbestand.schema} caption="Kalkulationsschema Regelwerk 1" />
             </Card>
           ) : null}
           <Card title="Staffelpreise" id="card-staffel">
             <table className="tw-table" aria-labelledby="card-staffel">
               <thead>
                 <tr>
-                  <th scope="col" className="tw-end">Losgröße Stk</th>
-                  {details ? <th scope="col" className="tw-end">Herstellkosten</th> : null}
-                  <th scope="col" className="tw-end">Preis je Stk</th>
-                  <th scope="col" className="tw-end">Preis je Los</th>
+                  <th scope="col" className="tw-end">Menge Stk</th>
+                  {details ? <th scope="col" className="tw-end">HK je Stk</th> : null}
+                  <th scope="col" className="tw-end">{`Preis je ${pe === 1 ? 'Stk' : `${formatNumber(pe, 0)} Stk`}`}</th>
+                  <th scope="col" className="tw-end">Positionswert</th>
                 </tr>
               </thead>
               <tbody>
@@ -572,16 +860,16 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                   return (
                     <tr key={s.losgroesse} className={aktiv ? 'tw-row-selected' : undefined} aria-current={aktiv ? 'true' : undefined}>
                       <td className="tw-end">{formatNumber(s.losgroesse, 0)}</td>
-                      {details ? <td className="tw-end">{s.herstellkosten === undefined ? '–' : formatCurrency(s.herstellkosten)}</td> : null}
-                      <td className="tw-end">{formatCurrency(s.verkaufspreisJeStueck)}</td>
-                      <td className="tw-end">{formatCurrency(s.verkaufspreisJeLos)}</td>
+                      {details ? <td className="tw-end">{s.herstellkosten === undefined ? '–' : formatCurrency(s.herstellkosten / s.losgroesse)}</td> : null}
+                      <td className="tw-end">{formatCurrency(s.preisJePreiseinheit)}</td>
+                      <td className="tw-end">{formatCurrency(s.positionswert)}</td>
                     </tr>
                   )
                 }) : null}
               </tbody>
             </table>
             <div className="tw-card-note">
-              <Field id="ka-staffel" label="Staffelmengen" unit="Stk" hint="mit Leerzeichen getrennt, z. B. 50 200 500">
+              <Field id="ka-staffel" label="Staffelmengen" unit="Stk" hint="mit Leerzeichen getrennt, z. B. 50 200 500; Losgröße = Menge">
                 <input id="ka-staffel" className="tw-input" autoComplete="off" value={staffelText} onChange={(e) => setStaffelText(e.target.value)} {...fieldAria('ka-staffel', null, 'hint')} />
               </Field>
             </div>

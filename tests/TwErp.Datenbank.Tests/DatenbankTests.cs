@@ -67,14 +67,14 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
         Assert.Equal(5, await db.ZaehleAsync("select count(*) from \"{p}kern\".__ef_migrations_history"));
         Assert.Equal(3, await db.ZaehleAsync("select count(*) from \"{p}material\".__ef_migrations_history"));
         Assert.Equal(3, await db.ZaehleAsync("select count(*) from \"{p}benutzer\".__ef_migrations_history"));
-        Assert.Equal(6, await db.ZaehleAsync("select count(*) from \"{p}kalkulation\".__ef_migrations_history"));
-        Assert.Equal(7, await db.ZaehleAsync("select count(*) from \"{p}ressourcen\".__ef_migrations_history"));
+        Assert.Equal(7, await db.ZaehleAsync("select count(*) from \"{p}kalkulation\".__ef_migrations_history"));
+        Assert.Equal(8, await db.ZaehleAsync("select count(*) from \"{p}ressourcen\".__ef_migrations_history"));
         // Änderungsprotokoll in jedem Schema (Konzept Benutzerverwaltung 3.4).
         Assert.Equal(5, await db.ZaehleAsync("select count(*) from information_schema.tables where table_name = 'aenderung' and table_schema like '{p}%'"));
         // Ausgangs- und Eingangsbuch für Ereignisse in jedem Schema (Zielmodell „Ereignisse“).
         Assert.Equal(10, await db.ZaehleAsync("select count(*) from information_schema.tables where table_name in ('ausgang', 'eingang') and table_schema like '{p}%'"));
         Assert.Equal(1, await db.ZaehleAsync("select count(*) from information_schema.tables where table_name = 'nummernkreis' and table_schema = '{p}kern'"));
-        Assert.Equal(5, await db.ZaehleAsync("select count(*) from information_schema.tables where table_schema = '{p}kalkulation' and table_name in ('kalkulation', 'arbeitsgang', 'fremdleistung', 'schnittwert', 'bausteinvorlage')"));
+        Assert.Equal(5, await db.ZaehleAsync("select count(*) from information_schema.tables where table_schema = '{p}kalkulation' and table_name in ('kalkulation', 'arbeitsgang', 'einmalkosten', 'schnittwert', 'bausteinvorlage')"));
     }
 
     [DatenbankFact]
@@ -85,7 +85,8 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
 
         Assert.Equal(1, await db.ZaehleAsync("select count(*) from \"{p}kern\".mandant where nummer = '900' and ist_demo"));
         Assert.Equal(1, await db.ZaehleAsync($"select count(*) from \"{{p}}kalkulation\".kalkulation where mandant_nummer = '900' and bezeichnung = '{Beispiel}'"));
-        Assert.Equal(4, await db.ZaehleAsync($"select count(*) from \"{{p}}kalkulation\".arbeitsgang a join \"{{p}}kalkulation\".kalkulation k on k.id = a.kalkulation_id where k.mandant_nummer = '900' and k.bezeichnung = '{Beispiel}'"));
+        // Vier eigene Arbeitsgänge und der Fremdarbeitsgang Pulverbeschichten (seit Paket 1 Rechenkern).
+        Assert.Equal(5, await db.ZaehleAsync($"select count(*) from \"{{p}}kalkulation\".arbeitsgang a join \"{{p}}kalkulation\".kalkulation k on k.id = a.kalkulation_id where k.mandant_nummer = '900' and k.bezeichnung = '{Beispiel}'"));
     }
 
     [DatenbankFact]
@@ -101,8 +102,9 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
         Assert.Equal(HttpStatusCode.OK, antwort.StatusCode);
         var detail = await Json(antwort);
         Assert.Equal("900", detail.GetProperty("mandant").GetString());
-        Assert.Equal(25.03m, detail.GetProperty("ergebnis").GetProperty("verkaufspreisJeStueck").GetDecimal());
-        Assert.Equal(4, detail.GetProperty("auftrag").GetProperty("arbeitsgaenge").GetArrayLength());
+        Assert.Equal(25.03m, detail.GetProperty("ergebnis").GetProperty("preisJePreiseinheit").GetDecimal());
+        Assert.Equal(1251.50m, detail.GetProperty("ergebnis").GetProperty("positionswert").GetDecimal());
+        Assert.Equal(5, detail.GetProperty("auftrag").GetProperty("arbeitsgaenge").GetArrayLength());
         Assert.Equal("S235JR 3 mm, 0,59 kg inkl. Verschnitt", detail.GetProperty("auftrag").GetProperty("materialHinweis").GetString());
     }
 
@@ -121,7 +123,7 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
             var detail = await Json(gelesen);
             Assert.Equal(100, detail.GetProperty("auftrag").GetProperty("losgroesse").GetInt32());
             Assert.Equal(
-                ["0010", "0020", "0030", "0040"],
+                ["0010", "0020", "0030", "0040", "0050"],
                 detail.GetProperty("auftrag").GetProperty("arbeitsgaenge").EnumerateArray().Select(a => a.GetProperty("nummer").GetString()));
         }
 
@@ -129,7 +131,7 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
         {
             Losgroesse = 10,
             Arbeitsgaenge = [auftrag.Arbeitsgaenge[0]],
-            Fremdleistungen = [],
+            Einmalkosten = [],
         };
         using (var antwort = await client.PutAsJsonAsync(U($"/api/kalkulation/{id}"), new { version = 1, auftrag = geaendert }))
         {
@@ -144,8 +146,8 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
             Assert.Equal(2, detail.GetProperty("version").GetInt32());
             Assert.Equal(10, detail.GetProperty("auftrag").GetProperty("losgroesse").GetInt32());
             Assert.Equal(1, detail.GetProperty("auftrag").GetProperty("arbeitsgaenge").GetArrayLength());
-            Assert.Equal(0, detail.GetProperty("auftrag").GetProperty("fremdleistungen").GetArrayLength());
-            Assert.Equal(Zuschlagskalkulation.Berechne(geaendert).VerkaufspreisJeStueck, detail.GetProperty("ergebnis").GetProperty("verkaufspreisJeStueck").GetDecimal());
+            Assert.Equal(0, detail.GetProperty("auftrag").GetProperty("einmalkosten").GetArrayLength());
+            Assert.Equal(Rechenkern.Berechne(geaendert).PreisJePreiseinheit, detail.GetProperty("ergebnis").GetProperty("preisJePreiseinheit").GetDecimal());
         }
 
         using (var geloescht = await client.DeleteAsync(U($"/api/kalkulation/{id}")))
@@ -260,7 +262,7 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
 
         using var danach = await demo.GetAsync(U("/api/kalkulation"));
         var demoListe = (await Json(danach)).EnumerateArray().ToList();
-        Assert.Equal([Beispielkalkulation.Welle().Bezeichnung, Beispiel], demoListe.Select(k => k.GetProperty("bezeichnung").GetString()));
+        Assert.Equal([Beispielkalkulation.Distanzbuchse().Bezeichnung, Beispielkalkulation.Welle().Bezeichnung, Beispiel], demoListe.Select(k => k.GetProperty("bezeichnung").GetString()));
         Assert.All(demoListe, k => Assert.Equal(1, k.GetProperty("version").GetInt32()));
 
         using var andereDanach = await andere.GetAsync(U("/api/kalkulation"));

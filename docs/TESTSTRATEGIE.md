@@ -14,7 +14,7 @@ Alle Befehle an der Wurzel `D:\TW-ERP`. `dotnet` kommt aus dem PATH. Die Skriptn
 | Mutation | `npm run test:mutation` | Stryker auf `web/src/lib/**`, Bericht in `reports/mutation/` | vor Freigaben, bei Änderungen an `lib/` |
 | Build | `npm run build` | Tokens erzeugen, Vite baut nach `src/Host/TwErp.Host/wwwroot` | vor E2E/Visual |
 | E2E + a11y | `npm run test:e2e` (`test:e2e:nobuild` ohne Build) | Playwright/Chromium gegen den echten .NET-Host (startet selbst, lokal wird ein laufender Host auf 5080 wiederverwendet), 1707×960, 4 Worker, 1 Retry; jeder Test scheitert bei Konsolen- oder Seitenfehlern. `e2e/a11y.spec.ts`: axe auf Launchpad, Kalkulation (Beispiel und leer), Kalkulationsliste, Kalkulation bearbeiten, Arbeitsplatzliste, Arbeitsplatz (ändern und anlegen), Betriebskalender und Gruppen/Schichtmodelle in Hell und Dunkel, critical/serious scheitern. Tests mit Datenbank (`e2e/arbeitsplaetze.spec.ts`, `e2e/kalkulationen.spec.ts`, a11y der gespeicherten Daten) überspringen sich, wenn die API 503 meldet; sie legen eigene Arbeitsplätze mit eindeutiger Nummer an und löschen sie wieder. Port über `TW_E2E_PORT` änderbar | jede Änderung an Oberfläche oder API, CI |
-| Visual | `npm run test:visual` (`test:visual:update` erneuert Baselines) | `toHaveScreenshot` (maxDiffPixels 200, threshold 0.2) für Launchpad, Kalkulation (Beispiel), Kalkulationsliste, Kalkulation bearbeiten (Demo), Arbeitsplatzliste und Arbeitsplatz 3101 (Demo vorher zurückgesetzt, Uhr fest auf 24.03.2027, Änderungsdatum maskiert) in Hell und Dunkel; Baselines `e2e/visual/__screenshots__/*-win32.png`, unter Windows erzeugt und eingecheckt | Änderung am Aussehen; nach gewollter Änderung `:update` und Bilder prüfen |
+| Visual | `npm run test:visual` (`test:visual:update` erneuert Baselines) | `toHaveScreenshot` (maxDiffPixels 200, threshold 0.2) für Launchpad, Kalkulation (Beispiel), Kalkulationsliste, Kalkulation bearbeiten (Demo Konsole und Distanzbuchse), Arbeitsplatzliste und Arbeitsplatz 3101 (Demo vorher zurückgesetzt, Uhr fest auf 24.03.2027, Änderungsdatum maskiert) in Hell und Dunkel; Baselines `e2e/visual/__screenshots__/*-win32.png`, unter Windows erzeugt und eingecheckt | Änderung am Aussehen; nach gewollter Änderung `:update` und Bilder prüfen |
 | Gesamt | `npm run test:all` | einmal bauen, dann `dotnet test TwErp.slnx`, E2E und Visual; Zusammenfassung mit Testzahlen | vor dem Einchecken größerer Änderungen |
 
 Einmalig nach `npm ci`: `npx playwright install chromium`.
@@ -97,7 +97,21 @@ Einmalig nach `npm ci`: `npx playwright install chromium`.
 | Anlegen mit Arbeitsplatz-Auswahl, Satz vorbelegt, übersteuern, Strg+S, Liste, öffnen, kopieren | `e2e/kalkulationen.spec.ts` |
 | 409 verständlich mit „Neu laden“, Löschen mit Bestätigung | `e2e/kalkulationen.spec.ts` „Konflikt und Löschen“ |
 | `/nKA02 n`, Links `#/t/KA03`, `?t=KA03` | `e2e/kalkulationen.spec.ts`, `router.test.ts` |
-| Barrierefreiheit Hell/Dunkel, Aussehen | `e2e/a11y.spec.ts` (KA01 leer, KA03, KA02), `e2e/visual/kalkulationen.visual.ts` |
+| Barrierefreiheit Hell/Dunkel, Aussehen | `e2e/a11y.spec.ts` (KA01 leer, KA03, KA02, Distanzbuchse mit „genau“), `e2e/visual/kalkulationen.visual.ts` (KA03, KA02 Konsole und Distanzbuchse, Detail) |
+
+## Akzeptanzkriterien Rechenkern (Regelwerk 2, Paket 1) und ihre Tests
+
+| Kriterium | Test |
+|---|---|
+| Referenz Distanzbuchse je Zeile und Staffel 100/500/1.000/5.000; Konsole 25,03 € (n = 50), 202,35 € (n = 1); Welle | `ReferenzkalkulationTests`, `e2e/app.spec.ts`, `e2e/kalkulationen.spec.ts` „Demo Distanzbuchse“ |
+| Preiseinheit 1/10/100/1.000: Preis je PE auf Cent, Positionswert aus dem gerundeten Preis, `VK(m)` unabhängig von der PE | `RechenkernEigenschaftsTests` (FsCheck), `e2e/app.spec.ts` „Preiseinheit 100“, `CalcSchema.test.tsx` |
+| Sätze Maschine/Lohn/Rüstlohn, Bedienanteil; Energie nur mit Schalter am Arbeitsplatz (Stichtag) | `ReferenzkalkulationTests`, `KalkulationArbeitsplatzDatenbankTests` „Energie_getrennt…“, `kalkulationFormular.test.ts` |
+| Fremdarbeitsgang Stk/kg/m²/pauschal, Mindestpreis bis zur Grenzmenge, Transport | `ReferenzkalkulationTests`, `RechenkernEigenschaftsTests` (stetig, monoton, ≥ Mindestpreis + Transport), `e2e/app.spec.ts` „Fremdarbeitsgang je kg“ |
+| Einmalkosten separat ändern den Stückpreis nicht; umgelegt/amortisiert nie mehr als der Betrag; Vorgaben je Art | `RechenkernEigenschaftsTests`, `kalkulationFormular.test.ts`, `e2e/app.spec.ts` |
+| Bedienanteil 1, Energie 0, Summe der Sätze = alter Satz ⇒ Fertigungskosten wie Regelwerk 1 | `RechenkernEigenschaftsTests`, `Regelwerk1Tests` |
+| Altbestand: Migration M1–M4, Schnappschuss Regelwerk 1 beim Start, Preis unverändert, Sichern → Regelwerk 2 | `KalkulationAltbestandDatenbankTests` (Stand vor der Migration aufgebaut) |
+| Rechenweg je Zeile, Hinweise und Prüfmeldungen (Feld und Arbeitsgang im Text); Mutationstest `Rechenkern.cs` 95 % | `RechenkernRechenwegTests`, Stryker (`dotnet stryker` in `tests/TwErp.Kalkulation.Tests`) |
+| Ohne `details.sehen` keine Sätze, HK, Einmalkosten- und Fremdbeträge; Arbeitsplatz bleibt bekannt | `KalkulationAltbestandDatenbankTests` (Vertrieb), `e2e/berechtigungen.spec.ts`, `ArchitekturTests` (Vertragsfelder mit `[Feldrecht]`) |
 
 ## Akzeptanzkriterien Detailkalkulation Etappe 1 (Drehen, Bohren/Gewinde, Planzeit) und ihre Tests
 

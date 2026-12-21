@@ -8,7 +8,8 @@ using TwErp.Kernel.Persistenz;
 namespace TwErp.Kalkulation.Persistenz;
 
 /// <summary>
-/// Demodaten der Kalkulation: Beispielkalkulationen „Konsole 3 mm“ und „Welle Ø40×120 C45“ (mit Detailkalkulation),
+/// Demodaten der Kalkulation: Beispielkalkulationen „Konsole 3 mm“, „Welle Ø40×120 C45“ (mit Detailkalkulation) und
+/// „Distanzbuchse“ (Preiseinheit 100, Fremdarbeitsgang je kg, Einmalkosten),
 /// Schnittwerte als Richtwerte und die Bausteinbibliothek. Idempotent: Fehlendes wird ergänzt.
 /// </summary>
 internal sealed class KalkulationDemodaten(KalkulationDbContext db, INummernkreise nummern) : IDemodaten
@@ -17,6 +18,7 @@ internal sealed class KalkulationDemodaten(KalkulationDbContext db, INummernkrei
     {
         await KonsoleAsync(mandant, ct);
         await NeuAnlegenAsync(mandant, Beispielkalkulation.Welle(), ct);
+        await NeuAnlegenAsync(mandant, Beispielkalkulation.Distanzbuchse(), ct);
         await SchnittwerteAsync(db, mandant, ct);
         await BausteineAsync(mandant, ct);
     }
@@ -69,7 +71,7 @@ internal sealed class KalkulationDemodaten(KalkulationDbContext db, INummernkrei
             // Demo aus der Zeit vor den Arbeitsplätzen: Verweise auf die Demo-Arbeitsplätze nachtragen.
             foreach (var ag in vorhanden.Arbeitsgaenge.Where(a => a.Arbeitsplatz is null))
             {
-                ag.Arbeitsplatz = beispiel.Arbeitsgaenge.FirstOrDefault(b => b.Nummer == ag.Nummer && b.StundensatzEuro == ag.StundensatzEuro)?.Arbeitsplatz;
+                ag.Arbeitsplatz = beispiel.Arbeitsgaenge.FirstOrDefault(b => b.Nummer == ag.Nummer && b.MaschinensatzEuro + b.LohnsatzEuro == ag.MaschinensatzEuro + ag.LohnsatzEuro)?.Arbeitsplatz;
             }
             await db.SaveChangesAsync(ct);
             return;

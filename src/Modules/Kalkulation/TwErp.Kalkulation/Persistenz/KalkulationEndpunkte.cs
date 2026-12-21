@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using TwErp.Ressourcen.Contracts;
+using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Detail;
 using TwErp.Kernel.Data;
@@ -16,7 +17,10 @@ using TwErp.Kernel.Sicherheit;
 
 namespace TwErp.Kalkulation.Persistenz;
 
-/// <summary>Zeile der Kalkulationsliste mit Herstellkosten und Verkaufspreis je Stück zur gespeicherten Losgröße.</summary>
+/// <summary>
+/// Zeile der Kalkulationsliste zur gespeicherten Losgröße: Herstellkosten und Verkaufspreis je Stück (exakt, für die
+/// Sortierung), Belegwert je Preiseinheit und Positionswert. Altbestand mit Regelwerk 1 zeigt den Schnappschuss.
+/// </summary>
 public sealed record KalkulationUebersicht(
     Guid Id,
     int Nummer,
@@ -26,9 +30,33 @@ public sealed record KalkulationUebersicht(
     decimal VerkaufspreisJeStueck,
     int Version,
     DateTimeOffset ErstelltAm,
-    DateTimeOffset GeaendertAm);
+    DateTimeOffset GeaendertAm,
+    int Preiseinheit = 1,
+    decimal PreisJePreiseinheit = 0m,
+    decimal Positionswert = 0m,
+    int Regelwerk = Rechenkern.Regelwerk);
 
-/// <summary>Gespeicherte Kalkulation mit dem daraus berechneten Ergebnis und dem Abgleich mit dem Arbeitsplatzstamm.</summary>
+/// <summary>Arbeitsplatz zur Auswahl im Arbeitsgang: Stammsätze einzeln und Energie am Stichtag (nur mit Schalter „Energie getrennt“).</summary>
+public sealed record ArbeitsplatzAuswahl(
+    string Nummer,
+    string Bezeichnung,
+    string Gruppe,
+    [property: Feldrecht(RessourcenFeldrechte.SaetzeSehen)] decimal StundensatzEuro,
+    bool Gesperrt,
+    int? DrehzahlMax,
+    decimal? AntriebsleistungKw,
+    decimal? WerkzeugwechselS,
+    Zeitvorgaben? Vorgaben,
+    [property: Feldrecht(RessourcenFeldrechte.SaetzeSehen)] decimal MaschinenstundensatzEuro,
+    [property: Feldrecht(RessourcenFeldrechte.SaetzeSehen)] decimal LohnstundensatzEuro,
+    bool EnergieGetrennt,
+    [property: Feldrecht(RessourcenFeldrechte.SaetzeSehen)] decimal EnergieBetriebEuro,
+    [property: Feldrecht(RessourcenFeldrechte.SaetzeSehen)] decimal EnergieBereitschaftEuro);
+
+/// <summary>
+/// Gespeicherte Kalkulation mit dem Ergebnis des Rechenkerns und dem Abgleich mit dem Arbeitsplatzstamm. Altbestand
+/// (Regelwerk 1) bringt zusätzlich den Schnappschuss „Stand von damals“; das Ergebnis ist dann die Neuberechnung.
+/// </summary>
 public sealed record GespeicherteKalkulation(
     Guid Id,
     int Nummer,
@@ -38,7 +66,16 @@ public sealed record GespeicherteKalkulation(
     DateTimeOffset GeaendertAm,
     Kalkulationsauftrag Auftrag,
     Kalkulationsergebnis Ergebnis,
-    IReadOnlyList<ArbeitsgangAbgleich> Abgleich);
+    IReadOnlyList<ArbeitsgangAbgleich> Abgleich,
+    int Regelwerk = Rechenkern.Regelwerk,
+    Schnappschuss? Schnappschuss = null);
+
+/// <summary>Vorgaben einer neuen Kalkulation (KA01) und Auswahllisten; eine Tabelle je Vorgabe, leicht änderbar.</summary>
+public sealed record Kalkulationsvorgaben(
+    IReadOnlyList<int> Preiseinheiten,
+    IReadOnlyDictionary<Einmalkostenart, Verrechnung> Verrechnung,
+    Zuschlagssaetze Zuschlaege,
+    int Regelwerk);
 
 /// <summary>Änderung einer gespeicherten Kalkulation; <paramref name="Version"/> ist die zuletzt gelesene.</summary>
 public sealed record KalkulationAenderung(int Version, Kalkulationsauftrag Auftrag);
@@ -53,6 +90,10 @@ internal static class KalkulationEndpunkte
     {
         // Ohne Datenbank liefert die Auswahl eine leere Liste (Kalkulieren geht weiter, Sätze von Hand).
         api.MapGet("/arbeitsplaetze", Arbeitsplaetze).Berechtigung(KalkulationBerechtigungen.Sehen);
+        // Vorgaben für die Oberfläche: Verrechnung je Einmalkostenart (Frage F2), zulässige Preiseinheiten (R3).
+        api.MapGet("/vorgaben", () => Results.Ok(new Kalkulationsvorgaben(
+            Rechenkern.Preiseinheiten, Einmalkostenvorgaben.Verrechnung, Beispielkalkulation.Standardzuschlaege, Rechenkern.Regelwerk)))
+            .Berechtigung(KalkulationBerechtigungen.Sehen);
 
         var gespeichert = api.MapGroup("").ErfordertDatenbankUndMandant();
 
@@ -72,32 +113,59 @@ internal static class KalkulationEndpunkte
     {
         var eintraege = await db.Kalkulationen.AsNoTracking()
             .Where(k => nummer == null || k.Nummer == nummer)
-            .Include(k => k.Arbeitsgaenge).Include(k => k.Fremdleistungen).AsSplitQuery()
+            .Include(k => k.Arbeitsgaenge).Include(k => k.Einmalkosten).AsSplitQuery()
             .OrderByDescending(k => k.Nummer)
             .ToListAsync(ct);
         var liste = eintraege.Select(k =>
         {
-            var ergebnis = Zuschlagskalkulation.Berechne(k.ZuAuftrag());
-            return new KalkulationUebersicht(k.Id, k.Nummer, k.Bezeichnung, k.Losgroesse, ergebnis.Herstellkosten, ergebnis.VerkaufspreisJeStueck, k.Version, k.ErstelltAm, k.GeaendertAm);
+            if (Altstand(k) is { } alt)
+            {
+                return new KalkulationUebersicht(k.Id, k.Nummer, k.Bezeichnung, k.Losgroesse, alt.HerstellkostenJeStueck, alt.VerkaufspreisJeStueck,
+                    k.Version, k.ErstelltAm, k.GeaendertAm, alt.Preiseinheit, alt.PreisJePreiseinheit, alt.Positionswert, alt.Regelwerk);
+            }
+            var e = Rechenkern.Berechne(k.ZuAuftrag());
+            return new KalkulationUebersicht(k.Id, k.Nummer, k.Bezeichnung, k.Losgroesse, e.HerstellkostenJeStueck, e.VerkaufspreisExakt / e.Losgroesse,
+                k.Version, k.ErstelltAm, k.GeaendertAm, e.Preiseinheit, e.PreisJePreiseinheit, e.Positionswert, e.Regelwerk);
         });
         return Results.Ok(liste.ToList());
     }
 
-    /// <summary>Auswahl für Arbeitsgänge: nicht gesperrte Arbeitsplätze mit Stundensatz; ohne Modul Ressourcen oder Datenbank leer.</summary>
-    private static async Task<IResult> Arbeitsplaetze(HttpContext http, CancellationToken ct)
+    /// <summary>
+    /// Auswahl für Arbeitsgänge: nicht gesperrte Arbeitsplätze mit Maschinen- und Lohnsatz; Energie Betrieb/Bereitschaft am
+    /// Stichtag (Vorgabe heute, KA02: Anlagedatum der Kalkulation) nur mit Schalter „Energie getrennt“. Ohne Modul Ressourcen
+    /// oder Datenbank leer.
+    /// </summary>
+    private static async Task<IResult> Arbeitsplaetze(HttpContext http, DateOnly? stichtag, CancellationToken ct)
     {
         var dienste = http.RequestServices;
         if (dienste.GetService<IArbeitsplatzAuskunft>() is not { } auskunft || !dienste.GetRequiredService<DatenbankOptionen>().IstKonfiguriert)
         {
-            return Results.Ok(Array.Empty<ArbeitsplatzInfo>());
+            return Results.Ok(Array.Empty<ArbeitsplatzAuswahl>());
         }
         if (await PersistenzFilter.PruefeAsync(http) is { } problem)
         {
             return problem;
         }
-        var alle = await auskunft.AlleAsync(ct);
-        return Results.Ok(alle.Where(a => !a.Gesperrt).ToList());
+        var alle = (await auskunft.AlleAsync(ct)).Where(a => !a.Gesperrt).ToList();
+        var energie = await Energie(dienste, alle.Where(a => a.EnergieGetrennt).Select(a => a.Nummer).ToList(), stichtag ?? Heute(), ct);
+        return Results.Ok(alle.Select(a =>
+        {
+            var s = Stammsaetze.Aus(a, energie.GetValueOrDefault(a.Nummer));
+            return new ArbeitsplatzAuswahl(a.Nummer, a.Bezeichnung, a.Gruppe, a.StundensatzEuro, a.Gesperrt, a.DrehzahlMax, a.AntriebsleistungKw,
+                a.WerkzeugwechselS, a.Vorgaben, a.MaschinenstundensatzEuro, a.LohnstundensatzEuro, a.EnergieGetrennt, s.EnergieBetriebEuro, s.EnergieBereitschaftEuro);
+        }).ToList());
     }
+
+    private static DateOnly Heute() => DateOnly.FromDateTime(DateTime.Today);
+
+    private static async Task<IReadOnlyDictionary<string, EnergieInfo>> Energie(IServiceProvider dienste, List<string> nummern, DateOnly stichtag, CancellationToken ct) =>
+        nummern.Count == 0 || dienste.GetService<IEnergieAuskunft>() is not { } auskunft
+            ? new Dictionary<string, EnergieInfo>()
+            : await auskunft.FuerArbeitsplaetzeAsync(nummern, stichtag, ct);
+
+    /// <summary>Schnappschuss des Altbestands (Regelwerk 1); fehlt er noch (Start-Aufgabe nicht gelaufen), rechnet das eingefrorene Regelwerk ihn aus den unveränderten Altdaten.</summary>
+    internal static Schnappschuss? Altstand(KalkulationEintrag k) =>
+        k.Regelwerk != Regelwerk1.Nummer ? null : k.LeseSchnappschuss() ?? Regelwerk1.Schnappschuss(k.ZuAuftrag(), k.GeaendertAm);
 
     private static async Task<IResult> Lesen(Guid id, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
     {
@@ -111,7 +179,7 @@ internal static class KalkulationEndpunkte
         {
             return fehler;
         }
-        var (vorbereitet, problem) = await Zuordnen(auftrag, null, dienste, ct);
+        var (vorbereitet, problem) = await Zuordnen(auftrag, null, Heute(), dienste, ct);
         if (problem is not null)
         {
             return problem;
@@ -163,7 +231,7 @@ internal static class KalkulationEndpunkte
     /// <summary>Gemeinsamer Teil von PUT und „Detail speichern“: Arbeitsplatzzuordnung, neue Version, Konflikterkennung.</summary>
     internal static async Task<IResult> Speichern(KalkulationEintrag eintrag, int gelesen, Kalkulationsauftrag auftrag, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
     {
-        var (vorbereitet, problem) = await Zuordnen(auftrag, eintrag.ZuAuftrag(), dienste, ct);
+        var (vorbereitet, problem) = await Zuordnen(auftrag, eintrag.ZuAuftrag(), Stichtag(eintrag), dienste, ct);
         if (problem is not null)
         {
             return problem;
@@ -219,7 +287,7 @@ internal static class KalkulationEndpunkte
         }
         try
         {
-            return Results.Ok(Zuschlagskalkulation.Staffel(eintrag.ZuAuftrag(), losgroessen));
+            return Results.Ok(Rechenkern.Staffel(eintrag.ZuAuftrag(), losgroessen));
         }
         catch (ArgumentException ex)
         {
@@ -238,18 +306,23 @@ internal static class KalkulationEndpunkte
 
     internal static Task<KalkulationEintrag?> Laden(KalkulationDbContext db, Guid id, CancellationToken ct, bool verfolgen = false)
     {
-        var abfrage = db.Kalkulationen.Include(k => k.Arbeitsgaenge).Include(k => k.Fremdleistungen).AsSplitQuery();
+        var abfrage = db.Kalkulationen.Include(k => k.Arbeitsgaenge).Include(k => k.Einmalkosten).AsSplitQuery();
         return (verfolgen ? abfrage : abfrage.AsNoTracking()).FirstOrDefaultAsync(k => k.Id == id, ct);
     }
 
     private static async Task<GespeicherteKalkulation> Detail(KalkulationEintrag eintrag, IServiceProvider dienste, CancellationToken ct)
     {
         var auftrag = eintrag.ZuAuftrag();
-        var stamm = await Stamm(dienste, Arbeitsplatzzuordnung.Nummern(auftrag), ct);
+        var nummern = Arbeitsplatzzuordnung.Nummern(auftrag);
+        var stamm = await Stamm(dienste, nummern, ct);
+        var energie = await Energie(dienste, [.. nummern.Where(n => stamm.TryGetValue(n, out var p) && p.EnergieGetrennt)], Stichtag(eintrag), ct);
         return new(
             eintrag.Id, eintrag.Nummer, eintrag.MandantNummer, eintrag.Version, eintrag.ErstelltAm, eintrag.GeaendertAm,
-            auftrag, Zuschlagskalkulation.Berechne(auftrag), Arbeitsplatzzuordnung.Abgleichen(auftrag, stamm));
+            auftrag, Rechenkern.Berechne(auftrag), Arbeitsplatzzuordnung.Abgleichen(auftrag, stamm, energie), eintrag.Regelwerk, Altstand(eintrag));
     }
+
+    /// <summary>Stichtag der Energiepreise einer Kalkulation: ihr Anlagedatum (Annahme, Konzept 3.4).</summary>
+    private static DateOnly Stichtag(KalkulationEintrag eintrag) => DateOnly.FromDateTime(eintrag.ErstelltAm.UtcDateTime);
 
     private static async Task<IReadOnlyDictionary<string, ArbeitsplatzInfo>> Stamm(IServiceProvider dienste, IReadOnlyList<string> nummern, CancellationToken ct) =>
         nummern.Count == 0 || dienste.GetService<IArbeitsplatzAuskunft>() is not { } auskunft
@@ -257,10 +330,11 @@ internal static class KalkulationEndpunkte
             : await auskunft.LesenAsync(nummern, ct);
 
     /// <summary>Satzübernahme und Prüfung gegen den Arbeitsplatzstamm (siehe <see cref="Arbeitsplatzzuordnung.FuerSichern"/>).</summary>
-    private static async Task<(Kalkulationsauftrag? Auftrag, IResult? Problem)> Zuordnen(Kalkulationsauftrag auftrag, Kalkulationsauftrag? bisher, IServiceProvider dienste, CancellationToken ct)
+    private static async Task<(Kalkulationsauftrag? Auftrag, IResult? Problem)> Zuordnen(Kalkulationsauftrag auftrag, Kalkulationsauftrag? bisher, DateOnly stichtag, IServiceProvider dienste, CancellationToken ct)
     {
         var stamm = await Stamm(dienste, Arbeitsplatzzuordnung.Nummern(auftrag, bisher), ct);
-        var (vorbereitet, grund) = Arbeitsplatzzuordnung.FuerSichern(auftrag, bisher, stamm);
+        var energie = await Energie(dienste, [.. stamm.Values.Where(p => p.EnergieGetrennt).Select(p => p.Nummer)], stichtag, ct);
+        var (vorbereitet, grund) = Arbeitsplatzzuordnung.FuerSichern(auftrag, bisher, stamm, energie);
         return grund is null
             ? (vorbereitet, null)
             : (null, Results.Problem(title: "Kalkulation nicht möglich", detail: grund, statusCode: StatusCodes.Status400BadRequest));
@@ -274,11 +348,13 @@ internal static class KalkulationEndpunkte
             null => "Der Kalkulationsauftrag fehlt.",
             { Bezeichnung: null or { Length: 0 } } => "Die Bezeichnung fehlt.",
             { Bezeichnung.Length: > KalkulationEintrag.BezeichnungMaxLaenge } => $"Die Bezeichnung ist länger als {KalkulationEintrag.BezeichnungMaxLaenge} Zeichen.",
-            { Arbeitsgaenge: null } or { Fremdleistungen: null } or { Zuschlaege: null } => "Arbeitsgänge, Fremdleistungen und Zuschläge müssen angegeben sein (Listen dürfen leer sein).",
+            { Arbeitsgaenge: null } or { Einmalkosten: null } or { Zuschlaege: null } => "Arbeitsgänge, Einmalkosten und Zuschläge müssen angegeben sein (Listen dürfen leer sein).",
             _ when auftrag.Arbeitsgaenge.Any(a => a is null || string.IsNullOrEmpty(a.Nummer) || a.Nummer.Length > 20 || string.IsNullOrEmpty(a.Bezeichnung) || a.Bezeichnung.Length > 200)
                 => "Jeder Arbeitsgang braucht eine Nummer (bis 20 Zeichen) und eine Bezeichnung (bis 200 Zeichen).",
-            _ when auftrag.Fremdleistungen.Any(f => f is null || string.IsNullOrEmpty(f.Bezeichnung) || f.Bezeichnung.Length > 200)
-                => "Jede Fremdleistung braucht eine Bezeichnung (bis 200 Zeichen).",
+            _ when auftrag.Arbeitsgaenge.Any(a => a.Fremd?.Lieferant is { Length: > 200 })
+                => "Der Lieferant eines Fremdarbeitsgangs darf höchstens 200 Zeichen lang sein.",
+            _ when auftrag.Einmalkosten.Any(e => e is null || string.IsNullOrWhiteSpace(e.Bezeichnung) || e.Bezeichnung.Length > 200 || e.Betriebsmittel is { Length: > 200 })
+                => "Jede Einmalkostenposition braucht eine Bezeichnung (bis 200 Zeichen).",
             _ when auftrag.Arbeitsgaenge.Select(a => Detailrechner.PruefeFormal(a.Detail, katalog)).FirstOrDefault(g => g is not null) is { } detail
                 => detail,
             _ => null,
@@ -288,7 +364,7 @@ internal static class KalkulationEndpunkte
         {
             try
             {
-                Zuschlagskalkulation.Berechne(auftrag!);
+                Rechenkern.Berechne(auftrag!);
             }
             catch (ArgumentException ex)
             {

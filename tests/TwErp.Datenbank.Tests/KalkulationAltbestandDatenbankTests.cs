@@ -1,0 +1,141 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.Internal;
+using TwErp.Kalkulation;
+using TwErp.Kalkulation.Demo;
+using TwErp.Kalkulation.Domain;
+using TwErp.Kernel.Data;
+using TwErp.Kernel.Data.Benutzer;
+using TwErp.Kernel.Data.Betrieb;
+using TwErp.Kernel.Modules;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Material;
+using TwErp.Ressourcen;
+using TwErp.Testhilfen;
+
+namespace TwErp.Datenbank.Tests;
+
+/// <summary>
+/// Backlog 3, Migration M1–M4: Kalkulationen aus v2026.12.5 (ein Gesamtsatz, Fremdleistungen je Stück, Sondereinzelkosten
+/// je Los) ziehen in den Rechenkern um und behalten ihren Preis als Schnappschuss „Regelwerk 1“, bis sie neu gesichert werden.
+/// Der alte Stand entsteht aus dem heutigen über die Down-Migration (prüft sie zugleich).
+/// </summary>
+public sealed class KalkulationAltbestandDatenbankTests(DatenbankFixture db) : IClassFixture<DatenbankFixture>
+{
+    private const string VorRechenkern = "20261221155105_Ereignisbuch";
+
+    private static Uri U(string pfad) => new(pfad, UriKind.Relative);
+
+    private (ServiceProvider Dienste, Type Kontext) Dienste(string praefix)
+    {
+        var konfiguration = db.Konfiguration();
+        konfiguration["Datenbank:SchemaPraefix"] = praefix;
+        var k = new ConfigurationBuilder().AddInMemoryCollection(konfiguration).Build();
+        var dienste = new ServiceCollection();
+        dienste.AddSingleton<IConfiguration>(k);
+        dienste.AddSingleton<IHostEnvironment>(new HostingEnvironment { EnvironmentName = Environments.Development });
+        dienste.AddLogging();
+        var katalog = new ModuleCatalog([new MaterialModule(), new KalkulationModule(), new RessourcenModule()]);
+        dienste.AddSingleton(katalog);
+        dienste.AddKernDatenbank();
+        dienste.AddBenutzerverwaltung();
+        foreach (var modul in katalog.Modules)
+        {
+            modul.RegisterServices(dienste, k);
+        }
+        // Der Kontext des Moduls ist intern: über die Registrierung finden.
+        var kontext = dienste.First(d => d.ServiceType.IsSubclassOf(typeof(ModulDbContext)) && d.ServiceType.Name == "KalkulationDbContext").ServiceType;
+        return (dienste.BuildServiceProvider(), kontext);
+    }
+
+    private Task<long> Zaehle(string q, string sql) => db.ZaehleAsync(sql.Replace("{q}", q, StringComparison.Ordinal));
+
+    private Task Ausfuehren(string q, string sql) => db.AusfuehrenAsync(sql.Replace("{q}", q, StringComparison.Ordinal));
+
+    private static async Task<JsonElement> Json(HttpResponseMessage antwort)
+    {
+        Assert.Equal(HttpStatusCode.OK, antwort.StatusCode);
+        await using var strom = await antwort.Content.ReadAsStreamAsync();
+        using var dokument = await JsonDocument.ParseAsync(strom);
+        return dokument.RootElement.Clone();
+    }
+
+    [DatenbankFact]
+    public async Task Altbestand_behaelt_den_Preis_als_Schnappschuss_Regelwerk_1_bis_zum_neuen_Sichern()
+    {
+        var q = db.Praefix + "rw1_";
+        var konsole = Beispielkalkulation.Konsole().Bezeichnung;
+
+        // 1. Heutiger Stand mit Demodaten, dann die Kalkulation zurück auf v2026.12.5 (Down-Migration).
+        await using (var host = db.NeuerHost(new() { ["Datenbank:SchemaPraefix"] = q, ["Kalkulation:AltbestandBeimStart"] = "false" }))
+        {
+            host.CreateClient().Dispose();
+        }
+        var (dienste, kontext) = Dienste(q);
+        await using (dienste)
+        {
+            await using (var scope = dienste.CreateAsyncScope())
+            {
+                var ctx = (DbContext)scope.ServiceProvider.GetRequiredService(kontext);
+                await ctx.GetService<IMigrator>().MigrateAsync(VorRechenkern);
+            }
+            Assert.Equal(1, await Zaehle(q, $"""select count(*) from "{q}kalkulation".fremdleistung f join "{q}kalkulation".kalkulation k on k.id = f.kalkulation_id where k.bezeichnung = '{konsole}' and f.preis_je_stueck = 3.99"""));
+            Assert.Equal(1, await Zaehle(q, $"""select count(*) from "{q}kalkulation".kalkulation where bezeichnung = '{konsole}' and sondereinzelkosten_fertigung_je_los = 45"""));
+            Assert.Equal(4, await Zaehle(q, $"""select count(*) from "{q}kalkulation".arbeitsgang a join "{q}kalkulation".kalkulation k on k.id = a.kalkulation_id where k.bezeichnung = '{konsole}' and a.stundensatz_euro in (145, 58, 95, 72)"""));
+
+            // Altbestand mit Losgröße 1: bisher 202,36 € (Regelwerk 1), neu 202,35 €.
+            await Ausfuehren(q, $"""update "{q}kalkulation".kalkulation set losgroesse = 1 where bezeichnung = '{konsole}'""");
+
+            // 2. Migrieren wie twerp-betrieb.
+            Assert.True((await dienste.MigrierenAsync(markeSetzen: false)).Angewendet >= 1);
+        }
+
+        var anzahl = await Zaehle(q, """select count(*) from "{q}kalkulation".kalkulation""");
+        Assert.True(anzahl >= 3);
+        Assert.Equal(anzahl, await Zaehle(q, """select count(*) from "{q}kalkulation".kalkulation where regelwerk = 1 and schnappschuss is null and preiseinheit = 1"""));
+        Assert.Equal(0, await Zaehle(q, "select count(*) from information_schema.tables where table_schema = '{q}kalkulation' and table_name = 'fremdleistung'"));
+        Assert.Equal(1, await Zaehle(q, $"""select count(*) from "{q}kalkulation".einmalkosten e join "{q}kalkulation".kalkulation k on k.id = e.kalkulation_id where k.bezeichnung = '{konsole}' and e.betrag_euro = 45 and e.je_los and e.verrechnung = 'Umlegen'"""));
+        Assert.Equal(1, await Zaehle(q, $"""select count(*) from "{q}kalkulation".arbeitsgang a join "{q}kalkulation".kalkulation k on k.id = a.kalkulation_id where k.bezeichnung = '{konsole}' and a.fremd_basis = 'JeStueck' and a.fremd_preis_euro = 3.99 and a.nummer = '0050' and a.position = 5"""));
+        Assert.Equal(0, await Zaehle(q, """select count(*) from "{q}kalkulation".arbeitsgang where fremd_basis is null and not satz_ungeteilt"""));
+
+        // 3. Start: Schnappschüsse Regelwerk 1 werden geschrieben (ohne Protokoll, Version bleibt).
+        var versionen = await Zaehle(q, """select sum(version) from "{q}kalkulation".kalkulation""");
+        await using var neustart = db.NeuerHost(new() { ["Datenbank:SchemaPraefix"] = q });
+        using var admin = neustart.Als(Systemrollen.Administrator, "900");
+        var liste = (await Json(await admin.GetAsync(U("/api/kalkulation")))).EnumerateArray().ToList();
+        Assert.Equal(anzahl, await Zaehle(q, """select count(*) from "{q}kalkulation".kalkulation where schnappschuss is not null"""));
+        Assert.Equal(versionen, await Zaehle(q, """select sum(version) from "{q}kalkulation".kalkulation"""));
+
+        var alt = liste.Single(k => k.GetProperty("bezeichnung").GetString() == konsole);
+        Assert.Equal((1, 202.36m), (alt.GetProperty("regelwerk").GetInt32(), alt.GetProperty("preisJePreiseinheit").GetDecimal()));
+
+        // KA02: Schnappschuss „Stand von damals“ und die Neuberechnung nebeneinander; Abgleich meldet die ungeteilten Sätze.
+        var id = alt.GetProperty("id").GetGuid();
+        var detail = await Json(await admin.GetAsync(U($"/api/kalkulation/{id}")));
+        Assert.Equal(202.36m, detail.GetProperty("schnappschuss").GetProperty("verkaufspreisJeStueck").GetDecimal());
+        Assert.Equal(202.35m, detail.GetProperty("ergebnis").GetProperty("preisJePreiseinheit").GetDecimal());
+        Assert.All(detail.GetProperty("abgleich").EnumerateArray(), a => Assert.True(a.GetProperty("ungeteilt").GetBoolean() && a.GetProperty("abweichung").GetBoolean()));
+
+        // Vertrieb sieht den Belegwert des Schnappschusses, nicht dessen Schema und Herstellkosten.
+        using var vertrieb = neustart.Als(Systemrollen.Vertrieb, "900");
+        var gefiltert = (await Json(await vertrieb.GetAsync(U($"/api/kalkulation/{id}")))).GetProperty("schnappschuss");
+        Assert.False(gefiltert.TryGetProperty("schema", out _) || gefiltert.TryGetProperty("herstellkostenJeStueck", out _));
+        Assert.Equal(202.36m, gefiltert.GetProperty("verkaufspreisJeStueck").GetDecimal());
+
+        // 4. Neu sichern: Regelwerk 2, Schnappschuss entfällt, neuer Preis.
+        var auftrag = detail.GetProperty("auftrag").Deserialize<Kalkulationsauftrag>(JsonSerializerOptions.Web)!;
+        var version = detail.GetProperty("version").GetInt32();
+        var gesichert = await Json(await admin.PutAsJsonAsync(U($"/api/kalkulation/{id}"), new { version, auftrag }));
+        Assert.Equal(Rechenkern.Regelwerk, gesichert.GetProperty("regelwerk").GetInt32());
+        Assert.Equal(JsonValueKind.Null, gesichert.GetProperty("schnappschuss").ValueKind);
+        var nachher = (await Json(await admin.GetAsync(U($"/api/kalkulation?nummer={alt.GetProperty("nummer").GetInt32()}")))).EnumerateArray().Single();
+        Assert.Equal((2, 202.35m), (nachher.GetProperty("regelwerk").GetInt32(), nachher.GetProperty("preisJePreiseinheit").GetDecimal()));
+    }
+}

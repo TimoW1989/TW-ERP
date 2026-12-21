@@ -1,61 +1,176 @@
+using System.Text.Json.Serialization;
 using TwErp.Kalkulation.Domain.Detail;
 
 namespace TwErp.Kalkulation.Domain;
 
-/// <summary>Ein Arbeitsgang mit Zeiten nach REFA und dem Maschinenstundensatz.</summary>
+/// <summary>Abrechnungsbasis einer Fremdleistung (Konzept 3.4).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<Abrechnungsbasis>))]
+public enum Abrechnungsbasis
+{
+    /// <summary>Preis je Stück; Bezugsmenge = Fertigungsmenge nF.</summary>
+    JeStueck,
+
+    /// <summary>Preis je kg; Bezugsmenge = nF × Fertiggewicht je Stück.</summary>
+    JeKg,
+
+    /// <summary>Preis je m²; Bezugsmenge = nF × Oberfläche je Stück.</summary>
+    JeM2,
+
+    /// <summary>Pauschal je Los; Bezugsmenge = 1.</summary>
+    Pauschal,
+}
+
+/// <summary>Fremdleistung eines Fremdarbeitsgangs: abgerechnet nach Basis, Mindestpreis und Transport je Los (Annahme A6).</summary>
+/// <param name="Basis">Abrechnungsbasis.</param>
+/// <param name="PreisEuro">Preis je Basiseinheit (Stück, kg, m² bzw. je Los bei pauschal).</param>
+/// <param name="MindestpreisEuro">Mindestpreis je Los (eine Lieferung zum Fremdbearbeiter).</param>
+/// <param name="TransportEuro">Transport je Los.</param>
+/// <param name="LieferzeitAt">Lieferzeit in Arbeitstagen (für Arbeitsplan und Termin, nicht für den Preis).</param>
+/// <param name="Lieferant">Lieferant als Text, bis es das Modul <c>partner</c> gibt (Annahme A2).</param>
+public sealed record Fremdbezug(
+    Abrechnungsbasis Basis,
+    decimal PreisEuro,
+    decimal MindestpreisEuro = 0m,
+    decimal TransportEuro = 0m,
+    int? LieferzeitAt = null,
+    string? Lieferant = null);
+
+/// <summary>
+/// Ein Arbeitsgang in der Fertigungsfolge: eigen (Arbeitsplatz, Zeiten nach REFA, getrennte Sätze, Konzept 3.3) oder fremd
+/// (<see cref="Fremd"/> gesetzt; Zeiten und Sätze zählen dann nicht).
+/// </summary>
 /// <param name="Nummer">Arbeitsgangnummer, z. B. "0010".</param>
-/// <param name="Bezeichnung">z. B. "Laser TruLaser 3030".</param>
+/// <param name="Bezeichnung">z. B. "Drehen CNC" oder "Verzinken".</param>
 /// <param name="RuestzeitMin">Rüstzeit tr je Los in Minuten.</param>
 /// <param name="StueckzeitMin">Stückzeit te je Stück in Minuten.</param>
-/// <param name="StundensatzEuro">Maschinen- oder Platzstundensatz in €/h (VDI 3258, inkl. Lohn).</param>
+/// <param name="MaschinensatzEuro">Maschinensatz MS in €/h (Rüsten und Laufen).</param>
+/// <param name="LohnsatzEuro">Lohnsatz LS in €/h (Laufen, mal Bedienanteil).</param>
+/// <param name="RuestlohnsatzEuro">Rüstlohnsatz LR in €/h; leer = Lohnsatz (Einrichter übersteuerbar).</param>
+/// <param name="Bedienanteil">Faktor b auf den Lohnsatz beim Laufen: 1 Bediener je Maschine, 0,5 zwei Maschinen, 0 mannlos.</param>
+/// <param name="EnergieBetriebEuro">Energie in Betrieb EB in €/h (nur bei „Energie getrennt“ am Arbeitsplatz, sonst 0).</param>
+/// <param name="EnergieBereitschaftEuro">Energie in Bereitschaft ES in €/h (wirkt beim Rüsten).</param>
+/// <param name="VerbrauchJeStueckEuro">Verbrauchsmaterial je Stück in € (Schweißdraht, Gas, Pulver …).</param>
 /// <param name="Arbeitsplatz">Optional: Arbeitsplatznummer aus dem Stamm des Moduls Ressourcen, z. B. "3101".</param>
-/// <param name="SatzUebersteuert">Der Satz wurde bewusst abweichend vom Stammsatz des Arbeitsplatzes eingegeben.</param>
+/// <param name="SatzUebersteuert">Die Sätze wurden bewusst abweichend vom Arbeitsplatzstamm eingegeben.</param>
+/// <param name="SatzUngeteilt">Altbestand: der frühere Gesamtsatz steht ungeteilt im Maschinensatz (Migration M1).</param>
 /// <param name="Detail">Optional: Detailkalkulation (Bearbeitungselemente), aus der tr und te stammen.</param>
 /// <param name="ZeitenUebersteuert">Mit Detail: tr/te wurden danach von Hand geändert (Detail bleibt erhalten).</param>
+/// <param name="Fremd">Fremdarbeitsgang: Abrechnung beim Fremdbearbeiter statt eigener Sätze.</param>
 public sealed record Arbeitsgang(
     string Nummer,
     string Bezeichnung,
     decimal RuestzeitMin,
     decimal StueckzeitMin,
-    decimal StundensatzEuro,
+    decimal MaschinensatzEuro,
+    decimal LohnsatzEuro = 0m,
+    decimal? RuestlohnsatzEuro = null,
+    decimal Bedienanteil = 1m,
+    decimal EnergieBetriebEuro = 0m,
+    decimal EnergieBereitschaftEuro = 0m,
+    decimal VerbrauchJeStueckEuro = 0m,
     string? Arbeitsplatz = null,
     bool SatzUebersteuert = false,
+    bool SatzUngeteilt = false,
     Detailauftrag? Detail = null,
-    bool ZeitenUebersteuert = false);
+    bool ZeitenUebersteuert = false,
+    Fremdbezug? Fremd = null)
+{
+    /// <summary>Wirksamer Rüstlohnsatz: übersteuert oder der Lohnsatz.</summary>
+    public decimal RuestlohnWirksam() => RuestlohnsatzEuro ?? LohnsatzEuro;
+}
 
-/// <summary>Fremdleistung je Stück, z. B. Pulverbeschichten oder Verzinken.</summary>
-public sealed record Fremdleistung(string Bezeichnung, decimal PreisJeStueck);
+/// <summary>Art einer Einmalkostenposition (Konzept 3.1).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<Einmalkostenart>))]
+public enum Einmalkostenart
+{
+    Programmierung,
+    Vorrichtung,
+    Werkzeug,
+    Erstmuster,
+    Sonstiges,
+}
 
-/// <summary>Zuschlagssätze in Prozent.</summary>
+/// <summary>Verrechnung einer Einmalkostenposition (Konzept 3.5).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<Verrechnung>))]
+public enum Verrechnung
+{
+    /// <summary>Nicht im Stückpreis; eigene Zeile im Ergebnis mit eigenem Zuschlag.</summary>
+    Separat,
+
+    /// <summary>Voll in jeder Staffelmenge (Betrag × m / m).</summary>
+    Umlegen,
+
+    /// <summary>Anteilig m / N auf eine feste Amortisationsmenge N; der Rest ist Risiko des Hauses.</summary>
+    Amortisation,
+}
+
+/// <summary>Eigentum eines Betriebsmittels aus Einmalkosten.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<Eigentum>))]
+public enum Eigentum
+{
+    Eigen,
+    Kunde,
+}
+
+/// <summary>Einmalkosten je Staffelmenge, z. B. Programmierung, Vorrichtung, Werkzeug.</summary>
+/// <param name="Art">Art der Position; bestimmt die Vorgabe der Verrechnung (<see cref="Einmalkostenvorgaben"/>).</param>
+/// <param name="Bezeichnung">z. B. "Spannbacken weich".</param>
+/// <param name="BetragEuro">Betrag in € (Kosten, ohne Zuschlag).</param>
+/// <param name="Verrechnung">Separat, umlegen oder amortisieren.</param>
+/// <param name="Amortisationsmenge">Menge N bei <see cref="Verrechnung.Amortisation"/>.</param>
+/// <param name="JeLos">Altbestand (Migration M3): der Betrag fällt je Fertigungslos an statt einmal je Staffelmenge.</param>
+/// <param name="Eigentum">Eigen oder Kunde (später Betriebsmittel im Kundeneigentum).</param>
+/// <param name="Betriebsmittel">Optional: Betriebsmittelnummer aus dem Modul Ressourcen.</param>
+public sealed record Einmalkosten(
+    Einmalkostenart Art,
+    string Bezeichnung,
+    decimal BetragEuro,
+    Verrechnung Verrechnung,
+    int? Amortisationsmenge = null,
+    bool JeLos = false,
+    Eigentum Eigentum = Eigentum.Eigen,
+    string? Betriebsmittel = null);
+
+/// <summary>Zuschlagssätze in Prozent (Satzübersteuerungen des Standardschemas, Zeilen 20, 70, 90, 100, 120, 130, 150).</summary>
 /// <param name="MaterialgemeinkostenProzent">MGK auf die Materialeinzelkosten.</param>
 /// <param name="FremdleistungszuschlagProzent">Zuschlag auf Fremdleistungen (Handling, Risiko).</param>
 /// <param name="VerwaltungsgemeinkostenProzent">VwGK auf die Herstellkosten.</param>
 /// <param name="VertriebsgemeinkostenProzent">VtGK auf die Herstellkosten.</param>
 /// <param name="GewinnProzent">Gewinnzuschlag auf die Selbstkosten.</param>
 /// <param name="SkontoProzent">Skonto, im Hundert aufgeschlagen.</param>
+/// <param name="EinmalkostenSeparatProzent">Zuschlag auf separat ausgewiesene Einmalkosten.</param>
 public sealed record Zuschlagssaetze(
     decimal MaterialgemeinkostenProzent,
     decimal FremdleistungszuschlagProzent,
     decimal VerwaltungsgemeinkostenProzent,
     decimal VertriebsgemeinkostenProzent,
     decimal GewinnProzent,
-    decimal SkontoProzent);
+    decimal SkontoProzent,
+    decimal EinmalkostenSeparatProzent = 0m);
 
-/// <summary>Alles, was für eine Zuschlagskalkulation eines Teils nötig ist.</summary>
+/// <summary>Alles, was für eine Kalkulation eines Teils nötig ist (Paket 1: eine Staffelmenge = ein Fertigungslos).</summary>
 /// <param name="Bezeichnung">Teil, z. B. "Konsole 3 mm".</param>
-/// <param name="Losgroesse">Losgröße n in Stück, größer 0.</param>
-/// <param name="MaterialeinzelkostenJeStueck">MEK je Stück inklusive Verschnitt.</param>
+/// <param name="Losgroesse">Menge m in Stück (zugleich Fertigungslos), größer 0.</param>
+/// <param name="MaterialeinzelkostenJeStueck">MEK je Stück inklusive Verschnitt, ungerundet.</param>
 /// <param name="MaterialHinweis">Rechenweg zum Material, z. B. "S235JR 3 mm, 0,59 kg inkl. Verschnitt".</param>
-/// <param name="Arbeitsgaenge">Eigene Arbeitsgänge.</param>
-/// <param name="SondereinzelkostenFertigungJeLos">SEKF je Los, z. B. Vorrichtung oder Programmierung.</param>
-/// <param name="Fremdleistungen">Fremdleistungen je Stück.</param>
+/// <param name="Arbeitsgaenge">Fertigungsfolge aus eigenen und Fremdarbeitsgängen.</param>
+/// <param name="Einmalkosten">Einmalkosten mit Verrechnung.</param>
 /// <param name="Zuschlaege">Zuschlagssätze.</param>
+/// <param name="Preiseinheit">Preiseinheit PE in Stück: 1, 10, 100 oder 1000 (R3).</param>
+/// <param name="FertiggewichtKg">Fertiggewicht je Stück in kg (Bezug für Fremdleistung je kg).</param>
+/// <param name="OberflaecheM2">Oberfläche je Stück in m² (Bezug für Fremdleistung je m²).</param>
+/// <param name="Einstellteile">Mehrmenge je Los: Einstellteile in Stück.</param>
+/// <param name="AusschussProzent">Mehrmenge je Los: Ausschuss in % (aufgerundet auf ganze Stück).</param>
 public sealed record Kalkulationsauftrag(
     string Bezeichnung,
     int Losgroesse,
     decimal MaterialeinzelkostenJeStueck,
     string? MaterialHinweis,
     IReadOnlyList<Arbeitsgang> Arbeitsgaenge,
-    decimal SondereinzelkostenFertigungJeLos,
-    IReadOnlyList<Fremdleistung> Fremdleistungen,
-    Zuschlagssaetze Zuschlaege);
+    IReadOnlyList<Einmalkosten> Einmalkosten,
+    Zuschlagssaetze Zuschlaege,
+    int Preiseinheit = 1,
+    decimal? FertiggewichtKg = null,
+    decimal? OberflaecheM2 = null,
+    int Einstellteile = 0,
+    decimal AusschussProzent = 0m);

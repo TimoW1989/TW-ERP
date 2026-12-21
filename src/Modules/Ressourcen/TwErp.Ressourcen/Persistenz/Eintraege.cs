@@ -115,6 +115,9 @@ internal sealed class ArbeitsplatzEintrag : IMandantEigen, IVersioniert
     /// <summary>Energiebedarf je Energieart (jsonb); leer = Energie steckt im Maschinenstundensatz.</summary>
     public List<EnergiebedarfDaten> Energiebedarf { get; set; } = [];
 
+    /// <summary>Schalter „Energie getrennt rechnen“ (Kalkulation, Annahme A1); Vorgabe aus: Energie steckt im Maschinensatz.</summary>
+    public bool EnergieGetrennt { get; set; }
+
     public DateTimeOffset ErstelltAm { get; set; }
 
     public DateTimeOffset GeaendertAm { get; set; }

@@ -94,16 +94,18 @@ public sealed class PaketBDatenbankTests(DatenbankFixture db) : IClassFixture<Da
         var (kalkulation, _, _, _) = await DemoIdsAsync();
         using var vertrieb = db.Factory.Als(Systemrollen.Vertrieb);
         var k = await Json(await vertrieb.GetAsync(U($"/api/kalkulation/{kalkulation}")));
-        Assert.NotNull(k["ergebnis"]!["verkaufspreisJeStueck"]);
+        Assert.NotNull(k["ergebnis"]!["preisJePreiseinheit"]);
         Assert.NotNull(k["auftrag"]!["arbeitsgaenge"]![0]!["stueckzeitMin"]);
         Assert.Null(k["auftrag"]!["zuschlaege"]);
         Assert.Null(k["ergebnis"]!["schema"]);
-        Assert.Null(k["auftrag"]!["arbeitsgaenge"]![0]!["stundensatzEuro"]);
+        Assert.Null(k["auftrag"]!["arbeitsgaenge"]![0]!["maschinensatzEuro"]);
+        Assert.Null(k["auftrag"]!["arbeitsgaenge"]![0]!["lohnsatzEuro"]);
+        Assert.NotNull(k["ergebnis"]!["positionswert"]);
 
         // Auch die Rechen-Endpunkte (POST) filtern; der Kalkulator sieht alles.
         var auftrag = await (await db.Client().GetAsync(U("/api/kalkulation/beispiel/auftrag"))).Content.ReadFromJsonAsync<JsonNode>();
         var gerechnet = await Json(await vertrieb.PostAsJsonAsync(U("/api/kalkulation/berechnen"), auftrag));
-        Assert.NotNull(gerechnet["verkaufspreisJeStueck"]);
+        Assert.NotNull(gerechnet["preisJePreiseinheit"]);
         Assert.Null(gerechnet["selbstkosten"]);
         using var kalkulator = db.Factory.Als(Systemrollen.Kalkulator);
         Assert.NotNull((await Json(await kalkulator.PostAsJsonAsync(U("/api/kalkulation/berechnen"), auftrag)))["selbstkosten"]);

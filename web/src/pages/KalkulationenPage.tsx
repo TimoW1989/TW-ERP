@@ -72,7 +72,9 @@ export function KalkulationenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                 <th scope="col">Bezeichnung</th>
                 <th scope="col" className="tw-end">Losgröße Stk</th>
                 {details ? <th scope="col" className="tw-end">HK je Stk</th> : null}
-                <th scope="col" className="tw-end">VK je Stk</th>
+                <th scope="col" className="tw-end">Preis</th>
+                <th scope="col" className="tw-end">PE Stk</th>
+                <th scope="col" className="tw-end">Positionswert</th>
                 <th scope="col" className="tw-end">Geändert am</th>
               </tr>
             </thead>
@@ -84,16 +86,21 @@ export function KalkulationenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                       {k.nummer}
                     </a>
                   </td>
-                  <td>{k.bezeichnung}</td>
+                  <td>
+                    {k.bezeichnung}
+                    {k.regelwerk === 1 ? <span className="tw-caption">{' · Regelwerk 1, Stand von damals'}</span> : null}
+                  </td>
                   <td className="tw-end">{formatNumber(k.losgroesse, 0)}</td>
                   {details ? <td className="tw-end">{k.herstellkostenJeStueck === undefined ? '–' : formatCurrency(k.herstellkostenJeStueck)}</td> : null}
-                  <td className="tw-end">{formatCurrency(k.verkaufspreisJeStueck)}</td>
+                  <td className="tw-end">{formatCurrency(k.preisJePreiseinheit)}</td>
+                  <td className="tw-end">{formatNumber(k.preiseinheit, 0)}</td>
+                  <td className="tw-end">{formatCurrency(k.positionswert)}</td>
                   <td className="tw-end" data-geaendert>{formatDate(k.geaendertAm.slice(0, 10))}</td>
                 </tr>
               ))}
               {liste && sichtbar.length === 0 ? (
                 <tr>
-                  <td colSpan={details ? 6 : 5} className="tw-muted">
+                  <td colSpan={details ? 8 : 7} className="tw-muted">
                     {liste.length === 0 ? 'Noch keine Kalkulation gespeichert. Mit „Kalkulation anlegen“ beginnen.' : 'Keine Kalkulation passt zur Suche.'}
                   </td>
                 </tr>

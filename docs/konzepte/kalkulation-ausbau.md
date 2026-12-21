@@ -1,13 +1,13 @@
 # Konzept Kalkulation – Ausbau (Backlog 3 bis 6)
 
-Stand 21.12.2026, Entwurf. Umsetzungsvorlage für die Backlog-Punkte 3 (Rechenkern berichtigen), 4 (Schema als Daten
+Stand 21.12.2026; Paket 1 umgesetzt. Umsetzungsvorlage für die Backlog-Punkte 3 (Rechenkern berichtigen), 4 (Schema als Daten
 je Mandant, Ergebnis-Schnappschuss), 5 (Kalkulationskopf, Versionen, Staffeln, Baugruppenbaum, Fremdleistung als
 Arbeitsgang) und 6 (Detailkalkulation Fräsen). Sicht: Kalkulator in der Lohnfertigung (Drehen, Fräsen, Blech,
 Schweißen, Kunststoffzerspanung, Fremdleistungen wie Verzinken und Beschichten). Bezug:
 [LEITPLANKEN.md](../LEITPLANKEN.md), [ARCHITEKTUR.md](../ARCHITEKTUR.md) (Zielmodell),
 [kern-datenmodell.md](kern-datenmodell.md), [vorgangskommunikation.md](vorgangskommunikation.md),
-[benutzerverwaltung.md](benutzerverwaltung.md). Offene Entscheidungen stehen am Ende; ohne Antwort gilt die
-Empfehlung als Annahme.
+[benutzerverwaltung.md](benutzerverwaltung.md). Die Fragen am Ende (Abschnitt 11) sind am 21.12.2026 nach Empfehlung
+entschieden.
 
 ## 1 Ziel
 
@@ -212,8 +212,8 @@ Staffel derselben Kalkulation (für Referenztests):
 |---:|---:|---:|---:|---:|---:|
 | 100 | 110,00 (Mindestpreis) | 363,2710 | 477,4419 | 477,44 | 477,44 |
 | 500 | 110,00 (Mindestpreis) | 826,5551 | 1.086,3296 | 217,27 | 1.086,35 |
-| 1.000 | 110,00 (Mindestpreis) | 1.405,6602 | 1.847,4391 | 184,74 | 1.847,40 |
-| 5.000 | 272,00 (247,00 + 25,00) | 6.216,7010 | 8.170,5214 | 163,41 | 8.170,50 |
+| 1.000 | 110,00 (Mindestpreis) | 1.405,6603 | 1.847,4392 | 184,74 | 1.847,40 |
+| 5.000 | 272,00 (247,00 + 25,00) | 6.216,7014 | 8.170,5218 | 163,41 | 8.170,50 |
 
 **Bestehende Referenz „Konsole“:** Mit dem neuen Regelwerk bleiben bei Losgröße 50 alle angezeigten Zeilen
 centgleich (Verkaufspreis 25,03 €, exakt 25,0330). In der Staffel 1/10/50/100/500 ändert sich nur der Preis bei
@@ -440,6 +440,20 @@ Mindestpreis; Bedienanteil 0 / 0,5 / 1; zwei Lose in einer Staffelmenge. FsCheck
 
 Mutationstests über der Bruchschwelle (Q5).
 
+**Stand 21.12.2026: umgesetzt.** Abweichungen und Festlegungen bei der Umsetzung:
+
+- Einmalkosten tragen nur einen Betrag (keine Zeit × Satz); der Zuschlag auf separat ausgewiesene Einmalkosten ist
+  ein eigener Satz (neu 10 %, migrierte Kalkulationen 0 %, damit der Altbestand gleich bleibt).
+- Verbrauchsmaterial steht als eigene Zeile 42 im Standardschema (bisher im Laufsatz verborgen).
+- Der Schnappschuss Regelwerk 1 (M4) entsteht in einer Startaufgabe (Schalter `Kalkulation:AltbestandBeimStart`);
+  fehlt er noch, rechnet das Lesen mit dem eingefrorenen Regelwerk 1 nach. Jedes Sichern rechnet mit Regelwerk 2.
+- Energie-Stichtag ist bis zu den Versionen (Paket 3) das Anlagedatum der Kalkulation.
+- Migrierte Fremdleistungen bekommen die nächste freie Zehnernummer hinter dem letzten Arbeitsgang.
+- Bedienanteil, Rüstlohn, Energie und Transport stehen in einer Zusatzzeile unter dem Arbeitsgang (Tabellenbreite
+  bei 1707 px); die Listenspalte „VK je Stk“ heißt „Preis“ mit eigener Spalte „PE Stk“ und Positionswert.
+- Die Staffelwerte in 3.7 waren von Hand gerechnet und sind berichtigt (der Rechenkern ist die Referenz, die Tests
+  halten jede Zeile fest).
+
 ### Paket 2 – Schema als Daten und Schnappschuss (Backlog 4)
 
 Inhalt: Tabellen `schema`, `schemazeile`; KS01–KS03 mit Prüfungen und Proberechnung an einer Beispielkalkulation;
@@ -537,7 +551,7 @@ Drehzahlbegrenzung verlängert nie verkürzt; keine negative oder unendliche Zei
 - **A6 Mindestpreis Fremdleistung:** je Los und je Fremdarbeitsgang.
 - **A7 Altbestand:** alter Rechenkern bleibt nur zum Erzeugen der Schnappschüsse (M4) im Code.
 
-## 11 Fragen an den Nutzer
+## 11 Fragen an den Nutzer (entschieden)
 
 **Frage 1 – Wie frei soll das Kalkulationsschema sein?**
 (a) Baukasten aus festen Zeilenarten (Kostenart, Zuschlag vom/im Hundert, Festbetrag, Summe, Einmalkosten separat)
@@ -545,28 +559,28 @@ mit frei wählbaren Zeilen, Basen und Sätzen. (b) Zusätzlich freie Formeln je 
 des festen Schemas änderbar.
 *Empfehlung: (a).* Deckt die üblichen Zuschlagsschemata ab, bleibt prüfbar (keine vergessene Kostenart, kein Zyklus)
 und jede Zeile behält ihren Rechenweg. Formeln sind schwer zu testen und zu erklären; (c) wäre keine Lösung für
-Backlog 4.
+Backlog 4. **Entschieden 21.12.2026: Empfehlung (a).**
 
 **Frage 2 – Wie werden Einmalkosten vorgegeben?**
 (a) Je Position wählbar; Vorgabe Vorrichtung und Werkzeug „separat ausweisen“, Programmierung und Erstmuster
 „umlegen auf die Staffelmenge“; Amortisationsmenge als dritte Möglichkeit. (b) Immer umlegen. (c) Immer separat.
 *Empfehlung: (a).* Werkzeuge und Vorrichtungen werden in der Lohnfertigung meist getrennt angeboten (oft
 Kundeneigentum), Programmieraufwand verschwindet dagegen besser im Stückpreis; die Vorgabe spart Klicks, die Wahl
-bleibt beim Kalkulator.
+bleibt beim Kalkulator. **Entschieden 21.12.2026: Empfehlung (a).**
 
 **Frage 3 – Wie rechnen Baugruppen?**
 (a) Ein Baum in einer Kalkulation; Unterteile gehen mit Herstellkosten in die Baugruppe ein, Verwaltungs- und
 Vertriebsgemeinkosten, Gewinn und Skonto nur einmal an der Wurzel; vorhandene Kalkulationen lassen sich als Kopie
 einhängen. (b) Jedes Unterteil ist eine eigene Kalkulation mit vollem Schema, die Baugruppe verweist darauf.
 *Empfehlung: (a).* Kein Zuschlag auf Zuschlag, eine Staffel wirkt auf den ganzen Baum, eine Version hält alles
-zusammen fest. (b) führt zu Gewinn auf Gewinn und zu Versionsketten über mehrere Kalkulationen.
+zusammen fest. (b) führt zu Gewinn auf Gewinn und zu Versionsketten über mehrere Kalkulationen. **Entschieden 21.12.2026: Empfehlung (a).**
 
 **Frage 4 – Wer gibt frei, und was heißt „freigegeben“?**
 (a) Freigabe mit eigenem Recht (Vorgabe Kalkulator), ohne zweite Person; freigegeben ist unveränderlich, jede
 Änderung ist eine neue Version mit Grund. (b) Wie (a), zusätzlich zweite Person ab einem Auftragswert. (c) Keine
 Freigabe, jede Sicherung zählt.
 *Empfehlung: (a).* Unveränderliche Stände sind die Voraussetzung für Angebot und Nachkalkulation; ein
-Vier-Augen-Zwang bremst kleine Betriebe und lässt sich später als Vorgangstyp mit Schwelle ergänzen.
+Vier-Augen-Zwang bremst kleine Betriebe und lässt sich später als Vorgangstyp mit Schwelle ergänzen. **Entschieden 21.12.2026: Empfehlung (a).**
 
 **Frage 5 – Muss für jede Kalkulation schon ein Artikel im Stamm stehen (Leitplanke F5)?**
 (a) Zeichnungsnummer und Index sind ab der ersten Sicherung Pflicht; der Artikel ist freiwillig und wird erst bei der
@@ -574,7 +588,7 @@ Vier-Augen-Zwang bremst kleine Betriebe und lässt sich später als Vorgangstyp 
 schon zum Freigeben Pflicht. (c) Artikel ist von Anfang an Pflicht.
 *Empfehlung: (a).* Viele Anfragen werden nie zum Auftrag; (b) und (c) füllen den Artikelstamm mit Teilen, die es nie
 geben wird. Der Index ist trotzdem immer festgehalten. Das ist eine bewusste Auslegung von F5 für die Anfragephase
-und braucht deshalb die Zustimmung.
+und braucht deshalb die Zustimmung. **Entschieden 21.12.2026: Empfehlung (a).**
 
 **Frage 6 – Was sieht der Vertrieb von einer Kalkulation?**
 (a) Preis je Preiseinheit und Positionswert je Staffel, separat ausgewiesene Einmalkosten, Zeiten und
@@ -582,7 +596,7 @@ Fertigungsfolge; zusätzlich mit eigenem Feldrecht `kalkulation.preisgrenze.sehe
 Staffel als Verhandlungsgrenze – Vorgabe: nicht in der Rolle Vertrieb, einzeln zuteilbar. (b) Nur Preise, keine
 Preisgrenze im System. (c) Vertrieb sieht das ganze Schema.
 *Empfehlung: (a).* Wer verhandelt, braucht die Untergrenze, aber nicht Sätze und Zuschläge; das eigene Feldrecht
-lässt den Betrieb entscheiden, wem er sie zeigt, ohne die Kalkulationsbasis offenzulegen (T12).
+lässt den Betrieb entscheiden, wem er sie zeigt, ohne die Kalkulationsbasis offenzulegen (T12). **Entschieden 21.12.2026: Empfehlung (a).**
 
 ## Quellen
 

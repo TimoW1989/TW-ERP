@@ -40,7 +40,7 @@ public sealed class DetailkalkulationDatenbankTests(DatenbankFixture db) : IClas
         var auftrag = Beispielkalkulation.Konsole() with
         {
             Bezeichnung = bezeichnung,
-            Arbeitsgaenge = [new Arbeitsgang("0010", "Drehen", 10m, 1m, 88m, "2101")],
+            Arbeitsgaenge = [new Arbeitsgang("0010", "Drehen", 10m, 1m, 88m, Arbeitsplatz: "2101")],
         };
         using var antwort = await client.PostAsJsonAsync(U("/api/kalkulation"), auftrag);
         Assert.Equal(HttpStatusCode.Created, antwort.StatusCode);
@@ -113,7 +113,7 @@ public sealed class DetailkalkulationDatenbankTests(DatenbankFixture db) : IClas
         var auftrag = Beispielkalkulation.Konsole() with
         {
             Bezeichnung = "Bolzen übersteuert",
-            Arbeitsgaenge = [new Arbeitsgang("0010", "Drehen", 40m, 1.2m, 88m, "2101", Detail: Absatz(50m), ZeitenUebersteuert: true)],
+            Arbeitsgaenge = [new Arbeitsgang("0010", "Drehen", 40m, 1.2m, 88m, Arbeitsplatz: "2101", Detail: Absatz(50m), ZeitenUebersteuert: true)],
         };
         using var geaendert = await client.PutAsJsonAsync(U($"/api/kalkulation/{id}"), new { version, auftrag });
         Assert.Equal(HttpStatusCode.OK, geaendert.StatusCode);

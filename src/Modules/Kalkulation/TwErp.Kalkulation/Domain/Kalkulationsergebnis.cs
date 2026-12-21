@@ -7,44 +7,123 @@ public enum ZeilenArt
     Ergebnis,
 }
 
-/// <summary>Eine Zeile des Kalkulationsschemas, genau wie sie angezeigt wird.</summary>
+/// <summary>Eine Zeile des Kalkulationsschemas für eine Staffelmenge, exakt und wie angezeigt (R2, R5).</summary>
 /// <param name="Zeile">Zeilennummer im Schema ("10" bis "140").</param>
 /// <param name="Bezeichnung">z. B. "Herstellkosten".</param>
-/// <param name="Betrag">Betrag je Stück, auf Cent gerundet.</param>
-/// <param name="Basis">Zuschlagsbasis, falls die Zeile ein Zuschlag ist.</param>
+/// <param name="Art">Position, Zwischensumme oder Ergebnis.</param>
+/// <param name="Betrag">Betrag je Staffelmenge, kaufmännisch auf Cent gerundet (Anzeige).</param>
+/// <param name="Exakt">Betrag je Staffelmenge, ungerundet (Grundlage aller weiteren Zeilen).</param>
+/// <param name="JePreiseinheit">Betrag je Preiseinheit, ungerundet (Exakt / m × PE).</param>
+/// <param name="Basis">Zuschlagsbasis (ungerundet), falls die Zeile ein Zuschlag ist.</param>
 /// <param name="SatzProzent">Zuschlagssatz in Prozent, falls die Zeile ein Zuschlag ist.</param>
-/// <param name="Rechenweg">Herleitung in einer Zeile, z. B. "45,00 € je Los / 50 Stk".</param>
+/// <param name="Rechenweg">Herleitung, z. B. "8 % von Zeile 10".</param>
+/// <param name="Rundungsdifferenz">Bei Zwischensummen: gerundete exakte Summe minus Summe der gerundeten Zeilen, wenn ungleich 0 (R5).</param>
 public sealed record Schemazeile(
     string Zeile,
     string Bezeichnung,
-    decimal Betrag,
     ZeilenArt Art,
+    decimal Betrag,
+    decimal Exakt,
+    decimal JePreiseinheit,
     decimal? Basis = null,
     decimal? SatzProzent = null,
-    string? Rechenweg = null);
+    string? Rechenweg = null,
+    decimal? Rundungsdifferenz = null);
 
-/// <summary>Kosten eines Arbeitsgangs je Stück, ungerundet und gerundet.</summary>
+/// <summary>Kosten eines Arbeitsgangs je Staffelmenge, ungerundet.</summary>
+/// <param name="Fremd">Fremdarbeitsgang.</param>
+/// <param name="ZeitJeStueckMin">Belegungszeit je verkauftes Stück: (tr × Lose + te × nF) / m.</param>
+/// <param name="Ruestkosten">tr / 60 × (MS + ES + LR) je Los, über alle Lose.</param>
+/// <param name="Laufkosten">nF × te / 60 × (MS + EB + LS × b).</param>
+/// <param name="Verbrauchskosten">nF × Verbrauchsmaterial je Stück.</param>
+/// <param name="Fremdkosten">max(Bezugsmenge × Preis, Mindestpreis) + Transport je Los.</param>
+/// <param name="KostenJeLos">Summe der Kosten des Arbeitsgangs je Staffelmenge.</param>
+/// <param name="KostenJeStueck">KostenJeLos / m.</param>
+/// <param name="MindestpreisGreift">Bei Fremdleistung: in mindestens einem Los gilt der Mindestpreis.</param>
+/// <param name="Kostenweg">Rechenweg der Kosten (nennt Sätze und Preise).</param>
 public sealed record Arbeitsgangkosten(
     string Nummer,
     string Bezeichnung,
+    bool Fremd,
     decimal ZeitJeStueckMin,
+    decimal Ruestkosten,
+    decimal Laufkosten,
+    decimal Verbrauchskosten,
+    decimal Fremdkosten,
+    decimal KostenJeLos,
     decimal KostenJeStueck,
-    decimal KostenJeStueckExakt);
+    bool MindestpreisGreift,
+    string Kostenweg);
 
-/// <summary>Ergebnis einer Zuschlagskalkulation für eine Losgröße.</summary>
+/// <summary>Separat ausgewiesene Einmalkosten: Kosten, Zuschlag und Angebotswert (auf Cent, Belegwert).</summary>
+/// <param name="BetragEuro">Kosten (sensibel).</param>
+/// <param name="ZuschlagProzent">Satz der Schemazeile „Einmalkosten separat“ (sensibel).</param>
+/// <param name="ZuschlagEuro">Zuschlag in € (sensibel).</param>
+/// <param name="Angebotswert">Kosten + Zuschlag, auf Cent gerundet; sichtbar auch ohne Feldrecht.</param>
+public sealed record EinmalkostenAusweis(
+    Einmalkostenart Art,
+    string Bezeichnung,
+    Eigentum Eigentum,
+    decimal BetragEuro,
+    decimal ZuschlagProzent,
+    decimal ZuschlagEuro,
+    decimal Angebotswert);
+
+/// <summary>Mengengerüst einer Staffelmenge (Konzept 3.2).</summary>
+/// <param name="Menge">Verkaufte Stück m.</param>
+/// <param name="Fertigungslos">Fertigungslos n.</param>
+/// <param name="Lose">Anzahl Lose L = ⌈m / n⌉.</param>
+/// <param name="Fertigungsmenge">Summe der Fertigungsmengen nF aller Lose (mit Einstellteilen und Ausschuss).</param>
+public sealed record Mengenangabe(int Menge, int Fertigungslos, int Lose, int Fertigungsmenge);
+
+/// <summary>Ergebnis einer Kalkulation für eine Staffelmenge (Regelwerk 2: ungerundet, gerundet nur Anzeige und Belegwert).</summary>
+/// <param name="Regelwerk">Version der Rechenregeln (<see cref="Rechenkern.Regelwerk"/>).</param>
+/// <param name="SchemaKennung">Kennung und Version des Schemas, z. B. "STANDARD 1".</param>
+/// <param name="Schema">Zeilen des Schemas (sensibel).</param>
+/// <param name="Herstellkosten">Herstellkosten je Staffelmenge, ungerundet.</param>
+/// <param name="HerstellkostenJeStueck">Herstellkosten je Stück, ungerundet.</param>
+/// <param name="Selbstkosten">Selbstkosten je Staffelmenge, ungerundet.</param>
+/// <param name="VerkaufspreisExakt">Verkaufspreis je Staffelmenge, ungerundet.</param>
+/// <param name="PreisJePreiseinheit">Belegwert P = Runden(VK / m × PE, 2) (R3).</param>
+/// <param name="Positionswert">Runden(P × m / PE, 2) (R4).</param>
+/// <param name="RundungPreiseinheit">Positionswert − VK exakt (R4).</param>
+/// <param name="PreiseinheitVorschlag">Vorschlag nach R7, wenn er von der gewählten Preiseinheit abweicht.</param>
+/// <param name="EinmalkostenSeparat">Separat ausgewiesene Einmalkosten (nicht im Preis).</param>
+/// <param name="Hinweise">Hinweise ohne Beträge (Mindestpreis, Amortisation, Preiseinheit).</param>
 public sealed record Kalkulationsergebnis(
+    int Regelwerk,
     string Bezeichnung,
     int Losgroesse,
+    Mengenangabe Mengen,
+    int Preiseinheit,
+    string SchemaKennung,
     IReadOnlyList<Schemazeile> Schema,
     IReadOnlyList<Arbeitsgangkosten> Arbeitsgaenge,
     decimal Materialkosten,
     decimal Fertigungskosten,
     decimal Herstellkosten,
+    decimal HerstellkostenJeStueck,
     decimal Selbstkosten,
-    decimal VerkaufspreisJeStueck)
+    decimal VerkaufspreisExakt,
+    decimal PreisJePreiseinheit,
+    decimal Positionswert,
+    decimal RundungPreiseinheit,
+    int? PreiseinheitVorschlag,
+    IReadOnlyList<EinmalkostenAusweis> EinmalkostenSeparat,
+    IReadOnlyList<string> Hinweise)
 {
-    public decimal VerkaufspreisJeLos => VerkaufspreisJeStueck * Losgroesse;
+    /// <summary>Summe der Angebotswerte separat ausgewiesener Einmalkosten.</summary>
+    public decimal EinmalkostenSeparatSumme => EinmalkostenSeparat.Sum(e => e.Angebotswert);
 }
 
-/// <summary>Eine Stufe der Staffelpreise.</summary>
-public sealed record Staffelstufe(int Losgroesse, decimal Herstellkosten, decimal VerkaufspreisJeStueck, decimal VerkaufspreisJeLos);
+/// <summary>Eine Stufe der Staffelpreise (Menge = ein Fertigungslos).</summary>
+/// <param name="Herstellkosten">Herstellkosten je Staffelmenge, ungerundet (sensibel).</param>
+/// <param name="Fremdkosten">Fremdleistungen je Staffelmenge, ungerundet (sensibel).</param>
+public sealed record Staffelstufe(
+    int Losgroesse,
+    decimal Herstellkosten,
+    decimal Fremdkosten,
+    int Preiseinheit,
+    decimal PreisJePreiseinheit,
+    decimal Positionswert,
+    decimal VerkaufspreisExakt);

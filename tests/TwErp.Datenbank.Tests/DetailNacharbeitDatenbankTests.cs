@@ -36,7 +36,7 @@ public sealed class DetailNacharbeitDatenbankTests(DatenbankFixture db) : IClass
         var auftrag = Beispielkalkulation.Konsole() with
         {
             Bezeichnung = bezeichnung,
-            Arbeitsgaenge = [new Arbeitsgang("0010", "Drehen", 10m, 1m, 88m, arbeitsplatz, Detail: detail)],
+            Arbeitsgaenge = [new Arbeitsgang("0010", "Drehen", 10m, 1m, 88m, Arbeitsplatz: arbeitsplatz, Detail: detail)],
         };
         using var antwort = await client.PostAsJsonAsync(U("/api/kalkulation"), auftrag);
         Assert.Equal(HttpStatusCode.Created, antwort.StatusCode);

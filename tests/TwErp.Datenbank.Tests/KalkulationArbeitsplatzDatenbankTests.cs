@@ -66,7 +66,9 @@ public sealed class KalkulationArbeitsplatzDatenbankTests(DatenbankFixture db) :
     {
         using var client = db.Client();
         var demo = (await Get(client, "/api/kalkulation")).EnumerateArray().Single(k => k.GetProperty("bezeichnung").GetString() == Beispielkalkulation.Konsole().Bezeichnung);
-        Assert.Equal(25.03m, demo.GetProperty("verkaufspreisJeStueck").GetDecimal());
+        Assert.Equal(25.03m, demo.GetProperty("preisJePreiseinheit").GetDecimal());
+        Assert.Equal(1251.50m, demo.GetProperty("positionswert").GetDecimal());
+        Assert.Equal(2, demo.GetProperty("regelwerk").GetInt32());
         Assert.True(demo.GetProperty("nummer").GetInt32() >= 1);
         Assert.True(demo.GetProperty("herstellkostenJeStueck").GetDecimal() > 0m);
 
@@ -97,43 +99,43 @@ public sealed class KalkulationArbeitsplatzDatenbankTests(DatenbankFixture db) :
         using var client = db.Client();
         var platz = await PlatzAnlegen(client, "9812");
 
-        // Satz 1 € beim Anlegen wird durch den Stammsatz 80 € ersetzt; der übersteuerte bleibt.
+        // Satz 1 € beim Anlegen wird durch die Stammsätze 50 + 30 € ersetzt; der übersteuerte bleibt.
         using var angelegt = await client.PostAsJsonAsync(U("/api/kalkulation"), Auftrag(
-            new("0010", "Prüfen", 10m, 1m, 1m, "9812"),
-            new("0020", "Prüfen Sonder", 10m, 1m, 70m, "9812", SatzUebersteuert: true)));
+            new("0010", "Prüfen", 10m, 1m, 1m, Arbeitsplatz: "9812"),
+            new("0020", "Prüfen Sonder", 10m, 1m, 70m, Arbeitsplatz: "9812", SatzUebersteuert: true)));
         Assert.Equal(HttpStatusCode.Created, angelegt.StatusCode);
         var kalkulation = await Json(angelegt);
         var id = kalkulation.GetProperty("id").GetGuid();
         var ags = kalkulation.GetProperty("auftrag").GetProperty("arbeitsgaenge");
-        Assert.Equal((80m, 70m), (ags[0].GetProperty("stundensatzEuro").GetDecimal(), ags[1].GetProperty("stundensatzEuro").GetDecimal()));
+        Assert.Equal((50m, 30m, 70m), (ags[0].GetProperty("maschinensatzEuro").GetDecimal(), ags[0].GetProperty("lohnsatzEuro").GetDecimal(), ags[1].GetProperty("maschinensatzEuro").GetDecimal()));
         Assert.True(ags[1].GetProperty("satzUebersteuert").GetBoolean());
         Assert.All(kalkulation.GetProperty("abgleich").EnumerateArray(), a => Assert.False(a.GetProperty("abweichung").GetBoolean()));
 
         // Stammsatz steigt auf 90 €: gespeicherter Satz bleibt, Abgleich meldet die Abweichung nur am nicht übersteuerten Arbeitsgang.
         await PlatzAendern(client, platz, p => p["lohnstundensatzEuro"] = 40m);
         var gelesen = await Get(client, $"/api/kalkulation/{id}");
-        Assert.Equal(80m, gelesen.GetProperty("auftrag").GetProperty("arbeitsgaenge")[0].GetProperty("stundensatzEuro").GetDecimal());
+        Assert.Equal(30m, gelesen.GetProperty("auftrag").GetProperty("arbeitsgaenge")[0].GetProperty("lohnsatzEuro").GetDecimal());
         var abgleich = gelesen.GetProperty("abgleich");
-        Assert.Equal((true, 90m), (abgleich[0].GetProperty("abweichung").GetBoolean(), abgleich[0].GetProperty("stammsatzEuro").GetDecimal()));
+        Assert.Equal((true, 90m, 40m), (abgleich[0].GetProperty("abweichung").GetBoolean(), abgleich[0].GetProperty("stammsatzEuro").GetDecimal(), abgleich[0].GetProperty("stammLohnsatzEuro").GetDecimal()));
         Assert.False(abgleich[1].GetProperty("abweichung").GetBoolean());
 
-        // Sichern ohne Übernahme behält 80 €; Übernahme per Knopf schickt den Stammsatz mit.
+        // Sichern ohne Übernahme behält 30 € Lohn; Übernahme per Knopf schickt die Stammsätze mit.
         var auftrag = gelesen.GetProperty("auftrag").Deserialize<Kalkulationsauftrag>(JsonSerializerOptions.Web)!;
         using var unveraendert = await client.PutAsJsonAsync(U($"/api/kalkulation/{id}"), new KalkulationAenderungDto(1, auftrag));
         Assert.Equal(HttpStatusCode.OK, unveraendert.StatusCode);
-        Assert.Equal(80m, (await Json(unveraendert)).GetProperty("auftrag").GetProperty("arbeitsgaenge")[0].GetProperty("stundensatzEuro").GetDecimal());
+        Assert.Equal(30m, (await Json(unveraendert)).GetProperty("auftrag").GetProperty("arbeitsgaenge")[0].GetProperty("lohnsatzEuro").GetDecimal());
 
-        var uebernommen = auftrag with { Arbeitsgaenge = [auftrag.Arbeitsgaenge[0] with { StundensatzEuro = 90m }, auftrag.Arbeitsgaenge[1]] };
+        var uebernommen = auftrag with { Arbeitsgaenge = [auftrag.Arbeitsgaenge[0] with { LohnsatzEuro = 40m }, auftrag.Arbeitsgaenge[1]] };
         using var nachher = await client.PutAsJsonAsync(U($"/api/kalkulation/{id}"), new KalkulationAenderungDto(2, uebernommen));
         Assert.Equal(HttpStatusCode.OK, nachher.StatusCode);
         var neu = await Json(nachher);
-        Assert.Equal(90m, neu.GetProperty("auftrag").GetProperty("arbeitsgaenge")[0].GetProperty("stundensatzEuro").GetDecimal());
+        Assert.Equal(40m, neu.GetProperty("auftrag").GetProperty("arbeitsgaenge")[0].GetProperty("lohnsatzEuro").GetDecimal());
         Assert.False(neu.GetProperty("abgleich")[0].GetProperty("abweichung").GetBoolean());
 
         // Neuer Arbeitsgang beim Ändern bekommt den aktuellen Stammsatz.
-        var erweitert = uebernommen with { Arbeitsgaenge = [.. uebernommen.Arbeitsgaenge, new("0030", "Nachprüfen", 0m, 0.5m, 0m, "9812")] };
+        var erweitert = uebernommen with { Arbeitsgaenge = [.. uebernommen.Arbeitsgaenge, new("0030", "Nachprüfen", 0m, 0.5m, 0m, Arbeitsplatz: "9812")] };
         using var dritter = await client.PutAsJsonAsync(U($"/api/kalkulation/{id}"), new KalkulationAenderungDto(3, erweitert));
-        Assert.Equal(90m, (await Json(dritter)).GetProperty("auftrag").GetProperty("arbeitsgaenge")[2].GetProperty("stundensatzEuro").GetDecimal());
+        Assert.Equal(40m, (await Json(dritter)).GetProperty("auftrag").GetProperty("arbeitsgaenge")[2].GetProperty("lohnsatzEuro").GetDecimal());
     }
 
     [DatenbankFact]
@@ -141,12 +143,12 @@ public sealed class KalkulationArbeitsplatzDatenbankTests(DatenbankFixture db) :
     {
         using var client = db.Client();
         var platz = await PlatzAnlegen(client, "9813");
-        using var angelegt = await client.PostAsJsonAsync(U("/api/kalkulation"), Auftrag(new Arbeitsgang("0010", "Prüfen", 10m, 1m, 0m, "9813")));
+        using var angelegt = await client.PostAsJsonAsync(U("/api/kalkulation"), Auftrag(new Arbeitsgang("0010", "Prüfen", 10m, 1m, 0m, Arbeitsplatz: "9813")));
         var id = (await Json(angelegt)).GetProperty("id").GetGuid();
 
         await PlatzAendern(client, platz, p => p["gesperrt"] = true);
 
-        using var neu = await client.PostAsJsonAsync(U("/api/kalkulation"), Auftrag(new Arbeitsgang("0010", "Prüfen", 10m, 1m, 0m, "9813")));
+        using var neu = await client.PostAsJsonAsync(U("/api/kalkulation"), Auftrag(new Arbeitsgang("0010", "Prüfen", 10m, 1m, 0m, Arbeitsplatz: "9813")));
         Assert.Equal(HttpStatusCode.BadRequest, neu.StatusCode);
         Assert.Equal("Arbeitsplatz 9813 ist gesperrt und für neue Arbeitsgänge nicht wählbar (Arbeitsgang 0010).", (await Json(neu)).GetProperty("detail").GetString());
 
@@ -161,7 +163,7 @@ public sealed class KalkulationArbeitsplatzDatenbankTests(DatenbankFixture db) :
     public async Task Unbekannter_Arbeitsplatz_liefert_400()
     {
         using var client = db.Client();
-        using var antwort = await client.PostAsJsonAsync(U("/api/kalkulation"), Auftrag(new Arbeitsgang("0010", "X", 0m, 1m, 50m, "0000")));
+        using var antwort = await client.PostAsJsonAsync(U("/api/kalkulation"), Auftrag(new Arbeitsgang("0010", "X", 0m, 1m, 50m, Arbeitsplatz: "0000")));
 
         Assert.Equal(HttpStatusCode.BadRequest, antwort.StatusCode);
         Assert.Contains("0000", (await Json(antwort)).GetProperty("detail").GetString(), StringComparison.Ordinal);
@@ -184,6 +186,36 @@ public sealed class KalkulationArbeitsplatzDatenbankTests(DatenbankFixture db) :
         Assert.Equal(liste.OrderDescending(), liste);
         var eine = (await Get(client, $"/api/kalkulation?nummer={nummern[1]}")).EnumerateArray().Single();
         Assert.Equal(nummern[1], eine.GetProperty("nummer").GetInt32());
+    }
+
+    [DatenbankFact]
+    public async Task Energie_getrennt_bringt_Betrieb_und_Bereitschaft_am_Stichtag_in_neue_Arbeitsgaenge()
+    {
+        using var client = db.Client();
+        var platz = await PlatzAnlegen(client, "9814");
+        await PlatzAendern(client, platz, p =>
+        {
+            p["energieGetrennt"] = true;
+            p["energiebedarf"] = new JsonArray(new JsonObject { ["energieart"] = "Strom", ["einheit"] = "kW", ["anschlussleistung"] = 12m, ["leistungBetrieb"] = 10m, ["leistungBereitschaft"] = 2m });
+        });
+        Assert.True(platz["energieGetrennt"]!.GetValue<bool>());
+
+        // Auswahl zum Stichtag: Strom 0,24 €/kWh (2026) bzw. 0,26 €/kWh (ab 2027) × 10 kW / 2 kW.
+        var auswahl2026 = (await Get(client, "/api/kalkulation/arbeitsplaetze?stichtag=2026-12-21")).EnumerateArray().Single(a => a.GetProperty("nummer").GetString() == "9814");
+        Assert.Equal((true, 50m, 30m, 2.40m, 0.48m), (auswahl2026.GetProperty("energieGetrennt").GetBoolean(), auswahl2026.GetProperty("maschinenstundensatzEuro").GetDecimal(),
+            auswahl2026.GetProperty("lohnstundensatzEuro").GetDecimal(), auswahl2026.GetProperty("energieBetriebEuro").GetDecimal(), auswahl2026.GetProperty("energieBereitschaftEuro").GetDecimal()));
+        var auswahl2027 = (await Get(client, "/api/kalkulation/arbeitsplaetze?stichtag=2027-02-01")).EnumerateArray().Single(a => a.GetProperty("nummer").GetString() == "9814");
+        Assert.Equal(2.60m, auswahl2027.GetProperty("energieBetriebEuro").GetDecimal());
+        // Ohne Schalter steckt die Energie im Maschinensatz.
+        var laser = (await Get(client, "/api/kalkulation/arbeitsplaetze")).EnumerateArray().Single(a => a.GetProperty("nummer").GetString() == "3101");
+        Assert.Equal((false, 0m), (laser.GetProperty("energieGetrennt").GetBoolean(), laser.GetProperty("energieBetriebEuro").GetDecimal()));
+
+        // Neue Kalkulation: Stichtag ist das Anlagedatum.
+        using var angelegt = await client.PostAsJsonAsync(U("/api/kalkulation"), Auftrag(new Arbeitsgang("0010", "Prüfen", 10m, 1m, 0m, Arbeitsplatz: "9814")));
+        Assert.Equal(HttpStatusCode.Created, angelegt.StatusCode);
+        var ag = (await Json(angelegt)).GetProperty("auftrag").GetProperty("arbeitsgaenge")[0];
+        var strom = DateTime.Today < new DateTime(2027, 1, 1) ? 0.24m : 0.26m;
+        Assert.Equal((10m * strom, 2m * strom), (ag.GetProperty("energieBetriebEuro").GetDecimal(), ag.GetProperty("energieBereitschaftEuro").GetDecimal()));
     }
 
     private sealed record KalkulationAenderungDto(int Version, Kalkulationsauftrag Auftrag);

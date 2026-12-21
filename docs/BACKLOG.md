@@ -190,12 +190,27 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    Einmalkosten (Programmierung, Vorrichtung, Werkzeug) wahlweise separat ausweisen statt
    umlegen; Mindestpreis/Mindermenge bei Fremdleistung; Fremdleistung nach Gewicht (Verzinken extern, €/kg
    mit Mindestpreis); Kalkulationsbaustein Pulverbeschichtung (m², Schichtdicke, Pulverpreis,
-   Auftragswirkungsgrad, Farbwechsel). Referenzwerte neu festlegen.
+   Auftragswirkungsgrad, Farbwechsel). Referenzwerte neu festlegen. Umsetzung nach
+   [Konzept Kalkulation – Ausbau](konzepte/kalkulation-ausbau.md); dessen sechs Fragen sind am 21.12.2026 nach
+   Empfehlung entschieden (Schema-Baukasten, Einmalkosten je Position, Baugruppenbaum, Freigabe mit eigenem Recht,
+   Artikel erst zum Auftrag, Vertrieb mit Feldrecht Preisgrenze).
+   **Stand 21.12.:** Paket 1 „Rechenkern“ erledigt – Regelwerk 2 rechnet je Los/Staffelmenge ungerundet und rundet
+   nur das Ergebnis (Preis je Preiseinheit 1/10/100/1.000, Positionswert aus dem gerundeten Preis); getrennte Sätze
+   Maschine/Lohn/Rüstlohn mit Bedienanteil, Energie nur mit Schalter „Energie getrennt“ am Arbeitsplatz
+   (Vertrag `ArbeitsplatzInfo` erweitert), Rüsten/Laufen je Arbeitsgang; Fremdarbeitsgang je Stk/kg/m²/pauschal mit
+   Mindestpreis und Transport; Einmalkosten je Position separat/umlegen/amortisieren (Vorgaben in einer Tabelle,
+   `GET /api/kalkulation/vorgaben`); Verbrauchsmaterial, Mehrmenge (Ausschuss, Einstellteile), Fertiggewicht und
+   Oberfläche. Altbestand migriert (M1–M4) mit Schnappschuss Regelwerk 1 („Stand von damals“, „Neu rechnen“).
+   Referenzen: Distanzbuchse 217,27 € je 100 Stk, Konsole 25,03 € (n = 50) und 202,35 € (n = 1, Regelwerk 1:
+   202,36 €). Offen: Pulverbeschichtung als Baustein (Paket 4), Lieferant als Partner (mit `partner`).
 4. **Kalkulationsschema als Daten je Mandant** (Zeilen, Basen, Sätze konfigurierbar) und
-   Ergebnis-Schnappschuss beim Sichern.
+   Ergebnis-Schnappschuss beim Sichern. Konzept Paket 2; entschieden: Baukasten aus festen Zeilenarten.
 5. **Datenmodell Kalkulationskopf:** Kunde, Anfrage, Zeichnungsnummer/Index, Status und
-   Versionen, Staffelmengen am Kopf, Baugruppenbaum (mehrstufig), Fremdleistung als Arbeitsgang.
-6. **Detailkalkulation Fräsen** (Nutzerwunsch: noch Phase 1).
+   Versionen, Staffelmengen am Kopf, Baugruppenbaum (mehrstufig), Fremdleistung als Arbeitsgang (mit Paket 1
+   erledigt). Konzept Pakete 3–4; entschieden: ein Baum je Kalkulation, Freigabe mit eigenem Recht ohne zweite
+   Person, Zeichnungsnummer/Index ab der ersten Sicherung, Artikel erst zum Auftrag, Vertrieb mit Feldrecht
+   `kalkulation.preisgrenze.sehen`.
+6. **Detailkalkulation Fräsen** (Nutzerwunsch: noch Phase 1). Konzept Paket 5.
 7. **Bedienung wie ein Werkzeug:** Raster mit Tastatur (Pfeile, Enter, Einfg/Entf), Undo,
    Rückfrage bei ungesicherten Änderungen, fixierter Kopf mit Ergebnis, Druckansicht/PDF.
 8. **Material strukturiert:** Werkstoffstamm (Dichte, Preis/kg, Werkstoffgruppe), Halbzeuge
@@ -257,6 +272,15 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   stehen; die Betriebsmittelliste scrollt bei 1024 px Breite waagerecht (Spalte Prüfung/Wartung).
 - Betriebsmittel: Löschen und Arbeitsplatz-Auswahl nutzen noch Browser-Dialog bzw. eine lange Auswahlliste – UI5-Dialog
   und Suchhilfe (F4) wie in den übrigen Stammdaten nachziehen.
+- Rechenkern (Bedienung als demo.kalkulator, Drehteil mit Verzinken je kg und Werkzeug, Staffel 1/50/500, 21.12.):
+  Die Preiseinheit gilt für die ganze Staffel – bei Menge 1 und PE 100 steht „38.215,33 € je 100 Stk“; Preiseinheit
+  je Staffelzeile bzw. je Angebotsposition (Paket 3/Angebot). Der PE-Vorschlag kommt nur unter 1 € – bei 3,13 € je
+  Stück kostete PE 1 auf 500 Stk 1,49 € Rundung im Positionswert; Vorschlag besser nach Rundungsanteil. Umgelegte
+  Programmierung belastet Staffel 1 voll (80 € auf ein Stück) – Hinweis in der Staffel oder Vorschlag „amortisieren“.
+  Lieferant am Fremdarbeitsgang nur Freitext (bis `partner`). Gleich behoben: Staffel zeigte die Herstellkosten der
+  ganzen Staffelmenge statt je Stück; eine unvollständige Fremdzeile ließ die Live-Rechnung stumm (jetzt „Noch nicht
+  rechenbar: …“); die lange AG-Bezeichnung ist in der schmalen Spalte abgeschnitten (jetzt Tooltip, breitere Spalte
+  siehe Punkt „Spaltenbreiten“ oben).
 
 ## Annahmen
 
@@ -303,6 +327,16 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 - Kalkulation → Fertigungsplanung nur über Contracts (fachlicher Schlüssel Arbeitsplatznummer, kein Fremdschlüssel).
   Stammsatz = Maschine + Lohn; „bestehender“ AG = gleiche AG-Nummer und gleicher Arbeitsplatz in der bisherigen
   Fassung. Gesperrte Plätze bleiben in bestehenden Kalkulationen gültig; Kopie („Als Vorlage“) prüft wie neu.
+- Rechenkern (Paket 1, 21.12.): Regelwerk 1 bleibt eingefroren (`Regelwerk1`) nur für Schnappschüsse und das Lesen
+  von Altbestand ohne Schnappschuss; die Startaufgabe `AltbestandSchnappschuesse` schreibt sie einmalig (Schalter
+  `Kalkulation:AltbestandBeimStart`, in Tests aus), die Version der Kalkulation bleibt dabei unverändert. Migrierte
+  Arbeitsgänge tragen „Satz ungeteilt“ (ganzer Satz als Maschinensatz) bis „Nach Stamm aufteilen“. Einmalkosten nur
+  als Betrag; Zuschlag auf separat ausgewiesene Einmalkosten neu 10 %, migriert 0 %. Vorgaben je Einmalkostenart in
+  `Einmalkostenvorgaben` (Werkzeug/Vorrichtung separat, Programmierung/Erstmuster/Sonstiges umlegen). Energie-Stichtag
+  ist das Anlagedatum der Kalkulation (bis Versionen). Mindestpreis je Los und Fremdarbeitsgang (A6). Die Liste zeigt
+  Preis je PE, PE und Positionswert; ohne `details.sehen` fehlen HK, alle Sätze, Beträge der Einmalkosten und
+  Fremdpreise, Arbeitsplatz und Bezeichnung bleiben sichtbar. MEK wird ohne feste Nachkommastellen gespeichert
+  (Kleinteile 0,1227… € je Stück).
 - Kalkulationsnummer: fortlaufend je Mandant ab 1; KA01 startet leer mit Standardzuschlägen 8/10/9/6/12/2 %.
 - Chargen (Paket B1, 21.12.): Herkunft folgt aus der Stufe (Zukauf = Zugang, Mahlgut = Mahlgut, sonst Produktion);
   Status nur frei/gesperrt, gesperrt braucht einen Grund, die Sperre vererbt sich nicht (Nachfahren zeigen „gesperrte

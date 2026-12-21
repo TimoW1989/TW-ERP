@@ -63,7 +63,7 @@ public sealed class HostApiTests(OhneDatenbankFactory factory) : IClassFixture<O
     {
         var ergebnis = await GetJson("/api/kalkulation/beispiel");
 
-        Assert.Equal(25.03m, ergebnis.GetProperty("verkaufspreisJeStueck").GetDecimal());
+        Assert.Equal(25.03m, ergebnis.GetProperty("preisJePreiseinheit").GetDecimal());
         Assert.Equal(50, ergebnis.GetProperty("losgroesse").GetInt32());
         var ergebniszeile = ergebnis.GetProperty("schema").EnumerateArray().Single(z => z.GetProperty("zeile").GetString() == "140");
         Assert.Equal(JsonValueKind.String, ergebniszeile.GetProperty("art").ValueKind);
@@ -89,7 +89,7 @@ public sealed class HostApiTests(OhneDatenbankFactory factory) : IClassFixture<O
         var staffel = (await GetJson("/api/kalkulation/beispiel/staffel")).EnumerateArray().ToList();
 
         Assert.Equal([1, 10, 50, 100, 500], staffel.Select(s => s.GetProperty("losgroesse").GetInt32()));
-        var preise = staffel.Select(s => s.GetProperty("verkaufspreisJeStueck").GetDecimal()).ToList();
+        var preise = staffel.Select(s => s.GetProperty("preisJePreiseinheit").GetDecimal()).ToList();
         Assert.Equal(preise.OrderDescending(), preise);
         Assert.Equal(25.03m, preise[2]);
     }
@@ -105,7 +105,7 @@ public sealed class HostApiTests(OhneDatenbankFactory factory) : IClassFixture<O
         using var dokument = JsonDocument.Parse(await antwort.Content.ReadAsStringAsync());
         var stufen = dokument.RootElement.EnumerateArray().ToList();
         Assert.Equal([1, 50], stufen.Select(s => s.GetProperty("losgroesse").GetInt32()));
-        Assert.Equal(25.03m, stufen[1].GetProperty("verkaufspreisJeStueck").GetDecimal());
+        Assert.Equal(25.03m, stufen[1].GetProperty("preisJePreiseinheit").GetDecimal());
     }
 
     [Fact]
@@ -121,7 +121,7 @@ public sealed class HostApiTests(OhneDatenbankFactory factory) : IClassFixture<O
     {
         var auftrag = await _client.GetFromJsonAsync<Kalkulationsauftrag>(new Uri("/api/kalkulation/beispiel/auftrag", UriKind.Relative));
 
-        Assert.Equal(["3101", "3301", "3201", "4101"], auftrag!.Arbeitsgaenge.Select(a => a.Arbeitsplatz));
+        Assert.Equal(["3101", "3301", "3201", "4101", null], auftrag!.Arbeitsgaenge.Select(a => a.Arbeitsplatz));
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public sealed class HostApiTests(OhneDatenbankFactory factory) : IClassFixture<O
 
         Assert.Equal(HttpStatusCode.OK, antwort.StatusCode);
         using var dokument = JsonDocument.Parse(await antwort.Content.ReadAsStringAsync());
-        Assert.Equal(25.03m, dokument.RootElement.GetProperty("verkaufspreisJeStueck").GetDecimal());
+        Assert.Equal(25.03m, dokument.RootElement.GetProperty("preisJePreiseinheit").GetDecimal());
     }
 
     [Theory]
