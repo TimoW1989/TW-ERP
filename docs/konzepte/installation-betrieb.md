@@ -6,7 +6,7 @@ Stand 21.12.2026 · Paket 1 umgesetzt (Anleitung [BETRIEB.md](../BETRIEB.md)), P
 
 Wunsch des Nutzers (21.12.): Serverinstallation mit Aufruf aus dem Browser früh einplanen, zuerst auf dem
 Entwicklungs-Laptop testen, **Produktiv- und Dev-Umgebung strikt getrennt**, später Datenbank und Host auf dem
-Proxmox-Mini-Host (SchulOS-VM darf dafür weichen), Updates wie in Work Cockpit: Releases erst in Dev, dann in
+Proxmox-Mini-Host (eine bestehende VM darf dafür weichen), Updates wie im Vorbildprojekt: Releases erst in Dev, dann in
 Prod aktiv schalten.
 
 ## 1. Bewertung: Lohnt sich das jetzt schon?
@@ -96,7 +96,7 @@ läuft in Dev. Der Reset-Endpunkt bleibt in Prod wirkungslos (kein Demomandant v
 `win-x64` bzw. `linux-x64`, Oberfläche eingebettet), dieselbe Ordnerlogik und dasselbe Betriebswerkzeug; nur
 der Dienst-Adapter unterscheidet sich (`sc.exe` ↔ `systemctl`). Der Umzug Laptop → Proxmox ist ein
 `pg_dump`/`pg_restore` je Umgebung. C bringt für ein einzelnes .NET-Programm plus PostgreSQL wenig, kostet aber
-Registry, Image-Pflege und auf Windows Docker Desktop. SchulOS hatte Docker wegen vieler Dienste; TW-ERP braucht
+Registry, Image-Pflege und auf Windows Docker Desktop. Ein anderes Vorbildprojekt hatte Docker wegen vieler Dienste; TW-ERP braucht
 das nicht.
 
 Hinweise zu B:
@@ -120,9 +120,9 @@ Der Host liest die Konfiguration aus `--konfig <pfad>` bzw. `TWERP_KONFIG` (neu;
 
 ## 4. Release- und Update-Ablauf
 
-### 4.1 Was Work Cockpit macht
+### 4.1 Was das Vorbildprojekt macht
 
-Work Cockpit ist eine Electron-App mit **Git-basiertem Update**: Der Entwicklungsrechner folgt `main`, der
+Das Vorbildprojekt ist eine Electron-App mit **Git-basiertem Update**: Der Entwicklungsrechner folgt `main`, der
 Arbeitsrechner dem Zweig **`freigabe`**. `npm run freigabe` prüft (sauberer Stand = `origin/main`, Typen,
 Unit-Tests, Bau, **Upgrade-Probe** vom Datenstand des Arbeitsrechners, Start-Rauchtest), zeigt Stories seit der
 letzten Freigabe, fragt „Kurz gesagt“ ab, schlägt die **Kalender-Version `JJJJ.M.N`** vor, setzt Tag `v<Version>`,
@@ -150,7 +150,7 @@ liefert fertige Binärpakete; der Zweig `freigabe` wird durch den **Freigabestat
   `npm ci && npm run build` → `dotnet publish` Host self-contained für `win-x64` und `linux-x64` (wwwroot
   eingebettet, ohne pdb) → Betriebswerkzeug dazu → `TW-ERP-<v>-win-x64.zip`, `TW-ERP-<v>-linux-x64.tar.gz`,
   `SHA256SUMS`, `CHANGES.md` (aus Backlog/Commits) → `gh release create --prerelease`.
-  Signatur der `SHA256SUMS` (cosign/minisign wie SchulOS) ist eine spätere Ausbaustufe.
+  Signatur der `SHA256SUMS` (cosign/minisign) ist eine spätere Ausbaustufe.
 - **Upgrade-Probe in CI:** PostgreSQL-Service-Container, vorige Release-Version herunterladen, deren Migration +
   Demodaten ausführen, dann neue Version migrieren und Rauchtest (`/health`, Anmeldung, eine Kalkulation lesen).
 
@@ -195,7 +195,7 @@ Rechte, sich zu stoppen oder Dienste zu verwalten.
 8. **Bei Fehler Rückfall:** Dienst stoppen, `aktuell` ← `vorher`; wurden Migrationen angewendet, Dump aus
    Schritt 3 zurückspielen (EF-`Down` wird nicht benutzt); starten, Health prüfen, Ergebnis in
    `update-ergebnis.json` und Log, Version als „gescheitert“ markieren. Liegt beim nächsten Aufruf noch
-   `update-laeuft.json`, wird zuerst aufgeräumt (wie der Startwächter in Work Cockpit).
+   `update-laeuft.json`, wird zuerst aufgeräumt (wie der Startwächter im Vorbildprojekt).
 9. Erfolg: alte Releases über die letzten drei hinaus löschen, Vor-Update-Dumps nach Aufbewahrungsregel.
 
 `zurueck` = Schritte 4, 8 bewusst ausgelöst; nennt vorher, welche Sicherung dafür zurückgespielt wird und dass
@@ -269,7 +269,7 @@ Prüfsummen, Kiosk-Tablets.
 
 ## 7. Offene Fragen an den Nutzer
 
-1. **Proxmox-Host:** RAM, CPU-Kerne und freier Plattenplatz insgesamt und nach Entfernen der SchulOS-VM? Gibt es
+1. **Proxmox-Host:** RAM, CPU-Kerne und freier Plattenplatz insgesamt und nach Entfernen einer bestehenden VM? Gibt es
    einen Proxmox Backup Server, und welche VMs bleiben (Build-VM, Docker-VM …)?
 2. **Namen und Zertifikat:** Gibt es eine eigene Internet-Domain (dann Let's Encrypt ohne Zertifikat auf den
    Tablets) oder nur interne Namen (dann eigene Stamm-CA)? Welche Namen sollen es sein?
