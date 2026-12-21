@@ -68,7 +68,7 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
         Assert.Equal(3, await db.ZaehleAsync("select count(*) from \"{p}material\".__ef_migrations_history"));
         Assert.Equal(3, await db.ZaehleAsync("select count(*) from \"{p}benutzer\".__ef_migrations_history"));
         Assert.Equal(6, await db.ZaehleAsync("select count(*) from \"{p}kalkulation\".__ef_migrations_history"));
-        Assert.Equal(6, await db.ZaehleAsync("select count(*) from \"{p}ressourcen\".__ef_migrations_history"));
+        Assert.Equal(7, await db.ZaehleAsync("select count(*) from \"{p}ressourcen\".__ef_migrations_history"));
         // Änderungsprotokoll in jedem Schema (Konzept Benutzerverwaltung 3.4).
         Assert.Equal(5, await db.ZaehleAsync("select count(*) from information_schema.tables where table_name = 'aenderung' and table_schema like '{p}%'"));
         // Ausgangs- und Eingangsbuch für Ereignisse in jedem Schema (Zielmodell „Ereignisse“).

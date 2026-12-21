@@ -28,6 +28,9 @@ import { WerkstoffPage } from './pages/WerkstoffPage'
 import { ChargenlistePage } from './pages/ChargenlistePage'
 import { ChargePage } from './pages/ChargePage'
 import { VerwendungsnachweisPage } from './pages/VerwendungsnachweisPage'
+import { BetriebsmittellistePage } from './pages/BetriebsmittellistePage'
+import { BetriebsmittelPage } from './pages/BetriebsmittelPage'
+import { EnergiepreisePage } from './pages/EnergiepreisePage'
 import { ArtikellistePage } from './pages/ArtikellistePage'
 import { ArtikelPage } from './pages/ArtikelPage'
 import { PasswortPage } from './pages/PasswortPage'
@@ -263,6 +266,10 @@ function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | 
     case 'chargen': return <ChargenlistePage key={route.nurAnzeigen ? 'msc3' : 'msc2'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'charge': return <ChargePage key={route.nurAnzeigen ? 'charge-anzeigen' : 'charge'} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'charge-anlegen': return <ChargePage key="charge" nummer={null} eltern={route.eltern} onOpen={navigate} />
+    case 'betriebsmittelliste': return <BetriebsmittellistePage key={route.nurAnzeigen ? 'cf03' : 'cf02'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'betriebsmittel': return <BetriebsmittelPage key={route.nurAnzeigen ? 'bm-anzeigen' : 'bm'} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'betriebsmittel-anlegen': return <BetriebsmittelPage key="bm" nummer={null} vorlage={route.vorlage} onOpen={navigate} />
+    case 'energiepreise': return <EnergiepreisePage />
     case 'verwendung': return <VerwendungsnachweisPage nummer={route.nummer} onOpen={navigate} />
     case 'abmelden':
     case 'launchpad': return <LaunchpadPage version={system?.version ?? null} ich={ich} onOpen={navigate} />

@@ -1,12 +1,16 @@
 using Microsoft.EntityFrameworkCore;
 using TwErp.Ressourcen.Demo;
 using TwErp.Ressourcen.Contracts;
+using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
 
 namespace TwErp.Ressourcen.Persistenz;
 
-/// <summary>Demodaten des Moduls Ressourcen: Gruppen, Schichtmodelle, sechs Arbeitsplätze, Feiertage 2026 und 2027.</summary>
-internal sealed class RessourcenDemodaten(RessourcenDbContext db) : IDemodaten
+/// <summary>
+/// Demodaten des Moduls Ressourcen: Gruppen, Schichtmodelle, sechs Arbeitsplätze mit Energiebedarf, Feiertage 2026 und 2027,
+/// Energiepreise und neun Betriebsmittel (eine Form im Kundeneigentum, ein überfälliges Prüfmittel).
+/// </summary>
+internal sealed class RessourcenDemodaten(RessourcenDbContext db, INummernkreise nummern) : IDemodaten
 {
     /// <summary>Idempotent: fehlende Einträge (nach Nummer bzw. Name) werden angelegt, Vorhandenes bleibt.</summary>
     public async Task AnlegenAsync(string mandant, CancellationToken ct = default)
@@ -48,6 +52,14 @@ internal sealed class RessourcenDemodaten(RessourcenDbContext db) : IDemodaten
                 Vorgaben(a, v);
             }
         }
+        // Demo aus der Zeit vor der Kostenart Energie: Energiebedarf der Demo-Maschinen nachtragen, wenn keiner gepflegt ist.
+        foreach (var a in vorhanden.Where(a => a.Energiebedarf is not { Count: > 0 }))
+        {
+            if (Demostamm.Arbeitsplaetze.Any(p => p.Nummer == a.Nummer && p.Bezeichnung == a.Bezeichnung))
+            {
+                a.Energiebedarf = Energie(a.Nummer);
+            }
+        }
         var jetzt = DateTimeOffset.UtcNow;
         foreach (var p in Demostamm.Arbeitsplaetze.Where(p => !plaetze.Contains(p.Nummer)))
         {
@@ -73,6 +85,24 @@ internal sealed class RessourcenDemodaten(RessourcenDbContext db) : IDemodaten
                 WerkstueckwechselS = p.Vorgaben?.WerkstueckwechselS,
                 NebenzeitJeSchnittS = p.Vorgaben?.NebenzeitJeSchnittS,
                 Kalibrierfaktor = p.Vorgaben?.Kalibrierfaktor,
+                Energiebedarf = Energie(p.Nummer),
+                ErstelltAm = jetzt,
+                GeaendertAm = jetzt,
+                Version = 1,
+            });
+        }
+        var preise = await db.Energiepreise.IgnoreQueryFilters().Where(e => e.MandantNummer == mandant).Select(e => new { e.Energieart, e.GueltigAb }).ToListAsync(ct);
+        foreach (var p in Demostamm.Energiepreise.Where(p => !preise.Any(v => v.Energieart == p.Art.ToString() && v.GueltigAb == p.GueltigAb)))
+        {
+            db.Energiepreise.Add(new EnergiepreisEintrag
+            {
+                Id = Guid.CreateVersion7(),
+                MandantNummer = mandant,
+                Energieart = p.Art.ToString(),
+                GueltigAb = p.GueltigAb,
+                EnergiepreisEuro = p.Preis.Betrag,
+                Preismenge = p.Preis.Preismenge,
+                Preiseinheit = p.Preis.Einheit,
                 ErstelltAm = jetzt,
                 GeaendertAm = jetzt,
                 Version = 1,
@@ -80,9 +110,56 @@ internal sealed class RessourcenDemodaten(RessourcenDbContext db) : IDemodaten
         }
         await db.SaveChangesAsync(ct);
 
+        await BetriebsmittelAnlegenAsync(mandant, jetzt, ct);
+
         foreach (var jahr in Demostamm.Feiertagsjahre)
         {
             await StammdatenEndpunkte.FeiertageAnlegenAsync(db, jahr, mandant, ct);
+        }
+    }
+
+    private static List<EnergiebedarfDaten> Energie(string arbeitsplatz) =>
+        Demostamm.Energie.TryGetValue(arbeitsplatz, out var bedarf)
+            ? [.. bedarf.Select(b => new EnergiebedarfDaten
+            {
+                Energieart = b.Art.ToString(),
+                Einheit = b.Anschlussleistung.Einheit,
+                Anschlussleistung = b.Anschlussleistung.Wert,
+                LeistungBetrieb = b.LeistungBetrieb?.Wert,
+                LeistungBereitschaft = b.LeistungBereitschaft?.Wert,
+            })]
+            : [];
+
+    /// <summary>Fehlende Demo-Betriebsmittel (nach Bezeichnung) mit Nummern aus dem Kreis; der Mandant kommt aus dem Kontext.</summary>
+    private async Task BetriebsmittelAnlegenAsync(string mandant, DateTimeOffset jetzt, CancellationToken ct)
+    {
+        var vorhanden = await db.Betriebsmittel.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant).Select(b => b.Bezeichnung).ToListAsync(ct);
+        var heute = DateOnly.FromDateTime(DateTime.Now);
+        foreach (var m in Demostamm.Betriebsmittel.Where(m => !vorhanden.Contains(m.Bezeichnung)))
+        {
+            db.Betriebsmittel.Add(new BetriebsmittelEintrag
+            {
+                Id = Guid.CreateVersion7(),
+                MandantNummer = mandant,
+                Nummer = await BetriebsmittelEndpunkte.NummerAsync(db, nummern, null, ct),
+                Bezeichnung = m.Bezeichnung,
+                Art = m.Art.ToString(),
+                Status = nameof(Betriebsmittelstatus.Verfuegbar),
+                Eigentum = m.Kunde is null ? nameof(Eigentum.Eigen) : nameof(Eigentum.Kunde),
+                Kunde = m.Kunde,
+                Kundenkennzeichnung = m.Kundenkennzeichnung,
+                ArbeitsplatzNummer = m.Arbeitsplatz,
+                Standort = m.Standort,
+                FaelligAm = m.FristTage is { } t ? heute.AddDays(t) : null,
+                StandmengeWert = m.Standmenge?.Wert,
+                StandmengeEinheit = m.Standmenge?.Einheit,
+                AnschaffungswertEuro = m.Anschaffungswert,
+                Bemerkung = m.Bemerkung,
+                ErstelltAm = jetzt,
+                GeaendertAm = jetzt,
+                Version = 1,
+            });
+            await db.SaveChangesAsync(ct);
         }
     }
 
@@ -99,6 +176,8 @@ internal sealed class RessourcenDemodaten(RessourcenDbContext db) : IDemodaten
     public async Task ZuruecksetzenAsync(string mandant, CancellationToken ct = default)
     {
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
+        await db.Betriebsmittel.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Energiepreise.IgnoreQueryFilters().Where(e => e.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         // Arbeitsplätze zuerst: sie verweisen auf Gruppen und Schichtmodelle (ON DELETE RESTRICT).
         await db.Arbeitsplaetze.IgnoreQueryFilters().Where(a => a.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Gruppen.IgnoreQueryFilters().Where(g => g.MandantNummer == mandant).ExecuteDeleteAsync(ct);

@@ -51,7 +51,11 @@ public sealed record ArbeitsplatzEingabe(
     decimal? RuestzeitJeWerkzeugMin = null,
     decimal? WerkstueckwechselS = null,
     decimal? NebenzeitJeSchnittS = null,
-    decimal? Kalibrierfaktor = null);
+    decimal? Kalibrierfaktor = null,
+    IReadOnlyList<EnergiebedarfAngabe>? Energiebedarf = null);
+
+/// <summary>Energiebedarf einer Energieart: Leistungen in <c>Einheit</c> (<c>W</c> oder <c>KW</c>); Betrieb leer = Anschlussleistung, Bereitschaft leer = 0.</summary>
+public sealed record EnergiebedarfAngabe(string? Energieart, string? Einheit, decimal? Anschlussleistung, decimal? LeistungBetrieb, decimal? LeistungBereitschaft);
 
 /// <param name="StundensatzEuro">Maschinen- plus Lohnstundensatz.</param>
 /// <param name="KapazitaetStundenJeWoche">Kapazität einer Woche ohne Feiertage (Standardwoche).</param>
@@ -82,7 +86,66 @@ public sealed record ArbeitsplatzAusgabe(
     decimal? RuestzeitJeWerkzeugMin,
     decimal? WerkstueckwechselS,
     decimal? NebenzeitJeSchnittS,
-    decimal? Kalibrierfaktor);
+    decimal? Kalibrierfaktor,
+    IReadOnlyList<EnergiebedarfAngabe> Energiebedarf);
+
+/// <summary>Kosten einer Energieart je Stunde mit Rechenweg und Preisstand (null = kein Preis am Stichtag).</summary>
+public sealed record EnergiekostenzeileAusgabe(string Energieart, DateOnly? Preisstand, decimal BetriebEuroJeStunde, decimal BereitschaftEuroJeStunde, string Rechenweg);
+
+/// <summary>Energiekosten je Stunde; als Ganzes Feldrecht <c>ressourcen.saetze.sehen</c> (Rechenwege nennen Preise).</summary>
+public sealed record EnergiekostenAusgabe(IReadOnlyList<EnergiekostenzeileAusgabe> Zeilen, decimal BetriebEuroJeStunde, decimal BereitschaftEuroJeStunde);
+
+/// <summary>Energie eines Arbeitsplatzes am Stichtag (gesicherter Stand); <c>Hinweise</c> nennen fehlende Preise.</summary>
+public sealed record ArbeitsplatzEnergieAusgabe(string Arbeitsplatz, DateOnly Stichtag, IReadOnlyList<EnergiebedarfAngabe> Bedarf, EnergiekostenAusgabe Energiekosten, IReadOnlyList<string> Hinweise);
+
+public sealed record BetriebsmittelEingabe(
+    string? Nummer,
+    string? Bezeichnung,
+    string? Art,
+    string? Status,
+    string? Eigentum,
+    string? Kunde = null,
+    string? Kundenkennzeichnung = null,
+    string? Arbeitsplatz = null,
+    string? Standort = null,
+    DateOnly? FaelligAm = null,
+    decimal? StandmengeWert = null,
+    string? StandmengeEinheit = null,
+    decimal? AnschaffungswertEuro = null,
+    string? Bemerkung = null,
+    int Version = 0);
+
+/// <param name="Frist">Fristzustand heute: Keine, InOrdnung, BaldFaellig, Ueberfaellig.</param>
+/// <param name="Einsetzbar">Verfügbar und kein überfälliges Prüfmittel.</param>
+public sealed record BetriebsmittelAusgabe(
+    Guid Id,
+    string Nummer,
+    string Bezeichnung,
+    string Art,
+    string ArtText,
+    string Status,
+    string StatusText,
+    string Eigentum,
+    string? Kunde,
+    string? Kundenkennzeichnung,
+    string? Arbeitsplatz,
+    string? ArbeitsplatzBezeichnung,
+    string? Standort,
+    DateOnly? FaelligAm,
+    string Frist,
+    bool Einsetzbar,
+    decimal? StandmengeWert,
+    string? StandmengeEinheit,
+    string? StandmengeAnzeige,
+    decimal? AnschaffungswertEuro,
+    string? Bemerkung,
+    int Version,
+    DateTimeOffset GeaendertAm);
+
+public sealed record EnergiepreisEingabe(string? Energieart, DateOnly? GueltigAb, decimal? EnergiepreisEuro, decimal? Preismenge = 1m, string? Preiseinheit = "KWH", int Version = 0);
+
+/// <param name="Aktuell">Heute gültiger Preis seiner Energieart.</param>
+public sealed record EnergiepreisAusgabe(Guid Id, string Energieart, DateOnly GueltigAb, decimal EnergiepreisEuro, decimal Preismenge, string Preiseinheit, string PreiseinheitAnzeige, bool Aktuell, int Version, DateTimeOffset GeaendertAm);
 
 /// <summary>Umwandlung zwischen gespeicherten Schichten, API und Domain.</summary>
 internal static class Schichtumwandlung

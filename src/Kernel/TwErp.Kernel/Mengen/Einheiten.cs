@@ -10,6 +10,9 @@ public enum Dimension
     Volumen,
     Zeit,
     Energie,
+
+    /// <summary>Leistung (W, kW); Leistung × Zeit = Energie (<see cref="Leistungsrechnung"/>).</summary>
+    Leistung,
 }
 
 /// <summary>
@@ -62,6 +65,8 @@ public static class Einheiten
         new("H", "h", Dimension.Zeit, 3_600, 2),
         new("WH", "Wh", Dimension.Energie, 1, 1),
         new("KWH", "kWh", Dimension.Energie, 1_000, 3),
+        new("W", "W", Dimension.Leistung, 1, 0),
+        new("KW", "kW", Dimension.Leistung, 1_000, 3),
     ];
 
     private static readonly Dictionary<string, Einheit> NachKennung = Alle.ToDictionary(e => e.Kennung, StringComparer.OrdinalIgnoreCase);

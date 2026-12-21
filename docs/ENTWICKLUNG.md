@@ -188,7 +188,7 @@ Konzept: `docs/konzepte/benutzerverwaltung.md` (Paket A und B umgesetzt; PIN/Aus
   `ressourcen.saetze.sehen`) sind Feldrechte. Ein globaler Endpunktfilter (`MitFeldfilter()` in
   `Program.cs`) entfernt die genannten JSON-Eigenschaften aus jeder Antwort unter `/api/<modul>`, wenn das
   Feldrecht fehlt; neue sensible Felder also im Modulmanifest unter `Felder` eintragen. Schreiben ohne
-  Feldrecht: Arbeitsplatz behält Sätze/Kostenstelle; Kalkulationen ohne `details.sehen` sind ohnehin nur lesbar.
+  Feldrecht: Arbeitsplatz behält Sätze/Kostenstelle, Betriebsmittel den Anschaffungswert, Energiepreise lehnen 403 ab; Kalkulationen ohne `details.sehen` sind ohnehin nur lesbar.
   Test `PaketBDatenbankTests` prüft generisch alle GET-Endpunkte je Feldrecht.
 - **Änderungsprotokoll:** Tabelle `aenderung` in jedem Modulschema, geschrieben von `ModulDbContext` in
   derselben `SaveChanges`-Transaktion. Protokolliert werden Entitäten mit `[Protokolliert("Art", Schluessel=…)]`,
@@ -388,8 +388,15 @@ Zellen = Summe der gerundeten Tage, Gruppen und Gesamt addieren die Zellen), `Fe
 Landesfeiertage aller 16 Länder nach Stand 2026 mit Einführungsjahren für Frauentag, Weltkindertag, Reformationstag Nord;
 Mariä Himmelfahrt in Bayern mit Hinweis „nur in Gemeinden mit überwiegend katholischer Bevölkerung“, Saarland ohne;
 Fronleichnam einzelner Gemeinden in Sachsen/Thüringen nicht enthalten; 24./31.12. optional als betriebsfrei, Art `Betriebsurlaub`),
-`ArbeitsplatzRegeln` (Feldprüfungen mit deutschen Meldungen). Demodaten Mandant 900: Gruppen BLE, ZER, SWE,
-NAC, Schichtmodelle „2-Schicht Mo–Fr“ und „1-Schicht“, sechs Arbeitsplätze, Feiertage 2026 und 2027.
+`ArbeitsplatzRegeln` (Feldprüfungen mit deutschen Meldungen), `Betriebsmittelregeln` (Art, Status, Eigentum eigen/Kunde,
+Fristzustand mit 30 Tagen Vorlauf, einsetzbar = verfügbar und kein überfälliges Prüfmittel) und `Energiekosten`
+(Preis am Stichtag = jüngster Eintrag mit `gueltigAb ≤ Stichtag`; Kosten = Leistung × Zeit × Preis über
+`Leistungsrechnung.Energie` im Kern, W/kW × s/min/h → Wh, `Preis.Je`; Betrieb ohne Angabe = Anschlussleistung,
+Bereitschaft ohne Angabe = 0; ohne Preis 0 €/h mit Hinweis; intern ungerundet). Demodaten Mandant 900: Gruppen BLE, ZER, SWE,
+NAC, Schichtmodelle „2-Schicht Mo–Fr“ und „1-Schicht“, sechs Arbeitsplätze mit Energiebedarf, Feiertage 2026 und 2027,
+Energiepreise (Strom 0,24 €/kWh ab 2026 und 0,26 € ab 2027, Gas 0,085 €, Druckluft 0,31 € je kWh), neun Betriebsmittel
+BM-00001 … BM-00009 (Kundenform BM-00006 „Demokunde 10001“ bald fällig, Messschieber BM-00007 überfällig; Fristen relativ
+zum Tag des Anlegens). Die Energie ist noch nicht im Stundensatz (`ArbeitsplatzInfo.StundensatzEuro` = Maschine + Lohn).
 
 Alle Pfade unter `/api/ressourcen`; ohne Datenbank 503, Fehler als ProblemDetails (400 mit
 `errors` je Feld, 409 bei veralteter `version` mit `aktuelleVersion` oder wenn ein Stammsatz noch verwendet wird).
@@ -397,7 +404,7 @@ Alle Pfade unter `/api/ressourcen`; ohne Datenbank 503, Fehler als ProblemDetail
 | Methode | Pfad | Antwort |
 |---|---|---|
 | GET | `/arbeitsplaetze?nummer=` | Liste (optional genau eine Nummer) mit Satz und Kapazität je Standardwoche |
-| GET, PUT, DELETE | `/arbeitsplaetze/{id}` | PUT mit `version` → 200, Nummer nicht änderbar; DELETE `?version=n` → 204 |
+| GET, PUT, DELETE | `/arbeitsplaetze/{id}` | PUT mit `version` → 200, Nummer nicht änderbar; `energiebedarf` `[{ energieart, einheit: W\|KW, anschlussleistung, leistungBetrieb?, leistungBereitschaft? }]` (fehlt das Feld: unverändert; Fehler unter `energiebedarf[i].feld`); DELETE `?version=n` → 204, mit zugeordneten Betriebsmitteln 409 |
 | POST | `/arbeitsplaetze` | 201; doppelte Nummer, unbekannte Gruppe/Schichtmodell → 400 |
 | GET | `/arbeitsplaetze/{id}/kapazitaet?von=&bis=` | Tage, ISO-Wochen, Summe; Standard: 4 Wochen ab Montag; höchstens 366 Tage |
 | GET, POST, PUT, DELETE | `/gruppen`, `/gruppen/{id}` | Arbeitsplatzgruppen; Löschen in Verwendung → 409 |
@@ -407,19 +414,30 @@ Alle Pfade unter `/api/ressourcen`; ohne Datenbank 503, Fehler als ProblemDetail
 | POST | `/kalender/feiertage?jahr=&bundesland=&heiligabendSilvester=` | übernimmt fehlende Feiertage (ohne `bundesland` nur bundesweite) → `{ angelegt, vorhanden }` |
 | GET | `/feiertage/vorschlag?jahr=&bundesland=&heiligabendSilvester=` | Vorschlag ohne Datenbank (1583–9999): `{ datum, bezeichnung, art, hinweis }`; Kürzel BW … TH, unbekannt → 400 |
 | GET | `/feiertage/bundeslaender` | 16 Länder `{ kuerzel, name }` ohne Datenbank |
+| GET | `/arbeitsplaetze/{id}/energie?stichtag=` | Bedarf je Energieart und `energiekosten` (`zeilen` mit Preisstand und Rechenweg, `betriebEuroJeStunde`, `bereitschaftEuroJeStunde`; Feldrecht `saetze.sehen`), `hinweise`; Standard heute |
+| GET | `/betriebsmittel/stamm` | Arten, Status, Eigentum mit Texten, Einheiten der Standmenge (Anzahl, Zeit, Länge), `vorlaufTage`; ohne Datenbank |
+| GET | `/betriebsmittel?nummer=&art=&arbeitsplatz=` | Liste mit `frist` (Keine, InOrdnung, BaldFaellig, Ueberfaellig), `einsetzbar`, `anschaffungswertEuro` (Feldrecht) |
+| GET | `/betriebsmittel/vorschlag` | nächste Nummer des Kreises `ressourcen.betriebsmittel` (`BM-00001`), ohne sie zu vergeben |
+| GET, POST, PUT, DELETE | `/betriebsmittel`, `/betriebsmittel/{id}` | Nummer leer → Kreis, von Hand → Kreis zieht nach; Kunde Pflicht bei `eigentum: Kunde`, bei `Eigen` geleert; Arbeitsplatz als Nummer (muss es im Mandanten geben); Nummer nicht änderbar; 409 bei veralteter `version` |
+| GET | `/betriebsmittel/{id}/aenderungen`, `/energiepreise/{id}/aenderungen` | Änderungsprotokoll (Energiepreis je Energieart) |
+| GET, POST, PUT, DELETE | `/energiepreise?energieart=`, `/energiepreise/{id}` | `{ energieart: Strom\|Gas\|Druckluft, gueltigAb, energiepreisEuro, preismenge, preiseinheit: KWH\|WH }`, Ausgabe mit `aktuell`; doppeltes Datum je Energieart → 400; Energieart beim Ändern fest; Pflege braucht `stammdaten.aendern` und `saetze.sehen` (sonst 403) |
 | GET | `/kapazitaet/uebersicht?ab=&wochen=` | CM01: ab Montag der Woche von `ab` (Standard heute), 1–26 Wochen (Standard 8); `wochen` mit `freieTage`, `gruppen[].arbeitsplaetze[]` mit `stunden` je KW, `summe`, `belastungStunden` (bis zur Plantafel null); gesperrte nicht enthalten (`gesperrteNichtEnthalten`) |
 
 Oberfläche: Launchpad-Gruppe „Ressourcen“, `/nCR01` Liste, `/nCR02 [Nummer]` Arbeitsplatz ändern,
 `/nSCAL` Betriebskalender (Feiertagsvorschlag je Bundesland, Auswahl im Browser gemerkt: localStorage
 `tw-erp.feiertagsvorschlag`), `/nOP4A` Gruppen und Schichtmodelle (Schichtmodell ändern mit Hinweis auf betroffene
 Arbeitsplätze, 409 mit „Neu laden“), `/nCM01` Kapazitätsübersicht (Gruppen aufklappbar, KW-Spalten, Summenzeile).
-CR01 blendet gesperrte Arbeitsplätze standardmäßig aus (Schalter „Gesperrte anzeigen (n)“).
+CR01 blendet gesperrte Arbeitsplätze standardmäßig aus (Schalter „Gesperrte anzeigen (n)“). CR02 pflegt den
+Energiebedarf (Karte „Energiebedarf“) und zeigt mit `saetze.sehen` die Energiekosten mit Rechenweg zum heutigen Tag.
+`/nCF01 [Vorlage]` Betriebsmittel anlegen, `/nCF02 [Nummer]` ändern, `/nCF03 [Nummer]` anzeigen (Liste mit Suche, Art,
+Eigentum, Frist-Badges; Kachel „Betriebsmittel“ öffnet CF03), `/nOP4E` Energiepreise (keine Kachel: Link aus CR02).
 
 ### Mengen (Kern) und Modul Material
 
 Konzept: `docs/konzepte/kern-datenmodell.md` (Paket A). `TwErp.Kernel/Mengen` ist persistenzfrei und rechnet nur mit
 `decimal`: Katalog `Einheiten` (feste Kennungen `STK`, `KG`, `M2` …, ganzzahlige Faktoren zur kleinsten Einheit),
-`Menge`, `Preis.Je` (Betrag × Menge in Preiseinheit ÷ Preismenge), `Umrechner.Umrechnen/Weg/Pruefe` (Stern um die
+`Menge`, `Preis.Je` (Betrag × Menge in Preiseinheit ÷ Preismenge), `Leistungsrechnung.Energie` (Leistung W/kW × Zeit → Wh,
+Dimension `Leistung` mit `W` und `KW`), `Umrechner.Umrechnen/Weg/Pruefe` (Stern um die
 Basiseinheit, ein Bruch je Weg, Fehler als Klartext in `Ergebnis<T>`). Eigene Zähleinheiten (`PLATTE`, `SACK` …) je
 Mandant in `kern.mengeneinheit`; Module melden ihre Verwendung über `IEinheitenverwendung`.
 

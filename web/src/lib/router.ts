@@ -12,7 +12,9 @@
 //   #/einheiten → Mengeneinheiten (CUNI), #/werkstoffe[/<nr>] → Werkstoffe (MW02), #/werkstoff-anlegen[/<vorlage>] (MW01),
 //   #/artikel[/<nr>] → Artikel (MM02), #/artikel-anzeigen/<nr> (MM03), #/artikel-anlegen[/<vorlage>] (MM01),
 //   #/chargen[/<nr>] → Chargen (MSC2), #/charge-anzeigen/<nr> (MSC3), #/charge-anlegen[/<eltern>] (MSC1),
-//   #/verwendung[/<nr>] → Verwendungsnachweis rückwärts und vorwärts (MB56).
+//   #/verwendung[/<nr>] → Verwendungsnachweis rückwärts und vorwärts (MB56),
+//   #/betriebsmittel[/<nr>] → Betriebsmittel (CF02), #/betriebsmittel-anzeigen[/<nr>] (CF03), #/betriebsmittel-anlegen[/<vorlage>] (CF01),
+//   #/energiepreise → Energiepreise je Energieart (OP4E).
 // /nEX meldet ab.
 // Direktaufruf per Link: #/t/KA03, #/t/KA02/12 oder ?t=KA03 bzw. ?t=KA02%2012 (wie im Transaktionscode-Feld).
 
@@ -46,6 +48,10 @@ export type Route =
   | { page: 'charge'; nummer: string; nurAnzeigen?: boolean }
   | { page: 'charge-anlegen'; eltern?: string }
   | { page: 'verwendung'; nummer?: string }
+  | { page: 'betriebsmittelliste'; nurAnzeigen?: boolean }
+  | { page: 'betriebsmittel'; nummer: string; nurAnzeigen?: boolean }
+  | { page: 'betriebsmittel-anlegen'; vorlage?: string }
+  | { page: 'energiepreise' }
   | { page: 'abmelden' }
 
 const FEST: Record<string, Route> = {
@@ -73,6 +79,10 @@ const FEST: Record<string, Route> = {
   '/charge-anzeigen': { page: 'chargen', nurAnzeigen: true },
   '/charge-anlegen': { page: 'charge-anlegen' },
   '/verwendung': { page: 'verwendung' },
+  '/betriebsmittel': { page: 'betriebsmittelliste' },
+  '/betriebsmittel-anzeigen': { page: 'betriebsmittelliste', nurAnzeigen: true },
+  '/betriebsmittel-anlegen': { page: 'betriebsmittel-anlegen' },
+  '/energiepreise': { page: 'energiepreise' },
 }
 
 /** Transaktionscodes → Route (Groß-/Kleinschreibung egal). CR02 mit Nummer: „/nCR02 3101“. */
@@ -100,6 +110,10 @@ export const TCODES: Readonly<Record<string, Route>> = {
   MSC2: { page: 'chargen' },
   MSC3: { page: 'chargen', nurAnzeigen: true },
   MB56: { page: 'verwendung' },
+  CF01: { page: 'betriebsmittel-anlegen' },
+  CF02: { page: 'betriebsmittelliste' },
+  CF03: { page: 'betriebsmittelliste', nurAnzeigen: true },
+  OP4E: { page: 'energiepreise' },
   EX: { page: 'abmelden' },
 }
 
@@ -144,6 +158,15 @@ export function parseHash(hash: string): Route {
       default: return { page: 'verwendung', nummer: nr }
     }
   }
+  const bm = /^\/(betriebsmittel|betriebsmittel-anzeigen|betriebsmittel-anlegen)\/([^/]+)$/i.exec(path)
+  if (bm?.[1] && bm[2]) {
+    const nr = decodeURIComponent(bm[2])
+    switch (bm[1].toLowerCase()) {
+      case 'betriebsmittel': return { page: 'betriebsmittel', nummer: nr }
+      case 'betriebsmittel-anzeigen': return { page: 'betriebsmittel', nummer: nr, nurAnzeigen: true }
+      default: return { page: 'betriebsmittel-anlegen', vorlage: nr }
+    }
+  }
   return { page: 'launchpad' }
 }
 
@@ -178,6 +201,10 @@ export function hrefFor(route: Route): string {
     case 'charge': return `#/${route.nurAnzeigen ? 'charge-anzeigen' : 'chargen'}/${encodeURIComponent(route.nummer)}`
     case 'charge-anlegen': return route.eltern ? `#/charge-anlegen/${encodeURIComponent(route.eltern)}` : '#/charge-anlegen'
     case 'verwendung': return route.nummer ? `#/verwendung/${encodeURIComponent(route.nummer)}` : '#/verwendung'
+    case 'betriebsmittelliste': return route.nurAnzeigen ? '#/betriebsmittel-anzeigen' : '#/betriebsmittel'
+    case 'betriebsmittel': return `#/${route.nurAnzeigen ? 'betriebsmittel-anzeigen' : 'betriebsmittel'}/${encodeURIComponent(route.nummer)}`
+    case 'betriebsmittel-anlegen': return route.vorlage ? `#/betriebsmittel-anlegen/${encodeURIComponent(route.vorlage)}` : '#/betriebsmittel-anlegen'
+    case 'energiepreise': return '#/energiepreise'
     case 'abmelden': return '#/'
   }
 }
@@ -214,6 +241,14 @@ export function routeForTcode(input: string): Route | null {
       case 'MSC2': return { page: 'charge', nummer: ch[2] }
       case 'MSC3': return { page: 'charge', nummer: ch[2], nurAnzeigen: true }
       default: return { page: 'verwendung', nummer: ch[2] }
+    }
+  }
+  const bm = /^(CF01|CF02|CF03)\s+(\S+)$/i.exec(ohnePraefix)
+  if (bm?.[1] && bm[2]) {
+    switch (bm[1].toUpperCase()) {
+      case 'CF01': return { page: 'betriebsmittel-anlegen', vorlage: bm[2] }
+      case 'CF02': return { page: 'betriebsmittel', nummer: bm[2] }
+      default: return { page: 'betriebsmittel', nummer: bm[2], nurAnzeigen: true }
     }
   }
   return TCODES[ohnePraefix.toUpperCase()] ?? null
@@ -268,6 +303,10 @@ export function berechtigungFuer(route: Route): string | null {
     case 'charge':
     case 'verwendung': return 'material.charge.sehen'
     case 'charge-anlegen': return 'material.charge.anlegen'
+    case 'betriebsmittelliste':
+    case 'betriebsmittel': return 'ressourcen.betriebsmittel.sehen'
+    case 'betriebsmittel-anlegen': return 'ressourcen.betriebsmittel.anlegen'
+    case 'energiepreise': return 'ressourcen.stammdaten.sehen'
   }
 }
 
@@ -288,5 +327,6 @@ const TCODE_JE_SEITE: Partial<Record<Route['page'], string>> = {
 export function tcodeFuer(route: Route): string | null {
   if (route.page === 'artikel') return route.nurAnzeigen ? 'MM03' : 'MM02'
   if (route.page === 'charge' || route.page === 'chargen') return route.nurAnzeigen ? 'MSC3' : 'MSC2'
+  if (route.page === 'betriebsmittel' || route.page === 'betriebsmittelliste') return route.nurAnzeigen ? 'CF03' : 'CF02'
   return TCODE_JE_SEITE[route.page] ?? Object.entries(TCODES).find(([, r]) => r.page === route.page)?.[0] ?? null
 }

@@ -29,7 +29,17 @@ import {
   type ArbeitsplatzFormular,
   type Feldfehler,
 } from '../lib/arbeitsplatzFormular'
-import { describeSchichtmodell, formatDate, formatHours, formatRange, wochenAb } from '../lib/datum'
+import {
+  ENERGIEARTEN,
+  energiezeilenAus,
+  energiezeilenZuEingabe,
+  euroText,
+  getArbeitsplatzEnergie,
+  leereEnergiezeile,
+  type ArbeitsplatzEnergie,
+  type EnergiebedarfZeile,
+} from '../lib/betriebsmittel'
+import { describeSchichtmodell, formatDate, formatHours, formatRange, isoDate, wochenAb } from '../lib/datum'
 import { formatNumber } from '../lib/format'
 import { useDarf } from '../lib/berechtigungen'
 import { hrefFor, type Route } from '../lib/router'
@@ -66,6 +76,9 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
   const [gruppen, setGruppen] = useState<Arbeitsplatzgruppe[]>([])
   const [modelle, setModelle] = useState<Schichtmodell[]>([])
   const [kapazitaet, setKapazitaet] = useState<{ schluessel: string; daten: Kapazitaet } | null>(null)
+  const [energie, setEnergie] = useState<EnergiebedarfZeile[]>([])
+  const [energiefehler, setEnergiefehler] = useState<Record<string, string>>({})
+  const [energiekosten, setEnergiekosten] = useState<{ schluessel: string; daten: ArbeitsplatzEnergie } | null>(null)
   const [sichert, setSichert] = useState(false)
   const [nichtGefunden, setNichtGefunden] = useState(false)
   /** Nummer des angezeigten gesicherten Arbeitsplatzes; null erzwingt das (Neu-)Laden. */
@@ -81,6 +94,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
       setAp(null)
       setGeladen(null)
       setForm((f) => leeresFormular(f.schichtmodellId))
+      setEnergie([])
       setLaedt(false)
     } else if (nummer === null || nummer !== geladen) {
       setLaedt(true)
@@ -124,6 +138,8 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
           setForm(formularAusVorlage(a))
           setMeldung({ tone: 'information', title: `Vorlage ${a.nummer}.`, text: 'Werte sind übernommen; neue Nummer und Bezeichnung eintragen.' })
         }
+        setEnergie(energiezeilenAus(a.energiebedarf ?? undefined))
+        setEnergiefehler({})
         setFeldfehler({})
       },
       (e: unknown) => {
@@ -148,6 +164,15 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
   }, [schluessel])
   const vorschau = kapazitaet && kapazitaet.schluessel === schluessel ? kapazitaet.daten : null
 
+  // Energiekosten des gesicherten Stands zum heutigen Tag (nur mit saetze.sehen: Preise und Rechenweg).
+  useEffect(() => {
+    if (!schluessel || !saetze) return
+    const ctrl = new AbortController()
+    getArbeitsplatzEnergie(schluessel.split('/')[0] ?? '', isoDate(new Date()), ctrl.signal).then((daten) => setEnergiekosten({ schluessel, daten }), () => setEnergiekosten(null))
+    return () => ctrl.abort()
+  }, [schluessel, saetze])
+  const kosten = energiekosten && energiekosten.schluessel === schluessel ? energiekosten.daten : null
+
   const neuLaden = () => {
     setMeldung(null)
     setLaedt(true)
@@ -158,17 +183,22 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
     async (gesperrt: boolean, erfolg: string) => {
       if (sichert || nurLesen) return
       const { eingabe, fehler } = formularZuEingabe(form, gesperrt, ap?.version ?? 0)
-      if (Object.keys(fehler).length > 0) {
+      const { bedarf, fehler: efehler } = energiezeilenZuEingabe(energie)
+      if (Object.keys(fehler).length > 0 || Object.keys(efehler).length > 0) {
         setFeldfehler(fehler)
-        setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: Object.values(fehler).join(' ') })
+        setEnergiefehler(efehler)
+        setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: [...Object.values(fehler), ...Object.values(efehler)].join(' ') })
         return
       }
       setSichert(true)
       try {
-        const neu = ap ? await updateArbeitsplatz(ap.id, eingabe) : await createArbeitsplatz(eingabe)
+        const mitEnergie = { ...eingabe, energiebedarf: bedarf }
+        const neu = ap ? await updateArbeitsplatz(ap.id, mitEnergie) : await createArbeitsplatz(mitEnergie)
         setGeladen(neu.nummer)
         setAp(neu)
         setForm(formularAus(neu))
+        setEnergie(energiezeilenAus(neu.energiebedarf ?? undefined))
+        setEnergiefehler({})
         setFeldfehler({})
         setMeldung({ tone: 'positive', title: `Arbeitsplatz ${neu.nummer} ${ap ? erfolg : 'angelegt'}.`, text: `Kapazität ${formatHours(neu.kapazitaetStundenJeWoche)} h je Woche.` })
         if (!ap) onOpen({ page: 'arbeitsplatz', nummer: neu.nummer })
@@ -177,6 +207,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
           setMeldung({ tone: 'negative', title: 'Nicht gesichert: Konflikt.', text: e.message, neuLaden: true })
         } else if (e instanceof ApiError && e.status === 400) {
           setFeldfehler(e.fields as Feldfehler)
+          setEnergiefehler(Object.fromEntries(Object.entries(e.fields).filter(([k]) => k.startsWith('energiebedarf'))))
           setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: e.message })
         } else {
           setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: text(e) })
@@ -185,7 +216,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
         setSichert(false)
       }
     },
-    [ap, form, nurLesen, onOpen, sichert],
+    [ap, energie, form, nurLesen, onOpen, sichert],
   )
 
   // Tastatur: Strg+S sichert, F3 zurück zur Liste.
@@ -208,6 +239,13 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
     setForm((f) => ({ ...f, [feld]: e.target.value }))
     if (feldfehler[feld]) setFeldfehler((ff) => ({ ...ff, [feld]: undefined }))
   }
+
+  const setzeEnergie = (i: number, feld: keyof EnergiebedarfZeile) => (e: { target: { value: string } }) => {
+    setEnergie((z) => z.map((r, j) => (j === i ? { ...r, [feld]: e.target.value } : r)))
+    const key = `energiebedarf[${i}].${feld}`
+    if (energiefehler[key]) setEnergiefehler((ff) => Object.fromEntries(Object.entries(ff).filter(([k]) => k !== key)))
+  }
+  const energieMeldungen = Object.values(energiefehler)
 
   const neu = nummer === null
   const apId = ap?.id
@@ -354,6 +392,60 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
               </div>
             </Card>
 
+            <Card title="Energiebedarf" id="card-energie"
+              actions={nurLesen || energie.length >= ENERGIEARTEN.length ? undefined : <button type="button" className="tw-btn tw-btn-transparent" onClick={() => setEnergie((z) => [...z, leereEnergiezeile(z)])}>Energieart hinzufügen</button>}>
+              {energie.length > 0 ? (
+                <table className="tw-table tw-table-form" aria-labelledby="card-energie">
+                  <thead>
+                    <tr>
+                      <th scope="col">Energieart</th>
+                      <th scope="col">Einheit</th>
+                      <th scope="col" className="tw-end">Anschluss</th>
+                      <th scope="col" className="tw-end">Betrieb</th>
+                      <th scope="col" className="tw-end">Bereitschaft</th>
+                      {nurLesen ? null : <th scope="col"><span className="tw-visually-hidden">Aktionen</span></th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {energie.map((z, i) => {
+                      const fehlt = (feld: string) => (energiefehler[`energiebedarf[${i}].${feld}`] ? true : undefined)
+                      return (
+                        <tr key={i}>
+                          <td>
+                            <select className="tw-input-cell" aria-label={`Zeile ${i + 1} Energieart`} aria-invalid={fehlt('energieart')} value={z.energieart} onChange={setzeEnergie(i, 'energieart')}>
+                              {ENERGIEARTEN.map((a) => <option key={a} value={a}>{a}</option>)}
+                            </select>
+                          </td>
+                          <td>
+                            <select className="tw-input-cell" aria-label={`Zeile ${i + 1} Einheit`} aria-invalid={fehlt('einheit')} value={z.einheit} onChange={setzeEnergie(i, 'einheit')}>
+                              <option value="KW">kW</option>
+                              <option value="W">W</option>
+                            </select>
+                          </td>
+                          {(['anschlussleistung', 'leistungBetrieb', 'leistungBereitschaft'] as const).map((feld) => (
+                            <td key={feld}>
+                              <input className="tw-input-cell tw-input-end" inputMode="decimal" autoComplete="off" aria-invalid={fehlt(feld)}
+                                aria-label={`Zeile ${i + 1} ${feld === 'anschlussleistung' ? 'Anschlussleistung' : feld === 'leistungBetrieb' ? 'Leistung in Betrieb' : 'Leistung in Bereitschaft'}`}
+                                value={z[feld]} onChange={setzeEnergie(i, feld)} />
+                            </td>
+                          ))}
+                          {nurLesen ? null : (
+                            <td className="tw-end">
+                              <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Zeile ${i + 1} ${z.energieart} entfernen`} onClick={() => setEnergie((r) => r.filter((_, j) => j !== i))}>Entfernen</button>
+                            </td>
+                          )}
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              ) : <p className="tw-muted">Kein Energiebedarf gepflegt.</p>}
+              {energieMeldungen.length > 0 ? <p className="tw-msg tw-card-note" role="alert">{energieMeldungen.join(' ')}</p> : null}
+              <p className="tw-caption tw-card-note">
+                Mittlere Leistung in Betrieb (leer = Anschlussleistung) und in Bereitschaft (leer = 0). Preise je Energieart in <a className="tw-link" href={hrefFor({ page: 'energiepreise' })}>Energiepreise (OP4E)</a>.
+              </p>
+            </Card>
+
             <Card title="Vorgaben Detailkalkulation" id="card-vorgaben">
               <p className="tw-caption tw-muted">Vorschlag für den Kopf der Detailkalkulation; der Kalkulator kann jeden Wert im Detail übersteuern. Leer = Standard.</p>
               <div className="tw-form-grid">
@@ -370,6 +462,40 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
         </div>
 
         <div className="tw-col-side">
+          {saetze && kosten && kosten.bedarf.length > 0 && kosten.energiekosten ? (
+            <Card title="Energiekosten" id="card-energiekosten">
+              <table className="tw-table" aria-labelledby="card-energiekosten">
+                <thead>
+                  <tr>
+                    <th scope="col">Energieart</th>
+                    <th scope="col" className="tw-end">Betrieb €/h</th>
+                    <th scope="col" className="tw-end">Bereitschaft €/h</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {kosten.energiekosten.zeilen.map((z) => (
+                    <tr key={z.energieart}>
+                      <td>{z.energieart}</td>
+                      <td className="tw-end">{euroText(z.betriebEuroJeStunde)}</td>
+                      <td className="tw-end">{euroText(z.bereitschaftEuroJeStunde)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td>Summe</td>
+                    <td className="tw-end">{euroText(kosten.energiekosten.betriebEuroJeStunde)}</td>
+                    <td className="tw-end">{euroText(kosten.energiekosten.bereitschaftEuroJeStunde)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+              <div className="tw-caption tw-rechenweg tw-card-note" aria-label="Rechenweg Energiekosten">
+                {kosten.energiekosten.zeilen.map((z) => <p key={z.energieart}>{z.rechenweg}</p>)}
+                {kosten.hinweise.map((h) => <p key={h}>{h}</p>)}
+                <p>Stand {formatDate(kosten.stichtag)}. Nicht im Stundensatz enthalten; die Kalkulation nutzt die Energie noch nicht.</p>
+              </div>
+            </Card>
+          ) : null}
           <Card title="Kapazitätsvorschau" id="card-vorschau">
             {vorschau ? (
               <>

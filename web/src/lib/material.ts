@@ -15,7 +15,7 @@ export interface Mengeneinheit extends Zaehleinheit { id: string; version: numbe
 export interface Einheitenliste { feste: FesteEinheit[]; eigene: Mengeneinheit[] }
 export interface MengeneinheitEingabe { kennung: string; bezeichnung: string; gesperrt: boolean; version: number }
 
-const DIMENSIONEN: Readonly<Record<string, string>> = { Anzahl: 'Anzahl', Masse: 'Masse', Laenge: 'Länge', Flaeche: 'Fläche', Volumen: 'Volumen', Zeit: 'Zeit', Energie: 'Energie' }
+const DIMENSIONEN: Readonly<Record<string, string>> = { Anzahl: 'Anzahl', Masse: 'Masse', Laenge: 'Länge', Flaeche: 'Fläche', Volumen: 'Volumen', Zeit: 'Zeit', Energie: 'Energie', Leistung: 'Leistung' }
 /** Dimension zum Lesen (Laenge → Länge). */
 export const dimensionText = (d: string) => DIMENSIONEN[d] ?? d
 

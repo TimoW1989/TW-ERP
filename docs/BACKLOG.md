@@ -106,8 +106,25 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    E2E inkl. axe hell/dunkel.
    Offen: Rezyklatsperre am Kunden (Kundenmodul: `Abnehmer` aus dem Kundenstamm füllen, Prüfung in Angebot/Auftrag/
    Versand), Ausnahme `material.rezyklat.freigeben` mit dem ersten Beleg, Zeugnisdatei über DMS, Bestand/Lagerplatz je
-   Charge (Lager), Chargenzuordnung aus Fertigungsauftrag und Wareneingang, Paket B2 (Betriebsmittel, Energie).
+   Charge (Lager), Chargenzuordnung aus Fertigungsauftrag und Wareneingang.
    Bezug Kalkulation/Auftrag/Bestand je Artikel + Index, Zeichnungsdateien je Index (DMS).
+   Stand 21.12.2026 (Paket B2, nicht committet): in `ressourcen` Tabellen `betriebsmittel` und `energiepreis`, Energiebedarf
+   als jsonb am Arbeitsplatz (Migration `BetriebsmittelEnergie`, bestehende Plätze `[]`). Betriebsmittel: Art Werkzeug/
+   Vorrichtung/Form/Prüfmittel/Sonstiges, Nummernkreis `ressourcen.betriebsmittel` (`BM-00001`), Status, Eigentum eigen/
+   Kunde (Kunde als Text bis `partner`, Kennzeichnung des Kunden), Arbeitsplatz (Nummer) und Lagerort, Prüf-/Wartungsfrist
+   als Datum mit Fristzustand (30 Tage Vorlauf), Standmenge mit Kernel-Menge, Anschaffungswert unter Feldrecht.
+   Energie: Dimension `Leistung` (W, kW) und `Leistungsrechnung.Energie` im Kern; Bedarf je Energieart (Anschluss,
+   Betrieb, Bereitschaft), Preise Strom/Gas/Druckluft mit „gültig ab“, Energiekosten je Stunde mit Rechenweg.
+   Verträge `IBetriebsmittelAuskunft`, `IEnergieAuskunft` (noch ohne Nutzer, mit Datenbanktest); Rechte
+   `ressourcen.betriebsmittel.sehen|anlegen|aendern|loeschen`, Felder unter `ressourcen.saetze.sehen`; Änderungsprotokoll;
+   T-Codes CF01/CF02/CF03, OP4E, Kachel „Betriebsmittel“ (CF03; das Launchpad scrollt nicht), Energie-Karten in CR02;
+   Demodaten 900 (9 Betriebsmittel, Kundenform, überfälliger Messschieber, Energie der sechs Demo-Arbeitsplätze).
+   Tests: Kernel/Ressourcen Unit und FsCheck (Energie linear, W/kW gleich, Zerlegung = Summe, Fristgrenzen),
+   Host, Datenbank, E2E inkl. axe hell/dunkel, Visual (CR02, Launchpad).
+   Offen: Energie im Stundensatz und in der Kalkulation (Maschine + Energie + Lohn nach Konzept, Anteil Betrieb/
+   Bereitschaft je Arbeitsgang), Betriebsmittel am Arbeitsgang (Kalkulation/Arbeitsplan), mehrere passende
+   Arbeitsplätze je Betriebsmittel, Zählerjournal und Wartungsplan (`instandhaltung`), Belegung (`plantafel`),
+   Kunde aus `partner`, Ereignis `BetriebsmittelWartungFaellig`, Löschschutz für Betriebsmittel in Belegen.
 2c. ~~**Stufe 0 – Plattform-Nachträge**~~ (erledigt 21.12.) (Architektur-Zielmodell 21.12., vor allen neuen Fachmodulen):
    Nummernkreisdienst im Kernel statt „höchste Nummer + 1“; Outbox je Schema mit Zusteller und Systemkontext
    (Mandant ohne Sitzung); ModuleManifest um Schicht, genutzte Contracts, Ereignisse, Vorgangstypen und T-Codes
@@ -208,9 +225,30 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 - Kalkulation: Arbeitsgänge per Drag & Drop umsortieren; Spaltenbreiten der AG-Tabelle (Bezeichnung breiter).
 - Kalkulation: ungesicherte Änderungen beim Verlassen (F3, Kachel) nicht abgefragt.
 - Kalkulationsliste: Filter nach Datum/Status, Spalte Kunde/Anfrage (mit Vertrieb, Punkt 8).
+- Betriebsmittel (B2): Fristzustand und „einsetzbar“ rechnet der Server mit seinem heutigen Datum, die Energiekosten in CR02
+  mit dem Datum des Browsers – bei falsch gehender Uhr eines Clients weichen beide ab (Stichtag zentral festlegen).
+- Änderungsprotokoll (B2, CR02): eine neu hinzugefügte Energiebedarf-Zeile protokolliert leere Felder (null → null) und die
+  Oberfläche zeigt sie als „geändert“ – im Kern leere Felder neuer Kinder auslassen.
+- Navigation (Bedienung als demo.av): beim Wechsel per Link (CR02 → OP4E) bleibt die Scrollposition der vorigen Seite
+  stehen; die Betriebsmittelliste scrollt bei 1024 px Breite waagerecht (Spalte Prüfung/Wartung).
+- Betriebsmittel: Löschen und Arbeitsplatz-Auswahl nutzen noch Browser-Dialog bzw. eine lange Auswahlliste – UI5-Dialog
+  und Suchhilfe (F4) wie in den übrigen Stammdaten nachziehen.
 
 ## Annahmen
 
+- Betriebsmittel und Energie (Paket B2, 21.12.): Leistung ist eine eigene Dimension im Kern (W, kW; Produkt mit der Zeit
+  über `Leistungsrechnung.Energie`, F7), sonst stünde die Einheitenrechnung im Modul. Der Arbeitsplatz eines
+  Betriebsmittels ist als Nummer gespeichert (gleiches Schema, lesbares Protokoll), ein Arbeitsplatz mit zugeordneten
+  Betriebsmitteln ist nicht löschbar (409). Nur eine feste Zuordnung statt einer Liste „passt auf“. Status verfügbar/
+  in Wartung/extern/gesperrt/ausgemustert; Frist als ein Datum, „bald fällig“ 30 Tage vorher; ein überfälliges
+  Prüfmittel ist nicht einsetzbar (Status bleibt), andere Arten bleiben einsetzbar mit Warnung. Kunde bis `partner` als
+  freier Text (z. B. „Demokunde 10001“), bei „Eigen“ geleert. Standmenge in Anzahl, Zeit oder Länge. Energiebedarf je
+  Energieart eine Zeile mit einer Einheit; Betrieb leer = Anschlussleistung (vorsichtig), Bereitschaft leer = 0.
+  Druckluft als kWh Verdichterleistung mit Preis je kWh (samt Verlusten). Energiepreise nutzen den Kernel-`Preis`
+  (Betrag je Preismenge in kWh oder Wh); Rechte `stammdaten.sehen/aendern`, der Preis selbst Feldrecht `saetze.sehen`
+  (Pflege ohne es → 403, damit niemand Preise blind überschreibt). Energieart eines Preises ist nach dem Anlegen fest.
+  `ArbeitsplatzInfo.StundensatzEuro` bleibt Maschine + Lohn; die Kalkulation nutzt die Energie noch nicht (Auftrag).
+  Keine eigene Kachel für OP4E (Link aus CR02, T-Code), damit das Launchpad nicht scrollt.
 - Kern-Datenmodell nach `docs/konzepte/kern-datenmodell.md` (Fable, 21.12.): Mengen im Kern, neues Modul `material` (Werkstoff, Halbzeugform, Artikel-Minimum, Charge/Genealogie, Zeugnis), Betriebsmittel und Energie in Fertigungsplanung (seit 2d: `ressourcen`). Vom Nutzer bestätigt (21.12.): direkt rückgeführter Anguss zählt als Rezyklat; kg von Platten/Zuschnitten berechnet aus Maß und Dichte; Chargenpflicht Metall nur wenn gefordert (Schalter je Artikel).
 - Benutzerverwaltung nach Konzept `docs/konzepte/benutzerverwaltung.md` (Fable, 21.12.): Cookie-Sitzung mit SameSite=Strict, CSRF-Schutz über Pflichtkopf `X-TW-Anfrage` + `Sec-Fetch-Site` statt Antiforgery-Token (gleichwertig für eine SPA im Firmennetz). Demobenutzer mit bekannten Passwörtern nur im Demomandanten; bei Serverinstallation Demobenutzer sperren bzw. Passwortwechsel erzwingen.
 - Kapazität je Tag = Schichtstunden ohne Pausen × Plätze × Nutzungsgrad, kaufmännisch auf 2 Stellen; Wochen summieren die gerundeten Tage.

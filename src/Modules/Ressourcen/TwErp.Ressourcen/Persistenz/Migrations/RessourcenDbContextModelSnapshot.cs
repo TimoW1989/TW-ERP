@@ -367,6 +367,187 @@ namespace TwErp.Ressourcen.Persistenz.Migrations
                     b.ToTable("arbeitsplatzgruppe", "ressourcen");
                 });
 
+            modelBuilder.Entity("TwErp.Ressourcen.Persistenz.BetriebsmittelEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("AnschaffungswertEuro")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("anschaffungswert_euro");
+
+                    b.Property<string>("ArbeitsplatzNummer")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("arbeitsplatz_nummer");
+
+                    b.Property<string>("Art")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("art");
+
+                    b.Property<string>("Bemerkung")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("bemerkung");
+
+                    b.Property<string>("Bezeichnung")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("bezeichnung");
+
+                    b.Property<string>("Eigentum")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("eigentum");
+
+                    b.Property<DateTimeOffset>("ErstelltAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("erstellt_am");
+
+                    b.Property<DateOnly?>("FaelligAm")
+                        .HasColumnType("date")
+                        .HasColumnName("faellig_am");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<string>("Kunde")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("kunde");
+
+                    b.Property<string>("Kundenkennzeichnung")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("kundenkennzeichnung");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Nummer")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("nummer");
+
+                    b.Property<string>("StandmengeEinheit")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("standmenge_einheit");
+
+                    b.Property<decimal?>("StandmengeWert")
+                        .HasPrecision(14, 3)
+                        .HasColumnType("numeric(14,3)")
+                        .HasColumnName("standmenge_wert");
+
+                    b.Property<string>("Standort")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("standort");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_betriebsmittel");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_betriebsmittel_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "ArbeitsplatzNummer")
+                        .HasDatabaseName("ix_betriebsmittel_mandant_nummer_arbeitsplatz_nummer");
+
+                    b.HasIndex("MandantNummer", "Nummer")
+                        .IsUnique()
+                        .HasDatabaseName("ix_betriebsmittel_mandant_nummer_nummer");
+
+                    b.ToTable("betriebsmittel", "ressourcen");
+                });
+
+            modelBuilder.Entity("TwErp.Ressourcen.Persistenz.EnergiepreisEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Energieart")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("energieart");
+
+                    b.Property<decimal>("EnergiepreisEuro")
+                        .HasPrecision(12, 6)
+                        .HasColumnType("numeric(12,6)")
+                        .HasColumnName("energiepreis_euro");
+
+                    b.Property<DateTimeOffset>("ErstelltAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("erstellt_am");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<DateOnly>("GueltigAb")
+                        .HasColumnType("date")
+                        .HasColumnName("gueltig_ab");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Preiseinheit")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("preiseinheit");
+
+                    b.Property<decimal>("Preismenge")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("preismenge");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_energiepreis");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_energiepreis_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "Energieart", "GueltigAb")
+                        .IsUnique()
+                        .HasDatabaseName("ix_energiepreis_mandant_nummer_energieart_gueltig_ab");
+
+                    b.ToTable("energiepreis", "ressourcen");
+                });
+
             modelBuilder.Entity("TwErp.Ressourcen.Persistenz.KalendertagEintrag", b =>
                 {
                     b.Property<Guid>("Id")
@@ -466,6 +647,46 @@ namespace TwErp.Ressourcen.Persistenz.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_arbeitsplatz_schichtmodell_schichtmodell_id");
+
+                    b.OwnsMany("TwErp.Ressourcen.Persistenz.EnergiebedarfDaten", "Energiebedarf", b1 =>
+                        {
+                            b1.Property<Guid>("ArbeitsplatzEintragId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<decimal>("Anschlussleistung")
+                                .HasJsonPropertyName("anschlussleistung");
+
+                            b1.Property<string>("Einheit")
+                                .IsRequired()
+                                .HasMaxLength(8)
+                                .HasJsonPropertyName("einheit");
+
+                            b1.Property<string>("Energieart")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasJsonPropertyName("energieart");
+
+                            b1.Property<decimal?>("LeistungBereitschaft")
+                                .HasJsonPropertyName("leistung_bereitschaft");
+
+                            b1.Property<decimal?>("LeistungBetrieb")
+                                .HasJsonPropertyName("leistung_betrieb");
+
+                            b1.HasKey("ArbeitsplatzEintragId", "__synthesizedOrdinal");
+
+                            b1.ToTable("arbeitsplatz", "ressourcen");
+
+                            b1
+                                .ToJson("energiebedarf")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ArbeitsplatzEintragId");
+                        });
+
+                    b.Navigation("Energiebedarf");
                 });
 
             modelBuilder.Entity("TwErp.Ressourcen.Persistenz.SchichtmodellEintrag", b =>

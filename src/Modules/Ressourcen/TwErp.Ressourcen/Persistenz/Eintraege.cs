@@ -112,6 +112,9 @@ internal sealed class ArbeitsplatzEintrag : IMandantEigen, IVersioniert
     /// <summary>Kalibrierfaktor auf die Hauptzeit th (leer = 1,0).</summary>
     public decimal? Kalibrierfaktor { get; set; }
 
+    /// <summary>Energiebedarf je Energieart (jsonb); leer = Energie steckt im Maschinenstundensatz.</summary>
+    public List<EnergiebedarfDaten> Energiebedarf { get; set; } = [];
+
     public DateTimeOffset ErstelltAm { get; set; }
 
     public DateTimeOffset GeaendertAm { get; set; }
@@ -133,6 +136,94 @@ internal sealed class KalendertagEintrag : IMandantEigen, IVersioniert
 
     /// <summary>„Feiertag“ oder „Betriebsurlaub“.</summary>
     public string Art { get; set; } = "";
+
+    public int Version { get; set; }
+}
+
+/// <summary>Energiebedarf einer Energieart am Arbeitsplatz im jsonb; Leistungen in <see cref="Einheit"/> (W oder kW).</summary>
+[ProtokollTeil("Energiebedarf", Bezeichner = nameof(Energieart))]
+internal sealed class EnergiebedarfDaten
+{
+    public string Energieart { get; set; } = "";
+
+    public string Einheit { get; set; } = "";
+
+    public decimal Anschlussleistung { get; set; }
+
+    public decimal? LeistungBetrieb { get; set; }
+
+    public decimal? LeistungBereitschaft { get; set; }
+}
+
+/// <summary>Tabelle <c>ressourcen.betriebsmittel</c>: Werkzeug, Vorrichtung, Form, Prüfmittel; eigen oder Kundeneigentum.</summary>
+[Protokolliert("Betriebsmittel", Schluessel = nameof(Nummer))]
+internal sealed class BetriebsmittelEintrag : IMandantEigen, IVersioniert
+{
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    public string Nummer { get; set; } = "";
+
+    public string Bezeichnung { get; set; } = "";
+
+    public string Art { get; set; } = "";
+
+    public string Status { get; set; } = "";
+
+    public string Eigentum { get; set; } = "";
+
+    /// <summary>Bei Kundeneigentum: Kunde als Text (Platzhalter bis zum Modul partner).</summary>
+    public string? Kunde { get; set; }
+
+    public string? Kundenkennzeichnung { get; set; }
+
+    /// <summary>Zugeordneter Arbeitsplatz (Nummer im selben Schema, nach dem Anlegen unveränderlich).</summary>
+    public string? ArbeitsplatzNummer { get; set; }
+
+    public string? Standort { get; set; }
+
+    /// <summary>Nächste Prüfung bzw. Wartung.</summary>
+    public DateOnly? FaelligAm { get; set; }
+
+    public decimal? StandmengeWert { get; set; }
+
+    public string? StandmengeEinheit { get; set; }
+
+    [Feldberechtigung(RessourcenBerechtigungen.SaetzeSehen)]
+    public decimal? AnschaffungswertEuro { get; set; }
+
+    public string? Bemerkung { get; set; }
+
+    public DateTimeOffset ErstelltAm { get; set; }
+
+    public DateTimeOffset GeaendertAm { get; set; }
+
+    public int Version { get; set; }
+}
+
+/// <summary>Tabelle <c>ressourcen.energiepreis</c>: Preis einer Energieart ab einem Stichtag (Kernel-Preis je Preismenge).</summary>
+[Protokolliert("Energiepreis", Schluessel = nameof(Energieart))]
+internal sealed class EnergiepreisEintrag : IMandantEigen, IVersioniert
+{
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    public string Energieart { get; set; } = "";
+
+    public DateOnly GueltigAb { get; set; }
+
+    [Feldberechtigung(RessourcenBerechtigungen.SaetzeSehen)]
+    public decimal EnergiepreisEuro { get; set; }
+
+    public decimal Preismenge { get; set; } = 1m;
+
+    public string Preiseinheit { get; set; } = "KWH";
+
+    public DateTimeOffset ErstelltAm { get; set; }
+
+    public DateTimeOffset GeaendertAm { get; set; }
 
     public int Version { get; set; }
 }

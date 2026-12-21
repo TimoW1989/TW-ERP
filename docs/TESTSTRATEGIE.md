@@ -57,6 +57,20 @@ Einmalig nach `npm ci`: `npx playwright install chromium`.
 | Schichtmodell aus einfacher Eingabe (gleiche Schichten an gewählten Tagen) | `kalender.test.ts` („Schichten“) |
 | Barrierefreiheit Hell/Dunkel, Aussehen | `e2e/a11y.spec.ts`, `e2e/visual/arbeitsplaetze.visual.ts` |
 
+## Akzeptanzkriterien Betriebsmittel und Energie (Kern-Datenmodell Paket B2)
+
+| Kriterium | Test |
+| --- | --- |
+| Energie = Leistung × Zeit mit Einheiten (W/kW × s/min/h → Wh), Dimensionsfehler im Klartext, Überlauf | `LeistungsrechnungTests` (Referenz, FsCheck linear, einheitenunabhängig, monoton) |
+| Energiekosten je Stunde: Konzeptbeispiel 6,72 €/h, Preis am Stichtag, vor dem ersten Preis 0 mit Hinweis, Rechenweg, Zerlegung = Summe | `EnergiekostenTests` (inkl. FsCheck), `BetriebsmittelDatenbankTests` „Energiepreise…“ (Laser 5,76 / 6,24 / 7,20 €/h) |
+| Fristzustand (30 Tage Vorlauf, Grenzen), einsetzbar, Feldregeln, Kreis-Laufnummer | `BetriebsmittelregelnTests` |
+| CRUD mit Nummernkreis BM-NNNNN, von Hand vergebene Nummer zieht nach, Kundeneigentum, 409, Protokoll, Arbeitsplatz mit Betriebsmitteln nicht löschbar, Mandantentrennung | `BetriebsmittelDatenbankTests` |
+| Feldrecht Anschaffungswert, Energiepreise und -kosten; Pflege der Preise nur mit `saetze.sehen` | `BetriebsmittelDatenbankTests` (Werker, Nur lesen, Kalkulator), `PaketBDatenbankTests` (generisch alle GET) |
+| Verträge `IBetriebsmittelAuskunft`, `IEnergieAuskunft` | `BetriebsmittelDatenbankTests` „Vertraege…“ |
+| Auswahllisten ohne Datenbank, 503, Rechte | `RessourcenHostTests`, `SicherheitHostTests` (Werker) |
+| CF01–CF03, OP4E, CR02 Energie: Bedienung, nur lesen | `e2e/betriebsmittel.spec.ts`, `router.test.ts`, `betriebsmittel.test.ts` |
+| Barrierefreiheit Hell/Dunkel, Aussehen | `e2e/a11y.spec.ts` (CF01, CF02, CF03, OP4E, CR02 Energie), `e2e/visual` (CR02, Launchpad) |
+
 ## Akzeptanzkriterien Arbeitsvorbereitung aus der Nutzung (OP4A ändern, CR01 gesperrte, SCAL je Bundesland, CM01)
 
 | Kriterium | Test |

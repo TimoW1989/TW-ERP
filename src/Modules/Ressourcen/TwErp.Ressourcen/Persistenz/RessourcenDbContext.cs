@@ -19,6 +19,10 @@ internal sealed class RessourcenDbContext(DbContextOptions<RessourcenDbContext> 
 
     public DbSet<KalendertagEintrag> Kalendertage => Set<KalendertagEintrag>();
 
+    public DbSet<BetriebsmittelEintrag> Betriebsmittel => Set<BetriebsmittelEintrag>();
+
+    public DbSet<EnergiepreisEintrag> Energiepreise => Set<EnergiepreisEintrag>();
+
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<ArbeitsplatzgruppeEintrag>(g =>
@@ -66,6 +70,12 @@ internal sealed class RessourcenDbContext(DbContextOptions<RessourcenDbContext> 
             a.Property(x => x.NebenzeitJeSchnittS).HasPrecision(4, 1);
             a.Property(x => x.Kalibrierfaktor).HasPrecision(4, 2);
             a.Property(x => x.Version).IsConcurrencyToken();
+            a.OwnsMany(x => x.Energiebedarf, d =>
+            {
+                d.ToJson("energiebedarf");
+                d.Property(x => x.Energieart).HasMaxLength(20);
+                d.Property(x => x.Einheit).HasMaxLength(8);
+            });
             // Gruppen und Schichtmodelle, die noch verwendet werden, lassen sich nicht löschen.
             a.HasOne<ArbeitsplatzgruppeEintrag>().WithMany().HasForeignKey(x => x.GruppeId).OnDelete(DeleteBehavior.Restrict);
             a.HasOne<SchichtmodellEintrag>().WithMany().HasForeignKey(x => x.SchichtmodellId).OnDelete(DeleteBehavior.Restrict);
@@ -79,6 +89,40 @@ internal sealed class RessourcenDbContext(DbContextOptions<RessourcenDbContext> 
             k.Property(x => x.Bezeichnung).HasMaxLength(100).IsRequired();
             k.Property(x => x.Art).HasMaxLength(20).IsRequired();
             k.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<BetriebsmittelEintrag>(b =>
+        {
+            b.ToTable("betriebsmittel");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.MandantNummer, x.Nummer }).IsUnique();
+            b.HasIndex(x => new { x.MandantNummer, x.ArbeitsplatzNummer });
+            b.Property(x => x.Nummer).HasMaxLength(Domain.Betriebsmittelregeln.NummerMaxLaenge).IsRequired();
+            b.Property(x => x.Bezeichnung).HasMaxLength(Domain.Betriebsmittelregeln.BezeichnungMaxLaenge).IsRequired();
+            b.Property(x => x.Art).HasMaxLength(20).IsRequired();
+            b.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            b.Property(x => x.Eigentum).HasMaxLength(10).IsRequired();
+            b.Property(x => x.Kunde).HasMaxLength(Domain.Betriebsmittelregeln.KundeMaxLaenge);
+            b.Property(x => x.Kundenkennzeichnung).HasMaxLength(Domain.Betriebsmittelregeln.KennzeichnungMaxLaenge);
+            b.Property(x => x.ArbeitsplatzNummer).HasMaxLength(Domain.ArbeitsplatzRegeln.NummerMaxLaenge);
+            b.Property(x => x.Standort).HasMaxLength(Domain.Betriebsmittelregeln.StandortMaxLaenge);
+            b.Property(x => x.StandmengeWert).HasPrecision(14, 3);
+            b.Property(x => x.StandmengeEinheit).HasMaxLength(8);
+            b.Property(x => x.AnschaffungswertEuro).HasPrecision(10, 2);
+            b.Property(x => x.Bemerkung).HasMaxLength(Domain.Betriebsmittelregeln.BemerkungMaxLaenge);
+            b.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<EnergiepreisEintrag>(e =>
+        {
+            e.ToTable("energiepreis");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.MandantNummer, x.Energieart, x.GueltigAb }).IsUnique();
+            e.Property(x => x.Energieart).HasMaxLength(20).IsRequired();
+            e.Property(x => x.EnergiepreisEuro).HasPrecision(12, 6);
+            e.Property(x => x.Preismenge).HasPrecision(12, 3);
+            e.Property(x => x.Preiseinheit).HasMaxLength(8).IsRequired();
+            e.Property(x => x.Version).IsConcurrencyToken();
         });
     }
 }

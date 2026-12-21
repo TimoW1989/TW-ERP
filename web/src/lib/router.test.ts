@@ -245,3 +245,41 @@ describe('Chargen (MSC1–MSC3, MB56)', () => {
     expect(tcodeFuer({ page: 'verwendung', nummer: '1' })).toBe('MB56')
   })
 })
+
+describe('Betriebsmittel (CF01–CF03) und Energiepreise (OP4E)', () => {
+  it.each([
+    ['CF01', { page: 'betriebsmittel-anlegen' }],
+    ['/nCF01 BM-00003', { page: 'betriebsmittel-anlegen', vorlage: 'BM-00003' }],
+    ['CF02', { page: 'betriebsmittelliste' }],
+    ['cf02 BM-00006', { page: 'betriebsmittel', nummer: 'BM-00006' }],
+    ['/nCF03', { page: 'betriebsmittelliste', nurAnzeigen: true }],
+    ['CF03 BM-00006', { page: 'betriebsmittel', nummer: 'BM-00006', nurAnzeigen: true }],
+    ['/nOP4E', { page: 'energiepreise' }],
+  ])('%s', (code, route) => {
+    expect(routeForTcode(code)).toEqual(route)
+  })
+
+  it.each([
+    { page: 'betriebsmittelliste' },
+    { page: 'betriebsmittelliste', nurAnzeigen: true },
+    { page: 'betriebsmittel', nummer: 'BM-00006' },
+    { page: 'betriebsmittel', nummer: 'BM-00006', nurAnzeigen: true },
+    { page: 'betriebsmittel-anlegen' },
+    { page: 'betriebsmittel-anlegen', vorlage: 'BM-00001' },
+    { page: 'energiepreise' },
+  ] as const)('hrefFor und parseHash: $page', (route) => {
+    expect(parseHash(hrefFor(route))).toEqual(route)
+  })
+
+  it('Rechte und Transaktionscodes je Seite', () => {
+    expect(berechtigungFuer({ page: 'betriebsmittel', nummer: '1', nurAnzeigen: true })).toBe('ressourcen.betriebsmittel.sehen')
+    expect(berechtigungFuer({ page: 'betriebsmittelliste' })).toBe('ressourcen.betriebsmittel.sehen')
+    expect(berechtigungFuer({ page: 'betriebsmittel-anlegen' })).toBe('ressourcen.betriebsmittel.anlegen')
+    expect(berechtigungFuer({ page: 'energiepreise' })).toBe('ressourcen.stammdaten.sehen')
+    expect(tcodeFuer({ page: 'betriebsmittel', nummer: '1' })).toBe('CF02')
+    expect(tcodeFuer({ page: 'betriebsmittelliste', nurAnzeigen: true })).toBe('CF03')
+    expect(tcodeFuer({ page: 'betriebsmittel-anlegen', vorlage: '1' })).toBe('CF01')
+    expect(tcodeFuer({ page: 'energiepreise' })).toBe('OP4E')
+    expect(parseHash('#/t/CF03/BM-00006')).toEqual({ page: 'betriebsmittel', nummer: 'BM-00006', nurAnzeigen: true })
+  })
+})

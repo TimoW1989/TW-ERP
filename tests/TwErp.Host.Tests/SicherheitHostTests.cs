@@ -176,13 +176,13 @@ public sealed partial class SicherheitHostTests(OhneDatenbankFactory factory) : 
     }
 
     [Fact]
-    public async Task Werker_sieht_nur_Kapazitaet_Kalender_und_Material()
+    public async Task Werker_sieht_nur_Kapazitaet_Kalender_Betriebsmittel_und_Material()
     {
         using var client = factory.Als(Systemrollen.Werker);
 
         using var ich = await client.GetAsync(new Uri("/api/system/ich", UriKind.Relative));
         using var dokument = JsonDocument.Parse(await ich.Content.ReadAsStringAsync());
-        Assert.Equal(["material.artikel.sehen", "material.charge.sehen", "material.rezyklat.pruefen", "material.werkstoff.sehen", "material.zeugnis.sehen", "ressourcen.arbeitsplatz.sehen", "ressourcen.kalender.sehen"],
+        Assert.Equal(["material.artikel.sehen", "material.charge.sehen", "material.rezyklat.pruefen", "material.werkstoff.sehen", "material.zeugnis.sehen", "ressourcen.arbeitsplatz.sehen", "ressourcen.betriebsmittel.sehen", "ressourcen.kalender.sehen"],
             dokument.RootElement.GetProperty("berechtigungen").EnumerateArray().Select(b => b.GetString()));
 
         foreach (var (pfad, status) in new[]
@@ -192,6 +192,8 @@ public sealed partial class SicherheitHostTests(OhneDatenbankFactory factory) : 
             ("/api/ressourcen/kalender", HttpStatusCode.ServiceUnavailable),
             ("/api/ressourcen/arbeitsplaetze", HttpStatusCode.ServiceUnavailable),
             ("/api/ressourcen/schichtmodelle", HttpStatusCode.Forbidden),
+            ("/api/ressourcen/betriebsmittel/stamm", HttpStatusCode.OK),
+            ("/api/ressourcen/energiepreise", HttpStatusCode.Forbidden),
             ("/api/kalkulation/beispiel", HttpStatusCode.Forbidden),
             ("/api/kalkulation/detail/stamm", HttpStatusCode.Forbidden),
             ("/api/system/benutzer", HttpStatusCode.Forbidden),

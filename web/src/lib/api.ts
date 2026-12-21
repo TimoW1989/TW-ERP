@@ -1,6 +1,8 @@
 // API-Client für den .NET-Host. Fehler kommen als ProblemDetails (RFC 9457); detail wird zur Meldung.
 // Schreibende Anfragen tragen den CSRF-Kopf X-TW-Anfrage; 401 außerhalb der Anmeldung meldet „abgemeldet“.
 
+import type { Energiebedarf } from './betriebsmittel'
+
 export interface Modul { id: string; name: string; version: string; dependsOn: string[] }
 /** Anonym: Produkt, Version, Anmeldeart (normal | gast ohne Datenbank in Development | gesperrt) und ob die Einrichtung fehlt. */
 export interface SystemInfo {
@@ -161,6 +163,8 @@ export interface ArbeitsplatzEingabe {
   werkstueckwechselS?: number | null
   nebenzeitJeSchnittS?: number | null
   kalibrierfaktor?: number | null
+  /** Energiebedarf je Energieart (W oder kW); fehlt das Feld, bleibt der gespeicherte Bedarf unverändert. */
+  energiebedarf?: Energiebedarf[] | null
   version: number
 }
 export interface Arbeitsplatz extends Omit<ArbeitsplatzEingabe, 'kostenstelle' | 'maschinenstundensatzEuro' | 'lohnstundensatzEuro'> {

@@ -1,3 +1,4 @@
+using TwErp.Kernel.Mengen;
 using TwErp.Ressourcen.Domain;
 using TwErp.Ressourcen.Contracts;
 
@@ -51,6 +52,47 @@ public static class Demostamm
         new("3301", "Entgraten", "NAC", "3300", 18m, 40m, 1, 90m, EinSchicht),
         new("4101", "Schweißplatz MAG", "SWE", "4100", 30m, 42m, 2, 75m, EinSchicht),
     ];
+
+    /// <summary>Energiebedarf (Anschluss / Betrieb / Bereitschaft) der Demo-Arbeitsplätze; 4101 in W, sonst kW.</summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<Energiebedarf>> Energie { get; } = new Dictionary<string, IReadOnlyList<Energiebedarf>>
+    {
+        ["2101"] = [Kw(Energieart.Strom, 28m, 9m, 2.5m), Kw(Energieart.Druckluft, 1.5m, 0.8m, 0.2m)],
+        ["2201"] = [Kw(Energieart.Strom, 40m, 14m, 3m), Kw(Energieart.Druckluft, 2m, 1.2m, 0.3m)],
+        ["3101"] = [Kw(Energieart.Strom, 40m, 24m, 6m)],
+        ["3201"] = [Kw(Energieart.Strom, 22m, 8m, 1.5m)],
+        ["3301"] = [Kw(Energieart.Strom, 7.5m, 4m, 0.5m), Kw(Energieart.Druckluft, 3m, 2m, null)],
+        ["4101"] = [new(Energieart.Strom, new Menge(18_000m, "W"), new Menge(6_000m, "W"), new Menge(300m, "W"))],
+    };
+
+    /// <summary>Energiepreise je kWh: Strom 0,24 € ab 2026 und 0,26 € ab 2027, Gas 0,085 €, Druckluft 0,31 € (Erzeugung samt Verlusten).</summary>
+    public static IReadOnlyList<Energiepreisstand> Energiepreise { get; } =
+    [
+        new(Energieart.Strom, new DateOnly(2026, 1, 1), new Preis(0.24m, 1m, "KWH")),
+        new(Energieart.Strom, new DateOnly(2027, 1, 1), new Preis(0.26m, 1m, "KWH")),
+        new(Energieart.Gas, new DateOnly(2026, 1, 1), new Preis(0.085m, 1m, "KWH")),
+        new(Energieart.Druckluft, new DateOnly(2026, 1, 1), new Preis(0.31m, 1m, "KWH")),
+    ];
+
+    /// <summary>Betriebsmittel der Demo; <c>FristTage</c> relativ zum Tag des Anlegens (Kundenform bald fällig, Messschieber überfällig).</summary>
+    public sealed record Mittel(string Bezeichnung, Betriebsmittelart Art, string? Arbeitsplatz, string? Standort, int? FristTage = null, Menge? Standmenge = null,
+        decimal? Anschaffungswert = null, string? Kunde = null, string? Kundenkennzeichnung = null, string? Bemerkung = null);
+
+    public static IReadOnlyList<Mittel> Betriebsmittel { get; } =
+    [
+        new("Oberwerkzeug 88° R0,8 L=835", Betriebsmittelart.Werkzeug, "3201", "Werkzeugschrank Kantpresse", Anschaffungswert: 1_450m),
+        new("Matrize V12 88° L=835", Betriebsmittelart.Werkzeug, "3201", "Werkzeugschrank Kantpresse", Anschaffungswert: 980m),
+        new("Schneiddüse 1,5 mm", Betriebsmittelart.Werkzeug, "3101", "Düsenwechsler", Standmenge: new Menge(120m, "H"), Anschaffungswert: 85m),
+        new("Schweißvorrichtung Rahmen 600 × 400", Betriebsmittelart.Vorrichtung, "4101", "Halle 2, Platz 4", FristTage: 150, Anschaffungswert: 3_200m, Bemerkung: "Jährliche Sichtprüfung der Spanner."),
+        new("Spannvorrichtung Flansch Ø 120", Betriebsmittelart.Vorrichtung, "2201", "Vorrichtungslager", Anschaffungswert: 1_800m),
+        new("Spritzgießform Deckel 2-fach", Betriebsmittelart.Form, null, "Formenlager Regal 3", FristTage: 20, Standmenge: new Menge(250_000m, "STK"),
+            Kunde: "Demokunde 10001", Kundenkennzeichnung: "WZ-4711", Bemerkung: "Beistellung des Kunden; Wartung nach Vorgabe des Kunden."),
+        new("Messschieber 0–150 mm digital", Betriebsmittelart.Pruefmittel, null, "Messraum", FristTage: -10, Anschaffungswert: 120m),
+        new("Bügelmessschraube 25–50 mm", Betriebsmittelart.Pruefmittel, null, "Messraum", FristTage: 200, Anschaffungswert: 160m),
+        new("Transportgestell Zuschnitte", Betriebsmittelart.Sonstiges, null, "Halle 1"),
+    ];
+
+    private static Energiebedarf Kw(Energieart art, decimal anschluss, decimal betrieb, decimal? bereitschaft) =>
+        new(art, new Menge(anschluss, "KW"), new Menge(betrieb, "KW"), bereitschaft is { } r ? new Menge(r, "KW") : null);
 
     private static IEnumerable<DayOfWeek> Werktage() =>
         [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday];

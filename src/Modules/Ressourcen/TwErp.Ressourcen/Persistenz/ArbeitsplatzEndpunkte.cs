@@ -109,6 +109,8 @@ internal static class ArbeitsplatzEndpunkte
         {
             verwendet.AddRange(await verwendung.VerwendungAsync(a.Nummer, ct));
         }
+        // Im eigenen Modul: zugeordnete Betriebsmittel (Zuordnung lösen oder sperren statt löschen).
+        verwendet.AddRange(await db.Betriebsmittel.Where(b => b.ArbeitsplatzNummer == a.Nummer).OrderBy(b => b.Nummer).Select(b => "Betriebsmittel " + b.Nummer).ToListAsync(ct));
         if (verwendet.Count > 0)
         {
             return Antworten.InVerwendung(Was, $"Arbeitsplatz {a.Nummer} wird noch verwendet ({string.Join(", ", verwendet.Take(10))}{(verwendet.Count > 10 ? " …" : "")}); sperren statt löschen.");
@@ -171,6 +173,11 @@ internal static class ArbeitsplatzEndpunkte
         a.WerkstueckwechselS = e.WerkstueckwechselS;
         a.NebenzeitJeSchnittS = e.NebenzeitJeSchnittS;
         a.Kalibrierfaktor = e.Kalibrierfaktor;
+        // Ohne Feld (ältere Aufrufer) bleibt der Energiebedarf stehen; eine leere Liste löscht ihn.
+        if (e.Energiebedarf is { } bedarf)
+        {
+            a.Energiebedarf = Energierechnung.ZuDaten(bedarf);
+        }
         a.GeaendertAm = jetzt;
     }
 
@@ -179,6 +186,10 @@ internal static class ArbeitsplatzEndpunkte
     {
         var fehler = ArbeitsplatzRegeln.Pruefe(new Arbeitsplatzwerte(e.Nummer, e.Bezeichnung, e.Kostenstelle?.Trim(), e.MaschinenstundensatzEuro, e.LohnstundensatzEuro, e.Plaetze, e.NutzungsgradProzent, e.DrehzahlMax, e.AntriebsleistungKw, e.WerkzeugwechselS,
             e.VerteilzeitProzent, e.GrundruestzeitMin, e.RuestzeitJeWerkzeugMin, e.WerkstueckwechselS, e.NebenzeitJeSchnittS, e.Kalibrierfaktor));
+        foreach (var (feld, meldung) in Energierechnung.Pruefe(e.Energiebedarf))
+        {
+            fehler[feld] = meldung;
+        }
 
         if (vorhanden is not null && e.Nummer != vorhanden.Nummer)
         {
@@ -227,7 +238,8 @@ internal static class ArbeitsplatzEndpunkte
                 a.MaschinenstundensatzEuro, a.LohnstundensatzEuro, a.MaschinenstundensatzEuro + a.LohnstundensatzEuro,
                 a.Plaetze, a.NutzungsgradProzent, a.SchichtmodellId, s.Name, woche, a.Gesperrt, a.Version, a.GeaendertAm,
                 a.DrehzahlMax, a.AntriebsleistungKw, a.WerkzeugwechselS,
-                a.VerteilzeitProzent, a.GrundruestzeitMin, a.RuestzeitJeWerkzeugMin, a.WerkstueckwechselS, a.NebenzeitJeSchnittS, a.Kalibrierfaktor);
+                a.VerteilzeitProzent, a.GrundruestzeitMin, a.RuestzeitJeWerkzeugMin, a.WerkstueckwechselS, a.NebenzeitJeSchnittS, a.Kalibrierfaktor,
+                [.. a.Energiebedarf.Select(Energierechnung.ZuAngabe)]);
         }
     }
 }

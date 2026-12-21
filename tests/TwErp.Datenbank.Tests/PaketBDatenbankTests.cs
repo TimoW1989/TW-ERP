@@ -49,6 +49,9 @@ public sealed class PaketBDatenbankTests(DatenbankFixture db) : IClassFixture<Da
     public async Task Ohne_Feldberechtigung_steht_kein_sensibles_Feld_in_einer_GET_Antwort()
     {
         var (kalkulation, arbeitsgang, arbeitsplatz, modell) = await DemoIdsAsync();
+        using var admin = db.Client();
+        var mittel = (await admin.GetFromJsonAsync<JsonArray>(U("/api/ressourcen/betriebsmittel")))![0]!["id"]!.GetValue<Guid>();
+        var preis = (await admin.GetFromJsonAsync<JsonArray>(U("/api/ressourcen/energiepreise")))![0]!["id"]!.GetValue<Guid>();
         var katalog = db.Factory.Services.GetRequiredService<Berechtigungskatalog>();
         var routen = db.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => e.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods.Contains("GET") == true)
@@ -65,6 +68,8 @@ public sealed class PaketBDatenbankTests(DatenbankFixture db) : IClassFixture<Da
                 foreach (var route in routen.Where(r => r.StartsWith($"/api/{feld.Modul}", StringComparison.Ordinal)))
                 {
                     var pfad = route
+                        .Replace("/betriebsmittel/{id:guid}", $"/betriebsmittel/{mittel}", StringComparison.Ordinal)
+                        .Replace("/energiepreise/{id:guid}", $"/energiepreise/{preis}", StringComparison.Ordinal)
                         .Replace("/arbeitsplaetze/{id:guid}", $"/arbeitsplaetze/{arbeitsplatz}", StringComparison.Ordinal)
                         .Replace("/schichtmodelle/{id:guid}", $"/schichtmodelle/{modell}", StringComparison.Ordinal)
                         .Replace("{id:guid}", kalkulation.ToString(), StringComparison.Ordinal)

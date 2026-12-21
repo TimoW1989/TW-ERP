@@ -71,6 +71,28 @@ public sealed class RessourcenHostTests(OhneDatenbankFactory factory) : IClassFi
         Assert.Contains(laender, l => l.GetProperty("kuerzel").GetString() == "BY" && l.GetProperty("name").GetString() == "Bayern");
     }
 
+    [Fact]
+    public async Task Betriebsmittel_Auswahllisten_ohne_Datenbank()
+    {
+        using var antwort = await _client.GetAsync(U("/api/ressourcen/betriebsmittel/stamm"));
+        Assert.Equal(HttpStatusCode.OK, antwort.StatusCode);
+        var stamm = await Json(antwort);
+
+        Assert.Equal(["Werkzeug", "Vorrichtung", "Form", "Prüfmittel", "Sonstiges"], stamm.GetProperty("arten").EnumerateArray().Select(a => a.GetProperty("text").GetString()));
+        Assert.Contains(stamm.GetProperty("eigentum").EnumerateArray(), e => e.GetProperty("text").GetString() == "Kundeneigentum");
+        Assert.Contains(stamm.GetProperty("standmengeneinheiten").EnumerateArray(), e => e.GetProperty("kennung").GetString() == "STK");
+        Assert.DoesNotContain(stamm.GetProperty("standmengeneinheiten").EnumerateArray(), e => e.GetProperty("kennung").GetString() == "KW");
+        Assert.Equal(30, stamm.GetProperty("vorlaufTage").GetInt32());
+    }
+
+    [Fact]
+    public async Task Vertrieb_darf_Betriebsmittel_nicht_sehen()
+    {
+        using var vertrieb = factory.Als(Systemrollen.Vertrieb);
+        using var antwort = await vertrieb.GetAsync(U("/api/ressourcen/betriebsmittel/stamm"));
+        Assert.Equal(HttpStatusCode.Forbidden, antwort.StatusCode);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("?jahr=1500")]
@@ -90,6 +112,12 @@ public sealed class RessourcenHostTests(OhneDatenbankFactory factory) : IClassFi
     [InlineData("POST", "/api/ressourcen/arbeitsplaetze")]
     [InlineData("POST", "/api/ressourcen/kalender/feiertage?jahr=2027")]
     [InlineData("GET", "/api/ressourcen/kapazitaet/uebersicht")]
+    [InlineData("GET", "/api/ressourcen/betriebsmittel")]
+    [InlineData("GET", "/api/ressourcen/betriebsmittel/vorschlag")]
+    [InlineData("POST", "/api/ressourcen/betriebsmittel")]
+    [InlineData("GET", "/api/ressourcen/energiepreise")]
+    [InlineData("POST", "/api/ressourcen/energiepreise")]
+    [InlineData("GET", "/api/ressourcen/arbeitsplaetze/0193f000-0000-7000-8000-000000000001/energie")]
     public async Task Gespeicherte_Daten_ohne_Datenbank_liefern_503_mit_ProblemDetails(string methode, string pfad)
     {
         using var anfrage = new HttpRequestMessage(new HttpMethod(methode), U(pfad));

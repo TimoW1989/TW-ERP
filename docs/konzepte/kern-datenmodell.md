@@ -9,6 +9,11 @@ bestehende Tabelle mehr umbauen müssen. Wo „prüfen“ steht, zuerst mit eine
 > Vertrag `TwErp.Ressourcen.Contracts`); Paket B2 (Betriebsmittel, Energie) kommt dorthin. Die Plantafel wird ein
 > eigenes Modul `plantafel` (Zielmodell), die Kapazitätswirkung der Betriebsmittel entsteht also dort über
 > `IBetriebsmittelAuskunft`, nicht im selben Modul. Namen unten sind entsprechend nachgezogen.
+>
+> **Stand B2 (21.12.2026):** umgesetzt mit Abweichungen, siehe Backlog 2b und „Annahmen“: Energiepreise in eigener
+> Transaktion OP4E statt in OP4A, Preis als Kernel-`Preis` (`energiepreis_euro` je Preismenge kWh/Wh), Dimension
+> `Leistung` im Kern; Energiebedarf als jsonb am Arbeitsplatz; ein Arbeitsplatz je Betriebsmittel statt „passt auf“,
+> noch ohne Zählerjournal; die Energie fließt noch nicht in den Stundensatz der Kalkulation.
 
 ## 1 Entscheidungen
 

@@ -61,9 +61,11 @@ A = Administrator, K = Kalkulator, AV = Arbeitsvorbereitung, V = Vertrieb, W = W
 | `kalkulation.vorlagen.sehen` / `.aendern` | Bausteinbibliothek lesen / anlegen, löschen | x | x | x / – |  |  | x / – |
 | `ressourcen.arbeitsplatz.sehen` | Liste, Lesen, Kapazität (AmTerminal) | x | x | x |  | x | x |
 | `ressourcen.arbeitsplatz.anlegen` / `.aendern` / `.loeschen` | POST / PUT / DELETE | x |  | x |  |  |  |
-| `ressourcen.saetze.sehen` (Feld) | Maschinen-, Lohn-, Gesamtstundensatz, Kostenstelle | x | x | x |  |  |  |
-| `ressourcen.stammdaten.sehen` / `.aendern` | Gruppen, Schichtmodelle | x | x / – | x |  |  | x / – |
+| `ressourcen.saetze.sehen` (Feld) | Maschinen-, Lohn-, Gesamtstundensatz, Kostenstelle, Energiepreise und Energiekosten, Anschaffungswert der Betriebsmittel | x | x | x |  |  |  |
+| `ressourcen.stammdaten.sehen` / `.aendern` | Gruppen, Schichtmodelle, Energiepreise (pflegen nur zusammen mit `saetze.sehen`) | x | x / – | x |  |  | x / – |
 | `ressourcen.kalender.sehen` / `.aendern` | Betriebskalender, Feiertagsvorschlag (sehen: AmTerminal) | x | x / – | x |  | x / – | x / – |
+| `ressourcen.betriebsmittel.sehen` | Betriebsmittel CF02/CF03, Liste, Änderungen (AmTerminal) | x | x | x |  | x | x |
+| `ressourcen.betriebsmittel.anlegen` / `.aendern` / `.loeschen` | CF01, PUT, DELETE | x |  | x |  |  |  |
 | `material.werkstoff.*`, `material.artikel.*` (`sehen`: AmTerminal) | Werkstoffe, Artikel, Umrechnung, Proberechner (Kern-Datenmodell Paket A) | x | x | x | sehen |  sehen | sehen |
 | `material.index.freigeben` | Zeichnungsindex freigeben, als aktuell setzen, sperren (Anlegen/Löschen „in Arbeit“: `material.artikel.aendern`) | x | | x | | | |
 | `material.charge.sehen` / `.anlegen` / `.aendern` / `.loeschen` (`sehen`: AmTerminal) | Chargen, Rezyklatanteil, Verwendungsnachweis / anlegen / ändern, sperren / löschen ohne Kinder (Paket B1) | x | sehen, anlegen | x | sehen | sehen | sehen |
