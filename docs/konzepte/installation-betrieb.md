@@ -59,7 +59,8 @@ Was je Umgebung getrennt ist:
 | Benutzer | eigene Ersteinrichtung (Einrichtungscode), eigene Passwörter | eigene Ersteinrichtung, Demobenutzer erlaubt |
 | Demomandant 900 | **nein** (`DemoBeimStart=false`) | **ja** |
 | Backups | eigener Ordner/Ziel, längere Aufbewahrung | eigener Ordner, kurze Aufbewahrung |
-| Kennung in der ShellBar | dezenter Chip „PROD“ (neutral/blau) | auffälliges Band „DEV · Version“ (Warnfarbe), Titel `[DEV] TW-ERP`, eigenes Favicon |
+| Kennung in der ShellBar | dezenter Chip „PROD“ (neutral/blau) | kleiner Hinweis „Entwicklung · Version …“ (Warnfarbe auf hellem Grund), Titel `[DEV] TW-ERP`, eigenes Favicon |
+| Umgebungswahl der Anmeldung | `Umgebung:Partner` → Dev | `Umgebung:Partner` → Prod; Link auf die Anmeldeseite der anderen Umgebung, keine Sitzung über die Grenze |
 
 Warum eigene Cookie-Namen: Browser trennen Cookies nach **Hostname, nicht nach Port**. `localhost:5100` und
 `localhost:5200` würden sich `twerp.sitzung` teilen. Deshalb verschiedene Hostnamen (`*.localhost` löst Chrome,
@@ -227,7 +228,7 @@ Wird es knapp: automatische Rücksicherung bei Migrationsfehler nach Paket 2, R�
 Abnahme:
 1. `twerp-betrieb einrichten --umgebung prod` und `--umgebung dev` (als Administrator) legen Cluster, Rolle,
    Dienste, Konfiguration an; zweiter Aufruf ändert nichts.
-2. Beide laufen gleichzeitig: `twerp.localhost:5100` zeigt „PROD“, `dev.twerp.localhost:5200` das DEV-Band;
+2. Beide laufen gleichzeitig: `twerp.localhost:5100` zeigt „PROD“, `dev.twerp.localhost:5200` den Dev-Hinweis in der Kopfleiste;
    Anmeldung in Dev meldet Prod nicht an; Dev hat Mandant 900, Prod nicht.
 3. Dev-Host mit Prod-Verbindung startet nicht (automatischer Test mit `DatenbankFixture`).
 4. Tag `v2026.12.1` erzeugt ein Prerelease mit beiden Paketen und `SHA256SUMS`.

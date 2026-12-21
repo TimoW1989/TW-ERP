@@ -1,4 +1,4 @@
-import { euro, expect, losgroesse, openKalkulation, openLaunchpad, tcodeFeld, test, verkaufspreis } from './fixtures'
+import { ANONYM, DEV_MIT_PARTNER, euro, expect, losgroesse, openAnmeldung, openKalkulation, openLaunchpad, tcodeFeld, test, verkaufspreis } from './fixtures'
 
 test.describe('Launchpad', () => {
   test('lädt mit Mandant und DEMO-Kennzeichen', async ({ page }) => {
@@ -119,10 +119,16 @@ test.describe('Kalkulation mit ungültiger Eingabe', () => {
 test.describe('Umgebungskennung', () => {
   const system = (umgebung: 'dev' | 'prod') => ({ produkt: 'TW-ERP', version: '2026.12.1', umgebung, umgebungName: umgebung.toUpperCase(), anmeldung: 'normal', einrichtungNoetig: false })
 
-  test('Dev zeigt Warnband, Titel [DEV] und eigenes Favicon', async ({ page }) => {
+  test('Dev zeigt einen kleinen Hinweis in der Kopfleiste, Titel [DEV] und eigenes Favicon', async ({ page }) => {
     await page.route('**/api/system', (r) => r.fulfill({ json: system('dev') }))
     await openLaunchpad(page)
-    await expect(page.getByRole('note').filter({ hasText: 'DEV · Version 2026.12.1' })).toBeVisible()
+    const hinweis = page.locator('.tw-shellbar').getByRole('note')
+    await expect(hinweis).toHaveText('Entwicklung · Version 2026.12.1')
+    await expect(hinweis).toBeVisible()
+    // Dezent: nicht höher als die Kopfleiste, kein Band über die ganze Breite.
+    const kasten = await hinweis.boundingBox()
+    expect(kasten!.width).toBeLessThan(400)
+    await expect(page.locator('.tw-umgebung-band')).toHaveCount(0)
     await expect(page).toHaveTitle('[DEV] TW-ERP')
     await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', /^data:image\/svg\+xml/)
     await expect(page.getByText('PROD', { exact: true })).toHaveCount(0)
@@ -133,7 +139,43 @@ test.describe('Umgebungskennung', () => {
     await openLaunchpad(page)
     await expect(page.locator('.tw-shell-umgebung')).toHaveText('PROD')
     await expect(page.locator('.tw-shell-umgebung')).toBeVisible()
-    await expect(page.locator('.tw-umgebung-band')).toHaveCount(0)
+    await expect(page.locator('.tw-shell-umgebung-dev')).toHaveCount(0)
     await expect(page).toHaveTitle('TW-ERP')
+  })
+})
+
+// Umgebungswahl der Anmeldeseite (Backlog 2f): /api/system vorgetäuscht, die Partnerumgebung als feste Seite.
+test.describe('Umgebungswahl bei der Anmeldung', () => {
+  test.use({ storageState: ANONYM, expectedConsoleErrors: [/status of 401/] })
+  const PARTNER = 'http://twerp.localhost:5100/'
+
+  test('Dev bietet Produktiv | Entwicklung, Entwicklung ist ausgewählt', async ({ page }) => {
+    await openAnmeldung(page, 'light', DEV_MIT_PARTNER)
+    const wahl = page.getByRole('navigation', { name: 'Umgebung' })
+    await expect(wahl.getByRole('listitem')).toHaveText(['Produktiv', 'Entwicklung'])
+    await expect(wahl.getByText('Entwicklung', { exact: true })).toHaveAttribute('aria-current', 'true')
+    const produktiv = wahl.getByRole('link', { name: 'Produktiv' })
+    await expect(produktiv).toHaveAttribute('href', PARTNER)
+    await expect(produktiv).toHaveAccessibleDescription(/andere[nr]? Umgebung/)
+    await expect(page.locator('.tw-shellbar').getByRole('note')).toHaveText('Entwicklung · Version 2026.12.1')
+  })
+
+  test('Wahl der anderen Umgebung öffnet deren Anmeldeseite, ohne Eingaben mitzunehmen', async ({ page }) => {
+    await page.route(`${PARTNER}**`, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="de"><title>Partner</title><h1>Prod</h1></html>' }))
+    await openAnmeldung(page, 'light', DEV_MIT_PARTNER)
+    await page.getByLabel('Anmeldename').fill('demo.admin')
+    await page.getByRole('textbox', { name: 'Passwort', exact: true }).fill('geheim-geheim')
+    // Tastatur: Fokus auf den Link, Enter folgt ihm.
+    await page.getByRole('link', { name: 'Produktiv' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(PARTNER)
+    await expect(page.getByRole('heading', { name: 'Prod' })).toBeVisible()
+  })
+
+  test('ohne Partnerumgebung gibt es keine Umgebungswahl', async ({ page }) => {
+    await openAnmeldung(page, 'light', { umgebung: 'prod', umgebungName: 'PROD', partner: null })
+    await expect(page.locator('.tw-shell-umgebung')).toHaveText('PROD')
+    await expect(page.getByRole('navigation', { name: 'Umgebung' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Entwicklung' })).toHaveCount(0)
   })
 })

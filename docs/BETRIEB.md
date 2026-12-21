@@ -8,7 +8,7 @@ Ausbaustufen (Linux-Server, HTTPS, Admin-Seite): [konzepte/installation-betrieb.
 | | **Dev** (Prüfumgebung) | **Prod** (echter Betrieb) |
 |---|---|---|
 | Adresse im Browser | `http://dev.twerp.localhost:5200` | `http://twerp.localhost:5100` |
-| Kennzeichen | gelbes Band „DEV · Version …“, Titel `[DEV] TW-ERP` | Chip „PROD“ in der Kopfleiste |
+| Kennzeichen | kleiner Hinweis „Entwicklung · Version …“ in der Kopfleiste, Titel `[DEV] TW-ERP`, eigenes Favicon | Chip „PROD“ in der Kopfleiste |
 | Daten | Demomandant 900 mit Demodaten und Demobenutzern, „Demodaten zurücksetzen“ möglich | **keine Demodaten** – nur Ihr eigener Mandant und Ihre Benutzer |
 | Datenbank | eigener PostgreSQL-Dienst `TwErp-dev-pg`, Port 5434 | eigener PostgreSQL-Dienst `TwErp-prod-pg`, Port 5433 |
 | TW-ERP-Dienst | `TwErp-dev` | `TwErp-prod` |
@@ -17,6 +17,12 @@ Ausbaustufen (Linux-Server, HTTPS, Admin-Seite): [konzepte/installation-betrieb.
 Beide laufen gleichzeitig und sind strikt getrennt: eigene Datenbank-Cluster, eigene Passwörter, eigene
 Anmeldecookies, eigene Benutzer. Ein Dev-Programm, das versehentlich auf die Prod-Datenbank zeigt, startet nicht
 (Umgebungsmarke in der Datenbank). Prod legt nie Demodaten an, auch nicht bei falscher Konfiguration.
+
+**Anmeldung mit Umschalter:** Sind beide Umgebungen eingerichtet, zeigt die Anmeldeseite oben „Produktiv |
+Entwicklung“; die aktuelle Umgebung ist markiert. Ein Klick (oder Tab und Enter) auf die andere öffnet deren
+Anmeldeseite – dort melden Sie sich mit den Benutzern **dieser** Umgebung an. Es wird nichts mitgenommen: keine
+Sitzung, kein Anmeldename, kein Passwort. Die Adresse der anderen Umgebung steht in `twerp.json` unter
+`Umgebung:Partner` (trägt `twerp-betrieb` ein; eine von Hand geänderte Adresse bleibt erhalten).
 
 Die Entwicklung (Claude, `dotnet run` auf Port 5080, Datenbank `twerp` auf 5432) bleibt davon unberührt.
 
@@ -63,6 +69,9 @@ ausführen“, UAC-Abfrage bestätigen). Datenbank-Passwörter erzeugt das Werkz
    ```
 
    Ein zweiter Aufruf ändert nichts („Nichts zu tun – alles war schon eingerichtet.“) und ist ungefährlich.
+   Sobald beide Umgebungen da sind, trägt `einrichten` in beiden Konfigurationen die jeweils andere als Partner ein
+   (Umschalter auf der Anmeldeseite) und startet Dev dafür neu. Prod wird von einem Dev-Ablauf nie neu gestartet:
+   wird Dev nach Prod eingerichtet, erscheint der Umschalter in Prod erst nach dessen nächstem Neustart oder Update.
 
 4. **Ersteinrichtung je Umgebung im Browser.** Der Einrichtungscode steht in
    `C:\TW-ERP\<umgebung>\daten\einrichtung.txt` (nur für Administratoren lesbar):
@@ -90,7 +99,7 @@ Anmeldungen sicher.
    C:\TW-ERP\dev\aktuell\twerp-betrieb.exe aktualisieren --umgebung dev --version 2026.12.2
    ```
 
-2. In Dev prüfen (DEV-Band zeigt die neue Version), mit Demodaten ausprobieren.
+2. In Dev prüfen (Hinweis „Entwicklung · Version …“ in der Kopfleiste zeigt die neue Version), mit Demodaten ausprobieren.
 3. Dann Prod:
 
    ```powershell
@@ -99,6 +108,15 @@ Anmeldungen sicher.
 
    Ist die Version in Dev nicht (erfolgreich) gelaufen, lehnt Prod ab. Übergehen nur im Notfall mit `--ohne-dev`
    (wird im Log vermerkt).
+
+`aktualisieren` ergänzt eine fehlende Partnerangabe (Umschalter auf der Anmeldeseite) gleich mit. **Bestehende
+Installation bis 2026.12.2:** Das Update läuft noch mit dem alten Werkzeug, das den Umschalter nicht kennt. Nach dem
+Update beider Umgebungen deshalb einmal das neue Werkzeug aufrufen – es trägt den Partner in beide Konfigurationen
+ein und startet beide Dienste neu:
+
+```powershell
+C:\TW-ERP\prod\aktuell\twerp-betrieb.exe einrichten --umgebung prod
+```
 
 Ohne GitHub-CLI: `--quelle <Ordner>` mit Paket `TW-ERP-<v>-win-x64.zip` und `SHA256SUMS` darin.
 

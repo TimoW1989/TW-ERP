@@ -162,6 +162,11 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    strikte Trennung bleibt (eigene Prozesse, Datenbanken, Cookies). Dev-Kennzeichnung dezenter: kleiner Hinweis
    „Entwicklung · Version …“ in der Kopfleiste statt Band; Titel `[DEV]` und eigenes Favicon bleiben. Optional
    gemeinsame Startadresse. Danach Release.
+   *Stand 21.12.2026 (nicht committet):* gebaut. `Umgebung:Partner:Adresse`/`:Name` → `partner` in `/api/system`;
+   Anmeldeseite mit Umgebungswahl (Link auf die Partneranmeldung, aktuelle Umgebung `aria-current`); Dev-Hinweis in
+   der ShellBar (`warning` auf `warning-soft`); `twerp-betrieb einrichten`/`aktualisieren` tragen den Partner nach.
+   Nebenbei: Tastenhinweis im Knopf (`.tw-btn-key`) mit geladenem Mono-Schnitt 400 statt Kunstfett. Offen:
+   gemeinsame Startadresse (optional), Release.
 
 2e. **Reihenfolge danach (Zielmodell):** Kalkulation 3–6 → `partner` (Kunden/Lieferanten mit Rollen,
    Rezyklat-Sperre anbinden, Kundeneigentum) → `preise` (Standard-/Kundenmaterialpreise, Preisblätter,
@@ -242,6 +247,17 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   und Suchhilfe (F4) wie in den übrigen Stammdaten nachziehen.
 
 ## Annahmen
+
+- Umgebungswahl (2f, 21.12.): Statt UI5 SegmentedButton zwei Segmente als Liste in einer `nav` „Umgebung“: die
+  aktuelle Umgebung als markierter Text (`aria-current`), die andere als gewöhnlicher Link – eine Wahl ist ein
+  Seitenwechsel, Tastatur und Screenreader verhalten sich wie bei jedem Link. Der Link führt auf die Startadresse der
+  anderen Umgebung (deren Anmeldeseite) ohne Abfrage oder Anker, nichts wird mitgegeben. Eine ungültige
+  `Umgebung:Partner:Adresse` verhindert den Start (wie eine unbekannte Kennung). `twerp-betrieb` überschreibt eine
+  vorhandene Partnerangabe nie (Server mit HTTPS-Adressen von Hand). Der Host liest die Angabe nur beim Start: Dev
+  wird nach dem Nachtragen neu gestartet, Prod aus einem Dev-Ablauf nie (Hinweis; Prod übernimmt beim nächsten
+  Neustart bzw. Update). Bestehende Installationen bis 2026.12.2: das alte Werkzeug kennt den Partner nicht, also
+  nach dem Update einmal das neue `einrichten --umgebung prod` (siehe BETRIEB.md). Mit eigenem Umgebungsnamen zeigt
+  der Dev-Hinweis diesen statt „Entwicklung“.
 
 - Betriebsmittel und Energie (Paket B2, 21.12.): Leistung ist eine eigene Dimension im Kern (W, kW; Produkt mit der Zeit
   über `Leistungsrechnung.Energie`, F7), sonst stünde die Einheitenrechnung im Modul. Der Arbeitsplatz eines

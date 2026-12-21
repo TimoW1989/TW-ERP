@@ -134,7 +134,9 @@ Nicht `dotnet user-secrets list` ausführen (zeigt das Passwort). User Secrets g
 | `Datenbank:DemoBeimStart` | wie `MigrationBeimStart` | Demomandant 900 „Demo Lohnfertigung GmbH“ samt Beispielkalkulation anlegen (idempotent) |
 | `Datenbank:SchemaPraefix` | leer | Präfix vor jedem Schema, nur für Tests (`t_1a2b3c4d_kern`) |
 | `Umgebung:Kennung` | leer | `prod` \| `dev` für Installationen ([BETRIEB.md](BETRIEB.md)); leer = Entwicklung/Testversion. Bestimmt Cookie (`twerp-dev.sitzung`), Data-Protection-Name (`TW-ERP-dev`), Kennung in `/api/system` und ShellBar; Prod erzwingt `DemoBeimStart=false` |
-| `Umgebung:Name` | `PROD`/`DEV` | Anzeigename in Chip/Band |
+| `Umgebung:Name` | `PROD`/`DEV` | Anzeigename in Chip und Titel (Dev-Hinweis: „Entwicklung“ bzw. eigener Name) |
+| `Umgebung:Partner:Adresse` | leer | Startadresse der anderen Umgebung (z. B. `http://dev.twerp.localhost:5200`), nur http/https ohne Anmeldedaten, Abfrage, Anker; sonst startet der Host nicht. Kommt als `partner { kennung, name, adresse }` in `/api/system`; die Anmeldeseite zeigt damit „Produktiv \| Entwicklung“. Setzt `twerp-betrieb` |
+| `Umgebung:Partner:Name` | `DEV`/`PROD` | Anzeigename der Partnerumgebung |
 | `Ereignisse:Zusteller` | `true` | Hintergrunddienst stellt Ereignisse aus allen Ausgangsbüchern zu (Datenbanktests: `false`, sie rufen `Ereigniszusteller.ZustellenAsync` selbst) |
 | `Ereignisse:IntervallMillisekunden` | `2000` | Abstand der Durchläufe (mindestens 100) |
 | `Ereignisse:MaxVersuche` | `10` | danach Totliste (`ausgang.tot`); Abstand der Wiederholungen 2^Versuch s, höchstens 1 h |

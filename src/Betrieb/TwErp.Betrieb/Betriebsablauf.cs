@@ -118,6 +118,12 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
         {
             Neu($"Rolle {zugang.Benutzer} und Datenbank {zugang.Datenbank}");
         }
+        // Umgebungswahl der Anmeldung: sobald beide Umgebungen da sind, kennt jede die andere.
+        var partner = await PartnerAbgleichenAsync(ct);
+        foreach (var kennung in partner)
+        {
+            Neu($"Umgebungswahl in {layout.Konfig(kennung)}");
+        }
 
         var version = await w.Host.VersionAsync(eigenesRelease, ct);
         var release = layout.Release(version);
@@ -146,6 +152,11 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
         }
         await w.Rechte.ErlaubenAsync(layout.KonfigOrdner(p.Kennung), p.Dienstkonto, schreiben: false, ct);
         await w.Rechte.ErlaubenAsync(layout.Daten(p.Kennung), p.Dienstkonto, schreiben: true, ct);
+        if (partner.Contains(p.Kennung))
+        {
+            // Der Host liest die Konfiguration nur beim Start: ein laufender Dienst startet neu.
+            await w.Dienste.StoppenAsync(p.HostDienst, ct);
+        }
         await w.Dienste.StartenAsync(p.HostDienst, ct);
 
         var aktiv = Path.GetFileName(w.Verknuepfung.Ziel(layout.Aktuell(p.Kennung)))!;
@@ -157,6 +168,7 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
         {
             DevErfolgreich(aktiv);
         }
+        await PartnerUebernehmenAsync(p, partner, ct);
 
         Melde(aenderungen == 0 ? "Nichts zu tun – alles war schon eingerichtet." : $"{aenderungen} Änderungen.");
         Melde($"TW-ERP {p.Kennung.ToUpperInvariant()} {aktiv} läuft: {p.Adresse}");
@@ -207,6 +219,13 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
         var marke = new Updatemarke(version, alt, vorherAlt, sicherung, w.Zeit.GetUtcNow());
         await File.WriteAllTextAsync(layout.UpdateLaeuft(p.Kennung), JsonSerializer.Serialize(marke, Json), ct);
 
+        // Bestehende Installationen bekommen die Umgebungswahl mit dem nächsten Update (eigene Konfiguration vor dem Neustart).
+        var partner = await PartnerAbgleichenAsync(ct);
+        foreach (var kennung in partner)
+        {
+            Melde($"  Umgebungswahl ergänzt: {layout.Konfig(kennung)}");
+        }
+
         await w.Dienste.StoppenAsync(p.HostDienst, ct);
         var lauf = await w.Host.MigrierenAsync(release, layout.Konfig(p.Kennung), markeSetzen: false, ct);
         if (lauf.ExitCode != 0)
@@ -231,6 +250,7 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
         ErgebnisSchreiben(p, version, "erfolgreich", null);
         File.Delete(layout.UpdateLaeuft(p.Kennung));
         AlteReleasesLoeschen();
+        await PartnerUebernehmenAsync(p, partner, ct);
         Melde($"Fertig: {p.Kennung.ToUpperInvariant()} läuft mit {version} ({p.Adresse}).");
     }
 
@@ -491,6 +511,70 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
     {
         const string zeichen = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
         return RandomNumberGenerator.GetString(zeichen, 32);
+    }
+
+    /// <summary>
+    /// Trägt in die Konfiguration jeder Umgebung die andere als <c>Umgebung:Partner</c> ein (Umgebungswahl der
+    /// Anmeldeseite), sobald beide Konfigurationen existieren. Eine vorhandene Angabe bleibt unverändert, auch eine
+    /// von Hand angepasste (z. B. HTTPS-Adresse auf dem Server); wiederholte Aufrufe ändern nichts.
+    /// </summary>
+    /// <returns>Kennungen der Umgebungen, deren Konfiguration ergänzt wurde.</returns>
+    private async Task<List<string>> PartnerAbgleichenAsync(CancellationToken ct)
+    {
+        var geaendert = new List<string>();
+        foreach (var (kennung, andere) in new[] { ("prod", "dev"), ("dev", "prod") })
+        {
+            var datei = layout.Konfig(kennung);
+            if (!File.Exists(datei) || !File.Exists(layout.Konfig(andere)))
+            {
+                continue;
+            }
+            var konfig = JsonNode.Parse(await File.ReadAllTextAsync(datei, ct)) as JsonObject
+                ?? throw new BetriebsException($"Konfiguration {datei} ist kein JSON-Objekt.");
+            if (konfig["Umgebung"] is not JsonObject umgebung)
+            {
+                throw new BetriebsException($"Abschnitt Umgebung fehlt in {datei}.");
+            }
+            if (umgebung["Partner"]?["Adresse"] is not null)
+            {
+                continue;
+            }
+            umgebung["Partner"] = new JsonObject
+            {
+                ["Name"] = andere.ToUpperInvariant(),
+                ["Adresse"] = Umgebungsprofil.Fuer(andere).Adresse.AbsoluteUri,
+            };
+            await File.WriteAllTextAsync(datei, konfig.ToJsonString(Json), ct);
+            geaendert.Add(kennung);
+        }
+        return geaendert;
+    }
+
+    /// <summary>
+    /// Die andere Umgebung übernimmt eine ergänzte Partnerangabe erst nach einem Neustart: Dev startet sofort neu,
+    /// Prod wird aus einem Dev-Ablauf nie neu gestartet (nur Hinweis).
+    /// </summary>
+    private async Task PartnerUebernehmenAsync(Umgebungsprofil p, List<string> geaendert, CancellationToken ct)
+    {
+        foreach (var andere in geaendert.Where(k => k != p.Kennung))
+        {
+            var q = Umgebungsprofil.Fuer(andere);
+            if (await w.Dienste.ZustandAsync(q.HostDienst, ct) is not ("läuft" or "active"))
+            {
+                continue;
+            }
+            if (andere != "dev")
+            {
+                Melde($"  Hinweis: {q.HostDienst} zeigt die Umgebungswahl nach dem nächsten Neustart (z. B. beim nächsten Update).");
+                continue;
+            }
+            await w.Dienste.StoppenAsync(q.HostDienst, ct);
+            await w.Dienste.StartenAsync(q.HostDienst, ct);
+            var version = Path.GetFileName(w.Verknuepfung.Ziel(layout.Aktuell(andere)));
+            Melde(version is not null && await GesundAsync(q, version, ct)
+                ? $"  {q.HostDienst} neu gestartet (Umgebungswahl)."
+                : $"  Warnung: {q.HostDienst} antwortet nach dem Neustart nicht gesund – siehe Ereignisanzeige bzw. Log.");
+        }
     }
 
     private async Task KonfigSchreibenAsync(Umgebungsprofil p, Datenbankzugang z, CancellationToken ct)

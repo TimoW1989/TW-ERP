@@ -46,14 +46,22 @@ export async function openKalkulation(page: Page, theme: 'light' | 'dark' = 'lig
  * Anmeldeseite unabhängig vom Host-Zustand: /api/system (normal, eingerichtet) und /api/system/ich (401) vorgetäuscht,
  * damit sie auch im Gast-Modus ohne Datenbank und mit nicht eingerichteter Datenbank gleich aussieht.
  */
-export async function openAnmeldung(page: Page, theme: 'light' | 'dark' = 'light') {
+export async function openAnmeldung(page: Page, theme: 'light' | 'dark' = 'light', system: Record<string, unknown> = {}) {
   await page.addInitScript((t) => { if (!window.localStorage.getItem('tw-erp.theme')) window.localStorage.setItem('tw-erp.theme', t) }, theme)
-  await page.route('**/api/system', (r) => r.fulfill({ json: { produkt: 'TW-ERP', version: '0.1.0', anmeldung: 'normal', einrichtungNoetig: false } }))
+  await page.route('**/api/system', (r) => r.fulfill({ json: { produkt: 'TW-ERP', version: '0.1.0', anmeldung: 'normal', einrichtungNoetig: false, ...system } }))
   await page.route('**/api/system/ich', (r) => r.fulfill({ status: 401, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Nicht angemeldet', status: 401, detail: 'Bitte anmelden.' }) }))
   await page.goto('/#/')
   await expect(page.getByRole('heading', { name: 'Anmelden' })).toBeVisible()
 }
 export const ANONYM = { cookies: [], origins: [] }
+
+/** /api/system einer Dev-Installation mit eingetragener Prod-Partnerumgebung (Umgebungswahl der Anmeldung). */
+export const DEV_MIT_PARTNER = {
+  version: '2026.12.1',
+  umgebung: 'dev',
+  umgebungName: 'DEV',
+  partner: { kennung: 'prod', name: 'PROD', adresse: 'http://twerp.localhost:5100/' },
+}
 
 export const verkaufspreis = (page: Page) => page.getByRole('group', { name: 'Verkaufspreis je Stück' })
 export const losgroesse = (page: Page) => page.getByRole('textbox', { name: 'Losgröße' })

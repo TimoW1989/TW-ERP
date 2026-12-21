@@ -3,6 +3,7 @@ import { Field, fieldAria } from '../components/Field'
 import { MessageStrip } from '../components/MessageStrip'
 import { ApiError, type Ich, type SystemInfo } from '../lib/api'
 import { anmelden, einrichten } from '../lib/benutzer'
+import { umgebungswahl } from '../lib/umgebung'
 
 const MANDANT_HINWEIS = 'Leer lassen für Ihren Standardmandanten.'
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -21,12 +22,37 @@ export function AnmeldungPage({ system, onAngemeldet }: { system: SystemInfo | n
           {system ? <span className="tw-caption">TW-ERP {system.version}</span> : null}
         </header>
         <div className="tw-card-body">
+          <Umgebungswahl system={system} />
           {einrichtung
             ? <Einrichtung mitMandant={system?.ersterMandantNoetig ?? false} onFertig={onAngemeldet} onZurueck={() => setEinrichtung(false)} />
             : <Anmeldung system={system} onAngemeldet={onAngemeldet} onEinrichten={() => setEinrichtung(true)} />}
         </div>
       </section>
     </div>
+  )
+}
+
+/**
+ * Produktiv | Entwicklung (docs/konzepte/installation-betrieb.md 2): nur mit eingetragener Partnerumgebung. Die andere
+ * Umgebung ist ein gewöhnlicher Link auf ihre Anmeldeseite (Tastatur, Screenreader); Eingaben, Sitzung und Cookies
+ * bleiben in der jeweiligen Umgebung.
+ */
+function Umgebungswahl({ system }: { system: SystemInfo | null }) {
+  const optionen = umgebungswahl(system)
+  if (!optionen) return null
+  return (
+    <nav className="tw-umgebungswahl" aria-label="Umgebung">
+      <ul className="tw-umgebungswahl-liste">
+        {optionen.map((o) => (
+          <li key={o.kennung}>
+            {o.adresse
+              ? <a className="tw-umgebungswahl-option" href={o.adresse} aria-describedby="umgebungswahl-hinweis">{o.text}</a>
+              : <span className="tw-umgebungswahl-option" aria-current="true">{o.text}</span>}
+          </li>
+        ))}
+      </ul>
+      <p id="umgebungswahl-hinweis" className="tw-caption">Wechselt zur Anmeldung der anderen Umgebung – eigene Benutzer, Passwörter und Daten.</p>
+    </nav>
   )
 }
 

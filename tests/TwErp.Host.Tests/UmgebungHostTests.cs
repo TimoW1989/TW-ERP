@@ -19,8 +19,12 @@ namespace TwErp.Host.Tests;
 /// <summary>Umgebung Prod/Dev ohne Datenbank: /api/system, /health, Cookie- und Data-Protection-Namen, Befehlszeile.</summary>
 public sealed class UmgebungHostTests
 {
-    private static WebApplicationFactory<Program> Host(string? kennung) => new OhneDatenbankFactory().WithWebHostBuilder(b =>
-        b.ConfigureAppConfiguration((_, k) => k.AddInMemoryCollection(new Dictionary<string, string?> { ["Umgebung:Kennung"] = kennung })));
+    private static WebApplicationFactory<Program> Host(string? kennung, string? partner = null) => new OhneDatenbankFactory().WithWebHostBuilder(b =>
+        b.ConfigureAppConfiguration((_, k) => k.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Umgebung:Kennung"] = kennung,
+            ["Umgebung:Partner:Adresse"] = partner,
+        })));
 
     private static async Task<JsonElement> Json(HttpClient client, string pfad, HttpStatusCode erwartet = HttpStatusCode.OK)
     {
@@ -47,6 +51,63 @@ public sealed class UmgebungHostTests
         Assert.Equal(kennung, health.GetProperty("umgebung").GetString());
         Assert.Equal(cookie, factory.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(Anmeldeschemas.Cookie).Cookie.Name);
         Assert.Equal(anwendung, factory.Services.GetRequiredService<IOptions<DataProtectionOptions>>().Value.ApplicationDiscriminator);
+    }
+
+    [Theory]
+    [InlineData("prod", "http://dev.twerp.localhost:5200", "dev", "DEV", "http://dev.twerp.localhost:5200/")]
+    [InlineData("dev", "http://twerp.localhost:5100/", "prod", "PROD", "http://twerp.localhost:5100/")]
+    public async Task Api_system_liefert_die_Partnerumgebung_fuer_die_Umgebungswahl(string kennung, string adresse, string partner, string name, string erwartet)
+    {
+        using var factory = Host(kennung, adresse);
+        using var client = factory.CreateClient();
+
+        var system = await Json(client, "/api/system");
+
+        var p = system.GetProperty("partner");
+        Assert.Equal(partner, p.GetProperty("kennung").GetString());
+        Assert.Equal(name, p.GetProperty("name").GetString());
+        Assert.Equal(erwartet, p.GetProperty("adresse").GetString());
+    }
+
+    [Theory]
+    [InlineData("prod", null)]
+    [InlineData(null, "http://dev.twerp.localhost:5200")]
+    public async Task Ohne_Partneradresse_oder_ohne_Umgebung_gibt_es_keinen_Partner(string? kennung, string? adresse)
+    {
+        using var factory = Host(kennung, adresse);
+        using var client = factory.CreateClient();
+
+        var system = await Json(client, "/api/system");
+
+        Assert.Equal(JsonValueKind.Null, system.GetProperty("partner").ValueKind);
+    }
+
+    [Theory]
+    [InlineData("dev.twerp.localhost:5200")]
+    [InlineData("ftp://dev.twerp.localhost:5200")]
+    [InlineData("http://admin:geheim@dev.twerp.localhost:5200")]
+    [InlineData("http://dev.twerp.localhost:5200/?benutzer=demo")]
+    [InlineData("http://dev.twerp.localhost:5200/#/t/SU01")]
+    public void Ungueltige_Partneradresse_verhindert_den_Start(string adresse)
+    {
+        using var factory = Host("prod", adresse);
+
+        var fehler = Assert.ThrowsAny<InvalidOperationException>(() => factory.CreateClient().Dispose());
+
+        Assert.Contains("Umgebung:Partner:Adresse", fehler.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Partnername_ist_konfigurierbar()
+    {
+        var umgebung = UmgebungOptionen.Lesen(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Umgebung:Kennung"] = "dev",
+            ["Umgebung:Partner:Adresse"] = " https://erp.example.test ",
+            ["Umgebung:Partner:Name"] = "Betrieb",
+        }).Build());
+
+        Assert.Equal(new UmgebungPartner("prod", "Betrieb", new Uri("https://erp.example.test")), umgebung.Partner);
     }
 
     [Fact]

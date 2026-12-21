@@ -1,4 +1,4 @@
-﻿import { ANONYM, expect, openAnmeldung, openKalkulation, openLaunchpad, test } from '../fixtures'
+﻿import { ANONYM, DEV_MIT_PARTNER, expect, openAnmeldung, openKalkulation, openLaunchpad, test } from '../fixtures'
 
 // Visuelle Regression: Launchpad und Kalkulation in Hell und Dunkel (1707Ã—960).
 for (const theme of ['light', 'dark'] as const) {
@@ -24,6 +24,14 @@ test.describe('ohne Anmeldung', () => {
       await page.waitForLoadState('networkidle')
       await page.evaluate(() => document.fonts.ready)
       await expect(page).toHaveScreenshot(`anmeldung-${theme}.png`)
+    })
+    // Dev mit Partnerumgebung: Umgebungswahl Produktiv | Entwicklung und Hinweis „Entwicklung · Version …“ in der Kopfleiste.
+    test(`Anmeldung Dev ${theme}`, async ({ page }) => {
+      await openAnmeldung(page, theme, DEV_MIT_PARTNER)
+      await expect(page.getByRole('navigation', { name: 'Umgebung' })).toBeVisible()
+      await page.waitForLoadState('networkidle')
+      await page.evaluate(() => document.fonts.ready)
+      await expect(page).toHaveScreenshot(`anmeldung-dev-${theme}.png`)
     })
   }
 })

@@ -58,7 +58,7 @@ h1, h2, p { margin: 0; }
   background: var(--warning);
   color: var(--on-warning);
 }
-/* Umgebung (docs/konzepte/installation-betrieb.md 2): Prod dezenter Chip, Dev auffälliges Band unter der ShellBar. */
+/* Umgebung (docs/konzepte/installation-betrieb.md 2): Prod dezenter Chip, Dev kleiner, gut sichtbarer Hinweis in der ShellBar. */
 .tw-shell-umgebung {
   font-size: var(--dim-shell-demo-size);
   line-height: var(--text-label-line);
@@ -69,15 +69,15 @@ h1, h2, p { margin: 0; }
   background: var(--accent);
   color: var(--on-accent);
 }
-.tw-umgebung-band {
-  flex: 0 0 auto;
-  padding: var(--space-1) var(--space-4);
-  font-size: var(--text-label-size);
+.tw-shell-umgebung-dev {
+  font-size: var(--dim-shell-demo-size);
   line-height: var(--text-label-line);
-  font-weight: 700;
-  letter-spacing: .04em;
-  background: var(--warning);
-  color: var(--on-warning);
+  font-weight: 600;
+  white-space: nowrap;
+  padding: 0 var(--dim-shell-demo-pad-inline);
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 .tw-shell-tcode-wrap { display: inline-flex; align-items: center; }
 .tw-shell-input {
@@ -331,7 +331,7 @@ button.tw-tile:hover { border-color: var(--accent); }
 .tw-btn-positive { border-color: var(--positive); color: var(--positive); }
 .tw-btn-positive:hover { background: var(--positive-soft); }
 .tw-btn[disabled] { opacity: .45; cursor: not-allowed; }
-.tw-btn-key { font-family: var(--font-mono); font-size: var(--text-label-size); color: inherit; }
+.tw-btn-key { font-family: var(--font-mono); font-size: var(--text-label-size); font-weight: 400; color: inherit; } /* nur geladene Mono-Schnitte (400/500), sonst unsauberes Kunstfett im hervorgehobenen Knopf */
 
 /* Statusbadges (design/components/StatusBadge) */
 .tw-badge-neutral { background: var(--neutral-soft); color: var(--neutral); }
@@ -505,6 +505,27 @@ button.tw-tile:hover { border-color: var(--accent); }
 .tw-login { min-height: calc(100vh - var(--shell-height)); display: flex; align-items: flex-start; justify-content: center; padding: var(--space-6) var(--space-4); box-sizing: border-box; }
 .tw-login-card { width: 100%; max-width: 440px; }
 .tw-login-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+/* Umgebungswahl der Anmeldung (Produktiv | Entwicklung): Segmente wie design/components/Button, aktuelle hervorgehoben. */
+.tw-umgebungswahl { display: flex; flex-direction: column; gap: var(--space-1); margin-bottom: var(--space-4); }
+.tw-umgebungswahl-liste { display: inline-flex; align-self: flex-start; margin: 0; padding: 0; list-style: none; }
+.tw-umgebungswahl-option {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-compact);
+  box-sizing: border-box;
+  padding: 0 var(--space-3);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+  border: 1px solid var(--control-line);
+  background: var(--surface);
+  color: var(--accent);
+  text-decoration: none;
+}
+.tw-umgebungswahl-liste > li:first-child > .tw-umgebungswahl-option { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.tw-umgebungswahl-liste > li:last-child > .tw-umgebungswahl-option { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; border-left-width: 0; }
+a.tw-umgebungswahl-option:hover { background: var(--accent-soft); }
+a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.tw-umgebungswahl-option[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 .tw-app { position: relative; }
 .tw-shell-user { position: absolute; top: 0; right: var(--space-4); z-index: 10; height: var(--shell-height); display: flex; align-items: center; color: var(--on-shell); }
 .tw-shell-user > summary {

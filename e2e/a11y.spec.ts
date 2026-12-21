@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { demoKalkulation, demoWelle, expect, mitDatenbank, OHNE_DB, openArbeitsplaetze, openArbeitsplatz, openKalkulation, openKalkulationBearbeiten, openKalkulationen, openDetail, openLaunchpad, openAnmeldung, ANONYM, test } from './fixtures'
+import { demoKalkulation, demoWelle, expect, mitDatenbank, OHNE_DB, openArbeitsplaetze, openArbeitsplatz, openKalkulation, openKalkulationBearbeiten, openKalkulationen, openDetail, openLaunchpad, openAnmeldung, ANONYM, DEV_MIT_PARTNER, test } from './fixtures'
 
 // Barrierefreiheit (axe-core) auf Launchpad, Kalkulation und den Seiten des Moduls Ressourcen, je Hell und Dunkel.
 // Verstöße der Schwere critical/serious lassen den Test scheitern; moderate/minor stehen nur im Bericht.
@@ -62,9 +62,11 @@ for (const theme of ['light', 'dark'] as const) {
 
 test.describe('ohne Anmeldung', () => {
   test.use({ storageState: ANONYM, expectedConsoleErrors: [/status of 401/] })
-  for (const theme of ['light', 'dark'] as const) {
-    test(`axe · Anmeldung · ${theme === 'light' ? 'Hell' : 'Dunkel'}`, async ({ page }, info) => {
-      await openAnmeldung(page, theme)
+  for (const [theme, dev] of [['light', false], ['dark', false], ['light', true], ['dark', true]] as const) {
+    // Dev mit Partnerumgebung: Umgebungswahl auf der Seite und Entwicklungshinweis in der Kopfleiste.
+    test(`axe · Anmeldung${dev ? ' Dev mit Umgebungswahl' : ''} · ${theme === 'light' ? 'Hell' : 'Dunkel'}`, async ({ page }, info) => {
+      await openAnmeldung(page, theme, dev ? DEV_MIT_PARTNER : {})
+      if (dev) await expect(page.getByRole('navigation', { name: 'Umgebung' })).toBeVisible()
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
       const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
       const blocking = result.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')

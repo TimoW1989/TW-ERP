@@ -70,6 +70,85 @@ public sealed class BetriebsablaufTests : IDisposable
         Assert.True(_t.Dienste.Laufend["TwErp-prod"] && _t.Dienste.Laufend["TwErp-dev"]);
     }
 
+    private JsonNode? Partner(string umgebung) => JsonNode.Parse(File.ReadAllText(_t.Layout.Konfig(umgebung)))!["Umgebung"]!["Partner"];
+
+    /// <summary>Wie eine Installation bis 2026.12.2: Konfiguration ohne Partnerangabe.</summary>
+    private void PartnerEntfernen(string umgebung)
+    {
+        var konfig = JsonNode.Parse(File.ReadAllText(_t.Layout.Konfig(umgebung)))!;
+        konfig["Umgebung"]!.AsObject().Remove("Partner");
+        File.WriteAllText(_t.Layout.Konfig(umgebung), konfig.ToJsonString());
+    }
+
+    [Fact]
+    public async Task Einrichten_traegt_die_Umgebungswahl_in_beide_Konfigurationen_ein_sobald_beide_da_sind()
+    {
+        await _t.EingerichtetAsync("dev");
+        Assert.Null(Partner("dev"));
+
+        _t.Dienste.Aufrufe.Clear();
+        var prod = await _t.Ablauf.EinrichtenAsync("prod", _t.ReleaseOrdner("2026.12.1"));
+
+        Assert.Equal("DEV", Partner("prod")!["Name"]!.GetValue<string>());
+        Assert.Equal("http://dev.twerp.localhost:5200/", Partner("prod")!["Adresse"]!.GetValue<string>());
+        Assert.Equal("PROD", Partner("dev")!["Name"]!.GetValue<string>());
+        Assert.Equal("http://twerp.localhost:5100/", Partner("dev")!["Adresse"]!.GetValue<string>());
+        // Dev übernimmt die Angabe per Neustart; Verbindungsdaten bleiben, wie sie waren.
+        Assert.Contains("stoppen TwErp-dev", _t.Dienste.Aufrufe);
+        Assert.True(_t.Dienste.Laufend["TwErp-dev"] && _t.Dienste.Laufend["TwErp-prod"]);
+        Assert.Contains(_t.Ausgabe, z => z.Contains("TwErp-dev neu gestartet (Umgebungswahl)", StringComparison.Ordinal));
+        Assert.Equal("twerp_dev", _t.Ablauf.ZugangLesen("dev").Benutzer);
+        Assert.True(prod > 5);
+
+        var devVorher = await File.ReadAllTextAsync(_t.Layout.Konfig("dev"));
+        var prodVorher = await File.ReadAllTextAsync(_t.Layout.Konfig("prod"));
+        _t.Dienste.Aufrufe.Clear();
+        Assert.Equal(0, await _t.Ablauf.EinrichtenAsync("prod", _t.ReleaseOrdner("2026.12.1")));
+        Assert.Equal(0, await _t.Ablauf.EinrichtenAsync("dev", _t.ReleaseOrdner("2026.12.1")));
+        Assert.Equal(devVorher, await File.ReadAllTextAsync(_t.Layout.Konfig("dev")));
+        Assert.Equal(prodVorher, await File.ReadAllTextAsync(_t.Layout.Konfig("prod")));
+        Assert.DoesNotContain(_t.Dienste.Aufrufe, a => a.StartsWith("stoppen", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Ein_Dev_Ablauf_startet_Prod_nie_neu_und_angepasste_Partneradressen_bleiben()
+    {
+        await _t.EingerichtetAsync("prod");
+        var konfig = JsonNode.Parse(await File.ReadAllTextAsync(_t.Layout.Konfig("prod")))!;
+        konfig["Umgebung"]!["Partner"] = new JsonObject { ["Name"] = "SCHULUNG", ["Adresse"] = "https://erp-dev.example.test/" };
+        await File.WriteAllTextAsync(_t.Layout.Konfig("prod"), konfig.ToJsonString());
+        _t.Dienste.Aufrufe.Clear();
+
+        await _t.EingerichtetAsync("dev");
+
+        Assert.Equal("https://erp-dev.example.test/", Partner("prod")!["Adresse"]!.GetValue<string>());
+        Assert.Equal("http://twerp.localhost:5100/", Partner("dev")!["Adresse"]!.GetValue<string>());
+        Assert.DoesNotContain(_t.Dienste.Aufrufe, a => a.EndsWith("TwErp-prod", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Aktualisieren_ergaenzt_die_Umgebungswahl_bei_bestehenden_Installationen()
+    {
+        await _t.EingerichtetAsync("dev");
+        await _t.EingerichtetAsync("prod");
+        PartnerEntfernen("dev");
+        PartnerEntfernen("prod");
+        _t.Veroeffentlichen("2026.12.2");
+        _t.Dienste.Aufrufe.Clear();
+
+        await _t.Ablauf.AktualisierenAsync("dev", "2026.12.2");
+
+        Assert.Equal("http://twerp.localhost:5100/", Partner("dev")!["Adresse"]!.GetValue<string>());
+        Assert.Equal("http://dev.twerp.localhost:5200/", Partner("prod")!["Adresse"]!.GetValue<string>());
+        Assert.DoesNotContain(_t.Dienste.Aufrufe, a => a.EndsWith("TwErp-prod", StringComparison.Ordinal));
+        Assert.Contains(_t.Ausgabe, z => z.Contains("TwErp-prod zeigt die Umgebungswahl nach dem nächsten Neustart", StringComparison.Ordinal));
+
+        var prodVorher = await File.ReadAllTextAsync(_t.Layout.Konfig("prod"));
+        await _t.Ablauf.AktualisierenAsync("prod", "2026.12.2");
+        Assert.Equal(prodVorher, await File.ReadAllTextAsync(_t.Layout.Konfig("prod")));
+        Assert.Equal("2026.12.2", _t.Aktiv("prod"));
+    }
+
     [Fact]
     public async Task Update_im_Normalfall_aktiviert_neue_Version_mit_Sicherung()
     {

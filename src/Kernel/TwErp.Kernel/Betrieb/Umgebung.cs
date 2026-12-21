@@ -9,7 +9,8 @@ namespace TwErp.Kernel.Betrieb;
 /// </summary>
 /// <param name="Kennung"><c>prod</c>, <c>dev</c> oder null (Entwicklung/Testversion).</param>
 /// <param name="Name">Anzeigename in der ShellBar (<c>Umgebung:Name</c>, Standard PROD bzw. DEV).</param>
-public sealed record UmgebungOptionen(string? Kennung, string? Name)
+/// <param name="Partner">Die andere Umgebung derselben Installation für die Umgebungswahl der Anmeldeseite, sonst null.</param>
+public sealed record UmgebungOptionen(string? Kennung, string? Name, UmgebungPartner? Partner = null)
 {
     public const string Prod = "prod";
 
@@ -45,6 +46,36 @@ public sealed record UmgebungOptionen(string? Kennung, string? Name)
             throw new InvalidOperationException($"Umgebung:Kennung '{kennung}' ist unbekannt; erlaubt sind '{Prod}' und '{Dev}'.");
         }
         var name = konfiguration["Umgebung:Name"] is { Length: > 0 } n ? n : kennung.ToUpperInvariant();
-        return new UmgebungOptionen(kennung, name);
+        return new UmgebungOptionen(kennung, name, UmgebungPartner.Lesen(konfiguration, kennung));
+    }
+}
+
+/// <summary>
+/// Andere Umgebung derselben Installation (<c>Umgebung:Partner:Adresse</c>, optional <c>Umgebung:Partner:Name</c>),
+/// gesetzt von <c>twerp-betrieb</c>. Die Anmeldeseite verweist nur auf deren Anmeldeseite: keine Sitzung, kein
+/// Cookie und kein Benutzername wandern über die Umgebungsgrenze.
+/// </summary>
+/// <param name="Kennung">Immer die jeweils andere: <c>dev</c> für Prod, <c>prod</c> für Dev.</param>
+/// <param name="Name">Anzeigename, Standard DEV bzw. PROD.</param>
+/// <param name="Adresse">Startadresse der anderen Umgebung im Browser (http/https, ohne Anmeldedaten, Abfrage und Anker).</param>
+public sealed record UmgebungPartner(string Kennung, string Name, Uri Adresse)
+{
+    /// <summary>Null ohne Adresse; eine ungültige Adresse bricht den Start ab (wie eine unbekannte Kennung).</summary>
+    public static UmgebungPartner? Lesen(IConfiguration konfiguration, string eigeneKennung)
+    {
+        ArgumentNullException.ThrowIfNull(konfiguration);
+        if (konfiguration["Umgebung:Partner:Adresse"]?.Trim() is not { Length: > 0 } text)
+        {
+            return null;
+        }
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var adresse)
+            || adresse.Scheme is not ("http" or "https")
+            || adresse.UserInfo.Length > 0 || adresse.Query.Length > 0 || adresse.Fragment.Length > 0)
+        {
+            throw new InvalidOperationException($"Umgebung:Partner:Adresse '{text}' ist ungültig; erwartet z. B. 'http://dev.twerp.localhost:5200'.");
+        }
+        var kennung = eigeneKennung == UmgebungOptionen.Prod ? UmgebungOptionen.Dev : UmgebungOptionen.Prod;
+        var name = konfiguration["Umgebung:Partner:Name"] is { Length: > 0 } n ? n.Trim() : kennung.ToUpperInvariant();
+        return new UmgebungPartner(kennung, name, adresse);
     }
 }

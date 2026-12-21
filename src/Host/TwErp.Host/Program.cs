@@ -121,6 +121,8 @@ endpunkte.MapGet("/api/system", async (AnmeldeOptionen anmeldung, DatenbankOptio
         // prod | dev | null (Entwicklung, Testversion); die Oberfläche zeigt danach Chip bzw. Band.
         Umgebung = umgebung.Kennung,
         UmgebungName = umgebung.Name,
+        // Andere Umgebung für die Umgebungswahl der Anmeldeseite (nur wenn twerp-betrieb sie eingetragen hat).
+        Partner = umgebung.Partner is { } partner ? new { partner.Kennung, partner.Name, Adresse = partner.Adresse.AbsoluteUri } : null,
         Anmeldung = anmeldung.Modus,
         EinrichtungNoetig = einrichtung,
         // Nur während der Einrichtung: Gibt es noch keinen Mandanten, legt die Einrichtung den ersten an.

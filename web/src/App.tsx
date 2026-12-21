@@ -147,6 +147,11 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
               {umgebung.chip}
             </span>
           ) : null,
+          umgebung.hinweis ? (
+            <span key="umgebung-dev" role="note" className="tw-shell-umgebung-dev" data-umgebung="dev" data-hide-order="4" title="Entwicklungsumgebung: Prüfumgebung, keine echten Daten">
+              {umgebung.hinweis}
+            </span>
+          ) : null,
           ich?.mandant.istDemo ? (
             <span key="demo" className="tw-shell-demo" data-hide-order="2" title="Demo-Mandant: Daten sind Beispiele">
               DEMO
@@ -178,7 +183,6 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
           </ToggleButton>,
         ]}
       />
-      {umgebung.band ? <div role="note" className="tw-umgebung-band" data-umgebung="dev">{umgebung.band}</div> : null}
       {/* Benutzermenü neben (nicht in) der ShellBar: UI5 blendet Inhalte ohne feste Breite sonst aus. */}
       {ich ? <Benutzermenue ich={ich} onPasswort={() => navigate({ page: 'passwort' })} onMandant={(n) => void wechsle(n)} onAbmelden={() => void abmelde()} /> : null}
       {tcodeError ? (

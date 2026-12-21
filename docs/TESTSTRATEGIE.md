@@ -161,3 +161,14 @@ Einmalig nach `npm ci`: `npx playwright install chromium`.
 | Fertigungslos aus C45-Charge zeigt deren 3.1-Zeugnis; Zeugnis eindeutig je Aussteller, mind. eine Charge | `ChargenDatenbankTests`, `e2e/chargen.spec.ts` |
 | Mandantentrennung, Rechte (Nur lesen, Kalkulator), ohne Datenbank 503, Stammdaten ohne Datenbank | `ChargenDatenbankTests`, `MaterialHostTests`, `EndpunktschutzTests` (Rollentabelle) |
 | MSC1–MSC3, MB56 (T-Code mit Nummer), Rechte je Seite; Formularfunktionen | `router.test.ts`, `chargen.test.ts`, `e2e/chargen.spec.ts` (Admin, AV, Nur lesen), axe hell/dunkel in `e2e/a11y.spec.ts` |
+
+## Akzeptanzkriterien Umgebungswahl bei der Anmeldung (Backlog 2f) und ihre Tests
+
+| Kriterium | Test |
+| --- | --- |
+| `Umgebung:Partner` (Adresse, Name optional) kommt über `/api/system` an die Oberfläche, nur mit Kennung und Adresse; ungültige Adresse (kein http/https, Anmeldedaten, Abfrage, Anker) verhindert den Start | `UmgebungHostTests` „Api_system_liefert_die_Partnerumgebung…“, „Ohne_Partneradresse…“, „Ungueltige_Partneradresse…“, „Partnername…“ |
+| Umschalter „Produktiv \| Entwicklung“, aktuelle Umgebung ausgewählt, die andere verweist auf die Startadresse der Partnerumgebung ohne Abfrage, Anker oder Anmeldedaten; ohne Partner kein Umschalter | `umgebung.test.ts` „umgebungswahl“, `e2e/app.spec.ts` „Umgebungswahl bei der Anmeldung“ (Tastatur: Enter auf dem Link öffnet die Partneranmeldung, Eingaben bleiben zurück) |
+| Dev-Hinweis „Entwicklung · Version …“ klein in der Kopfleiste statt Band; Titel `[DEV]`, eigenes Favicon, PROD-Chip unverändert | `umgebung.test.ts` „umgebungsanzeige“, `e2e/app.spec.ts` „Umgebungskennung“ |
+| Barrierefreiheit und Aussehen Hell/Dunkel (Anmeldung Dev mit Umschalter und Hinweis) | `e2e/a11y.spec.ts` „Anmeldung Dev mit Umgebungswahl“, `e2e/visual/pages.visual.ts` `anmeldung-dev-*`, `npm run contrast` (`warning` auf `warning-soft`) |
+| `twerp-betrieb einrichten` trägt den Partner in beide `twerp.json` ein, sobald beide Umgebungen da sind; Dev startet neu, Prod nie aus einem Dev-Ablauf; vorhandene (auch angepasste) Angaben bleiben; zweiter Aufruf ändert nichts | `BetriebsablaufTests` „Einrichten_traegt_die_Umgebungswahl…“, „Ein_Dev_Ablauf_startet_Prod_nie_neu…“ |
+| `aktualisieren` ergänzt die fehlende Partnerangabe bestehender Installationen, danach ohne Änderung | `BetriebsablaufTests` „Aktualisieren_ergaenzt_die_Umgebungswahl…“ |
