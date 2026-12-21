@@ -58,13 +58,16 @@ public sealed record Bausteinvorlage(Guid Id, string Name, IReadOnlyList<Element
 public sealed record BausteinvorlageEingabe(string? Name, IReadOnlyList<Elementeingabe>? Elemente);
 
 /// <summary>Stammlisten für die Oberfläche: Werkstoffgruppen, Schneidstoffe, Bearbeitungen und Elementtypen.</summary>
+/// <param name="Kopfvorgabe">Kopf einer neuen Detailkalkulation (Zeiten leer = Vorgabe des Arbeitsplatzes).</param>
+/// <param name="Standardvorgaben">Zeiten, wenn weder Kopf noch Arbeitsplatz eine Vorgabe haben.</param>
 public sealed record DetailStamm(
     IReadOnlyList<Werkstoffgruppe> Werkstoffgruppen,
     IReadOnlyList<string> Schneidstoffe,
     IReadOnlyList<Bearbeitung> Bearbeitungen,
     IReadOnlyList<Elementtypinfo> Elementtypen,
     Detailkopf Kopfvorgabe,
-    int Regelwerk);
+    int Regelwerk,
+    Detailkopf Standardvorgaben);
 
 /// <summary>
 /// Detailkalkulation unter <c>/api/kalkulation</c>: Stammlisten und Rechnen ohne Datenbank; Detail je Arbeitsgang,
@@ -75,7 +78,9 @@ internal static class DetailEndpunkte
     public static void MapDetailkalkulation(this RouteGroupBuilder api)
     {
         api.MapGet("/detail/stamm", (Elementkatalog katalog) =>
-            Results.Ok(new DetailStamm(Schnittwerte.Werkstoffgruppen, Schnittwerte.Schneidstoffe, Schnittwerte.Bearbeitungen, katalog.Beschreibungen(), new Detailkopf(), Detailrechner.Regelwerk)))
+            Results.Ok(new DetailStamm(Schnittwerte.Werkstoffgruppen, Schnittwerte.Schneidstoffe, Schnittwerte.Bearbeitungen, katalog.Beschreibungen(), new Detailkopf(), Detailrechner.Regelwerk,
+                new Detailkopf(VerteilzeitProzent: Detailrechner.StandardVerteilzeitProzent, GrundruestzeitMin: Detailrechner.StandardGrundruestzeitMin,
+                    RuestzeitJeWerkzeugMin: Detailrechner.StandardRuestzeitJeWerkzeugMin, NebenzeitJeSchnittS: Detailrechner.StandardNebenzeitJeSchnittS))))
             .Berechtigung(KalkulationBerechtigungen.Sehen);
         api.MapGet("/detail/elementtypen", (Elementkatalog katalog) => Results.Ok(katalog.Beschreibungen())).Berechtigung(KalkulationBerechtigungen.Sehen);
         api.MapPost("/detail/berechnen", Berechnen).Berechtigung(KalkulationBerechtigungen.Sehen);
@@ -124,7 +129,9 @@ internal static class DetailEndpunkte
         if (!string.IsNullOrEmpty(nummer) && dienste.GetService<IArbeitsplatzAuskunft>() is { } auskunft
             && (await auskunft.LesenAsync([nummer], ct)).TryGetValue(nummer, out var platz))
         {
-            maschine = new Maschinendaten(platz.DrehzahlMax, platz.AntriebsleistungKw, platz.WerkzeugwechselS, $"Arbeitsplatz {platz.Nummer}");
+            var v = platz.Vorgaben;
+            maschine = new Maschinendaten(platz.DrehzahlMax, platz.AntriebsleistungKw, platz.WerkzeugwechselS, $"Arbeitsplatz {platz.Nummer}",
+                v is null ? null : new Arbeitsplatzvorgaben(v.VerteilzeitProzent, v.GrundruestzeitMin, v.RuestzeitJeWerkzeugMin, v.WerkstueckwechselS, v.NebenzeitJeSchnittS, v.Kalibrierfaktor));
         }
         return (maschine, quelle);
     }

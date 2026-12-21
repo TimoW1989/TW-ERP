@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
-import { ApiError, getSchnittwerte, uebernehmeRichtwerte, updateSchnittwert, type SchnittwertZeile } from '../lib/api'
+import { ApiError, getDetailStamm, getSchnittwerte, uebernehmeRichtwerte, updateSchnittwert, type SchnittwertZeile, type Werkstoffgruppe } from '../lib/api'
 import { formatNumber, parseNumber } from '../lib/format'
 
 type Spalte = 'vcMMin' | 'fMmU' | 'apMm' | 'fzMm' | 'zaehne' | 'aeProzent'
@@ -23,6 +23,17 @@ export function filterSchnittwerte(liste: readonly SchnittwertZeile[], gruppe: s
 }
 
 /**
+ * Gruppen der Tabelle in der Reihenfolge des Stamms, mit Klartext („P3 – Legierter Stahl, vergütet (42CrMo4, …)“);
+ * Kennungen ohne Stammeintrag (alte Daten) erscheinen am Ende nur mit Kennung.
+ */
+export function gruppenAuswahl(kennungen: readonly string[], stamm: readonly Werkstoffgruppe[]): { kennung: string; text: string }[] {
+  const vorhanden = new Set(kennungen)
+  const bekannt = stamm.filter((g) => vorhanden.has(g.kennung)).map((g) => ({ kennung: g.kennung, text: `${g.kennung} – ${g.bezeichnung} (${g.beispiele})` }))
+  const rest = [...vorhanden].filter((k) => !stamm.some((g) => g.kennung === k)).sort().map((k) => ({ kennung: k, text: k }))
+  return [...bekannt, ...rest]
+}
+
+/**
  * Schnittwerte pflegen (KA11): Tabelle je Mandant für die Detailkalkulation. Startbestand sind Richtwerte
  * („Richtwert, firmenspezifisch anpassen“); jede geänderte Zeile wird „Firma“. Enter sichert die Zeile, Esc verwirft.
  */
@@ -30,7 +41,8 @@ export function SchnittwertePage() {
   const [liste, setListe] = useState<SchnittwertZeile[] | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null)
-  const [gruppe, setGruppe] = useState('P')
+  const [gruppe, setGruppe] = useState('P2')
+  const [werkstoffe, setWerkstoffe] = useState<Werkstoffgruppe[]>([])
   const [schneidstoff, setSchneidstoff] = useState('HM')
   const [technologie, setTechnologie] = useState('')
   const [bearbeiten, setBearbeiten] = useState<{ id: string; werte: Record<Spalte, string>; hinweis: string } | null>(null)
@@ -42,7 +54,13 @@ export function SchnittwertePage() {
     return () => ctrl.abort()
   }, [neuLaden])
 
-  const gruppen = useMemo(() => [...new Set((liste ?? []).map((z) => z.werkstoffgruppe))], [liste])
+  useEffect(() => {
+    const ctrl = new AbortController()
+    getDetailStamm(ctrl.signal).then((s) => setWerkstoffe(s.werkstoffgruppen), () => setWerkstoffe([]))
+    return () => ctrl.abort()
+  }, [])
+
+  const gruppen = useMemo(() => gruppenAuswahl((liste ?? []).map((z) => z.werkstoffgruppe), werkstoffe), [liste, werkstoffe])
   const technologien = useMemo(() => [...new Set((liste ?? []).map((z) => z.technologie))], [liste])
   const sichtbar = useMemo(() => filterSchnittwerte(liste ?? [], gruppe, schneidstoff, technologie), [liste, gruppe, schneidstoff, technologie])
   const firma = (liste ?? []).filter((z) => z.herkunft !== 'Richtwert').length
@@ -105,7 +123,7 @@ export function SchnittwertePage() {
             <div className="tw-control">
               <select id="sw-gruppe" className="tw-input tw-select" value={gruppe} onChange={(e) => setGruppe(e.target.value)}>
                 <option value="">alle</option>
-                {gruppen.map((g) => <option key={g} value={g}>{g}</option>)}
+                {gruppen.map((g) => <option key={g.kennung} value={g.kennung}>{g.text}</option>)}
               </select>
             </div>
           </div>

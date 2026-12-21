@@ -46,8 +46,11 @@ public sealed record Elementeingabe(
     string? Werkzeug,
     IReadOnlyDictionary<string, decimal?> Werte);
 
-/// <summary>Kopf der Detailkalkulation: Werkstoff, Schneidstoff, Rohteil, Zuschläge und Rüstbausteine.</summary>
-/// <param name="Werkstoffgruppe">ISO 513: P, M, K, N, S, H; dazu KW (Kunststoff weich) und KT (Kunststoff technisch).</param>
+/// <summary>
+/// Kopf der Detailkalkulation: Werkstoff, Schneidstoff, Rohteil, Zuschläge und Rüstbausteine.
+/// Leere Zeiten (null) nehmen die Vorgabe des Arbeitsplatzes, ohne sie den Standard (<see cref="Detailrechner"/>).
+/// </summary>
+/// <param name="Werkstoffgruppe">ISO 513 (P1–P4, M, K, N1–N3, S, H); dazu KW (Kunststoff weich) und KT (Kunststoff technisch).</param>
 /// <param name="Schneidstoff">HM oder HSS.</param>
 /// <param name="AusgangsdurchmesserMm">Rohteil-Ø; Vorgabe für „Ø von“ der Drehelemente.</param>
 /// <param name="VerteilzeitProzent">Verteilzeitzuschlag zv auf th + tn.</param>
@@ -55,36 +58,69 @@ public sealed record Elementeingabe(
 /// <param name="RuestzeitJeWerkzeugMin">Rüsten je verschiedenem Werkzeug.</param>
 /// <param name="NebenzeitJeSchnittS">Nebenzeit je Schnitt bzw. Position (Zustellen, Abheben, Eilgang).</param>
 public sealed record Detailkopf(
-    string Werkstoffgruppe = "P",
+    string Werkstoffgruppe = "P2",
     string Schneidstoff = "HM",
     decimal? AusgangsdurchmesserMm = null,
-    decimal VerteilzeitProzent = 10m,
-    decimal GrundruestzeitMin = 30m,
-    decimal RuestzeitJeWerkzeugMin = 5m,
-    decimal NebenzeitJeSchnittS = 2m);
+    decimal? VerteilzeitProzent = null,
+    decimal? GrundruestzeitMin = null,
+    decimal? RuestzeitJeWerkzeugMin = null,
+    decimal? NebenzeitJeSchnittS = null);
 
 /// <summary>
 /// Eine Aufspannung (Spannlage): Werkstückwechsel je Stück ist Pflicht (Spannen und Entnehmen bzw. Umspannen),
 /// dazu ein eigener Rüstanteil (Spannmittel einrichten) und die Elemente in Bearbeitungsreihenfolge.
 /// </summary>
 /// <param name="Bezeichnung">z. B. "1. Seite Dreibackenfutter".</param>
-/// <param name="WerkstueckwechselS">Spannen und Entnehmen bzw. Umspannen je Stück in s; leer = Fehler, 0 = Warnung.</param>
+/// <param name="WerkstueckwechselS">Spannen und Entnehmen bzw. Umspannen je Stück in s; leer = Vorgabe des Arbeitsplatzes, ohne sie Fehler; 0 = Warnung.</param>
 /// <param name="RuestzeitMin">Rüstanteil dieser Aufspannung je Los (zusätzlich zum Grundrüsten).</param>
 public sealed record Aufspannung(string? Bezeichnung, decimal? WerkstueckwechselS, decimal RuestzeitMin, IReadOnlyList<Elementeingabe> Elemente);
 
 /// <summary>Kopf und Aufspannungen mit ihren Elementen (so wird die Detailkalkulation gespeichert).</summary>
-public sealed record Detailauftrag(Detailkopf Kopf, IReadOnlyList<Aufspannung> Aufspannungen);
+/// <param name="Schnittwertstand">
+/// Beim Übernehmen verwendete Schnittwerte („Stand von damals“). Sie gehen beim Rechnen vor der aktuellen Tabelle,
+/// damit spätere Änderungen in KA11 die Kalkulation nicht still ändern; null = aktuelle Tabelle.
+/// </param>
+public sealed record Detailauftrag(Detailkopf Kopf, IReadOnlyList<Aufspannung> Aufspannungen, IReadOnlyList<Schnittwert>? Schnittwertstand = null);
+
+/// <summary>
+/// Vorgaben des Arbeitsplatzes für die Detailkalkulation; leer = Standard. Der Kopf der Detailkalkulation übersteuert sie.
+/// </summary>
+/// <param name="VerteilzeitProzent">Verteilzeitzuschlag zv in %.</param>
+/// <param name="GrundruestzeitMin">Grundrüsten je Los in min.</param>
+/// <param name="RuestzeitJeWerkzeugMin">Rüsten je Werkzeug in min.</param>
+/// <param name="WerkstueckwechselS">Werkstückwechsel je Stück in s (für Aufspannungen ohne eigenen Wert).</param>
+/// <param name="NebenzeitJeSchnittS">Nebenzeit je Schnitt in s.</param>
+/// <param name="Kalibrierfaktor">Faktor auf die Hauptzeit th (Ist/Soll aus der Nachkalkulation), Standard 1.</param>
+public sealed record Arbeitsplatzvorgaben(
+    decimal? VerteilzeitProzent = null,
+    decimal? GrundruestzeitMin = null,
+    decimal? RuestzeitJeWerkzeugMin = null,
+    decimal? WerkstueckwechselS = null,
+    decimal? NebenzeitJeSchnittS = null,
+    decimal? Kalibrierfaktor = null)
+{
+    public static Arbeitsplatzvorgaben Keine { get; } = new();
+}
 
 /// <summary>Maschinenparameter des Arbeitsplatzes; fehlende Werte schränken nicht ein bzw. nehmen Vorgaben.</summary>
 /// <param name="DrehzahlMax">Höchstdrehzahl n max in 1/min.</param>
 /// <param name="LeistungKw">Antriebsleistung in kW.</param>
 /// <param name="WerkzeugwechselS">Span-zu-Span-Zeit je Werkzeugwechsel in s.</param>
 /// <param name="Herkunft">z. B. "Arbeitsplatz 2101"; null = keine Maschine gewählt.</param>
-public sealed record Maschinendaten(int? DrehzahlMax, decimal? LeistungKw, decimal? WerkzeugwechselS, string? Herkunft)
+/// <param name="Vorgaben">Zeitvorgaben des Arbeitsplatzes; null = keine.</param>
+public sealed record Maschinendaten(int? DrehzahlMax, decimal? LeistungKw, decimal? WerkzeugwechselS, string? Herkunft, Arbeitsplatzvorgaben? Vorgaben = null)
 {
     /// <summary>Ohne Arbeitsplatz: keine Grenzen, Wechselzeit aus <see cref="Detailrechner.StandardWerkzeugwechselS"/>.</summary>
     public static Maschinendaten Keine { get; } = new(null, null, null, null);
 }
+
+/// <summary>Wirksamer Wert einer Vorgabe mit Herkunft („Eingabe“, „Arbeitsplatz 2101“, „Standard“); Wert null = fehlt.</summary>
+/// <param name="Feld">JSON-Name im Kopf bzw. der Aufspannung, z. B. "verteilzeitProzent", "werkstueckwechselS", "kalibrierfaktor".</param>
+public sealed record Vorgabewert(string Feld, decimal? Wert, string Herkunft);
+
+/// <summary>Schnittwert, der sich seit dem Übernehmen in der Tabelle geändert hat.</summary>
+/// <param name="Text">z. B. "P3/HM Drehen Schruppen: vc 150 → 170 m/min".</param>
+public sealed record Schnittwertaenderung(string Werkstoffgruppe, string Bearbeitung, string Schneidstoff, string Text);
 
 public enum Schwere
 {
@@ -125,13 +161,16 @@ public sealed record Elementergebnis(
 public sealed record Aufspannungsergebnis(int Nummer, string Bezeichnung, decimal WerkstueckwechselMin, decimal RuestzeitMin, decimal ThMin, decimal TnMin);
 
 /// <summary>Ergebnis der Detailkalkulation: Summen, te und tr für den Arbeitsgang.</summary>
-/// <param name="ThMin">Summe Hauptzeit je Stück.</param>
+/// <param name="ThMin">Summe Hauptzeit je Stück (mit Kalibrierfaktor des Arbeitsplatzes).</param>
 /// <param name="TnMin">Summe Nebenzeit je Stück einschließlich Werkzeug- und Werkstückwechsel.</param>
 /// <param name="Werkzeugwechsel">Wechsel je Stück (Reihenfolge der Elemente, zyklisch).</param>
 /// <param name="TeMin">Stückzeit te = (th + tn) · (1 + zv), auf 0,01 min gerundet.</param>
 /// <param name="TrMin">Rüstzeit tr je Los, auf 0,01 min gerundet.</param>
 /// <param name="Rechenbar">Kein Element und kein Kopffeld mit Fehler: te/tr dürfen übernommen werden.</param>
 /// <param name="Regelwerk">Version der Formeln (<see cref="Detailrechner.Regelwerk"/>).</param>
+/// <param name="Vorgaben">Wirksame Vorgaben (zv, Rüsten, Nebenzeit, Werkstückwechsel, Kalibrierfaktor) mit Herkunft.</param>
+/// <param name="VerwendeteSchnittwerte">Schnittwerte, die die Rechnung benutzt hat (beim Übernehmen als Stand festhalten).</param>
+/// <param name="GeaenderteSchnittwerte">Werte aus dem Stand, die in der aktuellen Tabelle anders sind („neu rechnen?“).</param>
 public sealed record Detailergebnis(
     IReadOnlyList<Aufspannungsergebnis> Aufspannungen,
     IReadOnlyList<Elementergebnis> Elemente,
@@ -147,7 +186,10 @@ public sealed record Detailergebnis(
     IReadOnlyList<string> Rechenweg,
     IReadOnlyList<Meldung> Meldungen,
     Maschinendaten Maschine,
-    int Regelwerk);
+    int Regelwerk,
+    IReadOnlyList<Vorgabewert> Vorgaben,
+    IReadOnlyList<Schnittwert> VerwendeteSchnittwerte,
+    IReadOnlyList<Schnittwertaenderung> GeaenderteSchnittwerte);
 
 /// <summary>Beschreibung eines Elementtyps für die Oberfläche (Auswahl und generische Maske).</summary>
 public sealed record Elementtypinfo(string Typ, string Kuerzel, string Bezeichnung, string Technologie, IReadOnlyList<Parameterdefinition> Parameter);

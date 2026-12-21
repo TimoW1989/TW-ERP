@@ -132,13 +132,20 @@ internal static class ArbeitsplatzEndpunkte
         a.DrehzahlMax = e.DrehzahlMax;
         a.AntriebsleistungKw = e.AntriebsleistungKw;
         a.WerkzeugwechselS = e.WerkzeugwechselS;
+        a.VerteilzeitProzent = e.VerteilzeitProzent;
+        a.GrundruestzeitMin = e.GrundruestzeitMin;
+        a.RuestzeitJeWerkzeugMin = e.RuestzeitJeWerkzeugMin;
+        a.WerkstueckwechselS = e.WerkstueckwechselS;
+        a.NebenzeitJeSchnittS = e.NebenzeitJeSchnittS;
+        a.Kalibrierfaktor = e.Kalibrierfaktor;
         a.GeaendertAm = jetzt;
     }
 
     /// <summary>Feldregeln der Domain plus Bezüge (Gruppe, Schichtmodell des Mandanten) und eindeutige Nummer.</summary>
     private static async Task<IResult?> Pruefe(FertigungsplanungDbContext db, ArbeitsplatzEingabe e, ArbeitsplatzEintrag? vorhanden, CancellationToken ct)
     {
-        var fehler = ArbeitsplatzRegeln.Pruefe(new Arbeitsplatzwerte(e.Nummer, e.Bezeichnung, e.Kostenstelle?.Trim(), e.MaschinenstundensatzEuro, e.LohnstundensatzEuro, e.Plaetze, e.NutzungsgradProzent, e.DrehzahlMax, e.AntriebsleistungKw, e.WerkzeugwechselS));
+        var fehler = ArbeitsplatzRegeln.Pruefe(new Arbeitsplatzwerte(e.Nummer, e.Bezeichnung, e.Kostenstelle?.Trim(), e.MaschinenstundensatzEuro, e.LohnstundensatzEuro, e.Plaetze, e.NutzungsgradProzent, e.DrehzahlMax, e.AntriebsleistungKw, e.WerkzeugwechselS,
+            e.VerteilzeitProzent, e.GrundruestzeitMin, e.RuestzeitJeWerkzeugMin, e.WerkstueckwechselS, e.NebenzeitJeSchnittS, e.Kalibrierfaktor));
 
         if (vorhanden is not null && e.Nummer != vorhanden.Nummer)
         {
@@ -186,7 +193,8 @@ internal static class ArbeitsplatzEndpunkte
                 a.Id, a.Nummer, a.Bezeichnung, a.GruppeId, g.Nummer, g.Bezeichnung, a.Kostenstelle,
                 a.MaschinenstundensatzEuro, a.LohnstundensatzEuro, a.MaschinenstundensatzEuro + a.LohnstundensatzEuro,
                 a.Plaetze, a.NutzungsgradProzent, a.SchichtmodellId, s.Name, woche, a.Gesperrt, a.Version, a.GeaendertAm,
-                a.DrehzahlMax, a.AntriebsleistungKw, a.WerkzeugwechselS);
+                a.DrehzahlMax, a.AntriebsleistungKw, a.WerkzeugwechselS,
+                a.VerteilzeitProzent, a.GrundruestzeitMin, a.RuestzeitJeWerkzeugMin, a.WerkstueckwechselS, a.NebenzeitJeSchnittS, a.Kalibrierfaktor);
         }
     }
 }

@@ -45,7 +45,13 @@ public sealed record ArbeitsplatzEingabe(
     int Version = 0,
     int? DrehzahlMax = null,
     decimal? AntriebsleistungKw = null,
-    decimal? WerkzeugwechselS = null);
+    decimal? WerkzeugwechselS = null,
+    decimal? VerteilzeitProzent = null,
+    decimal? GrundruestzeitMin = null,
+    decimal? RuestzeitJeWerkzeugMin = null,
+    decimal? WerkstueckwechselS = null,
+    decimal? NebenzeitJeSchnittS = null,
+    decimal? Kalibrierfaktor = null);
 
 /// <param name="StundensatzEuro">Maschinen- plus Lohnstundensatz.</param>
 /// <param name="KapazitaetStundenJeWoche">Kapazität einer Woche ohne Feiertage (Standardwoche).</param>
@@ -70,7 +76,13 @@ public sealed record ArbeitsplatzAusgabe(
     DateTimeOffset GeaendertAm,
     int? DrehzahlMax,
     decimal? AntriebsleistungKw,
-    decimal? WerkzeugwechselS);
+    decimal? WerkzeugwechselS,
+    decimal? VerteilzeitProzent,
+    decimal? GrundruestzeitMin,
+    decimal? RuestzeitJeWerkzeugMin,
+    decimal? WerkstueckwechselS,
+    decimal? NebenzeitJeSchnittS,
+    decimal? Kalibrierfaktor);
 
 /// <summary>Umwandlung zwischen gespeicherten Schichten, API und Domain.</summary>
 internal static class Schichtumwandlung

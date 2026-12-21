@@ -1,4 +1,5 @@
 using TwErp.Fertigungsplanung.Domain;
+using TwErp.Fertigungsplanung.Contracts;
 
 namespace TwErp.Fertigungsplanung.Demo;
 
@@ -30,16 +31,20 @@ public static class Demostamm
         new(EinSchicht, [.. Werktage().Select(t => new Schicht(t, new TimeOnly(7, 0), new TimeOnly(15, 30), 30))]),
     ];
 
+    /// <summary>Vorgaben der Demo-Drehmaschine 2101 (Handbeladung im Dreibackenfutter); vor <see cref="Arbeitsplaetze"/>, weil statisch initialisiert.</summary>
+    public static Zeitvorgaben DrehenVorgaben { get; } = new(12m, 40m, 5m, 25m, 2m, 1.0m);
+
     public sealed record Platz(string Nummer, string Bezeichnung, string Gruppe, string Kostenstelle, decimal Maschine, decimal Lohn, int Plaetze, decimal Nutzungsgrad, string Schichtmodell,
-        int? DrehzahlMax = null, decimal? LeistungKw = null, decimal? WerkzeugwechselS = null);
+        int? DrehzahlMax = null, decimal? LeistungKw = null, decimal? WerkzeugwechselS = null, Zeitvorgaben? Vorgaben = null);
 
     /// <summary>
     /// Stundensätze (Maschine + Lohn): Laser 145, Kantpresse 95, Schweißen 72, Entgraten 58, Drehen 88, Fräsen 110 €/h.
     /// Maschinenparameter für die Detailkalkulation: Drehen 4.000 1/min, 15 kW, 3 s Span zu Span; Fräsen 12.000 1/min, 22 kW, 4 s.
+    /// Vorgaben Drehen: zv 12 %, Grundrüsten 40 min, 5 min je Werkzeug, Werkstückwechsel 25 s, 2 s je Schnitt, Kalibrierfaktor 1,0.
     /// </summary>
     public static IReadOnlyList<Platz> Arbeitsplaetze { get; } =
     [
-        new("2101", "Drehen CNC", "ZER", "2100", 50m, 38m, 1, 85m, ZweiSchicht, 4000, 15m, 3m),
+        new("2101", "Drehen CNC", "ZER", "2100", 50m, 38m, 1, 85m, ZweiSchicht, 4000, 15m, 3m, DrehenVorgaben),
         new("2201", "Fräsen 5-Achs", "ZER", "2200", 72m, 38m, 1, 85m, ZweiSchicht, 12000, 22m, 4m),
         new("3101", "Laser TruLaser 3030", "BLE", "3100", 110m, 35m, 1, 85m, ZweiSchicht),
         new("3201", "Kantpresse TruBend 5130", "BLE", "3200", 58m, 37m, 1, 80m, ZweiSchicht),

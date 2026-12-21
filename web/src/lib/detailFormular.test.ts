@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Detailkopf, Elementtypinfo } from './api'
 import { detailFormularAus, detailFormularZu, elementAusEingabe, elementeFuerBaustein, fuegeEin, kopiereElement, neueAufspannung, neuesElement, verschiebe } from './detailFormular'
 
-const vorgabe: Detailkopf = { werkstoffgruppe: 'P', schneidstoff: 'HM', ausgangsdurchmesserMm: null, verteilzeitProzent: 10, grundruestzeitMin: 30, ruestzeitJeWerkzeugMin: 5, nebenzeitJeSchnittS: 2 }
+const vorgabe: Detailkopf = { werkstoffgruppe: 'P2', schneidstoff: 'HM', ausgangsdurchmesserMm: null, verteilzeitProzent: null, grundruestzeitMin: null, ruestzeitJeWerkzeugMin: null, nebenzeitJeSchnittS: null }
 const typen: Elementtypinfo[] = [{
   typ: 'laengsdrehen', kuerzel: 'LD', bezeichnung: 'Längsdrehen/Absatz', technologie: 'Drehen',
   parameter: [{ name: 'dBis', bezeichnung: 'Ø bis', einheit: 'mm', typ: 'Zahl', standard: null, min: 0.01, max: 5000, optional: false, hinweis: null, gruppe: 'Geometrie' }],
@@ -13,7 +13,9 @@ describe('Detailformular', () => {
     const f = detailFormularAus(null, vorgabe)
     expect(f.aufspannungen).toHaveLength(1)
     expect(f.aufspannungen[0]).toMatchObject({ bezeichnung: 'Aufspannung 1', wechsel: '', elemente: [] })
-    expect(f.kopf).toMatchObject({ verteilzeit: '10', grundruesten: '30', jeSchnitt: '2', ausgangsdurchmesser: '' })
+    // Leere Kopfzeiten = Vorgabe des Arbeitsplatzes bzw. Standard (Platzhalter in der Maske)
+    expect(f.kopf).toMatchObject({ verteilzeit: '', grundruesten: '', jeSchnitt: '', ausgangsdurchmesser: '' })
+    expect(f.schnittwertstand).toBeNull()
     expect(neueAufspannung(2).bezeichnung).toBe('Aufspannung 2 (umspannen)')
   })
 
@@ -25,7 +27,7 @@ describe('Detailformular', () => {
     f.kopf.ausgangsdurchmesser = '40'
     const { detail, fehler } = detailFormularZu(f, typen)
     expect(fehler).toEqual({})
-    expect(detail?.kopf.ausgangsdurchmesserMm).toBe(40)
+    expect(detail?.kopf).toMatchObject({ ausgangsdurchmesserMm: 40, verteilzeitProzent: null, nebenzeitJeSchnittS: null })
     expect(detail?.aufspannungen[0]).toMatchObject({ werkstueckwechselS: 20, ruestzeitMin: 0 })
     expect(detail?.aufspannungen[0]?.elemente[0]).toEqual({ typ: 'laengsdrehen', bezeichnung: 'Absatz', werkzeug: null, werte: { dBis: 24.5, laenge: null } })
   })
@@ -37,6 +39,14 @@ describe('Detailformular', () => {
     const { detail, fehler } = detailFormularZu(f, typen)
     expect(detail).toBeNull()
     expect(fehler[`e-${e.key}-dBis`]).toBe('Ø bis: keine Zahl.')
+  })
+
+  it('behält den Schnittwertstand vom Übernehmen, bis neu gerechnet wird', () => {
+    const stand = [{ werkstoffgruppe: 'P2', bearbeitung: 'schruppen', schneidstoff: 'HM', vcMMin: 250, fMmU: 0.3, apMm: 2.5, fzMm: null, zaehne: null, aeProzent: null, herkunft: 'Firma', hinweis: null }]
+    const f = detailFormularAus({ kopf: { ...vorgabe, verteilzeitProzent: 12 }, aufspannungen: [], schnittwertstand: stand }, vorgabe)
+    expect(f.kopf.verteilzeit).toBe('12')
+    expect(detailFormularZu(f, typen).detail?.schnittwertstand).toEqual(stand)
+    expect(detailFormularZu({ ...f, schnittwertstand: null }, typen).detail?.schnittwertstand).toBeNull()
   })
 
   it('liest ein gespeichertes Detail wieder ein', () => {

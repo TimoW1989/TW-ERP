@@ -1,4 +1,4 @@
-import { demoWelle, expect, kalkulationLoeschen, mitDatenbank, OHNE_DB, openDetail, openKalkulation, openKalkulationBearbeiten, test } from './fixtures'
+import { arbeitsplatzLoeschen, arbeitsplatzPerApi, demoWelle, expect, KA, kalkulationLoeschen, mitDatenbank, OHNE_DB, openArbeitsplatz, openDetail, openKalkulation, openKalkulationBearbeiten, test, testnummer } from './fixtures'
 
 // Detailkalkulation im Arbeitsgang (KA02, F6): öffnen, Element hinzufügen, te ändert sich live, übernehmen, sichern, wieder öffnen.
 
@@ -92,4 +92,75 @@ test('Schnittwerte (KA11): Richtwerte gekennzeichnet, Filter nach Kunststoff', a
   await expect(page.getByText('Richtwerte sind Startwerte.')).toBeVisible()
   await page.getByLabel('Werkstoffgruppe').selectOption('KW')
   await expect(page.getByRole('row', { name: /KW HM Drehen Schruppen 300 0,24 3/ })).toBeVisible()
+})
+
+test('Vorgaben in CR02 pflegen: Detail übernimmt sie als Vorschlag mit Herkunft', async ({ page, request }, info) => {
+  test.skip(!(await mitDatenbank(request)), OHNE_DB)
+  const nr = testnummer(info)
+  let kalkulation = 0
+  try {
+    await arbeitsplatzPerApi(request, nr)
+    await openArbeitsplatz(page, nr)
+    const karte = page.getByRole('region', { name: 'Vorgaben Detailkalkulation' })
+    await karte.getByLabel('Verteilzeitzuschlag zv').fill('15')
+    await karte.getByLabel('Werkstückwechsel je Stück').fill('30')
+    await karte.getByLabel('Kalibrierfaktor th').fill('1,2')
+    await page.keyboard.press('Control+s')
+    await expect(page.getByRole('status').filter({ hasText: `Arbeitsplatz ${nr} gesichert.` })).toBeVisible()
+    await page.reload()
+    await expect(page.getByLabel('Kalibrierfaktor th')).toHaveValue('1,2')
+    await expect(page.getByLabel('Grundrüsten je Los')).toHaveValue('')
+
+    const welle = (await (await request.get(`${KA}?nummer=${await demoWelle(request)}`)).json()) as { id: string }[]
+    const auftrag = ((await (await request.get(`${KA}/${welle[0]?.id}`)).json()) as { auftrag: Record<string, unknown> }).auftrag
+    const ag = { nummer: '0010', bezeichnung: 'Drehen', ruestzeitMin: 10, stueckzeitMin: 1, stundensatzEuro: 95, arbeitsplatz: nr, satzUebersteuert: false, detail: null, zeitenUebersteuert: false }
+    const neu = await request.post(KA, { data: { ...auftrag, bezeichnung: `Vorgaben E2E ${nr}`, arbeitsgaenge: [ag] } })
+    expect(neu.status()).toBe(201)
+    kalkulation = ((await neu.json()) as { nummer: number }).nummer
+    await openKalkulationBearbeiten(page, kalkulation)
+    const dialog = await openDetail(page, '0010')
+    await dialog.getByRole('textbox', { name: 'Ausgangs-Ø' }).fill('40')
+    await dialog.getByLabel('Element hinzufügen').selectOption('laengsdrehen')
+    await dialog.getByRole('textbox', { name: 'Ø bis' }).fill('30')
+    await dialog.getByRole('textbox', { name: 'Länge' }).fill('50')
+    // Werkstückwechsel 30 s, zv 15 %, Faktor 1,2 vom Arbeitsplatz: th 0,3488 · 1,2 = 0,4186; tn 0,1 + 0,5 → te 1,0186 · 1,15 = 1,17
+    await expect(te(dialog)).toContainText('1,17')
+    await expect(dialog.getByRole('textbox', { name: 'Verteilzeit zv' })).toHaveAttribute('placeholder', '15')
+    await expect(dialog.getByText(`Vorgabe Arbeitsplatz ${nr}`).first()).toBeVisible()
+    await expect(dialog.getByText('Kalibrierfaktor th 1,2')).toBeVisible()
+    // Übersteuern im Kopf: zv 10 % → te 1,12
+    await dialog.getByRole('textbox', { name: 'Verteilzeit zv' }).fill('10')
+    await expect(te(dialog)).toContainText('1,12')
+    await expect(dialog.getByText(`übersteuert · Vorgabe 15 % (Arbeitsplatz ${nr})`)).toBeVisible()
+  } finally {
+    if (kalkulation) await kalkulationLoeschen(request, kalkulation)
+    await arbeitsplatzLoeschen(request, nr)
+  }
+})
+
+test('Schnittwerte haben sich geändert: Hinweis mit „Neu rechnen“, Übernehmen hält den neuen Stand fest', async ({ page, request }) => {
+  test.skip(!(await mitDatenbank(request)), OHNE_DB)
+  const demo = (await (await request.get(`${KA}?nummer=${await demoWelle(request)}`)).json()) as { id: string }[]
+  const auftrag = ((await (await request.get(`${KA}/${demo[0]?.id}`)).json()) as { auftrag: { arbeitsgaenge: { detail: Record<string, unknown> | null }[] } }).auftrag
+  // Stand von damals: Schruppen P2/HM mit vc 250 (Tabelle heute: Richtwert 200)
+  const stand = [{ werkstoffgruppe: 'P2', bearbeitung: 'schruppen', schneidstoff: 'HM', vcMMin: 250, fMmU: 0.3, apMm: 2.5, fzMm: null, zaehne: null, aeProzent: null, herkunft: 'Firma', hinweis: null }]
+  const arbeitsgaenge = auftrag.arbeitsgaenge.map((a, i) => (i === 0 && a.detail ? { ...a, detail: { ...a.detail, schnittwertstand: stand } } : a))
+  const kopie = await request.post(KA, { data: { ...auftrag, arbeitsgaenge, bezeichnung: `Welle Stand E2E ${Date.now()}` } })
+  expect(kopie.status()).toBe(201)
+  const nummer = ((await kopie.json()) as { nummer: number }).nummer
+  try {
+    await openKalkulationBearbeiten(page, nummer)
+    const dialog = await openDetail(page, '0010')
+    const hinweis = dialog.getByRole('status').filter({ hasText: 'Schnittwerte haben sich geändert – neu rechnen?' })
+    await expect(hinweis).toBeVisible()
+    await expect(hinweis).toContainText('P2/HM Drehen Schruppen: vc 250 →')
+    await expect(te(dialog)).not.toContainText('2,53')
+    await hinweis.getByRole('button', { name: 'Neu rechnen' }).click()
+    await expect(hinweis).toBeHidden()
+    await expect(te(dialog)).toContainText('2,53')
+    await dialog.getByRole('button', { name: /tr\/te übernehmen/ }).click()
+    await expect(page.getByRole('textbox', { name: 'Stückzeit 0010' })).toHaveValue('2,53')
+  } finally {
+    await kalkulationLoeschen(request, nummer)
+  }
 })

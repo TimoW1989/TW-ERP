@@ -29,14 +29,18 @@ public sealed class DetailHostTests(OhneDatenbankFactory factory) : IClassFixtur
         var stamm = await _client.GetFromJsonAsync<JsonElement>(U("/api/kalkulation/detail/stamm"));
 
         var typen = stamm.GetProperty("elementtypen").EnumerateArray().ToList();
-        Assert.Equal(14, typen.Count);
+        Assert.Equal(15, typen.Count);
         var ld = typen.Single(t => t.GetProperty("typ").GetString() == "laengsdrehen");
         Assert.Equal("LD", ld.GetProperty("kuerzel").GetString());
         var dBis = ld.GetProperty("parameter").EnumerateArray().Single(p => p.GetProperty("name").GetString() == "dBis");
         Assert.Equal(("mm", "Zahl", "Geometrie"), (dBis.GetProperty("einheit").GetString(), dBis.GetProperty("typ").GetString(), dBis.GetProperty("gruppe").GetString()));
-        Assert.Equal(["P", "M", "K", "N", "S", "H", "KW", "KT"], stamm.GetProperty("werkstoffgruppen").EnumerateArray().Select(g => g.GetProperty("kennung").GetString()));
+        Assert.Equal(["P1", "P2", "P3", "P4", "M", "K", "N1", "N2", "N3", "S", "H", "KW", "KT"], stamm.GetProperty("werkstoffgruppen").EnumerateArray().Select(g => g.GetProperty("kennung").GetString()));
         Assert.Contains(stamm.GetProperty("bearbeitungen").EnumerateArray(), b => b.GetProperty("technologie").GetString() == "Fräsen");
-        Assert.Equal(10m, stamm.GetProperty("kopfvorgabe").GetProperty("verteilzeitProzent").GetDecimal());
+        // Neuer Kopf: Zeiten leer (= Vorgabe des Arbeitsplatzes); Standard ohne Vorgabe zv 10 %
+        Assert.Equal(JsonValueKind.Null, stamm.GetProperty("kopfvorgabe").GetProperty("verteilzeitProzent").ValueKind);
+        Assert.Equal("P2", stamm.GetProperty("kopfvorgabe").GetProperty("werkstoffgruppe").GetString());
+        Assert.Equal(10m, stamm.GetProperty("standardvorgaben").GetProperty("verteilzeitProzent").GetDecimal());
+        Assert.Contains(typen, t => t.GetProperty("typ").GetString() == "ausdrehen");
     }
 
     [Fact]

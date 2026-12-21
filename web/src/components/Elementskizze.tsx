@@ -34,6 +34,15 @@ function Inhalt(typ: string): { form: ReactNode; masse: Mass[] } | null {
           { name: 'dBis', text: 'Ø bis', x1: 212, y1: 45, x2: 212, y2: 75, tx: 226, ty: 64 },
         ],
       }
+    case 'ausdrehen':
+      return {
+        form: <><path className="tw-sk-part" d="M20 30 H200 V45 H120 V75 H200 V90 H20 Z" /><path className="tw-sk-cut" d="M120 45 H200 V52 H120 Z M120 68 H200 V75 H120 Z" /></>,
+        masse: [
+          { name: 'laenge', text: 'Länge', x1: 120, y1: 104, x2: 200, y2: 104, tx: 160, ty: 116 },
+          { name: 'dBis', text: 'Ø fertig', x1: 208, y1: 45, x2: 208, y2: 75, tx: 208, ty: 40 },
+          { name: 'dVon', text: 'Ø vor', x1: 224, y1: 52, x2: 224, y2: 68, tx: 226, ty: 82 },
+        ],
+      }
     case 'kegel':
       return {
         form: <><path className="tw-sk-part" d="M20 30 H110 L200 45 V75 L110 90 H20 Z" /><path className="tw-sk-cut" d="M110 30 H200 V45 Z M110 90 H200 V75 Z" /></>,

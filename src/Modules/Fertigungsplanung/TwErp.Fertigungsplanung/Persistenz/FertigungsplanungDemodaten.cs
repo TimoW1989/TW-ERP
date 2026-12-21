@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TwErp.Fertigungsplanung.Demo;
+using TwErp.Fertigungsplanung.Contracts;
 using TwErp.Kernel.Persistenz;
 
 namespace TwErp.Fertigungsplanung.Persistenz;
@@ -38,6 +39,15 @@ internal sealed class FertigungsplanungDemodaten(FertigungsplanungDbContext db) 
                 a.WerkzeugwechselS = demo.WerkzeugwechselS;
             }
         }
+        // Demo aus der Zeit vor den Vorgaben: Vorgaben der Demo-Maschinen nachtragen, wenn noch keine gepflegt sind.
+        foreach (var a in vorhanden.Where(a => a.VerteilzeitProzent is null && a.GrundruestzeitMin is null && a.RuestzeitJeWerkzeugMin is null
+            && a.WerkstueckwechselS is null && a.NebenzeitJeSchnittS is null && a.Kalibrierfaktor is null))
+        {
+            if (Demostamm.Arbeitsplaetze.FirstOrDefault(p => p.Nummer == a.Nummer && p.Bezeichnung == a.Bezeichnung) is { Vorgaben: { } v })
+            {
+                Vorgaben(a, v);
+            }
+        }
         var jetzt = DateTimeOffset.UtcNow;
         foreach (var p in Demostamm.Arbeitsplaetze.Where(p => !plaetze.Contains(p.Nummer)))
         {
@@ -57,6 +67,12 @@ internal sealed class FertigungsplanungDemodaten(FertigungsplanungDbContext db) 
                 DrehzahlMax = p.DrehzahlMax,
                 AntriebsleistungKw = p.LeistungKw,
                 WerkzeugwechselS = p.WerkzeugwechselS,
+                VerteilzeitProzent = p.Vorgaben?.VerteilzeitProzent,
+                GrundruestzeitMin = p.Vorgaben?.GrundruestzeitMin,
+                RuestzeitJeWerkzeugMin = p.Vorgaben?.RuestzeitJeWerkzeugMin,
+                WerkstueckwechselS = p.Vorgaben?.WerkstueckwechselS,
+                NebenzeitJeSchnittS = p.Vorgaben?.NebenzeitJeSchnittS,
+                Kalibrierfaktor = p.Vorgaben?.Kalibrierfaktor,
                 ErstelltAm = jetzt,
                 GeaendertAm = jetzt,
                 Version = 1,
@@ -68,6 +84,16 @@ internal sealed class FertigungsplanungDemodaten(FertigungsplanungDbContext db) 
         {
             await StammdatenEndpunkte.FeiertageAnlegenAsync(db, jahr, mandant, ct);
         }
+    }
+
+    private static void Vorgaben(ArbeitsplatzEintrag a, Zeitvorgaben v)
+    {
+        a.VerteilzeitProzent = v.VerteilzeitProzent;
+        a.GrundruestzeitMin = v.GrundruestzeitMin;
+        a.RuestzeitJeWerkzeugMin = v.RuestzeitJeWerkzeugMin;
+        a.WerkstueckwechselS = v.WerkstueckwechselS;
+        a.NebenzeitJeSchnittS = v.NebenzeitJeSchnittS;
+        a.Kalibrierfaktor = v.Kalibrierfaktor;
     }
 
     public async Task ZuruecksetzenAsync(string mandant, CancellationToken ct = default)

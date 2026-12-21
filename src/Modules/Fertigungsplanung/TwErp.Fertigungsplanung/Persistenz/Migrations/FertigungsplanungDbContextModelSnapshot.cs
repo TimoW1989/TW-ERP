@@ -57,9 +57,19 @@ namespace TwErp.Fertigungsplanung.Persistenz.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("gesperrt");
 
+                    b.Property<decimal?>("GrundruestzeitMin")
+                        .HasPrecision(6, 1)
+                        .HasColumnType("numeric(6,1)")
+                        .HasColumnName("grundruestzeit_min");
+
                     b.Property<Guid>("GruppeId")
                         .HasColumnType("uuid")
                         .HasColumnName("gruppe_id");
+
+                    b.Property<decimal?>("Kalibrierfaktor")
+                        .HasPrecision(4, 2)
+                        .HasColumnType("numeric(4,2)")
+                        .HasColumnName("kalibrierfaktor");
 
                     b.Property<string>("Kostenstelle")
                         .IsRequired()
@@ -83,6 +93,11 @@ namespace TwErp.Fertigungsplanung.Persistenz.Migrations
                         .HasColumnType("numeric(8,2)")
                         .HasColumnName("maschinenstundensatz_euro");
 
+                    b.Property<decimal?>("NebenzeitJeSchnittS")
+                        .HasPrecision(4, 1)
+                        .HasColumnType("numeric(4,1)")
+                        .HasColumnName("nebenzeit_je_schnitt_s");
+
                     b.Property<string>("Nummer")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -98,6 +113,11 @@ namespace TwErp.Fertigungsplanung.Persistenz.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("plaetze");
 
+                    b.Property<decimal?>("RuestzeitJeWerkzeugMin")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)")
+                        .HasColumnName("ruestzeit_je_werkzeug_min");
+
                     b.Property<Guid>("SchichtmodellId")
                         .HasColumnType("uuid")
                         .HasColumnName("schichtmodell_id");
@@ -106,6 +126,16 @@ namespace TwErp.Fertigungsplanung.Persistenz.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("integer")
                         .HasColumnName("version");
+
+                    b.Property<decimal?>("VerteilzeitProzent")
+                        .HasPrecision(4, 1)
+                        .HasColumnType("numeric(4,1)")
+                        .HasColumnName("verteilzeit_prozent");
+
+                    b.Property<decimal?>("WerkstueckwechselS")
+                        .HasPrecision(6, 1)
+                        .HasColumnType("numeric(6,1)")
+                        .HasColumnName("werkstueckwechsel_s");
 
                     b.Property<decimal?>("WerkzeugwechselS")
                         .HasPrecision(5, 1)

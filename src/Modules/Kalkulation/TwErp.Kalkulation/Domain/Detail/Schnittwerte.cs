@@ -67,18 +67,34 @@ public static class Schnittwerte
     public const string HerkunftFirma = "Firma";
     public const string RichtwertHinweis = "Richtwert, firmenspezifisch anpassen";
 
+    /// <summary>
+    /// Werkstoffgruppen: ISO 513 mit P und N feiner aufgeteilt (Zerspanbarkeit unterscheidet sich innerhalb der Hauptgruppe
+    /// deutlich), dazu Kunststoffe. Bezugswert der Richtwerte ist P2 (C45); die übrigen Gruppen leiten sich über Faktoren ab.
+    /// </summary>
     public static IReadOnlyList<Werkstoffgruppe> Werkstoffgruppen { get; } =
     [
-        new("P", "Stahl", 2100m, "S235, C45, 42CrMo4"),
+        new("P1", "Automaten- und Baustahl", 1800m, "11SMnPb30, S235JR, S355J2"),
+        new("P2", "C-Stahl, Einsatzstahl", 2100m, "C45, C35, 16MnCr5"),
+        new("P3", "Legierter Stahl, vergütet", 2400m, "42CrMo4, 34CrNiMo6, 30CrNiMo8"),
+        new("P4", "Werkzeugstahl", 2600m, "1.2312, 1.2379, 1.2842 (geglüht)"),
         new("M", "Rostfreier Stahl", 2500m, "1.4301, 1.4571"),
         new("K", "Gusseisen", 1200m, "EN-GJL-250, EN-GJS-400"),
-        new("N", "NE-Metalle", 800m, "AlMgSi1, CuZn39Pb3"),
+        new("N1", "Aluminium-Knetlegierung", 800m, "AlMgSi1, AlMg4,5Mn, AlZnMgCu1,5"),
+        new("N2", "Aluminium-Guss", 900m, "AlSi10Mg, AlSi7Mg, AlSi9Cu3"),
+        new("N3", "Kupfer, Messing, Bronze", 1000m, "CuZn39Pb3, Cu-ETP, CuSn8"),
         new("S", "Warmfeste Legierungen, Titan", 2900m, "Inconel 718, Ti6Al4V"),
         new("H", "Gehärteter Stahl", 3800m, "gehärtet 45–65 HRC"),
         // Kunststoffe (keine ISO-513-Gruppe): vorsichtige Richtwerte – Wärme und Spanbildung begrenzen, nicht die Leistung.
         new("KW", "Kunststoff weich (thermoplastisch)", 150m, "PE, PE-HD, PP"),
         new("KT", "Kunststoff technisch", 300m, "PA, POM, PET"),
     ];
+
+    /// <summary>Frühere Hauptgruppen und ihre Nachfolger (Migration und verständliche Meldung).</summary>
+    public static IReadOnlyDictionary<string, string> Abgeloest { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["P"] = "P2",
+        ["N"] = "N1",
+    };
 
     public static IReadOnlyList<string> Schneidstoffe { get; } = ["HM", "HSS"];
 
@@ -105,7 +121,7 @@ public static class Schnittwerte
     public static Bearbeitung? FindeBearbeitung(string kennung) =>
         Bearbeitungen.FirstOrDefault(b => string.Equals(b.Kennung, kennung, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Basis für P (Stahl): vc HM, vc HSS, f bzw. fz HM, HSS, ap HM, HSS, z HM, HSS, ae %.</summary>
+    /// <summary>Basis P2 (C45): vc HM, vc HSS, f bzw. fz HM, HSS, ap HM, HSS, z HM, HSS, ae %.</summary>
     private static readonly Dictionary<string, (decimal VcHm, decimal VcHss, decimal? FHm, decimal? FHss, decimal? ApHm, decimal? ApHss, int? ZHm, int? ZHss, decimal? Ae)> Basis = new()
     {
         ["schruppen"] = (200m, 40m, 0.30m, 0.25m, 2.5m, 1.5m, null, null, null),
@@ -123,13 +139,21 @@ public static class Schnittwerte
         ["nutfraesen"] = (140m, 25m, 0.04m, 0.03m, 4.0m, 2.0m, 3, 2, 100m),
     };
 
-    /// <summary>Faktoren je Werkstoffgruppe auf vc, f/fz und ap (P = 1).</summary>
+    /// <summary>
+    /// Faktoren je Werkstoffgruppe auf vc, f/fz und ap (P2 = 1). Vorsichtig gewählt: P3/P4 haben höhere Festigkeit
+    /// bzw. Karbide (vc und f niedriger), N2 (Si-haltiger Guss) verschleißt stärker als Knetlegierung, N3 läuft langsamer als Alu.
+    /// </summary>
     private static readonly Dictionary<string, (decimal Vc, decimal F, decimal Ap)> Faktor = new()
     {
-        ["P"] = (1.0m, 1.0m, 1.0m),
+        ["P1"] = (1.15m, 1.0m, 1.0m),
+        ["P2"] = (1.0m, 1.0m, 1.0m),
+        ["P3"] = (0.75m, 0.9m, 0.8m),
+        ["P4"] = (0.6m, 0.8m, 0.7m),
         ["M"] = (0.7m, 0.9m, 0.8m),
         ["K"] = (1.0m, 1.1m, 1.0m),
-        ["N"] = (3.0m, 1.2m, 1.5m),
+        ["N1"] = (3.0m, 1.2m, 1.5m),
+        ["N2"] = (2.0m, 1.1m, 1.2m),
+        ["N3"] = (1.5m, 1.0m, 1.2m),
         ["S"] = (0.25m, 0.7m, 0.5m),
         ["H"] = (0.4m, 0.5m, 0.2m),
         ["KW"] = (1.5m, 0.8m, 1.2m),
@@ -138,7 +162,7 @@ public static class Schnittwerte
 
     private static readonly Lazy<IReadOnlyList<Schnittwert>> RichtwertListe = new(ErzeugeRichtwerte);
 
-    /// <summary>Alle Richtwerte: 6 Werkstoffgruppen × 13 Bearbeitungen × 2 Schneidstoffe.</summary>
+    /// <summary>Alle Richtwerte: 13 Werkstoffgruppen × 13 Bearbeitungen × 2 Schneidstoffe.</summary>
     public static IReadOnlyList<Schnittwert> Richtwerte => RichtwertListe.Value;
 
     /// <summary>Richtwerte als Quelle (Rückfall, wenn der Mandant keine eigene Zeile hat).</summary>

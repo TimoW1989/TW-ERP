@@ -17,7 +17,21 @@ export interface ArbeitsplatzFormular {
   drehzahlMax: string
   antriebsleistungKw: string
   werkzeugwechselS: string
+  /** Vorgaben für die Detailkalkulation; leer = Standard. */
+  verteilzeitProzent: string
+  grundruestzeitMin: string
+  ruestzeitJeWerkzeugMin: string
+  werkstueckwechselS: string
+  nebenzeitJeSchnittS: string
+  kalibrierfaktor: string
 }
+
+/** Vorgabefelder (gleiche Namen in Formular und API). */
+export const vorgabefelder = ['verteilzeitProzent', 'grundruestzeitMin', 'ruestzeitJeWerkzeugMin', 'werkstueckwechselS', 'nebenzeitJeSchnittS', 'kalibrierfaktor'] as const
+type Vorgabefeld = (typeof vorgabefelder)[number]
+
+/** Zahl ohne unnötige Nachkommanullen („12“, „1,5“, „1,05“); leer bei null. */
+const optional = (n: number | null | undefined) => (n === null || n === undefined ? '' : formatNumber(n, 2).replace(/,?0+$/, ''))
 
 export type Feldfehler = Partial<Record<keyof ArbeitsplatzFormular, string>>
 
@@ -36,6 +50,12 @@ export function leeresFormular(schichtmodellId = ''): ArbeitsplatzFormular {
     drehzahlMax: '',
     antriebsleistungKw: '',
     werkzeugwechselS: '',
+    verteilzeitProzent: '',
+    grundruestzeitMin: '',
+    ruestzeitJeWerkzeugMin: '',
+    werkstueckwechselS: '',
+    nebenzeitJeSchnittS: '',
+    kalibrierfaktor: '',
   }
 }
 
@@ -53,6 +73,7 @@ export function formularAus(a: Arbeitsplatz): ArbeitsplatzFormular {
     drehzahlMax: a.drehzahlMax === null || a.drehzahlMax === undefined ? '' : formatNumber(a.drehzahlMax, 0),
     antriebsleistungKw: a.antriebsleistungKw === null || a.antriebsleistungKw === undefined ? '' : formatNumber(a.antriebsleistungKw, a.antriebsleistungKw % 1 === 0 ? 0 : 1),
     werkzeugwechselS: a.werkzeugwechselS === null || a.werkzeugwechselS === undefined ? '' : formatNumber(a.werkzeugwechselS, a.werkzeugwechselS % 1 === 0 ? 0 : 1),
+    ...(Object.fromEntries(vorgabefelder.map((k) => [k, optional(a[k])])) as Record<Vorgabefeld, string>),
   }
 }
 
@@ -94,6 +115,12 @@ export function formularZuEingabe(f: ArbeitsplatzFormular, gesperrt: boolean, ve
     drehzahlMax,
     antriebsleistungKw: zahl(f.antriebsleistungKw, 'Die Antriebsleistung', fehler, 'antriebsleistungKw'),
     werkzeugwechselS: zahl(f.werkzeugwechselS, 'Die Werkzeugwechselzeit', fehler, 'werkzeugwechselS'),
+    verteilzeitProzent: zahl(f.verteilzeitProzent, 'Der Verteilzeitzuschlag', fehler, 'verteilzeitProzent'),
+    grundruestzeitMin: zahl(f.grundruestzeitMin, 'Das Grundrüsten', fehler, 'grundruestzeitMin'),
+    ruestzeitJeWerkzeugMin: zahl(f.ruestzeitJeWerkzeugMin, 'Das Rüsten je Werkzeug', fehler, 'ruestzeitJeWerkzeugMin'),
+    werkstueckwechselS: zahl(f.werkstueckwechselS, 'Der Werkstückwechsel', fehler, 'werkstueckwechselS'),
+    nebenzeitJeSchnittS: zahl(f.nebenzeitJeSchnittS, 'Die Zeit je Schnitt', fehler, 'nebenzeitJeSchnittS'),
+    kalibrierfaktor: zahl(f.kalibrierfaktor, 'Der Kalibrierfaktor', fehler, 'kalibrierfaktor'),
     gesperrt,
     version,
   }

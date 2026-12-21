@@ -15,7 +15,14 @@ describe('Arbeitsplatzformular', () => {
     expect(f).toMatchObject({ maschinenstundensatzEuro: '110,00', lohnstundensatzEuro: '1.234,50', nutzungsgradProzent: '82,5', plaetze: '1' })
     const { eingabe, fehler } = formularZuEingabe(f, true, 3)
     expect(fehler).toEqual({})
-    expect(eingabe).toEqual({ nummer: '3101', bezeichnung: 'Laser TruLaser 3030', gruppeId: 'g1', kostenstelle: '3100', maschinenstundensatzEuro: 110, lohnstundensatzEuro: 1234.5, plaetze: 1, nutzungsgradProzent: 82.5, schichtmodellId: 's1', drehzahlMax: null, antriebsleistungKw: null, werkzeugwechselS: null, gesperrt: true, version: 3 })
+    expect(eingabe).toEqual({ nummer: '3101', bezeichnung: 'Laser TruLaser 3030', gruppeId: 'g1', kostenstelle: '3100', maschinenstundensatzEuro: 110, lohnstundensatzEuro: 1234.5, plaetze: 1, nutzungsgradProzent: 82.5, schichtmodellId: 's1', drehzahlMax: null, antriebsleistungKw: null, werkzeugwechselS: null, verteilzeitProzent: null, grundruestzeitMin: null, ruestzeitJeWerkzeugMin: null, werkstueckwechselS: null, nebenzeitJeSchnittS: null, kalibrierfaktor: null, gesperrt: true, version: 3 })
+  })
+  it('Vorgaben Detailkalkulation: leer bleibt null, Werte ohne unnötige Nullen', () => {
+    const f = formularAus({ ...laser, verteilzeitProzent: 12, grundruestzeitMin: 40, ruestzeitJeWerkzeugMin: 5.5, werkstueckwechselS: 25, nebenzeitJeSchnittS: 1.5, kalibrierfaktor: 1.05 })
+    expect(f).toMatchObject({ verteilzeitProzent: '12', grundruestzeitMin: '40', ruestzeitJeWerkzeugMin: '5,5', werkstueckwechselS: '25', nebenzeitJeSchnittS: '1,5', kalibrierfaktor: '1,05' })
+    expect(formularZuEingabe(f, false, 1).eingabe).toMatchObject({ verteilzeitProzent: 12, ruestzeitJeWerkzeugMin: 5.5, kalibrierfaktor: 1.05 })
+    expect(formularZuEingabe({ ...f, kalibrierfaktor: 'x' }, false, 1).fehler.kalibrierfaktor).toBe('Der Kalibrierfaktor muss eine Zahl sein, z. B. 1.234,56.')
+    expect(formularAus(laser).werkstueckwechselS).toBe('')
   })
   it('Maschinendaten: leer bleibt null, Werte im deutschen Format, n max ganzzahlig', () => {
     const f = formularAus({ ...laser, drehzahlMax: 4000, antriebsleistungKw: 15, werkzeugwechselS: 2.5 })

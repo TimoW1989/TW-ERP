@@ -9,6 +9,7 @@ namespace TwErp.Fertigungsplanung.Contracts;
 /// <param name="DrehzahlMax">Maschinenparameter: Höchstdrehzahl der Hauptspindel in 1/min (leer = unbekannt).</param>
 /// <param name="AntriebsleistungKw">Maschinenparameter: Antriebsleistung der Hauptspindel in kW.</param>
 /// <param name="WerkzeugwechselS">Maschinenparameter: Span-zu-Span-Zeit je Werkzeugwechsel in s.</param>
+/// <param name="Vorgaben">Zeitvorgaben für die Detailkalkulation (leer = Standard der Kalkulation).</param>
 public sealed record ArbeitsplatzInfo(
     string Nummer,
     string Bezeichnung,
@@ -17,7 +18,23 @@ public sealed record ArbeitsplatzInfo(
     bool Gesperrt,
     int? DrehzahlMax = null,
     decimal? AntriebsleistungKw = null,
-    decimal? WerkzeugwechselS = null);
+    decimal? WerkzeugwechselS = null,
+    Zeitvorgaben? Vorgaben = null);
+
+/// <summary>Zeitvorgaben eines Arbeitsplatzes für die Detailkalkulation; jeder Wert darf fehlen.</summary>
+/// <param name="VerteilzeitProzent">Verteilzeitzuschlag zv in %.</param>
+/// <param name="GrundruestzeitMin">Grundrüsten je Los in min.</param>
+/// <param name="RuestzeitJeWerkzeugMin">Rüsten je Werkzeug in min.</param>
+/// <param name="WerkstueckwechselS">Werkstückwechsel je Stück in s.</param>
+/// <param name="NebenzeitJeSchnittS">Nebenzeit je Schnitt in s.</param>
+/// <param name="Kalibrierfaktor">Faktor auf die Hauptzeit th; leer = 1,0.</param>
+public sealed record Zeitvorgaben(
+    decimal? VerteilzeitProzent,
+    decimal? GrundruestzeitMin,
+    decimal? RuestzeitJeWerkzeugMin,
+    decimal? WerkstueckwechselS,
+    decimal? NebenzeitJeSchnittS,
+    decimal? Kalibrierfaktor);
 
 /// <summary>
 /// Lesender Zugriff auf den Arbeitsplatzstamm des aktuellen Mandanten. Implementiert die Fertigungsplanung;

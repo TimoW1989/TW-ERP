@@ -23,6 +23,7 @@ import {
   formularZuEingabe,
   gesamtsatz,
   leeresFormular,
+  vorgabefelder,
   type ArbeitsplatzFormular,
   type Feldfehler,
 } from '../lib/arbeitsplatzFormular'
@@ -38,6 +39,17 @@ const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
  * Arbeitsplatz ändern (CR02) bzw. anlegen: Objektkopf mit Kennzahlen, Formular, Kapazitätsvorschau
  * der nächsten vier Wochen. Strg+S sichert, F3 führt zur Liste zurück.
  */
+
+/** Vorgaben für die Detailkalkulation (Karte „Vorgaben“); Standardwerte wie im Rechner. */
+const vorgabeFelder: { feld: (typeof vorgabefelder)[number]; label: string; unit?: string; hint: string }[] = [
+  { feld: 'verteilzeitProzent', label: 'Verteilzeitzuschlag zv', unit: '%', hint: 'auf th + tn; leer = 10 %' },
+  { feld: 'grundruestzeitMin', label: 'Grundrüsten je Los', unit: 'min', hint: 'Programm, Spannmittel, Erstteil; leer = 30 min' },
+  { feld: 'ruestzeitJeWerkzeugMin', label: 'Rüsten je Werkzeug', unit: 'min', hint: 'je verschiedenem Werkzeug; leer = 5 min' },
+  { feld: 'werkstueckwechselS', label: 'Werkstückwechsel je Stück', unit: 's', hint: 'Spannen und Entnehmen; leer = im Detail eintragen' },
+  { feld: 'nebenzeitJeSchnittS', label: 'Zeit je Schnitt', unit: 's', hint: 'Zustellen, Abheben, Eilgang; leer = 2 s' },
+  { feld: 'kalibrierfaktor', label: 'Kalibrierfaktor th', hint: 'th · Faktor (Ist/Soll aus der Nachkalkulation); leer = 1,0' },
+]
+
 export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string | null; vorlage?: string; onOpen: (r: Route) => void }) {
   const [ap, setAp] = useState<Arbeitsplatz | null>(null)
   const [form, setForm] = useState<ArbeitsplatzFormular>(() => leeresFormular())
@@ -323,6 +335,17 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
                 <Field {...f('werkzeugwechselS')} label="Werkzeugwechselzeit" unit="s" number hint="Span zu Span; leer = 5 s Vorgabe">
                   <input id="ap-werkzeugwechselS" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.werkzeugwechselS} onChange={setze('werkzeugwechselS')} {...fieldAria('ap-werkzeugwechselS', feldfehler.werkzeugwechselS, 'hint')} />
                 </Field>
+              </div>
+            </Card>
+
+            <Card title="Vorgaben Detailkalkulation" id="card-vorgaben">
+              <p className="tw-caption tw-muted">Vorschlag für den Kopf der Detailkalkulation; der Kalkulator kann jeden Wert im Detail übersteuern. Leer = Standard.</p>
+              <div className="tw-form-grid">
+                {vorgabeFelder.map((v) => (
+                  <Field key={v.feld} {...f(v.feld)} label={v.label} unit={v.unit} number hint={v.hint}>
+                    <input id={`ap-${v.feld}`} className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form[v.feld]} onChange={setze(v.feld)} {...fieldAria(`ap-${v.feld}`, feldfehler[v.feld], 'hint')} />
+                  </Field>
+                ))}
               </div>
             </Card>
           </form>

@@ -12,7 +12,7 @@ internal sealed class SchnittwertEintrag : IMandantEigen
 
     public string MandantNummer { get; set; } = "";
 
-    /// <summary>ISO 513: P, M, K, N, S, H.</summary>
+    /// <summary>Kennung aus <see cref="Schnittwerte.Werkstoffgruppen"/>, z. B. P2, N1, KW.</summary>
     public string Werkstoffgruppe { get; set; } = "";
 
     /// <summary>Schlüssel aus <see cref="Schnittwerte.Bearbeitungen"/>, z. B. "schruppen".</summary>

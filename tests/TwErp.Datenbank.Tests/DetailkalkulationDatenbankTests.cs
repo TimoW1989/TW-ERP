@@ -33,7 +33,7 @@ public sealed class DetailkalkulationDatenbankTests(DatenbankFixture db) : IClas
         new(typ, null, null, werte.ToDictionary(w => w.Name, w => (decimal?)w.Wert));
 
     private static Detailauftrag Absatz(decimal laenge, string schneidstoff = "HM") =>
-        new(new Detailkopf("P", schneidstoff, 40m), [new Aufspannung("Futter", 20m, 0m, [E("laengsdrehen", ("dBis", 30m), ("laenge", laenge))])]);
+        new(new Detailkopf("P2", schneidstoff, 40m), [new Aufspannung("Futter", 20m, 0m, [E("laengsdrehen", ("dBis", 30m), ("laenge", laenge))])]);
 
     private static async Task<(Guid Id, int Version)> AnlegenAsync(HttpClient client, string bezeichnung)
     {
@@ -74,17 +74,17 @@ public sealed class DetailkalkulationDatenbankTests(DatenbankFixture db) : IClas
         using var client = db.Client();
         var (id, version) = await AnlegenAsync(client, "Bolzen Detailtest");
 
-        // Absatz Ø40 → 30 L50 auf 2101 (n max 4.000 greift nicht): th 0,3488 + tn 3 Schnitte 0,1 + 20 s 0,3333 → te 0,86; tr = 30 + 5 = 35
+        // Absatz Ø40 → 30 L50 auf 2101 (n max 4.000 greift nicht, Vorgaben zv 12 %, Grundrüsten 40): th 0,3488 + tn 0,1 + 20 s 0,3333 → te 0,7821 · 1,12 = 0,88; tr = 40 + 5 = 45
         using var gespeichert = await client.PutAsJsonAsync(U($"/api/kalkulation/{id}/arbeitsgaenge/0010/detail"), new DetailSpeichernDto(version, Absatz(50m), true));
         Assert.Equal(HttpStatusCode.OK, gespeichert.StatusCode);
         var k = await Json(gespeichert);
         Assert.Equal(version + 1, k.GetProperty("version").GetInt32());
         var ag = k.GetProperty("auftrag").GetProperty("arbeitsgaenge")[0];
-        Assert.Equal((35m, 0.86m, false), (ag.GetProperty("ruestzeitMin").GetDecimal(), ag.GetProperty("stueckzeitMin").GetDecimal(), ag.GetProperty("zeitenUebersteuert").GetBoolean()));
+        Assert.Equal((45m, 0.88m, false), (ag.GetProperty("ruestzeitMin").GetDecimal(), ag.GetProperty("stueckzeitMin").GetDecimal(), ag.GetProperty("zeitenUebersteuert").GetBoolean()));
 
         var wieder = await Get(client, $"/api/kalkulation/{id}/arbeitsgaenge/0010/detail");
         Assert.Equal(50m, wieder.GetProperty("detail").GetProperty("aufspannungen")[0].GetProperty("elemente")[0].GetProperty("werte").GetProperty("laenge").GetDecimal());
-        Assert.Equal(0.86m, wieder.GetProperty("ergebnis").GetProperty("teMin").GetDecimal());
+        Assert.Equal(0.88m, wieder.GetProperty("ergebnis").GetProperty("teMin").GetDecimal());
         Assert.False(wieder.GetProperty("abweichung").GetBoolean());
 
         // Alte Version → 409
@@ -92,13 +92,14 @@ public sealed class DetailkalkulationDatenbankTests(DatenbankFixture db) : IClas
         Assert.Equal(HttpStatusCode.Conflict, veraltet.StatusCode);
 
         // Nicht rechenbar übernehmen → 400; ohne Übernehmen speichern geht (Arbeit darf unfertig sein), Zeiten bleiben
-        var unfertig = Absatz(50m) with { Aufspannungen = [new Aufspannung("Futter", null, 0m, [E("laengsdrehen", ("dBis", 30m), ("laenge", 50m))])] };
+        // Werkstückwechsel leer nimmt die Vorgabe von 2101 (25 s); unfertig ist das Element ohne Länge.
+        var unfertig = Absatz(50m) with { Aufspannungen = [new Aufspannung("Futter", null, 0m, [E("laengsdrehen", ("dBis", 30m))])] };
         using var abgelehnt = await client.PutAsJsonAsync(U($"/api/kalkulation/{id}/arbeitsgaenge/0010/detail"), new DetailSpeichernDto(version + 1, unfertig, true));
         Assert.Equal(HttpStatusCode.BadRequest, abgelehnt.StatusCode);
-        Assert.Contains("Werkstückwechsel", (await Json(abgelehnt)).GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Contains("Länge fehlt", (await Json(abgelehnt)).GetProperty("detail").GetString(), StringComparison.Ordinal);
         using var entwurf = await client.PutAsJsonAsync(U($"/api/kalkulation/{id}/arbeitsgaenge/0010/detail"), new DetailSpeichernDto(version + 1, unfertig, false));
         Assert.Equal(HttpStatusCode.OK, entwurf.StatusCode);
-        Assert.Equal(0.86m, (await Json(entwurf)).GetProperty("auftrag").GetProperty("arbeitsgaenge")[0].GetProperty("stueckzeitMin").GetDecimal());
+        Assert.Equal(0.88m, (await Json(entwurf)).GetProperty("auftrag").GetProperty("arbeitsgaenge")[0].GetProperty("stueckzeitMin").GetDecimal());
 
         using var fehlt = await client.GetAsync(U($"/api/kalkulation/{id}/arbeitsgaenge/0099/detail"));
         Assert.Equal(HttpStatusCode.NotFound, fehlt.StatusCode);
@@ -120,7 +121,7 @@ public sealed class DetailkalkulationDatenbankTests(DatenbankFixture db) : IClas
         var detail = await Get(client, $"/api/kalkulation/{id}/arbeitsgaenge/0010/detail");
         Assert.True(detail.GetProperty("zeitenUebersteuert").GetBoolean());
         Assert.Equal((40m, 1.2m), (detail.GetProperty("ruestzeitMin").GetDecimal(), detail.GetProperty("stueckzeitMin").GetDecimal()));
-        Assert.Equal(0.86m, detail.GetProperty("ergebnis").GetProperty("teMin").GetDecimal());
+        Assert.Equal(0.88m, detail.GetProperty("ergebnis").GetProperty("teMin").GetDecimal());
         Assert.False(detail.GetProperty("abweichung").GetBoolean());
 
         // Ohne Detail ist das Übersteuern-Kennzeichen bedeutungslos und wird nicht gespeichert
@@ -134,10 +135,10 @@ public sealed class DetailkalkulationDatenbankTests(DatenbankFixture db) : IClas
     {
         using var client = db.Client();
         var zeilen = (await Get(client, "/api/kalkulation/schnittwerte")).EnumerateArray().ToList();
-        Assert.Equal(208, zeilen.Count);
+        Assert.Equal(338, zeilen.Count);
         Assert.All(zeilen, z => Assert.Equal("Richtwert", z.GetProperty("herkunft").GetString()));
         // HSS-Zeile, damit die anderen Tests dieser Klasse (gleiche Datenbank, HM) unberührt bleiben
-        var zeile = (await Get(client, "/api/kalkulation/schnittwerte?werkstoffgruppe=p&schneidstoff=hss")).EnumerateArray().Single(z => z.GetProperty("bearbeitung").GetString() == "schruppen");
+        var zeile = (await Get(client, "/api/kalkulation/schnittwerte?werkstoffgruppe=p2&schneidstoff=hss")).EnumerateArray().Single(z => z.GetProperty("bearbeitung").GetString() == "schruppen");
         Assert.Equal(("Drehen Schruppen", "Drehen", "Richtwert, firmenspezifisch anpassen"), (zeile.GetProperty("bearbeitungBezeichnung").GetString(), zeile.GetProperty("technologie").GetString(), zeile.GetProperty("hinweis").GetString()));
         var id = zeile.GetProperty("id").GetGuid();
         var version = zeile.GetProperty("version").GetInt32();
@@ -161,7 +162,7 @@ public sealed class DetailkalkulationDatenbankTests(DatenbankFixture db) : IClas
 
         using var richtwerte = await client.PostAsync(U("/api/kalkulation/schnittwerte/richtwerte"), null);
         var r = await Json(richtwerte);
-        Assert.Equal((0, 208), (r.GetProperty("angelegt").GetInt32(), r.GetProperty("vorhanden").GetInt32()));
+        Assert.Equal((0, 338), (r.GetProperty("angelegt").GetInt32(), r.GetProperty("vorhanden").GetInt32()));
     }
 
     [DatenbankFact]

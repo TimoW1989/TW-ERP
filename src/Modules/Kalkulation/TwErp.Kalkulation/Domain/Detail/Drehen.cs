@@ -165,6 +165,61 @@ public sealed class Laengsdrehen : IBearbeitungselement
     }
 }
 
+/// <summary>
+/// Ausdrehen (Innenlängsdrehen) mit der Bohrstange: von Ø vorgebohrt auf Ø fertig über die Länge, Schruppen in Schnitten zu ap
+/// plus ein Schlichtschnitt. Gleiche Schnittwerte wie außen; bei langer Auskragung warnt es (Schnittwerte am Element senken).
+/// </summary>
+public sealed class Ausdrehen : IBearbeitungselement
+{
+    /// <summary>Ab dieser Auskragung L/D schwingt eine Stahl-Bohrstange; Hartmetall-Schaft oder gedämpfte Stange nötig.</summary>
+    public const decimal MaxAuskragung = 4m;
+
+    public string Typ => "ausdrehen";
+    public string Kuerzel => "AD";
+    public string Bezeichnung => "Ausdrehen (innen längs)";
+    public string Technologie => P.Drehen;
+
+    public IReadOnlyList<Parameterdefinition> Parameter { get; } =
+    [
+        P.Mm("dVon", "Ø vorgebohrt"),
+        P.Mm("dBis", "Ø fertig"),
+        P.Mm("laenge", "Länge"),
+        P.Mm("aufmassSchlichten", "Schlichtaufmaß radial", 0.2m, min: 0m, hinweis: "0 = ohne Schlichtschnitt"),
+        P.Zuschlagsweg(2m),
+        .. P.Schnittwerte(),
+    ];
+
+    public string? Werkzeugvorschlag(Elementrechnung r) => "Bohrstange";
+
+    public Elementzeiten Berechne(Elementrechnung r)
+    {
+        var dv = r.Wert("dVon");
+        var db = r.Wert("dBis");
+        var l = r.Wert("laenge");
+        var lz = r.Wert("lz");
+        if (db <= dv)
+        {
+            r.Fehler("Ø fertig muss größer als Ø vorgebohrt sein.", "dBis");
+            return new(0m, 0);
+        }
+        if (r.Kopf.AusgangsdurchmesserMm is { } roh && db >= roh)
+        {
+            r.Fehler($"Ø fertig {Z(db)} mm muss kleiner als der Ausgangs-Ø {Z(roh)} mm sein.", "dBis");
+            return new(0m, 0);
+        }
+        if (l > MaxAuskragung * dv)
+        {
+            r.Warnung($"Auskragung L/D = {Z(l / dv, 1)} über {Z(MaxAuskragung, 0)}: Bohrstange schwingt – vc, f und ap am Element senken oder HM-/gedämpfte Bohrstange.", "laenge");
+        }
+        var zRad = (db - dv) / 2m;
+        var aS = Math.Min(r.Wert("aufmassSchlichten"), zRad);
+        var weg = l + lz;
+        r.Schritt($"Aufmaß radial = (Ø fertig − Ø vorgebohrt) / 2 = ({Z(db)} − {Z(dv)}) / 2 = {Z(zRad)} mm; Weg L + lz = {Z(l)} + {Z(lz)} = {Z(weg)} mm");
+        var dmSchrupp = (dv + db - 2m * aS) / 2m;
+        return Drehschnitte.SchruppenUndSchlichten(r, weg, dmSchrupp, db, zRad - aS, aS, "(L + lz)");
+    }
+}
+
 /// <summary>Kegel, vereinfacht: Schruppen mit halber Kegellänge als mittlerer Schnittlänge, Schlichten über die Mantellinie.</summary>
 public sealed class Kegeldrehen : IBearbeitungselement
 {

@@ -110,7 +110,21 @@ public class ArbeitsplatzRegelnTests
         { Gueltig with { AntriebsleistungKw = 0m }, "antriebsleistungKw", "Die Antriebsleistung muss größer 0 und höchstens 10.000 kW sein (eine Nachkommastelle) oder leer bleiben." },
         { Gueltig with { AntriebsleistungKw = 15.25m }, "antriebsleistungKw", "Die Antriebsleistung muss größer 0 und höchstens 10.000 kW sein (eine Nachkommastelle) oder leer bleiben." },
         { Gueltig with { WerkzeugwechselS = 601m }, "werkzeugwechselS", "Die Werkzeugwechselzeit muss zwischen 0 und 600 s liegen (eine Nachkommastelle) oder leer bleiben." },
+        { Gueltig with { VerteilzeitProzent = 100.5m }, "verteilzeitProzent", "Der Verteilzeitzuschlag muss zwischen 0 und 100 % liegen (eine Nachkommastelle) oder leer bleiben." },
+        { Gueltig with { GrundruestzeitMin = -1m }, "grundruestzeitMin", "Das Grundrüsten muss zwischen 0 und 1.440 min liegen (eine Nachkommastelle) oder leer bleiben." },
+        { Gueltig with { RuestzeitJeWerkzeugMin = 5.25m }, "ruestzeitJeWerkzeugMin", "Das Rüsten je Werkzeug muss zwischen 0 und 240 min liegen (eine Nachkommastelle) oder leer bleiben." },
+        { Gueltig with { WerkstueckwechselS = 3601m }, "werkstueckwechselS", "Der Werkstückwechsel muss zwischen 0 und 3.600 s liegen (eine Nachkommastelle) oder leer bleiben." },
+        { Gueltig with { NebenzeitJeSchnittS = 61m }, "nebenzeitJeSchnittS", "Die Zeit je Schnitt muss zwischen 0 und 60 s liegen (eine Nachkommastelle) oder leer bleiben." },
+        { Gueltig with { Kalibrierfaktor = 0.49m }, "kalibrierfaktor", "Der Kalibrierfaktor muss zwischen 0,5 und 2,0 liegen (zwei Nachkommastellen) oder leer bleiben (= 1,0)." },
+        { Gueltig with { Kalibrierfaktor = 1.055m }, "kalibrierfaktor", "Der Kalibrierfaktor muss zwischen 0,5 und 2,0 liegen (zwei Nachkommastellen) oder leer bleiben (= 1,0)." },
     };
+
+    [Fact]
+    public void Vorgaben_sind_optional_und_mit_Grenzwerten_gueltig()
+    {
+        Assert.Empty(ArbeitsplatzRegeln.Pruefe(Gueltig with { VerteilzeitProzent = 0m, GrundruestzeitMin = 0m, RuestzeitJeWerkzeugMin = 0m, WerkstueckwechselS = 0m, NebenzeitJeSchnittS = 0m, Kalibrierfaktor = 0.5m }));
+        Assert.Empty(ArbeitsplatzRegeln.Pruefe(Gueltig with { VerteilzeitProzent = 100m, GrundruestzeitMin = 1440m, RuestzeitJeWerkzeugMin = 240m, WerkstueckwechselS = 3600m, NebenzeitJeSchnittS = 60m, Kalibrierfaktor = 2m }));
+    }
 
     [Fact]
     public void Maschinendaten_sind_optional_und_mit_Grenzwerten_gueltig()

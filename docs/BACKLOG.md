@@ -31,6 +31,10 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    je Werkzeug, Werkstückwechsel) je Arbeitsplatz/Arbeitsplatzart statt fest im Kopf, verwendete
    Schnittwerte beim Übernehmen festhalten („Stand von damals“), Ausdrehen und „Anzahl“ an jedem
    Typ, Kurzbausteine, KA11-Filter mit Klartext; Kalibrierfaktor je Arbeitsplatz × Werkstoffgruppe.
+   *Stand 21.12.2026:* umgesetzt (nicht committet): P1–P4/N1–N3 mit Migration (P→P2, N→N1), Vorgaben und
+   Kalibrierfaktor je Arbeitsplatz (CR02, Herkunft im Detail), Schnittwertstand mit „Neu rechnen“, Anzahl,
+   Ausdrehen, KA11 mit Klartext; offen: Kurzbausteine, Kalibrierfaktor je Werkstoffgruppe, Ø außen nach
+   Absatz automatisch (folgt Ausgangs-Ø), Bohren außermittig ohne Prüfung angetriebener Werkzeuge.
 2. **Benutzerverwaltung** (Nutzer 21.12.2026: vorgezogen). Paket A: Anmeldung (ASP.NET Core
    Identity, Cookie, Passwort-Hash), Benutzer, Rollen, Berechtigungen je Modul und Aktion (jedes
    Modul meldet seine Berechtigungen im Manifest an), Prüfung serverseitig an jedem Endpunkt

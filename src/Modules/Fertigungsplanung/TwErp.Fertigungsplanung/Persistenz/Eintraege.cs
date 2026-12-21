@@ -87,6 +87,24 @@ internal sealed class ArbeitsplatzEintrag : IMandantEigen, IVersioniert
     /// <summary>Span-zu-Span-Zeit je Werkzeugwechsel in s.</summary>
     public decimal? WerkzeugwechselS { get; set; }
 
+    /// <summary>Vorgaben für die Detailkalkulation (leer = Standard): Verteilzeitzuschlag zv in %.</summary>
+    public decimal? VerteilzeitProzent { get; set; }
+
+    /// <summary>Grundrüsten je Los in min.</summary>
+    public decimal? GrundruestzeitMin { get; set; }
+
+    /// <summary>Rüsten je Werkzeug in min.</summary>
+    public decimal? RuestzeitJeWerkzeugMin { get; set; }
+
+    /// <summary>Werkstückwechsel je Stück in s.</summary>
+    public decimal? WerkstueckwechselS { get; set; }
+
+    /// <summary>Nebenzeit je Schnitt in s.</summary>
+    public decimal? NebenzeitJeSchnittS { get; set; }
+
+    /// <summary>Kalibrierfaktor auf die Hauptzeit th (leer = 1,0).</summary>
+    public decimal? Kalibrierfaktor { get; set; }
+
     public DateTimeOffset ErstelltAm { get; set; }
 
     public DateTimeOffset GeaendertAm { get; set; }

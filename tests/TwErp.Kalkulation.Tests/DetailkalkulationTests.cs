@@ -5,13 +5,13 @@ namespace TwErp.Kalkulation.Tests;
 
 /// <summary>
 /// Referenzfälle der Detailkalkulation, von Hand nachgerechnet (Taschenrechner, π = 3,14159…).
-/// Schnittwerte: Richtwerte P (Stahl) / HM; Kopf: zv 10 %, Grundrüsten 30 min, 5 min je Werkzeug, 2 s je Schnitt.
+/// Schnittwerte: Richtwerte P2 (C45) / HM; Kopf: zv 10 %, Grundrüsten 30 min, 5 min je Werkzeug, 2 s je Schnitt.
 /// Element-th ist auf 0,0001 min gerundet. n = vc · 1000 / (π · d), th = Weg · i / (n · f).
 /// Eine Aufspannung mit 20 s Werkstückwechsel, wenn nicht anders angegeben.
 /// </summary>
 public class DetailkalkulationTests
 {
-    private static readonly Detailkopf Kopf = new("P", "HM", 40m);
+    private static readonly Detailkopf Kopf = new("P2", "HM", 40m);
 
     private static Elementeingabe E(string typ, params (string Name, decimal Wert)[] werte) =>
         new(typ, null, null, werte.ToDictionary(w => w.Name, w => (decimal?)w.Wert));
@@ -236,7 +236,7 @@ public class DetailkalkulationTests
         Assert.Equal((2, 2), (ergebnis.Werkzeuge, ergebnis.Werkzeugwechsel));
         Assert.Equal(1.43m, ergebnis.TeMin);
         Assert.Equal(55m, ergebnis.TrMin);
-        Assert.Contains(ergebnis.Rechenweg, z => z.StartsWith("te = (th + tn) · (1 + zv) = (0,376 + 0,92) · (1 + 10 %) = 1,43 min", StringComparison.Ordinal));
+        Assert.Contains(ergebnis.Rechenweg, z => z.StartsWith("te = (th + tn) · (1 + zv) = (0,376 + 0,92) · (1 + 10 % (Standard)) = 1,43 min", StringComparison.Ordinal));
         Assert.Contains(ergebnis.Rechenweg, z => z == "Futter: Werkstückwechsel (Spannen und Entnehmen) = 30 s = 0,5 min");
     }
 
@@ -376,13 +376,13 @@ public class DetailkalkulationTests
     [Fact]
     public void Richtwerte_decken_alle_Gruppen_Bearbeitungen_und_Schneidstoffe_ab()
     {
-        Assert.Equal(8 * 13 * 2, Schnittwerte.Richtwerte.Count);
-        var p = Schnittwerte.Richtwertquelle.Finde("p", "SCHRUPPEN", "hm")!;
+        Assert.Equal(13 * 13 * 2, Schnittwerte.Richtwerte.Count);
+        var p = Schnittwerte.Richtwertquelle.Finde("p2", "SCHRUPPEN", "hm")!;
         Assert.Equal((200m, 0.30m, 2.5m), (p.VcMMin, p.FMmU!.Value, p.ApMm!.Value));
         Assert.Equal(Schnittwerte.RichtwertHinweis, p.Hinweis);
-        var alu = Schnittwerte.Richtwertquelle.Finde("N", "schruppen", "HM")!;
+        var alu = Schnittwerte.Richtwertquelle.Finde("N1", "schruppen", "HM")!;
         Assert.Equal((600m, 0.36m, 3.75m), (alu.VcMMin, alu.FMmU!.Value, alu.ApMm!.Value));
-        var fraesen = Schnittwerte.Richtwertquelle.Finde("P", "planfraesen", "HM")!;
+        var fraesen = Schnittwerte.Richtwertquelle.Finde("P2", "planfraesen", "HM")!;
         Assert.Equal((220m, 0.15m, 5, 75m), (fraesen.VcMMin, fraesen.FzMm!.Value, fraesen.Zaehne!.Value, fraesen.AeProzent!.Value));
         Assert.Null(fraesen.FMmU);
         // PE (KW) Schruppen HM: vc 200 · 1,5 = 300, f 0,3 · 0,8 = 0,24, ap 2,5 · 1,2 = 3
@@ -394,13 +394,13 @@ public class DetailkalkulationTests
     [Fact]
     public void Eigene_Zeile_ueberdeckt_den_Richtwert()
     {
-        var tabelle = new Schnittwerttabelle([new Schnittwert("P", "schruppen", "HM", 250m, 0.35m, 3m, Herkunft: Schnittwerte.HerkunftFirma)], Schnittwerte.Richtwertquelle);
+        var tabelle = new Schnittwerttabelle([new Schnittwert("P2", "schruppen", "HM", 250m, 0.35m, 3m, Herkunft: Schnittwerte.HerkunftFirma)], Schnittwerte.Richtwertquelle);
 
-        Assert.Equal(250m, tabelle.Finde("P", "schruppen", "HM")!.VcMMin);
-        Assert.Equal(260m, tabelle.Finde("P", "schlichten", "HM")!.VcMMin);
-        Assert.Null(new Schnittwerttabelle([]).Finde("P", "schruppen", "HM"));
+        Assert.Equal(250m, tabelle.Finde("P2", "schruppen", "HM")!.VcMMin);
+        Assert.Equal(260m, tabelle.Finde("P2", "schlichten", "HM")!.VcMMin);
+        Assert.Null(new Schnittwerttabelle([]).Finde("P2", "schruppen", "HM"));
         var ohne = Detailrechner.Berechne(Auftrag([E("laengsdrehen", ("dBis", 30m), ("laenge", 50m))]), null, new Schnittwerttabelle([]));
-        Assert.Contains(ohne.Meldungen, m => m.Text.StartsWith("Keine Schnittwerte für P/HM", StringComparison.Ordinal));
+        Assert.Contains(ohne.Meldungen, m => m.Text.StartsWith("Keine Schnittwerte für P2/HM", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -408,7 +408,7 @@ public class DetailkalkulationTests
     {
         var typen = Elementkatalog.Standard.Beschreibungen();
 
-        Assert.Equal(14, typen.Count);
+        Assert.Equal(15, typen.Count);
         Assert.Equal(typen.Count, typen.Select(t => t.Kuerzel).Distinct().Count());
         Assert.Equal(["Bohren/Gewinde", "Drehen", "Planzeit"], typen.Select(t => t.Technologie).Distinct().Order());
         Assert.All(typen, t => Assert.All(t.Parameter, p => Assert.False(string.IsNullOrWhiteSpace(p.Bezeichnung))));

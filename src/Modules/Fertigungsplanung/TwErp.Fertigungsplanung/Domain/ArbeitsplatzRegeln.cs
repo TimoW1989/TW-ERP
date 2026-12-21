@@ -13,7 +13,13 @@ public sealed record Arbeitsplatzwerte(
     decimal? NutzungsgradProzent,
     int? DrehzahlMax = null,
     decimal? AntriebsleistungKw = null,
-    decimal? WerkzeugwechselS = null);
+    decimal? WerkzeugwechselS = null,
+    decimal? VerteilzeitProzent = null,
+    decimal? GrundruestzeitMin = null,
+    decimal? RuestzeitJeWerkzeugMin = null,
+    decimal? WerkstueckwechselS = null,
+    decimal? NebenzeitJeSchnittS = null,
+    decimal? Kalibrierfaktor = null);
 
 /// <summary>Formale Regeln für Arbeitsplätze und Arbeitsplatzgruppen. Meldungen nennen das Feld und was zu tun ist.</summary>
 public static partial class ArbeitsplatzRegeln
@@ -25,6 +31,12 @@ public static partial class ArbeitsplatzRegeln
     public const int MaxDrehzahl = 100_000;
     public const decimal MaxLeistungKw = 10_000m;
     public const decimal MaxWerkzeugwechselS = 600m;
+    public const decimal MaxGrundruestzeitMin = 1440m;
+    public const decimal MaxRuestzeitJeWerkzeugMin = 240m;
+    public const decimal MaxWerkstueckwechselS = 3600m;
+    public const decimal MaxNebenzeitJeSchnittS = 60m;
+    public const decimal MinKalibrierfaktor = 0.5m;
+    public const decimal MaxKalibrierfaktor = 2m;
 
     /// <summary>Prüft die Werte; Schlüssel sind die JSON-Feldnamen (camelCase), leer = gültig.</summary>
     public static Dictionary<string, string> Pruefe(Arbeitsplatzwerte w)
@@ -74,6 +86,21 @@ public static partial class ArbeitsplatzRegeln
         {
             fehler["werkzeugwechselS"] = "Die Werkzeugwechselzeit muss zwischen 0 und 600 s liegen (eine Nachkommastelle) oder leer bleiben.";
         }
+
+        // Vorgaben für die Detailkalkulation (leer = Standard der Kalkulation); der Kalkulator kann sie im Detail übersteuern.
+        void Vorgabe(string feld, decimal? wert, decimal min, decimal max, int stellen, string text)
+        {
+            if (wert is { } v && (v < min || v > max || decimal.Round(v, stellen) != v))
+            {
+                fehler[feld] = text;
+            }
+        }
+        Vorgabe("verteilzeitProzent", w.VerteilzeitProzent, 0m, 100m, 1, "Der Verteilzeitzuschlag muss zwischen 0 und 100 % liegen (eine Nachkommastelle) oder leer bleiben.");
+        Vorgabe("grundruestzeitMin", w.GrundruestzeitMin, 0m, MaxGrundruestzeitMin, 1, "Das Grundrüsten muss zwischen 0 und 1.440 min liegen (eine Nachkommastelle) oder leer bleiben.");
+        Vorgabe("ruestzeitJeWerkzeugMin", w.RuestzeitJeWerkzeugMin, 0m, MaxRuestzeitJeWerkzeugMin, 1, "Das Rüsten je Werkzeug muss zwischen 0 und 240 min liegen (eine Nachkommastelle) oder leer bleiben.");
+        Vorgabe("werkstueckwechselS", w.WerkstueckwechselS, 0m, MaxWerkstueckwechselS, 1, "Der Werkstückwechsel muss zwischen 0 und 3.600 s liegen (eine Nachkommastelle) oder leer bleiben.");
+        Vorgabe("nebenzeitJeSchnittS", w.NebenzeitJeSchnittS, 0m, MaxNebenzeitJeSchnittS, 1, "Die Zeit je Schnitt muss zwischen 0 und 60 s liegen (eine Nachkommastelle) oder leer bleiben.");
+        Vorgabe("kalibrierfaktor", w.Kalibrierfaktor, MinKalibrierfaktor, MaxKalibrierfaktor, 2, "Der Kalibrierfaktor muss zwischen 0,5 und 2,0 liegen (zwei Nachkommastellen) oder leer bleiben (= 1,0).");
 
         return fehler;
     }

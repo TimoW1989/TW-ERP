@@ -1,6 +1,6 @@
 // Formularzustand der Detailkalkulation eines Arbeitsgangs: Kopf, Aufspannungen mit Elementen, Werte als Text
 // wie eingegeben (leer = Standard des Elementtyps). Umwandlung in den Detailauftrag für Rechnen und Speichern.
-import type { Aufspannung, Detailauftrag, Detailkopf, Elementeingabe, Elementtypinfo } from './api'
+import type { Aufspannung, Detailauftrag, Detailkopf, Elementeingabe, Elementtypinfo, Schnittwert } from './api'
 import { formatNumber, parseNumber } from './format'
 
 export interface ElementZeile { key: number; typ: string; bezeichnung: string; werkzeug: string; werte: Record<string, string> }
@@ -14,7 +14,8 @@ export interface KopfFormular {
   jeWerkzeug: string
   jeSchnitt: string
 }
-export interface DetailFormular { kopf: KopfFormular; aufspannungen: AufspannungZeile[] }
+/** schnittwertstand: Stand vom letzten Übernehmen (geht vor der aktuellen Tabelle); null = aktuelle Tabelle („neu rechnen“). */
+export interface DetailFormular { kopf: KopfFormular; aufspannungen: AufspannungZeile[]; schnittwertstand: Schnittwert[] | null }
 export type Detailfehler = Record<string, string>
 
 let naechsterKey = 1
@@ -54,11 +55,12 @@ export function detailFormularAus(detail: Detailauftrag | null, vorgabe: Detailk
     aufspannungen: detail && detail.aufspannungen.length > 0
       ? detail.aufspannungen.map((a) => ({ key: key(), bezeichnung: a.bezeichnung ?? '', wechsel: feld(a.werkstueckwechselS), ruest: feld(a.ruestzeitMin), elemente: a.elemente.map(elementAusEingabe) }))
       : [neueAufspannung(1)],
+    schnittwertstand: detail?.schnittwertstand ?? null,
   }
 }
 
 /**
- * Formular → Detailauftrag. Nur Texte, die keine Zahl sind, sind hier Fehler (Schlüssel „kopf-…“, „a-<key>-…“, „e-<key>-<name>“);
+ * Formular → Detailauftrag. Leere Kopfzeiten bleiben null (= Vorgabe des Arbeitsplatzes bzw. Standard). Nur Texte, die keine Zahl sind, sind hier Fehler (Schlüssel „kopf-…“, „a-<key>-…“, „e-<key>-<name>“);
  * fachliche Prüfungen (Grenzen, Pflichtwerte) macht der Server und meldet sie am Element.
  */
 export function detailFormularZu(f: DetailFormular, typen: readonly Elementtypinfo[]): { detail: Detailauftrag | null; fehler: Detailfehler } {
@@ -78,10 +80,10 @@ export function detailFormularZu(f: DetailFormular, typen: readonly Elementtypin
     werkstoffgruppe: k.werkstoffgruppe,
     schneidstoff: k.schneidstoff,
     ausgangsdurchmesserMm: zahl('kopf-ausgangsdurchmesser', k.ausgangsdurchmesser, 'Ausgangs-Ø'),
-    verteilzeitProzent: pflicht('kopf-verteilzeit', k.verteilzeit, 'Verteilzeit', 0),
-    grundruestzeitMin: pflicht('kopf-grundruesten', k.grundruesten, 'Grundrüsten', 0),
-    ruestzeitJeWerkzeugMin: pflicht('kopf-jeWerkzeug', k.jeWerkzeug, 'Rüsten je Werkzeug', 0),
-    nebenzeitJeSchnittS: pflicht('kopf-jeSchnitt', k.jeSchnitt, 'Nebenzeit je Schnitt', 0),
+    verteilzeitProzent: zahl('kopf-verteilzeit', k.verteilzeit, 'Verteilzeit'),
+    grundruestzeitMin: zahl('kopf-grundruesten', k.grundruesten, 'Grundrüsten'),
+    ruestzeitJeWerkzeugMin: zahl('kopf-jeWerkzeug', k.jeWerkzeug, 'Rüsten je Werkzeug'),
+    nebenzeitJeSchnittS: zahl('kopf-jeSchnitt', k.jeSchnitt, 'Nebenzeit je Schnitt'),
   }
   const aufspannungen: Aufspannung[] = f.aufspannungen.map((a) => ({
     bezeichnung: a.bezeichnung.trim() || null,
@@ -97,7 +99,7 @@ export function detailFormularZu(f: DetailFormular, typen: readonly Elementtypin
       return { typ: e.typ, bezeichnung: e.bezeichnung.trim() || null, werkzeug: e.werkzeug.trim() || null, werte }
     }),
   }))
-  return { detail: Object.keys(fehler).length > 0 ? null : { kopf, aufspannungen }, fehler }
+  return { detail: Object.keys(fehler).length > 0 ? null : { kopf, aufspannungen, schnittwertstand: f.schnittwertstand }, fehler }
 }
 
 /** Element innerhalb seiner Aufspannung verschieben (−1 hoch, +1 runter); am Rand bleibt alles, wie es ist. */
@@ -119,6 +121,6 @@ export function fuegeEin(liste: readonly ElementZeile[], nachKey: number | null,
 
 /** Elemente für einen Baustein: wie eingegeben, ohne Schlüssel. */
 export function elementeFuerBaustein(elemente: readonly ElementZeile[], typen: readonly Elementtypinfo[]): Elementeingabe[] | null {
-  const { detail } = detailFormularZu({ kopf: { werkstoffgruppe: 'P', schneidstoff: 'HM', ausgangsdurchmesser: '', verteilzeit: '0', grundruesten: '0', jeWerkzeug: '0', jeSchnitt: '0' }, aufspannungen: [{ key: 0, bezeichnung: '', wechsel: '0', ruest: '0', elemente: [...elemente] }] }, typen)
+  const { detail } = detailFormularZu({ kopf: { werkstoffgruppe: 'P2', schneidstoff: 'HM', ausgangsdurchmesser: '', verteilzeit: '0', grundruesten: '0', jeWerkzeug: '0', jeSchnitt: '0' }, aufspannungen: [{ key: 0, bezeichnung: '', wechsel: '0', ruest: '0', elemente: [...elemente] }], schnittwertstand: null }, typen)
   return detail?.aufspannungen[0]?.elemente ?? null
 }

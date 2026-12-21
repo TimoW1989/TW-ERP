@@ -39,9 +39,9 @@ public static class Beispielkalkulation
     private static Elementeingabe E(string typ, string bezeichnung, params (string Name, decimal Wert)[] werte) =>
         new(typ, bezeichnung, null, werte.ToDictionary(w => w.Name, w => (decimal?)w.Wert));
 
-    /// <summary>Detail des Dreh-AG der Welle: Rohteil Ø40 × 120, C45 (P), Hartmetall.</summary>
+    /// <summary>Detail des Dreh-AG der Welle: Rohteil Ø40 × 120, C45 (P2), Hartmetall.</summary>
     public static Detailauftrag WelleDetail() => new(
-        new Detailkopf("P", "HM", 40m),
+        new Detailkopf("P2", "HM", 40m, 10m, 30m, 5m, 2m),
         [new Aufspannung("Stange im Dreibackenfutter", 20m, 0m,
         [
             E("plandrehen", "Stirnseite plan", ("aufmass", 1m)),

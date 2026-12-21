@@ -148,6 +148,13 @@ export interface ArbeitsplatzEingabe {
   drehzahlMax?: number | null
   antriebsleistungKw?: number | null
   werkzeugwechselS?: number | null
+  /** Vorgaben für die Detailkalkulation; leer = Standard (zv 10 %, 30 min, 5 min, 2 s, Faktor 1). */
+  verteilzeitProzent?: number | null
+  grundruestzeitMin?: number | null
+  ruestzeitJeWerkzeugMin?: number | null
+  werkstueckwechselS?: number | null
+  nebenzeitJeSchnittS?: number | null
+  kalibrierfaktor?: number | null
   version: number
 }
 export interface Arbeitsplatz extends ArbeitsplatzEingabe {
@@ -341,13 +348,29 @@ export interface Detailkopf {
   werkstoffgruppe: string
   schneidstoff: string
   ausgangsdurchmesserMm: number | null
-  verteilzeitProzent: number
-  grundruestzeitMin: number
-  ruestzeitJeWerkzeugMin: number
-  nebenzeitJeSchnittS: number
+  /** Leer (null) = Vorgabe des Arbeitsplatzes, sonst Standard. */
+  verteilzeitProzent: number | null
+  grundruestzeitMin: number | null
+  ruestzeitJeWerkzeugMin: number | null
+  nebenzeitJeSchnittS: number | null
 }
 export interface Aufspannung { bezeichnung: string | null; werkstueckwechselS: number | null; ruestzeitMin: number; elemente: Elementeingabe[] }
-export interface Detailauftrag { kopf: Detailkopf; aufspannungen: Aufspannung[] }
+/** Zeile der Schnittwerttabelle, wie die Rechnung sie verwendet (auch als Stand vom Übernehmen gespeichert). */
+export interface Schnittwert {
+  werkstoffgruppe: string
+  bearbeitung: string
+  schneidstoff: string
+  vcMMin: number
+  fMmU: number | null
+  apMm: number | null
+  fzMm: number | null
+  zaehne: number | null
+  aeProzent: number | null
+  herkunft: string
+  hinweis: string | null
+}
+/** schnittwertstand: beim Übernehmen verwendete Schnittwerte („Stand von damals“); null = aktuelle Tabelle. */
+export interface Detailauftrag { kopf: Detailkopf; aufspannungen: Aufspannung[]; schnittwertstand?: Schnittwert[] | null }
 export type Schwere = 'Warnung' | 'Fehler'
 export interface DetailMeldung { schwere: Schwere; text: string; position: number | null; parameter: string | null; aufspannung: number | null }
 export interface Elementergebnis {
@@ -366,7 +389,18 @@ export interface Elementergebnis {
   meldungen: DetailMeldung[]
 }
 export interface Aufspannungsergebnis { nummer: number; bezeichnung: string; werkstueckwechselMin: number; ruestzeitMin: number; thMin: number; tnMin: number }
-export interface Maschinendaten { drehzahlMax: number | null; leistungKw: number | null; werkzeugwechselS: number | null; herkunft: string | null }
+export interface Arbeitsplatzvorgaben {
+  verteilzeitProzent: number | null
+  grundruestzeitMin: number | null
+  ruestzeitJeWerkzeugMin: number | null
+  werkstueckwechselS: number | null
+  nebenzeitJeSchnittS: number | null
+  kalibrierfaktor: number | null
+}
+export interface Maschinendaten { drehzahlMax: number | null; leistungKw: number | null; werkzeugwechselS: number | null; herkunft: string | null; vorgaben: Arbeitsplatzvorgaben | null }
+/** Wirksamer Wert einer Vorgabe; herkunft „Eingabe“, „Arbeitsplatz 2101“, „Standard“ oder „fehlt“. */
+export interface Vorgabewert { feld: string; wert: number | null; herkunft: string }
+export interface Schnittwertaenderung { werkstoffgruppe: string; bearbeitung: string; schneidstoff: string; text: string }
 export interface Detailergebnis {
   aufspannungen: Aufspannungsergebnis[]
   elemente: Elementergebnis[]
@@ -383,6 +417,9 @@ export interface Detailergebnis {
   meldungen: DetailMeldung[]
   maschine: Maschinendaten
   regelwerk: number
+  vorgaben: Vorgabewert[]
+  verwendeteSchnittwerte: Schnittwert[]
+  geaenderteSchnittwerte: Schnittwertaenderung[]
 }
 export interface Werkstoffgruppe { kennung: string; bezeichnung: string; kcNmm2: number; beispiele: string }
 export interface Bearbeitung { kennung: string; bezeichnung: string; technologie: string }
@@ -393,6 +430,8 @@ export interface DetailStamm {
   elementtypen: Elementtypinfo[]
   kopfvorgabe: Detailkopf
   regelwerk: number
+  /** Zeiten ohne Eingabe und ohne Vorgabe des Arbeitsplatzes (zv 10 %, 30 min, 5 min, 2 s). */
+  standardvorgaben: Detailkopf
 }
 export interface Bausteinvorlage { id: string; name: string; elemente: Elementeingabe[]; version: number }
 export interface SchnittwertZeile {

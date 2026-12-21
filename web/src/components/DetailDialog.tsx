@@ -6,7 +6,9 @@ import {
   getBausteine,
   type Bausteinvorlage,
   type Detailauftrag,
+  type Arbeitsplatzvorgaben,
   type Detailergebnis,
+  type Detailkopf,
   type DetailMeldung,
   type DetailStamm,
   type Elementtypinfo,
@@ -26,7 +28,7 @@ import {
   type DetailFormular,
   type ElementZeile,
 } from '../lib/detailFormular'
-import { formatNumber } from '../lib/format'
+import { formatNumber, parseNumber } from '../lib/format'
 import { Elementskizze } from './Elementskizze'
 import { Field, fieldAria } from './Field'
 import { Figure } from './Figure'
@@ -34,6 +36,16 @@ import { MessageStrip } from './MessageStrip'
 
 const DEBOUNCE_MS = 250
 const min3 = (n: number) => formatNumber(n, 3)
+/** Zahl ohne unnötige Nullen für Platzhalter („12“, „1,5“). */
+const kurz = (n: number) => formatNumber(n, 2).replace(/,?0+$/, '')
+
+/** Kopffelder mit Vorgabe: Formularfeld, Feld im Ergebnis/Arbeitsplatz. */
+const KOPFVORGABEN = [
+  { form: 'verteilzeit', feld: 'verteilzeitProzent', id: 'dk-zv', label: 'Verteilzeit zv', unit: '%' },
+  { form: 'grundruesten', feld: 'grundruestzeitMin', id: 'dk-gr', label: 'Grundrüsten', unit: 'min' },
+  { form: 'jeWerkzeug', feld: 'ruestzeitJeWerkzeugMin', id: 'dk-jw', label: 'Rüsten je Werkzeug', unit: 'min' },
+  { form: 'jeSchnitt', feld: 'nebenzeitJeSchnittS', id: 'dk-js', label: 'Nebenzeit je Schnitt', unit: 's' },
+] as const satisfies readonly { form: keyof DetailFormular['kopf']; feld: keyof Arbeitsplatzvorgaben & keyof Detailkopf; id: string; label: string; unit: string }[]
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** Auswahl in der Liste: eine Aufspannung (Kopfzeile) oder ein Element darin. */
@@ -149,9 +161,24 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
     }
   }
 
+  /** Übernehmen hält die verwendeten Schnittwerte als Stand fest: spätere Änderungen in KA11 wirken erst nach „Neu rechnen“. */
   const uebernehmen = () => {
-    if (kannUebernehmen && live.detail && aktuell) onUebernehmen(live.detail, aktuell)
+    if (kannUebernehmen && live.detail && aktuell) onUebernehmen({ ...live.detail, schnittwertstand: aktuell.verwendeteSchnittwerte }, aktuell)
   }
+  const neuRechnen = () => setForm((x) => ({ ...x, schnittwertstand: null }))
+  const geaendert = form.schnittwertstand ? (aktuell?.geaenderteSchnittwerte ?? []) : []
+
+  /** Vorgabe zu einem Kopffeld: Arbeitsplatz, sonst Standard; Hinweis zeigt, woher der Wert kommt. */
+  const platz = aktuell?.maschine.vorgaben ?? null
+  const platzName = aktuell?.maschine.herkunft ?? 'Arbeitsplatz'
+  const vorschlag = (feld: (typeof KOPFVORGABEN)[number]['feld']) => {
+    const p = platz?.[feld]
+    if (p !== null && p !== undefined) return { wert: p, quelle: platzName }
+    const st = stamm.standardvorgaben[feld]
+    return st === null ? null : { wert: st, quelle: 'Standard' }
+  }
+  const wechselVorgabe = platz?.werkstueckwechselS ?? null
+  const kalibrier = aktuell?.vorgaben.find((v) => v.feld === 'kalibrierfaktor')
 
   const onTaste = (e: ReactKeyboardEvent) => {
     const strg = e.ctrlKey || e.metaKey
@@ -214,6 +241,7 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
             {aktuell?.maschine.herkunft
               ? ` · n max ${aktuell.maschine.drehzahlMax === null ? '–' : formatNumber(aktuell.maschine.drehzahlMax, 0)} 1/min · ${aktuell.maschine.leistungKw === null ? '–' : formatNumber(aktuell.maschine.leistungKw, 1)} kW · Werkzeugwechsel ${aktuell.maschine.werkzeugwechselS === null ? '–' : formatNumber(aktuell.maschine.werkzeugwechselS, 1)} s`
               : ' · keine Maschinendaten, Vorgaben gelten'}
+            {kalibrier?.wert !== null && kalibrier?.wert !== undefined && kalibrier.wert !== 1 ? ` · Kalibrierfaktor th ${kurz(kalibrier.wert)}` : ''}
           </p>
         </div>
         <div className="tw-objhead-figures" aria-live="polite" aria-busy={rechnet}>
@@ -225,8 +253,9 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
       </header>
 
       <div className="tw-detail-kopf">
-        <Field id="dk-wg" label="Werkstoffgruppe">
-          <select id="dk-wg" className="tw-input" value={k.werkstoffgruppe} onChange={setzeKopf('werkstoffgruppe')}>
+        <Field id="dk-wg" label="Werkstoffgruppe" hint={stamm.werkstoffgruppen.find((g) => g.kennung === k.werkstoffgruppe)?.beispiele ?? 'Gruppe wählen (P und N sind aufgeteilt)'}>
+          <select id="dk-wg" className="tw-input" value={k.werkstoffgruppe} onChange={setzeKopf('werkstoffgruppe')} {...fieldAria('dk-wg', null, 'hint')}>
+            {stamm.werkstoffgruppen.some((g) => g.kennung === k.werkstoffgruppe) ? null : <option value={k.werkstoffgruppe}>{`${k.werkstoffgruppe} – nicht mehr vorhanden`}</option>}
             {stamm.werkstoffgruppen.map((g) => <option key={g.kennung} value={g.kennung}>{`${g.kennung} – ${g.bezeichnung}`}</option>)}
           </select>
         </Field>
@@ -236,10 +265,15 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
           </select>
         </Field>
         <Zahlfeld id="dk-ad" label="Ausgangs-Ø" unit="mm" value={k.ausgangsdurchmesser} onChange={setzeKopf('ausgangsdurchmesser')} error={live.fehler['kopf-ausgangsdurchmesser']} />
-        <Zahlfeld id="dk-zv" label="Verteilzeit zv" unit="%" value={k.verteilzeit} onChange={setzeKopf('verteilzeit')} error={live.fehler['kopf-verteilzeit']} />
-        <Zahlfeld id="dk-gr" label="Grundrüsten" unit="min" value={k.grundruesten} onChange={setzeKopf('grundruesten')} error={live.fehler['kopf-grundruesten']} />
-        <Zahlfeld id="dk-jw" label="Rüsten je Werkzeug" unit="min" value={k.jeWerkzeug} onChange={setzeKopf('jeWerkzeug')} error={live.fehler['kopf-jeWerkzeug']} />
-        <Zahlfeld id="dk-js" label="Nebenzeit je Schnitt" unit="s" value={k.jeSchnitt} onChange={setzeKopf('jeSchnitt')} error={live.fehler['kopf-jeSchnitt']} />
+        {KOPFVORGABEN.map((v) => {
+          const vs = vorschlag(v.feld)
+          const leer = !k[v.form].trim()
+          return (
+            <Zahlfeld key={v.id} id={v.id} label={v.label} unit={v.unit} value={k[v.form]} onChange={setzeKopf(v.form)} error={live.fehler[`kopf-${v.form}`]}
+              placeholder={vs ? kurz(vs.wert) : undefined}
+              hint={vs ? (leer || parseNumber(k[v.form]) === vs.wert ? `Vorgabe ${vs.quelle}` : `übersteuert · Vorgabe ${kurz(vs.wert)} ${v.unit} (${vs.quelle})`) : null} />
+          )
+        })}
       </div>
 
       <div className="tw-detail-body">
@@ -250,7 +284,7 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
               <li key={a.key}>
                 <button type="button" className="tw-elist-item tw-elist-spann" aria-current={auswahl.a === a.key && auswahl.e === null ? 'true' : undefined} onClick={() => setAuswahl({ a: a.key, e: null })}>
                   <span className="tw-elist-name">{a.bezeichnung.trim() || `Aufspannung ${ai + 1}`}</span>
-                  <span className="tw-elist-zeit">{a.wechsel.trim() ? `${a.wechsel} s` : 'Wechsel fehlt'}</span>
+                  <span className="tw-elist-zeit">{a.wechsel.trim() ? `${a.wechsel} s` : wechselVorgabe !== null ? `${kurz(wechselVorgabe)} s (Vorgabe)` : 'Wechsel fehlt'}</span>
                 </button>
                 <ol className="tw-elist-sub">
                   {a.elemente.map((e) => {
@@ -336,8 +370,11 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
                 <Field id="dk-a-bez" label="Bezeichnung" wide>
                   <input id="dk-a-bez" className="tw-input" maxLength={100} value={aufspannung.bezeichnung} onChange={(e) => aendereAufspannung(aufspannung.key, (a) => ({ ...a, bezeichnung: e.target.value }))} />
                 </Field>
-                <Zahlfeld id="dk-a-wechsel" label={nummerAufspannung === 1 ? 'Werkstückwechsel je Stück' : 'Umspannen je Stück'} unit="s" required value={aufspannung.wechsel}
-                  hint={nummerAufspannung === 1 ? 'Spannen und Entnehmen; Handbeladung oft 15–40 s' : 'Werkstück lösen, wenden, neu spannen'}
+                <Zahlfeld id="dk-a-wechsel" label={nummerAufspannung === 1 ? 'Werkstückwechsel je Stück' : 'Umspannen je Stück'} unit="s" required={wechselVorgabe === null} value={aufspannung.wechsel}
+                  placeholder={wechselVorgabe !== null ? kurz(wechselVorgabe) : undefined}
+                  hint={wechselVorgabe !== null && !aufspannung.wechsel.trim()
+                    ? `Vorgabe ${platzName}`
+                    : nummerAufspannung === 1 ? 'Spannen und Entnehmen; Handbeladung oft 15–40 s' : 'Werkstück lösen, wenden, neu spannen'}
                   error={live.fehler[`a-${aufspannung.key}-wechsel`] ?? meldungenAufspannung(nummerAufspannung).find((m) => m.parameter === 'werkstueckwechselS' && m.schwere === 'Fehler')?.text}
                   onChange={(e) => aendereAufspannung(aufspannung.key, (a) => ({ ...a, wechsel: e.target.value }))} />
                 <Zahlfeld id="dk-a-ruest" label="Rüstanteil je Los" unit="min" hint="Spannmittel einrichten, zusätzlich zum Grundrüsten" value={aufspannung.ruest}
@@ -354,6 +391,12 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
           {rechenfehler ? <MessageStrip tone="negative" title="Nicht gerechnet.">{rechenfehler}</MessageStrip> : null}
           {Object.keys(live.fehler).length > 0 ? <MessageStrip tone="warning" title="Eingabe prüfen.">{Object.values(live.fehler)[0]}</MessageStrip> : null}
           <Meldungen liste={kopfMeldungen} />
+          {geaendert.length > 0 ? (
+            <MessageStrip tone="warning" title="Schnittwerte haben sich geändert – neu rechnen?"
+              actions={<button type="button" className="tw-btn" onClick={neuRechnen}>Neu rechnen</button>}>
+              {`Gerechnet mit dem Stand vom Übernehmen. Heute in KA11: ${geaendert.map((g) => g.text).join('; ')}.`}
+            </MessageStrip>
+          ) : null}
           {aktuell ? (
             <>
               <table className="tw-table tw-detail-table">
@@ -387,7 +430,9 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
                 <summary>Rechenweg te und tr</summary>
                 <ul>{aktuell.rechenweg.map((z, i) => <li key={i}>{z}</li>)}</ul>
               </details>
-              <p className="tw-caption tw-muted">{`Schnittwerte: Tabelle des Mandanten bzw. Richtwerte (firmenspezifisch anpassen, KA11). Regelwerk ${aktuell.regelwerk}.`}</p>
+              <p className="tw-caption tw-muted">{`${form.schnittwertstand
+                ? 'Schnittwerte: Stand vom Übernehmen (Änderungen in KA11 wirken erst nach „Neu rechnen“).'
+                : 'Schnittwerte: Tabelle des Mandanten bzw. Richtwerte (firmenspezifisch anpassen, KA11); Übernehmen hält sie als Stand fest.'} Regelwerk ${aktuell.regelwerk}.`}</p>
             </>
           ) : <p className="tw-muted">{rechnet ? 'Rechnet …' : 'Elemente eintragen; die Zeiten rechnen mit.'}</p>}
         </section>

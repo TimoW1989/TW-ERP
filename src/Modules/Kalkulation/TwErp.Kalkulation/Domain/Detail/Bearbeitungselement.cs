@@ -43,18 +43,22 @@ public sealed class Elementrechnung
     private readonly List<Meldung> _meldungen = [];
     private readonly Dictionary<string, Parameterdefinition> _parameter;
 
-    internal Elementrechnung(int position, IBearbeitungselement typ, Elementeingabe eingabe, Detailkopf kopf, Maschinendaten maschine, ISchnittwertquelle schnittwerte)
+    internal Elementrechnung(int position, IBearbeitungselement typ, IReadOnlyList<Parameterdefinition> parameter, Elementeingabe eingabe, Detailkopf kopf, Maschinendaten maschine, ISchnittwertquelle schnittwerte)
     {
         Position = position;
         Typ = typ;
+        Parameter = parameter;
         Eingabe = eingabe;
         Kopf = kopf;
         Maschine = maschine;
         Quelle = schnittwerte;
-        _parameter = typ.Parameter.ToDictionary(p => p.Name, StringComparer.Ordinal);
+        _parameter = parameter.ToDictionary(p => p.Name, StringComparer.Ordinal);
     }
 
     public int Position { get; }
+
+    /// <summary>Eingabefelder des Typs einschließlich der allgemeinen Anzahl (<see cref="Elementkatalog.ParameterVon"/>).</summary>
+    public IReadOnlyList<Parameterdefinition> Parameter { get; }
 
     public IBearbeitungselement Typ { get; }
 
