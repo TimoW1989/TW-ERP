@@ -25,6 +25,13 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
         return dokument.RootElement.Clone();
     }
 
+    /// <summary>Mandant 100 hat keinen Arbeitsplatzstamm: Beispiel ohne Arbeitsplatzbezug.</summary>
+    private static Kalkulationsauftrag OhneArbeitsplaetze()
+    {
+        var konsole = Beispielkalkulation.Konsole();
+        return konsole with { Arbeitsgaenge = [.. konsole.Arbeitsgaenge.Select(a => a with { Arbeitsplatz = null })] };
+    }
+
     private static Uri U(string pfad) => new(pfad, UriKind.Relative);
 
     private static async Task<JsonElement> Anlegen(HttpClient client, Kalkulationsauftrag auftrag)
@@ -57,7 +64,7 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
             Assert.Empty(await datenbank.AusstehendeMigrationenAsync());
         }
         Assert.Equal(1, await db.ZaehleAsync("select count(*) from \"{p}kern\".__ef_migrations_history"));
-        Assert.Equal(1, await db.ZaehleAsync("select count(*) from \"{p}kalkulation\".__ef_migrations_history"));
+        Assert.Equal(2, await db.ZaehleAsync("select count(*) from \"{p}kalkulation\".__ef_migrations_history"));
         Assert.Equal(1, await db.ZaehleAsync("select count(*) from \"{p}fertigungsplanung\".__ef_migrations_history"));
         Assert.Equal(3, await db.ZaehleAsync("select count(*) from information_schema.tables where table_schema = '{p}kalkulation' and table_name in ('kalkulation', 'arbeitsgang', 'fremdleistung')"));
     }
@@ -184,7 +191,7 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
         using var demo = db.Client("900");
         using var andere = db.Client("100");
 
-        var eigene = await Anlegen(andere, Beispielkalkulation.Konsole() with { Bezeichnung = "Teil von Mandant 100" });
+        var eigene = await Anlegen(andere, OhneArbeitsplaetze() with { Bezeichnung = "Teil von Mandant 100" });
         Assert.Equal("100", eigene.GetProperty("mandant").GetString());
 
         using var listeDemo = await demo.GetAsync(U("/api/kalkulation"));
@@ -229,7 +236,7 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
         using var demo = db.Client();
         using var andere = db.Client("100");
         await Anlegen(demo, Beispielkalkulation.Konsole() with { Bezeichnung = "Wird beim Zurücksetzen gelöscht" });
-        await Anlegen(andere, Beispielkalkulation.Konsole() with { Bezeichnung = "Bleibt bei Mandant 100" });
+        await Anlegen(andere, OhneArbeitsplaetze() with { Bezeichnung = "Bleibt bei Mandant 100" });
         using (var liste = await demo.GetAsync(U("/api/kalkulation")))
         {
             var beispielId = (await Json(liste)).EnumerateArray().First(k => k.GetProperty("bezeichnung").GetString() == Beispiel).GetProperty("id").GetGuid();

@@ -3,6 +3,7 @@
     <Project Path="src/Host/TwErp.Host/TwErp.Host.csproj" />
     <Project Path="src/Kernel/TwErp.Kernel.Data/TwErp.Kernel.Data.csproj" />
     <Project Path="src/Kernel/TwErp.Kernel/TwErp.Kernel.csproj" />
+    <Project Path="src/Modules/Fertigungsplanung/TwErp.Fertigungsplanung.Contracts/TwErp.Fertigungsplanung.Contracts.csproj" />
     <Project Path="src/Modules/Fertigungsplanung/TwErp.Fertigungsplanung/TwErp.Fertigungsplanung.csproj" />
     <Project Path="src/Modules/Kalkulation/TwErp.Kalkulation/TwErp.Kalkulation.csproj" />
   </Folder>

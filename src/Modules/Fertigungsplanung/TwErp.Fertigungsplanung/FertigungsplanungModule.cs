@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using TwErp.Fertigungsplanung.Contracts;
 using TwErp.Fertigungsplanung.Domain;
 using TwErp.Fertigungsplanung.Persistenz;
 using TwErp.Kernel.Data;
@@ -26,6 +27,8 @@ public sealed class FertigungsplanungModule : IModule
     {
         services.AddModulDbContext<FertigungsplanungDbContext>();
         services.AddScoped<IDemodaten, FertigungsplanungDemodaten>();
+        // Öffentlicher Vertrag für andere Module (z. B. Kalkulation): Arbeitsplätze mit Satz.
+        services.AddScoped<IArbeitsplatzAuskunft, ArbeitsplatzAuskunft>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

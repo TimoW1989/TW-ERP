@@ -6,12 +6,16 @@ namespace TwErp.Kalkulation.Domain;
 /// <param name="RuestzeitMin">Rüstzeit tr je Los in Minuten.</param>
 /// <param name="StueckzeitMin">Stückzeit te je Stück in Minuten.</param>
 /// <param name="StundensatzEuro">Maschinen- oder Platzstundensatz in €/h (VDI 3258, inkl. Lohn).</param>
+/// <param name="Arbeitsplatz">Optional: Arbeitsplatznummer aus dem Stamm der Fertigungsplanung, z. B. "3101".</param>
+/// <param name="SatzUebersteuert">Der Satz wurde bewusst abweichend vom Stammsatz des Arbeitsplatzes eingegeben.</param>
 public sealed record Arbeitsgang(
     string Nummer,
     string Bezeichnung,
     decimal RuestzeitMin,
     decimal StueckzeitMin,
-    decimal StundensatzEuro);
+    decimal StundensatzEuro,
+    string? Arbeitsplatz = null,
+    bool SatzUebersteuert = false);
 
 /// <summary>Fremdleistung je Stück, z. B. Pulverbeschichten oder Verzinken.</summary>
 public sealed record Fremdleistung(string Bezeichnung, decimal PreisJeStueck);

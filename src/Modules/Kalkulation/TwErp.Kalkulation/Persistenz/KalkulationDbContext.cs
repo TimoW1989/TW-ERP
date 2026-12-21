@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using TwErp.Kalkulation.Domain;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Persistenz;
@@ -19,6 +20,7 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
         {
             k.ToTable("kalkulation");
             k.HasKey(x => x.Id);
+            k.HasIndex(x => new { x.MandantNummer, x.Nummer }).IsUnique();
             k.Property(x => x.Bezeichnung).HasMaxLength(KalkulationEintrag.BezeichnungMaxLaenge).IsRequired();
             k.Property(x => x.SondereinzelkostenFertigungJeLos).HasPrecision(14, 4);
             k.Property(x => x.Version).IsConcurrencyToken();
@@ -38,6 +40,7 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
             a.Property(x => x.RuestzeitMin).HasPrecision(14, 4);
             a.Property(x => x.StueckzeitMin).HasPrecision(14, 4);
             a.Property(x => x.StundensatzEuro).HasPrecision(14, 4);
+            a.Property(x => x.Arbeitsplatz).HasMaxLength(Arbeitsplatzzuordnung.NummerMaxLaenge);
         });
 
         modelBuilder.Entity<FremdleistungEintrag>(f =>

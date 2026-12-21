@@ -12,6 +12,9 @@ internal sealed class KalkulationEintrag : IMandantEigen
 
     public string MandantNummer { get; set; } = "";
 
+    /// <summary>Laufende Kalkulationsnummer je Mandant, ab 1; nach dem Anlegen unveränderlich.</summary>
+    public int Nummer { get; set; }
+
     public string Bezeichnung { get; set; } = "";
 
     public int Losgroesse { get; set; }
@@ -64,6 +67,8 @@ internal sealed class KalkulationEintrag : IMandantEigen
                 RuestzeitMin = ag.RuestzeitMin,
                 StueckzeitMin = ag.StueckzeitMin,
                 StundensatzEuro = ag.StundensatzEuro,
+                Arbeitsplatz = ag.Arbeitsplatz,
+                SatzUebersteuert = ag.SatzUebersteuert,
             });
         }
 
@@ -80,7 +85,7 @@ internal sealed class KalkulationEintrag : IMandantEigen
         Losgroesse,
         Material.EinzelkostenJeStueck,
         Material.Hinweis,
-        [.. Arbeitsgaenge.OrderBy(a => a.Position).Select(a => new Arbeitsgang(a.Nummer, a.Bezeichnung, a.RuestzeitMin, a.StueckzeitMin, a.StundensatzEuro))],
+        [.. Arbeitsgaenge.OrderBy(a => a.Position).Select(a => new Arbeitsgang(a.Nummer, a.Bezeichnung, a.RuestzeitMin, a.StueckzeitMin, a.StundensatzEuro, a.Arbeitsplatz, a.SatzUebersteuert))],
         SondereinzelkostenFertigungJeLos,
         [.. Fremdleistungen.OrderBy(f => f.Position).Select(f => new Fremdleistung(f.Bezeichnung, f.PreisJeStueck))],
         new Zuschlagssaetze(
@@ -133,6 +138,12 @@ internal sealed class ArbeitsgangEintrag
     public decimal StueckzeitMin { get; set; }
 
     public decimal StundensatzEuro { get; set; }
+
+    /// <summary>Arbeitsplatznummer aus dem Stamm der Fertigungsplanung (nur die Nummer, keine Fremdschlüssel über Modulgrenzen).</summary>
+    public string? Arbeitsplatz { get; set; }
+
+    /// <summary>Satz bewusst abweichend vom Stammsatz.</summary>
+    public bool SatzUebersteuert { get; set; }
 }
 
 /// <summary>Fremdleistung einer gespeicherten Kalkulation (Tabelle <c>kalkulation.fremdleistung</c>).</summary>

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { expect, mitDatenbank, OHNE_DB, openArbeitsplaetze, openArbeitsplatz, openKalkulation, openLaunchpad, test } from './fixtures'
+import { demoKalkulation, expect, mitDatenbank, OHNE_DB, openArbeitsplaetze, openArbeitsplatz, openKalkulation, openKalkulationBearbeiten, openKalkulationen, openLaunchpad, test } from './fixtures'
 
 // Barrierefreiheit (axe-core) auf Launchpad, Kalkulation und den Seiten der Fertigungsplanung, je Hell und Dunkel.
 // Verstöße der Schwere critical/serious lassen den Test scheitern; moderate/minor stehen nur im Bericht.
@@ -10,6 +10,9 @@ const KNOWN_EXCEPTIONS: Record<string, string> = {}
 const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') => Promise<void> }[] = [
   { name: 'Launchpad', open: openLaunchpad },
   { name: 'Kalkulation', open: openKalkulation },
+  { name: 'Kalkulation anlegen (leer)', open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/kalkulation'); await expect(p.getByRole('heading', { level: 1, name: 'Kalkulation anlegen' })).toBeVisible() } },
+  { name: 'Kalkulationen', db: true, open: openKalkulationen },
+  { name: 'Kalkulation bearbeiten', db: true, open: async (p, t) => openKalkulationBearbeiten(p, await demoKalkulation(p.request), t) },
   { name: 'Arbeitsplätze', db: true, open: openArbeitsplaetze },
   { name: 'Arbeitsplatz 3101', db: true, open: (p, t) => openArbeitsplatz(p, '3101', t) },
   { name: 'Arbeitsplatz anlegen', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/arbeitsplatz-anlegen'); await expect(p.getByLabel('Schichtmodell')).not.toHaveValue('') } },

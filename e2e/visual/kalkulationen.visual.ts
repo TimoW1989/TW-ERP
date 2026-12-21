@@ -1,0 +1,25 @@
+import { demoKalkulation, expect, mitDatenbank, OHNE_DB, openKalkulationBearbeiten, openKalkulationen, test } from '../fixtures'
+
+// Visuelle Regression: Kalkulationsliste (KA03) und Demo-Kalkulation bearbeiten (KA02) in Hell und Dunkel (1707×960).
+// Vorher Demomandant zurücksetzen: danach gibt es genau die Demo-Kalkulation. Änderungsdaten werden maskiert.
+test.beforeAll(async ({ request }) => {
+  if (await mitDatenbank(request)) expect((await request.post('/api/system/demo/zuruecksetzen')).status()).toBe(200)
+})
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`Kalkulationen ${theme}`, async ({ page, request }) => {
+    test.skip(!(await mitDatenbank(request)), OHNE_DB)
+    await openKalkulationen(page, theme)
+    await page.waitForLoadState('networkidle')
+    await page.evaluate(() => document.fonts.ready)
+    await expect(page).toHaveScreenshot(`kalkulationen-${theme}.png`, { mask: [page.locator('[data-geaendert]')] })
+  })
+  test(`Kalkulation bearbeiten ${theme}`, async ({ page, request }) => {
+    test.skip(!(await mitDatenbank(request)), OHNE_DB)
+    await openKalkulationBearbeiten(page, await demoKalkulation(request), theme)
+    await expect(page.getByRole('table', { name: 'Staffelpreise' }).getByRole('row')).toHaveCount(6)
+    await page.waitForLoadState('networkidle')
+    await page.evaluate(() => document.fonts.ready)
+    await expect(page).toHaveScreenshot(`kalkulation-bearbeiten-${theme}.png`, { mask: [page.locator('.tw-objhead-sub')] })
+  })
+}

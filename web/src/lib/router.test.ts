@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hrefFor, parseHash, routeForTcode } from './router'
+import { hrefFor, parseHash, routeForTcode, startRoute } from './router'
 
 describe('parseHash', () => {
   it.each([
@@ -10,7 +10,7 @@ describe('parseHash', () => {
     ['#/kalkulation/', 'kalkulation'],
     ['#/Kalkulation', 'kalkulation'],
     ['#/unbekannt', 'launchpad'],
-    ['#/kalkulationen', 'launchpad'],
+    ['#/kalkulationenx', 'launchpad'],
   ])('%s → %s', (hash, page) => {
     expect(parseHash(hash).page).toBe(page)
   })
@@ -64,5 +64,36 @@ describe('Arbeitsplätze', () => {
   })
   it('CR01 mit Nummer gibt es nicht', () => {
     expect(routeForTcode('/nCR01 3101')).toBeNull()
+  })
+})
+
+describe('Kalkulation: Routen, Transaktionscodes und Links', () => {
+  it.each([
+    ['#/kalkulationen', { page: 'kalkulationen' }],
+    ['#/kalkulationen/12', { page: 'kalkulation-bearbeiten', nummer: 12 }],
+    ['#/kalkulation/vorlage/12', { page: 'kalkulation', vorlage: '12' }],
+    ['#/kalkulation/beispiel', { page: 'kalkulation', vorlage: 'beispiel' }],
+    ['#/t/KA03', { page: 'kalkulationen' }],
+    ['#/t/ka02/7', { page: 'kalkulation-bearbeiten', nummer: 7 }],
+    ['#/t/CR02%203101', { page: 'arbeitsplatz', nummer: '3101' }],
+    ['#/t/XX99', { page: 'launchpad' }],
+  ] as const)('%s', (hash, route) => {
+    expect(parseHash(hash)).toEqual(route)
+  })
+  it('hrefFor ist die Umkehrung von parseHash', () => {
+    for (const r of [{ page: 'kalkulationen' }, { page: 'kalkulation-bearbeiten', nummer: 12 }, { page: 'kalkulation', vorlage: '3' }, { page: 'kalkulation', vorlage: 'beispiel' }, { page: 'kalkulation' }] as const) {
+      expect(parseHash(hrefFor(r))).toEqual(r)
+    }
+  })
+  it('/nKA02 12, KA02 ohne Nummer und KA03', () => {
+    expect(routeForTcode('/nKA02 12')).toEqual({ page: 'kalkulation-bearbeiten', nummer: 12 })
+    expect(routeForTcode('/nka02')).toEqual({ page: 'kalkulationen' })
+    expect(routeForTcode('KA03')).toEqual({ page: 'kalkulationen' })
+  })
+  it('?t=KA03 hat Vorrang vor dem Hash und wird umgeschrieben', () => {
+    expect(startRoute('?t=KA03', '#/arbeitsplaetze')).toEqual({ route: { page: 'kalkulationen' }, umschreiben: true })
+    expect(startRoute('?t=KA02%2012', '')).toEqual({ route: { page: 'kalkulation-bearbeiten', nummer: 12 }, umschreiben: true })
+    expect(startRoute('?t=XX', '#/arbeitsplaetze')).toEqual({ route: { page: 'arbeitsplaetze' }, umschreiben: false })
+    expect(startRoute('', '#/kalkulationen')).toEqual({ route: { page: 'kalkulationen' }, umschreiben: false })
   })
 })

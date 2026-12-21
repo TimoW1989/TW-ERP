@@ -146,11 +146,47 @@ Invoke-RestMethod -Method Post http://localhost:5080/api/system/demo/zuruecksetz
 
 | Methode | Pfad | Antwort |
 |---|---|---|
-| GET | `/api/kalkulation` | Liste des Mandanten |
-| GET | `/api/kalkulation/{id}` | Auftrag + berechnetes Ergebnis, `version` |
-| POST | `/api/kalkulation` | Body `Kalkulationsauftrag` → 201; nicht rechenbar → 400 |
+| GET | `/api/kalkulation?nummer=` | Liste des Mandanten (optional genau eine Nummer), neueste Nummer zuerst: `nummer`, Bezeichnung, Losgröße, `herstellkostenJeStueck`, `verkaufspreisJeStueck`, `geaendertAm` |
+| GET | `/api/kalkulation/arbeitsplaetze` | Auswahl für Arbeitsgänge: nicht gesperrte Arbeitsplätze `{ nummer, bezeichnung, gruppe, stundensatzEuro, gesperrt }`; ohne Fertigungsplanung oder Datenbank leer (200) |
+| GET | `/api/kalkulation/{id}` | Auftrag + berechnetes Ergebnis, `nummer`, `version`, `abgleich` je Arbeitsgang mit Arbeitsplatz (`stammsatzEuro`, `gesperrt`, `bekannt`, `abweichung`) |
+| POST | `/api/kalkulation` | Body `Kalkulationsauftrag` → 201 mit fortlaufender `nummer` je Mandant; nicht rechenbar, unbekannter oder gesperrter Arbeitsplatz → 400 |
 | PUT | `/api/kalkulation/{id}` | Body `{ version, auftrag }` → 200; veraltete Version → 409 |
 | DELETE | `/api/kalkulation/{id}?version=n` | 204; `version` optional, veraltet → 409 |
+
+Arbeitsgang mit Arbeitsplatz (`arbeitsplatz`, `satzUebersteuert`): Ein neuer Arbeitsgang (keine bisherige
+Zeile mit gleicher AG-Nummer und gleichem Arbeitsplatz) bekommt beim Sichern den Stammsatz (Maschine + Lohn),
+außer `satzUebersteuert`. Bestehende Arbeitsgänge behalten ihren Satz; ändert sich später der Stamm, meldet
+`abgleich[].abweichung` das, die Oberfläche bietet „Stammsatz übernehmen“. Gesperrte Arbeitsplätze sind nur
+erlaubt, wenn die bisherige Fassung sie schon verwendet (Warnung), sonst 400. Regeln: `Domain/Arbeitsplatzzuordnung.cs`.
+
+Oberfläche: Launchpad-Gruppe „Kalkulation“, `/nKA01` Kalkulation anlegen (leer, Standardzuschläge;
+`#/kalkulation/beispiel` mit dem Beispielteil, ohne Datenbank rechenbar), `/nKA02 <Nummer>` bearbeiten
+(`#/kalkulationen/<Nummer>`), `/nKA03` bzw. `/nKA02` ohne Nummer Liste. Arbeitsplatz je Arbeitsgang über ein
+Eingabefeld mit Vorschlagsliste (Nummer tippen oder auswählen); Satz und Bezeichnung werden vorbelegt, ein anderer
+Satz gilt als übersteuert. Schema und Staffel (Staffelmengen frei, z. B. „50 200 500“) rechnen live über
+`/berechnen` und `/staffel`, gesichert wird erst mit Strg+S.
+
+### Direktaufruf per Link
+
+Jeder Transaktionscode lässt sich als Link öffnen, z. B. für Lesezeichen oder E-Mails:
+`http://localhost:5080/#/t/KA03`, `http://localhost:5080/#/t/KA02/12`, `http://localhost:5080/#/t/CR02/3101`
+oder `http://localhost:5080/?t=KA03` (`?t=KA02%2012`). `?t=` wird beim Start in die Hash-Adresse umgeschrieben
+(`#/kalkulationen`). Unbekannte Codes führen zum Launchpad. Logik: `web/src/lib/router.ts` (`parseHash`, `startRoute`).
+
+### Modulgrenzen und Contracts
+
+Ein Fachmodul referenziert nur den Kern (`TwErp.Kernel`, `TwErp.Kernel.Data`) und **öffentliche Verträge
+anderer Module** (`src/Modules/<Modul>/TwErp.<Modul>.Contracts`), nie deren Implementierung. Ein Contracts-Projekt
+enthält nur Schnittstellen, records und Enums, referenziert höchstens `TwErp.Kernel` und keine Persistenz;
+das eigene Modul implementiert jede Schnittstelle und registriert sie in `RegisterServices`. Der Nutzer löst den
+Dienst optional auf (`GetService`), damit er ohne das andere Modul lauffähig bleibt (Lizenzierung). Fremde Daten
+werden nur über fachliche Schlüssel referenziert (z. B. Arbeitsplatznummer), keine Fremdschlüssel über Schemas.
+Geprüft in `tests/TwErp.ArchitectureTests/ModulgrenzenTests.cs`; neue Verträge dort in `Vertragsnamen` eintragen.
+Beispiel: `TwErp.Fertigungsplanung.Contracts.IArbeitsplatzAuskunft` (Nummer, Bezeichnung, Gruppe, Stundensatz
+gesamt, gesperrt) – implementiert von `Persistenz/ArbeitsplatzAuskunft.cs`, genutzt von der Kalkulation.
+
+Eigenes SQL in Migrationen (`migrationBuilder.Sql`) schreibt das Schema immer in Anführungszeichen
+(`"kalkulation".tabelle`); der Generator ersetzt es in Tests durch das Schema mit Präfix.
 
 ### Modul Fertigungsplanung (Arbeitsplatzstamm)
 

@@ -32,6 +32,11 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<string>("Arbeitsplatz")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("arbeitsplatz");
+
                     b.Property<string>("Bezeichnung")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -56,6 +61,10 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasPrecision(14, 4)
                         .HasColumnType("numeric(14,4)")
                         .HasColumnName("ruestzeit_min");
+
+                    b.Property<bool>("SatzUebersteuert")
+                        .HasColumnType("boolean")
+                        .HasColumnName("satz_uebersteuert");
 
                     b.Property<decimal>("StueckzeitMin")
                         .HasPrecision(14, 4)
@@ -146,6 +155,10 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasColumnType("character varying(10)")
                         .HasColumnName("mandant_nummer");
 
+                    b.Property<int>("Nummer")
+                        .HasColumnType("integer")
+                        .HasColumnName("nummer");
+
                     b.Property<decimal>("SondereinzelkostenFertigungJeLos")
                         .HasPrecision(14, 4)
                         .HasColumnType("numeric(14,4)")
@@ -161,6 +174,10 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
 
                     b.HasIndex("MandantNummer")
                         .HasDatabaseName("ix_kalkulation_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "Nummer")
+                        .IsUnique()
+                        .HasDatabaseName("ix_kalkulation_mandant_nummer_nummer");
 
                     b.ToTable("kalkulation", "kalkulation");
                 });

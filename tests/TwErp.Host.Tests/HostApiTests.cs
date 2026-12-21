@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using TwErp.Kalkulation.Demo;
+using TwErp.Kalkulation.Domain;
 
 namespace TwErp.Host.Tests;
 
@@ -106,6 +107,22 @@ public sealed class HostApiTests(OhneDatenbankFactory factory) : IClassFixture<O
         var stufen = dokument.RootElement.EnumerateArray().ToList();
         Assert.Equal([1, 50], stufen.Select(s => s.GetProperty("losgroesse").GetInt32()));
         Assert.Equal(25.03m, stufen[1].GetProperty("verkaufspreisJeStueck").GetDecimal());
+    }
+
+    [Fact]
+    public async Task Arbeitsplatzauswahl_ist_ohne_Datenbank_leer()
+    {
+        var liste = await _client.GetFromJsonAsync<JsonElement>(new Uri("/api/kalkulation/arbeitsplaetze", UriKind.Relative));
+
+        Assert.Equal(0, liste.GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Beispielauftrag_ist_ohne_Datenbank_abrufbar_und_nennt_die_Arbeitsplaetze()
+    {
+        var auftrag = await _client.GetFromJsonAsync<Kalkulationsauftrag>(new Uri("/api/kalkulation/beispiel/auftrag", UriKind.Relative));
+
+        Assert.Equal(["3101", "3301", "3201", "4101"], auftrag!.Arbeitsgaenge.Select(a => a.Arbeitsplatz));
     }
 
     [Fact]

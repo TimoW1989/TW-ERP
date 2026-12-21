@@ -49,6 +49,10 @@ internal sealed class SchemaPraefixMigrationsSqlGenerator(
             case DropSchemaOperation drop when drop.Name == logisch:
                 drop.Name = physisch;
                 break;
+            // Eigenes SQL in Migrationen schreibt das Schema immer in Anführungszeichen: "kalkulation".tabelle
+            case SqlOperation sql:
+                sql.Sql = sql.Sql.Replace($"\"{logisch}\".", $"\"{physisch}\".", StringComparison.Ordinal);
+                break;
         }
 
         foreach (var eigenschaft in operation.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))

@@ -26,7 +26,8 @@ export async function openLaunchpad(page: Page, theme: 'light' | 'dark' = 'light
 
 export async function openKalkulation(page: Page, theme: 'light' | 'dark' = 'light') {
   await page.addInitScript((t) => { if (!window.localStorage.getItem('tw-erp.theme')) window.localStorage.setItem('tw-erp.theme', t) }, theme)
-  await page.goto('/#/kalkulation')
+  // KA01 mit dem Beispielteil als Vorlage (ohne Datenbank rechenbar).
+  await page.goto('/#/kalkulation/beispiel')
   await expect(verkaufspreis(page)).toContainText('25,03 €')
   await expect(page.getByRole('table', { name: 'Staffelpreise' }).getByRole('row')).toHaveCount(6)
 }
@@ -87,4 +88,35 @@ export async function arbeitsplatzPerApi(request: APIRequestContext, nummer: str
 export async function arbeitsplatzLoeschen(request: APIRequestContext, nummer: string) {
   const [a] = (await (await request.get(`${FP}/arbeitsplaetze?nummer=${encodeURIComponent(nummer)}`)).json()) as { id: string }[]
   if (a) await request.delete(`${FP}/arbeitsplaetze/${a.id}`)
+}
+
+// ---------- Gespeicherte Kalkulationen (KA01/KA02/KA03, brauchen die Datenbank) ----------
+
+export const KA = '/api/kalkulation'
+
+export async function openKalkulationen(page: Page, theme: 'light' | 'dark' = 'light') {
+  await page.addInitScript((t) => { if (!window.localStorage.getItem('tw-erp.theme')) window.localStorage.setItem('tw-erp.theme', t) }, theme)
+  await page.goto('/#/kalkulationen')
+  await expect(page.getByRole('table', { name: 'Kalkulationsliste' }).getByRole('row', { name: /Konsole 3 mm/ })).toBeVisible()
+}
+
+/** Nummer der Demo-Kalkulation „Konsole 3 mm“. */
+export async function demoKalkulation(request: APIRequestContext): Promise<number> {
+  const liste = (await (await request.get(KA)).json()) as { nummer: number; bezeichnung: string }[]
+  const demo = liste.find((k) => k.bezeichnung.startsWith('Konsole 3 mm'))
+  expect(demo).toBeTruthy()
+  return demo?.nummer ?? 0
+}
+
+export async function openKalkulationBearbeiten(page: Page, nummer: number, theme: 'light' | 'dark' = 'light') {
+  await page.addInitScript((t) => { if (!window.localStorage.getItem('tw-erp.theme')) window.localStorage.setItem('tw-erp.theme', t) }, theme)
+  await page.goto(`/#/kalkulationen/${nummer}`)
+  await expect(page.getByRole('heading', { level: 1, name: new RegExp(`^${nummer} `) })).toBeVisible()
+  await expect(verkaufspreis(page)).not.toContainText('–')
+}
+
+/** Kalkulation zur Nummer löschen (Aufräumen nach dem Test), falls vorhanden. */
+export async function kalkulationLoeschen(request: APIRequestContext, nummer: number) {
+  const [k] = (await (await request.get(`${KA}?nummer=${nummer}`)).json()) as { id: string }[]
+  if (k) await request.delete(`${KA}/${k.id}`)
 }

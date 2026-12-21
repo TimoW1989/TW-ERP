@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Öffentlicher Vertrag der Fertigungsplanung für andere Module (nur Schnittstellen und Datensätze, keine Logik, keine Referenzen). -->
+
+</Project>

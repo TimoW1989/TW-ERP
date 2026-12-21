@@ -2,29 +2,37 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using TwErp.Fertigungsplanung.Contracts;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kernel.Persistenz;
 
 namespace TwErp.Kalkulation.Persistenz;
 
-/// <summary>Zeile der Kalkulationsliste.</summary>
+/// <summary>Zeile der Kalkulationsliste mit Herstellkosten und Verkaufspreis je Stück zur gespeicherten Losgröße.</summary>
 public sealed record KalkulationUebersicht(
     Guid Id,
+    int Nummer,
     string Bezeichnung,
     int Losgroesse,
+    decimal HerstellkostenJeStueck,
+    decimal VerkaufspreisJeStueck,
     int Version,
     DateTimeOffset ErstelltAm,
     DateTimeOffset GeaendertAm);
 
-/// <summary>Gespeicherte Kalkulation mit dem daraus berechneten Ergebnis.</summary>
+/// <summary>Gespeicherte Kalkulation mit dem daraus berechneten Ergebnis und dem Abgleich mit dem Arbeitsplatzstamm.</summary>
 public sealed record GespeicherteKalkulation(
     Guid Id,
+    int Nummer,
     string Mandant,
     int Version,
     DateTimeOffset ErstelltAm,
     DateTimeOffset GeaendertAm,
     Kalkulationsauftrag Auftrag,
-    Kalkulationsergebnis Ergebnis);
+    Kalkulationsergebnis Ergebnis,
+    IReadOnlyList<ArbeitsgangAbgleich> Abgleich);
 
 /// <summary>Änderung einer gespeicherten Kalkulation; <paramref name="Version"/> ist die zuletzt gelesene.</summary>
 public sealed record KalkulationAenderung(int Version, Kalkulationsauftrag Auftrag);
@@ -37,6 +45,9 @@ internal static class KalkulationEndpunkte
 {
     public static void MapGespeicherteKalkulationen(this RouteGroupBuilder api)
     {
+        // Ohne Datenbank liefert die Auswahl eine leere Liste (Kalkulieren geht weiter, Sätze von Hand).
+        api.MapGet("/arbeitsplaetze", Arbeitsplaetze);
+
         var gespeichert = api.MapGroup("").ErfordertDatenbankUndMandant();
 
         gespeichert.MapGet("", Liste);
@@ -46,40 +57,79 @@ internal static class KalkulationEndpunkte
         gespeichert.MapDelete("/{id:guid}", Loeschen);
     }
 
-    private static async Task<IResult> Liste(KalkulationDbContext db, CancellationToken ct)
+    /// <summary>Kalkulationsliste (optional genau eine Nummer), neueste zuerst; Kennzahlen werden aus den gespeicherten Daten gerechnet.</summary>
+    private static async Task<IResult> Liste(int? nummer, KalkulationDbContext db, CancellationToken ct)
     {
-        var liste = await db.Kalkulationen.AsNoTracking()
-            .OrderBy(k => k.Bezeichnung).ThenBy(k => k.ErstelltAm)
-            .Select(k => new KalkulationUebersicht(k.Id, k.Bezeichnung, k.Losgroesse, k.Version, k.ErstelltAm, k.GeaendertAm))
+        var eintraege = await db.Kalkulationen.AsNoTracking()
+            .Where(k => nummer == null || k.Nummer == nummer)
+            .Include(k => k.Arbeitsgaenge).Include(k => k.Fremdleistungen).AsSplitQuery()
+            .OrderByDescending(k => k.Nummer)
             .ToListAsync(ct);
-        return Results.Ok(liste);
+        var liste = eintraege.Select(k =>
+        {
+            var ergebnis = Zuschlagskalkulation.Berechne(k.ZuAuftrag());
+            return new KalkulationUebersicht(k.Id, k.Nummer, k.Bezeichnung, k.Losgroesse, ergebnis.Herstellkosten, ergebnis.VerkaufspreisJeStueck, k.Version, k.ErstelltAm, k.GeaendertAm);
+        });
+        return Results.Ok(liste.ToList());
     }
 
-    private static async Task<IResult> Lesen(Guid id, KalkulationDbContext db, CancellationToken ct)
+    /// <summary>Auswahl für Arbeitsgänge: nicht gesperrte Arbeitsplätze mit Stundensatz; ohne Fertigungsplanung oder Datenbank leer.</summary>
+    private static async Task<IResult> Arbeitsplaetze(HttpContext http, CancellationToken ct)
+    {
+        var dienste = http.RequestServices;
+        if (dienste.GetService<IArbeitsplatzAuskunft>() is not { } auskunft || !dienste.GetRequiredService<DatenbankOptionen>().IstKonfiguriert)
+        {
+            return Results.Ok(Array.Empty<ArbeitsplatzInfo>());
+        }
+        if (await PersistenzFilter.PruefeAsync(http) is { } problem)
+        {
+            return problem;
+        }
+        var alle = await auskunft.AlleAsync(ct);
+        return Results.Ok(alle.Where(a => !a.Gesperrt).ToList());
+    }
+
+    private static async Task<IResult> Lesen(Guid id, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
     {
         var eintrag = await Laden(db, id, ct);
-        return eintrag is null ? NichtGefunden(id) : Results.Ok(Detail(eintrag));
+        return eintrag is null ? NichtGefunden(id) : Results.Ok(await Detail(eintrag, dienste, ct));
     }
 
-    private static async Task<IResult> Anlegen(Kalkulationsauftrag auftrag, KalkulationDbContext db, CancellationToken ct)
+    private static async Task<IResult> Anlegen(Kalkulationsauftrag auftrag, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
     {
         if (Pruefe(auftrag) is { } fehler)
         {
             return fehler;
         }
+        var (vorbereitet, problem) = await Zuordnen(auftrag, null, dienste, ct);
+        if (problem is not null)
+        {
+            return problem;
+        }
 
-        var jetzt = DateTimeOffset.UtcNow;
-        var eintrag = new KalkulationEintrag { Id = Guid.CreateVersion7(), ErstelltAm = jetzt, GeaendertAm = jetzt, Version = 1 };
-        eintrag.Uebernehmen(auftrag);
-        db.Kalkulationen.Add(eintrag);
-        await db.SaveChangesAsync(ct);
-
-        return Results.Created($"/api/kalkulation/{eintrag.Id}", Detail(eintrag));
+        // Laufende Nummer je Mandant; bei gleichzeitigem Anlegen verletzt die zweite den eindeutigen Index und versucht es erneut.
+        for (var versuch = 1; ; versuch++)
+        {
+            var jetzt = DateTimeOffset.UtcNow;
+            var naechste = (await db.Kalkulationen.MaxAsync(k => (int?)k.Nummer, ct) ?? 0) + 1;
+            var eintrag = new KalkulationEintrag { Id = Guid.CreateVersion7(), Nummer = naechste, ErstelltAm = jetzt, GeaendertAm = jetzt, Version = 1 };
+            eintrag.Uebernehmen(vorbereitet!);
+            db.Kalkulationen.Add(eintrag);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                return Results.Created($"/api/kalkulation/{eintrag.Id}", await Detail(eintrag, dienste, ct));
+            }
+            catch (DbUpdateException ex) when (versuch < 5 && ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                db.ChangeTracker.Clear();
+            }
+        }
     }
 
-    private static async Task<IResult> Aendern(Guid id, KalkulationAenderung aenderung, KalkulationDbContext db, CancellationToken ct)
+    private static async Task<IResult> Aendern(Guid id, KalkulationAenderung aenderung, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
     {
-        if (Pruefe(aenderung.Auftrag) is { } fehler)
+        if (Pruefe(aenderung?.Auftrag) is { } fehler)
         {
             return fehler;
         }
@@ -89,14 +139,19 @@ internal static class KalkulationEndpunkte
         {
             return NichtGefunden(id);
         }
-        if (eintrag.Version != aenderung.Version)
+        if (eintrag.Version != aenderung!.Version)
         {
             return Konflikt(eintrag.Version);
+        }
+        var (vorbereitet, problem) = await Zuordnen(aenderung.Auftrag, eintrag.ZuAuftrag(), dienste, ct);
+        if (problem is not null)
+        {
+            return problem;
         }
 
         // Die gelesene Version ist das Kriterium im UPDATE ... WHERE version = @alt.
         db.Entry(eintrag).Property(k => k.Version).OriginalValue = aenderung.Version;
-        eintrag.Uebernehmen(aenderung.Auftrag);
+        eintrag.Uebernehmen(vorbereitet!);
         eintrag.Version = aenderung.Version + 1;
         eintrag.GeaendertAm = DateTimeOffset.UtcNow;
 
@@ -108,7 +163,7 @@ internal static class KalkulationEndpunkte
         {
             return Konflikt(null);
         }
-        return Results.Ok(Detail(eintrag));
+        return Results.Ok(await Detail(eintrag, dienste, ct));
     }
 
     private static async Task<IResult> Loeschen(Guid id, int? version, KalkulationDbContext db, CancellationToken ct)
@@ -141,10 +196,28 @@ internal static class KalkulationEndpunkte
         return (verfolgen ? abfrage : abfrage.AsNoTracking()).FirstOrDefaultAsync(k => k.Id == id, ct);
     }
 
-    private static GespeicherteKalkulation Detail(KalkulationEintrag eintrag)
+    private static async Task<GespeicherteKalkulation> Detail(KalkulationEintrag eintrag, IServiceProvider dienste, CancellationToken ct)
     {
         var auftrag = eintrag.ZuAuftrag();
-        return new(eintrag.Id, eintrag.MandantNummer, eintrag.Version, eintrag.ErstelltAm, eintrag.GeaendertAm, auftrag, Zuschlagskalkulation.Berechne(auftrag));
+        var stamm = await Stamm(dienste, Arbeitsplatzzuordnung.Nummern(auftrag), ct);
+        return new(
+            eintrag.Id, eintrag.Nummer, eintrag.MandantNummer, eintrag.Version, eintrag.ErstelltAm, eintrag.GeaendertAm,
+            auftrag, Zuschlagskalkulation.Berechne(auftrag), Arbeitsplatzzuordnung.Abgleichen(auftrag, stamm));
+    }
+
+    private static async Task<IReadOnlyDictionary<string, ArbeitsplatzInfo>> Stamm(IServiceProvider dienste, IReadOnlyList<string> nummern, CancellationToken ct) =>
+        nummern.Count == 0 || dienste.GetService<IArbeitsplatzAuskunft>() is not { } auskunft
+            ? new Dictionary<string, ArbeitsplatzInfo>()
+            : await auskunft.LesenAsync(nummern, ct);
+
+    /// <summary>Satzübernahme und Prüfung gegen den Arbeitsplatzstamm (siehe <see cref="Arbeitsplatzzuordnung.FuerSichern"/>).</summary>
+    private static async Task<(Kalkulationsauftrag? Auftrag, IResult? Problem)> Zuordnen(Kalkulationsauftrag auftrag, Kalkulationsauftrag? bisher, IServiceProvider dienste, CancellationToken ct)
+    {
+        var stamm = await Stamm(dienste, Arbeitsplatzzuordnung.Nummern(auftrag, bisher), ct);
+        var (vorbereitet, grund) = Arbeitsplatzzuordnung.FuerSichern(auftrag, bisher, stamm);
+        return grund is null
+            ? (vorbereitet, null)
+            : (null, Results.Problem(title: "Kalkulation nicht möglich", detail: grund, statusCode: StatusCodes.Status400BadRequest));
     }
 
     /// <summary>Formale Prüfung und Probeberechnung: gespeichert wird nur, was sich rechnen lässt.</summary>

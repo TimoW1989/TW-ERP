@@ -24,6 +24,9 @@ Regeln:
 3. **Kalkulation nutzt Arbeitsplätze:** Arbeitsgang wählt einen Arbeitsplatz; Stundensatz
    kommt aus dem Stamm (übersteuerbar). Gespeicherte Kalkulationen in der Oberfläche:
    Liste, öffnen, bearbeiten, speichern, kopieren.
+   - Stand 21.12.: **Etappe A und B fertig, Prüfstufen grün, noch nicht committet** (Vertrag
+     `TwErp.Fertigungsplanung.Contracts`, Satzübernahme/Übersteuern/Abweichung/gesperrt, Migration `Arbeitsplaetze`
+     mit Kalkulationsnummer; KA03-Liste, KA01/KA02 bearbeitbar, Links `#/t/KA03` und `?t=KA03`, E2E/a11y/Visual).
 4. **Designsystem-Nachträge:** fehlende Tokens (Zellenpadding 5/8, 6/8, Ergebnis 15/22,
    Badge 11/16) in tokens.json und README; Widerspruch „Einheit in jeder Zelle“ im
    Brand Book auflösen (Beträge mit €, wie die Komponenten).
@@ -39,6 +42,14 @@ Regeln:
 11. **Lieferschein und Rechnung** (XRechnung/ZUGFeRD).
 12. **Installer und Update** für Einzelplatz und Server.
 
+## Vom Nutzer gewünscht
+
+- **Detailkalkulation von Arbeitsgängen** (wie HSI Kalk): Im Arbeitsgang eine Detailkalkulation
+  öffnen und Bearbeitungselemente (Drehen: Absätze, Einstiche, Gewinde …; Fräsen: Taschen,
+  Nuten, Bohrungen …; weitere Technologien) nachvollziehbar durchrechnen; Ergebnis tr/te fließt in
+  den Arbeitsgang. Plan im Projektplan, Abschnitt „Detailkalkulation von Arbeitsgängen“.
+  Einplanen nach Punkt 3 (Etappe 1: Rahmen, Drehen, Bohren/Gewinde, Planzeitbausteine).
+
 ## Aus der Nutzung
 
 - Arbeitsplatz: Kapazitätsvorschau zeigt erst nach dem Sichern den neuen Stand (live rechnen).
@@ -46,12 +57,21 @@ Regeln:
 - Schichtmodelle bearbeiten (bisher nur anlegen/löschen; API kann PUT).
 - Arbeitsplatzliste: gesperrte ausblenden/filtern.
 - Kapazität je Arbeitsplatzgruppe und Woche als Übersicht (Vorstufe Plantafel).
+- Kalkulation: Arbeitsplatz löschen prüft nicht, ob Kalkulationen ihn nutzen (nur Hinweis „nicht im Stamm“);
+  Verwendungsnachweis über einen Vertrag der Kalkulation.
+- Kalkulation: Arbeitsgänge per Drag & Drop umsortieren; Spaltenbreiten der AG-Tabelle (Bezeichnung breiter).
+- Kalkulation: ungesicherte Änderungen beim Verlassen (F3, Kachel) nicht abgefragt.
+- Kalkulationsliste: Filter nach Datum/Status, Spalte Kunde/Anfrage (mit Vertrieb, Punkt 8).
 
 ## Annahmen
 
 - Kapazität je Tag = Schichtstunden ohne Pausen × Plätze × Nutzungsgrad, kaufmännisch auf 2 Stellen; Wochen summieren die gerundeten Tage.
 - Schicht über Mitternacht zählt zum Beginntag. Arbeitsplatznummer nach dem Anlegen nicht änderbar.
 - Gruppen und Schichtmodelle pflegt die Transaktion OP4A, den Betriebskalender SCAL.
+- Kalkulation → Fertigungsplanung nur über Contracts (fachlicher Schlüssel Arbeitsplatznummer, kein Fremdschlüssel).
+  Stammsatz = Maschine + Lohn; „bestehender“ AG = gleiche AG-Nummer und gleicher Arbeitsplatz in der bisherigen
+  Fassung. Gesperrte Plätze bleiben in bestehenden Kalkulationen gültig; Kopie („Als Vorlage“) prüft wie neu.
+- Kalkulationsnummer: fortlaufend je Mandant ab 1; KA01 startet leer mit Standardzuschlägen 8/10/9/6/12/2 %.
 
 ## Erledigt
 

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using TwErp.Fertigungsplanung;
+using TwErp.Fertigungsplanung.Contracts;
 using TwErp.Kalkulation;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Kern;
@@ -32,20 +33,62 @@ public class ModulgrenzenTests
         typeof(FertigungsplanungModule).Assembly.GetName().Name!,
     ];
 
+    /// <summary>Öffentliche Verträge der Module (<c>TwErp.&lt;Modul&gt;.Contracts</c>). Neue hier eintragen.</summary>
+    private static readonly string[] Vertragsnamen =
+    [
+        typeof(IArbeitsplatzAuskunft).Assembly.GetName().Name!,
+    ];
+
     public static TheoryData<string> Fachmodule => [.. Fachmodulnamen];
+
+    public static TheoryData<string> Vertraege => [.. Vertragsnamen];
+
+    private static List<string> TwErpReferenzen(string assembly) =>
+        [.. Assembly.Load(assembly).GetReferencedAssemblies().Select(a => a.Name!).Where(n => n.StartsWith("TwErp.", StringComparison.Ordinal))];
+
+    private static bool IstVertrag(string name) => name.EndsWith(".Contracts", StringComparison.Ordinal);
 
     [Theory]
     [MemberData(nameof(Fachmodule))]
-    public void Fachmodul_referenziert_nur_den_Kern(string modul)
+    public void Fachmodul_referenziert_nur_den_Kern_und_Contracts(string modul)
     {
-        var assembly = Assembly.Load(modul);
-        var verboten = assembly.GetReferencedAssemblies()
-            .Select(a => a.Name!)
-            .Where(n => n.StartsWith("TwErp.", StringComparison.Ordinal))
-            .Where(n => !Kernassemblies.Contains(n) && !n.StartsWith(modul + ".Contracts", StringComparison.Ordinal))
+        var verboten = TwErpReferenzen(modul).Where(n => !Kernassemblies.Contains(n) && !IstVertrag(n)).ToList();
+
+        Assert.True(verboten.Count == 0, $"{modul} referenziert {string.Join(", ", verboten)}. Module sprechen nur über den Kern oder öffentliche Contracts (TwErp.<Modul>.Contracts) miteinander.");
+    }
+
+    [Fact]
+    public void Kalkulation_kennt_die_Fertigungsplanung_nur_ueber_ihren_Vertrag()
+    {
+        var referenzen = TwErpReferenzen(typeof(KalkulationModule).Assembly.GetName().Name!);
+
+        Assert.DoesNotContain(typeof(FertigungsplanungModule).Assembly.GetName().Name!, referenzen);
+        Assert.Contains(typeof(IArbeitsplatzAuskunft).Assembly.GetName().Name!, referenzen);
+    }
+
+    [Theory]
+    [MemberData(nameof(Vertraege))]
+    public void Contracts_referenzieren_hoechstens_den_Kern_und_bleiben_persistenzfrei(string vertrag)
+    {
+        var assembly = Assembly.Load(vertrag);
+        var verboten = assembly.GetReferencedAssemblies().Select(a => a.Name!)
+            .Where(n => (n.StartsWith("TwErp.", StringComparison.Ordinal) && n != Kernel.GetName().Name)
+                || n.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal)
+                || n.StartsWith("Npgsql", StringComparison.Ordinal))
             .ToList();
 
-        Assert.True(verboten.Count == 0, $"{modul} referenziert {string.Join(", ", verboten)}. Module sprechen nur über den Kern oder öffentliche Contracts miteinander.");
+        Assert.True(verboten.Count == 0, $"{vertrag} referenziert {string.Join(", ", verboten)}. Ein Vertrag enthält nur Schnittstellen und Datensätze.");
+        Assert.All(assembly.GetExportedTypes(), t => Assert.True(t.IsInterface || t.IsEnum || t.GetMethod("<Clone>$") is not null, $"{t.Name} ist weder Schnittstelle, Enum noch record."));
+    }
+
+    [Fact]
+    public void Jeder_Vertrag_hat_eine_Implementierung_in_seinem_Modul()
+    {
+        var modul = typeof(FertigungsplanungModule).Assembly;
+        foreach (var schnittstelle in typeof(IArbeitsplatzAuskunft).Assembly.GetExportedTypes().Where(t => t.IsInterface))
+        {
+            Assert.Contains(modul.GetTypes(), t => schnittstelle.IsAssignableFrom(t) && t is { IsAbstract: false, IsInterface: false });
+        }
     }
 
     [Fact]

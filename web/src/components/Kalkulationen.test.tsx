@@ -1,0 +1,48 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { KalkulationUebersicht } from '../lib/api'
+import { filterKalkulationen, KalkulationenPage } from '../pages/KalkulationenPage'
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+const liste: KalkulationUebersicht[] = [
+  { id: 'b', nummer: 2, bezeichnung: 'Halter 5 mm S355', losgroesse: 200, herstellkostenJeStueck: 12.5, verkaufspreisJeStueck: 16.4, version: 1, erstelltAm: '2026-12-21T08:00:00Z', geaendertAm: '2026-12-21T09:00:00Z' },
+  { id: 'a', nummer: 1, bezeichnung: 'Konsole 3 mm', losgroesse: 50, herstellkostenJeStueck: 19.05, verkaufspreisJeStueck: 25.03, version: 3, erstelltAm: '2026-12-20T08:00:00Z', geaendertAm: '2026-12-20T10:00:00Z' },
+]
+
+describe('filterKalkulationen', () => {
+  it('sucht in Nummer und Bezeichnung, Groß-/Kleinschreibung egal', () => {
+    expect(filterKalkulationen(liste, 'HALTER').map((k) => k.nummer)).toEqual([2])
+    expect(filterKalkulationen(liste, ' 1 ').map((k) => k.nummer)).toEqual([1])
+    expect(filterKalkulationen(liste, '')).toHaveLength(2)
+  })
+})
+
+describe('KalkulationenPage', () => {
+  it('zeigt Nummer, Bezeichnung, Losgröße, HK, VK und Datum; Zeile öffnet KA02', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify(liste), { status: 200, headers: { 'Content-Type': 'application/json' } }))))
+    const onOpen = vi.fn()
+    render(<KalkulationenPage onOpen={onOpen} />)
+
+    const zeile = await screen.findByRole('row', { name: /Halter 5 mm S355/ })
+    expect(zeile.textContent).toContain('200')
+    expect(zeile.textContent).toMatch(/12,50\s€/)
+    expect(zeile.textContent).toMatch(/16,40\s€/)
+    expect(zeile.textContent).toContain('21.12.2026')
+    fireEvent.click(zeile)
+    expect(onOpen).toHaveBeenCalledWith({ page: 'kalkulation-bearbeiten', nummer: 2 })
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Suche' }), { target: { value: 'konsole' } })
+    await waitFor(() => expect(screen.getByText('1 von 2 Kalkulationen')).toBeTruthy())
+  })
+
+  it('meldet einen Fehler des Servers', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ detail: 'Keine Datenbank konfiguriert' }), { status: 503 }))))
+    render(<KalkulationenPage onOpen={vi.fn()} />)
+    expect((await screen.findByRole('alert')).textContent).toContain('Keine Datenbank konfiguriert')
+  })
+})

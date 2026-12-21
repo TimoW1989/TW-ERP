@@ -25,6 +25,13 @@ export function LaunchpadPage({ system, onOpen }: { system: SystemInfo | null; o
               <span className="tw-tile-tcode">KA01</span>
             </span>
           </button>
+          <button type="button" className="tw-tile" onClick={() => onOpen({ page: 'kalkulationen' })}>
+            <span className="tw-tile-title">Kalkulationen anzeigen</span>
+            <span className="tw-tile-sub">Gespeicherte Kalkulationen öffnen, ändern, kopieren</span>
+            <span className="tw-tile-foot">
+              <span className="tw-tile-tcode">KA03</span>
+            </span>
+          </button>
         </div>
       </section>
       <section className="tw-tilegroup" aria-labelledby="grp-av">

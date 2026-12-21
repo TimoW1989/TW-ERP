@@ -9,6 +9,7 @@ import { ArbeitsplaetzePage } from './pages/ArbeitsplaetzePage'
 import { ArbeitsplatzEinstiegPage } from './pages/ArbeitsplatzEinstiegPage'
 import { ArbeitsplatzPage } from './pages/ArbeitsplatzPage'
 import { BetriebskalenderPage } from './pages/BetriebskalenderPage'
+import { KalkulationenPage } from './pages/KalkulationenPage'
 import { KalkulationPage } from './pages/KalkulationPage'
 import { SchichtmodellePage } from './pages/SchichtmodellePage'
 import { LaunchpadPage } from './pages/LaunchpadPage'
@@ -108,7 +109,10 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
 
 function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | null) {
   switch (route.page) {
-    case 'kalkulation': return <KalkulationPage />
+    // Anlegen (KA01) und Bearbeiten (KA02) sind dieselbe Seite: nach dem Anlegen wechselt nur die Adresse.
+    case 'kalkulation': return <KalkulationPage key="kalkulation" nummer={null} vorlage={route.vorlage} onOpen={navigate} />
+    case 'kalkulation-bearbeiten': return <KalkulationPage key="kalkulation" nummer={route.nummer} onOpen={navigate} />
+    case 'kalkulationen': return <KalkulationenPage onOpen={navigate} />
     case 'arbeitsplaetze': return <ArbeitsplaetzePage onOpen={navigate} />
     // Anlegen und Ändern sind dieselbe Seite: nach dem Anlegen wechselt nur die Adresse, Meldung und Formular bleiben.
     case 'arbeitsplatz': return <ArbeitsplatzPage key="arbeitsplatz" nummer={route.nummer} onOpen={navigate} />

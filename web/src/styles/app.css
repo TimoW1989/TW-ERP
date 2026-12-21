@@ -389,7 +389,7 @@ button.tw-tile:hover { border-color: var(--accent); }
 .tw-check input { accent-color: var(--accent); margin: 0; }
 .tw-caption-start { text-align: left; padding-bottom: var(--space-1); }
 .tw-table-form td { padding: var(--space-1) var(--space-2); }
-.tw-input-cell { width: 100%; box-sizing: border-box; height: var(--control-compact); border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: var(--surface); }
+.tw-input-cell { width: 100%; box-sizing: border-box; height: var(--control-compact); padding: 0 var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; }
 .tw-input-cell:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .tw-input-short { width: 96px; flex: none; }
 .tw-msg-error { color: var(--negative); }

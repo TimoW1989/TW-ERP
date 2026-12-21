@@ -168,3 +168,88 @@ export const createGruppe = (g: { nummer: string; bezeichnung: string }) => requ
 export const deleteGruppe = (id: string, version: number) => request<void>('DELETE', `${FP}/gruppen/${id}?version=${version}`)
 export const createSchichtmodell = (m: { name: string; schichten: Schicht[] }) => request<Schichtmodell>('POST', `${FP}/schichtmodelle`, m)
 export const deleteSchichtmodell = (id: string, version: number) => request<void>('DELETE', `${FP}/schichtmodelle/${id}?version=${version}`)
+
+// ---------- Gespeicherte Kalkulationen (KA01/KA02/KA03) ----------
+
+const KA = '/api/kalkulation'
+
+export interface AuftragArbeitsgang {
+  nummer: string
+  bezeichnung: string
+  ruestzeitMin: number
+  stueckzeitMin: number
+  stundensatzEuro: number
+  arbeitsplatz?: string | null
+  satzUebersteuert?: boolean
+}
+export interface AuftragFremdleistung { bezeichnung: string; preisJeStueck: number }
+export interface Zuschlagssaetze {
+  materialgemeinkostenProzent: number
+  fremdleistungszuschlagProzent: number
+  verwaltungsgemeinkostenProzent: number
+  vertriebsgemeinkostenProzent: number
+  gewinnProzent: number
+  skontoProzent: number
+}
+export interface Kalkulationsauftrag {
+  bezeichnung: string
+  losgroesse: number
+  materialeinzelkostenJeStueck: number
+  materialHinweis: string | null
+  arbeitsgaenge: AuftragArbeitsgang[]
+  sondereinzelkostenFertigungJeLos: number
+  fremdleistungen: AuftragFremdleistung[]
+  zuschlaege: Zuschlagssaetze
+}
+/** Arbeitsplatz zur Auswahl im Arbeitsgang (Satz = Maschine + Lohn). */
+export interface ArbeitsplatzAuswahl { nummer: string; bezeichnung: string; gruppe: string; stundensatzEuro: number; gesperrt: boolean }
+export interface ArbeitsgangAbgleich {
+  index: number
+  arbeitsgang: string
+  arbeitsplatz: string
+  bekannt: boolean
+  bezeichnung: string | null
+  stammsatzEuro: number | null
+  gesperrt: boolean
+  abweichung: boolean
+}
+export interface KalkulationUebersicht {
+  id: string
+  nummer: number
+  bezeichnung: string
+  losgroesse: number
+  herstellkostenJeStueck: number
+  verkaufspreisJeStueck: number
+  version: number
+  erstelltAm: string
+  geaendertAm: string
+}
+export interface GespeicherteKalkulation {
+  id: string
+  nummer: number
+  mandant: string
+  version: number
+  erstelltAm: string
+  geaendertAm: string
+  auftrag: Kalkulationsauftrag
+  ergebnis: Kalkulation
+  abgleich: ArbeitsgangAbgleich[]
+}
+
+export const getKalkulationen = (signal?: AbortSignal) => getJson<KalkulationUebersicht[]>(KA, signal)
+
+/** Gespeicherte Kalkulation zur Nummer oder null, wenn es sie beim Mandanten nicht gibt. */
+export const findKalkulation = async (nummer: number, signal?: AbortSignal): Promise<GespeicherteKalkulation | null> => {
+  const treffer = (await getJson<KalkulationUebersicht[]>(`${KA}?nummer=${nummer}`, signal))[0]
+  return treffer ? getJson<GespeicherteKalkulation>(`${KA}/${treffer.id}`, signal) : null
+}
+
+export const getBeispielauftrag = (signal?: AbortSignal) => getJson<Kalkulationsauftrag>(`${KA}/beispiel/auftrag`, signal)
+export const getKalkulationsArbeitsplaetze = (signal?: AbortSignal) => getJson<ArbeitsplatzAuswahl[]>(`${KA}/arbeitsplaetze`, signal)
+export const berechne = (a: Kalkulationsauftrag, signal?: AbortSignal) => request<Kalkulation>('POST', `${KA}/berechnen`, a, signal)
+export const berechneStaffel = (a: Kalkulationsauftrag, losgroessen: readonly number[], signal?: AbortSignal) =>
+  request<Staffelpreis[]>('POST', `${KA}/staffel?${losgroessen.map((n) => `losgroessen=${n}`).join('&')}`, a, signal)
+export const createKalkulation = (a: Kalkulationsauftrag) => request<GespeicherteKalkulation>('POST', KA, a)
+export const updateKalkulation = (id: string, version: number, auftrag: Kalkulationsauftrag) =>
+  request<GespeicherteKalkulation>('PUT', `${KA}/${id}`, { version, auftrag })
+export const deleteKalkulation = (id: string, version: number) => request<void>('DELETE', `${KA}/${id}?version=${version}`)

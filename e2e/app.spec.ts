@@ -13,8 +13,11 @@ test.describe('Launchpad', () => {
     await openLaunchpad(page)
     await page.getByRole('button', { name: /Kalkulation anlegen/ }).click()
     await expect(page).toHaveURL(/#\/kalkulation$/)
-    await expect(page.getByText('In Kalkulation', { exact: true })).toBeVisible()
-    await expect(verkaufspreis(page)).toContainText('25,03 €')
+    // KA01 legt neu an: leeres Formular mit Standardzuschlägen, noch nichts gerechnet.
+    await expect(page.getByRole('heading', { level: 1, name: 'Kalkulation anlegen' })).toBeVisible()
+    await expect(page.getByText('Neu, nicht gesichert', { exact: true })).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'Gewinn' })).toHaveValue('12')
+    await expect(verkaufspreis(page)).toContainText('–')
   })
 
   test('kein Seitenscrollen bei 1707×960', async ({ page }) => {
@@ -72,7 +75,7 @@ test.describe('Kalkulation', () => {
     await tcodeFeld(page).fill('/nKA01')
     await tcodeFeld(page).press('Enter')
     await expect(page).toHaveURL(/#\/kalkulation$/)
-    await expect(verkaufspreis(page)).toContainText('25,03 €')
+    await expect(page.getByRole('heading', { level: 1, name: 'Kalkulation anlegen' })).toBeVisible()
     await expect(tcodeFeld(page)).toHaveValue('')
   })
 

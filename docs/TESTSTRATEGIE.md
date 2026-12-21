@@ -13,8 +13,8 @@ Alle Befehle an der Wurzel `D:\TW-ERP`. `dotnet` kommt aus dem PATH. Die Skriptn
 | Abdeckung | `npm run coverage` | Vitest mit v8, Bericht in `coverage/`, keine Schwellen | bei Bedarf |
 | Mutation | `npm run test:mutation` | Stryker auf `web/src/lib/**`, Bericht in `reports/mutation/` | vor Freigaben, bei Änderungen an `lib/` |
 | Build | `npm run build` | Tokens erzeugen, Vite baut nach `src/Host/TwErp.Host/wwwroot` | vor E2E/Visual |
-| E2E + a11y | `npm run test:e2e` (`test:e2e:nobuild` ohne Build) | Playwright/Chromium gegen den echten .NET-Host (startet selbst, lokal wird ein laufender Host auf 5080 wiederverwendet), 1707×960, 4 Worker, 1 Retry; jeder Test scheitert bei Konsolen- oder Seitenfehlern. `e2e/a11y.spec.ts`: axe auf Launchpad, Kalkulation, Arbeitsplatzliste, Arbeitsplatz (ändern und anlegen), Betriebskalender und Gruppen/Schichtmodelle in Hell und Dunkel, critical/serious scheitern. Tests mit Datenbank (`e2e/arbeitsplaetze.spec.ts`, a11y der Fertigungsplanung) überspringen sich, wenn die API 503 meldet; sie legen eigene Arbeitsplätze mit eindeutiger Nummer an und löschen sie wieder. Port über `TW_E2E_PORT` änderbar | jede Änderung an Oberfläche oder API, CI |
-| Visual | `npm run test:visual` (`test:visual:update` erneuert Baselines) | `toHaveScreenshot` (maxDiffPixels 200, threshold 0.2) für Launchpad, Kalkulation, Arbeitsplatzliste und Arbeitsplatz 3101 (Demo vorher zurückgesetzt, Uhr fest auf 24.03.2027, Änderungsdatum maskiert) in Hell und Dunkel; Baselines `e2e/visual/__screenshots__/*-win32.png`, unter Windows erzeugt und eingecheckt | Änderung am Aussehen; nach gewollter Änderung `:update` und Bilder prüfen |
+| E2E + a11y | `npm run test:e2e` (`test:e2e:nobuild` ohne Build) | Playwright/Chromium gegen den echten .NET-Host (startet selbst, lokal wird ein laufender Host auf 5080 wiederverwendet), 1707×960, 4 Worker, 1 Retry; jeder Test scheitert bei Konsolen- oder Seitenfehlern. `e2e/a11y.spec.ts`: axe auf Launchpad, Kalkulation (Beispiel und leer), Kalkulationsliste, Kalkulation bearbeiten, Arbeitsplatzliste, Arbeitsplatz (ändern und anlegen), Betriebskalender und Gruppen/Schichtmodelle in Hell und Dunkel, critical/serious scheitern. Tests mit Datenbank (`e2e/arbeitsplaetze.spec.ts`, `e2e/kalkulationen.spec.ts`, a11y der gespeicherten Daten) überspringen sich, wenn die API 503 meldet; sie legen eigene Arbeitsplätze mit eindeutiger Nummer an und löschen sie wieder. Port über `TW_E2E_PORT` änderbar | jede Änderung an Oberfläche oder API, CI |
+| Visual | `npm run test:visual` (`test:visual:update` erneuert Baselines) | `toHaveScreenshot` (maxDiffPixels 200, threshold 0.2) für Launchpad, Kalkulation (Beispiel), Kalkulationsliste, Kalkulation bearbeiten (Demo), Arbeitsplatzliste und Arbeitsplatz 3101 (Demo vorher zurückgesetzt, Uhr fest auf 24.03.2027, Änderungsdatum maskiert) in Hell und Dunkel; Baselines `e2e/visual/__screenshots__/*-win32.png`, unter Windows erzeugt und eingecheckt | Änderung am Aussehen; nach gewollter Änderung `:update` und Bilder prüfen |
 | Gesamt | `npm run test:all` | einmal bauen, dann `dotnet test TwErp.slnx`, E2E und Visual; Zusammenfassung mit Testzahlen | vor dem Einchecken größerer Änderungen |
 
 Einmalig nach `npm ci`: `npx playwright install chromium`.
@@ -56,3 +56,19 @@ Einmalig nach `npm ci`: `npx playwright install chromium`.
 | Betriebsurlaub von–bis eintragen und löschen | `e2e/arbeitsplaetze.spec.ts` „Betriebskalender“, `kalender.test.ts` (Gruppierung) |
 | Schichtmodell aus einfacher Eingabe (gleiche Schichten an gewählten Tagen) | `kalender.test.ts` („Schichten“) |
 | Barrierefreiheit Hell/Dunkel, Aussehen | `e2e/a11y.spec.ts`, `e2e/visual/arbeitsplaetze.visual.ts` |
+
+## Akzeptanzkriterien Kalkulation mit Arbeitsplätzen (KA01/KA02/KA03) und ihre Tests
+
+| Kriterium | Test |
+| --- | --- |
+| Kalkulation kennt die Fertigungsplanung nur über `TwErp.Fertigungsplanung.Contracts` | `ModulgrenzenTests` (Kern + Contracts, Vertrag ohne Logik/Persistenz, Implementierung vorhanden) |
+| Neuer AG übernimmt den Stammsatz, übersteuerter bleibt, bestehender behält seinen Satz, Arbeitsplatzwechsel → neuer Stammsatz | `ArbeitsplatzzuordnungTests`, `KalkulationArbeitsplatzDatenbankTests` |
+| Stammsatz geändert → `abweichung`, Übernahme per Knopf | `ArbeitsplatzzuordnungTests`, `KalkulationArbeitsplatzDatenbankTests`, `kalkulationFormular.test.ts`, `e2e/kalkulationen.spec.ts` „Stammsatz geändert“ |
+| Gesperrter Arbeitsplatz: neu 400, bestehend erlaubt mit Warnung; unbekannter 400 | `ArbeitsplatzzuordnungTests`, `KalkulationArbeitsplatzDatenbankTests`, `e2e/kalkulationen.spec.ts` |
+| Auswahl nur aktive Plätze mit Satz; ohne Datenbank leer | `KalkulationArbeitsplatzDatenbankTests`, `HostApiTests` |
+| Kalkulationsnummer fortlaufend je Mandant, Liste mit HK/VK je Stück, `?nummer=` | `KalkulationArbeitsplatzDatenbankTests`, `Kalkulationen.test.tsx` |
+| Demo-Kalkulation verweist auf 3101/3301/3201/4101 (auch alte Demodaten werden nachgetragen) | `ArbeitsplatzzuordnungTests`, `KalkulationArbeitsplatzDatenbankTests`, `HostApiTests` |
+| Anlegen mit Arbeitsplatz-Auswahl, Satz vorbelegt, übersteuern, Strg+S, Liste, öffnen, kopieren | `e2e/kalkulationen.spec.ts` |
+| 409 verständlich mit „Neu laden“, Löschen mit Bestätigung | `e2e/kalkulationen.spec.ts` „Konflikt und Löschen“ |
+| `/nKA02 n`, Links `#/t/KA03`, `?t=KA03` | `e2e/kalkulationen.spec.ts`, `router.test.ts` |
+| Barrierefreiheit Hell/Dunkel, Aussehen | `e2e/a11y.spec.ts` (KA01 leer, KA03, KA02), `e2e/visual/kalkulationen.visual.ts` |

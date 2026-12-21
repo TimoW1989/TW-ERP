@@ -41,6 +41,9 @@ public sealed class KalkulationModule : IModule
         api.MapGet("/beispiel", (int? losgroesse) =>
             Ausfuehren(() => Zuschlagskalkulation.Berechne(Beispielkalkulation.Konsole(losgroesse ?? 50))));
 
+        // Eingaben des Beispielteils als Vorlage für die Oberfläche (ohne Datenbank).
+        api.MapGet("/beispiel/auftrag", () => Results.Ok(Beispielkalkulation.Konsole()));
+
         api.MapGet("/beispiel/staffel", () =>
             Ausfuehren(() => Zuschlagskalkulation.Staffel(Beispielkalkulation.Konsole(), [1, 10, 50, 100, 500])));
 

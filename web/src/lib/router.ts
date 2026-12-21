@@ -2,11 +2,16 @@
 //   #/ → Launchpad, #/kalkulation → Kalkulation anlegen (KA01),
 //   #/arbeitsplaetze → Arbeitsplätze (CR01), #/arbeitsplaetze/3101 → Arbeitsplatz 3101 ändern (CR02),
 //   #/arbeitsplatz-anlegen[/3201] → neuer Arbeitsplatz [mit 3201 als Vorlage], #/arbeitsplatz-aendern → Einstieg CR02 (Nummer eingeben),
-//   #/betriebskalender → Feiertage und Betriebsurlaub (SCAL), #/schichtmodelle → Gruppen und Schichtmodelle (OP4A).
+//   #/betriebskalender → Feiertage und Betriebsurlaub (SCAL), #/schichtmodelle → Gruppen und Schichtmodelle (OP4A),
+//   #/kalkulationen → Kalkulationsliste (KA03), #/kalkulationen/12 → Kalkulation 12 bearbeiten (KA02),
+//   #/kalkulation/vorlage/12 → neue Kalkulation mit 12 als Vorlage, #/kalkulation/beispiel → mit dem Beispielteil.
+// Direktaufruf per Link: #/t/KA03, #/t/KA02/12 oder ?t=KA03 bzw. ?t=KA02%2012 (wie im Transaktionscode-Feld).
 
 export type Route =
   | { page: 'launchpad' }
-  | { page: 'kalkulation' }
+  | { page: 'kalkulation'; vorlage?: string }
+  | { page: 'kalkulationen' }
+  | { page: 'kalkulation-bearbeiten'; nummer: number }
   | { page: 'arbeitsplaetze' }
   | { page: 'arbeitsplatz'; nummer: string }
   | { page: 'arbeitsplatz-anlegen'; vorlage?: string }
@@ -17,6 +22,8 @@ export type Route =
 const FEST: Record<string, Route> = {
   '': { page: 'launchpad' },
   '/kalkulation': { page: 'kalkulation' },
+  '/kalkulation/beispiel': { page: 'kalkulation', vorlage: 'beispiel' },
+  '/kalkulationen': { page: 'kalkulationen' },
   '/arbeitsplaetze': { page: 'arbeitsplaetze' },
   '/arbeitsplatz-anlegen': { page: 'arbeitsplatz-anlegen' },
   '/arbeitsplatz-aendern': { page: 'arbeitsplatz-einstieg' },
@@ -27,6 +34,8 @@ const FEST: Record<string, Route> = {
 /** Transaktionscodes → Route (Groß-/Kleinschreibung egal). CR02 mit Nummer: „/nCR02 3101“. */
 export const TCODES: Readonly<Record<string, Route>> = {
   KA01: { page: 'kalkulation' },
+  KA02: { page: 'kalkulationen' },
+  KA03: { page: 'kalkulationen' },
   CR01: { page: 'arbeitsplaetze' },
   CR02: { page: 'arbeitsplatz-einstieg' },
   SCAL: { page: 'betriebskalender' },
@@ -37,6 +46,12 @@ export function parseHash(hash: string): Route {
   const path = hash.replace(/^#/, '').replace(/\/+$/, '')
   const fest = FEST[path.toLowerCase()]
   if (fest) return fest
+  const t = /^\/t\/([^/]+)(?:\/([^/]+))?$/i.exec(path)
+  if (t?.[1]) return routeForTcode([t[1], t[2]].filter(Boolean).map((x) => decodeURIComponent(x ?? '')).join(' ')) ?? { page: 'launchpad' }
+  const k = /^\/kalkulationen\/(\d+)$/.exec(path)
+  if (k?.[1]) return { page: 'kalkulation-bearbeiten', nummer: Number(k[1]) }
+  const kv = /^\/kalkulation\/vorlage\/(\d+)$/.exec(path)
+  if (kv?.[1]) return { page: 'kalkulation', vorlage: kv[1] }
   const m = /^\/arbeitsplaetze\/([^/]+)$/i.exec(path)
   if (m?.[1]) return { page: 'arbeitsplatz', nummer: decodeURIComponent(m[1]) }
   const v = /^\/arbeitsplatz-anlegen\/([^/]+)$/i.exec(path)
@@ -47,7 +62,9 @@ export function parseHash(hash: string): Route {
 export function hrefFor(route: Route): string {
   switch (route.page) {
     case 'launchpad': return '#/'
-    case 'kalkulation': return '#/kalkulation'
+    case 'kalkulation': return route.vorlage === 'beispiel' ? '#/kalkulation/beispiel' : route.vorlage ? `#/kalkulation/vorlage/${route.vorlage}` : '#/kalkulation'
+    case 'kalkulationen': return '#/kalkulationen'
+    case 'kalkulation-bearbeiten': return `#/kalkulationen/${route.nummer}`
     case 'arbeitsplaetze': return '#/arbeitsplaetze'
     case 'arbeitsplatz': return `#/arbeitsplaetze/${encodeURIComponent(route.nummer)}`
     case 'arbeitsplatz-anlegen': return route.vorlage ? `#/arbeitsplatz-anlegen/${encodeURIComponent(route.vorlage)}` : '#/arbeitsplatz-anlegen'
@@ -68,5 +85,20 @@ export function routeForTcode(input: string): Route | null {
   const ohnePraefix = oben.startsWith('/N') ? s.slice(2) : s
   const mitNummer = /^CR02\s+(\S+)$/i.exec(ohnePraefix)
   if (mitNummer?.[1]) return { page: 'arbeitsplatz', nummer: mitNummer[1] }
+  const kalk = /^KA02\s+(\d+)$/i.exec(ohnePraefix)
+  if (kalk?.[1]) return { page: 'kalkulation-bearbeiten', nummer: Number(kalk[1]) }
   return TCODES[ohnePraefix.toUpperCase()] ?? null
+}
+
+/**
+ * Route beim Start: ?t=KA03 (Link aus E-Mail oder Lesezeichen) hat Vorrang vor dem Hash, sonst der Hash.
+ * Liefert zusätzlich, ob die Adresse in die Hash-Form umgeschrieben werden soll.
+ */
+export function startRoute(search: string, hash: string): { route: Route; umschreiben: boolean } {
+  const t = new URLSearchParams(search).get('t')
+  if (t) {
+    const r = routeForTcode(t)
+    if (r) return { route: r, umschreiben: true }
+  }
+  return { route: parseHash(hash), umschreiben: false }
 }
