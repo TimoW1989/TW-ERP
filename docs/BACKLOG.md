@@ -145,6 +145,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Material: Sperrgrund wird per Browser-Dialog abgefragt – durch UI5-Dialog ersetzen; Datumsfelder zeigen in Tests mm/dd/yyyy (Locale fest auf de-DE setzen).
 - Änderungen (KA02/CR02): Feldnamen technisch („Zuschlaege · Gewinn Prozent“) – fachliche Bezeichnungen mit Umlauten und Einheit („Zuschläge · Gewinn %“) anzeigen.
 - Protokoll: zentrale Protokollseite (wie SM20) für Systemverwalter fehlt, nur API vorhanden.
 - Detail (Flansch, 21.12.): In der 2. Aufspannung schlägt „Ø außen“ weiter den Ausgangs-Ø vor statt des fertig gedrehten Ø – Vorschlag aus vorheriger Aufspannung übernehmen.
@@ -174,6 +175,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-21 `14aceb9` Kern-Datenmodell Paket A: Mengen im Kernel, Modul Material (Werkstoff, Halbzeugform, Artikel), Artikelindex.
 - 2026-12-21 `8121b41` Geschäftsunterlagen ins interne Repo ausgelagert, Historie bereinigt, README „Alle Rechte vorbehalten“ (Öffentlichschalten macht der Nutzer).
 - 2026-12-21 `18e845c` Installation Paket 1: Prod/Dev getrennt, Umgebungsmarke, release.yml, twerp-betrieb, docs/BETRIEB.md.
 - 2026-12-21 `bcc5670` Benutzerverwaltung Paket B: Oberfläche nach Recht, Feldfilter, Änderungsprotokoll, Mandantenverwaltung SCC4.
