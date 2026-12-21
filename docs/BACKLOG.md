@@ -117,7 +117,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
-- 2026-12-21 `ef5625b` Benutzerverwaltung Paket A: Anmeldung, Rollen je Mandant, Berechtigungen an jedem Endpunkt, SU01/PFCG, Demobenutzer.
+- 2026-12-21 `07d864b` Benutzerverwaltung Paket A: Anmeldung, Rollen je Mandant, Berechtigungen an jedem Endpunkt, SU01/PFCG, Demobenutzer.
 - 2026-12-21 `e088778` Detailkalkulation Etappe 1: Drehen, Bohren/Gewinde, Planzeitbausteine, Schnittwerte KA11, Maschinendaten.
 - 2026-12-21 `be99572` Kapazitätsübersicht CM01, Landesfeiertage, Schichtmodelle bearbeiten, gesperrte ausblenden.
 - 2026-12-21 `272a27c` Kalkulation nutzt Arbeitsplätze; KA01/KA02/KA03, Direktlinks.
