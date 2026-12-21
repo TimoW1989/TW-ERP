@@ -53,7 +53,7 @@ public sealed class Postgres(IProzess prozess, string bin) : IPostgres
         var admin = zugang with { Benutzer = "postgres", Datenbank = "postgres", Port = port };
         var vorhanden = (await prozess.AusfuehrenAsync(Programm("psql"), [.. Verbindung(admin), "-v", "ON_ERROR_STOP=1", "-tA"],
             Passwort(superuserPasswort),
-            $"select exists(select 1 from pg_roles where rolname = '{zugang.Benutzer}')::int || exists(select 1 from pg_database where datname = '{zugang.Datenbank}')::int;", ct))
+            PostgresSql.VorhandenAbfrage(zugang.Benutzer, zugang.Datenbank), ct))
             .Pruefen("psql").Ausgabe.Trim();
         if (vorhanden == "11")
         {
