@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import { setTheme as setUi5Theme } from '@ui5/webcomponents-base/dist/config/Theme.js'
 import { ShellBar, ToggleButton } from '@ui5/webcomponents-react'
 import { ApiError, beiAbmeldung, getIch, getSystem, type Ich, type SystemInfo } from './lib/api'
+import { umgebungsanzeige } from './lib/umgebung'
 import { abmelden, beiSitzungsaenderung, darf, mandantWechseln, sitzungGeaendert } from './lib/benutzer'
 import { BerechtigungenProvider } from './lib/berechtigungen'
 import { berechtigungFuer, routeForTcode, tcodeFuer, type Route } from './lib/router'
@@ -53,6 +54,19 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
   }, [])
 
   useEffect(() => beiAbmeldung(() => setSitzung({ zustand: 'abgemeldet' })), [])
+  // Seitentitel und Favicon je Umgebung: Dev-Tabs sind im Browser sofort erkennbar.
+  useEffect(() => {
+    const anzeige = umgebungsanzeige(system)
+    document.title = anzeige.titel
+    if (!anzeige.favicon) return
+    let icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+    if (!icon) {
+      icon = document.createElement('link')
+      icon.rel = 'icon'
+      document.head.appendChild(icon)
+    }
+    icon.href = anzeige.favicon
+  }, [system])
   useEffect(() => beiSitzungsaenderung(() => window.location.reload()), [])
 
   const angemeldet = useCallback((ich: Ich) => {
@@ -106,6 +120,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
   }
 
   const mandant = ich ? `Mandant ${ich.mandant.nummer} · ${ich.mandant.name}` : undefined
+  const umgebung = umgebungsanzeige(system)
 
   return (
     <div className="tw-app">
@@ -116,6 +131,11 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
         accessibilityAttributes={{ logo: { name: ['TW-ERP', mandant].filter(Boolean).join(' ') } }}
         onLogoClick={() => navigate({ page: 'launchpad' })}
         content={[
+          umgebung.chip ? (
+            <span key="umgebung" className="tw-shell-umgebung" data-hide-order="4" title="Produktivumgebung">
+              {umgebung.chip}
+            </span>
+          ) : null,
           ich?.mandant.istDemo ? (
             <span key="demo" className="tw-shell-demo" data-hide-order="2" title="Demo-Mandant: Daten sind Beispiele">
               DEMO
@@ -147,6 +167,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
           </ToggleButton>,
         ]}
       />
+      {umgebung.band ? <div role="note" className="tw-umgebung-band" data-umgebung="dev">{umgebung.band}</div> : null}
       {/* Benutzermenü neben (nicht in) der ShellBar: UI5 blendet Inhalte ohne feste Breite sonst aus. */}
       {ich ? <Benutzermenue ich={ich} onPasswort={() => navigate({ page: 'passwort' })} onMandant={(n) => void wechsle(n)} onAbmelden={() => void abmelde()} /> : null}
       {tcodeError ? (

@@ -1,4 +1,10 @@
+using System.Net;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.Hosting.WindowsServices;
+using TwErp.Host;
+using TwErp.Kernel.Betrieb;
+using TwErp.Kernel.Data.Betrieb;
 using TwErp.Fertigungsplanung;
 using TwErp.Kalkulation;
 using Microsoft.EntityFrameworkCore;
@@ -10,9 +16,33 @@ using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Kernel.Tenancy;
 
-var builder = WebApplication.CreateBuilder(args);
+// Befehle (docs/konzepte/installation-betrieb.md 4.4): ohne Befehl Webhost, sonst `--version` oder `migrieren [--marke-setzen]`.
+var befehl = Befehlszeile.Lesen(args);
+if (befehl.Art == Befehlsart.Version)
+{
+    Console.WriteLine(Befehlszeile.Version);
+    return 0;
+}
+
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = befehl.Rest,
+    // Als Windows-Dienst ist das Arbeitsverzeichnis System32: Inhalte (wwwroot) neben der exe suchen.
+    ContentRootPath = WindowsServiceHelpers.IsWindowsService() ? AppContext.BaseDirectory : null,
+});
 // Optionale lokale Konfiguration neben der exe (z. B. Testversion: Verbindung zur mitgelieferten Datenbank); nie im Repository.
 builder.Configuration.AddJsonFile(Path.Combine(AppContext.BaseDirectory, "appsettings.Local.json"), optional: true, reloadOnChange: false);
+// Installation (Prod/Dev): Konfiguration außerhalb des Programmordners per --konfig <pfad> bzw. TWERP_KONFIG.
+befehl.KonfigurationLaden(builder.Configuration, Environment.GetEnvironmentVariable("TWERP_KONFIG"));
+// Dienstbetrieb: ohne Wirkung, wenn der Host nicht als Windows-Dienst bzw. unter systemd läuft.
+var dienstname = "TwErp-" + (builder.Configuration["Umgebung:Kennung"] ?? "host");
+builder.Services.AddWindowsService(o => o.ServiceName = dienstname);
+// Ereignisanzeige: Quelle wie der Dienst (twerp-betrieb registriert sie bei der Einrichtung als Administrator).
+if (OperatingSystem.IsWindows())
+{
+    Befehlszeile.EreignisquelleSetzen(builder.Services, dienstname);
+}
+builder.Services.AddSystemd();
 
 // Installierte Module. Neue Fachmodule werden hier eingetragen; später liest der
 // Host diese Liste aus der Lizenz bzw. Installation.
@@ -39,8 +69,26 @@ foreach (var module in catalog.Modules)
 
 var app = builder.Build();
 
+// Ungültige Umgebung:Kennung bricht den Start sofort ab, nicht erst bei der ersten Anfrage.
+_ = app.Services.GetRequiredService<UmgebungOptionen>();
+
+if (befehl.Art == Befehlsart.Migrieren)
+{
+    return await Befehlszeile.MigrierenAsync(app.Services, befehl.MarkeSetzen);
+}
+
 // Migrationen (Datenbank:MigrationBeimStart, Standard nur in Development) und Demomandant 900.
 await app.Services.BereiteDatenbankVorAsync();
+
+// Hinter einem Reverse Proxy (Caddy, Paket 3): Client-IP und Schema nur von 127.0.0.1/::1 übernehmen. Standard aus.
+if (app.Configuration.GetValue("Betrieb:ForwardedHeaders", false))
+{
+    var weiterleitung = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto };
+    weiterleitung.KnownProxies.Clear();
+    weiterleitung.KnownProxies.Add(IPAddress.Loopback);
+    weiterleitung.KnownProxies.Add(IPAddress.IPv6Loopback);
+    app.UseForwardedHeaders(weiterleitung);
+}
 
 // Reihenfolge laut docs/konzepte/benutzerverwaltung.md 3.1: statische Dateien (SPA) bleiben öffentlich.
 app.UseExceptionHandler();
@@ -56,20 +104,37 @@ app.UseAuthorization();
 // Feldfilter (Konzept 3.2) um alle Endpunkte: sensible Felder fehlen in Antworten ohne die Feldberechtigung.
 var endpunkte = app.MapGroup("").MitFeldfilter();
 
-endpunkte.MapGet("/api/system", async (AnmeldeOptionen anmeldung, DatenbankOptionen datenbank, IServiceProvider dienste, CancellationToken ct) =>
+endpunkte.MapGet("/api/system", async (AnmeldeOptionen anmeldung, DatenbankOptionen datenbank, UmgebungOptionen umgebung, IServiceProvider dienste, CancellationToken ct) =>
 {
     var einrichtung = datenbank.IstKonfiguriert && await BenutzerStart.EinrichtungNoetigAsync(dienste.GetRequiredService<BenutzerDbContext>(), ct);
     return new
     {
         Produkt = "TW-ERP",
-        Version = typeof(Program).Assembly.GetName().Version?.ToString(3),
+        Version = Befehlszeile.Version,
+        // prod | dev | null (Entwicklung, Testversion); die Oberfläche zeigt danach Chip bzw. Band.
+        Umgebung = umgebung.Kennung,
+        UmgebungName = umgebung.Name,
         Anmeldung = anmeldung.Modus,
         EinrichtungNoetig = einrichtung,
         // Nur während der Einrichtung: Gibt es noch keinen Mandanten, legt die Einrichtung den ersten an.
         ErsterMandantNoetig = einrichtung && !await dienste.GetRequiredService<KernDbContext>().Mandanten.AnyAsync(ct),
     };
 }).Anonym();
-endpunkte.MapGet("/health", () => Results.Ok("ok")).Anonym();
+// Health-Check für Update und Überwachung: 200 nur mit erreichbarer Datenbank ohne ausstehende Migrationen
+// (ohne konfigurierte Datenbank ebenfalls 200, z. B. Rauchtest der Freigabe), sonst 503.
+endpunkte.MapGet("/health", async (UmgebungOptionen umgebung, IServiceProvider dienste, CancellationToken ct) =>
+{
+    var gesundheit = await dienste.GesundheitAsync(ct);
+    var antwort = new
+    {
+        Status = gesundheit.Gesund ? "ok" : "fehler",
+        Version = Befehlszeile.Version,
+        Umgebung = umgebung.Kennung,
+        gesundheit.Datenbank,
+        gesundheit.AusstehendeMigrationen,
+    };
+    return gesundheit.Gesund ? Results.Ok(antwort) : Results.Json(antwort, statusCode: StatusCodes.Status503ServiceUnavailable);
+}).Anonym();
 
 // Demomandant zurücksetzen: löscht alle Daten des aktiven Mandanten und legt die Demodaten neu an.
 endpunkte.MapPost("/api/system/demo/zuruecksetzen", async (MandantKontext mandant, DemoMandant demo, CancellationToken ct) =>
@@ -91,6 +156,7 @@ foreach (var module in catalog.Modules)
 }
 
 await app.RunAsync();
+return 0;
 
 /// <summary>Für Integrationstests (WebApplicationFactory).</summary>
 public partial class Program;

@@ -13,6 +13,11 @@
     <!-- Persistenz: EF Core 10 mit PostgreSQL. Relational explizit, damit alle Projekte dieselbe EF-Version laden. -->
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
+    <!-- Betrieb als Windows-Dienst bzw. systemd-Dienst (docs/konzepte/installation-betrieb.md). -->
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Systemd" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.16" />
+    <PackageVersion Include="System.Diagnostics.EventLog" Version="10.0.16" />
+    <PackageVersion Include="System.ServiceProcess.ServiceController" Version="10.0.16" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <PackageVersion Include="xunit" Version="2.9.3" />

@@ -1,6 +1,6 @@
 # Installation und Betrieb: Server, Umgebungen Prod/Dev, Releases und Updates
 
-Stand 21.12.2026 · Konzept, noch nicht umgesetzt · Bezug: Backlog 13 „Serverinstallation und Update“,
+Stand 21.12.2026 · Paket 1 umgesetzt (Anleitung [BETRIEB.md](../BETRIEB.md)), Pakete 2–4 offen · Bezug: Backlog 13 „Serverinstallation und Update“,
 [Benutzerverwaltung](benutzerverwaltung.md) 2.5 (Erstinstallation), [ENTWICKLUNG.md](../ENTWICKLUNG.md)
 (Konfiguration, Migration-Bundles, Testversion).
 

@@ -1,0 +1,92 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
+
+namespace TwErp.Betrieb.Plattform;
+
+/// <summary>
+/// PostgreSQL-Werkzeuge aus dem Installationsordner (Windows: <c>C:\Program Files\PostgreSQL\18\bin</c>).
+/// Passwörter gehen nur über <c>PGPASSWORD</c>, eine kurzlebige pwfile bzw. die Standardeingabe von psql – nie über die Befehlszeile.
+/// </summary>
+public sealed class Postgres(IProzess prozess, string bin) : IPostgres
+{
+    public static string StandardBin => RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
+        ? @"C:\Program Files\PostgreSQL\18\bin"
+        : "/usr/lib/postgresql/18/bin";
+
+    private string Programm(string name) =>
+        Path.Combine(bin, RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? name + ".exe" : name);
+
+    private static Dictionary<string, string> Passwort(string passwort) => new() { ["PGPASSWORD"] = passwort };
+
+    private static string[] Verbindung(Datenbankzugang z) =>
+        ["-h", z.Host, "-p", z.Port.ToString(CultureInfo.InvariantCulture), "-U", z.Benutzer, "-d", z.Datenbank];
+
+    public bool ClusterVorhanden(string datenordner) => File.Exists(Path.Combine(datenordner, "PG_VERSION"));
+
+    public async Task ClusterAnlegenAsync(string datenordner, int port, string superuserPasswort, string dienstname, CancellationToken ct = default)
+    {
+        var pwfile = Path.Combine(Path.GetTempPath(), $"twerp-pw-{Guid.NewGuid():N}.txt");
+        await File.WriteAllTextAsync(pwfile, superuserPasswort, ct);
+        try
+        {
+            (await prozess.AusfuehrenAsync(Programm("initdb"),
+                ["-D", datenordner, "-U", "postgres", "--pwfile=" + pwfile, "-A", "scram-sha-256", "-E", "UTF8",
+                 "--locale-provider=icu", "--icu-locale=de-DE", "--locale=C", "--no-instructions"], ct: ct)).Pruefen("initdb");
+        }
+        finally
+        {
+            File.Delete(pwfile);
+        }
+        // Eigener Port, nur localhost (Konzept 2: Cluster je Umgebung getrennt).
+        await File.AppendAllTextAsync(Path.Combine(datenordner, "postgresql.conf"),
+            $"{Environment.NewLine}# TW-ERP (twerp-betrieb){Environment.NewLine}port = {port}{Environment.NewLine}listen_addresses = 'localhost'{Environment.NewLine}", ct);
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        {
+            (await prozess.AusfuehrenAsync(Programm("pg_ctl"), ["register", "-N", dienstname, "-D", datenordner, "-S", "auto", "-w"], ct: ct))
+                .Pruefen("pg_ctl register");
+        }
+    }
+
+    public async Task<bool> DatenbankEinrichtenAsync(int port, string superuserPasswort, Datenbankzugang zugang, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(zugang);
+        var admin = zugang with { Benutzer = "postgres", Datenbank = "postgres", Port = port };
+        var vorhanden = (await prozess.AusfuehrenAsync(Programm("psql"), [.. Verbindung(admin), "-v", "ON_ERROR_STOP=1", "-tA"],
+            Passwort(superuserPasswort),
+            $"select exists(select 1 from pg_roles where rolname = '{zugang.Benutzer}')::int || exists(select 1 from pg_database where datname = '{zugang.Datenbank}')::int;", ct))
+            .Pruefen("psql").Ausgabe.Trim();
+        if (vorhanden == "11")
+        {
+            return false;
+        }
+        var sql = vorhanden[0] == '1' ? "" : $"CREATE ROLE \"{zugang.Benutzer}\" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '{zugang.Passwort}';\n";
+        if (vorhanden.Length < 2 || vorhanden[1] == '0')
+        {
+            sql += $"CREATE DATABASE \"{zugang.Datenbank}\" OWNER \"{zugang.Benutzer}\" ENCODING 'UTF8' TEMPLATE template0;\n" +
+                   $"REVOKE CONNECT ON DATABASE \"{zugang.Datenbank}\" FROM PUBLIC;\n" +
+                   $"GRANT CONNECT ON DATABASE \"{zugang.Datenbank}\" TO \"{zugang.Benutzer}\";\n";
+        }
+        (await prozess.AusfuehrenAsync(Programm("psql"), [.. Verbindung(admin), "-v", "ON_ERROR_STOP=1", "-q"], Passwort(superuserPasswort), sql, ct))
+            .Pruefen("Rolle/Datenbank anlegen");
+        return true;
+    }
+
+    public async Task SichernAsync(Datenbankzugang zugang, string zieldatei, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(zugang);
+        Directory.CreateDirectory(Path.GetDirectoryName(zieldatei)!);
+        (await prozess.AusfuehrenAsync(Programm("pg_dump"), [.. Verbindung(zugang), "-Fc", "-f", zieldatei], Passwort(zugang.Passwort), ct: ct))
+            .Pruefen("pg_dump");
+    }
+
+    public async Task SicherungPruefenAsync(string datei, CancellationToken ct = default) =>
+        (await prozess.AusfuehrenAsync(Programm("pg_restore"), ["--list", datei], ct: ct)).Pruefen("Lesetest der Sicherung (pg_restore --list)");
+
+    public async Task RuecksichernAsync(Datenbankzugang zugang, string datei, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(zugang);
+        (await prozess.AusfuehrenAsync(Programm("pg_restore"),
+            [.. Verbindung(zugang), "--clean", "--if-exists", "--no-owner", "--single-transaction", "--exit-on-error", datei],
+            Passwort(zugang.Passwort), ct: ct)).Pruefen("pg_restore");
+    }
+}

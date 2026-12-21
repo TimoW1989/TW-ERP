@@ -84,6 +84,35 @@ namespace TwErp.Kernel.Data.Kern.Migrations
                     b.ToTable("aenderung", "kern");
                 });
 
+            modelBuilder.Entity("TwErp.Kernel.Data.Kern.InstallationEintrag", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("AngelegtAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("angelegt_am");
+
+                    b.Property<Guid>("InstallationsId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("installations_id");
+
+                    b.Property<string>("Umgebung")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("umgebung");
+
+                    b.HasKey("Id")
+                        .HasName("pk_installation");
+
+                    b.ToTable("installation", "kern", t =>
+                        {
+                            t.HasCheckConstraint("ck_installation_eine_zeile", "id = 1");
+                        });
+                });
+
             modelBuilder.Entity("TwErp.Kernel.Data.Kern.MandantEintrag", b =>
                 {
                     b.Property<string>("Nummer")

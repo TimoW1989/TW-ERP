@@ -65,6 +65,19 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    Umgebungskennung, Konfiguration/Cookie/Data-Protection je Umgebung, Umgebungsmarke in der DB,
    Migrieren-Befehl, /health mit DB, Windows-Dienst/systemd, release.yml, `twerp-betrieb`
    (einrichten, aktualisieren, zurück, sichern). Paket 2: Proxmox (Debian-LXC je Umgebung, Caddy, HTTPS).
+   *Stand 21.12.2026 (nicht committet):* Paket 1 fertig, alle Prüfstufen grün (format, typecheck, lint, npm test,
+   test:all 482/85/20, freigabe.ps1). Umgebung `Umgebung:Kennung` (Chip PROD, Band DEV, Titel, Favicon), Cookie/
+   Data-Protection je Umgebung, `kern.installation` + Startprüfung, `TwErp.Host migrieren [--marke-setzen]`,
+   `--version`, `--konfig`/`TWERP_KONFIG`, `/health` mit DB, Dienstbetrieb, ForwardedHeaders, Prod ohne Demodaten,
+   Version 2026.12.1, `release.yml`, `twerp-betrieb` (einrichten/status/aktualisieren/zurueck/sichern), docs/BETRIEB.md.
+   Nächster Schritt: Nutzer führt `einrichten` als Administrator aus (manueller Durchlauf Abnahme 1–7 als Protokoll),
+   Tag v2026.12.1 erst nach Commit. Danach Paket 2 (siehe Konzept 6).
+2a+. **Repo öffentlich vorbereiten** (Nutzer 21.12.: „Geschäftsdokumente erst in TW-ERP-intern
+   verschieben“): privates Repo `TW-ERP-intern` anlegen; dorthin Wunschregister, Reviews, fachliche
+   Geschäftsteile der Konzepte (fachliche Details, Heimnetz-Befund) und der Rahmen-Absatz der
+   BACKLOG; im öffentlichen Repo neutral formulierte Technik behalten; Historie bereinigen
+   (git filter-repo: Pfade entfernen, Begriffe ersetzen), Force-Push nur nach Prüfung; LIESMICH mit
+   „Alle Rechte vorbehalten“. Sichtbarkeit stellt der Nutzer selbst um. Erst nach Abschluss von 2a.
 2b. **Kern-Datenmodell** (Querschnitt): Mengeneinheiten
    mit Umrechnung (Stk, kg, m, m², Dicke × Dichte), Chargen (mehrstufig), Betriebsmittel als zweite
    Ressource neben der Maschine (Werkzeug/Form, Pressform, Gehänge, Peripherie), Kostenart Energie.
@@ -135,7 +148,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Annahmen
 
-- Kern-Datenmodell nach `docs/konzepte/kern-datenmodell.md` (Fable, 21.12.): Mengen im Kern, neues Modul `material` (Werkstoff, Halbzeugform, Artikel-Minimum, Charge/Genealogie, Zeugnis), Betriebsmittel und Energie in Fertigungsplanung. Annahmen bis zur Antwort des Nutzers: direkt rückgeführter Anguss zählt als Rezyklat; kg von Platten/Zuschnitten rechnerisch; Chargenpflicht Metall per Schalter je Artikel (bei gefordertem 3.1).
+- Kern-Datenmodell nach `docs/konzepte/kern-datenmodell.md` (Fable, 21.12.): Mengen im Kern, neues Modul `material` (Werkstoff, Halbzeugform, Artikel-Minimum, Charge/Genealogie, Zeugnis), Betriebsmittel und Energie in Fertigungsplanung. Vom Nutzer bestätigt (21.12.): direkt rückgeführter Anguss zählt als Rezyklat; kg von Platten/Zuschnitten berechnet aus Maß und Dichte; Chargenpflicht Metall nur wenn gefordert (Schalter je Artikel).
 - Benutzerverwaltung nach Konzept `docs/konzepte/benutzerverwaltung.md` (Fable, 21.12.): Cookie-Sitzung mit SameSite=Strict, CSRF-Schutz über Pflichtkopf `X-TW-Anfrage` + `Sec-Fetch-Site` statt Antiforgery-Token (gleichwertig für eine SPA im Firmennetz). Demobenutzer mit bekannten Passwörtern nur im Demomandanten; bei Serverinstallation Demobenutzer sperren bzw. Passwortwechsel erzwingen.
 - Kapazität je Tag = Schichtstunden ohne Pausen × Plätze × Nutzungsgrad, kaufmännisch auf 2 Stellen; Wochen summieren die gerundeten Tage.
 - Schicht über Mitternacht zählt zum Beginntag. Arbeitsplatznummer nach dem Anlegen nicht änderbar.

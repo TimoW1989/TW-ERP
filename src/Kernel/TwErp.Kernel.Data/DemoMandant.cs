@@ -1,3 +1,5 @@
+using TwErp.Kernel.Betrieb;
+using TwErp.Kernel.Data.Betrieb;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -87,6 +89,9 @@ public static partial class DatenbankStart
             KeineDatenbank(log, DatenbankOptionen.Verbindungsname);
             return;
         }
+
+        // Umgebungsmarke vor allem anderen: ein Dev-Host migriert nie eine Prod-Datenbank (und umgekehrt).
+        Installation.MarkePruefen(dienste.GetRequiredService<UmgebungOptionen>(), await Installation.MarkeLesenAsync(optionen, ct));
 
         await using var scope = dienste.CreateAsyncScope();
         // Start (Rollenabgleich, Demodaten, Entwickler) ist keine Benutzeränderung: nicht protokollieren.

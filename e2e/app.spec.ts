@@ -114,3 +114,26 @@ test.describe('Kalkulation mit ungültiger Eingabe', () => {
       await expect(verkaufspreis(page)).toContainText('39,51 €')
     })
 })
+
+// Betriebsumgebung (docs/konzepte/installation-betrieb.md 2): /api/system wird vorgetäuscht, der Rest kommt vom echten Host.
+test.describe('Umgebungskennung', () => {
+  const system = (umgebung: 'dev' | 'prod') => ({ produkt: 'TW-ERP', version: '2026.12.1', umgebung, umgebungName: umgebung.toUpperCase(), anmeldung: 'normal', einrichtungNoetig: false })
+
+  test('Dev zeigt Warnband, Titel [DEV] und eigenes Favicon', async ({ page }) => {
+    await page.route('**/api/system', (r) => r.fulfill({ json: system('dev') }))
+    await openLaunchpad(page)
+    await expect(page.getByRole('note').filter({ hasText: 'DEV · Version 2026.12.1' })).toBeVisible()
+    await expect(page).toHaveTitle('[DEV] TW-ERP')
+    await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', /^data:image\/svg\+xml/)
+    await expect(page.getByText('PROD', { exact: true })).toHaveCount(0)
+  })
+
+  test('Prod zeigt nur den Chip PROD', async ({ page }) => {
+    await page.route('**/api/system', (r) => r.fulfill({ json: system('prod') }))
+    await openLaunchpad(page)
+    await expect(page.locator('.tw-shell-umgebung')).toHaveText('PROD')
+    await expect(page.locator('.tw-shell-umgebung')).toBeVisible()
+    await expect(page.locator('.tw-umgebung-band')).toHaveCount(0)
+    await expect(page).toHaveTitle('TW-ERP')
+  })
+})

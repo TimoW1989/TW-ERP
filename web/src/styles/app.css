@@ -58,6 +58,27 @@ h1, h2, p { margin: 0; }
   background: var(--warning);
   color: var(--on-warning);
 }
+/* Umgebung (docs/konzepte/installation-betrieb.md 2): Prod dezenter Chip, Dev auffälliges Band unter der ShellBar. */
+.tw-shell-umgebung {
+  font-size: var(--dim-shell-demo-size);
+  line-height: var(--text-label-line);
+  font-weight: 700;
+  letter-spacing: .06em;
+  padding: 0 var(--dim-shell-demo-pad-inline);
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.tw-umgebung-band {
+  flex: 0 0 auto;
+  padding: var(--space-1) var(--space-4);
+  font-size: var(--text-label-size);
+  line-height: var(--text-label-line);
+  font-weight: 700;
+  letter-spacing: .04em;
+  background: var(--warning);
+  color: var(--on-warning);
+}
 .tw-shell-tcode-wrap { display: inline-flex; align-items: center; }
 .tw-shell-input {
   font-family: var(--font-mono);

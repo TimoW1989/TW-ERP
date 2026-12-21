@@ -1,3 +1,4 @@
+using TwErp.Kernel.Betrieb;
 using System.Globalization;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
@@ -73,6 +74,7 @@ public static class BenutzerDienste
 
     public const string Ratenpolitik = "anmeldung";
 
+    /// <summary>Sitzungscookie ohne Umgebungskennung (Entwicklung, Prod); Dev: <c>twerp-dev.sitzung</c> (<see cref="UmgebungOptionen"/>).</summary>
     public const string CookieName = "twerp.sitzung";
 
     public const string CsrfKopf = "X-TW-Anfrage";
@@ -120,7 +122,9 @@ public static class BenutzerDienste
         });
 
         // Data-Protection-Schlüssel (Cookie-Verschlüsselung) in benutzer.schluessel, damit Sitzungen einen Neustart überleben.
-        services.AddDataProtection().SetApplicationName("TW-ERP");
+        // ApplicationName je Umgebung (TW-ERP-prod/TW-ERP-dev), ohne Kennung wie bisher "TW-ERP".
+        services.AddDataProtection();
+        services.AddOptions<DataProtectionOptions>().Configure<UmgebungOptionen>((o, u) => o.ApplicationDiscriminator = u.DataProtectionName);
         services.AddOptions<KeyManagementOptions>().Configure<IServiceProvider>((o, sp) =>
         {
             if (sp.GetRequiredService<DatenbankOptionen>().IstKonfiguriert)
@@ -145,6 +149,8 @@ public static class BenutzerDienste
                 o.Events.OnRedirectToAccessDenied = c => Endpunktschutz.KeineBerechtigungAsync(c.HttpContext);
                 o.Events.OnValidatePrincipal = Sitzung.PruefeAsync;
             });
+        // Cookie-Name je Umgebung: Browser trennen Cookies nach Hostname, nicht nach Port – zweite Sicherung neben dem Hostnamen.
+        services.AddOptions<CookieAuthenticationOptions>(Anmeldeschemas.Cookie).Configure<UmgebungOptionen>((o, u) => o.Cookie.Name = u.SitzungsCookie);
 
         services.AddAuthorization(o => o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 

@@ -21,13 +21,33 @@ public sealed class MandantEintrag
     public Mandant ZuMandant() => new(Nummer, Name, IstDemo, Gesperrt);
 }
 
-/// <summary>Daten des Kerns im Schema <c>kern</c>: vorerst nur der Mandantenstamm.</summary>
+/// <summary>
+/// Umgebungsmarke <c>kern.installation</c> (genau eine Zeile): Prod- oder Dev-Datenbank. Der Host vergleicht sie beim
+/// Start mit <c>Umgebung:Kennung</c> und verweigert bei Abweichung den Start. Gesetzt wird sie nur bei der Einrichtung
+/// (<c>TwErp.Host migrieren --marke-setzen</c>).
+/// </summary>
+public sealed class InstallationEintrag
+{
+    public const int EinzigeId = 1;
+
+    public int Id { get; set; } = EinzigeId;
+
+    public string Umgebung { get; set; } = "";
+
+    public DateTimeOffset AngelegtAm { get; set; }
+
+    public Guid InstallationsId { get; set; }
+}
+
+/// <summary>Daten des Kerns im Schema <c>kern</c>: Mandantenstamm und Umgebungsmarke.</summary>
 public sealed class KernDbContext(DbContextOptions<KernDbContext> options, DatenbankOptionen datenbank, IMandantKontext mandant)
     : ModulDbContext(options, datenbank, mandant, LogischerName)
 {
     public const string LogischerName = "kern";
 
     public DbSet<MandantEintrag> Mandanten => Set<MandantEintrag>();
+
+    public DbSet<InstallationEintrag> Installation => Set<InstallationEintrag>();
 
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {
@@ -37,6 +57,13 @@ public sealed class KernDbContext(DbContextOptions<KernDbContext> options, Daten
             m.HasKey(x => x.Nummer);
             m.Property(x => x.Nummer).HasMaxLength(10);
             m.Property(x => x.Name).HasMaxLength(200).IsRequired();
+        });
+        modelBuilder.Entity<InstallationEintrag>(i =>
+        {
+            i.ToTable("installation", t => t.HasCheckConstraint("ck_installation_eine_zeile", "id = 1"));
+            i.HasKey(x => x.Id);
+            i.Property(x => x.Id).ValueGeneratedNever();
+            i.Property(x => x.Umgebung).HasMaxLength(10).IsRequired();
         });
     }
 }

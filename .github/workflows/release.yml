@@ -1,0 +1,104 @@
+name: Release
+
+# Auf Tag v<JJJJ.M.N> (z. B. v2026.12.1): Oberfläche bauen, Host und twerp-betrieb self-contained für
+# win-x64 und linux-x64 veröffentlichen, Pakete + SHA256SUMS + CHANGES.md als Prerelease („Kandidat“) anlegen.
+# Freigabe für Prod (Prerelease-Haken entfernen) erst nach der Dev-Abnahme, siehe docs/BETRIEB.md.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  release:
+    name: Pakete bauen und Prerelease anlegen
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Version aus dem Tag
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if ! [[ "$version" =~ ^[0-9]{4}\.[0-9]{1,2}\.[0-9]+$ ]]; then
+            echo "Tag $GITHUB_REF_NAME ist keine Kalender-Version vJJJJ.M.N" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Oberfläche bauen
+        run: |
+          npm ci
+          npm run build
+
+      - name: Tests (wie CI)
+        run: dotnet test TwErp.slnx -c Release
+
+      - name: Veröffentlichen (self-contained, ohne pdb)
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/release
+          for rid in win-x64 linux-x64; do
+            out="artifacts/publish/$rid"
+            for projekt in src/Host/TwErp.Host/TwErp.Host.csproj src/Betrieb/TwErp.Betrieb/TwErp.Betrieb.csproj; do
+              dotnet publish "$projekt" -c Release -r "$rid" --self-contained true -o "$out" \
+                -p:Version="$VERSION" -p:DebugType=none -p:SatelliteResourceLanguages=de --nologo
+            done
+            # Selbstprüfung: das Paket meldet die Version des Tags.
+            if [ "$rid" = linux-x64 ]; then
+              test "$("$out/TwErp.Host" --version)" = "$VERSION"
+            fi
+            if [ "$rid" = win-x64 ]; then
+              (cd "$out" && zip -qr "../../release/TW-ERP-$VERSION-$rid.zip" .)
+            else
+              tar -C "$out" -czf "artifacts/release/TW-ERP-$VERSION-$rid.tar.gz" .
+            fi
+          done
+          cd artifacts/release
+          sha256sum TW-ERP-* > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Änderungen seit dem letzten Tag
+        run: |
+          vorher="$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)"
+          {
+            echo "# TW-ERP ${GITHUB_REF_NAME#v}"
+            echo
+            echo "Status: Kandidat (Prerelease). Erst in Dev aktualisieren und prüfen, dann für Prod freigeben."
+            echo
+            echo "## Änderungen${vorher:+ seit $vorher}"
+            echo
+            git log --no-merges --format='- %s' ${vorher:+"$vorher..HEAD"} | head -200
+          } > artifacts/release/CHANGES.md
+
+      - name: Prerelease anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --prerelease --verify-tag \
+            --title "TW-ERP ${GITHUB_REF_NAME#v}" --notes-file artifacts/release/CHANGES.md \
+            artifacts/release/TW-ERP-* artifacts/release/SHA256SUMS artifacts/release/CHANGES.md

@@ -8,7 +8,8 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <Company>TW-ERP</Company>
     <Product>TW-ERP</Product>
-    <Version>0.1.0</Version>
+    <!-- Kalender-Version JJJJ.M.N (docs/konzepte/installation-betrieb.md 4.2); release.yml setzt sie aus dem Tag v<Version>. -->
+    <Version>2026.12.1</Version>
     <!-- Statische Analyse: .NET-Analyzer und Codestil im Build; Warnungen sind Fehler. -->
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>latest-recommended</AnalysisLevel>

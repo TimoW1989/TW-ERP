@@ -30,6 +30,7 @@ dotnet run --project src/Host/TwErp.Host      # http://localhost:5080
 | Unit- und Eigenschaftstests (xUnit, FsCheck) | `dotnet test tests/TwErp.Kalkulation.Tests`, `dotnet test tests/TwErp.Fertigungsplanung.Tests` |
 | Architekturtests (Modulgrenzen) | `dotnet test tests/TwErp.ArchitectureTests` |
 | Integrationstests (Host im Speicher, HTTP, ohne Datenbank) | `dotnet test tests/TwErp.Host.Tests` |
+| Betriebswerkzeug (Einrichten, Update, Rückfall, Freigaberegel; simulierte Dienste) | `dotnet test tests/TwErp.Betrieb.Tests` |
 | Datenbanktests (echte PostgreSQL, überspringen sich ohne Verbindung) | `dotnet test tests/TwErp.Datenbank.Tests` |
 | Alle Tests | `dotnet test TwErp.slnx` |
 | Coverage (lokal, ohne Schwellen) | `dotnet test TwErp.slnx --collect:"XPlat Code Coverage" --results-directory TestResults` → `TestResults/*/coverage.cobertura.xml` |
@@ -89,6 +90,25 @@ Nicht `dotnet user-secrets list` ausführen (zeigt das Passwort). User Secrets g
 | `Datenbank:MigrationBeimStart` | `true` nur in Development | Host wendet ausstehende Migrationen beim Start an (kern zuerst, dann Module) |
 | `Datenbank:DemoBeimStart` | wie `MigrationBeimStart` | Demomandant 900 „Demo Lohnfertigung GmbH“ samt Beispielkalkulation anlegen (idempotent) |
 | `Datenbank:SchemaPraefix` | leer | Präfix vor jedem Schema, nur für Tests (`t_1a2b3c4d_kern`) |
+| `Umgebung:Kennung` | leer | `prod` \| `dev` für Installationen ([BETRIEB.md](BETRIEB.md)); leer = Entwicklung/Testversion. Bestimmt Cookie (`twerp-dev.sitzung`), Data-Protection-Name (`TW-ERP-dev`), Kennung in `/api/system` und ShellBar; Prod erzwingt `DemoBeimStart=false` |
+| `Umgebung:Name` | `PROD`/`DEV` | Anzeigename in Chip/Band |
+| `Betrieb:ForwardedHeaders` | `false` | X-Forwarded-For/-Proto nur von 127.0.0.1/::1 übernehmen (hinter Caddy, Paket 3) |
+
+**Umgebungsmarke** `kern.installation` (eine Zeile): Mit Kennung startet der Host nur, wenn die Marke passt; ohne
+Kennung nur gegen eine Datenbank ohne Marke (die Entwicklung kann nie eine Prod-/Dev-Datenbank migrieren).
+Gesetzt wird sie nur von `TwErp.Host migrieren --marke-setzen` auf einer leeren Datenbank (Einrichtung).
+
+**Befehle des Hosts:** `TwErp.Host --version` (Kalender-Version aus `Directory.Build.props`),
+`TwErp.Host migrieren [--marke-setzen] --konfig <pfad>` (Exit 0, 3 = Umgebung passt nicht, 1 = Fehler; Ausgabe
+`MIGRATIONEN_ANGEWENDET=n`). Konfiguration außerhalb des Programmordners mit `--konfig <pfad>` oder `TWERP_KONFIG`.
+`GET /health` meldet `{ status, version, umgebung, datenbank, ausstehendeMigrationen }`: 200 bei erreichbarer
+Datenbank ohne ausstehende Migrationen (ohne konfigurierte Datenbank `datenbank: "nicht konfiguriert"`, ebenfalls 200), sonst 503.
+Als Windows-Dienst bzw. unter systemd läuft der Host ohne Zusatz (`AddWindowsService`, `AddSystemd`).
+
+**Betriebswerkzeug** `src/Betrieb/TwErp.Betrieb` (`twerp-betrieb`, liegt im Release neben dem Host): einrichten,
+status, aktualisieren (mit Sicherung und Rückfall), zurueck, sichern; Dienste, PostgreSQL, Host, Health, Rechte und
+Verknüpfungen hinter Schnittstellen (`Adapter.cs`), Tests mit Fakes in `tests/TwErp.Betrieb.Tests`.
+Releases: Tag `v<JJJJ.M.N>` → `.github/workflows/release.yml` (Prerelease mit `win-x64`/`linux-x64`, `SHA256SUMS`).
 
 Der Mandant kommt aus der Sitzung (Anmeldung, Abschnitt „Anmeldung und Berechtigungen“); `X-Mandant`
 gibt es nur noch im Test-Schema der Testhilfen. Unbekannte Mandanten → 404, ungültige Nummern → 400,

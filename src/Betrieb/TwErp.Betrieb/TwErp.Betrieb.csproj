@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Betriebswerkzeug twerp-betrieb (docs/konzepte/installation-betrieb.md 4.4): Einrichten, Aktualisieren mit
+       Rückfall, Zurück, Sichern je Umgebung (prod/dev). Liegt im Release-Ordner neben TwErp.Host. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>twerp-betrieb</AssemblyName>
+    <RootNamespace>TwErp.Betrieb</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Diagnostics.EventLog" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" />
+  </ItemGroup>
+
+</Project>

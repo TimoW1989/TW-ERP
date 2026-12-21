@@ -1,3 +1,4 @@
+using TwErp.Kernel.Betrieb;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -19,6 +20,7 @@ public static partial class DatenbankDienste
     public static IServiceCollection AddKernDatenbank(this IServiceCollection services)
     {
         services.AddHttpContextAccessor();
+        services.AddSingleton(sp => UmgebungOptionen.Lesen(sp.GetRequiredService<IConfiguration>()));
         services.AddSingleton(sp => LeseOptionen(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IHostEnvironment>()));
         services.AddScoped<MandantKontext>();
         services.AddScoped<IMandantKontext>(sp => sp.GetRequiredService<MandantKontext>());
@@ -62,11 +64,13 @@ public static partial class DatenbankDienste
         }
 
         var migration = konfiguration.GetValue("Datenbank:MigrationBeimStart", umgebung.IsDevelopment());
+        // Prod hat nie Demodaten (Mandant 900, Demobenutzer mit bekannten Passwörtern) – auch nicht bei falscher Konfiguration.
+        var prod = UmgebungOptionen.Lesen(konfiguration).Kennung == UmgebungOptionen.Prod;
         return new DatenbankOptionen(
             konfiguration.GetConnectionString(DatenbankOptionen.Verbindungsname),
             praefix,
             migration,
-            konfiguration.GetValue("Datenbank:DemoBeimStart", migration));
+            !prod && konfiguration.GetValue("Datenbank:DemoBeimStart", migration));
     }
 
     [GeneratedRegex("^[a-z0-9_]{0,30}$")]

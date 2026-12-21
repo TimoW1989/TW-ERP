@@ -1,0 +1,234 @@
+using System.Formats.Tar;
+using System.IO.Compression;
+using System.Runtime.InteropServices;
+using TwErp.Betrieb.Plattform;
+
+namespace TwErp.Betrieb.Tests;
+
+internal sealed class FakeDienste : IDienste
+{
+    public Dictionary<string, bool> Laufend { get; } = [];
+
+    public List<string> Aufrufe { get; } = [];
+
+    public Task<bool> ExistiertAsync(string name, CancellationToken ct = default) => Task.FromResult(Laufend.ContainsKey(name));
+
+    public Task AnlegenAsync(DienstDefinition dienst, CancellationToken ct = default)
+    {
+        Aufrufe.Add("anlegen " + dienst.Name);
+        Laufend[dienst.Name] = false;
+        return Task.CompletedTask;
+    }
+
+    public Task StartenAsync(string name, CancellationToken ct = default)
+    {
+        Aufrufe.Add("starten " + name);
+        Laufend[name] = true;
+        return Task.CompletedTask;
+    }
+
+    public Task StoppenAsync(string name, CancellationToken ct = default)
+    {
+        Aufrufe.Add("stoppen " + name);
+        Laufend[name] = false;
+        return Task.CompletedTask;
+    }
+
+    public Task<string> ZustandAsync(string name, CancellationToken ct = default) =>
+        Task.FromResult(Laufend.TryGetValue(name, out var l) ? (l ? "läuft" : "gestoppt") : "fehlt");
+}
+
+internal sealed class FakePostgres : IPostgres
+{
+    public List<string> Aufrufe { get; } = [];
+
+    private readonly HashSet<string> _datenbanken = [];
+
+    public bool ClusterVorhanden(string datenordner) => File.Exists(Path.Combine(datenordner, "PG_VERSION"));
+
+    public Task ClusterAnlegenAsync(string datenordner, int port, string superuserPasswort, string dienstname, CancellationToken ct = default)
+    {
+        Aufrufe.Add($"cluster {port}");
+        File.WriteAllText(Path.Combine(datenordner, "PG_VERSION"), "18");
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> DatenbankEinrichtenAsync(int port, string superuserPasswort, Datenbankzugang zugang, CancellationToken ct = default)
+    {
+        Aufrufe.Add($"datenbank {zugang.Datenbank}");
+        return Task.FromResult(_datenbanken.Add(zugang.Datenbank));
+    }
+
+    public Task SichernAsync(Datenbankzugang zugang, string zieldatei, CancellationToken ct = default)
+    {
+        Aufrufe.Add("sichern " + Path.GetFileName(zieldatei));
+        Directory.CreateDirectory(Path.GetDirectoryName(zieldatei)!);
+        File.WriteAllText(zieldatei, "dump " + zugang.Datenbank);
+        return Task.CompletedTask;
+    }
+
+    public Task SicherungPruefenAsync(string datei, CancellationToken ct = default) =>
+        File.Exists(datei) ? Task.CompletedTask : throw new BetriebsException("Sicherung fehlt");
+
+    public Task RuecksichernAsync(Datenbankzugang zugang, string datei, CancellationToken ct = default)
+    {
+        Aufrufe.Add("ruecksichern " + Path.GetFileName(datei));
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Host simuliert: Version steht in version.txt des Release-Ordners.</summary>
+internal sealed class FakeHost : IHostProgramm
+{
+    public List<string> Aufrufe { get; } = [];
+
+    public int Angewendet { get; set; } = 2;
+
+    public int MigrationExit { get; set; }
+
+    public Task<string> VersionAsync(string releaseOrdner, CancellationToken ct = default) =>
+        Task.FromResult(File.ReadAllText(Path.Combine(releaseOrdner, "version.txt")).Trim());
+
+    public Task<Migrationslauf> MigrierenAsync(string releaseOrdner, string konfig, bool markeSetzen, CancellationToken ct = default)
+    {
+        Aufrufe.Add($"migrieren {Path.GetFileName(releaseOrdner)}{(markeSetzen ? " --marke-setzen" : "")}");
+        return Task.FromResult(new Migrationslauf(MigrationExit, MigrationExit == 0 ? Angewendet : 0, MigrationExit == 0 ? "" : "Spalte fehlt"));
+    }
+}
+
+/// <summary>Health antwortet mit der Version, auf die <c>aktuell</c> zeigt; „kaputte“ Versionen antworten 503.</summary>
+internal sealed class FakeGesundheit(Layout layout, IVerknuepfung verknuepfung, FakeDienste dienste) : IGesundheit
+{
+    public HashSet<string> Kaputt { get; } = [];
+
+    public Task<Gesundheitsantwort?> AbfragenAsync(Uri adresse, CancellationToken ct = default)
+    {
+        var umgebung = adresse.Port == 5100 ? "prod" : "dev";
+        if (!dienste.Laufend.GetValueOrDefault("TwErp-" + umgebung) || verknuepfung.Ziel(layout.Aktuell(umgebung)) is not { } ziel)
+        {
+            return Task.FromResult<Gesundheitsantwort?>(null);
+        }
+        var version = Path.GetFileName(ziel);
+        return Task.FromResult<Gesundheitsantwort?>(Kaputt.Contains(version)
+            ? new Gesundheitsantwort(503, version, umgebung, "fehler", 0)
+            : new Gesundheitsantwort(200, version, umgebung, "ok", 0));
+    }
+}
+
+internal sealed class FakeRechte : IRechte
+{
+    public List<string> Aufrufe { get; } = [];
+
+    public Task SchuetzenAsync(string ordner, CancellationToken ct = default)
+    {
+        Aufrufe.Add("schuetzen " + Path.GetFileName(ordner));
+        return Task.CompletedTask;
+    }
+
+    public Task ErlaubenAsync(string ordner, string konto, bool schreiben, CancellationToken ct = default)
+    {
+        Aufrufe.Add($"erlauben {Path.GetFileName(ordner)} {konto} {(schreiben ? "M" : "RX")}");
+        return Task.CompletedTask;
+    }
+
+    public Task PgOrdnerFreigebenAsync(string ordner, CancellationToken ct = default)
+    {
+        Aufrufe.Add("pg " + Path.GetFileName(ordner));
+        return Task.CompletedTask;
+    }
+}
+
+internal sealed class SofortWarten : IWarten
+{
+    public Task WartenAsync(TimeSpan dauer, CancellationToken ct = default) => Task.CompletedTask;
+}
+
+/// <summary>Installation im Temp-Ordner mit Fakes; echte Verknüpfungen (Junction bzw. Symlink).</summary>
+internal sealed class Testinstallation : IDisposable
+{
+    public string Ordner { get; } = Path.Combine(Path.GetTempPath(), $"twerp-betrieb-{Guid.NewGuid():N}");
+
+    public Layout Layout { get; }
+
+    public FakeDienste Dienste { get; } = new();
+
+    public FakePostgres Postgres { get; } = new();
+
+    public FakeHost Host { get; } = new();
+
+    public FakeRechte Rechte { get; } = new();
+
+    public FakeGesundheit Gesundheit { get; }
+
+    public IVerknuepfung Verknuepfung { get; } = new Verknuepfung(new Prozess());
+
+    public List<string> Ausgabe { get; } = [];
+
+    public string Quelle => Path.Combine(Ordner, "quelle");
+
+    public Betriebsablauf Ablauf { get; }
+
+    public Testinstallation()
+    {
+        Layout = new Layout(Path.Combine(Ordner, "TW-ERP"));
+        Gesundheit = new FakeGesundheit(Layout, Verknuepfung, Dienste);
+        Directory.CreateDirectory(Quelle);
+        var werkzeuge = new Werkzeuge(Dienste, Postgres, Host, Gesundheit, new OrdnerQuelle(Quelle), Rechte, Verknuepfung, new SofortWarten(), TimeProvider.System)
+        {
+            HealthZeit = TimeSpan.FromSeconds(3),
+        };
+        Ablauf = new Betriebsablauf(Layout, werkzeuge, Ausgabe.Add);
+    }
+
+    /// <summary>Entpacktes Release (wie der Ordner, in dem twerp-betrieb liegt).</summary>
+    public string ReleaseOrdner(string version)
+    {
+        var ordner = Path.Combine(Ordner, "paket-" + version);
+        Directory.CreateDirectory(Path.Combine(ordner, "wwwroot"));
+        File.WriteAllText(Path.Combine(ordner, Layout.HostExe), "host");
+        File.WriteAllText(Path.Combine(ordner, "version.txt"), version);
+        File.WriteAllText(Path.Combine(ordner, "wwwroot", "index.html"), "<!doctype html>");
+        return ordner;
+    }
+
+    /// <summary>Paket und SHA256SUMS in der Quelle ablegen, wie release.yml sie veröffentlicht.</summary>
+    public void Veroeffentlichen(string version, bool falschePruefsumme = false)
+    {
+        var inhalt = ReleaseOrdner(version);
+        var paket = Path.Combine(Quelle, Layout.Paketname(version));
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        {
+            ZipFile.CreateFromDirectory(inhalt, paket);
+        }
+        else
+        {
+            using var datei = File.Create(paket);
+            using var gz = new GZipStream(datei, CompressionLevel.Fastest);
+            TarFile.CreateFromDirectory(inhalt, gz, includeBaseDirectory: false);
+        }
+        var summe = falschePruefsumme ? new string('0', 64) : Pruefsummen.Berechnen(paket);
+        // Wie ein Release mit mehreren Paketen: Zeilen sammeln.
+        File.AppendAllText(Path.Combine(Quelle, "SHA256SUMS"), $"{summe}  {Path.GetFileName(paket)}\n");
+    }
+
+    public string? Aktiv(string umgebung) => Verknuepfung.Ziel(Layout.Aktuell(umgebung)) is { } z ? Path.GetFileName(z) : null;
+
+    public string? Vorher(string umgebung) => Verknuepfung.Ziel(Layout.Vorher(umgebung)) is { } z ? Path.GetFileName(z) : null;
+
+    public async Task EingerichtetAsync(string umgebung, string version = "2026.12.1") =>
+        await Ablauf.EinrichtenAsync(umgebung, ReleaseOrdner(version));
+
+    public void Dispose()
+    {
+        // Verknüpfungen zuerst lösen, damit das rekursive Löschen nie einem Link folgt.
+        foreach (var umgebung in new[] { "prod", "dev" })
+        {
+            Verknuepfung.Entfernen(Layout.Aktuell(umgebung));
+            Verknuepfung.Entfernen(Layout.Vorher(umgebung));
+        }
+        if (Directory.Exists(Ordner))
+        {
+            Directory.Delete(Ordner, recursive: true);
+        }
+    }
+}

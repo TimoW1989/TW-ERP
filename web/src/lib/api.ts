@@ -6,6 +6,9 @@ export interface Modul { id: string; name: string; version: string; dependsOn: s
 export interface SystemInfo {
   produkt: string
   version: string
+  /** Betriebsumgebung der Installation; null in der Entwicklung und der Testversion. */
+  umgebung?: 'prod' | 'dev' | null
+  umgebungName?: string | null
   anmeldung: 'normal' | 'gast' | 'gesperrt'
   einrichtungNoetig: boolean
   /** Nur während der Einrichtung: es gibt noch keinen Mandanten, die Einrichtung legt den ersten an. */
