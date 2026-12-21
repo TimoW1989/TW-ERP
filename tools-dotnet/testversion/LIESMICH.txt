@@ -1,0 +1,83 @@
+﻿TW-ERP Testversion {VERSION} (Windows, 64 Bit)
+=================================================
+
+Diese Testversion läuft vollständig auf diesem Rechner. Sie bringt alles mit,
+was sie braucht (TW-ERP, .NET-Laufzeit und eine eigene PostgreSQL-Datenbank).
+Es wird nichts installiert, Administratorrechte sind nicht nötig.
+
+
+1. Entpacken
+------------
+ZIP-Datei mit Rechtsklick > "Alle extrahieren ..." in einen eigenen Ordner
+entpacken, z. B. nach C:\Users\<Name>\TW-ERP-Testversion oder auf den Desktop.
+
+  - Nicht direkt aus dem ZIP heraus starten.
+  - Nicht nach "C:\Programme" entpacken (dort fehlen Schreibrechte für die Daten).
+  - Am besten ein Pfad ohne Umlaute und Sonderzeichen.
+
+
+2. Starten
+----------
+Doppelklick auf "TW-ERP starten.cmd".
+
+Ein Konsolenfenster zeigt, was passiert. Beim ersten Start wird die Datenbank
+eingerichtet und mit Demodaten gefüllt (Demomandant 900 "Demo Lohnfertigung
+GmbH"); das dauert etwa eine Minute. Danach öffnet sich der Browser mit
+http://localhost:5080 (ist der Port belegt, zeigt das Fenster die Adresse an).
+
+Falls Windows warnt ("Der Computer wurde durch Windows geschützt" /
+SmartScreen): Die Startskripte sind nicht signiert. Auf "Weitere Informationen"
+und dann "Trotzdem ausführen" klicken. Fragt Windows beim ersten Start nach der
+Firewall: Zugriff ist nicht nötig, TW-ERP ist nur auf diesem Rechner erreichbar;
+"Abbrechen" ist in Ordnung.
+
+
+3. Beenden
+----------
+Das Konsolenfenster schließen oder darin Strg+C drücken. TW-ERP und die
+Datenbank werden dabei sauber beendet. (Fragt Windows danach "Batchvorgang
+abbrechen (J/N)?", mit J antworten.)
+
+Falls das Fenster nicht mehr reagiert oder schon geschlossen ist und TW-ERP
+trotzdem noch läuft: "TW-ERP beenden.cmd" ausführen.
+
+
+4. Demodaten zurücksetzen
+-------------------------
+Bei laufendem TW-ERP "Demodaten zurücksetzen.cmd" ausführen und mit "j"
+bestätigen. Alle Änderungen im Demomandanten 900 gehen verloren, die
+mitgelieferten Demodaten werden neu angelegt. Danach im Browser F5 drücken.
+
+Ganz von vorn beginnen: TW-ERP beenden und den Ordner "daten" löschen. Beim
+nächsten Start wird alles neu eingerichtet.
+
+
+5. Wo liegen die Daten?
+-----------------------
+  daten\pg      Datenbank (PostgreSQL)
+  daten\logs    Protokolle (bei Problemen hilfreich: twerp.log, postgres.log)
+
+Die Datenbank ist nur von diesem Rechner aus erreichbar (localhost). Ihr
+Passwort wird beim ersten Start zufällig erzeugt und steht nur in
+programm\appsettings.Local.json.
+
+
+6. Deinstallieren
+-----------------
+TW-ERP beenden und den ganzen Ordner löschen. Sonst bleibt nichts zurück.
+
+
+Bekannte Grenzen
+----------------
+  - Testversion zum Ansehen und Ausprobieren, nicht für echte Daten.
+  - Nur auf diesem Rechner nutzbar, kein Zugriff von anderen Geräten.
+  - Keine Updates: eine neue Testversion in einen neuen Ordner entpacken.
+    Daten aus einer älteren Testversion werden nicht übernommen.
+  - Keine Anmeldung und keine Benutzerverwaltung; es gibt nur den Demomandanten.
+
+
+Enthaltene Software
+-------------------
+PostgreSQL (Lizenz: pgsql\LIZENZ-PostgreSQL.txt, mitgelieferte Bibliotheken:
+pgsql\LIZENZEN-Drittanbieter.txt), .NET-Laufzeit (MIT-Lizenz) und Microsoft
+Visual C++ Laufzeitbibliotheken.

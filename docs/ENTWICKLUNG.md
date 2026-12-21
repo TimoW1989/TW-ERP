@@ -189,6 +189,29 @@ Da die Rolle `twerp` keine Datenbanken anlegen darf, isoliert jeder Testlauf sei
 Schemapräfix (`t_<8 hex>_kern`, `t_<8 hex>_kalkulation`, `t_<8 hex>_fertigungsplanung`) und löscht diese Schemas danach. Nach einem
 abgebrochenen Lauf übrig gebliebene Schemas: `select nspname from pg_namespace where nspname ~ '^t_[0-9a-f]{8}_'`.
 
+## Testversion bauen
+
+Portables ZIP zum Ansehen auf einem Windows-Rechner ohne .NET, ohne PostgreSQL und ohne Adminrechte:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools-dotnet/testversion.ps1          # -OhneWebBuild: vorhandenes wwwroot nutzen
+# Ergebnis: artifacts/testversion/TW-ERP-Testversion-<Version>-win-x64.zip (rund 90 MB)
+```
+
+Das Skript baut die Oberfläche (npm), veröffentlicht den Host self-contained (`win-x64`, Release, ohne
+pdb), kopiert die PostgreSQL-Laufzeit aus `C:\Program Files\PostgreSQL\18` (nur `bin`, `lib`, `share`
+ohne Doku, Stack Builder, Import-Bibliotheken; Parameter `-PostgresPfad`) samt Lizenzdateien und
+VC++-Laufzeit-DLLs und legt die Vorlagen aus `tools-dotnet/testversion/` dazu (Startskripte, LIESMICH.txt).
+
+Ablauf beim Nutzer („TW-ERP starten.cmd“ → `skripte/start.ps1`): beim ersten Start `initdb` nach
+`daten\pg` (Superuser `twerp`, scram-sha-256, Zufallspasswort, nur `localhost`), Datenbank `twerp`;
+dann `pg_ctl start` (Port ab 55432), Host in Umgebung `Production` (Port ab 5080, Ausgabe nach
+`daten\logs\twerp.log`), Browser. Verbindung und `Datenbank:MigrationBeimStart`/`DemoBeimStart`
+stehen in `programm\appsettings.Local.json`; die liest der Host optional aus seinem Programmordner
+(`AppContext.BaseDirectory`, gilt auch lokal in der Entwicklung, gitignored). Fenster schließen oder
+Strg+C stoppt Host und PostgreSQL (`pg_ctl stop -m fast`); „TW-ERP beenden.cmd“ räumt notfalls auf,
+„Demodaten zurücksetzen.cmd“ ruft `POST /api/system/demo/zuruecksetzen`.
+
 ## CI
 
 - `.github/workflows/ci.yml` bei Push und Pull Request: Job `dotnet` (Restore, Format, Build,

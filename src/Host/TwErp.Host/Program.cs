@@ -7,6 +7,8 @@ using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
 
 var builder = WebApplication.CreateBuilder(args);
+// Optionale lokale Konfiguration neben der exe (z. B. Testversion: Verbindung zur mitgelieferten Datenbank); nie im Repository.
+builder.Configuration.AddJsonFile(Path.Combine(AppContext.BaseDirectory, "appsettings.Local.json"), optional: true, reloadOnChange: false);
 
 // Installierte Module. Neue Fachmodule werden hier eingetragen; später liest der
 // Host diese Liste aus der Lizenz bzw. Installation.
