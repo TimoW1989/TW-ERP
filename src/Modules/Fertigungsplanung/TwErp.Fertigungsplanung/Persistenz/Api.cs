@@ -40,7 +40,10 @@ public sealed record ArbeitsplatzEingabe(
     decimal? NutzungsgradProzent,
     Guid? SchichtmodellId,
     bool Gesperrt = false,
-    int Version = 0);
+    int Version = 0,
+    int? DrehzahlMax = null,
+    decimal? AntriebsleistungKw = null,
+    decimal? WerkzeugwechselS = null);
 
 /// <param name="StundensatzEuro">Maschinen- plus Lohnstundensatz.</param>
 /// <param name="KapazitaetStundenJeWoche">Kapazität einer Woche ohne Feiertage (Standardwoche).</param>
@@ -62,7 +65,10 @@ public sealed record ArbeitsplatzAusgabe(
     decimal KapazitaetStundenJeWoche,
     bool Gesperrt,
     int Version,
-    DateTimeOffset GeaendertAm);
+    DateTimeOffset GeaendertAm,
+    int? DrehzahlMax,
+    decimal? AntriebsleistungKw,
+    decimal? WerkzeugwechselS);
 
 /// <summary>Umwandlung zwischen gespeicherten Schichten, API und Domain.</summary>
 internal static class Schichtumwandlung

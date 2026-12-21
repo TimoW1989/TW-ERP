@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { CalcSchema } from '../components/CalcSchema'
+import { DetailDialog } from '../components/DetailDialog'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { Figure } from '../components/Figure'
@@ -13,9 +14,11 @@ import {
   deleteKalkulation,
   findKalkulation,
   getBeispielauftrag,
+  getDetailStamm,
   getKalkulationsArbeitsplaetze,
   updateKalkulation,
   type ArbeitsplatzAuswahl,
+  type DetailStamm,
   type GespeicherteKalkulation,
   type Kalkulation,
   type Staffelpreis,
@@ -32,7 +35,9 @@ import {
   naechsteAgNummer,
   parseStaffel,
   setzeSatz,
+  setzeZeit,
   stammAus,
+  uebernimmDetail,
   uebernimmStammsatz,
   waehleArbeitsplatz,
   type AgZeile,
@@ -61,7 +66,7 @@ const ZUSCHLAG_FELDER: readonly [keyof ZuschlagsFormular, string][] = [
 /**
  * Kalkulation anlegen (KA01, leer oder mit Vorlage) und bearbeiten (KA02): Kopf, Arbeitsgänge mit
  * Arbeitsplatz und Stammsatz, Fremdleistungen, Zuschläge; Schema und Staffel rechnen live.
- * Strg+S sichert, F3 führt zur Liste (KA03).
+ * Strg+S sichert, F3 führt zur Liste (KA03), F6 öffnet die Detailkalkulation des Arbeitsgangs mit dem Fokus.
  */
 export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | null; vorlage?: string; onOpen: (r: Route) => void }) {
   const [form, setForm] = useState<KalkulationsFormular>(leeresKalkulationsFormular)
@@ -75,6 +80,10 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
   const [staffel, setStaffel] = useState<Staffelpreis[] | null>(null)
   const [sichert, setSichert] = useState(false)
   const [loeschenFragen, setLoeschenFragen] = useState(false)
+  /** Detailkalkulation: Zeile (key) im Dialog, zuletzt fokussierte Zeile für F6, Stammlisten (einmal geladen). */
+  const [detailZeile, setDetailZeile] = useState<number | null>(null)
+  const [fokusZeile, setFokusZeile] = useState<number | null>(null)
+  const [detailStamm, setDetailStamm] = useState<DetailStamm | null>(null)
   /** Nummer der angezeigten gesicherten Kalkulation; null erzwingt das (Neu-)Laden. */
   const [geladen, setGeladen] = useState<number | null>(null)
   const [laedt, setLaedt] = useState(nummer !== null || vorlage !== undefined)
@@ -220,9 +229,23 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
     setGeladen(null)
   }
 
-  // Tastatur: Strg+S sichert, F3 zurück zur Liste.
+  const oeffneDetail = async (key: number) => {
+    try {
+      if (!detailStamm) setDetailStamm(await getDetailStamm())
+      setDetailZeile(key)
+    } catch (e) {
+      setMeldung({ tone: 'negative', title: 'Detailkalkulation nicht verfügbar.', text: text(e) })
+    }
+  }
+
+  // Tastatur: Strg+S sichert, F3 zurück zur Liste, F6 Detail. Im Detaildialog gelten dessen Tasten.
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    if (detailZeile !== null) return
+    if (e.key === 'F6') {
+      e.preventDefault()
+      const key = fokusZeile ?? form.arbeitsgaenge[0]?.key
+      if (key !== undefined) void oeffneDetail(key)
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
       e.preventDefault()
       void sichern()
     } else if (e.key === 'F3') {
@@ -376,6 +399,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                     <th scope="col" className="tw-end">te min</th>
                     <th scope="col" className="tw-end">Satz €/h</th>
                     <th scope="col" className="tw-end">Kosten je Stk</th>
+                    <th scope="col"><span className="tw-visually-hidden">Detailkalkulation</span></th>
                     <th scope="col"><span className="tw-visually-hidden">Entfernen</span></th>
                   </tr>
                 </thead>
@@ -384,9 +408,10 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                     const h = hinweise[i] ?? { art: 'keiner' as const }
                     const kosten = aktuell?.arbeitsgaenge[i]?.kostenJeStueck
                     const f = (feld: string) => (feldfehler[`ag-${z.key}-${feld}`] ? true : undefined)
-                    const setze = (feld: 'nummer' | 'bezeichnung' | 'tr' | 'te') => (e: { target: { value: string } }) => aendereAg(z.key, (x) => ({ ...x, [feld]: e.target.value }))
+                    const setze = (feld: 'nummer' | 'bezeichnung') => (e: { target: { value: string } }) => aendereAg(z.key, (x) => ({ ...x, [feld]: e.target.value }))
+                    const zeit = (feld: 'tr' | 'te') => (e: { target: { value: string } }) => aendereAg(z.key, (x) => setzeZeit(x, feld, e.target.value))
                     return (
-                      <tr key={z.key}>
+                      <tr key={z.key} onFocusCapture={() => setFokusZeile(z.key)}>
                         <td>
                           <input className="tw-input-cell tw-input-short tw-mono" aria-label={`AG-Nummer Zeile ${i + 1}`} value={z.nummer} maxLength={20} aria-invalid={f('nummer')} onChange={setze('nummer')} />
                         </td>
@@ -398,10 +423,11 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                           <input className="tw-input-cell" aria-label={`Bezeichnung ${z.nummer}`} value={z.bezeichnung} maxLength={200} aria-invalid={f('bezeichnung')} onChange={setze('bezeichnung')} />
                         </td>
                         <td>
-                          <input className="tw-input-cell tw-input-short tw-input-end" inputMode="decimal" aria-label={`Rüstzeit ${z.nummer}`} value={z.tr} aria-invalid={f('tr')} onChange={setze('tr')} />
+                          <input className="tw-input-cell tw-input-short tw-input-end" inputMode="decimal" aria-label={`Rüstzeit ${z.nummer}`} value={z.tr} aria-invalid={f('tr')} onChange={zeit('tr')} />
                         </td>
                         <td>
-                          <input className="tw-input-cell tw-input-short tw-input-end" inputMode="decimal" aria-label={`Stückzeit ${z.nummer}`} value={z.te} aria-invalid={f('te')} onChange={setze('te')} />
+                          <input className="tw-input-cell tw-input-short tw-input-end" inputMode="decimal" aria-label={`Stückzeit ${z.nummer}`} value={z.te} aria-invalid={f('te')} onChange={zeit('te')} />
+                          {z.detail ? <p className="tw-caption">{z.zeitenUebersteuert ? 'übersteuert' : 'aus Detail'}</p> : null}
                         </td>
                         <td>
                           <input className="tw-input-cell tw-input-short tw-input-end" inputMode="decimal" aria-label={`Satz ${z.nummer}`} value={z.satz} aria-invalid={f('satz')} onChange={(e) => aendereAg(z.key, (x) => setzeSatz(x, e.target.value, stamm))} />
@@ -414,6 +440,11 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                         </td>
                         <td className="tw-end">{kosten === undefined ? '–' : formatCurrency(kosten)}</td>
                         <td>
+                          <button type="button" className={z.detail ? 'tw-btn tw-btn-detail-on' : 'tw-btn tw-btn-transparent'} title="Detailkalkulation (F6)" onClick={() => void oeffneDetail(z.key)}>
+                            Detail<span className="tw-visually-hidden">{` Arbeitsgang ${z.nummer}`}</span>
+                          </button>
+                        </td>
+                        <td>
                           <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Arbeitsgang ${z.nummer} entfernen`} onClick={() => setForm((x) => ({ ...x, arbeitsgaenge: x.arbeitsgaenge.filter((y) => y.key !== z.key) }))}>×</button>
                         </td>
                       </tr>
@@ -424,6 +455,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                   <tr>
                     <td colSpan={6}>Fertigungskosten</td>
                     <td className="tw-end">{aktuell ? formatCurrency(aktuell.fertigungskosten) : '–'}</td>
+                    <td />
                     <td />
                   </tr>
                 </tfoot>
@@ -519,6 +551,23 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
           </Card>
         </div>
       </div>
+      {detailZeile !== null && detailStamm ? (() => {
+        const z = form.arbeitsgaenge.find((x) => x.key === detailZeile)
+        return z ? (
+          <DetailDialog
+            ag={`${z.nummer}${z.bezeichnung.trim() ? ` ${z.bezeichnung.trim()}` : ''}`}
+            arbeitsplatz={z.arbeitsplatz.trim() || null}
+            detail={z.detail}
+            stamm={detailStamm}
+            onAbbrechen={() => setDetailZeile(null)}
+            onUebernehmen={(detail, ergebnis) => {
+              aendereAg(z.key, (x) => uebernimmDetail(x, detail, ergebnis))
+              setDetailZeile(null)
+              setMeldung({ tone: 'positive', title: 'Detail übernommen.', text: `Arbeitsgang ${z.nummer}: tr ${formatNumber(ergebnis.trMin)} min, te ${formatNumber(ergebnis.teMin)} min. Zum Speichern sichern (Strg+S).` })
+            }}
+          />
+        ) : null
+      })() : null}
     </div>
   )
 }

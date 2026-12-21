@@ -30,11 +30,20 @@ namespace TwErp.Fertigungsplanung.Persistenz.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<decimal?>("AntriebsleistungKw")
+                        .HasPrecision(6, 1)
+                        .HasColumnType("numeric(6,1)")
+                        .HasColumnName("antriebsleistung_kw");
+
                     b.Property<string>("Bezeichnung")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("bezeichnung");
+
+                    b.Property<int?>("DrehzahlMax")
+                        .HasColumnType("integer")
+                        .HasColumnName("drehzahl_max");
 
                     b.Property<DateTimeOffset>("ErstelltAm")
                         .HasColumnType("timestamp with time zone")
@@ -97,6 +106,11 @@ namespace TwErp.Fertigungsplanung.Persistenz.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("integer")
                         .HasColumnName("version");
+
+                    b.Property<decimal?>("WerkzeugwechselS")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)")
+                        .HasColumnName("werkzeugwechsel_s");
 
                     b.HasKey("Id")
                         .HasName("pk_arbeitsplatz");

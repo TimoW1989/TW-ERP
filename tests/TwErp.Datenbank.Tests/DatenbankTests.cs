@@ -64,9 +64,9 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
             Assert.Empty(await datenbank.AusstehendeMigrationenAsync());
         }
         Assert.Equal(1, await db.ZaehleAsync("select count(*) from \"{p}kern\".__ef_migrations_history"));
-        Assert.Equal(2, await db.ZaehleAsync("select count(*) from \"{p}kalkulation\".__ef_migrations_history"));
-        Assert.Equal(1, await db.ZaehleAsync("select count(*) from \"{p}fertigungsplanung\".__ef_migrations_history"));
-        Assert.Equal(3, await db.ZaehleAsync("select count(*) from information_schema.tables where table_schema = '{p}kalkulation' and table_name in ('kalkulation', 'arbeitsgang', 'fremdleistung')"));
+        Assert.Equal(3, await db.ZaehleAsync("select count(*) from \"{p}kalkulation\".__ef_migrations_history"));
+        Assert.Equal(2, await db.ZaehleAsync("select count(*) from \"{p}fertigungsplanung\".__ef_migrations_history"));
+        Assert.Equal(5, await db.ZaehleAsync("select count(*) from information_schema.tables where table_schema = '{p}kalkulation' and table_name in ('kalkulation', 'arbeitsgang', 'fremdleistung', 'schnittwert', 'bausteinvorlage')"));
     }
 
     [DatenbankFact]
@@ -252,9 +252,8 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
 
         using var danach = await demo.GetAsync(U("/api/kalkulation"));
         var demoListe = (await Json(danach)).EnumerateArray().ToList();
-        var einzige = Assert.Single(demoListe);
-        Assert.Equal(Beispiel, einzige.GetProperty("bezeichnung").GetString());
-        Assert.Equal(1, einzige.GetProperty("version").GetInt32());
+        Assert.Equal([Beispielkalkulation.Welle().Bezeichnung, Beispiel], demoListe.Select(k => k.GetProperty("bezeichnung").GetString()));
+        Assert.All(demoListe, k => Assert.Equal(1, k.GetProperty("version").GetInt32()));
 
         using var andereDanach = await andere.GetAsync(U("/api/kalkulation"));
         Assert.Contains((await Json(andereDanach)).EnumerateArray(), k => k.GetProperty("bezeichnung").GetString() == "Bleibt bei Mandant 100");

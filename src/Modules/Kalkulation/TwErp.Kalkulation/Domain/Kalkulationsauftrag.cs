@@ -1,3 +1,5 @@
+using TwErp.Kalkulation.Domain.Detail;
+
 namespace TwErp.Kalkulation.Domain;
 
 /// <summary>Ein Arbeitsgang mit Zeiten nach REFA und dem Maschinenstundensatz.</summary>
@@ -8,6 +10,8 @@ namespace TwErp.Kalkulation.Domain;
 /// <param name="StundensatzEuro">Maschinen- oder Platzstundensatz in €/h (VDI 3258, inkl. Lohn).</param>
 /// <param name="Arbeitsplatz">Optional: Arbeitsplatznummer aus dem Stamm der Fertigungsplanung, z. B. "3101".</param>
 /// <param name="SatzUebersteuert">Der Satz wurde bewusst abweichend vom Stammsatz des Arbeitsplatzes eingegeben.</param>
+/// <param name="Detail">Optional: Detailkalkulation (Bearbeitungselemente), aus der tr und te stammen.</param>
+/// <param name="ZeitenUebersteuert">Mit Detail: tr/te wurden danach von Hand geändert (Detail bleibt erhalten).</param>
 public sealed record Arbeitsgang(
     string Nummer,
     string Bezeichnung,
@@ -15,7 +19,9 @@ public sealed record Arbeitsgang(
     decimal StueckzeitMin,
     decimal StundensatzEuro,
     string? Arbeitsplatz = null,
-    bool SatzUebersteuert = false);
+    bool SatzUebersteuert = false,
+    Detailauftrag? Detail = null,
+    bool ZeitenUebersteuert = false);
 
 /// <summary>Fremdleistung je Stück, z. B. Pulverbeschichten oder Verzinken.</summary>
 public sealed record Fremdleistung(string Bezeichnung, decimal PreisJeStueck);

@@ -69,6 +69,8 @@ internal sealed class KalkulationEintrag : IMandantEigen
                 StundensatzEuro = ag.StundensatzEuro,
                 Arbeitsplatz = ag.Arbeitsplatz,
                 SatzUebersteuert = ag.SatzUebersteuert,
+                Detail = DetailJson.Schreiben(ag.Detail),
+                ZeitenUebersteuert = ag.Detail is not null && ag.ZeitenUebersteuert,
             });
         }
 
@@ -85,7 +87,7 @@ internal sealed class KalkulationEintrag : IMandantEigen
         Losgroesse,
         Material.EinzelkostenJeStueck,
         Material.Hinweis,
-        [.. Arbeitsgaenge.OrderBy(a => a.Position).Select(a => new Arbeitsgang(a.Nummer, a.Bezeichnung, a.RuestzeitMin, a.StueckzeitMin, a.StundensatzEuro, a.Arbeitsplatz, a.SatzUebersteuert))],
+        [.. Arbeitsgaenge.OrderBy(a => a.Position).Select(a => new Arbeitsgang(a.Nummer, a.Bezeichnung, a.RuestzeitMin, a.StueckzeitMin, a.StundensatzEuro, a.Arbeitsplatz, a.SatzUebersteuert, DetailJson.Lesen(a.Detail), a.ZeitenUebersteuert))],
         SondereinzelkostenFertigungJeLos,
         [.. Fremdleistungen.OrderBy(f => f.Position).Select(f => new Fremdleistung(f.Bezeichnung, f.PreisJeStueck))],
         new Zuschlagssaetze(
@@ -144,6 +146,12 @@ internal sealed class ArbeitsgangEintrag
 
     /// <summary>Satz bewusst abweichend vom Stammsatz.</summary>
     public bool SatzUebersteuert { get; set; }
+
+    /// <summary>Detailkalkulation (Kopf und Elemente) als jsonb, Spalte <c>detail</c>; versioniert mit der Kalkulation.</summary>
+    public string? Detail { get; set; }
+
+    /// <summary>tr/te nach der Übernahme aus dem Detail von Hand geändert.</summary>
+    public bool ZeitenUebersteuert { get; set; }
 }
 
 /// <summary>Fremdleistung einer gespeicherten Kalkulation (Tabelle <c>kalkulation.fremdleistung</c>).</summary>

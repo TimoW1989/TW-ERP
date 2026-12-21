@@ -6,7 +6,18 @@ namespace TwErp.Fertigungsplanung.Contracts;
 /// <param name="Gruppe">Nummer der Arbeitsplatzgruppe, z. B. "BLE".</param>
 /// <param name="StundensatzEuro">Stundensatz gesamt (Maschine + Lohn) in €/h.</param>
 /// <param name="Gesperrt">Gesperrt: für neue Arbeitsgänge nicht wählbar.</param>
-public sealed record ArbeitsplatzInfo(string Nummer, string Bezeichnung, string Gruppe, decimal StundensatzEuro, bool Gesperrt);
+/// <param name="DrehzahlMax">Maschinenparameter: Höchstdrehzahl der Hauptspindel in 1/min (leer = unbekannt).</param>
+/// <param name="AntriebsleistungKw">Maschinenparameter: Antriebsleistung der Hauptspindel in kW.</param>
+/// <param name="WerkzeugwechselS">Maschinenparameter: Span-zu-Span-Zeit je Werkzeugwechsel in s.</param>
+public sealed record ArbeitsplatzInfo(
+    string Nummer,
+    string Bezeichnung,
+    string Gruppe,
+    decimal StundensatzEuro,
+    bool Gesperrt,
+    int? DrehzahlMax = null,
+    decimal? AntriebsleistungKw = null,
+    decimal? WerkzeugwechselS = null);
 
 /// <summary>
 /// Lesender Zugriff auf den Arbeitsplatzstamm des aktuellen Mandanten. Implementiert die Fertigungsplanung;

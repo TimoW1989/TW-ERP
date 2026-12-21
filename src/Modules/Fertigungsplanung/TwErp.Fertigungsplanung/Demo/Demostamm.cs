@@ -30,13 +30,17 @@ public static class Demostamm
         new(EinSchicht, [.. Werktage().Select(t => new Schicht(t, new TimeOnly(7, 0), new TimeOnly(15, 30), 30))]),
     ];
 
-    public sealed record Platz(string Nummer, string Bezeichnung, string Gruppe, string Kostenstelle, decimal Maschine, decimal Lohn, int Plaetze, decimal Nutzungsgrad, string Schichtmodell);
+    public sealed record Platz(string Nummer, string Bezeichnung, string Gruppe, string Kostenstelle, decimal Maschine, decimal Lohn, int Plaetze, decimal Nutzungsgrad, string Schichtmodell,
+        int? DrehzahlMax = null, decimal? LeistungKw = null, decimal? WerkzeugwechselS = null);
 
-    /// <summary>Stundensätze (Maschine + Lohn): Laser 145, Kantpresse 95, Schweißen 72, Entgraten 58, Drehen 88, Fräsen 110 €/h.</summary>
+    /// <summary>
+    /// Stundensätze (Maschine + Lohn): Laser 145, Kantpresse 95, Schweißen 72, Entgraten 58, Drehen 88, Fräsen 110 €/h.
+    /// Maschinenparameter für die Detailkalkulation: Drehen 4.000 1/min, 15 kW, 3 s Span zu Span; Fräsen 12.000 1/min, 22 kW, 4 s.
+    /// </summary>
     public static IReadOnlyList<Platz> Arbeitsplaetze { get; } =
     [
-        new("2101", "Drehen CNC", "ZER", "2100", 50m, 38m, 1, 85m, ZweiSchicht),
-        new("2201", "Fräsen 5-Achs", "ZER", "2200", 72m, 38m, 1, 85m, ZweiSchicht),
+        new("2101", "Drehen CNC", "ZER", "2100", 50m, 38m, 1, 85m, ZweiSchicht, 4000, 15m, 3m),
+        new("2201", "Fräsen 5-Achs", "ZER", "2200", 72m, 38m, 1, 85m, ZweiSchicht, 12000, 22m, 4m),
         new("3101", "Laser TruLaser 3030", "BLE", "3100", 110m, 35m, 1, 85m, ZweiSchicht),
         new("3201", "Kantpresse TruBend 5130", "BLE", "3200", 58m, 37m, 1, 80m, ZweiSchicht),
         new("3301", "Entgraten", "NAC", "3300", 18m, 40m, 1, 90m, EinSchicht),

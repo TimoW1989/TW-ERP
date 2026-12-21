@@ -43,6 +43,10 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("bezeichnung");
 
+                    b.Property<string>("Detail")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("detail");
+
                     b.Property<Guid>("KalkulationId")
                         .HasColumnType("uuid")
                         .HasColumnName("kalkulation_id");
@@ -76,6 +80,10 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasColumnType("numeric(14,4)")
                         .HasColumnName("stundensatz_euro");
 
+                    b.Property<bool>("ZeitenUebersteuert")
+                        .HasColumnType("boolean")
+                        .HasColumnName("zeiten_uebersteuert");
+
                     b.HasKey("Id")
                         .HasName("pk_arbeitsgang");
 
@@ -84,6 +92,52 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasDatabaseName("ix_arbeitsgang_kalkulation_id_position");
 
                     b.ToTable("arbeitsgang", "kalkulation");
+                });
+
+            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.BausteinvorlageEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Elemente")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("elemente");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bausteinvorlage");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_bausteinvorlage_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bausteinvorlage_mandant_nummer_name");
+
+                    b.ToTable("bausteinvorlage", "kalkulation");
                 });
 
             modelBuilder.Entity("TwErp.Kalkulation.Persistenz.FremdleistungEintrag", b =>
@@ -180,6 +234,99 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasDatabaseName("ix_kalkulation_mandant_nummer_nummer");
 
                     b.ToTable("kalkulation", "kalkulation");
+                });
+
+            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.SchnittwertEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("AeProzent")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)")
+                        .HasColumnName("ae_prozent");
+
+                    b.Property<decimal?>("ApMm")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("numeric(8,3)")
+                        .HasColumnName("ap_mm");
+
+                    b.Property<string>("Bearbeitung")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("bearbeitung");
+
+                    b.Property<decimal?>("FMmU")
+                        .HasPrecision(8, 4)
+                        .HasColumnType("numeric(8,4)")
+                        .HasColumnName("f_mm_u");
+
+                    b.Property<decimal?>("FzMm")
+                        .HasPrecision(8, 4)
+                        .HasColumnType("numeric(8,4)")
+                        .HasColumnName("fz_mm");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<string>("Herkunft")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("herkunft");
+
+                    b.Property<string>("Hinweis")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("hinweis");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Schneidstoff")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("schneidstoff");
+
+                    b.Property<decimal>("VcMMin")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("numeric(8,2)")
+                        .HasColumnName("vc_m_min");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<string>("Werkstoffgruppe")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("werkstoffgruppe");
+
+                    b.Property<int?>("Zaehne")
+                        .HasColumnType("integer")
+                        .HasColumnName("zaehne");
+
+                    b.HasKey("Id")
+                        .HasName("pk_schnittwert");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_schnittwert_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "Werkstoffgruppe", "Bearbeitung", "Schneidstoff")
+                        .IsUnique()
+                        .HasDatabaseName("ix_schnittwert_mandant_nummer_werkstoffgruppe_bearbeitung_schn~");
+
+                    b.ToTable("schnittwert", "kalkulation");
                 });
 
             modelBuilder.Entity("TwErp.Kalkulation.Persistenz.ArbeitsgangEintrag", b =>

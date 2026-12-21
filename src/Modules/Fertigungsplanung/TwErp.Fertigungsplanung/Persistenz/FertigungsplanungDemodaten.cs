@@ -26,7 +26,18 @@ internal sealed class FertigungsplanungDemodaten(FertigungsplanungDbContext db) 
             modelle[modell.Name] = s;
         }
 
-        var plaetze = (await db.Arbeitsplaetze.IgnoreQueryFilters().Where(a => a.MandantNummer == mandant).Select(a => a.Nummer).ToListAsync(ct)).ToHashSet();
+        var vorhanden = await db.Arbeitsplaetze.IgnoreQueryFilters().Where(a => a.MandantNummer == mandant).ToListAsync(ct);
+        var plaetze = vorhanden.Select(a => a.Nummer).ToHashSet();
+        // Demo aus der Zeit vor den Maschinenparametern: Werte der Demo-Maschinen nachtragen, wenn noch keine gepflegt sind.
+        foreach (var a in vorhanden.Where(a => a.DrehzahlMax is null && a.AntriebsleistungKw is null && a.WerkzeugwechselS is null))
+        {
+            if (Demostamm.Arbeitsplaetze.FirstOrDefault(p => p.Nummer == a.Nummer && p.Bezeichnung == a.Bezeichnung) is { DrehzahlMax: not null } demo)
+            {
+                a.DrehzahlMax = demo.DrehzahlMax;
+                a.AntriebsleistungKw = demo.LeistungKw;
+                a.WerkzeugwechselS = demo.WerkzeugwechselS;
+            }
+        }
         var jetzt = DateTimeOffset.UtcNow;
         foreach (var p in Demostamm.Arbeitsplaetze.Where(p => !plaetze.Contains(p.Nummer)))
         {
@@ -43,6 +54,9 @@ internal sealed class FertigungsplanungDemodaten(FertigungsplanungDbContext db) 
                 Plaetze = p.Plaetze,
                 NutzungsgradProzent = p.Nutzungsgrad,
                 SchichtmodellId = modelle[p.Schichtmodell].Id,
+                DrehzahlMax = p.DrehzahlMax,
+                AntriebsleistungKw = p.LeistungKw,
+                WerkzeugwechselS = p.WerkzeugwechselS,
                 ErstelltAm = jetzt,
                 GeaendertAm = jetzt,
                 Version = 1,

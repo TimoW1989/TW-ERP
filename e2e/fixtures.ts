@@ -115,6 +115,22 @@ export async function openKalkulationBearbeiten(page: Page, nummer: number, them
   await expect(verkaufspreis(page)).not.toContainText('–')
 }
 
+/** Nummer der Demo-Welle (Kalkulation mit Detailkalkulation am Arbeitsgang 0010). */
+export async function demoWelle(request: APIRequestContext): Promise<number> {
+  const liste = (await (await request.get(KA)).json()) as { nummer: number; bezeichnung: string }[]
+  const welle = liste.find((k) => k.bezeichnung.startsWith('Welle Ø40'))
+  expect(welle).toBeTruthy()
+  return welle?.nummer ?? 0
+}
+
+/** Detaildialog des Arbeitsgangs öffnen (Schaltfläche „Detail“) und warten, bis te gerechnet ist. */
+export async function openDetail(page: Page, ag: string) {
+  await page.getByRole('button', { name: new RegExp(`^Detail\\s*Arbeitsgang ${ag}$`) }).click()
+  const dialog = page.getByRole('dialog', { name: new RegExp(`^Detailkalkulation Arbeitsgang ${ag}`) })
+  await expect(dialog).toBeVisible()
+  return dialog
+}
+
 /** Kalkulation zur Nummer löschen (Aufräumen nach dem Test), falls vorhanden. */
 export async function kalkulationLoeschen(request: APIRequestContext, nummer: number) {
   const [k] = (await (await request.get(`${KA}?nummer=${nummer}`)).json()) as { id: string }[]

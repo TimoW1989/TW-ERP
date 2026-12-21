@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using TwErp.Fertigungsplanung;
 using TwErp.Fertigungsplanung.Contracts;
 using TwErp.Kalkulation;
+using TwErp.Kalkulation.Domain.Detail;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Modules;
@@ -92,6 +93,19 @@ public class ModulgrenzenTests
     }
 
     [Fact]
+    public void Elementtypen_der_Detailkalkulation_sind_Plugins_im_Katalog_und_persistenzfrei()
+    {
+        var implementierungen = typeof(KalkulationModule).Assembly.GetTypes()
+            .Where(t => typeof(IBearbeitungselement).IsAssignableFrom(t) && t is { IsAbstract: false, IsInterface: false })
+            .ToList();
+        var imKatalog = Elementkatalog.Standardtypen().Select(t => t.GetType()).Distinct().ToList();
+
+        Assert.NotEmpty(implementierungen);
+        Assert.Equal(implementierungen.OrderBy(t => t.Name), imKatalog.OrderBy(t => t.Name));
+        Assert.All(implementierungen, t => Assert.StartsWith("TwErp.Kalkulation.Domain", t.Namespace, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Kern_kennt_kein_Fachmodul()
     {
         var fachlich = Kernel.GetReferencedAssemblies()
@@ -129,7 +143,7 @@ public class ModulgrenzenTests
     public void Domain_der_Fachmodule_ist_persistenzfrei(string modul)
     {
         var domaene = Assembly.Load(modul).GetTypes()
-            .Where(t => t.Namespace?.EndsWith(".Domain", StringComparison.Ordinal) == true)
+            .Where(t => t.Namespace?.EndsWith(".Domain", StringComparison.Ordinal) == true || t.Namespace?.Contains(".Domain.", StringComparison.Ordinal) == true)
             .ToList();
         Assert.NotEmpty(domaene);
 

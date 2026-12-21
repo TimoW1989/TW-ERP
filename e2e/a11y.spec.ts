@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { demoKalkulation, expect, mitDatenbank, OHNE_DB, openArbeitsplaetze, openArbeitsplatz, openKalkulation, openKalkulationBearbeiten, openKalkulationen, openLaunchpad, test } from './fixtures'
+import { demoKalkulation, demoWelle, expect, mitDatenbank, OHNE_DB, openArbeitsplaetze, openArbeitsplatz, openKalkulation, openKalkulationBearbeiten, openKalkulationen, openDetail, openLaunchpad, test } from './fixtures'
 
 // Barrierefreiheit (axe-core) auf Launchpad, Kalkulation und den Seiten der Fertigungsplanung, je Hell und Dunkel.
 // Verstöße der Schwere critical/serious lassen den Test scheitern; moderate/minor stehen nur im Bericht.
@@ -13,6 +13,8 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
   { name: 'Kalkulation anlegen (leer)', open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/kalkulation'); await expect(p.getByRole('heading', { level: 1, name: 'Kalkulation anlegen' })).toBeVisible() } },
   { name: 'Kalkulationen', db: true, open: openKalkulationen },
   { name: 'Kalkulation bearbeiten', db: true, open: async (p, t) => openKalkulationBearbeiten(p, await demoKalkulation(p.request), t) },
+  { name: 'Detailkalkulation Welle', db: true, open: async (p, t) => { await openKalkulationBearbeiten(p, await demoWelle(p.request), t); const d = await openDetail(p, '0010'); await expect(d.getByRole('group', { name: 'te je Stück' })).not.toContainText('–') } },
+  { name: 'Schnittwerte', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/schnittwerte'); await expect(p.getByRole('row', { name: /Schruppen/ }).first()).toBeVisible() } },
   { name: 'Arbeitsplätze', db: true, open: openArbeitsplaetze },
   { name: 'Arbeitsplatz 3101', db: true, open: (p, t) => openArbeitsplatz(p, '3101', t) },
   { name: 'Arbeitsplatz anlegen', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/arbeitsplatz-anlegen'); await expect(p.getByLabel('Schichtmodell')).not.toHaveValue('') } },

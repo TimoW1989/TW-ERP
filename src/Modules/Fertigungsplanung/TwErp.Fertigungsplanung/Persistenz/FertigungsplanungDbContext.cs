@@ -57,6 +57,8 @@ internal sealed class FertigungsplanungDbContext(DbContextOptions<Fertigungsplan
             a.Property(x => x.MaschinenstundensatzEuro).HasPrecision(8, 2);
             a.Property(x => x.LohnstundensatzEuro).HasPrecision(8, 2);
             a.Property(x => x.NutzungsgradProzent).HasPrecision(4, 1);
+            a.Property(x => x.AntriebsleistungKw).HasPrecision(6, 1);
+            a.Property(x => x.WerkzeugwechselS).HasPrecision(5, 1);
             a.Property(x => x.Version).IsConcurrencyToken();
             // Gruppen und Schichtmodelle, die noch verwendet werden, lassen sich nicht löschen.
             a.HasOne<ArbeitsplatzgruppeEintrag>().WithMany().HasForeignKey(x => x.GruppeId).OnDelete(DeleteBehavior.Restrict);

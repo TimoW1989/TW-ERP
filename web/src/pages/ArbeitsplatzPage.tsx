@@ -311,6 +311,20 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
                 Fehlt eine Gruppe oder ein Schichtmodell? <a className="tw-link" href={hrefFor({ page: 'schichtmodelle' })}>Gruppen und Schichtmodelle pflegen (OP4A)</a>
               </p>
             </Card>
+
+            <Card title="Maschinendaten" id="card-maschine">
+              <div className="tw-form-grid">
+                <Field {...f('drehzahlMax')} label="Höchstdrehzahl n max" unit="1/min" number hint="Begrenzt die Drehzahl in der Detailkalkulation; leer = keine Grenze">
+                  <input id="ap-drehzahlMax" className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" value={form.drehzahlMax} onChange={setze('drehzahlMax')} {...fieldAria('ap-drehzahlMax', feldfehler.drehzahlMax, 'hint')} />
+                </Field>
+                <Field {...f('antriebsleistungKw')} label="Antriebsleistung" unit="kW" number hint="Warnung, wenn die Schnittleistung darüber liegt">
+                  <input id="ap-antriebsleistungKw" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.antriebsleistungKw} onChange={setze('antriebsleistungKw')} {...fieldAria('ap-antriebsleistungKw', feldfehler.antriebsleistungKw, 'hint')} />
+                </Field>
+                <Field {...f('werkzeugwechselS')} label="Werkzeugwechselzeit" unit="s" number hint="Span zu Span; leer = 5 s Vorgabe">
+                  <input id="ap-werkzeugwechselS" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.werkzeugwechselS} onChange={setze('werkzeugwechselS')} {...fieldAria('ap-werkzeugwechselS', feldfehler.werkzeugwechselS, 'hint')} />
+                </Field>
+              </div>
+            </Card>
           </form>
         </div>
 

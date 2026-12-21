@@ -15,7 +15,13 @@ describe('Arbeitsplatzformular', () => {
     expect(f).toMatchObject({ maschinenstundensatzEuro: '110,00', lohnstundensatzEuro: '1.234,50', nutzungsgradProzent: '82,5', plaetze: '1' })
     const { eingabe, fehler } = formularZuEingabe(f, true, 3)
     expect(fehler).toEqual({})
-    expect(eingabe).toEqual({ nummer: '3101', bezeichnung: 'Laser TruLaser 3030', gruppeId: 'g1', kostenstelle: '3100', maschinenstundensatzEuro: 110, lohnstundensatzEuro: 1234.5, plaetze: 1, nutzungsgradProzent: 82.5, schichtmodellId: 's1', gesperrt: true, version: 3 })
+    expect(eingabe).toEqual({ nummer: '3101', bezeichnung: 'Laser TruLaser 3030', gruppeId: 'g1', kostenstelle: '3100', maschinenstundensatzEuro: 110, lohnstundensatzEuro: 1234.5, plaetze: 1, nutzungsgradProzent: 82.5, schichtmodellId: 's1', drehzahlMax: null, antriebsleistungKw: null, werkzeugwechselS: null, gesperrt: true, version: 3 })
+  })
+  it('Maschinendaten: leer bleibt null, Werte im deutschen Format, n max ganzzahlig', () => {
+    const f = formularAus({ ...laser, drehzahlMax: 4000, antriebsleistungKw: 15, werkzeugwechselS: 2.5 })
+    expect(f).toMatchObject({ drehzahlMax: '4.000', antriebsleistungKw: '15', werkzeugwechselS: '2,5' })
+    expect(formularZuEingabe(f, false, 1).eingabe).toMatchObject({ drehzahlMax: 4000, antriebsleistungKw: 15, werkzeugwechselS: 2.5 })
+    expect(formularZuEingabe({ ...f, drehzahlMax: '4000,5' }, false, 1).fehler.drehzahlMax).toBe('Die Höchstdrehzahl muss eine ganze Zahl sein.')
   })
   it('Rundreise für beliebige Sätze mit zwei Nachkommastellen', () => {
     fc.assert(fc.property(fc.integer({ min: 0, max: 999_999 }), fc.integer({ min: 1, max: 99 }), (cent, plaetze) => {

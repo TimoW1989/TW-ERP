@@ -14,6 +14,10 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
 {
     public DbSet<KalkulationEintrag> Kalkulationen => Set<KalkulationEintrag>();
 
+    public DbSet<SchnittwertEintrag> Schnittwerte => Set<SchnittwertEintrag>();
+
+    public DbSet<BausteinvorlageEintrag> Bausteinvorlagen => Set<BausteinvorlageEintrag>();
+
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<KalkulationEintrag>(k =>
@@ -41,6 +45,35 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
             a.Property(x => x.StueckzeitMin).HasPrecision(14, 4);
             a.Property(x => x.StundensatzEuro).HasPrecision(14, 4);
             a.Property(x => x.Arbeitsplatz).HasMaxLength(Arbeitsplatzzuordnung.NummerMaxLaenge);
+            a.Property(x => x.Detail).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SchnittwertEintrag>(s =>
+        {
+            s.ToTable("schnittwert");
+            s.HasKey(x => x.Id);
+            s.HasIndex(x => new { x.MandantNummer, x.Werkstoffgruppe, x.Bearbeitung, x.Schneidstoff }).IsUnique();
+            s.Property(x => x.Werkstoffgruppe).HasMaxLength(2).IsRequired();
+            s.Property(x => x.Bearbeitung).HasMaxLength(30).IsRequired();
+            s.Property(x => x.Schneidstoff).HasMaxLength(10).IsRequired();
+            s.Property(x => x.VcMMin).HasPrecision(8, 2);
+            s.Property(x => x.FMmU).HasPrecision(8, 4);
+            s.Property(x => x.ApMm).HasPrecision(8, 3);
+            s.Property(x => x.FzMm).HasPrecision(8, 4);
+            s.Property(x => x.AeProzent).HasPrecision(5, 1);
+            s.Property(x => x.Herkunft).HasMaxLength(20).IsRequired();
+            s.Property(x => x.Hinweis).HasMaxLength(200);
+            s.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<BausteinvorlageEintrag>(b =>
+        {
+            b.ToTable("bausteinvorlage");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.MandantNummer, x.Name }).IsUnique();
+            b.Property(x => x.Name).HasMaxLength(BausteinvorlageEintrag.NameMaxLaenge).IsRequired();
+            b.Property(x => x.Elemente).HasColumnType("jsonb").IsRequired();
+            b.Property(x => x.Version).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<FremdleistungEintrag>(f =>

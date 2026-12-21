@@ -10,7 +10,10 @@ public sealed record Arbeitsplatzwerte(
     decimal? MaschinenstundensatzEuro,
     decimal? LohnstundensatzEuro,
     int? Plaetze,
-    decimal? NutzungsgradProzent);
+    decimal? NutzungsgradProzent,
+    int? DrehzahlMax = null,
+    decimal? AntriebsleistungKw = null,
+    decimal? WerkzeugwechselS = null);
 
 /// <summary>Formale Regeln für Arbeitsplätze und Arbeitsplatzgruppen. Meldungen nennen das Feld und was zu tun ist.</summary>
 public static partial class ArbeitsplatzRegeln
@@ -19,6 +22,9 @@ public static partial class ArbeitsplatzRegeln
     public const int BezeichnungMaxLaenge = 200;
     public const int KostenstelleMaxLaenge = 10;
     public const decimal MaxStundensatz = 9_999.99m;
+    public const int MaxDrehzahl = 100_000;
+    public const decimal MaxLeistungKw = 10_000m;
+    public const decimal MaxWerkzeugwechselS = 600m;
 
     /// <summary>Prüft die Werte; Schlüssel sind die JSON-Feldnamen (camelCase), leer = gültig.</summary>
     public static Dictionary<string, string> Pruefe(Arbeitsplatzwerte w)
@@ -53,6 +59,20 @@ public static partial class ArbeitsplatzRegeln
         if (w.NutzungsgradProzent is not (>= 1 and <= 100) || decimal.Round(w.NutzungsgradProzent.Value, 1) != w.NutzungsgradProzent.Value)
         {
             fehler["nutzungsgradProzent"] = "Der Nutzungsgrad muss zwischen 1 und 100 % liegen (höchstens eine Nachkommastelle).";
+        }
+
+        // Maschinenparameter sind optional (leer = unbekannt); die Detailkalkulation nutzt sie für n max, Leistung und Wechselzeit.
+        if (w.DrehzahlMax is { } n && n is < 1 or > MaxDrehzahl)
+        {
+            fehler["drehzahlMax"] = "Die Höchstdrehzahl muss zwischen 1 und 100.000 1/min liegen (oder leer bleiben).";
+        }
+        if (w.AntriebsleistungKw is { } p && (p is <= 0 or > MaxLeistungKw || decimal.Round(p, 1) != p))
+        {
+            fehler["antriebsleistungKw"] = "Die Antriebsleistung muss größer 0 und höchstens 10.000 kW sein (eine Nachkommastelle) oder leer bleiben.";
+        }
+        if (w.WerkzeugwechselS is { } s && (s is < 0 or > MaxWerkzeugwechselS || decimal.Round(s, 1) != s))
+        {
+            fehler["werkzeugwechselS"] = "Die Werkzeugwechselzeit muss zwischen 0 und 600 s liegen (eine Nachkommastelle) oder leer bleiben.";
         }
 
         return fehler;

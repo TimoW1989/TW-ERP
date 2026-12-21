@@ -13,6 +13,10 @@ export interface ArbeitsplatzFormular {
   plaetze: string
   nutzungsgradProzent: string
   schichtmodellId: string
+  /** Maschinendaten für die Detailkalkulation; leer = keine Begrenzung bzw. Vorgabe. */
+  drehzahlMax: string
+  antriebsleistungKw: string
+  werkzeugwechselS: string
 }
 
 export type Feldfehler = Partial<Record<keyof ArbeitsplatzFormular, string>>
@@ -29,6 +33,9 @@ export function leeresFormular(schichtmodellId = ''): ArbeitsplatzFormular {
     plaetze: '1',
     nutzungsgradProzent: '85',
     schichtmodellId,
+    drehzahlMax: '',
+    antriebsleistungKw: '',
+    werkzeugwechselS: '',
   }
 }
 
@@ -43,6 +50,9 @@ export function formularAus(a: Arbeitsplatz): ArbeitsplatzFormular {
     plaetze: formatNumber(a.plaetze, 0),
     nutzungsgradProzent: formatNumber(a.nutzungsgradProzent, a.nutzungsgradProzent % 1 === 0 ? 0 : 1),
     schichtmodellId: a.schichtmodellId,
+    drehzahlMax: a.drehzahlMax === null || a.drehzahlMax === undefined ? '' : formatNumber(a.drehzahlMax, 0),
+    antriebsleistungKw: a.antriebsleistungKw === null || a.antriebsleistungKw === undefined ? '' : formatNumber(a.antriebsleistungKw, a.antriebsleistungKw % 1 === 0 ? 0 : 1),
+    werkzeugwechselS: a.werkzeugwechselS === null || a.werkzeugwechselS === undefined ? '' : formatNumber(a.werkzeugwechselS, a.werkzeugwechselS % 1 === 0 ? 0 : 1),
   }
 }
 
@@ -69,6 +79,8 @@ export function formularZuEingabe(f: ArbeitsplatzFormular, gesperrt: boolean, ve
   const fehler: Feldfehler = {}
   const plaetze = zahl(f.plaetze, 'Die Anzahl der Plätze', fehler, 'plaetze')
   if (plaetze !== null && !Number.isInteger(plaetze)) fehler.plaetze = 'Die Anzahl der Plätze muss eine ganze Zahl sein.'
+  const drehzahlMax = zahl(f.drehzahlMax, 'Die Höchstdrehzahl', fehler, 'drehzahlMax')
+  if (drehzahlMax !== null && !Number.isInteger(drehzahlMax)) fehler.drehzahlMax = 'Die Höchstdrehzahl muss eine ganze Zahl sein.'
   const eingabe: ArbeitsplatzEingabe = {
     nummer: f.nummer.trim(),
     bezeichnung: f.bezeichnung.trim(),
@@ -79,6 +91,9 @@ export function formularZuEingabe(f: ArbeitsplatzFormular, gesperrt: boolean, ve
     plaetze,
     nutzungsgradProzent: zahl(f.nutzungsgradProzent, 'Der Nutzungsgrad', fehler, 'nutzungsgradProzent'),
     schichtmodellId: f.schichtmodellId || null,
+    drehzahlMax,
+    antriebsleistungKw: zahl(f.antriebsleistungKw, 'Die Antriebsleistung', fehler, 'antriebsleistungKw'),
+    werkzeugwechselS: zahl(f.werkzeugwechselS, 'Die Werkzeugwechselzeit', fehler, 'werkzeugwechselS'),
     gesperrt,
     version,
   }

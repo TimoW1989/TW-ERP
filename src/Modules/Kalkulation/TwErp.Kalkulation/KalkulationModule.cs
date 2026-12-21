@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain;
+using TwErp.Kalkulation.Domain.Detail;
 using TwErp.Kalkulation.Persistenz;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Modules;
@@ -25,6 +26,14 @@ public sealed class KalkulationModule : IModule
         // Die Zuschlagskalkulation selbst ist reine Fachlogik; gespeichert wird im Schema "kalkulation".
         services.AddModulDbContext<KalkulationDbContext>();
         services.AddScoped<IDemodaten, KalkulationDemodaten>();
+
+        // Detailkalkulation: jeder Elementtyp ist ein Plug-in (IBearbeitungselement). Weitere Technologien
+        // (Fräsen, Sägen …) registrieren hier oder in einem eigenen Modul zusätzliche Typen; der Katalog sammelt alle.
+        foreach (var typ in Elementkatalog.Standardtypen())
+        {
+            services.AddSingleton(typ);
+        }
+        services.AddSingleton(sp => new Elementkatalog(sp.GetServices<IBearbeitungselement>()));
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -49,6 +58,9 @@ public sealed class KalkulationModule : IModule
 
         // Gespeicherte Kalkulationen je Mandant: GET/POST /api/kalkulation, GET/PUT/DELETE /api/kalkulation/{id}.
         api.MapGespeicherteKalkulationen();
+
+        // Detailkalkulation: /detail/stamm, /detail/berechnen, Detail je Arbeitsgang, Schnittwerte, Bausteinbibliothek.
+        api.MapDetailkalkulation();
     }
 
     private static IResult Ausfuehren<T>(Func<T> berechnung)

@@ -32,6 +32,13 @@ export function LaunchpadPage({ system, onOpen }: { system: SystemInfo | null; o
               <span className="tw-tile-tcode">KA03</span>
             </span>
           </button>
+          <button type="button" className="tw-tile" onClick={() => onOpen({ page: 'schnittwerte' })}>
+            <span className="tw-tile-title">Schnittwerte pflegen</span>
+            <span className="tw-tile-sub">vc, f, ap je Werkstoffgruppe für die Detailkalkulation</span>
+            <span className="tw-tile-foot">
+              <span className="tw-tile-tcode">KA11</span>
+            </span>
+          </button>
         </div>
       </section>
       <section className="tw-tilegroup" aria-labelledby="grp-av">

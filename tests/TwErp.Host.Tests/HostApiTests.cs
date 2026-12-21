@@ -139,6 +139,10 @@ public sealed class HostApiTests(OhneDatenbankFactory factory) : IClassFixture<O
     [InlineData("GET", "/api/kalkulation")]
     [InlineData("GET", "/api/kalkulation/0190a1b2-0000-7000-8000-000000000001")]
     [InlineData("POST", "/api/system/demo/zuruecksetzen")]
+    [InlineData("GET", "/api/kalkulation/schnittwerte")]
+    [InlineData("POST", "/api/kalkulation/schnittwerte/richtwerte")]
+    [InlineData("GET", "/api/kalkulation/detail/vorlagen")]
+    [InlineData("GET", "/api/kalkulation/0190a1b2-0000-7000-8000-000000000001/arbeitsgaenge/0010/detail")]
     public async Task Ohne_Datenbank_antworten_Persistenz_Endpunkte_503_mit_ProblemDetails(string methode, string pfad)
     {
         using var anfrage = new HttpRequestMessage(new HttpMethod(methode), new Uri(pfad, UriKind.Relative));

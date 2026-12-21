@@ -116,6 +116,10 @@ export interface ArbeitsplatzEingabe {
   nutzungsgradProzent: number | null
   schichtmodellId: string | null
   gesperrt: boolean
+  /** Maschinenparameter für die Detailkalkulation; leer = keine Begrenzung bzw. Vorgabe. */
+  drehzahlMax?: number | null
+  antriebsleistungKw?: number | null
+  werkzeugwechselS?: number | null
   version: number
 }
 export interface Arbeitsplatz extends ArbeitsplatzEingabe {
@@ -181,6 +185,9 @@ export interface AuftragArbeitsgang {
   stundensatzEuro: number
   arbeitsplatz?: string | null
   satzUebersteuert?: boolean
+  /** Detailkalkulation des Arbeitsgangs (tr/te daraus übernommen, solange nicht übersteuert). */
+  detail?: Detailauftrag | null
+  zeitenUebersteuert?: boolean
 }
 export interface AuftragFremdleistung { bezeichnung: string; preisJeStueck: number }
 export interface Zuschlagssaetze {
@@ -253,3 +260,117 @@ export const createKalkulation = (a: Kalkulationsauftrag) => request<Gespeichert
 export const updateKalkulation = (id: string, version: number, auftrag: Kalkulationsauftrag) =>
   request<GespeicherteKalkulation>('PUT', `${KA}/${id}`, { version, auftrag })
 export const deleteKalkulation = (id: string, version: number) => request<void>('DELETE', `${KA}/${id}?version=${version}`)
+
+// ---------- Detailkalkulation ----------
+
+export type Parametertyp = 'Zahl' | 'Ganzzahl' | 'Schalter'
+export interface Parameterdefinition {
+  name: string
+  bezeichnung: string
+  einheit: string | null
+  typ: Parametertyp
+  standard: number | null
+  min: number | null
+  max: number | null
+  optional: boolean
+  hinweis: string | null
+  gruppe: string
+}
+export interface Elementtypinfo { typ: string; kuerzel: string; bezeichnung: string; technologie: string; parameter: Parameterdefinition[] }
+export interface Elementeingabe { typ: string; bezeichnung: string | null; werkzeug: string | null; werte: Record<string, number | null> }
+export interface Detailkopf {
+  werkstoffgruppe: string
+  schneidstoff: string
+  ausgangsdurchmesserMm: number | null
+  verteilzeitProzent: number
+  grundruestzeitMin: number
+  ruestzeitJeWerkzeugMin: number
+  nebenzeitJeSchnittS: number
+}
+export interface Aufspannung { bezeichnung: string | null; werkstueckwechselS: number | null; ruestzeitMin: number; elemente: Elementeingabe[] }
+export interface Detailauftrag { kopf: Detailkopf; aufspannungen: Aufspannung[] }
+export type Schwere = 'Warnung' | 'Fehler'
+export interface DetailMeldung { schwere: Schwere; text: string; position: number | null; parameter: string | null; aufspannung: number | null }
+export interface Elementergebnis {
+  position: number
+  aufspannung: number
+  typ: string
+  kuerzel: string
+  bezeichnung: string
+  werkzeug: string | null
+  thMin: number
+  tnMin: number
+  trAnteilMin: number
+  schnitte: number
+  rechenbar: boolean
+  rechenweg: string[]
+  meldungen: DetailMeldung[]
+}
+export interface Aufspannungsergebnis { nummer: number; bezeichnung: string; werkstueckwechselMin: number; ruestzeitMin: number; thMin: number; tnMin: number }
+export interface Maschinendaten { drehzahlMax: number | null; leistungKw: number | null; werkzeugwechselS: number | null; herkunft: string | null }
+export interface Detailergebnis {
+  aufspannungen: Aufspannungsergebnis[]
+  elemente: Elementergebnis[]
+  thMin: number
+  tnMin: number
+  werkzeugwechsel: number
+  werkzeugwechselMin: number
+  werkstueckwechselMin: number
+  werkzeuge: number
+  teMin: number
+  trMin: number
+  rechenbar: boolean
+  rechenweg: string[]
+  meldungen: DetailMeldung[]
+  maschine: Maschinendaten
+  regelwerk: number
+}
+export interface Werkstoffgruppe { kennung: string; bezeichnung: string; kcNmm2: number; beispiele: string }
+export interface Bearbeitung { kennung: string; bezeichnung: string; technologie: string }
+export interface DetailStamm {
+  werkstoffgruppen: Werkstoffgruppe[]
+  schneidstoffe: string[]
+  bearbeitungen: Bearbeitung[]
+  elementtypen: Elementtypinfo[]
+  kopfvorgabe: Detailkopf
+  regelwerk: number
+}
+export interface Bausteinvorlage { id: string; name: string; elemente: Elementeingabe[]; version: number }
+export interface SchnittwertZeile {
+  id: string
+  werkstoffgruppe: string
+  bearbeitung: string
+  bearbeitungBezeichnung: string
+  technologie: string
+  schneidstoff: string
+  vcMMin: number
+  fMmU: number | null
+  apMm: number | null
+  fzMm: number | null
+  zaehne: number | null
+  aeProzent: number | null
+  herkunft: string
+  hinweis: string | null
+  version: number
+  geaendertAm: string
+}
+export interface SchnittwertAenderung {
+  vcMMin: number | null
+  fMmU: number | null
+  apMm: number | null
+  fzMm: number | null
+  zaehne: number | null
+  aeProzent: number | null
+  hinweis: string | null
+  version: number
+}
+
+export const getDetailStamm = (signal?: AbortSignal) => getJson<DetailStamm>(`${KA}/detail/stamm`, signal)
+export const berechneDetail = (detail: Detailauftrag, arbeitsplatz: string | null, signal?: AbortSignal) =>
+  request<Detailergebnis>('POST', `${KA}/detail/berechnen`, { arbeitsplatz, detail }, signal)
+export const getBausteine = (signal?: AbortSignal) => getJson<Bausteinvorlage[]>(`${KA}/detail/vorlagen`, signal)
+export const createBaustein = (name: string, elemente: Elementeingabe[]) => request<Bausteinvorlage>('POST', `${KA}/detail/vorlagen`, { name, elemente })
+export const deleteBaustein = (id: string) => request<void>('DELETE', `${KA}/detail/vorlagen/${id}`)
+export const getSchnittwerte = (signal?: AbortSignal) => getJson<SchnittwertZeile[]>(`${KA}/schnittwerte`, signal)
+export const updateSchnittwert = (id: string, a: SchnittwertAenderung) => request<SchnittwertZeile>('PUT', `${KA}/schnittwerte/${id}`, a)
+export const uebernehmeRichtwerte = () => request<{ angelegt: number; vorhanden: number }>('POST', `${KA}/schnittwerte/richtwerte`)

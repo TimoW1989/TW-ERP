@@ -1,0 +1,197 @@
+import { useEffect, useMemo, useState } from 'react'
+import { MessageStrip } from '../components/MessageStrip'
+import { StatusBadge } from '../components/StatusBadge'
+import { ApiError, getSchnittwerte, uebernehmeRichtwerte, updateSchnittwert, type SchnittwertZeile } from '../lib/api'
+import { formatNumber, parseNumber } from '../lib/format'
+
+type Spalte = 'vcMMin' | 'fMmU' | 'apMm' | 'fzMm' | 'zaehne' | 'aeProzent'
+const SPALTEN: readonly { feld: Spalte; titel: string; stellen: number }[] = [
+  { feld: 'vcMMin', titel: 'vc m/min', stellen: 0 },
+  { feld: 'fMmU', titel: 'f mm', stellen: 3 },
+  { feld: 'apMm', titel: 'ap mm', stellen: 2 },
+  { feld: 'fzMm', titel: 'fz mm', stellen: 3 },
+  { feld: 'zaehne', titel: 'z', stellen: 0 },
+  { feld: 'aeProzent', titel: 'ae %', stellen: 0 },
+]
+/** Zahl ohne Nullen am Ende („0,3“, „200“). */
+const anzeige = (n: number | null, stellen: number) => (n === null ? '' : stellen === 0 ? formatNumber(n, 0) : formatNumber(n, stellen).replace(/,?0+$/, ''))
+const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+/** Schnittwerte filtern nach Werkstoffgruppe, Schneidstoff und Technologie. */
+export function filterSchnittwerte(liste: readonly SchnittwertZeile[], gruppe: string, schneidstoff: string, technologie: string): SchnittwertZeile[] {
+  return liste.filter((z) => (!gruppe || z.werkstoffgruppe === gruppe) && (!schneidstoff || z.schneidstoff === schneidstoff) && (!technologie || z.technologie === technologie))
+}
+
+/**
+ * Schnittwerte pflegen (KA11): Tabelle je Mandant für die Detailkalkulation. Startbestand sind Richtwerte
+ * („Richtwert, firmenspezifisch anpassen“); jede geänderte Zeile wird „Firma“. Enter sichert die Zeile, Esc verwirft.
+ */
+export function SchnittwertePage() {
+  const [liste, setListe] = useState<SchnittwertZeile[] | null>(null)
+  const [fehler, setFehler] = useState<string | null>(null)
+  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null)
+  const [gruppe, setGruppe] = useState('P')
+  const [schneidstoff, setSchneidstoff] = useState('HM')
+  const [technologie, setTechnologie] = useState('')
+  const [bearbeiten, setBearbeiten] = useState<{ id: string; werte: Record<Spalte, string>; hinweis: string } | null>(null)
+  const [neuLaden, setNeuLaden] = useState(0)
+
+  useEffect(() => {
+    const ctrl = new AbortController()
+    getSchnittwerte(ctrl.signal).then((l) => { setListe(l); setFehler(null) }, (e: unknown) => { if (!ctrl.signal.aborted) setFehler(text(e)) })
+    return () => ctrl.abort()
+  }, [neuLaden])
+
+  const gruppen = useMemo(() => [...new Set((liste ?? []).map((z) => z.werkstoffgruppe))], [liste])
+  const technologien = useMemo(() => [...new Set((liste ?? []).map((z) => z.technologie))], [liste])
+  const sichtbar = useMemo(() => filterSchnittwerte(liste ?? [], gruppe, schneidstoff, technologie), [liste, gruppe, schneidstoff, technologie])
+  const firma = (liste ?? []).filter((z) => z.herkunft !== 'Richtwert').length
+
+  const starte = (z: SchnittwertZeile) =>
+    setBearbeiten({ id: z.id, hinweis: z.herkunft === 'Richtwert' ? '' : (z.hinweis ?? ''), werte: Object.fromEntries(SPALTEN.map((s) => [s.feld, anzeige(z[s.feld], s.stellen === 0 ? 1 : s.stellen)])) as Record<Spalte, string> })
+
+  const sichere = async (z: SchnittwertZeile) => {
+    if (!bearbeiten) return
+    const zahl = (t: string) => (t.trim() ? parseNumber(t) : null)
+    const werte = Object.fromEntries(SPALTEN.map((s) => [s.feld, zahl(bearbeiten.werte[s.feld])])) as Record<Spalte, number | null>
+    if (Object.values(werte).some((v) => v !== null && Number.isNaN(v))) {
+      setMeldung({ ok: false, text: 'Nur Zahlen eintragen, z. B. 0,25.' })
+      return
+    }
+    try {
+      const neu = await updateSchnittwert(z.id, { ...werte, hinweis: bearbeiten.hinweis.trim() || null, version: z.version })
+      setListe((l) => (l ?? []).map((x) => (x.id === neu.id ? neu : x)))
+      setBearbeiten(null)
+      setMeldung({ ok: true, text: `${z.werkstoffgruppe}/${z.schneidstoff} ${z.bearbeitungBezeichnung}: eigener Wert gesichert (Herkunft Firma).` })
+    } catch (e) {
+      setMeldung({ ok: false, text: e instanceof ApiError && e.status === 409 ? 'Die Zeile wurde inzwischen geändert. Liste neu laden.' : text(e) })
+    }
+  }
+
+  const richtwerte = async () => {
+    try {
+      const r = await uebernehmeRichtwerte()
+      setMeldung({ ok: true, text: r.angelegt === 0 ? `Alle Richtwerte sind schon vorhanden (${r.vorhanden} Zeilen).` : `${r.angelegt} Richtwerte ergänzt; eigene Werte bleiben.` })
+      setNeuLaden((n) => n + 1)
+    } catch (e) {
+      setMeldung({ ok: false, text: text(e) })
+    }
+  }
+
+  return (
+    <div className="tw-listpage">
+      <header className="tw-objhead">
+        <div className="tw-objhead-main">
+          <h1 className="tw-objhead-title">Schnittwerte</h1>
+          <p className="tw-objhead-sub">
+            Schnittwerte pflegen <span className="tw-mono">KA11</span> · Grundlage der Detailkalkulation; {liste ? `${firma} von ${liste.length} Zeilen mit eigenen Werten` : 'wird geladen …'}
+          </p>
+        </div>
+        <div className="tw-objhead-actions">
+          <button type="button" className="tw-btn" onClick={() => void richtwerte()}>Fehlende Richtwerte ergänzen</button>
+        </div>
+      </header>
+
+      <div className="tw-listbody">
+        {fehler ? <MessageStrip tone="negative" title="Schnittwerte nicht geladen.">{fehler}</MessageStrip> : null}
+        <MessageStrip tone="information" title="Richtwerte sind Startwerte.">
+          Sie sind aus allgemeinen Basiswerten je Werkstoffgruppe abgeleitet und firmenspezifisch anzupassen: eigene Maschinen, Spannung und Werkzeuge bestimmen die erreichbaren Werte. Geänderte Zeilen sind als „Firma“ gekennzeichnet.
+        </MessageStrip>
+        {meldung ? <MessageStrip tone={meldung.ok ? 'positive' : 'negative'} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
+
+        <div className="tw-filterbar" role="search">
+          <div className="tw-field">
+            <label htmlFor="sw-gruppe" className="tw-label">Werkstoffgruppe</label>
+            <div className="tw-control">
+              <select id="sw-gruppe" className="tw-input tw-select" value={gruppe} onChange={(e) => setGruppe(e.target.value)}>
+                <option value="">alle</option>
+                {gruppen.map((g) => <option key={g} value={g}>{g}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="tw-field">
+            <label htmlFor="sw-ss" className="tw-label">Schneidstoff</label>
+            <div className="tw-control">
+              <select id="sw-ss" className="tw-input tw-select" value={schneidstoff} onChange={(e) => setSchneidstoff(e.target.value)}>
+                <option value="">alle</option>
+                <option value="HM">HM</option>
+                <option value="HSS">HSS</option>
+              </select>
+            </div>
+          </div>
+          <div className="tw-field">
+            <label htmlFor="sw-tech" className="tw-label">Technologie</label>
+            <div className="tw-control">
+              <select id="sw-tech" className="tw-input tw-select" value={technologie} onChange={(e) => setTechnologie(e.target.value)}>
+                <option value="">alle</option>
+                {technologien.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </div>
+          </div>
+          <p className="tw-caption tw-filterbar-count" aria-live="polite">{liste ? `${sichtbar.length} von ${liste.length} Zeilen` : ''}</p>
+        </div>
+
+        <section className="tw-card" aria-labelledby="sw-titel">
+          <h2 id="sw-titel" className="tw-visually-hidden">Schnittwerttabelle</h2>
+          <table className="tw-table tw-table-form" aria-labelledby="sw-titel">
+            <thead>
+              <tr>
+                <th scope="col">Gruppe</th>
+                <th scope="col">Schneidstoff</th>
+                <th scope="col">Bearbeitung</th>
+                {SPALTEN.map((s) => <th key={s.feld} scope="col" className="tw-end">{s.titel}</th>)}
+                <th scope="col">Herkunft</th>
+                <th scope="col"><span className="tw-visually-hidden">Aktion</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {sichtbar.map((z) => {
+                const b = bearbeiten?.id === z.id ? bearbeiten : null
+                const bez = `${z.werkstoffgruppe}/${z.schneidstoff} ${z.bearbeitungBezeichnung}`
+                return (
+                  <tr key={z.id}
+                    onKeyDown={(e) => {
+                      if (!b) return
+                      if (e.key === 'Enter') { e.preventDefault(); void sichere(z) }
+                      if (e.key === 'Escape') { e.preventDefault(); setBearbeiten(null) }
+                    }}>
+                    <td className="tw-mono">{z.werkstoffgruppe}</td>
+                    <td className="tw-mono">{z.schneidstoff}</td>
+                    <td>{z.bearbeitungBezeichnung}</td>
+                    {SPALTEN.map((s) => (
+                      <td key={s.feld} className="tw-end">
+                        {b ? (
+                          <input className="tw-input-cell tw-input-short tw-input-end" inputMode="decimal" aria-label={`${s.titel} ${bez}`} value={b.werte[s.feld]}
+                            onChange={(e) => setBearbeiten({ ...b, werte: { ...b.werte, [s.feld]: e.target.value } })} />
+                        ) : anzeige(z[s.feld], s.stellen === 0 ? 1 : s.stellen)}
+                      </td>
+                    ))}
+                    <td>
+                      {b ? (
+                        <input className="tw-input-cell" aria-label={`Hinweis ${bez}`} placeholder="Hinweis, z. B. Quelle" maxLength={200} value={b.hinweis} onChange={(e) => setBearbeiten({ ...b, hinweis: e.target.value })} />
+                      ) : (
+                        <span title={z.hinweis ?? undefined}>
+                          <StatusBadge tone={z.herkunft === 'Richtwert' ? 'warning' : 'positive'}>{z.herkunft}</StatusBadge>
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      {b ? (
+                        <>
+                          <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => void sichere(z)}>Sichern</button>{' '}
+                          <button type="button" className="tw-btn tw-btn-transparent" onClick={() => setBearbeiten(null)}>Abbrechen</button>
+                        </>
+                      ) : (
+                        <button type="button" className="tw-btn tw-btn-transparent" aria-label={`${bez} ändern`} onClick={() => starte(z)}>Ändern</button>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </section>
+      </div>
+    </div>
+  )
+}

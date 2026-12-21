@@ -152,6 +152,13 @@ Invoke-RestMethod -Method Post http://localhost:5080/api/system/demo/zuruecksetz
 | POST | `/api/kalkulation` | Body `Kalkulationsauftrag` → 201 mit fortlaufender `nummer` je Mandant; nicht rechenbar, unbekannter oder gesperrter Arbeitsplatz → 400 |
 | PUT | `/api/kalkulation/{id}` | Body `{ version, auftrag }` → 200; veraltete Version → 409 |
 | DELETE | `/api/kalkulation/{id}?version=n` | 204; `version` optional, veraltet → 409 |
+| GET | `/api/kalkulation/detail/stamm` | Detailkalkulation: Werkstoffgruppen (ISO P–H, Kunststoff KW/KT), Schneidstoffe, Bearbeitungen, Elementtypen mit Eingabeschema (`parameter`: Name, Einheit, Typ, Standard, Min/Max, Gruppe), Kopfvorgabe; ohne Datenbank |
+| POST | `/api/kalkulation/detail/berechnen` | Body `{ arbeitsplatz?, detail: { kopf, aufspannungen: [{ bezeichnung, werkstueckwechselS, ruestzeitMin, elemente: [{ typ, bezeichnung, werkzeug, werte }] }] } }` → `Detailergebnis` (te, tr, th, tn, je Element Rechenweg und Meldungen). Maschinendaten des Arbeitsplatzes und Schnittwerte des Mandanten nur mit Datenbank, sonst Richtwerte ohne Grenzen; formal ungültig → 400 |
+| GET/PUT | `/api/kalkulation/{id}/arbeitsgaenge/{nr}/detail` | Detail lesen (neu gerechnet, `abweichung`, wenn übernommene tr/te davon abweichen) bzw. speichern `{ version, detail, uebernehmen }`: übernehmen setzt tr/te und `zeitenUebersteuert = false`, nicht rechenbar → 400; veraltet → 409 |
+| GET | `/api/kalkulation/schnittwerte?werkstoffgruppe=&schneidstoff=` | Schnittwerttabelle des Mandanten mit `herkunft` je Zeile (Richtwert/Firma) |
+| PUT | `/api/kalkulation/schnittwerte/{id}` | `{ vcMMin, fMmU, apMm, fzMm, zaehne, aeProzent, hinweis, version }` → Herkunft „Firma“; 400/409 |
+| POST | `/api/kalkulation/schnittwerte/richtwerte` | fehlende Richtwert-Zeilen ergänzen `{ angelegt, vorhanden }`; eigene Werte bleiben |
+| GET/POST/DELETE | `/api/kalkulation/detail/vorlagen[/{id}]` | Bausteinbibliothek `{ name, elemente }`; doppelter Name 400 |
 
 Arbeitsgang mit Arbeitsplatz (`arbeitsplatz`, `satzUebersteuert`): Ein neuer Arbeitsgang (keine bisherige
 Zeile mit gleicher AG-Nummer und gleichem Arbeitsplatz) bekommt beim Sichern den Stammsatz (Maschine + Lohn),

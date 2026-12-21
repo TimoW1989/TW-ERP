@@ -1,6 +1,6 @@
 import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import type { Kalkulationsauftrag } from './api'
+import type { Detailauftrag, Detailergebnis, Kalkulationsauftrag } from './api'
 import {
   agHinweis,
   feldwert,
@@ -10,6 +10,8 @@ import {
   leeresKalkulationsFormular,
   naechsteAgNummer,
   parseStaffel,
+  setzeZeit,
+  uebernimmDetail,
   setzeSatz,
   stammAus,
   uebernimmStammsatz,
@@ -112,3 +114,22 @@ describe('Hilfen', () => {
   })
   it.each([['50 200 500', [50, 200, 500]], ['500;50, 50', [50, 500]], ['1.000 x 0 -5', [1000]], ['', []]])('Staffel „%s“', (t, n) => expect(parseStaffel(t)).toEqual(n))
 })
+
+describe('Detail am Arbeitsgang', () => {
+  const ergebnis = { trMin: 50, teMin: 2.53 } as Detailergebnis
+  const detail = { kopf: {}, aufspannungen: [] } as unknown as Detailauftrag
+
+  it('übernimmt tr/te aus dem Detail und gibt es mit dem Auftrag weiter', () => {
+    const z = uebernimmDetail(leereAgZeile(), detail, ergebnis)
+    expect(z).toMatchObject({ tr: '50', te: '2,53', zeitenUebersteuert: false, detail })
+    const f = { ...leeresKalkulationsFormular(), bezeichnung: 'Welle', losgroesse: '50', arbeitsgaenge: [{ ...z, bezeichnung: 'Drehen', satz: '88' }] }
+    expect(formularZuAuftrag(f).auftrag?.arbeitsgaenge[0]).toMatchObject({ detail, zeitenUebersteuert: false, stueckzeitMin: 2.53 })
+  })
+
+  it('markiert von Hand geänderte Zeiten mit Detail als übersteuert, ohne Detail nicht', () => {
+    const mit = setzeZeit(uebernimmDetail(leereAgZeile(), detail, ergebnis), 'te', '3')
+    expect(mit).toMatchObject({ te: '3', zeitenUebersteuert: true })
+    expect(setzeZeit(leereAgZeile(), 'tr', '10').zeitenUebersteuert).toBe(false)
+  })
+})
+

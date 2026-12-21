@@ -4,7 +4,8 @@
 //   #/arbeitsplatz-anlegen[/3201] → neuer Arbeitsplatz [mit 3201 als Vorlage], #/arbeitsplatz-aendern → Einstieg CR02 (Nummer eingeben),
 //   #/betriebskalender → Feiertage und Betriebsurlaub (SCAL), #/schichtmodelle → Gruppen und Schichtmodelle (OP4A),
 //   #/kalkulationen → Kalkulationsliste (KA03), #/kalkulationen/12 → Kalkulation 12 bearbeiten (KA02),
-//   #/kalkulation/vorlage/12 → neue Kalkulation mit 12 als Vorlage, #/kalkulation/beispiel → mit dem Beispielteil.
+//   #/kalkulation/vorlage/12 → neue Kalkulation mit 12 als Vorlage, #/kalkulation/beispiel → mit dem Beispielteil,
+//   #/schnittwerte → Schnittwerte der Detailkalkulation (KA11).
 // Direktaufruf per Link: #/t/KA03, #/t/KA02/12 oder ?t=KA03 bzw. ?t=KA02%2012 (wie im Transaktionscode-Feld).
 
 export type Route =
@@ -18,6 +19,7 @@ export type Route =
   | { page: 'arbeitsplatz-einstieg' }
   | { page: 'betriebskalender' }
   | { page: 'schichtmodelle' }
+  | { page: 'schnittwerte' }
 
 const FEST: Record<string, Route> = {
   '': { page: 'launchpad' },
@@ -29,6 +31,7 @@ const FEST: Record<string, Route> = {
   '/arbeitsplatz-aendern': { page: 'arbeitsplatz-einstieg' },
   '/betriebskalender': { page: 'betriebskalender' },
   '/schichtmodelle': { page: 'schichtmodelle' },
+  '/schnittwerte': { page: 'schnittwerte' },
 }
 
 /** Transaktionscodes → Route (Groß-/Kleinschreibung egal). CR02 mit Nummer: „/nCR02 3101“. */
@@ -36,6 +39,7 @@ export const TCODES: Readonly<Record<string, Route>> = {
   KA01: { page: 'kalkulation' },
   KA02: { page: 'kalkulationen' },
   KA03: { page: 'kalkulationen' },
+  KA11: { page: 'schnittwerte' },
   CR01: { page: 'arbeitsplaetze' },
   CR02: { page: 'arbeitsplatz-einstieg' },
   SCAL: { page: 'betriebskalender' },
@@ -71,6 +75,7 @@ export function hrefFor(route: Route): string {
     case 'arbeitsplatz-einstieg': return '#/arbeitsplatz-aendern'
     case 'betriebskalender': return '#/betriebskalender'
     case 'schichtmodelle': return '#/schichtmodelle'
+    case 'schnittwerte': return '#/schnittwerte'
   }
 }
 

@@ -97,3 +97,11 @@ describe('Kalkulation: Routen, Transaktionscodes und Links', () => {
     expect(startRoute('', '#/kalkulationen')).toEqual({ route: { page: 'kalkulationen' }, umschreiben: false })
   })
 })
+
+describe('Schnittwerte (KA11)', () => {
+  it('öffnet die Pflege über Hash und Transaktionscode', () => {
+    expect(parseHash('#/schnittwerte')).toEqual({ page: 'schnittwerte' })
+    expect(routeForTcode('/nka11')).toEqual({ page: 'schnittwerte' })
+    expect(hrefFor({ page: 'schnittwerte' })).toBe('#/schnittwerte')
+  })
+})

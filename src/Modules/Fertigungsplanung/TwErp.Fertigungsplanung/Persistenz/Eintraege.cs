@@ -78,6 +78,15 @@ internal sealed class ArbeitsplatzEintrag : IMandantEigen, IVersioniert
 
     public bool Gesperrt { get; set; }
 
+    /// <summary>Maschinenparameter für die Detailkalkulation: Höchstdrehzahl in 1/min.</summary>
+    public int? DrehzahlMax { get; set; }
+
+    /// <summary>Antriebsleistung in kW.</summary>
+    public decimal? AntriebsleistungKw { get; set; }
+
+    /// <summary>Span-zu-Span-Zeit je Werkzeugwechsel in s.</summary>
+    public decimal? WerkzeugwechselS { get; set; }
+
     public DateTimeOffset ErstelltAm { get; set; }
 
     public DateTimeOffset GeaendertAm { get; set; }

@@ -72,3 +72,19 @@ Einmalig nach `npm ci`: `npx playwright install chromium`.
 | 409 verständlich mit „Neu laden“, Löschen mit Bestätigung | `e2e/kalkulationen.spec.ts` „Konflikt und Löschen“ |
 | `/nKA02 n`, Links `#/t/KA03`, `?t=KA03` | `e2e/kalkulationen.spec.ts`, `router.test.ts` |
 | Barrierefreiheit Hell/Dunkel, Aussehen | `e2e/a11y.spec.ts` (KA01 leer, KA03, KA02), `e2e/visual/kalkulationen.visual.ts` |
+
+## Akzeptanzkriterien Detailkalkulation Etappe 1 (Drehen, Bohren/Gewinde, Planzeit) und ihre Tests
+
+| Kriterium | Test |
+|---|---|
+| Je Elementtyp ein von Hand gerechneter Referenzfall (Rechenweg im Kommentar) | `DetailkalkulationTests` (14 Typen) |
+| Plandrehen/Abstechen mit n max abschnittsweise (Grenz-Ø), Ø30 → 0,0151 statt 0,0125 min | `DetailkalkulationTests.Plandrehen_Ø30_bis_Mitte_mit_n_max_4000_nicht_zu_kurz` |
+| Werkstückwechsel je Aufspannung Pflicht (leer Fehler, 0 Warnung), Umspannen und Rüstanteil je Aufspannung | `DetailkalkulationTests`, `e2e/detailkalkulation.spec.ts` |
+| th wächst mit L, fällt mit f; n nie über n max; te wächst mit zv | `DetailkalkulationEigenschaftsTests` (FsCheck) |
+| Demo-Welle: tr 50, te 2,53 min auf 2101, Detail gespeichert und ohne Abweichung | `DetailkalkulationTests`, `DetailkalkulationDatenbankTests`, `DetailHostTests` |
+| Richtwerte 8 Gruppen × 13 Bearbeitungen × HM/HSS, gekennzeichnet; eigene Zeile = „Firma“ und wirkt | `DetailkalkulationTests`, `DetailkalkulationDatenbankTests`, `e2e/detailkalkulation.spec.ts` (KA11) |
+| Detail speichern/übernehmen/übersteuern, 409, 400 bei nicht rechenbar; Bausteine | `DetailkalkulationDatenbankTests` |
+| Maschinendaten am Arbeitsplatz: Regeln, Vertrag, CR02 | `StammdatenRegelnTests`, `DetailkalkulationDatenbankTests`, `arbeitsplatzFormular.test.ts` |
+| Elementtypen sind Plug-ins im Katalog und persistenzfrei | `ModulgrenzenTests` |
+| Dialog: öffnen (Knopf, F6), Element hinzufügen (Einfg), live te, Übernehmen (Strg+Enter), sichern, wieder öffnen; Esc ohne Änderung | `e2e/detailkalkulation.spec.ts`, `detailFormular.test.ts`, `kalkulationFormular.test.ts` |
+| Barrierefreiheit und Aussehen Hell/Dunkel | `e2e/a11y.spec.ts` (Detailkalkulation Welle, Schnittwerte), `e2e/visual/kalkulationen.visual.ts` (Detailkalkulation) |

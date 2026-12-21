@@ -1,0 +1,184 @@
+namespace TwErp.Kalkulation.Domain.Detail;
+
+/// <summary>Werkstoffgruppe nach ISO 513 mit Richtwert der spezifischen Schnittkraft kc (für die Leistungsprüfung).</summary>
+public sealed record Werkstoffgruppe(string Kennung, string Bezeichnung, decimal KcNmm2, string Beispiele);
+
+/// <summary>Bearbeitung als Schlüssel der Schnittwerttabelle; <paramref name="Technologie"/> gruppiert die Pflegeseite.</summary>
+public sealed record Bearbeitung(string Kennung, string Bezeichnung, string Technologie);
+
+/// <summary>
+/// Eine Zeile der Schnittwerttabelle. Drehen/Bohren nutzen f (je Umdrehung, beim Bohren bezogen auf Ø 10 mm),
+/// Fräsen fz, z und ae; nicht benötigte Spalten bleiben leer.
+/// </summary>
+/// <param name="VcMMin">Schnittgeschwindigkeit vc in m/min.</param>
+/// <param name="FMmU">Vorschub f in mm/U (Bohren, Senken, Reiben: bei Ø 10 mm, skaliert mit √(d/10)).</param>
+/// <param name="ApMm">Schnitttiefe ap in mm (Gewindedrehen: Zustellung je Schnitt).</param>
+/// <param name="FzMm">Vorschub je Zahn fz in mm (Fräsen).</param>
+/// <param name="Zaehne">Zähnezahl z des Standardwerkzeugs (Fräsen).</param>
+/// <param name="AeProzent">Arbeitseingriff ae in % des Werkzeug-Ø (Fräsen).</param>
+/// <param name="Herkunft">"Richtwert" (allgemeiner Startwert) oder "Firma" (eigener Wert).</param>
+public sealed record Schnittwert(
+    string Werkstoffgruppe,
+    string Bearbeitung,
+    string Schneidstoff,
+    decimal VcMMin,
+    decimal? FMmU,
+    decimal? ApMm,
+    decimal? FzMm = null,
+    int? Zaehne = null,
+    decimal? AeProzent = null,
+    string Herkunft = Schnittwerte.HerkunftRichtwert,
+    string? Hinweis = null);
+
+/// <summary>Liefert Schnittwerte zu Werkstoffgruppe, Bearbeitung und Schneidstoff.</summary>
+public interface ISchnittwertquelle
+{
+    Schnittwert? Finde(string werkstoffgruppe, string bearbeitung, string schneidstoff);
+}
+
+/// <summary>Tabelle aus Zeilen; eigene Zeilen (Mandant) überdecken die Richtwerte.</summary>
+public sealed class Schnittwerttabelle : ISchnittwertquelle
+{
+    private readonly Dictionary<(string, string, string), Schnittwert> _zeilen;
+
+    public Schnittwerttabelle(IEnumerable<Schnittwert> zeilen, ISchnittwertquelle? rueckfall = null)
+    {
+        ArgumentNullException.ThrowIfNull(zeilen);
+        _zeilen = zeilen.ToDictionary(z => Schluessel(z.Werkstoffgruppe, z.Bearbeitung, z.Schneidstoff));
+        Rueckfall = rueckfall;
+    }
+
+    private ISchnittwertquelle? Rueckfall { get; }
+
+    public Schnittwert? Finde(string werkstoffgruppe, string bearbeitung, string schneidstoff) =>
+        _zeilen.TryGetValue(Schluessel(werkstoffgruppe, bearbeitung, schneidstoff), out var z) ? z : Rueckfall?.Finde(werkstoffgruppe, bearbeitung, schneidstoff);
+
+    private static (string, string, string) Schluessel(string wg, string b, string s) =>
+        (wg.ToUpperInvariant(), b.ToLowerInvariant(), s.ToUpperInvariant());
+}
+
+/// <summary>
+/// Stammlisten und allgemeine Richtwerte der Zerspanung. Die Richtwerte sind Startwerte aus üblichen
+/// Herstellerempfehlungen (Hartmetall beschichtet bzw. HSS/HSS-E) und werden firmenspezifisch angepasst.
+/// </summary>
+public static class Schnittwerte
+{
+    public const string HerkunftRichtwert = "Richtwert";
+    public const string HerkunftFirma = "Firma";
+    public const string RichtwertHinweis = "Richtwert, firmenspezifisch anpassen";
+
+    public static IReadOnlyList<Werkstoffgruppe> Werkstoffgruppen { get; } =
+    [
+        new("P", "Stahl", 2100m, "S235, C45, 42CrMo4"),
+        new("M", "Rostfreier Stahl", 2500m, "1.4301, 1.4571"),
+        new("K", "Gusseisen", 1200m, "EN-GJL-250, EN-GJS-400"),
+        new("N", "NE-Metalle", 800m, "AlMgSi1, CuZn39Pb3"),
+        new("S", "Warmfeste Legierungen, Titan", 2900m, "Inconel 718, Ti6Al4V"),
+        new("H", "Gehärteter Stahl", 3800m, "gehärtet 45–65 HRC"),
+        // Kunststoffe (keine ISO-513-Gruppe): vorsichtige Richtwerte – Wärme und Spanbildung begrenzen, nicht die Leistung.
+        new("KW", "Kunststoff weich (thermoplastisch)", 150m, "PE, PE-HD, PP"),
+        new("KT", "Kunststoff technisch", 300m, "PA, POM, PET"),
+    ];
+
+    public static IReadOnlyList<string> Schneidstoffe { get; } = ["HM", "HSS"];
+
+    public static IReadOnlyList<Bearbeitung> Bearbeitungen { get; } =
+    [
+        new("schruppen", "Drehen Schruppen", "Drehen"),
+        new("schlichten", "Drehen Schlichten", "Drehen"),
+        new("einstechen", "Einstechen", "Drehen"),
+        new("abstechen", "Abstechen", "Drehen"),
+        new("gewindedrehen", "Gewindedrehen", "Drehen"),
+        new("bohren", "Bohren", "Bohren/Gewinde"),
+        new("senken", "Senken", "Bohren/Gewinde"),
+        new("reiben", "Reiben", "Bohren/Gewinde"),
+        new("gewindebohren", "Gewindebohren", "Bohren/Gewinde"),
+        new("gewindeformen", "Gewindeformen", "Bohren/Gewinde"),
+        new("planfraesen", "Planfräsen", "Fräsen"),
+        new("umfangsfraesen", "Umfangs-/Konturfräsen", "Fräsen"),
+        new("nutfraesen", "Nutfräsen", "Fräsen"),
+    ];
+
+    public static Werkstoffgruppe? Gruppe(string kennung) =>
+        Werkstoffgruppen.FirstOrDefault(g => string.Equals(g.Kennung, kennung, StringComparison.OrdinalIgnoreCase));
+
+    public static Bearbeitung? FindeBearbeitung(string kennung) =>
+        Bearbeitungen.FirstOrDefault(b => string.Equals(b.Kennung, kennung, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Basis für P (Stahl): vc HM, vc HSS, f bzw. fz HM, HSS, ap HM, HSS, z HM, HSS, ae %.</summary>
+    private static readonly Dictionary<string, (decimal VcHm, decimal VcHss, decimal? FHm, decimal? FHss, decimal? ApHm, decimal? ApHss, int? ZHm, int? ZHss, decimal? Ae)> Basis = new()
+    {
+        ["schruppen"] = (200m, 40m, 0.30m, 0.25m, 2.5m, 1.5m, null, null, null),
+        ["schlichten"] = (260m, 50m, 0.12m, 0.10m, 0.5m, 0.3m, null, null, null),
+        ["einstechen"] = (120m, 30m, 0.08m, 0.05m, null, null, null, null, null),
+        ["abstechen"] = (110m, 25m, 0.06m, 0.04m, null, null, null, null, null),
+        ["gewindedrehen"] = (120m, 25m, null, null, 0.12m, 0.08m, null, null, null),
+        ["bohren"] = (80m, 25m, 0.20m, 0.15m, null, null, null, null, null),
+        ["senken"] = (60m, 18m, 0.10m, 0.08m, null, null, null, null, null),
+        ["reiben"] = (15m, 8m, 0.20m, 0.15m, null, null, null, null, null),
+        ["gewindebohren"] = (25m, 12m, null, null, null, null, null, null, null),
+        ["gewindeformen"] = (40m, 20m, null, null, null, null, null, null, null),
+        ["planfraesen"] = (220m, 35m, 0.15m, 0.10m, 2.0m, 1.5m, 5, 10, 75m),
+        ["umfangsfraesen"] = (160m, 30m, 0.06m, 0.04m, 8.0m, 5.0m, 4, 3, 30m),
+        ["nutfraesen"] = (140m, 25m, 0.04m, 0.03m, 4.0m, 2.0m, 3, 2, 100m),
+    };
+
+    /// <summary>Faktoren je Werkstoffgruppe auf vc, f/fz und ap (P = 1).</summary>
+    private static readonly Dictionary<string, (decimal Vc, decimal F, decimal Ap)> Faktor = new()
+    {
+        ["P"] = (1.0m, 1.0m, 1.0m),
+        ["M"] = (0.7m, 0.9m, 0.8m),
+        ["K"] = (1.0m, 1.1m, 1.0m),
+        ["N"] = (3.0m, 1.2m, 1.5m),
+        ["S"] = (0.25m, 0.7m, 0.5m),
+        ["H"] = (0.4m, 0.5m, 0.2m),
+        ["KW"] = (1.5m, 0.8m, 1.2m),
+        ["KT"] = (1.25m, 0.8m, 1.2m),
+    };
+
+    private static readonly Lazy<IReadOnlyList<Schnittwert>> RichtwertListe = new(ErzeugeRichtwerte);
+
+    /// <summary>Alle Richtwerte: 6 Werkstoffgruppen × 13 Bearbeitungen × 2 Schneidstoffe.</summary>
+    public static IReadOnlyList<Schnittwert> Richtwerte => RichtwertListe.Value;
+
+    /// <summary>Richtwerte als Quelle (Rückfall, wenn der Mandant keine eigene Zeile hat).</summary>
+    public static ISchnittwertquelle Richtwertquelle { get; } = new Schnittwerttabelle(RichtwertListe.Value);
+
+    private static List<Schnittwert> ErzeugeRichtwerte()
+    {
+        var liste = new List<Schnittwert>();
+        foreach (var g in Werkstoffgruppen)
+        {
+            var k = Faktor[g.Kennung];
+            foreach (var b in Bearbeitungen)
+            {
+                var w = Basis[b.Kennung];
+                foreach (var s in Schneidstoffe)
+                {
+                    var hm = s == "HM";
+                    var vc = Vc((hm ? w.VcHm : w.VcHss) * k.Vc);
+                    var f = Mal(hm ? w.FHm : w.FHss, k.F, 3);
+                    var ap = Mal(hm ? w.ApHm : w.ApHss, k.Ap, 2);
+                    var fraesen = b.Technologie == "Fräsen";
+                    liste.Add(new Schnittwert(
+                        g.Kennung, b.Kennung, s, vc,
+                        FMmU: fraesen ? null : f,
+                        ApMm: ap,
+                        FzMm: fraesen ? f : null,
+                        Zaehne: hm ? w.ZHm : w.ZHss,
+                        AeProzent: w.Ae,
+                        Herkunft: HerkunftRichtwert,
+                        Hinweis: RichtwertHinweis));
+                }
+            }
+        }
+        return liste;
+    }
+
+    /// <summary>vc ab 20 m/min auf 5 gerundet, darunter auf ganze m/min (mindestens 1).</summary>
+    private static decimal Vc(decimal vc) =>
+        vc >= 20m ? Math.Round(vc / 5m, MidpointRounding.AwayFromZero) * 5m : Math.Max(1m, Math.Round(vc, MidpointRounding.AwayFromZero));
+
+    private static decimal? Mal(decimal? wert, decimal faktor, int stellen) =>
+        wert is { } w ? Math.Round(w * faktor, stellen, MidpointRounding.AwayFromZero) : null;
+}

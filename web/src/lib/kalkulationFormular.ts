@@ -1,6 +1,6 @@
 // Formularzustand der Kalkulation (KA01/KA02): Texte wie eingegeben, Umwandlung in den Kalkulationsauftrag,
 // Arbeitsplatzwahl mit Stammsatz, Übersteuern und Abweichung vom Stamm.
-import type { ArbeitsgangAbgleich, ArbeitsplatzAuswahl, Kalkulationsauftrag } from './api'
+import type { ArbeitsgangAbgleich, ArbeitsplatzAuswahl, Detailauftrag, Detailergebnis, Kalkulationsauftrag } from './api'
 import { formatNumber, parseNumber } from './format'
 
 export interface AgZeile {
@@ -12,6 +12,9 @@ export interface AgZeile {
   te: string
   satz: string
   uebersteuert: boolean
+  /** Detailkalkulation; tr/te kommen daraus, bis sie von Hand geändert werden (zeitenUebersteuert). */
+  detail: Detailauftrag | null
+  zeitenUebersteuert: boolean
 }
 export interface FlZeile { key: number; bezeichnung: string; preis: string }
 export interface ZuschlagsFormular { mgk: string; fl: string; vwgk: string; vtgk: string; gewinn: string; skonto: string }
@@ -39,7 +42,7 @@ export const feldwert = (n: number) => zahl(n, 4).replace(/,?0+$/, '')
 export const STANDARD_ZUSCHLAEGE: ZuschlagsFormular = { mgk: '8', fl: '10', vwgk: '9', vtgk: '6', gewinn: '12', skonto: '2' }
 
 export function leereAgZeile(nummer = '0010'): AgZeile {
-  return { key: key(), nummer, arbeitsplatz: '', bezeichnung: '', tr: '0', te: '', satz: '', uebersteuert: false }
+  return { key: key(), nummer, arbeitsplatz: '', bezeichnung: '', tr: '0', te: '', satz: '', uebersteuert: false, detail: null, zeitenUebersteuert: false }
 }
 
 export function leereFlZeile(): FlZeile {
@@ -73,6 +76,8 @@ export function formularAusAuftrag(a: Kalkulationsauftrag): KalkulationsFormular
       te: feldwert(g.stueckzeitMin),
       satz: feldwert(g.stundensatzEuro),
       uebersteuert: g.satzUebersteuert ?? false,
+      detail: g.detail ?? null,
+      zeitenUebersteuert: g.detail ? (g.zeitenUebersteuert ?? false) : false,
     })),
     fremdleistungen: a.fremdleistungen.map((f) => ({ key: key(), bezeichnung: f.bezeichnung, preis: feldwert(f.preisJeStueck) })),
     zuschlaege: {
@@ -141,6 +146,16 @@ export function uebernimmStammsatz(zeile: AgZeile, stamm: Stamm): AgZeile {
   return s ? { ...zeile, satz: feldwert(s.satz), uebersteuert: false } : zeile
 }
 
+/** tr oder te von Hand: mit Detail gilt die Zeit danach als übersteuert. */
+export function setzeZeit(zeile: AgZeile, feld: 'tr' | 'te', text: string): AgZeile {
+  return { ...zeile, [feld]: text, zeitenUebersteuert: zeile.detail !== null || zeile.zeitenUebersteuert }
+}
+
+/** Detail übernehmen: tr/te aus dem Ergebnis, nicht mehr übersteuert. */
+export function uebernimmDetail(zeile: AgZeile, detail: Detailauftrag, ergebnis: Detailergebnis): AgZeile {
+  return { ...zeile, detail, tr: feldwert(ergebnis.trMin), te: feldwert(ergebnis.teMin), zeitenUebersteuert: false }
+}
+
 export type Feldfehler = Record<string, string>
 
 /** Formular → Kalkulationsauftrag. Fehlerschlüssel: Feldname bzw. „ag-<key>-<feld>“ / „fl-<key>-<feld>“. */
@@ -174,6 +189,7 @@ export function formularZuAuftrag(f: KalkulationsFormular): { auftrag: Kalkulati
       stundensatzEuro: num(`ag-${z.key}-satz`, z.satz, `Arbeitsgang ${z.nummer}: Satz`),
       arbeitsplatz: z.arbeitsplatz.trim() || null,
       satzUebersteuert: z.arbeitsplatz.trim() ? z.uebersteuert : false,
+      ...(z.detail ? { detail: z.detail, zeitenUebersteuert: z.zeitenUebersteuert } : {}),
     }
   })
   const fremdleistungen = f.fremdleistungen.map((z) => {

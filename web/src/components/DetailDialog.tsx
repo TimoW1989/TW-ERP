@@ -1,0 +1,534 @@
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import {
+  ApiError,
+  berechneDetail,
+  createBaustein,
+  getBausteine,
+  type Bausteinvorlage,
+  type Detailauftrag,
+  type Detailergebnis,
+  type DetailMeldung,
+  type DetailStamm,
+  type Elementtypinfo,
+  type Parameterdefinition,
+} from '../lib/api'
+import {
+  detailFormularAus,
+  detailFormularZu,
+  elementAusEingabe,
+  elementeFuerBaustein,
+  fuegeEin,
+  kopiereElement,
+  neueAufspannung,
+  neuesElement,
+  verschiebe,
+  type AufspannungZeile,
+  type DetailFormular,
+  type ElementZeile,
+} from '../lib/detailFormular'
+import { formatNumber } from '../lib/format'
+import { Elementskizze } from './Elementskizze'
+import { Field, fieldAria } from './Field'
+import { Figure } from './Figure'
+import { MessageStrip } from './MessageStrip'
+
+const DEBOUNCE_MS = 250
+const min3 = (n: number) => formatNumber(n, 3)
+const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+/** Auswahl in der Liste: eine Aufspannung (Kopfzeile) oder ein Element darin. */
+type Auswahl = { a: number; e: number | null }
+
+/**
+ * Detailkalkulation eines Arbeitsgangs (KA02, F6): links Aufspannungen und Elemente, in der Mitte die Maske des gewählten
+ * Elements mit Skizze, rechts te/tr und Rechenweg, live gerechnet. Übernehmen (Strg+Enter) setzt tr/te im Arbeitsgang.
+ * Tastatur: Einfg neues Element, Strg+D kopieren, Strg+↑/↓ verschieben, Entf entfernen (in der Liste), Esc abbrechen.
+ */
+export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, onAbbrechen }: {
+  ag: string
+  arbeitsplatz: string | null
+  detail: Detailauftrag | null
+  stamm: DetailStamm
+  onUebernehmen: (detail: Detailauftrag, ergebnis: Detailergebnis) => void
+  onAbbrechen: () => void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const neuWahl = useRef<HTMLSelectElement>(null)
+  const liste = useRef<HTMLOListElement>(null)
+  const [form, setForm] = useState<DetailFormular>(() => detailFormularAus(detail, stamm.kopfvorgabe))
+  const [auswahl, setAuswahl] = useState<Auswahl>(() => {
+    const erste = form.aufspannungen[0]
+    return { a: erste?.key ?? 0, e: erste?.elemente[0]?.key ?? null }
+  })
+  const [fokusFeld, setFokusFeld] = useState<string | null>(null)
+  /** Letzte Antwort des Servers und für welche Eingabe sie gilt (ältere Eingabe = rechnet noch). */
+  const [stand, setStand] = useState<{ fuer: Detailauftrag; ergebnis: Detailergebnis | null; fehler: string | null } | null>(null)
+  const [bausteine, setBausteine] = useState<Bausteinvorlage[] | null>(null)
+  const [bausteinName, setBausteinName] = useState('')
+  const [markiert, setMarkiert] = useState<ReadonlySet<number>>(new Set())
+  const [bausteinMeldung, setBausteinMeldung] = useState<{ ok: boolean; text: string } | null>(null)
+
+  const typen = stamm.elementtypen
+  const typInfo = (typ: string) => typen.find((t) => t.typ === typ)
+  const live = useMemo(() => detailFormularZu(form, typen), [form, typen])
+
+  useEffect(() => {
+    const d = dialog.current
+    if (d && !d.open) d.showModal()
+  }, [])
+
+  useEffect(() => {
+    const ctrl = new AbortController()
+    getBausteine(ctrl.signal).then(setBausteine, () => setBausteine(null))
+    return () => ctrl.abort()
+  }, [])
+
+  useEffect(() => {
+    if (!live.detail) return
+    const fuer = live.detail
+    const ctrl = new AbortController()
+    const t = window.setTimeout(() => {
+      berechneDetail(fuer, arbeitsplatz, ctrl.signal).then(
+        (r) => setStand({ fuer, ergebnis: r, fehler: null }),
+        (e: unknown) => { if (!(e instanceof DOMException)) setStand({ fuer, ergebnis: null, fehler: text(e) }) },
+      )
+    }, DEBOUNCE_MS)
+    return () => { window.clearTimeout(t); ctrl.abort() }
+  }, [live.detail, arbeitsplatz])
+
+  const aufspannung = form.aufspannungen.find((a) => a.key === auswahl.a) ?? form.aufspannungen[0]
+  const element = aufspannung?.elemente.find((e) => e.key === auswahl.e) ?? null
+  const rechnet = live.detail !== null && stand?.fuer !== live.detail
+  const rechenfehler = stand?.fehler ?? null
+  const aktuell = live.detail && !rechenfehler ? (stand?.ergebnis ?? null) : null
+  const kannUebernehmen = !!aktuell?.rechenbar && !rechnet && !!live.detail
+
+  const aendereAufspannung = (key: number, f: (a: AufspannungZeile) => AufspannungZeile) =>
+    setForm((x) => ({ ...x, aufspannungen: x.aufspannungen.map((a) => (a.key === key ? f(a) : a)) }))
+  const aendereElement = (key: number, f: (e: ElementZeile) => ElementZeile) =>
+    aufspannung && aendereAufspannung(aufspannung.key, (a) => ({ ...a, elemente: a.elemente.map((e) => (e.key === key ? f(e) : e)) }))
+
+  const fuegeElementeEin = (neue: ElementZeile[]) => {
+    if (!aufspannung || neue.length === 0) return
+    aendereAufspannung(aufspannung.key, (a) => ({ ...a, elemente: fuegeEin(a.elemente, auswahl.e, neue) }))
+    setAuswahl({ a: aufspannung.key, e: neue[0]?.key ?? null })
+  }
+  const neueAufspannungAnlegen = () => {
+    const neu = neueAufspannung(form.aufspannungen.length + 1)
+    setForm((x) => ({ ...x, aufspannungen: [...x.aufspannungen, neu] }))
+    setAuswahl({ a: neu.key, e: null })
+  }
+  const entferneAuswahl = () => {
+    if (!aufspannung) return
+    if (element) {
+      const i = aufspannung.elemente.findIndex((e) => e.key === element.key)
+      const rest = aufspannung.elemente.filter((e) => e.key !== element.key)
+      aendereAufspannung(aufspannung.key, (a) => ({ ...a, elemente: rest }))
+      setAuswahl({ a: aufspannung.key, e: rest[Math.min(i, rest.length - 1)]?.key ?? null })
+    } else if (form.aufspannungen.length > 1 && aufspannung.elemente.length === 0) {
+      const rest = form.aufspannungen.filter((a) => a.key !== aufspannung.key)
+      setForm((x) => ({ ...x, aufspannungen: rest }))
+      setAuswahl({ a: rest[0]?.key ?? 0, e: null })
+    }
+  }
+  const verschiebeAuswahl = (richtung: -1 | 1) => {
+    if (!aufspannung || !element) return
+    const i = aufspannung.elemente.findIndex((e) => e.key === element.key)
+    aendereAufspannung(aufspannung.key, (a) => ({ ...a, elemente: verschiebe(a.elemente, i, richtung) }))
+  }
+  const kopiereAuswahl = () => element && fuegeElementeEin([kopiereElement(element)])
+
+  /** Flache Reihenfolge für ↑/↓ in der Liste: Aufspannung, ihre Elemente, nächste Aufspannung … */
+  const flach: Auswahl[] = form.aufspannungen.flatMap((a) => [{ a: a.key, e: null }, ...a.elemente.map((e) => ({ a: a.key, e: e.key }))])
+  const wechsleAuswahl = (richtung: -1 | 1) => {
+    const i = flach.findIndex((x) => x.a === auswahl.a && x.e === auswahl.e)
+    const ziel = flach[Math.max(0, Math.min(flach.length - 1, i + richtung))]
+    if (ziel) {
+      setAuswahl(ziel)
+      requestAnimationFrame(() => liste.current?.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus())
+    }
+  }
+
+  const uebernehmen = () => {
+    if (kannUebernehmen && live.detail && aktuell) onUebernehmen(live.detail, aktuell)
+  }
+
+  const onTaste = (e: ReactKeyboardEvent) => {
+    const strg = e.ctrlKey || e.metaKey
+    if (strg && e.key === 'Enter') { e.preventDefault(); uebernehmen(); return }
+    if (e.key === 'Insert') { e.preventDefault(); neuWahl.current?.focus(); return }
+    if (strg && (e.key === 'd' || e.key === 'D')) { e.preventDefault(); kopiereAuswahl(); return }
+    if (strg && e.key === 'ArrowUp') { e.preventDefault(); verschiebeAuswahl(-1); return }
+    if (strg && e.key === 'ArrowDown') { e.preventDefault(); verschiebeAuswahl(1) }
+  }
+  const onListenTaste = (e: ReactKeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey) return
+    if (e.key === 'ArrowDown') { e.preventDefault(); wechsleAuswahl(1) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); wechsleAuswahl(-1) }
+    else if (e.key === 'Delete') { e.preventDefault(); entferneAuswahl() }
+  }
+
+  const bausteinSichern = async () => {
+    const quelle = aufspannung?.elemente.filter((e) => markiert.has(e.key)) ?? []
+    const elemente = elementeFuerBaustein(quelle, typen)
+    if (!bausteinName.trim() || !elemente || elemente.length === 0) {
+      setBausteinMeldung({ ok: false, text: 'Name eingeben und mindestens ein Element markieren.' })
+      return
+    }
+    try {
+      const b = await createBaustein(bausteinName.trim(), elemente)
+      setBausteine((x) => [...(x ?? []), b].sort((p, q) => p.name.localeCompare(q.name, 'de')))
+      setBausteinMeldung({ ok: true, text: `Baustein „${b.name}“ gesichert.` })
+      setBausteinName('')
+      setMarkiert(new Set())
+    } catch (e) {
+      setBausteinMeldung({ ok: false, text: e instanceof ApiError ? (Object.values(e.fields)[0] ?? e.message) : text(e) })
+    }
+  }
+
+  const ergebnisVon = (key: number) => {
+    let pos = 0
+    for (const a of form.aufspannungen) for (const e of a.elemente) { pos++; if (e.key === key) return aktuell?.elemente.find((r) => r.position === pos) }
+    return undefined
+  }
+  const positionVon = (key: number) => {
+    let pos = 0
+    for (const a of form.aufspannungen) for (const e of a.elemente) { pos++; if (e.key === key) return pos }
+    return 0
+  }
+  const meldungenAufspannung = (nr: number) => aktuell?.meldungen.filter((m) => m.aufspannung === nr) ?? []
+  const kopfMeldungen = aktuell?.meldungen.filter((m) => m.position === null && m.aufspannung === null) ?? []
+  const elementErgebnis = element ? ergebnisVon(element.key) : undefined
+  const k = form.kopf
+  const setzeKopf = (feld: keyof DetailFormular['kopf']) => (e: { target: { value: string } }) => setForm((x) => ({ ...x, kopf: { ...x.kopf, [feld]: e.target.value } }))
+  const nummerAufspannung = aufspannung ? form.aufspannungen.indexOf(aufspannung) + 1 : 1
+  const gruppen = [...new Set(typen.map((t) => t.technologie))]
+
+  return (
+    <dialog ref={dialog} className="tw-dialog tw-detail" aria-labelledby="dk-titel" onCancel={(e) => { e.preventDefault(); onAbbrechen() }} onKeyDown={onTaste}>
+      <header className="tw-detail-head">
+        <div>
+          <h2 id="dk-titel" className="tw-detail-title">Detailkalkulation Arbeitsgang {ag}</h2>
+          <p className="tw-objhead-sub">
+            {arbeitsplatz ? `Arbeitsplatz ${arbeitsplatz}` : 'ohne Arbeitsplatz'}
+            {aktuell?.maschine.herkunft
+              ? ` · n max ${aktuell.maschine.drehzahlMax === null ? '–' : formatNumber(aktuell.maschine.drehzahlMax, 0)} 1/min · ${aktuell.maschine.leistungKw === null ? '–' : formatNumber(aktuell.maschine.leistungKw, 1)} kW · Werkzeugwechsel ${aktuell.maschine.werkzeugwechselS === null ? '–' : formatNumber(aktuell.maschine.werkzeugwechselS, 1)} s`
+              : ' · keine Maschinendaten, Vorgaben gelten'}
+          </p>
+        </div>
+        <div className="tw-objhead-figures" aria-live="polite" aria-busy={rechnet}>
+          <Figure label="te je Stück" value={aktuell ? formatNumber(aktuell.teMin) : '–'} unit="min" emphasized />
+          <Figure label="tr je Los" value={aktuell ? formatNumber(aktuell.trMin) : '–'} unit="min" />
+          <Figure label="th" value={aktuell ? min3(aktuell.thMin) : '–'} unit="min" />
+          <Figure label="tn" value={aktuell ? min3(aktuell.tnMin) : '–'} unit="min" />
+        </div>
+      </header>
+
+      <div className="tw-detail-kopf">
+        <Field id="dk-wg" label="Werkstoffgruppe">
+          <select id="dk-wg" className="tw-input" value={k.werkstoffgruppe} onChange={setzeKopf('werkstoffgruppe')}>
+            {stamm.werkstoffgruppen.map((g) => <option key={g.kennung} value={g.kennung}>{`${g.kennung} – ${g.bezeichnung}`}</option>)}
+          </select>
+        </Field>
+        <Field id="dk-ss" label="Schneidstoff">
+          <select id="dk-ss" className="tw-input" value={k.schneidstoff} onChange={setzeKopf('schneidstoff')}>
+            {stamm.schneidstoffe.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </Field>
+        <Zahlfeld id="dk-ad" label="Ausgangs-Ø" unit="mm" value={k.ausgangsdurchmesser} onChange={setzeKopf('ausgangsdurchmesser')} error={live.fehler['kopf-ausgangsdurchmesser']} />
+        <Zahlfeld id="dk-zv" label="Verteilzeit zv" unit="%" value={k.verteilzeit} onChange={setzeKopf('verteilzeit')} error={live.fehler['kopf-verteilzeit']} />
+        <Zahlfeld id="dk-gr" label="Grundrüsten" unit="min" value={k.grundruesten} onChange={setzeKopf('grundruesten')} error={live.fehler['kopf-grundruesten']} />
+        <Zahlfeld id="dk-jw" label="Rüsten je Werkzeug" unit="min" value={k.jeWerkzeug} onChange={setzeKopf('jeWerkzeug')} error={live.fehler['kopf-jeWerkzeug']} />
+        <Zahlfeld id="dk-js" label="Nebenzeit je Schnitt" unit="s" value={k.jeSchnitt} onChange={setzeKopf('jeSchnitt')} error={live.fehler['kopf-jeSchnitt']} />
+      </div>
+
+      <div className="tw-detail-body">
+        <section className="tw-detail-list" aria-labelledby="dk-liste">
+          <h3 id="dk-liste" className="tw-detail-section">Aufspannungen und Elemente</h3>
+          <ol ref={liste} className="tw-elist" onKeyDown={onListenTaste}>
+            {form.aufspannungen.map((a, ai) => (
+              <li key={a.key}>
+                <button type="button" className="tw-elist-item tw-elist-spann" aria-current={auswahl.a === a.key && auswahl.e === null ? 'true' : undefined} onClick={() => setAuswahl({ a: a.key, e: null })}>
+                  <span className="tw-elist-name">{a.bezeichnung.trim() || `Aufspannung ${ai + 1}`}</span>
+                  <span className="tw-elist-zeit">{a.wechsel.trim() ? `${a.wechsel} s` : 'Wechsel fehlt'}</span>
+                </button>
+                <ol className="tw-elist-sub">
+                  {a.elemente.map((e) => {
+                    const info = typInfo(e.typ)
+                    const r = ergebnisVon(e.key)
+                    const fehler = r && !r.rechenbar
+                    return (
+                      <li key={e.key} className="tw-elist-row">
+                        <input type="checkbox" className="tw-elist-mark" aria-label={`Element ${positionVon(e.key)} für Baustein markieren`} checked={markiert.has(e.key)}
+                          onChange={(x) => setMarkiert((m) => { const n = new Set(m); if (x.target.checked) n.add(e.key); else n.delete(e.key); return n })} />
+                        <button type="button" className={`tw-elist-item${fehler ? ' tw-elist-error' : ''}`} aria-current={auswahl.e === e.key ? 'true' : undefined} onClick={() => setAuswahl({ a: a.key, e: e.key })}>
+                          <span className="tw-elist-kuerzel tw-mono">{info?.kuerzel ?? '?'}</span>
+                          <span className="tw-elist-name">{e.bezeichnung.trim() || info?.bezeichnung || e.typ}</span>
+                          <span className="tw-elist-zeit">{fehler ? 'Fehler' : r ? `${min3(r.thMin)} min` : ''}</span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ol>
+              </li>
+            ))}
+          </ol>
+          <div className="tw-detail-actions">
+            <label className="tw-visually-hidden" htmlFor="dk-neu">Element hinzufügen</label>
+            <select id="dk-neu" ref={neuWahl} className="tw-input" value="" onChange={(e) => { if (e.target.value) fuegeElementeEin([neuesElement(e.target.value)]) }}>
+              <option value="">Element hinzufügen … (Einfg)</option>
+              {gruppen.map((g) => (
+                <optgroup key={g} label={g}>
+                  {typen.filter((t) => t.technologie === g).map((t) => <option key={t.typ} value={t.typ}>{`${t.kuerzel} ${t.bezeichnung}`}</option>)}
+                </optgroup>
+              ))}
+            </select>
+            <div className="tw-detail-buttons">
+              <button type="button" className="tw-btn" disabled={!element} onClick={kopiereAuswahl}>Kopieren <span className="tw-btn-key">Strg+D</span></button>
+              <button type="button" className="tw-btn" disabled={!element} aria-label="Element nach oben" onClick={() => verschiebeAuswahl(-1)}>↑</button>
+              <button type="button" className="tw-btn" disabled={!element} aria-label="Element nach unten" onClick={() => verschiebeAuswahl(1)}>↓</button>
+              <button type="button" className="tw-btn tw-btn-negative" disabled={!element && !(form.aufspannungen.length > 1 && aufspannung?.elemente.length === 0)} onClick={entferneAuswahl}>Entfernen <span className="tw-btn-key">Entf</span></button>
+            </div>
+            <button type="button" className="tw-btn" onClick={neueAufspannungAnlegen}>Aufspannung hinzufügen (umspannen)</button>
+          </div>
+          <div className="tw-detail-bausteine">
+            <h3 className="tw-detail-section">Bausteine</h3>
+            {bausteine === null ? (
+              <p className="tw-caption tw-muted">Bausteinbibliothek nur mit Datenbank.</p>
+            ) : (
+              <>
+                <label className="tw-visually-hidden" htmlFor="dk-baustein">Baustein einfügen</label>
+                <select id="dk-baustein" className="tw-input" value="" onChange={(e) => {
+                  const b = bausteine.find((x) => x.id === e.target.value)
+                  if (b) fuegeElementeEin(b.elemente.map(elementAusEingabe))
+                }}>
+                  <option value="">Baustein einfügen …</option>
+                  {bausteine.map((b) => <option key={b.id} value={b.id}>{`${b.name} (${b.elemente.length})`}</option>)}
+                </select>
+                <div className="tw-detail-baustein-neu">
+                  <label className="tw-visually-hidden" htmlFor="dk-bname">Name des neuen Bausteins</label>
+                  <input id="dk-bname" className="tw-input" placeholder="Name für markierte Elemente" maxLength={100} value={bausteinName} onChange={(e) => setBausteinName(e.target.value)} />
+                  <button type="button" className="tw-btn" disabled={markiert.size === 0} onClick={() => void bausteinSichern()}>Als Baustein sichern</button>
+                </div>
+                {bausteinMeldung ? <p className={`tw-caption${bausteinMeldung.ok ? '' : ' tw-msg-error'}`} role="status">{bausteinMeldung.text}</p> : null}
+              </>
+            )}
+          </div>
+        </section>
+
+        <section className="tw-detail-mask" aria-labelledby="dk-maske">
+          {element ? (
+            <ElementMaske
+              key={element.key}
+              position={positionVon(element.key)}
+              zeile={element}
+              info={typInfo(element.typ)}
+              ergebnis={elementErgebnis}
+              fehler={live.fehler}
+              fokusFeld={fokusFeld}
+              onFokus={setFokusFeld}
+              onChange={(f) => aendereElement(element.key, f)}
+            />
+          ) : aufspannung ? (
+            <>
+              <h3 id="dk-maske" className="tw-detail-section">{`Aufspannung ${nummerAufspannung}`}</h3>
+              <div className="tw-detail-grid">
+                <Field id="dk-a-bez" label="Bezeichnung" wide>
+                  <input id="dk-a-bez" className="tw-input" maxLength={100} value={aufspannung.bezeichnung} onChange={(e) => aendereAufspannung(aufspannung.key, (a) => ({ ...a, bezeichnung: e.target.value }))} />
+                </Field>
+                <Zahlfeld id="dk-a-wechsel" label={nummerAufspannung === 1 ? 'Werkstückwechsel je Stück' : 'Umspannen je Stück'} unit="s" required value={aufspannung.wechsel}
+                  hint={nummerAufspannung === 1 ? 'Spannen und Entnehmen; Handbeladung oft 15–40 s' : 'Werkstück lösen, wenden, neu spannen'}
+                  error={live.fehler[`a-${aufspannung.key}-wechsel`] ?? meldungenAufspannung(nummerAufspannung).find((m) => m.parameter === 'werkstueckwechselS' && m.schwere === 'Fehler')?.text}
+                  onChange={(e) => aendereAufspannung(aufspannung.key, (a) => ({ ...a, wechsel: e.target.value }))} />
+                <Zahlfeld id="dk-a-ruest" label="Rüstanteil je Los" unit="min" hint="Spannmittel einrichten, zusätzlich zum Grundrüsten" value={aufspannung.ruest}
+                  error={live.fehler[`a-${aufspannung.key}-ruest`]} onChange={(e) => aendereAufspannung(aufspannung.key, (a) => ({ ...a, ruest: e.target.value }))} />
+              </div>
+              <Meldungen liste={meldungenAufspannung(nummerAufspannung).filter((m) => m.schwere === 'Warnung')} />
+              <p className="tw-caption tw-muted">Element hinzufügen mit Einfg oder über die Auswahl links; ein Baustein fügt mehrere Elemente ein.</p>
+            </>
+          ) : null}
+        </section>
+
+        <section className="tw-detail-result" aria-labelledby="dk-ergebnis">
+          <h3 id="dk-ergebnis" className="tw-detail-section">Zeiten und Rechenweg</h3>
+          {rechenfehler ? <MessageStrip tone="negative" title="Nicht gerechnet.">{rechenfehler}</MessageStrip> : null}
+          {Object.keys(live.fehler).length > 0 ? <MessageStrip tone="warning" title="Eingabe prüfen.">{Object.values(live.fehler)[0]}</MessageStrip> : null}
+          <Meldungen liste={kopfMeldungen} />
+          {aktuell ? (
+            <>
+              <table className="tw-table tw-detail-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Pos</th>
+                    <th scope="col">Element</th>
+                    <th scope="col" className="tw-end">th min</th>
+                    <th scope="col" className="tw-end">tn min</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {aktuell.aufspannungen.map((a) => (
+                    <FragmentAufspannung key={a.nummer} nummer={a.nummer} bezeichnung={a.bezeichnung} wechsel={a.werkstueckwechselMin} elemente={aktuell.elemente.filter((e) => e.aufspannung === a.nummer)} />
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colSpan={2}>{`Werkzeugwechsel ${aktuell.werkzeugwechsel} × (${aktuell.werkzeuge} Werkzeuge)`}</td>
+                    <td />
+                    <td className="tw-end">{min3(aktuell.werkzeugwechselMin)}</td>
+                  </tr>
+                  <tr>
+                    <td colSpan={2}>Summe</td>
+                    <td className="tw-end">{min3(aktuell.thMin)}</td>
+                    <td className="tw-end">{min3(aktuell.tnMin)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+              <details className="tw-detail-rechenweg">
+                <summary>Rechenweg te und tr</summary>
+                <ul>{aktuell.rechenweg.map((z, i) => <li key={i}>{z}</li>)}</ul>
+              </details>
+              <p className="tw-caption tw-muted">{`Schnittwerte: Tabelle des Mandanten bzw. Richtwerte (firmenspezifisch anpassen, KA11). Regelwerk ${aktuell.regelwerk}.`}</p>
+            </>
+          ) : <p className="tw-muted">{rechnet ? 'Rechnet …' : 'Elemente eintragen; die Zeiten rechnen mit.'}</p>}
+        </section>
+      </div>
+
+      <footer className="tw-detail-foot">
+        <button type="button" className="tw-btn tw-btn-emphasized" disabled={!kannUebernehmen} onClick={uebernehmen}>
+          tr/te übernehmen <span className="tw-btn-key">Strg+Enter</span>
+        </button>
+        <button type="button" className="tw-btn tw-btn-transparent" onClick={onAbbrechen}>
+          Abbrechen <span className="tw-btn-key">Esc</span>
+        </button>
+        {aktuell && !aktuell.rechenbar ? <span className="tw-caption tw-msg-error">Übernehmen erst ohne Fehler (rot markierte Elemente und Aufspannungen).</span> : null}
+      </footer>
+    </dialog>
+  )
+}
+
+function FragmentAufspannung({ nummer, bezeichnung, wechsel, elemente }: { nummer: number; bezeichnung: string; wechsel: number; elemente: Detailergebnis['elemente'] }) {
+  return (
+    <>
+      <tr className="tw-detail-spannrow">
+        <td className="tw-mono">{`A${nummer}`}</td>
+        <td>{`${bezeichnung} – Werkstückwechsel`}</td>
+        <td />
+        <td className="tw-end">{min3(wechsel)}</td>
+      </tr>
+      {elemente.map((e) => (
+        <tr key={e.position}>
+          <td className="tw-mono">{e.position}</td>
+          <td>{`${e.kuerzel} ${e.bezeichnung}`}{e.rechenbar ? null : <span className="tw-msg-error"> · Fehler</span>}</td>
+          <td className="tw-end">{e.rechenbar ? min3(e.thMin) : '–'}</td>
+          <td className="tw-end">{e.rechenbar ? min3(e.tnMin) : '–'}</td>
+        </tr>
+      ))}
+    </>
+  )
+}
+
+function Meldungen({ liste }: { liste: readonly DetailMeldung[] }) {
+  if (liste.length === 0) return null
+  const fehler = liste.filter((m) => m.schwere === 'Fehler')
+  const warnungen = liste.filter((m) => m.schwere === 'Warnung')
+  return (
+    <>
+      {fehler.length > 0 ? <MessageStrip tone="negative" title="Fehler:">{fehler.map((m) => m.text).join(' ')}</MessageStrip> : null}
+      {warnungen.length > 0 ? <MessageStrip tone="warning" title="Hinweis:">{warnungen.map((m) => m.text).join(' ')}</MessageStrip> : null}
+    </>
+  )
+}
+
+function Zahlfeld({ id, label, unit, value, onChange, error, hint, required, placeholder, onFocus }: {
+  id: string
+  label: string
+  unit?: string
+  value: string
+  onChange: (e: { target: { value: string } }) => void
+  error?: string | null
+  hint?: string | null
+  required?: boolean
+  placeholder?: string
+  onFocus?: () => void
+}) {
+  return (
+    <Field id={id} label={label} unit={unit ?? undefined} error={error} hint={hint} required={required} number>
+      <input id={id} className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={value} placeholder={placeholder} onChange={onChange} onFocus={onFocus} {...fieldAria(id, error, hint)} />
+    </Field>
+  )
+}
+
+/** Generische Maske aus dem Eingabeschema des Elementtyps, gruppiert (Geometrie, Schnittwerte …), mit Skizze und Rechenweg. */
+function ElementMaske({ position, zeile, info, ergebnis, fehler, fokusFeld, onFokus, onChange }: {
+  position: number
+  zeile: ElementZeile
+  info: Elementtypinfo | undefined
+  ergebnis: Detailergebnis['elemente'][number] | undefined
+  fehler: Readonly<Record<string, string>>
+  fokusFeld: string | null
+  onFokus: (name: string | null) => void
+  onChange: (f: (e: ElementZeile) => ElementZeile) => void
+}) {
+  if (!info) return <MessageStrip tone="negative" title="Unbekannter Elementtyp.">{`„${zeile.typ}“ gibt es nicht (mehr). Element entfernen.`}</MessageStrip>
+  const gruppen = [...new Set(info.parameter.map((p) => p.gruppe))]
+  const serverFehler = (p: Parameterdefinition) => ergebnis?.meldungen.find((m) => m.parameter === p.name && m.schwere === 'Fehler')?.text
+  const setze = (name: string, wert: string) => onChange((e) => ({ ...e, werte: { ...e.werte, [name]: wert } }))
+  return (
+    <>
+      <h3 id="dk-maske" className="tw-detail-section">
+        <span className="tw-mono">{`${position} ${info.kuerzel}`}</span> {info.bezeichnung}
+        <span className="tw-caption tw-muted"> · {info.technologie}</span>
+      </h3>
+      <div className="tw-detail-maskhead">
+        <div className="tw-detail-grid">
+          <Field id="dk-e-bez" label="Bezeichnung" wide>
+            <input id="dk-e-bez" className="tw-input" maxLength={100} placeholder={info.bezeichnung} value={zeile.bezeichnung} onChange={(e) => onChange((x) => ({ ...x, bezeichnung: e.target.value }))} />
+          </Field>
+          <Field id="dk-e-wz" label="Werkzeug" hint="leer = Vorschlag; gleiche Werkzeuge rüsten einmal" wide>
+            <input id="dk-e-wz" className="tw-input" maxLength={100} placeholder={ergebnis?.werkzeug ?? ''} value={zeile.werkzeug} onChange={(e) => onChange((x) => ({ ...x, werkzeug: e.target.value }))} {...fieldAria('dk-e-wz', null, 'hint')} />
+          </Field>
+        </div>
+        <Elementskizze typ={info.typ} aktiv={fokusFeld} />
+      </div>
+      {gruppen.map((g) => (
+        <fieldset key={g} className="tw-detail-fieldset">
+          <legend className="tw-label">{g}</legend>
+          <div className="tw-detail-grid">
+            {info.parameter.filter((p) => p.gruppe === g).map((p) => {
+              const id = `dk-p-${p.name}`
+              const wert = zeile.werte[p.name] ?? ''
+              if (p.typ === 'Schalter') {
+                return (
+                  <label key={p.name} className="tw-check" htmlFor={id}>
+                    <input id={id} type="checkbox" checked={wert === '1' || (wert === '' && p.standard === 1)} onChange={(e) => setze(p.name, e.target.checked ? '1' : '0')} />
+                    {p.bezeichnung}
+                  </label>
+                )
+              }
+              // Leer = Standard (als Platzhalter), bei optionalen Feldern ohne Standard „Tabelle“ bzw. „auto“ mit Hinweis darunter.
+              const schnittwert = p.gruppe === 'Schnittwerte'
+              const standard = p.standard !== null ? formatNumber(p.standard, 4).replace(/,?0+$/, '') : p.optional ? (schnittwert ? 'Tabelle' : 'auto') : ''
+              return (
+                <Zahlfeld key={p.name} id={id} label={p.bezeichnung} unit={p.einheit ?? undefined} value={wert} placeholder={standard}
+                  required={p.standard === null && !p.optional}
+                  hint={schnittwert ? null : (p.hinweis ?? null)}
+                  error={fehler[`e-${zeile.key}-${p.name}`] ?? serverFehler(p)}
+                  onFocus={() => onFokus(p.name)}
+                  onChange={(e) => setze(p.name, e.target.value)} />
+              )
+            })}
+          </div>
+        </fieldset>
+      ))}
+      {ergebnis ? (
+        <>
+          <Meldungen liste={ergebnis.meldungen.filter((m) => !m.parameter || m.schwere === 'Warnung')} />
+          <details className="tw-detail-rechenweg" open>
+            <summary>{`Rechenweg: th ${min3(ergebnis.thMin)} min, ${ergebnis.schnitte} Schnitte, tn ${min3(ergebnis.tnMin)} min${ergebnis.trAnteilMin ? `, tr-Anteil ${formatNumber(ergebnis.trAnteilMin)} min` : ''}`}</summary>
+            <ul>{ergebnis.rechenweg.map((z, i) => <li key={i}>{z}</li>)}</ul>
+          </details>
+        </>
+      ) : null}
+    </>
+  )
+}

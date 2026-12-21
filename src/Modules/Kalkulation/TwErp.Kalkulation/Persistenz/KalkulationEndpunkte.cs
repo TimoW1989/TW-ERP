@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using TwErp.Fertigungsplanung.Contracts;
 using TwErp.Kalkulation.Domain;
+using TwErp.Kalkulation.Domain.Detail;
 using TwErp.Kernel.Persistenz;
 
 namespace TwErp.Kalkulation.Persistenz;
@@ -95,9 +96,9 @@ internal static class KalkulationEndpunkte
         return eintrag is null ? NichtGefunden(id) : Results.Ok(await Detail(eintrag, dienste, ct));
     }
 
-    private static async Task<IResult> Anlegen(Kalkulationsauftrag auftrag, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
+    private static async Task<IResult> Anlegen(Kalkulationsauftrag auftrag, KalkulationDbContext db, IServiceProvider dienste, Elementkatalog katalog, CancellationToken ct)
     {
-        if (Pruefe(auftrag) is { } fehler)
+        if (Pruefe(auftrag, katalog) is { } fehler)
         {
             return fehler;
         }
@@ -127,9 +128,9 @@ internal static class KalkulationEndpunkte
         }
     }
 
-    private static async Task<IResult> Aendern(Guid id, KalkulationAenderung aenderung, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
+    private static async Task<IResult> Aendern(Guid id, KalkulationAenderung aenderung, KalkulationDbContext db, IServiceProvider dienste, Elementkatalog katalog, CancellationToken ct)
     {
-        if (Pruefe(aenderung?.Auftrag) is { } fehler)
+        if (Pruefe(aenderung?.Auftrag, katalog) is { } fehler)
         {
             return fehler;
         }
@@ -143,16 +144,22 @@ internal static class KalkulationEndpunkte
         {
             return Konflikt(eintrag.Version);
         }
-        var (vorbereitet, problem) = await Zuordnen(aenderung.Auftrag, eintrag.ZuAuftrag(), dienste, ct);
+        return await Speichern(eintrag, aenderung.Version, aenderung.Auftrag, db, dienste, ct);
+    }
+
+    /// <summary>Gemeinsamer Teil von PUT und „Detail speichern“: Arbeitsplatzzuordnung, neue Version, Konflikterkennung.</summary>
+    internal static async Task<IResult> Speichern(KalkulationEintrag eintrag, int gelesen, Kalkulationsauftrag auftrag, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
+    {
+        var (vorbereitet, problem) = await Zuordnen(auftrag, eintrag.ZuAuftrag(), dienste, ct);
         if (problem is not null)
         {
             return problem;
         }
 
         // Die gelesene Version ist das Kriterium im UPDATE ... WHERE version = @alt.
-        db.Entry(eintrag).Property(k => k.Version).OriginalValue = aenderung.Version;
+        db.Entry(eintrag).Property(k => k.Version).OriginalValue = gelesen;
         eintrag.Uebernehmen(vorbereitet!);
-        eintrag.Version = aenderung.Version + 1;
+        eintrag.Version = gelesen + 1;
         eintrag.GeaendertAm = DateTimeOffset.UtcNow;
 
         try
@@ -190,7 +197,7 @@ internal static class KalkulationEndpunkte
         return Results.NoContent();
     }
 
-    private static Task<KalkulationEintrag?> Laden(KalkulationDbContext db, Guid id, CancellationToken ct, bool verfolgen = false)
+    internal static Task<KalkulationEintrag?> Laden(KalkulationDbContext db, Guid id, CancellationToken ct, bool verfolgen = false)
     {
         var abfrage = db.Kalkulationen.Include(k => k.Arbeitsgaenge).Include(k => k.Fremdleistungen).AsSplitQuery();
         return (verfolgen ? abfrage : abfrage.AsNoTracking()).FirstOrDefaultAsync(k => k.Id == id, ct);
@@ -221,7 +228,7 @@ internal static class KalkulationEndpunkte
     }
 
     /// <summary>Formale Prüfung und Probeberechnung: gespeichert wird nur, was sich rechnen lässt.</summary>
-    private static IResult? Pruefe(Kalkulationsauftrag? auftrag)
+    internal static IResult? Pruefe(Kalkulationsauftrag? auftrag, Elementkatalog katalog)
     {
         string? grund = auftrag switch
         {
@@ -233,6 +240,8 @@ internal static class KalkulationEndpunkte
                 => "Jeder Arbeitsgang braucht eine Nummer (bis 20 Zeichen) und eine Bezeichnung (bis 200 Zeichen).",
             _ when auftrag.Fremdleistungen.Any(f => f is null || string.IsNullOrEmpty(f.Bezeichnung) || f.Bezeichnung.Length > 200)
                 => "Jede Fremdleistung braucht eine Bezeichnung (bis 200 Zeichen).",
+            _ when auftrag.Arbeitsgaenge.Select(a => Detailrechner.PruefeFormal(a.Detail, katalog)).FirstOrDefault(g => g is not null) is { } detail
+                => detail,
             _ => null,
         };
 
@@ -253,10 +262,10 @@ internal static class KalkulationEndpunkte
             : Results.Problem(title: "Kalkulation nicht möglich", detail: grund, statusCode: StatusCodes.Status400BadRequest);
     }
 
-    private static IResult NichtGefunden(Guid id) =>
+    internal static IResult NichtGefunden(Guid id) =>
         Results.Problem(title: "Kalkulation nicht gefunden", detail: $"Keine Kalkulation {id} für diesen Mandanten.", statusCode: StatusCodes.Status404NotFound);
 
-    private static IResult Konflikt(int? aktuelleVersion) =>
+    internal static IResult Konflikt(int? aktuelleVersion) =>
         Results.Problem(
             title: "Kalkulation wurde inzwischen geändert",
             detail: aktuelleVersion is { } v

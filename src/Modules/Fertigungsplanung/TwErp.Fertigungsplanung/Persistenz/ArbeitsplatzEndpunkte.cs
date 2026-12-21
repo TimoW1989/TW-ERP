@@ -128,13 +128,16 @@ internal static class ArbeitsplatzEndpunkte
         a.NutzungsgradProzent = e.NutzungsgradProzent!.Value;
         a.SchichtmodellId = e.SchichtmodellId!.Value;
         a.Gesperrt = e.Gesperrt;
+        a.DrehzahlMax = e.DrehzahlMax;
+        a.AntriebsleistungKw = e.AntriebsleistungKw;
+        a.WerkzeugwechselS = e.WerkzeugwechselS;
         a.GeaendertAm = jetzt;
     }
 
     /// <summary>Feldregeln der Domain plus Bezüge (Gruppe, Schichtmodell des Mandanten) und eindeutige Nummer.</summary>
     private static async Task<IResult?> Pruefe(FertigungsplanungDbContext db, ArbeitsplatzEingabe e, ArbeitsplatzEintrag? vorhanden, CancellationToken ct)
     {
-        var fehler = ArbeitsplatzRegeln.Pruefe(new Arbeitsplatzwerte(e.Nummer, e.Bezeichnung, e.Kostenstelle?.Trim(), e.MaschinenstundensatzEuro, e.LohnstundensatzEuro, e.Plaetze, e.NutzungsgradProzent));
+        var fehler = ArbeitsplatzRegeln.Pruefe(new Arbeitsplatzwerte(e.Nummer, e.Bezeichnung, e.Kostenstelle?.Trim(), e.MaschinenstundensatzEuro, e.LohnstundensatzEuro, e.Plaetze, e.NutzungsgradProzent, e.DrehzahlMax, e.AntriebsleistungKw, e.WerkzeugwechselS));
 
         if (vorhanden is not null && e.Nummer != vorhanden.Nummer)
         {
@@ -181,7 +184,8 @@ internal static class ArbeitsplatzEndpunkte
             return new ArbeitsplatzAusgabe(
                 a.Id, a.Nummer, a.Bezeichnung, a.GruppeId, g.Nummer, g.Bezeichnung, a.Kostenstelle,
                 a.MaschinenstundensatzEuro, a.LohnstundensatzEuro, a.MaschinenstundensatzEuro + a.LohnstundensatzEuro,
-                a.Plaetze, a.NutzungsgradProzent, a.SchichtmodellId, s.Name, woche, a.Gesperrt, a.Version, a.GeaendertAm);
+                a.Plaetze, a.NutzungsgradProzent, a.SchichtmodellId, s.Name, woche, a.Gesperrt, a.Version, a.GeaendertAm,
+                a.DrehzahlMax, a.AntriebsleistungKw, a.WerkzeugwechselS);
         }
     }
 }
