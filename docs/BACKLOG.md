@@ -345,6 +345,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-21 `f1252ed` Anmeldeseite nach Variante A (Entwurf und Gutachten 21.12.); Release v2026.12.5.
 - 2026-12-21 `4ad60ca` Umgebungswahl Produktiv/Entwicklung bei der Anmeldung, dezentes Dev-Kennzeichen; Release v2026.12.4.
 - 2026-12-21 `d6eb385` Kern-Datenmodell Paket B2: Betriebsmittel (CF01–CF03) und Energie (OP4E, CR02) in ressourcen.
 - 2026-12-21 `21c61fe` Betrieb: einrichten scheiterte am ersten echten Lauf an einer psql-Abfrage (int || int); SQL jetzt gegen echtes PostgreSQL getestet; Release v2026.12.3.
