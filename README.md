@@ -1,8 +1,8 @@
 # TW-ERP
 
-ERP für Lohnfertigung (Drehen, Fräsen, Schweißen) und Blechbearbeitung (Lasern, Kanten), mit starker Kalkulation im Zentrum. Läuft als Einzelplatz und als Serverinstallation. Optik im SAP-Stil.
+Modulares ERP für Fertigungsbetriebe: von der Anfrage über Kalkulation, Arbeitsvorbereitung und Fertigung bis zur Rechnung, mit starker Kalkulation im Zentrum. Läuft als Serverinstallation mit Zugriff aus dem Browser, getrennt in Produktiv- und Entwicklungsumgebung. Optik im SAP-Stil.
 
-„TW-ERP“ ist der Arbeitsname. Ein Marketingname wird erst vor einem Verkauf festgelegt (mit Markenrecherche). Im Code heißt der Namensraum deshalb neutral `TwErp`, damit eine spätere Umbenennung nur Oberfläche und Installer betrifft.
+„TW-ERP“ ist der Arbeitsname. Im Code heißt der Namensraum neutral `TwErp`, damit eine spätere Umbenennung nur Oberfläche und Installer betrifft.
 
 ## Unterlagen
 
