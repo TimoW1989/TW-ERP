@@ -1,6 +1,7 @@
 // Gemeinsamer Teil von playwright.config.ts und playwright.visual.config.ts: der .NET-Host als webServer.
 // Erwartet die gebaute Oberfläche in src/Host/TwErp.Host/wwwroot (npm run build). dotnet kommt aus dem PATH.
-export const BASE_URL = 'http://localhost:5080'
+// Port über TW_E2E_PORT änderbar, falls 5080 belegt ist (z. B. durch eine laufende Testversion).
+export const BASE_URL = `http://localhost:${process.env.TW_E2E_PORT || '5080'}`
 
 export const webServer = {
   command: 'dotnet run --project src/Host/TwErp.Host --no-launch-profile',

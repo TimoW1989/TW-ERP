@@ -1,20 +1,26 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { expect, openKalkulation, openLaunchpad, test } from './fixtures'
+import { expect, mitDatenbank, OHNE_DB, openArbeitsplaetze, openArbeitsplatz, openKalkulation, openLaunchpad, test } from './fixtures'
 
-// Barrierefreiheit (axe-core) auf Launchpad und Kalkulation, je Hell und Dunkel.
+// Barrierefreiheit (axe-core) auf Launchpad, Kalkulation und den Seiten der Fertigungsplanung, je Hell und Dunkel.
 // Verstöße der Schwere critical/serious lassen den Test scheitern; moderate/minor stehen nur im Bericht.
 // Ausnahmen nur mit Begründung eintragen.
 const KNOWN_EXCEPTIONS: Record<string, string> = {}
 
-const VIEWS: { name: string; open: (p: Page, t: 'light' | 'dark') => Promise<void> }[] = [
+const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') => Promise<void> }[] = [
   { name: 'Launchpad', open: openLaunchpad },
   { name: 'Kalkulation', open: openKalkulation },
+  { name: 'Arbeitsplätze', db: true, open: openArbeitsplaetze },
+  { name: 'Arbeitsplatz 3101', db: true, open: (p, t) => openArbeitsplatz(p, '3101', t) },
+  { name: 'Arbeitsplatz anlegen', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/arbeitsplatz-anlegen'); await expect(p.getByLabel('Schichtmodell')).not.toHaveValue('') } },
+  { name: 'Betriebskalender', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/betriebskalender'); await expect(p.getByRole('table', { name: /Tage ohne Kapazität/ }).locator('tbody tr').first()).toBeVisible() } },
+  { name: 'Gruppen und Schichtmodelle', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/schichtmodelle'); await expect(p.getByRole('cell', { name: '2-Schicht Mo–Fr', exact: true })).toBeVisible() } },
 ]
 
 for (const theme of ['light', 'dark'] as const) {
   for (const view of VIEWS) {
-    test(`axe · ${view.name} · ${theme === 'light' ? 'Hell' : 'Dunkel'}`, async ({ page }, info) => {
+    test(`axe · ${view.name} · ${theme === 'light' ? 'Hell' : 'Dunkel'}`, async ({ page, request }, info) => {
+      if (view.db) test.skip(!(await mitDatenbank(request)), OHNE_DB)
       await view.open(page, theme)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
       const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()

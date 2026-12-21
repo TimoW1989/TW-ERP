@@ -1,16 +1,34 @@
-// Screenshots für docs/screenshots (Launchpad und Kalkulation, hell, 1707×960). Host muss laufen (localhost:5080).
+// Screenshots für docs/screenshots (Launchpad, Kalkulation, Arbeitsplätze; 1707×960). Host muss laufen
+// (localhost:5080, anderer Port über TW_E2E_PORT). Arbeitsplatz-Bilder nur mit Datenbank; der Demomandant
+// wird dafür zurückgesetzt, die Uhr steht auf Mi, 24.03.2027 (Osterwochen in der Kapazitätsvorschau).
 //   node tools/screenshots.mjs [light|dark]
 import { chromium } from '@playwright/test'
 const theme = process.argv[2] === 'dark' ? 'dark' : 'light'
+const B = `http://localhost:${process.env.TW_E2E_PORT || '5080'}`
+const suffix = theme === 'light' ? '' : '-dark'
 const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 1707, height: 960 }, locale: 'de-DE' })
 await page.addInitScript((t) => localStorage.setItem('tw-erp.theme', t), theme)
-await page.goto('http://localhost:5080/#/')
+await page.goto(`${B}/#/`)
 await page.getByRole('cell', { name: 'Kalkulation', exact: true }).waitFor()
 await page.screenshot({ path: `docs/screenshots/launchpad-${theme}.png` })
-await page.goto('http://localhost:5080/#/kalkulation')
+await page.goto(`${B}/#/kalkulation`)
 await page.getByRole('table', { name: 'Staffelpreise' }).getByRole('row').nth(5).waitFor()
 await page.waitForTimeout(300)
 await page.screenshot({ path: `docs/screenshots/kalkulation-${theme}.png` })
+
+if ((await page.request.get(`${B}/api/fertigungsplanung/gruppen`)).status() === 200) {
+  await page.request.post(`${B}/api/system/demo/zuruecksetzen`)
+  await page.clock.setFixedTime(new Date('2027-03-24T10:00:00'))
+  await page.goto(`${B}/#/arbeitsplaetze`)
+  await page.getByRole('link', { name: '4101' }).waitFor()
+  await page.screenshot({ path: `docs/screenshots/arbeitsplaetze-liste${suffix}.png` })
+  await page.goto(`${B}/#/arbeitsplaetze/3101`)
+  await page.getByRole('table', { name: 'Kapazitätsvorschau' }).locator('tbody tr').nth(3).waitFor()
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: `docs/screenshots/arbeitsplatz-detail${suffix}.png` })
+} else {
+  console.log('Ohne Datenbank: keine Arbeitsplatz-Screenshots')
+}
 await browser.close()
 console.log(`Screenshots (${theme}) in docs/screenshots/`)

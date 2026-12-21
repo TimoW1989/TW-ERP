@@ -2,6 +2,7 @@ using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using TwErp.Fertigungsplanung;
 using TwErp.Kalkulation;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Kern;
@@ -25,7 +26,11 @@ public class ModulgrenzenTests
     private static readonly string[] Kernassemblies = [Kernel.GetName().Name!, KernelData.GetName().Name!];
 
     /// <summary>Alle Fachmodule. Neue Module hier eintragen.</summary>
-    private static readonly string[] Fachmodulnamen = [typeof(KalkulationModule).Assembly.GetName().Name!];
+    private static readonly string[] Fachmodulnamen =
+    [
+        typeof(KalkulationModule).Assembly.GetName().Name!,
+        typeof(FertigungsplanungModule).Assembly.GetName().Name!,
+    ];
 
     public static TheoryData<string> Fachmodule => [.. Fachmodulnamen];
 
@@ -153,12 +158,13 @@ public class ModulgrenzenTests
     [Fact]
     public void Jedes_Modul_hat_eine_eindeutige_kleingeschriebene_Kennung()
     {
-        var module = typeof(KalkulationModule).Assembly.GetTypes()
+        var module = Fachmodulnamen.SelectMany(n => Assembly.Load(n).GetTypes())
             .Where(t => typeof(IModule).IsAssignableFrom(t) && t is { IsAbstract: false, IsInterface: false })
             .Select(t => (IModule)Activator.CreateInstance(t)!)
             .ToList();
 
         Assert.NotEmpty(module);
         Assert.All(module, m => Assert.Matches("^[a-z][a-z0-9-]*$", m.Manifest.Id));
+        Assert.Equal(module.Count, module.Select(m => m.Manifest.Id).Distinct().Count());
     }
 }

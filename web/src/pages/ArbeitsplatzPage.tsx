@@ -1,0 +1,365 @@
+import { useCallback, useEffect, useEffectEvent, useState } from 'react'
+import { Card } from '../components/Card'
+import { Field, fieldAria } from '../components/Field'
+import { Figure } from '../components/Figure'
+import { MessageStrip, type Tone } from '../components/MessageStrip'
+import { ArbeitsplatzStatus, StatusBadge } from '../components/StatusBadge'
+import {
+  ApiError,
+  createArbeitsplatz,
+  findArbeitsplatz,
+  getGruppen,
+  getKapazitaet,
+  getSchichtmodelle,
+  updateArbeitsplatz,
+  type Arbeitsplatz,
+  type Arbeitsplatzgruppe,
+  type Kapazitaet,
+  type Schichtmodell,
+} from '../lib/api'
+import {
+  formularAus,
+  formularAusVorlage,
+  formularZuEingabe,
+  gesamtsatz,
+  leeresFormular,
+  type ArbeitsplatzFormular,
+  type Feldfehler,
+} from '../lib/arbeitsplatzFormular'
+import { describeSchichtmodell, formatDate, formatHours, formatRange, wochenAb } from '../lib/datum'
+import { formatNumber } from '../lib/format'
+import { hrefFor, type Route } from '../lib/router'
+
+interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
+
+const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+/**
+ * Arbeitsplatz ändern (CR02) bzw. anlegen: Objektkopf mit Kennzahlen, Formular, Kapazitätsvorschau
+ * der nächsten vier Wochen. Strg+S sichert, F3 führt zur Liste zurück.
+ */
+export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string | null; vorlage?: string; onOpen: (r: Route) => void }) {
+  const [ap, setAp] = useState<Arbeitsplatz | null>(null)
+  const [form, setForm] = useState<ArbeitsplatzFormular>(() => leeresFormular())
+  const [feldfehler, setFeldfehler] = useState<Feldfehler>({})
+  const [meldung, setMeldung] = useState<Meldung | null>(null)
+  const [gruppen, setGruppen] = useState<Arbeitsplatzgruppe[]>([])
+  const [modelle, setModelle] = useState<Schichtmodell[]>([])
+  const [kapazitaet, setKapazitaet] = useState<{ schluessel: string; daten: Kapazitaet } | null>(null)
+  const [sichert, setSichert] = useState(false)
+  const [nichtGefunden, setNichtGefunden] = useState(false)
+  /** Nummer des angezeigten gesicherten Arbeitsplatzes; null erzwingt das (Neu-)Laden. */
+  const [geladen, setGeladen] = useState<string | null>(null)
+  const [laedt, setLaedt] = useState(nummer !== null || vorlage !== undefined)
+
+  // Wechsel der Adresse (Muster „Zustand beim Rendern anpassen“ statt setState im Effect).
+  const [adresse, setAdresse] = useState({ nummer, vorlage })
+  if (adresse.nummer !== nummer || adresse.vorlage !== vorlage) {
+    setAdresse({ nummer, vorlage })
+    setNichtGefunden(false)
+    if (nummer === null && vorlage === undefined) {
+      setAp(null)
+      setGeladen(null)
+      setForm((f) => leeresFormular(f.schichtmodellId))
+      setLaedt(false)
+    } else if (nummer === null || nummer !== geladen) {
+      setLaedt(true)
+    }
+  }
+
+  useEffect(() => {
+    const ctrl = new AbortController()
+    Promise.all([getGruppen(ctrl.signal), getSchichtmodelle(ctrl.signal)]).then(
+      ([g, m]) => {
+        setGruppen(g)
+        setModelle(m)
+        setForm((f) => (f.schichtmodellId || !m[0] ? f : { ...f, schichtmodellId: m[0].id }))
+      },
+      (e: unknown) => {
+        if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Stammdaten nicht geladen.', text: text(e) })
+      },
+    )
+    return () => ctrl.abort()
+  }, [])
+
+  // Arbeitsplatz laden (Ändern) bzw. Vorlage übernehmen (Anlegen). Nach dem Anlegen wechselt nur die Adresse.
+  useEffect(() => {
+    const ziel = nummer ?? vorlage
+    if (ziel === undefined || (nummer !== null && nummer === geladen)) return
+    const ctrl = new AbortController()
+    findArbeitsplatz(ziel, ctrl.signal).then(
+      (a) => {
+        setLaedt(false)
+        if (!a) {
+          setNichtGefunden(true)
+          setMeldung({ tone: 'negative', title: `Arbeitsplatz ${ziel} gibt es nicht.`, text: 'Nummer prüfen oder den Arbeitsplatz anlegen.' })
+          return
+        }
+        if (nummer !== null) {
+          setGeladen(a.nummer)
+          setAp(a)
+          setForm(formularAus(a))
+        } else {
+          setAp(null)
+          setForm(formularAusVorlage(a))
+          setMeldung({ tone: 'information', title: `Vorlage ${a.nummer}.`, text: 'Werte sind übernommen; neue Nummer und Bezeichnung eintragen.' })
+        }
+        setFeldfehler({})
+      },
+      (e: unknown) => {
+        if (ctrl.signal.aborted) return
+        setLaedt(false)
+        setMeldung({ tone: 'negative', title: 'Arbeitsplatz nicht geladen.', text: text(e) })
+      },
+    )
+    return () => ctrl.abort()
+  }, [nummer, vorlage, geladen])
+
+  // Kapazitätsvorschau des gesicherten Stands: vier Wochen ab Montag der laufenden Woche.
+  const schluessel = ap ? `${ap.id}/${ap.version}` : null
+  useEffect(() => {
+    if (!schluessel) return
+    const ctrl = new AbortController()
+    const { von, bis } = wochenAb(new Date(), 4)
+    getKapazitaet(schluessel.split('/')[0] ?? '', von, bis, ctrl.signal).then((daten) => setKapazitaet({ schluessel, daten }), (e: unknown) => {
+      if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Kapazität nicht berechnet.', text: text(e) })
+    })
+    return () => ctrl.abort()
+  }, [schluessel])
+  const vorschau = kapazitaet && kapazitaet.schluessel === schluessel ? kapazitaet.daten : null
+
+  const neuLaden = () => {
+    setMeldung(null)
+    setLaedt(true)
+    setGeladen(null)
+  }
+
+  const sichern = useCallback(
+    async (gesperrt: boolean, erfolg: string) => {
+      if (sichert) return
+      const { eingabe, fehler } = formularZuEingabe(form, gesperrt, ap?.version ?? 0)
+      if (Object.keys(fehler).length > 0) {
+        setFeldfehler(fehler)
+        setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: Object.values(fehler).join(' ') })
+        return
+      }
+      setSichert(true)
+      try {
+        const neu = ap ? await updateArbeitsplatz(ap.id, eingabe) : await createArbeitsplatz(eingabe)
+        setGeladen(neu.nummer)
+        setAp(neu)
+        setForm(formularAus(neu))
+        setFeldfehler({})
+        setMeldung({ tone: 'positive', title: `Arbeitsplatz ${neu.nummer} ${ap ? erfolg : 'angelegt'}.`, text: `Kapazität ${formatHours(neu.kapazitaetStundenJeWoche)} h je Woche.` })
+        if (!ap) onOpen({ page: 'arbeitsplatz', nummer: neu.nummer })
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409) {
+          setMeldung({ tone: 'negative', title: 'Nicht gesichert: Konflikt.', text: e.message, neuLaden: true })
+        } else if (e instanceof ApiError && e.status === 400) {
+          setFeldfehler(e.fields as Feldfehler)
+          setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: e.message })
+        } else {
+          setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: text(e) })
+        }
+      } finally {
+        setSichert(false)
+      }
+    },
+    [ap, form, onOpen, sichert],
+  )
+
+  // Tastatur: Strg+S sichert, F3 zurück zur Liste.
+  const onTaste = useEffectEvent((e: KeyboardEvent) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault()
+      void sichern(ap?.gesperrt ?? false, 'gesichert')
+    } else if (e.key === 'F3') {
+      e.preventDefault()
+      onOpen({ page: 'arbeitsplaetze' })
+    }
+  })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => onTaste(e)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const setze = (feld: keyof ArbeitsplatzFormular) => (e: { target: { value: string } }) => {
+    setForm((f) => ({ ...f, [feld]: e.target.value }))
+    if (feldfehler[feld]) setFeldfehler((ff) => ({ ...ff, [feld]: undefined }))
+  }
+
+  const neu = nummer === null
+  const satz = gesamtsatz(form)
+  const modell = modelle.find((m) => m.id === form.schichtmodellId)
+  const titel = neu ? 'Arbeitsplatz anlegen' : ap ? `${ap.nummer} ${ap.bezeichnung}` : `Arbeitsplatz ${nummer}`
+  const f = (feld: keyof ArbeitsplatzFormular) => ({ id: `ap-${feld}`, error: feldfehler[feld] })
+
+  return (
+    <div className="tw-objpage">
+      <header className="tw-objhead">
+        <div className="tw-objhead-main">
+          <div className="tw-objhead-titlerow">
+            <h1 className="tw-objhead-title">{titel}</h1>
+            {ap ? <ArbeitsplatzStatus gesperrt={ap.gesperrt} /> : neu ? <StatusBadge tone="information">Neu</StatusBadge> : null}
+          </div>
+          <p className="tw-objhead-sub">
+            {neu ? 'Arbeitsplatz anlegen' : 'Arbeitsplatz ändern'} <span className="tw-mono">{neu ? 'CR01' : 'CR02'}</span>
+            {ap ? ` · Gruppe ${ap.gruppeBezeichnung} · Version ${ap.version} · geändert ${formatDate(ap.geaendertAm.slice(0, 10))}` : null}
+          </p>
+          <div className="tw-objhead-actions tw-objhead-actions-start">
+            <button type="button" className="tw-btn tw-btn-emphasized" disabled={sichert || nichtGefunden || laedt} onClick={() => void sichern(ap?.gesperrt ?? false, 'gesichert')}>
+              Sichern <span className="tw-btn-key">Strg+S</span>
+            </button>
+            {ap ? (
+              <>
+                <button type="button" className={`tw-btn ${ap.gesperrt ? 'tw-btn-positive' : 'tw-btn-negative'}`} disabled={sichert} onClick={() => void sichern(!ap.gesperrt, ap.gesperrt ? 'freigegeben' : 'gesperrt')}>
+                  {ap.gesperrt ? 'Freigeben' : 'Sperren'}
+                </button>
+                <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'arbeitsplatz-anlegen', vorlage: ap.nummer })}>
+                  Als Vorlage kopieren
+                </button>
+              </>
+            ) : null}
+            <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen({ page: 'arbeitsplaetze' })}>
+              Zur Liste <span className="tw-btn-key">F3</span>
+            </button>
+          </div>
+        </div>
+        <div className="tw-objhead-figures" aria-busy={laedt}>
+          <Figure label="Stundensatz" value={satz === null ? '–' : formatNumber(satz)} unit={satz === null ? undefined : '€/h'} emphasized />
+          <Figure label="Kapazität je Woche" value={ap ? formatHours(ap.kapazitaetStundenJeWoche) : '–'} unit={ap ? 'h' : undefined} />
+          <Figure label="Plätze" value={ap ? formatNumber(ap.plaetze, 0) : '–'} />
+        </div>
+      </header>
+
+      <div className="tw-objbody">
+        <div className="tw-col-main">
+          {meldung ? (
+            <MessageStrip
+              tone={meldung.tone}
+              title={meldung.title}
+              onClose={() => setMeldung(null)}
+              actions={meldung.neuLaden ? (
+                <button type="button" className="tw-btn" onClick={neuLaden}>
+                  Neu laden
+                </button>
+              ) : undefined}
+            >
+              {meldung.text}
+            </MessageStrip>
+          ) : null}
+          {ap?.gesperrt ? (
+            <MessageStrip tone="warning" title="Gesperrt.">Der Arbeitsplatz wird nicht eingeplant und zählt nicht zur Summe der Kapazität. Mit „Freigeben“ wieder nutzbar machen.</MessageStrip>
+          ) : null}
+
+          <form className="tw-form" aria-label="Arbeitsplatz" onSubmit={(e) => { e.preventDefault(); void sichern(ap?.gesperrt ?? false, 'gesichert') }}>
+            <Card title="Grunddaten" id="card-grund">
+              <div className="tw-form-grid">
+                <Field {...f('nummer')} label="Nummer" required hint={neu ? 'Bis 20 Zeichen, z. B. 3202. Später nicht mehr änderbar.' : 'Nicht änderbar.'}>
+                  <input id="ap-nummer" className="tw-input tw-mono" value={form.nummer} readOnly={!neu} aria-required="true" autoComplete="off" maxLength={20} onChange={setze('nummer')} {...fieldAria('ap-nummer', feldfehler.nummer, 'hint')} />
+                </Field>
+                <Field {...f('bezeichnung')} label="Bezeichnung" required wide>
+                  <input id="ap-bezeichnung" className="tw-input" value={form.bezeichnung} aria-required="true" autoComplete="off" maxLength={200} onChange={setze('bezeichnung')} {...fieldAria('ap-bezeichnung', feldfehler.bezeichnung)} />
+                </Field>
+                <Field {...f('gruppeId')} label="Arbeitsplatzgruppe" required>
+                  <select id="ap-gruppeId" className="tw-input tw-select" value={form.gruppeId} aria-required="true" onChange={setze('gruppeId')} {...fieldAria('ap-gruppeId', feldfehler.gruppeId)}>
+                    <option value="">Gruppe wählen …</option>
+                    {gruppen.map((g) => (
+                      <option key={g.id} value={g.id}>{g.nummer} · {g.bezeichnung}</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field {...f('kostenstelle')} label="Kostenstelle">
+                  <input id="ap-kostenstelle" className="tw-input tw-mono" value={form.kostenstelle} autoComplete="off" maxLength={10} onChange={setze('kostenstelle')} {...fieldAria('ap-kostenstelle', feldfehler.kostenstelle)} />
+                </Field>
+              </div>
+            </Card>
+
+            <Card title="Stundensätze" id="card-saetze">
+              <div className="tw-form-grid">
+                <Field {...f('maschinenstundensatzEuro')} label="Maschinenstundensatz" unit="€/h" number required>
+                  <input id="ap-maschinenstundensatzEuro" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.maschinenstundensatzEuro} onChange={setze('maschinenstundensatzEuro')} {...fieldAria('ap-maschinenstundensatzEuro', feldfehler.maschinenstundensatzEuro)} />
+                </Field>
+                <Field {...f('lohnstundensatzEuro')} label="Lohnstundensatz" unit="€/h" number required>
+                  <input id="ap-lohnstundensatzEuro" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.lohnstundensatzEuro} onChange={setze('lohnstundensatzEuro')} {...fieldAria('ap-lohnstundensatzEuro', feldfehler.lohnstundensatzEuro)} />
+                </Field>
+                <Field id="ap-gesamtsatz" label="Stundensatz gesamt" unit="€/h" number hint="Maschine + Lohn, für die Kalkulation">
+                  <input id="ap-gesamtsatz" className="tw-input tw-input-end" readOnly tabIndex={-1} value={satz === null ? '' : formatNumber(satz)} {...fieldAria('ap-gesamtsatz', null, 'hint')} />
+                </Field>
+              </div>
+            </Card>
+
+            <Card title="Kapazität" id="card-kap">
+              <div className="tw-form-grid">
+                <Field {...f('plaetze')} label="Plätze" unit="Stk" number required hint="Gleichartige Plätze, die parallel arbeiten">
+                  <input id="ap-plaetze" className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" value={form.plaetze} onChange={setze('plaetze')} {...fieldAria('ap-plaetze', feldfehler.plaetze, 'hint')} />
+                </Field>
+                <Field {...f('nutzungsgradProzent')} label="Nutzungsgrad" unit="%" number required hint="Produktiver Anteil der Schichtzeit, 1 bis 100">
+                  <input id="ap-nutzungsgradProzent" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.nutzungsgradProzent} onChange={setze('nutzungsgradProzent')} {...fieldAria('ap-nutzungsgradProzent', feldfehler.nutzungsgradProzent, 'hint')} />
+                </Field>
+                <Field {...f('schichtmodellId')} label="Schichtmodell" required wide hint={modell ? describeSchichtmodell(modell) : null}>
+                  <select id="ap-schichtmodellId" className="tw-input tw-select" value={form.schichtmodellId} aria-required="true" onChange={setze('schichtmodellId')} {...fieldAria('ap-schichtmodellId', feldfehler.schichtmodellId, modell ? 'hint' : null)}>
+                    <option value="">Schichtmodell wählen …</option>
+                    {modelle.map((m) => (
+                      <option key={m.id} value={m.id}>{m.name}</option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+              <p className="tw-caption tw-card-note">
+                Fehlt eine Gruppe oder ein Schichtmodell? <a className="tw-link" href={hrefFor({ page: 'schichtmodelle' })}>Gruppen und Schichtmodelle pflegen (OP4A)</a>
+              </p>
+            </Card>
+          </form>
+        </div>
+
+        <div className="tw-col-side">
+          <Card title="Kapazitätsvorschau" id="card-vorschau">
+            {vorschau ? (
+              <>
+                <table className="tw-table" aria-labelledby="card-vorschau">
+                  <thead>
+                    <tr>
+                      <th scope="col" className="tw-col-key">KW</th>
+                      <th scope="col">Zeitraum</th>
+                      <th scope="col" className="tw-end">Arbeitstage</th>
+                      <th scope="col" className="tw-end">Kapazität h</th>
+                      <th scope="col">Ohne Kapazität</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {vorschau.wochen.map((w) => {
+                      const frei = vorschau.tage.filter((t) => t.kalendertag && t.datum >= w.von && t.datum <= w.bis && t.schichtstunden > 0)
+                      return (
+                        <tr key={`${w.jahr}-${w.kalenderwoche}`}>
+                          <td>{w.kalenderwoche}</td>
+                          <td>{formatRange(w.von, w.bis)}</td>
+                          <td className="tw-end">{w.arbeitstage}</td>
+                          <td className="tw-end">{formatHours(w.stunden)}</td>
+                          <td className="tw-cell-wrap">{frei.length ? frei.map((t) => `${formatDate(t.datum).slice(0, 6)} ${t.kalendertag ?? ''}`).join(', ') : '–'}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td colSpan={3}>Summe 4 Wochen</td>
+                      <td className="tw-end">{formatHours(vorschau.summe)}</td>
+                      <td />
+                    </tr>
+                  </tfoot>
+                </table>
+                <p className="tw-caption tw-card-note">
+                  Gesicherter Stand ab {formatDate(vorschau.von)}: Schichtstunden ohne Pausen × Plätze × Nutzungsgrad, 0 an Feiertagen und Betriebsurlaub.
+                </p>
+              </>
+            ) : (
+              <p className="tw-muted">{neu ? 'Die Vorschau erscheint nach dem Sichern.' : 'Kapazität wird berechnet …'}</p>
+            )}
+          </Card>
+        </div>
+      </div>
+    </div>
+  )
+}

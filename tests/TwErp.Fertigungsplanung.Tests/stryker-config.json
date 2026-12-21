@@ -1,0 +1,16 @@
+{
+  "stryker-config": {
+    "project": "TwErp.Fertigungsplanung.csproj",
+    "reporters": [
+      "progress",
+      "cleartext",
+      "html",
+      "json"
+    ],
+    "thresholds": {
+      "high": 80,
+      "low": 60,
+      "break": 0
+    }
+  }
+}

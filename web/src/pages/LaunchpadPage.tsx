@@ -14,6 +14,7 @@ export function LaunchpadPage({ system, onOpen }: { system: SystemInfo | null; o
   return (
     <div className="tw-launchpad">
       <h1 className="tw-visually-hidden">Launchpad</h1>
+      <div className="tw-tilegroup-row">
       <section className="tw-tilegroup" aria-labelledby="grp-kalk">
         <h2 id="grp-kalk" className="tw-group-title">Kalkulation</h2>
         <div className="tw-tiles">
@@ -26,6 +27,33 @@ export function LaunchpadPage({ system, onOpen }: { system: SystemInfo | null; o
           </button>
         </div>
       </section>
+      <section className="tw-tilegroup" aria-labelledby="grp-av">
+        <h2 id="grp-av" className="tw-group-title">Arbeitsvorbereitung</h2>
+        <div className="tw-tiles">
+          <button type="button" className="tw-tile" onClick={() => onOpen({ page: 'arbeitsplaetze' })}>
+            <span className="tw-tile-title">Arbeitsplätze</span>
+            <span className="tw-tile-sub">Maschinen, Stundensätze und Kapazität</span>
+            <span className="tw-tile-foot">
+              <span className="tw-tile-tcode">CR01</span>
+            </span>
+          </button>
+          <button type="button" className="tw-tile" onClick={() => onOpen({ page: 'betriebskalender' })}>
+            <span className="tw-tile-title">Betriebskalender</span>
+            <span className="tw-tile-sub">Feiertage und Betriebsurlaub</span>
+            <span className="tw-tile-foot">
+              <span className="tw-tile-tcode">SCAL</span>
+            </span>
+          </button>
+          <button type="button" className="tw-tile" onClick={() => onOpen({ page: 'schichtmodelle' })}>
+            <span className="tw-tile-title">Gruppen und Schichtmodelle</span>
+            <span className="tw-tile-sub">Arbeitsplatzgruppen und Schichten</span>
+            <span className="tw-tile-foot">
+              <span className="tw-tile-tcode">OP4A</span>
+            </span>
+          </button>
+        </div>
+      </section>
+      </div>
       <section className="tw-tilegroup" aria-labelledby="grp-plan">
         <h2 id="grp-plan" className="tw-group-title">Weitere Module</h2>
         <ul className="tw-tiles" aria-label="Geplante Module">

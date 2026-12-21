@@ -1,0 +1,93 @@
+// Formular „Arbeitsplatz“: Texte im deutschen Zahlenformat ↔ ArbeitsplatzEingabe der API.
+// Die Feldnamen sind die JSON-Felder der API, damit Feldfehler des Servers (errors) direkt zuordenbar sind.
+import type { Arbeitsplatz, ArbeitsplatzEingabe } from './api'
+import { formatNumber, parseNumber } from './format'
+
+export interface ArbeitsplatzFormular {
+  nummer: string
+  bezeichnung: string
+  gruppeId: string
+  kostenstelle: string
+  maschinenstundensatzEuro: string
+  lohnstundensatzEuro: string
+  plaetze: string
+  nutzungsgradProzent: string
+  schichtmodellId: string
+}
+
+export type Feldfehler = Partial<Record<keyof ArbeitsplatzFormular, string>>
+
+/** Vorbelegung für einen neuen Arbeitsplatz: ein Platz, 85 % Nutzungsgrad. */
+export function leeresFormular(schichtmodellId = ''): ArbeitsplatzFormular {
+  return {
+    nummer: '',
+    bezeichnung: '',
+    gruppeId: '',
+    kostenstelle: '',
+    maschinenstundensatzEuro: '',
+    lohnstundensatzEuro: '',
+    plaetze: '1',
+    nutzungsgradProzent: '85',
+    schichtmodellId,
+  }
+}
+
+export function formularAus(a: Arbeitsplatz): ArbeitsplatzFormular {
+  return {
+    nummer: a.nummer,
+    bezeichnung: a.bezeichnung,
+    gruppeId: a.gruppeId,
+    kostenstelle: a.kostenstelle,
+    maschinenstundensatzEuro: formatNumber(a.maschinenstundensatzEuro),
+    lohnstundensatzEuro: formatNumber(a.lohnstundensatzEuro),
+    plaetze: formatNumber(a.plaetze, 0),
+    nutzungsgradProzent: formatNumber(a.nutzungsgradProzent, a.nutzungsgradProzent % 1 === 0 ? 0 : 1),
+    schichtmodellId: a.schichtmodellId,
+  }
+}
+
+/** Vorlage für einen weiteren gleichartigen Arbeitsplatz: alles außer der Nummer. */
+export function formularAusVorlage(a: Arbeitsplatz): ArbeitsplatzFormular {
+  return { ...formularAus(a), nummer: '' }
+}
+
+function zahl(text: string, feld: string, fehler: Feldfehler, key: keyof ArbeitsplatzFormular): number | null {
+  if (text.trim() === '') return null // fehlt: meldet der Server mit seiner Regel
+  const n = parseNumber(text)
+  if (Number.isNaN(n)) {
+    fehler[key] = `${feld} muss eine Zahl sein, z. B. 1.234,56.`
+    return null
+  }
+  return n
+}
+
+/**
+ * Formular → Eingabe für POST/PUT. Formfehler (keine Zahl) prüft der Client, alle fachlichen Regeln
+ * (Bereiche, Pflichtfelder, eindeutige Nummer) der Server.
+ */
+export function formularZuEingabe(f: ArbeitsplatzFormular, gesperrt: boolean, version: number): { eingabe: ArbeitsplatzEingabe; fehler: Feldfehler } {
+  const fehler: Feldfehler = {}
+  const plaetze = zahl(f.plaetze, 'Die Anzahl der Plätze', fehler, 'plaetze')
+  if (plaetze !== null && !Number.isInteger(plaetze)) fehler.plaetze = 'Die Anzahl der Plätze muss eine ganze Zahl sein.'
+  const eingabe: ArbeitsplatzEingabe = {
+    nummer: f.nummer.trim(),
+    bezeichnung: f.bezeichnung.trim(),
+    gruppeId: f.gruppeId || null,
+    kostenstelle: f.kostenstelle.trim(),
+    maschinenstundensatzEuro: zahl(f.maschinenstundensatzEuro, 'Der Maschinenstundensatz', fehler, 'maschinenstundensatzEuro'),
+    lohnstundensatzEuro: zahl(f.lohnstundensatzEuro, 'Der Lohnstundensatz', fehler, 'lohnstundensatzEuro'),
+    plaetze,
+    nutzungsgradProzent: zahl(f.nutzungsgradProzent, 'Der Nutzungsgrad', fehler, 'nutzungsgradProzent'),
+    schichtmodellId: f.schichtmodellId || null,
+    gesperrt,
+    version,
+  }
+  return { eingabe, fehler }
+}
+
+/** Gesamtstundensatz aus dem Formular (Maschine + Lohn) oder null, solange eine Angabe keine Zahl ist. */
+export function gesamtsatz(f: Pick<ArbeitsplatzFormular, 'maschinenstundensatzEuro' | 'lohnstundensatzEuro'>): number | null {
+  const m = parseNumber(f.maschinenstundensatzEuro || '0')
+  const l = parseNumber(f.lohnstundensatzEuro || '0')
+  return Number.isNaN(m) || Number.isNaN(l) ? null : Math.round((m + l) * 100) / 100
+}

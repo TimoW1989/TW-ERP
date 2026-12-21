@@ -6,9 +6,14 @@ Jeder Punkt gilt erst als erledigt, wenn die Prüfstufen grün sind (`npm run te
 und Commit nach unten.
 
 Regeln:
-- **Selbst nutzen:** Nach jedem größeren Punkt TW-ERP im Browser in der Rolle eines
-  Kalkulators oder Arbeitsvorbereiters bedienen (realistische Aufgabe, Demomandant 900).
-  Was hakt oder fehlt, kommt als neuer Punkt in diese Liste (Abschnitt „Aus der Nutzung“).
+- **Selbst nutzen, aus Sicht der Fachanwender:** Jedes Modul hat seine eigenen Nutzer.
+  Beim Bauen und nach jedem größeren Punkt TW-ERP im Browser in deren Rolle bedienen
+  (realistische Aufgabe, Demomandant 900): Kalkulation → Kalkulator; Fertigungsplanung →
+  Arbeitsvorbereiter/Fertigungsleiter; Werker-Terminal → Maschinenbediener mit Handschuhen;
+  Vertrieb/CRM → Innendienst und Außendienst; Einkauf → Einkäufer; Lager/Logistik →
+  Lagerist und Versand; Qualität → QS/Schweißaufsicht; Faktura → Buchhaltung; Personal →
+  Personalsachbearbeitung; System → Administrator. Was hakt oder fehlt, kommt als neuer
+  Punkt in diese Liste (Abschnitt „Aus der Nutzung“).
 - **Fachliche Vorgaben des Nutzers:** Arbeitsplätze legt der Anwender selbst an; daraus
   ergeben sich die Kapazitäten. Die Plantafel kommt schon in Phase 2.
 - Rückfragen an den Nutzer nur bei wirklich wichtigen Entscheidungen; sonst sinnvolle
@@ -16,15 +21,6 @@ Regeln:
 
 ## Als Nächstes
 
-1. **Plan nachziehen:** Plantafel nach Phase 2 verschieben, Arbeitsplatzstamm mit
-   Kapazitäten als eigenen Baustein im Plan (Claude Docs) und in der Roadmap.
-2. **Arbeitsplatzstamm (Modul Fertigungsplanung/AV):** Arbeitsplätze und Arbeitsplatzgruppen
-   anlegen, ändern, sperren: Nummer, Bezeichnung, Gruppe, Kostenstelle, Maschinenstundensatz
-   und Lohnstundensatz, Anzahl paralleler Plätze, Nutzungsgrad, Schichtmodell
-   (Schichten je Wochentag mit Uhrzeiten und Pausen), Betriebskalender (Feiertage,
-   Betriebsurlaub). Daraus: Kapazität in Stunden je Tag/Woche. Persistenz, API, Oberfläche
-   (Liste + Detail, Transaktion /nCR01 o. Ä.), Demodaten (Laser, Kantpresse, Schweißplatz,
-   Entgraten, Drehen, Fräsen).
 3. **Kalkulation nutzt Arbeitsplätze:** Arbeitsgang wählt einen Arbeitsplatz; Stundensatz
    kommt aus dem Stamm (übersteuerbar). Gespeicherte Kalkulationen in der Oberfläche:
    Liste, öffnen, bearbeiten, speichern, kopieren.
@@ -46,11 +42,17 @@ Regeln:
 
 ## Aus der Nutzung
 
-(noch leer)
+- Arbeitsplatz: Kapazitätsvorschau zeigt erst nach dem Sichern den neuen Stand (live rechnen).
+- Betriebskalender: Landesfeiertage je Bundesland, 24./31.12. und halbe Tage vorschlagen.
+- Schichtmodelle bearbeiten (bisher nur anlegen/löschen; API kann PUT).
+- Arbeitsplatzliste: gesperrte ausblenden/filtern.
+- Kapazität je Arbeitsplatzgruppe und Woche als Übersicht (Vorstufe Plantafel).
 
 ## Annahmen
 
-(noch leer)
+- Kapazität je Tag = Schichtstunden ohne Pausen × Plätze × Nutzungsgrad, kaufmännisch auf 2 Stellen; Wochen summieren die gerundeten Tage.
+- Schicht über Mitternacht zählt zum Beginntag. Arbeitsplatznummer nach dem Anlegen nicht änderbar.
+- Gruppen und Schichtmodelle pflegt die Transaktion OP4A, den Betriebskalender SCAL.
 
 ## Erledigt
 

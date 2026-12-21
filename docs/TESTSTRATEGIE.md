@@ -13,8 +13,8 @@ Alle Befehle an der Wurzel `D:\TW-ERP`. `dotnet` kommt aus dem PATH. Die Skriptn
 | Abdeckung | `npm run coverage` | Vitest mit v8, Bericht in `coverage/`, keine Schwellen | bei Bedarf |
 | Mutation | `npm run test:mutation` | Stryker auf `web/src/lib/**`, Bericht in `reports/mutation/` | vor Freigaben, bei Änderungen an `lib/` |
 | Build | `npm run build` | Tokens erzeugen, Vite baut nach `src/Host/TwErp.Host/wwwroot` | vor E2E/Visual |
-| E2E + a11y | `npm run test:e2e` (`test:e2e:nobuild` ohne Build) | Playwright/Chromium gegen den echten .NET-Host (startet selbst, lokal wird ein laufender Host auf 5080 wiederverwendet), 1707×960, 4 Worker, 1 Retry; jeder Test scheitert bei Konsolen- oder Seitenfehlern. `e2e/a11y.spec.ts`: axe auf Launchpad und Kalkulation in Hell und Dunkel, critical/serious scheitern | jede Änderung an Oberfläche oder API, CI |
-| Visual | `npm run test:visual` (`test:visual:update` erneuert Baselines) | `toHaveScreenshot` (maxDiffPixels 200, threshold 0.2) für Launchpad und Kalkulation in Hell und Dunkel; Baselines `e2e/visual/__screenshots__/*-win32.png`, unter Windows erzeugt und eingecheckt | Änderung am Aussehen; nach gewollter Änderung `:update` und Bilder prüfen |
+| E2E + a11y | `npm run test:e2e` (`test:e2e:nobuild` ohne Build) | Playwright/Chromium gegen den echten .NET-Host (startet selbst, lokal wird ein laufender Host auf 5080 wiederverwendet), 1707×960, 4 Worker, 1 Retry; jeder Test scheitert bei Konsolen- oder Seitenfehlern. `e2e/a11y.spec.ts`: axe auf Launchpad, Kalkulation, Arbeitsplatzliste, Arbeitsplatz (ändern und anlegen), Betriebskalender und Gruppen/Schichtmodelle in Hell und Dunkel, critical/serious scheitern. Tests mit Datenbank (`e2e/arbeitsplaetze.spec.ts`, a11y der Fertigungsplanung) überspringen sich, wenn die API 503 meldet; sie legen eigene Arbeitsplätze mit eindeutiger Nummer an und löschen sie wieder. Port über `TW_E2E_PORT` änderbar | jede Änderung an Oberfläche oder API, CI |
+| Visual | `npm run test:visual` (`test:visual:update` erneuert Baselines) | `toHaveScreenshot` (maxDiffPixels 200, threshold 0.2) für Launchpad, Kalkulation, Arbeitsplatzliste und Arbeitsplatz 3101 (Demo vorher zurückgesetzt, Uhr fest auf 24.03.2027, Änderungsdatum maskiert) in Hell und Dunkel; Baselines `e2e/visual/__screenshots__/*-win32.png`, unter Windows erzeugt und eingecheckt | Änderung am Aussehen; nach gewollter Änderung `:update` und Bilder prüfen |
 | Gesamt | `npm run test:all` | einmal bauen, dann `dotnet test TwErp.slnx`, E2E und Visual; Zusammenfassung mit Testzahlen | vor dem Einchecken größerer Änderungen |
 
 Einmalig nach `npm ci`: `npx playwright install chromium`.
@@ -33,3 +33,26 @@ Einmalig nach `npm ci`: `npx playwright install chromium`.
 | Kein Seitenscrollen bei 1707×960 auf dem Launchpad | „kein Seitenscrollen bei 1707×960“ |
 | Barrierefreiheit, Kontrast | `e2e/a11y.spec.ts`, `npm run contrast` |
 | Nur Tokens im eigenen CSS | `npm run lint` (`tools/lint-design.test.mjs`) |
+
+## Akzeptanzkriterien Arbeitsplatzstamm (Fertigungsplanung) und ihre Tests
+
+.NET: `tests/TwErp.Fertigungsplanung.Tests` (Domain, FsCheck), `tests/TwErp.Host.Tests/FertigungsplanungHostTests.cs`
+(ohne Datenbank), `tests/TwErp.Datenbank.Tests/FertigungsplanungDatenbankTests.cs` (PostgreSQL, Schemapräfix).
+
+| Kriterium | Test |
+| --- | --- |
+| Kapazität = Schichtstunden ohne Pausen × Plätze × Nutzungsgrad, je Tag auf 2 Stellen gerundet | `KapazitaetsrechnungTests` (Laser 12,75 h/Tag, Rundung 0,505 → 0,51), Eigenschaften in `KapazitaetsEigenschaftsTests` (Summen konsistent, 0–24 h × Plätze, monoton im Nutzungsgrad, doppelte Plätze ≈ doppelte Stunden) |
+| Feiertage und Betriebsurlaub ohne Kapazität, Wochen nach ISO 8601 | `KapazitaetsrechnungTests` (Osterwochen 2027: 51 / 51 / 63,75 / 63,75, KW 53/2026), Eigenschaft „Kalendertage 0“, `FertigungsplanungDatenbankTests` (Betriebsurlaub 14 Tage) |
+| Schichten über Mitternacht, keine Überschneidung, Pause kürzer als Schicht | `StammdatenRegelnTests`, `FertigungsplanungDatenbankTests` (3-Schicht 112,5 h, Überschneidung → 400) |
+| Bundesweite Feiertage mit Ostern | `StammdatenRegelnTests` (2027, Himmelfahrt = 1. Mai 2008), Eigenschaft Ostersonntag 22.3.–25.4., `FertigungsplanungHostTests` (Vorschlag ohne DB) |
+| CRUD, doppelte Nummer, Nummer unveränderlich, 409 mit aktueller Version, Löschen in Verwendung → 409, Mandantentrennung, Demo-Reset | `FertigungsplanungDatenbankTests` |
+| Ohne Datenbank 503 mit ProblemDetails | `FertigungsplanungHostTests` |
+| Liste zeigt die Demo-Arbeitsplätze, Suche und Gruppenfilter | `e2e/arbeitsplaetze.spec.ts`, `Fertigungsplanung.test.tsx` (`filterArbeitsplaetze`) |
+| `/nCR01`, `/nCR02 3101`, `/nSCAL`, `/nOP4A` | `e2e/arbeitsplaetze.spec.ts`, `router.test.ts` |
+| Anlegen und Sichern (Strg+S), Änderung bleibt nach Neuladen; Als Vorlage kopieren; Sperren/Freigeben | `e2e/arbeitsplaetze.spec.ts` |
+| Validierungsfehler am Feld (Nutzungsgrad 150, Pflichtfelder, keine Zahl) | `e2e/arbeitsplaetze.spec.ts` „Validierung“, `arbeitsplatzFormular.test.ts`, `Fertigungsplanung.test.tsx` (`Field`) |
+| Gleichzeitige Änderung verständlich (409, Neu laden) | `e2e/arbeitsplaetze.spec.ts` „Konflikt“, `api.test.ts` |
+| Kapazitätsvorschau 4 Wochen ab Montag | `e2e/arbeitsplaetze.spec.ts` (Uhr 24.03.2027), `datum.test.ts` (fast-check: Montag, ISO-Rundreise) |
+| Betriebsurlaub von–bis eintragen und löschen | `e2e/arbeitsplaetze.spec.ts` „Betriebskalender“, `kalender.test.ts` (Gruppierung) |
+| Schichtmodell aus einfacher Eingabe (gleiche Schichten an gewählten Tagen) | `kalender.test.ts` („Schichten“) |
+| Barrierefreiheit Hell/Dunkel, Aussehen | `e2e/a11y.spec.ts`, `e2e/visual/arbeitsplaetze.visual.ts` |

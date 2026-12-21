@@ -274,3 +274,122 @@ button.tw-tile:hover { border-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none; animation: none; }
 }
+
+/* ---------- Fertigungsplanung: Liste, Objektseite mit Formular, Meldungen ---------- */
+.tw-tilegroup-row { display: flex; flex-wrap: wrap; gap: var(--space-5) var(--space-7); }
+.tw-link { color: var(--accent); text-decoration: none; font-weight: 600; }
+.tw-link:hover { text-decoration: underline; }
+.tw-btn:focus-visible, .tw-link:focus-visible, .tw-message-close:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* Knöpfe (design/components/Button) */
+.tw-btn {
+  font: inherit;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+  height: var(--control-compact);
+  box-sizing: border-box;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--control-line);
+  background: var(--surface);
+  color: var(--accent);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+  text-decoration: none;
+}
+.tw-btn:hover { background: var(--accent-soft); }
+.tw-btn-emphasized { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.tw-btn-emphasized:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.tw-btn-transparent { border-color: transparent; background: transparent; }
+.tw-btn-negative { border-color: var(--negative); color: var(--negative); }
+.tw-btn-negative:hover { background: var(--negative-soft); }
+.tw-btn-transparent.tw-btn-negative { border-color: transparent; }
+.tw-btn-positive { border-color: var(--positive); color: var(--positive); }
+.tw-btn-positive:hover { background: var(--positive-soft); }
+.tw-btn[disabled] { opacity: .45; cursor: not-allowed; }
+.tw-btn-key { font-family: var(--font-mono); font-size: var(--text-label-size); color: inherit; }
+
+/* Statusbadges (design/components/StatusBadge) */
+.tw-badge-neutral { background: var(--neutral-soft); color: var(--neutral); }
+.tw-badge-positive { background: var(--positive-soft); color: var(--positive); }
+.tw-badge-warning { background: var(--warning-soft); color: var(--warning); }
+.tw-badge-negative { background: var(--negative-soft); color: var(--negative); }
+
+/* Meldungsleiste (design/components/MessageStrip) */
+.tw-message {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+.tw-message-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--text-label-size);
+  font-weight: 700;
+}
+.tw-message-body { flex: 1 1 auto; min-width: 0; }
+.tw-message-title { font-weight: 600; margin-right: var(--space-1); }
+.tw-message-close { flex: none; border: 0; background: none; color: var(--ink-muted); font: inherit; font-size: var(--text-title-m-size); line-height: var(--text-body-line); cursor: pointer; padding: 0 var(--space-1); border-radius: var(--radius-sm); }
+.tw-message-information { background: var(--accent-soft); border-color: var(--accent); }
+.tw-message-information .tw-message-icon { background: var(--accent); color: var(--on-accent); }
+.tw-message-positive { background: var(--positive-soft); border-color: var(--positive); }
+.tw-message-positive .tw-message-icon { background: var(--positive); color: var(--on-positive); }
+.tw-message-warning { background: var(--warning-soft); border-color: var(--warning); }
+.tw-message-warning .tw-message-icon { background: var(--warning); color: var(--on-warning); }
+.tw-message-negative { background: var(--negative-soft); border-color: var(--negative); }
+.tw-message-negative .tw-message-icon { background: var(--negative); color: var(--on-negative); }
+
+/* Objektkopf: Aktionen */
+.tw-objhead-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.tw-objhead-actions-start { margin-top: var(--space-3); }
+.tw-objbody-narrow { grid-template-columns: minmax(0, 640px); }
+
+/* Liste (Filterzeile, DataTable über die volle Breite) */
+.tw-listpage { display: flex; flex-direction: column; }
+.tw-listbody { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) var(--space-5) var(--space-6); }
+.tw-filterbar { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-end; }
+.tw-filterbar-count { margin-left: auto; }
+.tw-control-search { width: 280px; }
+.tw-control-select { width: 240px; }
+.tw-table-list td:nth-child(2) { width: 100%; }
+.tw-row-link { cursor: pointer; }
+.tw-row-link:hover td { background: var(--accent-soft); }
+.tw-cell-wrap { white-space: normal; }
+.tw-card-note { margin-top: var(--space-3); }
+.tw-card-body:has(> table) .tw-card-note { margin-top: 0; padding: var(--space-2) var(--space-4) var(--space-3); border-top: 1px solid var(--line); }
+
+/* Formular: Raster aus Feldern, Auswahl im Feldrahmen */
+.tw-form { display: flex; flex-direction: column; gap: var(--space-4); }
+.tw-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3) var(--space-4); align-items: start; }
+.tw-form-grid-1 { grid-template-columns: minmax(0, 1fr); }
+.tw-form-row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
+.tw-field-wide { grid-column: 1 / -1; }
+.tw-form-grid .tw-field-number .tw-control { width: 100%; }
+.tw-select { cursor: pointer; }
+.tw-select option { background: var(--surface); color: var(--ink); }
+.tw-input[readonly] { color: var(--ink); }
+.tw-control:has(.tw-input[readonly]) { background: var(--surface-alt); border-color: var(--line); }
+.tw-required { color: var(--negative); }
+.tw-objbody-even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.tw-fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.tw-checks { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.tw-check { display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; }
+.tw-check input { accent-color: var(--accent); margin: 0; }
+.tw-caption-start { text-align: left; padding-bottom: var(--space-1); }
+.tw-table-form td { padding: var(--space-1) var(--space-2); }
+.tw-input-cell { width: 100%; box-sizing: border-box; height: var(--control-compact); border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: var(--surface); }
+.tw-input-cell:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.tw-input-short { width: 96px; flex: none; }
+.tw-msg-error { color: var(--negative); }

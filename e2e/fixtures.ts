@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from '@playwright/test'
+import { test as base, expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test'
 
 // Gemeinsames Fixture: jeder Test scheitert bei Konsolenfehlern oder unbehandelten Seitenfehlern.
 // Erwartete Meldungen (z. B. der 400 einer absichtlich ungültigen Eingabe) per test.use({ expectedConsoleErrors: [/…/] }).
@@ -38,4 +38,53 @@ export const tcodeFeld = (page: Page) => page.getByRole('textbox', { name: 'Tran
 /** Euro-Betrag aus "1.234,56 €" lesen. */
 export function euro(text: string): number {
   return Number(text.replace(/[^\d,-]/g, '').replace(',', '.'))
+}
+
+// ---------- Fertigungsplanung (braucht die Datenbank; ohne Verbindung antwortet die API 503) ----------
+
+export const FP = '/api/fertigungsplanung'
+
+/** true, wenn der Host mit Datenbank läuft. Ohne Datenbank (z. B. CI ohne Postgres-Dienst) werden die Tests übersprungen. */
+export async function mitDatenbank(request: APIRequestContext): Promise<boolean> {
+  return (await request.get(`${FP}/gruppen`)).status() !== 503
+}
+export const OHNE_DB = 'Host ohne Datenbank (ConnectionStrings:TwErp fehlt) – Arbeitsplatz-Tests übersprungen'
+
+export async function openArbeitsplaetze(page: Page, theme: 'light' | 'dark' = 'light') {
+  await page.addInitScript((t) => { if (!window.localStorage.getItem('tw-erp.theme')) window.localStorage.setItem('tw-erp.theme', t) }, theme)
+  await page.goto('/#/arbeitsplaetze')
+  await expect(page.getByRole('link', { name: '3101' })).toBeVisible()
+}
+
+export async function openArbeitsplatz(page: Page, nummer: string, theme: 'light' | 'dark' = 'light') {
+  await page.addInitScript((t) => { if (!window.localStorage.getItem('tw-erp.theme')) window.localStorage.setItem('tw-erp.theme', t) }, theme)
+  await page.goto(`/#/arbeitsplaetze/${nummer}`)
+  await expect(page.getByRole('heading', { level: 1, name: new RegExp(`^${nummer} `) })).toBeVisible()
+  await expect(page.getByRole('table', { name: 'Kapazitätsvorschau' })).toBeVisible()
+}
+
+/** Eindeutige Nummer je Test (parallele Worker, wiederholte Läufe). */
+export function testnummer(info: TestInfo): string {
+  return `E${Date.now().toString(36).slice(-5)}${info.workerIndex}${info.retry}`.toUpperCase()
+}
+
+/** Legt per API einen Arbeitsplatz in Gruppe BLE mit 2-Schicht an. */
+export async function arbeitsplatzPerApi(request: APIRequestContext, nummer: string) {
+  const gruppen = (await (await request.get(`${FP}/gruppen`)).json()) as { id: string; nummer: string }[]
+  const modelle = (await (await request.get(`${FP}/schichtmodelle`)).json()) as { id: string; name: string }[]
+  const res = await request.post(`${FP}/arbeitsplaetze`, {
+    data: {
+      nummer, bezeichnung: `E2E ${nummer}`, gruppeId: gruppen.find((g) => g.nummer === 'BLE')?.id, kostenstelle: '3200',
+      maschinenstundensatzEuro: 58, lohnstundensatzEuro: 37, plaetze: 1, nutzungsgradProzent: 80,
+      schichtmodellId: modelle.find((m) => m.name === '2-Schicht Mo–Fr')?.id, gesperrt: false, version: 0,
+    },
+  })
+  expect(res.status()).toBe(201)
+  return (await res.json()) as Record<string, unknown> & { id: string; version: number }
+}
+
+/** Arbeitsplatz zur Nummer löschen (Aufräumen nach dem Test), falls vorhanden. */
+export async function arbeitsplatzLoeschen(request: APIRequestContext, nummer: string) {
+  const [a] = (await (await request.get(`${FP}/arbeitsplaetze?nummer=${encodeURIComponent(nummer)}`)).json()) as { id: string }[]
+  if (a) await request.delete(`${FP}/arbeitsplaetze/${a.id}`)
 }

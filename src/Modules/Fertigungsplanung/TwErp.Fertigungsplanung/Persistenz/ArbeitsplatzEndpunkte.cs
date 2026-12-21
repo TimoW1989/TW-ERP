@@ -1,0 +1,187 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using TwErp.Fertigungsplanung.Domain;
+
+namespace TwErp.Fertigungsplanung.Persistenz;
+
+/// <summary>CRUD für Arbeitsplätze und ihre Kapazität unter <c>/api/fertigungsplanung/arbeitsplaetze</c>.</summary>
+internal static class ArbeitsplatzEndpunkte
+{
+    private const string Was = "Arbeitsplatz";
+
+    /// <summary>Standardzeitraum der Kapazitätsabfrage: vier Wochen ab Montag der laufenden Woche.</summary>
+    public const int StandardTage = 28;
+
+    public static void MapArbeitsplaetze(this RouteGroupBuilder api)
+    {
+        api.MapGet("/arbeitsplaetze", Liste);
+        api.MapGet("/arbeitsplaetze/{id:guid}", Lesen);
+        api.MapPost("/arbeitsplaetze", Anlegen);
+        api.MapPut("/arbeitsplaetze/{id:guid}", Aendern);
+        api.MapDelete("/arbeitsplaetze/{id:guid}", Loeschen);
+        api.MapGet("/arbeitsplaetze/{id:guid}/kapazitaet", Kapazitaet);
+    }
+
+    private static async Task<IResult> Liste(string? nummer, FertigungsplanungDbContext db, CancellationToken ct)
+    {
+        var abfrage = db.Arbeitsplaetze.AsNoTracking();
+        if (!string.IsNullOrEmpty(nummer))
+        {
+            abfrage = abfrage.Where(a => a.Nummer == nummer);
+        }
+        var plaetze = await abfrage.OrderBy(a => a.Nummer).ToListAsync(ct);
+        var bezuege = await Bezuege.LadenAsync(db, ct);
+        return Results.Ok(plaetze.Select(bezuege.Ausgabe));
+    }
+
+    private static async Task<IResult> Lesen(Guid id, FertigungsplanungDbContext db, CancellationToken ct)
+    {
+        var a = await db.Arbeitsplaetze.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        return a is null ? Antworten.NichtGefunden(Was, id) : Results.Ok((await Bezuege.LadenAsync(db, ct)).Ausgabe(a));
+    }
+
+    private static async Task<IResult> Anlegen(ArbeitsplatzEingabe eingabe, FertigungsplanungDbContext db, CancellationToken ct)
+    {
+        if (await Pruefe(db, eingabe, null, ct) is { } fehler)
+        {
+            return fehler;
+        }
+        var jetzt = DateTimeOffset.UtcNow;
+        var a = new ArbeitsplatzEintrag { Id = Guid.CreateVersion7(), Nummer = eingabe.Nummer!, ErstelltAm = jetzt, Version = 1 };
+        Uebernehmen(a, eingabe, jetzt);
+        db.Arbeitsplaetze.Add(a);
+        return await Antworten.SichernAsync(db, Was, "nummer", Doppelt(a.Nummer), ct)
+            ?? Results.Created($"/api/fertigungsplanung/arbeitsplaetze/{a.Id}", (await Bezuege.LadenAsync(db, ct)).Ausgabe(a));
+    }
+
+    private static async Task<IResult> Aendern(Guid id, ArbeitsplatzEingabe eingabe, FertigungsplanungDbContext db, CancellationToken ct)
+    {
+        var a = await db.Arbeitsplaetze.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (a is null)
+        {
+            return Antworten.NichtGefunden(Was, id);
+        }
+        if (a.Version != eingabe.Version)
+        {
+            return Antworten.Konflikt(Was, a.Version);
+        }
+        if (await Pruefe(db, eingabe, a, ct) is { } fehler)
+        {
+            return fehler;
+        }
+        Uebernehmen(a, eingabe, DateTimeOffset.UtcNow);
+        Antworten.NaechsteVersion(db, a, eingabe.Version);
+        return await Antworten.SichernAsync(db, Was, "nummer", Doppelt(a.Nummer), ct)
+            ?? Results.Ok((await Bezuege.LadenAsync(db, ct)).Ausgabe(a));
+    }
+
+    private static async Task<IResult> Loeschen(Guid id, int? version, FertigungsplanungDbContext db, CancellationToken ct)
+    {
+        var a = await db.Arbeitsplaetze.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (a is null)
+        {
+            return Antworten.NichtGefunden(Was, id);
+        }
+        if (version is { } v && v != a.Version)
+        {
+            return Antworten.Konflikt(Was, a.Version);
+        }
+        db.Arbeitsplaetze.Remove(a);
+        return await Antworten.SichernAsync(db, Was, "nummer", "", ct) ?? Results.NoContent();
+    }
+
+    private static async Task<IResult> Kapazitaet(Guid id, DateOnly? von, DateOnly? bis, FertigungsplanungDbContext db, CancellationToken ct)
+    {
+        var a = await db.Arbeitsplaetze.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (a is null)
+        {
+            return Antworten.NichtGefunden(Was, id);
+        }
+        var beginn = von ?? Kapazitaetsrechnung.Wochenbeginn(DateOnly.FromDateTime(DateTime.Now));
+        var ende = bis ?? beginn.AddDays(StandardTage - 1);
+        if (ende < beginn || ende.DayNumber - beginn.DayNumber + 1 > Kapazitaetsrechnung.MaxTage)
+        {
+            return Antworten.Ungueltig("Zeitraum", "bis", $"Das Ende des Zeitraums muss nach dem Beginn liegen; höchstens {Kapazitaetsrechnung.MaxTage} Tage.");
+        }
+
+        var modell = await db.Schichtmodelle.AsNoTracking().FirstAsync(s => s.Id == a.SchichtmodellId, ct);
+        var kalender = await db.Kalendertage.AsNoTracking()
+            .Where(k => k.Datum >= beginn && k.Datum <= ende)
+            .Select(k => new Kalendertag(k.Datum, k.Bezeichnung))
+            .ToListAsync(ct);
+        var parameter = new Kapazitaetsparameter(a.Plaetze, a.NutzungsgradProzent, Schichtumwandlung.ZuDomain(modell));
+        return Results.Ok(Kapazitaetsrechnung.Berechne(parameter, kalender, beginn, ende));
+    }
+
+    private static string Doppelt(string nummer) => $"Den Arbeitsplatz {nummer} gibt es schon.";
+
+    private static void Uebernehmen(ArbeitsplatzEintrag a, ArbeitsplatzEingabe e, DateTimeOffset jetzt)
+    {
+        a.Bezeichnung = e.Bezeichnung!.Trim();
+        a.GruppeId = e.GruppeId!.Value;
+        a.Kostenstelle = e.Kostenstelle?.Trim() ?? "";
+        a.MaschinenstundensatzEuro = e.MaschinenstundensatzEuro!.Value;
+        a.LohnstundensatzEuro = e.LohnstundensatzEuro!.Value;
+        a.Plaetze = e.Plaetze!.Value;
+        a.NutzungsgradProzent = e.NutzungsgradProzent!.Value;
+        a.SchichtmodellId = e.SchichtmodellId!.Value;
+        a.Gesperrt = e.Gesperrt;
+        a.GeaendertAm = jetzt;
+    }
+
+    /// <summary>Feldregeln der Domain plus Bezüge (Gruppe, Schichtmodell des Mandanten) und eindeutige Nummer.</summary>
+    private static async Task<IResult?> Pruefe(FertigungsplanungDbContext db, ArbeitsplatzEingabe e, ArbeitsplatzEintrag? vorhanden, CancellationToken ct)
+    {
+        var fehler = ArbeitsplatzRegeln.Pruefe(new Arbeitsplatzwerte(e.Nummer, e.Bezeichnung, e.Kostenstelle?.Trim(), e.MaschinenstundensatzEuro, e.LohnstundensatzEuro, e.Plaetze, e.NutzungsgradProzent));
+
+        if (vorhanden is not null && e.Nummer != vorhanden.Nummer)
+        {
+            fehler["nummer"] = $"Die Nummer eines Arbeitsplatzes lässt sich nicht ändern ({vorhanden.Nummer}). Einen neuen Arbeitsplatz anlegen.";
+        }
+        else if (vorhanden is null && !fehler.ContainsKey("nummer") && await db.Arbeitsplaetze.AnyAsync(a => a.Nummer == e.Nummer, ct))
+        {
+            fehler["nummer"] = Doppelt(e.Nummer!);
+        }
+
+        if (e.GruppeId is not { } gruppe)
+        {
+            fehler["gruppeId"] = "Die Arbeitsplatzgruppe fehlt.";
+        }
+        else if (!await db.Gruppen.AnyAsync(g => g.Id == gruppe, ct))
+        {
+            fehler["gruppeId"] = "Die Arbeitsplatzgruppe gibt es für diesen Mandanten nicht.";
+        }
+
+        if (e.SchichtmodellId is not { } modell)
+        {
+            fehler["schichtmodellId"] = "Das Schichtmodell fehlt.";
+        }
+        else if (!await db.Schichtmodelle.AnyAsync(s => s.Id == modell, ct))
+        {
+            fehler["schichtmodellId"] = "Das Schichtmodell gibt es für diesen Mandanten nicht.";
+        }
+
+        return fehler.Count > 0 ? Antworten.Ungueltig(Was, fehler) : null;
+    }
+
+    /// <summary>Gruppen und Schichtmodelle des Mandanten für die Ausgabe (wenige Zeilen, einmal je Anfrage).</summary>
+    private sealed record Bezuege(Dictionary<Guid, ArbeitsplatzgruppeEintrag> Gruppen, Dictionary<Guid, SchichtmodellEintrag> Modelle)
+    {
+        public static async Task<Bezuege> LadenAsync(FertigungsplanungDbContext db, CancellationToken ct) => new(
+            await db.Gruppen.AsNoTracking().ToDictionaryAsync(g => g.Id, ct),
+            await db.Schichtmodelle.AsNoTracking().ToDictionaryAsync(s => s.Id, ct));
+
+        public ArbeitsplatzAusgabe Ausgabe(ArbeitsplatzEintrag a)
+        {
+            var g = Gruppen[a.GruppeId];
+            var s = Modelle[a.SchichtmodellId];
+            var woche = Kapazitaetsrechnung.Standardwoche(new Kapazitaetsparameter(a.Plaetze, a.NutzungsgradProzent, Schichtumwandlung.ZuDomain(s)));
+            return new ArbeitsplatzAusgabe(
+                a.Id, a.Nummer, a.Bezeichnung, a.GruppeId, g.Nummer, g.Bezeichnung, a.Kostenstelle,
+                a.MaschinenstundensatzEuro, a.LohnstundensatzEuro, a.MaschinenstundensatzEuro + a.LohnstundensatzEuro,
+                a.Plaetze, a.NutzungsgradProzent, a.SchichtmodellId, s.Name, woche, a.Gesperrt, a.Version, a.GeaendertAm);
+        }
+    }
+}

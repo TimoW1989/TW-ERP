@@ -18,6 +18,24 @@ jobs:
     name: Playwright (Chromium)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # PostgreSQL als Wegwerf-Dienst: die Arbeitsplatz-Tests brauchen die Datenbank (ohne sie werden sie übersprungen).
+    # Das Passwort gilt nur für diesen kurzlebigen Container im CI-Lauf.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: twerp
+          POSTGRES_PASSWORD: ci-wegwerf
+          POSTGRES_DB: twerp
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U twerp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ConnectionStrings__TwErp: Host=localhost;Port=5432;Database=twerp;Username=twerp;Password=ci-wegwerf
     steps:
       - uses: actions/checkout@v7
 

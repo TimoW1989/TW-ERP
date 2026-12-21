@@ -2,10 +2,15 @@ import { useEffect, useState, type KeyboardEvent } from 'react'
 import { setTheme as setUi5Theme } from '@ui5/webcomponents-base/dist/config/Theme.js'
 import { ShellBar, ToggleButton } from '@ui5/webcomponents-react'
 import { getSystem, type SystemInfo } from './lib/api'
-import { routeForTcode } from './lib/router'
+import { routeForTcode, type Route } from './lib/router'
 import { saveTheme, UI5_THEMES, type Theme } from './lib/theme'
 import { useRoute } from './lib/useRoute'
+import { ArbeitsplaetzePage } from './pages/ArbeitsplaetzePage'
+import { ArbeitsplatzEinstiegPage } from './pages/ArbeitsplatzEinstiegPage'
+import { ArbeitsplatzPage } from './pages/ArbeitsplatzPage'
+import { BetriebskalenderPage } from './pages/BetriebskalenderPage'
 import { KalkulationPage } from './pages/KalkulationPage'
+import { SchichtmodellePage } from './pages/SchichtmodellePage'
 import { LaunchpadPage } from './pages/LaunchpadPage'
 
 export function App({ initialTheme }: { initialTheme: Theme }) {
@@ -95,12 +100,22 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
         </div>
       ) : null}
       <main className="tw-main">
-        {route.page === 'kalkulation' ? (
-          <KalkulationPage />
-        ) : (
-          <LaunchpadPage system={system} onOpen={navigate} />
-        )}
+        {seite(route, navigate, system)}
       </main>
     </div>
   )
+}
+
+function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | null) {
+  switch (route.page) {
+    case 'kalkulation': return <KalkulationPage />
+    case 'arbeitsplaetze': return <ArbeitsplaetzePage onOpen={navigate} />
+    // Anlegen und Ändern sind dieselbe Seite: nach dem Anlegen wechselt nur die Adresse, Meldung und Formular bleiben.
+    case 'arbeitsplatz': return <ArbeitsplatzPage key="arbeitsplatz" nummer={route.nummer} onOpen={navigate} />
+    case 'arbeitsplatz-anlegen': return <ArbeitsplatzPage key="arbeitsplatz" nummer={null} vorlage={route.vorlage} onOpen={navigate} />
+    case 'arbeitsplatz-einstieg': return <ArbeitsplatzEinstiegPage onOpen={navigate} />
+    case 'betriebskalender': return <BetriebskalenderPage onOpen={navigate} />
+    case 'schichtmodelle': return <SchichtmodellePage onOpen={navigate} />
+    case 'launchpad': return <LaunchpadPage system={system} onOpen={navigate} />
+  }
 }

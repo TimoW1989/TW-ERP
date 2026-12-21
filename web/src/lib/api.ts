@@ -40,34 +40,54 @@ export interface Staffelpreis { losgroesse: number; herstellkosten: number; verk
 
 export class ApiError extends Error {
   readonly status: number
-  constructor(status: number, message: string) {
+  /** Feldfehler aus ValidationProblemDetails (errors), Schlüssel wie die JSON-Felder. */
+  readonly fields: Readonly<Record<string, string>>
+  /** Bei 409: die aktuelle Version auf dem Server, sofern bekannt. */
+  readonly aktuelleVersion: number | null
+  constructor(status: number, message: string, fields: Record<string, string> = {}, aktuelleVersion: number | null = null) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.fields = fields
+    this.aktuelleVersion = aktuelleVersion
   }
 }
 
-async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+async function request<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   let res: Response
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
   try {
-    res = await fetch(url, { headers: { Accept: 'application/json' }, signal })
+    res = await fetch(url, method === 'GET' ? { headers, signal } : { method, headers, signal, body: body === undefined ? undefined : JSON.stringify(body) })
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e
     throw new ApiError(0, 'Server nicht erreichbar. Verbindung prüfen.')
   }
   if (!res.ok) {
     let message = `Anfrage fehlgeschlagen (Status ${res.status}).`
+    const fields: Record<string, string> = {}
+    let aktuelleVersion: number | null = null
     try {
-      const problem = (await res.json()) as { detail?: unknown; title?: unknown }
+      const problem = (await res.json()) as { detail?: unknown; title?: unknown; errors?: unknown; aktuelleVersion?: unknown }
       if (typeof problem.detail === 'string' && problem.detail) message = problem.detail
       else if (typeof problem.title === 'string' && problem.title) message = problem.title
+      if (problem.errors && typeof problem.errors === 'object') {
+        for (const [k, v] of Object.entries(problem.errors as Record<string, unknown>)) {
+          const text: unknown = Array.isArray(v) ? v.find((x) => typeof x === 'string') : v
+          if (typeof text === 'string') fields[k] = text
+        }
+      }
+      if (typeof problem.aktuelleVersion === 'number') aktuelleVersion = problem.aktuelleVersion
     } catch {
       // kein JSON – Standardmeldung bleibt
     }
-    throw new ApiError(res.status, message)
+    throw new ApiError(res.status, message, fields, aktuelleVersion)
   }
+  if (res.status === 204) return undefined as T
   return (await res.json()) as T
 }
+
+const getJson = <T,>(url: string, signal?: AbortSignal) => request<T>('GET', url, undefined, signal)
 
 export const getSystem = (signal?: AbortSignal) => getJson<SystemInfo>('/api/system', signal)
 
@@ -75,3 +95,76 @@ export const getKalkulation = (losgroesse: number, signal?: AbortSignal) =>
   getJson<Kalkulation>(`/api/kalkulation/beispiel?losgroesse=${encodeURIComponent(String(losgroesse))}`, signal)
 
 export const getStaffel = (signal?: AbortSignal) => getJson<Staffelpreis[]>('/api/kalkulation/beispiel/staffel', signal)
+
+// ---------- Fertigungsplanung: Arbeitsplätze, Schichtmodelle, Betriebskalender ----------
+
+const FP = '/api/fertigungsplanung'
+
+export interface Arbeitsplatzgruppe { id: string; nummer: string; bezeichnung: string; anzahlArbeitsplaetze: number; version: number }
+/** Wochentag 1 = Montag … 7 = Sonntag, Uhrzeiten „HH:mm“. */
+export interface Schicht { wochentag: number; beginn: string; ende: string; pauseMinuten: number }
+export interface Schichtmodell { id: string; name: string; schichten: Schicht[]; stundenJeWoche: number; version: number }
+
+export interface ArbeitsplatzEingabe {
+  nummer: string
+  bezeichnung: string
+  gruppeId: string | null
+  kostenstelle: string
+  maschinenstundensatzEuro: number | null
+  lohnstundensatzEuro: number | null
+  plaetze: number | null
+  nutzungsgradProzent: number | null
+  schichtmodellId: string | null
+  gesperrt: boolean
+  version: number
+}
+export interface Arbeitsplatz extends ArbeitsplatzEingabe {
+  id: string
+  gruppeId: string
+  gruppeNummer: string
+  gruppeBezeichnung: string
+  maschinenstundensatzEuro: number
+  lohnstundensatzEuro: number
+  stundensatzEuro: number
+  plaetze: number
+  nutzungsgradProzent: number
+  schichtmodellId: string
+  schichtmodellName: string
+  kapazitaetStundenJeWoche: number
+  geaendertAm: string
+}
+
+export interface KapazitaetTag { datum: string; wochentag: number; schichtstunden: number; stunden: number; kalendertag: string | null }
+export interface KapazitaetWoche { jahr: number; kalenderwoche: number; von: string; bis: string; arbeitstage: number; stunden: number }
+export interface Kapazitaet { von: string; bis: string; tage: KapazitaetTag[]; wochen: KapazitaetWoche[]; summe: number }
+
+export type Kalenderart = 'Feiertag' | 'Betriebsurlaub'
+export interface Kalendertag { id: string; datum: string; bezeichnung: string; art: Kalenderart; version: number }
+export interface KalendertageAngelegt { angelegt: Kalendertag[]; vorhanden: number }
+
+export const getArbeitsplaetze = (signal?: AbortSignal) => getJson<Arbeitsplatz[]>(`${FP}/arbeitsplaetze`, signal)
+
+/** Arbeitsplatz zur Nummer oder null, wenn es ihn beim Mandanten nicht gibt. */
+export const findArbeitsplatz = async (nummer: string, signal?: AbortSignal): Promise<Arbeitsplatz | null> =>
+  (await getJson<Arbeitsplatz[]>(`${FP}/arbeitsplaetze?nummer=${encodeURIComponent(nummer)}`, signal))[0] ?? null
+
+export const createArbeitsplatz = (e: ArbeitsplatzEingabe) => request<Arbeitsplatz>('POST', `${FP}/arbeitsplaetze`, e)
+export const updateArbeitsplatz = (id: string, e: ArbeitsplatzEingabe) => request<Arbeitsplatz>('PUT', `${FP}/arbeitsplaetze/${id}`, e)
+export const deleteArbeitsplatz = (id: string, version: number) => request<void>('DELETE', `${FP}/arbeitsplaetze/${id}?version=${version}`)
+
+export const getKapazitaet = (id: string, von: string, bis: string, signal?: AbortSignal) =>
+  getJson<Kapazitaet>(`${FP}/arbeitsplaetze/${id}/kapazitaet?von=${von}&bis=${bis}`, signal)
+
+export const getGruppen = (signal?: AbortSignal) => getJson<Arbeitsplatzgruppe[]>(`${FP}/gruppen`, signal)
+export const getSchichtmodelle = (signal?: AbortSignal) => getJson<Schichtmodell[]>(`${FP}/schichtmodelle`, signal)
+
+export const getKalender = (jahr: number, signal?: AbortSignal) => getJson<Kalendertag[]>(`${FP}/kalender?jahr=${jahr}`, signal)
+export const createKalenderzeitraum = (z: { von: string; bis: string; bezeichnung: string; art: Kalenderart }) =>
+  request<KalendertageAngelegt>('POST', `${FP}/kalender/zeitraum`, z)
+export const uebernehmeFeiertage = (jahr: number) => request<KalendertageAngelegt>('POST', `${FP}/kalender/feiertage?jahr=${jahr}`)
+export const deleteKalendertag = (id: string, version: number) => request<void>('DELETE', `${FP}/kalender/${id}?version=${version}`)
+
+export const createGruppe = (g: { nummer: string; bezeichnung: string }) => request<Arbeitsplatzgruppe>('POST', `${FP}/gruppen`, g)
+export const deleteGruppe = (id: string, version: number) => request<void>('DELETE', `${FP}/gruppen/${id}?version=${version}`)
+export const createSchichtmodell = (m: { name: string; schichten: Schicht[] }) => request<Schichtmodell>('POST', `${FP}/schichtmodelle`, m)
+export const deleteSchichtmodell = (id: string, version: number) => request<void>('DELETE', `${FP}/schichtmodelle/${id}?version=${version}`)

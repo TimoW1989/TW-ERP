@@ -46,18 +46,19 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
     }
 
     [DatenbankFact]
-    public async Task Migrationen_sind_in_beiden_Schemas_angewendet()
+    public async Task Migrationen_sind_in_allen_Schemas_angewendet()
     {
         await using var scope = db.Factory.Services.CreateAsyncScope();
         var datenbanken = scope.ServiceProvider.GetServices<IModulDatenbank>().ToList();
 
-        Assert.Equal([db.Praefix + "kern", db.Praefix + "kalkulation"], datenbanken.Select(d => d.Schema));
+        Assert.Equal([db.Praefix + "kern", db.Praefix + "kalkulation", db.Praefix + "fertigungsplanung"], datenbanken.Select(d => d.Schema));
         foreach (var datenbank in datenbanken)
         {
             Assert.Empty(await datenbank.AusstehendeMigrationenAsync());
         }
         Assert.Equal(1, await db.ZaehleAsync("select count(*) from \"{p}kern\".__ef_migrations_history"));
         Assert.Equal(1, await db.ZaehleAsync("select count(*) from \"{p}kalkulation\".__ef_migrations_history"));
+        Assert.Equal(1, await db.ZaehleAsync("select count(*) from \"{p}fertigungsplanung\".__ef_migrations_history"));
         Assert.Equal(3, await db.ZaehleAsync("select count(*) from information_schema.tables where table_schema = '{p}kalkulation' and table_name in ('kalkulation', 'arbeitsgang', 'fremdleistung')"));
     }
 

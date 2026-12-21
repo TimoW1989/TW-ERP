@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using TwErp.Fertigungsplanung;
 using TwErp.Kalkulation;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Modules;
@@ -11,6 +12,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Host diese Liste aus der Lizenz bzw. Installation.
 var catalog = new ModuleCatalog([
     new KalkulationModule(),
+    new FertigungsplanungModule(),
 ]);
 
 builder.Services.AddSingleton(catalog);

@@ -36,3 +36,33 @@ describe('routeForTcode', () => {
     expect(routeForTcode(code)).toBeNull()
   })
 })
+
+describe('Arbeitsplätze', () => {
+  it.each([
+    ['#/arbeitsplaetze', { page: 'arbeitsplaetze' }],
+    ['#/arbeitsplaetze/3101', { page: 'arbeitsplatz', nummer: '3101' }],
+    ['#/arbeitsplaetze/AB%2F1', { page: 'arbeitsplatz', nummer: 'AB/1' }],
+    ['#/arbeitsplatz-anlegen', { page: 'arbeitsplatz-anlegen' }],
+    ['#/arbeitsplatz-anlegen/3201', { page: 'arbeitsplatz-anlegen', vorlage: '3201' }],
+    ['#/arbeitsplatz-aendern', { page: 'arbeitsplatz-einstieg' }],
+    ['#/betriebskalender', { page: 'betriebskalender' }],
+    ['#/schichtmodelle', { page: 'schichtmodelle' }],
+  ] as const)('%s', (hash, route) => {
+    expect(parseHash(hash)).toEqual(route)
+    expect(parseHash(hrefFor(route))).toEqual(route)
+  })
+  it.each([
+    ['/nCR01', { page: 'arbeitsplaetze' }],
+    ['cr01', { page: 'arbeitsplaetze' }],
+    ['/nCR02', { page: 'arbeitsplatz-einstieg' }],
+    ['/nCR02 3101', { page: 'arbeitsplatz', nummer: '3101' }],
+    ['/ncr02  abc-1', { page: 'arbeitsplatz', nummer: 'abc-1' }],
+    ['/nSCAL', { page: 'betriebskalender' }],
+    ['/nOP4A', { page: 'schichtmodelle' }],
+  ] as const)('Transaktion %s', (code, route) => {
+    expect(routeForTcode(code)).toEqual(route)
+  })
+  it('CR01 mit Nummer gibt es nicht', () => {
+    expect(routeForTcode('/nCR01 3101')).toBeNull()
+  })
+})

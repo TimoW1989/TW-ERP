@@ -27,7 +27,7 @@ dotnet run --project src/Host/TwErp.Host      # http://localhost:5080
 |---|---|
 | Format/Codestil | `dotnet format TwErp.slnx --verify-no-changes` |
 | Analyse (Analyzer `latest-recommended`, Codestil im Build) | `dotnet build TwErp.slnx -c Release` (muss ohne Warnung bauen) |
-| Unit- und Eigenschaftstests (xUnit, FsCheck) | `dotnet test tests/TwErp.Kalkulation.Tests` |
+| Unit- und Eigenschaftstests (xUnit, FsCheck) | `dotnet test tests/TwErp.Kalkulation.Tests`, `dotnet test tests/TwErp.Fertigungsplanung.Tests` |
 | Architekturtests (Modulgrenzen) | `dotnet test tests/TwErp.ArchitectureTests` |
 | Integrationstests (Host im Speicher, HTTP, ohne Datenbank) | `dotnet test tests/TwErp.Host.Tests` |
 | Datenbanktests (echte PostgreSQL, überspringen sich ohne Verbindung) | `dotnet test tests/TwErp.Datenbank.Tests` |
@@ -46,7 +46,9 @@ Die Freigabe startet den Host aus `bin/Release` auf Port 5099 (Parameter `-Port`
 ## Datenbank
 
 PostgreSQL 18, eine Datenbank `twerp`, je Modul ein Schema: `kern` (Mandantenstamm `kern.mandant`),
-`kalkulation` (gespeicherte Kalkulationen `kalkulation.kalkulation`, `.arbeitsgang`, `.fremdleistung`).
+`kalkulation` (gespeicherte Kalkulationen `kalkulation.kalkulation`, `.arbeitsgang`, `.fremdleistung`),
+`fertigungsplanung` (Arbeitsplatzstamm: `.arbeitsplatzgruppe`, `.schichtmodell` mit Schichten als jsonb,
+`.arbeitsplatz`, `.kalendertag` für Feiertage und Betriebsurlaub).
 Jedes Schema hat seine eigene Migrationshistorie (`<schema>.__ef_migrations_history`) und seinen
 eigenen DbContext; Module sehen keine fremden Schemas. Namen sind snake_case. Jede Abfrage auf
 mandanteneigene Tabellen ist automatisch nach dem Mandanten gefiltert.
@@ -101,6 +103,8 @@ dotnet tool restore
 dotnet ef migrations add <Name> --project src/Kernel/TwErp.Kernel.Data --startup-project src/Kernel/TwErp.Kernel.Data --context KernDbContext --output-dir Kern/Migrations
 # Kalkulation (Schema kalkulation)
 dotnet ef migrations add <Name> --project src/Modules/Kalkulation/TwErp.Kalkulation --startup-project src/Modules/Kalkulation/TwErp.Kalkulation --context KalkulationDbContext --output-dir Persistenz/Migrations
+# Fertigungsplanung (Schema fertigungsplanung)
+dotnet ef migrations add <Name> --project src/Modules/Fertigungsplanung/TwErp.Fertigungsplanung --startup-project src/Modules/Fertigungsplanung/TwErp.Fertigungsplanung --context FertigungsplanungDbContext --output-dir Persistenz/Migrations
 ```
 
 `migrations add` braucht keine Datenbank. Der Architekturtest `Migrationen_passen_zum_Modell`
@@ -148,19 +152,51 @@ Invoke-RestMethod -Method Post http://localhost:5080/api/system/demo/zuruecksetz
 | PUT | `/api/kalkulation/{id}` | Body `{ version, auftrag }` → 200; veraltete Version → 409 |
 | DELETE | `/api/kalkulation/{id}?version=n` | 204; `version` optional, veraltet → 409 |
 
+### Modul Fertigungsplanung (Arbeitsplatzstamm)
+
+`src/Modules/Fertigungsplanung/TwErp.Fertigungsplanung`, Kennung `fertigungsplanung`, Schema `fertigungsplanung`.
+`Domain/` ist persistenzfrei: `Schichtmodell` (Schichten je Wochentag, über Mitternacht zählt zum
+Beginntag), `Kapazitaetsrechnung` (Stunden je Tag = Schichtstunden ohne Pausen × Plätze × Nutzungsgrad,
+**je Tag kaufmännisch auf 2 Nachkommastellen gerundet**, Wochen und Summe addieren die gerundeten Tage;
+Feiertage und Betriebsurlaub 0 h; Wochen nach ISO-8601), `Feiertage` (bundesweit, Ostern nach Meeus),
+`ArbeitsplatzRegeln` (Feldprüfungen mit deutschen Meldungen). Demodaten Mandant 900: Gruppen BLE, ZER, SWE,
+NAC, Schichtmodelle „2-Schicht Mo–Fr“ und „1-Schicht“, sechs Arbeitsplätze, Feiertage 2026 und 2027.
+
+Alle Pfade unter `/api/fertigungsplanung`; ohne Datenbank 503, Fehler als ProblemDetails (400 mit
+`errors` je Feld, 409 bei veralteter `version` mit `aktuelleVersion` oder wenn ein Stammsatz noch verwendet wird).
+
+| Methode | Pfad | Antwort |
+|---|---|---|
+| GET | `/arbeitsplaetze?nummer=` | Liste (optional genau eine Nummer) mit Satz und Kapazität je Standardwoche |
+| GET, PUT, DELETE | `/arbeitsplaetze/{id}` | PUT mit `version` → 200, Nummer nicht änderbar; DELETE `?version=n` → 204 |
+| POST | `/arbeitsplaetze` | 201; doppelte Nummer, unbekannte Gruppe/Schichtmodell → 400 |
+| GET | `/arbeitsplaetze/{id}/kapazitaet?von=&bis=` | Tage, ISO-Wochen, Summe; Standard: 4 Wochen ab Montag; höchstens 366 Tage |
+| GET, POST, PUT, DELETE | `/gruppen`, `/gruppen/{id}` | Arbeitsplatzgruppen; Löschen in Verwendung → 409 |
+| GET, POST, PUT, DELETE | `/schichtmodelle`, `/schichtmodelle/{id}` | Schichten `{ wochentag 1–7, beginn, ende "HH:mm", pauseMinuten }`; Überschneidung → 400 |
+| GET, POST, PUT, DELETE | `/kalender?jahr=`, `/kalender/{id}` | Kalendertage `{ datum, bezeichnung, art: Feiertag\|Betriebsurlaub }` |
+| POST | `/kalender/zeitraum` | `{ von, bis, bezeichnung, art }` legt fehlende Tage an (z. B. Betriebsurlaub) |
+| POST | `/kalender/feiertage?jahr=` | übernimmt fehlende bundesweite Feiertage → `{ angelegt, vorhanden }` |
+| GET | `/feiertage/vorschlag?jahr=` | bundesweite Feiertage ohne Datenbank (1583–9999) |
+
+Oberfläche: Launchpad-Gruppe „Arbeitsvorbereitung“, `/nCR01` Liste, `/nCR02 [Nummer]` Arbeitsplatz ändern,
+`/nSCAL` Betriebskalender, `/nOP4A` Gruppen und Schichtmodelle.
+
 ### Datenbanktests
 
 `tests/TwErp.Datenbank.Tests` startet den Host gegen die lokale Datenbank. Verbindung: Umgebungsvariable
 `TWERP_TEST_DB` oder das User Secret des Hosts. Fehlt beides (CI), werden die Tests übersprungen.
 Da die Rolle `twerp` keine Datenbanken anlegen darf, isoliert jeder Testlauf seine Daten über ein
-Schemapräfix (`t_<8 hex>_kern`, `t_<8 hex>_kalkulation`) und löscht diese Schemas danach. Nach einem
+Schemapräfix (`t_<8 hex>_kern`, `t_<8 hex>_kalkulation`, `t_<8 hex>_fertigungsplanung`) und löscht diese Schemas danach. Nach einem
 abgebrochenen Lauf übrig gebliebene Schemas: `select nspname from pg_namespace where nspname ~ '^t_[0-9a-f]{8}_'`.
 
 ## CI
 
 - `.github/workflows/ci.yml` bei Push und Pull Request: Job `dotnet` (Restore, Format, Build,
   Tests mit Coverage-Artefakt, Schwachstellen) und Job `web` (Typen, Lint, Kontrast, Unit-Tests).
-- `.github/workflows/e2e.yml` nachts und manuell: Playwright gegen den echten Host.
+- `.github/workflows/e2e.yml` nachts und manuell: Playwright gegen den echten Host mit PostgreSQL als
+  Service-Container (Wegwerfpasswort nur für den CI-Lauf, Verbindung als Umgebungsvariable
+  `ConnectionStrings__TwErp`). Lokal nutzt der Host das User Secret; ohne Datenbank überspringen sich die
+  Arbeitsplatz-Tests. Ist Port 5080 belegt: `$env:TW_E2E_PORT = 5081`.
 
 ## Git-Hook vor dem Push
 

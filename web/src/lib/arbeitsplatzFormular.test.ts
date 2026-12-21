@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest'
+import * as fc from 'fast-check'
+import type { Arbeitsplatz } from './api'
+import { formularAus, formularAusVorlage, formularZuEingabe, gesamtsatz, leeresFormular } from './arbeitsplatzFormular'
+
+const laser: Arbeitsplatz = {
+  id: 'a1', nummer: '3101', bezeichnung: 'Laser TruLaser 3030', gruppeId: 'g1', gruppeNummer: 'BLE', gruppeBezeichnung: 'Blech',
+  kostenstelle: '3100', maschinenstundensatzEuro: 110, lohnstundensatzEuro: 35, stundensatzEuro: 145, plaetze: 1, nutzungsgradProzent: 85,
+  schichtmodellId: 's1', schichtmodellName: '2-Schicht Mo–Fr', kapazitaetStundenJeWoche: 63.75, gesperrt: false, version: 3, geaendertAm: '2026-12-21T06:00:00Z',
+}
+
+describe('Arbeitsplatzformular', () => {
+  it('zeigt Werte im deutschen Format und gibt sie unverändert zurück', () => {
+    const f = formularAus({ ...laser, lohnstundensatzEuro: 1234.5, nutzungsgradProzent: 82.5 })
+    expect(f).toMatchObject({ maschinenstundensatzEuro: '110,00', lohnstundensatzEuro: '1.234,50', nutzungsgradProzent: '82,5', plaetze: '1' })
+    const { eingabe, fehler } = formularZuEingabe(f, true, 3)
+    expect(fehler).toEqual({})
+    expect(eingabe).toEqual({ nummer: '3101', bezeichnung: 'Laser TruLaser 3030', gruppeId: 'g1', kostenstelle: '3100', maschinenstundensatzEuro: 110, lohnstundensatzEuro: 1234.5, plaetze: 1, nutzungsgradProzent: 82.5, schichtmodellId: 's1', gesperrt: true, version: 3 })
+  })
+  it('Rundreise für beliebige Sätze mit zwei Nachkommastellen', () => {
+    fc.assert(fc.property(fc.integer({ min: 0, max: 999_999 }), fc.integer({ min: 1, max: 99 }), (cent, plaetze) => {
+      const f = formularAus({ ...laser, maschinenstundensatzEuro: cent / 100, plaetze })
+      const { eingabe } = formularZuEingabe(f, false, 1)
+      expect(eingabe.maschinenstundensatzEuro).toBeCloseTo(cent / 100, 10)
+      expect(eingabe.plaetze).toBe(plaetze)
+    }))
+  })
+  it('meldet Texte, die keine Zahl sind, am Feld; leere Felder prüft der Server', () => {
+    const { eingabe, fehler } = formularZuEingabe({ ...leeresFormular(), maschinenstundensatzEuro: 'abc', plaetze: '1,5', nutzungsgradProzent: '' }, false, 0)
+    expect(fehler).toEqual({
+      maschinenstundensatzEuro: 'Der Maschinenstundensatz muss eine Zahl sein, z. B. 1.234,56.',
+      plaetze: 'Die Anzahl der Plätze muss eine ganze Zahl sein.',
+    })
+    expect(eingabe.nutzungsgradProzent).toBeNull()
+    expect(eingabe.gruppeId).toBeNull()
+  })
+  it('Vorlage übernimmt alles außer der Nummer', () => {
+    const v = formularAusVorlage(laser)
+    expect(v.nummer).toBe('')
+    expect(v.bezeichnung).toBe(laser.bezeichnung)
+    expect(v.schichtmodellId).toBe('s1')
+  })
+  it('leeres Formular: 1 Platz, 85 %, Schichtmodell vorbelegt', () => {
+    expect(leeresFormular('s9')).toMatchObject({ plaetze: '1', nutzungsgradProzent: '85', schichtmodellId: 's9' })
+  })
+  it('Gesamtsatz = Maschine + Lohn', () => {
+    expect(gesamtsatz({ maschinenstundensatzEuro: '110,00', lohnstundensatzEuro: '35' })).toBe(145)
+    expect(gesamtsatz({ maschinenstundensatzEuro: '0,1', lohnstundensatzEuro: '0,2' })).toBe(0.3)
+    expect(gesamtsatz({ maschinenstundensatzEuro: 'x', lohnstundensatzEuro: '1' })).toBeNull()
+  })
+})

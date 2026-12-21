@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, getKalkulation, getStaffel, getSystem } from './api'
+import { ApiError, createArbeitsplatz, deleteArbeitsplatz, findArbeitsplatz, getKalkulation, getKapazitaet, getStaffel, getSystem, updateArbeitsplatz, type ArbeitsplatzEingabe } from './api'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -74,5 +74,38 @@ describe('API-Client', () => {
     const ctrl = new AbortController()
     await getKalkulation(10, ctrl.signal)
     expect(f.mock.calls[0]?.[1]?.signal).toBe(ctrl.signal)
+  })
+})
+
+describe('API-Client Fertigungsplanung', () => {
+  it('Feldfehler und aktuelle Version aus ProblemDetails', async () => {
+    mockFetch(async () => json({ title: 'Arbeitsplatz ungültig', detail: 'Der Nutzungsgrad …', errors: { nutzungsgradProzent: ['Der Nutzungsgrad …'], plaetze: 'kein Array' } }, 400))
+    const e = await createArbeitsplatz({ nummer: '1' } as ArbeitsplatzEingabe).catch((x: unknown) => x)
+    expect(e).toBeInstanceOf(ApiError)
+    expect((e as ApiError).fields).toEqual({ nutzungsgradProzent: 'Der Nutzungsgrad …', plaetze: 'kein Array' })
+    mockFetch(async () => json({ detail: 'inzwischen geändert', aktuelleVersion: 4 }, 409))
+    const k = (await updateArbeitsplatz('x', {} as ArbeitsplatzEingabe).catch((x: unknown) => x)) as ApiError
+    expect([k.status, k.aktuelleVersion, k.message]).toEqual([409, 4, 'inzwischen geändert'])
+  })
+  it('PUT sendet JSON, DELETE mit Version liefert bei 204 nichts', async () => {
+    const f = mockFetch(async () => json({ id: 'x' }))
+    await updateArbeitsplatz('a b', { nummer: '1' } as ArbeitsplatzEingabe)
+    const init = f.mock.calls[0]?.[1]
+    expect(init?.method).toBe('PUT')
+    expect(init?.body).toBe('{"nummer":"1"}')
+    expect((init?.headers as Record<string, string>)['Content-Type']).toBe('application/json')
+    const d = mockFetch(async () => new Response(null, { status: 204 }))
+    await expect(deleteArbeitsplatz('id1', 2)).resolves.toBeUndefined()
+    expect(d.mock.calls[0]?.[0]).toBe('/api/fertigungsplanung/arbeitsplaetze/id1?version=2')
+  })
+  it('findArbeitsplatz fragt nach der Nummer und liefert null, wenn es keinen gibt', async () => {
+    const f = mockFetch(async () => json([]))
+    await expect(findArbeitsplatz('31/01')).resolves.toBeNull()
+    expect(f.mock.calls[0]?.[0]).toBe('/api/fertigungsplanung/arbeitsplaetze?nummer=31%2F01')
+  })
+  it('Kapazität mit Zeitraum', async () => {
+    const f = mockFetch(async () => json({ wochen: [] }))
+    await getKapazitaet('id', '2027-03-22', '2027-04-18')
+    expect(f.mock.calls[0]?.[0]).toBe('/api/fertigungsplanung/arbeitsplaetze/id/kapazitaet?von=2027-03-22&bis=2027-04-18')
   })
 })
