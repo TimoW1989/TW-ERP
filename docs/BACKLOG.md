@@ -108,7 +108,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    Versand), Ausnahme `material.rezyklat.freigeben` mit dem ersten Beleg, Zeugnisdatei über DMS, Bestand/Lagerplatz je
    Charge (Lager), Chargenzuordnung aus Fertigungsauftrag und Wareneingang, Paket B2 (Betriebsmittel, Energie).
    Bezug Kalkulation/Auftrag/Bestand je Artikel + Index, Zeichnungsdateien je Index (DMS).
-2c. **Stufe 0 – Plattform-Nachträge** (Architektur-Zielmodell 21.12., vor allen neuen Fachmodulen):
+2c. ~~**Stufe 0 – Plattform-Nachträge**~~ (erledigt 21.12.) (Architektur-Zielmodell 21.12., vor allen neuen Fachmodulen):
    Nummernkreisdienst im Kernel statt „höchste Nummer + 1“; Outbox je Schema mit Zusteller und Systemkontext
    (Mandant ohne Sitzung); ModuleManifest um Schicht, genutzte Contracts, Ereignisse, Vorgangstypen und T-Codes
    erweitern, Architekturtests mit automatischer Modulsuche und Schichtregel (Verweise nur nach unten,
@@ -184,6 +184,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Ereignisse: Oberfläche für die Totliste (Ansehen, erneut zustellen) fehlt; erster Nutzer von IBetriebskalender steht aus.
 - Material: Sperrgrund wird per Browser-Dialog abgefragt – durch UI5-Dialog ersetzen; Datumsfelder zeigen in Tests mm/dd/yyyy (Locale fest auf de-DE setzen).
 - Änderungen (KA02/CR02): Feldnamen technisch („Zuschlaege · Gewinn Prozent“) – fachliche Bezeichnungen mit Umlauten und Einheit („Zuschläge · Gewinn %“) anzeigen.
 - Protokoll: zentrale Protokollseite (wie SM20) für Systemverwalter fehlt, nur API vorhanden.
@@ -241,6 +242,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-21 `e8d17c5` Stufe 0 Plattform-Nachträge: Nummernkreise, Ereignisse mit Zusteller, erweitertes Manifest und Architekturtests, modulübergreifender Feldfilter, Erweiterungspunkte.
 - 2026-12-21 `d11d14e` Kern-Datenmodell Paket B1: Chargen, Genealogie, Rezyklatanteil, Zeugnis, IRezyklatPruefung.
 - 2026-12-21 Neues Repo: altes Repo heißt TW-ERP-alt (privat), neues privates TW-ERP mit bereinigter Historie, Tags und Releases (v2026.12.1 neu gebaut, Testversionen übertragen); CI und Release grün. Öffentlich schaltet der Nutzer.
 - 2026-12-21 `14aceb9` Kern-Datenmodell Paket A: Mengen im Kernel, Modul Material (Werkstoff, Halbzeugform, Artikel), Artikelindex.
