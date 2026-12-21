@@ -3,6 +3,44 @@
 Kurzanleitung für Bauen, Starten und die Prüfstufen des Backends. Die Weboberfläche
 und ihre Prüfungen beschreibt [TESTSTRATEGIE.md](TESTSTRATEGIE.md).
 
+## Vorgehen je Modul
+
+Verbindliche Regeln: [LEITPLANKEN.md](LEITPLANKEN.md) (Entwurf). Modulkarte und Verträge:
+[ARCHITEKTUR.md](ARCHITEKTUR.md). Reihenfolge der Punkte: [BACKLOG.md](BACKLOG.md).
+
+**Entlang der Prozesskette:** Anfrage → Kalkulation → Angebot → Auftrag → Arbeitsvorbereitung/Plantafel →
+Fertigung (Werker-Terminal) → Prüfung → Versand/Lieferschein → Abschluss. Jedes Modul wächst in drei Ausbaustufen:
+
+| Stufe | Inhalt | Ziel |
+|---|---|---|
+| Kern | kleinster fachlich vollständiger Ablauf mit Stammdaten, Rechten, Protokoll, Mandant | die Kette lässt sich ohne Medienbruch durchspielen |
+| Ausbau | Fachtiefe (Varianten, Sonderfälle, Auswertungen, Verbindungen zu Nachbarmodulen) | die Fachrolle erledigt ihre tägliche Arbeit vollständig im System |
+| Komfort | Automatik, Vorschläge, Massenänderung, Monitore, Kanäle | weniger Klicks, weniger Rückfragen |
+
+Grundsatz (Vorschlag, Entwurf): die Kette zuerst in der Kernstufe schließen, dann je Modul ausbauen.
+
+**Schritte je Modul (und je größerem Paket):**
+
+1. **Wunschregister und Leitplanken prüfen:** alle Einträge zum Modul im internen Wunschregister und in
+   LEITPLANKEN.md (öffentlich) bzw. den internen Leitplanken sammeln; Widersprüche notieren.
+2. **Recherche:** Fachablauf, Normen, Vorbilder am Markt; Ergebnis als Quellenliste im Konzept.
+3. **Konzept (Fable)** unter `docs/konzepte/<modul>.md`, mit Abhängigkeiten:
+   - Verträge: welche fremden `*.Contracts` werden genutzt, welche eigenen angeboten (Eintrag in ARCHITEKTUR.md);
+   - Berechtigungen, Rollen und Feldrechte im Manifest (sensible Felder benennen);
+   - Änderungsprotokoll (`[Protokolliert]`-Entitäten) und Mandantenbezug (`IMandantEigen`);
+   - DMS und Artikelindex (welche Dokumente, welche Vorgänge speichern Artikel + Index);
+   - Vorgang-Modul (welche Vorgangstypen, wer entscheidet, Folgeaktion);
+   - Prod/Dev (Migration, Demodaten nur Mandant 900, Verhalten beim Update);
+   - **Paketzuschnitt** mit Abnahmekriterien je Paket (jedes Kriterium später mit Test, siehe TESTSTRATEGIE.md).
+4. **Gebündelte Rückfragen an den Nutzer:** nur echte Entscheidungen, gesammelt in einer Runde, jede mit
+   eigener begründeter Empfehlung. Ohne Antwort gilt die Empfehlung als Annahme (BACKLOG „Annahmen“).
+5. **Bau paketweise:** je Paket alle Prüfstufen grün (unten und TESTSTRATEGIE.md), Doku im selben Commit;
+   danach TW-ERP im Demomandanten **in der Fachrolle** mit einer realistischen Aufgabe bedienen und Befunde ins
+   Backlog („Aus der Nutzung“) schreiben.
+6. **Fable-Gutachten an Meilensteinen** (Modul in einer Stufe fertig, vor Phasenwechsel); Befunde ins Backlog.
+7. **Release erst Dev, dann Prod:** Release veröffentlichen, in Dev einspielen und prüfen, erst dann in Prod
+   aktiv schalten (`twerp-betrieb`, siehe [BETRIEB.md](BETRIEB.md)).
+
 ## Voraussetzungen
 
 - .NET SDK 10.0.405 oder neueres Feature-Band (siehe `global.json`), installiert z. B. mit
