@@ -1,6 +1,6 @@
 # Leitplanken TW-ERP
 
-> **Entwurf, vom Nutzer noch nicht freigegeben.** Stand 21.12.2026.
+> **Vom Nutzer freigegeben am 21.12.2026.** Änderungen nur nach Rückfrage beim Nutzer.
 
 Kurze, prüfbare Regeln für jede Arbeit an TW-ERP. **Muss** = ohne Ausnahme; Abweichung nur nach Rückfrage beim
 Nutzer und mit Vermerk im Backlog unter „Annahmen“. **Soll** = Regelfall; Abweichung mit Begründung im Commit oder
@@ -78,10 +78,12 @@ Modulkarte: [ARCHITEKTUR.md](ARCHITEKTUR.md), Prüfstufen: [TESTSTRATEGIE.md](TE
 | S3 | Passwörter nur als Hash (Identity, PBKDF2); Sperre nach Fehlversuchen; falsches Passwort und unbekannter Name sind nicht unterscheidbar. | Muss | Stand der Technik. | Test: `BenutzerDatenbankTests` |
 | S4 | Bekannte Demopasswörter nur für Demobenutzer im Mandanten 900; bei Serverinstallation sperren oder Wechsel erzwingen. | Muss | Demozugänge dürfen kein Einfallstor sein. | Review |
 | S5 | Im öffentlichen Repo keine Geschäftsinhalte (Sortiment, Preise, Kunden, Lieferanten, Geschäftspläne), keine Namen realer Firmen (Kunden, Lieferanten, frühere Arbeitgeber) und keine Heimnetzdaten (Hostnamen, IP-Adressen, Domain, Infrastruktur, E-Mail-Adressen). Das gehört ins private Repo `TW-ERP-intern`. | Muss | Das Repo wird öffentlich; Geschäftsideen und Netz bleiben privat. | Review; Suche nach privaten Begriffen vor jedem Commit |
-| S6 | Demodaten sind erfunden; Maschinen und Werkstoffe dürfen generisch benannt sein, keine echten Personen, Kunden oder Lieferanten. | Muss | Demomandant geht mit der Testversion hinaus. | Review |
+| S6 | Demodaten sind erfunden; Maschinen dürfen mit Hersteller und Typ benannt sein (nur in Demodaten), Werkstoffe generisch, keine echten Personen, Kunden oder Lieferanten. | Muss | Demomandant geht mit der Testversion hinaus. | Review |
 | S7 | Testzugänge (`X-Test-…`-Köpfe) gibt es nur in Testprojekten, nie im Produktivcode. | Muss | Kein Umgehen der Anmeldung. | Test: `Keine_Produktiv_Assembly_kennt_die_Testkoepfe` |
 | S8 | Personenbezogene Daten (Mitarbeiter, Ansprechpartner) nur soweit nötig, Zugriff über Rechte, Änderungen protokolliert. | Soll | DSGVO-Grundsätze; HR kommt später. | Review |
-| S9 | Abhängigkeiten ohne bekannte Schwachstellen (NuGet transitiv, npm). | Muss | Server im Firmennetz. | Test: `tools-dotnet/check-vulnerable.ps1` (CI) |
+| S9 | Abhängigkeiten ohne bekannte Schwachstellen (NuGet transitiv, npm). | Muss | Server im Firmennetz. | Test: `tools-dotnet/check-vulnerable.ps1` (CI), Dependabot-Warnungen |
+| S10 | Öffentliches Repo so allgemein wie möglich: keine Namen von Vergleichssoftware, Zielplattformen/Hosting oder eigenen anderen Projekten in Doku, Code und Oberfläche; Herstellernamen nur in Demodaten. Details gehören nach TW-ERP-intern. | Muss | Repo ist öffentlich. | Review, Suche vor dem Commit |
+| S11 | Secret Scanning mit Push Protection bleibt eingeschaltet. | Muss | Zweites Netz zu S1. | GitHub-Einstellung |
 
 ## Qualität
 
