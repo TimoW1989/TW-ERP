@@ -157,6 +157,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-21 `8121b41` Geschäftsunterlagen ins interne Repo ausgelagert, Historie bereinigt, README „Alle Rechte vorbehalten“ (Öffentlichschalten macht der Nutzer).
 - 2026-12-21 `18e845c` Installation Paket 1: Prod/Dev getrennt, Umgebungsmarke, release.yml, twerp-betrieb, docs/BETRIEB.md.
 - 2026-12-21 `bcc5670` Benutzerverwaltung Paket B: Oberfläche nach Recht, Feldfilter, Änderungsprotokoll, Mandantenverwaltung SCC4.
 - 2026-12-21 `38ea925` Detailkalkulation Nacharbeit: Werkstoffgruppen P1–P4/N1–N3, Vorgaben je Arbeitsplatz, Schnittwertstand, Anzahl, Ausdrehen.
