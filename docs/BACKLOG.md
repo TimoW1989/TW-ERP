@@ -100,6 +100,11 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Detail (Flansch, 21.12.): In der 2. Aufspannung schlägt „Ø außen“ weiter den Ausgangs-Ø vor statt des fertig gedrehten Ø – Vorschlag aus vorheriger Aufspannung übernehmen.
+- Detail: Außermittige Bohrungen auf der Drehmaschine werden ohne Prüfung auf angetriebene Werkzeuge gerechnet – Maschinenmerkmal „angetriebene Werkzeuge / C-Achse“ und Warnung.
+- Detail: n-max-Hinweis am Element wiederholt denselben Satz für Schruppen und Schlichten – Schnitt nennen oder zusammenfassen; Skizzenbeschriftung „Ø außen“ wird abgeschnitten.
+- Detail: Kurzbausteine und Kalibrierfaktor je Werkstoffgruppe fehlen noch.
+- Schichtmodell (OP4A): „Tag auf weitere Tage kopieren“ fehlt (Mo–Fr gleich anlegen ist mühsam).
 - Arbeitsplatz: Kapazitätsvorschau zeigt erst nach dem Sichern den neuen Stand (live rechnen).
 - Betriebskalender: halbe Tage vorschlagen (z. B. 24./31.12. bis 12 Uhr; Landesfeiertage und 24./31.12. ganztägig erledigt).
 - Kalkulation: Arbeitsplatz löschen prüft nicht, ob Kalkulationen ihn nutzen (nur Hinweis „nicht im Stamm“);
@@ -121,6 +126,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-21 `38ea925` Detailkalkulation Nacharbeit: Werkstoffgruppen P1–P4/N1–N3, Vorgaben je Arbeitsplatz, Schnittwertstand, Anzahl, Ausdrehen.
 - 2026-12-21 `07d864b` Benutzerverwaltung Paket A: Anmeldung, Rollen je Mandant, Berechtigungen an jedem Endpunkt, SU01/PFCG, Demobenutzer.
 - 2026-12-21 `e088778` Detailkalkulation Etappe 1: Drehen, Bohren/Gewinde, Planzeitbausteine, Schnittwerte KA11, Maschinendaten.
 - 2026-12-21 `be99572` Kapazitätsübersicht CM01, Landesfeiertage, Schichtmodelle bearbeiten, gesperrte ausblenden.
