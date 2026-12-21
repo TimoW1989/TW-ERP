@@ -25,3 +25,7 @@ ERP für Lohnfertigung (Drehen, Fräsen, Schweißen) und Blechbearbeitung (Laser
 
 - `design/` Designsystem: `tokens.json`, Brand Book `README.md`, Referenzkomponenten unter `components/`
 - `docs/` Fachkonzepte, Referenzkalkulationen, Architekturentscheidungen
+
+## Rechte
+
+Alle Rechte vorbehalten. Der Quelltext ist einsehbar, aber nicht zur Nutzung, Weitergabe oder Änderung lizenziert.
