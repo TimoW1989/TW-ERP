@@ -7,7 +7,7 @@ und Commit nach unten.
 
 Regeln:
 - **Nutzerwünsche:** Jeder neue Wunsch oder jede Entscheidung des Nutzers kommt sofort in
-  das interne Wunschregister (Register mit Status); dort wird nichts gestrichen.
+  das interne Wunschregister (Register mit Status, privates Repo `TW-ERP-intern`); dort wird nichts gestrichen.
 - **Selbst nutzen, aus Sicht der Fachanwender:** Jedes Modul hat seine eigenen Nutzer.
   Beim Bauen und nach jedem größeren Punkt TW-ERP im Browser in deren Rolle bedienen
   (realistische Aufgabe, Demomandant 900): Kalkulation → Kalkulator; Fertigungsplanung →
@@ -72,12 +72,9 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    Version 2026.12.1, `release.yml`, `twerp-betrieb` (einrichten/status/aktualisieren/zurueck/sichern), docs/BETRIEB.md.
    Nächster Schritt: Nutzer führt `einrichten` als Administrator aus (manueller Durchlauf Abnahme 1–7 als Protokoll),
    Tag v2026.12.1 erst nach Commit. Danach Paket 2 (siehe Konzept 6).
-2a+. **Repo öffentlich vorbereiten** (Nutzer 21.12.: „Geschäftsdokumente erst in TW-ERP-intern
-   verschieben“): privates Repo `TW-ERP-intern` anlegen; dorthin Wunschregister, Reviews, fachliche
-   Geschäftsteile der Konzepte (fachliche Details, Heimnetz-Befund) und der Rahmen-Absatz der
-   BACKLOG; im öffentlichen Repo neutral formulierte Technik behalten; Historie bereinigen
-   (git filter-repo: Pfade entfernen, Begriffe ersetzen), Force-Push nur nach Prüfung; LIESMICH mit
-   „Alle Rechte vorbehalten“. Sichtbarkeit stellt der Nutzer selbst um. Erst nach Abschluss von 2a.
+2a+. **Repo öffentlich vorbereiten** (erledigt 21.12.2026 bis auf das Umschalten der Sichtbarkeit durch den
+   Nutzer): Geschäftsunterlagen liegen im privaten Repo `TW-ERP-intern`, Historie bereinigt, LIESMICH mit
+   „Alle Rechte vorbehalten“.
 2b. **Kern-Datenmodell** (Querschnitt): Mengeneinheiten
    mit Umrechnung (Stk, kg, m, m², Dicke × Dichte), Chargen (mehrstufig), Betriebsmittel als zweite
    Ressource neben der Maschine (Werkzeug/Form, Pressform, Gehänge, Peripherie), Kostenart Energie.

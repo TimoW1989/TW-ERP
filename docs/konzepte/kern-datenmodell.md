@@ -470,7 +470,7 @@ Scan; Dokument-Upload; Plantafelwirkung der Betriebsmittel, Werkzeugversionen, E
 Bewertung zu Herstellkosten, Kuppelprodukte; Änderungen am Rechenkern (BL 3) und an der Materialposition (BL 8);
 Maschinenanbindung; Rücknahme von Kundenresten (entfällt).
 
-## 9 Fachfragen – vom Nutzer entschieden (21.12.2026)
+## 9 Festlegungen (21.12.2026)
 
 1. **Direkt rückgeführter Anguss** zählt als recycelte Ware: jede Mahlgut-/Anguss-Zugabe, Grenze exakt 0 %.
 2. **Gewicht** von Platten und Zuschnitten wird **rechnerisch** geführt (Maß × Dichte); `masse_kg` an der
