@@ -126,7 +126,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    (Handlisten in Architekturtests) an den neuen Stand anpassen – nur nach Rückfrage, Vorschlag im Bericht;
    Totliste in der Oberfläche (Systemverwaltung) und Wiederanstoß; `IBetriebskalender` nutzt noch niemand;
    Reihenfolge innerhalb der Abwicklung (R1) prüft der Test erst mit dem ersten Abwicklungsmodul (heute nur zyklenfrei).
-2d. **`fertigungsplanung` aufteilen:** Stamm (Arbeitsplätze, Kapazität, Kalender) → Modul `ressourcen`;
+2d. ~~**`fertigungsplanung` aufteilen:**~~ (erledigt 21.12., Umbenennung in `ressourcen`; `fertigung`/`plantafel` folgen laut 2e) Stamm (Arbeitsplätze, Kapazität, Kalender) → Modul `ressourcen`;
    Fertigungsaufträge später → `fertigung`; Plantafel → `plantafel`. Jetzt umbenennen, solange nur Demodaten
    existieren (Migration, T-Codes bleiben). Danach Kern-Datenmodell Paket B2 (Betriebsmittel, Energie) in `ressourcen`.
    *Stand 21.12.2026 (nicht committet):* umbenannt. Projekte `TwErp.Ressourcen`/`.Contracts`/`.Tests`, Namensraum,
@@ -262,6 +262,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-21 `d161ce5` fertigungsplanung → ressourcen, mit Umzug bestehender Installationen.
 - 2026-12-21 `e8d17c5` Stufe 0 Plattform-Nachträge: Nummernkreise, Ereignisse mit Zusteller, erweitertes Manifest und Architekturtests, modulübergreifender Feldfilter, Erweiterungspunkte.
 - 2026-12-21 `d11d14e` Kern-Datenmodell Paket B1: Chargen, Genealogie, Rezyklatanteil, Zeugnis, IRezyklatPruefung.
 - 2026-12-21 Neues Repo: altes Repo heißt TW-ERP-alt (privat), neues privates TW-ERP mit bereinigter Historie, Tags und Releases (v2026.12.1 neu gebaut, Testversionen übertragen); CI und Release grün. Öffentlich schaltet der Nutzer.
