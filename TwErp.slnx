@@ -7,6 +7,8 @@
     <Project Path="src/Modules/Fertigungsplanung/TwErp.Fertigungsplanung.Contracts/TwErp.Fertigungsplanung.Contracts.csproj" />
     <Project Path="src/Modules/Fertigungsplanung/TwErp.Fertigungsplanung/TwErp.Fertigungsplanung.csproj" />
     <Project Path="src/Modules/Kalkulation/TwErp.Kalkulation/TwErp.Kalkulation.csproj" />
+    <Project Path="src/Modules/Material/TwErp.Material.Contracts/TwErp.Material.Contracts.csproj" />
+    <Project Path="src/Modules/Material/TwErp.Material/TwErp.Material.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/TwErp.ArchitectureTests/TwErp.ArchitectureTests.csproj" />
@@ -15,6 +17,8 @@
     <Project Path="tests/TwErp.Fertigungsplanung.Tests/TwErp.Fertigungsplanung.Tests.csproj" />
     <Project Path="tests/TwErp.Host.Tests/TwErp.Host.Tests.csproj" />
     <Project Path="tests/TwErp.Kalkulation.Tests/TwErp.Kalkulation.Tests.csproj" />
+    <Project Path="tests/TwErp.Kernel.Tests/TwErp.Kernel.Tests.csproj" />
+    <Project Path="tests/TwErp.Material.Tests/TwErp.Material.Tests.csproj" />
     <Project Path="tests/TwErp.Testhilfen/TwErp.Testhilfen.csproj" />
   </Folder>
 </Solution>

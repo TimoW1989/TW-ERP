@@ -1,0 +1,161 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Material.Domain;
+
+namespace TwErp.Material.Persistenz;
+
+/// <summary>Index einer Zeichnung am Artikel; <c>Aktuell</c> ist der Vorschlag für neue Vorgänge.</summary>
+public sealed record IndexAusgabe(
+    Guid Id, string Index, string Status, bool Aktuell, DateOnly? GueltigAb, string Aenderungsgrund, string? Aenderungsnotiz,
+    string? Sperrgrund, DateTimeOffset? FreigegebenAm, DateTimeOffset ErstelltAm);
+
+/// <summary>Neuer Index „in Arbeit“; <paramref name="Version"/> ist die Version des Artikels.</summary>
+public sealed record IndexEingabe(string? Index, DateOnly? GueltigAb, string? Aenderungsgrund, string? Aenderungsnotiz, int Version);
+
+/// <summary>Freigeben, als aktuell setzen, sperren (mit Grund): Version des Artikels.</summary>
+public sealed record IndexAktion(int Version, string? Grund = null);
+
+/// <summary>
+/// Zeichnungsindizes unter <c>/api/material/artikel/{id}/indizes</c>: anlegen und löschen („in Arbeit“) mit
+/// <c>material.artikel.aendern</c>; freigeben, aktuell setzen und sperren mit <c>material.index.freigeben</c>.
+/// Jede Aktion erhöht die Version des Artikels und steht in seinem Änderungsprotokoll („Index B: Status …“).
+/// </summary>
+internal static class ArtikelindexEndpunkte
+{
+    private const string Was = "Artikel";
+
+    public static void MapArtikelindex(this RouteGroupBuilder api)
+    {
+        api.MapPost("/artikel/{id:guid}/indizes", Anlegen).Berechtigung(MaterialBerechtigungen.ArtikelAendern);
+        api.MapDelete("/artikel/{id:guid}/indizes/{indexId:guid}", Loeschen).Berechtigung(MaterialBerechtigungen.ArtikelAendern);
+        api.MapPost("/artikel/{id:guid}/indizes/{indexId:guid}/freigeben", (Guid id, Guid indexId, IndexAktion e, MaterialDbContext db, CancellationToken ct) =>
+            AktionAsync(id, indexId, e, db, (alle, z) => Indexregeln.Freigeben(alle, z), ct)).Berechtigung(MaterialBerechtigungen.IndexFreigeben);
+        api.MapPost("/artikel/{id:guid}/indizes/{indexId:guid}/aktuell", (Guid id, Guid indexId, IndexAktion e, MaterialDbContext db, CancellationToken ct) =>
+            AktionAsync(id, indexId, e, db, (alle, z) => Indexregeln.Aktuell(alle, z), ct)).Berechtigung(MaterialBerechtigungen.IndexFreigeben);
+        api.MapPost("/artikel/{id:guid}/indizes/{indexId:guid}/sperren", (Guid id, Guid indexId, IndexAktion e, MaterialDbContext db, CancellationToken ct) =>
+            AktionAsync(id, indexId, e, db, (_, z) => Indexregeln.Sperren(z, e.Grund), ct)).Berechtigung(MaterialBerechtigungen.IndexFreigeben);
+    }
+
+    /// <summary>Aktueller zuerst, dann die übrigen vom neuesten zum ältesten.</summary>
+    internal static IReadOnlyList<IndexAusgabe> Ausgaben(ArtikelEintrag a) =>
+        [.. a.Indizes.OrderByDescending(i => i.Aktuell).ThenByDescending(i => i.ErstelltAm).ThenByDescending(i => i.Index, StringComparer.Ordinal)
+            .Select(i => new IndexAusgabe(i.Id, i.Index, i.Status.ToString(), i.Aktuell, i.GueltigAb, i.Aenderungsgrund, i.Aenderungsnotiz, i.Sperrgrund, i.FreigegebenAm, i.ErstelltAm))];
+
+    private static async Task<ArtikelEintrag?> LadenAsync(MaterialDbContext db, Guid id, CancellationToken ct)
+    {
+        var a = await db.Artikel.Include(x => x.Einheiten).Include(x => x.Indizes).FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (a is not null)
+        {
+            Markieren(a);
+        }
+        return a;
+    }
+
+    private static async Task<IResult> Anlegen(Guid id, IndexEingabe e, MaterialDbContext db, CancellationToken ct)
+    {
+        var a = await LadenAsync(db, id, ct);
+        if (a is null)
+        {
+            return Antworten.NichtGefunden(Was, id);
+        }
+        if (a.Version != e.Version)
+        {
+            return Antworten.Konflikt(Was, a.Version);
+        }
+        var fehler = Indexregeln.PruefeNeu(e.Index, e.Aenderungsgrund, e.Aenderungsnotiz, a.Indizes.Select(i => i.Index));
+        if (!a.Zeichnungsteil || a.Zeichnungsnummer is null)
+        {
+            fehler["index"] = $"Artikel {a.Nummer} ist kein Zeichnungsteil mit Zeichnungsnummer.";
+        }
+        if (fehler.Count > 0)
+        {
+            return Antworten.Ungueltig(Was, fehler);
+        }
+        var jetzt = DateTimeOffset.UtcNow;
+        a.Indizes.Add(new ArtikelIndexEintrag
+        {
+            Index = e.Index!.Trim(),
+            Status = Indexstatus.InArbeit,
+            GueltigAb = e.GueltigAb,
+            Aenderungsgrund = e.Aenderungsgrund!.Trim(),
+            Aenderungsnotiz = WerkstoffEndpunkte.Leer(e.Aenderungsnotiz),
+            ErstelltAm = jetzt,
+        });
+        return await SichernAsync(db, a, e.Version, jetzt, ct);
+    }
+
+    private static async Task<IResult> Loeschen(Guid id, Guid indexId, int? version, MaterialDbContext db, CancellationToken ct)
+    {
+        var a = await LadenAsync(db, id, ct);
+        if (a is null)
+        {
+            return Antworten.NichtGefunden(Was, id);
+        }
+        if (version is not { } v || v != a.Version)
+        {
+            return Antworten.Konflikt(Was, a.Version);
+        }
+        if (a.Indizes.FirstOrDefault(i => i.Id == indexId) is not { } z)
+        {
+            return Antworten.NichtGefunden("Index", indexId);
+        }
+        if (Indexregeln.Loeschen(z) is { } fehler)
+        {
+            return Antworten.Ungueltig(Was, new Dictionary<string, string> { ["index"] = fehler });
+        }
+        a.Indizes.Remove(z);
+        return await SichernAsync(db, a, v, DateTimeOffset.UtcNow, ct);
+    }
+
+    private static async Task<IResult> AktionAsync(Guid id, Guid indexId, IndexAktion e, MaterialDbContext db,
+        Func<IReadOnlyCollection<IIndexzeile>, IIndexzeile, string?> regel, CancellationToken ct)
+    {
+        var a = await LadenAsync(db, id, ct);
+        if (a is null)
+        {
+            return Antworten.NichtGefunden(Was, id);
+        }
+        if (a.Version != e.Version)
+        {
+            return Antworten.Konflikt(Was, a.Version);
+        }
+        if (a.Indizes.FirstOrDefault(i => i.Id == indexId) is not { } z)
+        {
+            return Antworten.NichtGefunden("Index", indexId);
+        }
+        var vorher = z.Status;
+        if (regel([.. a.Indizes], z) is { } fehler)
+        {
+            return Antworten.Ungueltig(Was, new Dictionary<string, string> { ["index"] = fehler });
+        }
+        var jetzt = DateTimeOffset.UtcNow;
+        if (vorher != Indexstatus.Freigegeben && z.Status == Indexstatus.Freigegeben)
+        {
+            z.FreigegebenAm ??= jetzt;
+            z.GueltigAb ??= DateOnly.FromDateTime(jetzt.UtcDateTime);
+        }
+        return await SichernAsync(db, a, e.Version, jetzt, ct);
+    }
+
+    /// <summary>Kennzeichen „aktuell“ aus dem Artikel setzen (gespeichert ist es nur dort).</summary>
+    internal static void Markieren(ArtikelEintrag a)
+    {
+        foreach (var i in a.Indizes)
+        {
+            i.Aktuell = string.Equals(i.Index, a.Zeichnungsindex, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>Aktuellen Index in den Artikel übernehmen, Version erhöhen, sichern.</summary>
+    private static async Task<IResult> SichernAsync(MaterialDbContext db, ArtikelEintrag a, int version, DateTimeOffset jetzt, CancellationToken ct)
+    {
+        a.Zeichnungsindex = a.Indizes.FirstOrDefault(i => i.Aktuell)?.Index;
+        a.GeaendertAm = jetzt;
+        Antworten.NaechsteVersion(db, a, version);
+        return await Antworten.SichernAsync(db, Was, "index", "Den Index gibt es an diesem Artikel schon.", ct)
+            ?? Results.Ok(ArtikelEndpunkte.Ausgabe(a, await db.Werkstoffe.AsNoTracking().ToDictionaryAsync(w => w.Id, ct)));
+    }
+}

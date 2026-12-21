@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using TwErp.Kernel.Data.Kern;
+using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
 
@@ -27,6 +28,9 @@ public static partial class DatenbankDienste
         services.AddModulDbContext<KernDbContext>();
         services.AddScoped<IMandantVerzeichnis, MandantVerzeichnis>();
         services.AddScoped<DemoMandant>();
+        // Eigene Zähleinheiten (CUNI): Auskunft für Module, Demodaten vor denen der Module.
+        services.AddScoped<IZaehleinheiten, ZaehleinheitVerzeichnis>();
+        services.AddScoped<IDemodaten, KernDemodaten>();
         services.AddScoped<Protokollschalter>();
         return services;
     }

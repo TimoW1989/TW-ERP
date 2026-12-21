@@ -1,0 +1,142 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using TwErp.Kernel.Data;
+using TwErp.Kernel.Data.Kern;
+using TwErp.Kernel.Mengen;
+using TwErp.Kernel.Modules;
+using TwErp.Kernel.Persistenz;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Material.Contracts;
+using TwErp.Material.Domain;
+using TwErp.Material.Persistenz;
+
+namespace TwErp.Material;
+
+/// <summary>
+/// Material: Werkstoffe, Halbzeugformen und Artikel als Träger von Einheit, Werkstoff, Form und Rezyklat-Merkmal
+/// (Konzept Kern-Datenmodell, Paket A). Chargen folgen in Paket B. Kennt kein anderes Fachmodul.
+/// </summary>
+public sealed class MaterialModule : IModule
+{
+    /// <summary>Modulkennung, zugleich Routenpräfix und Datenbankschema.</summary>
+    public const string Kennung = "material";
+
+    public ModuleManifest Manifest { get; } = new(Kennung, "Material", "0.1.0", [], MaterialBerechtigungen.Alle, MaterialBerechtigungen.Rollen);
+
+    public void RegisterServices(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddModulDbContext<MaterialDbContext>();
+        services.AddScoped<IDemodaten, MaterialDemodaten>();
+        services.AddScoped<IWerkstoffAuskunft, WerkstoffAuskunft>();
+        services.AddScoped<IArtikelAuskunft, ArtikelAuskunft>();
+        services.AddScoped<IEinheitenverwendung, ArtikelEinheitenverwendung>();
+    }
+
+    public void MapEndpoints(IEndpointRouteBuilder endpoints)
+    {
+        var api = endpoints.MapGroup("/api/material").WithTags("Material");
+
+        // Ohne Datenbank nutzbar: Auswahllisten und der Proberechner.
+        api.MapGet("/werkstoffe/stamm", () => Results.Ok(new
+        {
+            Arten = Enum.GetNames<Werkstoffart>(),
+            Zerspanungsgruppen = Zerspanungsgruppe.Alle,
+        })).Berechtigung(MaterialBerechtigungen.WerkstoffSehen);
+        api.MapGet("/artikel/stamm", async (IZaehleinheiten zaehleinheiten, CancellationToken ct) => Results.Ok(new
+        {
+            Arten = Enum.GetNames<Artikelart>(),
+            Rezyklat = Enum.GetNames<Rezyklatart>(),
+            Formen = Halbzeuggeometrie.Formen.Select(f => new { Form = f.Form.ToString(), f.Bezeichnung, f.Felder, f.Basiseinheit, f.Formel, BrauchtDichte = Artikelregeln.BrauchtDichte(f.Form) }),
+            Einheiten = new { Mengeneinheiten.Feste, Eigene = await zaehleinheiten.AlleAsync(ct) },
+        })).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
+        api.MapPost("/umrechnen", Proberechner.Rechnen).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
+
+        var gespeichert = api.MapGroup("").ErfordertDatenbankUndMandant();
+        gespeichert.MapWerkstoffe();
+        gespeichert.MapArtikel();
+    }
+}
+
+/// <summary>Berechtigungen des Moduls Material (Konzept Kern-Datenmodell 7). Chargen, Zeugnisse und Rezyklat-Freigabe kommen mit Paket B.</summary>
+public static class MaterialBerechtigungen
+{
+    public const string WerkstoffSehen = "material.werkstoff.sehen";
+    public const string WerkstoffAnlegen = "material.werkstoff.anlegen";
+    public const string WerkstoffAendern = "material.werkstoff.aendern";
+    public const string WerkstoffLoeschen = "material.werkstoff.loeschen";
+    public const string ArtikelSehen = "material.artikel.sehen";
+    public const string ArtikelAnlegen = "material.artikel.anlegen";
+    public const string ArtikelAendern = "material.artikel.aendern";
+    public const string ArtikelLoeschen = "material.artikel.loeschen";
+
+    /// <summary>Zeichnungsindex freigeben, als aktuell setzen und sperren (neue Indizes „in Arbeit“: <see cref="ArtikelAendern"/>).</summary>
+    public const string IndexFreigeben = "material.index.freigeben";
+
+    private const string Werkstoffe = "Werkstoffe";
+    private const string Artikel = "Artikel";
+
+    public static IReadOnlyList<Berechtigung> Alle { get; } =
+    [
+        new(WerkstoffSehen, "Werkstoffe anzeigen", Werkstoffe, AmTerminal: true),
+        new(WerkstoffAnlegen, "Werkstoffe anlegen", Werkstoffe, Voraussetzt: [WerkstoffSehen]),
+        new(WerkstoffAendern, "Werkstoffe ändern und sperren", Werkstoffe, Voraussetzt: [WerkstoffSehen]),
+        new(WerkstoffLoeschen, "Werkstoffe löschen", Werkstoffe, Voraussetzt: [WerkstoffSehen]),
+        new(ArtikelSehen, "Artikel und Umrechnung anzeigen, Proberechner", Artikel, AmTerminal: true),
+        new(ArtikelAnlegen, "Artikel anlegen", Artikel, Voraussetzt: [ArtikelSehen, WerkstoffSehen]),
+        new(ArtikelAendern, "Artikel ändern und sperren", Artikel, Voraussetzt: [ArtikelSehen, WerkstoffSehen]),
+        new(ArtikelLoeschen, "Artikel löschen", Artikel, Voraussetzt: [ArtikelSehen]),
+        new(IndexFreigeben, "Zeichnungsindex freigeben, aktuell setzen, sperren", Artikel, Voraussetzt: [ArtikelSehen]),
+    ];
+
+    private static readonly IReadOnlyList<string> Pflegen = [WerkstoffSehen, WerkstoffAnlegen, WerkstoffAendern, WerkstoffLoeschen, ArtikelSehen, ArtikelAnlegen, ArtikelAendern, ArtikelLoeschen];
+    private static readonly IReadOnlyList<string> Lesen = [WerkstoffSehen, ArtikelSehen];
+
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
+    {
+        [Systemrollen.Kalkulator] = Pflegen,
+        [Systemrollen.Arbeitsvorbereitung] = [.. Pflegen, IndexFreigeben],
+        [Systemrollen.Vertrieb] = Lesen,
+        [Systemrollen.Werker] = Lesen,
+        [Systemrollen.NurLesen] = Lesen,
+    };
+}
+
+/// <summary>Anfrage des Proberechners: Umrechnung (Basis + alle Brücken) des Artikels, Menge, Ziel und optional ein Preis.</summary>
+public sealed record UmrechnenEingabe(string? Basiseinheit, IReadOnlyList<EinheitEingabe>? Einheiten, decimal Wert, string? Von, string? Nach, PreisEingabe? Preis = null, string? Artikel = null);
+
+public sealed record PreisEingabe(decimal Betrag, decimal Preismenge, string? Einheit);
+
+public sealed record MengeAusgabe(decimal Wert, string Einheit, string Anzeige, decimal Gerundet);
+
+public sealed record UmrechnenAusgabe(MengeAusgabe Ergebnis, IReadOnlyList<MengeAusgabe> Weg, decimal? Betrag);
+
+/// <summary>Proberechner MM01–MM03: rechnet mit der (auch noch ungesicherten) Umrechnung, zeigt den Weg über die Basis.</summary>
+internal static class Proberechner
+{
+    public static IResult Rechnen(UmrechnenEingabe e)
+    {
+        var u = new Artikelumrechnung(e.Basiseinheit ?? "", [.. (e.Einheiten ?? []).Select(b => new Bruecke(b.Einheit ?? "", b.Zaehler, b.Nenner))]);
+        var menge = new Menge(e.Wert, e.Von ?? "");
+        var weg = Umrechner.Weg(menge, e.Nach ?? "", u, e.Artikel);
+        if (!weg.Ok)
+        {
+            return Antworten.Ungueltig("Umrechnung", "nach", weg.Fehler!);
+        }
+        decimal? betrag = null;
+        if (e.Preis is { } p)
+        {
+            var b = new Preis(p.Betrag, p.Preismenge, p.Einheit ?? "").Je(menge, u, e.Artikel);
+            if (!b.Ok)
+            {
+                return Antworten.Ungueltig("Umrechnung", "preis", b.Fehler!);
+            }
+            betrag = b.Wert;
+        }
+        return Results.Ok(new UmrechnenAusgabe(Ausgabe(weg.Wert[^1]), [.. weg.Wert.Select(Ausgabe)], betrag));
+    }
+
+    private static MengeAusgabe Ausgabe(Menge m) => new(m.Wert, m.Einheit, Einheiten.Anzeige(m.Einheit), Einheiten.Runden(m));
+}

@@ -8,7 +8,9 @@
 //   #/kalkulation/vorlage/12 → neue Kalkulation mit 12 als Vorlage, #/kalkulation/beispiel → mit dem Beispielteil,
 //   #/schnittwerte → Schnittwerte der Detailkalkulation (KA11),
 //   #/benutzer[/<id>|/neu] → Benutzer (SU01), #/rollen[/<id>|/neu[/<vorlage>]] → Rollen (PFCG), #/passwort → eigenes Passwort (SU3),
-//   #/mandanten → Mandantenverwaltung (SCC4, nur Systemverwalter).
+//   #/mandanten → Mandantenverwaltung (SCC4, nur Systemverwalter),
+//   #/einheiten → Mengeneinheiten (CUNI), #/werkstoffe[/<nr>] → Werkstoffe (MW02), #/werkstoff-anlegen[/<vorlage>] (MW01),
+//   #/artikel[/<nr>] → Artikel (MM02), #/artikel-anzeigen/<nr> (MM03), #/artikel-anlegen[/<vorlage>] (MM01).
 // /nEX meldet ab.
 // Direktaufruf per Link: #/t/KA03, #/t/KA02/12 oder ?t=KA03 bzw. ?t=KA02%2012 (wie im Transaktionscode-Feld).
 
@@ -31,6 +33,13 @@ export type Route =
   | { page: 'rolle'; id: string; vorlage?: string }
   | { page: 'passwort' }
   | { page: 'mandanten' }
+  | { page: 'einheiten' }
+  | { page: 'werkstoffe' }
+  | { page: 'werkstoff'; nummer: string }
+  | { page: 'werkstoff-anlegen'; vorlage?: string }
+  | { page: 'artikelliste' }
+  | { page: 'artikel'; nummer: string; nurAnzeigen?: boolean }
+  | { page: 'artikel-anlegen'; vorlage?: string }
   | { page: 'abmelden' }
 
 const FEST: Record<string, Route> = {
@@ -49,6 +58,11 @@ const FEST: Record<string, Route> = {
   '/rollen': { page: 'rollen' },
   '/passwort': { page: 'passwort' },
   '/mandanten': { page: 'mandanten' },
+  '/einheiten': { page: 'einheiten' },
+  '/werkstoffe': { page: 'werkstoffe' },
+  '/werkstoff-anlegen': { page: 'werkstoff-anlegen' },
+  '/artikel': { page: 'artikelliste' },
+  '/artikel-anlegen': { page: 'artikel-anlegen' },
 }
 
 /** Transaktionscodes → Route (Groß-/Kleinschreibung egal). CR02 mit Nummer: „/nCR02 3101“. */
@@ -66,6 +80,12 @@ export const TCODES: Readonly<Record<string, Route>> = {
   SU3: { page: 'passwort' },
   PFCG: { page: 'rollen' },
   SCC4: { page: 'mandanten' },
+  CUNI: { page: 'einheiten' },
+  MW01: { page: 'werkstoff-anlegen' },
+  MW02: { page: 'werkstoffe' },
+  MM01: { page: 'artikel-anlegen' },
+  MM02: { page: 'artikelliste' },
+  MM03: { page: 'artikelliste' },
   EX: { page: 'abmelden' },
 }
 
@@ -89,6 +109,17 @@ export function parseHash(hash: string): Route {
   if (rk?.[1]) return { page: 'rolle', id: 'neu', vorlage: decodeURIComponent(rk[1]) }
   const r = /^\/rollen\/([^/]+)$/i.exec(path)
   if (r?.[1]) return { page: 'rolle', id: decodeURIComponent(r[1]) }
+  const mat = /^\/(werkstoffe|werkstoff-anlegen|artikel|artikel-anzeigen|artikel-anlegen)\/([^/]+)$/i.exec(path)
+  if (mat?.[1] && mat[2]) {
+    const nr = decodeURIComponent(mat[2])
+    switch (mat[1].toLowerCase()) {
+      case 'werkstoffe': return { page: 'werkstoff', nummer: nr }
+      case 'werkstoff-anlegen': return { page: 'werkstoff-anlegen', vorlage: nr }
+      case 'artikel': return { page: 'artikel', nummer: nr }
+      case 'artikel-anzeigen': return { page: 'artikel', nummer: nr, nurAnzeigen: true }
+      default: return { page: 'artikel-anlegen', vorlage: nr }
+    }
+  }
   return { page: 'launchpad' }
 }
 
@@ -112,6 +143,13 @@ export function hrefFor(route: Route): string {
     case 'rolle': return route.vorlage ? `#/rollen/neu/${encodeURIComponent(route.vorlage)}` : `#/rollen/${encodeURIComponent(route.id)}`
     case 'passwort': return '#/passwort'
     case 'mandanten': return '#/mandanten'
+    case 'einheiten': return '#/einheiten'
+    case 'werkstoffe': return '#/werkstoffe'
+    case 'werkstoff': return `#/werkstoffe/${encodeURIComponent(route.nummer)}`
+    case 'werkstoff-anlegen': return route.vorlage ? `#/werkstoff-anlegen/${encodeURIComponent(route.vorlage)}` : '#/werkstoff-anlegen'
+    case 'artikelliste': return '#/artikel'
+    case 'artikel': return `#/${route.nurAnzeigen ? 'artikel-anzeigen' : 'artikel'}/${encodeURIComponent(route.nummer)}`
+    case 'artikel-anlegen': return route.vorlage ? `#/artikel-anlegen/${encodeURIComponent(route.vorlage)}` : '#/artikel-anlegen'
     case 'abmelden': return '#/'
   }
 }
@@ -129,6 +167,18 @@ export function routeForTcode(input: string): Route | null {
   if (mitNummer?.[1]) return { page: 'arbeitsplatz', nummer: mitNummer[1] }
   const kalk = /^KA02\s+(\d+)$/i.exec(ohnePraefix)
   if (kalk?.[1]) return { page: 'kalkulation-bearbeiten', nummer: Number(kalk[1]) }
+  // Werkstoffnummern dürfen Leerzeichen enthalten („MW02 EN AW-6082“).
+  const mat = /^(MW01|MW02|MM01|MM02|MM03)\s+(\S.*)$/i.exec(ohnePraefix)
+  if (mat?.[1] && mat[2]) {
+    const nr = mat[2].trim()
+    switch (mat[1].toUpperCase()) {
+      case 'MW01': return { page: 'werkstoff-anlegen', vorlage: nr }
+      case 'MW02': return { page: 'werkstoff', nummer: nr }
+      case 'MM01': return { page: 'artikel-anlegen', vorlage: nr }
+      case 'MM02': return { page: 'artikel', nummer: nr }
+      default: return { page: 'artikel', nummer: nr, nurAnzeigen: true }
+    }
+  }
   return TCODES[ohnePraefix.toUpperCase()] ?? null
 }
 
@@ -170,6 +220,13 @@ export function berechtigungFuer(route: Route): string | null {
     case 'rollen':
     case 'rolle': return 'system.rollen.sehen'
     case 'mandanten': return 'systemverwalter'
+    case 'einheiten': return 'system.mengeneinheit.sehen'
+    case 'werkstoffe':
+    case 'werkstoff': return 'material.werkstoff.sehen'
+    case 'werkstoff-anlegen': return 'material.werkstoff.anlegen'
+    case 'artikelliste':
+    case 'artikel': return 'material.artikel.sehen'
+    case 'artikel-anlegen': return 'material.artikel.anlegen'
   }
 }
 
@@ -179,9 +236,13 @@ const TCODE_JE_SEITE: Partial<Record<Route['page'], string>> = {
   'arbeitsplatz-anlegen': 'CR01',
   'benutzer-detail': 'SU01',
   rolle: 'PFCG',
+  werkstoff: 'MW02',
+  'werkstoff-anlegen': 'MW01',
+  'artikel-anlegen': 'MM01',
 }
 
 /** Transaktionscode der Seite für Meldungen („Keine Berechtigung für KA01“); null, wenn es keinen gibt. */
 export function tcodeFuer(route: Route): string | null {
+  if (route.page === 'artikel') return route.nurAnzeigen ? 'MM03' : 'MM02'
   return TCODE_JE_SEITE[route.page] ?? Object.entries(TCODES).find(([, r]) => r.page === route.page)?.[0] ?? null
 }

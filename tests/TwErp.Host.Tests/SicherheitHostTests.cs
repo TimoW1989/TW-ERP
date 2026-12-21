@@ -176,13 +176,13 @@ public sealed partial class SicherheitHostTests(OhneDatenbankFactory factory) : 
     }
 
     [Fact]
-    public async Task Werker_sieht_nur_Kapazitaet_und_Kalender()
+    public async Task Werker_sieht_nur_Kapazitaet_Kalender_und_Material()
     {
         using var client = factory.Als(Systemrollen.Werker);
 
         using var ich = await client.GetAsync(new Uri("/api/system/ich", UriKind.Relative));
         using var dokument = JsonDocument.Parse(await ich.Content.ReadAsStringAsync());
-        Assert.Equal(["fertigungsplanung.arbeitsplatz.sehen", "fertigungsplanung.kalender.sehen"],
+        Assert.Equal(["fertigungsplanung.arbeitsplatz.sehen", "fertigungsplanung.kalender.sehen", "material.artikel.sehen", "material.werkstoff.sehen"],
             dokument.RootElement.GetProperty("berechtigungen").EnumerateArray().Select(b => b.GetString()));
 
         foreach (var (pfad, status) in new[]

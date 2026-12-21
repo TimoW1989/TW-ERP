@@ -27,7 +27,7 @@ dotnet run --project src/Host/TwErp.Host      # http://localhost:5080
 |---|---|
 | Format/Codestil | `dotnet format TwErp.slnx --verify-no-changes` |
 | Analyse (Analyzer `latest-recommended`, Codestil im Build) | `dotnet build TwErp.slnx -c Release` (muss ohne Warnung bauen) |
-| Unit- und Eigenschaftstests (xUnit, FsCheck) | `dotnet test tests/TwErp.Kalkulation.Tests`, `dotnet test tests/TwErp.Fertigungsplanung.Tests` |
+| Unit- und Eigenschaftstests (xUnit, FsCheck) | `dotnet test tests/TwErp.Kalkulation.Tests`, `dotnet test tests/TwErp.Fertigungsplanung.Tests`, `dotnet test tests/TwErp.Kernel.Tests` (Mengen), `dotnet test tests/TwErp.Material.Tests` |
 | Architekturtests (Modulgrenzen) | `dotnet test tests/TwErp.ArchitectureTests` |
 | Integrationstests (Host im Speicher, HTTP, ohne Datenbank) | `dotnet test tests/TwErp.Host.Tests` |
 | Betriebswerkzeug (Einrichten, Update, Rückfall, Freigaberegel; simulierte Dienste) | `dotnet test tests/TwErp.Betrieb.Tests` |
@@ -35,6 +35,7 @@ dotnet run --project src/Host/TwErp.Host      # http://localhost:5080
 | Alle Tests | `dotnet test TwErp.slnx` |
 | Coverage (lokal, ohne Schwellen) | `dotnet test TwErp.slnx --collect:"XPlat Code Coverage" --results-directory TestResults` → `TestResults/*/coverage.cobertura.xml` |
 | Mutationstests (Stryker.NET, Kalkulation) | `cd tests/TwErp.Kalkulation.Tests; dotnet stryker` → `StrykerOutput/*/reports/mutation-report.html` |
+| Mutationstests Mengen (Ziel ≥ 90 %) | `cd tests/TwErp.Kernel.Tests; dotnet stryker` (nur `Kernel/Mengen`) |
 | Schwachstellen (NuGet, transitiv) | `powershell -ExecutionPolicy Bypass -File tools-dotnet/check-vulnerable.ps1` (Exit 1 bei Funden) |
 | Freigabe (Format, Release-Build, Tests, Schwachstellen, Start-Rauchtest) | `powershell -ExecutionPolicy Bypass -File tools-dotnet/freigabe.ps1` |
 
@@ -49,7 +50,8 @@ Die Freigabe startet den Host aus `bin/Release` auf Port 5099 (Parameter `-Port`
 PostgreSQL 18, eine Datenbank `twerp`, je Modul ein Schema: `kern` (Mandantenstamm `kern.mandant`),
 `kalkulation` (gespeicherte Kalkulationen `kalkulation.kalkulation`, `.arbeitsgang`, `.fremdleistung`),
 `fertigungsplanung` (Arbeitsplatzstamm: `.arbeitsplatzgruppe`, `.schichtmodell` mit Schichten als jsonb,
-`.arbeitsplatz`, `.kalendertag` für Feiertage und Betriebsurlaub).
+`.arbeitsplatz`, `.kalendertag` für Feiertage und Betriebsurlaub), `material` (`.werkstoff`, `.artikel`,
+`.artikel_einheit`); eigene Zähleinheiten in `kern.mengeneinheit`. Migrationsreihenfolge kern → benutzer → material → übrige.
 Jedes Schema hat seine eigene Migrationshistorie (`<schema>.__ef_migrations_history`) und seinen
 eigenen DbContext; Module sehen keine fremden Schemas. Namen sind snake_case. Jede Abfrage auf
 mandanteneigene Tabellen ist automatisch nach dem Mandanten gefiltert.
@@ -187,6 +189,8 @@ dotnet ef migrations add <Name> --project src/Modules/Kalkulation/TwErp.Kalkulat
 dotnet ef migrations add <Name> --project src/Kernel/TwErp.Kernel.Data --startup-project src/Kernel/TwErp.Kernel.Data --context BenutzerDbContext --output-dir Benutzer/Migrations
 # Fertigungsplanung (Schema fertigungsplanung)
 dotnet ef migrations add <Name> --project src/Modules/Fertigungsplanung/TwErp.Fertigungsplanung --startup-project src/Modules/Fertigungsplanung/TwErp.Fertigungsplanung --context FertigungsplanungDbContext --output-dir Persistenz/Migrations
+# Material (Schema material)
+dotnet ef migrations add <Name> --project src/Modules/Material/TwErp.Material --startup-project src/Modules/Material/TwErp.Material --context MaterialDbContext --output-dir Persistenz/Migrations
 ```
 
 `migrations add` braucht keine Datenbank. Der Architekturtest `Migrationen_passen_zum_Modell`
@@ -201,6 +205,7 @@ Für Installation und Update werden die Migrationen als eigenständige Programme
 ```powershell
 dotnet ef migrations bundle --project src/Kernel/TwErp.Kernel.Data --startup-project src/Kernel/TwErp.Kernel.Data --context KernDbContext -o artifacts/migrationen/kern.exe --force
 dotnet ef migrations bundle --project src/Kernel/TwErp.Kernel.Data --startup-project src/Kernel/TwErp.Kernel.Data --context BenutzerDbContext -o artifacts/migrationen/benutzer.exe --force
+dotnet ef migrations bundle --project src/Modules/Material/TwErp.Material --startup-project src/Modules/Material/TwErp.Material --context MaterialDbContext -o artifacts/migrationen/material.exe --force
 dotnet ef migrations bundle --project src/Modules/Kalkulation/TwErp.Kalkulation --startup-project src/Modules/Kalkulation/TwErp.Kalkulation --context KalkulationDbContext -o artifacts/migrationen/kalkulation.exe --force
 # für einen Zielrechner ohne .NET zusätzlich: --self-contained -r win-x64
 ```
@@ -210,7 +215,7 @@ verwenden, sonst steht das Passwort im Befehlsverlauf):
 
 ```powershell
 $env:ConnectionStrings__TwErp = '<aus dem Tresor bzw. per Read-Host wie oben>'
-.\artifacts\migrationen\kern.exe; .\artifacts\migrationen\benutzer.exe; .\artifacts\migrationen\kalkulation.exe
+.\artifacts\migrationen\kern.exe; .\artifacts\migrationen\benutzer.exe; .\artifacts\migrationen\material.exe; .\artifacts\migrationen\kalkulation.exe
 Remove-Item Env:ConnectionStrings__TwErp
 ```
 
@@ -315,6 +320,35 @@ Oberfläche: Launchpad-Gruppe „Arbeitsvorbereitung“, `/nCR01` Liste, `/nCR02
 `tw-erp.feiertagsvorschlag`), `/nOP4A` Gruppen und Schichtmodelle (Schichtmodell ändern mit Hinweis auf betroffene
 Arbeitsplätze, 409 mit „Neu laden“), `/nCM01` Kapazitätsübersicht (Gruppen aufklappbar, KW-Spalten, Summenzeile).
 CR01 blendet gesperrte Arbeitsplätze standardmäßig aus (Schalter „Gesperrte anzeigen (n)“).
+
+### Mengen (Kern) und Modul Material
+
+Konzept: `docs/konzepte/kern-datenmodell.md` (Paket A). `TwErp.Kernel/Mengen` ist persistenzfrei und rechnet nur mit
+`decimal`: Katalog `Einheiten` (feste Kennungen `STK`, `KG`, `M2` …, ganzzahlige Faktoren zur kleinsten Einheit),
+`Menge`, `Preis.Je` (Betrag × Menge in Preiseinheit ÷ Preismenge), `Umrechner.Umrechnen/Weg/Pruefe` (Stern um die
+Basiseinheit, ein Bruch je Weg, Fehler als Klartext in `Ergebnis<T>`). Eigene Zähleinheiten (`PLATTE`, `SACK` …) je
+Mandant in `kern.mengeneinheit`; Module melden ihre Verwendung über `IEinheitenverwendung`.
+
+Modul `src/Modules/Material/TwErp.Material` (Kennung/Schema `material`, Vertrag `TwErp.Material.Contracts`:
+`IWerkstoffAuskunft`, `IArtikelAuskunft`, `Zerspanungsgruppe.Alle` mit den Kennungen der Schnittwerttabelle).
+`Domain/Halbzeuggeometrie.cs` (kg/m = A · ρ ÷ 1 000, kg/m² = d · ρ, kg/Stk = L · B · d · ρ ÷ 10⁶, Rechenweg als Text),
+`Domain/Stammregeln.cs` (Werkstoff- und Artikelregeln). Berechnete Brücken schreibt der Server beim Sichern neu (auch
+bei geänderter Werkstoffdichte für Artikel ohne eigene Dichte); manuelle Brücken übersteuern berechnete derselben
+Dimension. Demodaten 900: 14 Werkstoffe, 10 Artikel (Rundstange, Flach, Rohr, Blech, Platten, Granulat, Hilfsstoffe).
+
+| Methode | Pfad | Antwort |
+|---|---|---|
+| GET, POST | `/api/system/mengeneinheiten` | `{ feste, eigene[{ kennung, bezeichnung, gesperrt, verwendung }] }`; Kennung A–Z/0–9 ≤ 8, keine Katalogkennung → 400 |
+| PUT, DELETE | `/api/system/mengeneinheiten/{id}` | Kennung fest; veraltet 409; verwendet → 409 mit Artikeln |
+| GET | `/api/material/werkstoffe/stamm`, `/api/material/artikel/stamm` | Arten, Zerspanungsgruppen, Formen mit Maßfeldern, Einheiten (ohne Datenbank) |
+| GET, POST | `/api/material/werkstoffe?suche=&nummer=` | Suche in Nummer, Bezeichnung, Kurzname, Werkstoffnummer, Norm; `anzahlArtikel` |
+| GET, PUT, DELETE | `/api/material/werkstoffe/{id}`, `…/aenderungen` | Nummer fest; Löschen mit Artikeln → 409 (sperren) |
+| GET, POST | `/api/material/artikel?suche=&werkstoff=&form=&nummer=` | Artikel mit `einheiten[{ einheit, zaehler, nenner, herkunft, einsInBasis, basisInEinheit, rechenweg }]` |
+| GET, PUT, DELETE | `/api/material/artikel/{id}`, `…/aenderungen` | Nummer fest; gesperrter Werkstoff nur, wenn er schon am Artikel hing |
+| POST | `/api/material/artikel/vorschau?id=` | Feldfehler und Umrechnung wie beim Sichern, ohne zu sichern (mit `id` wie beim Ändern) |
+| POST, DELETE | `/api/material/artikel/{id}/indizes[/{indexId}?version=]` | Zeichnungsindex anlegen (`in Arbeit`, Grund Pflicht) bzw. löschen (nur `in Arbeit`) |
+| POST | `/api/material/artikel/{id}/indizes/{indexId}/freigeben`, `…/aktuell`, `…/sperren` | `{ version, grund? }`; Freigabe macht den Index aktuell, ältere bleiben freigegeben (bestellbar); sperren nur mit Grund, nicht den aktuellen; Recht `material.index.freigeben` |
+| POST | `/api/material/umrechnen` | Proberechner `{ basiseinheit, einheiten, wert, von, nach, preis? }` → `{ ergebnis, weg, betrag }`; fehlende Brücke 400 |
 
 ### Datenbanktests
 

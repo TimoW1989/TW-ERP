@@ -16,6 +16,7 @@
     <ProjectReference Include="..\..\Kernel\TwErp.Kernel.Data\TwErp.Kernel.Data.csproj" />
     <ProjectReference Include="..\..\Modules\Kalkulation\TwErp.Kalkulation\TwErp.Kalkulation.csproj" />
     <ProjectReference Include="..\..\Modules\Fertigungsplanung\TwErp.Fertigungsplanung\TwErp.Fertigungsplanung.csproj" />
+    <ProjectReference Include="..\..\Modules\Material\TwErp.Material\TwErp.Material.csproj" />
   </ItemGroup>
 
 </Project>

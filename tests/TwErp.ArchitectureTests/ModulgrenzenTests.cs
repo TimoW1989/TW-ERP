@@ -7,11 +7,14 @@ using TwErp.Fertigungsplanung.Contracts;
 using TwErp.Kalkulation;
 using TwErp.Kalkulation.Domain.Detail;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Data.Benutzer;
 using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
+using TwErp.Material;
+using TwErp.Material.Contracts;
 
 namespace TwErp.ArchitectureTests;
 
@@ -33,12 +36,14 @@ public class ModulgrenzenTests
     [
         typeof(KalkulationModule).Assembly.GetName().Name!,
         typeof(FertigungsplanungModule).Assembly.GetName().Name!,
+        typeof(MaterialModule).Assembly.GetName().Name!,
     ];
 
     /// <summary>Öffentliche Verträge der Module (<c>TwErp.&lt;Modul&gt;.Contracts</c>). Neue hier eintragen.</summary>
     private static readonly string[] Vertragsnamen =
     [
         typeof(IArbeitsplatzAuskunft).Assembly.GetName().Name!,
+        typeof(IArtikelAuskunft).Assembly.GetName().Name!,
     ];
 
     public static TheoryData<string> Fachmodule => [.. Fachmodulnamen];
@@ -83,14 +88,67 @@ public class ModulgrenzenTests
         Assert.All(assembly.GetExportedTypes(), t => Assert.True(t.IsInterface || t.IsEnum || t.GetMethod("<Clone>$") is not null, $"{t.Name} ist weder Schnittstelle, Enum noch record."));
     }
 
-    [Fact]
-    public void Jeder_Vertrag_hat_eine_Implementierung_in_seinem_Modul()
+    /// <summary>Vertrag → Modul, das ihn implementiert.</summary>
+    public static TheoryData<string, string> VertragUndModul => new()
     {
-        var modul = typeof(FertigungsplanungModule).Assembly;
-        foreach (var schnittstelle in typeof(IArbeitsplatzAuskunft).Assembly.GetExportedTypes().Where(t => t.IsInterface))
+        { typeof(IArbeitsplatzAuskunft).Assembly.GetName().Name!, typeof(FertigungsplanungModule).Assembly.GetName().Name! },
+        { typeof(IArtikelAuskunft).Assembly.GetName().Name!, typeof(MaterialModule).Assembly.GetName().Name! },
+    };
+
+    [Theory]
+    [MemberData(nameof(VertragUndModul))]
+    public void Jeder_Vertrag_hat_eine_Implementierung_in_seinem_Modul(string vertrag, string modul)
+    {
+        var typen = Assembly.Load(modul).GetTypes();
+        Assert.All(Vertragsnamen, v => Assert.Contains(v, VertragUndModul.Select(x => (string)x[0])));
+        foreach (var schnittstelle in Assembly.Load(vertrag).GetExportedTypes().Where(t => t.IsInterface))
         {
-            Assert.Contains(modul.GetTypes(), t => schnittstelle.IsAssignableFrom(t) && t is { IsAbstract: false, IsInterface: false });
+            Assert.Contains(typen, t => schnittstelle.IsAssignableFrom(t) && t is { IsAbstract: false, IsInterface: false });
         }
+    }
+
+    [Fact]
+    public void Material_kennt_kein_anderes_Fachmodul()
+    {
+        var andere = TwErpReferenzen(typeof(MaterialModule).Assembly.GetName().Name!)
+            .Where(n => !Kernassemblies.Contains(n) && n != typeof(IArtikelAuskunft).Assembly.GetName().Name)
+            .ToList();
+
+        Assert.True(andere.Count == 0, $"Material referenziert {string.Join(", ", andere)}; es kennt nur den Kern und den eigenen Vertrag.");
+    }
+
+    [Fact]
+    public void Mengen_im_Kern_sind_persistenzfrei_und_ohne_double()
+    {
+        var typen = Kernel.GetTypes().Where(t => t.Namespace == typeof(Menge).Namespace).ToList();
+        Assert.NotEmpty(typen);
+        const BindingFlags alle = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        static bool Gleitkomma(Type t) => (Nullable.GetUnderlyingType(t) ?? t) is var x && (x == typeof(double) || x == typeof(float));
+
+        var verstoesse = typen.SelectMany(t =>
+                t.GetFields(alle).Select(f => (t.Name, f.Name, f.FieldType))
+                    .Concat(t.GetProperties(alle).Select(p => (t.Name, p.Name, p.PropertyType)))
+                    .Concat(t.GetMethods(alle).SelectMany(m => m.GetParameters().Select(p => (t.Name, m.Name, p.ParameterType)).Append((t.Name, m.Name, m.ReturnType)))))
+            .Where(x => Gleitkomma(x.Item3) || x.Item3.Assembly.GetName().Name!.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal))
+            .Select(x => $"{x.Item1}.{x.Item2}: {x.Item3.Name}")
+            .ToList();
+
+        Assert.True(verstoesse.Count == 0, $"Mengen rechnen nur mit decimal und ohne Persistenz: {string.Join(", ", verstoesse)}");
+    }
+
+    [Fact]
+    public void Einheitenkatalog_hat_eindeutige_Kennungen_und_ganze_Faktoren()
+    {
+        Assert.Equal(Einheiten.Alle.Count, Einheiten.Alle.Select(e => e.Kennung.ToUpperInvariant()).Distinct().Count());
+        Assert.All(Einheiten.Alle, e =>
+        {
+            Assert.Matches("^[A-Z0-9]{1,8}$", e.Kennung);
+            Assert.True(e.Faktor >= 1, $"{e.Kennung}: Faktor {e.Faktor}");
+            Assert.InRange(e.Nachkommastellen, 0, 6);
+        });
+        // Je Dimension genau eine kleinste Einheit mit Faktor 1; alle Faktoren sind Vielfache davon (ganze Zahl, keine Periode).
+        Assert.All(Einheiten.Alle.GroupBy(e => e.Dimension), g => Assert.Single(g, e => e.Faktor == 1));
+        Assert.Equal(Enum.GetValues<Dimension>().Order(), Einheiten.Alle.Select(e => e.Dimension).Distinct().Order());
     }
 
     [Fact]

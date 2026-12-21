@@ -1,0 +1,429 @@
+// Material (Kern-Datenmodell Paket A): Einheiten (CUNI), Werkstoffe (MW01/MW02), Artikel (MM01–MM03).
+// Typen und Aufrufe der API sowie die reinen Formularfunktionen; gerechnet wird nur auf dem Server.
+
+import { anfrage, type Aenderung } from './api'
+import { formatNumber, parseNumber } from './format'
+
+const MAT = '/api/material'
+const get = <T,>(url: string, signal?: AbortSignal) => anfrage<T>('GET', url, undefined, signal)
+
+// ---------- Einheiten ----------
+
+export interface FesteEinheit { kennung: string; anzeige: string; dimension: string; faktor: number; kleinste: string; nachkommastellen: number }
+export interface Zaehleinheit { kennung: string; bezeichnung: string; gesperrt: boolean }
+export interface Mengeneinheit extends Zaehleinheit { id: string; version: number; verwendung: string[] }
+export interface Einheitenliste { feste: FesteEinheit[]; eigene: Mengeneinheit[] }
+export interface MengeneinheitEingabe { kennung: string; bezeichnung: string; gesperrt: boolean; version: number }
+
+const DIMENSIONEN: Readonly<Record<string, string>> = { Anzahl: 'Anzahl', Masse: 'Masse', Laenge: 'Länge', Flaeche: 'Fläche', Volumen: 'Volumen', Zeit: 'Zeit', Energie: 'Energie' }
+/** Dimension zum Lesen (Laenge → Länge). */
+export const dimensionText = (d: string) => DIMENSIONEN[d] ?? d
+
+const ME = '/api/system/mengeneinheiten'
+export const getMengeneinheiten = (signal?: AbortSignal) => get<Einheitenliste>(ME, signal)
+export const createMengeneinheit = (e: MengeneinheitEingabe) => anfrage<Mengeneinheit>('POST', ME, e)
+export const updateMengeneinheit = (id: string, e: MengeneinheitEingabe) => anfrage<Mengeneinheit>('PUT', `${ME}/${id}`, e)
+export const deleteMengeneinheit = (id: string, version: number) => anfrage<void>('DELETE', `${ME}/${id}?version=${version}`)
+export const getMengeneinheitAenderungen = (id: string, signal?: AbortSignal) => get<Aenderung[]>(`${ME}/${id}/aenderungen`, signal)
+
+// ---------- Werkstoffe ----------
+
+export interface Zerspanungsgruppe { kennung: string; bezeichnung: string }
+export interface WerkstoffStamm { arten: string[]; zerspanungsgruppen: Zerspanungsgruppe[] }
+export interface Werkstoff {
+  id: string
+  nummer: string
+  bezeichnung: string
+  kurzname: string | null
+  art: string
+  dichteGcm3: number
+  zerspanungsgruppe: string | null
+  zerspanungsgruppeBezeichnung: string | null
+  norm: string | null
+  werkstoffnummer: string | null
+  gesperrt: boolean
+  anzahlArtikel: number
+  version: number
+  geaendertAm: string
+}
+export interface WerkstoffEingabe {
+  nummer: string
+  bezeichnung: string
+  kurzname: string | null
+  art: string | null
+  dichteGcm3: number | null
+  zerspanungsgruppe: string | null
+  norm: string | null
+  werkstoffnummer: string | null
+  gesperrt: boolean
+  version: number
+}
+
+export const getWerkstoffStamm = (signal?: AbortSignal) => get<WerkstoffStamm>(`${MAT}/werkstoffe/stamm`, signal)
+export const getWerkstoffe = (suche = '', signal?: AbortSignal) =>
+  get<Werkstoff[]>(`${MAT}/werkstoffe${suche.trim() ? `?suche=${encodeURIComponent(suche.trim())}` : ''}`, signal)
+export const findWerkstoff = async (nummer: string, signal?: AbortSignal) =>
+  (await get<Werkstoff[]>(`${MAT}/werkstoffe?nummer=${encodeURIComponent(nummer)}`, signal))[0] ?? null
+export const createWerkstoff = (e: WerkstoffEingabe) => anfrage<Werkstoff>('POST', `${MAT}/werkstoffe`, e)
+export const updateWerkstoff = (id: string, e: WerkstoffEingabe) => anfrage<Werkstoff>('PUT', `${MAT}/werkstoffe/${id}`, e)
+export const deleteWerkstoff = (id: string, version: number) => anfrage<void>('DELETE', `${MAT}/werkstoffe/${id}?version=${version}`)
+export const getWerkstoffAenderungen = (id: string, signal?: AbortSignal) => get<Aenderung[]>(`${MAT}/werkstoffe/${id}/aenderungen`, signal)
+
+// ---------- Artikel ----------
+
+export interface Massfeld { feld: Massfeldname; bezeichnung: string; pflicht: boolean }
+export type Massfeldname = 'mass1' | 'mass2' | 'mass3' | 'laenge' | 'breite'
+export interface Form { form: string; bezeichnung: string; felder: Massfeld[]; basiseinheit: string; formel: string; brauchtDichte: boolean }
+export interface ArtikelStamm { arten: string[]; rezyklat: string[]; formen: Form[]; einheiten: { feste: FesteEinheit[]; eigene: Zaehleinheit[] } }
+export type Herkunft = 'Berechnet' | 'Manuell'
+export interface Umrechnungszeile {
+  einheit: string
+  anzeige: string
+  zaehler: number
+  nenner: number
+  herkunft: Herkunft
+  einsInBasis: number
+  basisInEinheit: number
+  rechenweg: string | null
+}
+export interface Artikel {
+  id: string
+  nummer: string
+  bezeichnung: string
+  art: string
+  werkstoff: string | null
+  werkstoffBezeichnung: string | null
+  werkstoffGesperrt: boolean
+  form: string
+  formBezeichnung: string
+  mass1: number | null
+  mass2: number | null
+  mass3: number | null
+  laenge: number | null
+  breite: number | null
+  masskurz: string
+  dichteGcm3: number | null
+  dichteWirksam: number
+  dichtequelle: 'Artikel' | 'Werkstoff' | null
+  farbe: string | null
+  sorte: string | null
+  rezyklat: string
+  chargenpflichtig: boolean
+  basiseinheit: string
+  lagereinheit: string
+  einkaufseinheit: string | null
+  verkaufseinheit: string | null
+  einheiten: Umrechnungszeile[]
+  gesperrt: boolean
+  version: number
+  geaendertAm: string
+  zeichnungsteil: boolean
+  zeichnungsnummer: string | null
+  /** Aktueller Index: Vorschlag für neue Vorgänge; ältere freigegebene bleiben bestellbar. */
+  zeichnungsindex: string | null
+  weitereFreigegebene: number
+  indizes: ArtikelIndex[]
+}
+export type Indexstatus = 'InArbeit' | 'Freigegeben' | 'Gesperrt'
+export interface ArtikelIndex {
+  id: string
+  index: string
+  status: Indexstatus
+  aktuell: boolean
+  gueltigAb: string | null
+  aenderungsgrund: string
+  aenderungsnotiz: string | null
+  sperrgrund: string | null
+  freigegebenAm: string | null
+  erstelltAm: string
+}
+export interface IndexEingabe { index: string; gueltigAb: string | null; aenderungsgrund: string; aenderungsnotiz: string | null; version: number }
+export interface BrueckeEingabe { einheit: string; zaehler: number; nenner: number }
+export interface ArtikelEingabe {
+  nummer: string
+  bezeichnung: string
+  art: string | null
+  werkstoff: string | null
+  form: string | null
+  mass1: number | null
+  mass2: number | null
+  mass3: number | null
+  laenge: number | null
+  breite: number | null
+  dichteGcm3: number | null
+  farbe: string | null
+  sorte: string | null
+  rezyklat: string | null
+  chargenpflichtig: boolean | null
+  basiseinheit: string | null
+  lagereinheit: string | null
+  einkaufseinheit: string | null
+  verkaufseinheit: string | null
+  einheiten: BrueckeEingabe[]
+  gesperrt: boolean
+  version: number
+  zeichnungsteil: boolean
+  zeichnungsnummer: string | null
+  /** Nur beim ersten Index (Anlegen); weitere über „Neuer Index“. */
+  zeichnungsindex: string | null
+}
+export interface ArtikelVorschau { fehler: Record<string, string>; basiseinheit: string | null; einheiten: Umrechnungszeile[]; dichteWirksam: number }
+export interface Mengeausgabe { wert: number; einheit: string; anzeige: string; gerundet: number }
+export interface Umrechnungsergebnis { ergebnis: Mengeausgabe; weg: Mengeausgabe[]; betrag: number | null }
+export interface Umrechnungsanfrage {
+  basiseinheit: string
+  einheiten: BrueckeEingabe[]
+  wert: number
+  von: string
+  nach: string
+  preis?: { betrag: number; preismenge: number; einheit: string } | null
+  artikel?: string | null
+}
+
+export interface Artikelfilter { suche?: string; werkstoff?: string; form?: string }
+export const getArtikelStamm = (signal?: AbortSignal) => get<ArtikelStamm>(`${MAT}/artikel/stamm`, signal)
+export function artikelUrl(f: Artikelfilter): string {
+  const p = new URLSearchParams()
+  if (f.suche?.trim()) p.set('suche', f.suche.trim())
+  if (f.werkstoff) p.set('werkstoff', f.werkstoff)
+  if (f.form) p.set('form', f.form)
+  const q = p.toString()
+  return `${MAT}/artikel${q ? `?${q}` : ''}`
+}
+export const getArtikelliste = (f: Artikelfilter, signal?: AbortSignal) => get<Artikel[]>(artikelUrl(f), signal)
+export const findArtikel = async (nummer: string, signal?: AbortSignal) =>
+  (await get<Artikel[]>(`${MAT}/artikel?nummer=${encodeURIComponent(nummer)}`, signal))[0] ?? null
+export const createArtikel = (e: ArtikelEingabe) => anfrage<Artikel>('POST', `${MAT}/artikel`, e)
+export const updateArtikel = (id: string, e: ArtikelEingabe) => anfrage<Artikel>('PUT', `${MAT}/artikel/${id}`, e)
+export const deleteArtikel = (id: string, version: number) => anfrage<void>('DELETE', `${MAT}/artikel/${id}?version=${version}`)
+export const vorschauArtikel = (e: ArtikelEingabe, id: string | null, signal?: AbortSignal) =>
+  anfrage<ArtikelVorschau>('POST', `${MAT}/artikel/vorschau${id ? `?id=${id}` : ''}`, e, signal)
+export const umrechnen = (a: Umrechnungsanfrage, signal?: AbortSignal) => anfrage<Umrechnungsergebnis>('POST', `${MAT}/umrechnen`, a, signal)
+export const createIndex = (artikelId: string, e: IndexEingabe) => anfrage<Artikel>('POST', `${MAT}/artikel/${artikelId}/indizes`, e)
+export const indexAktion = (artikelId: string, indexId: string, aktion: 'freigeben' | 'aktuell' | 'sperren', version: number, grund?: string) =>
+  anfrage<Artikel>('POST', `${MAT}/artikel/${artikelId}/indizes/${indexId}/${aktion}`, { version, grund: grund ?? null })
+export const deleteIndex = (artikelId: string, indexId: string, version: number) =>
+  anfrage<Artikel>('DELETE', `${MAT}/artikel/${artikelId}/indizes/${indexId}?version=${version}`)
+export const getArtikelAenderungen = (id: string, signal?: AbortSignal) => get<Aenderung[]>(`${MAT}/artikel/${id}/aenderungen`, signal)
+
+// ---------- Zahlen ----------
+
+/** Zahl fürs Formular: deutsch, ohne Tausenderpunkte und ohne überflüssige Nullen (2.81 → "2,81", 20 → "20"). */
+export function zahlText(n: number | null | undefined, max = 4): string {
+  if (n === null || n === undefined) return ''
+  return new Intl.NumberFormat('de-DE', { useGrouping: false, maximumFractionDigits: max }).format(n)
+}
+
+/** Menge zum Lesen: deutsch mit Tausenderpunkten, höchstens max Nachkommastellen (70,9125; 1.256,637). */
+export function mengeText(n: number, max = 4): string {
+  return new Intl.NumberFormat('de-DE', { maximumFractionDigits: max }).format(n)
+}
+
+/** Leeres Feld → null, ungültig → undefined (Fehler), sonst die Zahl. */
+function zahl(text: string): number | null | undefined {
+  if (!text.trim()) return null
+  const n = parseNumber(text)
+  return Number.isFinite(n) ? n : undefined
+}
+const leer = (s: string) => (s.trim() ? s.trim() : null)
+
+// ---------- Werkstoffformular ----------
+
+export interface WerkstoffFormular {
+  nummer: string
+  bezeichnung: string
+  kurzname: string
+  art: string
+  dichteGcm3: string
+  zerspanungsgruppe: string
+  norm: string
+  werkstoffnummer: string
+}
+export type WerkstoffFeldfehler = Partial<Record<keyof WerkstoffFormular, string>>
+
+export const leeresWerkstoffformular = (): WerkstoffFormular => ({ nummer: '', bezeichnung: '', kurzname: '', art: '', dichteGcm3: '', zerspanungsgruppe: '', norm: '', werkstoffnummer: '' })
+
+export function werkstoffformularAus(w: Werkstoff): WerkstoffFormular {
+  return {
+    nummer: w.nummer, bezeichnung: w.bezeichnung, kurzname: w.kurzname ?? '', art: w.art, dichteGcm3: zahlText(w.dichteGcm3),
+    zerspanungsgruppe: w.zerspanungsgruppe ?? '', norm: w.norm ?? '', werkstoffnummer: w.werkstoffnummer ?? '',
+  }
+}
+
+/** Vorlage: alles außer Nummer und Bezeichnung übernehmen. */
+export const werkstoffformularAusVorlage = (w: Werkstoff): WerkstoffFormular => ({ ...werkstoffformularAus(w), nummer: '', bezeichnung: '' })
+
+export function werkstoffformularZuEingabe(f: WerkstoffFormular, gesperrt: boolean, version: number): { eingabe: WerkstoffEingabe; fehler: WerkstoffFeldfehler } {
+  const fehler: WerkstoffFeldfehler = {}
+  const dichte = zahl(f.dichteGcm3)
+  if (dichte === undefined) fehler.dichteGcm3 = 'Dichte als Zahl eingeben, z. B. 2,81.'
+  return {
+    eingabe: {
+      nummer: f.nummer.trim(), bezeichnung: f.bezeichnung.trim(), kurzname: leer(f.kurzname), art: leer(f.art), dichteGcm3: dichte ?? null,
+      zerspanungsgruppe: leer(f.zerspanungsgruppe), norm: leer(f.norm), werkstoffnummer: leer(f.werkstoffnummer), gesperrt, version,
+    },
+    fehler,
+  }
+}
+
+// ---------- Artikelformular ----------
+
+export interface BrueckeFormular { einheit: string; zaehler: string; nenner: string }
+export interface ArtikelFormular {
+  nummer: string
+  bezeichnung: string
+  art: string
+  werkstoff: string
+  form: string
+  mass1: string
+  mass2: string
+  mass3: string
+  laenge: string
+  breite: string
+  dichteGcm3: string
+  farbe: string
+  sorte: string
+  rezyklat: string
+  /** '' = Standard der Artikelart, sonst 'ja' | 'nein'. */
+  chargenpflicht: '' | 'ja' | 'nein'
+  basiseinheit: string
+  lagereinheit: string
+  einkaufseinheit: string
+  verkaufseinheit: string
+  einheiten: BrueckeFormular[]
+  zeichnungsteil: boolean
+  zeichnungsnummer: string
+  zeichnungsindex: string
+}
+export type ArtikelFeldfehler = Partial<Record<string, string>>
+
+export const MASSFELDER: readonly Massfeldname[] = ['mass1', 'mass2', 'mass3', 'laenge', 'breite']
+
+export const leeresArtikelformular = (): ArtikelFormular => ({
+  nummer: '', bezeichnung: '', art: 'Halbzeug', werkstoff: '', form: 'Platte', mass1: '', mass2: '', mass3: '', laenge: '', breite: '', dichteGcm3: '',
+  farbe: '', sorte: '', rezyklat: 'Neuware', chargenpflicht: '', basiseinheit: 'KG', lagereinheit: 'KG', einkaufseinheit: '', verkaufseinheit: '', einheiten: [],
+  zeichnungsteil: false, zeichnungsnummer: '', zeichnungsindex: '',
+})
+
+export function artikelformularAus(a: Artikel): ArtikelFormular {
+  return {
+    nummer: a.nummer, bezeichnung: a.bezeichnung, art: a.art, werkstoff: a.werkstoff ?? '', form: a.form,
+    mass1: zahlText(a.mass1, 3), mass2: zahlText(a.mass2, 3), mass3: zahlText(a.mass3, 3), laenge: zahlText(a.laenge, 3), breite: zahlText(a.breite, 3),
+    dichteGcm3: zahlText(a.dichteGcm3), farbe: a.farbe ?? '', sorte: a.sorte ?? '', rezyklat: a.rezyklat, chargenpflicht: a.chargenpflichtig ? 'ja' : 'nein',
+    basiseinheit: a.basiseinheit, lagereinheit: a.lagereinheit, einkaufseinheit: a.einkaufseinheit ?? '', verkaufseinheit: a.verkaufseinheit ?? '',
+    einheiten: a.einheiten.filter((e) => e.herkunft === 'Manuell').map((e) => ({ einheit: e.einheit, zaehler: zahlText(e.zaehler, 9), nenner: zahlText(e.nenner, 9) })),
+    zeichnungsteil: a.zeichnungsteil, zeichnungsnummer: a.zeichnungsnummer ?? '', zeichnungsindex: a.zeichnungsindex ?? '',
+  }
+}
+
+/** Vorlage: ohne Nummer, Bezeichnung und Zeichnung (eine Zeichnung gehört zu genau einem Artikel). */
+export const artikelformularAusVorlage = (a: Artikel): ArtikelFormular => ({ ...artikelformularAus(a), nummer: '', bezeichnung: '', zeichnungsnummer: '', zeichnungsindex: '' })
+
+/** Formular → Eingabe; Maße nur, soweit die Form sie kennt. Unlesbare Zahlen werden Feldfehler. */
+export function artikelformularZuEingabe(f: ArtikelFormular, form: Form | undefined, gesperrt: boolean, version: number): { eingabe: ArtikelEingabe; fehler: ArtikelFeldfehler } {
+  const fehler: ArtikelFeldfehler = {}
+  const felder = new Set(form?.felder.map((m) => m.feld) ?? MASSFELDER)
+  const mass = (feld: Massfeldname): number | null => {
+    if (!felder.has(feld)) return null
+    const n = zahl(f[feld])
+    if (n === undefined) fehler[feld] = 'Maß in mm als Zahl eingeben, z. B. 20 oder 60,3.'
+    return n ?? null
+  }
+  const dichte = zahl(f.dichteGcm3)
+  if (dichte === undefined) fehler.dichteGcm3 = 'Dichte als Zahl eingeben, z. B. 0,95.'
+  const einheiten: BrueckeEingabe[] = []
+  f.einheiten.forEach((b, i) => {
+    if (!b.einheit && !b.zaehler.trim() && !b.nenner.trim()) return
+    const z = zahl(b.zaehler)
+    const n = zahl(b.nenner)
+    if (z === undefined || n === undefined || z === null || n === null) {
+      fehler[`einheiten[${i}]`] = 'Beide Mengen der Umrechnung als Zahl eingeben.'
+      return
+    }
+    einheiten.push({ einheit: b.einheit, zaehler: z, nenner: n })
+  })
+  return {
+    eingabe: {
+      nummer: f.nummer.trim(), bezeichnung: f.bezeichnung.trim(), art: leer(f.art), werkstoff: leer(f.werkstoff), form: leer(f.form),
+      mass1: mass('mass1'), mass2: mass('mass2'), mass3: mass('mass3'), laenge: mass('laenge'), breite: mass('breite'), dichteGcm3: dichte ?? null,
+      farbe: leer(f.farbe), sorte: leer(f.sorte), rezyklat: leer(f.rezyklat), chargenpflichtig: f.chargenpflicht === '' ? null : f.chargenpflicht === 'ja',
+      basiseinheit: leer(f.basiseinheit), lagereinheit: leer(f.lagereinheit), einkaufseinheit: leer(f.einkaufseinheit), verkaufseinheit: leer(f.verkaufseinheit),
+      einheiten, gesperrt, version,
+      zeichnungsteil: f.zeichnungsteil, zeichnungsnummer: leer(f.zeichnungsnummer), zeichnungsindex: leer(f.zeichnungsindex),
+    },
+    fehler,
+  }
+}
+
+/** Maße kurz wie die Liste auf dem Server: „Ø 40“, „50 × 10“, „20 mm, 2000 × 1000“. */
+export function masskurz(form: string, f: Pick<ArtikelFormular, Massfeldname>): string {
+  const z = (s: string) => {
+    const n = zahl(s)
+    return typeof n === 'number' ? zahlText(n, 3) : ''
+  }
+  const laenge = z(f.laenge) ? `, L ${z(f.laenge)}` : ''
+  switch (form) {
+    case 'StangeRund': return z(f.mass1) ? `Ø ${z(f.mass1)}${laenge}` : ''
+    case 'StangeSechskant': return z(f.mass1) ? `SW ${z(f.mass1)}${laenge}` : ''
+    case 'StangeVierkant': return z(f.mass1) ? `${z(f.mass1)} × ${z(f.mass2) || z(f.mass1)}${laenge}` : ''
+    case 'Flach':
+    case 'Rohr': {
+      if (!z(f.mass1) || !z(f.mass2)) return ''
+      return `${form === 'Rohr' ? 'Ø ' : ''}${z(f.mass1)} × ${z(f.mass2)}${laenge}`
+    }
+    case 'RohrRechteck': return z(f.mass1) && z(f.mass2) && z(f.mass3) ? `${z(f.mass1)} × ${z(f.mass2)} × ${z(f.mass3)}${laenge}` : ''
+    case 'Blech':
+    case 'Platte': {
+      if (!z(f.mass1)) return ''
+      return z(f.laenge) && z(f.breite) ? `${z(f.mass1)} mm, ${z(f.laenge)} × ${z(f.breite)}` : `${z(f.mass1)} mm`
+    }
+    default: return ''
+  }
+}
+
+/** Bezeichnungsvorschlag aus Form, Werkstoff und Maßen: „Platte EN AW-7075 20 mm, 2000 × 1000“. */
+export function bezeichnungsvorschlag(formBezeichnung: string | undefined, werkstoff: string, f: ArtikelFormular): string {
+  if (f.form === 'Teil') return ''
+  return [formBezeichnung ?? '', werkstoff.trim(), masskurz(f.form, f), f.farbe.trim()].filter(Boolean).join(' ')
+}
+
+/** Einheiten zur Auswahl: feste zuerst (nach Dimension), dann eigene Zähleinheiten (gesperrte nur, wenn schon gewählt). */
+export function einheitenauswahl(stamm: ArtikelStamm | null, gewaehlt: readonly string[] = []): { kennung: string; text: string }[] {
+  if (!stamm) return gewaehlt.filter(Boolean).map((k) => ({ kennung: k, text: k }))
+  return [
+    ...stamm.einheiten.feste.map((e) => ({ kennung: e.kennung, text: `${e.anzeige} (${dimensionText(e.dimension)})` })),
+    ...stamm.einheiten.eigene.filter((e) => !e.gesperrt || gewaehlt.includes(e.kennung)).map((e) => ({ kennung: e.kennung, text: `${e.kennung} · ${e.bezeichnung}` })),
+  ]
+}
+
+/** Anzeige einer Einheit (M2 → m², eigene bleiben Kennung). */
+export function anzeigeEinheit(stamm: ArtikelStamm | null, kennung: string): string {
+  return stamm?.einheiten.feste.find((e) => e.kennung === kennung)?.anzeige ?? kennung
+}
+
+/** Zeile der Umrechnungstabelle in Worten: „1 Stk = 70,9125 kg“. */
+export function brueckeText(z: Pick<Umrechnungszeile, 'anzeige' | 'einsInBasis'>, basis: string): string {
+  return `1 ${z.anzeige} = ${mengeText(z.einsInBasis, 6)} ${basis}`
+}
+
+/**
+ * Umrechnung für die Artikelliste, immer für eine Lagereinheit: „1 Stk = 70,9125 kg“. Lagert der Artikel in der
+ * Basis (Stückteil mit kg), steht die erste weitere Einheit dahinter: „1 Stk = 0,0324 kg“ statt „1 kg = 30,864198 Stk“.
+ */
+export function listenbruecke(a: Pick<Artikel, 'einheiten' | 'lagereinheit'>, basis: string): string {
+  const lager = a.einheiten.find((e) => e.einheit === a.lagereinheit)
+  if (lager) return brueckeText(lager, basis)
+  const z = a.einheiten[0]
+  return z ? `1 ${basis} = ${mengeText(z.basisInEinheit, 6)} ${z.anzeige}` : '–'
+}
+
+/** Index für Liste und Kopf: „B“, mit älteren freigegebenen „B (+1 freigegeben)“; ohne Zeichnung leer. */
+export function indexText(a: Pick<Artikel, 'zeichnungsindex' | 'weitereFreigegebene'>): string {
+  if (!a.zeichnungsindex) return ''
+  return a.weitereFreigegebene > 0 ? `${a.zeichnungsindex} (+${a.weitereFreigegebene} freigegeben)` : a.zeichnungsindex
+}
+
+export const INDEXSTATUS: Readonly<Record<Indexstatus, string>> = { InArbeit: 'in Arbeit', Freigegeben: 'freigegeben', Gesperrt: 'gesperrt' }
+
+/** Preis in Euro mit zwei Stellen (für den Proberechner). */
+export const betragText = (n: number) => `${formatNumber(n, 2)}\u00A0€`

@@ -6,6 +6,7 @@ using TwErp.Kalkulation;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Material;
 using TwErp.Testhilfen;
 
 namespace TwErp.ArchitectureTests;
@@ -191,24 +192,31 @@ public class BerechtigungskatalogTests
             "kalkulation.kalkulation.sehen", "kalkulation.kalkulation.anlegen", "kalkulation.kalkulation.aendern", "kalkulation.kalkulation.loeschen",
             "kalkulation.details.sehen", "kalkulation.schnittwerte.sehen", "kalkulation.schnittwerte.aendern", "kalkulation.vorlagen.sehen",
             "kalkulation.vorlagen.aendern", "fertigungsplanung.arbeitsplatz.sehen", "fertigungsplanung.saetze.sehen",
-            "fertigungsplanung.stammdaten.sehen", "fertigungsplanung.kalender.sehen"] },
+            "fertigungsplanung.stammdaten.sehen", "fertigungsplanung.kalender.sehen",
+            "material.werkstoff.sehen", "material.werkstoff.anlegen", "material.werkstoff.aendern", "material.werkstoff.loeschen",
+            "material.artikel.sehen", "material.artikel.anlegen", "material.artikel.aendern", "material.artikel.loeschen",
+            "system.mengeneinheit.sehen", "system.mengeneinheit.aendern"] },
         { Systemrollen.Arbeitsvorbereitung, [
             "kalkulation.kalkulation.sehen", "kalkulation.schnittwerte.sehen", "kalkulation.schnittwerte.aendern", "kalkulation.vorlagen.sehen",
             "fertigungsplanung.arbeitsplatz.sehen", "fertigungsplanung.arbeitsplatz.anlegen", "fertigungsplanung.arbeitsplatz.aendern",
             "fertigungsplanung.arbeitsplatz.loeschen", "fertigungsplanung.saetze.sehen", "fertigungsplanung.stammdaten.sehen",
-            "fertigungsplanung.stammdaten.aendern", "fertigungsplanung.kalender.sehen", "fertigungsplanung.kalender.aendern"] },
-        { Systemrollen.Vertrieb, ["kalkulation.kalkulation.sehen"] },
-        { Systemrollen.Werker, ["fertigungsplanung.arbeitsplatz.sehen", "fertigungsplanung.kalender.sehen"] },
+            "fertigungsplanung.stammdaten.aendern", "fertigungsplanung.kalender.sehen", "fertigungsplanung.kalender.aendern",
+            "material.werkstoff.sehen", "material.werkstoff.anlegen", "material.werkstoff.aendern", "material.werkstoff.loeschen",
+            "material.artikel.sehen", "material.artikel.anlegen", "material.artikel.aendern", "material.artikel.loeschen", "material.index.freigeben",
+            "system.mengeneinheit.sehen", "system.mengeneinheit.aendern"] },
+        { Systemrollen.Vertrieb, ["kalkulation.kalkulation.sehen", "material.werkstoff.sehen", "material.artikel.sehen", "system.mengeneinheit.sehen"] },
+        { Systemrollen.Werker, ["fertigungsplanung.arbeitsplatz.sehen", "fertigungsplanung.kalender.sehen", "material.werkstoff.sehen", "material.artikel.sehen"] },
         { Systemrollen.NurLesen, [
             "kalkulation.kalkulation.sehen", "kalkulation.schnittwerte.sehen", "kalkulation.vorlagen.sehen",
-            "fertigungsplanung.arbeitsplatz.sehen", "fertigungsplanung.stammdaten.sehen", "fertigungsplanung.kalender.sehen"] },
+            "fertigungsplanung.arbeitsplatz.sehen", "fertigungsplanung.stammdaten.sehen", "fertigungsplanung.kalender.sehen",
+            "material.werkstoff.sehen", "material.artikel.sehen", "system.mengeneinheit.sehen"] },
     };
 
     [Theory]
     [MemberData(nameof(Rollentabelle))]
     public void Mitgelieferte_Rollen_entsprechen_der_Tabelle_im_Konzept(string rolle, string[] schluessel)
     {
-        var katalog = new ModuleCatalog([new KalkulationModule(), new FertigungsplanungModule()]).Berechtigungen;
+        var katalog = new ModuleCatalog([new KalkulationModule(), new FertigungsplanungModule(), new MaterialModule()]).Berechtigungen;
 
         Assert.Equal(schluessel.Order(StringComparer.Ordinal), katalog.Rolle(rolle).Order(StringComparer.Ordinal));
     }
@@ -216,7 +224,7 @@ public class BerechtigungskatalogTests
     [Fact]
     public void Werker_Berechtigungen_sind_am_Terminal_nutzbar()
     {
-        var katalog = new ModuleCatalog([new KalkulationModule(), new FertigungsplanungModule()]).Berechtigungen;
+        var katalog = new ModuleCatalog([new KalkulationModule(), new FertigungsplanungModule(), new MaterialModule()]).Berechtigungen;
 
         Assert.All(katalog.Rolle(Systemrollen.Werker), s => Assert.True(katalog.Finde(s)!.AmTerminal, s));
         Assert.DoesNotContain(katalog.Alle, b => b.AmTerminal && b.Modul == Kernberechtigungen.Kennung);

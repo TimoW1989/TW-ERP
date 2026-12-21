@@ -22,6 +22,11 @@ import { AnmeldungPage } from './pages/AnmeldungPage'
 import { BenutzerlistePage, BenutzerPage } from './pages/BenutzerPage'
 import { KeineBerechtigungPage } from './pages/KeineBerechtigungPage'
 import { MandantenPage } from './pages/MandantenPage'
+import { EinheitenPage } from './pages/EinheitenPage'
+import { WerkstoffePage } from './pages/WerkstoffePage'
+import { WerkstoffPage } from './pages/WerkstoffPage'
+import { ArtikellistePage } from './pages/ArtikellistePage'
+import { ArtikelPage } from './pages/ArtikelPage'
 import { PasswortPage } from './pages/PasswortPage'
 import { RollenlistePage, RollePage } from './pages/RollenPage'
 
@@ -245,6 +250,13 @@ function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | 
     case 'rolle': return <RollePage key={`${route.id}-${route.vorlage ?? ''}`} id={route.id} vorlage={route.vorlage} onOpen={navigate} />
     case 'passwort': return <PasswortPage ich={ich} onGeaendert={angemeldet} />
     case 'mandanten': return <MandantenPage ich={ich} onGeaendert={angemeldet} />
+    case 'einheiten': return <EinheitenPage onOpen={navigate} />
+    case 'werkstoffe': return <WerkstoffePage onOpen={navigate} />
+    case 'werkstoff': return <WerkstoffPage key="werkstoff" nummer={route.nummer} onOpen={navigate} />
+    case 'werkstoff-anlegen': return <WerkstoffPage key="werkstoff" nummer={null} vorlage={route.vorlage} onOpen={navigate} />
+    case 'artikelliste': return <ArtikellistePage onOpen={navigate} />
+    case 'artikel': return <ArtikelPage key={route.nurAnzeigen ? 'artikel-anzeigen' : 'artikel'} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'artikel-anlegen': return <ArtikelPage key="artikel" nummer={null} vorlage={route.vorlage} onOpen={navigate} />
     case 'abmelden':
     case 'launchpad': return <LaunchpadPage version={system?.version ?? null} ich={ich} onOpen={navigate} />
   }

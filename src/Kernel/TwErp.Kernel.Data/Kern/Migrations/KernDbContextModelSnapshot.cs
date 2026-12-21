@@ -139,6 +139,57 @@ namespace TwErp.Kernel.Data.Kern.Migrations
 
                     b.ToTable("mandant", "kern");
                 });
+
+            modelBuilder.Entity("TwErp.Kernel.Data.Kern.MengeneinheitEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Bezeichnung")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("bezeichnung");
+
+                    b.Property<DateTimeOffset>("ErstelltAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("erstellt_am");
+
+                    b.Property<bool>("Gesperrt")
+                        .HasColumnType("boolean")
+                        .HasColumnName("gesperrt");
+
+                    b.Property<string>("Kennung")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("kennung");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_mengeneinheit");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_mengeneinheit_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "Kennung")
+                        .IsUnique()
+                        .HasDatabaseName("ix_mengeneinheit_mandant_nummer_kennung");
+
+                    b.ToTable("mengeneinheit", "kern");
+                });
 #pragma warning restore 612, 618
         }
     }

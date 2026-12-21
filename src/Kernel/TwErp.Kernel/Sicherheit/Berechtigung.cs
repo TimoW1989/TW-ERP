@@ -43,10 +43,10 @@ public static class Systemrollen
     public static string Beschreibung(string rolle) => rolle switch
     {
         Administrator => "Alle Berechtigungen im Mandanten, auch künftiger Module",
-        Kalkulator => "Kalkulationen anlegen und ändern, Arbeitsplätze und Sätze lesen",
-        Arbeitsvorbereitung => "Arbeitsplätze, Schichtmodelle und Betriebskalender pflegen, Kalkulationen lesen",
-        Vertrieb => "Kalkulationen lesen ohne Sätze, Zuschläge und Gewinn",
-        Werker => "Arbeitsplätze und Kalender am Terminal sehen",
+        Kalkulator => "Kalkulationen anlegen und ändern, Material und Einheiten pflegen, Arbeitsplätze und Sätze lesen",
+        Arbeitsvorbereitung => "Arbeitsplätze, Schichtmodelle, Betriebskalender, Material und Einheiten pflegen, Kalkulationen lesen",
+        Vertrieb => "Kalkulationen lesen ohne Sätze, Zuschläge und Gewinn; Material lesen",
+        Werker => "Arbeitsplätze, Kalender und Material am Terminal sehen",
         NurLesen => "Alles lesen außer sensiblen Feldern und Systemverwaltung",
         _ => "",
     };
@@ -65,6 +65,8 @@ public static class Kernberechtigungen
     public const string RollenAendern = "system.rollen.aendern";
     public const string DemoZuruecksetzen = "system.demo.zuruecksetzen";
     public const string ProtokollSehen = "system.protokoll.sehen";
+    public const string MengeneinheitSehen = "system.mengeneinheit.sehen";
+    public const string MengeneinheitAendern = "system.mengeneinheit.aendern";
 
     public static IReadOnlyList<Berechtigung> Alle { get; } =
     [
@@ -76,10 +78,18 @@ public static class Kernberechtigungen
         new(RollenAendern, "Rollen anlegen, ändern und löschen", "Rollen", Voraussetzt: [RollenSehen]),
         new(DemoZuruecksetzen, "Demomandant zurücksetzen", "Demo"),
         new(ProtokollSehen, "Änderungs- und Anmeldeprotokoll anzeigen", "Protokoll"),
+        new(MengeneinheitSehen, "Mengeneinheiten anzeigen (CUNI)", "Mengeneinheiten"),
+        new(MengeneinheitAendern, "Eigene Zähleinheiten pflegen", "Mengeneinheiten", Voraussetzt: [MengeneinheitSehen]),
     ];
 
     /// <summary>Nur der Administrator hat Kernberechtigungen; er bekommt ohnehin alle Schlüssel.</summary>
-    public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>();
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
+    {
+        [Systemrollen.Kalkulator] = [MengeneinheitSehen, MengeneinheitAendern],
+        [Systemrollen.Arbeitsvorbereitung] = [MengeneinheitSehen, MengeneinheitAendern],
+        [Systemrollen.Vertrieb] = [MengeneinheitSehen],
+        [Systemrollen.NurLesen] = [MengeneinheitSehen],
+    };
 }
 
 /// <summary>

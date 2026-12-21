@@ -64,6 +64,9 @@ A = Administrator, K = Kalkulator, AV = Arbeitsvorbereitung, V = Vertrieb, W = W
 | `fertigungsplanung.saetze.sehen` (Feld) | Maschinen-, Lohn-, Gesamtstundensatz, Kostenstelle | x | x | x |  |  |  |
 | `fertigungsplanung.stammdaten.sehen` / `.aendern` | Gruppen, Schichtmodelle | x | x / – | x |  |  | x / – |
 | `fertigungsplanung.kalender.sehen` / `.aendern` | Betriebskalender, Feiertagsvorschlag (sehen: AmTerminal) | x | x / – | x |  | x / – | x / – |
+| `material.werkstoff.*`, `material.artikel.*` (`sehen`: AmTerminal) | Werkstoffe, Artikel, Umrechnung, Proberechner (Kern-Datenmodell Paket A) | x | x | x | sehen |  sehen | sehen |
+| `material.index.freigeben` | Zeichnungsindex freigeben, als aktuell setzen, sperren (Anlegen/Löschen „in Arbeit“: `material.artikel.aendern`) | x | | x | | | |
+| `system.mengeneinheit.sehen` / `.aendern` | CUNI: feste Einheiten, eigene Zähleinheiten | x | x | x | x / – |  | x / – |
 | `system.benutzer.sehen` / `.anlegen` / `.aendern` / `.loeschen` | SU01 einschließlich Passwort setzen, entsperren, PIN | x |  |  |  |  |  |
 | `system.rollen.sehen` / `.aendern` | PFCG | x |  |  |  |  |  |
 | `system.terminal.sehen` / `.aendern` | Terminalgeräte | x |  |  |  |  |  |

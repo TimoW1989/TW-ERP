@@ -100,7 +100,7 @@ h1, h2, p { margin: 0; }
 .tw-strip-negative { background: var(--negative-soft); color: var(--ink); }
 
 /* Launchpad */
-.tw-launchpad { padding: var(--space-5) var(--space-6); display: flex; flex-direction: column; gap: var(--space-5); }
+.tw-launchpad { padding: var(--space-5) var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
 .tw-group-title {
   font-size: var(--text-title-m-size);
   line-height: var(--text-title-m-line);
@@ -297,7 +297,7 @@ button.tw-tile:hover { border-color: var(--accent); }
 }
 
 /* ---------- Fertigungsplanung: Liste, Objektseite mit Formular, Meldungen ---------- */
-.tw-tilegroup-row { display: flex; flex-wrap: wrap; gap: var(--space-5) var(--space-7); }
+.tw-tilegroup-row { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-7); }
 .tw-link { color: var(--accent); text-decoration: none; font-weight: 600; }
 .tw-link:hover { text-decoration: underline; }
 .tw-btn:focus-visible, .tw-link:focus-visible, .tw-message-close:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -411,6 +411,7 @@ button.tw-tile:hover { border-color: var(--accent); }
 .tw-check { display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; }
 .tw-check input { accent-color: var(--accent); margin: 0; }
 .tw-caption-start { text-align: left; padding-bottom: var(--space-1); }
+.tw-caption-inset { padding: var(--space-2) var(--space-4) var(--space-1); }
 .tw-table-form td { padding: var(--space-1) var(--space-2); }
 .tw-input-cell { width: 100%; box-sizing: border-box; height: var(--control-compact); padding: 0 var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; }
 .tw-input-cell:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -497,6 +498,7 @@ button.tw-tile:hover { border-color: var(--accent); }
 .tw-table-kapazitaet .tw-tree-child { padding-left: var(--space-7); }
 .tw-filterbar-check { min-height: var(--control-compact); }
 .tw-card-section { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
+.tw-card-section-end { border-bottom: 0; }
 
 /* Anmeldung und Benutzermenü (Benutzerverwaltung Paket A) */
 .tw-login { min-height: calc(100vh - var(--shell-height)); display: flex; align-items: flex-start; justify-content: center; padding: var(--space-6) var(--space-4); box-sizing: border-box; }
@@ -535,3 +537,6 @@ button.tw-tile:hover { border-color: var(--accent); }
 .tw-shell-user-info { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--space-1); }
 .tw-shell-user-menu button { text-align: left; border: 0; background: none; font: inherit; color: inherit; padding: var(--space-2) var(--space-3); cursor: pointer; }
 .tw-shell-user-menu button:hover, .tw-shell-user-menu button:focus-visible { background: var(--surface-alt); outline: none; }
+
+/* Material: Rechenweg unter der Einheit in der Umrechnungstabelle (MM01–MM03). */
+.tw-rechenweg { display: block; white-space: normal; }

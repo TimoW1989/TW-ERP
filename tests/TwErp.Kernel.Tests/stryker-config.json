@@ -1,0 +1,8 @@
+{
+  "stryker-config": {
+    "project": "TwErp.Kernel.csproj",
+    "mutate": [ "**/Mengen/**/*.cs" ],
+    "reporters": [ "progress", "cleartext", "html", "json" ],
+    "thresholds": { "high": 90, "low": 80, "break": 0 }
+  }
+}

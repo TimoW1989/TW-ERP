@@ -7,6 +7,7 @@ using TwErp.Kernel.Betrieb;
 using TwErp.Kernel.Data.Betrieb;
 using TwErp.Fertigungsplanung;
 using TwErp.Kalkulation;
+using TwErp.Material;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Benutzer;
@@ -46,7 +47,9 @@ builder.Services.AddSystemd();
 
 // Installierte Module. Neue Fachmodule werden hier eingetragen; später liest der
 // Host diese Liste aus der Lizenz bzw. Installation.
+// Material zuerst (Konzept Kern-Datenmodell 7: Migrationen kern → benutzer → material → übrige).
 var catalog = new ModuleCatalog([
+    new MaterialModule(),
     new KalkulationModule(),
     new FertigungsplanungModule(),
 ]);

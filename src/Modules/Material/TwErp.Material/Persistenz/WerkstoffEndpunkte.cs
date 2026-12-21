@@ -1,0 +1,177 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using TwErp.Kernel.Data;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Material.Contracts;
+using TwErp.Material.Domain;
+
+namespace TwErp.Material.Persistenz;
+
+public sealed record WerkstoffEingabe(
+    string? Nummer, string? Bezeichnung, string? Kurzname, Werkstoffart? Art, decimal? DichteGcm3, string? Zerspanungsgruppe,
+    string? Norm, string? Werkstoffnummer, bool Gesperrt = false, int Version = 0);
+
+public sealed record WerkstoffAusgabe(
+    Guid Id, string Nummer, string Bezeichnung, string? Kurzname, string Art, decimal DichteGcm3, string? Zerspanungsgruppe,
+    string? ZerspanungsgruppeBezeichnung, string? Norm, string? Werkstoffnummer, bool Gesperrt, int AnzahlArtikel, int Version, DateTimeOffset GeaendertAm);
+
+/// <summary>CRUD für Werkstoffe unter <c>/api/material/werkstoffe</c> (MW01/MW02).</summary>
+internal static class WerkstoffEndpunkte
+{
+    private const string Was = "Werkstoff";
+
+    public static void MapWerkstoffe(this RouteGroupBuilder api)
+    {
+        api.MapGet("/werkstoffe", Liste).Berechtigung(MaterialBerechtigungen.WerkstoffSehen);
+        api.MapGet("/werkstoffe/{id:guid}", Lesen).Berechtigung(MaterialBerechtigungen.WerkstoffSehen);
+        api.MapPost("/werkstoffe", Anlegen).Berechtigung(MaterialBerechtigungen.WerkstoffAnlegen);
+        api.MapPut("/werkstoffe/{id:guid}", Aendern).Berechtigung(MaterialBerechtigungen.WerkstoffAendern);
+        api.MapDelete("/werkstoffe/{id:guid}", Loeschen).Berechtigung(MaterialBerechtigungen.WerkstoffLoeschen);
+        api.MapGet("/werkstoffe/{id:guid}/aenderungen", Aenderungen).Berechtigung(MaterialBerechtigungen.WerkstoffSehen);
+    }
+
+    /// <summary>Suche in Nummer, Bezeichnung, Kurzname, Werkstoffnummer und Norm (Groß-/Kleinschreibung egal).</summary>
+    private static async Task<IResult> Liste(string? suche, string? nummer, MaterialDbContext db, CancellationToken ct)
+    {
+        var abfrage = db.Werkstoffe.AsNoTracking();
+        if (!string.IsNullOrEmpty(nummer))
+        {
+            abfrage = abfrage.Where(w => w.Nummer == nummer);
+        }
+        if (!string.IsNullOrWhiteSpace(suche))
+        {
+            var muster = Suchmuster(suche);
+            abfrage = abfrage.Where(w => EF.Functions.ILike(w.Nummer, muster, "\\") || EF.Functions.ILike(w.Bezeichnung, muster, "\\")
+                || EF.Functions.ILike(w.Kurzname ?? "", muster, "\\") || EF.Functions.ILike(w.Werkstoffnummer ?? "", muster, "\\")
+                || EF.Functions.ILike(w.Norm ?? "", muster, "\\"));
+        }
+        var liste = await abfrage.OrderBy(w => w.Nummer).ToListAsync(ct);
+        var anzahl = await AnzahlArtikelAsync(db, ct);
+        return Results.Ok(liste.Select(w => Ausgabe(w, anzahl.GetValueOrDefault(w.Id))));
+    }
+
+    internal static string Suchmuster(string suche) =>
+        "%" + suche.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+
+    private static async Task<Dictionary<Guid, int>> AnzahlArtikelAsync(MaterialDbContext db, CancellationToken ct) =>
+        await db.Artikel.Where(a => a.WerkstoffId != null).GroupBy(a => a.WerkstoffId!.Value).Select(g => new { g.Key, Anzahl = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Anzahl, ct);
+
+    private static async Task<IResult> Lesen(Guid id, MaterialDbContext db, CancellationToken ct)
+    {
+        var w = await db.Werkstoffe.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        return w is null ? Antworten.NichtGefunden(Was, id) : Results.Ok(Ausgabe(w, await db.Artikel.CountAsync(a => a.WerkstoffId == id, ct)));
+    }
+
+    private static async Task<IResult> Anlegen(WerkstoffEingabe eingabe, MaterialDbContext db, CancellationToken ct)
+    {
+        if (await Pruefe(db, eingabe, null, ct) is { } fehler)
+        {
+            return fehler;
+        }
+        var jetzt = DateTimeOffset.UtcNow;
+        var w = new WerkstoffEintrag { Id = Guid.CreateVersion7(), Nummer = eingabe.Nummer!.Trim(), ErstelltAm = jetzt, Version = 1 };
+        Uebernehmen(w, eingabe, jetzt);
+        db.Werkstoffe.Add(w);
+        return await Antworten.SichernAsync(db, Was, "nummer", Doppelt(w.Nummer), ct)
+            ?? Results.Created($"/api/material/werkstoffe/{w.Id}", Ausgabe(w, 0));
+    }
+
+    private static async Task<IResult> Aendern(Guid id, WerkstoffEingabe eingabe, MaterialDbContext db, CancellationToken ct)
+    {
+        var w = await db.Werkstoffe.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (w is null)
+        {
+            return Antworten.NichtGefunden(Was, id);
+        }
+        if (w.Version != eingabe.Version)
+        {
+            return Antworten.Konflikt(Was, w.Version);
+        }
+        if (await Pruefe(db, eingabe, w, ct) is { } fehler)
+        {
+            return fehler;
+        }
+        var alteDichte = w.DichteGcm3;
+        Uebernehmen(w, eingabe, DateTimeOffset.UtcNow);
+        Antworten.NaechsteVersion(db, w, eingabe.Version);
+        if (alteDichte != w.DichteGcm3)
+        {
+            // Berechnete Brücken der Artikel ohne eigene Dichte folgen der neuen Werkstoffdichte (gleiche Transaktion).
+            var artikel = await db.Artikel.Include(a => a.Einheiten).Include(a => a.Indizes).Where(a => a.WerkstoffId == id && a.DichteGcm3 == null).ToListAsync(ct);
+            foreach (var a in artikel)
+            {
+                ArtikelEndpunkte.BerechneteNeu(db, a, w.DichteGcm3);
+            }
+        }
+        return await Antworten.SichernAsync(db, Was, "nummer", Doppelt(w.Nummer), ct)
+            ?? Results.Ok(Ausgabe(w, await db.Artikel.CountAsync(a => a.WerkstoffId == id, ct)));
+    }
+
+    private static async Task<IResult> Loeschen(Guid id, int? version, MaterialDbContext db, CancellationToken ct)
+    {
+        var w = await db.Werkstoffe.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (w is null)
+        {
+            return Antworten.NichtGefunden(Was, id);
+        }
+        if (version is { } v && v != w.Version)
+        {
+            return Antworten.Konflikt(Was, w.Version);
+        }
+        var artikel = await db.Artikel.Where(a => a.WerkstoffId == id).OrderBy(a => a.Nummer).Select(a => a.Nummer).ToListAsync(ct);
+        if (artikel.Count > 0)
+        {
+            return Antworten.InVerwendung(Was,
+                $"Werkstoff {w.Nummer} hängt noch an {artikel.Count} Artikel{(artikel.Count == 1 ? "" : "n")} ({string.Join(", ", artikel.Take(5))}{(artikel.Count > 5 ? " …" : "")}). Stattdessen sperren.");
+        }
+        db.Werkstoffe.Remove(w);
+        return await Antworten.SichernAsync(db, Was, "nummer", "", ct) ?? Results.NoContent();
+    }
+
+    private static async Task<IResult> Aenderungen(Guid id, MaterialDbContext db, IBerechtigungen rechte, CancellationToken ct)
+    {
+        var w = await db.Werkstoffe.Where(w => w.Id == id).Select(w => new { w.Nummer, w.ErstelltAm }).FirstOrDefaultAsync(ct);
+        return w is null
+            ? Antworten.NichtGefunden(Was, id)
+            : Results.Ok(await Aenderungsprotokoll.LesenAsync(db, new AenderungFilter("Werkstoff", w.Nummer, Von: w.ErstelltAm), rechte, ct));
+    }
+
+    private static string Doppelt(string nummer) => $"Den Werkstoff {nummer} gibt es schon.";
+
+    private static void Uebernehmen(WerkstoffEintrag w, WerkstoffEingabe e, DateTimeOffset jetzt)
+    {
+        w.Bezeichnung = e.Bezeichnung!.Trim();
+        w.Kurzname = Leer(e.Kurzname);
+        w.Art = e.Art!.Value.ToString();
+        w.DichteGcm3 = e.DichteGcm3!.Value;
+        w.Zerspanungsgruppe = Leer(e.Zerspanungsgruppe);
+        w.Norm = Leer(e.Norm);
+        w.Werkstoffnummer = Leer(e.Werkstoffnummer);
+        w.Gesperrt = e.Gesperrt;
+        w.GeaendertAm = jetzt;
+    }
+
+    internal static string? Leer(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    private static async Task<IResult?> Pruefe(MaterialDbContext db, WerkstoffEingabe e, WerkstoffEintrag? vorhanden, CancellationToken ct)
+    {
+        var fehler = Werkstoffregeln.Pruefe(new Werkstoffwerte(e.Nummer, e.Bezeichnung, e.Kurzname, e.Art, e.DichteGcm3, e.Zerspanungsgruppe, e.Norm, e.Werkstoffnummer));
+        var nummer = e.Nummer?.Trim();
+        if (vorhanden is not null && nummer != vorhanden.Nummer)
+        {
+            fehler["nummer"] = $"Die Nummer eines Werkstoffs lässt sich nicht ändern ({vorhanden.Nummer}). Einen neuen Werkstoff anlegen.";
+        }
+        else if (vorhanden is null && !fehler.ContainsKey("nummer") && await db.Werkstoffe.AnyAsync(w => w.Nummer == nummer, ct))
+        {
+            fehler["nummer"] = Doppelt(nummer!);
+        }
+        return fehler.Count > 0 ? Antworten.Ungueltig(Was, fehler) : null;
+    }
+
+    internal static WerkstoffAusgabe Ausgabe(WerkstoffEintrag w, int anzahlArtikel) => new(
+        w.Id, w.Nummer, w.Bezeichnung, w.Kurzname, w.Art, w.DichteGcm3, w.Zerspanungsgruppe,
+        Zerspanungsgruppe.Alle.FirstOrDefault(g => g.Kennung == w.Zerspanungsgruppe)?.Bezeichnung,
+        w.Norm, w.Werkstoffnummer, w.Gesperrt, anzahlArtikel, w.Version, w.GeaendertAm);
+}

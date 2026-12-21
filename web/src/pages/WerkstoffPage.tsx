@@ -1,0 +1,270 @@
+import { useCallback, useEffect, useEffectEvent, useState } from 'react'
+import { Aenderungen } from '../components/Aenderungen'
+import { Card } from '../components/Card'
+import { Field, fieldAria } from '../components/Field'
+import { Figure } from '../components/Figure'
+import { MessageStrip, type Tone } from '../components/MessageStrip'
+import { StatusBadge } from '../components/StatusBadge'
+import { ApiError } from '../lib/api'
+import { useDarf } from '../lib/berechtigungen'
+import { formatDate } from '../lib/datum'
+import {
+  createWerkstoff,
+  deleteWerkstoff,
+  findWerkstoff,
+  getWerkstoffAenderungen,
+  getWerkstoffStamm,
+  leeresWerkstoffformular,
+  updateWerkstoff,
+  werkstoffformularAus,
+  werkstoffformularAusVorlage,
+  werkstoffformularZuEingabe,
+  zahlText,
+  type Werkstoff,
+  type WerkstoffFeldfehler,
+  type WerkstoffFormular,
+  type WerkstoffStamm,
+} from '../lib/material'
+import type { Route } from '../lib/router'
+
+interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
+const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+/** Werkstoff anlegen (MW01) bzw. ändern (MW02). Strg+S sichert, F3 führt zur Liste. */
+export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | null; vorlage?: string; onOpen: (r: Route) => void }) {
+  const darf = useDarf()
+  const neu = nummer === null
+  const nurLesen = !darf(neu ? 'material.werkstoff.anlegen' : 'material.werkstoff.aendern')
+  const [stamm, setStamm] = useState<WerkstoffStamm | null>(null)
+  const [w, setW] = useState<Werkstoff | null>(null)
+  const [form, setForm] = useState<WerkstoffFormular>(leeresWerkstoffformular)
+  const [feldfehler, setFeldfehler] = useState<WerkstoffFeldfehler>({})
+  const [meldung, setMeldung] = useState<Meldung | null>(null)
+  const [sichert, setSichert] = useState(false)
+  const [nichtGefunden, setNichtGefunden] = useState(false)
+  const [geladen, setGeladen] = useState<string | null>(null)
+  const [laedt, setLaedt] = useState(nummer !== null || vorlage !== undefined)
+
+  const [adresse, setAdresse] = useState({ nummer, vorlage })
+  if (adresse.nummer !== nummer || adresse.vorlage !== vorlage) {
+    setAdresse({ nummer, vorlage })
+    setNichtGefunden(false)
+    if (nummer === null && vorlage === undefined) {
+      setW(null)
+      setGeladen(null)
+      setForm(leeresWerkstoffformular())
+      setLaedt(false)
+    } else if (nummer === null || nummer !== geladen) {
+      setLaedt(true)
+    }
+  }
+
+  useEffect(() => {
+    const ctrl = new AbortController()
+    getWerkstoffStamm(ctrl.signal).then(setStamm, (e: unknown) => {
+      if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Auswahllisten nicht geladen.', text: text(e) })
+    })
+    return () => ctrl.abort()
+  }, [])
+
+  useEffect(() => {
+    const ziel = nummer ?? vorlage
+    if (ziel === undefined || (nummer !== null && nummer === geladen)) return
+    const ctrl = new AbortController()
+    findWerkstoff(ziel, ctrl.signal).then(
+      (x) => {
+        setLaedt(false)
+        if (!x) {
+          setNichtGefunden(true)
+          setMeldung({ tone: 'negative', title: `Werkstoff ${ziel} gibt es nicht.`, text: 'Nummer prüfen oder den Werkstoff anlegen.' })
+          return
+        }
+        if (nummer !== null) {
+          setGeladen(x.nummer)
+          setW(x)
+          setForm(werkstoffformularAus(x))
+        } else {
+          setW(null)
+          setForm(werkstoffformularAusVorlage(x))
+          setMeldung({ tone: 'information', title: `Vorlage ${x.nummer}.`, text: 'Werte sind übernommen; neue Nummer und Bezeichnung eintragen.' })
+        }
+        setFeldfehler({})
+      },
+      (e: unknown) => {
+        if (ctrl.signal.aborted) return
+        setLaedt(false)
+        setMeldung({ tone: 'negative', title: 'Werkstoff nicht geladen.', text: text(e) })
+      },
+    )
+    return () => ctrl.abort()
+  }, [nummer, vorlage, geladen])
+
+  const sichern = useCallback(async (gesperrt: boolean, erfolg: string) => {
+    if (sichert || nurLesen) return
+    const { eingabe, fehler } = werkstoffformularZuEingabe(form, gesperrt, w?.version ?? 0)
+    if (Object.keys(fehler).length > 0) {
+      setFeldfehler(fehler)
+      setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: Object.values(fehler).join(' ') })
+      return
+    }
+    setSichert(true)
+    try {
+      const x = w ? await updateWerkstoff(w.id, eingabe) : await createWerkstoff(eingabe)
+      const dichteGeaendert = w !== null && w.dichteGcm3 !== x.dichteGcm3
+      setGeladen(x.nummer)
+      setW(x)
+      setForm(werkstoffformularAus(x))
+      setFeldfehler({})
+      setMeldung({
+        tone: 'positive',
+        title: `Werkstoff ${x.nummer} ${w ? erfolg : 'angelegt'}.`,
+        text: dichteGeaendert && x.anzahlArtikel > 0
+          ? `Dichte ${zahlText(x.dichteGcm3)} g/cm³: die berechneten Umrechnungen von ${x.anzahlArtikel} Artikeln ohne eigene Dichte sind neu gerechnet.`
+          : `Dichte ${zahlText(x.dichteGcm3)} g/cm³.`,
+      })
+      if (!w) onOpen({ page: 'werkstoff', nummer: x.nummer })
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        setMeldung({ tone: 'negative', title: 'Nicht gesichert: Konflikt.', text: e.message, neuLaden: true })
+      } else if (e instanceof ApiError && e.status === 400) {
+        setFeldfehler(e.fields as WerkstoffFeldfehler)
+        setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: e.message })
+      } else {
+        setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: text(e) })
+      }
+    } finally {
+      setSichert(false)
+    }
+  }, [form, nurLesen, onOpen, sichert, w])
+
+  const loeschen = async () => {
+    if (!w || !window.confirm(`Werkstoff ${w.nummer} löschen?`)) return
+    try {
+      await deleteWerkstoff(w.id, w.version)
+      onOpen({ page: 'werkstoffe' })
+    } catch (e) {
+      setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e) })
+    }
+  }
+
+  const onTaste = useEffectEvent((e: KeyboardEvent) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault()
+      void sichern(w?.gesperrt ?? false, 'gesichert')
+    } else if (e.key === 'F3') {
+      e.preventDefault()
+      onOpen({ page: 'werkstoffe' })
+    }
+  })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => onTaste(e)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const setze = (feld: keyof WerkstoffFormular) => (e: { target: { value: string } }) => {
+    setForm((f) => ({ ...f, [feld]: e.target.value }))
+    if (feldfehler[feld]) setFeldfehler((ff) => ({ ...ff, [feld]: undefined }))
+  }
+  const f = (feld: keyof WerkstoffFormular) => ({ id: `mw-${feld}`, error: feldfehler[feld] })
+  const wId = w?.id
+  const ladeAenderungen = useCallback((signal: AbortSignal) => getWerkstoffAenderungen(wId ?? '', signal), [wId])
+  const titel = neu ? 'Werkstoff anlegen' : w ? `${w.nummer} ${w.bezeichnung}` : `Werkstoff ${nummer}`
+  const gruppe = stamm?.zerspanungsgruppen.find((g) => g.kennung === form.zerspanungsgruppe)
+
+  return (
+    <div className="tw-objpage">
+      <header className="tw-objhead">
+        <div className="tw-objhead-main">
+          <div className="tw-objhead-titlerow">
+            <h1 className="tw-objhead-title">{titel}</h1>
+            {w ? (w.gesperrt ? <StatusBadge tone="warning">Gesperrt</StatusBadge> : <StatusBadge tone="positive">Aktiv</StatusBadge>) : neu ? <StatusBadge tone="information">Neu</StatusBadge> : null}
+          </div>
+          <p className="tw-objhead-sub">
+            {neu ? 'Werkstoff anlegen' : 'Werkstoff ändern'} <span className="tw-mono">{neu ? 'MW01' : 'MW02'}</span>
+            {w ? ` · ${w.art} · Version ${w.version} · geändert ${formatDate(w.geaendertAm.slice(0, 10))}` : null}
+          </p>
+          <div className="tw-objhead-actions tw-objhead-actions-start">
+            {nurLesen ? null : (
+              <button type="button" className="tw-btn tw-btn-emphasized" disabled={sichert || nichtGefunden || laedt} onClick={() => void sichern(w?.gesperrt ?? false, 'gesichert')}>
+                Sichern <span className="tw-btn-key">Strg+S</span>
+              </button>
+            )}
+            {w && !nurLesen ? (
+              <button type="button" className={`tw-btn ${w.gesperrt ? 'tw-btn-positive' : 'tw-btn-negative'}`} disabled={sichert} onClick={() => void sichern(!w.gesperrt, w.gesperrt ? 'freigegeben' : 'gesperrt')}>
+                {w.gesperrt ? 'Freigeben' : 'Sperren'}
+              </button>
+            ) : null}
+            {w && darf('material.werkstoff.anlegen') ? <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'werkstoff-anlegen', vorlage: w.nummer })}>Als Vorlage kopieren</button> : null}
+            {w && darf('material.werkstoff.loeschen') ? <button type="button" className="tw-btn tw-btn-negative" onClick={() => void loeschen()}>Löschen</button> : null}
+            <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen({ page: 'werkstoffe' })}>Zur Liste <span className="tw-btn-key">F3</span></button>
+          </div>
+        </div>
+        <div className="tw-objhead-figures" aria-busy={laedt}>
+          <Figure label="Dichte" value={w ? zahlText(w.dichteGcm3) : '–'} unit={w ? 'g/cm³' : undefined} emphasized />
+          <Figure label="Artikel" value={w ? String(w.anzahlArtikel) : '–'} />
+        </div>
+      </header>
+
+      <div className="tw-objbody">
+        <div className="tw-col-main">
+          {meldung ? (
+            <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}
+              actions={meldung.neuLaden ? <button type="button" className="tw-btn" onClick={() => { setMeldung(null); setLaedt(true); setGeladen(null) }}>Neu laden</button> : undefined}>
+              {meldung.text}
+            </MessageStrip>
+          ) : null}
+          {w?.gesperrt ? <MessageStrip tone="warning" title="Gesperrt.">Für neue Artikel nicht wählbar; bestehende Artikel behalten den Werkstoff.</MessageStrip> : null}
+          {nurLesen ? <MessageStrip tone="information" title="Nur Anzeige.">Für Änderungen fehlt die Berechtigung.</MessageStrip> : null}
+
+          <form className="tw-form" aria-label="Werkstoff" onSubmit={(e) => { e.preventDefault(); void sichern(w?.gesperrt ?? false, 'gesichert') }}>
+            <fieldset className="tw-fieldset-plain" disabled={nurLesen}>
+              <Card title="Grunddaten" id="card-mw-grund">
+                <div className="tw-form-grid">
+                  <Field {...f('nummer')} label="Nummer" required hint={neu ? 'Bis 20 Zeichen, z. B. EN AW-7075. Später nicht änderbar.' : 'Nicht änderbar.'}>
+                    <input id="mw-nummer" className="tw-input tw-mono" value={form.nummer} readOnly={!neu} maxLength={20} autoComplete="off" aria-required="true" onChange={setze('nummer')} {...fieldAria('mw-nummer', feldfehler.nummer, 'hint')} />
+                  </Field>
+                  <Field {...f('bezeichnung')} label="Bezeichnung" required wide>
+                    <input id="mw-bezeichnung" className="tw-input" value={form.bezeichnung} maxLength={80} autoComplete="off" aria-required="true" placeholder="z. B. AlZn5,5MgCu" onChange={setze('bezeichnung')} {...fieldAria('mw-bezeichnung', feldfehler.bezeichnung)} />
+                  </Field>
+                  <Field {...f('kurzname')} label="Kurzname" hint="Handelsname, z. B. Ertalyte">
+                    <input id="mw-kurzname" className="tw-input" value={form.kurzname} maxLength={40} autoComplete="off" onChange={setze('kurzname')} {...fieldAria('mw-kurzname', feldfehler.kurzname, 'hint')} />
+                  </Field>
+                  <Field {...f('art')} label="Art" required>
+                    <select id="mw-art" className="tw-input tw-select" value={form.art} aria-required="true" onChange={setze('art')} {...fieldAria('mw-art', feldfehler.art)}>
+                      <option value="">Art wählen …</option>
+                      {stamm?.arten.map((a) => <option key={a} value={a}>{a}</option>)}
+                    </select>
+                  </Field>
+                  <Field {...f('werkstoffnummer')} label="Werkstoffnummer" hint="z. B. 3.4365">
+                    <input id="mw-werkstoffnummer" className="tw-input tw-mono" value={form.werkstoffnummer} maxLength={40} autoComplete="off" onChange={setze('werkstoffnummer')} {...fieldAria('mw-werkstoffnummer', feldfehler.werkstoffnummer, 'hint')} />
+                  </Field>
+                  <Field {...f('norm')} label="Norm" hint="z. B. EN 573-3">
+                    <input id="mw-norm" className="tw-input" value={form.norm} maxLength={60} autoComplete="off" onChange={setze('norm')} {...fieldAria('mw-norm', feldfehler.norm, 'hint')} />
+                  </Field>
+                </div>
+              </Card>
+              <Card title="Kalkulation" id="card-mw-kalk">
+                <div className="tw-form-grid">
+                  <Field {...f('dichteGcm3')} label="Dichte ρ" unit="g/cm³" number required hint="Für kg/m, kg/m² und kg/Stk der Halbzeuge">
+                    <input id="mw-dichteGcm3" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" aria-required="true" value={form.dichteGcm3} onChange={setze('dichteGcm3')} {...fieldAria('mw-dichteGcm3', feldfehler.dichteGcm3, 'hint')} />
+                  </Field>
+                  <Field {...f('zerspanungsgruppe')} label="Zerspanungsgruppe" wide hint={gruppe ? `Schnittwerte der Gruppe ${gruppe.kennung} (KA11)` : 'Leer = nicht zerspanbar (z. B. Granulat)'}>
+                    <select id="mw-zerspanungsgruppe" className="tw-input tw-select" value={form.zerspanungsgruppe} onChange={setze('zerspanungsgruppe')} {...fieldAria('mw-zerspanungsgruppe', feldfehler.zerspanungsgruppe, 'hint')}>
+                      <option value="">Keine</option>
+                      {stamm?.zerspanungsgruppen.map((g) => <option key={g.kennung} value={g.kennung}>{g.kennung} · {g.bezeichnung}</option>)}
+                    </select>
+                  </Field>
+                </div>
+                {w && w.anzahlArtikel > 0 ? (
+                  <p className="tw-caption tw-card-note">Eine neue Dichte rechnet die berechneten Umrechnungen von {w.anzahlArtikel} Artikeln ohne eigene Dichte beim Sichern neu.</p>
+                ) : null}
+              </Card>
+            </fieldset>
+          </form>
+          {w ? <Aenderungen laden={ladeAenderungen} stand={`${w.id}-${w.version}`} /> : null}
+        </div>
+      </div>
+    </div>
+  )
+}

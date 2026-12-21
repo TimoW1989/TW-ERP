@@ -75,10 +75,27 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
 2a+. **Repo öffentlich vorbereiten** (erledigt 21.12.2026 bis auf das Umschalten der Sichtbarkeit durch den
    Nutzer): Geschäftsunterlagen liegen im privaten Repo `TW-ERP-intern`, Historie bereinigt, LIESMICH mit
    „Alle Rechte vorbehalten“.
+2a++. **Neues Repo** (Nutzer 21.12.: „neues Repo mit bereinigter Historie anlegen“): GitHub-Repo TW-ERP →
+   TW-ERP-alt (privat) umbenennen, neues privates TW-ERP mit bereinigter Historie + Tags, Releases
+   (v2026.12.1, testversion-0.1.0-1/-2) samt Dateien übertragen, CI/Release prüfen, lokal umstellen.
+   Öffentlich schaltet der Nutzer. Direkt nach Commit von 2b Paket A.
 2b. **Kern-Datenmodell** (Querschnitt): Mengeneinheiten
    mit Umrechnung (Stk, kg, m, m², Dicke × Dichte), Chargen (mehrstufig), Betriebsmittel als zweite
    Ressource neben der Maschine (Werkzeug/Form, Pressform, Gehänge, Peripherie), Kostenart Energie.
    Früh, weil späteres Nachrüsten jede Tabelle trifft.
+   Stand 21.12.2026 (Paket A, Backend): `TwErp.Kernel/Mengen` (Katalog, `Menge`, `Preis`, `Umrechner` mit Weg und
+   Pflegeprüfung), `kern.mengeneinheit` + `/api/system/mengeneinheiten`, Modul `material` (Werkstoff, Halbzeuggeometrie,
+   Artikel mit berechneten/manuellen Brücken, Vorschau, Proberechner, Verträge `IWerkstoffAuskunft`/`IArtikelAuskunft`,
+   Demodaten 900), Rechte im Manifest, Änderungsprotokoll, Tests (Property, Referenz, Architektur, Host, Datenbank).
+   Abweichung: Rechte `material.charge.*`, `.zeugnis.*`, `.rezyklat.freigeben` erst mit Paket B (jeder Schlüssel braucht
+   einen Endpunkt); `Zerspanungsgruppen` als record `Zerspanungsgruppe.Alle` (Verträge nur Schnittstellen/records).
+   Nachtrag Zeichnungsteil: Kennzeichen am Artikel (Zeichnungsnummer + Index Pflicht), Tabelle `material.artikel_index`
+   (Index, Status in Arbeit/freigegeben/gesperrt, gültig ab, Änderungsgrund/-notiz, Sperrgrund); mehrere freigegeben
+   (Kunden bestellen auch ältere), genau einer aktuell (`artikel.zeichnungsindex`); Recht `material.index.freigeben` (AV).
+   Stand 21.12.2026 (Paket A, Oberfläche): CUNI, MW01/MW02, MM01–MM03 mit Live-Umrechnung, Rechenweg, Proberechner und
+   Indizes; Kacheln „Material“; E2E, a11y hell/dunkel, Visual, Screenshots.
+   Offen: Bezug Kalkulation/Auftrag/Bestand je Artikel + Index (Vertrag `ArtikelInfo` liefert aktuellen und freigegebene
+   Indizes), Zeichnungsdateien je Index (DMS), Paket B.
 3. **Rechenkern berichtigen:** intern ungerundet rechnen, erst im Ergebnis runden; Preiseinheit
    (je 1/100/1000 Stk) für Kleinteile; getrennte Sätze Maschine/Lohn und Rüsten/Laufen;
    Einmalkosten (Programmierung, Vorrichtung, Werkzeug) wahlweise separat ausweisen statt

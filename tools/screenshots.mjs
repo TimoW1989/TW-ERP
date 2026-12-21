@@ -1,5 +1,5 @@
 // Screenshots für docs/screenshots (Anmeldung, Launchpad, Kalkulation, Arbeitsplätze, Kapazitätsübersicht, Benutzer SU01,
-// Änderungsprotokoll KA02, Keine Berechtigung als demo.vertrieb; 1707×960).
+// Änderungsprotokoll KA02, Material CUNI/MW02/MM02 mit Zeichnungsindex, Keine Berechtigung als demo.vertrieb; 1707×960).
 // Mit Datenbank meldet es sich als Demo-Administrator (demo.admin) an. Host muss laufen
 // (localhost:5080, anderer Port über TW_E2E_PORT). Arbeitsplatz-Bilder nur mit Datenbank; der Demomandant
 // wird dafür zurückgesetzt, die Uhr steht auf Mi, 24.03.2027 (Osterwochen in der Kapazitätsvorschau).
@@ -44,6 +44,31 @@ if ((await page.request.get(`${B}/api/fertigungsplanung/gruppen`)).status() === 
   await page.goto(`${B}/#/benutzer`)
   await page.getByRole('link', { name: 'demo.werker' }).waitFor()
   await page.screenshot({ path: `docs/screenshots/benutzer-su01${suffix}.png` })
+
+  // Material: CUNI, Werkstoffe (MW02), Artikel (MM03), Platte mit Umrechnung (MM02), Zeichnungsteil mit Indizes.
+  await page.goto(`${B}/#/einheiten`)
+  await page.getByRole('cell', { name: 'SACK', exact: true }).waitFor()
+  await page.screenshot({ path: `docs/screenshots/material-einheiten${suffix}.png` })
+  await page.goto(`${B}/#/werkstoffe`)
+  await page.getByRole('link', { name: '1.0503', exact: true }).waitFor()
+  await page.screenshot({ path: `docs/screenshots/material-werkstoffe${suffix}.png` })
+  await page.goto(`${B}/#/artikel`)
+  await page.getByRole('link', { name: '100011', exact: true }).waitFor()
+  await page.screenshot({ path: `docs/screenshots/material-artikelliste${suffix}.png` })
+  await page.goto(`${B}/#/artikel/100005`)
+  await page.getByRole('table', { name: 'Umrechnungstabelle' }).getByRole('row', { name: /^Stk · Lager/ }).waitFor()
+  const rechner = page.getByRole('form', { name: 'Proberechner' })
+  await rechner.getByRole('textbox', { name: 'Menge', exact: true }).fill('2')
+  await rechner.getByRole('textbox', { name: /^Preis/ }).fill('3,20')
+  await rechner.getByRole('button', { name: 'Rechnen' }).click()
+  await page.getByTestId('pr-ergebnis').waitFor()
+  await page.screenshot({ path: `docs/screenshots/material-artikel${suffix}.png` })
+  await page.goto(`${B}/#/artikel/100011`)
+  const indizes = page.getByRole('table', { name: 'Zeichnungsindizes' })
+  await indizes.getByRole('row', { name: /^B aktuell/ }).waitFor()
+  await indizes.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: `docs/screenshots/material-zeichnungsindex${suffix}.png` })
 
   // Änderungen (KA02): Gewinnzuschlag der Demo-Kalkulation ändern und zurücksetzen, dann den Abschnitt zeigen.
   const H = { headers: { 'X-TW-Anfrage': '1' } }

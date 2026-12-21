@@ -34,6 +34,16 @@ const GRUPPEN: Gruppe[] = [
       { title: 'Kapazitätsübersicht', sub: 'Stunden je Gruppe und Kalenderwoche', tcode: 'CM01', route: { page: 'kapazitaet' } },
     ],
   },
+  {
+    id: 'grp-mat',
+    title: 'Material',
+    kacheln: [
+      { title: 'Artikel anlegen', sub: 'Halbzeug, Rohstoff oder Hilfsstoff mit Umrechnung', tcode: 'MM01', route: { page: 'artikel-anlegen' } },
+      { title: 'Artikel', sub: 'Suchen, ändern, Umrechnung prüfen', tcode: 'MM03', route: { page: 'artikelliste' } },
+      { title: 'Werkstoffe', sub: 'Dichte und Zerspanungsgruppe', tcode: 'MW02', route: { page: 'werkstoffe' } },
+      { title: 'Mengeneinheiten', sub: 'Feste Einheiten und eigene Zähleinheiten', tcode: 'CUNI', route: { page: 'einheiten' } },
+    ],
+  },
 ]
 
 const SYSTEM: Kachel[] = [
@@ -78,8 +88,8 @@ export function LaunchpadPage({ version, ich, onOpen }: { version: string | null
   return (
     <div className="tw-launchpad">
       <h1 className="tw-visually-hidden">Launchpad</h1>
-      {fach.length > 0 ? <div className="tw-tilegroup-row">{fach.map(gruppe)}</div> : null}
-      {system ? gruppe(system) : null}
+      {/* System läuft in derselben Zeile mit (neben Material), damit das Launchpad bei 1707 × 960 nicht scrollt. */}
+      <div className="tw-tilegroup-row">{[...fach, ...(system ? [system] : [])].map(gruppe)}</div>
       <section className="tw-tilegroup" aria-labelledby="grp-plan">
         <h2 id="grp-plan" className="tw-group-title">Weitere Module</h2>
         <ul className="tw-tiles" aria-label="Geplante Module">

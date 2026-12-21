@@ -39,7 +39,29 @@ public sealed class InstallationEintrag
     public Guid InstallationsId { get; set; }
 }
 
-/// <summary>Daten des Kerns im Schema <c>kern</c>: Mandantenstamm und Umgebungsmarke.</summary>
+/// <summary>
+/// Mandanteneigene Zähleinheit <c>kern.mengeneinheit</c> (Dimension Anzahl, kein fester Faktor; der Inhalt kommt aus der
+/// Artikelumrechnung). Die Kennung überdeckt keine Katalogkennung und ist nach dem Anlegen fest.
+/// </summary>
+[Protokolliert("Mengeneinheit", Schluessel = nameof(Kennung))]
+public sealed class MengeneinheitEintrag : IMandantEigen
+{
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    public string Kennung { get; set; } = "";
+
+    public string Bezeichnung { get; set; } = "";
+
+    public bool Gesperrt { get; set; }
+
+    public DateTimeOffset ErstelltAm { get; set; }
+
+    public int Version { get; set; }
+}
+
+/// <summary>Daten des Kerns im Schema <c>kern</c>: Mandantenstamm, Umgebungsmarke, eigene Zähleinheiten.</summary>
 public sealed class KernDbContext(DbContextOptions<KernDbContext> options, DatenbankOptionen datenbank, IMandantKontext mandant)
     : ModulDbContext(options, datenbank, mandant, LogischerName)
 {
@@ -48,6 +70,8 @@ public sealed class KernDbContext(DbContextOptions<KernDbContext> options, Daten
     public DbSet<MandantEintrag> Mandanten => Set<MandantEintrag>();
 
     public DbSet<InstallationEintrag> Installation => Set<InstallationEintrag>();
+
+    public DbSet<MengeneinheitEintrag> Mengeneinheiten => Set<MengeneinheitEintrag>();
 
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {
@@ -64,6 +88,15 @@ public sealed class KernDbContext(DbContextOptions<KernDbContext> options, Daten
             i.HasKey(x => x.Id);
             i.Property(x => x.Id).ValueGeneratedNever();
             i.Property(x => x.Umgebung).HasMaxLength(10).IsRequired();
+        });
+        modelBuilder.Entity<MengeneinheitEintrag>(e =>
+        {
+            e.ToTable("mengeneinheit");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.MandantNummer, x.Kennung }).IsUnique();
+            e.Property(x => x.Kennung).HasMaxLength(global::TwErp.Kernel.Data.Kern.Mengeneinheiten.KennungMaxLaenge).IsRequired();
+            e.Property(x => x.Bezeichnung).HasMaxLength(global::TwErp.Kernel.Data.Kern.Mengeneinheiten.BezeichnungMaxLaenge).IsRequired();
+            e.Property(x => x.Version).IsConcurrencyToken();
         });
     }
 }
