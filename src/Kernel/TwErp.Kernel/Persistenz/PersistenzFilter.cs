@@ -2,13 +2,15 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using TwErp.Kernel.Sicherheit;
 using TwErp.Kernel.Tenancy;
 
 namespace TwErp.Kernel.Persistenz;
 
 /// <summary>
 /// Vorprüfung für Endpunkte, die gespeicherte Daten lesen oder schreiben:
-/// 503 ohne Datenbank, 400 bei ungültigem <c>X-Mandant</c>, 404 bei unbekanntem Mandanten.
+/// 503 ohne Datenbank, 400 bei ungültigem Mandanten der Sitzung (nur im Test-Schema möglich),
+/// 404 bei unbekanntem Mandanten, 403 wenn der Benutzer dem Mandanten nicht zugeordnet ist.
 /// </summary>
 public static class PersistenzFilter
 {
@@ -36,11 +38,11 @@ public static class PersistenzFilter
         }
 
         var kontext = dienste.GetRequiredService<MandantKontext>();
-        if (kontext.HeaderWert is { } wert && !MandantKontext.IstGueltig(wert))
+        if (!MandantKontext.IstGueltig(kontext.Nummer))
         {
             return Results.Problem(
                 title: "Ungültiger Mandant",
-                detail: $"Der Header {MandantKontext.Header} muss 1 bis 10 Ziffern oder Buchstaben enthalten.",
+                detail: "Die Mandantennummer muss 1 bis 10 Ziffern oder Buchstaben enthalten.",
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
@@ -51,6 +53,14 @@ public static class PersistenzFilter
                 title: "Mandant unbekannt",
                 detail: $"Mandant {kontext.Nummer} ist nicht angelegt.",
                 statusCode: StatusCodes.Status404NotFound);
+        }
+
+        if (!await dienste.GetRequiredService<IBerechtigungen>().MandantZugeordnetAsync(http.RequestAborted))
+        {
+            return Results.Problem(
+                title: "Keine Berechtigung",
+                detail: $"Sie sind dem Mandanten {kontext.Nummer} nicht zugeordnet.",
+                statusCode: StatusCodes.Status403Forbidden);
         }
 
         return null;

@@ -1,11 +1,33 @@
 // API-Client für den .NET-Host. Fehler kommen als ProblemDetails (RFC 9457); detail wird zur Meldung.
+// Schreibende Anfragen tragen den CSRF-Kopf X-TW-Anfrage; 401 außerhalb der Anmeldung meldet „abgemeldet“.
 
 export interface Modul { id: string; name: string; version: string; dependsOn: string[] }
+/** Anonym: Produkt, Version, Anmeldeart (normal | gast ohne Datenbank in Development | gesperrt) und ob die Einrichtung fehlt. */
 export interface SystemInfo {
   produkt: string
   version: string
-  mandant: { nummer: string; name: string; istDemo: boolean }
+  anmeldung: 'normal' | 'gast' | 'gesperrt'
+  einrichtungNoetig: boolean
+}
+export interface MandantInfo { nummer: string; name: string; istDemo: boolean }
+/** Angemeldeter Benutzer mit aktivem Mandanten und wirksamen Berechtigungen (GET /api/system/ich). */
+export interface Ich {
+  benutzer: { id: string; anmeldename: string; name: string; demo: boolean; systemverwalter: boolean; passwortWechselNoetig: boolean }
+  mandant: MandantInfo
+  mandanten: MandantInfo[]
+  art: 'buero' | 'werker' | 'gast'
+  berechtigungen: string[]
   module: Modul[]
+  sitzungEndet: string | null
+}
+
+export const CSRF_KOPF = 'X-TW-Anfrage'
+const OHNE_ABMELDEMELDUNG = ['/api/system/anmeldung', '/api/system/einrichtung']
+const abmeldeHoerer = new Set<() => void>()
+/** Wird gerufen, sobald der Server eine Anfrage mit 401 abweist (Sitzung abgelaufen oder beendet). */
+export function beiAbmeldung(hoerer: () => void): () => void {
+  abmeldeHoerer.add(hoerer)
+  return () => { abmeldeHoerer.delete(hoerer) }
 }
 export type SchemaArt = 'Position' | 'Zwischensumme' | 'Ergebnis'
 export interface SchemaZeile {
@@ -57,6 +79,7 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
   let res: Response
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (method !== 'GET') headers[CSRF_KOPF] = '1'
   try {
     res = await fetch(url, method === 'GET' ? { headers, signal } : { method, headers, signal, body: body === undefined ? undefined : JSON.stringify(body) })
   } catch (e) {
@@ -81,6 +104,7 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
     } catch {
       // kein JSON – Standardmeldung bleibt
     }
+    if (res.status === 401 && !OHNE_ABMELDEMELDUNG.includes(url)) for (const h of [...abmeldeHoerer]) h()
     throw new ApiError(res.status, message, fields, aktuelleVersion)
   }
   if (res.status === 204) return undefined as T
@@ -88,8 +112,11 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
 }
 
 const getJson = <T,>(url: string, signal?: AbortSignal) => request<T>('GET', url, undefined, signal)
+/** Für weitere Clients im Projekt (Benutzerverwaltung): dieselbe Fehler-, Kopf- und 401-Behandlung. */
+export const anfrage = request
 
 export const getSystem = (signal?: AbortSignal) => getJson<SystemInfo>('/api/system', signal)
+export const getIch = (signal?: AbortSignal) => getJson<Ich>('/api/system/ich', signal)
 
 export const getKalkulation = (losgroesse: number, signal?: AbortSignal) =>
   getJson<Kalkulation>(`/api/kalkulation/beispiel?losgroesse=${encodeURIComponent(String(losgroesse))}`, signal)

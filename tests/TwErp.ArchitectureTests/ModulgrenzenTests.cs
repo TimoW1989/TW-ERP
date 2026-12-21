@@ -7,6 +7,7 @@ using TwErp.Fertigungsplanung.Contracts;
 using TwErp.Kalkulation;
 using TwErp.Kalkulation.Domain.Detail;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Data.Benutzer;
 using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Persistenz;
@@ -166,7 +167,11 @@ public class ModulgrenzenTests
     /// <summary>Alle DbContexts von Kern und Fachmodulen mit der Kennung, die ihr Schema sein muss.</summary>
     public static TheoryData<string, string> DbContexte()
     {
-        var daten = new TheoryData<string, string> { { typeof(KernDbContext).AssemblyQualifiedName!, KernDbContext.LogischerName } };
+        var daten = new TheoryData<string, string>
+        {
+            { typeof(KernDbContext).AssemblyQualifiedName!, KernDbContext.LogischerName },
+            { typeof(BenutzerDbContext).AssemblyQualifiedName!, BenutzerDbContext.LogischerName },
+        };
         foreach (var modul in Fachmodulnamen)
         {
             var assembly = Assembly.Load(modul);

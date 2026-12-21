@@ -1,13 +1,15 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Testhilfen;
 
 namespace TwErp.Host.Tests;
 
 /// <summary>Fertigungsplanung im Host ohne Datenbank: Routen, Feiertagsvorschlag, 503 für gespeicherte Daten.</summary>
 public sealed class FertigungsplanungHostTests(OhneDatenbankFactory factory) : IClassFixture<OhneDatenbankFactory>
 {
-    private readonly HttpClient _client = factory.CreateClient();
+    private readonly HttpClient _client = factory.Als(Systemrollen.Administrator);
 
     private static Uri U(string pfad) => new(pfad, UriKind.Relative);
 
@@ -21,7 +23,7 @@ public sealed class FertigungsplanungHostTests(OhneDatenbankFactory factory) : I
     [Fact]
     public async Task System_nennt_das_Modul_Fertigungsplanung()
     {
-        using var antwort = await _client.GetAsync(U("/api/system"));
+        using var antwort = await _client.GetAsync(U("/api/system/ich"));
         var system = await Json(antwort);
         Assert.Contains(system.GetProperty("module").EnumerateArray(), m => m.GetProperty("id").GetString() == "fertigungsplanung");
     }

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Fertigungsplanung.Domain;
+using TwErp.Kernel.Sicherheit;
 
 namespace TwErp.Fertigungsplanung.Persistenz;
 
@@ -19,7 +20,7 @@ public sealed record KapazitaetsuebersichtAusgabe(
 /// <summary>Kapazitätsübersicht (CM01): reine Leseabfrage über alle freigegebenen Arbeitsplätze des Mandanten.</summary>
 internal static class KapazitaetEndpunkte
 {
-    public static void MapKapazitaet(this RouteGroupBuilder api) => api.MapGet("/kapazitaet/uebersicht", Uebersicht);
+    public static void MapKapazitaet(this RouteGroupBuilder api) => api.MapGet("/kapazitaet/uebersicht", Uebersicht).Berechtigung(FertigungsplanungBerechtigungen.ArbeitsplatzSehen);
 
     /// <param name="ab">Tag in der ersten Woche (Standard: heute); die Übersicht beginnt am Montag.</param>
     /// <param name="wochen">Anzahl Kalenderwochen, Standard 8, höchstens 26.</param>

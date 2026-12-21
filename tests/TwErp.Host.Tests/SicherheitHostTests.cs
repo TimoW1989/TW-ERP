@@ -1,0 +1,274 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using TwErp.Kernel.Modules;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Testhilfen;
+
+namespace TwErp.Host.Tests;
+
+/// <summary>
+/// Durchsetzung ohne Datenbank: 401 ohne Anmeldung, 403 mit Schlüssel, Rolle × Endpunkt, CSRF-Kopf, Gast-Modus.
+/// Ohne Datenbank heißt „erlaubt“: die Anfrage kommt an der Prüfung vorbei (meist 503 oder 400), nie 401/403.
+/// </summary>
+public sealed partial class SicherheitHostTests(OhneDatenbankFactory factory) : IClassFixture<OhneDatenbankFactory>
+{
+    private sealed record Ziel(string Methode, string Pfad, IReadOnlyList<string> Schluessel);
+
+    private List<Ziel> Endpunkte(Func<RouteEndpoint, bool> filter)
+    {
+        using var _ = factory.CreateClient();
+        return [.. factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().Where(filter)
+            .Select(e => new Ziel(
+                e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods[0] ?? "GET",
+                "/" + Platzhalter().Replace(e.RoutePattern.RawText!.TrimStart('/'), m => m.Value.Contains(":guid", StringComparison.Ordinal) ? Guid.Empty.ToString() : "0010"),
+                [.. e.Metadata.GetOrderedMetadata<BerechtigungMetadata>().Select(b => b.Schluessel)]))];
+    }
+
+    private static HttpRequestMessage Anfrage(string methode, string pfad, bool csrf = true)
+    {
+        var anfrage = new HttpRequestMessage(new HttpMethod(methode), new Uri(pfad, UriKind.Relative));
+        if (methode is "POST" or "PUT")
+        {
+            anfrage.Content = new StringContent("{}", Encoding.UTF8, "application/json");
+        }
+        if (csrf)
+        {
+            anfrage.Headers.Add("X-TW-Anfrage", "1");
+        }
+        return anfrage;
+    }
+
+    private static async Task<JsonElement> Problem(HttpResponseMessage antwort)
+    {
+        Assert.Equal("application/problem+json", antwort.Content.Headers.ContentType?.MediaType);
+        using var dokument = JsonDocument.Parse(await antwort.Content.ReadAsStringAsync());
+        return dokument.RootElement.Clone();
+    }
+
+    [Fact]
+    public async Task Ohne_Anmeldung_liefert_jeder_nicht_anonyme_Endpunkt_401_als_ProblemDetails()
+    {
+        var ziele = Endpunkte(e => e.Metadata.GetMetadata<AnonymMetadata>() is null);
+        using var client = factory.CreateClient();
+        Assert.NotEmpty(ziele);
+
+        foreach (var z in ziele)
+        {
+            using var anfrage = Anfrage(z.Methode, z.Pfad);
+            using var antwort = await client.SendAsync(anfrage);
+            Assert.True(antwort.StatusCode == HttpStatusCode.Unauthorized, $"{z.Methode} {z.Pfad}: {antwort.StatusCode}");
+            Assert.Equal("Nicht angemeldet", (await Problem(antwort)).GetProperty("title").GetString());
+        }
+    }
+
+    public static TheoryData<string> Rollen => [.. Systemrollen.Alle];
+
+    [Theory]
+    [MemberData(nameof(Rollen))]
+    public async Task Jede_Rolle_erreicht_genau_die_Endpunkte_ihrer_Berechtigungen(string rolle)
+    {
+        var katalog = factory.Services.GetRequiredService<ModuleCatalog>().Berechtigungen;
+        var hat = katalog.Rolle(rolle);
+        using var client = factory.Als(rolle);
+        var fehler = new List<string>();
+
+        foreach (var z in Endpunkte(e => e.Metadata.GetOrderedMetadata<BerechtigungMetadata>().Count > 0))
+        {
+            using var anfrage = Anfrage(z.Methode, z.Pfad);
+            using var antwort = await client.SendAsync(anfrage);
+            var fehlt = z.Schluessel.Where(s => !hat.Contains(s)).ToList();
+            if (fehlt.Count == 0 && antwort.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
+            {
+                fehler.Add($"{z.Methode} {z.Pfad}: erlaubt erwartet, {antwort.StatusCode}");
+            }
+            else if (fehlt.Count > 0)
+            {
+                if (antwort.StatusCode != HttpStatusCode.Forbidden)
+                {
+                    fehler.Add($"{z.Methode} {z.Pfad}: 403 erwartet, {antwort.StatusCode}");
+                    continue;
+                }
+                var problem = await Problem(antwort);
+                if (!fehlt.Contains(problem.GetProperty("berechtigung").GetString()!))
+                {
+                    fehler.Add($"{z.Methode} {z.Pfad}: 403 nennt {problem.GetProperty("berechtigung")}, fehlend {string.Join(", ", fehlt)}");
+                }
+            }
+        }
+
+        Assert.True(fehler.Count == 0, string.Join(Environment.NewLine, fehler));
+    }
+
+    /// <summary>Stichproben aus Tabelle 2.3 von Hand: A K AV V W L, x = erlaubt.</summary>
+    [Theory]
+    [InlineData("GET", "/api/kalkulation/beispiel", "x x - - - -")]
+    [InlineData("POST", "/api/kalkulation/berechnen", "x x - - - -")]
+    [InlineData("GET", "/api/kalkulation", "x x - - - -")]
+    [InlineData("POST", "/api/kalkulation", "x x - - - -")]
+    [InlineData("GET", "/api/kalkulation/detail/stamm", "x x x x - x")]
+    [InlineData("PUT", "/api/kalkulation/schnittwerte/00000000-0000-0000-0000-000000000000", "x x x - - -")]
+    [InlineData("GET", "/api/kalkulation/detail/vorlagen", "x x x - - x")]
+    [InlineData("POST", "/api/kalkulation/detail/vorlagen", "x x - - - -")]
+    [InlineData("GET", "/api/fertigungsplanung/arbeitsplaetze", "x x x - - -")]
+    [InlineData("PUT", "/api/fertigungsplanung/arbeitsplaetze/00000000-0000-0000-0000-000000000000", "x - x - - -")]
+    [InlineData("GET", "/api/fertigungsplanung/kapazitaet/uebersicht", "x x x - x x")]
+    [InlineData("GET", "/api/fertigungsplanung/feiertage/bundeslaender", "x x x - x x")]
+    [InlineData("POST", "/api/fertigungsplanung/kalender/zeitraum", "x - x - - -")]
+    [InlineData("GET", "/api/fertigungsplanung/schichtmodelle", "x x x - - x")]
+    [InlineData("GET", "/api/system/benutzer", "x - - - - -")]
+    [InlineData("POST", "/api/system/rollen", "x - - - - -")]
+    [InlineData("POST", "/api/system/demo/zuruecksetzen", "x - - - - -")]
+    public async Task Stichproben_der_Rollentabelle(string methode, string pfad, string erwartet)
+    {
+        var erlaubt = erwartet.Split(' ');
+        for (var i = 0; i < Systemrollen.Alle.Count; i++)
+        {
+            using var client = factory.Als(Systemrollen.Alle[i]);
+            using var anfrage = Anfrage(methode, pfad);
+            using var antwort = await client.SendAsync(anfrage);
+            if (erlaubt[i] == "x")
+            {
+                Assert.True(antwort.StatusCode is not (HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized), $"{Systemrollen.Alle[i]}: {antwort.StatusCode}");
+            }
+            else
+            {
+                Assert.True(antwort.StatusCode == HttpStatusCode.Forbidden, $"{Systemrollen.Alle[i]}: {antwort.StatusCode}");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Forbidden_nennt_Schluessel_und_Bezeichnung()
+    {
+        using var client = factory.Als(Systemrollen.Vertrieb);
+        using var antwort = await client.GetAsync(new Uri("/api/kalkulation/beispiel", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.Forbidden, antwort.StatusCode);
+        var problem = await Problem(antwort);
+        Assert.Equal("Keine Berechtigung", problem.GetProperty("title").GetString());
+        Assert.Equal("kalkulation.details.sehen", problem.GetProperty("berechtigung").GetString());
+        Assert.Contains("Sätze, Zuschläge, Gewinn", problem.GetProperty("detail").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Werker_sieht_nur_Kapazitaet_und_Kalender()
+    {
+        using var client = factory.Als(Systemrollen.Werker);
+
+        using var ich = await client.GetAsync(new Uri("/api/system/ich", UriKind.Relative));
+        using var dokument = JsonDocument.Parse(await ich.Content.ReadAsStringAsync());
+        Assert.Equal(["fertigungsplanung.arbeitsplatz.sehen", "fertigungsplanung.kalender.sehen"],
+            dokument.RootElement.GetProperty("berechtigungen").EnumerateArray().Select(b => b.GetString()));
+
+        foreach (var (pfad, status) in new[]
+        {
+            ("/api/fertigungsplanung/feiertage/vorschlag?jahr=2027", HttpStatusCode.OK),
+            ("/api/fertigungsplanung/kapazitaet/uebersicht", HttpStatusCode.ServiceUnavailable),
+            ("/api/fertigungsplanung/kalender", HttpStatusCode.ServiceUnavailable),
+            ("/api/fertigungsplanung/arbeitsplaetze", HttpStatusCode.Forbidden),
+            ("/api/fertigungsplanung/schichtmodelle", HttpStatusCode.Forbidden),
+            ("/api/kalkulation/beispiel", HttpStatusCode.Forbidden),
+            ("/api/kalkulation/detail/stamm", HttpStatusCode.Forbidden),
+            ("/api/system/benutzer", HttpStatusCode.Forbidden),
+            ("/api/system/berechtigungen", HttpStatusCode.Forbidden),
+        })
+        {
+            using var antwort = await client.GetAsync(new Uri(pfad, UriKind.Relative));
+            Assert.True(antwort.StatusCode == status, $"{pfad}: {antwort.StatusCode} statt {status}");
+        }
+    }
+
+    [Fact]
+    public async Task Fehlender_CSRF_Kopf_oder_fremde_Herkunft_ergibt_403()
+    {
+        using var client = factory.CreateClient();
+
+        using var ohne = Anfrage("POST", "/api/system/anmeldung", csrf: false);
+        using var a1 = await client.SendAsync(ohne);
+        Assert.Equal(HttpStatusCode.Forbidden, a1.StatusCode);
+        Assert.Equal("Anfrage abgelehnt", (await Problem(a1)).GetProperty("title").GetString());
+
+        using var fremd = Anfrage("POST", "/api/system/anmeldung");
+        fremd.Headers.Add("Sec-Fetch-Site", "cross-site");
+        using var a2 = await client.SendAsync(fremd);
+        Assert.Equal(HttpStatusCode.Forbidden, a2.StatusCode);
+
+        using var gleich = Anfrage("POST", "/api/system/anmeldung");
+        gleich.Headers.Add("Sec-Fetch-Site", "same-origin");
+        using var a3 = await client.SendAsync(gleich);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, a3.StatusCode); // durch die Prüfung, ohne Datenbank keine Anmeldung
+
+        using var formular = new HttpRequestMessage(HttpMethod.Post, new Uri("/api/system/anmeldung", UriKind.Relative))
+        {
+            Content = new StringContent("anmeldename=x", Encoding.UTF8, "application/x-www-form-urlencoded"),
+        };
+        formular.Headers.Add("X-TW-Anfrage", "1");
+        using var a4 = await client.SendAsync(formular);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, a4.StatusCode);
+
+        using var lesen = await client.GetAsync(new Uri("/api/system", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.OK, lesen.StatusCode);
+    }
+
+    [Fact]
+    public async Task Ohne_Datenbank_ist_der_Gast_hier_gesperrt()
+    {
+        using var client = factory.CreateClient();
+
+        using var ich = await client.GetAsync(new Uri("/api/system/ich", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.Unauthorized, ich.StatusCode);
+        using var rechnen = await client.GetAsync(new Uri("/api/kalkulation/beispiel", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.Unauthorized, rechnen.StatusCode);
+    }
+
+    private static WebApplicationFactory<Program> GastHost(string umgebung) => new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+    {
+        b.UseEnvironment(umgebung);
+        b.ConfigureAppConfiguration((_, k) => k.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:TwErp"] = "",
+            ["Anmeldung:OhneDatenbank"] = "Gast",
+        }));
+    });
+
+    [Fact]
+    public async Task Gast_greift_ohne_Datenbank_in_Development_mit_allen_Berechtigungen()
+    {
+        await using var host = GastHost("Development");
+        using var client = host.CreateClient();
+
+        using var system = await client.GetAsync(new Uri("/api/system", UriKind.Relative));
+        Assert.Contains("\"anmeldung\":\"gast\"", await system.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        using var ich = await client.GetAsync(new Uri("/api/system/ich", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.OK, ich.StatusCode);
+        using var dokument = JsonDocument.Parse(await ich.Content.ReadAsStringAsync());
+        Assert.Equal("gast", dokument.RootElement.GetProperty("art").GetString());
+        Assert.Equal("900", dokument.RootElement.GetProperty("mandant").GetProperty("nummer").GetString());
+        Assert.Contains(dokument.RootElement.GetProperty("berechtigungen").EnumerateArray(), b => b.GetString() == "system.benutzer.anlegen");
+        using var rechnen = await client.GetAsync(new Uri("/api/kalkulation/beispiel", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.OK, rechnen.StatusCode);
+    }
+
+    [Fact]
+    public async Task Gast_greift_in_Production_nie()
+    {
+        await using var host = GastHost("Production");
+        using var client = host.CreateClient();
+
+        using var system = await client.GetAsync(new Uri("/api/system", UriKind.Relative));
+        Assert.Contains("\"anmeldung\":\"gesperrt\"", await system.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        using var ich = await client.GetAsync(new Uri("/api/system/ich", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.Unauthorized, ich.StatusCode);
+    }
+
+    [GeneratedRegex(@"\{[^}]+\}")]
+    private static partial Regex Platzhalter();
+}

@@ -1,0 +1,254 @@
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using TwErp.Kernel.Persistenz;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Kernel.Tenancy;
+
+namespace TwErp.Kernel.Data.Benutzer;
+
+/// <summary>Demobenutzer des Mandanten 900 (je mitgelieferte Rolle einer). Passwörter gelten nur für die Demo.</summary>
+public static class Demobenutzer
+{
+    public sealed record Eintrag(string Anmeldename, string Name, string Rolle, string Passwort);
+
+    public static IReadOnlyList<Eintrag> Alle { get; } =
+    [
+        new("demo.admin", "Demo Administrator", Systemrollen.Administrator, "Demo-Admin-900!"),
+        new("demo.kalkulator", "Demo Kalkulator", Systemrollen.Kalkulator, "Demo-Kalkulator-900!"),
+        new("demo.av", "Demo Arbeitsvorbereitung", Systemrollen.Arbeitsvorbereitung, "Demo-AV-900-Plan!"),
+        new("demo.vertrieb", "Demo Vertrieb", Systemrollen.Vertrieb, "Demo-Vertrieb-900!"),
+        new("demo.werker", "Demo Werker", Systemrollen.Werker, "Demo-Werker-900!"),
+        new("demo.lesen", "Demo Nur lesen", Systemrollen.NurLesen, "Demo-Lesen-900-ok!"),
+    ];
+}
+
+/// <summary>Beim Start: mitgelieferte Rollen abgleichen, Entwickler anlegen, Einrichtungscode erzeugen.</summary>
+public sealed partial class BenutzerStart(
+    BenutzerDbContext db,
+    UserManager<BenutzerEintrag> benutzer,
+    Berechtigungskatalog katalog,
+    IMandantVerzeichnis mandanten,
+    AnmeldeOptionen optionen,
+    BerechtigungsCache cache,
+    ILogger<BenutzerStart> log)
+{
+    public const string EinrichtungscodeSchluessel = "einrichtungscode";
+
+    private const string Alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    /// <summary>Mitgelieferte Rollen anlegen und ihre Schlüssel aus den Manifesten übernehmen (Administrator: alle).</summary>
+    public async Task RollenAbgleichenAsync(CancellationToken ct = default)
+    {
+        var vorhanden = await db.Rollen.Include(r => r.Berechtigungen).ToListAsync(ct);
+        foreach (var name in Systemrollen.Alle)
+        {
+            var rolle = vorhanden.FirstOrDefault(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase));
+            if (rolle is null)
+            {
+                rolle = new RolleEintrag { Id = Guid.NewGuid(), Name = name };
+                db.Rollen.Add(rolle);
+            }
+            rolle.Name = name;
+            rolle.Mitgeliefert = true;
+            rolle.Beschreibung = Systemrollen.Beschreibung(name);
+            var soll = katalog.Rolle(name);
+            rolle.Berechtigungen.RemoveAll(b => !soll.Contains(b.Schluessel));
+            foreach (var s in soll.Where(s => rolle.Berechtigungen.All(b => b.Schluessel != s)))
+            {
+                rolle.Berechtigungen.Add(new RolleBerechtigung { RolleId = rolle.Id, Schluessel = s });
+            }
+        }
+        await db.SaveChangesAsync(ct);
+        cache.Leeren();
+    }
+
+    /// <summary>Nur Development mit User Secret <c>Anmeldung:EntwicklerPasswort</c>: Systemverwalter <c>entwickler</c>.</summary>
+    public async Task EntwicklerAsync(CancellationToken ct = default)
+    {
+        if (optionen.EntwicklerPasswort is not { Length: > 0 } passwort || await benutzer.FindByNameAsync("entwickler") is not null)
+        {
+            return;
+        }
+        var eintrag = new BenutzerEintrag { Id = Guid.NewGuid(), UserName = "entwickler", Name = "Entwickler", Systemverwalter = true };
+        var ergebnis = await benutzer.CreateAsync(eintrag, passwort);
+        if (!ergebnis.Succeeded)
+        {
+            EntwicklerFehler(log, string.Join(" ", ergebnis.Errors.Select(e => e.Description)));
+            return;
+        }
+        await AdministratorInAllenMandantenAsync(eintrag, ct);
+    }
+
+    /// <summary>Kein aktiver Systemverwalter → Einrichtungscode erzeugen (nur Hash speichern), ins Log und in die Datei schreiben.</summary>
+    public async Task EinrichtungPruefenAsync(CancellationToken ct = default)
+    {
+        if (!await EinrichtungNoetigAsync(db, ct))
+        {
+            return;
+        }
+        var code = string.Create(8, 0, (z, _) =>
+        {
+            for (var i = 0; i < z.Length; i++)
+            {
+                z[i] = Alphabet[RandomNumberGenerator.GetInt32(Alphabet.Length)];
+            }
+        });
+        var einstellung = await db.Einstellungen.FindAsync([EinrichtungscodeSchluessel], ct);
+        if (einstellung is null)
+        {
+            db.Einstellungen.Add(new Einstellung { Schluessel = EinrichtungscodeSchluessel, Wert = Hash(code) });
+        }
+        else
+        {
+            einstellung.Wert = Hash(code);
+        }
+        await db.SaveChangesAsync(ct);
+        try
+        {
+            await File.WriteAllTextAsync(optionen.Einrichtungsdatei,
+                $"TW-ERP Ersteinrichtung{Environment.NewLine}Einrichtungscode: {code}{Environment.NewLine}"
+                + $"Im Browser TW-ERP öffnen, „Einrichtung“ wählen und den ersten Systemverwalter anlegen. Die Datei wird danach gelöscht.{Environment.NewLine}",
+                ct);
+        }
+        catch (IOException ex)
+        {
+            DateiFehler(log, optionen.Einrichtungsdatei, ex.Message);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            DateiFehler(log, optionen.Einrichtungsdatei, ex.Message);
+        }
+        Einrichtungscode(log, code, optionen.Einrichtungsdatei);
+    }
+
+    public static async Task<bool> EinrichtungNoetigAsync(BenutzerDbContext db, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return !await db.Benutzer.AnyAsync(b => b.Systemverwalter && b.Aktiv, ct);
+    }
+
+    /// <summary>Der neue Systemverwalter wird Administrator in allen vorhandenen Mandanten.</summary>
+    public async Task AdministratorInAllenMandantenAsync(BenutzerEintrag eintrag, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(eintrag);
+        var admin = await db.Rollen.SingleAsync(r => r.Mitgeliefert && r.Name == Systemrollen.Administrator, ct);
+        var alle = await mandanten.AlleAsync(ct);
+        foreach (var m in alle)
+        {
+            if (!await db.BenutzerMandanten.AnyAsync(x => x.BenutzerId == eintrag.Id && x.MandantNummer == m.Nummer, ct))
+            {
+                db.BenutzerMandanten.Add(new BenutzerMandant { BenutzerId = eintrag.Id, MandantNummer = m.Nummer });
+            }
+            if (!await db.BenutzerRollen.AnyAsync(x => x.BenutzerId == eintrag.Id && x.MandantNummer == m.Nummer && x.RolleId == admin.Id, ct))
+            {
+                db.BenutzerRollen.Add(new BenutzerRolle { BenutzerId = eintrag.Id, MandantNummer = m.Nummer, RolleId = admin.Id });
+            }
+        }
+        var tracked = await db.Benutzer.FindAsync([eintrag.Id], ct);
+        if (tracked is not null)
+        {
+            tracked.StandardMandant ??= alle.FirstOrDefault(m => !m.IstDemo)?.Nummer ?? (alle.Count > 0 ? alle[0].Nummer : null);
+        }
+        await db.SaveChangesAsync(ct);
+        cache.Leeren();
+    }
+
+    public static string Hash(string wert)
+    {
+        ArgumentNullException.ThrowIfNull(wert);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(wert.Trim().ToUpperInvariant())));
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "TW-ERP ist noch nicht eingerichtet. Einrichtungscode: {Code} (auch in {Datei}). Im Browser „Einrichtung“ wählen.")]
+    private static partial void Einrichtungscode(ILogger log, string code, string datei);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Einrichtungsdatei {Datei} nicht geschrieben: {Grund}")]
+    private static partial void DateiFehler(ILogger log, string datei, string grund);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Entwickler-Benutzer nicht angelegt: {Grund}")]
+    private static partial void EntwicklerFehler(ILogger log, string grund);
+}
+
+/// <summary>
+/// Demobenutzer (nur Mandant 900, Kennzeichen demo, ohne Wechselzwang). Zurücksetzen stellt sie wieder her (gleiche Id, damit
+/// laufende Demositzungen bleiben) und löscht Benutzer, die ausschließlich dem Demomandanten zugeordnet sind (keine Systemverwalter).
+/// </summary>
+internal sealed class BenutzerDemodaten(BenutzerDbContext db, UserManager<BenutzerEintrag> benutzer, BerechtigungsCache cache) : IDemodaten
+{
+    public async Task AnlegenAsync(string mandant, CancellationToken ct = default)
+    {
+        if (mandant != Mandant.DemoNummer)
+        {
+            return;
+        }
+        await HerstellenAsync(zuruecksetzen: false, ct);
+    }
+
+    public async Task ZuruecksetzenAsync(string mandant, CancellationToken ct = default)
+    {
+        if (mandant != Mandant.DemoNummer)
+        {
+            return;
+        }
+        var demonamen = Demobenutzer.Alle.Select(d => d.Anmeldename.ToUpperInvariant()).ToList();
+        var nurDemo = await db.Benutzer
+            .Where(b => !b.Systemverwalter && !demonamen.Contains(b.NormalizedUserName!)
+                && b.Mandanten.Any() && b.Mandanten.All(m => m.MandantNummer == Mandant.DemoNummer))
+            .ToListAsync(ct);
+        db.Benutzer.RemoveRange(nurDemo);
+        await db.SaveChangesAsync(ct);
+        await HerstellenAsync(zuruecksetzen: true, ct);
+    }
+
+    private async Task HerstellenAsync(bool zuruecksetzen, CancellationToken ct)
+    {
+        var rollen = await db.Rollen.Where(r => r.Mitgeliefert).ToDictionaryAsync(r => r.Name, r => r.Id, ct);
+        foreach (var d in Demobenutzer.Alle)
+        {
+            var eintrag = await benutzer.FindByNameAsync(d.Anmeldename);
+            if (eintrag is null)
+            {
+                eintrag = new BenutzerEintrag { Id = Guid.NewGuid(), UserName = d.Anmeldename, Name = d.Name, Demo = true, StandardMandant = Mandant.DemoNummer };
+                var ergebnis = await benutzer.CreateAsync(eintrag, d.Passwort);
+                if (!ergebnis.Succeeded)
+                {
+                    throw new InvalidOperationException($"Demobenutzer {d.Anmeldename}: {string.Join(" ", ergebnis.Errors.Select(e => e.Description))}");
+                }
+            }
+            else if (!zuruecksetzen)
+            {
+                continue;
+            }
+            else
+            {
+                eintrag.Aktiv = true;
+                eintrag.Demo = true;
+                eintrag.Name = d.Name;
+                eintrag.PasswortWechselNoetig = false;
+                eintrag.StandardMandant = Mandant.DemoNummer;
+                eintrag.LockoutEnd = null;
+                eintrag.AccessFailedCount = 0;
+                // Neu hashen nur, wenn das Demopasswort nicht mehr passt (sonst bliebe der Stempel und damit die Sitzung erhalten).
+                if (eintrag.PasswordHash is null || benutzer.PasswordHasher.VerifyHashedPassword(eintrag, eintrag.PasswordHash, d.Passwort) == PasswordVerificationResult.Failed)
+                {
+                    eintrag.PasswordHash = benutzer.PasswordHasher.HashPassword(eintrag, d.Passwort);
+                    eintrag.SecurityStamp = Guid.NewGuid().ToString("N");
+                }
+                eintrag.Version++;
+                await benutzer.UpdateAsync(eintrag);
+            }
+
+            var id = eintrag.Id;
+            db.BenutzerMandanten.RemoveRange(await db.BenutzerMandanten.Where(m => m.BenutzerId == id).ToListAsync(ct));
+            db.BenutzerRollen.RemoveRange(await db.BenutzerRollen.Where(r => r.BenutzerId == id).ToListAsync(ct));
+            await db.SaveChangesAsync(ct);
+            db.BenutzerMandanten.Add(new BenutzerMandant { BenutzerId = id, MandantNummer = Mandant.DemoNummer });
+            db.BenutzerRollen.Add(new BenutzerRolle { BenutzerId = id, MandantNummer = Mandant.DemoNummer, RolleId = rollen[d.Rolle] });
+            await db.SaveChangesAsync(ct);
+        }
+        cache.Leeren();
+    }
+}

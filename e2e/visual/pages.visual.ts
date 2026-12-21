@@ -1,4 +1,4 @@
-﻿import { expect, openKalkulation, openLaunchpad, test } from '../fixtures'
+﻿import { ANONYM, expect, openAnmeldung, openKalkulation, openLaunchpad, test } from '../fixtures'
 
 // Visuelle Regression: Launchpad und Kalkulation in Hell und Dunkel (1707Ã—960).
 for (const theme of ['light', 'dark'] as const) {
@@ -15,3 +15,15 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page).toHaveScreenshot(`kalkulation-${theme}.png`)
   })
 }
+
+test.describe('ohne Anmeldung', () => {
+  test.use({ storageState: ANONYM, expectedConsoleErrors: [/status of 401/] })
+  for (const theme of ['light', 'dark'] as const) {
+    test(`Anmeldung ${theme}`, async ({ page }) => {
+      await openAnmeldung(page, theme)
+      await page.waitForLoadState('networkidle')
+      await page.evaluate(() => document.fonts.ready)
+      await expect(page).toHaveScreenshot(`anmeldung-${theme}.png`)
+    })
+  }
+})

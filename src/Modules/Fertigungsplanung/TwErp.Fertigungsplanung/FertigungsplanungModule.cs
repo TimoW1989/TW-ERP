@@ -9,6 +9,7 @@ using TwErp.Fertigungsplanung.Persistenz;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Persistenz;
+using TwErp.Kernel.Sicherheit;
 
 namespace TwErp.Fertigungsplanung;
 
@@ -21,7 +22,7 @@ public sealed class FertigungsplanungModule : IModule
     /// <summary>Modulkennung, zugleich Routenpräfix und Datenbankschema.</summary>
     public const string Kennung = "fertigungsplanung";
 
-    public ModuleManifest Manifest { get; } = new(Kennung, "Fertigungsplanung", "0.1.0", []);
+    public ModuleManifest Manifest { get; } = new(Kennung, "Fertigungsplanung", "0.1.0", [], FertigungsplanungBerechtigungen.Alle, FertigungsplanungBerechtigungen.Rollen);
 
     public void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -36,15 +37,53 @@ public sealed class FertigungsplanungModule : IModule
         var api = endpoints.MapGroup("/api/fertigungsplanung").WithTags("Fertigungsplanung");
 
         // Ohne Datenbank nutzbar: Bundesländer und Feiertagsvorschlag eines Jahres (optional mit Landesfeiertagen).
-        api.MapGet("/feiertage/bundeslaender", () => Results.Ok(Bundeslaender.Alle));
+        api.MapGet("/feiertage/bundeslaender", () => Results.Ok(Bundeslaender.Alle)).Berechtigung(FertigungsplanungBerechtigungen.KalenderSehen);
         api.MapGet("/feiertage/vorschlag", (int? jahr, string? bundesland, bool? heiligabendSilvester) =>
             FeiertagsParameter.Lesen(jahr, bundesland) is { Fehler: { } fehler }
                 ? fehler
-                : Results.Ok(Feiertage.Vorschlag(jahr!.Value, FeiertagsParameter.Land(bundesland), heiligabendSilvester ?? false)));
+                : Results.Ok(Feiertage.Vorschlag(jahr!.Value, FeiertagsParameter.Land(bundesland), heiligabendSilvester ?? false)))
+            .Berechtigung(FertigungsplanungBerechtigungen.KalenderSehen);
 
         var gespeichert = api.MapGroup("").ErfordertDatenbankUndMandant();
         gespeichert.MapStammdaten();
         gespeichert.MapArbeitsplaetze();
         gespeichert.MapKapazitaet();
     }
+}
+
+/// <summary>Berechtigungen der Fertigungsplanung und ihre Verteilung auf die mitgelieferten Rollen (Konzept Benutzerverwaltung 2.3).</summary>
+public static class FertigungsplanungBerechtigungen
+{
+    public const string ArbeitsplatzSehen = "fertigungsplanung.arbeitsplatz.sehen";
+    public const string ArbeitsplatzAnlegen = "fertigungsplanung.arbeitsplatz.anlegen";
+    public const string ArbeitsplatzAendern = "fertigungsplanung.arbeitsplatz.aendern";
+    public const string ArbeitsplatzLoeschen = "fertigungsplanung.arbeitsplatz.loeschen";
+    public const string SaetzeSehen = "fertigungsplanung.saetze.sehen";
+    public const string StammdatenSehen = "fertigungsplanung.stammdaten.sehen";
+    public const string StammdatenAendern = "fertigungsplanung.stammdaten.aendern";
+    public const string KalenderSehen = "fertigungsplanung.kalender.sehen";
+    public const string KalenderAendern = "fertigungsplanung.kalender.aendern";
+
+    private const string Arbeitsplaetze = "Arbeitsplätze";
+
+    public static IReadOnlyList<Berechtigung> Alle { get; } =
+    [
+        new(ArbeitsplatzSehen, "Arbeitsplätze und Kapazität anzeigen", Arbeitsplaetze, AmTerminal: true),
+        new(ArbeitsplatzAnlegen, "Arbeitsplätze anlegen", Arbeitsplaetze, Voraussetzt: [ArbeitsplatzSehen]),
+        new(ArbeitsplatzAendern, "Arbeitsplätze ändern", Arbeitsplaetze, Voraussetzt: [ArbeitsplatzSehen]),
+        new(ArbeitsplatzLoeschen, "Arbeitsplätze löschen", Arbeitsplaetze, Voraussetzt: [ArbeitsplatzSehen]),
+        new(SaetzeSehen, "Maschinen-, Lohn- und Gesamtstundensatz, Kostenstelle sehen", Arbeitsplaetze, IstFeld: true),
+        new(StammdatenSehen, "Gruppen und Schichtmodelle anzeigen", "Gruppen und Schichtmodelle"),
+        new(StammdatenAendern, "Gruppen und Schichtmodelle pflegen", "Gruppen und Schichtmodelle", Voraussetzt: [StammdatenSehen]),
+        new(KalenderSehen, "Betriebskalender und Feiertagsvorschlag anzeigen", "Betriebskalender", AmTerminal: true),
+        new(KalenderAendern, "Betriebskalender pflegen", "Betriebskalender", Voraussetzt: [KalenderSehen]),
+    ];
+
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
+    {
+        [Systemrollen.Kalkulator] = [ArbeitsplatzSehen, SaetzeSehen, StammdatenSehen, KalenderSehen],
+        [Systemrollen.Arbeitsvorbereitung] = [ArbeitsplatzSehen, ArbeitsplatzAnlegen, ArbeitsplatzAendern, ArbeitsplatzLoeschen, SaetzeSehen, StammdatenSehen, StammdatenAendern, KalenderSehen, KalenderAendern],
+        [Systemrollen.Werker] = [ArbeitsplatzSehen, KalenderSehen],
+        [Systemrollen.NurLesen] = [ArbeitsplatzSehen, StammdatenSehen, KalenderSehen],
+    };
 }

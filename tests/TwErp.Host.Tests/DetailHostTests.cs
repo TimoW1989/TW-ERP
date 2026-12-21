@@ -4,13 +4,15 @@ using System.Text;
 using System.Text.Json;
 using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain.Detail;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Testhilfen;
 
 namespace TwErp.Host.Tests;
 
 /// <summary>Detailkalkulation über HTTP ohne Datenbank: Stammlisten, Live-Rechnung mit Richtwerten, Fehlerantworten.</summary>
 public sealed class DetailHostTests(OhneDatenbankFactory factory) : IClassFixture<OhneDatenbankFactory>
 {
-    private readonly HttpClient _client = factory.CreateClient();
+    private readonly HttpClient _client = factory.Als(Systemrollen.Administrator);
 
     private static Uri U(string pfad) => new(pfad, UriKind.Relative);
 

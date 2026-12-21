@@ -40,6 +40,9 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    nach Berechtigung (Kacheln/Knöpfe/T-Codes), sensible Felder (Stundensätze, Zuschläge, Gewinn),
    Werker-Anmeldung per PIN/Ausweis an registrierten Terminal-Geräten, Änderungsprotokoll.
    Später optional: Windows-/AD-Anmeldung. Einheitliche T-Codes (CR01 = anlegen wie SAP).
+   *Stand 21.12.2026:* Paket A fertig und grün (Backend, SU01/SU3/PFCG, Anmeldeseite, E2E/Visual je Rolle,
+   Testversion-LIESMICH, ENTWICKLUNG.md). Offen ist Paket B; dazu Mandantenverwaltung (Einrichtung ohne
+   Mandant endet sonst mit 409).
 2b. **Kern-Datenmodell** (Querschnitt): Mengeneinheiten
    mit Umrechnung (Stk, kg, m, m², Dicke × Dichte), Chargen (mehrstufig), Betriebsmittel als zweite
    Ressource neben der Maschine (Werkzeug/Form, Pressform, Gehänge, Peripherie), Kostenart Energie.
@@ -114,6 +117,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-21 `ef5625b` Benutzerverwaltung Paket A: Anmeldung, Rollen je Mandant, Berechtigungen an jedem Endpunkt, SU01/PFCG, Demobenutzer.
 - 2026-12-21 `e088778` Detailkalkulation Etappe 1: Drehen, Bohren/Gewinde, Planzeitbausteine, Schnittwerte KA11, Maschinendaten.
 - 2026-12-21 `be99572` Kapazitätsübersicht CM01, Landesfeiertage, Schichtmodelle bearbeiten, gesperrte ausblenden.
 - 2026-12-21 `272a27c` Kalkulation nutzt Arbeitsplätze; KA01/KA02/KA03, Direktlinks.

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, getFeiertagsvorschlag, getKapazitaetsuebersicht, uebernehmeFeiertage, updateSchichtmodell, createArbeitsplatz, deleteArbeitsplatz, findArbeitsplatz, getKalkulation, getKapazitaet, getStaffel, getSystem, updateArbeitsplatz, type ArbeitsplatzEingabe } from './api'
+import { ApiError, beiAbmeldung, getIch, getFeiertagsvorschlag, getKapazitaetsuebersicht, uebernehmeFeiertage, updateSchichtmodell, createArbeitsplatz, deleteArbeitsplatz, findArbeitsplatz, getKalkulation, getKapazitaet, getStaffel, getSystem, updateArbeitsplatz, type ArbeitsplatzEingabe } from './api'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -14,7 +14,7 @@ function mockFetch(impl: (url: string, init?: RequestInit) => Promise<Response>)
 
 describe('API-Client', () => {
   it('getSystem ruft /api/system und liefert JSON', async () => {
-    const body = { produkt: 'TW-ERP', version: '0.1.0', mandant: { nummer: '900', name: 'Demo', istDemo: true }, module: [] }
+    const body = { produkt: 'TW-ERP', version: '0.1.0', anmeldung: 'normal', einrichtungNoetig: false }
     const f = mockFetch(async () => json(body))
     await expect(getSystem()).resolves.toEqual(body)
     expect(f).toHaveBeenCalledTimes(1)
@@ -142,5 +142,33 @@ describe('API Fertigungsplanung: Feiertage, Schichtmodell ändern, Kapazitätsü
     const f = mockFetch(async () => json({ wochen: [] }))
     await getKapazitaetsuebersicht('2027-01-04', 8)
     expect(f.mock.calls[0]?.[0]).toBe('/api/fertigungsplanung/kapazitaet/uebersicht?ab=2027-01-04&wochen=8')
+  })
+  it('schreibende Anfragen senden den CSRF-Kopf, lesende nicht', async () => {
+    const f = mockFetch(async () => json({ id: 'x' }))
+    await createArbeitsplatz({} as ArbeitsplatzEingabe)
+    await getSystem()
+    expect((f.mock.calls[0]?.[1]?.headers as Record<string, string>)['X-TW-Anfrage']).toBe('1')
+    expect((f.mock.calls[1]?.[1]?.headers as Record<string, string>)['X-TW-Anfrage']).toBeUndefined()
+  })
+  it('401 meldet „abgemeldet“, außer bei der Anmeldung selbst', async () => {
+    const hoerer = vi.fn()
+    const weg = beiAbmeldung(hoerer)
+    mockFetch(async () => json({ title: 'Nicht angemeldet', detail: 'Bitte anmelden.' }, 401))
+    await expect(getIch()).rejects.toMatchObject({ status: 401, message: 'Bitte anmelden.' })
+    expect(hoerer).toHaveBeenCalledTimes(1)
+    const { anmelden } = await import('./benutzer')
+    await expect(anmelden('a', 'b')).rejects.toMatchObject({ status: 401 })
+    expect(hoerer).toHaveBeenCalledTimes(1)
+    weg()
+    await getIch().catch(() => undefined)
+    expect(hoerer).toHaveBeenCalledTimes(1)
+  })
+  it('403 liefert die Meldung des Servers ohne Abmeldung', async () => {
+    const hoerer = vi.fn()
+    const weg = beiAbmeldung(hoerer)
+    mockFetch(async () => json({ title: 'Keine Berechtigung', detail: 'Es fehlt: Arbeitsplätze ändern.', berechtigung: 'fertigungsplanung.arbeitsplatz.aendern' }, 403))
+    await expect(updateArbeitsplatz('1', {} as ArbeitsplatzEingabe)).rejects.toMatchObject({ status: 403, message: 'Es fehlt: Arbeitsplätze ändern.' })
+    expect(hoerer).not.toHaveBeenCalled()
+    weg()
   })
 })

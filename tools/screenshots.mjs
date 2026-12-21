@@ -1,4 +1,5 @@
-// Screenshots für docs/screenshots (Launchpad, Kalkulation, Arbeitsplätze, Kapazitätsübersicht; 1707×960). Host muss laufen
+// Screenshots für docs/screenshots (Anmeldung, Launchpad, Kalkulation, Arbeitsplätze, Kapazitätsübersicht, Benutzer SU01; 1707×960).
+// Mit Datenbank meldet es sich als Demo-Administrator (demo.admin) an. Host muss laufen
 // (localhost:5080, anderer Port über TW_E2E_PORT). Arbeitsplatz-Bilder nur mit Datenbank; der Demomandant
 // wird dafür zurückgesetzt, die Uhr steht auf Mi, 24.03.2027 (Osterwochen in der Kapazitätsvorschau).
 //   node tools/screenshots.mjs [light|dark]
@@ -10,6 +11,14 @@ const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 1707, height: 960 }, locale: 'de-DE' })
 await page.addInitScript((t) => localStorage.setItem('tw-erp.theme', t), theme)
 await page.goto(`${B}/#/`)
+const system = await (await page.request.get(`${B}/api/system`)).json()
+if (system.anmeldung === 'normal') {
+  await page.getByRole('heading', { name: 'Anmelden' }).waitFor()
+  await page.screenshot({ path: `docs/screenshots/anmeldung${suffix}.png` })
+  await page.getByLabel('Anmeldename').fill('demo.admin')
+  await page.getByRole('textbox', { name: 'Passwort', exact: true }).fill('Demo-Admin-900!')
+  await page.getByRole('button', { name: /^Anmelden/ }).click()
+}
 await page.getByRole('cell', { name: 'Kalkulation', exact: true }).waitFor()
 await page.screenshot({ path: `docs/screenshots/launchpad-${theme}.png` })
 await page.goto(`${B}/#/kalkulation/beispiel`)
@@ -18,7 +27,7 @@ await page.waitForTimeout(300)
 await page.screenshot({ path: `docs/screenshots/kalkulation-${theme}.png` })
 
 if ((await page.request.get(`${B}/api/fertigungsplanung/gruppen`)).status() === 200) {
-  await page.request.post(`${B}/api/system/demo/zuruecksetzen`)
+  await page.request.post(`${B}/api/system/demo/zuruecksetzen`, { headers: { 'X-TW-Anfrage': '1' } })
   await page.clock.setFixedTime(new Date('2027-03-24T10:00:00'))
   await page.goto(`${B}/#/arbeitsplaetze`)
   await page.getByRole('link', { name: '4101' }).waitFor()
@@ -31,6 +40,9 @@ if ((await page.request.get(`${B}/api/fertigungsplanung/gruppen`)).status() === 
   await page.getByRole('button', { name: 'Alle aufklappen' }).click()
   await page.getByRole('link', { name: '4101' }).waitFor()
   await page.screenshot({ path: `docs/screenshots/kapazitaetsuebersicht${suffix}.png` })
+  await page.goto(`${B}/#/benutzer`)
+  await page.getByRole('link', { name: 'demo.werker' }).waitFor()
+  await page.screenshot({ path: `docs/screenshots/benutzer-su01${suffix}.png` })
 } else {
   console.log('Ohne Datenbank: keine Arbeitsplatz-Screenshots')
 }

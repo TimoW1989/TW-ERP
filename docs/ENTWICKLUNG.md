@@ -90,8 +90,48 @@ Nicht `dotnet user-secrets list` ausführen (zeigt das Passwort). User Secrets g
 | `Datenbank:DemoBeimStart` | wie `MigrationBeimStart` | Demomandant 900 „Demo Lohnfertigung GmbH“ samt Beispielkalkulation anlegen (idempotent) |
 | `Datenbank:SchemaPraefix` | leer | Präfix vor jedem Schema, nur für Tests (`t_1a2b3c4d_kern`) |
 
-Der Mandant kommt vorerst aus dem Header `X-Mandant` (Standard `900`); unbekannte Mandanten → 404,
-ungültige Nummern → 400.
+Der Mandant kommt aus der Sitzung (Anmeldung, Abschnitt „Anmeldung und Berechtigungen“); `X-Mandant`
+gibt es nur noch im Test-Schema der Testhilfen. Unbekannte Mandanten → 404, ungültige Nummern → 400,
+nicht zugeordnete → 403.
+
+### Anmeldung und Berechtigungen
+
+Konzept: `docs/konzepte/benutzerverwaltung.md` (Paket A umgesetzt, Paket B offen).
+
+- **Anmeldung:** ASP.NET Core Identity (nur Core, PBKDF2) im Schema `benutzer`, Sitzung als Cookie
+  `twerp.sitzung` (HttpOnly, SameSite=Strict, 8 h gleitend, höchstens 12 h). Data-Protection-Schlüssel in
+  `benutzer.schluessel`, Sitzungen überleben daher einen Neustart. Benutzer gelten installationsweit,
+  Rollen je Mandant; der aktive Mandant steht in der Sitzung (`POST /api/system/ich/mandant` wechselt).
+- **CSRF:** jede nicht lesende Anfrage unter `/api` braucht `X-TW-Anfrage: 1` und kein fremdes
+  `Sec-Fetch-Site`, sonst 403; Inhalt nur JSON (sonst 415). `web/src/lib/api.ts` setzt den Kopf.
+- **Berechtigungen** meldet jedes Modul im Manifest an (`Berechtigung`-Liste, Rollenvorschlag je
+  mitgelieferter Rolle); `ModuleCatalog` prüft sie beim Start. Jeder Endpunkt trägt genau eines:
+  `.Berechtigung(schluessel)`, `.Anonym()` oder `.NurAngemeldet()` (Architekturtest
+  `EndpunktschutzTests`). 401/403 kommen als ProblemDetails, 403 mit `berechtigung`.
+- **Erstinstallation:** Gibt es keinen aktiven Systemverwalter, schreibt der Start einen Einrichtungscode
+  ins Log und in `einrichtung.txt` neben der exe (`Anmeldung:Einrichtungsdatei`); die Anmeldeseite bietet
+  dann „Ersteinrichtung“.
+- **Demobenutzer** je Rolle im Mandanten 900 (`demo.admin`, `demo.kalkulator`, `demo.av`, `demo.vertrieb`,
+  `demo.werker`, `demo.lesen`; Passwörter in `BenutzerStart.cs` und im LIESMICH der Testversion). Das
+  Zurücksetzen des Demomandanten stellt sie wieder her (Ids bleiben, Sitzungen auch).
+- **Ohne Datenbank** in Development greift der Gast (alle Berechtigungen, Mandant 900), in Production nie
+  (`Anmeldung:OhneDatenbank` = `Gast` | `Gesperrt`).
+- **Entwickler-Konto (optional):** das User Secret `Anmeldung:EntwicklerPasswort` legt in Development den
+  Systemverwalter `entwickler` an (abschaltbar mit `Anmeldung:Entwickler = false`).
+
+| Schlüssel | Standard | Wirkung |
+|---|---|---|
+| `Anmeldung:AnmeldungenJeMinute` | `10` | Anmeldeversuche je IP und Minute (`0` = aus, E2E) |
+| `Anmeldung:StempelPruefungSekunden` | `300` | so oft prüft die Sitzung Sperre/Deaktivierung/Passwortwechsel |
+| `Anmeldung:HashIterationen` | Identity-Standard | PBKDF2-Iterationen (Tests: 1000) |
+| `Anmeldung:OhneDatenbank` | `Gast` in Development | ohne Datenbank: `Gast` oder `Gesperrt` |
+| `Anmeldung:Einrichtungsdatei` | `einrichtung.txt` neben der exe | Ablage des Einrichtungscodes |
+
+**Tests:** `tests/TwErp.Testhilfen` liefert das Schema „Test“: `factory.Als(Systemrollen.Kalkulator)` setzt
+`X-Test-Rolle` (bzw. `MitBerechtigungen(...)` → `X-Test-Berechtigungen`) und `X-Mandant`; ohne diese Köpfe
+reicht es an das Cookie-Schema weiter. Echte Anmeldungen nur in `BenutzerDatenbankTests`. E2E: `e2e/global-setup.ts`
+meldet je Rolle einmal an (`test-results/.auth/<rolle>.json`), Standard ist `admin`, andere Rollen per
+`test.use({ rolle: 'vertrieb' })`; `request` sendet Sitzung und CSRF-Kopf.
 
 ### Migrationen
 
@@ -103,6 +143,8 @@ dotnet tool restore
 dotnet ef migrations add <Name> --project src/Kernel/TwErp.Kernel.Data --startup-project src/Kernel/TwErp.Kernel.Data --context KernDbContext --output-dir Kern/Migrations
 # Kalkulation (Schema kalkulation)
 dotnet ef migrations add <Name> --project src/Modules/Kalkulation/TwErp.Kalkulation --startup-project src/Modules/Kalkulation/TwErp.Kalkulation --context KalkulationDbContext --output-dir Persistenz/Migrations
+# Benutzer (Schema benutzer)
+dotnet ef migrations add <Name> --project src/Kernel/TwErp.Kernel.Data --startup-project src/Kernel/TwErp.Kernel.Data --context BenutzerDbContext --output-dir Benutzer/Migrations
 # Fertigungsplanung (Schema fertigungsplanung)
 dotnet ef migrations add <Name> --project src/Modules/Fertigungsplanung/TwErp.Fertigungsplanung --startup-project src/Modules/Fertigungsplanung/TwErp.Fertigungsplanung --context FertigungsplanungDbContext --output-dir Persistenz/Migrations
 ```
@@ -114,10 +156,11 @@ als generierter Code (`.editorconfig`, `[**/Migrations/*.cs]`).
 ### Migration-Bundles (Auslieferung)
 
 Für Installation und Update werden die Migrationen als eigenständige Programme ausgeliefert
-(ein Bundle je Schema, Reihenfolge kern → Module):
+(ein Bundle je Schema, Reihenfolge kern → benutzer → Module):
 
 ```powershell
 dotnet ef migrations bundle --project src/Kernel/TwErp.Kernel.Data --startup-project src/Kernel/TwErp.Kernel.Data --context KernDbContext -o artifacts/migrationen/kern.exe --force
+dotnet ef migrations bundle --project src/Kernel/TwErp.Kernel.Data --startup-project src/Kernel/TwErp.Kernel.Data --context BenutzerDbContext -o artifacts/migrationen/benutzer.exe --force
 dotnet ef migrations bundle --project src/Modules/Kalkulation/TwErp.Kalkulation --startup-project src/Modules/Kalkulation/TwErp.Kalkulation --context KalkulationDbContext -o artifacts/migrationen/kalkulation.exe --force
 # für einen Zielrechner ohne .NET zusätzlich: --self-contained -r win-x64
 ```
@@ -127,7 +170,7 @@ verwenden, sonst steht das Passwort im Befehlsverlauf):
 
 ```powershell
 $env:ConnectionStrings__TwErp = '<aus dem Tresor bzw. per Read-Host wie oben>'
-.\artifacts\migrationen\kern.exe; .\artifacts\migrationen\kalkulation.exe
+.\artifacts\migrationen\kern.exe; .\artifacts\migrationen\benutzer.exe; .\artifacts\migrationen\kalkulation.exe
 Remove-Item Env:ConnectionStrings__TwErp
 ```
 
@@ -135,8 +178,8 @@ In Produktion `Datenbank:MigrationBeimStart` aus lassen und die Bundles vor dem 
 
 ### Demomandant zurücksetzen
 
-`POST /api/system/demo/zuruecksetzen` (Mandant aus `X-Mandant`, Standard 900) löscht alle Daten des
-Mandanten in allen Modulen und legt die Demodaten neu an. Für Mandanten ohne Demokennzeichen → 403.
+`POST /api/system/demo/zuruecksetzen` (aktiver Mandant der Sitzung, Berechtigung `system.demo.zuruecksetzen`)
+löscht alle Daten des Mandanten in allen Modulen und legt die Demodaten neu an (auch die Demobenutzer). Für Mandanten ohne Demokennzeichen → 403.
 
 ```powershell
 Invoke-RestMethod -Method Post http://localhost:5080/api/system/demo/zuruecksetzen
@@ -295,4 +338,4 @@ Offen:
   (Startcode läuft in der Klassen-Fixture, Coverage je Test ordnet ihn nur dem ersten Test zu),
   `Persistenz/**` ausgenommen (nur mit Datenbanktests prüfbar). Übrig: Modulversion, DbContext-Registrierung,
   OpenAPI-Tag in `KalkulationModule`. Als Nächstes: Persistenz über Datenbanktests mutieren (optional).
-- Mandant kommt vorerst aus `X-Mandant`; mit der Anmeldung aus dem Benutzerkontext.
+- Mandant kommt seit der Benutzerverwaltung (Paket A, 21.12.2026) aus der Sitzung.

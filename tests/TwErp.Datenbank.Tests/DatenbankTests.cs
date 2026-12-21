@@ -58,12 +58,13 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
         await using var scope = db.Factory.Services.CreateAsyncScope();
         var datenbanken = scope.ServiceProvider.GetServices<IModulDatenbank>().ToList();
 
-        Assert.Equal([db.Praefix + "kern", db.Praefix + "kalkulation", db.Praefix + "fertigungsplanung"], datenbanken.Select(d => d.Schema));
+        Assert.Equal([db.Praefix + "kern", db.Praefix + "benutzer", db.Praefix + "kalkulation", db.Praefix + "fertigungsplanung"], datenbanken.Select(d => d.Schema));
         foreach (var datenbank in datenbanken)
         {
             Assert.Empty(await datenbank.AusstehendeMigrationenAsync());
         }
         Assert.Equal(1, await db.ZaehleAsync("select count(*) from \"{p}kern\".__ef_migrations_history"));
+        Assert.Equal(1, await db.ZaehleAsync("select count(*) from \"{p}benutzer\".__ef_migrations_history"));
         Assert.Equal(3, await db.ZaehleAsync("select count(*) from \"{p}kalkulation\".__ef_migrations_history"));
         Assert.Equal(2, await db.ZaehleAsync("select count(*) from \"{p}fertigungsplanung\".__ef_migrations_history"));
         Assert.Equal(5, await db.ZaehleAsync("select count(*) from information_schema.tables where table_schema = '{p}kalkulation' and table_name in ('kalkulation', 'arbeitsgang', 'fremdleistung', 'schnittwert', 'bausteinvorlage')"));

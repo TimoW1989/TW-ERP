@@ -1,8 +1,18 @@
 import { test as base, expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test'
+import { authDatei, type Rollenname } from './anmeldung-zustand'
 
 // Gemeinsames Fixture: jeder Test scheitert bei Konsolenfehlern oder unbehandelten Seitenfehlern.
 // Erwartete Meldungen (z. B. der 400 einer absichtlich ungültigen Eingabe) per test.use({ expectedConsoleErrors: [/…/] }).
-export const test = base.extend<{ consoleGuard: void; expectedConsoleErrors: RegExp[] }>({
+// Angemeldet als Demobenutzer der Rolle (Standard admin, sonst test.use({ rolle: 'vertrieb' })); `request` sendet
+// dieselbe Sitzung und den CSRF-Kopf X-TW-Anfrage wie die Oberfläche.
+export const test = base.extend<{ consoleGuard: void; expectedConsoleErrors: RegExp[]; rolle: Rollenname }>({
+  rolle: ['admin', { option: true }],
+  storageState: async ({ rolle }, use) => { await use(authDatei(rolle)) },
+  request: async ({ playwright, baseURL, storageState }, use) => {
+    const ctx = await playwright.request.newContext({ baseURL, storageState, extraHTTPHeaders: { 'X-TW-Anfrage': '1' } })
+    await use(ctx)
+    await ctx.dispose()
+  },
   expectedConsoleErrors: [[], { option: true }],
   consoleGuard: [
     async ({ page, expectedConsoleErrors }, use) => {
@@ -31,6 +41,19 @@ export async function openKalkulation(page: Page, theme: 'light' | 'dark' = 'lig
   await expect(verkaufspreis(page)).toContainText('25,03 €')
   await expect(page.getByRole('table', { name: 'Staffelpreise' }).getByRole('row')).toHaveCount(6)
 }
+
+/**
+ * Anmeldeseite unabhängig vom Host-Zustand: /api/system (normal, eingerichtet) und /api/system/ich (401) vorgetäuscht,
+ * damit sie auch im Gast-Modus ohne Datenbank und mit nicht eingerichteter Datenbank gleich aussieht.
+ */
+export async function openAnmeldung(page: Page, theme: 'light' | 'dark' = 'light') {
+  await page.addInitScript((t) => { if (!window.localStorage.getItem('tw-erp.theme')) window.localStorage.setItem('tw-erp.theme', t) }, theme)
+  await page.route('**/api/system', (r) => r.fulfill({ json: { produkt: 'TW-ERP', version: '0.1.0', anmeldung: 'normal', einrichtungNoetig: false } }))
+  await page.route('**/api/system/ich', (r) => r.fulfill({ status: 401, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Nicht angemeldet', status: 401, detail: 'Bitte anmelden.' }) }))
+  await page.goto('/#/')
+  await expect(page.getByRole('heading', { name: 'Anmelden' })).toBeVisible()
+}
+export const ANONYM = { cookies: [], origins: [] }
 
 export const verkaufspreis = (page: Page) => page.getByRole('group', { name: 'Verkaufspreis je Stück' })
 export const losgroesse = (page: Page) => page.getByRole('textbox', { name: 'Losgröße' })

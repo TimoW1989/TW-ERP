@@ -1,4 +1,5 @@
-import type { SystemInfo } from '../lib/api'
+import type { Ich } from '../lib/api'
+import { darf } from '../lib/benutzer'
 import type { Route } from '../lib/router'
 
 interface Placeholder { title: string; sub: string }
@@ -10,7 +11,9 @@ const PLATZHALTER: Placeholder[] = [
   { title: 'Werker-Terminal', sub: 'Fertigung' },
 ]
 
-export function LaunchpadPage({ system, onOpen }: { system: SystemInfo | null; onOpen: (r: Route) => void }) {
+export function LaunchpadPage({ version, ich, onOpen }: { version: string | null; ich: Ich | null; onOpen: (r: Route) => void }) {
+  const benutzer = darf(ich, 'system.benutzer.sehen')
+  const rollen = darf(ich, 'system.rollen.sehen')
   return (
     <div className="tw-launchpad">
       <h1 className="tw-visually-hidden">Launchpad</h1>
@@ -75,6 +78,32 @@ export function LaunchpadPage({ system, onOpen }: { system: SystemInfo | null; o
         </div>
       </section>
       </div>
+      <section className="tw-tilegroup" aria-labelledby="grp-sys">
+        <h2 id="grp-sys" className="tw-group-title">System</h2>
+        <div className="tw-tiles">
+          {benutzer ? (
+            <button type="button" className="tw-tile" onClick={() => onOpen({ page: 'benutzer' })}>
+              <span className="tw-tile-title">Benutzer</span>
+              <span className="tw-tile-sub">Anmeldung, Mandanten und Rollen</span>
+              <span className="tw-tile-foot"><span className="tw-tile-tcode">SU01</span></span>
+            </button>
+          ) : null}
+          {rollen ? (
+            <button type="button" className="tw-tile" onClick={() => onOpen({ page: 'rollen' })}>
+              <span className="tw-tile-title">Rollen</span>
+              <span className="tw-tile-sub">Berechtigungen bündeln</span>
+              <span className="tw-tile-foot"><span className="tw-tile-tcode">PFCG</span></span>
+            </button>
+          ) : null}
+          {ich?.art !== 'gast' ? (
+            <button type="button" className="tw-tile" onClick={() => onOpen({ page: 'passwort' })}>
+              <span className="tw-tile-title">Eigenes Profil</span>
+              <span className="tw-tile-sub">Passwort ändern</span>
+              <span className="tw-tile-foot"><span className="tw-tile-tcode">SU3</span></span>
+            </button>
+          ) : null}
+        </div>
+      </section>
       <section className="tw-tilegroup" aria-labelledby="grp-plan">
         <h2 id="grp-plan" className="tw-group-title">Weitere Module</h2>
         <ul className="tw-tiles" aria-label="Geplante Module">
@@ -92,7 +121,7 @@ export function LaunchpadPage({ system, onOpen }: { system: SystemInfo | null; o
       <section className="tw-card tw-modules" aria-labelledby="grp-mod">
         <header className="tw-card-head">
           <h2 id="grp-mod" className="tw-card-title">Installierte Module</h2>
-          {system ? <span className="tw-caption">TW-ERP {system.version}</span> : null}
+          {version ? <span className="tw-caption">TW-ERP {version}</span> : null}
         </header>
         <table className="tw-table" aria-labelledby="grp-mod">
           <thead>
@@ -104,7 +133,7 @@ export function LaunchpadPage({ system, onOpen }: { system: SystemInfo | null; o
             </tr>
           </thead>
           <tbody>
-            {system?.module.map((m) => (
+            {ich?.module.map((m) => (
               <tr key={m.id}>
                 <td>{m.name}</td>
                 <td className="tw-mono">{m.id}</td>

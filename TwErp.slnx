@@ -13,5 +13,6 @@
     <Project Path="tests/TwErp.Fertigungsplanung.Tests/TwErp.Fertigungsplanung.Tests.csproj" />
     <Project Path="tests/TwErp.Host.Tests/TwErp.Host.Tests.csproj" />
     <Project Path="tests/TwErp.Kalkulation.Tests/TwErp.Kalkulation.Tests.csproj" />
+    <Project Path="tests/TwErp.Testhilfen/TwErp.Testhilfen.csproj" />
   </Folder>
 </Solution>

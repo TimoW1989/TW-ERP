@@ -4,7 +4,7 @@ test.describe('Launchpad', () => {
   test('lädt mit Mandant und DEMO-Kennzeichen', async ({ page }) => {
     await openLaunchpad(page)
     await expect(page.getByText('DEMO', { exact: true })).toBeVisible()
-    await expect(page.getByText(/900 · Demo Lohnfertigung GmbH/)).toBeVisible()
+    await expect(page.getByRole('banner', { name: 'Shell-Leiste' }).getByText(/900 · Demo Lohnfertigung GmbH/)).toBeVisible()
     await expect(page.getByRole('button', { name: /Kalkulation anlegen/ })).toBeVisible()
     await expect(page.getByRole('list', { name: 'Geplante Module' }).getByRole('listitem')).toHaveCount(5)
   })

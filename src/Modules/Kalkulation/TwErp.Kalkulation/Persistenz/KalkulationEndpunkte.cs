@@ -8,6 +8,7 @@ using TwErp.Fertigungsplanung.Contracts;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Detail;
 using TwErp.Kernel.Persistenz;
+using TwErp.Kernel.Sicherheit;
 
 namespace TwErp.Kalkulation.Persistenz;
 
@@ -39,23 +40,23 @@ public sealed record GespeicherteKalkulation(
 public sealed record KalkulationAenderung(int Version, Kalkulationsauftrag Auftrag);
 
 /// <summary>
-/// CRUD für gespeicherte Kalkulationen unter <c>/api/kalkulation</c>. Mandant aus <c>X-Mandant</c>
-/// (Standard 900); ohne Datenbank 503.
+/// CRUD für gespeicherte Kalkulationen unter <c>/api/kalkulation</c>. Mandant aus der Sitzung;
+/// ohne Datenbank 503.
 /// </summary>
 internal static class KalkulationEndpunkte
 {
     public static void MapGespeicherteKalkulationen(this RouteGroupBuilder api)
     {
         // Ohne Datenbank liefert die Auswahl eine leere Liste (Kalkulieren geht weiter, Sätze von Hand).
-        api.MapGet("/arbeitsplaetze", Arbeitsplaetze);
+        api.MapGet("/arbeitsplaetze", Arbeitsplaetze).Berechtigung(KalkulationBerechtigungen.Sehen).Berechtigung(KalkulationBerechtigungen.Details);
 
         var gespeichert = api.MapGroup("").ErfordertDatenbankUndMandant();
 
-        gespeichert.MapGet("", Liste);
-        gespeichert.MapGet("/{id:guid}", Lesen);
-        gespeichert.MapPost("", Anlegen);
-        gespeichert.MapPut("/{id:guid}", Aendern);
-        gespeichert.MapDelete("/{id:guid}", Loeschen);
+        gespeichert.MapGet("", Liste).Berechtigung(KalkulationBerechtigungen.Sehen).Berechtigung(KalkulationBerechtigungen.Details);
+        gespeichert.MapGet("/{id:guid}", Lesen).Berechtigung(KalkulationBerechtigungen.Sehen).Berechtigung(KalkulationBerechtigungen.Details);
+        gespeichert.MapPost("", Anlegen).Berechtigung(KalkulationBerechtigungen.Anlegen);
+        gespeichert.MapPut("/{id:guid}", Aendern).Berechtigung(KalkulationBerechtigungen.Aendern);
+        gespeichert.MapDelete("/{id:guid}", Loeschen).Berechtigung(KalkulationBerechtigungen.Loeschen);
     }
 
     /// <summary>Kalkulationsliste (optional genau eine Nummer), neueste zuerst; Kennzahlen werden aus den gespeicherten Daten gerechnet.</summary>

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Fertigungsplanung.Domain;
+using TwErp.Kernel.Sicherheit;
 
 namespace TwErp.Fertigungsplanung.Persistenz;
 
@@ -16,12 +17,12 @@ internal static class ArbeitsplatzEndpunkte
 
     public static void MapArbeitsplaetze(this RouteGroupBuilder api)
     {
-        api.MapGet("/arbeitsplaetze", Liste);
-        api.MapGet("/arbeitsplaetze/{id:guid}", Lesen);
-        api.MapPost("/arbeitsplaetze", Anlegen);
-        api.MapPut("/arbeitsplaetze/{id:guid}", Aendern);
-        api.MapDelete("/arbeitsplaetze/{id:guid}", Loeschen);
-        api.MapGet("/arbeitsplaetze/{id:guid}/kapazitaet", Kapazitaet);
+        api.MapGet("/arbeitsplaetze", Liste).Berechtigung(FertigungsplanungBerechtigungen.ArbeitsplatzSehen).Berechtigung(FertigungsplanungBerechtigungen.SaetzeSehen);
+        api.MapGet("/arbeitsplaetze/{id:guid}", Lesen).Berechtigung(FertigungsplanungBerechtigungen.ArbeitsplatzSehen).Berechtigung(FertigungsplanungBerechtigungen.SaetzeSehen);
+        api.MapPost("/arbeitsplaetze", Anlegen).Berechtigung(FertigungsplanungBerechtigungen.ArbeitsplatzAnlegen).Berechtigung(FertigungsplanungBerechtigungen.SaetzeSehen);
+        api.MapPut("/arbeitsplaetze/{id:guid}", Aendern).Berechtigung(FertigungsplanungBerechtigungen.ArbeitsplatzAendern).Berechtigung(FertigungsplanungBerechtigungen.SaetzeSehen);
+        api.MapDelete("/arbeitsplaetze/{id:guid}", Loeschen).Berechtigung(FertigungsplanungBerechtigungen.ArbeitsplatzLoeschen);
+        api.MapGet("/arbeitsplaetze/{id:guid}/kapazitaet", Kapazitaet).Berechtigung(FertigungsplanungBerechtigungen.ArbeitsplatzSehen);
     }
 
     private static async Task<IResult> Liste(string? nummer, FertigungsplanungDbContext db, CancellationToken ct)

@@ -1,7 +1,9 @@
-import { useEffect, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { setTheme as setUi5Theme } from '@ui5/webcomponents-base/dist/config/Theme.js'
 import { ShellBar, ToggleButton } from '@ui5/webcomponents-react'
-import { getSystem, type SystemInfo } from './lib/api'
+import { ApiError, beiAbmeldung, getIch, getSystem, type Ich, type SystemInfo } from './lib/api'
+import { abmelden, beiSitzungsaenderung, mandantWechseln, sitzungGeaendert } from './lib/benutzer'
+import { BerechtigungenProvider } from './lib/berechtigungen'
 import { routeForTcode, type Route } from './lib/router'
 import { saveTheme, UI5_THEMES, type Theme } from './lib/theme'
 import { useRoute } from './lib/useRoute'
@@ -15,21 +17,65 @@ import { KalkulationPage } from './pages/KalkulationPage'
 import { SchnittwertePage } from './pages/SchnittwertePage'
 import { SchichtmodellePage } from './pages/SchichtmodellePage'
 import { LaunchpadPage } from './pages/LaunchpadPage'
+import { AnmeldungPage } from './pages/AnmeldungPage'
+import { BenutzerlistePage, BenutzerPage } from './pages/BenutzerPage'
+import { PasswortPage } from './pages/PasswortPage'
+import { RollenlistePage, RollePage } from './pages/RollenPage'
+
+/** laden → abgemeldet (Anmeldeseite) oder angemeldet; nach 401 „abgemeldet“, die Seite bleibt mit ihren Eingaben stehen. */
+type Sitzung = { zustand: 'laden' } | { zustand: 'abgemeldet' } | { zustand: 'angemeldet'; ich: Ich }
 
 export function App({ initialTheme }: { initialTheme: Theme }) {
   const [route, navigate] = useRoute()
   const [theme, setTheme] = useState<Theme>(initialTheme)
   const [system, setSystem] = useState<SystemInfo | null>(null)
   const [systemError, setSystemError] = useState<string | null>(null)
+  const [sitzung, setSitzung] = useState<Sitzung>({ zustand: 'laden' })
+  /** Zuletzt angemeldeter Benutzer: nach Ablauf bleibt die Seite (verdeckt) erhalten, bis er sich wieder anmeldet. */
+  const [zuletzt, setZuletzt] = useState<Ich | null>(null)
   const [tcode, setTcode] = useState('')
   const [tcodeError, setTcodeError] = useState<string | null>(null)
 
   useEffect(() => {
     const ctrl = new AbortController()
-    getSystem(ctrl.signal).then(setSystem, (e: unknown) => {
-      if (!ctrl.signal.aborted) setSystemError(e instanceof Error ? e.message : String(e))
-    })
+    const fehler = (e: unknown) => { if (!ctrl.signal.aborted) setSystemError(e instanceof Error ? e.message : String(e)) }
+    getSystem(ctrl.signal).then(setSystem, fehler)
+    getIch(ctrl.signal).then(
+      (ich) => { setZuletzt(ich); setSitzung({ zustand: 'angemeldet', ich }) },
+      (e: unknown) => {
+        if (ctrl.signal.aborted) return
+        if (e instanceof ApiError && e.status === 401) setSitzung({ zustand: 'abgemeldet' })
+        else fehler(e)
+      })
     return () => ctrl.abort()
+  }, [])
+
+  useEffect(() => beiAbmeldung(() => setSitzung({ zustand: 'abgemeldet' })), [])
+  useEffect(() => beiSitzungsaenderung(() => window.location.reload()), [])
+
+  const angemeldet = useCallback((ich: Ich) => {
+    const anderer = zuletzt && (zuletzt.benutzer.id !== ich.benutzer.id || zuletzt.mandant.nummer !== ich.mandant.nummer)
+    setZuletzt(ich)
+    setSitzung({ zustand: 'angemeldet', ich })
+    sitzungGeaendert()
+    // Anderer Benutzer oder Mandant: verdeckte Seite gehört nicht mehr dazu.
+    if (anderer) window.location.reload()
+  }, [zuletzt])
+
+  const abmelde = useCallback(async () => {
+    try { await abmelden() } catch { /* schon abgemeldet */ }
+    sitzungGeaendert()
+    window.location.reload()
+  }, [])
+
+  const wechsle = useCallback(async (nummer: string) => {
+    try {
+      await mandantWechseln(nummer)
+      sitzungGeaendert()
+      window.location.reload()
+    } catch (e) {
+      setSystemError(e instanceof Error ? e.message : String(e))
+    }
   }, [])
 
   useEffect(() => {
@@ -47,10 +93,12 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
     }
     setTcodeError(null)
     setTcode('')
-    navigate(r)
+    if (r.page === 'abmelden') void abmelde()
+    else navigate(r)
   }
 
-  const mandant = system ? `Mandant ${system.mandant.nummer} · ${system.mandant.name}` : undefined
+  const ich = sitzung.zustand === 'angemeldet' ? sitzung.ich : null
+  const mandant = ich ? `Mandant ${ich.mandant.nummer} · ${ich.mandant.name}` : undefined
 
   return (
     <div className="tw-app">
@@ -61,12 +109,12 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
         accessibilityAttributes={{ logo: { name: ['TW-ERP', mandant].filter(Boolean).join(' ') } }}
         onLogoClick={() => navigate({ page: 'launchpad' })}
         content={[
-          system?.mandant.istDemo ? (
+          ich?.mandant.istDemo ? (
             <span key="demo" className="tw-shell-demo" data-hide-order="2" title="Demo-Mandant: Daten sind Beispiele">
               DEMO
             </span>
           ) : null,
-          <span key="tcode" className="tw-shell-tcode-wrap" data-hide-order="1">
+          ich ? <span key="tcode" className="tw-shell-tcode-wrap" data-hide-order="1">
             <input
               className="tw-shell-input tw-shell-tcode"
               aria-label="Transaktionscode"
@@ -79,7 +127,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
               onChange={(e) => setTcode(e.target.value)}
               onKeyDown={onTcodeKey}
             />
-          </span>,
+          </span> : null,
           <ToggleButton
             key="theme"
             className="tw-theme-toggle"
@@ -92,6 +140,8 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
           </ToggleButton>,
         ]}
       />
+      {/* Benutzermenü neben (nicht in) der ShellBar: UI5 blendet Inhalte ohne feste Breite sonst aus. */}
+      {ich ? <Benutzermenue ich={ich} onPasswort={() => navigate({ page: 'passwort' })} onMandant={(n) => void wechsle(n)} onAbmelden={() => void abmelde()} /> : null}
       {tcodeError ? (
         <div id="tcode-error" role="alert" className="tw-strip tw-strip-negative tw-strip-shell">
           {tcodeError}
@@ -102,14 +152,48 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
           {systemError}
         </div>
       ) : null}
-      <main className="tw-main">
-        {seite(route, navigate, system)}
-      </main>
+      {sitzung.zustand === 'abgemeldet' ? (
+        <main className="tw-main">
+          {zuletzt ? <div role="status" className="tw-strip tw-strip-negative tw-strip-shell">Sitzung beendet. Bitte erneut anmelden; Ihre Eingaben bleiben erhalten.</div> : null}
+          <AnmeldungPage system={system} onAngemeldet={angemeldet} />
+        </main>
+      ) : null}
+      {/* Nach Ablauf der Sitzung bleibt die Seite verdeckt stehen, damit ungesicherte Eingaben nicht verloren gehen. */}
+      {zuletzt ? (
+        <BerechtigungenProvider ich={ich ?? zuletzt}>
+          <main className="tw-main" hidden={sitzung.zustand !== 'angemeldet'}>
+            {zuletzt.benutzer.passwortWechselNoetig || ich?.benutzer.passwortWechselNoetig
+              ? <PasswortPage ich={ich ?? zuletzt} onGeaendert={angemeldet} />
+              : seite(route, navigate, system, ich ?? zuletzt, angemeldet)}
+          </main>
+        </BerechtigungenProvider>
+      ) : null}
     </div>
   )
 }
 
-function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | null) {
+function Benutzermenue({ ich, onPasswort, onMandant, onAbmelden }: { ich: Ich; onPasswort: () => void; onMandant: (nummer: string) => void; onAbmelden: () => void }) {
+  const ref = useRef<HTMLDetailsElement>(null)
+  const schliesse = (aktion: () => void) => () => { if (ref.current) ref.current.open = false; aktion() }
+  return (
+    <details ref={ref} className="tw-shell-user" onKeyDown={(e) => { if (e.key === 'Escape' && ref.current) ref.current.open = false }}>
+      <summary aria-label={`Benutzer ${ich.benutzer.name}`}>{ich.benutzer.name}</summary>
+      <div className="tw-shell-user-menu">
+        <div className="tw-shell-user-info">
+          <span>{ich.benutzer.name} <span className="tw-mono tw-caption">{ich.benutzer.anmeldename}</span></span>
+          <span className="tw-caption">Mandant {ich.mandant.nummer} · {ich.mandant.name}</span>
+        </div>
+        {ich.art !== 'gast' ? <button type="button" onClick={schliesse(onPasswort)}>Passwort ändern</button> : null}
+        {ich.mandanten.filter((m) => m.nummer !== ich.mandant.nummer).map((m) => (
+          <button key={m.nummer} type="button" onClick={schliesse(() => onMandant(m.nummer))}>Mandant wechseln: {m.nummer} · {m.name}</button>
+        ))}
+        {ich.art !== 'gast' ? <button type="button" onClick={schliesse(onAbmelden)}>Abmelden</button> : null}
+      </div>
+    </details>
+  )
+}
+
+function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | null, ich: Ich, angemeldet: (ich: Ich) => void) {
   switch (route.page) {
     // Anlegen (KA01) und Bearbeiten (KA02) sind dieselbe Seite: nach dem Anlegen wechselt nur die Adresse.
     case 'kalkulation': return <KalkulationPage key="kalkulation" nummer={null} vorlage={route.vorlage} onOpen={navigate} />
@@ -124,6 +208,12 @@ function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | 
     case 'schichtmodelle': return <SchichtmodellePage onOpen={navigate} />
     case 'schnittwerte': return <SchnittwertePage />
     case 'kapazitaet': return <KapazitaetsuebersichtPage onOpen={navigate} />
-    case 'launchpad': return <LaunchpadPage system={system} onOpen={navigate} />
+    case 'benutzer': return <BenutzerlistePage onOpen={navigate} />
+    case 'benutzer-detail': return <BenutzerPage key={route.id} id={route.id} onOpen={navigate} />
+    case 'rollen': return <RollenlistePage onOpen={navigate} />
+    case 'rolle': return <RollePage key={`${route.id}-${route.vorlage ?? ''}`} id={route.id} vorlage={route.vorlage} onOpen={navigate} />
+    case 'passwort': return <PasswortPage ich={ich} onGeaendert={angemeldet} />
+    case 'abmelden':
+    case 'launchpad': return <LaunchpadPage version={system?.version ?? null} ich={ich} onOpen={navigate} />
   }
 }

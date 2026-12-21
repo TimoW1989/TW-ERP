@@ -1,24 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.Configuration;
 using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Testhilfen;
 
 namespace TwErp.Host.Tests;
-
-/// <summary>
-/// Host ohne Datenbank, unabhängig von lokalen User Secrets: so laufen die Tests auch in der CI.
-/// Die Datenbanktests stehen in TwErp.Datenbank.Tests.
-/// </summary>
-public sealed class OhneDatenbankFactory : WebApplicationFactory<Program>
-{
-    protected override void ConfigureWebHost(IWebHostBuilder builder) =>
-        builder.ConfigureAppConfiguration((_, konfiguration) =>
-            konfiguration.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:TwErp"] = "" }));
-}
 
 /// <summary>
 /// Integrationstests gegen den echten Host im Speicher: Routen, JSON-Form und
@@ -26,7 +14,7 @@ public sealed class OhneDatenbankFactory : WebApplicationFactory<Program>
 /// </summary>
 public sealed class HostApiTests(OhneDatenbankFactory factory) : IClassFixture<OhneDatenbankFactory>
 {
-    private readonly HttpClient _client = factory.CreateClient();
+    private readonly HttpClient _client = factory.Als(Systemrollen.Administrator);
 
     private async Task<JsonElement> GetJson(string pfad, HttpStatusCode erwartet = HttpStatusCode.OK)
     {
@@ -47,11 +35,22 @@ public sealed class HostApiTests(OhneDatenbankFactory factory) : IClassFixture<O
     }
 
     [Fact]
-    public async Task System_nennt_Modul_Kalkulation_und_Demomandant()
+    public async Task System_nennt_Produkt_und_Anmeldeart_ohne_Mandant_und_Module()
     {
         var system = await GetJson("/api/system");
 
         Assert.Equal("TW-ERP", system.GetProperty("produkt").GetString());
+        Assert.Equal("gesperrt", system.GetProperty("anmeldung").GetString());
+        Assert.False(system.GetProperty("einrichtungNoetig").GetBoolean());
+        Assert.False(system.TryGetProperty("mandant", out _));
+        Assert.False(system.TryGetProperty("module", out _));
+    }
+
+    [Fact]
+    public async Task Ich_nennt_Modul_Kalkulation_und_Demomandant()
+    {
+        var system = await GetJson("/api/system/ich");
+
         var mandant = system.GetProperty("mandant");
         Assert.Equal("900", mandant.GetProperty("nummer").GetString());
         Assert.True(mandant.GetProperty("istDemo").GetBoolean());

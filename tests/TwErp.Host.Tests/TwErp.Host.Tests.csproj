@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Host\TwErp.Host\TwErp.Host.csproj" />
+    <ProjectReference Include="..\TwErp.Testhilfen\TwErp.Testhilfen.csproj" />
   </ItemGroup>
 
 </Project>

@@ -14,6 +14,8 @@ export const webServer = {
     ASPNETCORE_URLS: BASE_URL,
     ASPNETCORE_ENVIRONMENT: 'Development',
     DOTNET_CLI_TELEMETRY_OPTOUT: '1',
+    // Viele Anmeldungen je Lauf (global-setup, anmeldung.spec): Ratenbegrenzung aus.
+    Anmeldung__AnmeldungenJeMinute: '0',
   },
 }
 

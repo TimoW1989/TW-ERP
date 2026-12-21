@@ -103,14 +103,16 @@ Invoke-Stufe 'Start-Rauchtest (Host im Release)' {
         if (-not $bereit) { throw "/health antwortet nicht innerhalb von 30 s, siehe $log" }
 
         $system = Invoke-RestMethod -Uri "$basis/api/system" -TimeoutSec 5
-        $module = @($system.module | ForEach-Object { $_.id })
-        if ($module -notcontains 'kalkulation') { throw "/api/system: Modul 'kalkulation' fehlt (gefunden: $($module -join ', '))." }
-        if ($system.mandant.nummer -ne '900') { throw "/api/system: Demomandant 900 erwartet, gefunden '$($system.mandant.nummer)'." }
-        # Persistenz: ohne Datenbank (Production lädt keine User Secrets) 503 mit ProblemDetails, mit Datenbank 200.
-        try { $persistenz = [int](Invoke-WebRequest -Uri "$basis/api/kalkulation" -UseBasicParsing -TimeoutSec 5).StatusCode }
-        catch { $persistenz = [int]$_.Exception.Response.StatusCode }
-        if ($persistenz -ne 200 -and $persistenz -ne 503) { throw "/api/kalkulation: 200 oder 503 erwartet, erhalten $persistenz." }
-        "/health 200, /api/system: $($system.produkt) $($system.version), Module: $($module -join ', '), /api/kalkulation $persistenz"
+        # Production ohne Datenbank (keine User Secrets): Anmeldung gesperrt, nie Gast.
+        if ($system.anmeldung -notin @('normal', 'gesperrt')) { throw "/api/system: anmeldung 'normal' oder 'gesperrt' erwartet, gefunden '$($system.anmeldung)'." }
+        if ($null -ne $system.module -or $null -ne $system.mandant) { throw '/api/system verrät ohne Anmeldung Module oder Mandant.' }
+        # Ohne Anmeldung: /api/system/ich und jede Fachroute 401 (ProblemDetails).
+        foreach ($pfad in @('/api/system/ich', '/api/kalkulation', '/api/fertigungsplanung/arbeitsplaetze')) {
+            try { $status = [int](Invoke-WebRequest -Uri "$basis$pfad" -UseBasicParsing -TimeoutSec 5).StatusCode }
+            catch { $status = [int]$_.Exception.Response.StatusCode }
+            if ($status -ne 401) { throw "$($pfad): 401 ohne Anmeldung erwartet, erhalten $status." }
+        }
+        "/health 200, /api/system: $($system.produkt) $($system.version), Anmeldung $($system.anmeldung), /api/system/ich und Fachrouten 401"
     }
     finally {
         if (-not $prozess.HasExited) { Stop-Process -Id $prozess.Id -Force -ErrorAction SilentlyContinue }

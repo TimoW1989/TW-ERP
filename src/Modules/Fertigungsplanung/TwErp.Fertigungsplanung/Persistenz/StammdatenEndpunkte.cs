@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Fertigungsplanung.Domain;
+using TwErp.Kernel.Sicherheit;
 
 namespace TwErp.Fertigungsplanung.Persistenz;
 
@@ -17,23 +18,23 @@ internal static class StammdatenEndpunkte
 
     public static void MapStammdaten(this RouteGroupBuilder api)
     {
-        api.MapGet("/gruppen", GruppenListe);
-        api.MapPost("/gruppen", GruppeAnlegen);
-        api.MapPut("/gruppen/{id:guid}", GruppeAendern);
-        api.MapDelete("/gruppen/{id:guid}", GruppeLoeschen);
+        api.MapGet("/gruppen", GruppenListe).Berechtigung(FertigungsplanungBerechtigungen.StammdatenSehen);
+        api.MapPost("/gruppen", GruppeAnlegen).Berechtigung(FertigungsplanungBerechtigungen.StammdatenAendern);
+        api.MapPut("/gruppen/{id:guid}", GruppeAendern).Berechtigung(FertigungsplanungBerechtigungen.StammdatenAendern);
+        api.MapDelete("/gruppen/{id:guid}", GruppeLoeschen).Berechtigung(FertigungsplanungBerechtigungen.StammdatenAendern);
 
-        api.MapGet("/schichtmodelle", SchichtmodellListe);
-        api.MapGet("/schichtmodelle/{id:guid}", SchichtmodellLesen);
-        api.MapPost("/schichtmodelle", SchichtmodellAnlegen);
-        api.MapPut("/schichtmodelle/{id:guid}", SchichtmodellAendern);
-        api.MapDelete("/schichtmodelle/{id:guid}", SchichtmodellLoeschen);
+        api.MapGet("/schichtmodelle", SchichtmodellListe).Berechtigung(FertigungsplanungBerechtigungen.StammdatenSehen);
+        api.MapGet("/schichtmodelle/{id:guid}", SchichtmodellLesen).Berechtigung(FertigungsplanungBerechtigungen.StammdatenSehen);
+        api.MapPost("/schichtmodelle", SchichtmodellAnlegen).Berechtigung(FertigungsplanungBerechtigungen.StammdatenAendern);
+        api.MapPut("/schichtmodelle/{id:guid}", SchichtmodellAendern).Berechtigung(FertigungsplanungBerechtigungen.StammdatenAendern);
+        api.MapDelete("/schichtmodelle/{id:guid}", SchichtmodellLoeschen).Berechtigung(FertigungsplanungBerechtigungen.StammdatenAendern);
 
-        api.MapGet("/kalender", KalenderListe);
-        api.MapPost("/kalender", KalendertagAnlegen);
-        api.MapPut("/kalender/{id:guid}", KalendertagAendern);
-        api.MapDelete("/kalender/{id:guid}", KalendertagLoeschen);
-        api.MapPost("/kalender/feiertage", FeiertageUebernehmen);
-        api.MapPost("/kalender/zeitraum", ZeitraumEintragen);
+        api.MapGet("/kalender", KalenderListe).Berechtigung(FertigungsplanungBerechtigungen.KalenderSehen);
+        api.MapPost("/kalender", KalendertagAnlegen).Berechtigung(FertigungsplanungBerechtigungen.KalenderAendern);
+        api.MapPut("/kalender/{id:guid}", KalendertagAendern).Berechtigung(FertigungsplanungBerechtigungen.KalenderAendern);
+        api.MapDelete("/kalender/{id:guid}", KalendertagLoeschen).Berechtigung(FertigungsplanungBerechtigungen.KalenderAendern);
+        api.MapPost("/kalender/feiertage", FeiertageUebernehmen).Berechtigung(FertigungsplanungBerechtigungen.KalenderAendern);
+        api.MapPost("/kalender/zeitraum", ZeitraumEintragen).Berechtigung(FertigungsplanungBerechtigungen.KalenderAendern);
     }
 
     private static string Plaetze(int anzahl) => anzahl == 1 ? "1 Arbeitsplatz" : $"{anzahl} Arbeitsplätze";

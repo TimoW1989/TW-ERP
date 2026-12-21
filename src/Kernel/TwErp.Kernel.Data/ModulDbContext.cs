@@ -109,8 +109,16 @@ public abstract class ModulDbContext : DbContext
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
+    /// <summary>
+    /// Synchrones Speichern ist gesperrt; Ausnahme nur für Fremdcode, der es braucht (Data-Protection-Schlüssel im
+    /// Benutzer-Schema). Mandanteneigene Einträge dürfen dabei nicht im Spiel sein.
+    /// </summary>
+    protected virtual bool SynchronErlaubt() => false;
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess) =>
-        throw new NotSupportedException("Bitte SaveChangesAsync verwenden.");
+        SynchronErlaubt() && !ChangeTracker.Entries<IMandantEigen>().Any()
+            ? base.SaveChanges(acceptAllChangesOnSuccess)
+            : throw new NotSupportedException("Bitte SaveChangesAsync verwenden.");
 }
 
 /// <summary>Das Modell hängt vom physischen Schema ab; je Schema ein eigenes Modell im Cache.</summary>

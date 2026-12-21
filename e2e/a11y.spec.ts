@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { demoKalkulation, demoWelle, expect, mitDatenbank, OHNE_DB, openArbeitsplaetze, openArbeitsplatz, openKalkulation, openKalkulationBearbeiten, openKalkulationen, openDetail, openLaunchpad, test } from './fixtures'
+import { demoKalkulation, demoWelle, expect, mitDatenbank, OHNE_DB, openArbeitsplaetze, openArbeitsplatz, openKalkulation, openKalkulationBearbeiten, openKalkulationen, openDetail, openLaunchpad, openAnmeldung, ANONYM, test } from './fixtures'
 
 // Barrierefreiheit (axe-core) auf Launchpad, Kalkulation und den Seiten der Fertigungsplanung, je Hell und Dunkel.
 // Verstöße der Schwere critical/serious lassen den Test scheitern; moderate/minor stehen nur im Bericht.
@@ -21,6 +21,10 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
   { name: 'Betriebskalender', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/betriebskalender'); await expect(p.getByRole('table', { name: /Tage ohne Kapazität/ }).locator('tbody tr').first()).toBeVisible() } },
   { name: 'Kapazitätsübersicht', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/kapazitaet'); await p.getByRole('button', { name: 'Alle aufklappen' }).click(); await expect(p.getByRole('link', { name: '3101' })).toBeVisible() } },
   { name: 'Schichtmodell ändern', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/schichtmodelle'); await p.getByRole('button', { name: 'Schichtmodell 1-Schicht bearbeiten' }).click(); await expect(p.getByLabel('Zeile 1 Tag')).toBeVisible() } },
+  { name: 'Benutzer (SU01)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/benutzer'); await expect(p.getByRole('link', { name: 'demo.werker' })).toBeVisible() } },
+  { name: 'Benutzer anlegen (SU01)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/benutzer/neu'); await expect(p.getByRole('checkbox', { name: /Mandant 900/ })).toBeVisible() } },
+  { name: 'Rolle Kalkulator (PFCG)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/rollen'); await p.getByRole('link', { name: 'Kalkulator', exact: true }).click(); await expect(p.getByRole('checkbox', { name: 'Arbeitsplätze ändern' })).toBeVisible() } },
+  { name: 'Eigenes Profil (SU3)', open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/passwort'); await expect(p.getByRole('heading', { name: 'Passwort ändern' })).toBeVisible() } },
   { name: 'Gruppen und Schichtmodelle', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/schichtmodelle'); await expect(p.getByRole('cell', { name: '2-Schicht Mo–Fr', exact: true })).toBeVisible() } },
 ]
 
@@ -39,3 +43,17 @@ for (const theme of ['light', 'dark'] as const) {
     })
   }
 }
+
+test.describe('ohne Anmeldung', () => {
+  test.use({ storageState: ANONYM, expectedConsoleErrors: [/status of 401/] })
+  for (const theme of ['light', 'dark'] as const) {
+    test(`axe · Anmeldung · ${theme === 'light' ? 'Hell' : 'Dunkel'}`, async ({ page }, info) => {
+      await openAnmeldung(page, theme)
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+      const blocking = result.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')
+      if (result.violations.length) await info.attach('axe', { body: result.violations.map((v) => `${v.impact} ${v.id}: ${v.help}`).join('\n'), contentType: 'text/plain' })
+      expect(blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([])
+    })
+  }
+})

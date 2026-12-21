@@ -99,3 +99,24 @@ Einmalig nach `npm ci`: `npx playwright install chromium`.
 | Elementtypen sind Plug-ins im Katalog und persistenzfrei | `ModulgrenzenTests` |
 | Dialog: öffnen (Knopf, F6), Element hinzufügen (Einfg), live te, Übernehmen (Strg+Enter), sichern, wieder öffnen; Esc ohne Änderung | `e2e/detailkalkulation.spec.ts`, `detailFormular.test.ts`, `kalkulationFormular.test.ts` |
 | Barrierefreiheit und Aussehen Hell/Dunkel | `e2e/a11y.spec.ts` (Detailkalkulation Welle, Schnittwerte), `e2e/visual/kalkulationen.visual.ts` (Detailkalkulation) |
+
+## Akzeptanzkriterien Benutzerverwaltung Paket A (Anmeldung, Rollen, Durchsetzung) und ihre Tests
+
+| Kriterium | Test |
+|---|---|
+| Jeder Endpunkt trägt genau eine Schutzart; anonym nur `GET /api/system`, `/health`, Anmeldung, Einrichtung; Schlüssel im Katalog und im Modul der Route; jeder Nicht-Feld-Schlüssel benutzt; kein `X-Test-` im Produktivcode | `EndpunktschutzTests` |
+| Manifestprüfung (Schreibweise, Präfix, Doppelte, Voraussetzungen, Rollen); Rollen = Tabelle 2.3 | `BerechtigungskatalogTests` |
+| Ohne Anmeldung 401 als ProblemDetails an jedem nicht anonymen Endpunkt | `SicherheitHostTests` |
+| Rolle × Endpunkt → erlaubt/403 (alle Endpunkte, alle mitgelieferten Rollen), 403 nennt den Schlüssel; Stichproben von Hand | `SicherheitHostTests` |
+| CSRF: ohne `X-TW-Anfrage` oder mit fremdem `Sec-Fetch-Site` 403, kein JSON 415 | `SicherheitHostTests`, `BenutzerDatenbankTests` |
+| Gast nur ohne Datenbank in Development, nie in Production oder mit Datenbank | `SicherheitHostTests`, `BenutzerDatenbankTests` |
+| Echte Anmeldung (Cookie-Eigenschaften), falsches Passwort = unbekannter Name, Sperre nach 5 Fehlversuchen, Entsperren, Ablauf | `BenutzerDatenbankTests` |
+| Startpasswort erzwingt Wechsel, Passwortregeln; Abmelden; Sitzung überlebt Neustart; Deaktivieren beendet sie | `BenutzerDatenbankTests` |
+| Mandant aus der Sitzung, `X-Mandant` wirkungslos, Wechsel nur in zugeordnete Mandanten, Entzug wirkt sofort | `BenutzerDatenbankTests` |
+| Letzter Administrator/Systemverwalter, Selbstschutz, Mandanten-Admin nur eigene Mandanten | `BenutzerDatenbankTests` |
+| Benutzer- und Rollen-CRUD mit Versionskonflikt, Voraussetzungen ergänzt, mitgelieferte Rollen fest, Rollenabgleich beim Start, Demobenutzer nach Zurücksetzen | `BenutzerDatenbankTests` |
+| Erstinstallation mit Einrichtungscode genau einmal | `EinrichtungDatenbankTests` |
+| Oberfläche: CSRF-Kopf, 401 → abgemeldet, 403-Meldung, `darf()`, Berechtigungsbaum und Voraussetzungen | `api.test.ts`, `benutzer.test.ts`, `router.test.ts` |
+| Anmelden/Abmelden/falsches Passwort, Direktlink nach Anmeldung, `/nEX`, SU01 Benutzer anlegen und damit anmelden, PFCG Rolle kopieren, Sitzungsablauf behält Eingaben | `e2e/anmeldung.spec.ts` |
+| Barrierefreiheit und Aussehen der Anmeldeseite, SU01, PFCG, SU3 | `e2e/a11y.spec.ts`, `e2e/visual/pages.visual.ts` |
+

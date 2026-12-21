@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Gemeinsame Testhilfen: Anmeldeschema „Test“ (X-Test-Rolle / X-Test-Berechtigungen, X-Mandant) und der
+       Host ohne Datenbank. Liegt nur unter tests/; keine Produktiv-Assembly kennt X-Test-* (Architekturtest). -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Host\TwErp.Host\TwErp.Host.csproj" />
+  </ItemGroup>
+
+</Project>

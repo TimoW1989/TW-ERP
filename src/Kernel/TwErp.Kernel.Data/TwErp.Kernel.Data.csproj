@@ -1,12 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Persistenz des Kerns: Basis für Modul-DbContexts (Schema je Modul, Mandantenfilter,
-       snake_case) und der Mandantenstamm im Schema kern. Kennt kein Fachmodul. -->
+       snake_case), der Mandantenstamm im Schema kern und die Benutzerverwaltung
+       (Anmeldung, Rollen) im Schema benutzer. Kennt kein Fachmodul. -->
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design">

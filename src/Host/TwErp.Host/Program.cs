@@ -1,9 +1,12 @@
 using System.Text.Json.Serialization;
 using TwErp.Fertigungsplanung;
 using TwErp.Kalkulation;
+using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Data.Benutzer;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Persistenz;
+using TwErp.Kernel.Sicherheit;
 using TwErp.Kernel.Tenancy;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -25,6 +28,8 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 // Persistenz des Kerns vor den Modulen: Migrationen laufen in Registrierungsreihenfolge (kern zuerst).
 // Ohne ConnectionStrings:TwErp startet der Host trotzdem; Persistenz-Endpunkte antworten dann 503.
 builder.Services.AddKernDatenbank();
+// Anmeldung (Cookie), Benutzer und Rollen im Schema benutzer, Berechtigungen aus den Manifesten.
+builder.Services.AddBenutzerverwaltung();
 
 foreach (var module in catalog.Modules)
 {
@@ -36,20 +41,27 @@ var app = builder.Build();
 // Migrationen (Datenbank:MigrationBeimStart, Standard nur in Development) und Demomandant 900.
 await app.Services.BereiteDatenbankVorAsync();
 
+// Reihenfolge laut docs/konzepte/benutzerverwaltung.md 3.1: statische Dateien (SPA) bleiben öffentlich.
 app.UseExceptionHandler();
 app.UseDefaultFiles();
 app.UseStaticFiles(); // gebaute Oberfläche aus web/dist (wwwroot), siehe README
+app.UseRouting();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseCsrfPruefung();
+app.UseAuthorization();
 
-app.MapGet("/api/system", (ModuleCatalog c) => new
+// Anonym: Produkt, Version, Anmeldeart und ob die Ersteinrichtung aussteht – ohne Mandant und Module.
+app.MapGet("/api/system", async (AnmeldeOptionen anmeldung, DatenbankOptionen datenbank, IServiceProvider dienste, CancellationToken ct) => new
 {
     Produkt = "TW-ERP",
     Version = typeof(Program).Assembly.GetName().Version?.ToString(3),
-    Mandant = Mandant.Demo,
-    Module = c.Modules.Select(m => m.Manifest),
-});
-app.MapGet("/health", () => Results.Ok("ok"));
+    Anmeldung = anmeldung.Modus,
+    EinrichtungNoetig = datenbank.IstKonfiguriert && await BenutzerStart.EinrichtungNoetigAsync(dienste.GetRequiredService<BenutzerDbContext>(), ct),
+}).Anonym();
+app.MapGet("/health", () => Results.Ok("ok")).Anonym();
 
-// Demomandant zurücksetzen: löscht alle Daten des Mandanten (X-Mandant, Standard 900) und legt die Demodaten neu an.
+// Demomandant zurücksetzen: löscht alle Daten des aktiven Mandanten und legt die Demodaten neu an.
 app.MapPost("/api/system/demo/zuruecksetzen", async (MandantKontext mandant, DemoMandant demo, CancellationToken ct) =>
     await demo.ZuruecksetzenAsync(mandant.Nummer, ct) switch
     {
@@ -59,7 +71,9 @@ app.MapPost("/api/system/demo/zuruecksetzen", async (MandantKontext mandant, Dem
             detail: $"Mandant {mandant.Nummer} ist kein Demomandant; nur Demomandanten lassen sich zurücksetzen.",
             statusCode: StatusCodes.Status403Forbidden),
         _ => Results.Problem(title: "Mandant unbekannt", detail: $"Mandant {mandant.Nummer} ist nicht angelegt.", statusCode: StatusCodes.Status404NotFound),
-    }).ErfordertDatenbankUndMandant();
+    }).ErfordertDatenbankUndMandant().Berechtigung(Kernberechtigungen.DemoZuruecksetzen);
+
+app.MapBenutzerverwaltung();
 
 foreach (var module in catalog.Modules)
 {

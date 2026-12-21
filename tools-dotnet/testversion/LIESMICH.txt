@@ -32,6 +32,39 @@ Firewall: Zugriff ist nicht nötig, TW-ERP ist nur auf diesem Rechner erreichbar
 "Abbrechen" ist in Ordnung.
 
 
+2a. Anmelden
+------------
+TW-ERP fragt nach Anmeldename und Passwort. Zum Ausprobieren gibt es im
+Demomandanten 900 je Rolle einen Demobenutzer:
+
+  Anmeldename       Rolle                 Passwort
+  demo.admin        Administrator         Demo-Admin-900!
+  demo.kalkulator   Kalkulator            Demo-Kalkulator-900!
+  demo.av           Arbeitsvorbereitung   Demo-AV-900-Plan!
+  demo.vertrieb     Vertrieb              Demo-Vertrieb-900!
+  demo.werker       Werker                Demo-Werker-900!
+  demo.lesen        Nur lesen             Demo-Lesen-900-ok!
+
+Jede Rolle sieht nur, was sie darf; fehlt eine Berechtigung, meldet TW-ERP
+"Keine Berechtigung". Mit demo.admin unter Benutzer (SU01) eigene Benutzer
+anlegen und unter Rollen (PFCG) Rollen zusammenstellen. Ein neuer Benutzer
+vergibt beim ersten Anmelden ein eigenes Passwort (mindestens 12 Zeichen).
+"Demodaten zurücksetzen" stellt die Demobenutzer wieder her und löscht die
+selbst angelegten Benutzer des Demomandanten.
+
+Abmelden: oben rechts auf den Namen klicken > "Abmelden" (oder /nEX).
+
+Ersteinrichtung (nur nötig, wenn man einen eigenen Systemverwalter für alle
+Mandanten möchte): Beim Start steht ein achtstelliger Einrichtungscode im
+Protokoll daten\logs\twerp.log und in programm\einrichtung.txt. Auf der
+Anmeldeseite "Ersteinrichtung" wählen und den Code eingeben. Der Code gilt
+nur, bis der erste Systemverwalter angelegt ist; danach wird die Datei
+gelöscht.
+
+Fünf falsche Passwörter hintereinander sperren den Benutzer für 15 Minuten
+(oder bis ein Administrator ihn unter SU01 entsperrt).
+
+
 3. Beenden
 ----------
 Das Konsolenfenster schließen oder darin Strg+C drücken. TW-ERP und die
@@ -73,7 +106,9 @@ Bekannte Grenzen
   - Nur auf diesem Rechner nutzbar, kein Zugriff von anderen Geräten.
   - Keine Updates: eine neue Testversion in einen neuen Ordner entpacken.
     Daten aus einer älteren Testversion werden nicht übernommen.
-  - Keine Anmeldung und keine Benutzerverwaltung; es gibt nur den Demomandanten.
+  - Es gibt nur den Demomandanten; Mandanten anlegen kommt später.
+  - Die Demo-Passwörter stehen in dieser Datei: für echte Daten eigene
+    Benutzer mit eigenen Passwörtern anlegen und die Demobenutzer deaktivieren.
 
 
 Enthaltene Software

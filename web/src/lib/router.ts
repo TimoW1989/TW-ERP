@@ -6,7 +6,9 @@
 //   #/kapazitaet → Kapazitätsübersicht je Gruppe und Woche (CM01),
 //   #/kalkulationen → Kalkulationsliste (KA03), #/kalkulationen/12 → Kalkulation 12 bearbeiten (KA02),
 //   #/kalkulation/vorlage/12 → neue Kalkulation mit 12 als Vorlage, #/kalkulation/beispiel → mit dem Beispielteil,
-//   #/schnittwerte → Schnittwerte der Detailkalkulation (KA11).
+//   #/schnittwerte → Schnittwerte der Detailkalkulation (KA11),
+//   #/benutzer[/<id>|/neu] → Benutzer (SU01), #/rollen[/<id>|/neu[/<vorlage>]] → Rollen (PFCG), #/passwort → eigenes Passwort (SU3).
+// /nEX meldet ab.
 // Direktaufruf per Link: #/t/KA03, #/t/KA02/12 oder ?t=KA03 bzw. ?t=KA02%2012 (wie im Transaktionscode-Feld).
 
 export type Route =
@@ -22,6 +24,12 @@ export type Route =
   | { page: 'schichtmodelle' }
   | { page: 'schnittwerte' }
   | { page: 'kapazitaet' }
+  | { page: 'benutzer' }
+  | { page: 'benutzer-detail'; id: string }
+  | { page: 'rollen' }
+  | { page: 'rolle'; id: string; vorlage?: string }
+  | { page: 'passwort' }
+  | { page: 'abmelden' }
 
 const FEST: Record<string, Route> = {
   '': { page: 'launchpad' },
@@ -35,6 +43,9 @@ const FEST: Record<string, Route> = {
   '/schichtmodelle': { page: 'schichtmodelle' },
   '/schnittwerte': { page: 'schnittwerte' },
   '/kapazitaet': { page: 'kapazitaet' },
+  '/benutzer': { page: 'benutzer' },
+  '/rollen': { page: 'rollen' },
+  '/passwort': { page: 'passwort' },
 }
 
 /** Transaktionscodes → Route (Groß-/Kleinschreibung egal). CR02 mit Nummer: „/nCR02 3101“. */
@@ -48,6 +59,10 @@ export const TCODES: Readonly<Record<string, Route>> = {
   SCAL: { page: 'betriebskalender' },
   OP4A: { page: 'schichtmodelle' },
   CM01: { page: 'kapazitaet' },
+  SU01: { page: 'benutzer' },
+  SU3: { page: 'passwort' },
+  PFCG: { page: 'rollen' },
+  EX: { page: 'abmelden' },
 }
 
 export function parseHash(hash: string): Route {
@@ -64,6 +79,12 @@ export function parseHash(hash: string): Route {
   if (m?.[1]) return { page: 'arbeitsplatz', nummer: decodeURIComponent(m[1]) }
   const v = /^\/arbeitsplatz-anlegen\/([^/]+)$/i.exec(path)
   if (v?.[1]) return { page: 'arbeitsplatz-anlegen', vorlage: decodeURIComponent(v[1]) }
+  const b = /^\/benutzer\/([^/]+)$/i.exec(path)
+  if (b?.[1]) return { page: 'benutzer-detail', id: decodeURIComponent(b[1]) }
+  const rk = /^\/rollen\/neu\/([^/]+)$/i.exec(path)
+  if (rk?.[1]) return { page: 'rolle', id: 'neu', vorlage: decodeURIComponent(rk[1]) }
+  const r = /^\/rollen\/([^/]+)$/i.exec(path)
+  if (r?.[1]) return { page: 'rolle', id: decodeURIComponent(r[1]) }
   return { page: 'launchpad' }
 }
 
@@ -81,6 +102,12 @@ export function hrefFor(route: Route): string {
     case 'schichtmodelle': return '#/schichtmodelle'
     case 'schnittwerte': return '#/schnittwerte'
     case 'kapazitaet': return '#/kapazitaet'
+    case 'benutzer': return '#/benutzer'
+    case 'benutzer-detail': return `#/benutzer/${encodeURIComponent(route.id)}`
+    case 'rollen': return '#/rollen'
+    case 'rolle': return route.vorlage ? `#/rollen/neu/${encodeURIComponent(route.vorlage)}` : `#/rollen/${encodeURIComponent(route.id)}`
+    case 'passwort': return '#/passwort'
+    case 'abmelden': return '#/'
   }
 }
 

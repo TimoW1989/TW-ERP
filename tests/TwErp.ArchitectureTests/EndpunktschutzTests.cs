@@ -1,0 +1,224 @@
+using System.Text;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using TwErp.Fertigungsplanung;
+using TwErp.Kalkulation;
+using TwErp.Kernel.Data;
+using TwErp.Kernel.Modules;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Testhilfen;
+
+namespace TwErp.ArchitectureTests;
+
+/// <summary>
+/// Kein Endpunkt ohne Schutz (Konzept Benutzerverwaltung 3.1): Host im Speicher ohne Datenbank, alle Routen aus der
+/// <see cref="EndpointDataSource"/>.
+/// </summary>
+public sealed class EndpunktschutzTests(OhneDatenbankFactory factory) : IClassFixture<OhneDatenbankFactory>
+{
+    /// <summary>Die einzigen anonymen Endpunkte (Abschnitt 6 plus /health).</summary>
+    private static readonly string[] Anonym =
+    [
+        "GET /api/system",
+        "GET /health",
+        "POST /api/system/anmeldung",
+        "POST /api/system/einrichtung",
+    ];
+
+    private List<RouteEndpoint> Endpunkte()
+    {
+        using var _ = factory.CreateClient(); // startet den Host
+        return [.. factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()];
+    }
+
+    private static string Name(RouteEndpoint e) =>
+        $"{(e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods is [var methode, ..] ? methode : "*")} /{e.RoutePattern.RawText?.TrimStart('/')}".TrimEnd('/');
+
+    [Fact]
+    public void Jeder_Endpunkt_traegt_genau_eine_Schutzart()
+    {
+        var endpunkte = Endpunkte();
+        Assert.True(endpunkte.Count > 50, $"Nur {endpunkte.Count} Endpunkte gefunden.");
+
+        var fehler = endpunkte.Select(e => (Name: Name(e), Arten: new[]
+            {
+                e.Metadata.GetOrderedMetadata<BerechtigungMetadata>().Count > 0,
+                e.Metadata.GetMetadata<AnonymMetadata>() is not null,
+                e.Metadata.GetMetadata<NurAngemeldetMetadata>() is not null,
+            }.Count(x => x)))
+            .Where(x => x.Arten != 1)
+            .Select(x => $"{x.Name}: {x.Arten} Schutzarten")
+            .ToList();
+
+        Assert.True(fehler.Count == 0, string.Join(Environment.NewLine, fehler));
+    }
+
+    [Fact]
+    public void Anonym_sind_nur_die_festgelegten_Endpunkte()
+    {
+        var anonym = Endpunkte().Where(e => e.Metadata.GetMetadata<AnonymMetadata>() is not null).Select(Name).Order(StringComparer.Ordinal);
+
+        Assert.Equal(Anonym.Order(StringComparer.Ordinal), anonym);
+    }
+
+    [Fact]
+    public void Schluessel_stehen_im_Katalog_und_gehoeren_zum_Modul_der_Route()
+    {
+        var katalog = factory.Services.GetRequiredService<ModuleCatalog>().Berechtigungen;
+        var fehler = new List<string>();
+        foreach (var e in Endpunkte())
+        {
+            var pfad = e.RoutePattern.RawText?.TrimStart('/') ?? "";
+            var teile = pfad.Split('/');
+            var modul = teile is ["api", var m, ..] ? m : null;
+            foreach (var b in e.Metadata.GetOrderedMetadata<BerechtigungMetadata>())
+            {
+                if (!katalog.Enthaelt(b.Schluessel))
+                {
+                    fehler.Add($"{Name(e)}: {b.Schluessel} steht nicht im Katalog");
+                }
+                else if (katalog.Finde(b.Schluessel)!.Modul != modul)
+                {
+                    fehler.Add($"{Name(e)}: {b.Schluessel} gehört nicht zum Modul der Route ({modul})");
+                }
+            }
+        }
+        Assert.True(fehler.Count == 0, string.Join(Environment.NewLine, fehler));
+    }
+
+    [Fact]
+    public void Jeder_Nicht_Feld_Schluessel_wird_von_einem_Endpunkt_verwendet()
+    {
+        var verwendet = Endpunkte().SelectMany(e => e.Metadata.GetOrderedMetadata<BerechtigungMetadata>()).Select(b => b.Schluessel).ToHashSet();
+        var katalog = factory.Services.GetRequiredService<ModuleCatalog>().Berechtigungen;
+
+        var unbenutzt = katalog.Alle.Where(b => !b.IstFeld && !verwendet.Contains(b.Schluessel)).Select(b => b.Schluessel).ToList();
+
+        Assert.True(unbenutzt.Count == 0, $"Ohne Endpunkt: {string.Join(", ", unbenutzt)}");
+    }
+
+    [Fact]
+    public void Keine_Produktiv_Assembly_kennt_die_Testkoepfe()
+    {
+        var produktiv = new[]
+        {
+            typeof(IModule).Assembly, typeof(ModulDbContext).Assembly, typeof(KalkulationModule).Assembly,
+            typeof(FertigungsplanungModule).Assembly, typeof(Program).Assembly,
+        };
+        var muster = Encoding.Unicode.GetBytes("X-Test-");
+
+        var treffer = produktiv.Where(a => File.ReadAllBytes(a.Location).AsSpan().IndexOf(muster) >= 0).Select(a => a.GetName().Name).ToList();
+
+        Assert.Empty(treffer);
+    }
+
+    [Fact]
+    public void Kern_bleibt_persistenzfrei_und_kennt_Identity_nicht()
+    {
+        var referenzen = typeof(IModule).Assembly.GetReferencedAssemblies().Select(a => a.Name!).ToList();
+
+        Assert.DoesNotContain(referenzen, r => r.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal)
+            || r.StartsWith("Npgsql", StringComparison.Ordinal) || r.Contains("Identity", StringComparison.Ordinal));
+    }
+}
+
+/// <summary>Prüfung der Manifeste beim Start (Konzept 2.2).</summary>
+public class BerechtigungskatalogTests
+{
+    private static ModuleManifest Manifest(string id, IReadOnlyList<Berechtigung> berechtigungen, IReadOnlyDictionary<string, IReadOnlyList<string>>? rollen = null) =>
+        new(id, id, "1.0.0", [], berechtigungen, rollen);
+
+    [Theory]
+    [InlineData("modul.objekt")]
+    [InlineData("Modul.objekt.sehen")]
+    [InlineData("modul.objekt.sehen.mehr")]
+    [InlineData("modul.öbjekt.sehen")]
+    public void Falsche_Schreibweise_verhindert_den_Start(string schluessel)
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() => new Berechtigungskatalog([Manifest("modul", [new(schluessel, "x", "g")])]));
+        Assert.Contains("Schreibweise", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Praefix_muss_die_Modulkennung_sein()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() => new Berechtigungskatalog([Manifest("modul", [new("anderes.objekt.sehen", "x", "g")])]));
+        Assert.Contains("nicht zum Modul", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Doppelte_Schluessel_und_unbekannte_Voraussetzungen_verhindern_den_Start()
+    {
+        Assert.Throws<InvalidOperationException>(() => new Berechtigungskatalog([Manifest("modul", [new("modul.a.sehen", "x", "g"), new("modul.a.sehen", "y", "g")])]));
+        var ex = Assert.Throws<InvalidOperationException>(() => new Berechtigungskatalog([Manifest("modul", [new("modul.a.aendern", "x", "g", Voraussetzt: ["modul.a.sehen"])])]));
+        Assert.Contains("unbekannte", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Rolle_muss_ihre_Voraussetzungen_erfuellen_und_darf_nur_eigene_Schluessel_nennen()
+    {
+        Berechtigung[] b = [new("modul.a.sehen", "x", "g"), new("modul.a.aendern", "y", "g", Voraussetzt: ["modul.a.sehen"])];
+        var ex = Assert.Throws<InvalidOperationException>(() => new Berechtigungskatalog([Manifest("modul", b,
+            new Dictionary<string, IReadOnlyList<string>> { [Systemrollen.Kalkulator] = ["modul.a.aendern"] })]));
+        Assert.Contains("Voraussetzungen", ex.Message, StringComparison.Ordinal);
+
+        Assert.Throws<InvalidOperationException>(() => new Berechtigungskatalog([Manifest("modul", b,
+            new Dictionary<string, IReadOnlyList<string>> { [Systemrollen.Kalkulator] = ["system.benutzer.sehen"] })]));
+        Assert.Throws<InvalidOperationException>(() => new Berechtigungskatalog([Manifest("modul", b,
+            new Dictionary<string, IReadOnlyList<string>> { ["Chef"] = ["modul.a.sehen"] })]));
+    }
+
+    [Fact]
+    public void Feldberechtigung_hat_die_Aktion_sehen()
+    {
+        Assert.Throws<InvalidOperationException>(() => new Berechtigungskatalog([Manifest("modul", [new("modul.saetze.aendern", "x", "g", IstFeld: true)])]));
+    }
+
+    [Fact]
+    public void Administrator_hat_alle_Schluessel_und_Voraussetzungen_werden_ergaenzt()
+    {
+        var katalog = new Berechtigungskatalog([Manifest("modul", [new("modul.a.sehen", "x", "g"), new("modul.a.aendern", "y", "g", Voraussetzt: ["modul.a.sehen"])])]);
+
+        Assert.Equal(katalog.Alle.Select(b => b.Schluessel).ToHashSet(), katalog.Rolle(Systemrollen.Administrator));
+        Assert.Contains("system.benutzer.sehen", katalog.Rolle(Systemrollen.Administrator));
+        Assert.Equal(["modul.a.aendern", "modul.a.sehen", "weg.x.sehen"], katalog.MitVoraussetzungen(["modul.a.aendern", "weg.x.sehen"]).Order());
+    }
+
+    /// <summary>Tabelle 2.3 des Konzepts, von Hand abgeschrieben: die Manifeste müssen genau sie ergeben.</summary>
+    public static TheoryData<string, string[]> Rollentabelle => new()
+    {
+        { Systemrollen.Kalkulator, [
+            "kalkulation.kalkulation.sehen", "kalkulation.kalkulation.anlegen", "kalkulation.kalkulation.aendern", "kalkulation.kalkulation.loeschen",
+            "kalkulation.details.sehen", "kalkulation.schnittwerte.sehen", "kalkulation.schnittwerte.aendern", "kalkulation.vorlagen.sehen",
+            "kalkulation.vorlagen.aendern", "fertigungsplanung.arbeitsplatz.sehen", "fertigungsplanung.saetze.sehen",
+            "fertigungsplanung.stammdaten.sehen", "fertigungsplanung.kalender.sehen"] },
+        { Systemrollen.Arbeitsvorbereitung, [
+            "kalkulation.kalkulation.sehen", "kalkulation.schnittwerte.sehen", "kalkulation.schnittwerte.aendern", "kalkulation.vorlagen.sehen",
+            "fertigungsplanung.arbeitsplatz.sehen", "fertigungsplanung.arbeitsplatz.anlegen", "fertigungsplanung.arbeitsplatz.aendern",
+            "fertigungsplanung.arbeitsplatz.loeschen", "fertigungsplanung.saetze.sehen", "fertigungsplanung.stammdaten.sehen",
+            "fertigungsplanung.stammdaten.aendern", "fertigungsplanung.kalender.sehen", "fertigungsplanung.kalender.aendern"] },
+        { Systemrollen.Vertrieb, ["kalkulation.kalkulation.sehen"] },
+        { Systemrollen.Werker, ["fertigungsplanung.arbeitsplatz.sehen", "fertigungsplanung.kalender.sehen"] },
+        { Systemrollen.NurLesen, [
+            "kalkulation.kalkulation.sehen", "kalkulation.schnittwerte.sehen", "kalkulation.vorlagen.sehen",
+            "fertigungsplanung.arbeitsplatz.sehen", "fertigungsplanung.stammdaten.sehen", "fertigungsplanung.kalender.sehen"] },
+    };
+
+    [Theory]
+    [MemberData(nameof(Rollentabelle))]
+    public void Mitgelieferte_Rollen_entsprechen_der_Tabelle_im_Konzept(string rolle, string[] schluessel)
+    {
+        var katalog = new ModuleCatalog([new KalkulationModule(), new FertigungsplanungModule()]).Berechtigungen;
+
+        Assert.Equal(schluessel.Order(StringComparer.Ordinal), katalog.Rolle(rolle).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Werker_Berechtigungen_sind_am_Terminal_nutzbar()
+    {
+        var katalog = new ModuleCatalog([new KalkulationModule(), new FertigungsplanungModule()]).Berechtigungen;
+
+        Assert.All(katalog.Rolle(Systemrollen.Werker), s => Assert.True(katalog.Finde(s)!.AmTerminal, s));
+        Assert.DoesNotContain(katalog.Alle, b => b.AmTerminal && b.Modul == Kernberechtigungen.Kennung);
+    }
+}

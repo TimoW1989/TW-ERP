@@ -117,3 +117,23 @@ describe('Kapazitätsübersicht CM01', () => {
     expect(startRoute('?t=CM01', '')).toEqual({ route: { page: 'kapazitaet' }, umschreiben: true })
   })
 })
+
+describe('Benutzerverwaltung', () => {
+  it.each([
+    [{ page: 'benutzer' }, '#/benutzer'],
+    [{ page: 'benutzer-detail', id: 'neu' }, '#/benutzer/neu'],
+    [{ page: 'rollen' }, '#/rollen'],
+    [{ page: 'rolle', id: 'a1' }, '#/rollen/a1'],
+    [{ page: 'rolle', id: 'neu', vorlage: 'a1' }, '#/rollen/neu/a1'],
+    [{ page: 'passwort' }, '#/passwort'],
+  ] as const)('%o ↔ %s', (route, hash) => {
+    expect(hrefFor(route)).toBe(hash)
+    expect(parseHash(hash)).toEqual(route)
+  })
+  it('SU01, SU3, PFCG und EX', () => {
+    expect(routeForTcode('/nSU01')).toEqual({ page: 'benutzer' })
+    expect(routeForTcode('su3')).toEqual({ page: 'passwort' })
+    expect(routeForTcode('/nPFCG')).toEqual({ page: 'rollen' })
+    expect(routeForTcode('/nEX')).toEqual({ page: 'abmelden' })
+  })
+})

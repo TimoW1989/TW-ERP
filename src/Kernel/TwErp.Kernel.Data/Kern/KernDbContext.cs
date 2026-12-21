@@ -66,4 +66,7 @@ internal sealed class MandantVerzeichnis(KernDbContext kern) : IMandantVerzeichn
         var eintrag = await kern.Mandanten.AsNoTracking().FirstOrDefaultAsync(m => m.Nummer == nummer, ct);
         return eintrag?.ZuMandant();
     }
+
+    public async Task<IReadOnlyList<Mandant>> AlleAsync(CancellationToken ct = default) =>
+        [.. (await kern.Mandanten.AsNoTracking().OrderBy(m => m.Nummer).ToListAsync(ct)).Select(m => m.ZuMandant())];
 }

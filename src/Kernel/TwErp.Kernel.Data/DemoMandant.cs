@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using TwErp.Kernel.Data.Benutzer;
 using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
@@ -57,7 +58,10 @@ public sealed class DemoMandant(KernDbContext kern, MandantKontext kontext, IEnu
     }
 }
 
-/// <summary>Beim Start: Migrationen anwenden und Demomandant anlegen, je nach <see cref="DatenbankOptionen"/>.</summary>
+/// <summary>
+/// Beim Start: Migrationen anwenden, mitgelieferte Rollen abgleichen, Demomandant samt Demobenutzern anlegen
+/// (je nach <see cref="DatenbankOptionen"/>), Entwickler anlegen (nur Development) und ohne Systemverwalter den Einrichtungscode erzeugen.
+/// </summary>
 public static partial class DatenbankStart
 {
     public static async Task BereiteDatenbankVorAsync(this IServiceProvider dienste, CancellationToken ct = default)
@@ -87,11 +91,17 @@ public static partial class DatenbankStart
             }
         }
 
+        var benutzer = scope.ServiceProvider.GetRequiredService<BenutzerStart>();
+        await benutzer.RollenAbgleichenAsync(ct);
+
         if (optionen.DemoBeimStart)
         {
             await scope.ServiceProvider.GetRequiredService<DemoMandant>().AnlegenAsync(ct);
             DemoBereit(log, Mandant.DemoNummer);
         }
+
+        await benutzer.EntwicklerAsync(ct);
+        await benutzer.EinrichtungPruefenAsync(ct);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Keine Datenbank konfiguriert (ConnectionStrings:{Name}). Berechnungen laufen, Persistenz-Endpunkte antworten 503.")]

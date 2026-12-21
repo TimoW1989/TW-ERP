@@ -7,6 +7,7 @@ using Npgsql;
 using TwErp.Fertigungsplanung.Contracts;
 using TwErp.Kalkulation.Domain.Detail;
 using TwErp.Kernel.Persistenz;
+using TwErp.Kernel.Sicherheit;
 
 namespace TwErp.Kalkulation.Persistenz;
 
@@ -74,19 +75,20 @@ internal static class DetailEndpunkte
     public static void MapDetailkalkulation(this RouteGroupBuilder api)
     {
         api.MapGet("/detail/stamm", (Elementkatalog katalog) =>
-            Results.Ok(new DetailStamm(Schnittwerte.Werkstoffgruppen, Schnittwerte.Schneidstoffe, Schnittwerte.Bearbeitungen, katalog.Beschreibungen(), new Detailkopf(), Detailrechner.Regelwerk)));
-        api.MapGet("/detail/elementtypen", (Elementkatalog katalog) => Results.Ok(katalog.Beschreibungen()));
-        api.MapPost("/detail/berechnen", Berechnen);
+            Results.Ok(new DetailStamm(Schnittwerte.Werkstoffgruppen, Schnittwerte.Schneidstoffe, Schnittwerte.Bearbeitungen, katalog.Beschreibungen(), new Detailkopf(), Detailrechner.Regelwerk)))
+            .Berechtigung(KalkulationBerechtigungen.Sehen);
+        api.MapGet("/detail/elementtypen", (Elementkatalog katalog) => Results.Ok(katalog.Beschreibungen())).Berechtigung(KalkulationBerechtigungen.Sehen);
+        api.MapPost("/detail/berechnen", Berechnen).Berechtigung(KalkulationBerechtigungen.Sehen);
 
         var db = api.MapGroup("").ErfordertDatenbankUndMandant();
-        db.MapGet("/{id:guid}/arbeitsgaenge/{nummer}/detail", Lesen);
-        db.MapPut("/{id:guid}/arbeitsgaenge/{nummer}/detail", Speichern);
-        db.MapGet("/schnittwerte", SchnittwerteListe);
-        db.MapPut("/schnittwerte/{id:guid}", SchnittwertAendern);
-        db.MapPost("/schnittwerte/richtwerte", RichtwerteUebernehmen);
-        db.MapGet("/detail/vorlagen", Vorlagen);
-        db.MapPost("/detail/vorlagen", VorlageAnlegen);
-        db.MapDelete("/detail/vorlagen/{id:guid}", VorlageLoeschen);
+        db.MapGet("/{id:guid}/arbeitsgaenge/{nummer}/detail", Lesen).Berechtigung(KalkulationBerechtigungen.Sehen);
+        db.MapPut("/{id:guid}/arbeitsgaenge/{nummer}/detail", Speichern).Berechtigung(KalkulationBerechtigungen.Aendern);
+        db.MapGet("/schnittwerte", SchnittwerteListe).Berechtigung(KalkulationBerechtigungen.SchnittwerteSehen);
+        db.MapPut("/schnittwerte/{id:guid}", SchnittwertAendern).Berechtigung(KalkulationBerechtigungen.SchnittwerteAendern);
+        db.MapPost("/schnittwerte/richtwerte", RichtwerteUebernehmen).Berechtigung(KalkulationBerechtigungen.SchnittwerteAendern);
+        db.MapGet("/detail/vorlagen", Vorlagen).Berechtigung(KalkulationBerechtigungen.VorlagenSehen);
+        db.MapPost("/detail/vorlagen", VorlageAnlegen).Berechtigung(KalkulationBerechtigungen.VorlagenAendern);
+        db.MapDelete("/detail/vorlagen/{id:guid}", VorlageLoeschen).Berechtigung(KalkulationBerechtigungen.VorlagenAendern);
     }
 
     private static IResult Ungueltig(string grund) =>

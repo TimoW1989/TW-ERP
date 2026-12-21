@@ -1,12 +1,18 @@
+using TwErp.Kernel.Sicherheit;
+
 namespace TwErp.Kernel.Modules;
 
 /// <summary>
 /// Die geladenen Module in Abhängigkeitsreihenfolge. Fehlt eine Abhängigkeit
-/// oder gibt es einen Kreis, startet das System nicht.
+/// oder gibt es einen Kreis, startet das System nicht. Ebenso, wenn ein Manifest ungültige
+/// Berechtigungen oder Rollen meldet (siehe <see cref="Berechtigungskatalog"/>).
 /// </summary>
 public sealed class ModuleCatalog
 {
     public IReadOnlyList<IModule> Modules { get; }
+
+    /// <summary>Berechtigungen von Kern und allen Modulen.</summary>
+    public Berechtigungskatalog Berechtigungen { get; }
 
     public ModuleCatalog(IEnumerable<IModule> modules)
     {
@@ -58,5 +64,6 @@ public sealed class ModuleCatalog
         }
 
         Modules = ordered;
+        Berechtigungen = new Berechtigungskatalog(ordered.Select(m => m.Manifest));
     }
 }

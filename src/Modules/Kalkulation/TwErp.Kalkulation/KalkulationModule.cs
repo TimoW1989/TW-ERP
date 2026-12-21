@@ -11,6 +11,7 @@ using TwErp.Kalkulation.Persistenz;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Persistenz;
+using TwErp.Kernel.Sicherheit;
 
 namespace TwErp.Kalkulation;
 
@@ -19,7 +20,7 @@ public sealed class KalkulationModule : IModule
     /// <summary>Modulkennung, zugleich Routenpräfix und Datenbankschema.</summary>
     public const string Kennung = "kalkulation";
 
-    public ModuleManifest Manifest { get; } = new(Kennung, "Kalkulation", "0.1.0", []);
+    public ModuleManifest Manifest { get; } = new(Kennung, "Kalkulation", "0.1.0", [], KalkulationBerechtigungen.Alle, KalkulationBerechtigungen.Rollen);
 
     public void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -40,21 +41,27 @@ public sealed class KalkulationModule : IModule
     {
         var api = endpoints.MapGroup("/api/kalkulation").WithTags("Kalkulation");
 
-        api.MapPost("/berechnen", (Kalkulationsauftrag auftrag) => Ausfuehren(() => Zuschlagskalkulation.Berechne(auftrag)));
+        // Grobe Vorstufe (Paket A): Antworten mit Sätzen, Zuschlägen, Gewinn oder Kosten verlangen zusätzlich details.sehen.
+        api.MapPost("/berechnen", (Kalkulationsauftrag auftrag) => Ausfuehren(() => Zuschlagskalkulation.Berechne(auftrag)))
+            .Berechtigung(KalkulationBerechtigungen.Sehen).Berechtigung(KalkulationBerechtigungen.Details);
 
         // Losgrößen kommen aus der Abfrage (?losgroessen=1&losgroessen=10), der Auftrag aus dem Body;
         // zwei Body-Parameter kann Minimal API nicht binden.
         api.MapPost("/staffel", (Kalkulationsauftrag auftrag, [FromQuery] int[] losgroessen) =>
-            Ausfuehren(() => Zuschlagskalkulation.Staffel(auftrag, losgroessen)));
+            Ausfuehren(() => Zuschlagskalkulation.Staffel(auftrag, losgroessen)))
+            .Berechtigung(KalkulationBerechtigungen.Sehen).Berechtigung(KalkulationBerechtigungen.Details);
 
         api.MapGet("/beispiel", (int? losgroesse) =>
-            Ausfuehren(() => Zuschlagskalkulation.Berechne(Beispielkalkulation.Konsole(losgroesse ?? 50))));
+            Ausfuehren(() => Zuschlagskalkulation.Berechne(Beispielkalkulation.Konsole(losgroesse ?? 50))))
+            .Berechtigung(KalkulationBerechtigungen.Sehen).Berechtigung(KalkulationBerechtigungen.Details);
 
         // Eingaben des Beispielteils als Vorlage für die Oberfläche (ohne Datenbank).
-        api.MapGet("/beispiel/auftrag", () => Results.Ok(Beispielkalkulation.Konsole()));
+        api.MapGet("/beispiel/auftrag", () => Results.Ok(Beispielkalkulation.Konsole()))
+            .Berechtigung(KalkulationBerechtigungen.Sehen).Berechtigung(KalkulationBerechtigungen.Details);
 
         api.MapGet("/beispiel/staffel", () =>
-            Ausfuehren(() => Zuschlagskalkulation.Staffel(Beispielkalkulation.Konsole(), [1, 10, 50, 100, 500])));
+            Ausfuehren(() => Zuschlagskalkulation.Staffel(Beispielkalkulation.Konsole(), [1, 10, 50, 100, 500])))
+            .Berechtigung(KalkulationBerechtigungen.Sehen).Berechtigung(KalkulationBerechtigungen.Details);
 
         // Gespeicherte Kalkulationen je Mandant: GET/POST /api/kalkulation, GET/PUT/DELETE /api/kalkulation/{id}.
         api.MapGespeicherteKalkulationen();
@@ -74,4 +81,41 @@ public sealed class KalkulationModule : IModule
             return Results.Problem(title: "Kalkulation nicht möglich", detail: ex.Message.Split(" (Parameter")[0], statusCode: StatusCodes.Status400BadRequest);
         }
     }
+}
+
+/// <summary>Berechtigungen der Kalkulation und ihre Verteilung auf die mitgelieferten Rollen (Konzept Benutzerverwaltung 2.3).</summary>
+public static class KalkulationBerechtigungen
+{
+    public const string Sehen = "kalkulation.kalkulation.sehen";
+    public const string Anlegen = "kalkulation.kalkulation.anlegen";
+    public const string Aendern = "kalkulation.kalkulation.aendern";
+    public const string Loeschen = "kalkulation.kalkulation.loeschen";
+    public const string Details = "kalkulation.details.sehen";
+    public const string SchnittwerteSehen = "kalkulation.schnittwerte.sehen";
+    public const string SchnittwerteAendern = "kalkulation.schnittwerte.aendern";
+    public const string VorlagenSehen = "kalkulation.vorlagen.sehen";
+    public const string VorlagenAendern = "kalkulation.vorlagen.aendern";
+
+    private const string Kalkulationen = "Kalkulationen";
+
+    public static IReadOnlyList<Berechtigung> Alle { get; } =
+    [
+        new(Sehen, "Kalkulationen anzeigen und rechnen", Kalkulationen),
+        new(Anlegen, "Kalkulationen anlegen", Kalkulationen, Voraussetzt: [Sehen, Details]),
+        new(Aendern, "Kalkulationen ändern (auch Detailkalkulation)", Kalkulationen, Voraussetzt: [Sehen, Details]),
+        new(Loeschen, "Kalkulationen löschen", Kalkulationen, Voraussetzt: [Sehen, Details]),
+        new(Details, "Sätze, Zuschläge, Gewinn und Kosten sehen", Kalkulationen, IstFeld: true),
+        new(SchnittwerteSehen, "Schnittwerte anzeigen", "Schnittwerte"),
+        new(SchnittwerteAendern, "Schnittwerte ändern, Richtwerte übernehmen", "Schnittwerte", Voraussetzt: [SchnittwerteSehen]),
+        new(VorlagenSehen, "Bausteinbibliothek anzeigen", "Bausteine"),
+        new(VorlagenAendern, "Bausteine anlegen und löschen", "Bausteine", Voraussetzt: [VorlagenSehen]),
+    ];
+
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
+    {
+        [Systemrollen.Kalkulator] = [Sehen, Anlegen, Aendern, Loeschen, Details, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen, VorlagenAendern],
+        [Systemrollen.Arbeitsvorbereitung] = [Sehen, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen],
+        [Systemrollen.Vertrieb] = [Sehen],
+        [Systemrollen.NurLesen] = [Sehen, SchnittwerteSehen, VorlagenSehen],
+    };
 }
