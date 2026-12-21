@@ -80,6 +80,25 @@ public sealed partial class ModuleCatalog
         (Ereignisarten, _ereignisModul) = EreignissePruefen(ordered);
         Nummernkreise = NummernkreisePruefen(ordered);
         Transaktionscodes = TransaktionscodesPruefen(ordered, Berechtigungen);
+        Umbenennungen = UmbenennungenPruefen(ordered);
+    }
+
+    /// <summary>Frühere Kennung → heutige Kennung aller installierten Module (<see cref="ModuleManifest.FruehereKennungen"/>).</summary>
+    public IReadOnlyDictionary<string, string> Umbenennungen { get; }
+
+    /// <summary>Frühere Kennungen des Moduls <paramref name="kennung"/>; leer, wenn es nie umbenannt wurde oder fehlt.</summary>
+    public IReadOnlyList<string> FruehereKennungen(string kennung) =>
+        [.. Umbenennungen.Where(u => string.Equals(u.Value, kennung, StringComparison.Ordinal)).Select(u => u.Key)];
+
+    /// <summary>
+    /// Schlüssel mit früherer Modulkennung als Präfix (z. B. eine Berechtigung in einer eigenen Rolle) auf die heutige
+    /// Kennung umgeschrieben; null, wenn der Schlüssel zu keiner früheren Kennung gehört.
+    /// </summary>
+    public string? Umgeschrieben(string schluessel)
+    {
+        ArgumentNullException.ThrowIfNull(schluessel);
+        var punkt = schluessel.IndexOf('.', StringComparison.Ordinal);
+        return punkt > 0 && Umbenennungen.TryGetValue(schluessel[..punkt], out var neu) ? neu + schluessel[punkt..] : null;
     }
 
     /// <summary>Art → Ereignistyp aller veröffentlichten Ereignisse.</summary>
@@ -186,6 +205,35 @@ public sealed partial class ModuleCatalog
         }
         return codes;
     }
+
+    private static Dictionary<string, string> UmbenennungenPruefen(IReadOnlyList<IModule> module)
+    {
+        var umbenennungen = new Dictionary<string, string>(StringComparer.Ordinal);
+        // Auch Kennung und Schemas des Kerns (system, kern, benutzer) sind vergeben.
+        var heutige = module.Select(m => m.Manifest.Id).Concat([Kernberechtigungen.Kennung, "kern", "benutzer"]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var m in module.Select(m => m.Manifest))
+        {
+            foreach (var alt in m.FruehereKennungen)
+            {
+                if (!Kennungsschreibweise().IsMatch(alt))
+                {
+                    throw new InvalidOperationException($"Modul '{m.Id}': frühere Kennung '{alt}' besteht nur aus a-z.");
+                }
+                if (heutige.Contains(alt))
+                {
+                    throw new InvalidOperationException($"Modul '{m.Id}': frühere Kennung '{alt}' ist heute die Kennung eines Moduls.");
+                }
+                if (!umbenennungen.TryAdd(alt, m.Id))
+                {
+                    throw new InvalidOperationException($"Frühere Kennung '{alt}' ist mehrfach angemeldet.");
+                }
+            }
+        }
+        return umbenennungen;
+    }
+
+    [GeneratedRegex("^[a-z]+$")]
+    private static partial Regex Kennungsschreibweise();
 
     [GeneratedRegex("^[a-z]+(\\.[a-z]+){2}$")]
     private static partial Regex Ereignisschreibweise();

@@ -28,7 +28,7 @@ const LEER: Schichtvorlage[] = [{ beginn: '06:00', ende: '14:00', pause: '30' },
 /** Arbeitsplatzgruppen und Schichtmodelle (OP4A): anlegen, Schichtmodelle ändern (mit Hinweis auf betroffene Arbeitsplätze), löschen. */
 export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
   // Ohne stammdaten.aendern nur Anzeige: Bearbeiten, Löschen und Anlegen entfallen.
-  const aendern = useDarf()('fertigungsplanung.stammdaten.aendern')
+  const aendern = useDarf()('ressourcen.stammdaten.aendern')
   const [gruppen, setGruppen] = useState<Arbeitsplatzgruppe[] | null>(null)
   const [modelle, setModelle] = useState<Schichtmodell[] | null>(null)
   const [stand, setStand] = useState(0)

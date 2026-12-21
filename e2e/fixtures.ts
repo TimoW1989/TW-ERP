@@ -64,9 +64,9 @@ export function euro(text: string): number {
   return Number(text.replace(/[^\d,-]/g, '').replace(',', '.'))
 }
 
-// ---------- Fertigungsplanung (braucht die Datenbank; ohne Verbindung antwortet die API 503) ----------
+// ---------- Ressourcen (braucht die Datenbank; ohne Verbindung antwortet die API 503) ----------
 
-export const FP = '/api/fertigungsplanung'
+export const FP = '/api/ressourcen'
 
 /** true, wenn der Host mit Datenbank läuft. Ohne Datenbank (z. B. CI ohne Postgres-Dienst) werden die Tests übersprungen. */
 export async function mitDatenbank(request: APIRequestContext): Promise<boolean> {

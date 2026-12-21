@@ -129,6 +129,16 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
 2d. **`fertigungsplanung` aufteilen:** Stamm (Arbeitsplätze, Kapazität, Kalender) → Modul `ressourcen`;
    Fertigungsaufträge später → `fertigung`; Plantafel → `plantafel`. Jetzt umbenennen, solange nur Demodaten
    existieren (Migration, T-Codes bleiben). Danach Kern-Datenmodell Paket B2 (Betriebsmittel, Energie) in `ressourcen`.
+   *Stand 21.12.2026 (nicht committet):* umbenannt. Projekte `TwErp.Ressourcen`/`.Contracts`/`.Tests`, Namensraum,
+   Kennung, Schema und Route `/api/ressourcen`, Rechte `ressourcen.*`, Manifest „Ressourcen“, Launchpad-Gruppe
+   „Ressourcen“ (Kachel „Arbeitsplätze“), T-Codes CR01/CR02/OP4A/SCAL/CM01 unverändert. Übergang bestehender
+   Installationen: Manifest `FruehereKennungen = ["fertigungsplanung"]`; `Schemaumzug` benennt das alte Schema vor
+   den Migrationen um (Daten, Änderungsprotokoll, Migrationshistorie ziehen mit, Ids unverändert), Migration
+   `Umbenennung` schreibt Feldrechtsschlüssel im Änderungsprotokoll um, der Rollenabgleich beim Start die Rechte
+   aller Rollen; Test `RessourcenUmzugDatenbankTests` (Stand v2026.12.1 aufgebaut und migriert). Der
+   Kapazitätsabgleich CM01 bleibt vorerst in `ressourcen` und zieht mit `plantafel` um. `fertigung` und
+   `plantafel` sind noch nicht angelegt (nur Zielmodell). **Danach B2 in `ressourcen`** (Konzept Kern-Datenmodell 5/6,
+   Namen dort nachgezogen).
 2e. **Reihenfolge danach (Zielmodell):** Kalkulation 3–6 → `partner` (Kunden/Lieferanten mit Rollen,
    Rezyklat-Sperre anbinden, Kundeneigentum) → `preise` (Standard-/Kundenmaterialpreise, Preisblätter,
    Mindermenge; mit 8) → `dms`-Minimum → `vorgang`-Kern → `angebot` (Zuschnitte durch den Vertrieb) →
@@ -201,7 +211,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Annahmen
 
-- Kern-Datenmodell nach `docs/konzepte/kern-datenmodell.md` (Fable, 21.12.): Mengen im Kern, neues Modul `material` (Werkstoff, Halbzeugform, Artikel-Minimum, Charge/Genealogie, Zeugnis), Betriebsmittel und Energie in Fertigungsplanung. Vom Nutzer bestätigt (21.12.): direkt rückgeführter Anguss zählt als Rezyklat; kg von Platten/Zuschnitten berechnet aus Maß und Dichte; Chargenpflicht Metall nur wenn gefordert (Schalter je Artikel).
+- Kern-Datenmodell nach `docs/konzepte/kern-datenmodell.md` (Fable, 21.12.): Mengen im Kern, neues Modul `material` (Werkstoff, Halbzeugform, Artikel-Minimum, Charge/Genealogie, Zeugnis), Betriebsmittel und Energie in Fertigungsplanung (seit 2d: `ressourcen`). Vom Nutzer bestätigt (21.12.): direkt rückgeführter Anguss zählt als Rezyklat; kg von Platten/Zuschnitten berechnet aus Maß und Dichte; Chargenpflicht Metall nur wenn gefordert (Schalter je Artikel).
 - Benutzerverwaltung nach Konzept `docs/konzepte/benutzerverwaltung.md` (Fable, 21.12.): Cookie-Sitzung mit SameSite=Strict, CSRF-Schutz über Pflichtkopf `X-TW-Anfrage` + `Sec-Fetch-Site` statt Antiforgery-Token (gleichwertig für eine SPA im Firmennetz). Demobenutzer mit bekannten Passwörtern nur im Demomandanten; bei Serverinstallation Demobenutzer sperren bzw. Passwortwechsel erzwingen.
 - Kapazität je Tag = Schichtstunden ohne Pausen × Plätze × Nutzungsgrad, kaufmännisch auf 2 Stellen; Wochen summieren die gerundeten Tage.
 - Schicht über Mitternacht zählt zum Beginntag. Arbeitsplatznummer nach dem Anlegen nicht änderbar.
@@ -239,6 +249,16 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   (Namenskollisionen, Datenverlust bei PUT); auch `ArbeitsgangAbgleich.StammsatzEuro` der Kalkulation trägt das
   Feldrecht der Fertigungsplanung. Betriebskalender = Montag bis Freitag ohne Kalendertage (Feiertag, Betriebsurlaub);
   Schichtmodelle bleiben je Arbeitsplatz. Vorgangstypen: alle Module leer.
+- Umbenennung `fertigungsplanung` → `ressourcen` (2d, 21.12.): frühere Kennungen stehen im Manifest
+  (`FruehereKennungen`) und dürfen nie wieder vergeben werden; der Umzug läuft beim Migrieren (Host-Start in Dev und
+  `migrieren` über `twerp-betrieb`), ohne eigenen Befehl. Gibt es altes und neues Schema zugleich, bricht der Start ab
+  statt zu raten. Die alten Migrationsdateien tragen jetzt das Schema `ressourcen` (nur der Name, Ids gleich); neue
+  Installationen legen direkt `ressourcen` an. Rechte werden in allen Rollen umgeschrieben (mitgelieferte ohnehin aus
+  dem Manifest), ohne Eintrag im Änderungsprotokoll (Start ist keine Benutzeränderung), mit Logzeile. Frühere
+  Rollenänderungen in `benutzer.aenderung` bleiben wörtlich mit den alten Schlüsseln (Verlauf). Die Route heißt
+  `/api/ressourcen` (keine Umleitung von `/api/fertigungsplanung`: nur die eigene Oberfläche nutzt die API;
+  Direktlinks `#/t/<Code>` bleiben). Launchpad-Gruppe heißt „Ressourcen“ statt „Arbeitsvorbereitung“; die
+  Leitplanke F13 nennt nur den umbenannten Test (`RessourcenDatenbankTests`), die Regel selbst ist unverändert.
 
 ## Erledigt
 

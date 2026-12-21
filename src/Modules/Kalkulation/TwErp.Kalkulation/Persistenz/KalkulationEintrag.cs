@@ -147,7 +147,7 @@ internal sealed class ArbeitsgangEintrag
     [Feldberechtigung(KalkulationBerechtigungen.Details)]
     public decimal StundensatzEuro { get; set; }
 
-    /// <summary>Arbeitsplatznummer aus dem Stamm der Fertigungsplanung (nur die Nummer, keine Fremdschlüssel über Modulgrenzen).</summary>
+    /// <summary>Arbeitsplatznummer aus dem Stamm des Moduls Ressourcen (nur die Nummer, keine Fremdschlüssel über Modulgrenzen).</summary>
     public string? Arbeitsplatz { get; set; }
 
     /// <summary>Satz bewusst abweichend vom Stammsatz.</summary>

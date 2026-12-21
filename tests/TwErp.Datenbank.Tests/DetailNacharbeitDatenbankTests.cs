@@ -11,7 +11,7 @@ namespace TwErp.Datenbank.Tests;
 
 /// <summary>
 /// Nacharbeit Detailkalkulation mit Datenbank: Migration der Werkstoffgruppen (P → P2, N → N1), Vorgaben des Arbeitsplatzes
-/// über den Vertrag der Fertigungsplanung, Schnittwertstand gespeichert und mit Hinweis bei geänderter Tabelle.
+/// über den Vertrag des Moduls Ressourcen, Schnittwertstand gespeichert und mit Hinweis bei geänderter Tabelle.
 /// Eigene Fixture, weil der Migrationstest die Migration erneut ausführt.
 /// </summary>
 public sealed class DetailNacharbeitDatenbankTests(DatenbankFixture db) : IClassFixture<DatenbankFixture>

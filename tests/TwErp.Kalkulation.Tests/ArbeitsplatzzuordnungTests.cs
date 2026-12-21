@@ -1,4 +1,4 @@
-using TwErp.Fertigungsplanung.Contracts;
+using TwErp.Ressourcen.Contracts;
 using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain;
 

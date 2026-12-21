@@ -33,7 +33,7 @@ const wochentag = (iso: string) => WOCHENTAGE[((parseIsoDate(iso)?.getDay() ?? 1
  */
 export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void }) {
   // Ohne kalender.aendern nur Anzeige: Löschen, Feiertage übernehmen und Eintragen entfallen.
-  const aendern = useDarf()('fertigungsplanung.kalender.aendern')
+  const aendern = useDarf()('ressourcen.kalender.aendern')
   const [jahr, setJahr] = useState(() => new Date().getFullYear())
   const [tage, setTage] = useState<Kalendertag[] | null>(null)
   const [meldung, setMeldung] = useState<Meldung | null>(null)

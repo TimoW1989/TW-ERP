@@ -59,11 +59,11 @@ A = Administrator, K = Kalkulator, AV = Arbeitsvorbereitung, V = Vertrieb, W = W
 | `kalkulation.details.sehen` (Feld) | Stundensätze, Zuschlagssätze, Gewinn, Schemazeilen, Material-/Fertigungs-/Herstell-/Selbstkosten, Kosten je Arbeitsgang | x | x |  |  |  |  |
 | `kalkulation.schnittwerte.sehen` / `.aendern` | Schnittwerte lesen / ändern, Richtwerte übernehmen | x | x | x / x |  |  | x / – |
 | `kalkulation.vorlagen.sehen` / `.aendern` | Bausteinbibliothek lesen / anlegen, löschen | x | x | x / – |  |  | x / – |
-| `fertigungsplanung.arbeitsplatz.sehen` | Liste, Lesen, Kapazität (AmTerminal) | x | x | x |  | x | x |
-| `fertigungsplanung.arbeitsplatz.anlegen` / `.aendern` / `.loeschen` | POST / PUT / DELETE | x |  | x |  |  |  |
-| `fertigungsplanung.saetze.sehen` (Feld) | Maschinen-, Lohn-, Gesamtstundensatz, Kostenstelle | x | x | x |  |  |  |
-| `fertigungsplanung.stammdaten.sehen` / `.aendern` | Gruppen, Schichtmodelle | x | x / – | x |  |  | x / – |
-| `fertigungsplanung.kalender.sehen` / `.aendern` | Betriebskalender, Feiertagsvorschlag (sehen: AmTerminal) | x | x / – | x |  | x / – | x / – |
+| `ressourcen.arbeitsplatz.sehen` | Liste, Lesen, Kapazität (AmTerminal) | x | x | x |  | x | x |
+| `ressourcen.arbeitsplatz.anlegen` / `.aendern` / `.loeschen` | POST / PUT / DELETE | x |  | x |  |  |  |
+| `ressourcen.saetze.sehen` (Feld) | Maschinen-, Lohn-, Gesamtstundensatz, Kostenstelle | x | x | x |  |  |  |
+| `ressourcen.stammdaten.sehen` / `.aendern` | Gruppen, Schichtmodelle | x | x / – | x |  |  | x / – |
+| `ressourcen.kalender.sehen` / `.aendern` | Betriebskalender, Feiertagsvorschlag (sehen: AmTerminal) | x | x / – | x |  | x / – | x / – |
 | `material.werkstoff.*`, `material.artikel.*` (`sehen`: AmTerminal) | Werkstoffe, Artikel, Umrechnung, Proberechner (Kern-Datenmodell Paket A) | x | x | x | sehen |  sehen | sehen |
 | `material.index.freigeben` | Zeichnungsindex freigeben, als aktuell setzen, sperren (Anlegen/Löschen „in Arbeit“: `material.artikel.aendern`) | x | | x | | | |
 | `material.charge.sehen` / `.anlegen` / `.aendern` / `.loeschen` (`sehen`: AmTerminal) | Chargen, Rezyklatanteil, Verwendungsnachweis / anlegen / ändern, sperren / löschen ohne Kinder (Paket B1) | x | sehen, anlegen | x | sehen | sehen | sehen |
@@ -87,6 +87,8 @@ Katalogs (auch künftiger Module).
 - Eigene Rollen sind installationsweit definiert (Name eindeutig), die **Zuordnung** gilt je Benutzer und Mandant.
   Beim Sichern werden `Voraussetzt`-Schlüssel automatisch mit angehakt; unbekannte Schlüssel (Modul deinstalliert)
   bleiben gespeichert, wirken nicht und werden grau angezeigt.
+- Umbenannte Module (Manifest `FruehereKennungen`): Schlüssel mit altem Präfix werden beim Start in allen Rollen auf
+  die neue Kennung umgeschrieben, z. B. `fertigungsplanung.*` → `ressourcen.*` (Backlog 2d, bis v2026.12.1).
 - Löschen einer Rolle nur ohne Zuordnungen (409).
 
 ### 2.5 Systemverwalter, Administrator-Schutz, Erstinstallation, Demobenutzer

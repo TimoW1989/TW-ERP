@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using TwErp.Fertigungsplanung.Contracts;
+using TwErp.Ressourcen.Contracts;
 using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Detail;
@@ -23,12 +23,12 @@ public sealed class KalkulationModule : IModule
     public const string Kennung = "kalkulation";
 
     /// <summary>
-    /// Vorgaben-Schicht; nutzt den Vertrag der Fertigungsplanung optional (Arbeitsplätze und Sätze, Verwendungsnachweis).
+    /// Vorgaben-Schicht; nutzt den Vertrag des Moduls Ressourcen optional (Arbeitsplätze und Sätze, Verwendungsnachweis).
     /// </summary>
     public ModuleManifest Manifest { get; } = new(Kennung, "Kalkulation", "0.1.0", [], KalkulationBerechtigungen.Alle, KalkulationBerechtigungen.Rollen)
     {
         Schicht = Schicht.Vorgaben,
-        Nutzt = ["fertigungsplanung"],
+        Nutzt = ["ressourcen"],
         Nummernkreise = [new(KalkulationNummernbestand.Kreis, "Kalkulationen", "{N}")],
         Transaktionscodes =
         [
@@ -45,7 +45,7 @@ public sealed class KalkulationModule : IModule
         services.AddModulDbContext<KalkulationDbContext>();
         services.AddScoped<IDemodaten, KalkulationDemodaten>();
         services.AddScoped<INummernkreisBestand, KalkulationNummernbestand>();
-        // Erweiterungspunkt der Fertigungsplanung: Arbeitsplatz in Kalkulationen verwendet → nicht löschbar.
+        // Erweiterungspunkt des Moduls Ressourcen: Arbeitsplatz in Kalkulationen verwendet → nicht löschbar.
         services.AddScoped<IArbeitsplatzverwendung, KalkulationArbeitsplatzverwendung>();
 
         // Detailkalkulation: jeder Elementtyp ist ein Plug-in (IBearbeitungselement). Weitere Technologien

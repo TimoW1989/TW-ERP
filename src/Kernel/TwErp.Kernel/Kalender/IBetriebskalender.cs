@@ -5,8 +5,8 @@ namespace TwErp.Kernel.Kalender;
 /// <summary>
 /// Betriebskalender des aktiven Mandanten (Zielmodell „Betriebskalender“): Kern-Schnittstelle, damit Plattform- und
 /// Abwicklungsmodule (Fristen im Vorgang, Termine in Einkauf und Versand) Arbeitstage rechnen können, ohne das
-/// Stammdatenmodul zu kennen. Implementiert vom Modul mit dem Kalender (heute <c>fertigungsplanung</c>, später
-/// <c>ressourcen</c>); ohne dieses Modul gibt es keine Implementierung (<c>GetService</c> liefert null).
+/// Stammdatenmodul zu kennen. Implementiert vom Modul mit dem Kalender
+/// (<c>ressourcen</c>); ohne dieses Modul gibt es keine Implementierung (<c>GetService</c> liefert null).
 /// </summary>
 [Erweiterungspunkt(mehrfach: false)]
 public interface IBetriebskalender

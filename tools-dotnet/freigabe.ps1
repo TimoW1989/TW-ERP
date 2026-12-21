@@ -107,7 +107,7 @@ Invoke-Stufe 'Start-Rauchtest (Host im Release)' {
         if ($system.anmeldung -notin @('normal', 'gesperrt')) { throw "/api/system: anmeldung 'normal' oder 'gesperrt' erwartet, gefunden '$($system.anmeldung)'." }
         if ($null -ne $system.module -or $null -ne $system.mandant) { throw '/api/system verrät ohne Anmeldung Module oder Mandant.' }
         # Ohne Anmeldung: /api/system/ich und jede Fachroute 401 (ProblemDetails).
-        foreach ($pfad in @('/api/system/ich', '/api/kalkulation', '/api/fertigungsplanung/arbeitsplaetze')) {
+        foreach ($pfad in @('/api/system/ich', '/api/kalkulation', '/api/ressourcen/arbeitsplaetze')) {
             try { $status = [int](Invoke-WebRequest -Uri "$basis$pfad" -UseBasicParsing -TimeoutSec 5).StatusCode }
             catch { $status = [int]$_.Exception.Response.StatusCode }
             if ($status -ne 401) { throw "$($pfad): 401 ohne Anmeldung erwartet, erhalten $status." }

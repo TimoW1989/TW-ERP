@@ -129,9 +129,9 @@ export const getKalkulation = (losgroesse: number, signal?: AbortSignal) =>
 
 export const getStaffel = (signal?: AbortSignal) => getJson<Staffelpreis[]>('/api/kalkulation/beispiel/staffel', signal)
 
-// ---------- Fertigungsplanung: Arbeitsplätze, Schichtmodelle, Betriebskalender ----------
+// ---------- Ressourcen: Arbeitsplätze, Schichtmodelle, Betriebskalender ----------
 
-const FP = '/api/fertigungsplanung'
+const FP = '/api/ressourcen'
 
 export interface Arbeitsplatzgruppe { id: string; nummer: string; bezeichnung: string; anzahlArbeitsplaetze: number; version: number }
 /** Wochentag 1 = Montag … 7 = Sonntag, Uhrzeiten „HH:mm“. */
@@ -168,7 +168,7 @@ export interface Arbeitsplatz extends Omit<ArbeitsplatzEingabe, 'kostenstelle' |
   gruppeId: string
   gruppeNummer: string
   gruppeBezeichnung: string
-  // Ohne fertigungsplanung.saetze.sehen fehlen Sätze und Kostenstelle.
+  // Ohne ressourcen.saetze.sehen fehlen Sätze und Kostenstelle.
   kostenstelle?: string | null
   maschinenstundensatzEuro?: number
   lohnstundensatzEuro?: number

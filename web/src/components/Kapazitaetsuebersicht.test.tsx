@@ -20,7 +20,7 @@ describe('KapazitaetsuebersichtPage', () => {
     render(<KapazitaetsuebersichtPage onOpen={onOpen} />)
 
     const tabelle = await screen.findByRole('table', { name: 'Kapazität je Woche' })
-    expect(f.mock.calls[0]).toEqual(['/api/fertigungsplanung/kapazitaet/uebersicht?ab=2026-12-21&wochen=8', expect.anything()])
+    expect(f.mock.calls[0]).toEqual(['/api/ressourcen/kapazitaet/uebersicht?ab=2026-12-21&wochen=8', expect.anything()])
     expect(within(tabelle).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
       'Gruppe / Arbeitsplatz', 'KW 5221.12.–27.12.20262 Tage frei', 'KW 5328.12.2026–03.01.2027', 'Summe h', 'Belastung h',
     ])
@@ -43,6 +43,6 @@ describe('KapazitaetsuebersichtPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Spätere Wochen/ }))
     await vi.waitFor(() => expect(f).toHaveBeenCalledTimes(2))
-    expect(f.mock.calls[1]?.[0]).toBe('/api/fertigungsplanung/kapazitaet/uebersicht?ab=2027-02-15&wochen=8')
+    expect(f.mock.calls[1]?.[0]).toBe('/api/ressourcen/kapazitaet/uebersicht?ab=2027-02-15&wochen=8')
   })
 })

@@ -66,7 +66,7 @@ dotnet run --project src/Host/TwErp.Host      # http://localhost:5080
 |---|---|
 | Format/Codestil | `dotnet format TwErp.slnx --verify-no-changes` |
 | Analyse (Analyzer `latest-recommended`, Codestil im Build) | `dotnet build TwErp.slnx -c Release` (muss ohne Warnung bauen) |
-| Unit- und Eigenschaftstests (xUnit, FsCheck) | `dotnet test tests/TwErp.Kalkulation.Tests`, `dotnet test tests/TwErp.Fertigungsplanung.Tests`, `dotnet test tests/TwErp.Kernel.Tests` (Mengen), `dotnet test tests/TwErp.Material.Tests` |
+| Unit- und Eigenschaftstests (xUnit, FsCheck) | `dotnet test tests/TwErp.Kalkulation.Tests`, `dotnet test tests/TwErp.Ressourcen.Tests`, `dotnet test tests/TwErp.Kernel.Tests` (Mengen), `dotnet test tests/TwErp.Material.Tests` |
 | Architekturtests (Modulgrenzen) | `dotnet test tests/TwErp.ArchitectureTests` |
 | Integrationstests (Host im Speicher, HTTP, ohne Datenbank) | `dotnet test tests/TwErp.Host.Tests` |
 | Betriebswerkzeug (Einrichten, Update, Rückfall, Freigaberegel; simulierte Dienste) | `dotnet test tests/TwErp.Betrieb.Tests` |
@@ -88,7 +88,7 @@ Die Freigabe startet den Host aus `bin/Release` auf Port 5099 (Parameter `-Port`
 
 PostgreSQL 18, eine Datenbank `twerp`, je Modul ein Schema: `kern` (Mandantenstamm `kern.mandant`),
 `kalkulation` (gespeicherte Kalkulationen `kalkulation.kalkulation`, `.arbeitsgang`, `.fremdleistung`),
-`fertigungsplanung` (Arbeitsplatzstamm: `.arbeitsplatzgruppe`, `.schichtmodell` mit Schichten als jsonb,
+`ressourcen` (Arbeitsplatzstamm: `.arbeitsplatzgruppe`, `.schichtmodell` mit Schichten als jsonb,
 `.arbeitsplatz`, `.kalendertag` für Feiertage und Betriebsurlaub), `material` (`.werkstoff`, `.artikel`,
 `.artikel_einheit`); eigene Zähleinheiten in `kern.mengeneinheit`. Migrationsreihenfolge kern → benutzer → material → übrige.
 Jedes Schema hat seine eigene Migrationshistorie (`<schema>.__ef_migrations_history`) und seinen
@@ -185,7 +185,7 @@ Konzept: `docs/konzepte/benutzerverwaltung.md` (Paket A und B umgesetzt; PIN/Aus
 - **Entwickler-Konto (optional):** das User Secret `Anmeldung:EntwicklerPasswort` legt in Development den
   Systemverwalter `entwickler` an (abschaltbar mit `Anmeldung:Entwickler = false`).
 - **Feldfilter (Paket B):** Berechtigungen mit `Felder` (z. B. `kalkulation.details.sehen`,
-  `fertigungsplanung.saetze.sehen`) sind Feldrechte. Ein globaler Endpunktfilter (`MitFeldfilter()` in
+  `ressourcen.saetze.sehen`) sind Feldrechte. Ein globaler Endpunktfilter (`MitFeldfilter()` in
   `Program.cs`) entfernt die genannten JSON-Eigenschaften aus jeder Antwort unter `/api/<modul>`, wenn das
   Feldrecht fehlt; neue sensible Felder also im Modulmanifest unter `Felder` eintragen. Schreiben ohne
   Feldrecht: Arbeitsplatz behält Sätze/Kostenstelle; Kalkulationen ohne `details.sehen` sind ohnehin nur lesbar.
@@ -194,7 +194,7 @@ Konzept: `docs/konzepte/benutzerverwaltung.md` (Paket A und B umgesetzt; PIN/Aus
   derselben `SaveChanges`-Transaktion. Protokolliert werden Entitäten mit `[Protokolliert("Art", Schluessel=…)]`,
   Kinder mit `[ProtokollTeil]`; `[NichtProtokolliert]`, `[OhneWert]` (nur „geändert“) und
   `[Feldberechtigung]` (Feld nur mit Feldrecht sichtbar) an Eigenschaften. Lesen: `Aenderungsprotokoll.LesenAsync`;
-  je Objekt `GET /api/kalkulation/{id}/aenderungen`, `GET /api/fertigungsplanung/arbeitsplaetze/{id}/aenderungen`
+  je Objekt `GET /api/kalkulation/{id}/aenderungen`, `GET /api/ressourcen/arbeitsplaetze/{id}/aenderungen`
   (Recht „sehen“ des Objekts), zentral `GET /api/system/protokoll` und `GET /api/system/anmeldeprotokoll`
   (`system.protokoll.sehen`). Demodaten-Reset schreibt nur einen Hinweis (`Protokollschalter.Aus`).
 - **Mandantenverwaltung (SCC4):** `GET/POST /api/system/mandantenverwaltung`, `PUT …/{nummer}` (Name, Sperre),
@@ -231,8 +231,8 @@ dotnet ef migrations add <Name> --project src/Kernel/TwErp.Kernel.Data --startup
 dotnet ef migrations add <Name> --project src/Modules/Kalkulation/TwErp.Kalkulation --startup-project src/Modules/Kalkulation/TwErp.Kalkulation --context KalkulationDbContext --output-dir Persistenz/Migrations
 # Benutzer (Schema benutzer)
 dotnet ef migrations add <Name> --project src/Kernel/TwErp.Kernel.Data --startup-project src/Kernel/TwErp.Kernel.Data --context BenutzerDbContext --output-dir Benutzer/Migrations
-# Fertigungsplanung (Schema fertigungsplanung)
-dotnet ef migrations add <Name> --project src/Modules/Fertigungsplanung/TwErp.Fertigungsplanung --startup-project src/Modules/Fertigungsplanung/TwErp.Fertigungsplanung --context FertigungsplanungDbContext --output-dir Persistenz/Migrations
+# Ressourcen (Schema ressourcen)
+dotnet ef migrations add <Name> --project src/Modules/Ressourcen/TwErp.Ressourcen --startup-project src/Modules/Ressourcen/TwErp.Ressourcen --context RessourcenDbContext --output-dir Persistenz/Migrations
 # Material (Schema material)
 dotnet ef migrations add <Name> --project src/Modules/Material/TwErp.Material --startup-project src/Modules/Material/TwErp.Material --context MaterialDbContext --output-dir Persistenz/Migrations
 ```
@@ -240,6 +240,17 @@ dotnet ef migrations add <Name> --project src/Modules/Material/TwErp.Material --
 `migrations add` braucht keine Datenbank. Der Architekturtest `Migrationen_passen_zum_Modell`
 schlägt fehl, wenn eine Modelländerung ohne Migration eingecheckt wird. Migrationsdateien gelten
 als generierter Code (`.editorconfig`, `[**/Migrations/*.cs]`).
+
+**Modul umbenennen** (Beispiel Backlog 2d: `fertigungsplanung` → `ressourcen`): Kennung, Schema, Rechtepräfix und
+Route ändern sich gemeinsam; die alte Kennung kommt ins Manifest (`FruehereKennungen`) und darf nie wieder vergeben
+werden. In den bestehenden Migrationen wird nur der Schemaname ersetzt (Ids bleiben). Beim Migrieren benennt
+`Schemaumzug` das alte Schema vor den Migrationen um (`ALTER SCHEMA … RENAME`; Tabellen, Daten, Änderungsprotokoll
+und `__ef_migrations_history` ziehen mit, EF findet die angewendeten Migrationen im neuen Schema wieder);
+`AusstehendeMigrationenAsync` meldet bis dahin „Schema … umbenennen“. Gibt es altes und neues Schema zugleich, bricht
+der Start mit Meldung ab (keine Daten überschreiben). Beim Start schreibt `BenutzerStart.RollenAbgleichenAsync` die
+Rechte aller Rollen mit altem Präfix um (`ModuleCatalog.Umgeschrieben`); eine Migration des Moduls schreibt
+Feldrechtsschlüssel im eigenen Änderungsprotokoll um (`Umbenennung`). Einträge in `benutzer.aenderung` (frühere
+Rollenänderungen) bleiben wörtlich. Test: `RessourcenUmzugDatenbankTests` baut den Stand v2026.12.1 auf und migriert.
 
 ### Migration-Bundles (Auslieferung)
 
@@ -279,7 +290,7 @@ Invoke-RestMethod -Method Post http://localhost:5080/api/system/demo/zuruecksetz
 | Methode | Pfad | Antwort |
 |---|---|---|
 | GET | `/api/kalkulation?nummer=` | Liste des Mandanten (optional genau eine Nummer), neueste Nummer zuerst: `nummer`, Bezeichnung, Losgröße, `herstellkostenJeStueck`, `verkaufspreisJeStueck`, `geaendertAm` |
-| GET | `/api/kalkulation/arbeitsplaetze` | Auswahl für Arbeitsgänge: nicht gesperrte Arbeitsplätze `{ nummer, bezeichnung, gruppe, stundensatzEuro, gesperrt }`; ohne Fertigungsplanung oder Datenbank leer (200) |
+| GET | `/api/kalkulation/arbeitsplaetze` | Auswahl für Arbeitsgänge: nicht gesperrte Arbeitsplätze `{ nummer, bezeichnung, gruppe, stundensatzEuro, gesperrt }`; ohne Modul Ressourcen oder Datenbank leer (200) |
 | GET | `/api/kalkulation/{id}` | Auftrag + berechnetes Ergebnis, `nummer`, `version`, `abgleich` je Arbeitsgang mit Arbeitsplatz (`stammsatzEuro`, `gesperrt`, `bekannt`, `abweichung`) |
 | POST | `/api/kalkulation` | Body `Kalkulationsauftrag` → 201 mit fortlaufender `nummer` je Mandant; nicht rechenbar, unbekannter oder gesperrter Arbeitsplatz → 400 |
 | PUT | `/api/kalkulation/{id}` | Body `{ version, auftrag }` → 200; veraltete Version → 409 |
@@ -333,8 +344,8 @@ Abwicklung), keine Zyklen. T-Codes stehen zusätzlich in `web/src/lib/router.ts`
 **Erweiterungspunkt** (`[Erweiterungspunkt]` an einer Schnittstelle im Kern oder im Vertrag eines unteren Moduls):
 höhere Module implementieren und registrieren ihn (`services.AddScoped<IArbeitsplatzverwendung, …>()`), der
 Definierende löst alle auf (`IEnumerable<T>`) und kommt ohne sie aus. Beispiele: `IEinheitenverwendung`,
-`INummernkreisBestand`, `IDemodaten` (Kern), `IArbeitsplatzverwendung` (Fertigungsplanung), `IBetriebskalender`
-(Kern, `mehrfach: false`, implementiert die Fertigungsplanung).
+`INummernkreisBestand`, `IDemodaten` (Kern), `IArbeitsplatzverwendung` (Ressourcen), `IBetriebskalender`
+(Kern, `mehrfach: false`, implementiert das Modul Ressourcen).
 
 **Feldrechte in Verträgen:** sensible Eigenschaften eines Vertrags-records tragen
 `[property: Feldrecht(<Modul>Feldrechte.<Recht>)]`; der Feldfilter lässt sie unter jeder Route weg, wenn dem Benutzer
@@ -358,15 +369,17 @@ des eigenen Schemas in derselben Transaktion wie die Verarbeitung → idempotent
 eigenen Scope im `Systemkontext` des Mandanten aus der Zeile (`IAktuellerBenutzer.Name` = `system (Ereignis …)`);
 Fehler → Wiederholung, nach `MaxVersuche` Totliste. Ereignisse ändern ihre Form nur mit neuer Version.
 Hintergrundarbeit ohne Ereignis: `await using var scope = Systemkontext.Beginnen(dienste, mandant, "Zweck")`.
-Beispiel: `TwErp.Fertigungsplanung.Contracts.IArbeitsplatzAuskunft` (Nummer, Bezeichnung, Gruppe, Stundensatz
+Beispiel: `TwErp.Ressourcen.Contracts.IArbeitsplatzAuskunft` (Nummer, Bezeichnung, Gruppe, Stundensatz
 gesamt, gesperrt) – implementiert von `Persistenz/ArbeitsplatzAuskunft.cs`, genutzt von der Kalkulation.
 
 Eigenes SQL in Migrationen (`migrationBuilder.Sql`) schreibt das Schema immer in Anführungszeichen
 (`"kalkulation".tabelle`); der Generator ersetzt es in Tests durch das Schema mit Präfix.
 
-### Modul Fertigungsplanung (Arbeitsplatzstamm)
+### Modul Ressourcen (Arbeitsplatzstamm)
 
-`src/Modules/Fertigungsplanung/TwErp.Fertigungsplanung`, Kennung `fertigungsplanung`, Schema `fertigungsplanung`.
+`src/Modules/Ressourcen/TwErp.Ressourcen`, Kennung `ressourcen`, Schema `ressourcen` (Stammdatenschicht; bis v2026.12.1
+`fertigungsplanung`, siehe „Modul umbenennen“). Fertigungsaufträge kommen in `fertigung`, die Belegung in `plantafel`;
+der Kapazitätsabgleich `CM01` bleibt bis zur Plantafel hier.
 `Domain/` ist persistenzfrei: `Schichtmodell` (Schichten je Wochentag, über Mitternacht zählt zum
 Beginntag), `Kapazitaetsrechnung` (Stunden je Tag = Schichtstunden ohne Pausen × Plätze × Nutzungsgrad,
 **je Tag kaufmännisch auf 2 Nachkommastellen gerundet**, Wochen und Summe addieren die gerundeten Tage;
@@ -378,7 +391,7 @@ Fronleichnam einzelner Gemeinden in Sachsen/Thüringen nicht enthalten; 24./31.1
 `ArbeitsplatzRegeln` (Feldprüfungen mit deutschen Meldungen). Demodaten Mandant 900: Gruppen BLE, ZER, SWE,
 NAC, Schichtmodelle „2-Schicht Mo–Fr“ und „1-Schicht“, sechs Arbeitsplätze, Feiertage 2026 und 2027.
 
-Alle Pfade unter `/api/fertigungsplanung`; ohne Datenbank 503, Fehler als ProblemDetails (400 mit
+Alle Pfade unter `/api/ressourcen`; ohne Datenbank 503, Fehler als ProblemDetails (400 mit
 `errors` je Feld, 409 bei veralteter `version` mit `aktuelleVersion` oder wenn ein Stammsatz noch verwendet wird).
 
 | Methode | Pfad | Antwort |
@@ -396,7 +409,7 @@ Alle Pfade unter `/api/fertigungsplanung`; ohne Datenbank 503, Fehler als Proble
 | GET | `/feiertage/bundeslaender` | 16 Länder `{ kuerzel, name }` ohne Datenbank |
 | GET | `/kapazitaet/uebersicht?ab=&wochen=` | CM01: ab Montag der Woche von `ab` (Standard heute), 1–26 Wochen (Standard 8); `wochen` mit `freieTage`, `gruppen[].arbeitsplaetze[]` mit `stunden` je KW, `summe`, `belastungStunden` (bis zur Plantafel null); gesperrte nicht enthalten (`gesperrteNichtEnthalten`) |
 
-Oberfläche: Launchpad-Gruppe „Arbeitsvorbereitung“, `/nCR01` Liste, `/nCR02 [Nummer]` Arbeitsplatz ändern,
+Oberfläche: Launchpad-Gruppe „Ressourcen“, `/nCR01` Liste, `/nCR02 [Nummer]` Arbeitsplatz ändern,
 `/nSCAL` Betriebskalender (Feiertagsvorschlag je Bundesland, Auswahl im Browser gemerkt: localStorage
 `tw-erp.feiertagsvorschlag`), `/nOP4A` Gruppen und Schichtmodelle (Schichtmodell ändern mit Hinweis auf betroffene
 Arbeitsplätze, 409 mit „Neu laden“), `/nCM01` Kapazitätsübersicht (Gruppen aufklappbar, KW-Spalten, Summenzeile).
@@ -454,7 +467,7 @@ Verträge `IChargenAuskunft`, `IRezyklatPruefung` (Abnehmer als record mit `Rezy
 `tests/TwErp.Datenbank.Tests` startet den Host gegen die lokale Datenbank. Verbindung: Umgebungsvariable
 `TWERP_TEST_DB` oder das User Secret des Hosts. Fehlt beides (CI), werden die Tests übersprungen.
 Da die Rolle `twerp` keine Datenbanken anlegen darf, isoliert jeder Testlauf seine Daten über ein
-Schemapräfix (`t_<8 hex>_kern`, `t_<8 hex>_kalkulation`, `t_<8 hex>_fertigungsplanung`) und löscht diese Schemas danach. Nach einem
+Schemapräfix (`t_<8 hex>_kern`, `t_<8 hex>_kalkulation`, `t_<8 hex>_ressourcen`) und löscht diese Schemas danach. Nach einem
 abgebrochenen Lauf übrig gebliebene Schemas: `select nspname from pg_namespace where nspname ~ '^t_[0-9a-f]{8}_'`.
 
 ## Testversion bauen

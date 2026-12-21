@@ -8,7 +8,7 @@ using TwErp.Kalkulation.Domain;
 namespace TwErp.Datenbank.Tests;
 
 /// <summary>
-/// Kalkulation mit Arbeitsplätzen aus der Fertigungsplanung (über den Vertrag IArbeitsplatzAuskunft):
+/// Kalkulation mit Arbeitsplätzen aus dem Modul Ressourcen (über den Vertrag IArbeitsplatzAuskunft):
 /// Satzübernahme, Übersteuern, Abweichung nach Stammänderung, gesperrte Plätze, Auswahl und Liste.
 /// </summary>
 public sealed class KalkulationArbeitsplatzDatenbankTests(DatenbankFixture db) : IClassFixture<DatenbankFixture>
@@ -32,9 +32,9 @@ public sealed class KalkulationArbeitsplatzDatenbankTests(DatenbankFixture db) :
     /// <summary>Legt einen eigenen Arbeitsplatz (Satz 50 + 30 = 80 €/h) an und liefert ihn als änderbares JSON.</summary>
     private static async Task<JsonObject> PlatzAnlegen(HttpClient client, string nummer)
     {
-        var gruppe = (await Get(client, "/api/fertigungsplanung/gruppen")).EnumerateArray().First().GetProperty("id").GetGuid();
-        var modell = (await Get(client, "/api/fertigungsplanung/schichtmodelle")).EnumerateArray().First().GetProperty("id").GetGuid();
-        using var angelegt = await client.PostAsJsonAsync(U("/api/fertigungsplanung/arbeitsplaetze"), new
+        var gruppe = (await Get(client, "/api/ressourcen/gruppen")).EnumerateArray().First().GetProperty("id").GetGuid();
+        var modell = (await Get(client, "/api/ressourcen/schichtmodelle")).EnumerateArray().First().GetProperty("id").GetGuid();
+        using var angelegt = await client.PostAsJsonAsync(U("/api/ressourcen/arbeitsplaetze"), new
         {
             nummer,
             bezeichnung = $"Prüfplatz {nummer}",
@@ -53,7 +53,7 @@ public sealed class KalkulationArbeitsplatzDatenbankTests(DatenbankFixture db) :
     private static async Task PlatzAendern(HttpClient client, JsonObject platz, Action<JsonObject> aendern)
     {
         aendern(platz);
-        using var antwort = await client.PutAsJsonAsync(U($"/api/fertigungsplanung/arbeitsplaetze/{platz["id"]}"), platz);
+        using var antwort = await client.PutAsJsonAsync(U($"/api/ressourcen/arbeitsplaetze/{platz["id"]}"), platz);
         Assert.Equal(HttpStatusCode.OK, antwort.StatusCode);
         platz["version"] = (await Json(antwort)).GetProperty("version").GetInt32();
     }

@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting;
 using TwErp.Kernel.Data.Ereignisse;
 using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Mengen;
+using TwErp.Kernel.Modules;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
@@ -87,13 +88,68 @@ public static partial class DatenbankDienste
     private static partial Regex Praefixformat();
 }
 
-internal sealed class ModulDatenbank<TContext>(TContext kontext) : IModulDatenbank
+internal sealed class ModulDatenbank<TContext>(TContext kontext, IServiceProvider dienste) : IModulDatenbank
     where TContext : ModulDbContext
 {
     public string Schema => kontext.Schema;
 
-    public Task MigrierenAsync(CancellationToken ct = default) => kontext.Database.MigrateAsync(ct);
+    public async Task MigrierenAsync(CancellationToken ct = default)
+    {
+        await Schemaumzug.UmziehenAsync(kontext, FruehereSchemas(), ct);
+        await kontext.Database.MigrateAsync(ct);
+    }
 
+    /// <summary>Steht ein Umzug aus einem früheren Schema an, zuerst nur dieser (die Historie liegt noch im alten Schema).</summary>
     public async Task<IReadOnlyList<string>> AusstehendeMigrationenAsync(CancellationToken ct = default) =>
-        [.. await kontext.Database.GetPendingMigrationsAsync(ct)];
+        await Schemaumzug.AltesSchemaAsync(kontext, FruehereSchemas(), ct) is { } alt
+            ? [$"Schema {alt} → {kontext.Schema} umbenennen"]
+            : [.. await kontext.Database.GetPendingMigrationsAsync(ct)];
+
+    /// <summary>Physische Namen der früheren Schemas (Manifest <c>FruehereKennungen</c>, mit Testpräfix).</summary>
+    private List<string> FruehereSchemas() =>
+        [.. (dienste.GetService<ModuleCatalog>()?.FruehereKennungen(kontext.LogischesSchema) ?? []).Select(k => kontext.SchemaPraefix + k)];
+}
+
+/// <summary>
+/// Umzug eines umbenannten Moduls: das frühere Schema wird vor den Migrationen mit <c>ALTER SCHEMA … RENAME</c>
+/// umbenannt. Tabellen, Daten, Änderungsprotokoll und Migrationshistorie (<c>__ef_migrations_history</c> liegt im
+/// Schema) ziehen damit unverändert um; die Migrations-Ids bleiben gleich, EF findet sie im neuen Schema wieder.
+/// </summary>
+internal static class Schemaumzug
+{
+    /// <summary>Früheres Schema, das umzuziehen ist; null ohne Umzug. Gibt es altes und neues Schema zugleich, bricht der Start ab.</summary>
+    public static async Task<string?> AltesSchemaAsync(ModulDbContext kontext, IReadOnlyList<string> frueher, CancellationToken ct)
+    {
+        if (frueher.Count == 0)
+        {
+            return null;
+        }
+        string[] namen = [.. frueher, kontext.Schema];
+        var vorhanden = await kontext.Database
+            .SqlQueryRaw<string>("select nspname as \"Value\" from pg_namespace where nspname = any({0})", [namen])
+            .ToListAsync(ct);
+        var alte = frueher.Where(vorhanden.Contains).ToList();
+        if (alte.Count == 0)
+        {
+            return null;
+        }
+        if (alte.Count > 1 || vorhanden.Contains(kontext.Schema))
+        {
+            throw new InvalidOperationException(
+                $"Schema {kontext.Schema} lässt sich nicht übernehmen: es gibt zugleich {string.Join(", ", alte.Append(kontext.Schema).Distinct())}. "
+                + "Vor dem Start klären, welches Schema die Daten hält (Sicherung), und das andere entfernen.");
+        }
+        return alte[0];
+    }
+
+    public static async Task UmziehenAsync(ModulDbContext kontext, IReadOnlyList<string> frueher, CancellationToken ct)
+    {
+        if (await AltesSchemaAsync(kontext, frueher, ct) is not { } alt)
+        {
+            return;
+        }
+        // Namen sind geprüft (Präfix und Kennung nur a-z, 0-9, _) und stehen in Anführungszeichen.
+        var sql = "alter schema \"" + alt + "\" rename to \"" + kontext.Schema + "\"";
+        await kontext.Database.ExecuteSqlRawAsync(sql, ct);
+    }
 }

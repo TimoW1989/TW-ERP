@@ -4,7 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.Internal;
-using TwErp.Fertigungsplanung;
+using TwErp.Ressourcen;
 using TwErp.Kalkulation;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Benutzer;
@@ -31,7 +31,7 @@ public sealed class UmgebungsmarkeDatenbankTests(DatenbankFixture db) : IClassFi
         dienste.AddSingleton<IConfiguration>(k);
         dienste.AddSingleton<IHostEnvironment>(new HostingEnvironment { EnvironmentName = Environments.Production });
         dienste.AddLogging();
-        var katalog = new ModuleCatalog([new KalkulationModule(), new FertigungsplanungModule()]);
+        var katalog = new ModuleCatalog([new KalkulationModule(), new RessourcenModule()]);
         dienste.AddSingleton(katalog);
         dienste.AddKernDatenbank();
         dienste.AddBenutzerverwaltung();

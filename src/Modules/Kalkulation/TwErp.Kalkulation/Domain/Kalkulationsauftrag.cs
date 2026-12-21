@@ -8,7 +8,7 @@ namespace TwErp.Kalkulation.Domain;
 /// <param name="RuestzeitMin">Rüstzeit tr je Los in Minuten.</param>
 /// <param name="StueckzeitMin">Stückzeit te je Stück in Minuten.</param>
 /// <param name="StundensatzEuro">Maschinen- oder Platzstundensatz in €/h (VDI 3258, inkl. Lohn).</param>
-/// <param name="Arbeitsplatz">Optional: Arbeitsplatznummer aus dem Stamm der Fertigungsplanung, z. B. "3101".</param>
+/// <param name="Arbeitsplatz">Optional: Arbeitsplatznummer aus dem Stamm des Moduls Ressourcen, z. B. "3101".</param>
 /// <param name="SatzUebersteuert">Der Satz wurde bewusst abweichend vom Stammsatz des Arbeitsplatzes eingegeben.</param>
 /// <param name="Detail">Optional: Detailkalkulation (Bearbeitungselemente), aus der tr und te stammen.</param>
 /// <param name="ZeitenUebersteuert">Mit Detail: tr/te wurden danach von Hand geändert (Detail bleibt erhalten).</param>

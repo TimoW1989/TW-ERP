@@ -77,7 +77,7 @@ describe('API-Client', () => {
   })
 })
 
-describe('API-Client Fertigungsplanung', () => {
+describe('API-Client Ressourcen', () => {
   it('Feldfehler und aktuelle Version aus ProblemDetails', async () => {
     mockFetch(async () => json({ title: 'Arbeitsplatz ungültig', detail: 'Der Nutzungsgrad …', errors: { nutzungsgradProzent: ['Der Nutzungsgrad …'], plaetze: 'kein Array' } }, 400))
     const e = await createArbeitsplatz({ nummer: '1' } as ArbeitsplatzEingabe).catch((x: unknown) => x)
@@ -96,28 +96,28 @@ describe('API-Client Fertigungsplanung', () => {
     expect((init?.headers as Record<string, string>)['Content-Type']).toBe('application/json')
     const d = mockFetch(async () => new Response(null, { status: 204 }))
     await expect(deleteArbeitsplatz('id1', 2)).resolves.toBeUndefined()
-    expect(d.mock.calls[0]?.[0]).toBe('/api/fertigungsplanung/arbeitsplaetze/id1?version=2')
+    expect(d.mock.calls[0]?.[0]).toBe('/api/ressourcen/arbeitsplaetze/id1?version=2')
   })
   it('findArbeitsplatz fragt nach der Nummer und liefert null, wenn es keinen gibt', async () => {
     const f = mockFetch(async () => json([]))
     await expect(findArbeitsplatz('31/01')).resolves.toBeNull()
-    expect(f.mock.calls[0]?.[0]).toBe('/api/fertigungsplanung/arbeitsplaetze?nummer=31%2F01')
+    expect(f.mock.calls[0]?.[0]).toBe('/api/ressourcen/arbeitsplaetze?nummer=31%2F01')
   })
   it('Kapazität mit Zeitraum', async () => {
     const f = mockFetch(async () => json({ wochen: [] }))
     await getKapazitaet('id', '2027-03-22', '2027-04-18')
-    expect(f.mock.calls[0]?.[0]).toBe('/api/fertigungsplanung/arbeitsplaetze/id/kapazitaet?von=2027-03-22&bis=2027-04-18')
+    expect(f.mock.calls[0]?.[0]).toBe('/api/ressourcen/arbeitsplaetze/id/kapazitaet?von=2027-03-22&bis=2027-04-18')
   })
 })
 
-describe('API Fertigungsplanung: Feiertage, Schichtmodell ändern, Kapazitätsübersicht', () => {
+describe('API Ressourcen: Feiertage, Schichtmodell ändern, Kapazitätsübersicht', () => {
   it('Feiertagsvorschlag mit und ohne Bundesland', async () => {
     const f = mockFetch(async () => json([]))
     await getFeiertagsvorschlag(2027, { bundesland: 'BY', heiligabendSilvester: true })
     await getFeiertagsvorschlag(2027, { bundesland: '', heiligabendSilvester: false })
     expect(f.mock.calls.map((c) => c[0])).toEqual([
-      '/api/fertigungsplanung/feiertage/vorschlag?jahr=2027&bundesland=BY&heiligabendSilvester=true',
-      '/api/fertigungsplanung/feiertage/vorschlag?jahr=2027',
+      '/api/ressourcen/feiertage/vorschlag?jahr=2027&bundesland=BY&heiligabendSilvester=true',
+      '/api/ressourcen/feiertage/vorschlag?jahr=2027',
     ])
   })
   it('Feiertage übernehmen per POST, Standard bundesweit', async () => {
@@ -125,8 +125,8 @@ describe('API Fertigungsplanung: Feiertage, Schichtmodell ändern, Kapazitätsü
     await uebernehmeFeiertage(2027)
     await uebernehmeFeiertage(2027, { bundesland: 'SN', heiligabendSilvester: false })
     expect(f.mock.calls.map((c) => [c[1]?.method, c[0]])).toEqual([
-      ['POST', '/api/fertigungsplanung/kalender/feiertage?jahr=2027'],
-      ['POST', '/api/fertigungsplanung/kalender/feiertage?jahr=2027&bundesland=SN'],
+      ['POST', '/api/ressourcen/kalender/feiertage?jahr=2027'],
+      ['POST', '/api/ressourcen/kalender/feiertage?jahr=2027&bundesland=SN'],
     ])
   })
   it('Schichtmodell ändern: PUT mit Version, 409 mit aktueller Version', async () => {
@@ -134,14 +134,14 @@ describe('API Fertigungsplanung: Feiertage, Schichtmodell ändern, Kapazitätsü
     const err = await updateSchichtmodell('m1', { name: 'X', schichten: [], version: 2 }).catch((e: unknown) => e)
     expect((err as ApiError).status).toBe(409)
     expect((err as ApiError).aktuelleVersion).toBe(3)
-    expect(f.mock.calls[0]?.[0]).toBe('/api/fertigungsplanung/schichtmodelle/m1')
+    expect(f.mock.calls[0]?.[0]).toBe('/api/ressourcen/schichtmodelle/m1')
     expect(f.mock.calls[0]?.[1]?.method).toBe('PUT')
     expect(JSON.parse(String(f.mock.calls[0]?.[1]?.body))).toEqual({ name: 'X', schichten: [], version: 2 })
   })
   it('Kapazitätsübersicht ab Montag für n Wochen', async () => {
     const f = mockFetch(async () => json({ wochen: [] }))
     await getKapazitaetsuebersicht('2027-01-04', 8)
-    expect(f.mock.calls[0]?.[0]).toBe('/api/fertigungsplanung/kapazitaet/uebersicht?ab=2027-01-04&wochen=8')
+    expect(f.mock.calls[0]?.[0]).toBe('/api/ressourcen/kapazitaet/uebersicht?ab=2027-01-04&wochen=8')
   })
   it('schreibende Anfragen senden den CSRF-Kopf, lesende nicht', async () => {
     const f = mockFetch(async () => json({ id: 'x' }))
@@ -166,7 +166,7 @@ describe('API Fertigungsplanung: Feiertage, Schichtmodell ändern, Kapazitätsü
   it('403 liefert die Meldung des Servers ohne Abmeldung', async () => {
     const hoerer = vi.fn()
     const weg = beiAbmeldung(hoerer)
-    mockFetch(async () => json({ title: 'Keine Berechtigung', detail: 'Es fehlt: Arbeitsplätze ändern.', berechtigung: 'fertigungsplanung.arbeitsplatz.aendern' }, 403))
+    mockFetch(async () => json({ title: 'Keine Berechtigung', detail: 'Es fehlt: Arbeitsplätze ändern.', berechtigung: 'ressourcen.arbeitsplatz.aendern' }, 403))
     await expect(updateArbeitsplatz('1', {} as ArbeitsplatzEingabe)).rejects.toMatchObject({ status: 403, message: 'Es fehlt: Arbeitsplätze ändern.' })
     expect(hoerer).not.toHaveBeenCalled()
     weg()

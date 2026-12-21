@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using TwErp.Kernel.Modules;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Kernel.Tenancy;
@@ -30,6 +31,7 @@ public sealed partial class BenutzerStart(
     BenutzerDbContext db,
     UserManager<BenutzerEintrag> benutzer,
     Berechtigungskatalog katalog,
+    ModuleCatalog module,
     IMandantVerzeichnis mandanten,
     AnmeldeOptionen optionen,
     BerechtigungsCache cache,
@@ -43,6 +45,29 @@ public sealed partial class BenutzerStart(
     public async Task RollenAbgleichenAsync(CancellationToken ct = default)
     {
         var vorhanden = await db.Rollen.Include(r => r.Berechtigungen).ToListAsync(ct);
+        // Umbenannte Module (Manifest FruehereKennungen): Rechte mit altem Präfix in allen Rollen auf die neue Kennung
+        // umschreiben, z. B. fertigungsplanung.arbeitsplatz.sehen → ressourcen.arbeitsplatz.sehen. Idempotent.
+        var umgeschrieben = 0;
+        foreach (var rolle in vorhanden)
+        {
+            foreach (var alt in rolle.Berechtigungen.ToList())
+            {
+                if (module.Umgeschrieben(alt.Schluessel) is not { } neu)
+                {
+                    continue;
+                }
+                rolle.Berechtigungen.Remove(alt);
+                if (rolle.Berechtigungen.All(b => b.Schluessel != neu))
+                {
+                    rolle.Berechtigungen.Add(new RolleBerechtigung { RolleId = rolle.Id, Schluessel = neu });
+                }
+                umgeschrieben++;
+            }
+        }
+        if (umgeschrieben > 0)
+        {
+            RechteUmgeschrieben(log, umgeschrieben);
+        }
         foreach (var name in Systemrollen.Alle)
         {
             var rolle = vorhanden.FirstOrDefault(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase));
@@ -170,6 +195,9 @@ public sealed partial class BenutzerStart(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Entwickler-Benutzer nicht angelegt: {Grund}")]
     private static partial void EntwicklerFehler(ILogger log, string grund);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Anzahl} Rechte in Rollen auf umbenannte Module umgeschrieben.")]
+    private static partial void RechteUmgeschrieben(ILogger log, int anzahl);
 }
 
 /// <summary>

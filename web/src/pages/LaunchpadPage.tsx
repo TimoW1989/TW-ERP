@@ -25,8 +25,8 @@ const GRUPPEN: Gruppe[] = [
     ],
   },
   {
-    id: 'grp-av',
-    title: 'Arbeitsvorbereitung',
+    id: 'grp-res',
+    title: 'Ressourcen',
     kacheln: [
       { title: 'Arbeitsplätze', sub: 'Maschinen, Stundensätze und Kapazität', tcode: 'CR01', route: { page: 'arbeitsplaetze' } },
       { title: 'Betriebskalender', sub: 'Feiertage und Betriebsurlaub', tcode: 'SCAL', route: { page: 'betriebskalender' } },

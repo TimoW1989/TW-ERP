@@ -296,7 +296,7 @@ button.tw-tile:hover { border-color: var(--accent); }
   * { transition: none; animation: none; }
 }
 
-/* ---------- Fertigungsplanung: Liste, Objektseite mit Formular, Meldungen ---------- */
+/* ---------- Ressourcen: Liste, Objektseite mit Formular, Meldungen ---------- */
 .tw-tilegroup-row { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-7); }
 .tw-link { color: var(--accent); text-decoration: none; font-weight: 600; }
 .tw-link:hover { text-decoration: underline; }

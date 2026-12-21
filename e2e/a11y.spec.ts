@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { demoKalkulation, demoWelle, expect, mitDatenbank, OHNE_DB, openArbeitsplaetze, openArbeitsplatz, openKalkulation, openKalkulationBearbeiten, openKalkulationen, openDetail, openLaunchpad, openAnmeldung, ANONYM, test } from './fixtures'
 
-// Barrierefreiheit (axe-core) auf Launchpad, Kalkulation und den Seiten der Fertigungsplanung, je Hell und Dunkel.
+// Barrierefreiheit (axe-core) auf Launchpad, Kalkulation und den Seiten des Moduls Ressourcen, je Hell und Dunkel.
 // Verstöße der Schwere critical/serious lassen den Test scheitern; moderate/minor stehen nur im Bericht.
 // Ausnahmen nur mit Begründung eintragen.
 const KNOWN_EXCEPTIONS: Record<string, string> = {}

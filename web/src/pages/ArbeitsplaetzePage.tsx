@@ -21,7 +21,7 @@ export function filterArbeitsplaetze(liste: readonly Arbeitsplatz[], suche: stri
 /** Arbeitsplätze (CR01): Liste mit Suche, Gruppenfilter, gesperrte ein-/ausblenden (Standard: aus) und Summenzeile. */
 export function ArbeitsplaetzePage({ onOpen }: { onOpen: (r: Route) => void }) {
   const darf = useDarf()
-  const saetze = darf('fertigungsplanung.saetze.sehen')
+  const saetze = darf('ressourcen.saetze.sehen')
   const [liste, setListe] = useState<Arbeitsplatz[] | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
   const [suche, setSuche] = useState('')
@@ -60,7 +60,7 @@ export function ArbeitsplaetzePage({ onOpen }: { onOpen: (r: Route) => void }) {
           <a className="tw-btn" href={hrefFor({ page: 'schichtmodelle' })}>Gruppen und Schichtmodelle</a>
           <a className="tw-btn" href={hrefFor({ page: 'betriebskalender' })}>Betriebskalender</a>
           <a className="tw-btn" href={hrefFor({ page: 'kapazitaet' })}>Kapazitätsübersicht</a>
-          {darf('fertigungsplanung.arbeitsplatz.anlegen') ? (
+          {darf('ressourcen.arbeitsplatz.anlegen') ? (
             <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => onOpen({ page: 'arbeitsplatz-anlegen' })}>
               Arbeitsplatz anlegen
             </button>

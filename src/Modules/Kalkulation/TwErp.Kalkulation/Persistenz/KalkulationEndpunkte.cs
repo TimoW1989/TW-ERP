@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
-using TwErp.Fertigungsplanung.Contracts;
+using TwErp.Ressourcen.Contracts;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Detail;
 using TwErp.Kernel.Data;
@@ -83,7 +83,7 @@ internal static class KalkulationEndpunkte
         return Results.Ok(liste.ToList());
     }
 
-    /// <summary>Auswahl für Arbeitsgänge: nicht gesperrte Arbeitsplätze mit Stundensatz; ohne Fertigungsplanung oder Datenbank leer.</summary>
+    /// <summary>Auswahl für Arbeitsgänge: nicht gesperrte Arbeitsplätze mit Stundensatz; ohne Modul Ressourcen oder Datenbank leer.</summary>
     private static async Task<IResult> Arbeitsplaetze(HttpContext http, CancellationToken ct)
     {
         var dienste = http.RequestServices;

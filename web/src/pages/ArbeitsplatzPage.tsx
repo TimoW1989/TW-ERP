@@ -56,9 +56,9 @@ const vorgabeFelder: { feld: (typeof vorgabefelder)[number]; label: string; unit
 export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string | null; vorlage?: string; onOpen: (r: Route) => void }) {
   const darf = useDarf()
   // Ohne saetze.sehen fehlen Kostenstelle und Sätze; ohne Schreibrecht ist das Formular nur lesbar.
-  const saetze = darf('fertigungsplanung.saetze.sehen')
-  const nurLesen = !darf(nummer !== null ? 'fertigungsplanung.arbeitsplatz.aendern' : 'fertigungsplanung.arbeitsplatz.anlegen')
-  const darfAnlegen = darf('fertigungsplanung.arbeitsplatz.anlegen')
+  const saetze = darf('ressourcen.saetze.sehen')
+  const nurLesen = !darf(nummer !== null ? 'ressourcen.arbeitsplatz.aendern' : 'ressourcen.arbeitsplatz.anlegen')
+  const darfAnlegen = darf('ressourcen.arbeitsplatz.anlegen')
   const [ap, setAp] = useState<Arbeitsplatz | null>(null)
   const [form, setForm] = useState<ArbeitsplatzFormular>(() => leeresFormular())
   const [feldfehler, setFeldfehler] = useState<Feldfehler>({})

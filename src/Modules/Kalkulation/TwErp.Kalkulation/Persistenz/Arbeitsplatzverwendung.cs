@@ -1,10 +1,10 @@
 using Microsoft.EntityFrameworkCore;
-using TwErp.Fertigungsplanung.Contracts;
+using TwErp.Ressourcen.Contracts;
 
 namespace TwErp.Kalkulation.Persistenz;
 
 /// <summary>
-/// Erweiterungspunkt der Fertigungsplanung: Kalkulationen, deren Arbeitsgänge die Arbeitsplatznummer verwenden.
+/// Erweiterungspunkt des Moduls Ressourcen: Kalkulationen, deren Arbeitsgänge die Arbeitsplatznummer verwenden.
 /// Ein verwendeter Arbeitsplatz lässt sich dann nicht löschen (nur sperren).
 /// </summary>
 internal sealed class KalkulationArbeitsplatzverwendung(KalkulationDbContext db) : IArbeitsplatzverwendung

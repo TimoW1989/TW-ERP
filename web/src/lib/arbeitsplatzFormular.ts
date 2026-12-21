@@ -64,7 +64,7 @@ export function formularAus(a: Arbeitsplatz): ArbeitsplatzFormular {
     nummer: a.nummer,
     bezeichnung: a.bezeichnung,
     gruppeId: a.gruppeId,
-    // Ohne fertigungsplanung.saetze.sehen fehlen Kostenstelle und Sätze; der Server behält sie beim Sichern.
+    // Ohne ressourcen.saetze.sehen fehlen Kostenstelle und Sätze; der Server behält sie beim Sichern.
     kostenstelle: a.kostenstelle ?? '',
     maschinenstundensatzEuro: a.maschinenstundensatzEuro === undefined ? '' : formatNumber(a.maschinenstundensatzEuro),
     lohnstundensatzEuro: a.lohnstundensatzEuro === undefined ? '' : formatNumber(a.lohnstundensatzEuro),

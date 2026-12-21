@@ -27,7 +27,7 @@ await page.getByRole('table', { name: 'Staffelpreise' }).getByRole('row').nth(5)
 await page.waitForTimeout(300)
 await page.screenshot({ path: `docs/screenshots/kalkulation-${theme}.png` })
 
-if ((await page.request.get(`${B}/api/fertigungsplanung/gruppen`)).status() === 200) {
+if ((await page.request.get(`${B}/api/ressourcen/gruppen`)).status() === 200) {
   await page.request.post(`${B}/api/system/demo/zuruecksetzen`, { headers: { 'X-TW-Anfrage': '1' } })
   await page.clock.setFixedTime(new Date('2027-03-24T10:00:00'))
   await page.goto(`${B}/#/arbeitsplaetze`)

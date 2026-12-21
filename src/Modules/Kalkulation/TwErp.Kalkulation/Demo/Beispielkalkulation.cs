@@ -33,7 +33,7 @@ public static class Beispielkalkulation
             GewinnProzent: 12m,
             SkontoProzent: 2m));
 
-    /// <summary>Maschinenparameter des Demo-Arbeitsplatzes 2101 „Drehen CNC“ (wie im Demostamm der Fertigungsplanung).</summary>
+    /// <summary>Maschinenparameter des Demo-Arbeitsplatzes 2101 „Drehen CNC“ (wie im Demostamm des Moduls Ressourcen).</summary>
     public static Maschinendaten DrehenCnc { get; } = new(4000, 15m, 3m, "Arbeitsplatz 2101");
 
     private static Elementeingabe E(string typ, string bezeichnung, params (string Name, decimal Wert)[] werte) =>

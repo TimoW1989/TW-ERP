@@ -1,4 +1,4 @@
-using TwErp.Fertigungsplanung.Contracts;
+using TwErp.Ressourcen.Contracts;
 using TwErp.Kernel.Sicherheit;
 
 namespace TwErp.Kalkulation.Domain;
@@ -9,7 +9,7 @@ namespace TwErp.Kalkulation.Domain;
 /// <param name="Arbeitsplatz">Arbeitsplatznummer.</param>
 /// <param name="Bekannt">Der Arbeitsplatz steht (noch) im Stamm.</param>
 /// <param name="Bezeichnung">Bezeichnung im Stamm.</param>
-/// <param name="StammsatzEuro">Aktueller Stundensatz gesamt im Stamm (Feldrecht der Fertigungsplanung, Regel R8).</param>
+/// <param name="StammsatzEuro">Aktueller Stundensatz gesamt im Stamm (Feldrecht des Moduls Ressourcen, Regel R8).</param>
 /// <param name="Gesperrt">Arbeitsplatz ist gesperrt.</param>
 /// <param name="Abweichung">Nicht übersteuerter Satz weicht vom aktuellen Stammsatz ab (Stamm hat sich geändert).</param>
 public sealed record ArbeitsgangAbgleich(
@@ -18,7 +18,7 @@ public sealed record ArbeitsgangAbgleich(
     string Arbeitsplatz,
     bool Bekannt,
     string? Bezeichnung,
-    [property: Feldrecht(FertigungsplanungFeldrechte.SaetzeSehen)] decimal? StammsatzEuro,
+    [property: Feldrecht(RessourcenFeldrechte.SaetzeSehen)] decimal? StammsatzEuro,
     bool Gesperrt,
     bool Abweichung);
 

@@ -3,8 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
-using TwErp.Fertigungsplanung;
-using TwErp.Fertigungsplanung.Contracts;
+using TwErp.Ressourcen;
+using TwErp.Ressourcen.Contracts;
 using TwErp.Kalkulation;
 using TwErp.Kalkulation.Domain.Detail;
 using TwErp.Kernel.Data;
@@ -68,11 +68,11 @@ public class ModulgrenzenTests
     }
 
     [Fact]
-    public void Kalkulation_kennt_die_Fertigungsplanung_nur_ueber_ihren_Vertrag()
+    public void Kalkulation_kennt_die_Ressourcen_nur_ueber_ihren_Vertrag()
     {
         var referenzen = TwErpReferenzen(typeof(KalkulationModule).Assembly.GetName().Name!);
 
-        Assert.DoesNotContain(typeof(FertigungsplanungModule).Assembly.GetName().Name!, referenzen);
+        Assert.DoesNotContain(typeof(RessourcenModule).Assembly.GetName().Name!, referenzen);
         Assert.Contains(typeof(IArbeitsplatzAuskunft).Assembly.GetName().Name!, referenzen);
     }
 

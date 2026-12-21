@@ -248,10 +248,10 @@ export function berechtigungFuer(route: Route): string | null {
     case 'arbeitsplaetze':
     case 'arbeitsplatz':
     case 'arbeitsplatz-einstieg':
-    case 'kapazitaet': return 'fertigungsplanung.arbeitsplatz.sehen'
-    case 'arbeitsplatz-anlegen': return 'fertigungsplanung.arbeitsplatz.anlegen'
-    case 'betriebskalender': return 'fertigungsplanung.kalender.sehen'
-    case 'schichtmodelle': return 'fertigungsplanung.stammdaten.sehen'
+    case 'kapazitaet': return 'ressourcen.arbeitsplatz.sehen'
+    case 'arbeitsplatz-anlegen': return 'ressourcen.arbeitsplatz.anlegen'
+    case 'betriebskalender': return 'ressourcen.kalender.sehen'
+    case 'schichtmodelle': return 'ressourcen.stammdaten.sehen'
     case 'benutzer':
     case 'benutzer-detail': return 'system.benutzer.sehen'
     case 'rollen':

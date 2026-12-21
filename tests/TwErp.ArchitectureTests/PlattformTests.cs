@@ -91,13 +91,13 @@ public partial class PlattformTests
     }
 
     [Fact]
-    public void Kalkulation_nutzt_die_Fertigungsplanung_in_der_Vorgabenschicht()
+    public void Kalkulation_nutzt_die_Ressourcen_in_der_Vorgabenschicht()
     {
         var k = Modullandschaft.Modul("kalkulation").Manifest;
         Assert.Equal(Schicht.Vorgaben, k.Schicht);
-        Assert.Contains("fertigungsplanung", k.Nutzt);
+        Assert.Contains("ressourcen", k.Nutzt);
         Assert.Equal(Schicht.Stammdaten, Modullandschaft.Modul("material").Manifest.Schicht);
-        Assert.Equal(Schicht.Stammdaten, Modullandschaft.Modul("fertigungsplanung").Manifest.Schicht);
+        Assert.Equal(Schicht.Stammdaten, Modullandschaft.Modul("ressourcen").Manifest.Schicht);
     }
 
     // ---- Vertragsarten ----
@@ -164,7 +164,7 @@ public partial class PlattformTests
                 Assert.True(implementierer.Count <= 1, $"{punkt.Name} erlaubt höchstens eine Implementierung: {string.Join(", ", implementierer)}");
             }
         }
-        Assert.Equal(["fertigungsplanung"], Modullandschaft.Module.Where(m => m.Implementierung.GetTypes().Any(t => typeof(IBetriebskalender).IsAssignableFrom(t) && !t.IsInterface)).Select(m => m.Id));
+        Assert.Equal(["ressourcen"], Modullandschaft.Module.Where(m => m.Implementierung.GetTypes().Any(t => typeof(IBetriebskalender).IsAssignableFrom(t) && !t.IsInterface)).Select(m => m.Id));
     }
 
     [Fact]

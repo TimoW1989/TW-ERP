@@ -40,8 +40,8 @@ public sealed class PaketBDatenbankTests(DatenbankFixture db) : IClassFixture<Da
         var id = liste![0]!["id"]!.GetValue<Guid>();
         var kalkulation = await admin.GetFromJsonAsync<JsonNode>(U($"/api/kalkulation/{id}"));
         var arbeitsgang = kalkulation!["auftrag"]!["arbeitsgaenge"]![0]!["nummer"]!.GetValue<string>();
-        var platz = (await admin.GetFromJsonAsync<JsonArray>(U("/api/fertigungsplanung/arbeitsplaetze")))![0]!["id"]!.GetValue<Guid>();
-        var modell = (await admin.GetFromJsonAsync<JsonArray>(U("/api/fertigungsplanung/schichtmodelle")))![0]!["id"]!.GetValue<Guid>();
+        var platz = (await admin.GetFromJsonAsync<JsonArray>(U("/api/ressourcen/arbeitsplaetze")))![0]!["id"]!.GetValue<Guid>();
+        var modell = (await admin.GetFromJsonAsync<JsonArray>(U("/api/ressourcen/schichtmodelle")))![0]!["id"]!.GetValue<Guid>();
         return (id, arbeitsgang, platz, modell);
     }
 
@@ -112,18 +112,18 @@ public sealed class PaketBDatenbankTests(DatenbankFixture db) : IClassFixture<Da
     {
         var (_, _, arbeitsplatz, _) = await DemoIdsAsync();
         using var admin = db.Client();
-        var vorher = (await admin.GetFromJsonAsync<JsonObject>(U($"/api/fertigungsplanung/arbeitsplaetze/{arbeitsplatz}")))!;
-        using var ohneSaetze = db.Factory.MitBerechtigungen("fertigungsplanung.arbeitsplatz.sehen", "fertigungsplanung.arbeitsplatz.aendern");
+        var vorher = (await admin.GetFromJsonAsync<JsonObject>(U($"/api/ressourcen/arbeitsplaetze/{arbeitsplatz}")))!;
+        using var ohneSaetze = db.Factory.MitBerechtigungen("ressourcen.arbeitsplatz.sehen", "ressourcen.arbeitsplatz.aendern");
         var eingabe = (JsonObject)vorher.DeepClone();
         eingabe["maschinenstundensatzEuro"] = 1m;
         eingabe["lohnstundensatzEuro"] = 1m;
         eingabe["kostenstelle"] = "X";
         eingabe["bezeichnung"] = "Ohne Sätze geändert";
-        using var antwort = await ohneSaetze.PutAsJsonAsync(U($"/api/fertigungsplanung/arbeitsplaetze/{arbeitsplatz}"), eingabe);
+        using var antwort = await ohneSaetze.PutAsJsonAsync(U($"/api/ressourcen/arbeitsplaetze/{arbeitsplatz}"), eingabe);
         Assert.True(antwort.StatusCode == HttpStatusCode.OK, await antwort.Content.ReadAsStringAsync());
         Assert.Null((await Json(antwort))["maschinenstundensatzEuro"]);
 
-        var nachher = (await admin.GetFromJsonAsync<JsonObject>(U($"/api/fertigungsplanung/arbeitsplaetze/{arbeitsplatz}")))!;
+        var nachher = (await admin.GetFromJsonAsync<JsonObject>(U($"/api/ressourcen/arbeitsplaetze/{arbeitsplatz}")))!;
         Assert.Equal("Ohne Sätze geändert", nachher["bezeichnung"]!.GetValue<string>());
         foreach (var feld in new[] { "maschinenstundensatzEuro", "lohnstundensatzEuro", "kostenstelle" })
         {
@@ -325,7 +325,7 @@ public sealed class PaketBDatenbankTests(DatenbankFixture db) : IClassFixture<Da
         finally
         {
             File.Delete(datei);
-            foreach (var schema in new[] { "kern", "benutzer", "kalkulation", "fertigungsplanung" })
+            foreach (var schema in new[] { "kern", "benutzer", "kalkulation", "ressourcen" })
             {
                 await db.AusfuehrenAsync($"drop schema if exists \"{praefix}{schema}\" cascade");
             }

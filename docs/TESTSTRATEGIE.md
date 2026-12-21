@@ -34,23 +34,23 @@ Einmalig nach `npm ci`: `npx playwright install chromium`.
 | Barrierefreiheit, Kontrast | `e2e/a11y.spec.ts`, `npm run contrast` |
 | Nur Tokens im eigenen CSS | `npm run lint` (`tools/lint-design.test.mjs`) |
 
-## Akzeptanzkriterien Arbeitsplatzstamm (Fertigungsplanung) und ihre Tests
+## Akzeptanzkriterien Arbeitsplatzstamm (Modul Ressourcen) und ihre Tests
 
-.NET: `tests/TwErp.Fertigungsplanung.Tests` (Domain, FsCheck), `tests/TwErp.Host.Tests/FertigungsplanungHostTests.cs`
-(ohne Datenbank), `tests/TwErp.Datenbank.Tests/FertigungsplanungDatenbankTests.cs` (PostgreSQL, Schemapräfix).
+.NET: `tests/TwErp.Ressourcen.Tests` (Domain, FsCheck), `tests/TwErp.Host.Tests/RessourcenHostTests.cs`
+(ohne Datenbank), `tests/TwErp.Datenbank.Tests/RessourcenDatenbankTests.cs` (PostgreSQL, Schemapräfix).
 
 | Kriterium | Test |
 | --- | --- |
 | Kapazität = Schichtstunden ohne Pausen × Plätze × Nutzungsgrad, je Tag auf 2 Stellen gerundet | `KapazitaetsrechnungTests` (Laser 12,75 h/Tag, Rundung 0,505 → 0,51), Eigenschaften in `KapazitaetsEigenschaftsTests` (Summen konsistent, 0–24 h × Plätze, monoton im Nutzungsgrad, doppelte Plätze ≈ doppelte Stunden) |
-| Feiertage und Betriebsurlaub ohne Kapazität, Wochen nach ISO 8601 | `KapazitaetsrechnungTests` (Osterwochen 2027: 51 / 51 / 63,75 / 63,75, KW 53/2026), Eigenschaft „Kalendertage 0“, `FertigungsplanungDatenbankTests` (Betriebsurlaub 14 Tage) |
-| Schichten über Mitternacht, keine Überschneidung, Pause kürzer als Schicht | `StammdatenRegelnTests`, `FertigungsplanungDatenbankTests` (3-Schicht 112,5 h, Überschneidung → 400) |
-| Bundesweite Feiertage mit Ostern | `StammdatenRegelnTests` (2027, Himmelfahrt = 1. Mai 2008), Eigenschaft Ostersonntag 22.3.–25.4., `FertigungsplanungHostTests` (Vorschlag ohne DB) |
-| CRUD, doppelte Nummer, Nummer unveränderlich, 409 mit aktueller Version, Löschen in Verwendung → 409, Mandantentrennung, Demo-Reset | `FertigungsplanungDatenbankTests` |
-| Ohne Datenbank 503 mit ProblemDetails | `FertigungsplanungHostTests` |
-| Liste zeigt die Demo-Arbeitsplätze, Suche und Gruppenfilter | `e2e/arbeitsplaetze.spec.ts`, `Fertigungsplanung.test.tsx` (`filterArbeitsplaetze`) |
+| Feiertage und Betriebsurlaub ohne Kapazität, Wochen nach ISO 8601 | `KapazitaetsrechnungTests` (Osterwochen 2027: 51 / 51 / 63,75 / 63,75, KW 53/2026), Eigenschaft „Kalendertage 0“, `RessourcenDatenbankTests` (Betriebsurlaub 14 Tage) |
+| Schichten über Mitternacht, keine Überschneidung, Pause kürzer als Schicht | `StammdatenRegelnTests`, `RessourcenDatenbankTests` (3-Schicht 112,5 h, Überschneidung → 400) |
+| Bundesweite Feiertage mit Ostern | `StammdatenRegelnTests` (2027, Himmelfahrt = 1. Mai 2008), Eigenschaft Ostersonntag 22.3.–25.4., `RessourcenHostTests` (Vorschlag ohne DB) |
+| CRUD, doppelte Nummer, Nummer unveränderlich, 409 mit aktueller Version, Löschen in Verwendung → 409, Mandantentrennung, Demo-Reset | `RessourcenDatenbankTests` |
+| Ohne Datenbank 503 mit ProblemDetails | `RessourcenHostTests` |
+| Liste zeigt die Demo-Arbeitsplätze, Suche und Gruppenfilter | `e2e/arbeitsplaetze.spec.ts`, `Ressourcen.test.tsx` (`filterArbeitsplaetze`) |
 | `/nCR01`, `/nCR02 3101`, `/nSCAL`, `/nOP4A` | `e2e/arbeitsplaetze.spec.ts`, `router.test.ts` |
 | Anlegen und Sichern (Strg+S), Änderung bleibt nach Neuladen; Als Vorlage kopieren; Sperren/Freigeben | `e2e/arbeitsplaetze.spec.ts` |
-| Validierungsfehler am Feld (Nutzungsgrad 150, Pflichtfelder, keine Zahl) | `e2e/arbeitsplaetze.spec.ts` „Validierung“, `arbeitsplatzFormular.test.ts`, `Fertigungsplanung.test.tsx` (`Field`) |
+| Validierungsfehler am Feld (Nutzungsgrad 150, Pflichtfelder, keine Zahl) | `e2e/arbeitsplaetze.spec.ts` „Validierung“, `arbeitsplatzFormular.test.ts`, `Ressourcen.test.tsx` (`Field`) |
 | Gleichzeitige Änderung verständlich (409, Neu laden) | `e2e/arbeitsplaetze.spec.ts` „Konflikt“, `api.test.ts` |
 | Kapazitätsvorschau 4 Wochen ab Montag | `e2e/arbeitsplaetze.spec.ts` (Uhr 24.03.2027), `datum.test.ts` (fast-check: Montag, ISO-Rundreise) |
 | Betriebsurlaub von–bis eintragen und löschen | `e2e/arbeitsplaetze.spec.ts` „Betriebskalender“, `kalender.test.ts` (Gruppierung) |
@@ -61,18 +61,19 @@ Einmalig nach `npm ci`: `npx playwright install chromium`.
 
 | Kriterium | Test |
 | --- | --- |
-| Schichtmodell ändern und umbenennen, wirkt auf die Kapazität der Plätze, 409 mit aktueller Version, doppelter Name → 400, Anzahl betroffener Plätze | `FertigungsplanungDatenbankTests` „Schichtmodell_aendern…“, `schicht.test.ts` (Editorzeilen, fast-check), `api.test.ts`, `e2e/arbeitsvorbereitung.spec.ts` „Schichtmodell ändern“ |
-| CR01: gesperrte standardmäßig aus, Schalter mit Zähler | `Fertigungsplanung.test.tsx` (`filterArbeitsplaetze`), `e2e/arbeitsvorbereitung.spec.ts` „Arbeitsplatzliste“, `e2e/arbeitsplaetze.spec.ts` „Sperren und Freigeben“ |
-| Landesfeiertage aller 16 Länder (Anzahl 2027, Bayern, Sachsen, BB/HE-Sonntage, Einführungsjahre), Buß- und Bettag, 24./31.12. betriebsfrei, Kürzel | `LandesfeiertageTests` (inkl. Eigenschaft Buß- und Bettag), `FertigungsplanungHostTests` (Vorschlag BY, 400, Länderliste) |
-| Feiertage je Bundesland übernehmen, idempotent; Auswahl im Browser gemerkt | `FertigungsplanungDatenbankTests` „Feiertage_Bayern…“, `feiertagsauswahl.test.ts`, `e2e/arbeitsvorbereitung.spec.ts` „Betriebskalender je Bundesland“ |
-| CM01: 8 KW ab Montag, Stunden je Platz/Gruppe/Summe passen zusammen, freie Tage je KW, gesperrte nicht enthalten, Belastung leer, Mandantentrennung | `KapazitaetsuebersichtTests` (Demo ab Weihnachten 2026, Bayern, Eigenschaft Summen), `FertigungsplanungDatenbankTests` „Kapazitaetsuebersicht…“, `kapazitaet.test.ts`, `Kapazitaetsuebersicht.test.tsx`, `e2e/arbeitsvorbereitung.spec.ts` „Kapazitätsübersicht“, `router.test.ts` (CM01) |
+| Schichtmodell ändern und umbenennen, wirkt auf die Kapazität der Plätze, 409 mit aktueller Version, doppelter Name → 400, Anzahl betroffener Plätze | `RessourcenDatenbankTests` „Schichtmodell_aendern…“, `schicht.test.ts` (Editorzeilen, fast-check), `api.test.ts`, `e2e/arbeitsvorbereitung.spec.ts` „Schichtmodell ändern“ |
+| CR01: gesperrte standardmäßig aus, Schalter mit Zähler | `Ressourcen.test.tsx` (`filterArbeitsplaetze`), `e2e/arbeitsvorbereitung.spec.ts` „Arbeitsplatzliste“, `e2e/arbeitsplaetze.spec.ts` „Sperren und Freigeben“ |
+| Landesfeiertage aller 16 Länder (Anzahl 2027, Bayern, Sachsen, BB/HE-Sonntage, Einführungsjahre), Buß- und Bettag, 24./31.12. betriebsfrei, Kürzel | `LandesfeiertageTests` (inkl. Eigenschaft Buß- und Bettag), `RessourcenHostTests` (Vorschlag BY, 400, Länderliste) |
+| Feiertage je Bundesland übernehmen, idempotent; Auswahl im Browser gemerkt | `RessourcenDatenbankTests` „Feiertage_Bayern…“, `feiertagsauswahl.test.ts`, `e2e/arbeitsvorbereitung.spec.ts` „Betriebskalender je Bundesland“ |
+| CM01: 8 KW ab Montag, Stunden je Platz/Gruppe/Summe passen zusammen, freie Tage je KW, gesperrte nicht enthalten, Belastung leer, Mandantentrennung | `KapazitaetsuebersichtTests` (Demo ab Weihnachten 2026, Bayern, Eigenschaft Summen), `RessourcenDatenbankTests` „Kapazitaetsuebersicht…“, `kapazitaet.test.ts`, `Kapazitaetsuebersicht.test.tsx`, `e2e/arbeitsvorbereitung.spec.ts` „Kapazitätsübersicht“, `router.test.ts` (CM01) |
 | Barrierefreiheit Hell/Dunkel, Aussehen | `e2e/a11y.spec.ts` (Kapazitätsübersicht, Schichtmodell ändern), `e2e/visual/kapazitaet.visual.ts` (CM01, SCAL Bayern) |
+| Umbenennung `fertigungsplanung` → `ressourcen` (2d): Stand v2026.12.1 zieht beim Migrieren um (Schema, Daten, Historie, Änderungsprotokoll mit Feldrechten), Rechte eigener und mitgelieferter Rollen umgeschrieben ohne Doppel, altes und neues Schema zugleich → Abbruch ohne Datenverlust; frühere Kennung eindeutig und nicht wieder vergeben | `RessourcenUmzugDatenbankTests`, `ModuleCatalogTests` (frühere Kennung) |
 
 ## Akzeptanzkriterien Kalkulation mit Arbeitsplätzen (KA01/KA02/KA03) und ihre Tests
 
 | Kriterium | Test |
 | --- | --- |
-| Kalkulation kennt die Fertigungsplanung nur über `TwErp.Fertigungsplanung.Contracts` | `ModulgrenzenTests` (Kern + Contracts, Vertrag ohne Logik/Persistenz, Implementierung vorhanden) |
+| Kalkulation kennt das Modul Ressourcen nur über `TwErp.Ressourcen.Contracts` | `ModulgrenzenTests` (Kern + Contracts, Vertrag ohne Logik/Persistenz, Implementierung vorhanden) |
 | Neuer AG übernimmt den Stammsatz, übersteuerter bleibt, bestehender behält seinen Satz, Arbeitsplatzwechsel → neuer Stammsatz | `ArbeitsplatzzuordnungTests`, `KalkulationArbeitsplatzDatenbankTests` |
 | Stammsatz geändert → `abweichung`, Übernahme per Knopf | `ArbeitsplatzzuordnungTests`, `KalkulationArbeitsplatzDatenbankTests`, `kalkulationFormular.test.ts`, `e2e/kalkulationen.spec.ts` „Stammsatz geändert“ |
 | Gesperrter Arbeitsplatz: neu 400, bestehend erlaubt mit Warnung; unbekannter 400 | `ArbeitsplatzzuordnungTests`, `KalkulationArbeitsplatzDatenbankTests`, `e2e/kalkulationen.spec.ts` |

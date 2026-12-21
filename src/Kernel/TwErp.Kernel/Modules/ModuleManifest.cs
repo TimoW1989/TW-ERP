@@ -44,6 +44,13 @@ public sealed record ModuleManifest(
     /// <summary>Transaktionscodes der Seiten des Moduls (eindeutig über alle Module, wie in <c>web/src/lib/router.ts</c>).</summary>
     public IReadOnlyList<Transaktionscode> Transaktionscodes { get; init; } = [];
 
+    /// <summary>
+    /// Frühere Kennungen nach einer Umbenennung des Moduls. Bestehende Installationen ziehen um: das alte Schema wird vor
+    /// den Migrationen umbenannt (samt Migrationshistorie und Änderungsprotokoll), Rechte mit altem Präfix in den Rollen
+    /// werden beim Start auf die neue Kennung umgeschrieben. Eine frühere Kennung darf nie wieder vergeben werden.
+    /// </summary>
+    public IReadOnlyList<string> FruehereKennungen { get; init; } = [];
+
     /// <summary>Pflicht- und optionale Abhängigkeiten zusammen.</summary>
     public IReadOnlySet<string> AlleAbhaengigkeiten => DependsOn.Concat(Nutzt).ToHashSet(StringComparer.OrdinalIgnoreCase);
 }

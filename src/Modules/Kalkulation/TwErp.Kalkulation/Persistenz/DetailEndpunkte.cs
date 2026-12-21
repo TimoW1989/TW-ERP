@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
-using TwErp.Fertigungsplanung.Contracts;
+using TwErp.Ressourcen.Contracts;
 using TwErp.Kalkulation.Domain.Detail;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
@@ -113,7 +113,7 @@ internal static class DetailEndpunkte
         return Results.Ok(Detailrechner.Berechne(detail, maschine, quelle, katalog));
     }
 
-    /// <summary>Maschinenparameter (über den Vertrag der Fertigungsplanung) und Schnittwerte des Mandanten; ohne Datenbank Richtwerte.</summary>
+    /// <summary>Maschinenparameter (über den Vertrag des Moduls Ressourcen) und Schnittwerte des Mandanten; ohne Datenbank Richtwerte.</summary>
     internal static async Task<(Maschinendaten Maschine, ISchnittwertquelle Quelle)> QuellenAsync(HttpContext http, string? arbeitsplatz, CancellationToken ct)
     {
         var dienste = http.RequestServices;

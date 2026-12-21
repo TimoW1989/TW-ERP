@@ -82,15 +82,15 @@ public sealed class BenutzerDatenbankTests(DatenbankFixture db) : IClassFixture<
         Assert.Equal("900", ich.GetProperty("mandant").GetProperty("nummer").GetString());
         Assert.Equal("buero", ich.GetProperty("art").GetString());
         Assert.Contains(ich.GetProperty("berechtigungen").EnumerateArray(), b => b.GetString() == "kalkulation.kalkulation.aendern");
-        Assert.DoesNotContain(ich.GetProperty("berechtigungen").EnumerateArray(), b => b.GetString() == "fertigungsplanung.arbeitsplatz.aendern");
+        Assert.DoesNotContain(ich.GetProperty("berechtigungen").EnumerateArray(), b => b.GetString() == "ressourcen.arbeitsplatz.aendern");
 
         using var liste = await client.GetAsync(U("/api/kalkulation"));
         Assert.Equal(HttpStatusCode.OK, liste.StatusCode);
-        var arbeitsplaetze = await client.GetFromJsonAsync<JsonElement>(U("/api/fertigungsplanung/arbeitsplaetze"));
+        var arbeitsplaetze = await client.GetFromJsonAsync<JsonElement>(U("/api/ressourcen/arbeitsplaetze"));
         var ap = arbeitsplaetze.EnumerateArray().First();
-        using var aendern = await client.PutAsJsonAsync(U($"/api/fertigungsplanung/arbeitsplaetze/{ap.GetProperty("id").GetGuid()}"), ap);
+        using var aendern = await client.PutAsJsonAsync(U($"/api/ressourcen/arbeitsplaetze/{ap.GetProperty("id").GetGuid()}"), ap);
         Assert.Equal(HttpStatusCode.Forbidden, aendern.StatusCode);
-        Assert.Equal("fertigungsplanung.arbeitsplatz.aendern", (await Json(aendern)).GetProperty("berechtigung").GetString());
+        Assert.Equal("ressourcen.arbeitsplatz.aendern", (await Json(aendern)).GetProperty("berechtigung").GetString());
 
         foreach (var (name, passwort) in Demobenutzer.Alle.Select(d => (d.Anmeldename, d.Passwort)))
         {
@@ -104,16 +104,16 @@ public sealed class BenutzerDatenbankTests(DatenbankFixture db) : IClassFixture<
     public async Task Werker_und_Nur_lesen_sehen_nur_Erlaubtes()
     {
         using var werker = await AngemeldetAsync("demo.werker", "Demo-Werker-900!");
-        Assert.Equal(HttpStatusCode.OK, (await werker.GetAsync(U("/api/fertigungsplanung/kalender?jahr=2027"))).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await werker.GetAsync(U("/api/fertigungsplanung/kapazitaet/uebersicht"))).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await werker.GetAsync(U("/api/fertigungsplanung/arbeitsplaetze"))).StatusCode); // ohne Sätze (Feldfilter)
+        Assert.Equal(HttpStatusCode.OK, (await werker.GetAsync(U("/api/ressourcen/kalender?jahr=2027"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await werker.GetAsync(U("/api/ressourcen/kapazitaet/uebersicht"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await werker.GetAsync(U("/api/ressourcen/arbeitsplaetze"))).StatusCode); // ohne Sätze (Feldfilter)
         Assert.Equal(HttpStatusCode.Forbidden, (await werker.GetAsync(U("/api/kalkulation"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await werker.GetAsync(U("/api/system/benutzer"))).StatusCode);
 
         using var lesen = await AngemeldetAsync("demo.lesen", "Demo-Lesen-900-ok!");
-        Assert.Equal(HttpStatusCode.OK, (await lesen.GetAsync(U("/api/fertigungsplanung/schichtmodelle"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await lesen.GetAsync(U("/api/ressourcen/schichtmodelle"))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await lesen.GetAsync(U("/api/kalkulation/schnittwerte"))).StatusCode);
-        using var anlegen = await lesen.PostAsJsonAsync(U("/api/fertigungsplanung/gruppen"), new { nummer = "XX", bezeichnung = "x" });
+        using var anlegen = await lesen.PostAsJsonAsync(U("/api/ressourcen/gruppen"), new { nummer = "XX", bezeichnung = "x" });
         Assert.Equal(HttpStatusCode.Forbidden, anlegen.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await lesen.GetAsync(U("/api/kalkulation"))).StatusCode); // Feldfilter statt Vorstufe: Liste ohne Kosten
     }
@@ -221,7 +221,7 @@ public sealed class BenutzerDatenbankTests(DatenbankFixture db) : IClassFixture<
     {
         using var client = await AngemeldetAsync("demo.av", "Demo-AV-900-Plan!");
 
-        using var ohneKopf = new HttpRequestMessage(HttpMethod.Post, U("/api/fertigungsplanung/gruppen")) { Content = JsonContent.Create(new { nummer = "CS", bezeichnung = "CSRF" }) };
+        using var ohneKopf = new HttpRequestMessage(HttpMethod.Post, U("/api/ressourcen/gruppen")) { Content = JsonContent.Create(new { nummer = "CS", bezeichnung = "CSRF" }) };
         ohneKopf.Headers.Remove("X-TW-Anfrage");
         using var plain = db.Factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
         var cookie = await SitzungscookieAsync("demo.av", "Demo-AV-900-Plan!");

@@ -13,7 +13,7 @@ import {
   testnummer,
 } from './fixtures'
 
-// Arbeitsplatzstamm (Fertigungsplanung) gegen den echten Host mit Datenbank, Demomandant 900.
+// Arbeitsplatzstamm (Ressourcen) gegen den echten Host mit Datenbank, Demomandant 900.
 // Tests legen eigene Arbeitsplätze mit eindeutiger Nummer an und löschen sie wieder; Demodaten bleiben unverändert.
 test.beforeEach(async ({ request }) => {
   test.skip(!(await mitDatenbank(request)), OHNE_DB)

@@ -278,7 +278,7 @@ public sealed class PlattformDatenbankTests(DatenbankFixture db) : IClassFixture
                 Naechster: await k.ArbeitstagAsync(new DateOnly(2026, 12, 24), 1),
                 Anzahl: await k.ArbeitstageAsync(new DateOnly(2026, 12, 21), new DateOnly(2026, 12, 27)));
         });
-        var feiertage = await db.ZaehleAsync("select count(*) from \"{p}fertigungsplanung\".kalendertag where mandant_nummer = '900' and datum between '2026-12-21' and '2026-12-27' and extract(isodow from datum) < 6");
+        var feiertage = await db.ZaehleAsync("select count(*) from \"{p}ressourcen\".kalendertag where mandant_nummer = '900' and datum between '2026-12-21' and '2026-12-27' and extract(isodow from datum) < 6");
 
         Assert.Equal(feiertage == 0, tage.Weihnachten);
         Assert.True(tage.Montag);
@@ -290,9 +290,9 @@ public sealed class PlattformDatenbankTests(DatenbankFixture db) : IClassFixture
     public async Task Arbeitsplatz_in_Kalkulation_verwendet_ist_nicht_loeschbar()
     {
         using var client = db.Client();
-        var gruppe = (await Json(await client.GetAsync(U("/api/fertigungsplanung/gruppen")))).EnumerateArray().First().GetProperty("id").GetGuid();
-        var modell = (await Json(await client.GetAsync(U("/api/fertigungsplanung/schichtmodelle")))).EnumerateArray().First().GetProperty("id").GetGuid();
-        using var angelegt = await client.PostAsJsonAsync(U("/api/fertigungsplanung/arbeitsplaetze"), new
+        var gruppe = (await Json(await client.GetAsync(U("/api/ressourcen/gruppen")))).EnumerateArray().First().GetProperty("id").GetGuid();
+        var modell = (await Json(await client.GetAsync(U("/api/ressourcen/schichtmodelle")))).EnumerateArray().First().GetProperty("id").GetGuid();
+        using var angelegt = await client.PostAsJsonAsync(U("/api/ressourcen/arbeitsplaetze"), new
         {
             nummer = "9871",
             bezeichnung = "Prüfplatz 9871",
@@ -310,7 +310,7 @@ public sealed class PlattformDatenbankTests(DatenbankFixture db) : IClassFixture
         Assert.Equal(HttpStatusCode.Created, kalk.StatusCode);
         var nummer = (await Json(kalk)).GetProperty("nummer").GetInt32();
 
-        using var loeschen = await client.DeleteAsync(U($"/api/fertigungsplanung/arbeitsplaetze/{id}?version={platz.GetProperty("version").GetInt32()}"));
+        using var loeschen = await client.DeleteAsync(U($"/api/ressourcen/arbeitsplaetze/{id}?version={platz.GetProperty("version").GetInt32()}"));
 
         Assert.Equal(HttpStatusCode.Conflict, loeschen.StatusCode);
         Assert.Contains($"Kalkulation {nummer}", (await Json(loeschen)).GetProperty("detail").GetString(), StringComparison.Ordinal);
@@ -324,10 +324,10 @@ public sealed class PlattformDatenbankTests(DatenbankFixture db) : IClassFixture
     [DatenbankFact]
     public async Task Feldrecht_des_liefernden_Moduls_gilt_auch_unter_fremder_Route()
     {
-        // Leck vor 2c: /api/kalkulation/arbeitsplaetze liefert ArbeitsplatzInfo der Fertigungsplanung; der Feldfilter
-        // kannte nur die Felder der Kalkulation, der Stundensatz kam ohne fertigungsplanung.saetze.sehen mit.
+        // Leck vor 2c: /api/kalkulation/arbeitsplaetze liefert ArbeitsplatzInfo des Moduls Ressourcen; der Feldfilter
+        // kannte nur die Felder der Kalkulation, der Stundensatz kam ohne ressourcen.saetze.sehen mit.
         using var ohne = db.Factory.MitBerechtigungen(KalkulationBerechtigungenFuerTest.Sehen, KalkulationBerechtigungenFuerTest.Details);
-        using var mit = db.Factory.MitBerechtigungen(KalkulationBerechtigungenFuerTest.Sehen, KalkulationBerechtigungenFuerTest.Details, "fertigungsplanung.saetze.sehen");
+        using var mit = db.Factory.MitBerechtigungen(KalkulationBerechtigungenFuerTest.Sehen, KalkulationBerechtigungenFuerTest.Details, "ressourcen.saetze.sehen");
 
         var verborgen = (await Json(await ohne.GetAsync(U("/api/kalkulation/arbeitsplaetze")))).EnumerateArray().ToList();
         var sichtbar = (await Json(await mit.GetAsync(U("/api/kalkulation/arbeitsplaetze")))).EnumerateArray().ToList();
@@ -337,7 +337,7 @@ public sealed class PlattformDatenbankTests(DatenbankFixture db) : IClassFixture
         Assert.All(verborgen, p => Assert.True(p.TryGetProperty("bezeichnung", out _)));
         Assert.All(sichtbar, p => Assert.True(p.TryGetProperty("stundensatzEuro", out _)));
 
-        // Auch im Abgleich der Kalkulation (Stammsatz aus der Fertigungsplanung).
+        // Auch im Abgleich der Kalkulation (Stammsatz aus dem Modul Ressourcen).
         var demo = (await Json(await mit.GetAsync(U("/api/kalkulation")))).EnumerateArray()
             .First(k => k.GetProperty("bezeichnung").GetString() == Beispielkalkulation.Konsole().Bezeichnung).GetProperty("id").GetGuid();
         var abgleichOhne = (await Json(await ohne.GetAsync(U($"/api/kalkulation/{demo}")))).GetProperty("abgleich").EnumerateArray().ToList();

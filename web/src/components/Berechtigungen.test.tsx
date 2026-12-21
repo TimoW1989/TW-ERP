@@ -24,7 +24,7 @@ describe('Launchpad nach Berechtigung', () => {
   })
 
   it('zeigt keine Kachel ohne Recht', () => {
-    render(<LaunchpadPage version={null} ich={testIch(['fertigungsplanung.arbeitsplatz.sehen'])} onOpen={vi.fn()} />)
+    render(<LaunchpadPage version={null} ich={testIch(['ressourcen.arbeitsplatz.sehen'])} onOpen={vi.fn()} />)
     expect(screen.getByRole('button', { name: /Arbeitsplätze/ })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Kalkulation anlegen/ })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Kalkulation' })).toBeNull()

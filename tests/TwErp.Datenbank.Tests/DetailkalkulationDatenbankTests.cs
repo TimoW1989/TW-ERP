@@ -9,7 +9,7 @@ namespace TwErp.Datenbank.Tests;
 
 /// <summary>
 /// Detailkalkulation mit Datenbank: Detail je Arbeitsgang speichern, übernehmen, übersteuern und wieder öffnen;
-/// Maschinenparameter über den Vertrag der Fertigungsplanung; Schnittwerte mit Herkunft; Bausteinbibliothek.
+/// Maschinenparameter über den Vertrag des Moduls Ressourcen; Schnittwerte mit Herkunft; Bausteinbibliothek.
 /// </summary>
 public sealed class DetailkalkulationDatenbankTests(DatenbankFixture db) : IClassFixture<DatenbankFixture>
 {
@@ -64,7 +64,7 @@ public sealed class DetailkalkulationDatenbankTests(DatenbankFixture db) : IClas
         Assert.Equal(("Arbeitsplatz 2101", 4000), (ergebnis.GetProperty("maschine").GetProperty("herkunft").GetString(), ergebnis.GetProperty("maschine").GetProperty("drehzahlMax").GetInt32()));
         Assert.Equal(7, detail.GetProperty("detail").GetProperty("aufspannungen")[0].GetProperty("elemente").GetArrayLength());
 
-        var platz = (await Get(client, "/api/fertigungsplanung/arbeitsplaetze")).EnumerateArray().Single(p => p.GetProperty("nummer").GetString() == "2101");
+        var platz = (await Get(client, "/api/ressourcen/arbeitsplaetze")).EnumerateArray().Single(p => p.GetProperty("nummer").GetString() == "2101");
         Assert.Equal((4000, 15m, 3m), (platz.GetProperty("drehzahlMax").GetInt32(), platz.GetProperty("antriebsleistungKw").GetDecimal(), platz.GetProperty("werkzeugwechselS").GetDecimal()));
     }
 

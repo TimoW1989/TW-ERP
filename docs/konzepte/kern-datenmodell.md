@@ -5,14 +5,19 @@ Anforderungen aus dem internen Wunschregister. Ziel ist das **Datenmodell**, nic
 Fachfunktion: Lager, Einkauf, Pressauftrag, Planung mit Betriebsmitteln folgen später und dürfen dann keine
 bestehende Tabelle mehr umbauen müssen. Wo „prüfen“ steht, zuerst mit einem kleinen Test absichern.
 
+> **Nachtrag 21.12.2026 (Backlog 2d):** Das Modul Fertigungsplanung heißt jetzt `ressourcen` (Schema, Rechte,
+> Vertrag `TwErp.Ressourcen.Contracts`); Paket B2 (Betriebsmittel, Energie) kommt dorthin. Die Plantafel wird ein
+> eigenes Modul `plantafel` (Zielmodell), die Kapazitätswirkung der Betriebsmittel entsteht also dort über
+> `IBetriebsmittelAuskunft`, nicht im selben Modul. Namen unten sind entsprechend nachgezogen.
+
 ## 1 Entscheidungen
 
 | Thema | Entscheidung | Begründung |
 |---|---|---|
 | Mengen und Einheiten | Werttypen und Umrechnung im **Kern** (`TwErp.Kernel/Mengen`, persistenzfrei). Feste Einheiten sind ein Katalog im Code, keine Tabelle. | Jedes Modul rechnet mit Mengen; ein Vertrag je Modul wäre Umweg. Feste Einheiten ändern sich nie und brauchen keinen Mandantenbezug. |
 | Werkstoff, Artikel, Charge | Neues Fachmodul **`material`** (Schema `material`) mit `TwErp.Material.Contracts`. | „Kern“ bleibt technisch (Mandant, Sicherheit, Mengen). Stammdaten mit Pflegeoberfläche sind ein Modul; Kalkulation, Fertigungsplanung, später Lager/Vertrieb lesen über Verträge. |
-| Betriebsmittel | In **Fertigungsplanung** (Schema `fertigungsplanung`), Vertrag `IBetriebsmittelAuskunft`. | Betriebsmittel ist Ressource neben dem Arbeitsplatz: „passt auf“ braucht einen echten Fremdschlüssel auf den Arbeitsplatz, die Kapazitätswirkung entsteht in der Plantafel desselben Moduls. Ein eigenes Modul hätte nur Verträge in beide Richtungen. |
-| Energie | Energiepreis je Träger mit Gültigkeit und Energiebedarf am Arbeitsplatz in **Fertigungsplanung**; Stundensatz = Maschine + Energie + Lohn. | Der Stundensatz entsteht dort; der Preis wird einmal zentral gepflegt und wirkt auf alle Plätze. |
+| Betriebsmittel | In **Ressourcen** (Schema `ressourcen`), Vertrag `IBetriebsmittelAuskunft`. | Betriebsmittel ist Ressource neben dem Arbeitsplatz: „passt auf“ braucht einen echten Fremdschlüssel auf den Arbeitsplatz, die Kapazitätswirkung entsteht in der Plantafel desselben Moduls. Ein eigenes Modul hätte nur Verträge in beide Richtungen. |
+| Energie | Energiepreis je Träger mit Gültigkeit und Energiebedarf am Arbeitsplatz in **Ressourcen**; Stundensatz = Maschine + Energie + Lohn. | Der Stundensatz entsteht dort; der Preis wird einmal zentral gepflegt und wirkt auf alle Plätze. |
 | Rezyklat-Sperre | Regel als reine Funktion im Modul Material (`IRezyklatPruefung`); die **Vorgabe** (wer gesperrt ist) liefert der Aufrufer als Parameter. | Kunden gibt es erst mit BL 10. Die Regel ist fertig und getestet, bevor der erste Beleg sie braucht. |
 | Rezyklat-Herkunft | Nur **eigene Reste** (Säge-/Zuschnittreste, Anfahrware, Ausschuss). Keine Rücknahme von Kundenresten (Nutzer 21.12.), kein Kunden-Wareneingang, kein Herkunfts-Enum. Herkunft = Eltern-Chargen. | Einfaches Modell; die Idee „Rücknahme von Kundenresten“ entfällt. |
 | Zahlen | Durchgehend `decimal`, intern ungerundet, Rundung nur bei Anzeige und Beleg. | Deckt sich mit BL 3 (Rechenkern). |
@@ -263,9 +268,9 @@ Platten sind später ein erzeugtes Dokument; das Feld `art` trägt sie schon.
 | Schmelze und Lieferantencharge als Felder | EN 1090: Nahtzuordnung, WPS, Schweißer (Phase 3–4) |
 | Maße am Reststück | Restpostenliste, Reststück-Vorschlag bei Entnahme, Etikett |
 
-## 5 Betriebsmittel (Modul Fertigungsplanung)
+## 5 Betriebsmittel (Modul Ressourcen)
 
-`fertigungsplanung.betriebsmittel`
+`ressourcen.betriebsmittel`
 
 | Feld | Inhalt |
 |---|---|
@@ -280,12 +285,12 @@ Platten sind später ein erzeugtes Dokument; das Feld `art` trägt sie schon.
 | `wartung_intervall_zaehler` | z. B. 50 000 Schuss; leer = kein Zählerintervall |
 | `wartung_intervall_tage`, `letzte_wartung_am` | Kalenderintervall; Prüfmittel: Kalibrierfrist |
 | `merkmale` | jsonb, je Art frei (Kavitäten gesamt/aktiv, Teil-/Angussgewicht, Nutzmaß L × B, max. Dicke, Tragkraft, Schließkraftbedarf); typisierte Auswertung erst mit dem Fachbaustein |
-| `anschaffungswert_euro` | Feldberechtigung `fertigungsplanung.saetze.sehen`; Umlage erst in BL 3 |
+| `anschaffungswert_euro` | Feldberechtigung `ressourcen.saetze.sehen`; Umlage erst in BL 3 |
 
-`fertigungsplanung.betriebsmittel_arbeitsplatz` („passt auf“): Betriebsmittel, Arbeitsplatz (FK), optional
+`ressourcen.betriebsmittel_arbeitsplatz` („passt auf“): Betriebsmittel, Arbeitsplatz (FK), optional
 `referenz_zykluszeit_s`, `bemerkung`. Leere Liste = keine Einschränkung.
 
-`fertigungsplanung.betriebsmittel_zaehlerbuchung` (Journal): Zeitpunkt, `delta`, `stand_danach`, Art
+`ressourcen.betriebsmittel_zaehlerbuchung` (Journal): Zeitpunkt, `delta`, `stand_danach`, Art
 (Einsatz, Korrektur, Wartung), `beleg` (Text), Benutzer. Der Zählerstand ändert sich **nur** über Buchungen in
 derselben Transaktion; Wartung setzt `zaehler_bei_letzter_wartung` und `letzte_wartung_am`.
 
@@ -297,7 +302,7 @@ Intervall` oder Kalenderfrist überschritten; `BaldFaellig` ab 90 %. Überfälli
 sind höchstens `anzahl` gleichzeitig; Wartungsfälligkeit erzeugt ein Sperrfenster. In 2b entstehen dafür keine
 Tabellen – Vorgänge gibt es noch nicht. Die Kalkulation verweist später über die Betriebsmittelnummer.
 
-Vertrag (`TwErp.Fertigungsplanung.Contracts`):
+Vertrag (`TwErp.Ressourcen.Contracts`):
 
 ```csharp
 public sealed record BetriebsmittelInfo(string Nummer, string Bezeichnung, string Art, string Eigentum, int Anzahl,
@@ -311,12 +316,12 @@ public interface IBetriebsmittelAuskunft {
 ```
 
 Oberfläche: `CF01/CF02/CF03` (Betriebsmittel anlegen/ändern/anzeigen, Abschnitte Stamm, passt auf, Zähler,
-Änderungen), Zählerbuchung als Knopf in CF02. Berechtigungen `fertigungsplanung.betriebsmittel.sehen|anlegen|
-aendern|loeschen`, `fertigungsplanung.betriebsmittel.buchen`.
+Änderungen), Zählerbuchung als Knopf in CF02. Berechtigungen `ressourcen.betriebsmittel.sehen|anlegen|
+aendern|loeschen`, `ressourcen.betriebsmittel.buchen`.
 
-## 6 Kostenart Energie (Modul Fertigungsplanung)
+## 6 Kostenart Energie (Modul Ressourcen)
 
-- `fertigungsplanung.energiepreis`: `traeger` (Strom, Gas, Druckluft), `gueltig_ab`, `preis_euro_je_kwh`
+- `ressourcen.energiepreis`: `traeger` (Strom, Gas, Druckluft), `gueltig_ab`, `preis_euro_je_kwh`
   (`numeric(10,6)`). Gültig ist der jüngste Eintrag mit `gueltig_ab ≤ Stichtag`. Pflege in OP4A (neuer Abschnitt
   „Energiepreise“), Feldrecht `saetze.sehen`.
 - Arbeitsplatz erhält: `energietraeger` (nullable), `anschlussleistung_kw`, `lastfaktor_prozent`
@@ -345,7 +350,7 @@ aendern|loeschen`, `fertigungsplanung.betriebsmittel.buchen`.
 | Eigene Zähleinheiten | `TwErp.Kernel.Data`, `kern.mengeneinheit` (KernDbContext), API `/api/system/mengeneinheiten` | Kern |
 | Werkstoff, Artikel, Charge, Zeugnis | `TwErp.Material`, Schema `material`, API `/api/material` | Kern |
 | Verträge Material | `TwErp.Material.Contracts` | höchstens `TwErp.Kernel` |
-| Betriebsmittel, Energie | `TwErp.Fertigungsplanung`, Schema `fertigungsplanung` | Kern |
+| Betriebsmittel, Energie | `TwErp.Ressourcen`, Schema `ressourcen` | Kern |
 
 Verträge `TwErp.Material.Contracts`:
 
@@ -374,7 +379,7 @@ Materialposition (Artikel, Rohteil, Menge mit Einheit, Preis je Preiseinheit, Ve
 `IArtikelAuskunft` und `Umrechner`; der Freitext bleibt dann als Altbestand lesbar.
 
 **Migrationen:** `kern` +1 (`mengeneinheit`), `material` neu (Erstmigration, Reihenfolge kern → benutzer →
-material → übrige), `fertigungsplanung` +1 je Paket-B-Teil (Betriebsmittel; Energie mit Standardwerten null).
+material → übrige), `ressourcen` +1 je Paket-B-Teil (Betriebsmittel; Energie mit Standardwerten null).
 Migrationsbefehl und Bundle in `ENTWICKLUNG.md` um den Kontext `MaterialDbContext` ergänzen.
 
 **Architekturtests** (`tests/TwErp.ArchitectureTests`):
@@ -427,7 +432,7 @@ Tests:
   gleich Rundstange.
 - Beispiele oben als Referenztests; Validierung (Faktor ≤ 0, doppelte Brücke, unbekannte Kennung, Kennung
   überdeckt Katalog).
-- Datenbank- und API-Tests nach Muster Fertigungsplanung (Mandantentrennung, 409 bei veralteter Version,
+- Datenbank- und API-Tests nach Muster Ressourcen (Mandantentrennung, 409 bei veralteter Version,
   Löschen in Verwendung, Berechtigung an jedem Endpunkt), E2E je Transaktion, Mutationsziel `Kernel/Mengen` ≥ 90 %.
 
 ### Paket B – Chargen, Betriebsmittel, Energie (zwei Commits möglich: B1 Chargen, B2 Betriebsmittel + Energie)

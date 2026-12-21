@@ -117,12 +117,12 @@ public sealed partial class SicherheitHostTests(OhneDatenbankFactory factory) : 
     [InlineData("PUT", "/api/kalkulation/schnittwerte/00000000-0000-0000-0000-000000000000", "x x x - - -")]
     [InlineData("GET", "/api/kalkulation/detail/vorlagen", "x x x - - x")]
     [InlineData("POST", "/api/kalkulation/detail/vorlagen", "x x - - - -")]
-    [InlineData("GET", "/api/fertigungsplanung/arbeitsplaetze", "x x x - x x")]
-    [InlineData("PUT", "/api/fertigungsplanung/arbeitsplaetze/00000000-0000-0000-0000-000000000000", "x - x - - -")]
-    [InlineData("GET", "/api/fertigungsplanung/kapazitaet/uebersicht", "x x x - x x")]
-    [InlineData("GET", "/api/fertigungsplanung/feiertage/bundeslaender", "x x x - x x")]
-    [InlineData("POST", "/api/fertigungsplanung/kalender/zeitraum", "x - x - - -")]
-    [InlineData("GET", "/api/fertigungsplanung/schichtmodelle", "x x x - - x")]
+    [InlineData("GET", "/api/ressourcen/arbeitsplaetze", "x x x - x x")]
+    [InlineData("PUT", "/api/ressourcen/arbeitsplaetze/00000000-0000-0000-0000-000000000000", "x - x - - -")]
+    [InlineData("GET", "/api/ressourcen/kapazitaet/uebersicht", "x x x - x x")]
+    [InlineData("GET", "/api/ressourcen/feiertage/bundeslaender", "x x x - x x")]
+    [InlineData("POST", "/api/ressourcen/kalender/zeitraum", "x - x - - -")]
+    [InlineData("GET", "/api/ressourcen/schichtmodelle", "x x x - - x")]
     [InlineData("GET", "/api/system/benutzer", "x - - - - -")]
     [InlineData("POST", "/api/system/rollen", "x - - - - -")]
     [InlineData("POST", "/api/system/demo/zuruecksetzen", "x - - - - -")]
@@ -182,16 +182,16 @@ public sealed partial class SicherheitHostTests(OhneDatenbankFactory factory) : 
 
         using var ich = await client.GetAsync(new Uri("/api/system/ich", UriKind.Relative));
         using var dokument = JsonDocument.Parse(await ich.Content.ReadAsStringAsync());
-        Assert.Equal(["fertigungsplanung.arbeitsplatz.sehen", "fertigungsplanung.kalender.sehen", "material.artikel.sehen", "material.charge.sehen", "material.rezyklat.pruefen", "material.werkstoff.sehen", "material.zeugnis.sehen"],
+        Assert.Equal(["material.artikel.sehen", "material.charge.sehen", "material.rezyklat.pruefen", "material.werkstoff.sehen", "material.zeugnis.sehen", "ressourcen.arbeitsplatz.sehen", "ressourcen.kalender.sehen"],
             dokument.RootElement.GetProperty("berechtigungen").EnumerateArray().Select(b => b.GetString()));
 
         foreach (var (pfad, status) in new[]
         {
-            ("/api/fertigungsplanung/feiertage/vorschlag?jahr=2027", HttpStatusCode.OK),
-            ("/api/fertigungsplanung/kapazitaet/uebersicht", HttpStatusCode.ServiceUnavailable),
-            ("/api/fertigungsplanung/kalender", HttpStatusCode.ServiceUnavailable),
-            ("/api/fertigungsplanung/arbeitsplaetze", HttpStatusCode.ServiceUnavailable),
-            ("/api/fertigungsplanung/schichtmodelle", HttpStatusCode.Forbidden),
+            ("/api/ressourcen/feiertage/vorschlag?jahr=2027", HttpStatusCode.OK),
+            ("/api/ressourcen/kapazitaet/uebersicht", HttpStatusCode.ServiceUnavailable),
+            ("/api/ressourcen/kalender", HttpStatusCode.ServiceUnavailable),
+            ("/api/ressourcen/arbeitsplaetze", HttpStatusCode.ServiceUnavailable),
+            ("/api/ressourcen/schichtmodelle", HttpStatusCode.Forbidden),
             ("/api/kalkulation/beispiel", HttpStatusCode.Forbidden),
             ("/api/kalkulation/detail/stamm", HttpStatusCode.Forbidden),
             ("/api/system/benutzer", HttpStatusCode.Forbidden),
