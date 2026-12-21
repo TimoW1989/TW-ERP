@@ -113,6 +113,8 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Änderungen (KA02/CR02): Feldnamen technisch („Zuschlaege · Gewinn Prozent“) – fachliche Bezeichnungen mit Umlauten und Einheit („Zuschläge · Gewinn %“) anzeigen.
+- Protokoll: zentrale Protokollseite (wie SM20) für Systemverwalter fehlt, nur API vorhanden.
 - Detail (Flansch, 21.12.): In der 2. Aufspannung schlägt „Ø außen“ weiter den Ausgangs-Ø vor statt des fertig gedrehten Ø – Vorschlag aus vorheriger Aufspannung übernehmen.
 - Detail: Außermittige Bohrungen auf der Drehmaschine werden ohne Prüfung auf angetriebene Werkzeuge gerechnet – Maschinenmerkmal „angetriebene Werkzeuge / C-Achse“ und Warnung.
 - Detail: n-max-Hinweis am Element wiederholt denselben Satz für Schruppen und Schlichten – Schnitt nennen oder zusammenfassen; Skizzenbeschriftung „Ø außen“ wird abgeschnitten.
@@ -139,6 +141,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-21 `bcc5670` Benutzerverwaltung Paket B: Oberfläche nach Recht, Feldfilter, Änderungsprotokoll, Mandantenverwaltung SCC4.
 - 2026-12-21 `38ea925` Detailkalkulation Nacharbeit: Werkstoffgruppen P1–P4/N1–N3, Vorgaben je Arbeitsplatz, Schnittwertstand, Anzahl, Ausdrehen.
 - 2026-12-21 `07d864b` Benutzerverwaltung Paket A: Anmeldung, Rollen je Mandant, Berechtigungen an jedem Endpunkt, SU01/PFCG, Demobenutzer.
 - 2026-12-21 `e088778` Detailkalkulation Etappe 1: Drehen, Bohren/Gewinde, Planzeitbausteine, Schnittwerte KA11, Maschinendaten.
