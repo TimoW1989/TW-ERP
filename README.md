@@ -6,9 +6,8 @@ ERP für Lohnfertigung (Drehen, Fräsen, Schweißen) und Blechbearbeitung (Laser
 
 ## Unterlagen
 
-- Projektplan: https://claude.ai/artifact/WNZdWywSo8ZugPPjCkBLYZ
-- GUI-Entwürfe: https://claude.ai/artifact/TXdbXpLtESCb2VXPv1cKR6
-- Designsystem: https://claude.ai/artifact/MeP1smT1NoEDPwBLBEQrZf (Kopie der Dateien in `design/`)
+- Projektplan und GUI-Entwürfe liegen in privaten Unterlagen.
+- Designsystem: Dateien in `design/`.
 
 ## Entscheidungen (Stand 20.12.2026)
 
