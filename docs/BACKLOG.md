@@ -198,6 +198,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-21 `d11d14e` Kern-Datenmodell Paket B1: Chargen, Genealogie, Rezyklatanteil, Zeugnis, IRezyklatPruefung.
 - 2026-12-21 Neues Repo: altes Repo heißt TW-ERP-alt (privat), neues privates TW-ERP mit bereinigter Historie, Tags und Releases (v2026.12.1 neu gebaut, Testversionen übertragen); CI und Release grün. Öffentlich schaltet der Nutzer.
 - 2026-12-21 `14aceb9` Kern-Datenmodell Paket A: Mengen im Kernel, Modul Material (Werkstoff, Halbzeugform, Artikel), Artikelindex.
 - 2026-12-21 `8121b41` Geschäftsunterlagen ins interne Repo ausgelagert, Historie bereinigt, README „Alle Rechte vorbehalten“ (Öffentlichschalten macht der Nutzer).
