@@ -195,14 +195,17 @@ Verlauf und auf dem Monitor.
    Lieferverzug, Fremdbearbeitung, Teillieferung, Versandbereit.
 6. **Später:** E-Mail-Sammelbericht, Web-Push, Schichtkalender für Fristen, Kundenportal (Typen „kundenrelevant“).
 
-## 8 Rückfragen an den Nutzer
+## 8 Entscheidungen des Nutzers (21.12.2026)
 
-1. **Eskalation:** Wer ist die nächste Stufe je Rolle (z. B. Leitung Vertrieb, Fertigungsleiter), und sollen
-   Fristen in Arbeitszeit gerechnet werden (Schicht-/Betriebskalender) oder in Kalenderstunden?
-2. **Werkerweg:** Dürfen Werker Rückfragen und Störungen direkt an AV/Konstruktion bzw. Instandhaltung richten,
-   oder läuft alles zuerst zum Meister?
-3. **E-Mail:** Reicht zum Start die Benachrichtigung in der App (E-Mail später als Sammelbericht)? Oder sollen
-   Kunden-E-Mails (Bestelländerungen, Rückfragen) von Anfang an dem Auftrag als Vorgang angehängt werden können?
+1. **Eskalation und Fristen:** Eskalationskette je Rolle einstellbar, Vorgaben Werker → Meister →
+   Fertigungsleitung → Geschäftsführung, Vertrieb → Vertriebsleitung → Geschäftsführung,
+   AV → AV-Leitung → Geschäftsführung; eine Person darf mehrere Rollen haben. Fristen zählen in
+   Arbeitszeit nach Betriebskalender und Schichtmodell; Termine gegenüber dem Kunden in Kalendertagen.
+2. **Werkerweg:** Werker melden direkt an die zuständige Rolle je Vorgangstyp (Störung → Instandhaltung,
+   Zeichnungsrückfrage → AV, Materialfehler → Lager/Qualität, Ausschuss → Qualität und Meister); der
+   Meister bekommt jede Meldung als Information. Je Typ später umstellbar auf „Meister gibt frei“.
+3. **Kanäle zum Start:** nur Benachrichtigung in TW-ERP; Kunden-E-Mails früh per Drag & Drop an Vorgang
+   oder Auftrag (Ablage im DMS). Automatisches Postfach (Abholen und Zuordnen) später.
 
 ## Quellen
 
