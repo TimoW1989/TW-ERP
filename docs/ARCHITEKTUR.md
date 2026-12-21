@@ -9,32 +9,44 @@ wird diese Karte im selben Commit nachgezogen.
 
 Modularer Monolith: **ein** Host-Prozess (ASP.NET Core, .NET 10) mit der gebauten Oberfläche (React, Vite →
 `src/Host/TwErp.Host/wwwroot`) und **einer** PostgreSQL-Datenbank mit einem Schema je Modul. Fachmodule
-implementieren `IModule` und werden im Host über den `ModuleCatalog` geladen (sortiert nach `DependsOn`, Prüfung
-der Berechtigungen beim Start). Daneben steht das eigenständige Betriebswerkzeug `twerp-betrieb`.
+implementieren `IModule` und werden im Host über den `ModuleCatalog` geladen (sortiert nach `DependsOn` und `Nutzt`,
+Prüfung von Berechtigungen, Ereignissen, Nummernkreisen und T-Codes beim Start). Das `ModuleManifest` nennt Schicht,
+genutzte Module, veröffentlichte und abonnierte Ereignisse, Vorgangstypen, Nummernkreise und T-Codes. Daneben steht das eigenständige Betriebswerkzeug `twerp-betrieb`.
 
 ## Bausteine
 
 | Baustein | Projekt | Schema / Tabellen | Bietet an | Nutzt |
 |---|---|---|---|---|
-| Kern (technisch, persistenzfrei) | `src/Kernel/TwErp.Kernel` | – | `IModule`, `ModuleManifest`, `ModuleCatalog`; Mengen (`Einheiten`, `Menge`, `Umrechner`, `Preis`, `Artikelumrechnung`, `IZaehleinheiten`, `IEinheitenverwendung`); Sicherheit (`Berechtigung`, `Systemrollen`, `Kernberechtigungen`, `Berechtigungskatalog`, Endpunktschutz `.Berechtigung/.Anonym/.NurAngemeldet`, `Feldfilter`); Mandant (`Mandant`, `IMandantKontext`, `IMandantVerzeichnis`); Persistenzschnittstellen (`DatenbankOptionen`, `IModulDatenbank`, `IDemodaten`); `UmgebungOptionen` | – |
-| Kernpersistenz | `src/Kernel/TwErp.Kernel.Data` | `kern`: `mandant`, `installation` (Umgebungsmarke), `mengeneinheit`, `aenderung` | `ModulDbContext` (eigenes Schema, eigene Migrationshistorie, snake_case, Mandantenfilter für `IMandantEigen`, Änderungsprotokoll in derselben Transaktion), Attribute `[Protokolliert]`, `[ProtokollTeil]`, `[NichtProtokolliert]`, `[OhneWert]`, `[Feldberechtigung]`; `DemoMandant` (Mandant 900); `Installation` (Umgebungsmarke, Gesundheit); Schemapräfix für Tests; API `/api/system/mengeneinheiten` | Kern |
-| Benutzerverwaltung (im Kern) | `src/Kernel/TwErp.Kernel.Data/Benutzer` | `benutzer`: `benutzer`, `benutzer_mandant`, `rolle`, `rolle_berechtigung`, `benutzer_rolle`, `benutzer_login`, `benutzer_claim`, `benutzer_token`, `anmeldeereignis`, `einstellung`, `schluessel`, `aenderung` | Anmeldung (ASP.NET Core Identity, Cookie), Berechtigungsprüfung, Demobenutzer, Ersteinrichtung; API `/api/system` (Anmeldung, `benutzer`, `rollen`, `mandantenverwaltung`, `protokoll`, `anmeldeprotokoll`) | Kern |
-| Modul Material | `src/Modules/Material/TwErp.Material` | `material`: `werkstoff`, `artikel`, `artikel_index`, `artikel_einheit`, `charge`, `chargenbezug`, `zeugnis`, `zeugnis_charge`, `aenderung` | API `/api/material`; implementiert `IEinheitenverwendung` (Kern), `IWerkstoffAuskunft`, `IArtikelAuskunft`, `IChargenAuskunft`, `IRezyklatPruefung` | Kern, eigene Contracts |
-| Vertrag Material | `src/Modules/Material/TwErp.Material.Contracts` | – | `IWerkstoffAuskunft`, `IArtikelAuskunft`, `IChargenAuskunft`, `IRezyklatPruefung`, `WerkstoffInfo`, `ArtikelInfo`, `ChargeInfo`, `Chargenknoten`, `ZeugnisInfo`, `Abnehmer`/`Rezyklatvorgabe`, `Rezyklatbefund`, `Zerspanungsgruppe` (Kennungen der Schnittwerttabelle) | `TwErp.Kernel` |
-| Modul Fertigungsplanung | `src/Modules/Fertigungsplanung/TwErp.Fertigungsplanung` | `fertigungsplanung`: `arbeitsplatzgruppe`, `schichtmodell`, `arbeitsplatz`, `kalendertag`, `aenderung` | API `/api/fertigungsplanung` (Arbeitsplätze, Gruppen, Schichtmodelle, Kalender, Feiertage, Kapazität); implementiert `IArbeitsplatzAuskunft` | Kern, eigene Contracts |
-| Vertrag Fertigungsplanung | `src/Modules/Fertigungsplanung/TwErp.Fertigungsplanung.Contracts` | – | `IArbeitsplatzAuskunft`, `ArbeitsplatzInfo`, `Zeitvorgaben` | – (keine Referenz) |
-| Modul Kalkulation | `src/Modules/Kalkulation/TwErp.Kalkulation` | `kalkulation`: `kalkulation`, `arbeitsgang`, `schnittwert`, `bausteinvorlage`, `fremdleistung`, `aenderung` | API `/api/kalkulation` (Zuschlagskalkulation, gespeicherte Kalkulationen, Detailkalkulation, Schnittwerte); Elementtypen der Detailkalkulation als Plug-ins (`IBearbeitungselement`); kein eigener Vertrag | Kern, `TwErp.Fertigungsplanung.Contracts` (optional per `GetService`) |
-| Host | `src/Host/TwErp.Host` | – | Webhost: Pipeline (Weiterleitung, Fehler, statische Oberfläche, Rate-Limit, Anmeldung, CSRF, Autorisierung, Feldfilter), `/api/system`, `/health`, Demodaten zurücksetzen; Befehle `--version`, `migrieren [--marke-setzen] --konfig`; Windows-Dienst bzw. systemd | Kern, Kernpersistenz, alle Fachmodule |
+| Kern (technisch, persistenzfrei) | `src/Kernel/TwErp.Kernel` | – | `IModule`, `ModuleManifest`, `ModuleCatalog`, `Schicht`/`Schichtregel`, `[Erweiterungspunkt]`, `Transaktionscode`, `Vorgangstyp`; Nummern (`INummernkreise`, `NummernkreisDefinition`, `Nummernformat`, Erweiterungspunkt `INummernkreisBestand`); Ereignisse (`IEreignis`, `[Ereignis]`, `IEreignisbehandler<T>`, `Ereigniskontext`); Erweiterungspunkt `IBetriebskalender`; Mengen (`Einheiten`, `Menge`, `Umrechner`, `Preis`, `Artikelumrechnung`, `IZaehleinheiten`, `IEinheitenverwendung`); Sicherheit (`Berechtigung`, `Systemrollen`, `Kernberechtigungen`, `Berechtigungskatalog`, Endpunktschutz `.Berechtigung/.Anonym/.NurAngemeldet`, `Feldfilter`, `[Feldrecht]`); Mandant (`Mandant`, `IMandantKontext`, `IMandantVerzeichnis`, `Systemkontext` für Hintergrundarbeit); Persistenzschnittstellen (`DatenbankOptionen`, `IModulDatenbank`, `IDemodaten`); `UmgebungOptionen` | – |
+| Kernpersistenz | `src/Kernel/TwErp.Kernel.Data` | `kern`: `mandant`, `installation` (Umgebungsmarke), `mengeneinheit`, `nummernkreis`, `aenderung`, `ausgang`, `eingang` | `ModulDbContext` (eigenes Schema, eigene Migrationshistorie, snake_case, strenger Mandantenfilter für `IMandantEigen` – ohne Mandant Ausnahme, Änderungsprotokoll und Ausgangsbuch `Veroeffentlichen` in derselben Transaktion), `Nummernkreisdienst` (`INummernkreise`), `Ereigniszusteller` (Hintergrunddienst, `Ereignisbehandler<T,TDb>` mit Eingangsbuch), Attribute `[Protokolliert]`, `[ProtokollTeil]`, `[NichtProtokolliert]`, `[OhneWert]`, `[Feldberechtigung]`; `DemoMandant` (Mandant 900); `Installation` (Umgebungsmarke, Gesundheit); Schemapräfix für Tests; API `/api/system/mengeneinheiten` | Kern |
+| Benutzerverwaltung (im Kern) | `src/Kernel/TwErp.Kernel.Data/Benutzer` | `benutzer`: `benutzer`, `benutzer_mandant`, `rolle`, `rolle_berechtigung`, `benutzer_rolle`, `benutzer_login`, `benutzer_claim`, `benutzer_token`, `anmeldeereignis`, `einstellung`, `schluessel`, `aenderung`, `ausgang`, `eingang` | Anmeldung (ASP.NET Core Identity, Cookie), Berechtigungsprüfung, Demobenutzer, Ersteinrichtung; API `/api/system` (Anmeldung, `benutzer`, `rollen`, `mandantenverwaltung`, `protokoll`, `anmeldeprotokoll`) | Kern |
+| Modul Material | `src/Modules/Material/TwErp.Material` | `material`: `werkstoff`, `artikel`, `artikel_index`, `artikel_einheit`, `charge`, `chargenbezug`, `zeugnis`, `zeugnis_charge`, `aenderung`, `ausgang`, `eingang` | Schicht Stammdaten; API `/api/material`; Nummernkreis `material.charge` (`{JJ}-{N:6}`); veröffentlicht `material.artikelindex.freigegeben`; implementiert `IEinheitenverwendung`, `INummernkreisBestand` (Kern), `IWerkstoffAuskunft`, `IArtikelAuskunft`, `IChargenAuskunft`, `IRezyklatPruefung` | Kern, eigene Contracts |
+| Vertrag Material | `src/Modules/Material/TwErp.Material.Contracts` | – | `IWerkstoffAuskunft`, `IArtikelAuskunft`, `IChargenAuskunft`, `IRezyklatPruefung`, `WerkstoffInfo`, `ArtikelInfo`, `ChargeInfo`, `Chargenknoten`, `ZeugnisInfo`, `Abnehmer`/`Rezyklatvorgabe`, `Rezyklatbefund`, `Zerspanungsgruppe` (Kennungen der Schnittwerttabelle); Ereignis `ArtikelindexFreigegeben` | `TwErp.Kernel` |
+| Modul Fertigungsplanung | `src/Modules/Fertigungsplanung/TwErp.Fertigungsplanung` | `fertigungsplanung`: `arbeitsplatzgruppe`, `schichtmodell`, `arbeitsplatz`, `kalendertag`, `aenderung`, `ausgang`, `eingang` | Schicht Stammdaten; API `/api/fertigungsplanung` (Arbeitsplätze, Gruppen, Schichtmodelle, Kalender, Feiertage, Kapazität); implementiert `IArbeitsplatzAuskunft` und `IBetriebskalender` (Kern: Mo–Fr ohne Kalendertage); fragt vor dem Löschen eines Arbeitsplatzes alle `IArbeitsplatzverwendung` | Kern, eigene Contracts |
+| Vertrag Fertigungsplanung | `src/Modules/Fertigungsplanung/TwErp.Fertigungsplanung.Contracts` | – | `IArbeitsplatzAuskunft`, `ArbeitsplatzInfo` (`StundensatzEuro` mit `[Feldrecht]`), `Zeitvorgaben`, Erweiterungspunkt `IArbeitsplatzverwendung`, `FertigungsplanungFeldrechte` | `TwErp.Kernel` |
+| Modul Kalkulation | `src/Modules/Kalkulation/TwErp.Kalkulation` | `kalkulation`: `kalkulation`, `arbeitsgang`, `schnittwert`, `bausteinvorlage`, `fremdleistung`, `aenderung`, `ausgang`, `eingang` | Schicht Vorgaben; API `/api/kalkulation` (Zuschlagskalkulation, gespeicherte Kalkulationen, Detailkalkulation, Schnittwerte); Nummernkreis `kalkulation.kalkulation`; Elementtypen der Detailkalkulation als Plug-ins (`IBearbeitungselement`); implementiert `INummernkreisBestand` (Kern) und `IArbeitsplatzverwendung` (Fertigungsplanung); kein eigener Vertrag | Kern, `TwErp.Fertigungsplanung.Contracts` (Manifest `Nutzt`, optional per `GetService`) |
+| Host | `src/Host/TwErp.Host` | – | Webhost: Pipeline (Weiterleitung, Fehler, statische Oberfläche, Rate-Limit, Anmeldung, CSRF, Autorisierung, Feldfilter), `/api/system`, `/health`, Demodaten zurücksetzen; Ereigniszusteller als Hintergrunddienst; Befehle `--version`, `migrieren [--marke-setzen] --konfig`; Windows-Dienst bzw. systemd | Kern, Kernpersistenz, alle Fachmodule |
 | Betriebswerkzeug | `src/Betrieb/TwErp.Betrieb` (`twerp-betrieb`) | – (eigener PostgreSQL-Cluster je Umgebung) | `einrichten`, `status`, `aktualisieren`, `zurueck`, `sichern` je `--umgebung prod\|dev`; Freigaberegel „erst Dev, dann Prod“; Release-Quelle GitHub oder Ordner | – (keine Projektreferenz, startet den Host als Prozess) |
 | Oberfläche | `web/` | – | Seiten unter `web/src/pages`, T-Codes und Rechte je Route in `web/src/lib/router.ts` | API des Hosts |
 
 Jedes Fachmodul und die Kernpersistenz implementieren `IDemodaten` (Demomandant 900).
+
+Vertragsarten: **Auskunft/Kommando** (Schnittstelle im Vertrag, implementiert im eigenen Modul), **Ereignis**
+(versiegelter record mit `[Ereignis("<modul>.<objekt>.<geschehen>", Version)]` im Vertrag des Veröffentlichers,
+gespeichert im Ausgangsbuch des eigenen Schemas, zugestellt an `IEreignisbehandler<T>` im Systemkontext des Mandanten),
+**Erweiterungspunkt** (`[Erweiterungspunkt]`: Schnittstelle im Kern oder in einem unteren Vertrag, Implementierungen
+in höheren Modulen). Feldrechte gelten modulübergreifend: `[Feldrecht("<modul>.<feld>.sehen")]` an einer Eigenschaft
+eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das Recht fehlt.
 
 ### Wer nutzt wessen Vertrag
 
 | Nutzer | Vertrag / Schnittstelle | Anbieter | Zweck |
 |---|---|---|---|
 | Kalkulation | `IArbeitsplatzAuskunft` | Fertigungsplanung | Stundensatz, Maschinendaten und Zeitvorgaben je Arbeitsplatznummer |
+| Fertigungsplanung (Löschen Arbeitsplatz) | `IArbeitsplatzverwendung` (Erweiterungspunkt) | Kalkulation | Arbeitsplatz in Kalkulationen verwendet → 409, sperren statt löschen |
+| Kern (Nummernkreise) | `INummernkreisBestand` (Erweiterungspunkt) | Material, Kalkulation | Startwert eines Kreises aus vorhandenen Nummern |
+| – (noch kein Nutzer) | `IBetriebskalender` (Erweiterungspunkt, höchstens eine Implementierung) | Fertigungsplanung | Arbeitstage für Fristen und Termine |
+| – (noch kein Abonnent) | Ereignis `material.artikelindex.freigegeben` | Material | Änderungsdienst: offene Vorgänge mit älterem Index prüfen |
 | Kern (`/api/system/mengeneinheiten`) | `IEinheitenverwendung` | Material | eigene Zähleinheit in Verwendung → nicht löschbar |
 | – (noch kein Fachmodul) | `IWerkstoffAuskunft`, `IArtikelAuskunft`, `IChargenAuskunft`, `IRezyklatPruefung` | Material | vorbereitet für Kalkulation (strukturierte Materialposition), Kunde/Auftrag/Versand (Rezyklatsperre je Abnehmer), Lager und Qualität |
 | Host-Tests | `Zerspanungsgruppe.Alle` | Material | muss zur Schnittwerttabelle der Kalkulation passen |
@@ -50,8 +62,14 @@ Jedes Fachmodul und die Kernpersistenz implementieren `IDemodaten` (Demomandant 
 
 ### Architekturtests
 
-`tests/TwErp.ArchitectureTests`: `ModulgrenzenTests` (Fachmodul nur Kern + Contracts, Contracts persistenzfrei und
-implementiert, Material kennt kein Fachmodul, Kern kennt kein Fachmodul, `Domain/` persistenzfrei, Mengen ohne
+`tests/TwErp.ArchitectureTests`: Module und Verträge findet `Modullandschaft` selbst (Ordner `src/Modules`, keine
+Handlisten; der Host muss alle installieren). `PlattformTests` (Manifest `DependsOn`/`Nutzt` = tatsächlich referenzierte
+Verträge, Schichtregel, zyklenfrei, Ereignisse im Vertrag des Veröffentlichers und im Manifest, Behandler = `Abonniert`,
+Erweiterungspunkte nur von höheren Modulen implementiert, Kernschnittstellen mit Modulimplementierung sind
+Erweiterungspunkte, Vertragsfelder mit Feldnamen des Besitzers tragen `[Feldrecht]`, kein „Max + 1“ im Code, jeder
+Nummernkreis hat einen Bestand, T-Codes und Rechte gleich in Manifest und `router.ts`, Katalogprüfungen),
+`ModulgrenzenTests` (Fachmodul nur Kern + Contracts, Contracts persistenzfrei, Vertragsschnittstellen im eigenen Modul
+implementiert oder Erweiterungspunkt, Material kennt kein Fachmodul, Kern kennt kein Fachmodul, `Domain/` persistenzfrei, Mengen ohne
 `double`, Schema und Migrationshistorie je DbContext, Migrationen passen zum Modell, eindeutige Kennungen),
 `EndpunktschutzTests` (Schutzart je Endpunkt, Schlüssel im Katalog und im Modul der Route, Rollentabelle, keine
 Testköpfe im Produktivcode), `ModuleCatalogTests` (Abhängigkeiten, Kreise, Doppelte).

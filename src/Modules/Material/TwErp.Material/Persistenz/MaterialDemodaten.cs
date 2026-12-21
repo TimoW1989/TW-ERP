@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Mengen;
+using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
 using TwErp.Material.Demo;
 using TwErp.Material.Domain;
@@ -9,7 +10,7 @@ using TwErp.Material.Domain;
 namespace TwErp.Material.Persistenz;
 
 /// <summary>Demodaten Material: Werkstoffe und Artikel (idempotent nach Nummer), Umrechnung nach denselben Regeln wie beim Sichern.</summary>
-internal sealed partial class MaterialDemodaten(MaterialDbContext db, IZaehleinheiten zaehleinheiten, ILogger<MaterialDemodaten> log) : IDemodaten
+internal sealed partial class MaterialDemodaten(MaterialDbContext db, IZaehleinheiten zaehleinheiten, INummernkreise nummern, ILogger<MaterialDemodaten> log) : IDemodaten
 {
     public async Task AnlegenAsync(string mandant, CancellationToken ct = default)
     {
@@ -88,7 +89,7 @@ internal sealed partial class MaterialDemodaten(MaterialDbContext db, IZaehleinh
                 continue;
             }
             var jetzt = DateTimeOffset.UtcNow;
-            var c = new ChargeEintrag { Id = Guid.CreateVersion7(), MandantNummer = mandant, Nummer = plan!.Nummer, ErstelltAm = jetzt, Version = 1 };
+            var c = new ChargeEintrag { Id = Guid.CreateVersion7(), MandantNummer = mandant, Nummer = await ChargenEndpunkte.NummerAsync(db, nummern, plan!.Nummer, ct), ErstelltAm = jetzt, Version = 1 };
             ChargenEndpunkte.Uebernehmen(c, plan, jetzt);
             db.Chargen.Add(c);
             await db.SaveChangesAsync(ct);

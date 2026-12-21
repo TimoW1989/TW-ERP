@@ -4,12 +4,14 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using TwErp.Fertigungsplanung.Contracts;
 using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Detail;
 using TwErp.Kalkulation.Persistenz;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Modules;
+using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 
@@ -20,13 +22,31 @@ public sealed class KalkulationModule : IModule
     /// <summary>Modulkennung, zugleich Routenpräfix und Datenbankschema.</summary>
     public const string Kennung = "kalkulation";
 
-    public ModuleManifest Manifest { get; } = new(Kennung, "Kalkulation", "0.1.0", [], KalkulationBerechtigungen.Alle, KalkulationBerechtigungen.Rollen);
+    /// <summary>
+    /// Vorgaben-Schicht; nutzt den Vertrag der Fertigungsplanung optional (Arbeitsplätze und Sätze, Verwendungsnachweis).
+    /// </summary>
+    public ModuleManifest Manifest { get; } = new(Kennung, "Kalkulation", "0.1.0", [], KalkulationBerechtigungen.Alle, KalkulationBerechtigungen.Rollen)
+    {
+        Schicht = Schicht.Vorgaben,
+        Nutzt = ["fertigungsplanung"],
+        Nummernkreise = [new(KalkulationNummernbestand.Kreis, "Kalkulationen", "{N}")],
+        Transaktionscodes =
+        [
+            new("KA01", "Kalkulation anlegen", KalkulationBerechtigungen.Anlegen),
+            new("KA02", "Kalkulation ändern", KalkulationBerechtigungen.Sehen),
+            new("KA03", "Kalkulation anzeigen", KalkulationBerechtigungen.Sehen),
+            new("KA11", "Schnittwerte", KalkulationBerechtigungen.SchnittwerteSehen),
+        ],
+    };
 
     public void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
         // Die Zuschlagskalkulation selbst ist reine Fachlogik; gespeichert wird im Schema "kalkulation".
         services.AddModulDbContext<KalkulationDbContext>();
         services.AddScoped<IDemodaten, KalkulationDemodaten>();
+        services.AddScoped<INummernkreisBestand, KalkulationNummernbestand>();
+        // Erweiterungspunkt der Fertigungsplanung: Arbeitsplatz in Kalkulationen verwendet → nicht löschbar.
+        services.AddScoped<IArbeitsplatzverwendung, KalkulationArbeitsplatzverwendung>();
 
         // Detailkalkulation: jeder Elementtyp ist ein Plug-in (IBearbeitungselement). Weitere Technologien
         // (Fräsen, Sägen …) registrieren hier oder in einem eigenen Modul zusätzliche Typen; der Katalog sammelt alle.

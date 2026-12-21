@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Mengen;
+using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Domain;
 
@@ -99,13 +100,9 @@ internal static class ChargenEndpunkte
         return Results.Ok(await KurzAsync(db, liste, ct));
     }
 
-    private static async Task<IResult> Vorschlag(MaterialDbContext db, CancellationToken ct)
-    {
-        var jahr = DateTime.UtcNow.Year;
-        var praefix = $"{jahr % 100:00}-";
-        var vorhandene = await db.Chargen.AsNoTracking().Where(c => c.Nummer.StartsWith(praefix)).Select(c => c.Nummer).ToListAsync(ct);
-        return Results.Ok(new { Nummer = Chargenregeln.Vorschlag(jahr, vorhandene) });
-    }
+    /// <summary>Vorschau aus dem Nummernkreis <c>material.charge</c>, ohne die Nummer zu verbrauchen.</summary>
+    private static async Task<IResult> Vorschlag(INummernkreise nummern, CancellationToken ct) =>
+        Results.Ok(new { Nummer = await nummern.VorschauAsync(Chargenregeln.Nummernkreis, ct) });
 
     private static async Task<IResult> Lesen(Guid id, MaterialDbContext db, CancellationToken ct) =>
         await AusgabeAsync(db, id, ct) is { } a ? Results.Ok(a) : Antworten.NichtGefunden(Was, id);
@@ -149,7 +146,7 @@ internal static class ChargenEndpunkte
             : Results.Ok(await Aenderungsprotokoll.LesenAsync(db, new AenderungFilter("Charge", c.Nummer, Von: c.ErstelltAm), rechte, ct));
     }
 
-    private static async Task<IResult> Anlegen(ChargeEingabe eingabe, MaterialDbContext db, IZaehleinheiten zaehleinheiten, CancellationToken ct)
+    private static async Task<IResult> Anlegen(ChargeEingabe eingabe, MaterialDbContext db, IZaehleinheiten zaehleinheiten, INummernkreise nummern, CancellationToken ct)
     {
         var (fehler, plan) = await PruefeAsync(db, zaehleinheiten, eingabe, null, ct);
         if (fehler.Count > 0)
@@ -157,11 +154,32 @@ internal static class ChargenEndpunkte
             return Antworten.Ungueltig(Was, fehler);
         }
         var jetzt = DateTimeOffset.UtcNow;
-        var c = new ChargeEintrag { Id = Guid.CreateVersion7(), Nummer = plan!.Nummer, ErstelltAm = jetzt, Version = 1 };
+        var c = new ChargeEintrag { Id = Guid.CreateVersion7(), Nummer = await NummerAsync(db, nummern, plan!.Nummer, ct), ErstelltAm = jetzt, Version = 1 };
         Uebernehmen(c, plan, jetzt);
         db.Chargen.Add(c);
         return await Antworten.SichernAsync(db, Was, "nummer", Doppelt(c.Nummer), ct)
             ?? Results.Created($"/api/material/chargen/{c.Id}", await AusgabeAsync(db, c.Id, ct));
+    }
+
+    /// <summary>
+    /// Nummer einer neuen Charge: leer → nächste aus dem Kreis <c>material.charge</c> (von Hand belegte überspringen);
+    /// von Hand im Kreisformat → Kreis nachziehen, damit die nächste automatische Nummer dahinter liegt.
+    /// </summary>
+    internal static async Task<string> NummerAsync(MaterialDbContext db, INummernkreise nummern, string? nummer, CancellationToken ct)
+    {
+        if (nummer is not null)
+        {
+            await nummern.NachziehenAsync(Chargenregeln.Nummernkreis, nummer, ct);
+            return nummer;
+        }
+        for (var versuch = 0; ; versuch++)
+        {
+            var neu = (await nummern.NaechsteAsync(Chargenregeln.Nummernkreis, ct)).Text;
+            if (versuch >= 100 || !await db.Chargen.AnyAsync(c => c.Nummer == neu, ct))
+            {
+                return neu;
+            }
+        }
     }
 
     private static async Task<IResult> Aendern(Guid id, ChargeEingabe eingabe, MaterialDbContext db, IZaehleinheiten zaehleinheiten, CancellationToken ct)
@@ -216,7 +234,7 @@ internal static class ChargenEndpunkte
 
     /// <summary>Geprüfte Eingabe mit gerechneter Masse, gerechnetem Anteil und aufgelösten Eltern.</summary>
     internal sealed record Plan(
-        string Nummer, ArtikelEintrag Artikel, string? Index, Chargenstufe Stufe, decimal Menge, string Einheit,
+        string? Nummer, ArtikelEintrag Artikel, string? Index, Chargenstufe Stufe, decimal Menge, string Einheit,
         decimal? Laenge, decimal? Breite, decimal? Dicke, Chargenmasse Masse, Rezyklatweg Anteil, decimal? Eingabe,
         ChargeEingabe Werte, IReadOnlyList<(ChargeEintrag Eltern, Bezugsart Art, decimal Menge, string Einheit, decimal MasseKg)> Bezuege);
 
@@ -230,13 +248,9 @@ internal static class ChargenEndpunkte
     {
         var fehler = new Dictionary<string, string>();
         var nummer = Leer(e.Nummer);
-        if (vorhanden is null && nummer is null)
-        {
-            var jahr = DateTime.UtcNow.Year;
-            var praefix = $"{jahr % 100:00}-";
-            nummer = Chargenregeln.Vorschlag(jahr, await db.Chargen.AsNoTracking().Where(c => c.Nummer.StartsWith(praefix)).Select(c => c.Nummer).ToListAsync(ct));
-        }
-        if (Chargenregeln.NummerFehler(nummer) is { } nf)
+        // Neue Charge ohne Nummer: die Nummer kommt erst beim Sichern aus dem Nummernkreis (keine Lücke bei Feldfehlern).
+        var automatisch = vorhanden is null && nummer is null;
+        if (!automatisch && Chargenregeln.NummerFehler(nummer) is { } nf)
         {
             fehler["nummer"] = nf;
         }
@@ -244,7 +258,7 @@ internal static class ChargenEndpunkte
         {
             fehler["nummer"] = $"Die Nummer einer Charge lässt sich nicht ändern ({vorhanden.Nummer}). Eine neue Charge anlegen.";
         }
-        else if (vorhanden is null && await db.Chargen.AnyAsync(c => c.Nummer == nummer, ct))
+        else if (vorhanden is null && nummer is not null && await db.Chargen.AnyAsync(c => c.Nummer == nummer, ct))
         {
             fehler["nummer"] = Doppelt(nummer!);
         }
@@ -421,7 +435,7 @@ internal static class ChargenEndpunkte
         {
             return (fehler, null);
         }
-        return (fehler, new Plan(nummer!, artikel!, index, e.Stufe!.Value, e.Menge, einheit, e.LaengeMm, e.BreiteMm, e.DickeMm ?? DickeVomArtikel(artikel!, e),
+        return (fehler, new Plan(nummer, artikel!, index, e.Stufe!.Value, e.Menge, einheit, e.LaengeMm, e.BreiteMm, e.DickeMm ?? DickeVomArtikel(artikel!, e),
             masse!, anteil!, e.RezyklatAnteilProzent, e, bezuege));
     }
 

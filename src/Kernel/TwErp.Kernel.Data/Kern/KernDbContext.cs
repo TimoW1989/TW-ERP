@@ -61,7 +61,24 @@ public sealed class MengeneinheitEintrag : IMandantEigen
     public int Version { get; set; }
 }
 
-/// <summary>Daten des Kerns im Schema <c>kern</c>: Mandantenstamm, Umgebungsmarke, eigene Zähleinheiten.</summary>
+/// <summary>
+/// Stand eines Nummernkreises <c>kern.nummernkreis</c> je Mandant, Kreis und Jahr (0 = Kreis ohne Jahr). Geschrieben nur
+/// vom <see cref="Nummernkreisdienst"/> per Einzelanweisung (Zeilensperre), nicht über den ChangeTracker.
+/// </summary>
+public sealed class NummernkreisEintrag : IMandantEigen
+{
+    public string MandantNummer { get; set; } = "";
+
+    public string Kreis { get; set; } = "";
+
+    public int Jahr { get; set; }
+
+    public long LetzterWert { get; set; }
+
+    public DateTimeOffset GeaendertAm { get; set; }
+}
+
+/// <summary>Daten des Kerns im Schema <c>kern</c>: Mandantenstamm, Umgebungsmarke, eigene Zähleinheiten, Nummernkreise.</summary>
 public sealed class KernDbContext(DbContextOptions<KernDbContext> options, DatenbankOptionen datenbank, IMandantKontext mandant)
     : ModulDbContext(options, datenbank, mandant, LogischerName)
 {
@@ -72,6 +89,8 @@ public sealed class KernDbContext(DbContextOptions<KernDbContext> options, Daten
     public DbSet<InstallationEintrag> Installation => Set<InstallationEintrag>();
 
     public DbSet<MengeneinheitEintrag> Mengeneinheiten => Set<MengeneinheitEintrag>();
+
+    public DbSet<NummernkreisEintrag> Nummernkreise => Set<NummernkreisEintrag>();
 
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {
@@ -97,6 +116,12 @@ public sealed class KernDbContext(DbContextOptions<KernDbContext> options, Daten
             e.Property(x => x.Kennung).HasMaxLength(global::TwErp.Kernel.Data.Kern.Mengeneinheiten.KennungMaxLaenge).IsRequired();
             e.Property(x => x.Bezeichnung).HasMaxLength(global::TwErp.Kernel.Data.Kern.Mengeneinheiten.BezeichnungMaxLaenge).IsRequired();
             e.Property(x => x.Version).IsConcurrencyToken();
+        });
+        modelBuilder.Entity<NummernkreisEintrag>(n =>
+        {
+            n.ToTable("nummernkreis", t => t.HasCheckConstraint("ck_nummernkreis_wert", "letzter_wert >= 0"));
+            n.HasKey(x => new { x.MandantNummer, x.Kreis, x.Jahr });
+            n.Property(x => x.Kreis).HasMaxLength(60);
         });
     }
 }

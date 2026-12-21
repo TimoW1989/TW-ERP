@@ -84,6 +84,108 @@ namespace TwErp.Material.Persistenz.Migrations
                     b.ToTable("aenderung", "material");
                 });
 
+            modelBuilder.Entity("TwErp.Kernel.Data.Ereignisse.Ausgangsereignis", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Art")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("art");
+
+                    b.Property<string>("Ausloeser")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("ausloeser");
+
+                    b.Property<string>("Daten")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("daten");
+
+                    b.Property<string>("Fehler")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("fehler");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<DateTimeOffset>("NaechsterVersuch")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("naechster_versuch");
+
+                    b.Property<bool>("Tot")
+                        .HasColumnType("boolean")
+                        .HasColumnName("tot");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<int>("Versuche")
+                        .HasColumnType("integer")
+                        .HasColumnName("versuche");
+
+                    b.Property<DateTimeOffset>("Zeit")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("zeit");
+
+                    b.Property<DateTimeOffset?>("ZugestelltAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("zugestellt_am");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ausgang");
+
+                    b.HasIndex("NaechsterVersuch")
+                        .HasDatabaseName("ix_ausgang_naechster_versuch")
+                        .HasFilter("zugestellt_am IS NULL AND NOT tot");
+
+                    b.HasIndex("ZugestelltAm")
+                        .HasDatabaseName("ix_ausgang_zugestellt_am");
+
+                    b.ToTable("ausgang", "material");
+                });
+
+            modelBuilder.Entity("TwErp.Kernel.Data.Ereignisse.Eingangsereignis", b =>
+                {
+                    b.Property<Guid>("EreignisId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ereignis_id");
+
+                    b.Property<string>("Behandler")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("behandler");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<DateTimeOffset>("Zeit")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("zeit");
+
+                    b.HasKey("EreignisId", "Behandler")
+                        .HasName("pk_eingang");
+
+                    b.HasIndex("Zeit")
+                        .HasDatabaseName("ix_eingang_zeit");
+
+                    b.ToTable("eingang", "material");
+                });
+
             modelBuilder.Entity("TwErp.Material.Persistenz.ArtikelEinheitEintrag", b =>
                 {
                     b.Property<Guid>("Id")

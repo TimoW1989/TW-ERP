@@ -2,6 +2,7 @@ using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.DependencyInjection;
 using TwErp.Fertigungsplanung;
 using TwErp.Fertigungsplanung.Contracts;
 using TwErp.Kalkulation;
@@ -15,6 +16,7 @@ using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
 using TwErp.Material;
 using TwErp.Material.Contracts;
+using TwErp.Testhilfen;
 
 namespace TwErp.ArchitectureTests;
 
@@ -31,29 +33,30 @@ public class ModulgrenzenTests
 
     private static readonly string[] Kernassemblies = [Kernel.GetName().Name!, KernelData.GetName().Name!];
 
-    /// <summary>Alle Fachmodule. Neue Module hier eintragen.</summary>
-    private static readonly string[] Fachmodulnamen =
-    [
-        typeof(KalkulationModule).Assembly.GetName().Name!,
-        typeof(FertigungsplanungModule).Assembly.GetName().Name!,
-        typeof(MaterialModule).Assembly.GetName().Name!,
-    ];
-
-    /// <summary>Öffentliche Verträge der Module (<c>TwErp.&lt;Modul&gt;.Contracts</c>). Neue hier eintragen.</summary>
-    private static readonly string[] Vertragsnamen =
-    [
-        typeof(IArbeitsplatzAuskunft).Assembly.GetName().Name!,
-        typeof(IArtikelAuskunft).Assembly.GetName().Name!,
-    ];
+    /// <summary>Alle Fachmodule – gefunden unter <c>src/Modules</c>, keine Handliste (<see cref="Modullandschaft"/>).</summary>
+    private static IEnumerable<string> Fachmodulnamen => Modullandschaft.Module.Select(m => m.Implementierung.GetName().Name!);
 
     public static TheoryData<string> Fachmodule => [.. Fachmodulnamen];
 
-    public static TheoryData<string> Vertraege => [.. Vertragsnamen];
+    public static TheoryData<string> Vertraege => [.. Modullandschaft.Vertraege.Select(v => v.GetName().Name!)];
 
-    private static List<string> TwErpReferenzen(string assembly) =>
-        [.. Assembly.Load(assembly).GetReferencedAssemblies().Select(a => a.Name!).Where(n => n.StartsWith("TwErp.", StringComparison.Ordinal))];
+    private static List<string> TwErpReferenzen(string assembly) => [.. Modullandschaft.TwErpReferenzen(Assembly.Load(assembly))];
 
     private static bool IstVertrag(string name) => name.EndsWith(".Contracts", StringComparison.Ordinal);
+
+    [Fact]
+    public void Module_und_Vertraege_werden_gefunden_und_der_Host_installiert_alle()
+    {
+        Assert.Contains(Modullandschaft.Module, m => m.Id == "kalkulation");
+        Assert.All(Modullandschaft.Projekte.Where(IstVertrag), v =>
+            Assert.Contains(Modullandschaft.Module, m => m.Vertrag?.GetName().Name == v));
+        Assert.All(Modullandschaft.Projekte, p => Assert.Matches(@"^TwErp\.[A-Z][A-Za-z]+(\.Contracts)?$", p));
+
+        // Der Host (Program.cs) installiert jedes gefundene Modul; vergisst jemand eines, fällt es hier auf.
+        using var factory = new OhneDatenbankFactory();
+        var katalog = factory.Services.GetRequiredService<ModuleCatalog>();
+        Assert.Equal(Modullandschaft.Module.Select(m => m.Id).Order(), katalog.Modules.Select(m => m.Manifest.Id).Order());
+    }
 
     [Theory]
     [MemberData(nameof(Fachmodule))]
@@ -84,25 +87,30 @@ public class ModulgrenzenTests
                 || n.StartsWith("Npgsql", StringComparison.Ordinal))
             .ToList();
 
+        // Erlaubt: Schnittstellen, Enums, records und statische Klassen nur mit Konstanten (z. B. Feldrecht-Schlüssel).
+        static bool NurKonstanten(Type t) => t is { IsAbstract: true, IsSealed: true }
+            && t.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly).All(m => m is FieldInfo { IsLiteral: true });
+
         Assert.True(verboten.Count == 0, $"{vertrag} referenziert {string.Join(", ", verboten)}. Ein Vertrag enthält nur Schnittstellen und Datensätze.");
-        Assert.All(assembly.GetExportedTypes(), t => Assert.True(t.IsInterface || t.IsEnum || t.GetMethod("<Clone>$") is not null, $"{t.Name} ist weder Schnittstelle, Enum noch record."));
+        Assert.All(assembly.GetExportedTypes(), t => Assert.True(t.IsInterface || t.IsEnum || t.GetMethod("<Clone>$") is not null || NurKonstanten(t),
+            $"{t.Name} ist weder Schnittstelle, Enum, record noch Konstantenklasse."));
     }
 
-    /// <summary>Vertrag → Modul, das ihn implementiert.</summary>
-    public static TheoryData<string, string> VertragUndModul => new()
-    {
-        { typeof(IArbeitsplatzAuskunft).Assembly.GetName().Name!, typeof(FertigungsplanungModule).Assembly.GetName().Name! },
-        { typeof(IArtikelAuskunft).Assembly.GetName().Name!, typeof(MaterialModule).Assembly.GetName().Name! },
-    };
-
     [Theory]
-    [MemberData(nameof(VertragUndModul))]
-    public void Jeder_Vertrag_hat_eine_Implementierung_in_seinem_Modul(string vertrag, string modul)
+    [MemberData(nameof(Vertraege))]
+    public void Vertragsschnittstellen_sind_im_eigenen_Modul_implementiert_oder_Erweiterungspunkte(string vertrag)
     {
-        var typen = Assembly.Load(modul).GetTypes();
-        Assert.All(Vertragsnamen, v => Assert.Contains(v, VertragUndModul.Select(x => (string)x[0])));
-        foreach (var schnittstelle in Assembly.Load(vertrag).GetExportedTypes().Where(t => t.IsInterface))
+        var assembly = Assembly.Load(vertrag);
+        var besitzer = Modullandschaft.Besitzer(assembly)!;
+        var typen = besitzer.Implementierung.GetTypes();
+        foreach (var schnittstelle in assembly.GetExportedTypes().Where(t => t.IsInterface))
         {
+            if (schnittstelle.GetCustomAttribute<ErweiterungspunktAttribute>() is not null)
+            {
+                // Vertragsart E: der Besitzer definiert, höhere Module implementieren – der Besitzer selbst nicht.
+                Assert.DoesNotContain(typen, t => schnittstelle.IsAssignableFrom(t) && t is { IsAbstract: false, IsInterface: false });
+                continue;
+            }
             Assert.Contains(typen, t => schnittstelle.IsAssignableFrom(t) && t is { IsAbstract: false, IsInterface: false });
         }
     }
@@ -278,10 +286,7 @@ public class ModulgrenzenTests
     [Fact]
     public void Jedes_Modul_hat_eine_eindeutige_kleingeschriebene_Kennung()
     {
-        var module = Fachmodulnamen.SelectMany(n => Assembly.Load(n).GetTypes())
-            .Where(t => typeof(IModule).IsAssignableFrom(t) && t is { IsAbstract: false, IsInterface: false })
-            .Select(t => (IModule)Activator.CreateInstance(t)!)
-            .ToList();
+        var module = Modullandschaft.Module.Select(m => m.Modul).ToList();
 
         Assert.NotEmpty(module);
         Assert.All(module, m => Assert.Matches("^[a-z][a-z0-9-]*$", m.Manifest.Id));

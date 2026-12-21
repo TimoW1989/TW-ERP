@@ -1,3 +1,6 @@
+using System.Text.RegularExpressions;
+using TwErp.Kernel.Ereignisse;
+using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Sicherheit;
 
 namespace TwErp.Kernel.Modules;
@@ -5,9 +8,11 @@ namespace TwErp.Kernel.Modules;
 /// <summary>
 /// Die geladenen Module in Abhängigkeitsreihenfolge. Fehlt eine Abhängigkeit
 /// oder gibt es einen Kreis, startet das System nicht. Ebenso, wenn ein Manifest ungültige
-/// Berechtigungen oder Rollen meldet (siehe <see cref="Berechtigungskatalog"/>).
+/// Berechtigungen oder Rollen meldet (siehe <see cref="Berechtigungskatalog"/>), Ereignisse, Nummernkreise oder
+/// Transaktionscodes doppelt oder mit fremdem Präfix anmeldet. Optional genutzte Module (<c>Nutzt</c>) zählen für
+/// Reihenfolge und Kreisprüfung mit, wenn sie installiert sind.
 /// </summary>
-public sealed class ModuleCatalog
+public sealed partial class ModuleCatalog
 {
     public IReadOnlyList<IModule> Modules { get; }
 
@@ -53,6 +58,13 @@ public sealed class ModuleCatalog
                 }
                 Visit(required, path);
             }
+            foreach (var optional in module.Manifest.Nutzt)
+            {
+                if (byId.TryGetValue(optional, out var genutzt))
+                {
+                    Visit(genutzt, path);
+                }
+            }
             path.Pop();
             state[id] = true;
             ordered.Add(module);
@@ -65,5 +77,122 @@ public sealed class ModuleCatalog
 
         Modules = ordered;
         Berechtigungen = new Berechtigungskatalog(ordered.Select(m => m.Manifest));
+        (Ereignisarten, _ereignisModul) = EreignissePruefen(ordered);
+        Nummernkreise = NummernkreisePruefen(ordered);
+        Transaktionscodes = TransaktionscodesPruefen(ordered, Berechtigungen);
     }
+
+    /// <summary>Art → Ereignistyp aller veröffentlichten Ereignisse.</summary>
+    public IReadOnlyDictionary<string, Type> Ereignisarten { get; }
+
+    private readonly Dictionary<Type, string> _ereignisModul;
+
+    /// <summary>Kennung → Nummernkreis aller Module.</summary>
+    public IReadOnlyDictionary<string, NummernkreisDefinition> Nummernkreise { get; }
+
+    /// <summary>Transaktionscodes von Kern und Modulen, nach Code.</summary>
+    public IReadOnlyDictionary<string, Transaktionscode> Transaktionscodes { get; }
+
+    /// <summary>Kennung des Moduls, das den Ereignistyp veröffentlicht; null, wenn kein installiertes Modul ihn anmeldet.</summary>
+    public string? Veroeffentlicher(Type ereignis) => _ereignisModul.GetValueOrDefault(ereignis);
+
+    /// <summary>Art und Version aus dem <see cref="EreignisAttribute"/>; wirft, wenn der Typ keines trägt.</summary>
+    public static EreignisAttribute Ereignisart(Type ereignis)
+    {
+        ArgumentNullException.ThrowIfNull(ereignis);
+        return ereignis.GetCustomAttributes(typeof(EreignisAttribute), false).OfType<EreignisAttribute>().FirstOrDefault()
+            ?? throw new InvalidOperationException($"{ereignis.Name} trägt kein [Ereignis]-Attribut.");
+    }
+
+    private static (Dictionary<string, Type>, Dictionary<Type, string>) EreignissePruefen(IEnumerable<IModule> module)
+    {
+        var arten = new Dictionary<string, Type>(StringComparer.Ordinal);
+        var besitzer = new Dictionary<Type, string>();
+        foreach (var m in module.Select(m => m.Manifest))
+        {
+            foreach (var typ in m.Veroeffentlicht)
+            {
+                if (!typeof(IEreignis).IsAssignableFrom(typ))
+                {
+                    throw new InvalidOperationException($"Modul '{m.Id}': {typ.Name} ist kein IEreignis.");
+                }
+                var art = Ereignisart(typ);
+                if (!Ereignisschreibweise().IsMatch(art.Art) || !art.Art.StartsWith(m.Id + ".", StringComparison.Ordinal) || art.Version < 1)
+                {
+                    throw new InvalidOperationException($"Modul '{m.Id}': Ereignis '{art.Art}' (Version {art.Version}) braucht die Form {m.Id}.<objekt>.<geschehen> und Version ≥ 1.");
+                }
+                if (!arten.TryAdd(art.Art, typ))
+                {
+                    throw new InvalidOperationException($"Ereignis '{art.Art}' ist mehrfach angemeldet.");
+                }
+                besitzer[typ] = m.Id;
+            }
+        }
+        foreach (var m in module.Select(m => m.Manifest))
+        {
+            foreach (var typ in m.Abonniert.Where(t => besitzer.TryGetValue(t, out var b) && b == m.Id))
+            {
+                throw new InvalidOperationException($"Modul '{m.Id}' abonniert sein eigenes Ereignis {typ.Name}.");
+            }
+        }
+        return (arten, besitzer);
+    }
+
+    private static Dictionary<string, NummernkreisDefinition> NummernkreisePruefen(IEnumerable<IModule> module)
+    {
+        var kreise = new Dictionary<string, NummernkreisDefinition>(StringComparer.Ordinal);
+        foreach (var m in module.Select(m => m.Manifest))
+        {
+            foreach (var k in m.Nummernkreise)
+            {
+                if (!Kreisschreibweise().IsMatch(k.Kennung) || !k.Kennung.StartsWith(m.Id + ".", StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException($"Modul '{m.Id}': Nummernkreis '{k.Kennung}' braucht die Form {m.Id}.<objekt>.");
+                }
+                if (Nummernformat.Fehler(k.Format) is { } fehler)
+                {
+                    throw new InvalidOperationException($"Modul '{m.Id}', Nummernkreis '{k.Kennung}': {fehler}");
+                }
+                if (!kreise.TryAdd(k.Kennung, k))
+                {
+                    throw new InvalidOperationException($"Nummernkreis '{k.Kennung}' ist mehrfach angemeldet.");
+                }
+            }
+        }
+        return kreise;
+    }
+
+    private static Dictionary<string, Transaktionscode> TransaktionscodesPruefen(IEnumerable<IModule> module, Berechtigungskatalog berechtigungen)
+    {
+        var codes = new Dictionary<string, Transaktionscode>(StringComparer.OrdinalIgnoreCase);
+        var quellen = module.Select(m => (m.Manifest.Id, m.Manifest.Transaktionscodes)).Prepend((Kernberechtigungen.Kennung, Kernberechtigungen.Transaktionscodes));
+        foreach (var (id, liste) in quellen)
+        {
+            foreach (var t in liste)
+            {
+                if (!Codeschreibweise().IsMatch(t.Code))
+                {
+                    throw new InvalidOperationException($"Modul '{id}': Transaktionscode '{t.Code}' besteht aus 2 bis 8 Großbuchstaben und Ziffern.");
+                }
+                if (t.Berechtigung is { } b && berechtigungen.Finde(b)?.Modul != id)
+                {
+                    throw new InvalidOperationException($"Modul '{id}': Transaktionscode {t.Code} verlangt '{b}', das nicht in diesem Modul angemeldet ist.");
+                }
+                if (!codes.TryAdd(t.Code, t))
+                {
+                    throw new InvalidOperationException($"Transaktionscode {t.Code} ist mehrfach angemeldet.");
+                }
+            }
+        }
+        return codes;
+    }
+
+    [GeneratedRegex("^[a-z]+(\\.[a-z]+){2}$")]
+    private static partial Regex Ereignisschreibweise();
+
+    [GeneratedRegex("^[a-z]+\\.[a-z]+$")]
+    private static partial Regex Kreisschreibweise();
+
+    [GeneratedRegex("^[A-Z][A-Z0-9]{1,7}$")]
+    private static partial Regex Codeschreibweise();
 }

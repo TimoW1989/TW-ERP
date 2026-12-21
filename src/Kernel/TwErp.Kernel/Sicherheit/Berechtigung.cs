@@ -82,6 +82,17 @@ public static class Kernberechtigungen
         new(MengeneinheitAendern, "Eigene Zähleinheiten pflegen", "Mengeneinheiten", Voraussetzt: [MengeneinheitSehen]),
     ];
 
+    /// <summary>Transaktionscodes der Kernseiten (SCC4 nur für Systemverwalter, ohne Schlüssel).</summary>
+    public static IReadOnlyList<Transaktionscode> Transaktionscodes { get; } =
+    [
+        new("SU01", "Benutzer", BenutzerSehen),
+        new("SU3", "Eigenes Passwort", null),
+        new("PFCG", "Rollen", RollenSehen),
+        new("SCC4", "Mandanten (Systemverwalter)", null),
+        new("CUNI", "Mengeneinheiten", MengeneinheitSehen),
+        new("EX", "Abmelden", null),
+    ];
+
     /// <summary>Nur der Administrator hat Kernberechtigungen; er bekommt ohnehin alle Schlüssel.</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
     {

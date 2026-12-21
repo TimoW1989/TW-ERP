@@ -7,6 +7,7 @@ using TwErp.Fertigungsplanung.Contracts;
 using TwErp.Fertigungsplanung.Domain;
 using TwErp.Fertigungsplanung.Persistenz;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
@@ -22,7 +23,19 @@ public sealed class FertigungsplanungModule : IModule
     /// <summary>Modulkennung, zugleich Routenpräfix und Datenbankschema.</summary>
     public const string Kennung = "fertigungsplanung";
 
-    public ModuleManifest Manifest { get; } = new(Kennung, "Fertigungsplanung", "0.1.0", [], FertigungsplanungBerechtigungen.Alle, FertigungsplanungBerechtigungen.Rollen);
+    /// <summary>Stammdaten-Schicht (künftig Modul <c>ressourcen</c>, Backlog 2d); implementiert den Kern-Betriebskalender.</summary>
+    public ModuleManifest Manifest { get; } = new(Kennung, "Fertigungsplanung", "0.1.0", [], FertigungsplanungBerechtigungen.Alle, FertigungsplanungBerechtigungen.Rollen)
+    {
+        Schicht = Kernel.Modules.Schicht.Stammdaten,
+        Transaktionscodes =
+        [
+            new("CR01", "Arbeitsplätze", FertigungsplanungBerechtigungen.ArbeitsplatzSehen),
+            new("CR02", "Arbeitsplatz ändern", FertigungsplanungBerechtigungen.ArbeitsplatzSehen),
+            new("OP4A", "Gruppen und Schichtmodelle", FertigungsplanungBerechtigungen.StammdatenSehen),
+            new("SCAL", "Betriebskalender", FertigungsplanungBerechtigungen.KalenderSehen),
+            new("CM01", "Kapazitätsübersicht", FertigungsplanungBerechtigungen.ArbeitsplatzSehen),
+        ],
+    };
 
     public void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -30,6 +43,8 @@ public sealed class FertigungsplanungModule : IModule
         services.AddScoped<IDemodaten, FertigungsplanungDemodaten>();
         // Öffentlicher Vertrag für andere Module (z. B. Kalkulation): Arbeitsplätze mit Satz.
         services.AddScoped<IArbeitsplatzAuskunft, ArbeitsplatzAuskunft>();
+        // Kern-Schnittstelle für Arbeitstage (Fristen, Termine) anderer Module.
+        services.AddScoped<IBetriebskalender, Betriebskalender>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -58,7 +73,7 @@ public static class FertigungsplanungBerechtigungen
     public const string ArbeitsplatzAnlegen = "fertigungsplanung.arbeitsplatz.anlegen";
     public const string ArbeitsplatzAendern = "fertigungsplanung.arbeitsplatz.aendern";
     public const string ArbeitsplatzLoeschen = "fertigungsplanung.arbeitsplatz.loeschen";
-    public const string SaetzeSehen = "fertigungsplanung.saetze.sehen";
+    public const string SaetzeSehen = FertigungsplanungFeldrechte.SaetzeSehen;
     public const string StammdatenSehen = "fertigungsplanung.stammdaten.sehen";
     public const string StammdatenAendern = "fertigungsplanung.stammdaten.aendern";
     public const string KalenderSehen = "fertigungsplanung.kalender.sehen";

@@ -93,7 +93,9 @@ PostgreSQL 18, eine Datenbank `twerp`, je Modul ein Schema: `kern` (Mandantensta
 `.artikel_einheit`); eigene Zähleinheiten in `kern.mengeneinheit`. Migrationsreihenfolge kern → benutzer → material → übrige.
 Jedes Schema hat seine eigene Migrationshistorie (`<schema>.__ef_migrations_history`) und seinen
 eigenen DbContext; Module sehen keine fremden Schemas. Namen sind snake_case. Jede Abfrage auf
-mandanteneigene Tabellen ist automatisch nach dem Mandanten gefiltert.
+mandanteneigene Tabellen ist automatisch nach dem Mandanten gefiltert; ohne Mandant (weder Sitzung noch
+`Systemkontext`) bricht sie mit `InvalidOperationException` ab, statt still leer zu antworten. Jedes Schema hat
+zusätzlich `ausgang`/`eingang` (Ereignisse), der Kern `kern.nummernkreis`.
 
 **Ohne Verbindungszeichenfolge** startet der Host trotzdem: Rechen-Endpunkte (`/berechnen`,
 `/staffel`, `/beispiel`, …) arbeiten, Persistenz-Endpunkte antworten 503 mit ProblemDetails.
@@ -133,6 +135,9 @@ Nicht `dotnet user-secrets list` ausführen (zeigt das Passwort). User Secrets g
 | `Datenbank:SchemaPraefix` | leer | Präfix vor jedem Schema, nur für Tests (`t_1a2b3c4d_kern`) |
 | `Umgebung:Kennung` | leer | `prod` \| `dev` für Installationen ([BETRIEB.md](BETRIEB.md)); leer = Entwicklung/Testversion. Bestimmt Cookie (`twerp-dev.sitzung`), Data-Protection-Name (`TW-ERP-dev`), Kennung in `/api/system` und ShellBar; Prod erzwingt `DemoBeimStart=false` |
 | `Umgebung:Name` | `PROD`/`DEV` | Anzeigename in Chip/Band |
+| `Ereignisse:Zusteller` | `true` | Hintergrunddienst stellt Ereignisse aus allen Ausgangsbüchern zu (Datenbanktests: `false`, sie rufen `Ereigniszusteller.ZustellenAsync` selbst) |
+| `Ereignisse:IntervallMillisekunden` | `2000` | Abstand der Durchläufe (mindestens 100) |
+| `Ereignisse:MaxVersuche` | `10` | danach Totliste (`ausgang.tot`); Abstand der Wiederholungen 2^Versuch s, höchstens 1 h |
 | `Betrieb:ForwardedHeaders` | `false` | X-Forwarded-For/-Proto nur von 127.0.0.1/::1 übernehmen (hinter einem Reverse Proxy, Paket 3) |
 
 **Umgebungsmarke** `kern.installation` (eine Zeile): Mit Kennung startet der Host nur, wenn die Marke passt; ohne
@@ -311,11 +316,48 @@ oder `http://localhost:5080/?t=KA03` (`?t=KA02%2012`). `?t=` wird beim Start in 
 
 Ein Fachmodul referenziert nur den Kern (`TwErp.Kernel`, `TwErp.Kernel.Data`) und **öffentliche Verträge
 anderer Module** (`src/Modules/<Modul>/TwErp.<Modul>.Contracts`), nie deren Implementierung. Ein Contracts-Projekt
-enthält nur Schnittstellen, records und Enums, referenziert höchstens `TwErp.Kernel` und keine Persistenz;
-das eigene Modul implementiert jede Schnittstelle und registriert sie in `RegisterServices`. Der Nutzer löst den
-Dienst optional auf (`GetService`), damit er ohne das andere Modul lauffähig bleibt (Lizenzierung). Fremde Daten
-werden nur über fachliche Schlüssel referenziert (z. B. Arbeitsplatznummer), keine Fremdschlüssel über Schemas.
-Geprüft in `tests/TwErp.ArchitectureTests/ModulgrenzenTests.cs`; neue Verträge dort in `Vertragsnamen` eintragen.
+enthält nur Schnittstellen, records, Enums und Konstantenklassen, referenziert höchstens `TwErp.Kernel` und keine
+Persistenz; das eigene Modul implementiert jede Schnittstelle (außer Erweiterungspunkten) und registriert sie in
+`RegisterServices`. Der Nutzer löst den Dienst optional auf (`GetService`), damit er ohne das andere Modul lauffähig
+bleibt (Lizenzierung). Fremde Daten werden nur über fachliche Schlüssel referenziert (z. B. Arbeitsplatznummer), keine
+Fremdschlüssel über Schemas. Geprüft in `tests/TwErp.ArchitectureTests` (`ModulgrenzenTests`, `PlattformTests`);
+neue Module und Verträge findet der Test selbst (`Modullandschaft`), es gibt keine Handliste mehr.
+
+**Manifest** (`<Modul>Module.Manifest`): positional Kennung, Name, Version, `DependsOn` (Pflicht), Berechtigungen,
+Rollen; dazu `Schicht` (Kern/Plattform/Stammdaten/Vorgaben/Abwicklung/Technologie/Sichten), `Nutzt` (optional genutzte
+Module, deren Vertrag referenziert wird), `Veroeffentlicht`/`Abonniert` (Ereignistypen), `Vorgangstypen`,
+`Nummernkreise`, `Transaktionscodes` (Code, Bezeichnung, Berechtigung). `DependsOn ∪ Nutzt` muss genau den
+referenzierten Verträgen entsprechen; Verweise nur nach unten (`Schichtregel`, innerhalb nur Stammdaten und
+Abwicklung), keine Zyklen. T-Codes stehen zusätzlich in `web/src/lib/router.ts` (Seite und Recht müssen passen).
+
+**Erweiterungspunkt** (`[Erweiterungspunkt]` an einer Schnittstelle im Kern oder im Vertrag eines unteren Moduls):
+höhere Module implementieren und registrieren ihn (`services.AddScoped<IArbeitsplatzverwendung, …>()`), der
+Definierende löst alle auf (`IEnumerable<T>`) und kommt ohne sie aus. Beispiele: `IEinheitenverwendung`,
+`INummernkreisBestand`, `IDemodaten` (Kern), `IArbeitsplatzverwendung` (Fertigungsplanung), `IBetriebskalender`
+(Kern, `mehrfach: false`, implementiert die Fertigungsplanung).
+
+**Feldrechte in Verträgen:** sensible Eigenschaften eines Vertrags-records tragen
+`[property: Feldrecht(<Modul>Feldrechte.<Recht>)]`; der Feldfilter lässt sie unter jeder Route weg, wenn dem Benutzer
+das Recht fehlt (z. B. `ArbeitsplatzInfo.StundensatzEuro` unter `/api/kalkulation/arbeitsplaetze`). Der
+Architekturtest verlangt das Attribut für jede Vertragseigenschaft, deren JSON-Name in den `Felder` einer
+Feldberechtigung des Besitzers steht.
+
+**Nummernkreise:** Kreis im Manifest anmelden (`new NummernkreisDefinition("<modul>.<objekt>", "Bezeichnung",
+"{JJ}-{N:6}")`; Platzhalter `{N}`, `{N:k}` mit k Stellen, `{JJ}`/`{JJJJ}` = Kreis je Jahr), `INummernkreisBestand`
+im Modul implementieren (höchste vorhandene Laufnummer → Startwert beim ersten Zug) und `INummernkreise`
+verwenden: `NaechsteAsync` (atomar per `UPDATE … RETURNING`, eigene kurze Anweisung, nebenläufigkeitssicher,
+lückenarm), `VorschauAsync` (ohne zu verbrauchen), `NachziehenAsync` (manuell vergebene Nummer im Format zieht den
+Kreis nach). „Höchste Nummer + 1“ verbietet ein Architekturtest.
+
+**Ereignisse (Ausgangsbuch):** Ereignis als versiegelten record im eigenen Vertrag anlegen
+(`[Ereignis("material.artikelindex.freigegeben", 1)] … : IEreignis`), im Manifest unter `Veroeffentlicht` nennen
+und im Endpunkt `db.Veroeffentlichen(new …)` vor `SaveChangesAsync` aufrufen – Zeile und Fachänderung in einer
+Transaktion. Abonnieren: im höheren Modul `Ereignisbehandler<T, TDb>` ableiten (prüft und schreibt das Eingangsbuch
+des eigenen Schemas in derselben Transaktion wie die Verarbeitung → idempotent je Ereignis-Id), als
+`IEreignisbehandler<T>` registrieren und unter `Abonniert` nennen. Der Zusteller ruft jeden Behandler in einem
+eigenen Scope im `Systemkontext` des Mandanten aus der Zeile (`IAktuellerBenutzer.Name` = `system (Ereignis …)`);
+Fehler → Wiederholung, nach `MaxVersuche` Totliste. Ereignisse ändern ihre Form nur mit neuer Version.
+Hintergrundarbeit ohne Ereignis: `await using var scope = Systemkontext.Beginnen(dienste, mandant, "Zweck")`.
 Beispiel: `TwErp.Fertigungsplanung.Contracts.IArbeitsplatzAuskunft` (Nummer, Bezeichnung, Gruppe, Stundensatz
 gesamt, gesperrt) – implementiert von `Persistenz/ArbeitsplatzAuskunft.cs`, genutzt von der Kalkulation.
 

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using TwErp.Kernel.Tenancy;
 
 namespace TwErp.Kernel.Sicherheit;
 
@@ -167,11 +168,11 @@ internal sealed class ProblemAntwortHandler : IAuthorizationMiddlewareResultHand
     }
 }
 
-internal sealed class AktuellerBenutzer(IHttpContextAccessor http) : IAktuellerBenutzer
+internal sealed class AktuellerBenutzer(IHttpContextAccessor http, Systemlauf? lauf = null) : IAktuellerBenutzer
 {
     private ClaimsPrincipal? Principal => http.HttpContext?.User is { Identity.IsAuthenticated: true } p ? p : null;
 
     public Guid? Id => Guid.TryParse(Principal?.FindFirst(TwClaims.Benutzer)?.Value, out var id) ? id : null;
 
-    public string Name => Principal?.FindFirst(TwClaims.Anmeldename)?.Value ?? "system";
+    public string Name => Principal?.FindFirst(TwClaims.Anmeldename)?.Value ?? lauf?.Name ?? Systemkontext.Benutzername;
 }

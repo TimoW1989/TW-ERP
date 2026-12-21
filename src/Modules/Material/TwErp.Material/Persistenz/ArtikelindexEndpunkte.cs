@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Material.Contracts;
 using TwErp.Material.Domain;
 
 namespace TwErp.Material.Persistenz;
@@ -136,6 +137,8 @@ internal static class ArtikelindexEndpunkte
         {
             z.FreigegebenAm ??= jetzt;
             z.GueltigAb ??= DateOnly.FromDateTime(jetzt.UtcDateTime);
+            // Ausgangsbuch: gespeichert mit derselben Transaktion wie die Freigabe, zugestellt vom Zusteller des Hosts.
+            db.Veroeffentlichen(new ArtikelindexFreigegeben(a.Nummer, z.Index, z.GueltigAb, z.Aktuell));
         }
         return await SichernAsync(db, a, e.Version, jetzt, ct);
     }

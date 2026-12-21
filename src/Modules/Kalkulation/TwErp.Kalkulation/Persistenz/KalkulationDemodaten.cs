@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Detail;
+using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
 
 namespace TwErp.Kalkulation.Persistenz;
@@ -10,7 +11,7 @@ namespace TwErp.Kalkulation.Persistenz;
 /// Demodaten der Kalkulation: Beispielkalkulationen „Konsole 3 mm“ und „Welle Ø40×120 C45“ (mit Detailkalkulation),
 /// Schnittwerte als Richtwerte und die Bausteinbibliothek. Idempotent: Fehlendes wird ergänzt.
 /// </summary>
-internal sealed class KalkulationDemodaten(KalkulationDbContext db) : IDemodaten
+internal sealed class KalkulationDemodaten(KalkulationDbContext db, INummernkreise nummern) : IDemodaten
 {
     public async Task AnlegenAsync(string mandant, CancellationToken ct = default)
     {
@@ -51,7 +52,7 @@ internal sealed class KalkulationDemodaten(KalkulationDbContext db) : IDemodaten
             return;
         }
         var jetzt = DateTimeOffset.UtcNow;
-        var nummer = (await db.Kalkulationen.IgnoreQueryFilters().Where(k => k.MandantNummer == mandant).MaxAsync(k => (int?)k.Nummer, ct) ?? 0) + 1;
+        var nummer = checked((int)(await nummern.NaechsteAsync(KalkulationNummernbestand.Kreis, ct)).Laufnummer);
         var eintrag = new KalkulationEintrag { Id = Guid.CreateVersion7(), MandantNummer = mandant, Nummer = nummer, ErstelltAm = jetzt, GeaendertAm = jetzt, Version = 1 };
         eintrag.Uebernehmen(beispiel);
         db.Kalkulationen.Add(eintrag);

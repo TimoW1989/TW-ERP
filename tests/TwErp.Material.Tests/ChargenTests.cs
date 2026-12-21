@@ -151,8 +151,9 @@ public class ChargenTests
     [Fact]
     public void Nummernvorschlag_und_Nummernregel()
     {
-        Assert.Equal("26-000010", Chargenregeln.Vorschlag(2026, ["26-000001", "26-000009", "25-000100", "26-abc", "26-0000001"]));
-        Assert.Equal("27-000001", Chargenregeln.Vorschlag(2027, ["26-000009"]));
+        Assert.Equal(9, Chargenregeln.HoechsteLaufnummer(2026, ["26-000001", "26-000009", "25-000100", "26-abc", "26-0000001", "26-00007"]));
+        Assert.Equal(0, Chargenregeln.HoechsteLaufnummer(2027, ["26-000009"]));
+        Assert.Equal("27-000001", TwErp.Kernel.Nummern.Nummernformat.Formatieren(Chargenregeln.Nummernformat, 2027, 1));
         Assert.Null(Chargenregeln.NummerFehler("26-000001"));
         Assert.NotNull(Chargenregeln.NummerFehler("26 1"));
         Assert.NotNull(Chargenregeln.NummerFehler("26/1"));

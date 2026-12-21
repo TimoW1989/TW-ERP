@@ -11,6 +11,7 @@ using TwErp.Material;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Benutzer;
+using TwErp.Kernel.Data.Ereignisse;
 using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Persistenz;
@@ -47,7 +48,8 @@ builder.Services.AddSystemd();
 
 // Installierte Module. Neue Fachmodule werden hier eingetragen; später liest der
 // Host diese Liste aus der Lizenz bzw. Installation.
-// Material zuerst (Konzept Kern-Datenmodell 7: Migrationen kern → benutzer → material → übrige).
+// Material zuerst (Konzept Kern-Datenmodell 7: Migrationen kern → benutzer → material → übrige); der Katalog ordnet
+// zusätzlich nach DependsOn und Nutzt (Kalkulation nach Fertigungsplanung).
 var catalog = new ModuleCatalog([
     new MaterialModule(),
     new KalkulationModule(),
@@ -64,6 +66,8 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 builder.Services.AddKernDatenbank();
 // Anmeldung (Cookie), Benutzer und Rollen im Schema benutzer, Berechtigungen aus den Manifesten.
 builder.Services.AddBenutzerverwaltung();
+// Ereignisse (Zielmodell „Ereignisse“): Zusteller als Hintergrunddienst liest die Ausgangsbücher aller Schemas.
+builder.Services.AddEreigniszustellung();
 
 foreach (var module in catalog.Modules)
 {

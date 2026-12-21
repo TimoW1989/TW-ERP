@@ -1,3 +1,5 @@
+using TwErp.Kernel.Modules;
+
 namespace TwErp.Kernel.Persistenz;
 
 /// <summary>
@@ -34,8 +36,9 @@ public interface IModulDatenbank
 }
 
 /// <summary>
-/// Demodaten eines Moduls. Der Kern legt den Demomandanten an und ruft danach jedes Modul auf.
+/// Demodaten eines Moduls. Der Kern legt den Demomandanten an und ruft danach jedes Modul auf (Erweiterungspunkt).
 /// </summary>
+[Erweiterungspunkt]
 public interface IDemodaten
 {
     /// <summary>Legt fehlende Demodaten an; mehrfach aufrufbar ohne Doppel.</summary>

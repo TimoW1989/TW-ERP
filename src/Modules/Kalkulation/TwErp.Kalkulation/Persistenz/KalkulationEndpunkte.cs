@@ -10,6 +10,7 @@ using TwErp.Fertigungsplanung.Contracts;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Detail;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 
@@ -116,11 +117,12 @@ internal static class KalkulationEndpunkte
             return problem;
         }
 
-        // Laufende Nummer je Mandant; bei gleichzeitigem Anlegen verletzt die zweite den eindeutigen Index und versucht es erneut.
+        // Laufende Nummer je Mandant aus dem Nummernkreis; der eindeutige Index bleibt als Sicherung (z. B. Kreis zurückgesetzt).
+        var nummern = dienste.GetRequiredService<INummernkreise>();
         for (var versuch = 1; ; versuch++)
         {
             var jetzt = DateTimeOffset.UtcNow;
-            var naechste = (await db.Kalkulationen.MaxAsync(k => (int?)k.Nummer, ct) ?? 0) + 1;
+            var naechste = checked((int)(await nummern.NaechsteAsync(KalkulationNummernbestand.Kreis, ct)).Laufnummer);
             var eintrag = new KalkulationEintrag { Id = Guid.CreateVersion7(), Nummer = naechste, ErstelltAm = jetzt, GeaendertAm = jetzt, Version = 1 };
             eintrag.Uebernehmen(vorbereitet!);
             db.Kalkulationen.Add(eintrag);
@@ -131,7 +133,10 @@ internal static class KalkulationEndpunkte
             }
             catch (DbUpdateException ex) when (versuch < 5 && ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
             {
+                // Nummer schon vergeben (Kreis zurückgesetzt oder Nummer außerhalb des Kreises entstanden): Kreis auf den Bestand ziehen.
                 db.ChangeTracker.Clear();
+                var hoechste = await db.Kalkulationen.MaxAsync(k => (int?)k.Nummer, ct) ?? 0;
+                await nummern.NachziehenAsync(KalkulationNummernbestand.Kreis, hoechste.ToString(CultureInfo.InvariantCulture), ct);
             }
         }
     }

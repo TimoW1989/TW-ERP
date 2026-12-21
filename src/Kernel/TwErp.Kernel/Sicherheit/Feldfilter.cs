@@ -1,5 +1,8 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -13,9 +16,16 @@ namespace TwErp.Kernel.Sicherheit;
 /// Feldfilter (Konzept Benutzerverwaltung 3.2): Antworten unter <c>/api/&lt;modul&gt;</c> verlieren alle JSON-Felder
 /// aus <see cref="Berechtigung.Felder"/> der Feldberechtigungen dieses Moduls, die der Benutzer nicht hat – in jeder
 /// Tiefe, ganz (kein <c>null</c>, keine 0). Serverseitig an einer Stelle, damit kein Endpunkt es vergessen kann.
+/// Zusätzlich modulübergreifend (Regel R8): Eigenschaften mit <see cref="FeldrechtAttribute"/> – sensible Felder in
+/// Vertrags-records – fallen unter jeder Route weg, wenn dem Benutzer die Feldberechtigung des liefernden Moduls fehlt.
 /// </summary>
 public static class Feldfilter
 {
+    /// <summary>Feldberechtigungen, die dem Benutzer der laufenden Serialisierung fehlen (null = keine Typfilterung).</summary>
+    private static readonly AsyncLocal<IReadOnlySet<string>?> Fehlend = new();
+
+    private static readonly ConditionalWeakTable<JsonSerializerOptions, JsonSerializerOptions> MitFeldrechten = new();
+
     /// <summary>Feldfilter für alle Endpunkte dieser Gruppe (der Host legt ihn um alle Modul- und Kern-Endpunkte).</summary>
     public static TBuilder MitFeldfilter<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>
@@ -81,18 +91,72 @@ public static class Feldfilter
             return ergebnis;
         }
         var verborgen = await VerborgeneFelderAsync(http, Modul(http.Request.Path));
-        if (verborgen.Count == 0)
+        var fehlend = await FehlendeFeldrechteAsync(http);
+        if (verborgen.Count == 0 && fehlend.Count == 0)
         {
             return ergebnis;
         }
 
         var optionen = http.RequestServices.GetRequiredService<IOptions<HttpJsonOptions>>().Value.SerializerOptions;
-        var knoten = JsonSerializer.SerializeToNode(wert, wert.GetType(), optionen);
+        var knoten = Serialisieren(wert, optionen, fehlend);
         Entfernen(knoten, verborgen);
         if (ergebnis!.GetType().GetProperty("Location")?.GetValue(ergebnis) is string ort)
         {
             http.Response.Headers.Location = ort;
         }
         return Results.Json(knoten, optionen, statusCode: status);
+    }
+
+    /// <summary>Feldberechtigungen aller Module, die der aktuelle Benutzer nicht hat (für <see cref="FeldrechtAttribute"/>).</summary>
+    public static async Task<IReadOnlySet<string>> FehlendeFeldrechteAsync(HttpContext http)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        var felder = http.RequestServices.GetService<Berechtigungskatalog>()?.Alle.Where(b => b.IstFeld).Select(b => b.Schluessel).ToList() ?? [];
+        if (felder.Count == 0)
+        {
+            return new HashSet<string>();
+        }
+        var rechte = await http.RequestServices.GetRequiredService<IBerechtigungen>().SchluesselAsync(http.RequestAborted);
+        return felder.Where(f => !rechte.Contains(f)).ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Serialisiert ohne die Eigenschaften, deren <see cref="FeldrechtAttribute"/> in <paramref name="fehlend"/> steht
+    /// (ganz weggelassen, wie beim namensbasierten Filter).
+    /// </summary>
+    public static JsonNode? Serialisieren(object wert, JsonSerializerOptions optionen, IReadOnlySet<string> fehlend)
+    {
+        ArgumentNullException.ThrowIfNull(wert);
+        ArgumentNullException.ThrowIfNull(optionen);
+        var vorher = Fehlend.Value;
+        Fehlend.Value = fehlend;
+        try
+        {
+            return JsonSerializer.SerializeToNode(wert, wert.GetType(), MitFeldrechten.GetValue(optionen, Ableiten));
+        }
+        finally
+        {
+            Fehlend.Value = vorher;
+        }
+    }
+
+    private static JsonSerializerOptions Ableiten(JsonSerializerOptions basis) =>
+        new(basis) { TypeInfoResolver = (basis.TypeInfoResolver ?? new DefaultJsonTypeInfoResolver()).WithAddedModifier(Feldrechte) };
+
+    private static void Feldrechte(JsonTypeInfo typ)
+    {
+        if (typ.Kind != JsonTypeInfoKind.Object)
+        {
+            return;
+        }
+        foreach (var eigenschaft in typ.Properties)
+        {
+            if (eigenschaft.AttributeProvider is not MemberInfo m || m.GetCustomAttribute<FeldrechtAttribute>() is not { } recht)
+            {
+                continue;
+            }
+            var bisher = eigenschaft.ShouldSerialize;
+            eigenschaft.ShouldSerialize = (o, v) => Fehlend.Value?.Contains(recht.Schluessel) != true && (bisher?.Invoke(o, v) ?? true);
+        }
     }
 }

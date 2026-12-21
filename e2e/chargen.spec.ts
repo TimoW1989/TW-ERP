@@ -82,6 +82,8 @@ test.describe('Chargen als Arbeitsvorbereitung', () => {
       const nr = testnummer(info)
       await chargeLoeschen(request, nr)
       await page.goto('/#/charge-anlegen/26-000004')
+      // Erst nach dem Übernehmen aus der Eltern-Charge tippen, sonst überschreibt das Laden die Eingaben.
+      await expect(page.getByText('Aus Charge 26-000004.')).toBeVisible()
       await page.getByLabel('Chargennummer').fill(nr)
       await page.locator('#msc-artikel').fill('100015')
       await page.locator('#msc-menge').fill('1')

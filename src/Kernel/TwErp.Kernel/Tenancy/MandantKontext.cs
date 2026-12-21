@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using TwErp.Kernel.Sicherheit;
 
 namespace TwErp.Kernel.Tenancy;
@@ -48,4 +49,38 @@ public interface IMandantVerzeichnis
     Task<Mandant?> FindeAsync(string nummer, CancellationToken ct = default);
 
     Task<IReadOnlyList<Mandant>> AlleAsync(CancellationToken ct = default);
+}
+
+/// <summary>Kennzeichen eines Systemlaufs im Scope (Hintergrundarbeit ohne Sitzung): Name für Protokoll und Ereignisse.</summary>
+public sealed class Systemlauf
+{
+    /// <summary>„system“ bzw. „system (Zweck)“; null außerhalb eines Systemkontexts.</summary>
+    public string? Name { get; internal set; }
+}
+
+/// <summary>
+/// Systemkontext für Hintergrundarbeit (Ereigniszusteller, später Fristenwächter, Importe): eigener Scope mit gesetztem
+/// Mandanten und Benutzer „system“, ohne HTTP-Sitzung. Der Mandant stammt aus dem Auftrag bzw. Ereignis und ist nie leer –
+/// ohne gültigen Mandanten gibt es keinen Systemkontext (Zielmodell „Hintergrund ohne Mandant“).
+/// </summary>
+public static class Systemkontext
+{
+    public const string Benutzername = "system";
+
+    /// <summary>Neuer Scope im Namen des Mandanten; der Aufrufer gibt ihn frei.</summary>
+    public static AsyncServiceScope Beginnen(IServiceProvider dienste, string mandant, string? zweck = null)
+    {
+        ArgumentNullException.ThrowIfNull(dienste);
+        if (!MandantKontext.IstGueltig(mandant))
+        {
+            throw new ArgumentException($"Hintergrundarbeit braucht einen gültigen Mandanten (erhalten: '{mandant}').", nameof(mandant));
+        }
+        var scope = dienste.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<MandantKontext>().Setze(mandant);
+        if (scope.ServiceProvider.GetService<Systemlauf>() is { } lauf)
+        {
+            lauf.Name = zweck is null ? Benutzername : $"{Benutzername} ({zweck})";
+        }
+        return scope;
+    }
 }

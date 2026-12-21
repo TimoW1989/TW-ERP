@@ -4,8 +4,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using TwErp.Kernel.Data.Ereignisse;
 using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Mengen;
+using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
 
@@ -25,6 +27,7 @@ public static partial class DatenbankDienste
         services.AddSingleton(sp => LeseOptionen(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IHostEnvironment>()));
         services.AddScoped<MandantKontext>();
         services.AddScoped<IMandantKontext>(sp => sp.GetRequiredService<MandantKontext>());
+        services.AddScoped<Systemlauf>();
         services.AddModulDbContext<KernDbContext>();
         services.AddScoped<IMandantVerzeichnis, MandantVerzeichnis>();
         services.AddScoped<DemoMandant>();
@@ -32,6 +35,8 @@ public static partial class DatenbankDienste
         services.AddScoped<IZaehleinheiten, ZaehleinheitVerzeichnis>();
         services.AddScoped<IDemodaten, KernDemodaten>();
         services.AddScoped<Protokollschalter>();
+        // Nummernkreise (Zielmodell „Nummernkreise“): Kreise aus den Manifesten, Stand in kern.nummernkreis.
+        services.AddScoped<INummernkreise, Nummernkreisdienst>();
         return services;
     }
 
@@ -53,6 +58,7 @@ public static partial class DatenbankDienste
         });
         services.AddScoped<IModulDatenbank, ModulDatenbank<TContext>>();
         services.AddScoped<IAenderungsleser, Aenderungsleser<TContext>>();
+        services.AddScoped<IAusgangsbuch, Ausgangsbuch<TContext>>();
         return services;
     }
 

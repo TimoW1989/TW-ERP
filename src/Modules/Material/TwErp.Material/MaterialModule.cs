@@ -7,6 +7,7 @@ using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Modules;
+using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
@@ -25,7 +26,24 @@ public sealed class MaterialModule : IModule
     /// <summary>Modulkennung, zugleich Routenpräfix und Datenbankschema.</summary>
     public const string Kennung = "material";
 
-    public ModuleManifest Manifest { get; } = new(Kennung, "Material", "0.2.0", [], MaterialBerechtigungen.Alle, MaterialBerechtigungen.Rollen);
+    public ModuleManifest Manifest { get; } = new(Kennung, "Material", "0.2.0", [], MaterialBerechtigungen.Alle, MaterialBerechtigungen.Rollen)
+    {
+        Schicht = Schicht.Stammdaten,
+        Veroeffentlicht = [typeof(ArtikelindexFreigegeben)],
+        Nummernkreise = [new(Chargenregeln.Nummernkreis, "Chargen", Chargenregeln.Nummernformat)],
+        Transaktionscodes =
+        [
+            new("MW01", "Werkstoff anlegen", MaterialBerechtigungen.WerkstoffAnlegen),
+            new("MW02", "Werkstoffe", MaterialBerechtigungen.WerkstoffSehen),
+            new("MM01", "Artikel anlegen", MaterialBerechtigungen.ArtikelAnlegen),
+            new("MM02", "Artikel ändern", MaterialBerechtigungen.ArtikelSehen),
+            new("MM03", "Artikel anzeigen", MaterialBerechtigungen.ArtikelSehen),
+            new("MSC1", "Charge anlegen", MaterialBerechtigungen.ChargeAnlegen),
+            new("MSC2", "Charge ändern", MaterialBerechtigungen.ChargeSehen),
+            new("MSC3", "Charge anzeigen", MaterialBerechtigungen.ChargeSehen),
+            new("MB56", "Verwendungsnachweis", MaterialBerechtigungen.ChargeSehen),
+        ],
+    };
 
     public void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -36,6 +54,7 @@ public sealed class MaterialModule : IModule
         services.AddScoped<IEinheitenverwendung, ArtikelEinheitenverwendung>();
         services.AddScoped<IChargenAuskunft, ChargenAuskunft>();
         services.AddScoped<IRezyklatPruefung, RezyklatPruefung>();
+        services.AddScoped<INummernkreisBestand, ChargenNummernbestand>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

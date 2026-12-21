@@ -322,16 +322,16 @@ public static class Chargenregeln
     public const int DokumentMaxLaenge = 200;
     public const int RechenwegMaxLaenge = 400;
 
-    /// <summary>Nächste freie Nummer des Jahres: höchste vorhandene <c>JJ-NNNNNN</c> + 1 (frei überschreibbar).</summary>
-    public static string Vorschlag(int jahr, IEnumerable<string> vorhandene)
+    /// <summary>Nummernkreis der Chargen (Manifest), Format <c>JJ-NNNNNN</c>.</summary>
+    public const string Nummernkreis = "material.charge";
+
+    public const string Nummernformat = "{JJ}-{N:6}";
+
+    /// <summary>Höchste Laufnummer des Jahres unter vorhandenen Nummern (Startwert des Kreises); andere Formate zählen nicht.</summary>
+    public static long HoechsteLaufnummer(int jahr, IEnumerable<string> vorhandene)
     {
         ArgumentNullException.ThrowIfNull(vorhandene);
-        var praefix = $"{jahr % 100:00}-";
-        var hoechste = vorhandene
-            .Where(n => n.StartsWith(praefix, StringComparison.Ordinal) && n.Length == praefix.Length + 6)
-            .Select(n => int.TryParse(n.AsSpan(praefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var x) ? x : 0)
-            .DefaultIfEmpty(0).Max();
-        return $"{praefix}{hoechste + 1:000000}";
+        return vorhandene.Select(n => Kernel.Nummern.Nummernformat.Laufnummer(Nummernformat, jahr, n) ?? 0).DefaultIfEmpty(0).Max();
     }
 
     /// <summary>Nummer: Pflicht, höchstens 20 Zeichen, ohne Leerzeichen und Schrägstrich (steht in Adressen und Etiketten).</summary>

@@ -4,7 +4,11 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using TwErp.Kernel.Data.Ereignisse;
+using TwErp.Kernel.Ereignisse;
+using TwErp.Kernel.Modules;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Kernel.Tenancy;
@@ -53,6 +57,52 @@ public abstract class ModulDbContext : DbContext
 
     /// <summary>Mandant der aktuellen Anfrage; der Mandantenfilter liest ihn bei jeder Abfrage neu.</summary>
     public string MandantNummer => _mandant.Nummer;
+
+    /// <summary>
+    /// Mandant für den Abfragefilter: ohne Mandanten (Hintergrundarbeit ohne Systemkontext) scheitert jede Abfrage auf
+    /// mandanteneigene Daten, statt still nichts zu liefern (Zielmodell „Hintergrund ohne Mandant“).
+    /// </summary>
+    public string MandantFuerFilter => _mandant.Nummer is { Length: > 0 } m
+        ? m
+        : throw new InvalidOperationException(
+            "Abfrage auf mandanteneigene Daten ohne Mandant: Sitzung oder Systemkontext (Systemkontext.Beginnen) fehlt; für bewusst mandantenübergreifende Abfragen IgnoreQueryFilters verwenden.");
+
+    /// <summary>Ausgangsbuch dieses Schemas (Outbox), geschrieben mit <see cref="Veroeffentlichen{T}"/>.</summary>
+    public DbSet<Ausgangsereignis> Ausgang => Set<Ausgangsereignis>();
+
+    /// <summary>Eingangsbuch dieses Schemas (Idempotenz der Ereignisbehandler).</summary>
+    public DbSet<Eingangsereignis> Eingang => Set<Eingangsereignis>();
+
+    /// <summary>
+    /// Legt ein Ereignis ins Ausgangsbuch; es wird mit dem nächsten <c>SaveChangesAsync</c> in derselben Transaktion wie die
+    /// fachliche Änderung gespeichert und danach vom Zusteller an die Abonnenten geliefert. Nur Ereignisse, die dieses
+    /// Modul im Manifest unter <c>Veroeffentlicht</c> anmeldet; Mandant aus dem Kontext (nie leer).
+    /// </summary>
+    public Ausgangsereignis Veroeffentlichen<T>(T ereignis)
+        where T : class, IEreignis
+    {
+        ArgumentNullException.ThrowIfNull(ereignis);
+        var art = ModuleCatalog.Ereignisart(typeof(T));
+        if (_dienste?.GetService<ModuleCatalog>() is { } katalog && katalog.Veroeffentlicher(typeof(T)) != LogischesSchema)
+        {
+            throw new InvalidOperationException($"Ereignis {art.Art} ist nicht im Manifest von '{LogischesSchema}' unter Veroeffentlicht angemeldet.");
+        }
+        var mandant = MandantFuerFilter;
+        var zeit = (_dienste?.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow();
+        var zeile = new Ausgangsereignis
+        {
+            Id = Guid.CreateVersion7(),
+            Art = art.Art,
+            Version = art.Version,
+            MandantNummer = mandant,
+            Zeit = zeit,
+            Ausloeser = _dienste?.GetService<IAktuellerBenutzer>()?.Name ?? Systemkontext.Benutzername,
+            Daten = JsonSerializer.Serialize(ereignis, Ereignisjson.Optionen),
+            NaechsterVersuch = zeit,
+        };
+        Ausgang.Add(zeile);
+        return zeile;
+    }
 
     /// <summary>Änderungsprotokoll dieses Schemas (Konzept Benutzerverwaltung 3.4), geschrieben in derselben Transaktion.</summary>
     public DbSet<Aenderung> Aenderungen => Set<Aenderung>();
@@ -119,6 +169,26 @@ public abstract class ModulDbContext : DbContext
             a.HasIndex(x => new { x.MandantNummer, x.Objektart, x.Objektschluessel });
             a.HasIndex(x => x.Zeit);
         });
+        modelBuilder.Entity<Ausgangsereignis>(a =>
+        {
+            a.ToTable("ausgang");
+            a.HasKey(x => x.Id);
+            a.Property(x => x.Art).HasMaxLength(100).IsRequired();
+            a.Property(x => x.MandantNummer).HasMaxLength(10).IsRequired();
+            a.Property(x => x.Ausloeser).HasMaxLength(100).IsRequired();
+            a.Property(x => x.Daten).HasColumnType("jsonb").IsRequired();
+            a.Property(x => x.Fehler).HasMaxLength(2000);
+            a.HasIndex(x => x.NaechsterVersuch).HasFilter("zugestellt_am IS NULL AND NOT tot");
+            a.HasIndex(x => x.ZugestelltAm);
+        });
+        modelBuilder.Entity<Eingangsereignis>(e =>
+        {
+            e.ToTable("eingang");
+            e.HasKey(x => new { x.EreignisId, x.Behandler });
+            e.Property(x => x.Behandler).HasMaxLength(200);
+            e.Property(x => x.MandantNummer).HasMaxLength(10).IsRequired();
+            e.HasIndex(x => x.Zeit);
+        });
 
         foreach (var entitaet in modelBuilder.Model.GetEntityTypes().ToList())
         {
@@ -131,12 +201,12 @@ public abstract class ModulDbContext : DbContext
             builder.Property(nameof(IMandantEigen.MandantNummer)).HasMaxLength(10).IsRequired();
             builder.HasIndex(nameof(IMandantEigen.MandantNummer));
 
-            // e => e.MandantNummer == this.MandantNummer; EF setzt zur Abfragezeit den aktuellen Kontext ein.
+            // e => e.MandantNummer == this.MandantFuerFilter; EF setzt zur Abfragezeit den aktuellen Kontext ein.
             var e = Expression.Parameter(entitaet.ClrType, "e");
             var filter = Expression.Lambda(
                 Expression.Equal(
                     Expression.Property(e, nameof(IMandantEigen.MandantNummer)),
-                    Expression.Property(Expression.Constant(this), nameof(MandantNummer))),
+                    Expression.Property(Expression.Constant(this), nameof(MandantFuerFilter))),
                 e);
             builder.HasQueryFilter(filter);
         }

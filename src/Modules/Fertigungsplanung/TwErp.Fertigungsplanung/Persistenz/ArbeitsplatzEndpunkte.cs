@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using TwErp.Fertigungsplanung.Contracts;
 using TwErp.Fertigungsplanung.Domain;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Sicherheit;
@@ -91,7 +92,7 @@ internal static class ArbeitsplatzEndpunkte
             ?? Results.Ok((await Bezuege.LadenAsync(db, ct)).Ausgabe(a));
     }
 
-    private static async Task<IResult> Loeschen(Guid id, int? version, FertigungsplanungDbContext db, CancellationToken ct)
+    private static async Task<IResult> Loeschen(Guid id, int? version, FertigungsplanungDbContext db, IEnumerable<IArbeitsplatzverwendung> verwendungen, CancellationToken ct)
     {
         var a = await db.Arbeitsplaetze.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (a is null)
@@ -101,6 +102,16 @@ internal static class ArbeitsplatzEndpunkte
         if (version is { } v && v != a.Version)
         {
             return Antworten.Konflikt(Was, a.Version);
+        }
+        // Erweiterungspunkt: höhere Module melden Verwendungen (z. B. Kalkulationen); ohne sie ist die Liste leer.
+        var verwendet = new List<string>();
+        foreach (var verwendung in verwendungen)
+        {
+            verwendet.AddRange(await verwendung.VerwendungAsync(a.Nummer, ct));
+        }
+        if (verwendet.Count > 0)
+        {
+            return Antworten.InVerwendung(Was, $"Arbeitsplatz {a.Nummer} wird noch verwendet ({string.Join(", ", verwendet.Take(10))}{(verwendet.Count > 10 ? " …" : "")}); sperren statt löschen.");
         }
         db.Arbeitsplaetze.Remove(a);
         return await Antworten.SichernAsync(db, Was, "nummer", "", ct) ?? Results.NoContent();

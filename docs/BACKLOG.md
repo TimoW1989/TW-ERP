@@ -114,6 +114,18 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    erweitern, Architekturtests mit automatischer Modulsuche und Schichtregel (Verweise nur nach unten,
    nach oben nur Ereignisse/Erweiterungspunkte); Feldfilter modulübergreifend (Daten aus fremden Contracts
    ebenfalls gefiltert); Erweiterungspunkte als eigene Vertragsart; `IBetriebskalender` als Kern-Schnittstelle.
+   **Stand 21.12.: gebaut.** `INummernkreise` (Kern, Tabelle `kern.nummernkreis`, `UPDATE … RETURNING`, Startwert
+   über `INummernkreisBestand`) für Kalkulationen (`kalkulation.kalkulation`) und Chargen (`material.charge`,
+   `{JJ}-{N:6}`); Ausgangs-/Eingangsbuch in jedem Schema, `Ereigniszusteller` als Hintergrunddienst mit
+   `Systemkontext`, Wiederholung und Totliste, erstes Ereignis `material.artikelindex.freigegeben` (noch ohne
+   Abonnent); Manifest mit Schicht, `Nutzt`, Ereignissen, Vorgangstypen, Nummernkreisen, T-Codes; Architekturtests
+   ohne Handlisten (`Modullandschaft`, `PlattformTests`); `[Feldrecht]` an Vertragsfeldern, Feldfilter
+   modulübergreifend (Leck Stundensatz unter `/api/kalkulation/arbeitsplaetze` geschlossen); `[Erweiterungspunkt]`
+   (`IEinheitenverwendung`, `INummernkreisBestand`, `IDemodaten`, `IBetriebskalender`, `IArbeitsplatzverwendung` –
+   Arbeitsplatz in Kalkulation verwendet → nicht löschbar). Offen: Leitplanken T1 (Manifest-Inhalt) und T8
+   (Handlisten in Architekturtests) an den neuen Stand anpassen – nur nach Rückfrage, Vorschlag im Bericht;
+   Totliste in der Oberfläche (Systemverwaltung) und Wiederanstoß; `IBetriebskalender` nutzt noch niemand;
+   Reihenfolge innerhalb der Abwicklung (R1) prüft der Test erst mit dem ersten Abwicklungsmodul (heute nur zyklenfrei).
 2d. **`fertigungsplanung` aufteilen:** Stamm (Arbeitsplätze, Kapazität, Kalender) → Modul `ressourcen`;
    Fertigungsaufträge später → `fertigung`; Plantafel → `plantafel`. Jetzt umbenennen, solange nur Demodaten
    existieren (Migration, T-Codes bleiben). Danach Kern-Datenmodell Paket B2 (Betriebsmittel, Energie) in `ressourcen`.
@@ -182,8 +194,6 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 - Schichtmodell (OP4A): „Tag auf weitere Tage kopieren“ fehlt (Mo–Fr gleich anlegen ist mühsam).
 - Arbeitsplatz: Kapazitätsvorschau zeigt erst nach dem Sichern den neuen Stand (live rechnen).
 - Betriebskalender: halbe Tage vorschlagen (z. B. 24./31.12. bis 12 Uhr; Landesfeiertage und 24./31.12. ganztägig erledigt).
-- Kalkulation: Arbeitsplatz löschen prüft nicht, ob Kalkulationen ihn nutzen (nur Hinweis „nicht im Stamm“);
-  Verwendungsnachweis über einen Vertrag der Kalkulation.
 - Kalkulation: Arbeitsgänge per Drag & Drop umsortieren; Spaltenbreiten der AG-Tabelle (Bezeichnung breiter).
 - Kalkulation: ungesicherte Änderungen beim Verlassen (F3, Kachel) nicht abgefragt.
 - Kalkulationsliste: Filter nach Datum/Status, Spalte Kunde/Anfrage (mit Vertrieb, Punkt 8).
@@ -210,6 +220,24 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   ein Parameter-record statt einer Schnittstelle (jede Schnittstelle in Contracts braucht eine Implementierung im
   Modul); `material.rezyklat.freigeben` kommt erst mit einem Endpunkt, der es braucht. Kachel nur „Chargen“ (MSC3);
   MB56 über Liste, Charge und T-Code, weil eine siebte Material-Kachel das Launchpad auf 1707 × 960 scrollen ließe.
+- Plattform-Nachträge (2c, 21.12.): Nummernkreise heißen `<modul>.<objekt>`; eine Nummer wird in einer eigenen kurzen
+  Anweisung vergeben, scheitert das spätere Speichern, bleibt eine Lücke („lückenarm“, nicht lückenlos – für
+  Rechnungsnummern später eine Variante in der Belegtransaktion). Jahr = lokales Jahr des Servers. Der erste Zug je
+  Mandant/Kreis/Jahr startet bei der höchsten vorhandenen Nummer (bestehende Nummern bleiben gültig); eine von Hand
+  vergebene Chargennummer im Kreisformat zieht den Kreis nach, belegte Nummern überspringt die automatische Vergabe,
+  bei Kalkulationen zieht ein Eindeutigkeitsfehler den Kreis auf den Bestand. Demodaten zurücksetzen löscht die
+  Kreise des Mandanten. Mandantenfilter streng: Abfrage ohne Mandant wirft. Ereignisse: ein Zusteller je Datenbank
+  genügt, `FOR UPDATE SKIP LOCKED` und Eingangsbuch machen mehrere Hosts dennoch sicher; zugestellte Zeilen werden
+  nach 7 Tagen, Eingangszeilen nach 30 Tagen gelöscht; Behandler einer Zeile werden nacheinander je in eigenem Scope
+  gerufen, ein Fehler lässt die ganze Zeile offen (erfolgreiche überspringen beim nächsten Versuch per Eingangsbuch).
+  Erstes Ereignis ist die Indexfreigabe (Änderungsdienst F6), Abonnenten erst mit Auftrag/Arbeitsplan; ein
+  Testbehandler nur in Tests. Schicht „Technologie“ referenziert niemand (nur Erweiterungspunkte); innerhalb einer
+  Schicht nur Stammdaten und Abwicklung. Kalkulation = Vorgaben, Material und Fertigungsplanung = Stammdaten;
+  `Nutzt` ordnet die Module (Fertigungsplanung vor Kalkulation – Migrationen, Demodaten, Liste „Installierte Module“).
+  Feldrechte modulübergreifend über `[Feldrecht]` am Vertragsfeld (typbasiert) statt Namensvereinigung aller Module
+  (Namenskollisionen, Datenverlust bei PUT); auch `ArbeitsgangAbgleich.StammsatzEuro` der Kalkulation trägt das
+  Feldrecht der Fertigungsplanung. Betriebskalender = Montag bis Freitag ohne Kalendertage (Feiertag, Betriebsurlaub);
+  Schichtmodelle bleiben je Arbeitsplatz. Vorgangstypen: alle Module leer.
 
 ## Erledigt
 
