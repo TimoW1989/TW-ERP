@@ -1,6 +1,14 @@
 {
   "stryker-config": {
     "project": "TwErp.Kalkulation.csproj",
+    "test-projects": [
+      "TwErp.Kalkulation.Tests.csproj",
+      "../TwErp.Host.Tests/TwErp.Host.Tests.csproj"
+    ],
+    "coverage-analysis": "off",
+    "mutate": [
+      "!**/Persistenz/**/*.cs"
+    ],
     "reporters": [
       "progress",
       "cleartext",
@@ -9,8 +17,8 @@
     ],
     "thresholds": {
       "high": 80,
-      "low": 60,
-      "break": 0
+      "low": 75,
+      "break": 75
     }
   }
 }

@@ -170,12 +170,18 @@ Aktivieren, einmal je Klon: `git config core.hooksPath .githooks`
 ## Stand (20.12.2026)
 
 Fertig und lokal grün: Analyzer/Format, .NET-Tests (Architektur, Kalkulation inkl. FsCheck-Eigenschaften,
-Integration ohne Datenbank, Datenbanktests gegen PostgreSQL), Coverage, Stryker (Basiswert 56 %),
+Integration ohne Datenbank, Datenbanktests gegen PostgreSQL), Coverage, Stryker (98 %, Bruchschwelle 75 %),
 Schwachstellencheck, Freigabe-Skript, CI-Workflows, pre-push-Hook, Persistenz (Schemas kern und
 kalkulation, Migrationen, Bundles, Demomandant).
 
 Offen:
 - CI noch nie auf GitHub gelaufen (kein Commit/Push bisher); Datenbanktests laufen dort mangels Verbindung nicht (übersprungen).
 - Beim ersten `git add`: `git update-index --chmod=+x .githooks/pre-push` (Windows setzt das Ausführungsbit nicht).
-- Mutationsscore anheben: überlebende Mutanten v. a. in Rechenweg-Texten und `KalkulationModule` (nur über Host-Tests abgedeckt).
+- Stryker (Kalkulation): Score 98 % (vorher 20 % inkl. Persistenz, 56 % vor der Persistenz). Neu:
+  `KalkulationGrenzfallTests` (Nullwerte, Skonto im Hundert, halber Cent, große Lose, Rechenwege, Staffel),
+  `KalkulationValidierungTests` (exakte Meldungen), Referenz um Schemabezeichnungen, Basis/Satz und
+  Arbeitsgangliste erweitert. Config: Host-Tests als zweites Testprojekt, `coverage-analysis: off`
+  (Startcode läuft in der Klassen-Fixture, Coverage je Test ordnet ihn nur dem ersten Test zu),
+  `Persistenz/**` ausgenommen (nur mit Datenbanktests prüfbar). Übrig: Modulversion, DbContext-Registrierung,
+  OpenAPI-Tag in `KalkulationModule`. Als Nächstes: Persistenz über Datenbanktests mutieren (optional).
 - Mandant kommt vorerst aus `X-Mandant`; mit der Anmeldung aus dem Benutzerkontext.

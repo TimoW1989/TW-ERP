@@ -54,7 +54,8 @@ public sealed class HostApiTests(OhneDatenbankFactory factory) : IClassFixture<O
         var mandant = system.GetProperty("mandant");
         Assert.Equal("900", mandant.GetProperty("nummer").GetString());
         Assert.True(mandant.GetProperty("istDemo").GetBoolean());
-        Assert.Contains(system.GetProperty("module").EnumerateArray(), m => m.GetProperty("id").GetString() == "kalkulation");
+        Assert.Contains(system.GetProperty("module").EnumerateArray(), m =>
+            m.GetProperty("id").GetString() == "kalkulation" && m.GetProperty("name").GetString() == "Kalkulation");
     }
 
     [Fact]
@@ -77,6 +78,7 @@ public sealed class HostApiTests(OhneDatenbankFactory factory) : IClassFixture<O
         Assert.Equal(HttpStatusCode.BadRequest, antwort.StatusCode);
         Assert.Equal("application/problem+json", antwort.Content.Headers.ContentType?.MediaType);
         using var dokument = JsonDocument.Parse(await antwort.Content.ReadAsStringAsync());
+        Assert.Equal("Kalkulation nicht möglich", dokument.RootElement.GetProperty("title").GetString());
         Assert.Equal("Losgröße muss größer 0 sein.", dokument.RootElement.GetProperty("detail").GetString());
         Assert.Equal(400, dokument.RootElement.GetProperty("status").GetInt32());
     }
