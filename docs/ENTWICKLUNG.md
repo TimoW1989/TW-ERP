@@ -201,7 +201,11 @@ Eigenes SQL in Migrationen (`migrationBuilder.Sql`) schreibt das Schema immer in
 `Domain/` ist persistenzfrei: `Schichtmodell` (Schichten je Wochentag, über Mitternacht zählt zum
 Beginntag), `Kapazitaetsrechnung` (Stunden je Tag = Schichtstunden ohne Pausen × Plätze × Nutzungsgrad,
 **je Tag kaufmännisch auf 2 Nachkommastellen gerundet**, Wochen und Summe addieren die gerundeten Tage;
-Feiertage und Betriebsurlaub 0 h; Wochen nach ISO-8601), `Feiertage` (bundesweit, Ostern nach Meeus),
+Feiertage und Betriebsurlaub 0 h; Wochen nach ISO-8601), `Kapazitaetsuebersicht` (Stunden je Platz, Gruppe und KW;
+Zellen = Summe der gerundeten Tage, Gruppen und Gesamt addieren die Zellen), `Feiertage` (bundesweit, Ostern nach Meeus;
+Landesfeiertage aller 16 Länder nach Stand 2026 mit Einführungsjahren für Frauentag, Weltkindertag, Reformationstag Nord;
+Mariä Himmelfahrt in Bayern mit Hinweis „nur in Gemeinden mit überwiegend katholischer Bevölkerung“, Saarland ohne;
+Fronleichnam einzelner Gemeinden in Sachsen/Thüringen nicht enthalten; 24./31.12. optional als betriebsfrei, Art `Betriebsurlaub`),
 `ArbeitsplatzRegeln` (Feldprüfungen mit deutschen Meldungen). Demodaten Mandant 900: Gruppen BLE, ZER, SWE,
 NAC, Schichtmodelle „2-Schicht Mo–Fr“ und „1-Schicht“, sechs Arbeitsplätze, Feiertage 2026 und 2027.
 
@@ -215,14 +219,19 @@ Alle Pfade unter `/api/fertigungsplanung`; ohne Datenbank 503, Fehler als Proble
 | POST | `/arbeitsplaetze` | 201; doppelte Nummer, unbekannte Gruppe/Schichtmodell → 400 |
 | GET | `/arbeitsplaetze/{id}/kapazitaet?von=&bis=` | Tage, ISO-Wochen, Summe; Standard: 4 Wochen ab Montag; höchstens 366 Tage |
 | GET, POST, PUT, DELETE | `/gruppen`, `/gruppen/{id}` | Arbeitsplatzgruppen; Löschen in Verwendung → 409 |
-| GET, POST, PUT, DELETE | `/schichtmodelle`, `/schichtmodelle/{id}` | Schichten `{ wochentag 1–7, beginn, ende "HH:mm", pauseMinuten }`; Überschneidung → 400 |
+| GET, POST, PUT, DELETE | `/schichtmodelle`, `/schichtmodelle/{id}` | Schichten `{ wochentag 1–7, beginn, ende "HH:mm", pauseMinuten }`, Ausgabe mit `anzahlArbeitsplaetze`; Überschneidung, doppelter Name → 400; PUT mit veralteter `version` → 409 |
 | GET, POST, PUT, DELETE | `/kalender?jahr=`, `/kalender/{id}` | Kalendertage `{ datum, bezeichnung, art: Feiertag\|Betriebsurlaub }` |
 | POST | `/kalender/zeitraum` | `{ von, bis, bezeichnung, art }` legt fehlende Tage an (z. B. Betriebsurlaub) |
-| POST | `/kalender/feiertage?jahr=` | übernimmt fehlende bundesweite Feiertage → `{ angelegt, vorhanden }` |
-| GET | `/feiertage/vorschlag?jahr=` | bundesweite Feiertage ohne Datenbank (1583–9999) |
+| POST | `/kalender/feiertage?jahr=&bundesland=&heiligabendSilvester=` | übernimmt fehlende Feiertage (ohne `bundesland` nur bundesweite) → `{ angelegt, vorhanden }` |
+| GET | `/feiertage/vorschlag?jahr=&bundesland=&heiligabendSilvester=` | Vorschlag ohne Datenbank (1583–9999): `{ datum, bezeichnung, art, hinweis }`; Kürzel BW … TH, unbekannt → 400 |
+| GET | `/feiertage/bundeslaender` | 16 Länder `{ kuerzel, name }` ohne Datenbank |
+| GET | `/kapazitaet/uebersicht?ab=&wochen=` | CM01: ab Montag der Woche von `ab` (Standard heute), 1–26 Wochen (Standard 8); `wochen` mit `freieTage`, `gruppen[].arbeitsplaetze[]` mit `stunden` je KW, `summe`, `belastungStunden` (bis zur Plantafel null); gesperrte nicht enthalten (`gesperrteNichtEnthalten`) |
 
 Oberfläche: Launchpad-Gruppe „Arbeitsvorbereitung“, `/nCR01` Liste, `/nCR02 [Nummer]` Arbeitsplatz ändern,
-`/nSCAL` Betriebskalender, `/nOP4A` Gruppen und Schichtmodelle.
+`/nSCAL` Betriebskalender (Feiertagsvorschlag je Bundesland, Auswahl im Browser gemerkt: localStorage
+`tw-erp.feiertagsvorschlag`), `/nOP4A` Gruppen und Schichtmodelle (Schichtmodell ändern mit Hinweis auf betroffene
+Arbeitsplätze, 409 mit „Neu laden“), `/nCM01` Kapazitätsübersicht (Gruppen aufklappbar, KW-Spalten, Summenzeile).
+CR01 blendet gesperrte Arbeitsplätze standardmäßig aus (Schalter „Gesperrte anzeigen (n)“).
 
 ### Datenbanktests
 

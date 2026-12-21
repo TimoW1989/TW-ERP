@@ -65,6 +65,13 @@ export function LaunchpadPage({ system, onOpen }: { system: SystemInfo | null; o
               <span className="tw-tile-tcode">OP4A</span>
             </span>
           </button>
+          <button type="button" className="tw-tile" onClick={() => onOpen({ page: 'kapazitaet' })}>
+            <span className="tw-tile-title">Kapazitätsübersicht</span>
+            <span className="tw-tile-sub">Stunden je Gruppe und Kalenderwoche</span>
+            <span className="tw-tile-foot">
+              <span className="tw-tile-tcode">CM01</span>
+            </span>
+          </button>
         </div>
       </section>
       </div>

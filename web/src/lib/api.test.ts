@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, createArbeitsplatz, deleteArbeitsplatz, findArbeitsplatz, getKalkulation, getKapazitaet, getStaffel, getSystem, updateArbeitsplatz, type ArbeitsplatzEingabe } from './api'
+import { ApiError, getFeiertagsvorschlag, getKapazitaetsuebersicht, uebernehmeFeiertage, updateSchichtmodell, createArbeitsplatz, deleteArbeitsplatz, findArbeitsplatz, getKalkulation, getKapazitaet, getStaffel, getSystem, updateArbeitsplatz, type ArbeitsplatzEingabe } from './api'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -107,5 +107,40 @@ describe('API-Client Fertigungsplanung', () => {
     const f = mockFetch(async () => json({ wochen: [] }))
     await getKapazitaet('id', '2027-03-22', '2027-04-18')
     expect(f.mock.calls[0]?.[0]).toBe('/api/fertigungsplanung/arbeitsplaetze/id/kapazitaet?von=2027-03-22&bis=2027-04-18')
+  })
+})
+
+describe('API Fertigungsplanung: Feiertage, Schichtmodell ändern, Kapazitätsübersicht', () => {
+  it('Feiertagsvorschlag mit und ohne Bundesland', async () => {
+    const f = mockFetch(async () => json([]))
+    await getFeiertagsvorschlag(2027, { bundesland: 'BY', heiligabendSilvester: true })
+    await getFeiertagsvorschlag(2027, { bundesland: '', heiligabendSilvester: false })
+    expect(f.mock.calls.map((c) => c[0])).toEqual([
+      '/api/fertigungsplanung/feiertage/vorschlag?jahr=2027&bundesland=BY&heiligabendSilvester=true',
+      '/api/fertigungsplanung/feiertage/vorschlag?jahr=2027',
+    ])
+  })
+  it('Feiertage übernehmen per POST, Standard bundesweit', async () => {
+    const f = mockFetch(async () => json({ angelegt: [], vorhanden: 9 }))
+    await uebernehmeFeiertage(2027)
+    await uebernehmeFeiertage(2027, { bundesland: 'SN', heiligabendSilvester: false })
+    expect(f.mock.calls.map((c) => [c[1]?.method, c[0]])).toEqual([
+      ['POST', '/api/fertigungsplanung/kalender/feiertage?jahr=2027'],
+      ['POST', '/api/fertigungsplanung/kalender/feiertage?jahr=2027&bundesland=SN'],
+    ])
+  })
+  it('Schichtmodell ändern: PUT mit Version, 409 mit aktueller Version', async () => {
+    const f = mockFetch(async () => json({ title: 'Schichtmodell wurde inzwischen geändert', detail: 'Neu laden.', aktuelleVersion: 3 }, 409))
+    const err = await updateSchichtmodell('m1', { name: 'X', schichten: [], version: 2 }).catch((e: unknown) => e)
+    expect((err as ApiError).status).toBe(409)
+    expect((err as ApiError).aktuelleVersion).toBe(3)
+    expect(f.mock.calls[0]?.[0]).toBe('/api/fertigungsplanung/schichtmodelle/m1')
+    expect(f.mock.calls[0]?.[1]?.method).toBe('PUT')
+    expect(JSON.parse(String(f.mock.calls[0]?.[1]?.body))).toEqual({ name: 'X', schichten: [], version: 2 })
+  })
+  it('Kapazitätsübersicht ab Montag für n Wochen', async () => {
+    const f = mockFetch(async () => json({ wochen: [] }))
+    await getKapazitaetsuebersicht('2027-01-04', 8)
+    expect(f.mock.calls[0]?.[0]).toBe('/api/fertigungsplanung/kapazitaet/uebersicht?ab=2027-01-04&wochen=8')
   })
 })

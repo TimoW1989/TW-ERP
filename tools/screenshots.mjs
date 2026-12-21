@@ -1,4 +1,4 @@
-// Screenshots für docs/screenshots (Launchpad, Kalkulation, Arbeitsplätze; 1707×960). Host muss laufen
+// Screenshots für docs/screenshots (Launchpad, Kalkulation, Arbeitsplätze, Kapazitätsübersicht; 1707×960). Host muss laufen
 // (localhost:5080, anderer Port über TW_E2E_PORT). Arbeitsplatz-Bilder nur mit Datenbank; der Demomandant
 // wird dafür zurückgesetzt, die Uhr steht auf Mi, 24.03.2027 (Osterwochen in der Kapazitätsvorschau).
 //   node tools/screenshots.mjs [light|dark]
@@ -12,7 +12,7 @@ await page.addInitScript((t) => localStorage.setItem('tw-erp.theme', t), theme)
 await page.goto(`${B}/#/`)
 await page.getByRole('cell', { name: 'Kalkulation', exact: true }).waitFor()
 await page.screenshot({ path: `docs/screenshots/launchpad-${theme}.png` })
-await page.goto(`${B}/#/kalkulation`)
+await page.goto(`${B}/#/kalkulation/beispiel`)
 await page.getByRole('table', { name: 'Staffelpreise' }).getByRole('row').nth(5).waitFor()
 await page.waitForTimeout(300)
 await page.screenshot({ path: `docs/screenshots/kalkulation-${theme}.png` })
@@ -27,6 +27,10 @@ if ((await page.request.get(`${B}/api/fertigungsplanung/gruppen`)).status() === 
   await page.getByRole('table', { name: 'Kapazitätsvorschau' }).locator('tbody tr').nth(3).waitFor()
   await page.waitForTimeout(300)
   await page.screenshot({ path: `docs/screenshots/arbeitsplatz-detail${suffix}.png` })
+  await page.goto(`${B}/#/kapazitaet`)
+  await page.getByRole('button', { name: 'Alle aufklappen' }).click()
+  await page.getByRole('link', { name: '4101' }).waitFor()
+  await page.screenshot({ path: `docs/screenshots/kapazitaetsuebersicht${suffix}.png` })
 } else {
   console.log('Ohne Datenbank: keine Arbeitsplatz-Screenshots')
 }

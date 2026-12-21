@@ -26,22 +26,11 @@ Regeln:
 Reihenfolge seit 21.12.2026 nach einem internen Gutachten (Top 10).
 Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
 
-1. **Detailkalkulation Etappe 1 (Drehen, Bohren/Gewinde, Planzeitbausteine)** – läuft. Danach
-   Nacharbeit laut Gutachten: Werkstückwechsel/Spannen als Pflichtteil, Ebene Aufspannung,
-   feinere Werkstoffgruppen, Arbeitsplatzart, Kurzbausteine.
-   *Zwischenstand 21.12.2026 (Domain/Backend fertig, Oberfläche folgt):* Rechenkern persistenzfrei
-   in `Kalkulation/Domain/Detail` mit 14 Elementtypen als Plug-ins (`IBearbeitungselement`, DI-Katalog;
-   Fräsen kommt als weitere Klassen dazu). Gutachten eingearbeitet: **Aufspannung** als Ebene
-   (Elemente je Aufspannung, eigener Rüstanteil), **Werkstückwechsel je Aufspannung Pflicht**
-   (leer = Fehler, 0 s = Warnung, 2. Aufspannung = Umspannen), **Plandrehen/Abstechen mit n max
-   abschnittsweise** (Grenz-Ø, Referenzfall Ø30: 0,0151 statt 0,0125 min). Schnittwerttabelle je
-   Mandant mit Herkunft je Zeile (208 Richtwerte für ISO P–H und Kunststoff KW/KT, „Richtwert, firmenspezifisch anpassen“, eigene
-   Werte = „Firma“; Spalten fz, z, ae für Fräsen), Maschinendaten am Arbeitsplatz (n max, kW,
-   Werkzeugwechsel) über den Vertrag, Detail als jsonb am Arbeitsgang mit Kennzeichen
-   „übersteuert“, Bausteinbibliothek, Demo „Welle Ø40×120 C45“ (tr 50, te 2,53 min).
-   API: `detail/stamm`, `detail/berechnen`, `{id}/arbeitsgaenge/{nr}/detail`, `schnittwerte`,
-   `detail/vorlagen`. Offen danach: gespeicherte Rechnung „Stand von damals“ (Gutachten),
-   Drehzahlwarnung je Detail zusammenfassen, Ausdrehen und „Anzahl“ an jedem Typ.
+1. **Detailkalkulation Drehen – Nacharbeit:** feinere Werkstoffgruppen (z. B. P1–P4: Baustahl,
+   Vergütungsstahl wie 42CrMo4, Werkzeugstahl; N: Alu vs. Messing/Kupfer), Vorgaben (zv, Grundrüsten,
+   je Werkzeug, Werkstückwechsel) je Arbeitsplatz/Arbeitsplatzart statt fest im Kopf, verwendete
+   Schnittwerte beim Übernehmen festhalten („Stand von damals“), Ausdrehen und „Anzahl“ an jedem
+   Typ, Kurzbausteine, KA11-Filter mit Klartext; Kalibrierfaktor je Arbeitsplatz × Werkstoffgruppe.
 2. **Benutzerverwaltung** (Nutzer 21.12.2026: vorgezogen). Paket A: Anmeldung (ASP.NET Core
    Identity, Cookie, Passwort-Hash), Benutzer, Rollen, Berechtigungen je Modul und Aktion (jedes
    Modul meldet seine Berechtigungen im Manifest an), Prüfung serverseitig an jedem Endpunkt
@@ -105,10 +94,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 ## Aus der Nutzung
 
 - Arbeitsplatz: Kapazitätsvorschau zeigt erst nach dem Sichern den neuen Stand (live rechnen).
-- Betriebskalender: Landesfeiertage je Bundesland, 24./31.12. und halbe Tage vorschlagen.
-- Schichtmodelle bearbeiten (bisher nur anlegen/löschen; API kann PUT).
-- Arbeitsplatzliste: gesperrte ausblenden/filtern.
-- Kapazität je Arbeitsplatzgruppe und Woche als Übersicht (Vorstufe Plantafel).
+- Betriebskalender: halbe Tage vorschlagen (z. B. 24./31.12. bis 12 Uhr; Landesfeiertage und 24./31.12. ganztägig erledigt).
 - Kalkulation: Arbeitsplatz löschen prüft nicht, ob Kalkulationen ihn nutzen (nur Hinweis „nicht im Stamm“);
   Verwendungsnachweis über einen Vertrag der Kalkulation.
 - Kalkulation: Arbeitsgänge per Drag & Drop umsortieren; Spaltenbreiten der AG-Tabelle (Bezeichnung breiter).
@@ -128,6 +114,9 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-21 `e088778` Detailkalkulation Etappe 1: Drehen, Bohren/Gewinde, Planzeitbausteine, Schnittwerte KA11, Maschinendaten.
+- 2026-12-21 `be99572` Kapazitätsübersicht CM01, Landesfeiertage, Schichtmodelle bearbeiten, gesperrte ausblenden.
+- 2026-12-21 `272a27c` Kalkulation nutzt Arbeitsplätze; KA01/KA02/KA03, Direktlinks.
 - 2026-12-21 `eb102bd` Arbeitsplatzstamm mit Kapazitäten (Modul Fertigungsplanung, CR01/CR02/OP4A/SCAL); Plan: Plantafel in Phase 2.
 - 2026-12-21 `eb8d63c` Mutationsscore Kalkulation 98 % (31 neue Testmethoden).
 - 2026-12-21 `c0beed1` Portable Testversion (ZIP mit PostgreSQL-Laufzeit), Release testversion-0.1.0-1.

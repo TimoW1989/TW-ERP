@@ -253,4 +253,107 @@ public sealed class FertigungsplanungDatenbankTests(DatenbankFixture db) : IClas
         Assert.Equal(2, (await Liste(client, "/schichtmodelle")).Count);
         Assert.Equal(18, (await Liste(client, "/kalender")).Count);
     }
+
+    [DatenbankFact]
+    public async Task Feiertage_Bayern_mit_Heiligabend_und_Silvester_uebernehmen()
+    {
+        using var client = db.Client();
+        using var erst = await client.PostAsync(U("/kalender/feiertage?jahr=2030&bundesland=BY&heiligabendSilvester=true"), null);
+        Assert.Equal(HttpStatusCode.OK, erst.StatusCode);
+        var ergebnis = await Json(erst);
+        Assert.Equal((15, 0), (ergebnis.GetProperty("angelegt").GetArrayLength(), ergebnis.GetProperty("vorhanden").GetInt32()));
+
+        var tage = await Liste(client, "/kalender?jahr=2030");
+        Assert.Contains(tage, t => t.GetProperty("datum").GetString() == "2030-01-06" && t.GetProperty("bezeichnung").GetString() == "Heilige Drei Könige");
+        Assert.Equal("Betriebsurlaub", tage.Single(t => t.GetProperty("datum").GetString() == "2030-12-24").GetProperty("art").GetString());
+
+        using var nochmal = await client.PostAsync(U("/kalender/feiertage?jahr=2030&bundesland=by&heiligabendSilvester=true"), null);
+        var zweit = await Json(nochmal);
+        Assert.Equal((0, 15), (zweit.GetProperty("angelegt").GetArrayLength(), zweit.GetProperty("vorhanden").GetInt32()));
+
+        using var falsch = await client.PostAsync(U("/kalender/feiertage?jahr=2030&bundesland=Bayern"), null);
+        Assert.Equal(HttpStatusCode.BadRequest, falsch.StatusCode);
+        Assert.True((await Json(falsch)).GetProperty("errors").TryGetProperty("bundesland", out _));
+
+        foreach (var t in tage)
+        {
+            using var weg = await client.DeleteAsync(U($"/kalender/{t.GetProperty("id").GetGuid()}"));
+        }
+    }
+
+    [DatenbankFact]
+    public async Task Schichtmodell_aendern_wirkt_auf_die_Arbeitsplaetze_mit_Konflikt_und_eindeutigem_Namen()
+    {
+        using var client = db.Client();
+        using var neu = await client.PostAsJsonAsync(U("/schichtmodelle"), new { name = "Früh Mo–Fr (Test)", schichten = Enumerable.Range(1, 5).Select(t => new { wochentag = t, beginn = "06:00", ende = "14:00", pauseMinuten = 30 }) });
+        Assert.Equal(HttpStatusCode.Created, neu.StatusCode);
+        var modell = await Json(neu);
+        var id = modell.GetProperty("id").GetGuid();
+        Assert.Equal(0, modell.GetProperty("anzahlArbeitsplaetze").GetInt32());
+
+        var platz = JsonSerializer.SerializeToNode(await NeuerPlatz(client, "3290"), JsonSerializerOptions.Web)!;
+        platz["schichtmodellId"] = id;
+        using var angelegt = await client.PostAsJsonAsync(U("/arbeitsplaetze"), platz);
+        var platzId = (await Json(angelegt)).GetProperty("id").GetGuid();
+        Assert.Equal(1, (await Liste(client, "/schichtmodelle")).Single(m => m.GetProperty("id").GetGuid() == id).GetProperty("anzahlArbeitsplaetze").GetInt32());
+
+        // Samstag dazu und umbenennen: 6 × 7,5 h = 45 h; Kantpresse 80 % → 36 h je Woche.
+        var schichten = Enumerable.Range(1, 6).Select(t => new { wochentag = t, beginn = "06:00", ende = "14:00", pauseMinuten = 30 }).ToList();
+        using var geaendert = await client.PutAsJsonAsync(U($"/schichtmodelle/{id}"), new { name = "Früh Mo–Sa (Test)", schichten, version = 1 });
+        Assert.Equal(HttpStatusCode.OK, geaendert.StatusCode);
+        var g = await Json(geaendert);
+        Assert.Equal(("Früh Mo–Sa (Test)", 45m, 2, 1), (g.GetProperty("name").GetString(), g.GetProperty("stundenJeWoche").GetDecimal(), g.GetProperty("version").GetInt32(), g.GetProperty("anzahlArbeitsplaetze").GetInt32()));
+        Assert.Equal(36m, (await Liste(client, "/arbeitsplaetze?nummer=3290")).Single().GetProperty("kapazitaetStundenJeWoche").GetDecimal());
+
+        using var veraltet = await client.PutAsJsonAsync(U($"/schichtmodelle/{id}"), new { name = "Früh", schichten, version = 1 });
+        Assert.Equal(HttpStatusCode.Conflict, veraltet.StatusCode);
+        Assert.Equal(2, (await Json(veraltet)).GetProperty("aktuelleVersion").GetInt32());
+
+        using var doppelt = await client.PutAsJsonAsync(U($"/schichtmodelle/{id}"), new { name = "1-Schicht", schichten, version = 2 });
+        Assert.Equal(HttpStatusCode.BadRequest, doppelt.StatusCode);
+        Assert.Equal("Das Schichtmodell „1-Schicht“ gibt es schon.", (await Json(doppelt)).GetProperty("errors").GetProperty("name")[0].GetString());
+
+        using var lesen = await client.GetAsync(U($"/schichtmodelle/{id}"));
+        Assert.Equal(1, (await Json(lesen)).GetProperty("anzahlArbeitsplaetze").GetInt32());
+
+        using var p = await client.DeleteAsync(U($"/arbeitsplaetze/{platzId}"));
+        using var m = await client.DeleteAsync(U($"/schichtmodelle/{id}"));
+        Assert.Equal(HttpStatusCode.NoContent, m.StatusCode);
+    }
+
+    [DatenbankFact]
+    public async Task Kapazitaetsuebersicht_je_Gruppe_und_Woche_ohne_gesperrte()
+    {
+        using var client = db.Client();
+        using var antwort = await client.GetAsync(U("/kapazitaet/uebersicht?ab=2027-01-06&wochen=2"));
+        Assert.Equal(HttpStatusCode.OK, antwort.StatusCode);
+        var u = await Json(antwort);
+        Assert.Equal(("2027-01-04", "2027-01-17"), (u.GetProperty("von").GetString(), u.GetProperty("bis").GetString()));
+        Assert.Equal([1, 2], u.GetProperty("wochen").EnumerateArray().Select(w => w.GetProperty("kalenderwoche").GetInt32()));
+        Assert.Equal(["BLE", "NAC", "SWE", "ZER"], u.GetProperty("gruppen").EnumerateArray().Select(g => g.GetProperty("nummer").GetString()));
+        var ble = u.GetProperty("gruppen")[0];
+        Assert.Equal([123.75m, 123.75m], ble.GetProperty("stunden").EnumerateArray().Select(s => s.GetDecimal()));
+        Assert.Equal(["3101", "3201"], ble.GetProperty("arbeitsplaetze").EnumerateArray().Select(p => p.GetProperty("nummer").GetString()));
+        Assert.Equal(JsonValueKind.Null, ble.GetProperty("arbeitsplaetze")[0].GetProperty("belastungStunden").ValueKind);
+        Assert.Equal((694.5m, 0), (u.GetProperty("summe").GetDecimal(), u.GetProperty("gesperrteNichtEnthalten").GetInt32()));
+
+        var gesperrt = JsonSerializer.SerializeToNode(await NeuerPlatz(client, "3291"), JsonSerializerOptions.Web)!;
+        gesperrt["gesperrt"] = true;
+        using var angelegt = await client.PostAsJsonAsync(U("/arbeitsplaetze"), gesperrt);
+        var platzId = (await Json(angelegt)).GetProperty("id").GetGuid();
+        using var mitGesperrtem = await client.GetAsync(U("/kapazitaet/uebersicht?ab=2027-01-06&wochen=2"));
+        var u2 = await Json(mitGesperrtem);
+        Assert.Equal((694.5m, 1), (u2.GetProperty("summe").GetDecimal(), u2.GetProperty("gesperrteNichtEnthalten").GetInt32()));
+        using var weg = await client.DeleteAsync(U($"/arbeitsplaetze/{platzId}"));
+
+        using var standard = await client.GetAsync(U("/kapazitaet/uebersicht"));
+        Assert.Equal(8, (await Json(standard)).GetProperty("wochen").GetArrayLength());
+        using var zuViel = await client.GetAsync(U("/kapazitaet/uebersicht?wochen=27"));
+        Assert.Equal(HttpStatusCode.BadRequest, zuViel.StatusCode);
+
+        await MandantAnlegen("100");
+        using var andere = db.Client("100");
+        using var leer = await andere.GetAsync(U("/kapazitaet/uebersicht?ab=2027-01-06&wochen=2"));
+        Assert.Equal(0, (await Json(leer)).GetProperty("gruppen").GetArrayLength());
+    }
 }

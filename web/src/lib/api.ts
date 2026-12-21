@@ -103,7 +103,8 @@ const FP = '/api/fertigungsplanung'
 export interface Arbeitsplatzgruppe { id: string; nummer: string; bezeichnung: string; anzahlArbeitsplaetze: number; version: number }
 /** Wochentag 1 = Montag … 7 = Sonntag, Uhrzeiten „HH:mm“. */
 export interface Schicht { wochentag: number; beginn: string; ende: string; pauseMinuten: number }
-export interface Schichtmodell { id: string; name: string; schichten: Schicht[]; stundenJeWoche: number; version: number }
+/** anzahlArbeitsplaetze: so viele Arbeitsplätze nutzen das Modell (eine Änderung wirkt auf ihre Kapazität). */
+export interface Schichtmodell { id: string; name: string; schichten: Schicht[]; stundenJeWoche: number; version: number; anzahlArbeitsplaetze: number }
 
 export interface ArbeitsplatzEingabe {
   nummer: string
@@ -165,13 +166,44 @@ export const getSchichtmodelle = (signal?: AbortSignal) => getJson<Schichtmodell
 export const getKalender = (jahr: number, signal?: AbortSignal) => getJson<Kalendertag[]>(`${FP}/kalender?jahr=${jahr}`, signal)
 export const createKalenderzeitraum = (z: { von: string; bis: string; bezeichnung: string; art: Kalenderart }) =>
   request<KalendertageAngelegt>('POST', `${FP}/kalender/zeitraum`, z)
-export const uebernehmeFeiertage = (jahr: number) => request<KalendertageAngelegt>('POST', `${FP}/kalender/feiertage?jahr=${jahr}`)
+export interface Bundesland { kuerzel: string; name: string }
+/** Vorschlag für den Betriebskalender; art „Betriebsurlaub“ = betriebsfrei (24./31.12.), hinweis z. B. „nur in Gemeinden …“. */
+export interface Feiertagsvorschlag { datum: string; bezeichnung: string; art: Kalenderart; hinweis: string | null }
+export interface Feiertagsauswahl { bundesland: string; heiligabendSilvester: boolean }
+
+const feiertagsAbfrage = (jahr: number, a: Feiertagsauswahl) =>
+  `jahr=${jahr}${a.bundesland ? `&bundesland=${encodeURIComponent(a.bundesland)}` : ''}${a.heiligabendSilvester ? '&heiligabendSilvester=true' : ''}`
+export const getBundeslaender = (signal?: AbortSignal) => getJson<Bundesland[]>(`${FP}/feiertage/bundeslaender`, signal)
+export const getFeiertagsvorschlag = (jahr: number, a: Feiertagsauswahl, signal?: AbortSignal) =>
+  getJson<Feiertagsvorschlag[]>(`${FP}/feiertage/vorschlag?${feiertagsAbfrage(jahr, a)}`, signal)
+export const uebernehmeFeiertage = (jahr: number, a: Feiertagsauswahl = { bundesland: '', heiligabendSilvester: false }) =>
+  request<KalendertageAngelegt>('POST', `${FP}/kalender/feiertage?${feiertagsAbfrage(jahr, a)}`)
 export const deleteKalendertag = (id: string, version: number) => request<void>('DELETE', `${FP}/kalender/${id}?version=${version}`)
 
 export const createGruppe = (g: { nummer: string; bezeichnung: string }) => request<Arbeitsplatzgruppe>('POST', `${FP}/gruppen`, g)
 export const deleteGruppe = (id: string, version: number) => request<void>('DELETE', `${FP}/gruppen/${id}?version=${version}`)
 export const createSchichtmodell = (m: { name: string; schichten: Schicht[] }) => request<Schichtmodell>('POST', `${FP}/schichtmodelle`, m)
+export const updateSchichtmodell = (id: string, m: { name: string; schichten: Schicht[]; version: number }) => request<Schichtmodell>('PUT', `${FP}/schichtmodelle/${id}`, m)
 export const deleteSchichtmodell = (id: string, version: number) => request<void>('DELETE', `${FP}/schichtmodelle/${id}?version=${version}`)
+
+// ---------- Kapazitätsübersicht (CM01) ----------
+
+export interface UebersichtWoche { jahr: number; kalenderwoche: number; von: string; bis: string; freieTage: { datum: string; bezeichnung: string }[] }
+/** stunden je Woche in der Reihenfolge von wochen; belastungStunden bleibt bis zur Plantafel null. */
+export interface UebersichtZeile { nummer: string; bezeichnung: string; stunden: number[]; summe: number; belastungStunden: number | null }
+export interface UebersichtGruppe extends UebersichtZeile { arbeitsplaetze: UebersichtZeile[] }
+export interface Kapazitaetsuebersicht {
+  von: string
+  bis: string
+  wochen: UebersichtWoche[]
+  gruppen: UebersichtGruppe[]
+  stunden: number[]
+  summe: number
+  gesperrteNichtEnthalten: number
+}
+
+export const getKapazitaetsuebersicht = (ab: string, wochen: number, signal?: AbortSignal) =>
+  getJson<Kapazitaetsuebersicht>(`${FP}/kapazitaet/uebersicht?ab=${ab}&wochen=${wochen}`, signal)
 
 // ---------- Gespeicherte Kalkulationen (KA01/KA02/KA03) ----------
 
