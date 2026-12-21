@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using TwErp.Kernel.Data.Kern;
+using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Persistenz;
 using TwErp.Material.Demo;
 using TwErp.Material.Domain;
@@ -7,7 +9,7 @@ using TwErp.Material.Domain;
 namespace TwErp.Material.Persistenz;
 
 /// <summary>Demodaten Material: Werkstoffe und Artikel (idempotent nach Nummer), Umrechnung nach denselben Regeln wie beim Sichern.</summary>
-internal sealed class MaterialDemodaten(MaterialDbContext db) : IDemodaten
+internal sealed partial class MaterialDemodaten(MaterialDbContext db, IZaehleinheiten zaehleinheiten, ILogger<MaterialDemodaten> log) : IDemodaten
 {
     public async Task AnlegenAsync(string mandant, CancellationToken ct = default)
     {
@@ -43,7 +45,7 @@ internal sealed class MaterialDemodaten(MaterialDbContext db) : IDemodaten
             var (fehler, ergebnis) = Artikelregeln.Pruefe(
                 new Artikelwerte(e.Nummer, e.Bezeichnung, e.Art, e.Form, new Masse(e.Mass1, e.Mass2, e.Mass3, e.Laenge, e.Breite), e.DichteGcm3, w?.DichteGcm3,
                     e.Basiseinheit, e.Lagereinheit, e.Einkaufseinheit, e.Verkaufseinheit,
-                    [.. (e.Einheiten ?? []).Select(b => new TwErp.Kernel.Mengen.Bruecke(b.Einheit!, b.Zaehler, b.Nenner))], e.Farbe, e.Sorte, e.Zeichnungsteil, e.Zeichnungsnummer, e.Zeichnungsindex),
+                    [.. (e.Einheiten ?? []).Select(b => new TwErp.Kernel.Mengen.Bruecke(b.Einheit!, b.Zaehler, b.Nenner))], e.Farbe, e.Sorte, e.Zeichnungsteil, e.Zeichnungsnummer, e.Zeichnungsindex, e.Rezyklat ?? Rezyklatart.Neuware),
                 eigene.Contains);
             if (fehler.Count > 0)
             {
@@ -66,12 +68,72 @@ internal sealed class MaterialDemodaten(MaterialDbContext db) : IDemodaten
             db.Artikel.Add(a);
         }
         await db.SaveChangesAsync(ct);
+        await ChargenAsync(mandant, ct);
     }
+
+    /// <summary>
+    /// Demokette nach denselben Regeln wie beim Sichern (Masse, Anteil, Ring, F10); Eltern vor Kindern, je Charge gesichert.
+    /// Passt eine ältere Demo-Installation nicht (z. B. Artikel noch ohne Chargenpflicht), fehlt die Charge mit Warnung im
+    /// Log statt den Start zu verhindern; „Demo zurücksetzen“ stellt den vollen Stand her.
+    /// </summary>
+    private async Task ChargenAsync(string mandant, CancellationToken ct)
+    {
+        var vorhanden = await db.Chargen.IgnoreQueryFilters().Where(c => c.MandantNummer == mandant).Select(c => c.Nummer).ToListAsync(ct);
+        foreach (var e in Demostamm.Chargen.Where(c => !vorhanden.Contains(c.Nummer!)))
+        {
+            var (fehler, plan) = await ChargenEndpunkte.PruefeAsync(db, zaehleinheiten, e, null, ct);
+            if (fehler.Count > 0)
+            {
+                Uebersprungen(log, e.Nummer!, string.Join(" ", fehler.Values));
+                continue;
+            }
+            var jetzt = DateTimeOffset.UtcNow;
+            var c = new ChargeEintrag { Id = Guid.CreateVersion7(), MandantNummer = mandant, Nummer = plan!.Nummer, ErstelltAm = jetzt, Version = 1 };
+            ChargenEndpunkte.Uebernehmen(c, plan, jetzt);
+            db.Chargen.Add(c);
+            await db.SaveChangesAsync(ct);
+        }
+        var zeugnisse = await db.Zeugnisse.IgnoreQueryFilters().Where(z => z.MandantNummer == mandant).Select(z => z.Nummer).ToListAsync(ct);
+        var chargen = await db.Chargen.IgnoreQueryFilters().Where(c => c.MandantNummer == mandant).ToDictionaryAsync(c => c.Nummer, ct);
+        var jetztZ = DateTimeOffset.UtcNow;
+        foreach (var e in Demostamm.Zeugnisse.Where(z => !zeugnisse.Contains(z.Nummer!)))
+        {
+            var z = new ZeugnisEintrag
+            {
+                Id = Guid.CreateVersion7(),
+                MandantNummer = mandant,
+                Art = e.Art!.Value.ToString(),
+                Nummer = e.Nummer!,
+                Aussteller = e.Aussteller!,
+                Datum = e.Datum,
+                Dokument = e.Dokument,
+                ErstelltAm = jetztZ,
+                GeaendertAm = jetztZ,
+                Version = 1,
+            };
+            foreach (var nr in (e.Chargen ?? []).Where(chargen.ContainsKey))
+            {
+                z.Chargen.Add(new ZeugnisChargeEintrag { ChargeId = chargen[nr].Id, ChargeNummer = nr });
+            }
+            if (z.Chargen.Count > 0)
+            {
+                db.Zeugnisse.Add(z);
+            }
+        }
+        await db.SaveChangesAsync(ct);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Demo-Charge {Nummer} übersprungen: {Grund}")]
+    private static partial void Uebersprungen(ILogger logger, string nummer, string grund);
 
     public async Task ZuruecksetzenAsync(string mandant, CancellationToken ct = default)
     {
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
-        // Artikel zuerst: sie verweisen auf Werkstoffe (ON DELETE RESTRICT); Einheiten fallen per CASCADE.
+        // Zeugnisse, Bezüge und Chargen zuerst (verweisen auf Artikel bzw. Eltern, ON DELETE RESTRICT), dann Artikel
+        // (verweisen auf Werkstoffe); Einheiten, Indizes und Zuordnungen fallen per CASCADE.
+        await db.Zeugnisse.IgnoreQueryFilters().Where(z => z.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Chargenbezuege.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Chargen.IgnoreQueryFilters().Where(c => c.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Artikel.IgnoreQueryFilters().Where(a => a.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Werkstoffe.IgnoreQueryFilters().Where(w => w.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         db.ChangeTracker.Clear();

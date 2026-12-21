@@ -1,0 +1,139 @@
+import { useEffect, useState } from 'react'
+import { Card } from '../components/Card'
+import { Field } from '../components/Field'
+import { MessageStrip } from '../components/MessageStrip'
+import { StatusBadge } from '../components/StatusBadge'
+import { useDarf } from '../lib/berechtigungen'
+import { findCharge, getVerwendung, kgText, prozentText, type Charge, type Richtung, type Verwendung } from '../lib/chargen'
+import { mengeText } from '../lib/material'
+import { hrefFor, type Route } from '../lib/router'
+
+const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+/**
+ * Verwendungsnachweis (MB56): rückwärts „woraus?“ bis zum Zukauf, vorwärts „wohin?“ bis zum letzten Zuschnitt.
+ * Gesperrte Chargen und Rezyklatquellen im Baum sind markiert; abgeschnitten bei 50 Ebenen.
+ */
+export function VerwendungsnachweisPage({ nummer, onOpen }: { nummer?: string; onOpen: (r: Route) => void }) {
+  const darf = useDarf()
+  const anzeigen = !darf('material.charge.aendern')
+  const [eingabe, setEingabe] = useState(nummer ?? '')
+  const [charge, setCharge] = useState<Charge | null>(null)
+  const [baum, setBaum] = useState<Record<Richtung, Verwendung | null>>({ rueckwaerts: null, vorwaerts: null })
+  const [fehler, setFehler] = useState<string | null>(null)
+  const [laedt, setLaedt] = useState(Boolean(nummer))
+
+  const [adresse, setAdresse] = useState(nummer)
+  if (adresse !== nummer) {
+    setAdresse(nummer)
+    setEingabe(nummer ?? '')
+    setFehler(null)
+    if (!nummer) {
+      setCharge(null)
+      setBaum({ rueckwaerts: null, vorwaerts: null })
+    } else {
+      setLaedt(true)
+    }
+  }
+
+  useEffect(() => {
+    if (!nummer) return
+    const ctrl = new AbortController()
+    ;(async () => {
+      const c = await findCharge(nummer, ctrl.signal)
+      if (!c) {
+        setCharge(null)
+        setBaum({ rueckwaerts: null, vorwaerts: null })
+        setFehler(`Charge ${nummer} gibt es nicht.`)
+        return
+      }
+      const [r, v] = await Promise.all([getVerwendung(c.id, 'rueckwaerts', ctrl.signal), getVerwendung(c.id, 'vorwaerts', ctrl.signal)])
+      setCharge(c)
+      setBaum({ rueckwaerts: r, vorwaerts: v })
+    })().then(
+      () => setLaedt(false),
+      (e: unknown) => {
+        if (ctrl.signal.aborted) return
+        setLaedt(false)
+        setFehler(text(e))
+      },
+    )
+    return () => ctrl.abort()
+  }, [nummer])
+
+  const ziel = (nr: string): Route => ({ page: 'charge', nummer: nr, nurAnzeigen: anzeigen })
+
+  return (
+    <div className="tw-objpage">
+      <header className="tw-objhead">
+        <div className="tw-objhead-main">
+          <h1 className="tw-objhead-title">Verwendungsnachweis{charge ? ` ${charge.nummer}` : ''}</h1>
+          <p className="tw-objhead-sub">
+            Chargen rückwärts und vorwärts verfolgen <span className="tw-mono">MB56</span>
+            {charge ? ` · ${charge.artikel} ${charge.artikelBezeichnung} · ${charge.stufeText} · ${kgText(charge.masseKg)} · Rezyklat ${prozentText(charge.rezyklatAnteilProzent)}` : null}
+          </p>
+          <form className="tw-form-row" role="search" aria-label="Charge suchen" onSubmit={(e) => { e.preventDefault(); if (eingabe.trim()) onOpen({ page: 'verwendung', nummer: eingabe.trim() }) }}>
+            <Field id="mb56-charge" label="Charge">
+              <input id="mb56-charge" className="tw-input tw-mono" value={eingabe} maxLength={20} autoComplete="off" placeholder="z. B. 26-000006" onChange={(e) => setEingabe(e.target.value)} />
+            </Field>
+            <button type="submit" className="tw-btn tw-btn-emphasized">Verfolgen</button>
+            {charge ? <a className="tw-btn" href={hrefFor(ziel(charge.nummer))}>Charge öffnen</a> : null}
+            <a className="tw-btn tw-btn-transparent" href={hrefFor({ page: 'chargen', nurAnzeigen: anzeigen })}>Zur Chargenliste</a>
+          </form>
+        </div>
+      </header>
+
+      <div className="tw-objbody tw-objbody-full" aria-busy={laedt}>
+        <div className="tw-col-main">
+        {fehler ? <MessageStrip tone="negative" title="Nicht verfolgt.">{fehler}</MessageStrip> : null}
+        {!nummer && !fehler ? <p className="tw-muted">Chargennummer eingeben: rückwärts zeigt die Herkunft bis zum Zukauf, vorwärts alle Verwendungen.</p> : null}
+        {charge ? (
+          <>
+            <Baum titel="Rückwärts: woraus?" id="mb56-rueck" v={baum.rueckwaerts} ziel={ziel} leer="Keine Eltern-Chargen: Zukauf oder Anfangsbestand." />
+            <Baum titel="Vorwärts: wohin?" id="mb56-vor" v={baum.vorwaerts} ziel={ziel} leer="Noch nicht weiterverwendet." />
+          </>
+        ) : null}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Baum({ titel, id, v, ziel, leer }: { titel: string; id: string; v: Verwendung | null; ziel: (nr: string) => Route; leer: string }) {
+  return (
+    <Card title={titel} id={id}>
+        {v?.abgeschnitten ? <div className="tw-card-note"><MessageStrip tone="warning" title="Abgeschnitten.">Mehr als 50 Ebenen; tiefere Chargen über die letzte Charge weiterverfolgen.</MessageStrip></div> : null}
+        {v && v.gesperrte.length > 0 ? <div className="tw-card-note"><MessageStrip tone="warning" title="Gesperrte Chargen im Baum.">{v.gesperrte.join(', ')}</MessageStrip></div> : null}
+        {v && v.richtung === 'rueckwaerts' && v.rezyklatQuellen.length > 0 ? (
+          <p className="tw-caption tw-card-note">Rezyklatquellen: <span className="tw-mono">{v.rezyklatQuellen.join(', ')}</span></p>
+        ) : null}
+        <table className="tw-table" aria-label={titel}>
+          <thead>
+            <tr><th scope="col">Charge</th><th scope="col">Artikel</th><th scope="col">Stufe</th><th scope="col" className="tw-end">Bezugsmenge</th><th scope="col" className="tw-end">Bezug kg</th><th scope="col" className="tw-end">Rezyklat</th></tr>
+          </thead>
+          <tbody>
+            {v?.knoten.map((k) => {
+              const quelle = v.rezyklatQuellen.includes(k.charge.nummer)
+              return (
+                <tr key={k.pfad.join('/')}>
+                  <th scope="row" className="tw-mono">
+                    <span className="tw-baum-ebene" aria-hidden="true">{`${'\u00A0\u00A0\u00A0'.repeat(k.ebene - 1)}└\u00A0`}</span>
+                    <span className="tw-visually-hidden">Ebene {k.ebene}: </span>
+                    <a className="tw-link" href={hrefFor(ziel(k.charge.nummer))}>{k.charge.nummer}</a>
+                    {k.charge.status === 'Gesperrt' ? <> <StatusBadge tone="warning">Gesperrt</StatusBadge></> : null}
+                    {quelle ? <> <StatusBadge tone="information">Rezyklatquelle</StatusBadge></> : null}
+                  </th>
+                  <td className="tw-cell-wrap"><span className="tw-mono">{k.charge.artikel}</span> · {k.charge.artikelBezeichnung}</td>
+                  <td>{k.charge.stufeText}</td>
+                  <td className="tw-end">{mengeText(k.menge)} {k.einheitAnzeige}</td>
+                  <td className="tw-end">{kgText(k.masseKg)}</td>
+                  <td className="tw-end">{prozentText(k.charge.rezyklatAnteilProzent)}</td>
+                </tr>
+              )
+            })}
+            {v && v.knoten.length === 0 ? <tr><td colSpan={6} className="tw-muted">{leer}</td></tr> : null}
+          </tbody>
+        </table>
+    </Card>
+  )
+}

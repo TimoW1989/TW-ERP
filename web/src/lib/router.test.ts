@@ -206,3 +206,42 @@ describe('Material (CUNI, MW01/MW02, MM01–MM03)', () => {
     expect(tcodeFuer({ page: 'einheiten' })).toBe('CUNI')
   })
 })
+
+describe('Chargen (MSC1–MSC3, MB56)', () => {
+  it.each([
+    ['MSC1', { page: 'charge-anlegen' }],
+    ['/nMSC1 26-000003', { page: 'charge-anlegen', eltern: '26-000003' }],
+    ['MSC2', { page: 'chargen' }],
+    ['msc2 26-000006', { page: 'charge', nummer: '26-000006' }],
+    ['/nMSC3', { page: 'chargen', nurAnzeigen: true }],
+    ['MSC3 26-000006', { page: 'charge', nummer: '26-000006', nurAnzeigen: true }],
+    ['MB56', { page: 'verwendung' }],
+    ['/nMB56 26-000001', { page: 'verwendung', nummer: '26-000001' }],
+  ])('%s', (code, route) => {
+    expect(routeForTcode(code)).toEqual(route)
+  })
+
+  it.each([
+    { page: 'chargen' },
+    { page: 'chargen', nurAnzeigen: true },
+    { page: 'charge', nummer: '26-000006' },
+    { page: 'charge', nummer: '26-000006', nurAnzeigen: true },
+    { page: 'charge-anlegen' },
+    { page: 'charge-anlegen', eltern: '26-000003' },
+    { page: 'verwendung' },
+    { page: 'verwendung', nummer: '26-000001' },
+  ] as const)('hrefFor und parseHash: $page', (route) => {
+    expect(parseHash(hrefFor(route))).toEqual(route)
+  })
+
+  it('Rechte und Transaktionscodes je Seite', () => {
+    expect(berechtigungFuer({ page: 'charge', nummer: '1', nurAnzeigen: true })).toBe('material.charge.sehen')
+    expect(berechtigungFuer({ page: 'verwendung' })).toBe('material.charge.sehen')
+    expect(berechtigungFuer({ page: 'charge-anlegen' })).toBe('material.charge.anlegen')
+    expect(tcodeFuer({ page: 'charge', nummer: '1' })).toBe('MSC2')
+    expect(tcodeFuer({ page: 'charge', nummer: '1', nurAnzeigen: true })).toBe('MSC3')
+    expect(tcodeFuer({ page: 'chargen', nurAnzeigen: true })).toBe('MSC3')
+    expect(tcodeFuer({ page: 'charge-anlegen', eltern: '1' })).toBe('MSC1')
+    expect(tcodeFuer({ page: 'verwendung', nummer: '1' })).toBe('MB56')
+  })
+})

@@ -10,7 +10,9 @@
 //   #/benutzer[/<id>|/neu] → Benutzer (SU01), #/rollen[/<id>|/neu[/<vorlage>]] → Rollen (PFCG), #/passwort → eigenes Passwort (SU3),
 //   #/mandanten → Mandantenverwaltung (SCC4, nur Systemverwalter),
 //   #/einheiten → Mengeneinheiten (CUNI), #/werkstoffe[/<nr>] → Werkstoffe (MW02), #/werkstoff-anlegen[/<vorlage>] (MW01),
-//   #/artikel[/<nr>] → Artikel (MM02), #/artikel-anzeigen/<nr> (MM03), #/artikel-anlegen[/<vorlage>] (MM01).
+//   #/artikel[/<nr>] → Artikel (MM02), #/artikel-anzeigen/<nr> (MM03), #/artikel-anlegen[/<vorlage>] (MM01),
+//   #/chargen[/<nr>] → Chargen (MSC2), #/charge-anzeigen/<nr> (MSC3), #/charge-anlegen[/<eltern>] (MSC1),
+//   #/verwendung[/<nr>] → Verwendungsnachweis rückwärts und vorwärts (MB56).
 // /nEX meldet ab.
 // Direktaufruf per Link: #/t/KA03, #/t/KA02/12 oder ?t=KA03 bzw. ?t=KA02%2012 (wie im Transaktionscode-Feld).
 
@@ -40,6 +42,10 @@ export type Route =
   | { page: 'artikelliste' }
   | { page: 'artikel'; nummer: string; nurAnzeigen?: boolean }
   | { page: 'artikel-anlegen'; vorlage?: string }
+  | { page: 'chargen'; nurAnzeigen?: boolean }
+  | { page: 'charge'; nummer: string; nurAnzeigen?: boolean }
+  | { page: 'charge-anlegen'; eltern?: string }
+  | { page: 'verwendung'; nummer?: string }
   | { page: 'abmelden' }
 
 const FEST: Record<string, Route> = {
@@ -63,6 +69,10 @@ const FEST: Record<string, Route> = {
   '/werkstoff-anlegen': { page: 'werkstoff-anlegen' },
   '/artikel': { page: 'artikelliste' },
   '/artikel-anlegen': { page: 'artikel-anlegen' },
+  '/chargen': { page: 'chargen' },
+  '/charge-anzeigen': { page: 'chargen', nurAnzeigen: true },
+  '/charge-anlegen': { page: 'charge-anlegen' },
+  '/verwendung': { page: 'verwendung' },
 }
 
 /** Transaktionscodes → Route (Groß-/Kleinschreibung egal). CR02 mit Nummer: „/nCR02 3101“. */
@@ -86,6 +96,10 @@ export const TCODES: Readonly<Record<string, Route>> = {
   MM01: { page: 'artikel-anlegen' },
   MM02: { page: 'artikelliste' },
   MM03: { page: 'artikelliste' },
+  MSC1: { page: 'charge-anlegen' },
+  MSC2: { page: 'chargen' },
+  MSC3: { page: 'chargen', nurAnzeigen: true },
+  MB56: { page: 'verwendung' },
   EX: { page: 'abmelden' },
 }
 
@@ -120,6 +134,16 @@ export function parseHash(hash: string): Route {
       default: return { page: 'artikel-anlegen', vorlage: nr }
     }
   }
+  const ch = /^\/(chargen|charge-anzeigen|charge-anlegen|verwendung)\/([^/]+)$/i.exec(path)
+  if (ch?.[1] && ch[2]) {
+    const nr = decodeURIComponent(ch[2])
+    switch (ch[1].toLowerCase()) {
+      case 'chargen': return { page: 'charge', nummer: nr }
+      case 'charge-anzeigen': return { page: 'charge', nummer: nr, nurAnzeigen: true }
+      case 'charge-anlegen': return { page: 'charge-anlegen', eltern: nr }
+      default: return { page: 'verwendung', nummer: nr }
+    }
+  }
   return { page: 'launchpad' }
 }
 
@@ -150,6 +174,10 @@ export function hrefFor(route: Route): string {
     case 'artikelliste': return '#/artikel'
     case 'artikel': return `#/${route.nurAnzeigen ? 'artikel-anzeigen' : 'artikel'}/${encodeURIComponent(route.nummer)}`
     case 'artikel-anlegen': return route.vorlage ? `#/artikel-anlegen/${encodeURIComponent(route.vorlage)}` : '#/artikel-anlegen'
+    case 'chargen': return route.nurAnzeigen ? '#/charge-anzeigen' : '#/chargen'
+    case 'charge': return `#/${route.nurAnzeigen ? 'charge-anzeigen' : 'chargen'}/${encodeURIComponent(route.nummer)}`
+    case 'charge-anlegen': return route.eltern ? `#/charge-anlegen/${encodeURIComponent(route.eltern)}` : '#/charge-anlegen'
+    case 'verwendung': return route.nummer ? `#/verwendung/${encodeURIComponent(route.nummer)}` : '#/verwendung'
     case 'abmelden': return '#/'
   }
 }
@@ -177,6 +205,15 @@ export function routeForTcode(input: string): Route | null {
       case 'MM01': return { page: 'artikel-anlegen', vorlage: nr }
       case 'MM02': return { page: 'artikel', nummer: nr }
       default: return { page: 'artikel', nummer: nr, nurAnzeigen: true }
+    }
+  }
+  const ch = /^(MSC1|MSC2|MSC3|MB56)\s+(\S+)$/i.exec(ohnePraefix)
+  if (ch?.[1] && ch[2]) {
+    switch (ch[1].toUpperCase()) {
+      case 'MSC1': return { page: 'charge-anlegen', eltern: ch[2] }
+      case 'MSC2': return { page: 'charge', nummer: ch[2] }
+      case 'MSC3': return { page: 'charge', nummer: ch[2], nurAnzeigen: true }
+      default: return { page: 'verwendung', nummer: ch[2] }
     }
   }
   return TCODES[ohnePraefix.toUpperCase()] ?? null
@@ -227,6 +264,10 @@ export function berechtigungFuer(route: Route): string | null {
     case 'artikelliste':
     case 'artikel': return 'material.artikel.sehen'
     case 'artikel-anlegen': return 'material.artikel.anlegen'
+    case 'chargen':
+    case 'charge':
+    case 'verwendung': return 'material.charge.sehen'
+    case 'charge-anlegen': return 'material.charge.anlegen'
   }
 }
 
@@ -239,10 +280,13 @@ const TCODE_JE_SEITE: Partial<Record<Route['page'], string>> = {
   werkstoff: 'MW02',
   'werkstoff-anlegen': 'MW01',
   'artikel-anlegen': 'MM01',
+  'charge-anlegen': 'MSC1',
+  verwendung: 'MB56',
 }
 
 /** Transaktionscode der Seite für Meldungen („Keine Berechtigung für KA01“); null, wenn es keinen gibt. */
 export function tcodeFuer(route: Route): string | null {
   if (route.page === 'artikel') return route.nurAnzeigen ? 'MM03' : 'MM02'
+  if (route.page === 'charge' || route.page === 'chargen') return route.nurAnzeigen ? 'MSC3' : 'MSC2'
   return TCODE_JE_SEITE[route.page] ?? Object.entries(TCODES).find(([, r]) => r.page === route.page)?.[0] ?? null
 }

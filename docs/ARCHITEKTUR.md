@@ -19,8 +19,8 @@ der Berechtigungen beim Start). Daneben steht das eigenständige Betriebswerkzeu
 | Kern (technisch, persistenzfrei) | `src/Kernel/TwErp.Kernel` | – | `IModule`, `ModuleManifest`, `ModuleCatalog`; Mengen (`Einheiten`, `Menge`, `Umrechner`, `Preis`, `Artikelumrechnung`, `IZaehleinheiten`, `IEinheitenverwendung`); Sicherheit (`Berechtigung`, `Systemrollen`, `Kernberechtigungen`, `Berechtigungskatalog`, Endpunktschutz `.Berechtigung/.Anonym/.NurAngemeldet`, `Feldfilter`); Mandant (`Mandant`, `IMandantKontext`, `IMandantVerzeichnis`); Persistenzschnittstellen (`DatenbankOptionen`, `IModulDatenbank`, `IDemodaten`); `UmgebungOptionen` | – |
 | Kernpersistenz | `src/Kernel/TwErp.Kernel.Data` | `kern`: `mandant`, `installation` (Umgebungsmarke), `mengeneinheit`, `aenderung` | `ModulDbContext` (eigenes Schema, eigene Migrationshistorie, snake_case, Mandantenfilter für `IMandantEigen`, Änderungsprotokoll in derselben Transaktion), Attribute `[Protokolliert]`, `[ProtokollTeil]`, `[NichtProtokolliert]`, `[OhneWert]`, `[Feldberechtigung]`; `DemoMandant` (Mandant 900); `Installation` (Umgebungsmarke, Gesundheit); Schemapräfix für Tests; API `/api/system/mengeneinheiten` | Kern |
 | Benutzerverwaltung (im Kern) | `src/Kernel/TwErp.Kernel.Data/Benutzer` | `benutzer`: `benutzer`, `benutzer_mandant`, `rolle`, `rolle_berechtigung`, `benutzer_rolle`, `benutzer_login`, `benutzer_claim`, `benutzer_token`, `anmeldeereignis`, `einstellung`, `schluessel`, `aenderung` | Anmeldung (ASP.NET Core Identity, Cookie), Berechtigungsprüfung, Demobenutzer, Ersteinrichtung; API `/api/system` (Anmeldung, `benutzer`, `rollen`, `mandantenverwaltung`, `protokoll`, `anmeldeprotokoll`) | Kern |
-| Modul Material | `src/Modules/Material/TwErp.Material` | `material`: `werkstoff`, `artikel`, `artikel_index`, `artikel_einheit`, `aenderung` | API `/api/material`; implementiert `IEinheitenverwendung` (Kern), `IWerkstoffAuskunft`, `IArtikelAuskunft` | Kern, eigene Contracts |
-| Vertrag Material | `src/Modules/Material/TwErp.Material.Contracts` | – | `IWerkstoffAuskunft`, `IArtikelAuskunft`, `WerkstoffInfo`, `ArtikelInfo`, `Zerspanungsgruppe` (Kennungen der Schnittwerttabelle) | `TwErp.Kernel` |
+| Modul Material | `src/Modules/Material/TwErp.Material` | `material`: `werkstoff`, `artikel`, `artikel_index`, `artikel_einheit`, `charge`, `chargenbezug`, `zeugnis`, `zeugnis_charge`, `aenderung` | API `/api/material`; implementiert `IEinheitenverwendung` (Kern), `IWerkstoffAuskunft`, `IArtikelAuskunft`, `IChargenAuskunft`, `IRezyklatPruefung` | Kern, eigene Contracts |
+| Vertrag Material | `src/Modules/Material/TwErp.Material.Contracts` | – | `IWerkstoffAuskunft`, `IArtikelAuskunft`, `IChargenAuskunft`, `IRezyklatPruefung`, `WerkstoffInfo`, `ArtikelInfo`, `ChargeInfo`, `Chargenknoten`, `ZeugnisInfo`, `Abnehmer`/`Rezyklatvorgabe`, `Rezyklatbefund`, `Zerspanungsgruppe` (Kennungen der Schnittwerttabelle) | `TwErp.Kernel` |
 | Modul Fertigungsplanung | `src/Modules/Fertigungsplanung/TwErp.Fertigungsplanung` | `fertigungsplanung`: `arbeitsplatzgruppe`, `schichtmodell`, `arbeitsplatz`, `kalendertag`, `aenderung` | API `/api/fertigungsplanung` (Arbeitsplätze, Gruppen, Schichtmodelle, Kalender, Feiertage, Kapazität); implementiert `IArbeitsplatzAuskunft` | Kern, eigene Contracts |
 | Vertrag Fertigungsplanung | `src/Modules/Fertigungsplanung/TwErp.Fertigungsplanung.Contracts` | – | `IArbeitsplatzAuskunft`, `ArbeitsplatzInfo`, `Zeitvorgaben` | – (keine Referenz) |
 | Modul Kalkulation | `src/Modules/Kalkulation/TwErp.Kalkulation` | `kalkulation`: `kalkulation`, `arbeitsgang`, `schnittwert`, `bausteinvorlage`, `fremdleistung`, `aenderung` | API `/api/kalkulation` (Zuschlagskalkulation, gespeicherte Kalkulationen, Detailkalkulation, Schnittwerte); Elementtypen der Detailkalkulation als Plug-ins (`IBearbeitungselement`); kein eigener Vertrag | Kern, `TwErp.Fertigungsplanung.Contracts` (optional per `GetService`) |
@@ -36,7 +36,7 @@ Jedes Fachmodul und die Kernpersistenz implementieren `IDemodaten` (Demomandant 
 |---|---|---|---|
 | Kalkulation | `IArbeitsplatzAuskunft` | Fertigungsplanung | Stundensatz, Maschinendaten und Zeitvorgaben je Arbeitsplatznummer |
 | Kern (`/api/system/mengeneinheiten`) | `IEinheitenverwendung` | Material | eigene Zähleinheit in Verwendung → nicht löschbar |
-| – (noch kein Fachmodul) | `IWerkstoffAuskunft`, `IArtikelAuskunft` | Material | vorbereitet für Kalkulation (strukturierte Materialposition) und spätere Module |
+| – (noch kein Fachmodul) | `IWerkstoffAuskunft`, `IArtikelAuskunft`, `IChargenAuskunft`, `IRezyklatPruefung` | Material | vorbereitet für Kalkulation (strukturierte Materialposition), Kunde/Auftrag/Versand (Rezyklatsperre je Abnehmer), Lager und Qualität |
 | Host-Tests | `Zerspanungsgruppe.Alle` | Material | muss zur Schnittwerttabelle der Kalkulation passen |
 
 ### Transaktionscodes je Baustein
@@ -44,7 +44,7 @@ Jedes Fachmodul und die Kernpersistenz implementieren `IDemodaten` (Demomandant 
 | Baustein | T-Codes |
 |---|---|
 | Kern / System | `SU01` Benutzer, `SU3` eigenes Passwort, `PFCG` Rollen, `SCC4` Mandanten, `CUNI` Mengeneinheiten |
-| Material | `MW01`/`MW02` Werkstoff, `MM01`/`MM02`/`MM03` Artikel |
+| Material | `MW01`/`MW02` Werkstoff, `MM01`/`MM02`/`MM03` Artikel, `MSC1`/`MSC2`/`MSC3` Charge, `MB56` Verwendungsnachweis |
 | Fertigungsplanung | `CR01`/`CR02` Arbeitsplätze, `OP4A` Gruppen und Schichtmodelle, `SCAL` Betriebskalender, `CM01` Kapazitätsübersicht |
 | Kalkulation | `KA01` anlegen, `KA02` ändern, `KA03` anzeigen (beide über die Kalkulationsliste), `KA11` Schnittwerte |
 

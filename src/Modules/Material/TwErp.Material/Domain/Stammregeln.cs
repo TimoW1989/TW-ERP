@@ -106,7 +106,8 @@ public static class Werkstoffregeln
 public sealed record Artikelwerte(
     string? Nummer, string? Bezeichnung, Artikelart? Art, Halbzeugform? Form, Masse Masse, decimal? DichteGcm3, decimal? WerkstoffDichteGcm3,
     string? Basiseinheit, string? Lagereinheit, string? Einkaufseinheit, string? Verkaufseinheit, IReadOnlyList<Bruecke> Manuell,
-    string? Farbe = null, string? Sorte = null, bool Zeichnungsteil = false, string? Zeichnungsnummer = null, string? Zeichnungsindex = null);
+    string? Farbe = null, string? Sorte = null, bool Zeichnungsteil = false, string? Zeichnungsnummer = null, string? Zeichnungsindex = null,
+    Rezyklatart? Rezyklat = null);
 
 /// <summary>Umrechnung des Artikels: alle Brücken (manuelle zuerst), davon berechnet, und die Bezugsmassen mit Rechenweg.</summary>
 public sealed record Artikelumrechnungsergebnis(Artikelumrechnung Umrechnung, IReadOnlyList<Bruecke> Berechnet, IReadOnlyList<Bezugsmasse> Bezug, decimal DichteGcm3);
@@ -122,6 +123,10 @@ public static class Artikelregeln
     /// <summary>Chargenpflicht als Vorschlag: Kunststoff und Hilfsstoffe ja, Metall nein (Festlegung 3: nur wenn gefordert).</summary>
     public static bool ChargenpflichtStandard(Artikelart art, Werkstoffart? werkstoff) =>
         art == Artikelart.Hilfsstoff || werkstoff == Werkstoffart.Kunststoff;
+
+    /// <summary>Sorte mit Kennzeichen REIN (Neuware); alle anderen Sorten (Schwarz, Grün, Schwarz-Bunt, Confetti-Bunt …) sind Rezyklat.</summary>
+    public static bool IstRein(string? sorte) =>
+        sorte is not null && sorte.Split([' ', '-', '/', ',', '(', ')'], StringSplitOptions.RemoveEmptyEntries).Any(t => string.Equals(t, "REIN", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Formen, deren Gewicht aus Maßen und Dichte folgt (brauchen eine Dichte).</summary>
     public static bool BrauchtDichte(Halbzeugform form) => form is not (Halbzeugform.Profil or Halbzeugform.Granulat or Halbzeugform.Pulver or Halbzeugform.Teil);
@@ -144,6 +149,10 @@ public static class Artikelregeln
         if (w.Art is null)
         {
             fehler["art"] = "Die Artikelart fehlt.";
+        }
+        if (IstRein(w.Sorte) && w.Rezyklat is { } r && r != Rezyklatart.Neuware)
+        {
+            fehler["rezyklat"] = "Sorte REIN ist Neuware: Kennzeichen Neuware wählen oder die Sorte ändern (z. B. Schwarz, Grün, Confetti-Bunt).";
         }
         Werkstoffregeln.Dichte(fehler, "dichteGcm3", w.DichteGcm3, pflicht: false);
         if (w.Form is not { } form)

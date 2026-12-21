@@ -195,6 +195,7 @@ public class BerechtigungskatalogTests
             "fertigungsplanung.stammdaten.sehen", "fertigungsplanung.kalender.sehen",
             "material.werkstoff.sehen", "material.werkstoff.anlegen", "material.werkstoff.aendern", "material.werkstoff.loeschen",
             "material.artikel.sehen", "material.artikel.anlegen", "material.artikel.aendern", "material.artikel.loeschen",
+            "material.charge.sehen", "material.charge.anlegen", "material.zeugnis.sehen", "material.rezyklat.pruefen",
             "system.mengeneinheit.sehen", "system.mengeneinheit.aendern"] },
         { Systemrollen.Arbeitsvorbereitung, [
             "kalkulation.kalkulation.sehen", "kalkulation.schnittwerte.sehen", "kalkulation.schnittwerte.aendern", "kalkulation.vorlagen.sehen",
@@ -203,13 +204,16 @@ public class BerechtigungskatalogTests
             "fertigungsplanung.stammdaten.aendern", "fertigungsplanung.kalender.sehen", "fertigungsplanung.kalender.aendern",
             "material.werkstoff.sehen", "material.werkstoff.anlegen", "material.werkstoff.aendern", "material.werkstoff.loeschen",
             "material.artikel.sehen", "material.artikel.anlegen", "material.artikel.aendern", "material.artikel.loeschen", "material.index.freigeben",
+            "material.charge.sehen", "material.charge.anlegen", "material.charge.aendern", "material.charge.loeschen",
+            "material.zeugnis.sehen", "material.zeugnis.aendern", "material.rezyklat.pruefen",
             "system.mengeneinheit.sehen", "system.mengeneinheit.aendern"] },
-        { Systemrollen.Vertrieb, ["kalkulation.kalkulation.sehen", "material.werkstoff.sehen", "material.artikel.sehen", "system.mengeneinheit.sehen"] },
-        { Systemrollen.Werker, ["fertigungsplanung.arbeitsplatz.sehen", "fertigungsplanung.kalender.sehen", "material.werkstoff.sehen", "material.artikel.sehen"] },
+        { Systemrollen.Vertrieb, ["kalkulation.kalkulation.sehen", "material.werkstoff.sehen", "material.artikel.sehen", "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen", "system.mengeneinheit.sehen"] },
+        { Systemrollen.Werker, ["fertigungsplanung.arbeitsplatz.sehen", "fertigungsplanung.kalender.sehen", "material.werkstoff.sehen", "material.artikel.sehen",
+            "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen"] },
         { Systemrollen.NurLesen, [
             "kalkulation.kalkulation.sehen", "kalkulation.schnittwerte.sehen", "kalkulation.vorlagen.sehen",
             "fertigungsplanung.arbeitsplatz.sehen", "fertigungsplanung.stammdaten.sehen", "fertigungsplanung.kalender.sehen",
-            "material.werkstoff.sehen", "material.artikel.sehen", "system.mengeneinheit.sehen"] },
+            "material.werkstoff.sehen", "material.artikel.sehen", "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen", "system.mengeneinheit.sehen"] },
     };
 
     [Theory]

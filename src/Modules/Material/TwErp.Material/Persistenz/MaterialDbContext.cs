@@ -8,13 +8,19 @@ using TwErp.Material.Domain;
 
 namespace TwErp.Material.Persistenz;
 
-/// <summary>Werkstoffe und Artikel mit Umrechnung im Schema <c>material</c>, je Mandant gefiltert.</summary>
+/// <summary>Werkstoffe, Artikel mit Umrechnung, Chargen mit Bezügen und Zeugnisse im Schema <c>material</c>, je Mandant gefiltert.</summary>
 internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> options, DatenbankOptionen datenbank, IMandantKontext mandant)
     : ModulDbContext(options, datenbank, mandant, MaterialModule.Kennung)
 {
     public DbSet<WerkstoffEintrag> Werkstoffe => Set<WerkstoffEintrag>();
 
     public DbSet<ArtikelEintrag> Artikel => Set<ArtikelEintrag>();
+
+    public DbSet<ChargeEintrag> Chargen => Set<ChargeEintrag>();
+
+    public DbSet<ChargenbezugEintrag> Chargenbezuege => Set<ChargenbezugEintrag>();
+
+    public DbSet<ZeugnisEintrag> Zeugnisse => Set<ZeugnisEintrag>();
 
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {
@@ -89,6 +95,78 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
             e.Property(x => x.Zaehler).HasPrecision(18, 9);
             e.Property(x => x.Nenner).HasPrecision(18, 9);
             e.Property(x => x.Herkunft).HasMaxLength(10).IsRequired();
+        });
+
+        modelBuilder.Entity<ChargeEintrag>(c =>
+        {
+            c.ToTable("charge");
+            c.HasKey(x => x.Id);
+            c.HasIndex(x => new { x.MandantNummer, x.Nummer }).IsUnique();
+            c.HasIndex(x => x.ArtikelId);
+            c.Property(x => x.Nummer).HasMaxLength(Chargenregeln.NummerMaxLaenge).IsRequired();
+            c.Property(x => x.ArtikelNummer).HasMaxLength(Artikelregeln.NummerMaxLaenge).IsRequired();
+            c.Property(x => x.ArtikelIndex).HasMaxLength(Indexregeln.IndexMaxLaenge);
+            c.Property(x => x.Stufe).HasMaxLength(20).IsRequired();
+            c.Property(x => x.Menge).HasPrecision(18, 6);
+            c.Property(x => x.Einheit).HasMaxLength(Mengeneinheiten.KennungMaxLaenge).IsRequired();
+            c.Property(x => x.LaengeMm).HasPrecision(12, 3);
+            c.Property(x => x.BreiteMm).HasPrecision(12, 3);
+            c.Property(x => x.DickeMm).HasPrecision(12, 3);
+            c.Property(x => x.MasseKg).HasPrecision(18, 6);
+            c.Property(x => x.MasseHerkunft).HasMaxLength(12).IsRequired();
+            c.Property(x => x.MasseRechenweg).HasMaxLength(Chargenregeln.RechenwegMaxLaenge).IsRequired();
+            // Ungerundet gespeichert (F8): 10 Nachkommastellen reichen für jede Mischung mit Massen ab 1 g.
+            c.Property(x => x.RezyklatAnteilProzent).HasPrecision(18, 10);
+            c.Property(x => x.RezyklatEingabe).HasPrecision(18, 10);
+            c.Property(x => x.Lieferant).HasMaxLength(Chargenregeln.TextMaxLaenge);
+            c.Property(x => x.LieferantenCharge).HasMaxLength(Chargenregeln.KurzMaxLaenge);
+            c.Property(x => x.Schmelze).HasMaxLength(Chargenregeln.KurzMaxLaenge);
+            c.Property(x => x.Status).HasMaxLength(12).IsRequired();
+            c.Property(x => x.Sperrgrund).HasMaxLength(Chargenregeln.TextMaxLaenge);
+            c.Property(x => x.Herkunftsbeleg).HasMaxLength(Chargenregeln.TextMaxLaenge);
+            c.Property(x => x.Version).IsConcurrencyToken();
+            // Artikel mit Chargen lassen sich nicht löschen (409, sperren statt löschen).
+            c.HasOne<ArtikelEintrag>().WithMany().HasForeignKey(x => x.ArtikelId).OnDelete(DeleteBehavior.Restrict);
+            c.HasMany(x => x.Eltern).WithOne().HasForeignKey(b => b.KindId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ChargenbezugEintrag>(b =>
+        {
+            b.ToTable("chargenbezug");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.KindId, x.ElternId, x.Art }).IsUnique();
+            b.HasIndex(x => x.ElternId);
+            b.Property(x => x.ElternNummer).HasMaxLength(Chargenregeln.NummerMaxLaenge).IsRequired();
+            b.Property(x => x.Art).HasMaxLength(12).IsRequired();
+            b.Property(x => x.Menge).HasPrecision(18, 6);
+            b.Property(x => x.Einheit).HasMaxLength(Mengeneinheiten.KennungMaxLaenge).IsRequired();
+            b.Property(x => x.MasseKg).HasPrecision(18, 6);
+            // Eltern mit Kindern lassen sich nicht löschen (409); das Kind nimmt seine Bezüge mit (Cascade oben).
+            b.HasOne<ChargeEintrag>().WithMany().HasForeignKey(x => x.ElternId).OnDelete(DeleteBehavior.Restrict);
+            b.ToTable(t => t.HasCheckConstraint("ck_chargenbezug_kein_selbstbezug", "eltern_id <> kind_id"));
+        });
+
+        modelBuilder.Entity<ZeugnisEintrag>(z =>
+        {
+            z.ToTable("zeugnis");
+            z.HasKey(x => x.Id);
+            z.HasIndex(x => new { x.MandantNummer, x.Aussteller, x.Nummer }).IsUnique();
+            z.Property(x => x.Art).HasMaxLength(14).IsRequired();
+            z.Property(x => x.Nummer).HasMaxLength(Chargenregeln.KurzMaxLaenge).IsRequired();
+            z.Property(x => x.Aussteller).HasMaxLength(Chargenregeln.TextMaxLaenge).IsRequired();
+            z.Property(x => x.Dokument).HasMaxLength(Chargenregeln.DokumentMaxLaenge);
+            z.Property(x => x.Version).IsConcurrencyToken();
+            z.HasMany(x => x.Chargen).WithOne().HasForeignKey(x => x.ZeugnisId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ZeugnisChargeEintrag>(zc =>
+        {
+            zc.ToTable("zeugnis_charge");
+            zc.HasKey(x => x.Id);
+            zc.HasIndex(x => new { x.ZeugnisId, x.ChargeId }).IsUnique();
+            zc.HasIndex(x => x.ChargeId);
+            zc.Property(x => x.ChargeNummer).HasMaxLength(Chargenregeln.NummerMaxLaenge).IsRequired();
+            zc.HasOne<ChargeEintrag>().WithMany().HasForeignKey(x => x.ChargeId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

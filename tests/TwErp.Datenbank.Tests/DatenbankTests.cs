@@ -64,7 +64,7 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
             Assert.Empty(await datenbank.AusstehendeMigrationenAsync());
         }
         Assert.Equal(4, await db.ZaehleAsync("select count(*) from \"{p}kern\".__ef_migrations_history"));
-        Assert.Equal(1, await db.ZaehleAsync("select count(*) from \"{p}material\".__ef_migrations_history"));
+        Assert.Equal(2, await db.ZaehleAsync("select count(*) from \"{p}material\".__ef_migrations_history"));
         Assert.Equal(2, await db.ZaehleAsync("select count(*) from \"{p}benutzer\".__ef_migrations_history"));
         Assert.Equal(5, await db.ZaehleAsync("select count(*) from \"{p}kalkulation\".__ef_migrations_history"));
         Assert.Equal(4, await db.ZaehleAsync("select count(*) from \"{p}fertigungsplanung\".__ef_migrations_history"));

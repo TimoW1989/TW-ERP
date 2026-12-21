@@ -145,6 +145,11 @@ internal static class ArtikelEndpunkte
         {
             return Antworten.Konflikt(Was, a.Version);
         }
+        var chargen = await db.Chargen.AsNoTracking().Where(c => c.ArtikelId == id).OrderBy(c => c.Nummer).Select(c => c.Nummer).ToListAsync(ct);
+        if (chargen.Count > 0)
+        {
+            return Antworten.InVerwendung(Was, $"Artikel {a.Nummer} hat Chargen ({string.Join(", ", chargen.Take(5))}{(chargen.Count > 5 ? " …" : "")}); sperren statt löschen.");
+        }
         db.Artikel.Remove(a);
         return await Antworten.SichernAsync(db, Was, "nummer", "", ct) ?? Results.NoContent();
     }
@@ -186,7 +191,7 @@ internal static class ArtikelEndpunkte
         var manuell = (e.Einheiten ?? []).Select(b => new Bruecke(b.Einheit ?? "", b.Zaehler, b.Nenner)).ToList();
         var (fehler, ergebnis) = Artikelregeln.Pruefe(
             new Artikelwerte(e.Nummer, e.Bezeichnung, e.Art, e.Form, e.Form is { } f ? Halbzeuggeometrie.Normieren(f, Masse(e)) : Masse(e), e.DichteGcm3, werkstoff?.DichteGcm3,
-                e.Basiseinheit, e.Lagereinheit, e.Einkaufseinheit, e.Verkaufseinheit, manuell, e.Farbe, e.Sorte, e.Zeichnungsteil, e.Zeichnungsnummer, e.Zeichnungsindex),
+                e.Basiseinheit, e.Lagereinheit, e.Einkaufseinheit, e.Verkaufseinheit, manuell, e.Farbe, e.Sorte, e.Zeichnungsteil, e.Zeichnungsnummer, e.Zeichnungsindex, e.Rezyklat ?? Rezyklatart.Neuware),
             eigene.Contains);
         if (werkstoffFehler is not null)
         {
@@ -204,6 +209,19 @@ internal static class ArtikelEndpunkte
         if (e.Zeichnungsteil && vorhanden?.Zeichnungsindex is null && string.IsNullOrWhiteSpace(e.Zeichnungsindex))
         {
             fehler.TryAdd("zeichnungsindex", "Zeichnungsteile brauchen einen Index (z. B. A).");
+        }
+        // Mit Chargen sind Basiseinheit und Rezyklat-Kennzeichen fest, soweit gespeicherte Chargen sonst nicht mehr passten.
+        if (vorhanden is not null && await db.Chargen.AnyAsync(c => c.ArtikelId == vorhanden.Id, ct))
+        {
+            if (ergebnis is not null && ergebnis.Umrechnung.Basiseinheit != vorhanden.Basiseinheit)
+            {
+                fehler["basiseinheit"] = $"Der Artikel hat schon Chargen; die Basiseinheit {Einheiten.Anzeige(vorhanden.Basiseinheit)} lässt sich nicht mehr ändern.";
+            }
+            if ((e.Rezyklat ?? Rezyklatart.Neuware) == Rezyklatart.Neuware && vorhanden.Rezyklat != nameof(Rezyklatart.Neuware)
+                && await db.Chargen.Where(c => c.ArtikelId == vorhanden.Id && c.RezyklatAnteilProzent > 0m).Select(c => c.Nummer).FirstOrDefaultAsync(ct) is { } mitRezyklat)
+            {
+                fehler.TryAdd("rezyklat", $"Charge {mitRezyklat} enthält Rezyklat; der Artikel kann nicht Neuware werden.");
+            }
         }
         return (fehler, ergebnis, werkstoff);
     }

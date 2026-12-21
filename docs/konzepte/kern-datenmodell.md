@@ -449,6 +449,12 @@ Abnahme:
 - Arbeitsplatz 40 kW, Lastfaktor 60 %, Strom 0,28 €/kWh ⇒ Energiesatz 6,72 €/h; neuer Preis ab Stichtag ändert den
   Satz neuer Arbeitsgänge, gesicherte Kalkulationen bleiben; Platz ohne Träger ⇒ Satz wie vor der Migration.
 
+Stand B1 (21.12.2026, umgesetzt) – Abweichungen: Status nur frei/gesperrt (gesperrt mit Grund, vererbt sich nicht);
+neue Chargen nur für chargenpflichtige Artikel; der Abnehmer ist ein record-Parameter (`Abnehmer`,
+`Rezyklatvorgabe`), das Kundenmodul füllt ihn später; „kein Rezyklat“ sperrt zusätzlich Artikel mit Kennzeichen
+Rezyklat/Mahlgut in der Kette, auch bei 0 %; Recht `material.rezyklat.pruefen` statt `.freigeben` (die Ausnahme kommt mit
+dem ersten Beleg); Sorte „REIN“ muss Neuware sein; MB56 ohne eigene Kachel (Launchpad 1707 × 960).
+
 Tests:
 
 - **Genealogie (Property, zufällige azyklische Graphen):** Vorfahren und Nachfahren sind zueinander invers

@@ -182,7 +182,7 @@ public sealed partial class SicherheitHostTests(OhneDatenbankFactory factory) : 
 
         using var ich = await client.GetAsync(new Uri("/api/system/ich", UriKind.Relative));
         using var dokument = JsonDocument.Parse(await ich.Content.ReadAsStringAsync());
-        Assert.Equal(["fertigungsplanung.arbeitsplatz.sehen", "fertigungsplanung.kalender.sehen", "material.artikel.sehen", "material.werkstoff.sehen"],
+        Assert.Equal(["fertigungsplanung.arbeitsplatz.sehen", "fertigungsplanung.kalender.sehen", "material.artikel.sehen", "material.charge.sehen", "material.rezyklat.pruefen", "material.werkstoff.sehen", "material.zeugnis.sehen"],
             dokument.RootElement.GetProperty("berechtigungen").EnumerateArray().Select(b => b.GetString()));
 
         foreach (var (pfad, status) in new[]

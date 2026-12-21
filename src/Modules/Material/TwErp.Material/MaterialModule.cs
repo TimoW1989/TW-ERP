@@ -17,14 +17,15 @@ namespace TwErp.Material;
 
 /// <summary>
 /// Material: Werkstoffe, Halbzeugformen und Artikel als Träger von Einheit, Werkstoff, Form und Rezyklat-Merkmal
-/// (Konzept Kern-Datenmodell, Paket A). Chargen folgen in Paket B. Kennt kein anderes Fachmodul.
+/// (Konzept Kern-Datenmodell, Paket A) sowie Chargen mit Genealogie, Rezyklatanteil und Zeugnissen (Paket B1).
+/// Kennt kein anderes Fachmodul.
 /// </summary>
 public sealed class MaterialModule : IModule
 {
     /// <summary>Modulkennung, zugleich Routenpräfix und Datenbankschema.</summary>
     public const string Kennung = "material";
 
-    public ModuleManifest Manifest { get; } = new(Kennung, "Material", "0.1.0", [], MaterialBerechtigungen.Alle, MaterialBerechtigungen.Rollen);
+    public ModuleManifest Manifest { get; } = new(Kennung, "Material", "0.2.0", [], MaterialBerechtigungen.Alle, MaterialBerechtigungen.Rollen);
 
     public void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -33,6 +34,8 @@ public sealed class MaterialModule : IModule
         services.AddScoped<IWerkstoffAuskunft, WerkstoffAuskunft>();
         services.AddScoped<IArtikelAuskunft, ArtikelAuskunft>();
         services.AddScoped<IEinheitenverwendung, ArtikelEinheitenverwendung>();
+        services.AddScoped<IChargenAuskunft, ChargenAuskunft>();
+        services.AddScoped<IRezyklatPruefung, RezyklatPruefung>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -53,14 +56,27 @@ public sealed class MaterialModule : IModule
             Einheiten = new { Mengeneinheiten.Feste, Eigene = await zaehleinheiten.AlleAsync(ct) },
         })).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
         api.MapPost("/umrechnen", Proberechner.Rechnen).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
+        api.MapGet("/chargen/stamm", () => Results.Ok(new
+        {
+            Stufen = Enum.GetValues<Chargenstufe>().Select(s => new { Wert = s.ToString(), Text = Chargentexte.Stufe(s), Herkunft = Chargentexte.Herkunft(s).ToString() }),
+            Status = Enum.GetNames<Chargenstatus>(),
+            Bezugsarten = Enum.GetNames<Bezugsart>(),
+            Zeugnisarten = Enum.GetValues<Zeugnisart>().Select(z => new { Wert = z.ToString(), Text = Chargentexte.Zeugnis(z) }),
+        })).Berechtigung(MaterialBerechtigungen.ChargeSehen);
 
         var gespeichert = api.MapGroup("").ErfordertDatenbankUndMandant();
         gespeichert.MapWerkstoffe();
         gespeichert.MapArtikel();
+        gespeichert.MapChargen();
+        gespeichert.MapZeugnisse();
+        gespeichert.MapRezyklat();
     }
 }
 
-/// <summary>Berechtigungen des Moduls Material (Konzept Kern-Datenmodell 7). Chargen, Zeugnisse und Rezyklat-Freigabe kommen mit Paket B.</summary>
+/// <summary>
+/// Berechtigungen des Moduls Material (Konzept Kern-Datenmodell 7). Die Ausnahme von der Rezyklatsperre
+/// (<c>material.rezyklat.freigeben</c>) kommt mit dem ersten Beleg, der sie braucht (jeder Schlüssel braucht einen Endpunkt).
+/// </summary>
 public static class MaterialBerechtigungen
 {
     public const string WerkstoffSehen = "material.werkstoff.sehen";
@@ -75,8 +91,21 @@ public static class MaterialBerechtigungen
     /// <summary>Zeichnungsindex freigeben, als aktuell setzen und sperren (neue Indizes „in Arbeit“: <see cref="ArtikelAendern"/>).</summary>
     public const string IndexFreigeben = "material.index.freigeben";
 
+    public const string ChargeSehen = "material.charge.sehen";
+    public const string ChargeAnlegen = "material.charge.anlegen";
+    public const string ChargeAendern = "material.charge.aendern";
+    public const string ChargeLoeschen = "material.charge.loeschen";
+    public const string ZeugnisSehen = "material.zeugnis.sehen";
+
+    /// <summary>Zeugnisse anlegen, ändern, Chargen zuordnen und löschen.</summary>
+    public const string ZeugnisAendern = "material.zeugnis.aendern";
+
+    /// <summary>Rezyklatsperre prüfen (Charge oder Artikel gegen das Sperrkennzeichen eines Abnehmers).</summary>
+    public const string RezyklatPruefen = "material.rezyklat.pruefen";
+
     private const string Werkstoffe = "Werkstoffe";
     private const string Artikel = "Artikel";
+    private const string Chargen = "Chargen";
 
     public static IReadOnlyList<Berechtigung> Alle { get; } =
     [
@@ -89,15 +118,22 @@ public static class MaterialBerechtigungen
         new(ArtikelAendern, "Artikel ändern und sperren", Artikel, Voraussetzt: [ArtikelSehen, WerkstoffSehen]),
         new(ArtikelLoeschen, "Artikel löschen", Artikel, Voraussetzt: [ArtikelSehen]),
         new(IndexFreigeben, "Zeichnungsindex freigeben, aktuell setzen, sperren", Artikel, Voraussetzt: [ArtikelSehen]),
+        new(ChargeSehen, "Chargen, Rezyklatanteil und Verwendungsnachweis anzeigen", Chargen, Voraussetzt: [ArtikelSehen], AmTerminal: true),
+        new(ChargeAnlegen, "Chargen anlegen", Chargen, Voraussetzt: [ChargeSehen]),
+        new(ChargeAendern, "Chargen ändern, sperren und freigeben", Chargen, Voraussetzt: [ChargeSehen]),
+        new(ChargeLoeschen, "Chargen löschen (nur ohne Kind-Chargen)", Chargen, Voraussetzt: [ChargeSehen]),
+        new(ZeugnisSehen, "Zeugnisse anzeigen", Chargen, Voraussetzt: [ChargeSehen], AmTerminal: true),
+        new(ZeugnisAendern, "Zeugnisse anlegen, zuordnen, ändern, löschen", Chargen, Voraussetzt: [ZeugnisSehen]),
+        new(RezyklatPruefen, "Rezyklatsperre prüfen", Chargen, Voraussetzt: [ChargeSehen], AmTerminal: true),
     ];
 
     private static readonly IReadOnlyList<string> Pflegen = [WerkstoffSehen, WerkstoffAnlegen, WerkstoffAendern, WerkstoffLoeschen, ArtikelSehen, ArtikelAnlegen, ArtikelAendern, ArtikelLoeschen];
-    private static readonly IReadOnlyList<string> Lesen = [WerkstoffSehen, ArtikelSehen];
+    private static readonly IReadOnlyList<string> Lesen = [WerkstoffSehen, ArtikelSehen, ChargeSehen, ZeugnisSehen, RezyklatPruefen];
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
     {
-        [Systemrollen.Kalkulator] = Pflegen,
-        [Systemrollen.Arbeitsvorbereitung] = [.. Pflegen, IndexFreigeben],
+        [Systemrollen.Kalkulator] = [.. Pflegen, ChargeSehen, ChargeAnlegen, ZeugnisSehen, RezyklatPruefen],
+        [Systemrollen.Arbeitsvorbereitung] = [.. Pflegen, IndexFreigeben, ChargeSehen, ChargeAnlegen, ChargeAendern, ChargeLoeschen, ZeugnisSehen, ZeugnisAendern, RezyklatPruefen],
         [Systemrollen.Vertrieb] = Lesen,
         [Systemrollen.Werker] = Lesen,
         [Systemrollen.NurLesen] = Lesen,

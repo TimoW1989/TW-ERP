@@ -168,3 +168,155 @@ internal sealed class ArtikelEinheitEintrag
     /// <summary><see cref="Domain.Einheitherkunft"/> als Text: Berechnet (beim Sichern neu) oder Manuell.</summary>
     public string Herkunft { get; set; } = "";
 }
+
+/// <summary>
+/// Tabelle <c>material.charge</c>: Knoten der Genealogie (Konzept 4.1). Ursprungsmenge bei Entstehung, keine
+/// Bestandsführung; Masse und Rezyklatanteil werden beim Sichern gerechnet und gespeichert.
+/// </summary>
+[Protokolliert("Charge", Schluessel = nameof(Nummer))]
+internal sealed class ChargeEintrag : IMandantEigen, IVersioniert
+{
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    /// <summary>Eindeutig je Mandant, Vorschlag <c>JJ-NNNNNN</c>, nach dem Anlegen fest.</summary>
+    public string Nummer { get; set; } = "";
+
+    [NichtProtokolliert]
+    public Guid ArtikelId { get; set; }
+
+    /// <summary>Artikelnummer zum Lesen und im Protokoll (Artikelnummern sind unveränderlich).</summary>
+    public string ArtikelNummer { get; set; } = "";
+
+    /// <summary>Zeichnungsindex bei Zeichnungsteilen (Artikel + Index, F5).</summary>
+    public string? ArtikelIndex { get; set; }
+
+    /// <summary><see cref="Domain.Chargenstufe"/> als Text.</summary>
+    public string Stufe { get; set; } = "";
+
+    public decimal Menge { get; set; }
+
+    public string Einheit { get; set; } = "";
+
+    public decimal? LaengeMm { get; set; }
+
+    public decimal? BreiteMm { get; set; }
+
+    public decimal? DickeMm { get; set; }
+
+    /// <summary>Masse bei Entstehung, Grundlage der Anteilsrechnung.</summary>
+    public decimal MasseKg { get; set; }
+
+    /// <summary>Berechnet (Maß × Dichte), Umrechnung (des Artikels) oder Eingegeben (gewogen).</summary>
+    public string MasseHerkunft { get; set; } = "";
+
+    /// <summary>Rechenweg der Masse beim Sichern (Stand von damals, auch wenn sich die Dichte später ändert).</summary>
+    [NichtProtokolliert]
+    public string MasseRechenweg { get; set; } = "";
+
+    /// <summary>Gerechnet aus den Eltern-Bezügen (bzw. Mahlgut 100 %, Eingabe beim Zugang), ungerundet.</summary>
+    public decimal RezyklatAnteilProzent { get; set; }
+
+    /// <summary>Eingabe beim Zugang ohne Eltern-Charge; sonst null.</summary>
+    public decimal? RezyklatEingabe { get; set; }
+
+    public DateOnly EntstandenAm { get; set; }
+
+    public DateOnly? HaltbarBis { get; set; }
+
+    public string? Lieferant { get; set; }
+
+    public string? LieferantenCharge { get; set; }
+
+    public string? Schmelze { get; set; }
+
+    /// <summary><see cref="Domain.Chargenstatus"/> als Text.</summary>
+    public string Status { get; set; } = "";
+
+    public string? Sperrgrund { get; set; }
+
+    /// <summary>Freitext „Art Nummer“ (später Fertigungsauftrag, Wareneingang).</summary>
+    public string? Herkunftsbeleg { get; set; }
+
+    public DateTimeOffset ErstelltAm { get; set; }
+
+    public DateTimeOffset GeaendertAm { get; set; }
+
+    public int Version { get; set; }
+
+    /// <summary>Bezüge zu den Eltern-Chargen (Kanten mit diesem Kind).</summary>
+    public ICollection<ChargenbezugEintrag> Eltern { get; } = [];
+}
+
+/// <summary>Tabelle <c>material.chargenbezug</c>: Kante Eltern → Kind mit der verwendeten Teilmenge der Eltern-Charge.</summary>
+[ProtokollTeil("Eltern", Bezeichner = nameof(ElternNummer))]
+internal sealed class ChargenbezugEintrag : IMandantEigen
+{
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    public Guid KindId { get; set; }
+
+    [NichtProtokolliert]
+    public Guid ElternId { get; set; }
+
+    /// <summary>Chargennummer der Eltern (unveränderlich) zum Lesen und im Protokoll.</summary>
+    public string ElternNummer { get; set; } = "";
+
+    /// <summary><see cref="Domain.Bezugsart"/> als Text.</summary>
+    public string Art { get; set; } = "";
+
+    /// <summary>Verwendete Teilmenge in <see cref="Einheit"/>.</summary>
+    public decimal Menge { get; set; }
+
+    public string Einheit { get; set; } = "";
+
+    /// <summary>Dieselbe Teilmenge in kg (Anteilsrechnung).</summary>
+    public decimal MasseKg { get; set; }
+}
+
+/// <summary>Tabelle <c>material.zeugnis</c>: Prüfbescheinigung (EN 10204) oder Konformitätserklärung; Datei später über das DMS.</summary>
+[Protokolliert("Zeugnis", Schluessel = nameof(Nummer))]
+internal sealed class ZeugnisEintrag : IMandantEigen, IVersioniert
+{
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    /// <summary><see cref="Domain.Zeugnisart"/> als Text.</summary>
+    public string Art { get; set; } = "";
+
+    /// <summary>Nummer des Ausstellers; eindeutig je Mandant und Aussteller.</summary>
+    public string Nummer { get; set; } = "";
+
+    public string Aussteller { get; set; } = "";
+
+    public DateOnly? Datum { get; set; }
+
+    /// <summary>Platzhalter: Dateiname bzw. Ablageschlüssel, bis das DMS die Datei verwaltet.</summary>
+    public string? Dokument { get; set; }
+
+    public DateTimeOffset ErstelltAm { get; set; }
+
+    public DateTimeOffset GeaendertAm { get; set; }
+
+    public int Version { get; set; }
+
+    public ICollection<ZeugnisChargeEintrag> Chargen { get; } = [];
+}
+
+/// <summary>Tabelle <c>material.zeugnis_charge</c>: Zuordnung Zeugnis ↔ Charge (n:m).</summary>
+[ProtokollTeil("Charge", Bezeichner = nameof(ChargeNummer))]
+internal sealed class ZeugnisChargeEintrag
+{
+    public Guid Id { get; set; }
+
+    public Guid ZeugnisId { get; set; }
+
+    [NichtProtokolliert]
+    public Guid ChargeId { get; set; }
+
+    public string ChargeNummer { get; set; } = "";
+}

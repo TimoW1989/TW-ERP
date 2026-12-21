@@ -40,6 +40,8 @@ const GRUPPEN: Gruppe[] = [
     kacheln: [
       { title: 'Artikel anlegen', sub: 'Halbzeug, Rohstoff oder Hilfsstoff mit Umrechnung', tcode: 'MM01', route: { page: 'artikel-anlegen' } },
       { title: 'Artikel', sub: 'Suchen, ändern, Umrechnung prüfen', tcode: 'MM03', route: { page: 'artikelliste' } },
+      // Verwendungsnachweis (MB56) über die Chargenliste und den T-Code: eine Kachel mehr passt nicht ohne Scrollen auf 1707 × 960.
+      { title: 'Chargen', sub: 'Rezyklatanteil, Zeugnisse, Verwendungsnachweis', tcode: 'MSC3', route: { page: 'chargen', nurAnzeigen: true } },
       { title: 'Werkstoffe', sub: 'Dichte und Zerspanungsgruppe', tcode: 'MW02', route: { page: 'werkstoffe' } },
       { title: 'Mengeneinheiten', sub: 'Feste Einheiten und eigene Zähleinheiten', tcode: 'CUNI', route: { page: 'einheiten' } },
     ],

@@ -94,8 +94,20 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    (Kunden bestellen auch ältere), genau einer aktuell (`artikel.zeichnungsindex`); Recht `material.index.freigeben` (AV).
    Stand 21.12.2026 (Paket A, Oberfläche): CUNI, MW01/MW02, MM01–MM03 mit Live-Umrechnung, Rechenweg, Proberechner und
    Indizes; Kacheln „Material“; E2E, a11y hell/dunkel, Visual, Screenshots.
-   Offen: Bezug Kalkulation/Auftrag/Bestand je Artikel + Index (Vertrag `ArtikelInfo` liefert aktuellen und freigegebene
-   Indizes), Zeichnungsdateien je Index (DMS), Paket B.
+   Stand 21.12.2026 (Paket B1): Tabellen `material.charge`, `.chargenbezug`, `.zeugnis`, `.zeugnis_charge`; Charge mit
+   Artikel + Index, Menge (Kernel-Mengen), Stufe → Herkunft Zugang/Produktion/Mahlgut, Status frei/gesperrt (mit Grund),
+   Masse aus Maß × Dichte bzw. Umrechnung (Rechenweg gespeichert, nicht gewogen), Rezyklatanteil massengewichtet mit
+   Rechenweg (Mahlgut 100 %, Sorte REIN = Neuware, Neuware nimmt kein Rezyklat an), Genealogie per rekursiver Abfrage
+   (Tiefe 50, Ring 400, Eltern mit Kindern 409), Zeugnisse 2.1–3.2 mit Ablage-Platzhalter und Vererbung an Nachfahren,
+   Verträge `IChargenAuskunft`, `IRezyklatPruefung` (Abnehmer als Parameter, Sperrkennzeichen „kein Rezyklat“),
+   Rechte `material.charge.*`, `.zeugnis.sehen|aendern`, `.rezyklat.pruefen`; MSC1–MSC3, MB56, Kachel „Chargen“;
+   Demokette 900 (Granulat + Mahlgut → Pressung 20 % → Platten → Zuschnitte/Reststück → Mahlgut → Pressung 30 %;
+   reine Kette 0 %; Rundstahl C45 mit 3.1 → Fertigungslos). Tests: Property (Mischung, Genealogie), Referenz, DB, Host,
+   E2E inkl. axe hell/dunkel.
+   Offen: Rezyklatsperre am Kunden (Kundenmodul: `Abnehmer` aus dem Kundenstamm füllen, Prüfung in Angebot/Auftrag/
+   Versand), Ausnahme `material.rezyklat.freigeben` mit dem ersten Beleg, Zeugnisdatei über DMS, Bestand/Lagerplatz je
+   Charge (Lager), Chargenzuordnung aus Fertigungsauftrag und Wareneingang, Paket B2 (Betriebsmittel, Energie).
+   Bezug Kalkulation/Auftrag/Bestand je Artikel + Index, Zeichnungsdateien je Index (DMS).
 3. **Rechenkern berichtigen:** intern ungerundet rechnen, erst im Ergebnis runden; Preiseinheit
    (je 1/100/1000 Stk) für Kleinteile; getrennte Sätze Maschine/Lohn und Rüsten/Laufen;
    Einmalkosten (Programmierung, Vorrichtung, Werkzeug) wahlweise separat ausweisen statt
@@ -172,6 +184,17 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   Stammsatz = Maschine + Lohn; „bestehender“ AG = gleiche AG-Nummer und gleicher Arbeitsplatz in der bisherigen
   Fassung. Gesperrte Plätze bleiben in bestehenden Kalkulationen gültig; Kopie („Als Vorlage“) prüft wie neu.
 - Kalkulationsnummer: fortlaufend je Mandant ab 1; KA01 startet leer mit Standardzuschlägen 8/10/9/6/12/2 %.
+- Chargen (Paket B1, 21.12.): Herkunft folgt aus der Stufe (Zukauf = Zugang, Mahlgut = Mahlgut, sonst Produktion);
+  Status nur frei/gesperrt, gesperrt braucht einen Grund, die Sperre vererbt sich nicht (Nachfahren zeigen „gesperrte
+  Vorfahren“). Neue Chargen nur für Artikel mit Schalter „Chargenpflichtig“; Chargennummer leer = Vorschlag JJ-NNNNNN.
+  Masse von Hand nur, wenn Maß, Dichte und Umrechnung fehlen. Rezyklat-Kennzeichen bleibt am Artikel (derselbe
+  Werkstoff gibt es als Neuware und als Rezyklat); Sorte mit „REIN“ muss Neuware sein. Zukauf eines Rezyklat-Artikels
+  ohne Lieferantenangabe zählt 100 % (vorsichtig). „Kein Rezyklat“ sperrt auch eine Rezyklat-Sorte mit 0 % (Kennzeichen
+  genügt). Mit Chargen sind Basiseinheit und Kennzeichen Neuware (bei Chargen mit Anteil) fest; Artikel mit Chargen
+  nicht löschbar. Zeugnisse der Vorfahren erscheinen an jeder Charge (Recht `material.charge.sehen`). Der Abnehmer ist
+  ein Parameter-record statt einer Schnittstelle (jede Schnittstelle in Contracts braucht eine Implementierung im
+  Modul); `material.rezyklat.freigeben` kommt erst mit einem Endpunkt, der es braucht. Kachel nur „Chargen“ (MSC3);
+  MB56 über Liste, Charge und T-Code, weil eine siebte Material-Kachel das Launchpad auf 1707 × 960 scrollen ließe.
 
 ## Erledigt
 

@@ -25,6 +25,9 @@ import { MandantenPage } from './pages/MandantenPage'
 import { EinheitenPage } from './pages/EinheitenPage'
 import { WerkstoffePage } from './pages/WerkstoffePage'
 import { WerkstoffPage } from './pages/WerkstoffPage'
+import { ChargenlistePage } from './pages/ChargenlistePage'
+import { ChargePage } from './pages/ChargePage'
+import { VerwendungsnachweisPage } from './pages/VerwendungsnachweisPage'
 import { ArtikellistePage } from './pages/ArtikellistePage'
 import { ArtikelPage } from './pages/ArtikelPage'
 import { PasswortPage } from './pages/PasswortPage'
@@ -257,6 +260,10 @@ function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | 
     case 'artikelliste': return <ArtikellistePage onOpen={navigate} />
     case 'artikel': return <ArtikelPage key={route.nurAnzeigen ? 'artikel-anzeigen' : 'artikel'} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'artikel-anlegen': return <ArtikelPage key="artikel" nummer={null} vorlage={route.vorlage} onOpen={navigate} />
+    case 'chargen': return <ChargenlistePage key={route.nurAnzeigen ? 'msc3' : 'msc2'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'charge': return <ChargePage key={route.nurAnzeigen ? 'charge-anzeigen' : 'charge'} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'charge-anlegen': return <ChargePage key="charge" nummer={null} eltern={route.eltern} onOpen={navigate} />
+    case 'verwendung': return <VerwendungsnachweisPage nummer={route.nummer} onOpen={navigate} />
     case 'abmelden':
     case 'launchpad': return <LaunchpadPage version={system?.version ?? null} ich={ich} onOpen={navigate} />
   }

@@ -351,6 +351,235 @@ namespace TwErp.Material.Persistenz.Migrations
                     b.ToTable("artikel_index", "material");
                 });
 
+            modelBuilder.Entity("TwErp.Material.Persistenz.ChargeEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ArtikelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("artikel_id");
+
+                    b.Property<string>("ArtikelIndex")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("artikel_index");
+
+                    b.Property<string>("ArtikelNummer")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("artikel_nummer");
+
+                    b.Property<decimal?>("BreiteMm")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("breite_mm");
+
+                    b.Property<decimal?>("DickeMm")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("dicke_mm");
+
+                    b.Property<string>("Einheit")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("einheit");
+
+                    b.Property<DateOnly>("EntstandenAm")
+                        .HasColumnType("date")
+                        .HasColumnName("entstanden_am");
+
+                    b.Property<DateTimeOffset>("ErstelltAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("erstellt_am");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<DateOnly?>("HaltbarBis")
+                        .HasColumnType("date")
+                        .HasColumnName("haltbar_bis");
+
+                    b.Property<string>("Herkunftsbeleg")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("herkunftsbeleg");
+
+                    b.Property<decimal?>("LaengeMm")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("laenge_mm");
+
+                    b.Property<string>("Lieferant")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("lieferant");
+
+                    b.Property<string>("LieferantenCharge")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("lieferanten_charge");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("MasseHerkunft")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("masse_herkunft");
+
+                    b.Property<decimal>("MasseKg")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("masse_kg");
+
+                    b.Property<string>("MasseRechenweg")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("masse_rechenweg");
+
+                    b.Property<decimal>("Menge")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("menge");
+
+                    b.Property<string>("Nummer")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("nummer");
+
+                    b.Property<decimal>("RezyklatAnteilProzent")
+                        .HasPrecision(18, 10)
+                        .HasColumnType("numeric(18,10)")
+                        .HasColumnName("rezyklat_anteil_prozent");
+
+                    b.Property<decimal?>("RezyklatEingabe")
+                        .HasPrecision(18, 10)
+                        .HasColumnType("numeric(18,10)")
+                        .HasColumnName("rezyklat_eingabe");
+
+                    b.Property<string>("Schmelze")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("schmelze");
+
+                    b.Property<string>("Sperrgrund")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("sperrgrund");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Stufe")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("stufe");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_charge");
+
+                    b.HasIndex("ArtikelId")
+                        .HasDatabaseName("ix_charge_artikel_id");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_charge_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "Nummer")
+                        .IsUnique()
+                        .HasDatabaseName("ix_charge_mandant_nummer_nummer");
+
+                    b.ToTable("charge", "material");
+                });
+
+            modelBuilder.Entity("TwErp.Material.Persistenz.ChargenbezugEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Art")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("art");
+
+                    b.Property<string>("Einheit")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("einheit");
+
+                    b.Property<Guid>("ElternId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("eltern_id");
+
+                    b.Property<string>("ElternNummer")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("eltern_nummer");
+
+                    b.Property<Guid>("KindId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("kind_id");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<decimal>("MasseKg")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("masse_kg");
+
+                    b.Property<decimal>("Menge")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("menge");
+
+                    b.HasKey("Id")
+                        .HasName("pk_chargenbezug");
+
+                    b.HasIndex("ElternId")
+                        .HasDatabaseName("ix_chargenbezug_eltern_id");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_chargenbezug_mandant_nummer");
+
+                    b.HasIndex("KindId", "ElternId", "Art")
+                        .IsUnique()
+                        .HasDatabaseName("ix_chargenbezug_kind_id_eltern_id_art");
+
+                    b.ToTable("chargenbezug", "material", t =>
+                        {
+                            t.HasCheckConstraint("ck_chargenbezug_kein_selbstbezug", "eltern_id <> kind_id");
+                        });
+                });
+
             modelBuilder.Entity("TwErp.Material.Persistenz.WerkstoffEintrag", b =>
                 {
                     b.Property<Guid>("Id")
@@ -437,6 +666,106 @@ namespace TwErp.Material.Persistenz.Migrations
                     b.ToTable("werkstoff", "material");
                 });
 
+            modelBuilder.Entity("TwErp.Material.Persistenz.ZeugnisChargeEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ChargeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("charge_id");
+
+                    b.Property<string>("ChargeNummer")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("charge_nummer");
+
+                    b.Property<Guid>("ZeugnisId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("zeugnis_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_zeugnis_charge");
+
+                    b.HasIndex("ChargeId")
+                        .HasDatabaseName("ix_zeugnis_charge_charge_id");
+
+                    b.HasIndex("ZeugnisId", "ChargeId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_zeugnis_charge_zeugnis_id_charge_id");
+
+                    b.ToTable("zeugnis_charge", "material");
+                });
+
+            modelBuilder.Entity("TwErp.Material.Persistenz.ZeugnisEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Art")
+                        .IsRequired()
+                        .HasMaxLength(14)
+                        .HasColumnType("character varying(14)")
+                        .HasColumnName("art");
+
+                    b.Property<string>("Aussteller")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("aussteller");
+
+                    b.Property<DateOnly?>("Datum")
+                        .HasColumnType("date")
+                        .HasColumnName("datum");
+
+                    b.Property<string>("Dokument")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("dokument");
+
+                    b.Property<DateTimeOffset>("ErstelltAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("erstellt_am");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Nummer")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("nummer");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_zeugnis");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_zeugnis_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "Aussteller", "Nummer")
+                        .IsUnique()
+                        .HasDatabaseName("ix_zeugnis_mandant_nummer_aussteller_nummer");
+
+                    b.ToTable("zeugnis", "material");
+                });
+
             modelBuilder.Entity("TwErp.Material.Persistenz.ArtikelEinheitEintrag", b =>
                 {
                     b.HasOne("TwErp.Material.Persistenz.ArtikelEintrag", null)
@@ -466,11 +795,65 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasConstraintName("fk_artikel_index_artikel_artikel_id");
                 });
 
+            modelBuilder.Entity("TwErp.Material.Persistenz.ChargeEintrag", b =>
+                {
+                    b.HasOne("TwErp.Material.Persistenz.ArtikelEintrag", null)
+                        .WithMany()
+                        .HasForeignKey("ArtikelId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_charge_artikel_artikel_id");
+                });
+
+            modelBuilder.Entity("TwErp.Material.Persistenz.ChargenbezugEintrag", b =>
+                {
+                    b.HasOne("TwErp.Material.Persistenz.ChargeEintrag", null)
+                        .WithMany()
+                        .HasForeignKey("ElternId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_chargenbezug_charge_eltern_id");
+
+                    b.HasOne("TwErp.Material.Persistenz.ChargeEintrag", null)
+                        .WithMany("Eltern")
+                        .HasForeignKey("KindId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_chargenbezug_charge_kind_id");
+                });
+
+            modelBuilder.Entity("TwErp.Material.Persistenz.ZeugnisChargeEintrag", b =>
+                {
+                    b.HasOne("TwErp.Material.Persistenz.ChargeEintrag", null)
+                        .WithMany()
+                        .HasForeignKey("ChargeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_zeugnis_charge_charge_charge_id");
+
+                    b.HasOne("TwErp.Material.Persistenz.ZeugnisEintrag", null)
+                        .WithMany("Chargen")
+                        .HasForeignKey("ZeugnisId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_zeugnis_charge_zeugnis_zeugnis_id");
+                });
+
             modelBuilder.Entity("TwErp.Material.Persistenz.ArtikelEintrag", b =>
                 {
                     b.Navigation("Einheiten");
 
                     b.Navigation("Indizes");
+                });
+
+            modelBuilder.Entity("TwErp.Material.Persistenz.ChargeEintrag", b =>
+                {
+                    b.Navigation("Eltern");
+                });
+
+            modelBuilder.Entity("TwErp.Material.Persistenz.ZeugnisEintrag", b =>
+                {
+                    b.Navigation("Chargen");
                 });
 #pragma warning restore 612, 618
         }

@@ -83,7 +83,7 @@ public sealed class MaterialDatenbankTests(DatenbankFixture db) : IClassFixture<
         var rund = await Artikel(client, "100001");
         Assert.Equal(9.8646m, Math.Round(Eins(rund, "M"), 4));
         Assert.Equal(59.188m, Math.Round(Eins(rund, "STK"), 3));
-        Assert.False(rund.GetProperty("chargenpflichtig").GetBoolean());
+        Assert.True(rund.GetProperty("chargenpflichtig").GetBoolean()); // Demo: 3.1-Zeugnis gefordert (Schalter am Artikel)
         Assert.Contains("π/4 · 40²", rund.GetProperty("einheiten")[0].GetProperty("rechenweg").GetString(), StringComparison.Ordinal);
         Assert.Equal("Manuell", (await Artikel(client, "100007")).GetProperty("einheiten").EnumerateArray().Single().GetProperty("herkunft").GetString());
 

@@ -131,3 +131,18 @@ Einmalig nach `npm ci`: `npx playwright install chromium`.
 | Seiten-Schlüssel je Route und T-Code, `darf('systemverwalter')`, Launchpad ohne leere Gruppen, „Keine Berechtigung“, Anzeige der Änderungen | `router.test.ts`, `benutzer.test.ts`, `Berechtigungen.test.tsx`, `Kalkulationen.test.tsx` |
 | Vertrieb: Kacheln, T-Code KA01 abgewiesen, Direktaufruf → „Keine Berechtigung“, KA02 nur lesen; Nur lesen: CR02 schreibgeschützt; Kalkulator: Zuschlag ändern und im Abschnitt „Änderungen“ finden | `e2e/berechtigungen.spec.ts` |
 
+
+## Akzeptanzkriterien Kern-Datenmodell Paket B1 (Chargen, Genealogie, Rezyklatanteil, Zeugnis) und ihre Tests
+
+| Kriterium | Test |
+| --- | --- |
+| 80 kg Neuware + 20 kg Mahlgut ⇒ 20 % mit Rechenweg; Zuschnitt daraus 20 %; Mahlgut aus reiner Platte 100 % | `ChargenTests` (Referenz), `ChargenDatenbankTests` „Pressung_80_kg…“, Demokette (20 % / 100 % / 30 % / 0 %) |
+| Mischung 0–100 % und zwischen Minimum und Maximum der Eltern, Massenerhaltung, Mahlgut = 100 %, Teilung erhält den Anteil, nur Neuware ⇒ 0 % | `ChargenEigenschaftsTests` (FsCheck) |
+| Genealogie ohne Ringe: Vorfahren/Nachfahren invers, keine Charge ihr eigener Vorfahre, unabhängig von der Reihenfolge, Ring erkannt, Tiefe 50 gemeldet | `ChargenEigenschaftsTests`, `ChargenDatenbankTests` (Ring 400, Tiefe 50) |
+| Rekursive SQL-Abfrage = reine Funktion für jede Demo-Charge | `ChargenDatenbankTests` „Rekursive_Abfrage_gleich_reiner_Funktion…“ |
+| Abnehmer „kein Rezyklat“ weist den Zuschnitt ab und nennt die Mahlgut-Charge; reine Kette zulässig; Kennzeichen genügt | `ChargenTests`, `ChargenDatenbankTests` „Rezyklatsperre…“, `e2e/chargen.spec.ts` |
+| Masse aus Maß × Dichte bzw. Umrechnung, Handeingabe nur ohne Rechenweg; Neuware (Sorte REIN) nimmt kein Rezyklat an; nur chargenpflichtige Artikel | `ChargenTests`, `ChargenDatenbankTests` „Masse_aus_Mass…“, `e2e/chargen.spec.ts` |
+| Eltern mit Kindern fest (409), Status bleibt änderbar, Version 409, Löschen mit Kindern 409; Artikel mit Chargen nicht löschbar, Basiseinheit fest | `ChargenDatenbankTests` |
+| Fertigungslos aus C45-Charge zeigt deren 3.1-Zeugnis; Zeugnis eindeutig je Aussteller, mind. eine Charge | `ChargenDatenbankTests`, `e2e/chargen.spec.ts` |
+| Mandantentrennung, Rechte (Nur lesen, Kalkulator), ohne Datenbank 503, Stammdaten ohne Datenbank | `ChargenDatenbankTests`, `MaterialHostTests`, `EndpunktschutzTests` (Rollentabelle) |
+| MSC1–MSC3, MB56 (T-Code mit Nummer), Rechte je Seite; Formularfunktionen | `router.test.ts`, `chargen.test.ts`, `e2e/chargen.spec.ts` (Admin, AV, Nur lesen), axe hell/dunkel in `e2e/a11y.spec.ts` |

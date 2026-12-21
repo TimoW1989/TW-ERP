@@ -66,6 +66,9 @@ A = Administrator, K = Kalkulator, AV = Arbeitsvorbereitung, V = Vertrieb, W = W
 | `fertigungsplanung.kalender.sehen` / `.aendern` | Betriebskalender, Feiertagsvorschlag (sehen: AmTerminal) | x | x / – | x |  | x / – | x / – |
 | `material.werkstoff.*`, `material.artikel.*` (`sehen`: AmTerminal) | Werkstoffe, Artikel, Umrechnung, Proberechner (Kern-Datenmodell Paket A) | x | x | x | sehen |  sehen | sehen |
 | `material.index.freigeben` | Zeichnungsindex freigeben, als aktuell setzen, sperren (Anlegen/Löschen „in Arbeit“: `material.artikel.aendern`) | x | | x | | | |
+| `material.charge.sehen` / `.anlegen` / `.aendern` / `.loeschen` (`sehen`: AmTerminal) | Chargen, Rezyklatanteil, Verwendungsnachweis / anlegen / ändern, sperren / löschen ohne Kinder (Paket B1) | x | sehen, anlegen | x | sehen | sehen | sehen |
+| `material.zeugnis.sehen` / `.aendern` (`sehen`: AmTerminal) | Zeugnisse (2.1 … 3.2) lesen / anlegen, zuordnen, löschen | x | x / – | x | x / – | x / – | x / – |
+| `material.rezyklat.pruefen` (AmTerminal) | Rezyklatsperre prüfen (Charge oder Artikel gegen Abnehmer ohne Rezyklat) | x | x | x | x | x | x |
 | `system.mengeneinheit.sehen` / `.aendern` | CUNI: feste Einheiten, eigene Zähleinheiten | x | x | x | x / – |  | x / – |
 | `system.benutzer.sehen` / `.anlegen` / `.aendern` / `.loeschen` | SU01 einschließlich Passwort setzen, entsperren, PIN | x |  |  |  |  |  |
 | `system.rollen.sehen` / `.aendern` | PFCG | x |  |  |  |  |  |

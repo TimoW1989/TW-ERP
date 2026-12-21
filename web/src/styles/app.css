@@ -540,3 +540,8 @@ button.tw-tile:hover { border-color: var(--accent); }
 
 /* Material: Rechenweg unter der Einheit in der Umrechnungstabelle (MM01–MM03). */
 .tw-rechenweg { display: block; white-space: normal; }
+
+/* Chargen (MSC1–MSC3, MB56): Zeugnisliste und eingerückter Baum im Verwendungsnachweis. */
+.tw-objbody-full { grid-template-columns: minmax(0, 1fr); }
+.tw-list-plain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.tw-baum-ebene { white-space: pre; color: var(--ink-muted); }

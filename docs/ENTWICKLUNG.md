@@ -372,7 +372,8 @@ Modul `src/Modules/Material/TwErp.Material` (Kennung/Schema `material`, Vertrag 
 `Domain/Halbzeuggeometrie.cs` (kg/m = A · ρ ÷ 1 000, kg/m² = d · ρ, kg/Stk = L · B · d · ρ ÷ 10⁶, Rechenweg als Text),
 `Domain/Stammregeln.cs` (Werkstoff- und Artikelregeln). Berechnete Brücken schreibt der Server beim Sichern neu (auch
 bei geänderter Werkstoffdichte für Artikel ohne eigene Dichte); manuelle Brücken übersteuern berechnete derselben
-Dimension. Demodaten 900: 14 Werkstoffe, 10 Artikel (Rundstange, Flach, Rohr, Blech, Platten, Granulat, Hilfsstoffe).
+Dimension. Demodaten 900: 14 Werkstoffe, 16 Artikel (Rundstange, Flach, Rohr, Blech, Platten, Zuschnitte, Granulat,
+Mahlgut, Hilfsstoffe, Teile) und die Chargenkette 26-000001 … 26-000014 mit drei Zeugnissen.
 
 | Methode | Pfad | Antwort |
 |---|---|---|
@@ -387,6 +388,23 @@ Dimension. Demodaten 900: 14 Werkstoffe, 10 Artikel (Rundstange, Flach, Rohr, Bl
 | POST, DELETE | `/api/material/artikel/{id}/indizes[/{indexId}?version=]` | Zeichnungsindex anlegen (`in Arbeit`, Grund Pflicht) bzw. löschen (nur `in Arbeit`) |
 | POST | `/api/material/artikel/{id}/indizes/{indexId}/freigeben`, `…/aktuell`, `…/sperren` | `{ version, grund? }`; Freigabe macht den Index aktuell, ältere bleiben freigegeben (bestellbar); sperren nur mit Grund, nicht den aktuellen; Recht `material.index.freigeben` |
 | POST | `/api/material/umrechnen` | Proberechner `{ basiseinheit, einheiten, wert, von, nach, preis? }` → `{ ergebnis, weg, betrag }`; fehlende Brücke 400 |
+
+Chargen (Paket B1): `Domain/Chargen.cs` (`Rezyklatrechnung` Σ(m · a) ÷ Σ m mit Rechenweg, `Rezyklatregel` für Abnehmer
+„kein Rezyklat“, `Chargenmassen` aus Maß × Dichte bzw. Umrechnung), `Domain/Genealogie.cs` (reine Funktion, Tiefe 50,
+Ringprüfung), `Persistenz/Chargenkette.cs` (rekursive Abfrage über `chargenbezug`; Tests vergleichen beide).
+Verträge `IChargenAuskunft`, `IRezyklatPruefung` (Abnehmer als record mit `Rezyklatvorgabe`). T-Codes MSC1 (anlegen,
+`MSC1 26-000003` mit Eltern), MSC2 (ändern), MSC3 (anzeigen), MB56 (Verwendungsnachweis).
+
+| Methode | Pfad | Antwort |
+|---|---|---|
+| GET | `/api/material/chargen/stamm` | Stufen mit Herkunft, Status, Bezugsarten, Zeugnisarten (ohne Datenbank) |
+| GET, POST | `/api/material/chargen?suche=&nummer=&artikel=&stufe=&status=` | Kurzform mit Masse und Rezyklatanteil; POST mit `eltern[{ charge, art, menge, einheit, masseKg? }]`, Nummer leer = Vorschlag |
+| GET | `/api/material/chargen/vorschlag` | `{ nummer }` (JJ-NNNNNN) |
+| GET, PUT, DELETE | `/api/material/chargen/{id}`, `…/aenderungen` | mit Eltern, Kindern, `rezyklatweg`, `masseRechenweg`, Zeugnissen (eigene und der Vorfahren); Ring → 400; Kern ändern oder löschen mit Kindern → 409 |
+| GET | `/api/material/chargen/{id}/verwendung?richtung=rueckwaerts\|vorwaerts` | Knoten mit Ebene, Pfad, Bezugsmenge und -masse; `abgeschnitten`, `gesperrte`, `rezyklatQuellen` |
+| GET, POST | `/api/material/zeugnisse?suche=&charge=` | Art, Nummer (eindeutig je Aussteller), Datum, Ablage, Chargen (mind. eine) |
+| GET, PUT, DELETE | `/api/material/zeugnisse/{id}`, `…/aenderungen` | Recht `material.zeugnis.aendern` zum Schreiben |
+| GET | `/api/material/rezyklat/pruefung?charge=\|artikel=&vorgabe=&abnehmer=` | `{ zulaessig, anteilProzent, begruendung, ursachen }`; Vorgabe Standard `KeinRezyklat` |
 
 ### Datenbanktests
 

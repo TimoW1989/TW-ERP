@@ -23,7 +23,7 @@ test.describe('Material', () => {
   test('Kacheln und Transaktionscodes, Einheiten (CUNI) mit festen und eigenen', async ({ page }) => {
     await openLaunchpad(page)
     const gruppe = page.getByRole('region', { name: 'Material' })
-    await expect(gruppe.getByRole('button')).toHaveText([/Artikel anlegen.*MM01/, /Artikel.*MM03/, /Werkstoffe.*MW02/, /Mengeneinheiten.*CUNI/])
+    await expect(gruppe.getByRole('button')).toHaveText([/Artikel anlegen.*MM01/, /Artikel.*MM03/, /Chargen.*MSC3/, /Werkstoffe.*MW02/, /Mengeneinheiten.*CUNI/])
     await tcodeFeld(page).fill('/nCUNI')
     await tcodeFeld(page).press('Enter')
     await expect(page).toHaveURL(/#\/einheiten$/)
@@ -42,7 +42,7 @@ test.describe('Material', () => {
     await page.getByRole('combobox', { name: 'Form', exact: true }).selectOption({ label: 'Platte' })
     await expect(zeilen.filter({ hasText: /^1000(05|06)/ })).toHaveCount(2)
     await expect(zeilen.filter({ hasText: 'Rundstange' })).toHaveCount(0)
-    await page.getByRole('searchbox', { name: 'Suche' }).fill('RC Schwarz')
+    await page.getByRole('searchbox', { name: 'Suche' }).fill('Schwarz-Bunt')
     await expect(zeilen).toHaveCount(1)
     await expect(zeilen).toContainText('100006')
     await page.getByRole('combobox', { name: 'Form', exact: true }).selectOption({ label: 'Alle Formen' })

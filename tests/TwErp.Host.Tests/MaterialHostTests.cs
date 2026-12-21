@@ -44,6 +44,27 @@ public sealed class MaterialHostTests(OhneDatenbankFactory factory) : IClassFixt
     }
 
     [Fact]
+    public async Task Chargenstamm_ohne_Datenbank_mit_Stufen_Herkunft_und_Zeugnisarten()
+    {
+        var stamm = await Json(await _client.GetAsync(U("/api/material/chargen/stamm")));
+        Assert.Contains(stamm.GetProperty("stufen").EnumerateArray(), s => s.GetProperty("wert").GetString() == "Reststueck" && s.GetProperty("text").GetString() == "Reststück" && s.GetProperty("herkunft").GetString() == "Produktion");
+        Assert.Contains(stamm.GetProperty("stufen").EnumerateArray(), s => s.GetProperty("wert").GetString() == "Mahlgut" && s.GetProperty("herkunft").GetString() == "Mahlgut");
+        Assert.Equal(["Frei", "Gesperrt"], stamm.GetProperty("status").EnumerateArray().Select(x => x.GetString()));
+        Assert.Contains(stamm.GetProperty("zeugnisarten").EnumerateArray(), z => z.GetProperty("wert").GetString() == "A31" && z.GetProperty("text").GetString() == "3.1 Abnahmeprüfzeugnis");
+    }
+
+    [Fact]
+    public async Task Chargen_ohne_Recht_403()
+    {
+        using var ohne = factory.MitBerechtigungen("material.artikel.sehen");
+        Assert.Equal(HttpStatusCode.Forbidden, (await ohne.GetAsync(U("/api/material/chargen/stamm"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ohne.GetAsync(U("/api/material/chargen"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ohne.GetAsync(U("/api/material/rezyklat/pruefung?charge=1"))).StatusCode);
+        using var lesen = factory.Als(Systemrollen.NurLesen);
+        Assert.Equal(HttpStatusCode.Forbidden, (await lesen.PostAsJsonAsync(U("/api/material/zeugnisse"), new { art = "A31" })).StatusCode);
+    }
+
+    [Fact]
     public async Task Proberechner_zwei_Platten_in_kg_mit_Weg_und_Preis()
     {
         using var antwort = await _client.PostAsJsonAsync(U("/api/material/umrechnen"), new
@@ -75,6 +96,9 @@ public sealed class MaterialHostTests(OhneDatenbankFactory factory) : IClassFixt
     [Theory]
     [InlineData("/api/material/werkstoffe")]
     [InlineData("/api/material/artikel")]
+    [InlineData("/api/material/chargen")]
+    [InlineData("/api/material/zeugnisse")]
+    [InlineData("/api/material/rezyklat/pruefung?charge=26-000001")]
     [InlineData("/api/system/mengeneinheiten")]
     public async Task Gespeicherte_Daten_ohne_Datenbank_503(string pfad)
     {
