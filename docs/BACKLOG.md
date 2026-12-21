@@ -156,7 +156,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    Kapazitätsabgleich CM01 bleibt vorerst in `ressourcen` und zieht mit `plantafel` um. `fertigung` und
    `plantafel` sind noch nicht angelegt (nur Zielmodell). **Danach B2 in `ressourcen`** (Konzept Kern-Datenmodell 5/6,
    Namen dort nachgezogen).
-2f. **Umgebungswahl bei der Anmeldung** (Nutzer 21.12.): Umschalter „Produktiv | Entwicklung“ auf der
+2f. ~~**Umgebungswahl bei der Anmeldung**~~ (erledigt 21.12., offen: gemeinsame Startadresse) (Nutzer 21.12.): Umschalter „Produktiv | Entwicklung“ auf der
    Anmeldeseite, wechselt zur Anmeldung der anderen Umgebung (Partneradresse in der Konfiguration, von
    `twerp-betrieb einrichten` gesetzt und bei bestehenden Installationen per `aktualisieren` nachgetragen);
    strikte Trennung bleibt (eigene Prozesse, Datenbanken, Cookies). Dev-Kennzeichnung dezenter: kleiner Hinweis
@@ -323,6 +323,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-21 `4ad60ca` Umgebungswahl Produktiv/Entwicklung bei der Anmeldung, dezentes Dev-Kennzeichen; Release v2026.12.4.
 - 2026-12-21 `d6eb385` Kern-Datenmodell Paket B2: Betriebsmittel (CF01–CF03) und Energie (OP4E, CR02) in ressourcen.
 - 2026-12-21 `21c61fe` Betrieb: einrichten scheiterte am ersten echten Lauf an einer psql-Abfrage (int || int); SQL jetzt gegen echtes PostgreSQL getestet; Release v2026.12.3.
 - 2026-12-21 `d161ce5` fertigungsplanung → ressourcen, mit Umzug bestehender Installationen.
