@@ -27,7 +27,6 @@ Regeln:
 4. **Designsystem-Nachträge:** fehlende Tokens (Zellenpadding 5/8, 6/8, Ergebnis 15/22,
    Badge 11/16) in tokens.json und README; Widerspruch „Einheit in jeder Zelle“ im
    Brand Book auflösen (Beträge mit €, wie die Komponenten).
-5. **Mutationsscore .NET** (Kalkulation) auf mindestens 80 %.
 6. **Materialkalkulation Blech:** Tafelformate, Dichte, Zuschnitt/Verschnitt,
    Restblechbewertung; Materialstamm mit Preisen.
 7. **Technologiedaten Laser/Kanten:** Schneidzeit aus Konturlänge, Einstichen und Dicke;
@@ -56,4 +55,7 @@ Regeln:
 
 ## Erledigt
 
+- 2026-12-21 `eb102bd` Arbeitsplatzstamm mit Kapazitäten (Modul Fertigungsplanung, CR01/CR02/OP4A/SCAL); Plan: Plantafel in Phase 2.
+- 2026-12-21 `eb8d63c` Mutationsscore Kalkulation 98 % (31 neue Testmethoden).
+- 2026-12-21 `c0beed1` Portable Testversion (ZIP mit PostgreSQL-Laufzeit), Release testversion-0.1.0-1.
 - 2026-12-20 `5afbbe4` Projektgerüst: Kern, Kalkulation, Datenbank, Oberfläche, Prüfstufen, CI.
