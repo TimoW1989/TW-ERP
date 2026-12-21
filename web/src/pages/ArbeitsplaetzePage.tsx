@@ -4,6 +4,7 @@ import { ArbeitsplatzStatus } from '../components/StatusBadge'
 import { getArbeitsplaetze, type Arbeitsplatz } from '../lib/api'
 import { formatHours } from '../lib/datum'
 import { formatNumber } from '../lib/format'
+import { useDarf } from '../lib/berechtigungen'
 import { hrefFor, type Route } from '../lib/router'
 
 /** Suche über Nummer und Bezeichnung (Groß-/Kleinschreibung egal), Filter nach Gruppe; gesperrte optional ausblenden. */
@@ -19,6 +20,8 @@ export function filterArbeitsplaetze(liste: readonly Arbeitsplatz[], suche: stri
 
 /** Arbeitsplätze (CR01): Liste mit Suche, Gruppenfilter, gesperrte ein-/ausblenden (Standard: aus) und Summenzeile. */
 export function ArbeitsplaetzePage({ onOpen }: { onOpen: (r: Route) => void }) {
+  const darf = useDarf()
+  const saetze = darf('fertigungsplanung.saetze.sehen')
   const [liste, setListe] = useState<Arbeitsplatz[] | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
   const [suche, setSuche] = useState('')
@@ -57,9 +60,11 @@ export function ArbeitsplaetzePage({ onOpen }: { onOpen: (r: Route) => void }) {
           <a className="tw-btn" href={hrefFor({ page: 'schichtmodelle' })}>Gruppen und Schichtmodelle</a>
           <a className="tw-btn" href={hrefFor({ page: 'betriebskalender' })}>Betriebskalender</a>
           <a className="tw-btn" href={hrefFor({ page: 'kapazitaet' })}>Kapazitätsübersicht</a>
-          <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => onOpen({ page: 'arbeitsplatz-anlegen' })}>
-            Arbeitsplatz anlegen
-          </button>
+          {darf('fertigungsplanung.arbeitsplatz.anlegen') ? (
+            <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => onOpen({ page: 'arbeitsplatz-anlegen' })}>
+              Arbeitsplatz anlegen
+            </button>
+          ) : null}
         </div>
       </header>
 
@@ -101,7 +106,7 @@ export function ArbeitsplaetzePage({ onOpen }: { onOpen: (r: Route) => void }) {
                 <th scope="col" className="tw-col-key">Arbeitsplatz</th>
                 <th scope="col">Bezeichnung</th>
                 <th scope="col">Gruppe</th>
-                <th scope="col" className="tw-end">Satz €/h</th>
+                {saetze ? <th scope="col" className="tw-end">Satz €/h</th> : null}
                 <th scope="col" className="tw-end">Plätze</th>
                 <th scope="col" className="tw-end">Nutzungsgrad %</th>
                 <th scope="col" className="tw-end">Kapazität h/Woche</th>
@@ -118,7 +123,7 @@ export function ArbeitsplaetzePage({ onOpen }: { onOpen: (r: Route) => void }) {
                   </td>
                   <td>{a.bezeichnung}</td>
                   <td>{a.gruppeBezeichnung}</td>
-                  <td className="tw-end">{formatNumber(a.stundensatzEuro)}</td>
+                  {saetze ? <td className="tw-end">{a.stundensatzEuro === undefined ? '–' : formatNumber(a.stundensatzEuro)}</td> : null}
                   <td className="tw-end">{formatNumber(a.plaetze, 0)}</td>
                   <td className="tw-end">{formatNumber(a.nutzungsgradProzent, 1)}</td>
                   <td className="tw-end">{formatHours(a.kapazitaetStundenJeWoche)}</td>
@@ -127,7 +132,7 @@ export function ArbeitsplaetzePage({ onOpen }: { onOpen: (r: Route) => void }) {
               ))}
               {liste && sichtbar.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="tw-muted">
+                  <td colSpan={saetze ? 8 : 7} className="tw-muted">
                     {liste.length === 0 ? 'Noch keine Arbeitsplätze angelegt. Mit „Arbeitsplatz anlegen“ beginnen.' : `Kein Arbeitsplatz passt zur Suche${!gesperrteAnzeigen && gesperrt ? ' (gesperrte sind ausgeblendet)' : ''}.`}
                   </td>
                 </tr>
@@ -136,7 +141,7 @@ export function ArbeitsplaetzePage({ onOpen }: { onOpen: (r: Route) => void }) {
             {sichtbar.length > 0 ? (
               <tfoot>
                 <tr>
-                  <td colSpan={4}>Summe (ohne gesperrte bei der Kapazität)</td>
+                  <td colSpan={saetze ? 4 : 3}>Summe (ohne gesperrte bei der Kapazität)</td>
                   <td className="tw-end">{formatNumber(summePlaetze, 0)}</td>
                   <td />
                   <td className="tw-end">{formatHours(summeKapazitaet)}</td>

@@ -109,15 +109,15 @@ public sealed partial class SicherheitHostTests(OhneDatenbankFactory factory) : 
 
     /// <summary>Stichproben aus Tabelle 2.3 von Hand: A K AV V W L, x = erlaubt.</summary>
     [Theory]
-    [InlineData("GET", "/api/kalkulation/beispiel", "x x - - - -")]
-    [InlineData("POST", "/api/kalkulation/berechnen", "x x - - - -")]
-    [InlineData("GET", "/api/kalkulation", "x x - - - -")]
+    [InlineData("GET", "/api/kalkulation/beispiel", "x x x x - x")]
+    [InlineData("POST", "/api/kalkulation/berechnen", "x x x x - x")]
+    [InlineData("GET", "/api/kalkulation", "x x x x - x")]
     [InlineData("POST", "/api/kalkulation", "x x - - - -")]
     [InlineData("GET", "/api/kalkulation/detail/stamm", "x x x x - x")]
     [InlineData("PUT", "/api/kalkulation/schnittwerte/00000000-0000-0000-0000-000000000000", "x x x - - -")]
     [InlineData("GET", "/api/kalkulation/detail/vorlagen", "x x x - - x")]
     [InlineData("POST", "/api/kalkulation/detail/vorlagen", "x x - - - -")]
-    [InlineData("GET", "/api/fertigungsplanung/arbeitsplaetze", "x x x - - -")]
+    [InlineData("GET", "/api/fertigungsplanung/arbeitsplaetze", "x x x - x x")]
     [InlineData("PUT", "/api/fertigungsplanung/arbeitsplaetze/00000000-0000-0000-0000-000000000000", "x - x - - -")]
     [InlineData("GET", "/api/fertigungsplanung/kapazitaet/uebersicht", "x x x - x x")]
     [InlineData("GET", "/api/fertigungsplanung/feiertage/bundeslaender", "x x x - x x")]
@@ -149,13 +149,30 @@ public sealed partial class SicherheitHostTests(OhneDatenbankFactory factory) : 
     public async Task Forbidden_nennt_Schluessel_und_Bezeichnung()
     {
         using var client = factory.Als(Systemrollen.Vertrieb);
-        using var antwort = await client.GetAsync(new Uri("/api/kalkulation/beispiel", UriKind.Relative));
+        using var antwort = await client.GetAsync(new Uri("/api/kalkulation/schnittwerte", UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.Forbidden, antwort.StatusCode);
         var problem = await Problem(antwort);
         Assert.Equal("Keine Berechtigung", problem.GetProperty("title").GetString());
-        Assert.Equal("kalkulation.details.sehen", problem.GetProperty("berechtigung").GetString());
-        Assert.Contains("Sätze, Zuschläge, Gewinn", problem.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal("kalkulation.schnittwerte.sehen", problem.GetProperty("berechtigung").GetString());
+        Assert.Contains("Schnittwerte anzeigen", problem.GetProperty("detail").GetString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(Systemrollen.Vertrieb, false)]
+    [InlineData(Systemrollen.NurLesen, false)]
+    [InlineData(Systemrollen.Kalkulator, true)]
+    public async Task Feldfilter_entfernt_Saetze_Zuschlaege_und_Kosten_ohne_details_sehen(string rolle, bool sieht)
+    {
+        using var client = factory.Als(rolle);
+        using var antwort = await client.GetAsync(new Uri("/api/kalkulation/beispiel", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.OK, antwort.StatusCode);
+        var json = await antwort.Content.ReadAsStringAsync();
+        Assert.Contains("\"verkaufspreisJeStueck\"", json, StringComparison.Ordinal);
+        foreach (var feld in new[] { "\"schema\"", "\"selbstkosten\"", "\"herstellkosten\"", "\"kostenJeStueck\"" })
+        {
+            Assert.Equal(sieht, json.Contains(feld, StringComparison.Ordinal));
+        }
     }
 
     [Fact]
@@ -173,7 +190,7 @@ public sealed partial class SicherheitHostTests(OhneDatenbankFactory factory) : 
             ("/api/fertigungsplanung/feiertage/vorschlag?jahr=2027", HttpStatusCode.OK),
             ("/api/fertigungsplanung/kapazitaet/uebersicht", HttpStatusCode.ServiceUnavailable),
             ("/api/fertigungsplanung/kalender", HttpStatusCode.ServiceUnavailable),
-            ("/api/fertigungsplanung/arbeitsplaetze", HttpStatusCode.Forbidden),
+            ("/api/fertigungsplanung/arbeitsplaetze", HttpStatusCode.ServiceUnavailable),
             ("/api/fertigungsplanung/schichtmodelle", HttpStatusCode.Forbidden),
             ("/api/kalkulation/beispiel", HttpStatusCode.Forbidden),
             ("/api/kalkulation/detail/stamm", HttpStatusCode.Forbidden),

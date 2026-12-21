@@ -8,8 +8,10 @@ export interface SystemInfo {
   version: string
   anmeldung: 'normal' | 'gast' | 'gesperrt'
   einrichtungNoetig: boolean
+  /** Nur während der Einrichtung: es gibt noch keinen Mandanten, die Einrichtung legt den ersten an. */
+  ersterMandantNoetig?: boolean
 }
-export interface MandantInfo { nummer: string; name: string; istDemo: boolean }
+export interface MandantInfo { nummer: string; name: string; istDemo: boolean; gesperrt?: boolean }
 /** Angemeldeter Benutzer mit aktivem Mandanten und wirksamen Berechtigungen (GET /api/system/ich). */
 export interface Ich {
   benutzer: { id: string; anmeldename: string; name: string; demo: boolean; systemverwalter: boolean; passwortWechselNoetig: boolean }
@@ -43,22 +45,23 @@ export interface Arbeitsgang {
   nummer: string
   bezeichnung: string
   zeitJeStueckMin: number
-  kostenJeStueck: number
-  kostenJeStueckExakt: number
+  // Sensible Felder (kalkulation.details.sehen) fehlen ohne Feldberechtigung ganz: daher optional.
+  kostenJeStueck?: number
+  kostenJeStueckExakt?: number
 }
 export interface Kalkulation {
   bezeichnung: string
   losgroesse: number
-  schema: SchemaZeile[]
+  schema?: SchemaZeile[]
   arbeitsgaenge: Arbeitsgang[]
-  materialkosten: number
-  fertigungskosten: number
-  herstellkosten: number
-  selbstkosten: number
+  materialkosten?: number
+  fertigungskosten?: number
+  herstellkosten?: number
+  selbstkosten?: number
   verkaufspreisJeStueck: number
   verkaufspreisJeLos: number
 }
-export interface Staffelpreis { losgroesse: number; herstellkosten: number; verkaufspreisJeStueck: number; verkaufspreisJeLos: number }
+export interface Staffelpreis { losgroesse: number; herstellkosten?: number; verkaufspreisJeStueck: number; verkaufspreisJeLos: number }
 
 export class ApiError extends Error {
   readonly status: number
@@ -157,14 +160,16 @@ export interface ArbeitsplatzEingabe {
   kalibrierfaktor?: number | null
   version: number
 }
-export interface Arbeitsplatz extends ArbeitsplatzEingabe {
+export interface Arbeitsplatz extends Omit<ArbeitsplatzEingabe, 'kostenstelle' | 'maschinenstundensatzEuro' | 'lohnstundensatzEuro'> {
   id: string
   gruppeId: string
   gruppeNummer: string
   gruppeBezeichnung: string
-  maschinenstundensatzEuro: number
-  lohnstundensatzEuro: number
-  stundensatzEuro: number
+  // Ohne fertigungsplanung.saetze.sehen fehlen Sätze und Kostenstelle.
+  kostenstelle?: string | null
+  maschinenstundensatzEuro?: number
+  lohnstundensatzEuro?: number
+  stundensatzEuro?: number
   plaetze: number
   nutzungsgradProzent: number
   schichtmodellId: string
@@ -248,14 +253,14 @@ export interface AuftragArbeitsgang {
   bezeichnung: string
   ruestzeitMin: number
   stueckzeitMin: number
-  stundensatzEuro: number
+  stundensatzEuro?: number
   arbeitsplatz?: string | null
   satzUebersteuert?: boolean
   /** Detailkalkulation des Arbeitsgangs (tr/te daraus übernommen, solange nicht übersteuert). */
   detail?: Detailauftrag | null
   zeitenUebersteuert?: boolean
 }
-export interface AuftragFremdleistung { bezeichnung: string; preisJeStueck: number }
+export interface AuftragFremdleistung { bezeichnung: string; preisJeStueck?: number }
 export interface Zuschlagssaetze {
   materialgemeinkostenProzent: number
   fremdleistungszuschlagProzent: number
@@ -267,22 +272,22 @@ export interface Zuschlagssaetze {
 export interface Kalkulationsauftrag {
   bezeichnung: string
   losgroesse: number
-  materialeinzelkostenJeStueck: number
+  materialeinzelkostenJeStueck?: number
   materialHinweis: string | null
   arbeitsgaenge: AuftragArbeitsgang[]
-  sondereinzelkostenFertigungJeLos: number
+  sondereinzelkostenFertigungJeLos?: number
   fremdleistungen: AuftragFremdleistung[]
-  zuschlaege: Zuschlagssaetze
+  zuschlaege?: Zuschlagssaetze
 }
 /** Arbeitsplatz zur Auswahl im Arbeitsgang (Satz = Maschine + Lohn). */
-export interface ArbeitsplatzAuswahl { nummer: string; bezeichnung: string; gruppe: string; stundensatzEuro: number; gesperrt: boolean }
+export interface ArbeitsplatzAuswahl { nummer: string; bezeichnung: string; gruppe: string; stundensatzEuro?: number; gesperrt: boolean }
 export interface ArbeitsgangAbgleich {
   index: number
   arbeitsgang: string
   arbeitsplatz: string
   bekannt: boolean
   bezeichnung: string | null
-  stammsatzEuro: number | null
+  stammsatzEuro?: number | null
   gesperrt: boolean
   abweichung: boolean
 }
@@ -291,7 +296,7 @@ export interface KalkulationUebersicht {
   nummer: number
   bezeichnung: string
   losgroesse: number
-  herstellkostenJeStueck: number
+  herstellkostenJeStueck?: number
   verkaufspreisJeStueck: number
   version: number
   erstelltAm: string
@@ -326,6 +331,28 @@ export const createKalkulation = (a: Kalkulationsauftrag) => request<Gespeichert
 export const updateKalkulation = (id: string, version: number, auftrag: Kalkulationsauftrag) =>
   request<GespeicherteKalkulation>('PUT', `${KA}/${id}`, { version, auftrag })
 export const deleteKalkulation = (id: string, version: number) => request<void>('DELETE', `${KA}/${id}?version=${version}`)
+/** Staffel einer gesicherten Kalkulation, auf dem Server gerechnet (auch ohne Sätze im Browser). */
+export const getKalkulationStaffel = (id: string, losgroessen: readonly number[], signal?: AbortSignal) =>
+  getJson<Staffelpreis[]>(`${KA}/${id}/staffel?${losgroessen.map((l) => `losgroessen=${l}`).join('&')}`, signal)
+
+// ---------- Änderungsprotokoll ----------
+
+/** Geändertes Feld; ohne Wert (große Details, Passwort) sind alt und neu null. */
+export interface AenderungFeld { feld: string; alt: string | null; neu: string | null }
+export interface Aenderung {
+  id: string
+  zeit: string
+  modul: string
+  benutzer: string
+  objektart: string
+  objektschluessel: string
+  aktion: 'Angelegt' | 'Geändert' | 'Gelöscht' | 'Hinweis'
+  felder: AenderungFeld[]
+  /** Felder, die ohne Feldberechtigung ausgeblendet sind. */
+  verborgen: number
+}
+export const getKalkulationAenderungen = (id: string, signal?: AbortSignal) => getJson<Aenderung[]>(`${KA}/${id}/aenderungen`, signal)
+export const getArbeitsplatzAenderungen = (id: string, signal?: AbortSignal) => getJson<Aenderung[]>(`${FP}/arbeitsplaetze/${id}/aenderungen`, signal)
 
 // ---------- Detailkalkulation ----------
 

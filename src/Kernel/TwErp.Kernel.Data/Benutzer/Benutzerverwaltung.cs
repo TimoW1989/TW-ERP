@@ -125,7 +125,7 @@ public sealed class Benutzerverwaltung(
     {
         var a = await AkteurAsync(ct);
         var alle = await mandanten.AlleAsync(ct);
-        return Results.Ok(alle.Where(m => a.Systemverwalter || a.Mandanten.Contains(m.Nummer)).Select(m => new MandantInfo(m.Nummer, m.Name, m.IstDemo)).ToList());
+        return Results.Ok(alle.Where(m => a.Systemverwalter || a.Mandanten.Contains(m.Nummer)).Select(m => new MandantInfo(m.Nummer, m.Name, m.IstDemo, m.Gesperrt)).ToList());
     }
 
     public async Task<IResult> AnlegenAsync(BenutzerEingabe? e, CancellationToken ct)

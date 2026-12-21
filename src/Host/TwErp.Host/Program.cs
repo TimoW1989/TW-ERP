@@ -4,6 +4,7 @@ using TwErp.Kalkulation;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Benutzer;
+using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
@@ -52,17 +53,26 @@ app.UseCsrfPruefung();
 app.UseAuthorization();
 
 // Anonym: Produkt, Version, Anmeldeart und ob die Ersteinrichtung aussteht – ohne Mandant und Module.
-app.MapGet("/api/system", async (AnmeldeOptionen anmeldung, DatenbankOptionen datenbank, IServiceProvider dienste, CancellationToken ct) => new
+// Feldfilter (Konzept 3.2) um alle Endpunkte: sensible Felder fehlen in Antworten ohne die Feldberechtigung.
+var endpunkte = app.MapGroup("").MitFeldfilter();
+
+endpunkte.MapGet("/api/system", async (AnmeldeOptionen anmeldung, DatenbankOptionen datenbank, IServiceProvider dienste, CancellationToken ct) =>
 {
-    Produkt = "TW-ERP",
-    Version = typeof(Program).Assembly.GetName().Version?.ToString(3),
-    Anmeldung = anmeldung.Modus,
-    EinrichtungNoetig = datenbank.IstKonfiguriert && await BenutzerStart.EinrichtungNoetigAsync(dienste.GetRequiredService<BenutzerDbContext>(), ct),
+    var einrichtung = datenbank.IstKonfiguriert && await BenutzerStart.EinrichtungNoetigAsync(dienste.GetRequiredService<BenutzerDbContext>(), ct);
+    return new
+    {
+        Produkt = "TW-ERP",
+        Version = typeof(Program).Assembly.GetName().Version?.ToString(3),
+        Anmeldung = anmeldung.Modus,
+        EinrichtungNoetig = einrichtung,
+        // Nur während der Einrichtung: Gibt es noch keinen Mandanten, legt die Einrichtung den ersten an.
+        ErsterMandantNoetig = einrichtung && !await dienste.GetRequiredService<KernDbContext>().Mandanten.AnyAsync(ct),
+    };
 }).Anonym();
-app.MapGet("/health", () => Results.Ok("ok")).Anonym();
+endpunkte.MapGet("/health", () => Results.Ok("ok")).Anonym();
 
 // Demomandant zurücksetzen: löscht alle Daten des aktiven Mandanten und legt die Demodaten neu an.
-app.MapPost("/api/system/demo/zuruecksetzen", async (MandantKontext mandant, DemoMandant demo, CancellationToken ct) =>
+endpunkte.MapPost("/api/system/demo/zuruecksetzen", async (MandantKontext mandant, DemoMandant demo, CancellationToken ct) =>
     await demo.ZuruecksetzenAsync(mandant.Nummer, ct) switch
     {
         DemoErgebnis.Zurueckgesetzt => Results.Ok(new { Mandant = mandant.Nummer, Zurueckgesetzt = true }),
@@ -73,11 +83,11 @@ app.MapPost("/api/system/demo/zuruecksetzen", async (MandantKontext mandant, Dem
         _ => Results.Problem(title: "Mandant unbekannt", detail: $"Mandant {mandant.Nummer} ist nicht angelegt.", statusCode: StatusCodes.Status404NotFound),
     }).ErfordertDatenbankUndMandant().Berechtigung(Kernberechtigungen.DemoZuruecksetzen);
 
-app.MapBenutzerverwaltung();
+endpunkte.MapBenutzerverwaltung();
 
 foreach (var module in catalog.Modules)
 {
-    module.MapEndpoints(app);
+    module.MapEndpoints(endpunkte);
 }
 
 await app.RunAsync();

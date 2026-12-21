@@ -64,9 +64,10 @@ export function formularAus(a: Arbeitsplatz): ArbeitsplatzFormular {
     nummer: a.nummer,
     bezeichnung: a.bezeichnung,
     gruppeId: a.gruppeId,
-    kostenstelle: a.kostenstelle,
-    maschinenstundensatzEuro: formatNumber(a.maschinenstundensatzEuro),
-    lohnstundensatzEuro: formatNumber(a.lohnstundensatzEuro),
+    // Ohne fertigungsplanung.saetze.sehen fehlen Kostenstelle und Sätze; der Server behält sie beim Sichern.
+    kostenstelle: a.kostenstelle ?? '',
+    maschinenstundensatzEuro: a.maschinenstundensatzEuro === undefined ? '' : formatNumber(a.maschinenstundensatzEuro),
+    lohnstundensatzEuro: a.lohnstundensatzEuro === undefined ? '' : formatNumber(a.lohnstundensatzEuro),
     plaetze: formatNumber(a.plaetze, 0),
     nutzungsgradProzent: formatNumber(a.nutzungsgradProzent, a.nutzungsgradProzent % 1 === 0 ? 0 : 1),
     schichtmodellId: a.schichtmodellId,

@@ -120,3 +120,14 @@ Einmalig nach `npm ci`: `npx playwright install chromium`.
 | Anmelden/Abmelden/falsches Passwort, Direktlink nach Anmeldung, `/nEX`, SU01 Benutzer anlegen und damit anmelden, PFCG Rolle kopieren, Sitzungsablauf behält Eingaben | `e2e/anmeldung.spec.ts` |
 | Barrierefreiheit und Aussehen der Anmeldeseite, SU01, PFCG, SU3 | `e2e/a11y.spec.ts`, `e2e/visual/pages.visual.ts` |
 
+## Akzeptanzkriterien Benutzerverwaltung Paket B (Oberfläche, Feldfilter, Protokoll, Mandanten) und ihre Tests
+
+| Kriterium | Test |
+|---|---|
+| Ohne Feldrecht steht kein sensibles Feld im JSON – generisch über alle GET-Endpunkte je Feldrecht und Rolle ohne dieses Recht | `PaketBDatenbankTests`, `SicherheitHostTests` (ohne DB) |
+| Vertrieb: Liste und VK ja, Sätze/Zuschläge/Schema nein, Sichern 403; Arbeitsplatz ändern ohne Satzrecht behält die Sätze | `PaketBDatenbankTests`, `e2e/berechtigungen.spec.ts` |
+| Änderung wird in derselben Transaktion protokolliert (wer, wann, Feld alt/neu), scheitert das Sichern, bleibt kein Eintrag; Felder ohne Recht ausgeblendet und gezählt; Demodaten-Reset nur als Hinweis | `PaketBDatenbankTests` |
+| Mandant anlegen (doppelt 409), umbenennen, sperren (aktiver nicht), wechseln; nur Systemverwalter; Anmeldeprotokoll; Einrichtung ohne Mandant legt den ersten an | `PaketBDatenbankTests` |
+| Seiten-Schlüssel je Route und T-Code, `darf('systemverwalter')`, Launchpad ohne leere Gruppen, „Keine Berechtigung“, Anzeige der Änderungen | `router.test.ts`, `benutzer.test.ts`, `Berechtigungen.test.tsx`, `Kalkulationen.test.tsx` |
+| Vertrieb: Kacheln, T-Code KA01 abgewiesen, Direktaufruf → „Keine Berechtigung“, KA02 nur lesen; Nur lesen: CR02 schreibgeschützt; Kalkulator: Zuschlag ändern und im Abschnitt „Änderungen“ finden | `e2e/berechtigungen.spec.ts` |
+

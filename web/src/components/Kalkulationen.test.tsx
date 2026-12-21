@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { KalkulationUebersicht } from '../lib/api'
 import { filterKalkulationen, KalkulationenPage } from '../pages/KalkulationenPage'
+import { mitRechten } from '../testdaten/ich'
 
 afterEach(() => {
   cleanup()
@@ -26,7 +27,7 @@ describe('KalkulationenPage', () => {
   it('zeigt Nummer, Bezeichnung, Losgröße, HK, VK und Datum; Zeile öffnet KA02', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify(liste), { status: 200, headers: { 'Content-Type': 'application/json' } }))))
     const onOpen = vi.fn()
-    render(<KalkulationenPage onOpen={onOpen} />)
+    render(mitRechten(['kalkulation.kalkulation.sehen', 'kalkulation.kalkulation.anlegen', 'kalkulation.details.sehen'], <KalkulationenPage onOpen={onOpen} />))
 
     const zeile = await screen.findByRole('row', { name: /Halter 5 mm S355/ })
     expect(zeile.textContent).toContain('200')
@@ -38,6 +39,16 @@ describe('KalkulationenPage', () => {
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Suche' }), { target: { value: 'konsole' } })
     await waitFor(() => expect(screen.getByText('1 von 2 Kalkulationen')).toBeTruthy())
+  })
+
+  it('ohne details.sehen und anlegen: keine HK-Spalte, kein Anlegen (Vertrieb)', async () => {
+    const ohneHk = liste.map(({ herstellkostenJeStueck: _, ...k }) => k)
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify(ohneHk), { status: 200, headers: { 'Content-Type': 'application/json' } }))))
+    render(mitRechten(['kalkulation.kalkulation.sehen'], <KalkulationenPage onOpen={vi.fn()} />))
+    const zeile = await screen.findByRole('row', { name: /Halter 5 mm S355/ })
+    expect(zeile.textContent).toMatch(/16,40\s€/)
+    expect(screen.queryByRole('columnheader', { name: 'HK je Stk' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Kalkulation anlegen' })).toBeNull()
   })
 
   it('meldet einen Fehler des Servers', async () => {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Anmeldungen } from '../components/Anmeldungen'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { MessageStrip } from '../components/MessageStrip'
@@ -313,6 +314,7 @@ export function BenutzerPage({ id, onOpen }: { id: string; onOpen: (r: Route) =>
             {benutzer.gesperrt && benutzer.gesperrtBis ? <p className="tw-caption">Gesperrt bis {zeit(benutzer.gesperrtBis)} nach zu vielen Fehlversuchen.</p> : null}
           </Card>
         ) : null}
+        {!neu && benutzer && darf('system.protokoll.sehen') ? <Anmeldungen benutzerId={benutzer.id} /> : null}
       </div>
     </div>
   )

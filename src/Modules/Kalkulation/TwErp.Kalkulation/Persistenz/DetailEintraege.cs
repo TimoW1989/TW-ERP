@@ -6,8 +6,12 @@ using TwErp.Kernel.Data;
 namespace TwErp.Kalkulation.Persistenz;
 
 /// <summary>Zeile der Schnittwerttabelle des Mandanten (Tabelle <c>kalkulation.schnittwert</c>).</summary>
+[Protokolliert("Schnittwert", Schluessel = nameof(Protokollschluessel))]
 internal sealed class SchnittwertEintrag : IMandantEigen
 {
+    /// <summary>Werkstoffgruppe/Bearbeitung/Schneidstoff für das Änderungsprotokoll.</summary>
+    public string Protokollschluessel => $"{Werkstoffgruppe}/{Bearbeitung}/{Schneidstoff}";
+
     public Guid Id { get; set; }
 
     public string MandantNummer { get; set; } = "";
@@ -65,6 +69,7 @@ internal sealed class SchnittwertEintrag : IMandantEigen
 }
 
 /// <summary>Gespeicherte Elementgruppe der Bausteinbibliothek (Tabelle <c>kalkulation.bausteinvorlage</c>).</summary>
+[Protokolliert("Baustein", Schluessel = nameof(Name))]
 internal sealed class BausteinvorlageEintrag : IMandantEigen
 {
     public const int NameMaxLaenge = 100;
@@ -77,6 +82,7 @@ internal sealed class BausteinvorlageEintrag : IMandantEigen
     public string Name { get; set; } = "";
 
     /// <summary>Elemente (<see cref="Elementeingabe"/>) als jsonb.</summary>
+    [OhneWert]
     public string Elemente { get; set; } = "[]";
 
     public DateTimeOffset GeaendertAm { get; set; }

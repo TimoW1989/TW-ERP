@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hrefFor, parseHash, routeForTcode, startRoute } from './router'
+import { berechtigungFuer, hrefFor, parseHash, routeForTcode, startRoute, tcodeFuer, TCODES } from './router'
 
 describe('parseHash', () => {
   it.each([
@@ -135,5 +135,34 @@ describe('Benutzerverwaltung', () => {
     expect(routeForTcode('su3')).toEqual({ page: 'passwort' })
     expect(routeForTcode('/nPFCG')).toEqual({ page: 'rollen' })
     expect(routeForTcode('/nEX')).toEqual({ page: 'abmelden' })
+  })
+})
+
+describe('berechtigungFuer und tcodeFuer', () => {
+  it('jede Seite außer Launchpad, Profil und Abmelden braucht einen Schlüssel', () => {
+    expect(berechtigungFuer({ page: 'launchpad' })).toBeNull()
+    expect(berechtigungFuer({ page: 'passwort' })).toBeNull()
+    expect(berechtigungFuer({ page: 'kalkulation' })).toBe('kalkulation.kalkulation.anlegen')
+    expect(berechtigungFuer({ page: 'kalkulation-bearbeiten', nummer: 1 })).toBe('kalkulation.kalkulation.sehen')
+    expect(berechtigungFuer({ page: 'schnittwerte' })).toBe('kalkulation.schnittwerte.sehen')
+    expect(berechtigungFuer({ page: 'arbeitsplatz-anlegen' })).toBe('fertigungsplanung.arbeitsplatz.anlegen')
+    expect(berechtigungFuer({ page: 'betriebskalender' })).toBe('fertigungsplanung.kalender.sehen')
+    expect(berechtigungFuer({ page: 'rollen' })).toBe('system.rollen.sehen')
+    expect(berechtigungFuer({ page: 'mandanten' })).toBe('systemverwalter')
+  })
+
+  it('jeder Transaktionscode hat eine Seite mit Schlüssel oder ist frei', () => {
+    for (const [code, route] of Object.entries(TCODES)) {
+      const noetig = berechtigungFuer(route)
+      if (!['SU3', 'EX'].includes(code)) expect(noetig, code).toMatch(/^(systemverwalter|[a-z]+\.[a-z]+\.[a-z]+)$/)
+    }
+  })
+
+  it('nennt den T-Code der Seite', () => {
+    expect(tcodeFuer({ page: 'kalkulation' })).toBe('KA01')
+    expect(tcodeFuer({ page: 'kalkulation-bearbeiten', nummer: 3 })).toBe('KA02')
+    expect(tcodeFuer({ page: 'arbeitsplatz', nummer: '3101' })).toBe('CR02')
+    expect(tcodeFuer({ page: 'mandanten' })).toBe('SCC4')
+    expect(tcodeFuer({ page: 'launchpad' })).toBeNull()
   })
 })

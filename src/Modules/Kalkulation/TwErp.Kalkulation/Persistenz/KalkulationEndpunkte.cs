@@ -1,5 +1,7 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -7,6 +9,7 @@ using Npgsql;
 using TwErp.Fertigungsplanung.Contracts;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Detail;
+using TwErp.Kernel.Data;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 
@@ -48,15 +51,19 @@ internal static class KalkulationEndpunkte
     public static void MapGespeicherteKalkulationen(this RouteGroupBuilder api)
     {
         // Ohne Datenbank liefert die Auswahl eine leere Liste (Kalkulieren geht weiter, Sätze von Hand).
-        api.MapGet("/arbeitsplaetze", Arbeitsplaetze).Berechtigung(KalkulationBerechtigungen.Sehen).Berechtigung(KalkulationBerechtigungen.Details);
+        api.MapGet("/arbeitsplaetze", Arbeitsplaetze).Berechtigung(KalkulationBerechtigungen.Sehen);
 
         var gespeichert = api.MapGroup("").ErfordertDatenbankUndMandant();
 
-        gespeichert.MapGet("", Liste).Berechtigung(KalkulationBerechtigungen.Sehen).Berechtigung(KalkulationBerechtigungen.Details);
-        gespeichert.MapGet("/{id:guid}", Lesen).Berechtigung(KalkulationBerechtigungen.Sehen).Berechtigung(KalkulationBerechtigungen.Details);
+        gespeichert.MapGet("", Liste).Berechtigung(KalkulationBerechtigungen.Sehen);
+        gespeichert.MapGet("/{id:guid}", Lesen).Berechtigung(KalkulationBerechtigungen.Sehen);
         gespeichert.MapPost("", Anlegen).Berechtigung(KalkulationBerechtigungen.Anlegen);
         gespeichert.MapPut("/{id:guid}", Aendern).Berechtigung(KalkulationBerechtigungen.Aendern);
         gespeichert.MapDelete("/{id:guid}", Loeschen).Berechtigung(KalkulationBerechtigungen.Loeschen);
+        // Änderungen am Einzelsatz: wer die Kalkulation sehen darf; Sätze/Zuschläge nur mit details.sehen.
+        gespeichert.MapGet("/{id:guid}/aenderungen", Aenderungen).Berechtigung(KalkulationBerechtigungen.Sehen);
+        // Staffel einer gesicherten Kalkulation: auch ohne Sätze im Browser (Vertrieb); Herstellkosten filtert der Feldfilter.
+        gespeichert.MapGet("/{id:guid}/staffel", Staffel).Berechtigung(KalkulationBerechtigungen.Sehen);
     }
 
     /// <summary>Kalkulationsliste (optional genau eine Nummer), neueste zuerst; Kennzahlen werden aus den gespeicherten Daten gerechnet.</summary>
@@ -196,6 +203,32 @@ internal static class KalkulationEndpunkte
             return Konflikt(null);
         }
         return Results.NoContent();
+    }
+
+    private static async Task<IResult> Staffel(Guid id, [FromQuery] int[] losgroessen, KalkulationDbContext db, CancellationToken ct)
+    {
+        var eintrag = await Laden(db, id, ct);
+        if (eintrag is null)
+        {
+            return NichtGefunden(id);
+        }
+        try
+        {
+            return Results.Ok(Zuschlagskalkulation.Staffel(eintrag.ZuAuftrag(), losgroessen));
+        }
+        catch (ArgumentException ex)
+        {
+            return Results.Problem(title: "Kalkulation nicht möglich", detail: ex.Message.Split(" (Parameter")[0], statusCode: StatusCodes.Status400BadRequest);
+        }
+    }
+
+    private static async Task<IResult> Aenderungen(Guid id, KalkulationDbContext db, IBerechtigungen rechte, CancellationToken ct)
+    {
+        // Nummern werden nach dem Löschen wieder vergeben: nur Einträge ab dem Anlegen dieses Satzes.
+        var k = await db.Kalkulationen.Where(k => k.Id == id).Select(k => new { k.Nummer, k.ErstelltAm }).FirstOrDefaultAsync(ct);
+        return k is null
+            ? NichtGefunden(id)
+            : Results.Ok(await Aenderungsprotokoll.LesenAsync(db, new AenderungFilter("Kalkulation", k.Nummer.ToString(CultureInfo.InvariantCulture), Von: k.ErstelltAm), rechte, ct));
     }
 
     internal static Task<KalkulationEintrag?> Laden(KalkulationDbContext db, Guid id, CancellationToken ct, bool verfolgen = false)

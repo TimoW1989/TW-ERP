@@ -6,6 +6,7 @@ using TwErp.Kernel.Tenancy;
 namespace TwErp.Kernel.Data.Kern;
 
 /// <summary>Zeile im Mandantenstamm <c>kern.mandant</c>.</summary>
+[Protokolliert("Mandant", Schluessel = nameof(Nummer))]
 public sealed class MandantEintrag
 {
     public string Nummer { get; set; } = "";
@@ -14,7 +15,10 @@ public sealed class MandantEintrag
 
     public bool IstDemo { get; set; }
 
-    public Mandant ZuMandant() => new(Nummer, Name, IstDemo);
+    /// <summary>Gesperrt: niemand kann sich dort anmelden oder hinwechseln, Daten bleiben erhalten.</summary>
+    public bool Gesperrt { get; set; }
+
+    public Mandant ZuMandant() => new(Nummer, Name, IstDemo, Gesperrt);
 }
 
 /// <summary>Daten des Kerns im Schema <c>kern</c>: vorerst nur der Mandantenstamm.</summary>

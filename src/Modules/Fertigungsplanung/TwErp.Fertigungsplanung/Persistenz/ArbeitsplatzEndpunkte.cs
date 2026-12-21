@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Fertigungsplanung.Domain;
+using TwErp.Kernel.Data;
 using TwErp.Kernel.Sicherheit;
 
 namespace TwErp.Fertigungsplanung.Persistenz;
@@ -17,11 +18,13 @@ internal static class ArbeitsplatzEndpunkte
 
     public static void MapArbeitsplaetze(this RouteGroupBuilder api)
     {
-        api.MapGet("/arbeitsplaetze", Liste).Berechtigung(FertigungsplanungBerechtigungen.ArbeitsplatzSehen).Berechtigung(FertigungsplanungBerechtigungen.SaetzeSehen);
-        api.MapGet("/arbeitsplaetze/{id:guid}", Lesen).Berechtigung(FertigungsplanungBerechtigungen.ArbeitsplatzSehen).Berechtigung(FertigungsplanungBerechtigungen.SaetzeSehen);
-        api.MapPost("/arbeitsplaetze", Anlegen).Berechtigung(FertigungsplanungBerechtigungen.ArbeitsplatzAnlegen).Berechtigung(FertigungsplanungBerechtigungen.SaetzeSehen);
-        api.MapPut("/arbeitsplaetze/{id:guid}", Aendern).Berechtigung(FertigungsplanungBerechtigungen.ArbeitsplatzAendern).Berechtigung(FertigungsplanungBerechtigungen.SaetzeSehen);
+        api.MapGet("/arbeitsplaetze", Liste).Berechtigung(FertigungsplanungBerechtigungen.ArbeitsplatzSehen);
+        api.MapGet("/arbeitsplaetze/{id:guid}", Lesen).Berechtigung(FertigungsplanungBerechtigungen.ArbeitsplatzSehen);
+        api.MapPost("/arbeitsplaetze", Anlegen).Berechtigung(FertigungsplanungBerechtigungen.ArbeitsplatzAnlegen);
+        api.MapPut("/arbeitsplaetze/{id:guid}", Aendern).Berechtigung(FertigungsplanungBerechtigungen.ArbeitsplatzAendern);
         api.MapDelete("/arbeitsplaetze/{id:guid}", Loeschen).Berechtigung(FertigungsplanungBerechtigungen.ArbeitsplatzLoeschen);
+        // Änderungen am Einzelsatz: wer den Arbeitsplatz sehen darf; Sätze/Kostenstelle nur mit saetze.sehen.
+        api.MapGet("/arbeitsplaetze/{id:guid}/aenderungen", Aenderungen).Berechtigung(FertigungsplanungBerechtigungen.ArbeitsplatzSehen);
         api.MapGet("/arbeitsplaetze/{id:guid}/kapazitaet", Kapazitaet).Berechtigung(FertigungsplanungBerechtigungen.ArbeitsplatzSehen);
     }
 
@@ -43,8 +46,13 @@ internal static class ArbeitsplatzEndpunkte
         return a is null ? Antworten.NichtGefunden(Was, id) : Results.Ok((await Bezuege.LadenAsync(db, ct)).Ausgabe(a));
     }
 
-    private static async Task<IResult> Anlegen(ArbeitsplatzEingabe eingabe, FertigungsplanungDbContext db, CancellationToken ct)
+    private static async Task<IResult> Anlegen(ArbeitsplatzEingabe eingabe, FertigungsplanungDbContext db, IBerechtigungen rechte, CancellationToken ct)
     {
+        // Ohne saetze.sehen werden gesendete Sätze ignoriert (Konzept 3.2): neue Arbeitsplätze beginnen ohne Satz.
+        if (!await rechte.HatAsync(FertigungsplanungBerechtigungen.SaetzeSehen, ct))
+        {
+            eingabe = eingabe with { MaschinenstundensatzEuro = 0m, LohnstundensatzEuro = 0m, Kostenstelle = null };
+        }
         if (await Pruefe(db, eingabe, null, ct) is { } fehler)
         {
             return fehler;
@@ -57,12 +65,17 @@ internal static class ArbeitsplatzEndpunkte
             ?? Results.Created($"/api/fertigungsplanung/arbeitsplaetze/{a.Id}", (await Bezuege.LadenAsync(db, ct)).Ausgabe(a));
     }
 
-    private static async Task<IResult> Aendern(Guid id, ArbeitsplatzEingabe eingabe, FertigungsplanungDbContext db, CancellationToken ct)
+    private static async Task<IResult> Aendern(Guid id, ArbeitsplatzEingabe eingabe, FertigungsplanungDbContext db, IBerechtigungen rechte, CancellationToken ct)
     {
         var a = await db.Arbeitsplaetze.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (a is null)
         {
             return Antworten.NichtGefunden(Was, id);
+        }
+        // Ohne saetze.sehen bleiben die gespeicherten Sätze und die Kostenstelle stehen; gesendete Werte zählen nicht.
+        if (!await rechte.HatAsync(FertigungsplanungBerechtigungen.SaetzeSehen, ct))
+        {
+            eingabe = eingabe with { MaschinenstundensatzEuro = a.MaschinenstundensatzEuro, LohnstundensatzEuro = a.LohnstundensatzEuro, Kostenstelle = a.Kostenstelle };
         }
         if (a.Version != eingabe.Version)
         {
@@ -91,6 +104,15 @@ internal static class ArbeitsplatzEndpunkte
         }
         db.Arbeitsplaetze.Remove(a);
         return await Antworten.SichernAsync(db, Was, "nummer", "", ct) ?? Results.NoContent();
+    }
+
+    private static async Task<IResult> Aenderungen(Guid id, FertigungsplanungDbContext db, IBerechtigungen rechte, CancellationToken ct)
+    {
+        // Nummern sind nach dem Löschen wieder frei: nur Einträge ab dem Anlegen dieses Satzes.
+        var a = await db.Arbeitsplaetze.Where(a => a.Id == id).Select(a => new { a.Nummer, a.ErstelltAm }).FirstOrDefaultAsync(ct);
+        return a is null
+            ? Antworten.NichtGefunden(Was, id)
+            : Results.Ok(await Aenderungsprotokoll.LesenAsync(db, new AenderungFilter("Arbeitsplatz", a.Nummer, Von: a.ErstelltAm), rechte, ct));
     }
 
     private static async Task<IResult> Kapazitaet(Guid id, DateOnly? von, DateOnly? bis, FertigungsplanungDbContext db, CancellationToken ct)

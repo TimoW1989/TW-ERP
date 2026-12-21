@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import { setTheme as setUi5Theme } from '@ui5/webcomponents-base/dist/config/Theme.js'
 import { ShellBar, ToggleButton } from '@ui5/webcomponents-react'
 import { ApiError, beiAbmeldung, getIch, getSystem, type Ich, type SystemInfo } from './lib/api'
-import { abmelden, beiSitzungsaenderung, mandantWechseln, sitzungGeaendert } from './lib/benutzer'
+import { abmelden, beiSitzungsaenderung, darf, mandantWechseln, sitzungGeaendert } from './lib/benutzer'
 import { BerechtigungenProvider } from './lib/berechtigungen'
-import { routeForTcode, type Route } from './lib/router'
+import { berechtigungFuer, routeForTcode, tcodeFuer, type Route } from './lib/router'
 import { saveTheme, UI5_THEMES, type Theme } from './lib/theme'
 import { useRoute } from './lib/useRoute'
 import { ArbeitsplaetzePage } from './pages/ArbeitsplaetzePage'
@@ -19,6 +19,8 @@ import { SchichtmodellePage } from './pages/SchichtmodellePage'
 import { LaunchpadPage } from './pages/LaunchpadPage'
 import { AnmeldungPage } from './pages/AnmeldungPage'
 import { BenutzerlistePage, BenutzerPage } from './pages/BenutzerPage'
+import { KeineBerechtigungPage } from './pages/KeineBerechtigungPage'
+import { MandantenPage } from './pages/MandantenPage'
 import { PasswortPage } from './pages/PasswortPage'
 import { RollenlistePage, RollePage } from './pages/RollenPage'
 
@@ -84,11 +86,17 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
     saveTheme(window.localStorage, theme)
   }, [theme])
 
+  const ich = sitzung.zustand === 'angemeldet' ? sitzung.ich : null
   const onTcodeKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'Enter') return
     const r = routeForTcode(tcode)
     if (!r) {
       setTcodeError(`Transaktion ${tcode.trim() || '(leer)'} gibt es nicht.`)
+      return
+    }
+    const noetig = berechtigungFuer(r)
+    if (noetig && ich && !darf(ich, noetig)) {
+      setTcodeError(`Keine Berechtigung für ${tcodeFuer(r) ?? tcode.trim().toUpperCase()} (fehlt: ${noetig}).`)
       return
     }
     setTcodeError(null)
@@ -97,7 +105,6 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
     else navigate(r)
   }
 
-  const ich = sitzung.zustand === 'angemeldet' ? sitzung.ich : null
   const mandant = ich ? `Mandant ${ich.mandant.nummer} · ${ich.mandant.name}` : undefined
 
   return (
@@ -194,6 +201,9 @@ function Benutzermenue({ ich, onPasswort, onMandant, onAbmelden }: { ich: Ich; o
 }
 
 function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | null, ich: Ich, angemeldet: (ich: Ich) => void) {
+  // Direktaufruf ohne Recht (Lesezeichen, Link): Seite mit fehlendem Schlüssel statt leerer Seite und 403-Meldungen.
+  const noetig = berechtigungFuer(route)
+  if (noetig && !darf(ich, noetig)) return <KeineBerechtigungPage tcode={tcodeFuer(route)} schluessel={noetig} />
   switch (route.page) {
     // Anlegen (KA01) und Bearbeiten (KA02) sind dieselbe Seite: nach dem Anlegen wechselt nur die Adresse.
     case 'kalkulation': return <KalkulationPage key="kalkulation" nummer={null} vorlage={route.vorlage} onOpen={navigate} />
@@ -213,6 +223,7 @@ function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | 
     case 'rollen': return <RollenlistePage onOpen={navigate} />
     case 'rolle': return <RollePage key={`${route.id}-${route.vorlage ?? ''}`} id={route.id} vorlage={route.vorlage} onOpen={navigate} />
     case 'passwort': return <PasswortPage ich={ich} onGeaendert={angemeldet} />
+    case 'mandanten': return <MandantenPage ich={ich} onGeaendert={angemeldet} />
     case 'abmelden':
     case 'launchpad': return <LaunchpadPage version={system?.version ?? null} ich={ich} onOpen={navigate} />
   }

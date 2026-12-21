@@ -22,7 +22,7 @@ export function AnmeldungPage({ system, onAngemeldet }: { system: SystemInfo | n
         </header>
         <div className="tw-card-body">
           {einrichtung
-            ? <Einrichtung onFertig={onAngemeldet} onZurueck={() => setEinrichtung(false)} />
+            ? <Einrichtung mitMandant={system?.ersterMandantNoetig ?? false} onFertig={onAngemeldet} onZurueck={() => setEinrichtung(false)} />
             : <Anmeldung system={system} onAngemeldet={onAngemeldet} onEinrichten={() => setEinrichtung(true)} />}
         </div>
       </section>
@@ -78,8 +78,8 @@ function Anmeldung({ system, onAngemeldet, onEinrichten }: { system: SystemInfo 
   )
 }
 
-function Einrichtung({ onFertig, onZurueck }: { onFertig: (ich: Ich) => void; onZurueck: () => void }) {
-  const [werte, setWerte] = useState({ code: '', anmeldename: '', name: '', passwort: '', wiederholung: '' })
+function Einrichtung({ mitMandant, onFertig, onZurueck }: { mitMandant: boolean; onFertig: (ich: Ich) => void; onZurueck: () => void }) {
+  const [werte, setWerte] = useState({ code: '', anmeldename: '', name: '', passwort: '', wiederholung: '', mandantNummer: '', mandantName: '' })
   const [felder, setFelder] = useState<Record<string, string>>({})
   const [fehler, setFehler] = useState<string | null>(null)
   const setze = (k: keyof typeof werte, v: string) => { setWerte({ ...werte, [k]: v }); setFelder({ ...felder, [k]: '' }) }
@@ -91,7 +91,8 @@ function Einrichtung({ onFertig, onZurueck }: { onFertig: (ich: Ich) => void; on
       return
     }
     try {
-      onFertig(await einrichten({ code: werte.code.trim(), anmeldename: werte.anmeldename.trim(), name: werte.name.trim(), passwort: werte.passwort }))
+      const mandant = mitMandant ? { mandantNummer: werte.mandantNummer.trim(), mandantName: werte.mandantName.trim() } : {}
+      onFertig(await einrichten({ code: werte.code.trim(), anmeldename: werte.anmeldename.trim(), name: werte.name.trim(), passwort: werte.passwort, ...mandant }))
     } catch (err) {
       setFelder(err instanceof ApiError ? err.fields : {})
       setFehler(text(err))
@@ -117,6 +118,9 @@ function Einrichtung({ onFertig, onZurueck }: { onFertig: (ich: Ich) => void; on
       {feld('passwort', 'Passwort', { type: 'password', autoComplete: 'new-password' })}
       {feld('wiederholung', 'Passwort wiederholen', { type: 'password', autoComplete: 'new-password' })}
       <p className="tw-caption">Mindestens 12 Zeichen; nicht der Anmeldename und nicht „TW-ERP“.</p>
+      {/* Leere Datenbank ohne Demomandant: die Einrichtung legt den ersten Mandanten mit an. */}
+      {mitMandant ? feld('mandantNummer', 'Erster Mandant: Nummer', { autoComplete: 'off', className: 'tw-input tw-mono' }) : null}
+      {mitMandant ? feld('mandantName', 'Erster Mandant: Name', { autoComplete: 'organization' }) : null}
       <div className="tw-login-actions">
         <button type="submit" className="tw-btn tw-btn-emphasized">Einrichten</button>
         <button type="button" className="tw-btn tw-btn-transparent" onClick={onZurueck}>Zur Anmeldung</button>

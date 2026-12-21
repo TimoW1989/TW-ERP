@@ -132,6 +132,67 @@ namespace TwErp.Kernel.Data.Benutzer.Migrations
                     b.ToTable("benutzer_token", "benutzer");
                 });
 
+            modelBuilder.Entity("TwErp.Kernel.Data.Aenderung", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Aenderungen")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("aenderungen");
+
+                    b.Property<string>("Aktion")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("aktion");
+
+                    b.Property<Guid?>("BenutzerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("benutzer_id");
+
+                    b.Property<string>("BenutzerName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("benutzer_name");
+
+                    b.Property<string>("MandantNummer")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Objektart")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("objektart");
+
+                    b.Property<string>("Objektschluessel")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("objektschluessel");
+
+                    b.Property<DateTimeOffset>("Zeit")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("zeit");
+
+                    b.HasKey("Id")
+                        .HasName("pk_aenderung");
+
+                    b.HasIndex("Zeit")
+                        .HasDatabaseName("ix_aenderung_zeit");
+
+                    b.HasIndex("MandantNummer", "Objektart", "Objektschluessel")
+                        .HasDatabaseName("ix_aenderung_mandant_nummer_objektart_objektschluessel");
+
+                    b.ToTable("aenderung", "benutzer");
+                });
+
             modelBuilder.Entity("TwErp.Kernel.Data.Benutzer.Anmeldeereignis", b =>
                 {
                     b.Property<Guid>("Id")

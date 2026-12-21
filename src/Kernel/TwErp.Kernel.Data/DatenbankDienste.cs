@@ -25,6 +25,7 @@ public static partial class DatenbankDienste
         services.AddModulDbContext<KernDbContext>();
         services.AddScoped<IMandantVerzeichnis, MandantVerzeichnis>();
         services.AddScoped<DemoMandant>();
+        services.AddScoped<Protokollschalter>();
         return services;
     }
 
@@ -45,6 +46,7 @@ public static partial class DatenbankDienste
             }
         });
         services.AddScoped<IModulDatenbank, ModulDatenbank<TContext>>();
+        services.AddScoped<IAenderungsleser, Aenderungsleser<TContext>>();
         return services;
     }
 

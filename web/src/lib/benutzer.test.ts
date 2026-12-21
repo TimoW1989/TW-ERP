@@ -12,6 +12,11 @@ describe('darf', () => {
     expect(darf({ berechtigungen: ['m.a.sehen'] }, 'm.a.aendern')).toBe(false)
     expect(darf(null, 'm.a.sehen')).toBe(false)
   })
+
+  it('„systemverwalter“ ist das Kennzeichen am Benutzer, kein Katalogschlüssel', () => {
+    expect(darf({ berechtigungen: ['systemverwalter'], benutzer: { systemverwalter: false } }, 'systemverwalter')).toBe(false)
+    expect(darf({ berechtigungen: [], benutzer: { systemverwalter: true } }, 'systemverwalter')).toBe(true)
+  })
 })
 
 describe('schalte', () => {

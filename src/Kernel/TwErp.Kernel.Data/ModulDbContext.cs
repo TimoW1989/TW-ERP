@@ -2,8 +2,11 @@ using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.DependencyInjection;
 using TwErp.Kernel.Persistenz;
+using TwErp.Kernel.Sicherheit;
 using TwErp.Kernel.Tenancy;
 
 namespace TwErp.Kernel.Data;
@@ -24,12 +27,16 @@ public abstract class ModulDbContext : DbContext
     public const string Historientabelle = "__ef_migrations_history";
 
     private readonly IMandantKontext _mandant;
+    private readonly IServiceProvider? _dienste;
 
     protected ModulDbContext(DbContextOptions options, DatenbankOptionen datenbank, IMandantKontext mandant, string logischesSchema)
         : base(options)
     {
+        ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(datenbank);
         _mandant = mandant;
+        // Scoped Anwendungsdienste (aktueller Benutzer, Protokollschalter); fehlen zur Entwurfszeit.
+        _dienste = options.FindExtension<CoreOptionsExtension>()?.ApplicationServiceProvider;
         LogischesSchema = logischesSchema;
         SchemaPraefix = datenbank.SchemaPraefix;
         Schema = datenbank.Schema(logischesSchema);
@@ -47,7 +54,34 @@ public abstract class ModulDbContext : DbContext
     /// <summary>Mandant der aktuellen Anfrage; der Mandantenfilter liest ihn bei jeder Abfrage neu.</summary>
     public string MandantNummer => _mandant.Nummer;
 
+    /// <summary>Änderungsprotokoll dieses Schemas (Konzept Benutzerverwaltung 3.4), geschrieben in derselben Transaktion.</summary>
+    public DbSet<Aenderung> Aenderungen => Set<Aenderung>();
+
     protected abstract void KonfiguriereModell(ModelBuilder modelBuilder);
+
+    /// <summary>Eigenschaften fremder Basisklassen (Identity), die nie protokolliert werden.</summary>
+    protected internal virtual bool NichtProtokolliert(IProperty eigenschaft) => false;
+
+    /// <summary>Eigenschaften fremder Basisklassen, die nur als „geändert“ erscheinen.</summary>
+    protected internal virtual bool OhneWert(IProperty eigenschaft) => false;
+
+    internal Aenderung NeueZeile(string objektart, string objektschluessel, string aktion, string? mandant, IReadOnlyList<AenderungFeld> felder)
+    {
+        var benutzer = _dienste?.GetService<IAktuellerBenutzer>();
+        var zeit = _dienste?.GetService<TimeProvider>() ?? TimeProvider.System;
+        return new Aenderung
+        {
+            Id = Guid.CreateVersion7(),
+            Zeit = zeit.GetUtcNow(),
+            MandantNummer = mandant ?? (MandantNummer.Length > 0 ? MandantNummer : null),
+            BenutzerId = benutzer?.Id,
+            BenutzerName = benutzer?.Name ?? "system",
+            Objektart = objektart,
+            Objektschluessel = objektschluessel.Length > 100 ? objektschluessel[..100] : objektschluessel,
+            Aktion = aktion,
+            Aenderungen = Aenderungsprotokoll.Serialisieren(felder),
+        };
+    }
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
@@ -72,6 +106,19 @@ public abstract class ModulDbContext : DbContext
         ArgumentNullException.ThrowIfNull(modelBuilder);
         modelBuilder.HasDefaultSchema(Schema);
         KonfiguriereModell(modelBuilder);
+        modelBuilder.Entity<Aenderung>(a =>
+        {
+            a.ToTable("aenderung");
+            a.HasKey(x => x.Id);
+            a.Property(x => x.MandantNummer).HasMaxLength(10);
+            a.Property(x => x.BenutzerName).HasMaxLength(100).IsRequired();
+            a.Property(x => x.Objektart).HasMaxLength(50).IsRequired();
+            a.Property(x => x.Objektschluessel).HasMaxLength(100).IsRequired();
+            a.Property(x => x.Aktion).HasMaxLength(20).IsRequired();
+            a.Property(x => x.Aenderungen).HasColumnType("jsonb").IsRequired();
+            a.HasIndex(x => new { x.MandantNummer, x.Objektart, x.Objektschluessel });
+            a.HasIndex(x => x.Zeit);
+        });
 
         foreach (var entitaet in modelBuilder.Model.GetEntityTypes().ToList())
         {
@@ -97,7 +144,7 @@ public abstract class ModulDbContext : DbContext
         SnakeCase.Anwenden(modelBuilder.Model);
     }
 
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         foreach (var eintrag in ChangeTracker.Entries<IMandantEigen>())
         {
@@ -106,7 +153,28 @@ public abstract class ModulDbContext : DbContext
                 eintrag.Entity.MandantNummer = MandantNummer;
             }
         }
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+
+        // Protokollzeilen kommen in denselben SaveChanges-Aufruf und damit in dieselbe Transaktion wie die Änderung.
+        List<Aenderung> zeilen = [];
+        if (_dienste?.GetService<Protokollschalter>() is not { Aus: true })
+        {
+            ChangeTracker.DetectChanges();
+            zeilen = Aenderungsprotokoll.Erfassen(this);
+            Aenderungen.AddRange(zeilen);
+        }
+        try
+        {
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+        catch
+        {
+            // Bei erneutem Versuch nicht doppelt protokollieren.
+            foreach (var zeile in zeilen)
+            {
+                Entry(zeile).State = EntityState.Detached;
+            }
+            throw;
+        }
     }
 
     /// <summary>

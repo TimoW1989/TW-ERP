@@ -41,27 +41,27 @@ public sealed class KalkulationModule : IModule
     {
         var api = endpoints.MapGroup("/api/kalkulation").WithTags("Kalkulation");
 
-        // Grobe Vorstufe (Paket A): Antworten mit Sätzen, Zuschlägen, Gewinn oder Kosten verlangen zusätzlich details.sehen.
+        // Sätze, Zuschläge, Gewinn und Kosten entfernt der Feldfilter ohne details.sehen (KalkulationBerechtigungen.Details).
         api.MapPost("/berechnen", (Kalkulationsauftrag auftrag) => Ausfuehren(() => Zuschlagskalkulation.Berechne(auftrag)))
-            .Berechtigung(KalkulationBerechtigungen.Sehen).Berechtigung(KalkulationBerechtigungen.Details);
+            .Berechtigung(KalkulationBerechtigungen.Sehen);
 
         // Losgrößen kommen aus der Abfrage (?losgroessen=1&losgroessen=10), der Auftrag aus dem Body;
         // zwei Body-Parameter kann Minimal API nicht binden.
         api.MapPost("/staffel", (Kalkulationsauftrag auftrag, [FromQuery] int[] losgroessen) =>
             Ausfuehren(() => Zuschlagskalkulation.Staffel(auftrag, losgroessen)))
-            .Berechtigung(KalkulationBerechtigungen.Sehen).Berechtigung(KalkulationBerechtigungen.Details);
+            .Berechtigung(KalkulationBerechtigungen.Sehen);
 
         api.MapGet("/beispiel", (int? losgroesse) =>
             Ausfuehren(() => Zuschlagskalkulation.Berechne(Beispielkalkulation.Konsole(losgroesse ?? 50))))
-            .Berechtigung(KalkulationBerechtigungen.Sehen).Berechtigung(KalkulationBerechtigungen.Details);
+            .Berechtigung(KalkulationBerechtigungen.Sehen);
 
         // Eingaben des Beispielteils als Vorlage für die Oberfläche (ohne Datenbank).
         api.MapGet("/beispiel/auftrag", () => Results.Ok(Beispielkalkulation.Konsole()))
-            .Berechtigung(KalkulationBerechtigungen.Sehen).Berechtigung(KalkulationBerechtigungen.Details);
+            .Berechtigung(KalkulationBerechtigungen.Sehen);
 
         api.MapGet("/beispiel/staffel", () =>
             Ausfuehren(() => Zuschlagskalkulation.Staffel(Beispielkalkulation.Konsole(), [1, 10, 50, 100, 500])))
-            .Berechtigung(KalkulationBerechtigungen.Sehen).Berechtigung(KalkulationBerechtigungen.Details);
+            .Berechtigung(KalkulationBerechtigungen.Sehen);
 
         // Gespeicherte Kalkulationen je Mandant: GET/POST /api/kalkulation, GET/PUT/DELETE /api/kalkulation/{id}.
         api.MapGespeicherteKalkulationen();
@@ -98,13 +98,21 @@ public static class KalkulationBerechtigungen
 
     private const string Kalkulationen = "Kalkulationen";
 
+    /// <summary>JSON-Felder, die nur mit <see cref="Details"/> ausgegeben werden (Feldfilter, in jeder Tiefe).</summary>
+    public static IReadOnlyList<string> DetailFelder { get; } =
+    [
+        "stundensatzEuro", "stammsatzEuro", "zuschlaege", "schema", "materialkosten", "fertigungskosten", "herstellkosten",
+        "herstellkostenJeStueck", "selbstkosten", "kostenJeStueck", "kostenJeStueckExakt", "materialeinzelkostenJeStueck",
+        "sondereinzelkostenFertigungJeLos", "preisJeStueck",
+    ];
+
     public static IReadOnlyList<Berechtigung> Alle { get; } =
     [
         new(Sehen, "Kalkulationen anzeigen und rechnen", Kalkulationen),
         new(Anlegen, "Kalkulationen anlegen", Kalkulationen, Voraussetzt: [Sehen, Details]),
         new(Aendern, "Kalkulationen ändern (auch Detailkalkulation)", Kalkulationen, Voraussetzt: [Sehen, Details]),
         new(Loeschen, "Kalkulationen löschen", Kalkulationen, Voraussetzt: [Sehen, Details]),
-        new(Details, "Sätze, Zuschläge, Gewinn und Kosten sehen", Kalkulationen, IstFeld: true),
+        new(Details, "Sätze, Zuschläge, Gewinn und Kosten sehen", Kalkulationen, IstFeld: true, Felder: DetailFelder),
         new(SchnittwerteSehen, "Schnittwerte anzeigen", "Schnittwerte"),
         new(SchnittwerteAendern, "Schnittwerte ändern, Richtwerte übernehmen", "Schnittwerte", Voraussetzt: [SchnittwerteSehen]),
         new(VorlagenSehen, "Bausteinbibliothek anzeigen", "Bausteine"),

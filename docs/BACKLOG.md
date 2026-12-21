@@ -47,6 +47,19 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    *Stand 21.12.2026:* Paket A fertig und grün (Backend, SU01/SU3/PFCG, Anmeldeseite, E2E/Visual je Rolle,
    Testversion-LIESMICH, ENTWICKLUNG.md). Offen ist Paket B; dazu Mandantenverwaltung (Einrichtung ohne
    Mandant endet sonst mit 409).
+   *Stand 21.12.2026 (Paket B, Backend):* Feldfilter statt Vorstufe (Felder im Manifest, entfernt in jeder Tiefe
+   unter `/api/<modul>`; Arbeitsplatz ändern ohne `saetze.sehen` lässt Sätze stehen), Änderungsprotokoll
+   `<schema>.aenderung` in jeder Transaktion (`[Protokolliert]`, Kindzeilen unter dem Kopf, sensible Felder nur mit
+   Feldrecht lesbar), `GET …/{id}/aenderungen` für Kalkulation und Arbeitsplatz, `GET /api/system/protokoll` und
+   `/anmeldeprotokoll` (`system.protokoll.sehen`), Mandantenverwaltung `/api/system/mandantenverwaltung` für
+   Systemverwalter (anlegen, umbenennen, sperren), Einrichtung ohne Mandant legt den ersten an. Werker-PIN/Terminal
+   verschoben zum Modul Werker-Terminal.
+   *Stand 21.12.2026 (Paket B, Oberfläche):* Seiten-Schlüssel je Route/T-Code, Launchpad nur mit erlaubten Kacheln,
+   T-Code ohne Recht abgewiesen, Direktaufruf → „Keine Berechtigung“ mit Schlüssel; Knöpfe nach Recht, Formulare ohne
+   Änderungsrecht schreibgeschützt (KA02, CR02, OP4A, SCAL, KA11); ohne Feldrecht keine Sätze/Zuschläge/Kosten
+   (Staffel gesicherter Kalkulationen rechnet der Server). Abschnitt „Änderungen“ in KA02/CR02, „Anmeldungen“ in SU01,
+   SCC4 Mandantenverwaltung (nur Systemverwalter), Einrichtung mit erstem Mandanten. Offen: zentrale
+   Protokollansicht (SM20-artig, API steht), Benutzeroberfläche für Mandanten-Admins ohne Systemverwalter.
 2b. **Kern-Datenmodell** (Querschnitt): Mengeneinheiten
    mit Umrechnung (Stk, kg, m, m², Dicke × Dichte), Chargen (mehrstufig), Betriebsmittel als zweite
    Ressource neben der Maschine (Werkzeug/Form, Pressform, Gehänge, Peripherie), Kostenart Energie.

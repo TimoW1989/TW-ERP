@@ -96,7 +96,7 @@ nicht zugeordnete → 403.
 
 ### Anmeldung und Berechtigungen
 
-Konzept: `docs/konzepte/benutzerverwaltung.md` (Paket A umgesetzt, Paket B offen).
+Konzept: `docs/konzepte/benutzerverwaltung.md` (Paket A und B umgesetzt; PIN/Ausweis/Terminal kommen mit dem Werker-Terminal).
 
 - **Anmeldung:** ASP.NET Core Identity (nur Core, PBKDF2) im Schema `benutzer`, Sitzung als Cookie
   `twerp.sitzung` (HttpOnly, SameSite=Strict, 8 h gleitend, höchstens 12 h). Data-Protection-Schlüssel in
@@ -118,6 +118,26 @@ Konzept: `docs/konzepte/benutzerverwaltung.md` (Paket A umgesetzt, Paket B offen
   (`Anmeldung:OhneDatenbank` = `Gast` | `Gesperrt`).
 - **Entwickler-Konto (optional):** das User Secret `Anmeldung:EntwicklerPasswort` legt in Development den
   Systemverwalter `entwickler` an (abschaltbar mit `Anmeldung:Entwickler = false`).
+- **Feldfilter (Paket B):** Berechtigungen mit `Felder` (z. B. `kalkulation.details.sehen`,
+  `fertigungsplanung.saetze.sehen`) sind Feldrechte. Ein globaler Endpunktfilter (`MitFeldfilter()` in
+  `Program.cs`) entfernt die genannten JSON-Eigenschaften aus jeder Antwort unter `/api/<modul>`, wenn das
+  Feldrecht fehlt; neue sensible Felder also im Modulmanifest unter `Felder` eintragen. Schreiben ohne
+  Feldrecht: Arbeitsplatz behält Sätze/Kostenstelle; Kalkulationen ohne `details.sehen` sind ohnehin nur lesbar.
+  Test `PaketBDatenbankTests` prüft generisch alle GET-Endpunkte je Feldrecht.
+- **Änderungsprotokoll:** Tabelle `aenderung` in jedem Modulschema, geschrieben von `ModulDbContext` in
+  derselben `SaveChanges`-Transaktion. Protokolliert werden Entitäten mit `[Protokolliert("Art", Schluessel=…)]`,
+  Kinder mit `[ProtokollTeil]`; `[NichtProtokolliert]`, `[OhneWert]` (nur „geändert“) und
+  `[Feldberechtigung]` (Feld nur mit Feldrecht sichtbar) an Eigenschaften. Lesen: `Aenderungsprotokoll.LesenAsync`;
+  je Objekt `GET /api/kalkulation/{id}/aenderungen`, `GET /api/fertigungsplanung/arbeitsplaetze/{id}/aenderungen`
+  (Recht „sehen“ des Objekts), zentral `GET /api/system/protokoll` und `GET /api/system/anmeldeprotokoll`
+  (`system.protokoll.sehen`). Demodaten-Reset schreibt nur einen Hinweis (`Protokollschalter.Aus`).
+- **Mandantenverwaltung (SCC4):** `GET/POST /api/system/mandantenverwaltung`, `PUT …/{nummer}` (Name, Sperre),
+  nur Systemverwalter. Wer anlegt, wird Administrator im neuen Mandanten. Gesperrte Mandanten erlauben keine
+  Anmeldung und keinen Wechsel. Ohne jeden Mandanten verlangt die Ersteinrichtung `mandantNummer`/`mandantName`
+  (`/api/system` meldet `ersterMandantNoetig`).
+- **Oberfläche:** `berechtigungFuer(route)` in `web/src/lib/router.ts` nennt den Schlüssel je Seite; Launchpad,
+  T-Code-Feld und Direktaufruf (Seite „Keine Berechtigung“ mit Schlüssel) richten sich danach. Seiten fragen
+  `useDarf()` für Knöpfe und schalten Formulare ohne Änderungsrecht per `<fieldset disabled>` auf nur lesen.
 
 | Schlüssel | Standard | Wirkung |
 |---|---|---|

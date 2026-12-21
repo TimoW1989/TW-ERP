@@ -1,6 +1,6 @@
 // Formularzustand der Kalkulation (KA01/KA02): Texte wie eingegeben, Umwandlung in den Kalkulationsauftrag,
 // Arbeitsplatzwahl mit Stammsatz, Übersteuern und Abweichung vom Stamm.
-import type { ArbeitsgangAbgleich, ArbeitsplatzAuswahl, Detailauftrag, Detailergebnis, Kalkulationsauftrag } from './api'
+import type { ArbeitsgangAbgleich, ArbeitsplatzAuswahl, Detailauftrag, Detailergebnis, Kalkulationsauftrag, Zuschlagssaetze } from './api'
 import { formatNumber, parseNumber } from './format'
 
 export interface AgZeile {
@@ -37,7 +37,7 @@ const key = () => naechsterKey++
 
 const zahl = (n: number, stellen = 2) => formatNumber(n, stellen)
 /** Zahl für ein Eingabefeld: ohne unnötige Nachkommastellen („15“, „0,62“). */
-export const feldwert = (n: number) => zahl(n, 4).replace(/,?0+$/, '')
+export const feldwert = (n: number | undefined) => (n === undefined ? '' : zahl(n, 4).replace(/,?0+$/, ''))
 
 export const STANDARD_ZUSCHLAEGE: ZuschlagsFormular = { mgk: '8', fl: '10', vwgk: '9', vtgk: '6', gewinn: '12', skonto: '2' }
 
@@ -59,8 +59,9 @@ export function naechsteAgNummer(zeilen: readonly AgZeile[]): string {
   return String(Math.floor(max / 10) * 10 + 10).padStart(4, '0')
 }
 
+/** Ohne kalkulation.details.sehen fehlen Sätze, Zuschläge und Kosten im Auftrag: Felder bleiben dann leer (nur Anzeige). */
 export function formularAusAuftrag(a: Kalkulationsauftrag): KalkulationsFormular {
-  const z = a.zuschlaege
+  const z: Partial<Zuschlagssaetze> = a.zuschlaege ?? {}
   return {
     bezeichnung: a.bezeichnung,
     losgroesse: String(a.losgroesse),
@@ -95,9 +96,9 @@ export function formularAusAuftrag(a: Kalkulationsauftrag): KalkulationsFormular
 export function stammAus(auswahl: readonly ArbeitsplatzAuswahl[], abgleich: readonly ArbeitsgangAbgleich[] = []): Stamm {
   const s: Record<string, StammEintrag> = {}
   for (const a of abgleich) {
-    if (a.bekannt && a.stammsatzEuro !== null) s[a.arbeitsplatz] = { bezeichnung: a.bezeichnung ?? '', satz: a.stammsatzEuro, gesperrt: a.gesperrt }
+    if (a.bekannt && a.stammsatzEuro != null) s[a.arbeitsplatz] = { bezeichnung: a.bezeichnung ?? '', satz: a.stammsatzEuro, gesperrt: a.gesperrt }
   }
-  for (const a of auswahl) s[a.nummer] = { bezeichnung: a.bezeichnung, satz: a.stundensatzEuro, gesperrt: a.gesperrt }
+  for (const a of auswahl) s[a.nummer] = { bezeichnung: a.bezeichnung, satz: a.stundensatzEuro ?? 0, gesperrt: a.gesperrt }
   return s
 }
 

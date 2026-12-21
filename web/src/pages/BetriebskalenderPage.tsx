@@ -20,6 +20,7 @@ import {
 import { formatDate, formatRange, parseIsoDate, WOCHENTAGE } from '../lib/datum'
 import { ladeFeiertagsauswahl, speichereFeiertagsauswahl } from '../lib/feiertagsauswahl'
 import { gruppiereKalender } from '../lib/kalender'
+import { useDarf } from '../lib/berechtigungen'
 import type { Route } from '../lib/router'
 
 interface Meldung { tone: Tone; title: string; text: string }
@@ -31,6 +32,8 @@ const wochentag = (iso: string) => WOCHENTAGE[((parseIsoDate(iso)?.getDay() ?? 1
  * als Vorschlag ansehen und übernehmen, Betriebsurlaub von–bis eintragen. Bundesland und 24./31.12. merkt der Browser.
  */
 export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void }) {
+  // Ohne kalender.aendern nur Anzeige: Löschen, Feiertage übernehmen und Eintragen entfallen.
+  const aendern = useDarf()('fertigungsplanung.kalender.aendern')
   const [jahr, setJahr] = useState(() => new Date().getFullYear())
   const [tage, setTage] = useState<Kalendertag[] | null>(null)
   const [meldung, setMeldung] = useState<Meldung | null>(null)
@@ -145,9 +148,11 @@ export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void })
                     <td>{z.bezeichnung}</td>
                     <td><StatusBadge tone={z.art === 'Feiertag' ? 'neutral' : 'warning'}>{z.art}</StatusBadge></td>
                     <td className="tw-end">
-                      <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" disabled={arbeitet} aria-label={`${z.bezeichnung} ${formatRange(z.von, z.bis)} löschen`} onClick={() => void loeschen(z.tage)}>
-                        Löschen
-                      </button>
+                      {aendern ? (
+                        <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" disabled={arbeitet} aria-label={`${z.bezeichnung} ${formatRange(z.von, z.bis)} löschen`} onClick={() => void loeschen(z.tage)}>
+                          Löschen
+                        </button>
+                      ) : null}
                     </td>
                   </tr>
                 ))}
@@ -190,13 +195,13 @@ export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void })
                 ))}
               </tbody>
             </table>
-            <div className="tw-card-note">
+            <div className="tw-card-note" hidden={!aendern}>
               <button type="button" className="tw-btn tw-btn-emphasized" disabled={arbeitet || !vorschlag || neu === 0} onClick={() => void feiertage()}>
                 {neu === 0 && vorschlag ? `Alle Feiertage ${jahr} sind eingetragen` : `${neu} ${neu === 1 ? 'Feiertag' : 'Feiertage'} ${jahr} übernehmen`}
               </button>
             </div>
           </Card>
-          <Card title="Zeitraum eintragen" id="card-zeitraum">
+          {aendern ? <Card title="Zeitraum eintragen" id="card-zeitraum">
             <form className="tw-form-grid tw-form-grid-1" onSubmit={(e) => { e.preventDefault(); void eintragen() }}>
               <Field id="kal-von" label="Von" required error={feldfehler.von}>
                 <input id="kal-von" type="date" className="tw-input" value={von} aria-required="true" onChange={(e) => setVon(e.target.value)} {...fieldAria('kal-von', feldfehler.von)} />
@@ -218,7 +223,7 @@ export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void })
               </div>
             </form>
             <p className="tw-caption tw-card-note">Tage mit vorhandenem Eintrag (z. B. Feiertage) bleiben unverändert.</p>
-          </Card>
+          </Card> : null}
         </div>
       </div>
     </div>

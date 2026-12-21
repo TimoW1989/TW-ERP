@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.EntityFrameworkCore.Metadata;
 using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
@@ -12,6 +13,7 @@ namespace TwErp.Kernel.Data.Benutzer;
 /// Benutzer der Installation (installationsweit, Anmeldename eindeutig). Identity-Felder (Hash, Stempel, Sperre)
 /// liegen unter deutschen Spaltennamen; Telefon, Zwei-Faktor und E-Mail-Bestätigung werden nicht gespeichert.
 /// </summary>
+[Protokolliert("Benutzer", Schluessel = nameof(UserName))]
 public sealed class BenutzerEintrag : IdentityUser<Guid>
 {
     public string Name { get; set; } = "";
@@ -27,16 +29,21 @@ public sealed class BenutzerEintrag : IdentityUser<Guid>
     public bool PasswortWechselNoetig { get; set; }
 
     /// <summary>SHA-256 der Ausweisnummer (Werker-Anmeldung, Paket B).</summary>
+    [OhneWert]
     public string? AusweisHash { get; set; }
 
+    [OhneWert]
     public string? PinHash { get; set; }
 
+    [NichtProtokolliert]
     public int PinFehlversuche { get; set; }
 
+    [NichtProtokolliert]
     public DateTimeOffset? PinGesperrtBis { get; set; }
 
     public string? StandardMandant { get; set; }
 
+    [NichtProtokolliert]
     public DateTimeOffset? LetzteAnmeldung { get; set; }
 
     public int Version { get; set; }
@@ -47,6 +54,7 @@ public sealed class BenutzerEintrag : IdentityUser<Guid>
 }
 
 /// <summary>Zuordnung Benutzer ↔ Mandant (fachlicher Schlüssel, kein Fremdschlüssel nach <c>kern</c>).</summary>
+[ProtokollTeil("Mandant", Bezeichner = nameof(MandantNummer))]
 public sealed class BenutzerMandant
 {
     public Guid BenutzerId { get; set; }
@@ -55,8 +63,12 @@ public sealed class BenutzerMandant
 }
 
 /// <summary>Rolle eines Benutzers in einem Mandanten.</summary>
+[ProtokollTeil("Rolle", Bezeichner = nameof(Protokollname))]
 public sealed class BenutzerRolle
 {
+    /// <summary>„900 Kalkulator“ für das Änderungsprotokoll.</summary>
+    public string Protokollname => $"{MandantNummer} {Rolle?.Name ?? RolleId.ToString()}";
+
     public Guid BenutzerId { get; set; }
 
     public string MandantNummer { get; set; } = "";
@@ -67,6 +79,7 @@ public sealed class BenutzerRolle
 }
 
 /// <summary>Rolle (installationsweit, Name eindeutig). Mitgelieferte Rollen werden beim Start aus den Manifesten abgeglichen.</summary>
+[Protokolliert("Rolle", Schluessel = nameof(Name))]
 public sealed class RolleEintrag
 {
     public Guid Id { get; set; }
@@ -82,6 +95,7 @@ public sealed class RolleEintrag
     public List<RolleBerechtigung> Berechtigungen { get; } = [];
 }
 
+[ProtokollTeil("Berechtigung", Bezeichner = nameof(Schluessel))]
 public sealed class RolleBerechtigung
 {
     public Guid RolleId { get; set; }
@@ -124,6 +138,21 @@ public sealed class BenutzerDbContext(DbContextOptions<BenutzerDbContext> option
     : ModulDbContext(options, datenbank, mandant, LogischerName), IDataProtectionKeyContext
 {
     public const string LogischerName = "benutzer";
+
+    /// <summary>Identity-Verwaltungsfelder erscheinen nicht im Protokoll; das Passwort nur als „geändert“.</summary>
+    private static readonly HashSet<string> IdentityIntern = new(StringComparer.Ordinal)
+    {
+        nameof(BenutzerEintrag.SecurityStamp), nameof(BenutzerEintrag.ConcurrencyStamp), nameof(BenutzerEintrag.NormalizedUserName),
+        nameof(BenutzerEintrag.NormalizedEmail), nameof(BenutzerEintrag.AccessFailedCount), nameof(BenutzerEintrag.LockoutEnd),
+        nameof(BenutzerEintrag.LockoutEnabled), nameof(BenutzerEintrag.EmailConfirmed), nameof(BenutzerEintrag.PhoneNumberConfirmed),
+        nameof(BenutzerEintrag.TwoFactorEnabled),
+    };
+
+    protected internal override bool NichtProtokolliert(IProperty eigenschaft) =>
+        eigenschaft.DeclaringType.ClrType == typeof(BenutzerEintrag) && IdentityIntern.Contains(eigenschaft.Name);
+
+    protected internal override bool OhneWert(IProperty eigenschaft) =>
+        eigenschaft.DeclaringType.ClrType == typeof(BenutzerEintrag) && eigenschaft.Name == nameof(BenutzerEintrag.PasswordHash);
 
     public DbSet<BenutzerEintrag> Benutzer => Set<BenutzerEintrag>();
 

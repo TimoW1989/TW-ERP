@@ -12,6 +12,7 @@ internal interface IVersioniert
 }
 
 /// <summary>Tabelle <c>fertigungsplanung.arbeitsplatzgruppe</c>.</summary>
+[Protokolliert("Arbeitsplatzgruppe", Schluessel = nameof(Nummer))]
 internal sealed class ArbeitsplatzgruppeEintrag : IMandantEigen, IVersioniert
 {
     public Guid Id { get; set; }
@@ -26,6 +27,7 @@ internal sealed class ArbeitsplatzgruppeEintrag : IMandantEigen, IVersioniert
 }
 
 /// <summary>Tabelle <c>fertigungsplanung.schichtmodell</c>; Schichten als jsonb.</summary>
+[Protokolliert("Schichtmodell", Schluessel = nameof(Name))]
 internal sealed class SchichtmodellEintrag : IMandantEigen, IVersioniert
 {
     public Guid Id { get; set; }
@@ -40,6 +42,7 @@ internal sealed class SchichtmodellEintrag : IMandantEigen, IVersioniert
 }
 
 /// <summary>Eine Schicht im jsonb: Wochentag nach ISO (1 = Montag), Uhrzeiten als „HH:mm“.</summary>
+[ProtokollTeil("Schicht")]
 internal sealed class SchichtDaten
 {
     public int Wochentag { get; set; }
@@ -52,6 +55,7 @@ internal sealed class SchichtDaten
 }
 
 /// <summary>Tabelle <c>fertigungsplanung.arbeitsplatz</c>.</summary>
+[Protokolliert("Arbeitsplatz", Schluessel = nameof(Nummer))]
 internal sealed class ArbeitsplatzEintrag : IMandantEigen, IVersioniert
 {
     public Guid Id { get; set; }
@@ -64,10 +68,13 @@ internal sealed class ArbeitsplatzEintrag : IMandantEigen, IVersioniert
 
     public Guid GruppeId { get; set; }
 
+    [Feldberechtigung(FertigungsplanungBerechtigungen.SaetzeSehen)]
     public string Kostenstelle { get; set; } = "";
 
+    [Feldberechtigung(FertigungsplanungBerechtigungen.SaetzeSehen)]
     public decimal MaschinenstundensatzEuro { get; set; }
 
+    [Feldberechtigung(FertigungsplanungBerechtigungen.SaetzeSehen)]
     public decimal LohnstundensatzEuro { get; set; }
 
     public int Plaetze { get; set; }
@@ -113,6 +120,7 @@ internal sealed class ArbeitsplatzEintrag : IMandantEigen, IVersioniert
 }
 
 /// <summary>Tabelle <c>fertigungsplanung.kalendertag</c>: Tag ohne Kapazität im Betriebskalender des Mandanten.</summary>
+[Protokolliert("Kalendertag", Schluessel = nameof(Datum))]
 internal sealed class KalendertagEintrag : IMandantEigen, IVersioniert
 {
     public Guid Id { get; set; }

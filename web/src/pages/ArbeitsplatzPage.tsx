@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react'
+import { Aenderungen } from '../components/Aenderungen'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { Figure } from '../components/Figure'
@@ -8,6 +9,7 @@ import {
   ApiError,
   createArbeitsplatz,
   findArbeitsplatz,
+  getArbeitsplatzAenderungen,
   getGruppen,
   getKapazitaet,
   getSchichtmodelle,
@@ -29,6 +31,7 @@ import {
 } from '../lib/arbeitsplatzFormular'
 import { describeSchichtmodell, formatDate, formatHours, formatRange, wochenAb } from '../lib/datum'
 import { formatNumber } from '../lib/format'
+import { useDarf } from '../lib/berechtigungen'
 import { hrefFor, type Route } from '../lib/router'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
@@ -51,6 +54,11 @@ const vorgabeFelder: { feld: (typeof vorgabefelder)[number]; label: string; unit
 ]
 
 export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string | null; vorlage?: string; onOpen: (r: Route) => void }) {
+  const darf = useDarf()
+  // Ohne saetze.sehen fehlen Kostenstelle und Sätze; ohne Schreibrecht ist das Formular nur lesbar.
+  const saetze = darf('fertigungsplanung.saetze.sehen')
+  const nurLesen = !darf(nummer !== null ? 'fertigungsplanung.arbeitsplatz.aendern' : 'fertigungsplanung.arbeitsplatz.anlegen')
+  const darfAnlegen = darf('fertigungsplanung.arbeitsplatz.anlegen')
   const [ap, setAp] = useState<Arbeitsplatz | null>(null)
   const [form, setForm] = useState<ArbeitsplatzFormular>(() => leeresFormular())
   const [feldfehler, setFeldfehler] = useState<Feldfehler>({})
@@ -148,7 +156,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
 
   const sichern = useCallback(
     async (gesperrt: boolean, erfolg: string) => {
-      if (sichert) return
+      if (sichert || nurLesen) return
       const { eingabe, fehler } = formularZuEingabe(form, gesperrt, ap?.version ?? 0)
       if (Object.keys(fehler).length > 0) {
         setFeldfehler(fehler)
@@ -177,7 +185,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
         setSichert(false)
       }
     },
-    [ap, form, onOpen, sichert],
+    [ap, form, nurLesen, onOpen, sichert],
   )
 
   // Tastatur: Strg+S sichert, F3 zurück zur Liste.
@@ -202,6 +210,8 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
   }
 
   const neu = nummer === null
+  const apId = ap?.id
+  const ladeAenderungen = useCallback((signal: AbortSignal) => getArbeitsplatzAenderungen(apId ?? '', signal), [apId])
   const satz = gesamtsatz(form)
   const modell = modelle.find((m) => m.id === form.schichtmodellId)
   const titel = neu ? 'Arbeitsplatz anlegen' : ap ? `${ap.nummer} ${ap.bezeichnung}` : `Arbeitsplatz ${nummer}`
@@ -220,18 +230,20 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
             {ap ? ` · Gruppe ${ap.gruppeBezeichnung} · Version ${ap.version} · geändert ${formatDate(ap.geaendertAm.slice(0, 10))}` : null}
           </p>
           <div className="tw-objhead-actions tw-objhead-actions-start">
-            <button type="button" className="tw-btn tw-btn-emphasized" disabled={sichert || nichtGefunden || laedt} onClick={() => void sichern(ap?.gesperrt ?? false, 'gesichert')}>
-              Sichern <span className="tw-btn-key">Strg+S</span>
-            </button>
-            {ap ? (
-              <>
-                <button type="button" className={`tw-btn ${ap.gesperrt ? 'tw-btn-positive' : 'tw-btn-negative'}`} disabled={sichert} onClick={() => void sichern(!ap.gesperrt, ap.gesperrt ? 'freigegeben' : 'gesperrt')}>
-                  {ap.gesperrt ? 'Freigeben' : 'Sperren'}
-                </button>
-                <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'arbeitsplatz-anlegen', vorlage: ap.nummer })}>
-                  Als Vorlage kopieren
-                </button>
-              </>
+            {nurLesen ? null : (
+              <button type="button" className="tw-btn tw-btn-emphasized" disabled={sichert || nichtGefunden || laedt} onClick={() => void sichern(ap?.gesperrt ?? false, 'gesichert')}>
+                Sichern <span className="tw-btn-key">Strg+S</span>
+              </button>
+            )}
+            {ap && !nurLesen ? (
+              <button type="button" className={`tw-btn ${ap.gesperrt ? 'tw-btn-positive' : 'tw-btn-negative'}`} disabled={sichert} onClick={() => void sichern(!ap.gesperrt, ap.gesperrt ? 'freigegeben' : 'gesperrt')}>
+                {ap.gesperrt ? 'Freigeben' : 'Sperren'}
+              </button>
+            ) : null}
+            {ap && darfAnlegen ? (
+              <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'arbeitsplatz-anlegen', vorlage: ap.nummer })}>
+                Als Vorlage kopieren
+              </button>
             ) : null}
             <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen({ page: 'arbeitsplaetze' })}>
               Zur Liste <span className="tw-btn-key">F3</span>
@@ -239,7 +251,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
           </div>
         </div>
         <div className="tw-objhead-figures" aria-busy={laedt}>
-          <Figure label="Stundensatz" value={satz === null ? '–' : formatNumber(satz)} unit={satz === null ? undefined : '€/h'} emphasized />
+          {saetze ? <Figure label="Stundensatz" value={satz === null ? '–' : formatNumber(satz)} unit={satz === null ? undefined : '€/h'} emphasized /> : null}
           <Figure label="Kapazität je Woche" value={ap ? formatHours(ap.kapazitaetStundenJeWoche) : '–'} unit={ap ? 'h' : undefined} />
           <Figure label="Plätze" value={ap ? formatNumber(ap.plaetze, 0) : '–'} />
         </div>
@@ -265,7 +277,9 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
             <MessageStrip tone="warning" title="Gesperrt.">Der Arbeitsplatz wird nicht eingeplant und zählt nicht zur Summe der Kapazität. Mit „Freigeben“ wieder nutzbar machen.</MessageStrip>
           ) : null}
 
+          {nurLesen ? <MessageStrip tone="information" title="Nur Anzeige.">Für Änderungen fehlt die Berechtigung.</MessageStrip> : null}
           <form className="tw-form" aria-label="Arbeitsplatz" onSubmit={(e) => { e.preventDefault(); void sichern(ap?.gesperrt ?? false, 'gesichert') }}>
+            <fieldset className="tw-fieldset-plain" disabled={nurLesen}>
             <Card title="Grunddaten" id="card-grund">
               <div className="tw-form-grid">
                 <Field {...f('nummer')} label="Nummer" required hint={neu ? 'Bis 20 Zeichen, z. B. 3202. Später nicht mehr änderbar.' : 'Nicht änderbar.'}>
@@ -282,13 +296,15 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
                     ))}
                   </select>
                 </Field>
-                <Field {...f('kostenstelle')} label="Kostenstelle">
-                  <input id="ap-kostenstelle" className="tw-input tw-mono" value={form.kostenstelle} autoComplete="off" maxLength={10} onChange={setze('kostenstelle')} {...fieldAria('ap-kostenstelle', feldfehler.kostenstelle)} />
-                </Field>
+                {saetze ? (
+                  <Field {...f('kostenstelle')} label="Kostenstelle">
+                    <input id="ap-kostenstelle" className="tw-input tw-mono" value={form.kostenstelle} autoComplete="off" maxLength={10} onChange={setze('kostenstelle')} {...fieldAria('ap-kostenstelle', feldfehler.kostenstelle)} />
+                  </Field>
+                ) : null}
               </div>
             </Card>
 
-            <Card title="Stundensätze" id="card-saetze">
+            {saetze ? <Card title="Stundensätze" id="card-saetze">
               <div className="tw-form-grid">
                 <Field {...f('maschinenstundensatzEuro')} label="Maschinenstundensatz" unit="€/h" number required>
                   <input id="ap-maschinenstundensatzEuro" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.maschinenstundensatzEuro} onChange={setze('maschinenstundensatzEuro')} {...fieldAria('ap-maschinenstundensatzEuro', feldfehler.maschinenstundensatzEuro)} />
@@ -300,7 +316,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
                   <input id="ap-gesamtsatz" className="tw-input tw-input-end" readOnly tabIndex={-1} value={satz === null ? '' : formatNumber(satz)} {...fieldAria('ap-gesamtsatz', null, 'hint')} />
                 </Field>
               </div>
-            </Card>
+            </Card> : null}
 
             <Card title="Kapazität" id="card-kap">
               <div className="tw-form-grid">
@@ -348,7 +364,9 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
                 ))}
               </div>
             </Card>
+            </fieldset>
           </form>
+          {ap ? <Aenderungen laden={ladeAenderungen} stand={`${ap.id}-${ap.version}`} /> : null}
         </div>
 
         <div className="tw-col-side">

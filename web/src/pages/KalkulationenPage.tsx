@@ -3,6 +3,7 @@ import { MessageStrip } from '../components/MessageStrip'
 import { getKalkulationen, type KalkulationUebersicht } from '../lib/api'
 import { formatDate } from '../lib/datum'
 import { formatCurrency, formatNumber } from '../lib/format'
+import { useDarf } from '../lib/berechtigungen'
 import { hrefFor, type Route } from '../lib/router'
 
 /** Suche über Nummer und Bezeichnung (Groß-/Kleinschreibung egal). */
@@ -13,6 +14,8 @@ export function filterKalkulationen(liste: readonly KalkulationUebersicht[], suc
 
 /** Kalkulationen anzeigen (KA03): Liste mit Suche; Zeile öffnet die Kalkulation (KA02). */
 export function KalkulationenPage({ onOpen }: { onOpen: (r: Route) => void }) {
+  const darf = useDarf()
+  const details = darf('kalkulation.details.sehen')
   const [liste, setListe] = useState<KalkulationUebersicht[] | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
   const [suche, setSuche] = useState('')
@@ -37,9 +40,11 @@ export function KalkulationenPage({ onOpen }: { onOpen: (r: Route) => void }) {
           </p>
         </div>
         <div className="tw-objhead-actions">
-          <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => onOpen({ page: 'kalkulation' })}>
-            Kalkulation anlegen
-          </button>
+          {darf('kalkulation.kalkulation.anlegen') ? (
+            <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => onOpen({ page: 'kalkulation' })}>
+              Kalkulation anlegen
+            </button>
+          ) : null}
         </div>
       </header>
 
@@ -66,7 +71,7 @@ export function KalkulationenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                 <th scope="col" className="tw-col-key">Nummer</th>
                 <th scope="col">Bezeichnung</th>
                 <th scope="col" className="tw-end">Losgröße Stk</th>
-                <th scope="col" className="tw-end">HK je Stk</th>
+                {details ? <th scope="col" className="tw-end">HK je Stk</th> : null}
                 <th scope="col" className="tw-end">VK je Stk</th>
                 <th scope="col" className="tw-end">Geändert am</th>
               </tr>
@@ -81,14 +86,14 @@ export function KalkulationenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                   </td>
                   <td>{k.bezeichnung}</td>
                   <td className="tw-end">{formatNumber(k.losgroesse, 0)}</td>
-                  <td className="tw-end">{formatCurrency(k.herstellkostenJeStueck)}</td>
+                  {details ? <td className="tw-end">{k.herstellkostenJeStueck === undefined ? '–' : formatCurrency(k.herstellkostenJeStueck)}</td> : null}
                   <td className="tw-end">{formatCurrency(k.verkaufspreisJeStueck)}</td>
                   <td className="tw-end" data-geaendert>{formatDate(k.geaendertAm.slice(0, 10))}</td>
                 </tr>
               ))}
               {liste && sichtbar.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="tw-muted">
+                  <td colSpan={details ? 6 : 5} className="tw-muted">
                     {liste.length === 0 ? 'Noch keine Kalkulation gespeichert. Mit „Kalkulation anlegen“ beginnen.' : 'Keine Kalkulation passt zur Suche.'}
                   </td>
                 </tr>

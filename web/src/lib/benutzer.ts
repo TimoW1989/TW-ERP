@@ -5,17 +5,33 @@ const S = '/api/system'
 
 export const anmelden = (anmeldename: string, passwort: string, mandant?: string) =>
   anfrage<Ich>('POST', `${S}/anmeldung`, { anmeldename, passwort, mandant: mandant || null })
-export const einrichten = (e: { code: string; anmeldename: string; name: string; passwort: string }) => anfrage<Ich>('POST', `${S}/einrichtung`, e)
+export const einrichten = (e: { code: string; anmeldename: string; name: string; passwort: string; mandantNummer?: string; mandantName?: string }) =>
+  anfrage<Ich>('POST', `${S}/einrichtung`, e)
 export const abmelden = () => anfrage<void>('POST', `${S}/abmeldung`)
 export const passwortAendern = (alt: string, neu: string) => anfrage<Ich>('POST', `${S}/ich/passwort`, { alt, neu })
 export const mandantWechseln = (nummer: string) => anfrage<Ich>('POST', `${S}/ich/mandant`, { nummer })
 
 // ---------- Berechtigungen ----------
 
+/** Kein Katalogschlüssel: Kennzeichen am Benutzer (installationsweit, z. B. Mandantenverwaltung SCC4). */
+export const SYSTEMVERWALTER = 'systemverwalter'
+
 /** Darf der angemeldete Benutzer das? Ohne Anmeldung nie. */
-export function darf(ich: Pick<Ich, 'berechtigungen'> | null, schluessel: string): boolean {
+export function darf(ich: (Pick<Ich, 'berechtigungen'> & { benutzer?: { systemverwalter: boolean } }) | null, schluessel: string): boolean {
+  if (schluessel === SYSTEMVERWALTER) return ich?.benutzer?.systemverwalter ?? false
   return ich?.berechtigungen.includes(schluessel) ?? false
 }
+
+// ---------- Mandanten (SCC4, nur Systemverwalter) und Anmeldeprotokoll ----------
+
+export const getMandantenverwaltung = (signal?: AbortSignal) => anfrage<MandantInfo[]>('GET', `${S}/mandantenverwaltung`, undefined, signal)
+export const mandantAnlegen = (m: { nummer: string; name: string }) => anfrage<MandantInfo>('POST', `${S}/mandantenverwaltung`, m)
+export const mandantAendern = (nummer: string, m: { name: string; gesperrt: boolean }) =>
+  anfrage<MandantInfo>('PUT', `${S}/mandantenverwaltung/${encodeURIComponent(nummer)}`, m)
+
+export interface Anmeldeereignis { id: string; zeit: string; art: string; anmeldename: string; mandant: string | null; ip: string | null; erfolg: boolean }
+export const getAnmeldeprotokoll = (benutzer: string, signal?: AbortSignal) =>
+  anfrage<Anmeldeereignis[]>('GET', `${S}/anmeldeprotokoll?benutzer=${encodeURIComponent(benutzer)}`, undefined, signal)
 
 export interface BerechtigungInfo {
   schluessel: string

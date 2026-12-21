@@ -1,4 +1,5 @@
-// Screenshots für docs/screenshots (Anmeldung, Launchpad, Kalkulation, Arbeitsplätze, Kapazitätsübersicht, Benutzer SU01; 1707×960).
+// Screenshots für docs/screenshots (Anmeldung, Launchpad, Kalkulation, Arbeitsplätze, Kapazitätsübersicht, Benutzer SU01,
+// Änderungsprotokoll KA02, Keine Berechtigung als demo.vertrieb; 1707×960).
 // Mit Datenbank meldet es sich als Demo-Administrator (demo.admin) an. Host muss laufen
 // (localhost:5080, anderer Port über TW_E2E_PORT). Arbeitsplatz-Bilder nur mit Datenbank; der Demomandant
 // wird dafür zurückgesetzt, die Uhr steht auf Mi, 24.03.2027 (Osterwochen in der Kapazitätsvorschau).
@@ -43,6 +44,32 @@ if ((await page.request.get(`${B}/api/fertigungsplanung/gruppen`)).status() === 
   await page.goto(`${B}/#/benutzer`)
   await page.getByRole('link', { name: 'demo.werker' }).waitFor()
   await page.screenshot({ path: `docs/screenshots/benutzer-su01${suffix}.png` })
+
+  // Änderungen (KA02): Gewinnzuschlag der Demo-Kalkulation ändern und zurücksetzen, dann den Abschnitt zeigen.
+  const H = { headers: { 'X-TW-Anfrage': '1' } }
+  const liste = await (await page.request.get(`${B}/api/kalkulation`)).json()
+  const demo = liste.find((k) => k.bezeichnung.startsWith('Konsole'))
+  let k = await (await page.request.get(`${B}/api/kalkulation/${demo.id}`)).json()
+  const gewinn = k.auftrag.zuschlaege.gewinnProzent
+  for (const g of [gewinn + 2, gewinn]) {
+    const r = await page.request.put(`${B}/api/kalkulation/${demo.id}`, { ...H, data: { version: k.version, auftrag: { ...k.auftrag, zuschlaege: { ...k.auftrag.zuschlaege, gewinnProzent: g } } } })
+    k = await r.json()
+  }
+  await page.goto(`${B}/#/kalkulationen/${demo.nummer}`)
+  const aenderungen = page.getByRole('table', { name: 'Änderungen' })
+  await aenderungen.getByRole('row').nth(2).waitFor()
+  await aenderungen.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: `docs/screenshots/aenderungen${suffix}.png` })
+
+  // Keine Berechtigung: demo.vertrieb ruft KA01 direkt auf.
+  const vertrieb = await browser.newPage({ viewport: { width: 1707, height: 960 }, locale: 'de-DE' })
+  await vertrieb.addInitScript((t) => localStorage.setItem('tw-erp.theme', t), theme)
+  await vertrieb.request.post(`${B}/api/system/anmeldung`, { ...H, data: { anmeldename: 'demo.vertrieb', passwort: 'Demo-Vertrieb-900!' } })
+  await vertrieb.goto(`${B}/#/kalkulation`)
+  await vertrieb.getByRole('heading', { name: 'Keine Berechtigung' }).waitFor()
+  await vertrieb.screenshot({ path: `docs/screenshots/keine-berechtigung${suffix}.png` })
+  await vertrieb.close()
 } else {
   console.log('Ohne Datenbank: keine Arbeitsplatz-Screenshots')
 }

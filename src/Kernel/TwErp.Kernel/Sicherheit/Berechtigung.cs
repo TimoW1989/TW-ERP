@@ -52,7 +52,7 @@ public static class Systemrollen
     };
 }
 
-/// <summary>Berechtigungen des Kerns (Präfix <c>system</c>). Terminal und Protokoll kommen mit Paket B.</summary>
+/// <summary>Berechtigungen des Kerns (Präfix <c>system</c>). Terminal kommt mit dem Modul Werker-Terminal.</summary>
 public static class Kernberechtigungen
 {
     public const string Kennung = "system";
@@ -64,6 +64,7 @@ public static class Kernberechtigungen
     public const string RollenSehen = "system.rollen.sehen";
     public const string RollenAendern = "system.rollen.aendern";
     public const string DemoZuruecksetzen = "system.demo.zuruecksetzen";
+    public const string ProtokollSehen = "system.protokoll.sehen";
 
     public static IReadOnlyList<Berechtigung> Alle { get; } =
     [
@@ -74,6 +75,7 @@ public static class Kernberechtigungen
         new(RollenSehen, "Rollen anzeigen", "Rollen"),
         new(RollenAendern, "Rollen anlegen, ändern und löschen", "Rollen", Voraussetzt: [RollenSehen]),
         new(DemoZuruecksetzen, "Demomandant zurücksetzen", "Demo"),
+        new(ProtokollSehen, "Änderungs- und Anmeldeprotokoll anzeigen", "Protokoll"),
     ];
 
     /// <summary>Nur der Administrator hat Kernberechtigungen; er bekommt ohnehin alle Schlüssel.</summary>

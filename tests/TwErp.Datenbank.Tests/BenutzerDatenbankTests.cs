@@ -106,7 +106,7 @@ public sealed class BenutzerDatenbankTests(DatenbankFixture db) : IClassFixture<
         using var werker = await AngemeldetAsync("demo.werker", "Demo-Werker-900!");
         Assert.Equal(HttpStatusCode.OK, (await werker.GetAsync(U("/api/fertigungsplanung/kalender?jahr=2027"))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await werker.GetAsync(U("/api/fertigungsplanung/kapazitaet/uebersicht"))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await werker.GetAsync(U("/api/fertigungsplanung/arbeitsplaetze"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await werker.GetAsync(U("/api/fertigungsplanung/arbeitsplaetze"))).StatusCode); // ohne Sätze (Feldfilter)
         Assert.Equal(HttpStatusCode.Forbidden, (await werker.GetAsync(U("/api/kalkulation"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await werker.GetAsync(U("/api/system/benutzer"))).StatusCode);
 
@@ -115,7 +115,7 @@ public sealed class BenutzerDatenbankTests(DatenbankFixture db) : IClassFixture<
         Assert.Equal(HttpStatusCode.OK, (await lesen.GetAsync(U("/api/kalkulation/schnittwerte"))).StatusCode);
         using var anlegen = await lesen.PostAsJsonAsync(U("/api/fertigungsplanung/gruppen"), new { nummer = "XX", bezeichnung = "x" });
         Assert.Equal(HttpStatusCode.Forbidden, anlegen.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await lesen.GetAsync(U("/api/kalkulation"))).StatusCode); // grobe Vorstufe: Kosten nur mit details.sehen
+        Assert.Equal(HttpStatusCode.OK, (await lesen.GetAsync(U("/api/kalkulation"))).StatusCode); // Feldfilter statt Vorstufe: Liste ohne Kosten
     }
 
     [DatenbankFact]

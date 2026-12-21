@@ -66,13 +66,16 @@ public static class FertigungsplanungBerechtigungen
 
     private const string Arbeitsplaetze = "Arbeitsplätze";
 
+    /// <summary>JSON-Felder, die nur mit <see cref="SaetzeSehen"/> ausgegeben werden (Feldfilter).</summary>
+    public static IReadOnlyList<string> SatzFelder { get; } = ["kostenstelle", "maschinenstundensatzEuro", "lohnstundensatzEuro", "stundensatzEuro"];
+
     public static IReadOnlyList<Berechtigung> Alle { get; } =
     [
         new(ArbeitsplatzSehen, "Arbeitsplätze und Kapazität anzeigen", Arbeitsplaetze, AmTerminal: true),
         new(ArbeitsplatzAnlegen, "Arbeitsplätze anlegen", Arbeitsplaetze, Voraussetzt: [ArbeitsplatzSehen]),
         new(ArbeitsplatzAendern, "Arbeitsplätze ändern", Arbeitsplaetze, Voraussetzt: [ArbeitsplatzSehen]),
         new(ArbeitsplatzLoeschen, "Arbeitsplätze löschen", Arbeitsplaetze, Voraussetzt: [ArbeitsplatzSehen]),
-        new(SaetzeSehen, "Maschinen-, Lohn- und Gesamtstundensatz, Kostenstelle sehen", Arbeitsplaetze, IstFeld: true),
+        new(SaetzeSehen, "Maschinen-, Lohn- und Gesamtstundensatz, Kostenstelle sehen", Arbeitsplaetze, IstFeld: true, Felder: SatzFelder),
         new(StammdatenSehen, "Gruppen und Schichtmodelle anzeigen", "Gruppen und Schichtmodelle"),
         new(StammdatenAendern, "Gruppen und Schichtmodelle pflegen", "Gruppen und Schichtmodelle", Voraussetzt: [StammdatenSehen]),
         new(KalenderSehen, "Betriebskalender und Feiertagsvorschlag anzeigen", "Betriebskalender", AmTerminal: true),

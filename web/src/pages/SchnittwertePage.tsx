@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { ApiError, getDetailStamm, getSchnittwerte, uebernehmeRichtwerte, updateSchnittwert, type SchnittwertZeile, type Werkstoffgruppe } from '../lib/api'
+import { useDarf } from '../lib/berechtigungen'
 import { formatNumber, parseNumber } from '../lib/format'
 
 type Spalte = 'vcMMin' | 'fMmU' | 'apMm' | 'fzMm' | 'zaehne' | 'aeProzent'
@@ -38,6 +39,8 @@ export function gruppenAuswahl(kennungen: readonly string[], stamm: readonly Wer
  * („Richtwert, firmenspezifisch anpassen“); jede geänderte Zeile wird „Firma“. Enter sichert die Zeile, Esc verwirft.
  */
 export function SchnittwertePage() {
+  // Ohne schnittwerte.aendern nur Anzeige.
+  const aendern = useDarf()('kalkulation.schnittwerte.aendern')
   const [liste, setListe] = useState<SchnittwertZeile[] | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null)
@@ -106,7 +109,7 @@ export function SchnittwertePage() {
           </p>
         </div>
         <div className="tw-objhead-actions">
-          <button type="button" className="tw-btn" onClick={() => void richtwerte()}>Fehlende Richtwerte ergänzen</button>
+          {aendern ? <button type="button" className="tw-btn" onClick={() => void richtwerte()}>Fehlende Richtwerte ergänzen</button> : null}
         </div>
       </header>
 
@@ -199,9 +202,9 @@ export function SchnittwertePage() {
                           <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => void sichere(z)}>Sichern</button>{' '}
                           <button type="button" className="tw-btn tw-btn-transparent" onClick={() => setBearbeiten(null)}>Abbrechen</button>
                         </>
-                      ) : (
+                      ) : aendern ? (
                         <button type="button" className="tw-btn tw-btn-transparent" aria-label={`${bez} ändern`} onClick={() => starte(z)}>Ändern</button>
-                      )}
+                      ) : null}
                     </td>
                   </tr>
                 )

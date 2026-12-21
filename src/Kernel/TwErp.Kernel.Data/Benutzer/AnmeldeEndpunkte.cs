@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
@@ -16,7 +18,8 @@ namespace TwErp.Kernel.Data.Benutzer;
 
 public sealed record AnmeldeEingabe(string? Anmeldename, string? Passwort, string? Mandant);
 
-public sealed record EinrichtungEingabe(string? Code, string? Anmeldename, string? Name, string? Passwort);
+/// <summary>Ersteinrichtung; Mandantennummer und -name nur nötig, solange es noch keinen Mandanten gibt.</summary>
+public sealed record EinrichtungEingabe(string? Code, string? Anmeldename, string? Name, string? Passwort, string? MandantNummer = null, string? MandantName = null);
 
 public sealed record PasswortWechsel(string? Alt, string? Neu);
 
@@ -24,7 +27,7 @@ public sealed record MandantWahl(string? Nummer);
 
 public sealed record IchBenutzer(Guid Id, string Anmeldename, string Name, bool Demo, bool Systemverwalter, bool PasswortWechselNoetig);
 
-public sealed record MandantInfo(string Nummer, string Name, bool IstDemo);
+public sealed record MandantInfo(string Nummer, string Name, bool IstDemo, bool Gesperrt = false);
 
 public sealed record ModulInfo(string Id, string Name, string Version, IReadOnlyList<string> DependsOn);
 
@@ -89,7 +92,7 @@ public sealed class Anmeldedienst(
             return AnmeldungNichtMoeglich();
         }
 
-        var zugeordnet = await ZugeordneteMandantenAsync(eintrag.Id, ct);
+        var zugeordnet = await OffeneMandantenAsync(eintrag.Id, ct);
         var wunsch = eingabe?.Mandant?.Trim();
         var ziel = wunsch is { Length: > 0 } ? wunsch : zugeordnet.Contains(eintrag.StandardMandant ?? "") ? eintrag.StandardMandant : zugeordnet.FirstOrDefault();
         if (ziel is null || !zugeordnet.Contains(ziel) || await mandanten.FindeAsync(ziel, ct) is null)
@@ -144,9 +147,26 @@ public sealed class Anmeldedienst(
         {
             fehler["name"] = "Name angeben.";
         }
+        var kern = http.RequestServices.GetRequiredService<KernDbContext>();
+        var ohneMandant = !await kern.Mandanten.AnyAsync(ct);
+        var mandantNummer = eingabe?.MandantNummer?.Trim() ?? "";
+        var mandantName = eingabe?.MandantName?.Trim() ?? "";
+        if (ohneMandant && !MandantKontext.IstGueltig(mandantNummer))
+        {
+            fehler["mandantNummer"] = "Es gibt noch keinen Mandanten: Nummer angeben (1 bis 10 Ziffern oder Buchstaben, z. B. 100).";
+        }
+        if (ohneMandant && mandantName.Length is 0 or > 200)
+        {
+            fehler["mandantName"] = "Name des ersten Mandanten angeben (Firmenname, bis 200 Zeichen).";
+        }
         if (fehler.Count > 0)
         {
             return Felder("Einrichtung nicht möglich", fehler);
+        }
+        if (ohneMandant)
+        {
+            kern.Mandanten.Add(new MandantEintrag { Nummer = mandantNummer, Name = mandantName });
+            await kern.SaveChangesAsync(ct);
         }
         var eintrag = new BenutzerEintrag { Id = Guid.NewGuid(), UserName = eingabe!.Anmeldename!.Trim(), Name = eingabe.Name!.Trim(), Systemverwalter = true };
         var ergebnis = await benutzer.CreateAsync(eintrag, eingabe.Passwort ?? "");
@@ -170,7 +190,7 @@ public sealed class Anmeldedienst(
             // dito
         }
 
-        var zugeordnet = await ZugeordneteMandantenAsync(eintrag.Id, ct);
+        var zugeordnet = await OffeneMandantenAsync(eintrag.Id, ct);
         var ziel = zugeordnet.Contains(eintrag.StandardMandant ?? "") ? eintrag.StandardMandant : zugeordnet.FirstOrDefault();
         await EreignisAsync("Einrichtung", eintrag.UserName, eintrag.Id, ziel, true, ct);
         if (ziel is null)
@@ -214,7 +234,7 @@ public sealed class Anmeldedienst(
             return Results.Problem(title: "Nicht möglich", detail: "Ohne Anmeldung gibt es keinen Mandantenwechsel.", statusCode: StatusCodes.Status400BadRequest);
         }
         var nummer = wahl?.Nummer?.Trim() ?? "";
-        if (!(await ZugeordneteMandantenAsync(eintrag.Id, ct)).Contains(nummer) || await mandanten.FindeAsync(nummer, ct) is null)
+        if (!(await OffeneMandantenAsync(eintrag.Id, ct)).Contains(nummer))
         {
             return NichtZugeordnet(nummer);
         }
@@ -249,7 +269,7 @@ public sealed class Anmeldedienst(
             return new IchAntwort(gast, mandant, [mandant], art, rechte, modulliste, null);
         }
 
-        var zugeordnet = await ZugeordneteMandantenAsync(eintrag.Id, ct);
+        var zugeordnet = await OffeneMandantenAsync(eintrag.Id, ct);
         var liste = new List<MandantInfo>();
         foreach (var m in zugeordnet)
         {
@@ -265,7 +285,7 @@ public sealed class Anmeldedienst(
     {
         if (datenbank.IstKonfiguriert && MandantKontext.IstGueltig(nummer) && await mandanten.FindeAsync(nummer, ct) is { } m)
         {
-            return new MandantInfo(m.Nummer, m.Name, m.IstDemo);
+            return new MandantInfo(m.Nummer, m.Name, m.IstDemo, m.Gesperrt);
         }
         return nummer == Mandant.DemoNummer ? new MandantInfo(Mandant.Demo.Nummer, Mandant.Demo.Name, true) : new MandantInfo(nummer, nummer, false);
     }
@@ -279,6 +299,13 @@ public sealed class Anmeldedienst(
             _eigener = await benutzer.FindByIdAsync(id.ToString());
         }
         return _eigener is { Aktiv: true } ? _eigener : null;
+    }
+
+    /// <summary>Zugeordnete Mandanten, die es gibt und die nicht gesperrt sind (Anmeldung, Wechsel, Auswahl im Benutzermenü).</summary>
+    private async Task<List<string>> OffeneMandantenAsync(Guid id, CancellationToken ct)
+    {
+        var offen = (await mandanten.AlleAsync(ct)).Where(m => !m.Gesperrt).Select(m => m.Nummer).ToHashSet(StringComparer.Ordinal);
+        return [.. (await ZugeordneteMandantenAsync(id, ct)).Where(offen.Contains)];
     }
 
     private async Task<List<string>> ZugeordneteMandantenAsync(Guid id, CancellationToken ct) =>
@@ -369,6 +396,7 @@ public static class BenutzerEndpunkte
         }).Berechtigung(Kernberechtigungen.RollenSehen);
 
         Benutzerverwaltung.Map(system);
+        Mandantenverwaltung.Map(system);
         return app;
     }
 

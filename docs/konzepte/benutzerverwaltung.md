@@ -117,6 +117,9 @@ Katalogs (auch künftiger Module).
 
 ### 2.6 Werker-Anmeldung
 
+**Verschoben zum Modul Werker-Terminal** (21.12.2026): PIN/Ausweis, Terminalkopplung, Tabelle `terminal` und TE01 kommen
+mit dem Werker-Terminal, nicht mit Paket B.
+
 1. Administrator legt ein Terminal an (Name, Mandant, optional Arbeitsplatznummer, Zeitlimit) und lässt einen
    **Kopplungscode** erzeugen (8 Zeichen, 15 min gültig, einmalig, nur Hash gespeichert).
 2. Am Tablet `#/terminal/koppeln`: Code eingeben → Server setzt das Gerätecookie `twerp.geraet` (256 Bit Zufall,
@@ -177,6 +180,9 @@ anonymen Endpunkte ist im Test fest hinterlegt (Abschnitt 6).
   Moduls als Benutzer ohne diese Berechtigung auf und prüft, dass keiner der Feldnamen im JSON vorkommt.
 - In **Paket A** gilt die grobe Vorstufe: Endpunkte, deren Antwort sensible Felder enthält, verlangen zusätzlich die
   Feldberechtigung (Vertrieb/Nur lesen bekommen dort 403). Paket B ersetzt das durch den Filter.
+- **Umgesetzt (Paket B, 21.12.2026):** statt schmaler DTO-Formen ein globaler Endpunktfilter, der die unter `Felder`
+  genannten JSON-Eigenschaften in jeder Tiefe aus Antworten unter `/api/<modul>` entfernt. Zu `details.sehen` zählen
+  auch die Kosteneingaben (Materialeinzelkosten, Sondereinzelkosten, Fremdleistungspreis, Stammsatz im Abgleich).
 
 ### 3.3 Oberfläche
 
@@ -209,6 +215,10 @@ Ein `BerechtigungenContext` mit `darf(key)`:
 - Der Kern liest über `IAenderungsleser` (von der Basis je Kontext registriert) und führt die Schemas für
   `GET /api/system/protokoll` zusammen. Kein Löschen/Aufräumen in Paket B (später Aufbewahrungsfrist).
 - Demodaten-Seeder und „Demo zurücksetzen“ protokollieren nicht (eine Zeile „Demomandant zurückgesetzt“).
+- **Umgesetzt (Paket B, 21.12.2026):** Abschnitt „Änderungen“ in KA02 und CR02 mit dem Recht „sehen“ des Objekts
+  (sensible Felder nur mit Feldrecht, sonst gezählt); zentrales Protokoll und Anmeldeprotokoll (SU01 „Anmeldungen“) mit
+  neuem Schlüssel `system.protokoll.sehen` (Administrator). Der Objektverlauf beginnt beim Anlegen des Satzes, weil
+  Nummern nach dem Löschen wieder vergeben werden. Eine SM20-Oberfläche fehlt noch (API steht).
 
 ## 4 Datenmodell (Schema `benutzer`)
 
@@ -309,6 +319,9 @@ anmelden, PFCG Rolle kopieren; a11y und Visual der Anmeldeseite.
 ### Paket B – Oberfläche nach Berechtigung, Felder, Werker, Protokoll
 
 Umfang: 3.2 vollständig (Vorstufe entfernen), 3.3 vollständig, 2.6 mit `terminal` und TE01, 3.4 mit SM20.
+
+*Umgesetzt 21.12.2026:* 3.2, 3.3, 3.4 (ohne SM20-Seite), dazu Mandantenverwaltung SCC4 (nur Systemverwalter) und
+Ersteinrichtung mit erstem Mandanten. 2.6 (Terminal, PIN, TE01) verschoben zum Modul Werker-Terminal.
 
 Abnahme:
 1. Als Vertrieb und Nur lesen enthält keine Antwort eines GET-Endpunkts ein Feld aus `Felder` der fehlenden Feldberechtigungen; die Kalkulation ist für sie lesbar (Preise, Zeiten).

@@ -15,6 +15,7 @@ import {
   type Schichtmodell,
 } from '../lib/api'
 import { describeSchichtmodell, formatHours, WOCHENTAGE } from '../lib/datum'
+import { useDarf } from '../lib/berechtigungen'
 import type { Route } from '../lib/router'
 import { baueSchichten, pruefeSchichtzeilen, stundenJeWoche, zeilenAusSchichten, type Schichtvorlage, type Schichtzeile } from '../lib/schicht'
 
@@ -26,6 +27,8 @@ const LEER: Schichtvorlage[] = [{ beginn: '06:00', ende: '14:00', pause: '30' },
 
 /** Arbeitsplatzgruppen und Schichtmodelle (OP4A): anlegen, Schichtmodelle ändern (mit Hinweis auf betroffene Arbeitsplätze), löschen. */
 export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
+  // Ohne stammdaten.aendern nur Anzeige: Bearbeiten, Löschen und Anlegen entfallen.
+  const aendern = useDarf()('fertigungsplanung.stammdaten.aendern')
   const [gruppen, setGruppen] = useState<Arbeitsplatzgruppe[] | null>(null)
   const [modelle, setModelle] = useState<Schichtmodell[] | null>(null)
   const [stand, setStand] = useState(0)
@@ -171,7 +174,7 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
                     <td className="tw-cell-wrap">{describeSchichtmodell(m).split(' · ').slice(0, 2).join(' · ')} · {[...new Set(m.schichten.map((s) => `${s.beginn}–${s.ende}`))].join(', ')}</td>
                     <td className="tw-end">{formatHours(m.stundenJeWoche)}</td>
                     <td className="tw-end">{m.anzahlArbeitsplaetze}</td>
-                    <td className="tw-end">
+                    <td className="tw-end" hidden={!aendern}>
                       <button type="button" className="tw-btn tw-btn-transparent" disabled={arbeitet} aria-label={`Schichtmodell ${m.name} bearbeiten`} onClick={() => bearbeiten(m)}>Bearbeiten</button>
                       <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" disabled={arbeitet} aria-label={`Schichtmodell ${m.name} löschen`} onClick={() => void ausfuehren(async () => { await deleteSchichtmodell(m.id, m.version); return { tone: 'information', title: 'Gelöscht.', text: `Schichtmodell „${m.name}“.` } })}>Löschen</button>
                     </td>
@@ -235,7 +238,7 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
             </form>
           </Card>
           ) : null}
-          <Card title="Schichtmodell anlegen" id="card-modell-neu">
+          {aendern ? <Card title="Schichtmodell anlegen" id="card-modell-neu">
             <form className="tw-form-grid tw-form-grid-1" onSubmit={(e) => { e.preventDefault(); modellAnlegen() }}>
               <Field id="m-name" label="Name" required error={feldfehler['m-name']}>
                 <input id="m-name" className="tw-input" value={mName} maxLength={100} placeholder="z. B. 3-Schicht Mo–Fr" aria-required="true" onChange={(e) => setMName(e.target.value)} {...fieldAria('m-name', feldfehler['m-name'])} />
@@ -275,7 +278,7 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
               {feldfehler['m-schichten'] ? <p className="tw-msg tw-msg-error" role="alert">{feldfehler['m-schichten']}</p> : null}
               <div><button type="submit" className="tw-btn tw-btn-emphasized" disabled={arbeitet}>Schichtmodell anlegen</button></div>
             </form>
-          </Card>
+          </Card> : null}
         </div>
         <div className="tw-col-side">
           <Card title="Arbeitsplatzgruppen" id="card-gruppen">
@@ -294,14 +297,14 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
                     <td className="tw-mono">{g.nummer}</td>
                     <td>{g.bezeichnung}</td>
                     <td className="tw-end">{g.anzahlArbeitsplaetze}</td>
-                    <td className="tw-end">
+                    <td className="tw-end" hidden={!aendern}>
                       <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" disabled={arbeitet} aria-label={`Gruppe ${g.nummer} löschen`} onClick={() => void ausfuehren(async () => { await deleteGruppe(g.id, g.version); return { tone: 'information', title: 'Gelöscht.', text: `Gruppe ${g.nummer}.` } })}>Löschen</button>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <form className="tw-form-row tw-card-note" onSubmit={(e) => { e.preventDefault(); void gruppeAnlegen() }}>
+            <form className="tw-form-row tw-card-note" hidden={!aendern} onSubmit={(e) => { e.preventDefault(); void gruppeAnlegen() }}>
               <Field id="g-nummer" label="Gruppe" required error={feldfehler['g-nummer']}>
                 <input id="g-nummer" className="tw-input tw-mono tw-input-short" value={gNummer} maxLength={20} aria-required="true" onChange={(e) => setGNummer(e.target.value)} {...fieldAria('g-nummer', feldfehler['g-nummer'])} />
               </Field>

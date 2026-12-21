@@ -16,7 +16,7 @@ public enum DemoErgebnis
 }
 
 /// <summary>Legt den Demomandanten 900 samt Demodaten aller Module an und setzt Demomandanten zurück.</summary>
-public sealed class DemoMandant(KernDbContext kern, MandantKontext kontext, IEnumerable<IDemodaten> module)
+public sealed class DemoMandant(KernDbContext kern, MandantKontext kontext, IEnumerable<IDemodaten> module, Protokollschalter protokoll)
 {
     /// <summary>Idempotent: fehlender Mandant und fehlende Demodaten werden angelegt, Vorhandenes bleibt.</summary>
     public async Task AnlegenAsync(CancellationToken ct = default)
@@ -50,10 +50,22 @@ public sealed class DemoMandant(KernDbContext kern, MandantKontext kontext, IEnu
         }
 
         kontext.Setze(nummer);
-        foreach (var modul in module)
+        // Demodaten protokollieren nicht (Konzept 3.4), dafür eine Zeile „Demomandant zurückgesetzt“.
+        var vorher = protokoll.Aus;
+        protokoll.Aus = true;
+        try
         {
-            await modul.ZuruecksetzenAsync(nummer, ct);
+            foreach (var modul in module)
+            {
+                await modul.ZuruecksetzenAsync(nummer, ct);
+            }
         }
+        finally
+        {
+            protokoll.Aus = vorher;
+        }
+        Aenderungsprotokoll.Hinweis(kern, "Mandant", nummer, "Demomandant zurückgesetzt");
+        await kern.SaveChangesAsync(ct);
         return DemoErgebnis.Zurueckgesetzt;
     }
 }
@@ -77,6 +89,8 @@ public static partial class DatenbankStart
         }
 
         await using var scope = dienste.CreateAsyncScope();
+        // Start (Rollenabgleich, Demodaten, Entwickler) ist keine Benutzeränderung: nicht protokollieren.
+        scope.ServiceProvider.GetRequiredService<Protokollschalter>().Aus = true;
         if (optionen.MigrationBeimStart)
         {
             // Kern zuerst, dann die Module in Katalogreihenfolge (Registrierungsreihenfolge).

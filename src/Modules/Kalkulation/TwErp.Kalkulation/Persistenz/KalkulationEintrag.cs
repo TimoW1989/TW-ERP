@@ -4,6 +4,7 @@ using TwErp.Kernel.Data;
 namespace TwErp.Kalkulation.Persistenz;
 
 /// <summary>Kopf einer gespeicherten Kalkulation (Tabelle <c>kalkulation.kalkulation</c>).</summary>
+[Protokolliert("Kalkulation", Schluessel = nameof(Nummer))]
 internal sealed class KalkulationEintrag : IMandantEigen
 {
     public const int BezeichnungMaxLaenge = 200;
@@ -19,12 +20,14 @@ internal sealed class KalkulationEintrag : IMandantEigen
 
     public int Losgroesse { get; set; }
 
+    [Feldberechtigung(KalkulationBerechtigungen.Details)]
     public decimal SondereinzelkostenFertigungJeLos { get; set; }
 
     /// <summary>Spalte <c>material</c> (jsonb).</summary>
     public MaterialDaten Material { get; set; } = new();
 
     /// <summary>Spalte <c>zuschlaege</c> (jsonb).</summary>
+    [Feldberechtigung(KalkulationBerechtigungen.Details)]
     public ZuschlagsDaten Zuschlaege { get; set; } = new();
 
     public DateTimeOffset ErstelltAm { get; set; }
@@ -101,6 +104,7 @@ internal sealed class KalkulationEintrag : IMandantEigen
 
 internal sealed class MaterialDaten
 {
+    [Feldberechtigung(KalkulationBerechtigungen.Details)]
     public decimal EinzelkostenJeStueck { get; set; }
 
     public string? Hinweis { get; set; }
@@ -122,6 +126,7 @@ internal sealed class ZuschlagsDaten
 }
 
 /// <summary>Arbeitsgang einer gespeicherten Kalkulation (Tabelle <c>kalkulation.arbeitsgang</c>).</summary>
+[ProtokollTeil("Arbeitsgang", Bezeichner = nameof(Nummer))]
 internal sealed class ArbeitsgangEintrag
 {
     public long Id { get; set; }
@@ -139,6 +144,7 @@ internal sealed class ArbeitsgangEintrag
 
     public decimal StueckzeitMin { get; set; }
 
+    [Feldberechtigung(KalkulationBerechtigungen.Details)]
     public decimal StundensatzEuro { get; set; }
 
     /// <summary>Arbeitsplatznummer aus dem Stamm der Fertigungsplanung (nur die Nummer, keine Fremdschlüssel über Modulgrenzen).</summary>
@@ -148,6 +154,7 @@ internal sealed class ArbeitsgangEintrag
     public bool SatzUebersteuert { get; set; }
 
     /// <summary>Detailkalkulation (Kopf und Elemente) als jsonb, Spalte <c>detail</c>; versioniert mit der Kalkulation.</summary>
+    [OhneWert]
     public string? Detail { get; set; }
 
     /// <summary>tr/te nach der Übernahme aus dem Detail von Hand geändert.</summary>
@@ -155,6 +162,7 @@ internal sealed class ArbeitsgangEintrag
 }
 
 /// <summary>Fremdleistung einer gespeicherten Kalkulation (Tabelle <c>kalkulation.fremdleistung</c>).</summary>
+[ProtokollTeil("Fremdleistung", Bezeichner = nameof(Bezeichnung))]
 internal sealed class FremdleistungEintrag
 {
     public long Id { get; set; }
@@ -165,5 +173,6 @@ internal sealed class FremdleistungEintrag
 
     public string Bezeichnung { get; set; } = "";
 
+    [Feldberechtigung(KalkulationBerechtigungen.Details)]
     public decimal PreisJeStueck { get; set; }
 }

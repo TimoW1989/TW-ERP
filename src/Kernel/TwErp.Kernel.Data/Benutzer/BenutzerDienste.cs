@@ -89,6 +89,7 @@ public static class BenutzerDienste
         services.AddScoped<BenutzerStart>();
         services.AddScoped<Anmeldedienst>();
         services.AddScoped<Benutzerverwaltung>();
+        services.AddScoped<Mandantenverwaltung>();
         services.AddSingleton<BerechtigungsCache>();
         services.AddScoped<IBerechtigungen, Berechtigungen>();
         services.AddEndpunktschutz();

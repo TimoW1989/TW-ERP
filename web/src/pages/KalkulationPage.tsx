@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { Aenderungen } from '../components/Aenderungen'
 import { CalcSchema } from '../components/CalcSchema'
 import { DetailDialog } from '../components/DetailDialog'
 import { Card } from '../components/Card'
@@ -15,6 +16,8 @@ import {
   findKalkulation,
   getBeispielauftrag,
   getDetailStamm,
+  getKalkulationAenderungen,
+  getKalkulationStaffel,
   getKalkulationsArbeitsplaetze,
   updateKalkulation,
   type ArbeitsplatzAuswahl,
@@ -46,6 +49,7 @@ import {
   type KalkulationsFormular,
   type ZuschlagsFormular,
 } from '../lib/kalkulationFormular'
+import { useDarf } from '../lib/berechtigungen'
 import type { Route } from '../lib/router'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
@@ -69,6 +73,12 @@ const ZUSCHLAG_FELDER: readonly [keyof ZuschlagsFormular, string][] = [
  * Strg+S sichert, F3 führt zur Liste (KA03), F6 öffnet die Detailkalkulation des Arbeitsgangs mit dem Fokus.
  */
 export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | null; vorlage?: string; onOpen: (r: Route) => void }) {
+  const darf = useDarf()
+  // Ohne details.sehen fehlen Sätze, Zuschläge und Kosten im JSON; ohne Schreibrecht ist das Formular nur lesbar.
+  const details = darf('kalkulation.details.sehen')
+  const nurLesen = !darf(nummer !== null ? 'kalkulation.kalkulation.aendern' : 'kalkulation.kalkulation.anlegen')
+  const darfAnlegen = darf('kalkulation.kalkulation.anlegen')
+  const darfLoeschen = darf('kalkulation.kalkulation.loeschen')
   const [form, setForm] = useState<KalkulationsFormular>(leeresKalkulationsFormular)
   const [gespeichert, setGespeichert] = useState<GespeicherteKalkulation | null>(null)
   const [auswahl, setAuswahl] = useState<ArbeitsplatzAuswahl[]>([])
@@ -164,7 +174,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
   const staffelLose = useMemo(() => parseStaffel(staffelText), [staffelText])
   useEffect(() => {
     const auftrag = live.auftrag
-    if (!auftrag) return
+    if (!auftrag || nurLesen) return
     const ctrl = new AbortController()
     const timer = window.setTimeout(() => {
       berechne(auftrag, ctrl.signal).then(
@@ -182,10 +192,20 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
       window.clearTimeout(timer)
       ctrl.abort()
     }
-  }, [live, staffelLose])
+  }, [live, staffelLose, nurLesen])
+
+  // Nur lesen: Staffel der gesicherten Kalkulation rechnet der Server (Sätze fehlen im Browser).
+  const gespeichertId = gespeichert?.id
+  useEffect(() => {
+    if (!nurLesen || !gespeichertId || staffelLose.length === 0) return
+    const ctrl = new AbortController()
+    getKalkulationStaffel(gespeichertId, staffelLose, ctrl.signal).then(setStaffel, () => undefined)
+    return () => ctrl.abort()
+  }, [nurLesen, gespeichertId, staffelLose])
+  const ladeAenderungen = useCallback((signal: AbortSignal) => getKalkulationAenderungen(gespeichertId ?? '', signal), [gespeichertId])
 
   const sichern = useCallback(async () => {
-    if (sichert || laedt) return
+    if (sichert || laedt || nurLesen) return
     const { auftrag, fehler } = formularZuAuftrag(form)
     if (!auftrag) {
       setFeldfehler(fehler)
@@ -210,7 +230,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
     } finally {
       setSichert(false)
     }
-  }, [form, gespeichert, laedt, onOpen, sichert])
+  }, [form, gespeichert, laedt, nurLesen, onOpen, sichert])
 
   const loeschen = async () => {
     if (!gespeichert) return
@@ -241,7 +261,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
   // Tastatur: Strg+S sichert, F3 zurück zur Liste, F6 Detail. Im Detaildialog gelten dessen Tasten.
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
     if (detailZeile !== null) return
-    if (e.key === 'F6') {
+    if (e.key === 'F6' && !nurLesen) {
       e.preventDefault()
       const key = fokusZeile ?? form.arbeitsgaenge[0]?.key
       if (key !== undefined) void oeffneDetail(key)
@@ -275,7 +295,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
   // Losgröße: eigene Prüfung sofort, Meldung des Servers (z. B. „muss größer 0 sein“) am Feld.
   const losFehler = (form.losgroesse.trim() ? live.fehler.losgroesse : undefined) ?? (rechenfehler?.includes('Losgröße') ? rechenfehler : undefined) ?? feldfehler.losgroesse
   const sonstigerRechenfehler = rechenfehler && !rechenfehler.includes('Losgröße') ? rechenfehler : null
-  const aktuell = live.auftrag && !rechenfehler ? ergebnis : null
+  const aktuell = nurLesen ? (gespeichert?.ergebnis ?? null) : live.auftrag && !rechenfehler ? ergebnis : null
   const titel = gespeichert ? `${gespeichert.nummer} ${gespeichert.auftrag.bezeichnung}` : form.bezeichnung.trim() || 'Kalkulation anlegen'
 
   return (
@@ -287,22 +307,24 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
             {gespeichert ? <StatusBadge tone="information">In Kalkulation</StatusBadge> : <StatusBadge tone="neutral">Neu, nicht gesichert</StatusBadge>}
           </div>
           <p className="tw-objhead-sub">
-            {gespeichert ? 'Kalkulation bearbeiten' : 'Kalkulation anlegen'} <span className="tw-mono">{gespeichert ? 'KA02' : 'KA01'}</span>
+            {gespeichert ? (nurLesen ? 'Kalkulation anzeigen' : 'Kalkulation bearbeiten') : 'Kalkulation anlegen'} <span className="tw-mono">{gespeichert ? 'KA02' : 'KA01'}</span>
             {gespeichert ? ` · Version ${gespeichert.version} · geändert ${formatDate(gespeichert.geaendertAm.slice(0, 10))}` : vorlage === 'beispiel' ? ' · Beispielteil als Vorlage' : null}
           </p>
           <div className="tw-objhead-actions tw-objhead-actions-start">
-            <button type="button" className="tw-btn tw-btn-emphasized" disabled={sichert || laedt} onClick={() => void sichern()}>
-              Sichern <span className="tw-btn-key">Strg+S</span>
-            </button>
-            {gespeichert ? (
-              <>
-                <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'kalkulation', vorlage: String(gespeichert.nummer) })}>
-                  Als Vorlage kopieren
-                </button>
-                <button type="button" className="tw-btn tw-btn-negative" disabled={sichert} onClick={() => setLoeschenFragen(true)}>
-                  Löschen
-                </button>
-              </>
+            {nurLesen ? null : (
+              <button type="button" className="tw-btn tw-btn-emphasized" disabled={sichert || laedt} onClick={() => void sichern()}>
+                Sichern <span className="tw-btn-key">Strg+S</span>
+              </button>
+            )}
+            {gespeichert && darfAnlegen ? (
+              <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'kalkulation', vorlage: String(gespeichert.nummer) })}>
+                Als Vorlage kopieren
+              </button>
+            ) : null}
+            {gespeichert && darfLoeschen ? (
+              <button type="button" className="tw-btn tw-btn-negative" disabled={sichert} onClick={() => setLoeschenFragen(true)}>
+                Löschen
+              </button>
             ) : null}
             <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen({ page: 'kalkulationen' })}>
               Zur Liste <span className="tw-btn-key">F3</span>
@@ -311,7 +333,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
         </div>
         <div className="tw-objhead-figures" aria-busy={laedt}>
           <Figure label="Losgröße" value={aktuell ? formatNumber(aktuell.losgroesse, 0) : '–'} unit={aktuell ? 'Stk' : undefined} />
-          <Figure label="Herstellkosten je Stück" value={aktuell ? formatNumber(aktuell.herstellkosten) : '–'} unit={aktuell ? '€' : undefined} />
+          {details ? <Figure label="Herstellkosten je Stück" value={aktuell?.herstellkosten !== undefined ? formatNumber(aktuell.herstellkosten) : '–'} unit={aktuell ? '€' : undefined} /> : null}
           <Figure label="Verkaufspreis je Stück" value={aktuell ? formatNumber(aktuell.verkaufspreisJeStueck) : '–'} unit={aktuell ? '€' : undefined} emphasized />
           <Figure label="Verkaufspreis je Los" value={aktuell ? formatNumber(aktuell.verkaufspreisJeLos) : '–'} unit={aktuell ? '€' : undefined} />
         </div>
@@ -362,7 +384,9 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
             </MessageStrip>
           ) : null}
 
+          {nurLesen ? <MessageStrip tone="information" title="Nur Anzeige.">{details ? 'Für Änderungen fehlt die Berechtigung.' : 'Sätze, Zuschläge und Kosten sind ohne Berechtigung ausgeblendet; Änderungen sind nicht möglich.'}</MessageStrip> : null}
           <form className="tw-form" aria-label="Kalkulation" onSubmit={(e) => { e.preventDefault(); void sichern() }}>
+            <fieldset className="tw-fieldset-plain" disabled={nurLesen}>
             <Card title="Kopf" id="card-kopf">
               <div className="tw-form-grid">
                 <Field id="ka-bezeichnung" label="Bezeichnung" required wide error={feldfehler.bezeichnung}>
@@ -371,22 +395,26 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                 <Field id="losgroesse" label="Losgröße" unit="Stk" number required error={losFehler}>
                   <input id="losgroesse" className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" value={form.losgroesse} aria-required="true" onChange={setzeKopf('losgroesse')} {...fieldAria('losgroesse', losFehler)} />
                 </Field>
-                <Field id="ka-mek" label="Materialeinzelkosten je Stück" unit="€" number error={feldfehler.mek}>
-                  <input id="ka-mek" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.mek} onChange={setzeKopf('mek')} {...fieldAria('ka-mek', feldfehler.mek)} />
-                </Field>
+                {details ? (
+                  <Field id="ka-mek" label="Materialeinzelkosten je Stück" unit="€" number error={feldfehler.mek}>
+                    <input id="ka-mek" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.mek} onChange={setzeKopf('mek')} {...fieldAria('ka-mek', feldfehler.mek)} />
+                  </Field>
+                ) : null}
                 <Field id="ka-material" label="Material (Rechenweg)" hint="z. B. S355 5 mm, 0,82 kg inkl. Verschnitt">
                   <input id="ka-material" className="tw-input" autoComplete="off" maxLength={200} value={form.materialHinweis} onChange={setzeKopf('materialHinweis')} {...fieldAria('ka-material', null, 'hint')} />
                 </Field>
-                <Field id="ka-sekf" label="Sondereinzelkosten Fertigung je Los" unit="€" number hint="Programmierung, Vorrichtung" error={feldfehler.sekf}>
-                  <input id="ka-sekf" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.sekf} onChange={setzeKopf('sekf')} {...fieldAria('ka-sekf', feldfehler.sekf, 'hint')} />
-                </Field>
+                {details ? (
+                  <Field id="ka-sekf" label="Sondereinzelkosten Fertigung je Los" unit="€" number hint="Programmierung, Vorrichtung" error={feldfehler.sekf}>
+                    <input id="ka-sekf" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.sekf} onChange={setzeKopf('sekf')} {...fieldAria('ka-sekf', feldfehler.sekf, 'hint')} />
+                  </Field>
+                ) : null}
               </div>
             </Card>
 
             <Card title="Arbeitsgänge" id="card-ag">
               <datalist id="ka-arbeitsplaetze">
                 {auswahl.map((a) => (
-                  <option key={a.nummer} value={a.nummer}>{`${a.bezeichnung} · ${formatNumber(a.stundensatzEuro)} €/h`}</option>
+                  <option key={a.nummer} value={a.nummer}>{a.stundensatzEuro === undefined ? a.bezeichnung : `${a.bezeichnung} · ${formatNumber(a.stundensatzEuro)} €/h`}</option>
                 ))}
               </datalist>
               <table className="tw-table tw-table-form" aria-labelledby="card-ag">
@@ -397,10 +425,10 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                     <th scope="col">Arbeitsgang</th>
                     <th scope="col" className="tw-end">tr min</th>
                     <th scope="col" className="tw-end">te min</th>
-                    <th scope="col" className="tw-end">Satz €/h</th>
-                    <th scope="col" className="tw-end">Kosten je Stk</th>
-                    <th scope="col"><span className="tw-visually-hidden">Detailkalkulation</span></th>
-                    <th scope="col"><span className="tw-visually-hidden">Entfernen</span></th>
+                    {details ? <th scope="col" className="tw-end">Satz €/h</th> : null}
+                    {details ? <th scope="col" className="tw-end">Kosten je Stk</th> : null}
+                    {nurLesen ? null : <th scope="col"><span className="tw-visually-hidden">Detailkalkulation</span></th>}
+                    {nurLesen ? null : <th scope="col"><span className="tw-visually-hidden">Entfernen</span></th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -429,7 +457,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                           <input className="tw-input-cell tw-input-short tw-input-end" inputMode="decimal" aria-label={`Stückzeit ${z.nummer}`} value={z.te} aria-invalid={f('te')} onChange={zeit('te')} />
                           {z.detail ? <p className="tw-caption">{z.zeitenUebersteuert ? 'übersteuert' : 'aus Detail'}</p> : null}
                         </td>
-                        <td>
+                        {details ? <td>
                           <input className="tw-input-cell tw-input-short tw-input-end" inputMode="decimal" aria-label={`Satz ${z.nummer}`} value={z.satz} aria-invalid={f('satz')} onChange={(e) => aendereAg(z.key, (x) => setzeSatz(x, e.target.value, stamm))} />
                           {h.art === 'uebersteuert' || h.art === 'abweichung' ? (
                             <p className="tw-caption">
@@ -437,34 +465,37 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                               <button type="button" className="tw-link" aria-label={`Stammsatz ${z.nummer} übernehmen`} onClick={() => aendereAg(z.key, (x) => uebernimmStammsatz(x, stamm))}>übernehmen</button>
                             </p>
                           ) : null}
-                        </td>
-                        <td className="tw-end">{kosten === undefined ? '–' : formatCurrency(kosten)}</td>
-                        <td>
+                        </td> : null}
+                        {details ? <td className="tw-end">{kosten === undefined ? '–' : formatCurrency(kosten)}</td> : null}
+                        {nurLesen ? null : <td>
                           <button type="button" className={z.detail ? 'tw-btn tw-btn-detail-on' : 'tw-btn tw-btn-transparent'} title="Detailkalkulation (F6)" onClick={() => void oeffneDetail(z.key)}>
                             Detail<span className="tw-visually-hidden">{` Arbeitsgang ${z.nummer}`}</span>
                           </button>
-                        </td>
-                        <td>
+                        </td>}
+                        {nurLesen ? null : <td>
                           <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Arbeitsgang ${z.nummer} entfernen`} onClick={() => setForm((x) => ({ ...x, arbeitsgaenge: x.arbeitsgaenge.filter((y) => y.key !== z.key) }))}>×</button>
-                        </td>
+                        </td>}
                       </tr>
                     )
                   })}
                 </tbody>
-                <tfoot>
-                  <tr>
-                    <td colSpan={6}>Fertigungskosten</td>
-                    <td className="tw-end">{aktuell ? formatCurrency(aktuell.fertigungskosten) : '–'}</td>
-                    <td />
-                    <td />
-                  </tr>
-                </tfoot>
+                {details ? (
+                  <tfoot>
+                    <tr>
+                      <td colSpan={6}>Fertigungskosten</td>
+                      <td className="tw-end">{aktuell?.fertigungskosten !== undefined ? formatCurrency(aktuell.fertigungskosten) : '–'}</td>
+                      {nurLesen ? null : <><td /><td /></>}
+                    </tr>
+                  </tfoot>
+                ) : null}
               </table>
-              <p className="tw-card-note">
-                <button type="button" className="tw-btn" onClick={() => setForm((f) => ({ ...f, arbeitsgaenge: [...f.arbeitsgaenge, leereAgZeile(naechsteAgNummer(f.arbeitsgaenge))] }))}>
-                  Arbeitsgang hinzufügen
-                </button>
-              </p>
+              {nurLesen ? null : (
+                <p className="tw-card-note">
+                  <button type="button" className="tw-btn" onClick={() => setForm((f) => ({ ...f, arbeitsgaenge: [...f.arbeitsgaenge, leereAgZeile(naechsteAgNummer(f.arbeitsgaenge))] }))}>
+                    Arbeitsgang hinzufügen
+                  </button>
+                </p>
+              )}
             </Card>
 
             <Card title="Fremdleistungen" id="card-fl">
@@ -472,8 +503,8 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                 <thead>
                   <tr>
                     <th scope="col">Fremdleistung</th>
-                    <th scope="col" className="tw-end">Preis je Stk €</th>
-                    <th scope="col"><span className="tw-visually-hidden">Entfernen</span></th>
+                    {details ? <th scope="col" className="tw-end">Preis je Stk €</th> : null}
+                    {nurLesen ? null : <th scope="col"><span className="tw-visually-hidden">Entfernen</span></th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -482,12 +513,12 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                       <td>
                         <input className="tw-input-cell" aria-label={`Fremdleistung Zeile ${i + 1}`} value={z.bezeichnung} maxLength={200} aria-invalid={feldfehler[`fl-${z.key}-bezeichnung`] ? true : undefined} onChange={(e) => aendereFl(z.key, (x) => ({ ...x, bezeichnung: e.target.value }))} />
                       </td>
-                      <td>
+                      {details ? <td>
                         <input className="tw-input-cell tw-input-short tw-input-end" inputMode="decimal" aria-label={`Preis Fremdleistung Zeile ${i + 1}`} value={z.preis} aria-invalid={feldfehler[`fl-${z.key}-preis`] ? true : undefined} onChange={(e) => aendereFl(z.key, (x) => ({ ...x, preis: e.target.value }))} />
-                      </td>
-                      <td>
+                      </td> : null}
+                      {nurLesen ? null : <td>
                         <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Fremdleistung Zeile ${i + 1} entfernen`} onClick={() => setForm((x) => ({ ...x, fremdleistungen: x.fremdleistungen.filter((y) => y.key !== z.key) }))}>×</button>
-                      </td>
+                      </td>}
                     </tr>
                   ))}
                   {form.fremdleistungen.length === 0 ? (
@@ -495,14 +526,16 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                   ) : null}
                 </tbody>
               </table>
-              <p className="tw-card-note">
-                <button type="button" className="tw-btn" onClick={() => setForm((f) => ({ ...f, fremdleistungen: [...f.fremdleistungen, leereFlZeile()] }))}>
-                  Fremdleistung hinzufügen
-                </button>
-              </p>
+              {nurLesen ? null : (
+                <p className="tw-card-note">
+                  <button type="button" className="tw-btn" onClick={() => setForm((f) => ({ ...f, fremdleistungen: [...f.fremdleistungen, leereFlZeile()] }))}>
+                    Fremdleistung hinzufügen
+                  </button>
+                </p>
+              )}
             </Card>
 
-            <Card title="Zuschläge" id="card-zuschlaege">
+            {details ? <Card title="Zuschläge" id="card-zuschlaege">
               <div className="tw-form-grid">
                 {ZUSCHLAG_FELDER.map(([feld, name]) => (
                   <Field key={feld} id={`ka-${feld}`} label={name} unit="%" number error={feldfehler[feld]}>
@@ -510,21 +543,25 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                   </Field>
                 ))}
               </div>
-            </Card>
+            </Card> : null}
+            </fieldset>
           </form>
+          {gespeichert ? <Aenderungen laden={ladeAenderungen} stand={`${gespeichert.id}-${gespeichert.version}`} /> : null}
         </div>
 
         <div className="tw-col-side">
-          <Card title="Kalkulationsschema" id="card-schema">
-            {sonstigerRechenfehler ? <MessageStrip tone="negative" title="Nicht rechenbar.">{sonstigerRechenfehler}</MessageStrip> : null}
-            {aktuell ? <CalcSchema rows={aktuell.schema} /> : <p className="tw-muted">{laedt ? 'Kalkulation wird geladen …' : 'Bezeichnung, Losgröße und Arbeitsgänge eintragen; das Schema rechnet mit.'}</p>}
-          </Card>
+          {details ? (
+            <Card title="Kalkulationsschema" id="card-schema">
+              {sonstigerRechenfehler ? <MessageStrip tone="negative" title="Nicht rechenbar.">{sonstigerRechenfehler}</MessageStrip> : null}
+              {aktuell?.schema ? <CalcSchema rows={aktuell.schema} /> : <p className="tw-muted">{laedt ? 'Kalkulation wird geladen …' : 'Bezeichnung, Losgröße und Arbeitsgänge eintragen; das Schema rechnet mit.'}</p>}
+            </Card>
+          ) : null}
           <Card title="Staffelpreise" id="card-staffel">
             <table className="tw-table" aria-labelledby="card-staffel">
               <thead>
                 <tr>
                   <th scope="col" className="tw-end">Losgröße Stk</th>
-                  <th scope="col" className="tw-end">Herstellkosten</th>
+                  {details ? <th scope="col" className="tw-end">Herstellkosten</th> : null}
                   <th scope="col" className="tw-end">Preis je Stk</th>
                   <th scope="col" className="tw-end">Preis je Los</th>
                 </tr>
@@ -535,7 +572,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                   return (
                     <tr key={s.losgroesse} className={aktiv ? 'tw-row-selected' : undefined} aria-current={aktiv ? 'true' : undefined}>
                       <td className="tw-end">{formatNumber(s.losgroesse, 0)}</td>
-                      <td className="tw-end">{formatCurrency(s.herstellkosten)}</td>
+                      {details ? <td className="tw-end">{s.herstellkosten === undefined ? '–' : formatCurrency(s.herstellkosten)}</td> : null}
                       <td className="tw-end">{formatCurrency(s.verkaufspreisJeStueck)}</td>
                       <td className="tw-end">{formatCurrency(s.verkaufspreisJeLos)}</td>
                     </tr>

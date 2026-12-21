@@ -7,7 +7,8 @@
 //   #/kalkulationen → Kalkulationsliste (KA03), #/kalkulationen/12 → Kalkulation 12 bearbeiten (KA02),
 //   #/kalkulation/vorlage/12 → neue Kalkulation mit 12 als Vorlage, #/kalkulation/beispiel → mit dem Beispielteil,
 //   #/schnittwerte → Schnittwerte der Detailkalkulation (KA11),
-//   #/benutzer[/<id>|/neu] → Benutzer (SU01), #/rollen[/<id>|/neu[/<vorlage>]] → Rollen (PFCG), #/passwort → eigenes Passwort (SU3).
+//   #/benutzer[/<id>|/neu] → Benutzer (SU01), #/rollen[/<id>|/neu[/<vorlage>]] → Rollen (PFCG), #/passwort → eigenes Passwort (SU3),
+//   #/mandanten → Mandantenverwaltung (SCC4, nur Systemverwalter).
 // /nEX meldet ab.
 // Direktaufruf per Link: #/t/KA03, #/t/KA02/12 oder ?t=KA03 bzw. ?t=KA02%2012 (wie im Transaktionscode-Feld).
 
@@ -29,6 +30,7 @@ export type Route =
   | { page: 'rollen' }
   | { page: 'rolle'; id: string; vorlage?: string }
   | { page: 'passwort' }
+  | { page: 'mandanten' }
   | { page: 'abmelden' }
 
 const FEST: Record<string, Route> = {
@@ -46,6 +48,7 @@ const FEST: Record<string, Route> = {
   '/benutzer': { page: 'benutzer' },
   '/rollen': { page: 'rollen' },
   '/passwort': { page: 'passwort' },
+  '/mandanten': { page: 'mandanten' },
 }
 
 /** Transaktionscodes → Route (Groß-/Kleinschreibung egal). CR02 mit Nummer: „/nCR02 3101“. */
@@ -62,6 +65,7 @@ export const TCODES: Readonly<Record<string, Route>> = {
   SU01: { page: 'benutzer' },
   SU3: { page: 'passwort' },
   PFCG: { page: 'rollen' },
+  SCC4: { page: 'mandanten' },
   EX: { page: 'abmelden' },
 }
 
@@ -107,6 +111,7 @@ export function hrefFor(route: Route): string {
     case 'rollen': return '#/rollen'
     case 'rolle': return route.vorlage ? `#/rollen/neu/${encodeURIComponent(route.vorlage)}` : `#/rollen/${encodeURIComponent(route.id)}`
     case 'passwort': return '#/passwort'
+    case 'mandanten': return '#/mandanten'
     case 'abmelden': return '#/'
   }
 }
@@ -138,4 +143,45 @@ export function startRoute(search: string, hash: string): { route: Route; umschr
     if (r) return { route: r, umschreiben: true }
   }
   return { route: parseHash(hash), umschreiben: false }
+}
+
+/**
+ * Nötiger Schlüssel je Route (Konzept Benutzerverwaltung 3.3); null = jeder Angemeldete. „systemverwalter“ ist das
+ * Kennzeichen am Benutzer. Der Server prüft unabhängig davon jeden Endpunkt.
+ */
+export function berechtigungFuer(route: Route): string | null {
+  switch (route.page) {
+    case 'launchpad':
+    case 'passwort':
+    case 'abmelden': return null
+    case 'kalkulation': return 'kalkulation.kalkulation.anlegen'
+    case 'kalkulationen':
+    case 'kalkulation-bearbeiten': return 'kalkulation.kalkulation.sehen'
+    case 'schnittwerte': return 'kalkulation.schnittwerte.sehen'
+    case 'arbeitsplaetze':
+    case 'arbeitsplatz':
+    case 'arbeitsplatz-einstieg':
+    case 'kapazitaet': return 'fertigungsplanung.arbeitsplatz.sehen'
+    case 'arbeitsplatz-anlegen': return 'fertigungsplanung.arbeitsplatz.anlegen'
+    case 'betriebskalender': return 'fertigungsplanung.kalender.sehen'
+    case 'schichtmodelle': return 'fertigungsplanung.stammdaten.sehen'
+    case 'benutzer':
+    case 'benutzer-detail': return 'system.benutzer.sehen'
+    case 'rollen':
+    case 'rolle': return 'system.rollen.sehen'
+    case 'mandanten': return 'systemverwalter'
+  }
+}
+
+const TCODE_JE_SEITE: Partial<Record<Route['page'], string>> = {
+  'kalkulation-bearbeiten': 'KA02',
+  arbeitsplatz: 'CR02',
+  'arbeitsplatz-anlegen': 'CR01',
+  'benutzer-detail': 'SU01',
+  rolle: 'PFCG',
+}
+
+/** Transaktionscode der Seite für Meldungen („Keine Berechtigung für KA01“); null, wenn es keinen gibt. */
+export function tcodeFuer(route: Route): string | null {
+  return TCODE_JE_SEITE[route.page] ?? Object.entries(TCODES).find(([, r]) => r.page === route.page)?.[0] ?? null
 }
