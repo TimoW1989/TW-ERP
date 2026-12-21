@@ -11,7 +11,7 @@ public sealed class Versionsstand
     /// <summary>Umgebungen, in denen ein Update auf diese Version scheiterte (Rückfall).</summary>
     public List<string> Gescheitert { get; set; } = [];
 
-    /// <summary>Bewusst mit <c>zurueck</c> verlassen: wird nicht erneut angeboten (wie <c>.update-zurueck.json</c> im Vorbildprojekt).</summary>
+    /// <summary>Bewusst mit <c>zurueck</c> verlassen: wird nicht erneut angeboten.</summary>
     public List<string> Verlassen { get; set; } = [];
 }
 

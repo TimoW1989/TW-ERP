@@ -15,34 +15,27 @@ gemeinsamen Dienst für alle Module, keine eigene Nachrichtenlogik je Modul.
 Was die Recherche dazu zeigt:
 
 - Papierlos heißt vor allem: Auftrag und Rückmeldung laufen digital zwischen ERP und Arbeitsplatz statt über einen
-  gedruckten Laufzettel, und zwar in beide Richtungen ([symestic](https://www.symestic.com/de-de/was-ist/paperless-manufacturing),
-  [mrpeasy](https://www.mrpeasy.com/blog/de/papierlose-produktion/), [computer-automation](https://www.computer-automation.de/produktionssoftware/die-verbindung-von-sap-und-mes-welt.htm)).
+  gedruckten Laufzettel, und zwar in beide Richtungen.
 - Änderungsmanagement in großen ERP-Systemen: Die Änderungsanfrage sucht alle offenen Kundenaufträge,
   Bestellungen, Fertigungsaufträge und Bestände, die betroffen sind. Von dort aus kann man sperren, die
-  Verantwortlichen benachrichtigen und als „erledigt“ markieren ([Microsoft Learn](https://learn.microsoft.com/en-us/dynamics365/supply-chain/engineering-change-management/engineering-change-management)).
+  Verantwortlichen benachrichtigen und als „erledigt“ markieren.
   Das ist das Muster für die gewünschte **Indexänderung mit Prüfung offener Aufträge**.
 - Störungen nach dem Andon-Prinzip: Jede Rufart hat einen Verantwortlichen und eine Zeitgrenze. Danach eskaliert
   ein Timer automatisch, und jede Stufe muss entscheiden, nicht nur benachrichtigt werden. Zu jedem Ruf werden
-  Zeitstempel und Ursache festgehalten ([m365.fm](https://www.m365.fm/de/learn/shop-floor-management/andon/),
-  [symestic Andon](https://www.symestic.com/de-de/was-ist/andon)).
+  Zeitstempel und Ursache festgehalten.
 - Papierne Schichtbücher verlieren kurze Stillstände. Ein digitales Schichtbuch übernimmt Störgründe direkt aus der
-  Erfassung, und die Übergabe bleibt trotzdem ein Gespräch ([symestic Schichtbuch](https://www.symestic.com/de-de/was-ist/schicht%C3%BCbergabe-digitales-schichtbuch),
-  [fabrico](https://www.fabrico.io/de/blog/mes-shift-handover-visualizing-losses-work-orders-quality-holds/)).
+  Erfassung, und die Übergabe bleibt trotzdem ein Gespräch.
 - Abweichgenehmigung (bereits gefertigt, weicht ab) und Sonderfreigabe (vorab, geplante Abweichung) sind
   verschieden. Beide brauchen eine Bewertung durch Technik, Qualität und Einkauf, eine Entscheidung mit Auflagen und
-  Befristung sowie eine Überwachung ([tacto](https://www.tacto.ai/de/einkaufer-lexikon/abweichgenehmigung),
-  [tacto Sperrbestand](https://www.tacto.ai/de/einkaufer-lexikon/sperrbestand-management)).
+  Befristung sowie eine Überwachung.
 - 8D: Für D1–D4 setzt man intern eine Frist (z. B. wenige Tage bis zur ersten Antwort an den Kunden mit
   Sofortmaßnahme). Die Fristen selbst kommen vom Kunden ([WEKA](https://www.weka.de/qualitaetsmanagement/8d-methode-zur-fehlerbehebung/),
   [TÜV Rheinland](https://akademie.tuv.com/blog/fehlerbehebung-8d-report/)).
-- Benachrichtigungen: Nicht jedes Ereignis verdient eine Nachricht ([mrpeasy](https://www.mrpeasy.com:443/blog/manufacturing-inventory-notifications)).
-  Bewährt sind Abonnements je Ereignis mit wählbarem Kanal ([Aptean](https://www.aptean.com/en-GB/resources/industry-insights/blog/single-site-erp-software-feature-event-manager-mobile-alerts))
-  und eine Eskalation mit Zeitgeber an die nächste Stufe ([Kissflow](https://kissflow.com/workflow/workflow-automation-for-manufacturing/),
-  [Epicor](https://epicor.com/en/products/manufacturing-execution-software-mes/advanced-mes/alerts)).
-  Fristüberwachung und Vertretung sind auch in SAP My Inbox die heiklen Stellen ([SAP Blog](https://blogs.sap.com/2020/07/31/sap-fiori-my-inbox-suspend-deadline-monitoring-and-outbox/)).
+- Benachrichtigungen: Nicht jedes Ereignis verdient eine Nachricht. Bewährt sind Abonnements je Ereignis mit
+  wählbarem Kanal und eine Eskalation mit Zeitgeber an die nächste Stufe. Fristüberwachung und Vertretung sind
+  auch in großen ERP-Systemen die heiklen Stellen.
 - Die Kundenfrage „Wo ist mein Auftrag?“ beantworten Lohnfertiger zunehmend über ein Portal, das dieselben Daten wie
-  die interne Statusübersicht zeigt ([Cetec](https://cetecerp.com/blog/using-cetec-erp-for-proactive-customer-service-in-manufacturing/),
-  [The Fabricator](https://www.thefabricator.com/thefabricator/article/shopmanagement/everyone-on-the-same-page-electronically)).
+  die interne Statusübersicht zeigt ([The Fabricator](https://www.thefabricator.com/thefabricator/article/shopmanagement/everyone-on-the-same-page-electronically)).
 
 ## 2 Fälle entlang der Kette
 
@@ -209,26 +202,10 @@ Verlauf und auf dem Monitor.
 
 ## Quellen
 
-[symestic Paperless](https://www.symestic.com/de-de/was-ist/paperless-manufacturing) ·
-[mrpeasy papierlose Produktion](https://www.mrpeasy.com/blog/de/papierlose-produktion/) ·
-[computer-automation SAP/MES](https://www.computer-automation.de/produktionssoftware/die-verbindung-von-sap-und-mes-welt.htm) ·
-[Microsoft Learn Engineering Change Management](https://learn.microsoft.com/en-us/dynamics365/supply-chain/engineering-change-management/engineering-change-management) ·
-[m365.fm Andon](https://www.m365.fm/de/learn/shop-floor-management/andon/) ·
-[symestic Andon](https://www.symestic.com/de-de/was-ist/andon) ·
-[symestic Schichtbuch](https://www.symestic.com/de-de/was-ist/schicht%C3%BCbergabe-digitales-schichtbuch) ·
-[fabrico Schichtübergabe](https://www.fabrico.io/de/blog/mes-shift-handover-visualizing-losses-work-orders-quality-holds/) ·
-[tacto Abweichgenehmigung](https://www.tacto.ai/de/einkaufer-lexikon/abweichgenehmigung) ·
-[tacto Sperrbestand](https://www.tacto.ai/de/einkaufer-lexikon/sperrbestand-management) ·
+Seiten von Software-Anbietern werden im öffentlichen Repo nicht als Quelle geführt (Leitplanke S10).
+
 [WEKA 8D](https://www.weka.de/qualitaetsmanagement/8d-methode-zur-fehlerbehebung/) ·
 [TÜV Rheinland 8D](https://akademie.tuv.com/blog/fehlerbehebung-8d-report/) ·
-[Infor LN Fremdbearbeitung](https://docs.infor.com/ln/10.7/de-de/lnolh/docs/ln_10.7_crosssubcug__de-de.pdf) ·
-[symestic Erstmusterprüfbericht](https://www.symestic.com/de-de/was-ist/erstmusterpr%C3%BCfbericht) ·
-[mrpeasy Notifications](https://www.mrpeasy.com:443/blog/manufacturing-inventory-notifications) ·
-[Aptean Event Manager](https://www.aptean.com/en-GB/resources/industry-insights/blog/single-site-erp-software-feature-event-manager-mobile-alerts) ·
-[Kissflow Workflow](https://kissflow.com/workflow/workflow-automation-for-manufacturing/) ·
-[Epicor Alerts](https://epicor.com/en/products/manufacturing-execution-software-mes/advanced-mes/alerts) ·
-[SAP My Inbox Fristen](https://blogs.sap.com/2020/07/31/sap-fiori-my-inbox-suspend-deadline-monitoring-and-outbox/) ·
-[Cetec Kundenportal](https://cetecerp.com/blog/using-cetec-erp-for-proactive-customer-service-in-manufacturing/) ·
 [The Fabricator](https://www.thefabricator.com/thefabricator/article/shopmanagement/everyone-on-the-same-page-electronically) ·
 [Haufe Nachkalkulation](https://haufe.de/finance/haufe-finance-office-premium/nachkalkulation_idesk_PI20354_HI571600.html) ·
 [WEKA Soll-Ist](https://www.weka.ch/themen/finanzen-controlling/controlling/kennzahlen-und-kennzahlensysteme/article/soll-ist-vergleich-abweichungen-erkennen-und-analysieren/) ·

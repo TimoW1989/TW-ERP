@@ -90,7 +90,7 @@ public static class ScArgumente
     }
 }
 
-/// <summary>systemd (Paket 3): Steuern geht schon, Anlegen der Units übernimmt das Einrichtungsskript im Container.</summary>
+/// <summary>systemd (Paket 3): Steuern geht schon, Anlegen der Units übernimmt das Einrichtungsskript auf dem Linux-Server.</summary>
 public sealed class SystemdDienste(IProzess prozess) : IDienste
 {
     public async Task<bool> ExistiertAsync(string name, CancellationToken ct = default) =>

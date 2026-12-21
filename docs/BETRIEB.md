@@ -1,7 +1,7 @@
 # Betrieb: TW-ERP auf dem Laptop mit Prod und Dev
 
 Anleitung für die Installation als Windows-Dienste mit Aufruf aus dem Browser. Hintergrund und spätere
-Ausbaustufen (Proxmox, HTTPS, Admin-Seite): [konzepte/installation-betrieb.md](konzepte/installation-betrieb.md).
+Ausbaustufen (Linux-Server, HTTPS, Admin-Seite): [konzepte/installation-betrieb.md](konzepte/installation-betrieb.md).
 
 ## Was Sie bekommen
 
@@ -127,7 +127,7 @@ twerp-betrieb.exe zurueck --umgebung prod --bestaetigt   # zurück auf die vorig
 
 `zurueck` spielt die Sicherung von vor dem letzten Update zurück: **seitdem erfasste Daten gehen verloren.** Die
 verlassene Version wird danach nicht mehr angeboten. Vor jedem Update entsteht automatisch eine Sicherung
-`vor-update-<version>-<zeit>.dump`. Nächtliche Sicherungen mit Aufbewahrung und NAS-Kopie kommen mit Paket 2;
+`vor-update-<version>-<zeit>.dump`. Nächtliche Sicherungen mit Aufbewahrung und Kopie auf ein zweites Sicherungsziel kommen mit Paket 2;
 bis dahin bei Bedarf `sichern` von Hand.
 
 ## Ordner

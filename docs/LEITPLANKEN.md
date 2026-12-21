@@ -12,7 +12,7 @@ Modulkarte: [ARCHITEKTUR.md](ARCHITEKTUR.md), Prüfstufen: [TESTSTRATEGIE.md](TE
 
 | Nr | Regel | Stufe | Begründung | Absicherung |
 |---|---|---|---|---|
-| B1 | Jede Seite hat einen Transaktionscode nach SAP-Muster (`xx01` anlegen, `xx02` ändern, `xx03` anzeigen), aufrufbar über `/n<Code>` und als Direktlink `#/t/<Code>`. | Muss | SAP-artige Bedienung ist Vorgabe; Fachanwender kennen das Muster. | Test: `router.test.ts`, E2E je Modul |
+| B1 | Jede Seite hat einen Transaktionscode nach dem in ERP-Systemen üblichen Muster (`xx01` anlegen, `xx02` ändern, `xx03` anzeigen), aufrufbar über `/n<Code>` und als Direktlink `#/t/<Code>`. | Muss | Klassische ERP-Bedienung mit Transaktionscodes ist Vorgabe; Fachanwender kennen das Muster. | Test: `router.test.ts`, E2E je Modul |
 | B2 | Launchpad nach Fachrolle gruppiert; Kacheln und T-Codes erscheinen nur mit Recht, Direktaufruf ohne Recht → „Keine Berechtigung“ mit Schlüssel. | Muss | Jede Rolle sieht ihren Arbeitsvorrat, nicht das ganze System. | Test: `router.test.ts`, `e2e/berechtigungen.spec.ts` |
 | B3 | Fachrolle zuerst: Jede Funktion wird aus Sicht ihrer Fachrolle entworfen und nach dem Bau im Demomandanten in dieser Rolle mit einer realistischen Aufgabe bedient; Befunde kommen ins Backlog („Aus der Nutzung“). | Muss | Software für Anwender, nicht für Entwickler. | Review |
 | B4 | Tastatur geht immer: Strg+S sichern, Esc verwirft ohne Änderung, bestehende Funktionstasten (z. B. F6, Einfg, Strg+Enter) bleiben gleich belegt. | Soll | Vielnutzer arbeiten mit Tastatur, einheitlich über Module. | Test: E2E je Seite |

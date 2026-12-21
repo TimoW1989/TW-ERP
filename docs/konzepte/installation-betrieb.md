@@ -5,8 +5,8 @@ Stand 21.12.2026 · Paket 1 umgesetzt (Anleitung [BETRIEB.md](../BETRIEB.md)), P
 (Konfiguration, Migration-Bundles, Testversion).
 
 Wunsch des Nutzers (21.12.): Serverinstallation mit Aufruf aus dem Browser früh einplanen, zuerst auf dem
-Entwicklungs-Laptop testen, **Produktiv- und Dev-Umgebung strikt getrennt**, später Datenbank und Host auf dem
-Proxmox-Mini-Host (eine bestehende VM darf dafür weichen), Updates wie im Vorbildprojekt: Releases erst in Dev, dann in
+Entwicklungs-Laptop testen, **Produktiv- und Dev-Umgebung strikt getrennt**, später Datenbank und Host auf einem
+Server oder einer VM im eigenen Netz, Updates mit Freigabe: Releases erst in Dev, dann in
 Prod aktiv schalten.
 
 ## 1. Bewertung: Lohnt sich das jetzt schon?
@@ -27,7 +27,7 @@ Ehrliche Einschränkungen:
   nur neue anhängen. Das bremst das MVP-Tempo etwas. Solange „Prod“ nur Probebetrieb ist, darf sie bei Bedarf
   noch neu aufgesetzt werden (Frage 4).
 - Jede Freigabe kostet künftig eine Upgrade-Probe (alte Datenbank → neue Version). Das ist gewollt, aber Zeit.
-- Admin-Seite für Updates, Kiosk-Tablets und HTTPS-Feinschliff lohnen erst mit dem Proxmox-Betrieb; der Laptop
+- Admin-Seite für Updates, Kiosk-Tablets und HTTPS-Feinschliff lohnen erst mit dem Serverbetrieb; der Laptop
   ist zum Testen gut, als Dauerserver nicht (Ruhezustand, mobil, nicht 24/7 für Tablets erreichbar).
 
 ## 2. Zielbild: zwei Umgebungen, strikt getrennt
@@ -48,11 +48,11 @@ Was je Umgebung getrennt ist:
 
 | Punkt | Prod | Dev |
 |---|---|---|
-| PostgreSQL | eigener Cluster (Laptop: Port 5433, eigener Dienst; Proxmox: eigener Container) | eigener Cluster (Laptop: 5434; Proxmox: eigener Container) |
+| PostgreSQL | eigener Cluster (Laptop: Port 5433, eigener Dienst; Server: eigener Container bzw. eigene VM) | eigener Cluster (Laptop: 5434; Server: eigener Container bzw. eigene VM) |
 | Rollen/Passwörter | Rolle `twerp_prod`, Zufallspasswort, kein Superuser | Rolle `twerp_dev`, anderes Zufallspasswort |
 | Host-Dienst | `TwErp-prod` | `TwErp-dev` |
 | Adresse (Laptop) | `http://twerp.localhost:5100` | `http://dev.twerp.localhost:5200` |
-| Adresse (Proxmox) | `https://erp.<domäne>` | `https://erp-dev.<domäne>` |
+| Adresse (Server) | `https://erp.<domäne>` | `https://erp-dev.<domäne>` |
 | Konfiguration | `…\prod\konfig\twerp.json` | `…\dev\konfig\twerp.json` |
 | Data-Protection | Schlüssel in `benutzer.schluessel` der eigenen DB (schon so), `ApplicationName` = `TW-ERP-prod` | dito, `TW-ERP-dev` |
 | Cookies | `twerp.sitzung`, `twerp.geraet` | `twerp-dev.sitzung`, `twerp-dev.geraet` |
@@ -75,35 +75,35 @@ Heute ist der Name eine Konstante (`BenutzerDienste.CookieName`) und wird konfig
 3. Rücksicherung prüft die Marke: Ein Prod-Dump geht nur mit ausdrücklichem Schalter `--prod-kopie` nach Dev
    (Marke wird dabei auf `dev` umgeschrieben, Sitzungen und Gerätekopplungen gelöscht); ein Dev-Dump geht nie
    nach Prod.
-4. Host bindet auf dem Laptop nur an `127.0.0.1`; auf Proxmox nur an `127.0.0.1` hinter Caddy.
+4. Host bindet auf dem Laptop nur an `127.0.0.1`; auf dem Server nur an `127.0.0.1` hinter dem Reverse Proxy.
 
 Demomandant: In Prod gibt es keinen Mandanten 900 und keine Demobenutzer mit bekannten Passwörtern. Schulung
 läuft in Dev. Der Reset-Endpunkt bleibt in Prod wirkungslos (kein Demomandant vorhanden).
 
 ## 3. Varianten
 
-| | **A Laptop, Windows-Dienste** | **B Proxmox: Debian-LXC + systemd + Caddy** | **C Docker Compose auf Proxmox-VM** |
+| | **A Laptop, Windows-Dienste** | **B Linux-Server: Container oder VM je Umgebung + systemd + Reverse Proxy** | **C Container-Stack (Images) auf einer VM** |
 |---|---|---|---|
-| Aufbau | je Umgebung ein PostgreSQL-Cluster (`pg_ctl register`, Binaries aus `C:\Program Files\PostgreSQL\18`) und ein Host-Dienst | je Umgebung ein unprivilegierter Debian-13-LXC mit PostgreSQL 18 (PGDG-Paket), Host als systemd-Dienst, Caddy für HTTPS | eine VM mit Docker, Compose-Stack je Umgebung (Host-Image + postgres:18), Volumes |
-| Aufwand | gering – Bausteine gibt es (Testversion macht `initdb`, Zufallspasswort, scram) | mittel – einmal Container anlegen, Rest per Werkzeug | mittel bis hoch – Images bauen, Registry (ghcr privat → Token), Volume-Backups, auf dem Laptop Docker Desktop nötig |
-| Robustheit | nur solange der Laptop läuft; Ruhezustand, mobil | 24/7, Neustart-fest, kleine Angriffsfläche | gut, aber eine Schicht mehr (Docker-Daemon, Netz, Images) |
-| Backup | `pg_dump` vor Update + nächtlich (Aufgabenplanung) → NAS | `pg_dump` + Proxmox-Snapshot vor jedem Update + `vzdump` je Container | `pg_dump` im Container + VM-Snapshot; Volumes sind schwerer zu prüfen |
-| Updates | Werkzeug tauscht Release-Ordner, Dienst neu | gleiches Werkzeug, `systemctl` statt `sc` | Image-Tag wechseln, `compose up`; Migration als Einmal-Container |
-| Ressourcen | ~1 GB RAM je Umgebung | Prod 2 GB/2 vCPU/32 GB, Dev 1,5 GB/2 vCPU/16 GB | wie B plus Docker-Overhead (~0,5 GB), eine größere VM |
+| Aufbau | je Umgebung ein PostgreSQL-Cluster (`pg_ctl register`, Binaries aus `C:\Program Files\PostgreSQL\18`) und ein Host-Dienst | je Umgebung ein unprivilegierter Linux-Container oder eine kleine VM mit PostgreSQL 18, Host als systemd-Dienst, Reverse Proxy für HTTPS | eine VM mit Container-Laufzeit, ein Stack je Umgebung (Host-Image + PostgreSQL-Image), Volumes |
+| Aufwand | gering – Bausteine gibt es (Testversion macht `initdb`, Zufallspasswort, scram) | mittel – einmal Container anlegen, Rest per Werkzeug | mittel bis hoch – Images bauen, private Registry (→ Token), Volume-Backups, auf dem Laptop zusätzlich eine Container-Laufzeit nötig |
+| Robustheit | nur solange der Laptop läuft; Ruhezustand, mobil | 24/7, Neustart-fest, kleine Angriffsfläche | gut, aber eine Schicht mehr (Container-Laufzeit, Netz, Images) |
+| Backup | `pg_dump` vor Update + nächtlich (Aufgabenplanung) → zweites Sicherungsziel | `pg_dump` + Snapshot von Container bzw. VM vor jedem Update + nächtliche Sicherung je Container bzw. VM | `pg_dump` im Container + VM-Snapshot; Volumes sind schwerer zu prüfen |
+| Updates | Werkzeug tauscht Release-Ordner, Dienst neu | gleiches Werkzeug, `systemctl` statt `sc` | Image-Tag wechseln, Stack neu starten; Migration als Einmal-Container |
+| Ressourcen | ~1 GB RAM je Umgebung | Prod 2 GB/2 vCPU/32 GB, Dev 1,5 GB/2 vCPU/16 GB | wie B plus Overhead der Container-Laufzeit (~0,5 GB), eine größere VM |
 | Trennung Prod/Dev | Cluster, Dienst, Ordner getrennt; gleicher Rechner | **eigene Container, eigene IP, eigene Snapshots** – am stärksten | eigene Stacks, gleicher Daemon |
 
 **Empfehlung: A jetzt, dann B – ohne Neubau.** Beide nutzen dieselben Release-Artefakte (self-contained
 `win-x64` bzw. `linux-x64`, Oberfläche eingebettet), dieselbe Ordnerlogik und dasselbe Betriebswerkzeug; nur
-der Dienst-Adapter unterscheidet sich (`sc.exe` ↔ `systemctl`). Der Umzug Laptop → Proxmox ist ein
+der Dienst-Adapter unterscheidet sich (`sc.exe` ↔ `systemctl`). Der Umzug Laptop → Server ist ein
 `pg_dump`/`pg_restore` je Umgebung. C bringt für ein einzelnes .NET-Programm plus PostgreSQL wenig, kostet aber
-Registry, Image-Pflege und auf Windows Docker Desktop. Ein anderes Vorbildprojekt hatte Docker wegen vieler Dienste; TW-ERP braucht
+Registry, Image-Pflege und auf Windows eine zusätzliche Container-Laufzeit. Container-Stacks lohnen sich bei vielen Diensten; TW-ERP braucht
 das nicht.
 
 Hinweise zu B:
-- Debian braucht für self-contained .NET `libicu` (deutsche Formate; nicht auf `InvariantGlobalization` umstellen).
-- Hinter Caddy: `UseForwardedHeaders` (nur von `127.0.0.1` vertrauen) – sonst gelten Cookies nicht als `Secure`
+- Linux braucht für self-contained .NET `libicu` (deutsche Formate; nicht auf `InvariantGlobalization` umstellen).
+- Hinter dem Reverse Proxy: `UseForwardedHeaders` (nur von `127.0.0.1` vertrauen) – sonst gelten Cookies nicht als `Secure`
   und das Anmelde-Limit „10 je IP und Minute“ trifft alle Nutzer gemeinsam, weil jede Anfrage von `127.0.0.1` kommt.
-- Proxmox-Bestand und freie Ressourcen: im internen Repo festgehalten (Frage 1).
+- Zielserver und freie Ressourcen: im internen Repo festgehalten (Frage 1).
 
 Ordnerlogik (Windows | Linux):
 
@@ -120,25 +120,22 @@ Der Host liest die Konfiguration aus `--konfig <pfad>` bzw. `TWERP_KONFIG` (neu;
 
 ## 4. Release- und Update-Ablauf
 
-### 4.1 Was das Vorbildprojekt macht
+### 4.1 Bewährtes Muster für Freigabe und Update
 
-Das Vorbildprojekt ist eine Electron-App mit **Git-basiertem Update**: Der Entwicklungsrechner folgt `main`, der
-Arbeitsrechner dem Zweig **`freigabe`**. `npm run freigabe` prüft (sauberer Stand = `origin/main`, Typen,
-Unit-Tests, Bau, **Upgrade-Probe** vom Datenstand des Arbeitsrechners, Start-Rauchtest), zeigt Stories seit der
-letzten Freigabe, fragt „Kurz gesagt“ ab, schlägt die **Kalender-Version `JJJJ.M.N`** vor, setzt Tag `v<Version>`,
-rückt `freigabe` vor und pusht nach zweiter Rückfrage. Update in der App („Nach Updates suchen“) oder per
-`update.cmd`: vorher `app` → `app.prev`, Marke `.update-running.json`, bei Fehler `git reset --keep` + alter Stand
-zurück, Ergebnis in `.update-result.json`, ein Startwächter räumt halbe Updates auf. `zurueck.cmd` geht auf die
+Ein bewährtes Muster für Freigabe und Update: Ein Freigabe-Skript prüft vor jeder Freigabe (sauberer Stand =
+`origin/main`, Typen, Unit-Tests, Bau, **Upgrade-Probe** von einem echten Datenstand, Start-Rauchtest), zeigt die
+Änderungen seit der letzten Freigabe, schlägt eine **Kalender-Version `JJJJ.M.N`** vor, setzt Tag `v<Version>` und
+pusht nach Rückfrage. Das Update sichert vorher den alten Stand, setzt eine Lauf-Marke, fällt bei Fehler auf den
+alten Stand zurück und schreibt eine Ergebnisdatei; ein Startwächter räumt halbe Updates auf. „Zurück“ geht auf die
 vorige Freigabe und nennt die passende „Sicherung vor einem Update“, wenn das Datenformat schon neuer ist; die
-verlassene Version wird nicht wieder angeboten (`.update-zurueck.json`). Fehlertexte sind zwischen Skript und App
-per Test abgeglichen.
+verlassene Version wird nicht wieder angeboten. Fehlertexte sind zwischen Skript und Anwendung per Test abgeglichen.
 
 **Direkt übernehmen:** Freigabe-Prüfskript als Tor (TW-ERP hat `tools-dotnet/freigabe.ps1` – um Versionsvorschlag,
 Änderungsliste und Tag erweitern), Kalender-Version, Upgrade-Probe von einem festgehaltenen Prod-Stand, Sicherung
 vor jedem Update, „vorher“-Stand für den Rückfall, Lauf-Marke + Ergebnisdatei + Aufräumen beim nächsten Start,
 „verlassene Version nicht erneut anbieten“, kurze deutsche Zeilen im Fenster und Details ins Log, Pfadschutz
 (`NoDefaultCurrentDirectoryInExePath`). **Nicht übernehmen:** `git pull` + Bau auf dem Zielrechner – TW-ERP
-liefert fertige Binärpakete; der Zweig `freigabe` wird durch den **Freigabestatus des GitHub-Release** ersetzt.
+liefert fertige Binärpakete; statt eines Freigabe-Zweigs gilt der **Freigabestatus des GitHub-Release**.
 
 ### 4.2 Bauen und veröffentlichen
 
@@ -150,7 +147,7 @@ liefert fertige Binärpakete; der Zweig `freigabe` wird durch den **Freigabestat
   `npm ci && npm run build` → `dotnet publish` Host self-contained für `win-x64` und `linux-x64` (wwwroot
   eingebettet, ohne pdb) → Betriebswerkzeug dazu → `TW-ERP-<v>-win-x64.zip`, `TW-ERP-<v>-linux-x64.tar.gz`,
   `SHA256SUMS`, `CHANGES.md` (aus Backlog/Commits) → `gh release create --prerelease`.
-  Signatur der `SHA256SUMS` (cosign/minisign) ist eine spätere Ausbaustufe.
+  Signatur der `SHA256SUMS` ist eine spätere Ausbaustufe.
 - **Upgrade-Probe in CI:** PostgreSQL-Service-Container, vorige Release-Version herunterladen, deren Migration +
   Demodaten ausführen, dann neue Version migrieren und Rauchtest (`/health`, Anmeldung, eine Kalkulation lesen).
 
@@ -161,7 +158,7 @@ liefert fertige Binärpakete; der Zweig `freigabe` wird durch den **Freigabestat
 | Kandidat | Release ist gebaut | GitHub: **Prerelease** |
 | in Dev geprüft | in Dev aktiv, Health grün, Nutzer hat „Abnahme“ bestätigt | lokal: `freigaben.json` je Installation |
 | freigegeben | darf nach Prod | GitHub: Prerelease-Haken entfernt (`gh release edit --prerelease=false`) |
-| zurückgezogen | nicht mehr anbieten | GitHub: Hinweis im Release-Text bzw. Label; lokal Marke wie `.update-zurueck.json` |
+| zurückgezogen | nicht mehr anbieten | GitHub: Hinweis im Release-Text bzw. Label; lokal Marke in `freigaben.json` |
 
 Regeln im Werkzeug: Dev bietet Kandidaten und Freigaben an; Prod nur Freigaben, **und** nur Versionen, die auf
 dieser Installation in Dev erfolgreich liefen (abschaltbar nur mit `--ohne-dev`, wird protokolliert).
@@ -183,7 +180,7 @@ Rechte, sich zu stoppen oder Dienste zu verwalten.
 2. **Prüfen:** SHA-256 gegen `SHA256SUMS`; Abweichung → Abbruch, nichts geändert. Entpacken nach
    `releases\<v>`; `TwErp.Host --version` muss die erwartete Version melden.
 3. **Sichern:** `pg_dump -Fc` nach `sicherungen\vor-update-<v>-<zeit>.dump`, `pg_restore --list` als Lesetest;
-   auf Proxmox zusätzlich `pct snapshot` (vom Host aus, Paket 3). Marke `update-laeuft.json`.
+   auf dem Server zusätzlich ein Snapshot von Container bzw. VM (Paket 3). Marke `update-laeuft.json`.
 4. **Stoppen:** Dienst `TwErp-<umg>` stoppen (PostgreSQL läuft weiter).
 5. **Migrieren:** neuer Host als Einmal-Befehl `TwErp.Host migrieren --konfig …` (gleicher Code wie
    `BereiteDatenbankVorAsync`, Reihenfolge kern → benutzer → Module, Exit-Code). Ein Binary statt vier
@@ -195,22 +192,23 @@ Rechte, sich zu stoppen oder Dienste zu verwalten.
 8. **Bei Fehler Rückfall:** Dienst stoppen, `aktuell` ← `vorher`; wurden Migrationen angewendet, Dump aus
    Schritt 3 zurückspielen (EF-`Down` wird nicht benutzt); starten, Health prüfen, Ergebnis in
    `update-ergebnis.json` und Log, Version als „gescheitert“ markieren. Liegt beim nächsten Aufruf noch
-   `update-laeuft.json`, wird zuerst aufgeräumt (wie der Startwächter im Vorbildprojekt).
+   `update-laeuft.json`, wird zuerst aufgeräumt (Startwächter).
 9. Erfolg: alte Releases über die letzten drei hinaus löschen, Vor-Update-Dumps nach Aufbewahrungsregel.
 
 `zurueck` = Schritte 4, 8 bewusst ausgelöst; nennt vorher, welche Sicherung dafür zurückgespielt wird und dass
 seitdem erfasste Daten verloren gehen. Nächtliche Sicherung: `twerp-betrieb sichern` per Aufgabenplanung/Timer,
-Aufbewahrung Prod 14 täglich + 8 wöchentlich, Dev 3; Kopie aufs NAS; einmal im Monat Probe-Rücksicherung nach
+Aufbewahrung Prod 14 täglich + 8 wöchentlich, Dev 3; Kopie auf ein zweites Sicherungsziel; einmal im Monat Probe-Rücksicherung nach
 Dev (`--prod-kopie`).
 
 ## 5. Browserzugriff und Kiosk-Tablets (kurz)
 
-- Laptop: nur `localhost`, kein HTTPS nötig (localhost gilt als sicherer Kontext); Tablets erst mit Proxmox.
-- Proxmox: feste IP je Container, Namen `erp.<domäne>` / `erp-dev.<domäne>` im lokalen DNS (Router/Pi-hole).
-- HTTPS, bevorzugt: **eigene Internet-Domain + Let's Encrypt per DNS-01** (Caddy mit DNS-Plugin), Name zeigt nur
-  im LAN auf die interne IP – Tablets müssen nichts installieren. Sonst: **eigene Stamm-CA** (Caddy `tls internal`
-  oder mkcert, eine CA für beide Umgebungen), Stammzertifikat auf alle Geräte (Android: Nutzer-CA, Chrome
-  akzeptiert sie; iPad: Profil + „Zertifikatsvertrauen“ einschalten; Windows: Zertifikatspeicher).
+- Laptop: nur `localhost`, kein HTTPS nötig (localhost gilt als sicherer Kontext); Tablets erst mit dem Server.
+- Server: feste IP je Container bzw. VM, Namen `erp.<domäne>` / `erp-dev.<domäne>` im lokalen DNS (z. B. im Router).
+- HTTPS, bevorzugt: **eigene Internet-Domain + öffentliches Zertifikat per ACME-DNS-Challenge** (Reverse Proxy
+  holt es selbst), Name zeigt nur im LAN auf die interne IP – Tablets müssen nichts installieren. Sonst: **eigene
+  Stamm-CA** (interne Zertifizierungsstelle des Reverse Proxy, eine CA für beide Umgebungen), Stammzertifikat auf
+  alle Geräte (Tablets und Arbeitsplatzrechner, je nach Betriebssystem als Nutzer-CA, Profil oder im
+  Zertifikatspeicher).
 - Tablets nur auf Prod; Gerätekopplung gilt je Hostname, also je Umgebung getrennt. Kiosk-Details (Kiosk-Browser,
   geführter Zugriff, PIN/Ausweis) siehe Backlog 13 und Benutzerverwaltung 2.6.
 
@@ -244,14 +242,14 @@ Datenbanktest Umgebungsmarke; Playwright: Kennung in der ShellBar; manueller Dur
 
 ### Paket 2 – Sicherheit im Ablauf
 
-Nächtliche Sicherung mit Aufbewahrung und NAS-Kopie, `ruecksichern` (mit `--prod-kopie`), automatische
+Nächtliche Sicherung mit Aufbewahrung und Kopie auf ein zweites Sicherungsziel, `ruecksichern` (mit `--prod-kopie`), automatische
 Rücksicherung bei Migrationsfehler, Upgrade-Probe in CI, `abnehmen` + Freigabe per `gh release edit`,
 `freigabe.ps1 -Release`, Admin-Seite „System › Version“ (nur anzeigen).
 
-### Paket 3 – Proxmox
+### Paket 3 – Linux-Server
 
-Linux-Adapter (`systemctl`, `pg_dump` im Container), Einrichtungsskript für den Container, Caddy + TLS,
-Forwarded Headers an, Umzug Laptop → Proxmox per Dump, `vzdump`-Zeitplan, Snapshot vor Update.
+Linux-Adapter (`systemctl`, `pg_dump` auf dem Server), Einrichtungsskript für Container bzw. VM, Reverse Proxy + TLS,
+Forwarded Headers an, Umzug Laptop → Server per Dump, nächtliche Sicherung von Container bzw. VM, Snapshot vor Update.
 
 ### Paket 4 – Komfort
 
@@ -263,30 +261,30 @@ Prüfsummen, Kiosk-Tablets.
 - Paket 1: `twerp-betrieb einrichten` einmal **als Administrator** starten (UAC-Abfrage bestätigt er selbst);
   je Umgebung den Einrichtungscode eingeben und den ersten Systemverwalter mit eigenem Passwort anlegen;
   Dev-Abnahme bestätigen. Datenbank-Passwörter erzeugt das Werkzeug, niemand muss sie kennen.
-- Paket 3: Platz auf dem Proxmox-Host schaffen (nicht mehr benötigte VM per `vzdump` archivieren), zwei Debian-13-LXC
-  anlegen bzw. das Einrichtungsskript in der Proxmox-Shell ausführen, IP/DNS-Namen vergeben, fine-grained
-  GitHub-Token (nur lesen) anlegen und hinterlegen, ggf. DNS-API-Zugang für Let's Encrypt, NAS-Freigabe.
+- Paket 3: Platz auf dem Zielserver schaffen, zwei Linux-Container oder VMs anlegen bzw. das Einrichtungsskript
+  dort ausführen, IP/DNS-Namen vergeben, fine-grained GitHub-Token (nur lesen) anlegen und hinterlegen, ggf.
+  DNS-API-Zugang für das öffentliche Zertifikat, Freigabe auf dem zweiten Sicherungsziel.
 
 ## 7. Offene Fragen an den Nutzer
 
-1. **Proxmox-Host:** RAM, CPU-Kerne und freier Plattenplatz insgesamt und nach Entfernen einer bestehenden VM? Gibt es
-   einen Proxmox Backup Server, und welche VMs bleiben (Build-VM, Docker-VM …)?
-2. **Namen und Zertifikat:** Gibt es eine eigene Internet-Domain (dann Let's Encrypt ohne Zertifikat auf den
+1. **Zielserver:** RAM, CPU-Kerne und freier Plattenplatz? Gibt es schon eine Sicherungslösung für Container
+   bzw. VMs?
+2. **Namen und Zertifikat:** Gibt es eine eigene Internet-Domain (dann öffentliches Zertifikat, nichts auf den
    Tablets) oder nur interne Namen (dann eigene Stamm-CA)? Welche Namen sollen es sein?
-3. **Sicherungsziel:** NAS vorhanden (SMB/NFS)? Wie lange sollen Prod-Sicherungen aufbewahrt werden?
+3. **Sicherungsziel:** zweites Sicherungsziel im Netz vorhanden (SMB/NFS)? Wie lange sollen Prod-Sicherungen aufbewahrt werden?
 4. **Prod auf dem Laptop:** schon echte Daten (dann ab Paket 1 Migrationen eingefroren) oder nur Probebetrieb,
-   der beim Umzug auf Proxmox noch neu aufgesetzt werden darf?
+   der beim Umzug auf den Server noch neu aufgesetzt werden darf?
 
-## Befund Proxmox-Host
+## Befund Zielserver
 
-Der Befund (Ressourcen, vorhandene VMs, Sicherungsziele) steht im internen Repo. Ergebnis: Zwei
-Debian-LXC (Prod, Dev) mit PostgreSQL + Host brauchen zusammen etwa 3–4 GiB RAM und passen auf den Host;
-Sicherung täglich als LXC-Sicherung, zusätzlich `pg_dump` je Umgebung mit Kopie außer Haus.
+Der Befund (Ressourcen, vorhandene Systeme, Sicherungsziele) steht im internen Repo. Ergebnis: Zwei
+Linux-Container (Prod, Dev) mit PostgreSQL + Host brauchen zusammen etwa 3–4 GiB RAM und passen auf den Server;
+Sicherung täglich je Container, zusätzlich `pg_dump` je Umgebung mit Kopie außer Haus.
 
 ## Entscheidung Hostnamen/Zertifikat (Nutzer 21.12.: „erstmal relativ einfach“)
 
-- Zunächst Namen im lokalen Netz über den Router (z. B. `twerp` und `twerp-dev`) und Caddy mit
-  eigener interner Zertifizierungsstelle (`tls internal`); das Stammzertifikat wird einmal auf
+- Zunächst Namen im lokalen Netz über den Router (z. B. `twerp` und `twerp-dev`) und Reverse Proxy mit
+  eigener interner Zertifizierungsstelle; das Stammzertifikat wird einmal auf
   Laptop und Tablets importiert.
-- Später möglich: Let's-Encrypt-Zertifikat über die eigene Domain (DNS-Challenge), ohne Umbau
+- Später möglich: öffentliches Zertifikat über die eigene Domain (ACME-DNS-Challenge), ohne Umbau
   der Anwendung.

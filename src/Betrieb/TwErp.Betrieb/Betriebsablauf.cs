@@ -38,7 +38,7 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
 
     private string? _umgebung;
 
-    private void Sage(string zeile)
+    private void Melde(string zeile)
     {
         ausgabe(zeile);
         if (_umgebung is not null)
@@ -70,10 +70,10 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
         void Neu(string was)
         {
             aenderungen++;
-            Sage("  angelegt: " + was);
+            Melde("  angelegt: " + was);
         }
 
-        Sage($"Einrichtung {p.Kennung.ToUpperInvariant()} in {layout.Umgebung(p.Kennung)}");
+        Melde($"Einrichtung {p.Kennung.ToUpperInvariant()} in {layout.Umgebung(p.Kennung)}");
         foreach (var ordner in new[] { layout.Releases, layout.KonfigOrdner(p.Kennung), layout.AdminOrdner(p.Kennung), layout.Daten(p.Kennung), layout.Logs(p.Kennung), layout.Sicherungen(p.Kennung) })
         {
             if (!Directory.Exists(ordner))
@@ -158,11 +158,11 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
             DevErfolgreich(aktiv);
         }
 
-        Sage(aenderungen == 0 ? "Nichts zu tun – alles war schon eingerichtet." : $"{aenderungen} Änderungen.");
-        Sage($"TW-ERP {p.Kennung.ToUpperInvariant()} {aktiv} läuft: {p.Adresse}");
+        Melde(aenderungen == 0 ? "Nichts zu tun – alles war schon eingerichtet." : $"{aenderungen} Änderungen.");
+        Melde($"TW-ERP {p.Kennung.ToUpperInvariant()} {aktiv} läuft: {p.Adresse}");
         if (File.Exists(layout.Einrichtungscode(p.Kennung)))
         {
-            Sage($"Ersteinrichtung: Einrichtungscode steht in {layout.Einrichtungscode(p.Kennung)}");
+            Melde($"Ersteinrichtung: Einrichtungscode steht in {layout.Einrichtungscode(p.Kennung)}");
         }
         return aenderungen;
     }
@@ -182,7 +182,7 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
         }
         if (ohneDev && p.Kennung == "prod")
         {
-            Sage($"WARNUNG: Freigaberegel mit --ohne-dev übergangen (Version {version} lief nicht in Dev).");
+            Melde($"WARNUNG: Freigaberegel mit --ohne-dev übergangen (Version {version} lief nicht in Dev).");
         }
 
         var alt = w.Verknuepfung.Ziel(layout.Aktuell(p.Kennung))
@@ -190,18 +190,18 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
         var altVersion = Path.GetFileName(alt);
         if (altVersion == version)
         {
-            Sage($"Version {version} ist in {p.Kennung} bereits aktiv.");
+            Melde($"Version {version} ist in {p.Kennung} bereits aktiv.");
             return;
         }
 
-        Sage($"Update {p.Kennung.ToUpperInvariant()}: {altVersion} → {version}");
+        Melde($"Update {p.Kennung.ToUpperInvariant()}: {altVersion} → {version}");
         var release = await BereitstellenAsync(version, ct);
 
         var zugang = ZugangLesen(p.Kennung);
         var sicherung = Path.Combine(layout.Sicherungen(p.Kennung), $"vor-update-{version}-{Zeitstempel()}.dump");
         await w.Postgres.SichernAsync(zugang, sicherung, ct);
         await w.Postgres.SicherungPruefenAsync(sicherung, ct);
-        Sage("  Sicherung: " + sicherung);
+        Melde("  Sicherung: " + sicherung);
 
         var vorherAlt = w.Verknuepfung.Ziel(layout.Vorher(p.Kennung));
         var marke = new Updatemarke(version, alt, vorherAlt, sicherung, w.Zeit.GetUtcNow());
@@ -214,7 +214,7 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
             // Teilweise angewendete Migrationen sind möglich: Sicherung von eben zurückspielen.
             await RueckfallAsync(p, marke, ruecksichern: true, $"Migration fehlgeschlagen (Exit {lauf.ExitCode}): {lauf.Meldung}", ct);
         }
-        Sage($"  Migrationen angewendet: {lauf.Angewendet}");
+        Melde($"  Migrationen angewendet: {lauf.Angewendet}");
 
         w.Verknuepfung.Setzen(layout.Vorher(p.Kennung), alt);
         w.Verknuepfung.Setzen(layout.Aktuell(p.Kennung), release);
@@ -231,19 +231,19 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
         ErgebnisSchreiben(p, version, "erfolgreich", null);
         File.Delete(layout.UpdateLaeuft(p.Kennung));
         AlteReleasesLoeschen();
-        Sage($"Fertig: {p.Kennung.ToUpperInvariant()} läuft mit {version} ({p.Adresse}).");
+        Melde($"Fertig: {p.Kennung.ToUpperInvariant()} läuft mit {version} ({p.Adresse}).");
     }
 
     private async Task RueckfallAsync(Umgebungsprofil p, Updatemarke marke, bool ruecksichern, string grund, CancellationToken ct)
     {
-        Sage($"  Fehler: {grund}. Rückfall auf {Path.GetFileName(marke.Alt)} …");
+        Melde($"  Fehler: {grund}. Rückfall auf {Path.GetFileName(marke.Alt)} …");
         await w.Dienste.StoppenAsync(p.HostDienst, ct);
         w.Verknuepfung.Setzen(layout.Aktuell(p.Kennung), marke.Alt);
         VorherWiederherstellen(p, marke.VorherAlt);
         if (ruecksichern)
         {
             await w.Postgres.RuecksichernAsync(ZugangLesen(p.Kennung), marke.Sicherung, ct);
-            Sage("  Datenbank aus " + marke.Sicherung + " zurückgespielt.");
+            Melde("  Datenbank aus " + marke.Sicherung + " zurückgespielt.");
         }
         await w.Dienste.StartenAsync(p.HostDienst, ct);
         var laeuft = await GesundAsync(p, Path.GetFileName(marke.Alt), ct);
@@ -270,7 +270,7 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
             return;
         }
         var marke = JsonSerializer.Deserialize<Updatemarke>(await File.ReadAllTextAsync(layout.UpdateLaeuft(p.Kennung), ct))!;
-        Sage($"Unterbrochenes Update auf {marke.Version} gefunden – stelle {Path.GetFileName(marke.Alt)} wieder her.");
+        Melde($"Unterbrochenes Update auf {marke.Version} gefunden – stelle {Path.GetFileName(marke.Alt)} wieder her.");
         await w.Dienste.StoppenAsync(p.HostDienst, ct);
         w.Verknuepfung.Setzen(layout.Aktuell(p.Kennung), marke.Alt);
         VorherWiederherstellen(p, marke.VorherAlt);
@@ -307,7 +307,7 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
             {
                 var paket = await w.Quelle.HolenAsync(version, Layout.Paketname(version), download, ct);
                 Pruefsummen.Pruefen(paket, Path.Combine(download, "SHA256SUMS"));
-                Sage("  Prüfsumme ok: " + Path.GetFileName(paket));
+                Melde("  Prüfsumme ok: " + Path.GetFileName(paket));
                 var neu = release + ".neu";
                 if (Directory.Exists(neu))
                 {
@@ -360,8 +360,8 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
             ? Directory.GetFiles(layout.Sicherungen(p.Kennung), $"vor-update-{von}-*.dump").Order(StringComparer.Ordinal).LastOrDefault()
             : null;
 
-        Sage($"Zurück {p.Kennung.ToUpperInvariant()}: {von} → {nach}");
-        Sage(sicherung is null
+        Melde($"Zurück {p.Kennung.ToUpperInvariant()}: {von} → {nach}");
+        Melde(sicherung is null
             ? "  Keine Sicherung vor dem Update gefunden – die Datenbank bleibt, wie sie ist."
             : $"  Die Sicherung {Path.GetFileName(sicherung)} wird zurückgespielt; seit dem Update erfasste Daten gehen verloren.");
         if (!bestaetigt)
@@ -386,7 +386,7 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
         }
         freigaben.Speichern(layout.Freigaben);
         ErgebnisSchreiben(p, nach, "zurueck", $"von {von}");
-        Sage(await GesundAsync(p, nach, ct)
+        Melde(await GesundAsync(p, nach, ct)
             ? $"Fertig: {p.Kennung.ToUpperInvariant()} läuft wieder mit {nach}."
             : $"{nach} aktiv, antwortet aber nicht gesund – siehe Log.");
     }
@@ -400,7 +400,7 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
         var datei = Path.Combine(layout.Sicherungen(p.Kennung), $"manuell-{Zeitstempel()}.dump");
         await w.Postgres.SichernAsync(ZugangLesen(p.Kennung), datei, ct);
         await w.Postgres.SicherungPruefenAsync(datei, ct);
-        Sage("Sicherung geschrieben und gelesen: " + datei);
+        Melde("Sicherung geschrieben und gelesen: " + datei);
         return datei;
     }
 
@@ -472,7 +472,7 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
         foreach (var ordner in alte)
         {
             Directory.Delete(ordner, recursive: true);
-            Sage("  altes Release gelöscht: " + Path.GetFileName(ordner));
+            Melde("  altes Release gelöscht: " + Path.GetFileName(ordner));
         }
     }
 

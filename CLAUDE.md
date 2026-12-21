@@ -1,7 +1,7 @@
 # TW-ERP
 
-ERP für Lohn- und Blechfertigung (Drehen, Fräsen, Schweißen, Lasern, Kanten) mit starker Kalkulation, SAP-artiger
-Bedienung (T-Codes) und Einzelplatz- wie Serverbetrieb. Modularer Monolith: .NET-Host mit Fachmodulen, React-Oberfläche, PostgreSQL.
+ERP für Lohn- und Blechfertigung (Drehen, Fräsen, Schweißen, Lasern, Kanten) mit starker Kalkulation, klassischer
+ERP-Bedienung mit Transaktionscodes (T-Codes) und Einzelplatz- wie Serverbetrieb. Modularer Monolith: .NET-Host mit Fachmodulen, React-Oberfläche, PostgreSQL.
 
 **Vor jeder Arbeit lies** `docs/LEITPLANKEN.md`, `docs/ENTWICKLUNG.md` (Abschnitt „Vorgehen je Modul“) und
 `docs/ARCHITEKTUR.md`; Arbeitsliste: `docs/BACKLOG.md`, Testzuordnung: `docs/TESTSTRATEGIE.md`.

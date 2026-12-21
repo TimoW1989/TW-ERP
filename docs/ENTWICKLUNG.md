@@ -23,7 +23,8 @@ Grundsatz (Vorschlag, Entwurf): die Kette zuerst in der Kernstufe schließen, da
 
 1. **Wunschregister und Leitplanken prüfen:** alle Einträge zum Modul im internen Wunschregister und in
    LEITPLANKEN.md (öffentlich) bzw. den internen Leitplanken sammeln; Widersprüche notieren.
-2. **Recherche:** Fachablauf, Normen, Vorbilder am Markt; Ergebnis als Quellenliste im Konzept.
+2. **Recherche:** Fachablauf, Normen, übliche Lösungen am Markt; Ergebnis als Quellenliste im Konzept
+   (ohne Seiten von Software-Anbietern, Leitplanke S10; solche Quellen ins interne Repo).
 3. **Konzept (Fable)** unter `docs/konzepte/<modul>.md`, mit Abhängigkeiten:
    - Verträge: welche fremden `*.Contracts` werden genutzt, welche eigenen angeboten (Eintrag in ARCHITEKTUR.md);
    - Berechtigungen, Rollen und Feldrechte im Manifest (sensible Felder benennen);
@@ -132,7 +133,7 @@ Nicht `dotnet user-secrets list` ausführen (zeigt das Passwort). User Secrets g
 | `Datenbank:SchemaPraefix` | leer | Präfix vor jedem Schema, nur für Tests (`t_1a2b3c4d_kern`) |
 | `Umgebung:Kennung` | leer | `prod` \| `dev` für Installationen ([BETRIEB.md](BETRIEB.md)); leer = Entwicklung/Testversion. Bestimmt Cookie (`twerp-dev.sitzung`), Data-Protection-Name (`TW-ERP-dev`), Kennung in `/api/system` und ShellBar; Prod erzwingt `DemoBeimStart=false` |
 | `Umgebung:Name` | `PROD`/`DEV` | Anzeigename in Chip/Band |
-| `Betrieb:ForwardedHeaders` | `false` | X-Forwarded-For/-Proto nur von 127.0.0.1/::1 übernehmen (hinter Caddy, Paket 3) |
+| `Betrieb:ForwardedHeaders` | `false` | X-Forwarded-For/-Proto nur von 127.0.0.1/::1 übernehmen (hinter einem Reverse Proxy, Paket 3) |
 
 **Umgebungsmarke** `kern.installation` (eine Zeile): Mit Kennung startet der Host nur, wenn die Marke passt; ohne
 Kennung nur gegen eine Datenbank ohne Marke (die Entwicklung kann nie eine Prod-/Dev-Datenbank migrieren).

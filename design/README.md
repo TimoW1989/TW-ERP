@@ -1,6 +1,6 @@
 # TW-ERP Designsystem
 
-TW-ERP ist ein ERP für Lohnfertiger in Zerspanung, Schweißen und Blechbearbeitung, mit der Kalkulation im Zentrum. Die Oberfläche folgt der Arbeitsweise von SAP: eine dunkle Shell-Kopfleiste, Objektseiten im Fiori-Stil, dichte Tabellen und Transaktionscodes. Sie ist davon inspiriert, trägt aber kein SAP-Logo, keine SAP-Namen und keine SAP-Farben 1:1.
+TW-ERP ist ein ERP für Lohnfertiger in Zerspanung, Schweißen und Blechbearbeitung, mit der Kalkulation im Zentrum. Die Oberfläche folgt der Arbeitsweise klassischer ERP-Systeme: eine dunkle Shell-Kopfleiste, Objektseiten, dichte Tabellen und Transaktionscodes. Sie übernimmt keine fremden Logos, Produktnamen oder Markenfarben.
 
 Das System hat zwei Dichten für zwei Orte:
 
@@ -67,7 +67,7 @@ Das dunkle Thema ist für Leitstände und Hallen mit wenig Licht gedacht. Die We
 - **Objektseite:** `ObjectHeader` mit zwei bis vier Kennzahlen, darunter `Tabs`, je Reiter Karten mit Formularen und Tabellen. Die Hauptaktion oben rechts im Kopf.
 - **Liste:** Filterzeile, Werkzeugleiste mit transparenten Knöpfen, `DataTable` über die volle Breite, Summenzeile unten.
 - **Werker-Terminal:** Kopf in `--shell` mit Arbeitsplatz, Status und Benutzer; links der Arbeitsvorrat, Mitte Schachtelplan, Zeichnung oder Arbeitsanweisung, rechts die `TouchAction`-Spalte und Zähler.
-- **Klassische Ansicht:** Für Umsteiger aus SAP GUI gibt es eine dichte Variante der Objektseite mit Menüleiste und Werkzeugleiste. Sie nutzt dieselben Tokens.
+- **Klassische Ansicht:** Für Umsteiger aus klassischen ERP-Oberflächen gibt es eine dichte Variante der Objektseite mit Menüleiste und Werkzeugleiste. Sie nutzt dieselben Tokens.
 
 ## Tastatur
 

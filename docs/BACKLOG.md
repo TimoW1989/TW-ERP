@@ -43,7 +43,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    Arbeitsvorbereitung, Vertrieb, Werker, Nur lesen; Demobenutzer je Rolle. Paket B: Oberfläche
    nach Berechtigung (Kacheln/Knöpfe/T-Codes), sensible Felder (Stundensätze, Zuschläge, Gewinn),
    Werker-Anmeldung per PIN/Ausweis an registrierten Terminal-Geräten, Änderungsprotokoll.
-   Später optional: Windows-/AD-Anmeldung. Einheitliche T-Codes (CR01 = anlegen wie SAP).
+   Später optional: Windows-/AD-Anmeldung. Einheitliche T-Codes (CR01 = anlegen, wie in ERP-Systemen üblich).
    *Stand 21.12.2026:* Paket A fertig und grün (Backend, SU01/SU3/PFCG, Anmeldeseite, E2E/Visual je Rolle,
    Testversion-LIESMICH, ENTWICKLUNG.md). Offen ist Paket B; dazu Mandantenverwaltung (Einrichtung ohne
    Mandant endet sonst mit 409).
@@ -64,7 +64,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    erst Laptop, Prod und Dev strikt getrennt, Releases erst in Dev, dann in Prod aktiv schalten):
    Umgebungskennung, Konfiguration/Cookie/Data-Protection je Umgebung, Umgebungsmarke in der DB,
    Migrieren-Befehl, /health mit DB, Windows-Dienst/systemd, release.yml, `twerp-betrieb`
-   (einrichten, aktualisieren, zurück, sichern). Paket 2: Proxmox (Debian-LXC je Umgebung, Caddy, HTTPS).
+   (einrichten, aktualisieren, zurück, sichern). Paket 2: Linux-Server (je Umgebung ein Container oder eine VM im eigenen Netz, Reverse Proxy, HTTPS).
    *Stand 21.12.2026 (nicht committet):* Paket 1 fertig, alle Prüfstufen grün (format, typecheck, lint, npm test,
    test:all 482/85/20, freigabe.ps1). Umgebung `Umgebung:Kennung` (Chip PROD, Band DEV, Titel, Favicon), Cookie/
    Data-Protection je Umgebung, `kern.installation` + Startprüfung, `TwErp.Host migrieren [--marke-setzen]`,
@@ -123,10 +123,10 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    Rückfrage bei ungesicherten Änderungen, fixierter Kopf mit Ergebnis, Druckansicht/PDF.
 8. **Material strukturiert:** Werkstoffstamm (Dichte, Preis/kg, Werkstoffgruppe), Halbzeuge
    (Stange, Blech, Rohr), Rohteilberechnung mit Zugabe/Verschnitt; Blech: Tafel, Verschnitt.
-9. **Generische Liste** (Sortierung, Filter, Spaltenauswahl, Layouts speichern, Export CSV/Excel)
+9. **Generische Liste** (Sortierung, Filter, Spaltenauswahl, Layouts speichern, Export CSV/XLSX)
    und **Ähnlichkeitssuche** für Kalkulationen.
 10. **Kunden und Angebot:** Kunde, Ansprechpartner, Angebot mit Positionen aus Kalkulationen und
-    Staffel, Angebots-PDF, Nachfasstermin; Import (Kunden, Arbeitsplätze, Material per CSV/Excel).
+    Staffel, Angebots-PDF, Nachfasstermin; Import (Kunden, Arbeitsplätze, Material per CSV/XLSX).
 11. **Designsystem-Nachträge:** fehlende Tokens, Brand Book „Einheit in Zellen“ klären,
     „Klassische Ansicht“ und Kacheln „Noch nicht installiert“ streichen.
 12. **Technologiedaten Laser/Kanten als Kurzbausteine**, DXF-Schnittlänge für Laserteile.
@@ -134,17 +134,17 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
     Lieferschein, **Serverinstallation und Update**: TW-ERP als Windows-Dienst (Host + PostgreSQL)
     auf einem Server im Firmennetz, Zugriff aller Arbeitsplätze per Browser; HTTPS im LAN
     (eigenes Zertifikat), Einzelplatz = dieselbe Installation auf einem PC; Werker-Tablets im
-    Kiosk-Modus (Android: Kiosk-Browser/MDM, iPad: geführter Zugriff, Windows: zugewiesener
-    Zugriff) mit Anmeldung per PIN/Ausweis; Update per Installer/Migration-Bundle.
+    Kiosk-Modus (Kiosk-Browser, Geräteverwaltung bzw. Kiosk-Funktion des
+    Betriebssystems) mit Anmeldung per PIN/Ausweis; Update per Installer/Migration-Bundle.
 14. **Faktura als eigenes Paket** (Nutzer 21.12.: aus dem MVP herausgelöst): Rechnung,
-    XRechnung/ZUGFeRD, DATEV-Export – dann vollständig. Bis dahin Übergabe an vorhandene Faktura
+    XRechnung/ZUGFeRD, Export an die Finanzbuchhaltung – dann vollständig. Bis dahin Übergabe an vorhandene Faktura
     (Export der Auftrags-/Lieferdaten).
 
 Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche Hintergründe im internen Repo.
 
 ## Vom Nutzer gewünscht
 
-- **Detailkalkulation von Arbeitsgängen** (wie HSI Kalk): Im Arbeitsgang eine Detailkalkulation
+- **Detailkalkulation von Arbeitsgängen** (wie in marktüblicher Kalkulationssoftware): Im Arbeitsgang eine Detailkalkulation
   öffnen und Bearbeitungselemente (Drehen: Absätze, Einstiche, Gewinde …; Fräsen: Taschen,
   Nuten, Bohrungen …; weitere Technologien) nachvollziehbar durchrechnen; Ergebnis tr/te fließt in
   den Arbeitsgang. Plan im Projektplan, Abschnitt „Detailkalkulation von Arbeitsgängen“.

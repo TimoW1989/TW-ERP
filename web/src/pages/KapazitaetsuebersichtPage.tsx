@@ -7,7 +7,7 @@ import { hrefFor, type Route } from '../lib/router'
 
 const WOCHEN = 8
 
-/** Kapazitätsübersicht (CM01, angelehnt an SAP CM01): Stunden je Arbeitsplatzgruppe und Arbeitsplatz für 8 Kalenderwochen. */
+/** Kapazitätsübersicht (CM01): Stunden je Arbeitsplatzgruppe und Arbeitsplatz für 8 Kalenderwochen. */
 export function KapazitaetsuebersichtPage({ onOpen }: { onOpen: (r: Route) => void }) {
   const heute = isoDate(mondayOf(new Date()))
   const [ab, setAb] = useState(heute)

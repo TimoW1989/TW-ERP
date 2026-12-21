@@ -2,7 +2,7 @@ using System.Security.Principal;
 using TwErp.Betrieb;
 using TwErp.Betrieb.Plattform;
 
-// Pfadschutz wie im Vorbildprojekt: Programme nie aus dem aktuellen Ordner starten.
+// Pfadschutz: Programme nie aus dem aktuellen Ordner starten.
 Environment.SetEnvironmentVariable("NoDefaultCurrentDirectoryInExePath", "1");
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 

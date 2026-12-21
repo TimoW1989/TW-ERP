@@ -3,7 +3,7 @@ import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import type { Route } from '../lib/router'
 
-/** Einstieg „Arbeitsplatz ändern“ (CR02) wie im SAP GUI: Nummer eingeben, Enter öffnet den Arbeitsplatz. */
+/** Einstieg „Arbeitsplatz ändern“ (CR02) wie in klassischen ERP-Oberflächen: Nummer eingeben, Enter öffnet den Arbeitsplatz. */
 export function ArbeitsplatzEinstiegPage({ onOpen }: { onOpen: (r: Route) => void }) {
   const [nummer, setNummer] = useState('')
   const [fehler, setFehler] = useState<string | null>(null)

@@ -83,7 +83,7 @@ if (befehl.Art == Befehlsart.Migrieren)
 // Migrationen (Datenbank:MigrationBeimStart, Standard nur in Development) und Demomandant 900.
 await app.Services.BereiteDatenbankVorAsync();
 
-// Hinter einem Reverse Proxy (Caddy, Paket 3): Client-IP und Schema nur von 127.0.0.1/::1 übernehmen. Standard aus.
+// Hinter einem Reverse Proxy (Paket 3): Client-IP und Schema nur von 127.0.0.1/::1 übernehmen. Standard aus.
 if (app.Configuration.GetValue("Betrieb:ForwardedHeaders", false))
 {
     var weiterleitung = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto };

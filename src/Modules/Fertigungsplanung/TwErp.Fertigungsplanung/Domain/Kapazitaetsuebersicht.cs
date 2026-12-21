@@ -24,7 +24,7 @@ public sealed record KapazitaetsuebersichtErgebnis(
 
 /// <summary>
 /// Kapazität in Stunden je Arbeitsplatz, Arbeitsplatzgruppe und ISO-Kalenderwoche über mehrere ganze Wochen
-/// (angelehnt an SAP CM01). Jede Zelle ist die Summe der gerundeten Tageswerte aus <see cref="Kapazitaetsrechnung"/>,
+/// (übliche Kapazitätsübersicht, Transaktion CM01). Jede Zelle ist die Summe der gerundeten Tageswerte aus <see cref="Kapazitaetsrechnung"/>,
 /// Gruppen- und Gesamtsummen addieren die Zellen; so passen alle Summen exakt zueinander. Persistenzfrei.
 /// </summary>
 public static class Kapazitaetsuebersicht
