@@ -225,7 +225,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    202,36 €). Offen: Pulverbeschichtung als Baustein (Paket 4), Lieferant als Partner (mit `partner`).
 4. **Kalkulationsschema als Daten je Mandant** (Zeilen, Basen, Sätze konfigurierbar) und
    Ergebnis-Schnappschuss beim Sichern. Konzept Paket 2; entschieden: Baukasten aus festen Zeilenarten.
-   **Stand 21.12. (nicht committet):** Paket 2 umgesetzt. Zeilenarten Kostenart, Zuschlag vom/im Hundert, Summe,
+   **Stand 22.12.:** Paket 2 umgesetzt. Zeilenarten Kostenart, Zuschlag vom/im Hundert, Summe,
    Festbetrag (je Stück/Los/Staffelmenge), Einmalkosten separat; Kostenarten Rüsten/Laufen auch geteilt in Maschine,
    Lohn, Energie (FGK auf Lohn). Schema je Mandant mit Kennung, Version, Status Entwurf/Aktiv/Abgelöst, gültig ab,
    Vorgabe; KS01 anlegen, KS02 ändern, KS03 anzeigen (Rechte `kalkulation.schema.sehen`/`.aendern`, Sätze unter
@@ -282,6 +282,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- E2E `anmeldung.spec` „Direktlink“ wird in mehreren Läufen erst im zweiten Versuch grün: Ursache suchen (Wettlauf im Test oder in der Anmeldung).
 - AV-Testrunde (v2026.12.6, 21.12.), noch offen neben R1/G1/G2: kein Restbestand in Chargenliste und Charge, kein Weg vom Artikel zu seinen Chargen; CR02 ohne Arbeitsraumdaten (max. Dreh-Ø, Drehlänge, Stangendurchlass) und ohne Liste zugeordneter Betriebsmittel; CM01 zählt freie Samstage als „Tage frei“; Text in CR02 „Kalkulation nutzt die Energie noch nicht“ veraltet; CF03 ohne Filter „fällig/überfällig“ und ohne Art „Spannmittel“, überfällig nicht gelb; MSC1 ohne Erfolgsmeldung, schlägt bei Stahl „Pressung“ vor; CR02 per T-Code zeigt sofort „fehlt“; Startfokus, Enter in der Suche und Fokus nach Fehler; Anzeigemodus wirkt änderbar; Kacheltexte und Rechtemeldung je Rolle verständlich.
 - Rest aus dem Anmelde-Gutachten (21.12.): Restzeit einer Kontosperre in der Meldung; „Passwort anzeigen“ auch in der Ersteinrichtung; Dev-Favicon in `--warning`; `tw-input-short` bei MM01 und Charge; „Dunkle Darstellung“ ganz rechts in der Kopfleiste; Version in Dev doppelt (Kopfleiste und Karte).
 - Ereignisse: Oberfläche für die Totliste (Ansehen, erneut zustellen) fehlt; erster Nutzer von IBetriebskalender steht aus.
@@ -429,6 +430,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-22 `e60c4ec` Kalkulation Paket 2 Schema als Daten (Backlog 4); Konzepte Artikelanlage, Anfragebearbeitung, Detailkalkulation je Technologie, Plattenbearbeitung; Release v2026.12.7.
 - 2026-12-21 `ac4443d` Kalkulation Paket 1 Rechenkern (Backlog 3, Konzept kalkulation-ausbau.md); Release v2026.12.6.
 - 2026-12-21 Sporadisch roter Kernel-Test `Preis_haengt_nicht_von_der_Einheit_der_Menge_ab`: Generator erzeugte Fälle über der Wertgrenze (Tonnen → mm²); Eigenschaft prüft jetzt, dass beide Wege die Grenze gleich melden.
 - 2026-12-21 `f1252ed` Anmeldeseite nach Variante A (Entwurf und Gutachten 21.12.); Release v2026.12.5.
