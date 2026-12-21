@@ -234,7 +234,6 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
-- Kernel-Tests im pre-push einmal sporadisch rot (1 von 64, 21.12. beim Push von 2026.12.5), in 75 Einzelläufen nicht nachstellbar. Verdacht: FsCheck-Eigenschaft (z. B. Leistungsrechnung `Unabhaengig_von_den_Einheiten` mit exaktem Vergleich) oder Parallelität. Fehlgeschlagene Seeds künftig ausgeben lassen (FsCheck `Replay`), Ursache beheben.
 - Rest aus dem Anmelde-Gutachten (21.12.): Restzeit einer Kontosperre in der Meldung; „Passwort anzeigen“ auch in der Ersteinrichtung; Dev-Favicon in `--warning`; `tw-input-short` bei MM01 und Charge; „Dunkle Darstellung“ ganz rechts in der Kopfleiste; Version in Dev doppelt (Kopfleiste und Karte).
 - Ereignisse: Oberfläche für die Totliste (Ansehen, erneut zustellen) fehlt; erster Nutzer von IBetriebskalender steht aus.
 - Material: Sperrgrund wird per Browser-Dialog abgefragt – durch UI5-Dialog ersetzen; Datumsfelder zeigen in Tests mm/dd/yyyy (Locale fest auf de-DE setzen).
@@ -347,6 +346,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-21 Sporadisch roter Kernel-Test `Preis_haengt_nicht_von_der_Einheit_der_Menge_ab`: Generator erzeugte Fälle über der Wertgrenze (Tonnen → mm²); Eigenschaft prüft jetzt, dass beide Wege die Grenze gleich melden.
 - 2026-12-21 `f1252ed` Anmeldeseite nach Variante A (Entwurf und Gutachten 21.12.); Release v2026.12.5.
 - 2026-12-21 `4ad60ca` Umgebungswahl Produktiv/Entwicklung bei der Anmeldung, dezentes Dev-Kennzeichen; Release v2026.12.4.
 - 2026-12-21 `d6eb385` Kern-Datenmodell Paket B2: Betriebsmittel (CF01–CF03) und Energie (OP4E, CR02) in ressourcen.

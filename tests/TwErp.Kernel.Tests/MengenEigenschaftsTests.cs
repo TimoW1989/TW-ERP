@@ -111,7 +111,14 @@ public class MengenEigenschaftsTests
             var preis = new Preis(xy.Y, preismenge, f.C);
             var direkt = preis.Je(new Menge(xy.X, f.A), f.U);
             var umgerechnet = preis.Je(new Menge(F(xy.X, f.A, f.B, f.U), f.B), f.U);
-            return direkt.Ok && umgerechnet.Ok && Nah(direkt.Wert, umgerechnet.Wert);
+            // Sehr große Umrechnungen (z. B. Tonnen → mm²) dürfen die Wertgrenze überschreiten; dann müssen beide
+            // Wege das gleich melden statt zu werfen (Seed 11558123289526603917,15957875040008329911,22).
+            if (!direkt.Ok || !umgerechnet.Ok)
+            {
+                return !direkt.Ok && !umgerechnet.Ok && direkt.Fehler == umgerechnet.Fehler
+                    && direkt.Fehler!.Contains("zu groß", StringComparison.Ordinal);
+            }
+            return Nah(direkt.Wert, umgerechnet.Wert);
         });
 
     [Property]
