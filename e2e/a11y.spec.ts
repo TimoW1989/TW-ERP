@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { demoKalkulation, demoWelle, expect, mitDatenbank, neuesFraesdetail, openAbweichung, OHNE_DB, openArbeitsplaetze, openArbeitsplatz, openKalkulation, openKalkulationBearbeiten, openKalkulationen, openDetail, openLaunchpad, openAnmeldung, ANONYM, DEV_MIT_PARTNER, test, waehle, waehleVorlage, bisAngaben, waehleWerkstoff, weiter, KA_ALTE_ZUERST, listenzeilen, waehleMenue } from './fixtures'
 import { DOKUMENTANSICHTEN } from './dokumente-ansichten'
+import { PARTNERANSICHTEN } from './partner-ansichten'
 import { UPDATEANSICHTEN } from './update-dienst'
 
 // Barrierefreiheit (axe-core) auf Launchpad, Kalkulation und den Seiten des Moduls Ressourcen, je Hell und Dunkel.
@@ -88,6 +89,7 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
   { name: 'Arbeitsplatz 3101 Energie', db: true, open: async (p, t) => { await openArbeitsplatz(p, '3101', t); await expect(p.getByLabel('Rechenweg Energiekosten')).toContainText('Strom') } },
   { name: 'Gruppen und Schichtmodelle', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/schichtmodelle'); await expect(p.getByRole('cell', { name: '2-Schicht Mo–Fr', exact: true })).toBeVisible() } },
   { name: 'Automatiken und Vorgaben für Aufgaben (SM36)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/automatiken'); await expect(p.getByRole('textbox', { name: 'Frist Artikel freigeben' })).toHaveValue('16') } },
+  ...PARTNERANSICHTEN.map((a) => ({ name: `Partner: ${a.titel}`, db: true, open: a.open })),
   ...DOKUMENTANSICHTEN.map((a) => ({ name: `Dokumente: ${a.titel}`, db: true, open: a.open })),
   ...UPDATEANSICHTEN.map((a) => ({ name: `Update (SPAM): ${a.titel}`, db: true, open: a.open })),
 ]

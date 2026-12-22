@@ -437,3 +437,23 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Annehmen, weitergeben (nur an Berechtigte), zurückstellen, kommentieren, erledigen mit Begründung, wieder öffnen; Konflikt mit „Neu laden“ | `VorgangDatenbankTests`, `AufgabenPage.test.tsx`, `e2e/aufgaben.spec.ts` |
 | Zähler in der Kopfleiste, Startseite mit direktem Weg zum Objekt; der Zähler verlängert die Sitzung nicht | `AufgabenPage.test.tsx`, `VorgangDatenbankTests`, `e2e/aufgaben.spec.ts` |
 | axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/aufgaben.visual.ts` |
+
+## Geschäftspartner (`partner`, Pakete 1 und 2)
+
+| Kriterium | Test |
+|---|---|
+| Interessent braucht nur den Namen, bekommt sofort seine Nummer; Wechsel zum Kunden prüft „fehlt noch“, nichts wird neu erfasst | `PartnerDatenbankTests` „Interessent_braucht_nur_den_Namen…“, `PartnerregelnTests`, `e2e/partner.spec.ts` |
+| Name, Ort und Telefon genügen nach einem Anruf; mit Ansprechpartner gehören die Kontaktdaten der Person | `PartnerDatenbankTests` „Drei_Angaben…“, `e2e/partner.spec.ts` |
+| Ein Stammsatz bei mehreren Rollen, dieselbe Nummer; aktive Rollen verschwinden nicht | `PartnerDatenbankTests`, `e2e/partner.spec.ts` „Dublettenhinweis beim Tippen…“ |
+| Nummern sechsstellig ab 100000, bei gleichzeitigem Anlegen eindeutig, unveränderlich; veraltete Version 409 | `PartnerDatenbankTests` |
+| Schreibweisen und Rechtsformen desselben Namens fallen zusammen, die Form ist idempotent | `NamensformTests` (FsCheck) |
+| Dublettenhinweis über Name, Ort, USt-IdNr., E-Mail-Domäne, Telefon; ohne Verbot; keine Gründe aus verborgenen Feldern; abschaltbar | `DublettenregelTests`, `PartnerDatenbankTests` |
+| USt-IdNr.: Aufbau je Land, Prüfziffer je Verfahren mit handgerechnetem Referenzwert, jeder einzelne Tippfehler (DE) fällt auf | `UstIdNrTests` (FsCheck) |
+| Rechte und Feldrechte je Rolle; Schreiben ohne Feldrecht lässt verborgene Angaben stehen | `PartnerHostTests`, `PartnerDatenbankTests`, `PaketBDatenbankTests` (generisch), `e2e/partner.spec.ts` „nur lesen“ |
+| Auftragssperre: Angebot mit Warnung, Auftrag gesperrt; Liefersperre eigene Stufe; eine Sperre mehr lockert nie; Frist; Ereignis ohne Grund | `SperrregelTests` (Tabelle, FsCheck), `PartnerDatenbankTests` |
+| Engere Geltung gewinnt; die Sperre einer Lieferadresse geht ohne Adresse nicht verloren | `VorgabenTests` (FsCheck gegen unabhängige Suche) |
+| „Kein Rezyklat“ wirkt sofort an Charge und Artikel, auch über Lieferadresse, Artikel und ersetzten Satz; Unbekanntes nie zulässig | `PartnerDatenbankTests` „Kein_Rezyklat…“, `e2e/partner.spec.ts` |
+| Ansprechpartner im Protokoll nur mit Feldrecht; nach dem Anonymisieren weder im Satz noch im Protokoll | `PartnerDatenbankTests` „Ansprechpartner_im_Protokoll…“ |
+| Je Adressart eine Vorgabe, Teile gleichzeitig anlegen; Löschen nur ohne Verwendung; Mandanten getrennt; Dokumente nach Recht | `PartnerDatenbankTests` |
+| Partnerwahl: Wert ist die Nummer, Text allein keine Wahl, Schnellanlage und „Diesen nehmen“ | `Partnerwahl.test.tsx`, `e2e/partner.spec.ts` |
+| axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/partner.visual.ts` (Ansichten in `e2e/partner-ansichten.ts`) |

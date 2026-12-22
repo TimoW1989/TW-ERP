@@ -624,6 +624,8 @@ export interface Aenderung {
   objektart: string
   objektschluessel: string
   aktion: 'Angelegt' | 'Geändert' | 'Gelöscht' | 'Hinweis'
+  /** Teil des Objekts, um den es geht („Ansprechpartner 1“); setzt die Seite, wenn sie mehrere Protokolle zusammen zeigt. */
+  teil?: string
   /** Hintergrundarbeit statt eines Benutzers. */
   vomSystem?: boolean
   /** Kennung und Klartext der Automatik, die gehandelt hat. */

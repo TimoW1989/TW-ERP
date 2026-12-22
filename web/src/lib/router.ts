@@ -18,6 +18,7 @@
 //   #/verwendung[/<nr>] → Verwendungsnachweis rückwärts und vorwärts (MB56),
 //   #/betriebsmittel[/<nr>] → Betriebsmittel (CF02), #/betriebsmittel-anzeigen[/<nr>] (CF03), #/betriebsmittel-anlegen[/<vorlage>] (CF01),
 //   #/energiepreise → Energiepreise je Energieart (OP4E),
+//   #/partner[/<nr>] → Geschäftspartner (BP02), #/partner-anzeigen[/<nr>] (BP03), #/partner-anlegen (BP01), #/bedingungen → Zahlungs- und Lieferbedingungen (OBB8),
 //   #/aufgaben → eigener Arbeitsvorrat (SBWP), #/automatiken → Automatiken, Fristen und Eskalation (SM36).
 // Listen tragen Suche, Filter, Sortierung und Seite dahinter: #/artikel?suche=rund&seite=2 (lib/listen).
 // /nEX meldet ab.
@@ -67,6 +68,10 @@ export type Route =
   | { page: 'betriebsmittel'; nummer: string; nurAnzeigen?: boolean }
   | { page: 'betriebsmittel-anlegen'; vorlage?: string }
   | { page: 'energiepreise' }
+  | { page: 'partnerliste'; nurAnzeigen?: boolean }
+  | { page: 'partner'; nummer: string; nurAnzeigen?: boolean }
+  | { page: 'partner-anlegen' }
+  | { page: 'bedingungen' }
   | { page: 'aufgaben' }
   | { page: 'automatiken' }
   | { page: 'abmelden' }
@@ -107,6 +112,10 @@ const FEST: Record<string, Route> = {
   '/betriebsmittel-anzeigen': { page: 'betriebsmittelliste', nurAnzeigen: true },
   '/betriebsmittel-anlegen': { page: 'betriebsmittel-anlegen' },
   '/energiepreise': { page: 'energiepreise' },
+  '/partner': { page: 'partnerliste' },
+  '/partner-anzeigen': { page: 'partnerliste', nurAnzeigen: true },
+  '/partner-anlegen': { page: 'partner-anlegen' },
+  '/bedingungen': { page: 'bedingungen' },
   '/aufgaben': { page: 'aufgaben' },
   '/automatiken': { page: 'automatiken' },
 }
@@ -147,6 +156,10 @@ export const TCODES: Readonly<Record<string, Route>> = {
   CF02: { page: 'betriebsmittelliste' },
   CF03: { page: 'betriebsmittelliste', nurAnzeigen: true },
   OP4E: { page: 'energiepreise' },
+  BP01: { page: 'partner-anlegen' },
+  BP02: { page: 'partnerliste' },
+  BP03: { page: 'partnerliste', nurAnzeigen: true },
+  OBB8: { page: 'bedingungen' },
   SBWP: { page: 'aufgaben' },
   SM36: { page: 'automatiken' },
   EX: { page: 'abmelden' },
@@ -215,6 +228,8 @@ export function parseHash(hash: string): Route {
       default: return { page: 'betriebsmittel-anlegen', vorlage: nr }
     }
   }
+  const bp = /^\/(partner|partner-anzeigen)\/([^/]+)$/i.exec(path)
+  if (bp?.[1] && bp[2]) return { page: 'partner', nummer: decodeURIComponent(bp[2]), ...(bp[1].toLowerCase() === 'partner-anzeigen' ? { nurAnzeigen: true } : {}) }
   return { page: 'launchpad' }
 }
 
@@ -261,6 +276,10 @@ export function hrefFor(route: Route): string {
     case 'betriebsmittel': return `#/${route.nurAnzeigen ? 'betriebsmittel-anzeigen' : 'betriebsmittel'}/${encodeURIComponent(route.nummer)}`
     case 'betriebsmittel-anlegen': return route.vorlage ? `#/betriebsmittel-anlegen/${encodeURIComponent(route.vorlage)}` : '#/betriebsmittel-anlegen'
     case 'energiepreise': return '#/energiepreise'
+    case 'partnerliste': return route.nurAnzeigen ? '#/partner-anzeigen' : '#/partner'
+    case 'partner': return `#/${route.nurAnzeigen ? 'partner-anzeigen' : 'partner'}/${encodeURIComponent(route.nummer)}`
+    case 'partner-anlegen': return '#/partner-anlegen'
+    case 'bedingungen': return '#/bedingungen'
     case 'aufgaben': return '#/aufgaben'
     case 'automatiken': return '#/automatiken'
     case 'abmelden': return '#/'
@@ -310,6 +329,8 @@ export function routeForTcode(input: string): Route | null {
       default: return { page: 'betriebsmittel', nummer: bm[2], nurAnzeigen: true }
     }
   }
+  const bp = /^(BP02|BP03)\s+(\S+)$/i.exec(ohnePraefix)
+  if (bp?.[1] && bp[2]) return { page: 'partner', nummer: bp[2], ...(bp[1].toUpperCase() === 'BP03' ? { nurAnzeigen: true } : {}) }
   return TCODES[ohnePraefix.toUpperCase()] ?? null
 }
 
@@ -374,6 +395,10 @@ export function berechtigungFuer(route: Route): string | null {
     case 'betriebsmittel': return 'ressourcen.betriebsmittel.sehen'
     case 'betriebsmittel-anlegen': return 'ressourcen.betriebsmittel.anlegen'
     case 'energiepreise': return 'ressourcen.stammdaten.sehen'
+    case 'partnerliste':
+    case 'partner': return 'partner.stamm.sehen'
+    case 'partner-anlegen': return 'partner.stamm.anlegen'
+    case 'bedingungen': return 'partner.konditionen.sehen'
     case 'aufgaben': return 'vorgang.aufgabe.sehen'
     case 'automatiken': return 'system.automatik.sehen'
   }
@@ -399,6 +424,7 @@ export function tcodeFuer(route: Route): string | null {
   if (route.page === 'artikel') return route.nurAnzeigen ? 'MM03' : 'MM02'
   if (route.page === 'charge' || route.page === 'chargen') return route.nurAnzeigen ? 'MSC3' : 'MSC2'
   if (route.page === 'betriebsmittel' || route.page === 'betriebsmittelliste') return route.nurAnzeigen ? 'CF03' : 'CF02'
+  if (route.page === 'partner' || route.page === 'partnerliste') return route.nurAnzeigen ? 'BP03' : 'BP02'
   if (route.page === 'schema' || route.page === 'schemata') return route.nurAnzeigen ? 'KS03' : 'KS02'
   return TCODE_JE_SEITE[route.page] ?? Object.entries(TCODES).find(([, r]) => r.page === route.page)?.[0] ?? null
 }

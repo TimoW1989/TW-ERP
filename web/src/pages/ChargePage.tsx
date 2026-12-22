@@ -5,6 +5,7 @@ import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { Figure } from '../components/Figure'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
+import { Kundenpruefung } from '../components/partner/Kundenpruefung'
 import { StatusBadge } from '../components/StatusBadge'
 import { sucheCharge, sucheChargenartikel, useArtikelZu } from '../lib/auswahlsuche'
 import { ApiError, fehlertext } from '../lib/api'
@@ -479,6 +480,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
                 </table>
               ) : null}
               <p className="tw-caption tw-rechenweg tw-card-note" aria-label="Rechenweg Rezyklatanteil">{c.rezyklatweg.text}</p>
+              {darf('partner.stamm.sehen') && darf('material.rezyklat.pruefen') ? <div className="tw-card-note"><Kundenpruefung charge={c.nummer} /></div> : null}
               {befund ? (
                 <div className="tw-card-note"><MessageStrip tone={befund.zulaessig ? 'positive' : 'negative'} title={befund.zulaessig ? 'Zulässig ohne Rezyklat.' : 'Gesperrt für Abnehmer ohne Rezyklat.'} onClose={() => setBefund(null)}>
                   {befund.begruendung}

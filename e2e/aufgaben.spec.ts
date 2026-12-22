@@ -132,7 +132,7 @@ test('SM36: Automatik aus- und einschalten, Vorgaben sichern mit Fehler am Feld'
   expect((await request.put('/api/vorgang/einstellungen', { data: { ...vorher, typen: vorher.typen.map((t) => ({ ...t, fristStunden: 16 })) } })).status()).toBe(200)
   await tcodeOeffnen(page, 'SM36')
   const liste = page.getByRole('table', { name: 'Automatikliste' })
-  await expect(liste.getByRole('row')).toHaveCount(3)
+  await expect(liste.getByRole('row', { name: /^(Offene Freigaben melden|An Prüffristen erinnern)/ })).toHaveCount(2)
   await liste.getByRole('button', { name: 'Offene Freigaben melden ausschalten' }).click()
   await bestaetige(page, '„Offene Freigaben melden“ ausschalten?', 'Ausschalten')
   await expect(liste.getByRole('row', { name: /^Offene Freigaben melden/ })).toContainText('aus')

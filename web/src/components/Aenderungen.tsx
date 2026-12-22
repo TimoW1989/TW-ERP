@@ -48,7 +48,7 @@ export function Aenderungen({ laden, stand, namen }: { laden: (signal: AbortSign
                 <tr key={`${z.id}-${i}`}>
                   <td>{i === 0 ? zeitpunkt(z.zeit) : ''}</td>
                   <td className={z.vomSystem ? undefined : 'tw-mono'}>{i === 0 ? wer(z) : ''}</td>
-                  <td>{i === 0 ? z.aktion : ''}</td>
+                  <td>{i === 0 ? (z.teil ? `${z.teil}: ${z.aktion}` : z.aktion) : ''}</td>
                   <td className="tw-cell-wrap">{f?.feld ?? (z.verborgen > 0 ? 'nur ausgeblendete Felder' : '–')}</td>
                   <td className="tw-cell-wrap">{f?.alt}</td>
                   <td className="tw-cell-wrap">{f?.neu}</td>
@@ -59,7 +59,7 @@ export function Aenderungen({ laden, stand, namen }: { laden: (signal: AbortSign
         </table>
       ) : null}
       {verborgen > 0 ? (
-        <p className="tw-card-note tw-caption">{`${verborgen} Feldänderung${verborgen === 1 ? '' : 'en'} an Sätzen, Zuschlägen oder Kosten ohne Berechtigung ausgeblendet.`}</p>
+        <p className="tw-card-note tw-caption">{`${verborgen} Feldänderung${verborgen === 1 ? '' : 'en'} ohne Berechtigung ausgeblendet.`}</p>
       ) : null}
     </Card>
   )

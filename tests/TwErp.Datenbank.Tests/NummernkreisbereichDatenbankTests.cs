@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using TwErp.Kernel.Modules;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Kernel.Tenancy;
@@ -104,8 +105,9 @@ public sealed class NummernkreisbereichDatenbankTests(DatenbankFixture db) : ICl
         await db.MandantAnlegenAsync("943");
         using var client = db.Client("943");
         var alle = (await Json(await client.GetAsync(U(N)))).EnumerateArray().ToList();
-        Assert.Equal(12, alle.Count);
-        Assert.Equal(["Kalkulation", "Material", "Ressourcen"], alle.Select(k => k.GetProperty("modul").GetString()).Distinct().Order());
+        // Genau die Kreise der Manifeste; die Zahl wächst mit jedem Modul.
+        var angemeldet = db.Factory.Services.GetRequiredService<ModuleCatalog>().Modules.SelectMany(m => m.Manifest.Nummernkreise).Select(k => k.Kennung);
+        Assert.Equal(angemeldet.Order(StringComparer.Ordinal), alle.Select(k => k.GetProperty("kreis").GetString()!).Order(StringComparer.Ordinal));
         var roh = await Kreis(client, Rohstoff);
         Assert.Equal((10_000_001L, 19_999_999L, "10000001", false, false), (roh.GetProperty("von").GetInt64(), roh.GetProperty("bis").GetInt64(), roh.GetProperty("naechsteNummer").GetString(),
             roh.GetProperty("benutzt").GetBoolean(), roh.GetProperty("uebersteuert").GetBoolean()));

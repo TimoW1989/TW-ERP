@@ -17,6 +17,9 @@ export const sucheChargenartikel = sucheArtikel({ chargenpflichtig: true }, (a) 
 /** Platten und Bleche, aus denen ein Standardzuschnitt gesägt wird: Nummer, Bezeichnung, Maße. */
 export const suchePlatten = sucheArtikel({ art: ['Halbzeug', 'Eigenhalbzeug'], form: ['Platte', 'Blech'] }, (a) => [a.nummer, a.bezeichnung, a.masskurz])
 
+/** Alle nicht gesperrten Artikel samt Vorartikeln: Nummer, Bezeichnung, Zeichnung (z. B. für Kundenvorgaben). */
+export const sucheArtikelMitVorartikeln = sucheArtikel({ auswahl: 'MitVorartikeln' }, (a) => [a.nummer, a.bezeichnung, a.zeichnungsnummer ?? '–'])
+
 /** Chargen, neueste zuerst: Nummer, Artikel, nicht verwendeter Rest. */
 export const sucheCharge = async (suche: string, signal: AbortSignal): Promise<Auswahltreffer> => {
   const l = await getChargen({ suche, groesse: HOECHSTENS }, signal)
