@@ -1,11 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Kern;
+using TwErp.Kernel.Modules;
 using TwErp.Kernel.Persistenz;
 
 namespace TwErp.Datenbank.Tests;
@@ -58,22 +60,31 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
         await using var scope = db.Factory.Services.CreateAsyncScope();
         var datenbanken = scope.ServiceProvider.GetServices<IModulDatenbank>().ToList();
 
-        // Katalogreihenfolge: Vorgang (Plattform) vor den Stammdaten, die ihn nutzen; Kalkulation nutzt Ressourcen (Manifest „Nutzt“) und kommt danach.
-        Assert.Equal([db.Praefix + "kern", db.Praefix + "benutzer", db.Praefix + "vorgang", db.Praefix + "material", db.Praefix + "ressourcen", db.Praefix + "kalkulation"], datenbanken.Select(d => d.Schema));
+        // Nichts ist hier von Hand gezählt: ein neues Modul oder eine neue Migration ändert diesen Test nicht (Arbeiten in Wellen).
+        var schemas = datenbanken.Select(d => d.Schema).ToList();
+        var module = scope.ServiceProvider.GetRequiredService<ModuleCatalog>().Modules.Select(m => m.Manifest).ToList();
+        Assert.Equal([db.Praefix + "kern", db.Praefix + "benutzer"], schemas.Take(2));
+        Assert.Equal(module.Select(m => db.Praefix + m.Id).Order(StringComparer.Ordinal), schemas.Skip(2).Order(StringComparer.Ordinal));
+        // Wer ein anderes Modul nutzt, kommt danach (Manifest „DependsOn“ und „Nutzt“).
+        Assert.All(module, m => Assert.All(m.DependsOn.Concat(m.Nutzt), n =>
+            Assert.True(schemas.IndexOf(db.Praefix + n) < schemas.IndexOf(db.Praefix + m.Id), $"{m.Id} wird vor {n} migriert.")));
+
+        var angewendet = 0L;
         foreach (var datenbank in datenbanken)
         {
             Assert.Empty(await datenbank.AusstehendeMigrationenAsync());
+            var anzahl = await db.ZaehleAsync($"select count(*) from \"{datenbank.Schema}\".__ef_migrations_history");
+            Assert.True(anzahl > 0, $"{datenbank.Schema} hat keine Migration.");
+            angewendet += anzahl;
         }
-        Assert.Equal(1, await db.ZaehleAsync("select count(*) from \"{p}vorgang\".__ef_migrations_history"));
-        Assert.Equal(9, await db.ZaehleAsync("select count(*) from \"{p}kern\".__ef_migrations_history"));
-        Assert.Equal(8, await db.ZaehleAsync("select count(*) from \"{p}material\".__ef_migrations_history"));
-        Assert.Equal(3, await db.ZaehleAsync("select count(*) from \"{p}benutzer\".__ef_migrations_history"));
-        Assert.Equal(11, await db.ZaehleAsync("select count(*) from \"{p}kalkulation\".__ef_migrations_history"));
-        Assert.Equal(9, await db.ZaehleAsync("select count(*) from \"{p}ressourcen\".__ef_migrations_history"));
+        var vorhanden = AppDomain.CurrentDomain.GetAssemblies()
+            .Where(a => a.GetName().Name is { } n && n.StartsWith("TwErp.", StringComparison.Ordinal) && !n.EndsWith(".Tests", StringComparison.Ordinal))
+            .SelectMany(a => a.GetTypes()).Count(t => t.IsDefined(typeof(MigrationAttribute), inherit: false));
+        Assert.Equal(vorhanden, angewendet);
         // Änderungsprotokoll in jedem Schema (Konzept Benutzerverwaltung 3.4).
-        Assert.Equal(6, await db.ZaehleAsync("select count(*) from information_schema.tables where table_name = 'aenderung' and table_schema like '{p}%'"));
+        Assert.Equal(datenbanken.Count, await db.ZaehleAsync("select count(*) from information_schema.tables where table_name = 'aenderung' and table_schema like '{p}%'"));
         // Ausgangs- und Eingangsbuch für Ereignisse in jedem Schema (Zielmodell „Ereignisse“).
-        Assert.Equal(12, await db.ZaehleAsync("select count(*) from information_schema.tables where table_name in ('ausgang', 'eingang') and table_schema like '{p}%'"));
+        Assert.Equal(2 * datenbanken.Count, await db.ZaehleAsync("select count(*) from information_schema.tables where table_name in ('ausgang', 'eingang') and table_schema like '{p}%'"));
         Assert.Equal(1, await db.ZaehleAsync("select count(*) from information_schema.tables where table_name = 'nummernkreis' and table_schema = '{p}kern'"));
         Assert.Equal(8, await db.ZaehleAsync("select count(*) from information_schema.tables where table_schema = '{p}kalkulation' and table_name in ('kalkulation', 'arbeitsgang', 'einmalkosten', 'schnittwert', 'richtwert', 'bausteinvorlage', 'schema', 'schemazeile')"));
     }

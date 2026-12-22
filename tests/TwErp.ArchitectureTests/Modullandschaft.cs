@@ -31,6 +31,9 @@ internal static class Modullandschaft
 
     public static IReadOnlyList<Modulteil> Module { get; } = Laden();
 
+    /// <summary>Katalog aller Module, damit Tests keine eigene Modulliste führen.</summary>
+    public static ModuleCatalog Katalog { get; } = new(Module.Select(m => m.Modul));
+
     public static IReadOnlyList<Assembly> Vertraege { get; } = [.. Module.Select(m => m.Vertrag).OfType<Assembly>()];
 
     public static Modulteil Modul(string id) => Module.Single(m => m.Id == id);

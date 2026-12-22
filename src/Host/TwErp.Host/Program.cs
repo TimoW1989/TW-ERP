@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting.WindowsServices;
 using TwErp.Host;
 using TwErp.Kernel.Betrieb;
 using TwErp.Kernel.Data.Betrieb;
+using TwErp.Dms;
 using TwErp.Ressourcen;
 using TwErp.Kalkulation;
 using TwErp.Material;
@@ -60,6 +61,7 @@ builder.Services.AddSystemd();
 // zusätzlich nach DependsOn und Nutzt (Kalkulation nach Ressourcen).
 var catalog = new ModuleCatalog([
     new VorgangModule(),
+    new DmsModule(),
     new MaterialModule(),
     new KalkulationModule(),
     new RessourcenModule(),

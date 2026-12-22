@@ -6,6 +6,8 @@
     <ProjectReference Include="..\..\..\Kernel\TwErp.Kernel.Data\TwErp.Kernel.Data.csproj" />
     <!-- Arbeitsplätze mit Stundensatz (IArbeitsplatzAuskunft); implementiert das Modul Ressourcen, wenn installiert. -->
     <ProjectReference Include="..\..\Ressourcen\TwErp.Ressourcen.Contracts\TwErp.Ressourcen.Contracts.csproj" />
+    <!-- Dokumente an der Kalkulation (IDokumentobjekt); implementiert das Plattformmodul dms, wenn installiert. -->
+    <ProjectReference Include="..\..\Dms\TwErp.Dms.Contracts\TwErp.Dms.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

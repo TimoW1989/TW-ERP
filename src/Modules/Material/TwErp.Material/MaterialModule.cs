@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using TwErp.Dms.Contracts;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Mengen;
@@ -21,7 +22,7 @@ namespace TwErp.Material;
 /// <summary>
 /// Material: Werkstoffe, Halbzeugformen und Artikel als Träger von Einheit, Werkstoff, Form und Rezyklat-Merkmal
 /// (Konzept Kern-Datenmodell, Paket A) sowie Chargen mit Genealogie, Rezyklatanteil und Zeugnissen (Paket B1).
-/// Kennt kein anderes Fachmodul, nur die Plattform (<c>vorgang</c>: Aufgabe für offene Freigaben).
+/// Kennt kein anderes Fachmodul, nur die Plattform (<c>vorgang</c>: Aufgabe für offene Freigaben, <c>dms</c>: Dokumente am Zeichnungsindex).
 /// </summary>
 public sealed class MaterialModule : IModule
 {
@@ -31,7 +32,7 @@ public sealed class MaterialModule : IModule
     public ModuleManifest Manifest { get; } = new(Kennung, "Material", "0.5.0", [], MaterialBerechtigungen.Alle, MaterialBerechtigungen.Rollen)
     {
         Schicht = Schicht.Stammdaten,
-        Nutzt = ["vorgang"],
+        Nutzt = ["dms", "vorgang"],
         Vorgangstypen = [Freigabeaufgaben.Vorgangstyp],
         Automatiken = [Freigabeaufgaben.Definition],
         Veroeffentlicht = [typeof(ArtikelindexFreigegeben), typeof(ArtikelFreigegeben)],
@@ -64,6 +65,7 @@ public sealed class MaterialModule : IModule
         services.AddScoped<INummernkreisBestand, ChargenNummernbestand>();
         services.AddScoped<IObjektbezugAufloeser, Objektaufloeser>();
         services.AddScoped<IAufgabenquelle, Freigabeaufgaben>();
+        services.AddScoped<IDokumentobjekt, ArtikelindexDokumente>();
         services.AddScoped<Artikelnummern>();
         services.AddScoped<Vorartikeldienst>();
         services.AddScoped<IVorartikel>(d => d.GetRequiredService<Vorartikeldienst>());

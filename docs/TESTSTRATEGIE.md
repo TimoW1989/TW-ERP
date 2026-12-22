@@ -358,6 +358,22 @@ E2E räumt eigene Artikel mit `artikelLoeschen` weg: löschen, wo der Löschschu
 Nicht automatisch prüfbar (braucht Windows-Dienste und Verwalterrechte): Anlegen und Neustart des Dienstes `TwErp-Betrieb`, Rechte der
 Dienstkonten `NT SERVICE\TwErp-*`, `initdb` auf dem abgesicherten Ordner. Einmal von Hand nach [BETRIEB.md](BETRIEB.md) prüfen, zuerst in Dev.
 
+## Dokumente (`dms`-Minimum)
+
+| Kriterium | Test |
+| --- | --- |
+| Typ am Inhalt, Erlaubnisliste, gesäuberte Namen (Pfade, Umbrüche, Leserichtung), Vorschlag der Art | `DateitypTests` (mit FsCheck), `DokumenteDatenbankTests` „Angriffsfaelle …“ |
+| Gleicher Name = neue Version, gleicher Inhalt = nichts, Konflikt bei veraltetem Stand; gleichzeitiges Ablegen lückenlos, Inhalt je Mandant einmal | `AblageregelnTests`, `DokumenteDatenbankTests` |
+| Freigegebener Index: Zeichnung und STEP nur mit Recht und Grund ersetzbar, auch nicht über die Dokumentart | `AblageregelnTests`, `DokumenteDatenbankTests`, `Dokumentekarte.test.tsx`, `e2e/dokumente.spec.ts` |
+| Rechte über das Objekt, auch über die Id; fremder Mandant, unbekannte Objektart → 404; Rollen; CSRF, 401, 503 | `DokumenteDatenbankTests`, `DmsHostTests`, Architekturtests |
+| Auslieferung: fester Typ, `nosniff`, CSP, nur PDF und Bilder im Browser | `DokumenteDatenbankTests` |
+| Große Datei unverändert zurück (40 MB, 35 MB über den echten Server), ein Byte zu viel → 413 ohne Reste; abgeschnittene Übertragung hinterlässt nichts | `DokumenteDatenbankTests`, `e2e/dokumente.spec.ts` |
+| Entfernen nur mit Recht und Grund als Kennzeichen; gelöschte Objekte geben Dokumente nicht an gleichnamige neue weiter | `DokumenteDatenbankTests`, `e2e/dokumente.spec.ts` |
+| Ziehen, Wählen, Einfügen, mehrere Dateien, Ablage neben der Fläche verlässt die Seite nicht; MM05 samt Zeichnung in einem Zug | `dokumente.test.ts`, `Dokumentekarte.test.tsx`, `e2e/dokumente.spec.ts` |
+| axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/dokumente.visual.ts` (feste Antworten aus `e2e/dokumente-ansichten.ts`) |
+
+PDF in der Ansicht: Der Testbrowser hat keinen PDF-Betrachter; geprüft von Hand mit Chromium und Edge (`channel`).
+
 ## Paket 7b: Lange Listen und Betrieb unter Last
 
 | Kriterium | Test |

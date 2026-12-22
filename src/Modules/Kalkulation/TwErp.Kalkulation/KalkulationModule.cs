@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using TwErp.Dms.Contracts;
 using TwErp.Ressourcen.Contracts;
 using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain;
@@ -28,7 +29,7 @@ public sealed class KalkulationModule : IModule
     public ModuleManifest Manifest { get; } = new(Kennung, "Kalkulation", "0.1.0", [], KalkulationBerechtigungen.Alle, KalkulationBerechtigungen.Rollen)
     {
         Schicht = Schicht.Vorgaben,
-        Nutzt = ["ressourcen"],
+        Nutzt = ["dms", "ressourcen"],
         Nummernkreise = [new(KalkulationNummernbestand.Kreis, "Kalkulationen", "{N}")],
         Transaktionscodes =
         [
@@ -52,6 +53,7 @@ public sealed class KalkulationModule : IModule
         services.AddScoped<INummernkreisBestand, KalkulationNummernbestand>();
         // Erweiterungspunkt des Moduls Ressourcen: Arbeitsplatz in Kalkulationen verwendet → nicht löschbar.
         services.AddScoped<IArbeitsplatzverwendung, KalkulationArbeitsplatzverwendung>();
+        services.AddScoped<IDokumentobjekt, KalkulationDokumente>();
 
         // Detailkalkulation: ein Baustein je Technologie (IDetailtechnologie) mit Kopffeldern, Elementen, Regeln und Tabellen.
         // Weitere (Fräsen, Sägen …) registrieren hier oder in einem eigenen Modul; Detailtechnologien sammelt alle.

@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { Anfrageabgleich } from '../components/artikel/Anfrageabgleich'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
+import { Dateiannahme } from '../components/dokumente/Dateiannahme'
 import { Field, fieldAria } from '../components/Field'
 import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
@@ -9,6 +10,7 @@ import { StatusBadge } from '../components/StatusBadge'
 import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatTag } from '../lib/datum'
+import { bilanzText, getDokumentstamm, groesseText, indexbezug, legeAlle, vorpruefung, type Dokumentstamm } from '../lib/dokumente'
 import { mitFehlerfokus } from '../lib/fokus'
 import { useListe, useListenzustand } from '../lib/listen'
 import { getArtikelvorlagen, getWerkstoffe, indexAktion, INDEXSTATUS, type Artikelvorlage, type Werkstoff } from '../lib/material'
@@ -278,12 +280,19 @@ function Archivfrist({ monate, onSichern }: { monate: number; onSichern: (monate
  * dieselben Felder zum Berichtigen; der Index steht dann fest.
  */
 function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel: Vorartikelzeile | null; kunden: string[]; onSchliessen: () => void; onMeldung: (m: Meldung) => void }) {
-  const werkstoffSehen = useDarf()('material.werkstoff.sehen')
+  const darf = useDarf()
+  const werkstoffSehen = darf('material.werkstoff.sehen')
+  const darfAblegen = vorartikel === null && darf('dms.dokument.ablegen')
   const [vorlagen, setVorlagen] = useState<Artikelvorlage[]>([])
   const [werkstoffe, setWerkstoffe] = useState<Werkstoff[]>([])
   const vorher = useMemo(() => (vorartikel ? vorartikelformularAus(vorartikel) : leeresVorartikelformular()), [vorartikel])
   const { form, setForm, laden, geaendert } = useFormular<VorartikelFormular>(() => vorher)
-  useUngesichert(geaendert)
+  /** Dateien zum Teil; abgelegt werden sie mit dem Anlegen am Index. */
+  const [dateien, setDateien] = useState<readonly File[]>([])
+  const [dokumentstamm, setDokumentstamm] = useState<Dokumentstamm | null>(null)
+  const [dateifehler, setDateifehler] = useState<string | null>(null)
+  const ungesichert = geaendert || dateien.length > 0
+  useUngesichert(ungesichert)
   const [fehler, setFehler] = useState<Record<string, string>>({})
   const [sichert, setSichert] = useState(false)
 
@@ -291,10 +300,11 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
     const ctrl = new AbortController()
     getArtikelvorlagen(ctrl.signal).then((v) => setVorlagen(v.vorlagen.filter((x) => x.vorartikel)), () => undefined)
     if (werkstoffSehen) getWerkstoffe('', ctrl.signal).then((l) => setWerkstoffe(l.filter((w) => !w.gesperrt)), () => undefined)
+    if (darfAblegen) getDokumentstamm(ctrl.signal).then(setDokumentstamm, () => undefined)
     document.getElementById('ve-kunde')?.focus()
     document.getElementById('card-va-neu')?.scrollIntoView?.({ block: 'nearest' })
     return () => ctrl.abort()
-  }, [werkstoffSehen])
+  }, [werkstoffSehen, darfAblegen])
 
   const verfahren = useMemo(() => vorlagen.map((v) => ({ wert: v.kennung, text: v.bezeichnung })), [vorlagen])
   const setze = (feld: keyof VorartikelFormular) => (e: { target: { value: string } }) => {
@@ -311,9 +321,14 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
       const r = await (vorartikel && berichtigung ? updateVorartikel(vorartikel.id, berichtigung) : createVorartikel(vorartikelEingabe(form)))
       const b = befundText(r)
       setFehler({})
-      onMeldung({ ...b, artikel: r.artikel, antwort: r })
+      // Der Artikel steht schon: scheitert eine Datei, sagt die Meldung welche, und sie lässt sich am Artikel nachreichen.
+      const abgelegt = dateien.length ? bilanzText(await legeAlle(indexbezug(r.artikel, r.index), dateien, { stamm: dokumentstamm })) : null
+      const dateienOk = abgelegt?.tone === 'positive' || abgelegt?.tone === 'information'
+      onMeldung({ ...b, ...(abgelegt ? { tone: dateienOk ? b.tone : 'warning', text: `${b.text} ${abgelegt.title} ${abgelegt.text}`.trim() } : {}), artikel: r.artikel, antwort: r })
       if (vorartikel) { laden(form); onSchliessen(); return }
       laden(naechsterVorartikel(form))
+      setDateien([])
+      setDateifehler(null)
       document.getElementById('ve-zeichnungsnummer')?.focus()
     } catch (e) {
       if (e instanceof ApiError && e.status === 400) mitFehlerfokus(() => setFehler(e.fields))
@@ -323,7 +338,7 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
     }
   }
   const schliesse = async () => {
-    if (geaendert && !(await bestaetige({ titel: 'Eingaben verwerfen?', text: vorartikel ? 'Der Vorartikel bleibt, wie er ist.' : 'Das Teil ist noch nicht angelegt.', aktion: 'Verwerfen' }))) return
+    if (ungesichert && !(await bestaetige({ titel: 'Eingaben verwerfen?', text: vorartikel ? 'Der Vorartikel bleibt, wie er ist.' : 'Das Teil ist noch nicht angelegt.', aktion: 'Verwerfen' }))) return
     onSchliessen()
   }
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
@@ -340,6 +355,13 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+  const nimmDateien = (neu: File[]) => {
+    const abgelehnt = neu.map((d) => vorpruefung(d, dokumentstamm)).filter((t) => t !== null)
+    setDateifehler(abgelehnt.length ? abgelehnt.join(' ') : null)
+    // Gleicher Name ersetzt: am Index wäre es sonst sofort eine zweite Version.
+    const gut = neu.filter((d) => vorpruefung(d, dokumentstamm) === null)
+    setDateien((alt) => [...alt.filter((a) => !gut.some((g) => g.name.toLowerCase() === a.name.toLowerCase())), ...gut])
+  }
   const feld = (name: keyof VorartikelFormular, hint?: string) => ({ id: `ve-${name}`, value: form[name], onChange: setze(name), ...fieldAria(`ve-${name}`, fehler[name], hint) })
 
   return (
@@ -369,6 +391,22 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
         <Field id="ve-kundenSachnummer" label="Kunden-Sachnummer" error={fehler.kundenSachnummer}>
           <input className="tw-input tw-mono" maxLength={40} autoComplete="off" {...feld('kundenSachnummer')} />
         </Field>
+        {darfAblegen ? (
+          <div className="tw-field-wide">
+            <Dateiannahme id="ve-dateien" stamm={dokumentstamm} onDateien={nimmDateien} hinweis="Zeichnung und STEP hierher ziehen oder mit Strg+V einfügen; abgelegt wird mit dem Anlegen">
+              {dateifehler ? <p className="tw-msg tw-msg-error" role="alert">{dateifehler}</p> : null}
+              {dateien.length ? (
+                <ul className="tw-list-plain" aria-label="Dateien zum Teil">
+                  {dateien.map((d) => (
+                    <li key={d.name}>{d.name} <span className="tw-muted">{groesseText(d.size)}</span>{' '}
+                      <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" aria-label={`${d.name} weglassen`} onClick={() => setDateien((alt) => alt.filter((x) => x !== d))}>Weglassen</button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </Dateiannahme>
+          </div>
+        ) : null}
         <div className="tw-form-row">
           <button type="submit" className="tw-btn tw-btn-emphasized" disabled={sichert}>{vorartikel ? 'Berichtigen' : 'Anlegen'} <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button>
           <button type="button" className="tw-btn tw-btn-transparent" onClick={() => void schliesse()}>Schließen <span className="tw-btn-key" aria-hidden="true">Esc</span></button>

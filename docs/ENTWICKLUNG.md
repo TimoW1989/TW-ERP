@@ -146,6 +146,8 @@ Nicht `dotnet user-secrets list` ausführen (zeigt das Passwort). User Secrets g
 | `Vorgang:AbgleichMinuten` | `10` | Abstand des vollständigen Abgleichs aller Automatiken; nach dem Sichern eines Objekts folgt seine Aufgabe ohnehin in unter zwei Sekunden |
 | `Betrieb:Ordner` | aus `--konfig` | Ordner `betrieb` der Installation (Aufträge, Zustand des Betriebsdienstes). Ergibt sich aus `<Wurzel>/<umg>/konfig/twerp.json`; ohne Installation leer |
 | `Betrieb:Updatewaechter` | `true` | Hintergrunddienst, der geplante Updates übergibt und Ergebnisse einträgt (Tests rufen `Updatesteuerung.DurchlaufAsync` selbst) |
+| `Dokumente:MaxMegabyte` | `50` | größte Datei beim Ablegen (1 bis 1000) |
+| `Dokumente:MaxJeObjekt` | `200` | Dokumente je Objekt (1 bis 1000) |
 | `Betrieb:ForwardedHeaders` | `false` | X-Forwarded-For/-Proto nur von 127.0.0.1/::1 übernehmen (hinter einem Reverse Proxy, Paket 3) |
 
 **Umgebungsmarke** `kern.installation` (eine Zeile): Mit Kennung startet der Host nur, wenn die Marke passt; ohne
@@ -368,6 +370,8 @@ dotnet ef migrations add <Name> --project src/Modules/Ressourcen/TwErp.Ressource
 dotnet ef migrations add <Name> --project src/Modules/Vorgang/TwErp.Vorgang --startup-project src/Modules/Vorgang/TwErp.Vorgang --context VorgangDbContext --output-dir Persistenz/Migrations
 # Material (Schema material)
 dotnet ef migrations add <Name> --project src/Modules/Material/TwErp.Material --startup-project src/Modules/Material/TwErp.Material --context MaterialDbContext --output-dir Persistenz/Migrations
+# Dokumente (Schema dms)
+dotnet ef migrations add <Name> --project src/Modules/Dms/TwErp.Dms --startup-project src/Modules/Dms/TwErp.Dms --context DmsDbContext --output-dir Persistenz/Migrations
 ```
 
 `migrations add` braucht keine Datenbank. Der Architekturtest `Migrationen_passen_zum_Modell`
@@ -713,6 +717,24 @@ Verträge `IChargenAuskunft`, `IRezyklatPruefung` (Abnehmer als record mit `Rezy
 | GET, POST | `/api/material/zeugnisse?suche=&charge=` | seitenweise; Art, Nummer (eindeutig je Aussteller), Datum, Ablage, Chargen (mind. eine) |
 | GET, PUT, DELETE | `/api/material/zeugnisse/{id}`, `…/aenderungen` | Recht `material.zeugnis.aendern` zum Schreiben |
 | GET | `/api/material/rezyklat/pruefung?charge=\|artikel=&vorgabe=&abnehmer=` | `{ zulaessig, anteilProzent, begruendung, ursachen }`; Vorgabe Standard `KeinRezyklat` |
+
+### Modul Dokumente (`dms`)
+
+Entscheidungen (Speicherort, Sicherheit, Annahmen): [welle1-dms.md](welle1-dms.md). Dokumente hängen an einem `Objektbezug(Modul, Objektart, Schluessel)`; `dms` kennt kein Fachmodul.
+
+**Dokumente an ein weiteres Objekt hängen:** `TwErp.Dms.Contracts` referenzieren (Manifest `Nutzt`), `IDokumentobjekt` implementieren und registrieren – `FindeAsync` sagt, ob es das
+Objekt gibt, was der Benutzer daran darf und ob Zeichnungen festgeschrieben sind (Vorbild `ArtikelindexDokumente`). Nach dem Löschen des Objekts
+`IDokumentablage.ObjektGeloeschtAsync` rufen. In der Oberfläche genügt `<Dokumentekarte objekt={…} />`; höchstens eine Fläche zum Ablegen je Seite.
+Neuer Dateityp: eine Zeile in `Domain/Dateityp.cs` mit Erkennung am Inhalt; `Ansicht` nur für Formate, die der Browser ohne Ausführen anzeigt.
+
+| Methode | Pfad | Antwort |
+|---|---|---|
+| GET | `/api/dms/stamm` | Größengrenze, erlaubte Endungen, Dokumentarten (ohne Datenbank) |
+| GET | `/api/dms/dokumente?modul=&objektart=&schluessel=&entfernte=` | `{ objekt { darfAblegen, darfEntfernen, festgeschrieben, darfFestesAendern }, dokumente[{ id, art, dateiname, stand, versionen[], entfernt }] }`; 404 ohne Recht am Objekt |
+| POST | `/api/dms/dokumente` | `{ modul, objektart, schluessel, dateiname, art?, dokument?, stand?, grund?, bloecke: [Base64 …] }`, `bloecke` zuletzt, je höchstens 128 KB; `befund` `Angelegt` (201), `NeueVersion`, `Vorhanden`; 400 am Feld (`grund` fehlt), 403 festgeschrieben, 409 veraltet, 413 zu groß |
+| PUT | `/api/dms/dokumente/{id}` | `{ art, stand, grund? }` |
+| POST | `/api/dms/dokumente/{id}/entfernen` | `{ stand, grund }` |
+| GET | `/api/dms/dokumente/{id}/versionen/{nummer}/inhalt?ansicht=`, `…/{id}/aenderungen` | Datei als Download, mit `ansicht=true` PDF und Bilder im Browser / Änderungsprotokoll |
 
 ### Datenbanktests
 
