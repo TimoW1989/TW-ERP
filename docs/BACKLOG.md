@@ -324,6 +324,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- E2E `artikelanlage.spec` „Nur Tastatur: Platte“ einmal erst im zweiten Versuch grün: prüfen, ob MM01 Tasten annimmt, bevor die Seite bereit ist (Eingaben könnten verloren gehen).
 - **Praxisweg Anfrage bis Kalkulation (v2026.12.12, 22.12.), Fehler:** MM05 verwirft bei bekannter Zeichnung abweichendes Verfahren und abweichenden Werkstoff ohne Meldung; bei gesperrtem Vorartikel nennt die Meldung die Sperre nicht und Sperren fragt keinen Grund ab; ein neuer Index am freigegebenen Artikel erscheint in keiner Arbeitsliste; Artikel mit Kalkulation lassen sich ohne Hinweis löschen (Löschschutz über `IArtikelverwendung`, Abnahme Kalkulation Paket 3).
 - E2E `ungesichert.spec` „Detaildialog, Zurück im Browser“: Rückfrage erschien einmal nicht (danach 12 von 12 grün). Ursache suchen – möglich, dass Eingaben beim Zurückgehen ohne Rückfrage verloren gehen.
 - Praxisrunde N3 (22.12.), neu im Lager/Einkauf, ohne Vorwissen: Granulat PP-H grau im 25-kg-Sack, Rundstahl Ø 50 C45 in 3-m-Stangen und einen Faltkarton angelegt; läuft durch,
@@ -585,6 +586,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-22 `0671a25` Paket 5a Detailkalkulation je Technologie, Grundlage und Drehen (2e.6); Release v2026.12.13.
 - 2026-12-22 `57ca5e1` Paket N3 geführte Artikelanlage (2e.5); Release v2026.12.12.
 - 2026-12-22 Verbindungspool auf 60 begrenzt (Server erlaubt 100): unter Last warten Anfragen kurz, statt mit 53300 abgelehnt zu werden; gefunden durch den Nebenläufigkeitstest der Vorartikel.
 - 2026-12-22 `3e3a269` Pakete N1+N2+A1 Nummernkreise, Artikelarten, Vorartikel (2e.4); Release v2026.12.11.
