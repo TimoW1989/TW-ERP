@@ -3,6 +3,7 @@
 
 import { anfrage, type Aenderung } from './api'
 import { formatNumber, parseNumber } from './format'
+import { normalisiere } from './suche'
 
 const MAT = '/api/material'
 const get = <T,>(url: string, signal?: AbortSignal) => anfrage<T>('GET', url, undefined, signal)
@@ -60,6 +61,20 @@ export interface WerkstoffEingabe {
 }
 
 export const getWerkstoffStamm = (signal?: AbortSignal) => get<WerkstoffStamm>(`${MAT}/werkstoffe/stamm`, signal)
+/**
+ * Werkstoff zu einer Eingabe am Artikel, wie der Server beim Sichern: zuerst die Nummer, sonst Nummer, Werkstoffnummer,
+ * Bezeichnung oder Kurzname in Vergleichsform („c45“ → 1.0503). Gesperrte zählen nur ohne freien Treffer; mehrere = mehrdeutig.
+ */
+export function werkstoffeZu(liste: readonly Werkstoff[], eingabe: string): Werkstoff[] {
+  const genau = liste.filter((w) => w.nummer === eingabe.trim())
+  if (genau.length > 0) return genau
+  const s = normalisiere(eingabe)
+  if (!s) return []
+  const nummer = liste.filter((w) => normalisiere(w.nummer) === s)
+  const treffer = nummer.length > 0 ? nummer : liste.filter((w) => [w.werkstoffnummer, w.bezeichnung, w.kurzname].some((x) => normalisiere(x) === s))
+  const frei = treffer.filter((w) => !w.gesperrt)
+  return frei.length > 0 ? frei : treffer
+}
 export const getWerkstoffe = (suche = '', signal?: AbortSignal) =>
   get<Werkstoff[]>(`${MAT}/werkstoffe${suche.trim() ? `?suche=${encodeURIComponent(suche.trim())}` : ''}`, signal)
 export const findWerkstoff = async (nummer: string, signal?: AbortSignal) =>
@@ -93,6 +108,8 @@ export interface Artikel {
   art: string
   werkstoff: string | null
   werkstoffBezeichnung: string | null
+  werkstoffKurzname: string | null
+  werkstoffnummer: string | null
   werkstoffGesperrt: boolean
   form: string
   formBezeichnung: string

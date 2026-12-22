@@ -132,6 +132,41 @@ public sealed class BenutzerDatenbankTests(DatenbankFixture db) : IClassFixture<
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(U("/api/system/ich"))).StatusCode);
     }
 
+    /// <summary>
+    /// Ursache des sporadischen E2E-Fehlers „Direktlink“: steht der Fehlversuchszähler nicht auf 0, setzt jede richtige
+    /// Anmeldung ihn zurück; gleichzeitige Anmeldungen desselben Benutzers scheiterten daran mit 401.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Gleichzeitige_Anmeldungen_nach_Fehlversuch_gelingen_alle()
+    {
+        var name = Name("parallel");
+        await BenutzerAsync(name, Systemrollen.Vertrieb);
+        for (var runde = 0; runde < 5; runde++)
+        {
+            using (var falsch = await AnmeldungAsync(db.Anonym(), name, "falsch-falsch-falsch"))
+            {
+                Assert.Equal(HttpStatusCode.Unauthorized, falsch.StatusCode);
+            }
+            var antworten = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => AnmeldungAsync(db.Anonym(), name, Startpasswort)));
+            Assert.All(antworten, a => Assert.Equal(HttpStatusCode.OK, a.StatusCode));
+            Assert.Equal(0, await db.ZaehleAsync($"select fehlversuche from \"{{p}}benutzer\".benutzer where anmeldename = '{name}'"));
+        }
+    }
+
+    /// <summary>Gleichzeitige Fehlversuche zählen alle: fünf auf einmal sperren das Konto.</summary>
+    [DatenbankFact]
+    public async Task Gleichzeitige_Fehlversuche_zaehlen_alle_und_sperren()
+    {
+        var name = Name("ansturm");
+        await BenutzerAsync(name, Systemrollen.Vertrieb);
+        var falsch = await Task.WhenAll(Enumerable.Range(0, 5).Select(i => AnmeldungAsync(db.Anonym(), name, $"falsch-falsch-{i}")));
+        Assert.All(falsch, a => Assert.Equal(HttpStatusCode.Unauthorized, a.StatusCode));
+
+        using var richtig = await AnmeldungAsync(db.Anonym(), name, Startpasswort);
+        Assert.Equal(HttpStatusCode.Unauthorized, richtig.StatusCode);
+        Assert.Equal(1, await db.ZaehleAsync($"select count(*) from \"{{p}}benutzer\".benutzer where anmeldename = '{name}' and gesperrt_bis > now()"));
+    }
+
     [DatenbankFact]
     public async Task Fuenf_Fehlversuche_sperren_Entsperren_und_Ablauf_heben_die_Sperre_auf()
     {
@@ -515,6 +550,41 @@ public sealed class BenutzerDatenbankTests(DatenbankFixture db) : IClassFixture<
         Assert.Equal(HttpStatusCode.OK, (await AnmeldungAsync(db.Anonym(), "demo.vertrieb", "Demo-Vertrieb-900!")).StatusCode);
         Assert.Equal(0, await db.ZaehleAsync($"select count(*) from \"{{p}}benutzer\".benutzer where id = '{extra.GetProperty("id").GetGuid()}'"));
         Assert.Equal(6, await db.ZaehleAsync("select count(*) from \"{p}benutzer\".benutzer where demo"));
+    }
+
+    /// <summary>
+    /// Update bringt neue Rechte (Paket R1): die mitgelieferte Rolle Arbeitsvorbereitung bekommt sie beim Start, eine vom
+    /// Betrieb angelegte Rolle (Kopie) bleibt genau so, wie sie war.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Rollenabgleich_gibt_der_Standardrolle_neue_Rechte_und_laesst_eigene_Rollen_stehen()
+    {
+        const string Neu = "('kalkulation.kalkulation.anlegen', 'kalkulation.kalkulation.aendern', 'kalkulation.details.sehen')";
+        const string Kalkulationsrechte = "kalkulation.kalkulation.sehen,kalkulation.schnittwerte.sehen,kalkulation.schnittwerte.aendern,kalkulation.vorlagen.sehen";
+        var eigene = Name("AV Halle 2 ");
+        using var admin = db.Client();
+        using (var anlegen = await admin.PostAsJsonAsync(U("/api/system/rollen"), new { name = eigene, berechtigungen = Kalkulationsrechte.Split(',') }))
+        {
+            Assert.Equal(HttpStatusCode.Created, anlegen.StatusCode);
+        }
+        // Stand vor dem Update: die Arbeitsvorbereitung darf Kalkulationen nur lesen, das Zuschlagsrecht gibt es nicht.
+        await db.AusfuehrenAsync($"delete from \"{{p}}benutzer\".rolle_berechtigung where schluessel in {Neu} and rolle_id = (select id from \"{{p}}benutzer\".rolle where name = 'Arbeitsvorbereitung')");
+        await db.AusfuehrenAsync("delete from \"{p}benutzer\".rolle_berechtigung where schluessel = 'kalkulation.zuschlaege.aendern'");
+
+        await using (var neu = db.NeuerHost())
+        {
+            neu.CreateClient().Dispose();
+        }
+
+        async Task<HashSet<string>> Rechte(string rolle) => [.. (await admin.GetFromJsonAsync<JsonElement>(U($"/api/system/rollen/{(await RollenAsync())[rolle]}")))
+            .GetProperty("berechtigungen").EnumerateArray().Select(b => b.GetString()!)];
+        var av = await Rechte(Systemrollen.Arbeitsvorbereitung);
+        Assert.Superset(new HashSet<string> { "kalkulation.kalkulation.anlegen", "kalkulation.kalkulation.aendern", "kalkulation.details.sehen" }, av);
+        Assert.DoesNotContain("kalkulation.zuschlaege.aendern", av);
+        Assert.DoesNotContain("kalkulation.kalkulation.loeschen", av);
+        Assert.Contains("kalkulation.zuschlaege.aendern", await Rechte(Systemrollen.Kalkulator));
+        Assert.Contains("kalkulation.zuschlaege.aendern", await Rechte(Systemrollen.Administrator));
+        Assert.Equal([.. Kalkulationsrechte.Split(',').Order(StringComparer.Ordinal)], (await Rechte(eigene)).Order(StringComparer.Ordinal));
     }
 
     [DatenbankFact]

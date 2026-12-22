@@ -34,8 +34,15 @@ export interface ChargeKurz {
   schmelze: string | null
   anzahlEltern: number
   anzahlKinder: number
+  werkstoff: string | null
+  werkstoffBezeichnung: string | null
+  lieferantenCharge: string | null
+  verwendetKg: number
+  /** Entstehung − Verwendung; kein Lagerbestand, negativ = überbucht. */
+  nichtVerwendetKg: number
+  nichtVerwendeteMenge: number
 }
-export interface Bezug { charge: ChargeKurz; art: Bezugsart; menge: number; einheit: string; einheitAnzeige: string; masseKg: number }
+export interface Bezug { charge: ChargeKurz; art: Bezugsart; menge: number; einheit: string; einheitAnzeige: string; masseKg: number; ueberbuchungsgrund: string | null }
 export interface Rezyklatzeile { charge: string; stufe: string; masseKg: number; anteilProzent: number; rezyklatKg: number }
 export interface Rezyklatweg { art: string; zeilen: Rezyklatzeile[]; summeMasseKg: number; summeRezyklatKg: number; anteilProzent: number; text: string }
 export interface Zeugnis {
@@ -87,12 +94,16 @@ export interface Charge {
   eltern: Bezug[]
   kinder: Bezug[]
   verwendetKg: number
+  nichtVerwendetKg: number
+  nichtVerwendeteMenge: number
+  /** Hinweise des Servers, z. B. „schwerer als die eingesetzte Menge“. */
+  hinweise: string[]
   gesperrteVorfahren: string[]
   zeugnisse: Chargenzeugnis[]
   version: number
   geaendertAm: string
 }
-export interface BezugEingabe { charge: string; art: Bezugsart; menge: number; einheit: string; masseKg: number | null }
+export interface BezugEingabe { charge: string; art: Bezugsart; menge: number; einheit: string; masseKg: number | null; ueberbuchungsgrund: string | null }
 export interface ChargeEingabe {
   nummer: string | null
   artikel: string
@@ -116,6 +127,9 @@ export interface ChargeEingabe {
   eltern: BezugEingabe[]
   version: number
 }
+/** Rest einer Eltern-Charge ohne die Bezüge der bearbeiteten Charge. */
+export interface ElternRest { charge: string; art: Bezugsart; nichtVerwendetKg: number; nichtVerwendeteMenge: number; einheit: string; einheitAnzeige: string; bezugKg: number | null; ueberbucht: boolean }
+export interface ChargeVorschau { fehler: Record<string, string>; masseKg: number | null; einsatzKg: number; eltern: ElternRest[]; hinweise: string[] }
 export interface VerwendungKnoten { ebene: number; charge: ChargeKurz; ueber: string; menge: number; einheit: string; einheitAnzeige: string; masseKg: number; pfad: string[] }
 export type Richtung = 'rueckwaerts' | 'vorwaerts'
 export interface Verwendung { charge: ChargeKurz; richtung: Richtung; knoten: VerwendungKnoten[]; abgeschnitten: boolean; gesperrte: string[]; rezyklatQuellen: string[] }
@@ -140,6 +154,9 @@ export async function findCharge(nummer: string, signal?: AbortSignal): Promise<
 }
 export const getVerwendung = (id: string, richtung: Richtung, signal?: AbortSignal) => get<Verwendung>(`${C}/${id}/verwendung?richtung=${richtung}`, signal)
 export const getChargeAenderungen = (id: string, signal?: AbortSignal) => get<Aenderung[]>(`${C}/${id}/aenderungen`, signal)
+/** Rechnet wie beim Sichern (Masse, Reste der Eltern, Hinweise), ohne zu sichern. */
+export const vorschauCharge = (e: ChargeEingabe, id: string | null, signal?: AbortSignal) =>
+  anfrage<ChargeVorschau>('POST', `${C}/vorschau${id ? `?id=${id}` : ''}`, e, signal)
 export const createCharge = (e: ChargeEingabe) => anfrage<Charge>('POST', C, e)
 export const updateCharge = (id: string, e: ChargeEingabe) => anfrage<Charge>('PUT', `${C}/${id}`, e)
 export const deleteCharge = (id: string, version: number) => anfrage<void>('DELETE', `${C}/${id}?version=${version}`)
@@ -156,6 +173,10 @@ export const deleteZeugnis = (id: string, version: number) => anfrage<void>('DEL
 export const prozentText = (n: number) => `${mengeText(n, 2)}\u00A0%`
 /** Masse mit bis zu 3 Nachkommastellen („27,9 kg“, „1.141,825 kg“). */
 export const kgText = (n: number) => `${mengeText(n, 3)}\u00A0kg`
+/** „29,5 m (291,006 kg)“: Rest einer Charge in ihrer Einheit und in kg; bei Masseeinheiten nur kg. */
+export function restText(r: { nichtVerwendetKg: number; nichtVerwendeteMenge: number; einheit: string; einheitAnzeige: string }): string {
+  return r.einheit === 'KG' ? kgText(r.nichtVerwendetKg) : `${mengeText(r.nichtVerwendeteMenge)}\u00A0${r.einheitAnzeige} (${kgText(r.nichtVerwendetKg)})`
+}
 export const statusText = (s: Chargenstatus) => (s === 'Gesperrt' ? 'gesperrt' : 'frei')
 export const REZYKLAT: Readonly<Record<string, string>> = { Neuware: 'Neuware', Rezyklat: 'Rezyklat', Mahlgut: 'Mahlgut' }
 export const MASSE_HERKUNFT: Readonly<Record<Charge['masseHerkunft'], string>> = {
@@ -166,7 +187,7 @@ export const MASSE_HERKUNFT: Readonly<Record<Charge['masseHerkunft'], string>> =
 
 // ---------- Formular ----------
 
-export interface BezugFormular { charge: string; art: Bezugsart; menge: string; einheit: string; masseKg: string }
+export interface BezugFormular { charge: string; art: Bezugsart; menge: string; einheit: string; masseKg: string; grund: string }
 export interface ChargeFormular {
   nummer: string
   artikel: string
@@ -199,7 +220,7 @@ export const leeresChargenformular = (heute: string): ChargeFormular => ({
   sperrgrund: '', herkunftsbeleg: '', eltern: [],
 })
 
-export const leererBezug = (): BezugFormular => ({ charge: '', art: 'Einsatz', menge: '', einheit: 'KG', masseKg: '' })
+export const leererBezug = (): BezugFormular => ({ charge: '', art: 'Einsatz', menge: '', einheit: 'KG', masseKg: '', grund: '' })
 
 /** Formular aus einer gespeicherten Charge; Masse nur, wenn sie eingegeben war (sonst rechnet der Server neu). */
 export function chargenformularAus(c: Charge): ChargeFormular {
@@ -209,11 +230,11 @@ export function chargenformularAus(c: Charge): ChargeFormular {
     rezyklatAnteilProzent: zahl(c.rezyklatEingabe), entstandenAm: c.entstandenAm, haltbarBis: c.haltbarBis ?? '', lieferant: c.lieferant ?? '',
     lieferantenCharge: c.lieferantenCharge ?? '', schmelze: c.schmelze ?? '', status: c.status, sperrgrund: c.sperrgrund ?? '',
     herkunftsbeleg: c.herkunftsbeleg ?? '',
-    eltern: c.eltern.map((e) => ({ charge: e.charge.nummer, art: e.art, menge: zahl(e.menge), einheit: e.einheit, masseKg: '' })),
+    eltern: c.eltern.map((e) => ({ charge: e.charge.nummer, art: e.art, menge: zahl(e.menge), einheit: e.einheit, masseKg: '', grund: e.ueberbuchungsgrund ?? '' })),
   }
 }
 
-/** Neue Charge aus einer Eltern-Charge (MSC1 mit Nummer): ein Bezug „Teilung“ über die ganze Menge, Artikel übernommen. */
+/** Neue Charge aus einer Eltern-Charge (MSC1 mit Nummer): ein Bezug über den noch nicht verwendeten Rest (leer, wenn nichts übrig ist), Artikel übernommen. */
 export function chargenformularAusEltern(e: Charge, heute: string): ChargeFormular {
   const folge: Readonly<Record<string, string>> = { Zukauf: 'Pressung', Mischung: 'Pressung', Pressung: 'Platte', Platte: 'Zuschnitt', Reststueck: 'Mahlgut' }
   const stufe = folge[e.stufe] ?? 'Zuschnitt'
@@ -222,7 +243,7 @@ export function chargenformularAusEltern(e: Charge, heute: string): ChargeFormul
     artikel: e.artikel,
     stufe,
     einheit: e.einheit,
-    eltern: [{ charge: e.nummer, art: stufe === 'Platte' || stufe === 'Zuschnitt' ? 'Teilung' : 'Einsatz', menge: zahl(e.menge), einheit: e.einheit, masseKg: '' }],
+    eltern: [{ charge: e.nummer, art: stufe === 'Platte' || stufe === 'Zuschnitt' ? 'Teilung' : 'Einsatz', menge: e.nichtVerwendeteMenge > 0 ? zahl(e.nichtVerwendeteMenge) : '', einheit: e.einheit, masseKg: '', grund: '' }],
   }
 }
 
@@ -262,7 +283,7 @@ export function chargenformularZuEingabe(f: ChargeFormular, version: number): { 
     if (!b.charge.trim()) fehler[`eltern[${i}].charge`] = 'Die Eltern-Charge fehlt.'
     const m = positiv(fehler, `eltern[${i}].menge`, b.menge, true, 'Die Menge')
     const kg = positiv(fehler, `eltern[${i}].masseKg`, b.masseKg, false, 'Die Masse')
-    eltern.push({ charge: b.charge.trim(), art: b.art, menge: m ?? 0, einheit: b.einheit.trim(), masseKg: kg })
+    eltern.push({ charge: b.charge.trim(), art: b.art, menge: m ?? 0, einheit: b.einheit.trim(), masseKg: kg, ueberbuchungsgrund: text(b.grund) })
   })
   return {
     eingabe: {

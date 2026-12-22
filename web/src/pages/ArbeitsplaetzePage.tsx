@@ -6,15 +6,16 @@ import { formatHours } from '../lib/datum'
 import { formatNumber } from '../lib/format'
 import { useDarf } from '../lib/berechtigungen'
 import { hrefFor, type Route } from '../lib/router'
+import { sucher } from '../lib/suche'
 
-/** Suche über Nummer und Bezeichnung (Groß-/Kleinschreibung egal), Filter nach Gruppe; gesperrte optional ausblenden. */
+/** Suche (lib/suche) über Nummer und Bezeichnung, Filter nach Gruppe; gesperrte optional ausblenden. */
 export function filterArbeitsplaetze(liste: readonly Arbeitsplatz[], suche: string, gruppeId: string, gesperrteAnzeigen = true): Arbeitsplatz[] {
-  const s = suche.trim().toLocaleLowerCase('de-DE')
+  const trifft = sucher(suche)
   return liste.filter(
     (a) =>
       (gesperrteAnzeigen || !a.gesperrt) &&
       (!gruppeId || a.gruppeId === gruppeId) &&
-      (!s || a.nummer.toLocaleLowerCase('de-DE').includes(s) || a.bezeichnung.toLocaleLowerCase('de-DE').includes(s)),
+      trifft(a.nummer, a.bezeichnung),
   )
 }
 

@@ -81,9 +81,9 @@ test.describe('Chargen als Arbeitsvorbereitung', () => {
     test('Neuware (Sorte REIN) nimmt keine Charge mit Rezyklat an: Klartext am Bezug', async ({ page, request }, info) => {
       const nr = testnummer(info)
       await chargeLoeschen(request, nr)
-      await page.goto('/#/charge-anlegen/26-000004')
+      await page.goto('/#/charge-anlegen/26-000009')
       // Erst nach dem Übernehmen aus der Eltern-Charge tippen, sonst überschreibt das Laden die Eingaben.
-      await expect(page.getByText('Aus Charge 26-000004.')).toBeVisible()
+      await expect(page.getByText('Aus Charge 26-000009.')).toBeVisible()
       await page.getByLabel('Chargennummer').fill(nr)
       await page.locator('#msc-artikel').fill('100015')
       await page.locator('#msc-menge').fill('1')
@@ -94,6 +94,56 @@ test.describe('Chargen als Arbeitsvorbereitung', () => {
       await expect(page.getByRole('alert').filter({ hasText: 'ist Neuware' }).first()).toBeVisible()
       await chargeLoeschen(request, nr)
     })
+  })
+})
+
+test.describe('Rest und Überverbrauch', () => {
+  test.use({ rolle: 'av', expectedConsoleErrors: [/status of 400/] })
+
+  test('Folgecharge schlägt den Rest vor, Überverbrauch nur mit Grund, Hinweis bei schwererer Charge', async ({ page, request }, info) => {
+    const quelle = testnummer(info)
+    const kind = `${quelle}K`
+    await chargeLoeschen(request, kind)
+    const neu = await request.post(C, { data: { nummer: quelle, artikel: '100001', stufe: 'Zukauf', menge: 12, einheit: 'M', schmelze: 'E2E' } })
+    expect(neu.status()).toBe(201)
+    try {
+      const erste = await request.post(C, { data: { nummer: `${quelle}V`, artikel: '100016', stufe: 'Fertigungslos', menge: 20, einheit: 'STK', eltern: [{ charge: quelle, art: 'Einsatz', menge: 4.5, einheit: 'M' }] } })
+      expect(erste.status()).toBe(201)
+      await page.goto('/#/chargen')
+      await expect(page.getByRole('row', { name: new RegExp(`^${quelle} `) })).toContainText('7,5 m (73,985 kg)')
+      await page.goto(`/#/chargen/${quelle}`)
+      await expect(page.getByRole('group', { name: 'Nicht verwendet' })).toContainText('7,5')
+      await expect(page.getByText(/Nicht verwendet: 7,5\sm .*kein Lagerbestand/)).toBeVisible()
+      await page.getByRole('button', { name: 'Folgecharge anlegen' }).click()
+      await expect(page.getByLabel('Menge 1', { exact: true })).toHaveValue('7,5')
+      await expect(page.getByText(/Noch nicht verwendet: 7,5\sm/)).toBeVisible()
+
+      await page.getByLabel('Chargennummer').fill(kind)
+      await page.locator('#msc-artikel').fill('100016')
+      await page.locator('#msc-stufe').selectOption('Fertigungslos')
+      await page.locator('#msc-menge').fill('100')
+      await page.locator('#msc-einheit').selectOption('STK')
+      // 100 × 1,05 kg = 105 kg aus 73,98 kg: Hinweis schon vor dem Sichern, kein Verbot.
+      await expect(page.getByText(/mit 105 kg schwerer als die eingesetzte Menge/)).toBeVisible()
+      await expect(page.getByLabel('Grund für den Überverbrauch 1')).toHaveCount(0)
+
+      await page.getByLabel('Menge 1', { exact: true }).fill('8')
+      const grund = page.getByLabel('Grund für den Überverbrauch 1')
+      await expect(grund).toBeVisible()
+      await page.keyboard.press('Control+s')
+      await expect(page.getByRole('alert').filter({ hasText: /noch nicht verwendet; 78,917 kg sind 4,932 kg zu viel/ }).first()).toBeVisible()
+      await grund.fill('Stange länger als berechnet')
+      await page.keyboard.press('Control+s')
+      await expect(page.getByRole('heading', { level: 1, name: `Charge ${kind}` })).toBeVisible()
+      await expect(page.getByRole('table', { name: 'Änderungen' })).toContainText('Stange länger als berechnet')
+      await expect(page.getByText(/schwerer als die eingesetzte Menge/)).toBeVisible()
+
+      await page.goto(`/#/chargen/${quelle}`)
+      await expect(page.getByText('Charge überbucht.')).toBeVisible()
+      await expect(page.getByRole('table', { name: 'Kind-Chargen' })).toContainText('Überverbrauch: Stange länger als berechnet')
+    } finally {
+      for (const nr of [kind, `${quelle}V`, quelle]) await chargeLoeschen(request, nr)
+    }
   })
 })
 

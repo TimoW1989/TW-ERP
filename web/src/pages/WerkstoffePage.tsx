@@ -4,15 +4,16 @@ import { StatusBadge } from '../components/StatusBadge'
 import { useDarf } from '../lib/berechtigungen'
 import { getWerkstoffe, zahlText, type Werkstoff } from '../lib/material'
 import { hrefFor, type Route } from '../lib/router'
+import { sucher } from '../lib/suche'
 
-/** Suche über Nummer, Bezeichnung, Kurzname, Werkstoffnummer und Norm (Groß-/Kleinschreibung egal); Filter Art. */
+/** Suche (lib/suche) über Nummer, Bezeichnung, Kurzname, Werkstoffnummer und Norm; Filter Art. */
 export function filterWerkstoffe(liste: readonly Werkstoff[], suche: string, art: string, gesperrteAnzeigen = true): Werkstoff[] {
-  const s = suche.trim().toLocaleLowerCase('de-DE')
+  const trifft = sucher(suche)
   return liste.filter(
     (w) =>
       (gesperrteAnzeigen || !w.gesperrt) &&
       (!art || w.art === art) &&
-      (!s || [w.nummer, w.bezeichnung, w.kurzname, w.werkstoffnummer, w.norm].some((x) => x?.toLocaleLowerCase('de-DE').includes(s))),
+      trifft(w.nummer, w.bezeichnung, w.kurzname, w.werkstoffnummer, w.norm),
   )
 }
 

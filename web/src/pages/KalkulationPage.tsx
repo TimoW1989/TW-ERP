@@ -76,6 +76,7 @@ import {
 } from '../lib/kalkulationFormular'
 import { useDarf } from '../lib/berechtigungen'
 import type { Route } from '../lib/router'
+import { useFormular, useUngesichert } from '../lib/ungesichert'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
 
@@ -102,7 +103,10 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
   const darfAnlegen = darf('kalkulation.kalkulation.anlegen')
   const darfLoeschen = darf('kalkulation.kalkulation.loeschen')
   const darfSchemata = darf('kalkulation.schema.sehen')
-  const [form, setForm] = useState<KalkulationsFormular>(leeresKalkulationsFormular)
+  /** Zuschläge, Gewinn und Schemawechsel; ohne das Recht weist der Server Änderungen daran mit 403 ab. */
+  const darfZuschlaege = darf('kalkulation.zuschlaege.aendern')
+  const { form, setForm, laden, vorbelegen, geaendert } = useFormular<KalkulationsFormular>(leeresKalkulationsFormular)
+  const freigeben = useUngesichert(geaendert && !nurLesen)
   const [gespeichert, setGespeichert] = useState<GespeicherteKalkulation | null>(null)
   const [auswahl, setAuswahl] = useState<ArbeitsplatzAuswahl[]>([])
   const [feldfehler, setFeldfehler] = useState<Feldfehler>({})
@@ -135,7 +139,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
     if (nummer === null && vorlage === undefined) {
       setGespeichert(null)
       setGeladen(null)
-      setForm(leeresKalkulationsFormular())
+      laden(leeresKalkulationsFormular())
       setFeldfehler({})
       setLaedt(false)
     } else if (nummer === null || nummer !== geladen) {
@@ -148,7 +152,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
   // Vorlage mit abgelöstem oder unbekanntem Schema: die neue Kalkulation nimmt die aktive Version bzw. die Vorgabe.
   const schemaNeu = !gespeichert && form.schema ? schemaAusAuswahl(form.schema, schemata, true) : undefined
   if (schemaNeu && form.schema && !gleicherBezug(form.schema, schemaNeu)) {
-    setForm((f) => ({ ...f, schema: { kennung: schemaNeu.kennung, version: schemaNeu.schemaVersion }, saetze: saetzeFuerSchema(f.saetze, schemaNeu) }))
+    vorbelegen((f) => ({ ...f, schema: { kennung: schemaNeu.kennung, version: schemaNeu.schemaVersion }, saetze: saetzeFuerSchema(f.saetze, schemaNeu) }))
   }
 
   // Auswahl der Arbeitsplätze (aktiv, mit Sätzen); Energie zum Stichtag = Anlagedatum der Kalkulation. Ohne Datenbank leer.
@@ -182,12 +186,12 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
     if (nummer === null && vorlage === undefined) return
     if (nummer !== null && nummer === geladen) return
     const ctrl = new AbortController()
-    const laden = nummer !== null
+    const quelle = nummer !== null
       ? findKalkulation(nummer, ctrl.signal)
       : vorlage === 'beispiel'
         ? getBeispielauftrag(ctrl.signal).then((auftrag) => ({ auftrag }))
         : findKalkulation(Number(vorlage), ctrl.signal)
-    Promise.all([laden, nummer === null ? getKalkulationsArbeitsplaetze(ctrl.signal).catch(() => []) : Promise.resolve([])]).then(
+    Promise.all([quelle, nummer === null ? getKalkulationsArbeitsplaetze(ctrl.signal).catch(() => []) : Promise.resolve([])]).then(
       ([k, aktiv]) => {
         setLaedt(false)
         setFeldfehler({})
@@ -198,19 +202,22 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
         if (nummer !== null && 'id' in k) {
           setGespeichert(k)
           setGeladen(k.nummer)
-          setForm(formularAusAuftrag(k.auftrag))
+          laden(formularAusAuftrag(k.auftrag))
           return
         }
         // Vorlage: neue Kalkulation; nicht übersteuerte Sätze kommen beim Sichern ohnehin aus dem aktuellen Stamm.
         const neu = formularAusAuftrag(k.auftrag)
         const aktuell = stammAus(aktiv)
         setGespeichert(null)
-        setForm({
+        // Ohne Recht auf Zuschläge gelten die Sätze des Schemas; die Meldung unten nennt es (nichts entfällt still).
+        const ohneSaetze = !darfZuschlaege && Object.keys(neu.saetze).length > 0
+        laden({
           ...neu,
+          saetze: ohneSaetze ? {} : neu.saetze,
           bezeichnung: vorlage === 'beispiel' ? neu.bezeichnung : `${neu.bezeichnung} (Kopie)`,
           arbeitsgaenge: neu.arbeitsgaenge.map((z) => (z.uebersteuert ? z : uebernimmStammsatz(z, aktuell))),
         })
-        if (vorlage !== 'beispiel') setMeldung({ tone: 'information', title: `Vorlage Kalkulation ${vorlage}.`, text: 'Werte sind übernommen; Bezeichnung anpassen und sichern.' })
+        if (vorlage !== 'beispiel') setMeldung({ tone: 'information', title: `Vorlage Kalkulation ${vorlage}.`, text: `Werte sind übernommen; Bezeichnung anpassen und sichern.${ohneSaetze ? ` Die übersteuerten Zuschläge (Zeile ${Object.keys(neu.saetze).join(', ')}) sind nicht übernommen, dafür fehlt das Recht; es gelten die Sätze des Schemas.` : ''}` })
       },
       (e: unknown) => {
         if (ctrl.signal.aborted) return
@@ -219,7 +226,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
       },
     )
     return () => ctrl.abort()
-  }, [nummer, vorlage, geladen])
+  }, [nummer, vorlage, geladen, laden, darfZuschlaege])
 
   // Live rechnen: Schema und Staffel über die Berechnungs-Endpunkte (ohne zu sichern).
   const live = useMemo(() => formularZuAuftrag(form), [form])
@@ -269,7 +276,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
       const neu = gespeichert ? await updateKalkulation(gespeichert.id, gespeichert.version, auftrag) : await createKalkulation(auftrag)
       setGespeichert(neu)
       setGeladen(neu.nummer)
-      setForm(formularAusAuftrag(neu.auftrag))
+      laden(formularAusAuftrag(neu.auftrag))
       setFeldfehler({})
       setMeldung({ tone: 'positive', title: `Kalkulation ${neu.nummer} ${gespeichert ? 'gesichert' : 'angelegt'}.`, text: `Verkaufspreis ${formatCurrency(neu.ergebnis.preisJePreiseinheit)} je ${peText(neu.ergebnis.preiseinheit)} bei ${formatNumber(neu.auftrag.losgroesse, 0)} Stk, Positionswert ${formatCurrency(neu.ergebnis.positionswert)}.` })
       if (!gespeichert) onOpen({ page: 'kalkulation-bearbeiten', nummer: neu.nummer })
@@ -282,12 +289,13 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
     } finally {
       setSichert(false)
     }
-  }, [form, gespeichert, laedt, nurLesen, onOpen, sichert])
+  }, [form, gespeichert, laden, laedt, nurLesen, onOpen, sichert])
 
   const loeschen = async () => {
     if (!gespeichert) return
     try {
       await deleteKalkulation(gespeichert.id, gespeichert.version)
+      freigeben()
       onOpen({ page: 'kalkulationen' })
     } catch (e) {
       setLoeschenFragen(false)
@@ -313,9 +321,11 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
   // Tastatur: Strg+S sichert, F3 zurück zur Liste, F6 Detail. Im Detaildialog gelten dessen Tasten.
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
     if (detailZeile !== null) return
-    if (e.key === 'F6' && !nurLesen) {
+    if (e.key === 'F6') {
       e.preventDefault()
-      const key = fokusZeile ?? form.arbeitsgaenge[0]?.key
+      // Nur lesen: das Detail öffnet lesend, wenn der Arbeitsgang eines hat.
+      const zeilen = nurLesen ? form.arbeitsgaenge.filter((z) => z.detail) : form.arbeitsgaenge
+      const key = zeilen.find((z) => z.key === fokusZeile)?.key ?? zeilen[0]?.key
       if (key !== undefined) void oeffneDetail(key)
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
       e.preventDefault()
@@ -364,6 +374,9 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
   const neueresSchema = gleicherBezug(form.schema, gespeichertesSchema) ? nachfolger(gespeichertesSchema, schemata) : undefined
   const fremdSumme = aktuell?.arbeitsgaenge.reduce((n, a) => n + (a.fremdkosten ?? 0), 0)
   const spalten = details ? 9 : 5
+  /** Detailspalte: beim Bearbeiten immer, nur lesend, wenn ein Arbeitsgang eine Detailkalkulation hat. */
+  const mitDetail = !nurLesen || form.arbeitsgaenge.some((z) => z.detail)
+  const zusatzspalten = (mitDetail ? 1 : 0) + (nurLesen ? 0 : 1)
   /** Erste offene Eingabe, solange das Formular nicht rechenbar ist (nach Bezeichnung und Losgröße). */
   const offen = !live.auftrag && form.bezeichnung.trim() && form.losgroesse.trim() ? (Object.values(live.fehler)[0] ?? null) : null
   const vorschlag = aktuell?.preiseinheitVorschlag != null && aktuell.preiseinheitVorschlag !== form.preiseinheit ? aktuell.preiseinheitVorschlag : null
@@ -483,7 +496,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
 
           {nurLesen ? <MessageStrip tone="information" title="Nur Anzeige.">{details ? 'Für Änderungen fehlt die Berechtigung.' : 'Sätze, Zuschläge und Kosten sind ohne Berechtigung ausgeblendet; Änderungen sind nicht möglich.'}</MessageStrip> : null}
           <form className="tw-form" aria-label="Kalkulation" onSubmit={(e) => { e.preventDefault(); void sichern() }}>
-            <fieldset className="tw-fieldset-plain" disabled={nurLesen}>
+            <fieldset className="tw-fieldset-plain" disabled={nurLesen || laedt}>
             <Card title="Kopf" id="card-kopf">
               <div className="tw-form-grid">
                 <Field id="ka-bezeichnung" label="Bezeichnung" required wide error={feldfehler.bezeichnung}>
@@ -509,9 +522,10 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                     <input id="ka-mek" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.mek} onChange={setzeKopf('mek')} {...fieldAria('ka-mek', feldfehler.mek)} />
                   </Field>
                 ) : null}
-                <Field id="ka-material" label="Material (Rechenweg)" hint="z. B. S355 5 mm, 0,82 kg inkl. Verschnitt" wide={!details}>
+                {/* Der Rechenweg nennt Preise: nur mit Recht auf die Kosten (der Server lässt ihn sonst weg). */}
+                {details ? <Field id="ka-material" label="Material (Rechenweg)" hint="z. B. S355 5 mm, 0,82 kg inkl. Verschnitt">
                   <input id="ka-material" className="tw-input" autoComplete="off" maxLength={200} value={form.materialHinweis} onChange={setzeKopf('materialHinweis')} {...fieldAria('ka-material', null, 'hint')} />
-                </Field>
+                </Field> : null}
                 <Field id="ka-fertiggewicht" label="Fertiggewicht je Stück" unit="kg" number hint="für Fremdleistung je kg" error={feldfehler.fertiggewicht}>
                   <input id="ka-fertiggewicht" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.fertiggewicht} onChange={setzeKopf('fertiggewicht')} {...fieldAria('ka-fertiggewicht', feldfehler.fertiggewicht, 'hint')} />
                 </Field>
@@ -548,7 +562,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                     {details ? <th scope="col" className="tw-end">Lohn €/h</th> : null}
                     {details ? <th scope="col" className="tw-end">Rüsten €</th> : null}
                     {details ? <th scope="col" className="tw-end">Laufen €</th> : null}
-                    {nurLesen ? null : <th scope="col"><span className="tw-visually-hidden">Detailkalkulation</span></th>}
+                    {mitDetail ? <th scope="col"><span className="tw-visually-hidden">Detailkalkulation</span></th> : null}
                     {nurLesen ? null : <th scope="col"><span className="tw-visually-hidden">Entfernen</span></th>}
                   </tr>
                 </thead>
@@ -600,12 +614,12 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                               {k?.fremdkosten === undefined ? '–' : formatCurrency(k.fremdkosten)}
                               {k?.mindestpreisGreift ? <p className="tw-caption">Mindestpreis greift</p> : null}
                             </td> : null}
-                            {nurLesen ? null : <td />}
+                            {mitDetail ? <td /> : null}
                             {entfernen}
                           </tr>
                           <tr className="tw-row-sub">
                             <td />
-                            <td colSpan={spalten - 1 + (nurLesen ? 0 : 2)}>
+                            <td colSpan={spalten - 1 + zusatzspalten}>
                               <div className="tw-subfields">
                                 {details ? (
                                   <label className="tw-subfield">
@@ -655,17 +669,25 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                           </td> : null}
                           {details ? <td className="tw-end">{k?.ruestkosten === undefined ? '–' : formatCurrency(k.ruestkosten)}</td> : null}
                           {details ? <td className="tw-end">{k?.laufkosten === undefined ? '–' : formatCurrency(k.laufkosten + (k.verbrauchskosten ?? 0))}</td> : null}
-                          {nurLesen ? null : <td>
-                            <button type="button" className={z.detail ? 'tw-btn tw-btn-detail-on' : 'tw-btn tw-btn-transparent'} title="Detailkalkulation (F6)" onClick={() => void oeffneDetail(z.key)}>
-                              Detail<span className="tw-visually-hidden">{` Arbeitsgang ${z.nummer}`}</span>
-                            </button>
-                          </td>}
+                          {mitDetail ? <td>
+                            {nurLesen ? (z.detail ? (
+                              // Kein <button>: das gesperrte Formular (fieldset disabled) würde ihn mitsperren.
+                              <a role="button" tabIndex={0} className="tw-btn tw-btn-detail-on" title="Detailkalkulation anzeigen (F6)" onClick={() => void oeffneDetail(z.key)}
+                                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void oeffneDetail(z.key) } }}>
+                                Detail<span className="tw-visually-hidden">{` Arbeitsgang ${z.nummer}`}</span>
+                              </a>
+                            ) : null) : (
+                              <button type="button" className={z.detail ? 'tw-btn tw-btn-detail-on' : 'tw-btn tw-btn-transparent'} title="Detailkalkulation (F6)" onClick={() => void oeffneDetail(z.key)}>
+                                Detail<span className="tw-visually-hidden">{` Arbeitsgang ${z.nummer}`}</span>
+                              </button>
+                            )}
+                          </td> : null}
                           {entfernen}
                         </tr>
                         {details ? (
                           <tr className="tw-row-sub">
                             <td />
-                            <td colSpan={spalten - 1 + (nurLesen ? 0 : 2)}>
+                            <td colSpan={spalten - 1 + zusatzspalten}>
                               <div className="tw-subfields">
                                 <label className="tw-subfield" title="Bedienanteil: 1 = eine Person je Maschine, 0,5 = eine Person für zwei">
                                   Bedienanteil
@@ -720,7 +742,8 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                         {aktuell?.fertigungskosten !== undefined ? formatCurrency(aktuell.fertigungskosten) : '–'}
                         {fremdSumme ? ` · ${formatCurrency(fremdSumme)}` : ''}
                       </td>
-                      {nurLesen ? null : <><td /><td /></>}
+                      {mitDetail ? <td /> : null}
+                      {nurLesen ? null : <td />}
                     </tr>
                   </tfoot>
                 ) : null}
@@ -829,7 +852,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
             </Card>
 
             <Card title="Schema und Sätze" id="card-saetze">
-              {neueresSchema && form.schema && !nurLesen ? (
+              {neueresSchema && form.schema && !nurLesen && (darfZuschlaege || !gespeichert) ? (
                 <MessageStrip
                   tone="information"
                   title={`Schema ${bezugText(form.schema)} ist abgelöst.`}
@@ -848,10 +871,10 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                     id="ka-schema"
                     label="Kalkulationsschema"
                     wide
-                    hint={schema ? `${schema.bezeichnung}${schema.status === 'Abgeloest' ? ' · abgelöst' : ''}` : null}
+                    hint={schema ? `${schema.bezeichnung}${schema.status === 'Abgeloest' ? ' · abgelöst' : ''}${darfZuschlaege ? '' : gespeichert ? ' · Schema und Zuschläge ändert der Kalkulator' : ' · Zuschläge ändert der Kalkulator'}` : null}
                     extra={darfSchemata ? <button type="button" className="tw-link" onClick={() => onOpen({ page: 'schemata' })}>Schemata anzeigen (KS03)</button> : null}
                   >
-                    <select id="ka-schema" className="tw-input tw-select" value={schema ? schemaWert(schema) : ''} onChange={(e) => { const s = schemata.find((x) => schemaWert(x) === e.target.value); if (s) waehleSchema(s) }} {...fieldAria('ka-schema', null, schema ? 'hint' : null)}>
+                    <select id="ka-schema" className="tw-input tw-select" disabled={!darfZuschlaege && gespeichert !== null} value={schema ? schemaWert(schema) : ''} onChange={(e) => { const s = schemata.find((x) => schemaWert(x) === e.target.value); if (s) waehleSchema(s) }} {...fieldAria('ka-schema', null, schema ? 'hint' : null)}>
                       {schemata.length === 0 ? <option value="">Vorgabeschema</option> : schemata.map((x) => (
                         <option key={schemaWert(x)} value={schemaWert(x)}>{`${x.kennung} ${x.schemaVersion}${x.vorgabe ? ' (Vorgabe)' : ''}${x.status === 'Abgeloest' ? ' (abgelöst)' : ''}`}</option>
                       ))}
@@ -874,9 +897,9 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                       number
                       hint={hint}
                       error={fehler}
-                      extra={eigen !== undefined ? <button type="button" className="tw-link" onClick={() => setForm((f) => ({ ...f, saetze: setzeSchemasatz(f.saetze, z, '') }))}>Schemasatz übernehmen</button> : null}
+                      extra={eigen !== undefined && darfZuschlaege ? <button type="button" className="tw-link" onClick={() => setForm((f) => ({ ...f, saetze: setzeSchemasatz(f.saetze, z, '') }))}>Schemasatz übernehmen</button> : null}
                     >
-                      <input id={id} className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" disabled={!z.uebersteuerbar} value={eigen ?? feldwert(vorgabe)} onChange={(e) => { const t = e.target.value; setForm((f) => ({ ...f, saetze: setzeSchemasatz(f.saetze, z, t) })) }} {...fieldAria(id, fehler, hint)} />
+                      <input id={id} className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" disabled={!z.uebersteuerbar || !darfZuschlaege} value={eigen ?? feldwert(vorgabe)} onChange={(e) => { const t = e.target.value; setForm((f) => ({ ...f, saetze: setzeSchemasatz(f.saetze, z, t) })) }} {...fieldAria(id, fehler, hint)} />
                     </Field>
                   )
                 }) : null}
@@ -966,6 +989,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
             arbeitsplatz={z.arbeitsplatz.trim() || null}
             detail={z.detail}
             stamm={detailStamm}
+            nurLesen={nurLesen}
             onAbbrechen={() => setDetailZeile(null)}
             onUebernehmen={(detail, ergebnis) => {
               aendereAg(z.key, (x) => uebernimmDetail(x, detail, ergebnis))

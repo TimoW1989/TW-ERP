@@ -22,6 +22,7 @@ import { ladeFeiertagsauswahl, speichereFeiertagsauswahl } from '../lib/feiertag
 import { gruppiereKalender } from '../lib/kalender'
 import { useDarf } from '../lib/berechtigungen'
 import type { Route } from '../lib/router'
+import { formularstand, useUngesichert } from '../lib/ungesichert'
 
 interface Meldung { tone: Tone; title: string; text: string }
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -42,6 +43,10 @@ export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void })
   const [bis, setBis] = useState('')
   const [bezeichnung, setBezeichnung] = useState('Betriebsurlaub')
   const [art, setArt] = useState<Kalenderart>('Betriebsurlaub')
+  /** Zuletzt eingetragener (anfangs leerer) Zeitraum: ohne Abweichung davon keine Rückfrage beim Verlassen. */
+  const zeitraum = formularstand([von, bis, bezeichnung, art])
+  const [zeitraumStand, setZeitraumStand] = useState(zeitraum)
+  useUngesichert(aendern && zeitraum !== zeitraumStand)
   const [feldfehler, setFeldfehler] = useState<Record<string, string>>({})
   const [arbeitet, setArbeitet] = useState(false)
   const [auswahl, setAuswahl] = useState<Feiertagsauswahl>(() => ladeFeiertagsauswahl(window.localStorage))
@@ -97,6 +102,7 @@ export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void })
 
   const eintragen = () => ausfuehren(async () => {
     const r = await createKalenderzeitraum({ von, bis: bis || von, bezeichnung, art })
+    setZeitraumStand(zeitraum)
     const erstes = r.angelegt[0]?.datum
     if (erstes && Number(erstes.slice(0, 4)) !== jahr) setJahr(Number(erstes.slice(0, 4)))
     return { tone: 'positive', title: `${bezeichnung} eingetragen.`, text: `${r.angelegt.length} Tage ohne Kapazität${r.vorhanden ? `, ${r.vorhanden} Tage hatten schon einen Eintrag` : ''}.` }

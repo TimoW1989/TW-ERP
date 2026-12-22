@@ -131,6 +131,7 @@ public static class KalkulationBerechtigungen
     public const string Aendern = "kalkulation.kalkulation.aendern";
     public const string Loeschen = "kalkulation.kalkulation.loeschen";
     public const string Details = "kalkulation.details.sehen";
+    public const string ZuschlaegeAendern = "kalkulation.zuschlaege.aendern";
     public const string SchnittwerteSehen = "kalkulation.schnittwerte.sehen";
     public const string SchnittwerteAendern = "kalkulation.schnittwerte.aendern";
     public const string VorlagenSehen = "kalkulation.vorlagen.sehen";
@@ -153,6 +154,8 @@ public static class KalkulationBerechtigungen
         "zuschlagEuro", "ruestkosten", "laufkosten", "verbrauchskosten", "fremdkosten", "kostenJeLos", "kostenweg",
         "stammMaschinensatzEuro", "stammLohnsatzEuro", "stammEnergieBetriebEuro", "stammEnergieBereitschaftEuro",
         "saetze", "satzProzent",
+        // Freitext zum Material: der Rechenweg nennt Preise (z. B. „0,59 kg × 1,20 €/kg“).
+        "materialHinweis",
     ];
 
     public static IReadOnlyList<Berechtigung> Alle { get; } =
@@ -160,6 +163,7 @@ public static class KalkulationBerechtigungen
         new(Sehen, "Kalkulationen anzeigen und rechnen", Kalkulationen),
         new(Anlegen, "Kalkulationen anlegen", Kalkulationen, Voraussetzt: [Sehen, Details]),
         new(Aendern, "Kalkulationen ändern (auch Detailkalkulation)", Kalkulationen, Voraussetzt: [Sehen, Details]),
+        new(ZuschlaegeAendern, "Zuschläge und Gewinn ändern", Kalkulationen, Voraussetzt: [Sehen, Details]),
         new(Loeschen, "Kalkulationen löschen", Kalkulationen, Voraussetzt: [Sehen, Details]),
         new(Details, "Sätze, Zuschläge, Gewinn und Kosten sehen", Kalkulationen, IstFeld: true, Felder: DetailFelder),
         new(SchnittwerteSehen, "Schnittwerte anzeigen", "Schnittwerte"),
@@ -172,8 +176,9 @@ public static class KalkulationBerechtigungen
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
     {
-        [Systemrollen.Kalkulator] = [Sehen, Anlegen, Aendern, Loeschen, Details, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen, VorlagenAendern, SchemaSehen, SchemaAendern],
-        [Systemrollen.Arbeitsvorbereitung] = [Sehen, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen],
+        [Systemrollen.Kalkulator] = [Sehen, Anlegen, Aendern, Loeschen, Details, ZuschlaegeAendern, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen, VorlagenAendern, SchemaSehen, SchemaAendern],
+        // Zeiten, Arbeitsgänge und Detail pflegen mit Sicht auf Kosten und Preise; Zuschläge, Löschen und Schema beim Kalkulator.
+        [Systemrollen.Arbeitsvorbereitung] = [Sehen, Anlegen, Aendern, Details, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen],
         [Systemrollen.Vertrieb] = [Sehen],
         [Systemrollen.NurLesen] = [Sehen, SchnittwerteSehen, VorlagenSehen, SchemaSehen],
     };

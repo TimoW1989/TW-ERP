@@ -663,6 +663,11 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("menge");
 
+                    b.Property<string>("Ueberbuchungsgrund")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("ueberbuchungsgrund");
+
                     b.HasKey("Id")
                         .HasName("pk_chargenbezug");
 

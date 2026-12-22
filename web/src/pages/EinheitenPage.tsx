@@ -19,6 +19,7 @@ import {
   type Mengeneinheit,
 } from '../lib/material'
 import type { Route } from '../lib/router'
+import { useUngesichert } from '../lib/ungesichert'
 
 interface Meldung { tone: Tone; title: string; text: string }
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -75,6 +76,8 @@ export function EinheitenPage({ onOpen }: { onOpen: (r: Route) => void }) {
     setAuswahl({ id: e.id, bezeichnung: e.bezeichnung, gesperrt: e.gesperrt, version: e.version })
   }
   const gewaehlt = liste?.eigene.find((e) => e.id === auswahl?.id) ?? null
+  useUngesichert(kennung.trim() !== '' || bezeichnung.trim() !== ''
+    || (auswahl !== null && gewaehlt !== null && auswahl.version === gewaehlt.version && (auswahl.bezeichnung !== gewaehlt.bezeichnung || auswahl.gesperrt !== gewaehlt.gesperrt)))
 
   const sichern = () => {
     if (!auswahl || !gewaehlt) return

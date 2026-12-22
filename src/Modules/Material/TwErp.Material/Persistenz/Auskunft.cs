@@ -1,6 +1,7 @@
 using TwErp.Material.Domain;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Mengen;
+using TwErp.Kernel.Suche;
 using TwErp.Material.Contracts;
 
 namespace TwErp.Material.Persistenz;
@@ -28,9 +29,12 @@ internal sealed class ArtikelAuskunft(MaterialDbContext db) : IArtikelAuskunft
 
     public async Task<IReadOnlyList<ArtikelInfo>> SucheAsync(string text, int max, CancellationToken ct = default)
     {
-        var muster = WerkstoffEndpunkte.Suchmuster(text ?? "");
-        var artikel = await db.Artikel.AsNoTracking().Include(a => a.Einheiten).Include(a => a.Indizes)
-            .Where(a => EF.Functions.ILike(a.Nummer, muster, "\\") || EF.Functions.ILike(a.Bezeichnung, muster, "\\") || EF.Functions.ILike(a.Sorte ?? "", muster, "\\"))
+        IQueryable<ArtikelEintrag> abfrage = db.Artikel.AsNoTracking().Include(a => a.Einheiten).Include(a => a.Indizes);
+        foreach (var wort in Suchtext.Woerter(text))
+        {
+            abfrage = abfrage.Where(await ArtikelEndpunkte.PasstAsync(db, wort, ct));
+        }
+        var artikel = await abfrage
             .OrderBy(a => a.Gesperrt).ThenBy(a => a.Nummer).Take(Math.Clamp(max, 1, 500)).ToListAsync(ct);
         return await InfosAsync(artikel, ct);
     }

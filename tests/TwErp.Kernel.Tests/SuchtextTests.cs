@@ -1,0 +1,56 @@
+using System.Text.Json;
+using FsCheck;
+using FsCheck.Fluent;
+using FsCheck.Xunit;
+using TwErp.Kernel.Suche;
+
+namespace TwErp.Kernel.Tests;
+
+/// <summary>Gemeinsame Suchlogik; <c>tests/suchfaelle.json</c> prüfen auch der Browser (suche.test.ts) und die Datenbank.</summary>
+public class SuchtextTests
+{
+    public sealed record Fall(string Suche, string?[] Felder, bool Trifft);
+
+    public static TheoryData<string, string?[], bool> Faelle
+    {
+        get
+        {
+            var daten = new TheoryData<string, string?[], bool>();
+            foreach (var f in JsonSerializer.Deserialize<List<Fall>>(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "suchfaelle.json")), JsonSerializerOptions.Web)!)
+            {
+                daten.Add(f.Suche, f.Felder, f.Trifft);
+            }
+            return daten;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Faelle))]
+    public void Suchfaelle(string suche, string?[] felder, bool trifft) => Assert.Equal(trifft, Suchtext.Trifft(suche, felder));
+
+    [Fact]
+    public void Woerter_ohne_Durchmesserzeichen_Masse_bleiben_zusammen()
+    {
+        Assert.Equal(["rund", "40x60.3", "c45"], Suchtext.Woerter("Rund  Ø 40 x 60,3; C45, rund"));
+        Assert.Empty(Suchtext.Woerter(" Ø "));
+        Assert.Empty(Suchtext.Woerter(null));
+    }
+
+    [Theory]
+    [InlineData("c45", "C45", true)]
+    [InlineData("PE 1000", "PE1000", true)]
+    [InlineData("C45", "C45E", false)]
+    [InlineData("", "", false)]
+    [InlineData(" ", null, false)]
+    public void Gleich_in_Vergleichsform(string? a, string? b, bool gleich) => Assert.Equal(gleich, Suchtext.Gleich(a, b));
+
+    [Fact]
+    public void Muster_maskiert_LIKE_Sonderzeichen() => Assert.Equal("%50\\%\\_a\\\\b%", Suchtext.Muster("50%_a\\b"));
+
+    [Property]
+    public Property Jeder_Text_findet_sich_selbst_und_jedes_weitere_Wort_schraenkt_nur_ein() =>
+        Prop.ForAll(ArbMap.Default.ArbFor<NonNull<string>>(), ArbMap.Default.ArbFor<NonNull<string>>(), (a, b) =>
+            Suchtext.Normalisieren(Suchtext.Normalisieren(a.Get)) == Suchtext.Normalisieren(a.Get)
+            && Suchtext.TrifftWoerter([Suchtext.Normalisieren(a.Get)], a.Get)
+            && (!Suchtext.Trifft($"{a.Get} {b.Get}", "Rundstahl Ø 40 C45") || Suchtext.Trifft(a.Get, "Rundstahl Ø 40 C45") || Suchtext.Woerter($"{a.Get} {b.Get}").Count < Suchtext.Woerter(a.Get).Count + Suchtext.Woerter(b.Get).Count));
+}

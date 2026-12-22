@@ -46,6 +46,12 @@ public static class Sitzungsarten
 /// <summary>Endpunkt verlangt diese Berechtigung (mehrere Einträge: alle nötig).</summary>
 public sealed record BerechtigungMetadata(string Schluessel);
 
+/// <summary>
+/// Endpunkt prüft diese Berechtigung selbst, abhängig vom Inhalt der Anfrage (z. B. nur, wenn Zuschläge geändert werden);
+/// fehlt sie dann, antwortet er mit <see cref="Endpunktschutz.KeineBerechtigung"/>. Ersetzt keine der drei Schutzarten.
+/// </summary>
+public sealed record InhaltsberechtigungMetadata(string Schluessel);
+
 /// <summary>Endpunkt ist ohne Anmeldung erreichbar.</summary>
 public sealed class AnonymMetadata
 {
@@ -97,6 +103,14 @@ public static class Endpunktschutz
             .WithMetadata(new BerechtigungMetadata(schluessel));
     }
 
+    /// <summary>Zusätzlich zur Schutzart: der Endpunkt prüft diese Berechtigung selbst, je nach Inhalt der Anfrage.</summary>
+    public static TBuilder PrueftSelbst<TBuilder>(this TBuilder builder, string schluessel)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(schluessel);
+        return builder.WithMetadata(new InhaltsberechtigungMetadata(schluessel));
+    }
+
     /// <summary>Ohne Anmeldung erreichbar.</summary>
     public static TBuilder Anonym<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>
@@ -127,13 +141,20 @@ public static class Endpunktschutz
     public static Task KeineBerechtigungAsync(HttpContext http, string? schluessel = null, string? detail = null)
     {
         ArgumentNullException.ThrowIfNull(http);
-        var katalog = http.RequestServices.GetService<Berechtigungskatalog>();
+        return KeineBerechtigung(http.RequestServices, schluessel, detail).ExecuteAsync(http);
+    }
+
+    /// <summary>403 als Ergebnis eines Endpunkts, der eine Berechtigung selbst prüft (<see cref="PrueftSelbst"/>).</summary>
+    public static IResult KeineBerechtigung(IServiceProvider dienste, string? schluessel, string? detail = null)
+    {
+        ArgumentNullException.ThrowIfNull(dienste);
+        var katalog = dienste.GetService<Berechtigungskatalog>();
         var bezeichnung = schluessel is null ? null : katalog?.Finde(schluessel)?.Bezeichnung ?? schluessel;
         return Results.Problem(
             title: "Keine Berechtigung",
             detail: detail ?? (bezeichnung is null ? "Für diese Aktion fehlt die Berechtigung." : $"Für „{bezeichnung}“ fehlt die Berechtigung ({schluessel})."),
             statusCode: StatusCodes.Status403Forbidden,
-            extensions: schluessel is null ? null : new Dictionary<string, object?> { ["berechtigung"] = schluessel }).ExecuteAsync(http);
+            extensions: schluessel is null ? null : new Dictionary<string, object?> { ["berechtigung"] = schluessel });
     }
 }
 

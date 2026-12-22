@@ -141,6 +141,7 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
             b.Property(x => x.Menge).HasPrecision(18, 6);
             b.Property(x => x.Einheit).HasMaxLength(Mengeneinheiten.KennungMaxLaenge).IsRequired();
             b.Property(x => x.MasseKg).HasPrecision(18, 6);
+            b.Property(x => x.Ueberbuchungsgrund).HasMaxLength(Chargenverwendung.GrundMaxLaenge);
             // Eltern mit Kindern lassen sich nicht löschen (409); das Kind nimmt seine Bezüge mit (Cascade oben).
             b.HasOne<ChargeEintrag>().WithMany().HasForeignKey(x => x.ElternId).OnDelete(DeleteBehavior.Restrict);
             b.ToTable(t => t.HasCheckConstraint("ck_chargenbezug_kein_selbstbezug", "eltern_id <> kind_id"));

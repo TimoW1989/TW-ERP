@@ -12,6 +12,7 @@ import {
   einheitenauswahl,
   leeresArtikelformular,
   masskurz,
+  werkstoffeZu,
   werkstoffformularAus,
   werkstoffformularZuEingabe,
   zahlText,
@@ -144,6 +145,17 @@ describe('Einheiten', () => {
     expect(listenbruecke({ lagereinheit: 'STK', einheiten: [kg] }, 'Stk')).toBe('1 Stk = 0,0324 kg')
     expect(listenbruecke({ lagereinheit: 'STK', einheiten: [] }, 'Stk')).toBe('–')
     expect(dimensionText('Laenge')).toBe('Länge')
+  })
+  it('Werkstoff über Nummer oder Kurznamen, mehrdeutig alle Treffer, gesperrte nur ohne freien', () => {
+    const w = (nummer: string, bezeichnung: string, kurzname: string | null, gesperrt = false) => ({ nummer, bezeichnung, kurzname, werkstoffnummer: nummer, gesperrt }) as Werkstoff
+    const liste = [w('1.0503', 'C45', 'Vergütungsstahl'), w('1.1191', 'C45E', 'C45'), w('PE1000', 'PE-UHMW', 'PE 1000'), w('ALT', 'Alt', 'PE 1000', true), w('1.0', 'Gesperrt', null, true)]
+    const nummern = (s: string) => werkstoffeZu(liste, s).map((x) => x.nummer)
+    expect(nummern(' 1.0503 ')).toEqual(['1.0503'])
+    expect(nummern('c45')).toEqual(['1.0503', '1.1191'])
+    expect(nummern('c45e')).toEqual(['1.1191'])
+    expect(nummern('pe 1000')).toEqual(['PE1000'])
+    expect(nummern('gesperrt')).toEqual(['1.0'])
+    expect([nummern(''), nummern('C4')]).toEqual([[], []])
   })
   it('Filter der Artikelliste in der Adresse', () => {
     expect(artikelUrl({})).toBe('/api/material/artikel')

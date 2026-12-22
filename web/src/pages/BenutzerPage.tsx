@@ -11,6 +11,8 @@ import {
 } from '../lib/benutzer'
 import { useDarf, useIch } from '../lib/berechtigungen'
 import { hrefFor, type Route } from '../lib/router'
+import { sucher } from '../lib/suche'
+import { useFormular, useUngesichert } from '../lib/ungesichert'
 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const zeit = (iso: string | null) => (iso ? new Date(iso).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–')
@@ -36,8 +38,8 @@ export function BenutzerlistePage({ onOpen }: { onOpen: (r: Route) => void }) {
   }, [])
 
   const sichtbar = useMemo(() => {
-    const s = suche.trim().toLowerCase()
-    return (liste ?? []).filter((b) => !s || b.anmeldename.toLowerCase().includes(s) || b.name.toLowerCase().includes(s))
+    const trifft = sucher(suche)
+    return (liste ?? []).filter((b) => trifft(b.anmeldename, b.name))
   }, [liste, suche])
 
   return (
@@ -130,13 +132,15 @@ export function BenutzerPage({ id, onOpen }: { id: string; onOpen: (r: Route) =>
   const ich = useIch()
   const darf = useDarf()
   const [benutzer, setBenutzer] = useState<Benutzer | null>(null)
-  const [form, setForm] = useState<Formular>(LEER)
+  const { form, setForm, laden, vorbelegen, geaendert } = useFormular<Formular>(() => LEER)
   const [mandanten, setMandanten] = useState<MandantInfo[]>([])
   const [rollen, setRollen] = useState<Rolle[]>([])
   const [felder, setFelder] = useState<Record<string, string>>({})
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null)
   const [passwort, setPasswort] = useState('')
-  const schreiben = darf(neu ? 'system.benutzer.anlegen' : 'system.benutzer.aendern')
+  // Erst nach dem Laden änderbar: sonst überschriebe die Antwort des Servers frühe Eingaben.
+  const schreiben = darf(neu ? 'system.benutzer.anlegen' : 'system.benutzer.aendern') && (neu || benutzer !== null)
+  const freigeben = useUngesichert(geaendert || passwort !== '')
 
   useEffect(() => {
     const ctrl = new AbortController()
@@ -145,12 +149,12 @@ export function BenutzerPage({ id, onOpen }: { id: string; onOpen: (r: Route) =>
       setMandanten(m)
       const einziger = m.length === 1 ? m[0]?.nummer : undefined
       // Nur einen Mandanten zum Verwalten: gleich zuordnen (Eingaben, die schon gemacht sind, bleiben).
-      if (neu && einziger) setForm((f) => (Object.keys(f.rollen).length ? f : { ...f, rollen: { [einziger]: [] }, standardMandant: f.standardMandant || einziger }))
+      if (neu && einziger) vorbelegen((f) => (Object.keys(f.rollen).length ? f : { ...f, rollen: { [einziger]: [] }, standardMandant: f.standardMandant || einziger }))
     }, fehler)
     getRollen(ctrl.signal).then(setRollen, fehler)
-    if (!neu) getBenutzer(id, ctrl.signal).then((b) => { setBenutzer(b); setForm(ausBenutzer(b)) }, fehler)
+    if (!neu) getBenutzer(id, ctrl.signal).then((b) => { setBenutzer(b); laden(ausBenutzer(b)) }, fehler)
     return () => ctrl.abort()
-  }, [id, neu])
+  }, [id, neu, laden, vorbelegen])
 
   const setze = <K extends keyof Formular>(k: K, v: Formular[K]) => { setForm({ ...form, [k]: v }); setFelder({ ...felder, [k]: '' }) }
   const zugeordnet = (nummer: string) => nummer in form.rollen
@@ -174,7 +178,7 @@ export function BenutzerPage({ id, onOpen }: { id: string; onOpen: (r: Route) =>
     try {
       const b = neu ? await createBenutzer(benutzerEingabe(form, 0, true)) : await updateBenutzer(id, benutzerEingabe(form, benutzer?.version ?? 0, false))
       setBenutzer(b)
-      setForm(ausBenutzer(b))
+      laden(ausBenutzer(b))
       setFelder({})
       setMeldung({ ok: true, text: neu ? `Benutzer ${b.anmeldename} angelegt. Beim ersten Anmelden muss er ein eigenes Passwort vergeben.` : 'Gesichert.' })
       if (neu) onOpen({ page: 'benutzer-detail', id: b.id })
@@ -187,6 +191,7 @@ export function BenutzerPage({ id, onOpen }: { id: string; onOpen: (r: Route) =>
     if (!benutzer || !window.confirm(`Benutzer ${benutzer.anmeldename} löschen?`)) return
     try {
       await deleteBenutzer(benutzer.id, benutzer.version)
+      freigeben()
       onOpen({ page: 'benutzer' })
     } catch (e) {
       fehlerAnzeigen(e)

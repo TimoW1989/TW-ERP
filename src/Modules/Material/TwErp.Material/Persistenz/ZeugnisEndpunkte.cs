@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Data.Suche;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Domain;
 
@@ -37,11 +38,7 @@ internal static class ZeugnisEndpunkte
         {
             abfrage = abfrage.Where(z => z.Chargen.Any(c => c.ChargeNummer == charge.Trim()));
         }
-        if (!string.IsNullOrWhiteSpace(suche))
-        {
-            var muster = WerkstoffEndpunkte.Suchmuster(suche);
-            abfrage = abfrage.Where(z => EF.Functions.ILike(z.Nummer, muster, "\\") || EF.Functions.ILike(z.Aussteller, muster, "\\"));
-        }
+        abfrage = abfrage.Suche(suche, z => z.Nummer, z => z.Aussteller);
         return Results.Ok((await abfrage.OrderByDescending(z => z.Datum).ThenBy(z => z.Nummer).ToListAsync(ct)).Select(Ausgabe));
     }
 

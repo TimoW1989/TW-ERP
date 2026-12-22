@@ -17,6 +17,7 @@ import {
 import { describeSchichtmodell, formatHours, WOCHENTAGE } from '../lib/datum'
 import { useDarf } from '../lib/berechtigungen'
 import type { Route } from '../lib/router'
+import { formularstand, useUngesichert } from '../lib/ungesichert'
 import { baueSchichten, pruefeSchichtzeilen, stundenJeWoche, zeilenAusSchichten, type Schichtvorlage, type Schichtzeile } from '../lib/schicht'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
@@ -41,6 +42,9 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
   const [zeilen, setZeilen] = useState<Schichtvorlage[]>(LEER)
   const [feldfehler, setFeldfehler] = useState<Record<string, string>>({})
   const [bearbeitung, setBearbeitung] = useState<Bearbeitung | null>(null)
+  /** Stand beim Öffnen der Bearbeitung. Ein neues Modell gilt mit Namen, eine neue Gruppe mit Nummer oder Bezeichnung als begonnen. */
+  const [geoeffnet, setGeoeffnet] = useState('')
+  useUngesichert((bearbeitung !== null && formularstand([bearbeitung.name, bearbeitung.zeilen]) !== geoeffnet) || [gNummer, gBezeichnung, mName].some((x) => x.trim() !== ''))
   const nameRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => { if (bearbeitung) nameRef.current?.focus() }, [bearbeitung?.id]) // eslint-disable-line react-hooks/exhaustive-deps -- nur beim Öffnen
@@ -93,7 +97,9 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
   const bearbeiten = (m: Schichtmodell) => {
     setFeldfehler({})
     setMeldung(null)
-    setBearbeitung({ id: m.id, version: m.version, name: m.name, zeilen: zeilenAusSchichten(m.schichten), anzahl: m.anzahlArbeitsplaetze })
+    const zeilen = zeilenAusSchichten(m.schichten)
+    setGeoeffnet(formularstand([m.name, zeilen]))
+    setBearbeitung({ id: m.id, version: m.version, name: m.name, zeilen, anzahl: m.anzahlArbeitsplaetze })
   }
 
   const aenderungSichern = () => {

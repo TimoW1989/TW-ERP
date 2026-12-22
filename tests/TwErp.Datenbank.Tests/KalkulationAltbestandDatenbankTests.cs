@@ -67,6 +67,40 @@ public sealed class KalkulationAltbestandDatenbankTests(DatenbankFixture db) : I
         return dokument.RootElement.Clone();
     }
 
+    /// <summary>Paket R1: der Freitext zum Material zählt zu den Kosten, auch in schon geschriebenen Protokollzeilen.</summary>
+    [DatenbankFact]
+    public async Task Alte_Protokollzeilen_zum_Materialhinweis_bekommen_das_Feldrecht()
+    {
+        var q = db.Praefix + "mh_";
+        await using (var host = db.NeuerHost(new() { ["Datenbank:SchemaPraefix"] = q }))
+        {
+            host.CreateClient().Dispose();
+        }
+        const string Alt = """[{"feld":"Losgroesse","alt":"1","neu":"2","berechtigung":null},{"feld":"Material.Hinweis","alt":null,"neu":"2 kg x 1,20 EUR/kg","berechtigung":null}]""";
+        var (dienste, kontext) = Dienste(q);
+        await using (dienste)
+        {
+            await using (var scope = dienste.CreateAsyncScope())
+            {
+                await ((DbContext)scope.ServiceProvider.GetRequiredService(kontext)).GetService<IMigrator>().MigrateAsync("20261221214253_Kalkulationsschema");
+            }
+            await Ausfuehren(q, $"""insert into "{q}kalkulation".aenderung (id, zeit, mandant_nummer, benutzer_name, objektart, objektschluessel, aktion, aenderungen) values (gen_random_uuid(), now(), '900', 'alt', 'Kalkulation', '1', 'Geändert', '{Alt}')""");
+            Assert.True((await dienste.MigrierenAsync(markeSetzen: false)).Angewendet >= 1);
+        }
+
+        await using var neustart = db.NeuerHost(new() { ["Datenbank:SchemaPraefix"] = q });
+        async Task<JsonElement> Zeile(string rolle)
+        {
+            using var client = neustart.Als(rolle, "900");
+            var id = (await Json(await client.GetAsync(U("/api/kalkulation?nummer=1")))).EnumerateArray().Single().GetProperty("id").GetGuid();
+            return (await Json(await client.GetAsync(U($"/api/kalkulation/{id}/aenderungen")))).EnumerateArray().Single(z => z.GetProperty("benutzer").GetString() == "alt");
+        }
+        var vertrieb = await Zeile(Systemrollen.Vertrieb);
+        Assert.Equal(["Losgroesse"], vertrieb.GetProperty("felder").EnumerateArray().Select(f => f.GetProperty("feld").GetString()));
+        Assert.Equal(1, vertrieb.GetProperty("verborgen").GetInt32());
+        Assert.Equal(["Losgroesse", "Material.Hinweis"], (await Zeile(Systemrollen.Arbeitsvorbereitung)).GetProperty("felder").EnumerateArray().Select(f => f.GetProperty("feld").GetString()));
+    }
+
     [DatenbankFact]
     public async Task Altbestand_behaelt_den_Preis_als_Schnappschuss_Regelwerk_1_bis_zum_neuen_Sichern()
     {

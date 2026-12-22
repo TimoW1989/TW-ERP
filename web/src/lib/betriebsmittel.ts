@@ -5,6 +5,7 @@
 import { anfrage, type Aenderung } from './api'
 import { parseNumber } from './format'
 import { zahlText } from './material'
+import { sucher } from './suche'
 
 const R = '/api/ressourcen'
 const B = `${R}/betriebsmittel`
@@ -228,15 +229,14 @@ export function betriebsmittelformularZuEingabe(f: BetriebsmittelFormular, versi
   }
 }
 
-/** Suche über Nummer, Bezeichnung, Kunde, Kennzeichnung, Arbeitsplatz und Standort; Filter Art und Eigentum. */
+/** Suche (lib/suche) über Nummer, Bezeichnung, Kunde, Kennzeichnung, Arbeitsplatz und Standort; Filter Art und Eigentum. */
 export function filterBetriebsmittel(liste: readonly Betriebsmittel[], suche: string, art: string, eigentum: string): Betriebsmittel[] {
-  const s = suche.trim().toLocaleLowerCase('de-DE')
+  const trifft = sucher(suche)
   return liste.filter(
     (b) =>
       (!art || b.art === art) &&
       (!eigentum || b.eigentum === eigentum) &&
-      (!s || [b.nummer, b.bezeichnung, b.kunde, b.kundenkennzeichnung, b.arbeitsplatz, b.arbeitsplatzBezeichnung, b.standort]
-        .some((x) => x?.toLocaleLowerCase('de-DE').includes(s))),
+      trifft(b.nummer, b.bezeichnung, b.kunde, b.kundenkennzeichnung, b.arbeitsplatz, b.arbeitsplatzBezeichnung, b.standort),
   )
 }
 

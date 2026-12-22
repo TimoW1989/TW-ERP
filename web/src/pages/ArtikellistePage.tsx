@@ -4,16 +4,17 @@ import { StatusBadge } from '../components/StatusBadge'
 import { useDarf } from '../lib/berechtigungen'
 import { indexText, listenbruecke, getArtikelliste, getArtikelStamm, getWerkstoffe, type Artikel, type ArtikelStamm, type Werkstoff } from '../lib/material'
 import { hrefFor, type Route } from '../lib/router'
+import { sucher } from '../lib/suche'
 
-/** Suche über Nummer, Bezeichnung, Werkstoff, Farbe und Sorte; Filter Form und Werkstoff; gesperrte optional. */
+/** Suche (lib/suche) über Nummer, Bezeichnung, Werkstoff mit Kurznamen, Farbe und Sorte; Filter Form und Werkstoff; gesperrte optional. */
 export function filterArtikel(liste: readonly Artikel[], suche: string, form: string, werkstoff: string, gesperrteAnzeigen = true): Artikel[] {
-  const s = suche.trim().toLocaleLowerCase('de-DE')
+  const trifft = sucher(suche)
   return liste.filter(
     (a) =>
       (gesperrteAnzeigen || !a.gesperrt) &&
       (!form || a.form === form) &&
       (!werkstoff || a.werkstoff === werkstoff) &&
-      (!s || [a.nummer, a.bezeichnung, a.werkstoff, a.werkstoffBezeichnung, a.farbe, a.sorte, a.zeichnungsnummer].some((x) => x?.toLocaleLowerCase('de-DE').includes(s))),
+      trifft(a.nummer, a.bezeichnung, a.werkstoff, a.werkstoffBezeichnung, a.werkstoffKurzname, a.farbe, a.sorte, a.zeichnungsnummer),
   )
 }
 

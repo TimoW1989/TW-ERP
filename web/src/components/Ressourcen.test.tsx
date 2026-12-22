@@ -60,6 +60,7 @@ describe('filterArbeitsplaetze', () => {
   const liste = [ap('3101', 'Laser TruLaser 3030', 'ble'), ap('3201', 'Kantpresse', 'ble'), ap('2101', 'Drehen CNC', 'zer'), ap('3102', 'Laser alt', 'ble', true)]
   it('sucht in Nummer und Bezeichnung, ohne Groß-/Kleinschreibung', () => {
     expect(filterArbeitsplaetze(liste, 'laser', '', false).map((a) => a.nummer)).toEqual(['3101'])
+    expect(filterArbeitsplaetze(liste, '3101 LASER', '', false).map((a) => a.nummer)).toEqual(['3101'])
     expect(filterArbeitsplaetze(liste, ' 32 ', '').map((a) => a.nummer)).toEqual(['3201'])
   })
   it('filtert nach Gruppe und kombiniert mit der Suche', () => {

@@ -47,6 +47,7 @@ import {
   zeilenZuVorgaben,
   type SchemaZeileFormular,
 } from '../lib/schema'
+import { formularstand, useUngesichert } from '../lib/ungesichert'
 import { Schemastatusbadge } from './SchemataPage'
 
 interface Meldung { tone: Tone; title: string; text: string }
@@ -73,7 +74,11 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
   const [arbeitet, setArbeitet] = useState(false)
   const [loeschenFragen, setLoeschenFragen] = useState(false)
 
+  /** Geladener Stand für die Rückfrage bei ungesicherten Änderungen. */
+  const [stand, setStand] = useState<string | null>(null)
+
   const uebernehmen = useCallback((s: SchemaDetail) => {
+    setStand(formularstand([s.kennung, s.bezeichnung, s.zeilen.map(zeileAusVorgabe)]))
     setSchema(s)
     setKennung(s.kennung)
     setBezeichnung(s.bezeichnung)
@@ -90,15 +95,19 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
     } else if (vorlage) {
       getSchema(vorlage, ctrl.signal).then((s) => {
         setLaedt(false)
+        const kopie = s.zeilen.map(zeileAusVorgabe)
         setKennung('')
         setBezeichnung(`${s.bezeichnung} (Kopie)`)
-        setZeilen(s.zeilen.map(zeileAusVorgabe))
+        setZeilen(kopie)
+        setStand(formularstand(['', `${s.bezeichnung} (Kopie)`, kopie]))
       }, fehlt)
     } else {
       getSchemaAuswahl(ctrl.signal).then((liste) => {
         setLaedt(false)
         const v = liste.find((s) => s.vorgabe) ?? liste[0]
-        if (v) setZeilen(v.zeilen.map(zeileAusVorgabe))
+        const start = v ? v.zeilen.map(zeileAusVorgabe) : []
+        setZeilen(start)
+        setStand(formularstand(['', '', start]))
       }, fehlt)
     }
     return () => ctrl.abort()
@@ -106,6 +115,7 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
 
   const neu = id === null
   const bearbeitbar = darfAendern && !nurAnzeigen && (neu || schema?.status === 'Entwurf')
+  const freigeben = useUngesichert(bearbeitbar && !laedt && stand !== null && formularstand([kennung, bezeichnung, zeilen]) !== stand)
   const umgewandelt = useMemo(() => zeilenZuVorgaben(zeilen), [zeilen])
 
   // Probe: fachliche Prüfung und Rechnung mit dem Beispielteil, sobald sich etwas ändert.
@@ -165,6 +175,7 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
     setLoeschenFragen(false)
     try {
       await deleteSchema(schema.id, schema.version)
+      freigeben()
       onOpen({ page: 'schemata' })
     } catch (e) {
       setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e) })

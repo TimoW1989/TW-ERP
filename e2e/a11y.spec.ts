@@ -39,6 +39,8 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
   { name: 'Chargen (MSC3)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/charge-anzeigen'); await expect(p.getByRole('link', { name: '26-000006', exact: true })).toBeVisible() } },
   { name: 'Charge Zuschnitt (MSC2)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/chargen/26-000006'); await expect(p.getByLabel('Rechenweg Rezyklatanteil')).toContainText('= 20 %') } },
   { name: 'Charge anlegen (MSC1)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/charge-anlegen/26-000004'); await expect(p.getByLabel('Eltern-Charge 1', { exact: true })).toHaveValue('26-000004') } },
+  { name: 'Folgecharge mit Überverbrauch (MSC1)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/charge-anlegen/26-000013'); await expect(p.getByText('Aus Charge 26-000013.')).toBeVisible(); await p.getByLabel('Menge 1', { exact: true }).fill('40'); await expect(p.getByLabel('Grund für den Überverbrauch 1')).toBeVisible() } },
+  { name: 'Rückfrage bei ungesicherten Änderungen', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/artikel-anlegen'); await p.locator('#mm-nummer').fill('1'); await p.keyboard.press('F3'); await expect(p.getByRole('alertdialog', { name: 'Ungesicherte Änderungen' })).toBeVisible() } },
   { name: 'Verwendungsnachweis (MB56)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/verwendung/26-000003'); await expect(p.getByRole('table', { name: 'Vorwärts: wohin?' }).getByRole('link', { name: '26-000006' })).toBeVisible() } },
   { name: 'Betriebsmittel (CF03)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/betriebsmittel-anzeigen'); await expect(p.getByRole('link', { name: 'BM-00006', exact: true })).toBeVisible() } },
   { name: 'Kundenform (CF02)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/betriebsmittel/BM-00006'); await expect(p.locator('#cf-kunde')).toHaveValue('Demokunde 10001') } },
@@ -48,8 +50,19 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
   { name: 'Gruppen und Schichtmodelle', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/schichtmodelle'); await expect(p.getByRole('cell', { name: '2-Schicht Mo–Fr', exact: true })).toBeVisible() } },
 ]
 
+const NUR_LESEN: typeof VIEWS = [
+  { name: 'Kalkulation und Detail nur lesen', db: true, open: async (p, t) => { await openKalkulationBearbeiten(p, await demoWelle(p.request), t); const d = await openDetail(p, '0010'); await expect(d.getByRole('group', { name: 'te je Stück' })).toContainText('2,53') } },
+]
+
+pruefe(VIEWS)
+test.describe('nur lesen', () => {
+  test.use({ rolle: 'lesen' })
+  pruefe(NUR_LESEN)
+})
+
+function pruefe(views: typeof VIEWS) {
 for (const theme of ['light', 'dark'] as const) {
-  for (const view of VIEWS) {
+  for (const view of views) {
     test(`axe · ${view.name} · ${theme === 'light' ? 'Hell' : 'Dunkel'}`, async ({ page, request }, info) => {
       if (view.db) test.skip(!(await mitDatenbank(request)), OHNE_DB)
       await view.open(page, theme)
@@ -62,6 +75,7 @@ for (const theme of ['light', 'dark'] as const) {
       expect(blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([])
     })
   }
+}
 }
 
 test.describe('ohne Anmeldung', () => {

@@ -13,6 +13,7 @@ export function zeitpunkt(iso: string): string {
 const WOERTER: Readonly<Record<string, string>> = {
   Zuschlaege: 'Zuschläge', Saetze: 'Sätze', Ruestzeit: 'Rüstzeit', Stueckzeit: 'Stückzeit', Stueck: 'Stück', Losgroesse: 'Losgröße',
   Uebersteuert: 'übersteuert', Je: 'je', Prozent: '%', Euro: '€', Fuer: 'für', Gesperrt: 'gesperrt',
+  Ueberbuchungsgrund: 'Grund Überverbrauch',
 }
 
 /** „Zuschlaege.GewinnProzent“ → „Zuschläge · Gewinn %“, „Arbeitsgang 0010.RuestzeitMin“ → „Arbeitsgang 0010 · Rüstzeit Min“. */

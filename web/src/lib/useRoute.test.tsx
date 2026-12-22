@@ -1,9 +1,21 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { useState } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useUngesichert, verwirfUngesichertes } from './ungesichert'
 import { useRoute } from './useRoute'
 
-afterEach(() => { window.location.hash = '' })
+afterEach(() => { verwirfUngesichertes(); window.location.hash = '' })
+
+/** Router mit einer Seite, deren „ungesichert“ der Test steuert. */
+function seite() {
+  return renderHook(() => {
+    const [route, navigate, frage, vorVerlassen] = useRoute()
+    const [geaendert, setGeaendert] = useState(false)
+    useUngesichert(geaendert)
+    return { route, navigate, frage, vorVerlassen, setGeaendert }
+  })
+}
 
 describe('useRoute', () => {
   it('liest den Hash beim Start', () => {
@@ -25,5 +37,63 @@ describe('useRoute', () => {
       window.dispatchEvent(new HashChangeEvent('hashchange'))
     })
     expect(result.current[0].page).toBe('launchpad')
+  })
+})
+
+describe('Rückfrage bei ungesicherten Änderungen', () => {
+  it('navigate fragt nur mit Änderung; „bleiben“ behält die Seite, „verlassen“ wechselt', async () => {
+    window.location.hash = '#/artikel/1'
+    const { result } = seite()
+    act(() => result.current.setGeaendert(true))
+    act(() => result.current.navigate({ page: 'artikelliste' }))
+    expect(result.current.frage).not.toBeNull()
+    expect(window.location.hash).toBe('#/artikel/1')
+    act(() => result.current.frage?.bleiben())
+    expect([result.current.frage, result.current.route.page]).toEqual([null, 'artikel'])
+    act(() => result.current.navigate({ page: 'artikelliste' }))
+    act(() => result.current.frage?.verlassen())
+    expect([result.current.frage, result.current.route.page, window.location.hash]).toEqual([null, 'artikelliste', '#/artikel'])
+  })
+
+  it('Sichern und Weiterleiten im selben Schritt fragt nicht', () => {
+    window.location.hash = '#/artikel-anlegen'
+    const { result } = seite()
+    act(() => result.current.setGeaendert(true))
+    act(() => {
+      result.current.setGeaendert(false)
+      result.current.navigate({ page: 'artikel', nummer: '1' })
+    })
+    expect([result.current.frage, result.current.route.page]).toEqual([null, 'artikel'])
+  })
+
+  it('Link oder Zurück im Browser: Adresse bleibt, bis „verlassen“ bestätigt ist', async () => {
+    window.location.hash = '#/kalkulation'
+    const { result } = seite()
+    act(() => result.current.setGeaendert(true))
+    act(() => { window.location.hash = '#/kalkulationen' })
+    await vi.waitFor(() => expect(result.current.frage).not.toBeNull())
+    await vi.waitFor(() => expect(window.location.hash).toBe('#/kalkulation'))
+    expect(result.current.route.page).toBe('kalkulation')
+    act(() => result.current.frage?.verlassen())
+    await vi.waitFor(() => expect(result.current.route.page).toBe('kalkulationen'))
+    expect(window.location.hash).toBe('#/kalkulationen')
+  })
+
+  it('andere Aktionen (Abmelden) fragen ebenso; Schließen des Tabs meldet der Browser', () => {
+    const { result } = seite()
+    const aktion = vi.fn()
+    act(() => result.current.vorVerlassen(aktion))
+    expect(aktion).toHaveBeenCalledTimes(1)
+    const ohne = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(ohne)
+    expect(ohne.defaultPrevented).toBe(false)
+    act(() => result.current.setGeaendert(true))
+    act(() => result.current.vorVerlassen(aktion))
+    expect(aktion).toHaveBeenCalledTimes(1)
+    const mit = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(mit)
+    expect(mit.defaultPrevented).toBe(true)
+    act(() => result.current.frage?.verlassen())
+    expect(aktion).toHaveBeenCalledTimes(2)
   })
 })

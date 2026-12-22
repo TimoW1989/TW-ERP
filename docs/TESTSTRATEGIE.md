@@ -189,6 +189,24 @@ Einmalig nach `npm ci`: `npx playwright install chromium`.
 | Mandantentrennung, Rechte (Nur lesen, Kalkulator), ohne Datenbank 503, Stammdaten ohne Datenbank | `ChargenDatenbankTests`, `MaterialHostTests`, `EndpunktschutzTests` (Rollentabelle) |
 | MSC1–MSC3, MB56 (T-Code mit Nummer), Rechte je Seite; Formularfunktionen | `router.test.ts`, `chargen.test.ts`, `e2e/chargen.spec.ts` (Admin, AV, Nur lesen), axe hell/dunkel in `e2e/a11y.spec.ts` |
 
+## Akzeptanzkriterien Paket R1 (Funde der AV-Testrunde) und ihre Tests
+
+| Kriterium | Test |
+| --- | --- |
+| Ohne Begründung bleibt die Summe der Verwendungen ≤ Entstehung; genau der Rest geht, 1 g Rundung wird gekürzt; Altbestand änderbar, wächst nicht | `ChargenverwendungTests` (Referenz, FsCheck) |
+| Rest in Liste und Charge; Überverbrauch nur mit Grund (400 am Feld), Grund am Bezug und im Protokoll auch beim Anlegen; Einsatz und Teilung zählen zusammen; Hinweis bei schwererer Folgecharge; Vorschau sichert nichts | `ChargenverwendungDatenbankTests`, `chargen.test.ts`, `e2e/chargen.spec.ts` „Rest und Überverbrauch“ |
+| 12 gleichzeitige Verwendungen und gleichzeitiges Ändern überbuchen nicht | `ChargenverwendungDatenbankTests` „Parallele_Verwendungen…“ |
+| Überbuchter Altbestand lesbar und änderbar; verwendete Charge mit umgerechneter Masse in Texten änderbar | `ChargenverwendungDatenbankTests` |
+| Eine Suchlogik: dieselben Fälle (`tests/suchfaelle.json`) im Server, in SQL und im Browser; nur Parameter, LIKE-Zeichen maskiert; Mandant und Rechte unverändert | `SuchtextTests` (FsCheck), `SucheDatenbankTests`, `suche.test.ts` (fast-check) |
+| MM03, CR01, CF03, MSC3 (auch Werkstoffnummer), KA03 finden „rundstahl 40“, „Ø40“, „rund c45“, „cnc drehen“ | `e2e/suche.spec.ts`, `SucheDatenbankTests` |
+| Werkstoff am Artikel über Kurznamen, mehrdeutig mit Treffern, unbekannt mit Vorschlag | `SucheDatenbankTests`, `material.test.ts`, `e2e/suche.spec.ts` |
+| Rückfrage bei ungesicherten Änderungen je Pflegeseite (T-Code), dazu F3, „Zur Liste“, Link, Zurück/Vorwärts, Tab schließen, Abmelden, Detaildialog; ohne Änderung, nach Sichern und Löschen keine | `e2e/ungesichert.spec.ts` (18 Seiten), `useRoute.test.tsx`, `ungesichert.test.tsx` |
+| AV: anlegen, ändern, Detail übernehmen, Kosten sehen; Zuschläge, Gewinn, Schemawechsel → 403 mit Klartext, nichts gesichert; kein Löschen, kein Schema | `ZuschlagsrechtTests`, `ZuschlagsrechtDatenbankTests`, `SicherheitHostTests` (Stichproben), `BerechtigungskatalogTests` (Tabelle 2.3), `e2e/berechtigungen.spec.ts` |
+| Nur lesen/Vertrieb: Detailkalkulation lesend; Material-Rechenweg nur mit `details.sehen`, auch im alten Protokoll | `ZuschlagsrechtDatenbankTests`, `SicherheitHostTests`, `KalkulationAltbestandDatenbankTests` „Alte_Protokollzeilen…“, `e2e/berechtigungen.spec.ts` |
+| Update: Standardrolle bekommt neue Rechte, eigene Rolle bleibt | `BenutzerDatenbankTests` „Rollenabgleich_gibt_der_Standardrolle…“ |
+| Gleichzeitige Anmeldungen nach einem Fehlversuch gelingen alle, gleichzeitige Fehlversuche zählen alle | `BenutzerDatenbankTests` „Gleichzeitige_…“, `e2e/anmeldung.spec.ts` (20-fach ohne Retry) |
+| Barrierefreiheit Hell/Dunkel: Rückfrage, Folgecharge mit Überverbrauch, Detail nur lesen | `e2e/a11y.spec.ts` |
+
 ## Akzeptanzkriterien Umgebungswahl bei der Anmeldung (Backlog 2f) und ihre Tests
 
 | Kriterium | Test |

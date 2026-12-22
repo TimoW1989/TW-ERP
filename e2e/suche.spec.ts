@@ -1,0 +1,53 @@
+import type { Page } from '@playwright/test'
+import { expect, mitDatenbank, OHNE_DB, test } from './fixtures'
+
+// Gemeinsame Suchlogik der Listen (lib/suche): Wörter einzeln, Ø, ×/x, Komma/Punkt und Leerzeichen egal.
+const LISTEN: { name: string; hash: string; faelle: [string, string][]; nichts: string }[] = [
+  { name: 'MM03', hash: '/#/artikel', faelle: [['rundstahl 40', '100001'], ['Ø40', '100001'], ['rund c45', '100001'], ['60.3x5', '100003'], ['1.0503 rund', '100001']], nichts: 'rundstahl 41' },
+  { name: 'CR01', hash: '/#/arbeitsplaetze', faelle: [['cnc drehen', '2101'], ['laser3030', '3101']], nichts: 'cnc bohren' },
+  { name: 'CF03', hash: '/#/betriebsmittel-anzeigen', faelle: [['10001 DEMOKUNDE', 'BM-00006']], nichts: 'demokunde 99' },
+  { name: 'MSC3', hash: '/#/charge-anzeigen', faelle: [['1.0503', '26-000013'], ['rund c45', '26-000013'], ['Ø40 s-26', '26-000013']], nichts: '1.0503 platte' },
+]
+
+async function suche(page: Page, text: string) {
+  await page.getByRole('searchbox', { name: 'Suche' }).fill(text)
+}
+
+for (const l of LISTEN) {
+  test(`${l.name}: Wörter einzeln`, async ({ page, request }) => {
+    test.skip(!(await mitDatenbank(request)), OHNE_DB)
+    await page.goto(l.hash)
+    for (const [text, nummer] of l.faelle) {
+      await suche(page, text)
+      await expect(page.getByRole('link', { name: nummer, exact: true })).toBeVisible()
+    }
+    await suche(page, l.nichts)
+    await expect(page.locator('tbody a')).toHaveCount(0)
+  })
+}
+
+test('KA03: Wörter einzeln und Nummer', async ({ page, request }) => {
+  test.skip(!(await mitDatenbank(request)), OHNE_DB)
+  await page.goto('/#/kalkulationen')
+  const liste = page.getByRole('table', { name: 'Kalkulationsliste' })
+  await expect(liste.getByRole('row', { name: /Welle Ø40/ }).first()).toBeVisible()
+  await suche(page, '40 welle')
+  await expect(liste.getByRole('row', { name: /Welle Ø40/ }).first()).toBeVisible()
+  await expect(liste.getByRole('row', { name: /Konsole 3 mm/ })).toHaveCount(0)
+  await suche(page, 'mm 3 konsole')
+  await expect(liste.getByRole('row', { name: /Konsole 3 mm/ }).first()).toBeVisible()
+})
+
+test.describe('Werkstoff über Kurznamen', () => {
+  test.use({ rolle: 'av' })
+
+  test('MM01: „C45“ zeigt 1.0503, unbekannter Name mit Vorschlag', async ({ page, request }) => {
+    test.skip(!(await mitDatenbank(request)), OHNE_DB)
+    await page.goto('/#/artikel-anlegen')
+    const feld = page.getByRole('combobox', { name: 'Werkstoff' })
+    await feld.fill('c45')
+    await expect(page.locator('#mm-werkstoff-msg')).toContainText('1.0503 · C45')
+    await feld.fill('PE 1000')
+    await expect(page.locator('#mm-werkstoff-msg')).toContainText('PE1000')
+  })
+})

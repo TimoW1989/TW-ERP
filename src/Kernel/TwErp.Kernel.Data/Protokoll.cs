@@ -40,6 +40,10 @@ public sealed class NichtProtokolliertAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Property, Inherited = false)]
 public sealed class OhneWertAttribute : Attribute;
 
+/// <summary>Ein gesetzter Wert steht schon in der Zeile „Angelegt“ (Begründungen, die auch ohne spätere Änderung sichtbar sein müssen).</summary>
+[AttributeUsage(AttributeTargets.Property, Inherited = false)]
+public sealed class AuchBeimAnlegenAttribute : Attribute;
+
 /// <summary>Wert ist sensibel: alt/neu sieht nur, wer diese Feldberechtigung hat (an Eigenschaft oder Navigation).</summary>
 [AttributeUsage(AttributeTargets.Property, Inherited = false)]
 public sealed class FeldberechtigungAttribute(string schluessel) : Attribute
@@ -196,7 +200,8 @@ public static class Aenderungsprotokoll
 
             if (alt is null)
             {
-                zeilen.Add(db.NeueZeile(art.Objektart, objektschluessel, Aenderungsaktion.Angelegt, mandant, []));
+                zeilen.Add(db.NeueZeile(art.Objektart, objektschluessel, Aenderungsaktion.Angelegt, mandant,
+                    [.. neu!.Where(f => f.Value is { BeimAnlegen: true, Wert: not null }).Select(f => new AenderungFeld(f.Key, null, f.Value.Wert, f.Value.Berechtigung))]));
             }
             else if (neu is null)
             {
@@ -227,7 +232,7 @@ public static class Aenderungsprotokoll
         return zeilen;
     }
 
-    private sealed record Feldwert(string? Wert, bool OhneWert, string? Berechtigung);
+    private sealed record Feldwert(string? Wert, bool OhneWert, string? Berechtigung, bool BeimAnlegen = false);
 
     /// <summary>Flaches Bild des Kopfes samt abhängiger Zeilen: „Feld“, „Zuschlaege.GewinnProzent“, „Arbeitsgang 10.StundensatzEuro“.</summary>
     private static Dictionary<string, Feldwert> Bild(EntityEntry kopf, List<EntityEntry> alle, bool neu)
@@ -297,7 +302,8 @@ public static class Aenderungsprotokoll
                 // jsonb ordnet Schlüssel und Leerraum neu: nur inhaltliche Unterschiede zählen.
                 text = Kanonisch(text);
             }
-            bild[praefix + p.Name] = new Feldwert(text, ohneWert, info.GetCustomAttribute<FeldberechtigungAttribute>()?.Schluessel ?? berechtigung);
+            bild[praefix + p.Name] = new Feldwert(text, ohneWert, info.GetCustomAttribute<FeldberechtigungAttribute>()?.Schluessel ?? berechtigung,
+                info.GetCustomAttribute<AuchBeimAnlegenAttribute>() is not null);
         }
     }
 

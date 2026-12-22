@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useState } from 'react'
+import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { Aenderungen } from '../components/Aenderungen'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
@@ -24,14 +24,18 @@ import {
   MASSE_HERKUNFT,
   prozentText,
   pruefeRezyklat,
+  restText,
   REZYKLAT,
   updateCharge,
   updateZeugnis,
+  vorschauCharge,
   type Bezug,
   type BezugFormular,
   type Charge,
   type ChargeFeldfehler,
+  type ChargeEingabe,
   type ChargeFormular,
+  type ChargeVorschau,
   type Chargenstamm,
   type Chargenzeugnis,
   type Rezyklatbefund,
@@ -39,6 +43,7 @@ import {
 import { formatDate, isoDate } from '../lib/datum'
 import { einheitenauswahl, getArtikelliste, getArtikelStamm, mengeText, type Artikel, type ArtikelStamm } from '../lib/material'
 import { hrefFor, type Route } from '../lib/router'
+import { formularstand, useFormular, useUngesichert } from '../lib/ungesichert'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -55,7 +60,9 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
   const [artikelStamm, setArtikelStamm] = useState<ArtikelStamm | null>(null)
   const [artikelliste, setArtikelliste] = useState<Artikel[]>([])
   const [c, setC] = useState<Charge | null>(null)
-  const [form, setForm] = useState<ChargeFormular>(() => leeresChargenformular(heute))
+  const { form, setForm, laden, geaendert } = useFormular<ChargeFormular>(() => leeresChargenformular(heute))
+  const freigeben = useUngesichert(geaendert && !nurLesen)
+  const [vorschau, setVorschau] = useState<ChargeVorschau | null>(null)
   const [feldfehler, setFeldfehler] = useState<ChargeFeldfehler>({})
   const [meldung, setMeldung] = useState<Meldung | null>(null)
   const [befund, setBefund] = useState<Rezyklatbefund | null>(null)
@@ -70,7 +77,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
     setMeldung(null)
     if (nummer === null && eltern === undefined) {
       setC(null)
-      setForm(leeresChargenformular(heute))
+      laden(leeresChargenformular(heute))
       setLaedt(false)
     } else if (nummer !== c?.nummer) {
       setLaedt(true)
@@ -99,11 +106,13 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
         }
         if (nummer !== null) {
           setC(x)
-          setForm(chargenformularAus(x))
+          laden(chargenformularAus(x))
         } else {
           setC(null)
-          setForm(chargenformularAusEltern(x, isoDate(new Date())))
-          setMeldung({ tone: 'information', title: `Aus Charge ${x.nummer}.`, text: 'Artikel und Bezug sind übernommen; Stufe, Menge und Maße der neuen Charge eintragen.' })
+          laden(chargenformularAusEltern(x, isoDate(new Date())))
+          setMeldung(x.nichtVerwendetKg > 0
+            ? { tone: 'information', title: `Aus Charge ${x.nummer}.`, text: `Artikel und Bezug sind übernommen, vorgeschlagen ist der nicht verwendete Rest ${restText(x)}. Stufe, Menge und Maße der neuen Charge eintragen.` }
+            : { tone: 'warning', title: `Aus Charge ${x.nummer}: nichts mehr übrig.`, text: `Die Charge ist vollständig verwendet (${kgText(x.verwendetKg)} von ${kgText(x.masseKg)}). Eine weitere Verwendung braucht eine Begründung.` })
         }
         setFeldfehler({})
       },
@@ -114,7 +123,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
       },
     )
     return () => ctrl.abort()
-  }, [nummer, eltern, stand])
+  }, [nummer, eltern, stand, laden])
 
   const sichern = useCallback(async () => {
     if (sichert || nurLesen) return
@@ -128,7 +137,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
     try {
       const x = c ? await updateCharge(c.id, eingabe) : await createCharge(eingabe)
       setC(x)
-      setForm(chargenformularAus(x))
+      laden(chargenformularAus(x))
       setFeldfehler({})
       setBefund(null)
       setMeldung({ tone: 'positive', title: `Charge ${x.nummer} ${c ? 'gesichert' : 'angelegt'}.`, text: `${kgText(x.masseKg)} · Rezyklatanteil ${prozentText(x.rezyklatAnteilProzent)}.` })
@@ -145,10 +154,24 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
     } finally {
       setSichert(false)
     }
-  }, [c, form, nurLesen, onOpen, sichert])
+  }, [c, form, laden, nurLesen, onOpen, sichert])
+
+  // Vorschau: Masse, Reste der Eltern-Chargen und Hinweise rechnet der Server wie beim Sichern.
+  const entwurfJson = useMemo(() => JSON.stringify(chargenformularZuEingabe(form, 0).eingabe), [form])
+  const chargeId = c?.id ?? null
+  const mitVorschau = !nurLesen && !laedt && form.artikel.trim() !== '' && form.eltern.some((b) => b.charge.trim() !== '')
+  useEffect(() => {
+    if (!mitVorschau) return
+    const ctrl = new AbortController()
+    const t = window.setTimeout(() => {
+      vorschauCharge(JSON.parse(entwurfJson) as ChargeEingabe, chargeId, ctrl.signal).then(setVorschau, () => { if (!ctrl.signal.aborted) setVorschau(null) })
+    }, 250)
+    return () => { window.clearTimeout(t); ctrl.abort() }
+  }, [entwurfJson, chargeId, mitVorschau])
+  const hinweise = mitVorschau ? (vorschau?.hinweise ?? []) : (c?.hinweise ?? [])
 
   const verwerfen = () => {
-    setForm(c ? chargenformularAus(c) : leeresChargenformular(heute))
+    laden(c ? chargenformularAus(c) : leeresChargenformular(heute))
     setFeldfehler({})
   }
 
@@ -156,6 +179,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
     if (!c || !window.confirm(`Charge ${c.nummer} löschen?`)) return
     try {
       await deleteCharge(c.id, c.version)
+      freigeben()
       onOpen({ page: 'chargen' })
     } catch (e) {
       setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e) })
@@ -236,6 +260,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
         <div className="tw-objhead-figures" aria-busy={laedt}>
           <Figure label="Menge" value={c ? mengeText(c.menge) : '–'} unit={c?.einheitAnzeige} />
           <Figure label="Masse" value={c ? mengeText(c.masseKg, 3) : '–'} unit={c ? 'kg' : undefined} />
+          <Figure label="Nicht verwendet" value={c ? mengeText(c.nichtVerwendeteMenge, 3) : '–'} unit={c?.einheitAnzeige} />
           <Figure label="Rezyklatanteil" value={c ? mengeText(c.rezyklatAnteilProzent, 2) : '–'} unit={c ? '%' : undefined} emphasized />
         </div>
       </header>
@@ -252,13 +277,17 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
           {c && c.gesperrteVorfahren.length > 0 ? (
             <MessageStrip tone="warning" title="Gesperrte Vorfahren.">Aus gesperrter Charge {c.gesperrteVorfahren.join(', ')}; die Sperre vererbt sich nicht, bitte prüfen.</MessageStrip>
           ) : null}
+          {hinweise.map((h) => <MessageStrip key={h} tone="warning" title="Masse prüfen.">{h}</MessageStrip>)}
+          {c && c.nichtVerwendetKg < 0 ? (
+            <MessageStrip tone="warning" title="Charge überbucht.">{`Verwendet sind ${kgText(c.verwendetKg)} von ${kgText(c.masseKg)}, ${kgText(-c.nichtVerwendetKg)} mehr als entstanden. Bezüge der Folgechargen prüfen.`}</MessageStrip>
+          ) : null}
           {nurLesen && !neu ? <MessageStrip tone="information" title="Nur Anzeige.">{nurAnzeigen ? 'Anzeige-Transaktion MSC3.' : 'Für Änderungen fehlt die Berechtigung.'}</MessageStrip> : null}
           {c && c.kinder.length > 0 && !nurLesen ? (
             <MessageStrip tone="information" title="Charge ist verwendet.">Artikel, Menge, Maße und Eltern sind fest, solange Kind-Chargen bestehen; Status, Termine und Texte bleiben änderbar.</MessageStrip>
           ) : null}
 
           <form className="tw-form" aria-label="Charge" onSubmit={(e) => { e.preventDefault(); void sichern() }}>
-            <fieldset className="tw-fieldset-plain" disabled={nurLesen}>
+            <fieldset className="tw-fieldset-plain" disabled={nurLesen || laedt}>
               <Card title="Grunddaten" id="card-msc-grund">
                 <div className="tw-form-grid">
                   <Field {...f('nummer')} label="Chargennummer" hint={neu ? 'Leer = nächste freie Nummer (JJ-NNNNNN). Später nicht änderbar.' : 'Nicht änderbar.'}>
@@ -368,9 +397,13 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
                     <tbody>
                       {form.eltern.map((b, i) => {
                         const fehler = feldfehler[`eltern[${i}]`] ?? feldfehler[`eltern[${i}].charge`] ?? feldfehler[`eltern[${i}].menge`] ?? feldfehler[`eltern[${i}].masseKg`]
-                        const gespeichert = c?.eltern.find((e) => e.charge.nummer === b.charge.trim())
+                        const gespeichert = c?.eltern.find((e) => e.charge.nummer === b.charge.trim() && e.art === b.art)
+                        const rest = mitVorschau ? vorschau?.eltern.find((e) => e.charge === b.charge.trim() && e.art === b.art) : undefined
+                        const grundFehler = feldfehler[`eltern[${i}].ueberbuchungsgrund`]
+                        const mitGrund = rest?.ueberbucht || Boolean(grundFehler) || b.grund.trim() !== ''
                         return (
-                          <tr key={i}>
+                          <Fragment key={i}>
+                          <tr>
                             <td>
                               <input className="tw-input tw-input-cell tw-mono" aria-label={`Eltern-Charge ${i + 1}`} value={b.charge} maxLength={20} autoComplete="off" onChange={setzeBezug(i, 'charge')} aria-invalid={fehler ? true : undefined} />
                               {fehler ? <p className="tw-msg tw-msg-error">{fehler}</p> : null}
@@ -392,6 +425,28 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
                               <td><button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" aria-label={`Eltern-Charge ${i + 1} entfernen`} onClick={() => setForm((x) => ({ ...x, eltern: x.eltern.filter((_, j) => j !== i) }))}>Entfernen</button></td>
                             )}
                           </tr>
+                          {rest || mitGrund ? (
+                            <tr className="tw-row-sub">
+                              <td colSpan={nurLesen ? 5 : 6}>
+                                <div className="tw-subfields">
+                                  {rest ? (
+                                    <span className={rest.ueberbucht ? 'tw-subfield tw-msg-error' : 'tw-subfield'}>
+                                      {rest.nichtVerwendetKg > 0 ? `Noch nicht verwendet: ${restText(rest)}` : 'Vollständig verwendet'}
+                                      {rest.ueberbucht && rest.bezugKg !== null ? ` · ${kgText(rest.bezugKg)} sind mehr als übrig` : ''}
+                                    </span>
+                                  ) : null}
+                                  {mitGrund ? (
+                                    <label className="tw-subfield tw-subfield-wide">
+                                      Grund für den Überverbrauch
+                                      <input className="tw-input-cell" aria-label={`Grund für den Überverbrauch ${i + 1}`} value={b.grund} maxLength={200} autoComplete="off" placeholder="z. B. Messdifferenz" aria-invalid={grundFehler ? true : undefined} onChange={setzeBezug(i, 'grund')} />
+                                    </label>
+                                  ) : null}
+                                </div>
+                                {grundFehler ? <p className="tw-msg tw-msg-error" role="alert">{grundFehler}</p> : null}
+                              </td>
+                            </tr>
+                          ) : null}
+                          </Fragment>
                         )
                       })}
                       {form.eltern.length === 0 ? <tr><td colSpan={6} className="tw-muted">Keine Eltern-Charge. Pressung, Zuschnitt und Mahlgut entstehen aus Eltern-Chargen.</td></tr> : null}
@@ -403,7 +458,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
             </fieldset>
           </form>
 
-          {c && c.kinder.length > 0 ? <Bezugstabelle id="msc-kinder" titel="Kind-Chargen" bezuege={c.kinder} hinweis={`Verwendet: ${kgText(c.verwendetKg)} von ${kgText(c.masseKg)}.`} nurAnzeigen={nurLesen} /> : null}
+          {c && c.kinder.length > 0 ? <Bezugstabelle id="msc-kinder" titel="Kind-Chargen" bezuege={c.kinder} hinweis={`Verwendet: ${kgText(c.verwendetKg)} von ${kgText(c.masseKg)}. Nicht verwendet: ${restText(c)}, gerechnet als Entstehung minus Verwendung, kein Lagerbestand.`} nurAnzeigen={nurLesen} /> : null}
           {c ? <Aenderungen laden={ladeAenderungen} stand={`${c.id}-${c.version}`} /> : null}
         </div>
 
@@ -467,7 +522,7 @@ function Bezugstabelle({ id, titel, bezuege, hinweis, nurAnzeigen }: { id: strin
               <td>{b.charge.stufeText}</td>
               <td>{b.art}</td>
               <td className="tw-end">{mengeText(b.menge)} {b.einheitAnzeige}</td>
-              <td className="tw-end">{kgText(b.masseKg)}</td>
+              <td className="tw-end">{kgText(b.masseKg)}{b.ueberbuchungsgrund ? <p className="tw-caption">{`Überverbrauch: ${b.ueberbuchungsgrund}`}</p> : null}</td>
               <td className="tw-end">{prozentText(b.charge.rezyklatAnteilProzent)}</td>
             </tr>
           ))}
@@ -491,6 +546,7 @@ function Zeugnisse({ charge, eigene, geerbt, aendern, nurAnzeigen, onGeaendert }
   onGeaendert: (m: Meldung) => void
 }) {
   const [neu, setNeu] = useState<ZeugnisFormular | null>(null)
+  useUngesichert(neu !== null && formularstand(neu) !== formularstand(leeresZeugnis()))
   const [fehler, setFehler] = useState<Record<string, string>>({})
   const [arten, setArten] = useState<{ wert: string; text: string }[]>([])
   useEffect(() => {

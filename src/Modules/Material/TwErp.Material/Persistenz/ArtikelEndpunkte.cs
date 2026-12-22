@@ -1,10 +1,13 @@
+using System.Linq.Expressions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Data.Suche;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Kernel.Suche;
 using TwErp.Material.Domain;
 
 namespace TwErp.Material.Persistenz;
@@ -29,7 +32,8 @@ public sealed record ArtikelAusgabe(
     decimal? DichteGcm3, decimal DichteWirksam, string? Dichtequelle, string? Farbe, string? Sorte, string? Zeichnungsnummer, string? Zeichnungsindex, string Rezyklat, bool Chargenpflichtig,
     string Basiseinheit, string Lagereinheit, string? Einkaufseinheit, string? Verkaufseinheit, IReadOnlyList<EinheitAusgabe> Einheiten,
     bool Gesperrt, int Version, DateTimeOffset GeaendertAm,
-    bool Zeichnungsteil, int WeitereFreigegebene, IReadOnlyList<IndexAusgabe> Indizes);
+    bool Zeichnungsteil, int WeitereFreigegebene, IReadOnlyList<IndexAusgabe> Indizes,
+    string? WerkstoffKurzname = null, string? Werkstoffnummer = null);
 
 /// <summary>Ergebnis der Vorschau (MM01/MM02 live): Feldfehler und die Umrechnung, wie sie beim Sichern entstünde.</summary>
 public sealed record ArtikelVorschau(IReadOnlyDictionary<string, string> Fehler, string? Basiseinheit, IReadOnlyList<EinheitAusgabe> Einheiten, decimal DichteWirksam);
@@ -51,7 +55,7 @@ internal static class ArtikelEndpunkte
         api.MapArtikelindex();
     }
 
-    /// <summary>Suche in Nummer, Bezeichnung, Sorte, Farbe, Zeichnungsnummer und Werkstoffnummer; optional nach Werkstoff und Form.</summary>
+    /// <summary>Suche in Nummer, Bezeichnung, Sorte, Farbe, Zeichnungsnummer und Werkstoff (Wörter einzeln); optional nach Werkstoff und Form.</summary>
     private static async Task<IResult> Liste(string? suche, string? nummer, string? werkstoff, Halbzeugform? form, MaterialDbContext db, CancellationToken ct)
     {
         var werkstoffe = await db.Werkstoffe.AsNoTracking().ToDictionaryAsync(w => w.Id, ct);
@@ -70,16 +74,22 @@ internal static class ArtikelEndpunkte
             var ids = werkstoffe.Values.Where(w => w.Nummer == werkstoff.Trim()).Select(w => (Guid?)w.Id).ToList();
             abfrage = abfrage.Where(a => ids.Contains(a.WerkstoffId));
         }
-        if (!string.IsNullOrWhiteSpace(suche))
+        foreach (var wort in Suchtext.Woerter(suche))
         {
-            var muster = WerkstoffEndpunkte.Suchmuster(suche);
-            var treffer = werkstoffe.Values.Where(w => w.Nummer.Contains(suche.Trim(), StringComparison.OrdinalIgnoreCase)
-                || w.Bezeichnung.Contains(suche.Trim(), StringComparison.OrdinalIgnoreCase)).Select(w => (Guid?)w.Id).ToList();
-            abfrage = abfrage.Where(a => EF.Functions.ILike(a.Nummer, muster, "\\") || EF.Functions.ILike(a.Bezeichnung, muster, "\\")
-                || EF.Functions.ILike(a.Sorte ?? "", muster, "\\") || EF.Functions.ILike(a.Zeichnungsnummer ?? "", muster, "\\") || EF.Functions.ILike(a.Farbe ?? "", muster, "\\") || treffer.Contains(a.WerkstoffId));
+            abfrage = abfrage.Where(await PasstAsync(db, wort, ct));
         }
         var liste = await abfrage.OrderBy(a => a.Nummer).ToListAsync(ct);
         return Results.Ok(liste.Select(a => Ausgabe(a, werkstoffe)));
+    }
+
+    /// <summary>Bedingung „Artikel oder sein Werkstoff enthält das Wort“ (auch für die Chargensuche).</summary>
+    internal static async Task<Expression<Func<ArtikelEintrag, bool>>> PasstAsync(MaterialDbContext db, string wort, CancellationToken ct)
+    {
+        var werkstoffe = await db.Werkstoffe.AsNoTracking()
+            .Where(Suchfilter.Passt<WerkstoffEintrag>(wort, w => w.Nummer, w => w.Werkstoffnummer, w => w.Bezeichnung, w => w.Kurzname))
+            .Select(w => (Guid?)w.Id).ToListAsync(ct);
+        return Suchfilter.Passt<ArtikelEintrag>(wort, a => a.Nummer, a => a.Bezeichnung, a => a.Sorte, a => a.Farbe, a => a.Zeichnungsnummer)
+            .Oder(a => werkstoffe.Contains(a.WerkstoffId));
     }
 
     private static async Task<IResult> Lesen(Guid id, MaterialDbContext db, CancellationToken ct)
@@ -176,15 +186,10 @@ internal static class ArtikelEndpunkte
         string? werkstoffFehler = null;
         if (!string.IsNullOrWhiteSpace(e.Werkstoff))
         {
-            var nummer = e.Werkstoff.Trim();
-            werkstoff = await db.Werkstoffe.AsNoTracking().FirstOrDefaultAsync(w => w.Nummer == nummer, ct);
-            if (werkstoff is null)
+            (werkstoff, werkstoffFehler) = await WerkstoffEndpunkte.FindeAsync(db, e.Werkstoff, ct);
+            if (werkstoff is { Gesperrt: true } && vorhanden?.WerkstoffId != werkstoff.Id)
             {
-                werkstoffFehler = $"Den Werkstoff {nummer} gibt es für diesen Mandanten nicht.";
-            }
-            else if (werkstoff.Gesperrt && vorhanden?.WerkstoffId != werkstoff.Id)
-            {
-                werkstoffFehler = $"Der Werkstoff {nummer} ist gesperrt und für neue Artikel nicht wählbar.";
+                werkstoffFehler = $"Der Werkstoff {werkstoff.Nummer} ist gesperrt und für neue Artikel nicht wählbar.";
             }
         }
         var eigene = (await zaehleinheiten.AlleAsync(ct)).Select(z => z.Kennung).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -347,7 +352,8 @@ internal static class ArtikelEndpunkte
             a.DichteGcm3, dichte, a.DichteGcm3 is not null ? "Artikel" : w is not null ? "Werkstoff" : null, a.Farbe, a.Sorte, a.Zeichnungsnummer, a.Zeichnungsindex, a.Rezyklat, a.Chargenpflichtig,
             a.Basiseinheit, a.Lagereinheit, a.Einkaufseinheit, a.Verkaufseinheit, Einheitenausgabe(u, berechnet, bezug),
             a.Gesperrt, a.Version, a.GeaendertAm,
-            a.Zeichnungsteil, a.Indizes.Count(i => i.Status == Indexstatus.Freigegeben && !i.Aktuell), ArtikelindexEndpunkte.Ausgaben(a));
+            a.Zeichnungsteil, a.Indizes.Count(i => i.Status == Indexstatus.Freigegeben && !i.Aktuell), ArtikelindexEndpunkte.Ausgaben(a),
+            w?.Kurzname, w?.Werkstoffnummer);
     }
 
     /// <summary>Maße kurz für Listen: „Ø 40“, „20 × 3050 × 1250“, „Ø 60 × 5“.</summary>

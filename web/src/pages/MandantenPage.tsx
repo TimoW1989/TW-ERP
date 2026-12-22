@@ -5,6 +5,7 @@ import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { ApiError, getIch, type Ich, type MandantInfo } from '../lib/api'
 import { getMandantenverwaltung, mandantAendern, mandantAnlegen } from '../lib/benutzer'
+import { useUngesichert } from '../lib/ungesichert'
 
 /**
  * Mandantenverwaltung (SCC4), nur für Systemverwalter: Mandanten anlegen, umbenennen, sperren.
@@ -16,6 +17,8 @@ export function MandantenPage({ ich, onGeaendert }: { ich: Ich; onGeaendert: (ic
   const [felder, setFelder] = useState<Record<string, string>>({})
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null)
   const [bearbeitet, setBearbeitet] = useState<{ nummer: string; name: string } | null>(null)
+
+  useUngesichert(neu.nummer.trim() !== '' || neu.name.trim() !== '' || (bearbeitet !== null && bearbeitet.name !== liste?.find((m) => m.nummer === bearbeitet.nummer)?.name))
 
   const laden = useCallback((signal?: AbortSignal) => {
     getMandantenverwaltung(signal).then(setListe, (e: unknown) => {

@@ -16,6 +16,11 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- Gemeinsame Suchfälle für Server, Datenbank und Browser (web/src/lib/suche.test.ts). -->
+  <ItemGroup>
+    <None Include="..\suchfaelle.json" Link="suchfaelle.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\Kernel\TwErp.Kernel\TwErp.Kernel.csproj" />
   </ItemGroup>

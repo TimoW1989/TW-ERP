@@ -28,7 +28,9 @@ import {
   type DetailFormular,
   type ElementZeile,
 } from '../lib/detailFormular'
+import { useDarf } from '../lib/berechtigungen'
 import { formatNumber, parseNumber } from '../lib/format'
+import { formularstand, useUngesichert } from '../lib/ungesichert'
 import { Elementskizze } from './Elementskizze'
 import { Field, fieldAria } from './Field'
 import { Figure } from './Figure'
@@ -54,13 +56,15 @@ type Auswahl = { a: number; e: number | null }
 /**
  * Detailkalkulation eines Arbeitsgangs (KA02, F6): links Aufspannungen und Elemente, in der Mitte die Maske des gewählten
  * Elements mit Skizze, rechts te/tr und Rechenweg, live gerechnet. Übernehmen (Strg+Enter) setzt tr/te im Arbeitsgang.
+ * Mit `nurLesen` (Recht zum Ändern fehlt) zeigt er dasselbe ohne Eingaben und ohne Übernehmen.
  * Tastatur: Einfg neues Element, Strg+D kopieren, Strg+↑/↓ verschieben, Entf entfernen (in der Liste), Esc abbrechen.
  */
-export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, onAbbrechen }: {
+export function DetailDialog({ ag, arbeitsplatz, detail, stamm, nurLesen = false, onUebernehmen, onAbbrechen }: {
   ag: string
   arbeitsplatz: string | null
   detail: Detailauftrag | null
   stamm: DetailStamm
+  nurLesen?: boolean
   onUebernehmen: (detail: Detailauftrag, ergebnis: Detailergebnis) => void
   onAbbrechen: () => void
 }) {
@@ -68,6 +72,10 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
   const neuWahl = useRef<HTMLSelectElement>(null)
   const liste = useRef<HTMLOListElement>(null)
   const [form, setForm] = useState<DetailFormular>(() => detailFormularAus(detail, stamm.kopfvorgabe))
+  const [geoeffnet] = useState(() => formularstand(form))
+  useUngesichert(!nurLesen && formularstand(form) !== geoeffnet)
+  const darf = useDarf()
+  const bausteineSehen = !nurLesen && darf('kalkulation.vorlagen.sehen')
   const [auswahl, setAuswahl] = useState<Auswahl>(() => {
     const erste = form.aufspannungen[0]
     return { a: erste?.key ?? 0, e: erste?.elemente[0]?.key ?? null }
@@ -90,10 +98,11 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
   }, [])
 
   useEffect(() => {
+    if (!bausteineSehen) return
     const ctrl = new AbortController()
     getBausteine(ctrl.signal).then(setBausteine, () => setBausteine(null))
     return () => ctrl.abort()
-  }, [])
+  }, [bausteineSehen])
 
   useEffect(() => {
     if (!live.detail) return
@@ -113,7 +122,7 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
   const rechnet = live.detail !== null && stand?.fuer !== live.detail
   const rechenfehler = stand?.fehler ?? null
   const aktuell = live.detail && !rechenfehler ? (stand?.ergebnis ?? null) : null
-  const kannUebernehmen = !!aktuell?.rechenbar && !rechnet && !!live.detail
+  const kannUebernehmen = !nurLesen && !!aktuell?.rechenbar && !rechnet && !!live.detail
 
   const aendereAufspannung = (key: number, f: (a: AufspannungZeile) => AufspannungZeile) =>
     setForm((x) => ({ ...x, aufspannungen: x.aufspannungen.map((a) => (a.key === key ? f(a) : a)) }))
@@ -181,6 +190,7 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
   const kalibrier = aktuell?.vorgaben.find((v) => v.feld === 'kalibrierfaktor')
 
   const onTaste = (e: ReactKeyboardEvent) => {
+    if (nurLesen) return
     const strg = e.ctrlKey || e.metaKey
     if (strg && e.key === 'Enter') { e.preventDefault(); uebernehmen(); return }
     if (e.key === 'Insert') { e.preventDefault(); neuWahl.current?.focus(); return }
@@ -192,7 +202,7 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
     if (e.ctrlKey || e.metaKey) return
     if (e.key === 'ArrowDown') { e.preventDefault(); wechsleAuswahl(1) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); wechsleAuswahl(-1) }
-    else if (e.key === 'Delete') { e.preventDefault(); entferneAuswahl() }
+    else if (e.key === 'Delete' && !nurLesen) { e.preventDefault(); entferneAuswahl() }
   }
 
   const bausteinSichern = async () => {
@@ -253,6 +263,7 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
       </header>
 
       <div className="tw-detail-kopf">
+        <fieldset className="tw-fieldset-plain" disabled={nurLesen}>
         <Field id="dk-wg" label="Werkstoffgruppe" hint={stamm.werkstoffgruppen.find((g) => g.kennung === k.werkstoffgruppe)?.beispiele ?? 'Gruppe wählen (P und N sind aufgeteilt)'}>
           <select id="dk-wg" className="tw-input" value={k.werkstoffgruppe} onChange={setzeKopf('werkstoffgruppe')} {...fieldAria('dk-wg', null, 'hint')}>
             {stamm.werkstoffgruppen.some((g) => g.kennung === k.werkstoffgruppe) ? null : <option value={k.werkstoffgruppe}>{`${k.werkstoffgruppe} – nicht mehr vorhanden`}</option>}
@@ -274,6 +285,7 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
               hint={vs ? (leer || parseNumber(k[v.form]) === vs.wert ? `Vorgabe ${vs.quelle}` : `übersteuert · Vorgabe ${kurz(vs.wert)} ${v.unit} (${vs.quelle})`) : null} />
           )
         })}
+        </fieldset>
       </div>
 
       <div className="tw-detail-body">
@@ -293,8 +305,8 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
                     const fehler = r && !r.rechenbar
                     return (
                       <li key={e.key} className="tw-elist-row">
-                        <input type="checkbox" className="tw-elist-mark" aria-label={`Element ${positionVon(e.key)} für Baustein markieren`} checked={markiert.has(e.key)}
-                          onChange={(x) => setMarkiert((m) => { const n = new Set(m); if (x.target.checked) n.add(e.key); else n.delete(e.key); return n })} />
+                        {nurLesen ? null : <input type="checkbox" className="tw-elist-mark" aria-label={`Element ${positionVon(e.key)} für Baustein markieren`} checked={markiert.has(e.key)}
+                          onChange={(x) => setMarkiert((m) => { const n = new Set(m); if (x.target.checked) n.add(e.key); else n.delete(e.key); return n })} />}
                         <button type="button" className={`tw-elist-item${fehler ? ' tw-elist-error' : ''}`} aria-current={auswahl.e === e.key ? 'true' : undefined} onClick={() => setAuswahl({ a: a.key, e: e.key })}>
                           <span className="tw-elist-kuerzel tw-mono">{info?.kuerzel ?? '?'}</span>
                           <span className="tw-elist-name">{e.bezeichnung.trim() || info?.bezeichnung || e.typ}</span>
@@ -307,7 +319,7 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
               </li>
             ))}
           </ol>
-          <div className="tw-detail-actions">
+          {nurLesen ? null : <><div className="tw-detail-actions">
             <label className="tw-visually-hidden" htmlFor="dk-neu">Element hinzufügen</label>
             <select id="dk-neu" ref={neuWahl} className="tw-input" value="" onChange={(e) => { if (e.target.value) fuegeElementeEin([neuesElement(e.target.value)]) }}>
               <option value="">Element hinzufügen … (Einfg)</option>
@@ -339,18 +351,20 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
                   <option value="">Baustein einfügen …</option>
                   {bausteine.map((b) => <option key={b.id} value={b.id}>{`${b.name} (${b.elemente.length})`}</option>)}
                 </select>
-                <div className="tw-detail-baustein-neu">
+                {darf('kalkulation.vorlagen.aendern') ? <div className="tw-detail-baustein-neu">
                   <label className="tw-visually-hidden" htmlFor="dk-bname">Name des neuen Bausteins</label>
                   <input id="dk-bname" className="tw-input" placeholder="Name für markierte Elemente" maxLength={100} value={bausteinName} onChange={(e) => setBausteinName(e.target.value)} />
                   <button type="button" className="tw-btn" disabled={markiert.size === 0} onClick={() => void bausteinSichern()}>Als Baustein sichern</button>
-                </div>
+                </div> : null}
                 {bausteinMeldung ? <p className={`tw-caption${bausteinMeldung.ok ? '' : ' tw-msg-error'}`} role="status">{bausteinMeldung.text}</p> : null}
               </>
             )}
-          </div>
+          </div></>}
         </section>
 
-        <section className="tw-detail-mask" aria-labelledby="dk-maske">
+        {/* Nur lesen: keine Eingabe nimmt den Fokus, der Bereich muss trotzdem mit der Tastatur scrollen. */}
+        <section className="tw-detail-mask" aria-labelledby="dk-maske" tabIndex={nurLesen ? 0 : undefined}>
+          <fieldset className="tw-fieldset-plain" disabled={nurLesen}>
           {element ? (
             <ElementMaske
               key={element.key}
@@ -384,6 +398,7 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
               <p className="tw-caption tw-muted">Element hinzufügen mit Einfg oder über die Auswahl links; ein Baustein fügt mehrere Elemente ein.</p>
             </>
           ) : null}
+          </fieldset>
         </section>
 
         <section className="tw-detail-result" aria-labelledby="dk-ergebnis">
@@ -393,7 +408,7 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
           <Meldungen liste={kopfMeldungen} />
           {geaendert.length > 0 ? (
             <MessageStrip tone="warning" title="Schnittwerte haben sich geändert – neu rechnen?"
-              actions={<button type="button" className="tw-btn" onClick={neuRechnen}>Neu rechnen</button>}>
+              actions={nurLesen ? undefined : <button type="button" className="tw-btn" onClick={neuRechnen}>Neu rechnen</button>}>
               {`Gerechnet mit dem Stand vom Übernehmen. Heute in KA11: ${geaendert.map((g) => g.text).join('; ')}.`}
             </MessageStrip>
           ) : null}
@@ -439,13 +454,14 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, onUebernehmen, o
       </div>
 
       <footer className="tw-detail-foot">
-        <button type="button" className="tw-btn tw-btn-emphasized" disabled={!kannUebernehmen} onClick={uebernehmen}>
+        {nurLesen ? null : <button type="button" className="tw-btn tw-btn-emphasized" disabled={!kannUebernehmen} onClick={uebernehmen}>
           tr/te übernehmen <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span>
-        </button>
+        </button>}
         <button type="button" className="tw-btn tw-btn-transparent" onClick={onAbbrechen}>
-          Abbrechen <span className="tw-btn-key" aria-hidden="true">Esc</span>
+          {nurLesen ? 'Schließen' : 'Abbrechen'} <span className="tw-btn-key" aria-hidden="true">Esc</span>
         </button>
-        {aktuell && !aktuell.rechenbar ? <span className="tw-caption tw-msg-error">Übernehmen erst ohne Fehler (rot markierte Elemente und Aufspannungen).</span> : null}
+        {nurLesen ? <span className="tw-caption">Nur Anzeige: für Änderungen fehlt die Berechtigung.</span> : null}
+        {!nurLesen && aktuell && !aktuell.rechenbar ? <span className="tw-caption tw-msg-error">Übernehmen erst ohne Fehler (rot markierte Elemente und Aufspannungen).</span> : null}
       </footer>
     </dialog>
   )

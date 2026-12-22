@@ -4,6 +4,7 @@ import { StatusBadge } from '../components/StatusBadge'
 import { ApiError, getDetailStamm, getSchnittwerte, uebernehmeRichtwerte, updateSchnittwert, type SchnittwertZeile, type Werkstoffgruppe } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatNumber, parseNumber } from '../lib/format'
+import { formularstand, useUngesichert } from '../lib/ungesichert'
 
 type Spalte = 'vcMMin' | 'fMmU' | 'apMm' | 'fzMm' | 'zaehne' | 'aeProzent'
 const SPALTEN: readonly { feld: Spalte; titel: string; stellen: number }[] = [
@@ -49,6 +50,9 @@ export function SchnittwertePage() {
   const [schneidstoff, setSchneidstoff] = useState('HM')
   const [technologie, setTechnologie] = useState('')
   const [bearbeiten, setBearbeiten] = useState<{ id: string; werte: Record<Spalte, string>; hinweis: string } | null>(null)
+  /** Stand der Zeile beim Öffnen: nur Abweichungen davon sind ungesicherte Änderungen. */
+  const [geoeffnet, setGeoeffnet] = useState('')
+  useUngesichert(bearbeiten !== null && formularstand(bearbeiten) !== geoeffnet)
   const [neuLaden, setNeuLaden] = useState(0)
 
   useEffect(() => {
@@ -68,8 +72,11 @@ export function SchnittwertePage() {
   const sichtbar = useMemo(() => filterSchnittwerte(liste ?? [], gruppe, schneidstoff, technologie), [liste, gruppe, schneidstoff, technologie])
   const firma = (liste ?? []).filter((z) => z.herkunft !== 'Richtwert').length
 
-  const starte = (z: SchnittwertZeile) =>
-    setBearbeiten({ id: z.id, hinweis: z.herkunft === 'Richtwert' ? '' : (z.hinweis ?? ''), werte: Object.fromEntries(SPALTEN.map((s) => [s.feld, anzeige(z[s.feld], s.stellen === 0 ? 1 : s.stellen)])) as Record<Spalte, string> })
+  const starte = (z: SchnittwertZeile) => {
+    const zeile = { id: z.id, hinweis: z.herkunft === 'Richtwert' ? '' : (z.hinweis ?? ''), werte: Object.fromEntries(SPALTEN.map((s) => [s.feld, anzeige(z[s.feld], s.stellen === 0 ? 1 : s.stellen)])) as Record<Spalte, string> }
+    setGeoeffnet(formularstand(zeile))
+    setBearbeiten(zeile)
+  }
 
   const sichere = async (z: SchnittwertZeile) => {
     if (!bearbeiten) return

@@ -4,12 +4,14 @@ import { Field, fieldAria } from '../components/Field'
 import { MessageStrip } from '../components/MessageStrip'
 import { ApiError, type Ich } from '../lib/api'
 import { passwortAendern } from '../lib/benutzer'
+import { useUngesichert } from '../lib/ungesichert'
 
 /** Eigenes Profil (SU3): Passwort ändern; erzwungen, solange das Startpasswort gilt. */
 export function PasswortPage({ ich, onGeaendert }: { ich: Ich; onGeaendert: (ich: Ich) => void }) {
   const [werte, setWerte] = useState({ alt: '', neu: '', wiederholung: '' })
   const [felder, setFelder] = useState<Record<string, string>>({})
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null)
+  useUngesichert(Object.values(werte).some((x) => x !== ''))
   const erzwungen = ich.benutzer.passwortWechselNoetig
 
   const senden = async (e: FormEvent) => {

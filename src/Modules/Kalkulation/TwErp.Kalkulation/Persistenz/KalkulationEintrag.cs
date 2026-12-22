@@ -170,6 +170,8 @@ internal sealed class MaterialDaten
     [Feldberechtigung(KalkulationBerechtigungen.Details)]
     public decimal EinzelkostenJeStueck { get; set; }
 
+    /// <summary>Rechenweg als Freitext; nennt oft Preise und zählt deshalb zu den Kosten.</summary>
+    [Feldberechtigung(KalkulationBerechtigungen.Details)]
     public string? Hinweis { get; set; }
 }
 

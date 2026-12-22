@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { hrefFor, parseHash, startRoute, type Route } from './router'
+import { hatUngesichertes, verwirfUngesichertes } from './ungesichert'
 
 /** Startroute; ?t=KA03 wird zu #/kalkulationen umgeschrieben (Zurück-Taste und Lesezeichen bleiben sauber). */
 function anfang(): Route {
@@ -8,18 +9,83 @@ function anfang(): Route {
   return route
 }
 
-/** Aktuelle Route aus location.hash; navigate() setzt den Hash. */
-export function useRoute(): [Route, (r: Route) => void] {
+/** Rückfrage vor dem Verlassen einer Seite mit ungesicherten Änderungen; null = keine offen. */
+export interface Verlassenfrage { verlassen: () => void; bleiben: () => void }
+
+/** Laufende Nummer des Verlaufseintrags (history.state): daran erkennt hashchange „Zurück“ und „Vorwärts“. */
+const eintragsnummer = (): number | null => {
+  const s = window.history.state as { tw?: unknown } | null
+  return typeof s?.tw === 'number' ? s.tw : null
+}
+const nummeriere = (n: number) => window.history.replaceState({ tw: n }, '')
+
+/**
+ * Aktuelle Route aus location.hash; navigate() setzt den Hash. Vor jedem Seitenwechsel mit ungesicherten Änderungen
+ * (lib/ungesichert) steht die Rückfrage, auch bei Links und Zurück/Vorwärts im Browser; der dritte Wert zeigt sie an.
+ * `vorVerlassen(aktion)` stellt dieselbe Frage vor anderen Aktionen (Abmelden, Mandant wechseln).
+ */
+export function useRoute(): [Route, (r: Route) => void, Verlassenfrage | null, (aktion: () => void) => void] {
   const [route, setRoute] = useState<Route>(anfang)
+  /** Gewünschte Aktion; geprüft erst nach dem Rendern, wenn die Seite ihren Stand (z. B. „gerade gesichert“) gemeldet hat. */
+  const [wunsch, setWunsch] = useState<{ aktion: () => void } | null>(null)
+  const [frage, setFrage] = useState<{ aktion: () => void } | null>(null)
+  const position = useRef(0)
+  /** Eigenes Zurückspringen nach einem abgefangenen Wechsel: das nächste hashchange gehört dazu. */
+  const uebergehen = useRef(false)
+
+  const vorVerlassen = useCallback((aktion: () => void) => setWunsch({ aktion }), [])
+
   useEffect(() => {
-    const onHash = () => setRoute(parseHash(window.location.hash))
+    if (!wunsch) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- die Prüfung braucht den Stand nach dem Rendern der Seite
+    setWunsch(null)
+    if (hatUngesichertes()) setFrage(wunsch)
+    else wunsch.aktion()
+  }, [wunsch])
+
+  useEffect(() => {
+    const start = eintragsnummer()
+    if (start === null) nummeriere(position.current)
+    else position.current = start
+
+    const onHash = () => {
+      if (uebergehen.current) {
+        uebergehen.current = false
+        return
+      }
+      const nummer = eintragsnummer()
+      const schritt = nummer === null ? 1 : nummer - position.current
+      if (hatUngesichertes() && schritt !== 0) {
+        // Adresse zurückstellen und fragen; „Verlassen“ wiederholt den Schritt (Link neu setzen, sonst im Verlauf gehen).
+        const ziel = window.location.hash
+        uebergehen.current = true
+        window.history.go(-schritt)
+        setFrage({ aktion: () => { if (nummer === null) window.location.hash = ziel; else window.history.go(schritt) } })
+        return
+      }
+      position.current += schritt
+      if (nummer === null) nummeriere(position.current)
+      setRoute(parseHash(window.location.hash))
+    }
+    // Tab schließen, neu laden, fremde Adresse: Rückfrage des Browsers (Text legt der Browser fest).
+    const onUnload = (e: BeforeUnloadEvent) => { if (hatUngesichertes()) e.preventDefault() }
     window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
+    window.addEventListener('beforeunload', onUnload)
+    return () => {
+      window.removeEventListener('hashchange', onHash)
+      window.removeEventListener('beforeunload', onUnload)
+    }
   }, [])
-  const navigate = (r: Route) => {
+
+  const navigate = useCallback((r: Route) => {
     const href = hrefFor(r)
-    if (window.location.hash !== href) window.location.hash = href
-    setRoute(r)
+    if (window.location.hash === href) setRoute(r)
+    else vorVerlassen(() => { window.location.hash = href; setRoute(r) })
+  }, [vorVerlassen])
+
+  const verlassenfrage: Verlassenfrage | null = frage && {
+    verlassen: () => { setFrage(null); verwirfUngesichertes(); frage.aktion() },
+    bleiben: () => setFrage(null),
   }
-  return [route, navigate]
+  return [route, navigate, verlassenfrage, vorVerlassen]
 }

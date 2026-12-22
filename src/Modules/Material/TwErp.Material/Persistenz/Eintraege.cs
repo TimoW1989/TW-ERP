@@ -275,6 +275,10 @@ internal sealed class ChargenbezugEintrag : IMandantEigen
 
     /// <summary>Dieselbe Teilmenge in kg (Anteilsrechnung).</summary>
     public decimal MasseKg { get; set; }
+
+    /// <summary>Begründung, wenn die Eltern-Charge mit diesem Bezug überbucht ist (z. B. Messdifferenz); sonst null.</summary>
+    [AuchBeimAnlegen]
+    public string? Ueberbuchungsgrund { get; set; }
 }
 
 /// <summary>Tabelle <c>material.zeugnis</c>: Prüfbescheinigung (EN 10204) oder Konformitätserklärung; Datei später über das DMS.</summary>

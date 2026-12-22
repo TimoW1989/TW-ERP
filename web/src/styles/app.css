@@ -448,6 +448,9 @@ button.tw-link { background: none; border: 0; padding: 0; font: inherit; font-we
 .tw-subfields { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); align-items: center; }
 .tw-subfield { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--ink-muted); }
 .tw-subfield .tw-input-cell { color: var(--ink); }
+.tw-subfield.tw-msg-error { color: var(--negative); }
+.tw-subfield-wide { flex: 1 1 auto; }
+.tw-subfield-wide .tw-input-cell { flex: 1 1 auto; }
 /* Kurzes Feld im Field: Breite am Rahmen, sonst streckt sich .tw-control auf die volle Breite. */
 .tw-field-short .tw-control { width: 96px; }
 /* Zusatzknopf im Feld rechts, z. B. „Anzeigen“ am Passwort; Trennlinie wie die Einheit. */
@@ -492,6 +495,10 @@ button.tw-link { background: none; border: 0; padding: 0; font: inherit; font-we
 /* Detailkalkulation (Dialog im Arbeitsgang): Kopf, Liste | Maske | Zeiten, Fuß mit Übernehmen */
 .tw-dialog { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-popover); padding: 0; }
 .tw-dialog::backdrop { background: var(--shell); opacity: 0.5; }
+.tw-frage { max-width: 480px; }
+.tw-frage[open] { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5); }
+.tw-frage-titel { font-size: var(--text-title-m-size); line-height: var(--text-title-m-line); font-weight: var(--text-title-m-weight); }
+.tw-frage-aktionen { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
 .tw-detail { width: calc(100vw - 48px); max-width: 1680px; height: calc(100vh - 48px); max-height: none; display: flex; flex-direction: column; overflow: hidden; }
 .tw-detail:not([open]) { display: none; }
 .tw-detail-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--space-4); padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--line); }

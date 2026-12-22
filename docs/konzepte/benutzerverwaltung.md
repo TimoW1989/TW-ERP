@@ -55,8 +55,10 @@ A = Administrator, K = Kalkulator, AV = Arbeitsvorbereitung, V = Vertrieb, W = W
 | Schlüssel | Deckt ab | A | K | AV | V | W | L |
 |---|---|---|---|---|---|---|---|
 | `kalkulation.kalkulation.sehen` | Liste, Lesen, `/berechnen`, `/staffel`, `/beispiel*`, `/detail/stamm`, `/detail/elementtypen`, `/detail/berechnen`, Detail lesen, `/arbeitsplaetze` | x | x | x | x |  | x |
-| `kalkulation.kalkulation.anlegen` / `.aendern` / `.loeschen` | POST / PUT (auch Detail speichern) / DELETE; setzen `sehen` und `details.sehen` voraus | x | x |  |  |  |  |
-| `kalkulation.details.sehen` (Feld) | Stundensätze, Zuschlagssätze, Gewinn, Schemazeilen, Material-/Fertigungs-/Herstell-/Selbstkosten, Kosten je Arbeitsgang | x | x |  |  |  |  |
+| `kalkulation.kalkulation.anlegen` / `.aendern` | POST / PUT (auch Detail speichern); setzen `sehen` und `details.sehen` voraus | x | x | x |  |  |  |
+| `kalkulation.kalkulation.loeschen` | DELETE; setzt `sehen` und `details.sehen` voraus | x | x |  |  |  |  |
+| `kalkulation.zuschlaege.aendern` | Zuschläge und Gewinn: abweichende Sätze je Schemazeile, Schemawechsel einer gesicherten Kalkulation; prüfen POST/PUT selbst je nach Inhalt (sonst 403, nichts gesichert); setzt `sehen` und `details.sehen` voraus | x | x |  |  |  |  |
+| `kalkulation.details.sehen` (Feld) | Stundensätze, Zuschlagssätze, Gewinn, Schemazeilen, Material-/Fertigungs-/Herstell-/Selbstkosten, Kosten je Arbeitsgang, Freitext „Material (Rechenweg)“ | x | x | x |  |  |  |
 | `kalkulation.schnittwerte.sehen` / `.aendern` | Schnittwerte lesen / ändern, Richtwerte übernehmen | x | x | x / x |  |  | x / – |
 | `kalkulation.vorlagen.sehen` / `.aendern` | Bausteinbibliothek lesen / anlegen, löschen | x | x | x / – |  |  | x / – |
 | `kalkulation.schema.sehen` / `.aendern` | Kalkulationsschemata lesen, Proberechnung (KS02/KS03) / anlegen, Entwurf ändern, aktivieren, neue Version, Vorgabe (KS01); `.aendern` setzt `details.sehen` voraus | x | x |  |  |  | x / – |
@@ -79,6 +81,10 @@ A = Administrator, K = Kalkulator, AV = Arbeitsvorbereitung, V = Vertrieb, W = W
 | `system.protokoll.sehen` | Änderungs- und Anmeldeprotokoll | x |  |  |  |  |  |
 | `system.demo.zuruecksetzen` | Demomandant zurücksetzen | x |  |  |  |  |  |
 
+Die **Arbeitsvorbereitung** legt seit R1 (22.12.2026) Kalkulationen an, ändert Zeiten, Arbeitsgänge und Detail und sieht
+Kosten, Sätze, Rechenweg und Preise; Zuschläge/Gewinn, Löschen und Schemapflege bleiben beim Kalkulator. Wer nur lesen
+darf, öffnet die Detailkalkulation lesend.
+
 Vertrieb sieht damit Bezeichnung, Losgröße, Arbeitsgänge mit Zeiten, Verkaufs- und Staffelpreise, aber keine Sätze,
 Zuschläge und keinen Gewinn. **Administrator** ist die einzige Rolle ohne Liste: sie hat immer alle Schlüssel des
 Katalogs (auch künftiger Module).
@@ -87,6 +93,10 @@ Katalogs (auch künftiger Module).
 
 - Mitgelieferte Rollen (`mitgeliefert = true`) werden bei jedem Start aus den Manifesten abgeglichen und sind in der
   Oberfläche nicht änderbar; „Kopieren“ erzeugt eine eigene Rolle.
+- **Neue Rechte beim Update:** Der Start setzt jede mitgelieferte Rolle genau auf den Stand der Manifeste (neue Schlüssel
+  dazu, entfallene weg); so bekommt z. B. die Arbeitsvorbereitung ihre Kalkulationsrechte ohne Zutun. Eigene Rollen fasst
+  der Abgleich nie an (nur Umbenennungen unten). Folge: Spaltet ein Update ein Recht ab, fehlt es eigenen Rollen, bis der
+  Betrieb es vergibt – mit R1 `kalkulation.zuschlaege.aendern` für Kopien des Kalkulators.
 - Eigene Rollen sind installationsweit definiert (Name eindeutig), die **Zuordnung** gilt je Benutzer und Mandant.
   Beim Sichern werden `Voraussetzt`-Schlüssel automatisch mit angehakt; unbekannte Schlüssel (Modul deinstalliert)
   bleiben gespeichert, wirken nicht und werden grau angezeigt.
@@ -165,6 +175,10 @@ app.MapGet("/api/system/ich", …).NurAngemeldet();  // jeder angemeldete Benutz
 - `IBerechtigungen` (scoped): Benutzer-Id, Mandant, Sitzungsart aus dem Principal; Schlüsselmenge aus der Datenbank,
   im `IMemoryCache` je (Benutzer, Mandant, Art) höchstens 60 s, sofort verworfen bei Änderung an Benutzer/Rolle
   (ein Server, kein verteilter Cache nötig). Das Cookie enthält **keine** Berechtigungen.
+- `.PrueftSelbst(key)` ergänzt die Schutzart, wenn eine Berechtigung vom Inhalt der Anfrage abhängt: Der Endpunkt prüft
+  selbst und antwortet mit `Endpunktschutz.KeineBerechtigung` (403 mit Schlüssel und Klartext).
+- Anmeldung und Fehlversuchszähler sind fest gegen gleichzeitige Anmeldungen desselben Benutzers (Wiederholung am
+  Concurrency-Stempel); jeder Fehlversuch zählt.
 - Antworten als ProblemDetails (Cookie-Ereignisse `OnRedirectToLogin`/`OnRedirectToAccessDenied` und eigener
   `IAuthorizationMiddlewareResultHandler`, keine Umleitungen): **401** `title: "Nicht angemeldet"`; **403**
   `title: "Keine Berechtigung"`, `detail` mit der Bezeichnung, Erweiterung `berechtigung: "<schlüssel>"`.
@@ -193,7 +207,8 @@ anonymen Endpunkte ist im Test fest hinterlegt (Abschnitt 6).
   Feldberechtigung (Vertrieb/Nur lesen bekommen dort 403). Paket B ersetzt das durch den Filter.
 - **Umgesetzt (Paket B, 21.12.2026):** statt schmaler DTO-Formen ein globaler Endpunktfilter, der die unter `Felder`
   genannten JSON-Eigenschaften in jeder Tiefe aus Antworten unter `/api/<modul>` entfernt. Zu `details.sehen` zählen
-  auch die Kosteneingaben (Materialeinzelkosten, Sondereinzelkosten, Fremdleistungspreis, Stammsatz im Abgleich).
+  auch die Kosteneingaben (Materialeinzelkosten, Sondereinzelkosten, Fremdleistungspreis, Stammsatz im Abgleich) und seit
+  R1 der Freitext „Material (Rechenweg)“, auch in älteren Zeilen des Änderungsprotokolls (Migration).
 
 ### 3.3 Oberfläche
 

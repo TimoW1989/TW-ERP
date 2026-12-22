@@ -46,7 +46,6 @@ public sealed class Anmeldedienst(
     IHttpContextAccessor zugriff,
     BenutzerDbContext db,
     UserManager<BenutzerEintrag> benutzer,
-    SignInManager<BenutzerEintrag> anmeldung,
     IMandantVerzeichnis mandanten,
     IBerechtigungen berechtigungen,
     ModuleCatalog module,
@@ -84,7 +83,7 @@ public sealed class Anmeldedienst(
             return AnmeldungNichtMoeglich();
         }
         var warGesperrt = await benutzer.IsLockedOutAsync(eintrag);
-        var pruefung = await anmeldung.CheckPasswordSignInAsync(eintrag, eingabe?.Passwort ?? "", lockoutOnFailure: true);
+        var pruefung = await PasswortPruefenAsync(eintrag, eingabe?.Passwort ?? "", ct);
         if (!pruefung.Succeeded)
         {
             // „Sperre“ nur in dem Moment, in dem die Sperre eintritt; Versuche während der Sperre sind Fehlversuche.
@@ -110,6 +109,45 @@ public sealed class Anmeldedienst(
         await SitzungAusstellenAsync(eintrag, ziel, jetzt);
         await EreignisAsync("Anmeldung", name, eintrag.Id, ziel, true, ct);
         return Results.Ok(await IchAsync(ct));
+    }
+
+    /// <summary>
+    /// Passwort und Sperre prüfen wie <c>SignInManager.CheckPasswordSignInAsync</c>, aber fest gegen gleichzeitige
+    /// Anmeldungen desselben Benutzers: scheitert das Schreiben des Fehlversuchszählers am Concurrency-Stempel, wird mit
+    /// frischem Stand wiederholt. Sonst gälte ein richtiges Passwort als falsch (Zurücksetzen des Zählers scheitert) und
+    /// gleichzeitige Fehlversuche zählten nicht alle.
+    /// </summary>
+    private async Task<SignInResult> PasswortPruefenAsync(BenutzerEintrag eintrag, string passwort, CancellationToken ct)
+    {
+        const int Versuche = 20;
+        bool? richtig = null;
+        for (var versuch = 1; ; versuch++)
+        {
+            if (await benutzer.IsLockedOutAsync(eintrag))
+            {
+                return SignInResult.LockedOut;
+            }
+            richtig ??= await benutzer.CheckPasswordAsync(eintrag, passwort);
+            var geschrieben = richtig.Value
+                ? await benutzer.ResetAccessFailedCountAsync(eintrag)
+                : await benutzer.AccessFailedAsync(eintrag);
+            if (geschrieben.Succeeded || versuch >= Versuche)
+            {
+                return richtig.Value ? SignInResult.Success
+                    : await benutzer.IsLockedOutAsync(eintrag) ? SignInResult.LockedOut : SignInResult.Failed;
+            }
+            var geprueft = eintrag.PasswordHash;
+            await db.Entry(eintrag).ReloadAsync(ct);
+            if (!eintrag.Aktiv)
+            {
+                return SignInResult.Failed;
+            }
+            if (eintrag.PasswordHash != geprueft)
+            {
+                // Passwort inzwischen geändert: gegen das neue prüfen.
+                richtig = null;
+            }
+        }
     }
 
     public async Task<IResult> AbmeldenAsync(CancellationToken ct)

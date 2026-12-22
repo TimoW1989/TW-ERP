@@ -29,6 +29,7 @@ import {
 import { formatDate } from '../lib/datum'
 import { mengeText } from '../lib/material'
 import { hrefFor, type Route } from '../lib/router'
+import { useFormular, useUngesichert } from '../lib/ungesichert'
 import { Fristbadge, Statusbadge } from './BetriebsmittellistePage'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
@@ -46,7 +47,8 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
   const [stamm, setStamm] = useState<Betriebsmittelstamm | null>(null)
   const [plaetze, setPlaetze] = useState<Arbeitsplatz[]>([])
   const [b, setB] = useState<Betriebsmittel | null>(null)
-  const [form, setForm] = useState<BetriebsmittelFormular>(leeresBetriebsmittelformular)
+  const { form, setForm, laden, geaendert } = useFormular<BetriebsmittelFormular>(leeresBetriebsmittelformular)
+  const freigeben = useUngesichert(geaendert && !nurLesen)
   const [vorschlag, setVorschlag] = useState<string | null>(null)
   const [feldfehler, setFeldfehler] = useState<BetriebsmittelFeldfehler>({})
   const [meldung, setMeldung] = useState<Meldung | null>(null)
@@ -62,7 +64,7 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
     if (nummer === null && vorlage === undefined) {
       setB(null)
       setGeladen(null)
-      setForm(leeresBetriebsmittelformular())
+      laden(leeresBetriebsmittelformular())
       setLaedt(false)
     } else if (nummer === null || nummer !== geladen) {
       setLaedt(true)
@@ -99,10 +101,10 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
         if (nummer !== null) {
           setGeladen(x.nummer)
           setB(x)
-          setForm(betriebsmittelformularAus(x))
+          laden(betriebsmittelformularAus(x))
         } else {
           setB(null)
-          setForm(betriebsmittelformularAusVorlage(x))
+          laden(betriebsmittelformularAusVorlage(x))
           setMeldung({ tone: 'information', title: `Vorlage ${x.nummer}.`, text: 'Werte sind übernommen; Nummer, Kennzeichnung, Frist und Bemerkung sind leer.' })
         }
         setFeldfehler({})
@@ -114,7 +116,7 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
       },
     )
     return () => ctrl.abort()
-  }, [nummer, vorlage, geladen])
+  }, [nummer, vorlage, geladen, laden])
 
   const sichern = useCallback(async () => {
     if (sichert || nurLesen) return
@@ -129,7 +131,7 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
       const x = b ? await updateBetriebsmittel(b.id, eingabe) : await createBetriebsmittel(eingabe)
       setGeladen(x.nummer)
       setB(x)
-      setForm(betriebsmittelformularAus(x))
+      laden(betriebsmittelformularAus(x))
       setFeldfehler({})
       setMeldung({
         tone: 'positive',
@@ -149,12 +151,13 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
     } finally {
       setSichert(false)
     }
-  }, [b, form, nurLesen, onOpen, sichert])
+  }, [b, form, laden, nurLesen, onOpen, sichert])
 
   const loeschen = async () => {
     if (!b || !window.confirm(`Betriebsmittel ${b.nummer} löschen?`)) return
     try {
       await deleteBetriebsmittel(b.id, b.version)
+      freigeben()
       onOpen({ page: 'betriebsmittelliste' })
     } catch (e) {
       setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e) })
@@ -237,7 +240,7 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
           {nurLesen && !nurAnzeigen ? <MessageStrip tone="information" title="Nur Anzeige.">Für Änderungen fehlt die Berechtigung.</MessageStrip> : null}
 
           <form className="tw-form" aria-label="Betriebsmittel" onSubmit={(e) => { e.preventDefault(); void sichern() }}>
-            <fieldset className="tw-fieldset-plain" disabled={nurLesen}>
+            <fieldset className="tw-fieldset-plain" disabled={nurLesen || laedt}>
               <Card title="Grunddaten" id="card-cf-grund">
                 <div className="tw-form-grid">
                   <Field {...f('nummer')} label="Nummer" hint={neu ? `Leer = nächste Nummer${vorschlag ? ` (${vorschlag})` : ''}. Später nicht änderbar.` : 'Nicht änderbar.'}>

@@ -37,6 +37,7 @@ import {
   zahlText,
   type Artikel,
   type ArtikelEingabe,
+  werkstoffeZu,
   type ArtikelFeldfehler,
   type ArtikelFormular,
   type ArtikelIndex,
@@ -47,6 +48,7 @@ import {
   type Werkstoff,
 } from '../lib/material'
 import type { Route } from '../lib/router'
+import { useFormular, useUngesichert } from '../lib/ungesichert'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -77,7 +79,8 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
   const [stamm, setStamm] = useState<ArtikelStamm | null>(null)
   const [werkstoffe, setWerkstoffe] = useState<Werkstoff[]>([])
   const [a, setA] = useState<Artikel | null>(null)
-  const [form, setForm] = useState<ArtikelFormular>(leeresArtikelformular)
+  const { form, setForm, laden, vorbelegen, geaendert } = useFormular<ArtikelFormular>(leeresArtikelformular)
+  const freigeben = useUngesichert(geaendert && !nurLesen)
   const [feldfehler, setFeldfehler] = useState<ArtikelFeldfehler>({})
   const [meldung, setMeldung] = useState<Meldung | null>(null)
   const [vorschau, setVorschau] = useState<ArtikelVorschau | null>(null)
@@ -93,7 +96,7 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
     if (nummer === null && vorlage === undefined) {
       setA(null)
       setGeladen(null)
-      setForm(leeresArtikelformular())
+      laden(leeresArtikelformular())
       setLaedt(false)
     } else if (nummer === null || nummer !== geladen) {
       setLaedt(true)
@@ -123,10 +126,10 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
         if (nummer !== null) {
           setGeladen(x.nummer)
           setA(x)
-          setForm(artikelformularAus(x))
+          laden(artikelformularAus(x))
         } else {
           setA(null)
-          setForm(artikelformularAusVorlage(x))
+          laden(artikelformularAusVorlage(x))
           setMeldung({ tone: 'information', title: `Vorlage ${x.nummer}.`, text: 'Werte sind übernommen; neue Nummer und Bezeichnung eintragen.' })
         }
         setFeldfehler({})
@@ -138,10 +141,15 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
       },
     )
     return () => ctrl.abort()
-  }, [nummer, vorlage, geladen])
+  }, [nummer, vorlage, geladen, laden])
 
   const formInfo = stamm?.formen.find((f) => f.form === form.form)
-  const werkstoff = werkstoffe.find((w) => w.nummer === form.werkstoff.trim())
+  // Nummer oder Kurzname („C45“ → 1.0503); gesichert wird die Nummer.
+  const werkstofftreffer = werkstoffeZu(werkstoffe, form.werkstoff)
+  const werkstoff = werkstofftreffer.length === 1 ? werkstofftreffer[0] : undefined
+  const werkstoffHinweis = werkstoff
+    ? `${werkstoff.nummer === form.werkstoff.trim() ? '' : `${werkstoff.nummer} · `}${werkstoff.bezeichnung} · ${zahlText(werkstoff.dichteGcm3)} g/cm³${werkstoff.zerspanungsgruppe ? ` · Gruppe ${werkstoff.zerspanungsgruppe}` : ''}`
+    : werkstofftreffer.length > 1 ? `Mehrdeutig: ${werkstofftreffer.slice(0, 5).map((w) => `${w.nummer} (${w.bezeichnung})`).join(', ')} – Nummer eintragen` : 'Nummer oder Kurzname, z. B. 1.0503 oder C45'
   const entwurf = useMemo(() => artikelformularZuEingabe(form, formInfo, a?.gesperrt ?? false, a?.version ?? 0), [form, formInfo, a])
 
   // Umrechnung live: der Server rechnet wie beim Sichern (MM03 zeigt den gesicherten Stand).
@@ -178,7 +186,7 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
       const x = a ? await updateArtikel(a.id, eingabe) : await createArtikel(eingabe)
       setGeladen(x.nummer)
       setA(x)
-      setForm(artikelformularAus(x))
+      laden(artikelformularAus(x))
       setFeldfehler({})
       const lager = x.einheiten.find((e) => e.einheit === x.lagereinheit)
       setMeldung({ tone: 'positive', title: `Artikel ${x.nummer} ${a ? erfolg : 'angelegt'}.`, text: lager ? `${brueckeText(lager, anzeigeEinheit(stamm, x.basiseinheit))}.` : `Basiseinheit ${x.basiseinheit}.` })
@@ -195,12 +203,13 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
     } finally {
       setSichert(false)
     }
-  }, [a, form, formInfo, nurLesen, onOpen, sichert, stamm])
+  }, [a, form, formInfo, laden, nurLesen, onOpen, sichert, stamm])
 
   const loeschen = async () => {
     if (!a || !window.confirm(`Artikel ${a.nummer} löschen?`)) return
     try {
       await deleteArtikel(a.id, a.version)
+      freigeben()
       onOpen({ page: 'artikelliste' })
     } catch (e) {
       setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e) })
@@ -300,7 +309,7 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
           {nurLesen && !nurAnzeigen ? <MessageStrip tone="information" title="Nur Anzeige.">Für Änderungen fehlt die Berechtigung.</MessageStrip> : null}
 
           <form className="tw-form" aria-label="Artikel" onSubmit={(e) => { e.preventDefault(); void sichern(a?.gesperrt ?? false, 'gesichert') }}>
-            <fieldset className="tw-fieldset-plain" disabled={nurLesen}>
+            <fieldset className="tw-fieldset-plain" disabled={nurLesen || laedt}>
               <Card title="Halbzeug" id="card-mm-halbzeug">
                 <div className="tw-form-grid">
                   <Field {...f('form')} label="Form" required hint={formInfo?.formel}>
@@ -308,8 +317,8 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
                       {stamm?.formen.map((x) => <option key={x.form} value={x.form}>{x.bezeichnung}</option>) ?? <option value={form.form}>{form.form}</option>}
                     </select>
                   </Field>
-                  <Field {...f('werkstoff')} label="Werkstoff" hint={werkstoff ? `${werkstoff.bezeichnung} · ${zahlText(werkstoff.dichteGcm3)} g/cm³${werkstoff.zerspanungsgruppe ? ` · Gruppe ${werkstoff.zerspanungsgruppe}` : ''}` : 'Nummer eintippen, Vorschläge erscheinen'}>
-                    <input id="mm-werkstoff" className="tw-input tw-mono" list="mm-werkstoffe" value={form.werkstoff} autoComplete="off" maxLength={20} onChange={setze('werkstoff')} {...fieldAria('mm-werkstoff', feldfehler.werkstoff, 'hint')} />
+                  <Field {...f('werkstoff')} label="Werkstoff" hint={werkstoffHinweis}>
+                    <input id="mm-werkstoff" className="tw-input tw-mono" list="mm-werkstoffe" value={form.werkstoff} autoComplete="off" maxLength={100} onChange={setze('werkstoff')} {...fieldAria('mm-werkstoff', feldfehler.werkstoff, 'hint')} />
                   </Field>
                   <datalist id="mm-werkstoffe">
                     {werkstoffe.filter((w) => !w.gesperrt).map((w) => <option key={w.id} value={w.nummer}>{w.bezeichnung}</option>)}
@@ -432,7 +441,7 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
             <Indizes artikel={a} schreiben={darfAendern && !nurAnzeigen} freigeben={darf('material.index.freigeben') && !nurAnzeigen}
               onArtikel={(x, t) => {
                 setA(x)
-                setForm((alt) => ({ ...alt, zeichnungsindex: x.zeichnungsindex ?? '' }))
+                vorbelegen((alt) => ({ ...alt, zeichnungsindex: x.zeichnungsindex ?? '' }))
                 setMeldung({ tone: 'positive', title: t, text: `Aktueller Index ${indexText(x) || '–'}.` })
               }}
               onFehler={(t) => setMeldung({ tone: 'negative', title: 'Nicht ausgeführt.', text: t, neuLaden: true })} />
@@ -499,6 +508,7 @@ function Indizes({ artikel, schreiben, freigeben, onArtikel, onFehler }: {
   onFehler: (text: string) => void
 }) {
   const [neu, setNeu] = useState({ index: '', gueltigAb: '', grund: '', notiz: '' })
+  useUngesichert(Object.values(neu).some((x) => x.trim() !== ''))
   const [fehler, setFehler] = useState<Record<string, string>>({})
   const [arbeitet, setArbeitet] = useState(false)
 

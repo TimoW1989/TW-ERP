@@ -3,7 +3,9 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Data.Suche;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Kernel.Suche;
 using TwErp.Material.Contracts;
 using TwErp.Material.Domain;
 
@@ -32,7 +34,7 @@ internal static class WerkstoffEndpunkte
         api.MapGet("/werkstoffe/{id:guid}/aenderungen", Aenderungen).Berechtigung(MaterialBerechtigungen.WerkstoffSehen);
     }
 
-    /// <summary>Suche in Nummer, Bezeichnung, Kurzname, Werkstoffnummer und Norm (Groß-/Kleinschreibung egal).</summary>
+    /// <summary>Suche in Nummer, Bezeichnung, Kurzname, Werkstoffnummer und Norm (<see cref="Suchtext"/>, Wörter einzeln).</summary>
     private static async Task<IResult> Liste(string? suche, string? nummer, MaterialDbContext db, CancellationToken ct)
     {
         var abfrage = db.Werkstoffe.AsNoTracking();
@@ -42,18 +44,50 @@ internal static class WerkstoffEndpunkte
         }
         if (!string.IsNullOrWhiteSpace(suche))
         {
-            var muster = Suchmuster(suche);
-            abfrage = abfrage.Where(w => EF.Functions.ILike(w.Nummer, muster, "\\") || EF.Functions.ILike(w.Bezeichnung, muster, "\\")
-                || EF.Functions.ILike(w.Kurzname ?? "", muster, "\\") || EF.Functions.ILike(w.Werkstoffnummer ?? "", muster, "\\")
-                || EF.Functions.ILike(w.Norm ?? "", muster, "\\"));
+            abfrage = abfrage.Suche(suche, w => w.Nummer, w => w.Bezeichnung, w => w.Kurzname, w => w.Werkstoffnummer, w => w.Norm);
         }
         var liste = await abfrage.OrderBy(w => w.Nummer).ToListAsync(ct);
         var anzahl = await AnzahlArtikelAsync(db, ct);
         return Results.Ok(liste.Select(w => Ausgabe(w, anzahl.GetValueOrDefault(w.Id))));
     }
 
-    internal static string Suchmuster(string suche) =>
-        "%" + suche.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+    /// <summary>
+    /// Werkstoff zu einer Eingabe am Artikel: zuerst die Nummer, sonst Nummer, Werkstoffnummer, Bezeichnung oder Kurzname in
+    /// Vergleichsform („c45“ → 1.0503, „PE 1000“ → PE1000). Gesperrte zählen nur, wenn kein freier passt. Mehrere Treffer
+    /// oder keiner ergeben eine Meldung mit Vorschlägen.
+    /// </summary>
+    internal static async Task<(WerkstoffEintrag? Werkstoff, string? Fehler)> FindeAsync(MaterialDbContext db, string eingabe, CancellationToken ct)
+    {
+        var text = eingabe.Trim();
+        var alle = await db.Werkstoffe.AsNoTracking().OrderBy(w => w.Nummer).ToListAsync(ct);
+        if (alle.FirstOrDefault(w => w.Nummer == text) is { } genau)
+        {
+            return (genau, null);
+        }
+        var gleich = alle.Where(w => Suchtext.Gleich(text, w.Nummer)).ToList();
+        if (gleich.Count == 0)
+        {
+            gleich = [.. alle.Where(w => Suchtext.Gleich(text, w.Werkstoffnummer) || Suchtext.Gleich(text, w.Bezeichnung) || Suchtext.Gleich(text, w.Kurzname))];
+        }
+        if (gleich.Any(w => !w.Gesperrt))
+        {
+            gleich.RemoveAll(w => w.Gesperrt);
+        }
+        if (gleich.Count == 1)
+        {
+            return (gleich[0], null);
+        }
+        if (gleich.Count > 1)
+        {
+            return (null, $"„{text}“ passt zu mehreren Werkstoffen: {Aufzaehlen(gleich)}. Bitte die Nummer eintragen.");
+        }
+        var woerter = Suchtext.Woerter(text);
+        var aehnlich = woerter.Count == 0 ? [] : alle.Where(w => !w.Gesperrt && Suchtext.TrifftWoerter(woerter, w.Nummer, w.Werkstoffnummer, w.Bezeichnung, w.Kurzname)).ToList();
+        return (null, $"Den Werkstoff {text} gibt es für diesen Mandanten nicht.{(aehnlich.Count > 0 ? $" Ähnlich: {Aufzaehlen(aehnlich)}." : "")}");
+    }
+
+    private static string Aufzaehlen(List<WerkstoffEintrag> liste) =>
+        string.Join(", ", liste.Take(5).Select(w => $"{w.Nummer} ({w.Bezeichnung}{(w.Kurzname is null || w.Kurzname == w.Bezeichnung ? "" : $", {w.Kurzname}")})")) + (liste.Count > 5 ? " …" : "");
 
     private static async Task<Dictionary<Guid, int>> AnzahlArtikelAsync(MaterialDbContext db, CancellationToken ct) =>
         await db.Artikel.Where(a => a.WerkstoffId != null).GroupBy(a => a.WerkstoffId!.Value).Select(g => new { g.Key, Anzahl = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Anzahl, ct);

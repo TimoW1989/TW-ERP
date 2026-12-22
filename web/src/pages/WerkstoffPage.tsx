@@ -26,6 +26,7 @@ import {
   type WerkstoffStamm,
 } from '../lib/material'
 import type { Route } from '../lib/router'
+import { useFormular, useUngesichert } from '../lib/ungesichert'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -37,7 +38,8 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
   const nurLesen = !darf(neu ? 'material.werkstoff.anlegen' : 'material.werkstoff.aendern')
   const [stamm, setStamm] = useState<WerkstoffStamm | null>(null)
   const [w, setW] = useState<Werkstoff | null>(null)
-  const [form, setForm] = useState<WerkstoffFormular>(leeresWerkstoffformular)
+  const { form, setForm, laden, geaendert } = useFormular<WerkstoffFormular>(leeresWerkstoffformular)
+  const freigeben = useUngesichert(geaendert && !nurLesen)
   const [feldfehler, setFeldfehler] = useState<WerkstoffFeldfehler>({})
   const [meldung, setMeldung] = useState<Meldung | null>(null)
   const [sichert, setSichert] = useState(false)
@@ -52,7 +54,7 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
     if (nummer === null && vorlage === undefined) {
       setW(null)
       setGeladen(null)
-      setForm(leeresWerkstoffformular())
+      laden(leeresWerkstoffformular())
       setLaedt(false)
     } else if (nummer === null || nummer !== geladen) {
       setLaedt(true)
@@ -82,10 +84,10 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
         if (nummer !== null) {
           setGeladen(x.nummer)
           setW(x)
-          setForm(werkstoffformularAus(x))
+          laden(werkstoffformularAus(x))
         } else {
           setW(null)
-          setForm(werkstoffformularAusVorlage(x))
+          laden(werkstoffformularAusVorlage(x))
           setMeldung({ tone: 'information', title: `Vorlage ${x.nummer}.`, text: 'Werte sind übernommen; neue Nummer und Bezeichnung eintragen.' })
         }
         setFeldfehler({})
@@ -97,7 +99,7 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
       },
     )
     return () => ctrl.abort()
-  }, [nummer, vorlage, geladen])
+  }, [nummer, vorlage, geladen, laden])
 
   const sichern = useCallback(async (gesperrt: boolean, erfolg: string) => {
     if (sichert || nurLesen) return
@@ -113,7 +115,7 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
       const dichteGeaendert = w !== null && w.dichteGcm3 !== x.dichteGcm3
       setGeladen(x.nummer)
       setW(x)
-      setForm(werkstoffformularAus(x))
+      laden(werkstoffformularAus(x))
       setFeldfehler({})
       setMeldung({
         tone: 'positive',
@@ -135,12 +137,13 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
     } finally {
       setSichert(false)
     }
-  }, [form, nurLesen, onOpen, sichert, w])
+  }, [form, laden, nurLesen, onOpen, sichert, w])
 
   const loeschen = async () => {
     if (!w || !window.confirm(`Werkstoff ${w.nummer} löschen?`)) return
     try {
       await deleteWerkstoff(w.id, w.version)
+      freigeben()
       onOpen({ page: 'werkstoffe' })
     } catch (e) {
       setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e) })
@@ -218,7 +221,7 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
           {nurLesen ? <MessageStrip tone="information" title="Nur Anzeige.">Für Änderungen fehlt die Berechtigung.</MessageStrip> : null}
 
           <form className="tw-form" aria-label="Werkstoff" onSubmit={(e) => { e.preventDefault(); void sichern(w?.gesperrt ?? false, 'gesichert') }}>
-            <fieldset className="tw-fieldset-plain" disabled={nurLesen}>
+            <fieldset className="tw-fieldset-plain" disabled={nurLesen || laedt}>
               <Card title="Grunddaten" id="card-mw-grund">
                 <div className="tw-form-grid">
                   <Field {...f('nummer')} label="Nummer" required hint={neu ? 'Bis 20 Zeichen, z. B. EN AW-7075. Später nicht änderbar.' : 'Nicht änderbar.'}>

@@ -2,19 +2,20 @@ import { useEffect, useMemo, useState } from 'react'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { useDarf } from '../lib/berechtigungen'
-import { getChargen, getChargenstamm, kgText, prozentText, type ChargeKurz, type Chargenstamm } from '../lib/chargen'
+import { getChargen, getChargenstamm, kgText, prozentText, restText, type ChargeKurz, type Chargenstamm } from '../lib/chargen'
 import { formatDate } from '../lib/datum'
 import { mengeText } from '../lib/material'
 import { hrefFor, type Route } from '../lib/router'
+import { sucher } from '../lib/suche'
 
-/** Suche über Charge, Artikel, Bezeichnung und Schmelze; Filter Stufe und Status. */
+/** Suche (lib/suche) über Charge, Artikel, Bezeichnung, Werkstoff, Schmelze und Lieferantencharge; Filter Stufe und Status. */
 export function filterChargen(liste: readonly ChargeKurz[], suche: string, stufe: string, status: string): ChargeKurz[] {
-  const s = suche.trim().toLocaleLowerCase('de-DE')
+  const trifft = sucher(suche)
   return liste.filter(
     (c) =>
       (!stufe || c.stufe === stufe) &&
       (!status || c.status === status) &&
-      (!s || [c.nummer, c.artikel, c.artikelBezeichnung, c.schmelze].some((x) => x?.toLocaleLowerCase('de-DE').includes(s))),
+      trifft(c.nummer, c.artikel, c.artikelBezeichnung, c.werkstoff, c.werkstoffBezeichnung, c.schmelze, c.lieferantenCharge),
   )
 }
 
@@ -63,7 +64,7 @@ export function ChargenlistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolea
           <div className="tw-field">
             <label htmlFor="msc-suche" className="tw-label">Suche</label>
             <div className="tw-control tw-control-search">
-              <input id="msc-suche" className="tw-input" type="search" placeholder="Charge, Artikel, Schmelze …" value={suche} autoComplete="off" onChange={(e) => setSuche(e.target.value)} />
+              <input id="msc-suche" className="tw-input" type="search" placeholder="Charge, Artikel, Werkstoff …" value={suche} autoComplete="off" onChange={(e) => setSuche(e.target.value)} />
             </div>
           </div>
           <div className="tw-field">
@@ -100,6 +101,7 @@ export function ChargenlistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolea
                 <th scope="col">Stufe</th>
                 <th scope="col" className="tw-end">Menge</th>
                 <th scope="col" className="tw-end">Masse</th>
+                <th scope="col" className="tw-end" title="Entstehung minus Verwendung in Folgechargen; kein Lagerbestand">Nicht verwendet</th>
                 <th scope="col" className="tw-end">Rezyklat</th>
                 <th scope="col">Entstanden</th>
                 <th scope="col">Status</th>
@@ -115,16 +117,18 @@ export function ChargenlistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolea
                   <td>{c.stufeText}</td>
                   <td className="tw-end">{mengeText(c.menge)} {c.einheitAnzeige}</td>
                   <td className="tw-end">{kgText(c.masseKg)}</td>
+                  <td className="tw-end">{c.nichtVerwendetKg < 0 ? <StatusBadge tone="negative">{`überbucht ${restText({ ...c, nichtVerwendetKg: -c.nichtVerwendetKg, nichtVerwendeteMenge: -c.nichtVerwendeteMenge })}`}</StatusBadge> : restText(c)}</td>
                   <td className="tw-end">{prozentText(c.rezyklatAnteilProzent)}</td>
                   <td>{formatDate(c.entstandenAm)}</td>
                   <td>{c.status === 'Gesperrt' ? <StatusBadge tone="warning">Gesperrt</StatusBadge> : <StatusBadge tone="positive">Frei</StatusBadge>}</td>
                 </tr>
               ))}
               {liste && sichtbar.length === 0 ? (
-                <tr><td colSpan={8} className="tw-muted">{liste.length === 0 ? 'Noch keine Chargen. Chargen gibt es nur für chargenpflichtige Artikel.' : 'Keine Charge passt zur Suche.'}</td></tr>
+                <tr><td colSpan={9} className="tw-muted">{liste.length === 0 ? 'Noch keine Chargen. Chargen gibt es nur für chargenpflichtige Artikel.' : 'Keine Charge passt zur Suche.'}</td></tr>
               ) : null}
             </tbody>
           </table>
+          <p className="tw-caption tw-caption-inset">„Nicht verwendet“ = Entstehung minus Verwendung in Folgechargen, kein Lagerbestand (Entnahmen und Bestand kommen mit dem Lager).</p>
         </section>
       </div>
     </div>

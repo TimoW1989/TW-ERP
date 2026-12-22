@@ -5,11 +5,12 @@ import { formatDate } from '../lib/datum'
 import { formatCurrency, formatNumber } from '../lib/format'
 import { useDarf } from '../lib/berechtigungen'
 import { hrefFor, type Route } from '../lib/router'
+import { sucher } from '../lib/suche'
 
-/** Suche über Nummer und Bezeichnung (Groß-/Kleinschreibung egal). */
+/** Suche (lib/suche) über Nummer und Bezeichnung. */
 export function filterKalkulationen(liste: readonly KalkulationUebersicht[], suche: string): KalkulationUebersicht[] {
-  const s = suche.trim().toLocaleLowerCase('de-DE')
-  return s ? liste.filter((k) => String(k.nummer).includes(s) || k.bezeichnung.toLocaleLowerCase('de-DE').includes(s)) : [...liste]
+  const trifft = sucher(suche)
+  return liste.filter((k) => trifft(k.nummer, k.bezeichnung))
 }
 
 /** Kalkulationen anzeigen (KA03): Liste mit Suche; Zeile öffnet die Kalkulation (KA02). */

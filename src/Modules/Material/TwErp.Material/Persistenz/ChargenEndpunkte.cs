@@ -3,15 +3,20 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Data.Suche;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Kernel.Suche;
 using TwErp.Material.Domain;
 
 namespace TwErp.Material.Persistenz;
 
-/// <summary>Bezug auf eine Eltern-Charge: verwendete Teilmenge (in einer Einheit der Eltern-Charge), Masse optional.</summary>
-public sealed record BezugEingabe(string? Charge, Bezugsart? Art, decimal Menge, string? Einheit, decimal? MasseKg = null);
+/// <summary>
+/// Bezug auf eine Eltern-Charge: verwendete Teilmenge (in einer Einheit der Eltern-Charge), Masse optional;
+/// <paramref name="Ueberbuchungsgrund"/> nur, wenn mehr verwendet wird, als von der Eltern-Charge übrig ist.
+/// </summary>
+public sealed record BezugEingabe(string? Charge, Bezugsart? Art, decimal Menge, string? Einheit, decimal? MasseKg = null, string? Ueberbuchungsgrund = null);
 
 public sealed record ChargeEingabe(
     string? Nummer, string? Artikel, Chargenstufe? Stufe, decimal Menge, string? Einheit,
@@ -21,13 +26,17 @@ public sealed record ChargeEingabe(
     Chargenstatus? Status = null, string? Sperrgrund = null, string? Herkunftsbeleg = null,
     IReadOnlyList<BezugEingabe>? Eltern = null, int Version = 0);
 
-/// <summary>Charge in Listen und Bäumen.</summary>
+/// <summary>
+/// Charge in Listen und Bäumen. <paramref name="NichtVerwendetKg"/> = Entstehung − Verwendung (kein Lagerbestand, negativ =
+/// überbucht), <paramref name="NichtVerwendeteMenge"/> dasselbe in der Einheit der Charge.
+/// </summary>
 public sealed record ChargeKurz(Guid Id, string Nummer, string Artikel, string ArtikelBezeichnung, string ArtikelRezyklat, string? ArtikelIndex,
     string Stufe, string StufeText, string Herkunft, decimal Menge, string Einheit, string EinheitAnzeige, decimal MasseKg,
-    decimal RezyklatAnteilProzent, string Status, DateOnly EntstandenAm, string? Schmelze, int AnzahlEltern, int AnzahlKinder);
+    decimal RezyklatAnteilProzent, string Status, DateOnly EntstandenAm, string? Schmelze, int AnzahlEltern, int AnzahlKinder,
+    string? Werkstoff, string? WerkstoffBezeichnung, string? LieferantenCharge, decimal VerwendetKg, decimal NichtVerwendetKg, decimal NichtVerwendeteMenge);
 
 /// <summary>Bezug zu einer Eltern- bzw. Kind-Charge mit der verwendeten Teilmenge.</summary>
-public sealed record BezugAusgabe(ChargeKurz Charge, string Art, decimal Menge, string Einheit, string EinheitAnzeige, decimal MasseKg);
+public sealed record BezugAusgabe(ChargeKurz Charge, string Art, decimal Menge, string Einheit, string EinheitAnzeige, decimal MasseKg, string? Ueberbuchungsgrund);
 
 /// <summary>Zeugnis an der Charge selbst oder an einem Vorfahren (<paramref name="Charge"/> = Charge, an der es hängt).</summary>
 public sealed record ChargenzeugnisAusgabe(ZeugnisAusgabe Zeugnis, string Charge, bool VonVorfahre);
@@ -40,7 +49,14 @@ public sealed record ChargeAusgabe(
     DateOnly EntstandenAm, DateOnly? HaltbarBis, string? Lieferant, string? LieferantenCharge, string? Schmelze,
     string Status, string? Sperrgrund, string? Herkunftsbeleg,
     IReadOnlyList<BezugAusgabe> Eltern, IReadOnlyList<BezugAusgabe> Kinder, decimal VerwendetKg, IReadOnlyList<string> GesperrteVorfahren,
-    IReadOnlyList<ChargenzeugnisAusgabe> Zeugnisse, int Version, DateTimeOffset GeaendertAm);
+    IReadOnlyList<ChargenzeugnisAusgabe> Zeugnisse, int Version, DateTimeOffset GeaendertAm,
+    decimal NichtVerwendetKg, decimal NichtVerwendeteMenge, IReadOnlyList<string> Hinweise);
+
+/// <summary>Rest einer Eltern-Charge ohne die Bezüge der bearbeiteten Charge; <paramref name="BezugKg"/> fehlt, solange er nicht rechenbar ist.</summary>
+public sealed record ElternRest(string Charge, Bezugsart Art, decimal NichtVerwendetKg, decimal NichtVerwendeteMenge, string Einheit, string EinheitAnzeige, decimal? BezugKg, bool Ueberbucht);
+
+/// <summary>Vorschau beim Bearbeiten (MSC1/MSC2): Masse, eingesetzte Masse, Reste der Eltern-Chargen, Hinweise und Feldfehler wie beim Sichern.</summary>
+public sealed record ChargeVorschau(IReadOnlyDictionary<string, string> Fehler, decimal? MasseKg, decimal EinsatzKg, IReadOnlyList<ElternRest> Eltern, IReadOnlyList<string> Hinweise);
 
 /// <summary>Knoten im Verwendungsnachweis (MB56) mit Pfad als Chargennummern ab der Startcharge.</summary>
 public sealed record VerwendungKnoten(int Ebene, ChargeKurz Charge, string Ueber, decimal Menge, string Einheit, string EinheitAnzeige, decimal MasseKg, IReadOnlyList<string> Pfad);
@@ -61,12 +77,16 @@ internal static class ChargenEndpunkte
         api.MapGet("/chargen/{id:guid}", Lesen).Berechtigung(MaterialBerechtigungen.ChargeSehen);
         api.MapGet("/chargen/{id:guid}/verwendung", Verwendung).Berechtigung(MaterialBerechtigungen.ChargeSehen);
         api.MapGet("/chargen/{id:guid}/aenderungen", Aenderungen).Berechtigung(MaterialBerechtigungen.ChargeSehen);
+        api.MapPost("/chargen/vorschau", Vorschau).Berechtigung(MaterialBerechtigungen.ChargeSehen);
         api.MapPost("/chargen", Anlegen).Berechtigung(MaterialBerechtigungen.ChargeAnlegen);
         api.MapPut("/chargen/{id:guid}", Aendern).Berechtigung(MaterialBerechtigungen.ChargeAendern);
         api.MapDelete("/chargen/{id:guid}", Loeschen).Berechtigung(MaterialBerechtigungen.ChargeLoeschen);
     }
 
-    /// <summary>Suche in Chargennummer, Artikelnummer, Lieferantencharge, Schmelze und Herkunftsbeleg; Filter Artikel, Stufe, Status.</summary>
+    /// <summary>
+    /// Suche (<see cref="Suchtext"/>, Wörter einzeln) in Chargennummer, Artikel, Werkstoff, Lieferantencharge, Schmelze und
+    /// Herkunftsbeleg; Filter Artikel, Stufe, Status.
+    /// </summary>
     private static async Task<IResult> Liste(string? suche, string? nummer, string? artikel, Chargenstufe? stufe, Chargenstatus? status, MaterialDbContext db, CancellationToken ct)
     {
         var abfrage = db.Chargen.AsNoTracking().AsQueryable();
@@ -88,13 +108,11 @@ internal static class ChargenEndpunkte
             var text = st.ToString();
             abfrage = abfrage.Where(c => c.Status == text);
         }
-        if (!string.IsNullOrWhiteSpace(suche))
+        foreach (var wort in Suchtext.Woerter(suche))
         {
-            var muster = WerkstoffEndpunkte.Suchmuster(suche);
-            var treffer = await db.Artikel.AsNoTracking().Where(a => EF.Functions.ILike(a.Bezeichnung, muster, "\\")).Select(a => a.Id).ToListAsync(ct);
-            abfrage = abfrage.Where(c => EF.Functions.ILike(c.Nummer, muster, "\\") || EF.Functions.ILike(c.ArtikelNummer, muster, "\\")
-                || EF.Functions.ILike(c.LieferantenCharge ?? "", muster, "\\") || EF.Functions.ILike(c.Schmelze ?? "", muster, "\\")
-                || EF.Functions.ILike(c.Herkunftsbeleg ?? "", muster, "\\") || treffer.Contains(c.ArtikelId));
+            var artikelIds = await db.Artikel.AsNoTracking().Where(await ArtikelEndpunkte.PasstAsync(db, wort, ct)).Select(a => a.Id).ToListAsync(ct);
+            abfrage = abfrage.Where(Suchfilter.Passt<ChargeEintrag>(wort, c => c.Nummer, c => c.ArtikelNummer, c => c.LieferantenCharge, c => c.Schmelze, c => c.Herkunftsbeleg)
+                .Oder(c => artikelIds.Contains(c.ArtikelId)));
         }
         var liste = await abfrage.OrderByDescending(c => c.Nummer).ToListAsync(ct);
         return Results.Ok(await KurzAsync(db, liste, ct));
@@ -146,8 +164,37 @@ internal static class ChargenEndpunkte
             : Results.Ok(await Aenderungsprotokoll.LesenAsync(db, new AenderungFilter("Charge", c.Nummer, Von: c.ErstelltAm), rechte, ct));
     }
 
+    /// <summary>Rechnet wie beim Sichern, ohne zu sichern; mit <paramref name="id"/> wie beim Ändern dieser Charge.</summary>
+    private static async Task<IResult> Vorschau(ChargeEingabe eingabe, Guid? id, MaterialDbContext db, IZaehleinheiten zaehleinheiten, CancellationToken ct)
+    {
+        var vorhanden = id is { } i ? await db.Chargen.AsNoTracking().Include(x => x.Eltern).FirstOrDefaultAsync(x => x.Id == i, ct) : null;
+        var stand = new Pruefstand();
+        var (fehler, _) = await PruefeAsync(db, zaehleinheiten, eingabe, vorhanden, ct, stand);
+        var hinweis = stand.MasseKg is { } masse && stand.Eltern.All(e => e.BezugKg is not null)
+            ? Chargenverwendung.SchwererAlsEinsatz(masse, stand.EinsatzKg, stand.Eltern.Count > 0)
+            : null;
+        return Results.Ok(new ChargeVorschau(fehler, stand.MasseKg, stand.EinsatzKg, stand.Eltern, hinweis is null ? [] : [hinweis]));
+    }
+
+    /// <summary>
+    /// Sperrt die Zeilen der Eltern-Chargen (und der geänderten Charge) bis zum Ende der Transaktion: gleichzeitige
+    /// Verwendungen derselben Charge warten aufeinander und sehen den Rest danach. Feste Reihenfolge verhindert Verklemmungen.
+    /// </summary>
+    private static async Task SperrenAsync(MaterialDbContext db, ChargeEingabe eingabe, Guid? eigene, CancellationToken ct)
+    {
+        var nummern = (eingabe.Eltern ?? []).Select(b => Leer(b.Charge)).OfType<string>().Distinct().ToArray();
+        if (nummern.Length == 0 && eigene is null)
+        {
+            return;
+        }
+        var sql = $"SELECT 1 FROM \"{db.Schema}\".charge WHERE mandant_nummer = {{0}} AND (nummer = ANY({{1}}) OR id = {{2}}) ORDER BY id FOR UPDATE";
+        await db.Database.ExecuteSqlRawAsync(sql, [db.MandantNummer, nummern, eigene ?? Guid.Empty], ct);
+    }
+
     private static async Task<IResult> Anlegen(ChargeEingabe eingabe, MaterialDbContext db, IZaehleinheiten zaehleinheiten, INummernkreise nummern, CancellationToken ct)
     {
+        await using var transaktion = await db.Database.BeginTransactionAsync(ct);
+        await SperrenAsync(db, eingabe, null, ct);
         var (fehler, plan) = await PruefeAsync(db, zaehleinheiten, eingabe, null, ct);
         if (fehler.Count > 0)
         {
@@ -157,8 +204,12 @@ internal static class ChargenEndpunkte
         var c = new ChargeEintrag { Id = Guid.CreateVersion7(), Nummer = await NummerAsync(db, nummern, plan!.Nummer, ct), ErstelltAm = jetzt, Version = 1 };
         Uebernehmen(c, plan, jetzt);
         db.Chargen.Add(c);
-        return await Antworten.SichernAsync(db, Was, "nummer", Doppelt(c.Nummer), ct)
-            ?? Results.Created($"/api/material/chargen/{c.Id}", await AusgabeAsync(db, c.Id, ct));
+        if (await Antworten.SichernAsync(db, Was, "nummer", Doppelt(c.Nummer), ct) is { } problem)
+        {
+            return problem;
+        }
+        await transaktion.CommitAsync(ct);
+        return Results.Created($"/api/material/chargen/{c.Id}", await AusgabeAsync(db, c.Id, ct));
     }
 
     /// <summary>
@@ -193,6 +244,8 @@ internal static class ChargenEndpunkte
         {
             return Antworten.Konflikt(Was, c.Version);
         }
+        await using var transaktion = await db.Database.BeginTransactionAsync(ct);
+        await SperrenAsync(db, eingabe, id, ct);
         var (fehler, plan) = await PruefeAsync(db, zaehleinheiten, eingabe, c, ct);
         if (fehler.Count > 0)
         {
@@ -207,7 +260,12 @@ internal static class ChargenEndpunkte
         }
         Uebernehmen(c, plan!, DateTimeOffset.UtcNow);
         Antworten.NaechsteVersion(db, c, eingabe.Version);
-        return await Antworten.SichernAsync(db, Was, "nummer", Doppelt(c.Nummer), ct) ?? Results.Ok(await AusgabeAsync(db, c.Id, ct));
+        if (await Antworten.SichernAsync(db, Was, "nummer", Doppelt(c.Nummer), ct) is { } problem)
+        {
+            return problem;
+        }
+        await transaktion.CommitAsync(ct);
+        return Results.Ok(await AusgabeAsync(db, c.Id, ct));
     }
 
     private static async Task<IResult> Loeschen(Guid id, int? version, MaterialDbContext db, CancellationToken ct)
@@ -236,15 +294,25 @@ internal static class ChargenEndpunkte
     internal sealed record Plan(
         string? Nummer, ArtikelEintrag Artikel, string? Index, Chargenstufe Stufe, decimal Menge, string Einheit,
         decimal? Laenge, decimal? Breite, decimal? Dicke, Chargenmasse Masse, Rezyklatweg Anteil, decimal? Eingabe,
-        ChargeEingabe Werte, IReadOnlyList<(ChargeEintrag Eltern, Bezugsart Art, decimal Menge, string Einheit, decimal MasseKg)> Bezuege);
+        ChargeEingabe Werte, IReadOnlyList<(ChargeEintrag Eltern, Bezugsart Art, decimal Menge, string Einheit, decimal MasseKg, string? Grund)> Bezuege);
+
+    /// <summary>Zwischenstände der Prüfung für die Vorschau, auch wenn noch Felder fehlen.</summary>
+    internal sealed class Pruefstand
+    {
+        public decimal? MasseKg { get; set; }
+
+        public decimal EinsatzKg => Eltern.Sum(e => e.BezugKg ?? 0m);
+
+        public List<ElternRest> Eltern { get; } = [];
+    }
 
     private static string? Leer(string? s) => WerkstoffEndpunkte.Leer(s);
 
     internal static string Kennung(string? k) => Einheiten.Finde(k)?.Kennung ?? k?.Trim().ToUpperInvariant() ?? "";
 
-    /// <summary>Feldregeln, Artikel, Index, Masse, Eltern (kein Ring, kein Selbstbezug), Rezyklatanteil (F10) und eindeutige Nummer.</summary>
+    /// <summary>Feldregeln, Artikel, Index, Masse, Eltern (kein Ring, kein Selbstbezug, nicht überbucht), Rezyklatanteil (F10) und eindeutige Nummer.</summary>
     internal static async Task<(Dictionary<string, string> Fehler, Plan? Plan)> PruefeAsync(
-        MaterialDbContext db, IZaehleinheiten zaehleinheiten, ChargeEingabe e, ChargeEintrag? vorhanden, CancellationToken ct)
+        MaterialDbContext db, IZaehleinheiten zaehleinheiten, ChargeEingabe e, ChargeEintrag? vorhanden, CancellationToken ct, Pruefstand? stand = null)
     {
         var fehler = new Dictionary<string, string>();
         var nummer = Leer(e.Nummer);
@@ -350,7 +418,11 @@ internal static class ChargenEndpunkte
                 ArtikelEndpunkte.Umrechnung(artikel), new Menge(e.Menge, einheit), e.LaengeMm, e.BreiteMm, e.DickeMm, e.MasseKg);
             if (m.Ok)
             {
-                masse = m.Wert;
+                masse = m.Wert with { MasseKg = Chargenverwendung.Gerundet(m.Wert.MasseKg) };
+                if (stand is not null)
+                {
+                    stand.MasseKg = masse.MasseKg;
+                }
             }
             else
             {
@@ -359,7 +431,7 @@ internal static class ChargenEndpunkte
         }
 
         // Eltern
-        var bezuege = new List<(ChargeEintrag, Bezugsart, decimal, string, decimal)>();
+        var bezuege = new List<(ChargeEintrag Eltern, Bezugsart Art, decimal Menge, string Einheit, decimal MasseKg, string? Grund)>();
         var elternanteile = new List<Elternanteil>();
         var liste = e.Eltern ?? [];
         if (e.Stufe == Chargenstufe.Zukauf && liste.Count > 0)
@@ -371,6 +443,11 @@ internal static class ChargenEndpunkte
         var elternChargen = await db.Chargen.AsNoTracking().Where(c => nummern.Contains(c.Nummer)).ToDictionaryAsync(c => c.Nummer, ct);
         var elternArtikel = await db.Artikel.AsNoTracking().Include(a => a.Einheiten).Where(a => elternChargen.Values.Select(c => c.ArtikelId).Contains(a.Id)).ToDictionaryAsync(a => a.Id, ct);
         var elternMitEltern = await db.Chargenbezuege.AsNoTracking().Where(b => elternChargen.Values.Select(c => c.Id).Contains(b.KindId)).Select(b => b.KindId).Distinct().ToListAsync(ct);
+        // Verwendung der Eltern-Chargen in allen anderen Folgechargen (die eigenen Bezüge kommen aus der Eingabe).
+        var elternIds = elternChargen.Values.Select(c => c.Id).ToList();
+        var eigeneId = vorhanden?.Id ?? Guid.Empty;
+        var andere = await db.Chargenbezuege.AsNoTracking().Where(b => elternIds.Contains(b.ElternId) && b.KindId != eigeneId)
+            .GroupBy(b => b.ElternId).Select(g => new { g.Key, Kg = g.Sum(x => x.MasseKg) }).ToDictionaryAsync(x => x.Key, x => x.Kg, ct);
         foreach (var (b, i) in liste.Select((b, i) => (b, i)))
         {
             var feld = $"eltern[{i}]";
@@ -400,21 +477,37 @@ internal static class ChargenEndpunkte
                 fehler[feld] = $"Zeile {i + 1}: Die Art des Bezugs fehlt (Einsatz oder Teilung).";
                 continue;
             }
-            if (bezuege.Any(x => x.Item1.Id == eltern.Id && x.Item2 == art))
+            if (bezuege.Any(x => x.Eltern.Id == eltern.Id && x.Art == art))
             {
                 fehler[feld] = $"Charge {nr} steht zweimal als {art} in der Liste.";
                 continue;
             }
             var bezugEinheit = string.IsNullOrWhiteSpace(b.Einheit) ? eltern.Einheit : Kennung(b.Einheit);
+            // Unveränderter Bezug ohne neue Masse behält die gespeicherte (sie kann von Hand eingetragen sein).
+            var bisher = vorhanden?.Eltern.FirstOrDefault(x => x.ElternId == eltern.Id && x.Art == art.ToString());
+            var masseEingabe = b.MasseKg ?? (bisher is not null && bisher.Menge == b.Menge && bisher.Einheit == bezugEinheit ? bisher.MasseKg : null);
             var kg = Chargenmassen.Bezug(new Menge(b.Menge, bezugEinheit), new Menge(eltern.Menge, eltern.Einheit), eltern.MasseKg,
-                ArtikelEndpunkte.Umrechnung(elternArtikel[eltern.ArtikelId]), b.MasseKg);
+                ArtikelEndpunkte.Umrechnung(elternArtikel[eltern.ArtikelId]), masseEingabe);
+            // Schon verwendet: andere Folgechargen und frühere Zeilen dieser Eingabe (Einsatz und Teilung derselben Charge).
+            var belegt = andere.GetValueOrDefault(eltern.Id) + bezuege.Where(x => x.Eltern.Id == eltern.Id).Sum(x => x.MasseKg);
+            var rest = new Chargenrest(eltern.Menge, eltern.MasseKg, belegt);
+            var befund = kg.Ok
+                ? Chargenverwendung.Pruefe(nr, eltern.MasseKg, belegt, kg.Wert, b.Ueberbuchungsgrund, bisher?.MasseKg, bisher?.Ueberbuchungsgrund)
+                : default;
+            stand?.Eltern.Add(new ElternRest(nr, art, rest.NichtVerwendetKg, rest.NichtVerwendeteMenge, eltern.Einheit, Einheiten.Anzeige(eltern.Einheit),
+                kg.Ok ? Chargenverwendung.Gerundet(kg.Wert) : null, kg.Ok && (!befund.Ok || befund.Wert.Ueberbucht)));
             if (!kg.Ok)
             {
                 fehler[feld] = $"Charge {nr}: {kg.Fehler}";
                 continue;
             }
-            bezuege.Add((eltern, art, b.Menge, bezugEinheit, kg.Wert));
-            elternanteile.Add(new Elternanteil(eltern.Nummer, Enum.Parse<Chargenstufe>(eltern.Stufe), kg.Wert, eltern.RezyklatAnteilProzent));
+            if (!befund.Ok)
+            {
+                fehler[$"{feld}.ueberbuchungsgrund"] = befund.Fehler!;
+                continue;
+            }
+            bezuege.Add((eltern, art, b.Menge, bezugEinheit, befund.Wert.MasseKg, befund.Wert.Grund));
+            elternanteile.Add(new Elternanteil(eltern.Nummer, Enum.Parse<Chargenstufe>(eltern.Stufe), befund.Wert.MasseKg, eltern.RezyklatAnteilProzent));
         }
 
         // Rezyklatanteil (F10)
@@ -446,7 +539,7 @@ internal static class ChargenEndpunkte
     private static bool KernGeaendert(ChargeEintrag c, Plan p) =>
         c.ArtikelId != p.Artikel.Id || c.Stufe != p.Stufe.ToString() || c.Menge != p.Menge || c.Einheit != p.Einheit
         || c.LaengeMm != p.Laenge || c.BreiteMm != p.Breite || c.DickeMm != p.Dicke || c.MasseKg != p.Masse.MasseKg
-        || c.RezyklatAnteilProzent != p.Anteil.AnteilProzent || c.RezyklatEingabe != p.Eingabe
+        || c.RezyklatAnteilProzent != Math.Round(p.Anteil.AnteilProzent, 10, MidpointRounding.AwayFromZero) || c.RezyklatEingabe != p.Eingabe
         || c.Eltern.Count != p.Bezuege.Count
         || p.Bezuege.Any(b => !c.Eltern.Any(x => x.ElternId == b.Eltern.Id && x.Art == b.Art.ToString() && x.Menge == b.Menge && x.Einheit == b.Einheit && x.MasseKg == b.MasseKg));
 
@@ -487,7 +580,7 @@ internal static class ChargenEndpunkte
                 zeile = new ChargenbezugEintrag { ElternId = b.Eltern.Id, ElternNummer = b.Eltern.Nummer, Art = b.Art.ToString() };
                 c.Eltern.Add(zeile);
             }
-            (zeile.Menge, zeile.Einheit, zeile.MasseKg) = (b.Menge, b.Einheit, b.MasseKg);
+            (zeile.Menge, zeile.Einheit, zeile.MasseKg, zeile.Ueberbuchungsgrund) = (b.Menge, b.Einheit, b.MasseKg, b.Grund);
         }
     }
 
@@ -500,21 +593,30 @@ internal static class ChargenEndpunkte
     internal static Rezyklatknoten Knoten(ChargeEintrag c, IReadOnlyDictionary<Guid, ArtikelEintrag> artikel, bool hatEltern) =>
         new(c.Nummer, Enum.Parse<Chargenstufe>(c.Stufe), Enum.Parse<Rezyklatart>(artikel[c.ArtikelId].Rezyklat), c.RezyklatAnteilProzent, hatEltern);
 
-    /// <summary>Kurzform mit Artikel und Anzahl der Eltern und Kinder (eine Abfrage je Art, nicht je Charge).</summary>
+    /// <summary>Kurzform mit Artikel, Werkstoff, Verwendung und Anzahl der Eltern und Kinder (eine Abfrage je Art, nicht je Charge).</summary>
     internal static async Task<IReadOnlyList<ChargeKurz>> KurzAsync(MaterialDbContext db, IReadOnlyCollection<ChargeEintrag> chargen, CancellationToken ct)
     {
         var ids = chargen.Select(c => c.Id).ToList();
         var artikel = await ArtikelAsync(db, chargen.Select(c => c.ArtikelId), ct);
         var eltern = await db.Chargenbezuege.AsNoTracking().Where(b => ids.Contains(b.KindId)).GroupBy(b => b.KindId).Select(g => new { g.Key, Anzahl = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Anzahl, ct);
-        var kinder = await db.Chargenbezuege.AsNoTracking().Where(b => ids.Contains(b.ElternId)).GroupBy(b => b.ElternId).Select(g => new { g.Key, Anzahl = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Anzahl, ct);
-        return [.. chargen.Select(c => Kurz(c, artikel[c.ArtikelId], eltern.GetValueOrDefault(c.Id), kinder.GetValueOrDefault(c.Id)))];
+        var kinder = await db.Chargenbezuege.AsNoTracking().Where(b => ids.Contains(b.ElternId)).GroupBy(b => b.ElternId)
+            .Select(g => new { g.Key, Anzahl = g.Count(), Kg = g.Sum(x => x.MasseKg) }).ToDictionaryAsync(x => x.Key, x => (x.Anzahl, x.Kg), ct);
+        var werkstoffIds = artikel.Values.Select(a => a.WerkstoffId).OfType<Guid>().Distinct().ToList();
+        var werkstoffe = await db.Werkstoffe.AsNoTracking().Where(w => werkstoffIds.Contains(w.Id)).ToDictionaryAsync(w => w.Id, ct);
+        return [.. chargen.Select(c =>
+        {
+            var a = artikel[c.ArtikelId];
+            return Kurz(c, a, a.WerkstoffId is { } w ? werkstoffe.GetValueOrDefault(w) : null, eltern.GetValueOrDefault(c.Id), kinder.GetValueOrDefault(c.Id));
+        })];
     }
 
-    private static ChargeKurz Kurz(ChargeEintrag c, ArtikelEintrag a, int eltern, int kinder)
+    private static ChargeKurz Kurz(ChargeEintrag c, ArtikelEintrag a, WerkstoffEintrag? w, int eltern, (int Anzahl, decimal Kg) kinder)
     {
+        var rest = new Chargenrest(c.Menge, c.MasseKg, kinder.Kg);
         var stufe = Enum.Parse<Chargenstufe>(c.Stufe);
         return new(c.Id, c.Nummer, a.Nummer, a.Bezeichnung, a.Rezyklat, c.ArtikelIndex, c.Stufe, Chargentexte.Stufe(stufe), Chargentexte.Herkunft(stufe).ToString(),
-            c.Menge, c.Einheit, Einheiten.Anzeige(c.Einheit), c.MasseKg, c.RezyklatAnteilProzent, c.Status, c.EntstandenAm, c.Schmelze, eltern, kinder);
+            c.Menge, c.Einheit, Einheiten.Anzeige(c.Einheit), c.MasseKg, c.RezyklatAnteilProzent, c.Status, c.EntstandenAm, c.Schmelze, eltern, kinder.Anzahl,
+            w?.Nummer, w?.Bezeichnung, c.LieferantenCharge, rest.VerwendetKg, rest.NichtVerwendetKg, rest.NichtVerwendeteMenge);
     }
 
     /// <summary>Vollständige Ausgabe mit Eltern, Kindern, Rechenweg des Anteils, gesperrten Vorfahren und Zeugnissen (eigene und geerbte).</summary>
@@ -548,16 +650,18 @@ internal static class ChargenEndpunkte
             .Select(t => new ChargenzeugnisAusgabe(ZeugnisEndpunkte.Ausgabe(t.z), nr[t.ChargeId], t.ChargeId != id))
             .ToList();
 
+        var rest = new Chargenrest(c.Menge, c.MasseKg, kinderBezuege.Sum(b => b.MasseKg));
+        var schwerer = Chargenverwendung.SchwererAlsEinsatz(c.MasseKg, c.Eltern.Sum(b => b.MasseKg), c.Eltern.Count > 0);
         return new ChargeAusgabe(
             c.Id, c.Nummer, a.Nummer, a.Bezeichnung, a.Rezyklat, a.Sorte, a.Chargenpflichtig, a.Zeichnungsteil, c.ArtikelIndex,
             c.Stufe, Chargentexte.Stufe(stufe), Chargentexte.Herkunft(stufe).ToString(), c.Menge, c.Einheit, Einheiten.Anzeige(c.Einheit),
             c.LaengeMm, c.BreiteMm, c.DickeMm, c.MasseKg, c.MasseHerkunft, c.MasseRechenweg,
             c.RezyklatAnteilProzent, c.RezyklatEingabe, rechenweg,
             c.EntstandenAm, c.HaltbarBis, c.Lieferant, c.LieferantenCharge, c.Schmelze, c.Status, c.Sperrgrund, c.Herkunftsbeleg,
-            [.. c.Eltern.OrderBy(b => b.ElternNummer, StringComparer.Ordinal).Select(b => new BezugAusgabe(kurz[b.ElternId], b.Art, b.Menge, b.Einheit, Einheiten.Anzeige(b.Einheit), b.MasseKg))],
-            [.. kinderBezuege.OrderBy(b => kurz[b.KindId].Nummer, StringComparer.Ordinal).Select(b => new BezugAusgabe(kurz[b.KindId], b.Art, b.Menge, b.Einheit, Einheiten.Anzeige(b.Einheit), b.MasseKg))],
-            kinderBezuege.Sum(b => b.MasseKg),
+            [.. c.Eltern.OrderBy(b => b.ElternNummer, StringComparer.Ordinal).Select(b => new BezugAusgabe(kurz[b.ElternId], b.Art, b.Menge, b.Einheit, Einheiten.Anzeige(b.Einheit), b.MasseKg, b.Ueberbuchungsgrund))],
+            [.. kinderBezuege.OrderBy(b => kurz[b.KindId].Nummer, StringComparer.Ordinal).Select(b => new BezugAusgabe(kurz[b.KindId], b.Art, b.Menge, b.Einheit, Einheiten.Anzeige(b.Einheit), b.MasseKg, b.Ueberbuchungsgrund))],
+            rest.VerwendetKg,
             [.. verwandte.Where(x => vorfahren.Chargen.Contains(x.Id) && x.Status == nameof(Chargenstatus.Gesperrt)).Select(x => x.Nummer).Order(StringComparer.Ordinal)],
-            zeugnisAusgaben, c.Version, c.GeaendertAm);
+            zeugnisAusgaben, c.Version, c.GeaendertAm, rest.NichtVerwendetKg, rest.NichtVerwendeteMenge, schwerer is null ? [] : [schwerer]);
     }
 }

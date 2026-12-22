@@ -43,6 +43,7 @@ import { describeSchichtmodell, formatDate, formatHours, formatRange, isoDate, w
 import { formatNumber } from '../lib/format'
 import { useDarf } from '../lib/berechtigungen'
 import { hrefFor, type Route } from '../lib/router'
+import { useFormular, useUngesichert } from '../lib/ungesichert'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
 
@@ -70,13 +71,14 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
   const nurLesen = !darf(nummer !== null ? 'ressourcen.arbeitsplatz.aendern' : 'ressourcen.arbeitsplatz.anlegen')
   const darfAnlegen = darf('ressourcen.arbeitsplatz.anlegen')
   const [ap, setAp] = useState<Arbeitsplatz | null>(null)
-  const [form, setForm] = useState<ArbeitsplatzFormular>(() => leeresFormular())
+  const { form, setForm, laden, vorbelegen, geaendert } = useFormular<ArbeitsplatzFormular>(() => leeresFormular())
   const [feldfehler, setFeldfehler] = useState<Feldfehler>({})
   const [meldung, setMeldung] = useState<Meldung | null>(null)
   const [gruppen, setGruppen] = useState<Arbeitsplatzgruppe[]>([])
   const [modelle, setModelle] = useState<Schichtmodell[]>([])
   const [kapazitaet, setKapazitaet] = useState<{ schluessel: string; daten: Kapazitaet } | null>(null)
-  const [energie, setEnergie] = useState<EnergiebedarfZeile[]>([])
+  const { form: energie, setForm: setEnergie, laden: ladeEnergie, geaendert: energieGeaendert } = useFormular<EnergiebedarfZeile[]>(() => [])
+  useUngesichert((geaendert || energieGeaendert) && !nurLesen)
   const [energiefehler, setEnergiefehler] = useState<Record<string, string>>({})
   const [energiekosten, setEnergiekosten] = useState<{ schluessel: string; daten: ArbeitsplatzEnergie } | null>(null)
   const [sichert, setSichert] = useState(false)
@@ -93,8 +95,8 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
     if (nummer === null && vorlage === undefined) {
       setAp(null)
       setGeladen(null)
-      setForm((f) => leeresFormular(f.schichtmodellId))
-      setEnergie([])
+      laden(leeresFormular(form.schichtmodellId))
+      ladeEnergie([])
       setLaedt(false)
     } else if (nummer === null || nummer !== geladen) {
       setLaedt(true)
@@ -107,14 +109,14 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
       ([g, m]) => {
         setGruppen(g)
         setModelle(m)
-        setForm((f) => (f.schichtmodellId || !m[0] ? f : { ...f, schichtmodellId: m[0].id }))
+        vorbelegen((f) => (f.schichtmodellId || !m[0] ? f : { ...f, schichtmodellId: m[0].id }))
       },
       (e: unknown) => {
         if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Stammdaten nicht geladen.', text: text(e) })
       },
     )
     return () => ctrl.abort()
-  }, [])
+  }, [vorbelegen])
 
   // Arbeitsplatz laden (Ändern) bzw. Vorlage übernehmen (Anlegen). Nach dem Anlegen wechselt nur die Adresse.
   useEffect(() => {
@@ -132,13 +134,13 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
         if (nummer !== null) {
           setGeladen(a.nummer)
           setAp(a)
-          setForm(formularAus(a))
+          laden(formularAus(a))
         } else {
           setAp(null)
-          setForm(formularAusVorlage(a))
+          laden(formularAusVorlage(a))
           setMeldung({ tone: 'information', title: `Vorlage ${a.nummer}.`, text: 'Werte sind übernommen; neue Nummer und Bezeichnung eintragen.' })
         }
-        setEnergie(energiezeilenAus(a.energiebedarf ?? undefined))
+        ladeEnergie(energiezeilenAus(a.energiebedarf ?? undefined))
         setEnergiefehler({})
         setFeldfehler({})
       },
@@ -149,7 +151,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
       },
     )
     return () => ctrl.abort()
-  }, [nummer, vorlage, geladen])
+  }, [nummer, vorlage, geladen, laden, ladeEnergie])
 
   // Kapazitätsvorschau des gesicherten Stands: vier Wochen ab Montag der laufenden Woche.
   const schluessel = ap ? `${ap.id}/${ap.version}` : null
@@ -196,8 +198,8 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
         const neu = ap ? await updateArbeitsplatz(ap.id, mitEnergie) : await createArbeitsplatz(mitEnergie)
         setGeladen(neu.nummer)
         setAp(neu)
-        setForm(formularAus(neu))
-        setEnergie(energiezeilenAus(neu.energiebedarf ?? undefined))
+        laden(formularAus(neu))
+        ladeEnergie(energiezeilenAus(neu.energiebedarf ?? undefined))
         setEnergiefehler({})
         setFeldfehler({})
         setMeldung({ tone: 'positive', title: `Arbeitsplatz ${neu.nummer} ${ap ? erfolg : 'angelegt'}.`, text: `Kapazität ${formatHours(neu.kapazitaetStundenJeWoche)} h je Woche.` })
@@ -216,7 +218,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
         setSichert(false)
       }
     },
-    [ap, energie, form, nurLesen, onOpen, sichert],
+    [ap, energie, form, laden, ladeEnergie, nurLesen, onOpen, sichert],
   )
 
   // Tastatur: Strg+S sichert, F3 zurück zur Liste.
@@ -317,7 +319,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
 
           {nurLesen ? <MessageStrip tone="information" title="Nur Anzeige.">Für Änderungen fehlt die Berechtigung.</MessageStrip> : null}
           <form className="tw-form" aria-label="Arbeitsplatz" onSubmit={(e) => { e.preventDefault(); void sichern(ap?.gesperrt ?? false, 'gesichert') }}>
-            <fieldset className="tw-fieldset-plain" disabled={nurLesen}>
+            <fieldset className="tw-fieldset-plain" disabled={nurLesen || laedt}>
             <Card title="Grunddaten" id="card-grund">
               <div className="tw-form-grid">
                 <Field {...f('nummer')} label="Nummer" required hint={neu ? 'Bis 20 Zeichen, z. B. 3202. Später nicht mehr änderbar.' : 'Nicht änderbar.'}>

@@ -231,6 +231,7 @@ Metall: Zukauf-Charge (Schmelze, 3.1) ─► Abschnitt/Reststück ─► Fertigu
 | `art` | `Einsatz` (Komponente geht ein), `Teilung` (Kind ist Teilmenge derselben Ware) |
 | `menge`, `einheit` | verwendete Teilmenge der Eltern-Charge |
 | `masse_kg` | dieselbe Teilmenge in kg (Anteilsrechnung) |
+| `ueberbuchungsgrund` | Begründung, wenn die Eltern-Charge mit diesem Bezug überbucht ist (Regel 4), sonst leer |
 
 ### 4.2 Regeln
 
@@ -241,9 +242,12 @@ Metall: Zukauf-Charge (Schmelze, 3.1) ─► Abschnitt/Reststück ─► Fertigu
    Stufe Zukauf ohne Eltern trägt den eingegebenen Wert (Standard 0).
 3. Der Anteil wird beim Sichern **berechnet und gespeichert**; Eltern mit Kindern sind in Menge, Masse und Anteil
    nicht mehr änderbar (409), damit gespeicherte Werte nie veralten.
-4. **Teilmengen:** Die Summe der Bezüge einer Eltern-Charge darf deren `masse_kg` übersteigen (keine
-   Bestandsprüfung in 2b); die Auskunft liefert „verwendet kg / Ursprung kg“ als Hinweis. Die harte Prüfung kommt
-   mit dem Lager.
+4. **Teilmengen (geändert mit R1, 22.12.2026):** Die Summe der Bezüge einer Eltern-Charge bleibt höchstens deren
+   `masse_kg`; mehr nur mit Begründung (Messdifferenz), sonst 400 am Feld `eltern[i].ueberbuchungsgrund`. Die
+   Eltern-Zeilen sind beim Sichern gesperrt (`FOR UPDATE`), gleichzeitige Verwendungen überbuchen nicht. Schon
+   überbuchte Bezüge ohne Grund bleiben änderbar, solange sie nicht wachsen. Ist eine Folgecharge schwerer als ihr
+   Einsatz, gibt es einen Hinweis. Liste und Charge zeigen „nicht verwendet“ (Entstehung − Verwendung); das ist kein
+   Lagerbestand, den führt erst das Modul `lager`. Bis R1 galt: keine Prüfung, nur Hinweis.
 5. Chargenpflicht folgt dem Artikel; Chargen für nicht chargenpflichtige Artikel sind erlaubt.
 
 ### 4.3 Genealogie
@@ -479,7 +483,7 @@ Tests:
 
 ### Ausdrücklich nicht in 2b
 
-Lagerbuchungen und Bestand (auch kein Restbestand je Charge), Lagerplätze, Inventur; Einkauf, Lieferanten,
+Lagerbuchungen und Bestand (je Charge nur „nicht verwendet“ aus den Bezügen, seit R1), Lagerplätze, Inventur; Einkauf, Lieferanten,
 Lieferantenpreise, Wareneingang; MRP/Disposition, Mindestbestände; Rezepturen und Farbmischung (eigener Punkt,
 baut auf Artikel + Bezug `Einsatz` auf); Stücklisten; Kundensperre am Kunden und Prüfung im Beleg; Etiketten und
 Scan; Dokument-Upload; Plantafelwirkung der Betriebsmittel, Werkzeugversionen, Einstellblätter, Werkzeugprojekt;

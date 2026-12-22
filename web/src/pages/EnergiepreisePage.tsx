@@ -20,6 +20,7 @@ import { formatDate } from '../lib/datum'
 import { parseNumber } from '../lib/format'
 import { zahlText } from '../lib/material'
 import { hrefFor } from '../lib/router'
+import { useFormular, useUngesichert } from '../lib/ungesichert'
 
 interface Meldung { tone: Tone; title: string; text: string }
 interface Formular { energieart: string; gueltigAb: string; energiepreisEuro: string; preismenge: string; preiseinheit: string }
@@ -36,7 +37,8 @@ export function EnergiepreisePage() {
   const pflegen = darf('ressourcen.stammdaten.aendern') && preise
   const [liste, setListe] = useState<Energiepreis[] | null>(null)
   const [stand, setStand] = useState(0)
-  const [form, setForm] = useState<Formular>(leer())
+  const { form, setForm, laden, geaendert } = useFormular<Formular>(leer)
+  useUngesichert(geaendert && pflegen)
   const [bearbeitet, setBearbeitet] = useState<Energiepreis | null>(null)
   const [feldfehler, setFeldfehler] = useState<Partial<Record<string, string>>>({})
   const [meldung, setMeldung] = useState<Meldung | null>(null)
@@ -57,7 +59,7 @@ export function EnergiepreisePage() {
 
   const bearbeiten = (p: Energiepreis) => {
     setBearbeitet(p)
-    setForm({ energieart: p.energieart, gueltigAb: p.gueltigAb, energiepreisEuro: p.energiepreisEuro === undefined ? '' : zahlText(p.energiepreisEuro, 6), preismenge: zahlText(p.preismenge, 3), preiseinheit: p.preiseinheit })
+    laden({ energieart: p.energieart, gueltigAb: p.gueltigAb, energiepreisEuro: p.energiepreisEuro === undefined ? '' : zahlText(p.energiepreisEuro, 6), preismenge: zahlText(p.preismenge, 3), preiseinheit: p.preiseinheit })
     setFeldfehler({})
   }
 
@@ -80,7 +82,7 @@ export function EnergiepreisePage() {
       const x = bearbeitet ? await updateEnergiepreis(bearbeitet.id, eingabe) : await createEnergiepreis(eingabe)
       setMeldung({ tone: 'positive', title: `${x.energieart} ab ${formatDate(x.gueltigAb)} gesichert.`, text: `${preisText(x)}${x.aktuell ? ' · gilt heute' : ''}.` })
       setBearbeitet(null)
-      setForm(leer(x.energieart))
+      laden(leer(x.energieart))
       setFeldfehler({})
       setStand((s) => s + 1)
     } catch (e) {
@@ -96,7 +98,7 @@ export function EnergiepreisePage() {
     if (!window.confirm(`${p.energieart} ab ${formatDate(p.gueltigAb)} löschen?`)) return
     try {
       await deleteEnergiepreis(p.id, p.version)
-      if (bearbeitet?.id === p.id) { setBearbeitet(null); setForm(leer(p.energieart)) }
+      if (bearbeitet?.id === p.id) { setBearbeitet(null); laden(leer(p.energieart)) }
       setStand((s) => s + 1)
     } catch (e) {
       setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e) })
@@ -185,7 +187,7 @@ export function EnergiepreisePage() {
                 </div>
                 <div className="tw-form-row">
                   <button type="submit" className="tw-btn tw-btn-emphasized" disabled={sichert}>Sichern</button>
-                  {bearbeitet ? <button type="button" className="tw-btn tw-btn-transparent" onClick={() => { setBearbeitet(null); setForm(leer(form.energieart)); setFeldfehler({}) }}>Abbrechen</button> : null}
+                  {bearbeitet ? <button type="button" className="tw-btn tw-btn-transparent" onClick={() => { setBearbeitet(null); laden(leer(form.energieart)); setFeldfehler({}) }}>Abbrechen</button> : null}
                 </div>
               </form>
               <p className="tw-caption tw-card-note">Druckluft als Preis je kWh Verdichterleistung (samt Verlusten). Ein neuer Preis ab einem Datum löst den alten ab; frühere Kalkulationen behalten ihren Stand.</p>

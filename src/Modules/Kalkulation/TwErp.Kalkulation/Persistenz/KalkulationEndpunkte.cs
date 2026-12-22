@@ -101,8 +101,9 @@ internal static class KalkulationEndpunkte
 
         gespeichert.MapGet("", Liste).Berechtigung(KalkulationBerechtigungen.Sehen);
         gespeichert.MapGet("/{id:guid}", Lesen).Berechtigung(KalkulationBerechtigungen.Sehen);
-        gespeichert.MapPost("", Anlegen).Berechtigung(KalkulationBerechtigungen.Anlegen);
-        gespeichert.MapPut("/{id:guid}", Aendern).Berechtigung(KalkulationBerechtigungen.Aendern);
+        // Abweichende Zuschläge und Gewinn (Sätze der Schemazeilen) nur mit eigenem Recht, sonst 403.
+        gespeichert.MapPost("", Anlegen).Berechtigung(KalkulationBerechtigungen.Anlegen).PrueftSelbst(KalkulationBerechtigungen.ZuschlaegeAendern);
+        gespeichert.MapPut("/{id:guid}", Aendern).Berechtigung(KalkulationBerechtigungen.Aendern).PrueftSelbst(KalkulationBerechtigungen.ZuschlaegeAendern);
         gespeichert.MapDelete("/{id:guid}", Loeschen).Berechtigung(KalkulationBerechtigungen.Loeschen);
         // Änderungen am Einzelsatz: wer die Kalkulation sehen darf; Sätze/Zuschläge nur mit details.sehen.
         gespeichert.MapGet("/{id:guid}/aenderungen", Aenderungen).Berechtigung(KalkulationBerechtigungen.Sehen);
@@ -201,6 +202,10 @@ internal static class KalkulationEndpunkte
         {
             return fehler;
         }
+        if (await ZuschlaegeGesperrtAsync(auftrag!, null, dienste, ct) is { } gesperrt)
+        {
+            return gesperrt;
+        }
         var (vorbereitet, problem) = await Zuordnen(auftrag!, null, Heute(), dienste, ct);
         if (problem is not null)
         {
@@ -264,6 +269,10 @@ internal static class KalkulationEndpunkte
         {
             return fehler;
         }
+        if (await ZuschlaegeGesperrtAsync(auftrag, eintrag.ZuAuftrag(), dienste, ct) is { } gesperrt)
+        {
+            return gesperrt;
+        }
         var (vorbereitet, problem) = await Zuordnen(auftrag, eintrag.ZuAuftrag(), Stichtag(eintrag), dienste, ct);
         if (problem is not null)
         {
@@ -287,6 +296,13 @@ internal static class KalkulationEndpunkte
         }
         return Results.Ok(await Detail(eintrag, dienste, ct));
     }
+
+    /// <summary>403 mit Klartext, wenn Zuschläge, Gewinn oder Schema geändert sind und das Recht dafür fehlt; nichts wird still verworfen.</summary>
+    private static async Task<IResult?> ZuschlaegeGesperrtAsync(Kalkulationsauftrag neu, Kalkulationsauftrag? bisher, IServiceProvider dienste, CancellationToken ct) =>
+        Zuschlagsrecht.Aenderung(neu, bisher) is not { } was || await dienste.GetRequiredService<IBerechtigungen>().HatAsync(KalkulationBerechtigungen.ZuschlaegeAendern, ct)
+            ? null
+            : Endpunktschutz.KeineBerechtigung(dienste, KalkulationBerechtigungen.ZuschlaegeAendern,
+                $"Nicht gesichert: {was}. Dafür fehlt das Recht „Zuschläge und Gewinn ändern“ ({KalkulationBerechtigungen.ZuschlaegeAendern}). Die Sätze auf den bisherigen Stand setzen und erneut sichern.");
 
     private static async Task<IResult> Loeschen(Guid id, int? version, KalkulationDbContext db, CancellationToken ct)
     {

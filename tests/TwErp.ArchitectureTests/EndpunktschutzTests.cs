@@ -62,6 +62,11 @@ public sealed class EndpunktschutzTests(OhneDatenbankFactory factory) : IClassFi
         Assert.Equal(Anonym.Order(StringComparer.Ordinal), anonym);
     }
 
+    /// <summary>Schlüssel der Schutzart und die, die der Endpunkt je nach Inhalt selbst prüft.</summary>
+    private static IEnumerable<string> Verwendet(RouteEndpoint e) =>
+        e.Metadata.GetOrderedMetadata<BerechtigungMetadata>().Select(b => b.Schluessel)
+            .Concat(e.Metadata.GetOrderedMetadata<InhaltsberechtigungMetadata>().Select(b => b.Schluessel));
+
     [Fact]
     public void Schluessel_stehen_im_Katalog_und_gehoeren_zum_Modul_der_Route()
     {
@@ -72,15 +77,15 @@ public sealed class EndpunktschutzTests(OhneDatenbankFactory factory) : IClassFi
             var pfad = e.RoutePattern.RawText?.TrimStart('/') ?? "";
             var teile = pfad.Split('/');
             var modul = teile is ["api", var m, ..] ? m : null;
-            foreach (var b in e.Metadata.GetOrderedMetadata<BerechtigungMetadata>())
+            foreach (var schluessel in Verwendet(e))
             {
-                if (!katalog.Enthaelt(b.Schluessel))
+                if (!katalog.Enthaelt(schluessel))
                 {
-                    fehler.Add($"{Name(e)}: {b.Schluessel} steht nicht im Katalog");
+                    fehler.Add($"{Name(e)}: {schluessel} steht nicht im Katalog");
                 }
-                else if (katalog.Finde(b.Schluessel)!.Modul != modul)
+                else if (katalog.Finde(schluessel)!.Modul != modul)
                 {
-                    fehler.Add($"{Name(e)}: {b.Schluessel} gehört nicht zum Modul der Route ({modul})");
+                    fehler.Add($"{Name(e)}: {schluessel} gehört nicht zum Modul der Route ({modul})");
                 }
             }
         }
@@ -90,7 +95,7 @@ public sealed class EndpunktschutzTests(OhneDatenbankFactory factory) : IClassFi
     [Fact]
     public void Jeder_Nicht_Feld_Schluessel_wird_von_einem_Endpunkt_verwendet()
     {
-        var verwendet = Endpunkte().SelectMany(e => e.Metadata.GetOrderedMetadata<BerechtigungMetadata>()).Select(b => b.Schluessel).ToHashSet();
+        var verwendet = Endpunkte().SelectMany(Verwendet).ToHashSet();
         var katalog = factory.Services.GetRequiredService<ModuleCatalog>().Berechtigungen;
 
         var unbenutzt = katalog.Alle.Where(b => !b.IstFeld && !verwendet.Contains(b.Schluessel)).Select(b => b.Schluessel).ToList();
@@ -190,7 +195,7 @@ public class BerechtigungskatalogTests
     {
         { Systemrollen.Kalkulator, [
             "kalkulation.kalkulation.sehen", "kalkulation.kalkulation.anlegen", "kalkulation.kalkulation.aendern", "kalkulation.kalkulation.loeschen",
-            "kalkulation.details.sehen", "kalkulation.schnittwerte.sehen", "kalkulation.schnittwerte.aendern", "kalkulation.vorlagen.sehen",
+            "kalkulation.details.sehen", "kalkulation.zuschlaege.aendern", "kalkulation.schnittwerte.sehen", "kalkulation.schnittwerte.aendern", "kalkulation.vorlagen.sehen",
             "kalkulation.vorlagen.aendern", "kalkulation.schema.sehen", "kalkulation.schema.aendern", "ressourcen.arbeitsplatz.sehen", "ressourcen.saetze.sehen",
             "ressourcen.stammdaten.sehen", "ressourcen.kalender.sehen", "ressourcen.betriebsmittel.sehen",
             "material.werkstoff.sehen", "material.werkstoff.anlegen", "material.werkstoff.aendern", "material.werkstoff.loeschen",
@@ -198,7 +203,8 @@ public class BerechtigungskatalogTests
             "material.charge.sehen", "material.charge.anlegen", "material.zeugnis.sehen", "material.rezyklat.pruefen",
             "system.mengeneinheit.sehen", "system.mengeneinheit.aendern"] },
         { Systemrollen.Arbeitsvorbereitung, [
-            "kalkulation.kalkulation.sehen", "kalkulation.schnittwerte.sehen", "kalkulation.schnittwerte.aendern", "kalkulation.vorlagen.sehen",
+            "kalkulation.kalkulation.sehen", "kalkulation.kalkulation.anlegen", "kalkulation.kalkulation.aendern", "kalkulation.details.sehen",
+            "kalkulation.schnittwerte.sehen", "kalkulation.schnittwerte.aendern", "kalkulation.vorlagen.sehen",
             "ressourcen.arbeitsplatz.sehen", "ressourcen.arbeitsplatz.anlegen", "ressourcen.arbeitsplatz.aendern",
             "ressourcen.arbeitsplatz.loeschen", "ressourcen.saetze.sehen", "ressourcen.stammdaten.sehen",
             "ressourcen.stammdaten.aendern", "ressourcen.kalender.sehen", "ressourcen.kalender.aendern",

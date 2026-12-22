@@ -176,7 +176,9 @@ Konzept: `docs/konzepte/benutzerverwaltung.md` (Paket A und B umgesetzt; PIN/Aus
 - **Berechtigungen** meldet jedes Modul im Manifest an (`Berechtigung`-Liste, Rollenvorschlag je
   mitgelieferter Rolle); `ModuleCatalog` prüft sie beim Start. Jeder Endpunkt trägt genau eines:
   `.Berechtigung(schluessel)`, `.Anonym()` oder `.NurAngemeldet()` (Architekturtest
-  `EndpunktschutzTests`). 401/403 kommen als ProblemDetails, 403 mit `berechtigung`.
+  `EndpunktschutzTests`). 401/403 kommen als ProblemDetails, 403 mit `berechtigung`. Hängt ein Recht vom Inhalt der
+  Anfrage ab, zusätzlich `.PrueftSelbst(schluessel)` und im Endpunkt `Endpunktschutz.KeineBerechtigung` (Beispiel:
+  `kalkulation.zuschlaege.aendern` bei POST/PUT einer Kalkulation).
 - **Erstinstallation:** Gibt es keinen aktiven Systemverwalter, schreibt der Start einen Einrichtungscode
   ins Log und in `einrichtung.txt` neben der exe (`Anmeldung:Einrichtungsdatei`); die Anmeldeseite bietet
   dann „Ersteinrichtung“.
@@ -196,7 +198,7 @@ Konzept: `docs/konzepte/benutzerverwaltung.md` (Paket A und B umgesetzt; PIN/Aus
 - **Änderungsprotokoll:** Tabelle `aenderung` in jedem Modulschema, geschrieben von `ModulDbContext` in
   derselben `SaveChanges`-Transaktion. Protokolliert werden Entitäten mit `[Protokolliert("Art", Schluessel=…)]`,
   Kinder mit `[ProtokollTeil]`; `[NichtProtokolliert]`, `[OhneWert]` (nur „geändert“) und
-  `[Feldberechtigung]` (Feld nur mit Feldrecht sichtbar) an Eigenschaften. Lesen: `Aenderungsprotokoll.LesenAsync`;
+  `[Feldberechtigung]` (Feld nur mit Feldrecht sichtbar), `[AuchBeimAnlegen]` (gesetzter Wert steht schon in „Angelegt“) an Eigenschaften. Lesen: `Aenderungsprotokoll.LesenAsync`;
   je Objekt `GET /api/kalkulation/{id}/aenderungen`, `GET /api/ressourcen/arbeitsplaetze/{id}/aenderungen`
   (Recht „sehen“ des Objekts), zentral `GET /api/system/protokoll` und `GET /api/system/anmeldeprotokoll`
   (`system.protokoll.sehen`). Demodaten-Reset schreibt nur einen Hinweis (`Protokollschalter.Aus`).
@@ -207,6 +209,14 @@ Konzept: `docs/konzepte/benutzerverwaltung.md` (Paket A und B umgesetzt; PIN/Aus
 - **Oberfläche:** `berechtigungFuer(route)` in `web/src/lib/router.ts` nennt den Schlüssel je Seite; Launchpad,
   T-Code-Feld und Direktaufruf (Seite „Keine Berechtigung“ mit Schlüssel) richten sich danach. Seiten fragen
   `useDarf()` für Knöpfe und schalten Formulare ohne Änderungsrecht per `<fieldset disabled>` auf nur lesen.
+
+- **Ungesicherte Änderungen:** Jede Pflegeseite hält ihr Formular mit `useFormular` (`laden` nach Laden/Sichern,
+  `vorbelegen` für Vorschlagswerte) und meldet sich mit `useUngesichert(geaendert && !nurLesen)` an
+  (`web/src/lib/ungesichert.ts`); nach dem Löschen `freigeben()` vor dem Verlassen. Die Rückfrage selbst stellt nur
+  `useRoute` (`navigate`, Links, Zurück/Vorwärts, `vorVerlassen` für Abmelden) bzw. der Browser beim Schließen.
+- **Suche in Listen:** immer `sucher(eingabe)(feld1, feld2, …)` aus `web/src/lib/suche.ts`, auf dem Server
+  `abfrage.Suche(eingabe, x => x.Feld, …)` (`TwErp.Kernel.Data/Suche/Suchfilter.cs`) bzw. `Suchtext` im Kern; neue Fälle in
+  `tests/suchfaelle.json` prüfen alle drei.
 
 | Schlüssel | Standard | Wirkung |
 |---|---|---|
@@ -297,8 +307,8 @@ Invoke-RestMethod -Method Post http://localhost:5080/api/system/demo/zuruecksetz
 | GET | `/api/kalkulation/vorgaben` | Vorgabe der Verrechnung je Einmalkostenart (Werkzeug/Vorrichtung separat, Programmierung/Erstmuster/Sonstiges umlegen), Vorgabeschema `schema { kennung, version }` |
 | GET | `/api/kalkulation/{id}` | Auftrag + Ergebnis (Regelwerk 2: Schema mit `exakt`/`jePreiseinheit`, Arbeitsgänge mit Rüst-/Lauf-/Fremdkosten, `preisJePreiseinheit`, `positionswert`, `einmalkostenSeparat`, `hinweise`), `nummer`, `version`, `regelwerk`, `schnappschuss` (Regelwerk 1: Stand von damals; Regelwerk 2: beim Sichern eingefroren mit `schemaBezug`, `ergebnis`, `benutzer`, `zeitpunkt`), `abgleich` je Arbeitsgang (`stammMaschinensatzEuro`, `stammLohnsatzEuro`, Energie, `satzUngeteilt`, `gesperrt`, `bekannt`, `abweichung`) |
 | GET | `/api/kalkulation/{id}/staffel?losgroessen=` | Staffel je Menge: `preiseinheit`, `preisJePreiseinheit`, `positionswert`, `verkaufspreisExakt` |
-| POST | `/api/kalkulation` | Body `Kalkulationsauftrag` (Arbeitsgänge mit `maschinensatzEuro`, `lohnsatzEuro`, `bedienanteil`, Energie, `fremd`; `einmalkosten`, `preiseinheit`, `fertiggewichtKg`, `oberflaecheM2`, `einstellteile`, `ausschussProzent`, `schema { kennung, version }` (fehlt = Vorgabeschema; nur aktive Versionen), `saetze [{ zeile, wert }]` nur Übersteuerungen) → 201 mit fortlaufender `nummer` je Mandant; nicht rechenbar, unbekannter oder gesperrter Arbeitsplatz, Schema nicht aktiv, Satz nicht übersteuerbar → 400 |
-| PUT | `/api/kalkulation/{id}` | Body `{ version, auftrag }` → 200, rechnet mit Regelwerk 2 und dem Schema (bisherige, auch abgelöste Version oder eine aktive) und schreibt den Schnappschuss neu; veraltete Version → 409 |
+| POST | `/api/kalkulation` | Body `Kalkulationsauftrag` (Arbeitsgänge mit `maschinensatzEuro`, `lohnsatzEuro`, `bedienanteil`, Energie, `fremd`; `einmalkosten`, `preiseinheit`, `fertiggewichtKg`, `oberflaecheM2`, `einstellteile`, `ausschussProzent`, `schema { kennung, version }` (fehlt = Vorgabeschema; nur aktive Versionen), `saetze [{ zeile, wert }]` nur Übersteuerungen) → 201 mit fortlaufender `nummer` je Mandant; nicht rechenbar, unbekannter oder gesperrter Arbeitsplatz, Schema nicht aktiv, Satz nicht übersteuerbar → 400; `saetze` ohne `kalkulation.zuschlaege.aendern` → 403 |
+| PUT | `/api/kalkulation/{id}` | Body `{ version, auftrag }` → 200, rechnet mit Regelwerk 2 und dem Schema (bisherige, auch abgelöste Version oder eine aktive) und schreibt den Schnappschuss neu; veraltete Version → 409; andere `saetze` oder anderes Schema ohne `kalkulation.zuschlaege.aendern` → 403, nichts gesichert |
 | GET | `/api/kalkulation/schemata/auswahl?kennung=&version=` | Schemata zur Wahl (aktive, dazu die genannte Version) mit Zeilen; ohne Datenbank STANDARD 1 (`kalkulation.kalkulation.sehen`) |
 | GET | `/api/kalkulation/schemata[/{id}]` | KS02/KS03: Liste bzw. Version mit `zeilen`, `fehler` (Prüfung), `verwendungen`, `versionen`; Sätze unter `kalkulation.details.sehen` (`kalkulation.schema.sehen`) |
 | POST | `/api/kalkulation/schemata/probe` | `{ kennung, bezeichnung, zeilen, kalkulationId? }` → `{ fehler, kalkulation, ergebnis, vergleichSchema, vergleichPreisJePreiseinheit }` mit dem Beispielteil oder der Kalkulation |
@@ -471,7 +481,7 @@ Mahlgut, Hilfsstoffe, Teile) und die Chargenkette 26-000001 … 26-000014 mit dr
 | GET, POST | `/api/system/mengeneinheiten` | `{ feste, eigene[{ kennung, bezeichnung, gesperrt, verwendung }] }`; Kennung A–Z/0–9 ≤ 8, keine Katalogkennung → 400 |
 | PUT, DELETE | `/api/system/mengeneinheiten/{id}` | Kennung fest; veraltet 409; verwendet → 409 mit Artikeln |
 | GET | `/api/material/werkstoffe/stamm`, `/api/material/artikel/stamm` | Arten, Zerspanungsgruppen, Formen mit Maßfeldern, Einheiten (ohne Datenbank) |
-| GET, POST | `/api/material/werkstoffe?suche=&nummer=` | Suche in Nummer, Bezeichnung, Kurzname, Werkstoffnummer, Norm; `anzahlArtikel` |
+| GET, POST | `/api/material/werkstoffe?suche=&nummer=` | Suche (Wörter einzeln, siehe „Suche in Listen“) in Nummer, Bezeichnung, Kurzname, Werkstoffnummer, Norm; `anzahlArtikel` |
 | GET, PUT, DELETE | `/api/material/werkstoffe/{id}`, `…/aenderungen` | Nummer fest; Löschen mit Artikeln → 409 (sperren) |
 | GET, POST | `/api/material/artikel?suche=&werkstoff=&form=&nummer=` | Artikel mit `einheiten[{ einheit, zaehler, nenner, herkunft, einsInBasis, basisInEinheit, rechenweg }]` |
 | GET, PUT, DELETE | `/api/material/artikel/{id}`, `…/aenderungen` | Nummer fest; gesperrter Werkstoff nur, wenn er schon am Artikel hing |
@@ -489,7 +499,8 @@ Verträge `IChargenAuskunft`, `IRezyklatPruefung` (Abnehmer als record mit `Rezy
 | Methode | Pfad | Antwort |
 |---|---|---|
 | GET | `/api/material/chargen/stamm` | Stufen mit Herkunft, Status, Bezugsarten, Zeugnisarten (ohne Datenbank) |
-| GET, POST | `/api/material/chargen?suche=&nummer=&artikel=&stufe=&status=` | Kurzform mit Masse und Rezyklatanteil; POST mit `eltern[{ charge, art, menge, einheit, masseKg? }]`, Nummer leer = Vorschlag |
+| GET, POST | `/api/material/chargen?suche=&nummer=&artikel=&stufe=&status=` | Kurzform mit Masse, Rezyklatanteil, Werkstoff und `nichtVerwendetKg`/`nichtVerwendeteMenge` (Entstehung − Verwendung, kein Lagerbestand); POST mit `eltern[{ charge, art, menge, einheit, masseKg?, ueberbuchungsgrund? }]`, Nummer leer = Vorschlag; mehr als der Rest ohne Grund → 400 an `eltern[i].ueberbuchungsgrund` |
+| POST | `/api/material/chargen/vorschau?id=` | wie beim Sichern, ohne zu sichern: `{ fehler, masseKg, einsatzKg, eltern[{ charge, art, nichtVerwendetKg, bezugKg, ueberbucht }], hinweise }` |
 | GET | `/api/material/chargen/vorschlag` | `{ nummer }` (JJ-NNNNNN) |
 | GET, PUT, DELETE | `/api/material/chargen/{id}`, `…/aenderungen` | mit Eltern, Kindern, `rezyklatweg`, `masseRechenweg`, Zeugnissen (eigene und der Vorfahren); Ring → 400; Kern ändern oder löschen mit Kindern → 409 |
 | GET | `/api/material/chargen/{id}/verwendung?richtung=rueckwaerts\|vorwaerts` | Knoten mit Ebene, Pfad, Bezugsmenge und -masse; `abgeschnitten`, `gesperrte`, `rezyklatQuellen` |

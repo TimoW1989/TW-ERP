@@ -184,6 +184,13 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
       Hinweis bei Los schwerer als Einsatz); Suche nach einzelnen Wörtern, Ø und Leerzeichen egal, Werkstoff auch
       über Kurznamen; Rückfrage bei ungesicherten Änderungen auf allen Pflegeseiten; Rolle AV: Kalkulationen anlegen,
       Zeiten und Arbeitsgänge ändern, Kosten und Preise sehen (Zuschläge/Gewinn, Löschen, Freigabe beim Kalkulator).
+      **Stand 22.12.:** umgesetzt. Chargen: Rest („nicht verwendet“, kein Lagerbestand) in Liste und Charge, Folgecharge
+      schlägt den Rest vor, Überverbrauch nur mit Begründung (am Bezug und im Protokoll), Zeilensperre gegen gleichzeitige
+      Verwendung, Hinweis bei schwererer Folgecharge schon vor dem Sichern. Eine Suchlogik für alle Listen (`Suchtext`,
+      `lib/suche.ts`). Werkstoff am Artikel über Kurznamen. Rückfrage bei ungesicherten Änderungen auf allen Pflegeseiten
+      (`lib/ungesichert.ts`, `lib/useRoute.ts`). Rolle AV mit neuem Recht `kalkulation.zuschlaege.aendern` (Kalkulator,
+      Administrator); Detailkalkulation auch nur lesend; Material-Rechenweg nur mit `kalkulation.details.sehen`.
+      Anmeldung: gleichzeitige Anmeldungen desselben Benutzers scheitern nicht mehr.
    2. **G1 GUI-Rahmen** im bestehenden Stil: Startseite über Titel und Haus-Symbol, Pfadanzeige, eigene
       Auswahllisten statt nativer, flachere Kacheln mit „Zuletzt bearbeitet“, Artikelliste mit Trefferzahl.
    3. **G2 Kalkulationsseite:** kompakter Kopf, einzeilige Arbeitsgänge ohne Überlauf ab 1280 px, Werte unter den
@@ -282,8 +289,10 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
-- E2E `anmeldung.spec` „Direktlink“ wird in mehreren Läufen erst im zweiten Versuch grün: Ursache suchen (Wettlauf im Test oder in der Anmeldung).
-- AV-Testrunde (v2026.12.6, 21.12.), noch offen neben R1/G1/G2: kein Restbestand in Chargenliste und Charge, kein Weg vom Artikel zu seinen Chargen; CR02 ohne Arbeitsraumdaten (max. Dreh-Ø, Drehlänge, Stangendurchlass) und ohne Liste zugeordneter Betriebsmittel; CM01 zählt freie Samstage als „Tage frei“; Text in CR02 „Kalkulation nutzt die Energie noch nicht“ veraltet; CF03 ohne Filter „fällig/überfällig“ und ohne Art „Spannmittel“, überfällig nicht gelb; MSC1 ohne Erfolgsmeldung, schlägt bei Stahl „Pressung“ vor; CR02 per T-Code zeigt sofort „fehlt“; Startfokus, Enter in der Suche und Fokus nach Fehler; Anzeigemodus wirkt änderbar; Kacheltexte und Rechtemeldung je Rolle verständlich.
+- Praxisrunde AV nach R1 (22.12., Drehteil C45, 200 Stk mit Verzinken, Kalkulation mit Detail, Charge suchen, Fertigungslos aus der Stange): läuft ohne Kalkulator durch. Reibungen: Die Folgecharge schlägt den ganzen Rest vor, auch wenn das Los nur einen Teil braucht – Bedarf aus Stückzahl × Zuschnittlänge vorschlagen (mit Paket 3, Zuschnittmaß); Eltern-Charge und Artikel in MSC1 ohne Suchhilfe; Kalkulation kennt weder Artikel noch Charge, der Material-Rechenweg ist Handarbeit (Paket 3); in MSC1 stehen die Eltern-Chargen unter dem Falz, die Warnung zum Überverbrauch sieht man erst nach dem Scrollen.
+- „Geändert am“ im Objektkopf nimmt das Datum aus der UTC-Zeit: zwischen 0 und 1 Uhr (Sommerzeit 2 Uhr) steht der Vortag. In allen Köpfen und Listen auf lokale Zeit umstellen.
+- Esc auf MSC1/MSC2 verwirft alle Eingaben ohne Rückfrage (bewusst so gebaut, B4); prüfen, ob auch das fragen soll. „Aktivieren“ in KS02 nimmt den gesicherten Entwurf, ungesicherte Zeilen gehen dabei verloren.
+- AV-Testrunde (v2026.12.6, 21.12.), noch offen neben R1/G1/G2: kein Weg vom Artikel zu seinen Chargen; CR02 ohne Arbeitsraumdaten (max. Dreh-Ø, Drehlänge, Stangendurchlass) und ohne Liste zugeordneter Betriebsmittel; CM01 zählt freie Samstage als „Tage frei“; Text in CR02 „Kalkulation nutzt die Energie noch nicht“ veraltet; CF03 ohne Filter „fällig/überfällig“ und ohne Art „Spannmittel“, überfällig nicht gelb; MSC1 ohne Erfolgsmeldung, schlägt bei Stahl „Pressung“ vor; CR02 per T-Code zeigt sofort „fehlt“; Startfokus, Enter in der Suche und Fokus nach Fehler; Anzeigemodus wirkt änderbar; Kacheltexte und Rechtemeldung je Rolle verständlich.
 - Rest aus dem Anmelde-Gutachten (21.12.): Restzeit einer Kontosperre in der Meldung; „Passwort anzeigen“ auch in der Ersteinrichtung; Dev-Favicon in `--warning`; `tw-input-short` bei MM01 und Charge; „Dunkle Darstellung“ ganz rechts in der Kopfleiste; Version in Dev doppelt (Kopfleiste und Karte).
 - Ereignisse: Oberfläche für die Totliste (Ansehen, erneut zustellen) fehlt; erster Nutzer von IBetriebskalender steht aus.
 - Material: Sperrgrund wird per Browser-Dialog abgefragt – durch UI5-Dialog ersetzen; Datumsfelder zeigen in Tests mm/dd/yyyy (Locale fest auf de-DE setzen).
@@ -299,7 +308,6 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 - Arbeitsplatz: Kapazitätsvorschau zeigt erst nach dem Sichern den neuen Stand (live rechnen).
 - Betriebskalender: halbe Tage vorschlagen (z. B. 24./31.12. bis 12 Uhr; Landesfeiertage und 24./31.12. ganztägig erledigt).
 - Kalkulation: Arbeitsgänge per Drag & Drop umsortieren; Spaltenbreiten der AG-Tabelle (Bezeichnung breiter).
-- Kalkulation: ungesicherte Änderungen beim Verlassen (F3, Kachel) nicht abgefragt.
 - Kalkulationsliste: Filter nach Datum/Status, Spalte Kunde/Anfrage (mit Vertrieb, Punkt 8).
 - Betriebsmittel (B2): Fristzustand und „einsetzbar“ rechnet der Server mit seinem heutigen Datum, die Energiekosten in CR02
   mit dem Datum des Browsers – bei falsch gehender Uhr eines Clients weichen beide ab (Stichtag zentral festlegen).
@@ -320,6 +328,27 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   siehe Punkt „Spaltenbreiten“ oben).
 
 ## Annahmen
+
+- R1 Funde der AV-Testrunde (22.12.):
+  - Chargen: Das Konzept ließ Überbuchung bewusst zu (Kern-Datenmodell 4.2 Regel 4, „harte Prüfung mit dem Lager“); seit
+    der Testrunde prüft schon die Charge, die Regel ist dort nachgeführt. „Nicht verwendet“ = Entstehung − Bezüge der
+    Folgechargen in kg und in der Einheit der Charge; was ohne Folgecharge entnommen wurde, kennt erst `lager`. Bis 1 g
+    über dem Rest gilt als Rundung und wird gekürzt. Vor R1 überbuchte Bezüge bleiben ohne Grund änderbar, solange sie
+    nicht wachsen; ein eingetragener Grund lässt sich nicht löschen, solange die Charge überbucht ist. Eine schwerere
+    Folgecharge ist nur ein Hinweis (Beschichtung, Einlegeteile), kein Verbot.
+  - Suche: Leerzeichen zählen nirgends, ein Wort kann deshalb über eine Wortgrenze im selben Feld treffen („10c“ findet
+    „Teil 10 C45“), nie über zwei Felder. „40 × 40“ bleibt ein Wort. Bei gleichem Kurznamen gewinnt der nicht gesperrte
+    Werkstoff; gesichert wird immer die Nummer.
+  - Zuschläge: Das Recht `kalkulation.zuschlaege.aendern` schützt die Satzübersteuerungen und bei gesicherten
+    Kalkulationen den Wechsel von Schema oder Schemaversion (andere Zuschläge). Neue Kalkulationen dürfen jedes aktive
+    Schema mit dessen freigegebenen Sätzen nehmen. Kopiert jemand ohne das Recht eine Kalkulation mit übersteuerten
+    Sätzen, gelten die Schemasätze und eine Meldung nennt die Zeilen. Stundensätze am Arbeitsgang darf die AV
+    übersteuern (Arbeitsgang, kein Zuschlag).
+  - Rollen: Der Start gleicht nur mitgelieferte Rollen ab, eigene bleiben unberührt. Eigene Rollen, die Kalkulationen
+    ändern dürfen (Kopien des Kalkulators), brauchen „Zuschläge und Gewinn ändern“ deshalb einmal von Hand (PFCG).
+  - Ungesichert: verglichen wird mit dem geladenen Stand, zurückgeänderte Eingaben und reine Vorbelegungen (Vorlage,
+    Vorschlagswerte) sind keine Änderung. Formulare sind gesperrt, bis der Satz geladen ist (frühe Eingaben überschrieb
+    sonst die Antwort des Servers; Ursache eines zweiten Wacklers in SU01).
 
 - Artikelanlage (21.12., Empfehlungen, nicht einzeln bestätigt): Kunden-Sachnummer ist bis `partner` ein Feld am Artikel; keine Unterkreise je Gruppe; beigestelltes Material über den Eigentümer am Bestand; Wechsel der Artikelart = neuer Artikel, alter gesperrt mit „ersetzt durch“. Demo-Umnummerierung einmalige Ausnahme von F13.
 - Detailkalkulation je Technologie (21.12., Empfehlungen, nicht einzeln bestätigt): mehrere Technologien je Arbeitsplatz mit Haupttechnologie; Sägen und Plattenpressen vor Blech; Maschinen- und Personenzeit getrennt.
@@ -430,6 +459,8 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-22 Paket R1 Funde der AV-Testrunde (2e.1).
+- 2026-12-22 Sporadisch roter E2E „Direktlink“ (und „Anmelden, falsches Passwort“): Fehler im Server, nicht im Test. Stand nach einem Fehlversuch der Zähler nicht auf 0, setzte ihn jede richtige Anmeldung zurück; zwei gleichzeitige Anmeldungen desselben Benutzers stießen am Concurrency-Stempel zusammen und eine bekam 401. Gleichzeitige Fehlversuche zählten aus demselben Grund nicht alle (Kontosperre umgehbar). Jetzt Wiederholung mit frischem Stand; 120 von 120 Läufen ohne Retry grün.
 - 2026-12-22 `e60c4ec` Kalkulation Paket 2 Schema als Daten (Backlog 4); Konzepte Artikelanlage, Anfragebearbeitung, Detailkalkulation je Technologie, Plattenbearbeitung; Release v2026.12.7.
 - 2026-12-21 `ac4443d` Kalkulation Paket 1 Rechenkern (Backlog 3, Konzept kalkulation-ausbau.md); Release v2026.12.6.
 - 2026-12-21 Sporadisch roter Kernel-Test `Preis_haengt_nicht_von_der_Einheit_der_Menge_ab`: Generator erzeugte Fälle über der Wertgrenze (Tonnen → mm²); Eigenschaft prüft jetzt, dass beide Wege die Grenze gleich melden.

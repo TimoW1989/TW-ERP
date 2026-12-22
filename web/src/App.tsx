@@ -7,7 +7,9 @@ import { abmelden, beiSitzungsaenderung, darf, mandantWechseln, sitzungGeaendert
 import { BerechtigungenProvider } from './lib/berechtigungen'
 import { berechtigungFuer, routeForTcode, tcodeFuer, type Route } from './lib/router'
 import { saveTheme, UI5_THEMES, type Theme } from './lib/theme'
+import { verwirfUngesichertes } from './lib/ungesichert'
 import { useRoute } from './lib/useRoute'
+import { VerlassenDialog } from './components/VerlassenDialog'
 import { ArbeitsplaetzePage } from './pages/ArbeitsplaetzePage'
 import { ArbeitsplatzEinstiegPage } from './pages/ArbeitsplatzEinstiegPage'
 import { ArbeitsplatzPage } from './pages/ArbeitsplatzPage'
@@ -42,7 +44,7 @@ import { RollenlistePage, RollePage } from './pages/RollenPage'
 type Sitzung = { zustand: 'laden' } | { zustand: 'abgemeldet' } | { zustand: 'angemeldet'; ich: Ich }
 
 export function App({ initialTheme }: { initialTheme: Theme }) {
-  const [route, navigate] = useRoute()
+  const [route, navigate, verlassenfrage, vorVerlassen] = useRoute()
   const [theme, setTheme] = useState<Theme>(initialTheme)
   const [system, setSystem] = useState<SystemInfo | null>(null)
   const [systemError, setSystemError] = useState<string | null>(null)
@@ -88,7 +90,10 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
     setSitzung({ zustand: 'angemeldet', ich })
     sitzungGeaendert()
     // Anderer Benutzer oder Mandant: verdeckte Seite gehört nicht mehr dazu.
-    if (anderer) window.location.reload()
+    if (anderer) {
+      verwirfUngesichertes()
+      window.location.reload()
+    }
   }, [zuletzt])
 
   const abmelde = useCallback(async () => {
@@ -128,7 +133,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
     }
     setTcodeError(null)
     setTcode('')
-    if (r.page === 'abmelden') void abmelde()
+    if (r.page === 'abmelden') vorVerlassen(() => void abmelde())
     else navigate(r)
   }
 
@@ -188,7 +193,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
       {/* Dev: Linie in der Warnfarbe unter der Kopfleiste, vor und nach der Anmeldung auf jeder Seite. */}
       {system?.umgebung === 'dev' ? <div className="tw-shell-linie" data-umgebung="dev" aria-hidden="true" /> : null}
       {/* Benutzermenü neben (nicht in) der ShellBar: UI5 blendet Inhalte ohne feste Breite sonst aus. */}
-      {ich ? <Benutzermenue ich={ich} onPasswort={() => navigate({ page: 'passwort' })} onMandant={(n) => void wechsle(n)} onAbmelden={() => void abmelde()} /> : null}
+      {ich ? <Benutzermenue ich={ich} onPasswort={() => navigate({ page: 'passwort' })} onMandant={(n) => vorVerlassen(() => void wechsle(n))} onAbmelden={() => vorVerlassen(() => void abmelde())} /> : null}
       {tcodeError ? (
         <div id="tcode-error" role="alert" className="tw-strip tw-strip-negative tw-strip-shell">
           {tcodeError}
@@ -205,6 +210,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
           <AnmeldungPage system={system} onAngemeldet={angemeldet} />
         </main>
       ) : null}
+      {verlassenfrage ? <VerlassenDialog frage={verlassenfrage} /> : null}
       {/* Nach Ablauf der Sitzung bleibt die Seite verdeckt stehen, damit ungesicherte Eingaben nicht verloren gehen. */}
       {zuletzt ? (
         <BerechtigungenProvider ich={ich ?? zuletzt}>

@@ -112,7 +112,11 @@ public sealed partial class SicherheitHostTests(OhneDatenbankFactory factory) : 
     [InlineData("GET", "/api/kalkulation/beispiel", "x x x x - x")]
     [InlineData("POST", "/api/kalkulation/berechnen", "x x x x - x")]
     [InlineData("GET", "/api/kalkulation", "x x x x - x")]
-    [InlineData("POST", "/api/kalkulation", "x x - - - -")]
+    [InlineData("POST", "/api/kalkulation", "x x x - - -")]
+    [InlineData("PUT", "/api/kalkulation/00000000-0000-0000-0000-000000000000", "x x x - - -")]
+    [InlineData("DELETE", "/api/kalkulation/00000000-0000-0000-0000-000000000000", "x x - - - -")]
+    [InlineData("GET", "/api/kalkulation/00000000-0000-0000-0000-000000000000/arbeitsgaenge/0010/detail", "x x x x - x")]
+    [InlineData("PUT", "/api/kalkulation/00000000-0000-0000-0000-000000000000/arbeitsgaenge/0010/detail", "x x x - - -")]
     [InlineData("GET", "/api/kalkulation/detail/stamm", "x x x x - x")]
     [InlineData("PUT", "/api/kalkulation/schnittwerte/00000000-0000-0000-0000-000000000000", "x x x - - -")]
     [InlineData("GET", "/api/kalkulation/detail/vorlagen", "x x x - - x")]
@@ -161,6 +165,7 @@ public sealed partial class SicherheitHostTests(OhneDatenbankFactory factory) : 
     [Theory]
     [InlineData(Systemrollen.Vertrieb, false)]
     [InlineData(Systemrollen.NurLesen, false)]
+    [InlineData(Systemrollen.Arbeitsvorbereitung, true)]
     [InlineData(Systemrollen.Kalkulator, true)]
     public async Task Feldfilter_entfernt_Saetze_Zuschlaege_und_Kosten_ohne_details_sehen(string rolle, bool sieht)
     {
@@ -173,6 +178,20 @@ public sealed partial class SicherheitHostTests(OhneDatenbankFactory factory) : 
         {
             Assert.Equal(sieht, json.Contains(feld, StringComparison.Ordinal));
         }
+    }
+
+    /// <summary>Der Freitext zum Material nennt Preise und gehört zu den Kosten.</summary>
+    [Theory]
+    [InlineData(Systemrollen.Vertrieb, false)]
+    [InlineData(Systemrollen.NurLesen, false)]
+    [InlineData(Systemrollen.Arbeitsvorbereitung, true)]
+    [InlineData(Systemrollen.Kalkulator, true)]
+    public async Task Rechenweg_zum_Material_nur_mit_details_sehen(string rolle, bool sieht)
+    {
+        using var client = factory.Als(rolle);
+        var json = await client.GetStringAsync(new Uri("/api/kalkulation/beispiel/auftrag", UriKind.Relative));
+        Assert.Equal(sieht, json.Contains("materialHinweis", StringComparison.Ordinal));
+        Assert.Contains("\"stueckzeitMin\"", json, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -10,6 +10,7 @@ import {
 } from '../lib/benutzer'
 import { useDarf } from '../lib/berechtigungen'
 import { hrefFor, type Route } from '../lib/router'
+import { formularstand, useUngesichert } from '../lib/ungesichert'
 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -80,6 +81,9 @@ export function RollePage({ id, vorlage, onOpen }: { id: string; vorlage?: strin
   const [auswahl, setAuswahl] = useState<Set<string>>(new Set())
   const [felder, setFelder] = useState<Record<string, string>>({})
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null)
+  /** Geladener Stand; null, solange die Rolle bzw. Vorlage noch lädt (bis dahin nicht änderbar). */
+  const [stand, setStand] = useState<string | null>(() => (neu && !vorlage ? formularstand(['', '', new Set()]) : null))
+  const freigeben = useUngesichert(stand !== null && formularstand([name, beschreibung, auswahl]) !== stand)
   const baum = useMemo(() => berechtigungsbaum(katalog), [katalog])
 
   useEffect(() => {
@@ -90,6 +94,7 @@ export function RollePage({ id, vorlage, onOpen }: { id: string; vorlage?: strin
     if (quelle) {
       getRolle(quelle, ctrl.signal).then((r) => {
         setAuswahl(new Set(r.berechtigungen))
+        setStand(formularstand([neu ? `Kopie von ${r.name}` : r.name, r.beschreibung, new Set(r.berechtigungen)]))
         if (neu) {
           setName(`Kopie von ${r.name}`)
           setBeschreibung(r.beschreibung)
@@ -103,7 +108,7 @@ export function RollePage({ id, vorlage, onOpen }: { id: string; vorlage?: strin
     return () => ctrl.abort()
   }, [id, neu, vorlage])
 
-  const schreiben = darf('system.rollen.aendern') && !rolle?.mitgeliefert
+  const schreiben = darf('system.rollen.aendern') && !rolle?.mitgeliefert && stand !== null
 
   const sichern = async () => {
     try {
@@ -111,6 +116,9 @@ export function RollePage({ id, vorlage, onOpen }: { id: string; vorlage?: strin
       const r = neu ? await createRolle(e) : await updateRolle(id, e)
       setRolle(r)
       setAuswahl(new Set(r.berechtigungen))
+      setName(r.name)
+      setBeschreibung(r.beschreibung)
+      setStand(formularstand([r.name, r.beschreibung, new Set(r.berechtigungen)]))
       setFelder({})
       setMeldung({ ok: true, text: neu ? `Rolle ${r.name} angelegt.` : 'Gesichert. Die Änderung wirkt sofort für alle zugeordneten Benutzer.' })
       if (neu) onOpen({ page: 'rolle', id: r.id })
@@ -124,6 +132,7 @@ export function RollePage({ id, vorlage, onOpen }: { id: string; vorlage?: strin
     if (!rolle || !window.confirm(`Rolle ${rolle.name} löschen?`)) return
     try {
       await deleteRolle(rolle.id, rolle.version)
+      freigeben()
       onOpen({ page: 'rollen' })
     } catch (err) {
       setMeldung({ ok: false, text: text(err) })
