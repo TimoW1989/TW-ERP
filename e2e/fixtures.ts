@@ -1,4 +1,4 @@
-import { test as base, expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test'
+import { test as base, expect, type APIRequestContext, type Locator, type Page, type TestInfo } from '@playwright/test'
 import { authDatei, type Rollenname } from './anmeldung-zustand'
 
 // Gemeinsames Fixture: jeder Test scheitert bei Konsolenfehlern oder unbehandelten Seitenfehlern.
@@ -30,8 +30,30 @@ export { expect }
 export async function openLaunchpad(page: Page, theme: 'light' | 'dark' = 'light') {
   await page.addInitScript((t) => { if (!window.localStorage.getItem('tw-erp.theme')) window.localStorage.setItem('tw-erp.theme', t) }, theme)
   await page.goto('/#/')
-  await expect(page.getByRole('heading', { name: 'Installierte Module' })).toBeVisible()
-  await expect(page.getByRole('cell', { name: 'Kalkulation', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Startseite' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'Kalkulation' })).toBeVisible()
+}
+
+/** Wert (oder sichtbaren Text) in einer Auswahlliste wählen: öffnen, Eintrag anklicken. Ersetzt selectOption der nativen Auswahl. */
+export async function waehle(feld: Locator, wert: string | { text: string }) {
+  await feld.click()
+  const liste = feld.page().locator(`[id="${await feld.getAttribute('aria-controls')}"]`)
+  await (typeof wert === 'string' ? liste.locator(`[role="option"][data-wert="${wert}"]`) : liste.getByRole('option', { name: wert.text, exact: true })).click()
+  await expect(feld).toHaveAttribute('aria-expanded', 'false')
+}
+
+/** Befehl aus einem Menüknopf ausführen („Element hinzufügen“). */
+export async function waehleMenue(bereich: Page | Locator, knopf: string, wert: string) {
+  await bereich.getByRole('button', { name: knopf }).click()
+  await bereich.getByRole('menu', { name: knopf }).locator(`[data-wert="${wert}"]`).click()
+}
+
+/** Eigene Rückfrage (statt confirm) mit dem genannten Knopf bestätigen. */
+export async function bestaetige(page: Page, titel: string | RegExp, knopf = 'Löschen') {
+  const frage = page.getByRole('alertdialog', { name: titel })
+  await expect(frage.getByRole('button', { name: 'Abbrechen' })).toBeFocused()
+  await frage.getByRole('button', { name: knopf, exact: true }).click()
+  await expect(frage).toBeHidden()
 }
 
 export async function openKalkulation(page: Page, theme: 'light' | 'dark' = 'light') {

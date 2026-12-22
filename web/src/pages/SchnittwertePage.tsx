@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Auswahlliste } from '../components/Auswahlliste'
+import { Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { ApiError, getDetailStamm, getSchnittwerte, uebernehmeRichtwerte, updateSchnittwert, type SchnittwertZeile, type Werkstoffgruppe } from '../lib/api'
@@ -112,7 +114,7 @@ export function SchnittwertePage() {
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Schnittwerte</h1>
           <p className="tw-objhead-sub">
-            Schnittwerte pflegen <span className="tw-mono">KA11</span> · Grundlage der Detailkalkulation; {liste ? `${firma} von ${liste.length} Zeilen mit eigenen Werten` : 'wird geladen …'}
+            Grundlage der Detailkalkulation; {liste ? `${firma} von ${liste.length} Zeilen mit eigenen Werten` : 'wird geladen …'}
           </p>
         </div>
         <div className="tw-objhead-actions">
@@ -130,33 +132,23 @@ export function SchnittwertePage() {
         <div className="tw-filterbar" role="search">
           <div className="tw-field">
             <label htmlFor="sw-gruppe" className="tw-label">Werkstoffgruppe</label>
-            <div className="tw-control">
-              <select id="sw-gruppe" className="tw-input tw-select" value={gruppe} onChange={(e) => setGruppe(e.target.value)}>
-                <option value="">alle</option>
-                {gruppen.map((g) => <option key={g.kennung} value={g.kennung}>{g.text}</option>)}
-              </select>
+            <div className="tw-control tw-control-select">
+              <Auswahlliste id="sw-gruppe" filter leer="alle" keineTreffer="Keine Gruppe gefunden." value={gruppe} onChange={(e) => setGruppe(e.target.value)} eintraege={gruppen.map((g) => ({ wert: g.kennung, text: g.text }))} />
             </div>
           </div>
           <div className="tw-field">
             <label htmlFor="sw-ss" className="tw-label">Schneidstoff</label>
-            <div className="tw-control">
-              <select id="sw-ss" className="tw-input tw-select" value={schneidstoff} onChange={(e) => setSchneidstoff(e.target.value)}>
-                <option value="">alle</option>
-                <option value="HM">HM</option>
-                <option value="HSS">HSS</option>
-              </select>
+            <div className="tw-control tw-control-select">
+              <Auswahlliste id="sw-ss" leer="alle" value={schneidstoff} onChange={(e) => setSchneidstoff(e.target.value)} eintraege={[{ wert: 'HM', text: 'HM' }, { wert: 'HSS', text: 'HSS' }]} />
             </div>
           </div>
           <div className="tw-field">
             <label htmlFor="sw-tech" className="tw-label">Technologie</label>
-            <div className="tw-control">
-              <select id="sw-tech" className="tw-input tw-select" value={technologie} onChange={(e) => setTechnologie(e.target.value)}>
-                <option value="">alle</option>
-                {technologien.map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
+            <div className="tw-control tw-control-select">
+              <Auswahlliste id="sw-tech" leer="alle" value={technologie} onChange={(e) => setTechnologie(e.target.value)} eintraege={technologien.map((t) => ({ wert: t, text: t }))} />
             </div>
           </div>
-          <p className="tw-caption tw-filterbar-count" aria-live="polite">{liste ? `${sichtbar.length} von ${liste.length} Zeilen` : ''}</p>
+          <Trefferzahl sichtbar={sichtbar.length} gesamt={liste?.length ?? null} mehrzahl="Zeilen" einzahl="Zeile" />
         </div>
 
         <section className="tw-card" aria-labelledby="sw-titel">

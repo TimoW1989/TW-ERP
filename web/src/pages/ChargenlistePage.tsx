@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Auswahlliste } from '../components/Auswahlliste'
+import { KeineTreffer, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { useDarf } from '../lib/berechtigungen'
@@ -39,6 +41,7 @@ export function ChargenlistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolea
   }, [])
 
   const sichtbar = useMemo(() => filterChargen(liste ?? [], suche, stufe, status), [liste, suche, stufe, status])
+  const zuruecksetzen = () => { setSuche(''); setStufe(''); setStatus('') }
   const ziel = (c: ChargeKurz): Route => ({ page: 'charge', nummer: c.nummer, nurAnzeigen: !aendern })
 
   return (
@@ -47,7 +50,7 @@ export function ChargenlistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolea
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Chargen</h1>
           <p className="tw-objhead-sub">
-            Charge {aendern ? 'ändern' : 'anzeigen'} <span className="tw-mono">{aendern ? 'MSC2' : 'MSC3'}</span> · Herkunft, Masse und Rezyklatanteil
+            Herkunft, Masse und Rezyklatanteil
           </p>
         </div>
         <div className="tw-objhead-actions">
@@ -61,34 +64,20 @@ export function ChargenlistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolea
       <div className="tw-listbody">
         {fehler ? <MessageStrip tone="negative" title="Chargen nicht geladen.">{fehler}</MessageStrip> : null}
         <div className="tw-filterbar" role="search">
-          <div className="tw-field">
-            <label htmlFor="msc-suche" className="tw-label">Suche</label>
-            <div className="tw-control tw-control-search">
-              <input id="msc-suche" className="tw-input" type="search" placeholder="Charge, Artikel, Werkstoff …" value={suche} autoComplete="off" onChange={(e) => setSuche(e.target.value)} />
-            </div>
-          </div>
+          <Suchfeld id="msc-suche" placeholder="Charge, Artikel, Werkstoff …" value={suche} onChange={setSuche} treffer={sichtbar} onOeffne={(c) => onOpen(ziel(c))} />
           <div className="tw-field">
             <label htmlFor="msc-stufe" className="tw-label">Stufe</label>
             <div className="tw-control tw-control-select">
-              <select id="msc-stufe" className="tw-input tw-select" value={stufe} onChange={(e) => setStufe(e.target.value)}>
-                <option value="">Alle Stufen</option>
-                {stamm?.stufen.map((s) => <option key={s.wert} value={s.wert}>{s.text}</option>)}
-              </select>
+              <Auswahlliste id="msc-stufe" value={stufe} onChange={(e) => setStufe(e.target.value)} leer="Alle Stufen" eintraege={stamm?.stufen ?? []} />
             </div>
           </div>
           <div className="tw-field">
             <label htmlFor="msc-status" className="tw-label">Status</label>
             <div className="tw-control tw-control-select">
-              <select id="msc-status" className="tw-input tw-select" value={status} onChange={(e) => setStatus(e.target.value)}>
-                <option value="">Alle</option>
-                <option value="Frei">Frei</option>
-                <option value="Gesperrt">Gesperrt</option>
-              </select>
+              <Auswahlliste id="msc-status" value={status} onChange={(e) => setStatus(e.target.value)} leer="Alle" eintraege={[{ wert: 'Frei', text: 'Frei' }, { wert: 'Gesperrt', text: 'Gesperrt' }]} />
             </div>
           </div>
-          <p className="tw-caption tw-filterbar-count" aria-live="polite">
-            {liste ? `${sichtbar.length} von ${liste.length} Chargen` : 'Chargen werden geladen …'}
-          </p>
+          <Trefferzahl sichtbar={sichtbar.length} gesamt={liste?.length ?? null} mehrzahl="Chargen" einzahl="Charge" />
         </div>
 
         <section className="tw-card" aria-labelledby="msc-liste-titel">
@@ -124,7 +113,7 @@ export function ChargenlistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolea
                 </tr>
               ))}
               {liste && sichtbar.length === 0 ? (
-                <tr><td colSpan={9} className="tw-muted">{liste.length === 0 ? 'Noch keine Chargen. Chargen gibt es nur für chargenpflichtige Artikel.' : 'Keine Charge passt zur Suche.'}</td></tr>
+                <KeineTreffer spalten={9} leer={liste.length === 0} leerText="Noch keine Chargen. Chargen gibt es nur für chargenpflichtige Artikel." text="Keine Charge passt zur Suche." onZuruecksetzen={zuruecksetzen} />
               ) : null}
             </tbody>
           </table>

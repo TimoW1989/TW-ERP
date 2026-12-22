@@ -181,7 +181,7 @@ describe('berechtigungFuer und tcodeFuer', () => {
   it('jeder Transaktionscode hat eine Seite mit Schlüssel oder ist frei', () => {
     for (const [code, route] of Object.entries(TCODES)) {
       const noetig = berechtigungFuer(route)
-      if (!['SU3', 'EX'].includes(code)) expect(noetig, code).toMatch(/^(systemverwalter|[a-z]+\.[a-z]+\.[a-z]+)$/)
+      if (!['SU3', 'SM01', 'EX'].includes(code)) expect(noetig, code).toMatch(/^(systemverwalter|[a-z]+\.[a-z]+\.[a-z]+)$/)
     }
   })
 

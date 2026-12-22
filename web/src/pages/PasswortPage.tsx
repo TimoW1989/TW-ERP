@@ -5,6 +5,7 @@ import { MessageStrip } from '../components/MessageStrip'
 import { ApiError, type Ich } from '../lib/api'
 import { passwortAendern } from '../lib/benutzer'
 import { useUngesichert } from '../lib/ungesichert'
+import { mitFehlerfokus } from '../lib/fokus'
 
 /** Eigenes Profil (SU3): Passwort ändern; erzwungen, solange das Startpasswort gilt. */
 export function PasswortPage({ ich, onGeaendert }: { ich: Ich; onGeaendert: (ich: Ich) => void }) {
@@ -17,7 +18,7 @@ export function PasswortPage({ ich, onGeaendert }: { ich: Ich; onGeaendert: (ich
   const senden = async (e: FormEvent) => {
     e.preventDefault()
     if (werte.neu !== werte.wiederholung) {
-      setFelder({ wiederholung: 'Die Passwörter stimmen nicht überein.' })
+      mitFehlerfokus(() => setFelder({ wiederholung: 'Die Passwörter stimmen nicht überein.' }))
       return
     }
     try {
@@ -27,7 +28,7 @@ export function PasswortPage({ ich, onGeaendert }: { ich: Ich; onGeaendert: (ich
       setMeldung({ ok: true, text: 'Passwort geändert.' })
       onGeaendert(neu)
     } catch (err) {
-      setFelder(err instanceof ApiError ? err.fields : {})
+      mitFehlerfokus(() => setFelder(err instanceof ApiError ? err.fields : {}))
       setMeldung({ ok: false, text: err instanceof Error ? err.message : String(err) })
     }
   }

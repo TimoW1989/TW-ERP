@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react'
+import { Auswahlliste } from '../components/Auswahlliste'
 import { Aenderungen } from '../components/Aenderungen'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
@@ -39,11 +40,12 @@ import {
   type ArbeitsplatzEnergie,
   type EnergiebedarfZeile,
 } from '../lib/betriebsmittel'
-import { describeSchichtmodell, formatDate, formatHours, formatRange, isoDate, wochenAb } from '../lib/datum'
+import { describeSchichtmodell, formatDate, formatHours, formatRange, formatTag, isoDate, wochenAb } from '../lib/datum'
 import { formatNumber } from '../lib/format'
 import { useDarf } from '../lib/berechtigungen'
 import { hrefFor, type Route } from '../lib/router'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
+import { mitFehlerfokus } from '../lib/fokus'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
 
@@ -187,8 +189,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
       const { eingabe, fehler } = formularZuEingabe(form, gesperrt, ap?.version ?? 0)
       const { bedarf, fehler: efehler } = energiezeilenZuEingabe(energie)
       if (Object.keys(fehler).length > 0 || Object.keys(efehler).length > 0) {
-        setFeldfehler(fehler)
-        setEnergiefehler(efehler)
+        mitFehlerfokus(() => { setFeldfehler(fehler); setEnergiefehler(efehler) })
         setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: [...Object.values(fehler), ...Object.values(efehler)].join(' ') })
         return
       }
@@ -208,8 +209,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
         if (e instanceof ApiError && e.status === 409) {
           setMeldung({ tone: 'negative', title: 'Nicht gesichert: Konflikt.', text: e.message, neuLaden: true })
         } else if (e instanceof ApiError && e.status === 400) {
-          setFeldfehler(e.fields as Feldfehler)
-          setEnergiefehler(Object.fromEntries(Object.entries(e.fields).filter(([k]) => k.startsWith('energiebedarf'))))
+          mitFehlerfokus(() => { setFeldfehler(e.fields as Feldfehler); setEnergiefehler(Object.fromEntries(Object.entries(e.fields).filter(([k]) => k.startsWith('energiebedarf')))) })
           setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: e.message })
         } else {
           setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: text(e) })
@@ -267,7 +267,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
           </div>
           <p className="tw-objhead-sub">
             {neu ? 'Arbeitsplatz anlegen' : 'Arbeitsplatz ändern'} <span className="tw-mono">{neu ? 'CR01' : 'CR02'}</span>
-            {ap ? ` · Gruppe ${ap.gruppeBezeichnung} · Version ${ap.version} · geändert ${formatDate(ap.geaendertAm.slice(0, 10))}` : null}
+            {ap ? ` · Gruppe ${ap.gruppeBezeichnung} · Version ${ap.version} · geändert ${formatTag(ap.geaendertAm)}` : null}
           </p>
           <div className="tw-objhead-actions tw-objhead-actions-start">
             {nurLesen ? null : (
@@ -319,7 +319,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
 
           {nurLesen ? <MessageStrip tone="information" title="Nur Anzeige.">Für Änderungen fehlt die Berechtigung.</MessageStrip> : null}
           <form className="tw-form" aria-label="Arbeitsplatz" onSubmit={(e) => { e.preventDefault(); void sichern(ap?.gesperrt ?? false, 'gesichert') }}>
-            <fieldset className="tw-fieldset-plain" disabled={nurLesen || laedt}>
+            <fieldset className={nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain'} disabled={nurLesen || laedt}>
             <Card title="Grunddaten" id="card-grund">
               <div className="tw-form-grid">
                 <Field {...f('nummer')} label="Nummer" required hint={neu ? 'Bis 20 Zeichen, z. B. 3202. Später nicht mehr änderbar.' : 'Nicht änderbar.'}>
@@ -329,12 +329,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
                   <input id="ap-bezeichnung" className="tw-input" value={form.bezeichnung} aria-required="true" autoComplete="off" maxLength={200} onChange={setze('bezeichnung')} {...fieldAria('ap-bezeichnung', feldfehler.bezeichnung)} />
                 </Field>
                 <Field {...f('gruppeId')} label="Arbeitsplatzgruppe" required>
-                  <select id="ap-gruppeId" className="tw-input tw-select" value={form.gruppeId} aria-required="true" onChange={setze('gruppeId')} {...fieldAria('ap-gruppeId', feldfehler.gruppeId)}>
-                    <option value="">Gruppe wählen …</option>
-                    {gruppen.map((g) => (
-                      <option key={g.id} value={g.id}>{g.nummer} · {g.bezeichnung}</option>
-                    ))}
-                  </select>
+                  <Auswahlliste id="ap-gruppeId" value={form.gruppeId} aria-required="true" onChange={setze('gruppeId')} placeholder="Gruppe wählen …" eintraege={gruppen.map((g) => ({ wert: g.id, text: `${g.nummer} · ${g.bezeichnung}` }))} {...fieldAria('ap-gruppeId', feldfehler.gruppeId)} />
                 </Field>
                 {saetze ? (
                   <Field {...f('kostenstelle')} label="Kostenstelle">
@@ -367,12 +362,8 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
                   <input id="ap-nutzungsgradProzent" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.nutzungsgradProzent} onChange={setze('nutzungsgradProzent')} {...fieldAria('ap-nutzungsgradProzent', feldfehler.nutzungsgradProzent, 'hint')} />
                 </Field>
                 <Field {...f('schichtmodellId')} label="Schichtmodell" required wide hint={modell ? describeSchichtmodell(modell) : null}>
-                  <select id="ap-schichtmodellId" className="tw-input tw-select" value={form.schichtmodellId} aria-required="true" onChange={setze('schichtmodellId')} {...fieldAria('ap-schichtmodellId', feldfehler.schichtmodellId, modell ? 'hint' : null)}>
-                    <option value="">Schichtmodell wählen …</option>
-                    {modelle.map((m) => (
-                      <option key={m.id} value={m.id}>{m.name}</option>
-                    ))}
-                  </select>
+                  <Auswahlliste id="ap-schichtmodellId" value={form.schichtmodellId} aria-required="true" onChange={setze('schichtmodellId')} placeholder="Schichtmodell wählen …"
+                    eintraege={modelle.map((m) => ({ wert: m.id, text: m.name }))} {...fieldAria('ap-schichtmodellId', feldfehler.schichtmodellId, modell ? 'hint' : null)} />
                 </Field>
               </div>
               <p className="tw-caption tw-card-note">
@@ -414,15 +405,10 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
                       return (
                         <tr key={i}>
                           <td>
-                            <select className="tw-input-cell" aria-label={`Zeile ${i + 1} Energieart`} aria-invalid={fehlt('energieart')} value={z.energieart} onChange={setzeEnergie(i, 'energieart')}>
-                              {ENERGIEARTEN.map((a) => <option key={a} value={a}>{a}</option>)}
-                            </select>
+                            <Auswahlliste zelle aria-label={`Zeile ${i + 1} Energieart`} aria-invalid={fehlt('energieart')} value={z.energieart} onChange={setzeEnergie(i, 'energieart')} eintraege={ENERGIEARTEN.map((a) => ({ wert: a, text: a }))} />
                           </td>
                           <td>
-                            <select className="tw-input-cell" aria-label={`Zeile ${i + 1} Einheit`} aria-invalid={fehlt('einheit')} value={z.einheit} onChange={setzeEnergie(i, 'einheit')}>
-                              <option value="KW">kW</option>
-                              <option value="W">W</option>
-                            </select>
+                            <Auswahlliste zelle aria-label={`Zeile ${i + 1} Einheit`} aria-invalid={fehlt('einheit')} value={z.einheit} onChange={setzeEnergie(i, 'einheit')} eintraege={[{ wert: 'KW', text: 'kW' }, { wert: 'W', text: 'W' }]} />
                           </td>
                           {(['anschlussleistung', 'leistungBetrieb', 'leistungBereitschaft'] as const).map((feld) => (
                             <td key={feld}>
@@ -501,7 +487,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
               <div className="tw-caption tw-rechenweg tw-card-note" aria-label="Rechenweg Energiekosten">
                 {kosten.energiekosten.zeilen.map((z) => <p key={z.energieart}>{z.rechenweg}</p>)}
                 {kosten.hinweise.map((h) => <p key={h}>{h}</p>)}
-                <p>Stand {formatDate(kosten.stichtag)}. Nicht im Stundensatz enthalten; die Kalkulation nutzt die Energie noch nicht.</p>
+                <p>Stand {formatDate(kosten.stichtag)}. {form.energieGetrennt ? 'Neue Kalkulationen rechnen damit getrennt.' : 'Neue Kalkulationen rechnen sie nur mit dem Schalter „getrennt rechnen“; sonst steckt die Energie im Maschinenstundensatz.'}</p>
               </div>
             </Card>
           ) : null}

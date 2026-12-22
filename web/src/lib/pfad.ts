@@ -1,0 +1,56 @@
+// Pfadanzeige „Startseite › Material › Artikel ändern MM02 › 100005“: Bereich und Titel kommen aus der Transaktionsliste
+// der Manifeste (GET /api/system/ich, `transaktionen`), nicht aus den Seiten. Neue Seiten brauchen hier nichts.
+import type { TransaktionInfo } from './api'
+import { TCODES, tcodeFuer, type Route } from './router'
+
+export interface Pfadteil { text: string; tcode?: string; ziel?: Route }
+
+/** Ohne Änderungsrecht zeigt die Seite nur an: dann steht der Anzeige-Code im Pfad (MM03 statt MM02). */
+const ANZEIGE: Readonly<Record<string, { code: string; recht: string }>> = {
+  KA02: { code: 'KA03', recht: 'kalkulation.kalkulation.aendern' },
+  KS02: { code: 'KS03', recht: 'kalkulation.schema.aendern' },
+  MM02: { code: 'MM03', recht: 'material.artikel.aendern' },
+  MSC2: { code: 'MSC3', recht: 'material.charge.aendern' },
+  CF02: { code: 'CF03', recht: 'ressourcen.betriebsmittel.aendern' },
+}
+
+/** Transaktionscode einer Seite für den angemeldeten Benutzer. */
+export function seitencode(route: Route, darf: (recht: string) => boolean): string | null {
+  const code = tcodeFuer(route)
+  const anzeige = code ? ANZEIGE[code] : undefined
+  return anzeige && !darf(anzeige.recht) ? anzeige.code : code
+}
+
+/** Letzter Teil für ein Objekt: seine Nummer, bei Seiten mit technischer Id der gemeldete Name. */
+function objekttext(route: Route, name: string | null): string | null {
+  switch (route.page) {
+    case 'kalkulation-bearbeiten': return `Nr. ${route.nummer}`
+    case 'arbeitsplatz':
+    case 'artikel':
+    case 'werkstoff':
+    case 'charge':
+    case 'betriebsmittel': return route.nummer
+    case 'verwendung': return route.nummer ?? null
+    case 'arbeitsplatz-anlegen': return 'Anlegen'
+    case 'benutzer-detail':
+    case 'rolle': return route.id === 'neu' ? 'Anlegen' : (name ?? '…')
+    case 'schema': return name ?? '…'
+    default: return null
+  }
+}
+
+/** Teile der Pfadanzeige; leer auf der Startseite. Der letzte Teil ist die aktuelle Seite (ohne Ziel). */
+export function pfad(route: Route, transaktionen: readonly TransaktionInfo[], darf: (recht: string) => boolean, name: string | null = null): Pfadteil[] {
+  if (route.page === 'launchpad' || route.page === 'abmelden') return []
+  const teile: Pfadteil[] = [{ text: 'Startseite', ziel: { page: 'launchpad' } }]
+  const code = seitencode(route, darf)
+  const t = transaktionen.find((x) => x.code === code)
+  const objekt = objekttext(route, name)
+  if (t) {
+    teile.push({ text: t.bereich })
+    const liste = TCODES[t.code]
+    teile.push({ text: t.bezeichnung, tcode: t.code, ziel: objekt ? liste : undefined })
+  }
+  if (objekt) teile.push({ text: objekt })
+  return teile
+}

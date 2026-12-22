@@ -59,6 +59,19 @@ public sealed class HostApiTests(OhneDatenbankFactory factory) : IClassFixture<O
     }
 
     [Fact]
+    public async Task Ich_nennt_Transaktionen_mit_Titel_und_Bereich_fuer_die_Pfadanzeige()
+    {
+        var ich = await GetJson("/api/system/ich");
+
+        var transaktionen = ich.GetProperty("transaktionen").EnumerateArray()
+            .ToDictionary(t => t.GetProperty("code").GetString()!, t => (t.GetProperty("bezeichnung").GetString(), t.GetProperty("bereich").GetString()));
+        Assert.Equal(("Artikel ändern", "Material"), transaktionen["MM02"]);
+        Assert.Equal(("Kalkulation anlegen", "Kalkulation"), transaktionen["KA01"]);
+        Assert.Equal(("Module", "System"), transaktionen["SM01"]);
+        Assert.All(transaktionen.Values, t => Assert.False(string.IsNullOrWhiteSpace(t.Item1) || string.IsNullOrWhiteSpace(t.Item2)));
+    }
+
+    [Fact]
     public async Task Beispiel_liefert_Referenzpreis_und_Zeilenart_als_Text()
     {
         var ergebnis = await GetJson("/api/kalkulation/beispiel");

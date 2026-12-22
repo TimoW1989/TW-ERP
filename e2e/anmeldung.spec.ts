@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { ROLLEN } from './anmeldung-zustand'
-import { expect, mitDatenbank, test, verkaufspreis } from './fixtures'
+import { expect, mitDatenbank, test, verkaufspreis, bestaetige } from './fixtures'
 
 // Anmeldung ohne gespeicherte Sitzung: Anmelden, falsches Passwort, Abmelden, Direktlink, SU01 und PFCG.
 // Ohne Datenbank (Gast-Modus in Development) gibt es keine Anmeldung – dann übersprungen.
@@ -30,7 +30,7 @@ test('Anmelden, falsches Passwort, Abmelden', async ({ page }) => {
   await expect(page.getByRole('textbox', { name: 'Passwort', exact: true })).toBeFocused()
 
   await anmelden(page, ROLLEN.kalkulator.anmeldename, ROLLEN.kalkulator.passwort)
-  await expect(page.getByRole('heading', { name: 'Installierte Module' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Startseite' })).toBeVisible()
   const menue = page.locator('.tw-shell-user')
   await expect(menue).toContainText('Kalkulator')
   await expect(page.getByRole('button', { name: /Benutzer\s+Anmeldung/ })).toHaveCount(0) // keine SU01-Kachel ohne Berechtigung
@@ -82,7 +82,7 @@ test('SU01: Benutzer anlegen und damit anmelden (Startpasswort ändern)', async 
   await neu.getByRole('textbox', { name: 'Neues Passwort', exact: true }).fill('mein eigenes Passwort 2027')
   await neu.getByLabel('Neues Passwort wiederholen').fill('mein eigenes Passwort 2027')
   await neu.getByRole('button', { name: 'Passwort ändern' }).click()
-  await expect(neu.getByRole('heading', { name: 'Installierte Module' })).toBeVisible()
+  await expect(neu.getByRole('heading', { level: 1, name: 'Startseite' })).toBeVisible()
   await ctx.close()
 
   // Aufräumen: angemeldete Benutzer werden nicht gelöscht, sondern deaktiviert.
@@ -109,8 +109,8 @@ test('PFCG: mitgelieferte Rolle kopieren', async ({ page }, info) => {
   await expect(page.getByLabel('Arbeitsplätze ändern')).toBeChecked()
 
   // Aufräumen über die Oberfläche (dieser Test hat keine gespeicherte Sitzung, `request` wäre abgemeldet).
-  page.once('dialog', (d) => void d.accept())
   await page.getByRole('button', { name: 'Löschen' }).click()
+  await bestaetige(page, `Rolle ${name} löschen?`)
   await expect(page.getByRole('heading', { level: 1, name: 'Rollen' })).toBeVisible()
   await expect(page.getByRole('link', { name })).toHaveCount(0)
 })

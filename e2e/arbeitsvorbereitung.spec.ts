@@ -10,6 +10,7 @@ import {
   tcodeFeld,
   test,
   testnummer,
+  waehle,
 } from './fixtures'
 
 // Arbeitsvorbereitung aus Sicht des Fertigungsleiters: Kapazitätsübersicht (CM01), Schichtmodell ändern (OP4A),
@@ -93,7 +94,7 @@ test.describe('Schichtmodell ändern', () => {
       await expect(karte.getByRole('status')).toContainText('Betrifft 1 Arbeitsplatz')
       await expect(karte.getByLabel('Name')).toBeFocused()
       await karte.getByRole('button', { name: 'Schicht hinzufügen' }).click()
-      await expect(karte.getByLabel('Zeile 6 Tag')).toHaveValue('6')
+      await expect(karte.getByLabel('Zeile 6 Tag')).toHaveText('Sa')
       await expect(karte.getByText(/6 Schichten · 45,00 h je Woche/)).toBeVisible()
       await karte.getByLabel('Zeile 6 Ende').fill('12')
       await karte.getByLabel('Name').fill(`${name} Sa`)
@@ -130,7 +131,7 @@ test.describe('Betriebskalender je Bundesland', () => {
       await expect(page.locator('h1.tw-objhead-title')).toHaveText('Betriebskalender 2032')
       const vorschlag = page.getByRole('table', { name: 'Vorschlag Feiertage 2032' })
       await expect(vorschlag.locator('tbody tr')).toHaveCount(9)
-      await page.getByLabel('Bundesland').selectOption({ label: 'Bayern' })
+      await waehle(page.getByLabel('Bundesland'), { text: 'Bayern' })
       await expect(vorschlag.locator('tbody tr')).toHaveCount(13)
       await expect(vorschlag.getByRole('row', { name: /Mariä Himmelfahrt/ })).toContainText('So 15.08.2032Mariä Himmelfahrtin Bayern nur in Gemeinden mit überwiegend katholischer BevölkerungNeu')
       await page.getByLabel('24.12. und 31.12. ohne Kapazität (betriebsfrei)').check()
@@ -143,7 +144,7 @@ test.describe('Betriebskalender je Bundesland', () => {
       await expect(kalender.getByRole('row', { name: /Heiligabend/ })).toContainText('Betriebsurlaub')
 
       await page.reload()
-      await expect(page.getByLabel('Bundesland')).toHaveValue('BY')
+      await expect(page.getByLabel('Bundesland')).toHaveValue('Bayern')
       await expect(page.getByLabel('24.12. und 31.12. ohne Kapazität (betriebsfrei)')).toBeChecked()
       await expect(vorschlag.getByText('Neu', { exact: true })).toHaveCount(0)
       await expect(page.getByRole('button', { name: 'Alle Feiertage 2032 sind eingetragen' })).toBeDisabled()

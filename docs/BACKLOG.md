@@ -191,8 +191,12 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
       (`lib/ungesichert.ts`, `lib/useRoute.ts`). Rolle AV mit neuem Recht `kalkulation.zuschlaege.aendern` (Kalkulator,
       Administrator); Detailkalkulation auch nur lesend; Material-Rechenweg nur mit `kalkulation.details.sehen`.
       Anmeldung: gleichzeitige Anmeldungen desselben Benutzers scheitern nicht mehr.
-   2. **G1 GUI-Rahmen** im bestehenden Stil: Startseite über Titel und Haus-Symbol, Pfadanzeige, eigene
+   2. ~~**G1 GUI-Rahmen**~~ (umgesetzt 22.12.) im bestehenden Stil: Startseite über Titel und Haus-Symbol, Pfadanzeige, eigene
       Auswahllisten statt nativer, flachere Kacheln mit „Zuletzt bearbeitet“, Artikelliste mit Trefferzahl.
+      **Stand 22.12.:** Kopfleiste mit echtem Link zur Startseite, Darstellung als Symbolknopf rechts; Pfadanzeige aus den Manifesten;
+      Auswahlliste und Menüknopf überall, Rückfragen im eigenen Dialog, beides per Test abgesichert; „Zuletzt bearbeitet“;
+      Module auf eigener Seite (SM01); Trefferzahl und „Filter zurücksetzen“ in den Listen; Startfokus, Fokus nach Fehler,
+      Enter in der Suche, Anzeigemodus, Erfolgsmeldungen, Datum nach Ortszeit. Bausteine: ENTWICKLUNG.md „Bausteine der Oberfläche“.
    3. **G2 Kalkulationsseite:** kompakter Kopf, einzeilige Arbeitsgänge ohne Überlauf ab 1280 px, Werte unter den
       Spaltenköpfen; links Platz für eine schmale Positionsliste lassen.
    4. **N1+N2** Nummernkreise mit Bereich und Warnung, 8-stellige Artikelnummern je Artikelart, neun Artikelarten,
@@ -289,13 +293,15 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
-- Praxisrunde AV nach R1 (22.12., Drehteil C45, 200 Stk mit Verzinken, Kalkulation mit Detail, Charge suchen, Fertigungslos aus der Stange): läuft ohne Kalkulator durch. Reibungen: Die Folgecharge schlägt den ganzen Rest vor, auch wenn das Los nur einen Teil braucht – Bedarf aus Stückzahl × Zuschnittlänge vorschlagen (mit Paket 3, Zuschnittmaß); Eltern-Charge und Artikel in MSC1 ohne Suchhilfe; Kalkulation kennt weder Artikel noch Charge, der Material-Rechenweg ist Handarbeit (Paket 3); in MSC1 stehen die Eltern-Chargen unter dem Falz, die Warnung zum Überverbrauch sieht man erst nach dem Scrollen.
-- „Geändert am“ im Objektkopf nimmt das Datum aus der UTC-Zeit: zwischen 0 und 1 Uhr (Sommerzeit 2 Uhr) steht der Vortag. In allen Köpfen und Listen auf lokale Zeit umstellen.
-- Esc auf MSC1/MSC2 verwirft alle Eingaben ohne Rückfrage (bewusst so gebaut, B4); prüfen, ob auch das fragen soll. „Aktivieren“ in KS02 nimmt den gesicherten Entwurf, ungesicherte Zeilen gehen dabei verloren.
-- AV-Testrunde (v2026.12.6, 21.12.), noch offen neben R1/G1/G2: kein Weg vom Artikel zu seinen Chargen; CR02 ohne Arbeitsraumdaten (max. Dreh-Ø, Drehlänge, Stangendurchlass) und ohne Liste zugeordneter Betriebsmittel; CM01 zählt freie Samstage als „Tage frei“; Text in CR02 „Kalkulation nutzt die Energie noch nicht“ veraltet; CF03 ohne Filter „fällig/überfällig“ und ohne Art „Spannmittel“, überfällig nicht gelb; MSC1 ohne Erfolgsmeldung, schlägt bei Stahl „Pressung“ vor; CR02 per T-Code zeigt sofort „fehlt“; Startfokus, Enter in der Suche und Fokus nach Fehler; Anzeigemodus wirkt änderbar; Kacheltexte und Rechtemeldung je Rolle verständlich.
-- Rest aus dem Anmelde-Gutachten (21.12.): Restzeit einer Kontosperre in der Meldung; „Passwort anzeigen“ auch in der Ersteinrichtung; Dev-Favicon in `--warning`; `tw-input-short` bei MM01 und Charge; „Dunkle Darstellung“ ganz rechts in der Kopfleiste; Version in Dev doppelt (Kopfleiste und Karte).
+- GUI-Rahmen (G1, 22.12.): Zähler auf den Kacheln („4 in Arbeit“) aus dem Entwurf fehlen, bis Belege einen Status haben (Kalkulation
+  Paket 3). Die Gruppe in der Arbeitsplatz-Auswahl zeigt die Nummer („ZER“), nicht die Bezeichnung (Vertrag `ArbeitsplatzInfo`).
+  Esc im Detaildialog der Kalkulation bricht ohne Rückfrage ab, auch wenn Elemente geändert sind.
+- Praxisrunde AV nach R1 (22.12., Drehteil C45, 200 Stk mit Verzinken, Kalkulation mit Detail, Charge suchen, Fertigungslos aus der Stange): läuft ohne Kalkulator durch. Reibungen: Die Folgecharge schlägt den ganzen Rest vor, auch wenn das Los nur einen Teil braucht – Bedarf aus Stückzahl × Zuschnittlänge vorschlagen (mit Paket 3, Zuschnittmaß); Eltern-Charge in MSC1 ohne Suchhilfe (Artikel hat sie seit G1); Kalkulation kennt weder Artikel noch Charge, der Material-Rechenweg ist Handarbeit (Paket 3); in MSC1 stehen die Eltern-Chargen unter dem Falz, die Warnung zum Überverbrauch sieht man erst nach dem Scrollen.
+- „Aktivieren“ in KS02 nimmt den gesicherten Entwurf, ungesicherte Zeilen gehen dabei verloren.
+- AV-Testrunde (v2026.12.6, 21.12.), noch offen neben R1/G2: kein Weg vom Artikel zu seinen Chargen; CR02 ohne Arbeitsraumdaten (max. Dreh-Ø, Drehlänge, Stangendurchlass) und ohne Liste zugeordneter Betriebsmittel; CM01 zählt freie Samstage als „Tage frei“; CF03 ohne Filter „fällig/überfällig“ und ohne Art „Spannmittel“, überfällig nicht gelb; MSC1 schlägt bei Stahl „Pressung“ vor; Kacheltexte und Rechtemeldung je Rolle verständlich.
+- Rest aus dem Anmelde-Gutachten (21.12.): Restzeit einer Kontosperre in der Meldung; „Passwort anzeigen“ auch in der Ersteinrichtung; Dev-Favicon in `--warning`; `tw-input-short` bei MM01 und Charge; Version in Dev doppelt (Kopfleiste und Karte).
 - Ereignisse: Oberfläche für die Totliste (Ansehen, erneut zustellen) fehlt; erster Nutzer von IBetriebskalender steht aus.
-- Material: Sperrgrund wird per Browser-Dialog abgefragt – durch UI5-Dialog ersetzen; Datumsfelder zeigen in Tests mm/dd/yyyy (Locale fest auf de-DE setzen).
+- Material: Datumsfelder zeigen in Tests mm/dd/yyyy (Locale fest auf de-DE setzen).
 - Änderungen (KA02/CR02): Feldnamen technisch („Zuschlaege · Gewinn Prozent“) – fachliche Bezeichnungen mit Umlauten und Einheit („Zuschläge · Gewinn %“) anzeigen. Übersteuerte Sätze stehen als ein Feld „Sätze“ („Zeile 120: 13,5“), nicht je Zeile mit Bezeichnung.
 - Schema (KS02, 21.12.): Die Zeilentabelle ist breiter als die Hauptspalte; Rolle und Optionen erst nach waagerechtem Scrollen. Besser: Zeile aufklappen (Details unter der Zeile) oder Seite ohne Seitenspalte. Kostenarten als zwölf Kästchen je Zeile sind lang; Vorschlag: „Rüsten/Laufen teilen“ als Schalter.
 - Praxisrunde Kalkulator Demo 900 (21.12.): Schema aus STANDARD mit VtGK 9 % angelegt und aktiviert, Konsole damit 25,69 € (STANDARD 25,03 €) gesichert; Version 2 mit 12 % aktiviert → gesicherte Kalkulation bleibt bei Version 1 und 25,69 €, auch nach erneutem Sichern; Umstellen auf 2 ergibt 26,34 €. Reibungen: ein aktives, nirgends verwendetes Schema lässt sich weder löschen noch stilllegen (409) – Test- und Fehlanlagen bleiben in der Auswahl; „Stilllegen“ (Status abgelöst ohne Nachfolger) ergänzen. Protokoll der neuen Version zeigt „Angelegt“ ohne Herkunft („aus Version 1“) und das Feld technisch („Zeile 100.SatzProzent“). Ein Neuanlegen „Als Vorlage kopieren“ verlangt eine neue Kennung; dass „Neue Version“ der Weg für Satzänderungen ist, erklärt nur der Hinweis auf der Seite.
@@ -315,8 +321,6 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   Oberfläche zeigt sie als „geändert“ – im Kern leere Felder neuer Kinder auslassen.
 - Navigation (Bedienung als demo.av): beim Wechsel per Link (CR02 → OP4E) bleibt die Scrollposition der vorigen Seite
   stehen; die Betriebsmittelliste scrollt bei 1024 px Breite waagerecht (Spalte Prüfung/Wartung).
-- Betriebsmittel: Löschen und Arbeitsplatz-Auswahl nutzen noch Browser-Dialog bzw. eine lange Auswahlliste – UI5-Dialog
-  und Suchhilfe (F4) wie in den übrigen Stammdaten nachziehen.
 - Rechenkern (Bedienung als demo.kalkulator, Drehteil mit Verzinken je kg und Werkzeug, Staffel 1/50/500, 21.12.):
   Die Preiseinheit gilt für die ganze Staffel – bei Menge 1 und PE 100 steht „38.215,33 € je 100 Stk“; Preiseinheit
   je Staffelzeile bzw. je Angebotsposition (Paket 3/Angebot). Der PE-Vorschlag kommt nur unter 1 € – bei 3,13 € je
@@ -328,6 +332,22 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   siehe Punkt „Spaltenbreiten“ oben).
 
 ## Annahmen
+
+- G1 GUI-Rahmen (22.12.):
+  - Kopfleiste: Ursache des toten Klicks ist UI5 selbst – die ShellBar meldet `onLogoClick` nur, wenn ein Bild im Logo-Platz liegt. Statt eines
+    Ersatzbilds steht im Platz `startButton` ein eigener Link. Kein Tastenkürzel zur Startseite: Alt+Pos1 öffnet in Chrome, Edge und
+    Firefox die Startseite des Browsers; es bleiben Tab (erstes Ziel), `/n` im Transaktionscode und die Pfadanzeige.
+  - Pfadanzeige zeigt die Titel aus dem Manifest wörtlich („Artikel ändern MM02“ statt „Artikel MM02“ im Entwurf); dafür heißen MW02
+    „Werkstoff ändern“, SU3 „Eigenes Profil“ und SCC4 „Mandanten“. Der Bereich ist der Modulname und kein Link (keine Bereichsseiten).
+  - „Zuletzt bearbeitet“ = zuletzt geöffnete Objekte (auch nur angesehene), im Browser je Benutzer und Mandant als Art und Nummer. Die
+    Bezeichnungen holt die Startseite aus den Listen des Servers: keine Tabelle, keine Migration, keine Bezeichnung bleibt nach dem Abmelden zurück,
+    Rechte und Löschungen wirken sofort. Nachteil: je Browser eigene Liste, bei sehr großen Beständen besser ein eigener Endpunkt.
+  - SM01 „Module“ ohne Recht (Version hilft jedem bei Rückfragen, die Daten kamen schon bisher mit `ich`); die Kachel sieht nur, wer Benutzer verwaltet.
+  - Auswahlliste: Tab übernimmt den markierten Eintrag; ein unvollständig getippter Text verfällt beim Verlassen, bei Nummernfeldern bleibt er stehen
+    und wird wie bisher am Feld gemeldet. Pos1/Ende springen bei offener Liste in der Liste, nicht im Text.
+  - Löschen fragt jetzt überall, auch bei Schichtmodell, Gruppe, Kalendereintrag und Index in Arbeit (vorher sofort). Esc in MSC1/MSC2
+    fragt nur bei Änderungen; die Leitplanke B4 bleibt unverändert.
+  - Startfokus nicht auf der Startseite, nicht auf Touch, nicht in der Anzeige und nicht auf Felder unter dem Falz.
 
 - R1 Funde der AV-Testrunde (22.12.):
   - Chargen: Das Konzept ließ Überbuchung bewusst zu (Kern-Datenmodell 4.2 Regel 4, „harte Prüfung mit dem Lager“); seit

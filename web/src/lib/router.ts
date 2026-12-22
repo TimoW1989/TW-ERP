@@ -9,7 +9,7 @@
 //   #/schnittwerte → Schnittwerte der Detailkalkulation (KA11),
 //   #/schemata → Kalkulationsschemata (KS02), #/schemata-anzeigen (KS03), #/schemata/<id> → Schema, #/schema-anlegen[/<id>] (KS01),
 //   #/benutzer[/<id>|/neu] → Benutzer (SU01), #/rollen[/<id>|/neu[/<vorlage>]] → Rollen (PFCG), #/passwort → eigenes Passwort (SU3),
-//   #/mandanten → Mandantenverwaltung (SCC4, nur Systemverwalter),
+//   #/mandanten → Mandantenverwaltung (SCC4, nur Systemverwalter), #/module → installierte Module und Version (SM01),
 //   #/einheiten → Mengeneinheiten (CUNI), #/werkstoffe[/<nr>] → Werkstoffe (MW02), #/werkstoff-anlegen[/<vorlage>] (MW01),
 //   #/artikel[/<nr>] → Artikel (MM02), #/artikel-anzeigen/<nr> (MM03), #/artikel-anlegen[/<vorlage>] (MM01),
 //   #/chargen[/<nr>] → Chargen (MSC2), #/charge-anzeigen/<nr> (MSC3), #/charge-anlegen[/<eltern>] (MSC1),
@@ -41,6 +41,7 @@ export type Route =
   | { page: 'rolle'; id: string; vorlage?: string }
   | { page: 'passwort' }
   | { page: 'mandanten' }
+  | { page: 'module' }
   | { page: 'einheiten' }
   | { page: 'werkstoffe' }
   | { page: 'werkstoff'; nummer: string }
@@ -77,6 +78,7 @@ const FEST: Record<string, Route> = {
   '/rollen': { page: 'rollen' },
   '/passwort': { page: 'passwort' },
   '/mandanten': { page: 'mandanten' },
+  '/module': { page: 'module' },
   '/einheiten': { page: 'einheiten' },
   '/werkstoffe': { page: 'werkstoffe' },
   '/werkstoff-anlegen': { page: 'werkstoff-anlegen' },
@@ -110,6 +112,7 @@ export const TCODES: Readonly<Record<string, Route>> = {
   SU3: { page: 'passwort' },
   PFCG: { page: 'rollen' },
   SCC4: { page: 'mandanten' },
+  SM01: { page: 'module' },
   CUNI: { page: 'einheiten' },
   MW01: { page: 'werkstoff-anlegen' },
   MW02: { page: 'werkstoffe' },
@@ -212,6 +215,7 @@ export function hrefFor(route: Route): string {
     case 'rolle': return route.vorlage ? `#/rollen/neu/${encodeURIComponent(route.vorlage)}` : `#/rollen/${encodeURIComponent(route.id)}`
     case 'passwort': return '#/passwort'
     case 'mandanten': return '#/mandanten'
+    case 'module': return '#/module'
     case 'einheiten': return '#/einheiten'
     case 'werkstoffe': return '#/werkstoffe'
     case 'werkstoff': return `#/werkstoffe/${encodeURIComponent(route.nummer)}`
@@ -297,6 +301,7 @@ export function berechtigungFuer(route: Route): string | null {
   switch (route.page) {
     case 'launchpad':
     case 'passwort':
+    case 'module':
     case 'abmelden': return null
     case 'kalkulation': return 'kalkulation.kalkulation.anlegen'
     case 'kalkulationen':
@@ -336,6 +341,7 @@ export function berechtigungFuer(route: Route): string | null {
 }
 
 const TCODE_JE_SEITE: Partial<Record<Route['page'], string>> = {
+  kalkulationen: 'KA03',
   'kalkulation-bearbeiten': 'KA02',
   arbeitsplatz: 'CR02',
   'arbeitsplatz-anlegen': 'CR01',

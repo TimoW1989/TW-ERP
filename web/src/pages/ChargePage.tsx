@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { Auswahlliste } from '../components/Auswahlliste'
 import { Aenderungen } from '../components/Aenderungen'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
@@ -40,16 +41,20 @@ import {
   type Chargenzeugnis,
   type Rezyklatbefund,
 } from '../lib/chargen'
-import { formatDate, isoDate } from '../lib/datum'
+import { formatDate, formatTag, isoDate } from '../lib/datum'
 import { einheitenauswahl, getArtikelliste, getArtikelStamm, mengeText, type Artikel, type ArtikelStamm } from '../lib/material'
 import { hrefFor, type Route } from '../lib/router'
 import { formularstand, useFormular, useUngesichert } from '../lib/ungesichert'
+import { mitFehlerfokus } from '../lib/fokus'
+import { bestaetige } from '../lib/rueckfrage'
+import { meldeNachWechsel } from '../lib/seitenmeldung'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const ARTIKELSPALTEN = [{ kopf: 'Artikel', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Werkstoff', gedaempft: true }]
 const MASSFORMEN = new Set(['Platte', 'Blech', 'StangeRund', 'StangeVierkant', 'StangeSechskant', 'Flach', 'Rohr', 'RohrRechteck', 'Profil'])
 
-/** Charge anlegen (MSC1, optional aus einer Eltern-Charge), ändern (MSC2) oder anzeigen (MSC3). Strg+S sichert, Esc verwirft, F3 zur Liste. */
+/** Charge anlegen (MSC1, optional aus einer Eltern-Charge), ändern (MSC2) oder anzeigen (MSC3). Strg+S sichert, Esc verwirft nach Rückfrage, F3 zur Liste. */
 export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: string | null; nurAnzeigen?: boolean; eltern?: string; onOpen: (r: Route) => void }) {
   const darf = useDarf()
   const neu = nummer === null
@@ -74,7 +79,8 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
   if (adresse.nummer !== nummer || adresse.eltern !== eltern) {
     setAdresse({ nummer, eltern })
     setBefund(null)
-    setMeldung(null)
+    // Nach dem Anlegen wechselt nur die Adresse: die Erfolgsmeldung bleibt stehen.
+    if (nummer === null || nummer !== c?.nummer) setMeldung(null)
     if (nummer === null && eltern === undefined) {
       setC(null)
       laden(leeresChargenformular(heute))
@@ -129,7 +135,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
     if (sichert || nurLesen) return
     const { eingabe, fehler } = chargenformularZuEingabe(form, c?.version ?? 0)
     if (Object.keys(fehler).length > 0) {
-      setFeldfehler(fehler)
+      mitFehlerfokus(() => setFeldfehler(fehler))
       setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: Object.values(fehler).join(' ') })
       return
     }
@@ -146,7 +152,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
       if (e instanceof ApiError && e.status === 409) {
         setMeldung({ tone: 'negative', title: 'Nicht gesichert: Konflikt.', text: e.message, neuLaden: true })
       } else if (e instanceof ApiError && e.status === 400) {
-        setFeldfehler(e.fields)
+        mitFehlerfokus(() => setFeldfehler(e.fields))
         setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: e.message })
       } else {
         setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: text(e) })
@@ -170,16 +176,18 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
   }, [entwurfJson, chargeId, mitVorschau])
   const hinweise = mitVorschau ? (vorschau?.hinweise ?? []) : (c?.hinweise ?? [])
 
-  const verwerfen = () => {
+  const verwerfen = async () => {
+    if (!geaendert || !(await bestaetige({ titel: 'Eingaben verwerfen?', text: c ? 'Die Seite zeigt danach wieder den gesicherten Stand.' : 'Alle Eingaben auf dieser Seite gehen verloren.', aktion: 'Verwerfen' }))) return
     laden(c ? chargenformularAus(c) : leeresChargenformular(heute))
     setFeldfehler({})
   }
 
   const loeschen = async () => {
-    if (!c || !window.confirm(`Charge ${c.nummer} löschen?`)) return
+    if (!c || !(await bestaetige({ titel: `Charge ${c.nummer} löschen?`, text: 'Das lässt sich nicht rückgängig machen.', aktion: 'Löschen' }))) return
     try {
       await deleteCharge(c.id, c.version)
       freigeben()
+      meldeNachWechsel(`Charge ${c.nummer} gelöscht.`)
       onOpen({ page: 'chargen' })
     } catch (e) {
       setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e) })
@@ -203,7 +211,9 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
       e.preventDefault()
       onOpen({ page: 'chargen', nurAnzeigen: nurLesen })
     } else if (e.key === 'Escape' && !nurLesen) {
-      verwerfen()
+      // Sonst schließt dasselbe Esc die Rückfrage gleich wieder.
+      e.preventDefault()
+      void verwerfen()
     }
   })
   useEffect(() => {
@@ -242,7 +252,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
           </div>
           <p className="tw-objhead-sub">
             {neu ? 'Charge anlegen' : nurLesen ? 'Charge anzeigen' : 'Charge ändern'} <span className="tw-mono">{tcode}</span>
-            {c ? ` · ${c.artikel} ${c.artikelBezeichnung} · ${c.stufeText} (${c.herkunft}) · Version ${c.version} · geändert ${formatDate(c.geaendertAm.slice(0, 10))}` : null}
+            {c ? ` · ${c.artikel} ${c.artikelBezeichnung} · ${c.stufeText} (${c.herkunft}) · Version ${c.version} · geändert ${formatTag(c.geaendertAm)}` : null}
           </p>
           <div className="tw-objhead-actions tw-objhead-actions-start">
             {nurLesen ? null : (
@@ -287,22 +297,18 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
           ) : null}
 
           <form className="tw-form" aria-label="Charge" onSubmit={(e) => { e.preventDefault(); void sichern() }}>
-            <fieldset className="tw-fieldset-plain" disabled={nurLesen || laedt}>
+            <fieldset className={nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain'} disabled={nurLesen || laedt}>
               <Card title="Grunddaten" id="card-msc-grund">
                 <div className="tw-form-grid">
                   <Field {...f('nummer')} label="Chargennummer" hint={neu ? 'Leer = nächste freie Nummer (JJ-NNNNNN). Später nicht änderbar.' : 'Nicht änderbar.'}>
                     <input id="msc-nummer" className="tw-input tw-mono" value={form.nummer} readOnly={!neu} maxLength={20} autoComplete="off" onChange={setze('nummer')} {...fieldAria('msc-nummer', feldfehler.nummer, 'hint')} />
                   </Field>
                   <Field {...f('artikel')} label="Artikel" required hint={artikel ? `${artikel.bezeichnung} · ${REZYKLAT[artikel.rezyklat] ?? artikel.rezyklat}` : 'Nur chargenpflichtige Artikel'}>
-                    <input id="msc-artikel" className="tw-input tw-mono" list="msc-artikelliste" value={form.artikel} maxLength={20} autoComplete="off" aria-required="true" onChange={setze('artikel')} {...fieldAria('msc-artikel', feldfehler.artikel, 'hint')} />
+                    <Auswahlliste id="msc-artikel" className="tw-auswahl-mono" freitext value={form.artikel} maxLength={20} aria-required="true" onChange={setze('artikel')} keineTreffer="Kein chargenpflichtiger Artikel gefunden."
+                      spalten={ARTIKELSPALTEN} eintraege={artikelliste.map((a) => ({ wert: a.nummer, text: a.nummer, zellen: [a.nummer, a.bezeichnung, a.werkstoff ?? '–'], suche: a.werkstoffKurzname ?? undefined }))} {...fieldAria('msc-artikel', feldfehler.artikel, 'hint')} />
                   </Field>
-                  <datalist id="msc-artikelliste">
-                    {artikelliste.map((a) => <option key={a.id} value={a.nummer}>{a.bezeichnung}</option>)}
-                  </datalist>
                   <Field {...f('stufe')} label="Stufe" required hint={stamm?.stufen.find((s) => s.wert === form.stufe)?.herkunft ? `Herkunft ${stamm.stufen.find((s) => s.wert === form.stufe)?.herkunft}` : null}>
-                    <select id="msc-stufe" className="tw-input tw-select" value={form.stufe} aria-required="true" onChange={setze('stufe')} {...fieldAria('msc-stufe', feldfehler.stufe, 'hint')}>
-                      {stamm?.stufen.map((s) => <option key={s.wert} value={s.wert}>{s.text}</option>)}
-                    </select>
+                    <Auswahlliste id="msc-stufe" value={form.stufe} aria-required="true" onChange={setze('stufe')} eintraege={stamm?.stufen ?? []} {...fieldAria('msc-stufe', feldfehler.stufe, 'hint')} />
                   </Field>
                   {artikel?.zeichnungsteil || c?.zeichnungsteil ? (
                     <Field {...f('artikelIndex')} label="Zeichnungsindex" hint="Leer = aktueller Index; nur freigegebene">
@@ -313,10 +319,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
                     <input id="msc-menge" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" aria-required="true" value={form.menge} onChange={setze('menge')} {...fieldAria('msc-menge', feldfehler.menge)} />
                   </Field>
                   <Field {...f('einheit')} label="Einheit" required>
-                    <select id="msc-einheit" className="tw-input tw-select" value={form.einheit} aria-required="true" onChange={setze('einheit')} {...fieldAria('msc-einheit', feldfehler.einheit)}>
-                      <option value="">Einheit wählen …</option>
-                      {einheiten.map((e) => <option key={e.kennung} value={e.kennung}>{e.text}</option>)}
-                    </select>
+                    <Auswahlliste id="msc-einheit" value={form.einheit} aria-required="true" onChange={setze('einheit')} filter placeholder="Einheit wählen …" keineTreffer="Keine Einheit gefunden." eintraege={einheiten.map((e) => ({ wert: e.kennung, text: e.text }))} {...fieldAria('msc-einheit', feldfehler.einheit)} />
                   </Field>
                   {mitMass ? (
                     <>
@@ -345,10 +348,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
                     <input id="msc-haltbarBis" className="tw-input" type="date" value={form.haltbarBis} onChange={setze('haltbarBis')} {...fieldAria('msc-haltbarBis', feldfehler.haltbarBis, 'hint')} />
                   </Field>
                   <Field {...f('status')} label="Status">
-                    <select id="msc-status" className="tw-input tw-select" value={form.status} onChange={setze('status')} {...fieldAria('msc-status', feldfehler.status)}>
-                      <option value="Frei">Frei</option>
-                      <option value="Gesperrt">Gesperrt</option>
-                    </select>
+                    <Auswahlliste id="msc-status" value={form.status} onChange={setze('status')} eintraege={[{ wert: 'Frei', text: 'Frei' }, { wert: 'Gesperrt', text: 'Gesperrt' }]} {...fieldAria('msc-status', feldfehler.status)} />
                   </Field>
                   {form.status === 'Gesperrt' ? (
                     <Field {...f('sperrgrund')} label="Sperrgrund" required wide>
@@ -409,16 +409,11 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
                               {fehler ? <p className="tw-msg tw-msg-error">{fehler}</p> : null}
                             </td>
                             <td>
-                              <select className="tw-input tw-input-cell tw-select" aria-label={`Art ${i + 1}`} value={b.art} onChange={setzeBezug(i, 'art')}>
-                                <option value="Einsatz">Einsatz</option>
-                                <option value="Teilung">Teilung</option>
-                              </select>
+                              <Auswahlliste zelle aria-label={`Art ${i + 1}`} value={b.art} onChange={setzeBezug(i, 'art')} eintraege={[{ wert: 'Einsatz', text: 'Einsatz' }, { wert: 'Teilung', text: 'Teilung' }]} />
                             </td>
                             <td><input className="tw-input tw-input-cell tw-input-end" aria-label={`Menge ${i + 1}`} inputMode="decimal" value={b.menge} autoComplete="off" onChange={setzeBezug(i, 'menge')} /></td>
                             <td>
-                              <select className="tw-input tw-input-cell tw-select" aria-label={`Einheit ${i + 1}`} value={b.einheit} onChange={setzeBezug(i, 'einheit')}>
-                                {einheiten.map((e) => <option key={e.kennung} value={e.kennung}>{e.text}</option>)}
-                              </select>
+                              <Auswahlliste zelle filter aria-label={`Einheit ${i + 1}`} value={b.einheit} onChange={setzeBezug(i, 'einheit')} keineTreffer="Keine Einheit gefunden." eintraege={einheiten.map((e) => ({ wert: e.kennung, text: e.text }))} />
                             </td>
                             <td><input className="tw-input tw-input-cell tw-input-end" aria-label={`Masse ${i + 1} in kg`} inputMode="decimal" value={b.masseKg} placeholder={gespeichert ? mengeText(gespeichert.masseKg, 3) : 'berechnet'} autoComplete="off" onChange={setzeBezug(i, 'masseKg')} /></td>
                             {nurLesen ? null : (
@@ -564,11 +559,11 @@ function Zeugnisse({ charge, eigene, geerbt, aendern, nurAnzeigen, onGeaendert }
       setFehler({})
       onGeaendert({ tone: 'positive', title: `Zeugnis ${z.nummer} angelegt.`, text: `${z.artText} an Charge ${charge.nummer}.` })
     } catch (e) {
-      setFehler(e instanceof ApiError ? { ...e.fields, '': e.message } : { '': text(e) })
+      mitFehlerfokus(() => setFehler(e instanceof ApiError ? { ...e.fields, '': e.message } : { '': text(e) }))
     }
   }
   const loesen = async (z: Chargenzeugnis) => {
-    if (!window.confirm(`Zeugnis ${z.zeugnis.nummer} von Charge ${charge.nummer} lösen?`)) return
+    if (!(await bestaetige({ titel: `Zeugnis ${z.zeugnis.nummer} von Charge ${charge.nummer} lösen?`, text: z.zeugnis.chargen.length > 1 ? 'An den übrigen Chargen bleibt es.' : 'Es hängt an keiner weiteren Charge und wird gelöscht.', aktion: 'Lösen' }))) return
     try {
       const rest = z.zeugnis.chargen.filter((n) => n !== charge.nummer)
       if (rest.length === 0) await deleteZeugnis(z.zeugnis.id, z.zeugnis.version)
@@ -605,9 +600,7 @@ function Zeugnisse({ charge, eigene, geerbt, aendern, nurAnzeigen, onGeaendert }
           {fehler[''] ? <p className="tw-msg tw-msg-error" role="alert">{fehler['']}</p> : null}
           <div className="tw-form-grid">
             <Field id="msc-z-art" label="Art" required error={fehler.art}>
-              <select id="msc-z-art" className="tw-input tw-select" value={neu.art} onChange={setze('art')} {...fieldAria('msc-z-art', fehler.art)}>
-                {arten.map((a) => <option key={a.wert} value={a.wert}>{a.text}</option>)}
-              </select>
+              <Auswahlliste id="msc-z-art" value={neu.art} onChange={setze('art')} eintraege={arten} {...fieldAria('msc-z-art', fehler.art)} />
             </Field>
             <Field id="msc-z-nummer" label="Zeugnisnummer" required error={fehler.nummer}>
               <input id="msc-z-nummer" className="tw-input tw-mono" value={neu.nummer} maxLength={40} autoComplete="off" aria-required="true" onChange={setze('nummer')} {...fieldAria('msc-z-nummer', fehler.nummer)} />

@@ -11,6 +11,8 @@ import {
   tcodeFeld,
   test,
   testnummer,
+  waehle,
+  bestaetige,
 } from './fixtures'
 
 // Arbeitsplatzstamm (Ressourcen) gegen den echten Host mit Datenbank, Demomandant 900.
@@ -33,13 +35,13 @@ test.describe('Arbeitsplätze', () => {
 
   test('Suche und Gruppenfilter', async ({ page }) => {
     await openArbeitsplaetze(page)
-    await page.getByLabel('Arbeitsplatzgruppe').selectOption({ label: 'ZER · Zerspanung' })
+    await waehle(page.getByLabel('Arbeitsplatzgruppe'), { text: 'ZER · Zerspanung' })
     const zeilen = page.getByRole('table', { name: 'Arbeitsplatzliste' }).locator('tbody tr')
     await expect(zeilen).toHaveCount(2)
     await page.getByRole('searchbox', { name: 'Suche' }).fill('fräs')
     await expect(zeilen).toHaveCount(1)
     await expect(zeilen).toContainText('Fräsen 5-Achs')
-    await page.getByLabel('Arbeitsplatzgruppe').selectOption({ label: 'Alle Gruppen' })
+    await waehle(page.getByLabel('Arbeitsplatzgruppe'), { text: 'Alle Gruppen' })
     await page.getByRole('searchbox', { name: 'Suche' }).fill('laser')
     await expect(zeilen).toHaveCount(1)
   })
@@ -67,13 +69,13 @@ test.describe('Arbeitsplätze', () => {
       await expect(page.locator('h1.tw-objhead-title')).toHaveText('Arbeitsplatz anlegen')
       await page.getByLabel('Nummer').fill(nr)
       await page.getByLabel('Bezeichnung').fill('Kantpresse TruBend 5130 (2)')
-      await page.getByLabel('Arbeitsplatzgruppe').selectOption({ label: 'BLE · Blech' })
+      await waehle(page.getByLabel('Arbeitsplatzgruppe'), { text: 'BLE · Blech' })
       await page.getByLabel('Kostenstelle').fill('3200')
       await page.getByLabel('Maschinenstundensatz').fill('58')
       await page.getByLabel('Lohnstundensatz').fill('37,00')
       await expect(page.getByLabel('Stundensatz gesamt')).toHaveValue('95,00')
       await page.getByLabel('Nutzungsgrad').fill('80')
-      await page.getByLabel('Schichtmodell').selectOption({ label: '2-Schicht Mo–Fr' })
+      await waehle(page.getByLabel('Schichtmodell'), { text: '2-Schicht Mo–Fr' })
       await page.keyboard.press('Control+s')
 
       await expect(page.getByRole('status').filter({ hasText: `Arbeitsplatz ${nr} angelegt.` })).toBeVisible()
@@ -203,6 +205,7 @@ test.describe('Betriebskalender', () => {
     const zeile = page.getByRole('row', { name: /Betriebsurlaub E2E/ })
     await expect(zeile).toContainText('04.08.–15.08.2031Mo–Fr12')
     await zeile.getByRole('button', { name: /löschen/ }).click()
+    await bestaetige(page, 'Betriebsurlaub E2E 04.08.–15.08.2031 löschen?')
     await expect(page.getByRole('row', { name: /Betriebsurlaub E2E/ })).toHaveCount(0)
   })
 })

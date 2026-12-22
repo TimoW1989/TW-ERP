@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
@@ -23,6 +24,8 @@ import { gruppiereKalender } from '../lib/kalender'
 import { useDarf } from '../lib/berechtigungen'
 import type { Route } from '../lib/router'
 import { formularstand, useUngesichert } from '../lib/ungesichert'
+import { mitFehlerfokus } from '../lib/fokus'
+import { bestaetige } from '../lib/rueckfrage'
 
 interface Meldung { tone: Tone; title: string; text: string }
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -88,7 +91,7 @@ export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void })
       setFeldfehler({})
       setStand((s) => s + 1)
     } catch (e) {
-      if (e instanceof ApiError) setFeldfehler({ ...e.fields })
+      if (e instanceof ApiError) mitFehlerfokus(() => setFeldfehler({ ...e.fields }))
       setMeldung({ tone: 'negative', title: 'Nicht ausgeführt.', text: text(e) })
     } finally {
       setArbeitet(false)
@@ -108,9 +111,9 @@ export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void })
     return { tone: 'positive', title: `${bezeichnung} eingetragen.`, text: `${r.angelegt.length} Tage ohne Kapazität${r.vorhanden ? `, ${r.vorhanden} Tage hatten schon einen Eintrag` : ''}.` }
   })
 
-  const loeschen = (gruppe: Kalendertag[]) => ausfuehren(async () => {
+  const loeschen = async (name: string, gruppe: Kalendertag[]) => (await bestaetige({ titel: `${name} löschen?`, text: `${gruppe.length === 1 ? 'Der Tag zählt' : `Die ${gruppe.length} Tage zählen`} danach wieder zur Kapazität.`, aktion: 'Löschen' })) && ausfuehren(async () => {
     for (const t of gruppe) await deleteKalendertag(t.id, t.version)
-    return { tone: 'information', title: 'Gelöscht.', text: `${gruppe.length === 1 ? '1 Tag hat' : `${gruppe.length} Tage haben`} wieder Kapazität laut Schichtmodell.` }
+    return { tone: 'positive', title: `${name} gelöscht.`, text: `${gruppe.length === 1 ? '1 Tag hat' : `${gruppe.length} Tage haben`} wieder Kapazität laut Schichtmodell.` }
   })
 
   return (
@@ -119,7 +122,7 @@ export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void })
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Betriebskalender {jahr}</h1>
           <p className="tw-objhead-sub">
-            <span className="tw-mono">SCAL</span> · Feiertage und Betriebsurlaub: an diesen Tagen haben alle Arbeitsplätze keine Kapazität
+            Feiertage und Betriebsurlaub: an diesen Tagen haben alle Arbeitsplätze keine Kapazität
           </p>
           <div className="tw-objhead-actions tw-objhead-actions-start">
             <button type="button" className="tw-btn" title="Vorjahr" onClick={() => setJahr((j) => j - 1)}><span aria-hidden="true">‹ </span>{jahr - 1}</button>
@@ -155,7 +158,7 @@ export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void })
                     <td><StatusBadge tone={z.art === 'Feiertag' ? 'neutral' : 'warning'}>{z.art}</StatusBadge></td>
                     <td className="tw-end">
                       {aendern ? (
-                        <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" disabled={arbeitet} aria-label={`${z.bezeichnung} ${formatRange(z.von, z.bis)} löschen`} onClick={() => void loeschen(z.tage)}>
+                        <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" disabled={arbeitet} aria-label={`${z.bezeichnung} ${formatRange(z.von, z.bis)} löschen`} onClick={() => void loeschen(`${z.bezeichnung} ${formatRange(z.von, z.bis)}`, z.tage)}>
                           Löschen
                         </button>
                       ) : null}
@@ -173,10 +176,7 @@ export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void })
           <Card title={`Feiertage ${jahr}`} id="card-feiertage">
             <div className="tw-form-grid tw-form-grid-1 tw-card-section">
               <Field id="kal-land" label="Bundesland" hint="Wird in diesem Browser gemerkt">
-                <select id="kal-land" className="tw-input tw-select" value={auswahl.bundesland} onChange={(e) => setAuswahl((a) => ({ ...a, bundesland: e.target.value }))} {...fieldAria('kal-land', null, 'hint')}>
-                  <option value="">Nur bundesweite Feiertage</option>
-                  {laender.map((l) => <option key={l.kuerzel} value={l.kuerzel}>{l.name}</option>)}
-                </select>
+                <Auswahlliste id="kal-land" filter leer="Nur bundesweite Feiertage" keineTreffer="Kein Bundesland gefunden." value={auswahl.bundesland} onChange={(e) => setAuswahl((a) => ({ ...a, bundesland: e.target.value }))} eintraege={laender.map((l) => ({ wert: l.kuerzel, text: l.name }))} {...fieldAria('kal-land', null, 'hint')} />
               </Field>
               <label className="tw-check">
                 <input type="checkbox" checked={auswahl.heiligabendSilvester} onChange={(e) => setAuswahl((a) => ({ ...a, heiligabendSilvester: e.target.checked }))} />
@@ -219,10 +219,7 @@ export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void })
                 <input id="kal-bezeichnung" className="tw-input" value={bezeichnung} maxLength={100} aria-required="true" onChange={(e) => setBezeichnung(e.target.value)} {...fieldAria('kal-bezeichnung', feldfehler.bezeichnung)} />
               </Field>
               <Field id="kal-art" label="Art">
-                <select id="kal-art" className="tw-input tw-select" value={art} onChange={(e) => setArt(e.target.value as Kalenderart)}>
-                  <option value="Betriebsurlaub">Betriebsurlaub</option>
-                  <option value="Feiertag">Feiertag</option>
-                </select>
+                <Auswahlliste id="kal-art" value={art} onChange={(e) => setArt(e.target.value as Kalenderart)} eintraege={[{ wert: 'Betriebsurlaub', text: 'Betriebsurlaub' }, { wert: 'Feiertag', text: 'Feiertag' }]} />
               </Field>
               <div>
                 <button type="submit" className="tw-btn tw-btn-emphasized" disabled={arbeitet}>Eintragen</button>

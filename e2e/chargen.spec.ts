@@ -1,5 +1,5 @@
 import type { APIRequestContext } from '@playwright/test'
-import { expect, mitDatenbank, OHNE_DB, tcodeFeld, test, testnummer } from './fixtures'
+import { expect, mitDatenbank, OHNE_DB, tcodeFeld, test, testnummer, waehle, bestaetige } from './fixtures'
 
 // Chargen (Kern-Datenmodell Paket B1): MSC1–MSC3 und MB56 auf der Demokette des Mandanten 900
 // (Neuware + Mahlgut → Pressung 20 % → Platten → Zuschnitte; Rundstahl C45 mit 3.1 → Fertigungslos).
@@ -63,15 +63,17 @@ test.describe('Chargen als Arbeitsvorbereitung', () => {
     await expect(page.getByLabel('Eltern-Charge 1', { exact: true })).toHaveValue('26-000001')
     await page.getByLabel('Chargennummer').fill(nr)
     await page.locator('#msc-artikel').fill('100005')
-    await page.locator('#msc-stufe').selectOption('Pressung')
+    await waehle(page.locator('#msc-stufe'), 'Pressung')
     await page.locator('#msc-menge').fill('1')
-    await page.locator('#msc-einheit').selectOption('STK')
+    await waehle(page.locator('#msc-einheit'), 'STK')
     await page.getByLabel('Menge 1', { exact: true }).fill('70,9125')
     await page.keyboard.press('Control+s')
     await expect(page.getByRole('heading', { level: 1, name: `Charge ${nr}` })).toBeVisible()
     await expect(page.getByLabel('Rechenweg Rezyklatanteil')).toContainText('= 0 %')
-    page.once('dialog', (d) => void d.accept())
+    // MSC1 meldet den Erfolg, obwohl die Adresse auf die neue Charge wechselt.
+    await expect(page.getByRole('status').filter({ hasText: `Charge ${nr} angelegt.` })).toBeVisible()
     await page.getByRole('button', { name: 'Löschen' }).click()
+    await bestaetige(page, `Charge ${nr} löschen?`)
     await expect(page).toHaveURL(/#\/chargen$/)
   })
 
@@ -87,9 +89,9 @@ test.describe('Chargen als Arbeitsvorbereitung', () => {
       await page.getByLabel('Chargennummer').fill(nr)
       await page.locator('#msc-artikel').fill('100015')
       await page.locator('#msc-menge').fill('1')
-      await page.locator('#msc-einheit').selectOption('KG')
+      await waehle(page.locator('#msc-einheit'), 'KG')
       await page.getByLabel('Menge 1', { exact: true }).fill('1')
-      await page.getByLabel('Einheit 1', { exact: true }).selectOption('KG')
+      await waehle(page.getByLabel('Einheit 1', { exact: true }), 'KG')
       await page.getByRole('button', { name: /^Sichern/ }).click()
       await expect(page.getByRole('alert').filter({ hasText: 'ist Neuware' }).first()).toBeVisible()
       await chargeLoeschen(request, nr)
@@ -120,9 +122,9 @@ test.describe('Rest und Überverbrauch', () => {
 
       await page.getByLabel('Chargennummer').fill(kind)
       await page.locator('#msc-artikel').fill('100016')
-      await page.locator('#msc-stufe').selectOption('Fertigungslos')
+      await waehle(page.locator('#msc-stufe'), 'Fertigungslos')
       await page.locator('#msc-menge').fill('100')
-      await page.locator('#msc-einheit').selectOption('STK')
+      await waehle(page.locator('#msc-einheit'), 'STK')
       // 100 × 1,05 kg = 105 kg aus 73,98 kg: Hinweis schon vor dem Sichern, kein Verbot.
       await expect(page.getByText(/mit 105 kg schwerer als die eingesetzte Menge/)).toBeVisible()
       await expect(page.getByLabel('Grund für den Überverbrauch 1')).toHaveCount(0)

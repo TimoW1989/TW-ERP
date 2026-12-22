@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Auswahlliste } from '../components/Auswahlliste'
+import { KeineTreffer, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { useDarf } from '../lib/berechtigungen'
@@ -36,6 +38,7 @@ export function WerkstoffePage({ onOpen }: { onOpen: (r: Route) => void }) {
 
   const arten = useMemo(() => [...new Set(liste?.map((w) => w.art) ?? [])].sort((a, b) => a.localeCompare(b, 'de')), [liste])
   const sichtbar = useMemo(() => filterWerkstoffe(liste ?? [], suche, art, gesperrteAnzeigen), [liste, suche, art, gesperrteAnzeigen])
+  const zuruecksetzen = () => { setSuche(''); setArt(''); setGesperrteAnzeigen(false) }
   const gesperrt = liste?.filter((w) => w.gesperrt).length ?? 0
 
   return (
@@ -44,7 +47,7 @@ export function WerkstoffePage({ onOpen }: { onOpen: (r: Route) => void }) {
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Werkstoffe</h1>
           <p className="tw-objhead-sub">
-            Werkstoff ändern <span className="tw-mono">MW02</span> · Dichte für die Umrechnung, Zerspanungsgruppe für die Schnittwerte
+            Dichte für die Umrechnung, Zerspanungsgruppe für die Schnittwerte
           </p>
         </div>
         <div className="tw-objhead-actions">
@@ -58,28 +61,18 @@ export function WerkstoffePage({ onOpen }: { onOpen: (r: Route) => void }) {
       <div className="tw-listbody">
         {fehler ? <MessageStrip tone="negative" title="Werkstoffe nicht geladen.">{fehler}</MessageStrip> : null}
         <div className="tw-filterbar" role="search">
-          <div className="tw-field">
-            <label htmlFor="mw-suche" className="tw-label">Suche</label>
-            <div className="tw-control tw-control-search">
-              <input id="mw-suche" className="tw-input" type="search" placeholder="Nummer, Bezeichnung, 1.4301, EN 573 …" value={suche} autoComplete="off" onChange={(e) => setSuche(e.target.value)} />
-            </div>
-          </div>
+          <Suchfeld id="mw-suche" placeholder="Nummer, Bezeichnung, 1.4301, EN 573 …" value={suche} onChange={setSuche} treffer={sichtbar} onOeffne={(w) => onOpen({ page: 'werkstoff', nummer: w.nummer })} />
           <div className="tw-field">
             <label htmlFor="mw-art" className="tw-label">Art</label>
             <div className="tw-control tw-control-select">
-              <select id="mw-art" className="tw-input tw-select" value={art} onChange={(e) => setArt(e.target.value)}>
-                <option value="">Alle Arten</option>
-                {arten.map((a) => <option key={a} value={a}>{a}</option>)}
-              </select>
+              <Auswahlliste id="mw-art" value={art} onChange={(e) => setArt(e.target.value)} leer="Alle Arten" eintraege={arten.map((a) => ({ wert: a, text: a }))} />
             </div>
           </div>
           <label className="tw-check tw-filterbar-check">
             <input type="checkbox" role="switch" checked={gesperrteAnzeigen} onChange={(e) => setGesperrteAnzeigen(e.target.checked)} />
             Gesperrte anzeigen ({gesperrt})
           </label>
-          <p className="tw-caption tw-filterbar-count" aria-live="polite">
-            {liste ? `${sichtbar.length} von ${liste.length} Werkstoffen` : 'Werkstoffe werden geladen …'}
-          </p>
+          <Trefferzahl sichtbar={sichtbar.length} gesamt={liste?.length ?? null} mehrzahl="Werkstoffen" einzahl="Werkstoff" />
         </div>
 
         <section className="tw-card" aria-labelledby="mw-liste-titel">
@@ -113,7 +106,7 @@ export function WerkstoffePage({ onOpen }: { onOpen: (r: Route) => void }) {
                 </tr>
               ))}
               {liste && sichtbar.length === 0 ? (
-                <tr><td colSpan={8} className="tw-muted">{liste.length === 0 ? 'Noch keine Werkstoffe angelegt. Mit „Werkstoff anlegen“ beginnen.' : 'Kein Werkstoff passt zur Suche.'}</td></tr>
+                <KeineTreffer spalten={8} leer={liste.length === 0} leerText="Noch keine Werkstoffe angelegt. Mit „Werkstoff anlegen“ beginnen." text="Kein Werkstoff passt zur Suche." onZuruecksetzen={zuruecksetzen} />
               ) : null}
             </tbody>
           </table>

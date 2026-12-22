@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as fc from 'fast-check'
-import { addDays, describeSchichtmodell, formatDate, formatHours, formatRange, isoDate, mondayOf, parseIsoDate, wochenAb } from './datum'
+import { addDays, describeSchichtmodell, formatDate, formatHours, formatRange, isoDate, mondayOf, parseIsoDate, wochenAb, formatTag } from './datum'
 
 const tag = fc.date({ min: new Date(1990, 0, 1), max: new Date(2090, 11, 31), noInvalidDate: true })
 
@@ -42,5 +42,14 @@ describe('Datum', () => {
     expect(describeSchichtmodell({ schichten: zwei, stundenJeWoche: 75 })).toBe('Mo–Fr · 2 Schichten · 75,00 h je Woche')
     expect(describeSchichtmodell({ schichten: [{ wochentag: 1, beginn: '07:00', ende: '15:30', pauseMinuten: 30 }, { wochentag: 3, beginn: '07:00', ende: '15:30', pauseMinuten: 30 }], stundenJeWoche: 16 })).toBe('Mo, Mi · 1 Schicht · 16,00 h je Woche')
     expect(describeSchichtmodell({ schichten: [], stundenJeWoche: 0 })).toBe('keine Schichten · 0,00 h je Woche')
+  })
+})
+
+describe('formatTag', () => {
+  it('Zeitpunkt (UTC) als Tag am Ort: kurz nach Mitternacht nicht der Vortag', () => {
+    expect(formatTag('2026-12-21T23:30:00Z')).toBe('22.12.2026')
+    expect(formatTag('2026-07-01T22:15:00+00:00')).toBe('02.07.2026')
+    expect(formatTag('2026-12-21T12:00:00Z')).toBe('21.12.2026')
+    expect(formatTag('kein Datum')).toBe('kein Datum')
   })
 })

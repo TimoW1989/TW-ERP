@@ -218,6 +218,41 @@ Konzept: `docs/konzepte/benutzerverwaltung.md` (Paket A und B umgesetzt; PIN/Aus
   `abfrage.Suche(eingabe, x => x.Feld, …)` (`TwErp.Kernel.Data/Suche/Suchfilter.cs`) bzw. `Suchtext` im Kern; neue Fälle in
   `tests/suchfaelle.json` prüfen alle drei.
 
+### Bausteine der Oberfläche
+
+Browser-eigene Bedienelemente (`select`, `datalist`, `confirm`, `prompt`, `alert`) sind nicht erlaubt; der Test
+`tools/browser-elemente.test.mjs` schlägt an (Ausnahmen dort mit Begründung eintragen, zurzeit keine). Stattdessen:
+
+- **Auswahlliste** (`components/Auswahlliste.tsx`): `value`, `onChange` (wie bei input: `e.target.value`), `eintraege`
+  `[{ wert, text }]`, `leer` („Alle Formen“ = leerer Wert). Drei Arten: ohne Zusatz ein Knopf für kurze feste Listen; `filter` mit
+  Eingabefeld, sobald man in der Liste suchen will; `freitext`, wenn das Getippte selbst der Wert ist (Arbeitsplatz, Werkstoff, Artikel).
+  Mehrspaltig mit `spalten` und `zellen` je Eintrag (höchstens fünf), unsichtbare Suchbegriffe in `suche`, Überschriften mit `gruppe`.
+  Im `Field` ohne Rahmen, in Tabellen `zelle`. Sperren über `disabled` oder das `fieldset` der Seite. Sensible Spalten (Satz €/h) nur aufnehmen,
+  wenn der Server das Feld mitschickt.
+
+  ```tsx
+  <Auswahlliste id="cf-arbeitsplatz" filter leer="Keiner" keineTreffer="Kein Arbeitsplatz gefunden."
+    value={form.arbeitsplatz} onChange={setze('arbeitsplatz')}
+    spalten={[{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }]}
+    eintraege={plaetze.map((p) => ({ wert: p.nummer, text: `${p.nummer} · ${p.bezeichnung}`, zellen: [p.nummer, p.bezeichnung] }))} />
+  ```
+- **Menüknopf** (`components/Menueknopf.tsx`) für Befehle mit Auswahl („Element hinzufügen“); `steuerung` öffnet ihn per Taste.
+  Beide nutzen `Klappe` (popover in der obersten Ebene): nichts wird an Karten- oder Dialogrändern abgeschnitten.
+- **Rückfrage** (`lib/rueckfrage.ts`): `if (!(await bestaetige({ titel, text, aktion: 'Löschen' }))) return`; Pflichttext mit
+  `await frageText({ titel, aktion, feld: 'Sperrgrund' })` (null = abgebrochen). Löschen fragt immer. Wer den Dialog aus
+  einem Esc heraus öffnet, ruft vorher `e.preventDefault()`, sonst schließt dasselbe Esc ihn wieder.
+- **Erfolg nach dem Löschen**: `meldeNachWechsel('Artikel … gelöscht.')` vor `onOpen(liste)` (`lib/seitenmeldung.ts`); steht über der Liste.
+- **Pfadanzeige** (`components/Pfadanzeige.tsx`, einmal in `App.tsx`): Bereich und Titel kommen aus `Transaktionscodes` im Modulmanifest
+  (`transaktionen` in `GET /api/system/ich`). Eine neue Seite braucht nur Manifest, `TCODES` und `tcodeFuer`; trägt ihre Adresse eine
+  technische Id, meldet sie den Namen mit `useObjektname(name)`. Den Transaktionscode im Untertitel einer Liste nicht wiederholen.
+- **Listen** (`components/Liste.tsx`): `Suchfeld` (Enter öffnet den einzigen Treffer), `Trefferzahl` direkt hinter den Filtern,
+  `KeineTreffer` mit „Filter zurücksetzen“.
+- **Fokus** (`lib/fokus.ts`): Der Startfokus kommt von selbst (Suchfeld, sonst erstes freies Feld; nicht auf Touch, nicht in der Anzeige). Nach einer
+  abgelehnten Eingabe `mitFehlerfokus(() => setFeldfehler(fehler))` statt `setFeldfehler(fehler)`.
+- **Nur Anzeige**: `<fieldset className={nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain'} disabled={nurLesen || laedt}>`.
+- **Zeitpunkte** vom Server (UTC) als Tag mit `formatTag(iso)`, nie `iso.slice(0, 10)`.
+- **Zuletzt bearbeitet** (`lib/zuletzt.ts`): neue Objektart in `ARTEN` und `namen` eintragen. Im Browser liegen nur Art und Nummer.
+
 | Schlüssel | Standard | Wirkung |
 |---|---|---|
 | `Anmeldung:AnmeldungenJeMinute` | `10` | Anmeldeversuche je IP und Minute (`0` = aus, E2E) |
@@ -348,7 +383,7 @@ Satz gilt als übersteuert. Schema und Staffel (Staffelmengen frei, z. B. „50 
 Jeder Transaktionscode lässt sich als Link öffnen, z. B. für Lesezeichen oder E-Mails:
 `http://localhost:5080/#/t/KA03`, `http://localhost:5080/#/t/KA02/12`, `http://localhost:5080/#/t/CR02/3101`
 oder `http://localhost:5080/?t=KA03` (`?t=KA02%2012`). `?t=` wird beim Start in die Hash-Adresse umgeschrieben
-(`#/kalkulationen`). Unbekannte Codes führen zum Launchpad. Logik: `web/src/lib/router.ts` (`parseHash`, `startRoute`).
+(`#/kalkulationen`). Unbekannte Codes führen zur Startseite. Logik: `web/src/lib/router.ts` (`parseHash`, `startRoute`).
 
 ### Modulgrenzen und Contracts
 

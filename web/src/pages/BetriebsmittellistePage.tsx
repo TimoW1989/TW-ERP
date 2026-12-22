@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Auswahlliste } from '../components/Auswahlliste'
+import { KeineTreffer, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { useDarf } from '../lib/berechtigungen'
@@ -47,6 +49,7 @@ export function BetriebsmittellistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?:
   }, [])
 
   const sichtbar = useMemo(() => filterBetriebsmittel(liste ?? [], suche, art, eigentum), [liste, suche, art, eigentum])
+  const zuruecksetzen = () => { setSuche(''); setArt(''); setEigentum('') }
   const ziel = (b: Betriebsmittel): Route => ({ page: 'betriebsmittel', nummer: b.nummer, nurAnzeigen: !aendern })
   const faellig = (liste ?? []).filter((b) => b.frist === 'Ueberfaellig' || b.frist === 'BaldFaellig').length
 
@@ -56,7 +59,7 @@ export function BetriebsmittellistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?:
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Betriebsmittel</h1>
           <p className="tw-objhead-sub">
-            Betriebsmittel {aendern ? 'ändern' : 'anzeigen'} <span className="tw-mono">{aendern ? 'CF02' : 'CF03'}</span> · Werkzeuge, Vorrichtungen, Formen und Prüfmittel
+            Werkzeuge, Vorrichtungen, Formen und Prüfmittel
           </p>
         </div>
         <div className="tw-objhead-actions">
@@ -74,33 +77,20 @@ export function BetriebsmittellistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?:
           </MessageStrip>
         ) : null}
         <div className="tw-filterbar" role="search">
-          <div className="tw-field">
-            <label htmlFor="cf-suche" className="tw-label">Suche</label>
-            <div className="tw-control tw-control-search">
-              <input id="cf-suche" className="tw-input" type="search" placeholder="Nummer, Bezeichnung, Kunde, Arbeitsplatz …" value={suche} autoComplete="off" onChange={(e) => setSuche(e.target.value)} />
-            </div>
-          </div>
+          <Suchfeld id="cf-suche" placeholder="Nummer, Bezeichnung, Kunde, Arbeitsplatz …" value={suche} onChange={setSuche} treffer={sichtbar} onOeffne={(b) => onOpen(ziel(b))} />
           <div className="tw-field">
             <label htmlFor="cf-art" className="tw-label">Art</label>
             <div className="tw-control tw-control-select">
-              <select id="cf-art" className="tw-input tw-select" value={art} onChange={(e) => setArt(e.target.value)}>
-                <option value="">Alle Arten</option>
-                {stamm?.arten.map((a) => <option key={a.wert} value={a.wert}>{a.text}</option>)}
-              </select>
+              <Auswahlliste id="cf-art" value={art} onChange={(e) => setArt(e.target.value)} leer="Alle Arten" eintraege={stamm?.arten ?? []} />
             </div>
           </div>
           <div className="tw-field">
             <label htmlFor="cf-eigentum" className="tw-label">Eigentum</label>
             <div className="tw-control tw-control-select">
-              <select id="cf-eigentum" className="tw-input tw-select" value={eigentum} onChange={(e) => setEigentum(e.target.value)}>
-                <option value="">Alle</option>
-                {stamm?.eigentum.map((a) => <option key={a.wert} value={a.wert}>{a.text}</option>)}
-              </select>
+              <Auswahlliste id="cf-eigentum" value={eigentum} onChange={(e) => setEigentum(e.target.value)} leer="Alle" eintraege={stamm?.eigentum ?? []} />
             </div>
           </div>
-          <p className="tw-caption tw-filterbar-count" aria-live="polite">
-            {liste ? `${sichtbar.length} von ${liste.length} Betriebsmitteln` : 'Betriebsmittel werden geladen …'}
-          </p>
+          <Trefferzahl sichtbar={sichtbar.length} gesamt={liste?.length ?? null} mehrzahl="Betriebsmitteln" einzahl="Betriebsmittel" />
         </div>
 
         <section className="tw-card" aria-labelledby="cf-liste-titel">
@@ -132,7 +122,7 @@ export function BetriebsmittellistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?:
                 </tr>
               ))}
               {liste && sichtbar.length === 0 ? (
-                <tr><td colSpan={7} className="tw-muted">{liste.length === 0 ? 'Noch keine Betriebsmittel.' : 'Kein Betriebsmittel passt zur Suche.'}</td></tr>
+                <KeineTreffer spalten={7} leer={liste.length === 0} leerText="Noch keine Betriebsmittel." text="Kein Betriebsmittel passt zur Suche." onZuruecksetzen={zuruecksetzen} />
               ) : null}
             </tbody>
           </table>

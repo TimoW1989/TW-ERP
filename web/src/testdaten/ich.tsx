@@ -12,6 +12,7 @@ export function testIch(berechtigungen: string[], systemverwalter = false): Ich 
     art: 'buero',
     berechtigungen,
     module: [],
+    transaktionen: [],
     sitzungEndet: null,
   }
 }

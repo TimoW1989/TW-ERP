@@ -86,9 +86,10 @@ public static class Kernberechtigungen
     public static IReadOnlyList<Transaktionscode> Transaktionscodes { get; } =
     [
         new("SU01", "Benutzer", BenutzerSehen),
-        new("SU3", "Eigenes Passwort", null),
+        new("SU3", "Eigenes Profil", null),
         new("PFCG", "Rollen", RollenSehen),
-        new("SCC4", "Mandanten (Systemverwalter)", null),
+        new("SCC4", "Mandanten", null),
+        new("SM01", "Module", null),
         new("CUNI", "Mengeneinheiten", MengeneinheitSehen),
         new("EX", "Abmelden", null),
     ];

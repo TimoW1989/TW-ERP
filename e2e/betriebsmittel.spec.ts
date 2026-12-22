@@ -1,5 +1,5 @@
 import type { APIRequestContext } from '@playwright/test'
-import { expect, FP, mitDatenbank, OHNE_DB, openArbeitsplatz, tcodeFeld, test, testnummer } from './fixtures'
+import { expect, FP, mitDatenbank, OHNE_DB, openArbeitsplatz, tcodeFeld, test, testnummer, waehle, bestaetige } from './fixtures'
 
 // Betriebsmittel und Energie (Kern-Datenmodell Paket B2): CF01–CF03, OP4E und der Energiebedarf in CR02 auf den
 // Demodaten des Mandanten 900 (Kundenform BM-00006 „Demokunde 10001“, Messschieber BM-00007 überfällig, Laser 3101).
@@ -42,25 +42,26 @@ test.describe('Betriebsmittel', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Betriebsmittel anlegen' })).toBeVisible()
     await expect(page.getByLabel('Nummer')).toHaveAttribute('placeholder', /^BM-\d{5}$/)
     await page.getByLabel('Bezeichnung').fill('Biegestempel E2E')
-    await page.getByLabel('Arbeitsplatz').selectOption('3201')
-    await page.getByLabel('Eigentümer').selectOption('Kunde')
+    await waehle(page.getByLabel('Arbeitsplatz'), '3201')
+    await waehle(page.getByLabel('Eigentümer'), 'Kunde')
     await page.locator('#cf-kunde').fill('Demokunde 10002')
     await page.getByLabel('Standmenge', { exact: true }).fill('50.000')
-    await page.getByLabel('Einheit der Standmenge').selectOption('STK')
+    await waehle(page.getByLabel('Einheit der Standmenge'), 'STK')
     await page.keyboard.press('Control+s')
     await expect(page).toHaveURL(/#\/betriebsmittel\/BM-\d{5}$/)
     await expect(page.getByText(/^Betriebsmittel BM-\d{5} angelegt\.$/)).toBeVisible()
     await expect(page.getByText('Kundeneigentum').first()).toBeVisible()
 
-    await page.getByLabel('Eigentümer').selectOption('Eigen')
+    await waehle(page.getByLabel('Eigentümer'), 'Eigen')
     await expect(page.locator('#cf-kunde')).toHaveCount(0)
     await page.getByRole('button', { name: /^Sichern/ }).click()
     await expect(page.getByText(/gesichert\.$/)).toBeVisible()
     await expect(page.getByRole('table', { name: 'Änderungen' })).toContainText('Demokunde 10002')
 
-    page.once('dialog', (d) => void d.accept())
     await page.getByRole('button', { name: 'Löschen' }).click()
+    await bestaetige(page, /^Betriebsmittel .* löschen\?$/)
     await expect(page).toHaveURL(/#\/betriebsmittel$/)
+    await expect(page.getByRole('status').filter({ hasText: /^✓Betriebsmittel .* gelöscht\./ })).toBeVisible()
   })
 
   test.describe('abgewiesen', () => {
@@ -87,7 +88,7 @@ test.describe('Energie', () => {
     const weg = page.getByLabel('Rechenweg Energiekosten')
     await expect(weg).toContainText(/Strom \(Preisstand vom 01\.01\.202\d/)
     await expect(weg).toContainText('Betrieb 24 kW × 1 h = 24 kWh')
-    await expect(weg).toContainText('Nicht im Stundensatz enthalten')
+    await expect(weg).toContainText('sonst steckt die Energie im Maschinenstundensatz')
     await page.getByRole('link', { name: 'Energiepreise (OP4E)' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Energiepreise' })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Strom' })).toContainText('0,24\u00A0€ je 1 kWh')
@@ -95,15 +96,15 @@ test.describe('Energie', () => {
 
   test('OP4E: künftigen Gaspreis anlegen und wieder löschen', async ({ page }) => {
     await page.goto('/#/t/OP4E')
-    await page.getByLabel('Energieart').selectOption('Gas')
+    await waehle(page.getByLabel('Energieart'), 'Gas')
     await page.getByLabel('Gültig ab').fill('2031-01-01')
     await page.locator('#op4e-energiepreisEuro').fill('0,1')
     await page.getByRole('button', { name: 'Sichern' }).click()
     await expect(page.getByText('Gas ab 01.01.2031 gesichert.')).toBeVisible()
     const zeile = page.getByRole('region', { name: 'Gas' }).getByRole('row', { name: /01\.01\.2031/ })
     await expect(zeile).toContainText('Künftig')
-    page.once('dialog', (d) => void d.accept())
     await page.getByRole('button', { name: 'Gas ab 01.01.2031 löschen' }).click()
+    await bestaetige(page, 'Gas ab 01.01.2031 löschen?')
     await expect(zeile).toHaveCount(0)
   })
 })

@@ -34,7 +34,7 @@ public sealed class MaterialModule : IModule
         Transaktionscodes =
         [
             new("MW01", "Werkstoff anlegen", MaterialBerechtigungen.WerkstoffAnlegen),
-            new("MW02", "Werkstoffe", MaterialBerechtigungen.WerkstoffSehen),
+            new("MW02", "Werkstoff ändern", MaterialBerechtigungen.WerkstoffSehen),
             new("MM01", "Artikel anlegen", MaterialBerechtigungen.ArtikelAnlegen),
             new("MM02", "Artikel ändern", MaterialBerechtigungen.ArtikelSehen),
             new("MM03", "Artikel anzeigen", MaterialBerechtigungen.ArtikelSehen),

@@ -38,7 +38,7 @@ export function KapazitaetsuebersichtPage({ onOpen }: { onOpen: (r: Route) => vo
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Kapazitätsübersicht</h1>
           <p className="tw-objhead-sub">
-            <span className="tw-mono">CM01</span> · Kapazität in Stunden je Arbeitsplatzgruppe und Kalenderwoche
+            Kapazität in Stunden je Arbeitsplatzgruppe und Kalenderwoche
             {daten ? ` · ${formatRange(daten.von, daten.bis)}` : ''}
           </p>
         </div>

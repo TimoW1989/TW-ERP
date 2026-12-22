@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Auswahlliste } from '../components/Auswahlliste'
+import { KeineTreffer, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { useDarf } from '../lib/berechtigungen'
@@ -17,6 +19,8 @@ export function filterArtikel(liste: readonly Artikel[], suche: string, form: st
       trifft(a.nummer, a.bezeichnung, a.werkstoff, a.werkstoffBezeichnung, a.werkstoffKurzname, a.farbe, a.sorte, a.zeichnungsnummer),
   )
 }
+
+const WERKSTOFFSPALTEN = [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Art', gedaempft: true }]
 
 /** Artikel (MM02/MM03): Liste mit Suche und Filtern; je Artikel die wichtigste Umrechnung in die Basiseinheit. */
 export function ArtikellistePage({ onOpen }: { onOpen: (r: Route) => void }) {
@@ -43,6 +47,7 @@ export function ArtikellistePage({ onOpen }: { onOpen: (r: Route) => void }) {
 
   const sichtbar = useMemo(() => filterArtikel(liste ?? [], suche, form, werkstoff, gesperrteAnzeigen), [liste, suche, form, werkstoff, gesperrteAnzeigen])
   const gesperrt = liste?.filter((a) => a.gesperrt).length ?? 0
+  const zuruecksetzen = () => { setSuche(''); setForm(''); setWerkstoff(''); setGesperrteAnzeigen(false) }
   const ziel = (a: Artikel): Route => ({ page: 'artikel', nummer: a.nummer, nurAnzeigen: !aendern })
 
   return (
@@ -51,7 +56,7 @@ export function ArtikellistePage({ onOpen }: { onOpen: (r: Route) => void }) {
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Artikel</h1>
           <p className="tw-objhead-sub">
-            Artikel {aendern ? 'ändern' : 'anzeigen'} <span className="tw-mono">{aendern ? 'MM02' : 'MM03'}</span> · Rohstoffe, Halbzeuge und Hilfsstoffe mit Umrechnung
+            Rohstoffe, Halbzeuge und Hilfsstoffe mit Umrechnung
           </p>
         </div>
         <div className="tw-objhead-actions">
@@ -66,37 +71,25 @@ export function ArtikellistePage({ onOpen }: { onOpen: (r: Route) => void }) {
       <div className="tw-listbody">
         {fehler ? <MessageStrip tone="negative" title="Artikel nicht geladen.">{fehler}</MessageStrip> : null}
         <div className="tw-filterbar" role="search">
-          <div className="tw-field">
-            <label htmlFor="mm-suche" className="tw-label">Suche</label>
-            <div className="tw-control tw-control-search">
-              <input id="mm-suche" className="tw-input" type="search" placeholder="Nummer, Bezeichnung, Werkstoff, Farbe …" value={suche} autoComplete="off" onChange={(e) => setSuche(e.target.value)} />
-            </div>
-          </div>
+          <Suchfeld id="mm-suche" placeholder="Nummer, Bezeichnung, Werkstoff, Farbe …" value={suche} onChange={setSuche} treffer={sichtbar} onOeffne={(a) => onOpen(ziel(a))} />
           <div className="tw-field">
             <label htmlFor="mm-form" className="tw-label">Form</label>
             <div className="tw-control tw-control-select">
-              <select id="mm-form" className="tw-input tw-select" value={form} onChange={(e) => setForm(e.target.value)}>
-                <option value="">Alle Formen</option>
-                {stamm?.formen.map((f) => <option key={f.form} value={f.form}>{f.bezeichnung}</option>)}
-              </select>
+              <Auswahlliste id="mm-form" value={form} onChange={(e) => setForm(e.target.value)} leer="Alle Formen" eintraege={stamm?.formen.map((x) => ({ wert: x.form, text: x.bezeichnung })) ?? []} />
             </div>
           </div>
           <div className="tw-field">
             <label htmlFor="mm-werkstoff" className="tw-label">Werkstoff</label>
             <div className="tw-control tw-control-select">
-              <select id="mm-werkstoff" className="tw-input tw-select" value={werkstoff} onChange={(e) => setWerkstoff(e.target.value)}>
-                <option value="">Alle Werkstoffe</option>
-                {werkstoffe.map((w) => <option key={w.id} value={w.nummer}>{w.nummer} · {w.bezeichnung}</option>)}
-              </select>
+              <Auswahlliste id="mm-werkstoff" value={werkstoff} onChange={(e) => setWerkstoff(e.target.value)} filter leer="Alle Werkstoffe" keineTreffer="Kein Werkstoff gefunden."
+                spalten={WERKSTOFFSPALTEN} eintraege={werkstoffe.map((w) => ({ wert: w.nummer, text: `${w.nummer} · ${w.bezeichnung}`, zellen: [w.nummer, w.bezeichnung, w.art], suche: w.kurzname ?? undefined }))} />
             </div>
           </div>
           <label className="tw-check tw-filterbar-check">
             <input type="checkbox" role="switch" checked={gesperrteAnzeigen} onChange={(e) => setGesperrteAnzeigen(e.target.checked)} />
             Gesperrte anzeigen ({gesperrt})
           </label>
-          <p className="tw-caption tw-filterbar-count" aria-live="polite">
-            {liste ? `${sichtbar.length} von ${liste.length} Artikeln` : 'Artikel werden geladen …'}
-          </p>
+          <Trefferzahl sichtbar={sichtbar.length} gesamt={liste?.length ?? null} mehrzahl="Artikeln" einzahl="Artikel" />
         </div>
 
         <section className="tw-card" aria-labelledby="mm-liste-titel">
@@ -112,6 +105,7 @@ export function ArtikellistePage({ onOpen }: { onOpen: (r: Route) => void }) {
                 <th scope="col">Basis</th>
                 <th scope="col">Lager</th>
                 <th scope="col">Umrechnung</th>
+                <th scope="col">Charge</th>
                 <th scope="col">Status</th>
               </tr>
             </thead>
@@ -129,12 +123,13 @@ export function ArtikellistePage({ onOpen }: { onOpen: (r: Route) => void }) {
                     <td>{a.basiseinheit}</td>
                     <td>{a.lagereinheit}</td>
                     <td className="tw-cell-wrap">{listenbruecke(a, stamm?.einheiten.feste.find((e) => e.kennung === a.basiseinheit)?.anzeige ?? a.basiseinheit)}</td>
-                    <td>{a.gesperrt ? <StatusBadge tone="warning">Gesperrt</StatusBadge> : a.chargenpflichtig ? <StatusBadge tone="information">Chargenpflicht</StatusBadge> : <StatusBadge tone="positive">Aktiv</StatusBadge>}</td>
+                    <td>{a.chargenpflichtig ? 'Pflicht' : <span className="tw-muted">–</span>}</td>
+                    <td>{a.gesperrt ? <StatusBadge tone="warning">Gesperrt</StatusBadge> : <StatusBadge tone="positive">Aktiv</StatusBadge>}</td>
                   </tr>
                 )
               })}
               {liste && sichtbar.length === 0 ? (
-                <tr><td colSpan={9} className="tw-muted">{liste.length === 0 ? 'Noch keine Artikel angelegt. Mit „Artikel anlegen“ beginnen.' : 'Kein Artikel passt zur Suche.'}</td></tr>
+                <KeineTreffer spalten={10} leer={liste.length === 0} leerText="Noch keine Artikel angelegt. Mit „Artikel anlegen“ beginnen." text="Kein Artikel passt zur Suche." onZuruecksetzen={zuruecksetzen} />
               ) : null}
             </tbody>
           </table>

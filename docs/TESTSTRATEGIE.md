@@ -30,9 +30,30 @@ Einmalig nach `npm ci`: `npx playwright install chromium`.
 | Zahlen deutsch (1.234,56 €) | `format.test.ts` (inkl. fast-check) |
 | Kalkulationsschema mit Rechenweg, Zwischensummen, Ergebnis | `CalcSchema.test.tsx` |
 | Hell/Dunkel umschaltbar und gemerkt | „Theme-Umschalter …“, `theme.test.ts` |
-| Kein Seitenscrollen bei 1707×960 auf dem Launchpad | „kein Seitenscrollen bei 1707×960“ |
+| Kein Seitenscrollen bei 1707×960 auf der Startseite | „kein Seitenscrollen bei 1707×960“ |
 | Barrierefreiheit, Kontrast | `e2e/a11y.spec.ts`, `npm run contrast` |
 | Nur Tokens im eigenen CSS | `npm run lint` (`tools/lint-design.test.mjs`) |
+
+## Akzeptanzkriterien GUI-Rahmen (G1) und ihre Tests
+
+| Kriterium | Test |
+| --- | --- |
+| Startseite über Haus-Symbol, „TW-ERP“ und Pfadanzeige von jeder Seite, auch per Tastatur; Rückfrage bei ungesicherten Änderungen | `e2e/rahmen.spec.ts` „Startseite von jeder Seite …“ (34 Seiten), „Kopfleiste per Tastatur“ |
+| Pfadanzeige: Bereich, Titel, T-Code aus dem Manifest, Nummer bzw. Name statt Id, Anzeige-Code ohne Änderungsrecht, `aria-current` | `pfad.test.ts`, `Rahmen.test.tsx`, `HostApiTests` „Ich_nennt_Transaktionen…“, `e2e/rahmen.spec.ts` |
+| Auswahlliste hell auf hell und dunkel auf dunkel: gemessene Hintergrundfarbe gleich der Karte, Schrift mit Abstand | `e2e/rahmen.spec.ts` „Arbeitsplatz im Arbeitsgang: Farben …“ |
+| Auswahlliste: Filter mit gemeinsamer Suchlogik, Pfeile, Pos1, Ende, Enter, Esc, Tab, Gruppen, leere Auswahl, gesperrt, ungültig, freier Text | `Auswahlliste.test.tsx`, `e2e/rahmen.spec.ts` |
+| Nichts abgeschnitten: Liste im Fenster, über Karten- und Dialogrand hinaus; Touch 44 px | `Auswahlliste.test.tsx` (`klappenlage`), `e2e/rahmen.spec.ts` (Maus, Detaildialog, Touch) |
+| Satz €/h in der Auswahl nur mit Recht | `e2e/rahmen.spec.ts` „ohne Recht auf Sätze …“ (API), `KalkulationArbeitsplatzDatenbankTests` |
+| Kein `select`, `datalist`, `confirm`, `prompt`, `alert` in `web/src` | `tools/browser-elemente.test.mjs` |
+| Rückfrage: Fokus auf Abbrechen, Esc und Seitenwechsel = nein, Pflichttext | `Rahmen.test.tsx`, E2E Löschen je Modul, `e2e/material.spec.ts` (Sperrgrund) |
+| „Zuletzt bearbeitet“: je Benutzer und Mandant, höchstens sechs, ohne gelöschte und nicht erlaubte, keine Bezeichnungen im Browser | `zuletzt.test.ts`, `e2e/rahmen.spec.ts` |
+| Modultabelle unter System (SM01) | `e2e/app.spec.ts`, `router.test.ts`, `PlattformTests` (T-Codes Manifest = Oberfläche) |
+| Trefferzahl, „Filter zurücksetzen“, Enter öffnet den einzigen Treffer | `Rahmen.test.tsx`, `e2e/rahmen.spec.ts` |
+| Startfokus, Fokus nach Fehler, CR02 ohne sofortige Meldung, Esc in MSC1 fragt, Anzeigemodus erkennbar, Meldung nach Anlegen/Löschen | `Rahmen.test.tsx`, `e2e/rahmen.spec.ts`, `e2e/chargen.spec.ts` |
+| „Geändert am“ nach Mitternacht mit richtigem Tag | `datum.test.ts` (`formatTag`) |
+| Barrierefreiheit Hell/Dunkel (offene Liste, Menü, Rückfrage, SM01, nur lesen), Aussehen | `e2e/a11y.spec.ts`, `e2e/visual/rahmen.visual.ts` (1707 und 1280 px) |
+
+In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtures.ts` (statt `selectOption`), `bestaetige(page, titel)` beantwortet Rückfragen.
 
 ## Akzeptanzkriterien Arbeitsplatzstamm (Modul Ressourcen) und ihre Tests
 

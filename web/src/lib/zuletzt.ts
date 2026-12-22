@@ -1,0 +1,71 @@
+// „Zuletzt bearbeitet“ auf der Startseite. Im Browser liegen je Benutzer und Mandant nur Art und Nummer der geöffneten
+// Objekte, keine Bezeichnungen: die holt die Startseite bei jedem Anzeigen vom Server. Damit bleiben nach dem Abmelden keine
+// Inhalte zurück, und gelöschte oder nicht mehr erlaubte Objekte verschwinden von selbst (der Server kennt oder zeigt sie nicht).
+import { getArbeitsplaetze, getKalkulationen, type Ich } from './api'
+import { getBetriebsmittelliste } from './betriebsmittel'
+import { darf } from './benutzer'
+import { getChargen } from './chargen'
+import { getArtikelliste, getWerkstoffe } from './material'
+import { seitencode } from './pfad'
+import { berechtigungFuer, type Route } from './router'
+
+type Art = 'kalkulation-bearbeiten' | 'arbeitsplatz' | 'artikel' | 'werkstoff' | 'charge' | 'betriebsmittel'
+export interface Verweis { art: Art; nummer: string }
+export interface ZuletztEintrag { verweis: Verweis; route: Route; tcode: string; text: string }
+
+export const HOECHSTENS = 6
+/** Mehr merken als anzeigen: gelöschte Objekte sollen keine Lücke lassen. */
+const GEMERKT = 12
+const ARTEN: readonly Art[] = ['kalkulation-bearbeiten', 'arbeitsplatz', 'artikel', 'werkstoff', 'charge', 'betriebsmittel']
+const schluessel = (ich: Ich) => `tw-erp.zuletzt.${ich.benutzer.id}.${ich.mandant.nummer}`
+
+type Speicher = Pick<Storage, 'getItem' | 'setItem'>
+
+export function gemerkte(speicher: Speicher, ich: Ich): Verweis[] {
+  try {
+    const roh = JSON.parse(speicher.getItem(schluessel(ich)) ?? '[]') as unknown
+    if (!Array.isArray(roh)) return []
+    return roh.filter((v): v is Verweis => typeof v === 'object' && v !== null && ARTEN.includes((v as Verweis).art) && typeof (v as Verweis).nummer === 'string').slice(0, GEMERKT)
+  } catch {
+    return []
+  }
+}
+
+/** Geöffnetes Objekt nach vorn stellen; andere Seiten (Listen, Anlegen) ändern nichts. */
+export function merke(speicher: Speicher, ich: Ich, route: Route): void {
+  if (!ARTEN.includes(route.page as Art) || !('nummer' in route) || route.nummer === undefined) return
+  const neu: Verweis = { art: route.page as Art, nummer: String(route.nummer) }
+  const rest = gemerkte(speicher, ich).filter((v) => v.art !== neu.art || v.nummer !== neu.nummer)
+  try {
+    speicher.setItem(schluessel(ich), JSON.stringify([neu, ...rest].slice(0, GEMERKT)))
+  } catch {
+    // Speicher gesperrt oder voll – dann eben ohne „Zuletzt bearbeitet“
+  }
+}
+
+const routeZu = (v: Verweis): Route => (v.art === 'kalkulation-bearbeiten' ? { page: v.art, nummer: Number(v.nummer) } : { page: v.art, nummer: v.nummer })
+
+const namen: Readonly<Record<Art, (s: AbortSignal) => Promise<{ nummer: string | number; text: string }[]>>> = {
+  'kalkulation-bearbeiten': async (s) => (await getKalkulationen(s)).map((k) => ({ nummer: k.nummer, text: k.bezeichnung })),
+  arbeitsplatz: async (s) => (await getArbeitsplaetze(s)).map((a) => ({ nummer: a.nummer, text: a.bezeichnung })),
+  artikel: async (s) => (await getArtikelliste({}, s)).map((a) => ({ nummer: a.nummer, text: a.bezeichnung })),
+  werkstoff: async (s) => (await getWerkstoffe('', s)).map((w) => ({ nummer: w.nummer, text: w.bezeichnung })),
+  charge: async (s) => (await getChargen({}, s)).map((c) => ({ nummer: c.nummer, text: c.artikelBezeichnung })),
+  betriebsmittel: async (s) => (await getBetriebsmittelliste({}, s)).map((b) => ({ nummer: b.nummer, text: b.bezeichnung })),
+}
+
+/** Einträge für die Startseite: nur Objekte, die es noch gibt und die der Benutzer sehen darf, höchstens sechs. */
+export async function ladeZuletzt(speicher: Speicher, ich: Ich, signal: AbortSignal): Promise<ZuletztEintrag[]> {
+  const verweise = gemerkte(speicher, ich).filter((v) => {
+    const noetig = berechtigungFuer(routeZu(v))
+    return noetig === null || darf(ich, noetig)
+  })
+  const arten = [...new Set(verweise.map((v) => v.art))]
+  const listen = new Map(await Promise.all(arten.map(async (a) => [a, await namen[a](signal).catch(() => [])] as const)))
+  return verweise.flatMap((v): ZuletztEintrag[] => {
+    const treffer = listen.get(v.art)?.find((x) => String(x.nummer) === v.nummer)
+    if (!treffer) return []
+    const route = routeZu(v)
+    return [{ verweis: v, route, tcode: seitencode(route, (r) => darf(ich, r)) ?? '', text: treffer.text }]
+  }).slice(0, HOECHSTENS)
+}

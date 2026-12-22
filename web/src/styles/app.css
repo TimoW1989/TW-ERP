@@ -26,6 +26,8 @@ h1, h2, p { margin: 0; }
   --dim-shell-demo-size: 11px;    /* DEMO-Kennzeichen: 11/16, 0 6px */
   --dim-shell-demo-pad-inline: 6px;
   --dim-tile-sub-gap: 2px;        /* Tile: Untertitel 2px unter dem Titel */
+  --dim-klappe-key-size: 11px;    /* Tastenkappen in der Fußzeile der Auswahlliste */
+  --dim-touch-zeile: 44px;        /* Listenzeile mit dem Finger (pointer: coarse) */
 }
 
 /* Fokus: überall gleich, 2px Ring mit 1px Abstand */
@@ -40,7 +42,9 @@ h1, h2, p { margin: 0; }
 /* ShellBar wie design/components/ShellBar: 44px hoch, 16px Rand, Linie unten, Produktname in on-shell,
    Mandant in on-shell-muted, keine Trennlinie vor den Inhalten. Der Wirt übernimmt die Werte per Vererbung. */
 .tw-shellbar {
-  flex: none;
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
   padding: 0 var(--space-1);
   --_ui5_shellbar_root_height: var(--shell-height);
   --_ui5-shellbar_separator-color: transparent;
@@ -93,7 +97,32 @@ h1, h2, p { margin: 0; }
 }
 .tw-shell-input::placeholder { color: var(--on-shell-muted); }
 .tw-shell-tcode { width: 132px; }
-.tw-theme-toggle { color: var(--on-shell); }
+/* Zeile der Kopfleiste: ShellBar, rechts daneben Darstellung und Benutzer (UI5 blendet Inhalte ohne feste Breite sonst aus). */
+.tw-shellzeile { flex: none; position: relative; z-index: 10; display: flex; align-items: stretch; background: var(--shell); }
+.tw-shell-rechts { flex: none; display: flex; align-items: center; gap: var(--space-1); padding-right: var(--space-4); color: var(--on-shell); border-bottom: 1px solid var(--line); box-sizing: border-box; }
+/* Klickbare Teile der Kopfleiste: Startseite, Darstellung. */
+.tw-shell-btn {
+  height: var(--control-compact);
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--on-shell);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.tw-shell-btn:hover { background: var(--shell-field); }
+.tw-shell-btn:focus-visible { outline: 2px solid var(--on-shell); outline-offset: -2px; }
+.tw-shell-btn svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tw-shell-marke { color: var(--on-shell); font-size: var(--text-title-m-size); font-weight: 700; white-space: nowrap; }
+/* Vor der Anmeldung steht der Name ohne Link: gleicher Platz wie der Link. */
+.tw-shellbar > .tw-shell-marke { padding: 0 var(--space-2); }
+.tw-shell-mandant { font-size: var(--text-caption-size); color: var(--on-shell-muted); white-space: nowrap; }
 /* Dev: 3px-Linie in der Warnfarbe unter der Kopfleiste (dezent, aber auf jeder Seite). */
 .tw-shell-linie { flex: none; height: 3px; background: var(--warning); }
 
@@ -109,14 +138,14 @@ h1, h2, p { margin: 0; }
   font-weight: var(--text-title-m-weight);
   margin-bottom: var(--space-3);
 }
-.tw-tiles { display: flex; flex-wrap: wrap; gap: var(--space-4); list-style: none; margin: 0; padding: 0; }
+.tw-tiles { display: flex; flex-wrap: wrap; gap: var(--space-3); list-style: none; margin: 0; padding: 0; }
 .tw-tile {
   font: inherit;
   text-align: left;
-  width: 176px;
-  height: 176px;
+  width: 200px;
+  height: 104px;
   box-sizing: border-box;
-  padding: var(--space-4);
+  padding: var(--space-3) var(--space-4);
   background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--line);
@@ -128,7 +157,7 @@ h1, h2, p { margin: 0; }
 }
 button.tw-tile:hover { border-color: var(--accent); }
 .tw-tile-title { font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: 600; }
-.tw-tile-sub { font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--ink-muted); margin-top: var(--dim-tile-sub-gap); }
+.tw-tile-sub { font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--ink-muted); margin-top: var(--dim-tile-sub-gap); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tw-tile-foot {
   display: flex;
   justify-content: space-between;
@@ -140,6 +169,22 @@ button.tw-tile:hover { border-color: var(--accent); }
 }
 .tw-tile-tcode { font-family: var(--font-mono); }
 .tw-tile-planned { cursor: default; background: var(--surface-alt); box-shadow: none; border-style: dashed; }
+/* Zuletzt bearbeitet: eine Zeile über den Kacheln. */
+.tw-zuletzt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: var(--control-compact); }
+.tw-zuletzt ul { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); list-style: none; margin: 0; padding: 0; min-width: 0; }
+.tw-zuletzt li { min-width: 0; }
+.tw-zuletzt .tw-btn { max-width: 340px; }
+.tw-zuletzt-text { overflow: hidden; text-overflow: ellipsis; }
+/* Pfadanzeige über dem Seitenkopf, gleiche Fläche; der Kopf rückt darunter zusammen. */
+.tw-pfad { background: var(--surface); padding: var(--space-3) var(--space-5) 0; font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--ink-muted); }
+.tw-pfad ol { display: flex; flex-wrap: wrap; gap: var(--space-1); list-style: none; margin: 0; padding: 0; }
+.tw-pfad li { display: inline-flex; gap: var(--space-1); }
+.tw-pfad li + li::before { content: "›" / ""; }
+.tw-pfad [aria-current] { color: var(--ink); }
+.tw-pfad .tw-mono { font-weight: 500; }
+.tw-pfad ~ * .tw-objhead { padding-top: var(--space-2); }
+.tw-seitenmeldung { padding: var(--space-3) var(--space-5) 0; }
+.tw-pfad + .tw-seitenmeldung { background: var(--surface); }
 .tw-modules { max-width: 880px; }
 
 /* Karten */
@@ -255,6 +300,7 @@ button.tw-tile:hover { border-color: var(--accent); }
 
 /* Formularfeld (Field): Beschriftung darüber, Einheit im Feld rechts mit Trennlinie, Meldung darunter */
 .tw-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.tw-field > .tw-link { align-self: flex-start; }
 .tw-field-number .tw-control { width: 180px; }
 .tw-label { font-size: var(--text-label-size); line-height: var(--text-label-line); font-weight: var(--text-label-weight); color: var(--ink-muted); }
 .tw-control {
@@ -396,9 +442,9 @@ button.tw-link { background: none; border: 0; padding: 0; font: inherit; font-we
 .tw-listpage { display: flex; flex-direction: column; }
 .tw-listbody { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) var(--space-5) var(--space-6); }
 .tw-filterbar { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-end; }
-.tw-filterbar-count { margin-left: auto; }
+.tw-filterbar-count { min-height: var(--control-compact); display: flex; align-items: center; color: var(--ink-muted); }
 .tw-control-search { width: 280px; }
-.tw-control-select { width: 240px; }
+.tw-control-select { width: 180px; }
 .tw-table-list td:nth-child(2) { width: 100%; }
 .tw-row-link { cursor: pointer; }
 .tw-row-link:hover td { background: var(--accent-soft); }
@@ -413,8 +459,83 @@ button.tw-link { background: none; border: 0; padding: 0; font: inherit; font-we
 .tw-form-row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
 .tw-field-wide { grid-column: 1 / -1; }
 .tw-form-grid .tw-field-number .tw-control { width: 100%; }
-.tw-select { cursor: pointer; }
-.tw-select option { background: var(--surface); color: var(--ink); }
+/* Auswahlliste (components/Auswahlliste): im Field ohne eigenen Rahmen, in Tabellenzellen mit Rahmen. */
+.tw-auswahl { position: relative; display: flex; align-items: stretch; flex: 1 1 auto; min-width: 0; cursor: pointer; }
+.tw-auswahl-feld { flex: 1 1 auto; min-width: 0; width: 100%; margin: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--text-body-size); text-align: left; padding: 0 var(--space-5) 0 var(--space-2); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tw-auswahl-feld:focus-visible { outline: none; }
+.tw-auswahl-feld::placeholder { color: var(--ink-muted); }
+button.tw-auswahl-feld { cursor: pointer; }
+.tw-auswahl-pfeil { position: absolute; inset: 0 0 0 auto; width: var(--space-5); display: flex; align-items: center; justify-content: center; }
+.tw-auswahl-pfeil::after, .tw-btn-menue::after { content: ""; flex: none; width: 6px; height: 6px; border: solid var(--accent); border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+.tw-auswahl:has(:disabled) { cursor: default; }
+.tw-auswahl:has(:disabled) .tw-auswahl-pfeil { display: none; }
+.tw-auswahl-zelle { box-sizing: border-box; height: var(--control-compact); border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: var(--surface); }
+.tw-auswahl-zelle:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+.tw-auswahl-zelle:has([aria-invalid="true"]) { border: 2px solid var(--negative); }
+.tw-auswahl-ende .tw-auswahl-feld { text-align: right; }
+/* Nummernfeld mit Vorschlägen (Arbeitsplatz im Arbeitsgang): schmal, ohne Pfeil. */
+.tw-auswahl-key { width: 64px; flex: none; }
+.tw-auswahl-key .tw-auswahl-feld { font-family: var(--font-mono); padding: 0 var(--space-2); }
+.tw-auswahl-key .tw-auswahl-pfeil { display: none; }
+.tw-auswahl-mono .tw-auswahl-feld { font-family: var(--font-mono); }
+.tw-btn-menue { justify-content: space-between; gap: var(--space-2); }
+.tw-btn-menue::after { margin-left: var(--space-1); }
+/* Klappe: oberste Ebene (popover), deshalb Browser-Vorgaben für Farbe, Rand und Lage zurücksetzen. */
+.tw-klappe {
+  position: fixed;
+  z-index: 30;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  max-width: calc(100vw - var(--space-4));
+  padding: var(--space-1) 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-popover);
+  font-family: var(--font-sans);
+  font-size: var(--text-table-size);
+  line-height: var(--text-table-line);
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+  cursor: default;
+}
+.tw-klappe-sp2 { grid-template-columns: auto minmax(0, 1fr); }
+.tw-klappe-sp3 { grid-template-columns: auto minmax(0, 1fr) auto; }
+.tw-klappe-sp4 { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.tw-klappe-sp5 { grid-template-columns: auto minmax(0, 1fr) auto auto auto; }
+.tw-klappe > * { grid-column: 1 / -1; }
+.tw-klappe-kopf, .tw-klappe-liste, .tw-klappe-gruppe, .tw-klappe-zeile { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
+.tw-klappe-kopf { grid-row: 1; padding: var(--space-1) 0; border-bottom: 1px solid var(--line); font-size: var(--text-label-size); line-height: var(--text-label-line); font-weight: 600; color: var(--ink-muted); }
+.tw-klappe-kopf > *, .tw-klappe-zeile > * { padding: 0 var(--space-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tw-klappe-kopf > :first-child, .tw-klappe-zeile > :first-child { padding-left: var(--space-3); }
+.tw-klappe-kopf > :last-child, .tw-klappe-zeile > :last-child { padding-right: var(--space-3); }
+.tw-klappe-liste { grid-row: 2; align-content: start; overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+.tw-klappe-zeile { align-items: center; min-height: var(--control-compact); border: 0; background: none; color: inherit; font: inherit; text-align: left; padding: 0; cursor: pointer; }
+.tw-klappe-zeile .tw-mono { font-family: var(--font-mono); font-weight: 500; }
+.tw-klappe-voll { grid-column: 1 / -1; }
+.tw-klappe-zeile:hover { background: var(--surface-alt); }
+.tw-klappe-zeile[aria-selected="true"] { box-shadow: inset 3px 0 0 var(--accent); font-weight: 600; }
+.tw-klappe-zeile[data-aktiv], .tw-klappe-zeile:focus-visible { background: var(--accent-soft); outline: 1px solid var(--accent); outline-offset: -1px; }
+.tw-klappe-zeile[aria-disabled="true"] { color: var(--ink-muted); cursor: not-allowed; }
+.tw-klappe-titel { grid-column: 1 / -1; padding: var(--space-1) var(--space-3); font-size: var(--text-label-size); line-height: var(--text-label-line); font-weight: 600; color: var(--ink-muted); }
+.tw-klappe-leer { padding: var(--space-2) var(--space-3); color: var(--ink-muted); }
+.tw-klappe-fuss { grid-row: 3; padding: var(--space-1) var(--space-3) 0; margin-top: var(--space-1); border-top: 1px solid var(--line); font-size: var(--text-caption-size); line-height: var(--text-body-line); color: var(--ink-muted); }
+.tw-klappe-fuss kbd { font-family: var(--font-sans); font-size: var(--dim-klappe-key-size); border: 1px solid var(--control-line); border-radius: var(--radius-sm); padding: 0 var(--space-1); }
+@media (pointer: coarse) {
+  .tw-klappe-zeile { min-height: var(--dim-touch-zeile); }
+  .tw-klappe-fuss { display: none; }
+}
+/* Schreibgeschützt (Anzeigemodus, fehlendes Recht): Felder ohne Eingaberahmen auf surface-alt, Text voll lesbar. */
+fieldset.tw-nur-lesen .tw-control, fieldset.tw-nur-lesen .tw-input-cell, fieldset.tw-nur-lesen .tw-auswahl-zelle { background: var(--surface-alt); border-color: var(--line); }
+fieldset.tw-nur-lesen :is(.tw-input, .tw-input-cell, .tw-auswahl-feld) { color: var(--ink); -webkit-text-fill-color: var(--ink); opacity: 1; cursor: default; }
+fieldset.tw-nur-lesen ::placeholder { color: transparent; -webkit-text-fill-color: transparent; }
 .tw-input[readonly] { color: var(--ink); }
 .tw-control:has(.tw-input[readonly]) { background: var(--surface-alt); border-color: var(--line); }
 .tw-required { color: var(--negative); }
@@ -526,7 +647,8 @@ button.tw-link { background: none; border: 0; padding: 0; font: inherit; font-we
 .tw-detail-actions, .tw-detail-bausteine { display: flex; flex-direction: column; gap: var(--space-2); }
 .tw-detail-buttons, .tw-detail-baustein-neu { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .tw-detail-baustein-neu .tw-input { flex: 1 1 140px; min-width: 0; border: 1px solid var(--control-line); border-radius: var(--radius-sm); }
-.tw-detail-actions > .tw-input, .tw-detail-bausteine > .tw-input { border: 1px solid var(--control-line); border-radius: var(--radius-sm); height: var(--control-cozy); }
+.tw-detail-kopf .tw-auswahl-l { width: 260px; }
+.tw-detail-kopf .tw-auswahl-s { width: 76px; }
 .tw-detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--space-3); align-items: start; }
 .tw-detail-grid .tw-field-number .tw-control { width: 100%; }
 .tw-detail-maskhead { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 320px); gap: var(--space-4); align-items: start; }
@@ -650,8 +772,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-umgebungswahl-option[aria-current] { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); font-weight: 600; }
 .tw-umgebungswahl-option[aria-current]::before { content: "✓"; }
 .tw-umgebungswahl-option-dev[aria-current] { background: var(--warning-soft); border-color: var(--warning); }
-.tw-app { position: relative; }
-.tw-shell-user { position: absolute; top: 0; right: var(--space-4); z-index: 10; height: var(--shell-height); display: flex; align-items: center; color: var(--on-shell); }
+.tw-shell-user { position: relative; height: var(--shell-height); display: flex; align-items: center; color: var(--on-shell); }
 .tw-shell-user > summary {
   list-style: none;
   cursor: pointer;

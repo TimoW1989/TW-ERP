@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react'
+import { Auswahlliste } from '../components/Auswahlliste'
 import { Aenderungen } from '../components/Aenderungen'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
@@ -26,12 +27,16 @@ import {
   type BetriebsmittelFormular,
   type Betriebsmittelstamm,
 } from '../lib/betriebsmittel'
-import { formatDate } from '../lib/datum'
+import { formatDate, formatTag } from '../lib/datum'
 import { mengeText } from '../lib/material'
 import { hrefFor, type Route } from '../lib/router'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
+import { mitFehlerfokus } from '../lib/fokus'
+import { bestaetige } from '../lib/rueckfrage'
+import { meldeNachWechsel } from '../lib/seitenmeldung'
 import { Fristbadge, Statusbadge } from './BetriebsmittellistePage'
 
+const PLATZSPALTEN = [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Gruppe', gedaempft: true }]
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -122,7 +127,7 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
     if (sichert || nurLesen) return
     const { eingabe, fehler } = betriebsmittelformularZuEingabe(form, b?.version ?? 0)
     if (Object.keys(fehler).length > 0) {
-      setFeldfehler(fehler)
+      mitFehlerfokus(() => setFeldfehler(fehler))
       setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: Object.values(fehler).join(' ') })
       return
     }
@@ -143,7 +148,7 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
       if (e instanceof ApiError && e.status === 409) {
         setMeldung({ tone: 'negative', title: 'Nicht gesichert: Konflikt.', text: e.message, neuLaden: true })
       } else if (e instanceof ApiError && e.status === 400) {
-        setFeldfehler(e.fields as BetriebsmittelFeldfehler)
+        mitFehlerfokus(() => setFeldfehler(e.fields as BetriebsmittelFeldfehler))
         setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: e.message })
       } else {
         setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: text(e) })
@@ -154,10 +159,11 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
   }, [b, form, laden, nurLesen, onOpen, sichert])
 
   const loeschen = async () => {
-    if (!b || !window.confirm(`Betriebsmittel ${b.nummer} löschen?`)) return
+    if (!b || !(await bestaetige({ titel: `Betriebsmittel ${b.nummer} löschen?`, text: 'Das lässt sich nicht rückgängig machen.', aktion: 'Löschen' }))) return
     try {
       await deleteBetriebsmittel(b.id, b.version)
       freigeben()
+      meldeNachWechsel(`Betriebsmittel ${b.nummer} gelöscht.`)
       onOpen({ page: 'betriebsmittelliste' })
     } catch (e) {
       setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e) })
@@ -203,7 +209,7 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
           </div>
           <p className="tw-objhead-sub">
             {neu ? 'Betriebsmittel anlegen' : nurLesen ? 'Betriebsmittel anzeigen' : 'Betriebsmittel ändern'} <span className="tw-mono">{code}</span>
-            {b ? ` · ${b.artText} · Version ${b.version} · geändert ${formatDate(b.geaendertAm.slice(0, 10))}` : null}
+            {b ? ` · ${b.artText} · Version ${b.version} · geändert ${formatTag(b.geaendertAm)}` : null}
           </p>
           <div className="tw-objhead-actions tw-objhead-actions-start">
             {nurLesen ? null : (
@@ -240,7 +246,7 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
           {nurLesen && !nurAnzeigen ? <MessageStrip tone="information" title="Nur Anzeige.">Für Änderungen fehlt die Berechtigung.</MessageStrip> : null}
 
           <form className="tw-form" aria-label="Betriebsmittel" onSubmit={(e) => { e.preventDefault(); void sichern() }}>
-            <fieldset className="tw-fieldset-plain" disabled={nurLesen || laedt}>
+            <fieldset className={nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain'} disabled={nurLesen || laedt}>
               <Card title="Grunddaten" id="card-cf-grund">
                 <div className="tw-form-grid">
                   <Field {...f('nummer')} label="Nummer" hint={neu ? `Leer = nächste Nummer${vorschlag ? ` (${vorschlag})` : ''}. Später nicht änderbar.` : 'Nicht änderbar.'}>
@@ -250,23 +256,17 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
                     <input id="cf-bezeichnung" className="tw-input" value={form.bezeichnung} maxLength={120} autoComplete="off" aria-required="true" placeholder="z. B. Matrize V12 88°" onChange={setze('bezeichnung')} {...fieldAria('cf-bezeichnung', feldfehler.bezeichnung)} />
                   </Field>
                   <Field {...f('art')} label="Art" required>
-                    <select id="cf-art" className="tw-input tw-select" value={form.art} aria-required="true" onChange={setze('art')} {...fieldAria('cf-art', feldfehler.art)}>
-                      {stamm?.arten.map((a) => <option key={a.wert} value={a.wert}>{a.text}</option>) ?? <option value={form.art}>{form.art}</option>}
-                    </select>
+                    <Auswahlliste id="cf-art" value={form.art} aria-required="true" onChange={setze('art')} eintraege={stamm?.arten ?? []} {...fieldAria('cf-art', feldfehler.art)} />
                   </Field>
                   <Field {...f('status')} label="Status" required hint="Gesperrt, in Wartung oder extern: nicht einsetzbar">
-                    <select id="cf-status" className="tw-input tw-select" value={form.status} aria-required="true" onChange={setze('status')} {...fieldAria('cf-status', feldfehler.status, 'hint')}>
-                      {stamm?.status.map((a) => <option key={a.wert} value={a.wert}>{a.text}</option>) ?? <option value={form.status}>{form.status}</option>}
-                    </select>
+                    <Auswahlliste id="cf-status" value={form.status} aria-required="true" onChange={setze('status')} eintraege={stamm?.status ?? []} {...fieldAria('cf-status', feldfehler.status, 'hint')} />
                   </Field>
                 </div>
               </Card>
               <Card title="Eigentum" id="card-cf-eigentum">
                 <div className="tw-form-grid">
                   <Field {...f('eigentum')} label="Eigentümer" required hint={kunde ? 'Beistellung des Kunden: bleibt Eigentum des Kunden' : undefined}>
-                    <select id="cf-eigentum" className="tw-input tw-select" value={form.eigentum} aria-required="true" onChange={setze('eigentum')} {...fieldAria('cf-eigentum', feldfehler.eigentum, 'hint')}>
-                      {stamm?.eigentum.map((a) => <option key={a.wert} value={a.wert}>{a.text}</option>) ?? <option value={form.eigentum}>{form.eigentum}</option>}
-                    </select>
+                    <Auswahlliste id="cf-eigentum" value={form.eigentum} aria-required="true" onChange={setze('eigentum')} eintraege={stamm?.eigentum ?? []} {...fieldAria('cf-eigentum', feldfehler.eigentum, 'hint')} />
                   </Field>
                   {kunde ? (
                     <>
@@ -288,11 +288,8 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
               <Card title="Ort und Fristen" id="card-cf-ort">
                 <div className="tw-form-grid">
                   <Field {...f('arbeitsplatz')} label="Arbeitsplatz" hint={platz ? platz.bezeichnung : 'Optional: fest zugeordnet'}>
-                    <select id="cf-arbeitsplatz" className="tw-input tw-select" value={form.arbeitsplatz} onChange={setze('arbeitsplatz')} {...fieldAria('cf-arbeitsplatz', feldfehler.arbeitsplatz, 'hint')}>
-                      <option value="">Keiner</option>
-                      {form.arbeitsplatz && !platz ? <option value={form.arbeitsplatz}>{form.arbeitsplatz}</option> : null}
-                      {plaetze.map((p) => <option key={p.id} value={p.nummer}>{p.nummer} · {p.bezeichnung}</option>)}
-                    </select>
+                    <Auswahlliste id="cf-arbeitsplatz" filter leer="Keiner" keineTreffer="Kein Arbeitsplatz gefunden." value={form.arbeitsplatz} onChange={setze('arbeitsplatz')}
+                      spalten={PLATZSPALTEN} eintraege={plaetze.map((p) => ({ wert: p.nummer, text: `${p.nummer} · ${p.bezeichnung}`, zellen: [p.nummer, p.bezeichnung, p.gruppeBezeichnung] }))} {...fieldAria('cf-arbeitsplatz', feldfehler.arbeitsplatz, 'hint')} />
                   </Field>
                   <Field {...f('standort')} label="Lagerort" hint="z. B. Werkzeugschrank, Formenlager Regal 3">
                     <input id="cf-standort" className="tw-input" value={form.standort} maxLength={80} autoComplete="off" onChange={setze('standort')} {...fieldAria('cf-standort', feldfehler.standort, 'hint')} />
@@ -304,10 +301,7 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
                     <input id="cf-standmengeWert" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.standmengeWert} onChange={setze('standmengeWert')} {...fieldAria('cf-standmengeWert', feldfehler.standmengeWert, 'hint')} />
                   </Field>
                   <Field {...f('standmengeEinheit')} label="Einheit der Standmenge">
-                    <select id="cf-standmengeEinheit" className="tw-input tw-select" value={form.standmengeEinheit} onChange={setze('standmengeEinheit')} {...fieldAria('cf-standmengeEinheit', feldfehler.standmengeEinheit)}>
-                      <option value="">–</option>
-                      {stamm?.standmengeneinheiten.map((e) => <option key={e.kennung} value={e.kennung}>{e.anzeige}</option>)}
-                    </select>
+                    <Auswahlliste id="cf-standmengeEinheit" leer="–" value={form.standmengeEinheit} onChange={setze('standmengeEinheit')} eintraege={stamm?.standmengeneinheiten.map((e) => ({ wert: e.kennung, text: e.anzeige })) ?? []} {...fieldAria('cf-standmengeEinheit', feldfehler.standmengeEinheit)} />
                   </Field>
                   <Field {...f('bemerkung')} label="Bemerkung" wide>
                     <input id="cf-bemerkung" className="tw-input" value={form.bemerkung} maxLength={500} autoComplete="off" onChange={setze('bemerkung')} {...fieldAria('cf-bemerkung', feldfehler.bemerkung)} />

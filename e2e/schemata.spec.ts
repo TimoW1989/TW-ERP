@@ -1,4 +1,4 @@
-import { demoKalkulation, expect, KA, kalkulationLoeschen, mitDatenbank, OHNE_DB, test, testnummer, verkaufspreis } from './fixtures'
+import { demoKalkulation, expect, KA, kalkulationLoeschen, mitDatenbank, OHNE_DB, test, testnummer, verkaufspreis, waehle, bestaetige } from './fixtures'
 
 // Kalkulationsschema als Daten (KS01–KS03, Konzept Kalkulation-Ausbau Paket 2), Demomandant 900 mit STANDARD 1 und
 // FGK-PROVISION 1. Tests legen nur Entwürfe an und löschen sie wieder; aktivierte Versionen prüfen die Datenbanktests.
@@ -42,7 +42,7 @@ test.describe('Kalkulator', () => {
     expect(auswahl.map((s) => s.kennung)).not.toContain(kennung)
 
     await page.getByRole('button', { name: 'Löschen' }).click()
-    await page.getByRole('button', { name: 'Endgültig löschen' }).click()
+    await bestaetige(page, `Entwurf ${kennung} 1 löschen?`)
     await expect(page).toHaveURL(/#\/schemata$/)
     await expect(page.getByRole('link', { name: kennung })).toHaveCount(0)
   })
@@ -51,7 +51,7 @@ test.describe('Kalkulator', () => {
     const vorlage = await demoKalkulation(request)
     await page.goto(`/#/kalkulation/vorlage/${vorlage}`)
     await expect(verkaufspreis(page)).toContainText('25,03')
-    await page.getByRole('combobox', { name: 'Kalkulationsschema' }).selectOption({ label: 'FGK-PROVISION 1' })
+    await waehle(page.getByRole('combobox', { name: 'Kalkulationsschema' }), { text: 'FGK-PROVISION 1' })
     await expect(verkaufspreis(page)).toContainText('29,62')
     const schema = page.getByRole('table', { name: 'Kalkulationsschema' })
     await expect(page.getByText('Schema FGK-PROVISION 1 · Fertigungsgemeinkosten auf Lohn, Provision')).toBeVisible()

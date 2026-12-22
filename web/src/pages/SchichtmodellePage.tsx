@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
@@ -19,6 +20,8 @@ import { useDarf } from '../lib/berechtigungen'
 import type { Route } from '../lib/router'
 import { formularstand, useUngesichert } from '../lib/ungesichert'
 import { baueSchichten, pruefeSchichtzeilen, stundenJeWoche, zeilenAusSchichten, type Schichtvorlage, type Schichtzeile } from '../lib/schicht'
+import { mitFehlerfokus } from '../lib/fokus'
+import { bestaetige } from '../lib/rueckfrage'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
 interface Bearbeitung { id: string; version: number; name: string; zeilen: Schichtzeile[]; anzahl: number }
@@ -65,7 +68,7 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
       setStand((s) => s + 1)
     } catch (e) {
       const felder = e instanceof Error && 'fields' in e ? (e.fields as Record<string, string>) : {}
-      setFeldfehler(Object.fromEntries(Object.entries(felder).map(([k, v]) => [praefix + k, v])))
+      mitFehlerfokus(() => setFeldfehler(Object.fromEntries(Object.entries(felder).map(([k, v]) => [praefix + k, v]))))
       const konflikt = e instanceof ApiError && e.status === 409
       setMeldung({ tone: 'negative', title: konflikt ? 'Konflikt.' : 'Nicht gesichert.', text: text(e), neuLaden: konflikt && praefix === 'e-' })
     } finally {
@@ -92,6 +95,15 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
       setMName('')
       return { tone: 'positive', title: `Schichtmodell „${m.name}“ angelegt.`, text: `${formatHours(m.stundenJeWoche)} h je Woche und Platz bei 100 % Nutzungsgrad.` }
     }, 'm-')
+  }
+
+  const modellLoeschen = async (m: Schichtmodell) => {
+    if (!(await bestaetige({ titel: `Schichtmodell „${m.name}“ löschen?`, text: 'Das lässt sich nicht rückgängig machen.', aktion: 'Löschen' }))) return
+    void ausfuehren(async () => { await deleteSchichtmodell(m.id, m.version); return { tone: 'positive', title: `Schichtmodell „${m.name}“ gelöscht.`, text: '' } })
+  }
+  const gruppeLoeschen = async (g: Arbeitsplatzgruppe) => {
+    if (!(await bestaetige({ titel: `Gruppe ${g.nummer} löschen?`, text: 'Das lässt sich nicht rückgängig machen.', aktion: 'Löschen' }))) return
+    void ausfuehren(async () => { await deleteGruppe(g.id, g.version); return { tone: 'positive', title: `Gruppe ${g.nummer} gelöscht.`, text: '' } })
   }
 
   const bearbeiten = (m: Schichtmodell) => {
@@ -144,7 +156,7 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
       <header className="tw-objhead">
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Gruppen und Schichtmodelle</h1>
-          <p className="tw-objhead-sub"><span className="tw-mono">OP4A</span> · Grundlagen für Arbeitsplätze: wozu sie gehören und wann sie arbeiten</p>
+          <p className="tw-objhead-sub">Grundlagen für Arbeitsplätze: wozu sie gehören und wann sie arbeiten</p>
           <div className="tw-objhead-actions tw-objhead-actions-start">
             <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen({ page: 'arbeitsplaetze' })}>Zu den Arbeitsplätzen</button>
           </div>
@@ -182,7 +194,7 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
                     <td className="tw-end">{m.anzahlArbeitsplaetze}</td>
                     <td className="tw-end" hidden={!aendern}>
                       <button type="button" className="tw-btn tw-btn-transparent" disabled={arbeitet} aria-label={`Schichtmodell ${m.name} bearbeiten`} onClick={() => bearbeiten(m)}>Bearbeiten</button>
-                      <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" disabled={arbeitet} aria-label={`Schichtmodell ${m.name} löschen`} onClick={() => void ausfuehren(async () => { await deleteSchichtmodell(m.id, m.version); return { tone: 'information', title: 'Gelöscht.', text: `Schichtmodell „${m.name}“.` } })}>Löschen</button>
+                      <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" disabled={arbeitet} aria-label={`Schichtmodell ${m.name} löschen`} onClick={() => void modellLoeschen(m)}>Löschen</button>
                     </td>
                   </tr>
                 ))}
@@ -215,9 +227,7 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
                   {bearbeitung.zeilen.map((z, i) => (
                     <tr key={i}>
                       <td>
-                        <select className="tw-input-cell" aria-label={`Zeile ${i + 1} Tag`} value={z.wochentag} onChange={(e) => setzeBearbeitung(i, 'wochentag', e.target.value)}>
-                          {WOCHENTAGE.map((t, j) => <option key={t} value={j + 1}>{t}</option>)}
-                        </select>
+                        <Auswahlliste zelle aria-label={`Zeile ${i + 1} Tag`} value={String(z.wochentag)} onChange={(e) => setzeBearbeitung(i, 'wochentag', e.target.value)} eintraege={WOCHENTAGE.map((t, j) => ({ wert: String(j + 1), text: t }))} />
                       </td>
                       <td><input className="tw-input tw-input-cell" aria-label={`Zeile ${i + 1} Beginn`} placeholder="hh:mm" value={z.beginn} onChange={(e) => setzeBearbeitung(i, 'beginn', e.target.value)} /></td>
                       <td><input className="tw-input tw-input-cell" aria-label={`Zeile ${i + 1} Ende`} placeholder="hh:mm" value={z.ende} onChange={(e) => setzeBearbeitung(i, 'ende', e.target.value)} /></td>
@@ -304,7 +314,7 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
                     <td>{g.bezeichnung}</td>
                     <td className="tw-end">{g.anzahlArbeitsplaetze}</td>
                     <td className="tw-end" hidden={!aendern}>
-                      <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" disabled={arbeitet} aria-label={`Gruppe ${g.nummer} löschen`} onClick={() => void ausfuehren(async () => { await deleteGruppe(g.id, g.version); return { tone: 'information', title: 'Gelöscht.', text: `Gruppe ${g.nummer}.` } })}>Löschen</button>
+                      <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" disabled={arbeitet} aria-label={`Gruppe ${g.nummer} löschen`} onClick={() => void gruppeLoeschen(g)}>Löschen</button>
                     </td>
                   </tr>
                 ))}

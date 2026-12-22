@@ -20,6 +20,8 @@ import {
 } from '../lib/material'
 import type { Route } from '../lib/router'
 import { useUngesichert } from '../lib/ungesichert'
+import { mitFehlerfokus } from '../lib/fokus'
+import { bestaetige } from '../lib/rueckfrage'
 
 interface Meldung { tone: Tone; title: string; text: string }
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -57,7 +59,7 @@ export function EinheitenPage({ onOpen }: { onOpen: (r: Route) => void }) {
       setStand((s) => s + 1)
     } catch (e) {
       const felder = e instanceof ApiError ? e.fields : {}
-      setFeldfehler(Object.fromEntries(Object.entries(felder).map(([k, v]) => [praefix + k, v])))
+      mitFehlerfokus(() => setFeldfehler(Object.fromEntries(Object.entries(felder).map(([k, v]) => [praefix + k, v]))))
       setMeldung({ tone: 'negative', title: e instanceof ApiError && e.status === 409 ? 'Konflikt.' : 'Nicht gesichert.', text: text(e) })
     } finally {
       setArbeitet(false)
@@ -88,12 +90,12 @@ export function EinheitenPage({ onOpen }: { onOpen: (r: Route) => void }) {
     }, 'e-')
   }
 
-  const loeschen = (e: Mengeneinheit) => {
-    if (!window.confirm(`Zähleinheit ${e.kennung} löschen?`)) return
+  const loeschen = async (e: Mengeneinheit) => {
+    if (!(await bestaetige({ titel: `Zähleinheit ${e.kennung} löschen?`, text: 'Das lässt sich nicht rückgängig machen.', aktion: 'Löschen' }))) return
     void ausfuehren(async () => {
       await deleteMengeneinheit(e.id, e.version)
       if (auswahl?.id === e.id) setAuswahl(null)
-      return { tone: 'information', title: 'Gelöscht.', text: `Zähleinheit ${e.kennung}.` }
+      return { tone: 'positive', title: `Zähleinheit ${e.kennung} gelöscht.`, text: '' }
     }, 'e-')
   }
 
@@ -105,7 +107,7 @@ export function EinheitenPage({ onOpen }: { onOpen: (r: Route) => void }) {
       <header className="tw-objhead">
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Mengeneinheiten</h1>
-          <p className="tw-objhead-sub"><span className="tw-mono">CUNI</span> · Feste Einheiten rechnet das System; eigene Zähleinheiten (Platte, Sack, Gitterbox) legt der Mandant an</p>
+          <p className="tw-objhead-sub">Feste Einheiten rechnet das System; eigene Zähleinheiten (Platte, Sack, Gitterbox) legt der Mandant an</p>
           <div className="tw-objhead-actions tw-objhead-actions-start">
             <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen({ page: 'artikelliste' })}>Zu den Artikeln</button>
           </div>
@@ -135,7 +137,7 @@ export function EinheitenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                     {aendern ? (
                       <td className="tw-end">
                         <button type="button" className="tw-btn tw-btn-transparent" disabled={arbeitet} aria-label={`Zähleinheit ${e.kennung} bearbeiten`} onClick={() => waehlen(e)}>Bearbeiten</button>
-                        <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" disabled={arbeitet} aria-label={`Zähleinheit ${e.kennung} löschen`} onClick={() => loeschen(e)}>Löschen</button>
+                        <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" disabled={arbeitet} aria-label={`Zähleinheit ${e.kennung} löschen`} onClick={() => void loeschen(e)}>Löschen</button>
                       </td>
                     ) : null}
                   </tr>

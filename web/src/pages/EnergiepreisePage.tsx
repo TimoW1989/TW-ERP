@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Auswahlliste } from '../components/Auswahlliste'
 import { Aenderungen } from '../components/Aenderungen'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
@@ -16,11 +17,13 @@ import {
   updateEnergiepreis,
   type Energiepreis,
 } from '../lib/betriebsmittel'
-import { formatDate } from '../lib/datum'
+import { formatDate, isoDate } from '../lib/datum'
 import { parseNumber } from '../lib/format'
 import { zahlText } from '../lib/material'
 import { hrefFor } from '../lib/router'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
+import { mitFehlerfokus } from '../lib/fokus'
+import { bestaetige } from '../lib/rueckfrage'
 
 interface Meldung { tone: Tone; title: string; text: string }
 interface Formular { energieart: string; gueltigAb: string; energiepreisEuro: string; preismenge: string; preiseinheit: string }
@@ -72,7 +75,7 @@ export function EnergiepreisePage() {
     if (!Number.isFinite(betrag)) fehler.energiepreisEuro = 'Der Preis ist keine Zahl, z. B. 0,24.'
     if (!Number.isFinite(menge)) fehler.preismenge = 'Die Preismenge ist keine Zahl, z. B. 1.'
     if (Object.keys(fehler).length > 0) {
-      setFeldfehler(fehler)
+      mitFehlerfokus(() => setFeldfehler(fehler))
       setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: Object.values(fehler).join(' ') })
       return
     }
@@ -86,7 +89,7 @@ export function EnergiepreisePage() {
       setFeldfehler({})
       setStand((s) => s + 1)
     } catch (e) {
-      if (e instanceof ApiError && e.status === 400) setFeldfehler(e.fields)
+      if (e instanceof ApiError && e.status === 400) mitFehlerfokus(() => setFeldfehler(e.fields))
       setMeldung({ tone: 'negative', title: e instanceof ApiError && e.status === 409 ? 'Nicht gesichert: Konflikt.' : 'Nicht gesichert.', text: text(e) })
       if (e instanceof ApiError && e.status === 409) setStand((s) => s + 1)
     } finally {
@@ -95,10 +98,11 @@ export function EnergiepreisePage() {
   }
 
   const loeschen = async (p: Energiepreis) => {
-    if (!window.confirm(`${p.energieart} ab ${formatDate(p.gueltigAb)} löschen?`)) return
+    if (!(await bestaetige({ titel: `${p.energieart} ab ${formatDate(p.gueltigAb)} löschen?`, text: 'Ab diesem Tag gilt dann wieder der Preis davor.', aktion: 'Löschen' }))) return
     try {
       await deleteEnergiepreis(p.id, p.version)
       if (bearbeitet?.id === p.id) { setBearbeitet(null); laden(leer(p.energieart)) }
+      setMeldung({ tone: 'positive', title: `${p.energieart} ab ${formatDate(p.gueltigAb)} gelöscht.`, text: '' })
       setStand((s) => s + 1)
     } catch (e) {
       setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e) })
@@ -115,7 +119,7 @@ export function EnergiepreisePage() {
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Energiepreise</h1>
           <p className="tw-objhead-sub">
-            Energiepreise <span className="tw-mono">OP4E</span> · Strom, Gas und Druckluft mit Gültigkeit; Energiebedarf je Arbeitsplatz in <a className="tw-link" href={hrefFor({ page: 'arbeitsplatz-einstieg' })}>CR02</a>
+            Strom, Gas und Druckluft mit Gültigkeit; Energiebedarf je Arbeitsplatz in <a className="tw-link" href={hrefFor({ page: 'arbeitsplatz-einstieg' })}>CR02</a>
           </p>
         </div>
       </header>
@@ -142,7 +146,7 @@ export function EnergiepreisePage() {
                       <tr key={p.id}>
                         <td>{formatDate(p.gueltigAb)}</td>
                         <td className="tw-end">{preisText(p)}</td>
-                        <td>{p.aktuell ? <StatusBadge tone="positive">Gilt heute</StatusBadge> : p.gueltigAb > new Date().toISOString().slice(0, 10) ? <StatusBadge tone="information">Künftig</StatusBadge> : <span className="tw-muted">Abgelöst</span>}</td>
+                        <td>{p.aktuell ? <StatusBadge tone="positive">Gilt heute</StatusBadge> : p.gueltigAb > isoDate(new Date()) ? <StatusBadge tone="information">Künftig</StatusBadge> : <span className="tw-muted">Abgelöst</span>}</td>
                         {pflegen ? (
                           <td className="tw-end">
                             <button type="button" className="tw-btn tw-btn-transparent" onClick={() => bearbeiten(p)} aria-label={`${art} ab ${formatDate(p.gueltigAb)} ändern`}>Ändern</button>
@@ -165,9 +169,7 @@ export function EnergiepreisePage() {
               <form className="tw-form" aria-label="Energiepreis" onSubmit={(e) => { e.preventDefault(); void sichern() }}>
                 <div className="tw-form-grid">
                   <Field {...f('energieart')} label="Energieart" required hint={bearbeitet ? 'Beim Ändern fest' : undefined}>
-                    <select id="op4e-energieart" className="tw-input tw-select" value={form.energieart} disabled={bearbeitet !== null} onChange={setze('energieart')} {...fieldAria('op4e-energieart', feldfehler.energieart, bearbeitet ? 'hint' : undefined)}>
-                      {ENERGIEARTEN.map((a) => <option key={a} value={a}>{a}</option>)}
-                    </select>
+                    <Auswahlliste id="op4e-energieart" value={form.energieart} disabled={bearbeitet !== null} onChange={setze('energieart')} eintraege={ENERGIEARTEN.map((a) => ({ wert: a, text: a }))} {...fieldAria('op4e-energieart', feldfehler.energieart, bearbeitet ? 'hint' : undefined)} />
                   </Field>
                   <Field {...f('gueltigAb')} label="Gültig ab" required>
                     <input id="op4e-gueltigAb" className="tw-input" type="date" value={form.gueltigAb} aria-required="true" onChange={setze('gueltigAb')} {...fieldAria('op4e-gueltigAb', feldfehler.gueltigAb)} />
@@ -179,10 +181,7 @@ export function EnergiepreisePage() {
                     <input id="op4e-preismenge" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.preismenge} aria-required="true" onChange={setze('preismenge')} {...fieldAria('op4e-preismenge', feldfehler.preismenge)} />
                   </Field>
                   <Field {...f('preiseinheit')} label="Einheit" required>
-                    <select id="op4e-preiseinheit" className="tw-input tw-select" value={form.preiseinheit} onChange={setze('preiseinheit')} {...fieldAria('op4e-preiseinheit', feldfehler.preiseinheit)}>
-                      <option value="KWH">kWh</option>
-                      <option value="WH">Wh</option>
-                    </select>
+                    <Auswahlliste id="op4e-preiseinheit" value={form.preiseinheit} onChange={setze('preiseinheit')} eintraege={[{ wert: 'KWH', text: 'kWh' }, { wert: 'WH', text: 'Wh' }]} {...fieldAria('op4e-preiseinheit', feldfehler.preiseinheit)} />
                   </Field>
                 </div>
                 <div className="tw-form-row">

@@ -45,6 +45,12 @@ export function formatDate(iso: string): string {
   return `${t}.${m}.${j}`
 }
 
+/** Zeitpunkt vom Server (UTC) → Tag am Ort des Benutzers, „22.12.2026“. Nie den ISO-Text abschneiden: nach Mitternacht wäre das der Vortag. */
+export function formatTag(zeitpunkt: string): string {
+  const d = new Date(zeitpunkt)
+  return Number.isNaN(d.getTime()) ? zeitpunkt : formatDate(isoDate(d))
+}
+
 /** Zeitraum „22.03.–28.03.2027“; über den Jahreswechsel „28.12.2026–03.01.2027“. */
 export function formatRange(von: string, bis: string): string {
   if (von === bis) return formatDate(von)

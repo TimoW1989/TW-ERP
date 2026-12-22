@@ -1,4 +1,4 @@
-import { arbeitsplatzLoeschen, arbeitsplatzPerApi, demoWelle, expect, KA, kalkulationLoeschen, mitDatenbank, OHNE_DB, openArbeitsplatz, openDetail, openKalkulation, openKalkulationBearbeiten, test, testnummer } from './fixtures'
+import { arbeitsplatzLoeschen, arbeitsplatzPerApi, demoWelle, expect, KA, kalkulationLoeschen, mitDatenbank, OHNE_DB, openArbeitsplatz, openDetail, openKalkulation, openKalkulationBearbeiten, test, testnummer, waehle, waehleMenue } from './fixtures'
 
 // Detailkalkulation im Arbeitsgang (KA02, F6): öffnen, Element hinzufügen, te ändert sich live, übernehmen, sichern, wieder öffnen.
 
@@ -16,7 +16,7 @@ test.describe('ohne Datenbank', () => {
     await expect(dialog.getByRole('button', { name: /tr\/te übernehmen/ })).toBeDisabled()
     await dialog.getByRole('textbox', { name: 'Werkstückwechsel je Stück' }).fill('20')
     await dialog.getByRole('textbox', { name: 'Ausgangs-Ø' }).fill('40')
-    await dialog.getByLabel('Element hinzufügen').selectOption('laengsdrehen')
+    await waehleMenue(dialog, 'Element hinzufügen', 'laengsdrehen')
     await dialog.getByRole('textbox', { name: 'Ø bis' }).fill('30')
     await dialog.getByRole('textbox', { name: 'Länge' }).fill('50')
     // th 0,3488 + tn 0,1 + 20 s → te (0,7821) · 1,1 = 0,86 min; tr = 30 + 5 = 35
@@ -41,7 +41,17 @@ test.describe('ohne Datenbank', () => {
     const dialog = page.getByRole('dialog', { name: /^Detailkalkulation Arbeitsgang 0020/ })
     await expect(dialog).toBeVisible()
     await page.keyboard.press('Insert')
-    await expect(dialog.getByLabel('Element hinzufügen')).toBeFocused()
+    const menue = dialog.getByRole('menu', { name: 'Element hinzufügen' })
+    await expect(menue.getByRole('menuitem').first()).toBeFocused()
+    // Kürzel springt zum Element, Enter fügt es ein; das erste Esc schließt nur das Menü.
+    await page.keyboard.type('ld')
+    await page.keyboard.press('Enter')
+    await expect(dialog.getByRole('button', { name: /^LD / })).toBeVisible()
+    await page.keyboard.press('Insert')
+    await expect(menue).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(menue).toHaveCount(0)
+    await expect(dialog).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
     await expect(page.getByText('aus Detail')).toHaveCount(0)
@@ -64,7 +74,7 @@ test('Demo-Welle: Detail öffnen, Absatz ergänzen, sichern, wieder öffnen', as
     await expect(te(dialog)).toContainText('2,53')
     await expect(dialog.getByRole('button', { name: /^LD Absatz Ø35/ })).toBeVisible()
     await dialog.getByRole('button', { name: /^LD Absatz Ø35/ }).click()
-    await dialog.getByLabel('Element hinzufügen').selectOption('laengsdrehen')
+    await waehleMenue(dialog, 'Element hinzufügen', 'laengsdrehen')
     await dialog.getByRole('textbox', { name: 'Bezeichnung' }).fill('Absatz Ø32')
     await dialog.getByRole('textbox', { name: 'Ø von' }).fill('35')
     await dialog.getByRole('textbox', { name: 'Ø bis' }).fill('32')
@@ -90,7 +100,7 @@ test('Schnittwerte (KA11): Richtwerte gekennzeichnet, Filter nach Kunststoff', a
   await page.goto('/#/t/KA11')
   await expect(page.getByRole('heading', { level: 1, name: 'Schnittwerte' })).toBeVisible()
   await expect(page.getByText('Richtwerte sind Startwerte.')).toBeVisible()
-  await page.getByLabel('Werkstoffgruppe').selectOption('KW')
+  await waehle(page.getByLabel('Werkstoffgruppe'), 'KW')
   await expect(page.getByRole('row', { name: /KW HM Drehen Schruppen 300 0,24 3/ })).toBeVisible()
 })
 
@@ -120,7 +130,7 @@ test('Vorgaben in CR02 pflegen: Detail übernimmt sie als Vorschlag mit Herkunft
     await openKalkulationBearbeiten(page, kalkulation)
     const dialog = await openDetail(page, '0010')
     await dialog.getByRole('textbox', { name: 'Ausgangs-Ø' }).fill('40')
-    await dialog.getByLabel('Element hinzufügen').selectOption('laengsdrehen')
+    await waehleMenue(dialog, 'Element hinzufügen', 'laengsdrehen')
     await dialog.getByRole('textbox', { name: 'Ø bis' }).fill('30')
     await dialog.getByRole('textbox', { name: 'Länge' }).fill('50')
     // Werkstückwechsel 30 s, zv 15 %, Faktor 1,2 vom Arbeitsplatz: th 0,3488 · 1,2 = 0,4186; tn 0,1 + 0,5 → te 1,0186 · 1,15 = 1,17

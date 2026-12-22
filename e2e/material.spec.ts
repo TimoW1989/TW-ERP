@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test'
-import { expect, mitDatenbank, OHNE_DB, openLaunchpad, tcodeFeld, test, testnummer } from './fixtures'
+import { expect, mitDatenbank, OHNE_DB, openLaunchpad, tcodeFeld, test, testnummer, waehle } from './fixtures'
 
 // Material (Kern-Datenmodell Paket A): CUNI, MW01/MW02, MM01–MM03 gegen den Host mit Datenbank, Demomandant 900.
 // Eigene Daten werden vor und nach dem Test gelöscht; die Demodaten bleiben unverändert.
@@ -32,20 +32,20 @@ test.describe('Material', () => {
     await tcodeFeld(page).fill('/nMW02 1.0503')
     await tcodeFeld(page).press('Enter')
     await expect(page.getByRole('heading', { level: 1, name: '1.0503 C45' })).toBeVisible()
-    await expect(page.getByLabel('Zerspanungsgruppe')).toHaveValue('P2')
+    await expect(page.getByLabel('Zerspanungsgruppe')).toHaveValue(/^P2 · /)
   })
 
   test('Liste: Suche, Formfilter, Umrechnung je Artikel', async ({ page }) => {
     await page.goto('/#/artikel')
     const zeilen = page.getByRole('table', { name: 'Artikelliste' }).locator('tbody tr')
     await expect(zeilen.first()).toBeVisible()
-    await page.getByRole('combobox', { name: 'Form', exact: true }).selectOption({ label: 'Platte' })
+    await waehle(page.getByRole('combobox', { name: 'Form', exact: true }), { text: 'Platte' })
     await expect(zeilen.filter({ hasText: /^1000(05|06)/ })).toHaveCount(2)
     await expect(zeilen.filter({ hasText: 'Rundstange' })).toHaveCount(0)
     await page.getByRole('searchbox', { name: 'Suche' }).fill('Schwarz-Bunt')
     await expect(zeilen).toHaveCount(1)
     await expect(zeilen).toContainText('100006')
-    await page.getByRole('combobox', { name: 'Form', exact: true }).selectOption({ label: 'Alle Formen' })
+    await waehle(page.getByRole('combobox', { name: 'Form', exact: true }), { text: 'Alle Formen' })
     await page.getByRole('searchbox', { name: 'Suche' }).fill('Z-100011')
     await expect(zeilen).toContainText('Z-100011 · B (+1 freigegeben)')
   })
@@ -60,21 +60,21 @@ test.describe('Material als Arbeitsvorbereitung', () => {
     await page.goto('/#/werkstoff-anlegen')
     await page.getByLabel(/^Nummer/).fill('EN AW-7075')
     await page.getByLabel(/^Bezeichnung/).fill('EN AW-AlZn5,5MgCu')
-    await page.getByRole('combobox', { name: /^Art( \*)?$/ }).selectOption('Aluminium')
+    await waehle(page.getByRole('combobox', { name: /^Art( \*)?$/ }), 'Aluminium')
     await page.getByLabel(/^Dichte ρ/).fill('2,81')
-    await page.getByLabel('Zerspanungsgruppe').selectOption('N1')
+    await waehle(page.getByLabel('Zerspanungsgruppe'), 'N1')
     await page.getByRole('button', { name: /^Sichern/ }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'EN AW-7075 EN AW-AlZn5,5MgCu' })).toBeVisible()
 
     await tcodeFeld(page).fill('/nMM01')
     await tcodeFeld(page).press('Enter')
-    await page.getByRole('combobox', { name: /^Form( \*)?$/ }).selectOption({ label: 'Platte' })
+    await waehle(page.getByRole('combobox', { name: /^Form( \*)?$/ }), { text: 'Platte' })
     await page.getByLabel(/^Werkstoff/).fill('EN AW-7075')
     await page.getByLabel(/^Dicke d/).fill('20')
     await page.getByLabel(/^Formatlänge L/).fill('2000')
     await page.getByLabel(/^Formatbreite B/).fill('1000')
-    await page.getByLabel(/^Lagereinheit/).selectOption('STK')
-    await page.getByLabel(/^Verkaufseinheit/).selectOption('M2')
+    await waehle(page.getByLabel(/^Lagereinheit/), 'STK')
+    await waehle(page.getByLabel(/^Verkaufseinheit/), 'M2')
     // Live-Umrechnung vom Server: 20 · 2,81 = 56,2 kg/m²; 2 · 1 · 0,02 · 2 810 = 112,4 kg je Platte.
     const umrechnung = page.getByRole('table', { name: 'Umrechnungstabelle' })
     await expect(umrechnung.getByRole('row', { name: /^m² · Verkauf/ })).toContainText('56,2')
@@ -89,8 +89,8 @@ test.describe('Material als Arbeitsvorbereitung', () => {
 
     const rechner = page.getByRole('form', { name: 'Proberechner' })
     await rechner.getByLabel('Menge', { exact: true }).fill('2')
-    await rechner.getByLabel('Von').selectOption('M2')
-    await rechner.getByLabel('Nach').selectOption('KG')
+    await waehle(rechner.getByLabel('Von'), 'M2')
+    await waehle(rechner.getByLabel('Nach'), 'KG')
     await rechner.getByRole('textbox', { name: /^Preis \(optional\)/ }).fill('8,50')
     await rechner.getByRole('button', { name: 'Rechnen' }).click()
     await expect(page.getByTestId('pr-ergebnis')).toHaveText('2 m² = 112,4 kg')
@@ -117,8 +117,12 @@ test.describe('Material als Arbeitsvorbereitung', () => {
     await expect(indizes.getByRole('row', { name: /^B aktuell freigegeben/ })).toBeVisible()
     await expect(indizes.getByRole('row', { name: /^A freigegeben/ })).toBeVisible()
     await expect(page.getByText('Index B (+1 freigegeben)', { exact: true })).toBeVisible()
-    page.once('dialog', (d) => void d.accept('Kunde bestellt nur noch B'))
     await page.getByRole('button', { name: 'Index A sperren' }).click()
+    const frage = page.getByRole('alertdialog', { name: 'Index A sperren?' })
+    await frage.getByRole('button', { name: 'Sperren' }).click()
+    await expect(frage.getByRole('alert')).toHaveText('Sperrgrund fehlt.')
+    await frage.getByLabel('Sperrgrund').fill('Kunde bestellt nur noch B')
+    await page.keyboard.press('Enter')
     await expect(indizes.getByRole('row', { name: /^A gesperrt/ })).toContainText('Gesperrt: Kunde bestellt nur noch B')
     await artikelLoeschen(request, nr)
   })

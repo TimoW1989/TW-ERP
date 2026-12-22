@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Auswahlliste } from '../components/Auswahlliste'
 import { Aenderungen } from '../components/Aenderungen'
 import { CalcSchema } from '../components/CalcSchema'
 import { Card } from '../components/Card'
@@ -48,6 +49,10 @@ import {
   type SchemaZeileFormular,
 } from '../lib/schema'
 import { formularstand, useUngesichert } from '../lib/ungesichert'
+import { mitFehlerfokus } from '../lib/fokus'
+import { useObjektname } from '../lib/objektname'
+import { bestaetige } from '../lib/rueckfrage'
+import { meldeNachWechsel } from '../lib/seitenmeldung'
 import { Schemastatusbadge } from './SchemataPage'
 
 interface Meldung { tone: Tone; title: string; text: string }
@@ -72,7 +77,6 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
   const [meldung, setMeldung] = useState<Meldung | null>(null)
   const [laedt, setLaedt] = useState(true)
   const [arbeitet, setArbeitet] = useState(false)
-  const [loeschenFragen, setLoeschenFragen] = useState(false)
 
   /** Geladener Stand für die Rückfrage bei ungesicherten Änderungen. */
   const [stand, setStand] = useState<string | null>(null)
@@ -139,7 +143,7 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
       setMeldung(erfolg(s))
       return s
     } catch (e) {
-      if (e instanceof ApiError && Object.keys(e.fields).length > 0) setServerfehler(e.fields)
+      if (e instanceof ApiError && Object.keys(e.fields).length > 0) mitFehlerfokus(() => setServerfehler(e.fields))
       const konflikt = e instanceof ApiError && e.status === 409
       setMeldung({ tone: 'negative', title: konflikt ? 'Nicht ausgeführt: Schema wurde inzwischen geändert oder ist kein Entwurf.' : 'Nicht ausgeführt.', text: text(e) })
       return undefined
@@ -150,7 +154,7 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
 
   const sichern = async () => {
     if (Object.keys(umgewandelt.fehler).length > 0) {
-      setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: Object.values(umgewandelt.fehler).join(' ') })
+      mitFehlerfokus(() => setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: Object.values(umgewandelt.fehler).join(' ') }))
       return
     }
     const s = await ausfuehren(
@@ -171,11 +175,11 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
     }
   }
   const loeschen = async () => {
-    if (!schema) return
-    setLoeschenFragen(false)
+    if (!schema || !(await bestaetige({ titel: `Entwurf ${schema.kennung} ${schema.schemaVersion} löschen?`, text: 'Das lässt sich nicht rückgängig machen.', aktion: 'Löschen' }))) return
     try {
       await deleteSchema(schema.id, schema.version)
       freigeben()
+      meldeNachWechsel(`Entwurf ${schema.kennung} ${schema.schemaVersion} gelöscht.`)
       onOpen({ page: 'schemata' })
     } catch (e) {
       setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e) })
@@ -185,6 +189,7 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
   const ladeAenderungen = useCallback((signal: AbortSignal) => getSchemaAenderungen(schema?.id ?? '', signal), [schema?.id])
   const titel = schema ? `${schema.kennung} ${schema.schemaVersion} ${schema.bezeichnung}` : 'Schema anlegen'
   const tcode = neu ? 'KS01' : bearbeitbar || (darfAendern && !nurAnzeigen) ? 'KS02' : 'KS03'
+  useObjektname(schema ? `${schema.kennung} ${schema.schemaVersion}` : null)
   const allgemein = je.zeilen
   const satzSichtbar = darf('kalkulation.details.sehen')
 
@@ -212,7 +217,7 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
               <button type="button" className="tw-btn" disabled={arbeitet} onClick={() => void aktion((s) => setzeSchemaVorgabe(s.id, s.version), (s) => `${s.kennung} ist Vorgabe.`, 'Neue Kalkulationen starten mit diesem Schema.')}>Als Vorgabe</button>
             ) : null}
             {schema && darfAendern ? <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'schema-anlegen', vorlage: schema.id })}>Als Vorlage kopieren</button> : null}
-            {schema && bearbeitbar ? <button type="button" className="tw-btn tw-btn-negative" disabled={arbeitet} onClick={() => setLoeschenFragen(true)}>Löschen</button> : null}
+            {schema && bearbeitbar ? <button type="button" className="tw-btn tw-btn-negative" disabled={arbeitet} onClick={() => void loeschen()}>Löschen</button> : null}
             <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen({ page: 'schemata', nurAnzeigen: tcode === 'KS03' })}>Zur Liste</button>
           </div>
         </div>
@@ -220,15 +225,6 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
 
       <div className="tw-objbody">
         <div className="tw-col-main">
-          {loeschenFragen && schema ? (
-            <MessageStrip
-              tone="warning"
-              title={`Entwurf ${schema.kennung} ${schema.schemaVersion} löschen?`}
-              actions={<><button type="button" className="tw-btn tw-btn-negative" onClick={() => void loeschen()}>Endgültig löschen</button><button type="button" className="tw-btn" onClick={() => setLoeschenFragen(false)}>Abbrechen</button></>}
-            >
-              Das lässt sich nicht rückgängig machen.
-            </MessageStrip>
-          ) : null}
           {meldung ? <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
           {schema && schema.status !== 'Entwurf' && darfAendern && !nurAnzeigen ? (
             <MessageStrip tone="information" title={`${schema.kennung} ${schema.schemaVersion} ist ${schema.status === 'Aktiv' ? 'aktiv' : 'abgelöst'}.`}>
@@ -236,7 +232,7 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
             </MessageStrip>
           ) : null}
           <form className="tw-form" aria-label="Kalkulationsschema" onSubmit={(e) => { e.preventDefault(); void sichern() }}>
-            <fieldset className="tw-fieldset-plain" disabled={!bearbeitbar}>
+            <fieldset className={bearbeitbar ? 'tw-fieldset-plain' : 'tw-fieldset-plain tw-nur-lesen'} disabled={!bearbeitbar}>
               <Card title="Kopf" id="card-ks-kopf">
                 <div className="tw-form-grid">
                   <Field id="ks-kennung" label="Kennung" required error={je.kennung} hint={neu ? 'Großbuchstaben, Ziffern, - oder _, z. B. KUNDE-A' : null}>
@@ -258,7 +254,7 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
                 {allgemein ? <MessageStrip tone="negative" title="Schema unvollständig.">{allgemein}</MessageStrip> : null}
                 <p className="tw-caption tw-caption-inset">Gerechnet wird von oben nach unten; Basis sind frühere Zeilen. Jede Kostenart steht in genau einer Zeile; Rüsten und Laufen lassen sich in Maschine, Lohn und Energie teilen.</p>
                 <div className="tw-schema-scroll" tabIndex={0} role="region" aria-label="Zeilen des Schemas, waagerecht scrollbar">
-                <fieldset className="tw-fieldset-plain" disabled={!bearbeitbar}>
+                <fieldset className={bearbeitbar ? 'tw-fieldset-plain' : 'tw-fieldset-plain tw-nur-lesen'} disabled={!bearbeitbar}>
                 <table className="tw-table tw-table-form tw-schema-table" aria-labelledby="card-ks-zeilen">
                   <thead>
                     <tr>
@@ -287,9 +283,7 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
                             {meldungen.length > 0 ? <span className="tw-caption tw-cell-msg" role="note">{meldungen.join(' ')}</span> : null}
                           </td>
                           <td>
-                            <select className="tw-input-cell" aria-label={`Art Zeile ${n}`} value={z.typ} onChange={(e) => aendere(z.key, (x) => setzeTyp(x, e.target.value as Zeilentyp))}>
-                              {ZEILENTYPEN.map((t) => <option key={t} value={t}>{ZEILENTYP_TEXT[t]}</option>)}
-                            </select>
+                            <Auswahlliste zelle aria-label={`Art Zeile ${n}`} value={z.typ} onChange={(e) => aendere(z.key, (x) => setzeTyp(x, e.target.value as Zeilentyp))} eintraege={ZEILENTYPEN.map((t) => ({ wert: t, text: ZEILENTYP_TEXT[t] }))} />
                           </td>
                           <td className="tw-cell-wrap tw-schema-kosten">
                             {z.typ === 'Kostenart' && !bearbeitbar ? (
@@ -306,9 +300,7 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
                             ) : mitBasis(z.typ) ? (
                               <input className="tw-input-cell" aria-label={`Basis Zeile ${n}`} placeholder="z. B. 10, 20" value={z.basis} aria-invalid={f('basis')} onChange={(e) => aendere(z.key, (x) => ({ ...x, basis: e.target.value }))} />
                             ) : z.typ === 'Festbetrag' ? (
-                              <select className="tw-input-cell" aria-label={`Bezug Festbetrag Zeile ${n}`} value={z.bezug} onChange={(e) => aendere(z.key, (x) => ({ ...x, bezug: e.target.value as Festbetragsbezug }))}>
-                                {(Object.keys(BEZUG_TEXT) as Festbetragsbezug[]).map((b) => <option key={b} value={b}>{BEZUG_TEXT[b]}</option>)}
-                              </select>
+                              <Auswahlliste zelle aria-label={`Bezug Festbetrag Zeile ${n}`} value={z.bezug} onChange={(e) => aendere(z.key, (x) => ({ ...x, bezug: e.target.value as Festbetragsbezug }))} eintraege={(Object.keys(BEZUG_TEXT) as Festbetragsbezug[]).map((b) => ({ wert: b, text: BEZUG_TEXT[b] }))} />
                             ) : <span className="tw-muted tw-caption">separat ausgewiesene Einmalkosten</span>}
                           </td>
                           {satzSichtbar ? (
@@ -322,9 +314,7 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
                             </td>
                           ) : null}
                           <td>
-                            <select className="tw-input-cell" aria-label={`Rolle Zeile ${n}`} value={z.rolle} aria-invalid={f('rolle')} onChange={(e) => aendere(z.key, (x) => ({ ...x, rolle: e.target.value as Schemarolle }))}>
-                              {ROLLEN.map((r) => <option key={r} value={r}>{ROLLE_TEXT[r]}</option>)}
-                            </select>
+                            <Auswahlliste zelle aria-label={`Rolle Zeile ${n}`} value={z.rolle} aria-invalid={f('rolle')} onChange={(e) => aendere(z.key, (x) => ({ ...x, rolle: e.target.value as Schemarolle }))} eintraege={ROLLEN.map((r) => ({ wert: r, text: ROLLE_TEXT[r] }))} />
                           </td>
                           <td className="tw-cell-wrap">
                             {z.typ === 'Summe' ? (

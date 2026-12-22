@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { Auswahlliste } from '../components/Auswahlliste'
 import { Aenderungen } from '../components/Aenderungen'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
@@ -7,7 +8,7 @@ import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { ApiError } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
-import { formatDate } from '../lib/datum'
+import { formatDate, formatTag } from '../lib/datum'
 import { parseNumber } from '../lib/format'
 import {
   anzeigeEinheit,
@@ -49,6 +50,9 @@ import {
 } from '../lib/material'
 import type { Route } from '../lib/router'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
+import { mitFehlerfokus } from '../lib/fokus'
+import { bestaetige, frageText } from '../lib/rueckfrage'
+import { meldeNachWechsel } from '../lib/seitenmeldung'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -68,6 +72,8 @@ export function rollen(f: Pick<ArtikelFormular, 'basiseinheit' | 'lagereinheit' 
     f.verkaufseinheit === einheit ? 'Verkauf' : '',
   ].filter(Boolean).join(', ')
 }
+
+const WERKSTOFFSPALTEN = [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Art', gedaempft: true }, { kopf: 'Dichte', ende: true }]
 
 /** Artikel anlegen (MM01), ändern (MM02), anzeigen (MM03): Form und Maße, Umrechnungstabelle live vom Server, Proberechner. */
 export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { nummer: string | null; vorlage?: string; nurAnzeigen?: boolean; onOpen: (r: Route) => void }) {
@@ -177,7 +183,7 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
     if (sichert || nurLesen) return
     const { eingabe, fehler } = artikelformularZuEingabe(form, formInfo, gesperrt, a?.version ?? 0)
     if (Object.keys(fehler).length > 0) {
-      setFeldfehler(fehler)
+      mitFehlerfokus(() => setFeldfehler(fehler))
       setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: Object.values(fehler).join(' ') })
       return
     }
@@ -195,7 +201,7 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
       if (e instanceof ApiError && e.status === 409) {
         setMeldung({ tone: 'negative', title: 'Nicht gesichert: Konflikt.', text: e.message, neuLaden: true })
       } else if (e instanceof ApiError && e.status === 400) {
-        setFeldfehler(e.fields)
+        mitFehlerfokus(() => setFeldfehler(e.fields))
         setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: e.message })
       } else {
         setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: text(e) })
@@ -206,10 +212,11 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
   }, [a, form, formInfo, laden, nurLesen, onOpen, sichert, stamm])
 
   const loeschen = async () => {
-    if (!a || !window.confirm(`Artikel ${a.nummer} löschen?`)) return
+    if (!a || !(await bestaetige({ titel: `Artikel ${a.nummer} löschen?`, text: 'Das lässt sich nicht rückgängig machen.', aktion: 'Löschen' }))) return
     try {
       await deleteArtikel(a.id, a.version)
       freigeben()
+      meldeNachWechsel(`Artikel ${a.nummer} gelöscht.`)
       onOpen({ page: 'artikelliste' })
     } catch (e) {
       setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e) })
@@ -253,10 +260,8 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
   const lagerzeile = tabelle.find((z) => z.einheit === form.lagereinheit)
   const einheitSelect = (feld: 'basiseinheit' | 'lagereinheit' | 'einkaufseinheit' | 'verkaufseinheit', label: string, pflicht: boolean, hint?: string) => (
     <Field {...f(feld)} label={label} required={pflicht} hint={hint}>
-      <select id={`mm-${feld}`} className="tw-input tw-select" value={form[feld]} aria-required={pflicht || undefined} onChange={setze(feld)} {...fieldAria(`mm-${feld}`, feldfehler[feld], hint)}>
-        {pflicht ? null : <option value="">Wie Lagereinheit</option>}
-        {auswahl.map((e) => <option key={e.kennung} value={e.kennung}>{e.text}</option>)}
-      </select>
+      <Auswahlliste id={`mm-${feld}`} value={form[feld]} aria-required={pflicht || undefined} onChange={setze(feld)} filter leer={pflicht ? undefined : 'Wie Lagereinheit'} keineTreffer="Keine Einheit gefunden."
+        eintraege={auswahl.map((e) => ({ wert: e.kennung, text: e.text }))} {...fieldAria(`mm-${feld}`, feldfehler[feld], hint)} />
     </Field>
   )
 
@@ -272,7 +277,7 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
           </div>
           <p className="tw-objhead-sub">
             {neu ? 'Artikel anlegen' : nurAnzeigen ? 'Artikel anzeigen' : 'Artikel ändern'} <span className="tw-mono">{tcode}</span>
-            {a ? ` · ${a.formBezeichnung}${a.masskurz ? ` ${a.masskurz}` : ''} · Version ${a.version} · geändert ${formatDate(a.geaendertAm.slice(0, 10))}` : null}
+            {a ? ` · ${a.formBezeichnung}${a.masskurz ? ` ${a.masskurz}` : ''} · Version ${a.version} · geändert ${formatTag(a.geaendertAm)}` : null}
           </p>
           <div className="tw-objhead-actions tw-objhead-actions-start">
             {nurLesen ? null : (
@@ -309,20 +314,16 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
           {nurLesen && !nurAnzeigen ? <MessageStrip tone="information" title="Nur Anzeige.">Für Änderungen fehlt die Berechtigung.</MessageStrip> : null}
 
           <form className="tw-form" aria-label="Artikel" onSubmit={(e) => { e.preventDefault(); void sichern(a?.gesperrt ?? false, 'gesichert') }}>
-            <fieldset className="tw-fieldset-plain" disabled={nurLesen || laedt}>
+            <fieldset className={nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain'} disabled={nurLesen || laedt}>
               <Card title="Halbzeug" id="card-mm-halbzeug">
                 <div className="tw-form-grid">
                   <Field {...f('form')} label="Form" required hint={formInfo?.formel}>
-                    <select id="mm-form" className="tw-input tw-select" value={form.form} aria-required="true" onChange={setze('form')} {...fieldAria('mm-form', feldfehler.form, formInfo ? 'hint' : null)}>
-                      {stamm?.formen.map((x) => <option key={x.form} value={x.form}>{x.bezeichnung}</option>) ?? <option value={form.form}>{form.form}</option>}
-                    </select>
+                    <Auswahlliste id="mm-form" value={form.form} aria-required="true" onChange={setze('form')} eintraege={stamm?.formen.map((x) => ({ wert: x.form, text: x.bezeichnung })) ?? []} {...fieldAria('mm-form', feldfehler.form, formInfo ? 'hint' : null)} />
                   </Field>
                   <Field {...f('werkstoff')} label="Werkstoff" hint={werkstoffHinweis}>
-                    <input id="mm-werkstoff" className="tw-input tw-mono" list="mm-werkstoffe" value={form.werkstoff} autoComplete="off" maxLength={100} onChange={setze('werkstoff')} {...fieldAria('mm-werkstoff', feldfehler.werkstoff, 'hint')} />
+                    <Auswahlliste id="mm-werkstoff" className="tw-auswahl-mono" freitext value={form.werkstoff} maxLength={100} onChange={setze('werkstoff')} keineTreffer="Kein Werkstoff gefunden."
+                      spalten={WERKSTOFFSPALTEN} eintraege={werkstoffe.filter((w) => !w.gesperrt).map((w) => ({ wert: w.nummer, text: w.nummer, zellen: [w.nummer, w.bezeichnung, w.art, `${zahlText(w.dichteGcm3)} g/cm³`], suche: w.kurzname ?? undefined }))} {...fieldAria('mm-werkstoff', feldfehler.werkstoff, 'hint')} />
                   </Field>
-                  <datalist id="mm-werkstoffe">
-                    {werkstoffe.filter((w) => !w.gesperrt).map((w) => <option key={w.id} value={w.nummer}>{w.bezeichnung}</option>)}
-                  </datalist>
                   {formInfo?.felder.map((m) => (
                     <Field key={m.feld} {...f(m.feld)} label={m.bezeichnung} unit="mm" number required={m.pflicht}>
                       <input id={`mm-${m.feld}`} className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" aria-required={m.pflicht || undefined} value={form[m.feld]} onChange={setze(m.feld)} {...fieldAria(`mm-${m.feld}`, feldfehler[m.feld])} />
@@ -348,21 +349,13 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
                     </div>
                   ) : null}
                   <Field {...f('art')} label="Artikelart" required>
-                    <select id="mm-art" className="tw-input tw-select" value={form.art} aria-required="true" onChange={setze('art')} {...fieldAria('mm-art', feldfehler.art)}>
-                      {stamm?.arten.map((x) => <option key={x} value={x}>{x}</option>) ?? <option value={form.art}>{form.art}</option>}
-                    </select>
+                    <Auswahlliste id="mm-art" value={form.art} aria-required="true" onChange={setze('art')} eintraege={(stamm?.arten ?? []).map((x) => ({ wert: x, text: x }))} {...fieldAria('mm-art', feldfehler.art)} />
                   </Field>
                   <Field {...f('rezyklat')} label="Neuware / Rezyklat">
-                    <select id="mm-rezyklat" className="tw-input tw-select" value={form.rezyklat} onChange={setze('rezyklat')} {...fieldAria('mm-rezyklat', feldfehler.rezyklat)}>
-                      {stamm?.rezyklat.map((x) => <option key={x} value={x}>{x}</option>) ?? <option value={form.rezyklat}>{form.rezyklat}</option>}
-                    </select>
+                    <Auswahlliste id="mm-rezyklat" value={form.rezyklat} onChange={setze('rezyklat')} eintraege={(stamm?.rezyklat ?? []).map((x) => ({ wert: x, text: x }))} {...fieldAria('mm-rezyklat', feldfehler.rezyklat)} />
                   </Field>
                   <Field {...f('chargenpflicht')} label="Chargenpflicht" hint="Standard: Rohstoff, Eigenhalbzeug und Rezyklat ja">
-                    <select id="mm-chargenpflicht" className="tw-input tw-select" value={form.chargenpflicht} onChange={setze('chargenpflicht')} {...fieldAria('mm-chargenpflicht', null, 'hint')}>
-                      <option value="">Standard der Artikelart</option>
-                      <option value="ja">Ja</option>
-                      <option value="nein">Nein</option>
-                    </select>
+                    <Auswahlliste id="mm-chargenpflicht" value={form.chargenpflicht} onChange={setze('chargenpflicht')} leer="Standard der Artikelart" eintraege={[{ wert: 'ja', text: 'Ja' }, { wert: 'nein', text: 'Nein' }]} {...fieldAria('mm-chargenpflicht', null, 'hint')} />
                   </Field>
                   <Field {...f('farbe')} label="Farbe">
                     <input id="mm-farbe" className="tw-input" value={form.farbe} maxLength={40} autoComplete="off" onChange={setze('farbe')} {...fieldAria('mm-farbe', feldfehler.farbe)} />
@@ -412,10 +405,8 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
                       <tr key={i}>
                         <td><input className="tw-input tw-input-cell tw-input-end" inputMode="decimal" aria-label={`Umrechnung ${i + 1} Menge`} value={b.zaehler} onChange={(e) => setzeBruecke(i, 'zaehler', e.target.value)} /></td>
                         <td>
-                          <select className="tw-input tw-input-cell tw-select" aria-label={`Umrechnung ${i + 1} Einheit`} value={b.einheit} onChange={(e) => setzeBruecke(i, 'einheit', e.target.value)}>
-                            <option value="">Einheit …</option>
-                            {auswahl.filter((e) => e.kennung !== form.basiseinheit).map((e) => <option key={e.kennung} value={e.kennung}>{e.text}</option>)}
-                          </select>
+                          <Auswahlliste zelle filter aria-label={`Umrechnung ${i + 1} Einheit`} value={b.einheit} onChange={(e) => setzeBruecke(i, 'einheit', e.target.value)} placeholder="Einheit …" keineTreffer="Keine Einheit gefunden."
+                            eintraege={auswahl.filter((e) => e.kennung !== form.basiseinheit).map((e) => ({ wert: e.kennung, text: e.text }))} />
                         </td>
                         <td><input className="tw-input tw-input-cell tw-input-end" inputMode="decimal" aria-label={`Umrechnung ${i + 1} Menge in ${basisAnzeige}`} value={b.nenner} onChange={(e) => setzeBruecke(i, 'nenner', e.target.value)} /></td>
                         <td className="tw-end">
@@ -519,8 +510,9 @@ function Indizes({ artikel, schreiben, freigeben, onArtikel, onFehler }: {
       setFehler({})
       return true
     } catch (e) {
-      if (e instanceof ApiError && e.status === 400 && Object.keys(e.fields).length) setFehler(e.fields)
-      else onFehler(text(e))
+      if (e instanceof ApiError && e.status === 400 && Object.keys(e.fields).length) {
+        mitFehlerfokus(() => setFehler(e.fields))
+      } else onFehler(text(e))
       return false
     } finally {
       setArbeitet(false)
@@ -532,8 +524,11 @@ function Indizes({ artikel, schreiben, freigeben, onArtikel, onFehler }: {
     }), `Index ${neu.index.trim()} angelegt (in Arbeit).`)
     if (ok) setNeu({ index: '', gueltigAb: '', grund: '', notiz: '' })
   }
-  const sperren = (i: ArtikelIndex) => {
-    const grund = window.prompt(`Index ${i.index} sperren: Grund (danach nicht mehr fertig- und bestellbar)`)
+  const loeschen = async (i: ArtikelIndex) => {
+    if (await bestaetige({ titel: `Index ${i.index} löschen?`, text: 'Der Index ist noch in Arbeit und nirgends freigegeben.', aktion: 'Löschen' })) void ausfuehren(() => deleteIndex(artikel.id, i.id, artikel.version), `Index ${i.index} gelöscht.`)
+  }
+  const sperren = async (i: ArtikelIndex) => {
+    const grund = await frageText({ titel: `Index ${i.index} sperren?`, text: 'Danach ist er nicht mehr fertig- und bestellbar.', aktion: 'Sperren', feld: 'Sperrgrund', maxLength: 200 })
     if (grund === null) return
     void ausfuehren(() => indexAktion(artikel.id, i.id, 'sperren', artikel.version, grund), `Index ${i.index} gesperrt.`)
   }
@@ -574,12 +569,12 @@ function Indizes({ artikel, schreiben, freigeben, onArtikel, onFehler }: {
                     <>
                       <button type="button" className="tw-btn tw-btn-transparent" disabled={arbeitet} aria-label={`Index ${i.index} als aktuell setzen`}
                         onClick={() => void ausfuehren(() => indexAktion(artikel.id, i.id, 'aktuell', artikel.version), `Index ${i.index} ist aktuell.`)}>Als aktuell</button>
-                      <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" disabled={arbeitet} aria-label={`Index ${i.index} sperren`} onClick={() => sperren(i)}>Sperren</button>
+                      <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" disabled={arbeitet} aria-label={`Index ${i.index} sperren`} onClick={() => void sperren(i)}>Sperren</button>
                     </>
                   ) : null}
                   {schreiben && i.status === 'InArbeit' ? (
                     <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" disabled={arbeitet} aria-label={`Index ${i.index} löschen`}
-                      onClick={() => void ausfuehren(() => deleteIndex(artikel.id, i.id, artikel.version), `Index ${i.index} gelöscht.`)}>Löschen</button>
+                      onClick={() => void loeschen(i)}>Löschen</button>
                   ) : null}
                 </td>
               ) : null}
@@ -660,7 +655,7 @@ function Proberechner({ basis, tabelle, stamm, artikel, vorschlagVon, vorschlagN
     }
   }
 
-  const option = (k: string) => <option key={k} value={k}>{anzeigeEinheit(stamm, k)}</option>
+  const wahl = [...new Set(einheiten)].map((k) => ({ wert: k, text: anzeigeEinheit(stamm, k) }))
   return (
     <Card title="Proberechner" id="card-mm-proberechner">
       <form className="tw-form-grid" aria-label="Proberechner" onSubmit={(e) => { e.preventDefault(); void rechnen() }}>
@@ -668,10 +663,10 @@ function Proberechner({ basis, tabelle, stamm, artikel, vorschlagVon, vorschlagN
           <input id="pr-wert" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={wert} onChange={(e) => setWert(e.target.value)} />
         </Field>
         <Field id="pr-von" label="Von">
-          <select id="pr-von" className="tw-input tw-select" value={vonWirksam} onChange={(e) => setVon(e.target.value)}>{einheiten.map(option)}</select>
+          <Auswahlliste id="pr-von" value={vonWirksam} onChange={(e) => setVon(e.target.value)} eintraege={wahl} />
         </Field>
         <Field id="pr-nach" label="Nach">
-          <select id="pr-nach" className="tw-input tw-select" value={nachWirksam} onChange={(e) => setNach(e.target.value)}>{einheiten.map(option)}</select>
+          <Auswahlliste id="pr-nach" value={nachWirksam} onChange={(e) => setNach(e.target.value)} eintraege={wahl} />
         </Field>
         <Field id="pr-preis" label="Preis (optional)" unit="€" number>
           <input id="pr-preis" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={preis} onChange={(e) => setPreis(e.target.value)} />
@@ -680,7 +675,7 @@ function Proberechner({ basis, tabelle, stamm, artikel, vorschlagVon, vorschlagN
           <input id="pr-preismenge" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={preismenge} onChange={(e) => setPreismenge(e.target.value)} />
         </Field>
         <Field id="pr-preiseinheit" label="Preiseinheit">
-          <select id="pr-preiseinheit" className="tw-input tw-select" value={preiseinheitWirksam} onChange={(e) => setPreiseinheit(e.target.value)}>{einheiten.map(option)}</select>
+          <Auswahlliste id="pr-preiseinheit" value={preiseinheitWirksam} onChange={(e) => setPreiseinheit(e.target.value)} eintraege={wahl} />
         </Field>
         <div className="tw-form-row">
           <button type="submit" className="tw-btn tw-btn-emphasized">Rechnen</button>

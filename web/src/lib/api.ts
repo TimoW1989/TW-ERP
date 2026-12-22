@@ -4,6 +4,8 @@
 import type { Energiebedarf } from './betriebsmittel'
 
 export interface Modul { id: string; name: string; version: string; dependsOn: string[] }
+/** Transaktionscode mit Titel und Bereich aus den Modulmanifesten. */
+export interface TransaktionInfo { code: string; bezeichnung: string; bereich: string }
 /** Anonym: Produkt, Version, Anmeldeart (normal | gast ohne Datenbank in Development | gesperrt) und ob die Einrichtung fehlt. */
 export interface SystemInfo {
   produkt: string
@@ -27,6 +29,7 @@ export interface Ich {
   art: 'buero' | 'werker' | 'gast'
   berechtigungen: string[]
   module: Modul[]
+  transaktionen: TransaktionInfo[]
   sitzungEndet: string | null
 }
 

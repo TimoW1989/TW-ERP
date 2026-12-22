@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react'
+import { Auswahlliste } from '../components/Auswahlliste'
 import { Aenderungen } from '../components/Aenderungen'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
@@ -7,7 +8,7 @@ import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { ApiError } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
-import { formatDate } from '../lib/datum'
+import { formatTag } from '../lib/datum'
 import {
   createWerkstoff,
   deleteWerkstoff,
@@ -27,6 +28,9 @@ import {
 } from '../lib/material'
 import type { Route } from '../lib/router'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
+import { mitFehlerfokus } from '../lib/fokus'
+import { bestaetige } from '../lib/rueckfrage'
+import { meldeNachWechsel } from '../lib/seitenmeldung'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -105,7 +109,7 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
     if (sichert || nurLesen) return
     const { eingabe, fehler } = werkstoffformularZuEingabe(form, gesperrt, w?.version ?? 0)
     if (Object.keys(fehler).length > 0) {
-      setFeldfehler(fehler)
+      mitFehlerfokus(() => setFeldfehler(fehler))
       setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: Object.values(fehler).join(' ') })
       return
     }
@@ -129,7 +133,7 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
       if (e instanceof ApiError && e.status === 409) {
         setMeldung({ tone: 'negative', title: 'Nicht gesichert: Konflikt.', text: e.message, neuLaden: true })
       } else if (e instanceof ApiError && e.status === 400) {
-        setFeldfehler(e.fields as WerkstoffFeldfehler)
+        mitFehlerfokus(() => setFeldfehler(e.fields as WerkstoffFeldfehler))
         setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: e.message })
       } else {
         setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: text(e) })
@@ -140,10 +144,11 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
   }, [form, laden, nurLesen, onOpen, sichert, w])
 
   const loeschen = async () => {
-    if (!w || !window.confirm(`Werkstoff ${w.nummer} löschen?`)) return
+    if (!w || !(await bestaetige({ titel: `Werkstoff ${w.nummer} löschen?`, text: 'Das lässt sich nicht rückgängig machen.', aktion: 'Löschen' }))) return
     try {
       await deleteWerkstoff(w.id, w.version)
       freigeben()
+      meldeNachWechsel(`Werkstoff ${w.nummer} gelöscht.`)
       onOpen({ page: 'werkstoffe' })
     } catch (e) {
       setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e) })
@@ -185,7 +190,7 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
           </div>
           <p className="tw-objhead-sub">
             {neu ? 'Werkstoff anlegen' : 'Werkstoff ändern'} <span className="tw-mono">{neu ? 'MW01' : 'MW02'}</span>
-            {w ? ` · ${w.art} · Version ${w.version} · geändert ${formatDate(w.geaendertAm.slice(0, 10))}` : null}
+            {w ? ` · ${w.art} · Version ${w.version} · geändert ${formatTag(w.geaendertAm)}` : null}
           </p>
           <div className="tw-objhead-actions tw-objhead-actions-start">
             {nurLesen ? null : (
@@ -221,7 +226,7 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
           {nurLesen ? <MessageStrip tone="information" title="Nur Anzeige.">Für Änderungen fehlt die Berechtigung.</MessageStrip> : null}
 
           <form className="tw-form" aria-label="Werkstoff" onSubmit={(e) => { e.preventDefault(); void sichern(w?.gesperrt ?? false, 'gesichert') }}>
-            <fieldset className="tw-fieldset-plain" disabled={nurLesen || laedt}>
+            <fieldset className={nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain'} disabled={nurLesen || laedt}>
               <Card title="Grunddaten" id="card-mw-grund">
                 <div className="tw-form-grid">
                   <Field {...f('nummer')} label="Nummer" required hint={neu ? 'Bis 20 Zeichen, z. B. EN AW-7075. Später nicht änderbar.' : 'Nicht änderbar.'}>
@@ -234,10 +239,7 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
                     <input id="mw-kurzname" className="tw-input" value={form.kurzname} maxLength={40} autoComplete="off" onChange={setze('kurzname')} {...fieldAria('mw-kurzname', feldfehler.kurzname, 'hint')} />
                   </Field>
                   <Field {...f('art')} label="Art" required>
-                    <select id="mw-art" className="tw-input tw-select" value={form.art} aria-required="true" onChange={setze('art')} {...fieldAria('mw-art', feldfehler.art)}>
-                      <option value="">Art wählen …</option>
-                      {stamm?.arten.map((a) => <option key={a} value={a}>{a}</option>)}
-                    </select>
+                    <Auswahlliste id="mw-art" value={form.art} aria-required="true" onChange={setze('art')} placeholder="Art wählen …" eintraege={stamm?.arten.map((a) => ({ wert: a, text: a })) ?? []} {...fieldAria('mw-art', feldfehler.art)} />
                   </Field>
                   <Field {...f('werkstoffnummer')} label="Werkstoffnummer" hint="z. B. 3.4365">
                     <input id="mw-werkstoffnummer" className="tw-input tw-mono" value={form.werkstoffnummer} maxLength={40} autoComplete="off" onChange={setze('werkstoffnummer')} {...fieldAria('mw-werkstoffnummer', feldfehler.werkstoffnummer, 'hint')} />
@@ -253,10 +255,8 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
                     <input id="mw-dichteGcm3" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" aria-required="true" value={form.dichteGcm3} onChange={setze('dichteGcm3')} {...fieldAria('mw-dichteGcm3', feldfehler.dichteGcm3, 'hint')} />
                   </Field>
                   <Field {...f('zerspanungsgruppe')} label="Zerspanungsgruppe" wide hint={gruppe ? `Schnittwerte der Gruppe ${gruppe.kennung} (KA11)` : 'Leer = nicht zerspanbar (z. B. Granulat)'}>
-                    <select id="mw-zerspanungsgruppe" className="tw-input tw-select" value={form.zerspanungsgruppe} onChange={setze('zerspanungsgruppe')} {...fieldAria('mw-zerspanungsgruppe', feldfehler.zerspanungsgruppe, 'hint')}>
-                      <option value="">Keine</option>
-                      {stamm?.zerspanungsgruppen.map((g) => <option key={g.kennung} value={g.kennung}>{g.kennung} · {g.bezeichnung}</option>)}
-                    </select>
+                    <Auswahlliste id="mw-zerspanungsgruppe" filter leer="Keine" keineTreffer="Keine Gruppe gefunden." value={form.zerspanungsgruppe} onChange={setze('zerspanungsgruppe')}
+                      eintraege={stamm?.zerspanungsgruppen.map((g) => ({ wert: g.kennung, text: `${g.kennung} · ${g.bezeichnung}` })) ?? []} {...fieldAria('mw-zerspanungsgruppe', feldfehler.zerspanungsgruppe, 'hint')} />
                   </Field>
                 </div>
                 {w && w.anzahlArtikel > 0 ? (

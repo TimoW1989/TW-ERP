@@ -1,11 +1,18 @@
-import { ANONYM, DEV_MIT_PARTNER, euro, expect, losgroesse, openAnmeldung, openKalkulation, openLaunchpad, tcodeFeld, test, verkaufspreis } from './fixtures'
+import { ANONYM, DEV_MIT_PARTNER, euro, expect, losgroesse, openAnmeldung, openKalkulation, openLaunchpad, tcodeFeld, test, verkaufspreis, waehle } from './fixtures'
 
 test.describe('Launchpad', () => {
   test('lädt mit Mandant und DEMO-Kennzeichen', async ({ page }) => {
     await openLaunchpad(page)
     await expect(page.getByText('DEMO', { exact: true })).toBeVisible()
-    await expect(page.getByRole('banner', { name: 'Shell-Leiste' }).getByText(/900 · Demo Lohnfertigung GmbH/)).toBeVisible()
+    await expect(page.locator('.tw-shellbar').getByText(/900 · Demo Lohnfertigung GmbH/)).toBeVisible()
     await expect(page.getByRole('button', { name: /Kalkulation anlegen/ })).toBeVisible()
+  })
+
+  test('Module (SM01): installierte Module und geplante auf eigener Seite unter System', async ({ page }) => {
+    await openLaunchpad(page)
+    await page.getByRole('button', { name: /^Module/ }).click()
+    await expect(page.getByRole('navigation', { name: 'Pfad' })).toHaveText('StartseiteSystemModule SM01')
+    await expect(page.getByRole('table', { name: 'Installierte Module' }).getByRole('cell', { name: 'Kalkulation', exact: true })).toBeVisible()
     await expect(page.getByRole('list', { name: 'Geplante Module' }).getByRole('listitem')).toHaveCount(5)
   })
 
@@ -60,7 +67,7 @@ test.describe('Kalkulation', () => {
 
   test('Preiseinheit 100: Preis je 100 Stück, Positionswert aus dem gerundeten Preis', async ({ page }) => {
     await openKalkulation(page)
-    await page.getByRole('combobox', { name: 'Preiseinheit' }).selectOption('100')
+    await waehle(page.getByRole('combobox', { name: 'Preiseinheit' }), '100')
     await expect(page.getByRole('group', { name: 'Verkaufspreis je 100 Stk' })).toContainText('2.503,30 €')
     await expect(page.getByRole('group', { name: 'Positionswert' })).toContainText('1.251,65 €')
     await expect(page.getByRole('table', { name: 'Staffelpreise' }).getByRole('columnheader', { name: 'Preis je 100 Stk' })).toBeVisible()
@@ -69,7 +76,7 @@ test.describe('Kalkulation', () => {
   test('Fremdarbeitsgang je kg mit Mindestpreis und separates Werkzeug', async ({ page }) => {
     await openKalkulation(page)
     await page.getByRole('textbox', { name: 'Fertiggewicht je Stück' }).fill('0,59')
-    await page.getByRole('combobox', { name: 'Abrechnung 0050' }).selectOption('JeKg')
+    await waehle(page.getByRole('combobox', { name: 'Abrechnung 0050' }), 'JeKg')
     await page.getByRole('textbox', { name: 'Preis 0050 je kg' }).fill('0,95')
     await page.getByRole('textbox', { name: 'Mindestpreis 0050' }).fill('85')
     await page.getByRole('textbox', { name: 'Transport 0050' }).fill('25')
@@ -77,7 +84,7 @@ test.describe('Kalkulation', () => {
     await expect(page.getByRole('table', { name: 'Arbeitsgänge' }).getByText('Mindestpreis greift')).toBeVisible()
     await expect(page.getByRole('table', { name: 'Kalkulationsschema' }).getByRole('row', { name: /^60 Fremdleistungen/ })).toContainText('110,00 €')
     await page.getByRole('button', { name: 'Einmalkosten hinzufügen' }).click()
-    await expect(page.getByRole('combobox', { name: 'Verrechnung Einmalkosten Zeile 2' })).toHaveValue('Separat')
+    await expect(page.getByRole('combobox', { name: 'Verrechnung Einmalkosten Zeile 2' })).toHaveText('separat ausweisen')
     await page.getByRole('textbox', { name: 'Bezeichnung Einmalkosten Zeile 2' }).fill('Biegewerkzeug Sonderradius')
     await page.getByRole('textbox', { name: 'Betrag Einmalkosten Zeile 2' }).fill('300')
     const separat = page.getByRole('table', { name: 'Einmalkosten separat ausgewiesen' })

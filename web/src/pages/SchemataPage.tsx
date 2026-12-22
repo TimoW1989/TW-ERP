@@ -44,7 +44,7 @@ export function SchemataPage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; o
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Kalkulationsschemata</h1>
           <p className="tw-objhead-sub">
-            Schemata {aendern ? 'ändern' : 'anzeigen'} <span className="tw-mono">{aendern ? 'KS02' : 'KS03'}</span> · Zeilen, Sätze und Rechenreihenfolge der Zuschlagskalkulation
+            Zeilen, Sätze und Rechenreihenfolge der Zuschlagskalkulation
           </p>
         </div>
         <div className="tw-objhead-actions">

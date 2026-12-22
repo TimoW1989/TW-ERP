@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
+import { KeineTreffer, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
 import { getKalkulationen, type KalkulationUebersicht } from '../lib/api'
-import { formatDate } from '../lib/datum'
+import { formatTag } from '../lib/datum'
 import { formatCurrency, formatNumber } from '../lib/format'
 import { useDarf } from '../lib/berechtigungen'
 import { hrefFor, type Route } from '../lib/router'
@@ -37,7 +38,7 @@ export function KalkulationenPage({ onOpen }: { onOpen: (r: Route) => void }) {
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Kalkulationen</h1>
           <p className="tw-objhead-sub">
-            Kalkulationen anzeigen <span className="tw-mono">KA03</span> · gespeicherte Kalkulationen des Mandanten, neueste zuerst
+            Gespeicherte Kalkulationen des Mandanten, neueste zuerst
           </p>
         </div>
         <div className="tw-objhead-actions">
@@ -53,15 +54,8 @@ export function KalkulationenPage({ onOpen }: { onOpen: (r: Route) => void }) {
         {fehler ? <MessageStrip tone="negative" title="Kalkulationen nicht geladen.">{fehler}</MessageStrip> : null}
 
         <div className="tw-filterbar" role="search">
-          <div className="tw-field">
-            <label htmlFor="ka-suche" className="tw-label">Suche</label>
-            <div className="tw-control tw-control-search">
-              <input id="ka-suche" className="tw-input" type="search" placeholder="Nummer oder Bezeichnung" value={suche} autoComplete="off" onChange={(e) => setSuche(e.target.value)} />
-            </div>
-          </div>
-          <p className="tw-caption tw-filterbar-count" aria-live="polite">
-            {liste ? `${sichtbar.length} von ${liste.length} Kalkulationen` : 'Kalkulationen werden geladen …'}
-          </p>
+          <Suchfeld id="ka-suche" placeholder="Nummer oder Bezeichnung" value={suche} onChange={setSuche} treffer={sichtbar} onOeffne={(k) => onOpen({ page: 'kalkulation-bearbeiten', nummer: k.nummer })} />
+          <Trefferzahl sichtbar={sichtbar.length} gesamt={liste?.length ?? null} mehrzahl="Kalkulationen" einzahl="Kalkulation" />
         </div>
 
         <section className="tw-card" aria-labelledby="ka-liste-titel">
@@ -98,15 +92,11 @@ export function KalkulationenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                   <td className="tw-end">{formatCurrency(k.preisJePreiseinheit)}</td>
                   <td className="tw-end">{formatNumber(k.preiseinheit, 0)}</td>
                   <td className="tw-end">{formatCurrency(k.positionswert)}</td>
-                  <td className="tw-end" data-geaendert>{formatDate(k.geaendertAm.slice(0, 10))}</td>
+                  <td className="tw-end" data-geaendert>{formatTag(k.geaendertAm)}</td>
                 </tr>
               ))}
               {liste && sichtbar.length === 0 ? (
-                <tr>
-                  <td colSpan={details ? 9 : 8} className="tw-muted">
-                    {liste.length === 0 ? 'Noch keine Kalkulation gespeichert. Mit „Kalkulation anlegen“ beginnen.' : 'Keine Kalkulation passt zur Suche.'}
-                  </td>
-                </tr>
+                <KeineTreffer spalten={details ? 9 : 8} leer={liste.length === 0} leerText="Noch keine Kalkulation gespeichert. Mit „Kalkulation anlegen“ beginnen." text="Keine Kalkulation passt zur Suche." onZuruecksetzen={() => setSuche('')} />
               ) : null}
             </tbody>
           </table>

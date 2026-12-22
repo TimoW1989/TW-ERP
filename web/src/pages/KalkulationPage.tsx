@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { Auswahlliste } from '../components/Auswahlliste'
 import { Aenderungen } from '../components/Aenderungen'
 import { CalcSchema } from '../components/CalcSchema'
 import { DetailDialog } from '../components/DetailDialog'
@@ -33,7 +34,7 @@ import {
   type Staffelpreis,
   type Verrechnung,
 } from '../lib/api'
-import { formatDate } from '../lib/datum'
+import { formatTag } from '../lib/datum'
 import { formatCurrency, formatNumber } from '../lib/format'
 import {
   agHinweis,
@@ -77,6 +78,9 @@ import {
 import { useDarf } from '../lib/berechtigungen'
 import type { Route } from '../lib/router'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
+import { mitFehlerfokus } from '../lib/fokus'
+import { bestaetige } from '../lib/rueckfrage'
+import { meldeNachWechsel } from '../lib/seitenmeldung'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
 
@@ -89,6 +93,19 @@ const ART_TEXT: Readonly<Record<Einmalkostenart, string>> = { Programmierung: 'P
 const VERRECHNUNG_TEXT: Readonly<Record<Verrechnung, string>> = { Separat: 'separat ausweisen', Umlegen: 'umlegen', Amortisation: 'amortisieren' }
 const BASEN: readonly Abrechnungsbasis[] = ['JeStueck', 'JeKg', 'JeM2', 'Pauschal']
 const peText = (pe: number) => (pe === 1 ? 'Stück' : `${formatNumber(pe, 0)} Stk`)
+
+/** Auswahlliste der Arbeitsplätze: Nummer, Bezeichnung, Gruppe; der Satz (Maschine + Lohn) nur, wenn der Server ihn mitschickt. */
+function arbeitsplatzwahl(auswahl: readonly ArbeitsplatzAuswahl[]) {
+  const mitSatz = auswahl.some((a) => a.maschinenstundensatzEuro !== undefined)
+  return {
+    spalten: [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Gruppe', gedaempft: true }, ...(mitSatz ? [{ kopf: 'Satz €/h', ende: true }] : [])],
+    eintraege: auswahl.map((a) => ({
+      wert: a.nummer,
+      text: a.nummer,
+      zellen: [a.nummer, a.bezeichnung, a.gruppe, ...(mitSatz ? [formatNumber((a.maschinenstundensatzEuro ?? 0) + (a.lohnstundensatzEuro ?? 0))] : [])],
+    })),
+  }
+}
 
 /**
  * Kalkulation anlegen (KA01, leer oder mit Vorlage) und bearbeiten (KA02): Kopf, Arbeitsgänge mit
@@ -116,7 +133,6 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
   const [staffelText, setStaffelText] = useState(START_STAFFEL)
   const [staffel, setStaffel] = useState<Staffelpreis[] | null>(null)
   const [sichert, setSichert] = useState(false)
-  const [loeschenFragen, setLoeschenFragen] = useState(false)
   /** Detailkalkulation: Zeile (key) im Dialog, zuletzt fokussierte Zeile für F6, Stammlisten (einmal geladen). */
   const [detailZeile, setDetailZeile] = useState<number | null>(null)
   const [fokusZeile, setFokusZeile] = useState<number | null>(null)
@@ -135,7 +151,6 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
   const [adresse, setAdresse] = useState({ nummer, vorlage })
   if (adresse.nummer !== nummer || adresse.vorlage !== vorlage) {
     setAdresse({ nummer, vorlage })
-    setLoeschenFragen(false)
     if (nummer === null && vorlage === undefined) {
       setGespeichert(null)
       setGeladen(null)
@@ -147,6 +162,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
     }
   }
 
+  const platzwahl = useMemo(() => arbeitsplatzwahl(auswahl), [auswahl])
   const stamm = useMemo(() => stammAus(auswahl, gespeichert?.abgleich), [auswahl, gespeichert])
 
   // Vorlage mit abgelöstem oder unbekanntem Schema: die neue Kalkulation nimmt die aktive Version bzw. die Vorgabe.
@@ -156,6 +172,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
   }
 
   // Auswahl der Arbeitsplätze (aktiv, mit Sätzen); Energie zum Stichtag = Anlagedatum der Kalkulation. Ohne Datenbank leer.
+  // Bewusst das UTC-Datum: danach rechnet auch der Server die Energiepreise (KalkulationEndpunkte.Stichtag).
   const stichtag = gespeichert?.erstelltAm.slice(0, 10)
   useEffect(() => {
     const ctrl = new AbortController()
@@ -267,7 +284,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
     if (sichert || laedt || nurLesen) return
     const { auftrag, fehler } = formularZuAuftrag(form)
     if (!auftrag) {
-      setFeldfehler(fehler)
+      mitFehlerfokus(() => setFeldfehler(fehler))
       setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: Object.values(fehler).join(' ') })
       return
     }
@@ -292,13 +309,13 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
   }, [form, gespeichert, laden, laedt, nurLesen, onOpen, sichert])
 
   const loeschen = async () => {
-    if (!gespeichert) return
+    if (!gespeichert || !(await bestaetige({ titel: `Kalkulation ${gespeichert.nummer} löschen?`, text: 'Das lässt sich nicht rückgängig machen.', aktion: 'Löschen' }))) return
     try {
       await deleteKalkulation(gespeichert.id, gespeichert.version)
       freigeben()
+      meldeNachWechsel(`Kalkulation ${gespeichert.nummer} gelöscht.`, gespeichert.auftrag.bezeichnung)
       onOpen({ page: 'kalkulationen' })
     } catch (e) {
-      setLoeschenFragen(false)
       setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e), neuLaden: e instanceof ApiError && e.status === 409 })
     }
   }
@@ -392,7 +409,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
           </div>
           <p className="tw-objhead-sub">
             {gespeichert ? (nurLesen ? 'Kalkulation anzeigen' : 'Kalkulation bearbeiten') : 'Kalkulation anlegen'} <span className="tw-mono">{gespeichert ? 'KA02' : 'KA01'}</span>
-            {gespeichert ? ` · Version ${gespeichert.version} · geändert ${formatDate(gespeichert.geaendertAm.slice(0, 10))}` : vorlage === 'beispiel' ? ' · Beispielteil als Vorlage' : null}
+            {gespeichert ? ` · Version ${gespeichert.version} · geändert ${formatTag(gespeichert.geaendertAm)}` : vorlage === 'beispiel' ? ' · Beispielteil als Vorlage' : null}
           </p>
           <div className="tw-objhead-actions tw-objhead-actions-start">
             {nurLesen ? null : (
@@ -406,7 +423,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
               </button>
             ) : null}
             {gespeichert && darfLoeschen ? (
-              <button type="button" className="tw-btn tw-btn-negative" disabled={sichert} onClick={() => setLoeschenFragen(true)}>
+              <button type="button" className="tw-btn tw-btn-negative" disabled={sichert} onClick={() => void loeschen()}>
                 Löschen
               </button>
             ) : null}
@@ -426,20 +443,6 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
 
       <div className="tw-objbody">
         <div className="tw-col-main">
-          {loeschenFragen && gespeichert ? (
-            <MessageStrip
-              tone="warning"
-              title={`Kalkulation ${gespeichert.nummer} löschen?`}
-              actions={(
-                <>
-                  <button type="button" className="tw-btn tw-btn-negative" onClick={() => void loeschen()}>Endgültig löschen</button>
-                  <button type="button" className="tw-btn" onClick={() => setLoeschenFragen(false)}>Abbrechen</button>
-                </>
-              )}
-            >
-              Das lässt sich nicht rückgängig machen.
-            </MessageStrip>
-          ) : null}
           {meldung ? (
             <MessageStrip
               tone={meldung.tone}
@@ -466,7 +469,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
           {altbestand ? (
             <MessageStrip
               tone="information"
-              title={`Gerechnet mit Regelwerk 1 (Stand ${formatDate(altbestand.zeitpunkt.slice(0, 10))}).`}
+              title={`Gerechnet mit Regelwerk 1 (Stand ${formatTag(altbestand.zeitpunkt)}).`}
               actions={nurLesen ? undefined : <button type="button" className="tw-btn" disabled={sichert || laedt} onClick={() => void sichern()}>Neu rechnen und sichern</button>}
             >
               {`Gültiger Preis bis zum neuen Sichern: ${formatCurrency(altbestand.preisJePreiseinheit)} je Stück bei ${formatNumber(altbestand.losgroesse, 0)} Stk (Positionswert ${formatCurrency(altbestand.positionswert)}). `
@@ -496,7 +499,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
 
           {nurLesen ? <MessageStrip tone="information" title="Nur Anzeige.">{details ? 'Für Änderungen fehlt die Berechtigung.' : 'Sätze, Zuschläge und Kosten sind ohne Berechtigung ausgeblendet; Änderungen sind nicht möglich.'}</MessageStrip> : null}
           <form className="tw-form" aria-label="Kalkulation" onSubmit={(e) => { e.preventDefault(); void sichern() }}>
-            <fieldset className="tw-fieldset-plain" disabled={nurLesen || laedt}>
+            <fieldset className={nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain'} disabled={nurLesen || laedt}>
             <Card title="Kopf" id="card-kopf">
               <div className="tw-form-grid">
                 <Field id="ka-bezeichnung" label="Bezeichnung" required wide error={feldfehler.bezeichnung}>
@@ -513,9 +516,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                   hint={vorschlag ? `Preis unter ${vorschlag === 100 ? '1 €' : '0,10 €'} je Stück: Preiseinheit ${formatNumber(vorschlag, 0)} empfohlen.` : 'Preis gilt je 1, 10, 100 oder 1.000 Stück.'}
                   extra={vorschlag && !nurLesen ? <button type="button" className="tw-link" onClick={() => setForm((f) => ({ ...f, preiseinheit: vorschlag }))}>{`Preiseinheit ${formatNumber(vorschlag, 0)} übernehmen`}</button> : null}
                 >
-                  <select id="ka-preiseinheit" className="tw-input tw-select tw-input-end" value={form.preiseinheit} onChange={(e) => setForm((f) => ({ ...f, preiseinheit: Number(e.target.value) }))} {...fieldAria('ka-preiseinheit', null, 'hint')}>
-                    {PREISEINHEITEN.map((n) => <option key={n} value={n}>{formatNumber(n, 0)}</option>)}
-                  </select>
+                  <Auswahlliste id="ka-preiseinheit" className="tw-auswahl-ende" value={String(form.preiseinheit)} onChange={(e) => setForm((f) => ({ ...f, preiseinheit: Number(e.target.value) }))} eintraege={PREISEINHEITEN.map((n) => ({ wert: String(n), text: formatNumber(n, 0) }))} {...fieldAria('ka-preiseinheit', null, 'hint')} />
                 </Field>
                 {details ? (
                   <Field id="ka-mek" label="Materialeinzelkosten je Stück" unit="€" number error={feldfehler.mek}>
@@ -545,11 +546,6 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
             </Card>
 
             <Card title="Arbeitsgänge" id="card-ag">
-              <datalist id="ka-arbeitsplaetze">
-                {auswahl.map((a) => (
-                  <option key={a.nummer} value={a.nummer}>{a.maschinenstundensatzEuro === undefined ? a.bezeichnung : `${a.bezeichnung} · Maschine ${formatNumber(a.maschinenstundensatzEuro)} €/h, Lohn ${formatNumber(a.lohnstundensatzEuro ?? 0)} €/h`}</option>
-                ))}
-              </datalist>
               <table className="tw-table tw-table-form" aria-labelledby="card-ag">
                 <thead>
                   <tr>
@@ -598,9 +594,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                             <td><StatusBadge tone="neutral">Fremd</StatusBadge></td>
                             {bezeichnungZelle}
                             <td colSpan={2}>
-                              <select className="tw-input-cell" aria-label={`Abrechnung ${z.nummer}`} value={fr.basis} onChange={(e) => aendereFremd(z.key, 'basis', e.target.value)}>
-                                {BASEN.map((b) => <option key={b} value={b}>{BASIS_TEXT[b]}</option>)}
-                              </select>
+                              <Auswahlliste zelle aria-label={`Abrechnung ${z.nummer}`} value={fr.basis} onChange={(e) => aendereFremd(z.key, 'basis', e.target.value)} eintraege={BASEN.map((b) => ({ wert: b, text: BASIS_TEXT[b] }))} />
                             </td>
                             {details ? <td>
                               <input className="tw-input-cell tw-input-xs tw-input-end" inputMode="decimal" aria-label={`Preis ${z.nummer} ${BASIS_TEXT[fr.basis]}`} title={`Preis ${BASIS_TEXT[fr.basis]}`} value={fr.preis} aria-invalid={f('preis')} onChange={(e) => aendereFremd(z.key, 'preis', e.target.value)} />
@@ -650,7 +644,8 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                         <tr onFocusCapture={() => setFokusZeile(z.key)}>
                           {nummerZelle}
                           <td>
-                            <input className="tw-input-cell tw-input-key tw-mono" list="ka-arbeitsplaetze" aria-label={`Arbeitsplatz ${z.nummer}`} placeholder="Suche" autoComplete="off" value={z.arbeitsplatz} maxLength={20} onChange={(e) => aendereAg(z.key, (x) => waehleArbeitsplatz(x, e.target.value, stamm))} />
+                            <Auswahlliste zelle freitext className="tw-auswahl-key" aria-label={`Arbeitsplatz ${z.nummer}`} placeholder="Suche" keineTreffer="Kein Arbeitsplatz gefunden." value={z.arbeitsplatz} maxLength={20}
+                              onChange={(e) => aendereAg(z.key, (x) => waehleArbeitsplatz(x, e.target.value, stamm))} spalten={platzwahl.spalten} eintraege={platzwahl.eintraege} />
                             {h.art === 'gesperrt' ? <p className="tw-caption tw-msg-error">gesperrt</p> : h.art === 'unbekannt' ? <p className="tw-caption tw-msg-error">nicht im Stamm</p> : null}
                           </td>
                           {bezeichnungZelle}
@@ -779,9 +774,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                     return (
                       <tr key={z.key}>
                         <td>
-                          <select className="tw-input-cell" aria-label={`Art Einmalkosten Zeile ${i + 1}`} value={z.art} onChange={(e) => aendereEk(z.key, (x) => setzeEinmalkostenart(x, e.target.value as Einmalkostenart, verrechnung))}>
-                            {EINMALKOSTENARTEN.map((a) => <option key={a} value={a}>{ART_TEXT[a]}</option>)}
-                          </select>
+                          <Auswahlliste zelle aria-label={`Art Einmalkosten Zeile ${i + 1}`} value={z.art} onChange={(e) => aendereEk(z.key, (x) => setzeEinmalkostenart(x, e.target.value as Einmalkostenart, verrechnung))} eintraege={EINMALKOSTENARTEN.map((a) => ({ wert: a, text: ART_TEXT[a] }))} />
                         </td>
                         <td>
                           <input className="tw-input-cell" aria-label={`Bezeichnung Einmalkosten Zeile ${i + 1}`} value={z.bezeichnung} maxLength={200} aria-invalid={f('bezeichnung')} onChange={(e) => aendereEk(z.key, (x) => ({ ...x, bezeichnung: e.target.value }))} />
@@ -790,9 +783,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                           <input className="tw-input-cell tw-input-short tw-input-end" inputMode="decimal" aria-label={`Betrag Einmalkosten Zeile ${i + 1}`} value={z.betrag} aria-invalid={f('betrag')} onChange={(e) => aendereEk(z.key, (x) => ({ ...x, betrag: e.target.value }))} />
                         </td> : null}
                         <td>
-                          <select className="tw-input-cell" aria-label={`Verrechnung Einmalkosten Zeile ${i + 1}`} value={z.verrechnung} onChange={(e) => aendereEk(z.key, (x) => ({ ...x, verrechnung: e.target.value as Verrechnung }))}>
-                            {(['Separat', 'Umlegen', 'Amortisation'] as const).map((v) => <option key={v} value={v}>{VERRECHNUNG_TEXT[v]}</option>)}
-                          </select>
+                          <Auswahlliste zelle aria-label={`Verrechnung Einmalkosten Zeile ${i + 1}`} value={z.verrechnung} onChange={(e) => aendereEk(z.key, (x) => ({ ...x, verrechnung: e.target.value as Verrechnung }))} eintraege={(['Separat', 'Umlegen', 'Amortisation'] as const).map((v) => ({ wert: v, text: VERRECHNUNG_TEXT[v] }))} />
                         </td>
                         <td>
                           {z.verrechnung === 'Amortisation' ? (
@@ -805,10 +796,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                           ) : <span className="tw-muted">–</span>}
                         </td>
                         <td>
-                          <select className="tw-input-cell" aria-label={`Eigentum Einmalkosten Zeile ${i + 1}`} value={z.eigentum} onChange={(e) => aendereEk(z.key, (x) => ({ ...x, eigentum: e.target.value as Eigentum }))}>
-                            <option value="Eigen">eigen</option>
-                            <option value="Kunde">Kunde</option>
-                          </select>
+                          <Auswahlliste zelle aria-label={`Eigentum Einmalkosten Zeile ${i + 1}`} value={z.eigentum} onChange={(e) => aendereEk(z.key, (x) => ({ ...x, eigentum: e.target.value as Eigentum }))} eintraege={[{ wert: 'Eigen', text: 'eigen' }, { wert: 'Kunde', text: 'Kunde' }]} />
                         </td>
                         {nurLesen ? null : <td>
                           <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Einmalkosten Zeile ${i + 1} entfernen`} onClick={() => setForm((x) => ({ ...x, einmalkosten: x.einmalkosten.filter((y) => y.key !== z.key) }))}>×</button>
@@ -874,11 +862,9 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                     hint={schema ? `${schema.bezeichnung}${schema.status === 'Abgeloest' ? ' · abgelöst' : ''}${darfZuschlaege ? '' : gespeichert ? ' · Schema und Zuschläge ändert der Kalkulator' : ' · Zuschläge ändert der Kalkulator'}` : null}
                     extra={darfSchemata ? <button type="button" className="tw-link" onClick={() => onOpen({ page: 'schemata' })}>Schemata anzeigen (KS03)</button> : null}
                   >
-                    <select id="ka-schema" className="tw-input tw-select" disabled={!darfZuschlaege && gespeichert !== null} value={schema ? schemaWert(schema) : ''} onChange={(e) => { const s = schemata.find((x) => schemaWert(x) === e.target.value); if (s) waehleSchema(s) }} {...fieldAria('ka-schema', null, schema ? 'hint' : null)}>
-                      {schemata.length === 0 ? <option value="">Vorgabeschema</option> : schemata.map((x) => (
-                        <option key={schemaWert(x)} value={schemaWert(x)}>{`${x.kennung} ${x.schemaVersion}${x.vorgabe ? ' (Vorgabe)' : ''}${x.status === 'Abgeloest' ? ' (abgelöst)' : ''}`}</option>
-                      ))}
-                    </select>
+                    <Auswahlliste id="ka-schema" disabled={!darfZuschlaege && gespeichert !== null} value={schema ? schemaWert(schema) : ''} placeholder="Vorgabeschema"
+                      onChange={(e) => { const s = schemata.find((x) => schemaWert(x) === e.target.value); if (s) waehleSchema(s) }}
+                      eintraege={schemata.map((x) => ({ wert: schemaWert(x), text: `${x.kennung} ${x.schemaVersion}${x.vorgabe ? ' (Vorgabe)' : ''}${x.status === 'Abgeloest' ? ' (abgelöst)' : ''}` }))} {...fieldAria('ka-schema', null, schema ? 'hint' : null)} />
                   </Field>
                 )}
                 {details && schema && !nurLesen ? schema.zeilen.filter(hatSatz).map((z) => {
@@ -931,7 +917,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                   </p>
                   {stand ? (
                     <p className="tw-card-note tw-caption" aria-label="Gesicherter Stand">
-                      {`Gesichert ${formatDate(stand.zeitpunkt.slice(0, 10))}${stand.benutzer ? ` von ${stand.benutzer}` : ''} mit Schema ${stand.schemaBezug ? bezugText(stand.schemaBezug) : '–'}: ${formatCurrency(stand.preisJePreiseinheit)} je ${peText(stand.preiseinheit)}; der Preis bleibt so, bis neu gesichert wird.`}
+                      {`Gesichert ${formatTag(stand.zeitpunkt)}${stand.benutzer ? ` von ${stand.benutzer}` : ''} mit Schema ${stand.schemaBezug ? bezugText(stand.schemaBezug) : '–'}: ${formatCurrency(stand.preisJePreiseinheit)} je ${peText(stand.preiseinheit)}; der Preis bleibt so, bis neu gesichert wird.`}
                       {standAbweichung !== null ? ` Jetzt gerechnet ${formatCurrency(aktuell.preisJePreiseinheit)} je ${peText(aktuell.preiseinheit)} (${standAbweichung >= 0 ? '+' : '−'}${formatCurrency(Math.abs(standAbweichung))}).` : ''}
                     </p>
                   ) : null}

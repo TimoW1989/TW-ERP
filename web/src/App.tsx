@@ -1,14 +1,22 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { setTheme as setUi5Theme } from '@ui5/webcomponents-base/dist/config/Theme.js'
-import { ShellBar, ToggleButton } from '@ui5/webcomponents-react'
+import { ShellBar } from '@ui5/webcomponents-react'
 import { ApiError, beiAbmeldung, getIch, getSystem, type Ich, type SystemInfo } from './lib/api'
 import { umgebungsanzeige } from './lib/umgebung'
 import { abmelden, beiSitzungsaenderung, darf, mandantWechseln, sitzungGeaendert } from './lib/benutzer'
 import { BerechtigungenProvider } from './lib/berechtigungen'
-import { berechtigungFuer, routeForTcode, tcodeFuer, type Route } from './lib/router'
+import { useStartfokus } from './lib/fokus'
+import { berechtigungFuer, hrefFor, routeForTcode, tcodeFuer, type Route } from './lib/router'
+import { verwirfRueckfrage } from './lib/rueckfrage'
+import { schliesseSeitenmeldung, seiteGewechselt, useSeitenmeldung } from './lib/seitenmeldung'
 import { saveTheme, UI5_THEMES, type Theme } from './lib/theme'
 import { verwirfUngesichertes } from './lib/ungesichert'
 import { useRoute } from './lib/useRoute'
+import { merke } from './lib/zuletzt'
+import { MessageStrip } from './components/MessageStrip'
+import { Pfadanzeige } from './components/Pfadanzeige'
+import { RueckfrageDialog } from './components/RueckfrageDialog'
+import { IconHaus, IconMond, IconSonne } from './components/Symbole'
 import { VerlassenDialog } from './components/VerlassenDialog'
 import { ArbeitsplaetzePage } from './pages/ArbeitsplaetzePage'
 import { ArbeitsplatzEinstiegPage } from './pages/ArbeitsplatzEinstiegPage'
@@ -26,6 +34,7 @@ import { AnmeldungPage } from './pages/AnmeldungPage'
 import { BenutzerlistePage, BenutzerPage } from './pages/BenutzerPage'
 import { KeineBerechtigungPage } from './pages/KeineBerechtigungPage'
 import { MandantenPage } from './pages/MandantenPage'
+import { ModulePage } from './pages/ModulePage'
 import { EinheitenPage } from './pages/EinheitenPage'
 import { WerkstoffePage } from './pages/WerkstoffePage'
 import { WerkstoffPage } from './pages/WerkstoffPage'
@@ -53,6 +62,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
   const [zuletzt, setZuletzt] = useState<Ich | null>(null)
   const [tcode, setTcode] = useState('')
   const [tcodeError, setTcodeError] = useState<string | null>(null)
+  const seitenmeldung = useSeitenmeldung()
 
   useEffect(() => {
     const ctrl = new AbortController()
@@ -119,8 +129,22 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
   }, [theme])
 
   const ich = sitzung.zustand === 'angemeldet' ? sitzung.ich : null
+  const adresse = hrefFor(route)
+  useStartfokus(adresse, ich !== null && route.page !== 'launchpad')
+  const vorigeAdresse = useRef(adresse)
+  useEffect(() => {
+    if (vorigeAdresse.current === adresse) return
+    vorigeAdresse.current = adresse
+    verwirfRueckfrage()
+    seiteGewechselt()
+  }, [adresse])
+  useEffect(() => {
+    if (ich) merke(window.localStorage, ich, route)
+  }, [ich, route])
   const onTcodeKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'Enter') return
+    // Sonst landet dasselbe Enter im Startfeld der neuen Seite und schickt deren Formular leer ab.
+    e.preventDefault()
     const r = routeForTcode(tcode)
     if (!r) {
       setTcodeError(`Transaktion ${tcode.trim() || '(leer)'} gibt es nicht.`)
@@ -133,6 +157,8 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
     }
     setTcodeError(null)
     setTcode('')
+    // Fokus freigeben: die neue Seite setzt ihren Startfokus (Suchfeld bzw. erstes Feld).
+    e.currentTarget.blur()
     if (r.page === 'abmelden') vorVerlassen(() => void abmelde())
     else navigate(r)
   }
@@ -142,58 +168,60 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
 
   return (
     <div className="tw-app">
-      <ShellBar
-        className="tw-shellbar"
-        primaryTitle="TW-ERP"
-        secondaryTitle={mandant}
-        accessibilityAttributes={{ logo: { name: ['TW-ERP', mandant].filter(Boolean).join(' ') } }}
-        onLogoClick={() => navigate({ page: 'launchpad' })}
-        content={[
-          umgebung.chip ? (
-            <span key="umgebung" className="tw-shell-umgebung" data-hide-order="4" title="Produktivumgebung">
-              {umgebung.chip}
-            </span>
-          ) : null,
-          umgebung.hinweis ? (
-            <span key="umgebung-dev" role="note" className="tw-shell-umgebung-dev" data-umgebung="dev" data-hide-order="4" title="Entwicklungsumgebung: Prüfumgebung, keine echten Daten">
-              {umgebung.hinweis}
-            </span>
-          ) : null,
-          ich?.mandant.istDemo ? (
-            <span key="demo" className="tw-shell-demo" data-hide-order="2" title="Demo-Mandant: Daten sind Beispiele">
-              DEMO
-            </span>
-          ) : null,
-          ich ? <span key="tcode" className="tw-shell-tcode-wrap" data-hide-order="1">
-            <input
-              className="tw-shell-input tw-shell-tcode"
-              aria-label="Transaktionscode"
-              placeholder="/n …"
-              value={tcode}
-              spellCheck={false}
-              autoComplete="off"
-              aria-invalid={tcodeError ? true : undefined}
-              aria-describedby={tcodeError ? 'tcode-error' : undefined}
-              onChange={(e) => setTcode(e.target.value)}
-              onKeyDown={onTcodeKey}
-            />
-          </span> : null,
-          <ToggleButton
-            key="theme"
-            className="tw-theme-toggle"
-            data-hide-order="3"
-            pressed={theme === 'dark'}
-            design="Transparent"
-            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-          >
-            Dunkle Darstellung
-          </ToggleButton>,
-        ]}
-      />
+      <div className="tw-shellzeile">
+        {/* „TW-ERP“ ist ein eigener Link im startButton-Platz: UI5 meldet onLogoClick nur mit Bild im Logo-Platz, ohne Logo tat der Klick nichts. */}
+        <ShellBar
+          className="tw-shellbar"
+          startButton={ich ? (
+            <a className="tw-shell-btn" href="#/" title="Zur Startseite (auch /n im Transaktionscode)" aria-label="TW-ERP, Startseite" aria-current={route.page === 'launchpad' ? 'page' : undefined}>
+              <IconHaus /><span className="tw-shell-marke">TW-ERP</span>
+            </a>
+          ) : <span className="tw-shell-marke">TW-ERP</span>}
+          content={[
+            mandant ? <span key="mandant" className="tw-shell-mandant" data-hide-order="0">{mandant}</span> : null,
+            umgebung.chip ? (
+              <span key="umgebung" className="tw-shell-umgebung" data-hide-order="4" title="Produktivumgebung">
+                {umgebung.chip}
+              </span>
+            ) : null,
+            umgebung.hinweis ? (
+              <span key="umgebung-dev" role="note" className="tw-shell-umgebung-dev" data-umgebung="dev" data-hide-order="3" title="Entwicklungsumgebung: Prüfumgebung, keine echten Daten">
+                {umgebung.hinweis}
+              </span>
+            ) : null,
+            ich?.mandant.istDemo ? (
+              <span key="demo" className="tw-shell-demo" data-hide-order="2" title="Demo-Mandant: Daten sind Beispiele">
+                DEMO
+              </span>
+            ) : null,
+            ich ? <span key="tcode" className="tw-shell-tcode-wrap" data-hide-order="1">
+              <input
+                className="tw-shell-input tw-shell-tcode"
+                aria-label="Transaktionscode"
+                title="z. B. MM02, KA02 12 oder /n für die Startseite, dann Enter"
+                placeholder="/n …"
+                value={tcode}
+                spellCheck={false}
+                autoComplete="off"
+                aria-invalid={tcodeError ? true : undefined}
+                aria-describedby={tcodeError ? 'tcode-error' : undefined}
+                onChange={(e) => setTcode(e.target.value)}
+                onKeyDown={onTcodeKey}
+              />
+            </span> : null,
+          ]}
+        />
+        <div className="tw-shell-rechts">
+          <button type="button" className="tw-shell-btn" aria-label="Dunkle Darstellung" aria-pressed={theme === 'dark'}
+            title={theme === 'dark' ? 'Helle Darstellung einschalten' : 'Dunkle Darstellung einschalten'}
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
+            {theme === 'dark' ? <IconSonne /> : <IconMond />}
+          </button>
+          {ich ? <Benutzermenue ich={ich} onPasswort={() => navigate({ page: 'passwort' })} onMandant={(n) => vorVerlassen(() => void wechsle(n))} onAbmelden={() => vorVerlassen(() => void abmelde())} /> : null}
+        </div>
+      </div>
       {/* Dev: Linie in der Warnfarbe unter der Kopfleiste, vor und nach der Anmeldung auf jeder Seite. */}
       {system?.umgebung === 'dev' ? <div className="tw-shell-linie" data-umgebung="dev" aria-hidden="true" /> : null}
-      {/* Benutzermenü neben (nicht in) der ShellBar: UI5 blendet Inhalte ohne feste Breite sonst aus. */}
-      {ich ? <Benutzermenue ich={ich} onPasswort={() => navigate({ page: 'passwort' })} onMandant={(n) => vorVerlassen(() => void wechsle(n))} onAbmelden={() => vorVerlassen(() => void abmelde())} /> : null}
       {tcodeError ? (
         <div id="tcode-error" role="alert" className="tw-strip tw-strip-negative tw-strip-shell">
           {tcodeError}
@@ -211,13 +239,20 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
         </main>
       ) : null}
       {verlassenfrage ? <VerlassenDialog frage={verlassenfrage} /> : null}
+      <RueckfrageDialog />
       {/* Nach Ablauf der Sitzung bleibt die Seite verdeckt stehen, damit ungesicherte Eingaben nicht verloren gehen. */}
       {zuletzt ? (
         <BerechtigungenProvider ich={ich ?? zuletzt}>
           <main className="tw-main" hidden={sitzung.zustand !== 'angemeldet'}>
             {zuletzt.benutzer.passwortWechselNoetig || ich?.benutzer.passwortWechselNoetig
               ? <PasswortPage ich={ich ?? zuletzt} onGeaendert={angemeldet} />
-              : seite(route, navigate, system, ich ?? zuletzt, angemeldet)}
+              : (
+                <>
+                  <Pfadanzeige route={route} />
+                  {seitenmeldung ? <div className="tw-seitenmeldung"><MessageStrip tone="positive" title={seitenmeldung.titel} onClose={schliesseSeitenmeldung}>{seitenmeldung.text}</MessageStrip></div> : null}
+                  <div className="tw-seite">{seite(route, navigate, system, ich ?? zuletzt, angemeldet)}</div>
+                </>
+              )}
           </main>
         </BerechtigungenProvider>
       ) : null}
@@ -274,6 +309,7 @@ function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | 
     case 'rolle': return <RollePage key={`${route.id}-${route.vorlage ?? ''}`} id={route.id} vorlage={route.vorlage} onOpen={navigate} />
     case 'passwort': return <PasswortPage ich={ich} onGeaendert={angemeldet} />
     case 'mandanten': return <MandantenPage ich={ich} onGeaendert={angemeldet} />
+    case 'module': return <ModulePage version={system?.version ?? null} ich={ich} />
     case 'einheiten': return <EinheitenPage onOpen={navigate} />
     case 'werkstoffe': return <WerkstoffePage onOpen={navigate} />
     case 'werkstoff': return <WerkstoffPage key="werkstoff" nummer={route.nummer} onOpen={navigate} />
@@ -290,6 +326,6 @@ function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | 
     case 'energiepreise': return <EnergiepreisePage />
     case 'verwendung': return <VerwendungsnachweisPage nummer={route.nummer} onOpen={navigate} />
     case 'abmelden':
-    case 'launchpad': return <LaunchpadPage version={system?.version ?? null} ich={ich} onOpen={navigate} />
+    case 'launchpad': return <LaunchpadPage ich={ich} onOpen={navigate} />
   }
 }

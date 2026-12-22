@@ -1,0 +1,251 @@
+import { Fragment, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { normalisiere, sucher } from '../lib/suche'
+import { Klappe, zeigeZeile } from './Klappe'
+
+export interface Auswahleintrag {
+  wert: string
+  /** Anzeige im geschlossenen Feld und – ohne Spalten – in der Liste. */
+  text: string
+  /** Werte der Spalten (gleiche Reihenfolge wie `spalten`); ohne Spalten nicht nötig. */
+  zellen?: readonly string[]
+  /** Zusätzliche Suchbegriffe, die nicht angezeigt werden (z. B. Kurzname). */
+  suche?: string
+  /** Überschrift, unter der der Eintrag steht; gleiche Gruppen stehen hintereinander. */
+  gruppe?: string
+  gesperrt?: boolean
+}
+
+export interface Auswahlspalte { kopf: string; ende?: boolean; mono?: boolean; gedaempft?: boolean }
+
+interface Eigenschaften {
+  id?: string
+  value: string
+  /** Wie bei input: `e.target.value` ist der neue Wert (bei `freitext` auch jede Eingabe). */
+  onChange: (e: { target: { value: string } }) => void
+  eintraege: readonly Auswahleintrag[]
+  spalten?: readonly Auswahlspalte[]
+  /** Leere Auswahl als erster Eintrag, z. B. „Alle Formen“. */
+  leer?: string
+  /** Eingabefeld, in dem Tippen filtert; ohne filter öffnet ein Knopf die Liste (kurze Listen). */
+  filter?: boolean
+  /** Wie filter, das Getippte ist aber selbst der Wert (Nummernfeld mit Vorschlägen, z. B. Arbeitsplatz). */
+  freitext?: boolean
+  placeholder?: string
+  /** Text ohne Treffer, z. B. „Kein Arbeitsplatz gefunden.“ */
+  keineTreffer?: string
+  disabled?: boolean
+  maxLength?: number
+  /** Steuerelement in einer Tabellenzelle (eigener Rahmen) statt im Rahmen eines Field. */
+  zelle?: boolean
+  className?: string
+  'aria-label'?: string
+  'aria-required'?: boolean | 'true'
+  'aria-invalid'?: boolean
+  'aria-describedby'?: string
+}
+
+/** Treffer der Eingabe mit der gemeinsamen Suchlogik (lib/suche) über Wert, Text, Spalten und Suchbegriffe. */
+export function filtereEintraege(eintraege: readonly Auswahleintrag[], eingabe: string): readonly Auswahleintrag[] {
+  if (!eingabe.trim()) return eintraege
+  const trifft = sucher(eingabe)
+  return eintraege.filter((e) => trifft(e.wert, e.text, e.suche, ...(e.zellen ?? [])))
+}
+
+/** Index des nächsten wählbaren Eintrags ab `von` in Richtung `schritt`; -1, wenn es keinen gibt. */
+export function naechsterEintrag(eintraege: readonly Auswahleintrag[], von: number, schritt: 1 | -1): number {
+  for (let i = von; i >= 0 && i < eintraege.length; i += schritt) if (!eintraege[i]?.gesperrt) return i
+  return -1
+}
+
+const gleich = (a: string, b: string) => normalisiere(a) === normalisiere(b)
+/** So lange gehören nacheinander getippte Zeichen beim Springen zusammen. */
+export const TIPPPAUSE_MS = 700
+
+/**
+ * Eigene Auswahlliste statt select/datalist (ARIA-Combobox): gleiche Farben wie die Seite in Hell und Dunkel, mehrspaltig,
+ * mit Gruppen und Filter. Tasten: ↓ ↑ Pos1 Ende Bild↑ Bild↓ wählen, Enter übernimmt, Tab übernimmt und geht weiter, Esc
+ * schließt nur die Liste (nicht den Dialog dahinter). Ein gesperrtes fieldset sperrt sie wie jedes andere Feld.
+ */
+export function Auswahlliste({ id, value, onChange, eintraege, spalten, leer, filter = false, freitext = false, placeholder, keineTreffer = 'Kein Treffer.', disabled, maxLength, zelle, className, ...aria }: Eigenschaften) {
+  const listenId = useId()
+  const rahmen = useRef<HTMLSpanElement>(null)
+  const liste = useRef<HTMLDivElement>(null)
+  const tippen = useRef({ text: '', zeit: 0 })
+  const [offen, setOffen] = useState(false)
+  /** Suchtext, solange getippt wird; null = das Feld zeigt die Auswahl und die Liste alle Einträge. */
+  const [eingabe, setEingabe] = useState<string | null>(null)
+  const [aktiv, setAktiv] = useState(-1)
+  const mitEingabe = filter || freitext
+
+  const alle = useMemo<readonly Auswahleintrag[]>(() => (leer === undefined ? eintraege : [{ wert: '', text: leer }, ...eintraege]), [eintraege, leer])
+  const sichtbar = useMemo(() => (eingabe === null ? alle : filtereEintraege(alle, eingabe)), [alle, eingabe])
+  const gewaehlt = alle.find((e) => e.wert === value)
+  const anzeige = freitext ? value : (eingabe ?? gewaehlt?.text ?? value)
+
+  const schliesse = useCallback(() => { setOffen(false); setEingabe(null) }, [])
+  const oeffne = () => {
+    // Auch ein gesperrtes fieldset um das Feld herum zählt.
+    if (rahmen.current?.querySelector('.tw-auswahl-feld')?.matches(':disabled')) return
+    setEingabe(null)
+    const i = alle.findIndex((e) => (freitext ? gleich(e.wert, value) : e.wert === value))
+    setAktiv(i >= 0 ? i : freitext ? -1 : naechsterEintrag(alle, 0, 1))
+    setOffen(true)
+  }
+  const uebernimm = (e: Auswahleintrag | undefined) => {
+    if (!e || e.gesperrt) return
+    schliesse()
+    if (e.wert !== value) onChange({ target: { value: e.wert } })
+  }
+  const tippe = (text: string) => {
+    setEingabe(text)
+    const treffer = filtereEintraege(alle, text)
+    const genau = treffer.findIndex((e) => !e.gesperrt && gleich(e.wert, text))
+    setAktiv(!text.trim() && freitext ? -1 : genau >= 0 ? genau : naechsterEintrag(treffer, 0, 1))
+    setOffen(true)
+    if (freitext) onChange({ target: { value: text } })
+  }
+  /** Ohne Eingabefeld: Anfangsbuchstaben springen zum Eintrag wie in einer gewöhnlichen Auswahl. */
+  const springe = (zeichen: string, zeit: number) => {
+    const text = (zeit - tippen.current.zeit < TIPPPAUSE_MS ? tippen.current.text : '') + zeichen
+    tippen.current = { text, zeit }
+    const treffer = alle.findIndex((e) => !e.gesperrt && normalisiere(e.text).startsWith(normalisiere(text)))
+    if (!offen) oeffne()
+    if (treffer >= 0) setAktiv(treffer)
+  }
+  const bewege = (ziel: number, schritt: 1 | -1) => {
+    const grenze = Math.max(0, Math.min(sichtbar.length - 1, ziel))
+    const i = naechsterEintrag(sichtbar, grenze, schritt)
+    setAktiv(i >= 0 ? i : naechsterEintrag(sichtbar, grenze, schritt === 1 ? -1 : 1))
+  }
+
+  const onTaste = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey) return
+    if (e.altKey && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    const halt = () => { e.preventDefault(); e.stopPropagation() }
+    if (!offen) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'F4' || (!mitEingabe && (e.key === 'Enter' || e.key === ' '))) { halt(); oeffne() }
+      else if (!mitEingabe && e.key.length === 1) { halt(); springe(e.key, e.timeStamp) }
+      return
+    }
+    switch (e.key) {
+      case 'ArrowDown': halt(); bewege(aktiv + 1, 1); break
+      case 'ArrowUp': halt(); if (e.altKey) schliesse(); else bewege(aktiv - 1, -1); break
+      case 'Home': halt(); bewege(0, 1); break
+      case 'End': halt(); bewege(sichtbar.length - 1, -1); break
+      case 'PageDown': halt(); bewege(aktiv + 8, 1); break
+      case 'PageUp': halt(); bewege(aktiv - 8, -1); break
+      case 'F4': halt(); schliesse(); break
+      case 'Escape': halt(); schliesse(); break
+      case 'Enter': halt(); if (sichtbar[aktiv]) uebernimm(sichtbar[aktiv]); else schliesse(); break
+      case 'Tab': if (sichtbar[aktiv]) uebernimm(sichtbar[aktiv]); else schliesse(); break
+      case ' ': if (!mitEingabe) { halt(); uebernimm(sichtbar[aktiv]) } break
+      default: if (!mitEingabe && e.key.length === 1) { halt(); springe(e.key, e.timeStamp) }
+    }
+  }
+  /** Feld verlassen ohne Übernahme: vollständig getippter Wert oder Text gilt, sonst bleibt die bisherige Auswahl. */
+  const onBlur = () => {
+    if (!offen) return
+    const text = eingabe
+    const genau = !freitext && text !== null ? alle.find((e) => !e.gesperrt && (gleich(e.wert, text) || gleich(e.text, text))) : undefined
+    if (genau) uebernimm(genau)
+    else schliesse()
+  }
+
+  const aktiveId = offen && sichtbar[aktiv] ? `${listenId}-${aktiv}` : undefined
+  useLayoutEffect(() => {
+    if (aktiveId) zeigeZeile(liste.current, document.getElementById(aktiveId))
+  }, [aktiveId])
+
+  const aufgeklappt = offen && sichtbar.length > 0
+  const combobox = {
+    id,
+    role: 'combobox',
+    'aria-haspopup': 'listbox',
+    'aria-expanded': aufgeklappt,
+    'aria-controls': aufgeklappt ? listenId : undefined,
+    'aria-activedescendant': aktiveId,
+    disabled,
+    onKeyDown: onTaste,
+    onBlur,
+    ...aria,
+  } as const
+
+  const zeile = (e: Auswahleintrag, i: number) => (
+    <div key={`${e.wert}-${i}`} id={`${listenId}-${i}`} role="option" className="tw-klappe-zeile" data-wert={e.wert}
+      aria-selected={e.wert === value} aria-disabled={e.gesperrt || undefined} data-aktiv={i === aktiv || undefined}
+      onClick={() => uebernimm(e)}>
+      {spalten && e.zellen
+        ? spalten.map((s, j) => <span key={s.kopf} className={zellenklasse(s)}>{e.zellen?.[j] ?? ''}</span>)
+        : <span className="tw-klappe-voll">{e.text}</span>}
+    </div>
+  )
+
+  return (
+    <span ref={rahmen} className={['tw-auswahl', zelle ? 'tw-auswahl-zelle' : '', offen ? 'tw-auswahl-offen' : '', className ?? ''].filter(Boolean).join(' ')}>
+      {mitEingabe ? (
+        <input {...combobox} type="text" className="tw-auswahl-feld" aria-autocomplete="list" autoComplete="off" spellCheck={false} maxLength={maxLength}
+          placeholder={placeholder ?? (freitext ? undefined : leer)} value={anzeige}
+          onFocus={(e) => { if (!freitext) e.target.select() }}
+          onClick={() => { if (!offen) oeffne() }}
+          onChange={(e) => tippe(e.target.value)} />
+      ) : (
+        <button {...combobox} type="button" className="tw-auswahl-feld"
+          onClick={() => { if (offen) schliesse(); else oeffne() }}
+          // Firefox löst den Klick der Leertaste erst beim Loslassen aus.
+          onKeyUp={(e) => { if (e.key === ' ') e.preventDefault() }}>
+          {gewaehlt?.text ?? (value || (placeholder ?? ''))}
+        </button>
+      )}
+      <span className="tw-auswahl-pfeil" aria-hidden="true"
+        onMouseDown={(e) => {
+          // Der Pfeil gehört zum Feld: Fokus bleibt bzw. kommt dorthin.
+          e.preventDefault()
+          const feld = rahmen.current?.querySelector<HTMLElement>('.tw-auswahl-feld')
+          if (!feld || feld.matches(':disabled')) return
+          if (offen) schliesse()
+          else { feld.focus(); oeffne() }
+        }} />
+      {offen ? (
+        <Klappe anker={rahmen} onSchliessen={schliesse} className={`tw-klappe-sp${spalten?.length ?? 1}`}>
+          {spalten ? <div className="tw-klappe-kopf" aria-hidden="true">{spalten.map((s) => <span key={s.kopf} className={s.ende ? 'tw-end' : undefined}>{s.kopf}</span>)}</div> : null}
+          {sichtbar.length > 0 ? (
+            // mousedown nimmt dem Feld sonst den Fokus, und die Liste schlösse vor dem Klick.
+            <div ref={liste} id={listenId} role="listbox" className="tw-klappe-liste" aria-label={['Auswahl', aria['aria-label']].filter(Boolean).join(' ')} onMouseDown={(e) => e.preventDefault()}>
+              {gruppiere(sichtbar).map(({ gruppe, start, eintraege: teil }) => (gruppe === undefined
+                ? <Fragment key={`-${start}`}>{teil.map((e, j) => zeile(e, start + j))}</Fragment>
+                : (
+                  <div key={`${gruppe}-${start}`} role="group" aria-labelledby={`${listenId}-g${start}`} className="tw-klappe-gruppe">
+                    <div id={`${listenId}-g${start}`} role="presentation" className="tw-klappe-titel">{gruppe}</div>
+                    {teil.map((e, j) => zeile(e, start + j))}
+                  </div>
+                )))}
+            </div>
+          ) : <p className="tw-klappe-leer" role="status">{keineTreffer}</p>}
+          {spalten ? <Tastenhinweis>{mitEingabe ? 'tippen filtert' : null}</Tastenhinweis> : null}
+        </Klappe>
+      ) : null}
+    </span>
+  )
+}
+
+const zellenklasse = (s: Auswahlspalte) => [s.ende ? 'tw-end' : '', s.mono ? 'tw-mono' : '', s.gedaempft ? 'tw-muted' : ''].filter(Boolean).join(' ') || undefined
+
+/** Fußzeile der Klappe mit den Tasten; auf Touch ausgeblendet. */
+export function Tastenhinweis({ children }: { children?: ReactNode }) {
+  return (
+    <p className="tw-klappe-fuss" aria-hidden="true">
+      <kbd>↑</kbd> <kbd>↓</kbd> wählen · <kbd>Enter</kbd> übernehmen · <kbd>Esc</kbd> schließen{children ? <> · {children}</> : null}
+    </p>
+  )
+}
+
+/** Aufeinanderfolgende Einträge gleicher Gruppe zusammenfassen; `start` = Index des ersten in der ganzen Liste. */
+export function gruppiere<T extends { gruppe?: string }>(eintraege: readonly T[]): { gruppe: string | undefined; start: number; eintraege: T[] }[] {
+  const teile: { gruppe: string | undefined; start: number; eintraege: T[] }[] = []
+  eintraege.forEach((e, i) => {
+    const letzter = teile.at(-1)
+    if (letzter && letzter.gruppe === e.gruppe) letzter.eintraege.push(e)
+    else teile.push({ gruppe: e.gruppe, start: i, eintraege: [e] })
+  })
+  return teile
+}

@@ -23,7 +23,7 @@ export function KeineBerechtigungPage({ tcode, schluessel }: { tcode: string | n
             </p>
           </div>
           <p className="tw-card-note">
-            <a className="tw-btn" href={hrefFor({ page: 'launchpad' })}>Zum Launchpad</a>
+            <a className="tw-btn" href={hrefFor({ page: 'launchpad' })}>Zur Startseite</a>
           </p>
         </div>
       </div>

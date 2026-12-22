@@ -31,9 +31,11 @@ import {
 import { useDarf } from '../lib/berechtigungen'
 import { formatNumber, parseNumber } from '../lib/format'
 import { formularstand, useUngesichert } from '../lib/ungesichert'
+import { Auswahlliste } from './Auswahlliste'
 import { Elementskizze } from './Elementskizze'
 import { Field, fieldAria } from './Field'
 import { Figure } from './Figure'
+import { Menueknopf, type Menuesteuerung } from './Menueknopf'
 import { MessageStrip } from './MessageStrip'
 
 const DEBOUNCE_MS = 250
@@ -48,6 +50,7 @@ const KOPFVORGABEN = [
   { form: 'jeWerkzeug', feld: 'ruestzeitJeWerkzeugMin', id: 'dk-jw', label: 'Rüsten je Werkzeug', unit: 'min' },
   { form: 'jeSchnitt', feld: 'nebenzeitJeSchnittS', id: 'dk-js', label: 'Nebenzeit je Schnitt', unit: 's' },
 ] as const satisfies readonly { form: keyof DetailFormular['kopf']; feld: keyof Arbeitsplatzvorgaben & keyof Detailkopf; id: string; label: string; unit: string }[]
+const GRUPPENSPALTEN = [{ kopf: 'Gruppe', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Beispiele', gedaempft: true }]
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** Auswahl in der Liste: eine Aufspannung (Kopfzeile) oder ein Element darin. */
@@ -69,7 +72,7 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, nurLesen = false
   onAbbrechen: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const neuWahl = useRef<HTMLSelectElement>(null)
+  const neuWahl = useRef<Menuesteuerung>(null)
   const liste = useRef<HTMLOListElement>(null)
   const [form, setForm] = useState<DetailFormular>(() => detailFormularAus(detail, stamm.kopfvorgabe))
   const [geoeffnet] = useState(() => formularstand(form))
@@ -193,7 +196,7 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, nurLesen = false
     if (nurLesen) return
     const strg = e.ctrlKey || e.metaKey
     if (strg && e.key === 'Enter') { e.preventDefault(); uebernehmen(); return }
-    if (e.key === 'Insert') { e.preventDefault(); neuWahl.current?.focus(); return }
+    if (e.key === 'Insert') { e.preventDefault(); neuWahl.current?.oeffne(); return }
     if (strg && (e.key === 'd' || e.key === 'D')) { e.preventDefault(); kopiereAuswahl(); return }
     if (strg && e.key === 'ArrowUp') { e.preventDefault(); verschiebeAuswahl(-1); return }
     if (strg && e.key === 'ArrowDown') { e.preventDefault(); verschiebeAuswahl(1) }
@@ -239,6 +242,11 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, nurLesen = false
   const k = form.kopf
   const setzeKopf = (feld: keyof DetailFormular['kopf']) => (e: { target: { value: string } }) => setForm((x) => ({ ...x, kopf: { ...x.kopf, [feld]: e.target.value } }))
   const nummerAufspannung = aufspannung ? form.aufspannungen.indexOf(aufspannung) + 1 : 1
+  const werkstoffgruppen = [
+    // Alte Sammelgruppe (P, N) aus einer früheren Kalkulation: bleibt sichtbar, bis eine neue gewählt ist.
+    ...(stamm.werkstoffgruppen.some((g) => g.kennung === k.werkstoffgruppe) ? [] : [{ wert: k.werkstoffgruppe, text: `${k.werkstoffgruppe} – nicht mehr vorhanden`, zellen: [k.werkstoffgruppe, 'nicht mehr vorhanden', ''] }]),
+    ...stamm.werkstoffgruppen.map((g) => ({ wert: g.kennung, text: `${g.kennung} – ${g.bezeichnung}`, zellen: [g.kennung, g.bezeichnung, g.beispiele ?? ''] })),
+  ]
   const gruppen = [...new Set(typen.map((t) => t.technologie))]
 
   return (
@@ -263,17 +271,13 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, nurLesen = false
       </header>
 
       <div className="tw-detail-kopf">
-        <fieldset className="tw-fieldset-plain" disabled={nurLesen}>
+        <fieldset className={nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain'} disabled={nurLesen}>
         <Field id="dk-wg" label="Werkstoffgruppe" hint={stamm.werkstoffgruppen.find((g) => g.kennung === k.werkstoffgruppe)?.beispiele ?? 'Gruppe wählen (P und N sind aufgeteilt)'}>
-          <select id="dk-wg" className="tw-input" value={k.werkstoffgruppe} onChange={setzeKopf('werkstoffgruppe')} {...fieldAria('dk-wg', null, 'hint')}>
-            {stamm.werkstoffgruppen.some((g) => g.kennung === k.werkstoffgruppe) ? null : <option value={k.werkstoffgruppe}>{`${k.werkstoffgruppe} – nicht mehr vorhanden`}</option>}
-            {stamm.werkstoffgruppen.map((g) => <option key={g.kennung} value={g.kennung}>{`${g.kennung} – ${g.bezeichnung}`}</option>)}
-          </select>
+          <Auswahlliste id="dk-wg" className="tw-auswahl-l" filter keineTreffer="Keine Werkstoffgruppe gefunden." value={k.werkstoffgruppe} onChange={setzeKopf('werkstoffgruppe')}
+            spalten={GRUPPENSPALTEN} eintraege={werkstoffgruppen} {...fieldAria('dk-wg', null, 'hint')} />
         </Field>
         <Field id="dk-ss" label="Schneidstoff">
-          <select id="dk-ss" className="tw-input" value={k.schneidstoff} onChange={setzeKopf('schneidstoff')}>
-            {stamm.schneidstoffe.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
+          <Auswahlliste id="dk-ss" className="tw-auswahl-s" value={k.schneidstoff} onChange={setzeKopf('schneidstoff')} eintraege={stamm.schneidstoffe.map((s) => ({ wert: s, text: s }))} />
         </Field>
         <Zahlfeld id="dk-ad" label="Ausgangs-Ø" unit="mm" value={k.ausgangsdurchmesser} onChange={setzeKopf('ausgangsdurchmesser')} error={live.fehler['kopf-ausgangsdurchmesser']} />
         {KOPFVORGABEN.map((v) => {
@@ -320,15 +324,8 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, nurLesen = false
             ))}
           </ol>
           {nurLesen ? null : <><div className="tw-detail-actions">
-            <label className="tw-visually-hidden" htmlFor="dk-neu">Element hinzufügen</label>
-            <select id="dk-neu" ref={neuWahl} className="tw-input" value="" onChange={(e) => { if (e.target.value) fuegeElementeEin([neuesElement(e.target.value)]) }}>
-              <option value="">Element hinzufügen … (Einfg)</option>
-              {gruppen.map((g) => (
-                <optgroup key={g} label={g}>
-                  {typen.filter((t) => t.technologie === g).map((t) => <option key={t.typ} value={t.typ}>{`${t.kuerzel} ${t.bezeichnung}`}</option>)}
-                </optgroup>
-              ))}
-            </select>
+            <Menueknopf id="dk-neu" text="Element hinzufügen" taste="Einfg" steuerung={neuWahl} onWahl={(typ) => fuegeElementeEin([neuesElement(typ)])}
+              eintraege={gruppen.flatMap((g) => typen.filter((t) => t.technologie === g).map((t) => ({ wert: t.typ, text: t.bezeichnung, kuerzel: t.kuerzel, gruppe: g })))} />
             <div className="tw-detail-buttons">
               <button type="button" className="tw-btn" disabled={!element} onClick={kopiereAuswahl}>Kopieren <span className="tw-btn-key" aria-hidden="true">Strg+D</span></button>
               <button type="button" className="tw-btn" disabled={!element} aria-label="Element nach oben" onClick={() => verschiebeAuswahl(-1)}>↑</button>
@@ -343,14 +340,8 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, nurLesen = false
               <p className="tw-caption tw-muted">Bausteinbibliothek nur mit Datenbank.</p>
             ) : (
               <>
-                <label className="tw-visually-hidden" htmlFor="dk-baustein">Baustein einfügen</label>
-                <select id="dk-baustein" className="tw-input" value="" onChange={(e) => {
-                  const b = bausteine.find((x) => x.id === e.target.value)
-                  if (b) fuegeElementeEin(b.elemente.map(elementAusEingabe))
-                }}>
-                  <option value="">Baustein einfügen …</option>
-                  {bausteine.map((b) => <option key={b.id} value={b.id}>{`${b.name} (${b.elemente.length})`}</option>)}
-                </select>
+                <Menueknopf id="dk-baustein" text="Baustein einfügen" eintraege={bausteine.map((b) => ({ wert: b.id, text: b.name, zusatz: `${b.elemente.length} Elemente` }))}
+                  onWahl={(id) => fuegeElementeEin(bausteine.find((x) => x.id === id)?.elemente.map(elementAusEingabe) ?? [])} />
                 {darf('kalkulation.vorlagen.aendern') ? <div className="tw-detail-baustein-neu">
                   <label className="tw-visually-hidden" htmlFor="dk-bname">Name des neuen Bausteins</label>
                   <input id="dk-bname" className="tw-input" placeholder="Name für markierte Elemente" maxLength={100} value={bausteinName} onChange={(e) => setBausteinName(e.target.value)} />
@@ -364,7 +355,7 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, nurLesen = false
 
         {/* Nur lesen: keine Eingabe nimmt den Fokus, der Bereich muss trotzdem mit der Tastatur scrollen. */}
         <section className="tw-detail-mask" aria-labelledby="dk-maske" tabIndex={nurLesen ? 0 : undefined}>
-          <fieldset className="tw-fieldset-plain" disabled={nurLesen}>
+          <fieldset className={nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain'} disabled={nurLesen}>
           {element ? (
             <ElementMaske
               key={element.key}
@@ -395,7 +386,7 @@ export function DetailDialog({ ag, arbeitsplatz, detail, stamm, nurLesen = false
                   error={live.fehler[`a-${aufspannung.key}-ruest`]} onChange={(e) => aendereAufspannung(aufspannung.key, (a) => ({ ...a, ruest: e.target.value }))} />
               </div>
               <Meldungen liste={meldungenAufspannung(nummerAufspannung).filter((m) => m.schwere === 'Warnung')} />
-              <p className="tw-caption tw-muted">Element hinzufügen mit Einfg oder über die Auswahl links; ein Baustein fügt mehrere Elemente ein.</p>
+              <p className="tw-caption tw-muted">Element hinzufügen mit Einfg oder über den Knopf links; ein Baustein fügt mehrere Elemente ein.</p>
             </>
           ) : null}
           </fieldset>

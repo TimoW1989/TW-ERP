@@ -11,6 +11,10 @@ import {
 import { useDarf } from '../lib/berechtigungen'
 import { hrefFor, type Route } from '../lib/router'
 import { formularstand, useUngesichert } from '../lib/ungesichert'
+import { mitFehlerfokus } from '../lib/fokus'
+import { useObjektname } from '../lib/objektname'
+import { bestaetige } from '../lib/rueckfrage'
+import { meldeNachWechsel } from '../lib/seitenmeldung'
 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -31,7 +35,7 @@ export function RollenlistePage({ onOpen }: { onOpen: (r: Route) => void }) {
       <header className="tw-objhead">
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Rollen</h1>
-          <p className="tw-objhead-sub"><span className="tw-mono">PFCG</span> · Berechtigungen bündeln und Benutzern je Mandant zuordnen</p>
+          <p className="tw-objhead-sub">Berechtigungen bündeln und Benutzern je Mandant zuordnen</p>
         </div>
         <div className="tw-objhead-actions">
           <a className="tw-btn" href={hrefFor({ page: 'benutzer' })}>Benutzer</a>
@@ -123,22 +127,24 @@ export function RollePage({ id, vorlage, onOpen }: { id: string; vorlage?: strin
       setMeldung({ ok: true, text: neu ? `Rolle ${r.name} angelegt.` : 'Gesichert. Die Änderung wirkt sofort für alle zugeordneten Benutzer.' })
       if (neu) onOpen({ page: 'rolle', id: r.id })
     } catch (err) {
-      setFelder(err instanceof ApiError ? err.fields : {})
+      mitFehlerfokus(() => setFelder(err instanceof ApiError ? err.fields : {}))
       setMeldung({ ok: false, text: text(err) })
     }
   }
 
   const loeschen = async () => {
-    if (!rolle || !window.confirm(`Rolle ${rolle.name} löschen?`)) return
+    if (!rolle || !(await bestaetige({ titel: `Rolle ${rolle.name} löschen?`, text: 'Das lässt sich nicht rückgängig machen.', aktion: 'Löschen' }))) return
     try {
       await deleteRolle(rolle.id, rolle.version)
       freigeben()
+      meldeNachWechsel(`Rolle ${rolle.name} gelöscht.`)
       onOpen({ page: 'rollen' })
     } catch (err) {
       setMeldung({ ok: false, text: text(err) })
     }
   }
 
+  useObjektname(neu ? null : rolle?.name)
   const fehlerName = felder.name || null
 
   return (

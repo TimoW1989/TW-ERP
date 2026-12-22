@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Auswahlliste } from '../components/Auswahlliste'
+import { Suchfeld, Trefferzahl } from '../components/Liste'
 import { Anmeldungen } from '../components/Anmeldungen'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
@@ -13,6 +15,10 @@ import { useDarf, useIch } from '../lib/berechtigungen'
 import { hrefFor, type Route } from '../lib/router'
 import { sucher } from '../lib/suche'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
+import { mitFehlerfokus } from '../lib/fokus'
+import { useObjektname } from '../lib/objektname'
+import { bestaetige } from '../lib/rueckfrage'
+import { meldeNachWechsel } from '../lib/seitenmeldung'
 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const zeit = (iso: string | null) => (iso ? new Date(iso).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–')
@@ -47,7 +53,7 @@ export function BenutzerlistePage({ onOpen }: { onOpen: (r: Route) => void }) {
       <header className="tw-objhead">
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Benutzer</h1>
-          <p className="tw-objhead-sub"><span className="tw-mono">SU01</span> · Anmeldung, Mandanten und Rollen</p>
+          <p className="tw-objhead-sub">Anmeldung, Mandanten und Rollen</p>
         </div>
         <div className="tw-objhead-actions">
           <a className="tw-btn" href={hrefFor({ page: 'rollen' })}>Rollen</a>
@@ -59,13 +65,8 @@ export function BenutzerlistePage({ onOpen }: { onOpen: (r: Route) => void }) {
       <div className="tw-listbody">
         {fehler ? <MessageStrip tone="negative">{fehler}</MessageStrip> : null}
         <div className="tw-filterbar" role="search">
-          <div className="tw-field">
-            <label htmlFor="su01-suche" className="tw-label">Suche</label>
-            <div className="tw-control tw-control-search">
-              <input id="su01-suche" className="tw-input" type="search" placeholder="Anmeldename oder Name" value={suche} autoComplete="off" onChange={(e) => setSuche(e.target.value)} />
-            </div>
-          </div>
-          <p className="tw-caption tw-filterbar-count" aria-live="polite">{liste ? `${sichtbar.length} von ${liste.length} Benutzern` : 'Benutzer werden geladen …'}</p>
+          <Suchfeld id="su01-suche" placeholder="Anmeldename oder Name" value={suche} onChange={setSuche} treffer={sichtbar} onOeffne={(b) => onOpen({ page: 'benutzer-detail', id: b.id })} />
+          <Trefferzahl sichtbar={sichtbar.length} gesamt={liste?.length ?? null} mehrzahl="Benutzern" einzahl="Benutzer" />
         </div>
         <section className="tw-card" aria-labelledby="su01-titel">
           <h2 id="su01-titel" className="tw-visually-hidden">Benutzerliste</h2>
@@ -170,7 +171,7 @@ export function BenutzerPage({ id, onOpen }: { id: string; onOpen: (r: Route) =>
   }
 
   const fehlerAnzeigen = (e: unknown) => {
-    setFelder(e instanceof ApiError ? e.fields : {})
+    mitFehlerfokus(() => setFelder(e instanceof ApiError ? e.fields : {}))
     setMeldung({ ok: false, text: text(e) })
   }
 
@@ -188,10 +189,11 @@ export function BenutzerPage({ id, onOpen }: { id: string; onOpen: (r: Route) =>
   }
 
   const loeschen = async () => {
-    if (!benutzer || !window.confirm(`Benutzer ${benutzer.anmeldename} löschen?`)) return
+    if (!benutzer || !(await bestaetige({ titel: `Benutzer ${benutzer.anmeldename} löschen?`, text: 'Das lässt sich nicht rückgängig machen.', aktion: 'Löschen' }))) return
     try {
       await deleteBenutzer(benutzer.id, benutzer.version)
       freigeben()
+      meldeNachWechsel(`Benutzer ${benutzer.anmeldename} gelöscht.`)
       onOpen({ page: 'benutzer' })
     } catch (e) {
       fehlerAnzeigen(e)
@@ -222,6 +224,7 @@ export function BenutzerPage({ id, onOpen }: { id: string; onOpen: (r: Route) =>
     }
   }
 
+  useObjektname(benutzer?.anmeldename)
   const st = benutzer ? benutzerStatus(benutzer) : null
   const feldFehler = (k: string) => felder[k] || null
 
@@ -264,12 +267,7 @@ export function BenutzerPage({ id, onOpen }: { id: string; onOpen: (r: Route) =>
               </Field>
             ) : null}
             <Field id="su01-standard" label="Standardmandant" error={feldFehler('standardMandant')}>
-              <div className="tw-control tw-control-select">
-                <select id="su01-standard" className="tw-input tw-select" value={form.standardMandant} disabled={!schreiben} onChange={(e) => setze('standardMandant', e.target.value)}>
-                  <option value="">(erster zugeordneter)</option>
-                  {Object.keys(form.rollen).sort().map((n) => <option key={n} value={n}>{n}</option>)}
-                </select>
-              </div>
+              <Auswahlliste id="su01-standard" value={form.standardMandant} disabled={!schreiben} onChange={(e) => setze('standardMandant', e.target.value)} leer="(erster zugeordneter)" eintraege={Object.keys(form.rollen).sort().map((n) => ({ wert: n, text: n }))} />
             </Field>
             <fieldset className="tw-fieldset">
               <legend className="tw-label">Status</legend>

@@ -15,6 +15,7 @@ import {
   test,
   testnummer,
   verkaufspreis,
+  bestaetige,
 } from './fixtures'
 
 // Gespeicherte Kalkulationen (KA01/KA02/KA03) mit Arbeitsplätzen aus dem Stamm, Demomandant 900.
@@ -67,7 +68,7 @@ test.describe('Kalkulationen', () => {
     await expect(page.getByRole('group', { name: 'Verkaufspreis je 100 Stk' })).toContainText('217,27 €')
     await expect(page.getByRole('group', { name: 'Positionswert' })).toContainText('1.086,35 €')
     await expect(page.getByRole('group', { name: 'Einmalkosten separat' })).toContainText('198,00 €')
-    await expect(page.getByRole('combobox', { name: 'Preiseinheit' })).toHaveValue('100')
+    await expect(page.getByRole('combobox', { name: 'Preiseinheit' })).toHaveText('100')
     await expect(agTabelle(page).getByText('Mindestpreis greift')).toBeVisible()
     await expect(page.getByRole('list', { name: 'Hinweise zur Rechnung' })).toContainText('Mindestpreis greift')
     const staffel = page.getByRole('table', { name: 'Staffelpreise' })
@@ -200,11 +201,11 @@ test.describe('Kalkulation: Konflikt und Löschen', () => {
       await expect(page.getByRole('textbox', { name: 'Losgröße' })).toHaveValue('300')
 
       await page.getByRole('button', { name: 'Löschen', exact: true }).click()
-      const frage = page.getByRole('status').filter({ hasText: `Kalkulation ${k.nummer} löschen?` })
+      const frage = page.getByRole('alertdialog', { name: `Kalkulation ${k.nummer} löschen?` })
       await frage.getByRole('button', { name: 'Abbrechen' }).click()
       await expect(frage).toHaveCount(0)
       await page.getByRole('button', { name: 'Löschen', exact: true }).click()
-      await page.getByRole('button', { name: 'Endgültig löschen' }).click()
+      await bestaetige(page, `Kalkulation ${k.nummer} löschen?`)
       await expect(page).toHaveURL(/#\/kalkulationen$/)
       expect((await (await request.get(`${KA}?nummer=${k.nummer}`)).json()) as unknown[]).toHaveLength(0)
     } finally {

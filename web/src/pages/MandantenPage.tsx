@@ -6,6 +6,7 @@ import { StatusBadge } from '../components/StatusBadge'
 import { ApiError, getIch, type Ich, type MandantInfo } from '../lib/api'
 import { getMandantenverwaltung, mandantAendern, mandantAnlegen } from '../lib/benutzer'
 import { useUngesichert } from '../lib/ungesichert'
+import { mitFehlerfokus } from '../lib/fokus'
 
 /**
  * Mandantenverwaltung (SCC4), nur für Systemverwalter: Mandanten anlegen, umbenennen, sperren.
@@ -32,7 +33,7 @@ export function MandantenPage({ ich, onGeaendert }: { ich: Ich; onGeaendert: (ic
   }, [laden])
 
   const fehler = (e: unknown) => {
-    setFelder(e instanceof ApiError ? e.fields : {})
+    mitFehlerfokus(() => setFelder(e instanceof ApiError ? e.fields : {}))
     setMeldung({ ok: false, text: e instanceof Error ? e.message : String(e) })
   }
   // Benutzermenü (Mandant wechseln) und Liste auf den neuen Stand bringen.

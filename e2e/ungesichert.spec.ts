@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { demoKalkulation, expect, KA, kalkulationLoeschen, mitDatenbank, OHNE_DB, tcodeFeld, test } from './fixtures'
+import { demoKalkulation, expect, KA, kalkulationLoeschen, mitDatenbank, OHNE_DB, tcodeFeld, test, bestaetige } from './fixtures'
 
 // Rückfrage bei ungesicherten Änderungen (lib/ungesichert, lib/useRoute) auf den Pflegeseiten: Transaktionscode, F3,
 // „Zur Liste“, Zurück im Browser, Schließen des Tabs, Abmelden. Ohne Änderung keine Rückfrage. Nichts wird gesichert.
@@ -48,7 +48,7 @@ for (const s of SEITEN) {
     if (s.geladen) await expect(feld).toHaveValue(s.geladen)
     // Unverändert: der Transaktionscode wechselt sofort.
     await transaktion(page, '/n')
-    await expect(page.getByRole('heading', { name: 'Installierte Module' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Startseite' })).toBeVisible()
     await expect(frage(page)).toHaveCount(0)
 
     await page.goto(s.hash)
@@ -65,7 +65,7 @@ for (const s of SEITEN) {
     await expect(feld).toHaveValue('77')
     await transaktion(page, '/n')
     await verlassen(page).click()
-    await expect(page.getByRole('heading', { name: 'Installierte Module' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Startseite' })).toBeVisible()
     await expect(page).toHaveURL(/#\/$/)
   })
 }
@@ -143,7 +143,7 @@ test('Kalkulation: Sichern, Anlegen und Löschen fragen nicht; Abmelden mit Änd
 
     // Löschen trotz ungesicherter Zeile: nichts mehr zu sichern, keine Rückfrage.
     await page.getByRole('button', { name: 'Löschen' }).click()
-    await page.getByRole('button', { name: 'Endgültig löschen' }).click()
+    await bestaetige(page, `Kalkulation ${nummer} löschen?`)
     await expect(page).toHaveURL(/#\/kalkulationen$/)
     await expect(frage(page)).toHaveCount(0)
     nummer = 0
@@ -163,5 +163,5 @@ test('Detaildialog: Zurück im Browser fragt, wenn das Detail geändert ist', as
   await expect(detail.getByRole('textbox', { name: 'Ausgangs-Ø' })).toHaveValue('40')
   await page.evaluate(() => window.history.back())
   await verlassen(page).click()
-  await expect(page.getByRole('heading', { name: 'Installierte Module' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Startseite' })).toBeVisible()
 })

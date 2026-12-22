@@ -31,6 +31,9 @@ public sealed record MandantInfo(string Nummer, string Name, bool IstDemo, bool 
 
 public sealed record ModulInfo(string Id, string Name, string Version, IReadOnlyList<string> DependsOn);
 
+/// <summary>Transaktionscode aus dem Manifest mit Bereich (Modulname, Kern: „System“), für die Pfadanzeige der Oberfläche.</summary>
+public sealed record TransaktionInfo(string Code, string Bezeichnung, string Bereich);
+
 /// <summary>Antwort von <c>GET /api/system/ich</c>: wer, wo, was darf er.</summary>
 public sealed record IchAntwort(
     IchBenutzer Benutzer,
@@ -39,6 +42,7 @@ public sealed record IchAntwort(
     string Art,
     IReadOnlyList<string> Berechtigungen,
     IReadOnlyList<ModulInfo> Module,
+    IReadOnlyList<TransaktionInfo> Transaktionen,
     DateTimeOffset? SitzungEndet);
 
 /// <summary>Anmeldung, Abmeldung, eigene Sitzung und Ersteinrichtung unter <c>/api/system</c>.</summary>
@@ -297,6 +301,8 @@ public sealed class Anmeldedienst(
         var nummer = p.FindFirst(TwClaims.Mandant)?.Value ?? "";
         var art = p.FindFirst(TwClaims.Art)?.Value ?? Sitzungsarten.Buero;
         var modulliste = module.Modules.Select(m => new ModulInfo(m.Manifest.Id, m.Manifest.Name, m.Manifest.Version, m.Manifest.DependsOn)).ToList();
+        var transaktionen = Kernberechtigungen.Transaktionscodes.Select(t => new TransaktionInfo(t.Code, t.Bezeichnung, "System"))
+            .Concat(module.Modules.SelectMany(m => m.Manifest.Transaktionscodes.Select(t => new TransaktionInfo(t.Code, t.Bezeichnung, m.Manifest.Name)))).ToList();
         var rechte = (await berechtigungen.SchluesselAsync(ct)).Order(StringComparer.Ordinal).ToList();
 
         var mandant = await MandantAsync(nummer, ct);
@@ -304,7 +310,7 @@ public sealed class Anmeldedienst(
         {
             var gast = new IchBenutzer(Guid.TryParse(p.FindFirst(TwClaims.Benutzer)?.Value, out var id) ? id : Guid.Empty,
                 p.FindFirst(TwClaims.Anmeldename)?.Value ?? "", p.FindFirst(TwClaims.Name)?.Value ?? "", true, false, false);
-            return new IchAntwort(gast, mandant, [mandant], art, rechte, modulliste, null);
+            return new IchAntwort(gast, mandant, [mandant], art, rechte, modulliste, transaktionen, null);
         }
 
         var zugeordnet = await OffeneMandantenAsync(eintrag.Id, ct);
@@ -315,7 +321,7 @@ public sealed class Anmeldedienst(
         }
         return new IchAntwort(
             new IchBenutzer(eintrag.Id, eintrag.UserName ?? "", eintrag.Name, eintrag.Demo, eintrag.Systemverwalter, eintrag.PasswortWechselNoetig),
-            mandant, liste, art, rechte, modulliste,
+            mandant, liste, art, rechte, modulliste, transaktionen,
             Sitzung.Beginn(p) is { } beginn ? beginn + AnmeldeOptionen.SitzungHoechstens : null);
     }
 
