@@ -30,7 +30,8 @@ genutzte Module, veröffentlichte und abonnierte Ereignisse, Vorgangstypen, Numm
 | Vertrag Ressourcen | `src/Modules/Ressourcen/TwErp.Ressourcen.Contracts` | – | `IArbeitsplatzAuskunft`, `ArbeitsplatzInfo` (`StundensatzEuro`, `MaschinenstundensatzEuro`, `LohnstundensatzEuro` mit `[Feldrecht]`, `EnergieGetrennt`, `Technologien`), `Technologie` (fester Katalog), `Zeitvorgaben`, Erweiterungspunkt `IArbeitsplatzverwendung`, `IBetriebsmittelAuskunft` (`BetriebsmittelInfo` mit Eigentum, Frist, Einsetzbarkeit), `IEnergieAuskunft` (`EnergiepreisInfo`, `EnergieInfo` mit Energiekosten je Stunde unter `[Feldrecht]`), `RessourcenFeldrechte` | `TwErp.Kernel` |
 | Modul Partner | `src/Modules/Partner/TwErp.Partner` | `partner`: `partner`, `rolle`, `adresse`, `ansprechpartner`, `sperre`, `vorgabe`, `bedingung`, `aenderung`, `ausgang`, `eingang` | Schicht Stammdaten; API `/api/partner`; ein Satz je Firma mit Rollen, Nummernkreis `partner.stamm` (`{N:6}`, 100000–999999); Feldrechte `partner.ansprechpartner.sehen`, `partner.konditionen.sehen`; Automatiken Vorbelegen, Dublettenhinweis, Vorschlag Chargenpflicht; Dokumente am Partner (`IDokumentobjekt`), `IObjektbezugAufloeser` | Verträge Material (`IRezyklatPruefung`, `IChargenAuskunft`, `IArtikelAuskunft`) und Dokumente, beide optional |
 | Vertrag Partner | `src/Modules/Partner/TwErp.Partner.Contracts` | – | `IKundenAuskunft` (Kunde, Suche, Wirkung der Sperren, wirksame Vorgaben), `ILieferantenAuskunft`, `IKundenRezyklatpruefung`; Ereignisse `KundeGesperrt`, `KundeEntsperrt`, `VorgabeGeaendert`; `PartnerFeldrechte` | `TwErp.Kernel` |
-| Modul Kalkulation | `src/Modules/Kalkulation/TwErp.Kalkulation` | `kalkulation`: `kalkulation` (eine Zeile je Version), `arbeitsgang`, `materialposition`, `einmalkosten`, `materialrichtpreis`, `schema`, `schemazeile`, `schnittwert`, `richtwert`, `bausteinvorlage`, `aenderung`, `ausgang`, `eingang` | Schicht Vorgaben; API `/api/kalkulation` (Zuschlagskalkulation mit Schema als Daten je Mandant, gespeicherte Kalkulationen, Detailkalkulation, Schnittwerte); Nummernkreis `kalkulation.kalkulation`; Detailkalkulation mit einem Baustein je Technologie (Erweiterungspunkt `IDetailtechnologie`, vorerst im Modul; Drehen eingebaut) aus Kopffeldern, Elementen (`IBearbeitungselement`), Regeln und Richtwerttabellen; implementiert `INummernkreisBestand` (Kern) und `IArbeitsplatzverwendung` (Ressourcen); kein eigener Vertrag | Kern, `TwErp.Ressourcen.Contracts` (Manifest `Nutzt`, optional per `GetService`) |
+| Modul Kalkulation | `src/Modules/Kalkulation/TwErp.Kalkulation` | `kalkulation`: `kalkulation` (eine Zeile je Version), `arbeitsgang`, `materialposition`, `einmalkosten`, `materialrichtpreis`, `schema`, `schemazeile`, `schnittwert`, `richtwert`, `bausteinvorlage`, `aenderung`, `ausgang`, `eingang` | Schicht Vorgaben; API `/api/kalkulation` (Zuschlagskalkulation mit Schema als Daten je Mandant, gespeicherte Kalkulationen, Detailkalkulation, Schnittwerte); Nummernkreis `kalkulation.kalkulation`; Detailkalkulation mit einem Baustein je Technologie (Erweiterungspunkt `IDetailtechnologie`, vorerst im Modul; Drehen eingebaut) aus Kopffeldern, Elementen (`IBearbeitungselement`), Regeln und Richtwerttabellen; implementiert `INummernkreisBestand` (Kern) und `IArbeitsplatzverwendung` (Ressourcen); veröffentlicht `kalkulation.kalkulation.freigegeben`, implementiert `IKalkulationAuskunft`, `IArtikelverwendung`, `IIndexverwendung` (Material), `IAufgabenquelle`, `IDokumentobjekt` | Kern, eigener Vertrag, Verträge Ressourcen, Material, Vorgang und Dokumente (Manifest `Nutzt`, optional per `GetService`) |
+| Vertrag Kalkulation | `src/Modules/Kalkulation/TwErp.Kalkulation.Contracts` | – | `IKalkulationAuskunft` (`KalkulationInfo`, `KalkulierteStaffel`, `KalkulierteEinmalkosten`; nur freigegebene und abgelöste Versionen); Ereignis `KalkulationFreigegeben` | `TwErp.Kernel` |
 | Host | `src/Host/TwErp.Host` | – | Webhost: Pipeline (Weiterleitung, Fehler, statische Oberfläche, Rate-Limit, Anmeldung, CSRF, Autorisierung, Feldfilter), `/api/system`, `/health`, Demodaten zurücksetzen; Ereigniszusteller als Hintergrunddienst; Befehle `--version`, `migrieren [--marke-setzen] --konfig`; Windows-Dienst bzw. systemd | Kern, Kernpersistenz, alle Fachmodule |
 | Betriebswerkzeug | `src/Betrieb/TwErp.Betrieb` (`twerp-betrieb`) | – (eigener PostgreSQL-Cluster je Umgebung) | `einrichten`, `status`, `aktualisieren`, `zurueck`, `sichern` je `--umgebung prod\|dev`; Freigaberegel „erst Dev, dann Prod“; Release-Quelle GitHub oder Ordner; `dienst` = Betriebsdienst `TwErp-Betrieb` (SYSTEM, nur Windows): führt Update-Aufträge des Hosts aus, räumt unterbrochene Updates auf | `TwErp.Betrieb.Vertrag` (startet den Host als Prozess) |
 | Vertrag Betrieb | `src/Betrieb/TwErp.Betrieb.Vertrag` | – (Dateien unter `betrieb/`) | Auftrag des Hosts (`Updateauftrag`, `Auftragsformat`), Zustand des Betriebsdienstes (`Betriebszustand`), `Versionsnummer` | – (ohne Abhängigkeiten) |
@@ -59,7 +60,7 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 | Partner (Löschen) | `IPartnerbezug` (Erweiterungspunkt im Kern) | – (noch keine Implementierung; Überführung, Paket 3) | Partner in Belegen verwendet → 409; dort auch Freitexte zuordnen und zurücknehmen |
 | – (noch kein Nutzer; Kalkulation, Angebot, Auftrag, Versand, Einkauf) | `IKundenAuskunft`, `ILieferantenAuskunft`, `IKundenRezyklatpruefung` | Partner | Beleg vorbelegen, Sperren und Vorgaben beachten |
 | – (noch kein Nutzer; Anfragemappe A2) | `IAufgaben` | Vorgang | Aufgabe zu einem Objekt idempotent anlegen, erledigen, offene lesen |
-| – (noch kein Nutzer; Kalkulation Paket 3, A5) | `IVorschlaege` | Kern | Vorschlag speichern, annehmen, ändern, ablehnen |
+| – (noch kein Nutzer; A5) | `IVorschlaege` | Kern | Vorschlag speichern, annehmen, ändern, ablehnen |
 | – (noch kein Nutzer; später Kalkulation, Plantafel, Instandhaltung) | `IBetriebsmittelAuskunft` | Ressourcen | Betriebsmittel je Nummer, Art oder Arbeitsplatz mit Eigentum, Frist und Einsetzbarkeit |
 | – (noch kein Nutzer; später Kalkulation) | `IEnergieAuskunft` | Ressourcen | Energiepreis je Energieart am Stichtag, Energiekosten je Stunde in Betrieb und Bereitschaft je Arbeitsplatz |
 | – (noch kein Abonnent) | Ereignis `material.artikelindex.freigegeben` | Material | Änderungsdienst: offene Vorgänge mit älterem Index prüfen |
@@ -83,6 +84,7 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 | Kern / System | `SU01` Benutzer, `SU3` eigenes Passwort, `PFCG` Rollen, `SCC4` Mandanten, `CUNI` Mengeneinheiten, `SNRO` Nummernkreise, `SM36` Automatiken, `SPAM` Update |
 | Vorgang | `SBWP` Meine Aufgaben |
 | Material | `MW01`/`MW02` Werkstoff, `MM01`/`MM02`/`MM03` Artikel, `MM05` Vorartikel, `MSC1`/`MSC2`/`MSC3` Charge, `MB56` Verwendungsnachweis |
+| Partner | `BP01` anlegen, `BP02` ändern, `BP03` anzeigen, `OBB8` Zahlungs- und Lieferbedingungen |
 | Ressourcen | `CR01`/`CR02` Arbeitsplätze, `OP4A` Gruppen und Schichtmodelle, `SCAL` Betriebskalender, `CM01` Kapazitätsübersicht, `CF01`/`CF02`/`CF03` Betriebsmittel anlegen/ändern/anzeigen, `OP4E` Energiepreise |
 | Kalkulation | `KA01` anlegen, `KA02` ändern, `KA03` anzeigen (beide über die Kalkulationsliste), `KA11` Schnittwerte, `KA13` Richtpreise Material |
 
@@ -124,6 +126,11 @@ flowchart LR
     RES["Ressourcen"]
     RESC(["Ressourcen.Contracts"])
     KAL["Kalkulation"]
+    KALC(["Kalkulation.Contracts"])
+    PAR["Partner"]
+    PARC(["Partner.Contracts"])
+    DMS["Dokumente"]
+    DMSC(["Dms.Contracts"])
   end
   subgraph DB["PostgreSQL (je Umgebung)"]
     S1[("kern")]
@@ -132,10 +139,12 @@ flowchart LR
     S3[("material")]
     S4[("ressourcen")]
     S5[("kalkulation")]
+    S7[("partner")]
+    S8[("dms")]
   end
 
   BT -. startet / migriert .-> Host
-  Host --> K & KD & VOR & MAT & RES & KAL
+  Host --> K & KD & VOR & DMS & MAT & RES & PAR & KAL
   VOR --> K & KD & VORC
   MAT --> VORC
   RES --> VORC
@@ -145,12 +154,18 @@ flowchart LR
   RES --> K & KD & RESC
   KAL --> K & KD
   KAL -- IArbeitsplatzAuskunft --> RESC
+  KAL --> KALC & MATC & VORC & DMSC
+  PAR --> K & KD & PARC & MATC & DMSC
+  DMS --> K & KD & DMSC
+  MAT --> DMSC
   MAT -. implementiert IEinheitenverwendung .-> K
   KD --- S1 & S2
   VOR --- S6
   MAT --- S3
   RES --- S4
   KAL --- S5
+  PAR --- S7
+  DMS --- S8
 ```
 
 ## Geplant
@@ -159,7 +174,8 @@ Nur Namen, Einzelheiten in den Konzepten und im Backlog; Schema und Vertrag erst
 
 - **dms** (Minimum gebaut) – Ausbau: Dokumente am Vorgang, Auslesen, Volltextsuche.
 - **vorgang (Ausbau)** – Rückfragen und Entscheidungen zwischen Abteilungen, Antwort an den Absender, Abschnitt „Vorgänge“ am Objekt ([Konzept](konzepte/vorgangskommunikation.md)).
-- **kunden / angebot** – Kunden, Ansprechpartner, Nachfassen und Angebote inklusive Zuschnittpositionen und Preisblättern.
+- **partner** (Pakete 1 und 2 gebaut) – Zuordnung der Freitexte, Kundenblatt, Lieferantenbewertung ([Konzept](konzepte/partner.md)).
+- **angebot** – Nachfassen und Angebote inklusive Zuschnittpositionen und Preisblättern.
 - **auftrag** – Kundenauftrag bis Lieferschein, speichert Artikel + Index.
 - **fertigung** – Fertigungsaufträge und Rückmeldung (eigenes Modul, Zielmodell).
 - **plantafel** – Belegung der Arbeitsplätze nach Bereichen; übernimmt dann den Kapazitätsabgleich `CM01` aus `ressourcen`.

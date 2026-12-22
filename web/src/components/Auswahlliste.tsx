@@ -42,6 +42,8 @@ interface Eigenschaften {
   filter?: boolean
   /** Wie filter, das Getippte ist aber selbst der Wert (Nummernfeld mit Vorschlägen, z. B. Arbeitsplatz). */
   freitext?: boolean
+  /** Mit freitext: Teiltreffer sind nur Vorschläge, Enter und Tab lassen den getippten Text stehen (↓ wählt). Für Namen, die auch neu sein dürfen. */
+  nurVorschlag?: boolean
   placeholder?: string
   /** Text ohne Treffer, z. B. „Kein Arbeitsplatz gefunden.“ */
   keineTreffer?: string
@@ -81,7 +83,7 @@ export const TIPPPAUSE_MS = 700
  * mit Gruppen und Filter. Tasten: ↓ ↑ Pos1 Ende Bild↑ Bild↓ wählen, Enter übernimmt, Tab übernimmt und geht weiter, Esc
  * schließt nur die Liste (nicht den Dialog dahinter). Ein gesperrtes fieldset sperrt sie wie jedes andere Feld.
  */
-export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onUebernommen, spalten, leer, filter = false, freitext = false, placeholder, keineTreffer = 'Kein Treffer.', disabled, maxLength, zelle, className, ...aria }: Eigenschaften) {
+export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onUebernommen, spalten, leer, filter = false, freitext = false, nurVorschlag = false, placeholder, keineTreffer = 'Kein Treffer.', disabled, maxLength, zelle, className, ...aria }: Eigenschaften) {
   const listenId = useId()
   const rahmen = useRef<HTMLSpanElement>(null)
   const liste = useRef<HTMLDivElement>(null)
@@ -123,7 +125,7 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
   const angekommen = useEffectEvent((text: string, r: Auswahltreffer) => {
     setGeladen({ ...r, eingabe: text })
     const genau = r.eintraege.findIndex((e) => !e.gesperrt && gleich(e.wert, text || value))
-    const wahl = genau >= 0 ? genau : text ? naechsterEintrag(r.eintraege, 0, 1) : -1
+    const wahl = genau >= 0 ? genau : text && !nurVorschlag ? naechsterEintrag(r.eintraege, 0, 1) : -1
     setAktiv(wahl)
     if (!enter.current) return
     if (r.eintraege[wahl]) uebernimm(r.eintraege[wahl])
@@ -149,7 +151,7 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
     }
     const treffer = filtereEintraege(alle, text)
     const genau = treffer.findIndex((e) => !e.gesperrt && gleich(e.wert, text))
-    setAktiv(!text.trim() && freitext ? -1 : genau >= 0 ? genau : naechsterEintrag(treffer, 0, 1))
+    setAktiv(!text.trim() && freitext ? -1 : genau >= 0 ? genau : nurVorschlag ? -1 : naechsterEintrag(treffer, 0, 1))
     setOffen(true)
     if (freitext) onChange({ target: { value: text } })
   }

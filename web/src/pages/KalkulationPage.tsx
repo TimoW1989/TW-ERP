@@ -382,6 +382,8 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, onOpen }: {
       const neu = gespeichert ? await updateKalkulation(gespeichert.id, gespeichert.version, auftrag) : await createKalkulation(auftrag)
       setGespeichert(neu)
       setGeladen(`${neu.nummer}/`)
+      // Das Teil ist gesichert, keine neue Eingabe mehr: Sonst übernähme der Adresswechsel den Stamm ein zweites Mal („nicht gesichert“).
+      eingegeben.current = null
       laden(behalteSchluessel(formularAusAuftrag(neu.auftrag), form))
       setFeldfehler({})
       setMeldung({ tone: 'positive', title: `Kalkulation ${neu.nummer} ${gespeichert ? 'gesichert' : 'angelegt'}.`, text: `Verkaufspreis ${formatCurrency(neu.ergebnis.preisJePreiseinheit)} je ${peText(neu.ergebnis.preiseinheit)} bei ${formatNumber(neu.auftrag.losgroesse, 0)} Stk, Positionswert ${formatCurrency(neu.ergebnis.positionswert)}.` })

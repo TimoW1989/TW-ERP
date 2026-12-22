@@ -26,6 +26,8 @@ export const webServer = {
     DOTNET_CLI_TELEMETRY_OPTOUT: '1',
     // Viele Anmeldungen je Lauf (global-setup, anmeldung.spec): Ratenbegrenzung aus.
     Anmeldung__AnmeldungenJeMinute: '0',
+    // Mehrere Arbeitskopien teilen sich einen Datenbankserver mit 100 Verbindungen.
+    Datenbank__Poolgrenze: '25',
     ...(schema ? { Datenbank__SchemaPraefix: schema } : {}),
   },
 }

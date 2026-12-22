@@ -64,6 +64,35 @@ describe('API-Client', () => {
     expect(err.status).toBe(0)
     expect(err.message).toBe('Server nicht erreichbar. Verbindung prüfen.')
   })
+  it('ausgelasteter Server: lesende Anfragen wiederholen sich zweimal, schreibende melden sofort', async () => {
+    vi.useFakeTimers()
+    try {
+      const voll = () => new Response(JSON.stringify({ title: 'Server ausgelastet', detail: 'Der Server ist gerade ausgelastet.' }), { status: 503, headers: { 'Retry-After': '1' } })
+      let frei = 2
+      const f = mockFetch(async () => (frei-- > 0 ? voll() : json({ losgroesse: 5 })))
+      const ergebnis = getKalkulation(5)
+      await vi.advanceTimersByTimeAsync(2000)
+      await expect(ergebnis).resolves.toEqual({ losgroesse: 5 })
+      expect(f).toHaveBeenCalledTimes(3)
+
+      const immer = mockFetch(async () => voll())
+      const lesen = getKalkulation(5).catch((e: unknown) => e)
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(((await lesen) as ApiError).message).toBe('Der Server ist gerade ausgelastet.')
+      expect(immer).toHaveBeenCalledTimes(3)
+
+      const schreiben = mockFetch(async () => voll())
+      await expect(deleteArbeitsplatz('a', 1)).rejects.toMatchObject({ status: 503 })
+      expect(schreiben).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('ohne Retry-After (keine Datenbank eingerichtet) wird nicht wiederholt', async () => {
+    const f = mockFetch(async () => json({ detail: 'Keine Datenbank.' }, 503))
+    await expect(getKalkulation(5)).rejects.toMatchObject({ status: 503 })
+    expect(f).toHaveBeenCalledTimes(1)
+  })
   it('Abbruch wird nicht in eine Meldung verwandelt', async () => {
     mockFetch(async () => { throw new DOMException('abgebrochen', 'AbortError') })
     const err = await getSystem().catch((e: unknown) => e)

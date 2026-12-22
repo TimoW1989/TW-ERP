@@ -1,7 +1,8 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { APIRequestContext, Page } from '@playwright/test'
-import { artikelLoeschen, expect, listenzeilen, mitDatenbank, OHNE_DB, test, testnummer, weiter } from './fixtures'
+import { authDatei } from './anmeldung-zustand'
+import { artikelLoeschen, expect, kalkulationLoeschen, listenzeilen, mitDatenbank, OHNE_DB, test, testnummer, waehle, weiter } from './fixtures'
 
 // Zusammenspiel der Module über den Artikel, Demomandant 900: Aufgabe (vorgang) → Artikel (material) → Zeichnung (dms) und zurück.
 const PLATTE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'dateien', '03-halteplatte.pdf')
@@ -81,4 +82,52 @@ test('Vorartikel löschen nimmt Aufgabe und Dokumente mit', async ({ page, reque
   } finally {
     await artikelLoeschen(request, nummer)
   }
+})
+
+test.describe('als Vertrieb', () => {
+  test.use({ rolle: 'vertrieb' })
+  test('Kundenname aus dem Partnerstamm: gewählt mit ↓, sonst bleibt der getippte Text; er kommt in der Kalkulation an', async ({ page, request, playwright, baseURL }, info) => {
+    const kennung = testnummer(info)
+    const kurz = `Zusammenspiel ${kennung}`
+    const partner = (await (await request.post('/api/partner', { data: { name: `${kurz} GmbH`, rollen: ['Kunde'] } })).json()) as { id: string; nummer: string }
+    const nummern: string[] = []
+    // Kalkulieren darf der Vertrieb nicht.
+    const kalkulator = await playwright.request.newContext({ baseURL, storageState: authDatei('kalkulator'), extraHTTPHeaders: { 'X-TW-Anfrage': '1' } })
+    let kalkulation = 0
+    try {
+      await page.goto('/#/vorartikel')
+      const kunde = page.getByRole('combobox', { name: 'Kunde' })
+      for (const [zeichnung, waehlen] of [['A', true], ['B', false]] as const) {
+        await page.getByRole('button', { name: /^Vorartikel erfassen/ }).click()
+        await kunde.fill(kurz.slice(0, -1))
+        await expect(page.getByRole('option', { name: new RegExp(partner.nummer) })).toBeVisible()
+        if (waehlen) {
+          await page.keyboard.press('ArrowDown')
+          await page.keyboard.press('Enter')
+        } else await page.keyboard.press('Tab')
+        await expect(kunde).toHaveValue(waehlen ? kurz : kurz.slice(0, -1))
+        await page.locator('#ve-zeichnungsnummer').fill(`ZK-${kennung}-${zeichnung}`)
+        await page.locator('#ve-index').fill('A')
+        await waehle(page.locator('#ve-vorlage'), 'fraesteil')
+        await page.locator('#ve-bezeichnung').fill('E2E Kundenname')
+        await page.keyboard.press('Control+s')
+        const meldung = page.getByText(/^Vorartikel \d+ angelegt\./)
+        await expect(meldung).toBeVisible()
+        nummern.push(/\d+/.exec((await meldung.textContent()) ?? '')?.[0] ?? '')
+        await page.reload()
+      }
+      const k = await kalkulator.post('/api/kalkulation', { data: { bezeichnung: 'E2E Kundenname', losgroesse: 10, materialeinzelkostenJeStueck: 1, arbeitsgaenge: [], einmalkosten: [], saetze: [], teil: { artikel: nummern[0], index: 'A' } } })
+      expect(k.status(), await k.text()).toBe(201)
+      kalkulation = ((await k.json()) as { nummer: number }).nummer
+      await page.goto(`/#/kalkulationen/${kalkulation}`)
+      await expect(page.getByRole('combobox', { name: 'Kunde' })).toHaveValue(kurz)
+    } finally {
+      if (kalkulation) await kalkulationLoeschen(kalkulator, kalkulation)
+      for (const n of nummern) await artikelLoeschen(kalkulator, n)
+      await kalkulator.dispose()
+      const admin = await playwright.request.newContext({ baseURL, storageState: authDatei('admin'), extraHTTPHeaders: { 'X-TW-Anfrage': '1' } })
+      await admin.delete(`/api/partner/${partner.id}`)
+      await admin.dispose()
+    }
+  })
 })

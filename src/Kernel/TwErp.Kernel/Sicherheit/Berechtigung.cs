@@ -47,7 +47,7 @@ public static class Systemrollen
         Administrator => "Alle Berechtigungen im Mandanten, auch künftiger Module (ohne gezielt zu vergebende wie den Nummernimport)",
         Kalkulator => "Kalkulationen anlegen und ändern, Material und Einheiten pflegen, Vorartikel anlegen, Arbeitsplätze und Sätze lesen",
         Arbeitsvorbereitung => "Arbeitsplätze, Schichtmodelle, Betriebskalender, Material und Einheiten pflegen, Vorartikel freigeben, Kalkulationen anlegen und ändern ohne Zuschläge und Gewinn",
-        Vertrieb => "Kalkulationen lesen ohne Sätze, Zuschläge und Gewinn; Material lesen, Vorartikel aus Anfragen anlegen",
+        Vertrieb => "Kalkulationen lesen ohne Sätze, Zuschläge und Gewinn; Partner anlegen und pflegen; Material lesen, Vorartikel aus Anfragen anlegen",
         Werker => "Arbeitsplätze, Kalender und Material am Terminal sehen",
         NurLesen => "Alles lesen außer sensiblen Feldern und Systemverwaltung",
         _ => "",

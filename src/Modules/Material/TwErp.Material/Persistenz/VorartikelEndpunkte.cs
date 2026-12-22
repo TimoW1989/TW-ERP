@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data.Listen;
 using TwErp.Kernel.Listen;
 using TwErp.Kernel.Mengen;
+using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Kernel.Suche;
 using TwErp.Material.Contracts;
@@ -99,7 +100,7 @@ internal static class VorartikelEndpunkte
     public static void MapVorartikel(this RouteGroupBuilder api)
     {
         api.MapGet("/vorartikel", Liste).Seitenweise<Vorartikelzeile>(Sortierung).Berechtigung(MaterialBerechtigungen.VorartikelAnlegen);
-        api.MapPost("/vorartikel", Anlegen).Berechtigung(MaterialBerechtigungen.VorartikelAnlegen);
+        api.MapPost("/vorartikel", Anlegen).Berechtigung(MaterialBerechtigungen.VorartikelAnlegen).ZweiVerbindungen();
         api.MapPut("/vorartikel/{id:guid}", Berichtigen).Berechtigung(MaterialBerechtigungen.VorartikelAnlegen).PrueftSelbst(MaterialBerechtigungen.ArtikelAendern);
         api.MapPost("/vorartikel/archivieren", Archivieren).Berechtigung(MaterialBerechtigungen.ArtikelArchivieren);
         api.MapPut("/vorartikel/einstellung", Einstellung).Berechtigung(MaterialBerechtigungen.ArtikelArchivieren);

@@ -4,6 +4,7 @@ import { Aenderungen } from '../components/Aenderungen'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { Figure } from '../components/Figure'
+import { Kundenname } from '../components/partner/Kundenname'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { ApiError, getArbeitsplaetze, type Arbeitsplatz, fehlertext } from '../lib/api'
@@ -269,8 +270,8 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
                   </Field>
                   {kunde ? (
                     <>
-                      <Field {...f('kunde')} label="Kunde" required hint="Kundennummer oder Name; die Kundenstammdaten folgen mit dem Modul Partner">
-                        <input id="cf-kunde" className="tw-input" value={form.kunde} maxLength={80} autoComplete="off" aria-required="true" onChange={setze('kunde')} {...fieldAria('cf-kunde', feldfehler.kunde, 'hint')} />
+                      <Field {...f('kunde')} label="Kunde" required hint="Name, vorgeschlagen aus dem Partnerstamm">
+                        <Kundenname id="cf-kunde" value={form.kunde} maxLength={80} aria-required="true" onChange={setze('kunde')} {...fieldAria('cf-kunde', feldfehler.kunde, 'hint')} />
                       </Field>
                       <Field {...f('kundenkennzeichnung')} label="Kennzeichnung des Kunden" hint="Nummer des Kunden, z. B. auf dem Typschild">
                         <input id="cf-kundenkennzeichnung" className="tw-input tw-mono" value={form.kundenkennzeichnung} maxLength={40} autoComplete="off" onChange={setze('kundenkennzeichnung')} {...fieldAria('cf-kundenkennzeichnung', feldfehler.kundenkennzeichnung, 'hint')} />

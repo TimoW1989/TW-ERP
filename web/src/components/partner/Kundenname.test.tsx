@@ -1,0 +1,78 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useState } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mitRechten } from '../../testdaten/ich'
+import { Kundenname } from './Kundenname'
+
+const partner = (nummer: string, kurzname: string) => ({ nummer, name: `${kurzname} GmbH`, kurzname, plz: '00001', ort: 'Musterstadt' })
+const BEKANNT = ['Demokunde 10001', 'Probe Altkunde']
+let antwortet = true
+
+beforeEach(() => {
+  antwortet = true
+  HTMLElement.prototype.showPopover = () => undefined
+  HTMLElement.prototype.hidePopover = () => undefined
+  vi.stubGlobal('fetch', vi.fn((url: string) => {
+    if (!antwortet) return Promise.resolve(new Response('{}', { status: 500 }))
+    const suche = (new URL(url, 'http://x').searchParams.get('suche') ?? '').toLowerCase()
+    const zeilen = [partner('100001', 'Demokunde 10001'), partner('100002', 'Demokunde 10002')].filter((p) => p.name.toLowerCase().includes(suche))
+    return Promise.resolve(new Response(JSON.stringify({ zeilen, treffer: zeilen.length, gesamt: 2, seite: 1, groesse: 20 })))
+  }))
+})
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+function Beleg({ onWert, bekannt }: { onWert: (n: string) => void; bekannt?: readonly string[] }) {
+  const [wert, setWert] = useState('')
+  return <label>Kunde <Kundenname id="k" maxLength={80} value={wert} bekannt={bekannt} onChange={(e) => { setWert(e.target.value); onWert(e.target.value) }} /></label>
+}
+const zeige = (rechte: string[], bekannt?: readonly string[]) => {
+  const onWert = vi.fn()
+  render(mitRechten(rechte, <Beleg onWert={onWert} bekannt={bekannt} />))
+  return onWert
+}
+
+describe('Kundenname', () => {
+  it('schlägt Kurznamen vor; jeder Name steht einmal, auch wenn Stamm und Seite ihn kennen', async () => {
+    const onWert = zeige(['partner.stamm.sehen'], BEKANNT)
+    const feld = screen.getByRole<HTMLInputElement>('combobox')
+    fireEvent.click(feld)
+    fireEvent.click(await screen.findByRole('option', { name: /100002/, hidden: true }))
+    expect(onWert).toHaveBeenLastCalledWith('Demokunde 10002')
+    fireEvent.click(feld)
+    await screen.findByRole('option', { name: /Probe Altkunde/, hidden: true })
+    expect(screen.getAllByRole('option', { name: /^Demokunde 10001/, hidden: true })).toHaveLength(1)
+  })
+
+  it('ein Teiltreffer ersetzt den getippten Namen nicht, weder mit Tab noch mit Enter; ↓ wählt ihn', async () => {
+    const onWert = zeige(['partner.stamm.sehen'])
+    const feld = screen.getByRole<HTMLInputElement>('combobox')
+    for (const key of ['Tab', 'Enter']) {
+      fireEvent.change(feld, { target: { value: 'Demo' } })
+      await screen.findByRole('option', { name: /100001/, hidden: true })
+      fireEvent.keyDown(feld, { key })
+      expect(feld.value).toBe('Demo')
+      expect(screen.queryByRole('option', { hidden: true })).toBeNull()
+      fireEvent.change(feld, { target: { value: '' } })
+    }
+    fireEvent.change(feld, { target: { value: 'Demo' } })
+    await screen.findByRole('option', { name: /100001/, hidden: true })
+    fireEvent.keyDown(feld, { key: 'ArrowDown' })
+    fireEvent.keyDown(feld, { key: 'Enter' })
+    expect(onWert).toHaveBeenLastCalledWith('Demokunde 10001')
+  })
+
+  it('ohne Antwort des Stamms bleiben die Namen der Seite', async () => {
+    antwortet = false
+    zeige(['partner.stamm.sehen'], BEKANNT)
+    fireEvent.click(screen.getByRole('combobox'))
+    expect(await screen.findByRole('option', { name: /Probe Altkunde/, hidden: true })).toBeTruthy()
+  })
+
+  it('ohne Recht auf Partner ein gewöhnliches Feld, keine Anfrage', () => {
+    const onWert = zeige([])
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Neu' } })
+    expect(onWert).toHaveBeenLastCalledWith('Neu')
+    expect(fetch).not.toHaveBeenCalled()
+  })
+})

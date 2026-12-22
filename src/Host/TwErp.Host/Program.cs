@@ -70,7 +70,15 @@ var catalog = new ModuleCatalog([
 ]);
 
 builder.Services.AddSingleton(catalog);
-builder.Services.AddProblemDetails();
+// Unerwarteter Fehler: deutsche Meldung mit Kennung, unter der er im Protokoll steht; Einzelheiten nie in der Antwort.
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = c =>
+{
+    if (c.ProblemDetails.Status == StatusCodes.Status500InternalServerError)
+    {
+        c.ProblemDetails.Title = "Unerwarteter Fehler";
+        c.ProblemDetails.Detail = $"Der Server konnte die Anfrage nicht ausführen. Bitte noch einmal versuchen; bleibt es dabei, dem Systemverwalter diese Kennung nennen: {System.Diagnostics.Activity.Current?.TraceId.ToString() ?? c.HttpContext.TraceIdentifier}";
+    }
+});
 builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
@@ -179,7 +187,7 @@ endpunkte.MapPost("/api/system/demo/zuruecksetzen", async (MandantKontext mandan
             detail: $"Mandant {mandant.Nummer} ist kein Demomandant; nur Demomandanten lassen sich zurücksetzen.",
             statusCode: StatusCodes.Status403Forbidden),
         _ => Results.Problem(title: "Mandant unbekannt", detail: $"Mandant {mandant.Nummer} ist nicht angelegt.", statusCode: StatusCodes.Status404NotFound),
-    }).ErfordertDatenbankUndMandant().Berechtigung(Kernberechtigungen.DemoZuruecksetzen);
+    }).ErfordertDatenbankUndMandant().Berechtigung(Kernberechtigungen.DemoZuruecksetzen).ZweiVerbindungen();
 
 endpunkte.MapBenutzerverwaltung();
 endpunkte.MapUpdate();

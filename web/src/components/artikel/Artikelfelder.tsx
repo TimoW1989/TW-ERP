@@ -25,6 +25,7 @@ import {
 } from '../../lib/material'
 import { Auswahlliste } from '../Auswahlliste'
 import { Field, fieldAria } from '../Field'
+import { Kundenname } from '../partner/Kundenname'
 
 /** Alles, was ein Artikelfeld braucht; MM01 (geführt) und MM02 zeigen dieselben Felder. */
 export interface Feldkontext {
@@ -68,6 +69,8 @@ const istPflicht = (k: Feldkontext, feld: string) =>
 
 /** Gebinde und Metergewicht sind je ein Feld: die Meldung zur Umrechnungszeile („beide Mengen“) passt dort nicht. */
 const lesbar = (meldung: string | undefined, statt: string) => (meldung === UMRECHNUNG_UNLESBAR ? statt : meldung)
+
+const KUNDENHINWEIS = 'Je Kunde und Zeichnung gibt es einen Artikel'
 
 /** Ein Feld des Artikels; nichts, wenn es das Feld bei dieser Vorlage nicht gibt. */
 export function Artikelfeld({ name, k }: { name: Feldname; k: Feldkontext }) {
@@ -230,7 +233,11 @@ export function Artikelfeld({ name, k }: { name: Feldname; k: Feldkontext }) {
       })
     }
     case 'kunde':
-      return zeigt('kunde') ? eingabe('kunde', 'Kunde', { max: 80, hint: 'Je Kunde und Zeichnung gibt es einen Artikel' }) : null
+      return zeigt('kunde') ? (
+        <Field id="mm-kunde" label="Kunde" error={fehler.kunde} hint={KUNDENHINWEIS}>
+          <Kundenname id="mm-kunde" value={form.kunde} maxLength={80} onChange={aendert('kunde')} {...fieldAria('mm-kunde', fehler.kunde, KUNDENHINWEIS)} />
+        </Field>
+      ) : null
     case 'kundenSachnummer':
       return zeigt('kundenSachnummer') ? eingabe('kundenSachnummer', 'Kunden-Sachnummer', { mono: true, max: 40, hint: 'Nummer des Teils beim Kunden' }) : null
     case 'stueckgewichtKg':

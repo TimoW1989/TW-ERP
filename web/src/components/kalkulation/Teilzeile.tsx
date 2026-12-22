@@ -3,6 +3,7 @@ import type { KalkulationsFormular, TeilFormular } from '../../lib/kalkulationFo
 import { getTeile, type Teilauswahl } from '../../lib/kalkulationsteil'
 import { Auswahlliste, type Auswahltreffer } from '../Auswahlliste'
 import { Field, fieldAria } from '../Field'
+import { Kundenname } from '../partner/Kundenname'
 
 const INDEXSTATUS: Readonly<Record<string, string>> = { InArbeit: 'in Arbeit', Freigegeben: 'freigegeben', Gesperrt: 'gesperrt' }
 const SPALTEN = [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Zeichnung' }, { kopf: 'Kunde', gedaempft: true }, { kopf: 'Status', gedaempft: true }]
@@ -40,7 +41,7 @@ export function Teilzeile({ form, teil, fehler, nurLesen, onArtikel, onTeil }: {
             eintraege={[...(unbekannt ? [{ wert: t.index, text: t.index }] : []), ...(teil?.indizes ?? []).map((i) => ({ wert: i.index, text: i.status === 'Gesperrt' ? `${i.index} (gesperrt)` : i.index, gesperrt: i.status === 'Gesperrt' && i.index !== t.index }))]} {...fieldAria('ka-index', fehler.index)} />
         </Field>
         <Field id="ka-kunde" label="Kunde" error={fehler.kunde}>
-          <input id="ka-kunde" className="tw-input" autoComplete="off" maxLength={100} value={t.kunde} title={t.kunde || undefined} onChange={(e) => onTeil({ kunde: e.target.value })} {...fieldAria('ka-kunde', fehler.kunde)} />
+          <Kundenname id="ka-kunde" maxLength={100} value={t.kunde} title={t.kunde || undefined} onChange={(e) => onTeil({ kunde: e.target.value })} {...fieldAria('ka-kunde', fehler.kunde)} />
         </Field>
         <label className="tw-check tw-kopf-ohne">
           <input type="checkbox" checked={t.ohneArtikel} onChange={(e) => onTeil({ ohneArtikel: e.target.checked, ...(e.target.checked ? { artikel: '', index: '', zeichnungsnummer: '' } : {}) })} />

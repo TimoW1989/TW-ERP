@@ -480,3 +480,14 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Je Adressart eine Vorgabe, Teile gleichzeitig anlegen; Löschen nur ohne Verwendung; Mandanten getrennt; Dokumente nach Recht | `PartnerDatenbankTests` |
 | Partnerwahl: Wert ist die Nummer, Text allein keine Wahl, Schnellanlage und „Diesen nehmen“ | `Partnerwahl.test.tsx`, `e2e/partner.spec.ts` |
 | axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/partner.visual.ts` (Ansichten in `e2e/partner-ansichten.ts`) |
+| Kundenname als Text mit Vorschlägen aus dem Stamm (Artikel, Vorartikel, Kalkulation, Betriebsmittel); Teiltreffer ersetzen nie den getippten Namen; ohne Recht oder Antwort gewöhnliches Feld | `Kundenname.test.tsx`, `e2e/zusammenspiel.spec.ts` |
+
+## Datenbankverbindungen und unerwartete Fehler
+
+| Kriterium | Test |
+| --- | --- |
+| Keine Anfrage hält mehr als eine Verbindung, gekennzeichnete Endpunkte höchstens zwei | `Verbindungszaehler` in allen Datenbanktests |
+| 40 schreibende Anfragen mit je zwei Verbindungen und 40 lesende gleichzeitig, sechs Verbindungen im Pool: alle erfolgreich (ohne Begrenzung scheitern alle 80) | `VerbindungenDatenbankTests` „Vierzig_gleichzeitig…“ |
+| Keine Verbindung frei oder vom Server abgelehnt (`53300`, `57P03`): 503 in Klartext mit `Retry-After`, nichts gesichert; andere Datenbankfehler nicht | `VerbindungenDatenbankTests` |
+| Unerwarteter Fehler: deutsche Meldung mit Kennung, kein SQL, keine Klassennamen | `VerbindungenDatenbankTests` „Unerwarteter_Fehler…“ |
+| Oberfläche wiederholt lesende Anfragen bei Überlast zweimal, schreibende nie | `api.test.ts` |

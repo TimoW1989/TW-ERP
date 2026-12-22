@@ -279,6 +279,33 @@ test('Neuer Index: Hinweis in der Kalkulation und offene Vorgänge am Artikel', 
   }
 })
 
+test('„Kalkulieren“ am Artikel: nach dem Sichern gilt nichts mehr als ungesichert', async ({ page, request }, info) => {
+  const artikel = await vorartikelPerApi(request, testnummer(info), { kunde: 'Demokunde Sprung' })
+  let nummer = 0
+  try {
+    await page.goto(`/#/artikel/${artikel}`)
+    await page.getByRole('link', { name: 'Kalkulieren' }).or(page.getByRole('button', { name: 'Kalkulieren' })).click()
+    await expect(page).toHaveURL(new RegExp(`#/kalkulation/artikel/${artikel}$`))
+    await expect(page.getByRole('combobox', { name: 'Index', exact: true })).toHaveText('A')
+    await expect(page.getByRole('combobox', { name: 'Kunde', exact: true })).toHaveValue('Demokunde Sprung')
+    await page.getByRole('textbox', { name: 'Losgröße' }).fill('20')
+    await page.getByRole('combobox', { name: 'Arbeitsplatz 0010' }).fill('3301')
+    await page.keyboard.press('Tab')
+    await page.getByRole('textbox', { name: 'Stückzeit 0010' }).fill('2')
+    await page.keyboard.press('Control+s')
+    await expect(page.getByText(/^Kalkulation \d+ angelegt\.$/)).toBeVisible()
+    nummer = nummerAusUrl(page)
+    // Der Stamm wird nach dem Adresswechsel noch einmal gelesen; er darf das gesicherte Formular nicht mehr anfassen.
+    await page.waitForResponse((r) => r.url().includes(artikel) && r.ok(), { timeout: 2000 }).catch(() => undefined)
+    await expect(page.getByText('nicht gesichert', { exact: true })).toHaveCount(0)
+    await page.keyboard.press('F3')
+    await expect(page.getByRole('heading', { level: 1, name: 'Kalkulationen' })).toBeVisible()
+  } finally {
+    if (nummer) await kalkulationLoeschen(request, nummer)
+    await artikelLoeschen(request, artikel)
+  }
+})
+
 test('KA13: Richtpreis pflegen, Verlauf ansehen', async ({ page, request }) => {
   await richtpreis(request, 'PET', null)
   await page.goto('/#/t/KA13')

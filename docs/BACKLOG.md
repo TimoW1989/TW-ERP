@@ -233,14 +233,12 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
       Offen aus 5b: Gewindefräsen, Zentrieren, Aufbohren, Bohrbild als Baustein; Abtrag beim Planfräsen aus Roh- und Fertigteil; andere Teilezahl je
       Aufspannung (erst Zuschnitt, dann Einzelteile); KW/KT beim Bohren und Drehen sind aus Stahl abgeleitet und eher vorsichtig (ein neuer Ansatz ändert
       Drehzeiten, eigene Entscheidung); eine Nebenzeit je Schnitt am Arbeitsplatz geht vor die Positionierart.
-      Offen aus 5a: übrige Arbeitsraumdaten (Dickenbereich, Pressform) kommen mit der Technologie, die sie prüft (5c, 5d); Vorschlag der
-      Werkstoffgruppe aus dem Werkstoff braucht die strukturierte Materialposition (Kalkulation Paket 3).
+      Offen aus 5a: übrige Arbeitsraumdaten (Dickenbereich, Pressform) kommen mit der Technologie, die sie prüft (5c, 5d).
    **Neue Reihenfolge ab hier (Nutzer 22.12.2026, nach dem Praxisweg Anfrage bis Kalkulation):**
    7. ~~**R2 Fehler aus dem Praxisweg**~~ (umgesetzt 22.12.).
       **Stand 22.12.:** MM05 zeigt bei bekannter Zeichnung abweichende Angaben als vorhanden/neu und übernimmt sie nur auf Klick; eine Sperre steht mit Grund
       in der Meldung, Sperren verlangt einen Grund. Ansicht „Index offen“ mit Zähler, öffnen und freigeben. Der Vertrieb berichtigt selbst erfasste
       Vorartikel. Werkstoff wie auf der Zeichnung mit Vorschlägen aus dem Stamm. Löschen nur bei einem Irrtum, sonst Sperren oder Archivieren.
-      Offen: Berichtigen nur vor der ersten Kalkulation und `IArtikelverwendung` aus der Kalkulation (Paket 3).
    7a. ~~**Update über die Oberfläche**~~ (Nutzer 22.12.2026, umgesetzt 22.12.): Seite SPAM für Systemverwalter, Betriebsdienst `TwErp-Betrieb`
        ([Konzept](konzepte/installation-betrieb.md) 4.5, Anleitung [BETRIEB.md](BETRIEB.md)). Einmal je Rechner als Administrator einrichten.
        Fehler aus dem Betrieb behoben (22.12.): „Jetzt prüfen“ meldete trotz laufender Prüfung einen Fehler (202 ohne Inhalt); jetzt mit Ergebnis der Prüfung.
@@ -250,18 +248,21 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        Server, Kennzahlen der Kalkulationsliste als berechnete Spalten, Suchspalte mit Trigramm-Index, SQL-Protokoll im Betrieb nur Warnungen, Antworten komprimiert.
        Bei 50.000 Artikeln, 50.000 Chargen und 20.000 Kalkulationen: 400 virtuelle Bürobenutzer ohne Fehler, 95 % höchstens 60 ms, jede Liste einzeln 95 % unter 200 ms
        ([Messwerte](TESTSTRATEGIE.md#lasttest-von-hand-nicht-teil-von-testall)). Das erste Update danach dauert bei diesem Bestand rund 30 s länger (Spalten und Index).
-       Offen: Betriebsmittel seitenweise, wenn der Stamm in die Tausende wächst; Kundenvorschläge in MM05 kommen nur aus der gezeigten Seite (bis zum Modul Partner).
-       Mehrere Host-Instanzen: Rechte-Cache, Anmelde-Ratenlimit, Poolgröße und Start ohne Sperre offen. Maschinendaten: nur Zustandswechsel ins
+       Offen: Betriebsmittel seitenweise, wenn der Stamm in die Tausende wächst.
+       Mehrere Host-Instanzen: Rechte-Cache, Anmelde-Ratenlimit und Start ohne Sperre offen; die Poolgröße ist einstellbar (`Datenbank:Poolgrenze`), der Betreiber muss sie auf die Hosts verteilen. Maschinendaten: nur Zustandswechsel ins
        Ausgangsbuch, Rohereignisse gebündelt mit Löschfrist (Zusteller schafft heute höchstens 50 je Sekunde und Schema).
-   8. **Kalkulation Paket 3:** Kopf mit Artikel und Index, Versionen, gespeicherte Staffeln, Freigabe; Materialposition mit
-      Zuschnittmaß und Teilen je Zuschnitt, Zeitbezug am Arbeitsgang. Dazu: **Richtpreis je Werkstoff** (€/kg mit Stand und
-      Feldrecht, gilt bis `preise`), Werkstoff und Werkstoffgruppe aus dem Artikel statt doppelt, **Löschschutz** für Artikel mit
-      Kalkulation (`IArtikelverwendung`), Oberfläche in m² aus den Maßen. **Wiederholteil:** bei bekannter Zeichnung letzte
-      Kalkulation mit Staffeln, Preisstand und Abweichungen vorschlagen ([Automatisierung](konzepte/automatisierung.md) 1, 2, 16).
+   8. ~~**Kalkulation Paket 3**~~ (umgesetzt 22.12., [Konzept](konzepte/kalkulation-ausbau.md)): Artikel mit Index, Versionen, Staffeln, Freigabe, strukturiertes Material.
+      **Stand 22.12.:** Kopf mit Artikel (auch Vorartikel), Index, Kunde, Status und Staffelmengen; Freigabe mit eigenem Recht macht die Version unveränderlich, danach neue Version mit
+      Grund, Verwerfen, Vergleich. Zuschnitt aus Artikel oder Werkstoff mit Gewicht, Teilen je Zuschnitt, Ausgangsdicke und Endstärke, Kaufteile; te je Teil, Zuschnitt oder Aufspannung.
+      KA13 Richtpreis je Werkstoff mit Stand und Verlauf. Wiederholteil mit Preisen damals und heute. Löschschutz für kalkulierte Artikel, offene Kalkulationen je Index am Artikel.
+      Zeichnung in der Kalkulation, Arbeitsgänge verschiebbar (Strg+↑/↓), Oberfläche aus Maßen, Zähler auf der Kachel, Aufgabe an den Vertrieb. Vertrag `IKalkulationAuskunft`.
+      Eingaben für eine Gleitleiste mit drei Staffelmengen: 13 Felder, 3 Knöpfe (vorher 12–24, ohne gespeicherte Staffel und Gewicht); Wiederholteil 1 Feld, 1 Knopf.
+      Offen: Fertigungslos je Staffelzeile, „gültig bis“ an der Version, Rohteil aus dem Detail auch bei Sägen und Pressen, Preis eines Kaufteils über seine Artikeleinheiten
+      (z. B. je Karton).
    9. ~~**`dms`-Minimum**~~ (umgesetzt 22.12., [Konzept](konzepte/dokumente.md)): Dateien am Artikelindex und an der Kalkulation ablegen, ansehen, versionieren.
       Dokumente der Kalkulation nur mit `kalkulation.details.sehen` (Einkaufspreise).
       Offen: Auslesen (A2, A5), Volltextsuche, Vorschaubilder, Ansicht von TIFF, STEP und DXF; Hinweis „keine Zeichnung am Index“ in der Freigabeprüfung
-      (`IDokumente` ist dafür da); Zeichnungen des Artikels in der Kalkulation (mit 8); Zeugnisdatei am Zeugnis; Verlauf eines Dokuments in der Oberfläche;
+      (`IDokumente` ist dafür da); Zeugnisdatei am Zeugnis; Verlauf eines Dokuments in der Oberfläche;
       Entferntes endgültig löschen (Aufbewahrungsfristen).
    9a. ~~**`vorgang`-Kern und Grundlage der Automatik**~~ (Nutzer 22.12.2026, umgesetzt 22.12.): Aufgabenliste je Person und Rolle,
        Fristenwächter; dazu Automatik-Katalog im Manifest mit Schalter je Mandant, Herkunft „vom System“ am Änderungsprotokoll,
@@ -269,13 +270,21 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        **Stand:** SBWP, Zähler in der Kopfleiste, die drei dringendsten auf der Startseite, SM36 mit Schalter, Frist und Eskalationskette; Automatiken
        `material.freigabe.melden` und `ressourcen.pruefung.erinnern`.
        Offen (Ausbau `vorgang`): Aufgabe von Hand anlegen, Rückfragen mit Entscheidung und Antwort an den Absender, Abschnitt „Vorgänge“ am Objekt,
-       Ereignisse; Vertretung und Abwesenheit; Aufbewahrung abgeschlossener Aufgaben; der Vorschlagsspeicher hat noch keinen Nutzer (erster: 8 oder A5).
+       Ereignisse; Vertretung und Abwesenheit; Aufbewahrung abgeschlossener Aufgaben; der Vorschlagsspeicher hat noch keinen Nutzer (erster: A5).
    10. **A2 Anfragemappe** ([Konzept](konzepte/anfragebearbeitung.md), Abschnitt 9): Anfrage mit Fristen, Wunschtermin, Staffeln,
        Teileliste, Zuständigen, Rückfrage/nicht machbar, Dateien und Staffelübersicht mit Export → **A5** Zeichnungen auslesen
        (Text im PDF, klassische Texterkennung für Scans; ohne KI). E-Mails: Ablage per Ziehen, Postfach erst mit `integration`.
    11. **KA12 Preise für Fremdleistungen** (aus Kalkulation Paket 4 vorgezogen) → **A3 Schnellkalkulation**.
-   12. **Kalkulation Paket 4** (Baugruppen, Kostenbausteine) → `partner` (Kunden/Lieferanten mit Rollen, Rezyklat-Sperre anbinden,
-       Kundeneigentum) → `preise` (Standard-/Kundenmaterialpreise, Preisblätter, Mindermenge; mit 8) → Ausbau `vorgang` →
+   11a. ~~**`partner` Pakete 1 und 2**~~ (vorgezogen, umgesetzt 22.12., [Konzept](konzepte/partner.md)): BP01, BP02, BP03, OBB8.
+       **Stand 22.12.:** ein Satz je Firma mit Rollen, Nummer ab 100000, Interessent aus einem Namen, „fehlt noch“, Wechsel zum Kunden; Adressen, Ansprechpartner (anonymisierbar),
+       Steuerangaben mit Prüfziffer, Sperren mit Wirkung, Dublettenhinweis, Dokumente. Kundenvorgaben mit Geltung und Herkunft; „kein Rezyklat“ wirkt sofort in der Prüfung an Charge und
+       Artikel. Drei Automatiken in SM36. Artikel, Vorartikel, Kalkulation und Betriebsmittel schlagen den Kundennamen aus dem Stamm vor, gespeichert wird weiter Text.
+       Interessent nach einem Telefonat: 3 Felder, 1 Klick. Mit 5.000 Partnern Liste, Suche und Dublettenhinweis unter 50 ms (Median).
+       Offen: Paket 3 (Zuordnung der Freitexte, Partnernummer in Artikel und Kalkulation, Löschschutz über `IPartnerbezug`), 4 (Kundenblatt), 5 (Lieferanten); „chargenpflichtig“ für alle
+       Artikel eines Kunden erst mit Paket 3; Treffer über Ansprechpartner oder E-Mail nennt die Liste nicht als Grund; die freie Probe `/api/material/rezyklat/pruefung` gibt es weiter,
+       Belege müssen den Vertrag des Partners nutzen. Anonymisieren erreicht keine Sicherungen, abgelegten Dokumente und Protokolle anderer Module; Fristen und Rechtsgrundlage vor echten
+       Daten fachkundig prüfen.
+   12. **Kalkulation Paket 4** (Baugruppen, Kostenbausteine) → `partner` Paket 3 (Freitexte zuordnen, Kunde am Artikel) → `preise` (Standard-/Kundenmaterialpreise, Preisblätter, Mindermenge; mit 8) → Ausbau `vorgang` →
        `angebot` (Zuschnitte durch den Vertrieb) → `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` →
        `plantafel` CNC → `versand` → `faktura`; **A4** Anbindungen der Anfrage jeweils mit dem Modul.
    Nach jedem Paket eine Testrunde in wechselnder Rolle (Kalkulator, AV, Vertrieb, Meister, Lager/Einkauf,
@@ -358,12 +367,20 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Praxisrunde Welle 2 (23.12.), Vertrieb, Kalkulator, Administrator: Anruf eines neuen Interessenten (BP01, vier Felder nur mit der Tastatur), drei Zeichnungsteile in MM05 mit dem Kunden
+  aus dem Vorschlag, „Kalkulieren“ am Artikel, Gleitleiste mit Staffel 10/50/200, Platte 23 aus 25 mm, Bolzen mit Verzinken je kg, Freigabe, Aufgabe und Staffelpreise beim Vertrieb,
+  Wiederholanfrage mit Index B, neue Version mit Vergleich, Auftragssperre gesetzt und aufgehoben. Läuft ohne Zettel durch, alle Preise von Hand nachgerechnet.
+  Gleich behoben: Nach „Kalkulieren“ und Sichern galt die Kalkulation als „nicht gesichert“, und beim Verlassen kam eine Rückfrage. Tab übernahm beim Kundennamen den ersten Teiltreffer
+  statt des getippten Namens. Unerwartete Fehler kamen auf Englisch, fehlende Datenbankverbindungen als 500.
+  Offen: MM05 meldet eine bekannte Zeichnung, sagt dem Vertrieb aber nicht, dass es dazu schon einen freigegebenen Preis gibt. Die Karte „Dieses Teil ist schon kalkuliert“ führt nur zu
+  einer neuen Kalkulationsnummer, bei einem neuen Index ist meist eine neue Version gemeint; den Knopf dafür gibt es nur in der alten Kalkulation. Der Kundenvorschlag zeigt eine
+  Auftragssperre nicht an (kommt mit Paket 3). Wird ein Pflichtfeld nach „Nicht gesichert“ aus dem Artikel nachgefüllt, bleibt seine Fehlermeldung bis zum nächsten Sichern stehen.
 - Praxisrunde Welle 1 (22.12.), Vertrieb und AV: Anfrage mit drei Zeichnungen in MM05 erfasst (50000007 bis 50000009), Zeichnung in MM05 angesehen, Halteplatte als Frästeil mit
   Detail kalkuliert (te 3,54 min, 18,32 € bei 50 Stk), Lieferantenangebot an der Kalkulation abgelegt, Gewicht ergänzt, Aufgabe nach gut zwei Sekunden im Zähler, daraus freigegeben,
   Aufgabe erledigt sich. Der Vertrieb sieht Preis und Zeichnung, das Angebot nicht. Gleich behoben: Wer in KA01 den Arbeitsplatz eintippte, bevor die Liste geladen war, bekam weder
   Bezeichnung noch Sätze und die falsche Meldung „Stammsatz geändert“. MM02 zeigte bei offenem Index die Dokumente des alten.
-  Offen: Von der Kalkulation führt kein Weg zur Zeichnung, Artikelnummer, Maße und Gewicht werden abgetippt (Paket 3). Fehlt einem neuen Vorartikel nur das Gewicht, das auf der
-  Zeichnung steht, erfährt die AV nichts davon (A2/A5). Der Vertrieb erfährt nicht, dass kalkuliert oder freigegeben ist (Ausbau `vorgang`). Am freigegebenen Index lädt die Karte
+  Offen: Fehlt einem neuen Vorartikel nur das Gewicht, das auf der
+  Zeichnung steht, erfährt die AV nichts davon (A2/A5). Am freigegebenen Index lädt die Karte
   den Vertrieb zum Ablegen ein, nimmt aber keine Zeichnung an. Die Zusammenfassung in MM05 nennt den Index in Arbeit nur im Hinweis, nicht bei den Angaben.
 - Meister: Es gibt keine Rolle dafür, am nächsten kommt die Arbeitsvorbereitung (sieht Prüffristen als Aufgaben, Kapazität, Zeichnung). Sie darf aber zu viel (Artikel freigeben,
   Sätze sehen), und es fehlt, was der Meister braucht: Aufträge seiner Gruppe, Aufgaben an Werker geben, Verzögerung melden. Der Werker sieht die Zeichnung, aber keine Aufgaben.
@@ -391,16 +408,14 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   Verfahren – Treffer schon nach Kunde und Zeichnungsnummer zeigen (mit A2).
 - Praxisrunde G2 (22.12.), Kalkulator: Führungsleiste PE-HMW, 40 Stk, fünf Arbeitsgänge, von der Startseite bis „angelegt“ nur mit der Tastatur; läuft durch.
   Gleich behoben: Strg+S nahm den Fokus aus der Tabelle; F2 klappte auf, führte aber nicht in die Nebenwerte. Offen: Die Demo hat keine Säge, „Zuschnitt“
-  findet keinen Arbeitsplatz (Demodaten mit 5a/Sägen ergänzen); vergessener Arbeitsgang lässt sich einfügen, ein falsch einsortierter nicht verschieben;
-  ein langer Material-Rechenweg ist im Feld abgeschnitten (Hinweis zeigt ihn ganz, das Schema auch; erledigt sich mit der Materialposition, Paket 3).
+  findet keinen Arbeitsplatz (Demodaten mit 5a/Sägen ergänzen).
 - Praxisrunde G2 (22.12.), Vertrieb: Staffelpreis der Distanzbuchse über die Liste gefunden (Suche „buchse 20“, Enter), 250/1.000/2.500 Stk eingetippt, Preise sofort da.
-  Sieht: Preise, Positionswert, Einmalkosten als Angebotswert, Zeiten und Arbeitsplätze; sieht nicht: Herstellkosten, Sätze, Zuschläge, Schema. Reibungen: eigene
-  Staffelmengen sind nach dem Neuladen weg und nicht weiterzugeben (Staffelmengen am Kopf, Paket 3; Ausgabe mit `angebot`); im Anzeigemodus steht der Fokus
+  Sieht: Preise, Positionswert, Einmalkosten als Angebotswert, Zeiten und Arbeitsplätze; sieht nicht: Herstellkosten, Sätze, Zuschläge, Schema. Reibungen: Ausgabe der
+  Staffelpreise fehlt (mit `angebot`); im Anzeigemodus steht der Fokus
   nirgends, der Weg zu „Staffelmengen“ sind viele Tabs; Preis nur je 100 Stk, der Stückpreis fehlt in der Staffel.
-- GUI-Rahmen (G1, 22.12.): Zähler auf den Kacheln („4 in Arbeit“) aus dem Entwurf fehlen, bis Belege einen Status haben (Kalkulation
-  Paket 3). Die Gruppe in der Arbeitsplatz-Auswahl zeigt die Nummer („ZER“), nicht die Bezeichnung (Vertrag `ArbeitsplatzInfo`).
+- GUI-Rahmen (G1, 22.12.): Die Gruppe in der Arbeitsplatz-Auswahl zeigt die Nummer („ZER“), nicht die Bezeichnung (Vertrag `ArbeitsplatzInfo`).
   Esc im Detaildialog der Kalkulation bricht ohne Rückfrage ab, auch wenn Elemente geändert sind.
-- Praxisrunde AV nach R1 (22.12., Drehteil C45, 200 Stk mit Verzinken, Kalkulation mit Detail, Charge suchen, Fertigungslos aus der Stange): läuft ohne Kalkulator durch. Reibungen: Die Folgecharge schlägt den ganzen Rest vor, auch wenn das Los nur einen Teil braucht – Bedarf aus Stückzahl × Zuschnittlänge vorschlagen (mit Paket 3, Zuschnittmaß); Eltern-Charge in MSC1 ohne Suchhilfe (Artikel hat sie seit G1); Kalkulation kennt weder Artikel noch Charge, der Material-Rechenweg ist Handarbeit (Paket 3); in MSC1 stehen die Eltern-Chargen unter dem Falz, die Warnung zum Überverbrauch sieht man erst nach dem Scrollen.
+- Praxisrunde AV nach R1 (22.12., Drehteil C45, 200 Stk mit Verzinken, Kalkulation mit Detail, Charge suchen, Fertigungslos aus der Stange): läuft ohne Kalkulator durch. Reibungen: Die Folgecharge schlägt den ganzen Rest vor, auch wenn das Los nur einen Teil braucht – Bedarf aus Stückzahl × Zuschnittlänge vorschlagen; Eltern-Charge in MSC1 ohne Suchhilfe (Artikel hat sie seit G1); die Kalkulation kennt keine Charge; in MSC1 stehen die Eltern-Chargen unter dem Falz, die Warnung zum Überverbrauch sieht man erst nach dem Scrollen.
 - „Aktivieren“ in KS02 nimmt den gesicherten Entwurf, ungesicherte Zeilen gehen dabei verloren.
 - AV-Testrunde (v2026.12.6, 21.12.), noch offen neben R1/G2: CR02 ohne Arbeitsraumdaten (max. Dreh-Ø, Drehlänge, Stangendurchlass) und ohne Liste zugeordneter Betriebsmittel; CM01 zählt freie Samstage als „Tage frei“; CF03 ohne Filter „fällig/überfällig“ und ohne Art „Spannmittel“, überfällig nicht gelb; MSC1 schlägt bei Stahl „Pressung“ vor; Kacheltexte und Rechtemeldung je Rolle verständlich.
 - Rest aus dem Anmelde-Gutachten (21.12.): Restzeit einer Kontosperre in der Meldung; „Passwort anzeigen“ auch in der Ersteinrichtung; Dev-Favicon in `--warning`; `tw-input-short` bei der Charge (MM01/MM02 mit N3 erledigt); Version in Dev doppelt (Kopfleiste und Karte).
@@ -415,8 +430,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 - Schichtmodell (OP4A): „Tag auf weitere Tage kopieren“ fehlt (Mo–Fr gleich anlegen ist mühsam).
 - Arbeitsplatz: Kapazitätsvorschau zeigt erst nach dem Sichern den neuen Stand (live rechnen).
 - Betriebskalender: halbe Tage vorschlagen (z. B. 24./31.12. bis 12 Uhr; Landesfeiertage und 24./31.12. ganztägig erledigt).
-- Kalkulation: Arbeitsgänge umsortieren (ziehen oder Alt+↑/↓); einfügen an der richtigen Stelle geht mit Einfg.
-- Kalkulationsliste: Filter nach Datum/Status, Spalte Kunde/Anfrage (mit Vertrieb, Punkt 8).
+- Kalkulationsliste: Filter nach Datum.
 - Betriebsmittel (B2): Fristzustand und „einsetzbar“ rechnet der Server mit seinem heutigen Datum, die Energiekosten in CR02
   mit dem Datum des Browsers – bei falsch gehender Uhr eines Clients weichen beide ab (Stichtag zentral festlegen).
 - Navigation (Bedienung als demo.av): beim Wechsel per Link (CR02 → OP4E) bleibt die Scrollposition der vorigen Seite
@@ -432,6 +446,25 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Annahmen
 
+- 8 Kalkulation Paket 3 (22.12.):
+  - Zum Freigeben genügt ein Index in Arbeit; ein Vorartikel hat noch keinen freigegebenen. Der Kalkulator gibt Preise frei, nicht Zeichnungen.
+  - Archivieren verhindert nur eine Version in Arbeit, Löschen jede Version. Freigegebene und abgelöste Versionen löscht niemand, auch nicht der Administrator.
+  - Hinweis auf alte Materialpreise ab 90 Tagen, großer Abtrag ab 10 mm; beides fest im Programm (Abtrag pflegbar mit der Technologie Hobeln).
+  - Zeit je Zuschnitt zählt die Zuschnitte der ersten Zuschnittposition. Aufgabe „Preis weitergeben“ verschwindet nach 30 Tagen von selbst.
+  - `kalkulation.preisgrenze.sehen` haben Kalkulator und AV, der Vertrieb nicht.
+- 11a Geschäftspartner (22.12.), auch Abweichungen vom Konzept; die fünf Punkte aus dessen Abschnitt 12 sind bestätigt:
+  - Zusätzliche Rechte `partner.stamm.loeschen` (Löschen, Anonymisieren) und `partner.bedingung.aendern`, beide nur Administrator.
+  - Steuerangaben, Buchungsnummern und Sperrgründe gehören zu den Konditionen; dass gesperrt ist, sieht jeder, der Partner sieht. Dokumente am Partner sieht nur, wer Konditionen sieht
+    (Rahmenverträge nennen Preise); Packvorschriften für die AV brauchen später eine eigene Regel je Dokumentart. Telefon und E-Mail der Firma hängen am Feldrecht der Ansprechpartner.
+  - Neue Kunden bekommen Zahlungs- und Lieferbedingung vorbelegt, Lieferanten nicht.
+  - Eine Vorgabe gilt für den Kunden, eine Lieferadresse oder einen Artikel, nie für zwei davon. „Rezyklat erlaubt“ verlangt eine Quelle, Entfernen immer einen Grund. Fehlt die
+    Lieferadresse und verlangt nur eine Adresse „kein Rezyklat“, ist das Ergebnis zulässig mit Hinweis.
+  - Eine falsche Prüfziffer der USt-IdNr. wird abgelehnt (DE, AT, BE, DK, FI, IT, LU, PL; sonst nur der Aufbau).
+  - Der Ablauf einer befristeten Sperre löst kein Ereignis aus. Eine Liefersperre erlaubt den Auftrag mit Warnung.
+  - Aktive Partner werden nie gelöscht, auch ohne Belege. Anonymisieren gibt es erst an inaktiven Ansprechpartnern. Mindestrestlaufzeit („Kann“) ist nicht im Katalog.
+  - Bis Paket 3 schlagen die Kundenfelder den **Kurznamen** vor: So heißen die Kunden in den vorhandenen Artikeln; der volle Firmenname ergäbe zur selben Zeichnung einen zweiten Artikel.
+- Datenbankverbindungen (23.12.): Endpunkte mit zwei Verbindungen bekommen höchstens ein Drittel des Pools und warten bis zu 10 s, danach 503. Schreibende Anfragen wiederholt die
+  Oberfläche nie selbst, auch wenn nichts gesichert wurde.
 - 5b Fräsen (22.12.):
   - Schnittwerte, Fräserklassen, Neben- und Wechselzeiten sind Startwerte aus üblichen Bereichen, an keinem echten Teil geprüft. **Vor Angeboten mit ein paar nachkalkulierten Teilen
     abgleichen** (Kalibrierfaktor in CR02). Die Migration ersetzt nur Zeilen mit Herkunft „Richtwert“.
@@ -687,6 +720,10 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-23 Welle 2: 8 Kalkulation Paket 3, 11a `partner` Pakete 1 und 2; Release v2026.12.18.
+- 2026-12-23 `53300` („keine freien Verbindungen“) und der einmalige HTTP 500 einer Kalkulationsseite: der Auslöser war die Testumgebung (Datenbanktests 64, je E2E-Host bis 60 von 97
+  Verbindungen). Beim Nachmessen fand sich ein Fehler im Programm: acht Endpunkte halten zwei Verbindungen; liefen so viele davon gleichzeitig, wie der Pool fasst, warteten alle
+  aufeinander, bis jede Anfrage scheiterte. Jetzt begrenzt, in jedem Datenbanktest überwacht, Überlast als 503 in Klartext.
 - 2026-12-22 Welle 1: 5b Fräsen und Bohren, 9 `dms`-Minimum, 9a `vorgang`-Kern und Automatik; Release v2026.12.17.
 - 2026-12-22 Wackler `BetriebsdienstTests` „Festgehaltene_Datei…“: Fehler im Test. Er gab die festgehaltene Datei erst am Ende frei; las der Hintergrundaufruf sie gerade, scheiterte
   das Aufräumen des Ordners. Der Test wartet jetzt auf den Aufruf.

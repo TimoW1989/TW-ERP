@@ -8,6 +8,7 @@ using TwErp.Kernel.Data.Suche;
 using TwErp.Kernel.Listen;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Nummern;
+using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Kernel.Suche;
 using TwErp.Material.Domain;
@@ -80,7 +81,7 @@ internal static class ChargenEndpunkte
         api.MapGet("/chargen/{id:guid}/verwendung", Verwendung).Berechtigung(MaterialBerechtigungen.ChargeSehen);
         api.MapGet("/chargen/{id:guid}/aenderungen", Aenderungen).Berechtigung(MaterialBerechtigungen.ChargeSehen);
         api.MapPost("/chargen/vorschau", Vorschau).Berechtigung(MaterialBerechtigungen.ChargeSehen);
-        api.MapPost("/chargen", Anlegen).Berechtigung(MaterialBerechtigungen.ChargeAnlegen);
+        api.MapPost("/chargen", Anlegen).Berechtigung(MaterialBerechtigungen.ChargeAnlegen).ZweiVerbindungen();
         api.MapPut("/chargen/{id:guid}", Aendern).Berechtigung(MaterialBerechtigungen.ChargeAendern);
         api.MapDelete("/chargen/{id:guid}", Loeschen).Berechtigung(MaterialBerechtigungen.ChargeLoeschen);
     }

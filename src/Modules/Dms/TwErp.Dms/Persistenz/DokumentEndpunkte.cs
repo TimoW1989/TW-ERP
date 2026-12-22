@@ -9,6 +9,7 @@ using TwErp.Dms.Contracts;
 using TwErp.Dms.Domain;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Objekte;
+using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 
 namespace TwErp.Dms.Persistenz;
@@ -34,9 +35,9 @@ internal static class DokumentEndpunkte
     public static void MapDokumente(this RouteGroupBuilder api)
     {
         api.MapGet("/dokumente", Liste).Berechtigung(DmsBerechtigungen.Sehen).PrueftSelbst(DmsBerechtigungen.Entfernen);
-        api.MapPost("/dokumente", Ablegen).Berechtigung(DmsBerechtigungen.Ablegen);
-        api.MapPut("/dokumente/{id:guid}", ArtAendern).Berechtigung(DmsBerechtigungen.Ablegen);
-        api.MapPost("/dokumente/{id:guid}/entfernen", Entfernen).Berechtigung(DmsBerechtigungen.Entfernen);
+        api.MapPost("/dokumente", Ablegen).Berechtigung(DmsBerechtigungen.Ablegen).ZweiVerbindungen(eigeneGrenze: true);
+        api.MapPut("/dokumente/{id:guid}", ArtAendern).Berechtigung(DmsBerechtigungen.Ablegen).ZweiVerbindungen();
+        api.MapPost("/dokumente/{id:guid}/entfernen", Entfernen).Berechtigung(DmsBerechtigungen.Entfernen).ZweiVerbindungen();
         api.MapGet("/dokumente/{id:guid}/versionen/{nummer:int}/inhalt", Inhalt).Berechtigung(DmsBerechtigungen.Sehen).PrueftSelbst(DmsBerechtigungen.Entfernen);
         api.MapGet("/dokumente/{id:guid}/aenderungen", Aenderungen).Berechtigung(DmsBerechtigungen.Sehen);
     }

@@ -32,7 +32,7 @@ public static class Nummernkreispflege
         ArgumentNullException.ThrowIfNull(system);
         var g = system.MapGroup("/nummernkreise").ErfordertDatenbankUndMandant();
         g.MapGet("", Liste).Berechtigung(Kernberechtigungen.NummernkreisSehen);
-        g.MapPut("/{kreis}", Aendern).Berechtigung(Kernberechtigungen.NummernkreisAendern);
+        g.MapPut("/{kreis}", Aendern).Berechtigung(Kernberechtigungen.NummernkreisAendern).ZweiVerbindungen();
         g.MapGet("/{kreis}/aenderungen", Aenderungen).Berechtigung(Kernberechtigungen.NummernkreisSehen);
     }
 

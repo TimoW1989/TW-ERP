@@ -1,6 +1,6 @@
 # Konzept Kalkulation – Ausbau (Backlog 3 bis 6)
 
-Stand 21.12.2026; Paket 1 umgesetzt. Umsetzungsvorlage für die Backlog-Punkte 3 (Rechenkern berichtigen), 4 (Schema als Daten
+Stand 22.12.2026; Pakete 1 bis 3 umgesetzt. Umsetzungsvorlage für die Backlog-Punkte 3 (Rechenkern berichtigen), 4 (Schema als Daten
 je Mandant, Ergebnis-Schnappschuss), 5 (Kalkulationskopf, Versionen, Staffeln, Baugruppenbaum, Fremdleistung als
 Arbeitsgang) und 6 (Detailkalkulation Fräsen). Sicht: Kalkulator in der Lohnfertigung (Drehen, Fräsen, Blech,
 Schweißen, Kunststoffzerspanung, Fremdleistungen wie Verzinken und Beschichten). Bezug:

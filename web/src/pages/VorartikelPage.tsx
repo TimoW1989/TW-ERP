@@ -4,6 +4,7 @@ import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
 import { Dateiannahme } from '../components/dokumente/Dateiannahme'
 import { Field, fieldAria } from '../components/Field'
+import { Kundenname } from '../components/partner/Kundenname'
 import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
@@ -59,6 +60,7 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
   const [arbeitet, setArbeitet] = useState(false)
 
   const zeilen = liste?.zeilen ?? []
+  const kunden = useMemo(() => [...new Set((liste?.zeilen ?? []).flatMap((z) => (z.kunde ? [z.kunde] : [])))], [liste])
   const wechsle = (a: Vorartikelansicht) => { setze({ ansicht: a }); setGewaehlt(new Set()) }
   // Wer freigeben darf, kommt in die Führung und dort zum ersten fehlenden Schritt; alle anderen in den Artikel.
   const oeffne = (z: Vorartikelzeile): Route => (darf('material.artikel.freigeben') && ansicht !== 'Archiviert' && ansicht !== 'IndexOffen' ? { page: 'vorartikel-freigeben', nummer: z.nummer } : { page: 'artikel', nummer: z.nummer, nurAnzeigen: !darf('material.artikel.aendern') })
@@ -154,7 +156,7 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
           </MessageStrip>
         ) : null}
         {meldung?.antwort ? <Anfrageabgleich key={`${meldung.antwort.id}-${meldung.antwort.version}-${meldung.antwort.befund}`} antwort={meldung.antwort} onGeaendert={() => setStand((s) => s + 1)} /> : null}
-        {formular ? <Erfassen key={formular === 'neu' ? 'neu' : formular.id} vorartikel={formular === 'neu' ? null : formular} kunden={[...new Set(zeilen.flatMap((z) => (z.kunde ? [z.kunde] : [])))]} onSchliessen={() => setFormular(null)}
+        {formular ? <Erfassen key={formular === 'neu' ? 'neu' : formular.id} vorartikel={formular === 'neu' ? null : formular} kunden={kunden} onSchliessen={() => setFormular(null)}
           onMeldung={(m) => { setMeldung(m); if (m.artikel) { if (ansicht !== 'Offen') wechsle('Offen'); setStand((s) => s + 1) } }} /> : null}
 
         <div className="tw-filterbar" role="search">
@@ -368,7 +370,7 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
     <Card title={titel} id="card-va-neu">
       <form className="tw-form-grid tw-form-grid-4" aria-label={titel} onSubmit={(e) => { e.preventDefault(); void anlegen() }}>
         <Field id="ve-kunde" label="Kunde" required error={fehler.kunde} hint="Gleicher Kunde und gleiche Zeichnung ergeben denselben Artikel">
-          <Auswahlliste {...feld('kunde', 'hint')} freitext maxLength={80} aria-required="true" keineTreffer="Neuer Kunde." eintraege={kunden.map((k) => ({ wert: k, text: k }))} />
+          <Kundenname {...feld('kunde', 'hint')} maxLength={80} aria-required="true" bekannt={kunden} />
         </Field>
         <Field id="ve-zeichnungsnummer" label="Zeichnungsnummer" required error={fehler.zeichnungsnummer}>
           <input className="tw-input tw-mono" maxLength={40} autoComplete="off" aria-required="true" {...feld('zeichnungsnummer')} />

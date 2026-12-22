@@ -98,6 +98,12 @@ mandanteneigene Tabellen ist automatisch nach dem Mandanten gefiltert; ohne Mand
 `Systemkontext`) bricht sie mit `InvalidOperationException` ab, statt still leer zu antworten. Jedes Schema hat
 zusätzlich `ausgang`/`eingang` (Ereignisse), der Kern `kern.nummernkreis`.
 
+**Datenbankverbindungen.** Eine Anfrage hält höchstens eine Verbindung. Braucht ein Endpunkt in seiner Transaktion eine zweite (Nummernkreis im Schema `kern`, Rechteauskunft
+eines anderen Moduls), trägt er `.ZweiVerbindungen()`: Höchstens ein Drittel des Pools steht diesen Anfragen gleichzeitig offen, sonst warteten sie alle aufeinander. Lieber vorher
+lesen, dann schreiben. In den Datenbanktests zählt `Verbindungszaehler` mit; eine zweite Verbindung ohne Kennzeichen und jede dritte lässt die Anfrage scheitern. Ist keine Verbindung
+frei (Pool, `53300`, Datenbank startet), antwortet der Host 503 mit `Retry-After`; die Oberfläche wiederholt lesende Anfragen zweimal und zeigt sonst „Der Server ist gerade
+ausgelastet“. Jeder andere unerwartete Fehler ist ein 500 mit deutscher Meldung und einer Kennung, unter der er im Protokoll steht.
+
 **Ohne Verbindungszeichenfolge** startet der Host trotzdem: Rechen-Endpunkte (`/berechnen`,
 `/staffel`, `/beispiel`, …) arbeiten, Persistenz-Endpunkte antworten 503 mit ProblemDetails.
 So laufen CI und die Web-E2E-Tests ohne Datenbank.
@@ -134,6 +140,7 @@ Nicht `dotnet user-secrets list` ausführen (zeigt das Passwort). User Secrets g
 | `Datenbank:MigrationBeimStart` | `true` nur in Development | Host wendet ausstehende Migrationen beim Start an (kern zuerst, dann Module) |
 | `Datenbank:DemoBeimStart` | wie `MigrationBeimStart` | Demomandant 900 „Demo Lohnfertigung GmbH“ samt Beispielkalkulation anlegen (idempotent) |
 | `Datenbank:SchemaPraefix` | leer | Präfix vor jedem Schema, nur für Tests (`t_1a2b3c4d_kern`) |
+| `Datenbank:Poolgrenze` | `60` | höchstens so viele Verbindungen dieses Hosts (5 bis 1000), wenn die Verbindungszeichenfolge keine eigene nennt. PostgreSQL erlaubt ab Werk 100, davon 97 für Anwendungen; mehrere Hosts am selben Server teilen sie sich |
 | `Umgebung:Kennung` | leer | `prod` \| `dev` für Installationen ([BETRIEB.md](BETRIEB.md)); leer = Entwicklung/Testversion. Bestimmt Cookie (`twerp-dev.sitzung`), Data-Protection-Name (`TW-ERP-dev`), Kennung in `/api/system` und ShellBar; Prod erzwingt `DemoBeimStart=false` |
 | `Umgebung:Name` | `PROD`/`DEV` | Anzeigename in Chip und Titel (Dev-Hinweis: „Entwicklung“ bzw. eigener Name) |
 | `Umgebung:Partner:Adresse` | leer | Startadresse der anderen Umgebung (z. B. `http://dev.twerp.localhost:5200`), nur http/https ohne Anmeldedaten, Abfrage, Anker; sonst startet der Host nicht. Kommt als `partner { kennung, name, adresse }` in `/api/system`; die Anmeldeseite zeigt damit „Produktiv \| Entwicklung“. Setzt `twerp-betrieb` |
@@ -252,6 +259,7 @@ Browser-eigene Bedienelemente (`select`, `datalist`, `confirm`, `prompt`, `alert
 - **Auswahlliste** (`components/Auswahlliste.tsx`): `value`, `onChange` (wie bei input: `e.target.value`), `eintraege`
   `[{ wert, text }]`, `leer` („Alle Formen“ = leerer Wert). Drei Arten: ohne Zusatz ein Knopf für kurze feste Listen; `filter` mit
   Eingabefeld, sobald man in der Liste suchen will; `freitext`, wenn das Getippte selbst der Wert ist (Arbeitsplatz, Werkstoff, Artikel).
+  Darf der Text auch neu sein (Kundenname), dazu `nurVorschlag`: Tab und Enter lassen ihn stehen, gewählt wird mit ↓ oder Klick.
   Mehrspaltig mit `spalten` und `zellen` je Eintrag (höchstens fünf), unsichtbare Suchbegriffe in `suche`, Überschriften mit `gruppe`.
   **Großer Bestand** (Artikel, Charge): `freitext` mit `lade` statt `eintraege`; der Server sucht bei jedem Öffnen und Tippen, gezeigt werden die ersten
   20 mit der Zahl aller Treffer. Fertige Suchen und `useArtikelZu(nummer)` für Angaben zum gewählten Artikel in `lib/auswahlsuche.ts`.
@@ -767,6 +775,8 @@ Neuer Dateityp: eine Zeile in `Domain/Dateityp.cs` mit Erkennung am Inhalt; `Ans
 Entscheidungen: [Konzept Geschäftspartner](konzepte/partner.md). Ein Satz je Firma; Rollen (Kunde, Lieferant, Fremdbearbeiter, Spediteur) kommen dazu, die Nummer bleibt.
 Kopf und Rollen sichern gemeinsam mit der Version des Partners. Adressen, Ansprechpartner, Sperren und Vorgaben haben eigene Versionen und sichern sofort; die Antwort ist immer der ganze Partner.
 
+**Kundenname als Text** (Artikel, Vorartikel, Kalkulation, Betriebsmittel, bis Paket 3 sie auf Partnernummern umstellt): `<Kundenname>` schlägt Kurznamen aus dem Stamm vor, Freitext bleibt.
+
 **Partner in einem Beleg wählen:** `<Partnerwahl id label rolle value onChange />` (`components/partner/Partnerwahl.tsx`). Wert ist immer die Partnernummer oder leer; getippter Text
 allein ist keine Wahl. Suche am Server, Schnellanlage ohne Seitenwechsel, Name zur gespeicherten Nummer holt der Baustein selbst. Im Server über `IKundenAuskunft` bzw. `ILieferantenAuskunft`
 (optional auflösen): `LesenAsync` liefert alles zum Vorbelegen und löst ersetzte Sätze auf (`ErsetztFuer`), `PruefeAsync(nummer, Vorhaben)` die Wirkung der Sperren (Frei, Warnung, Gesperrt).
@@ -880,6 +890,16 @@ Erfahrungen aus Welle 1:
 - **Visual immer mit einem Worker** (Vorgabe der Konfiguration): mehrere setzen sich gegenseitig den Demomandanten zurück.
 - **Bildvorlagen** erneuert `npm run test:visual:update` vollständig. Kleine Änderungen (unter 200 Pixel, z. B. ein Symbol in der Kopfleiste) lässt der Vergleich durch; ohne
   vollständiges Erneuern sammeln sie sich an. Danach die Änderungen gegen das letzte Release ansehen.
+
+Erfahrungen aus Welle 2:
+
+- **Migration am echten Vorgänger prüfen:** letztes Release mit `git archive` auspacken, Host starten, Daten anlegen, jede Antwort speichern; dann den neuen Stand auf dieselben
+  Schemas und feldweise vergleichen. Der Test im Zweig baut den alten Stand nur über die Rückwärtsmigration nach.
+- **Fehler an der Naht zeigen sich erst in der Testrunde.** „Kalkulieren“ am Artikel und Sichern waren je für sich geprüft, der Weg von einem zum anderen nicht: danach galt die
+  gesicherte Kalkulation als ungesichert. Je Welle eine Aufgabe quer durch alle neuen Seiten spielen.
+- **Verbindungen:** Ein voller Lauf der Datenbanktests brauchte 64 von 97 Verbindungen, ein E2E-Host bis zu 60. Jetzt sind es höchstens 30 und 25: zwei Arbeitskopien passen
+  nebeneinander. Trotzdem Datenbanktests nicht neben E2E derselben Kopie starten, die Laufzeiten verfälschen sich.
+- **Gerechnete Beispiele** aus der Oberfläche mit einem eigenen kleinen Skript nachrechnen, das keine Zeile aus dem Programm übernimmt.
 
 ### Mehrere Arbeitskopien
 

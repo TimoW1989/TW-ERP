@@ -169,7 +169,16 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+/** So oft wiederholt eine lesende Anfrage, wenn der Server ausgelastet ist (503 mit Retry-After); schreibende meldet er sofort. */
+const WIEDERHOLUNGEN = 2
+const warte = (ms: number, signal?: AbortSignal) => new Promise<void>((weiter, abbruch) => {
+  const ende = () => { clearTimeout(uhr); abbruch(new DOMException('Abgebrochen', 'AbortError')) }
+  const uhr = setTimeout(() => { signal?.removeEventListener('abort', ende); weiter() }, ms)
+  if (signal?.aborted) ende()
+  else signal?.addEventListener('abort', ende, { once: true })
+})
+
+async function request<T>(method: string, url: string, body?: unknown, signal?: AbortSignal, versuch = 0): Promise<T> {
   let res: Response
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
@@ -179,6 +188,13 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e
     throw new ApiError(0, 'Server nicht erreichbar. Verbindung prüfen.')
+  }
+  if (method === 'GET' && res.status === 503 && versuch < WIEDERHOLUNGEN) {
+    const sekunden = Number(res.headers.get('Retry-After'))
+    if (sekunden > 0) {
+      await warte(Math.min(sekunden, 5) * 1000, signal)
+      return request<T>(method, url, body, signal, versuch + 1)
+    }
   }
   if (!res.ok) {
     let message = `Anfrage fehlgeschlagen (Status ${res.status}).`

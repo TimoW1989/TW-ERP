@@ -45,6 +45,9 @@ public static partial class DatenbankDienste
         services.AddScoped<IVorschlaege, Vorschlagsspeicher>();
         // Verbrauchter Bereich → 409 mit Klartext, egal welches Modul die Nummer zieht.
         services.AddExceptionHandler<NummernkreisErschoepftHandler>();
+        // Keine Verbindung frei → 503 mit Klartext; Endpunkte mit zwei Verbindungen begrenzt der Vorrat.
+        services.AddExceptionHandler<DatenbankAusgelastetHandler>();
+        services.AddSingleton(sp => new Verbindungsvorrat(PoolgrenzeAus(sp.GetRequiredService<DatenbankOptionen>().Verbindung)));
         return services;
     }
 
@@ -81,25 +84,44 @@ public static partial class DatenbankDienste
             throw new InvalidOperationException("Datenbank:SchemaPraefix darf nur a-z, 0-9 und _ enthalten.");
         }
 
+        var grenze = konfiguration.GetValue("Datenbank:Poolgrenze", Poolgrenze);
+        if (grenze is < 5 or > 1000)
+        {
+            throw new InvalidOperationException("Datenbank:Poolgrenze muss zwischen 5 und 1000 liegen.");
+        }
+
         var migration = konfiguration.GetValue("Datenbank:MigrationBeimStart", umgebung.IsDevelopment());
         // Prod hat nie Demodaten (Mandant 900, Demobenutzer mit bekannten Passwörtern) – auch nicht bei falscher Konfiguration.
         var prod = UmgebungOptionen.Lesen(konfiguration).Kennung == UmgebungOptionen.Prod;
         return new DatenbankOptionen(
-            MitPoolgrenze(konfiguration.GetConnectionString(DatenbankOptionen.Verbindungsname)),
+            MitPoolgrenze(konfiguration.GetConnectionString(DatenbankOptionen.Verbindungsname), grenze),
             praefix,
             migration,
             !prod && konfiguration.GetValue("Datenbank:DemoBeimStart", migration));
     }
 
     /// <summary>
-    /// Höchstzahl gleichzeitiger Verbindungen, wenn die Verbindungszeichenfolge keine nennt. PostgreSQL erlaubt ab Werk 100
+    /// Höchstzahl gleichzeitiger Verbindungen, wenn weder <c>Datenbank:Poolgrenze</c> noch die Verbindungszeichenfolge eine nennt. PostgreSQL erlaubt ab Werk 100
     /// und hält davon einige für Verwalter frei; der Vorgabewert des Treibers ist ebenfalls 100. Unter Last lehnte der
     /// Server Verbindungen ab (53300), statt dass Anfragen kurz auf eine freie warten. Der Rest bleibt für Sicherung und Wartung.
     /// </summary>
     public const int Poolgrenze = 60;
 
-    /// <summary>Setzt <see cref="Poolgrenze"/>, wenn keine eigene Grenze angegeben ist; Unlesbares bleibt unverändert.</summary>
-    public static string? MitPoolgrenze(string? verbindung)
+    /// <summary>Wirksame Grenze der Verbindungszeichenfolge; Unlesbares zählt wie die Vorgabe.</summary>
+    private static int PoolgrenzeAus(string? verbindung)
+    {
+        try
+        {
+            return new Npgsql.NpgsqlConnectionStringBuilder(verbindung).MaxPoolSize;
+        }
+        catch (ArgumentException)
+        {
+            return Poolgrenze;
+        }
+    }
+
+    /// <summary>Setzt die Grenze, wenn die Verbindungszeichenfolge keine eigene nennt; Unlesbares bleibt unverändert.</summary>
+    public static string? MitPoolgrenze(string? verbindung, int grenze = Poolgrenze)
     {
         if (string.IsNullOrWhiteSpace(verbindung))
         {
@@ -112,7 +134,7 @@ public static partial class DatenbankDienste
             {
                 return verbindung;
             }
-            teile.MaxPoolSize = Poolgrenze;
+            teile.MaxPoolSize = grenze;
             return teile.ConnectionString;
         }
         catch (ArgumentException)

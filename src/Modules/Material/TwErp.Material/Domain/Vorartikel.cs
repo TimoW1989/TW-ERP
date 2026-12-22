@@ -54,7 +54,7 @@ public static class Vorartikelregeln
         return s.Length == 0 ? null : s.ToString();
     }
 
-    /// <summary>Vergleichsform des Kunden (Text bis zum Modul Partner): Großschrift, mehrfache Leerzeichen zählen einmal.</summary>
+    /// <summary>Vergleichsform des Kunden (Text bis zur Zuordnung zu Partnernummern): Großschrift, mehrfache Leerzeichen zählen einmal.</summary>
     public static string? Kundenschluessel(string? kunde) =>
         string.IsNullOrWhiteSpace(kunde) ? null : string.Join(' ', kunde.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
 

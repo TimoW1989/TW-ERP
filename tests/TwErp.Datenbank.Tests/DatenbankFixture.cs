@@ -25,7 +25,15 @@ internal static class TestDatenbank
 
     public static bool Verfuegbar => !string.IsNullOrWhiteSpace(Verbindung);
 
-    private static string? Lesen() =>
+    /// <summary>
+    /// Ein Lauf brauchte 64 Verbindungen, höchstens 18 davon arbeiteten. Mit 30 passen zwei Arbeitskopien und ein E2E-Host gleichzeitig auf
+    /// einen Server mit 100.
+    /// </summary>
+    private const int Poolgrenze = 30;
+
+    private static string? Lesen() => TwErp.Kernel.Data.DatenbankDienste.MitPoolgrenze(Quelle(), Poolgrenze);
+
+    private static string? Quelle() =>
         Environment.GetEnvironmentVariable("TWERP_TEST_DB") is { Length: > 0 } umgebung
             ? umgebung
             : new ConfigurationBuilder().AddUserSecrets<Program>(optional: true).Build().GetConnectionString("TwErp");
@@ -91,6 +99,7 @@ public sealed class DatenbankFixture : IAsyncLifetime
         {
             b.ConfigureAppConfiguration((_, k) => k.AddInMemoryCollection(konfiguration));
             b.MitTestAnmeldung();
+            b.ConfigureServices(Verbindungszaehler.Einbauen);
         });
     }
 
