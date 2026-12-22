@@ -232,16 +232,29 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
       Werkstoffgruppe aus dem Werkstoff braucht die strukturierte Materialposition (Kalkulation Paket 3).
    **Neue Reihenfolge ab hier (Nutzer 22.12.2026, nach dem Praxisweg Anfrage bis Kalkulation):**
    7. **R2 Fehler aus dem Praxisweg** („Aus der Nutzung“) – vor 5b Fräsen.
+   7a. **Update über die Oberfläche** (Nutzer 22.12.2026, nach R2): Systemverwalter sieht unter System die installierte und die neueste
+       Version samt Änderungen und stößt das Update an. Der Host selbst bekommt **keine** Verwalterrechte: Er legt nur einen Auftrag ab
+       (Umgebung, Version, Benutzer), ein kleiner Betriebsdienst mit eigenen Rechten führt ihn mit `twerp-betrieb` aus. Annahmen:
+       eigenes Recht nur beim Systemverwalter, Bestätigung mit Passwort, nur veröffentlichte Versionen mit gültiger Prüfsumme, Prod erst
+       nach erfolgreichem Lauf in Dev, Hinweis an angemeldete Benutzer mit Vorlauf, Sicherung und Rückfall wie bisher, Fortschritt und
+       Ergebnis auf einer Seite, die auch während des Neustarts antwortet, Protokoll. Einrichtung einmalig mit Administratorrechten.
+   7b. **Lange Listen seitenweise laden** (Artikel, Chargen, Kalkulationen): heute kommt die ganze Liste auf einmal; Befund der
+       Lastmessung vom 22.12.2026.
    8. **Kalkulation Paket 3:** Kopf mit Artikel und Index, Versionen, gespeicherte Staffeln, Freigabe; Materialposition mit
       Zuschnittmaß und Teilen je Zuschnitt, Zeitbezug am Arbeitsgang. Dazu: **Richtpreis je Werkstoff** (€/kg mit Stand und
       Feldrecht, gilt bis `preise`), Werkstoff und Werkstoffgruppe aus dem Artikel statt doppelt, **Löschschutz** für Artikel mit
-      Kalkulation (`IArtikelverwendung`), Oberfläche in m² aus den Maßen.
+      Kalkulation (`IArtikelverwendung`), Oberfläche in m² aus den Maßen. **Wiederholteil:** bei bekannter Zeichnung letzte
+      Kalkulation mit Staffeln, Preisstand und Abweichungen vorschlagen ([Automatisierung](konzepte/automatisierung.md) 1, 2, 16).
    9. **`dms`-Minimum:** Dateien am Artikelindex und an der Kalkulation ablegen, ansehen, versionieren.
+   9a. **`vorgang`-Kern und Grundlage der Automatik** (Nutzer 22.12.2026, vor A2): Aufgabenliste je Person und Rolle,
+       Fristenwächter; dazu Automatik-Katalog im Manifest mit Schalter je Mandant, Herkunft „vom System“ am Änderungsprotokoll,
+       Vorschlagsspeicher mit Annahme/Ablehnung. Selbsttätig läuft nur Internes (F16).
    10. **A2 Anfragemappe** ([Konzept](konzepte/anfragebearbeitung.md), Abschnitt 9): Anfrage mit Fristen, Wunschtermin, Staffeln,
-       Teileliste, Zuständigen, Rückfrage/nicht machbar, Dateien und Staffelübersicht mit Export → **A5** Zeichnungen auslesen.
+       Teileliste, Zuständigen, Rückfrage/nicht machbar, Dateien und Staffelübersicht mit Export → **A5** Zeichnungen auslesen
+       (Text im PDF, klassische Texterkennung für Scans; ohne KI). E-Mails: Ablage per Ziehen, Postfach erst mit `integration`.
    11. **KA12 Preise für Fremdleistungen** (aus Kalkulation Paket 4 vorgezogen) → **A3 Schnellkalkulation**.
    12. **Kalkulation Paket 4** (Baugruppen, Kostenbausteine) → `partner` (Kunden/Lieferanten mit Rollen, Rezyklat-Sperre anbinden,
-       Kundeneigentum) → `preise` (Standard-/Kundenmaterialpreise, Preisblätter, Mindermenge; mit 8) → `vorgang`-Kern →
+       Kundeneigentum) → `preise` (Standard-/Kundenmaterialpreise, Preisblätter, Mindermenge; mit 8) → Ausbau `vorgang` →
        `angebot` (Zuschnitte durch den Vertrieb) → `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` →
        `plantafel` CNC → `versand` → `faktura`; **A4** Anbindungen der Anfrage jeweils mit dem Modul.
    Nach jedem Paket eine Testrunde in wechselnder Rolle (Kalkulator, AV, Vertrieb, Meister, Lager/Einkauf,
@@ -381,6 +394,9 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Annahmen
 
+- Automatisierung (Nutzer 22.12.2026): Regelbasierte Automatiken aus [automatisierung.md](konzepte/automatisierung.md) kommen mit dem Modul, das ihre
+  Daten führt. **Lokale KI ist zurückgestellt** (Hardware fehlt); die Einträge, die sie brauchen, bleiben im Katalog, werden aber nicht
+  eigens vorbereitet. Ist-Zeiten für Richtwerte nur je Arbeitsplatz und Arbeitsgang, ohne Personenbezug.
 - 5a Detailkalkulation je Technologie (22.12.), auch Abweichungen vom Entwurf:
   - Bei genau einer Technologie am Arbeitsplatz steht sie nur im Titel; die Auswahlzeile erscheint erst bei mehreren, bei freier Wahl oder wenn das Detail nicht passt
     (der Entwurf zeigte alle, die unpassenden ausgegraut).

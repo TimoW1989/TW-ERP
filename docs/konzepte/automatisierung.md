@@ -147,6 +147,8 @@ neu getippt bzw. abgeschrieben. Minuten und die übrigen Rollen zählt die näch
 
 ## 7 Fragen an den Nutzer
 
+**Entschieden 22.12.2026:** nach Empfehlung; was über Regeln geht, wird eingeplant. KI ist zurückgestellt, bis Hardware da ist.
+
 1. **Kleinen `vorgang`-Kern (Aufgabenliste, Fristenwächter) vor die Anfragemappe ziehen?** Empfehlung: ja, nur diesen Kern.
    Sonst baut A2 eigene Fristen, die später umgebaut werden.
 2. **Was darf vom Start an selbsttätig laufen?** Empfehlung: nur Internes (Aufgaben, Erinnerungen, Listen, Zusammenstellen von
