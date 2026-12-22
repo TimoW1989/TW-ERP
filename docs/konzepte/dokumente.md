@@ -1,8 +1,8 @@
-# Welle 1: Dokumente (`dms`-Minimum)
+# Konzept Dokumente (`dms`)
 
-Stand 22.12.2026, Zweig `welle1/dms`, Backlog 2e Punkt 9. Nach der Welle wandern offene Punkte ins Backlog.
+Stand 22.12.2026, umgesetzt als Minimum mit v2026.12.17. Offenes steht im [Backlog](../BACKLOG.md).
 
-## Gebaut
+## Umfang
 
 Modul `dms` (Schicht Plattform, Schema `dms`): Dokumente mit Versionen an einem neutralen Objektbezug (Modul, Objektart, fachlicher
 Schlüssel). Angebunden: Zeichnungsindex (`material` / `Artikelindex` / `<Artikelnummer>/<Index>`) in MM02, MM03 und MM05, Kalkulation
@@ -18,6 +18,8 @@ Schlüssel). Angebunden: Zeichnungsindex (`material` / `Artikelindex` / `<Artike
 - **Verträge:** Auskunft `IDokumente`, Kommando `IDokumentablage` (Ablegen), Erweiterungspunkt `IDokumentobjekt` (das Fachmodul sagt, ob es das Objekt
   gibt und was der Benutzer daran darf).
 - **Oberfläche:** Baustein `components/dokumente/Dokumentekarte.tsx`; KA02 hat im Kopf einen Sprung „Dokumente (n)“.
+- **Kalkulation:** Dort liegen Lieferantenangebote mit Einkaufspreisen. Sehen, zählen und ablegen geht deshalb nur mit `kalkulation.details.sehen`
+  (Festlegung 22.12.2026); ohne dieses Recht antwortet jeder Zugriff mit 404, auch über die Id. Zeichnungen am Artikelindex sieht jeder mit Artikelrecht.
 
 ## Speicherort: Datenbank
 
@@ -49,48 +51,12 @@ Zeichnungen zu 100 KB sind rund 1 GB, also etwa anderthalb Minuten je Sicherung.
 - **Rechte** laufen immer über das Objekt, auch bei Aufrufen über die Id; ohne Recht, im fremden Mandanten und bei unbekannter Objektart kommt gleich 404.
 - **Kein Virenscanner:** Erlaubte Dateien können trotzdem schädlich sein (präparierte PDF, Office-Datei). Der Schutz auf den Arbeitsplätzen bleibt nötig.
 
-## Annahmen
+## Festlegungen
 
-1. Kalkulator und AV dürfen entfernen, der Vertrieb legt ab, Werker und „Nur lesen“ sehen. An der Kalkulation legt ab, wer sie ändern darf, der Vertrieb also nicht.
-2. Wer die Kalkulation sieht, sieht alle ihre Dokumente. Ein Lieferantenangebot mit Einkaufspreisen ist damit auch für den Vertrieb sichtbar; Dokumente
-   mit eigenem Feldrecht gibt es nicht.
-3. Dokumente werden über ihre Id angesprochen, nicht über eine Nummer (Zielmodell: „Nummer, Version“). Ein Nummernkreis lohnt erst, wenn jemand Dokumente nach
-   Nummer sucht.
-4. Löscht jemand einen Index, Artikel oder eine Kalkulation, gelten die Dokumente als entfernt; der Inhalt bleibt in der Datenbank.
-5. Der Demomandant startet ohne Dokumente; „Demodaten zurücksetzen“ löscht abgelegte samt Inhalt.
-6. Kein Ereignis `DokumentAbgelegt`: es gibt noch keinen Abonnenten.
-
-## Funde
-
-- **Testrunde:** Der Vertrieb kommt aus MM05 immer in die Anzeige (MM03) und konnte dort zuerst nichts ablegen. Behoben: Wer Artikel nicht ändern darf, legt auch in der
-  Anzeige ab. Nach der Freigabe in MM05 zeigte die Karte noch den alten Zustand; behoben.
-- **Sicherung komprimiert langsam:** `pg_dump` läuft mit der Vorgabe. Mit `-Z zstd:3` dauerten 50 MB 2,4 s statt 6,7 s bei etwas kleinerer Datei. Vorschlag für
-  `Postgres.SichernAsync`.
-- **Sicherungen vor Updates bleiben alle liegen** und enthalten künftig jeweils alle Dokumente. Aufbewahrung (Betrieb Paket 2) wird damit dringlicher.
-- **Update von Hand:** Zwischen Beginn der Sicherung und dem Anhalten des Hosts kann weitergearbeitet werden; scheitert das Update, fehlen diese Eingaben. Das Fenster wächst
-  mit der Dauer der Sicherung. Über die Oberfläche sind die Seiten so lange gesperrt.
-
-## Eingaben je Aufgabe (demo.vertrieb, demo.av)
-
-Gezählt sind Felder, Klicks, Tasten und Ablegen.
-
-| Aufgabe | Eingaben |
-|---|---|
-| Vorartikel mit Zeichnung, erstes Teil (mit Aufruf MM05) | 11 |
-| zweites Teil desselben Kunden und Verfahrens | 6 |
-| drittes Teil, anderer Kunde und anderes Verfahren | 9 |
-| neue Fassung der Zeichnung als Version 2, aus MM05 heraus | 3 |
-| AV: Zeichnung ansehen, Werkstoff und Gewicht ergänzen, Index und Artikel freigeben | 10 |
-| Vertrieb legt danach eine andere Zeichnung ab | abgelehnt mit Hinweis auf neuen Index |
-
-Die Zeichnung kostet je Teil genau eine Eingabe. Die vier bis fünf Felder daneben stehen alle im Schriftfeld; sie entfallen erst mit A5.
-
-## Offen
-
-- Auslesen von E-Mails und Zeichnungen (A2, A5), Volltextsuche, Vorschaubilder, Ansicht von TIFF, STEP und DXF.
-- Hinweis „keine Zeichnung am Index“ in der Freigabeprüfung (`IDokumente` ist dafür da, noch ohne Nutzer).
-- Zeichnungen am Artikel der Kalkulation anzeigen, sobald sie Artikel und Index kennt (Kalkulation Paket 3); Zeugnisdatei am Zeugnis (`material`).
-- Verlauf eines Dokuments: Versionen und Gründe stehen an der Karte, das Änderungsprotokoll nur unter `…/{id}/aenderungen`.
-- Entferntes endgültig löschen (Speicher, Aufbewahrungsfristen).
-- Nach der Welle: `Objektbezug` liegt wortgleich auch im Paket `vorgang` (`Kernel/Objekte/Objektbezug.cs`); beim Zusammenführen dessen Datei nehmen.
-- Leitplanken F2 und F3 können in der Spalte „Absicherung“ `DokumenteDatenbankTests` nennen (Änderung nur durch den Nutzer).
+1. Kalkulator und AV dürfen entfernen, der Vertrieb legt am Zeichnungsindex ab, Werker und „Nur lesen“ sehen.
+2. Dokumente werden über ihre Id angesprochen, nicht über eine Nummer (Zielmodell: „Nummer, Version“). Ein Nummernkreis lohnt erst, wenn jemand Dokumente
+   nach Nummer sucht.
+3. Löscht jemand einen Index, Artikel oder eine Kalkulation, gelten die Dokumente als entfernt; der Inhalt bleibt in der Datenbank.
+4. Der Demomandant startet ohne Dokumente; „Demodaten zurücksetzen“ löscht abgelegte samt Inhalt.
+5. Kein Ereignis `DokumentAbgelegt`: es gibt noch keinen Abonnenten.
+6. MM02 zeigt, wer Indizes freigeben darf, zuerst die Dokumente des Index in Arbeit; MM03 zeigt immer die des aktuellen.

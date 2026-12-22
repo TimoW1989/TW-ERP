@@ -366,6 +366,8 @@ Dienstkonten `NT SERVICE\TwErp-*`, `initdb` auf dem abgesicherten Ordner. Einmal
 | Gleicher Name = neue Version, gleicher Inhalt = nichts, Konflikt bei veraltetem Stand; gleichzeitiges Ablegen lückenlos, Inhalt je Mandant einmal | `AblageregelnTests`, `DokumenteDatenbankTests` |
 | Freigegebener Index: Zeichnung und STEP nur mit Recht und Grund ersetzbar, auch nicht über die Dokumentart | `AblageregelnTests`, `DokumenteDatenbankTests`, `Dokumentekarte.test.tsx`, `e2e/dokumente.spec.ts` |
 | Rechte über das Objekt, auch über die Id; fremder Mandant, unbekannte Objektart → 404; Rollen; CSRF, 401, 503 | `DokumenteDatenbankTests`, `DmsHostTests`, Architekturtests |
+| Dokumente der Kalkulation (Einkaufspreise) nur mit `kalkulation.details.sehen`: Liste, Zahl, Inhalt, Verlauf, Ablegen, auch über die Id; keine Karte und kein Zähler in KA02 | `DokumenteDatenbankTests` „Dokumente_der_Kalkulation_nur_mit_Recht…“, `e2e/dokumente.spec.ts` |
+| Aufgabe „Artikel freigeben“ führt zur Zeichnung des offenen Index und erledigt sich; Löschen nimmt Aufgabe und Dokumente mit | `e2e/zusammenspiel.spec.ts` |
 | Auslieferung: fester Typ, `nosniff`, CSP, nur PDF und Bilder im Browser | `DokumenteDatenbankTests` |
 | Große Datei unverändert zurück (40 MB, 35 MB über den echten Server), ein Byte zu viel → 413 ohne Reste; abgeschnittene Übertragung hinterlässt nichts | `DokumenteDatenbankTests`, `e2e/dokumente.spec.ts` |
 | Entfernen nur mit Recht und Grund als Kennzeichen; gelöschte Objekte geben Dokumente nicht an gleichnamige neue weiter | `DokumenteDatenbankTests`, `e2e/dokumente.spec.ts` |

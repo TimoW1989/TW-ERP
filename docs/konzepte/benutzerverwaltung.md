@@ -58,7 +58,9 @@ A = Administrator, K = Kalkulator, AV = Arbeitsvorbereitung, V = Vertrieb, W = W
 | `kalkulation.kalkulation.anlegen` / `.aendern` | POST / PUT (auch Detail speichern); setzen `sehen` und `details.sehen` voraus | x | x | x |  |  |  |
 | `kalkulation.kalkulation.loeschen` | DELETE; setzt `sehen` und `details.sehen` voraus | x | x |  |  |  |  |
 | `kalkulation.zuschlaege.aendern` | Zuschläge und Gewinn: abweichende Sätze je Schemazeile, Schemawechsel einer gesicherten Kalkulation; prüfen POST/PUT selbst je nach Inhalt (sonst 403, nichts gesichert); setzt `sehen` und `details.sehen` voraus | x | x |  |  |  |  |
-| `kalkulation.details.sehen` (Feld) | Stundensätze, Zuschlagssätze, Gewinn, Schemazeilen, Material-/Fertigungs-/Herstell-/Selbstkosten, Kosten je Arbeitsgang, Freitext „Material (Rechenweg)“ | x | x | x |  |  |  |
+| `kalkulation.details.sehen` (Feld) | Stundensätze, Zuschlagssätze, Gewinn, Schemazeilen, Material-/Fertigungs-/Herstell-/Selbstkosten, Kosten je Arbeitsgang, Freitext „Material (Rechenweg)“, Dokumente an der Kalkulation | x | x | x |  |  |  |
+| `dms.dokument.sehen` / `.ablegen` / `.entfernen` (`sehen`: AmTerminal) | Dokumente, immer zusammen mit dem Recht am Objekt: am Zeichnungsindex das Artikelrecht, an der Kalkulation `kalkulation.details.sehen` | x | x | x | x / x / – | sehen | sehen |
+| `vorgang.aufgabe.sehen` / `.bearbeiten` | Meine Aufgaben (SBWP) / annehmen, weitergeben, zurückstellen, erledigen | x | x | x | x |  |  |
 | `kalkulation.schnittwerte.sehen` / `.aendern` | Schnittwerte lesen / ändern, Richtwerte übernehmen | x | x | x / x |  |  | x / – |
 | `kalkulation.vorlagen.sehen` / `.aendern` | Bausteinbibliothek lesen / anlegen, löschen | x | x | x / – |  |  | x / – |
 | `kalkulation.schema.sehen` / `.aendern` | Kalkulationsschemata lesen, Proberechnung (KS02/KS03) / anlegen, Entwurf ändern, aktivieren, neue Version, Vorgabe (KS01); `.aendern` setzt `details.sehen` voraus | x | x |  |  |  | x / – |

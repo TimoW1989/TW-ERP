@@ -9,6 +9,7 @@ import {
   feldwert,
   formularAusAuftrag,
   formularZuAuftrag,
+  holeStammNach,
   fuegeAgEin,
   istLeereZeile,
   laufsatz,
@@ -85,6 +86,17 @@ describe('Arbeitsplatz wählen', () => {
   it('Energie nur mit Schalter „Energie getrennt“', () => {
     expect(waehleArbeitsplatz(leereAgZeile(), '2101', stamm)).toMatchObject({ ms: '52', ls: '36', eb: '2,4', es: '0,6' })
   })
+  it('Nummer vor dem Laden der Arbeitsplätze eingetippt: Stamm kommt nach, eigene Angaben bleiben', () => {
+    const frueh = waehleArbeitsplatz(leereAgZeile(), '3101', {})
+    expect(frueh).toMatchObject({ arbeitsplatz: '3101', bezeichnung: '', ms: '' })
+    expect(holeStammNach(frueh, stamm)).toEqual({ ...waehleArbeitsplatz(leereAgZeile(), '3101', stamm), key: frueh.key })
+    expect(holeStammNach({ ...frueh, bezeichnung: 'Zuschnitt' }, stamm).bezeichnung).toBe('Zuschnitt')
+    const mitSatz = { ...frueh, ms: '99' }
+    expect(holeStammNach(mitSatz, stamm)).toBe(mitSatz)
+    const leer = leereAgZeile()
+    expect(holeStammNach(leer, stamm)).toBe(leer)
+  })
+
   it('ersetzt die vorbelegte Bezeichnung beim Wechsel, eigene Bezeichnung bleibt', () => {
     const laser = waehleArbeitsplatz(leereAgZeile(), '3101', stamm)
     expect(waehleArbeitsplatz(laser, '3201', stamm).bezeichnung).toBe('Kantpresse TruBend 5130')

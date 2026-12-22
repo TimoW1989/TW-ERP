@@ -27,7 +27,7 @@
     "test:e2e:nobuild": "playwright test",
     "test:visual": "npm run build && playwright test -c playwright.visual.config.ts",
     "test:visual:nobuild": "playwright test -c playwright.visual.config.ts",
-    "test:visual:update": "npm run build && playwright test -c playwright.visual.config.ts --update-snapshots",
+    "test:visual:update": "npm run build && playwright test -c playwright.visual.config.ts --update-snapshots=all",
     "test:all": "node tools/test-all.mjs"
   },
   "dependencies": {

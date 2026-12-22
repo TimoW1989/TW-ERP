@@ -427,7 +427,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
               onFehler={(e) => setMeldung({ tone: 'negative', title: 'Nicht freigegeben.', text: fehlertext(e), neuLaden: e instanceof ApiError && e.status === 409 })} />
           ) : null}
           {/* Wer Artikel nicht ändern darf (Vertrieb), kommt aus den Listen immer in die Anzeige; Dokumente legt er trotzdem ab, wenn der Server es erlaubt. */}
-          {a && a.indizes.length > 0 ? <Indexdokumente artikel={a} index={dokumentindex} onIndex={setDokumentindex} nurLesen={nurAnzeigen && darfAendern} /> : null}
+          {a && a.indizes.length > 0 ? <Indexdokumente artikel={a} index={dokumentindex} onIndex={setDokumentindex} nurLesen={nurAnzeigen && darfAendern} offenerZuerst={!nurAnzeigen && darf('material.index.freigeben')} /> : null}
           <Umrechnungskarte form={form} basis={basis} tabelle={tabelle} stamm={stamm}>
             {vorschauFehler.length ? (
               <ul className="tw-caption tw-card-note tw-punkte-note" aria-live="polite">

@@ -14,7 +14,7 @@ using TwErp.Kernel.Sicherheit;
 namespace TwErp.Dms;
 
 /// <summary>
-/// Dokumente mit Versionen an einem Objekt (docs/welle1-dms.md). Plattformmodul: Es kennt kein Fachmodul; welche Objekte es gibt und wer
+/// Dokumente mit Versionen an einem Objekt (docs/konzepte/dokumente.md). Plattformmodul: Es kennt kein Fachmodul; welche Objekte es gibt und wer
 /// sie sehen darf, melden die Fachmodule über <see cref="IDokumentobjekt"/>.
 /// </summary>
 public sealed class DmsModule : IModule

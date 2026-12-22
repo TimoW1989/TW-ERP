@@ -260,6 +260,12 @@ export function waehleArbeitsplatz(zeile: AgZeile, eingabe: string, stamm: Stamm
   return neu.saetze ? mitStamm(gewaehlt, neu) : gewaehlt
 }
 
+/** Arbeitsplätze kamen erst nach der Eingabe der Nummer: Zeilen ohne jeden Satz bekommen Bezeichnung und Stammsätze nachträglich. */
+export function holeStammNach(zeile: AgZeile, stamm: Stamm): AgZeile {
+  const ohneSatz = !zeile.fremd && !zeile.uebersteuert && zeile.ms === '' && zeile.ls === '0' && zeile.rl === ''
+  return ohneSatz && zeile.arbeitsplatz.trim() ? waehleArbeitsplatz(zeile, zeile.arbeitsplatz, stamm) : zeile
+}
+
 export type SatzFeld = 'ms' | 'ls' | 'rl' | 'eb' | 'es'
 
 const weichtAb = (z: AgZeile, s: StammEintrag) => {

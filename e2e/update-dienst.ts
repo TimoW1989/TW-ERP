@@ -80,6 +80,9 @@ export class Updatedienst {
     this.lauf = { id: 'l1', von: this.version, auf: NEU, benutzer: 'chef', angelegtAm: this.jetzt(), faelligAm: new Date(jetzt + minuten * MIN).toISOString(), status: 'geplant', schritt: null, beendetAm: null, grund: null }
   }
 
+  /** Die feste Uhr des Dienstes vorstellen. */
+  vergeht(sekunden: number) { this.o.jetzt = new Date(Date.parse(this.jetzt()) + sekunden * 1000).toISOString() }
+
   schritt(schritt: string) { this.lauf = { ...this.lauf!, status: 'beauftragt', schritt } }
 
   beende(status: string, grund: string | null = null) {
@@ -139,6 +142,8 @@ export const UPDATEANSICHTEN: { name: string; titel: string; open: (page: Page, 
   { name: 'vorlauf', titel: 'Vorlauf mit Hinweis', open: async (page, theme) => {
     const dienst = new Updatedienst({ jetzt: FEST })
     dienst.plane(5)
+    // Genau auf der Minutengrenze entschieden Millisekunden zwischen „5“ und „6 Minuten“.
+    dienst.vergeht(10)
     await openUpdate(page, dienst, theme)
     await expect(page.getByText('Update in 5 Minuten, bitte sichern.')).toBeVisible()
   } },

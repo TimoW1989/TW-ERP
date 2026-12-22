@@ -7,7 +7,10 @@ using TwErp.Kernel.Sicherheit;
 
 namespace TwErp.Kalkulation.Persistenz;
 
-/// <summary>Dokumente an der Kalkulation, Schlüssel = Kalkulationsnummer: sehen wie die Kalkulation, ablegen mit dem Recht zu ändern.</summary>
+/// <summary>
+/// Dokumente an der Kalkulation, Schlüssel = Kalkulationsnummer. Hier liegen Lieferantenangebote mit Einkaufspreisen: sehen und ablegen
+/// nur mit <c>kalkulation.details.sehen</c> (wie Sätze und Kosten), ablegen zusätzlich mit dem Recht zu ändern.
+/// </summary>
 internal sealed class KalkulationDokumente(KalkulationDbContext db, IBerechtigungen rechte) : IDokumentobjekt
 {
     public const string Art = "Kalkulation";
@@ -22,7 +25,8 @@ internal sealed class KalkulationDokumente(KalkulationDbContext db, IBerechtigun
         {
             return null;
         }
-        return new(nummer.ToString(CultureInfo.InvariantCulture), $"Kalkulation {nummer}", await rechte.HatAsync(KalkulationBerechtigungen.Sehen, ct), await rechte.HatAsync(KalkulationBerechtigungen.Aendern, ct));
+        var sehen = await rechte.HatAsync(KalkulationBerechtigungen.Sehen, ct) && await rechte.HatAsync(KalkulationBerechtigungen.Details, ct);
+        return new(nummer.ToString(CultureInfo.InvariantCulture), $"Kalkulation {nummer}", sehen, sehen && await rechte.HatAsync(KalkulationBerechtigungen.Aendern, ct));
     }
 
     /// <summary>Nach dem Löschen der Kalkulation gelten ihre Dokumente als entfernt.</summary>

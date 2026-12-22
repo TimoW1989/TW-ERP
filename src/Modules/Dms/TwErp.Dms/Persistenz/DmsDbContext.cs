@@ -11,7 +11,7 @@ namespace TwErp.Dms.Persistenz;
 
 /// <summary>
 /// Inhalt einer Datei, je Mandant und Prüfsumme genau einmal. Er liegt in Blöcken in der Datenbank: Sicherung, Update und Rückfall
-/// erfassen ihn damit ohne eigenen Weg, und Verweis und Inhalt können nicht auseinanderlaufen (Begründung: docs/welle1-dms.md).
+/// erfassen ihn damit ohne eigenen Weg, und Verweis und Inhalt können nicht auseinanderlaufen (Begründung: docs/konzepte/dokumente.md).
 /// </summary>
 internal sealed class DateiEintrag : IMandantEigen
 {

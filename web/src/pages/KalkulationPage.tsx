@@ -43,6 +43,7 @@ import {
   behalteSchluessel,
   formularAusAuftrag,
   formularZuAuftrag,
+  holeStammNach,
   gleicherBezug,
   leeresKalkulationsFormular,
   nachfolger,
@@ -141,11 +142,16 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
   const stichtag = gespeichert?.erstelltAm.slice(0, 10)
   useEffect(() => {
     const ctrl = new AbortController()
-    getKalkulationsArbeitsplaetze(ctrl.signal, stichtag).then(setAuswahl, (e: unknown) => {
+    getKalkulationsArbeitsplaetze(ctrl.signal, stichtag).then((liste) => {
+      setAuswahl(liste)
+      // Wer schneller tippt, als die Liste lädt, hat die Nummer schon eingetragen.
+      const nach = stammAus(liste)
+      setForm((f) => (f.arbeitsgaenge.some((z) => holeStammNach(z, nach) !== z) ? { ...f, arbeitsgaenge: f.arbeitsgaenge.map((z) => holeStammNach(z, nach)) } : f))
+    }, (e: unknown) => {
       if (!ctrl.signal.aborted) setMeldung({ tone: 'warning', title: 'Arbeitsplätze nicht geladen.', text: `${fehlertext(e)} Sätze von Hand eintragen.` })
     })
     return () => ctrl.abort()
-  }, [stichtag])
+  }, [stichtag, setForm])
 
   useEffect(() => {
     const ctrl = new AbortController()
@@ -499,7 +505,8 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
             text={staffelText}
             onText={setStaffelText}
           />
-          {gespeichert ? <Dokumentekarte objekt={kalkulationsbezug(gespeichert.nummer)} onAnzahl={setDokumente} /> : null}
+          {/* Dokumente der Kalkulation nennen Einkaufspreise (Lieferantenangebote): gleiches Recht wie die Kosten, der Server prüft es selbst. */}
+          {gespeichert && details ? <Dokumentekarte objekt={kalkulationsbezug(gespeichert.nummer)} onAnzahl={setDokumente} /> : null}
         </div>
         {gespeichert ? <div className="tw-kalk-protokoll"><Aenderungen laden={ladeAenderungen} stand={`${gespeichert.id}-${gespeichert.version}`} namen={namen} /></div> : null}
       </div>

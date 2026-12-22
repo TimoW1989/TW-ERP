@@ -221,14 +221,19 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
       Zuschnitt, Hersteller-Teilenummer an Zugekauftem. MM05 öffnet Vorartikel in derselben Führung beim ersten fehlenden Schritt und gibt Artikel und
       Index zusammen frei. MM02 nutzt dieselben Feldbausteine und führt zu den Chargen des Artikels.
    6. **Detailkalkulation je Technologie** ([Konzept](konzepte/detailkalkulation-technologien.md)): ~~5a Grundlage und
-      Drehen~~ (umgesetzt 22.12.), 5b Fräsen. Danach Sägen mit Hobeln und Plattenpressen vor Blech
+      Drehen~~ und ~~5b Fräsen mit Bohren~~ (umgesetzt 22.12.). Danach Sägen mit Hobeln und Plattenpressen vor Blech
       ([Plattenbearbeitung](konzepte/plattenbearbeitung.md): Übermaß, Zwischenstärken, Reihenfolge).
       **Stand 5a:** Technologie-Katalog in `ressourcen`, Vorgabe an der Gruppe (OP4A), eigene Liste mit Haupttechnologie am Arbeitsplatz (CR02),
       „Technologie fehlt“ in CR01. Baustein je Technologie (`IDetailtechnologie`), Drehen als erster; der Dialog zeichnet sich aus der Beschreibung.
       Ohne Arbeitsplatz erst Technologie wählen, nichts vorbelegt; ohne Baustein Zeiten von Hand; unpassendes Detail bleibt mit Warnung stehen.
       Gespeicherte Drehdetails im neuen Format, Ergebnisse zeichengleich (126 Referenzfälle). Maschinen- und Personenzeit getrennt, Tabelle
       `richtwert` und Pflege in KA11 als Gerüst (noch ohne mitgelieferte Tabelle).
-      Offen aus 5a: Arbeitsraumdaten (Breite, Dickenbereich, Vakuumplatte, Pressform) kommen mit der Technologie, die sie prüft (5b–5d); Vorschlag der
+      **Stand 5b:** Fräsen und Bohren rechnen als eigene Technologien mit Fräserklassen, Neben- und Wechselzeiten als Richtwerten (Konzept Abschnitt 9);
+      Arbeitsraum in CR02. Drehen unverändert (126 Referenzfälle zeichengleich).
+      Offen aus 5b: Gewindefräsen, Zentrieren, Aufbohren, Bohrbild als Baustein; Abtrag beim Planfräsen aus Roh- und Fertigteil; andere Teilezahl je
+      Aufspannung (erst Zuschnitt, dann Einzelteile); KW/KT beim Bohren und Drehen sind aus Stahl abgeleitet und eher vorsichtig (ein neuer Ansatz ändert
+      Drehzeiten, eigene Entscheidung); eine Nebenzeit je Schnitt am Arbeitsplatz geht vor die Positionierart.
+      Offen aus 5a: übrige Arbeitsraumdaten (Dickenbereich, Pressform) kommen mit der Technologie, die sie prüft (5c, 5d); Vorschlag der
       Werkstoffgruppe aus dem Werkstoff braucht die strukturierte Materialposition (Kalkulation Paket 3).
    **Neue Reihenfolge ab hier (Nutzer 22.12.2026, nach dem Praxisweg Anfrage bis Kalkulation):**
    7. ~~**R2 Fehler aus dem Praxisweg**~~ (umgesetzt 22.12.).
@@ -253,10 +258,18 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
       Feldrecht, gilt bis `preise`), Werkstoff und Werkstoffgruppe aus dem Artikel statt doppelt, **Löschschutz** für Artikel mit
       Kalkulation (`IArtikelverwendung`), Oberfläche in m² aus den Maßen. **Wiederholteil:** bei bekannter Zeichnung letzte
       Kalkulation mit Staffeln, Preisstand und Abweichungen vorschlagen ([Automatisierung](konzepte/automatisierung.md) 1, 2, 16).
-   9. **`dms`-Minimum:** Dateien am Artikelindex und an der Kalkulation ablegen, ansehen, versionieren.
-   9a. **`vorgang`-Kern und Grundlage der Automatik** (Nutzer 22.12.2026, vor A2): Aufgabenliste je Person und Rolle,
+   9. ~~**`dms`-Minimum**~~ (umgesetzt 22.12., [Konzept](konzepte/dokumente.md)): Dateien am Artikelindex und an der Kalkulation ablegen, ansehen, versionieren.
+      Dokumente der Kalkulation nur mit `kalkulation.details.sehen` (Einkaufspreise).
+      Offen: Auslesen (A2, A5), Volltextsuche, Vorschaubilder, Ansicht von TIFF, STEP und DXF; Hinweis „keine Zeichnung am Index“ in der Freigabeprüfung
+      (`IDokumente` ist dafür da); Zeichnungen des Artikels in der Kalkulation (mit 8); Zeugnisdatei am Zeugnis; Verlauf eines Dokuments in der Oberfläche;
+      Entferntes endgültig löschen (Aufbewahrungsfristen).
+   9a. ~~**`vorgang`-Kern und Grundlage der Automatik**~~ (Nutzer 22.12.2026, umgesetzt 22.12.): Aufgabenliste je Person und Rolle,
        Fristenwächter; dazu Automatik-Katalog im Manifest mit Schalter je Mandant, Herkunft „vom System“ am Änderungsprotokoll,
        Vorschlagsspeicher mit Annahme/Ablehnung. Selbsttätig läuft nur Internes (F16).
+       **Stand:** SBWP, Zähler in der Kopfleiste, die drei dringendsten auf der Startseite, SM36 mit Schalter, Frist und Eskalationskette; Automatiken
+       `material.freigabe.melden` und `ressourcen.pruefung.erinnern`.
+       Offen (Ausbau `vorgang`): Aufgabe von Hand anlegen, Rückfragen mit Entscheidung und Antwort an den Absender, Abschnitt „Vorgänge“ am Objekt,
+       Ereignisse; Vertretung und Abwesenheit; Aufbewahrung abgeschlossener Aufgaben; der Vorschlagsspeicher hat noch keinen Nutzer (erster: 8 oder A5).
    10. **A2 Anfragemappe** ([Konzept](konzepte/anfragebearbeitung.md), Abschnitt 9): Anfrage mit Fristen, Wunschtermin, Staffeln,
        Teileliste, Zuständigen, Rückfrage/nicht machbar, Dateien und Staffelübersicht mit Export → **A5** Zeichnungen auslesen
        (Text im PDF, klassische Texterkennung für Scans; ohne KI). E-Mails: Ablage per Ziehen, Postfach erst mit `integration`.
@@ -306,7 +319,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    Person, Zeichnungsnummer/Index ab der ersten Sicherung, Artikel ab der Anfrage als Vorartikel, Vertrieb mit Feldrecht
    `kalkulation.preisgrenze.sehen`.
 6. **Detailkalkulation Fräsen** (Nutzerwunsch: noch Phase 1). Jetzt 5b nach
-   [Konzept](konzepte/detailkalkulation-technologien.md); die Grundlage 5a steht.
+   [Konzept](konzepte/detailkalkulation-technologien.md): 5a und 5b umgesetzt.
 7. **Bedienung wie ein Werkzeug:** Raster mit Tastatur (Pfeile, Enter, Einfg/Entf), Undo,
    Rückfrage bei ungesicherten Änderungen, fixierter Kopf mit Ergebnis, Druckansicht/PDF.
 8. **Material strukturiert:** Werkstoffstamm (Dichte, Preis/kg, Werkstoffgruppe), Halbzeuge
@@ -345,6 +358,19 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Praxisrunde Welle 1 (22.12.), Vertrieb und AV: Anfrage mit drei Zeichnungen in MM05 erfasst (50000007 bis 50000009), Zeichnung in MM05 angesehen, Halteplatte als Frästeil mit
+  Detail kalkuliert (te 3,54 min, 18,32 € bei 50 Stk), Lieferantenangebot an der Kalkulation abgelegt, Gewicht ergänzt, Aufgabe nach gut zwei Sekunden im Zähler, daraus freigegeben,
+  Aufgabe erledigt sich. Der Vertrieb sieht Preis und Zeichnung, das Angebot nicht. Gleich behoben: Wer in KA01 den Arbeitsplatz eintippte, bevor die Liste geladen war, bekam weder
+  Bezeichnung noch Sätze und die falsche Meldung „Stammsatz geändert“. MM02 zeigte bei offenem Index die Dokumente des alten.
+  Offen: Von der Kalkulation führt kein Weg zur Zeichnung, Artikelnummer, Maße und Gewicht werden abgetippt (Paket 3). Fehlt einem neuen Vorartikel nur das Gewicht, das auf der
+  Zeichnung steht, erfährt die AV nichts davon (A2/A5). Der Vertrieb erfährt nicht, dass kalkuliert oder freigegeben ist (Ausbau `vorgang`). Am freigegebenen Index lädt die Karte
+  den Vertrieb zum Ablegen ein, nimmt aber keine Zeichnung an. Die Zusammenfassung in MM05 nennt den Index in Arbeit nur im Hinweis, nicht bei den Angaben.
+- Meister: Es gibt keine Rolle dafür, am nächsten kommt die Arbeitsvorbereitung (sieht Prüffristen als Aufgaben, Kapazität, Zeichnung). Sie darf aber zu viel (Artikel freigeben,
+  Sätze sehen), und es fehlt, was der Meister braucht: Aufträge seiner Gruppe, Aufgaben an Werker geben, Verzögerung melden. Der Werker sieht die Zeichnung, aber keine Aufgaben.
+  Rolle mit `fertigung`; Prüfaufgaben gehen bis dahin an die AV.
+- Betrieb, Funde aus `dms` (22.12.): `pg_dump` mit `-Z zstd:3` sichert 50 MB in 2,4 s statt 6,7 s (`Postgres.SichernAsync`). Sicherungen vor Updates bleiben alle liegen und enthalten
+  künftig alle Dokumente: Aufbewahrung (Betrieb Paket 2) wird dringlicher. Beim Update von Hand gehen Eingaben zwischen Beginn der Sicherung und Anhalten verloren, wenn es scheitert.
+- Prüffrist ohne Prüfnachweis (Ergebnis, Prüfer): die Aufgabe erledigt sich allein mit dem neuen Datum. Kommt mit `instandhaltung`/`qualitaet`.
 - Praxisrunde R2 (22.12.), Vertrieb und AV: zwei Teile erfasst, Tippfehler berichtigt, bekannte Zeichnung mit anderem Werkstoff, Freigabe, neuer Index; läuft durch.
   Eingaben: erstes Teil 49 Tasten, zweites 34, bekannte Zeichnung 41 und ein Klick je übernommenem Wert, Tippfehler 17 und ein Klick (vorher nicht möglich); AV: Freigabe
   6 Tasten und ein Klick, Index freigeben drei Klicks. Der Aufwand je neuem Teil ist damit unverändert (33–57), er sinkt erst mit A2 und A5. Offen: Ein vertippter Index lässt
@@ -406,6 +432,25 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Annahmen
 
+- 5b Fräsen (22.12.):
+  - Schnittwerte, Fräserklassen, Neben- und Wechselzeiten sind Startwerte aus üblichen Bereichen, an keinem echten Teil geprüft. **Vor Angeboten mit ein paar nachkalkulierten Teilen
+    abgleichen** (Kalibrierfaktor in CR02). Die Migration ersetzt nur Zeilen mit Herkunft „Richtwert“.
+  - Alle Teile einer Aufspannung werden mit einem Werkzeug bearbeitet, bevor gewechselt wird; beide Aufspannungen haben gleich viele Teile.
+  - Reicht die Leistung nicht, rechnet Fräsen mit kleinerem Vorschub weiter; Drehen warnt nur.
+  - Werkstückwechsel: Vorgabe am Arbeitsplatz und Richtwert gelten je Zuschnitt, die Eingabe an der Aufspannung für alle Zuschnitte zusammen.
+  - Innenkontur rechnet die Konturlänge statt der kürzeren Mittelpunktbahn, mehrere Umläufe außen alle mit der Bahn am Fertigmaß.
+  - Die Vakuumplatte steht als L × B am Arbeitsplatz und zieht um, sobald Betriebsmittel Maße haben.
+- 9 Dokumente (22.12.): siehe [Konzept](konzepte/dokumente.md), „Festlegungen“. Inhalte liegen in der Datenbank. Dokumente an der Kalkulation sieht nur, wer Kosten sieht (Hauptsitzung).
+  Leitplanken F2, F3 und F14 können in „Absicherung“ jetzt Tests nennen (Änderung nur durch den Nutzer).
+- 9a Aufgaben und Automatik (22.12.):
+  - „Artikel freigeben“ entsteht nur, wenn einem Vorartikel **alles außer der Freigabe** vorliegt oder ein freigegebener Artikel einen Index in Arbeit hat; sonst erzeugte jede Anfrage
+    eine Aufgabe. Mit `auftrag` enger fassen: erst, wenn ein Auftrag wartet.
+  - Arbeitszeit 7 bis 15 Uhr ohne Pausen, je Mandant in SM36; Fristen nach Schichtmodell mit dem Werker-Terminal.
+  - Ohne Rollen Meister, AV-Leitung, Vertriebsleitung und Geschäftsführung endet jede Eskalation beim Administrator. Sie fügt eine Rolle hinzu, die bisherige behält die Aufgabe.
+  - Selbst erledigende Aufgaben lassen sich von Hand nur mit Begründung abschließen und kommen für denselben Anlass nicht wieder.
+  - Neue Fristen gelten für neue Aufgaben; eine neue zuständige Rolle nimmt die offenen mit.
+  - Die Herkunft steht im Benutzernamen `system (Automatik <Kennung>)`, nicht in eigener Spalte; nachrüsten geht ohne Datenverlust.
+  - Anbindung über Vertrag statt Ereignis: ein Modul abonniert sein eigenes Ereignis nicht, und `vorgang` kennt kein höheres Modul.
 - 7b Lange Listen (22.12.):
   - 100 Zeilen je Seite, höchstens 200 je Anfrage; blättern statt endlos nachladen, damit Seite und Adresse zusammenpassen und Drucken und Tastatur berechenbar bleiben.
   - Suche, Filter, Sortierung und Seite ersetzen den Verlaufseintrag: „Zurück“ führt aus der Liste heraus, nicht durch jeden Tastendruck.
@@ -642,6 +687,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-22 Welle 1: 5b Fräsen und Bohren, 9 `dms`-Minimum, 9a `vorgang`-Kern und Automatik; Release v2026.12.17.
 - 2026-12-22 `eae91ba` Paket 7b Listen seitenweise; Release v2026.12.16.
 - 2026-12-22 `f003528` Paket 7a Update über die Oberfläche; Release v2026.12.15.
 - 2026-12-22 `0c6dbc6` Paket R2 Fehler aus dem Praxisweg (2e.7). Release v2026.12.14.

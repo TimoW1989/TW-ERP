@@ -361,7 +361,7 @@ public sealed class DokumenteDatenbankTests(DatenbankFixture db) : IClassFixture
     }
 
     [DatenbankFact]
-    public async Task Kalkulation_Dokumente_folgen_dem_Recht_an_der_Kalkulation_und_dem_Loeschen()
+    public async Task Dokumente_der_Kalkulation_nur_mit_Recht_auf_die_Kosten_und_bis_zum_Loeschen()
     {
         using var kalkulator = db.Factory.Als(Systemrollen.Kalkulator);
         var auftrag = await Json(await kalkulator.GetAsync(U("/api/kalkulation/beispiel/auftrag")));
@@ -369,11 +369,27 @@ public sealed class DokumenteDatenbankTests(DatenbankFixture db) : IClassFixture
         var objekt = $"kalkulation|Kalkulation|{k.GetProperty("nummer").GetInt32()}";
         await Abgelegt(kalkulator, objekt, "Anfrage.eml", "From: x\r\n\r\nHallo");
 
+        var d = Assert.Single(await Liste(kalkulator, objekt));
+        var id = d.GetProperty("id").GetString();
+
+        // Lieferantenangebote nennen Einkaufspreise: ohne kalkulation.details.sehen gibt es weder Liste (und damit keine Zahl) noch Inhalt
+        // oder Verlauf, auch nicht über die Id; die Kalkulation selbst sehen Vertrieb und „Nur lesen“ weiter.
+        foreach (var rolle in new[] { Systemrollen.Vertrieb, Systemrollen.NurLesen, Systemrollen.Werker })
+        {
+            using var ohne = db.Factory.Als(rolle);
+            if (rolle != Systemrollen.Werker)
+            {
+                Assert.Equal(HttpStatusCode.OK, (await ohne.GetAsync(U($"/api/kalkulation/{k.GetProperty("id").GetString()}"))).StatusCode);
+            }
+            Assert.Equal(HttpStatusCode.NotFound, (await ohne.GetAsync(U(Url(objekt)))).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await ohne.GetAsync(U(InhaltUrl(d)))).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await ohne.GetAsync(U($"/api/dms/dokumente/{id}/aenderungen"))).StatusCode);
+        }
         using var vertrieb = db.Factory.Als(Systemrollen.Vertrieb);
-        var d = Assert.Single(await Liste(vertrieb, objekt));
-        Assert.Equal(HttpStatusCode.Forbidden, (await Ablegen(vertrieb, objekt, "x.pdf", Pdf)).StatusCode);
-        using var werker = db.Factory.Als(Systemrollen.Werker);
-        Assert.Equal(HttpStatusCode.NotFound, (await werker.GetAsync(U(InhaltUrl(d)))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Ablegen(vertrieb, objekt, "x.pdf", Pdf)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await vertrieb.PutAsJsonAsync(U($"/api/dms/dokumente/{id}"), new { art = "Sonstiges", stand = 1 })).StatusCode);
+        using var av = db.Factory.Als(Systemrollen.Arbeitsvorbereitung);
+        Assert.Single(await Liste(av, objekt));
 
         Assert.Equal(HttpStatusCode.NoContent, (await kalkulator.DeleteAsync(U($"/api/kalkulation/{k.GetProperty("id").GetString()}"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await kalkulator.GetAsync(U(InhaltUrl(d)))).StatusCode);

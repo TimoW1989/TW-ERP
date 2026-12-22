@@ -720,7 +720,7 @@ Verträge `IChargenAuskunft`, `IRezyklatPruefung` (Abnehmer als record mit `Rezy
 
 ### Modul Dokumente (`dms`)
 
-Entscheidungen (Speicherort, Sicherheit, Annahmen): [welle1-dms.md](welle1-dms.md). Dokumente hängen an einem `Objektbezug(Modul, Objektart, Schluessel)`; `dms` kennt kein Fachmodul.
+Entscheidungen (Speicherort, Sicherheit, Annahmen): [Konzept Dokumente](konzepte/dokumente.md). Dokumente hängen an einem `Objektbezug(Modul, Objektart, Schluessel)`; `dms` kennt kein Fachmodul.
 
 **Dokumente an ein weiteres Objekt hängen:** `TwErp.Dms.Contracts` referenzieren (Manifest `Nutzt`), `IDokumentobjekt` implementieren und registrieren – `FindeAsync` sagt, ob es das
 Objekt gibt, was der Benutzer daran darf und ob Zeichnungen festgeschrieben sind (Vorbild `ArtikelindexDokumente`). Nach dem Löschen des Objekts
@@ -810,6 +810,18 @@ Ab 22.12.2026 entstehen Pakete in Wellen: zwei bis drei gleichzeitig, danach ein
 3. **Prüfen im Zweig:** Build ohne Warnungen und die Tests der geänderten Teile (Leitplanke Q2).
 4. **Zusammenführen:** Zweige nacheinander in einen Wellenzweig, dann Bildvorlagen einmal neu, alle Prüfstufen, Testrunde in einer Rolle.
 5. **Ausliefern:** erst dann `main`, Tag und ein Release. Eilige Fehler gehen als eigenes kleines Release dazwischen.
+
+Erfahrungen aus Welle 1:
+
+- **Keine von Hand gezählten Summen in Tests.** Zahl der Migrationen, Schemas und Module kollidiert in jeder Welle. Module kommen aus `Modullandschaft.Katalog`, Migrationen
+  zählt `DatenbankTests` selbst. Bleiben muss nur die Rollentabelle in `EndpunktschutzTests` (sie ist die Prüfung).
+- **Gemeinsamer Kerntyp:** Brauchen zwei Pakete denselben neuen Typ, vorab festlegen, wer ihn anlegt; das andere übernimmt die Datei wortgleich.
+- **Stand je Paket** in `docs/welle<n>-<paket>.md` (gebaut, Annahmen, Funde, offen). Beim Zusammenführen ins Backlog bzw. Konzept übernehmen und löschen; nicht aus Code darauf verweisen.
+- **Zusammenspiel** prüft kein Zweig allein: `e2e/zusammenspiel.spec.ts` ergänzen, sobald zwei Pakete am selben Objekt hängen.
+- **Playwright-Filter** ist ein Muster über den ganzen Pfad und trifft auch den Ordner der Arbeitskopie: in `TW-ERP-wt/fraesen` läuft mit `fraesen` alles. `e2e/fraesen.spec` angeben.
+- **Visual immer mit einem Worker** (Vorgabe der Konfiguration): mehrere setzen sich gegenseitig den Demomandanten zurück.
+- **Bildvorlagen** erneuert `npm run test:visual:update` vollständig. Kleine Änderungen (unter 200 Pixel, z. B. ein Symbol in der Kopfleiste) lässt der Vergleich durch; ohne
+  vollständiges Erneuern sammeln sie sich an. Danach die Änderungen gegen das letzte Release ansehen.
 
 ### Mehrere Arbeitskopien
 

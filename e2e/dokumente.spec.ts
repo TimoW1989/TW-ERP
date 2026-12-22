@@ -79,10 +79,12 @@ test.describe('als Vertrieb', () => {
     }
   })
 
-  test('KA02: Dokumente sehen, nicht ablegen', async ({ page, request }) => {
-    await openKalkulationBearbeiten(page, await demoKalkulation(request))
-    await expect(karte(page).getByText('Noch keine Dokumente.')).toBeVisible()
-    await expect(page.getByTestId('dokumente')).toHaveCount(0)
+  test('KA02: weder Karte noch Zähler, der Server nennt die Dokumente nicht (Einkaufspreise)', async ({ page, request }) => {
+    const nummer = await demoKalkulation(request)
+    await openKalkulationBearbeiten(page, nummer)
+    await expect(karte(page)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Dokumente/ })).toHaveCount(0)
+    expect((await request.get(`/api/dms/dokumente?modul=kalkulation&objektart=Kalkulation&schluessel=${nummer}`)).status()).toBe(404)
   })
 })
 

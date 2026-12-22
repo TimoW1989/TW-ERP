@@ -367,3 +367,16 @@ test('Änderungsprotokoll: neuer Arbeitsgang ohne leere Felder, Bezeichnungen mi
     await kalkulationLoeschen(request, nummer)
   }
 })
+
+test('Arbeitsplatz schneller eingetippt, als die Liste lädt: Bezeichnung und Sätze kommen nach', async ({ page }) => {
+  await page.route('**/api/kalkulation/arbeitsplaetze*', async (r) => { await new Promise((fertig) => setTimeout(fertig, 1500)); await r.continue() })
+  await page.goto('/#/kalkulation')
+  await page.getByRole('textbox', { name: 'Bezeichnung', exact: true }).fill('Schnell getippt')
+  await page.getByRole('textbox', { name: 'Losgröße' }).fill('50')
+  await page.getByRole('combobox', { name: 'Arbeitsplatz 0010' }).fill('2201')
+  await page.keyboard.press('Tab')
+  await page.getByRole('textbox', { name: 'Stückzeit 0010' }).fill('3,5')
+  await expect(verkaufspreis(page)).not.toContainText('–')
+  await expect(page.getByText('Stammsatz geändert.')).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: 'Stückzeit 0010' })).toHaveValue('3,5')
+})
