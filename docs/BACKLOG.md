@@ -504,6 +504,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-22 `bebc1cd` Paket G2 Kalkulationsseite (2e.3); Release v2026.12.10.
 - 2026-12-22 `75f9792` Paket G1 GUI-Rahmen (2e.2); Release v2026.12.9.
 - 2026-12-22 `2e1de30` Paket R1 Funde der AV-Testrunde (2e.1); Release v2026.12.8.
 - 2026-12-22 Sporadisch roter E2E „Direktlink“ (und „Anmelden, falsches Passwort“): Fehler im Server, nicht im Test. Stand nach einem Fehlversuch der Zähler nicht auf 0, setzte ihn jede richtige Anmeldung zurück; zwei gleichzeitige Anmeldungen desselben Benutzers stießen am Concurrency-Stempel zusammen und eine bekam 401. Gleichzeitige Fehlversuche zählten aus demselben Grund nicht alle (Kontosperre umgehbar). Jetzt Wiederholung mit frischem Stand; 120 von 120 Läufen ohne Retry grün.
