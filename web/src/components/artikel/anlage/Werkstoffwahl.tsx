@@ -1,5 +1,5 @@
-import { useState, type KeyboardEvent } from 'react'
-import { feldregel, werkstoffeZu, zahlText, type Werkstoff } from '../../../lib/material'
+import { useEffect, useState, type KeyboardEvent } from 'react'
+import { feldregel, getWerkstoffvorschlaege, werkstoffeZu, zahlText, type Werkstoff, type Werkstoffvorschlag } from '../../../lib/material'
 import { hrefFor } from '../../../lib/router'
 import { sucher } from '../../../lib/suche'
 import { Card } from '../../Card'
@@ -56,8 +56,23 @@ export function Werkstoffwahl({ k, darfAnlegen, onWerkstoff }: { k: Feldkontext;
   const einordnung = hatFeld('rezyklat') && (gewaehlt?.art === 'Kunststoff' || k.form.vorlage === 'mahlgut') ? (k.vorschau?.rezyklat ?? null) : null
   const folgtAus = k.form.vorlage === 'mahlgut' ? 'Mahlgut ist immer 100 % Rezyklat' : k.form.sorte.trim() ? 'Folgt aus der Sorte' : 'Folgt aus der Sorte, noch keine gewählt'
 
+  // Vorartikel: Text der Zeichnung mit passenden Werkstoffen, solange noch keiner zugeordnet ist.
+  const laut = k.artikel?.werkstoffText ?? null
+  const [vorschlaege, setVorschlaege] = useState<Werkstoffvorschlag[]>([])
+  useEffect(() => {
+    if (!laut) return
+    const ctrl = new AbortController()
+    getWerkstoffvorschlaege(laut, ctrl.signal).then(setVorschlaege, () => undefined)
+    return () => ctrl.abort()
+  }, [laut])
+
   return (
     <>
+      {laut ? (
+        <MessageStrip tone="information" title={`Auf der Zeichnung steht „${laut}“.`} actions={gewaehlt ? undefined : vorschlaege.map((v) => (
+          <button key={v.nummer} type="button" className="tw-btn" onClick={() => onWerkstoff(v.nummer)}>{`${v.nummer} ${v.bezeichnung} wählen`}</button>
+        ))}>{gewaehlt ? 'Der Text bleibt am Artikel stehen.' : vorschlaege.length ? 'Passend aus dem Stamm:' : 'Im Stamm passt nichts dazu; unten suchen oder den Werkstoff anlegen lassen.'}</MessageStrip>
+      ) : null}
       {pflicht ? null : (
         <MessageStrip tone="information" title="Freiwillig.">{`${k.vorlage?.bezeichnung ?? 'Dieser Artikel'} kommt auch ohne Werkstoff aus, dann einfach „Weiter“.`}</MessageStrip>
       )}

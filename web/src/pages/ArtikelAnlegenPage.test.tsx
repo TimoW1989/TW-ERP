@@ -123,6 +123,14 @@ describe('Geführte Anlage', () => {
     fireEvent.blur(feld('bezeichnung'))
     expect(feld('bezeichnung').value).toBe('Platte REIN 30 mm')
   })
+  it('vor dem Laden getippte Ziffer und Enter gelten, sobald die Kacheln da sind', async () => {
+    render(mitRechten(AV, <ArtikelAnlegenPage route={{ page: 'artikel-anlegen' }} onOpen={() => undefined} />))
+    expect(document.querySelector('[data-art]')).toBeNull()
+    taste('3')
+    fireEvent.keyDown(document.body, { key: 'Enter' })
+    await waitFor(() => { expect(document.querySelector('[data-vorlage="pressplatte"]')?.getAttribute('aria-pressed')).toBe('true') })
+    expect((document.activeElement as HTMLElement).dataset.vorlage).toBe('pressplatte')
+  })
   it('Weiter bleibt mit Meldung am Feld stehen; Strg+S springt zum ersten Schritt, dem etwas fehlt', async () => {
     await oeffne()
     strg('Enter')

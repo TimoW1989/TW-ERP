@@ -183,6 +183,10 @@ export interface Artikel {
   verkaufseinheit: string | null
   einheiten: Umrechnungszeile[]
   gesperrt: boolean
+  /** Fehlt nur bei Sperren aus der Zeit vor der Pflicht. */
+  sperrgrund: string | null
+  /** Werkstoff wie auf der Zeichnung („42CrMo4+QT“); bleibt auch nach der Zuordnung stehen. */
+  werkstoffText: string | null
   version: number
   geaendertAm: string
   zeichnungsteil: boolean
@@ -239,6 +243,8 @@ export interface ArtikelEingabe {
   verkaufseinheit: string | null
   einheiten: BrueckeEingabe[]
   gesperrt: boolean
+  /** Pflicht beim Sperren; an einem gesperrten Artikel weggelassen = der bisherige bleibt. */
+  sperrgrund?: string | null
   version: number
   zeichnungsteil: boolean
   zeichnungsnummer: string | null
@@ -291,6 +297,9 @@ export function artikelUrl(f: Artikelfilter): string {
 export const getArtikelliste = (f: Artikelfilter, signal?: AbortSignal) => get<Artikel[]>(artikelUrl(f), signal)
 export const findArtikel = async (nummer: string, signal?: AbortSignal) =>
   (await get<Artikel[]>(`${MAT}/artikel?nummer=${encodeURIComponent(nummer)}`, signal))[0] ?? null
+export interface Werkstoffvorschlag { nummer: string; bezeichnung: string }
+/** Passende Werkstoffe zum Text einer Zeichnung („C45 (1.0503)“), der beste zuerst. */
+export const getWerkstoffvorschlaege = (text: string, signal?: AbortSignal) => get<Werkstoffvorschlag[]>(`${MAT}/werkstoffe/vorschlaege?text=${encodeURIComponent(text)}`, signal)
 export const createArtikel = (e: ArtikelEingabe) => anfrage<Artikel>('POST', `${MAT}/artikel`, e)
 export const updateArtikel = (id: string, e: ArtikelEingabe) => anfrage<Artikel>('PUT', `${MAT}/artikel/${id}`, e)
 export const deleteArtikel = (id: string, version: number) => anfrage<void>('DELETE', `${MAT}/artikel/${id}?version=${version}`)

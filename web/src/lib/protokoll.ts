@@ -82,6 +82,8 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   Neuware: f('Neuware'),
   Farben: f('Farben'),
   ErsetztDurch: f('Ersetzt durch'),
+  Sperrgrund: f('Sperrgrund'),
+  WerkstoffText: f('Werkstoff laut Zeichnung'),
   Laenge: f('Länge', 'mm'),
   Breite: f('Breite', 'mm'),
   DichteGcm3: f('Dichte', 'g/cm³'),

@@ -153,7 +153,7 @@ public sealed class ArtikelartenDatenbankTests(DatenbankFixture db) : IClassFixt
         Assert.Contains("selbst", (await Fehler(client.PutAsJsonAsync(pfadAlt, ersetzt)))["ersetztDurch"], StringComparison.Ordinal);
         ersetzt["ersetztDurch"] = "50000004"; // Vorartikel
         Assert.Contains("nicht freigegeben", (await Fehler(client.PutAsJsonAsync(pfadAlt, ersetzt)))["ersetztDurch"], StringComparison.Ordinal);
-        (ersetzt["ersetztDurch"], ersetzt["gesperrt"]) = (T(neu, "nummer"), true);
+        (ersetzt["ersetztDurch"], ersetzt["gesperrt"], ersetzt["sperrgrund"]) = (T(neu, "nummer"), true, "Wechsel der Artikelart");
         using var gesichert = await client.PutAsJsonAsync(pfadAlt, ersetzt);
         Assert.True(gesichert.StatusCode == HttpStatusCode.OK, await gesichert.Content.ReadAsStringAsync());
         var zurueck = Eingabe(neu);

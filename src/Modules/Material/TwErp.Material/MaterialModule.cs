@@ -26,7 +26,7 @@ public sealed class MaterialModule : IModule
     /// <summary>Modulkennung, zugleich Routenpräfix und Datenbankschema.</summary>
     public const string Kennung = "material";
 
-    public ModuleManifest Manifest { get; } = new(Kennung, "Material", "0.4.0", [], MaterialBerechtigungen.Alle, MaterialBerechtigungen.Rollen)
+    public ModuleManifest Manifest { get; } = new(Kennung, "Material", "0.5.0", [], MaterialBerechtigungen.Alle, MaterialBerechtigungen.Rollen)
     {
         Schicht = Schicht.Stammdaten,
         Veroeffentlicht = [typeof(ArtikelindexFreigegeben), typeof(ArtikelFreigegeben)],
@@ -58,7 +58,8 @@ public sealed class MaterialModule : IModule
         services.AddScoped<INummernkreisBestand, ArtikelNummernbestand>();
         services.AddScoped<INummernkreisBestand, ChargenNummernbestand>();
         services.AddScoped<Artikelnummern>();
-        services.AddScoped<IVorartikel, Vorartikeldienst>();
+        services.AddScoped<Vorartikeldienst>();
+        services.AddScoped<IVorartikel>(d => d.GetRequiredService<Vorartikeldienst>());
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -139,7 +140,7 @@ public static class MaterialBerechtigungen
     /// </summary>
     public const string NummerVorgeben = "material.artikelnummer.vorgeben";
 
-    /// <summary>Vorartikel aus einer Anfrage anlegen (kein MM01-Recht nötig) und die Arbeitsliste MM05 sehen.</summary>
+    /// <summary>Vorartikel aus einer Anfrage anlegen (kein MM01-Recht nötig), selbst erfasste bis zur Freigabe berichtigen und die Arbeitsliste MM05 sehen.</summary>
     public const string VorartikelAnlegen = "material.vorartikel.anlegen";
 
     /// <summary>Vorartikel zum Auftrag freigeben.</summary>
@@ -178,7 +179,7 @@ public static class MaterialBerechtigungen
         new(ArtikelAendern, "Artikel ändern und sperren", Artikel, Voraussetzt: [ArtikelSehen, WerkstoffSehen]),
         new(ArtikelLoeschen, "Artikel löschen", Artikel, Voraussetzt: [ArtikelSehen]),
         new(NummerVorgeben, "Artikelnummer beim Import vorgeben (nur gezielt vergeben)", Artikel, Voraussetzt: [ArtikelAnlegen], NurGezielt: true),
-        new(VorartikelAnlegen, "Vorartikel aus Anfragen anlegen, Arbeitsliste MM05", Artikel, Voraussetzt: [ArtikelSehen, WerkstoffSehen]),
+        new(VorartikelAnlegen, "Vorartikel aus Anfragen anlegen, eigene bis zur Freigabe berichtigen, Arbeitsliste MM05", Artikel, Voraussetzt: [ArtikelSehen, WerkstoffSehen]),
         new(ArtikelFreigeben, "Vorartikel zum Auftrag freigeben", Artikel, Voraussetzt: [ArtikelAendern, VorartikelAnlegen]),
         new(ArtikelArchivieren, "Vorartikel archivieren und wieder aufnehmen", Artikel, Voraussetzt: [VorartikelAnlegen]),
         new(IndexFreigeben, "Zeichnungsindex freigeben, aktuell setzen, sperren", Artikel, Voraussetzt: [ArtikelSehen]),

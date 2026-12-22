@@ -14,6 +14,9 @@ namespace TwErp.Material.Persistenz;
 public enum Vorartikelansicht
 {
     Offen,
+
+    /// <summary>Freigegebene Artikel mit einem Zeichnungsindex „in Arbeit“: Aufgabe der Arbeitsvorbereitung.</summary>
+    IndexOffen,
     Archivvorschlag,
     Archiviert,
 }
@@ -21,15 +24,31 @@ public enum Vorartikelansicht
 /// <summary>Einzelne Anlage in MM05; Felder wie <see cref="Vorartikelauftrag"/>, Prüfung am Feld.</summary>
 public sealed record VorartikelEingabe(string? Kunde, string? Zeichnungsnummer, string? Index, string? Bezeichnung, string? Vorlage, string? Werkstoff = null, string? KundenSachnummer = null);
 
-/// <summary>Ergebnis der Anlage: Befund, Artikelnummer, Index und Hinweise.</summary>
-public sealed record VorartikelAntwort(string Befund, string Artikel, string Index, string Status, IReadOnlyList<string> Hinweise);
+/// <summary>
+/// Berichtigung eines Vorartikels in MM05; nicht genannte Felder (null) bleiben, eine leere Kann-Angabe wird gelöscht.
+/// <paramref name="Werkstoff"/> ist der Text der Zeichnung, <paramref name="WerkstoffNummer"/> ordnet einen Werkstoff des Stamms zu und
+/// lässt den Text stehen.
+/// </summary>
+public sealed record VorartikelBerichtigung(int Version, string? Kunde = null, string? Zeichnungsnummer = null, string? Bezeichnung = null, string? Vorlage = null,
+    string? Werkstoff = null, string? WerkstoffNummer = null, string? KundenSachnummer = null);
 
-/// <summary>Zeile der Arbeitsliste. <paramref name="Fehlend"/>: was zur Freigabe noch fehlt (leer = freigebbar).</summary>
+/// <summary>
+/// Ergebnis der Anlage oder Berichtigung („Berichtigt“) mit dem Stand des Artikels danach. <paramref name="Berichtigbar"/>: der Aufrufer
+/// darf abweichende Angaben übernehmen.
+/// </summary>
+public sealed record VorartikelAntwort(string Befund, string Artikel, string Index, string Status, IReadOnlyList<string> Hinweise, Guid Id, int Version,
+    bool Gesperrt, string? Sperrgrund, bool Berichtigbar, IReadOnlyList<Vorartikelabweichung> Abweichungen, IReadOnlyList<Werkstoffvorschlag> Werkstoffvorschlaege);
+
+/// <summary>
+/// Zeile der Arbeitsliste. <paramref name="Fehlend"/>: was zur Freigabe noch fehlt (leer = freigebbar). <paramref name="Index"/> ist der
+/// neueste, in der Ansicht „Index offen“ der neueste in Arbeit. <paramref name="Berichtigbar"/>: für den Aufrufer.
+/// </summary>
 public sealed record Vorartikelzeile(Guid Id, string Nummer, string Bezeichnung, string? Kunde, string? Zeichnungsnummer, string? Index, string? Indexstatus, int WeitereIndizes,
-    string? VorlageBezeichnung, string? Werkstoff, string? KundenSachnummer, bool Gesperrt, IReadOnlyList<string> Fehlend, DateTimeOffset ZuletztAm, int Version);
+    string? VorlageBezeichnung, string? Werkstoff, string? KundenSachnummer, bool Gesperrt, IReadOnlyList<string> Fehlend, DateTimeOffset ZuletztAm, int Version,
+    Guid? IndexId, string? AktuellerIndex, string? Vorlage, string? WerkstoffNummer, string? WerkstoffText, string? Sperrgrund, bool Berichtigbar);
 
 /// <summary>Arbeitsliste mit Zählern je Ansicht und der Archivfrist des Mandanten.</summary>
-public sealed record Vorartikelliste(IReadOnlyList<Vorartikelzeile> Zeilen, int Gesamt, int Offen, int Archivvorschlag, int Archiviert, int ArchivfristMonate, int EinstellungVersion);
+public sealed record Vorartikelliste(IReadOnlyList<Vorartikelzeile> Zeilen, int Gesamt, int Offen, int IndexOffen, int Archivvorschlag, int Archiviert, int ArchivfristMonate, int EinstellungVersion);
 
 /// <summary>Was zur Freigabe fehlt (Feld → Klartext) und Hinweise; <paramref name="Freigebbar"/> = nichts fehlt.</summary>
 public sealed record Freigabestand(bool Freigebbar, IReadOnlyDictionary<string, string> Fehlend, IReadOnlyList<string> Hinweise);
@@ -61,6 +80,7 @@ internal static class VorartikelEndpunkte
     {
         api.MapGet("/vorartikel", Liste).Berechtigung(MaterialBerechtigungen.VorartikelAnlegen);
         api.MapPost("/vorartikel", Anlegen).Berechtigung(MaterialBerechtigungen.VorartikelAnlegen);
+        api.MapPut("/vorartikel/{id:guid}", Berichtigen).Berechtigung(MaterialBerechtigungen.VorartikelAnlegen).PrueftSelbst(MaterialBerechtigungen.ArtikelAendern);
         api.MapPost("/vorartikel/archivieren", Archivieren).Berechtigung(MaterialBerechtigungen.ArtikelArchivieren);
         api.MapPut("/vorartikel/einstellung", Einstellung).Berechtigung(MaterialBerechtigungen.ArtikelArchivieren);
         api.MapGet("/artikel/{id:guid}/freigabe", Freigabe).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
@@ -68,7 +88,7 @@ internal static class VorartikelEndpunkte
         api.MapPost("/artikel/{id:guid}/wiederaufnehmen", Wiederaufnehmen).Berechtigung(MaterialBerechtigungen.ArtikelArchivieren);
     }
 
-    private static async Task<IResult> Anlegen(VorartikelEingabe e, IVorartikel vorartikel, CancellationToken ct)
+    private static async Task<IResult> Anlegen(VorartikelEingabe e, IVorartikel vorartikel, MaterialDbContext db, IAktuellerBenutzer benutzer, IBerechtigungen rechte, CancellationToken ct)
     {
         var r = await vorartikel.AnlegenOderFindenAsync(
             new Vorartikelauftrag(e.Kunde ?? "", e.Zeichnungsnummer ?? "", e.Index ?? "", e.Bezeichnung ?? "", e.Vorlage ?? "", e.Werkstoff, e.KundenSachnummer), ct);
@@ -76,15 +96,68 @@ internal static class VorartikelEndpunkte
         {
             return Antworten.Ungueltig("Vorartikel", r.Fehler);
         }
-        var antwort = new VorartikelAntwort(r.Befund.ToString(), r.Artikel!, r.Index!, r.Status!, r.Hinweise);
+        var a = await db.Artikel.AsNoTracking().FirstAsync(x => x.Nummer == r.Artikel, ct);
+        var antwort = new VorartikelAntwort(r.Befund.ToString(), r.Artikel!, r.Index!, r.Status!, r.Hinweise, a.Id, a.Version, r.Gesperrt, r.Sperrgrund,
+            Berichtigbar(a, benutzer, await rechte.HatAsync(MaterialBerechtigungen.ArtikelAendern, ct)), r.Abweichungen, r.Werkstoffvorschlaege);
         return r.Befund == Vorartikelbefund.Angelegt ? Results.Created($"/api/material/artikel?nummer={r.Artikel}", antwort) : Results.Ok(antwort);
     }
+
+    private static bool Berichtigbar(ArtikelEintrag a, IAktuellerBenutzer benutzer, bool darfAendern) =>
+        Vorartikelregeln.DarfBerichtigen(Enum.Parse<Artikelstatus>(a.Status), a.Gesperrt, a.ErfasstVon is { } wer && wer == benutzer.Id, darfAendern);
+
+    /// <summary>
+    /// Erfasste Angaben berichtigen, solange der Vorartikel nicht freigegeben ist: der Erfasser seine eigenen, mit
+    /// <c>material.artikel.aendern</c> jeden. Alles Weitere (Gewicht, Einheiten, Freigabe) bleibt in MM02 und der Führung.
+    /// </summary>
+    private static async Task<IResult> Berichtigen(Guid id, VorartikelBerichtigung e, Vorartikeldienst vorartikel, MaterialDbContext db, IAktuellerBenutzer benutzer, IBerechtigungen rechte,
+        IServiceProvider dienste, CancellationToken ct)
+    {
+        if (await LadenAsync(db, id, ct) is not { } a)
+        {
+            return Antworten.NichtGefunden(Was, id);
+        }
+        var darfAendern = await rechte.HatAsync(MaterialBerechtigungen.ArtikelAendern, ct);
+        if (!darfAendern && a.ErfasstVon != (benutzer.Id ?? Guid.Empty))
+        {
+            return Endpunktschutz.KeineBerechtigung(dienste, MaterialBerechtigungen.ArtikelAendern,
+                $"Vorartikel {a.Nummer} hat jemand anderes erfasst. Berichtigen können ihn der Erfasser, die Kalkulation und die Arbeitsvorbereitung.");
+        }
+        if (a.Status != nameof(Artikelstatus.Vorartikel))
+        {
+            return Antworten.InVerwendung(Was, $"Artikel {a.Nummer} ist {(a.Status == nameof(Artikelstatus.Freigegeben) ? "freigegeben; ändern kann ihn die Arbeitsvorbereitung (MM02)" : "archiviert; erst wieder aufnehmen")}.", "ist kein Vorartikel mehr");
+        }
+        if (a.Gesperrt)
+        {
+            return Antworten.InVerwendung(Was, $"Artikel {a.Nummer} ist gesperrt{(a.Sperrgrund is { } grund ? $": {grund}" : "")}. Erst die Sperre aufheben.", "ist gesperrt");
+        }
+        if (a.Version != e.Version)
+        {
+            return Antworten.Konflikt(Was, a.Version);
+        }
+        var (fehler, hinweise) = await vorartikel.BerichtigenAsync(a, e, ct);
+        if (fehler.Count > 0)
+        {
+            return Antworten.Ungueltig("Vorartikel", fehler);
+        }
+        Antworten.NaechsteVersion(db, a, e.Version);
+        if (await ArtikelEndpunkte.SichernAsync(db, a, ct) is { } problem)
+        {
+            return problem;
+        }
+        var vorschlaege = a.WerkstoffId is null ? await Werkstoffangabe.VorschlaegeAsync(db, a.WerkstoffText, ct) : [];
+        return Results.Ok(new VorartikelAntwort("Berichtigt", a.Nummer, Neuester(a.Indizes)?.Index ?? "", a.Status, hinweise, a.Id, a.Version, a.Gesperrt, a.Sperrgrund,
+            Berichtigbar(a, benutzer, darfAendern), [], Werkstoffangabe.Ausgabe(vorschlaege)));
+    }
+
+    private static ArtikelIndexEintrag? Neuester(IEnumerable<ArtikelIndexEintrag> indizes) =>
+        indizes.OrderByDescending(i => i.ErstelltAm).ThenByDescending(i => i.Index, StringComparer.Ordinal).FirstOrDefault();
 
     /// <summary>
     /// Arbeitsliste, höchstens 200 Zeilen (mit Gesamtzahl): offene mit der jüngsten Anfrage zuerst, Archivvorschläge mit der
     /// ältesten. Vorgeschlagen wird, was seit der Frist weder angefragt noch geändert wurde und in keinem Beleg offen ist.
     /// </summary>
-    private static async Task<IResult> Liste(string? suche, Vorartikelansicht? ansicht, MaterialDbContext db, IEnumerable<IArtikelverwendung> verwendung, CancellationToken ct)
+    private static async Task<IResult> Liste(string? suche, Vorartikelansicht? ansicht, MaterialDbContext db, IEnumerable<IArtikelverwendung> verwendung, IAktuellerBenutzer benutzer, IBerechtigungen rechte,
+        CancellationToken ct)
     {
         var einstellung = await db.Einstellungen.AsNoTracking().FirstOrDefaultAsync(ct) ?? new EinstellungEintrag();
         var grenze = Vorartikelregeln.Archivgrenze(DateTimeOffset.UtcNow, einstellung.ArchivfristMonate);
@@ -92,11 +165,14 @@ internal static class VorartikelEndpunkte
         var offen = alle.Where(a => a.Status == nameof(Artikelstatus.Vorartikel));
         var vorschlag = offen.Where(a => a.GeaendertAm < grenze && (a.AngefragtAm == null || a.AngefragtAm < grenze));
         var archiviert = alle.Where(a => a.Status == nameof(Artikelstatus.Archiviert));
+        var indexOffen = alle.Where(a => a.Status == nameof(Artikelstatus.Freigegeben) && a.Indizes.Any(i => i.Status == Indexstatus.InArbeit));
         var belegt = await BelegtAsync(verwendung, await vorschlag.Select(a => a.Nummer).ToListAsync(ct), ct);
         vorschlag = vorschlag.Where(a => !belegt.Contains(a.Nummer));
 
         var abfrage = (ansicht ?? Vorartikelansicht.Offen) switch
         {
+            // Was am längsten wartet, zuerst.
+            Vorartikelansicht.IndexOffen => indexOffen.OrderBy(a => a.Indizes.Where(i => i.Status == Indexstatus.InArbeit).Min(i => i.ErstelltAm)).ThenBy(a => a.Nummer),
             Vorartikelansicht.Archivvorschlag => vorschlag.OrderBy(a => a.AngefragtAm ?? a.GeaendertAm).ThenBy(a => a.Nummer).AsQueryable(),
             Vorartikelansicht.Archiviert => archiviert.OrderByDescending(a => a.GeaendertAm).ThenByDescending(a => a.Nummer),
             _ => offen.OrderByDescending(a => a.AngefragtAm ?? a.GeaendertAm).ThenByDescending(a => a.Nummer),
@@ -108,8 +184,9 @@ internal static class VorartikelEndpunkte
         var gesamt = await abfrage.CountAsync(ct);
         var artikel = await abfrage.Take(Hoechstens).Include(a => a.Einheiten).Include(a => a.Indizes).ToListAsync(ct);
         var werkstoffe = await db.Werkstoffe.AsNoTracking().ToDictionaryAsync(w => w.Id, ct);
-        return Results.Ok(new Vorartikelliste([.. artikel.Select(a => Zeile(a, werkstoffe))], gesamt,
-            await offen.CountAsync(ct), await vorschlag.CountAsync(ct), await archiviert.CountAsync(ct), einstellung.ArchivfristMonate, einstellung.Version));
+        var darfAendern = await rechte.HatAsync(MaterialBerechtigungen.ArtikelAendern, ct);
+        return Results.Ok(new Vorartikelliste([.. artikel.Select(a => Zeile(a, werkstoffe, Berichtigbar(a, benutzer, darfAendern)))], gesamt,
+            await offen.CountAsync(ct), await indexOffen.CountAsync(ct), await vorschlag.CountAsync(ct), await archiviert.CountAsync(ct), einstellung.ArchivfristMonate, einstellung.Version));
     }
 
     private static async Task<HashSet<string>> BelegtAsync(IEnumerable<IArtikelverwendung> verwendung, IReadOnlyCollection<string> nummern, CancellationToken ct)
@@ -122,17 +199,18 @@ internal static class VorartikelEndpunkte
         return belegt;
     }
 
-    private static Vorartikelzeile Zeile(ArtikelEintrag a, IReadOnlyDictionary<Guid, WerkstoffEintrag> werkstoffe)
+    private static Vorartikelzeile Zeile(ArtikelEintrag a, IReadOnlyDictionary<Guid, WerkstoffEintrag> werkstoffe, bool berichtigbar)
     {
         var w = a.WerkstoffId is { } id ? werkstoffe.GetValueOrDefault(id) : null;
-        var neuester = a.Indizes.OrderByDescending(i => i.ErstelltAm).ThenByDescending(i => i.Index, StringComparer.Ordinal).FirstOrDefault();
+        var neuester = (a.Status == nameof(Artikelstatus.Freigegeben) ? Neuester(a.Indizes.Where(i => i.Status == Indexstatus.InArbeit)) : null) ?? Neuester(a.Indizes);
         var vorlage = Artikelvorlagen.Finde(a.Vorlage);
         var feldfehler = vorlage is null ? [] : Artikelvorlagen.Pruefe(vorlage, Artikelpruefung.Vorlagenwerte(Artikelpruefung.EingabeAus(a, w?.Nummer), w?.Art == nameof(Werkstoffart.Kunststoff)));
         var fehlend = a.Status == nameof(Artikelstatus.Vorartikel)
             ? Vorartikelregeln.Freigabehindernisse(Artikelstatus.Vorartikel, a.Gesperrt, feldfehler, HatStueckgewicht(ArtikelEndpunkte.Umrechnung(a)), [.. a.Indizes], null)
             : [];
         return new(a.Id, a.Nummer, a.Bezeichnung, a.Kunde, a.Zeichnungsnummer, neuester?.Index, neuester?.Status.ToString(), Math.Max(0, a.Indizes.Count - 1),
-            vorlage?.Bezeichnung, w?.Bezeichnung, a.KundenSachnummer, a.Gesperrt, [.. fehlend.Keys.Select(Kurz)], a.AngefragtAm > a.GeaendertAm ? a.AngefragtAm.Value : a.GeaendertAm, a.Version);
+            vorlage?.Bezeichnung, w?.Bezeichnung, a.KundenSachnummer, a.Gesperrt, [.. fehlend.Keys.Select(Kurz)], a.AngefragtAm > a.GeaendertAm ? a.AngefragtAm.Value : a.GeaendertAm, a.Version,
+            neuester?.Id, a.Zeichnungsindex, a.Vorlage, w?.Nummer, a.WerkstoffText, a.Sperrgrund, berichtigbar);
     }
 
     /// <summary>Kurzname des fehlenden Feldes für die Liste; den ganzen Satz zeigt der Artikel.</summary>
@@ -157,8 +235,18 @@ internal static class VorartikelEndpunkte
     {
         var werkstoff = a.WerkstoffId is { } w ? await db.Werkstoffe.AsNoTracking().Where(x => x.Id == w).Select(x => x.Nummer).FirstOrDefaultAsync(ct) : null;
         var (fehler, _) = await Artikelpruefung.PruefeAsync(db, await ArtikelEndpunkte.ZaehleinheitenAsync(zaehleinheiten, ct), Artikelpruefung.EingabeAus(a, werkstoff), a, ct, freigabe: true);
+        MitZeichnungstext(fehler, a);
         return (Vorartikelregeln.Freigabehindernisse(Enum.Parse<Artikelstatus>(a.Status), a.Gesperrt, fehler, HatStueckgewicht(ArtikelEndpunkte.Umrechnung(a)), [.. a.Indizes], index),
             await Vorartikeldienst.FremdeAsync(db, a.KundeSchluessel, a.ZeichnungSchluessel, a.Id, ct));
+    }
+
+    /// <summary>Fehlt der Werkstoff, sagt die Meldung, was auf der Zeichnung steht.</summary>
+    internal static void MitZeichnungstext(Dictionary<string, string> fehler, ArtikelEintrag a)
+    {
+        if (a.WerkstoffId is null && a.WerkstoffText is { } text && fehler.TryGetValue("werkstoff", out var meldung))
+        {
+            fehler["werkstoff"] = $"{meldung} Auf der Zeichnung steht „{text}“.";
+        }
     }
 
     private static async Task<IResult> Freigabe(Guid id, string? index, MaterialDbContext db, IZaehleinheiten zaehleinheiten, CancellationToken ct)

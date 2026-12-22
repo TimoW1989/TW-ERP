@@ -20,7 +20,8 @@ public sealed record EinheitEingabe(string? Einheit, decimal Zaehler, decimal Ne
 /// Artikel aus MM01/MM02 bzw. Import. <paramref name="Nummer"/>: beim Anlegen leer (vergibt das System), nur mit
 /// <c>material.artikelnummer.vorgeben</c> eine übernommene Nummer; beim Ändern leer oder unverändert. <paramref name="Rezyklat"/>
 /// und <paramref name="Chargenpflichtig"/> leer = Vorschlag aus Vorlage, Werkstoff und Sorte. <paramref name="Bezeichnung"/>
-/// beim Anlegen leer = Vorschlag aus den Angaben (<see cref="Artikelbezeichnung"/>).
+/// beim Anlegen leer = Vorschlag aus den Angaben (<see cref="Artikelbezeichnung"/>). <paramref name="Sperrgrund"/>: Pflicht, wenn
+/// der Artikel mit dieser Eingabe gesperrt wird; an einem gesperrten Artikel leer = der bisherige bleibt.
 /// </summary>
 public sealed record ArtikelEingabe(
     string? Nummer, string? Bezeichnung, Artikelart? Art, string? Werkstoff, Halbzeugform? Form,
@@ -31,7 +32,8 @@ public sealed record ArtikelEingabe(
     bool Zeichnungsteil = false, string? Zeichnungsnummer = null, string? Zeichnungsindex = null,
     string? Vorlage = null, Oberflaeche? Oberflaeche = null, string? Ausgangsartikel = null, decimal? Endstaerke = null, decimal? StueckgewichtKg = null,
     string? Kunde = null, string? KundenSachnummer = null, string? ErsetztDurch = null,
-    decimal? DickentoleranzMm = null, Kantenausfuehrung? Kantenausfuehrung = null, string? HerstellerTeilenummer = null);
+    decimal? DickentoleranzMm = null, Kantenausfuehrung? Kantenausfuehrung = null, string? HerstellerTeilenummer = null,
+    string? Sperrgrund = null);
 
 /// <summary>Brücke mit Klartext: 1 Einheit = <c>EinsInBasis</c> Basiseinheit, 1 Basis = <c>BasisInEinheit</c> Einheit.</summary>
 public sealed record EinheitAusgabe(string Einheit, string Anzeige, decimal Zaehler, decimal Nenner, string Herkunft, decimal EinsInBasis, decimal BasisInEinheit, string? Rechenweg);
@@ -46,7 +48,7 @@ public sealed record ArtikelAusgabe(
     string? WerkstoffKurzname, string? Werkstoffnummer,
     string Status, int Ziffer, string ArtBezeichnung, string? Vorlage, string? VorlageBezeichnung, string? Altnummer,
     string? Oberflaeche, string? Ausgangsartikel, decimal? Endstaerke, decimal? StueckgewichtKg, string? Kunde, string? KundenSachnummer, string? ErsetztDurch,
-    bool Lagergefuehrt, decimal? DickentoleranzMm, string? Kantenausfuehrung, string? HerstellerTeilenummer);
+    bool Lagergefuehrt, decimal? DickentoleranzMm, string? Kantenausfuehrung, string? HerstellerTeilenummer, string? Sperrgrund, string? WerkstoffText);
 
 /// <summary>Voraussichtliche Nummer einer Art (MM01) mit Stand des Kreises; <paramref name="Nummer"/> null = Kreis voll.</summary>
 public sealed record Nummernvorschau(string? Nummer, long? Frei, bool Warnung);
@@ -194,6 +196,7 @@ internal static class ArtikelEndpunkte
         var ergebnis = stand.Umrechnung;
         if (freigabe == true && vorhanden is not null)
         {
+            VorartikelEndpunkte.MitZeichnungstext(fehler, vorhanden);
             fehler = Vorartikelregeln.Freigabehindernisse(Enum.Parse<Artikelstatus>(vorhanden.Status), vorhanden.Gesperrt, fehler,
                 ergebnis is not null && VorartikelEndpunkte.HatStueckgewicht(ergebnis.Umrechnung), [.. vorhanden.Indizes], null);
         }
@@ -296,6 +299,10 @@ internal static class ArtikelEndpunkte
         }
     }
 
+    /// <summary>
+    /// Löschen nur bei einem Irrtum: frisch angelegt, nie zum Auftrag freigegeben, ohne Chargen, Zuschnitte und Belege
+    /// (<see cref="IArtikelverwendung"/>, ab Kalkulation Paket 3 auch Kalkulationen). Sonst 409 mit dem Weg über Sperren oder Archivieren.
+    /// </summary>
     private static async Task<IResult> Loeschen(Guid id, int? version, MaterialDbContext db, IEnumerable<IArtikelverwendung> verwendung, CancellationToken ct)
     {
         var a = await db.Artikel.Include(x => x.Einheiten).Include(x => x.Indizes).FirstOrDefaultAsync(x => x.Id == id, ct);
@@ -315,6 +322,10 @@ internal static class ArtikelEndpunkte
         if (await Artikelpruefung.BelegeAsync(db, verwendung, a, ct) is { } belege)
         {
             return Antworten.InVerwendung(Was, $"{belege}; sperren statt löschen.");
+        }
+        if (Artikelpruefung.Loeschhindernis(a) is { } hindernis)
+        {
+            return Antworten.InVerwendung(Was, $"Artikel {a.Nummer} {hindernis}; sperren oder archivieren statt löschen. Löschen geht nur bei einem Irrtum in den ersten {Vorartikelregeln.FrischStunden} Stunden.", "ist nicht löschbar");
         }
         db.Artikel.Remove(a);
         return await Antworten.SichernAsync(db, Was, "nummer", "", ct) ?? Results.NoContent();
@@ -392,6 +403,7 @@ internal static class ArtikelEndpunkte
         a.Lagereinheit = Kennung(e.Lagereinheit);
         a.Einkaufseinheit = string.IsNullOrWhiteSpace(e.Einkaufseinheit) ? null : Kennung(e.Einkaufseinheit);
         a.Verkaufseinheit = string.IsNullOrWhiteSpace(e.Verkaufseinheit) ? null : Kennung(e.Verkaufseinheit);
+        a.Sperrgrund = !e.Gesperrt ? null : WerkstoffEndpunkte.Leer(e.Sperrgrund) ?? a.Sperrgrund;
         a.Gesperrt = e.Gesperrt;
         a.GeaendertAm = jetzt;
         a.Einheiten.Clear();
@@ -480,7 +492,7 @@ internal static class ArtikelEndpunkte
             w?.Kurzname, w?.Werkstoffnummer,
             a.Status, art.Ziffer, art.Bezeichnung, a.Vorlage, Artikelvorlagen.Finde(a.Vorlage)?.Bezeichnung, a.Altnummer == a.Nummer ? null : a.Altnummer,
             a.Oberflaeche, a.Ausgangsartikel, a.Endstaerke, a.StueckgewichtKg, a.Kunde, a.KundenSachnummer, a.ErsetztDurch, Artikelarten.Lagergefuehrt(art.Art),
-            a.DickentoleranzMm, a.Kantenausfuehrung, a.HerstellerTeilenummer);
+            a.DickentoleranzMm, a.Kantenausfuehrung, a.HerstellerTeilenummer, a.Sperrgrund, a.WerkstoffText);
     }
 
     /// <summary>Maße kurz für Listen: „Ø 40“, „20 × 3050 × 1250“, „Ø 60 × 5“.</summary>

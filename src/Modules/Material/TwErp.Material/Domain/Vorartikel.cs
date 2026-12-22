@@ -98,6 +98,38 @@ public static class Vorartikelregeln
         return fehlt;
     }
 
+    /// <summary>
+    /// Wer den Vorartikel erfasst hat, darf ihn berichtigen, solange er weder freigegeben noch gesperrt ist; wer Artikel ändern
+    /// darf (Kalkulation, Arbeitsvorbereitung), jeden. Die Bedingung „noch nicht kalkuliert“ kommt mit Kalkulation Paket 3 dazu.
+    /// </summary>
+    public static bool DarfBerichtigen(Artikelstatus status, bool gesperrt, bool selbstErfasst, bool darfAendern) =>
+        status == Artikelstatus.Vorartikel && !gesperrt && (selbstErfasst || darfAendern);
+
+    /// <summary>So lange gilt ein Artikel als frisch angelegt und lässt sich bei einem Irrtum noch löschen.</summary>
+    public const int FrischStunden = 24;
+
+    /// <summary>
+    /// Warum sich ein Artikel nicht löschen lässt (F13, Konzept 3.5); null = frisch angelegt und nie zum Auftrag freigegeben. Ob er
+    /// verwendet wird (Chargen, Zuschnitte, Belege), prüft der Aufrufer zusätzlich.
+    /// </summary>
+    /// <param name="indexFreigaben">Zeitpunkte der Indexfreigaben; eine nach dem Anlegen gehört zu jeder Freigabe zum Auftrag.</param>
+    public static string? Loeschhindernis(Artikelstatus status, DateTimeOffset erstelltAm, DateTimeOffset? angefragtAm, IEnumerable<DateTimeOffset?> indexFreigaben, DateTimeOffset jetzt)
+    {
+        ArgumentNullException.ThrowIfNull(indexFreigaben);
+        return status == Artikelstatus.Archiviert ? "ist archiviert und bleibt als Nachweis"
+            : indexFreigaben.Any(f => f > erstelltAm) ? "ist nach einer Freigabe Nachweis und bleibt"
+            : angefragtAm > erstelltAm ? "wurde schon wieder angefragt"
+            : jetzt - erstelltAm > TimeSpan.FromHours(FrischStunden) ? $"ist länger als {FrischStunden} Stunden im Stamm"
+            : null;
+    }
+
+    /// <summary>Sperren braucht einen Grund; eine Sperre ohne Grund aus der Zeit davor (<paramref name="schonGesperrt"/>) bleibt gültig.</summary>
+    public static string? Sperrgrundfehler(bool gesperrt, bool schonGesperrt, string? grund) =>
+        !gesperrt ? null
+        : string.IsNullOrWhiteSpace(grund) ? (schonGesperrt ? null : "Der Sperrgrund fehlt.")
+        : grund.Trim().Length > Artikelregeln.SperrgrundMaxLaenge ? $"Der Sperrgrund darf höchstens {Artikelregeln.SperrgrundMaxLaenge} Zeichen haben."
+        : null;
+
     /// <summary>Stichtag der Archivvorschläge: seit diesem Zeitpunkt wurde der Vorartikel weder angefragt noch geändert.</summary>
     public static DateTimeOffset Archivgrenze(DateTimeOffset jetzt, int monate) => jetzt.AddMonths(-monate);
 }

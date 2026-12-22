@@ -97,8 +97,9 @@ export function Artikelfeld({ name, k }: { name: Feldname; k: Feldkontext }) {
       if (!zeigt('werkstoff')) return null
       const treffer = werkstoffeZu(k.werkstoffe, form.werkstoff)
       const w = werkstoffVon(k)
-      const hint = w ? `${w.nummer === form.werkstoff.trim() ? '' : `${w.nummer} · `}${w.bezeichnung} · ${zahlText(w.dichteGcm3)} g/cm³${w.zerspanungsgruppe ? ` · Gruppe ${w.zerspanungsgruppe}` : ''}`
-        : treffer.length > 1 ? `Mehrdeutig: ${treffer.slice(0, 5).map((x) => `${x.nummer} (${x.bezeichnung})`).join(', ')} – Nummer eintragen` : 'Nummer oder Kurzname, z. B. 1.0503 oder C45'
+      const laut = k.artikel?.werkstoffText ? `Laut Zeichnung: ${k.artikel.werkstoffText} · ` : ''
+      const hint = laut + (w ? `${w.nummer === form.werkstoff.trim() ? '' : `${w.nummer} · `}${w.bezeichnung} · ${zahlText(w.dichteGcm3)} g/cm³${w.zerspanungsgruppe ? ` · Gruppe ${w.zerspanungsgruppe}` : ''}`
+        : treffer.length > 1 ? `Mehrdeutig: ${treffer.slice(0, 5).map((x) => `${x.nummer} (${x.bezeichnung})`).join(', ')} – Nummer eintragen` : 'Nummer oder Kurzname, z. B. 1.0503 oder C45')
       return (
         <Field id="mm-werkstoff" label="Werkstoff" required={istPflicht(k, 'werkstoff') && k.artikel?.status !== 'Vorartikel'} error={fehler.werkstoff} hint={hint}>
           <Auswahlliste id="mm-werkstoff" className="tw-auswahl-mono" freitext value={form.werkstoff} maxLength={100} onChange={aendert('werkstoff')} keineTreffer="Kein Werkstoff gefunden." spalten={WERKSTOFFSPALTEN}

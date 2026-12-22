@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Mengen;
+using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
 using TwErp.Material.Domain;
 
@@ -10,7 +11,7 @@ namespace TwErp.Material.Persistenz;
 /// laufen über eine Sperre nacheinander (eine Nummer, kein zweiter Artikel); der eindeutige Index in der Datenbank ist das
 /// zweite Netz, falls jemand denselben Schlüssel gerade in MM02 einträgt.
 /// </summary>
-internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zaehleinheiten, Artikelnummern nummern) : IVorartikel
+internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zaehleinheiten, Artikelnummern nummern, IAktuellerBenutzer benutzer) : IVorartikel
 {
     private static readonly TimeSpan Geduld = TimeSpan.FromSeconds(30);
 
@@ -63,6 +64,7 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
         Werkstoffregeln.Text(fehler, "index", "Der Zeichnungsindex", a.Index, Indexregeln.IndexMaxLaenge, pflicht: true);
         Werkstoffregeln.Text(fehler, "bezeichnung", "Die Bezeichnung", a.Bezeichnung, Artikelregeln.BezeichnungMaxLaenge, pflicht: true);
         Werkstoffregeln.Text(fehler, "kundenSachnummer", "Die Kunden-Sachnummer", a.KundenSachnummer, Vorartikelregeln.SachnummerMaxLaenge, pflicht: false);
+        Werkstoffregeln.Text(fehler, "werkstoff", "Der Werkstoff", a.Werkstoff, Werkstofftext.MaxLaenge, pflicht: false);
         if (Artikelvorlagen.Finde(a.Vorlage) is not { } vorlage)
         {
             fehler["vorlage"] = string.IsNullOrWhiteSpace(a.Vorlage) ? "Das Verfahren fehlt (z. B. Drehteil)." : $"Die Vorlage „{a.Vorlage}“ gibt es nicht.";
@@ -94,7 +96,8 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
     private async Task<Vorartikelergebnis> AnlegenAsync(Vorartikelauftrag auftrag, List<string> hinweise, CancellationToken ct)
     {
         var vorlage = Artikelvorlagen.Finde(auftrag.Vorlage)!;
-        var eingabe = new ArtikelEingabe(null, auftrag.Bezeichnung, vorlage.Art, auftrag.Werkstoff, null, Basiseinheit: vorlage.Basiseinheit, Zeichnungsteil: true,
+        var werkstoff = await Werkstoffangabe.ErkennenAsync(db, auftrag.Werkstoff, ct);
+        var eingabe = new ArtikelEingabe(null, auftrag.Bezeichnung, vorlage.Art, werkstoff.Werkstoff?.Nummer, null, Basiseinheit: vorlage.Basiseinheit, Zeichnungsteil: true,
             Zeichnungsnummer: auftrag.Zeichnungsnummer, Zeichnungsindex: auftrag.Index, Vorlage: vorlage.Kennung, Kunde: auftrag.Kunde, KundenSachnummer: auftrag.KundenSachnummer);
         var (fehler, plan) = await Artikelpruefung.PruefeAsync(db, await ArtikelEndpunkte.ZaehleinheitenAsync(zaehleinheiten, ct), eingabe, null, ct, vorartikel: true);
         if (fehler.Count > 0)
@@ -109,12 +112,21 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
             Status = nameof(Artikelstatus.Vorartikel),
             AngefragtAm = jetzt,
             ErstelltAm = jetzt,
+            ErfasstVon = benutzer.Id,
+            WerkstoffText = werkstoff.Text,
             Version = 1,
         };
         ArtikelEndpunkte.Uebernehmen(a, plan, jetzt, indexFreigeben: false);
         db.Artikel.Add(a);
         await db.SaveChangesAsync(ct);
-        return new(Vorartikelbefund.Angelegt, a.Nummer, a.Indizes.Single().Index, a.Status, hinweise, new Dictionary<string, string>());
+        if (werkstoff.Hinweis is { } hinweis)
+        {
+            hinweise.Add(hinweis);
+        }
+        return new(Vorartikelbefund.Angelegt, a.Nummer, a.Indizes.Single().Index, a.Status, hinweise, new Dictionary<string, string>())
+        {
+            Werkstoffvorschlaege = Werkstoffangabe.Ausgabe(werkstoff.Vorschlaege),
+        };
     }
 
     private async Task<Vorartikelergebnis> FindenAsync(ArtikelEintrag a, Vorartikelauftrag auftrag, List<string> hinweise, CancellationToken ct)
@@ -138,14 +150,8 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
             a.Status = nameof(Artikelstatus.Vorartikel);
             befund = Vorartikelbefund.Reaktiviert;
         }
-        if (a.Gesperrt)
-        {
-            hinweise.Add(Artikelpruefung.Unverwendbar(a) ?? $"Artikel {a.Nummer} ist gesperrt.");
-        }
-        if (!string.Equals(a.Bezeichnung, auftrag.Bezeichnung.Trim(), StringComparison.OrdinalIgnoreCase))
-        {
-            hinweise.Add($"Der Artikel heißt „{a.Bezeichnung}“; die Bezeichnung bleibt.");
-        }
+        var angabe = await Werkstoffangabe.ErkennenAsync(db, auftrag.Werkstoff, ct);
+        var zugeordnet = a.WerkstoffId is { } w ? await db.Werkstoffe.AsNoTracking().FirstOrDefaultAsync(x => x.Id == w, ct) : null;
         if (befund != Vorartikelbefund.Gefunden)
         {
             a.GeaendertAm = jetzt;
@@ -153,8 +159,113 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
             await db.SaveChangesAsync(ct);
         }
         // Wiederholanfrage: zählt für den Archivvorschlag, ist aber keine Änderung am Artikel (keine neue Version, kein Protokoll).
-        await db.Artikel.Where(x => x.Id == a.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.AngefragtAm, jetzt), ct);
-        return new(befund, a.Nummer, zeile.Index, a.Status, hinweise, new Dictionary<string, string>());
+        if (await db.Artikel.Where(x => x.Id == a.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.AngefragtAm, jetzt), ct) == 0)
+        {
+            // Gerade gelöscht: von vorn, dann entsteht er neu.
+            throw new DbUpdateConcurrencyException();
+        }
+        return new(befund, a.Nummer, zeile.Index, a.Status, hinweise, new Dictionary<string, string>())
+        {
+            Gesperrt = a.Gesperrt,
+            Sperrgrund = a.Sperrgrund,
+            Abweichungen = Abweichungen(a, zugeordnet, auftrag, angabe),
+            Werkstoffvorschlaege = zugeordnet is null ? Werkstoffangabe.Ausgabe(await Werkstoffangabe.VorschlaegeAsync(db, a.WerkstoffText, ct)) : [],
+        };
+    }
+
+    /// <summary>
+    /// Was die Anfrage anders angibt als der Artikel. Leere Angaben zählen nicht: wer nichts einträgt, sagt nichts über das Teil.
+    /// Übernehmen lässt sich ein Wert nur am offenen, nicht gesperrten Vorartikel, das Verfahren nur innerhalb der Artikelart.
+    /// </summary>
+    private static List<Vorartikelabweichung> Abweichungen(ArtikelEintrag a, WerkstoffEintrag? zugeordnet, Vorartikelauftrag auftrag, Werkstoffangabe angabe)
+    {
+        var offen = a.Status == nameof(Artikelstatus.Vorartikel) && !a.Gesperrt;
+        var abweichungen = new List<Vorartikelabweichung>();
+        if ((angabe.Text ?? angabe.Werkstoff?.Nummer) is { } wert && !angabe.Entspricht(zugeordnet, a.WerkstoffText))
+        {
+            var vorhanden = zugeordnet is null ? a.WerkstoffText
+                : Werkstoffangabe.Klartext(zugeordnet) + (Werkstofftext.Zustand(a.WerkstoffText, Werkstoffangabe.Namen(zugeordnet)) is { Length: > 0 } zustand ? $", {zustand}" : "");
+            abweichungen.Add(new("werkstoff", vorhanden, angabe.Text ?? Werkstoffangabe.Klartext(angabe.Werkstoff!), wert, offen));
+        }
+        var vorlage = Artikelvorlagen.Finde(auftrag.Vorlage)!;
+        if (vorlage.Kennung != a.Vorlage)
+        {
+            abweichungen.Add(new("vorlage", Artikelvorlagen.Finde(a.Vorlage)?.Bezeichnung, vorlage.Bezeichnung, vorlage.Kennung, offen && vorlage.Art.ToString() == a.Art));
+        }
+        void Text(string feld, string? vorhanden, string? neu)
+        {
+            if (WerkstoffEndpunkte.Leer(neu) is { } n && !string.Equals(vorhanden, n, StringComparison.OrdinalIgnoreCase))
+            {
+                abweichungen.Add(new(feld, vorhanden, n, n, offen));
+            }
+        }
+        Text("kundenSachnummer", a.KundenSachnummer, auftrag.KundenSachnummer);
+        Text("bezeichnung", a.Bezeichnung, auftrag.Bezeichnung);
+        return abweichungen;
+    }
+
+    /// <summary>
+    /// Vorartikel berichtigen: nur genannte Angaben ändern sich. Es gelten dieselben Prüfungen wie beim Ändern in MM02, auch die
+    /// Dublettenprüfung auf Kunde und Zeichnung. Rechte und Status prüft der Aufrufer.
+    /// </summary>
+    internal async Task<(Dictionary<string, string> Fehler, List<string> Hinweise)> BerichtigenAsync(ArtikelEintrag a, VorartikelBerichtigung b, CancellationToken ct)
+    {
+        var bisher = a.WerkstoffId is { } id ? await db.Werkstoffe.AsNoTracking().FirstOrDefaultAsync(w => w.Id == id, ct) : null;
+        var werkstoff = bisher?.Nummer;
+        var text = a.WerkstoffText;
+        var fehler = new Dictionary<string, string>();
+        var hinweise = new List<string>();
+        if (b.Werkstoff is not null)
+        {
+            Werkstoffregeln.Text(fehler, "werkstoff", "Der Werkstoff", b.Werkstoff, Werkstofftext.MaxLaenge, pflicht: false);
+            var angabe = await Werkstoffangabe.ErkennenAsync(db, b.Werkstoff, ct);
+            // Nennt der neue Text den schon zugeordneten Werkstoff (nur der Zustand ist anders), bleibt die Zuordnung.
+            werkstoff = angabe.Werkstoff?.Nummer ?? (bisher is not null && Werkstofftext.Zustand(angabe.Text, Werkstoffangabe.Namen(bisher)) is not null ? bisher.Nummer : null);
+            text = angabe.Text;
+            if (angabe.Hinweis is { } hinweis)
+            {
+                hinweise.Add(hinweis);
+            }
+        }
+        if (WerkstoffEndpunkte.Leer(b.WerkstoffNummer) is { } nummer)
+        {
+            werkstoff = nummer;
+        }
+        if (b.Kunde is not null && string.IsNullOrWhiteSpace(b.Kunde))
+        {
+            fehler["kunde"] = "Der Kunde fehlt.";
+        }
+        if (b.Zeichnungsnummer is not null && Vorartikelregeln.Zeichnungsschluessel(b.Zeichnungsnummer) is null)
+        {
+            fehler["zeichnungsnummer"] = string.IsNullOrWhiteSpace(b.Zeichnungsnummer) ? "Die Zeichnungsnummer fehlt." : "Die Zeichnungsnummer braucht mindestens einen Buchstaben oder eine Ziffer.";
+        }
+        var e = Artikelpruefung.EingabeAus(a, werkstoff);
+        e = e with
+        {
+            Kunde = b.Kunde ?? e.Kunde,
+            Zeichnungsnummer = b.Zeichnungsnummer ?? e.Zeichnungsnummer,
+            Bezeichnung = b.Bezeichnung ?? e.Bezeichnung,
+            Vorlage = b.Vorlage ?? e.Vorlage,
+            KundenSachnummer = b.KundenSachnummer ?? e.KundenSachnummer,
+        };
+        if (werkstoff != bisher?.Nummer)
+        {
+            // Sorte, Farbe und die Vorschläge daraus gehören zum alten Werkstoff.
+            e = e with { Sorte = null, Farbe = null, Rezyklat = null, Chargenpflichtig = null };
+        }
+        var (weitere, plan) = await Artikelpruefung.PruefeAsync(db, await ArtikelEndpunkte.ZaehleinheitenAsync(zaehleinheiten, ct), e, a, ct);
+        foreach (var (feld, meldung) in weitere)
+        {
+            fehler.TryAdd(feld, meldung);
+        }
+        if (fehler.Count > 0)
+        {
+            return (fehler, hinweise);
+        }
+        ArtikelEndpunkte.Uebernehmen(a, plan!, DateTimeOffset.UtcNow, indexFreigeben: false);
+        a.WerkstoffText = text;
+        hinweise.AddRange(await FremdeAsync(db, a.KundeSchluessel, a.ZeichnungSchluessel, a.Id, ct));
+        return (fehler, hinweise);
     }
 
     /// <summary>Hinweise auf dieselbe Zeichnungsnummer bei anderen Kunden oder ohne Kunden (kein Treffer der Dublettenprüfung).</summary>

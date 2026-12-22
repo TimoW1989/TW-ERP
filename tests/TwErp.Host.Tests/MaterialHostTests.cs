@@ -95,6 +95,34 @@ public sealed class MaterialHostTests(OhneDatenbankFactory factory) : IClassFixt
         Assert.Equal(freigeben, await Darf(client.PostAsJsonAsync(U($"/api/material/artikel/{Guid.NewGuid()}/freigeben"), new { version = 1, indexFreigeben = true })));
     }
 
+    /// <summary>
+    /// MM05 je Rolle: erfassen und berichtigen (welche Vorartikel, prüft der Endpunkt mit Datenbank), Index freigeben, sperren über
+    /// MM02 und löschen.
+    /// </summary>
+    [Theory]
+    [InlineData(Systemrollen.Arbeitsvorbereitung, true, true, true)]
+    [InlineData(Systemrollen.Kalkulator, true, false, true)]
+    [InlineData(Systemrollen.Vertrieb, true, false, false)]
+    [InlineData(Systemrollen.Werker, false, false, false)]
+    [InlineData(Systemrollen.NurLesen, false, false, false)]
+    public async Task Vorartikel_erfassen_berichtigen_Index_freigeben_nach_Rolle(string rolle, bool erfassen, bool indexFreigeben, bool aendern)
+    {
+        using var client = factory.Als(rolle);
+        async Task<bool> Darf(Task<HttpResponseMessage> anfrage)
+        {
+            using var antwort = await anfrage;
+            Assert.Contains(antwort.StatusCode, new[] { HttpStatusCode.Forbidden, HttpStatusCode.ServiceUnavailable });
+            return antwort.StatusCode != HttpStatusCode.Forbidden;
+        }
+        var artikel = $"/api/material/artikel/{Guid.NewGuid()}";
+        Assert.Equal(erfassen, await Darf(client.GetAsync(U("/api/material/vorartikel?ansicht=IndexOffen"))));
+        Assert.Equal(erfassen, await Darf(client.PostAsJsonAsync(U("/api/material/vorartikel"), new { kunde = "K" })));
+        Assert.Equal(erfassen, await Darf(client.PutAsJsonAsync(U($"/api/material/vorartikel/{Guid.NewGuid()}"), new { version = 1, bezeichnung = "B" })));
+        Assert.Equal(indexFreigeben, await Darf(client.PostAsJsonAsync(U($"{artikel}/indizes/{Guid.NewGuid()}/freigeben"), new { version = 1 })));
+        Assert.Equal(aendern, await Darf(client.PutAsJsonAsync(U(artikel), new { gesperrt = true, sperrgrund = "G", version = 1 })));
+        Assert.Equal(aendern, await Darf(client.DeleteAsync(U(artikel))));
+    }
+
     [Fact]
     public async Task Chargenstamm_ohne_Datenbank_mit_Stufen_Herkunft_und_Zeugnisarten()
     {

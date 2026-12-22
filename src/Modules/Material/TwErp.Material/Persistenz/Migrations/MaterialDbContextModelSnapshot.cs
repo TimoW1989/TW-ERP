@@ -301,6 +301,10 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasColumnType("numeric(12,3)")
                         .HasColumnName("endstaerke");
 
+                    b.Property<Guid?>("ErfasstVon")
+                        .HasColumnType("uuid")
+                        .HasColumnName("erfasst_von");
+
                     b.Property<string>("ErsetztDurch")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
@@ -408,6 +412,11 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("sorte");
 
+                    b.Property<string>("Sperrgrund")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("sperrgrund");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -439,6 +448,11 @@ namespace TwErp.Material.Persistenz.Migrations
                     b.Property<Guid?>("WerkstoffId")
                         .HasColumnType("uuid")
                         .HasColumnName("werkstoff_id");
+
+                    b.Property<string>("WerkstoffText")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("werkstoff_text");
 
                     b.Property<string>("ZeichnungSchluessel")
                         .HasMaxLength(40)

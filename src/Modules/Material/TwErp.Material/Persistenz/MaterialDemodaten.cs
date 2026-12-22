@@ -208,6 +208,7 @@ internal sealed partial class MaterialDemodaten(MaterialDbContext db, IZaehleinh
             var a = await ArtikelAnlegenAsync(e, bekannt, vorartikel: true, indexFrei, jetzt.AddMonths(-monate), ct);
             a.Status = nameof(Artikelstatus.Vorartikel);
             a.AngefragtAm = jetzt.AddMonths(-monate);
+            a.WerkstoffText = Demostamm.Werkstofftexte.GetValueOrDefault(a.Nummer);
             await db.SaveChangesAsync(ct);
         }
         await ChargenAsync(mandant, ct);

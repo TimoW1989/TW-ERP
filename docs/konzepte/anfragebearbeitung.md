@@ -4,6 +4,7 @@
 > **A1 ist umgesetzt (22.12.2026).** Abweichungen: Kreis der Kalkulationen vorerst ohne Bereich (3.5); „bestellter ≠ kalkulierter Index“
 > (3.4) mit Kalkulation Paket 3; einzelne Vorartikel lassen sich bis zur Mappe in `MM05` erfassen; Erweiterungspunkt `IArtikelverwendung`.
 > Seit N3 öffnet `MM05` den Vorartikel in der geführten Anlage beim ersten fehlenden Schritt; Artikel und Index gibt ein Knopf frei (3.4).
+> **R2 ist umgesetzt (22.12.2026):** Abschnitt 9 Nr. 3, 4, 6 und 7 (Nr. 4 ohne „nicht kalkuliert“, das kommt mit Kalkulation Paket 3), Sperrgrund und Löschschutz (3.5).
 > Bezug: [kalkulation-ausbau.md](kalkulation-ausbau.md) (Paket 3, Frage 5), [artikelanlage.md](artikelanlage.md)
 > (Kreis 5, Vorlagen), [detailkalkulation-technologien.md](detailkalkulation-technologien.md),
 > [vorgangskommunikation.md](vorgangskommunikation.md), Leitplanken B1, B4–B6, B9, F1–F5, F13, T4, T5, R1–R5.
@@ -123,6 +124,8 @@ Wiederholauftrag: Der Artikel ist schon freigegeben, es passiert nichts weiter.
   Mandant einstellbar) in einer Liste vorgeschlagen und gesammelt bestätigt. Archivierte sind überall ausgeblendet,
   werden von der Dublettenprüfung aber gefunden und dabei wieder zum Vorartikel. Gelöscht wird nichts (F13). Ob ein
   Artikel noch gebraucht wird, beantworten die Belegmodule über einen Erweiterungspunkt (R4).
+- **Löschen** gibt es nur für einen Irrtum: in den ersten 24 Stunden, nie zum Auftrag freigegeben, nicht erneut angefragt, ohne
+  Verwendung. Sonst nennt die Meldung den Grund und verweist auf Sperren (mit Pflichtgrund) oder Archivieren.
 - **Nummernverbrauch Artikel:** Kreis `material.artikel.fertigteil` 50000001–59999999, rund 10 Mio. Nummern. Bei 400
   neuen Positionen je Arbeitstag × 250 Tage = 100.000 Vorartikel im Jahr reicht der Kreis rund 100 Jahre;
   Wiederholanfragen verbrauchen nichts. Die Warnschwelle aus SNRO gilt unverändert.

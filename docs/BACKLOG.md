@@ -231,7 +231,11 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
       Offen aus 5a: Arbeitsraumdaten (Breite, Dickenbereich, Vakuumplatte, Pressform) kommen mit der Technologie, die sie prüft (5b–5d); Vorschlag der
       Werkstoffgruppe aus dem Werkstoff braucht die strukturierte Materialposition (Kalkulation Paket 3).
    **Neue Reihenfolge ab hier (Nutzer 22.12.2026, nach dem Praxisweg Anfrage bis Kalkulation):**
-   7. **R2 Fehler aus dem Praxisweg** („Aus der Nutzung“) – vor 5b Fräsen.
+   7. ~~**R2 Fehler aus dem Praxisweg**~~ (umgesetzt 22.12.).
+      **Stand 22.12.:** MM05 zeigt bei bekannter Zeichnung abweichende Angaben als vorhanden/neu und übernimmt sie nur auf Klick; eine Sperre steht mit Grund
+      in der Meldung, Sperren verlangt einen Grund. Ansicht „Index offen“ mit Zähler, öffnen und freigeben. Der Vertrieb berichtigt selbst erfasste
+      Vorartikel. Werkstoff wie auf der Zeichnung mit Vorschlägen aus dem Stamm. Löschen nur bei einem Irrtum, sonst Sperren oder Archivieren.
+      Offen: Berichtigen nur vor der ersten Kalkulation und `IArtikelverwendung` aus der Kalkulation (Paket 3).
    7a. **Update über die Oberfläche** (Nutzer 22.12.2026, nach R2): Systemverwalter sieht unter System die installierte und die neueste
        Version samt Änderungen und stößt das Update an. Der Host selbst bekommt **keine** Verwalterrechte: Er legt nur einen Auftrag ab
        (Umgebung, Version, Benutzer), ein kleiner Betriebsdienst mit eigenen Rechten führt ihn mit `twerp-betrieb` aus. Annahmen:
@@ -244,7 +248,6 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        passendem Index, SQL-Protokoll im Betrieb auf Warnungen, Antworten komprimieren. Danach mit großem Bestand erneut messen.
        Mehrere Host-Instanzen: Rechte-Cache, Anmelde-Ratenlimit, Poolgröße und Start ohne Sperre offen. Maschinendaten: nur Zustandswechsel ins
        Ausgangsbuch, Rohereignisse gebündelt mit Löschfrist (Zusteller schafft heute höchstens 50 je Sekunde und Schema).
-       Nebenbefund: Datenbanktests lassen Schemata `t_…_material` zurück.
    8. **Kalkulation Paket 3:** Kopf mit Artikel und Index, Versionen, gespeicherte Staffeln, Freigabe; Materialposition mit
       Zuschnittmaß und Teilen je Zuschnitt, Zeitbezug am Arbeitsgang. Dazu: **Richtpreis je Werkstoff** (€/kg mit Stand und
       Feldrecht, gilt bis `preise`), Werkstoff und Werkstoffgruppe aus dem Artikel statt doppelt, **Löschschutz** für Artikel mit
@@ -342,8 +345,12 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
-- E2E `artikelanlage.spec` „Nur Tastatur: Platte“ einmal erst im zweiten Versuch grün: prüfen, ob MM01 Tasten annimmt, bevor die Seite bereit ist (Eingaben könnten verloren gehen).
-- **Praxisweg Anfrage bis Kalkulation (v2026.12.12, 22.12.), Fehler:** MM05 verwirft bei bekannter Zeichnung abweichendes Verfahren und abweichenden Werkstoff ohne Meldung; bei gesperrtem Vorartikel nennt die Meldung die Sperre nicht und Sperren fragt keinen Grund ab; ein neuer Index am freigegebenen Artikel erscheint in keiner Arbeitsliste; Artikel mit Kalkulation lassen sich ohne Hinweis löschen (Löschschutz über `IArtikelverwendung`, Abnahme Kalkulation Paket 3).
+- Praxisrunde R2 (22.12.), Vertrieb und AV: zwei Teile erfasst, Tippfehler berichtigt, bekannte Zeichnung mit anderem Werkstoff, Freigabe, neuer Index; läuft durch.
+  Eingaben: erstes Teil 49 Tasten, zweites 34, bekannte Zeichnung 41 und ein Klick je übernommenem Wert, Tippfehler 17 und ein Klick (vorher nicht möglich); AV: Freigabe
+  6 Tasten und ein Klick, Index freigeben drei Klicks. Der Aufwand je neuem Teil ist damit unverändert (33–57), er sinkt erst mit A2 und A5. Offen: Ein vertippter Index lässt
+  sich nicht berichtigen, nur als neuer Index erfassen; Vorschlag und Übernehmen in MM05 haben keine eigene Taste.
+- E2E `arbeitsplaetze.spec` „Arbeitsplatz anlegen und sichern“ einmal erst im zweiten Versuch grün: die Auswahl der Gruppe war nach dem Klick wieder zu. Prüfen, ob CR01 die offene
+  Liste beim Nachladen schließt.
 - E2E `ungesichert.spec` „Detaildialog, Zurück im Browser“: Rückfrage erschien einmal nicht (danach 12 von 12 grün). Ursache suchen – möglich, dass Eingaben beim Zurückgehen ohne Rückfrage verloren gehen.
 - Praxisrunde N3 (22.12.), neu im Lager/Einkauf, ohne Vorwissen: Granulat PP-H grau im 25-kg-Sack, Rundstahl Ø 50 C45 in 3-m-Stangen und einen Faltkarton angelegt; läuft durch,
   ein zweiter Versuch bei Stange und Karton meldete die Dublette. Angemeldet als Kalkulator, weil eine Rolle **Lager/Einkauf** fehlt (gebraucht: Artikel und Werkstoffe sehen, anlegen, ändern,
@@ -399,6 +406,16 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Annahmen
 
+- R2 Fehler aus dem Praxisweg (22.12.):
+  - Löschen geht in den ersten 24 Stunden, solange der Artikel nie zum Auftrag freigegeben, nicht erneut angefragt und nirgends verwendet ist. Das gilt auch für einen
+    in MM01 angelegten Artikel, der dort gleich als freigegeben entsteht: ein Tippfehler soll keine Nummer für immer belegen. Danach nur Sperren oder Archivieren.
+  - Abweichende Werte übernimmt, wer den Vorartikel berichtigen darf: der Erfasser, Kalkulation und Arbeitsvorbereitung. Andere im Vertrieb sehen sie nur.
+    Gemeldet wird auch eine andere Bezeichnung; leere Angaben zählen nicht als Abweichung. Das Verfahren wechselt nur innerhalb der Artikelart (Nummernkreis).
+  - Der Index lässt sich nicht berichtigen, ein anderer Stand ist ein neuer Index. Gesperrte Vorartikel berichtigt niemand, erst entsperren.
+  - Zugeordnet wird ein Werkstoff nur, wenn die Angabe genau seine Nummer oder einen seiner Namen nennt; „C45 (1.0503)“ ist ein Vorschlag mit einem Klick. Ein
+    Zustand (+QT, T6) zählt als Abweichung. Bei Baugruppen bleibt der Werkstoff freiwillig, der Text wird trotzdem gespeichert.
+  - Ein gesperrter Werkstoff verhindert das Erfassen nicht mehr: der Text bleibt, zugeordnet wird er nicht.
+  - Erfasser älterer Vorartikel kommt aus dem Änderungsprotokoll; ohne Eintrag berichtigen nur Kalkulation und Arbeitsvorbereitung.
 - Automatisierung (Nutzer 22.12.2026): Regelbasierte Automatiken aus [automatisierung.md](konzepte/automatisierung.md) kommen mit dem Modul, das ihre
   Daten führt. **Lokale KI ist zurückgestellt** (Hardware fehlt); die Einträge, die sie brauchen, bleiben im Katalog, werden aber nicht
   eigens vorbereitet. Ist-Zeiten für Richtwerte nur je Arbeitsplatz und Arbeitsgang, ohne Personenbezug.
@@ -607,6 +624,11 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-22 Paket R2 Fehler aus dem Praxisweg (2e.7).
+- 2026-12-22 Wackler `artikelanlage.spec` „Nur Tastatur: Platte“: Fehler in MM01, nicht im Test. Die Überschrift stand schon, die Artikelarten kamen erst mit der Antwort des
+  Servers; eine Ziffer dazwischen ging verloren. Jetzt werden Ziffer und Enter gemerkt und nach dem Laden ausgeführt (mit verzögerter Antwort nachgestellt; 20 von 20 grün).
+- 2026-12-22 Datenbanktests ließen Schemas `t_…_material` zurück: `Einrichtung_ohne_Mandant…` räumte mit einer Handliste auf, in der `material` fehlte. Der Test
+  arbeitet jetzt unterhalb des Fixture-Präfixes. In der Entwicklungsdatenbank liegen 110 alte, leere Schemas; Löschen nur nach Freigabe durch den Nutzer.
 - 2026-12-22 `0671a25` Paket 5a Detailkalkulation je Technologie, Grundlage und Drehen (2e.6); Release v2026.12.13.
 - 2026-12-22 `57ca5e1` Paket N3 geführte Artikelanlage (2e.5); Release v2026.12.12.
 - 2026-12-22 Verbindungspool auf 60 begrenzt (Server erlaubt 100): unter Last warten Anfragen kurz, statt mit 53300 abgelehnt zu werden; gefunden durch den Nebenläufigkeitstest der Vorartikel.

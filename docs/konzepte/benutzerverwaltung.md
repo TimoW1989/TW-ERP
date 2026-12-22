@@ -70,7 +70,7 @@ A = Administrator, K = Kalkulator, AV = Arbeitsvorbereitung, V = Vertrieb, W = W
 | `ressourcen.betriebsmittel.sehen` | Betriebsmittel CF02/CF03, Liste, Änderungen (AmTerminal) | x | x | x |  | x | x |
 | `ressourcen.betriebsmittel.anlegen` / `.aendern` / `.loeschen` | CF01, PUT, DELETE | x |  | x |  |  |  |
 | `material.werkstoff.*`, `material.artikel.*` (`sehen`: AmTerminal) | Werkstoffe, Artikel, Umrechnung, Proberechner (Kern-Datenmodell Paket A) | x | x | x | sehen |  sehen | sehen |
-| `material.vorartikel.anlegen` | Vorartikel erfassen, Arbeitsliste MM05 | x | x | x | x | | |
+| `material.vorartikel.anlegen` | Vorartikel erfassen, selbst erfasste bis zur Freigabe berichtigen (fremde: `material.artikel.aendern`), Arbeitsliste MM05 | x | x | x | x | | |
 | `material.artikel.freigeben` / `.archivieren` | Vorartikel zum Auftrag freigeben / archivieren, wieder aufnehmen, Archivfrist | x | | x | | | |
 | `material.artikelnummer.vorgeben` (nur gezielt) | Artikelnummer beim Import vorgeben; in keiner mitgelieferten Rolle, auch nicht beim Administrator | | | | | | |
 | `material.index.freigeben` | Zeichnungsindex freigeben, als aktuell setzen, sperren (Anlegen/Löschen „in Arbeit“: `material.artikel.aendern`) | x | | x | | | |

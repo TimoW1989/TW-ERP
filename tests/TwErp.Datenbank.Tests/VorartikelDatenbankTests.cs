@@ -76,7 +76,7 @@ public sealed class VorartikelDatenbankTests(DatenbankFixture db) : IClassFixtur
         var erster = await Kommando("962", "Kunde A", "FL 100", "A");
         var index = await Kommando("962", "Kunde A", "fl-100", "B", bezeichnung: "Buchse neu");
         Assert.Equal((Vorartikelbefund.IndexErgaenzt, erster.Artikel, "B", "Vorartikel"), (index.Befund, index.Artikel, index.Index, index.Status));
-        Assert.Contains(index.Hinweise, h => h.Contains("„Buchse“", StringComparison.Ordinal));
+        Assert.Equal([new("bezeichnung", "Buchse", "Buchse neu", "Buchse neu", true)], index.Abweichungen);
         var nochmal = await Kommando("962", "Kunde A", "FL100", "b");
         Assert.Equal((Vorartikelbefund.Gefunden, "B"), (nochmal.Befund, nochmal.Index));
         // Gleiche Nummer bei einem anderen Kunden: eigener Artikel mit Hinweis, kein Treffer.
@@ -225,6 +225,8 @@ public sealed class VorartikelDatenbankTests(DatenbankFixture db) : IClassFixtur
         Assert.Contains("50000002 hat Chargen; sperren statt archivieren.", uebersprungen);
         using var loeschen = await av.DeleteAsync(U($"{A}/{T(belegt, "id")}"));
         Assert.Equal(HttpStatusCode.Conflict, loeschen.StatusCode);
+        // Der Erweiterungspunkt schützt auch einen frisch angelegten Artikel; die Meldung nennt den Beleg.
+        Assert.Contains("Anfrage 1000012", (await Json(loeschen)).GetProperty("detail").GetString(), StringComparison.Ordinal);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await av.PostAsJsonAsync(U($"{A}/{T(belegt, "id")}/wiederaufnehmen"), new { version = 1 })).StatusCode);
         using var zurueck = await av.PostAsJsonAsync(U($"{A}/{T(frei, "id")}/wiederaufnehmen"), new { version = frei.GetProperty("version").GetInt32() + 1 });

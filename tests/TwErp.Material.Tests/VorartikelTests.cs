@@ -90,6 +90,51 @@ public class VorartikelTests
         Assert.Equal(["index", "werkstoff"], Vorartikelregeln.Freigabehindernisse(Artikelstatus.Vorartikel, false, new Dictionary<string, string> { ["werkstoff"] = "fehlt" }, true, [], null).Keys.Order());
     }
 
+    [Theory]
+    [InlineData(Artikelstatus.Vorartikel, false, true, false, true)]
+    [InlineData(Artikelstatus.Vorartikel, false, false, true, true)]
+    [InlineData(Artikelstatus.Vorartikel, false, false, false, false)]
+    [InlineData(Artikelstatus.Vorartikel, true, true, true, false)]
+    [InlineData(Artikelstatus.Freigegeben, false, true, true, false)]
+    [InlineData(Artikelstatus.Archiviert, false, true, true, false)]
+    public void Berichtigen_darf_der_Erfasser_bis_zur_Freigabe(Artikelstatus status, bool gesperrt, bool selbst, bool darfAendern, bool erwartet) =>
+        Assert.Equal(erwartet, Vorartikelregeln.DarfBerichtigen(status, gesperrt, selbst, darfAendern));
+
+    [Fact]
+    public void Loeschen_nur_frisch_angelegt_nie_freigegeben_nicht_wieder_angefragt()
+    {
+        var angelegt = new DateTimeOffset(2026, 12, 22, 8, 0, 0, TimeSpan.Zero);
+        string? H(double stunden, Artikelstatus status = Artikelstatus.Vorartikel, DateTimeOffset? angefragt = null, DateTimeOffset? index = null) =>
+            Vorartikelregeln.Loeschhindernis(status, angelegt, angefragt ?? angelegt, [index, null], angelegt.AddHours(stunden));
+
+        Assert.Null(H(0));
+        Assert.Null(H(24));
+        Assert.Contains("24 Stunden", H(24.01), StringComparison.Ordinal);
+        // MM01 legt den Artikel samt freigegebenem Index im selben Augenblick an: ein Irrtum lässt sich noch löschen.
+        Assert.Null(H(1, Artikelstatus.Freigegeben, index: angelegt));
+        Assert.Contains("nach einer Freigabe", H(1, Artikelstatus.Freigegeben, index: angelegt.AddMinutes(1)), StringComparison.Ordinal);
+        // Aus dem Archiv zurückgeholt: Vorartikel, aber schon einmal freigegeben gewesen.
+        Assert.Contains("nach einer Freigabe", H(1, index: angelegt.AddMinutes(1)), StringComparison.Ordinal);
+        Assert.Contains("wieder angefragt", H(1, angefragt: angelegt.AddMinutes(1)), StringComparison.Ordinal);
+        Assert.Contains("archiviert", H(1, Artikelstatus.Archiviert), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false, false, null, true)]
+    [InlineData(true, false, null, false)]
+    [InlineData(true, false, "  ", false)]
+    [InlineData(true, false, "Zeichnung falsch", true)]
+    [InlineData(true, true, null, true)]
+    public void Sperren_braucht_einen_Grund_alte_Sperren_nicht(bool gesperrt, bool schonGesperrt, string? grund, bool gueltig) =>
+        Assert.Equal(gueltig, Vorartikelregeln.Sperrgrundfehler(gesperrt, schonGesperrt, grund) is null);
+
+    [Fact]
+    public void Sperrgrund_hoechstens_200_Zeichen()
+    {
+        Assert.Null(Vorartikelregeln.Sperrgrundfehler(true, false, new string('x', 200)));
+        Assert.NotNull(Vorartikelregeln.Sperrgrundfehler(true, true, new string('x', 201)));
+    }
+
     [Fact]
     public void Archivgrenze_zaehlt_Kalendermonate() =>
         Assert.Equal(new DateTimeOffset(2024, 12, 22, 8, 0, 0, TimeSpan.Zero), Vorartikelregeln.Archivgrenze(new(2026, 12, 22, 8, 0, 0, TimeSpan.Zero), Vorartikelregeln.ArchivfristMonate));

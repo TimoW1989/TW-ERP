@@ -55,14 +55,14 @@ import { useFormular, useUngesichert } from '../lib/ungesichert'
 import { mitFehlerfokus } from '../lib/fokus'
 import { bestaetige, frageText } from '../lib/rueckfrage'
 import { meldeNachWechsel } from '../lib/seitenmeldung'
-import { nehmeArtikelWiederAuf } from '../lib/vorartikel'
+import { archiviereVorartikel, nehmeArtikelWiederAuf } from '../lib/vorartikel'
 
 /** Felder je Karte; welche es gibt, sagt die Vorlage des Artikels. Sorte und Farbe stehen beim Werkstoff, das Gewicht oben bei den Maßen. */
 const MATERIALFELDER: readonly Feldname[] = ['ausgangsartikel', 'form', 'werkstoff', 'sorte', 'farbe', 'masse', 'endstaerke', 'dickentoleranzMm', 'kantenausfuehrung', 'oberflaeche', 'metergewicht', 'stueckgewichtKg', 'dichteGcm3']
 const ZEICHNUNGSFELDER: readonly Feldname[] = ['zeichnungsnummer', 'zeichnungsindex', 'kunde', 'kundenSachnummer']
 const EINHEITENFELDER: readonly Feldname[] = ['basiseinheit', 'lagereinheit', 'einkaufseinheit', 'verkaufseinheit']
 
-interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
+interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean; archivieren?: boolean }
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /**
@@ -151,7 +151,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
   const dichte = nurLesen ? a?.dichteWirksam : vorschau?.dichteWirksam
   const vorschauFehler = nurLesen ? [] : Object.values({ ...entwurf.fehler, ...(vorschau?.fehler ?? {}) })
 
-  const sichern = useCallback(async (gesperrt: boolean, erfolg: string) => {
+  const sichern = useCallback(async (gesperrt: boolean, erfolg: string, sperrgrund: string | null = null) => {
     if (sichert || nurLesen || !a) return
     const { eingabe, fehler } = artikelformularZuEingabe(form, formInfo, gesperrt, a.version)
     if (Object.keys(fehler).length > 0) {
@@ -161,7 +161,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
     }
     setSichert(true)
     try {
-      const x = await updateArtikel(a.id, eingabe)
+      const x = await updateArtikel(a.id, { ...eingabe, sperrgrund })
       setGeladen(x.nummer)
       setA(x)
       laden(artikelformularAus(x))
@@ -182,6 +182,26 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
     }
   }, [a, form, formInfo, laden, nurLesen, sichert, stamm])
 
+  const sperreUm = async () => {
+    if (!a) return
+    if (a.gesperrt) { void sichern(false, 'entsperrt'); return }
+    const grund = await frageText({ titel: `Artikel ${a.nummer} sperren?`, text: 'Danach ist er für neue Vorgänge nicht mehr wählbar. Den Grund sieht jeder, der ihn verwenden will.', aktion: 'Sperren', feld: 'Sperrgrund', maxLength: 200 })
+    if (grund !== null) void sichern(true, 'gesperrt', grund)
+  }
+
+  const archiviere = async () => {
+    if (!a || !(await bestaetige({ titel: `Artikel ${a.nummer} archivieren?`, text: `Er wird überall ausgeblendet. Gelöscht wird nichts, die Nummer bleibt.${geaendert ? ' Ungesicherte Änderungen gehen verloren.' : ''}`, aktion: 'Archivieren' }))) return
+    try {
+      const r = await archiviereVorartikel([a])
+      if (r.uebersprungen.length) { setMeldung({ tone: 'negative', title: 'Nicht archiviert.', text: r.uebersprungen.join(' ') }); return }
+      const x = await findArtikel(a.nummer)
+      if (x) { setA(x); laden(artikelformularAus(x)) }
+      setMeldung({ tone: 'positive', title: `Artikel ${a.nummer} archiviert.`, text: '' })
+    } catch (e) {
+      setMeldung({ tone: 'negative', title: 'Nicht archiviert.', text: text(e), neuLaden: true })
+    }
+  }
+
   const loeschen = async () => {
     if (!a || !(await bestaetige({ titel: `Artikel ${a.nummer} löschen?`, text: 'Das lässt sich nicht rückgängig machen.', aktion: 'Löschen' }))) return
     try {
@@ -190,7 +210,8 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
       meldeNachWechsel(`Artikel ${a.nummer} gelöscht.`)
       onOpen({ page: 'artikelliste' })
     } catch (e) {
-      setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e) })
+      const konflikt = e instanceof ApiError && e.status === 409
+      setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e), neuLaden: konflikt && e.aktuelleVersion !== null, archivieren: konflikt && e.aktuelleVersion === null && a.status !== 'Archiviert' && darf('material.artikel.archivieren') })
     }
   }
 
@@ -261,7 +282,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
             {a?.status === 'Archiviert' && darf('material.artikel.archivieren') ? <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => void wiederAufnehmen()}>Wieder aufnehmen</button> : null}
             {nurAnzeigen && a && a.status !== 'Archiviert' && darfAendern ? <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => onOpen({ page: 'artikel', nummer: a.nummer })}>Ändern</button> : null}
             {a && !nurLesen ? (
-              <button type="button" className={`tw-btn ${a.gesperrt ? 'tw-btn-positive' : 'tw-btn-negative'}`} disabled={sichert} onClick={() => void sichern(!a.gesperrt, a.gesperrt ? 'entsperrt' : 'gesperrt')}>
+              <button type="button" className={`tw-btn ${a.gesperrt ? 'tw-btn-positive' : 'tw-btn-negative'}`} disabled={sichert} onClick={() => void sperreUm()}>
                 {a.gesperrt ? 'Entsperren' : 'Sperren'}
               </button>
             ) : null}
@@ -281,10 +302,12 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
         <div className="tw-col-main">
           {meldung ? (
             <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}
-              actions={meldung.neuLaden ? <button type="button" className="tw-btn" onClick={() => { setMeldung(null); setLaedt(true); setGeladen(null) }}>Neu laden</button> : undefined}>
+              actions={meldung.neuLaden ? <button type="button" className="tw-btn" onClick={() => { setMeldung(null); setLaedt(true); setGeladen(null) }}>Neu laden</button>
+                : meldung.archivieren ? <button type="button" className="tw-btn" onClick={() => void archiviere()}>Archivieren</button> : undefined}>
               {meldung.text}
             </MessageStrip>
           ) : null}
+          {a?.gesperrt ? <MessageStrip tone="warning" title="Gesperrt.">{a.sperrgrund ? `Grund: ${a.sperrgrund}` : 'Gesperrt, bevor ein Grund Pflicht war.'}</MessageStrip> : null}
           {a?.werkstoffGesperrt ? <MessageStrip tone="warning" title="Werkstoff gesperrt.">{`Werkstoff ${a.werkstoff ?? ''} ist gesperrt; der Artikel behält ihn, neue Artikel können ihn nicht wählen.`}</MessageStrip> : null}
           {a?.ersetztDurch ? (
             <MessageStrip tone="information" title={`Ersetzt durch Artikel ${a.ersetztDurch}.`} actions={<a className="tw-btn" href={hrefFor({ page: 'artikel', nummer: a.ersetztDurch, nurAnzeigen })}>Nachfolger öffnen</a>}>Für neue Vorgänge den Nachfolger verwenden.</MessageStrip>

@@ -113,6 +113,7 @@ public static class Artikelregeln
 {
     public const int NummerMaxLaenge = 40;
     public const int BezeichnungMaxLaenge = 120;
+    public const int SperrgrundMaxLaenge = 200;
     public const int TextMaxLaenge = 40;
 
 

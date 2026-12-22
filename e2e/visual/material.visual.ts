@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, mitDatenbank, OHNE_DB, test, waehle, waehleVorlage, waehleWerkstoff, weiter } from '../fixtures'
+import { expect, mitDatenbank, OHNE_DB, openAbweichung, test, waehle, waehleVorlage, waehleWerkstoff, weiter } from '../fixtures'
 
 // Visuelle Regression Material: CUNI, Werkstoffe, Artikelliste, Platte 30000001 (Umrechnung), Zuschnitt, Vorartikel, MM05, SNRO und Zeichnungsteil 50000001
 // in Hell und Dunkel. Vorher Demomandant zurücksetzen; Zeitstempel aus der Datenbank werden maskiert.
@@ -9,6 +9,8 @@ test.beforeAll(async ({ request }) => {
 
 const vorbereiten: Record<string, (p: Page) => Promise<void>> = {
   'vorartikel-erfassen': (p) => p.getByRole('button', { name: /^Vorartikel erfassen/ }).click(),
+  'vorartikel-index-offen': async (p) => { await waehle(p.locator('#va-ansicht'), 'IndexOffen'); await expect(p.getByRole('button', { name: 'Index C freigeben, Artikel 50000001' })).toBeVisible() },
+  'vorartikel-abweichung': (p) => openAbweichung(p),
   nummernkreise: (p) => p.getByRole('button', { name: 'Artikel Fertigteil ändern' }).click(),
 }
 const SEITEN: { name: string; hash: string; bereit: (p: Page) => ReturnType<Page['getByRole']>; maske?: string[] }[] = [
@@ -20,6 +22,8 @@ const SEITEN: { name: string; hash: string; bereit: (p: Page) => ReturnType<Page
   { name: 'artikel-zuschnitt', hash: '/#/artikel/40000002', bereit: (p) => p.getByRole('table', { name: 'Umrechnungstabelle' }).getByRole('row', { name: /^kg/ }), maske: ['.tw-objhead-sub', '#card-aenderungen'] },
   { name: 'vorartikel', hash: '/#/artikel/50000004', bereit: (p) => p.getByRole('list', { name: 'Zur Freigabe fehlt' }), maske: ['.tw-objhead-sub', '#card-aenderungen'] },
   { name: 'vorartikel-erfassen', hash: '/#/vorartikel', bereit: (p) => p.getByRole('link', { name: '50000004', exact: true }), maske: ['td:nth-child(8)'] },
+  { name: 'vorartikel-index-offen', hash: '/#/vorartikel', bereit: (p) => p.getByRole('link', { name: '50000004', exact: true }), maske: ['td:nth-child(8)'] },
+  { name: 'vorartikel-abweichung', hash: '/#/vorartikel', bereit: (p) => p.getByRole('link', { name: '50000004', exact: true }), maske: ['td:nth-child(8)'] },
   { name: 'nummernkreise', hash: '/#/nummernkreise', bereit: (p) => p.getByRole('row', { name: /^Artikel Rohstoff/ }) },
   { name: 'artikel-zeichnungsteil', hash: '/#/artikel/50000001', bereit: (p) => p.getByRole('table', { name: 'Zeichnungsindizes' }).getByRole('row', { name: /^B aktuell/ }), maske: ['.tw-objhead-sub', '#card-aenderungen'] },
 ]

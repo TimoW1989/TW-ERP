@@ -107,6 +107,9 @@ internal static class Demostamm
         new("90000001", "Fremdleistung Verzinken", null, null, null, Vorlage: "fremdleistung", Basiseinheit: "KG"),
     ];
 
+    /// <summary>Vorartikel, deren Werkstoff erst als Text der Zeichnung bekannt ist.</summary>
+    public static IReadOnlyDictionary<string, string> Werkstofftexte { get; } = new Dictionary<string, string> { ["50000004"] = "42CrMo4+QT" };
+
     /// <summary>
     /// Vorartikel aus Anfragen: einer ohne Werkstoff, einer fertig zur Freigabe, einer so alt, dass er zum Archivieren
     /// vorgeschlagen wird. <c>Monate</c> = vor so vielen Monaten zuletzt angefragt.

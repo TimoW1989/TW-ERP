@@ -74,6 +74,25 @@ export async function bisAngaben(page: Page, art: string, vorlage: string, werks
   await weiter(page, 'Angaben')
 }
 
+/**
+ * MM05 mit einer bekannten Demozeichnung (Vorartikel 50000005, ohnehin der jüngste) und anderen Angaben: zeigt die Abweichungen.
+ * Ändert nur den Zeitpunkt der letzten Anfrage.
+ */
+export async function openAbweichung(page: Page) {
+  await page.goto('/#/vorartikel')
+  await expect(page.getByRole('link', { name: '50000005', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: /^Vorartikel erfassen/ }).click()
+  await page.locator('#ve-kunde').fill('Demokunde 10002')
+  await page.locator('#ve-zeichnungsnummer').fill('hp 0815')
+  await page.locator('#ve-index').fill('B')
+  await waehle(page.locator('#ve-vorlage'), 'drehteil')
+  await page.locator('#ve-bezeichnung').fill('Halteplatte AlMgSi1 120 × 80 × 15')
+  await page.locator('#ve-kundenSachnummer').fill('4500-23')
+  await page.locator('#ve-werkstoff').fill('C45 (1.0503)')
+  await page.keyboard.press('Control+s')
+  await expect(page.getByRole('table', { name: 'Anfrage weicht von Artikel 50000005 ab' })).toBeVisible()
+}
+
 /** Artikel per API anlegen; die Nummer vergibt das System. */
 export async function artikelPerApi(request: APIRequestContext, daten: Record<string, unknown>): Promise<string> {
   const res = await request.post('/api/material/artikel', { data: { basiseinheit: 'STK', version: 0, ...daten } })
@@ -81,10 +100,13 @@ export async function artikelPerApi(request: APIRequestContext, daten: Record<st
   return ((await res.json()) as { nummer: string }).nummer
 }
 
-/** Artikel zur Nummer löschen (Aufräumen nach dem Test), falls vorhanden. */
+/**
+ * Artikel zur Nummer wegräumen (nach dem Test), falls vorhanden: löschen, und wo der Löschschutz greift (freigegeben, erneut
+ * angefragt), archivieren. Archivierte sind überall ausgeblendet, bis der Demomandant zurückgesetzt wird.
+ */
 export async function artikelLoeschen(request: APIRequestContext, nummer: string) {
-  const [a] = (await (await request.get(`/api/material/artikel?nummer=${encodeURIComponent(nummer)}`)).json()) as { id: string }[]
-  if (a) await request.delete(`/api/material/artikel/${a.id}`)
+  const [a] = (await (await request.get(`/api/material/artikel?nummer=${encodeURIComponent(nummer)}`)).json()) as { id: string; version: number }[]
+  if (a && (await request.delete(`/api/material/artikel/${a.id}`)).status() === 409) await request.post('/api/material/vorartikel/archivieren', { data: { artikel: [{ id: a.id, version: a.version }] } })
 }
 
 /** Befehl aus einem Menüknopf ausführen („Element hinzufügen“). */

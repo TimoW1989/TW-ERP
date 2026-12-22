@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { befundText, leeresVorartikelformular, naechsterVorartikel, vorartikelEingabe, vorartikelUrl, type VorartikelAntwort } from './vorartikel'
+import { befundText, leeresVorartikelformular, naechsterVorartikel, vorartikelBerichtigung, vorartikelEingabe, vorartikelformularAus, vorartikelUrl, type VorartikelAntwort, type Vorartikelzeile } from './vorartikel'
 
-const antwort = (x: Partial<VorartikelAntwort>): VorartikelAntwort => ({ befund: 'Angelegt', artikel: '50000007', index: 'A', status: 'Vorartikel', hinweise: [], ...x })
+const antwort = (x: Partial<VorartikelAntwort>): VorartikelAntwort => ({ befund: 'Angelegt', artikel: '50000007', index: 'A', status: 'Vorartikel', hinweise: [], id: 'x', version: 1, gesperrt: false, sperrgrund: null, berichtigbar: true, abweichungen: [], werkstoffvorschlaege: [], ...x })
 
 describe('Vorartikel (MM05)', () => {
   it('Eingabe ohne Leerzeichen am Rand, leere Kann-Felder als null', () => {
@@ -19,6 +19,23 @@ describe('Vorartikel (MM05)', () => {
     })
     expect(befundText(antwort({ befund: 'Gefunden', status: 'Freigegeben' })).text).toContain('bereits freigegeben')
     expect(befundText(antwort({ befund: 'Reaktiviert' })).title).toContain('aus dem Archiv')
+  })
+  it('eine Sperre steht mit Grund vorn, egal was gefunden wurde', () => {
+    expect(befundText(antwort({ befund: 'Gefunden', gesperrt: true, sperrgrund: 'Zeichnung falsch.' }))).toMatchObject({ tone: 'warning', title: 'Artikel 50000007 ist gesperrt: Zeichnung falsch.' })
+    expect(befundText(antwort({ befund: 'Reaktiviert', gesperrt: true })).title).toBe('Artikel 50000007 ist gesperrt (ohne Angabe eines Grundes).')
+    expect(befundText(antwort({ befund: 'Reaktiviert', gesperrt: true })).text).toContain('aus dem Archiv geholt')
+  })
+  it('neuer Index am freigegebenen Artikel nennt, wo die Arbeitsvorbereitung ihn findet', () => {
+    expect(befundText(antwort({ befund: 'IndexErgaenzt', status: 'Freigegeben' })).text).toContain('„Index offen“')
+    expect(befundText(antwort({ befund: 'IndexErgaenzt' })).text).not.toContain('„Index offen“')
+  })
+  it('Berichtigung schickt nur, was sich geändert hat; Text der Zeichnung geht vor der Nummer', () => {
+    const z = { kunde: 'Kunde A', zeichnungsnummer: 'FL-1', index: 'A', bezeichnung: 'Flansch', vorlage: 'drehteil', werkstoffText: '42CrMo4+QT', werkstoffNummer: '1.7225', kundenSachnummer: null } as Vorartikelzeile
+    const vorher = vorartikelformularAus(z)
+    expect(vorher).toEqual({ kunde: 'Kunde A', zeichnungsnummer: 'FL-1', index: 'A', bezeichnung: 'Flansch', vorlage: 'drehteil', werkstoff: '42CrMo4+QT', kundenSachnummer: '' })
+    expect(vorartikelBerichtigung(vorher, { ...vorher, bezeichnung: 'Flansch ' }, 3)).toBeNull()
+    expect(vorartikelBerichtigung(vorher, { ...vorher, bezeichnung: ' Flansche', werkstoff: '' }, 3)).toEqual({ version: 3, bezeichnung: 'Flansche', werkstoff: '' })
+    expect(vorartikelformularAus({ ...z, werkstoffText: null }).werkstoff).toBe('1.7225')
   })
   it('Adresse der Liste', () => {
     expect(vorartikelUrl(' FL 1 ', 'Offen')).toBe('/api/material/vorartikel?ansicht=Offen&suche=FL+1')

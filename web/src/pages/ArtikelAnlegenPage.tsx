@@ -371,6 +371,27 @@ function Anlage({ neustart, einstiegswert, vorartikelnummer, onOpen, onFertig, o
     document.getElementById(!nr ? 'aa-werkstoffsuche' : w?.art === 'Kunststoff' && document.getElementById('mm-sorte') ? 'mm-sorte' : 'aa-weiter')?.focus()
   }
 
+  // Wer den Code kennt, tippt weiter, bevor die Kacheln da sind: Ziffern und Enter warten auf das Ende des Ladens.
+  const vorgetippt = useRef<string[]>([])
+  const waehleZiffer = (ziffer: string) => {
+    const gewaehlt = vorlagen?.arten.find((a) => String(a.ziffer) === ziffer)
+    if (gewaehlt) waehleArt(gewaehlt.art)
+  }
+  const holeNach = useEffectEvent(() => {
+    const tasten = vorgetippt.current
+    vorgetippt.current = []
+    for (const taste of tasten) {
+      if (taste !== 'Enter') waehleZiffer(taste)
+      else if (document.activeElement instanceof HTMLElement && document.activeElement.dataset.vorlage) document.activeElement.click()
+    }
+  })
+  useEffect(() => {
+    if (!bereit) return
+    // Nach dem Rendern: die Kacheln und Vorlagen müssen für den Fokus schon stehen.
+    const t = window.setTimeout(holeNach)
+    return () => window.clearTimeout(t)
+  }, [bereit])
+
   const zurListe = () => onOpen({ page: freigabe ? 'vorartikel' : 'artikelliste' })
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
     const strg = e.ctrlKey || e.metaKey
@@ -383,9 +404,9 @@ function Anlage({ neustart, einstiegswert, vorartikelnummer, onOpen, onFertig, o
     } else if (e.key === 'F3' || (e.key === 'Escape' && !e.defaultPrevented && !strg && !(e.target instanceof HTMLInputElement && e.target.type === 'search' && e.target.value))) {
       e.preventDefault()
       zurListe()
-    } else if (/^[1-9]$/.test(e.key) && !strg && !e.altKey && schritt === 0 && !fertig && !freigabe && !(e.target as HTMLElement).closest('input, textarea, [role="combobox"], [role="alertdialog"]')) {
-      const gewaehlt = vorlagen?.arten.find((a) => String(a.ziffer) === e.key)
-      if (gewaehlt) { e.preventDefault(); waehleArt(gewaehlt.art) }
+    } else if (schritt === 0 && !strg && !e.altKey && !fertig && !freigabe && !(e.target as HTMLElement).closest('input, textarea, [role="combobox"], [role="alertdialog"]')) {
+      if (!bereit && (e.key === 'Enter' ? e.target === document.body && vorgetippt.current.length > 0 : /^[1-9]$/.test(e.key))) { e.preventDefault(); vorgetippt.current.push(e.key) }
+      else if (/^[1-9]$/.test(e.key)) { e.preventDefault(); waehleZiffer(e.key) }
     }
   })
   useEffect(() => {

@@ -45,7 +45,7 @@ internal static class Artikelpruefung
         [.. a.Einheiten.Where(e => e.Herkunft == nameof(Einheitherkunft.Manuell) && !IstStueckbruecke(a, e.Einheit)).Select(e => new EinheitEingabe(e.Einheit, e.Zaehler, e.Nenner))],
         a.Gesperrt, a.Version, a.Zeichnungsteil, a.Zeichnungsnummer, a.Zeichnungsindex, a.Vorlage,
         a.Oberflaeche is null ? null : Enum.Parse<Oberflaeche>(a.Oberflaeche), a.Ausgangsartikel, a.Endstaerke, a.StueckgewichtKg, a.Kunde, a.KundenSachnummer, a.ErsetztDurch,
-        a.DickentoleranzMm, a.Kantenausfuehrung is null ? null : Enum.Parse<Kantenausfuehrung>(a.Kantenausfuehrung), a.HerstellerTeilenummer);
+        a.DickentoleranzMm, a.Kantenausfuehrung is null ? null : Enum.Parse<Kantenausfuehrung>(a.Kantenausfuehrung), a.HerstellerTeilenummer, a.Sperrgrund);
 
     /// <summary>Diese Umrechnung von Hand entsteht aus dem Stückgewicht und wird nicht noch einmal eingegeben.</summary>
     private static bool IstStueckbruecke(ArtikelEintrag a, string einheit) => a.StueckgewichtKg is not null && einheit == (a.Basiseinheit == "STK" ? "KG" : "STK");
@@ -160,6 +160,11 @@ internal static class Artikelpruefung
         if (werkstoffFehler is not null)
         {
             fehler[platte is null ? "werkstoff" : "ausgangsartikel"] = werkstoffFehler;
+        }
+
+        if (Vorartikelregeln.Sperrgrundfehler(e.Gesperrt, vorhanden?.Gesperrt == true, e.Sperrgrund) is { } sperrfehler)
+        {
+            fehler["sperrgrund"] = sperrfehler;
         }
 
         var nr = Leer(e.Nummer);
@@ -298,8 +303,12 @@ internal static class Artikelpruefung
     internal static string? Unverwendbar(ArtikelEintrag a) =>
         a.Status == nameof(Artikelstatus.Vorartikel) ? $"Artikel {a.Nummer} ist ein Vorartikel; erst zum Auftrag freigeben (MM05)."
         : a.Status == nameof(Artikelstatus.Archiviert) ? $"Artikel {a.Nummer} ist archiviert."
-        : a.Gesperrt ? $"Der Artikel {a.Nummer} ist gesperrt und nicht neu wählbar{(a.ErsetztDurch is { } neu ? $"; ersetzt durch {neu}" : "")}."
+        : a.Gesperrt ? $"Der Artikel {a.Nummer} ist gesperrt und nicht neu wählbar{(a.ErsetztDurch is { } neu ? $"; ersetzt durch {neu}" : "")}{(a.Sperrgrund is { } grund ? $" (Grund: {grund})" : "")}."
         : null;
+
+    /// <summary>Hindernis nach <see cref="Vorartikelregeln.Loeschhindernis"/> am gespeicherten Artikel (ohne Verwendung).</summary>
+    internal static string? Loeschhindernis(ArtikelEintrag a) =>
+        Vorartikelregeln.Loeschhindernis(Enum.Parse<Artikelstatus>(a.Status), a.ErstelltAm, a.AngefragtAm, a.Indizes.Select(i => i.FreigegebenAm), DateTimeOffset.UtcNow);
 
     /// <summary>Je Kunde und Zeichnung ein Artikel; ein anderer Stand ist ein neuer Index am selben Artikel.</summary>
     private static async Task ZeichnungPruefenAsync(MaterialDbContext db, Dictionary<string, string> fehler, ArtikelEingabe e, ArtikelEintrag? vorhanden, CancellationToken ct)

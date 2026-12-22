@@ -34,6 +34,9 @@ internal static class WerkstoffEndpunkte
     public static void MapWerkstoffe(this RouteGroupBuilder api)
     {
         api.MapGet("/werkstoffe", Liste).Berechtigung(MaterialBerechtigungen.WerkstoffSehen);
+        // Vorschläge zum Werkstofftext einer Zeichnung („C45 (1.0503)“), der beste zuerst.
+        api.MapGet("/werkstoffe/vorschlaege", async (string? text, MaterialDbContext db, CancellationToken ct) =>
+            Results.Ok(Werkstoffangabe.Ausgabe(await Werkstoffangabe.VorschlaegeAsync(db, text, ct)))).Berechtigung(MaterialBerechtigungen.WerkstoffSehen);
         api.MapGet("/werkstoffe/{id:guid}", Lesen).Berechtigung(MaterialBerechtigungen.WerkstoffSehen);
         api.MapPost("/werkstoffe", Anlegen).Berechtigung(MaterialBerechtigungen.WerkstoffAnlegen);
         api.MapPut("/werkstoffe/{id:guid}", Aendern).Berechtigung(MaterialBerechtigungen.WerkstoffAendern);

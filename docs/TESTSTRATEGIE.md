@@ -305,3 +305,20 @@ In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtur
 | Richtwerttabelle je Technologie: mitgeliefert, Firma geht vor, Stand von damals, Grenzen am Feld, 409, 403, Protokoll; Pflege aus der Definition gezeichnet | `DetailtechnologieTests`, `DetailtechnologieDatenbankTests`, `DetailDialog.test.tsx` (`Richtwertpflege`) |
 | Technologiewahl, leerer Drehkopf und Hinweis ohne Baustein: axe hell/dunkel, Bild hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/kalkulationen.visual.ts` |
 | Rückfrage bei „Zurück“ auch, wenn die Adresse vor dem ersten Rendern wechselte (Ursache des Wacklers im Detaildialog) | `e2e/ungesichert.spec.ts` „Adresswechsel, während die Anwendung noch lädt“, `useRoute.test.tsx` |
+
+## Paket R2: Fehler aus dem Praxisweg
+
+| Kriterium | Test |
+| --- | --- |
+| Bekannte Zeichnung: Werkstoff, Verfahren, Sachnummer, Bezeichnung als vorhanden/neu; ohne Klick bleibt der Artikel unverändert, am Vorartikel je Feld übernehmbar, freigegeben nur Anzeige | `PraxiswegDatenbankTests`, `VorartikelPage.test.tsx`, `e2e/praxisweg.spec.ts` |
+| Sperren nur mit Grund (gespeichert, angezeigt, Protokoll); alte Sperren ohne Grund bleiben; erneute Anfrage nennt Sperre und Grund, auch aus dem Archiv | `VorartikelTests`, `PraxiswegDatenbankTests`, `vorartikel.test.ts`, `e2e/material.spec.ts`, `e2e/praxisweg.spec.ts` |
+| „Index offen“: Ansicht mit Zähler, öffnen, freigeben nur mit `material.index.freigeben` | `PraxiswegDatenbankTests`, `MaterialHostTests`, `VorartikelPage.test.tsx`, `e2e/praxisweg.spec.ts` |
+| Löschschutz: nur frisch, nie freigegeben, nicht erneut angefragt, ohne Verwendung (`IArtikelverwendung`), sonst 409 mit Klartext | `VorartikelTests`, `PraxiswegDatenbankTests`, `VorartikelDatenbankTests`, `e2e/praxisweg.spec.ts` |
+| Vertrieb berichtigt nur selbst Erfasstes bis zur Freigabe; Dublettenprüfung erneut, Protokoll, 409 bei veralteter Version | `VorartikelTests`, `PraxiswegDatenbankTests`, `MaterialHostTests`, `VorartikelPage.test.tsx`, `e2e/praxisweg.spec.ts` |
+| Werkstofftext der Zeichnung blockiert nie, schlägt vor, steht sonst bei „zur Freigabe fehlt“ | `WerkstofftextTests` (mit FsCheck), `PraxiswegDatenbankTests`, `e2e/praxisweg.spec.ts` |
+| Migration mit Altdaten eines eigenen Mandanten: Sperren gültig, Erfasser aus dem Protokoll, sonst nichts geändert, hin und zurück | `PraxiswegDatenbankTests` |
+| MM01 nimmt Ziffer und Enter schon während des Ladens an | `ArtikelAnlegenPage.test.tsx`, `e2e/artikelanlage.spec.ts` |
+| Oberfläche hell/dunkel, axe, Bilder Abweichung und „Index offen“ | `e2e/a11y.spec.ts`, `e2e/visual/material.visual.ts` |
+
+Datenbanktests legen eigene Schemas immer unterhalb von `DatenbankFixture.Praefix` an; nur dann räumt die Fixture jedes Schema weg, auch das eines neuen Moduls.
+E2E räumt eigene Artikel mit `artikelLoeschen` weg: löschen, wo der Löschschutz greift, archivieren.

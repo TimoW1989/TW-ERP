@@ -189,6 +189,19 @@ test.describe('Jede Artikelart bis zur Nummer', () => {
     }
   })
 
+  test('Tasten vor dem Ende des Ladens gehen nicht verloren', async ({ page }) => {
+    // Die Kacheln brauchen die Vorlagen vom Server; wer den Code kennt, tippt schon vorher weiter.
+    await page.route('**/api/material/artikelvorlagen', async (r) => { await new Promise((f) => { setTimeout(f, 700) }); await r.continue() })
+    await page.goto('/#/artikel-anlegen')
+    await expect(page.getByRole('heading', { name: 'Was möchten Sie anlegen?' })).toBeVisible()
+    await expect(page.locator('[data-art]')).toHaveCount(0)
+    await page.keyboard.press('3')
+    await page.keyboard.press('Enter')
+    await expect(page.locator('[data-vorlage="pressplatte"]')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('[data-vorlage="pressplatte"]')).toBeFocused()
+    await weiter(page, 'Werkstoff')
+  })
+
   test('Nur Tastatur: Drehteil, Strg+S legt schon aus den Angaben an', async ({ page, request }, info) => {
     const kennung = testnummer(info)
     let nummer = ''

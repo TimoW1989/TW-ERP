@@ -102,6 +102,10 @@ internal sealed class ArtikelEintrag : IMandantEigen, IVersioniert
 
     public Guid? WerkstoffId { get; set; }
 
+    /// <summary>Werkstoff, wie er auf der Zeichnung steht („42CrMo4+QT“); bleibt auch nach der Zuordnung zu <see cref="WerkstoffId"/> stehen.</summary>
+    [AuchBeimAnlegen]
+    public string? WerkstoffText { get; set; }
+
     /// <summary><see cref="Domain.Halbzeugform"/> als Text.</summary>
     public string Form { get; set; } = "";
 
@@ -168,6 +172,10 @@ internal sealed class ArtikelEintrag : IMandantEigen, IVersioniert
     [NichtProtokolliert]
     public DateTimeOffset? AngefragtAm { get; set; }
 
+    /// <summary>Wer den Vorartikel erfasst hat; er darf ihn bis zur Freigabe berichtigen (den Namen nennt das Protokoll).</summary>
+    [NichtProtokolliert]
+    public Guid? ErfasstVon { get; set; }
+
     /// <summary>Nummer des Nachfolgers, z. B. nach einem Wechsel der Artikelart.</summary>
     public string? ErsetztDurch { get; set; }
 
@@ -191,6 +199,10 @@ internal sealed class ArtikelEintrag : IMandantEigen, IVersioniert
     public string? Verkaufseinheit { get; set; }
 
     public bool Gesperrt { get; set; }
+
+    /// <summary>Warum der Artikel gesperrt ist; Pflicht beim Sperren, null nur bei Sperren aus der Zeit davor.</summary>
+    [AuchBeimAnlegen]
+    public string? Sperrgrund { get; set; }
 
     public DateTimeOffset ErstelltAm { get; set; }
 

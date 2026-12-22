@@ -339,7 +339,8 @@ public sealed class PaketBDatenbankTests(DatenbankFixture db) : IClassFixture<Da
     [DatenbankFact]
     public async Task Einrichtung_ohne_Mandant_legt_den_ersten_Mandanten_an()
     {
-        var praefix = $"t_{Guid.NewGuid():N}"[..10] + "_";
+        // Unterhalb des Fixture-Präfixes: das Aufräumen dort löscht jedes Schema, auch die künftiger Module.
+        var praefix = db.Praefix + "er_";
         var datei = Path.Combine(Path.GetTempPath(), $"twerp-einrichtung-{Guid.NewGuid():N}.txt");
         try
         {
@@ -364,10 +365,6 @@ public sealed class PaketBDatenbankTests(DatenbankFixture db) : IClassFixture<Da
         finally
         {
             File.Delete(datei);
-            foreach (var schema in new[] { "kern", "benutzer", "kalkulation", "ressourcen" })
-            {
-                await db.AusfuehrenAsync($"drop schema if exists \"{praefix}{schema}\" cascade");
-            }
         }
     }
 }

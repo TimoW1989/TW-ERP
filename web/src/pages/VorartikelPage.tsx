@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { Anfrageabgleich } from '../components/artikel/Anfrageabgleich'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
@@ -9,10 +10,10 @@ import { ApiError } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatTag } from '../lib/datum'
 import { mitFehlerfokus } from '../lib/fokus'
-import { getArtikelvorlagen, getWerkstoffe, INDEXSTATUS, type Artikelvorlage, type Werkstoff } from '../lib/material'
+import { getArtikelvorlagen, getWerkstoffe, indexAktion, INDEXSTATUS, type Artikelvorlage, type Werkstoff } from '../lib/material'
 import { hrefFor, type Route } from '../lib/router'
 import { bestaetige } from '../lib/rueckfrage'
-import { useFormular, useUngesichert } from '../lib/ungesichert'
+import { hatUngesichertes, useFormular, useUngesichert } from '../lib/ungesichert'
 import {
   archiviereVorartikel,
   befundText,
@@ -22,18 +23,25 @@ import {
   naechsterVorartikel,
   nehmeArtikelWiederAuf,
   updateArchivfrist,
+  updateVorartikel,
+  vorartikelBerichtigung,
   vorartikelEingabe,
+  vorartikelformularAus,
+  type VorartikelAntwort,
   type VorartikelFormular,
   type Vorartikelansicht,
   type Vorartikelliste,
   type Vorartikelzeile,
 } from '../lib/vorartikel'
 
-interface Meldung { tone: Tone; title: string; text: string; artikel?: string }
+interface Meldung { tone: Tone; title: string; text: string; artikel?: string; antwort?: VorartikelAntwort }
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const WERKSTOFFSPALTEN = [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Art', gedaempft: true }]
 
-/** Vorartikel (MM05): Teile aus Anfragen erfassen, Arbeitsliste zur Freigabe, Archivvorschläge gesammelt bestätigen. */
+/**
+ * Vorartikel (MM05): Teile aus Anfragen erfassen und berichtigen, Arbeitsliste zur Freigabe, neue Indizes freigegebener Artikel,
+ * Archivvorschläge gesammelt bestätigen.
+ */
 export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
   const darf = useDarf()
   const archivieren = darf('material.artikel.archivieren')
@@ -42,7 +50,9 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
   const [suche, setSuche] = useState('')
   const [stand, setStand] = useState(0)
   const [meldung, setMeldung] = useState<Meldung | null>(null)
-  const [erfassen, setErfassen] = useState(false)
+  /** Offenes Formular: neues Teil oder der Vorartikel, der berichtigt wird. */
+  const [formular, setFormular] = useState<'neu' | Vorartikelzeile | null>(null)
+  const erfassen = formular !== null
   const [gewaehlt, setGewaehlt] = useState<ReadonlySet<string>>(new Set())
   const [arbeitet, setArbeitet] = useState(false)
 
@@ -59,7 +69,7 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
   const zeilen = liste?.zeilen ?? []
   const wechsle = (a: Vorartikelansicht) => { setListe(null); setAnsicht(a); setGewaehlt(new Set()) }
   // Wer freigeben darf, kommt in die Führung und dort zum ersten fehlenden Schritt; alle anderen in den Artikel.
-  const oeffne = (z: Vorartikelzeile): Route => (darf('material.artikel.freigeben') && ansicht !== 'Archiviert' ? { page: 'vorartikel-freigeben', nummer: z.nummer } : { page: 'artikel', nummer: z.nummer, nurAnzeigen: !darf('material.artikel.aendern') })
+  const oeffne = (z: Vorartikelzeile): Route => (darf('material.artikel.freigeben') && ansicht !== 'Archiviert' && ansicht !== 'IndexOffen' ? { page: 'vorartikel-freigeben', nummer: z.nummer } : { page: 'artikel', nummer: z.nummer, nurAnzeigen: !darf('material.artikel.aendern') })
   const auswahl = zeilen.filter((z) => gewaehlt.has(z.id))
 
   const ausfuehren = async (aktion: () => Promise<Meldung>) => {
@@ -85,6 +95,16 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
       return { tone: r.uebersprungen.length ? 'warning' : 'positive', title: `${r.archiviert.length} archiviert.`, text: r.uebersprungen.length ? `Nicht archiviert: ${r.uebersprungen.join(' ')}` : r.archiviert.join(', ') }
     })
   }
+  const gebeIndexFrei = async (z: Vorartikelzeile) => {
+    if (z.indexId === null || !(await bestaetige({
+      titel: `Index ${z.index ?? ''} an Artikel ${z.nummer} freigeben?`, aktion: 'Freigeben', ton: 'normal',
+      text: `Er wird aktuell und gilt für neue Vorgänge.${z.aktuellerIndex ? ` Index ${z.aktuellerIndex} bleibt freigegeben und bestellbar.` : ''}`,
+    }))) return
+    void ausfuehren(async () => {
+      const a = await indexAktion(z.id, z.indexId ?? '', 'freigeben', z.version)
+      return { tone: 'positive', title: `Index ${z.index ?? ''} an Artikel ${a.nummer} freigegeben.`, text: `Aktueller Index ist jetzt ${a.zeichnungsindex ?? '–'}.`, artikel: a.nummer }
+    })
+  }
   const nehmeAuf = (z: Vorartikelzeile) => void ausfuehren(async () => {
     const a = await nehmeArtikelWiederAuf(z.id, z.version)
     return { tone: 'positive', title: `Artikel ${a.nummer} wieder aufgenommen.`, text: 'Er steht wieder unter den offenen Vorartikeln.', artikel: a.nummer }
@@ -93,7 +113,7 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
     if (e.key === 'Insert' && !erfassen) {
       e.preventDefault()
-      setErfassen(true)
+      setFormular('neu')
     }
   })
   useEffect(() => {
@@ -102,8 +122,21 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  /** Ein halb ausgefülltes Formular wird nicht still ersetzt. */
+  const berichtige = async (z: Vorartikelzeile) => {
+    if (hatUngesichertes() && !(await bestaetige({ titel: 'Eingaben verwerfen?', text: 'Das Teil im Formular ist noch nicht angelegt.', aktion: 'Verwerfen' }))) return
+    setMeldung(null)
+    setFormular(z)
+  }
+
   const waehlbar = archivieren && ansicht === 'Archivvorschlag'
-  const spalten = 9 + (waehlbar ? 1 : 0) + (archivieren && ansicht === 'Archiviert' ? 1 : 0)
+  const indexAnsicht = ansicht === 'IndexOffen'
+  const indexFreigeben = indexAnsicht && darf('material.index.freigeben')
+  // Wer Artikel ändern darf, berichtigt im Artikel selbst; der Knopf ist für den Vertrieb und seine eigenen Teile.
+  const berichtigen = ansicht === 'Offen' && !darf('material.artikel.aendern') && zeilen.some((z) => z.berichtigbar)
+  const mitAktion = (archivieren && ansicht === 'Archiviert') || indexFreigeben || berichtigen
+  const spalten = 9 + (waehlbar ? 1 : 0) + (mitAktion ? 1 : 0)
+  const gemeldet = meldung?.artikel ? zeilen.find((z) => z.nummer === meldung.artikel && z.berichtigbar) : undefined
   return (
     <div className="tw-listpage">
       <header className="tw-objhead">
@@ -112,17 +145,23 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
           <p className="tw-objhead-sub">Zeichnungsteile aus Anfragen; zum Auftrag ergänzt und gibt sie die Arbeitsvorbereitung frei</p>
         </div>
         <div className="tw-objhead-actions">
-          {erfassen ? null : <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => setErfassen(true)}>Vorartikel erfassen <span className="tw-btn-key" aria-hidden="true">Einfg</span></button>}
+          {erfassen ? null : <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => setFormular('neu')}>Vorartikel erfassen <span className="tw-btn-key" aria-hidden="true">Einfg</span></button>}
         </div>
       </header>
       <div className="tw-listbody">
         {meldung ? (
           <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}
-            actions={meldung.artikel ? <a className="tw-btn" href={hrefFor({ page: 'artikel', nummer: meldung.artikel })}>Artikel öffnen</a> : undefined}>
+            actions={meldung.artikel ? (
+              <>
+                {gemeldet && ansicht === 'Offen' && formular === 'neu' ? <button type="button" className="tw-btn" onClick={() => void berichtige(gemeldet)}>Berichtigen</button> : null}
+                <a className="tw-btn" href={hrefFor({ page: 'artikel', nummer: meldung.artikel })}>Artikel öffnen</a>
+              </>
+            ) : undefined}>
             {meldung.text}
           </MessageStrip>
         ) : null}
-        {erfassen ? <Erfassen kunden={[...new Set(zeilen.flatMap((z) => (z.kunde ? [z.kunde] : [])))]} onSchliessen={() => setErfassen(false)}
+        {meldung?.antwort ? <Anfrageabgleich key={`${meldung.antwort.id}-${meldung.antwort.version}-${meldung.antwort.befund}`} antwort={meldung.antwort} onGeaendert={() => setStand((s) => s + 1)} /> : null}
+        {formular ? <Erfassen key={formular === 'neu' ? 'neu' : formular.id} vorartikel={formular === 'neu' ? null : formular} kunden={[...new Set(zeilen.flatMap((z) => (z.kunde ? [z.kunde] : [])))]} onSchliessen={() => setFormular(null)}
           onMeldung={(m) => { setMeldung(m); if (m.artikel) { if (ansicht !== 'Offen') wechsle('Offen'); setStand((s) => s + 1) } }} /> : null}
 
         <div className="tw-filterbar" role="search">
@@ -132,6 +171,7 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
             <div className="tw-control tw-control-select">
               <Auswahlliste id="va-ansicht" value={ansicht} onChange={(e) => wechsle(e.target.value as Vorartikelansicht)} eintraege={[
                 { wert: 'Offen', text: `Offen${liste ? ` (${liste.offen})` : ''}` },
+                { wert: 'IndexOffen', text: `Index offen${liste ? ` (${liste.indexOffen})` : ''}` },
                 { wert: 'Archivvorschlag', text: `Archiv: Vorschläge${liste ? ` (${liste.archivvorschlag})` : ''}` },
                 { wert: 'Archiviert', text: `Archiviert${liste ? ` (${liste.archiviert})` : ''}` },
               ]} />
@@ -142,8 +182,15 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
             return { tone: 'positive', title: 'Frist gesichert.', text: `Vorgeschlagen wird, was ${monate} Monate weder angefragt noch geändert wurde.` }
           })} /> : null}
           {waehlbar ? <button type="button" className="tw-btn" disabled={arbeitet || auswahl.length === 0} onClick={() => void archiviere()}>{auswahl.length ? `${auswahl.length} archivieren` : 'Archivieren'}</button> : null}
-          <Trefferzahl sichtbar={zeilen.length} gesamt={liste?.gesamt ?? null} mehrzahl="Vorartikeln" einzahl="Vorartikel" zusatz={liste && liste.gesamt > zeilen.length ? 'Suche eingrenzen, um die übrigen zu sehen' : undefined} />
+          <Trefferzahl sichtbar={zeilen.length} gesamt={liste?.gesamt ?? null} mehrzahl={indexAnsicht ? 'Artikeln' : 'Vorartikeln'} einzahl={indexAnsicht ? 'Artikel' : 'Vorartikel'} zusatz={liste && liste.gesamt > zeilen.length ? 'Suche eingrenzen, um die übrigen zu sehen' : undefined} />
         </div>
+        {ansicht === 'Offen' && liste && liste.indexOffen > 0 ? (
+          <div className="tw-form-row">
+            <p className="tw-caption">{liste.indexOffen === 1 ? 'Ein freigegebener Artikel hat einen neuen, noch nicht freigegebenen Index.' : `${liste.indexOffen} freigegebene Artikel haben einen neuen, noch nicht freigegebenen Index.`}</p>
+            <button type="button" className="tw-btn" onClick={() => wechsle('IndexOffen')}>Index offen anzeigen</button>
+          </div>
+        ) : null}
+        {indexAnsicht ? <p className="tw-caption">Freigegebene Artikel mit einem Zeichnungsindex in Arbeit, der älteste zuerst. Bis die Arbeitsvorbereitung ihn freigibt, gilt der bisherige Index.</p> : null}
         {ansicht === 'Archivvorschlag' && liste ? (
           <p className="tw-caption">{`Seit ${liste.archivfristMonate} Monaten weder angefragt noch geändert und in keinem offenen Vorgang. Archiviert wird nur, was Sie hier bestätigen.`}</p>
         ) : null}
@@ -167,8 +214,8 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
                   <th scope="col">Verfahren</th>
                   <th scope="col">Werkstoff</th>
                   <th scope="col">Zuletzt</th>
-                  <th scope="col">Zur Freigabe fehlt</th>
-                  {archivieren && ansicht === 'Archiviert' ? <th scope="col"><span className="tw-visually-hidden">Aktion</span></th> : null}
+                  <th scope="col">{indexAnsicht ? 'Aktueller Index' : 'Zur Freigabe fehlt'}</th>
+                  {mitAktion ? <th scope="col"><span className="tw-visually-hidden">Aktion</span></th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -190,21 +237,25 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
                     <td>{z.index ? <><span className="tw-mono">{z.index}</span>{z.indexstatus ? <span className="tw-muted">{` ${INDEXSTATUS[z.indexstatus]}`}</span> : null}{z.weitereIndizes ? <span className="tw-muted">{` (+${z.weitereIndizes})`}</span> : null}</> : '–'}</td>
                     <td className="tw-cell-wrap">{z.bezeichnung}</td>
                     <td>{z.vorlageBezeichnung ?? '–'}</td>
-                    <td>{z.werkstoff ?? '–'}</td>
+                    <td className="tw-cell-wrap">{z.werkstoff ?? (z.werkstoffText ? <>{z.werkstoffText}<span className="tw-muted"> laut Zeichnung</span></> : '–')}</td>
                     <td>{formatTag(z.zuletztAm)}</td>
                     <td className="tw-cell-wrap">
+                      {z.gesperrt ? <><StatusBadge tone="warning">gesperrt</StatusBadge>{z.sperrgrund ? ` ${z.sperrgrund}. ` : ' '}</> : null}
                       {ansicht === 'Archiviert' ? <StatusBadge tone="neutral">archiviert</StatusBadge>
+                        : indexAnsicht ? <span className="tw-mono">{z.aktuellerIndex ?? '–'}</span>
                         : z.fehlend.length === 0 ? <StatusBadge tone="positive">freigebbar</StatusBadge> : z.fehlend.join(', ')}
                     </td>
-                    {archivieren && ansicht === 'Archiviert' ? (
+                    {mitAktion ? (
                       <td className="tw-end" onClick={(e) => e.stopPropagation()}>
-                        <button type="button" className="tw-btn tw-btn-transparent" disabled={arbeitet} aria-label={`Artikel ${z.nummer} wieder aufnehmen`} onClick={() => nehmeAuf(z)}>Wieder aufnehmen</button>
+                        {indexFreigeben ? <button type="button" className="tw-btn" disabled={arbeitet} aria-label={`Index ${z.index ?? ''} freigeben, Artikel ${z.nummer}`} onClick={() => void gebeIndexFrei(z)}>{`Index ${z.index ?? ''} freigeben`}</button>
+                          : ansicht === 'Archiviert' ? <button type="button" className="tw-btn tw-btn-transparent" disabled={arbeitet} aria-label={`Artikel ${z.nummer} wieder aufnehmen`} onClick={() => nehmeAuf(z)}>Wieder aufnehmen</button>
+                          : z.berichtigbar ? <button type="button" className="tw-btn tw-btn-transparent" disabled={arbeitet} aria-label={`Vorartikel ${z.nummer} berichtigen`} onClick={() => void berichtige(z)}>Berichtigen</button> : null}
                       </td>
                     ) : null}
                   </tr>
                 ))}
                 {liste && zeilen.length === 0 ? (
-                  <KeineTreffer spalten={spalten} leer={!suche.trim()} leerText={ansicht === 'Offen' ? 'Keine offenen Vorartikel. Mit „Vorartikel erfassen“ beginnen.' : ansicht === 'Archivvorschlag' ? 'Nichts vorzuschlagen.' : 'Das Archiv ist leer.'}
+                  <KeineTreffer spalten={spalten} leer={!suche.trim()} leerText={ansicht === 'Offen' ? 'Keine offenen Vorartikel. Mit „Vorartikel erfassen“ beginnen.' : indexAnsicht ? 'Kein freigegebener Artikel wartet auf eine Indexfreigabe.' : ansicht === 'Archivvorschlag' ? 'Nichts vorzuschlagen.' : 'Das Archiv ist leer.'}
                     text="Kein Vorartikel passt zur Suche." onZuruecksetzen={() => setSuche('')} />
                 ) : null}
               </tbody>
@@ -230,12 +281,16 @@ function Archivfrist({ monate, onSichern }: { monate: number; onSichern: (monate
   )
 }
 
-/** Ein Teil einer Anfrage erfassen; nach dem Anlegen bleiben Kunde und Verfahren für das nächste Teil stehen. */
-function Erfassen({ kunden, onSchliessen, onMeldung }: { kunden: string[]; onSchliessen: () => void; onMeldung: (m: Meldung) => void }) {
+/**
+ * Ein Teil einer Anfrage erfassen; nach dem Anlegen bleiben Kunde und Verfahren für das nächste Teil stehen. Mit `vorartikel`
+ * dieselben Felder zum Berichtigen; der Index steht dann fest.
+ */
+function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel: Vorartikelzeile | null; kunden: string[]; onSchliessen: () => void; onMeldung: (m: Meldung) => void }) {
   const werkstoffSehen = useDarf()('material.werkstoff.sehen')
   const [vorlagen, setVorlagen] = useState<Artikelvorlage[]>([])
   const [werkstoffe, setWerkstoffe] = useState<Werkstoff[]>([])
-  const { form, setForm, laden, geaendert } = useFormular<VorartikelFormular>(leeresVorartikelformular)
+  const vorher = useMemo(() => (vorartikel ? vorartikelformularAus(vorartikel) : leeresVorartikelformular()), [vorartikel])
+  const { form, setForm, laden, geaendert } = useFormular<VorartikelFormular>(() => vorher)
   useUngesichert(geaendert)
   const [fehler, setFehler] = useState<Record<string, string>>({})
   const [sichert, setSichert] = useState(false)
@@ -245,6 +300,7 @@ function Erfassen({ kunden, onSchliessen, onMeldung }: { kunden: string[]; onSch
     getArtikelvorlagen(ctrl.signal).then((v) => setVorlagen(v.vorlagen.filter((x) => x.vorartikel)), () => undefined)
     if (werkstoffSehen) getWerkstoffe('', ctrl.signal).then((l) => setWerkstoffe(l.filter((w) => !w.gesperrt)), () => undefined)
     document.getElementById('ve-kunde')?.focus()
+    document.getElementById('card-va-neu')?.scrollIntoView?.({ block: 'nearest' })
     return () => ctrl.abort()
   }, [werkstoffSehen])
 
@@ -253,25 +309,29 @@ function Erfassen({ kunden, onSchliessen, onMeldung }: { kunden: string[]; onSch
     setForm((f) => ({ ...f, [feld]: e.target.value }))
     if (fehler[feld]) setFehler((alt) => Object.fromEntries(Object.entries(alt).filter(([k]) => k !== feld)))
   }
+  const titel = vorartikel ? `Vorartikel ${vorartikel.nummer} berichtigen` : 'Vorartikel erfassen'
   const anlegen = async () => {
     if (sichert) return
+    const berichtigung = vorartikel ? vorartikelBerichtigung(vorher, form, vorartikel.version) : null
+    if (vorartikel && !berichtigung) { onSchliessen(); return }
     setSichert(true)
     try {
-      const r = await createVorartikel(vorartikelEingabe(form))
+      const r = await (vorartikel && berichtigung ? updateVorartikel(vorartikel.id, berichtigung) : createVorartikel(vorartikelEingabe(form)))
       const b = befundText(r)
       setFehler({})
+      onMeldung({ ...b, artikel: r.artikel, antwort: r })
+      if (vorartikel) { laden(form); onSchliessen(); return }
       laden(naechsterVorartikel(form))
-      onMeldung({ ...b, artikel: r.artikel })
       document.getElementById('ve-zeichnungsnummer')?.focus()
     } catch (e) {
       if (e instanceof ApiError && e.status === 400) mitFehlerfokus(() => setFehler(e.fields))
-      onMeldung({ tone: 'negative', title: 'Nicht angelegt.', text: text(e) })
+      onMeldung({ tone: 'negative', title: vorartikel ? 'Nicht berichtigt.' : 'Nicht angelegt.', text: text(e) })
     } finally {
       setSichert(false)
     }
   }
   const schliesse = async () => {
-    if (geaendert && !(await bestaetige({ titel: 'Eingaben verwerfen?', text: 'Das Teil ist noch nicht angelegt.', aktion: 'Verwerfen' }))) return
+    if (geaendert && !(await bestaetige({ titel: 'Eingaben verwerfen?', text: vorartikel ? 'Der Vorartikel bleibt, wie er ist.' : 'Das Teil ist noch nicht angelegt.', aktion: 'Verwerfen' }))) return
     onSchliessen()
   }
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
@@ -291,16 +351,16 @@ function Erfassen({ kunden, onSchliessen, onMeldung }: { kunden: string[]; onSch
   const feld = (name: keyof VorartikelFormular, hint?: string) => ({ id: `ve-${name}`, value: form[name], onChange: setze(name), ...fieldAria(`ve-${name}`, fehler[name], hint) })
 
   return (
-    <Card title="Vorartikel erfassen" id="card-va-neu">
-      <form className="tw-form-grid tw-form-grid-4" aria-label="Vorartikel erfassen" onSubmit={(e) => { e.preventDefault(); void anlegen() }}>
+    <Card title={titel} id="card-va-neu">
+      <form className="tw-form-grid tw-form-grid-4" aria-label={titel} onSubmit={(e) => { e.preventDefault(); void anlegen() }}>
         <Field id="ve-kunde" label="Kunde" required error={fehler.kunde} hint="Gleicher Kunde und gleiche Zeichnung ergeben denselben Artikel">
           <Auswahlliste {...feld('kunde', 'hint')} freitext maxLength={80} aria-required="true" keineTreffer="Neuer Kunde." eintraege={kunden.map((k) => ({ wert: k, text: k }))} />
         </Field>
         <Field id="ve-zeichnungsnummer" label="Zeichnungsnummer" required error={fehler.zeichnungsnummer}>
           <input className="tw-input tw-mono" maxLength={40} autoComplete="off" aria-required="true" {...feld('zeichnungsnummer')} />
         </Field>
-        <Field id="ve-index" label="Index" required error={fehler.index} hint="z. B. A oder 02">
-          <input className="tw-input tw-mono" maxLength={10} autoComplete="off" aria-required="true" {...feld('index', 'hint')} />
+        <Field id="ve-index" label="Index" required={!vorartikel} error={fehler.index} hint={vorartikel ? 'Ein anderer Stand ist ein neuer Index' : 'z. B. A oder 02'}>
+          <input className="tw-input tw-mono" maxLength={10} readOnly={vorartikel !== null} autoComplete="off" aria-required="true" {...feld('index', 'hint')} />
         </Field>
         <Field id="ve-vorlage" label="Verfahren" required error={fehler.vorlage} hint="Bis zur Freigabe änderbar">
           <Auswahlliste {...feld('vorlage', 'hint')} aria-required="true" placeholder="Wählen …" eintraege={verfahren} />
@@ -310,15 +370,15 @@ function Erfassen({ kunden, onSchliessen, onMeldung }: { kunden: string[]; onSch
             <input className="tw-input" maxLength={120} autoComplete="off" aria-required="true" {...feld('bezeichnung')} />
           </Field>
         </div>
-        <Field id="ve-werkstoff" label="Werkstoff" error={fehler.werkstoff} hint="Falls schon bekannt">
-          <Auswahlliste {...feld('werkstoff', 'hint')} className="tw-auswahl-mono" freitext maxLength={100} keineTreffer="Kein Werkstoff gefunden." spalten={WERKSTOFFSPALTEN}
+        <Field id="ve-werkstoff" label="Werkstoff" error={fehler.werkstoff} hint="Wie auf der Zeichnung, falls bekannt">
+          <Auswahlliste {...feld('werkstoff', 'hint')} className="tw-auswahl-mono" freitext maxLength={100} keineTreffer="Nicht im Stamm; der Text wird so gespeichert." spalten={WERKSTOFFSPALTEN}
             eintraege={werkstoffe.map((w) => ({ wert: w.nummer, text: w.nummer, zellen: [w.nummer, w.bezeichnung, w.art], suche: w.kurzname ?? undefined }))} />
         </Field>
         <Field id="ve-kundenSachnummer" label="Kunden-Sachnummer" error={fehler.kundenSachnummer}>
           <input className="tw-input tw-mono" maxLength={40} autoComplete="off" {...feld('kundenSachnummer')} />
         </Field>
         <div className="tw-form-row">
-          <button type="submit" className="tw-btn tw-btn-emphasized" disabled={sichert}>Anlegen <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button>
+          <button type="submit" className="tw-btn tw-btn-emphasized" disabled={sichert}>{vorartikel ? 'Berichtigen' : 'Anlegen'} <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button>
           <button type="button" className="tw-btn tw-btn-transparent" onClick={() => void schliesse()}>Schließen <span className="tw-btn-key" aria-hidden="true">Esc</span></button>
         </div>
       </form>
