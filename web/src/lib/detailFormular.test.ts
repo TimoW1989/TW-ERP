@@ -1,57 +1,66 @@
 import { describe, expect, it } from 'vitest'
-import type { Detailkopf, Elementtypinfo } from './api'
-import { detailFormularAus, detailFormularZu, elementAusEingabe, elementeFuerBaustein, fuegeEin, kopiereElement, neueAufspannung, neuesElement, verschiebe } from './detailFormular'
+import { drehen, leererKopf } from '../testdaten/technologien'
+import type { Detailauftrag } from './api'
+import { detailFormularAus, detailFormularZu, elementAusEingabe, elementeFuerBaustein, fuegeEin, kopiereElement, neueAufspannung, neuesElement, technologielage, verschiebe } from './detailFormular'
 
-const vorgabe: Detailkopf = { werkstoffgruppe: 'P2', schneidstoff: 'HM', ausgangsdurchmesserMm: null, verteilzeitProzent: null, grundruestzeitMin: null, ruestzeitJeWerkzeugMin: null, nebenzeitJeSchnittS: null }
-const typen: Elementtypinfo[] = [{
-  typ: 'laengsdrehen', kuerzel: 'LD', bezeichnung: 'Längsdrehen/Absatz', technologie: 'Drehen',
-  parameter: [{ name: 'dBis', bezeichnung: 'Ø bis', einheit: 'mm', typ: 'Zahl', standard: null, min: 0.01, max: 5000, optional: false, hinweis: null, gruppe: 'Geometrie' }],
-}]
+const auftrag = (teil: Partial<Detailauftrag>): Detailauftrag => ({ technologie: 'drehen', regelwerk: 2, kopf: leererKopf, aufspannungen: [], schnittwertstand: null, richtwertstand: null, ...teil })
 
 describe('Detailformular', () => {
-  it('beginnt leer mit einer Aufspannung ohne Werkstückwechsel (Pflichtangabe)', () => {
-    const f = detailFormularAus(null, vorgabe)
+  it('beginnt leer: nichts im Kopf vorbelegt, eine Aufspannung ohne Werkstückwechsel (Pflichtangabe)', () => {
+    const f = detailFormularAus(null, drehen)
+    expect(f.kopf.auswahl).toEqual({})
+    expect(f.kopf.werte).toEqual({})
+    // Leere Kopfzeiten = Vorgabe des Arbeitsplatzes bzw. Standard (Platzhalter in der Maske)
+    expect(Object.values(f.kopf.zeiten)).toEqual(['', '', '', ''])
     expect(f.aufspannungen).toHaveLength(1)
     expect(f.aufspannungen[0]).toMatchObject({ bezeichnung: 'Aufspannung 1', wechsel: '', elemente: [] })
-    // Leere Kopfzeiten = Vorgabe des Arbeitsplatzes bzw. Standard (Platzhalter in der Maske)
-    expect(f.kopf).toMatchObject({ verteilzeit: '', grundruesten: '', jeSchnitt: '', ausgangsdurchmesser: '' })
-    expect(f.schnittwertstand).toBeNull()
-    expect(neueAufspannung(2).bezeichnung).toBe('Aufspannung 2 (umspannen)')
+    expect([f.schnittwertstand, f.richtwertstand]).toEqual([null, null])
+    expect(neueAufspannung(2, { bezeichnung: 'Zyklus', weitere: 'weiterer' }).bezeichnung).toBe('Zyklus 2 (weiterer)')
   })
 
-  it('wandelt deutsche Zahlen um, leer bleibt null (Standard des Typs)', () => {
-    const f = detailFormularAus(null, vorgabe)
+  it('wandelt deutsche Zahlen um, leer bleibt null (Standard des Typs), Technologie und Regelwerk stehen dabei', () => {
+    const f = detailFormularAus(null, drehen)
     const a = f.aufspannungen[0]!
     a.wechsel = '20'
     a.elemente.push({ ...neuesElement('laengsdrehen'), bezeichnung: ' Absatz ', werte: { dBis: '24,5', laenge: '' } })
-    f.kopf.ausgangsdurchmesser = '40'
-    const { detail, fehler } = detailFormularZu(f, typen)
+    f.kopf.werte.ausgangsdurchmesserMm = '40'
+    f.kopf.auswahl.schneidstoff = 'HM'
+    f.kopf.auswahl.werkstoffgruppe = ''
+    f.kopf.zeiten.verteilzeitProzent = '12,5'
+    const { detail, fehler } = detailFormularZu(f, drehen)
     expect(fehler).toEqual({})
-    expect(detail?.kopf).toMatchObject({ ausgangsdurchmesserMm: 40, verteilzeitProzent: null, nebenzeitJeSchnittS: null })
+    expect(detail).toMatchObject({ technologie: 'drehen', regelwerk: 2 })
+    expect(detail?.kopf).toEqual({ werte: { ausgangsdurchmesserMm: 40 }, auswahl: { schneidstoff: 'HM', werkstoffgruppe: null }, verteilzeitProzent: 12.5, grundruestzeitMin: null, ruestzeitJeWerkzeugMin: null, nebenzeitJeSchnittS: null })
     expect(detail?.aufspannungen[0]).toMatchObject({ werkstueckwechselS: 20, ruestzeitMin: 0 })
     expect(detail?.aufspannungen[0]?.elemente[0]).toEqual({ typ: 'laengsdrehen', bezeichnung: 'Absatz', werkzeug: null, werte: { dBis: 24.5, laenge: null } })
   })
 
   it('meldet Texte, die keine Zahl sind, am Feld und rechnet dann nicht', () => {
-    const f = detailFormularAus(null, vorgabe)
+    const f = detailFormularAus(null, drehen)
     const e = { ...neuesElement('laengsdrehen'), werte: { dBis: 'abc' } }
     f.aufspannungen[0]!.elemente.push(e)
-    const { detail, fehler } = detailFormularZu(f, typen)
+    f.kopf.werte.ausgangsdurchmesserMm = 'x'
+    f.kopf.zeiten.grundruestzeitMin = 'y'
+    const { detail, fehler } = detailFormularZu(f, drehen)
     expect(detail).toBeNull()
-    expect(fehler[`e-${e.key}-dBis`]).toBe('Ø bis: keine Zahl.')
+    expect(fehler).toEqual({ [`e-${e.key}-dBis`]: 'Ø bis: keine Zahl.', 'kopf-ausgangsdurchmesserMm': 'Ausgangs-Ø: keine Zahl.', 'kopf-grundruestzeitMin': 'Grundrüsten: keine Zahl.' })
   })
 
-  it('behält den Schnittwertstand vom Übernehmen, bis neu gerechnet wird', () => {
+  it('behält Schnitt- und Richtwertstand vom Übernehmen, bis neu gerechnet wird', () => {
     const stand = [{ werkstoffgruppe: 'P2', bearbeitung: 'schruppen', schneidstoff: 'HM', vcMMin: 250, fMmU: 0.3, apMm: 2.5, fzMm: null, zaehne: null, aeProzent: null, herkunft: 'Firma', hinweis: null }]
-    const f = detailFormularAus({ kopf: { ...vorgabe, verteilzeitProzent: 12 }, aufspannungen: [], schnittwertstand: stand }, vorgabe)
-    expect(f.kopf.verteilzeit).toBe('12')
-    expect(detailFormularZu(f, typen).detail?.schnittwertstand).toEqual(stand)
-    expect(detailFormularZu({ ...f, schnittwertstand: null }, typen).detail?.schnittwertstand).toBeNull()
+    const richt = [{ technologie: 'drehen', tabelle: 't', schluessel: ['a'], werte: { x: 1 }, herkunft: 'Firma', hinweis: null }]
+    const f = detailFormularAus(auftrag({ kopf: { ...leererKopf, verteilzeitProzent: 12 }, schnittwertstand: stand, richtwertstand: richt }), drehen)
+    expect(f.kopf.zeiten.verteilzeitProzent).toBe('12')
+    expect(detailFormularZu(f, drehen).detail).toMatchObject({ schnittwertstand: stand, richtwertstand: richt })
+    expect(detailFormularZu({ ...f, schnittwertstand: null }, drehen).detail?.schnittwertstand).toBeNull()
   })
 
   it('liest ein gespeichertes Detail wieder ein', () => {
-    const f = detailFormularAus({ kopf: { ...vorgabe, ausgangsdurchmesserMm: 25 }, aufspannungen: [{ bezeichnung: 'Futter', werkstueckwechselS: 20.5, ruestzeitMin: 0, elemente: [{ typ: 'laengsdrehen', bezeichnung: null, werkzeug: null, werte: { dBis: 12, x: null } }] }] }, vorgabe)
-    expect(f.kopf.ausgangsdurchmesser).toBe('25')
+    const f = detailFormularAus(auftrag({
+      kopf: { ...leererKopf, werte: { ausgangsdurchmesserMm: 25 }, auswahl: { werkstoffgruppe: 'P2', schneidstoff: null } },
+      aufspannungen: [{ bezeichnung: 'Futter', werkstueckwechselS: 20.5, ruestzeitMin: 0, elemente: [{ typ: 'laengsdrehen', bezeichnung: null, werkzeug: null, werte: { dBis: 12, x: null } }] }],
+    }), drehen)
+    expect(f.kopf).toMatchObject({ werte: { ausgangsdurchmesserMm: '25' }, auswahl: { werkstoffgruppe: 'P2', schneidstoff: '' } })
     expect(f.aufspannungen[0]).toMatchObject({ bezeichnung: 'Futter', wechsel: '20,5' })
     expect(f.aufspannungen[0]?.elemente[0]?.werte).toEqual({ dBis: '12' })
   })
@@ -68,7 +77,23 @@ describe('Detailformular', () => {
 
   it('macht aus markierten Elementen einen Baustein und zurück', () => {
     const e = elementAusEingabe({ typ: 'laengsdrehen', bezeichnung: 'Zapfen', werkzeug: null, werte: { dBis: 12 } })
-    expect(elementeFuerBaustein([e], typen)).toEqual([{ typ: 'laengsdrehen', bezeichnung: 'Zapfen', werkzeug: null, werte: { dBis: 12 } }])
-    expect(elementeFuerBaustein([{ ...e, werte: { dBis: 'x' } }], typen)).toBeNull()
+    expect(elementeFuerBaustein([e], drehen.elementtypen)).toEqual([{ typ: 'laengsdrehen', bezeichnung: 'Zapfen', werkzeug: null, werte: { dBis: 12 } }])
+    expect(elementeFuerBaustein([{ ...e, werte: { dBis: 'x' } }], drehen.elementtypen)).toBeNull()
+  })
+})
+
+describe('Technologie am Arbeitsgang', () => {
+  const alle = ['drehen', 'fraesen', 'lasern']
+  it('ohne Arbeitsplatz oder ohne Technologie daran: erst wählen, nichts vorgeschlagen', () => {
+    expect(technologielage(null, [], alle)).toEqual({ start: null, wahl: alle, passtNicht: false })
+  })
+  it('eine Technologie steht fest, bei mehreren ist die Haupttechnologie vorgeschlagen', () => {
+    expect(technologielage(null, ['drehen'], alle)).toEqual({ start: 'drehen', wahl: [], passtNicht: false })
+    expect(technologielage(null, ['fraesen', 'drehen'], alle)).toEqual({ start: 'fraesen', wahl: ['fraesen', 'drehen'], passtNicht: false })
+  })
+  it('ein gespeichertes Detail behält seine Technologie, auch wenn sie nicht mehr zum Arbeitsplatz passt', () => {
+    expect(technologielage({ technologie: 'drehen' }, ['fraesen', 'drehen'], alle)).toEqual({ start: 'drehen', wahl: ['fraesen', 'drehen'], passtNicht: false })
+    expect(technologielage({ technologie: 'drehen' }, ['lasern'], alle)).toEqual({ start: 'drehen', wahl: ['drehen', 'lasern'], passtNicht: true })
+    expect(technologielage({ technologie: 'drehen' }, [], alle)).toMatchObject({ start: 'drehen', passtNicht: false })
   })
 })

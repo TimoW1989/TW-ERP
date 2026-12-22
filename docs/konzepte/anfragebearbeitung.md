@@ -237,3 +237,42 @@ jetzt so geschnitten werden, dass links eine schmale Positionsliste Platz hat.
 4. **Archivieren von Vorartikeln ohne Auftrag:** (a) Vorschlagsliste nach 24 Monaten, bestätigt durch die AV;
    (b) automatisch; (c) nie. *Empfehlung: (a).* Automatik überrascht, „nie“ lässt die Liste der Vorartikel
    unbegrenzt wachsen; die Frist ist je Mandant einstellbar.
+
+## 8 Zeichnungen auslesen und Zuständigkeit (Nutzer 22.12.2026)
+
+**Paket A5, direkt nach der Anfragemappe (A2):** Zeichnungen (einzeln oder viele) auf die Anfrage ziehen, Angaben aus dem Schriftfeld
+übernehmen, bestätigen, Vorartikel entsteht mit angehängter Zeichnung.
+
+1. **Auslesen in dieser Reihenfolge:** Text im PDF, dann OCR für Scans; aus STEP Außenmaße, Volumen und Gewicht.
+2. **Vorgeschlagen werden** Zeichnungsnummer, Index, Benennung, Werkstoff, Gewicht, Oberfläche. Toleranzen und Passungen
+   erscheinen nur als Hinweis und gehen nicht in die Kalkulation ein.
+3. **Immer bestätigen:** Zeichnung und Vorschläge nebeneinander, Unsicheres markiert; nichts wird ungeprüft gesichert.
+   Die Dublettenprüfung läuft auf dem bestätigten Wert.
+4. **Lage des Schriftfelds je Kunde** wird aus den Bestätigungen gemerkt (mit `partner` am Kunden).
+5. **Vertraulich:** Das Auslesen läuft auf dem eigenen Server; Zeichnungen gehen nicht an fremde Dienste.
+6. Hochgeladene Dateien sind nicht vertrauenswürdig: Typ und Größe prüfen, Auslesen getrennt vom Host mit Zeit- und
+   Speichergrenze.
+
+**Zuständigkeit geteilt:** Der Vertrieb legt Zeichnungen ab und bestätigt Kunde, Nummer, Index und Benennung.
+Kalkulation und Arbeitsvorbereitung ergänzen Werkstoff, Rohmaß und Arbeitsgänge. Die Arbeitsvorbereitung gibt zum
+Auftrag frei. Das ist die Vorgabe der Standardrollen und je Rolle änderbar.
+
+## 9 Ergänzungen aus dem Praxisweg (Nutzer 22.12.2026)
+
+Der Weg von der Anfrage bis zur Kalkulation wurde mit sieben Teilen durchgespielt. Freigegebene Ergänzungen:
+
+1. **Termine:** Wunschtermin des Kunden am Kopf und je Position, dazu die eigene Lieferzeit je Position (Eingabe, später
+   aus der Terminierung).
+2. **Index offen:** Fehlt der Index auf der Zeichnung, wird die Position mit diesem Kennzeichen erfasst und steht auf
+   „Rückfrage“. Kalkulieren ist möglich, Freigeben nicht. Der nachgereichte Index **ersetzt** das Kennzeichen, es entsteht
+   keine zweite Indexzeile. Das präzisiert „Index immer Pflicht“ (Kalkulation Frage 5): Pflicht ist die Angabe oder „offen“.
+3. **Werkstoff wie auf der Zeichnung:** Der Text der Zeichnung (z. B. „42CrMo4+QT“, „C45 (1.0503)“, „EN AW-6082 T6“) wird
+   gespeichert; das System schlägt Werkstoff und Zustand vor und blockiert die Erfassung nie.
+4. **Tippfehler:** Der Vertrieb darf selbst erfasste Vorartikel berichtigen, solange sie nicht kalkuliert sind.
+5. **Oberfläche und Gewicht laut Zeichnung** haben Felder am Vorartikel (Ziel für A5) und werden in der Kalkulation
+   angeboten, das Gewicht wird mit dem berechneten verglichen.
+6. **Abweichungen melden:** Bekannte Zeichnung mit anderem Werkstoff oder Verfahren wird angezeigt, nicht still verworfen.
+7. **Neuer Index am freigegebenen Artikel** erscheint in MM05 als Aufgabe für die Arbeitsvorbereitung.
+8. **Staffelübersicht:** Alle Positionen mit allen Staffelpreisen auf einer Seite, Export als CSV; nicht machbare und offene
+   Positionen sind ausgewiesen. Gilt bis `angebot`.
+9. **Dateien** an Position und Artikelindex über das vorgezogene `dms`-Minimum.

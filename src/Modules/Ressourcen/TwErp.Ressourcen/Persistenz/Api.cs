@@ -8,9 +8,9 @@ namespace TwErp.Ressourcen.Persistenz;
 // Felder eine verständliche 400-Meldung bekommen statt eines Bindungsfehlers. Version: bei POST
 // ohne Bedeutung, bei PUT die zuletzt gelesene Version (sonst 409).
 
-public sealed record ArbeitsplatzgruppeEingabe(string? Nummer, string? Bezeichnung, int Version = 0);
+public sealed record ArbeitsplatzgruppeEingabe(string? Nummer, string? Bezeichnung, int Version = 0, string? Technologie = null);
 
-public sealed record Arbeitsplatzgruppe(Guid Id, string Nummer, string Bezeichnung, int AnzahlArbeitsplaetze, int Version);
+public sealed record Arbeitsplatzgruppe(Guid Id, string Nummer, string Bezeichnung, int AnzahlArbeitsplaetze, int Version, string? Technologie = null);
 
 /// <summary>Schicht in der API: Wochentag 1 = Montag … 7 = Sonntag, Uhrzeiten „HH:mm“.</summary>
 public sealed record SchichtAngabe(int Wochentag, string? Beginn, string? Ende, int PauseMinuten);
@@ -53,13 +53,16 @@ public sealed record ArbeitsplatzEingabe(
     decimal? NebenzeitJeSchnittS = null,
     decimal? Kalibrierfaktor = null,
     IReadOnlyList<EnergiebedarfAngabe>? Energiebedarf = null,
-    bool? EnergieGetrennt = null);
+    bool? EnergieGetrennt = null,
+    IReadOnlyList<string>? Technologien = null);
 
 /// <summary>Energiebedarf einer Energieart: Leistungen in <c>Einheit</c> (<c>W</c> oder <c>KW</c>); Betrieb leer = Anschlussleistung, Bereitschaft leer = 0.</summary>
 public sealed record EnergiebedarfAngabe(string? Energieart, string? Einheit, decimal? Anschlussleistung, decimal? LeistungBetrieb, decimal? LeistungBereitschaft);
 
 /// <param name="StundensatzEuro">Maschinen- plus Lohnstundensatz.</param>
 /// <param name="KapazitaetStundenJeWoche">Kapazität einer Woche ohne Feiertage (Standardwoche).</param>
+/// <param name="Technologien">Wirksame Technologien (eigene oder Vorgabe der Gruppe), erste = Haupttechnologie; leer = fehlt.</param>
+/// <param name="TechnologienAusGruppe">Der Arbeitsplatz hat keine eigenen Technologien; es gilt die Vorgabe der Gruppe.</param>
 public sealed record ArbeitsplatzAusgabe(
     Guid Id,
     string Nummer,
@@ -89,7 +92,9 @@ public sealed record ArbeitsplatzAusgabe(
     decimal? NebenzeitJeSchnittS,
     decimal? Kalibrierfaktor,
     IReadOnlyList<EnergiebedarfAngabe> Energiebedarf,
-    bool EnergieGetrennt);
+    bool EnergieGetrennt,
+    IReadOnlyList<string> Technologien,
+    bool TechnologienAusGruppe);
 
 /// <summary>Kosten einer Energieart je Stunde mit Rechenweg und Preisstand (null = kein Preis am Stichtag).</summary>
 public sealed record EnergiekostenzeileAusgabe(string Energieart, DateOnly? Preisstand, decimal BetriebEuroJeStunde, decimal BereitschaftEuroJeStunde, string Rechenweg);

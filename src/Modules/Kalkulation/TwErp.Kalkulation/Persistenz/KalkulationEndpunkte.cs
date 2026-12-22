@@ -38,7 +38,10 @@ public sealed record KalkulationUebersicht(
     int Regelwerk = Rechenkern.Regelwerk,
     string? Kalkulationsschema = null);
 
-/// <summary>Arbeitsplatz zur Auswahl im Arbeitsgang: Stammsätze einzeln und Energie am Stichtag (nur mit Schalter „Energie getrennt“).</summary>
+/// <summary>
+/// Arbeitsplatz zur Auswahl im Arbeitsgang: Stammsätze einzeln, Energie am Stichtag (nur mit Schalter „Energie getrennt“) und
+/// die Technologien (erste = Haupttechnologie, leer = fehlt).
+/// </summary>
 public sealed record ArbeitsplatzAuswahl(
     string Nummer,
     string Bezeichnung,
@@ -53,7 +56,8 @@ public sealed record ArbeitsplatzAuswahl(
     [property: Feldrecht(RessourcenFeldrechte.SaetzeSehen)] decimal LohnstundensatzEuro,
     bool EnergieGetrennt,
     [property: Feldrecht(RessourcenFeldrechte.SaetzeSehen)] decimal EnergieBetriebEuro,
-    [property: Feldrecht(RessourcenFeldrechte.SaetzeSehen)] decimal EnergieBereitschaftEuro);
+    [property: Feldrecht(RessourcenFeldrechte.SaetzeSehen)] decimal EnergieBereitschaftEuro,
+    IReadOnlyList<Technologie> Technologien);
 
 /// <summary>
 /// Gespeicherte Kalkulation mit Ergebnis und Abgleich mit dem Arbeitsplatzstamm. Das Ergebnis ist der beim Sichern
@@ -170,7 +174,8 @@ internal static class KalkulationEndpunkte
         {
             var s = Stammsaetze.Aus(a, energie.GetValueOrDefault(a.Nummer));
             return new ArbeitsplatzAuswahl(a.Nummer, a.Bezeichnung, a.Gruppe, a.StundensatzEuro, a.Gesperrt, a.DrehzahlMax, a.AntriebsleistungKw,
-                a.WerkzeugwechselS, a.Vorgaben, a.MaschinenstundensatzEuro, a.LohnstundensatzEuro, a.EnergieGetrennt, s.EnergieBetriebEuro, s.EnergieBereitschaftEuro);
+                a.WerkzeugwechselS, a.Vorgaben, a.MaschinenstundensatzEuro, a.LohnstundensatzEuro, a.EnergieGetrennt, s.EnergieBetriebEuro, s.EnergieBereitschaftEuro,
+                [.. (a.Technologien ?? []).Select(k => Technologie.Finde(k) ?? new Technologie(k, k))]);
         }).ToList());
     }
 
@@ -191,14 +196,14 @@ internal static class KalkulationEndpunkte
         return eintrag is null ? NichtGefunden(id) : Results.Ok(await Detail(eintrag, dienste, ct));
     }
 
-    private static async Task<IResult> Anlegen(Kalkulationsauftrag auftrag, KalkulationDbContext db, IServiceProvider dienste, Elementkatalog katalog, CancellationToken ct)
+    private static async Task<IResult> Anlegen(Kalkulationsauftrag auftrag, KalkulationDbContext db, IServiceProvider dienste, Detailtechnologien technologien, CancellationToken ct)
     {
         var (schema, schemafehler) = await Schemabestand.FuerSichernAsync(db, auftrag?.Schema, null, ct);
         if (schemafehler is not null)
         {
             return Schemabestand.Problem(schemafehler);
         }
-        if (Pruefe(auftrag, katalog, schema) is { } fehler)
+        if (Pruefe(auftrag, technologien, schema) is { } fehler)
         {
             return fehler;
         }
@@ -236,11 +241,11 @@ internal static class KalkulationEndpunkte
         }
     }
 
-    private static async Task<IResult> Aendern(Guid id, KalkulationAenderung aenderung, KalkulationDbContext db, IServiceProvider dienste, Elementkatalog katalog, CancellationToken ct)
+    private static async Task<IResult> Aendern(Guid id, KalkulationAenderung aenderung, KalkulationDbContext db, IServiceProvider dienste, Detailtechnologien technologien, CancellationToken ct)
     {
         if (aenderung?.Auftrag is null)
         {
-            return Pruefe(null, katalog, null)!;
+            return Pruefe(null, technologien, null)!;
         }
 
         var eintrag = await Laden(db, id, ct, verfolgen: true);
@@ -265,7 +270,7 @@ internal static class KalkulationEndpunkte
         {
             return Schemabestand.Problem(schemafehler);
         }
-        if (Pruefe(auftrag, dienste.GetRequiredService<Elementkatalog>(), schema) is { } fehler)
+        if (Pruefe(auftrag, dienste.GetRequiredService<Detailtechnologien>(), schema) is { } fehler)
         {
             return fehler;
         }
@@ -403,7 +408,7 @@ internal static class KalkulationEndpunkte
     }
 
     /// <summary>Formale Prüfung und Probeberechnung mit dem Schema: gespeichert wird nur, was sich rechnen lässt.</summary>
-    internal static IResult? Pruefe(Kalkulationsauftrag? auftrag, Elementkatalog katalog, Kalkulationsschema? schema)
+    internal static IResult? Pruefe(Kalkulationsauftrag? auftrag, Detailtechnologien technologien, Kalkulationsschema? schema)
     {
         string? grund = auftrag switch
         {
@@ -417,7 +422,7 @@ internal static class KalkulationEndpunkte
                 => "Der Lieferant eines Fremdarbeitsgangs darf höchstens 200 Zeichen lang sein.",
             _ when auftrag.Einmalkosten.Any(e => e is null || string.IsNullOrWhiteSpace(e.Bezeichnung) || e.Bezeichnung.Length > 200 || e.Betriebsmittel is { Length: > 200 })
                 => "Jede Einmalkostenposition braucht eine Bezeichnung (bis 200 Zeichen).",
-            _ when auftrag.Arbeitsgaenge.Select(a => Detailrechner.PruefeFormal(a.Detail, katalog)).FirstOrDefault(g => g is not null) is { } detail
+            _ when auftrag.Arbeitsgaenge.Select(a => Detailrechner.PruefeFormal(a.Detail, technologien)).FirstOrDefault(g => g is not null) is { } detail
                 => detail,
             _ => null,
         };

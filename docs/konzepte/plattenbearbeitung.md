@@ -128,7 +128,7 @@ sich darauf. Vakuumplatten sind Betriebsmittel mit nutzbarer Fläche, gegen die 
 | Modul / Paket | Ergänzung |
 |---|---|
 | `material`, N2 (umgesetzt 22.12.2026) | Nenndicke und Oberfläche (gehobelt/pressblank) am Plattenartikel, `endstaerke` am Standardzuschnitt (pressblanke Platte mit Endstärke abgelehnt); Chargenweg Platte → gehobelter Zuschnitt → Teil |
-| `ressourcen`, 5a | Technologie Hobeln im Katalog; Arbeitsraumdaten (Breite, Mindestlänge, Dickenbereich); Fläche der Vakuumplatte; Innenmaß der Pressform, Etagen und Formen der Presse |
+| `ressourcen` | Technologie Hobeln im Katalog (umgesetzt mit 5a); mit der jeweiligen Technologie (5b–5d): Arbeitsraumdaten (Breite, Mindestlänge, Dickenbereich); Fläche der Vakuumplatte; Innenmaß der Pressform, Etagen und Formen der Presse |
 | Detailkalkulation 5b Fräsen | Teile je Zuschnitt, Zuschnitte je Aufspannung |
 | Detailkalkulation 5c Sägen | zusammen mit **Hobeln** bauen, Vergleich der Reihenfolge |
 | Detailkalkulation 5d Pressen | Rohdicke aus Aufmaß, Kalibrieren über die Technologie Hobeln |

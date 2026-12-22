@@ -74,7 +74,7 @@ public sealed class Plandrehen : IBearbeitungselement
     public string Typ => "plandrehen";
     public string Kuerzel => "PD";
     public string Bezeichnung => "Plandrehen";
-    public string Technologie => P.Drehen;
+    public string Gruppe => P.Drehen;
 
     public IReadOnlyList<Parameterdefinition> Parameter { get; } =
     [
@@ -127,7 +127,7 @@ public sealed class Laengsdrehen : IBearbeitungselement
     public string Typ => "laengsdrehen";
     public string Kuerzel => "LD";
     public string Bezeichnung => "Längsdrehen/Absatz";
-    public string Technologie => P.Drehen;
+    public string Gruppe => P.Drehen;
 
     public IReadOnlyList<Parameterdefinition> Parameter { get; } =
     [
@@ -152,7 +152,7 @@ public sealed class Laengsdrehen : IBearbeitungselement
             r.Fehler("Ø bis muss kleiner als Ø von sein.", "dBis");
             return new(0m, 0);
         }
-        if (r.Kopf.AusgangsdurchmesserMm is { } roh && dv > roh)
+        if (r.AusgangsdurchmesserMm is { } roh && dv > roh)
         {
             r.Warnung($"Ø von {Z(dv)} mm ist größer als der Ausgangs-Ø {Z(roh)} mm.", "dVon");
         }
@@ -177,7 +177,7 @@ public sealed class Ausdrehen : IBearbeitungselement
     public string Typ => "ausdrehen";
     public string Kuerzel => "AD";
     public string Bezeichnung => "Ausdrehen (innen längs)";
-    public string Technologie => P.Drehen;
+    public string Gruppe => P.Drehen;
 
     public IReadOnlyList<Parameterdefinition> Parameter { get; } =
     [
@@ -202,7 +202,7 @@ public sealed class Ausdrehen : IBearbeitungselement
             r.Fehler("Ø fertig muss größer als Ø vorgebohrt sein.", "dBis");
             return new(0m, 0);
         }
-        if (r.Kopf.AusgangsdurchmesserMm is { } roh && db >= roh)
+        if (r.AusgangsdurchmesserMm is { } roh && db >= roh)
         {
             r.Fehler($"Ø fertig {Z(db)} mm muss kleiner als der Ausgangs-Ø {Z(roh)} mm sein.", "dBis");
             return new(0m, 0);
@@ -226,7 +226,7 @@ public sealed class Kegeldrehen : IBearbeitungselement
     public string Typ => "kegel";
     public string Kuerzel => "KG";
     public string Bezeichnung => "Kegel";
-    public string Technologie => P.Drehen;
+    public string Gruppe => P.Drehen;
 
     public IReadOnlyList<Parameterdefinition> Parameter { get; } =
     [
@@ -313,7 +313,7 @@ public sealed class Einstich : IBearbeitungselement
     public string Typ => "einstich";
     public string Kuerzel => "ES";
     public string Bezeichnung => "Einstich";
-    public string Technologie => P.Drehen;
+    public string Gruppe => P.Drehen;
 
     public IReadOnlyList<Parameterdefinition> Parameter { get; } =
     [
@@ -360,7 +360,7 @@ public sealed class Fase : IBearbeitungselement
     public string Typ => "fase";
     public string Kuerzel => "FA";
     public string Bezeichnung => "Fase";
-    public string Technologie => P.Drehen;
+    public string Gruppe => P.Drehen;
 
     public IReadOnlyList<Parameterdefinition> Parameter { get; } =
     [
@@ -394,7 +394,7 @@ public sealed class Gewindedrehen : IBearbeitungselement
     public string Typ => "gewindedrehen";
     public string Kuerzel => "GD";
     public string Bezeichnung => "Gewinde drehen";
-    public string Technologie => P.Drehen;
+    public string Gruppe => P.Drehen;
 
     public IReadOnlyList<Parameterdefinition> Parameter { get; } =
     [
@@ -444,7 +444,7 @@ public sealed class Abstechen : IBearbeitungselement
     public string Typ => "abstechen";
     public string Kuerzel => "AS";
     public string Bezeichnung => "Abstechen";
-    public string Technologie => P.Drehen;
+    public string Gruppe => P.Drehen;
 
     public IReadOnlyList<Parameterdefinition> Parameter { get; } =
     [

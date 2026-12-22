@@ -361,12 +361,15 @@ Invoke-RestMethod -Method Post http://localhost:5080/api/system/demo/zuruecksetz
 | POST | `/api/kalkulation/schemata/{id}/aktivieren` \| `/neue-version` \| `/vorgabe` | `{ version, gueltigAb? }`: aktivieren prüft fachlich (400 mit Feld wie `zeilen[3].basis`) und löst die aktive Version ab; neue Version kopiert in einen Entwurf (einer je Kennung); Vorgabe nur aktive |
 | GET | `/api/kalkulation/schemata/{id}/aenderungen` | Protokoll der Schemaversion |
 | DELETE | `/api/kalkulation/{id}?version=n` | 204; `version` optional, veraltet → 409 |
-| GET | `/api/kalkulation/detail/stamm` | Detailkalkulation: Werkstoffgruppen (ISO P–H, Kunststoff KW/KT), Schneidstoffe, Bearbeitungen, Elementtypen mit Eingabeschema (`parameter`: Name, Einheit, Typ, Standard, Min/Max, Gruppe), Kopfvorgabe; ohne Datenbank |
-| POST | `/api/kalkulation/detail/berechnen` | Body `{ arbeitsplatz?, detail: { kopf, aufspannungen: [{ bezeichnung, werkstueckwechselS, ruestzeitMin, elemente: [{ typ, bezeichnung, werkzeug, werte }] }] } }` → `Detailergebnis` (te, tr, th, tn, je Element Rechenweg und Meldungen). Maschinendaten des Arbeitsplatzes und Schnittwerte des Mandanten nur mit Datenbank, sonst Richtwerte ohne Grenzen; formal ungültig → 400 |
-| GET/PUT | `/api/kalkulation/{id}/arbeitsgaenge/{nr}/detail` | Detail lesen (neu gerechnet, `abweichung`, wenn übernommene tr/te davon abweichen) bzw. speichern `{ version, detail, uebernehmen }`: übernehmen setzt tr/te und `zeitenUebersteuert = false`, nicht rechenbar → 400; veraltet → 409 |
+| GET | `/api/kalkulation/detail/technologien` | Katalog der Technologien; mit `baustein: true` die ganze Beschreibung (`kopffelder`, `zeitvorgaben`, `gliederung`, `elementtypen` mit Eingabeschema, `tabellen`), aus der die Oberfläche den Dialog zeichnet; ohne Datenbank |
+| GET | `/api/kalkulation/detail/stamm` | Stammlisten der Schnittwerttabelle: Werkstoffgruppen (ISO P–H, Kunststoff KW/KT), Schneidstoffe, Bearbeitungen; `elementtypen` (auch `/detail/elementtypen`) nur noch eine Version lang als Sicht auf Drehen |
+| POST | `/api/kalkulation/detail/berechnen` | Body `{ arbeitsplatz?, detail: { technologie, regelwerk, kopf: { werte, auswahl, verteilzeitProzent … }, aufspannungen: [{ bezeichnung, werkstueckwechselS, ruestzeitMin, elemente: [{ typ, bezeichnung, werkzeug, werte }] }] } }` → `Detailergebnis` (te, tr, th, tn, `maschinenzeitMin`, `personenzeitMin`, `bedienanteil`, je Element Rechenweg und Meldungen). Altformat (ohne `technologie`, Drehfelder direkt im `kopf`) gilt als Drehen; Technologie ohne Baustein → 400 mit Klartext. Maschinendaten des Arbeitsplatzes und Schnittwerte des Mandanten nur mit Datenbank, sonst Richtwerte ohne Grenzen; formal ungültig → 400 |
+| GET/PUT | `/api/kalkulation/{id}/arbeitsgaenge/{nr}/detail` | Detail lesen (neu gerechnet, `abweichung`, wenn übernommene tr/te davon abweichen) bzw. speichern `{ version, detail, uebernehmen }`: übernehmen setzt tr/te und `zeitenUebersteuert = false` (Bedienanteil nur, wenn die Technologie Personenzeit trennt), nicht rechenbar → 400; veraltet → 409 |
 | GET | `/api/kalkulation/schnittwerte?werkstoffgruppe=&schneidstoff=` | Schnittwerttabelle des Mandanten mit `herkunft` je Zeile (Richtwert/Firma) |
 | PUT | `/api/kalkulation/schnittwerte/{id}` | `{ vcMMin, fMmU, apMm, fzMm, zaehne, aeProzent, hinweis, version }` → Herkunft „Firma“; 400/409 |
-| POST | `/api/kalkulation/schnittwerte/richtwerte` | fehlende Richtwert-Zeilen ergänzen `{ angelegt, vorhanden }`; eigene Werte bleiben |
+| POST | `/api/kalkulation/schnittwerte/richtwerte` | fehlende Richtwert-Zeilen ergänzen (Schnittwerte und Tabellen der Technologien) `{ angelegt, vorhanden }`; eigene Werte bleiben |
+| GET | `/api/kalkulation/richtwerte?technologie=&tabelle=` | Zeilen der Richtwerttabellen `{ schluessel[], werte, herkunft, hinweis, version }`; Spalten und Grenzen stehen in `/detail/technologien` |
+| PUT | `/api/kalkulation/richtwerte/{id}` | `{ werte, hinweis, version }` mit allen Spalten → Herkunft „Firma“; Fehler je Spalte 400, veraltet 409 |
 | GET/POST/DELETE | `/api/kalkulation/detail/vorlagen[/{id}]` | Bausteinbibliothek `{ name, elemente }`; doppelter Name 400 |
 
 Arbeitsgang mit Arbeitsplatz (`arbeitsplatz`, `satzUebersteuert`): Ein neuer Arbeitsgang (keine bisherige
@@ -431,6 +434,13 @@ höhere Module implementieren und registrieren ihn (`services.AddScoped<IArbeits
 Definierende löst alle auf (`IEnumerable<T>`) und kommt ohne sie aus. Beispiele: `IEinheitenverwendung`,
 `INummernkreisBestand`, `IDemodaten` (Kern), `IArbeitsplatzverwendung` (Ressourcen), `IBetriebskalender`
 (Kern, `mehrfach: false`, implementiert das Modul Ressourcen).
+
+**Neue Technologie der Detailkalkulation:** `IDetailtechnologie` in `Domain/Detail/<Technologie>/` implementieren, Kennung aus
+`Technologie.Alle` (Vertrag `ressourcen`), in `Detailtechnologien.Standard` eintragen (oder im eigenen Modul als `IDetailtechnologie`
+registrieren). `Berechne` ruft meist nur `Detailrechner.Rahmen`; Formeln stehen in den Elementen. Kopffelder haben nie einen Standardwert, ihre
+Namen sind gespeicherte Schlüssel und bleiben stabil; `Regelwerk` steigt nur bei geänderter Formel. Die Oberfläche braucht keinen eigenen
+Code (Skizzen in `Elementskizze.tsx` sind freiwillig). Der Vertragstest in `DetailtechnologieTests` läuft über die Bausteine seiner Liste;
+dazu je Element ein Referenzwert von Hand und Eigenschaftstests (Q5). Muster für Kopf, Tabelle und mannlose Zeit: `Testpresse` (nur Tests).
 
 **Feldrechte in Verträgen:** sensible Eigenschaften eines Vertrags-records tragen
 `[property: Feldrecht(<Modul>Feldrechte.<Recht>)]`; der Feldfilter lässt sie unter jeder Route weg, wenn dem Benutzer
@@ -498,10 +508,11 @@ Alle Pfade unter `/api/ressourcen`; ohne Datenbank 503, Fehler als ProblemDetail
 | Methode | Pfad | Antwort |
 |---|---|---|
 | GET | `/arbeitsplaetze?nummer=` | Liste (optional genau eine Nummer) mit Satz und Kapazität je Standardwoche |
-| GET, PUT, DELETE | `/arbeitsplaetze/{id}` | PUT mit `version` → 200, Nummer nicht änderbar; `energiebedarf` `[{ energieart, einheit: W\|KW, anschlussleistung, leistungBetrieb?, leistungBereitschaft? }]` (fehlt das Feld: unverändert; Fehler unter `energiebedarf[i].feld`); DELETE `?version=n` → 204, mit zugeordneten Betriebsmitteln 409 |
+| GET, PUT, DELETE | `/arbeitsplaetze/{id}` | PUT mit `version` → 200, Nummer nicht änderbar; `energiebedarf` `[{ energieart, einheit: W\|KW, anschlussleistung, leistungBetrieb?, leistungBereitschaft? }]` (fehlt das Feld: unverändert; Fehler unter `energiebedarf[i].feld`); `technologien` (erste = Haupttechnologie, `[]` = Vorgabe der Gruppe, fehlt das Feld: unverändert), Ausgabe wirksam mit `technologienAusGruppe`; DELETE `?version=n` → 204, mit zugeordneten Betriebsmitteln 409 |
 | POST | `/arbeitsplaetze` | 201; doppelte Nummer, unbekannte Gruppe/Schichtmodell → 400 |
 | GET | `/arbeitsplaetze/{id}/kapazitaet?von=&bis=` | Tage, ISO-Wochen, Summe; Standard: 4 Wochen ab Montag; höchstens 366 Tage |
-| GET, POST, PUT, DELETE | `/gruppen`, `/gruppen/{id}` | Arbeitsplatzgruppen; Löschen in Verwendung → 409 |
+| GET, POST, PUT, DELETE | `/gruppen`, `/gruppen/{id}` | Arbeitsplatzgruppen mit `technologie` (Vorgabe für ihre Arbeitsplätze, null = keine); Löschen in Verwendung → 409 |
+| GET | `/technologien` | fester Katalog `{ kennung, bezeichnung }` ohne Datenbank |
 | GET, POST, PUT, DELETE | `/schichtmodelle`, `/schichtmodelle/{id}` | Schichten `{ wochentag 1–7, beginn, ende "HH:mm", pauseMinuten }`, Ausgabe mit `anzahlArbeitsplaetze`; Überschneidung, doppelter Name → 400; PUT mit veralteter `version` → 409 |
 | GET, POST, PUT, DELETE | `/kalender?jahr=`, `/kalender/{id}` | Kalendertage `{ datum, bezeichnung, art: Feiertag\|Betriebsurlaub }` |
 | POST | `/kalender/zeitraum` | `{ von, bis, bezeichnung, art }` legt fehlende Tage an (z. B. Betriebsurlaub) |
@@ -521,7 +532,7 @@ Oberfläche: Launchpad-Gruppe „Ressourcen“, `/nCR01` Liste, `/nCR02 [Nummer]
 `/nSCAL` Betriebskalender (Feiertagsvorschlag je Bundesland, Auswahl im Browser gemerkt: localStorage
 `tw-erp.feiertagsvorschlag`), `/nOP4A` Gruppen und Schichtmodelle (Schichtmodell ändern mit Hinweis auf betroffene
 Arbeitsplätze, 409 mit „Neu laden“), `/nCM01` Kapazitätsübersicht (Gruppen aufklappbar, KW-Spalten, Summenzeile).
-CR01 blendet gesperrte Arbeitsplätze standardmäßig aus (Schalter „Gesperrte anzeigen (n)“). CR02 pflegt den
+CR01 blendet gesperrte Arbeitsplätze standardmäßig aus (Schalter „Gesperrte anzeigen (n)“) und kennzeichnet „Technologie fehlt“. CR02 pflegt den
 Energiebedarf (Karte „Energiebedarf“) und zeigt mit `saetze.sehen` die Energiekosten mit Rechenweg zum heutigen Tag.
 `/nCF01 [Vorlage]` Betriebsmittel anlegen, `/nCF02 [Nummer]` ändern, `/nCF03 [Nummer]` anzeigen (Liste mit Suche, Art,
 Eigentum, Frist-Badges; Kachel „Betriebsmittel“ öffnet CF03), `/nOP4E` Energiepreise (keine Kachel: Link aus CR02).

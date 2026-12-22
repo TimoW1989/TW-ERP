@@ -73,6 +73,8 @@ public sealed class RessourcenModule : IModule
                 ? fehler
                 : Results.Ok(Feiertage.Vorschlag(jahr!.Value, FeiertagsParameter.Land(bundesland), heiligabendSilvester ?? false)))
             .Berechtigung(RessourcenBerechtigungen.KalenderSehen);
+        // Fester Technologie-Katalog für Arbeitsplatz- und Gruppenpflege.
+        api.MapGet("/technologien", () => Results.Ok(Technologie.Alle)).Berechtigung(RessourcenBerechtigungen.ArbeitsplatzSehen);
         api.MapGet("/betriebsmittel/stamm", () => Results.Ok(BetriebsmittelEndpunkte.Stamm())).Berechtigung(RessourcenBerechtigungen.BetriebsmittelSehen);
 
         var gespeichert = api.MapGroup("").ErfordertDatenbankUndMandant();

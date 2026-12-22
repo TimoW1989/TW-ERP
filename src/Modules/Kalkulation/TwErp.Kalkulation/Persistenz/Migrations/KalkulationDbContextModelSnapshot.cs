@@ -380,6 +380,93 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                     b.ToTable("kalkulation", "kalkulation");
                 });
 
+            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.RichtwertEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<string>("Herkunft")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("herkunft");
+
+                    b.Property<string>("Hinweis")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("hinweis");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Schluessel1")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("schluessel1");
+
+                    b.Property<string>("Schluessel2")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("schluessel2");
+
+                    b.Property<string>("Schluessel3")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("schluessel3");
+
+                    b.Property<string>("Schluessel4")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("schluessel4");
+
+                    b.Property<string>("Tabelle")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("tabelle");
+
+                    b.Property<string>("Technologie")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("technologie");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<string>("Werte")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("werte");
+
+                    b.HasKey("Id")
+                        .HasName("pk_richtwert");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_richtwert_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "Technologie", "Tabelle", "Schluessel1", "Schluessel2", "Schluessel3", "Schluessel4")
+                        .IsUnique()
+                        .HasDatabaseName("ix_richtwert_mandant_nummer_technologie_tabelle_schluessel1_sc~");
+
+                    b.ToTable("richtwert", "kalkulation");
+                });
+
             modelBuilder.Entity("TwErp.Kalkulation.Persistenz.SchemaEintrag", b =>
                 {
                     b.Property<Guid>("Id")

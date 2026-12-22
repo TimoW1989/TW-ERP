@@ -65,7 +65,9 @@ public sealed class RessourcenUmzugDatenbankTests(DatenbankFixture db) : IClassF
         drop table "{q}fertigungsplanung".energiepreis;
         alter table "{q}fertigungsplanung".arbeitsplatz drop column energiebedarf;
         alter table "{q}fertigungsplanung".arbeitsplatz drop column energie_getrennt;
-        delete from "{q}fertigungsplanung".__ef_migrations_history where "MigrationId" like '%_Ereignisbuch' or "MigrationId" like '%_Umbenennung' or "MigrationId" like '%_BetriebsmittelEnergie' or "MigrationId" like '%_EnergieGetrennt';
+        alter table "{q}fertigungsplanung".arbeitsplatz drop column technologien;
+        alter table "{q}fertigungsplanung".arbeitsplatzgruppe drop column technologie;
+        delete from "{q}fertigungsplanung".__ef_migrations_history where "MigrationId" like '%_Ereignisbuch' or "MigrationId" like '%_Umbenennung' or "MigrationId" like '%_BetriebsmittelEnergie' or "MigrationId" like '%_EnergieGetrennt' or "MigrationId" like '%_Technologien';
         update "{q}fertigungsplanung".aenderung set aenderungen = replace(aenderungen::text, '"ressourcen.', '"fertigungsplanung.')::jsonb;
         update "{q}benutzer".rolle_berechtigung set schluessel = replace(schluessel, 'ressourcen.', 'fertigungsplanung.') where schluessel like 'ressourcen.%';
         insert into "{q}benutzer".rolle (id, name, beschreibung, mitgeliefert, version) values ('0f0e0d0c-0b0a-4908-8706-050403020100', 'Planer (eigene Rolle)', 'aus v2026.12.1', false, 0);
@@ -118,9 +120,9 @@ public sealed class RessourcenUmzugDatenbankTests(DatenbankFixture db) : IClassF
             Assert.Equal(new Migrationsergebnis(0, false), await dienste.MigrierenAsync(markeSetzen: false));
         }
 
-        // Schema samt Daten, Historie (4 alte + Ereignisbuch + Umbenennung + BetriebsmittelEnergie + EnergieGetrennt) und Protokoll umgezogen.
+        // Schema samt Daten, Historie (4 alte + Ereignisbuch + Umbenennung + BetriebsmittelEnergie + EnergieGetrennt + Technologien) und Protokoll umgezogen.
         Assert.Equal(0, await Zaehle(q, "select count(*) from pg_namespace where nspname = '{q}fertigungsplanung'"));
-        Assert.Equal(8, await Zaehle(q, """select count(*) from "{q}ressourcen".__ef_migrations_history"""));
+        Assert.Equal(9, await Zaehle(q, """select count(*) from "{q}ressourcen".__ef_migrations_history"""));
         Assert.Equal(2, await Zaehle(q, "select count(*) from information_schema.tables where table_schema = '{q}ressourcen' and table_name in ('ausgang', 'eingang')"));
         Assert.Equal(plaetze, await Zaehle(q, """select count(*) from "{q}ressourcen".arbeitsplatz"""));
         Assert.Equal(eintraege, await Zaehle(q, """select count(*) from "{q}ressourcen".aenderung"""));

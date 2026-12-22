@@ -63,6 +63,73 @@ public sealed class RessourcenDatenbankTests(DatenbankFixture db) : IClassFixtur
         Assert.Equal(4, await db.ZaehleAsync("select count(*) from information_schema.tables where table_schema = '{p}ressourcen' and table_name in ('arbeitsplatz', 'arbeitsplatzgruppe', 'schichtmodell', 'kalendertag')"));
     }
 
+    /// <summary>Paket 5a: Vorgabe der Gruppe, eigene Liste geht vor, leere Liste nimmt wieder die Vorgabe; Auskunft liefert die wirksamen.</summary>
+    [DatenbankFact]
+    public async Task Technologien_erben_von_der_Gruppe_und_lassen_sich_uebersteuern()
+    {
+        using var client = db.Client();
+        static string Text(JsonElement p) => $"{string.Join(',', p.GetProperty("technologien").EnumerateArray().Select(t => t.GetString()))}|{p.GetProperty("technologienAusGruppe").GetBoolean()}";
+        var demo = (await Liste(client, "/arbeitsplaetze")).ToDictionary(p => p.GetProperty("nummer").GetString()!, Text);
+        Assert.Equal(("drehen|False", "fraesen,bohren|False", "schweissen|True", "sonstige|True"), (demo["2101"], demo["2201"], demo["4101"], demo["3301"]));
+
+        using var falsch = await client.PostAsJsonAsync(U("/gruppen"), new { nummer = "T5A", bezeichnung = "Technologietest", technologie = "blech" });
+        Assert.Equal(HttpStatusCode.BadRequest, falsch.StatusCode);
+        Assert.Contains("unbekannt", (await Json(falsch)).GetProperty("errors").GetProperty("technologie")[0].GetString(), StringComparison.Ordinal);
+        using var angelegt = await client.PostAsJsonAsync(U("/gruppen"), new { nummer = "T5A", bezeichnung = "Technologietest" });
+        var gruppe = await Json(angelegt);
+        var gruppeId = gruppe.GetProperty("id").GetGuid();
+        Assert.Equal(JsonValueKind.Null, gruppe.GetProperty("technologie").ValueKind);
+
+        var modell = await Id(client, "/schichtmodelle", "name", "1-Schicht");
+        object Platz(int version, string[]? technologien) => new
+        {
+            nummer = "T5A1",
+            bezeichnung = "Technologietest",
+            gruppeId,
+            kostenstelle = "1",
+            maschinenstundensatzEuro = 1m,
+            lohnstundensatzEuro = 1m,
+            plaetze = 1,
+            nutzungsgradProzent = 80m,
+            schichtmodellId = modell,
+            technologien,
+            version,
+        };
+        using var neu = await client.PostAsJsonAsync(U("/arbeitsplaetze"), Platz(0, null));
+        Assert.Equal(HttpStatusCode.Created, neu.StatusCode);
+        var platz = await Json(neu);
+        var pfad = $"/arbeitsplaetze/{platz.GetProperty("id").GetGuid()}";
+        Assert.Equal("|True", Text(platz));
+
+        using var gruppeNeu = await client.PutAsJsonAsync(U($"/gruppen/{gruppeId}"), new { nummer = "T5A", bezeichnung = "Technologietest", technologie = "kanten", version = 1 });
+        Assert.Equal("kanten", (await Json(gruppeNeu)).GetProperty("technologie").GetString());
+        using var geerbt = await client.GetAsync(U(pfad));
+        Assert.Equal("kanten|True", Text(await Json(geerbt)));
+
+        using var eigene = await client.PutAsJsonAsync(U(pfad), Platz(1, ["drehen", "fraesen"]));
+        Assert.Equal("drehen,fraesen|False", Text(await Json(eigene)));
+        // Ohne das Feld (ältere Aufrufer) bleibt die Liste stehen.
+        using var ohneFeld = await client.PutAsJsonAsync(U(pfad), Platz(2, null));
+        Assert.Equal("drehen,fraesen|False", Text(await Json(ohneFeld)));
+        using var ungueltig = await client.PutAsJsonAsync(U(pfad), Platz(3, ["drehen", "sonstige"]));
+        Assert.Contains("steht allein", (await Json(ungueltig)).GetProperty("errors").GetProperty("technologien")[0].GetString(), StringComparison.Ordinal);
+
+        await using (var scope = db.Factory.Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<TwErp.Kernel.Tenancy.MandantKontext>().Setze("900");
+            var auskunft = scope.ServiceProvider.GetRequiredService<TwErp.Ressourcen.Contracts.IArbeitsplatzAuskunft>();
+            Assert.Equal(["drehen", "fraesen"], (await auskunft.LesenAsync(["T5A1"]))["T5A1"].Technologien);
+        }
+
+        using var wiederGruppe = await client.PutAsJsonAsync(U(pfad), Platz(3, []));
+        Assert.Equal("kanten|True", Text(await Json(wiederGruppe)));
+        var verlauf = await Liste(client, $"{pfad}/aenderungen");
+        Assert.Contains(verlauf, a => a.GetRawText().Contains("drehen,fraesen", StringComparison.Ordinal));
+        using var weg = await client.DeleteAsync(U(pfad));
+        using var gruppeWeg = await client.DeleteAsync(U($"/gruppen/{gruppeId}"));
+        Assert.Equal((HttpStatusCode.NoContent, HttpStatusCode.NoContent), (weg.StatusCode, gruppeWeg.StatusCode));
+    }
+
     [DatenbankFact]
     public async Task Demodaten_Maschinenpark_mit_Saetzen_und_Kapazitaet()
     {

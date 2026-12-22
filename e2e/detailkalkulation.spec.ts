@@ -1,6 +1,6 @@
-import { arbeitsplatzLoeschen, arbeitsplatzPerApi, demoWelle, expect, KA, kalkulationLoeschen, mitDatenbank, OHNE_DB, openArbeitsplatz, openDetail, openKalkulation, openKalkulationBearbeiten, test, testnummer, waehle, waehleMenue } from './fixtures'
+import { arbeitsplatzLoeschen, arbeitsplatzPerApi, demoWelle, drehkopf, expect, FP, KA, kalkulationLoeschen, mitDatenbank, neuesDrehdetail, OHNE_DB, openArbeitsplatz, openDetail, openKalkulation, openKalkulationBearbeiten, test, testnummer, waehle, waehleMenue } from './fixtures'
 
-// Detailkalkulation im Arbeitsgang (KA02, F6): öffnen, Element hinzufügen, te ändert sich live, übernehmen, sichern, wieder öffnen.
+// Detailkalkulation im Arbeitsgang (KA02, F6): Technologie vom Arbeitsplatz oder gewählt, öffnen, Element hinzufügen, te ändert sich live, übernehmen, sichern, wieder öffnen.
 
 /** Knopf „Detail“ in der Zeile; sein title nennt die Herkunft der Zeiten. */
 const detailknopf = (page: import('@playwright/test').Page, ag: string) => page.getByRole('button', { name: new RegExp(`Detail\\s*Arbeitsgang ${ag}$`) })
@@ -10,9 +10,37 @@ test.describe('ohne Datenbank', () => {
   // Die Bausteinbibliothek braucht die Datenbank; ohne antwortet sie 503 (der Dialog zeigt einen Hinweis).
   test.use({ expectedConsoleErrors: [/503/] })
 
+  test('Ohne Arbeitsplatz: erst Technologie wählen, nichts vorbelegt; ohne Baustein Hinweis und Zeiten von Hand', async ({ page }) => {
+    await openKalkulation(page)
+    await page.getByRole('combobox', { name: 'Arbeitsplatz 0020' }).fill('')
+    const dialog = await openDetail(page, '0020')
+    await expect(dialog.getByRole('heading', { name: 'Technologie wählen' })).toBeVisible()
+    await expect(dialog.getByRole('textbox')).toHaveCount(0)
+    await expect(dialog.getByRole('combobox')).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Fräsen' }).click()
+    await expect(dialog.getByRole('heading', { name: 'Für Fräsen gibt es noch keine Detailkalkulation' })).toBeVisible()
+    await expect(dialog.getByRole('textbox')).toHaveCount(0)
+    // Andere Technologie, andere Angaben – und keine davon ist vorbelegt.
+    await dialog.getByRole('button', { name: 'Drehen' }).click()
+    await expect(dialog.getByRole('combobox', { name: 'Werkstoffgruppe' })).toBeFocused()
+    await expect(dialog.getByRole('combobox', { name: 'Werkstoffgruppe' })).toHaveValue('')
+    await expect(dialog.getByRole('combobox', { name: 'Schneidstoff' })).toHaveText('wählen …')
+    await expect(dialog.getByRole('textbox', { name: 'Ausgangs-Ø' })).toHaveValue('')
+    await expect(dialog.getByText(/Werkstoffgruppe fehlt\. Schneidstoff fehlt\./)).toBeVisible()
+    // Zeiten von Hand: zurück in die Zeile, Fokus auf der Rüstzeit.
+    await dialog.getByRole('button', { name: 'Lasern' }).click()
+    await dialog.getByRole('button', { name: 'Zeiten von Hand eintragen' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('textbox', { name: 'Rüstzeit 0020' })).toBeFocused()
+    // Oder den Arbeitsplatz eintragen, dann kommt die Technologie von dort.
+    await openDetail(page, '0020')
+    await dialog.getByRole('button', { name: 'Arbeitsplatz im Arbeitsgang eintragen' }).click()
+    await expect(page.getByRole('combobox', { name: 'Arbeitsplatz 0020' })).toBeFocused()
+  })
+
   test('Detail an einem neuen Arbeitsgang: Pflicht Werkstückwechsel, Absatz live, Übernehmen setzt tr/te', async ({ page }) => {
     await openKalkulation(page)
-    const dialog = await openDetail(page, '0010')
+    const dialog = await neuesDrehdetail(page, '0010')
     // Neue Detailkalkulation: Werkstückwechsel fehlt → Fehler, Übernehmen gesperrt
     await expect(dialog.getByText(/Werkstückwechsel je Stück fehlt/).first()).toBeVisible()
     await expect(dialog.getByRole('button', { name: /tr\/te übernehmen/ })).toBeDisabled()
@@ -38,10 +66,14 @@ test.describe('ohne Datenbank', () => {
 
   test('Tastatur: F6 öffnet, Einfg wählt den Elementtyp, Esc bricht ohne Änderung ab', async ({ page }) => {
     await openKalkulation(page)
+    await page.getByRole('combobox', { name: 'Arbeitsplatz 0020' }).fill('')
     await page.getByRole('textbox', { name: 'Stückzeit 0020' }).focus()
     await page.keyboard.press('F6')
     const dialog = page.getByRole('dialog', { name: /^Detailkalkulation Arbeitsgang 0020/ })
     await expect(dialog).toBeVisible()
+    // Der Dialog beginnt auf der ersten Technologie: Enter wählt Drehen.
+    await expect(dialog.getByRole('button', { name: 'Drehen' })).toBeFocused()
+    await page.keyboard.press('Enter')
     await page.keyboard.press('Insert')
     const menue = dialog.getByRole('menu', { name: 'Element hinzufügen' })
     await expect(menue.getByRole('menuitem').first()).toBeFocused()
@@ -58,6 +90,52 @@ test.describe('ohne Datenbank', () => {
     await expect(dialog).toBeHidden()
     await expect(detailknopf(page, '0020')).toHaveAttribute('title', 'Detailkalkulation (F6)')
   })
+})
+
+test('Technologie vom Arbeitsplatz: mehrere wählbar mit Vorschlag, Laser ohne Drehfelder, unpassendes Detail bleibt mit Warnung', async ({ page, request }, info) => {
+  test.skip(!(await mitDatenbank(request)), OHNE_DB)
+  const nr = testnummer(info)
+  let kalkulation = 0
+  try {
+    const platz = await arbeitsplatzPerApi(request, nr)
+    const geaendert = await request.put(`${FP}/arbeitsplaetze/${platz.id}`, { data: { ...platz, technologien: ['fraesen', 'drehen'] } })
+    expect(geaendert.status()).toBe(200)
+
+    const welle = (await (await request.get(`${KA}?nummer=${await demoWelle(request)}`)).json()) as { id: string }[]
+    const auftrag = ((await (await request.get(`${KA}/${welle[0]?.id}`)).json()) as { auftrag: { arbeitsgaenge: Record<string, unknown>[] } }).auftrag
+    const ag = { ...auftrag.arbeitsgaenge[0], satzUebersteuert: false }
+    const neu = await request.post(KA, { data: { ...auftrag, bezeichnung: `Technologie E2E ${nr}`, arbeitsgaenge: [{ ...ag, detail: null, arbeitsplatz: nr }, { ...ag, nummer: '0020' }] } })
+    expect(neu.status()).toBe(201)
+    kalkulation = ((await neu.json()) as { nummer: number }).nummer
+    await openKalkulationBearbeiten(page, kalkulation)
+
+    // Zwei Technologien: Fräsen ist Haupttechnologie und vorgeschlagen, Drehen ist wählbar.
+    const dialog = await openDetail(page, '0010')
+    const wahl = dialog.getByRole('group', { name: 'Technologie' }).getByRole('button')
+    await expect(wahl).toHaveText(['Fräsen', 'Drehen'])
+    await expect(wahl.first()).toHaveAttribute('aria-pressed', 'true')
+    await expect(dialog.getByRole('textbox')).toHaveCount(0)
+    await wahl.nth(1).click()
+    await expect(dialog.getByRole('textbox', { name: 'Ausgangs-Ø' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+
+    // Arbeitsplatz des Drehdetails auf den Laser wechseln: Detail bleibt, Seite und Dialog warnen.
+    await page.getByRole('combobox', { name: 'Arbeitsplatz 0020' }).fill('3101')
+    await expect(page.getByText('Detailkalkulation passt nicht zum Arbeitsplatz.')).toBeVisible()
+    const detail = await openDetail(page, '0020')
+    await expect(detail.getByText('Detail passt nicht zum Arbeitsplatz.')).toBeVisible()
+    await expect(detail.getByRole('textbox', { name: 'Ausgangs-Ø' })).toHaveValue('40')
+    await detail.getByRole('button', { name: 'Lasern' }).click()
+    await expect(detail.getByRole('heading', { name: 'Für Lasern gibt es noch keine Detailkalkulation' })).toBeVisible()
+    await detail.getByRole('button', { name: 'Vorhandenes Detail entfernen' }).click()
+    await expect(detail).toBeHidden()
+    await expect(page.getByText('Detailkalkulation passt nicht zum Arbeitsplatz.')).toHaveCount(0)
+    await expect(page.getByRole('textbox', { name: 'Stückzeit 0020' })).toHaveValue('2,53')
+  } finally {
+    if (kalkulation) await kalkulationLoeschen(request, kalkulation)
+    await arbeitsplatzLoeschen(request, nr)
+  }
 })
 
 test('Demo-Welle: Detail öffnen, Absatz ergänzen, sichern, wieder öffnen', async ({ page, request }) => {
@@ -113,6 +191,9 @@ test('Vorgaben in CR02 pflegen: Detail übernimmt sie als Vorschlag mit Herkunft
   try {
     await arbeitsplatzPerApi(request, nr)
     await openArbeitsplatz(page, nr)
+    // Neue Arbeitsplätze ohne Technologie fallen auf; Haupttechnologie und weitere in CR02 pflegen.
+    await expect(page.getByText('Technologie fehlt: Die Detailkalkulation fragt jedes Mal danach.')).toBeVisible()
+    await waehle(page.getByRole('combobox', { name: 'Haupttechnologie' }), 'drehen')
     const karte = page.getByRole('region', { name: 'Vorgaben Detailkalkulation' })
     await karte.getByLabel('Verteilzeitzuschlag zv').fill('15')
     await karte.getByLabel('Werkstückwechsel je Stück').fill('30')
@@ -122,6 +203,7 @@ test('Vorgaben in CR02 pflegen: Detail übernimmt sie als Vorschlag mit Herkunft
     await page.reload()
     await expect(page.getByLabel('Kalibrierfaktor th')).toHaveValue('1,2')
     await expect(page.getByLabel('Grundrüsten je Los')).toHaveValue('')
+    await expect(page.getByRole('combobox', { name: 'Haupttechnologie' })).toHaveText('Drehen')
 
     const welle = (await (await request.get(`${KA}?nummer=${await demoWelle(request)}`)).json()) as { id: string }[]
     const auftrag = ((await (await request.get(`${KA}/${welle[0]?.id}`)).json()) as { auftrag: Record<string, unknown> }).auftrag
@@ -131,6 +213,8 @@ test('Vorgaben in CR02 pflegen: Detail übernimmt sie als Vorschlag mit Herkunft
     kalkulation = ((await neu.json()) as { nummer: number }).nummer
     await openKalkulationBearbeiten(page, kalkulation)
     const dialog = await openDetail(page, '0010')
+    await expect(dialog.getByText(/Technologie aus dem Arbeitsplatz/)).toBeVisible()
+    await drehkopf(dialog)
     await dialog.getByRole('textbox', { name: 'Ausgangs-Ø' }).fill('40')
     await waehleMenue(dialog, 'Element hinzufügen', 'laengsdrehen')
     await dialog.getByRole('textbox', { name: 'Ø bis' }).fill('30')

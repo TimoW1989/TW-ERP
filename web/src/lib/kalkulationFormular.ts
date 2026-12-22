@@ -312,9 +312,18 @@ export function setzeZeit(zeile: AgZeile, feld: 'tr' | 'te', text: string): AgZe
   return { ...zeile, [feld]: text, zeitenUebersteuert: zeile.detail !== null || zeile.zeitenUebersteuert }
 }
 
-/** Detail übernehmen: tr/te aus dem Ergebnis, nicht mehr übersteuert. */
+/** Detail übernehmen: tr/te aus dem Ergebnis, nicht mehr übersteuert; der Bedienanteil nur, wenn die Technologie ihn ermittelt. */
 export function uebernimmDetail(zeile: AgZeile, detail: Detailauftrag, ergebnis: Detailergebnis): AgZeile {
-  return { ...zeile, detail, tr: feldwert(ergebnis.trMin), te: feldwert(ergebnis.teMin), zeitenUebersteuert: false }
+  return { ...zeile, detail, tr: feldwert(ergebnis.trMin), te: feldwert(ergebnis.teMin), bed: ergebnis.bedienanteil === null ? zeile.bed : feldwert(ergebnis.bedienanteil), zeitenUebersteuert: false }
+}
+
+/** Detail verwerfen: die Zeiten bleiben stehen und werden von Hand gepflegt. */
+export const ohneDetail = (zeile: AgZeile): AgZeile => ({ ...zeile, detail: null, zeitenUebersteuert: false })
+
+/** Das Detail rechnet eine Technologie, die der Arbeitsplatz nicht (mehr) hat; ohne Angabe am Arbeitsplatz passt alles. */
+export function detailPasstNicht(zeile: AgZeile, auswahl: readonly ArbeitsplatzAuswahl[]): boolean {
+  const technologien = auswahl.find((a) => a.nummer === zeile.arbeitsplatz.trim())?.technologien ?? []
+  return zeile.detail !== null && technologien.length > 0 && !technologien.some((t) => t.kennung === zeile.detail?.technologie)
 }
 
 /** Art der Einmalkosten wechseln: Verrechnung folgt der Vorgabe, solange sie noch die der bisherigen Art war. */

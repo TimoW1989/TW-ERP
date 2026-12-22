@@ -53,13 +53,13 @@ public sealed class KalkulationModule : IModule
         // Erweiterungspunkt des Moduls Ressourcen: Arbeitsplatz in Kalkulationen verwendet → nicht löschbar.
         services.AddScoped<IArbeitsplatzverwendung, KalkulationArbeitsplatzverwendung>();
 
-        // Detailkalkulation: jeder Elementtyp ist ein Plug-in (IBearbeitungselement). Weitere Technologien
-        // (Fräsen, Sägen …) registrieren hier oder in einem eigenen Modul zusätzliche Typen; der Katalog sammelt alle.
-        foreach (var typ in Elementkatalog.Standardtypen())
+        // Detailkalkulation: ein Baustein je Technologie (IDetailtechnologie) mit Kopffeldern, Elementen, Regeln und Tabellen.
+        // Weitere (Fräsen, Sägen …) registrieren hier oder in einem eigenen Modul; Detailtechnologien sammelt alle.
+        foreach (var technologie in Detailtechnologien.Standard.Alle)
         {
-            services.AddSingleton(typ);
+            services.AddSingleton(technologie);
         }
-        services.AddSingleton(sp => new Elementkatalog(sp.GetServices<IBearbeitungselement>()));
+        services.AddSingleton(sp => new Detailtechnologien(sp.GetServices<IDetailtechnologie>()));
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -93,7 +93,7 @@ public sealed class KalkulationModule : IModule
         // Gespeicherte Kalkulationen je Mandant: GET/POST /api/kalkulation, GET/PUT/DELETE /api/kalkulation/{id}.
         api.MapGespeicherteKalkulationen();
 
-        // Detailkalkulation: /detail/stamm, /detail/berechnen, Detail je Arbeitsgang, Schnittwerte, Bausteinbibliothek.
+        // Detailkalkulation: /detail/technologien, /detail/berechnen, Detail je Arbeitsgang, Schnitt- und Richtwerte, Bausteinbibliothek.
         api.MapDetailkalkulation();
 
         // Kalkulationsschema als Daten (KS01–KS03): /schemata, /schemata/auswahl, /schemata/probe.

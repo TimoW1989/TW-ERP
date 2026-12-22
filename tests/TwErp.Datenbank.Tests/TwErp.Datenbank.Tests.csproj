@@ -31,6 +31,8 @@
     <ProjectReference Include="..\TwErp.Testhilfen\TwErp.Testhilfen.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Erfundene Technologie der Rechentests: prüft den Erweiterungspunkt auch über API und Datenbank. -->
+    <Compile Include="..\TwErp.Kalkulation.Tests\Testpresse.cs" Link="Testpresse.cs" />
     <!-- Nur die SQL-Texte des Betriebswerkzeugs, um sie gegen ein echtes PostgreSQL zu prüfen. -->
     <Compile Include="..\..\src\Betrieb\TwErp.Betrieb\Plattform\PostgresSql.cs" Link="Betrieb\PostgresSql.cs" />
   </ItemGroup>

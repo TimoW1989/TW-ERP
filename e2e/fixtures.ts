@@ -230,6 +230,21 @@ export async function openDetail(page: Page, ag: string) {
   return dialog
 }
 
+/** Werkstoffgruppe und Schneidstoff im Kopf wählen (beides ist Pflicht und nie vorbelegt). */
+export async function drehkopf(dialog: Locator, gruppe = 'P2', schneidstoff = 'HM') {
+  await waehle(dialog.getByRole('combobox', { name: 'Werkstoffgruppe' }), gruppe)
+  await waehle(dialog.getByRole('combobox', { name: 'Schneidstoff' }), schneidstoff)
+}
+
+/** Neues Drehdetail an einem Arbeitsgang ohne Arbeitsplatz: erst die Technologie, dann der Kopf. */
+export async function neuesDrehdetail(page: Page, ag: string) {
+  await page.getByRole('combobox', { name: `Arbeitsplatz ${ag}` }).fill('')
+  const dialog = await openDetail(page, ag)
+  await dialog.getByRole('group', { name: 'Technologie' }).getByRole('button', { name: 'Drehen' }).click()
+  await drehkopf(dialog)
+  return dialog
+}
+
 /** Kalkulation zur Nummer löschen (Aufräumen nach dem Test), falls vorhanden. */
 export async function kalkulationLoeschen(request: APIRequestContext, nummer: number) {
   const [k] = (await (await request.get(`${KA}?nummer=${nummer}`)).json()) as { id: string }[]

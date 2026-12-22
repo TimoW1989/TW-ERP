@@ -7,6 +7,7 @@ const laser: Arbeitsplatz = {
   id: 'a1', nummer: '3101', bezeichnung: 'Laser TruLaser 3030', gruppeId: 'g1', gruppeNummer: 'BLE', gruppeBezeichnung: 'Blech',
   kostenstelle: '3100', maschinenstundensatzEuro: 110, lohnstundensatzEuro: 35, stundensatzEuro: 145, plaetze: 1, nutzungsgradProzent: 85,
   schichtmodellId: 's1', schichtmodellName: '2-Schicht Mo–Fr', kapazitaetStundenJeWoche: 63.75, gesperrt: false, version: 3, geaendertAm: '2026-12-21T06:00:00Z',
+  technologien: ['lasern'], technologienAusGruppe: false,
 }
 
 describe('Arbeitsplatzformular', () => {
@@ -14,12 +15,19 @@ describe('Arbeitsplatzformular', () => {
     expect(leeresFormular().energieGetrennt).toBe(false)
     expect(formularZuEingabe(formularAus({ ...laser, energieGetrennt: true }), false, 3).eingabe.energieGetrennt).toBe(true)
   })
+  it('Technologien: eigene kommen ins Formular, die Vorgabe der Gruppe bleibt leer und wird nicht als eigene gesichert', () => {
+    expect(formularAus(laser).technologien).toEqual(['lasern'])
+    const ausGruppe = formularAus({ ...laser, technologienAusGruppe: true })
+    expect(ausGruppe.technologien).toEqual([])
+    expect(formularZuEingabe(ausGruppe, false, 3).eingabe.technologien).toEqual([])
+    expect(formularZuEingabe({ ...ausGruppe, technologien: ['drehen', 'fraesen'] }, false, 3).eingabe.technologien).toEqual(['drehen', 'fraesen'])
+  })
   it('zeigt Werte im deutschen Format und gibt sie unverändert zurück', () => {
     const f = formularAus({ ...laser, lohnstundensatzEuro: 1234.5, nutzungsgradProzent: 82.5 })
     expect(f).toMatchObject({ maschinenstundensatzEuro: '110,00', lohnstundensatzEuro: '1.234,50', nutzungsgradProzent: '82,5', plaetze: '1' })
     const { eingabe, fehler } = formularZuEingabe(f, true, 3)
     expect(fehler).toEqual({})
-    expect(eingabe).toEqual({ nummer: '3101', bezeichnung: 'Laser TruLaser 3030', gruppeId: 'g1', kostenstelle: '3100', maschinenstundensatzEuro: 110, lohnstundensatzEuro: 1234.5, plaetze: 1, nutzungsgradProzent: 82.5, schichtmodellId: 's1', drehzahlMax: null, antriebsleistungKw: null, werkzeugwechselS: null, verteilzeitProzent: null, grundruestzeitMin: null, ruestzeitJeWerkzeugMin: null, werkstueckwechselS: null, nebenzeitJeSchnittS: null, kalibrierfaktor: null, energieGetrennt: false, gesperrt: true, version: 3 })
+    expect(eingabe).toEqual({ nummer: '3101', bezeichnung: 'Laser TruLaser 3030', gruppeId: 'g1', kostenstelle: '3100', maschinenstundensatzEuro: 110, lohnstundensatzEuro: 1234.5, plaetze: 1, nutzungsgradProzent: 82.5, schichtmodellId: 's1', drehzahlMax: null, antriebsleistungKw: null, werkzeugwechselS: null, verteilzeitProzent: null, grundruestzeitMin: null, ruestzeitJeWerkzeugMin: null, werkstueckwechselS: null, nebenzeitJeSchnittS: null, kalibrierfaktor: null, energieGetrennt: false, technologien: ['lasern'], gesperrt: true, version: 3 })
   })
   it('Vorgaben Detailkalkulation: leer bleibt null, Werte ohne unnötige Nullen', () => {
     const f = formularAus({ ...laser, verteilzeitProzent: 12, grundruestzeitMin: 40, ruestzeitJeWerkzeugMin: 5.5, werkstueckwechselS: 25, nebenzeitJeSchnittS: 1.5, kalibrierfaktor: 1.05 })

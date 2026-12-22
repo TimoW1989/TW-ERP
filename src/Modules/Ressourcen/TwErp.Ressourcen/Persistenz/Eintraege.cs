@@ -23,6 +23,9 @@ internal sealed class ArbeitsplatzgruppeEintrag : IMandantEigen, IVersioniert
 
     public string Bezeichnung { get; set; } = "";
 
+    /// <summary>Technologie als Vorgabe für die Arbeitsplätze der Gruppe (Kennung aus dem Katalog); null = keine.</summary>
+    public string? Technologie { get; set; }
+
     public int Version { get; set; }
 }
 
@@ -84,6 +87,9 @@ internal sealed class ArbeitsplatzEintrag : IMandantEigen, IVersioniert
     public Guid SchichtmodellId { get; set; }
 
     public bool Gesperrt { get; set; }
+
+    /// <summary>Eigene Technologien „drehen,fraesen“ (erste = Haupttechnologie); null = Vorgabe der Gruppe.</summary>
+    public string? Technologien { get; set; }
 
     /// <summary>Maschinenparameter für die Detailkalkulation: Höchstdrehzahl in 1/min.</summary>
     public int? DrehzahlMax { get; set; }

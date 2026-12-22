@@ -94,7 +94,7 @@ public static class Beispielkalkulation
 
     /// <summary>Detail des Dreh-AG der Welle: Rohteil Ø40 × 120, C45 (P2), Hartmetall.</summary>
     public static Detailauftrag WelleDetail() => new(
-        new Detailkopf("P2", "HM", 40m, 10m, 30m, 5m, 2m),
+        Zerspanungskopf.Neu("P2", "HM", 40m, 10m, 30m, 5m, 2m),
         [new Aufspannung("Stange im Dreibackenfutter", 20m, 0m,
         [
             E("plandrehen", "Stirnseite plan", ("aufmass", 1m)),

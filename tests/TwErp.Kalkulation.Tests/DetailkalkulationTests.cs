@@ -11,7 +11,7 @@ namespace TwErp.Kalkulation.Tests;
 /// </summary>
 public class DetailkalkulationTests
 {
-    private static readonly Detailkopf Kopf = new("P2", "HM", 40m);
+    private static readonly Detailkopf Kopf = Zerspanungskopf.Neu("P2", "HM", 40m);
 
     private static Elementeingabe E(string typ, params (string Name, decimal Wert)[] werte) =>
         new(typ, null, null, werte.ToDictionary(w => w.Name, w => (decimal?)w.Wert));
@@ -345,7 +345,7 @@ public class DetailkalkulationTests
     [Fact]
     public void Pflichtfeld_fehlt_und_ohne_Ausgangs_Ø_meldet_Fehler()
     {
-        var ergebnis = Detailrechner.Berechne(Auftrag([E("laengsdrehen", ("dBis", 30m))], new Detailkopf()));
+        var ergebnis = Detailrechner.Berechne(Auftrag([E("laengsdrehen", ("dBis", 30m))], Zerspanungskopf.Neu("P2", "HM")));
 
         Assert.Contains(ergebnis.Meldungen, m => m.Text.StartsWith("Ø von fehlt", StringComparison.Ordinal));
         Assert.Contains(ergebnis.Meldungen, m => m.Text == "Länge fehlt.");
@@ -354,7 +354,7 @@ public class DetailkalkulationTests
     [Fact]
     public void Unbekannter_Typ_und_Kopf_werden_gemeldet()
     {
-        var ergebnis = Detailrechner.Berechne(Auftrag([E("raeumen")], new Detailkopf("X", "PKD", null, 150m)));
+        var ergebnis = Detailrechner.Berechne(Auftrag([E("raeumen")], Zerspanungskopf.Neu("X", "PKD", null, 150m)));
 
         Assert.False(ergebnis.Rechenbar);
         Assert.Equal(4, ergebnis.Meldungen.Count(m => m.Schwere == Schwere.Fehler));
@@ -406,11 +406,11 @@ public class DetailkalkulationTests
     [Fact]
     public void Katalog_beschreibt_alle_Typen_mit_eindeutigem_Kuerzel()
     {
-        var typen = Elementkatalog.Standard.Beschreibungen();
+        var typen = new Drehtechnologie().Elemente.Beschreibungen();
 
         Assert.Equal(15, typen.Count);
         Assert.Equal(typen.Count, typen.Select(t => t.Kuerzel).Distinct().Count());
-        Assert.Equal(["Bohren/Gewinde", "Drehen", "Planzeit"], typen.Select(t => t.Technologie).Distinct().Order());
+        Assert.Equal(["Bohren/Gewinde", "Drehen", "Planzeit"], typen.Select(t => t.Gruppe).Distinct().Order());
         Assert.All(typen, t => Assert.All(t.Parameter, p => Assert.False(string.IsNullOrWhiteSpace(p.Bezeichnung))));
     }
 }

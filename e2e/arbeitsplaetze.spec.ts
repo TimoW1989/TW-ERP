@@ -27,10 +27,40 @@ test.describe('Arbeitsplätze', () => {
     await page.getByRole('button', { name: /Arbeitsplätze/ }).click()
     await expect(page).toHaveURL(/#\/arbeitsplaetze$/)
     const liste = page.getByRole('table', { name: 'Arbeitsplatzliste' })
-    await expect(liste.getByRole('columnheader')).toHaveText(['Arbeitsplatz', 'Bezeichnung', 'Gruppe', 'Satz €/h', 'Plätze', 'Nutzungsgrad %', 'Kapazität h/Woche', 'Status'])
+    await expect(liste.getByRole('columnheader')).toHaveText(['Arbeitsplatz', 'Bezeichnung', 'Gruppe', 'Technologie', 'Satz €/h', 'Plätze', 'Nutzungsgrad %', 'Kapazität h/Woche', 'Status'])
     for (const nr of ['2101', '2201', '3101', '3201', '3301', '4101']) await expect(liste.getByRole('link', { name: nr, exact: true })).toBeVisible()
-    await expect(liste.getByRole('row', { name: /3101 Laser TruLaser 3030/ })).toHaveText(/Blech145,00185,063,75Freigegeben/)
-    await expect(liste.getByRole('row', { name: /4101/ })).toContainText('Schweißen72,002')
+    await expect(liste.getByRole('row', { name: /3101 Laser TruLaser 3030/ })).toHaveText(/BlechLasern145,00185,063,75Freigegeben/)
+    await expect(liste.getByRole('row', { name: /4101/ })).toContainText('SchweißenSchweißen72,002')
+  })
+
+  test('Technologie an der Gruppe (OP4A): Arbeitsplätze erben sie, ohne steht „Technologie fehlt“ in CR01', async ({ page, request }, info) => {
+    const nr = testnummer(info)
+    let gruppe = ''
+    try {
+      await page.goto('/#/schichtmodelle')
+      await page.locator('#g-nummer').fill(nr)
+      await page.locator('#g-bezeichnung').fill(`E2E ${nr}`)
+      await page.getByRole('button', { name: 'Gruppe anlegen' }).click()
+      await expect(page.getByText(`Gruppe ${nr} angelegt.`)).toBeVisible()
+      gruppe = ((await (await request.get(`${FP}/gruppen`)).json()) as { id: string; nummer: string }[]).find((g) => g.nummer === nr)?.id ?? ''
+      const platz = await arbeitsplatzPerApi(request, nr)
+      expect((await request.put(`${FP}/arbeitsplaetze/${platz.id}`, { data: { ...platz, gruppeId: gruppe, technologien: [] } })).status()).toBe(200)
+
+      await openArbeitsplaetze(page)
+      const zeile = page.getByRole('table', { name: 'Arbeitsplatzliste' }).getByRole('row', { name: new RegExp(`^${nr}`) })
+      await expect(zeile).toContainText('Technologie fehlt')
+
+      await page.goto('/#/schichtmodelle')
+      await waehle(page.getByRole('combobox', { name: `Technologie der Gruppe ${nr}` }), 'kanten')
+      await expect(page.getByText(`Gruppe ${nr} gesichert.`)).toBeVisible()
+      await openArbeitsplaetze(page)
+      await expect(zeile).toContainText('Kanten')
+      await openArbeitsplatz(page, nr)
+      await expect(page.getByRole('combobox', { name: 'Haupttechnologie' })).toHaveText('Kanten (Vorgabe der Gruppe)')
+    } finally {
+      await arbeitsplatzLoeschen(request, nr)
+      if (gruppe) await request.delete(`${FP}/gruppen/${gruppe}`)
+    }
   })
 
   test('Suche und Gruppenfilter', async ({ page }) => {

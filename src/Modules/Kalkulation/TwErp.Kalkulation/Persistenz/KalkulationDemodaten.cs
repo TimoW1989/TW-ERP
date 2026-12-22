@@ -12,7 +12,7 @@ namespace TwErp.Kalkulation.Persistenz;
 /// „Distanzbuchse“ (Preiseinheit 100, Fremdarbeitsgang je kg, Einmalkosten), die Schemata STANDARD 1 und FGK-PROVISION 1,
 /// Schnittwerte als Richtwerte und die Bausteinbibliothek. Idempotent: Fehlendes wird ergänzt.
 /// </summary>
-internal sealed class KalkulationDemodaten(KalkulationDbContext db, INummernkreise nummern) : IDemodaten
+internal sealed class KalkulationDemodaten(KalkulationDbContext db, INummernkreise nummern, Detailtechnologien technologien) : IDemodaten
 {
     public async Task AnlegenAsync(string mandant, CancellationToken ct = default)
     {
@@ -22,6 +22,7 @@ internal sealed class KalkulationDemodaten(KalkulationDbContext db, INummernkrei
         await NeuAnlegenAsync(mandant, Beispielkalkulation.Welle(), ct);
         await NeuAnlegenAsync(mandant, Beispielkalkulation.Distanzbuchse(), ct);
         await SchnittwerteAsync(db, mandant, ct);
+        await RichtwerteAsync(db, technologien, mandant, ct);
         await BausteineAsync(mandant, ct);
     }
 
@@ -34,6 +35,18 @@ internal sealed class KalkulationDemodaten(KalkulationDbContext db, INummernkrei
         var jetzt = DateTimeOffset.UtcNow;
         var neu = Schnittwerte.Richtwerte.Where(r => !vorhanden.Contains((r.Werkstoffgruppe, r.Bearbeitung, r.Schneidstoff))).ToList();
         db.Schnittwerte.AddRange(neu.Select(r => SchnittwertEintrag.Aus(r, mandant, jetzt)));
+        await db.SaveChangesAsync(ct);
+        return (neu.Count, vorhanden.Count);
+    }
+
+    /// <summary>Fehlende Richtwerte aller Technologie-Tabellen übernehmen; liefert (angelegt, vorhanden).</summary>
+    public static async Task<(int Angelegt, int Vorhanden)> RichtwerteAsync(KalkulationDbContext db, Detailtechnologien technologien, string mandant, CancellationToken ct)
+    {
+        var vorhanden = (await db.Richtwerte.IgnoreQueryFilters().AsNoTracking().Where(r => r.MandantNummer == mandant).ToListAsync(ct))
+            .Select(r => Richtwertbestand.Schluessel(r.ZuDomain())).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var jetzt = DateTimeOffset.UtcNow;
+        var neu = Richtwertbestand.Mitgeliefert(technologien.Alle).Where(r => !vorhanden.Contains(Richtwertbestand.Schluessel(r))).ToList();
+        db.Richtwerte.AddRange(neu.Select(r => RichtwertEintrag.Aus(r, mandant, jetzt)));
         await db.SaveChangesAsync(ct);
         return (neu.Count, vorhanden.Count);
     }
@@ -112,6 +125,7 @@ internal sealed class KalkulationDemodaten(KalkulationDbContext db, INummernkrei
         // Kindzeilen löscht die Datenbank (ON DELETE CASCADE).
         await db.Kalkulationen.IgnoreQueryFilters().Where(k => k.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Schnittwerte.IgnoreQueryFilters().Where(s => s.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Richtwerte.IgnoreQueryFilters().Where(r => r.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Bausteinvorlagen.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Schemata.IgnoreQueryFilters().Where(s => s.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         db.ChangeTracker.Clear();

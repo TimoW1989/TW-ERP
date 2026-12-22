@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { KeineTreffer, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
-import { ArbeitsplatzStatus } from '../components/StatusBadge'
-import { getArbeitsplaetze, type Arbeitsplatz } from '../lib/api'
+import { ArbeitsplatzStatus, StatusBadge } from '../components/StatusBadge'
+import { getArbeitsplaetze, getTechnologien, type Arbeitsplatz, type Technologie } from '../lib/api'
 import { formatHours } from '../lib/datum'
 import { formatNumber } from '../lib/format'
 import { useDarf } from '../lib/berechtigungen'
 import { hrefFor, type Route } from '../lib/router'
 import { sucher } from '../lib/suche'
+import { technologieText } from '../lib/technologie'
 
 /** Suche (lib/suche) über Nummer und Bezeichnung, Filter nach Gruppe; gesperrte optional ausblenden. */
 export function filterArbeitsplaetze(liste: readonly Arbeitsplatz[], suche: string, gruppeId: string, gesperrteAnzeigen = true): Arbeitsplatz[] {
@@ -26,6 +27,7 @@ export function ArbeitsplaetzePage({ onOpen }: { onOpen: (r: Route) => void }) {
   const darf = useDarf()
   const saetze = darf('ressourcen.saetze.sehen')
   const [liste, setListe] = useState<Arbeitsplatz[] | null>(null)
+  const [technologien, setTechnologien] = useState<Technologie[]>([])
   const [fehler, setFehler] = useState<string | null>(null)
   const [suche, setSuche] = useState('')
   const [gruppe, setGruppe] = useState('')
@@ -36,6 +38,7 @@ export function ArbeitsplaetzePage({ onOpen }: { onOpen: (r: Route) => void }) {
     getArbeitsplaetze(ctrl.signal).then(setListe, (e: unknown) => {
       if (!ctrl.signal.aborted) setFehler(e instanceof Error ? e.message : String(e))
     })
+    getTechnologien(ctrl.signal).then(setTechnologien, () => undefined)
     return () => ctrl.abort()
   }, [])
 
@@ -98,6 +101,7 @@ export function ArbeitsplaetzePage({ onOpen }: { onOpen: (r: Route) => void }) {
                 <th scope="col" className="tw-col-key">Arbeitsplatz</th>
                 <th scope="col">Bezeichnung</th>
                 <th scope="col">Gruppe</th>
+                <th scope="col">Technologie</th>
                 {saetze ? <th scope="col" className="tw-end">Satz €/h</th> : null}
                 <th scope="col" className="tw-end">Plätze</th>
                 <th scope="col" className="tw-end">Nutzungsgrad %</th>
@@ -115,6 +119,7 @@ export function ArbeitsplaetzePage({ onOpen }: { onOpen: (r: Route) => void }) {
                   </td>
                   <td>{a.bezeichnung}</td>
                   <td>{a.gruppeBezeichnung}</td>
+                  <td>{a.technologien.length > 0 ? technologieText(a.technologien, technologien) : <StatusBadge tone="warning">Technologie fehlt</StatusBadge>}</td>
                   {saetze ? <td className="tw-end">{a.stundensatzEuro === undefined ? '–' : formatNumber(a.stundensatzEuro)}</td> : null}
                   <td className="tw-end">{formatNumber(a.plaetze, 0)}</td>
                   <td className="tw-end">{formatNumber(a.nutzungsgradProzent, 1)}</td>
@@ -123,13 +128,13 @@ export function ArbeitsplaetzePage({ onOpen }: { onOpen: (r: Route) => void }) {
                 </tr>
               ))}
               {liste && sichtbar.length === 0 ? (
-                <KeineTreffer spalten={saetze ? 8 : 7} leer={liste.length === 0} leerText="Noch keine Arbeitsplätze angelegt. Mit „Arbeitsplatz anlegen“ beginnen." text={`Kein Arbeitsplatz passt zur Suche${!gesperrteAnzeigen && gesperrt ? ' (gesperrte sind ausgeblendet)' : ''}.`} onZuruecksetzen={zuruecksetzen} />
+                <KeineTreffer spalten={saetze ? 9 : 8} leer={liste.length === 0} leerText="Noch keine Arbeitsplätze angelegt. Mit „Arbeitsplatz anlegen“ beginnen." text={`Kein Arbeitsplatz passt zur Suche${!gesperrteAnzeigen && gesperrt ? ' (gesperrte sind ausgeblendet)' : ''}.`} onZuruecksetzen={zuruecksetzen} />
               ) : null}
             </tbody>
             {sichtbar.length > 0 ? (
               <tfoot>
                 <tr>
-                  <td colSpan={saetze ? 4 : 3}>Summe (ohne gesperrte bei der Kapazität)</td>
+                  <td colSpan={saetze ? 5 : 4}>Summe (ohne gesperrte bei der Kapazität)</td>
                   <td className="tw-end">{formatNumber(summePlaetze, 0)}</td>
                   <td />
                   <td className="tw-end">{formatHours(summeKapazitaet)}</td>

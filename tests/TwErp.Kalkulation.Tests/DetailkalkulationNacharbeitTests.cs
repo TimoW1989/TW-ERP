@@ -8,7 +8,7 @@ namespace TwErp.Kalkulation.Tests;
 /// </summary>
 public class DetailkalkulationNacharbeitTests
 {
-    private static readonly Detailkopf Kopf = new("P2", "HM", 40m);
+    private static readonly Detailkopf Kopf = Zerspanungskopf.Neu("P2", "HM", 40m);
 
     private static Elementeingabe E(string typ, params (string Name, decimal Wert)[] werte) =>
         new(typ, null, null, werte.ToDictionary(w => w.Name, w => (decimal?)w.Wert));
@@ -44,7 +44,7 @@ public class DetailkalkulationNacharbeitTests
     [InlineData("n", "N1")]
     public void Alte_Hauptgruppe_meldet_die_Aufteilung(string alt, string nachfolger)
     {
-        var e = Detailrechner.Berechne(Auftrag([Absatz], Kopf with { Werkstoffgruppe = alt }));
+        var e = Detailrechner.Berechne(Auftrag([Absatz], Kopf.MitAuswahl(Zerspanungskopf.Werkstoffgruppe, alt)));
 
         Assert.False(e.Rechenbar);
         var m = Assert.Single(e.Meldungen, x => x.Parameter == "werkstoffgruppe");
@@ -105,7 +105,7 @@ public class DetailkalkulationNacharbeitTests
     [Fact]
     public void Katalog_hat_Anzahl_an_jedem_Typ_genau_einmal()
     {
-        var typen = Elementkatalog.Standard.Beschreibungen();
+        var typen = new Drehtechnologie().Elemente.Beschreibungen();
 
         Assert.All(typen, t => Assert.Single(t.Parameter, p => p.Name == Elementkatalog.Anzahl));
         var laengs = typen.Single(t => t.Typ == "laengsdrehen").Parameter;
@@ -180,7 +180,7 @@ public class DetailkalkulationNacharbeitTests
     {
         var alt = Schnittwerte.Richtwertquelle.Finde("P2", "schruppen", "HM")! with { VcMMin = 250m };
         var aktuell = Detailrechner.Berechne(Auftrag([Absatz]));
-        var andereGruppe = Detailrechner.Berechne(Auftrag([Absatz], Kopf with { Werkstoffgruppe = "P3" }, stand: [alt]));
+        var andereGruppe = Detailrechner.Berechne(Auftrag([Absatz], Kopf.MitAuswahl(Zerspanungskopf.Werkstoffgruppe, "P3"), stand: [alt]));
 
         Assert.Equal(aktuell.TeMin, Detailrechner.Berechne(Auftrag([Absatz], stand: [])).TeMin);
         Assert.Empty(andereGruppe.GeaenderteSchnittwerte);

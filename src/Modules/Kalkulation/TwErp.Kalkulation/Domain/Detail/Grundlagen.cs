@@ -11,10 +11,16 @@ public enum Parametertyp
 
     /// <summary>Ja/Nein als 1/0, z. B. Durchgangsbohrung.</summary>
     Schalter,
+
+    /// <summary>Wert aus einer festen Liste, z. B. Werkstoffgruppe (nur im Kopf; steht in <see cref="Detailkopf.Auswahl"/>).</summary>
+    Auswahl,
 }
 
-/// <summary>Eingabeparameter eines Elementtyps (Schema für generische Masken).</summary>
-/// <param name="Name">Schlüssel in <see cref="Elementeingabe.Werte"/>, z. B. "dBis".</param>
+/// <summary>Wert einer Auswahl mit Klartext und Zusatz (z. B. Beispiele).</summary>
+public sealed record Auswahlwert(string Wert, string Bezeichnung, string? Zusatz = null);
+
+/// <summary>Eingabefeld eines Elementtyps oder des Kopfs (Schema für generische Masken).</summary>
+/// <param name="Name">Schlüssel in <see cref="Elementeingabe.Werte"/> bzw. <see cref="Detailkopf"/>, z. B. "dBis".</param>
 /// <param name="Bezeichnung">Feldbeschriftung, z. B. "Ø bis".</param>
 /// <param name="Einheit">z. B. "mm", "min", "m/min"; null ohne Einheit.</param>
 /// <param name="Standard">Wert, wenn das Feld leer bleibt; null und nicht optional = Pflichtfeld.</param>
@@ -22,7 +28,8 @@ public enum Parametertyp
 /// <param name="Max">Größter zulässiger Wert (einschließlich).</param>
 /// <param name="Optional">Darf leer bleiben (dann gilt, was <paramref name="Hinweis"/> beschreibt, z. B. Tabelle).</param>
 /// <param name="Hinweis">Kurzer Hinweis unter dem Feld, z. B. "leer = Schnittwerttabelle".</param>
-/// <param name="Gruppe">Gruppierung in der Maske: "Geometrie" oder "Schnittwerte".</param>
+/// <param name="Gruppe">Gruppierung in der Maske: "Geometrie" oder "Schnittwerte", im Kopf z. B. "Werkstoff".</param>
+/// <param name="Auswahlwerte">Nur bei <see cref="Parametertyp.Auswahl"/>: die wählbaren Werte.</param>
 public sealed record Parameterdefinition(
     string Name,
     string Bezeichnung,
@@ -33,7 +40,8 @@ public sealed record Parameterdefinition(
     decimal? Max = null,
     bool Optional = false,
     string? Hinweis = null,
-    string Gruppe = "Geometrie");
+    string Gruppe = "Geometrie",
+    IReadOnlyList<Auswahlwert>? Auswahlwerte = null);
 
 /// <summary>Ein Bearbeitungselement, wie der Kalkulator es eingibt.</summary>
 /// <param name="Typ">Elementtyp, z. B. "laengsdrehen".</param>
@@ -47,26 +55,6 @@ public sealed record Elementeingabe(
     IReadOnlyDictionary<string, decimal?> Werte);
 
 /// <summary>
-/// Kopf der Detailkalkulation: Werkstoff, Schneidstoff, Rohteil, Zuschläge und Rüstbausteine.
-/// Leere Zeiten (null) nehmen die Vorgabe des Arbeitsplatzes, ohne sie den Standard (<see cref="Detailrechner"/>).
-/// </summary>
-/// <param name="Werkstoffgruppe">ISO 513 (P1–P4, M, K, N1–N3, S, H); dazu KW (Kunststoff weich) und KT (Kunststoff technisch).</param>
-/// <param name="Schneidstoff">HM oder HSS.</param>
-/// <param name="AusgangsdurchmesserMm">Rohteil-Ø; Vorgabe für „Ø von“ der Drehelemente.</param>
-/// <param name="VerteilzeitProzent">Verteilzeitzuschlag zv auf th + tn.</param>
-/// <param name="GrundruestzeitMin">Grundrüsten je Los (Programm laden, Spannmittel, Erstteil).</param>
-/// <param name="RuestzeitJeWerkzeugMin">Rüsten je verschiedenem Werkzeug.</param>
-/// <param name="NebenzeitJeSchnittS">Nebenzeit je Schnitt bzw. Position (Zustellen, Abheben, Eilgang).</param>
-public sealed record Detailkopf(
-    string Werkstoffgruppe = "P2",
-    string Schneidstoff = "HM",
-    decimal? AusgangsdurchmesserMm = null,
-    decimal? VerteilzeitProzent = null,
-    decimal? GrundruestzeitMin = null,
-    decimal? RuestzeitJeWerkzeugMin = null,
-    decimal? NebenzeitJeSchnittS = null);
-
-/// <summary>
 /// Eine Aufspannung (Spannlage): Werkstückwechsel je Stück ist Pflicht (Spannen und Entnehmen bzw. Umspannen),
 /// dazu ein eigener Rüstanteil (Spannmittel einrichten) und die Elemente in Bearbeitungsreihenfolge.
 /// </summary>
@@ -75,12 +63,21 @@ public sealed record Detailkopf(
 /// <param name="RuestzeitMin">Rüstanteil dieser Aufspannung je Los (zusätzlich zum Grundrüsten).</param>
 public sealed record Aufspannung(string? Bezeichnung, decimal? WerkstueckwechselS, decimal RuestzeitMin, IReadOnlyList<Elementeingabe> Elemente);
 
-/// <summary>Kopf und Aufspannungen mit ihren Elementen (so wird die Detailkalkulation gespeichert).</summary>
+/// <summary>Technologie, Kopf und Aufspannungen mit ihren Elementen (so wird die Detailkalkulation gespeichert).</summary>
 /// <param name="Schnittwertstand">
 /// Beim Übernehmen verwendete Schnittwerte („Stand von damals“). Sie gehen beim Rechnen vor der aktuellen Tabelle,
 /// damit spätere Änderungen in KA11 die Kalkulation nicht still ändern; null = aktuelle Tabelle.
 /// </param>
-public sealed record Detailauftrag(Detailkopf Kopf, IReadOnlyList<Aufspannung> Aufspannungen, IReadOnlyList<Schnittwert>? Schnittwertstand = null);
+/// <param name="Technologie">Kennung der Technologie; gespeicherte Details ohne Angabe sind Drehen (Altformat).</param>
+/// <param name="Regelwerk">Version der Formeln beim letzten Übernehmen; Altformat: Regelwerk 2 des Drehens.</param>
+/// <param name="Richtwertstand">Wie <paramref name="Schnittwertstand"/> für die Richtwerttabellen der Technologie.</param>
+public sealed record Detailauftrag(
+    Detailkopf Kopf,
+    IReadOnlyList<Aufspannung> Aufspannungen,
+    IReadOnlyList<Schnittwert>? Schnittwertstand = null,
+    string Technologie = Detailtechnologien.Altbestand,
+    int Regelwerk = Drehtechnologie.Formelstand,
+    IReadOnlyList<Richtwertzeile>? Richtwertstand = null);
 
 /// <summary>
 /// Vorgaben des Arbeitsplatzes für die Detailkalkulation; leer = Standard. Der Kopf der Detailkalkulation übersteuert sie.
@@ -108,7 +105,8 @@ public sealed record Arbeitsplatzvorgaben(
 /// <param name="WerkzeugwechselS">Span-zu-Span-Zeit je Werkzeugwechsel in s.</param>
 /// <param name="Herkunft">z. B. "Arbeitsplatz 2101"; null = keine Maschine gewählt.</param>
 /// <param name="Vorgaben">Zeitvorgaben des Arbeitsplatzes; null = keine.</param>
-public sealed record Maschinendaten(int? DrehzahlMax, decimal? LeistungKw, decimal? WerkzeugwechselS, string? Herkunft, Arbeitsplatzvorgaben? Vorgaben = null)
+/// <param name="Technologien">Kennungen der Technologien des Arbeitsplatzes, erste = Haupttechnologie; null oder leer = unbekannt.</param>
+public sealed record Maschinendaten(int? DrehzahlMax, decimal? LeistungKw, decimal? WerkzeugwechselS, string? Herkunft, Arbeitsplatzvorgaben? Vorgaben = null, IReadOnlyList<string>? Technologien = null)
 {
     /// <summary>Ohne Arbeitsplatz: keine Grenzen, Wechselzeit aus <see cref="Detailrechner.StandardWerkzeugwechselS"/>.</summary>
     public static Maschinendaten Keine { get; } = new(null, null, null, null);
@@ -139,7 +137,8 @@ public sealed record Meldung(Schwere Schwere, string Text, int? Position = null,
 /// <param name="Schnitte">Schnitte bzw. Positionen; jeder kostet die Nebenzeit je Schnitt.</param>
 /// <param name="TnZusatzMin">Weitere Nebenzeit je Stück (z. B. Planzeitbaustein).</param>
 /// <param name="TrAnteilMin">Anteil an der Rüstzeit je Los.</param>
-public sealed record Elementzeiten(decimal ThMin, int Schnitte, decimal TnZusatzMin = 0m, decimal TrAnteilMin = 0m);
+/// <param name="PersonenanteilTh">Personen während der Hauptzeit: 1 = eine Person, 0 = mannlos (z. B. Presszyklus), 2 = zwei Personen.</param>
+public sealed record Elementzeiten(decimal ThMin, int Schnitte, decimal TnZusatzMin = 0m, decimal TrAnteilMin = 0m, decimal PersonenanteilTh = 1m);
 
 /// <summary>Ergebnis eines Elements mit Rechenweg. <paramref name="Position"/> zählt über alle Aufspannungen ab 1.</summary>
 public sealed record Elementergebnis(
@@ -155,7 +154,8 @@ public sealed record Elementergebnis(
     int Schnitte,
     bool Rechenbar,
     IReadOnlyList<string> Rechenweg,
-    IReadOnlyList<Meldung> Meldungen);
+    IReadOnlyList<Meldung> Meldungen,
+    decimal PersonenanteilTh = 1m);
 
 /// <summary>Summen einer Aufspannung.</summary>
 public sealed record Aufspannungsergebnis(int Nummer, string Bezeichnung, decimal WerkstueckwechselMin, decimal RuestzeitMin, decimal ThMin, decimal TnMin);
@@ -167,10 +167,16 @@ public sealed record Aufspannungsergebnis(int Nummer, string Bezeichnung, decima
 /// <param name="TeMin">Stückzeit te = (th + tn) · (1 + zv), auf 0,01 min gerundet.</param>
 /// <param name="TrMin">Rüstzeit tr je Los, auf 0,01 min gerundet.</param>
 /// <param name="Rechenbar">Kein Element und kein Kopffeld mit Fehler: te/tr dürfen übernommen werden.</param>
-/// <param name="Regelwerk">Version der Formeln (<see cref="Detailrechner.Regelwerk"/>).</param>
+/// <param name="Regelwerk">Version der Formeln (<see cref="IDetailtechnologie.Regelwerk"/>).</param>
 /// <param name="Vorgaben">Wirksame Vorgaben (zv, Rüsten, Nebenzeit, Werkstückwechsel, Kalibrierfaktor) mit Herkunft.</param>
 /// <param name="VerwendeteSchnittwerte">Schnittwerte, die die Rechnung benutzt hat (beim Übernehmen als Stand festhalten).</param>
 /// <param name="GeaenderteSchnittwerte">Werte aus dem Stand, die in der aktuellen Tabelle anders sind („neu rechnen?“).</param>
+/// <param name="Technologie">Kennung der Technologie, mit der gerechnet wurde.</param>
+/// <param name="MaschinenzeitMin">Belegung der Maschine je Stück (= te).</param>
+/// <param name="PersonenzeitMin">Zeit der Person(en) je Stück; kleiner als die Maschinenzeit bei mannlosem Lauf.</param>
+/// <param name="Bedienanteil">Personenzeit / Maschinenzeit für den Arbeitsgang; null = die Technologie trennt nicht, der Bedienanteil des Arbeitsgangs bleibt.</param>
+/// <param name="VerwendeteRichtwerte">Zeilen der Richtwerttabellen, die die Rechnung benutzt hat (Stand beim Übernehmen).</param>
+/// <param name="GeaenderteRichtwerte">Zeilen aus dem Stand, die in der aktuellen Tabelle anders sind, als Klartext.</param>
 public sealed record Detailergebnis(
     IReadOnlyList<Aufspannungsergebnis> Aufspannungen,
     IReadOnlyList<Elementergebnis> Elemente,
@@ -189,7 +195,13 @@ public sealed record Detailergebnis(
     int Regelwerk,
     IReadOnlyList<Vorgabewert> Vorgaben,
     IReadOnlyList<Schnittwert> VerwendeteSchnittwerte,
-    IReadOnlyList<Schnittwertaenderung> GeaenderteSchnittwerte);
+    IReadOnlyList<Schnittwertaenderung> GeaenderteSchnittwerte,
+    string Technologie,
+    decimal MaschinenzeitMin,
+    decimal PersonenzeitMin,
+    decimal? Bedienanteil,
+    IReadOnlyList<Richtwertzeile> VerwendeteRichtwerte,
+    IReadOnlyList<string> GeaenderteRichtwerte);
 
-/// <summary>Beschreibung eines Elementtyps für die Oberfläche (Auswahl und generische Maske).</summary>
-public sealed record Elementtypinfo(string Typ, string Kuerzel, string Bezeichnung, string Technologie, IReadOnlyList<Parameterdefinition> Parameter);
+/// <summary>Beschreibung eines Elementtyps für die Oberfläche (Auswahl und generische Maske); <paramref name="Gruppe"/> gliedert die Auswahl.</summary>
+public sealed record Elementtypinfo(string Typ, string Kuerzel, string Bezeichnung, string Gruppe, IReadOnlyList<Parameterdefinition> Parameter);

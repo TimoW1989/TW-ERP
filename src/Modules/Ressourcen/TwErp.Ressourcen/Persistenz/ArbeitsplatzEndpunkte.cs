@@ -183,6 +183,11 @@ internal static class ArbeitsplatzEndpunkte
         {
             a.EnergieGetrennt = getrennt;
         }
+        // Ohne Feld bleiben die Technologien stehen; eine leere Liste nimmt wieder die Vorgabe der Gruppe.
+        if (e.Technologien is { } technologien)
+        {
+            a.Technologien = Technologiezuordnung.ZuText(technologien) is { Length: > 0 } liste ? liste : null;
+        }
         a.GeaendertAm = jetzt;
     }
 
@@ -194,6 +199,11 @@ internal static class ArbeitsplatzEndpunkte
         foreach (var (feld, meldung) in Energierechnung.Pruefe(e.Energiebedarf))
         {
             fehler[feld] = meldung;
+        }
+
+        if (Technologiezuordnung.Pruefe(e.Technologien) is { } technologie)
+        {
+            fehler["technologien"] = technologie;
         }
 
         if (vorhanden is not null && e.Nummer != vorhanden.Nummer)
@@ -244,7 +254,8 @@ internal static class ArbeitsplatzEndpunkte
                 a.Plaetze, a.NutzungsgradProzent, a.SchichtmodellId, s.Name, woche, a.Gesperrt, a.Version, a.GeaendertAm,
                 a.DrehzahlMax, a.AntriebsleistungKw, a.WerkzeugwechselS,
                 a.VerteilzeitProzent, a.GrundruestzeitMin, a.RuestzeitJeWerkzeugMin, a.WerkstueckwechselS, a.NebenzeitJeSchnittS, a.Kalibrierfaktor,
-                [.. a.Energiebedarf.Select(Energierechnung.ZuAngabe)], a.EnergieGetrennt);
+                [.. a.Energiebedarf.Select(Energierechnung.ZuAngabe)], a.EnergieGetrennt,
+                Technologiezuordnung.Wirksam(a.Technologien, g.Technologie), string.IsNullOrEmpty(a.Technologien));
         }
     }
 }

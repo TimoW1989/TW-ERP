@@ -115,8 +115,8 @@ test.describe('Auswahlliste', () => {
       else expect(farben.schrift - farben.hell).toBeGreaterThan(150)
       expect(farben.rand).toBe('1px')
 
-      await expect(klappe(page).locator('.tw-klappe-kopf')).toHaveText('Nr.BezeichnungGruppeSatz €/h')
-      await expect(klappe(page).getByRole('option', { name: /^2101/ })).toHaveText('2101Drehen CNCZER88,00')
+      await expect(klappe(page).locator('.tw-klappe-kopf')).toHaveText('Nr.BezeichnungTechnologieSatz €/h')
+      await expect(klappe(page).getByRole('option', { name: /^2101/ })).toHaveText('2101Drehen CNCDrehen88,00')
       // Tippen filtert über alle Spalten, Enter übernimmt Bezeichnung und Sätze.
       await page.keyboard.type('fräs')
       await expect(klappe(page).getByRole('option')).toHaveCount(1)

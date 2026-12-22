@@ -1,8 +1,9 @@
+using TwErp.Ressourcen.Contracts;
 using static TwErp.Kalkulation.Domain.Detail.Elementrechnung;
 
 namespace TwErp.Kalkulation.Domain.Detail;
 
-/// <summary>Die verfügbaren Elementtypen (Plug-ins) nach Schlüssel.</summary>
+/// <summary>Die Elementtypen einer Technologie nach Schlüssel.</summary>
 public sealed class Elementkatalog
 {
     private readonly Dictionary<string, IBearbeitungselement> _typen;
@@ -36,7 +37,7 @@ public sealed class Elementkatalog
     public static bool EigeneAnzahl(IBearbeitungselement typ) => typ.Parameter.Any(p => p.Name == Anzahl);
 
     public IReadOnlyList<Elementtypinfo> Beschreibungen() =>
-        [.. Typen.Select(t => new Elementtypinfo(t.Typ, t.Kuerzel, t.Bezeichnung, t.Technologie, ParameterVon(t)))];
+        [.. Typen.Select(t => new Elementtypinfo(t.Typ, t.Kuerzel, t.Bezeichnung, t.Gruppe, ParameterVon(t)))];
 
     /// <summary>Anzahl ans Ende der Geometrie, vor die Schnittwerte.</summary>
     private static IEnumerable<Parameterdefinition> Mit(IReadOnlyList<Parameterdefinition> parameter)
@@ -44,28 +45,6 @@ public sealed class Elementkatalog
         var index = parameter.ToList().FindIndex(p => p.Gruppe != "Geometrie");
         return index < 0 ? [.. parameter, Anzahlparameter] : [.. parameter.Take(index), Anzahlparameter, .. parameter.Skip(index)];
     }
-
-    /// <summary>Etappe 1: Drehen, Bohren/Gewinde, Planzeitbausteine.</summary>
-    public static IReadOnlyList<IBearbeitungselement> Standardtypen() =>
-    [
-        new Plandrehen(),
-        new Laengsdrehen(),
-        new Ausdrehen(),
-        new Kegeldrehen(),
-        new Einstich(),
-        new Fase(),
-        new Gewindedrehen(),
-        new Bohren(zentrisch: true),
-        new Abstechen(),
-        new Bohren(zentrisch: false),
-        new Senken(),
-        new Reiben(),
-        new Gewindebohren(formen: false),
-        new Gewindebohren(formen: true),
-        new Planzeitbaustein(),
-    ];
-
-    public static Elementkatalog Standard { get; } = new(Standardtypen());
 }
 
 /// <summary>
@@ -77,9 +56,6 @@ public sealed class Elementkatalog
 /// </summary>
 public static class Detailrechner
 {
-    /// <summary>Version der Formeln; steigt, wenn sich eine Rechenregel ändert (gespeichert mit dem Detail).</summary>
-    public const int Regelwerk = 2;
-
     public const decimal Pi = 3.14159265358979323846m;
 
     /// <summary>Wechselzeit, wenn der Arbeitsplatz keine hat.</summary>
@@ -104,17 +80,43 @@ public static class Detailrechner
 
     public const int MaxAufspannungen = 20;
 
+    public const int MaxKopfwerte = 50;
+
     /// <summary>Obergrenze für den Werkstückwechsel je Aufspannung (1 Stunde).</summary>
     public const decimal MaxWerkstueckwechselS = 3600m;
 
-    public static Detailergebnis Berechne(Detailauftrag auftrag, Maschinendaten? maschine = null, ISchnittwertquelle? schnittwerte = null, Elementkatalog? katalog = null)
+    /// <summary>
+    /// Rechnet mit dem Baustein der Technologie; ohne Baustein ein nicht rechenbares Ergebnis mit verständlicher Meldung (das
+    /// gespeicherte Detail bleibt lesbar). Ohne <paramref name="werte"/> gelten die mitgelieferten Richtwerte.
+    /// </summary>
+    public static Detailergebnis Berechne(Detailauftrag auftrag, Maschinendaten? maschine = null, ISchnittwertquelle? werte = null, Detailtechnologien? technologien = null)
     {
         ArgumentNullException.ThrowIfNull(auftrag);
         maschine ??= Maschinendaten.Keine;
-        var aktuell = schnittwerte ?? Schnittwerte.Richtwertquelle;
-        katalog ??= Elementkatalog.Standard;
-        var kopf = auftrag.Kopf ?? new Detailkopf();
-        var meldungen = PruefeKopf(kopf);
+        technologien ??= Detailtechnologien.Standard;
+        var quelle = werte as IRichtwertquelle ?? new Richtwertbestand(werte ?? Schnittwerte.Richtwertquelle, technologien: technologien.Alle);
+        return technologien.Finde(auftrag.Technologie)?.Berechne(auftrag, maschine, quelle)
+            ?? new Detailergebnis([], [], 0m, 0m, 0, 0m, 0m, 0, 0m, 0m, false, [], [new Meldung(Schwere.Fehler, Detailtechnologien.OhneBaustein(auftrag.Technologie), null, "technologie")],
+                maschine, auftrag.Regelwerk, [], [], [], auftrag.Technologie, 0m, 0m, null, [], []);
+    }
+
+    /// <summary>
+    /// Gemeinsamer Rahmen aller Technologien: Vorgaben, Gliederung, Elemente der Technologie, Werkzeugwechsel, Summen,
+    /// Maschinen- und Personenzeit. Die Rechenregeln stehen in den Elementen, die Kopfprüfung in der Technologie.
+    /// </summary>
+    public static Detailergebnis Rahmen(IDetailtechnologie technologie, Detailauftrag auftrag, Maschinendaten maschine, IRichtwertquelle werte)
+    {
+        ArgumentNullException.ThrowIfNull(technologie);
+        ArgumentNullException.ThrowIfNull(auftrag);
+        ArgumentNullException.ThrowIfNull(maschine);
+        ArgumentNullException.ThrowIfNull(werte);
+        var kopf = auftrag.Kopf ?? Detailkopf.Leer;
+        var meldungen = technologie.PruefeKopf(kopf).ToList();
+        if (maschine.Technologien is { Count: > 0 } technologienAmPlatz && !technologienAmPlatz.Contains(technologie.Kennung))
+        {
+            var namen = string.Join(", ", technologienAmPlatz.Select(k => Technologie.Finde(k)?.Bezeichnung ?? k));
+            meldungen.Add(new Meldung(Schwere.Warnung, $"Das Detail ({technologie.Bezeichnung}) passt nicht zum {maschine.Herkunft ?? "Arbeitsplatz"} ({namen}): Technologie wechseln oder Arbeitsplatz prüfen.", null, "technologie"));
+        }
         var platz = maschine.Vorgaben ?? Arbeitsplatzvorgaben.Keine;
         var platzName = maschine.Herkunft ?? "Arbeitsplatz";
         var vorgaben = new List<Vorgabewert>();
@@ -130,7 +132,7 @@ public static class Detailrechner
         var jeSchnitt = Vorgabe("nebenzeitJeSchnittS", kopf.NebenzeitJeSchnittS, platz.NebenzeitJeSchnittS, StandardNebenzeitJeSchnittS);
         var kalibrier = Vorgabe("kalibrierfaktor", null, platz.Kalibrierfaktor, 1m);
         vorgaben.Add(new Vorgabewert("werkstueckwechselS", platz.WerkstueckwechselS, platz.WerkstueckwechselS is null ? "fehlt" : platzName));
-        var protokoll = new Schnittwertprotokoll(auftrag.Schnittwertstand, aktuell);
+        var protokoll = new Wertprotokoll(auftrag.Schnittwertstand, auftrag.Richtwertstand, werte);
         var elemente = new List<Elementergebnis>();
         var aufspannungen = auftrag.Aufspannungen ?? [];
         var rechenweg = new List<string>();
@@ -141,8 +143,8 @@ public static class Detailrechner
 
         foreach (var (a, nr) in aufspannungen.Select((a, i) => (a, i + 1)))
         {
-            var bezeichnung = string.IsNullOrWhiteSpace(a?.Bezeichnung) ? $"Aufspannung {nr}" : a.Bezeichnung.Trim();
-            var eigene = (a?.Elemente ?? []).Select(e => Element(++position, nr, e, kopf, jeSchnitt, maschine, protokoll, katalog)).ToList();
+            var bezeichnung = string.IsNullOrWhiteSpace(a?.Bezeichnung) ? $"{technologie.Gliederung.Bezeichnung} {nr}" : a.Bezeichnung.Trim();
+            var eigene = (a?.Elemente ?? []).Select(e => Element(++position, nr, e, kopf, jeSchnitt, maschine, protokoll, technologie)).ToList();
             elemente.AddRange(eigene);
             var wechselMin = 0m;
             var wechselVorgabe = a?.WerkstueckwechselS is null && platz.WerkstueckwechselS is not null;
@@ -201,13 +203,22 @@ public static class Detailrechner
             $"te = (th + tn) · (1 + zv) = ({Z(th, 3)} + {Z(tn, 3)}) · (1 + {Z(zvProzent, 1)} %{Quelle("verteilzeitProzent")}) = {Z(te, 2)} min",
             $"tr = Grundrüsten + Werkzeuge · tr je Werkzeug + Rüstanteile (Bausteine, Aufspannungen) = {Z(grundruesten)}{Quelle("grundruestzeitMin")} + {verschiedene} · {Z(jeWerkzeug)}{Quelle("ruestzeitJeWerkzeugMin")} + {Z(trAnteile)} = {Z(tr, 2)} min",
         ]);
+
+        // Personenzeit: Hauptzeit mal Personen am Element, Nebenzeiten immer mit Person. Trennt die Technologie nicht, gilt eine Person.
+        var thPerson = technologie.TrenntPersonenzeit ? Math.Round(rechenbare.Sum(e => e.ThMin * e.PersonenanteilTh) * kalibrier, 4, MidpointRounding.AwayFromZero) : th;
+        var personenzeit = Math.Round((thPerson + tn) * (1m + zv), 2, MidpointRounding.AwayFromZero);
+        decimal? bedienanteil = !technologie.TrenntPersonenzeit ? null : th + tn == 0m ? 1m : Math.Round((thPerson + tn) / (th + tn), 4, MidpointRounding.AwayFromZero);
+        if (bedienanteil is { } anteil)
+        {
+            rechenweg.Add($"Personenzeit = (th mit Person + tn) · (1 + zv) = ({Z(thPerson, 3)} + {Z(tn, 3)}) · (1 + {Z(zvProzent, 1)} %) = {Z(personenzeit, 2)} min; Bedienanteil = Personenzeit / Maschinenzeit = {Z(anteil, 4)}");
+        }
         if (kalibrier is < MinKalibrierfaktor or > MaxKalibrierfaktor)
         {
             meldungen.Add(new Meldung(Schwere.Warnung, $"Kalibrierfaktor {Z(kalibrier, 2)} ({platzName}) liegt außerhalb {Z(MinKalibrierfaktor, 1)}–{Z(MaxKalibrierfaktor, 1)}: Arbeitsplatz prüfen.", null, "kalibrierfaktor"));
         }
 
         // Drehzahlgrenze: am Element einzeln (Rechenweg), in der Summe eine Meldung statt einer je Schnitt.
-        meldungen.AddRange(elemente.SelectMany(e => e.Meldungen).Where(m => m.Parameter != Elementrechnung.NMax));
+        meldungen.AddRange(elemente.SelectMany(e => e.Meldungen).Where(m => m.Parameter is not (Elementrechnung.NMax or Elementrechnung.KopfFehlt)));
         var begrenzt = elemente.Where(e => e.Meldungen.Any(m => m.Parameter == Elementrechnung.NMax)).Select(e => e.Position).ToList();
         if (begrenzt.Count > 0 && maschine.DrehzahlMax is { } nMax)
         {
@@ -222,21 +233,34 @@ public static class Detailrechner
             meldungen.Add(new Meldung(Schwere.Warnung, "Noch kein Element: Bearbeitung als Elemente eintragen (Einfg)."));
         }
         var rechenbar = !meldungen.Any(m => m.Schwere == Schwere.Fehler);
-        return new Detailergebnis(spannErgebnisse, elemente, th, tn, wechsel, wzwMin, wechselStueck, verschiedene, te, tr, rechenbar, rechenweg, meldungen, maschine, Regelwerk,
-            vorgaben, protokoll.Verwendet, protokoll.Aenderungen());
+        return new Detailergebnis(spannErgebnisse, elemente, th, tn, wechsel, wzwMin, wechselStueck, verschiedene, te, tr, rechenbar, rechenweg, meldungen, maschine, technologie.Regelwerk,
+            vorgaben, protokoll.VerwendeteSchnittwerte, protokoll.Schnittwertaenderungen(), technologie.Kennung, te, personenzeit, bedienanteil,
+            protokoll.VerwendeteRichtwerte, protokoll.Richtwertaenderungen(technologie.Tabellen));
     }
 
     /// <summary>Formale Prüfung vor dem Speichern (Rechenfehler sind erlaubt, die Arbeit darf unfertig sein).</summary>
-    public static string? PruefeFormal(Detailauftrag? detail, Elementkatalog? katalog = null)
+    public static string? PruefeFormal(Detailauftrag? detail, Detailtechnologien? technologien = null)
     {
-        katalog ??= Elementkatalog.Standard;
         if (detail is null)
         {
             return null;
         }
+        technologien ??= Detailtechnologien.Standard;
+        if (technologien.Finde(detail.Technologie) is not { } technologie)
+        {
+            return Detailtechnologien.OhneBaustein(detail.Technologie);
+        }
+        if (detail.Regelwerk < 1 || detail.Regelwerk > technologie.Regelwerk)
+        {
+            return $"Regelwerk {detail.Regelwerk} gibt es für {technologie.Bezeichnung} nicht (aktuell {technologie.Regelwerk}).";
+        }
         if (detail.Kopf is null || detail.Aufspannungen is null || detail.Aufspannungen.Any(a => a?.Elemente is null))
         {
             return "Die Detailkalkulation braucht Kopf und Aufspannungen mit Elementliste (sie darf leer sein).";
+        }
+        if (detail.Kopf.Werte.Count > MaxKopfwerte || detail.Kopf.Auswahl.Count > MaxKopfwerte || detail.Kopf.Auswahl.Values.Any(w => w?.Length > 100))
+        {
+            return $"Der Kopf hat höchstens {MaxKopfwerte} Werte und Auswahlen mit höchstens 100 Zeichen.";
         }
         if (detail.Aufspannungen.Count > MaxAufspannungen)
         {
@@ -250,7 +274,11 @@ public static class Detailrechner
         {
             return stand;
         }
-        return PruefeElemente(detail.Aufspannungen.SelectMany(a => a.Elemente).ToList(), katalog);
+        if (detail.Richtwertstand is { } richtwerte && (richtwerte.Count > MaxSchnittwertstand || richtwerte.Any(z => z?.Schluessel is null || z.Werte is null || z.Technologie != detail.Technologie || technologie.Tabellen.All(t => t.Kennung != z.Tabelle))))
+        {
+            return "Der Richtwertstand enthält eine ungültige Zeile (Technologie, Tabelle oder Schlüssel).";
+        }
+        return PruefeElemente(detail.Aufspannungen.SelectMany(a => a.Elemente).ToList(), technologie.Elemente.Finde);
     }
 
     /// <summary>Stand der Schnittwerte: bekannte Schlüssel, je Schlüssel eine Zeile, Werte im Pflegebereich.</summary>
@@ -274,21 +302,22 @@ public static class Detailrechner
             : null;
     }
 
-    /// <summary>Formale Prüfung einer Elementliste (Detail oder Baustein).</summary>
-    public static string? PruefeElemente(IReadOnlyList<Elementeingabe> elemente, Elementkatalog? katalog = null)
+    /// <summary>Formale Prüfung einer Elementliste: im Detail nur Elemente der Technologie, im Baustein die aller Technologien.</summary>
+    public static string? PruefeElemente(IReadOnlyList<Elementeingabe> elemente, Func<string?, IBearbeitungselement?> finde)
     {
-        katalog ??= Elementkatalog.Standard;
+        ArgumentNullException.ThrowIfNull(finde);
         return elemente switch
         {
             { Count: > MaxElemente } => $"Eine Detailkalkulation hat höchstens {MaxElemente} Elemente.",
-            _ when elemente.FirstOrDefault(e => e is null || katalog.Finde(e.Typ) is null) is { } e => $"Elementtyp „{e?.Typ}“ ist unbekannt.",
+            _ when elemente.FirstOrDefault(e => e is null || finde(e.Typ) is null) is { } e => $"Elementtyp „{e?.Typ}“ ist unbekannt.",
             _ when elemente.Any(e => e.Bezeichnung?.Length > 100 || e.Werkzeug?.Length > 100) => "Bezeichnung und Werkzeug eines Elements haben höchstens 100 Zeichen.",
             _ => null,
         };
     }
 
-    private static Elementergebnis Element(int position, int aufspannung, Elementeingabe eingabe, Detailkopf kopf, decimal jeSchnittS, Maschinendaten maschine, ISchnittwertquelle quelle, Elementkatalog katalog)
+    private static Elementergebnis Element(int position, int aufspannung, Elementeingabe eingabe, Detailkopf kopf, decimal jeSchnittS, Maschinendaten maschine, IRichtwertquelle quelle, IDetailtechnologie technologie)
     {
+        var katalog = technologie.Elemente;
         var typ = katalog.Finde(eingabe?.Typ);
         if (eingabe is null || typ is null)
         {
@@ -296,7 +325,7 @@ public static class Detailrechner
             return new Elementergebnis(position, aufspannung, eingabe?.Typ ?? "", "?", eingabe?.Bezeichnung ?? "", null, 0m, 0m, 0m, 0, false, [], [new Meldung(Schwere.Fehler, text, position)]);
         }
 
-        var r = new Elementrechnung(position, typ, katalog.ParameterVon(typ), eingabe, kopf, maschine, quelle);
+        var r = new Elementrechnung(position, typ, katalog.ParameterVon(typ), eingabe, kopf, maschine, quelle, technologie.Kennung);
         PruefeWerte(r);
         Elementzeiten zeiten = new(0m, 0);
         string? werkzeug = null;
@@ -322,7 +351,7 @@ public static class Detailrechner
             r.Schritt($"tn = Schnitte · Nebenzeit je Schnitt = {zeiten.Schnitte} · {Z(jeSchnittS, 1)} s = {Z(tnSchnitte, 3)} min");
         }
         var bezeichnung = string.IsNullOrWhiteSpace(eingabe.Bezeichnung) ? typ.Bezeichnung : eingabe.Bezeichnung.Trim();
-        return new Elementergebnis(position, aufspannung, typ.Typ, typ.Kuerzel, bezeichnung, werkzeug, th, tn, ok ? zeiten.TrAnteilMin : 0m, ok ? zeiten.Schnitte : 0, ok, [.. r.Rechenweg], [.. r.Meldungen]);
+        return new Elementergebnis(position, aufspannung, typ.Typ, typ.Kuerzel, bezeichnung, werkzeug, th, tn, ok ? zeiten.TrAnteilMin : 0m, ok ? zeiten.Schnitte : 0, ok, [.. r.Rechenweg], [.. r.Meldungen], ok ? zeiten.PersonenanteilTh : 1m);
     }
 
     /// <summary>Grenzen und Ganzzahligkeit der eingegebenen Werte laut Schema.</summary>
@@ -345,21 +374,11 @@ public static class Detailrechner
         }
     }
 
-    private static List<Meldung> PruefeKopf(Detailkopf kopf)
+    /// <summary>Zeitvorgaben im Kopf: Verteilzeit 0–100 %, Rüst- und Nebenzeiten nicht negativ.</summary>
+    public static IReadOnlyList<Meldung> PruefeZeiten(Detailkopf kopf)
     {
+        ArgumentNullException.ThrowIfNull(kopf);
         var m = new List<Meldung>();
-        var gruppe = kopf.Werkstoffgruppe ?? "";
-        if (Schnittwerte.Gruppe(gruppe) is null)
-        {
-            var text = Schnittwerte.Abgeloest.TryGetValue(gruppe, out var nachfolger)
-                ? $"Werkstoffgruppe {gruppe.ToUpperInvariant()} ist aufgeteilt: {string.Join(", ", Schnittwerte.Werkstoffgruppen.Where(g => g.Kennung.StartsWith(gruppe.ToUpperInvariant(), StringComparison.Ordinal)).Select(g => $"{g.Kennung} {g.Bezeichnung}"))} wählen (bisher entsprach {gruppe.ToUpperInvariant()} der Gruppe {nachfolger})."
-                : $"Werkstoffgruppe unbekannt: {string.Join(", ", Schnittwerte.Werkstoffgruppen.Select(g => g.Kennung))} wählen.";
-            m.Add(new Meldung(Schwere.Fehler, text, null, "werkstoffgruppe"));
-        }
-        if (!Schnittwerte.Schneidstoffe.Contains(kopf.Schneidstoff ?? ""))
-        {
-            m.Add(new Meldung(Schwere.Fehler, "Schneidstoff unbekannt: HM oder HSS wählen.", null, "schneidstoff"));
-        }
         if (kopf.VerteilzeitProzent is < 0m or > 100m)
         {
             m.Add(new Meldung(Schwere.Fehler, "Verteilzeitzuschlag muss zwischen 0 und 100 % liegen.", null, "verteilzeitProzent"));
@@ -368,75 +387,6 @@ public static class Detailrechner
         {
             m.Add(new Meldung(Schwere.Fehler, "Rüst- und Nebenzeiten dürfen nicht negativ sein.", null, "grundruestzeitMin"));
         }
-        if (kopf.AusgangsdurchmesserMm is <= 0m)
-        {
-            m.Add(new Meldung(Schwere.Fehler, "Ausgangs-Ø muss größer 0 sein.", null, "ausgangsdurchmesserMm"));
-        }
         return m;
     }
-}
-
-/// <summary>
-/// Schnittwertquelle der Rechnung: zuerst der Stand vom Übernehmen, dann die aktuelle Tabelle. Merkt sich die verwendeten
-/// Zeilen (neuer Stand beim Übernehmen) und vergleicht den Stand mit der aktuellen Tabelle.
-/// </summary>
-internal sealed class Schnittwertprotokoll(IReadOnlyList<Schnittwert>? stand, ISchnittwertquelle aktuell) : ISchnittwertquelle
-{
-    private readonly Dictionary<(string, string, string), Schnittwert> _stand = (stand ?? [])
-        .Where(z => z is not null)
-        .GroupBy(z => Schluessel(z.Werkstoffgruppe, z.Bearbeitung, z.Schneidstoff))
-        .ToDictionary(g => g.Key, g => g.First());
-
-    private readonly Dictionary<(string, string, string), Schnittwert> _verwendet = [];
-    private readonly List<Schnittwert> _reihenfolge = [];
-
-    public IReadOnlyList<Schnittwert> Verwendet => _reihenfolge;
-
-    public Schnittwert? Finde(string werkstoffgruppe, string bearbeitung, string schneidstoff)
-    {
-        var schluessel = Schluessel(werkstoffgruppe, bearbeitung, schneidstoff);
-        var ausStand = _stand.TryGetValue(schluessel, out var z);
-        var zeile = ausStand ? z : aktuell.Finde(werkstoffgruppe, bearbeitung, schneidstoff);
-        if (zeile is not null && _verwendet.TryAdd(schluessel, zeile))
-        {
-            _reihenfolge.Add(zeile);
-        }
-        return ausStand ? zeile! with { Herkunft = $"{zeile!.Herkunft}, Stand vom Übernehmen" } : zeile;
-    }
-
-    /// <summary>Verwendete Zeilen aus dem Stand, deren Werte in der aktuellen Tabelle anders sind.</summary>
-    public IReadOnlyList<Schnittwertaenderung> Aenderungen()
-    {
-        var liste = new List<Schnittwertaenderung>();
-        foreach (var alt in _reihenfolge.Where(v => _stand.ContainsKey(Schluessel(v.Werkstoffgruppe, v.Bearbeitung, v.Schneidstoff))))
-        {
-            if (aktuell.Finde(alt.Werkstoffgruppe, alt.Bearbeitung, alt.Schneidstoff) is not { } neu)
-            {
-                continue;
-            }
-            var teile = new List<string>();
-            void Vergleiche(string name, decimal? a, decimal? n, string einheit)
-            {
-                if (a != n)
-                {
-                    teile.Add($"{name} {(a is { } x ? Z(x, 4) : "leer")} → {(n is { } y ? Z(y, 4) : "leer")}{einheit}");
-                }
-            }
-            Vergleiche("vc", alt.VcMMin, neu.VcMMin, " m/min");
-            Vergleiche("f", alt.FMmU, neu.FMmU, " mm");
-            Vergleiche("ap", alt.ApMm, neu.ApMm, " mm");
-            Vergleiche("fz", alt.FzMm, neu.FzMm, " mm");
-            Vergleiche("z", alt.Zaehne, neu.Zaehne, "");
-            Vergleiche("ae", alt.AeProzent, neu.AeProzent, " %");
-            if (teile.Count > 0)
-            {
-                var name = Schnittwerte.FindeBearbeitung(alt.Bearbeitung)?.Bezeichnung ?? alt.Bearbeitung;
-                liste.Add(new Schnittwertaenderung(alt.Werkstoffgruppe, alt.Bearbeitung, alt.Schneidstoff, $"{alt.Werkstoffgruppe}/{alt.Schneidstoff} {name}: {string.Join(", ", teile)}"));
-            }
-        }
-        return liste;
-    }
-
-    private static (string, string, string) Schluessel(string wg, string b, string s) =>
-        (wg.ToUpperInvariant(), b.ToLowerInvariant(), s.ToUpperInvariant());
 }

@@ -16,6 +16,8 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
 
     public DbSet<SchnittwertEintrag> Schnittwerte => Set<SchnittwertEintrag>();
 
+    public DbSet<RichtwertEintrag> Richtwerte => Set<RichtwertEintrag>();
+
     public DbSet<BausteinvorlageEintrag> Bausteinvorlagen => Set<BausteinvorlageEintrag>();
 
     public DbSet<SchemaEintrag> Schemata => Set<SchemaEintrag>();
@@ -83,6 +85,23 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
             s.Property(x => x.Herkunft).HasMaxLength(20).IsRequired();
             s.Property(x => x.Hinweis).HasMaxLength(200);
             s.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<RichtwertEintrag>(r =>
+        {
+            r.ToTable("richtwert");
+            r.HasKey(x => x.Id);
+            r.HasIndex(x => new { x.MandantNummer, x.Technologie, x.Tabelle, x.Schluessel1, x.Schluessel2, x.Schluessel3, x.Schluessel4 }).IsUnique();
+            r.Property(x => x.Technologie).HasMaxLength(30).IsRequired();
+            r.Property(x => x.Tabelle).HasMaxLength(30).IsRequired();
+            r.Property(x => x.Schluessel1).HasMaxLength(RichtwertEintrag.SchluesselMaxLaenge).IsRequired();
+            r.Property(x => x.Schluessel2).HasMaxLength(RichtwertEintrag.SchluesselMaxLaenge).IsRequired();
+            r.Property(x => x.Schluessel3).HasMaxLength(RichtwertEintrag.SchluesselMaxLaenge).IsRequired();
+            r.Property(x => x.Schluessel4).HasMaxLength(RichtwertEintrag.SchluesselMaxLaenge).IsRequired();
+            r.Property(x => x.Werte).HasColumnType("jsonb").IsRequired();
+            r.Property(x => x.Herkunft).HasMaxLength(20).IsRequired();
+            r.Property(x => x.Hinweis).HasMaxLength(200);
+            r.Property(x => x.Version).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<BausteinvorlageEintrag>(b =>

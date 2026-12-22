@@ -29,7 +29,7 @@ public sealed class DetailNacharbeitDatenbankTests(DatenbankFixture db) : IClass
         new(typ, null, null, werte.ToDictionary(w => w.Name, w => (decimal?)w.Wert));
 
     private static Detailauftrag Absatz(IReadOnlyList<Schnittwert>? stand = null, decimal? wechselS = 20m) =>
-        new(new Detailkopf("P2", "HM", 40m), [new Aufspannung("Futter", wechselS, 0m, [E("laengsdrehen", ("dBis", 30m), ("laenge", 50m))])], stand);
+        new(Zerspanungskopf.Neu("P2", "HM", 40m), [new Aufspannung("Futter", wechselS, 0m, [E("laengsdrehen", ("dBis", 30m), ("laenge", 50m))])], stand);
 
     private static async Task<(Guid Id, int Version)> AnlegenAsync(HttpClient client, string bezeichnung, Detailauftrag? detail = null, string? arbeitsplatz = "2101")
     {
@@ -55,9 +55,14 @@ public sealed class DetailNacharbeitDatenbankTests(DatenbankFixture db) : IClass
             insert into "{p}kalkulation".schnittwert (id, mandant_nummer, werkstoffgruppe, bearbeitung, schneidstoff, vc_m_min, f_mm_u, ap_mm, herkunft, hinweis, geaendert_am, version)
             values (gen_random_uuid(), '771', 'P', 'schruppen', 'HM', 180, 0.28, 2.0, 'Firma', 'Eigener Wert', now(), 3),
                    (gen_random_uuid(), '771', 'N', 'schruppen', 'HM', 500, 0.3, 3.0, 'Richtwert', null, now(), 1);
-            update "{p}kalkulation".arbeitsgang set detail = jsonb_set(detail, '{kopf,werkstoffgruppe}', '"P"') where kalkulation_id = '
+            update "{p}kalkulation".arbeitsgang set detail = '{"kopf": {"werkstoffgruppe": "P", "schneidstoff": "HM", "ausgangsdurchmesserMm": 40, "verteilzeitProzent": null, "grundruestzeitMin": 35.5, "ruestzeitJeWerkzeugMin": null, "nebenzeitJeSchnittS": null},
+                "aufspannungen": [{"bezeichnung": "Futter", "werkstueckwechselS": 20, "ruestzeitMin": 0, "elemente": [{"typ": "laengsdrehen", "bezeichnung": null, "werkzeug": null, "werte": {"dBis": 30, "laenge": 50}}]}], "schnittwertstand": null}' where kalkulation_id = '
             """ + id + "';");
-        await db.AusfuehrenAsync("""delete from "{p}kalkulation".__ef_migrations_history where "MigrationId" like '%_Werkstoffgruppen'""");
+        // Beide Umstellungen des Details laufen erneut: erst die Gruppen im Altformat, dann das Format mit Technologie.
+        await db.AusfuehrenAsync("""
+            drop table "{p}kalkulation".richtwert;
+            delete from "{p}kalkulation".__ef_migrations_history where "MigrationId" like '%_Werkstoffgruppen' or "MigrationId" like '%_Detailtechnologien';
+            """);
 
         await using (var scope = db.Factory.Services.CreateAsyncScope())
         {
@@ -69,13 +74,42 @@ public sealed class DetailNacharbeitDatenbankTests(DatenbankFixture db) : IClass
         var p2 = zeilen.Single(z => z.GetProperty("werkstoffgruppe").GetString() == "P2");
         Assert.Equal((180m, "Firma", "Eigener Wert"), (p2.GetProperty("vcMMin").GetDecimal(), p2.GetProperty("herkunft").GetString(), p2.GetProperty("hinweis").GetString()));
         var detail = await Json(await client.GetAsync(U($"/api/kalkulation/{id}/arbeitsgaenge/0010/detail")));
-        Assert.Equal("P2", detail.GetProperty("detail").GetProperty("kopf").GetProperty("werkstoffgruppe").GetString());
+        Assert.Equal(("drehen", 2), (detail.GetProperty("detail").GetProperty("technologie").GetString(), detail.GetProperty("detail").GetProperty("regelwerk").GetInt32()));
+        var kopf = detail.GetProperty("detail").GetProperty("kopf");
+        Assert.Equal(("P2", "HM", 40m, 35.5m), (kopf.GetProperty("auswahl").GetProperty("werkstoffgruppe").GetString(), kopf.GetProperty("auswahl").GetProperty("schneidstoff").GetString(),
+            kopf.GetProperty("werte").GetProperty("ausgangsdurchmesserMm").GetDecimal(), kopf.GetProperty("grundruestzeitMin").GetDecimal()));
         Assert.True(detail.GetProperty("ergebnis").GetProperty("rechenbar").GetBoolean());
+        // Eigener Wert vc 180, f 0,28, ap 2: Schruppen 3 · 52 / (1.628 · 0,28) = 0,3423, Schlichten 0,1571; tn 4 · 2 s + 20 s = 0,4667 → te 0,9661 · 1,1 = 1,06; tr = 35,5 + 5
+        Assert.Equal((1.06m, 40.5m), (detail.GetProperty("ergebnis").GetProperty("teMin").GetDecimal(), detail.GetProperty("ergebnis").GetProperty("trMin").GetDecimal()));
+        // In der Datenbank steht nur noch das neue Format.
+        Assert.Equal(0, await db.ZaehleAsync("""select count(*) from "{p}kalkulation".arbeitsgang where detail is not null and (detail->'technologie' is null or detail->'kopf'->'werkstoffgruppe' is not null)"""));
 
         // „Fehlende Richtwerte ergänzen“ legt die übrigen Gruppen an, der eigene P2-Wert bleibt
         using var ergaenzt = await client.PostAsync(U("/api/kalkulation/schnittwerte/richtwerte"), null);
         var r = await Json(ergaenzt);
         Assert.Equal((Schnittwerte.Richtwerte.Count - 2, 2), (r.GetProperty("angelegt").GetInt32(), r.GetProperty("vorhanden").GetInt32()));
+    }
+
+    /// <summary>Technologie im Bestand nur, wo die Gruppe genau so heißt; alles andere bleibt leer und fällt in CR01 auf.</summary>
+    [DatenbankFact]
+    public async Task Migration_setzt_die_Technologie_nur_an_eindeutig_benannten_Gruppen()
+    {
+        await db.MandantAnlegenAsync("772");
+        await db.AusfuehrenAsync("""
+            alter table "{p}ressourcen".arbeitsplatzgruppe drop column technologie;
+            alter table "{p}ressourcen".arbeitsplatz drop column technologien;
+            insert into "{p}ressourcen".arbeitsplatzgruppe (id, mandant_nummer, nummer, bezeichnung, version)
+            values (gen_random_uuid(), '772', 'A', ' FRÄSEN ', 1), (gen_random_uuid(), '772', 'B', 'Drehen CNC', 1), (gen_random_uuid(), '772', 'C', 'Schweißen', 1), (gen_random_uuid(), '772', 'D', 'Sonstige', 1);
+            delete from "{p}ressourcen".__ef_migrations_history where "MigrationId" like '%_Technologien';
+            """);
+        await using (var scope = db.Factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetServices<IModulDatenbank>().Single(d => d.Schema.EndsWith("_ressourcen", StringComparison.Ordinal)).MigrierenAsync();
+        }
+
+        using var client = db.Client("772");
+        var gruppen = (await Json(await client.GetAsync(U("/api/ressourcen/gruppen")))).EnumerateArray().Select(g => $"{g.GetProperty("nummer").GetString()}={g.GetProperty("technologie").GetString()}");
+        Assert.Equal(["A=fraesen", "B=", "C=schweissen", "D="], gruppen);
     }
 
     [DatenbankFact]
@@ -84,7 +118,7 @@ public sealed class DetailNacharbeitDatenbankTests(DatenbankFixture db) : IClass
         using var client = db.Client();
         // 2101: zv 12 %, Grundrüsten 40, 5 je Werkzeug, Werkstückwechsel 25 s, 2 s je Schnitt, Faktor 1,0
         // th 0,3488; tn 3 · 2 s + 25 s = 0,1 + 0,4167 = 0,5167; te = 0,8655 · 1,12 = 0,97; tr = 40 + 5 = 45
-        var leer = new Detailauftrag(new Detailkopf("P2", "HM", 40m), [new Aufspannung(null, null, 0m, [E("laengsdrehen", ("dBis", 30m), ("laenge", 50m))])]);
+        var leer = new Detailauftrag(Zerspanungskopf.Neu("P2", "HM", 40m), [new Aufspannung(null, null, 0m, [E("laengsdrehen", ("dBis", 30m), ("laenge", 50m))])]);
 
         using var antwort = await client.PostAsJsonAsync(U("/api/kalkulation/detail/berechnen"), new { arbeitsplatz = "2101", detail = leer });
         var e = await Json(antwort);

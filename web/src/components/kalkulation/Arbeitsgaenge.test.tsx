@@ -12,8 +12,8 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.
 afterEach(cleanup)
 
 const auswahl = [
-  { nummer: '3101', bezeichnung: 'Laser', gruppe: 'BLE', maschinenstundensatzEuro: 110, lohnstundensatzEuro: 35, energieGetrennt: false, gesperrt: false },
-  { nummer: '3201', bezeichnung: 'Kanten', gruppe: 'BLE', maschinenstundensatzEuro: 58, lohnstundensatzEuro: 37, energieGetrennt: false, gesperrt: false },
+  { nummer: '3101', bezeichnung: 'Laser', gruppe: 'BLE', technologien: [{ kennung: 'lasern', bezeichnung: 'Lasern' }], maschinenstundensatzEuro: 110, lohnstundensatzEuro: 35, energieGetrennt: false, gesperrt: false },
+  { nummer: '3201', bezeichnung: 'Kanten', gruppe: 'BLE', technologien: [{ kennung: 'kanten', bezeichnung: 'Kanten' }], maschinenstundensatzEuro: 58, lohnstundensatzEuro: 37, energieGetrennt: false, gesperrt: false },
 ]
 const stamm = stammAus(auswahl)
 const zeile = (nr: string, platz: string, mehr: Partial<AgZeile> = {}): AgZeile => ({ ...waehleArbeitsplatz(leereAgZeile(nr), platz, stamm), te: '1', ...mehr })

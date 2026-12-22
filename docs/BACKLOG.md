@@ -220,16 +220,30 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
       Hinweis auf mögliche Dubletten. Sortenstamm am Werkstoff (MW02), aus dem Bestand aller Mandanten übernommen; Dickentoleranz und Kanten am
       Zuschnitt, Hersteller-Teilenummer an Zugekauftem. MM05 öffnet Vorartikel in derselben Führung beim ersten fehlenden Schritt und gibt Artikel und
       Index zusammen frei. MM02 nutzt dieselben Feldbausteine und führt zu den Chargen des Artikels.
-   6. **Detailkalkulation je Technologie** ([Konzept](konzepte/detailkalkulation-technologien.md)): 5a Grundlage und
-      Drehen, 5b Fräsen; ohne Arbeitsplatz erst Technologie wählen. Danach Sägen mit Hobeln und Plattenpressen vor Blech
+   6. **Detailkalkulation je Technologie** ([Konzept](konzepte/detailkalkulation-technologien.md)): ~~5a Grundlage und
+      Drehen~~ (umgesetzt 22.12.), 5b Fräsen. Danach Sägen mit Hobeln und Plattenpressen vor Blech
       ([Plattenbearbeitung](konzepte/plattenbearbeitung.md): Übermaß, Zwischenstärken, Reihenfolge).
-   7. **Kalkulation Paket 3** (Kopf, Versionen, Staffeln, Freigabe; Materialposition mit Zuschnittmaß und Teilen je
-      Zuschnitt, Zeitbezug am Arbeitsgang) → **A2 Anfragemappe** → **A3 Schnellkalkulation**
-      → Kalkulation Paket 4 (Baugruppen, Bausteine).
-   8. `partner` (Kunden/Lieferanten mit Rollen, Rezyklat-Sperre anbinden, Kundeneigentum) → `preise`
-      (Standard-/Kundenmaterialpreise, Preisblätter, Mindermenge; mit 8) → `dms`-Minimum → `vorgang`-Kern → `angebot`
-      (Zuschnitte durch den Vertrieb) → `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` →
-      `plantafel` CNC → `versand` → `faktura`; **A4** Anbindungen der Anfrage jeweils mit dem Modul.
+      **Stand 5a:** Technologie-Katalog in `ressourcen`, Vorgabe an der Gruppe (OP4A), eigene Liste mit Haupttechnologie am Arbeitsplatz (CR02),
+      „Technologie fehlt“ in CR01. Baustein je Technologie (`IDetailtechnologie`), Drehen als erster; der Dialog zeichnet sich aus der Beschreibung.
+      Ohne Arbeitsplatz erst Technologie wählen, nichts vorbelegt; ohne Baustein Zeiten von Hand; unpassendes Detail bleibt mit Warnung stehen.
+      Gespeicherte Drehdetails im neuen Format, Ergebnisse zeichengleich (126 Referenzfälle). Maschinen- und Personenzeit getrennt, Tabelle
+      `richtwert` und Pflege in KA11 als Gerüst (noch ohne mitgelieferte Tabelle).
+      Offen aus 5a: Arbeitsraumdaten (Breite, Dickenbereich, Vakuumplatte, Pressform) kommen mit der Technologie, die sie prüft (5b–5d); Vorschlag der
+      Werkstoffgruppe aus dem Werkstoff braucht die strukturierte Materialposition (Kalkulation Paket 3).
+   **Neue Reihenfolge ab hier (Nutzer 22.12.2026, nach dem Praxisweg Anfrage bis Kalkulation):**
+   7. **R2 Fehler aus dem Praxisweg** („Aus der Nutzung“) – vor 5b Fräsen.
+   8. **Kalkulation Paket 3:** Kopf mit Artikel und Index, Versionen, gespeicherte Staffeln, Freigabe; Materialposition mit
+      Zuschnittmaß und Teilen je Zuschnitt, Zeitbezug am Arbeitsgang. Dazu: **Richtpreis je Werkstoff** (€/kg mit Stand und
+      Feldrecht, gilt bis `preise`), Werkstoff und Werkstoffgruppe aus dem Artikel statt doppelt, **Löschschutz** für Artikel mit
+      Kalkulation (`IArtikelverwendung`), Oberfläche in m² aus den Maßen.
+   9. **`dms`-Minimum:** Dateien am Artikelindex und an der Kalkulation ablegen, ansehen, versionieren.
+   10. **A2 Anfragemappe** ([Konzept](konzepte/anfragebearbeitung.md), Abschnitt 9): Anfrage mit Fristen, Wunschtermin, Staffeln,
+       Teileliste, Zuständigen, Rückfrage/nicht machbar, Dateien und Staffelübersicht mit Export → **A5** Zeichnungen auslesen.
+   11. **KA12 Preise für Fremdleistungen** (aus Kalkulation Paket 4 vorgezogen) → **A3 Schnellkalkulation**.
+   12. **Kalkulation Paket 4** (Baugruppen, Kostenbausteine) → `partner` (Kunden/Lieferanten mit Rollen, Rezyklat-Sperre anbinden,
+       Kundeneigentum) → `preise` (Standard-/Kundenmaterialpreise, Preisblätter, Mindermenge; mit 8) → `vorgang`-Kern →
+       `angebot` (Zuschnitte durch den Vertrieb) → `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` →
+       `plantafel` CNC → `versand` → `faktura`; **A4** Anbindungen der Anfrage jeweils mit dem Modul.
    Nach jedem Paket eine Testrunde in wechselnder Rolle (Kalkulator, AV, Vertrieb, Meister, Lager/Einkauf,
    Administrator). Ausbau/Komfort laut docs/ARCHITEKTUR.md.
 
@@ -270,8 +284,8 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    erledigt). Konzept Pakete 3–4; entschieden: ein Baum je Kalkulation, Freigabe mit eigenem Recht ohne zweite
    Person, Zeichnungsnummer/Index ab der ersten Sicherung, Artikel ab der Anfrage als Vorartikel, Vertrieb mit Feldrecht
    `kalkulation.preisgrenze.sehen`.
-6. **Detailkalkulation Fräsen** (Nutzerwunsch: noch Phase 1). Jetzt 5a/5b nach
-   [Konzept](konzepte/detailkalkulation-technologien.md).
+6. **Detailkalkulation Fräsen** (Nutzerwunsch: noch Phase 1). Jetzt 5b nach
+   [Konzept](konzepte/detailkalkulation-technologien.md); die Grundlage 5a steht.
 7. **Bedienung wie ein Werkzeug:** Raster mit Tastatur (Pfeile, Enter, Einfg/Entf), Undo,
    Rückfrage bei ungesicherten Änderungen, fixierter Kopf mit Ergebnis, Druckansicht/PDF.
 8. **Material strukturiert:** Werkstoffstamm (Dichte, Preis/kg, Werkstoffgruppe), Halbzeuge
@@ -310,6 +324,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- **Praxisweg Anfrage bis Kalkulation (v2026.12.12, 22.12.), Fehler:** MM05 verwirft bei bekannter Zeichnung abweichendes Verfahren und abweichenden Werkstoff ohne Meldung; bei gesperrtem Vorartikel nennt die Meldung die Sperre nicht und Sperren fragt keinen Grund ab; ein neuer Index am freigegebenen Artikel erscheint in keiner Arbeitsliste; Artikel mit Kalkulation lassen sich ohne Hinweis löschen (Löschschutz über `IArtikelverwendung`, Abnahme Kalkulation Paket 3).
 - E2E `ungesichert.spec` „Detaildialog, Zurück im Browser“: Rückfrage erschien einmal nicht (danach 12 von 12 grün). Ursache suchen – möglich, dass Eingaben beim Zurückgehen ohne Rückfrage verloren gehen.
 - Praxisrunde N3 (22.12.), neu im Lager/Einkauf, ohne Vorwissen: Granulat PP-H grau im 25-kg-Sack, Rundstahl Ø 50 C45 in 3-m-Stangen und einen Faltkarton angelegt; läuft durch,
   ein zweiter Versuch bei Stange und Karton meldete die Dublette. Angemeldet als Kalkulator, weil eine Rolle **Lager/Einkauf** fehlt (gebraucht: Artikel und Werkstoffe sehen, anlegen, ändern,
@@ -365,6 +380,14 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Annahmen
 
+- 5a Detailkalkulation je Technologie (22.12.), auch Abweichungen vom Entwurf:
+  - Bei genau einer Technologie am Arbeitsplatz steht sie nur im Titel; die Auswahlzeile erscheint erst bei mehreren, bei freier Wahl oder wenn das Detail nicht passt
+    (der Entwurf zeigte alle, die unpassenden ausgegraut).
+  - Drehen setzt den Bedienanteil des Arbeitsgangs nicht: 0,5 mit Stangenlader bliebe sonst nicht stehen und der Preis stiege beim Übernehmen.
+  - Bestand: eine Gruppe bekommt die Technologie nur, wenn sie genau so heißt (z. B. „Drehen“); „Blech“ oder „Drehen CNC“ bleiben leer und zeigen „Technologie fehlt“.
+  - „Sonstige“ (nur Zeitvorgabe) steht am Arbeitsplatz allein. Demo: Entgraten ist „Sonstige“, Fräsen 5-Achs kann auch Bohren.
+  - Werkstoffgruppe und Schneidstoff sind Pflicht und bleiben leer, bis der Kalkulator wählt; rot werden sie erst, wenn ein Element sie braucht.
+  - KA11 zeigt die Auswahl „Tabelle“ erst, wenn eine Technologie eigene Richtwerttabellen mitbringt (Drehen nutzt nur die Schnittwerte).
 - N3 geführte Artikelanlage (22.12.), auch Abweichungen von Entwurf und Konzept:
   - Nach der Wahl zeigt der Schritt Werkstoff nur noch die gewählte Zeile, damit Sorte und Farbe gleich darunter stehen. Das Nummernfeld bei den Angaben entfällt (steht in der
     Vorschau). Kacheln im Raster 3 × 3 in der Größe der Startseite.

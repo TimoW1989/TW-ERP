@@ -16,11 +16,19 @@ internal sealed class RessourcenDemodaten(RessourcenDbContext db, INummernkreise
     public async Task AnlegenAsync(string mandant, CancellationToken ct = default)
     {
         var gruppen = await db.Gruppen.IgnoreQueryFilters().Where(g => g.MandantNummer == mandant).ToDictionaryAsync(g => g.Nummer, ct);
-        foreach (var (nummer, bezeichnung) in Demostamm.Gruppen.Where(g => !gruppen.ContainsKey(g.Nummer)))
+        foreach (var (nummer, bezeichnung, technologie) in Demostamm.Gruppen.Where(g => !gruppen.ContainsKey(g.Nummer)))
         {
-            var g = new ArbeitsplatzgruppeEintrag { Id = Guid.CreateVersion7(), MandantNummer = mandant, Nummer = nummer, Bezeichnung = bezeichnung, Version = 1 };
+            var g = new ArbeitsplatzgruppeEintrag { Id = Guid.CreateVersion7(), MandantNummer = mandant, Nummer = nummer, Bezeichnung = bezeichnung, Technologie = technologie, Version = 1 };
             db.Gruppen.Add(g);
             gruppen[nummer] = g;
+        }
+        // Demo aus der Zeit vor den Technologien: Vorgabe der Demo-Gruppen nachtragen, wenn noch keine gepflegt ist.
+        foreach (var (nummer, bezeichnung, technologie) in Demostamm.Gruppen)
+        {
+            if (gruppen[nummer] is { Technologie: null } g && g.Bezeichnung == bezeichnung)
+            {
+                g.Technologie = technologie;
+            }
         }
 
         var modelle = await db.Schichtmodelle.IgnoreQueryFilters().Where(s => s.MandantNummer == mandant).ToDictionaryAsync(s => s.Name, ct);
@@ -42,6 +50,11 @@ internal sealed class RessourcenDemodaten(RessourcenDbContext db, INummernkreise
                 a.AntriebsleistungKw = demo.LeistungKw;
                 a.WerkzeugwechselS = demo.WerkzeugwechselS;
             }
+        }
+        // Demo aus der Zeit vor den Technologien: eigene Technologien der Demo-Maschinen nachtragen, wenn keine gepflegt sind.
+        foreach (var a in vorhanden.Where(a => a.Technologien is null))
+        {
+            a.Technologien = Demostamm.Arbeitsplaetze.FirstOrDefault(p => p.Nummer == a.Nummer && p.Bezeichnung == a.Bezeichnung)?.Technologien;
         }
         // Demo aus der Zeit vor den Vorgaben: Vorgaben der Demo-Maschinen nachtragen, wenn noch keine gepflegt sind.
         foreach (var a in vorhanden.Where(a => a.VerteilzeitProzent is null && a.GrundruestzeitMin is null && a.RuestzeitJeWerkzeugMin is null
@@ -85,6 +98,7 @@ internal sealed class RessourcenDemodaten(RessourcenDbContext db, INummernkreise
                 WerkstueckwechselS = p.Vorgaben?.WerkstueckwechselS,
                 NebenzeitJeSchnittS = p.Vorgaben?.NebenzeitJeSchnittS,
                 Kalibrierfaktor = p.Vorgaben?.Kalibrierfaktor,
+                Technologien = p.Technologien,
                 Energiebedarf = Energie(p.Nummer),
                 ErstelltAm = jetzt,
                 GeaendertAm = jetzt,

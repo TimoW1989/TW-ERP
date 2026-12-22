@@ -244,7 +244,7 @@ Der Rahmen bleibt (`Detailauftrag`, Aufspannungen, Elemente, Schnittwertstand, V
 Kalibrierfaktor). Erweiterungen:
 
 - **Kopf:** Technologie (Drehen / Fräsen) bestimmt die Rohteilangabe: Ausgangs-Ø bzw. Rohteil L × B × H. Bestehende
-  Details ohne Angabe gelten als Drehen.
+  Details ohne Angabe gelten als Drehen (Grundlage mit Paket 5a umgesetzt).
 - **Elementtypen** (Technologie „Fräsen“): Planfräsen, Konturfräsen (außen/innen), Rechtecktasche, Kreistasche, Nut,
   Fase/Kante brechen; Bohren, Senken, Reiben, Gewindebohren und -formen werden wiederverwendet (auf der Fräsmaschine
   ohne Bezug zum Werkstück-Ø, mit Positionierzeit je Bohrung). Angestellte Bearbeitung (4./5. Achse) zählt als
@@ -260,7 +260,7 @@ Kalibrierfaktor). Erweiterungen:
 - **Kunststoffe:** neue Zerspanungsgruppen für Thermoplaste (weich, technisch, verstärkt) in der Schnittwerttabelle
   und in `Zerspanungsgruppe.Alle` des Material-Vertrags (beide müssen übereinstimmen, bestehender Host-Test).
   Entgraten und Temperieren kommen als Planzeitbausteine in die Bibliothek.
-- **Ort im Code:** wie Drehen in `Domain/Detail` des Moduls `kalkulation`. Die Auslagerung in einen
+- **Ort im Code:** wie Drehen als Baustein in `Domain/Detail/<Technologie>` des Moduls `kalkulation`. Die Auslagerung in einen
   Technologie-Baustein `zerspanung` (Zielmodell 4T) folgt, sobald `IBearbeitungselement` im Vertrag der Kalkulation
   steht und ein zweiter Baustein (Blech) dazukommt (Annahme A4).
 
@@ -409,8 +409,7 @@ nach vergleichen.
 
 ## 8 Pakete
 
-Reihenfolge 1 → 2 → 3 → 4 → 5. Paket 5 hängt nur an Paket 1 und kann vorgezogen werden, wenn Fräszeiten früher
-gebraucht werden. Jedes Paket: alle Prüfstufen grün, Doku im selben Commit (ARCHITEKTUR, ENTWICKLUNG,
+Reihenfolge 1 → 2 → 3 → 4 → 5. Paket 5 (5a Grundlage, 5b Fräsen) hängt nur an Paket 1 und ist vorgezogen (22.12.2026). Jedes Paket: alle Prüfstufen grün, Doku im selben Commit (ARCHITEKTUR, ENTWICKLUNG,
 TESTSTRATEGIE, BACKLOG), danach Bedienung als `demo.kalkulator` mit einer realistischen Aufgabe (B3).
 
 ### Paket 1 – Rechenkern (Backlog 3)
@@ -529,9 +528,15 @@ Menge je Elternteil verdoppelt den variablen Anteil des Teilbaums; flacher Baum 
 gleichwertiger Knoten ändert die Summe nicht; Pulvermenge linear in Fläche und Schichtdicke, umgekehrt proportional
 zum Wirkungsgrad.
 
-### Paket 5 – Detailkalkulation Fräsen (Backlog 6)
+### Paket 5a – Grundlage je Technologie und Drehen (umgesetzt 22.12.2026)
 
-Inhalt: Technologie im Detailkopf, Rohteil L × B × H, Elementtypen und Formeln nach 3.9, Fräs-Richtwerte und
+Inhalt und Abnahme nach [Detailkalkulation je Technologie](detailkalkulation-technologien.md), Abschnitte 2, 4 und 5:
+Technologie an Gruppe und Arbeitsplatz, Baustein `IDetailtechnologie`, Kopf als benannte Werte, Technologiewahl ohne
+Arbeitsplatz, getrennte Maschinen- und Personenzeit, Tabelle `richtwert`. Drehen rechnet zeichengleich weiter.
+
+### Paket 5b – Detailkalkulation Fräsen (Backlog 6)
+
+Inhalt: Baustein `fraesen` mit Rohteil L × B × H, Elementtypen und Formeln nach 3.9, Fräs-Richtwerte und
 Kunststoffgruppen (KA11, Material-Vertrag), Leistungsprüfung, Skizzen je Element, Bausteinbibliothek (Bohrbild,
 Gewindebohrungen, Entgraten), Demoteile. Offene Punkte der Dreh-Nacharbeit (Kurzbausteine, Kalibrierfaktor je
 Werkstoffgruppe) werden mitgenommen, weil sie denselben Code berühren.

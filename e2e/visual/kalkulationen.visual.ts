@@ -1,4 +1,4 @@
-import { demoKalkulation, demoWelle, expect, KA, mitDatenbank, OHNE_DB, openKalkulationBearbeiten, openDetail, openKalkulationen, test } from '../fixtures'
+import { demoKalkulation, demoWelle, expect, KA, mitDatenbank, OHNE_DB, openKalkulation, openKalkulationBearbeiten, openDetail, openKalkulationen, test } from '../fixtures'
 
 // Visuelle Regression: Kalkulationsliste (KA03), Demo-Kalkulation bearbeiten (KA02) und Schema FGK-PROVISION (KS02) in Hell und Dunkel (1707×960).
 // Vorher Demomandant zurücksetzen: danach gibt es genau die Demo-Kalkulationen Konsole, Welle und Distanzbuchse (alle Regelwerk 2).
@@ -78,5 +78,14 @@ for (const theme of ['light', 'dark'] as const) {
     await page.waitForLoadState('networkidle')
     await page.evaluate(() => document.fonts.ready)
     await expect(page).toHaveScreenshot(`detailkalkulation-${theme}.png`)
+  })
+  test(`Detailkalkulation: Technologie wählen ${theme}`, async ({ page }) => {
+    await openKalkulation(page, theme)
+    await page.getByRole('combobox', { name: 'Arbeitsplatz 0010' }).fill('')
+    const dialog = await openDetail(page, '0010')
+    await expect(dialog.getByRole('heading', { name: 'Technologie wählen' })).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    await page.evaluate(() => document.fonts.ready)
+    await expect(dialog).toHaveScreenshot(`detail-technologiewahl-${theme}.png`)
   })
 }

@@ -32,7 +32,7 @@ public sealed class Bohren(bool zentrisch) : IBearbeitungselement
     public string Typ => zentrisch ? "bohren-zentrisch" : "bohren";
     public string Kuerzel => zentrisch ? "BZ" : "BO";
     public string Bezeichnung => zentrisch ? "Bohren zentrisch" : "Bohren";
-    public string Technologie => zentrisch ? P.Drehen : P.BohrenGewinde;
+    public string Gruppe => zentrisch ? P.Drehen : P.BohrenGewinde;
 
     public IReadOnlyList<Parameterdefinition> Parameter { get; } =
     [
@@ -76,7 +76,7 @@ public sealed class Senken : IBearbeitungselement
     public string Typ => "senken";
     public string Kuerzel => "SE";
     public string Bezeichnung => "Senken";
-    public string Technologie => P.BohrenGewinde;
+    public string Gruppe => P.BohrenGewinde;
 
     public IReadOnlyList<Parameterdefinition> Parameter { get; } =
     [
@@ -109,7 +109,7 @@ public sealed class Reiben : IBearbeitungselement
     public string Typ => "reiben";
     public string Kuerzel => "RE";
     public string Bezeichnung => "Reiben";
-    public string Technologie => P.BohrenGewinde;
+    public string Gruppe => P.BohrenGewinde;
 
     public IReadOnlyList<Parameterdefinition> Parameter { get; } =
     [
@@ -147,7 +147,7 @@ public sealed class Gewindebohren(bool formen) : IBearbeitungselement
     public string Typ => formen ? "gewindeformen" : "gewindebohren";
     public string Kuerzel => formen ? "GF" : "GB";
     public string Bezeichnung => formen ? "Gewindeformen" : "Gewindebohren";
-    public string Technologie => P.BohrenGewinde;
+    public string Gruppe => P.BohrenGewinde;
 
     public IReadOnlyList<Parameterdefinition> Parameter { get; } =
     [
@@ -187,7 +187,7 @@ public sealed class Planzeitbaustein : IBearbeitungselement
     public string Typ => "planzeit";
     public string Kuerzel => "PZ";
     public string Bezeichnung => "Planzeitbaustein";
-    public string Technologie => P.Planzeit;
+    public string Gruppe => P.Planzeit;
 
     public IReadOnlyList<Parameterdefinition> Parameter { get; } =
     [

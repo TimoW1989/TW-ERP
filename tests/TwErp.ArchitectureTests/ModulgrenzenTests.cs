@@ -165,7 +165,7 @@ public class ModulgrenzenTests
         var implementierungen = typeof(KalkulationModule).Assembly.GetTypes()
             .Where(t => typeof(IBearbeitungselement).IsAssignableFrom(t) && t is { IsAbstract: false, IsInterface: false })
             .ToList();
-        var imKatalog = Elementkatalog.Standardtypen().Select(t => t.GetType()).Distinct().ToList();
+        var imKatalog = Detailtechnologien.Standard.Alle.SelectMany(t => t.Elemente.Typen).Select(t => t.GetType()).Distinct().ToList();
 
         Assert.NotEmpty(implementierungen);
         Assert.Equal(implementierungen.OrderBy(t => t.Name), imKatalog.OrderBy(t => t.Name));

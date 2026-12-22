@@ -2,6 +2,7 @@
 
 > Stand 21.12.2026. Ergänzt `docs/konzepte/kalkulation-ausbau.md` (Abschnitt 3.9 und Paket 5) und setzt den
 > Erweiterungspunkt „Technologie-Bausteine“ des Zielmodells (`docs/ARCHITEKTUR.md`, Abschnitt 3) für die Kalkulation um.
+> **Paket 5a ist umgesetzt (22.12.2026);** Abweichungen vom Entwurf stehen in Abschnitt 8.
 
 ## 1 Befund
 
@@ -284,7 +285,7 @@ Paket 5 des Ausbau-Konzepts („Detailkalkulation Fräsen“) heißt damit neu *
 - **Oberfläche:** Vitest für die generische Formularbildung aus der Beschreibung; E2E je Technologie ein Durchlauf;
   a11y und Visual hell/dunkel für Technologiewahl und je gebauter Technologie.
 
-## 7 Fragen an den Nutzer
+## 7 Fragen an den Nutzer (beantwortet: 1 und 3 nach Empfehlung)
 
 1. **Mehrere Technologien je Arbeitsplatz?** *Empfehlung:* ja, als Liste mit Haupttechnologie (Dreh-Fräs-Zentrum,
    Stanz-Laser-Kombination, Handarbeitsplatz für Montieren und Schweißen). Ein Arbeitsgang rechnet trotzdem genau
@@ -296,3 +297,20 @@ Paket 5 des Ausbau-Konzepts („Detailkalkulation Fräsen“) heißt damit neu *
    werden mannlose Zeiten (Pressen, Spritzguss, Durchlaufanlage) mit vollem Lohnsatz gerechnet und alle späteren
    Technologien müssten das Ergebnisformat noch einmal ändern. Für Drehen und Fräsen bleibt der Bedienanteil 100 %,
    das Ergebnis ändert sich nicht.
+
+## 8 Stand der Umsetzung 5a
+
+| Punkt | Umsetzung |
+|---|---|
+| Katalog | `Technologie.Alle` im Vertrag von `ressourcen`, zusätzlich `hobeln`; `sonstige` steht am Arbeitsplatz immer allein |
+| Zuordnung | `arbeitsplatzgruppe.technologie` (Vorgabe, OP4A) und `arbeitsplatz.technologien` („drehen,fraesen“, erste = Haupttechnologie, CR02); leer = Vorgabe der Gruppe |
+| Bestand | Migration setzt nur Gruppen, die genau wie eine Technologie heißen; Demodaten fest, sonst „Technologie fehlt“ in CR01 |
+| Schnittstelle | wie 2.3, dazu `Zeitvorgaben` (welche der gemeinsamen Zeiten gelten), `PruefeKopf` und `TrenntPersonenzeit` |
+| Rahmen | `Detailrechner.Rahmen`: Vorgaben mit Herkunft, Gliederung, Werkzeugwechsel, Summen, Kalibrierfaktor, Meldungen, Personenzeit |
+| Personenzeit | `Elementzeiten.PersonenanteilTh` je Element; `Bedienanteil` im Ergebnis nur, wenn die Technologie trennt. Drehen trennt nicht: Übernehmen lässt den Bedienanteil des Arbeitsgangs stehen (z. B. 0,5 mit Stangenlader), Preise bleiben gleich |
+| Speicherformat | `technologie`, `regelwerk`, `kopf.werte`, `kopf.auswahl`, `richtwertstand`; Altformat wird überall gelesen, Migration `Detailtechnologien` schreibt um (und zurück) |
+| Richtwerte | `kalkulation.richtwert`, `GET/PUT /api/kalkulation/richtwerte`, KA11 zeigt die Auswahl „Tabelle“, sobald eine Technologie eigene Tabellen mitbringt |
+| Unpassendes Detail | Warnung in KA02 und im Dialog; das Detail bleibt, bis neu gerechnet oder ausdrücklich entfernt wird |
+
+Verschoben: Mengenergebnisse und Zeitbezug je Zyklus (mit der ersten Technologie, die sie braucht: 5c/5d), Arbeitsraumdaten (5b–5d), Technologie ohne
+Gliederung (5c Sägen), Vorschlag der Werkstoffgruppe aus dem Werkstoff (Kalkulation Paket 3).

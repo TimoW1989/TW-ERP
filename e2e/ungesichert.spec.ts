@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { demoKalkulation, expect, KA, kalkulationLoeschen, mitDatenbank, OHNE_DB, tcodeFeld, test, bestaetige, bisAngaben } from './fixtures'
+import { demoWelle, expect, KA, kalkulationLoeschen, mitDatenbank, OHNE_DB, tcodeFeld, test, bestaetige, bisAngaben } from './fixtures'
 
 // Rückfrage bei ungesicherten Änderungen (lib/ungesichert, lib/useRoute) auf den Pflegeseiten: Transaktionscode, F3,
 // „Zur Liste“, Zurück im Browser, Schließen des Tabs, Abmelden. Ohne Änderung keine Rückfrage. Nichts wird gesichert.
@@ -154,15 +154,35 @@ test('Kalkulation: Sichern, Anlegen und Löschen fragen nicht; Abmelden mit Änd
   }
 })
 
-test('Detaildialog: Zurück im Browser fragt, wenn das Detail geändert ist', async ({ page, request }) => {
+test('Adresswechsel, während die Anwendung noch lädt: Zurück im Browser fragt trotzdem und bleibt in der Anwendung', async ({ page }) => {
+  // Texte und Themen laden vor dem ersten Rendern nach; sie kommen hier spät, der Wechsel davor traf den Verlauf ohne Nummer.
+  await page.route(/\/assets\/.*\.js$/, async (route) => {
+    if (!/index-/.test(route.request().url())) await new Promise((r) => setTimeout(r, 1500))
+    await route.continue()
+  })
   await page.goto('/#/')
-  await page.goto(`/#/kalkulationen/${await demoKalkulation(request)}`)
-  await page.getByRole('button', { name: /^Detail\s*Arbeitsgang 0010$/ }).click()
-  const detail = page.getByRole('dialog', { name: /^Detailkalkulation Arbeitsgang 0010/ })
-  await detail.getByRole('textbox', { name: 'Ausgangs-Ø' }).fill('40')
+  await expect(page.locator('#root')).toBeEmpty()
+  await page.goto('/#/kalkulation')
+  const bezeichnung = page.locator('#ka-bezeichnung')
+  await bezeichnung.fill('noch nicht gesichert')
   await page.evaluate(() => window.history.back())
   await bleiben(page).click()
+  await expect(bezeichnung).toHaveValue('noch nicht gesichert')
+  await page.evaluate(() => window.history.back())
+  await verlassen(page).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Startseite' })).toBeVisible()
+})
+
+test('Detaildialog: Zurück im Browser fragt, wenn das Detail geändert ist', async ({ page, request }) => {
+  await page.goto('/#/')
+  await page.goto(`/#/kalkulationen/${await demoWelle(request)}`)
+  await page.getByRole('button', { name: /^Detail\s*Arbeitsgang 0010$/ }).click()
+  const detail = page.getByRole('dialog', { name: /^Detailkalkulation Arbeitsgang 0010/ })
   await expect(detail.getByRole('textbox', { name: 'Ausgangs-Ø' })).toHaveValue('40')
+  await detail.getByRole('textbox', { name: 'Ausgangs-Ø' }).fill('42')
+  await page.evaluate(() => window.history.back())
+  await bleiben(page).click()
+  await expect(detail.getByRole('textbox', { name: 'Ausgangs-Ø' })).toHaveValue('42')
   await page.evaluate(() => window.history.back())
   await verlassen(page).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Startseite' })).toBeVisible()

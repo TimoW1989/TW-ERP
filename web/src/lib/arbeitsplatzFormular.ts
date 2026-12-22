@@ -26,6 +26,8 @@ export interface ArbeitsplatzFormular {
   kalibrierfaktor: string
   /** Kalkulation rechnet die Energie getrennt vom Maschinenstundensatz. */
   energieGetrennt: boolean
+  /** Eigene Technologien, erste = Haupttechnologie; leer = Vorgabe der Gruppe. */
+  technologien: string[]
 }
 
 /** Vorgabefelder (gleiche Namen in Formular und API). */
@@ -59,6 +61,7 @@ export function leeresFormular(schichtmodellId = ''): ArbeitsplatzFormular {
     nebenzeitJeSchnittS: '',
     kalibrierfaktor: '',
     energieGetrennt: false,
+    technologien: [],
   }
 }
 
@@ -79,6 +82,7 @@ export function formularAus(a: Arbeitsplatz): ArbeitsplatzFormular {
     werkzeugwechselS: a.werkzeugwechselS === null || a.werkzeugwechselS === undefined ? '' : formatNumber(a.werkzeugwechselS, a.werkzeugwechselS % 1 === 0 ? 0 : 1),
     ...(Object.fromEntries(vorgabefelder.map((k) => [k, optional(a[k])])) as Record<Vorgabefeld, string>),
     energieGetrennt: a.energieGetrennt ?? false,
+    technologien: a.technologienAusGruppe ? [] : a.technologien,
   }
 }
 
@@ -127,6 +131,7 @@ export function formularZuEingabe(f: ArbeitsplatzFormular, gesperrt: boolean, ve
     nebenzeitJeSchnittS: zahl(f.nebenzeitJeSchnittS, 'Die Zeit je Schnitt', fehler, 'nebenzeitJeSchnittS'),
     kalibrierfaktor: zahl(f.kalibrierfaktor, 'Der Kalibrierfaktor', fehler, 'kalibrierfaktor'),
     energieGetrennt: f.energieGetrennt,
+    technologien: f.technologien,
     gesperrt,
     version,
   }

@@ -25,6 +25,7 @@ Modulkarte: [ARCHITEKTUR.md](ARCHITEKTUR.md), Prüfstufen: [TESTSTRATEGIE.md](TE
 | B11 | Eigenes CSS nur über Design-Tokens, keine festen Farben, Abstände oder Schriftgrößen. | Muss | Ein Designsystem, Hell/Dunkel ohne Sonderfälle. | Test: `npm run lint` (`lint-design`) |
 | B12 | Ohne Änderungsrecht ist ein Formular schreibgeschützt; Felder ohne Feldrecht fehlen in Anzeige und Antwort. | Muss | Oberfläche zeigt, was die Rolle darf. | Test: `PaketBDatenbankTests`, `e2e/berechtigungen.spec.ts` |
 | B13 | Büroseiten passen auf 1707×960 ohne Seitenscrollen des Launchpads; Werker-Seiten werden touchtauglich mit großen Zielen (Handschuhe). | Soll | Typische Bildschirme; Hallenbedienung. | Test: E2E „kein Seitenscrollen“; Werker: – (Werker-Terminal) |
+| B14 | Das System nimmt Routine ab: Was es weiß oder ableiten kann, fragt es nicht, und nichts wird zweimal eingegeben. Jedes Konzept nennt die wiederkehrenden Handgriffe der Rolle und was davon entfällt; die Testrunde misst den Eingabeaufwand je Aufgabe. | Muss | Mitarbeiter sollen sich um Kunden und Fertigung kümmern, nicht um Dateneingabe. | Review; Testrunden je Rolle |
 
 ## Fachlich allgemein
 
@@ -44,6 +45,8 @@ Modulkarte: [ARCHITEKTUR.md](ARCHITEKTUR.md), Prüfstufen: [TESTSTRATEGIE.md](TE
 | F12 | Chargenpflicht nur, wenn gefordert (Schalter je Artikel, z. B. Zeugnis 3.1); sonst keine Chargenerfassung erzwingen. | Muss | Aufwand nur, wo Kunde oder Norm es verlangen. | Review; Test mit Chargen (Material Paket B) |
 | F13 | Nummern fachlicher Objekte sind je Mandant eindeutig und nach dem Anlegen unveränderlich; verwendete Stammsätze werden gesperrt statt gelöscht (Löschen in Verwendung → 409). | Muss | Nummern sind Schlüssel zwischen Modulen; Belege behalten ihren Bezug. | Test: `RessourcenDatenbankTests`, `MaterialDatenbankTests` |
 | F14 | Abstimmung zwischen Abteilungen (Rückfrage, Terminwunsch, Verzögerung) läuft als Vorgang am Objekt mit Status und Verlauf, nicht per Mail oder Zuruf. | Soll | Entscheidungen bleiben am Auftrag nachvollziehbar. | – (Modul `vorgang`) |
+| F15 | Das ERP ist die eine verbindliche Quelle (Single Source of Truth). Jede Angabe hat genau ein führendes Modul; andere Systeme erhalten oder liefern Daten nur über die Schnittstelle, wer führt, ist je Schnittstelle festgelegt. Nebenlisten sind ein Zeichen für eine fehlende Funktion. | Muss | Das ERP ist der wichtigste Baustein der IT; widersprüchliche Stände kosten Zeit und Geld. | Review (Konzept je Modul), Test: Architekturtests (T2) |
+| F16 | Automatisiert wird in Stufen: **vorbelegen** → **vorschlagen und bestätigen** → **selbsttätig mit Protokoll und Rücknahme**. Selbsttätig läuft nur, was regelbasiert, geprüft und umkehrbar ist; jede Automatik ist je Mandant abschaltbar und zeigt, dass das System gehandelt hat. Was nach außen bindet oder Geld bewegt (Angebot, Auftragsbestätigung, Bestellung, Rechnung, Freigabe), bestätigt ein Mensch, bis der Betrieb es ausdrücklich anders einstellt. | Muss | Entlastung ohne Kontrollverlust. | Review; Test je Automatik |
 
 ## Technik
 
@@ -84,6 +87,7 @@ Modulkarte: [ARCHITEKTUR.md](ARCHITEKTUR.md), Prüfstufen: [TESTSTRATEGIE.md](TE
 | S9 | Abhängigkeiten ohne bekannte Schwachstellen (NuGet transitiv, npm). | Muss | Server im Firmennetz. | Test: `tools-dotnet/check-vulnerable.ps1` (CI), Dependabot-Warnungen |
 | S10 | Öffentliches Repo so allgemein wie möglich: keine Namen von Vergleichssoftware, Zielplattformen/Hosting oder eigenen anderen Projekten in Doku, Code und Oberfläche; Herstellernamen nur in Demodaten. Details gehören nach TW-ERP-intern. | Muss | Repo ist öffentlich. | Review, Suche vor dem Commit |
 | S11 | Secret Scanning mit Push Protection bleibt eingeschaltet. | Muss | Zweites Netz zu S1. | GitHub-Einstellung |
+| S12 | KI ist ein austauschbarer Helfer über eine eigene Schnittstelle und läuft lokal; Betriebs- und Kundendaten gehen nicht ohne ausdrückliche Freigabe an fremde Dienste. Sie schlägt vor, entscheidet nicht, hält die Rechte des Benutzers ein, und ihr Beitrag ist gekennzeichnet. Ohne KI bleibt das ERP voll benutzbar; Preise, Gewichte und Zeiten rechnet immer der geprüfte Rechenkern. | Muss | Vertrauliche Zeichnungen und Preise; Rechenergebnisse müssen stimmen (Q5). | – (kommt mit der ersten KI-Funktion) |
 
 ## Qualität
 

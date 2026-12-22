@@ -8,7 +8,7 @@ namespace TwErp.Kalkulation.Tests;
 /// <summary>Eigenschaften der Detailkalkulation, die für alle gültigen Eingaben gelten.</summary>
 public class DetailkalkulationEigenschaftsTests
 {
-    private static readonly Detailkopf Kopf = new("P2", "HM", 200m);
+    private static readonly Detailkopf Kopf = Zerspanungskopf.Neu("P2", "HM", 200m);
 
     private static decimal Th(string typ, IReadOnlyDictionary<string, decimal?> werte, Maschinendaten? m = null) =>
         Detailrechner.Berechne(new Detailauftrag(Kopf, [new Aufspannung(null, 20m, 0m, [new Elementeingabe(typ, null, null, werte)])]), m).Elemente.Single().ThMin;
@@ -53,7 +53,7 @@ public class DetailkalkulationEigenschaftsTests
              select (vc, d, max)).ToArbitrary(),
             x =>
             {
-                var r = new Elementrechnung(1, new Laengsdrehen(), new Laengsdrehen().Parameter, new Elementeingabe("laengsdrehen", null, null, new Dictionary<string, decimal?>()), Kopf, new Maschinendaten(x.max, null, null, "T"), Schnittwerte.Richtwertquelle);
+                var r = new Elementrechnung(1, new Laengsdrehen(), new Laengsdrehen().Parameter, new Elementeingabe("laengsdrehen", null, null, new Dictionary<string, decimal?>()), Kopf, new Maschinendaten(x.max, null, null, "T"), new Richtwertbestand(Schnittwerte.Richtwertquelle));
                 var n = r.Drehzahl(x.vc, x.d);
                 return n <= x.max && n > 0m;
             });

@@ -195,7 +195,10 @@ export const getStaffel = (signal?: AbortSignal) => getJson<Staffelpreis[]>('/ap
 
 const FP = '/api/ressourcen'
 
-export interface Arbeitsplatzgruppe { id: string; nummer: string; bezeichnung: string; anzahlArbeitsplaetze: number; version: number }
+/** Fertigungstechnologie aus dem festen Katalog des Moduls Ressourcen; „sonstige“ hat keine Detailkalkulation. */
+export interface Technologie { kennung: string; bezeichnung: string }
+/** technologie: Vorgabe für alle Arbeitsplätze der Gruppe ohne eigene. */
+export interface Arbeitsplatzgruppe { id: string; nummer: string; bezeichnung: string; anzahlArbeitsplaetze: number; version: number; technologie: string | null }
 /** Wochentag 1 = Montag … 7 = Sonntag, Uhrzeiten „HH:mm“. */
 export interface Schicht { wochentag: number; beginn: string; ende: string; pauseMinuten: number }
 /** anzahlArbeitsplaetze: so viele Arbeitsplätze nutzen das Modell (eine Änderung wirkt auf ihre Kapazität). */
@@ -227,6 +230,8 @@ export interface ArbeitsplatzEingabe {
   energiebedarf?: Energiebedarf[] | null
   /** Kalkulation rechnet Energie getrennt (Betrieb/Bereitschaft je Stunde); sonst steckt sie im Maschinenstundensatz. */
   energieGetrennt?: boolean | null
+  /** Eigene Technologien, erste = Haupttechnologie; leere Liste = Vorgabe der Gruppe, ohne das Feld bleibt alles. */
+  technologien?: string[] | null
   version: number
 }
 export interface Arbeitsplatz extends Omit<ArbeitsplatzEingabe, 'kostenstelle' | 'maschinenstundensatzEuro' | 'lohnstundensatzEuro'> {
@@ -245,6 +250,9 @@ export interface Arbeitsplatz extends Omit<ArbeitsplatzEingabe, 'kostenstelle' |
   schichtmodellName: string
   kapazitaetStundenJeWoche: number
   geaendertAm: string
+  /** Wirksam: eigene oder die Vorgabe der Gruppe (technologienAusGruppe); leer = Technologie fehlt. */
+  technologien: string[]
+  technologienAusGruppe: boolean
 }
 
 export interface KapazitaetTag { datum: string; wochentag: number; schichtstunden: number; stunden: number; kalendertag: string | null }
@@ -268,6 +276,7 @@ export const deleteArbeitsplatz = (id: string, version: number) => request<void>
 export const getKapazitaet = (id: string, von: string, bis: string, signal?: AbortSignal) =>
   getJson<Kapazitaet>(`${FP}/arbeitsplaetze/${id}/kapazitaet?von=${von}&bis=${bis}`, signal)
 
+export const getTechnologien = (signal?: AbortSignal) => getJson<Technologie[]>(`${FP}/technologien`, signal)
 export const getGruppen = (signal?: AbortSignal) => getJson<Arbeitsplatzgruppe[]>(`${FP}/gruppen`, signal)
 export const getSchichtmodelle = (signal?: AbortSignal) => getJson<Schichtmodell[]>(`${FP}/schichtmodelle`, signal)
 
@@ -288,7 +297,8 @@ export const uebernehmeFeiertage = (jahr: number, a: Feiertagsauswahl = { bundes
   request<KalendertageAngelegt>('POST', `${FP}/kalender/feiertage?${feiertagsAbfrage(jahr, a)}`)
 export const deleteKalendertag = (id: string, version: number) => request<void>('DELETE', `${FP}/kalender/${id}?version=${version}`)
 
-export const createGruppe = (g: { nummer: string; bezeichnung: string }) => request<Arbeitsplatzgruppe>('POST', `${FP}/gruppen`, g)
+export const createGruppe = (g: { nummer: string; bezeichnung: string; technologie: string | null }) => request<Arbeitsplatzgruppe>('POST', `${FP}/gruppen`, g)
+export const updateGruppe = (g: Arbeitsplatzgruppe) => request<Arbeitsplatzgruppe>('PUT', `${FP}/gruppen/${g.id}`, { nummer: g.nummer, bezeichnung: g.bezeichnung, technologie: g.technologie, version: g.version })
 export const deleteGruppe = (id: string, version: number) => request<void>('DELETE', `${FP}/gruppen/${id}?version=${version}`)
 export const createSchichtmodell = (m: { name: string; schichten: Schicht[] }) => request<Schichtmodell>('POST', `${FP}/schichtmodelle`, m)
 export const updateSchichtmodell = (id: string, m: { name: string; schichten: Schicht[]; version: number }) => request<Schichtmodell>('PUT', `${FP}/schichtmodelle/${id}`, m)
@@ -383,6 +393,8 @@ export interface ArbeitsplatzAuswahl {
   nummer: string
   bezeichnung: string
   gruppe: string
+  /** Wirksame Technologien, erste = Haupttechnologie; leer = fehlt. */
+  technologien: Technologie[]
   stundensatzEuro?: number
   maschinenstundensatzEuro?: number
   lohnstundensatzEuro?: number
@@ -581,7 +593,8 @@ export const getArbeitsplatzAenderungen = (id: string, signal?: AbortSignal) => 
 
 // ---------- Detailkalkulation ----------
 
-export type Parametertyp = 'Zahl' | 'Ganzzahl' | 'Schalter'
+export type Parametertyp = 'Zahl' | 'Ganzzahl' | 'Schalter' | 'Auswahl'
+export interface Auswahlwert { wert: string; bezeichnung: string; zusatz: string | null }
 export interface Parameterdefinition {
   name: string
   bezeichnung: string
@@ -593,19 +606,21 @@ export interface Parameterdefinition {
   optional: boolean
   hinweis: string | null
   gruppe: string
+  /** Nur bei typ „Auswahl“ (Kopffelder). */
+  auswahlwerte?: Auswahlwert[] | null
 }
-export interface Elementtypinfo { typ: string; kuerzel: string; bezeichnung: string; technologie: string; parameter: Parameterdefinition[] }
+/** gruppe: Überschrift in der Elementauswahl. */
+export interface Elementtypinfo { typ: string; kuerzel: string; bezeichnung: string; gruppe: string; parameter: Parameterdefinition[] }
 export interface Elementeingabe { typ: string; bezeichnung: string | null; werkzeug: string | null; werte: Record<string, number | null> }
-export interface Detailkopf {
-  werkstoffgruppe: string
-  schneidstoff: string
-  ausgangsdurchmesserMm: number | null
-  /** Leer (null) = Vorgabe des Arbeitsplatzes, sonst Standard. */
+/** Zeitvorgaben im Kopf; leer (null) = Vorgabe des Arbeitsplatzes, sonst Standard. */
+export interface Detailzeiten {
   verteilzeitProzent: number | null
   grundruestzeitMin: number | null
   ruestzeitJeWerkzeugMin: number | null
   nebenzeitJeSchnittS: number | null
 }
+/** Kopf: Angaben der Technologie als benannte Zahlen und Auswahlen (Namen laut Kopffelder) und die Zeitvorgaben. */
+export interface Detailkopf extends Detailzeiten { werte: Record<string, number | null>; auswahl: Record<string, string | null> }
 export interface Aufspannung { bezeichnung: string | null; werkstueckwechselS: number | null; ruestzeitMin: number; elemente: Elementeingabe[] }
 /** Zeile der Schnittwerttabelle, wie die Rechnung sie verwendet (auch als Stand vom Übernehmen gespeichert). */
 export interface Schnittwert {
@@ -621,8 +636,17 @@ export interface Schnittwert {
   herkunft: string
   hinweis: string | null
 }
-/** schnittwertstand: beim Übernehmen verwendete Schnittwerte („Stand von damals“); null = aktuelle Tabelle. */
-export interface Detailauftrag { kopf: Detailkopf; aufspannungen: Aufspannung[]; schnittwertstand?: Schnittwert[] | null }
+/** Zeile einer Richtwerttabelle einer Technologie, wie die Rechnung sie verwendet. */
+export interface Richtwertzeile { technologie: string; tabelle: string; schluessel: string[]; werte: Record<string, number>; herkunft: string; hinweis: string | null }
+/** schnittwertstand, richtwertstand: beim Übernehmen verwendete Werte („Stand von damals“); null = aktuelle Tabellen. */
+export interface Detailauftrag {
+  technologie: string
+  regelwerk: number
+  kopf: Detailkopf
+  aufspannungen: Aufspannung[]
+  schnittwertstand?: Schnittwert[] | null
+  richtwertstand?: Richtwertzeile[] | null
+}
 export type Schwere = 'Warnung' | 'Fehler'
 export interface DetailMeldung { schwere: Schwere; text: string; position: number | null; parameter: string | null; aufspannung: number | null }
 export interface Elementergebnis {
@@ -672,19 +696,47 @@ export interface Detailergebnis {
   vorgaben: Vorgabewert[]
   verwendeteSchnittwerte: Schnittwert[]
   geaenderteSchnittwerte: Schnittwertaenderung[]
+  technologie: string
+  /** Je Stück: Belegung der Maschine (= te) und Zeit der Person. */
+  maschinenzeitMin: number
+  personenzeitMin: number
+  /** Für den Arbeitsgang; null = die Technologie trennt nicht, der Bedienanteil des Arbeitsgangs bleibt. */
+  bedienanteil: number | null
+  verwendeteRichtwerte: Richtwertzeile[]
+  geaenderteRichtwerte: string[]
+}
+/** Beschriftung der Ebene über den Elementen (Aufspannung); ab der zweiten gelten die „weiteren“ Texte. */
+export interface Gliederung {
+  bezeichnung: string
+  mehrzahl: string
+  weitere: string
+  wechsel: string
+  wechselhinweis: string
+  weitererWechsel: string
+  weitererWechselhinweis: string
+  ruesthinweis: string
+}
+export interface Zeitvorgabefeld { name: keyof Detailzeiten; bezeichnung: string; einheit: string; standard: number }
+export interface Richtwertspalte { name: string; bezeichnung: string; einheit: string | null; min: number; max: number; stellen: number }
+export interface Richtwerttabelle { kennung: string; bezeichnung: string; schluessel: string[]; spalten: Richtwertspalte[]; hinweis: string | null }
+/** Alles, was die Maske einer Technologie braucht; ohne Baustein (baustein = false) kommen die Zeiten von Hand. */
+export interface Technologiebeschreibung {
+  kennung: string
+  bezeichnung: string
+  baustein: boolean
+  regelwerk: number
+  trenntPersonenzeit: boolean
+  gliederung: Gliederung | null
+  kopffelder: Parameterdefinition[]
+  zeitvorgaben: Zeitvorgabefeld[]
+  elementtypen: Elementtypinfo[]
+  tabellen: Richtwerttabelle[]
 }
 export interface Werkstoffgruppe { kennung: string; bezeichnung: string; kcNmm2: number; beispiele: string }
 export interface Bearbeitung { kennung: string; bezeichnung: string; technologie: string }
-export interface DetailStamm {
-  werkstoffgruppen: Werkstoffgruppe[]
-  schneidstoffe: string[]
-  bearbeitungen: Bearbeitung[]
-  elementtypen: Elementtypinfo[]
-  kopfvorgabe: Detailkopf
-  regelwerk: number
-  /** Zeiten ohne Eingabe und ohne Vorgabe des Arbeitsplatzes (zv 10 %, 30 min, 5 min, 2 s). */
-  standardvorgaben: Detailkopf
-}
+/** Stammlisten der Schnittwerttabelle (KA11). */
+export interface DetailStamm { werkstoffgruppen: Werkstoffgruppe[]; schneidstoffe: string[]; bearbeitungen: Bearbeitung[] }
+export interface RichtwertAusgabe extends Richtwertzeile { id: string; version: number; geaendertAm: string }
 export interface Bausteinvorlage { id: string; name: string; elemente: Elementeingabe[]; version: number }
 export interface SchnittwertZeile {
   id: string
@@ -715,6 +767,9 @@ export interface SchnittwertAenderung {
   version: number
 }
 
+export const getDetailTechnologien = (signal?: AbortSignal) => getJson<Technologiebeschreibung[]>(`${KA}/detail/technologien`, signal)
+export const getRichtwerte = (technologie: string, tabelle: string, signal?: AbortSignal) => getJson<RichtwertAusgabe[]>(`${KA}/richtwerte?technologie=${encodeURIComponent(technologie)}&tabelle=${encodeURIComponent(tabelle)}`, signal)
+export const updateRichtwert = (id: string, a: { werte: Record<string, number | null>; hinweis: string | null; version: number }) => request<RichtwertAusgabe>('PUT', `${KA}/richtwerte/${id}`, a)
 export const getDetailStamm = (signal?: AbortSignal) => getJson<DetailStamm>(`${KA}/detail/stamm`, signal)
 export const berechneDetail = (detail: Detailauftrag, arbeitsplatz: string | null, signal?: AbortSignal) =>
   request<Detailergebnis>('POST', `${KA}/detail/berechnen`, { arbeitsplatz, detail }, signal)

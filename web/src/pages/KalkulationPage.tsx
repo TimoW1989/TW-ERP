@@ -18,7 +18,7 @@ import {
   deleteKalkulation,
   findKalkulation,
   getBeispielauftrag,
-  getDetailStamm,
+  getDetailTechnologien,
   getKalkulationAenderungen,
   getKalkulationStaffel,
   getKalkulationsArbeitsplaetze,
@@ -26,12 +26,12 @@ import {
   getSchemaAuswahl,
   updateKalkulation,
   type ArbeitsplatzAuswahl,
-  type DetailStamm,
   type Einmalkostenart,
   type GespeicherteKalkulation,
   type Kalkulation,
   type SchemaAuswahl,
   type Staffelpreis,
+  type Technologiebeschreibung,
   type Verrechnung,
 } from '../lib/api'
 import { formatTag } from '../lib/datum'
@@ -43,6 +43,7 @@ import {
   gleicherBezug,
   leeresKalkulationsFormular,
   nachfolger,
+  ohneDetail,
   parseStaffel,
   saetzeFuerSchema,
   schemaAusAuswahl,
@@ -60,6 +61,7 @@ import type { Route } from '../lib/router'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
 import { mitFehlerfokus } from '../lib/fokus'
 import { bestaetige } from '../lib/rueckfrage'
+import { feldInZeile, fokussiere } from '../lib/tabellentasten'
 import { meldeNachWechsel } from '../lib/seitenmeldung'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
@@ -95,10 +97,10 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
   const [staffelText, setStaffelText] = useState(START_STAFFEL)
   const [staffel, setStaffel] = useState<Staffelpreis[] | null>(null)
   const [sichert, setSichert] = useState(false)
-  /** Detailkalkulation: Zeile (key) im Dialog, zuletzt fokussierte Zeile für F6, Stammlisten (einmal geladen). */
+  /** Detailkalkulation: Zeile (key) im Dialog, zuletzt fokussierte Zeile für F6, Technologien (einmal geladen). */
   const [detailZeile, setDetailZeile] = useState<number | null>(null)
   const [fokusZeile, setFokusZeile] = useState<number | null>(null)
-  const [detailStamm, setDetailStamm] = useState<DetailStamm | null>(null)
+  const [technologien, setTechnologien] = useState<Technologiebeschreibung[] | null>(null)
   /** Verrechnung je Einmalkostenart und Preiseinheiten vom Server; bis dahin die gleichen Vorgaben im Browser. */
   const [verrechnung, setVerrechnung] = useState<Readonly<Record<Einmalkostenart, Verrechnung>>>(STANDARD_VERRECHNUNG)
   /** Schemata zur Wahl (aktive und die Version der gesicherten Kalkulation). */
@@ -287,11 +289,17 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
 
   const oeffneDetail = async (key: number) => {
     try {
-      if (!detailStamm) setDetailStamm(await getDetailStamm())
+      if (!technologien) setTechnologien(await getDetailTechnologien())
       setDetailZeile(key)
     } catch (e) {
       setMeldung({ tone: 'negative', title: 'Detailkalkulation nicht verfügbar.', text: text(e) })
     }
+  }
+
+  /** Dialog schließen und in der Zeile weiterarbeiten: „platz“ (Arbeitsplatz eintragen) oder „tr“ (Zeiten von Hand). */
+  const zurueckInZeile = (key: number, spalte: string) => {
+    setDetailZeile(null)
+    requestAnimationFrame(() => fokussiere(feldInZeile(document.body, String(key), spalte)))
   }
 
   // Tastatur: Strg+S sichert, F3 zurück zur Liste, F6 Detail. Im Detaildialog gelten dessen Tasten.
@@ -399,7 +407,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
         {/* Formular ohne eigene Box (display: contents): oben, unten und Ergebnis sind Felder desselben Rasters. */}
         <form className="tw-kalk-form" aria-label="Kalkulation" onSubmit={(e) => { e.preventDefault(); void sichern() }}>
           <div className="tw-col-main tw-kalk-oben">
-            <Arbeitsgangmeldungen zeilen={form.arbeitsgaenge} aendern={aendereArbeitsgaenge} stamm={stamm} details={details} nurLesen={nurLesen} />
+            <Arbeitsgangmeldungen zeilen={form.arbeitsgaenge} aendern={aendereArbeitsgaenge} stamm={stamm} auswahl={auswahl} details={details} nurLesen={nurLesen} />
             {altbestand ? (
               <MessageStrip
                 tone="information"
@@ -487,16 +495,22 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
         </div>
         {gespeichert ? <div className="tw-kalk-protokoll"><Aenderungen laden={ladeAenderungen} stand={`${gespeichert.id}-${gespeichert.version}`} namen={namen} /></div> : null}
       </div>
-      {detailZeile !== null && detailStamm ? (() => {
+      {detailZeile !== null && technologien ? (() => {
         const z = form.arbeitsgaenge.find((x) => x.key === detailZeile)
         return z ? (
           <DetailDialog
             ag={`${z.nummer}${z.bezeichnung.trim() ? ` ${z.bezeichnung.trim()}` : ''}`}
             arbeitsplatz={z.arbeitsplatz.trim() || null}
+            platz={auswahl.find((a) => a.nummer === z.arbeitsplatz.trim()) ?? null}
             detail={z.detail}
-            stamm={detailStamm}
+            technologien={technologien}
             nurLesen={nurLesen}
             onAbbrechen={() => setDetailZeile(null)}
+            onArbeitsplatz={() => zurueckInZeile(z.key, 'platz')}
+            onVonHand={(verwerfen) => {
+              if (verwerfen) aendereArbeitsgaenge((alle) => alle.map((x) => (x.key === z.key ? ohneDetail(x) : x)))
+              zurueckInZeile(z.key, 'tr')
+            }}
             onUebernehmen={(detail, ergebnis) => {
               aendereArbeitsgaenge((alle) => alle.map((x) => (x.key === z.key ? uebernimmDetail(x, detail, ergebnis) : x)))
               setDetailZeile(null)

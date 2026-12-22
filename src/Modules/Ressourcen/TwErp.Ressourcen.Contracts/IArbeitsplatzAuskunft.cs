@@ -24,6 +24,8 @@ public static class RessourcenFeldrechte
 /// <param name="LohnstundensatzEuro">Lohnstundensatz in €/h; sensibel wie <paramref name="StundensatzEuro"/>.</param>
 /// <param name="EnergieGetrennt">Schalter „Energie getrennt rechnen“: die Kalkulation rechnet Energie aus <see cref="IEnergieAuskunft"/>
 /// zusätzlich zum Maschinensatz (sonst steckt sie darin; verhindert Doppelzählung, Annahme A1).</param>
+/// <param name="Technologien">Kennungen aus <see cref="Technologie.Alle"/>, die erste ist die Haupttechnologie; eigene Liste des
+/// Arbeitsplatzes, sonst die Vorgabe der Gruppe. Leer oder null = Technologie fehlt.</param>
 public sealed record ArbeitsplatzInfo(
     string Nummer,
     string Bezeichnung,
@@ -36,7 +38,8 @@ public sealed record ArbeitsplatzInfo(
     Zeitvorgaben? Vorgaben = null,
     [property: Feldrecht(RessourcenFeldrechte.SaetzeSehen)] decimal MaschinenstundensatzEuro = 0m,
     [property: Feldrecht(RessourcenFeldrechte.SaetzeSehen)] decimal LohnstundensatzEuro = 0m,
-    bool EnergieGetrennt = false);
+    bool EnergieGetrennt = false,
+    IReadOnlyList<string>? Technologien = null);
 
 /// <summary>Zeitvorgaben eines Arbeitsplatzes für die Detailkalkulation; jeder Wert darf fehlen.</summary>
 /// <param name="VerteilzeitProzent">Verteilzeitzuschlag zv in %.</param>

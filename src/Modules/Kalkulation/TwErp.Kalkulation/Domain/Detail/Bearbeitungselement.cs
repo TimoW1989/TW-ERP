@@ -5,8 +5,8 @@ namespace TwErp.Kalkulation.Domain.Detail;
 /// <summary>
 /// Gemeinsame Schnittstelle aller Elementtypen (Plug-ins). Ein Typ beschreibt seine Eingaben
 /// (<see cref="Parameter"/>) und rechnet daraus Hauptzeit, Schnitte und Rüstanteil; den Rechenweg
-/// und Meldungen schreibt er in die <see cref="Elementrechnung"/>. Neue Technologien (Fräsen, Sägen …)
-/// kommen als weitere Implementierungen dazu, ohne den Rechner zu ändern.
+/// und Meldungen schreibt er in die <see cref="Elementrechnung"/>. Welche Elemente eine
+/// Technologie anbietet, legt ihr Baustein fest (<see cref="IDetailtechnologie.Elemente"/>).
 /// </summary>
 public interface IBearbeitungselement
 {
@@ -18,8 +18,8 @@ public interface IBearbeitungselement
 
     string Bezeichnung { get; }
 
-    /// <summary>z. B. "Drehen", "Bohren/Gewinde", "Planzeit".</summary>
-    string Technologie { get; }
+    /// <summary>Überschrift in der Elementauswahl, z. B. "Drehen", "Bohren/Gewinde", "Planzeit".</summary>
+    string Gruppe { get; }
 
     IReadOnlyList<Parameterdefinition> Parameter { get; }
 
@@ -43,7 +43,7 @@ public sealed class Elementrechnung
     private readonly List<Meldung> _meldungen = [];
     private readonly Dictionary<string, Parameterdefinition> _parameter;
 
-    internal Elementrechnung(int position, IBearbeitungselement typ, IReadOnlyList<Parameterdefinition> parameter, Elementeingabe eingabe, Detailkopf kopf, Maschinendaten maschine, ISchnittwertquelle schnittwerte)
+    internal Elementrechnung(int position, IBearbeitungselement typ, IReadOnlyList<Parameterdefinition> parameter, Elementeingabe eingabe, Detailkopf kopf, Maschinendaten maschine, IRichtwertquelle werte, string technologie = "")
     {
         Position = position;
         Typ = typ;
@@ -51,7 +51,8 @@ public sealed class Elementrechnung
         Eingabe = eingabe;
         Kopf = kopf;
         Maschine = maschine;
-        Quelle = schnittwerte;
+        Quelle = werte;
+        Technologie = technologie;
         _parameter = parameter.ToDictionary(p => p.Name, StringComparer.Ordinal);
     }
 
@@ -68,7 +69,17 @@ public sealed class Elementrechnung
 
     public Maschinendaten Maschine { get; }
 
-    private ISchnittwertquelle Quelle { get; }
+    private IRichtwertquelle Quelle { get; }
+
+    /// <summary>Kennung der Technologie, für die gerechnet wird (Schlüssel ihrer Richtwerttabellen).</summary>
+    private string Technologie { get; }
+
+    /// <summary>Ausgangs-Ø aus dem Kopf (Zerspanung) oder null.</summary>
+    public decimal? AusgangsdurchmesserMm => Kopf.Wert(Zerspanungskopf.Ausgangsdurchmesser);
+
+    private string Werkstoffgruppe => Kopf.Gewaehlt(Zerspanungskopf.Werkstoffgruppe);
+
+    private string Schneidstoff => Kopf.Gewaehlt(Zerspanungskopf.Schneidstoff);
 
     public IReadOnlyList<string> Rechenweg => _rechenweg;
 
@@ -101,7 +112,7 @@ public sealed class Elementrechnung
         {
             return d;
         }
-        if (Kopf.AusgangsdurchmesserMm is { } roh)
+        if (AusgangsdurchmesserMm is { } roh)
         {
             Schritt($"{Bez(name)} = Ausgangs-Ø {Z(roh)} mm");
             return roh;
@@ -122,19 +133,24 @@ public sealed class Elementrechnung
     /// </summary>
     public Schnittdaten Schnittwerte(string bearbeitung, bool eingabeVorrang = true)
     {
-        var tab = Quelle.Finde(Kopf.Werkstoffgruppe, bearbeitung, Kopf.Schneidstoff);
+        var tab = Quelle.Finde(Werkstoffgruppe, bearbeitung, Schneidstoff);
         var vcEin = eingabeVorrang ? Optional("vc") : null;
         var fEin = eingabeVorrang ? Optional("f") : null;
         var apEin = eingabeVorrang ? Optional("ap") : null;
         var name = Detail.Schnittwerte.FindeBearbeitung(bearbeitung)?.Bezeichnung ?? bearbeitung;
+        if (vcEin is null && (Werkstoffgruppe.Length == 0 || Schneidstoff.Length == 0))
+        {
+            Fehler($"{name}: erst Werkstoffgruppe und Schneidstoff im Kopf wählen.", KopfFehlt);
+            return new Schnittdaten(1m, fEin ?? 0.1m, apEin ?? 1m, "fehlt");
+        }
         if (tab is null && vcEin is null)
         {
-            Fehler($"Keine Schnittwerte für {Kopf.Werkstoffgruppe}/{Kopf.Schneidstoff} {name}: Tabelle pflegen oder vc eingeben.");
+            Fehler($"Keine Schnittwerte für {Werkstoffgruppe}/{Schneidstoff} {name}: Tabelle pflegen oder vc eingeben.");
             return new Schnittdaten(1m, fEin ?? 0.1m, apEin ?? 1m, "fehlt");
         }
         var herkunft = tab is null
             ? "Eingabe"
-            : $"Tabelle {Kopf.Werkstoffgruppe}/{Kopf.Schneidstoff} {name} ({tab.Herkunft})";
+            : $"Tabelle {Werkstoffgruppe}/{Schneidstoff} {name} ({tab.Herkunft})";
         if (vcEin is not null || fEin is not null || apEin is not null)
         {
             herkunft = tab is null ? "Eingabe" : $"{herkunft}, Eingabe: {string.Join(", ", new[] { vcEin is null ? null : "vc", fEin is null ? null : "f", apEin is null ? null : "ap" }.Where(x => x is not null))}";
@@ -142,6 +158,22 @@ public sealed class Elementrechnung
         var daten = new Schnittdaten(vcEin ?? tab!.VcMMin, fEin ?? tab?.FMmU, apEin ?? tab?.ApMm, herkunft);
         Schritt($"{name}: vc = {Z(daten.Vc)} m/min{(daten.F is { } f ? $", f = {Z(f)} mm" : "")}{(daten.Ap is { } ap ? $", ap = {Z(ap)} mm" : "")} ({herkunft})");
         return daten;
+    }
+
+    /// <summary>
+    /// Wert aus einer Richtwerttabelle der Technologie, mit Herkunft im Rechenweg; fehlt die Zeile oder der Wert, Fehler und 0.
+    /// </summary>
+    public decimal Richtwert(Richtwerttabelle tabelle, string spalte, params string[] schluessel)
+    {
+        ArgumentNullException.ThrowIfNull(tabelle);
+        var s = tabelle.Spalten.First(x => x.Name == spalte);
+        if (Quelle.Finde(Technologie, tabelle.Kennung, schluessel) is { } zeile && zeile.Werte.TryGetValue(spalte, out var wert))
+        {
+            Schritt($"{s.Bezeichnung} = {Z(wert, s.Stellen)}{(s.Einheit is null ? "" : " " + s.Einheit)} ({tabelle.Bezeichnung} {string.Join(" / ", schluessel)}, {zeile.Herkunft})");
+            return wert;
+        }
+        Fehler($"Kein Richtwert „{s.Bezeichnung}“ für {string.Join(" / ", schluessel)} in „{tabelle.Bezeichnung}“: Tabelle pflegen (KA11).");
+        return 0m;
     }
 
     /// <summary>n = vc · 1000 / (π · d), begrenzt auf n max der Maschine (Warnung, vc sinkt).</summary>
@@ -167,7 +199,7 @@ public sealed class Elementrechnung
     /// <summary>Schnittleistung Pc = vc · f · ap · kc / 60 000 in kW; Warnung über der Antriebsleistung.</summary>
     public void Leistung(decimal vc, decimal f, decimal ap, string formel = "vc · f · ap · kc / 60 000", decimal teiler = 60_000m)
     {
-        if (Detail.Schnittwerte.Gruppe(Kopf.Werkstoffgruppe) is not { } g)
+        if (Detail.Schnittwerte.Gruppe(Werkstoffgruppe) is not { } g)
         {
             return;
         }
@@ -195,6 +227,9 @@ public sealed class Elementrechnung
 
     /// <summary>Kennung der Drehzahlwarnungen; der Rechner fasst sie für die Summe zu einer Meldung zusammen.</summary>
     public const string NMax = "nmax";
+
+    /// <summary>Kennung für „Kopfangabe fehlt“ am Element; in der Summe steht dafür nur die Meldung am Kopffeld.</summary>
+    public const string KopfFehlt = "kopf";
 
     /// <summary>
     /// Hauptzeit quer zur Achse (Plandrehen, Abstechen) bei konstanter Schnittgeschwindigkeit: Die Drehzahl steigt nach innen.

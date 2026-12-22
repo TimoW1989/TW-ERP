@@ -22,15 +22,16 @@ const BASEN: readonly Abrechnungsbasis[] = ['JeStueck', 'JeKg', 'JeM2', 'Pauscha
 /** Felder unter der Zeile: ein Fehler darin klappt sie auf. */
 export const NEBENFELDER = ['bed', 'rl', 'eb', 'es', 'verbrauch', 'transport', 'lieferzeit'] as const
 
-/** Auswahlliste der Arbeitsplätze: Nummer, Bezeichnung, Gruppe; der Satz (Maschine + Lohn) nur, wenn der Server ihn mitschickt. */
+/** Auswahlliste der Arbeitsplätze: Nummer, Bezeichnung, Technologie; der Satz (Maschine + Lohn) nur, wenn der Server ihn mitschickt. */
 export function arbeitsplatzwahl(auswahl: readonly ArbeitsplatzAuswahl[]) {
   const mitSatz = auswahl.some((a) => a.maschinenstundensatzEuro !== undefined)
   return {
-    spalten: [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Gruppe', gedaempft: true }, ...(mitSatz ? [{ kopf: 'Satz €/h', ende: true }] : [])],
+    spalten: [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Technologie', gedaempft: true }, ...(mitSatz ? [{ kopf: 'Satz €/h', ende: true }] : [])],
     eintraege: auswahl.map((a) => ({
       wert: a.nummer,
       text: a.nummer,
-      zellen: [a.nummer, a.bezeichnung, a.gruppe, ...(mitSatz ? [formatNumber((a.maschinenstundensatzEuro ?? 0) + (a.lohnstundensatzEuro ?? 0))] : [])],
+      suche: a.gruppe,
+      zellen: [a.nummer, a.bezeichnung, a.technologien.length > 0 ? a.technologien.map((t) => t.bezeichnung).join(', ') : 'fehlt', ...(mitSatz ? [formatNumber((a.maschinenstundensatzEuro ?? 0) + (a.lohnstundensatzEuro ?? 0))] : [])],
     })),
   }
 }

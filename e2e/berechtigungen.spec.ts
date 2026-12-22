@@ -1,6 +1,6 @@
 import { request as playwrightRequest, type APIRequestContext } from '@playwright/test'
 import { authDatei } from './anmeldung-zustand'
-import { demoWelle, expect, KA, kalkulationLoeschen, mitDatenbank, OHNE_DB, openDetail, tcodeFeld, test, verkaufspreis, waehleMenue } from './fixtures'
+import { demoWelle, drehkopf, expect, KA, kalkulationLoeschen, mitDatenbank, OHNE_DB, openDetail, tcodeFeld, test, verkaufspreis, waehleMenue } from './fixtures'
 import { BASE_URL } from '../playwright.shared'
 
 // Oberfläche nach Berechtigung (Paket B): Kacheln, T-Code, Direktaufruf, Feldfilter, nur lesen, Änderungsprotokoll.
@@ -89,6 +89,7 @@ test.describe('Arbeitsvorbereitung', () => {
     await expect(page.getByRole('textbox', { name: 'Maschinensatz 0010' })).toHaveValue('50')
     await page.getByRole('button', { name: /^Detail\s*Arbeitsgang 0010$/ }).click()
     const detail = page.getByRole('dialog', { name: /^Detailkalkulation Arbeitsgang 0010/ })
+    await drehkopf(detail)
     await detail.getByRole('textbox', { name: 'Ausgangs-Ø' }).fill('40')
     await waehleMenue(detail, 'Element hinzufügen', 'laengsdrehen')
     await detail.getByRole('textbox', { name: 'Ø bis' }).fill('38')

@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
+import { Richtwertpflege } from '../components/Richtwertpflege'
 import { StatusBadge } from '../components/StatusBadge'
-import { ApiError, getDetailStamm, getSchnittwerte, uebernehmeRichtwerte, updateSchnittwert, type SchnittwertZeile, type Werkstoffgruppe } from '../lib/api'
+import { ApiError, getDetailStamm, getDetailTechnologien, getSchnittwerte, uebernehmeRichtwerte, updateSchnittwert, type SchnittwertZeile, type Technologiebeschreibung, type Werkstoffgruppe } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatNumber, parseNumber } from '../lib/format'
 import { formularstand, useUngesichert } from '../lib/ungesichert'
@@ -40,6 +41,7 @@ export function gruppenAuswahl(kennungen: readonly string[], stamm: readonly Wer
 /**
  * Schnittwerte pflegen (KA11): Tabelle je Mandant für die Detailkalkulation. Startbestand sind Richtwerte
  * („Richtwert, firmenspezifisch anpassen“); jede geänderte Zeile wird „Firma“. Enter sichert die Zeile, Esc verwirft.
+ * Bringt eine Technologie eigene Richtwerttabellen mit, stehen sie über „Tabelle“ zur Wahl (Richtwertpflege).
  */
 export function SchnittwertePage() {
   // Ohne schnittwerte.aendern nur Anzeige.
@@ -56,6 +58,9 @@ export function SchnittwertePage() {
   const [geoeffnet, setGeoeffnet] = useState('')
   useUngesichert(bearbeiten !== null && formularstand(bearbeiten) !== geoeffnet)
   const [neuLaden, setNeuLaden] = useState(0)
+  const [beschreibungen, setBeschreibungen] = useState<Technologiebeschreibung[]>([])
+  /** Gewählte Tabelle „<Technologie>/<Tabelle>“; leer = Schnittwerte der Zerspanung. */
+  const [tabelle, setTabelle] = useState('')
 
   useEffect(() => {
     const ctrl = new AbortController()
@@ -66,12 +71,15 @@ export function SchnittwertePage() {
   useEffect(() => {
     const ctrl = new AbortController()
     getDetailStamm(ctrl.signal).then((s) => setWerkstoffe(s.werkstoffgruppen), () => setWerkstoffe([]))
+    getDetailTechnologien(ctrl.signal).then(setBeschreibungen, () => undefined)
     return () => ctrl.abort()
   }, [])
 
   const gruppen = useMemo(() => gruppenAuswahl((liste ?? []).map((z) => z.werkstoffgruppe), werkstoffe), [liste, werkstoffe])
   const technologien = useMemo(() => [...new Set((liste ?? []).map((z) => z.technologie))], [liste])
   const sichtbar = useMemo(() => filterSchnittwerte(liste ?? [], gruppe, schneidstoff, technologie), [liste, gruppe, schneidstoff, technologie])
+  const tabellen = beschreibungen.flatMap((t) => t.tabellen.map((x) => ({ schluessel: `${t.kennung}/${x.kennung}`, technologie: t, tabelle: x })))
+  const eigene = tabellen.find((t) => t.schluessel === tabelle)
   const firma = (liste ?? []).filter((z) => z.herkunft !== 'Richtwert').length
 
   const starte = (z: SchnittwertZeile) => {
@@ -129,6 +137,17 @@ export function SchnittwertePage() {
         </MessageStrip>
         {meldung ? <MessageStrip tone={meldung.ok ? 'positive' : 'negative'} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
 
+        {tabellen.length > 0 ? (
+          <div className="tw-filterbar">
+            <div className="tw-field">
+              <label htmlFor="sw-tabelle" className="tw-label">Tabelle</label>
+              <div className="tw-control tw-control-select">
+                <Auswahlliste id="sw-tabelle" leer="Zerspanung: Schnittwerte" value={tabelle} onChange={(e) => setTabelle(e.target.value)} eintraege={tabellen.map((t) => ({ wert: t.schluessel, text: `${t.technologie.bezeichnung}: ${t.tabelle.bezeichnung}` }))} />
+              </div>
+            </div>
+          </div>
+        ) : null}
+        {eigene ? <Richtwertpflege key={eigene.schluessel} technologie={eigene.technologie.kennung} tabelle={eigene.tabelle} aendern={aendern} stand={neuLaden} /> : <>
         <div className="tw-filterbar" role="search">
           <div className="tw-field">
             <label htmlFor="sw-gruppe" className="tw-label">Werkstoffgruppe</label>
@@ -211,6 +230,7 @@ export function SchnittwertePage() {
             </tbody>
           </table>
         </section>
+        </>}
       </div>
     </div>
   )

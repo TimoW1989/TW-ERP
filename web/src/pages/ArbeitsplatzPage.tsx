@@ -14,11 +14,13 @@ import {
   getGruppen,
   getKapazitaet,
   getSchichtmodelle,
+  getTechnologien,
   updateArbeitsplatz,
   type Arbeitsplatz,
   type Arbeitsplatzgruppe,
   type Kapazitaet,
   type Schichtmodell,
+  type Technologie,
 } from '../lib/api'
 import {
   formularAus,
@@ -45,6 +47,7 @@ import { formatNumber } from '../lib/format'
 import { useDarf } from '../lib/berechtigungen'
 import { hrefFor, type Route } from '../lib/router'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
+import { mitHaupttechnologie, mitWeiterer, SONSTIGE, technologieName } from '../lib/technologie'
 import { mitFehlerfokus } from '../lib/fokus'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
@@ -78,6 +81,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
   const [meldung, setMeldung] = useState<Meldung | null>(null)
   const [gruppen, setGruppen] = useState<Arbeitsplatzgruppe[]>([])
   const [modelle, setModelle] = useState<Schichtmodell[]>([])
+  const [technologien, setTechnologien] = useState<Technologie[]>([])
   const [kapazitaet, setKapazitaet] = useState<{ schluessel: string; daten: Kapazitaet } | null>(null)
   const { form: energie, setForm: setEnergie, laden: ladeEnergie, geaendert: energieGeaendert } = useFormular<EnergiebedarfZeile[]>(() => [])
   useUngesichert((geaendert || energieGeaendert) && !nurLesen)
@@ -107,9 +111,10 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
 
   useEffect(() => {
     const ctrl = new AbortController()
-    Promise.all([getGruppen(ctrl.signal), getSchichtmodelle(ctrl.signal)]).then(
-      ([g, m]) => {
+    Promise.all([getGruppen(ctrl.signal), getSchichtmodelle(ctrl.signal), getTechnologien(ctrl.signal)]).then(
+      ([g, m, t]) => {
         setGruppen(g)
+        setTechnologien(t)
         setModelle(m)
         vorbelegen((f) => (f.schichtmodellId || !m[0] ? f : { ...f, schichtmodellId: m[0].id }))
       },
@@ -253,6 +258,12 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
   const apId = ap?.id
   const ladeAenderungen = useCallback((signal: AbortSignal) => getArbeitsplatzAenderungen(apId ?? '', signal), [apId])
   const satz = gesamtsatz(form)
+  const gruppentechnologie = gruppen.find((g) => g.id === form.gruppeId)?.technologie ?? null
+  const haupttechnologie = form.technologien[0] ?? ''
+  const setzeTechnologien = (technologien: string[]) => {
+    setForm((x) => ({ ...x, technologien }))
+    setFeldfehler((ff) => ({ ...ff, technologien: undefined }))
+  }
   const modell = modelle.find((m) => m.id === form.schichtmodellId)
   /** Gruppe und Schichtmodell stehen im Änderungsprotokoll als Id. */
   const protokollnamen = useMemo(() => ({ ids: Object.fromEntries([...gruppen.map((g) => [g.id, `${g.nummer} · ${g.bezeichnung}`]), ...modelle.map((m) => [m.id, m.name])]) }), [gruppen, modelle])
@@ -337,6 +348,29 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
                   <Field {...f('kostenstelle')} label="Kostenstelle">
                     <input id="ap-kostenstelle" className="tw-input tw-mono" value={form.kostenstelle} autoComplete="off" maxLength={10} onChange={setze('kostenstelle')} {...fieldAria('ap-kostenstelle', feldfehler.kostenstelle)} />
                   </Field>
+                ) : null}
+              </div>
+            </Card>
+
+            <Card title="Technologie" id="card-technologie">
+              <div className="tw-form-grid">
+                <Field {...f('technologien')} label="Haupttechnologie" hint={haupttechnologie ? 'Bestimmt Angaben und Elemente der Detailkalkulation.' : gruppentechnologie ? 'Aus der Arbeitsplatzgruppe; eigene Auswahl geht vor.' : 'Technologie fehlt: Die Detailkalkulation fragt jedes Mal danach.'}>
+                  <Auswahlliste id="ap-technologien" value={haupttechnologie} onChange={(e) => setzeTechnologien(mitHaupttechnologie(form.technologien, e.target.value))}
+                    leer={gruppentechnologie ? `${technologieName(gruppentechnologie, technologien)} (Vorgabe der Gruppe)` : 'keine'}
+                    eintraege={technologien.map((t) => ({ wert: t.kennung, text: t.bezeichnung }))} {...fieldAria('ap-technologien', feldfehler.technologien, 'hint')} />
+                </Field>
+                {haupttechnologie && haupttechnologie !== SONSTIGE ? (
+                  <div className="tw-field tw-field-wide" role="group" aria-labelledby="ap-weitere">
+                    <span id="ap-weitere" className="tw-label">Weitere Technologien</span>
+                    <div className="tw-checks">
+                      {technologien.filter((t) => t.kennung !== haupttechnologie && t.kennung !== SONSTIGE).map((t) => (
+                        <label key={t.kennung} className="tw-check">
+                          <input type="checkbox" checked={form.technologien.includes(t.kennung)} onChange={(e) => setzeTechnologien(mitWeiterer(form.technologien, t.kennung, e.target.checked, technologien))} />
+                          {t.bezeichnung}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
                 ) : null}
               </div>
             </Card>

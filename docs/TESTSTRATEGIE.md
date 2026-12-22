@@ -178,7 +178,7 @@ In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtur
 | Richtwerte 8 Gruppen × 13 Bearbeitungen × HM/HSS, gekennzeichnet; eigene Zeile = „Firma“ und wirkt | `DetailkalkulationTests`, `DetailkalkulationDatenbankTests`, `e2e/detailkalkulation.spec.ts` (KA11) |
 | Detail speichern/übernehmen/übersteuern, 409, 400 bei nicht rechenbar; Bausteine | `DetailkalkulationDatenbankTests` |
 | Maschinendaten am Arbeitsplatz: Regeln, Vertrag, CR02 | `StammdatenRegelnTests`, `DetailkalkulationDatenbankTests`, `arbeitsplatzFormular.test.ts` |
-| Elementtypen sind Plug-ins im Katalog und persistenzfrei | `ModulgrenzenTests` |
+| Elementtypen gehören zu einer Technologie und sind persistenzfrei | `ModulgrenzenTests` |
 | Dialog: öffnen (Knopf, F6), Element hinzufügen (Einfg), live te, Übernehmen (Strg+Enter), sichern, wieder öffnen; Esc ohne Änderung | `e2e/detailkalkulation.spec.ts`, `detailFormular.test.ts`, `kalkulationFormular.test.ts` |
 | Barrierefreiheit und Aussehen Hell/Dunkel | `e2e/a11y.spec.ts` (Detailkalkulation Welle, Schnittwerte), `e2e/visual/kalkulationen.visual.ts` (Detailkalkulation) |
 
@@ -290,3 +290,18 @@ In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtur
 | Vorartikel aus MM05: erster fehlender Schritt, Zwischensichern, Artikel und Index zusammen frei, nur mit beiden Rechten, sonst nichts gesichert | `SortenDatenbankTests`, `MaterialHostTests`, `ArtikelAnlegenPage.test.tsx`, `e2e/artikelanlage.spec.ts`, `e2e/vorartikel.spec.ts` |
 | Testdaten der Oberfläche gleichen den Endpunkten (Vorlagen, Formen) | `MaterialHostTests` „Testdaten_der_Oberflaeche …“ |
 | axe je Schritt hell/dunkel, Bilder je Schritt hell/dunkel bei 1707 und 1280 px, Kacheltitel auf gleicher Höhe, kein waagerechtes Scrollen bei 1024 px | `e2e/a11y.spec.ts`, `e2e/visual/material.visual.ts`, `e2e/artikelanlage.spec.ts` |
+
+## Akzeptanzkriterien Paket 5a (Detailkalkulation je Technologie: Grundlage und Drehen) und ihre Tests
+
+| Kriterium | Test |
+| --- | --- |
+| Drehen unverändert: te, tr, Rechenweg, Meldungen und Schnittwerte zeichengleich zum Stand vor dem Umbau, Eingaben im Altformat; Schreiben und Lesen im neuen Format stabil | `DrehenReferenzTests` gegen `Referenz/drehen-regelwerk2.json` (126 Fälle aus Demo, Unit-, Host-, Datenbank- und E2E-Eingaben, Elemente × Werkstoffgruppen, Stichprobe der Eigenschaftstests); die Datei wird nicht neu erzeugt, solange Regelwerk 2 gilt |
+| Gespeicherte Details umgestellt (auch über die ältere Gruppen-Migration hinweg), Zahlen gleich | `DetailNacharbeitDatenbankTests` „Migration_ueberfuehrt …“ |
+| Technologie-Katalog stabil; Vorgabe der Gruppe, eigene Liste, „Sonstige“ allein; Bestand nur bei eindeutigem Gruppennamen | `TechnologiezuordnungTests`, `RessourcenDatenbankTests` „Technologien_erben …“, `DetailNacharbeitDatenbankTests` „Migration_setzt …“, `technologie.test.ts`, `arbeitsplatzFormular.test.ts`, `e2e/arbeitsplaetze.spec.ts` „Technologie an der Gruppe“ |
+| Vertrag je Baustein: Kennung im Katalog, Felder eindeutig und ohne Vorbelegung, Kürzel, Grenzen, Richtwerte gekennzeichnet, leerer Auftrag meldet am Feld | `DetailtechnologieTests` (Drehen und Testtechnologie `Testpresse`), `DetailHostTests` (Katalogabgleich) |
+| Ohne Arbeitsplatz erst Technologie wählen, keine Drehfelder, nichts vorbelegt; mehrere wählbar, eine fest; ohne Baustein Hinweis und Zeiten von Hand | `detailFormular.test.ts` (`technologielage`), `DetailDialog.test.tsx`, `e2e/detailkalkulation.spec.ts` |
+| Arbeitsplatzwechsel: Detail bleibt, Warnung in Seite, Dialog und Rechnung, Entfernen nur ausdrücklich | `DetailtechnologieTests`, `DetailtechnologieDatenbankTests`, `kalkulationFormular.test.ts`, `e2e/detailkalkulation.spec.ts` |
+| Maschinen- und Personenzeit getrennt (Referenz 52,25 / 11,00 min, Bedienanteil 0,2105), Person wächst nicht mit mannloser Zeit; Drehen lässt den Bedienanteil des Arbeitsgangs stehen | `DetailtechnologieTests` (von Hand, FsCheck), `DetailtechnologieDatenbankTests` (Laufkosten 3.116,67 €), `kalkulationFormular.test.ts` |
+| Richtwerttabelle je Technologie: mitgeliefert, Firma geht vor, Stand von damals, Grenzen am Feld, 409, 403, Protokoll; Pflege aus der Definition gezeichnet | `DetailtechnologieTests`, `DetailtechnologieDatenbankTests`, `DetailDialog.test.tsx` (`Richtwertpflege`) |
+| Technologiewahl, leerer Drehkopf und Hinweis ohne Baustein: axe hell/dunkel, Bild hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/kalkulationen.visual.ts` |
+| Rückfrage bei „Zurück“ auch, wenn die Adresse vor dem ersten Rendern wechselte (Ursache des Wacklers im Detaildialog) | `e2e/ungesichert.spec.ts` „Adresswechsel, während die Anwendung noch lädt“, `useRoute.test.tsx` |

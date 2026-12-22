@@ -4,6 +4,7 @@ import { formatNumber } from '../../lib/format'
 import {
   abweichendeNebenwerte,
   agHinweis,
+  detailPasstNicht,
   fuegeAgEin,
   istLeereZeile,
   leereAgZeile,
@@ -246,14 +247,15 @@ export function Arbeitsgaenge({ zeilen, aendern, stamm, auswahl, ergebnis, feldf
   )
 }
 
-/** Meldungen zu den Arbeitsgängen über der Tabelle: geänderte Stammsätze, ungeteilter Altbestand, gesperrte Arbeitsplätze. */
-export function Arbeitsgangmeldungen({ zeilen, aendern, stamm, details, nurLesen }: { zeilen: readonly AgZeile[]; aendern: Aendern; stamm: Stamm; details: boolean; nurLesen: boolean }) {
+/** Meldungen zu den Arbeitsgängen über der Tabelle: geänderte Stammsätze, ungeteilter Altbestand, gesperrte Arbeitsplätze, unpassendes Detail. */
+export function Arbeitsgangmeldungen({ zeilen, aendern, stamm, auswahl, details, nurLesen }: { zeilen: readonly AgZeile[]; aendern: Aendern; stamm: Stamm; auswahl: readonly ArbeitsplatzAuswahl[]; details: boolean; nurLesen: boolean }) {
   const mit = (art: AgHinweis['art']) => zeilen.filter((z) => agHinweis(z, stamm).art === art)
   const uebernimm = (art: AgHinweis['art']) => aendern((alle) => alle.map((z) => (agHinweis(z, stamm).art === art ? uebernimmStammsatz(z, stamm) : z)))
   const nummern = (l: readonly AgZeile[]) => l.map((z) => z.nummer).join(', ')
   const abweichend = mit('abweichung')
   const ungeteilt = mit('ungeteilt')
   const gesperrt = mit('gesperrt')
+  const unpassend = zeilen.filter((z) => detailPasstNicht(z, auswahl))
   return (
     <>
       {abweichend.length > 0 ? (
@@ -264,6 +266,11 @@ export function Arbeitsgangmeldungen({ zeilen, aendern, stamm, details, nurLesen
       {ungeteilt.length > 0 && details && !nurLesen ? (
         <MessageStrip tone="information" title="Satz ungeteilt aus dem Altbestand." actions={<button type="button" className="tw-btn" onClick={() => uebernimm('ungeteilt')}>Nach Stamm aufteilen</button>}>
           {`Arbeitsgang ${nummern(ungeteilt)}: Der alte Gesamtsatz steht im Maschinensatz. „Nach Stamm aufteilen“ übernimmt Maschinen- und Lohnsatz aus dem Arbeitsplatz.`}
+        </MessageStrip>
+      ) : null}
+      {unpassend.length > 0 ? (
+        <MessageStrip tone="warning" title="Detailkalkulation passt nicht zum Arbeitsplatz.">
+          {`Arbeitsgang ${nummern(unpassend)}: Das Detail rechnet eine Technologie, die der Arbeitsplatz nicht hat. Es bleibt unverändert, bis es im Detail (F6) neu gerechnet oder entfernt wird.`}
         </MessageStrip>
       ) : null}
       {gesperrt.length > 0 ? (

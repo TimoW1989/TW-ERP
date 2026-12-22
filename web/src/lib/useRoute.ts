@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { hrefFor, parseHash, startRoute, type Route } from './router'
 import { hatUngesichertes, verwirfUngesichertes } from './ungesichert'
 
@@ -20,6 +20,28 @@ const eintragsnummer = (): number | null => {
 const nummeriere = (n: number) => window.history.replaceState({ tw: n }, '')
 
 /**
+ * Stand im Verlauf, ab dem Laden des Skripts verfolgt und nicht erst, wenn React steht: Texte und Thema laden vorher nach, und ein
+ * Wechsel der Adresse in dieser Lücke (Link, Lesezeichen) ließ den Eintrag davor ohne Nummer. „Zurück“ dorthin sah dann wie ein neuer
+ * Link aus und sprang noch einen Eintrag weiter zurück – aus der Anwendung hinaus, ohne Rückfrage.
+ */
+const verlauf = { position: 0 }
+
+/** Neuer Eintrag (Link, Adresszeile) bekommt die nächste Nummer, bekannter setzt die Position. */
+function merke() {
+  const nummer = eintragsnummer()
+  verlauf.position = nummer ?? verlauf.position + 1
+  if (nummer === null) nummeriere(verlauf.position)
+}
+
+/** Beim Start (main.tsx) vor allem anderen: aktuellen Eintrag übernehmen; bis useRoute steht, zählt dieser Hörer weiter. */
+export function verfolgeVerlauf(): void {
+  const nummer = eintragsnummer()
+  if (nummer === null) nummeriere(verlauf.position)
+  else verlauf.position = nummer
+  window.addEventListener('hashchange', merke)
+}
+
+/**
  * Aktuelle Route aus location.hash; navigate() setzt den Hash. Vor jedem Seitenwechsel mit ungesicherten Änderungen
  * (lib/ungesichert) steht die Rückfrage, auch bei Links und Zurück/Vorwärts im Browser; der dritte Wert zeigt sie an.
  * `vorVerlassen(aktion)` stellt dieselbe Frage vor anderen Aktionen (Abmelden, Mandant wechseln).
@@ -29,7 +51,6 @@ export function useRoute(): [Route, (r: Route) => void, Verlassenfrage | null, (
   /** Gewünschte Aktion; geprüft erst nach dem Rendern, wenn die Seite ihren Stand (z. B. „gerade gesichert“) gemeldet hat. */
   const [wunsch, setWunsch] = useState<{ aktion: () => void } | null>(null)
   const [frage, setFrage] = useState<{ aktion: () => void } | null>(null)
-  const position = useRef(0)
   /** Eigenes Zurückspringen nach einem abgefangenen Wechsel: das nächste hashchange gehört dazu. */
   const uebergehen = useRef(false)
 
@@ -43,10 +64,10 @@ export function useRoute(): [Route, (r: Route) => void, Verlassenfrage | null, (
     else wunsch.aktion()
   }, [wunsch])
 
-  useEffect(() => {
-    const start = eintragsnummer()
-    if (start === null) nummeriere(position.current)
-    else position.current = start
+  useLayoutEffect(() => {
+    // Ab hier entscheidet der eigene Hörer, ob ein Wechsel gilt; bis dahin hat verfolgeVerlauf gezählt.
+    verfolgeVerlauf()
+    window.removeEventListener('hashchange', merke)
 
     const onHash = () => {
       if (uebergehen.current) {
@@ -54,7 +75,7 @@ export function useRoute(): [Route, (r: Route) => void, Verlassenfrage | null, (
         return
       }
       const nummer = eintragsnummer()
-      const schritt = nummer === null ? 1 : nummer - position.current
+      const schritt = nummer === null ? 1 : nummer - verlauf.position
       if (hatUngesichertes() && schritt !== 0) {
         // Adresse zurückstellen und fragen; „Verlassen“ wiederholt den Schritt (Link neu setzen, sonst im Verlauf gehen).
         const ziel = window.location.hash
@@ -63,8 +84,7 @@ export function useRoute(): [Route, (r: Route) => void, Verlassenfrage | null, (
         setFrage({ aktion: () => { if (nummer === null) window.location.hash = ziel; else window.history.go(schritt) } })
         return
       }
-      position.current += schritt
-      if (nummer === null) nummeriere(position.current)
+      merke()
       setRoute(parseHash(window.location.hash))
     }
     // Tab schließen, neu laden, fremde Adresse: Rückfrage des Browsers (Text legt der Browser fest).

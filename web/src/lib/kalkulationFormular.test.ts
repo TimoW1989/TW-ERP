@@ -18,6 +18,8 @@ import {
   leeresKalkulationsFormular,
   setzeEinmalkostenart,
   naechsteAgNummer,
+  ohneDetail,
+  detailPasstNicht,
   parseStaffel,
   setzeZeit,
   uebernimmDetail,
@@ -31,10 +33,10 @@ import { parseNumber } from './format'
 
 const stamm = stammAus(
   [
-    { nummer: '3101', bezeichnung: 'Laser TruLaser 3030', gruppe: 'BLE', maschinenstundensatzEuro: 110, lohnstundensatzEuro: 35, energieGetrennt: false, gesperrt: false },
-    { nummer: '3201', bezeichnung: 'Kantpresse TruBend 5130', gruppe: 'BLE', maschinenstundensatzEuro: 58, lohnstundensatzEuro: 37, energieGetrennt: false, gesperrt: false },
-    { nummer: '2101', bezeichnung: 'Drehmaschine', gruppe: 'DRE', maschinenstundensatzEuro: 52, lohnstundensatzEuro: 36, energieGetrennt: true, energieBetriebEuro: 2.4, energieBereitschaftEuro: 0.6, gesperrt: false },
-    { nummer: '7000', bezeichnung: 'ohne Sätze (Feldrecht)', gruppe: 'X', energieGetrennt: false, gesperrt: false },
+    { nummer: '3101', bezeichnung: 'Laser TruLaser 3030', gruppe: 'BLE', technologien: [{ kennung: 'lasern', bezeichnung: 'Lasern' }], maschinenstundensatzEuro: 110, lohnstundensatzEuro: 35, energieGetrennt: false, gesperrt: false },
+    { nummer: '3201', bezeichnung: 'Kantpresse TruBend 5130', gruppe: 'BLE', technologien: [{ kennung: 'kanten', bezeichnung: 'Kanten' }], maschinenstundensatzEuro: 58, lohnstundensatzEuro: 37, energieGetrennt: false, gesperrt: false },
+    { nummer: '2101', bezeichnung: 'Drehmaschine', gruppe: 'DRE', technologien: [{ kennung: 'drehen', bezeichnung: 'Drehen' }], maschinenstundensatzEuro: 52, lohnstundensatzEuro: 36, energieGetrennt: true, energieBetriebEuro: 2.4, energieBereitschaftEuro: 0.6, gesperrt: false },
+    { nummer: '7000', bezeichnung: 'ohne Sätze (Feldrecht)', gruppe: 'X', technologien: [], energieGetrennt: false, gesperrt: false },
   ],
   [{ index: 0, arbeitsgang: '0010', arbeitsplatz: '9001', bekannt: true, bezeichnung: 'Alte Stanze', stammsatzEuro: 60, stammMaschinensatzEuro: 40, stammLohnsatzEuro: 20, energieGetrennt: false, gesperrt: true, abweichung: false, ungeteilt: false }],
 )
@@ -197,14 +199,33 @@ describe('Hilfen', () => {
 })
 
 describe('Detail am Arbeitsgang', () => {
-  const ergebnis = { trMin: 50, teMin: 2.53 } as Detailergebnis
-  const detail = { kopf: {}, aufspannungen: [] } as unknown as Detailauftrag
+  const ergebnis = { trMin: 50, teMin: 2.53, bedienanteil: null } as Detailergebnis
+  const detail = { technologie: 'drehen', kopf: {}, aufspannungen: [] } as unknown as Detailauftrag
 
   it('übernimmt tr/te aus dem Detail und gibt es mit dem Auftrag weiter', () => {
     const z = uebernimmDetail(leereAgZeile(), detail, ergebnis)
     expect(z).toMatchObject({ tr: '50', te: '2,53', zeitenUebersteuert: false, detail })
     const f = { ...leeresKalkulationsFormular(), bezeichnung: 'Welle', losgroesse: '50', arbeitsgaenge: [{ ...z, bezeichnung: 'Drehen', ms: '88' }] }
     expect(formularZuAuftrag(f).auftrag?.arbeitsgaenge[0]).toMatchObject({ detail, zeitenUebersteuert: false, stueckzeitMin: 2.53 })
+  })
+
+  it('Bedienanteil: bleibt, wenn die Technologie nicht trennt (Preis unverändert), sonst kommt er aus dem Detail', () => {
+    const halb = { ...leereAgZeile(), bed: '0,5' }
+    expect(uebernimmDetail(halb, detail, ergebnis).bed).toBe('0,5')
+    expect(uebernimmDetail(halb, detail, { ...ergebnis, bedienanteil: 0.25 }).bed).toBe('0,25')
+    expect(uebernimmDetail(halb, detail, { ...ergebnis, bedienanteil: 0 }).bed).toBe('0')
+  })
+
+  it('Detail entfernen lässt die Zeiten stehen', () => {
+    expect(ohneDetail(setzeZeit(uebernimmDetail(leereAgZeile(), detail, ergebnis), 'tr', '40'))).toMatchObject({ detail: null, tr: '40', te: '2,53', zeitenUebersteuert: false })
+  })
+
+  it('passt nicht: nur mit Detail und wenn der Arbeitsplatz andere Technologien hat', () => {
+    const platz = (nummer: string, ...kennungen: string[]) => ({ nummer, bezeichnung: '', gruppe: '', technologien: kennungen.map((kennung) => ({ kennung, bezeichnung: kennung })), energieGetrennt: false, gesperrt: false })
+    const auswahl = [platz('1', 'drehen', 'fraesen'), platz('2', 'lasern'), platz('3')]
+    const z = uebernimmDetail(leereAgZeile(), detail, ergebnis)
+    expect(['1', '2', '3', '9', ''].map((arbeitsplatz) => detailPasstNicht({ ...z, arbeitsplatz }, auswahl))).toEqual([false, true, false, false, false])
+    expect(detailPasstNicht({ ...leereAgZeile(), arbeitsplatz: '2' }, auswahl)).toBe(false)
   })
 
   it('markiert von Hand geänderte Zeiten mit Detail als übersteuert, ohne Detail nicht', () => {

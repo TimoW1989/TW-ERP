@@ -32,6 +32,7 @@ internal sealed class RessourcenDbContext(DbContextOptions<RessourcenDbContext> 
             g.HasIndex(x => new { x.MandantNummer, x.Nummer }).IsUnique();
             g.Property(x => x.Nummer).HasMaxLength(Domain.ArbeitsplatzRegeln.NummerMaxLaenge).IsRequired();
             g.Property(x => x.Bezeichnung).HasMaxLength(Domain.ArbeitsplatzRegeln.BezeichnungMaxLaenge).IsRequired();
+            g.Property(x => x.Technologie).HasMaxLength(Domain.Technologiezuordnung.KennungMaxLaenge);
             g.Property(x => x.Version).IsConcurrencyToken();
         });
 
@@ -58,6 +59,7 @@ internal sealed class RessourcenDbContext(DbContextOptions<RessourcenDbContext> 
             a.Property(x => x.Nummer).HasMaxLength(Domain.ArbeitsplatzRegeln.NummerMaxLaenge).IsRequired();
             a.Property(x => x.Bezeichnung).HasMaxLength(Domain.ArbeitsplatzRegeln.BezeichnungMaxLaenge).IsRequired();
             a.Property(x => x.Kostenstelle).HasMaxLength(Domain.ArbeitsplatzRegeln.KostenstelleMaxLaenge).IsRequired();
+            a.Property(x => x.Technologien).HasMaxLength(Domain.Technologiezuordnung.ListeMaxLaenge);
             a.Property(x => x.MaschinenstundensatzEuro).HasPrecision(8, 2);
             a.Property(x => x.LohnstundensatzEuro).HasPrecision(8, 2);
             a.Property(x => x.NutzungsgradProzent).HasPrecision(4, 1);

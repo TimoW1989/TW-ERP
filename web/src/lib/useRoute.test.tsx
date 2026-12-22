@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { act, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useUngesichert, verwirfUngesichertes } from './ungesichert'
 import { useRoute } from './useRoute'
 
-afterEach(() => { verwirfUngesichertes(); window.location.hash = '' })
+afterEach(() => { cleanup(); verwirfUngesichertes(); window.location.hash = '' })
 
 /** Router mit einer Seite, deren „ungesichert“ der Test steuert. */
 function seite() {
@@ -16,6 +16,23 @@ function seite() {
     return { route, navigate, frage, vorVerlassen, setGeaendert }
   })
 }
+
+describe('Verlauf vor dem ersten Rendern', () => {
+  it('nummeriert Einträge ab dem Laden des Skripts, damit „Zurück“ als Schritt zurück erkannt wird', async () => {
+    vi.resetModules()
+    const frisch = await import('./useRoute')
+    window.history.replaceState(null, '', '#/')
+    frisch.verfolgeVerlauf()
+    expect(window.history.state).toEqual({ tw: 0 })
+    // Adresswechsel, bevor useRoute steht (Texte und Thema laden noch).
+    window.location.hash = '#/kalkulation'
+    await vi.waitFor(() => expect(window.history.state).toEqual({ tw: 1 }))
+    const { result } = renderHook(() => frisch.useRoute())
+    act(() => window.history.back())
+    await vi.waitFor(() => expect(result.current[0].page).toBe('launchpad'))
+    expect(window.history.state).toEqual({ tw: 0 })
+  })
+})
 
 describe('useRoute', () => {
   it('liest den Hash beim Start', () => {

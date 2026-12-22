@@ -45,7 +45,7 @@ internal static class StammdatenEndpunkte
     {
         var anzahl = await db.Arbeitsplaetze.AsNoTracking().GroupBy(a => a.GruppeId).Select(g => new { g.Key, Anzahl = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Anzahl, ct);
         var gruppen = await db.Gruppen.AsNoTracking().OrderBy(g => g.Nummer).ToListAsync(ct);
-        return Results.Ok(gruppen.Select(g => new Arbeitsplatzgruppe(g.Id, g.Nummer, g.Bezeichnung, anzahl.GetValueOrDefault(g.Id), g.Version)));
+        return Results.Ok(gruppen.Select(g => new Arbeitsplatzgruppe(g.Id, g.Nummer, g.Bezeichnung, anzahl.GetValueOrDefault(g.Id), g.Version, g.Technologie)));
     }
 
     private static async Task<IResult?> PruefeGruppe(RessourcenDbContext db, ArbeitsplatzgruppeEingabe e, Guid? eigeneId, CancellationToken ct)
@@ -63,6 +63,10 @@ internal static class StammdatenEndpunkte
         {
             fehler["bezeichnung"] = b;
         }
+        if (Technologiezuordnung.PruefeGruppe(e.Technologie) is { } t)
+        {
+            fehler["technologie"] = t;
+        }
         return fehler.Count > 0 ? Antworten.Ungueltig(Gruppe, fehler) : null;
     }
 
@@ -72,10 +76,10 @@ internal static class StammdatenEndpunkte
         {
             return fehler;
         }
-        var g = new ArbeitsplatzgruppeEintrag { Id = Guid.CreateVersion7(), Nummer = eingabe.Nummer!, Bezeichnung = eingabe.Bezeichnung!.Trim(), Version = 1 };
+        var g = new ArbeitsplatzgruppeEintrag { Id = Guid.CreateVersion7(), Nummer = eingabe.Nummer!, Bezeichnung = eingabe.Bezeichnung!.Trim(), Technologie = Leer(eingabe.Technologie), Version = 1 };
         db.Gruppen.Add(g);
         return await Antworten.SichernAsync(db, Gruppe, "nummer", $"Die Arbeitsplatzgruppe {g.Nummer} gibt es schon.", ct)
-            ?? Results.Created($"/api/ressourcen/gruppen/{g.Id}", new Arbeitsplatzgruppe(g.Id, g.Nummer, g.Bezeichnung, 0, g.Version));
+            ?? Results.Created($"/api/ressourcen/gruppen/{g.Id}", new Arbeitsplatzgruppe(g.Id, g.Nummer, g.Bezeichnung, 0, g.Version, g.Technologie));
     }
 
     private static async Task<IResult> GruppeAendern(Guid id, ArbeitsplatzgruppeEingabe eingabe, RessourcenDbContext db, CancellationToken ct)
@@ -95,11 +99,14 @@ internal static class StammdatenEndpunkte
         }
         g.Nummer = eingabe.Nummer!;
         g.Bezeichnung = eingabe.Bezeichnung!.Trim();
+        g.Technologie = Leer(eingabe.Technologie);
         Antworten.NaechsteVersion(db, g, eingabe.Version);
         var anzahl = await db.Arbeitsplaetze.CountAsync(a => a.GruppeId == id, ct);
         return await Antworten.SichernAsync(db, Gruppe, "nummer", $"Die Arbeitsplatzgruppe {g.Nummer} gibt es schon.", ct)
-            ?? Results.Ok(new Arbeitsplatzgruppe(g.Id, g.Nummer, g.Bezeichnung, anzahl, g.Version));
+            ?? Results.Ok(new Arbeitsplatzgruppe(g.Id, g.Nummer, g.Bezeichnung, anzahl, g.Version, g.Technologie));
     }
+
+    private static string? Leer(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
     private static async Task<IResult> GruppeLoeschen(Guid id, int? version, RessourcenDbContext db, CancellationToken ct)
     {

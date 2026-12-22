@@ -10,16 +10,20 @@ import {
   deleteSchichtmodell,
   getGruppen,
   getSchichtmodelle,
+  getTechnologien,
+  updateGruppe,
   updateSchichtmodell,
   ApiError,
   type Arbeitsplatzgruppe,
   type Schichtmodell,
+  type Technologie,
 } from '../lib/api'
 import { describeSchichtmodell, formatHours, WOCHENTAGE } from '../lib/datum'
 import { useDarf } from '../lib/berechtigungen'
 import type { Route } from '../lib/router'
 import { formularstand, useUngesichert } from '../lib/ungesichert'
 import { baueSchichten, pruefeSchichtzeilen, stundenJeWoche, zeilenAusSchichten, type Schichtvorlage, type Schichtzeile } from '../lib/schicht'
+import { technologieName } from '../lib/technologie'
 import { mitFehlerfokus } from '../lib/fokus'
 import { bestaetige } from '../lib/rueckfrage'
 
@@ -35,6 +39,8 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
   const aendern = useDarf()('ressourcen.stammdaten.aendern')
   const [gruppen, setGruppen] = useState<Arbeitsplatzgruppe[] | null>(null)
   const [modelle, setModelle] = useState<Schichtmodell[] | null>(null)
+  const [technologien, setTechnologien] = useState<Technologie[]>([])
+  const [gTechnologie, setGTechnologie] = useState('')
   const [stand, setStand] = useState(0)
   const [meldung, setMeldung] = useState<Meldung | null>(null)
   const [arbeitet, setArbeitet] = useState(false)
@@ -54,7 +60,7 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
 
   useEffect(() => {
     const ctrl = new AbortController()
-    Promise.all([getGruppen(ctrl.signal), getSchichtmodelle(ctrl.signal)]).then(([g, m]) => { setGruppen(g); setModelle(m) }, (e: unknown) => {
+    Promise.all([getGruppen(ctrl.signal), getSchichtmodelle(ctrl.signal), getTechnologien(ctrl.signal)]).then(([g, m, t]) => { setGruppen(g); setModelle(m); setTechnologien(t) }, (e: unknown) => {
       if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Nicht geladen.', text: text(e) })
     })
     return () => ctrl.abort()
@@ -77,7 +83,8 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
   }
 
   const gruppeAnlegen = () => ausfuehren(async () => {
-    const g = await createGruppe({ nummer: gNummer.trim(), bezeichnung: gBezeichnung.trim() })
+    const g = await createGruppe({ nummer: gNummer.trim(), bezeichnung: gBezeichnung.trim(), technologie: gTechnologie || null })
+    setGTechnologie('')
     setGNummer('')
     setGBezeichnung('')
     return { tone: 'positive', title: `Gruppe ${g.nummer} angelegt.`, text: 'Sie steht bei den Arbeitsplätzen zur Auswahl.' }
@@ -101,6 +108,10 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
     if (!(await bestaetige({ titel: `Schichtmodell „${m.name}“ löschen?`, text: 'Das lässt sich nicht rückgängig machen.', aktion: 'Löschen' }))) return
     void ausfuehren(async () => { await deleteSchichtmodell(m.id, m.version); return { tone: 'positive', title: `Schichtmodell „${m.name}“ gelöscht.`, text: '' } })
   }
+  const gruppentechnologie = (g: Arbeitsplatzgruppe, technologie: string) => void ausfuehren(async () => {
+    const neu = await updateGruppe({ ...g, technologie: technologie || null })
+    return { tone: 'positive', title: `Gruppe ${neu.nummer} gesichert.`, text: technologie ? 'Arbeitsplätze ohne eigene Technologie nehmen diese Vorgabe.' : 'Ohne Vorgabe braucht jeder Arbeitsplatz der Gruppe eine eigene Technologie.' }
+  })
   const gruppeLoeschen = async (g: Arbeitsplatzgruppe) => {
     if (!(await bestaetige({ titel: `Gruppe ${g.nummer} löschen?`, text: 'Das lässt sich nicht rückgängig machen.', aktion: 'Löschen' }))) return
     void ausfuehren(async () => { await deleteGruppe(g.id, g.version); return { tone: 'positive', title: `Gruppe ${g.nummer} gelöscht.`, text: '' } })
@@ -150,6 +161,8 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
 
   const setzeZeile = (i: number, feld: keyof Schichtvorlage, wert: string) =>
     setZeilen((zs) => zs.map((z, j) => (j === i ? { ...z, [feld]: wert } : z)))
+
+  const technologiewahl = technologien.map((t) => ({ wert: t.kennung, text: t.bezeichnung }))
 
   return (
     <div className="tw-objpage">
@@ -303,6 +316,7 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
                 <tr>
                   <th scope="col" className="tw-col-key">Gruppe</th>
                   <th scope="col">Bezeichnung</th>
+                  <th scope="col">Technologie</th>
                   <th scope="col" className="tw-end">Arbeitsplätze</th>
                   <th scope="col"><span className="tw-visually-hidden">Aktion</span></th>
                 </tr>
@@ -312,6 +326,11 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
                   <tr key={g.id}>
                     <td className="tw-mono">{g.nummer}</td>
                     <td>{g.bezeichnung}</td>
+                    <td>
+                      {aendern
+                        ? <Auswahlliste zelle aria-label={`Technologie der Gruppe ${g.nummer}`} disabled={arbeitet} value={g.technologie ?? ''} leer="keine Vorgabe" eintraege={technologiewahl} onChange={(e) => { if (e.target.value !== (g.technologie ?? '')) gruppentechnologie(g, e.target.value) }} />
+                        : g.technologie ? technologieName(g.technologie, technologien) : '–'}
+                    </td>
                     <td className="tw-end">{g.anzahlArbeitsplaetze}</td>
                     <td className="tw-end" hidden={!aendern}>
                       <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" disabled={arbeitet} aria-label={`Gruppe ${g.nummer} löschen`} onClick={() => void gruppeLoeschen(g)}>Löschen</button>
@@ -326,6 +345,9 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
               </Field>
               <Field id="g-bezeichnung" label="Bezeichnung" required error={feldfehler['g-bezeichnung']}>
                 <input id="g-bezeichnung" className="tw-input" value={gBezeichnung} maxLength={200} aria-required="true" onChange={(e) => setGBezeichnung(e.target.value)} {...fieldAria('g-bezeichnung', feldfehler['g-bezeichnung'])} />
+              </Field>
+              <Field id="g-technologie" label="Technologie">
+                <Auswahlliste id="g-technologie" value={gTechnologie} leer="keine Vorgabe" eintraege={technologiewahl} onChange={(e) => setGTechnologie(e.target.value)} />
               </Field>
               <button type="submit" className="tw-btn" disabled={arbeitet}>Gruppe anlegen</button>
             </form>

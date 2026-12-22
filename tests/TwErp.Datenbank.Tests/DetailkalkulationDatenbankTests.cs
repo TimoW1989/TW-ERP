@@ -33,7 +33,7 @@ public sealed class DetailkalkulationDatenbankTests(DatenbankFixture db) : IClas
         new(typ, null, null, werte.ToDictionary(w => w.Name, w => (decimal?)w.Wert));
 
     private static Detailauftrag Absatz(decimal laenge, string schneidstoff = "HM") =>
-        new(new Detailkopf("P2", schneidstoff, 40m), [new Aufspannung("Futter", 20m, 0m, [E("laengsdrehen", ("dBis", 30m), ("laenge", laenge))])]);
+        new(Zerspanungskopf.Neu("P2", schneidstoff, 40m), [new Aufspannung("Futter", 20m, 0m, [E("laengsdrehen", ("dBis", 30m), ("laenge", laenge))])]);
 
     private static async Task<(Guid Id, int Version)> AnlegenAsync(HttpClient client, string bezeichnung)
     {

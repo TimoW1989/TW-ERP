@@ -289,6 +289,11 @@ namespace TwErp.Ressourcen.Persistenz.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("schichtmodell_id");
 
+                    b.Property<string>("Technologien")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("technologien");
+
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("integer")
@@ -352,6 +357,11 @@ namespace TwErp.Ressourcen.Persistenz.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("nummer");
+
+                    b.Property<string>("Technologie")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("technologie");
 
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
