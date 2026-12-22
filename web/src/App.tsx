@@ -13,6 +13,7 @@ import { saveTheme, UI5_THEMES, type Theme } from './lib/theme'
 import { verwirfUngesichertes } from './lib/ungesichert'
 import { useRoute } from './lib/useRoute'
 import { merke } from './lib/zuletzt'
+import { Aufgabenzaehler } from './components/Aufgabenzaehler'
 import { MessageStrip } from './components/MessageStrip'
 import { Pfadanzeige } from './components/Pfadanzeige'
 import { RueckfrageDialog } from './components/RueckfrageDialog'
@@ -22,6 +23,8 @@ import { VerlassenDialog } from './components/VerlassenDialog'
 import { ArbeitsplaetzePage } from './pages/ArbeitsplaetzePage'
 import { ArbeitsplatzEinstiegPage } from './pages/ArbeitsplatzEinstiegPage'
 import { ArbeitsplatzPage } from './pages/ArbeitsplatzPage'
+import { AufgabenPage } from './pages/AufgabenPage'
+import { AutomatikenPage } from './pages/AutomatikenPage'
 import { BetriebskalenderPage } from './pages/BetriebskalenderPage'
 import { KalkulationenPage } from './pages/KalkulationenPage'
 import { KapazitaetsuebersichtPage } from './pages/KapazitaetsuebersichtPage'
@@ -218,6 +221,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
           ]}
         />
         <div className="tw-shell-rechts">
+          {ich ? <Aufgabenzaehler ich={ich} seite={adresse} /> : null}
           <button type="button" className="tw-shell-btn" aria-label="Dunkle Darstellung" aria-pressed={theme === 'dark'}
             title={theme === 'dark' ? 'Helle Darstellung einschalten' : 'Dunkle Darstellung einschalten'}
             onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
@@ -328,6 +332,8 @@ function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | 
     case 'artikel-anlegen':
     case 'vorartikel-freigeben': return <ArtikelAnlegenPage key={route.page} route={route} onOpen={navigate} />
     case 'vorartikel': return <VorartikelPage onOpen={navigate} />
+    case 'aufgaben': return <AufgabenPage onOpen={navigate} />
+    case 'automatiken': return <AutomatikenPage />
     case 'nummernkreise': return <NummernkreisePage />
     case 'chargen': return <ChargenlistePage key={`${route.nurAnzeigen ? 'msc3' : 'msc2'}-${route.artikel ?? ''}`} nurAnzeigen={route.nurAnzeigen} artikel={route.artikel} onOpen={navigate} />
     case 'charge': return <ChargePage key={route.nurAnzeigen ? 'charge-anzeigen' : 'charge'} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />

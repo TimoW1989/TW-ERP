@@ -57,6 +57,10 @@ public sealed class TestAnmeldung(IOptionsMonitor<AuthenticationSchemeOptions> o
             new(TwClaims.Art, Sitzungsarten.Buero),
         };
         claims.AddRange(schluessel.Select(s => new Claim(TwClaims.Berechtigung, s)));
+        if (rolle.Length > 0)
+        {
+            claims.Add(new Claim(TwClaims.Rolle, rolle));
+        }
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, Anmeldeschemas.Test, TwClaims.Anmeldename, null));
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Anmeldeschemas.Test)));
     }

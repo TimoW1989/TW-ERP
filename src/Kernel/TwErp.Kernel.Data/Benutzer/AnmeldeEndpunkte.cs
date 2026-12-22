@@ -465,6 +465,7 @@ public static class BenutzerEndpunkte
         Mandantenverwaltung.Map(system);
         Kern.Mengeneinheiten.Map(system);
         Kern.Nummernkreispflege.Map(system);
+        Kern.Automatikpflege.Map(system);
         return app;
     }
 

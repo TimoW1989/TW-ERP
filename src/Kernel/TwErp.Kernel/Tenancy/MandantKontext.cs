@@ -59,13 +59,31 @@ public sealed class Systemlauf
 }
 
 /// <summary>
-/// Systemkontext für Hintergrundarbeit (Ereigniszusteller, später Fristenwächter, Importe): eigener Scope mit gesetztem
+/// Systemkontext für Hintergrundarbeit (Ereigniszusteller, Fristenwächter, später Importe): eigener Scope mit gesetztem
 /// Mandanten und Benutzer „system“, ohne HTTP-Sitzung. Der Mandant stammt aus dem Auftrag bzw. Ereignis und ist nie leer –
 /// ohne gültigen Mandanten gibt es keinen Systemkontext (Zielmodell „Hintergrund ohne Mandant“).
 /// </summary>
 public static class Systemkontext
 {
     public const string Benutzername = "system";
+
+    private const string Automatikanfang = Benutzername + " (Automatik ";
+
+    /// <summary>
+    /// Neuer Scope, in dem die Automatik <paramref name="automatik"/> handelt (Leitplanke F16). Ihre Kennung steht im Benutzernamen
+    /// „system (Automatik …)“ und damit an jeder Protokollzeile; <see cref="AutomatikAus"/> liest sie zurück.
+    /// </summary>
+    public static AsyncServiceScope AlsAutomatik(IServiceProvider dienste, string mandant, string automatik)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(automatik);
+        return Beginnen(dienste, mandant, $"Automatik {automatik}");
+    }
+
+    /// <summary>Kennung der Automatik aus dem Benutzernamen einer Protokollzeile; null, wenn keine Automatik gehandelt hat.</summary>
+    public static string? AutomatikAus(string? benutzername) =>
+        benutzername is not null && benutzername.StartsWith(Automatikanfang, StringComparison.Ordinal) && benutzername.EndsWith(')')
+            ? benutzername[Automatikanfang.Length..^1]
+            : null;
 
     /// <summary>Neuer Scope im Namen des Mandanten; der Aufrufer gibt ihn frei.</summary>
     public static AsyncServiceScope Beginnen(IServiceProvider dienste, string mandant, string? zweck = null)

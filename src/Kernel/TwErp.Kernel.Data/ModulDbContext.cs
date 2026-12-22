@@ -107,6 +107,11 @@ public abstract class ModulDbContext : DbContext
     /// <summary>Änderungsprotokoll dieses Schemas (Konzept Benutzerverwaltung 3.4), geschrieben in derselben Transaktion.</summary>
     public DbSet<Aenderung> Aenderungen => Set<Aenderung>();
 
+    /// <summary>Dienst des Scopes, in dem dieser Kontext läuft; null zur Entwurfszeit und wenn ihn niemand anbietet.</summary>
+    protected internal T? Dienst<T>()
+        where T : class =>
+        _dienste?.GetService<T>();
+
     protected abstract void KonfiguriereModell(ModelBuilder modelBuilder);
 
     /// <summary>Eigenschaften fremder Basisklassen (Identity), die nie protokolliert werden.</summary>

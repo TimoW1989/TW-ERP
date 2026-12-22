@@ -17,7 +17,8 @@
 //   #/chargen[/<nr>|/artikel/<nr>] → Chargen (MSC2), auch zu einem Artikel, #/charge-anzeigen/<nr> (MSC3), #/charge-anlegen[/<eltern>] (MSC1),
 //   #/verwendung[/<nr>] → Verwendungsnachweis rückwärts und vorwärts (MB56),
 //   #/betriebsmittel[/<nr>] → Betriebsmittel (CF02), #/betriebsmittel-anzeigen[/<nr>] (CF03), #/betriebsmittel-anlegen[/<vorlage>] (CF01),
-//   #/energiepreise → Energiepreise je Energieart (OP4E).
+//   #/energiepreise → Energiepreise je Energieart (OP4E),
+//   #/aufgaben → eigener Arbeitsvorrat (SBWP), #/automatiken → Automatiken, Fristen und Eskalation (SM36).
 // Listen tragen Suche, Filter, Sortierung und Seite dahinter: #/artikel?suche=rund&seite=2 (lib/listen).
 // /nEX meldet ab.
 // Direktaufruf per Link: #/t/KA03, #/t/KA02/12 oder ?t=KA03 bzw. ?t=KA02%2012 (wie im Transaktionscode-Feld).
@@ -66,6 +67,8 @@ export type Route =
   | { page: 'betriebsmittel'; nummer: string; nurAnzeigen?: boolean }
   | { page: 'betriebsmittel-anlegen'; vorlage?: string }
   | { page: 'energiepreise' }
+  | { page: 'aufgaben' }
+  | { page: 'automatiken' }
   | { page: 'abmelden' }
 
 const FEST: Record<string, Route> = {
@@ -104,6 +107,8 @@ const FEST: Record<string, Route> = {
   '/betriebsmittel-anzeigen': { page: 'betriebsmittelliste', nurAnzeigen: true },
   '/betriebsmittel-anlegen': { page: 'betriebsmittel-anlegen' },
   '/energiepreise': { page: 'energiepreise' },
+  '/aufgaben': { page: 'aufgaben' },
+  '/automatiken': { page: 'automatiken' },
 }
 
 /** Transaktionscodes → Route (Groß-/Kleinschreibung egal). CR02 mit Nummer: „/nCR02 3101“. */
@@ -142,6 +147,8 @@ export const TCODES: Readonly<Record<string, Route>> = {
   CF02: { page: 'betriebsmittelliste' },
   CF03: { page: 'betriebsmittelliste', nurAnzeigen: true },
   OP4E: { page: 'energiepreise' },
+  SBWP: { page: 'aufgaben' },
+  SM36: { page: 'automatiken' },
   EX: { page: 'abmelden' },
 }
 
@@ -254,6 +261,8 @@ export function hrefFor(route: Route): string {
     case 'betriebsmittel': return `#/${route.nurAnzeigen ? 'betriebsmittel-anzeigen' : 'betriebsmittel'}/${encodeURIComponent(route.nummer)}`
     case 'betriebsmittel-anlegen': return route.vorlage ? `#/betriebsmittel-anlegen/${encodeURIComponent(route.vorlage)}` : '#/betriebsmittel-anlegen'
     case 'energiepreise': return '#/energiepreise'
+    case 'aufgaben': return '#/aufgaben'
+    case 'automatiken': return '#/automatiken'
     case 'abmelden': return '#/'
   }
 }
@@ -365,6 +374,8 @@ export function berechtigungFuer(route: Route): string | null {
     case 'betriebsmittel': return 'ressourcen.betriebsmittel.sehen'
     case 'betriebsmittel-anlegen': return 'ressourcen.betriebsmittel.anlegen'
     case 'energiepreise': return 'ressourcen.stammdaten.sehen'
+    case 'aufgaben': return 'vorgang.aufgabe.sehen'
+    case 'automatiken': return 'system.automatik.sehen'
   }
 }
 

@@ -6,6 +6,7 @@ using TwErp.Kernel.Data.Suche;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
 using TwErp.Material.Domain;
+using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Material.Persistenz;
 
@@ -27,6 +28,24 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
 
     /// <summary>Name des eindeutigen Index Mandant + Kunde + Zeichnung (Meldung beim gleichzeitigen Anlegen).</summary>
     internal const string Zeichnungseindeutigkeit = "ix_artikel_kunde_zeichnung";
+
+    /// <summary>Geänderte Artikel melden, damit ihre Aufgabe gleich folgt; gerechnet wird im Hintergrund.</summary>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        // Vor dem Sichern lesen: danach gelten die Einträge als unverändert. Ein Index ändert immer auch seinen Artikel (Version).
+        ChangeTracker.DetectChanges();
+        var geaendert = ChangeTracker.Entries<ArtikelEintrag>().Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .Select(e => (e.Entity.MandantNummer, e.Entity.Nummer)).ToList();
+        var zeilen = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        if (geaendert.Count > 0 && Dienst<IAufgabenanstoss>() is { } aufgaben)
+        {
+            foreach (var mandant in geaendert.GroupBy(g => g.MandantNummer.Length > 0 ? g.MandantNummer : MandantNummer))
+            {
+                aufgaben.Anstossen(mandant.Key, Freigabeaufgaben.Definition.Kennung, [.. mandant.Select(g => g.Nummer)]);
+            }
+        }
+        return zeilen;
+    }
 
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {

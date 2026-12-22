@@ -273,6 +273,40 @@ namespace TwErp.Kernel.Data.Kern.Migrations
                     b.ToTable("eingang", "kern");
                 });
 
+            modelBuilder.Entity("TwErp.Kernel.Data.Kern.AutomatikEintrag", b =>
+                {
+                    b.Property<string>("MandantNummer")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Kennung")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("kennung");
+
+                    b.Property<bool>("Aktiv")
+                        .HasColumnType("boolean")
+                        .HasColumnName("aktiv");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("MandantNummer", "Kennung")
+                        .HasName("pk_automatik");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_automatik_mandant_nummer");
+
+                    b.ToTable("automatik", "kern");
+                });
+
             modelBuilder.Entity("TwErp.Kernel.Data.Kern.InstallationEintrag", b =>
                 {
                     b.Property<int>("Id")
@@ -437,6 +471,107 @@ namespace TwErp.Kernel.Data.Kern.Migrations
 
                             t.HasCheckConstraint("ck_nummernkreis_wert", "letzter_wert >= 0");
                         });
+                });
+
+            modelBuilder.Entity("TwErp.Kernel.Data.Kern.VorschlagEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Automatik")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("automatik");
+
+                    b.Property<string>("Endwert")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("endwert");
+
+                    b.Property<string>("Entscheidung")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("entscheidung");
+
+                    b.Property<DateTimeOffset?>("EntschiedenAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("entschieden_am");
+
+                    b.Property<string>("EntschiedenVon")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("entschieden_von");
+
+                    b.Property<DateTimeOffset>("ErstelltAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("erstellt_am");
+
+                    b.Property<string>("Feld")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("feld");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Modul")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("modul");
+
+                    b.Property<string>("Objektart")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("objektart");
+
+                    b.Property<string>("Objektschluessel")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("objektschluessel");
+
+                    b.Property<string>("Quelle")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("quelle");
+
+                    b.Property<decimal?>("Sicherheit")
+                        .HasPrecision(4, 3)
+                        .HasColumnType("numeric(4,3)")
+                        .HasColumnName("sicherheit");
+
+                    b.Property<string>("Wert")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("wert");
+
+                    b.HasKey("Id")
+                        .HasName("pk_vorschlag");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_vorschlag_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "Automatik", "Entscheidung")
+                        .HasDatabaseName("ix_vorschlag_mandant_nummer_automatik_entscheidung");
+
+                    b.HasIndex("MandantNummer", "Modul", "Objektart", "Objektschluessel", "Feld", "Automatik")
+                        .IsUnique()
+                        .HasDatabaseName("ix_vorschlag_offen")
+                        .HasFilter("entscheidung = 'Offen'");
+
+                    b.ToTable("vorschlag", "kern");
                 });
 #pragma warning restore 612, 618
         }

@@ -6,11 +6,12 @@ using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
 using TwErp.Material.Demo;
 using TwErp.Material.Domain;
+using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Material.Persistenz;
 
 /// <summary>Demodaten Material: Werkstoffe und Artikel (idempotent nach Nummer), Umrechnung nach denselben Regeln wie beim Sichern.</summary>
-internal sealed partial class MaterialDemodaten(MaterialDbContext db, IZaehleinheiten zaehleinheiten, INummernkreise nummern, Artikelnummern artikelnummern, ILogger<MaterialDemodaten> log) : IDemodaten
+internal sealed partial class MaterialDemodaten(MaterialDbContext db, IZaehleinheiten zaehleinheiten, INummernkreise nummern, Artikelnummern artikelnummern, ILogger<MaterialDemodaten> log, IAufgabenanstoss? aufgaben = null) : IDemodaten
 {
     public async Task AnlegenAsync(string mandant, CancellationToken ct = default)
     {
@@ -296,5 +297,6 @@ internal sealed partial class MaterialDemodaten(MaterialDbContext db, IZaehleinh
         db.ChangeTracker.Clear();
         await AnlegenAsync(mandant, ct);
         await transaktion.CommitAsync(ct);
+        aufgaben?.Anstossen(mandant, Freigabeaufgaben.Definition.Kennung, null);
     }
 }

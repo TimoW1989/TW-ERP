@@ -4,6 +4,7 @@ using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
+using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Ressourcen.Persistenz;
 
@@ -22,6 +23,23 @@ internal sealed class RessourcenDbContext(DbContextOptions<RessourcenDbContext> 
     public DbSet<BetriebsmittelEintrag> Betriebsmittel => Set<BetriebsmittelEintrag>();
 
     public DbSet<EnergiepreisEintrag> Energiepreise => Set<EnergiepreisEintrag>();
+
+    /// <summary>Geänderte Betriebsmittel melden, damit ihre Prüfaufgabe gleich folgt; gerechnet wird im Hintergrund.</summary>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        ChangeTracker.DetectChanges();
+        var geaendert = ChangeTracker.Entries<BetriebsmittelEintrag>().Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .Select(e => (e.Entity.MandantNummer, e.Entity.Nummer)).ToList();
+        var zeilen = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        if (geaendert.Count > 0 && Dienst<IAufgabenanstoss>() is { } aufgaben)
+        {
+            foreach (var mandant in geaendert.GroupBy(g => g.MandantNummer.Length > 0 ? g.MandantNummer : MandantNummer))
+            {
+                aufgaben.Anstossen(mandant.Key, Pruefaufgaben.Definition.Kennung, [.. mandant.Select(g => g.Nummer)]);
+            }
+        }
+        return zeilen;
+    }
 
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {

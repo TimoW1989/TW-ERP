@@ -10,8 +10,10 @@ using TwErp.Kernel.Data;
 using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Nummern;
+using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Ressourcen;
 
@@ -34,6 +36,9 @@ public sealed class RessourcenModule : IModule
     {
         Schicht = Kernel.Modules.Schicht.Stammdaten,
         FruehereKennungen = [FruehereKennung],
+        Nutzt = ["vorgang"],
+        Vorgangstypen = [Pruefaufgaben.Vorgangstyp],
+        Automatiken = [Pruefaufgaben.Definition],
         Nummernkreise = [new(Betriebsmittelregeln.Nummernkreis, "Betriebsmittel", Betriebsmittelregeln.Nummernformat)],
         Transaktionscodes =
         [
@@ -60,6 +65,8 @@ public sealed class RessourcenModule : IModule
         services.AddScoped<IBetriebsmittelAuskunft, BetriebsmittelAuskunft>();
         services.AddScoped<IEnergieAuskunft, EnergieAuskunft>();
         services.AddScoped<INummernkreisBestand, BetriebsmittelNummernbestand>();
+        services.AddScoped<IObjektbezugAufloeser, Objektaufloeser>();
+        services.AddScoped<IAufgabenquelle, Pruefaufgaben>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

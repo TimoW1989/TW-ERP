@@ -55,6 +55,3 @@ public sealed class ErweiterungspunktAttribute(bool mehrfach = true) : Attribute
 /// <param name="Bezeichnung">Klartext, z. B. „Kalkulation anlegen“.</param>
 /// <param name="Berechtigung">Schlüssel, den die Seite verlangt (null: jeder Angemeldete).</param>
 public sealed record Transaktionscode(string Code, string Bezeichnung, string? Berechtigung);
-
-/// <summary>Vorgangstyp, den ein Modul besitzt (Zielmodell „Vorgänge“); kommt mit dem Modul <c>vorgang</c>.</summary>
-public sealed record Vorgangstyp(string Kennung, string Bezeichnung);

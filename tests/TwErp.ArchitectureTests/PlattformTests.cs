@@ -4,12 +4,15 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using TwErp.Kernel.Automatik;
 using TwErp.Kernel.Ereignisse;
 using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Nummern;
+using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Vorgang.Contracts;
 
 namespace TwErp.ArchitectureTests;
 
@@ -322,5 +325,57 @@ public partial class PlattformTests
         Assert.Contains("2 bis 8", Assert.Throws<InvalidOperationException>(() => K(basis with { Transaktionscodes = [new("x1", "X", null)] })).Message, StringComparison.Ordinal);
         Assert.Contains("nicht in diesem Modul", Assert.Throws<InvalidOperationException>(() => K(basis with { Transaktionscodes = [new("MX01", "X", "kalkulation.kalkulation.sehen")] })).Message, StringComparison.Ordinal);
         Assert.Contains("mehrfach", Assert.Throws<InvalidOperationException>(() => K(basis with { Transaktionscodes = [new("SU01", "X", null)] })).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Katalog_prueft_Vorgangstypen_und_Automatiken()
+    {
+        static ModuleCatalog K(ModuleManifest m) => new([new TestModul(m)]);
+        static string Fehler(ModuleManifest m) => Assert.Throws<InvalidOperationException>(() => K(m)).Message;
+        var basis = new ModuleManifest("material", "Material", "1", [], [new("material.artikel.sehen", "x", "g")]);
+        var typ = new Vorgangstyp("material.freigabe.offen", "Freigeben", "Artikel", "material.artikel.sehen", Systemrollen.Arbeitsvorbereitung);
+        var automatik = new AutomatikDefinition("material.freigabe.melden", "Melden", "Meldet.", Automatikstufe.Selbsttaetig, "Ausschalten.");
+
+        var gut = K(basis with { Vorgangstypen = [typ], Automatiken = [automatik] });
+        Assert.Same(typ, gut.Vorgangstypen[typ.Kennung]);
+        Assert.Same(automatik, gut.Automatiken[automatik.Kennung]);
+
+        Assert.Contains("Form material.", Fehler(basis with { Vorgangstypen = [typ with { Kennung = "auftrag.termin.offen" }] }), StringComparison.Ordinal);
+        Assert.Contains("kein Recht dieses Moduls", Fehler(basis with { Vorgangstypen = [typ with { Sehen = "system.benutzer.sehen" }] }), StringComparison.Ordinal);
+        Assert.Contains("mitgelieferte Rolle", Fehler(basis with { Vorgangstypen = [typ with { Rolle = "Chef" }] }), StringComparison.Ordinal);
+        Assert.Contains("mehrfach", Fehler(basis with { Vorgangstypen = [typ, typ] }), StringComparison.Ordinal);
+        Assert.Contains("höchstens 60", Fehler(basis with { Automatiken = [automatik with { Kennung = "material.freigabe." + new string('x', 60) }] }), StringComparison.Ordinal);
+        // Leitplanke F16: selbsttätig läuft nur, was sich zurücknehmen lässt.
+        Assert.Contains("Rücknahme", Fehler(basis with { Automatiken = [automatik with { Ruecknahme = " " }] }), StringComparison.Ordinal);
+        Assert.Contains("mehrfach", Fehler(basis with { Automatiken = [automatik, automatik] }), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Jede_Aufgabenquelle_gehoert_zu_Automatik_und_Vorgangstyp_des_eigenen_Manifests()
+    {
+        var gefunden = 0;
+        foreach (var m in Modullandschaft.Module)
+        {
+            var services = new ServiceCollection();
+            m.Modul.RegisterServices(services, new ConfigurationBuilder().Build());
+            foreach (var quelle in services.Where(d => d.ServiceType == typeof(IAufgabenquelle)).Select(d => d.ImplementationType!))
+            {
+                // Kennungen brauchen weder Datenbank noch Dienste.
+                var q = (IAufgabenquelle)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(quelle);
+                Assert.Contains(m.Manifest.Automatiken, a => a.Kennung == q.Automatik && a.Stufe == Automatikstufe.Selbsttaetig);
+                Assert.Contains(m.Manifest.Vorgangstypen, t => t.Kennung == q.Typ);
+                gefunden++;
+            }
+            // Wer Aufgaben zu seinen Objekten führt, muss sie auch auflösen können; sonst stünde nur „nicht sichtbar“ da.
+            Assert.True(m.Manifest.Vorgangstypen.Count == 0 || services.Any(d => d.ServiceType == typeof(IObjektbezugAufloeser)), $"{m.Id}: IObjektbezugAufloeser fehlt.");
+        }
+        Assert.True(gefunden >= 2);
+    }
+
+    [Fact]
+    public void Automatik_steht_im_Namen_des_Systemkontexts_und_laesst_sich_zuruecklesen()
+    {
+        Assert.Equal("material.freigabe.melden", Kernel.Tenancy.Systemkontext.AutomatikAus("system (Automatik material.freigabe.melden)"));
+        Assert.All(new[] { null, "system", "system (Ereignis material.artikel.freigegeben)", "demo.av" }, n => Assert.Null(Kernel.Tenancy.Systemkontext.AutomatikAus(n)));
     }
 }

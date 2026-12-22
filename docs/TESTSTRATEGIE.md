@@ -388,3 +388,21 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | „Zuletzt bearbeitet“: Artikel | 2.218 / 3.020 ms, 74 MB | 5 / 8 ms, 2 KB |
 | Büro-Mix 100 Benutzer | 3.191 / 14.585 ms, 11 von 365 gescheitert | 16 / 54 ms, kein Fehler |
 | Büro-Mix 400 Benutzer | nicht benutzbar, 502 von 720 gescheitert | 16 / 60 ms, kein Fehler |
+
+## Paket 9a: Aufgaben, Fristenwächter und Grundlage der Automatik
+
+| Kriterium | Test |
+| --- | --- |
+| Frist in Arbeitszeit über Feiertag, Wochenende, Feierabend und beide Zeitumstellungen (Referenzwerte von Hand); zwischen Beginn und Frist liegen genau die Arbeitsstunden, Minute für Minute gegengezählt | `ArbeitszeitTests` (FsCheck), Betriebskalender: `VorgangDatenbankTests` |
+| Keine doppelte Aufgabe je Anlass; vom System Erledigtes öffnet sich wieder, von Hand Erledigtes nicht; zweimal abgleichen ändert nichts | `AufgabenregelnTests` (FsCheck), `VorgangDatenbankTests` |
+| Zwei Host-Instanzen gleichzeitig wirken einmal (Aufgabe, Verlauf, Protokoll) | `VorgangDatenbankTests` |
+| Nach einem Stillstand wird nachgeholt, je Lauf höchstens eine Eskalationsstufe; Kette je Rolle, Rollen ohne Leserecht werden übersprungen | `VorgangDatenbankTests`, `AufgabenregelnTests` |
+| Vorartikel, dem nur die Freigabe fehlt, und neuer Index in Arbeit → Aufgabe der AV, mit der Freigabe erledigt | `VorgangDatenbankTests` |
+| Prüffrist naht oder ist überschritten → Aufgabe zum Prüfdatum, mit der nächsten Frist erledigt | `VorgangDatenbankTests`, `e2e/aufgaben.spec.ts` |
+| Ohne Leserecht am Objekt keine Zeile, keine Zahl, kein Einzelabruf, keine Aktion; gelöschtes Objekt verrät keinen Text; Mandanten getrennt | `VorgangDatenbankTests` |
+| Automatik je Mandant abschaltbar, zieht offene Aufgaben zurück, nur mit Recht; Kennung, Rücknahme und Vorgangstyp im Manifest geprüft | `VorgangDatenbankTests`, `PlattformTests`, `e2e/aufgaben.spec.ts` |
+| Änderungsprotokoll und Verlauf zeigen „vom System“ mit Automatik | `VorgangDatenbankTests`, `aufgaben.test.ts`, `e2e/aufgaben.spec.ts` |
+| Vorschlagsspeicher: ein offener Vorschlag je Feld, erste Entscheidung zählt, ausgeschaltet kein Vorschlag | `VorgangDatenbankTests` |
+| Annehmen, weitergeben (nur an Berechtigte), zurückstellen, kommentieren, erledigen mit Begründung, wieder öffnen; Konflikt mit „Neu laden“ | `VorgangDatenbankTests`, `AufgabenPage.test.tsx`, `e2e/aufgaben.spec.ts` |
+| Zähler in der Kopfleiste, Startseite mit direktem Weg zum Objekt; der Zähler verlängert die Sitzung nicht | `AufgabenPage.test.tsx`, `VorgangDatenbankTests`, `e2e/aufgaben.spec.ts` |
+| axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/aufgaben.visual.ts` |

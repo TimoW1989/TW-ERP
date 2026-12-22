@@ -66,7 +66,7 @@ dotnet run --project src/Host/TwErp.Host      # http://localhost:5080
 |---|---|
 | Format/Codestil | `dotnet format TwErp.slnx --verify-no-changes` |
 | Analyse (Analyzer `latest-recommended`, Codestil im Build) | `dotnet build TwErp.slnx -c Release` (muss ohne Warnung bauen) |
-| Unit- und Eigenschaftstests (xUnit, FsCheck) | `dotnet test tests/TwErp.Kalkulation.Tests`, `dotnet test tests/TwErp.Ressourcen.Tests`, `dotnet test tests/TwErp.Kernel.Tests` (Mengen), `dotnet test tests/TwErp.Material.Tests` |
+| Unit- und Eigenschaftstests (xUnit, FsCheck) | `dotnet test tests/TwErp.Kalkulation.Tests`, `dotnet test tests/TwErp.Ressourcen.Tests`, `dotnet test tests/TwErp.Kernel.Tests` (Mengen), `dotnet test tests/TwErp.Material.Tests`, `dotnet test tests/TwErp.Vorgang.Tests` |
 | Architekturtests (Modulgrenzen) | `dotnet test tests/TwErp.ArchitectureTests` |
 | Integrationstests (Host im Speicher, HTTP, ohne Datenbank) | `dotnet test tests/TwErp.Host.Tests` |
 | Betriebswerkzeug (Einrichten, Update, Rückfall, Freigaberegel; simulierte Dienste) | `dotnet test tests/TwErp.Betrieb.Tests` |
@@ -141,6 +141,9 @@ Nicht `dotnet user-secrets list` ausführen (zeigt das Passwort). User Secrets g
 | `Ereignisse:Zusteller` | `true` | Hintergrunddienst stellt Ereignisse aus allen Ausgangsbüchern zu (Datenbanktests: `false`, sie rufen `Ereigniszusteller.ZustellenAsync` selbst) |
 | `Ereignisse:IntervallMillisekunden` | `2000` | Abstand der Durchläufe (mindestens 100) |
 | `Ereignisse:MaxVersuche` | `10` | danach Totliste (`ausgang.tot`); Abstand der Wiederholungen 2^Versuch s, höchstens 1 h |
+| `Vorgang:Waechter` | `true` | Fristenwächter als Hintergrunddienst (Datenbanktests: `false`, sie rufen `Fristenwaechter.LaufAsync` selbst) |
+| `Vorgang:IntervallSekunden` | `60` | Abstand der Fristprüfung (Eskalation) |
+| `Vorgang:AbgleichMinuten` | `10` | Abstand des vollständigen Abgleichs aller Automatiken; nach dem Sichern eines Objekts folgt seine Aufgabe ohnehin in unter zwei Sekunden |
 | `Betrieb:Ordner` | aus `--konfig` | Ordner `betrieb` der Installation (Aufträge, Zustand des Betriebsdienstes). Ergibt sich aus `<Wurzel>/<umg>/konfig/twerp.json`; ohne Installation leer |
 | `Betrieb:Updatewaechter` | `true` | Hintergrunddienst, der geplante Updates übergibt und Ergebnisse einträgt (Tests rufen `Updatesteuerung.DurchlaufAsync` selbst) |
 | `Betrieb:ForwardedHeaders` | `false` | X-Forwarded-For/-Proto nur von 127.0.0.1/::1 übernehmen (hinter einem Reverse Proxy, Paket 3) |
@@ -361,6 +364,8 @@ dotnet ef migrations add <Name> --project src/Modules/Kalkulation/TwErp.Kalkulat
 dotnet ef migrations add <Name> --project src/Kernel/TwErp.Kernel.Data --startup-project src/Kernel/TwErp.Kernel.Data --context BenutzerDbContext --output-dir Benutzer/Migrations
 # Ressourcen (Schema ressourcen)
 dotnet ef migrations add <Name> --project src/Modules/Ressourcen/TwErp.Ressourcen --startup-project src/Modules/Ressourcen/TwErp.Ressourcen --context RessourcenDbContext --output-dir Persistenz/Migrations
+# Vorgang (Schema vorgang)
+dotnet ef migrations add <Name> --project src/Modules/Vorgang/TwErp.Vorgang --startup-project src/Modules/Vorgang/TwErp.Vorgang --context VorgangDbContext --output-dir Persistenz/Migrations
 # Material (Schema material)
 dotnet ef migrations add <Name> --project src/Modules/Material/TwErp.Material --startup-project src/Modules/Material/TwErp.Material --context MaterialDbContext --output-dir Persistenz/Migrations
 ```
@@ -546,6 +551,35 @@ Fehler → Wiederholung, nach `MaxVersuche` Totliste. Ereignisse ändern ihre Fo
 Hintergrundarbeit ohne Ereignis: `await using var scope = Systemkontext.Beginnen(dienste, mandant, "Zweck")`.
 Beispiel: `TwErp.Ressourcen.Contracts.IArbeitsplatzAuskunft` (Nummer, Bezeichnung, Gruppe, Stundensatz
 gesamt, gesperrt) – implementiert von `Persistenz/ArbeitsplatzAuskunft.cs`, genutzt von der Kalkulation.
+
+### Aufgaben und Automatiken
+
+**Aufgabe aus einer Benutzeraktion** (z. B. Rückfrage in der Anfragemappe): Vorgangstyp im Manifest anmelden (`Vorgangstypen`: Kennung, Objektart,
+Leserecht am Objekt, zuständige Rolle, Frist in Arbeitsstunden, Eskalation), `IObjektbezugAufloeser` für die Objektart anbieten und nach dem Sichern
+`IAufgaben` aufrufen (`GetService`, das Modul Vorgang kann fehlen):
+
+```csharp
+await aufgaben.AnlegenAsync(new("kalkulation.anfrage.rueckfrage", "AN-26-0012", "rueckfrage:3", "Toleranz an Maß 40 klären") { Rolle = Systemrollen.Vertrieb, FristTag = abgabe }, ct);
+await aufgaben.ErledigenAsync("kalkulation.anfrage.rueckfrage", "AN-26-0012", "rueckfrage:3", "Antwort eingetragen.", ct);
+```
+
+Der **Anlass** ist der Schlüssel gegen Doppelte: gleicher Anlass = dieselbe Aufgabe, neuer Fall = neuer Anlass. Hat das System sie erledigt, öffnet derselbe
+Anlass sie wieder; hat ein Mensch sie erledigt, bleibt sie es. Der Text ist für jeden sichtbar, der das Objekt lesen darf: keine Preise oder Sätze.
+`FristStunden` zählt in Arbeitszeit nach Betriebskalender, `FristTag` ist ein Kalendertag (Termin gegenüber dem Kunden).
+
+**Aufgabe aus einem Zustand** (Frist naht, Freigabe fehlt): `IAufgabenquelle` implementieren und als Automatik anmelden. Sie nennt nur, welche Aufgaben jetzt offen
+sein sollen; Anlegen, Erledigen und Nachholen übernimmt der Fristenwächter. Nach dem Sichern `IAufgabenanstoss.Anstossen(mandant, automatik, schluessel)`, am einfachsten
+in `SaveChangesAsync` des eigenen DbContext. Vorbilder: `Freigabeaufgaben` (Material), `Pruefaufgaben` (Ressourcen).
+
+**Automatik** (Leitplanke F16): im Manifest unter `Automatiken` mit Stufe anmelden, selbsttätige nur mit Rücknahme. Vor jeder Wirkung
+`IAutomatiken.IstAktivAsync(kennung)` fragen; Hintergrundarbeit läuft in `Systemkontext.AlsAutomatik(dienste, mandant, kennung)`, dann steht sie im Änderungsprotokoll als
+„System: <Bezeichnung>“ (`vomSystem`, `automatik`, `automatikBezeichnung`). Stufe Vorschlagen: `IVorschlaege.VorschlagenAsync`, und wenn der Benutzer entscheidet,
+`EntscheidenAsync` (null = abgelehnt, gleicher Wert = angenommen, anderer = geändert); SM36 zählt mit. Den Wert übernimmt das Modul selbst mit den Rechten des Benutzers.
+
+**Rechte:** Eine Aufgabe erscheint nur, wenn der Benutzer das Leserecht `Sehen` des Typs hat, auch wenn seine Rolle zuständig ist. Bezeichnung, Text und Verlauf
+fehlen, wenn `IObjektbezugAufloeser` das einzelne Objekt nicht liefert. Weitergeben und Eskalieren gehen nur an Rollen, die Aufgabe und Objekt sehen dürfen.
+
+**Zähler und Hinweise**, die jeder Browser von selbst abfragt, tragen `.Hintergrundabfrage()`: sie verlängern die Sitzung nicht.
 
 Eigenes SQL in Migrationen (`migrationBuilder.Sql`) schreibt das Schema immer in Anführungszeichen
 (`"kalkulation".tabelle`); der Generator ersetzt es in Tests durch das Schema mit Präfix.

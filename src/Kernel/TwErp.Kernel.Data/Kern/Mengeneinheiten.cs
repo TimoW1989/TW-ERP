@@ -248,6 +248,9 @@ internal sealed class KernDemodaten(KernDbContext db) : IDemodaten
         await db.Mengeneinheiten.IgnoreQueryFilters().Where(e => e.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         // Nummernkreise beginnen neu: der nächste Zug liest den Bestand der Module (nach deren Zurücksetzen).
         await db.Nummernkreise.IgnoreQueryFilters().Where(n => n.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        // Automatiken wieder nach Vorgabe, Vorschläge zu den gelöschten Objekten weg.
+        await db.Automatiken.IgnoreQueryFilters().Where(a => a.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Vorschlaege.IgnoreQueryFilters().Where(v => v.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         db.ChangeTracker.Clear();
         await AnlegenAsync(mandant, ct);
     }

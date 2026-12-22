@@ -8,6 +8,7 @@ using TwErp.Kernel.Modules;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material;
 using TwErp.Testhilfen;
+using TwErp.Vorgang;
 
 namespace TwErp.ArchitectureTests;
 
@@ -201,7 +202,7 @@ public class BerechtigungskatalogTests
             "material.werkstoff.sehen", "material.werkstoff.anlegen", "material.werkstoff.aendern", "material.werkstoff.loeschen",
             "material.artikel.sehen", "material.artikel.anlegen", "material.artikel.aendern", "material.artikel.loeschen", "material.vorartikel.anlegen",
             "material.charge.sehen", "material.charge.anlegen", "material.zeugnis.sehen", "material.rezyklat.pruefen",
-            "system.mengeneinheit.sehen", "system.mengeneinheit.aendern"] },
+            "vorgang.aufgabe.sehen", "vorgang.aufgabe.bearbeiten", "system.mengeneinheit.sehen", "system.mengeneinheit.aendern"] },
         { Systemrollen.Arbeitsvorbereitung, [
             "kalkulation.kalkulation.sehen", "kalkulation.kalkulation.anlegen", "kalkulation.kalkulation.aendern", "kalkulation.details.sehen",
             "kalkulation.schnittwerte.sehen", "kalkulation.schnittwerte.aendern", "kalkulation.vorlagen.sehen",
@@ -214,8 +215,8 @@ public class BerechtigungskatalogTests
             "material.vorartikel.anlegen", "material.artikel.freigeben", "material.artikel.archivieren",
             "material.charge.sehen", "material.charge.anlegen", "material.charge.aendern", "material.charge.loeschen",
             "material.zeugnis.sehen", "material.zeugnis.aendern", "material.rezyklat.pruefen",
-            "system.mengeneinheit.sehen", "system.mengeneinheit.aendern"] },
-        { Systemrollen.Vertrieb, ["kalkulation.kalkulation.sehen", "material.vorartikel.anlegen", "material.werkstoff.sehen", "material.artikel.sehen", "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen", "system.mengeneinheit.sehen"] },
+            "vorgang.aufgabe.sehen", "vorgang.aufgabe.bearbeiten", "system.mengeneinheit.sehen", "system.mengeneinheit.aendern"] },
+        { Systemrollen.Vertrieb, ["vorgang.aufgabe.sehen", "vorgang.aufgabe.bearbeiten", "kalkulation.kalkulation.sehen", "material.vorartikel.anlegen", "material.werkstoff.sehen", "material.artikel.sehen", "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen", "system.mengeneinheit.sehen"] },
         { Systemrollen.Werker, ["ressourcen.arbeitsplatz.sehen", "ressourcen.kalender.sehen", "ressourcen.betriebsmittel.sehen", "material.werkstoff.sehen", "material.artikel.sehen",
             "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen"] },
         { Systemrollen.NurLesen, [
@@ -228,7 +229,7 @@ public class BerechtigungskatalogTests
     [MemberData(nameof(Rollentabelle))]
     public void Mitgelieferte_Rollen_entsprechen_der_Tabelle_im_Konzept(string rolle, string[] schluessel)
     {
-        var katalog = new ModuleCatalog([new KalkulationModule(), new RessourcenModule(), new MaterialModule()]).Berechtigungen;
+        var katalog = new ModuleCatalog([new KalkulationModule(), new RessourcenModule(), new MaterialModule(), new VorgangModule()]).Berechtigungen;
 
         Assert.Equal(schluessel.Order(StringComparer.Ordinal), katalog.Rolle(rolle).Order(StringComparer.Ordinal));
     }
@@ -237,7 +238,7 @@ public class BerechtigungskatalogTests
     [Fact]
     public void Nummer_vorgeben_steht_in_keiner_mitgelieferten_Rolle_auch_nicht_beim_Administrator()
     {
-        var katalog = new ModuleCatalog([new KalkulationModule(), new RessourcenModule(), new MaterialModule()]).Berechtigungen;
+        var katalog = new ModuleCatalog([new KalkulationModule(), new RessourcenModule(), new MaterialModule(), new VorgangModule()]).Berechtigungen;
 
         Assert.Equal(["material.artikelnummer.vorgeben"], katalog.Alle.Where(b => b.NurGezielt).Select(b => b.Schluessel));
         Assert.All(Systemrollen.Alle, r => Assert.DoesNotContain("material.artikelnummer.vorgeben", katalog.Rolle(r)));
@@ -248,7 +249,7 @@ public class BerechtigungskatalogTests
     [Fact]
     public void Werker_Berechtigungen_sind_am_Terminal_nutzbar()
     {
-        var katalog = new ModuleCatalog([new KalkulationModule(), new RessourcenModule(), new MaterialModule()]).Berechtigungen;
+        var katalog = new ModuleCatalog([new KalkulationModule(), new RessourcenModule(), new MaterialModule(), new VorgangModule()]).Berechtigungen;
 
         Assert.All(katalog.Rolle(Systemrollen.Werker), s => Assert.True(katalog.Finde(s)!.AmTerminal, s));
         Assert.DoesNotContain(katalog.Alle, b => b.AmTerminal && b.Modul == Kernberechtigungen.Kennung);
