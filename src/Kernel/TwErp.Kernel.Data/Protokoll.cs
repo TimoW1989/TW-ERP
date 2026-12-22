@@ -5,7 +5,9 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata;
+using TwErp.Kernel.Modules;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Kernel.Tenancy;
 
 namespace TwErp.Kernel.Data;
 
@@ -90,6 +92,9 @@ public sealed record AenderungFeld(string Feld, string? Alt, string? Neu, string
 public sealed record AenderungFeldAusgabe(string Feld, string? Alt, string? Neu);
 
 /// <summary>Protokollzeile für die Oberfläche; Felder ohne Feldberechtigung des Lesers sind entfernt.</summary>
+/// <param name="VomSystem">Hintergrundarbeit statt eines Benutzers (Automatik, Ereignis, Start).</param>
+/// <param name="Automatik">Kennung der Automatik, die gehandelt hat (Leitplanke F16); sonst null.</param>
+/// <param name="AutomatikBezeichnung">Ihr Klartext aus dem Manifest; null, wenn das Modul nicht mehr installiert ist.</param>
 public sealed record AenderungAusgabe(
     Guid Id,
     DateTimeOffset Zeit,
@@ -100,7 +105,10 @@ public sealed record AenderungAusgabe(
     string Objektschluessel,
     string Aktion,
     IReadOnlyList<AenderungFeldAusgabe> Felder,
-    int Verborgen);
+    int Verborgen,
+    bool VomSystem = false,
+    string? Automatik = null,
+    string? AutomatikBezeichnung = null);
 
 /// <summary>Filter für das Protokoll; alle Angaben optional.</summary>
 public sealed record AenderungFilter(string? Objektart = null, string? Objektschluessel = null, string? Benutzer = null, DateTimeOffset? Von = null, DateTimeOffset? Bis = null, int Anzahl = 200);
@@ -164,11 +172,16 @@ public static class Aenderungsprotokoll
         }
         var zeilen = await abfrage.OrderByDescending(a => a.Zeit).ThenByDescending(a => a.Id).Take(Math.Clamp(filter.Anzahl, 1, 1000)).ToListAsync(ct);
         var schluessel = await rechte.SchluesselAsync(ct);
+        var automatiken = db.Dienst<ModuleCatalog>()?.Automatiken;
         return [.. zeilen.Select(a =>
         {
             var felder = JsonSerializer.Deserialize<List<AenderungFeld>>(a.Aenderungen, Json) ?? [];
             var sichtbar = felder.Where(f => f.Berechtigung is null || schluessel.Contains(f.Berechtigung)).Select(f => new AenderungFeldAusgabe(f.Feld, f.Alt, f.Neu)).ToList();
-            return new AenderungAusgabe(a.Id, a.Zeit, db.LogischesSchema, a.MandantNummer, a.BenutzerName, a.Objektart, a.Objektschluessel, a.Aktion, sichtbar, felder.Count - sichtbar.Count);
+            // Ein Benutzer hat immer eine Id; nur ohne sie darf der Name als Kennung des Systems gelten.
+            var vomSystem = a.BenutzerId is null && a.BenutzerName.StartsWith(Systemkontext.Benutzername, StringComparison.Ordinal);
+            var automatik = vomSystem ? Systemkontext.AutomatikAus(a.BenutzerName) : null;
+            return new AenderungAusgabe(a.Id, a.Zeit, db.LogischesSchema, a.MandantNummer, a.BenutzerName, a.Objektart, a.Objektschluessel, a.Aktion, sichtbar, felder.Count - sichtbar.Count,
+                vomSystem, automatik, automatik is null ? null : automatiken?.GetValueOrDefault(automatik)?.Bezeichnung);
         })];
     }
 

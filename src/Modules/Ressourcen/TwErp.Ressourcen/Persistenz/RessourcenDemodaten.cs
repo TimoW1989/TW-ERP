@@ -3,6 +3,7 @@ using TwErp.Ressourcen.Demo;
 using TwErp.Ressourcen.Contracts;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
+using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Ressourcen.Persistenz;
 
@@ -10,7 +11,7 @@ namespace TwErp.Ressourcen.Persistenz;
 /// Demodaten des Moduls Ressourcen: Gruppen, Schichtmodelle, sechs Arbeitsplätze mit Energiebedarf, Feiertage 2026 und 2027,
 /// Energiepreise und neun Betriebsmittel (eine Form im Kundeneigentum, ein überfälliges Prüfmittel).
 /// </summary>
-internal sealed class RessourcenDemodaten(RessourcenDbContext db, INummernkreise nummern) : IDemodaten
+internal sealed class RessourcenDemodaten(RessourcenDbContext db, INummernkreise nummern, IAufgabenanstoss? aufgaben = null) : IDemodaten
 {
     /// <summary>Idempotent: fehlende Einträge (nach Nummer bzw. Name) werden angelegt, Vorhandenes bleibt.</summary>
     public async Task AnlegenAsync(string mandant, CancellationToken ct = default)
@@ -200,5 +201,6 @@ internal sealed class RessourcenDemodaten(RessourcenDbContext db, INummernkreise
         db.ChangeTracker.Clear();
         await AnlegenAsync(mandant, ct);
         await transaktion.CommitAsync(ct);
+        aufgaben?.Anstossen(mandant, Pruefaufgaben.Definition.Kennung, null);
     }
 }

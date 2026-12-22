@@ -8,18 +8,20 @@ using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Nummern;
+using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
 using TwErp.Material.Domain;
 using TwErp.Material.Persistenz;
+using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Material;
 
 /// <summary>
 /// Material: Werkstoffe, Halbzeugformen und Artikel als Träger von Einheit, Werkstoff, Form und Rezyklat-Merkmal
 /// (Konzept Kern-Datenmodell, Paket A) sowie Chargen mit Genealogie, Rezyklatanteil und Zeugnissen (Paket B1).
-/// Kennt kein anderes Fachmodul.
+/// Kennt kein anderes Fachmodul, nur die Plattform (<c>vorgang</c>: Aufgabe für offene Freigaben).
 /// </summary>
 public sealed class MaterialModule : IModule
 {
@@ -29,6 +31,9 @@ public sealed class MaterialModule : IModule
     public ModuleManifest Manifest { get; } = new(Kennung, "Material", "0.5.0", [], MaterialBerechtigungen.Alle, MaterialBerechtigungen.Rollen)
     {
         Schicht = Schicht.Stammdaten,
+        Nutzt = ["vorgang"],
+        Vorgangstypen = [Freigabeaufgaben.Vorgangstyp],
+        Automatiken = [Freigabeaufgaben.Definition],
         Veroeffentlicht = [typeof(ArtikelindexFreigegeben), typeof(ArtikelFreigegeben)],
         Nummernkreise = [.. Artikelarten.Nummernkreise, new(Chargenregeln.Nummernkreis, "Chargen", Chargenregeln.Nummernformat)],
         Transaktionscodes =
@@ -57,6 +62,8 @@ public sealed class MaterialModule : IModule
         services.AddScoped<IRezyklatPruefung, RezyklatPruefung>();
         services.AddScoped<INummernkreisBestand, ArtikelNummernbestand>();
         services.AddScoped<INummernkreisBestand, ChargenNummernbestand>();
+        services.AddScoped<IObjektbezugAufloeser, Objektaufloeser>();
+        services.AddScoped<IAufgabenquelle, Freigabeaufgaben>();
         services.AddScoped<Artikelnummern>();
         services.AddScoped<Vorartikeldienst>();
         services.AddScoped<IVorartikel>(d => d.GetRequiredService<Vorartikeldienst>());

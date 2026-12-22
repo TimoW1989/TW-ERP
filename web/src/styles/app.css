@@ -120,6 +120,9 @@ h1, h2, p { margin: 0; }
 .tw-shell-btn:focus-visible { outline: 2px solid var(--on-shell); outline-offset: -2px; }
 .tw-shell-btn svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .tw-shell-marke { color: var(--on-shell); font-size: var(--text-title-m-size); font-weight: 700; white-space: nowrap; }
+/* Zahl offener Aufgaben; mit überfälligen zusätzlich in der Warnfarbe (der Name des Links nennt sie). */
+.tw-shell-zahl { min-width: var(--space-5); box-sizing: border-box; padding: 0 var(--space-1); border-radius: var(--radius-pill); background: var(--on-shell); color: var(--shell); font-size: var(--text-caption-size); line-height: var(--space-5); font-weight: 700; text-align: center; }
+.tw-shell-zahl-faellig { background: var(--negative); color: var(--on-negative); }
 /* Vor der Anmeldung steht der Name ohne Link: gleicher Platz wie der Link. */
 .tw-shellbar > .tw-shell-marke { padding: 0 var(--space-2); }
 .tw-shell-mandant { font-size: var(--text-caption-size); color: var(--on-shell-muted); white-space: nowrap; }
@@ -175,6 +178,9 @@ button.tw-tile:hover { border-color: var(--accent); }
 .tw-zuletzt li { min-width: 0; }
 .tw-zuletzt .tw-btn { max-width: 340px; }
 .tw-zuletzt-text { overflow: hidden; text-overflow: ellipsis; }
+/* Meine Aufgaben auf der Startseite: gleiche Zeile, die Frist vorn; „überfällig“ auch als Wort. */
+.tw-vorrat .tw-btn { max-width: 440px; }
+.tw-vorrat-faellig { color: var(--negative); font-weight: 600; }
 /* Pfadanzeige über dem Seitenkopf, gleiche Fläche; der Kopf rückt darunter zusammen. */
 .tw-pfad { background: var(--surface); padding: var(--space-3) var(--space-5) 0; font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--ink-muted); }
 .tw-pfad ol { display: flex; flex-wrap: wrap; gap: var(--space-1); list-style: none; margin: 0; padding: 0; }
@@ -1037,3 +1043,10 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-updateversion summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .tw-befehl { margin: var(--space-3) 0; padding: var(--space-3); background: var(--surface-alt); border: 1px solid var(--line); border-radius: var(--radius-sm); font-family: var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 .tw-befehl:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* Aufgaben (SBWP): Text unter der Aufgabe, Aktionen und Verlauf der gewählten. */
+.tw-table td.tw-aufgabe { white-space: normal; padding-block: var(--space-1); min-width: 280px; }
+.tw-aufgabe-text { display: block; color: var(--ink-muted); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+.tw-aufgabe-knoepfe { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.tw-aufgabe-detail { display: flex; flex-direction: column; gap: var(--space-3); }
+.tw-zahlfeld { width: 80px; }

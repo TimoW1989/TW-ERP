@@ -94,6 +94,7 @@ public static class BenutzerDienste
         services.AddScoped<Mandantenverwaltung>();
         services.AddSingleton<BerechtigungsCache>();
         services.AddScoped<IBerechtigungen, Berechtigungen>();
+        services.AddScoped<IBenutzerverzeichnis, Benutzerverzeichnis>();
         services.AddEndpunktschutz();
 
         services.AddIdentityCore<BenutzerEintrag>(o =>
@@ -272,10 +273,12 @@ public static class Sitzung
     }
 
     /// <summary>
-    /// Der Update-Hinweis wird von jedem offenen Browser regelmäßig abgefragt. Er gilt nicht als Tätigkeit des Benutzers, sonst liefe
+    /// Update-Hinweis und <c>.Hintergrundabfrage()</c> (Aufgabenzähler) fragt jeder offene Browser regelmäßig ab. Das gilt nicht als Tätigkeit des Benutzers, sonst liefe
     /// die gleitende Sitzungsdauer an einem verlassenen Arbeitsplatz nie ab. Geprüft wird die Sitzung trotzdem.
     /// </summary>
-    internal static bool OhneVerlaengerung(HttpContext http) => http.Request.Path.Equals(Betrieb.Updateendpunkte.Hinweispfad, StringComparison.OrdinalIgnoreCase);
+    internal static bool OhneVerlaengerung(HttpContext http) =>
+        http.GetEndpoint()?.Metadata.GetMetadata<HintergrundabfrageMetadata>() is not null
+        || http.Request.Path.Equals(Betrieb.Updateendpunkte.Hinweispfad, StringComparison.OrdinalIgnoreCase);
 
     private static async Task AblehnenAsync(CookieValidatePrincipalContext kontext)
     {
@@ -299,6 +302,7 @@ internal sealed class GastHandler(IOptionsMonitor<AuthenticationSchemeOptions> o
             new(TwClaims.Name, "Gast"),
             new(TwClaims.Mandant, Mandant.DemoNummer),
             new(TwClaims.Art, Sitzungsarten.Gast),
+            new(TwClaims.Rolle, Systemrollen.Administrator),
         };
         claims.AddRange(katalog.Rolle(Systemrollen.Administrator).Select(s => new Claim(TwClaims.Berechtigung, s)));
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, Anmeldeschemas.Gast, TwClaims.Anmeldename, null));

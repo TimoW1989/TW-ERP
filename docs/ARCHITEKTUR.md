@@ -17,12 +17,14 @@ genutzte Module, veröffentlichte und abonnierte Ereignisse, Vorgangstypen, Numm
 
 | Baustein | Projekt | Schema / Tabellen | Bietet an | Nutzt |
 |---|---|---|---|---|
-| Kern (technisch, persistenzfrei) | `src/Kernel/TwErp.Kernel` | – | `IModule`, `ModuleManifest`, `ModuleCatalog`, `Schicht`/`Schichtregel`, `[Erweiterungspunkt]`, `Transaktionscode`, `Vorgangstyp`; Nummern (`INummernkreise`, `NummernkreisDefinition` mit optionalem Bereich, `Nummernbereiche`, `Nummernformat`, Erweiterungspunkt `INummernkreisBestand`); Ereignisse (`IEreignis`, `[Ereignis]`, `IEreignisbehandler<T>`, `Ereigniskontext`); Erweiterungspunkt `IBetriebskalender`; Mengen (`Einheiten`, `Menge`, `Umrechner`, `Preis`, `Artikelumrechnung`, `IZaehleinheiten`, `IEinheitenverwendung`); Sicherheit (`Berechtigung`, `Systemrollen`, `Kernberechtigungen`, `Berechtigungskatalog`, Endpunktschutz `.Berechtigung/.Anonym/.NurAngemeldet`, `Feldfilter`, `[Feldrecht]`); Listen (`Listenanfrage`, `Listenseite<T>`, `Listensortierung<T>`, `.Seitenweise<T>()`: Grenzen, Feldrecht beim Sortieren); Mandant (`Mandant`, `IMandantKontext`, `IMandantVerzeichnis`, `Systemkontext` für Hintergrundarbeit); Umbenennung (`ModuleManifest.FruehereKennungen`, `ModuleCatalog.Umgeschrieben`); Persistenzschnittstellen (`DatenbankOptionen`, `IModulDatenbank`, `IDemodaten`); `UmgebungOptionen` | – |
-| Kernpersistenz | `src/Kernel/TwErp.Kernel.Data` | `kern`: `mandant`, `installation` (Umgebungsmarke), `mengeneinheit`, `nummernkreis`, `updatelauf`, `updateeinstellung`, `aenderung`, `ausgang`, `eingang` | `ModulDbContext` (eigenes Schema, eigene Migrationshistorie, snake_case, strenger Mandantenfilter für `IMandantEigen` – ohne Mandant Ausnahme, Änderungsprotokoll und Ausgangsbuch `Veroeffentlichen` in derselben Transaktion), `Nummernkreisdienst` (`INummernkreise`: Bereich, Stand, Warnschwelle je Mandant), `Nummernkreispflege` (SNRO, API `/api/system/nummernkreise`), `Ereigniszusteller` (Hintergrunddienst, `Ereignisbehandler<T,TDb>` mit Eingangsbuch), Attribute `[Protokolliert]`, `[ProtokollTeil]`, `[NichtProtokolliert]`, `[OhneWert]`, `[Feldberechtigung]`; `DemoMandant` (Mandant 900); `Installation` (Umgebungsmarke, Gesundheit); `Schemaumzug` (früheres Schema eines umbenannten Moduls vor den Migrationen per `ALTER SCHEMA … RENAME` übernehmen, samt Historie und Protokoll); Schemapräfix für Tests; Listen (`SeiteAsync`) und Suche (`Suchfilter`, `Suchspalte`: berechnete Spalte mit Trigramm-Index, Erweiterung `pg_trgm` im Schema `public`); API `/api/system/mengeneinheiten`; Update über die Oberfläche (`Updatesteuerung`, Hintergrunddienst `Updatewaechter`, API `/api/system/update`) | Kern, `TwErp.Betrieb.Vertrag` |
+| Kern (technisch, persistenzfrei) | `src/Kernel/TwErp.Kernel` | – | `IModule`, `ModuleManifest`, `ModuleCatalog`, `Schicht`/`Schichtregel`, `[Erweiterungspunkt]`, `Transaktionscode`, `Vorgangstyp`; `Objektbezug` mit Erweiterungspunkt `IObjektbezugAufloeser` (Bezeichnung und Transaktion, nur was der Benutzer sehen darf); Automatiken (`AutomatikDefinition` im Manifest, `IAutomatiken`, `IVorschlaege`, Erweiterungspunkt `IAutomatikbeobachter`); `IBenutzerverzeichnis`; Nummern (`INummernkreise`, `NummernkreisDefinition` mit optionalem Bereich, `Nummernbereiche`, `Nummernformat`, Erweiterungspunkt `INummernkreisBestand`); Ereignisse (`IEreignis`, `[Ereignis]`, `IEreignisbehandler<T>`, `Ereigniskontext`); Erweiterungspunkt `IBetriebskalender`; Mengen (`Einheiten`, `Menge`, `Umrechner`, `Preis`, `Artikelumrechnung`, `IZaehleinheiten`, `IEinheitenverwendung`); Sicherheit (`Berechtigung`, `Systemrollen`, `Kernberechtigungen`, `Berechtigungskatalog`, Endpunktschutz `.Berechtigung/.Anonym/.NurAngemeldet`, `Feldfilter`, `[Feldrecht]`); Listen (`Listenanfrage`, `Listenseite<T>`, `Listensortierung<T>`, `.Seitenweise<T>()`: Grenzen, Feldrecht beim Sortieren); Mandant (`Mandant`, `IMandantKontext`, `IMandantVerzeichnis`, `Systemkontext` für Hintergrundarbeit); Umbenennung (`ModuleManifest.FruehereKennungen`, `ModuleCatalog.Umgeschrieben`); Persistenzschnittstellen (`DatenbankOptionen`, `IModulDatenbank`, `IDemodaten`); `UmgebungOptionen` | – |
+| Kernpersistenz | `src/Kernel/TwErp.Kernel.Data` | `kern`: `mandant`, `installation` (Umgebungsmarke), `mengeneinheit`, `nummernkreis`, `automatik`, `vorschlag`, `updatelauf`, `updateeinstellung`, `aenderung`, `ausgang`, `eingang` | `ModulDbContext` (eigenes Schema, eigene Migrationshistorie, snake_case, strenger Mandantenfilter für `IMandantEigen` – ohne Mandant Ausnahme, Änderungsprotokoll und Ausgangsbuch `Veroeffentlichen` in derselben Transaktion), `Nummernkreisdienst` (`INummernkreise`: Bereich, Stand, Warnschwelle je Mandant), `Nummernkreispflege` (SNRO, API `/api/system/nummernkreise`), `Ereigniszusteller` (Hintergrunddienst, `Ereignisbehandler<T,TDb>` mit Eingangsbuch), Attribute `[Protokolliert]`, `[ProtokollTeil]`, `[NichtProtokolliert]`, `[OhneWert]`, `[Feldberechtigung]`; `DemoMandant` (Mandant 900); `Installation` (Umgebungsmarke, Gesundheit); `Schemaumzug` (früheres Schema eines umbenannten Moduls vor den Migrationen per `ALTER SCHEMA … RENAME` übernehmen, samt Historie und Protokoll); Schemapräfix für Tests; Listen (`SeiteAsync`) und Suche (`Suchfilter`, `Suchspalte`: berechnete Spalte mit Trigramm-Index, Erweiterung `pg_trgm` im Schema `public`); API `/api/system/mengeneinheiten`; Automatiken (SM36, API `/api/system/automatiken`: Schalter je Mandant, Vorschlagsspeicher; Protokollzeilen nennen die Automatik); Update über die Oberfläche (`Updatesteuerung`, Hintergrunddienst `Updatewaechter`, API `/api/system/update`) | Kern, `TwErp.Betrieb.Vertrag` |
 | Benutzerverwaltung (im Kern) | `src/Kernel/TwErp.Kernel.Data/Benutzer` | `benutzer`: `benutzer`, `benutzer_mandant`, `rolle`, `rolle_berechtigung`, `benutzer_rolle`, `benutzer_login`, `benutzer_claim`, `benutzer_token`, `anmeldeereignis`, `einstellung`, `schluessel`, `aenderung`, `ausgang`, `eingang` | Anmeldung (ASP.NET Core Identity, Cookie), Berechtigungsprüfung, Demobenutzer, Ersteinrichtung, Rechte umbenannter Module beim Start umschreiben; API `/api/system` (Anmeldung, `benutzer`, `rollen`, `mandantenverwaltung`, `protokoll`, `anmeldeprotokoll`) | Kern |
-| Modul Material | `src/Modules/Material/TwErp.Material` | `material`: `werkstoff`, `sorte`, `artikel`, `artikel_index`, `artikel_einheit`, `charge`, `chargenbezug`, `zeugnis`, `zeugnis_charge`, `einstellung`, `aenderung`, `ausgang`, `eingang` | Schicht Stammdaten; API `/api/material`; Nummernkreise `material.charge` (`{JJ}-{N:6}`) und je Artikelart `material.artikel.<art>` (1xxxxxxx … 9xxxxxxx); veröffentlicht `material.artikelindex.freigegeben` und `material.artikel.freigegeben`; Kommando `IVorartikel`; Erweiterungspunkt `IArtikelverwendung`; implementiert `IEinheitenverwendung`, `INummernkreisBestand` (Kern), `IWerkstoffAuskunft`, `IArtikelAuskunft`, `IChargenAuskunft`, `IRezyklatPruefung` | Kern, eigene Contracts |
+| Modul Vorgang | `src/Modules/Vorgang/TwErp.Vorgang` | `vorgang`: `aufgabe`, `verlauf`, `einstellung`, `typeinstellung`, `eskalation`, `waechterlauf`, `aenderung`, `ausgang`, `eingang` | Schicht Plattform; API `/api/vorgang` (Aufgaben, Zähler, Einstellungen); `Fristenwaechter` als Hintergrunddienst (Abgleich der Automatiken, Eskalation; je Mandant eine Sperre in der Datenbank, auch bei mehreren Host-Instanzen); Fristen in Arbeitszeit; implementiert `IAufgaben`, `IAufgabenanstoss`, `IAutomatikbeobachter` (Kern); kennt kein Fachmodul | Kern, eigene Contracts, `IBetriebskalender` (optional) |
+| Vertrag Vorgang | `src/Modules/Vorgang/TwErp.Vorgang.Contracts` | – | Kommando `IAufgaben` (`Aufgabenauftrag`, `Aufgabeninfo`, `Aufgabenstatus`), `IAufgabenanstoss`; Erweiterungspunkt `IAufgabenquelle` (`Aufgabensoll`) | `TwErp.Kernel` |
+| Modul Material | `src/Modules/Material/TwErp.Material` | `material`: `werkstoff`, `sorte`, `artikel`, `artikel_index`, `artikel_einheit`, `charge`, `chargenbezug`, `zeugnis`, `zeugnis_charge`, `einstellung`, `aenderung`, `ausgang`, `eingang` | Schicht Stammdaten; API `/api/material`; Nummernkreise `material.charge` (`{JJ}-{N:6}`) und je Artikelart `material.artikel.<art>` (1xxxxxxx … 9xxxxxxx); veröffentlicht `material.artikelindex.freigegeben` und `material.artikel.freigegeben`; Kommando `IVorartikel`; Erweiterungspunkt `IArtikelverwendung`; implementiert `IEinheitenverwendung`, `INummernkreisBestand` (Kern), `IWerkstoffAuskunft`, `IArtikelAuskunft`, `IChargenAuskunft`, `IRezyklatPruefung`, `IObjektbezugAufloeser`, `IAufgabenquelle` (Automatik `material.freigabe.melden`) | Kern, eigene Contracts, `TwErp.Vorgang.Contracts` (Manifest `Nutzt`) |
 | Vertrag Material | `src/Modules/Material/TwErp.Material.Contracts` | – | `IWerkstoffAuskunft`, `IArtikelAuskunft`, `IChargenAuskunft`, `IRezyklatPruefung`, `IVorartikel` (`Vorartikelauftrag`, `Vorartikelergebnis`, `Vorartikelabweichung`, `Werkstoffvorschlag`), `IArtikelverwendung`, `WerkstoffInfo`, `ArtikelInfo` (mit Status), `ChargeInfo`, `Chargenknoten`, `ZeugnisInfo`, `Abnehmer`/`Rezyklatvorgabe`, `Rezyklatbefund`, `Zerspanungsgruppe` (Kennungen der Schnittwerttabelle); Ereignisse `ArtikelindexFreigegeben`, `ArtikelFreigegeben` | `TwErp.Kernel` |
-| Modul Ressourcen | `src/Modules/Ressourcen/TwErp.Ressourcen` | `ressourcen`: `arbeitsplatzgruppe`, `schichtmodell`, `arbeitsplatz` (mit Energiebedarf als jsonb), `kalendertag`, `betriebsmittel`, `energiepreis`, `aenderung`, `ausgang`, `eingang` | Schicht Stammdaten; API `/api/ressourcen` (Arbeitsplätze, Gruppen, Schichtmodelle, Kalender, Feiertage, Kapazität, Betriebsmittel, Energiepreise, Energie je Arbeitsplatz); Nummernkreis `ressourcen.betriebsmittel` (`BM-NNNNN`, implementiert `INummernkreisBestand`); implementiert `IArbeitsplatzAuskunft`, `IBetriebsmittelAuskunft`, `IEnergieAuskunft` und `IBetriebskalender` (Kern: Mo–Fr ohne Kalendertage); fragt vor dem Löschen eines Arbeitsplatzes alle `IArbeitsplatzverwendung`; Kapazitätsabgleich `CM01` vorerst hier (zieht mit `plantafel` um); bis v2026.12.1 Kennung `fertigungsplanung` (Manifest `FruehereKennungen`, Umzug beim Migrieren) | Kern, eigene Contracts |
+| Modul Ressourcen | `src/Modules/Ressourcen/TwErp.Ressourcen` | `ressourcen`: `arbeitsplatzgruppe`, `schichtmodell`, `arbeitsplatz` (mit Energiebedarf als jsonb), `kalendertag`, `betriebsmittel`, `energiepreis`, `aenderung`, `ausgang`, `eingang` | Schicht Stammdaten; API `/api/ressourcen` (Arbeitsplätze, Gruppen, Schichtmodelle, Kalender, Feiertage, Kapazität, Betriebsmittel, Energiepreise, Energie je Arbeitsplatz); Nummernkreis `ressourcen.betriebsmittel` (`BM-NNNNN`, implementiert `INummernkreisBestand`); implementiert `IArbeitsplatzAuskunft`, `IBetriebsmittelAuskunft`, `IEnergieAuskunft` und `IBetriebskalender` (Kern: Mo–Fr ohne Kalendertage); fragt vor dem Löschen eines Arbeitsplatzes alle `IArbeitsplatzverwendung`; Kapazitätsabgleich `CM01` vorerst hier (zieht mit `plantafel` um); `IObjektbezugAufloeser`, `IAufgabenquelle` (Automatik `ressourcen.pruefung.erinnern`); bis v2026.12.1 Kennung `fertigungsplanung` (Manifest `FruehereKennungen`, Umzug beim Migrieren) | Kern, eigene Contracts, `TwErp.Vorgang.Contracts` (Manifest `Nutzt`) |
 | Vertrag Ressourcen | `src/Modules/Ressourcen/TwErp.Ressourcen.Contracts` | – | `IArbeitsplatzAuskunft`, `ArbeitsplatzInfo` (`StundensatzEuro`, `MaschinenstundensatzEuro`, `LohnstundensatzEuro` mit `[Feldrecht]`, `EnergieGetrennt`, `Technologien`), `Technologie` (fester Katalog), `Zeitvorgaben`, Erweiterungspunkt `IArbeitsplatzverwendung`, `IBetriebsmittelAuskunft` (`BetriebsmittelInfo` mit Eigentum, Frist, Einsetzbarkeit), `IEnergieAuskunft` (`EnergiepreisInfo`, `EnergieInfo` mit Energiekosten je Stunde unter `[Feldrecht]`), `RessourcenFeldrechte` | `TwErp.Kernel` |
 | Modul Kalkulation | `src/Modules/Kalkulation/TwErp.Kalkulation` | `kalkulation`: `kalkulation`, `arbeitsgang`, `einmalkosten`, `schema`, `schemazeile`, `schnittwert`, `richtwert`, `bausteinvorlage`, `aenderung`, `ausgang`, `eingang` | Schicht Vorgaben; API `/api/kalkulation` (Zuschlagskalkulation mit Schema als Daten je Mandant, gespeicherte Kalkulationen, Detailkalkulation, Schnittwerte); Nummernkreis `kalkulation.kalkulation`; Detailkalkulation mit einem Baustein je Technologie (Erweiterungspunkt `IDetailtechnologie`, vorerst im Modul; Drehen eingebaut) aus Kopffeldern, Elementen (`IBearbeitungselement`), Regeln und Richtwerttabellen; implementiert `INummernkreisBestand` (Kern) und `IArbeitsplatzverwendung` (Ressourcen); kein eigener Vertrag | Kern, `TwErp.Ressourcen.Contracts` (Manifest `Nutzt`, optional per `GetService`) |
 | Host | `src/Host/TwErp.Host` | – | Webhost: Pipeline (Weiterleitung, Fehler, statische Oberfläche, Rate-Limit, Anmeldung, CSRF, Autorisierung, Feldfilter), `/api/system`, `/health`, Demodaten zurücksetzen; Ereigniszusteller als Hintergrunddienst; Befehle `--version`, `migrieren [--marke-setzen] --konfig`; Windows-Dienst bzw. systemd | Kern, Kernpersistenz, alle Fachmodule |
@@ -46,7 +48,11 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 | Kalkulation | `IArbeitsplatzAuskunft` | Ressourcen | Stundensatz, Maschinendaten und Zeitvorgaben je Arbeitsplatznummer |
 | Ressourcen (Löschen Arbeitsplatz) | `IArbeitsplatzverwendung` (Erweiterungspunkt) | Kalkulation | Arbeitsplatz in Kalkulationen verwendet → 409, sperren statt löschen |
 | Kern (Nummernkreise) | `INummernkreisBestand` (Erweiterungspunkt) | Material, Kalkulation | Startwert eines Kreises aus vorhandenen Nummern |
-| – (noch kein Nutzer) | `IBetriebskalender` (Erweiterungspunkt, höchstens eine Implementierung) | Ressourcen | Arbeitstage für Fristen und Termine |
+| Vorgang | `IBetriebskalender` (Erweiterungspunkt, höchstens eine Implementierung) | Ressourcen | Arbeitstage für Fristen; ohne Implementierung Montag bis Freitag |
+| Vorgang | `IAufgabenquelle`, `IObjektbezugAufloeser` (Erweiterungspunkte) | Material, Ressourcen | welche Aufgaben offen sein sollen; Bezeichnung, Link und Rechte am Objekt |
+| Material, Ressourcen | `IAufgabenanstoss` | Vorgang | nach dem Sichern den Abgleich ihrer Automatik anstoßen |
+| – (noch kein Nutzer; Anfragemappe A2) | `IAufgaben` | Vorgang | Aufgabe zu einem Objekt idempotent anlegen, erledigen, offene lesen |
+| – (noch kein Nutzer; Kalkulation Paket 3, A5) | `IVorschlaege` | Kern | Vorschlag speichern, annehmen, ändern, ablehnen |
 | – (noch kein Nutzer; später Kalkulation, Plantafel, Instandhaltung) | `IBetriebsmittelAuskunft` | Ressourcen | Betriebsmittel je Nummer, Art oder Arbeitsplatz mit Eigentum, Frist und Einsetzbarkeit |
 | – (noch kein Nutzer; später Kalkulation) | `IEnergieAuskunft` | Ressourcen | Energiepreis je Energieart am Stichtag, Energiekosten je Stunde in Betrieb und Bereitschaft je Arbeitsplatz |
 | – (noch kein Abonnent) | Ereignis `material.artikelindex.freigegeben` | Material | Änderungsdienst: offene Vorgänge mit älterem Index prüfen |
@@ -61,7 +67,8 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 
 | Baustein | T-Codes |
 |---|---|
-| Kern / System | `SU01` Benutzer, `SU3` eigenes Passwort, `PFCG` Rollen, `SCC4` Mandanten, `CUNI` Mengeneinheiten, `SNRO` Nummernkreise, `SPAM` Update |
+| Kern / System | `SU01` Benutzer, `SU3` eigenes Passwort, `PFCG` Rollen, `SCC4` Mandanten, `CUNI` Mengeneinheiten, `SNRO` Nummernkreise, `SM36` Automatiken, `SPAM` Update |
+| Vorgang | `SBWP` Meine Aufgaben |
 | Material | `MW01`/`MW02` Werkstoff, `MM01`/`MM02`/`MM03` Artikel, `MM05` Vorartikel, `MSC1`/`MSC2`/`MSC3` Charge, `MB56` Verwendungsnachweis |
 | Ressourcen | `CR01`/`CR02` Arbeitsplätze, `OP4A` Gruppen und Schichtmodelle, `SCAL` Betriebskalender, `CM01` Kapazitätsübersicht, `CF01`/`CF02`/`CF03` Betriebsmittel anlegen/ändern/anzeigen, `OP4E` Energiepreise |
 | Kalkulation | `KA01` anlegen, `KA02` ändern, `KA03` anzeigen (beide über die Kalkulationsliste), `KA11` Schnittwerte |
@@ -75,7 +82,7 @@ Erweiterungspunkte nur von höheren Modulen implementiert, Kernschnittstellen mi
 Erweiterungspunkte, Vertragsfelder mit Feldnamen des Besitzers tragen `[Feldrecht]`, kein „Max + 1“ im Code, jeder
 Nummernkreis hat einen Bestand, T-Codes und Rechte gleich in Manifest und `router.ts`, Katalogprüfungen),
 `ModulgrenzenTests` (Fachmodul nur Kern + Contracts, Contracts persistenzfrei, Vertragsschnittstellen im eigenen Modul
-implementiert oder Erweiterungspunkt, Material kennt kein Fachmodul, Kern kennt kein Fachmodul, `Domain/` persistenzfrei, Mengen ohne
+implementiert oder Erweiterungspunkt, Material kennt nur die Plattform, Kern kennt kein Fachmodul, `Domain/` persistenzfrei, Mengen ohne
 `double`, Schema und Migrationshistorie je DbContext, Migrationen passen zum Modell, eindeutige Kennungen),
 `EndpunktschutzTests` (Schutzart je Endpunkt, Schlüssel im Katalog und im Modul der Route, Rollentabelle, keine
 Testköpfe im Produktivcode), `ModuleCatalogTests` (Abhängigkeiten, Kreise, Doppelte, frühere Kennungen).
@@ -97,6 +104,8 @@ flowchart LR
     KD["TwErp.Kernel.Data<br/>ModulDbContext · Protokoll · Benutzer"]
   end
   subgraph Module["Fachmodule"]
+    VOR["Vorgang"]
+    VORC(["Vorgang.Contracts"])
     MAT["Material"]
     MATC(["Material.Contracts"])
     RES["Ressourcen"]
@@ -106,13 +115,17 @@ flowchart LR
   subgraph DB["PostgreSQL (je Umgebung)"]
     S1[("kern")]
     S2[("benutzer")]
+    S6[("vorgang")]
     S3[("material")]
     S4[("ressourcen")]
     S5[("kalkulation")]
   end
 
   BT -. startet / migriert .-> Host
-  Host --> K & KD & MAT & RES & KAL
+  Host --> K & KD & VOR & MAT & RES & KAL
+  VOR --> K & KD & VORC
+  MAT --> VORC
+  RES --> VORC
   KD --> K
   MAT --> K & KD & MATC
   MATC --> K
@@ -121,6 +134,7 @@ flowchart LR
   KAL -- IArbeitsplatzAuskunft --> RESC
   MAT -. implementiert IEinheitenverwendung .-> K
   KD --- S1 & S2
+  VOR --- S6
   MAT --- S3
   RES --- S4
   KAL --- S5
@@ -131,7 +145,7 @@ flowchart LR
 Nur Namen, Einzelheiten in den Konzepten und im Backlog; Schema und Vertrag erst mit dem Konzept des Moduls.
 
 - **dms** – Dokumente mit Version am Vorgang, Zeichnungen mit Index am Artikel, Volltextsuche.
-- **vorgang** – Anliegen, Rückfragen und Entscheidungen am Objekt mit Posteingang und Verlauf ([Konzept](konzepte/vorgangskommunikation.md)).
+- **vorgang (Ausbau)** – Rückfragen und Entscheidungen zwischen Abteilungen, Antwort an den Absender, Abschnitt „Vorgänge“ am Objekt ([Konzept](konzepte/vorgangskommunikation.md)).
 - **kunden / angebot** – Kunden, Ansprechpartner, Nachfassen und Angebote inklusive Zuschnittpositionen und Preisblättern.
 - **auftrag** – Kundenauftrag bis Lieferschein, speichert Artikel + Index.
 - **fertigung** – Fertigungsaufträge und Rückmeldung (eigenes Modul, Zielmodell).

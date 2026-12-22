@@ -20,6 +20,9 @@ public static class TwClaims
     public const string Stempel = "stempel";
     public const string Geprueft = "geprueft";
 
+    /// <summary>Rollenname, nur von den Schemas Test und Gast angenommen; sonst stehen Rollen in der Datenbank.</summary>
+    public const string Rolle = "rolle";
+
     /// <summary>Nur von den Schemas Test und Gast angenommen (siehe <see cref="IBerechtigungen"/>).</summary>
     public const string Berechtigung = "berechtigung";
 }
@@ -64,6 +67,15 @@ public sealed class NurAngemeldetMetadata
     public static NurAngemeldetMetadata Instanz { get; } = new();
 }
 
+/// <summary>
+/// Endpunkt, den jeder offene Browser regelmäßig von selbst abfragt (Zähler, Hinweise). Das ist keine Tätigkeit des Benutzers: die
+/// gleitende Sitzungsdauer läuft weiter ab, sonst endete die Sitzung an einem verlassenen Arbeitsplatz nie.
+/// </summary>
+public sealed class HintergrundabfrageMetadata
+{
+    public static HintergrundabfrageMetadata Instanz { get; } = new();
+}
+
 /// <summary>Anforderung „Berechtigung vorhanden“; geprüft von <see cref="BerechtigungsHandler"/>.</summary>
 public sealed class BerechtigungAnforderung(string schluessel) : IAuthorizationRequirement
 {
@@ -88,6 +100,25 @@ public interface IAktuellerBenutzer
     Guid? Id { get; }
 
     string Name { get; }
+}
+
+/// <summary>Rolle mit ihren wirksamen Schlüsseln.</summary>
+public sealed record Rolleninfo(string Name, IReadOnlySet<string> Schluessel);
+
+/// <summary>Aktiver Benutzer des Mandanten mit seinen Rollen (nur Name, keine Anmeldedaten).</summary>
+public sealed record Personeninfo(Guid Id, string Name, IReadOnlyList<string> Rollen);
+
+/// <summary>Rollen und Personen des aktiven Mandanten, damit Module Zuständige wählen können, ohne die Benutzerverwaltung zu kennen.</summary>
+public interface IBenutzerverzeichnis
+{
+    /// <summary>Rollennamen des angemeldeten Benutzers; leer ohne Sitzung.</summary>
+    Task<IReadOnlyList<string>> MeineRollenAsync(CancellationToken ct = default);
+
+    /// <summary>Alle Rollen der Installation nach Name.</summary>
+    Task<IReadOnlyList<Rolleninfo>> RollenAsync(CancellationToken ct = default);
+
+    /// <summary>Aktive Benutzer des Mandanten nach Name.</summary>
+    Task<IReadOnlyList<Personeninfo>> PersonenAsync(CancellationToken ct = default);
 }
 
 /// <summary>Schutz an Endpunkt oder Gruppe: genau eines von Berechtigung, Anonym, NurAngemeldet (Architekturtest).</summary>
@@ -120,6 +151,11 @@ public static class Endpunktschutz
     public static TBuilder NurAngemeldet<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>
         builder.RequireAuthorization().WithMetadata(NurAngemeldetMetadata.Instanz);
+
+    /// <summary>Regelmäßige Abfrage im Hintergrund: verlängert die Sitzung nicht (zusätzlich zur Schutzart).</summary>
+    public static TBuilder Hintergrundabfrage<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.WithMetadata(HintergrundabfrageMetadata.Instanz);
 
     /// <summary>Handler und Antwortformen (401/403 als ProblemDetails) registrieren.</summary>
     public static IServiceCollection AddEndpunktschutz(this IServiceCollection services)

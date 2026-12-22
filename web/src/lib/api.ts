@@ -42,6 +42,12 @@ export function beiAbmeldung(hoerer: () => void): () => void {
   abmeldeHoerer.add(hoerer)
   return () => { abmeldeHoerer.delete(hoerer) }
 }
+const schreibHoerer = new Set<() => void>()
+/** Wird nach jeder erfolgreichen schreibenden Anfrage gerufen (z. B. für Zähler, die davon abhängen können). */
+export function beiSchreiben(hoerer: () => void): () => void {
+  schreibHoerer.add(hoerer)
+  return () => { schreibHoerer.delete(hoerer) }
+}
 export type SchemaArt = 'Position' | 'Zwischensumme' | 'Ergebnis'
 /** Zeile des Kalkulationsschemas je Staffelmenge (ungerundet); Kostenfelder fehlen ohne kalkulation.details.sehen. */
 export interface SchemaZeile {
@@ -176,6 +182,7 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
     if (res.status === 401 && !OHNE_ABMELDEMELDUNG.includes(url)) for (const h of [...abmeldeHoerer]) h()
     throw new ApiError(res.status, message, fields, aktuelleVersion)
   }
+  if (method !== 'GET') for (const h of [...schreibHoerer]) h()
   let inhalt: string
   try {
     inhalt = await res.text()
@@ -610,6 +617,11 @@ export interface Aenderung {
   objektart: string
   objektschluessel: string
   aktion: 'Angelegt' | 'Geändert' | 'Gelöscht' | 'Hinweis'
+  /** Hintergrundarbeit statt eines Benutzers. */
+  vomSystem?: boolean
+  /** Kennung und Klartext der Automatik, die gehandelt hat. */
+  automatik?: string | null
+  automatikBezeichnung?: string | null
   felder: AenderungFeld[]
   /** Felder, die ohne Feldberechtigung ausgeblendet sind. */
   verborgen: number

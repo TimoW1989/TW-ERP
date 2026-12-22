@@ -1,3 +1,4 @@
+using TwErp.Kernel.Automatik;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Sicherheit;
 
@@ -35,8 +36,11 @@ public sealed record ModuleManifest(
     /// <summary>Ereignis-records tieferer Module, für die das Modul einen <c>IEreignisbehandler&lt;T&gt;</c> registriert.</summary>
     public IReadOnlyList<Type> Abonniert { get; init; } = [];
 
-    /// <summary>Vorgangstypen, die das Modul besitzt (leer, bis das Modul <c>vorgang</c> kommt).</summary>
+    /// <summary>Vorgangstypen, die das Modul besitzt; das Modul <c>vorgang</c> führt daraus Aufgaben.</summary>
     public IReadOnlyList<Vorgangstyp> Vorgangstypen { get; init; } = [];
+
+    /// <summary>Automatiken des Moduls mit Stufe und Vorgabe; je Mandant abschaltbar (Leitplanke F16).</summary>
+    public IReadOnlyList<AutomatikDefinition> Automatiken { get; init; } = [];
 
     /// <summary>Nummernkreise des Moduls (Kennung <c>&lt;modul&gt;.&lt;objekt&gt;</c>, bei mehreren je Objekt <c>….&lt;art&gt;</c>).</summary>
     public IReadOnlyList<NummernkreisDefinition> Nummernkreise { get; init; } = [];

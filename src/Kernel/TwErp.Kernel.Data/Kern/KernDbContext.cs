@@ -93,7 +93,60 @@ public sealed class NummernkreisEintrag : IMandantEigen
     public int Version { get; set; }
 }
 
-/// <summary>Daten des Kerns im Schema <c>kern</c>: Mandantenstamm, Umgebungsmarke, eigene Zähleinheiten, Nummernkreise, Updates.</summary>
+/// <summary>Schalter einer Automatik <c>kern.automatik</c>; ohne Zeile gilt die Vorgabe des Manifests.</summary>
+[Protokolliert("Automatik", Schluessel = nameof(Kennung))]
+public sealed class AutomatikEintrag : IMandantEigen
+{
+    public string MandantNummer { get; set; } = "";
+
+    public string Kennung { get; set; } = "";
+
+    [AuchBeimAnlegen]
+    public bool Aktiv { get; set; }
+
+    public DateTimeOffset GeaendertAm { get; set; }
+
+    public int Version { get; set; }
+}
+
+/// <summary>
+/// Vorschlag einer Automatik <c>kern.vorschlag</c> mit Entscheidung und Endwert. Trägt selbst, wer wann entschieden hat; deshalb nicht
+/// zusätzlich im Änderungsprotokoll.
+/// </summary>
+public sealed class VorschlagEintrag : IMandantEigen
+{
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    public string Automatik { get; set; } = "";
+
+    public string Modul { get; set; } = "";
+
+    public string Objektart { get; set; } = "";
+
+    public string Objektschluessel { get; set; } = "";
+
+    public string Feld { get; set; } = "";
+
+    public string Wert { get; set; } = "";
+
+    public string Quelle { get; set; } = "";
+
+    public decimal? Sicherheit { get; set; }
+
+    public DateTimeOffset ErstelltAm { get; set; }
+
+    public Kernel.Automatik.Vorschlagsentscheidung Entscheidung { get; set; }
+
+    public string? Endwert { get; set; }
+
+    public string? EntschiedenVon { get; set; }
+
+    public DateTimeOffset? EntschiedenAm { get; set; }
+}
+
+/// <summary>Daten des Kerns im Schema <c>kern</c>: Mandantenstamm, Umgebungsmarke, eigene Zähleinheiten, Nummernkreise, Automatiken, Updates.</summary>
 public sealed class KernDbContext(DbContextOptions<KernDbContext> options, DatenbankOptionen datenbank, IMandantKontext mandant)
     : ModulDbContext(options, datenbank, mandant, LogischerName)
 {
@@ -106,6 +159,10 @@ public sealed class KernDbContext(DbContextOptions<KernDbContext> options, Daten
     public DbSet<MengeneinheitEintrag> Mengeneinheiten => Set<MengeneinheitEintrag>();
 
     public DbSet<NummernkreisEintrag> Nummernkreise => Set<NummernkreisEintrag>();
+
+    public DbSet<AutomatikEintrag> Automatiken => Set<AutomatikEintrag>();
+
+    public DbSet<VorschlagEintrag> Vorschlaege => Set<VorschlagEintrag>();
 
     public DbSet<UpdatelaufEintrag> Updatelaeufe => Set<UpdatelaufEintrag>();
 
@@ -148,6 +205,33 @@ public sealed class KernDbContext(DbContextOptions<KernDbContext> options, Daten
             n.Property(x => x.Version).HasDefaultValue(0).IsConcurrencyToken();
             n.HasKey(x => new { x.MandantNummer, x.Kreis, x.Jahr });
             n.Property(x => x.Kreis).HasMaxLength(60);
+        });
+        modelBuilder.Entity<AutomatikEintrag>(a =>
+        {
+            a.ToTable("automatik");
+            a.HasKey(x => new { x.MandantNummer, x.Kennung });
+            a.Property(x => x.Kennung).HasMaxLength(Kernel.Automatik.AutomatikDefinition.KennungMaxLaenge);
+            a.Property(x => x.Version).IsConcurrencyToken();
+        });
+        modelBuilder.Entity<VorschlagEintrag>(v =>
+        {
+            v.ToTable("vorschlag");
+            v.HasKey(x => x.Id);
+            v.Property(x => x.Automatik).HasMaxLength(Kernel.Automatik.AutomatikDefinition.KennungMaxLaenge).IsRequired();
+            v.Property(x => x.Modul).HasMaxLength(30).IsRequired();
+            v.Property(x => x.Objektart).HasMaxLength(50).IsRequired();
+            v.Property(x => x.Objektschluessel).HasMaxLength(100).IsRequired();
+            v.Property(x => x.Feld).HasMaxLength(60).IsRequired();
+            v.Property(x => x.Wert).HasMaxLength(Vorschlagsspeicher.WertMaxLaenge).IsRequired();
+            v.Property(x => x.Quelle).HasMaxLength(Vorschlagsspeicher.QuelleMaxLaenge).IsRequired();
+            v.Property(x => x.Sicherheit).HasPrecision(4, 3);
+            v.Property(x => x.Entscheidung).HasConversion<string>().HasMaxLength(12);
+            v.Property(x => x.Endwert).HasMaxLength(Vorschlagsspeicher.WertMaxLaenge);
+            v.Property(x => x.EntschiedenVon).HasMaxLength(100);
+            // Höchstens ein offener Vorschlag je Objekt, Feld und Automatik, auch bei gleichzeitigen Läufen.
+            v.HasIndex(x => new { x.MandantNummer, x.Modul, x.Objektart, x.Objektschluessel, x.Feld, x.Automatik }).IsUnique()
+                .HasFilter("entscheidung = 'Offen'").HasDatabaseName("ix_vorschlag_offen");
+            v.HasIndex(x => new { x.MandantNummer, x.Automatik, x.Entscheidung });
         });
         modelBuilder.Entity<UpdatelaufEintrag>(u =>
         {

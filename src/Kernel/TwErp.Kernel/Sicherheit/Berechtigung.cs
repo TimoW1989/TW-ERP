@@ -72,6 +72,9 @@ public static class Kernberechtigungen
     public const string NummernkreisSehen = "system.nummernkreis.sehen";
     public const string NummernkreisAendern = "system.nummernkreis.aendern";
 
+    public const string AutomatikSehen = "system.automatik.sehen";
+    public const string AutomatikAendern = "system.automatik.aendern";
+
     /// <summary>Wirkt nur zusammen mit dem Kennzeichen Systemverwalter, weil ein Update alle Mandanten betrifft.</summary>
     public const string UpdateAusfuehren = "system.update.ausfuehren";
 
@@ -89,6 +92,8 @@ public static class Kernberechtigungen
         new(MengeneinheitAendern, "Eigene Zähleinheiten pflegen", "Mengeneinheiten", Voraussetzt: [MengeneinheitSehen]),
         new(NummernkreisSehen, "Nummernkreise anzeigen (SNRO)", "Nummernkreise"),
         new(NummernkreisAendern, "Bereich und Warnschwelle der Nummernkreise pflegen", "Nummernkreise", Voraussetzt: [NummernkreisSehen]),
+        new(AutomatikSehen, "Automatiken und ihre Vorschläge anzeigen (SM36)", "Automatiken"),
+        new(AutomatikAendern, "Automatiken ein- und ausschalten", "Automatiken", Voraussetzt: [AutomatikSehen]),
         new(UpdateAusfuehren, "Updates einspielen (SPAM, nur als Systemverwalter wirksam)", "Update"),
     ];
 
@@ -102,6 +107,7 @@ public static class Kernberechtigungen
         new("SM01", "Module", null),
         new("CUNI", "Mengeneinheiten", MengeneinheitSehen),
         new("SNRO", "Nummernkreise", NummernkreisSehen),
+        new("SM36", "Automatiken", AutomatikSehen),
         new("SPAM", "Update", UpdateAusfuehren),
         new("EX", "Abmelden", null),
     ];

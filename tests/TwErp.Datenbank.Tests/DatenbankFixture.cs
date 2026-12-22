@@ -75,6 +75,8 @@ public sealed class DatenbankFixture : IAsyncLifetime
         ["Anmeldung:Entwickler"] = "false",
         // Ereignisse stellen die Tests ausdrücklich zu (Ereigniszusteller.ZustellenAsync); der Hintergrunddienst hat einen eigenen Test.
         ["Ereignisse:Zusteller"] = "false",
+        // Ebenso der Fristenwächter (Fristenwaechter.LaufAsync).
+        ["Vorgang:Waechter"] = "false",
     };
 
     /// <summary>Weiterer Host auf denselben Schemas (z. B. „Neustart“); der Aufrufer gibt ihn frei.</summary>

@@ -1,7 +1,7 @@
 import { fehlertext } from '../lib/api'
 import { useEffect, useState } from 'react'
 import type { Aenderung } from '../lib/api'
-import { protokollzeilen, zeitpunkt, type Protokollnamen, type Protokollzeile } from '../lib/protokoll'
+import { protokollzeilen, wer, zeitpunkt, type Protokollnamen, type Protokollzeile } from '../lib/protokoll'
 import { Card } from './Card'
 
 /**
@@ -47,7 +47,7 @@ export function Aenderungen({ laden, stand, namen }: { laden: (signal: AbortSign
               return (felder.length > 0 ? felder : [null]).map((f, i) => (
                 <tr key={`${z.id}-${i}`}>
                   <td>{i === 0 ? zeitpunkt(z.zeit) : ''}</td>
-                  <td className="tw-mono">{i === 0 ? z.benutzer : ''}</td>
+                  <td className={z.vomSystem ? undefined : 'tw-mono'}>{i === 0 ? wer(z) : ''}</td>
                   <td>{i === 0 ? z.aktion : ''}</td>
                   <td className="tw-cell-wrap">{f?.feld ?? (z.verborgen > 0 ? 'nur ausgeblendete Felder' : '–')}</td>
                   <td className="tw-cell-wrap">{f?.alt}</td>

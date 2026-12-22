@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using TwErp.Kernel.Automatik;
 using TwErp.Kernel.Data.Ereignisse;
 using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Mengen;
@@ -39,6 +40,9 @@ public static partial class DatenbankDienste
         // Nummernkreise (Zielmodell „Nummernkreise“): Kreise aus den Manifesten, Stand in kern.nummernkreis.
         services.AddScoped<Nummernkreisdienst>();
         services.AddScoped<INummernkreise>(sp => sp.GetRequiredService<Nummernkreisdienst>());
+        // Automatiken (Leitplanke F16): Schalter je Mandant und Vorschlagsspeicher.
+        services.AddScoped<IAutomatiken, Automatikschalter>();
+        services.AddScoped<IVorschlaege, Vorschlagsspeicher>();
         // Verbrauchter Bereich → 409 mit Klartext, egal welches Modul die Nummer zieht.
         services.AddExceptionHandler<NummernkreisErschoepftHandler>();
         return services;

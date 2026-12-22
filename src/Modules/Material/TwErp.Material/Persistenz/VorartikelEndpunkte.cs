@@ -242,13 +242,19 @@ internal static class VorartikelEndpunkte
         var w = a.WerkstoffId is { } id ? werkstoffe.GetValueOrDefault(id) : null;
         var neuester = (a.Status == nameof(Artikelstatus.Freigegeben) ? Neuester(a.Indizes.Where(i => i.Status == Indexstatus.InArbeit)) : null) ?? Neuester(a.Indizes);
         var vorlage = Artikelvorlagen.Finde(a.Vorlage);
-        var feldfehler = vorlage is null ? [] : Artikelvorlagen.Pruefe(vorlage, Artikelpruefung.Vorlagenwerte(Artikelpruefung.EingabeAus(a, w?.Nummer), w?.Art == nameof(Werkstoffart.Kunststoff)));
-        var fehlend = a.Status == nameof(Artikelstatus.Vorartikel)
-            ? Vorartikelregeln.Freigabehindernisse(Artikelstatus.Vorartikel, a.Gesperrt, feldfehler, HatStueckgewicht(ArtikelEndpunkte.Umrechnung(a)), [.. a.Indizes], null)
-            : [];
+        var fehlend = a.Status == nameof(Artikelstatus.Vorartikel) ? Fehlend(a, w) : [];
         return new(a.Id, a.Nummer, a.Bezeichnung, a.Kunde, a.Zeichnungsnummer, neuester?.Index, neuester?.Status.ToString(), Math.Max(0, a.Indizes.Count - 1),
             vorlage?.Bezeichnung, w?.Bezeichnung, a.KundenSachnummer, a.Gesperrt, [.. fehlend.Keys.Select(Kurz)], a.AngefragtAm > a.GeaendertAm ? a.AngefragtAm.Value : a.GeaendertAm, a.Version,
             neuester?.Id, a.Zeichnungsindex, a.Vorlage, w?.Nummer, a.WerkstoffText, a.Sperrgrund, berichtigbar);
+    }
+
+    /// <summary>Was dem Vorartikel zur Freigabe fehlt, ohne die Prüfungen gegen andere Artikel (Liste, Aufgabe „Artikel freigeben“).</summary>
+    internal static Dictionary<string, string> Fehlend(ArtikelEintrag a, WerkstoffEintrag? w)
+    {
+        var feldfehler = Artikelvorlagen.Finde(a.Vorlage) is { } vorlage
+            ? Artikelvorlagen.Pruefe(vorlage, Artikelpruefung.Vorlagenwerte(Artikelpruefung.EingabeAus(a, w?.Nummer), w?.Art == nameof(Werkstoffart.Kunststoff)))
+            : [];
+        return Vorartikelregeln.Freigabehindernisse(Artikelstatus.Vorartikel, a.Gesperrt, feldfehler, HatStueckgewicht(ArtikelEndpunkte.Umrechnung(a)), [.. a.Indizes], null);
     }
 
     /// <summary>Kurzname des fehlenden Feldes für die Liste; den ganzen Satz zeigt der Artikel.</summary>

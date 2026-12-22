@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using TwErp.Kernel.Automatik;
 using TwErp.Kernel.Ereignisse;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Sicherheit;
@@ -81,6 +82,8 @@ public sealed partial class ModuleCatalog
         Nummernkreise = NummernkreisePruefen(ordered);
         Transaktionscodes = TransaktionscodesPruefen(ordered, Berechtigungen);
         Umbenennungen = UmbenennungenPruefen(ordered);
+        Vorgangstypen = VorgangstypenPruefen(ordered, Berechtigungen);
+        Automatiken = AutomatikenPruefen(ordered);
     }
 
     /// <summary>Frühere Kennung → heutige Kennung aller installierten Module (<see cref="ModuleManifest.FruehereKennungen"/>).</summary>
@@ -108,6 +111,12 @@ public sealed partial class ModuleCatalog
 
     /// <summary>Kennung → Nummernkreis aller Module.</summary>
     public IReadOnlyDictionary<string, NummernkreisDefinition> Nummernkreise { get; }
+
+    /// <summary>Kennung → Vorgangstyp aller Module.</summary>
+    public IReadOnlyDictionary<string, Vorgangstyp> Vorgangstypen { get; }
+
+    /// <summary>Kennung → Automatik aller Module.</summary>
+    public IReadOnlyDictionary<string, AutomatikDefinition> Automatiken { get; }
 
     /// <summary>Transaktionscodes von Kern und Modulen, nach Code.</summary>
     public IReadOnlyDictionary<string, Transaktionscode> Transaktionscodes { get; }
@@ -212,6 +221,58 @@ public sealed partial class ModuleCatalog
             }
         }
         return codes;
+    }
+
+    private static Dictionary<string, Vorgangstyp> VorgangstypenPruefen(IEnumerable<IModule> module, Berechtigungskatalog berechtigungen)
+    {
+        var typen = new Dictionary<string, Vorgangstyp>(StringComparer.Ordinal);
+        foreach (var m in module.Select(m => m.Manifest))
+        {
+            foreach (var t in m.Vorgangstypen)
+            {
+                if (!Ereignisschreibweise().IsMatch(t.Kennung) || !t.Kennung.StartsWith(m.Id + ".", StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException($"Modul '{m.Id}': Vorgangstyp '{t.Kennung}' braucht die Form {m.Id}.<objekt>.<anlass>.");
+                }
+                if (berechtigungen.Finde(t.Sehen)?.Modul != m.Id)
+                {
+                    throw new InvalidOperationException($"Modul '{m.Id}', Vorgangstyp '{t.Kennung}': '{t.Sehen}' ist kein Recht dieses Moduls.");
+                }
+                if (!Systemrollen.Alle.Contains(t.Rolle) || t.FristStunden < 1 || t.EskalationStunden < 0)
+                {
+                    throw new InvalidOperationException($"Modul '{m.Id}', Vorgangstyp '{t.Kennung}': braucht eine mitgelieferte Rolle, eine Frist ab 1 und eine Eskalation ab 0 Stunden.");
+                }
+                if (!typen.TryAdd(t.Kennung, t))
+                {
+                    throw new InvalidOperationException($"Vorgangstyp '{t.Kennung}' ist mehrfach angemeldet.");
+                }
+            }
+        }
+        return typen;
+    }
+
+    private static Dictionary<string, AutomatikDefinition> AutomatikenPruefen(IEnumerable<IModule> module)
+    {
+        var automatiken = new Dictionary<string, AutomatikDefinition>(StringComparer.Ordinal);
+        foreach (var m in module.Select(m => m.Manifest))
+        {
+            foreach (var a in m.Automatiken)
+            {
+                if (!Ereignisschreibweise().IsMatch(a.Kennung) || !a.Kennung.StartsWith(m.Id + ".", StringComparison.Ordinal) || a.Kennung.Length > AutomatikDefinition.KennungMaxLaenge)
+                {
+                    throw new InvalidOperationException($"Modul '{m.Id}': Automatik '{a.Kennung}' braucht die Form {m.Id}.<objekt>.<tun> mit höchstens {AutomatikDefinition.KennungMaxLaenge} Zeichen.");
+                }
+                if (a.Stufe == Automatikstufe.Selbsttaetig && string.IsNullOrWhiteSpace(a.Ruecknahme))
+                {
+                    throw new InvalidOperationException($"Modul '{m.Id}', Automatik '{a.Kennung}': selbsttätig nur mit Rücknahme (Leitplanke F16).");
+                }
+                if (!automatiken.TryAdd(a.Kennung, a))
+                {
+                    throw new InvalidOperationException($"Automatik '{a.Kennung}' ist mehrfach angemeldet.");
+                }
+            }
+        }
+        return automatiken;
     }
 
     private static Dictionary<string, string> UmbenennungenPruefen(IReadOnlyList<IModule> module)

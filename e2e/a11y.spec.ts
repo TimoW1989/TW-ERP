@@ -84,7 +84,22 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
   { name: 'Energiepreise (OP4E)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/energiepreise'); await expect(p.getByText('Gilt heute').first()).toBeVisible() } },
   { name: 'Arbeitsplatz 3101 Energie', db: true, open: async (p, t) => { await openArbeitsplatz(p, '3101', t); await expect(p.getByLabel('Rechenweg Energiekosten')).toContainText('Strom') } },
   { name: 'Gruppen und Schichtmodelle', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/schichtmodelle'); await expect(p.getByRole('cell', { name: '2-Schicht Mo–Fr', exact: true })).toBeVisible() } },
+  { name: 'Automatiken und Vorgaben für Aufgaben (SM36)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/automatiken'); await expect(p.getByRole('textbox', { name: 'Frist Artikel freigeben' })).toHaveValue('16') } },
   ...UPDATEANSICHTEN.map((a) => ({ name: `Update (SPAM): ${a.titel}`, db: true, open: a.open })),
+]
+
+/** Als Arbeitsvorbereitung: Demoaufgaben legt der Wächter Sekunden nach dem Start bzw. Zurücksetzen an. */
+const AUFGABEN: typeof VIEWS = [
+  { name: 'Startseite mit Aufgaben', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/'); await expect(p.getByRole('navigation', { name: 'Meine Aufgaben' })).toBeVisible() } },
+  { name: 'Meine Aufgaben mit Zurückstellen und Fehler (SBWP)', db: true, open: async (p, t) => {
+    await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t)
+    await p.goto('/#/aufgaben')
+    await p.getByRole('button', { name: 'Aufgabe BM-00007 bearbeiten' }).click()
+    await p.getByRole('button', { name: 'Zurückstellen' }).click()
+    const form = p.getByRole('form', { name: 'Zurückstellen' })
+    await form.getByRole('button', { name: 'Zurückstellen' }).click()
+    await expect(form.getByRole('alert')).toHaveText('Die Begründung fehlt.')
+  } },
 ]
 
 const NUR_LESEN: typeof VIEWS = [
@@ -93,6 +108,10 @@ const NUR_LESEN: typeof VIEWS = [
 ]
 
 pruefe(VIEWS)
+test.describe('Arbeitsvorbereitung', () => {
+  test.use({ rolle: 'av' })
+  pruefe(AUFGABEN)
+})
 test.describe('nur lesen', () => {
   test.use({ rolle: 'lesen' })
   pruefe(NUR_LESEN)

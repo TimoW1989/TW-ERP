@@ -37,6 +37,15 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/system/mengeneinheiten/{id:guid}/aenderungen"] = Protokoll,
         ["/api/system/nummernkreise"] = "ein Eintrag je Nummernkreis der Manifeste",
         ["/api/system/nummernkreise/{kreis}/aenderungen"] = Protokoll,
+        ["/api/system/automatiken"] = "ein Eintrag je Automatik der Manifeste",
+        ["/api/system/automatiken/{kennung}/aenderungen"] = Protokoll,
+
+        ["/api/vorgang/aufgaben/zaehler"] = EinObjekt,
+        ["/api/vorgang/aufgaben/{id:guid}"] = "ein Objekt mit höchstens 200 Einträgen Verlauf",
+        ["/api/vorgang/aufgaben/{id:guid}/aenderungen"] = Protokoll,
+        ["/api/vorgang/aufgaben/{id:guid}/empfaenger"] = "Rollen und Benutzer des Mandanten: " + KleinerStamm,
+        ["/api/vorgang/einstellungen"] = "ein Eintrag je Vorgangstyp der Manifeste und je Rolle",
+        ["/api/vorgang/einstellungen/aenderungen"] = Protokoll,
 
         ["/api/kalkulation/{id:guid}"] = EinObjekt,
         ["/api/kalkulation/{id:guid}/aenderungen"] = Protokoll,

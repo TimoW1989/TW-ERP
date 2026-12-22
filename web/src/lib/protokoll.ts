@@ -1,5 +1,6 @@
 // Anzeige des Änderungsprotokolls: fachliche Bezeichnungen statt Eigenschaftsnamen, Werte deutsch mit Einheit.
 import type { AenderungFeld, Schemazeilenvorgabe } from './api'
+import { STATUS_TEXT as AUFGABENSTATUS } from './aufgaben'
 import { formatDate } from './datum'
 import { formatNumber } from './format'
 import { BASIS_TEXT } from './kalkulationFormular'
@@ -13,6 +14,10 @@ export function zeitpunkt(iso: string): string {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? iso : ZEIT.format(d)
 }
+
+/** Wer gehandelt hat: Anmeldename, bei Automatiken „System: Offene Freigaben melden“ (Leitplanke F16: sichtbar, dass es das System war). */
+export const wer = (z: { benutzer: string; vomSystem?: boolean; automatik?: string | null; automatikBezeichnung?: string | null }): string =>
+  !z.vomSystem ? z.benutzer : z.automatik ? `System: ${z.automatikBezeichnung ?? z.automatik}` : 'System'
 
 interface Feldtext { text: string; einheit?: string; werte?: Readonly<Record<string, string>> }
 const f = (text: string, einheit?: string, werte?: Readonly<Record<string, string>>): Feldtext => ({ text, einheit, werte })
@@ -58,7 +63,7 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   JeLos: f('fällt je Los an'),
   Eigentum: f('Eigentum', undefined, { Eigen: 'eigen' }),
   // Kalkulationsschema
-  Status: f('Status', undefined, { ...STATUS_TEXT, ...ARTIKELSTATUS }),
+  Status: f('Status', undefined, { ...AUFGABENSTATUS, ...STATUS_TEXT, ...ARTIKELSTATUS }),
   GueltigAb: f('Gültig ab'),
   Vorgabe: f('Vorgabe für neue Kalkulationen'),
   Typ: f('Art', undefined, ZEILENTYP_TEXT),
@@ -89,6 +94,18 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   DichteGcm3: f('Dichte', 'g/cm³'),
   WarnschwelleProzent: f('Warnschwelle', '%'),
   ArchivfristMonate: f('Archivfrist', 'Monate'),
+  // Aufgabe, Automatik
+  Aktiv: f('Eingeschaltet'),
+  Frist: f('Frist'),
+  Zustaendig: f('Zuständig'),
+  WiedervorlageAm: f('Wiedervorlage'),
+  Eskalationsstufe: f('Eskalationsstufe'),
+  EskalationsRolle: f('Eskaliert an'),
+  Arbeitsbeginn: f('Arbeitsbeginn'),
+  Arbeitsende: f('Arbeitsende'),
+  FristStunden: f('Frist', 'Arbeitsstunden'),
+  EskalationStunden: f('Eskalation nach', 'Arbeitsstunden'),
+  NaechsteRolle: f('Nächste Rolle'),
   // Arbeitsplatz
   GruppeId: f('Gruppe'),
   SchichtmodellId: f('Schichtmodell'),
@@ -163,6 +180,7 @@ export function protokollwert(a: AenderungFeld, seite: 'alt' | 'neu', namen: Pro
   if (info?.werte) return wert.split(',').map((w) => info.werte?.[w.trim()] ?? w.trim()).join(', ')
   if (eigenschaft === 'Basis') return wert.split(',').join(' + ')
   if (/^\d{4}-\d{2}-\d{2}$/.test(wert)) return formatDate(wert)
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:/.test(wert)) return zeitpunkt(wert)
   if (ZAHL.test(wert)) return info?.einheit ? `${zahl(wert)}\u00A0${info.einheit}` : wert.replace('.', ',')
   return namen.ids?.[wert] ?? wert
 }
