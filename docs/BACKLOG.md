@@ -238,8 +238,13 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        eigenes Recht nur beim Systemverwalter, Bestätigung mit Passwort, nur veröffentlichte Versionen mit gültiger Prüfsumme, Prod erst
        nach erfolgreichem Lauf in Dev, Hinweis an angemeldete Benutzer mit Vorlauf, Sicherung und Rückfall wie bisher, Fortschritt und
        Ergebnis auf einer Seite, die auch während des Neustarts antwortet, Protokoll. Einrichtung einmalig mit Administratorrechten.
-   7b. **Lange Listen seitenweise laden** (Artikel, Chargen, Kalkulationen): heute kommt die ganze Liste auf einmal; Befund der
-       Lastmessung vom 22.12.2026.
+   7b. **Lange Listen und Betrieb unter Last** (Lastmessung 22.12.2026): 400 virtuelle Bürobenutzer bei rund 2.000 Artikeln ohne Fehler,
+       95 % unter 80 ms. Bei 50.000 Chargen dauert die Liste schon für einen Benutzer 1,1 s (31 MB), weil Artikel-, Chargen- und Kalkulationsliste immer
+       alles liefern. Vor größeren Datenübernahmen: Seiten und Suche am Server, Kennzahlen der Kalkulationsliste als Spalten, Suchspalte mit
+       passendem Index, SQL-Protokoll im Betrieb auf Warnungen, Antworten komprimieren. Danach mit großem Bestand erneut messen.
+       Mehrere Host-Instanzen: Rechte-Cache, Anmelde-Ratenlimit, Poolgröße und Start ohne Sperre offen. Maschinendaten: nur Zustandswechsel ins
+       Ausgangsbuch, Rohereignisse gebündelt mit Löschfrist (Zusteller schafft heute höchstens 50 je Sekunde und Schema).
+       Nebenbefund: Datenbanktests lassen Schemata `t_…_material` zurück.
    8. **Kalkulation Paket 3:** Kopf mit Artikel und Index, Versionen, gespeicherte Staffeln, Freigabe; Materialposition mit
       Zuschnittmaß und Teilen je Zuschnitt, Zeitbezug am Arbeitsgang. Dazu: **Richtpreis je Werkstoff** (€/kg mit Stand und
       Feldrecht, gilt bis `preise`), Werkstoff und Werkstoffgruppe aus dem Artikel statt doppelt, **Löschschutz** für Artikel mit
