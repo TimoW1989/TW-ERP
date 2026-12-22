@@ -72,7 +72,7 @@ public sealed class ArtikelindexTests
     [Fact]
     public void Zeichnungsteil_braucht_Zeichnungsnummer()
     {
-        var w = new Artikelwerte("900", "Buchse", Artikelart.Teil, Halbzeugform.Teil, new Masse(null, null, null, null, null), null, null, "STK", "STK", null, null, [],
+        var w = new Artikelwerte("900", "Buchse", Artikelart.Fertigteil, Halbzeugform.Teil, new Masse(null, null, null, null, null), null, null, "STK", "STK", null, null, [],
             Zeichnungsteil: true);
         var (fehler, _) = Artikelregeln.Pruefe(w, _ => false);
 

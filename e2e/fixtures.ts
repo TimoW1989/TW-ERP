@@ -42,6 +42,26 @@ export async function waehle(feld: Locator, wert: string | { text: string }) {
   await expect(feld).toHaveAttribute('aria-expanded', 'false')
 }
 
+/** MM01: Artikelart und Vorlage wählen; danach stehen die Felder der Vorlage da. */
+export async function waehleVorlage(page: Page, art: string, vorlage: string) {
+  await waehle(page.locator('#mm-art'), art)
+  if (await page.locator('#mm-vorlage').getAttribute('aria-expanded') !== null && (await page.locator('#mm-bezeichnung').count()) === 0) await waehle(page.locator('#mm-vorlage'), vorlage)
+  await expect(page.locator('#mm-bezeichnung')).toBeVisible()
+}
+
+/** Artikel per API anlegen; die Nummer vergibt das System. */
+export async function artikelPerApi(request: APIRequestContext, daten: Record<string, unknown>): Promise<string> {
+  const res = await request.post('/api/material/artikel', { data: { basiseinheit: 'STK', version: 0, ...daten } })
+  expect(res.status(), await res.text()).toBe(201)
+  return ((await res.json()) as { nummer: string }).nummer
+}
+
+/** Artikel zur Nummer löschen (Aufräumen nach dem Test), falls vorhanden. */
+export async function artikelLoeschen(request: APIRequestContext, nummer: string) {
+  const [a] = (await (await request.get(`/api/material/artikel?nummer=${encodeURIComponent(nummer)}`)).json()) as { id: string }[]
+  if (a) await request.delete(`/api/material/artikel/${a.id}`)
+}
+
 /** Befehl aus einem Menüknopf ausführen („Element hinzufügen“). */
 export async function waehleMenue(bereich: Page | Locator, knopf: string, wert: string) {
   await bereich.getByRole('button', { name: knopf }).click()

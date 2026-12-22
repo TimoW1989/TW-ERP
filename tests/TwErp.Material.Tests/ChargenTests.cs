@@ -93,12 +93,12 @@ public class ChargenTests
     [Fact]
     public void Artikelpruefung_nach_Kennzeichen()
     {
-        Assert.True(Rezyklatregel.PruefeArtikel(OhneRezyklat, "100015", Rezyklatart.Neuware).Zulaessig);
-        var rc = Rezyklatregel.PruefeArtikel(OhneRezyklat, "100013", Rezyklatart.Rezyklat);
+        Assert.True(Rezyklatregel.PruefeArtikel(OhneRezyklat, "30000001", Rezyklatart.Neuware).Zulaessig);
+        var rc = Rezyklatregel.PruefeArtikel(OhneRezyklat, "30000003", Rezyklatart.Rezyklat);
         Assert.False(rc.Zulaessig);
-        Assert.Equal(["100013"], rc.Ursachen);
-        Assert.Contains("Mahlgut", Rezyklatregel.PruefeArtikel(OhneRezyklat, "100012", Rezyklatart.Mahlgut).Begruendung, StringComparison.Ordinal);
-        Assert.True(Rezyklatregel.PruefeArtikel(OhneRezyklat with { Vorgabe = Rezyklatvorgabe.Keine }, "100013", Rezyklatart.Rezyklat).Zulaessig);
+        Assert.Equal(["30000003"], rc.Ursachen);
+        Assert.Contains("Mahlgut", Rezyklatregel.PruefeArtikel(OhneRezyklat, "10000005", Rezyklatart.Mahlgut).Begruendung, StringComparison.Ordinal);
+        Assert.True(Rezyklatregel.PruefeArtikel(OhneRezyklat with { Vorgabe = Rezyklatvorgabe.Keine }, "30000003", Rezyklatart.Rezyklat).Zulaessig);
     }
 
     private static readonly Artikelumrechnung KgBasis = new("KG", []);

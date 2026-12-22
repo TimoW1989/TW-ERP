@@ -4,6 +4,18 @@ using TwErp.Material.Domain;
 
 namespace TwErp.Material.Persistenz;
 
+/// <summary>
+/// Startwert der neun Artikelkreise: Ende des lückenlos vergebenen Blocks ab dem Anfang des Bereichs. Weiter hinten vergebene
+/// Nummern überspringt <see cref="Artikelnummern"/> beim Ziehen.
+/// </summary>
+internal sealed class ArtikelNummernbestand(MaterialDbContext db) : INummernkreisBestand
+{
+    public IReadOnlyList<string> Kreise { get; } = [.. Artikelarten.Alle.Select(a => a.Kreis)];
+
+    public Task<long> HoechsteLaufnummerAsync(string kreis, int? jahr, CancellationToken ct = default) =>
+        Artikelnummern.BelegtBisAsync(db, Artikelarten.Alle.First(a => a.Kreis == kreis).Von, ct);
+}
+
 /// <summary>Startwert des Kreises <c>material.charge</c>: höchste vorhandene <c>JJ-NNNNNN</c> des Jahres im Mandanten.</summary>
 internal sealed class ChargenNummernbestand(MaterialDbContext db) : INummernkreisBestand
 {

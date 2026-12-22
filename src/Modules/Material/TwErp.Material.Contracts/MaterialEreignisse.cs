@@ -12,3 +12,12 @@ namespace TwErp.Material.Contracts;
 /// <param name="Aktuell">Der Index ist jetzt der aktuelle des Artikels.</param>
 [Ereignis("material.artikelindex.freigegeben", 1)]
 public sealed record ArtikelindexFreigegeben(string Artikel, string Index, DateOnly? GueltigAb, bool Aktuell) : IEreignis;
+
+/// <summary>
+/// Ein Vorartikel wurde zum Auftrag freigegeben: Auftragspositionen, die auf die Artikelfreigabe warten, werden frei. Artikel,
+/// die gleich freigegeben angelegt werden (MM01), lösen es nicht aus.
+/// </summary>
+/// <param name="Artikel">Artikelnummer (fachlicher Schlüssel), dieselbe wie am Vorartikel.</param>
+/// <param name="Index">Freigegebener Zeichnungsindex: der bestellte, ohne Angabe der aktuelle.</param>
+[Ereignis("material.artikel.freigegeben", 1)]
+public sealed record ArtikelFreigegeben(string Artikel, string Index) : IEreignis;

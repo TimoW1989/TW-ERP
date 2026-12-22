@@ -37,7 +37,10 @@ public static partial class DatenbankDienste
         services.AddScoped<IDemodaten, KernDemodaten>();
         services.AddScoped<Protokollschalter>();
         // Nummernkreise (Zielmodell „Nummernkreise“): Kreise aus den Manifesten, Stand in kern.nummernkreis.
-        services.AddScoped<INummernkreise, Nummernkreisdienst>();
+        services.AddScoped<Nummernkreisdienst>();
+        services.AddScoped<INummernkreise>(sp => sp.GetRequiredService<Nummernkreisdienst>());
+        // Verbrauchter Bereich → 409 mit Klartext, egal welches Modul die Nummer zieht.
+        services.AddExceptionHandler<NummernkreisErschoepftHandler>();
         return services;
     }
 

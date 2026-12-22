@@ -3,6 +3,18 @@
 > Stand 21.12.2026. Entwurf zur Umsetzung; die Entscheidungen in Abschnitt 1 sind vom Nutzer festgelegt.
 > Bezug: `docs/konzepte/kern-datenmodell.md` (Abschnitte 3 und 4), Leitplanken B1, B5, F3, F9–F13, T7, T11.
 
+## 0 Umsetzungsstand N1/N2 (22.12.2026) und Abweichungen
+
+Umgesetzt sind N1 und N2 bis auf die geführte Anlage (N3). Abweichungen vom Text unten, Begründungen im BACKLOG unter „Annahmen“:
+
+- **Nummern (4):** Umnummeriert wird nur der Demomandant 900, beim ersten Start statt durch Zurücksetzen; andere Mandanten behalten ihre
+  Nummern. Belegte Nummern im Bereich überspringt die Vergabe einzeln, der Kreis springt nicht hinter die höchste (2.4, 2.5).
+- **Neue Felder** aus [Platten](plattenbearbeitung.md) und [Anfragebearbeitung](anfragebearbeitung.md): `oberflaeche`, `endstaerke`, `kunde`,
+  `ersetzt_durch`, `status`.
+- **Vorlage:** am Vorartikel bis zur Freigabe wechselbar; Bestandsartikel ohne Vorlage tragen sie einmal nach.
+- **Chargenregel (2.3):** Die Dicke der Charge darf kleiner sein als die Nenndicke (gehobelt), nicht größer.
+- **Mit N3:** Tabelle `sorte`, Toleranz, Kantenausführung, Hersteller-Teilenummer.
+
 ## 1 Ziel und feste Entscheidungen
 
 Befund aus der Nutzung: In MM01 lässt sich die Artikelnummer frei eintippen, alle Artikel liegen in einem Kreis
@@ -67,7 +79,7 @@ Kalkulation.
 
 | Feld (`material.artikel`) | Inhalt | Regel |
 |---|---|---|
-| `nummer` | vom System, 7 Stellen | nie aus der Eingabe (außer Import mit Recht, 2.5) |
+| `nummer` | vom System, 8 Stellen | nie aus der Eingabe (außer Import mit Recht, 2.5) |
 | `art` | neun Werte (2.1) | nach dem Anlegen fest |
 | `vorlage` | Kennung der Vorlage | Pflicht bei Neuanlage, fest; Bestand: aus Art und Form abgeleitet |
 | `kunden_sachnummer` | Nummer des Teils beim Kunden | Kann, Text bis 40 Zeichen, Suchfeld; siehe Frage 1 |
@@ -130,7 +142,7 @@ Je Kreis 9 999 999 Nummern. Die Zuordnung Art → Kreis steht an einer Stelle (`
 - Ändern: `Bis` erhöhen jederzeit; `Von` nur solange der Kreis unbenutzt ist; `Bis` verkleinern nur bis zum letzten
   Wert; Warnschwelle 50–99 %. Geprüft wird serverseitig: Bereiche von Kreisen, die dieselbe Nummer bilden können
   (gleiches Objekt, hier alle `material.artikel.*`), dürfen sich nicht überschneiden; die erste Ziffer bleibt die
-  Vorgabe, ist aber keine technische Schranke (ein Mandant darf z. B. auf 8 Stellen erweitern).
+  Vorgabe, ist aber keine technische Schranke (ein Mandant darf z. B. auf 9 Stellen erweitern).
 - Der letzte Wert ist nicht editierbar (keine Lücken, keine Doppel). Änderungen stehen im Änderungsprotokoll (T13).
 - Rechte: `system.nummernkreis.sehen`, `system.nummernkreis.aendern` (Rollenvorschlag: Administrator).
 - **Überlaufwarnung:** in SNRO, als Hinweiszeile in der geführten Anlage („noch 412 Nummern frei“) und – sobald das
@@ -138,7 +150,7 @@ Je Kreis 9 999 999 Nummern. Die Zuordnung Art → Kreis steht an einer Stelle (`
 
 ### 2.5 Manuelle Nummer nur beim Import
 
-- Recht `material.artikel.nummer.vorgeben`, im Manifest angemeldet, **in keiner Standardrolle** (auch nicht
+- Recht `material.artikelnummer.vorgeben` (drei Segmente laut T11), im Manifest angemeldet, **in keiner Standardrolle** (auch nicht
   Administrator-Vorschlag); wer importiert, bekommt es gezielt und befristet zugewiesen.
 - Die Anlage-API ignoriert ein mitgeschicktes `nummer`-Feld nicht still: ohne Recht → 400 am Feld „Die Artikelnummer
   vergibt das System.“ Die Oberfläche MM01 sendet nie eine Nummer.
@@ -301,7 +313,7 @@ FsCheck: für beliebige gültige Bereiche liegt jede vergebene Nummer im Bereich
 (Bereich erweitern, Warnmarke), a11y, Visual hell/dunkel.
 
 **Paket N2 – Artikelarten und Vergabe (`material`).** Enum, Vorlagen, neue Felder, Sortenstamm, neun Kreise,
-Bestandsmeldung, Vergabe im Anlege-Endpunkt, Recht `material.artikel.nummer.vorgeben`, Migration, Demodaten.
+Bestandsmeldung, Vergabe im Anlege-Endpunkt, Recht `material.artikelnummer.vorgeben`, Migration, Demodaten.
 Tests: je Art liegt die vergebene Nummer im Kreis der Art (Datenbanktest über alle neun); Anlage mit `nummer` ohne
 Recht → 400, mit Recht → übernommen und Kreis nachgezogen; Art nach Anlage nicht änderbar; Regeln je Vorlage
 (Tabelle 3.2 als datengetriebener Test: jede Zelle P/–); Standardzuschnitt erbt Werkstoff, Sorte, Rezyklat und lehnt

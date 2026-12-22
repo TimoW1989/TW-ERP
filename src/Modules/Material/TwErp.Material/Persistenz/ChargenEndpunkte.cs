@@ -362,9 +362,9 @@ internal static class ChargenEndpunkte
             {
                 fehler["artikel"] = $"Den Artikel {artikelnummer} gibt es für diesen Mandanten nicht.";
             }
-            else if (artikel.Gesperrt && vorhanden?.ArtikelId != artikel.Id)
+            else if (vorhanden?.ArtikelId != artikel.Id && Artikelpruefung.Unverwendbar(artikel) is { } grund)
             {
-                fehler["artikel"] = $"Der Artikel {artikelnummer} ist gesperrt und für neue Chargen nicht wählbar.";
+                fehler["artikel"] = grund;
             }
             else if (!artikel.Chargenpflichtig && vorhanden?.ArtikelId != artikel.Id)
             {
@@ -414,7 +414,17 @@ internal static class ChargenEndpunkte
             var werkstoff = artikel.WerkstoffId is { } wid ? await db.Werkstoffe.AsNoTracking().FirstOrDefaultAsync(w => w.Id == wid, ct) : null;
             var dichte = artikel.DichteGcm3 ?? werkstoff?.DichteGcm3 ?? 0m;
             var form = Enum.Parse<Halbzeugform>(artikel.Form);
-            var m = Chargenmassen.Rechne(form, new Masse(artikel.Mass1, artikel.Mass2, artikel.Mass3, artikel.Laenge, artikel.Breite), dichte,
+            var rechenmasse = Artikelpruefung.Rechenmasse(artikel);
+            // Unveränderte Maße bestehender Chargen bleiben gültig (die Regel gilt erst seit den Artikelarten).
+            if (vorhanden is null || (vorhanden.ArtikelId, vorhanden.LaengeMm, vorhanden.BreiteMm, vorhanden.DickeMm) != (artikel.Id, e.LaengeMm, e.BreiteMm, e.DickeMm))
+            {
+                foreach (var (feld, meldung) in Chargenregeln.Masspruefung(form, artikel.Art == nameof(Artikelart.Standardzuschnitt), e.Stufe, einheit == "STK",
+                    e.LaengeMm, e.BreiteMm, e.DickeMm, rechenmasse.Mass1))
+                {
+                    fehler[feld] = meldung;
+                }
+            }
+            var m = Chargenmassen.Rechne(form, rechenmasse, dichte,
                 ArtikelEndpunkte.Umrechnung(artikel), new Menge(e.Menge, einheit), e.LaengeMm, e.BreiteMm, e.DickeMm, e.MasseKg);
             if (m.Ok)
             {
@@ -426,7 +436,7 @@ internal static class ChargenEndpunkte
             }
             else
             {
-                fehler[e.Menge <= 0m ? "menge" : m.Fehler!.StartsWith("Maße", StringComparison.Ordinal) ? "laengeMm" : "masseKg"] = m.Fehler!;
+                fehler.TryAdd(e.Menge <= 0m ? "menge" : m.Fehler!.StartsWith("Maße", StringComparison.Ordinal) ? "laengeMm" : "masseKg", m.Fehler!);
             }
         }
 
@@ -534,7 +544,7 @@ internal static class ChargenEndpunkte
 
     /// <summary>Platten und Bleche ohne eigene Dicke an der Charge: Dicke des Artikels (für Anzeige und Rechenweg).</summary>
     private static decimal? DickeVomArtikel(ArtikelEintrag a, ChargeEingabe e) =>
-        e.LaengeMm is not null && e.BreiteMm is not null && a.Form is nameof(Halbzeugform.Platte) or nameof(Halbzeugform.Blech) ? a.Mass1 : null;
+        e.LaengeMm is not null && e.BreiteMm is not null && a.Form is nameof(Halbzeugform.Platte) or nameof(Halbzeugform.Blech) ? Artikelpruefung.Rechenmasse(a).Mass1 : null;
 
     private static bool KernGeaendert(ChargeEintrag c, Plan p) =>
         c.ArtikelId != p.Artikel.Id || c.Stufe != p.Stufe.ToString() || c.Menge != p.Menge || c.Einheit != p.Einheit

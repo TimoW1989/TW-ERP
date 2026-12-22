@@ -13,7 +13,23 @@ namespace TwErp.Kernel.Nummern;
 /// <param name="Bezeichnung">Klartext, z. B. „Chargen“.</param>
 /// <param name="Format">Platzhalter <c>{N}</c> (Laufnummer), <c>{N:6}</c> (mit führenden Nullen auf 6 Stellen),
 /// <c>{JJ}</c>, <c>{JJJJ}</c> (Jahr); alles andere ist fester Text. Beispiel <c>{JJ}-{N:6}</c> → <c>26-000001</c>.</param>
-public sealed record NummernkreisDefinition(string Kennung, string Bezeichnung, string Format = "{N}");
+/// <param name="Von">Erste Nummer des Bereichs (Vorgabe des Moduls); null = ohne Bereich ab 1.</param>
+/// <param name="Bis">Letzte Nummer des Bereichs; nur zusammen mit <paramref name="Von"/>. Der Mandant kann beides übersteuern (SNRO).</param>
+public sealed record NummernkreisDefinition(string Kennung, string Bezeichnung, string Format = "{N}", long? Von = null, long? Bis = null)
+{
+    /// <summary>
+    /// Objekt des Kreises, <c>&lt;modul&gt;.&lt;objekt&gt;</c>. Kreise mit gleichem Objekt und Format (z. B. <c>material.artikel.*</c>)
+    /// bilden Nummern im selben Raum; ihre Bereiche dürfen sich nicht überschneiden.
+    /// </summary>
+    public string Objekt => string.Join('.', Kennung.Split('.').Take(2));
+
+    /// <summary>Können beide Kreise dieselbe Nummer bilden?</summary>
+    public bool GleicherNummernraum(NummernkreisDefinition anderer)
+    {
+        ArgumentNullException.ThrowIfNull(anderer);
+        return Objekt == anderer.Objekt && Format == anderer.Format;
+    }
+}
 
 /// <summary>Eine vergebene Nummer: Laufnummer im Kreis und der formatierte Text.</summary>
 public sealed record VergebeneNummer(long Laufnummer, string Text);
@@ -25,7 +41,10 @@ public sealed record VergebeneNummer(long Laufnummer, string Text);
 /// </summary>
 public interface INummernkreise
 {
-    /// <summary>Zieht die nächste Nummer des Kreises; legt den Kreis beim ersten Mal mit dem Bestand des Moduls an.</summary>
+    /// <summary>
+    /// Zieht die nächste Nummer des Kreises; legt den Kreis beim ersten Mal mit dem Bestand des Moduls an. Ist der Bereich
+    /// verbraucht, wirft sie <see cref="NummernkreisErschoepftException"/> (409 mit Klartext) – nie eine Nummer außerhalb.
+    /// </summary>
     Task<VergebeneNummer> NaechsteAsync(string kreis, CancellationToken ct = default);
 
     /// <summary>Die Nummer, die <see cref="NaechsteAsync"/> jetzt liefern würde, ohne sie zu verbrauchen.</summary>
@@ -33,9 +52,12 @@ public interface INummernkreise
 
     /// <summary>
     /// Eine von Hand vergebene Nummer im Format des Kreises zieht den Kreis mindestens auf ihre Laufnummer nach, damit
-    /// die nächste automatische Nummer dahinter liegt; Nummern in anderem Format ändern nichts.
+    /// die nächste automatische Nummer dahinter liegt; Nummern in anderem Format oder außerhalb des Bereichs ändern nichts.
     /// </summary>
     Task NachziehenAsync(string kreis, string nummer, CancellationToken ct = default);
+
+    /// <summary>Bereich, letzter Wert, freie Nummern und Warnung des Kreises im aktiven Mandanten, ohne etwas anzulegen.</summary>
+    Task<Nummernkreisstand> StandAsync(string kreis, CancellationToken ct = default);
 }
 
 /// <summary>

@@ -136,7 +136,7 @@ public class HalbzeugTests
         Assert.Contains("feste Einheit", basis["basiseinheit"], StringComparison.Ordinal);
 
         var (leer, _) = Artikelregeln.Pruefe(new Artikelwerte(null, " ", null, null, new(), null, null, null, null, null, null, []), _ => false);
-        Assert.Equal(["art", "bezeichnung", "form", "nummer"], leer.Keys.Order());
+        Assert.Equal(["art", "bezeichnung", "form"], leer.Keys.Order()); // die Nummer vergibt das System
     }
 
     [Fact]
@@ -155,12 +155,15 @@ public class HalbzeugTests
     }
 
     [Fact]
-    public void Chargenpflicht_Vorschlag_Kunststoff_und_Hilfsstoff_ja_Metall_nein()
+    public void Chargenpflicht_Vorschlag_Rohstoff_Eigenhalbzeug_Kunststoff_ja_Metall_nein()
     {
         Assert.True(Artikelregeln.ChargenpflichtStandard(Artikelart.Halbzeug, Werkstoffart.Kunststoff));
-        Assert.True(Artikelregeln.ChargenpflichtStandard(Artikelart.Hilfsstoff, null));
+        Assert.True(Artikelregeln.ChargenpflichtStandard(Artikelart.Rohstoff, null));
+        Assert.True(Artikelregeln.ChargenpflichtStandard(Artikelart.Eigenhalbzeug, null));
+        Assert.False(Artikelregeln.ChargenpflichtStandard(Artikelart.Hilfsstoff, Werkstoffart.Kunststoff));
+        Assert.False(Artikelregeln.ChargenpflichtStandard(Artikelart.Dienstleistung, null));
         Assert.False(Artikelregeln.ChargenpflichtStandard(Artikelart.Halbzeug, Werkstoffart.Stahl));
-        Assert.False(Artikelregeln.ChargenpflichtStandard(Artikelart.Teil, null));
+        Assert.False(Artikelregeln.ChargenpflichtStandard(Artikelart.Fertigteil, null));
     }
 
     [Fact]

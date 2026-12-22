@@ -14,7 +14,7 @@ import {
 } from './chargen'
 
 const kurz = (x: Partial<ChargeKurz>): ChargeKurz => ({
-  id: '1', nummer: '26-000001', artikel: '100007', artikelBezeichnung: 'Granulat PE 1000 natur', artikelRezyklat: 'Neuware', artikelIndex: null,
+  id: '1', nummer: '26-000001', artikel: '10000001', artikelBezeichnung: 'Granulat PE 1000 natur', artikelRezyklat: 'Neuware', artikelIndex: null,
   stufe: 'Zukauf', stufeText: 'Zukauf', herkunft: 'Zugang', menge: 500, einheit: 'KG', einheitAnzeige: 'kg', masseKg: 500, rezyklatAnteilProzent: 0,
   status: 'Frei', entstandenAm: '2026-11-02', schmelze: null, anzahlEltern: 0, anzahlKinder: 3,
   werkstoff: 'PE1000', werkstoffBezeichnung: 'PE-UHMW (PE 1000)', lieferantenCharge: null, verwendetKg: 0, nichtVerwendetKg: 500, nichtVerwendeteMenge: 500, ...x,
@@ -45,7 +45,7 @@ describe('Anzeige', () => {
   })
 
   it('Liste filtert nach Suche, Stufe und Status', () => {
-    const liste = [kurz({}), kurz({ id: '2', nummer: '26-000013', artikel: '100001', artikelBezeichnung: 'Rundstahl Ø 40 C45', schmelze: 'S-26-04417', werkstoff: '1.0503', werkstoffBezeichnung: 'C45' }), kurz({ id: '3', nummer: '26-000005', stufe: 'Platte', status: 'Gesperrt' })]
+    const liste = [kurz({}), kurz({ id: '2', nummer: '26-000013', artikel: '20000001', artikelBezeichnung: 'Rundstahl Ø 40 C45', schmelze: 'S-26-04417', werkstoff: '1.0503', werkstoffBezeichnung: 'C45' }), kurz({ id: '3', nummer: '26-000005', stufe: 'Platte', status: 'Gesperrt' })]
     expect(filterChargen(liste, 's-26', '', '').map((c) => c.nummer)).toEqual(['26-000013'])
     for (const suche of ['rundstahl 40', 'Ø40', 'rund c45', '1.0503', 'c45 s-26']) expect(filterChargen(liste, suche, '', '').map((c) => c.nummer)).toEqual(['26-000013'])
     expect(filterChargen(liste, '', 'Platte', '').map((c) => c.nummer)).toEqual(['26-000005'])
@@ -60,7 +60,7 @@ describe('Chargenformular', () => {
   })
 
   it('Eingabe mit deutschen Zahlen, leere Bezugszeilen fallen weg, Masse leer = berechnet', () => {
-    const f = { ...leeresChargenformular('2026-12-21'), nummer: '', artikel: '100013', stufe: 'Pressung', menge: '2', einheit: 'STK',
+    const f = { ...leeresChargenformular('2026-12-21'), nummer: '', artikel: '30000003', stufe: 'Pressung', menge: '2', einheit: 'STK',
       eltern: [{ charge: '26-000001', art: 'Einsatz' as const, menge: '113,46', einheit: 'KG', masseKg: '', grund: ' Messdifferenz ' }, { charge: ' ', art: 'Einsatz' as const, menge: '', einheit: 'KG', masseKg: '', grund: '' }] }
     const { eingabe, fehler } = chargenformularZuEingabe(f, 0)
     expect(fehler).toEqual({})
@@ -84,8 +84,8 @@ describe('Chargenformular', () => {
   })
 
   it('Folgecharge aus Platte: Zuschnitt mit Teilung über den nicht verwendeten Rest', () => {
-    const f = chargenformularAusEltern(charge({ nummer: '26-000004', stufe: 'Platte', artikel: '100013', menge: 3, nichtVerwendeteMenge: 1, einheit: 'STK' }), '2026-12-21')
-    expect([f.stufe, f.artikel, f.nummer]).toEqual(['Zuschnitt', '100013', ''])
+    const f = chargenformularAusEltern(charge({ nummer: '26-000004', stufe: 'Platte', artikel: '30000003', menge: 3, nichtVerwendeteMenge: 1, einheit: 'STK' }), '2026-12-21')
+    expect([f.stufe, f.artikel, f.nummer]).toEqual(['Zuschnitt', '30000003', ''])
     expect(f.eltern).toEqual([{ charge: '26-000004', art: 'Teilung', menge: '1', einheit: 'STK', masseKg: '', grund: '' }])
     // Nichts übrig (oder überbucht): keine Menge vorschlagen.
     expect(chargenformularAusEltern(charge({ nichtVerwendeteMenge: -2 }), '').eltern[0]?.menge).toBe('')

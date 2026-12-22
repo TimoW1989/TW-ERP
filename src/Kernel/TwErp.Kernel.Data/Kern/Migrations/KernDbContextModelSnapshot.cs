@@ -309,6 +309,10 @@ namespace TwErp.Kernel.Data.Kern.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("jahr");
 
+                    b.Property<long?>("Bis")
+                        .HasColumnType("bigint")
+                        .HasColumnName("bis");
+
                     b.Property<DateTimeOffset>("GeaendertAm")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("geaendert_am");
@@ -316,6 +320,23 @@ namespace TwErp.Kernel.Data.Kern.Migrations
                     b.Property<long>("LetzterWert")
                         .HasColumnType("bigint")
                         .HasColumnName("letzter_wert");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("version");
+
+                    b.Property<long?>("Von")
+                        .HasColumnType("bigint")
+                        .HasColumnName("von");
+
+                    b.Property<int>("WarnschwelleProzent")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(90)
+                        .HasColumnName("warnschwelle_prozent");
 
                     b.HasKey("MandantNummer", "Kreis", "Jahr")
                         .HasName("pk_nummernkreis");
@@ -325,6 +346,8 @@ namespace TwErp.Kernel.Data.Kern.Migrations
 
                     b.ToTable("nummernkreis", "kern", t =>
                         {
+                            t.HasCheckConstraint("ck_nummernkreis_bereich", "bis IS NULL OR (bis >= letzter_wert AND bis >= coalesce(von, 1))");
+
                             t.HasCheckConstraint("ck_nummernkreis_wert", "letzter_wert >= 0");
                         });
                 });

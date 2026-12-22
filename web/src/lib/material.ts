@@ -101,11 +101,46 @@ export interface Umrechnungszeile {
   basisInEinheit: number
   rechenweg: string | null
 }
+/** Regel eines Feldes in einer Vorlage, wie sie der Server prüft. */
+export type Feldregel = 'Entfaellt' | 'Kann' | 'Pflicht' | 'Vorbelegt' | 'Fest'
+export interface Artikelart { art: string; ziffer: number; bezeichnung: string; beschreibung: string; kreis: string }
+export interface Artikelvorlage {
+  kennung: string
+  art: string
+  bezeichnung: string
+  /** Erlaubte Formen, die erste ist die Vorgabe. */
+  formen: string[]
+  basiseinheit: string
+  lagereinheit: string
+  /** Zeichnungsteil, für das es Vorartikel gibt. */
+  vorartikel: boolean
+  felder: Readonly<Record<string, Feldregel>>
+}
+export interface Artikelvorlagen { arten: Artikelart[]; vorlagen: Artikelvorlage[]; oberflaechen: string[] }
+export type Artikelstatus = 'Vorartikel' | 'Freigegeben' | 'Archiviert'
+/** Voraussichtliche Nummer; vergeben wird erst beim Sichern. `nummer` null = Nummernkreis voll. */
+export interface Nummernvorschau { nummer: string | null; frei: number | null; warnung: boolean }
+
 export interface Artikel {
   id: string
   nummer: string
+  /** Nummer vor der Umnummerierung bzw. aus dem Vorsystem. */
+  altnummer: string | null
   bezeichnung: string
   art: string
+  ziffer: number
+  artBezeichnung: string
+  vorlage: string | null
+  vorlageBezeichnung: string | null
+  status: Artikelstatus
+  oberflaeche: string | null
+  ausgangsartikel: string | null
+  endstaerke: number | null
+  stueckgewichtKg: number | null
+  kunde: string | null
+  kundenSachnummer: string | null
+  ersetztDurch: string | null
+  lagergefuehrt: boolean
   werkstoff: string | null
   werkstoffBezeichnung: string | null
   werkstoffKurzname: string | null
@@ -157,9 +192,16 @@ export interface ArtikelIndex {
 export interface IndexEingabe { index: string; gueltigAb: string | null; aenderungsgrund: string; aenderungsnotiz: string | null; version: number }
 export interface BrueckeEingabe { einheit: string; zaehler: number; nenner: number }
 export interface ArtikelEingabe {
-  nummer: string
   bezeichnung: string
   art: string | null
+  vorlage: string | null
+  oberflaeche: string | null
+  ausgangsartikel: string | null
+  endstaerke: number | null
+  stueckgewichtKg: number | null
+  kunde: string | null
+  kundenSachnummer: string | null
+  ersetztDurch: string | null
   werkstoff: string | null
   form: string | null
   mass1: number | null
@@ -197,13 +239,18 @@ export interface Umrechnungsanfrage {
   artikel?: string | null
 }
 
-export interface Artikelfilter { suche?: string; werkstoff?: string; form?: string }
+/** Welche Artikel die Liste zeigt; Vorgabe des Servers: nur freigegebene. */
+export type Artikelauswahl = 'Freigegeben' | 'MitVorartikeln' | 'Vorartikel' | 'Archiviert' | 'Alle'
+export interface Artikelfilter { suche?: string; werkstoff?: string; form?: string; auswahl?: Artikelauswahl }
 export const getArtikelStamm = (signal?: AbortSignal) => get<ArtikelStamm>(`${MAT}/artikel/stamm`, signal)
+export const getArtikelvorlagen = (signal?: AbortSignal) => get<Artikelvorlagen>(`${MAT}/artikelvorlagen`, signal)
+export const getNaechsteNummer = (art: string, signal?: AbortSignal) => get<Nummernvorschau>(`${MAT}/artikel/naechste-nummer?art=${encodeURIComponent(art)}`, signal)
 export function artikelUrl(f: Artikelfilter): string {
   const p = new URLSearchParams()
   if (f.suche?.trim()) p.set('suche', f.suche.trim())
   if (f.werkstoff) p.set('werkstoff', f.werkstoff)
   if (f.form) p.set('form', f.form)
+  if (f.auswahl) p.set('auswahl', f.auswahl)
   const q = p.toString()
   return `${MAT}/artikel${q ? `?${q}` : ''}`
 }
@@ -287,7 +334,14 @@ export function werkstoffformularZuEingabe(f: WerkstoffFormular, gesperrt: boole
 
 export interface BrueckeFormular { einheit: string; zaehler: string; nenner: string }
 export interface ArtikelFormular {
-  nummer: string
+  vorlage: string
+  oberflaeche: string
+  ausgangsartikel: string
+  endstaerke: string
+  stueckgewichtKg: string
+  kunde: string
+  kundenSachnummer: string
+  ersetztDurch: string
   bezeichnung: string
   art: string
   werkstoff: string
@@ -300,6 +354,7 @@ export interface ArtikelFormular {
   dichteGcm3: string
   farbe: string
   sorte: string
+  /** '' = der Server leitet es aus Vorlage und Sorte ab. */
   rezyklat: string
   /** '' = Standard der Artikelart, sonst 'ja' | 'nein'. */
   chargenpflicht: '' | 'ja' | 'nein'
@@ -317,24 +372,60 @@ export type ArtikelFeldfehler = Partial<Record<string, string>>
 export const MASSFELDER: readonly Massfeldname[] = ['mass1', 'mass2', 'mass3', 'laenge', 'breite']
 
 export const leeresArtikelformular = (): ArtikelFormular => ({
-  nummer: '', bezeichnung: '', art: 'Halbzeug', werkstoff: '', form: 'Platte', mass1: '', mass2: '', mass3: '', laenge: '', breite: '', dichteGcm3: '',
-  farbe: '', sorte: '', rezyklat: 'Neuware', chargenpflicht: '', basiseinheit: 'KG', lagereinheit: 'KG', einkaufseinheit: '', verkaufseinheit: '', einheiten: [],
+  vorlage: '', oberflaeche: '', ausgangsartikel: '', endstaerke: '', stueckgewichtKg: '', kunde: '', kundenSachnummer: '', ersetztDurch: '',
+  bezeichnung: '', art: '', werkstoff: '', form: '', mass1: '', mass2: '', mass3: '', laenge: '', breite: '', dichteGcm3: '',
+  farbe: '', sorte: '', rezyklat: '', chargenpflicht: '', basiseinheit: 'KG', lagereinheit: 'KG', einkaufseinheit: '', verkaufseinheit: '', einheiten: [],
   zeichnungsteil: false, zeichnungsnummer: '', zeichnungsindex: '',
 })
 
 export function artikelformularAus(a: Artikel): ArtikelFormular {
   return {
-    nummer: a.nummer, bezeichnung: a.bezeichnung, art: a.art, werkstoff: a.werkstoff ?? '', form: a.form,
+    vorlage: a.vorlage ?? '', oberflaeche: a.oberflaeche ?? '', ausgangsartikel: a.ausgangsartikel ?? '', endstaerke: zahlText(a.endstaerke, 3),
+    stueckgewichtKg: zahlText(a.stueckgewichtKg, 9), kunde: a.kunde ?? '', kundenSachnummer: a.kundenSachnummer ?? '', ersetztDurch: a.ersetztDurch ?? '',
+    bezeichnung: a.bezeichnung, art: a.art, werkstoff: a.werkstoff ?? '', form: a.form,
     mass1: zahlText(a.mass1, 3), mass2: zahlText(a.mass2, 3), mass3: zahlText(a.mass3, 3), laenge: zahlText(a.laenge, 3), breite: zahlText(a.breite, 3),
     dichteGcm3: zahlText(a.dichteGcm3), farbe: a.farbe ?? '', sorte: a.sorte ?? '', rezyklat: a.rezyklat, chargenpflicht: a.chargenpflichtig ? 'ja' : 'nein',
     basiseinheit: a.basiseinheit, lagereinheit: a.lagereinheit, einkaufseinheit: a.einkaufseinheit ?? '', verkaufseinheit: a.verkaufseinheit ?? '',
-    einheiten: a.einheiten.filter((e) => e.herkunft === 'Manuell').map((e) => ({ einheit: e.einheit, zaehler: zahlText(e.zaehler, 9), nenner: zahlText(e.nenner, 9) })),
+    // Die Umrechnung aus dem Stückgewicht bildet der Server neu; als Zeile von Hand stünde sie doppelt.
+    einheiten: a.einheiten.filter((e) => e.herkunft === 'Manuell' && !(a.stueckgewichtKg !== null && e.einheit === (a.basiseinheit === 'STK' ? 'KG' : 'STK'))).map((e) => ({ einheit: e.einheit, zaehler: zahlText(e.zaehler, 9), nenner: zahlText(e.nenner, 9) })),
     zeichnungsteil: a.zeichnungsteil, zeichnungsnummer: a.zeichnungsnummer ?? '', zeichnungsindex: a.zeichnungsindex ?? '',
   }
 }
 
-/** Vorlage: ohne Nummer, Bezeichnung und Zeichnung (eine Zeichnung gehört zu genau einem Artikel). */
-export const artikelformularAusVorlage = (a: Artikel): ArtikelFormular => ({ ...artikelformularAus(a), nummer: '', bezeichnung: '', zeichnungsnummer: '', zeichnungsindex: '' })
+/** Kopie: ohne Bezeichnung, Zeichnung und Kunden-Sachnummer (eine Zeichnung gehört zu genau einem Artikel). */
+export const artikelformularAusVorlage = (a: Artikel): ArtikelFormular => ({ ...artikelformularAus(a), bezeichnung: '', zeichnungsnummer: '', zeichnungsindex: '', kundenSachnummer: '', ersetztDurch: '' })
+
+/** Regel eines Feldes; ohne Vorlage (Artikel aus der Zeit davor) sind alle Felder möglich. */
+export const feldregel = (v: Artikelvorlage | undefined, feld: string): Feldregel => v?.felder[feld] ?? 'Kann'
+/** Felder zum Ausfüllen: was entfällt oder fest von der Platte kommt, steht nicht im Formular. */
+export const zeigtFeld = (v: Artikelvorlage | undefined, feld: string): boolean => !['Entfaellt', 'Fest'].includes(feldregel(v, feld))
+
+/**
+ * Vorlage wählen: Art, Form, Einheiten und Schalter vorbelegen; Felder, die es bei ihr nicht gibt, leeren. Eingaben, die weiter
+ * passen, bleiben stehen.
+ */
+export function mitVorlage(f: ArtikelFormular, v: Artikelvorlage): ArtikelFormular {
+  const wert = (feld: 'werkstoff' | 'sorte' | 'farbe' | 'laenge' | 'breite' | 'dichteGcm3' | 'ausgangsartikel' | 'endstaerke' | 'zeichnungsnummer' | 'kunde' | 'kundenSachnummer' | 'stueckgewichtKg' | 'einkaufseinheit') =>
+    (zeigtFeld(v, feld) ? f[feld] : '')
+  const zeichnung = feldregel(v, 'zeichnungsnummer')
+  return {
+    ...f, art: v.art, vorlage: v.kennung, form: v.formen.includes(f.form) ? f.form : (v.formen[0] ?? ''),
+    werkstoff: wert('werkstoff'), sorte: wert('sorte'), farbe: wert('farbe'), laenge: wert('laenge'), breite: wert('breite'), dichteGcm3: wert('dichteGcm3'),
+    ausgangsartikel: wert('ausgangsartikel'), endstaerke: wert('endstaerke'), kunde: wert('kunde'), kundenSachnummer: wert('kundenSachnummer'),
+    stueckgewichtKg: wert('stueckgewichtKg'), einkaufseinheit: wert('einkaufseinheit'), basiseinheit: v.basiseinheit, lagereinheit: v.lagereinheit,
+    oberflaeche: feldregel(v, 'oberflaeche') === 'Vorbelegt' ? f.oberflaeche || 'Gehobelt' : '', rezyklat: '', chargenpflicht: '',
+    zeichnungsteil: zeichnung === 'Pflicht' || (zeichnung === 'Kann' && f.zeichnungsteil), zeichnungsnummer: wert('zeichnungsnummer'),
+    zeichnungsindex: zeigtFeld(v, 'zeichnungsnummer') ? f.zeichnungsindex : '',
+  }
+}
+
+/** Hinweis zur Nummer in MM01: vergeben wird sie erst beim Sichern. */
+export function nummernhinweis(v: Nummernvorschau | null): string {
+  if (!v) return 'Die Nummer vergibt das System beim Sichern.'
+  if (v.nummer === null) return 'Der Nummernkreis dieser Art ist voll. Der Administrator erweitert ihn in SNRO.'
+  const frei = v.warnung && v.frei !== null ? ` Nur noch ${mengeText(v.frei, 0)} Nummern frei.` : ''
+  return `Die Nummer vergibt das System beim Sichern, voraussichtlich ${v.nummer}.${frei}`
+}
 
 /** Formular → Eingabe; Maße nur, soweit die Form sie kennt. Unlesbare Zahlen werden Feldfehler. */
 export function artikelformularZuEingabe(f: ArtikelFormular, form: Form | undefined, gesperrt: boolean, version: number): { eingabe: ArtikelEingabe; fehler: ArtikelFeldfehler } {
@@ -348,6 +439,10 @@ export function artikelformularZuEingabe(f: ArtikelFormular, form: Form | undefi
   }
   const dichte = zahl(f.dichteGcm3)
   if (dichte === undefined) fehler.dichteGcm3 = 'Dichte als Zahl eingeben, z. B. 0,95.'
+  const endstaerke = zahl(f.endstaerke)
+  if (endstaerke === undefined) fehler.endstaerke = 'Endstärke in mm als Zahl eingeben, z. B. 23.'
+  const stueckgewicht = zahl(f.stueckgewichtKg)
+  if (stueckgewicht === undefined) fehler.stueckgewichtKg = 'Stückgewicht in kg als Zahl eingeben, z. B. 0,35.'
   const einheiten: BrueckeEingabe[] = []
   f.einheiten.forEach((b, i) => {
     if (!b.einheit && !b.zaehler.trim() && !b.nenner.trim()) return
@@ -361,7 +456,9 @@ export function artikelformularZuEingabe(f: ArtikelFormular, form: Form | undefi
   })
   return {
     eingabe: {
-      nummer: f.nummer.trim(), bezeichnung: f.bezeichnung.trim(), art: leer(f.art), werkstoff: leer(f.werkstoff), form: leer(f.form),
+      vorlage: leer(f.vorlage), oberflaeche: leer(f.oberflaeche), ausgangsartikel: leer(f.ausgangsartikel), endstaerke: endstaerke ?? null, stueckgewichtKg: stueckgewicht ?? null,
+      kunde: leer(f.kunde), kundenSachnummer: leer(f.kundenSachnummer), ersetztDurch: leer(f.ersetztDurch),
+      bezeichnung: f.bezeichnung.trim(), art: leer(f.art), werkstoff: leer(f.werkstoff), form: leer(f.form),
       mass1: mass('mass1'), mass2: mass('mass2'), mass3: mass('mass3'), laenge: mass('laenge'), breite: mass('breite'), dichteGcm3: dichte ?? null,
       farbe: leer(f.farbe), sorte: leer(f.sorte), rezyklat: leer(f.rezyklat), chargenpflichtig: f.chargenpflicht === '' ? null : f.chargenpflicht === 'ja',
       basiseinheit: leer(f.basiseinheit), lagereinheit: leer(f.lagereinheit), einkaufseinheit: leer(f.einkaufseinheit), verkaufseinheit: leer(f.verkaufseinheit),
@@ -398,11 +495,14 @@ export function masskurz(form: string, f: Pick<ArtikelFormular, Massfeldname>): 
   }
 }
 
-/** Bezeichnungsvorschlag aus Form, Werkstoff und Maßen: „Platte EN AW-7075 20 mm, 2000 × 1000“. */
+/** Bezeichnungsvorschlag aus Form, Werkstoff und Maßen: „Platte EN AW-7075 20 mm, 2000 × 1000“; pressblank steht immer dabei. */
 export function bezeichnungsvorschlag(formBezeichnung: string | undefined, werkstoff: string, f: ArtikelFormular): string {
-  if (f.form === 'Teil') return ''
-  return [formBezeichnung ?? '', werkstoff.trim(), masskurz(f.form, f), f.farbe.trim()].filter(Boolean).join(' ')
+  if (f.form === 'Teil' || f.ausgangsartikel) return ''
+  return [formBezeichnung ?? '', werkstoff.trim(), masskurz(f.form, f), f.farbe.trim(), f.oberflaeche === 'Pressblank' ? 'pressblank' : ''].filter(Boolean).join(' ')
 }
+
+export const OBERFLAECHE: Readonly<Record<string, string>> = { Gehobelt: 'gehobelt', Pressblank: 'pressblank (ungehobelt)' }
+export const ARTIKELSTATUS: Readonly<Record<Artikelstatus, string>> = { Vorartikel: 'Vorartikel', Freigegeben: 'freigegeben', Archiviert: 'archiviert' }
 
 /** Einheiten zur Auswahl: feste zuerst (nach Dimension), dann eigene Zähleinheiten (gesperrte nur, wenn schon gewählt). */
 export function einheitenauswahl(stamm: ArtikelStamm | null, gewaehlt: readonly string[] = []): { kennung: string; text: string }[] {

@@ -44,6 +44,17 @@ public sealed class MaterialHostTests(OhneDatenbankFactory factory) : IClassFixt
     }
 
     [Fact]
+    public async Task Artikelvorlagen_ohne_Datenbank_neun_Arten_mit_Ziffer_und_Feldregeln()
+    {
+        var a = await Json(await _client.GetAsync(U("/api/material/artikelvorlagen")));
+
+        Assert.Equal(Enumerable.Range(1, 9), a.GetProperty("arten").EnumerateArray().Select(x => x.GetProperty("ziffer").GetInt32()));
+        var drehteil = a.GetProperty("vorlagen").EnumerateArray().Single(v => v.GetProperty("kennung").GetString() == "drehteil");
+        Assert.Equal(("Fertigteil", true, "Pflicht", "Entfaellt"), (drehteil.GetProperty("art").GetString(), drehteil.GetProperty("vorartikel").GetBoolean(),
+            drehteil.GetProperty("felder").GetProperty("zeichnungsnummer").GetString(), drehteil.GetProperty("felder").GetProperty("ausgangsartikel").GetString()));
+    }
+
+    [Fact]
     public async Task Chargenstamm_ohne_Datenbank_mit_Stufen_Herkunft_und_Zeugnisarten()
     {
         var stamm = await Json(await _client.GetAsync(U("/api/material/chargen/stamm")));
@@ -87,10 +98,10 @@ public sealed class MaterialHostTests(OhneDatenbankFactory factory) : IClassFixt
     [Fact]
     public async Task Proberechner_fehlende_Bruecke_400_mit_Klartext()
     {
-        using var antwort = await _client.PostAsJsonAsync(U("/api/material/umrechnen"), new { basiseinheit = "KG", einheiten = Array.Empty<object>(), wert = 1m, von = "M", nach = "KG", artikel = "100001" });
+        using var antwort = await _client.PostAsJsonAsync(U("/api/material/umrechnen"), new { basiseinheit = "KG", einheiten = Array.Empty<object>(), wert = 1m, von = "M", nach = "KG", artikel = "20000001" });
 
         Assert.Equal(HttpStatusCode.BadRequest, antwort.StatusCode);
-        Assert.Contains("Für Artikel 100001 fehlt die Umrechnung m ↔ kg.", (await Json(antwort)).GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Contains("Für Artikel 20000001 fehlt die Umrechnung m ↔ kg.", (await Json(antwort)).GetProperty("detail").GetString(), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -99,7 +110,10 @@ public sealed class MaterialHostTests(OhneDatenbankFactory factory) : IClassFixt
     [InlineData("/api/material/chargen")]
     [InlineData("/api/material/zeugnisse")]
     [InlineData("/api/material/rezyklat/pruefung?charge=26-000001")]
+    [InlineData("/api/material/vorartikel")]
+    [InlineData("/api/material/artikel/naechste-nummer?art=Fertigteil")]
     [InlineData("/api/system/mengeneinheiten")]
+    [InlineData("/api/system/nummernkreise")]
     public async Task Gespeicherte_Daten_ohne_Datenbank_503(string pfad)
     {
         using var antwort = await _client.GetAsync(U(pfad));

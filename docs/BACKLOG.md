@@ -205,9 +205,15 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
       Karten als eigene Bausteine (`web/src/components/kalkulation`), Umbruch nach ihrer Breite statt nach dem Fenster. Schemapflege mit
       aufklappbaren Einzelheiten, Schalter „Rüsten/Laufen teilen“, „Stilllegen“ und Kachel (KS02). Änderungsprotokoll mit fachlichen
       Bezeichnungen und Einheiten, neue Kindzeilen ohne leere Felder. Rechenregeln unverändert.
-   4. **N1+N2** Nummernkreise mit Bereich und Warnung, 8-stellige Artikelnummern je Artikelart, neun Artikelarten,
+   4. ~~**N1+N2**~~ (umgesetzt 22.12.) Nummernkreise mit Bereich und Warnung, 8-stellige Artikelnummern je Artikelart, neun Artikelarten,
       Umnummerierung der Demo ([Konzept](konzepte/artikelanlage.md)); im selben Release **A1 Vorartikel**
       ([Konzept](konzepte/anfragebearbeitung.md)).
+      **Stand 22.12.:** N1: Bereich, Stand und Warnschwelle je Kreis und Mandant, SNRO mit Rechten und Protokoll, voller Kreis → 409 mit
+      Klartext. N2: neun Arten mit 25 Vorlagen (Feldregeln je Vorlage), Nummer immer vom System, Vorgabe nur mit eigenem Recht
+      für den Import; Oberfläche gehobelt/pressblank, Standardzuschnitt mit Ausgangsartikel und Endstärke, Stückgewicht, Kunde,
+      Kunden-Sachnummer, „Ersetzt durch“. MM01 fragt Art und Vorlage und zeigt nur deren Felder. A1: Status Vorartikel/Freigegeben/
+      Archiviert, `IVorartikel.AnlegenOderFindenAsync`, MM05 (erfassen, Arbeitsliste mit „fehlt“, Archivvorschlag), Freigabe mit
+      Pflichtfeldprüfung in MM02, Ereignis `material.artikel.freigegeben`. Demo 900 umnummeriert, andere Mandanten behalten ihre Nummern.
    5. **N3** geführte Artikelanlage (Artikelart → Werkstoff → Angaben → Zusammenfassung).
    6. **Detailkalkulation je Technologie** ([Konzept](konzepte/detailkalkulation-technologien.md)): 5a Grundlage und
       Drehen, 5b Fräsen; ohne Arbeitsplatz erst Technologie wählen. Danach Sägen mit Hobeln und Plattenpressen vor Blech
@@ -299,6 +305,12 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Praxisrunde N1/N2/A1 (22.12.), AV: Anfrage mit drei Zeichnungen in MM05 nur mit der Tastatur erfasst (50000007, 50000008; die dritte war die erste mit Index B in
+  anderer Schreibweise und wurde erkannt), 50000007 mit Stückgewicht und Index B freigegeben, Platte 25 mm (30000006) und Granulat (10000006) angelegt; läuft durch.
+  Gleich behoben: Sorte und Farbe waren bei Kunststoff Pflicht, ohne dass das Feld es zeigte. Offen: Bei einer bekannten Zeichnung verlangt MM05 trotzdem Bezeichnung und
+  Verfahren – Treffer schon nach Kunde und Zeichnungsnummer zeigen (mit A2). In MM01 stehen Sorte und Farbe weit unter dem Werkstoff, der Bezeichnungsvorschlag nennt die
+  Werkstoffnummer statt des üblichen Namens und lässt die Sorte weg, und die Bezeichnung kommt vor den Angaben, aus denen sie entsteht (alles N3). Das Stückgewicht liegt am
+  Vorartikel unter dem Falz; ein Eintrag der „fehlt“-Liste sollte zum Feld springen. Die Freigabe des Index und die des Artikels sind zwei Knöpfe an zwei Stellen.
 - Praxisrunde G2 (22.12.), Kalkulator: Führungsleiste PE-HMW, 40 Stk, fünf Arbeitsgänge, von der Startseite bis „angelegt“ nur mit der Tastatur; läuft durch.
   Gleich behoben: Strg+S nahm den Fokus aus der Tabelle; F2 klappte auf, führte aber nicht in die Nebenwerte. Offen: Die Demo hat keine Säge, „Zuschnitt“
   findet keinen Arbeitsplatz (Demodaten mit 5a/Sägen ergänzen); vergessener Arbeitsgang lässt sich einfügen, ein falsch einsortierter nicht verschieben;
@@ -341,6 +353,25 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   rechenbar: …“).
 
 ## Annahmen
+
+- N1/N2/A1 Nummernkreise, Artikelarten, Vorartikel (22.12.), auch Abweichungen von den Konzepten:
+  - Umnummerierung nur im Demomandanten 900, einmalig beim ersten Start mit Demodaten und ohne Zurücksetzen: auch eigene Testartikel dort
+    bekommen neue Nummern, die alte bleibt als Altnummer suchbar, das Protokoll nennt sie. In allen anderen Mandanten behält jeder Artikel
+    seine Nummer. Dort setzt die Migration nur Art und Vorlage; „Teil“ wird Fertigteil ohne Vorlage und kann sie einmal nachtragen. Felder,
+    die eine Vorlage heute verlangt und dem Bestand fehlen, dürfen beim Ändern weiter fehlen.
+  - Ein Artikelkreis springt nicht hinter eine vorhandene Nummer in seinem Bereich, sondern überspringt belegte Nummern einzeln. Sonst
+    würde eine handvergebene 59999999 den Kreis auf einen Schlag leeren. Aus demselben Grund zieht ein Import den Kreis nicht nach.
+  - Das Import-Recht heißt `material.artikelnummer.vorgeben` (Leitplanke T11: drei Segmente). Es fehlt auch der Rolle Administrator
+    (Merkmal `NurGezielt`) und wird über eine eigene Rolle vergeben.
+  - Der Kreis der Kalkulationen bekommt keinen Bereich (Auftrag: bestehende Kreise laufen unverändert); in SNRO nachtragbar.
+  - Erster Zeichnungsindex: ohne `material.index.freigeben` bleibt er „in Arbeit“. MM01 legt weiter freigegebene Artikel an; das Ereignis
+    `ArtikelFreigegeben` entsteht nur beim Übergang aus dem Vorartikel.
+  - Archivieren geht auch für freigegebene Artikel (Endpunkt), aber nur ohne Chargen und Belege; die Frist zählt ab der letzten Anfrage oder
+    Änderung. MM05 öffnet, wer Vorartikel anlegen darf (Vertrieb, Kalkulator, AV); archivieren und die Frist ändern darf die AV.
+  - Eine Charge darf dünner sein als die Nenndicke ihrer Platte (gehobelter Zuschnitt), nie dicker.
+  - Nach N3 verschoben: Sortenstamm (die Regel „Sorte REIN = Neuware“ bleibt), Toleranz und Kantenausführung am Zuschnitt,
+    Hersteller-Teilenummer. „Bestellter ≠ kalkulierter Index“ kommt mit Kalkulation Paket 3.
+  - Der Knopf zum Aufheben einer Sperre heißt am Artikel „Entsperren“, weil „Freigeben“ jetzt die Freigabe des Vorartikels ist.
 
 - G2 Kalkulationsseite (22.12.), auch Abweichungen vom Entwurf:
   - Nebeneinander stehen Arbeitsgänge und Schema erst ab 1.600 px Seitenbreite. Darunter (1280, 1500 px) nehmen die Arbeitsgänge die volle Breite, Schema und Staffel

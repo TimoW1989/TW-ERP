@@ -444,6 +444,15 @@ verwenden: `NaechsteAsync` (atomar per `UPDATE … RETURNING`, eigene kurze Anwe
 lückenarm), `VorschauAsync` (ohne zu verbrauchen), `NachziehenAsync` (manuell vergebene Nummer im Format zieht den
 Kreis nach). „Höchste Nummer + 1“ verbietet ein Architekturtest.
 
+Optional hat ein Kreis einen **Bereich** (`Von`, `Bis` in der Definition, je Mandant in SNRO änderbar) und eine Warnschwelle
+(Vorgabe 90 %). `StandAsync` liefert Bereich, letzten Wert, freie Nummern und Warnung. Ist der Bereich voll, wirft `NaechsteAsync`
+`NummernkreisErschoepftException` → 409 mit Klartext; in einen fremden Bereich weicht der Dienst nie aus. Kreise, die dieselbe
+Nummer bilden können (dreiteilige Kennung mit gleichem Objekt, z. B. `material.artikel.*`), dürfen sich nicht überschneiden; das
+prüfen der Katalog beim Start und SNRO beim Sichern. `Bis` geht nie unter den letzten Wert, `Von` nur am unbenutzten Kreis.
+
+**Rechte nur gezielt:** `Berechtigung` mit `NurGezielt` (heute `material.artikelnummer.vorgeben`) steht in keiner mitgelieferten Rolle,
+auch nicht beim Administrator; wer es braucht, bekommt es über eine eigene Rolle.
+
 **Ereignisse (Ausgangsbuch):** Ereignis als versiegelten record im eigenen Vertrag anlegen
 (`[Ereignis("material.artikelindex.freigegeben", 1)] … : IEreignis`), im Manifest unter `Veroeffentlicht` nennen
 und im Endpunkt `db.Veroeffentlichen(new …)` vor `SaveChangesAsync` aufrufen – Zeile und Fachänderung in einer
@@ -530,8 +539,16 @@ Modul `src/Modules/Material/TwErp.Material` (Kennung/Schema `material`, Vertrag 
 `Domain/Halbzeuggeometrie.cs` (kg/m = A · ρ ÷ 1 000, kg/m² = d · ρ, kg/Stk = L · B · d · ρ ÷ 10⁶, Rechenweg als Text),
 `Domain/Stammregeln.cs` (Werkstoff- und Artikelregeln). Berechnete Brücken schreibt der Server beim Sichern neu (auch
 bei geänderter Werkstoffdichte für Artikel ohne eigene Dichte); manuelle Brücken übersteuern berechnete derselben
-Dimension. Demodaten 900: 14 Werkstoffe, 16 Artikel (Rundstange, Flach, Rohr, Blech, Platten, Zuschnitte, Granulat,
-Mahlgut, Hilfsstoffe, Teile) und die Chargenkette 26-000001 … 26-000014 mit drei Zeugnissen.
+Dimension.
+
+**Artikelarten und Vorlagen:** `Domain/Artikelarten.cs` (neun Arten, Ziffer, Kreis) und `Domain/Artikelvorlagen.cs` (Vorlagen mit einer
+Regel je Feld: Entfällt, Kann, Pflicht, Vorbelegt, Fest). Server und Oberfläche nutzen dieselbe Tabelle (`GET /artikelvorlagen`,
+`zeigtFeld`/`mitVorlage` in `lib/material.ts`); eine neue Vorlage ist eine Zeile dort. Die Nummer vergibt `Artikelnummern` beim Sichern und
+überspringt belegte. **Vorartikel:** `Domain/Vorartikel.cs` (Status, Dublettenschlüssel, Freigabehindernisse),
+`Persistenz/Vorartikeldienst.cs` (`IVorartikel`, idempotent, Sperre je Schlüssel plus eindeutiger Index). Module, die Artikel
+verwenden, prüfen `ArtikelInfo.Status`; `SucheAsync` liefert ohne `mitVorartikeln` nur freigegebene.
+
+Demodaten 900: 14 Werkstoffe, 26 Artikel (jede Art belegt, davon drei Vorartikel 50000004–50000006) und die Chargenkette 26-000001 … 26-000014 mit drei Zeugnissen.
 
 | Methode | Pfad | Antwort |
 |---|---|---|
@@ -540,8 +557,13 @@ Mahlgut, Hilfsstoffe, Teile) und die Chargenkette 26-000001 … 26-000014 mit dr
 | GET | `/api/material/werkstoffe/stamm`, `/api/material/artikel/stamm` | Arten, Zerspanungsgruppen, Formen mit Maßfeldern, Einheiten (ohne Datenbank) |
 | GET, POST | `/api/material/werkstoffe?suche=&nummer=` | Suche (Wörter einzeln, siehe „Suche in Listen“) in Nummer, Bezeichnung, Kurzname, Werkstoffnummer, Norm; `anzahlArtikel` |
 | GET, PUT, DELETE | `/api/material/werkstoffe/{id}`, `…/aenderungen` | Nummer fest; Löschen mit Artikeln → 409 (sperren) |
-| GET, POST | `/api/material/artikel?suche=&werkstoff=&form=&nummer=` | Artikel mit `einheiten[{ einheit, zaehler, nenner, herkunft, einsInBasis, basisInEinheit, rechenweg }]` |
+| GET, PUT | `/api/system/nummernkreise[/{kreis}]`, `…/aenderungen` | Bereich, letzte und nächste Nummer, frei, Füllgrad, Warnung; PUT `{ von, bis, warnschwelleProzent, version }` |
+| GET | `/api/material/artikelvorlagen`, `/api/material/artikel/naechste-nummer?art=` | Arten, Vorlagen mit Feldregeln (ohne Datenbank) / voraussichtliche Nummer, frei, Warnung |
+| GET, POST | `/api/material/artikel?suche=&werkstoff=&form=&art=&vorlage=&auswahl=&nummer=` | `auswahl` = `Freigegeben` (Vorgabe), `MitVorartikeln`, `Vorartikel`, `Archiviert`, `Alle`; POST mit `vorlage`, ohne `nummer` (sonst 400, außer mit `material.artikelnummer.vorgeben`); Artikel mit `einheiten[{ einheit, zaehler, nenner, herkunft, einsInBasis, basisInEinheit, rechenweg }]` |
 | GET, PUT, DELETE | `/api/material/artikel/{id}`, `…/aenderungen` | Nummer fest; gesperrter Werkstoff nur, wenn er schon am Artikel hing |
+| GET, POST | `/api/material/artikel/{id}/freigabe`, `…/freigeben`, `…/wiederaufnehmen` | was zur Freigabe fehlt / Vorartikel freigeben (`material.artikel.freigeben`) / aus dem Archiv holen |
+| GET, POST | `/api/material/vorartikel?suche=&ansicht=` | Arbeitsliste (`Offen`, `Archivvorschlag`, `Archiviert`) mit `fehlend`; POST `{ kunde, zeichnungsnummer, index, bezeichnung, vorlage, werkstoff?, kundenSachnummer? }` → `befund` `Angelegt`, `Gefunden`, `IndexErgaenzt`, `Reaktiviert` |
+| POST, PUT | `/api/material/vorartikel/archivieren`, `…/einstellung` | Sammelarchivierung (nennt Übersprungene) / Frist in Monaten |
 | POST | `/api/material/artikel/vorschau?id=` | Feldfehler und Umrechnung wie beim Sichern, ohne zu sichern (mit `id` wie beim Ändern) |
 | POST, DELETE | `/api/material/artikel/{id}/indizes[/{indexId}?version=]` | Zeichnungsindex anlegen (`in Arbeit`, Grund Pflicht) bzw. löschen (nur `in Arbeit`) |
 | POST | `/api/material/artikel/{id}/indizes/{indexId}/freigeben`, `…/aktuell`, `…/sperren` | `{ version, grund? }`; Freigabe macht den Index aktuell, ältere bleiben freigegeben (bestellbar); sperren nur mit Grund, nicht den aktuellen; Recht `material.index.freigeben` |

@@ -19,8 +19,8 @@ internal static class Antworten
             statusCode: StatusCodes.Status409Conflict,
             extensions: new Dictionary<string, object?> { ["aktuelleVersion"] = aktuelleVersion });
 
-    public static IResult InVerwendung(string was, string grund) =>
-        Results.Problem(title: $"{was} wird noch verwendet", detail: grund, statusCode: StatusCodes.Status409Conflict);
+    public static IResult InVerwendung(string was, string grund, string titel = "wird noch verwendet") =>
+        Results.Problem(title: $"{was} {titel}", detail: grund, statusCode: StatusCodes.Status409Conflict);
 
     /// <summary>400 mit allen Feldfehlern (<c>errors</c>) und einem lesbaren Gesamttext (<c>detail</c>).</summary>
     public static IResult Ungueltig(string was, IReadOnlyDictionary<string, string> fehler) =>
@@ -40,16 +40,29 @@ internal static class Antworten
     {
         try
         {
+            return await SichernAsync(db, was, ct);
+        }
+        catch (DbUpdateException ex) when (DoppelterSchluessel(ex) is not null)
+        {
+            return Ungueltig(was, schluesselfeld, schluesselMeldung);
+        }
+    }
+
+    /// <summary>Name des eindeutigen Index, den das Sichern verletzt hat; null bei anderen Fehlern.</summary>
+    public static string? DoppelterSchluessel(DbUpdateException ex) =>
+        ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } p ? p.ConstraintName ?? "" : null;
+
+    /// <summary>Sichert wie oben, reicht einen doppelten Schlüssel aber an den Aufrufer weiter.</summary>
+    public static async Task<IResult?> SichernAsync(DbContext db, string was, CancellationToken ct)
+    {
+        try
+        {
             await db.SaveChangesAsync(ct);
             return null;
         }
         catch (DbUpdateConcurrencyException)
         {
             return Konflikt(was, null);
-        }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-        {
-            return Ungueltig(was, schluesselfeld, schluesselMeldung);
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
         {

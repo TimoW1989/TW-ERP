@@ -62,7 +62,7 @@ test.describe('Chargen als Arbeitsvorbereitung', () => {
     await page.goto('/#/charge-anlegen/26-000001')
     await expect(page.getByLabel('Eltern-Charge 1', { exact: true })).toHaveValue('26-000001')
     await page.getByLabel('Chargennummer').fill(nr)
-    await page.locator('#msc-artikel').fill('100005')
+    await page.locator('#msc-artikel').fill('30000001')
     await waehle(page.locator('#msc-stufe'), 'Pressung')
     await page.locator('#msc-menge').fill('1')
     await waehle(page.locator('#msc-einheit'), 'STK')
@@ -87,7 +87,7 @@ test.describe('Chargen als Arbeitsvorbereitung', () => {
       // Erst nach dem Übernehmen aus der Eltern-Charge tippen, sonst überschreibt das Laden die Eingaben.
       await expect(page.getByText('Aus Charge 26-000009.')).toBeVisible()
       await page.getByLabel('Chargennummer').fill(nr)
-      await page.locator('#msc-artikel').fill('100015')
+      await page.locator('#msc-artikel').fill('30000001')
       await page.locator('#msc-menge').fill('1')
       await waehle(page.locator('#msc-einheit'), 'KG')
       await page.getByLabel('Menge 1', { exact: true }).fill('1')
@@ -106,10 +106,10 @@ test.describe('Rest und Überverbrauch', () => {
     const quelle = testnummer(info)
     const kind = `${quelle}K`
     await chargeLoeschen(request, kind)
-    const neu = await request.post(C, { data: { nummer: quelle, artikel: '100001', stufe: 'Zukauf', menge: 12, einheit: 'M', schmelze: 'E2E' } })
+    const neu = await request.post(C, { data: { nummer: quelle, artikel: '20000001', stufe: 'Zukauf', menge: 12, einheit: 'M', schmelze: 'E2E' } })
     expect(neu.status()).toBe(201)
     try {
-      const erste = await request.post(C, { data: { nummer: `${quelle}V`, artikel: '100016', stufe: 'Fertigungslos', menge: 20, einheit: 'STK', eltern: [{ charge: quelle, art: 'Einsatz', menge: 4.5, einheit: 'M' }] } })
+      const erste = await request.post(C, { data: { nummer: `${quelle}V`, artikel: '50000002', stufe: 'Fertigungslos', menge: 20, einheit: 'STK', eltern: [{ charge: quelle, art: 'Einsatz', menge: 4.5, einheit: 'M' }] } })
       expect(erste.status()).toBe(201)
       await page.goto('/#/chargen')
       await expect(page.getByRole('row', { name: new RegExp(`^${quelle} `) })).toContainText('7,5 m (73,985 kg)')
@@ -121,7 +121,7 @@ test.describe('Rest und Überverbrauch', () => {
       await expect(page.getByText(/Noch nicht verwendet: 7,5\sm/)).toBeVisible()
 
       await page.getByLabel('Chargennummer').fill(kind)
-      await page.locator('#msc-artikel').fill('100016')
+      await page.locator('#msc-artikel').fill('50000002')
       await waehle(page.locator('#msc-stufe'), 'Fertigungslos')
       await page.locator('#msc-menge').fill('100')
       await waehle(page.locator('#msc-einheit'), 'STK')

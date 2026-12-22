@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test'
-import { expect, mitDatenbank, OHNE_DB, openLaunchpad, tcodeFeld, test, testnummer, waehle } from './fixtures'
+import { artikelLoeschen, artikelPerApi, expect, mitDatenbank, OHNE_DB, openLaunchpad, tcodeFeld, test, testnummer, waehle, waehleVorlage } from './fixtures'
 
 // Material (Kern-Datenmodell Paket A): CUNI, MW01/MW02, MM01–MM03 gegen den Host mit Datenbank, Demomandant 900.
 // Eigene Daten werden vor und nach dem Test gelöscht; die Demodaten bleiben unverändert.
@@ -9,10 +9,6 @@ test.beforeEach(async ({ request }) => {
   test.skip(!(await mitDatenbank(request)), OHNE_DB)
 })
 
-async function artikelLoeschen(request: APIRequestContext, nummer: string) {
-  const [a] = (await (await request.get(`${MAT}/artikel?nummer=${encodeURIComponent(nummer)}`)).json()) as { id: string }[]
-  if (a) await request.delete(`${MAT}/artikel/${a.id}`)
-}
 async function werkstoffLoeschen(request: APIRequestContext, nummer: string) {
   const [w] = (await (await request.get(`${MAT}/werkstoffe?nummer=${encodeURIComponent(nummer)}`)).json()) as { id: string }[]
   if (w) await request.delete(`${MAT}/werkstoffe/${w.id}`)
@@ -23,12 +19,12 @@ test.describe('Material', () => {
   test('Kacheln und Transaktionscodes, Einheiten (CUNI) mit festen und eigenen', async ({ page }) => {
     await openLaunchpad(page)
     const gruppe = page.getByRole('region', { name: 'Material' })
-    await expect(gruppe.getByRole('button')).toHaveText([/Artikel anlegen.*MM01/, /Artikel.*MM03/, /Chargen.*MSC3/, /Werkstoffe.*MW02/, /Mengeneinheiten.*CUNI/])
+    await expect(gruppe.getByRole('button')).toHaveText([/Artikel anlegen.*MM01/, /Artikel.*MM03/, /Vorartikel.*MM05/, /Chargen.*MSC3/, /Werkstoffe.*MW02/, /Mengeneinheiten.*CUNI/])
     await tcodeFeld(page).fill('/nCUNI')
     await tcodeFeld(page).press('Enter')
     await expect(page).toHaveURL(/#\/einheiten$/)
     await expect(zeile(page, 'Feste Einheiten', /^KG kg 1 kg = 1\.000 g/)).toBeVisible()
-    await expect(zeile(page, 'Eigene Zähleinheiten', /SACK Sack/)).toContainText('100007')
+    await expect(zeile(page, 'Eigene Zähleinheiten', /SACK Sack/)).toContainText('10000001')
     await tcodeFeld(page).fill('/nMW02 1.0503')
     await tcodeFeld(page).press('Enter')
     await expect(page.getByRole('heading', { level: 1, name: '1.0503 C45' })).toBeVisible()
@@ -40,14 +36,14 @@ test.describe('Material', () => {
     const zeilen = page.getByRole('table', { name: 'Artikelliste' }).locator('tbody tr')
     await expect(zeilen.first()).toBeVisible()
     await waehle(page.getByRole('combobox', { name: 'Form', exact: true }), { text: 'Platte' })
-    await expect(zeilen.filter({ hasText: /^1000(05|06)/ })).toHaveCount(2)
-    await expect(zeilen.filter({ hasText: 'Rundstange' })).toHaveCount(0)
+    await expect(zeilen.filter({ hasText: /^300000(01|02|03|05)/ })).toHaveCount(4)
+    await expect(zeilen.filter({ hasText: 'Rundstahl' })).toHaveCount(0)
     await page.getByRole('searchbox', { name: 'Suche' }).fill('Schwarz-Bunt')
     await expect(zeilen).toHaveCount(1)
-    await expect(zeilen).toContainText('100006')
+    await expect(zeilen).toContainText('30000002')
     await waehle(page.getByRole('combobox', { name: 'Form', exact: true }), { text: 'Alle Formen' })
-    await page.getByRole('searchbox', { name: 'Suche' }).fill('Z-100011')
-    await expect(zeilen).toContainText('Z-100011 · B (+1 freigegeben)')
+    await page.getByRole('searchbox', { name: 'Suche' }).fill('Z-2041-07')
+    await expect(zeilen).toContainText('Z-2041-07 · B (+1 freigegeben)')
   })
 })
 
@@ -55,7 +51,8 @@ test.describe('Material als Arbeitsvorbereitung', () => {
   test.use({ rolle: 'av' })
 
   test('EN AW-7075 anlegen, Platte 20 mm 1000 × 2000: kg ↔ m² plausibel', async ({ page, request }) => {
-    await artikelLoeschen(request, 'E2E-7075-PL20')
+    // Rest eines abgebrochenen Laufs: der Werkstoff lässt sich nur ohne Artikel löschen.
+    for (const a of (await (await request.get(`${MAT}/artikel?werkstoff=EN%20AW-7075&auswahl=Alle`)).json()) as { nummer: string }[]) await artikelLoeschen(request, a.nummer)
     await werkstoffLoeschen(request, 'EN AW-7075')
     await page.goto('/#/werkstoff-anlegen')
     await page.getByLabel(/^Nummer/).fill('EN AW-7075')
@@ -68,12 +65,16 @@ test.describe('Material als Arbeitsvorbereitung', () => {
 
     await tcodeFeld(page).fill('/nMM01')
     await tcodeFeld(page).press('Enter')
-    await waehle(page.getByRole('combobox', { name: /^Form( \*)?$/ }), { text: 'Platte' })
+    // Keine Nummerneingabe: erst Art und Vorlage, die Nummer kündigt sich nur an.
+    await expect(page.locator('#mm-nummer')).toHaveCount(0)
+    await expect(page.locator('#mm-bezeichnung')).toHaveCount(0)
+    await waehleVorlage(page, 'Halbzeug', 'platte-zukauf')
+    await expect(page.locator('#mm-art-msg')).toHaveText(/voraussichtlich 2\d{7}\./)
     await page.getByLabel(/^Werkstoff/).fill('EN AW-7075')
     await page.getByLabel(/^Dicke d/).fill('20')
     await page.getByLabel(/^Formatlänge L/).fill('2000')
     await page.getByLabel(/^Formatbreite B/).fill('1000')
-    await waehle(page.getByLabel(/^Lagereinheit/), 'STK')
+    await expect(page.getByLabel(/^Lagereinheit/)).toHaveValue(/^Stk/)
     await waehle(page.getByLabel(/^Verkaufseinheit/), 'M2')
     // Live-Umrechnung vom Server: 20 · 2,81 = 56,2 kg/m²; 2 · 1 · 0,02 · 2 810 = 112,4 kg je Platte.
     const umrechnung = page.getByRole('table', { name: 'Umrechnungstabelle' })
@@ -82,9 +83,12 @@ test.describe('Material als Arbeitsvorbereitung', () => {
     await expect(umrechnung.getByRole('row', { name: /^m² · Verkauf/ })).toContainText('kg/m² = 20 mm · 2,81')
     await page.getByRole('button', { name: 'Vorschlag übernehmen' }).click()
     await expect(page.getByLabel(/^Bezeichnung/)).toHaveValue('Platte EN AW-7075 20 mm, 2000 × 1000')
-    await page.getByLabel(/^Nummer/).fill('E2E-7075-PL20')
     await page.keyboard.press('Control+s')
-    await expect(page.getByRole('heading', { level: 1, name: /^E2E-7075-PL20 / })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: /^2\d{7} Platte EN AW-7075/ })).toBeVisible()
+    const nr = (await page.locator('#mm-nummer').inputValue())
+    await expect(page.locator('#mm-nummer')).toHaveAttribute('readonly', '')
+    await expect(page.locator('#mm-art')).toHaveValue('2 Halbzeug')
+    await expect(page.locator('#mm-art')).toHaveAttribute('readonly', '')
     await expect(page.getByRole('group', { name: /1 Stk \(Lager\)/ })).toContainText('112,4')
 
     const rechner = page.getByRole('form', { name: 'Proberechner' })
@@ -96,16 +100,13 @@ test.describe('Material als Arbeitsvorbereitung', () => {
     await expect(page.getByTestId('pr-ergebnis')).toHaveText('2 m² = 112,4 kg')
     await expect(page.getByText('Betrag: 955,40 €')).toBeVisible()
 
-    await artikelLoeschen(request, 'E2E-7075-PL20')
+    await artikelLoeschen(request, nr)
     await werkstoffLoeschen(request, 'EN AW-7075')
   })
 
   test('Zeichnungsteil: neuer Index, freigeben, älterer bleibt freigegeben', async ({ page, request }, info) => {
-    const nr = `E2E-Z-${testnummer(info)}`
-    const res = await request.post(`${MAT}/artikel`, {
-      data: { nummer: nr, bezeichnung: 'E2E Buchse', art: 'Teil', form: 'Teil', basiseinheit: 'STK', lagereinheit: 'STK', zeichnungsteil: true, zeichnungsnummer: `Z-${nr}`, zeichnungsindex: 'A', version: 0 },
-    })
-    expect(res.status()).toBe(201)
+    const nr = await artikelPerApi(request, { bezeichnung: 'E2E Buchse', vorlage: 'drehteil', werkstoff: 'POM-C', zeichnungsnummer: `Z-${testnummer(info)}`, zeichnungsindex: 'A' })
+    expect(nr).toMatch(/^5\d{7}$/)
     await page.goto(`/#/artikel/${nr}`)
     const indizes = page.getByRole('table', { name: 'Zeichnungsindizes' })
     await expect(indizes.getByRole('row', { name: /^A aktuell freigegeben/ })).toContainText('Erstanlage')
@@ -128,14 +129,84 @@ test.describe('Material als Arbeitsvorbereitung', () => {
   })
 })
 
+test.describe('Artikelarten als Arbeitsvorbereitung', () => {
+  test.use({ rolle: 'av', expectedConsoleErrors: [/status of 400/] })
+
+  test('Standardzuschnitt mit Endstärke, Pressplatte pressblank, Rohstoff: jede Art aus ihrem Kreis', async ({ page, request }) => {
+    const angelegt: string[] = []
+    try {
+      await page.goto('/#/artikel-anlegen')
+      await waehleVorlage(page, 'Standardzuschnitt', 'zuschnitt')
+      await expect(page.locator('#mm-werkstoff')).toHaveCount(0)
+      await page.locator('#mm-ausgangsartikel').fill('30000001')
+      await expect(page.locator('#mm-ausgangsartikel-msg')).toContainText('Platte PE 1000 natur REIN')
+      await page.locator('#mm-laenge').fill('500')
+      await page.locator('#mm-breite').fill('300')
+      await page.locator('#mm-endstaerke').fill('21')
+      await page.locator('#mm-bezeichnung').fill('E2E Zuschnitt 18 mm')
+      await page.keyboard.press('Control+s')
+      await expect(page.locator('#mm-endstaerke-msg')).toContainText('nicht über der Dicke der Platte liegen (20 mm)')
+      await page.locator('#mm-endstaerke').fill('18')
+      // 500 × 300 × 18 × 0,93 ÷ 10⁶ = 2,511 kg aus der Endstärke, nicht 2,79 kg.
+      await expect(page.getByRole('table', { name: 'Umrechnungstabelle' }).getByRole('row', { name: /^kg/ })).toContainText('2,511')
+      await page.keyboard.press('Control+s')
+      await expect(page.getByRole('heading', { level: 1, name: /^4\d{7} E2E Zuschnitt/ })).toBeVisible()
+      angelegt.push(await page.locator('#mm-nummer').inputValue())
+
+      await page.goto('/#/artikel-anlegen')
+      await waehleVorlage(page, 'Eigenhalbzeug', 'pressplatte')
+      await page.locator('#mm-werkstoff').fill('PE 500')
+      await page.locator('#mm-mass1').fill('30')
+      await page.locator('#mm-laenge').fill('2000')
+      await page.locator('#mm-breite').fill('1000')
+      await expect(page.locator('#mm-farbe')).toHaveAttribute('aria-required', 'true')
+      await page.locator('#mm-farbe').fill('grün')
+      await page.locator('#mm-sorte').fill('Grün')
+      await waehle(page.locator('#mm-oberflaeche'), 'Pressblank')
+      await page.getByRole('button', { name: 'Vorschlag übernehmen' }).click()
+      await expect(page.locator('#mm-bezeichnung')).toHaveValue(/pressblank$/)
+      await page.keyboard.press('Control+s')
+      await expect(page.getByRole('heading', { level: 1, name: /^3\d{7} Platte/ })).toBeVisible()
+      angelegt.push(await page.locator('#mm-nummer').inputValue())
+      // Andere Sorte als REIN ist Rezyklat, Eigenhalbzeug ist chargenpflichtig.
+      await expect(page.locator('#mm-rezyklat')).toHaveText('Rezyklat')
+      await expect(page.locator('#mm-chargenpflichtig')).toHaveText('Ja')
+      // Vorschau und gesicherter Artikel: die Vorlage ist fest.
+      await expect(page.locator('#mm-vorlage')).toHaveAttribute('readonly', '')
+
+      await page.goto('/#/artikel')
+      await waehle(page.locator('#mm-artfilter'), 'Standardzuschnitt')
+      await expect(page.getByRole('table', { name: 'Artikelliste' }).locator('tbody tr').filter({ hasText: /^4\d{7}/ }).filter({ hasText: 'E2E Zuschnitt' })).toContainText('18 mm, 500 × 300 (gehobelt aus 20)')
+    } finally {
+      for (const nr of angelegt) await artikelLoeschen(request, nr)
+    }
+  })
+
+  test('Ersetzt durch: Nachfolger am gesperrten Artikel, Hinweis mit Link', async ({ page, request }) => {
+    const alt = await artikelPerApi(request, { bezeichnung: 'E2E zugekauft', vorlage: 'handelsware' })
+    const neu = await artikelPerApi(request, { bezeichnung: 'E2E gefertigt', vorlage: 'fertigteil-sonstig', werkstoff: 'C45' })
+    try {
+      await page.goto(`/#/artikel/${alt}`)
+      await page.locator('#mm-ersetztDurch').fill(neu)
+      await page.getByRole('button', { name: 'Sperren', exact: true }).click()
+      await expect(page.getByText(`Ersetzt durch Artikel ${neu}.`)).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Entsperren' })).toBeVisible()
+      await page.getByRole('link', { name: 'Nachfolger öffnen' }).click()
+      await expect(page.getByRole('heading', { level: 1, name: `${neu} E2E gefertigt` })).toBeVisible()
+    } finally {
+      for (const nr of [alt, neu]) await artikelLoeschen(request, nr)
+    }
+  })
+})
+
 test.describe('Material nur lesen', () => {
   test.use({ rolle: 'lesen' })
 
   test('MM03 und CUNI ohne Schreibrechte, Proberechner rechnet', async ({ page }) => {
     await page.goto('/#/artikel')
-    await page.getByRole('link', { name: '100005', exact: true }).click()
-    await expect(page).toHaveURL(/#\/artikel-anzeigen\/100005$/)
-    await expect(page.getByRole('heading', { level: 1, name: /^100005 / })).toBeVisible()
+    await page.getByRole('link', { name: '30000001', exact: true }).click()
+    await expect(page).toHaveURL(/#\/artikel-anzeigen\/30000001$/)
+    await expect(page.getByRole('heading', { level: 1, name: /^30000001 / })).toBeVisible()
     await expect(page.getByRole('button', { name: /^Sichern/ })).toHaveCount(0)
     await expect(page.getByLabel(/^Bezeichnung/)).toBeDisabled()
     await expect(page.getByRole('table', { name: 'Umrechnungstabelle' }).getByRole('row', { name: /^Stk · Lager/ })).toContainText('70,9125')

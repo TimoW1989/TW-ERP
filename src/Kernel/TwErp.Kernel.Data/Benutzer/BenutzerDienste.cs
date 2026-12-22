@@ -285,7 +285,7 @@ internal sealed class GastHandler(IOptionsMonitor<AuthenticationSchemeOptions> o
             new(TwClaims.Mandant, Mandant.DemoNummer),
             new(TwClaims.Art, Sitzungsarten.Gast),
         };
-        claims.AddRange(katalog.Alle.Select(b => new Claim(TwClaims.Berechtigung, b.Schluessel)));
+        claims.AddRange(katalog.Rolle(Systemrollen.Administrator).Select(s => new Claim(TwClaims.Berechtigung, s)));
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, Anmeldeschemas.Gast, TwClaims.Anmeldename, null));
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Anmeldeschemas.Gast)));
     }
@@ -386,9 +386,12 @@ internal sealed class Berechtigungen(IHttpContextAccessor http, IServiceProvider
         var rollen = await db.BenutzerRollen.AsNoTracking().Where(r => r.BenutzerId == benutzer && r.MandantNummer == mandant)
             .Select(r => new { r.Rolle!.Name, r.Rolle.Mitgeliefert, Schluessel = r.Rolle.Berechtigungen.Select(x => x.Schluessel).ToList() })
             .ToListAsync(ct);
-        var schluessel = rollen.Any(r => r.Mitgeliefert && r.Name == Systemrollen.Administrator)
-            ? katalog.Alle.Select(x => x.Schluessel).ToHashSet(StringComparer.Ordinal)
-            : rollen.SelectMany(r => r.Schluessel).Where(katalog.Enthaelt).ToHashSet(StringComparer.Ordinal);
+        // Der Administrator hat alles, was nicht gezielt zu vergeben ist; weitere Rollen kommen immer dazu.
+        var schluessel = rollen.SelectMany(r => r.Schluessel).Where(katalog.Enthaelt).ToHashSet(StringComparer.Ordinal);
+        if (rollen.Any(r => r.Mitgeliefert && r.Name == Systemrollen.Administrator))
+        {
+            schluessel.UnionWith(katalog.Rolle(Systemrollen.Administrator));
+        }
         if (b.Systemverwalter)
         {
             schluessel.UnionWith(Systemverwaltung);

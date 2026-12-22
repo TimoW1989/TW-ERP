@@ -69,10 +69,10 @@ describe('Rückfrage im eigenen Dialog', () => {
 
 describe('Pfadanzeige', () => {
   it('nav mit Namen, aktuelle Seite markiert, Startseite als Link', () => {
-    render(mitRechten([], <Pfadanzeige route={{ page: 'artikel', nummer: '100005' }} />))
+    render(mitRechten([], <Pfadanzeige route={{ page: 'artikel', nummer: '30000001' }} />))
     const nav = screen.getByRole('navigation', { name: 'Pfad' })
     expect(screen.getByRole('link', { name: 'Startseite' }).getAttribute('href')).toBe('#/')
-    expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('100005')
+    expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('30000001')
   })
 })
 

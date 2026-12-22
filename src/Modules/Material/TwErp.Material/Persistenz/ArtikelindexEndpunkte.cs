@@ -40,6 +40,10 @@ internal static class ArtikelindexEndpunkte
             AktionAsync(id, indexId, e, db, (_, z) => Indexregeln.Sperren(z, e.Grund), ct)).Berechtigung(MaterialBerechtigungen.IndexFreigeben);
     }
 
+    private static IResult? Archiviert(ArtikelEintrag a) => a.Status == nameof(Artikelstatus.Archiviert)
+        ? Antworten.InVerwendung(Was, $"Artikel {a.Nummer} ist archiviert und nicht änderbar; erst wieder aufnehmen (MM05).", "ist archiviert")
+        : null;
+
     /// <summary>Aktueller zuerst, dann die übrigen vom neuesten zum ältesten.</summary>
     internal static IReadOnlyList<IndexAusgabe> Ausgaben(ArtikelEintrag a) =>
         [.. a.Indizes.OrderByDescending(i => i.Aktuell).ThenByDescending(i => i.ErstelltAm).ThenByDescending(i => i.Index, StringComparer.Ordinal)
@@ -65,6 +69,10 @@ internal static class ArtikelindexEndpunkte
         if (a.Version != e.Version)
         {
             return Antworten.Konflikt(Was, a.Version);
+        }
+        if (Archiviert(a) is { } archiviert)
+        {
+            return archiviert;
         }
         var fehler = Indexregeln.PruefeNeu(e.Index, e.Aenderungsgrund, e.Aenderungsnotiz, a.Indizes.Select(i => i.Index));
         if (!a.Zeichnungsteil || a.Zeichnungsnummer is null)
@@ -126,6 +134,10 @@ internal static class ArtikelindexEndpunkte
         if (a.Indizes.FirstOrDefault(i => i.Id == indexId) is not { } z)
         {
             return Antworten.NichtGefunden("Index", indexId);
+        }
+        if (Archiviert(a) is { } archiviert)
+        {
+            return archiviert;
         }
         var vorher = z.Status;
         if (regel([.. a.Indizes], z) is { } fehler)

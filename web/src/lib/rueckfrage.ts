@@ -1,5 +1,5 @@
 // Rückfragen und kurze Eingaben im eigenen Dialog statt confirm()/prompt()/alert(). Aufruf aus einem Ereignis:
-//   if (!(await bestaetige({ titel: 'Artikel 100005 löschen?', text: 'Das lässt sich nicht rückgängig machen.', aktion: 'Löschen' }))) return
+//   if (!(await bestaetige({ titel: 'Artikel 30000001 löschen?', text: 'Das lässt sich nicht rückgängig machen.', aktion: 'Löschen' }))) return
 //   const grund = await frageText({ titel: 'Index B sperren', aktion: 'Sperren', feld: 'Sperrgrund' })   // null = abgebrochen
 // Angezeigt wird er von <RueckfrageDialog/> in App.tsx.
 import { useSyncExternalStore } from 'react'

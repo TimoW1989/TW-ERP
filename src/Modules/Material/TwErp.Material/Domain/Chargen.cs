@@ -351,6 +351,44 @@ public static class Chargenregeln
             : null;
     }
 
+    /// <summary>
+    /// Eigene Maße an der Charge (Konzept Artikelanlage 2.3): Breite und Dicke nur bei Platten und Blechen; Zuschnitt und
+    /// Reststück in Stück brauchen auf dem Plattenartikel Länge × Breite, sonst zählte jedes Stück als ganze Platte. Nach dem
+    /// Hobeln darf ein Zuschnitt dünner sein als die Nenndicke, nie dicker. Feld → Meldung.
+    /// </summary>
+    public static Dictionary<string, string> Masspruefung(Halbzeugform form, bool standardzuschnitt, Chargenstufe? stufe, bool inStueck,
+        decimal? laenge, decimal? breite, decimal? dicke, decimal? nenndicke)
+    {
+        var fehler = new Dictionary<string, string>();
+        var platte = form is Halbzeugform.Platte or Halbzeugform.Blech;
+        var teilstueck = stufe is Chargenstufe.Zuschnitt or Chargenstufe.Reststueck;
+        if (!platte)
+        {
+            if (breite is not null)
+            {
+                fehler["breiteMm"] = "Eine Breite gibt es nur bei Platten und Blechen.";
+            }
+            if (dicke is not null)
+            {
+                fehler["dickeMm"] = "Eine Dicke gibt es nur bei Platten und Blechen.";
+            }
+            return fehler;
+        }
+        if (teilstueck && !standardzuschnitt && inStueck && (laenge is null || breite is null))
+        {
+            fehler[laenge is null ? "laengeMm" : "breiteMm"] = $"{(stufe == Chargenstufe.Zuschnitt ? "Ein Zuschnitt" : "Ein Reststück")} braucht eigene Maße (Länge und Breite); ohne sie zählte die ganze Platte.";
+        }
+        else if (laenge is null != breite is null)
+        {
+            fehler[laenge is null ? "laengeMm" : "breiteMm"] = "Maße nur mit Länge und Breite (oder beide leer).";
+        }
+        if (teilstueck && dicke > nenndicke)
+        {
+            fehler["dickeMm"] = $"Dicker als die Platte: höchstens {Chargentexte.Z(nenndicke!.Value)} mm.";
+        }
+        return fehler;
+    }
+
     /// <summary>Freitext höchstens <paramref name="max"/> Zeichen.</summary>
     public static void Text(Dictionary<string, string> fehler, string feld, string was, string? wert, int max, bool pflicht = false) =>
         Werkstoffregeln.Text(fehler, feld, was, wert, max, pflicht);

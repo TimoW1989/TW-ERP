@@ -28,10 +28,10 @@ describe('Zuletzt bearbeitet', () => {
 
   it('im Browser liegen keine Bezeichnungen; angezeigt wird, was der Server noch kennt', async () => {
     const s = speicher()
-    antworte({ artikel: [{ nummer: '100005', bezeichnung: 'Platte geheim' }], arbeitsplaetze: [{ nummer: '3101', bezeichnung: 'Laser' }] })
-    for (const n of ['weg', '100005']) merke(s, ich, { page: 'artikel', nummer: n })
+    antworte({ artikel: [{ nummer: '30000001', bezeichnung: 'Platte geheim' }], arbeitsplaetze: [{ nummer: '3101', bezeichnung: 'Laser' }] })
+    for (const n of ['weg', '30000001']) merke(s, ich, { page: 'artikel', nummer: n })
     merke(s, ich, { page: 'arbeitsplatz', nummer: '3101' })
-    expect((await lade(s)).map((e) => `${e.tcode} ${e.verweis.nummer} ${e.text}`)).toEqual(['CR02 3101 Laser', 'MM03 100005 Platte geheim'])
+    expect((await lade(s)).map((e) => `${e.tcode} ${e.verweis.nummer} ${e.text}`)).toEqual(['CR02 3101 Laser', 'MM03 30000001 Platte geheim'])
     expect(s.alles()).not.toContain('geheim')
   })
 

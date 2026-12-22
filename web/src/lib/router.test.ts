@@ -194,17 +194,19 @@ describe('berechtigungFuer und tcodeFuer', () => {
   })
 })
 
-describe('Material (CUNI, MW01/MW02, MM01–MM03)', () => {
+describe('Material (CUNI, MW01/MW02, MM01–MM05) und Nummernkreise (SNRO)', () => {
   it.each([
+    ['MM05', { page: 'vorartikel' }],
+    ['/nSNRO', { page: 'nummernkreise' }],
     ['CUNI', { page: 'einheiten' }],
     ['/nMW01', { page: 'werkstoff-anlegen' }],
     ['MW02', { page: 'werkstoffe' }],
     ['/nMW02 EN AW-6082', { page: 'werkstoff', nummer: 'EN AW-6082' }],
     ['MW01 1.0503', { page: 'werkstoff-anlegen', vorlage: '1.0503' }],
     ['MM01', { page: 'artikel-anlegen' }],
-    ['/nmm02 100005', { page: 'artikel', nummer: '100005' }],
-    ['MM03 100005', { page: 'artikel', nummer: '100005', nurAnzeigen: true }],
-    ['MM01 100005', { page: 'artikel-anlegen', vorlage: '100005' }],
+    ['/nmm02 30000001', { page: 'artikel', nummer: '30000001' }],
+    ['MM03 30000001', { page: 'artikel', nummer: '30000001', nurAnzeigen: true }],
+    ['MM01 30000001', { page: 'artikel-anlegen', vorlage: '30000001' }],
   ])('%s', (code, route) => {
     expect(routeForTcode(code)).toEqual(route)
   })
@@ -215,9 +217,11 @@ describe('Material (CUNI, MW01/MW02, MM01–MM03)', () => {
     { page: 'werkstoff', nummer: 'EN AW-6082' },
     { page: 'werkstoff-anlegen', vorlage: '1.0503' },
     { page: 'artikelliste' },
-    { page: 'artikel', nummer: '100005' },
-    { page: 'artikel', nummer: '100005', nurAnzeigen: true },
+    { page: 'artikel', nummer: '30000001' },
+    { page: 'artikel', nummer: '30000001', nurAnzeigen: true },
     { page: 'artikel-anlegen' },
+    { page: 'vorartikel' },
+    { page: 'nummernkreise' },
   ] as const)('hrefFor und parseHash: $page', (route) => {
     expect(parseHash(hrefFor(route))).toEqual(route)
   })
@@ -227,6 +231,9 @@ describe('Material (CUNI, MW01/MW02, MM01–MM03)', () => {
     expect(berechtigungFuer({ page: 'werkstoff-anlegen' })).toBe('material.werkstoff.anlegen')
     expect(berechtigungFuer({ page: 'artikel', nummer: '1', nurAnzeigen: true })).toBe('material.artikel.sehen')
     expect(berechtigungFuer({ page: 'artikel-anlegen' })).toBe('material.artikel.anlegen')
+    expect(berechtigungFuer({ page: 'vorartikel' })).toBe('material.vorartikel.anlegen')
+    expect(berechtigungFuer({ page: 'nummernkreise' })).toBe('system.nummernkreis.sehen')
+    expect([tcodeFuer({ page: 'vorartikel' }), tcodeFuer({ page: 'nummernkreise' })]).toEqual(['MM05', 'SNRO'])
     expect(tcodeFuer({ page: 'artikel', nummer: '1' })).toBe('MM02')
     expect(tcodeFuer({ page: 'artikel', nummer: '1', nurAnzeigen: true })).toBe('MM03')
     expect(tcodeFuer({ page: 'werkstoff', nummer: '1' })).toBe('MW02')

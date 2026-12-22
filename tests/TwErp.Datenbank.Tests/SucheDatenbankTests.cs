@@ -63,10 +63,10 @@ public sealed class SucheDatenbankTests(DatenbankFixture db) : IClassFixture<Dat
         using var client = db.Client();
         foreach (var suche in new[] { "rundstahl 40", "Ø40", "rund c45", "C45 RUND", "⌀ 40 1.0503" })
         {
-            Assert.Contains("100001", await Treffer(client, "artikel", suche));
+            Assert.Contains("20000001", await Treffer(client, "artikel", suche));
         }
-        Assert.Equal(["100001"], await Treffer(client, "artikel", "rundstahl 40"));
-        Assert.Equal(["100003"], await Treffer(client, "artikel", "60.3x5"));
+        Assert.Equal(["20000001"], await Treffer(client, "artikel", "rundstahl 40"));
+        Assert.Equal(["20000003"], await Treffer(client, "artikel", "60.3x5"));
         Assert.Empty(await Treffer(client, "artikel", "rundstahl 4_"));
         Assert.Empty(await Treffer(client, "artikel", "%rund"));
 
@@ -84,19 +84,18 @@ public sealed class SucheDatenbankTests(DatenbankFixture db) : IClassFixture<Dat
         Assert.Empty(await Treffer(fremd, "artikel", "rundstahl 40"));
         Assert.Empty(await Treffer(fremd, "chargen", "1.0503"));
         using var werker = db.Factory.Als(Systemrollen.Werker);
-        Assert.Equal(["100001"], await Treffer(werker, "artikel", "rundstahl 40"));
+        Assert.Equal(["20000001"], await Treffer(werker, "artikel", "rundstahl 40"));
     }
 
     [DatenbankFact]
     public async Task Werkstoff_am_Artikel_ueber_Kurznamen_mehrdeutig_mit_Treffern()
     {
-        using var client = db.Client();
+        using var client = db.Importeur();
         static JsonObject Artikel(string nummer, string werkstoff) => new()
         {
             ["nummer"] = nummer,
             ["bezeichnung"] = $"Drehteil {werkstoff}",
-            ["art"] = "Teil",
-            ["form"] = "Teil",
+            ["vorlage"] = "fertigteil-sonstig",
             ["werkstoff"] = werkstoff,
             ["basiseinheit"] = "STK",
             ["lagereinheit"] = "STK",

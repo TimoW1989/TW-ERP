@@ -27,9 +27,10 @@ internal sealed class ArtikelAuskunft(MaterialDbContext db) : IArtikelAuskunft
         return await InfosAsync(artikel, ct);
     }
 
-    public async Task<IReadOnlyList<ArtikelInfo>> SucheAsync(string text, int max, CancellationToken ct = default)
+    public async Task<IReadOnlyList<ArtikelInfo>> SucheAsync(string text, int max, bool mitVorartikeln = false, CancellationToken ct = default)
     {
-        IQueryable<ArtikelEintrag> abfrage = db.Artikel.AsNoTracking().Include(a => a.Einheiten).Include(a => a.Indizes);
+        var abfrage = ArtikelEndpunkte.Auswaehlen(db.Artikel.AsNoTracking().Include(a => a.Einheiten).Include(a => a.Indizes),
+            mitVorartikeln ? Artikelauswahl.MitVorartikeln : Artikelauswahl.Freigegeben);
         foreach (var wort in Suchtext.Woerter(text))
         {
             abfrage = abfrage.Where(await ArtikelEndpunkte.PasstAsync(db, wort, ct));
@@ -48,7 +49,8 @@ internal sealed class ArtikelAuskunft(MaterialDbContext db) : IArtikelAuskunft
             return new ArtikelInfo(a.Nummer, a.Bezeichnung, a.Art, w?.Nummer, a.Form, a.DichteGcm3 ?? w?.DichteGcm3 ?? 0m, a.Rezyklat, a.Chargenpflichtig,
                 ArtikelEndpunkte.Umrechnung(a), a.Lagereinheit, a.Einkaufseinheit, a.Verkaufseinheit, a.Gesperrt,
                 a.Zeichnungsteil, a.Zeichnungsnummer, a.Zeichnungsindex,
-                [.. a.Indizes.Where(i => i.Status == Indexstatus.Freigegeben).OrderByDescending(i => i.Index == a.Zeichnungsindex).ThenByDescending(i => i.ErstelltAm).Select(i => i.Index)]);
+                [.. a.Indizes.Where(i => i.Status == Indexstatus.Freigegeben).OrderByDescending(i => i.Index == a.Zeichnungsindex).ThenByDescending(i => i.ErstelltAm).Select(i => i.Index)],
+                a.Status, a.Vorlage, a.Kunde, a.KundenSachnummer, a.Ausgangsartikel, a.Endstaerke, a.Oberflaeche, a.ErsetztDurch);
         })];
     }
 }

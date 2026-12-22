@@ -1,4 +1,4 @@
-// Pfadanzeige „Startseite › Material › Artikel ändern MM02 › 100005“: Bereich und Titel kommen aus der Transaktionsliste
+// Pfadanzeige „Startseite › Material › Artikel ändern MM02 › 30000001“: Bereich und Titel kommen aus der Transaktionsliste
 // der Manifeste (GET /api/system/ich, `transaktionen`), nicht aus den Seiten. Neue Seiten brauchen hier nichts.
 import type { TransaktionInfo } from './api'
 import { TCODES, tcodeFuer, type Route } from './router'

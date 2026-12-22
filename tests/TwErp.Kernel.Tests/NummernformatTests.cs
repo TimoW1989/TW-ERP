@@ -100,5 +100,9 @@ public class NummernformatTests
         Assert.Contains("Form auftrag.<objekt>", Assert.Throws<InvalidOperationException>(() => new ModuleCatalog([new Modul(M("auftrag", new("angebot.angebot", "x")))])).Message, StringComparison.Ordinal);
         Assert.Contains("genau ein", Assert.Throws<InvalidOperationException>(() => new ModuleCatalog([new Modul(M("auftrag", new("auftrag.auftrag", "x", "A")))])).Message, StringComparison.Ordinal);
         Assert.Contains("mehrfach", Assert.Throws<InvalidOperationException>(() => new ModuleCatalog([new Modul(M("auftrag", new("auftrag.auftrag", "x"), new("auftrag.auftrag", "y")))])).Message, StringComparison.Ordinal);
+        // Bereiche: Von und Bis zusammen; Kreise desselben Objekts dürfen dieselbe Nummer nie bilden.
+        Assert.Equal(2, new ModuleCatalog([new Modul(M("auftrag", new("auftrag.auftrag.inland", "x", "{N}", 1, 9), new("auftrag.auftrag.export", "y", "{N}", 10, 19)))]).Nummernkreise.Count);
+        Assert.Contains("überschneiden", Assert.Throws<InvalidOperationException>(() => new ModuleCatalog([new Modul(M("auftrag", new("auftrag.auftrag.inland", "x", "{N}", 1, 10), new("auftrag.auftrag.export", "y", "{N}", 10, 19)))])).Message, StringComparison.Ordinal);
+        Assert.Contains("ungültig", Assert.Throws<InvalidOperationException>(() => new ModuleCatalog([new Modul(M("auftrag", new("auftrag.auftrag", "x", "{N}", 5)))])).Message, StringComparison.Ordinal);
     }
 }

@@ -23,6 +23,14 @@ describe('Launchpad nach Berechtigung', () => {
     expect(codes(['kalkulation.kalkulation.sehen', 'kalkulation.schema.sehen'])).toContain('KS02')
   })
 
+  it('Vorartikel mit Recht zum Anlegen, Nummernkreise nur mit eigenem Recht', () => {
+    const codes = (rechte: string[]) => erlaubteGruppen(testIch(rechte)).flatMap((g) => g.kacheln.map((k) => k.tcode))
+    expect(codes(['material.artikel.sehen'])).not.toContain('MM05')
+    expect(codes(['material.artikel.sehen', 'material.vorartikel.anlegen'])).toContain('MM05')
+    expect(codes(['system.benutzer.sehen'])).not.toContain('SNRO')
+    expect(codes(['system.nummernkreis.sehen'])).toContain('SNRO')
+  })
+
   it('Mandanten (SCC4) nur für Systemverwalter', () => {
     expect(erlaubteGruppen(testIch(['system.benutzer.sehen'])).flatMap((g) => g.kacheln.map((k) => k.tcode))).not.toContain('SCC4')
     expect(erlaubteGruppen(testIch([], true)).flatMap((g) => g.kacheln.map((k) => k.tcode))).toContain('SCC4')

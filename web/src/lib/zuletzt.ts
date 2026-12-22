@@ -48,7 +48,7 @@ const routeZu = (v: Verweis): Route => (v.art === 'kalkulation-bearbeiten' ? { p
 const namen: Readonly<Record<Art, (s: AbortSignal) => Promise<{ nummer: string | number; text: string }[]>>> = {
   'kalkulation-bearbeiten': async (s) => (await getKalkulationen(s)).map((k) => ({ nummer: k.nummer, text: k.bezeichnung })),
   arbeitsplatz: async (s) => (await getArbeitsplaetze(s)).map((a) => ({ nummer: a.nummer, text: a.bezeichnung })),
-  artikel: async (s) => (await getArtikelliste({}, s)).map((a) => ({ nummer: a.nummer, text: a.bezeichnung })),
+  artikel: async (s) => (await getArtikelliste({ auswahl: 'Alle' }, s)).map((a) => ({ nummer: a.nummer, text: a.bezeichnung })),
   werkstoff: async (s) => (await getWerkstoffe('', s)).map((w) => ({ nummer: w.nummer, text: w.bezeichnung })),
   charge: async (s) => (await getChargen({}, s)).map((c) => ({ nummer: c.nummer, text: c.artikelBezeichnung })),
   betriebsmittel: async (s) => (await getBetriebsmittelliste({}, s)).map((b) => ({ nummer: b.nummer, text: b.bezeichnung })),

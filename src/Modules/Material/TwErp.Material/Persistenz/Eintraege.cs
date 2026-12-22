@@ -56,13 +56,22 @@ internal sealed class ArtikelEintrag : IMandantEigen, IVersioniert
 
     public string MandantNummer { get; set; } = "";
 
-    /// <summary>Fachlicher Schlüssel je Mandant, nach dem Anlegen fest.</summary>
+    /// <summary>Fachlicher Schlüssel je Mandant, vom System aus dem Kreis der Art vergeben und danach fest.</summary>
     public string Nummer { get; set; } = "";
+
+    /// <summary>Nummer aus dem Vorsystem bzw. vor der Umnummerierung des Demomandanten; nur zum Suchen.</summary>
+    public string? Altnummer { get; set; }
 
     public string Bezeichnung { get; set; } = "";
 
-    /// <summary><see cref="Domain.Artikelart"/> als Text.</summary>
+    /// <summary><see cref="Domain.Artikelart"/> als Text; nach dem Anlegen fest.</summary>
     public string Art { get; set; } = "";
+
+    /// <summary>Kennung der <see cref="Domain.Artikelvorlage"/>, ab der Freigabe fest; null nur bei Artikeln aus der Zeit davor.</summary>
+    public string? Vorlage { get; set; }
+
+    /// <summary><see cref="Domain.Artikelstatus"/> als Text.</summary>
+    public string Status { get; set; } = nameof(Domain.Artikelstatus.Freigegeben);
 
     public Guid? WerkstoffId { get; set; }
 
@@ -79,6 +88,22 @@ internal sealed class ArtikelEintrag : IMandantEigen, IVersioniert
 
     public decimal? Breite { get; set; }
 
+    /// <summary>Standardzuschnitt: Dicke nach dem Hobeln; null = Dicke der Platte (<see cref="Mass1"/>).</summary>
+    public decimal? Endstaerke { get; set; }
+
+    /// <summary>Platten: <see cref="Domain.Oberflaeche"/> als Text, sonst null.</summary>
+    public string? Oberflaeche { get; set; }
+
+    /// <summary>Standardzuschnitt: Plattenartikel, aus dem gesägt wird.</summary>
+    [NichtProtokolliert]
+    public Guid? AusgangsartikelId { get; set; }
+
+    /// <summary>Nummer des Plattenartikels zum Lesen und im Protokoll.</summary>
+    public string? Ausgangsartikel { get; set; }
+
+    /// <summary>Fertiggewicht je Stück von Hand; ergibt die Umrechnung Stk ↔ kg.</summary>
+    public decimal? StueckgewichtKg { get; set; }
+
     /// <summary>Übersteuert die Werkstoffdichte (Rezeptur mit Additiv, Mahlgut).</summary>
     public decimal? DichteGcm3 { get; set; }
 
@@ -89,6 +114,26 @@ internal sealed class ArtikelEintrag : IMandantEigen, IVersioniert
 
     /// <summary>Zeichnungsnummer (Kunde oder eigen); Dateien je Index hängt später das DMS an (Artikel + Nummer + Index).</summary>
     public string? Zeichnungsnummer { get; set; }
+
+    /// <summary>Vergleichsform der Zeichnungsnummer (<see cref="Domain.Vorartikelregeln.Zeichnungsschluessel"/>).</summary>
+    [NichtProtokolliert]
+    public string? ZeichnungSchluessel { get; set; }
+
+    /// <summary>Kunde des Zeichnungsteils als Text, bis das Modul Partner da ist; mit der Zeichnung eindeutig je Mandant.</summary>
+    public string? Kunde { get; set; }
+
+    [NichtProtokolliert]
+    public string? KundeSchluessel { get; set; }
+
+    /// <summary>Nummer des Teils beim Kunden.</summary>
+    public string? KundenSachnummer { get; set; }
+
+    /// <summary>Vorartikel: zuletzt angefragt (auch bei einer Wiederholanfrage); Grundlage des Archivvorschlags.</summary>
+    [NichtProtokolliert]
+    public DateTimeOffset? AngefragtAm { get; set; }
+
+    /// <summary>Nummer des Nachfolgers, z. B. nach einem Wechsel der Artikelart.</summary>
+    public string? ErsetztDurch { get; set; }
 
     /// <summary>Aktueller Index: genau einer der freigegebenen <see cref="Indizes"/>, Vorschlag für neue Vorgänge.</summary>
     public string? Zeichnungsindex { get; set; }
@@ -120,6 +165,21 @@ internal sealed class ArtikelEintrag : IMandantEigen, IVersioniert
     public ICollection<ArtikelEinheitEintrag> Einheiten { get; } = [];
 
     public ICollection<ArtikelIndexEintrag> Indizes { get; } = [];
+}
+
+/// <summary>Tabelle <c>material.einstellung</c>: Einstellungen des Moduls, eine Zeile je Mandant (fehlt sie, gelten die Vorgaben).</summary>
+[Protokolliert("Materialeinstellung", Schluessel = nameof(MandantNummer))]
+internal sealed class EinstellungEintrag : IMandantEigen
+{
+    public string MandantNummer { get; set; } = "";
+
+    /// <summary>Vorartikel ohne Anfrage und Änderung seit so vielen Monaten stehen in der Vorschlagsliste zum Archivieren.</summary>
+    [AuchBeimAnlegen]
+    public int ArchivfristMonate { get; set; } = Domain.Vorartikelregeln.ArchivfristMonate;
+
+    public DateTimeOffset GeaendertAm { get; set; }
+
+    public int Version { get; set; }
 }
 
 /// <summary>Tabelle <c>material.artikel_index</c>: Stand einer Zeichnung; mehrere freigegeben, genau einer aktuell.</summary>

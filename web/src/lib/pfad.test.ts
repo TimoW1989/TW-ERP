@@ -19,8 +19,8 @@ const text = (r: Route, darf = alles, name: string | null = null) => pfad(r, T, 
 describe('Pfadanzeige', () => {
   it('Bereich und Titel aus der Transaktionsliste, Objekt mit Nummer', () => {
     expect(text({ page: 'artikelliste' })).toBe('Startseite › Material › Artikel ändern MM02')
-    expect(text({ page: 'artikel', nummer: '100005' })).toBe('Startseite › Material › Artikel ändern MM02 › 100005')
-    expect(text({ page: 'artikel', nummer: '100005', nurAnzeigen: true })).toBe('Startseite › Material › Artikel anzeigen MM03 › 100005')
+    expect(text({ page: 'artikel', nummer: '30000001' })).toBe('Startseite › Material › Artikel ändern MM02 › 30000001')
+    expect(text({ page: 'artikel', nummer: '30000001', nurAnzeigen: true })).toBe('Startseite › Material › Artikel anzeigen MM03 › 30000001')
     expect(text({ page: 'artikel-anlegen' })).toBe('Startseite › Material › Artikel anlegen MM01')
     expect(text({ page: 'arbeitsplatz-anlegen' })).toBe('Startseite › Ressourcen › Arbeitsplätze CR01 › Anlegen')
     expect(text({ page: 'kalkulationen' })).toBe('Startseite › Kalkulation › Kalkulation anzeigen KA03')

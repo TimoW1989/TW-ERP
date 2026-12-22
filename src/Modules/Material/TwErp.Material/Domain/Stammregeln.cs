@@ -14,15 +14,6 @@ public enum Werkstoffart
     Sonstiges,
 }
 
-public enum Artikelart
-{
-    Rohstoff,
-    Halbzeug,
-    Eigenhalbzeug,
-    Teil,
-    Hilfsstoff,
-}
-
 /// <summary>Neuware (0 %), Rezyklat (Anteil laut Charge), Mahlgut (immer 100 %).</summary>
 public enum Rezyklatart
 {
@@ -102,12 +93,16 @@ public static class Werkstoffregeln
     }
 }
 
-/// <summary>Felder eines Artikels zur Prüfung und Umrechnung; <paramref name="Manuell"/> sind die Brücken von Hand.</summary>
+/// <summary>
+/// Felder eines Artikels zur Prüfung und Umrechnung; <paramref name="Manuell"/> sind die Brücken von Hand. Ohne
+/// <paramref name="Nummer"/> vergibt sie das System. <paramref name="Endstaerke"/>: gehobelte Dicke eines Standardzuschnitts,
+/// sie bestimmt das Gewicht (die Nenndicke in <paramref name="Masse"/> bleibt die der Platte).
+/// </summary>
 public sealed record Artikelwerte(
     string? Nummer, string? Bezeichnung, Artikelart? Art, Halbzeugform? Form, Masse Masse, decimal? DichteGcm3, decimal? WerkstoffDichteGcm3,
     string? Basiseinheit, string? Lagereinheit, string? Einkaufseinheit, string? Verkaufseinheit, IReadOnlyList<Bruecke> Manuell,
     string? Farbe = null, string? Sorte = null, bool Zeichnungsteil = false, string? Zeichnungsnummer = null, string? Zeichnungsindex = null,
-    Rezyklatart? Rezyklat = null);
+    Rezyklatart? Rezyklat = null, decimal? Endstaerke = null, decimal? StueckgewichtKg = null, string? Kunde = null, string? KundenSachnummer = null);
 
 /// <summary>Umrechnung des Artikels: alle Brücken (manuelle zuerst), davon berechnet, und die Bezugsmassen mit Rechenweg.</summary>
 public sealed record Artikelumrechnungsergebnis(Artikelumrechnung Umrechnung, IReadOnlyList<Bruecke> Berechnet, IReadOnlyList<Bezugsmasse> Bezug, decimal DichteGcm3);
@@ -120,9 +115,23 @@ public static class Artikelregeln
     public const int TextMaxLaenge = 40;
 
 
-    /// <summary>Chargenpflicht als Vorschlag: Kunststoff und Hilfsstoffe ja, Metall nein (Festlegung 3: nur wenn gefordert).</summary>
-    public static bool ChargenpflichtStandard(Artikelart art, Werkstoffart? werkstoff) =>
-        art == Artikelart.Hilfsstoff || werkstoff == Werkstoffart.Kunststoff;
+    /// <summary>
+    /// Chargenpflicht als Vorschlag: Rohstoffe und Eigenhalbzeuge ja, Halbzeuge und Fertigteile aus Kunststoff ja, aus Metall
+    /// nein (nur wenn gefordert); ein Standardzuschnitt folgt seiner Platte (setzt der Aufrufer), alles andere nein.
+    /// </summary>
+    public static bool ChargenpflichtStandard(Artikelart art, Werkstoffart? werkstoff) => art switch
+    {
+        Artikelart.Rohstoff or Artikelart.Eigenhalbzeug => true,
+        Artikelart.Halbzeug or Artikelart.Standardzuschnitt or Artikelart.Fertigteil => werkstoff == Werkstoffart.Kunststoff,
+        _ => false,
+    };
+
+    /// <summary>Maße für Gewicht und Umrechnung: beim gehobelten Zuschnitt zählt die Endstärke statt der Nenndicke.</summary>
+    public static Masse Rechenmasse(Masse masse, decimal? endstaerke)
+    {
+        ArgumentNullException.ThrowIfNull(masse);
+        return endstaerke is > 0 ? masse with { Mass1 = endstaerke } : masse;
+    }
 
     /// <summary>Sorte mit Kennzeichen REIN (Neuware); alle anderen Sorten (Schwarz, Grün, Schwarz-Bunt, Confetti-Bunt …) sind Rezyklat.</summary>
     public static bool IstRein(string? sorte) =>
@@ -136,12 +145,18 @@ public static class Artikelregeln
         ArgumentNullException.ThrowIfNull(w);
         ArgumentNullException.ThrowIfNull(zaehleinheitBekannt);
         var fehler = new Dictionary<string, string>();
-        Werkstoffregeln.Text(fehler, "nummer", "Die Artikelnummer", w.Nummer, NummerMaxLaenge, pflicht: true);
+        Werkstoffregeln.Text(fehler, "nummer", "Die Artikelnummer", w.Nummer, NummerMaxLaenge, pflicht: false);
         Werkstoffregeln.Text(fehler, "bezeichnung", "Die Bezeichnung", w.Bezeichnung, BezeichnungMaxLaenge, pflicht: true);
         Werkstoffregeln.Text(fehler, "farbe", "Die Farbe", w.Farbe, TextMaxLaenge, pflicht: false);
         Werkstoffregeln.Text(fehler, "sorte", "Die Sorte", w.Sorte, TextMaxLaenge, pflicht: false);
         Werkstoffregeln.Text(fehler, "zeichnungsnummer", "Die Zeichnungsnummer", w.Zeichnungsnummer, TextMaxLaenge, pflicht: w.Zeichnungsteil);
         Werkstoffregeln.Text(fehler, "zeichnungsindex", "Der Zeichnungsindex", w.Zeichnungsindex, Indexregeln.IndexMaxLaenge, pflicht: false);
+        Werkstoffregeln.Text(fehler, "kunde", "Der Kunde", w.Kunde, Vorartikelregeln.KundeMaxLaenge, pflicht: false);
+        Werkstoffregeln.Text(fehler, "kundenSachnummer", "Die Kunden-Sachnummer", w.KundenSachnummer, Vorartikelregeln.SachnummerMaxLaenge, pflicht: false);
+        if (!string.IsNullOrWhiteSpace(w.Zeichnungsnummer) && Vorartikelregeln.Zeichnungsschluessel(w.Zeichnungsnummer) is null)
+        {
+            fehler["zeichnungsnummer"] = "Die Zeichnungsnummer braucht mindestens einen Buchstaben oder eine Ziffer.";
+        }
         if (!string.IsNullOrWhiteSpace(w.Zeichnungsindex) && string.IsNullOrWhiteSpace(w.Zeichnungsnummer))
         {
             fehler["zeichnungsindex"] = "Ein Index braucht die Zeichnungsnummer.";
@@ -164,6 +179,18 @@ public static class Artikelregeln
         {
             fehler[feld] = meldung;
         }
+        if (w.Endstaerke is { } endstaerke)
+        {
+            if (endstaerke <= 0)
+            {
+                fehler["endstaerke"] = "Die Endstärke muss größer als 0 mm sein.";
+            }
+            else if (w.Masse.Mass1 is { } nenndicke && endstaerke > nenndicke)
+            {
+                fehler["endstaerke"] = $"Die Endstärke darf nicht über der Dicke der Platte liegen ({Halbzeuggeometrie.Z(nenndicke, 3)} mm).";
+            }
+        }
+        var masse = Rechenmasse(w.Masse, w.Endstaerke);
         var dichte = w.DichteGcm3 is > 0 ? w.DichteGcm3.Value : w.WerkstoffDichteGcm3 ?? 0m;
         if (BrauchtDichte(form) && dichte <= 0 && !fehler.ContainsKey("dichteGcm3"))
         {
@@ -178,7 +205,7 @@ public static class Artikelregeln
             return (fehler, null);
         }
 
-        var berechnet = Halbzeuggeometrie.Bruecken(form, w.Masse, dichte, basis.Kennung);
+        var berechnet = Halbzeuggeometrie.Bruecken(form, masse, dichte, basis.Kennung);
         if (!berechnet.Ok)
         {
             fehler["basiseinheit"] = berechnet.Fehler!;
@@ -189,6 +216,10 @@ public static class Artikelregeln
         {
             fehler[f.Bruecke is { } i ? $"einheiten[{i}]" : "basiseinheit"] = f.Meldung;
         }
+        if (w.StueckgewichtKg is { } gewicht && Stueckbruecke(fehler, basis, gewicht, manuell) is { } stueckbruecke)
+        {
+            manuell.Add(stueckbruecke);
+        }
         // Manuelle Brücken übersteuern berechnete derselben Dimension bzw. Zähleinheit.
         var zusatz = (berechnet.Ok ? berechnet.Wert : []).Where(b => !manuell.Any(m => GleicherPlatz(m.Einheit, b.Einheit))).ToList();
         var umrechnung = new Artikelumrechnung(basis.Kennung, [.. manuell, .. zusatz]);
@@ -197,8 +228,30 @@ public static class Artikelregeln
         Vorschlag(fehler, "einkaufseinheit", "Einkaufseinheit", w.Einkaufseinheit, pflicht: false, umrechnung, zaehleinheitBekannt);
         Vorschlag(fehler, "verkaufseinheit", "Verkaufseinheit", w.Verkaufseinheit, pflicht: false, umrechnung, zaehleinheitBekannt);
 
-        var bezug = dichte > 0 ? Halbzeuggeometrie.Bezugsmassen(form, w.Masse, dichte) : [];
+        var bezug = dichte > 0 ? Halbzeuggeometrie.Bezugsmassen(form, masse, dichte) : [];
         return (fehler, new Artikelumrechnungsergebnis(umrechnung, zusatz, bezug, dichte));
+    }
+
+    /// <summary>Brücke Stk ↔ kg aus dem Stückgewicht; steht sie schon in den Umrechnungen von Hand, gilt nur eines von beiden.</summary>
+    private static Bruecke? Stueckbruecke(Dictionary<string, string> fehler, Einheit basis, decimal gewicht, List<Bruecke> manuell)
+    {
+        if (gewicht <= 0m || gewicht > 1_000_000m)
+        {
+            fehler["stueckgewichtKg"] = "Das Stückgewicht muss größer als 0 kg sein.";
+            return null;
+        }
+        if (!Artikelvorlagen.StueckgewichtMoeglich(basis.Kennung))
+        {
+            fehler["stueckgewichtKg"] = "Ein Stückgewicht gibt es nur mit der Basiseinheit Stk oder kg.";
+            return null;
+        }
+        var bruecke = basis.Kennung == "STK" ? new Bruecke("KG", gewicht, 1m) : new Bruecke("STK", 1m, gewicht);
+        if (manuell.Any(m => GleicherPlatz(m.Einheit, bruecke.Einheit)))
+        {
+            fehler["stueckgewichtKg"] = $"Das Stückgewicht steht auch als Umrechnung {Einheiten.Anzeige(bruecke.Einheit)} von Hand; nur eines von beiden angeben.";
+            return null;
+        }
+        return bruecke;
     }
 
     private static bool GleicherPlatz(string a, string b)

@@ -38,7 +38,7 @@ public sealed record ModuleManifest(
     /// <summary>Vorgangstypen, die das Modul besitzt (leer, bis das Modul <c>vorgang</c> kommt).</summary>
     public IReadOnlyList<Vorgangstyp> Vorgangstypen { get; init; } = [];
 
-    /// <summary>Nummernkreise des Moduls (Kennung <c>&lt;modul&gt;.&lt;objekt&gt;</c>).</summary>
+    /// <summary>Nummernkreise des Moduls (Kennung <c>&lt;modul&gt;.&lt;objekt&gt;</c>, bei mehreren je Objekt <c>….&lt;art&gt;</c>).</summary>
     public IReadOnlyList<NummernkreisDefinition> Nummernkreise { get; init; } = [];
 
     /// <summary>Transaktionscodes der Seiten des Moduls (eindeutig über alle Module, wie in <c>web/src/lib/router.ts</c>).</summary>

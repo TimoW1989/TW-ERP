@@ -236,11 +236,29 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Altnummer")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("altnummer");
+
+                    b.Property<DateTimeOffset?>("AngefragtAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("angefragt_am");
+
                     b.Property<string>("Art")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("art");
+
+                    b.Property<string>("Ausgangsartikel")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("ausgangsartikel");
+
+                    b.Property<Guid?>("AusgangsartikelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ausgangsartikel_id");
 
                     b.Property<string>("Basiseinheit")
                         .IsRequired()
@@ -273,6 +291,16 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasColumnType("character varying(8)")
                         .HasColumnName("einkaufseinheit");
 
+                    b.Property<decimal?>("Endstaerke")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("endstaerke");
+
+                    b.Property<string>("ErsetztDurch")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("ersetzt_durch");
+
                     b.Property<DateTimeOffset>("ErstelltAm")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("erstellt_am");
@@ -295,6 +323,21 @@ namespace TwErp.Material.Persistenz.Migrations
                     b.Property<bool>("Gesperrt")
                         .HasColumnType("boolean")
                         .HasColumnName("gesperrt");
+
+                    b.Property<string>("Kunde")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("kunde");
+
+                    b.Property<string>("KundeSchluessel")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("kunde_schluessel");
+
+                    b.Property<string>("KundenSachnummer")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("kunden_sachnummer");
 
                     b.Property<decimal?>("Laenge")
                         .HasPrecision(12, 3)
@@ -334,6 +377,11 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("nummer");
 
+                    b.Property<string>("Oberflaeche")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("oberflaeche");
+
                     b.Property<string>("Rezyklat")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -345,6 +393,19 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("sorte");
 
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasDefaultValue("Freigegeben")
+                        .HasColumnName("status");
+
+                    b.Property<decimal?>("StueckgewichtKg")
+                        .HasPrecision(18, 9)
+                        .HasColumnType("numeric(18,9)")
+                        .HasColumnName("stueckgewicht_kg");
+
                     b.Property<string>("Verkaufseinheit")
                         .HasMaxLength(8)
                         .HasColumnType("character varying(8)")
@@ -355,9 +416,19 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("version");
 
+                    b.Property<string>("Vorlage")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("vorlage");
+
                     b.Property<Guid?>("WerkstoffId")
                         .HasColumnType("uuid")
                         .HasColumnName("werkstoff_id");
+
+                    b.Property<string>("ZeichnungSchluessel")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("zeichnung_schluessel");
 
                     b.Property<string>("Zeichnungsindex")
                         .HasMaxLength(10)
@@ -376,6 +447,9 @@ namespace TwErp.Material.Persistenz.Migrations
                     b.HasKey("Id")
                         .HasName("pk_artikel");
 
+                    b.HasIndex("AusgangsartikelId")
+                        .HasDatabaseName("ix_artikel_ausgangsartikel_id");
+
                     b.HasIndex("MandantNummer")
                         .HasDatabaseName("ix_artikel_mandant_nummer");
 
@@ -388,6 +462,13 @@ namespace TwErp.Material.Persistenz.Migrations
                     b.HasIndex("MandantNummer", "Nummer")
                         .IsUnique()
                         .HasDatabaseName("ix_artikel_mandant_nummer_nummer");
+
+                    b.HasIndex("MandantNummer", "Status")
+                        .HasDatabaseName("ix_artikel_mandant_nummer_status");
+
+                    b.HasIndex("MandantNummer", "KundeSchluessel", "ZeichnungSchluessel")
+                        .IsUnique()
+                        .HasDatabaseName("ix_artikel_kunde_zeichnung");
 
                     b.ToTable("artikel", "material");
                 });
@@ -687,6 +768,35 @@ namespace TwErp.Material.Persistenz.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TwErp.Material.Persistenz.EinstellungEintrag", b =>
+                {
+                    b.Property<string>("MandantNummer")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<int>("ArchivfristMonate")
+                        .HasColumnType("integer")
+                        .HasColumnName("archivfrist_monate");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("MandantNummer")
+                        .HasName("pk_einstellung");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_einstellung_mandant_nummer");
+
+                    b.ToTable("einstellung", "material");
+                });
+
             modelBuilder.Entity("TwErp.Material.Persistenz.WerkstoffEintrag", b =>
                 {
                     b.Property<Guid>("Id")
@@ -885,6 +995,12 @@ namespace TwErp.Material.Persistenz.Migrations
 
             modelBuilder.Entity("TwErp.Material.Persistenz.ArtikelEintrag", b =>
                 {
+                    b.HasOne("TwErp.Material.Persistenz.ArtikelEintrag", null)
+                        .WithMany()
+                        .HasForeignKey("AusgangsartikelId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("fk_artikel_artikel_ausgangsartikel_id");
+
                     b.HasOne("TwErp.Material.Persistenz.WerkstoffEintrag", null)
                         .WithMany()
                         .HasForeignKey("WerkstoffId")

@@ -442,6 +442,7 @@ public static class BenutzerEndpunkte
         Benutzerverwaltung.Map(system);
         Mandantenverwaltung.Map(system);
         Kern.Mengeneinheiten.Map(system);
+        Kern.Nummernkreispflege.Map(system);
         return app;
     }
 

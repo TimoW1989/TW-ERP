@@ -16,11 +16,16 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
 
     public DbSet<ArtikelEintrag> Artikel => Set<ArtikelEintrag>();
 
+    public DbSet<EinstellungEintrag> Einstellungen => Set<EinstellungEintrag>();
+
     public DbSet<ChargeEintrag> Chargen => Set<ChargeEintrag>();
 
     public DbSet<ChargenbezugEintrag> Chargenbezuege => Set<ChargenbezugEintrag>();
 
     public DbSet<ZeugnisEintrag> Zeugnisse => Set<ZeugnisEintrag>();
+
+    /// <summary>Name des eindeutigen Index Mandant + Kunde + Zeichnung (Meldung beim gleichzeitigen Anlegen).</summary>
+    internal const string Zeichnungseindeutigkeit = "ix_artikel_kunde_zeichnung";
 
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {
@@ -48,6 +53,23 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
             a.Property(x => x.Nummer).HasMaxLength(Artikelregeln.NummerMaxLaenge).IsRequired();
             a.Property(x => x.Bezeichnung).HasMaxLength(Artikelregeln.BezeichnungMaxLaenge).IsRequired();
             a.Property(x => x.Art).HasMaxLength(20).IsRequired();
+            a.Property(x => x.Altnummer).HasMaxLength(Artikelregeln.NummerMaxLaenge);
+            a.Property(x => x.Vorlage).HasMaxLength(20);
+            a.Property(x => x.Status).HasMaxLength(12).IsRequired().HasDefaultValue(nameof(Artikelstatus.Freigegeben));
+            a.Property(x => x.Endstaerke).HasPrecision(12, 3);
+            a.Property(x => x.Oberflaeche).HasMaxLength(12);
+            a.Property(x => x.Ausgangsartikel).HasMaxLength(Artikelregeln.NummerMaxLaenge);
+            a.Property(x => x.StueckgewichtKg).HasPrecision(18, 9);
+            a.Property(x => x.ZeichnungSchluessel).HasMaxLength(Artikelregeln.TextMaxLaenge);
+            a.Property(x => x.Kunde).HasMaxLength(Vorartikelregeln.KundeMaxLaenge);
+            a.Property(x => x.KundeSchluessel).HasMaxLength(Vorartikelregeln.KundeMaxLaenge);
+            a.Property(x => x.KundenSachnummer).HasMaxLength(Vorartikelregeln.SachnummerMaxLaenge);
+            a.Property(x => x.ErsetztDurch).HasMaxLength(Artikelregeln.NummerMaxLaenge);
+            // Dublettenschutz: je Kunde und Zeichnung ein Artikel; ohne Kunde (null) gilt er nicht.
+            a.HasIndex(x => new { x.MandantNummer, x.KundeSchluessel, x.ZeichnungSchluessel }).IsUnique().HasDatabaseName(Zeichnungseindeutigkeit);
+            a.HasIndex(x => new { x.MandantNummer, x.Status });
+            // Platten mit Standardzuschnitten lassen sich nicht löschen (409).
+            a.HasOne<ArtikelEintrag>().WithMany().HasForeignKey(x => x.AusgangsartikelId).OnDelete(DeleteBehavior.NoAction);
             a.Property(x => x.Form).HasMaxLength(20).IsRequired();
             a.Property(x => x.Mass1).HasPrecision(12, 3);
             a.Property(x => x.Mass2).HasPrecision(12, 3);
@@ -70,6 +92,13 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
             // Werkstoffe, die noch an Artikeln hängen, lassen sich nicht löschen (409).
             a.HasOne<WerkstoffEintrag>().WithMany().HasForeignKey(x => x.WerkstoffId).OnDelete(DeleteBehavior.Restrict);
             a.HasMany(x => x.Einheiten).WithOne().HasForeignKey(e => e.ArtikelId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<EinstellungEintrag>(e =>
+        {
+            e.ToTable("einstellung");
+            e.HasKey(x => x.MandantNummer);
+            e.Property(x => x.Version).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<ArtikelIndexEintrag>(i =>

@@ -8,6 +8,7 @@ using TwErp.Kernel.Data.Suche;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Kernel.Suche;
+using TwErp.Material.Contracts;
 using TwErp.Material.Domain;
 
 namespace TwErp.Material.Persistenz;
@@ -15,13 +16,20 @@ namespace TwErp.Material.Persistenz;
 /// <summary>Brücke von Hand: <c>Zaehler Einheit = Nenner Basiseinheit</c>.</summary>
 public sealed record EinheitEingabe(string? Einheit, decimal Zaehler, decimal Nenner);
 
+/// <summary>
+/// Artikel aus MM01/MM02 bzw. Import. <paramref name="Nummer"/>: beim Anlegen leer (vergibt das System), nur mit
+/// <c>material.artikelnummer.vorgeben</c> eine übernommene Nummer; beim Ändern leer oder unverändert. <paramref name="Rezyklat"/>
+/// und <paramref name="Chargenpflichtig"/> leer = Vorschlag aus Vorlage, Werkstoff und Sorte.
+/// </summary>
 public sealed record ArtikelEingabe(
     string? Nummer, string? Bezeichnung, Artikelart? Art, string? Werkstoff, Halbzeugform? Form,
     decimal? Mass1 = null, decimal? Mass2 = null, decimal? Mass3 = null, decimal? Laenge = null, decimal? Breite = null,
     decimal? DichteGcm3 = null, string? Farbe = null, string? Sorte = null, Rezyklatart? Rezyklat = null, bool? Chargenpflichtig = null,
     string? Basiseinheit = null, string? Lagereinheit = null, string? Einkaufseinheit = null, string? Verkaufseinheit = null,
     IReadOnlyList<EinheitEingabe>? Einheiten = null, bool Gesperrt = false, int Version = 0,
-    bool Zeichnungsteil = false, string? Zeichnungsnummer = null, string? Zeichnungsindex = null);
+    bool Zeichnungsteil = false, string? Zeichnungsnummer = null, string? Zeichnungsindex = null,
+    string? Vorlage = null, Oberflaeche? Oberflaeche = null, string? Ausgangsartikel = null, decimal? Endstaerke = null, decimal? StueckgewichtKg = null,
+    string? Kunde = null, string? KundenSachnummer = null, string? ErsetztDurch = null);
 
 /// <summary>Brücke mit Klartext: 1 Einheit = <c>EinsInBasis</c> Basiseinheit, 1 Basis = <c>BasisInEinheit</c> Einheit.</summary>
 public sealed record EinheitAusgabe(string Einheit, string Anzeige, decimal Zaehler, decimal Nenner, string Herkunft, decimal EinsInBasis, decimal BasisInEinheit, string? Rechenweg);
@@ -33,10 +41,44 @@ public sealed record ArtikelAusgabe(
     string Basiseinheit, string Lagereinheit, string? Einkaufseinheit, string? Verkaufseinheit, IReadOnlyList<EinheitAusgabe> Einheiten,
     bool Gesperrt, int Version, DateTimeOffset GeaendertAm,
     bool Zeichnungsteil, int WeitereFreigegebene, IReadOnlyList<IndexAusgabe> Indizes,
-    string? WerkstoffKurzname = null, string? Werkstoffnummer = null);
+    string? WerkstoffKurzname, string? Werkstoffnummer,
+    string Status, int Ziffer, string ArtBezeichnung, string? Vorlage, string? VorlageBezeichnung, string? Altnummer,
+    string? Oberflaeche, string? Ausgangsartikel, decimal? Endstaerke, decimal? StueckgewichtKg, string? Kunde, string? KundenSachnummer, string? ErsetztDurch,
+    bool Lagergefuehrt);
+
+/// <summary>Voraussichtliche Nummer einer Art (MM01) mit Stand des Kreises; <paramref name="Nummer"/> null = Kreis voll.</summary>
+public sealed record Nummernvorschau(string? Nummer, long? Frei, bool Warnung);
+
+/// <summary>Statusfilter der Artikelliste; Vorgabe nur freigegebene Artikel.</summary>
+public enum Artikelauswahl
+{
+    Freigegeben,
+    MitVorartikeln,
+    Vorartikel,
+    Archiviert,
+    Alle,
+}
 
 /// <summary>Ergebnis der Vorschau (MM01/MM02 live): Feldfehler und die Umrechnung, wie sie beim Sichern entstünde.</summary>
 public sealed record ArtikelVorschau(IReadOnlyDictionary<string, string> Fehler, string? Basiseinheit, IReadOnlyList<EinheitAusgabe> Einheiten, decimal DichteWirksam);
+
+/// <summary>Die Artikelnummer hat gerade jemand anderes vergeben; beim Anlegen ohne Vorgabe zieht das System die nächste.</summary>
+internal sealed class NummerVergebenException : Exception
+{
+    public NummerVergebenException()
+    {
+    }
+
+    public NummerVergebenException(string message)
+        : base(message)
+    {
+    }
+
+    public NummerVergebenException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}
 
 /// <summary>CRUD für Artikel unter <c>/api/material/artikel</c> (MM01–MM03) mit Umrechnung.</summary>
 internal static class ArtikelEndpunkte
@@ -48,21 +90,40 @@ internal static class ArtikelEndpunkte
         api.MapGet("/artikel", Liste).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
         api.MapGet("/artikel/{id:guid}", Lesen).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
         api.MapPost("/artikel/vorschau", Vorschau).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
-        api.MapPost("/artikel", Anlegen).Berechtigung(MaterialBerechtigungen.ArtikelAnlegen);
+        api.MapGet("/artikel/naechste-nummer", NaechsteNummer).Berechtigung(MaterialBerechtigungen.ArtikelAnlegen);
+        api.MapPost("/artikel", Anlegen).Berechtigung(MaterialBerechtigungen.ArtikelAnlegen).PrueftSelbst(MaterialBerechtigungen.NummerVorgeben);
         api.MapPut("/artikel/{id:guid}", Aendern).Berechtigung(MaterialBerechtigungen.ArtikelAendern);
         api.MapDelete("/artikel/{id:guid}", Loeschen).Berechtigung(MaterialBerechtigungen.ArtikelLoeschen);
         api.MapGet("/artikel/{id:guid}/aenderungen", Aenderungen).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
         api.MapArtikelindex();
     }
 
-    /// <summary>Suche in Nummer, Bezeichnung, Sorte, Farbe, Zeichnungsnummer und Werkstoff (Wörter einzeln); optional nach Werkstoff und Form.</summary>
-    private static async Task<IResult> Liste(string? suche, string? nummer, string? werkstoff, Halbzeugform? form, MaterialDbContext db, CancellationToken ct)
+    /// <summary>
+    /// Suche in Nummer, Altnummer, Bezeichnung, Sorte, Farbe, Zeichnungsnummer, Kunde, Kunden-Sachnummer und Werkstoff (Wörter
+    /// einzeln); optional nach Werkstoff, Form, Art und Vorlage. Ohne <paramref name="auswahl"/> nur freigegebene Artikel; mit
+    /// <paramref name="nummer"/> genau dieser Artikel in jedem Status.
+    /// </summary>
+    private static async Task<IResult> Liste(string? suche, string? nummer, string? werkstoff, Halbzeugform? form, Artikelart? art, string? vorlage, Artikelauswahl? auswahl,
+        MaterialDbContext db, CancellationToken ct)
     {
         var werkstoffe = await db.Werkstoffe.AsNoTracking().ToDictionaryAsync(w => w.Id, ct);
         var abfrage = db.Artikel.AsNoTracking().Include(a => a.Einheiten).Include(a => a.Indizes).AsQueryable();
         if (!string.IsNullOrEmpty(nummer))
         {
             abfrage = abfrage.Where(a => a.Nummer == nummer);
+        }
+        else
+        {
+            abfrage = Auswaehlen(abfrage, auswahl ?? Artikelauswahl.Freigegeben);
+        }
+        if (art is { } gruppe)
+        {
+            var text = gruppe.ToString();
+            abfrage = abfrage.Where(a => a.Art == text);
+        }
+        if (!string.IsNullOrWhiteSpace(vorlage))
+        {
+            abfrage = abfrage.Where(a => a.Vorlage == vorlage);
         }
         if (form is { } f)
         {
@@ -82,13 +143,29 @@ internal static class ArtikelEndpunkte
         return Results.Ok(liste.Select(a => Ausgabe(a, werkstoffe)));
     }
 
+    /// <summary>Filter nach Status; Vorartikel und archivierte Artikel erscheinen nur auf Wunsch.</summary>
+    internal static IQueryable<ArtikelEintrag> Auswaehlen(IQueryable<ArtikelEintrag> abfrage, Artikelauswahl auswahl)
+    {
+        var status = auswahl.ToString();
+        return auswahl switch
+        {
+            Artikelauswahl.Alle => abfrage,
+            Artikelauswahl.MitVorartikeln => abfrage.Where(a => a.Status != nameof(Artikelstatus.Archiviert)),
+            _ => abfrage.Where(a => a.Status == status),
+        };
+    }
+
+    /// <summary>Kennt der Mandant diese eigene Zähleinheit?</summary>
+    internal static async Task<Func<string, bool>> ZaehleinheitenAsync(IZaehleinheiten zaehleinheiten, CancellationToken ct) =>
+        (await zaehleinheiten.AlleAsync(ct)).Select(z => z.Kennung).ToHashSet(StringComparer.OrdinalIgnoreCase).Contains;
+
     /// <summary>Bedingung „Artikel oder sein Werkstoff enthält das Wort“ (auch für die Chargensuche).</summary>
     internal static async Task<Expression<Func<ArtikelEintrag, bool>>> PasstAsync(MaterialDbContext db, string wort, CancellationToken ct)
     {
         var werkstoffe = await db.Werkstoffe.AsNoTracking()
             .Where(Suchfilter.Passt<WerkstoffEintrag>(wort, w => w.Nummer, w => w.Werkstoffnummer, w => w.Bezeichnung, w => w.Kurzname))
             .Select(w => (Guid?)w.Id).ToListAsync(ct);
-        return Suchfilter.Passt<ArtikelEintrag>(wort, a => a.Nummer, a => a.Bezeichnung, a => a.Sorte, a => a.Farbe, a => a.Zeichnungsnummer)
+        return Suchfilter.Passt<ArtikelEintrag>(wort, a => a.Nummer, a => a.Bezeichnung, a => a.Sorte, a => a.Farbe, a => a.Zeichnungsnummer, a => a.Kunde, a => a.KundenSachnummer, a => a.Altnummer)
             .Oder(a => werkstoffe.Contains(a.WerkstoffId));
     }
 
@@ -102,24 +179,57 @@ internal static class ArtikelEndpunkte
     private static async Task<IResult> Vorschau(ArtikelEingabe eingabe, Guid? id, MaterialDbContext db, IZaehleinheiten zaehleinheiten, CancellationToken ct)
     {
         var vorhanden = id is { } i ? await db.Artikel.AsNoTracking().Include(x => x.Indizes).FirstOrDefaultAsync(x => x.Id == i, ct) : null;
-        var (fehler, ergebnis, _) = await PruefeAsync(db, zaehleinheiten, eingabe, vorhanden, ct);
+        var stand = new Artikelpruefung.Pruefstand();
+        var (fehler, _) = await Artikelpruefung.PruefeAsync(db, await ZaehleinheitenAsync(zaehleinheiten, ct), eingabe, vorhanden, ct, stand: stand);
+        var ergebnis = stand.Umrechnung;
         var einheiten = ergebnis is null ? [] : Einheitenausgabe(ergebnis.Umrechnung, ergebnis.Berechnet, ergebnis.Bezug);
         return Results.Ok(new ArtikelVorschau(fehler, ergebnis?.Umrechnung.Basiseinheit, einheiten, ergebnis?.DichteGcm3 ?? 0m));
     }
 
-    private static async Task<IResult> Anlegen(ArtikelEingabe eingabe, MaterialDbContext db, IZaehleinheiten zaehleinheiten, CancellationToken ct)
+    /// <summary>Voraussichtliche Nummer für MM01; vergeben wird erst beim Sichern.</summary>
+    private static async Task<IResult> NaechsteNummer(Artikelart art, Artikelnummern nummern, CancellationToken ct)
     {
-        var (fehler, ergebnis, werkstoff) = await PruefeAsync(db, zaehleinheiten, eingabe, null, ct);
+        var (nummer, stand) = await nummern.VorschauAsync(art, ct);
+        return Results.Ok(new Nummernvorschau(nummer, stand.Frei, stand.Warnung || nummer is null));
+    }
+
+    private static async Task<IResult> Anlegen(ArtikelEingabe eingabe, MaterialDbContext db, IZaehleinheiten zaehleinheiten, Artikelnummern nummern, IBerechtigungen rechte, CancellationToken ct)
+    {
+        var (fehler, plan) = await Artikelpruefung.PruefeAsync(db, await ZaehleinheitenAsync(zaehleinheiten, ct), eingabe, null, ct);
+        var vorgabe = WerkstoffEndpunkte.Leer(eingabe.Nummer);
+        if (vorgabe is not null && !await rechte.HatAsync(MaterialBerechtigungen.NummerVorgeben, ct))
+        {
+            fehler["nummer"] = "Die Artikelnummer vergibt das System; das Feld leer lassen.";
+        }
         if (fehler.Count > 0)
         {
             return Antworten.Ungueltig(Was, fehler);
         }
         var jetzt = DateTimeOffset.UtcNow;
-        var a = new ArtikelEintrag { Id = Guid.CreateVersion7(), Nummer = eingabe.Nummer!.Trim(), ErstelltAm = jetzt, Version = 1 };
-        Uebernehmen(a, eingabe, werkstoff, ergebnis!, jetzt);
+        var a = new ArtikelEintrag { Id = Guid.CreateVersion7(), Nummer = vorgabe ?? await nummern.NaechsteAsync(plan!.Art, ct), ErstelltAm = jetzt, Version = 1 };
+        Uebernehmen(a, plan!, jetzt, await rechte.HatAsync(MaterialBerechtigungen.IndexFreigeben, ct));
         db.Artikel.Add(a);
-        return await Antworten.SichernAsync(db, Was, "nummer", Doppelt(a.Nummer), ct)
-            ?? Results.Created($"/api/material/artikel/{a.Id}", Ausgabe(a, await db.Werkstoffe.AsNoTracking().ToDictionaryAsync(w => w.Id, ct)));
+        for (var versuch = 1; ; versuch++)
+        {
+            try
+            {
+                if (await SichernAsync(db, a, ct) is { } problem)
+                {
+                    return problem;
+                }
+                break;
+            }
+            catch (NummerVergebenException) when (vorgabe is null && versuch < 5)
+            {
+                // Ein gleichzeitiger Import hat genau diese Nummer übernommen: die nächste ziehen.
+                a.Nummer = await nummern.NaechsteAsync(plan!.Art, ct);
+            }
+            catch (NummerVergebenException)
+            {
+                return Antworten.Ungueltig(Was, "nummer", Artikelpruefung.Doppelt(a.Nummer));
+            }
+        }
+        return Results.Created($"/api/material/artikel/{a.Id}", Ausgabe(a, await db.Werkstoffe.AsNoTracking().ToDictionaryAsync(w => w.Id, ct)));
     }
 
     private static async Task<IResult> Aendern(Guid id, ArtikelEingabe eingabe, MaterialDbContext db, IZaehleinheiten zaehleinheiten, CancellationToken ct)
@@ -133,18 +243,40 @@ internal static class ArtikelEndpunkte
         {
             return Antworten.Konflikt(Was, a.Version);
         }
-        var (fehler, ergebnis, werkstoff) = await PruefeAsync(db, zaehleinheiten, eingabe, a, ct);
+        if (a.Status == nameof(Artikelstatus.Archiviert))
+        {
+            return Antworten.InVerwendung(Was, $"Artikel {a.Nummer} ist archiviert und nicht änderbar; erst wieder aufnehmen (MM05).", "ist archiviert");
+        }
+        var (fehler, plan) = await Artikelpruefung.PruefeAsync(db, await ZaehleinheitenAsync(zaehleinheiten, ct), eingabe, a, ct);
         if (fehler.Count > 0)
         {
             return Antworten.Ungueltig(Was, fehler);
         }
-        Uebernehmen(a, eingabe, werkstoff, ergebnis!, DateTimeOffset.UtcNow);
+        Uebernehmen(a, plan!, DateTimeOffset.UtcNow, indexFreigeben: false);
         Antworten.NaechsteVersion(db, a, eingabe.Version);
-        return await Antworten.SichernAsync(db, Was, "nummer", Doppelt(a.Nummer), ct)
+        return await SichernAsync(db, a, ct)
             ?? Results.Ok(Ausgabe(a, await db.Werkstoffe.AsNoTracking().ToDictionaryAsync(w => w.Id, ct)));
     }
 
-    private static async Task<IResult> Loeschen(Guid id, int? version, MaterialDbContext db, CancellationToken ct)
+    /// <summary>
+    /// Sichert einen Artikel: doppelte Zeichnung eines Kunden → 400 am Feld, doppelte Nummer (nur beim gleichzeitigen Import
+    /// möglich) → <see cref="NummerVergebenException"/>.
+    /// </summary>
+    internal static async Task<IResult?> SichernAsync(MaterialDbContext db, ArtikelEintrag a, CancellationToken ct)
+    {
+        try
+        {
+            return await Antworten.SichernAsync(db, Was, ct);
+        }
+        catch (DbUpdateException ex) when (Antworten.DoppelterSchluessel(ex) is { } index)
+        {
+            return index == MaterialDbContext.Zeichnungseindeutigkeit
+                ? Antworten.Ungueltig(Was, "zeichnungsnummer", $"Die Zeichnung {a.Zeichnungsnummer} gibt es für den Kunden {a.Kunde} schon an einem anderen Artikel.")
+                : throw new NummerVergebenException(a.Nummer, ex);
+        }
+    }
+
+    private static async Task<IResult> Loeschen(Guid id, int? version, MaterialDbContext db, IEnumerable<IArtikelverwendung> verwendung, CancellationToken ct)
     {
         var a = await db.Artikel.Include(x => x.Einheiten).Include(x => x.Indizes).FirstOrDefaultAsync(x => x.Id == id, ct);
         if (a is null)
@@ -160,85 +292,44 @@ internal static class ArtikelEndpunkte
         {
             return Antworten.InVerwendung(Was, $"Artikel {a.Nummer} hat Chargen ({string.Join(", ", chargen.Take(5))}{(chargen.Count > 5 ? " …" : "")}); sperren statt löschen.");
         }
+        if (await Artikelpruefung.BelegeAsync(db, verwendung, a, ct) is { } belege)
+        {
+            return Antworten.InVerwendung(Was, $"{belege}; sperren statt löschen.");
+        }
         db.Artikel.Remove(a);
         return await Antworten.SichernAsync(db, Was, "nummer", "", ct) ?? Results.NoContent();
     }
 
     private static async Task<IResult> Aenderungen(Guid id, MaterialDbContext db, IBerechtigungen rechte, CancellationToken ct)
     {
-        var a = await db.Artikel.Where(a => a.Id == id).Select(a => new { a.Nummer, a.ErstelltAm }).FirstOrDefaultAsync(ct);
-        return a is null
-            ? Antworten.NichtGefunden(Was, id)
-            : Results.Ok(await Aenderungsprotokoll.LesenAsync(db, new AenderungFilter("Artikel", a.Nummer, Von: a.ErstelltAm), rechte, ct));
-    }
-
-    private static string Doppelt(string nummer) => $"Den Artikel {nummer} gibt es schon.";
-
-    private static Masse Masse(ArtikelEingabe e) => new(e.Mass1, e.Mass2, e.Mass3, e.Laenge, e.Breite);
-
-    private static Masse Masse(ArtikelEintrag a) => new(a.Mass1, a.Mass2, a.Mass3, a.Laenge, a.Breite);
-
-    /// <summary>Domainregeln plus Werkstoff des Mandanten (gesperrt nur, wenn er schon am Artikel hing) und eindeutige Nummer.</summary>
-    private static async Task<(Dictionary<string, string> Fehler, Artikelumrechnungsergebnis? Ergebnis, WerkstoffEintrag? Werkstoff)> PruefeAsync(
-        MaterialDbContext db, IZaehleinheiten zaehleinheiten, ArtikelEingabe e, ArtikelEintrag? vorhanden, CancellationToken ct)
-    {
-        WerkstoffEintrag? werkstoff = null;
-        string? werkstoffFehler = null;
-        if (!string.IsNullOrWhiteSpace(e.Werkstoff))
+        var a = await db.Artikel.Where(a => a.Id == id).Select(a => new { a.Nummer, a.Altnummer, a.ErstelltAm }).FirstOrDefaultAsync(ct);
+        if (a is null)
         {
-            (werkstoff, werkstoffFehler) = await WerkstoffEndpunkte.FindeAsync(db, e.Werkstoff, ct);
-            if (werkstoff is { Gesperrt: true } && vorhanden?.WerkstoffId != werkstoff.Id)
-            {
-                werkstoffFehler = $"Der Werkstoff {werkstoff.Nummer} ist gesperrt und für neue Artikel nicht wählbar.";
-            }
+            return Antworten.NichtGefunden(Was, id);
         }
-        var eigene = (await zaehleinheiten.AlleAsync(ct)).Select(z => z.Kennung).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var manuell = (e.Einheiten ?? []).Select(b => new Bruecke(b.Einheit ?? "", b.Zaehler, b.Nenner)).ToList();
-        var (fehler, ergebnis) = Artikelregeln.Pruefe(
-            new Artikelwerte(e.Nummer, e.Bezeichnung, e.Art, e.Form, e.Form is { } f ? Halbzeuggeometrie.Normieren(f, Masse(e)) : Masse(e), e.DichteGcm3, werkstoff?.DichteGcm3,
-                e.Basiseinheit, e.Lagereinheit, e.Einkaufseinheit, e.Verkaufseinheit, manuell, e.Farbe, e.Sorte, e.Zeichnungsteil, e.Zeichnungsnummer, e.Zeichnungsindex, e.Rezyklat ?? Rezyklatart.Neuware),
-            eigene.Contains);
-        if (werkstoffFehler is not null)
+        List<AenderungAusgabe> zeilen = [.. await Aenderungsprotokoll.LesenAsync(db, new AenderungFilter("Artikel", a.Nummer, Von: a.ErstelltAm), rechte, ct)];
+        if (a.Altnummer is { } alt && alt != a.Nummer)
         {
-            fehler["werkstoff"] = werkstoffFehler;
+            // Einträge aus der Zeit vor der Umnummerierung stehen unter der alten Nummer.
+            zeilen.AddRange(await Aenderungsprotokoll.LesenAsync(db, new AenderungFilter("Artikel", alt, Von: a.ErstelltAm), rechte, ct));
         }
-        var nr = e.Nummer?.Trim();
-        if (vorhanden is not null && nr != vorhanden.Nummer)
-        {
-            fehler["nummer"] = $"Die Nummer eines Artikels lässt sich nicht ändern ({vorhanden.Nummer}). Einen neuen Artikel anlegen.";
-        }
-        else if (vorhanden is null && !fehler.ContainsKey("nummer") && await db.Artikel.AnyAsync(a => a.Nummer == nr, ct))
-        {
-            fehler["nummer"] = Doppelt(nr!);
-        }
-        if (e.Zeichnungsteil && vorhanden?.Zeichnungsindex is null && string.IsNullOrWhiteSpace(e.Zeichnungsindex))
-        {
-            fehler.TryAdd("zeichnungsindex", "Zeichnungsteile brauchen einen Index (z. B. A).");
-        }
-        // Mit Chargen sind Basiseinheit und Rezyklat-Kennzeichen fest, soweit gespeicherte Chargen sonst nicht mehr passten.
-        if (vorhanden is not null && await db.Chargen.AnyAsync(c => c.ArtikelId == vorhanden.Id, ct))
-        {
-            if (ergebnis is not null && ergebnis.Umrechnung.Basiseinheit != vorhanden.Basiseinheit)
-            {
-                fehler["basiseinheit"] = $"Der Artikel hat schon Chargen; die Basiseinheit {Einheiten.Anzeige(vorhanden.Basiseinheit)} lässt sich nicht mehr ändern.";
-            }
-            if ((e.Rezyklat ?? Rezyklatart.Neuware) == Rezyklatart.Neuware && vorhanden.Rezyklat != nameof(Rezyklatart.Neuware)
-                && await db.Chargen.Where(c => c.ArtikelId == vorhanden.Id && c.RezyklatAnteilProzent > 0m).Select(c => c.Nummer).FirstOrDefaultAsync(ct) is { } mitRezyklat)
-            {
-                fehler.TryAdd("rezyklat", $"Charge {mitRezyklat} enthält Rezyklat; der Artikel kann nicht Neuware werden.");
-            }
-        }
-        return (fehler, ergebnis, werkstoff);
+        return Results.Ok(zeilen);
     }
 
     private static string Kennung(string? k) => Einheiten.Finde(k)?.Kennung ?? k?.Trim().ToUpperInvariant() ?? "";
 
-    internal static void Uebernehmen(ArtikelEintrag a, ArtikelEingabe e, WerkstoffEintrag? werkstoff, Artikelumrechnungsergebnis u, DateTimeOffset jetzt)
+    /// <summary>
+    /// Geprüfte Werte in den Artikel. Den ersten Index legt der Artikel mit an: mit dem Recht zur Indexfreigabe
+    /// (<paramref name="indexFreigeben"/>) freigegeben und aktuell, sonst „in Arbeit“.
+    /// </summary>
+    internal static void Uebernehmen(ArtikelEintrag a, Artikelpruefung.Plan plan, DateTimeOffset jetzt, bool indexFreigeben)
     {
+        var (e, art, vorlage, werkstoff, platte, u) = plan;
         var form = e.Form!.Value;
-        var m = Halbzeuggeometrie.Normieren(form, Masse(e));
+        var m = Halbzeuggeometrie.Normieren(form, Artikelpruefung.Masse(e));
         a.Bezeichnung = e.Bezeichnung!.Trim();
-        a.Art = e.Art!.Value.ToString();
+        a.Art = art.ToString();
+        a.Vorlage = vorlage?.Kennung;
         a.WerkstoffId = werkstoff?.Id;
         a.Form = form.ToString();
         (a.Mass1, a.Mass2, a.Mass3, a.Laenge, a.Breite) = (m.Mass1, m.Mass2, m.Mass3, m.Laenge, m.Breite);
@@ -246,25 +337,34 @@ internal static class ArtikelEndpunkte
         a.Farbe = WerkstoffEndpunkte.Leer(e.Farbe);
         a.Sorte = WerkstoffEndpunkte.Leer(e.Sorte);
         a.Zeichnungsnummer = WerkstoffEndpunkte.Leer(e.Zeichnungsnummer);
+        a.ZeichnungSchluessel = Vorartikelregeln.Zeichnungsschluessel(a.Zeichnungsnummer);
+        a.Kunde = WerkstoffEndpunkte.Leer(e.Kunde);
+        a.KundeSchluessel = Vorartikelregeln.Kundenschluessel(a.Kunde);
+        a.KundenSachnummer = WerkstoffEndpunkte.Leer(e.KundenSachnummer);
+        a.StueckgewichtKg = e.StueckgewichtKg;
+        a.Endstaerke = e.Endstaerke;
+        a.Oberflaeche = form == Halbzeugform.Platte ? e.Oberflaeche?.ToString() : null;
+        (a.AusgangsartikelId, a.Ausgangsartikel) = (platte?.Id, platte?.Nummer);
+        a.ErsetztDurch = WerkstoffEndpunkte.Leer(e.ErsetztDurch);
         a.Zeichnungsteil = e.Zeichnungsteil;
-        // Erster Index entsteht mit dem Artikel (freigegeben, aktuell); jeder weitere über „Neuer Index“.
+        // Erster Index entsteht mit dem Artikel; jeder weitere über „Neuer Index“.
         if (a.Indizes.Count == 0 && WerkstoffEndpunkte.Leer(e.Zeichnungsindex) is { } erster && a.Zeichnungsnummer is not null)
         {
             a.Indizes.Add(new ArtikelIndexEintrag
             {
                 Index = erster,
-                Status = Indexstatus.Freigegeben,
-                Aktuell = true,
-                GueltigAb = DateOnly.FromDateTime(jetzt.UtcDateTime),
+                Status = indexFreigeben ? Indexstatus.Freigegeben : Indexstatus.InArbeit,
+                Aktuell = indexFreigeben,
+                GueltigAb = indexFreigeben ? DateOnly.FromDateTime(jetzt.UtcDateTime) : null,
                 Aenderungsgrund = "Erstanlage",
-                FreigegebenAm = jetzt,
+                FreigegebenAm = indexFreigeben ? jetzt : null,
                 ErstelltAm = jetzt,
             });
-            a.Zeichnungsindex = erster;
+            a.Zeichnungsindex = indexFreigeben ? erster : null;
         }
         a.Rezyklat = (e.Rezyklat ?? Rezyklatart.Neuware).ToString();
         a.Chargenpflichtig = e.Chargenpflichtig
-            ?? Artikelregeln.ChargenpflichtStandard(e.Art!.Value, Enum.TryParse<Werkstoffart>(werkstoff?.Art, out var art) ? art : null);
+            ?? Artikelregeln.ChargenpflichtStandard(art, Enum.TryParse<Werkstoffart>(werkstoff?.Art, out var werkstoffart) ? werkstoffart : null);
         a.Basiseinheit = u.Umrechnung.Basiseinheit;
         a.Lagereinheit = Kennung(e.Lagereinheit);
         a.Einkaufseinheit = string.IsNullOrWhiteSpace(e.Einkaufseinheit) ? null : Kennung(e.Einkaufseinheit);
@@ -295,7 +395,7 @@ internal static class ArtikelEndpunkte
         {
             return;
         }
-        var neu = Halbzeuggeometrie.Bruecken(form, Masse(a), dichte, a.Basiseinheit);
+        var neu = Halbzeuggeometrie.Bruecken(form, Artikelpruefung.Rechenmasse(a), dichte, a.Basiseinheit);
         if (!neu.Ok)
         {
             return;
@@ -345,15 +445,18 @@ internal static class ArtikelEndpunkte
         var dichte = a.DichteGcm3 ?? w?.DichteGcm3 ?? 0m;
         var u = Umrechnung(a);
         var berechnet = a.Einheiten.Where(e => e.Herkunft == nameof(Einheitherkunft.Berechnet)).Select(e => new Bruecke(e.Einheit, e.Zaehler, e.Nenner)).ToList();
-        var bezug = dichte > 0 ? Halbzeuggeometrie.Bezugsmassen(form, Masse(a), dichte) : [];
+        var bezug = dichte > 0 ? Halbzeuggeometrie.Bezugsmassen(form, Artikelpruefung.Rechenmasse(a), dichte) : [];
+        var art = Artikelarten.Info(Enum.Parse<Artikelart>(a.Art));
         return new ArtikelAusgabe(
             a.Id, a.Nummer, a.Bezeichnung, a.Art, w?.Nummer, w?.Bezeichnung, w?.Gesperrt ?? false, a.Form, Halbzeuggeometrie.Beschreibung(form).Bezeichnung,
-            a.Mass1, a.Mass2, a.Mass3, a.Laenge, a.Breite, Masskurz(form, Masse(a)),
+            a.Mass1, a.Mass2, a.Mass3, a.Laenge, a.Breite, Masskurz(form, Artikelpruefung.Rechenmasse(a)) + (a.Endstaerke is null ? "" : $" (gehobelt aus {Halbzeuggeometrie.Z(a.Mass1 ?? 0m, 3)})"),
             a.DichteGcm3, dichte, a.DichteGcm3 is not null ? "Artikel" : w is not null ? "Werkstoff" : null, a.Farbe, a.Sorte, a.Zeichnungsnummer, a.Zeichnungsindex, a.Rezyklat, a.Chargenpflichtig,
             a.Basiseinheit, a.Lagereinheit, a.Einkaufseinheit, a.Verkaufseinheit, Einheitenausgabe(u, berechnet, bezug),
             a.Gesperrt, a.Version, a.GeaendertAm,
             a.Zeichnungsteil, a.Indizes.Count(i => i.Status == Indexstatus.Freigegeben && !i.Aktuell), ArtikelindexEndpunkte.Ausgaben(a),
-            w?.Kurzname, w?.Werkstoffnummer);
+            w?.Kurzname, w?.Werkstoffnummer,
+            a.Status, art.Ziffer, art.Bezeichnung, a.Vorlage, Artikelvorlagen.Finde(a.Vorlage)?.Bezeichnung, a.Altnummer == a.Nummer ? null : a.Altnummer,
+            a.Oberflaeche, a.Ausgangsartikel, a.Endstaerke, a.StueckgewichtKg, a.Kunde, a.KundenSachnummer, a.ErsetztDurch, Artikelarten.Lagergefuehrt(art.Art));
     }
 
     /// <summary>Maße kurz für Listen: „Ø 40“, „20 × 3050 × 1250“, „Ø 60 × 5“.</summary>

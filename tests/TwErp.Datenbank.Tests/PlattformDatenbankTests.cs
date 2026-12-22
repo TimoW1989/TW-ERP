@@ -113,7 +113,7 @@ public sealed class PlattformDatenbankTests(DatenbankFixture db) : IClassFixture
         var jj = (DateTime.Now.Year % 100).ToString("00", CultureInfo.InvariantCulture);
         var manuell = $"{jj}-700000";
 
-        static JsonObject Neu(string nummer) => new() { ["nummer"] = nummer, ["artikel"] = "100007", ["stufe"] = "Zukauf", ["menge"] = 1m, ["einheit"] = "KG", ["eltern"] = new JsonArray() };
+        static JsonObject Neu(string nummer) => new() { ["nummer"] = nummer, ["artikel"] = "10000001", ["stufe"] = "Zukauf", ["menge"] = 1m, ["einheit"] = "KG", ["eltern"] = new JsonArray() };
 
         using var mit = await client.PostAsJsonAsync(U("/api/material/chargen"), Neu(manuell));
         Assert.Equal(HttpStatusCode.Created, mit.StatusCode);

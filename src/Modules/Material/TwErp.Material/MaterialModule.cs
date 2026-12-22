@@ -26,11 +26,11 @@ public sealed class MaterialModule : IModule
     /// <summary>Modulkennung, zugleich Routenpräfix und Datenbankschema.</summary>
     public const string Kennung = "material";
 
-    public ModuleManifest Manifest { get; } = new(Kennung, "Material", "0.2.0", [], MaterialBerechtigungen.Alle, MaterialBerechtigungen.Rollen)
+    public ModuleManifest Manifest { get; } = new(Kennung, "Material", "0.3.0", [], MaterialBerechtigungen.Alle, MaterialBerechtigungen.Rollen)
     {
         Schicht = Schicht.Stammdaten,
-        Veroeffentlicht = [typeof(ArtikelindexFreigegeben)],
-        Nummernkreise = [new(Chargenregeln.Nummernkreis, "Chargen", Chargenregeln.Nummernformat)],
+        Veroeffentlicht = [typeof(ArtikelindexFreigegeben), typeof(ArtikelFreigegeben)],
+        Nummernkreise = [.. Artikelarten.Nummernkreise, new(Chargenregeln.Nummernkreis, "Chargen", Chargenregeln.Nummernformat)],
         Transaktionscodes =
         [
             new("MW01", "Werkstoff anlegen", MaterialBerechtigungen.WerkstoffAnlegen),
@@ -38,6 +38,7 @@ public sealed class MaterialModule : IModule
             new("MM01", "Artikel anlegen", MaterialBerechtigungen.ArtikelAnlegen),
             new("MM02", "Artikel ändern", MaterialBerechtigungen.ArtikelSehen),
             new("MM03", "Artikel anzeigen", MaterialBerechtigungen.ArtikelSehen),
+            new("MM05", "Vorartikel freigeben", MaterialBerechtigungen.VorartikelAnlegen),
             new("MSC1", "Charge anlegen", MaterialBerechtigungen.ChargeAnlegen),
             new("MSC2", "Charge ändern", MaterialBerechtigungen.ChargeSehen),
             new("MSC3", "Charge anzeigen", MaterialBerechtigungen.ChargeSehen),
@@ -54,7 +55,10 @@ public sealed class MaterialModule : IModule
         services.AddScoped<IEinheitenverwendung, ArtikelEinheitenverwendung>();
         services.AddScoped<IChargenAuskunft, ChargenAuskunft>();
         services.AddScoped<IRezyklatPruefung, RezyklatPruefung>();
+        services.AddScoped<INummernkreisBestand, ArtikelNummernbestand>();
         services.AddScoped<INummernkreisBestand, ChargenNummernbestand>();
+        services.AddScoped<Artikelnummern>();
+        services.AddScoped<IVorartikel, Vorartikeldienst>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -74,6 +78,23 @@ public sealed class MaterialModule : IModule
             Formen = Halbzeuggeometrie.Formen.Select(f => new { Form = f.Form.ToString(), f.Bezeichnung, f.Felder, f.Basiseinheit, f.Formel, BrauchtDichte = Artikelregeln.BrauchtDichte(f.Form) }),
             Einheiten = new { Mengeneinheiten.Feste, Eigene = await zaehleinheiten.AlleAsync(ct) },
         })).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
+        // Neun Artikelarten mit Vorlagen und Feldregeln: Oberfläche und Prüfung nutzen dieselbe Liste.
+        api.MapGet("/artikelvorlagen", () => Results.Ok(new
+        {
+            Arten = Artikelarten.Alle.Select(a => new { Art = a.Art.ToString(), a.Ziffer, a.Bezeichnung, a.Beschreibung, a.Kreis }),
+            Vorlagen = Artikelvorlagen.Alle.Select(v => new
+            {
+                v.Kennung,
+                Art = v.Art.ToString(),
+                v.Bezeichnung,
+                Formen = v.Formen.Select(f => f.ToString()),
+                v.Basiseinheit,
+                v.Lagereinheit,
+                Vorartikel = Artikelvorlagen.Vorartikelfaehig(v),
+                Felder = v.Felder.ToDictionary(f => f.Key, f => f.Value.ToString()),
+            }),
+            Oberflaechen = Enum.GetNames<Oberflaeche>(),
+        })).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
         api.MapPost("/umrechnen", Proberechner.Rechnen).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
         api.MapGet("/chargen/stamm", () => Results.Ok(new
         {
@@ -86,6 +107,7 @@ public sealed class MaterialModule : IModule
         var gespeichert = api.MapGroup("").ErfordertDatenbankUndMandant();
         gespeichert.MapWerkstoffe();
         gespeichert.MapArtikel();
+        gespeichert.MapVorartikel();
         gespeichert.MapChargen();
         gespeichert.MapZeugnisse();
         gespeichert.MapRezyklat();
@@ -106,6 +128,21 @@ public static class MaterialBerechtigungen
     public const string ArtikelAnlegen = "material.artikel.anlegen";
     public const string ArtikelAendern = "material.artikel.aendern";
     public const string ArtikelLoeschen = "material.artikel.loeschen";
+
+    /// <summary>
+    /// Nummer beim Anlegen übernehmen statt vergeben lassen (Import aus einem Vorsystem). In keiner mitgelieferten Rolle, auch
+    /// nicht beim Administrator: gezielt und befristet über eine eigene Rolle.
+    /// </summary>
+    public const string NummerVorgeben = "material.artikelnummer.vorgeben";
+
+    /// <summary>Vorartikel aus einer Anfrage anlegen (kein MM01-Recht nötig) und die Arbeitsliste MM05 sehen.</summary>
+    public const string VorartikelAnlegen = "material.vorartikel.anlegen";
+
+    /// <summary>Vorartikel zum Auftrag freigeben.</summary>
+    public const string ArtikelFreigeben = "material.artikel.freigeben";
+
+    /// <summary>Vorartikel archivieren und wieder aufnehmen, Archivfrist einstellen.</summary>
+    public const string ArtikelArchivieren = "material.artikel.archivieren";
 
     /// <summary>Zeichnungsindex freigeben, als aktuell setzen und sperren (neue Indizes „in Arbeit“: <see cref="ArtikelAendern"/>).</summary>
     public const string IndexFreigeben = "material.index.freigeben";
@@ -136,6 +173,10 @@ public static class MaterialBerechtigungen
         new(ArtikelAnlegen, "Artikel anlegen", Artikel, Voraussetzt: [ArtikelSehen, WerkstoffSehen]),
         new(ArtikelAendern, "Artikel ändern und sperren", Artikel, Voraussetzt: [ArtikelSehen, WerkstoffSehen]),
         new(ArtikelLoeschen, "Artikel löschen", Artikel, Voraussetzt: [ArtikelSehen]),
+        new(NummerVorgeben, "Artikelnummer beim Import vorgeben (nur gezielt vergeben)", Artikel, Voraussetzt: [ArtikelAnlegen], NurGezielt: true),
+        new(VorartikelAnlegen, "Vorartikel aus Anfragen anlegen, Arbeitsliste MM05", Artikel, Voraussetzt: [ArtikelSehen, WerkstoffSehen]),
+        new(ArtikelFreigeben, "Vorartikel zum Auftrag freigeben", Artikel, Voraussetzt: [ArtikelAendern, VorartikelAnlegen]),
+        new(ArtikelArchivieren, "Vorartikel archivieren und wieder aufnehmen", Artikel, Voraussetzt: [VorartikelAnlegen]),
         new(IndexFreigeben, "Zeichnungsindex freigeben, aktuell setzen, sperren", Artikel, Voraussetzt: [ArtikelSehen]),
         new(ChargeSehen, "Chargen, Rezyklatanteil und Verwendungsnachweis anzeigen", Chargen, Voraussetzt: [ArtikelSehen], AmTerminal: true),
         new(ChargeAnlegen, "Chargen anlegen", Chargen, Voraussetzt: [ChargeSehen]),
@@ -151,9 +192,9 @@ public static class MaterialBerechtigungen
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
     {
-        [Systemrollen.Kalkulator] = [.. Pflegen, ChargeSehen, ChargeAnlegen, ZeugnisSehen, RezyklatPruefen],
-        [Systemrollen.Arbeitsvorbereitung] = [.. Pflegen, IndexFreigeben, ChargeSehen, ChargeAnlegen, ChargeAendern, ChargeLoeschen, ZeugnisSehen, ZeugnisAendern, RezyklatPruefen],
-        [Systemrollen.Vertrieb] = Lesen,
+        [Systemrollen.Kalkulator] = [.. Pflegen, VorartikelAnlegen, ChargeSehen, ChargeAnlegen, ZeugnisSehen, RezyklatPruefen],
+        [Systemrollen.Arbeitsvorbereitung] = [.. Pflegen, VorartikelAnlegen, ArtikelFreigeben, ArtikelArchivieren, IndexFreigeben, ChargeSehen, ChargeAnlegen, ChargeAendern, ChargeLoeschen, ZeugnisSehen, ZeugnisAendern, RezyklatPruefen],
+        [Systemrollen.Vertrieb] = [.. Lesen, VorartikelAnlegen],
         [Systemrollen.Werker] = Lesen,
         [Systemrollen.NurLesen] = Lesen,
     };

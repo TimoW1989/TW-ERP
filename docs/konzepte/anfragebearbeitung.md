@@ -1,6 +1,8 @@
 # Konzept Anfragebearbeitung: Sammelerfassung, Schnellkalkulation, Vorartikel
 
-> Stand 21.12.2026. Kurzentwurf für Planung und Zielmodell; die Fragen in Abschnitt 7 sind offen.
+> Stand 21.12.2026. Kurzentwurf für Planung und Zielmodell; die Fragen in Abschnitt 7 sind entschieden.
+> **A1 ist umgesetzt (22.12.2026).** Abweichungen: Kreis der Kalkulationen vorerst ohne Bereich (3.5); „bestellter ≠ kalkulierter Index“
+> (3.4) mit Kalkulation Paket 3; einzelne Vorartikel lassen sich bis zur Mappe in `MM05` erfassen; Erweiterungspunkt `IArtikelverwendung`.
 > Bezug: [kalkulation-ausbau.md](kalkulation-ausbau.md) (Paket 3, Frage 5), [artikelanlage.md](artikelanlage.md)
 > (Kreis 5, Vorlagen), [detailkalkulation-technologien.md](detailkalkulation-technologien.md),
 > [vorgangskommunikation.md](vorgangskommunikation.md), Leitplanken B1, B4–B6, B9, F1–F5, F13, T4, T5, R1–R5.

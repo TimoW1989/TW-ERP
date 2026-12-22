@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { bestaetige, demoKalkulation, demoWelle, expect, mitDatenbank, OHNE_DB, openDetail, openLaunchpad, tcodeFeld, test, testnummer, waehle } from './fixtures'
+import { artikelPerApi, bestaetige, demoKalkulation, demoWelle, expect, mitDatenbank, OHNE_DB, openDetail, openLaunchpad, tcodeFeld, test, waehle, waehleVorlage } from './fixtures'
 
 // GUI-Rahmen (Backlog 2e.2): Startseite von überall, Pfadanzeige, eigene Auswahlliste, Rückfragen, Fokus, „Zuletzt bearbeitet“.
 test.beforeEach(async ({ request }) => {
@@ -33,8 +33,10 @@ const SEITEN: [hash: string, pfad: RegExp][] = [
   ['betriebsmittel-anlegen', /^StartseiteRessourcenBetriebsmittel anlegen CF01$/],
   ['energiepreise', /^StartseiteRessourcenEnergiepreise OP4E$/],
   ['artikel', /^StartseiteMaterialArtikel ändern MM02$/],
-  ['artikel-anzeigen/100005', /^StartseiteMaterialArtikel anzeigen MM03100005$/],
+  ['artikel-anzeigen/30000001', /^StartseiteMaterialArtikel anzeigen MM0330000001$/],
   ['artikel-anlegen', /^StartseiteMaterialArtikel anlegen MM01$/],
+  ['vorartikel', /^StartseiteMaterialVorartikel freigeben MM05$/],
+  ['nummernkreise', /^StartseiteSystemNummernkreise SNRO$/],
   ['werkstoffe', /^StartseiteMaterialWerkstoff ändern MW02$/],
   ['werkstoffe/1.0503', /^StartseiteMaterialWerkstoff ändern MW021\.0503$/],
   ['werkstoff-anlegen', /^StartseiteMaterialWerkstoff anlegen MW01$/],
@@ -65,7 +67,7 @@ test('Startseite von jeder Seite aus erreichbar; Pfadanzeige mit Bereich, Titel 
 })
 
 test('Kopfleiste per Tastatur: Startseite ist das erste Ziel, Rückfrage bei ungesicherten Änderungen', async ({ page }) => {
-  await page.goto('/#/artikel/100001')
+  await page.goto('/#/artikel/20000001')
   const feld = page.locator('#mm-bezeichnung')
   await expect(feld).toHaveValue(/Rundstahl/)
   await feld.fill('geändert')
@@ -150,7 +152,8 @@ test.describe('Auswahlliste', () => {
   test('Maus: Filter der Artikelliste, Klick daneben schließt, Liste bleibt im Fenster', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 500 })
     await page.goto('/#/artikel')
-    await expect(page.getByText('16 von 16 Artikeln')).toBeVisible()
+    // Andere Tests legen gleichzeitig Artikel an, die Gesamtzahl steht deshalb nicht fest.
+    await expect(page.getByText(/^(\d+) von \1 Artikeln$/)).toBeVisible()
     const form = page.getByRole('combobox', { name: 'Form', exact: true })
     await form.click()
     const kasten = await klappe(page).boundingBox()
@@ -159,11 +162,12 @@ test.describe('Auswahlliste', () => {
     await expect(klappe(page)).toHaveCount(0)
     await waehle(form, { text: 'Platte' })
     await expect(form).toHaveText('Platte')
-    await expect(page.getByText(/^5 von 16 Artikeln$/)).toBeVisible()
+    await expect(page.getByRole('link', { name: '30000001', exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: '20000001', exact: true })).toHaveCount(0)
     await waehle(page.getByRole('combobox', { name: 'Werkstoff' }), '1.0503')
-    await expect(page.getByText('0 von 16 Artikeln')).toBeVisible()
+    await expect(page.getByText(/^0 von \d+ Artikeln$/)).toBeVisible()
     await page.getByRole('button', { name: 'Filter zurücksetzen' }).click()
-    await expect(page.getByText('16 von 16 Artikeln')).toBeVisible()
+    await expect(page.getByText(/^(\d+) von \1 Artikeln$/)).toBeVisible()
   })
 
   test('im Detaildialog: Liste ragt über die Kopfzeile hinaus, Esc schließt nur die Liste', async ({ page, request }) => {
@@ -212,9 +216,9 @@ test.describe('Fokus und Tasten', () => {
     await page.keyboard.type('platte')
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/#\/artikel$/)
-    await page.locator('#mm-suche').fill('100002')
+    await page.locator('#mm-suche').fill('20000002')
     await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(/#\/artikel\/100002$/)
+    await expect(page).toHaveURL(/#\/artikel\/20000002$/)
     await expect(page.locator('#mm-form')).toBeFocused()
   })
 
@@ -233,7 +237,7 @@ test.describe('Fokus und Tasten', () => {
 
     test('abgelehnte Eingabe: Fokus springt ins erste fehlerhafte Feld', async ({ page }) => {
       await page.goto('/#/artikel-anlegen')
-      await expect(page.getByLabel(/^Dicke d/)).toBeVisible()
+      await waehleVorlage(page, 'Eigenhalbzeug', 'pressplatte')
       await page.locator('#mm-farbe').fill('rot')
       await page.keyboard.press('Control+s')
       await expect(page.getByText('Nicht gesichert.')).toBeVisible()
@@ -265,33 +269,31 @@ test.describe('nur Anzeige', () => {
   test.use({ rolle: 'lesen' })
 
   test('Felder sind sichtbar nicht änderbar: Fläche wie der Kopf, Schrift voll lesbar, kein Auswahlpfeil', async ({ page }) => {
-    await page.goto('/#/artikel/100001')
+    await page.goto('/#/artikel/20000001')
     await expect(page.locator('#mm-bezeichnung')).toHaveValue(/Rundstahl/)
     const stil = await page.locator('#mm-bezeichnung').evaluate((el) => ({ flaeche: getComputedStyle(el.parentElement ?? el).backgroundColor, schrift: getComputedStyle(el).color }))
     expect(stil).toEqual({ flaeche: 'rgb(245, 247, 249)', schrift: 'rgb(27, 39, 51)' })
     await expect(page.locator('#mm-form')).toBeDisabled()
     await expect(page.locator('.tw-auswahl:has(#mm-form) .tw-auswahl-pfeil')).toBeHidden()
-    await expect(pfad(page)).toHaveText('StartseiteMaterialArtikel anzeigen MM03100001')
+    await expect(pfad(page)).toHaveText('StartseiteMaterialArtikel anzeigen MM0320000001')
   })
 })
 
 test.describe('Zuletzt bearbeitet', () => {
   const zuletzt = (page: Page) => page.getByRole('navigation', { name: 'Zuletzt bearbeitet' })
 
-  test('neueste zuerst, höchstens sechs, gelöschte fehlen; im Browser stehen keine Bezeichnungen', async ({ page, request }, info) => {
-    const nr = `E2E-${testnummer(info)}`
-    const res = await request.post('/api/material/artikel', { data: { nummer: nr, bezeichnung: 'E2E vergänglich', art: 'Teil', form: 'Teil', basiseinheit: 'STK', lagereinheit: 'STK', version: 0 } })
-    expect(res.status()).toBe(201)
+  test('neueste zuerst, höchstens sechs, gelöschte fehlen; im Browser stehen keine Bezeichnungen', async ({ page, request }) => {
+    const nr = await artikelPerApi(request, { bezeichnung: 'E2E vergänglich', vorlage: 'handelsware' })
     await openLaunchpad(page)
     await expect(zuletzt(page)).toHaveCount(0)
-    for (const hash of ['artikel/100001', 'artikel/100002', 'artikel/100003', 'artikel/100004', 'arbeitsplaetze/2101', 'werkstoffe/1.0503', `artikel/${nr}`]) {
+    for (const hash of ['artikel/20000001', 'artikel/20000002', 'artikel/20000003', 'artikel/20000004', 'arbeitsplaetze/2101', 'werkstoffe/1.0503', `artikel/${nr}`]) {
       await page.goto(`/#/${hash}`)
       await expect(page.locator('h1')).toContainText(hash.split('/')[1] ?? '')
     }
     await startseite(page).click()
-    await expect(zuletzt(page).getByRole('link')).toHaveText([new RegExp(`^MM02${nr} E2E vergänglich$`), /^MW021\.0503 C45/, /^CR022101 Drehen CNC$/, /^MM02100004/, /^MM02100003/, /^MM02100002/])
+    await expect(zuletzt(page).getByRole('link')).toHaveText([new RegExp(`^MM02${nr} E2E vergänglich$`), /^MW021\.0503 C45/, /^CR022101 Drehen CNC$/, /^MM0220000004/, /^MM0220000003/, /^MM0220000002/])
     const gespeichert = await page.evaluate(() => JSON.stringify(Object.entries(window.localStorage)))
-    expect(gespeichert).toContain('100004')
+    expect(gespeichert).toContain('20000004')
     expect(gespeichert).not.toMatch(/Drehen|Rundstahl|vergänglich/)
 
     // Löschen über die Oberfläche: Erfolgsmeldung über der Liste, danach fehlt der Artikel auf der Startseite.

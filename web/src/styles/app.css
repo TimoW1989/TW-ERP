@@ -454,6 +454,8 @@ button.tw-link { background: none; border: 0; padding: 0; font: inherit; font-we
 .tw-row-link { cursor: pointer; }
 .tw-row-link:hover td { background: var(--accent-soft); }
 .tw-cell-wrap, :is(.tw-ag-tabelle, .tw-ks-tabelle, .tw-protokoll) td.tw-cell-wrap { white-space: normal; }
+/* Listen: nur die Bezeichnung bricht um, damit die Tabelle auch bei 1280 px passt. */
+.tw-table-list td.tw-cell-wrap:nth-child(2) { white-space: normal; }
 .tw-card-note { margin-top: var(--space-3); }
 .tw-card-body:is(:has(> table), :has(> .tw-tabelle-region)) .tw-card-note { margin-top: 0; padding: var(--space-2) var(--space-4) var(--space-3); border-top: 1px solid var(--line); }
 
@@ -938,3 +940,18 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-objbody-full { grid-template-columns: minmax(0, 1fr); }
 .tw-list-plain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .tw-baum-ebene { white-space: pre; color: var(--ink-muted); }
+
+/* Artikel, Vorartikel, Nummernkreise */
+.tw-form-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tw-field-span-2 { grid-column: span 2; }
+.tw-form-row-feld { padding-bottom: calc(var(--text-caption-line) + var(--space-1)); }
+.tw-punkte { margin: 0; padding-left: var(--space-5); }
+.tw-fuellgrad { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.tw-fuellgrad svg { width: 96px; height: 6px; }
+.tw-fuellgrad-bahn { fill: var(--line); }
+.tw-fuellgrad-wert { fill: var(--accent); }
+.tw-fuellgrad-warnung .tw-fuellgrad-wert { fill: var(--warning); }
+@media (max-width: 1100px) {
+  .tw-form-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.tw-card-body:is(:has(> table), :has(> .tw-tabelle-region)) .tw-punkte-note.tw-card-note { margin: 0; padding-left: var(--space-6); }

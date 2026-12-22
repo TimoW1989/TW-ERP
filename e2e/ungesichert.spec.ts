@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { demoKalkulation, expect, KA, kalkulationLoeschen, mitDatenbank, OHNE_DB, tcodeFeld, test, bestaetige } from './fixtures'
+import { demoKalkulation, expect, KA, kalkulationLoeschen, mitDatenbank, OHNE_DB, tcodeFeld, test, bestaetige, waehleVorlage } from './fixtures'
 
 // Rückfrage bei ungesicherten Änderungen (lib/ungesichert, lib/useRoute) auf den Pflegeseiten: Transaktionscode, F3,
 // „Zur Liste“, Zurück im Browser, Schließen des Tabs, Abmelden. Ohne Änderung keine Rückfrage. Nichts wird gesichert.
@@ -19,8 +19,10 @@ const SEITEN: { name: string; hash: string; feld: (p: Page) => ReturnType<Page['
   { name: 'Arbeitsplatz (CR02)', hash: '/#/arbeitsplaetze/2101', feld: (p) => p.getByRole('textbox', { name: 'Bezeichnung', exact: true }), geladen: /Drehen CNC/ },
   { name: 'Arbeitsplatz anlegen (CR01)', hash: '/#/arbeitsplatz-anlegen', feld: (p) => p.getByRole('textbox', { name: 'Bezeichnung', exact: true }) },
   { name: 'Werkstoff (MW02)', hash: '/#/werkstoffe/1.0503', feld: (p) => p.getByLabel('Kurzname'), geladen: /Vergütungsstahl/ },
-  { name: 'Artikel (MM02)', hash: '/#/artikel/100001', feld: (p) => p.locator('#mm-bezeichnung'), geladen: /Rundstahl/ },
-  { name: 'Artikel anlegen (MM01)', hash: '/#/artikel-anlegen', feld: (p) => p.locator('#mm-nummer') },
+  { name: 'Artikel (MM02)', hash: '/#/artikel/20000001', feld: (p) => p.locator('#mm-bezeichnung'), geladen: /Rundstahl/ },
+  { name: 'Artikel anlegen (MM01)', hash: '/#/artikel-anlegen', feld: (p) => p.locator('#mm-bezeichnung'), vorher: (p) => waehleVorlage(p, 'Fertigteil', 'drehteil') },
+  { name: 'Vorartikel erfassen (MM05)', hash: '/#/vorartikel', feld: (p) => p.locator('#ve-bezeichnung'), vorher: (p) => p.getByRole('button', { name: /^Vorartikel erfassen/ }).click() },
+  { name: 'Nummernkreise (SNRO)', hash: '/#/nummernkreise', feld: (p) => p.locator('#nr-bis'), geladen: /^79999999$/, vorher: (p) => p.getByRole('button', { name: 'Artikel Handelsware ändern' }).click() },
   { name: 'Charge (MSC2)', hash: '/#/chargen/26-000013', feld: (p) => p.locator('#msc-herkunftsbeleg'), geladen: /WE-26-0190/ },
   { name: 'Folgecharge (MSC1)', hash: '/#/charge-anlegen/26-000013', feld: (p) => p.locator('#msc-menge'), vorher: (p) => expect(p.getByLabel('Eltern-Charge 1', { exact: true })).toHaveValue('26-000013') },
   { name: 'Betriebsmittel (CF02)', hash: '/#/betriebsmittel/BM-00001', feld: (p) => p.locator('#cf-bezeichnung'), geladen: /./ },
@@ -72,7 +74,7 @@ for (const s of SEITEN) {
 
 test('Artikel: F3, „Zur Liste“, Link, Zurück und Vorwärts im Browser, Schließen des Tabs', async ({ page }) => {
   await page.goto('/#/artikel')
-  await page.getByRole('link', { name: '100002', exact: true }).click()
+  await page.getByRole('link', { name: '20000002', exact: true }).click()
   const feld = page.locator('#mm-bezeichnung')
   await expect(feld).toHaveValue(/Flachstahl/)
   await feld.fill('Flachstahl geändert')
@@ -81,18 +83,18 @@ test('Artikel: F3, „Zur Liste“, Link, Zurück und Vorwärts im Browser, Schl
   await bleiben(page).click()
   await page.getByRole('button', { name: /^Zur Liste/ }).click()
   await bleiben(page).click()
-  await expect(page).toHaveURL(/#\/artikel\/100002$/)
+  await expect(page).toHaveURL(/#\/artikel\/20000002$/)
 
   // Zurück im Browser: Adresse und Eingaben bleiben, bis „Verlassen“ gewählt ist; danach genau ein Schritt zurück.
   await page.evaluate(() => window.history.back())
   await expect(frage(page)).toBeVisible()
-  await expect(page).toHaveURL(/#\/artikel\/100002$/)
+  await expect(page).toHaveURL(/#\/artikel\/20000002$/)
   await bleiben(page).click()
   await expect(feld).toHaveValue('Flachstahl geändert')
   await page.evaluate(() => window.history.back())
   await verlassen(page).click()
   await expect(page).toHaveURL(/#\/artikel$/)
-  await expect(page.getByRole('link', { name: '100002', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: '20000002', exact: true })).toBeVisible()
   // Vorwärts geht ohne Rückfrage und lädt den gesicherten Stand.
   await page.evaluate(() => window.history.forward())
   await expect(feld).toHaveValue('Flachstahl 50 × 10 S235JR')
@@ -104,7 +106,7 @@ test('Artikel: F3, „Zur Liste“, Link, Zurück und Vorwärts im Browser, Schl
   await expect(page).toHaveURL(/#\/artikel$/)
 
   // Adresse von Hand bzw. Lesezeichen: Rückfrage, „Verlassen“ öffnet das Ziel.
-  await page.goto('/#/artikel/100002')
+  await page.goto('/#/artikel/20000002')
   await expect(feld).toHaveValue(/Flachstahl/)
   await feld.fill('y')
   await page.evaluate(() => { window.location.hash = '#/werkstoffe' })
@@ -112,7 +114,7 @@ test('Artikel: F3, „Zur Liste“, Link, Zurück und Vorwärts im Browser, Schl
   await expect(page.getByRole('heading', { level: 1, name: 'Werkstoffe' })).toBeVisible()
 
   // Tab schließen: Rückfrage des Browsers, aber nur mit Änderung.
-  await page.goto('/#/artikel/100002')
+  await page.goto('/#/artikel/20000002')
   await expect(feld).toHaveValue(/Flachstahl/)
   await feld.fill('z')
   const dialog = page.waitForEvent('dialog')

@@ -70,11 +70,15 @@ A = Administrator, K = Kalkulator, AV = Arbeitsvorbereitung, V = Vertrieb, W = W
 | `ressourcen.betriebsmittel.sehen` | Betriebsmittel CF02/CF03, Liste, Änderungen (AmTerminal) | x | x | x |  | x | x |
 | `ressourcen.betriebsmittel.anlegen` / `.aendern` / `.loeschen` | CF01, PUT, DELETE | x |  | x |  |  |  |
 | `material.werkstoff.*`, `material.artikel.*` (`sehen`: AmTerminal) | Werkstoffe, Artikel, Umrechnung, Proberechner (Kern-Datenmodell Paket A) | x | x | x | sehen |  sehen | sehen |
+| `material.vorartikel.anlegen` | Vorartikel erfassen, Arbeitsliste MM05 | x | x | x | x | | |
+| `material.artikel.freigeben` / `.archivieren` | Vorartikel zum Auftrag freigeben / archivieren, wieder aufnehmen, Archivfrist | x | | x | | | |
+| `material.artikelnummer.vorgeben` (nur gezielt) | Artikelnummer beim Import vorgeben; in keiner mitgelieferten Rolle, auch nicht beim Administrator | | | | | | |
 | `material.index.freigeben` | Zeichnungsindex freigeben, als aktuell setzen, sperren (Anlegen/Löschen „in Arbeit“: `material.artikel.aendern`) | x | | x | | | |
 | `material.charge.sehen` / `.anlegen` / `.aendern` / `.loeschen` (`sehen`: AmTerminal) | Chargen, Rezyklatanteil, Verwendungsnachweis / anlegen / ändern, sperren / löschen ohne Kinder (Paket B1) | x | sehen, anlegen | x | sehen | sehen | sehen |
 | `material.zeugnis.sehen` / `.aendern` (`sehen`: AmTerminal) | Zeugnisse (2.1 … 3.2) lesen / anlegen, zuordnen, löschen | x | x / – | x | x / – | x / – | x / – |
 | `material.rezyklat.pruefen` (AmTerminal) | Rezyklatsperre prüfen (Charge oder Artikel gegen Abnehmer ohne Rezyklat) | x | x | x | x | x | x |
 | `system.mengeneinheit.sehen` / `.aendern` | CUNI: feste Einheiten, eigene Zähleinheiten | x | x | x | x / – |  | x / – |
+| `system.nummernkreis.sehen` / `.aendern` | SNRO: Bereiche und Warnschwellen der Nummernkreise | x |  |  |  |  |  |
 | `system.benutzer.sehen` / `.anlegen` / `.aendern` / `.loeschen` | SU01 einschließlich Passwort setzen, entsperren, PIN | x |  |  |  |  |  |
 | `system.rollen.sehen` / `.aendern` | PFCG | x |  |  |  |  |  |
 | `system.terminal.sehen` / `.aendern` | Terminalgeräte | x |  |  |  |  |  |
@@ -87,7 +91,7 @@ darf, öffnet die Detailkalkulation lesend.
 
 Vertrieb sieht damit Bezeichnung, Losgröße, Arbeitsgänge mit Zeiten, Verkaufs- und Staffelpreise, aber keine Sätze,
 Zuschläge und keinen Gewinn. **Administrator** ist die einzige Rolle ohne Liste: sie hat immer alle Schlüssel des
-Katalogs (auch künftiger Module).
+Katalogs (auch künftiger Module), ausgenommen Schlüssel mit dem Merkmal `NurGezielt`.
 
 ### 2.4 Rollen
 

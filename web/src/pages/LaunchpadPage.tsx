@@ -34,8 +34,9 @@ const GRUPPEN: Gruppe[] = [
     id: 'grp-mat',
     title: 'Material',
     kacheln: [
-      { title: 'Artikel anlegen', sub: 'Halbzeug, Rohstoff oder Hilfsstoff mit Umrechnung', tcode: 'MM01', route: { page: 'artikel-anlegen' } },
+      { title: 'Artikel anlegen', sub: 'Art und Vorlage wählen, Nummer vergibt das System', tcode: 'MM01', route: { page: 'artikel-anlegen' } },
       { title: 'Artikel', sub: 'Suchen, ändern, Umrechnung prüfen', tcode: 'MM03', route: { page: 'artikelliste' } },
+      { title: 'Vorartikel', sub: 'Teile aus Anfragen erfassen und freigeben', tcode: 'MM05', route: { page: 'vorartikel' } },
       // Verwendungsnachweis (MB56) über die Chargenliste und den T-Code.
       { title: 'Chargen', sub: 'Rezyklatanteil, Zeugnisse, Verwendungsnachweis', tcode: 'MSC3', route: { page: 'chargen', nurAnzeigen: true } },
       { title: 'Werkstoffe', sub: 'Dichte und Zerspanungsgruppe', tcode: 'MW02', route: { page: 'werkstoffe' } },
@@ -48,6 +49,7 @@ const SYSTEM: Kachel[] = [
   { title: 'Benutzer', sub: 'Anmeldung, Mandanten und Rollen', tcode: 'SU01', route: { page: 'benutzer' } },
   { title: 'Rollen', sub: 'Berechtigungen bündeln', tcode: 'PFCG', route: { page: 'rollen' } },
   { title: 'Mandanten', sub: 'Mandanten anlegen, umbenennen, sperren', tcode: 'SCC4', route: { page: 'mandanten' } },
+  { title: 'Nummernkreise', sub: 'Bereiche und freie Nummern', tcode: 'SNRO', route: { page: 'nummernkreise' } },
   { title: 'Eigenes Profil', sub: 'Passwort ändern', tcode: 'SU3', route: { page: 'passwort' } },
   { title: 'Module', sub: 'Installierte Module und Versionen', tcode: 'SM01', route: { page: 'module' } },
 ]

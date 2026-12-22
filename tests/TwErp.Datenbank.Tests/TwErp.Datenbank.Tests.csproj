@@ -21,6 +21,8 @@
   <!-- Gemeinsame Suchfälle für Server, Datenbank und Browser (web/src/lib/suche.test.ts). -->
   <ItemGroup>
     <None Include="..\suchfaelle.json" Link="suchfaelle.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Echte Altdaten für Migrationstests. -->
+    <None Update="Altstand\*.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

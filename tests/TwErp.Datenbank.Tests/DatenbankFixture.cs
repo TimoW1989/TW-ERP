@@ -106,6 +106,15 @@ public sealed class DatenbankFixture : IAsyncLifetime
     /// <summary>Client als Administrator (Test-Schema, ohne echte Anmeldung); Mandant per <c>X-Mandant</c>, Standard 900.</summary>
     public HttpClient Client(string? mandant = null) => Factory.Als(Systemrollen.Administrator, mandant);
 
+    /// <summary>Administrator mit dem gezielt vergebenen Importrecht: darf Artikelnummern vorgeben (Tests mit festen Nummern).</summary>
+    public HttpClient Importeur(string? mandant = null)
+    {
+        var katalog = Factory.Services.GetRequiredService<Berechtigungskatalog>();
+        var client = Factory.MitBerechtigungen([.. katalog.Alle.Select(b => b.Schluessel)]);
+        client.DefaultRequestHeaders.Add(TestAnmeldung.MandantKopf, mandant ?? "900");
+        return client;
+    }
+
     /// <summary>Client ohne Test-Kopf: echte Anmeldung per Cookie; sendet den CSRF-Kopf wie die Oberfläche.</summary>
     public HttpClient Anonym()
     {

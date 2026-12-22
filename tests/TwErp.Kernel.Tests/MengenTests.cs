@@ -65,10 +65,10 @@ public class MengenTests
     [Fact]
     public void Fehlende_Bruecke_liefert_Klartext_mit_Artikel_nie_null()
     {
-        var e = Umrechner.Umrechnen(new Menge(1m, "M"), "KG", Platte, "100005");
+        var e = Umrechner.Umrechnen(new Menge(1m, "M"), "KG", Platte, "30000001");
 
         Assert.False(e.Ok);
-        Assert.Equal("Für Artikel 100005 fehlt die Umrechnung m ↔ kg.", e.Fehler);
+        Assert.Equal("Für Artikel 30000001 fehlt die Umrechnung m ↔ kg.", e.Fehler);
         Assert.Equal("Für diesen Artikel fehlt die Umrechnung l ↔ kg.", Umrechner.Umrechnen(new Menge(1m, "KG"), "L", Platte).Fehler);
         Assert.Contains("fehlt die Umrechnung PLATTE ↔ kg", Umrechner.Umrechnen(new Menge(1m, "PLATTE"), "KG", Platte).Fehler, StringComparison.Ordinal);
         Assert.False(Umrechner.Umrechnen(new Menge(1m, "KG"), "M", new Artikelumrechnung("XY", [])).Ok);

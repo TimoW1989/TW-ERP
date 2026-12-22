@@ -62,9 +62,11 @@ public sealed class MengeneinheitEintrag : IMandantEigen
 }
 
 /// <summary>
-/// Stand eines Nummernkreises <c>kern.nummernkreis</c> je Mandant, Kreis und Jahr (0 = Kreis ohne Jahr). Geschrieben nur
-/// vom <see cref="Nummernkreisdienst"/> per Einzelanweisung (Zeilensperre), nicht über den ChangeTracker.
+/// Stand eines Nummernkreises <c>kern.nummernkreis</c> je Mandant, Kreis und Jahr (0 = Kreis ohne Jahr). Den Stand schreibt nur
+/// der <see cref="Nummernkreisdienst"/> per Einzelanweisung (Zeilensperre); Bereich und Warnschwelle pflegt SNRO
+/// (<see cref="Nummernkreispflege"/>) mit Änderungsprotokoll. Leer = Vorgabe des Moduls.
 /// </summary>
+[Protokolliert("Nummernkreis", Schluessel = nameof(Kreis))]
 public sealed class NummernkreisEintrag : IMandantEigen
 {
     public string MandantNummer { get; set; } = "";
@@ -73,9 +75,21 @@ public sealed class NummernkreisEintrag : IMandantEigen
 
     public int Jahr { get; set; }
 
+    [NichtProtokolliert]
     public long LetzterWert { get; set; }
 
+    /// <summary>Bereich des Mandanten; null = Vorgabe aus dem Manifest.</summary>
+    public long? Von { get; set; }
+
+    public long? Bis { get; set; }
+
+    /// <summary>Ab diesem Füllgrad (in %) warnt SNRO.</summary>
+    public int WarnschwelleProzent { get; set; } = Nummern.Nummernbereiche.WarnschwelleVorgabe;
+
     public DateTimeOffset GeaendertAm { get; set; }
+
+    /// <summary>Steigt mit jeder Pflege des Bereichs, nicht beim Ziehen.</summary>
+    public int Version { get; set; }
 }
 
 /// <summary>Daten des Kerns im Schema <c>kern</c>: Mandantenstamm, Umgebungsmarke, eigene Zähleinheiten, Nummernkreise.</summary>
@@ -119,7 +133,14 @@ public sealed class KernDbContext(DbContextOptions<KernDbContext> options, Daten
         });
         modelBuilder.Entity<NummernkreisEintrag>(n =>
         {
-            n.ToTable("nummernkreis", t => t.HasCheckConstraint("ck_nummernkreis_wert", "letzter_wert >= 0"));
+            n.ToTable("nummernkreis", t =>
+            {
+                t.HasCheckConstraint("ck_nummernkreis_wert", "letzter_wert >= 0");
+                // Zweites Netz unter den Regeln von SNRO: der Bereich endet nie vor dem vergebenen Stand.
+                t.HasCheckConstraint("ck_nummernkreis_bereich", "bis IS NULL OR (bis >= letzter_wert AND bis >= coalesce(von, 1))");
+            });
+            n.Property(x => x.WarnschwelleProzent).HasDefaultValue(Nummern.Nummernbereiche.WarnschwelleVorgabe);
+            n.Property(x => x.Version).HasDefaultValue(0).IsConcurrencyToken();
             n.HasKey(x => new { x.MandantNummer, x.Kreis, x.Jahr });
             n.Property(x => x.Kreis).HasMaxLength(60);
         });

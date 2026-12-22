@@ -3,6 +3,7 @@ import type { AenderungFeld, Schemazeilenvorgabe } from './api'
 import { formatDate } from './datum'
 import { formatNumber } from './format'
 import { BASIS_TEXT } from './kalkulationFormular'
+import { ARTIKELSTATUS, OBERFLAECHE } from './material'
 import { BEZUG_TEXT, KOSTENART_TEXT, ROLLE_TEXT, STATUS_TEXT, ZEILENTYP_TEXT } from './schema'
 
 const ZEIT = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Berlin' })
@@ -57,7 +58,7 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   JeLos: f('fällt je Los an'),
   Eigentum: f('Eigentum', undefined, { Eigen: 'eigen' }),
   // Kalkulationsschema
-  Status: f('Status', undefined, STATUS_TEXT),
+  Status: f('Status', undefined, { ...STATUS_TEXT, ...ARTIKELSTATUS }),
   GueltigAb: f('Gültig ab'),
   Vorgabe: f('Vorgabe für neue Kalkulationen'),
   Typ: f('Art', undefined, ZEILENTYP_TEXT),
@@ -67,6 +68,20 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   Rolle: f('Rolle', undefined, { ...ROLLE_TEXT, Keine: 'keine' }),
   Uebersteuerbar: f('in Kalkulation übersteuerbar'),
   ImAngebotAusweisen: f('im Angebot ausweisen'),
+  // Artikel, Nummernkreis
+  Vorlage: f('Vorlage'),
+  Altnummer: f('Altnummer'),
+  KundenSachnummer: f('Kunden-Sachnummer'),
+  StueckgewichtKg: f('Stückgewicht', 'kg'),
+  Endstaerke: f('Endstärke', 'mm'),
+  Oberflaeche: f('Oberfläche', undefined, OBERFLAECHE),
+  Ausgangsartikel: f('Ausgangsartikel (Platte)'),
+  ErsetztDurch: f('Ersetzt durch'),
+  Laenge: f('Länge', 'mm'),
+  Breite: f('Breite', 'mm'),
+  DichteGcm3: f('Dichte', 'g/cm³'),
+  WarnschwelleProzent: f('Warnschwelle', '%'),
+  ArchivfristMonate: f('Archivfrist', 'Monate'),
   // Arbeitsplatz
   GruppeId: f('Gruppe'),
   SchichtmodellId: f('Schichtmodell'),

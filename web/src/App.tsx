@@ -46,6 +46,8 @@ import { BetriebsmittelPage } from './pages/BetriebsmittelPage'
 import { EnergiepreisePage } from './pages/EnergiepreisePage'
 import { ArtikellistePage } from './pages/ArtikellistePage'
 import { ArtikelPage } from './pages/ArtikelPage'
+import { NummernkreisePage } from './pages/NummernkreisePage'
+import { VorartikelPage } from './pages/VorartikelPage'
 import { PasswortPage } from './pages/PasswortPage'
 import { RollenlistePage, RollePage } from './pages/RollenPage'
 
@@ -317,6 +319,8 @@ function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | 
     case 'artikelliste': return <ArtikellistePage onOpen={navigate} />
     case 'artikel': return <ArtikelPage key={route.nurAnzeigen ? 'artikel-anzeigen' : 'artikel'} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'artikel-anlegen': return <ArtikelPage key="artikel" nummer={null} vorlage={route.vorlage} onOpen={navigate} />
+    case 'vorartikel': return <VorartikelPage onOpen={navigate} />
+    case 'nummernkreise': return <NummernkreisePage />
     case 'chargen': return <ChargenlistePage key={route.nurAnzeigen ? 'msc3' : 'msc2'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'charge': return <ChargePage key={route.nurAnzeigen ? 'charge-anzeigen' : 'charge'} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'charge-anlegen': return <ChargePage key="charge" nummer={null} eltern={route.eltern} onOpen={navigate} />

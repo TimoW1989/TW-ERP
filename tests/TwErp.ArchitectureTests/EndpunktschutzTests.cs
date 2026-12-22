@@ -199,7 +199,7 @@ public class BerechtigungskatalogTests
             "kalkulation.vorlagen.aendern", "kalkulation.schema.sehen", "kalkulation.schema.aendern", "ressourcen.arbeitsplatz.sehen", "ressourcen.saetze.sehen",
             "ressourcen.stammdaten.sehen", "ressourcen.kalender.sehen", "ressourcen.betriebsmittel.sehen",
             "material.werkstoff.sehen", "material.werkstoff.anlegen", "material.werkstoff.aendern", "material.werkstoff.loeschen",
-            "material.artikel.sehen", "material.artikel.anlegen", "material.artikel.aendern", "material.artikel.loeschen",
+            "material.artikel.sehen", "material.artikel.anlegen", "material.artikel.aendern", "material.artikel.loeschen", "material.vorartikel.anlegen",
             "material.charge.sehen", "material.charge.anlegen", "material.zeugnis.sehen", "material.rezyklat.pruefen",
             "system.mengeneinheit.sehen", "system.mengeneinheit.aendern"] },
         { Systemrollen.Arbeitsvorbereitung, [
@@ -211,10 +211,11 @@ public class BerechtigungskatalogTests
             "ressourcen.betriebsmittel.sehen", "ressourcen.betriebsmittel.anlegen", "ressourcen.betriebsmittel.aendern", "ressourcen.betriebsmittel.loeschen",
             "material.werkstoff.sehen", "material.werkstoff.anlegen", "material.werkstoff.aendern", "material.werkstoff.loeschen",
             "material.artikel.sehen", "material.artikel.anlegen", "material.artikel.aendern", "material.artikel.loeschen", "material.index.freigeben",
+            "material.vorartikel.anlegen", "material.artikel.freigeben", "material.artikel.archivieren",
             "material.charge.sehen", "material.charge.anlegen", "material.charge.aendern", "material.charge.loeschen",
             "material.zeugnis.sehen", "material.zeugnis.aendern", "material.rezyklat.pruefen",
             "system.mengeneinheit.sehen", "system.mengeneinheit.aendern"] },
-        { Systemrollen.Vertrieb, ["kalkulation.kalkulation.sehen", "material.werkstoff.sehen", "material.artikel.sehen", "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen", "system.mengeneinheit.sehen"] },
+        { Systemrollen.Vertrieb, ["kalkulation.kalkulation.sehen", "material.vorartikel.anlegen", "material.werkstoff.sehen", "material.artikel.sehen", "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen", "system.mengeneinheit.sehen"] },
         { Systemrollen.Werker, ["ressourcen.arbeitsplatz.sehen", "ressourcen.kalender.sehen", "ressourcen.betriebsmittel.sehen", "material.werkstoff.sehen", "material.artikel.sehen",
             "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen"] },
         { Systemrollen.NurLesen, [
@@ -230,6 +231,18 @@ public class BerechtigungskatalogTests
         var katalog = new ModuleCatalog([new KalkulationModule(), new RessourcenModule(), new MaterialModule()]).Berechtigungen;
 
         Assert.Equal(schluessel.Order(StringComparer.Ordinal), katalog.Rolle(rolle).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>Artikelanlage 2.5: die Nummer vorgeben darf nur, wem es gezielt über eine eigene Rolle zugewiesen wird.</summary>
+    [Fact]
+    public void Nummer_vorgeben_steht_in_keiner_mitgelieferten_Rolle_auch_nicht_beim_Administrator()
+    {
+        var katalog = new ModuleCatalog([new KalkulationModule(), new RessourcenModule(), new MaterialModule()]).Berechtigungen;
+
+        Assert.Equal(["material.artikelnummer.vorgeben"], katalog.Alle.Where(b => b.NurGezielt).Select(b => b.Schluessel));
+        Assert.All(Systemrollen.Alle, r => Assert.DoesNotContain("material.artikelnummer.vorgeben", katalog.Rolle(r)));
+        Assert.Contains("gezielt", Assert.Throws<InvalidOperationException>(() => new Berechtigungskatalog([Manifest("modul", [new("modul.a.sehen", "x", "g", NurGezielt: true)],
+            new Dictionary<string, IReadOnlyList<string>> { [Systemrollen.Kalkulator] = ["modul.a.sehen"] })])).Message, StringComparison.Ordinal);
     }
 
     [Fact]

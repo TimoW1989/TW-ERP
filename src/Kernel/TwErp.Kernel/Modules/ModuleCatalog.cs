@@ -166,11 +166,19 @@ public sealed partial class ModuleCatalog
             {
                 if (!Kreisschreibweise().IsMatch(k.Kennung) || !k.Kennung.StartsWith(m.Id + ".", StringComparison.Ordinal))
                 {
-                    throw new InvalidOperationException($"Modul '{m.Id}': Nummernkreis '{k.Kennung}' braucht die Form {m.Id}.<objekt>.");
+                    throw new InvalidOperationException($"Modul '{m.Id}': Nummernkreis '{k.Kennung}' braucht die Form {m.Id}.<objekt> oder {m.Id}.<objekt>.<art>.");
                 }
                 if (Nummernformat.Fehler(k.Format) is { } fehler)
                 {
                     throw new InvalidOperationException($"Modul '{m.Id}', Nummernkreis '{k.Kennung}': {fehler}");
+                }
+                if (k.Von is null != k.Bis is null || k.Von < 1 || k.Von > k.Bis || k.Bis > Nummernbereiche.GroessteNummer)
+                {
+                    throw new InvalidOperationException($"Modul '{m.Id}', Nummernkreis '{k.Kennung}': Bereich {k.Von}–{k.Bis} ist ungültig (Von und Bis zusammen, 1 ≤ Von ≤ Bis).");
+                }
+                if (kreise.Values.FirstOrDefault(a => a.GleicherNummernraum(k) && a.Kennung != k.Kennung && Nummernbereiche.Ueberschneiden(a.Von, a.Bis, k.Von, k.Bis)) is { } fremd)
+                {
+                    throw new InvalidOperationException($"Nummernkreise '{fremd.Kennung}' und '{k.Kennung}' überschneiden sich; gleiche Nummern wären möglich.");
                 }
                 if (!kreise.TryAdd(k.Kennung, k))
                 {
@@ -238,7 +246,7 @@ public sealed partial class ModuleCatalog
     [GeneratedRegex("^[a-z]+(\\.[a-z]+){2}$")]
     private static partial Regex Ereignisschreibweise();
 
-    [GeneratedRegex("^[a-z]+\\.[a-z]+$")]
+    [GeneratedRegex("^[a-z]+(\\.[a-z]+){1,2}$")]
     private static partial Regex Kreisschreibweise();
 
     [GeneratedRegex("^[A-Z][A-Z0-9]{1,7}$")]

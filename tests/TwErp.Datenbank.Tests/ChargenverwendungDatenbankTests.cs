@@ -24,7 +24,7 @@ public sealed class ChargenverwendungDatenbankTests(DatenbankFixture db) : IClas
     private static JsonObject Neu(string nummer, decimal kg, string? eltern = null, decimal menge = 0m, string? grund = null, string einheit = "KG", string stufe = "Mischung") => new()
     {
         ["nummer"] = nummer,
-        ["artikel"] = "100007",
+        ["artikel"] = "10000001",
         ["stufe"] = eltern is null ? "Zukauf" : stufe,
         ["menge"] = kg,
         ["einheit"] = "KG",
@@ -193,7 +193,7 @@ public sealed class ChargenverwendungDatenbankTests(DatenbankFixture db) : IClas
         var eingabe = new JsonObject
         {
             ["nummer"] = "26-000013",
-            ["artikel"] = "100001",
+            ["artikel"] = "20000001",
             ["stufe"] = "Zukauf",
             ["menge"] = 36m,
             ["einheit"] = "M",

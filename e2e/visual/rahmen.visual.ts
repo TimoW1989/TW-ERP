@@ -18,7 +18,7 @@ for (const theme of ['light', 'dark'] as const) {
 
   test(`Startseite mit „Zuletzt bearbeitet“ ${theme}`, async ({ page }) => {
     await openLaunchpad(page, theme)
-    for (const nr of ['100005', '100011']) {
+    for (const nr of ['30000001', '50000001']) {
       await page.goto(`/#/artikel/${nr}`)
       await expect(page.locator('h1')).toContainText(nr)
     }
@@ -42,7 +42,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.setViewportSize({ width: 1280, height: 800 })
     await openLaunchpad(page, theme)
     await page.goto('/#/artikel')
-    await expect(page.getByText('16 von 16 Artikeln')).toBeVisible()
+    await expect(page.getByText('23 von 23 Artikeln')).toBeVisible()
     await page.getByRole('combobox', { name: 'Werkstoff' }).click()
     await expect(page.getByRole('option', { name: /^1\.0503/ })).toBeVisible()
     await bild(page, 'artikelliste-1280')
@@ -50,7 +50,7 @@ for (const theme of ['light', 'dark'] as const) {
 
   test(`Rückfrage mit Sperrgrund ${theme}`, async ({ page }) => {
     await openLaunchpad(page, theme)
-    await page.goto('/#/artikel/100011')
+    await page.goto('/#/artikel/50000001')
     await page.getByRole('button', { name: 'Index A sperren' }).click()
     const frage = page.getByRole('alertdialog', { name: 'Index A sperren?' })
     await frage.getByRole('button', { name: 'Sperren' }).click()

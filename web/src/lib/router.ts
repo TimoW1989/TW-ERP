@@ -12,6 +12,7 @@
 //   #/mandanten → Mandantenverwaltung (SCC4, nur Systemverwalter), #/module → installierte Module und Version (SM01),
 //   #/einheiten → Mengeneinheiten (CUNI), #/werkstoffe[/<nr>] → Werkstoffe (MW02), #/werkstoff-anlegen[/<vorlage>] (MW01),
 //   #/artikel[/<nr>] → Artikel (MM02), #/artikel-anzeigen/<nr> (MM03), #/artikel-anlegen[/<vorlage>] (MM01),
+//   #/vorartikel → Arbeitsliste der Vorartikel (MM05), #/nummernkreise → Bereiche der Nummernkreise (SNRO),
 //   #/chargen[/<nr>] → Chargen (MSC2), #/charge-anzeigen/<nr> (MSC3), #/charge-anlegen[/<eltern>] (MSC1),
 //   #/verwendung[/<nr>] → Verwendungsnachweis rückwärts und vorwärts (MB56),
 //   #/betriebsmittel[/<nr>] → Betriebsmittel (CF02), #/betriebsmittel-anzeigen[/<nr>] (CF03), #/betriebsmittel-anlegen[/<vorlage>] (CF01),
@@ -49,6 +50,8 @@ export type Route =
   | { page: 'artikelliste' }
   | { page: 'artikel'; nummer: string; nurAnzeigen?: boolean }
   | { page: 'artikel-anlegen'; vorlage?: string }
+  | { page: 'vorartikel' }
+  | { page: 'nummernkreise' }
   | { page: 'chargen'; nurAnzeigen?: boolean }
   | { page: 'charge'; nummer: string; nurAnzeigen?: boolean }
   | { page: 'charge-anlegen'; eltern?: string }
@@ -84,6 +87,8 @@ const FEST: Record<string, Route> = {
   '/werkstoff-anlegen': { page: 'werkstoff-anlegen' },
   '/artikel': { page: 'artikelliste' },
   '/artikel-anlegen': { page: 'artikel-anlegen' },
+  '/vorartikel': { page: 'vorartikel' },
+  '/nummernkreise': { page: 'nummernkreise' },
   '/chargen': { page: 'chargen' },
   '/charge-anzeigen': { page: 'chargen', nurAnzeigen: true },
   '/charge-anlegen': { page: 'charge-anlegen' },
@@ -114,11 +119,13 @@ export const TCODES: Readonly<Record<string, Route>> = {
   SCC4: { page: 'mandanten' },
   SM01: { page: 'module' },
   CUNI: { page: 'einheiten' },
+  SNRO: { page: 'nummernkreise' },
   MW01: { page: 'werkstoff-anlegen' },
   MW02: { page: 'werkstoffe' },
   MM01: { page: 'artikel-anlegen' },
   MM02: { page: 'artikelliste' },
   MM03: { page: 'artikelliste' },
+  MM05: { page: 'vorartikel' },
   MSC1: { page: 'charge-anlegen' },
   MSC2: { page: 'chargen' },
   MSC3: { page: 'chargen', nurAnzeigen: true },
@@ -223,6 +230,8 @@ export function hrefFor(route: Route): string {
     case 'artikelliste': return '#/artikel'
     case 'artikel': return `#/${route.nurAnzeigen ? 'artikel-anzeigen' : 'artikel'}/${encodeURIComponent(route.nummer)}`
     case 'artikel-anlegen': return route.vorlage ? `#/artikel-anlegen/${encodeURIComponent(route.vorlage)}` : '#/artikel-anlegen'
+    case 'vorartikel': return '#/vorartikel'
+    case 'nummernkreise': return '#/nummernkreise'
     case 'chargen': return route.nurAnzeigen ? '#/charge-anzeigen' : '#/chargen'
     case 'charge': return `#/${route.nurAnzeigen ? 'charge-anzeigen' : 'chargen'}/${encodeURIComponent(route.nummer)}`
     case 'charge-anlegen': return route.eltern ? `#/charge-anlegen/${encodeURIComponent(route.eltern)}` : '#/charge-anlegen'
@@ -329,6 +338,8 @@ export function berechtigungFuer(route: Route): string | null {
     case 'artikelliste':
     case 'artikel': return 'material.artikel.sehen'
     case 'artikel-anlegen': return 'material.artikel.anlegen'
+    case 'vorartikel': return 'material.vorartikel.anlegen'
+    case 'nummernkreise': return 'system.nummernkreis.sehen'
     case 'chargen':
     case 'charge':
     case 'verwendung': return 'material.charge.sehen'

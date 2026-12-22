@@ -49,6 +49,7 @@ public sealed class MaterialDatenbankTests(DatenbankFixture db) : IClassFixture<
         ["nummer"] = nummer,
         ["bezeichnung"] = $"Platte {werkstoff} 20 mm",
         ["art"] = "Halbzeug",
+        ["vorlage"] = "platte-zukauf",
         ["werkstoff"] = werkstoff,
         ["form"] = "Platte",
         ["mass1"] = 20m,
@@ -69,23 +70,23 @@ public sealed class MaterialDatenbankTests(DatenbankFixture db) : IClassFixture<
     [DatenbankFact]
     public async Task Demodaten_Werkstoffe_Halbzeuge_und_Umrechnungen_der_Abnahme()
     {
-        using var client = db.Client();
+        using var client = db.Importeur();
         var werkstoffe = await Liste(client, "/api/material/werkstoffe");
         Assert.Superset(new HashSet<string?> { "S235JR", "C45", "42CrMo4", "CuZn39Pb3", "PE-UHMW (PE 1000)", "PET (Polyethylenterephthalat)" }, werkstoffe.Select(w => w.GetProperty("bezeichnung").GetString()).ToHashSet());
         Assert.True(werkstoffe.Count >= 14);
         var c45 = werkstoffe.Single(w => w.GetProperty("nummer").GetString() == "1.0503");
         Assert.Equal((7.85m, "P2"), (c45.GetProperty("dichteGcm3").GetDecimal(), c45.GetProperty("zerspanungsgruppe").GetString()));
 
-        var platte = await Artikel(client, "100005");
+        var platte = await Artikel(client, "30000001");
         Assert.Equal(70.9125m, Eins(platte, "STK"));
         Assert.Equal(18.6m, Eins(platte, "M2"));
         Assert.True(platte.GetProperty("chargenpflichtig").GetBoolean());
-        var rund = await Artikel(client, "100001");
+        var rund = await Artikel(client, "20000001");
         Assert.Equal(9.8646m, Math.Round(Eins(rund, "M"), 4));
         Assert.Equal(59.188m, Math.Round(Eins(rund, "STK"), 3));
         Assert.True(rund.GetProperty("chargenpflichtig").GetBoolean()); // Demo: 3.1-Zeugnis gefordert (Schalter am Artikel)
         Assert.Contains("π/4 · 40²", rund.GetProperty("einheiten")[0].GetProperty("rechenweg").GetString(), StringComparison.Ordinal);
-        Assert.Equal("Manuell", (await Artikel(client, "100007")).GetProperty("einheiten").EnumerateArray().Single().GetProperty("herkunft").GetString());
+        Assert.Equal("Manuell", (await Artikel(client, "10000001")).GetProperty("einheiten").EnumerateArray().Single().GetProperty("herkunft").GetString());
 
         var eigene = (await Json(await client.GetAsync(U("/api/system/mengeneinheiten")))).GetProperty("eigene").EnumerateArray().ToList();
         Assert.Contains(eigene, e => e.GetProperty("kennung").GetString() == "SACK" && e.GetProperty("verwendung").GetArrayLength() == 2);
@@ -94,7 +95,7 @@ public sealed class MaterialDatenbankTests(DatenbankFixture db) : IClassFixture<
     [DatenbankFact]
     public async Task Werkstoff_anlegen_doppelt_konflikt_nummer_fest_loeschen_in_Verwendung()
     {
-        using var client = db.Client();
+        using var client = db.Importeur();
         using var angelegt = await client.PostAsJsonAsync(U("/api/material/werkstoffe"), Werkstoff("T-7075", 2.81m));
         Assert.Equal(HttpStatusCode.Created, angelegt.StatusCode);
         var id = (await Json(angelegt)).GetProperty("id").GetGuid();
@@ -129,7 +130,7 @@ public sealed class MaterialDatenbankTests(DatenbankFixture db) : IClassFixture<
     [DatenbankFact]
     public async Task Dichte_am_Werkstoff_aendern_rechnet_Artikel_ohne_eigene_Dichte_neu()
     {
-        using var client = db.Client();
+        using var client = db.Importeur();
         using var w = await client.PostAsJsonAsync(U("/api/material/werkstoffe"), Werkstoff("T-DICHTE", 2.7m));
         var id = (await Json(w)).GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(U("/api/material/artikel"), Platte("T-D-1", "T-DICHTE"))).StatusCode);
@@ -153,7 +154,7 @@ public sealed class MaterialDatenbankTests(DatenbankFixture db) : IClassFixture<
     [DatenbankFact]
     public async Task Artikel_Regeln_beim_Sichern_und_Vorschau()
     {
-        using var client = db.Client();
+        using var client = db.Importeur();
         var ohneDichte = Platte("T-R-1", "");
         using var fehlt = await client.PostAsJsonAsync(U("/api/material/artikel"), ohneDichte);
         Assert.Contains("Dichte fehlt", (await Json(fehlt)).GetProperty("errors").GetProperty("dichteGcm3")[0].GetString(), StringComparison.Ordinal);
@@ -183,7 +184,7 @@ public sealed class MaterialDatenbankTests(DatenbankFixture db) : IClassFixture<
     [DatenbankFact]
     public async Task Gesperrter_Werkstoff_nur_fuer_bestehende_Artikel()
     {
-        using var client = db.Client();
+        using var client = db.Importeur();
         using var w = await client.PostAsJsonAsync(U("/api/material/werkstoffe"), Werkstoff("T-SPERR", 2.7m));
         var id = (await Json(w)).GetProperty("id").GetGuid();
         using var a = await client.PostAsJsonAsync(U("/api/material/artikel"), Platte("T-S-1", "T-SPERR"));
@@ -204,7 +205,7 @@ public sealed class MaterialDatenbankTests(DatenbankFixture db) : IClassFixture<
     [DatenbankFact]
     public async Task Mengeneinheit_anlegen_Katalog_geschuetzt_in_Verwendung_nicht_loeschbar()
     {
-        using var client = db.Client();
+        using var client = db.Importeur();
         using var katalog = await client.PostAsJsonAsync(U("/api/system/mengeneinheiten"), new { kennung = "kg", bezeichnung = "Kilo" });
         Assert.Contains("feste Einheit", (await Json(katalog)).GetProperty("errors").GetProperty("kennung")[0].GetString(), StringComparison.Ordinal);
 
@@ -235,9 +236,9 @@ public sealed class MaterialDatenbankTests(DatenbankFixture db) : IClassFixture<
     [DatenbankFact]
     public async Task Demo_Zeichnungsteil_mit_aktuellem_und_aelterem_freigegebenen_Index()
     {
-        using var client = db.Client();
-        var buchse = await Artikel(client, "100011");
-        Assert.Equal((true, "Z-100011", "B", 1), (buchse.GetProperty("zeichnungsteil").GetBoolean(), buchse.GetProperty("zeichnungsnummer").GetString(),
+        using var client = db.Importeur();
+        var buchse = await Artikel(client, "50000001");
+        Assert.Equal((true, "Z-2041-07", "B", 1), (buchse.GetProperty("zeichnungsteil").GetBoolean(), buchse.GetProperty("zeichnungsnummer").GetString(),
             buchse.GetProperty("zeichnungsindex").GetString(), buchse.GetProperty("weitereFreigegebene").GetInt32()));
         Assert.Equal(["B:Freigegeben:True", "C:InArbeit:False", "A:Freigegeben:False"],
             buchse.GetProperty("indizes").EnumerateArray().Select(i => $"{i.GetProperty("index").GetString()}:{i.GetProperty("status").GetString()}:{i.GetProperty("aktuell").GetBoolean()}"));
@@ -248,8 +249,8 @@ public sealed class MaterialDatenbankTests(DatenbankFixture db) : IClassFixture<
     [DatenbankFact]
     public async Task Zeichnungsindex_anlegen_freigeben_aktuell_sperren_mit_Protokoll()
     {
-        using var client = db.Client();
-        var teil = new JsonObject { ["nummer"] = "T-Z-1", ["bezeichnung"] = "Welle", ["art"] = "Teil", ["form"] = "Teil", ["basiseinheit"] = "STK", ["lagereinheit"] = "STK", ["zeichnungsteil"] = true };
+        using var client = db.Importeur();
+        var teil = new JsonObject { ["nummer"] = "T-Z-1", ["bezeichnung"] = "Welle", ["art"] = "Fertigteil", ["vorlage"] = "drehteil", ["werkstoff"] = "C45", ["basiseinheit"] = "STK", ["lagereinheit"] = "STK", ["zeichnungsteil"] = true };
         using var ohne = await client.PostAsJsonAsync(U("/api/material/artikel"), teil);
         var f = (await Json(ohne)).GetProperty("errors");
         Assert.True(f.TryGetProperty("zeichnungsnummer", out _) && f.TryGetProperty("zeichnungsindex", out _));
@@ -299,7 +300,7 @@ public sealed class MaterialDatenbankTests(DatenbankFixture db) : IClassFixture<
     public async Task Mandanten_sind_getrennt()
     {
         await db.MandantAnlegenAsync("902");
-        using var fremd = db.Client("902");
+        using var fremd = db.Importeur("902");
         Assert.Empty(await Liste(fremd, "/api/material/werkstoffe"));
         Assert.Empty(await Liste(fremd, "/api/material/artikel"));
         Assert.Empty((await Json(await fremd.GetAsync(U("/api/system/mengeneinheiten")))).GetProperty("eigene").EnumerateArray());
@@ -310,21 +311,21 @@ public sealed class MaterialDatenbankTests(DatenbankFixture db) : IClassFixture<
             ["nummer"] = "G1",
             ["bezeichnung"] = "Granulat",
             ["art"] = "Rohstoff",
-            ["form"] = "Granulat",
+            ["vorlage"] = "masterbatch",
             ["basiseinheit"] = "KG",
             ["lagereinheit"] = "SACK",
             ["einheiten"] = new JsonArray(new JsonObject { ["einheit"] = "SACK", ["zaehler"] = 1m, ["nenner"] = 25m })
         };
         using var sack = await fremd.PostAsJsonAsync(U("/api/material/artikel"), granulat);
         Assert.Equal(HttpStatusCode.BadRequest, sack.StatusCode);
-        using var demo = db.Client();
+        using var demo = db.Importeur();
         Assert.Single(await Liste(demo, "/api/material/werkstoffe?nummer=1.0038"));
     }
 
     [DatenbankFact]
     public async Task Aenderungsprotokoll_am_Werkstoff_und_Artikel()
     {
-        using var client = db.Client();
+        using var client = db.Importeur();
         using var w = await client.PostAsJsonAsync(U("/api/material/werkstoffe"), Werkstoff("T-PROT", 2.7m));
         var id = (await Json(w)).GetProperty("id").GetGuid();
         var neu = Werkstoff("T-PROT", 2.75m);
@@ -351,13 +352,13 @@ public sealed class MaterialDatenbankTests(DatenbankFixture db) : IClassFixture<
     [DatenbankFact]
     public async Task Demo_zuruecksetzen_stellt_Material_und_Zaehleinheiten_wieder_her()
     {
-        using var client = db.Client();
-        var platte = await Artikel(client, "100006");
+        using var client = db.Importeur();
+        var platte = await Artikel(client, "30000002");
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(U($"/api/material/artikel/{platte.GetProperty("id").GetGuid()}"))).StatusCode);
 
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync(U("/api/system/demo/zuruecksetzen"), null)).StatusCode);
 
-        Assert.Equal(19m, Eins(await Artikel(client, "100006"), "M2"));
+        Assert.Equal(19m, Eins(await Artikel(client, "30000002"), "M2"));
         Assert.Equal(7, (await Json(await client.GetAsync(U("/api/system/mengeneinheiten")))).GetProperty("eigene").GetArrayLength());
     }
 }

@@ -240,7 +240,7 @@ In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtur
 | Eine Suchlogik: dieselben Fälle (`tests/suchfaelle.json`) im Server, in SQL und im Browser; nur Parameter, LIKE-Zeichen maskiert; Mandant und Rechte unverändert | `SuchtextTests` (FsCheck), `SucheDatenbankTests`, `suche.test.ts` (fast-check) |
 | MM03, CR01, CF03, MSC3 (auch Werkstoffnummer), KA03 finden „rundstahl 40“, „Ø40“, „rund c45“, „cnc drehen“ | `e2e/suche.spec.ts`, `SucheDatenbankTests` |
 | Werkstoff am Artikel über Kurznamen, mehrdeutig mit Treffern, unbekannt mit Vorschlag | `SucheDatenbankTests`, `material.test.ts`, `e2e/suche.spec.ts` |
-| Rückfrage bei ungesicherten Änderungen je Pflegeseite (T-Code), dazu F3, „Zur Liste“, Link, Zurück/Vorwärts, Tab schließen, Abmelden, Detaildialog; ohne Änderung, nach Sichern und Löschen keine | `e2e/ungesichert.spec.ts` (18 Seiten), `useRoute.test.tsx`, `ungesichert.test.tsx` |
+| Rückfrage bei ungesicherten Änderungen je Pflegeseite (T-Code), dazu F3, „Zur Liste“, Link, Zurück/Vorwärts, Tab schließen, Abmelden, Detaildialog; ohne Änderung, nach Sichern und Löschen keine | `e2e/ungesichert.spec.ts` (20 Seiten), `useRoute.test.tsx`, `ungesichert.test.tsx` |
 | AV: anlegen, ändern, Detail übernehmen, Kosten sehen; Zuschläge, Gewinn, Schemawechsel → 403 mit Klartext, nichts gesichert; kein Löschen, kein Schema | `ZuschlagsrechtTests`, `ZuschlagsrechtDatenbankTests`, `SicherheitHostTests` (Stichproben), `BerechtigungskatalogTests` (Tabelle 2.3), `e2e/berechtigungen.spec.ts` |
 | Nur lesen/Vertrieb: Detailkalkulation lesend; Material-Rechenweg nur mit `details.sehen`, auch im alten Protokoll | `ZuschlagsrechtDatenbankTests`, `SicherheitHostTests`, `KalkulationAltbestandDatenbankTests` „Alte_Protokollzeilen…“, `e2e/berechtigungen.spec.ts` |
 | Update: Standardrolle bekommt neue Rechte, eigene Rolle bleibt | `BenutzerDatenbankTests` „Rollenabgleich_gibt_der_Standardrolle…“ |
@@ -257,3 +257,18 @@ In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtur
 | Barrierefreiheit und Aussehen Hell/Dunkel (Anmeldung Dev mit Umschalter und Hinweis) | `e2e/a11y.spec.ts` „Anmeldung Dev mit Umgebungswahl“, `e2e/visual/pages.visual.ts` `anmeldung-dev-*`, `npm run contrast` (`warning` auf `warning-soft`) |
 | `twerp-betrieb einrichten` trägt den Partner in beide `twerp.json` ein, sobald beide Umgebungen da sind; Dev startet neu, Prod nie aus einem Dev-Ablauf; vorhandene (auch angepasste) Angaben bleiben; zweiter Aufruf ändert nichts | `BetriebsablaufTests` „Einrichten_traegt_die_Umgebungswahl…“, „Ein_Dev_Ablauf_startet_Prod_nie_neu…“ |
 | `aktualisieren` ergänzt die fehlende Partnerangabe bestehender Installationen, danach ohne Änderung | `BetriebsablaufTests` „Aktualisieren_ergaenzt_die_Umgebungswahl…“ |
+
+## Akzeptanzkriterien Pakete N1, N2, A1 (Nummernkreise, Artikelarten, Vorartikel) und ihre Tests
+
+| Kriterium | Test |
+| --- | --- |
+| Jede vergebene Nummer liegt im Bereich und steigt streng; voller Kreis meldet sich mit Klartext (409) und weicht nie aus | `NummernbereichTests` (FsCheck), `NummernkreisbereichDatenbankTests` |
+| Parallele Züge: keine Nummer doppelt, genau so viele Treffer wie freie Nummern | `NummernkreisbereichDatenbankTests` |
+| Bereich nie unter den letzten Wert, keine Überschneidung, 409 bei veralteter Version, Protokoll; Kreise ohne Bereich unverändert | `NummernkreisbereichDatenbankTests`, `NummernbereichTests`, `e2e/nummernkreise.spec.ts` |
+| Je Art eine Nummer aus ihrem Kreis; mitgeschickte Nummer → 400, mit Recht übernommen; belegte Nummern übersprungen | `ArtikelartenDatenbankTests`, `ArtikelartenTests` |
+| Vorlagen: Pflicht, fest, entfällt; Zuschnitt erbt von der Platte; Endstärke ≤ Dicke, Gewicht aus der Endstärke; pressblank | `ArtikelartenTests`, `ArtikelartenDatenbankTests`, `material.test.ts` (fast-check), `Artikelkarten.test.tsx`, `e2e/material.spec.ts` |
+| Migration mit echtem Altstand v2026.12.10: Demo 900 umnummeriert, Chargen der Trägerartikel umgehängt; Mandant 100 mit handvergebener 50000001 behält alles und legt neue Artikel ohne Kollision an; zweiter Start ändert nichts; Down | `ArtikelumstellungDatenbankTests` (`Altstand/material-v2026.12.10.sql`) |
+| Zwei Schreibweisen einer Zeichnung ergeben nie zwei Artikel; paralleles `AnlegenOderFinden` → ein Artikel, eine Nummer | `VorartikelTests` (FsCheck), `VorartikelDatenbankTests` |
+| Freigabe nur mit Recht und vollständig, Ereignis einmal; Suche und Auskunft ohne Vorartikel; keine Charge auf Vorartikel; Archivvorschlag nach Frist, nichts automatisch | `VorartikelDatenbankTests`, `e2e/vorartikel.spec.ts` |
+| Rechte je Rolle, `NurGezielt` in keiner Rolle, T-Codes MM05 und SNRO | `EndpunktschutzTests`, `MaterialHostTests`, Architekturtests, `router.test.ts`, `Berechtigungen.test.tsx` |
+| Oberfläche hell/dunkel, axe, Bilder MM01, Zuschnitt, Vorartikel, MM05, SNRO | `e2e/a11y.spec.ts`, `e2e/visual/material.visual.ts` |

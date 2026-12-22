@@ -14,6 +14,7 @@ namespace TwErp.Kernel.Sicherheit;
 /// <param name="AmTerminal">Wirkt auch in der Werker-Sitzung am Terminal (Paket B).</param>
 /// <param name="Voraussetzt">Schlüssel, die mit dieser Berechtigung immer zusammen vergeben werden müssen.</param>
 /// <param name="Felder">JSON-Feldnamen, die nur mit dieser Feldberechtigung ausgegeben werden (Paket B).</param>
+/// <param name="NurGezielt">In keiner mitgelieferten Rolle, auch nicht beim Administrator: nur über eine eigene Rolle zuweisbar (PFCG).</param>
 public sealed record Berechtigung(
     string Schluessel,
     string Bezeichnung,
@@ -21,7 +22,8 @@ public sealed record Berechtigung(
     bool IstFeld = false,
     bool AmTerminal = false,
     IReadOnlyList<string>? Voraussetzt = null,
-    IReadOnlyList<string>? Felder = null)
+    IReadOnlyList<string>? Felder = null,
+    bool NurGezielt = false)
 {
     /// <summary>Modulkennung (erster Teil des Schlüssels), beim Kern <c>system</c>.</summary>
     public string Modul => Schluessel.Split('.')[0];
@@ -42,10 +44,10 @@ public static class Systemrollen
 
     public static string Beschreibung(string rolle) => rolle switch
     {
-        Administrator => "Alle Berechtigungen im Mandanten, auch künftiger Module",
-        Kalkulator => "Kalkulationen anlegen und ändern, Material und Einheiten pflegen, Arbeitsplätze und Sätze lesen",
-        Arbeitsvorbereitung => "Arbeitsplätze, Schichtmodelle, Betriebskalender, Material und Einheiten pflegen, Kalkulationen anlegen und ändern ohne Zuschläge und Gewinn",
-        Vertrieb => "Kalkulationen lesen ohne Sätze, Zuschläge und Gewinn; Material lesen",
+        Administrator => "Alle Berechtigungen im Mandanten, auch künftiger Module (ohne gezielt zu vergebende wie den Nummernimport)",
+        Kalkulator => "Kalkulationen anlegen und ändern, Material und Einheiten pflegen, Vorartikel anlegen, Arbeitsplätze und Sätze lesen",
+        Arbeitsvorbereitung => "Arbeitsplätze, Schichtmodelle, Betriebskalender, Material und Einheiten pflegen, Vorartikel freigeben, Kalkulationen anlegen und ändern ohne Zuschläge und Gewinn",
+        Vertrieb => "Kalkulationen lesen ohne Sätze, Zuschläge und Gewinn; Material lesen, Vorartikel aus Anfragen anlegen",
         Werker => "Arbeitsplätze, Kalender und Material am Terminal sehen",
         NurLesen => "Alles lesen außer sensiblen Feldern und Systemverwaltung",
         _ => "",
@@ -67,6 +69,8 @@ public static class Kernberechtigungen
     public const string ProtokollSehen = "system.protokoll.sehen";
     public const string MengeneinheitSehen = "system.mengeneinheit.sehen";
     public const string MengeneinheitAendern = "system.mengeneinheit.aendern";
+    public const string NummernkreisSehen = "system.nummernkreis.sehen";
+    public const string NummernkreisAendern = "system.nummernkreis.aendern";
 
     public static IReadOnlyList<Berechtigung> Alle { get; } =
     [
@@ -80,6 +84,8 @@ public static class Kernberechtigungen
         new(ProtokollSehen, "Änderungs- und Anmeldeprotokoll anzeigen", "Protokoll"),
         new(MengeneinheitSehen, "Mengeneinheiten anzeigen (CUNI)", "Mengeneinheiten"),
         new(MengeneinheitAendern, "Eigene Zähleinheiten pflegen", "Mengeneinheiten", Voraussetzt: [MengeneinheitSehen]),
+        new(NummernkreisSehen, "Nummernkreise anzeigen (SNRO)", "Nummernkreise"),
+        new(NummernkreisAendern, "Bereich und Warnschwelle der Nummernkreise pflegen", "Nummernkreise", Voraussetzt: [NummernkreisSehen]),
     ];
 
     /// <summary>Transaktionscodes der Kernseiten (SCC4 nur für Systemverwalter, ohne Schlüssel).</summary>
@@ -91,6 +97,7 @@ public static class Kernberechtigungen
         new("SCC4", "Mandanten", null),
         new("SM01", "Module", null),
         new("CUNI", "Mengeneinheiten", MengeneinheitSehen),
+        new("SNRO", "Nummernkreise", NummernkreisSehen),
         new("EX", "Abmelden", null),
     ];
 
@@ -172,11 +179,15 @@ public sealed partial class Berechtigungskatalog
                     {
                         throw new InvalidOperationException($"Modul '{kennung}', Rolle '{rolle}': Berechtigung '{s}' ist in diesem Modul nicht angemeldet.");
                     }
+                    if (b.NurGezielt)
+                    {
+                        throw new InvalidOperationException($"Modul '{kennung}', Rolle '{rolle}': '{s}' wird nur gezielt über eine eigene Rolle vergeben.");
+                    }
                     menge.Add(s);
                 }
             }
         }
-        _rollen[Systemrollen.Administrator].UnionWith(_nachSchluessel.Keys);
+        _rollen[Systemrollen.Administrator].UnionWith(_nachSchluessel.Values.Where(b => !b.NurGezielt).Select(b => b.Schluessel));
 
         foreach (var (rolle, menge) in _rollen)
         {
@@ -197,7 +208,7 @@ public sealed partial class Berechtigungskatalog
 
     public Berechtigung? Finde(string schluessel) => _nachSchluessel.GetValueOrDefault(schluessel);
 
-    /// <summary>Schlüssel einer mitgelieferten Rolle (Administrator: alle).</summary>
+    /// <summary>Schlüssel einer mitgelieferten Rolle (Administrator: alle außer <see cref="Berechtigung.NurGezielt"/>).</summary>
     public IReadOnlySet<string> Rolle(string rolle) =>
         _rollen.TryGetValue(rolle, out var menge) ? menge : throw new ArgumentException($"'{rolle}' ist keine mitgelieferte Rolle.", nameof(rolle));
 
