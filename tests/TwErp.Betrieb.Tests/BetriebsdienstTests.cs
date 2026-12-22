@@ -432,13 +432,16 @@ public sealed class BetriebsdienstTests : IDisposable
         Ablegen(Auftrag("dev"));
         Ablegen(Auftrag("prod"));
 
-        var dienst = Dienst(new HaengendeAblage(Ablage, "dev", frei));
+        var ablage = new HaengendeAblage(Ablage, "dev", frei);
+        var dienst = Dienst(ablage);
         await dienst.TaktAsync();
         await dienst.TaktAsync();
 
         Assert.Equal(Neu, _t.Aktiv("prod"));
         Assert.Single(_log, z => z.Contains("festgehalten", StringComparison.Ordinal));
         frei.Set();
+        // Der festgehaltene Aufruf liest jetzt erst: abwarten, sonst löscht das Aufräumen den Ordner, während die Datei offen ist.
+        await ablage.Gelesen.WaitAsync(TimeSpan.FromSeconds(30));
     }
 
     [Fact]
@@ -784,13 +787,26 @@ public sealed class BetriebsdienstTests : IDisposable
 
     private sealed class HaengendeAblage(IAuftragsablage echt, string umgebung, ManualResetEventSlim frei) : IAuftragsablage
     {
+        private readonly TaskCompletionSource _gelesen = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>Der festgehaltene Aufruf ist durch und hat seine Datei geschlossen.</summary>
+        public Task Gelesen => _gelesen.Task;
+
         public byte[]? Lesen(string datei, int maxBytes)
         {
-            if (Path.GetFileName(Path.GetDirectoryName(datei)) == umgebung)
+            if (Path.GetFileName(Path.GetDirectoryName(datei)) != umgebung)
             {
-                frei.Wait();
+                return echt.Lesen(datei, maxBytes);
             }
-            return echt.Lesen(datei, maxBytes);
+            frei.Wait();
+            try
+            {
+                return echt.Lesen(datei, maxBytes);
+            }
+            finally
+            {
+                _gelesen.TrySetResult();
+            }
         }
     }
 

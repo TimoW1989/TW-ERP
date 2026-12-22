@@ -688,6 +688,8 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 ## Erledigt
 
 - 2026-12-22 Welle 1: 5b Fräsen und Bohren, 9 `dms`-Minimum, 9a `vorgang`-Kern und Automatik; Release v2026.12.17.
+- 2026-12-22 Wackler `BetriebsdienstTests` „Festgehaltene_Datei…“: Fehler im Test. Er gab die festgehaltene Datei erst am Ende frei; las der Hintergrundaufruf sie gerade, scheiterte
+  das Aufräumen des Ordners. Der Test wartet jetzt auf den Aufruf.
 - 2026-12-22 `eae91ba` Paket 7b Listen seitenweise; Release v2026.12.16.
 - 2026-12-22 `f003528` Paket 7a Update über die Oberfläche; Release v2026.12.15.
 - 2026-12-22 `0c6dbc6` Paket R2 Fehler aus dem Praxisweg (2e.7). Release v2026.12.14.
