@@ -44,7 +44,28 @@ public interface IDetailtechnologie
     /// <summary>Fehler und Hinweise zu den Kopfangaben; <see cref="Meldung.Parameter"/> nennt das Feld.</summary>
     IReadOnlyList<Meldung> PruefeKopf(Detailkopf kopf);
 
+    /// <summary>Wie viele Werkstücke und Teile sich Werkstück- und Werkzeugwechsel teilen; ohne Angabe ein Teil je Aufspannung.</summary>
+    Teilung Teilung(Detailkopf kopf) => Detail.Teilung.Einzeln;
+
+    /// <summary>
+    /// Richtwert der Technologie für eine Zeitvorgabe (Feldname wie in <see cref="Zeitvorgabefeld"/>, dazu „werkstueckwechselS“ je
+    /// Werkstück und „werkzeugwechselS“). Er gilt nach Eingabe und Arbeitsplatz; null = es bleibt beim Standard bzw. beim Pflichtfeld.
+    /// </summary>
+    Zeitvorschlag? Vorschlag(string feld, Detailkopf kopf, IRichtwertquelle werte) => null;
+
     Detailergebnis Berechne(Detailauftrag auftrag, Maschinendaten maschine, IRichtwertquelle werte);
+}
+
+/// <summary>Vorgeschlagene Zeit mit Herkunft, z. B. 30 s aus „Richtwert Schraubstock“.</summary>
+public sealed record Zeitvorschlag(decimal Wert, string Herkunft);
+
+/// <summary>Belegung einer Aufspannung: Zuschnitte (gespannte Werkstücke) und Teile, die aus einem Zuschnitt entstehen.</summary>
+public sealed record Teilung(int Zuschnitte, int TeileJeZuschnitt)
+{
+    public static Teilung Einzeln { get; } = new(1, 1);
+
+    /// <summary>Teile je Aufspannung = Zuschnitte je Aufspannung · Teile je Zuschnitt.</summary>
+    public int Teile => Zuschnitte * TeileJeZuschnitt;
 }
 
 /// <summary>Beschriftung der Ebene über den Elementen: erste und weitere Gruppe heißen verschieden (Spannen, Umspannen).</summary>
@@ -112,7 +133,7 @@ public sealed class Detailtechnologien
     }
 
     /// <summary>Mitgelieferte Bausteine.</summary>
-    public static Detailtechnologien Standard { get; } = new([new Drehtechnologie()]);
+    public static Detailtechnologien Standard { get; } = new([new Drehtechnologie(), new Fraestechnologie(), new Bohrtechnologie()]);
 
     public IReadOnlyList<IDetailtechnologie> Alle { get; }
 

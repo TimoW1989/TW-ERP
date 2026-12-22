@@ -51,8 +51,9 @@ public sealed class DetailHostTests(OhneDatenbankFactory factory) : IClassFixtur
 
         Assert.Equal(12, liste.Count);
         Assert.False(liste.ContainsKey("sonstige"));
-        Assert.Equal(["drehen"], liste.Where(t => t.Value.GetProperty("baustein").GetBoolean()).Select(t => t.Key));
-        Assert.Equal(("Fräsen", 0), (liste["fraesen"].GetProperty("bezeichnung").GetString(), liste["fraesen"].GetProperty("kopffelder").GetArrayLength()));
+        Assert.Equal(["drehen", "fraesen", "bohren"], liste.Where(t => t.Value.GetProperty("baustein").GetBoolean()).Select(t => t.Key));
+        Assert.Equal(("Sägen", 0), (liste["saegen"].GetProperty("bezeichnung").GetString(), liste["saegen"].GetProperty("kopffelder").GetArrayLength()));
+        Assert.Equal((14, 12, 2), (liste["fraesen"].GetProperty("elementtypen").GetArrayLength(), liste["fraesen"].GetProperty("kopffelder").GetArrayLength(), liste["fraesen"].GetProperty("tabellen").GetArrayLength()));
         var drehen = liste["drehen"];
         var kopf = drehen.GetProperty("kopffelder").EnumerateArray().ToList();
         Assert.Equal(["werkstoffgruppe", "schneidstoff", "ausgangsdurchmesserMm"], kopf.Select(k => k.GetProperty("name").GetString()));
@@ -73,7 +74,7 @@ public sealed class DetailHostTests(OhneDatenbankFactory factory) : IClassFixtur
     }
 
     [Theory]
-    [InlineData("fraesen", "Für Fräsen gibt es noch keine Detailkalkulation – Zeiten direkt im Arbeitsgang eintragen.")]
+    [InlineData("saegen", "Für Sägen gibt es noch keine Detailkalkulation – Zeiten direkt im Arbeitsgang eintragen.")]
     [InlineData("raeumen", "Technologie „raeumen“ ist unbekannt.")]
     public async Task Technologie_ohne_Baustein_ist_ein_verstaendlicher_Fehler(string technologie, string meldung)
     {

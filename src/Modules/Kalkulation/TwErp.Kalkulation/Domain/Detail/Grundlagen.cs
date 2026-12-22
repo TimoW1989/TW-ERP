@@ -106,15 +106,23 @@ public sealed record Arbeitsplatzvorgaben(
 /// <param name="Herkunft">z. B. "Arbeitsplatz 2101"; null = keine Maschine gewählt.</param>
 /// <param name="Vorgaben">Zeitvorgaben des Arbeitsplatzes; null = keine.</param>
 /// <param name="Technologien">Kennungen der Technologien des Arbeitsplatzes, erste = Haupttechnologie; null oder leer = unbekannt.</param>
-public sealed record Maschinendaten(int? DrehzahlMax, decimal? LeistungKw, decimal? WerkzeugwechselS, string? Herkunft, Arbeitsplatzvorgaben? Vorgaben = null, IReadOnlyList<string>? Technologien = null)
+/// <param name="VorschubMaxMmMin">Größte Vorschubgeschwindigkeit in mm/min.</param>
+/// <param name="Arbeitsraum">Verfahrwege und Vakuumplatte; null = nicht gepflegt (keine Prüfung).</param>
+public sealed record Maschinendaten(int? DrehzahlMax, decimal? LeistungKw, decimal? WerkzeugwechselS, string? Herkunft, Arbeitsplatzvorgaben? Vorgaben = null, IReadOnlyList<string>? Technologien = null,
+    int? VorschubMaxMmMin = null, Arbeitsraum? Arbeitsraum = null)
 {
     /// <summary>Ohne Arbeitsplatz: keine Grenzen, Wechselzeit aus <see cref="Detailrechner.StandardWerkzeugwechselS"/>.</summary>
     public static Maschinendaten Keine { get; } = new(null, null, null, null);
 }
 
+/// <summary>Arbeitsraum einer Fräs- oder Bohrmaschine in mm; fehlende Maße werden nicht geprüft.</summary>
+public sealed record Arbeitsraum(int? XMm = null, int? YMm = null, int? ZMm = null, int? VakuumLaengeMm = null, int? VakuumBreiteMm = null);
+
 /// <summary>Wirksamer Wert einer Vorgabe mit Herkunft („Eingabe“, „Arbeitsplatz 2101“, „Standard“); Wert null = fehlt.</summary>
 /// <param name="Feld">JSON-Name im Kopf bzw. der Aufspannung, z. B. "verteilzeitProzent", "werkstueckwechselS", "kalibrierfaktor".</param>
-public sealed record Vorgabewert(string Feld, decimal? Wert, string Herkunft);
+/// <param name="VorgabeWert">Was ohne Eingabe gilt (Arbeitsplatz, Richtwert der Technologie oder Standard).</param>
+/// <param name="VorgabeHerkunft">Woher <paramref name="VorgabeWert"/> kommt.</param>
+public sealed record Vorgabewert(string Feld, decimal? Wert, string Herkunft, decimal? VorgabeWert = null, string? VorgabeHerkunft = null);
 
 /// <summary>Schnittwert, der sich seit dem Übernehmen in der Tabelle geändert hat.</summary>
 /// <param name="Text">z. B. "P3/HM Drehen Schruppen: vc 150 → 170 m/min".</param>
@@ -138,7 +146,9 @@ public sealed record Meldung(Schwere Schwere, string Text, int? Position = null,
 /// <param name="TnZusatzMin">Weitere Nebenzeit je Stück (z. B. Planzeitbaustein).</param>
 /// <param name="TrAnteilMin">Anteil an der Rüstzeit je Los.</param>
 /// <param name="PersonenanteilTh">Personen während der Hauptzeit: 1 = eine Person, 0 = mannlos (z. B. Presszyklus), 2 = zwei Personen.</param>
-public sealed record Elementzeiten(decimal ThMin, int Schnitte, decimal TnZusatzMin = 0m, decimal TrAnteilMin = 0m, decimal PersonenanteilTh = 1m);
+/// <param name="Teiler">Teile, die sich th und tn teilen (z. B. Planfräsen des ganzen Zuschnitts); 1 = je Teil.</param>
+/// <param name="Teilerart">Klartext zum Teiler für den Rechenweg, z. B. „Teile je Zuschnitt“.</param>
+public sealed record Elementzeiten(decimal ThMin, int Schnitte, decimal TnZusatzMin = 0m, decimal TrAnteilMin = 0m, decimal PersonenanteilTh = 1m, int Teiler = 1, string? Teilerart = null);
 
 /// <summary>Ergebnis eines Elements mit Rechenweg. <paramref name="Position"/> zählt über alle Aufspannungen ab 1.</summary>
 public sealed record Elementergebnis(

@@ -294,6 +294,26 @@ namespace TwErp.Ressourcen.Persistenz.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("technologien");
 
+                    b.Property<int?>("VakuumBreiteMm")
+                        .HasColumnType("integer")
+                        .HasColumnName("vakuum_breite_mm");
+
+                    b.Property<int?>("VakuumLaengeMm")
+                        .HasColumnType("integer")
+                        .HasColumnName("vakuum_laenge_mm");
+
+                    b.Property<int?>("VerfahrwegXMm")
+                        .HasColumnType("integer")
+                        .HasColumnName("verfahrweg_x_mm");
+
+                    b.Property<int?>("VerfahrwegYMm")
+                        .HasColumnType("integer")
+                        .HasColumnName("verfahrweg_y_mm");
+
+                    b.Property<int?>("VerfahrwegZMm")
+                        .HasColumnType("integer")
+                        .HasColumnName("verfahrweg_z_mm");
+
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("integer")
@@ -303,6 +323,10 @@ namespace TwErp.Ressourcen.Persistenz.Migrations
                         .HasPrecision(4, 1)
                         .HasColumnType("numeric(4,1)")
                         .HasColumnName("verteilzeit_prozent");
+
+                    b.Property<int?>("VorschubMaxMmMin")
+                        .HasColumnType("integer")
+                        .HasColumnName("vorschub_max_mm_min");
 
                     b.Property<decimal?>("WerkstueckwechselS")
                         .HasPrecision(6, 1)

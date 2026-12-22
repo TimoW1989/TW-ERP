@@ -17,6 +17,13 @@ export interface ArbeitsplatzFormular {
   drehzahlMax: string
   antriebsleistungKw: string
   werkzeugwechselS: string
+  /** Größter Vorschub, Verfahrwege und Vakuumplatte (Fräsen, Bohren); leer = keine Prüfung. */
+  vorschubMaxMmMin: string
+  verfahrwegXMm: string
+  verfahrwegYMm: string
+  verfahrwegZMm: string
+  vakuumLaengeMm: string
+  vakuumBreiteMm: string
   /** Vorgaben für die Detailkalkulation; leer = Standard. */
   verteilzeitProzent: string
   grundruestzeitMin: string
@@ -32,6 +39,17 @@ export interface ArbeitsplatzFormular {
 
 /** Vorgabefelder (gleiche Namen in Formular und API). */
 export const vorgabefelder = ['verteilzeitProzent', 'grundruestzeitMin', 'ruestzeitJeWerkzeugMin', 'werkstueckwechselS', 'nebenzeitJeSchnittS', 'kalibrierfaktor'] as const
+/** Arbeitsraumfelder (ganze Zahlen), gleiche Namen in Formular und API. */
+export const arbeitsraumfelder = ['vorschubMaxMmMin', 'verfahrwegXMm', 'verfahrwegYMm', 'verfahrwegZMm', 'vakuumLaengeMm', 'vakuumBreiteMm'] as const
+type Arbeitsraumfeld = (typeof arbeitsraumfelder)[number]
+const ARBEITSRAUM_NAME: Readonly<Record<Arbeitsraumfeld, string>> = {
+  vorschubMaxMmMin: 'Der größte Vorschub',
+  verfahrwegXMm: 'Der Verfahrweg X',
+  verfahrwegYMm: 'Der Verfahrweg Y',
+  verfahrwegZMm: 'Der Verfahrweg Z',
+  vakuumLaengeMm: 'Die Länge der Vakuumplatte',
+  vakuumBreiteMm: 'Die Breite der Vakuumplatte',
+}
 type Vorgabefeld = (typeof vorgabefelder)[number]
 
 /** Zahl ohne unnötige Nachkommanullen („12“, „1,5“, „1,05“); leer bei null. */
@@ -54,6 +72,12 @@ export function leeresFormular(schichtmodellId = ''): ArbeitsplatzFormular {
     drehzahlMax: '',
     antriebsleistungKw: '',
     werkzeugwechselS: '',
+    vorschubMaxMmMin: '',
+    verfahrwegXMm: '',
+    verfahrwegYMm: '',
+    verfahrwegZMm: '',
+    vakuumLaengeMm: '',
+    vakuumBreiteMm: '',
     verteilzeitProzent: '',
     grundruestzeitMin: '',
     ruestzeitJeWerkzeugMin: '',
@@ -81,6 +105,7 @@ export function formularAus(a: Arbeitsplatz): ArbeitsplatzFormular {
     antriebsleistungKw: a.antriebsleistungKw === null || a.antriebsleistungKw === undefined ? '' : formatNumber(a.antriebsleistungKw, a.antriebsleistungKw % 1 === 0 ? 0 : 1),
     werkzeugwechselS: a.werkzeugwechselS === null || a.werkzeugwechselS === undefined ? '' : formatNumber(a.werkzeugwechselS, a.werkzeugwechselS % 1 === 0 ? 0 : 1),
     ...(Object.fromEntries(vorgabefelder.map((k) => [k, optional(a[k])])) as Record<Vorgabefeld, string>),
+    ...(Object.fromEntries(arbeitsraumfelder.map((k) => [k, a[k] === null || a[k] === undefined ? '' : formatNumber(a[k], 0)])) as Record<Arbeitsraumfeld, string>),
     energieGetrennt: a.energieGetrennt ?? false,
     technologien: a.technologienAusGruppe ? [] : a.technologien,
   }
@@ -111,6 +136,11 @@ export function formularZuEingabe(f: ArbeitsplatzFormular, gesperrt: boolean, ve
   if (plaetze !== null && !Number.isInteger(plaetze)) fehler.plaetze = 'Die Anzahl der Plätze muss eine ganze Zahl sein.'
   const drehzahlMax = zahl(f.drehzahlMax, 'Die Höchstdrehzahl', fehler, 'drehzahlMax')
   if (drehzahlMax !== null && !Number.isInteger(drehzahlMax)) fehler.drehzahlMax = 'Die Höchstdrehzahl muss eine ganze Zahl sein.'
+  const raum = Object.fromEntries(arbeitsraumfelder.map((k) => {
+    const n = zahl(f[k], ARBEITSRAUM_NAME[k], fehler, k)
+    if (n !== null && !Number.isInteger(n)) fehler[k] = `${ARBEITSRAUM_NAME[k]} muss eine ganze Zahl sein.`
+    return [k, n]
+  })) as Record<Arbeitsraumfeld, number | null>
   const eingabe: ArbeitsplatzEingabe = {
     nummer: f.nummer.trim(),
     bezeichnung: f.bezeichnung.trim(),
@@ -130,6 +160,7 @@ export function formularZuEingabe(f: ArbeitsplatzFormular, gesperrt: boolean, ve
     werkstueckwechselS: zahl(f.werkstueckwechselS, 'Der Werkstückwechsel', fehler, 'werkstueckwechselS'),
     nebenzeitJeSchnittS: zahl(f.nebenzeitJeSchnittS, 'Die Zeit je Schnitt', fehler, 'nebenzeitJeSchnittS'),
     kalibrierfaktor: zahl(f.kalibrierfaktor, 'Der Kalibrierfaktor', fehler, 'kalibrierfaktor'),
+    ...raum,
     energieGetrennt: f.energieGetrennt,
     technologien: f.technologien,
     gesperrt,

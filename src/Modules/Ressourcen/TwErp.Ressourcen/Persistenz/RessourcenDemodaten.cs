@@ -52,6 +52,14 @@ internal sealed class RessourcenDemodaten(RessourcenDbContext db, INummernkreise
                 a.WerkzeugwechselS = demo.WerkzeugwechselS;
             }
         }
+        // Demo aus der Zeit vor dem Arbeitsraum: Werte der Demo-Maschinen nachtragen, wenn noch keine gepflegt sind.
+        foreach (var a in vorhanden.Where(a => (a.VorschubMaxMmMin ?? a.VerfahrwegXMm ?? a.VerfahrwegYMm ?? a.VerfahrwegZMm ?? a.VakuumLaengeMm ?? a.VakuumBreiteMm) is null))
+        {
+            if (Demostamm.Arbeitsplaetze.FirstOrDefault(p => p.Nummer == a.Nummer && p.Bezeichnung == a.Bezeichnung) is { Arbeitsraum: { } raum })
+            {
+                Arbeitsraum(a, raum);
+            }
+        }
         // Demo aus der Zeit vor den Technologien: eigene Technologien der Demo-Maschinen nachtragen, wenn keine gepflegt sind.
         foreach (var a in vorhanden.Where(a => a.Technologien is null))
         {
@@ -100,6 +108,12 @@ internal sealed class RessourcenDemodaten(RessourcenDbContext db, INummernkreise
                 NebenzeitJeSchnittS = p.Vorgaben?.NebenzeitJeSchnittS,
                 Kalibrierfaktor = p.Vorgaben?.Kalibrierfaktor,
                 Technologien = p.Technologien,
+                VorschubMaxMmMin = p.Arbeitsraum?.VorschubMaxMmMin,
+                VerfahrwegXMm = p.Arbeitsraum?.VerfahrwegXMm,
+                VerfahrwegYMm = p.Arbeitsraum?.VerfahrwegYMm,
+                VerfahrwegZMm = p.Arbeitsraum?.VerfahrwegZMm,
+                VakuumLaengeMm = p.Arbeitsraum?.VakuumLaengeMm,
+                VakuumBreiteMm = p.Arbeitsraum?.VakuumBreiteMm,
                 Energiebedarf = Energie(p.Nummer),
                 ErstelltAm = jetzt,
                 GeaendertAm = jetzt,
@@ -176,6 +190,16 @@ internal sealed class RessourcenDemodaten(RessourcenDbContext db, INummernkreise
             });
             await db.SaveChangesAsync(ct);
         }
+    }
+
+    private static void Arbeitsraum(ArbeitsplatzEintrag a, Arbeitsraumdaten raum)
+    {
+        a.VorschubMaxMmMin = raum.VorschubMaxMmMin;
+        a.VerfahrwegXMm = raum.VerfahrwegXMm;
+        a.VerfahrwegYMm = raum.VerfahrwegYMm;
+        a.VerfahrwegZMm = raum.VerfahrwegZMm;
+        a.VakuumLaengeMm = raum.VakuumLaengeMm;
+        a.VakuumBreiteMm = raum.VakuumBreiteMm;
     }
 
     private static void Vorgaben(ArbeitsplatzEintrag a, Zeitvorgaben v)

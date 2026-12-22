@@ -2,7 +2,7 @@
 
 > Stand 21.12.2026. Ergänzt `docs/konzepte/kalkulation-ausbau.md` (Abschnitt 3.9 und Paket 5) und setzt den
 > Erweiterungspunkt „Technologie-Bausteine“ des Zielmodells (`docs/ARCHITEKTUR.md`, Abschnitt 3) für die Kalkulation um.
-> **Paket 5a ist umgesetzt (22.12.2026);** Abweichungen vom Entwurf stehen in Abschnitt 8.
+> **Pakete 5a und 5b sind umgesetzt (22.12.2026);** Abweichungen vom Entwurf stehen in Abschnitt 8 und 9.
 
 ## 1 Befund
 
@@ -314,3 +314,19 @@ Paket 5 des Ausbau-Konzepts („Detailkalkulation Fräsen“) heißt damit neu *
 
 Verschoben: Mengenergebnisse und Zeitbezug je Zyklus (mit der ersten Technologie, die sie braucht: 5c/5d), Arbeitsraumdaten (5b–5d), Technologie ohne
 Gliederung (5c Sägen), Vorschlag der Werkstoffgruppe aus dem Werkstoff (Kalkulation Paket 3).
+
+## 9 Stand der Umsetzung 5b (Fräsen, Bohren)
+
+| Punkt | Umsetzung |
+|---|---|
+| Bausteine | `Fraestechnologie` und `Bohrtechnologie`, gemeinsamer Kopf `Spannkopf` (Rohteil, Fertigteil, Spannmittel, Belegung); Bohren, Senken, Reiben, Gewinde und Planzeit sind dieselben Elemente wie beim Drehen |
+| Fertigteil L × B × H | über das Konzept hinaus, optional: Umfang, Tiefe, seitliches Aufmaß und Bohrtiefe kommen daraus, statt sie am Element einzugeben (B14) |
+| Teile je Aufspannung | `Zuschnitte je Aufspannung × Teile je Zuschnitt`; Werkstückwechsel, Werkzeugwechsel und Schwenken verteilen sich darauf, Planfräsen des Zuschnitts auf die Teile je Zuschnitt |
+| Vorschläge | `IDetailtechnologie.Vorschlag`: Werkstückwechsel aus dem Spannmittel, Bohren zusätzlich Positionieren und Handwechsel; Reihenfolge Eingabe, Arbeitsplatz, Richtwert, Standard, Herkunft sichtbar |
+| Formeln | nach Ausbau-Konzept 3.9; Eintauchen auf einer 3°-Rampe mit halbem Vorschub; Schlichten der Wand in Umläufen bis 1,5 × Ø, Boden mit 0,6 × Ø; η = 0,8 |
+| Grenzen | n max, größter Vorschub und Antriebsleistung begrenzen die Rechnung (Hinweis am Element), Leistung über einen kleineren Vorschub |
+| Tabellen | Schnittwerte Fräsen für N1, N2, KW, KT neu angesetzt, neue Bearbeitung „Fräsen Schlichten“; Richtwerttabellen „Fräserklassen“ (Bezug Ø 12) und „Neben- und Wechselzeiten“ |
+| Arbeitsraum | Arbeitsplatz: größter Vorschub, Verfahrwege X/Y/Z, Vakuumplatte L × B; Prüfung ist immer ein Hinweis |
+
+Nicht enthalten: Gewindefräsen, Zentrieren und Aufbohren als eigene Elemente, Bohrbild als Baustein, Simultanbearbeitung mit 5 Achsen,
+unterschiedliche Teilezahl je Aufspannung, Werkstückgewicht beim Bohren.

@@ -376,7 +376,7 @@ public class DetailkalkulationTests
     [Fact]
     public void Richtwerte_decken_alle_Gruppen_Bearbeitungen_und_Schneidstoffe_ab()
     {
-        Assert.Equal(13 * 13 * 2, Schnittwerte.Richtwerte.Count);
+        Assert.Equal(13 * 14 * 2, Schnittwerte.Richtwerte.Count);
         var p = Schnittwerte.Richtwertquelle.Finde("p2", "SCHRUPPEN", "hm")!;
         Assert.Equal((200m, 0.30m, 2.5m), (p.VcMMin, p.FMmU!.Value, p.ApMm!.Value));
         Assert.Equal(Schnittwerte.RichtwertHinweis, p.Hinweis);

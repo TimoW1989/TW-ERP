@@ -120,9 +120,12 @@ public static class Detailrechner
         var platz = maschine.Vorgaben ?? Arbeitsplatzvorgaben.Keine;
         var platzName = maschine.Herkunft ?? "Arbeitsplatz";
         var vorgaben = new List<Vorgabewert>();
+        var protokoll = new Wertprotokoll(auftrag.Schnittwertstand, auftrag.Richtwertstand, werte);
+        var teilung = technologie.Teilung(kopf);
         decimal Vorgabe(string feld, decimal? eingabe, decimal? amPlatz, decimal standard)
         {
-            var v = eingabe is { } e ? new Vorgabewert(feld, e, "Eingabe") : amPlatz is { } p ? new Vorgabewert(feld, p, platzName) : new Vorgabewert(feld, standard, "Standard");
+            var vorgabe = amPlatz is { } p ? new Zeitvorschlag(p, platzName) : (eingabe is null ? technologie.Vorschlag(feld, kopf, protokoll) : technologie.Vorschlag(feld, kopf, werte)) ?? new Zeitvorschlag(standard, "Standard");
+            var v = new Vorgabewert(feld, eingabe ?? vorgabe.Wert, eingabe is null ? vorgabe.Herkunft : "Eingabe", vorgabe.Wert, vorgabe.Herkunft);
             vorgaben.Add(v);
             return v.Wert!.Value;
         }
@@ -131,8 +134,13 @@ public static class Detailrechner
         var jeWerkzeug = Vorgabe("ruestzeitJeWerkzeugMin", kopf.RuestzeitJeWerkzeugMin, platz.RuestzeitJeWerkzeugMin, StandardRuestzeitJeWerkzeugMin);
         var jeSchnitt = Vorgabe("nebenzeitJeSchnittS", kopf.NebenzeitJeSchnittS, platz.NebenzeitJeSchnittS, StandardNebenzeitJeSchnittS);
         var kalibrier = Vorgabe("kalibrierfaktor", null, platz.Kalibrierfaktor, 1m);
-        vorgaben.Add(new Vorgabewert("werkstueckwechselS", platz.WerkstueckwechselS, platz.WerkstueckwechselS is null ? "fehlt" : platzName));
-        var protokoll = new Wertprotokoll(auftrag.Schnittwertstand, auftrag.Richtwertstand, werte);
+        // Werkstückwechsel: Vorgabe je Werkstück (Zuschnitt), die Eingabe gilt für die ganze Aufspannung.
+        var jeWerkstueck = platz.WerkstueckwechselS is { } wp
+            ? new Zeitvorschlag(wp, platzName)
+            : technologie.Vorschlag("werkstueckwechselS", kopf, auftrag.Aufspannungen?.Any(a => a?.WerkstueckwechselS is null) == true ? protokoll : werte);
+        var wechselQuelle = jeWerkstueck is { } jw ? teilung.Zuschnitte > 1 ? $"{jw.Herkunft}, {Z(jw.Wert, 1)} s · {teilung.Zuschnitte} Zuschnitte" : jw.Herkunft : "fehlt";
+        var wechselJeAufspannung = jeWerkstueck?.Wert * teilung.Zuschnitte;
+        vorgaben.Add(new Vorgabewert("werkstueckwechselS", wechselJeAufspannung, wechselQuelle, wechselJeAufspannung, wechselQuelle));
         var elemente = new List<Elementergebnis>();
         var aufspannungen = auftrag.Aufspannungen ?? [];
         var rechenweg = new List<string>();
@@ -140,6 +148,11 @@ public static class Detailrechner
         var position = 0;
         var wechselStueck = 0m;
         var ruestSpannen = 0m;
+        var jeTeil = teilung.Teile > 1 ? $" / {teilung.Teile} Teile" : "";
+        if (teilung.Teile > 1)
+        {
+            rechenweg.Add($"Teile je Aufspannung = Zuschnitte je Aufspannung · Teile je Zuschnitt = {teilung.Zuschnitte} · {teilung.TeileJeZuschnitt} = {teilung.Teile}; Werkstück- und Werkzeugwechsel verteilen sich darauf");
+        }
 
         foreach (var (a, nr) in aufspannungen.Select((a, i) => (a, i + 1)))
         {
@@ -147,10 +160,10 @@ public static class Detailrechner
             var eigene = (a?.Elemente ?? []).Select(e => Element(++position, nr, e, kopf, jeSchnitt, maschine, protokoll, technologie)).ToList();
             elemente.AddRange(eigene);
             var wechselMin = 0m;
-            var wechselVorgabe = a?.WerkstueckwechselS is null && platz.WerkstueckwechselS is not null;
-            if ((a?.WerkstueckwechselS ?? platz.WerkstueckwechselS) is not { } ws)
+            var wechselVorgabe = a?.WerkstueckwechselS is null && wechselJeAufspannung is not null;
+            if ((a?.WerkstueckwechselS ?? wechselJeAufspannung) is not { } ws)
             {
-                meldungen.Add(new Meldung(Schwere.Fehler, $"{bezeichnung}: Werkstückwechsel je Stück fehlt (Spannen und Entnehmen bzw. Umspannen; Handbeladung oft 15–40 s) – eintragen oder am Arbeitsplatz vorgeben (CR02).", null, "werkstueckwechselS", nr));
+                meldungen.Add(new Meldung(Schwere.Fehler, $"{bezeichnung}: {technologie.Gliederung.Wechsel} fehlt (Spannen und Entnehmen bzw. Umspannen; Handbeladung oft 15–40 s) – eintragen oder am Arbeitsplatz vorgeben (CR02).", null, "werkstueckwechselS", nr));
             }
             else if (ws is < 0m or > MaxWerkstueckwechselS)
             {
@@ -162,8 +175,8 @@ public static class Detailrechner
                 {
                     meldungen.Add(new Meldung(Schwere.Warnung, $"{bezeichnung}: Werkstückwechsel 0 s – nur richtig bei Stangenlader oder Roboter ohne Stillstand.", null, "werkstueckwechselS", nr));
                 }
-                wechselMin = Math.Round(ws / 60m, 4, MidpointRounding.AwayFromZero);
-                rechenweg.Add($"{bezeichnung}: Werkstückwechsel {(nr == 1 ? "(Spannen und Entnehmen)" : "(Umspannen)")} = {Z(ws, 1)} s{(wechselVorgabe ? $" (Vorgabe {platzName})" : "")} = {Z(wechselMin, 3)} min");
+                wechselMin = Math.Round(ws / 60m / teilung.Teile, 4, MidpointRounding.AwayFromZero);
+                rechenweg.Add($"{bezeichnung}: Werkstückwechsel {(nr == 1 ? "(Spannen und Entnehmen)" : "(Umspannen)")} = {Z(ws, 1)} s{(wechselVorgabe ? $" (Vorgabe {wechselQuelle})" : "")}{jeTeil} = {Z(wechselMin, 3)} min");
             }
             var ruest = a?.RuestzeitMin ?? 0m;
             if (ruest < 0m)
@@ -184,8 +197,9 @@ public static class Detailrechner
         var werkzeuge = rechenbare.Select(e => e.Werkzeug).Where(w => !string.IsNullOrWhiteSpace(w)).Select(w => w!.Trim()).ToList();
         var verschiedene = werkzeuge.Distinct(StringComparer.OrdinalIgnoreCase).Count();
         var wechsel = verschiedene <= 1 ? 0 : werkzeuge.Where((w, i) => !string.Equals(w, werkzeuge[(i + werkzeuge.Count - 1) % werkzeuge.Count], StringComparison.OrdinalIgnoreCase)).Count();
-        var wzwS = maschine.WerkzeugwechselS ?? StandardWerkzeugwechselS;
-        var wzwMin = Math.Round(wechsel * wzwS / 60m, 4, MidpointRounding.AwayFromZero);
+        var wzwVorschlag = maschine.WerkzeugwechselS is null ? technologie.Vorschlag("werkzeugwechselS", kopf, protokoll) : null;
+        var wzwS = maschine.WerkzeugwechselS ?? wzwVorschlag?.Wert ?? StandardWerkzeugwechselS;
+        var wzwMin = Math.Round(wechsel * wzwS / 60m / teilung.Teile, 4, MidpointRounding.AwayFromZero);
         var tn = tnElemente + wzwMin + wechselStueck;
         var zv = zvProzent / 100m;
         var te = Math.Round((th + tn) * (1m + zv), 2, MidpointRounding.AwayFromZero);
@@ -198,7 +212,7 @@ public static class Detailrechner
             kalibrier == 1m
                 ? $"th = Σ th der Elemente = {Z(th, 3)} min"
                 : $"th = Σ th der Elemente · Kalibrierfaktor = {Z(thElemente, 3)} · {Z(kalibrier, 2)} ({platzName}) = {Z(th, 3)} min",
-            $"Werkzeugwechsel je Stück = {wechsel} · {Z(wzwS, 1)} s{(maschine.WerkzeugwechselS is null ? " (Vorgabe)" : $" ({maschine.Herkunft})")} = {Z(wzwMin, 3)} min",
+            $"Werkzeugwechsel je Stück = {wechsel} · {Z(wzwS, 1)} s{(maschine.WerkzeugwechselS is null ? $" ({wzwVorschlag?.Herkunft ?? "Vorgabe"})" : $" ({maschine.Herkunft})")}{jeTeil} = {Z(wzwMin, 3)} min",
             $"tn = Σ tn der Elemente + Werkzeugwechsel + Werkstückwechsel = {Z(tnElemente, 3)} + {Z(wzwMin, 3)} + {Z(wechselStueck, 3)} = {Z(tn, 3)} min",
             $"te = (th + tn) · (1 + zv) = ({Z(th, 3)} + {Z(tn, 3)}) · (1 + {Z(zvProzent, 1)} %{Quelle("verteilzeitProzent")}) = {Z(te, 2)} min",
             $"tr = Grundrüsten + Werkzeuge · tr je Werkzeug + Rüstanteile (Bausteine, Aufspannungen) = {Z(grundruesten)}{Quelle("grundruestzeitMin")} + {verschiedene} · {Z(jeWerkzeug)}{Quelle("ruestzeitJeWerkzeugMin")} + {Z(trAnteile)} = {Z(tr, 2)} min",
@@ -342,13 +356,21 @@ public static class Detailrechner
             zeiten = zeiten with { ThMin = zeiten.ThMin * anzahl, Schnitte = zeiten.Schnitte * anzahl, TnZusatzMin = zeiten.TnZusatzMin * anzahl };
         }
 
+        // Mehrere Teile teilen sich das Element (ganzer Zuschnitt, Schwenken je Aufspannung): th und tn je Teil.
+        var teiler = Math.Max(1, zeiten.Teiler);
+        if (!r.HatFehler && teiler > 1)
+        {
+            r.Schritt($"einmal für {teiler} {zeiten.Teilerart}: th je Teil = {Z(zeiten.ThMin, 4)} / {teiler} = {Z(zeiten.ThMin / teiler, 4)} min");
+            zeiten = zeiten with { ThMin = zeiten.ThMin / teiler, TnZusatzMin = zeiten.TnZusatzMin / teiler };
+        }
+
         var ok = !r.HatFehler;
         var th = ok ? Math.Round(zeiten.ThMin, 4, MidpointRounding.AwayFromZero) : 0m;
-        var tnSchnitte = zeiten.Schnitte * jeSchnittS / 60m;
+        var tnSchnitte = zeiten.Schnitte * jeSchnittS / 60m / teiler;
         var tn = ok ? Math.Round(tnSchnitte + zeiten.TnZusatzMin, 4, MidpointRounding.AwayFromZero) : 0m;
         if (ok && zeiten.Schnitte > 0)
         {
-            r.Schritt($"tn = Schnitte · Nebenzeit je Schnitt = {zeiten.Schnitte} · {Z(jeSchnittS, 1)} s = {Z(tnSchnitte, 3)} min");
+            r.Schritt($"tn = Schnitte · Nebenzeit je Schnitt = {zeiten.Schnitte} · {Z(jeSchnittS, 1)} s{(teiler > 1 ? $" / {teiler}" : "")} = {Z(tnSchnitte, 3)} min");
         }
         var bezeichnung = string.IsNullOrWhiteSpace(eingabe.Bezeichnung) ? typ.Bezeichnung : eingabe.Bezeichnung.Trim();
         return new Elementergebnis(position, aufspannung, typ.Typ, typ.Kuerzel, bezeichnung, werkzeug, th, tn, ok ? zeiten.TrAnteilMin : 0m, ok ? zeiten.Schnitte : 0, ok, [.. r.Rechenweg], [.. r.Meldungen], ok ? zeiten.PersonenanteilTh : 1m);

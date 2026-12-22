@@ -249,6 +249,13 @@ export interface ArbeitsplatzEingabe {
   drehzahlMax?: number | null
   antriebsleistungKw?: number | null
   werkzeugwechselS?: number | null
+  /** Größter Vorschub, Verfahrwege und Vakuumplatte (Fräsen, Bohren); leer = keine Prüfung. */
+  vorschubMaxMmMin?: number | null
+  verfahrwegXMm?: number | null
+  verfahrwegYMm?: number | null
+  verfahrwegZMm?: number | null
+  vakuumLaengeMm?: number | null
+  vakuumBreiteMm?: number | null
   /** Vorgaben für die Detailkalkulation; leer = Standard (zv 10 %, 30 min, 5 min, 2 s, Faktor 1). */
   verteilzeitProzent?: number | null
   grundruestzeitMin?: number | null
@@ -712,8 +719,11 @@ export interface Arbeitsplatzvorgaben {
   kalibrierfaktor: number | null
 }
 export interface Maschinendaten { drehzahlMax: number | null; leistungKw: number | null; werkzeugwechselS: number | null; herkunft: string | null; vorgaben: Arbeitsplatzvorgaben | null }
-/** Wirksamer Wert einer Vorgabe; herkunft „Eingabe“, „Arbeitsplatz 2101“, „Standard“ oder „fehlt“. */
-export interface Vorgabewert { feld: string; wert: number | null; herkunft: string }
+/**
+ * Wirksamer Wert einer Vorgabe; herkunft „Eingabe“, „Arbeitsplatz 2101“, „Richtwert Schraubstock“, „Standard“ oder „fehlt“.
+ * vorgabeWert, vorgabeHerkunft: was ohne Eingabe gilt.
+ */
+export interface Vorgabewert { feld: string; wert: number | null; herkunft: string; vorgabeWert?: number | null; vorgabeHerkunft?: string | null }
 export interface Schnittwertaenderung { werkstoffgruppe: string; bearbeitung: string; schneidstoff: string; text: string }
 export interface Detailergebnis {
   aufspannungen: Aufspannungsergebnis[]

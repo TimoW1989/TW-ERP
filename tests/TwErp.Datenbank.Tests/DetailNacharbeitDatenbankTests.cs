@@ -87,7 +87,7 @@ public sealed class DetailNacharbeitDatenbankTests(DatenbankFixture db) : IClass
         // „Fehlende Richtwerte ergänzen“ legt die übrigen Gruppen an, der eigene P2-Wert bleibt
         using var ergaenzt = await client.PostAsync(U("/api/kalkulation/schnittwerte/richtwerte"), null);
         var r = await Json(ergaenzt);
-        Assert.Equal((Schnittwerte.Richtwerte.Count - 2, 2), (r.GetProperty("angelegt").GetInt32(), r.GetProperty("vorhanden").GetInt32()));
+        Assert.Equal((Schnittwerte.Richtwerte.Count - 2 + Richtwertbestand.Mitgeliefert(Detailtechnologien.Standard.Alle).Count(), 2), (r.GetProperty("angelegt").GetInt32(), r.GetProperty("vorhanden").GetInt32()));
     }
 
     /// <summary>Technologie im Bestand nur, wo die Gruppe genau so heißt; alles andere bleibt leer und fällt in CR01 auf.</summary>

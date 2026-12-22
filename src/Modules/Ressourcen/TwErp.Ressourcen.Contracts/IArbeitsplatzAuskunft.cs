@@ -26,6 +26,7 @@ public static class RessourcenFeldrechte
 /// zusätzlich zum Maschinensatz (sonst steckt sie darin; verhindert Doppelzählung, Annahme A1).</param>
 /// <param name="Technologien">Kennungen aus <see cref="Technologie.Alle"/>, die erste ist die Haupttechnologie; eigene Liste des
 /// Arbeitsplatzes, sonst die Vorgabe der Gruppe. Leer oder null = Technologie fehlt.</param>
+/// <param name="Arbeitsraum">Größter Vorschub, Verfahrwege und Vakuumplatte (Fräsen, Bohren); null = nichts davon gepflegt.</param>
 public sealed record ArbeitsplatzInfo(
     string Nummer,
     string Bezeichnung,
@@ -39,7 +40,20 @@ public sealed record ArbeitsplatzInfo(
     [property: Feldrecht(RessourcenFeldrechte.SaetzeSehen)] decimal MaschinenstundensatzEuro = 0m,
     [property: Feldrecht(RessourcenFeldrechte.SaetzeSehen)] decimal LohnstundensatzEuro = 0m,
     bool EnergieGetrennt = false,
-    IReadOnlyList<string>? Technologien = null);
+    IReadOnlyList<string>? Technologien = null,
+    Arbeitsraumdaten? Arbeitsraum = null);
+
+/// <summary>Arbeitsraum einer Fräs- oder Bohrmaschine; jeder Wert darf fehlen und wird dann nicht geprüft.</summary>
+/// <param name="VorschubMaxMmMin">Größte Vorschubgeschwindigkeit in mm/min.</param>
+/// <param name="VerfahrwegXMm">Verfahrweg X in mm, entsprechend Y und Z.</param>
+/// <param name="VakuumLaengeMm">Nutzbare Länge der Vakuumplatte in mm, entsprechend die Breite.</param>
+public sealed record Arbeitsraumdaten(
+    int? VorschubMaxMmMin,
+    int? VerfahrwegXMm,
+    int? VerfahrwegYMm,
+    int? VerfahrwegZMm,
+    int? VakuumLaengeMm,
+    int? VakuumBreiteMm);
 
 /// <summary>Zeitvorgaben eines Arbeitsplatzes für die Detailkalkulation; jeder Wert darf fehlen.</summary>
 /// <param name="VerteilzeitProzent">Verteilzeitzuschlag zv in %.</param>

@@ -19,7 +19,13 @@ public sealed record Arbeitsplatzwerte(
     decimal? RuestzeitJeWerkzeugMin = null,
     decimal? WerkstueckwechselS = null,
     decimal? NebenzeitJeSchnittS = null,
-    decimal? Kalibrierfaktor = null);
+    decimal? Kalibrierfaktor = null,
+    int? VorschubMaxMmMin = null,
+    int? VerfahrwegXMm = null,
+    int? VerfahrwegYMm = null,
+    int? VerfahrwegZMm = null,
+    int? VakuumLaengeMm = null,
+    int? VakuumBreiteMm = null);
 
 /// <summary>Formale Regeln für Arbeitsplätze und Arbeitsplatzgruppen. Meldungen nennen das Feld und was zu tun ist.</summary>
 public static partial class ArbeitsplatzRegeln
@@ -37,6 +43,8 @@ public static partial class ArbeitsplatzRegeln
     public const decimal MaxNebenzeitJeSchnittS = 60m;
     public const decimal MinKalibrierfaktor = 0.5m;
     public const decimal MaxKalibrierfaktor = 2m;
+    public const int MaxVorschubMmMin = 200_000;
+    public const int MaxArbeitsraumMm = 50_000;
 
     /// <summary>Prüft die Werte; Schlüssel sind die JSON-Feldnamen (camelCase), leer = gültig.</summary>
     public static Dictionary<string, string> Pruefe(Arbeitsplatzwerte w)
@@ -85,6 +93,26 @@ public static partial class ArbeitsplatzRegeln
         if (w.WerkzeugwechselS is { } s && (s is < 0 or > MaxWerkzeugwechselS || decimal.Round(s, 1) != s))
         {
             fehler["werkzeugwechselS"] = "Die Werkzeugwechselzeit muss zwischen 0 und 600 s liegen (eine Nachkommastelle) oder leer bleiben.";
+        }
+
+        // Arbeitsraum (Fräsen, Bohren): Die Detailkalkulation prüft das Rohteil dagegen und begrenzt den Vorschub.
+        if (w.VorschubMaxMmMin is < 1 or > MaxVorschubMmMin)
+        {
+            fehler["vorschubMaxMmMin"] = "Der größte Vorschub muss zwischen 1 und 200.000 mm/min liegen (oder leer bleiben).";
+        }
+        foreach (var (feld, wert, name) in new[]
+        {
+            ("verfahrwegXMm", w.VerfahrwegXMm, "Der Verfahrweg X"),
+            ("verfahrwegYMm", w.VerfahrwegYMm, "Der Verfahrweg Y"),
+            ("verfahrwegZMm", w.VerfahrwegZMm, "Der Verfahrweg Z"),
+            ("vakuumLaengeMm", w.VakuumLaengeMm, "Die Länge der Vakuumplatte"),
+            ("vakuumBreiteMm", w.VakuumBreiteMm, "Die Breite der Vakuumplatte"),
+        })
+        {
+            if (wert is < 1 or > MaxArbeitsraumMm)
+            {
+                fehler[feld] = $"{name} muss zwischen 1 und 50.000 mm liegen (oder leer bleiben).";
+            }
         }
 
         // Vorgaben für die Detailkalkulation (leer = Standard der Kalkulation); der Kalkulator kann sie im Detail übersteuern.
