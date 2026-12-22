@@ -98,6 +98,16 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/material/zeugnisse/{id:guid}/aenderungen"] = Protokoll,
         ["/api/material/rezyklat/pruefung"] = EinObjekt,
 
+        ["/api/partner/stamm"] = Fest,
+        ["/api/partner/betreuer"] = "Benutzer des Mandanten: " + KleinerStamm,
+        ["/api/partner/bedingungen"] = KleinerStamm,
+        ["/api/partner/bedingungen/{id:guid}/aenderungen"] = Protokoll,
+        ["/api/partner/{id:guid}"] = "ein Objekt mit seinen Adressen, Ansprechpartnern, Sperren und Vorgaben",
+        ["/api/partner/nummer/{nummer}"] = "ein Objekt mit seinen Adressen, Ansprechpartnern, Sperren und Vorgaben",
+        ["/api/partner/{id:guid}/aenderungen"] = Protokoll,
+        ["/api/partner/{id:guid}/vorgaben/wirksam"] = "höchstens eine Zeile je Vorgabeart",
+        ["/api/partner/rezyklat/pruefung"] = EinObjekt,
+
         ["/api/ressourcen/arbeitsplaetze"] = KleinerStamm,
         ["/api/ressourcen/arbeitsplaetze/{id:guid}"] = EinObjekt,
         ["/api/ressourcen/arbeitsplaetze/{id:guid}/aenderungen"] = Protokoll,

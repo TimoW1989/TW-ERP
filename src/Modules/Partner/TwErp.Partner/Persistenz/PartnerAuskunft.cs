@@ -1,0 +1,188 @@
+using Microsoft.EntityFrameworkCore;
+using TwErp.Kernel.Data;
+using TwErp.Material.Contracts;
+using TwErp.Partner.Contracts;
+using TwErp.Partner.Domain;
+
+namespace TwErp.Partner.Persistenz;
+
+/// <summary>Verträge <see cref="IKundenAuskunft"/> und <see cref="ILieferantenAuskunft"/>; ersetzte Sätze löst sie auf.</summary>
+internal sealed class PartnerAuskunft(PartnerDbContext db) : IKundenAuskunft, ILieferantenAuskunft
+{
+    /// <summary>So viele Ersetzungen hintereinander folgt die Auskunft; mehr ist ein Pflegefehler.</summary>
+    private const int MaxErsetzungen = 10;
+
+    public static DateOnly Heute() => DateOnly.FromDateTime(DateTime.Now);
+
+    /// <summary>Heute wirksame Sperren.</summary>
+    public static IQueryable<SperreEintrag> WirksameSperren(PartnerDbContext db)
+    {
+        var heute = Heute();
+        return db.Sperren.AsNoTracking().Where(s => s.AufgehobenAm == null && (s.Bis == null || s.Bis >= heute));
+    }
+
+    async Task<KundeInfo?> IKundenAuskunft.LesenAsync(string nummer, CancellationToken ct)
+    {
+        if (await FindeAsync(nummer, ct) is not { } p || p.Rollen.FirstOrDefault(r => r.Rolle == nameof(Partnerrolle.Kunde)) is not { } rolle)
+        {
+            return null;
+        }
+        var adressen = await db.Adressen.AsNoTracking().Where(a => a.PartnerId == p.Id && !a.NichtMehrVerwenden).OrderBy(a => a.Nummer).ToListAsync(ct);
+        return new(p.Nummer, p.Nummer == nummer ? null : nummer, p.Name, p.Name2, p.Kurzname, Enum.Parse<Rollenstatus>(rolle.Status), await SperrenAsync(p.Id, ct),
+            p.Land, Laender.Sprache(p.Sprache, p.Land), p.Waehrung, Info(Vorbelegt(adressen, Adressart.Rechnung)), Info(Vorbelegt(adressen, Adressart.Liefer)),
+            await ZahlungAsync(rolle.Zahlungsbedingung, ct), await LieferungAsync(rolle.Lieferbedingung, ct), WirksamerSteuerfall(p)?.ToString(), p.UstIdNr);
+    }
+
+    async Task<LieferantInfo?> ILieferantenAuskunft.LesenAsync(string nummer, CancellationToken ct)
+    {
+        if (await FindeAsync(nummer, ct) is not { } p)
+        {
+            return null;
+        }
+        var rollen = p.Rollen.Where(r => r.Rolle != nameof(Partnerrolle.Kunde)).OrderBy(r => Enum.Parse<Partnerrolle>(r.Rolle)).ToList();
+        if (rollen.Count == 0)
+        {
+            return null;
+        }
+        return new(p.Nummer, p.Nummer == nummer ? null : nummer, p.Name, p.Kurzname, rollen.ToDictionary(r => Enum.Parse<Partnerrolle>(r.Rolle), r => Enum.Parse<Rollenstatus>(r.Status)),
+            await SperrenAsync(p.Id, ct), p.Land, Laender.Sprache(p.Sprache, p.Land), p.Waehrung, [.. rollen.SelectMany(r => PartnerEndpunkte.Liste(r.Verfahren)).Distinct()],
+            rollen.Select(r => r.RegelLieferzeitTage).FirstOrDefault(t => t is not null),
+            await ZahlungAsync(rollen.Select(r => r.Zahlungsbedingung).FirstOrDefault(z => z is not null), ct),
+            await LieferungAsync(rollen.Select(r => r.Lieferbedingung).FirstOrDefault(l => l is not null), ct),
+            rollen.Select(r => r.MindestbestellwertEuro).FirstOrDefault(m => m is not null));
+    }
+
+    Task<IReadOnlyList<Partnertreffer>> IKundenAuskunft.SucheAsync(string text, int max, CancellationToken ct) => SucheAsync(text, [Partnerrolle.Kunde], max, ct);
+
+    Task<IReadOnlyList<Partnertreffer>> ILieferantenAuskunft.SucheAsync(string text, Partnerrolle? rolle, int max, CancellationToken ct) =>
+        SucheAsync(text, rolle is { } r ? [r] : [Partnerrolle.Lieferant, Partnerrolle.Fremdbearbeiter, Partnerrolle.Spediteur], max, ct);
+
+    async Task<Vorhabenbefund> IKundenAuskunft.PruefeAsync(string nummer, Vorhaben vorhaben, CancellationToken ct) =>
+        await FindeAsync(nummer, ct) is { } p && p.Rollen.Any(r => r.Rolle == nameof(Partnerrolle.Kunde))
+            ? Sperrregel.Pruefe(vorhaben, await SperrenAsync(p.Id, ct))
+            : new(vorhaben, Zulaessigkeit.Gesperrt, $"Den Kunden {nummer} gibt es für diesen Mandanten nicht.");
+
+    async Task<Vorhabenbefund> ILieferantenAuskunft.PruefeAsync(string nummer, Vorhaben vorhaben, CancellationToken ct) =>
+        await FindeAsync(nummer, ct) is { } p && p.Rollen.Any(r => r.Rolle != nameof(Partnerrolle.Kunde))
+            ? Sperrregel.Pruefe(vorhaben, await SperrenAsync(p.Id, ct))
+            : new(vorhaben, Zulaessigkeit.Gesperrt, $"Den Lieferanten {nummer} gibt es für diesen Mandanten nicht.");
+
+    public async Task<IReadOnlyList<WirksameVorgabe>> VorgabenAsync(Kundenbezug bezug, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(bezug);
+        return await FindeAsync(bezug.Kunde, ct) is { } p ? (await VorgabenAsync(p.Id, bezug, ct)).Wirksam : [];
+    }
+
+    /// <summary>Wirksame Vorgaben und Adressen mit strengerer Rezyklatvorgabe, wenn der Bezug keine Adresse nennt.</summary>
+    internal async Task<(IReadOnlyList<WirksameVorgabe> Wirksam, IReadOnlyList<string> Strenger)> VorgabenAsync(Guid partner, Kundenbezug bezug, CancellationToken ct)
+    {
+        var zeilen = (await db.Vorgaben.AsNoTracking().Where(v => v.PartnerId == partner).ToListAsync(ct)).ConvertAll(Zeile);
+        var adressen = await AdressnamenAsync(db, partner, ct);
+        var tag = bezug.Stichtag ?? Heute();
+        return ([.. Vorgaben.Wirksam(zeilen, bezug.Lieferadresse, bezug.Artikel, tag).Select(z => new WirksameVorgabe(z.Art, z.Wert, Vorgaben.Werttext(z.Art, z.Wert), z.Zusatz,
+                Vorgaben.Geltung(z), Herkunft(z.Lieferadresse, z.Artikel, adressen), z.GueltigAb, z.Quelle))],
+            bezug.Lieferadresse is null ? [.. Vorgaben.StrengereAdressen(zeilen, bezug.Artikel, tag).Select(a => Herkunft(a, null, adressen))] : []);
+    }
+
+    public static Vorgabezeile Zeile(VorgabeEintrag v) => new(Enum.Parse<Vorgabeart>(v.Art), v.Wert, v.Zusatz, v.Lieferadresse, v.Artikel, v.GueltigAb, v.Quelle);
+
+    public static async Task<Dictionary<int, string>> AdressnamenAsync(PartnerDbContext db, Guid partner, CancellationToken ct) =>
+        (await db.Adressen.AsNoTracking().Where(a => a.PartnerId == partner).ToListAsync(ct)).ToDictionary(a => a.Nummer, a => a.Bezeichnung ?? a.Ort ?? "");
+
+    public static string Herkunft(int? lieferadresse, string? artikel, Dictionary<int, string> adressen) =>
+        artikel is not null ? $"für Artikel {artikel}"
+        : lieferadresse is { } a ? $"für Lieferadresse {a} {adressen.GetValueOrDefault(a)}".TrimEnd()
+        : "vom Kunden";
+
+    /// <summary>Partner zur Nummer, Ersetzungen aufgelöst; null, wenn es ihn nicht gibt.</summary>
+    internal async Task<PartnerEintrag?> FindeAsync(string? nummer, CancellationToken ct)
+    {
+        var gesehen = new HashSet<string>(StringComparer.Ordinal);
+        while (nummer is not null && gesehen.Add(nummer) && gesehen.Count <= MaxErsetzungen)
+        {
+            var gesucht = nummer;
+            var p = await db.Partner.AsNoTracking().Include(x => x.Rollen).FirstOrDefaultAsync(x => x.Nummer == gesucht, ct);
+            if (p?.ErsetztDurch is null)
+            {
+                return p;
+            }
+            nummer = p.ErsetztDurch;
+        }
+        return null;
+    }
+
+    public static Steuerfall? WirksamerSteuerfall(PartnerEintrag p) =>
+        p.Steuerfall is { } s ? Enum.Parse<Steuerfall>(s) : UstIdNr.Steuerfallvorschlag(p.Land, p.UstIdNr);
+
+    /// <summary>Adresse der Art, sonst die Hauptadresse.</summary>
+    public static AdresseEintrag? Vorbelegt(IReadOnlyList<AdresseEintrag> adressen, Adressart art)
+    {
+        AdresseEintrag? Zu(Adressart a) => adressen.Where(x => x.Art == a.ToString() && !x.NichtMehrVerwenden).OrderByDescending(x => x.Vorgabe).ThenBy(x => x.Nummer).FirstOrDefault();
+        return Zu(art) ?? Zu(Adressart.Haupt);
+    }
+
+    private async Task<IReadOnlyList<Sperrart>> SperrenAsync(Guid partner, CancellationToken ct) =>
+        [.. (await WirksameSperren(db).Where(s => s.PartnerId == partner).Select(s => s.Art).ToListAsync(ct)).Select(Enum.Parse<Sperrart>).Order()];
+
+    private async Task<IReadOnlyList<Partnertreffer>> SucheAsync(string text, IReadOnlyList<Partnerrolle> rollen, int max, CancellationToken ct)
+    {
+        var namen = rollen.Select(r => r.ToString()).ToList();
+        var treffer = await Partnersuche.Filtern(db, PartnerEndpunkte.OhneGesperrte(db, db.Partner.AsNoTracking()), text, kontakte: false, konditionen: false)
+            .Where(p => p.Rollen.Any(r => namen.Contains(r.Rolle))).OrderBy(p => p.Name).ThenBy(p => p.Nummer).Take(Math.Clamp(max, 1, 100)).Include(p => p.Rollen).ToListAsync(ct);
+        return [.. treffer.Select(p => new Partnertreffer(p.Nummer, p.Name, p.Plz, p.Ort, p.Rollen.ToDictionary(r => Enum.Parse<Partnerrolle>(r.Rolle), r => Enum.Parse<Rollenstatus>(r.Status))))];
+    }
+
+    private async Task<ZahlungsbedingungInfo?> ZahlungAsync(string? schluessel, CancellationToken ct) =>
+        schluessel is not null && await db.Bedingungen.AsNoTracking().FirstOrDefaultAsync(b => b.Art == BedingungEintrag.Zahlung && b.Schluessel == schluessel, ct) is { } b
+            ? new(b.Schluessel, b.Bezeichnung, b.TageNetto ?? 0, b.SkontoProzent, b.SkontoTage)
+            : null;
+
+    private async Task<LieferbedingungInfo?> LieferungAsync(string? schluessel, CancellationToken ct) =>
+        schluessel is not null && await db.Bedingungen.AsNoTracking().FirstOrDefaultAsync(b => b.Art == BedingungEintrag.Lieferung && b.Schluessel == schluessel, ct) is { } b
+            ? new(b.Schluessel, b.Bezeichnung, b.Ort)
+            : null;
+
+    private static AdresseInfo? Info(AdresseEintrag? a) =>
+        a is null ? null : new(a.Nummer, a.Bezeichnung, a.Empfaenger, a.Strasse, a.Zusatz, a.Plz, a.Ort, a.Land, a.Anlieferzeiten, a.Fahrerhinweis);
+}
+
+/// <summary>Vertrag <see cref="IKundenRezyklatpruefung"/>: wählt die wirksame Vorgabe und fragt damit die Rezyklatprüfung des Materials.</summary>
+internal sealed class KundenRezyklatpruefung(PartnerAuskunft auskunft, IRezyklatPruefung? material = null, IChargenAuskunft? chargen = null) : IKundenRezyklatpruefung
+{
+    public async Task<Kundenrezyklatbefund> PruefeChargeAsync(Kundenbezug bezug, string charge, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(bezug);
+        if (bezug.Artikel is null && chargen is not null)
+        {
+            bezug = bezug with { Artikel = (await chargen.LesenAsync([charge], ct)).SingleOrDefault()?.Artikel };
+        }
+        return await PruefeAsync(bezug, (m, a) => m.PruefeChargeAsync(charge, a, ct), ct);
+    }
+
+    public Task<Kundenrezyklatbefund> PruefeArtikelAsync(Kundenbezug bezug, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(bezug);
+        ArgumentException.ThrowIfNullOrEmpty(bezug.Artikel);
+        return PruefeAsync(bezug, (m, a) => m.PruefeArtikelAsync(bezug.Artikel, a, ct), ct);
+    }
+
+    private async Task<Kundenrezyklatbefund> PruefeAsync(Kundenbezug bezug, Func<IRezyklatPruefung, Abnehmer, Task<Rezyklatbefund>> pruefe, CancellationToken ct)
+    {
+        Kundenrezyklatbefund Nein(string grund) => new(bezug.Kunde, false, 0m, grund, [], null, null);
+        // Unbekannt heißt nie „zulässig“.
+        if (await auskunft.FindeAsync(bezug.Kunde, ct) is not { } p || p.Rollen.All(r => r.Rolle != nameof(Partnerrolle.Kunde)))
+        {
+            return Nein($"Den Kunden {bezug.Kunde} gibt es für diesen Mandanten nicht.");
+        }
+        if (material is null)
+        {
+            return Nein("Das Modul Material ist nicht installiert; der Rezyklatanteil lässt sich nicht prüfen.");
+        }
+        var (wirksam, strenger) = await auskunft.VorgabenAsync(p.Id, bezug, ct);
+        var vorgabe = wirksam.FirstOrDefault(v => v.Art == Vorgabeart.Rezyklat);
+        var gesperrt = vorgabe?.Wert == Vorgaben.RezyklatGesperrt;
+        var befund = await pruefe(material, new Abnehmer(p.Nummer, $"{p.Nummer} {p.Kurzname}", gesperrt ? Rezyklatvorgabe.KeinRezyklat : Rezyklatvorgabe.Keine));
+        return new(p.Nummer, befund.Zulaessig, befund.AnteilProzent, befund.Begruendung, befund.Ursachen, vorgabe,
+            strenger.Count == 0 ? null : $"Kein Rezyklat gilt {string.Join(", ", strenger)}. Vor der Lieferung mit der Lieferadresse prüfen.");
+    }
+}

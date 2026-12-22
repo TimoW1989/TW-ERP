@@ -777,6 +777,7 @@ fieldset.tw-nur-lesen .tw-wachsend > textarea { border-color: var(--line); }
 .tw-dialog { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-popover); padding: 0; }
 .tw-dialog::backdrop { background: var(--shell); opacity: 0.5; }
 .tw-frage { max-width: 480px; }
+.tw-frage-formular { width: 640px; max-width: calc(100vw - 48px); }
 .tw-frage[open] { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5); }
 .tw-frage-titel { font-size: var(--text-title-m-size); line-height: var(--text-title-m-line); font-weight: var(--text-title-m-weight); }
 .tw-frage-aktionen { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
@@ -1089,3 +1090,9 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
   .tw-dok-aktionen { grid-column: 1 / -1; justify-content: flex-start; }
   .tw-dok-aktionen .tw-btn:first-child { margin-left: calc(-1 * var(--space-3)); }
 }
+
+/* Geschäftspartner: Zeile aus Angaben und Aktionen (Vorgaben, Sperren), Hinweis „fehlt noch“ über den Feldern der Rolle. */
+.tw-bp-vorgabe { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--space-1) var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
+.tw-bp-vorgabe:last-child { border-bottom: 0; padding-bottom: 0; }
+.tw-bp-vorgabe > div:first-child { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.tw-bp-fehlt { margin-bottom: var(--space-3); }

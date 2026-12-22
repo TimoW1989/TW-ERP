@@ -52,6 +52,7 @@ public sealed class PaketBDatenbankTests(DatenbankFixture db) : IClassFixture<Da
         using var admin = db.Client();
         var mittel = (await admin.GetFromJsonAsync<JsonArray>(U("/api/ressourcen/betriebsmittel")))![0]!["id"]!.GetValue<Guid>();
         var preis = (await admin.GetFromJsonAsync<JsonArray>(U("/api/ressourcen/energiepreise")))![0]!["id"]!.GetValue<Guid>();
+        var partner = (await admin.GetFromJsonAsync<JsonNode>(U("/api/partner?nummern=100001")))!.Zeilen()[0]!["id"]!.GetValue<Guid>();
         var katalog = db.Factory.Services.GetRequiredService<Berechtigungskatalog>();
         var routen = db.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => e.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods.Contains("GET") == true)
@@ -72,6 +73,8 @@ public sealed class PaketBDatenbankTests(DatenbankFixture db) : IClassFixture<Da
                         .Replace("/energiepreise/{id:guid}", $"/energiepreise/{preis}", StringComparison.Ordinal)
                         .Replace("/arbeitsplaetze/{id:guid}", $"/arbeitsplaetze/{arbeitsplatz}", StringComparison.Ordinal)
                         .Replace("/schichtmodelle/{id:guid}", $"/schichtmodelle/{modell}", StringComparison.Ordinal)
+                        .Replace("/api/partner/{id:guid}", $"/api/partner/{partner}", StringComparison.Ordinal)
+                        .Replace("/api/partner/nummer/{nummer}", "/api/partner/nummer/100001", StringComparison.Ordinal)
                         .Replace("{id:guid}", kalkulation.ToString(), StringComparison.Ordinal)
                         .Replace("{nummer}", arbeitsgang, StringComparison.Ordinal);
                     using var antwort = await client.GetAsync(U(pfad));

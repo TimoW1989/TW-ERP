@@ -11,6 +11,7 @@ const ANZEIGE: Readonly<Record<string, { code: string; recht: string }>> = {
   KS02: { code: 'KS03', recht: 'kalkulation.schema.aendern' },
   MM02: { code: 'MM03', recht: 'material.artikel.aendern' },
   MSC2: { code: 'MSC3', recht: 'material.charge.aendern' },
+  BP02: { code: 'BP03', recht: 'partner.stamm.aendern' },
   CF02: { code: 'CF03', recht: 'ressourcen.betriebsmittel.aendern' },
 }
 
@@ -30,6 +31,7 @@ function objekttext(route: Route, name: string | null): string | null {
     case 'vorartikel-freigeben':
     case 'werkstoff':
     case 'charge':
+    case 'partner':
     case 'betriebsmittel': return route.nummer
     case 'verwendung': return route.nummer ?? null
     case 'arbeitsplatz-anlegen': return 'Anlegen'

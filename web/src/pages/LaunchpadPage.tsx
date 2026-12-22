@@ -21,6 +21,15 @@ const GRUPPEN: Gruppe[] = [
     ],
   },
   {
+    id: 'grp-bp',
+    title: 'Geschäftspartner',
+    kacheln: [
+      { title: 'Partner anlegen', sub: 'Interessent, Lieferant: ein Name genügt', tcode: 'BP01', route: { page: 'partner-anlegen' } },
+      // Zahlungs- und Lieferbedingungen (OBB8) über den T-Code und die Links am Partner.
+      { title: 'Partner', sub: 'Kunden und Lieferanten finden, Vorgaben und Sperren', tcode: 'BP03', route: { page: 'partnerliste', nurAnzeigen: true } },
+    ],
+  },
+  {
     id: 'grp-res',
     title: 'Ressourcen',
     kacheln: [

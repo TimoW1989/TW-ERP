@@ -6,17 +6,18 @@ import { getBetriebsmittelliste } from './betriebsmittel'
 import { darf } from './benutzer'
 import { getChargen } from './chargen'
 import { getArtikelliste, getWerkstoffe } from './material'
+import { getPartnerliste } from './partner'
 import { seitencode } from './pfad'
 import { berechtigungFuer, type Route } from './router'
 
-type Art = 'kalkulation-bearbeiten' | 'arbeitsplatz' | 'artikel' | 'werkstoff' | 'charge' | 'betriebsmittel'
+type Art = 'kalkulation-bearbeiten' | 'arbeitsplatz' | 'artikel' | 'werkstoff' | 'charge' | 'betriebsmittel' | 'partner'
 export interface Verweis { art: Art; nummer: string }
 export interface ZuletztEintrag { verweis: Verweis; route: Route; tcode: string; text: string }
 
 export const HOECHSTENS = 6
 /** Mehr merken als anzeigen: gelöschte Objekte sollen keine Lücke lassen. */
 const GEMERKT = 12
-const ARTEN: readonly Art[] = ['kalkulation-bearbeiten', 'arbeitsplatz', 'artikel', 'werkstoff', 'charge', 'betriebsmittel']
+const ARTEN: readonly Art[] = ['kalkulation-bearbeiten', 'arbeitsplatz', 'artikel', 'werkstoff', 'charge', 'betriebsmittel', 'partner']
 const schluessel = (ich: Ich) => `tw-erp.zuletzt.${ich.benutzer.id}.${ich.mandant.nummer}`
 
 type Speicher = Pick<Storage, 'getItem' | 'setItem'>
@@ -53,6 +54,7 @@ const namen: Readonly<Record<Art, (nummern: string[], s: AbortSignal) => Promise
   werkstoff: async (nummern, s) => (await getWerkstoffe('', s, nummern)).map((w) => ({ nummer: w.nummer, text: w.bezeichnung })),
   charge: async (nummern, s) => (await getChargen({ nummern }, s)).zeilen.map((c) => ({ nummer: c.nummer, text: c.artikelBezeichnung })),
   betriebsmittel: async (nummern, s) => (await getBetriebsmittelliste({ nummern }, s)).map((b) => ({ nummer: b.nummer, text: b.bezeichnung })),
+  partner: async (nummern, s) => (await getPartnerliste({ nummern }, s)).zeilen.map((p) => ({ nummer: p.nummer, text: p.kurzname })),
 }
 
 /** Einträge für die Startseite: nur Objekte, die es noch gibt und die der Benutzer sehen darf, höchstens sechs. */

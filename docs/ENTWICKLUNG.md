@@ -66,7 +66,7 @@ dotnet run --project src/Host/TwErp.Host      # http://localhost:5080
 |---|---|
 | Format/Codestil | `dotnet format TwErp.slnx --verify-no-changes` |
 | Analyse (Analyzer `latest-recommended`, Codestil im Build) | `dotnet build TwErp.slnx -c Release` (muss ohne Warnung bauen) |
-| Unit- und Eigenschaftstests (xUnit, FsCheck) | `dotnet test tests/TwErp.Kalkulation.Tests`, `dotnet test tests/TwErp.Ressourcen.Tests`, `dotnet test tests/TwErp.Kernel.Tests` (Mengen), `dotnet test tests/TwErp.Material.Tests`, `dotnet test tests/TwErp.Vorgang.Tests` |
+| Unit- und Eigenschaftstests (xUnit, FsCheck) | `dotnet test tests/TwErp.Kalkulation.Tests`, `dotnet test tests/TwErp.Ressourcen.Tests`, `dotnet test tests/TwErp.Kernel.Tests` (Mengen), `dotnet test tests/TwErp.Material.Tests`, `dotnet test tests/TwErp.Vorgang.Tests`, `dotnet test tests/TwErp.Partner.Tests` |
 | Architekturtests (Modulgrenzen) | `dotnet test tests/TwErp.ArchitectureTests` |
 | Integrationstests (Host im Speicher, HTTP, ohne Datenbank) | `dotnet test tests/TwErp.Host.Tests` |
 | Betriebswerkzeug (Einrichten, Update, Rückfall, Freigaberegel; simulierte Dienste) | `dotnet test tests/TwErp.Betrieb.Tests` |
@@ -91,7 +91,7 @@ PostgreSQL 18, eine Datenbank `twerp`, je Modul ein Schema: `kern` (Mandantensta
 samt Fremdarbeitsgängen, `.einmalkosten`),
 `ressourcen` (Arbeitsplatzstamm: `.arbeitsplatzgruppe`, `.schichtmodell` mit Schichten als jsonb,
 `.arbeitsplatz`, `.kalendertag` für Feiertage und Betriebsurlaub), `material` (`.werkstoff`, `.artikel`,
-`.artikel_einheit`); eigene Zähleinheiten in `kern.mengeneinheit`. Migrationsreihenfolge kern → benutzer → material → übrige.
+`.artikel_einheit`), `partner` (`.partner`, `.rolle`, `.adresse`, `.ansprechpartner`, `.sperre`, `.vorgabe`, `.bedingung`); eigene Zähleinheiten in `kern.mengeneinheit`. Migrationsreihenfolge kern → benutzer → material → übrige.
 Jedes Schema hat seine eigene Migrationshistorie (`<schema>.__ef_migrations_history`) und seinen
 eigenen DbContext; Module sehen keine fremden Schemas. Namen sind snake_case. Jede Abfrage auf
 mandanteneigene Tabellen ist automatisch nach dem Mandanten gefiltert; ohne Mandant (weder Sitzung noch
@@ -372,6 +372,8 @@ dotnet ef migrations add <Name> --project src/Modules/Vorgang/TwErp.Vorgang --st
 dotnet ef migrations add <Name> --project src/Modules/Material/TwErp.Material --startup-project src/Modules/Material/TwErp.Material --context MaterialDbContext --output-dir Persistenz/Migrations
 # Dokumente (Schema dms)
 dotnet ef migrations add <Name> --project src/Modules/Dms/TwErp.Dms --startup-project src/Modules/Dms/TwErp.Dms --context DmsDbContext --output-dir Persistenz/Migrations
+# Partner (Schema partner)
+dotnet ef migrations add <Name> --project src/Modules/Partner/TwErp.Partner --startup-project src/Modules/Partner/TwErp.Partner --context PartnerDbContext --output-dir Persistenz/Migrations
 ```
 
 `migrations add` braucht keine Datenbank. Der Architekturtest `Migrationen_passen_zum_Modell`
@@ -759,6 +761,38 @@ Neuer Dateityp: eine Zeile in `Domain/Dateityp.cs` mit Erkennung am Inhalt; `Ans
 | PUT | `/api/dms/dokumente/{id}` | `{ art, stand, grund? }` |
 | POST | `/api/dms/dokumente/{id}/entfernen` | `{ stand, grund }` |
 | GET | `/api/dms/dokumente/{id}/versionen/{nummer}/inhalt?ansicht=`, `…/{id}/aenderungen` | Datei als Download, mit `ansicht=true` PDF und Bilder im Browser / Änderungsprotokoll |
+
+### Modul Partner (`partner`)
+
+Entscheidungen: [Konzept Geschäftspartner](konzepte/partner.md). Ein Satz je Firma; Rollen (Kunde, Lieferant, Fremdbearbeiter, Spediteur) kommen dazu, die Nummer bleibt.
+Kopf und Rollen sichern gemeinsam mit der Version des Partners. Adressen, Ansprechpartner, Sperren und Vorgaben haben eigene Versionen und sichern sofort; die Antwort ist immer der ganze Partner.
+
+**Partner in einem Beleg wählen:** `<Partnerwahl id label rolle value onChange />` (`components/partner/Partnerwahl.tsx`). Wert ist immer die Partnernummer oder leer; getippter Text
+allein ist keine Wahl. Suche am Server, Schnellanlage ohne Seitenwechsel, Name zur gespeicherten Nummer holt der Baustein selbst. Im Server über `IKundenAuskunft` bzw. `ILieferantenAuskunft`
+(optional auflösen): `LesenAsync` liefert alles zum Vorbelegen und löst ersetzte Sätze auf (`ErsetztFuer`), `PruefeAsync(nummer, Vorhaben)` die Wirkung der Sperren (Frei, Warnung, Gesperrt).
+
+**Rezyklat für einen Kunden** immer über `IKundenRezyklatpruefung`, nie selbst einen `Abnehmer` bauen: nur so gilt überall dieselbe Regel (Artikel vor Lieferadresse vor Kunde).
+
+**Partner in eigenen Daten:** `IPartnerbezug` (Kern, `Objekte/Partnerbezug.cs`) implementieren; dann schützt `VerwendungAsync` vor dem Löschen, und die Überführung kann Freitexte zuordnen.
+
+**Neue Kundenvorgabe:** eine Zeile in `Domain/Vorgaben.cs` (Art im Vertrag, Werte, Prüfpunkt). `Automatisch` erst auf `true`, wenn ein Modul sie wirklich prüft; bis dahin steht „wirkt noch nicht automatisch“ dabei.
+
+**Personenbezogenes:** Kontaktfelder hängen am Feldrecht `partner.ansprechpartner.sehen`, auch im Protokoll und in der Suche. Anonymisieren leert den Satz und seine Werte in `partner.aenderung`; in
+Sicherungen und in abgelegten Dokumenten bleiben sie stehen.
+
+| Methode | Pfad | Antwort |
+|---|---|---|
+| GET | `/api/partner/stamm` | Länder, Sprachen, Währungen, Steuerfälle, Verfahren, Sperren, Vorgaben mit Werten und Prüfpunkt (ohne Datenbank) |
+| GET | `/api/partner?suche=&rolle=&status=&betreuer=&gesperrte=` | seitenweise; Suche in Nummer, Name, PLZ, Ort, mit Feldrecht auch Person, Telefon, E-Mail bzw. USt-IdNr., Buchungsnummern; gesperrte Stammsätze nur mit `gesperrte=true` oder `nummern` |
+| POST | `/api/partner` | `{ name, rollen?, ort?, telefon?, eMail?, ansprechpartner?, land?, ustIdNr?, dublettengrund? }`; ohne Rolle Interessent, „12345 Ort“ wird getrennt |
+| POST | `/api/partner/dubletten` | Hinweis mit `stufe` (`Moeglich`, `Wahrscheinlich`, `Sicher`) und `gruende`; nur gleiche USt-IdNr. verlangt beim Sichern `dublettengrund` |
+| GET, PUT, DELETE | `/api/partner/{id}`, `/api/partner/nummer/{nummer}`, `…/aenderungen` | PUT mit `rollen` = ganzer neuer Stand; aktive Rollen lassen sich nicht entfernen; Löschen nur ohne aktive Rolle und ohne Verwendung, sonst 409 |
+| POST | `/api/partner/{id}/rollen/{rolle}/aktivieren` | 400 nennt, was fehlt |
+| POST, PUT | `/api/partner/{id}/adressen[/{id}]`, `…/ansprechpartner[/{id}]`, `…/ansprechpartner/{id}/anonymisieren` | je Adressart eine Vorgabe, je Beleg ein Empfänger; Anonymisieren mit `partner.stamm.loeschen` |
+| POST | `/api/partner/{id}/sperren`, `…/sperren/{id}/aufheben` | `{ art, sperrgrund, sperrtext?, bis?, ersetztDurch? }` / `{ version, grund }`; Recht `partner.sperre.setzen` |
+| POST, PUT, GET | `/api/partner/{id}/vorgaben[/{id}]`, `…/vorgaben/{id}/entfernen`, `…/vorgaben/wirksam?lieferadresse=&artikel=&stichtag=` | `{ art, wert, zusatz?, lieferadresse? oder artikel?, gueltigAb?, quelle? }`; Rezyklat erlauben nur mit `quelle`; Entfernen mit `grund` |
+| GET | `/api/partner/rezyklat/pruefung?kunde=&charge=\|artikel=&lieferadresse=` | `{ zulaessig, begruendung, vorgabe { herkunft }, hinweis }`; verlangt zusätzlich `material.rezyklat.pruefen` |
+| GET, POST, PUT, DELETE | `/api/partner/bedingungen[/{id}]`, `…/aenderungen` | Zahlungs- und Lieferbedingungen (OBB8), je Art eine Vorgabe |
 
 ### Datenbanktests
 

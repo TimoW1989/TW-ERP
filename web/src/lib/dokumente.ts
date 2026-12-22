@@ -10,6 +10,8 @@ export interface Objektbezug { modul: string; objektart: string; schluessel: str
 export const indexbezug = (artikel: string, index: string): Objektbezug => ({ modul: 'material', objektart: 'Artikelindex', schluessel: `${artikel}/${index}` })
 export const kalkulationsbezug = (nummer: number): Objektbezug => ({ modul: 'kalkulation', objektart: 'Kalkulation', schluessel: String(nummer) })
 
+export const partnerbezug = (nummer: string): Objektbezug => ({ modul: 'partner', objektart: 'Partner', schluessel: nummer })
+
 export type Dokumentart = 'Zeichnung' | 'Step' | 'Zeugnis' | 'EMail' | 'Sonstiges'
 export const DOKUMENTART: Readonly<Record<Dokumentart, string>> = { Zeichnung: 'Zeichnung', Step: 'STEP', Zeugnis: 'Zeugnis', EMail: 'E-Mail', Sonstiges: 'Sonstiges' }
 
