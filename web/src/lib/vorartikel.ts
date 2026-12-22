@@ -61,7 +61,9 @@ export const archiviereVorartikel = (zeilen: readonly Pick<Vorartikelzeile, 'id'
   anfrage<Archivergebnis>('POST', `${MAT}/vorartikel/archivieren`, { artikel: zeilen.map((z) => ({ id: z.id, version: z.version })) })
 export const updateArchivfrist = (archivfristMonate: number, version: number) => anfrage<void>('PUT', `${MAT}/vorartikel/einstellung`, { archivfristMonate, version })
 export const getFreigabestand = (id: string, signal?: AbortSignal) => anfrage<Freigabestand>('GET', `${MAT}/artikel/${id}/freigabe`, undefined, signal)
-export const gebeArtikelFrei = (id: string, version: number) => anfrage<Artikel>('POST', `${MAT}/artikel/${id}/freigeben`, { version })
+/** Zum Auftrag freigeben; `index` gibt den genannten Zeichnungsindex im selben Schritt mit frei. */
+export const gebeArtikelFrei = (id: string, version: number, index: string | null = null) =>
+  anfrage<Artikel>('POST', `${MAT}/artikel/${id}/freigeben`, { version, index, indexFreigeben: index !== null })
 export const nehmeArtikelWiederAuf = (id: string, version: number) => anfrage<Artikel>('POST', `${MAT}/artikel/${id}/wiederaufnehmen`, { version })
 
 export interface VorartikelFormular { kunde: string; zeichnungsnummer: string; index: string; bezeichnung: string; vorlage: string; werkstoff: string; kundenSachnummer: string }

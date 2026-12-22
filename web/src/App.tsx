@@ -45,6 +45,7 @@ import { BetriebsmittellistePage } from './pages/BetriebsmittellistePage'
 import { BetriebsmittelPage } from './pages/BetriebsmittelPage'
 import { EnergiepreisePage } from './pages/EnergiepreisePage'
 import { ArtikellistePage } from './pages/ArtikellistePage'
+import { ArtikelAnlegenPage } from './pages/ArtikelAnlegenPage'
 import { ArtikelPage } from './pages/ArtikelPage'
 import { NummernkreisePage } from './pages/NummernkreisePage'
 import { VorartikelPage } from './pages/VorartikelPage'
@@ -318,10 +319,12 @@ function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | 
     case 'werkstoff-anlegen': return <WerkstoffPage key="werkstoff" nummer={null} vorlage={route.vorlage} onOpen={navigate} />
     case 'artikelliste': return <ArtikellistePage onOpen={navigate} />
     case 'artikel': return <ArtikelPage key={route.nurAnzeigen ? 'artikel-anzeigen' : 'artikel'} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
-    case 'artikel-anlegen': return <ArtikelPage key="artikel" nummer={null} vorlage={route.vorlage} onOpen={navigate} />
+    // MM01 und die Freigabe aus MM05 sind dieselbe Führung.
+    case 'artikel-anlegen':
+    case 'vorartikel-freigeben': return <ArtikelAnlegenPage key={route.page} route={route} onOpen={navigate} />
     case 'vorartikel': return <VorartikelPage onOpen={navigate} />
     case 'nummernkreise': return <NummernkreisePage />
-    case 'chargen': return <ChargenlistePage key={route.nurAnzeigen ? 'msc3' : 'msc2'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'chargen': return <ChargenlistePage key={`${route.nurAnzeigen ? 'msc3' : 'msc2'}-${route.artikel ?? ''}`} nurAnzeigen={route.nurAnzeigen} artikel={route.artikel} onOpen={navigate} />
     case 'charge': return <ChargePage key={route.nurAnzeigen ? 'charge-anzeigen' : 'charge'} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'charge-anlegen': return <ChargePage key="charge" nummer={null} eltern={route.eltern} onOpen={navigate} />
     case 'betriebsmittelliste': return <BetriebsmittellistePage key={route.nurAnzeigen ? 'cf03' : 'cf02'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />

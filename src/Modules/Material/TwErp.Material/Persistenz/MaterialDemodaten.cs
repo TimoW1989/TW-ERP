@@ -150,7 +150,7 @@ internal sealed partial class MaterialDemodaten(MaterialDbContext db, IZaehleinh
     private async Task ErgaenzenAsync(string mandant, CancellationToken ct)
     {
         var jetzt = DateTimeOffset.UtcNow;
-        var werkstoffe = await db.Werkstoffe.IgnoreQueryFilters().Where(w => w.MandantNummer == mandant).ToDictionaryAsync(w => w.Nummer, ct);
+        var werkstoffe = await db.Werkstoffe.IgnoreQueryFilters().Include(w => w.Sorten).Where(w => w.MandantNummer == mandant).ToDictionaryAsync(w => w.Nummer, ct);
         foreach (var e in Demostamm.Werkstoffe.Where(w => !werkstoffe.ContainsKey(w.Nummer!)))
         {
             var w = new WerkstoffEintrag
@@ -171,6 +171,15 @@ internal sealed partial class MaterialDemodaten(MaterialDbContext db, IZaehleinh
             };
             db.Werkstoffe.Add(w);
             werkstoffe[w.Nummer] = w;
+        }
+        foreach (var (nummer, sorten) in Demostamm.Sorten)
+        {
+            var w = werkstoffe[nummer];
+            var fehlend = sorten.Where(s => w.Sorten.All(x => !Sortenregeln.Gleich(x.Bezeichnung, s.Bezeichnung))).ToList();
+            if (fehlend.Count > 0)
+            {
+                WerkstoffEndpunkte.SortenUebernehmen(w, [.. w.Sorten.Select(x => new SorteEingabe(x.Bezeichnung, x.Neuware, [x.Farben ?? ""], x.Gesperrt, x.Id)), .. fehlend]);
+            }
         }
 
         await db.SaveChangesAsync(ct);

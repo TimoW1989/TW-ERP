@@ -286,6 +286,11 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasColumnType("numeric(8,4)")
                         .HasColumnName("dichte_gcm3");
 
+                    b.Property<decimal?>("DickentoleranzMm")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("numeric(8,3)")
+                        .HasColumnName("dickentoleranz_mm");
+
                     b.Property<string>("Einkaufseinheit")
                         .HasMaxLength(8)
                         .HasColumnType("character varying(8)")
@@ -323,6 +328,16 @@ namespace TwErp.Material.Persistenz.Migrations
                     b.Property<bool>("Gesperrt")
                         .HasColumnType("boolean")
                         .HasColumnName("gesperrt");
+
+                    b.Property<string>("HerstellerTeilenummer")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("hersteller_teilenummer");
+
+                    b.Property<string>("Kantenausfuehrung")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("kantenausfuehrung");
 
                     b.Property<string>("Kunde")
                         .HasMaxLength(80)
@@ -797,6 +812,45 @@ namespace TwErp.Material.Persistenz.Migrations
                     b.ToTable("einstellung", "material");
                 });
 
+            modelBuilder.Entity("TwErp.Material.Persistenz.SorteEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Bezeichnung")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("bezeichnung");
+
+                    b.Property<string>("Farben")
+                        .HasColumnType("text")
+                        .HasColumnName("farben");
+
+                    b.Property<bool>("Gesperrt")
+                        .HasColumnType("boolean")
+                        .HasColumnName("gesperrt");
+
+                    b.Property<bool>("Neuware")
+                        .HasColumnType("boolean")
+                        .HasColumnName("neuware");
+
+                    b.Property<Guid>("WerkstoffId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("werkstoff_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sorte");
+
+                    b.HasIndex("WerkstoffId", "Bezeichnung")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sorte_werkstoff_id_bezeichnung");
+
+                    b.ToTable("sorte", "material");
+                });
+
             modelBuilder.Entity("TwErp.Material.Persistenz.WerkstoffEintrag", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1045,6 +1099,16 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasConstraintName("fk_chargenbezug_charge_kind_id");
                 });
 
+            modelBuilder.Entity("TwErp.Material.Persistenz.SorteEintrag", b =>
+                {
+                    b.HasOne("TwErp.Material.Persistenz.WerkstoffEintrag", null)
+                        .WithMany("Sorten")
+                        .HasForeignKey("WerkstoffId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_sorte_werkstoff_werkstoff_id");
+                });
+
             modelBuilder.Entity("TwErp.Material.Persistenz.ZeugnisChargeEintrag", b =>
                 {
                     b.HasOne("TwErp.Material.Persistenz.ChargeEintrag", null)
@@ -1072,6 +1136,11 @@ namespace TwErp.Material.Persistenz.Migrations
             modelBuilder.Entity("TwErp.Material.Persistenz.ChargeEintrag", b =>
                 {
                     b.Navigation("Eltern");
+                });
+
+            modelBuilder.Entity("TwErp.Material.Persistenz.WerkstoffEintrag", b =>
+                {
+                    b.Navigation("Sorten");
                 });
 
             modelBuilder.Entity("TwErp.Material.Persistenz.ZeugnisEintrag", b =>

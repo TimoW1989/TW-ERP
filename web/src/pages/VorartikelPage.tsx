@@ -58,7 +58,8 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
 
   const zeilen = liste?.zeilen ?? []
   const wechsle = (a: Vorartikelansicht) => { setListe(null); setAnsicht(a); setGewaehlt(new Set()) }
-  const oeffne = (z: Vorartikelzeile): Route => ({ page: 'artikel', nummer: z.nummer, nurAnzeigen: !darf('material.artikel.aendern') })
+  // Wer freigeben darf, kommt in die Führung und dort zum ersten fehlenden Schritt; alle anderen in den Artikel.
+  const oeffne = (z: Vorartikelzeile): Route => (darf('material.artikel.freigeben') && ansicht !== 'Archiviert' ? { page: 'vorartikel-freigeben', nummer: z.nummer } : { page: 'artikel', nummer: z.nummer, nurAnzeigen: !darf('material.artikel.aendern') })
   const auswahl = zeilen.filter((z) => gewaehlt.has(z.id))
 
   const ausfuehren = async (aktion: () => Promise<Meldung>) => {

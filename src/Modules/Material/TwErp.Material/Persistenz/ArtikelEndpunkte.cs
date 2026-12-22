@@ -19,7 +19,8 @@ public sealed record EinheitEingabe(string? Einheit, decimal Zaehler, decimal Ne
 /// <summary>
 /// Artikel aus MM01/MM02 bzw. Import. <paramref name="Nummer"/>: beim Anlegen leer (vergibt das System), nur mit
 /// <c>material.artikelnummer.vorgeben</c> eine übernommene Nummer; beim Ändern leer oder unverändert. <paramref name="Rezyklat"/>
-/// und <paramref name="Chargenpflichtig"/> leer = Vorschlag aus Vorlage, Werkstoff und Sorte.
+/// und <paramref name="Chargenpflichtig"/> leer = Vorschlag aus Vorlage, Werkstoff und Sorte. <paramref name="Bezeichnung"/>
+/// beim Anlegen leer = Vorschlag aus den Angaben (<see cref="Artikelbezeichnung"/>).
 /// </summary>
 public sealed record ArtikelEingabe(
     string? Nummer, string? Bezeichnung, Artikelart? Art, string? Werkstoff, Halbzeugform? Form,
@@ -29,7 +30,8 @@ public sealed record ArtikelEingabe(
     IReadOnlyList<EinheitEingabe>? Einheiten = null, bool Gesperrt = false, int Version = 0,
     bool Zeichnungsteil = false, string? Zeichnungsnummer = null, string? Zeichnungsindex = null,
     string? Vorlage = null, Oberflaeche? Oberflaeche = null, string? Ausgangsartikel = null, decimal? Endstaerke = null, decimal? StueckgewichtKg = null,
-    string? Kunde = null, string? KundenSachnummer = null, string? ErsetztDurch = null);
+    string? Kunde = null, string? KundenSachnummer = null, string? ErsetztDurch = null,
+    decimal? DickentoleranzMm = null, Kantenausfuehrung? Kantenausfuehrung = null, string? HerstellerTeilenummer = null);
 
 /// <summary>Brücke mit Klartext: 1 Einheit = <c>EinsInBasis</c> Basiseinheit, 1 Basis = <c>BasisInEinheit</c> Einheit.</summary>
 public sealed record EinheitAusgabe(string Einheit, string Anzeige, decimal Zaehler, decimal Nenner, string Herkunft, decimal EinsInBasis, decimal BasisInEinheit, string? Rechenweg);
@@ -44,7 +46,7 @@ public sealed record ArtikelAusgabe(
     string? WerkstoffKurzname, string? Werkstoffnummer,
     string Status, int Ziffer, string ArtBezeichnung, string? Vorlage, string? VorlageBezeichnung, string? Altnummer,
     string? Oberflaeche, string? Ausgangsartikel, decimal? Endstaerke, decimal? StueckgewichtKg, string? Kunde, string? KundenSachnummer, string? ErsetztDurch,
-    bool Lagergefuehrt);
+    bool Lagergefuehrt, decimal? DickentoleranzMm, string? Kantenausfuehrung, string? HerstellerTeilenummer);
 
 /// <summary>Voraussichtliche Nummer einer Art (MM01) mit Stand des Kreises; <paramref name="Nummer"/> null = Kreis voll.</summary>
 public sealed record Nummernvorschau(string? Nummer, long? Frei, bool Warnung);
@@ -60,7 +62,12 @@ public enum Artikelauswahl
 }
 
 /// <summary>Ergebnis der Vorschau (MM01/MM02 live): Feldfehler und die Umrechnung, wie sie beim Sichern entstünde.</summary>
-public sealed record ArtikelVorschau(IReadOnlyDictionary<string, string> Fehler, string? Basiseinheit, IReadOnlyList<EinheitAusgabe> Einheiten, decimal DichteWirksam);
+/// <param name="Bezeichnungsvorschlag">Vorschlag aus den Angaben; null, solange etwas fehlt oder die Vorlage keinen kennt.</param>
+/// <param name="Rezyklat">Einordnung, wie sie gesichert würde; null ohne Vorlage.</param>
+/// <param name="SorteBekannt">Steht die Sorte im Stamm des Werkstoffs? null = keine Sorte oder kein Kunststoff.</param>
+/// <param name="Dubletten">Vorhandene Artikel mit denselben Merkmalen: Hinweis, kein Verbot.</param>
+public sealed record ArtikelVorschau(IReadOnlyDictionary<string, string> Fehler, string? Basiseinheit, IReadOnlyList<EinheitAusgabe> Einheiten, decimal DichteWirksam,
+    string? Bezeichnungsvorschlag, string? Rezyklat, bool Chargenpflichtig, bool? SorteBekannt, IReadOnlyList<Dublette> Dubletten);
 
 /// <summary>Die Artikelnummer hat gerade jemand anderes vergeben; beim Anlegen ohne Vorgabe zieht das System die nächste.</summary>
 internal sealed class NummerVergebenException : Exception
@@ -99,7 +106,7 @@ internal static class ArtikelEndpunkte
     }
 
     /// <summary>
-    /// Suche in Nummer, Altnummer, Bezeichnung, Sorte, Farbe, Zeichnungsnummer, Kunde, Kunden-Sachnummer und Werkstoff (Wörter
+    /// Suche in Nummer, Altnummer, Bezeichnung, Sorte, Farbe, Zeichnungsnummer, Kunde, Kunden-Sachnummer, Hersteller-Teilenummer und Werkstoff (Wörter
     /// einzeln); optional nach Werkstoff, Form, Art und Vorlage. Ohne <paramref name="auswahl"/> nur freigegebene Artikel; mit
     /// <paramref name="nummer"/> genau dieser Artikel in jedem Status.
     /// </summary>
@@ -165,7 +172,7 @@ internal static class ArtikelEndpunkte
         var werkstoffe = await db.Werkstoffe.AsNoTracking()
             .Where(Suchfilter.Passt<WerkstoffEintrag>(wort, w => w.Nummer, w => w.Werkstoffnummer, w => w.Bezeichnung, w => w.Kurzname))
             .Select(w => (Guid?)w.Id).ToListAsync(ct);
-        return Suchfilter.Passt<ArtikelEintrag>(wort, a => a.Nummer, a => a.Bezeichnung, a => a.Sorte, a => a.Farbe, a => a.Zeichnungsnummer, a => a.Kunde, a => a.KundenSachnummer, a => a.Altnummer)
+        return Suchfilter.Passt<ArtikelEintrag>(wort, a => a.Nummer, a => a.Bezeichnung, a => a.Sorte, a => a.Farbe, a => a.Zeichnungsnummer, a => a.Kunde, a => a.KundenSachnummer, a => a.Altnummer, a => a.HerstellerTeilenummer)
             .Oder(a => werkstoffe.Contains(a.WerkstoffId));
     }
 
@@ -175,15 +182,28 @@ internal static class ArtikelEndpunkte
         return a is null ? Antworten.NichtGefunden(Was, id) : Results.Ok(Ausgabe(a, await db.Werkstoffe.AsNoTracking().ToDictionaryAsync(w => w.Id, ct)));
     }
 
-    /// <summary>Wie beim Sichern; mit <paramref name="id"/> wie beim Ändern dieses Artikels (Nummer ist dann nicht „doppelt“).</summary>
-    private static async Task<IResult> Vorschau(ArtikelEingabe eingabe, Guid? id, MaterialDbContext db, IZaehleinheiten zaehleinheiten, CancellationToken ct)
+    /// <summary>
+    /// Wie beim Sichern; mit <paramref name="id"/> wie beim Ändern dieses Artikels (Nummer ist dann nicht „doppelt“). Mit
+    /// <paramref name="freigabe"/> nennt sie für einen Vorartikel zusätzlich, was diesem Stand zur Freigabe fehlt.
+    /// </summary>
+    private static async Task<IResult> Vorschau(ArtikelEingabe eingabe, Guid? id, bool? freigabe, MaterialDbContext db, IZaehleinheiten zaehleinheiten, CancellationToken ct)
     {
         var vorhanden = id is { } i ? await db.Artikel.AsNoTracking().Include(x => x.Indizes).FirstOrDefaultAsync(x => x.Id == i, ct) : null;
         var stand = new Artikelpruefung.Pruefstand();
-        var (fehler, _) = await Artikelpruefung.PruefeAsync(db, await ZaehleinheitenAsync(zaehleinheiten, ct), eingabe, vorhanden, ct, stand: stand);
+        var (fehler, _) = await Artikelpruefung.PruefeAsync(db, await ZaehleinheitenAsync(zaehleinheiten, ct), eingabe, vorhanden, ct, freigabe: freigabe == true, stand: stand);
         var ergebnis = stand.Umrechnung;
+        if (freigabe == true && vorhanden is not null)
+        {
+            fehler = Vorartikelregeln.Freigabehindernisse(Enum.Parse<Artikelstatus>(vorhanden.Status), vorhanden.Gesperrt, fehler,
+                ergebnis is not null && VorartikelEndpunkte.HatStueckgewicht(ergebnis.Umrechnung), [.. vorhanden.Indizes], null);
+        }
         var einheiten = ergebnis is null ? [] : Einheitenausgabe(ergebnis.Umrechnung, ergebnis.Berechnet, ergebnis.Bezug);
-        return Results.Ok(new ArtikelVorschau(fehler, ergebnis?.Umrechnung.Basiseinheit, einheiten, ergebnis?.DichteGcm3 ?? 0m));
+        var werte = stand.Werte;
+        var chargenpflichtig = werte is not null && stand.Art is { } art
+            && (werte.Chargenpflichtig ?? Artikelregeln.ChargenpflichtStandard(art, Artikelpruefung.ArtVon(stand.Werkstoff)));
+        return Results.Ok(new ArtikelVorschau(fehler, ergebnis?.Umrechnung.Basiseinheit, einheiten, ergebnis?.DichteGcm3 ?? 0m,
+            stand.Bezeichnungsvorschlag, werte?.Vorlage is null ? null : werte.Rezyklat.ToString(), chargenpflichtig, stand.SorteBekannt,
+            werte is null || stand.Art is not { } gruppe ? [] : await Dublettensuche.FindeAsync(db, werte, gruppe, stand.Werkstoff?.Id, vorhanden?.Id, ct)));
     }
 
     /// <summary>Voraussichtliche Nummer für MM01; vergeben wird erst beim Sichern.</summary>
@@ -343,6 +363,9 @@ internal static class ArtikelEndpunkte
         a.KundenSachnummer = WerkstoffEndpunkte.Leer(e.KundenSachnummer);
         a.StueckgewichtKg = e.StueckgewichtKg;
         a.Endstaerke = e.Endstaerke;
+        a.DickentoleranzMm = e.DickentoleranzMm;
+        a.Kantenausfuehrung = e.Kantenausfuehrung?.ToString();
+        a.HerstellerTeilenummer = WerkstoffEndpunkte.Leer(e.HerstellerTeilenummer);
         a.Oberflaeche = form == Halbzeugform.Platte ? e.Oberflaeche?.ToString() : null;
         (a.AusgangsartikelId, a.Ausgangsartikel) = (platte?.Id, platte?.Nummer);
         a.ErsetztDurch = WerkstoffEndpunkte.Leer(e.ErsetztDurch);
@@ -456,7 +479,8 @@ internal static class ArtikelEndpunkte
             a.Zeichnungsteil, a.Indizes.Count(i => i.Status == Indexstatus.Freigegeben && !i.Aktuell), ArtikelindexEndpunkte.Ausgaben(a),
             w?.Kurzname, w?.Werkstoffnummer,
             a.Status, art.Ziffer, art.Bezeichnung, a.Vorlage, Artikelvorlagen.Finde(a.Vorlage)?.Bezeichnung, a.Altnummer == a.Nummer ? null : a.Altnummer,
-            a.Oberflaeche, a.Ausgangsartikel, a.Endstaerke, a.StueckgewichtKg, a.Kunde, a.KundenSachnummer, a.ErsetztDurch, Artikelarten.Lagergefuehrt(art.Art));
+            a.Oberflaeche, a.Ausgangsartikel, a.Endstaerke, a.StueckgewichtKg, a.Kunde, a.KundenSachnummer, a.ErsetztDurch, Artikelarten.Lagergefuehrt(art.Art),
+            a.DickentoleranzMm, a.Kantenausfuehrung, a.HerstellerTeilenummer);
     }
 
     /// <summary>Maße kurz für Listen: „Ø 40“, „20 × 3050 × 1250“, „Ø 60 × 5“.</summary>

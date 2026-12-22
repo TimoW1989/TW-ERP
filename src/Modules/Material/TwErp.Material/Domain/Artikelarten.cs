@@ -26,6 +26,14 @@ public enum Oberflaeche
     Pressblank,
 }
 
+/// <summary>Kantenausführung eines Standardzuschnitts; ohne Angabe ist sie nicht festgelegt.</summary>
+public enum Kantenausfuehrung
+{
+    Saegerau,
+    Gefast,
+    Gehobelt,
+}
+
 /// <summary>Eine Artikelart mit Gruppenziffer, Bezeichnung, Inhalt und Nummernkreis.</summary>
 public sealed record Artikelartinfo(Artikelart Art, int Ziffer, string Bezeichnung, string Beschreibung, string Kreis)
 {

@@ -2,30 +2,29 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Aenderungen } from '../components/Aenderungen'
 import { Artikelartkarte } from '../components/artikel/Artikelartkarte'
+import { Artikelfeld, mitWert, type Feldkontext, type Feldname } from '../components/artikel/Artikelfelder'
 import { Freigabekarte } from '../components/artikel/Freigabekarte'
+import { Umrechnungskarte } from '../components/artikel/Umrechnungskarte'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { Figure } from '../components/Figure'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { ApiError } from '../lib/api'
+import { useArtikelvorschau } from '../lib/artikelvorschau'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate, formatTag } from '../lib/datum'
 import { parseNumber } from '../lib/format'
 import {
   anzeigeEinheit,
   artikelformularAus,
-  artikelformularAusVorlage,
   artikelformularZuEingabe,
   betragText,
-  bezeichnungsvorschlag,
   brueckeText,
-  createArtikel,
   createIndex,
   deleteArtikel,
   deleteIndex,
   einheitenauswahl,
-  feldregel,
   findArtikel,
   getArtikelAenderungen,
   getArtikelliste,
@@ -37,21 +36,16 @@ import {
   INDEXSTATUS,
   leeresArtikelformular,
   mengeText,
-  OBERFLAECHE,
   umrechnen,
   updateArtikel,
-  vorschauArtikel,
   zahlText,
   zeigtFeld,
   type Artikel,
-  type ArtikelEingabe,
-  werkstoffeZu,
   type ArtikelFeldfehler,
   type ArtikelFormular,
   type ArtikelIndex,
   type ArtikelStamm,
   type Artikelvorlagen,
-  type ArtikelVorschau,
   type Umrechnungsergebnis,
   type Umrechnungszeile,
   type Werkstoff,
@@ -63,33 +57,20 @@ import { bestaetige, frageText } from '../lib/rueckfrage'
 import { meldeNachWechsel } from '../lib/seitenmeldung'
 import { nehmeArtikelWiederAuf } from '../lib/vorartikel'
 
-const PLATTENSPALTEN = [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Maße', gedaempft: true }]
+/** Felder je Karte; welche es gibt, sagt die Vorlage des Artikels. Sorte und Farbe stehen beim Werkstoff, das Gewicht oben bei den Maßen. */
+const MATERIALFELDER: readonly Feldname[] = ['ausgangsartikel', 'form', 'werkstoff', 'sorte', 'farbe', 'masse', 'endstaerke', 'dickentoleranzMm', 'kantenausfuehrung', 'oberflaeche', 'metergewicht', 'stueckgewichtKg', 'dichteGcm3']
+const ZEICHNUNGSFELDER: readonly Feldname[] = ['zeichnungsnummer', 'zeichnungsindex', 'kunde', 'kundenSachnummer']
+const EINHEITENFELDER: readonly Feldname[] = ['basiseinheit', 'lagereinheit', 'einkaufseinheit', 'verkaufseinheit']
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-/** Kürzerer von Nummer und Bezeichnung: „C45“ statt „1.0503“, „EN AW-6082“ statt „EN AW-AlSi1MgMn“. */
-export function werkstoffKurz(w: Pick<Werkstoff, 'nummer' | 'bezeichnung'> | undefined, eingabe: string): string {
-  if (!w) return eingabe.trim()
-  return w.bezeichnung.length < w.nummer.length ? w.bezeichnung : w.nummer
-}
-
-/** Wofür eine Einheit am Artikel steht: Basis, Lager, Einkauf, Verkauf. */
-export function rollen(f: Pick<ArtikelFormular, 'basiseinheit' | 'lagereinheit' | 'einkaufseinheit' | 'verkaufseinheit'>, einheit: string): string {
-  return [
-    f.basiseinheit === einheit ? 'Basis' : '',
-    f.lagereinheit === einheit ? 'Lager' : '',
-    f.einkaufseinheit === einheit ? 'Einkauf' : '',
-    f.verkaufseinheit === einheit ? 'Verkauf' : '',
-  ].filter(Boolean).join(', ')
-}
-
-const WERKSTOFFSPALTEN = [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Art', gedaempft: true }, { kopf: 'Dichte', ende: true }]
-
-/** Artikel anlegen (MM01), ändern (MM02), anzeigen (MM03): Form und Maße, Umrechnungstabelle live vom Server, Proberechner. */
-export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { nummer: string | null; vorlage?: string; nurAnzeigen?: boolean; onOpen: (r: Route) => void }) {
+/**
+ * Artikel ändern (MM02) und anzeigen (MM03): die Felder seiner Vorlage, Umrechnungstabelle live vom Server, Proberechner. Angelegt
+ * wird geführt (ArtikelAnlegenPage) mit denselben Feldern (components/artikel/Artikelfelder).
+ */
+export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: string; nurAnzeigen?: boolean; onOpen: (r: Route) => void }) {
   const darf = useDarf()
-  const neu = nummer === null
   const darfAendern = darf('material.artikel.aendern')
   const werkstoffSehen = darf('material.werkstoff.sehen')
   const [stamm, setStamm] = useState<ArtikelStamm | null>(null)
@@ -97,29 +78,21 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
   const [vorlagen, setVorlagen] = useState<Artikelvorlagen | null>(null)
   const [platten, setPlatten] = useState<Artikel[]>([])
   const [a, setA] = useState<Artikel | null>(null)
-  const nurLesen = nurAnzeigen || a?.status === 'Archiviert' || !darf(neu ? 'material.artikel.anlegen' : 'material.artikel.aendern')
+  const nurLesen = nurAnzeigen || a?.status === 'Archiviert' || !darfAendern
   const { form, setForm, laden, vorbelegen, geaendert } = useFormular<ArtikelFormular>(leeresArtikelformular)
   const freigeben = useUngesichert(geaendert && !nurLesen)
   const [feldfehler, setFeldfehler] = useState<ArtikelFeldfehler>({})
   const [meldung, setMeldung] = useState<Meldung | null>(null)
-  const [vorschau, setVorschau] = useState<ArtikelVorschau | null>(null)
   const [sichert, setSichert] = useState(false)
   const [nichtGefunden, setNichtGefunden] = useState(false)
   const [geladen, setGeladen] = useState<string | null>(null)
-  const [laedt, setLaedt] = useState(nummer !== null || vorlage !== undefined)
+  const [laedt, setLaedt] = useState(true)
 
-  const [adresse, setAdresse] = useState({ nummer, vorlage })
-  if (adresse.nummer !== nummer || adresse.vorlage !== vorlage) {
-    setAdresse({ nummer, vorlage })
+  const [adresse, setAdresse] = useState(nummer)
+  if (adresse !== nummer) {
+    setAdresse(nummer)
     setNichtGefunden(false)
-    if (nummer === null && vorlage === undefined) {
-      setA(null)
-      setGeladen(null)
-      laden(leeresArtikelformular())
-      setLaedt(false)
-    } else if (nummer === null || nummer !== geladen) {
-      setLaedt(true)
-    }
+    if (nummer !== geladen) setLaedt(true)
   }
 
   useEffect(() => {
@@ -132,26 +105,19 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
   }, [werkstoffSehen])
 
   useEffect(() => {
-    const ziel = nummer ?? vorlage
-    if (ziel === undefined || (nummer !== null && nummer === geladen)) return
+    if (nummer === geladen) return
     const ctrl = new AbortController()
-    findArtikel(ziel, ctrl.signal).then(
+    findArtikel(nummer, ctrl.signal).then(
       (x) => {
         setLaedt(false)
         if (!x) {
           setNichtGefunden(true)
-          setMeldung({ tone: 'negative', title: `Artikel ${ziel} gibt es nicht.`, text: 'Nummer prüfen oder den Artikel anlegen.' })
+          setMeldung({ tone: 'negative', title: `Artikel ${nummer} gibt es nicht.`, text: 'Nummer prüfen oder den Artikel anlegen.' })
           return
         }
-        if (nummer !== null) {
-          setGeladen(x.nummer)
-          setA(x)
-          laden(artikelformularAus(x))
-        } else {
-          setA(null)
-          laden(artikelformularAusVorlage(x))
-          setMeldung({ tone: 'information', title: `Kopie von ${x.nummer}.`, text: 'Werte sind übernommen; Bezeichnung eintragen, die Nummer vergibt das System.' })
-        }
+        setGeladen(x.nummer)
+        setA(x)
+        laden(artikelformularAus(x))
         setFeldfehler({})
       },
       (e: unknown) => {
@@ -161,39 +127,15 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
       },
     )
     return () => ctrl.abort()
-  }, [nummer, vorlage, geladen, laden])
+  }, [nummer, geladen, laden])
 
   const formInfo = stamm?.formen.find((f) => f.form === form.form)
-  const vorlagenregel = vorlagen?.vorlagen.find((v) => v.kennung === form.vorlage)
-  const zeigt = (feld: string) => zeigtFeld(vorlagenregel, feld)
-  const pflicht = (feld: string) => feldregel(vorlagenregel, feld) === 'Pflicht'
+  const vorlage = vorlagen?.vorlagen.find((v) => v.kennung === form.vorlage)
   const zuschnitt = form.vorlage === 'zuschnitt'
-  // Beim Anlegen kommen die Felder erst mit der Vorlage.
-  const mitFeldern = !neu || form.vorlage !== ''
-  // Nummer oder Kurzname („C45“ → 1.0503); gesichert wird die Nummer.
-  const werkstofftreffer = werkstoffeZu(werkstoffe, form.werkstoff)
-  const werkstoff = werkstofftreffer.length === 1 ? werkstofftreffer[0] : undefined
-  // Wie der Server: bei Rohstoff und Eigenhalbzeug erst mit einem Kunststoff Pflicht.
-  const sortePflicht = (feld: 'sorte' | 'farbe') => pflicht(feld) && (!['Rohstoff', 'Eigenhalbzeug'].includes(form.art) || werkstoff?.art === 'Kunststoff')
-  const werkstoffHinweis = werkstoff
-    ? `${werkstoff.nummer === form.werkstoff.trim() ? '' : `${werkstoff.nummer} · `}${werkstoff.bezeichnung} · ${zahlText(werkstoff.dichteGcm3)} g/cm³${werkstoff.zerspanungsgruppe ? ` · Gruppe ${werkstoff.zerspanungsgruppe}` : ''}`
-    : werkstofftreffer.length > 1 ? `Mehrdeutig: ${werkstofftreffer.slice(0, 5).map((w) => `${w.nummer} (${w.bezeichnung})`).join(', ')} – Nummer eintragen` : 'Nummer oder Kurzname, z. B. 1.0503 oder C45'
   const entwurf = useMemo(() => artikelformularZuEingabe(form, formInfo, a?.gesperrt ?? false, a?.version ?? 0), [form, formInfo, a])
 
   // Umrechnung live: der Server rechnet wie beim Sichern (MM03 zeigt den gesicherten Stand).
-  const entwurfJson = JSON.stringify(entwurf.eingabe)
-  const artikelId = a?.id ?? null
-  const rechenbar = Object.keys(entwurf.fehler).length === 0
-  useEffect(() => {
-    if (nurLesen || !rechenbar || laedt || !mitFeldern) return
-    const ctrl = new AbortController()
-    const t = window.setTimeout(() => {
-      vorschauArtikel(JSON.parse(entwurfJson) as ArtikelEingabe, artikelId, ctrl.signal).then(setVorschau, (e: unknown) => {
-        if (!ctrl.signal.aborted) setVorschau({ fehler: { vorschau: text(e) }, basiseinheit: null, einheiten: [], dichteWirksam: 0 })
-      })
-    }, 250)
-    return () => { window.clearTimeout(t); ctrl.abort() }
-  }, [entwurfJson, nurLesen, rechenbar, laedt, artikelId, mitFeldern])
+  const { vorschau } = useArtikelvorschau(entwurf.eingabe, { id: a?.id, aktiv: !nurLesen && !laedt && a !== null && Object.keys(entwurf.fehler).length === 0 })
 
   // Platten und Bleche, aus denen ein Standardzuschnitt gesägt wird.
   useEffect(() => {
@@ -202,17 +144,16 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
     getArtikelliste({}, ctrl.signal).then((l) => setPlatten(l.filter((x) => !x.gesperrt && ['Halbzeug', 'Eigenhalbzeug'].includes(x.art) && ['Platte', 'Blech'].includes(x.form))), () => undefined)
     return () => ctrl.abort()
   }, [zuschnitt, nurLesen])
-  const platte = platten.find((x) => x.nummer === form.ausgangsartikel.trim())
 
-  const tabelle: Umrechnungszeile[] = nurLesen ? (a?.einheiten ?? []) : mitFeldern ? (vorschau?.einheiten ?? []) : []
+  const tabelle: Umrechnungszeile[] = nurLesen ? (a?.einheiten ?? []) : (vorschau?.einheiten ?? [])
   const basis = (nurLesen ? a?.basiseinheit : vorschau?.basiseinheit) ?? form.basiseinheit
   const basisAnzeige = anzeigeEinheit(stamm, basis)
   const dichte = nurLesen ? a?.dichteWirksam : vorschau?.dichteWirksam
-  const vorschauFehler = nurLesen || !mitFeldern ? [] : Object.values({ ...entwurf.fehler, ...(vorschau?.fehler ?? {}) })
+  const vorschauFehler = nurLesen ? [] : Object.values({ ...entwurf.fehler, ...(vorschau?.fehler ?? {}) })
 
   const sichern = useCallback(async (gesperrt: boolean, erfolg: string) => {
-    if (sichert || nurLesen) return
-    const { eingabe, fehler } = artikelformularZuEingabe(form, formInfo, gesperrt, a?.version ?? 0)
+    if (sichert || nurLesen || !a) return
+    const { eingabe, fehler } = artikelformularZuEingabe(form, formInfo, gesperrt, a.version)
     if (Object.keys(fehler).length > 0) {
       mitFehlerfokus(() => setFeldfehler(fehler))
       setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: Object.values(fehler).join(' ') })
@@ -220,14 +161,13 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
     }
     setSichert(true)
     try {
-      const x = a ? await updateArtikel(a.id, eingabe) : await createArtikel(eingabe)
+      const x = await updateArtikel(a.id, eingabe)
       setGeladen(x.nummer)
       setA(x)
       laden(artikelformularAus(x))
       setFeldfehler({})
       const lager = x.einheiten.find((e) => e.einheit === x.lagereinheit)
-      setMeldung({ tone: 'positive', title: `Artikel ${x.nummer} ${a ? erfolg : 'angelegt'}.`, text: lager ? `${brueckeText(lager, anzeigeEinheit(stamm, x.basiseinheit))}.` : `Basiseinheit ${anzeigeEinheit(stamm, x.basiseinheit)}.` })
-      if (!a) onOpen({ page: 'artikel', nummer: x.nummer })
+      setMeldung({ tone: 'positive', title: `Artikel ${x.nummer} ${erfolg}.`, text: lager ? `${brueckeText(lager, anzeigeEinheit(stamm, x.basiseinheit))}.` : `Basiseinheit ${anzeigeEinheit(stamm, x.basiseinheit)}.` })
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         setMeldung({ tone: 'negative', title: 'Nicht gesichert: Konflikt.', text: e.message, neuLaden: true })
@@ -240,7 +180,7 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
     } finally {
       setSichert(false)
     }
-  }, [a, form, formInfo, laden, nurLesen, onOpen, sichert, stamm])
+  }, [a, form, formInfo, laden, nurLesen, sichert, stamm])
 
   const loeschen = async () => {
     if (!a || !(await bestaetige({ titel: `Artikel ${a.nummer} löschen?`, text: 'Das lässt sich nicht rückgängig machen.', aktion: 'Löschen' }))) return
@@ -281,36 +221,22 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const setzeWert = (feld: keyof ArtikelFormular, wert: string) => {
-    setForm((f) => {
-      if (feld === 'basiseinheit' && !lagergefuehrt) return { ...f, basiseinheit: wert, lagereinheit: wert }
-      if (feld !== 'form') return { ...f, [feld]: wert }
-      // Neue Form: Basiseinheit der Form vorschlagen; Lagereinheit folgt, wenn sie die Basis war.
-      const neueBasis = stamm?.formen.find((x) => x.form === wert)?.basiseinheit ?? f.basiseinheit
-      return { ...f, form: wert, basiseinheit: neueBasis, lagereinheit: f.lagereinheit === f.basiseinheit ? neueBasis : f.lagereinheit }
-    })
+  const setze = (feld: keyof ArtikelFormular, wert: string) => {
+    setForm((f) => mitWert(f, feld, wert, stamm, vorlage))
     if (feldfehler[feld]) setFeldfehler((ff) => ({ ...ff, [feld]: undefined }))
   }
-  // Dienstleistungen liegen nie im Lager: ihre Lagereinheit ist die Basiseinheit.
-  const lagergefuehrt = form.art !== 'Dienstleistung'
-  const setze = (feld: keyof ArtikelFormular) => (e: { target: { value: string } }) => setzeWert(feld, e.target.value)
+  const k: Feldkontext = { form, setForm, setze, fehler: feldfehler, stamm, vorlagen, vorlage, werkstoffe, platten, artikel: a, vorschau: nurLesen ? null : vorschau, darfIndexFreigeben: darf('material.index.freigeben') }
+  const zeigt = (feld: string) => zeigtFeld(vorlage, feld)
   const setzeBruecke = (i: number, feld: 'einheit' | 'zaehler' | 'nenner', wert: string) =>
     setForm((f) => ({ ...f, einheiten: f.einheiten.map((b, j) => (j === i ? { ...b, [feld]: wert } : b)) }))
   const f = (feld: string) => ({ id: `mm-${feld}`, error: feldfehler[feld] })
-  const vorschlag = bezeichnungsvorschlag(formInfo?.bezeichnung, werkstoffKurz(werkstoff, form.werkstoff), form)
+  const vorschlag = nurLesen ? '' : (vorschau?.bezeichnungsvorschlag ?? '')
   const auswahl = einheitenauswahl(stamm, [form.basiseinheit, form.lagereinheit, form.einkaufseinheit, form.verkaufseinheit, ...form.einheiten.map((b) => b.einheit)])
   const aId = a?.id
   const ladeAenderungen = useCallback((signal: AbortSignal) => getArtikelAenderungen(aId ?? '', signal), [aId])
-  const tcode = neu ? 'MM01' : nurAnzeigen ? 'MM03' : 'MM02'
-  const titel = neu ? 'Artikel anlegen' : a ? `${a.nummer} ${a.bezeichnung}` : `Artikel ${nummer}`
+  const tcode = nurAnzeigen ? 'MM03' : 'MM02'
+  const titel = a ? `${a.nummer} ${a.bezeichnung}` : `Artikel ${nummer}`
   const lagerzeile = tabelle.find((z) => z.einheit === form.lagereinheit)
-  const einheitSelect = (feld: 'basiseinheit' | 'lagereinheit' | 'einkaufseinheit' | 'verkaufseinheit', label: string, pflicht: boolean, hint?: string) => (
-    <Field {...f(feld)} label={label} required={pflicht} hint={hint}>
-      <Auswahlliste id={`mm-${feld}`} value={form[feld]} aria-required={pflicht || undefined} onChange={setze(feld)} filter leer={pflicht ? undefined : 'Wie Lagereinheit'} keineTreffer="Keine Einheit gefunden."
-        eintraege={auswahl.map((e) => ({ wert: e.kennung, text: e.text }))} {...fieldAria(`mm-${feld}`, feldfehler[feld], hint)} />
-    </Field>
-  )
-
   return (
     <div className="tw-objpage">
       <header className="tw-objhead">
@@ -319,12 +245,11 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
             <h1 className="tw-objhead-title">{titel}</h1>
             {a && a.status !== 'Freigegeben' ? <StatusBadge tone={a.status === 'Vorartikel' ? 'information' : 'neutral'}>{a.status}</StatusBadge> : null}
             {a?.gesperrt ? <StatusBadge tone="warning">Gesperrt</StatusBadge> : a?.status === 'Freigegeben' ? <StatusBadge tone="positive">Aktiv</StatusBadge> : null}
-            {neu && !a ? <StatusBadge tone="information">Neu</StatusBadge> : null}
             {a?.chargenpflichtig ? <StatusBadge tone="information">Chargenpflicht</StatusBadge> : null}
             {a?.zeichnungsindex ? <StatusBadge tone="neutral">{`Index ${indexText(a)}`}</StatusBadge> : null}
           </div>
           <p className="tw-objhead-sub">
-            {neu ? 'Artikel anlegen' : nurAnzeigen ? 'Artikel anzeigen' : 'Artikel ändern'} <span className="tw-mono">{tcode}</span>
+            {nurAnzeigen ? 'Artikel anzeigen' : 'Artikel ändern'} <span className="tw-mono">{tcode}</span>
             {a ? ` · ${a.vorlageBezeichnung ?? a.formBezeichnung}${a.masskurz ? ` ${a.masskurz}` : ''} · Version ${a.version} · geändert ${formatTag(a.geaendertAm)}` : null}
           </p>
           <div className="tw-objhead-actions tw-objhead-actions-start">
@@ -340,6 +265,7 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
                 {a.gesperrt ? 'Entsperren' : 'Sperren'}
               </button>
             ) : null}
+            {a && a.chargenpflichtig && darf('material.charge.sehen') ? <a className="tw-btn" href={hrefFor({ page: 'chargen', artikel: a.nummer, nurAnzeigen: !darf('material.charge.aendern') })}>Chargen</a> : null}
             {a && darf('material.artikel.anlegen') ? <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'artikel-anlegen', vorlage: a.nummer })}>Als Vorlage kopieren</button> : null}
             {a && !nurAnzeigen && darf('material.artikel.loeschen') ? <button type="button" className="tw-btn tw-btn-negative" onClick={() => void loeschen()}>Löschen</button> : null}
             <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen({ page: 'artikelliste' })}>Zur Liste <span className="tw-btn-key" aria-hidden="true">F3</span></button>
@@ -368,56 +294,11 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
 
           <form className="tw-form" aria-label="Artikel" onSubmit={(e) => { e.preventDefault(); void sichern(a?.gesperrt ?? false, 'gesichert') }}>
             <fieldset className={nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain'} disabled={nurLesen || laedt}>
-              <Artikelartkarte vorlagen={vorlagen} form={form} setForm={(aendern) => { (neu ? vorbelegen : setForm)(aendern); setFeldfehler({}) }} fehler={feldfehler} artikel={a} />
-
-              {mitFeldern ? (<>
-                {zuschnitt ? (
-                  <Card title="Zuschnitt" id="card-mm-halbzeug">
-                    <div className="tw-form-grid">
-                      <Field {...f('ausgangsartikel')} label="Platte, aus der gesägt wird" required wide
-                        hint={platte ? `${platte.bezeichnung} · Werkstoff, Sorte, Farbe und Dicke kommen von der Platte` : 'Werkstoff, Sorte, Farbe und Dicke kommen von der Platte'}>
-                        <Auswahlliste id="mm-ausgangsartikel" className="tw-auswahl-mono" freitext value={form.ausgangsartikel} maxLength={40} aria-required="true" onChange={setze('ausgangsartikel')} keineTreffer="Keine Platte gefunden."
-                          spalten={PLATTENSPALTEN} eintraege={platten.map((x) => ({ wert: x.nummer, text: x.nummer, zellen: [x.nummer, x.bezeichnung, x.masskurz], suche: x.werkstoffKurzname ?? undefined }))} {...fieldAria('mm-ausgangsartikel', feldfehler.ausgangsartikel, 'hint')} />
-                      </Field>
-                      {(['laenge', 'breite'] as const).map((m) => (
-                        <Field key={m} {...f(m)} label={m === 'laenge' ? 'Länge L' : 'Breite B'} unit="mm" number required>
-                          <input id={`mm-${m}`} className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" aria-required="true" value={form[m]} onChange={setze(m)} {...fieldAria(`mm-${m}`, feldfehler[m])} />
-                        </Field>
-                      ))}
-                      <Field {...f('endstaerke')} label="Endstärke" unit="mm" number hint={platte?.mass1 ? `Leer = Dicke der Platte (${zahlText(platte.mass1, 3)} mm); kleiner = beidseitig gehobelt` : 'Leer = Dicke der Platte; kleiner = beidseitig gehobelt'}>
-                        <input id="mm-endstaerke" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.endstaerke} onChange={setze('endstaerke')} {...fieldAria('mm-endstaerke', feldfehler.endstaerke, 'hint')} />
-                      </Field>
-                    </div>
-                  </Card>
-              ) : zeigt('form') || zeigt('werkstoff') ? (
-                <Card title={zeigt('form') ? 'Halbzeug' : 'Material'} id="card-mm-halbzeug">
+              {a ? <Artikelartkarte vorlagen={vorlagen} form={form} setForm={(aendern) => { setForm(aendern); setFeldfehler({}) }} fehler={feldfehler} artikel={a} /> : null}
+              {zuschnitt || zeigt('form') || zeigt('werkstoff') ? (
+                <Card title={zuschnitt ? 'Zuschnitt' : zeigt('form') ? 'Halbzeug' : 'Material'} id="card-mm-halbzeug">
                   <div className="tw-form-grid">
-                    {zeigt('form') ? (
-                      <Field {...f('form')} label="Form" required hint={formInfo?.formel}>
-                        <Auswahlliste id="mm-form" value={form.form} aria-required="true" onChange={setze('form')} eintraege={stamm?.formen.filter((x) => !vorlagenregel || vorlagenregel.formen.includes(x.form)).map((x) => ({ wert: x.form, text: x.bezeichnung })) ?? []} {...fieldAria('mm-form', feldfehler.form, formInfo ? 'hint' : null)} />
-                      </Field>
-                    ) : null}
-                    {zeigt('werkstoff') ? (
-                      <Field {...f('werkstoff')} label="Werkstoff" required={pflicht('werkstoff') && a?.status !== 'Vorartikel'} hint={werkstoffHinweis}>
-                        <Auswahlliste id="mm-werkstoff" className="tw-auswahl-mono" freitext value={form.werkstoff} maxLength={100} onChange={setze('werkstoff')} keineTreffer="Kein Werkstoff gefunden."
-                          spalten={WERKSTOFFSPALTEN} eintraege={werkstoffe.filter((w) => !w.gesperrt).map((w) => ({ wert: w.nummer, text: w.nummer, zellen: [w.nummer, w.bezeichnung, w.art, `${zahlText(w.dichteGcm3)} g/cm³`], suche: w.kurzname ?? undefined }))} {...fieldAria('mm-werkstoff', feldfehler.werkstoff, 'hint')} />
-                      </Field>
-                    ) : null}
-                    {zeigt('form') ? formInfo?.felder.map((m) => (
-                      <Field key={m.feld} {...f(m.feld)} label={m.bezeichnung} unit="mm" number required={m.pflicht || pflicht(m.feld)}>
-                        <input id={`mm-${m.feld}`} className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" aria-required={m.pflicht || pflicht(m.feld) || undefined} value={form[m.feld]} onChange={setze(m.feld)} {...fieldAria(`mm-${m.feld}`, feldfehler[m.feld])} />
-                      </Field>
-                    )) : null}
-                    {zeigt('oberflaeche') && form.form === 'Platte' ? (
-                      <Field {...f('oberflaeche')} label="Oberfläche" hint="Pressblank ist ein eigener Artikel mit eigenem Preis">
-                        <Auswahlliste id="mm-oberflaeche" value={form.oberflaeche || 'Gehobelt'} onChange={setze('oberflaeche')} eintraege={(vorlagen?.oberflaechen ?? []).map((x) => ({ wert: x, text: OBERFLAECHE[x] ?? x }))} {...fieldAria('mm-oberflaeche', feldfehler.oberflaeche, 'hint')} />
-                      </Field>
-                    ) : null}
-                    {zeigt('dichteGcm3') ? (
-                      <Field {...f('dichteGcm3')} label="Dichte am Artikel" unit="g/cm³" number hint={werkstoff ? `Leer = Werkstoff (${zahlText(werkstoff.dichteGcm3)} g/cm³)` : 'Leer = Dichte des Werkstoffs'}>
-                        <input id="mm-dichteGcm3" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.dichteGcm3} onChange={setze('dichteGcm3')} {...fieldAria('mm-dichteGcm3', feldfehler.dichteGcm3, 'hint')} />
-                      </Field>
-                    ) : null}
+                    {MATERIALFELDER.map((name) => <Artikelfeld key={name} name={name} k={k} />)}
                   </div>
                 </Card>
               ) : null}
@@ -425,11 +306,11 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
               <Card title="Grunddaten" id="card-mm-grund">
                 <div className="tw-form-grid">
                   <Field {...f('bezeichnung')} label="Bezeichnung" required wide hint={!nurLesen && vorschlag && vorschlag !== form.bezeichnung ? `Vorschlag: ${vorschlag}` : null}>
-                    <input id="mm-bezeichnung" className="tw-input" value={form.bezeichnung} maxLength={120} autoComplete="off" aria-required="true" onChange={setze('bezeichnung')} {...fieldAria('mm-bezeichnung', feldfehler.bezeichnung, vorschlag ? 'hint' : null)} />
+                    <input id="mm-bezeichnung" className="tw-input" value={form.bezeichnung} maxLength={120} autoComplete="off" aria-required="true" onChange={(e) => setze('bezeichnung', e.target.value)} {...fieldAria('mm-bezeichnung', feldfehler.bezeichnung, vorschlag && vorschlag !== form.bezeichnung ? 'hint' : null)} />
                   </Field>
                   {!nurLesen && vorschlag && vorschlag !== form.bezeichnung ? (
-                    <div className="tw-form-row">
-                      <button type="button" className="tw-btn tw-btn-transparent" onClick={() => setzeWert('bezeichnung', vorschlag)}>Vorschlag übernehmen</button>
+                    <div className="tw-form-row tw-field-wide">
+                      <button type="button" className="tw-btn tw-btn-transparent" onClick={() => setze('bezeichnung', vorschlag)}>Vorschlag übernehmen</button>
                     </div>
                   ) : null}
                   {a ? (
@@ -438,28 +319,15 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
                     </Field>
                   ) : null}
                   {zeigt('rezyklat') ? (
-                    <Field {...f('rezyklat')} label="Neuware / Rezyklat" hint={form.rezyklat === '' ? 'Sorte REIN = Neuware, jede andere Kunststoffsorte = Rezyklat' : null}>
-                      <Auswahlliste id="mm-rezyklat" value={form.rezyklat} onChange={setze('rezyklat')} leer={a ? undefined : 'Nach Vorlage und Sorte'} eintraege={(stamm?.rezyklat ?? []).map((x) => ({ wert: x, text: x }))} {...fieldAria('mm-rezyklat', feldfehler.rezyklat, form.rezyklat === '' ? 'hint' : null)} />
+                    <Field {...f('rezyklat')} label="Neuware / Rezyklat" hint={nurLesen ? null : 'Laut Sortenstamm; fehlt die Sorte dort, ist nur REIN Neuware'}>
+                      <Auswahlliste id="mm-rezyklat" value={form.rezyklat} onChange={(e) => setze('rezyklat', e.target.value)} eintraege={(stamm?.rezyklat ?? []).map((x) => ({ wert: x, text: x }))} {...fieldAria('mm-rezyklat', feldfehler.rezyklat, nurLesen ? null : 'hint')} />
                     </Field>
                   ) : null}
-                  {zeigt('chargenpflichtig') ? (
-                    <Field {...f('chargenpflichtig')} label="Chargenpflicht" hint={zuschnitt ? 'Standard: wie die Platte' : 'Standard: Rohstoff, Eigenhalbzeug und Kunststoff ja, Metall nein'}>
-                      <Auswahlliste id="mm-chargenpflichtig" value={form.chargenpflicht} onChange={setze('chargenpflicht')} leer="Standard der Artikelart" eintraege={[{ wert: 'ja', text: 'Ja' }, { wert: 'nein', text: 'Nein' }]} {...fieldAria('mm-chargenpflichtig', feldfehler.chargenpflichtig, 'hint')} />
-                    </Field>
-                  ) : null}
-                  {zeigt('farbe') ? (
-                    <Field {...f('farbe')} label="Farbe" required={sortePflicht('farbe')}>
-                      <input id="mm-farbe" className="tw-input" value={form.farbe} maxLength={40} autoComplete="off" aria-required={sortePflicht('farbe') || undefined} onChange={setze('farbe')} {...fieldAria('mm-farbe', feldfehler.farbe)} />
-                    </Field>
-                  ) : null}
-                  {zeigt('sorte') ? (
-                    <Field {...f('sorte')} label="Sorte" required={sortePflicht('sorte')}>
-                      <input id="mm-sorte" className="tw-input" value={form.sorte} maxLength={40} autoComplete="off" aria-required={sortePflicht('sorte') || undefined} onChange={setze('sorte')} {...fieldAria('mm-sorte', feldfehler.sorte)} />
-                    </Field>
-                  ) : null}
+                  <Artikelfeld name="chargenpflichtig" k={k} />
+                  <Artikelfeld name="herstellerTeilenummer" k={k} />
                   {a && a.status === 'Freigegeben' ? (
                     <Field {...f('ersetztDurch')} label="Ersetzt durch" hint="Nummer des Nachfolgers, z. B. nach einem Wechsel der Artikelart">
-                      <input id="mm-ersetztDurch" className="tw-input tw-mono" value={form.ersetztDurch} maxLength={40} autoComplete="off" onChange={setze('ersetztDurch')} {...fieldAria('mm-ersetztDurch', feldfehler.ersetztDurch, 'hint')} />
+                      <input id="mm-ersetztDurch" className="tw-input tw-mono" value={form.ersetztDurch} maxLength={40} autoComplete="off" onChange={(e) => setze('ersetztDurch', e.target.value)} {...fieldAria('mm-ersetztDurch', feldfehler.ersetztDurch, 'hint')} />
                     </Field>
                   ) : null}
                 </div>
@@ -468,52 +336,14 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
               {zeigt('zeichnungsnummer') || zeigt('kundenSachnummer') ? (
                 <Card title="Zeichnung und Kunde" id="card-mm-zeichnung">
                   <div className="tw-form-grid">
-                    {zeigt('zeichnungsnummer') ? (<>
-                      {pflicht('zeichnungsnummer') ? null : (
-                      <label className="tw-check tw-field-wide">
-                        <input type="checkbox" checked={form.zeichnungsteil} onChange={(e) => setForm((x) => ({ ...x, zeichnungsteil: e.target.checked }))} />
-                        Zeichnungsteil (Zeichnungsnummer und Index Pflicht)
-                      </label>
-                    )}
-                    <Field {...f('zeichnungsnummer')} label="Zeichnungsnummer" required={form.zeichnungsteil} hint="Kunden- oder eigene Zeichnung">
-                      <input id="mm-zeichnungsnummer" className="tw-input tw-mono" value={form.zeichnungsnummer} maxLength={40} autoComplete="off" aria-required={form.zeichnungsteil || undefined} onChange={setze('zeichnungsnummer')} {...fieldAria('mm-zeichnungsnummer', feldfehler.zeichnungsnummer, 'hint')} />
-                    </Field>
-                    {a && a.indizes.length > 0 ? (
-                      <Field {...f('zeichnungsindex')} label="Aktueller Index" hint={a.zeichnungsindex ? 'Neue Indizes unten mit „Neuer Index“' : 'Noch keiner freigegeben, siehe Zeichnungsindizes'}>
-                        <input id="mm-zeichnungsindex" className="tw-input tw-mono tw-input-short" value={form.zeichnungsindex} readOnly {...fieldAria('mm-zeichnungsindex', feldfehler.zeichnungsindex, 'hint')} />
-                      </Field>
-                    ) : (
-                      <Field {...f('zeichnungsindex')} label="Erster Index" required={form.zeichnungsteil}
-                        hint={darf('material.index.freigeben') ? 'z. B. A; wird beim Sichern freigegeben' : 'z. B. A; bleibt in Arbeit, bis ihn die Arbeitsvorbereitung freigibt'}>
-                        <input id="mm-zeichnungsindex" className="tw-input tw-mono tw-input-short" value={form.zeichnungsindex} maxLength={10} autoComplete="off" aria-required={form.zeichnungsteil || undefined} onChange={setze('zeichnungsindex')} {...fieldAria('mm-zeichnungsindex', feldfehler.zeichnungsindex, 'hint')} />
-                      </Field>
-                    )}
-                    </>) : null}
-                    {zeigt('kunde') ? (
-                      <Field {...f('kunde')} label="Kunde" hint="Je Kunde und Zeichnung gibt es einen Artikel">
-                        <input id="mm-kunde" className="tw-input" value={form.kunde} maxLength={80} autoComplete="off" onChange={setze('kunde')} {...fieldAria('mm-kunde', feldfehler.kunde, 'hint')} />
-                      </Field>
-                    ) : null}
-                    {zeigt('kundenSachnummer') ? (
-                      <Field {...f('kundenSachnummer')} label="Kunden-Sachnummer" hint="Nummer des Teils beim Kunden">
-                        <input id="mm-kundenSachnummer" className="tw-input tw-mono" value={form.kundenSachnummer} maxLength={40} autoComplete="off" onChange={setze('kundenSachnummer')} {...fieldAria('mm-kundenSachnummer', feldfehler.kundenSachnummer, 'hint')} />
-                      </Field>
-                    ) : null}
+                    {ZEICHNUNGSFELDER.map((name) => <Artikelfeld key={name} name={name} k={k} />)}
                   </div>
                 </Card>
               ) : null}
 
               <Card title="Einheiten" id="card-mm-einheiten">
                 <div className="tw-form-grid tw-card-section">
-                  {einheitSelect('basiseinheit', 'Basiseinheit', true, 'Darin rechnen Bestand, Preis und Kalkulation')}
-                  {lagergefuehrt ? einheitSelect('lagereinheit', 'Lagereinheit', true) : null}
-                  {zeigt('einkaufseinheit') ? einheitSelect('einkaufseinheit', 'Einkaufseinheit', false) : null}
-                  {einheitSelect('verkaufseinheit', 'Verkaufseinheit', false)}
-                  {zeigt('stueckgewichtKg') && ['STK', 'KG'].includes(form.basiseinheit) ? (
-                    <Field {...f('stueckgewichtKg')} label="Stückgewicht" unit="kg" number hint="Fertiggewicht; ergibt die Umrechnung Stk ↔ kg">
-                      <input id="mm-stueckgewichtKg" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.stueckgewichtKg} onChange={setze('stueckgewichtKg')} {...fieldAria('mm-stueckgewichtKg', feldfehler.stueckgewichtKg, 'hint')} />
-                    </Field>
-                  ) : null}
+                  {EINHEITENFELDER.map((name) => <Artikelfeld key={name} name={name} k={k} />)}
                 </div>
                 <table className="tw-table tw-table-form">
                   <caption className="tw-label tw-caption-start tw-caption-inset">Umrechnung von Hand: Menge Einheit = Menge {basisAnzeige} (übersteuert die berechnete derselben Dimension)</caption>
@@ -551,7 +381,6 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
                   )}
                 </div>
               </Card>
-              </>) : null}
             </fieldset>
           </form>
           {a?.zeichnungsteil || (a && a.indizes.length > 0) ? (
@@ -576,37 +405,7 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
               }}
               onFehler={(e) => setMeldung({ tone: 'negative', title: 'Nicht freigegeben.', text: text(e), neuLaden: e instanceof ApiError && e.status === 409 })} />
           ) : null}
-          <Card title="Umrechnungstabelle" id="card-mm-umrechnung">
-            <table className="tw-table" aria-labelledby="card-mm-umrechnung">
-              <thead>
-                <tr>
-                  <th scope="col">Einheit</th>
-                  <th scope="col" className="tw-end">1 Einheit in {basisAnzeige}</th>
-                  <th scope="col" className="tw-end">1 {basisAnzeige} in Einheit</th>
-                  <th scope="col">Herkunft</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>{basisAnzeige} <span className="tw-muted">· Basis</span></td>
-                  <td className="tw-end">1</td>
-                  <td className="tw-end">1</td>
-                  <td>–</td>
-                </tr>
-                {tabelle.map((z) => (
-                  <tr key={z.einheit}>
-                    <td>
-                      {z.anzeige}
-                      {rollen(form, z.einheit) ? <span className="tw-muted"> · {rollen(form, z.einheit)}</span> : null}
-                      {z.rechenweg ? <span className="tw-caption tw-rechenweg">{z.rechenweg}</span> : null}
-                    </td>
-                    <td className="tw-end">{mengeText(z.einsInBasis, 6)}</td>
-                    <td className="tw-end">{mengeText(z.basisInEinheit, 6)}</td>
-                    <td>{z.herkunft === 'Berechnet' ? <StatusBadge tone="information">berechnet</StatusBadge> : <StatusBadge tone="neutral">von Hand</StatusBadge>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <Umrechnungskarte form={form} basis={basis} tabelle={tabelle} stamm={stamm}>
             {vorschauFehler.length ? (
               <ul className="tw-caption tw-card-note tw-punkte-note" aria-live="polite">
                 {vorschauFehler.map((t) => <li key={t}>{t}</li>)}
@@ -614,7 +413,7 @@ export function ArtikelPage({ nummer, vorlage, nurAnzeigen = false, onOpen }: { 
             ) : (
               <p className="tw-caption tw-card-note">{nurLesen ? 'Gesicherter Stand.' : 'Rechnet der Server bei jeder Eingabe neu; gesichert wird erst mit „Sichern“.'} Gerechnet wird exakt mit Brüchen über die Basiseinheit.</p>
             )}
-          </Card>
+          </Umrechnungskarte>
           <Proberechner basis={basis} tabelle={tabelle} stamm={stamm} artikel={a?.nummer ?? null} vorschlagVon={form.lagereinheit} vorschlagNach={form.verkaufseinheit || basis} />
         </div>
       </div>
@@ -721,8 +520,8 @@ function Indizes({ artikel, schreiben, freigeben, onArtikel, onFehler }: {
       <p className="tw-caption tw-card-note">Freigegebene Indizes sind fertig- und bestellbar, auch ältere. Der aktuelle ist der Vorschlag für neue Kalkulationen und Aufträge; diese merken sich später Artikel und Index.</p>
       {schreiben && artikel.zeichnungsteil ? (
         <form className="tw-form-grid tw-card-section tw-card-section-end" aria-label="Neuer Index" onSubmit={(e) => { e.preventDefault(); void anlegen() }}>
-          <Field id="ix-index" label="Neuer Index" required error={fehler.index}>
-            <input id="ix-index" className="tw-input tw-mono tw-input-short" value={neu.index} maxLength={10} autoComplete="off" aria-required="true" onChange={(e) => setNeu({ ...neu, index: e.target.value })} {...fieldAria('ix-index', fehler.index)} />
+          <Field id="ix-index" label="Neuer Index" required short error={fehler.index}>
+            <input id="ix-index" className="tw-input tw-mono" value={neu.index} maxLength={10} autoComplete="off" aria-required="true" onChange={(e) => setNeu({ ...neu, index: e.target.value })} {...fieldAria('ix-index', fehler.index)} />
           </Field>
           <Field id="ix-gueltigAb" label="Gültig ab" hint="Leer = bei Freigabe">
             <input id="ix-gueltigAb" className="tw-input" type="date" value={neu.gueltigAb} onChange={(e) => setNeu({ ...neu, gueltigAb: e.target.value })} {...fieldAria('ix-gueltigAb', null, 'hint')} />

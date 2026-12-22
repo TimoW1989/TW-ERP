@@ -89,13 +89,17 @@ test.describe('Freigabe als Arbeitsvorbereitung', () => {
 
       await page.goto('/#/vorartikel')
       await page.locator('#va-suche').fill(kennung)
-      await expect(page.getByRole('link', { name: nr, exact: true })).toBeVisible()
-      await page.keyboard.press('Enter')
+      await expect(page.getByRole('link', { name: nr, exact: true })).toHaveAttribute('href', `#/vorartikel/${nr}`)
+      // Der zweite Weg über den Artikel (MM02) bleibt: dieselben Pflichtangaben, Index und Artikel getrennt freigeben.
+      await page.goto(`/#/artikel/${nr}`)
       await expect(page.getByRole('heading', { level: 1, name: `${nr} E2E Bolzen` })).toBeVisible()
       const fehlt = page.getByRole('list', { name: 'Zur Freigabe fehlt' })
       await expect(fehlt.getByRole('listitem')).toHaveCount(3)
       const freigeben = page.getByRole('button', { name: 'Artikel freigeben' })
       await expect(freigeben).toBeDisabled()
+      // Ein offener Punkt führt zu seinem Feld.
+      await fehlt.getByRole('button', { name: /Stückgewicht/ }).click()
+      await expect(page.locator('#mm-stueckgewichtKg')).toBeFocused()
 
       // Das Verfahren steht erst nach der Kalkulation fest: am Vorartikel noch änderbar.
       await waehle(page.locator('#mm-vorlage'), 'drehteil')

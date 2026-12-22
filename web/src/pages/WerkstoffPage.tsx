@@ -3,6 +3,7 @@ import { Auswahlliste } from '../components/Auswahlliste'
 import { Aenderungen } from '../components/Aenderungen'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
+import { Sortenkarte } from '../components/artikel/Sortenkarte'
 import { Figure } from '../components/Figure'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
@@ -249,6 +250,9 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
                   </Field>
                 </div>
               </Card>
+              {form.art === 'Kunststoff' || form.sorten.length > 0 ? (
+                <Sortenkarte sorten={form.sorten} fehler={feldfehler} nurLesen={nurLesen} setSorten={(sorten) => { setForm((alt) => ({ ...alt, sorten })); setFeldfehler((ff) => Object.fromEntries(Object.entries(ff).filter(([k]) => !k.startsWith('sorten')))) }} />
+              ) : null}
               <Card title="Kalkulation" id="card-mw-kalk">
                 <div className="tw-form-grid">
                   <Field {...f('dichteGcm3')} label="Dichte ρ" unit="g/cm³" number required hint="Für kg/m, kg/m² und kg/Stk der Halbzeuge">

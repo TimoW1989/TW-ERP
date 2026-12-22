@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { demoKalkulation, expect, KA, kalkulationLoeschen, mitDatenbank, OHNE_DB, tcodeFeld, test, bestaetige, waehleVorlage } from './fixtures'
+import { demoKalkulation, expect, KA, kalkulationLoeschen, mitDatenbank, OHNE_DB, tcodeFeld, test, bestaetige, bisAngaben } from './fixtures'
 
 // Rückfrage bei ungesicherten Änderungen (lib/ungesichert, lib/useRoute) auf den Pflegeseiten: Transaktionscode, F3,
 // „Zur Liste“, Zurück im Browser, Schließen des Tabs, Abmelden. Ohne Änderung keine Rückfrage. Nichts wird gesichert.
@@ -20,7 +20,7 @@ const SEITEN: { name: string; hash: string; feld: (p: Page) => ReturnType<Page['
   { name: 'Arbeitsplatz anlegen (CR01)', hash: '/#/arbeitsplatz-anlegen', feld: (p) => p.getByRole('textbox', { name: 'Bezeichnung', exact: true }) },
   { name: 'Werkstoff (MW02)', hash: '/#/werkstoffe/1.0503', feld: (p) => p.getByLabel('Kurzname'), geladen: /Vergütungsstahl/ },
   { name: 'Artikel (MM02)', hash: '/#/artikel/20000001', feld: (p) => p.locator('#mm-bezeichnung'), geladen: /Rundstahl/ },
-  { name: 'Artikel anlegen (MM01)', hash: '/#/artikel-anlegen', feld: (p) => p.locator('#mm-bezeichnung'), vorher: (p) => waehleVorlage(p, 'Fertigteil', 'drehteil') },
+  { name: 'Artikel anlegen (MM01)', hash: '/#/artikel-anlegen', feld: (p) => p.locator('#mm-bezeichnung'), vorher: (p) => bisAngaben(p, 'Handelsware', 'handelsware', '') },
   { name: 'Vorartikel erfassen (MM05)', hash: '/#/vorartikel', feld: (p) => p.locator('#ve-bezeichnung'), vorher: (p) => p.getByRole('button', { name: /^Vorartikel erfassen/ }).click() },
   { name: 'Nummernkreise (SNRO)', hash: '/#/nummernkreise', feld: (p) => p.locator('#nr-bis'), geladen: /^79999999$/, vorher: (p) => p.getByRole('button', { name: 'Artikel Handelsware ändern' }).click() },
   { name: 'Charge (MSC2)', hash: '/#/chargen/26-000013', feld: (p) => p.locator('#msc-herkunftsbeleg'), geladen: /WE-26-0190/ },

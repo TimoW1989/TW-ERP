@@ -34,8 +34,11 @@ public sealed record Vorartikelliste(IReadOnlyList<Vorartikelzeile> Zeilen, int 
 /// <summary>Was zur Freigabe fehlt (Feld → Klartext) und Hinweise; <paramref name="Freigebbar"/> = nichts fehlt.</summary>
 public sealed record Freigabestand(bool Freigebbar, IReadOnlyDictionary<string, string> Fehlend, IReadOnlyList<string> Hinweise);
 
-/// <summary>Freigabe zum Auftrag; <paramref name="Index"/> = bestellter Index, leer = der aktuelle.</summary>
-public sealed record Freigabeauftrag(int Version, string? Index = null);
+/// <summary>
+/// Freigabe zum Auftrag; <paramref name="Index"/> = bestellter Index, leer = der aktuelle. <paramref name="IndexFreigeben"/>: den
+/// Index (ohne Angabe den jüngsten in Arbeit) im selben Schritt freigeben, braucht <c>material.index.freigeben</c>.
+/// </summary>
+public sealed record Freigabeauftrag(int Version, string? Index = null, bool IndexFreigeben = false);
 
 public sealed record Artikelversion(Guid Id, int Version);
 
@@ -61,7 +64,7 @@ internal static class VorartikelEndpunkte
         api.MapPost("/vorartikel/archivieren", Archivieren).Berechtigung(MaterialBerechtigungen.ArtikelArchivieren);
         api.MapPut("/vorartikel/einstellung", Einstellung).Berechtigung(MaterialBerechtigungen.ArtikelArchivieren);
         api.MapGet("/artikel/{id:guid}/freigabe", Freigabe).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
-        api.MapPost("/artikel/{id:guid}/freigeben", Freigeben).Berechtigung(MaterialBerechtigungen.ArtikelFreigeben);
+        api.MapPost("/artikel/{id:guid}/freigeben", Freigeben).Berechtigung(MaterialBerechtigungen.ArtikelFreigeben).PrueftSelbst(MaterialBerechtigungen.IndexFreigeben);
         api.MapPost("/artikel/{id:guid}/wiederaufnehmen", Wiederaufnehmen).Berechtigung(MaterialBerechtigungen.ArtikelArchivieren);
     }
 
@@ -126,7 +129,7 @@ internal static class VorartikelEndpunkte
         var vorlage = Artikelvorlagen.Finde(a.Vorlage);
         var feldfehler = vorlage is null ? [] : Artikelvorlagen.Pruefe(vorlage, Artikelpruefung.Vorlagenwerte(Artikelpruefung.EingabeAus(a, w?.Nummer), w?.Art == nameof(Werkstoffart.Kunststoff)));
         var fehlend = a.Status == nameof(Artikelstatus.Vorartikel)
-            ? Vorartikelregeln.Freigabehindernisse(Artikelstatus.Vorartikel, a.Gesperrt, feldfehler, HatStueckgewicht(a), [.. a.Indizes], null)
+            ? Vorartikelregeln.Freigabehindernisse(Artikelstatus.Vorartikel, a.Gesperrt, feldfehler, HatStueckgewicht(ArtikelEndpunkte.Umrechnung(a)), [.. a.Indizes], null)
             : [];
         return new(a.Id, a.Nummer, a.Bezeichnung, a.Kunde, a.Zeichnungsnummer, neuester?.Index, neuester?.Status.ToString(), Math.Max(0, a.Indizes.Count - 1),
             vorlage?.Bezeichnung, w?.Bezeichnung, a.KundenSachnummer, a.Gesperrt, [.. fehlend.Keys.Select(Kurz)], a.AngefragtAm > a.GeaendertAm ? a.AngefragtAm.Value : a.GeaendertAm, a.Version);
@@ -144,7 +147,7 @@ internal static class VorartikelEndpunkte
     };
 
     /// <summary>Stückgewicht von Hand oder über eine Umrechnung Stk ↔ kg.</summary>
-    private static bool HatStueckgewicht(ArtikelEintrag a) => Umrechner.Umrechnen(new Menge(1m, "STK"), "KG", ArtikelEndpunkte.Umrechnung(a)).Ok;
+    internal static bool HatStueckgewicht(Artikelumrechnung u) => Umrechner.Umrechnen(new Menge(1m, "STK"), "KG", u).Ok;
 
     private static async Task<ArtikelEintrag?> LadenAsync(MaterialDbContext db, Guid id, CancellationToken ct) =>
         await db.Artikel.Include(x => x.Einheiten).Include(x => x.Indizes).FirstOrDefaultAsync(x => x.Id == id, ct);
@@ -154,7 +157,7 @@ internal static class VorartikelEndpunkte
     {
         var werkstoff = a.WerkstoffId is { } w ? await db.Werkstoffe.AsNoTracking().Where(x => x.Id == w).Select(x => x.Nummer).FirstOrDefaultAsync(ct) : null;
         var (fehler, _) = await Artikelpruefung.PruefeAsync(db, await ArtikelEndpunkte.ZaehleinheitenAsync(zaehleinheiten, ct), Artikelpruefung.EingabeAus(a, werkstoff), a, ct, freigabe: true);
-        return (Vorartikelregeln.Freigabehindernisse(Enum.Parse<Artikelstatus>(a.Status), a.Gesperrt, fehler, HatStueckgewicht(a), [.. a.Indizes], index),
+        return (Vorartikelregeln.Freigabehindernisse(Enum.Parse<Artikelstatus>(a.Status), a.Gesperrt, fehler, HatStueckgewicht(ArtikelEndpunkte.Umrechnung(a)), [.. a.Indizes], index),
             await Vorartikeldienst.FremdeAsync(db, a.KundeSchluessel, a.ZeichnungSchluessel, a.Id, ct));
     }
 
@@ -169,8 +172,12 @@ internal static class VorartikelEndpunkte
     }
 
     /// <summary>Vorartikel → Freigegeben mit Ereignis <see cref="ArtikelFreigegeben"/> in derselben Transaktion; ab jetzt ist die Vorlage fest.</summary>
-    private static async Task<IResult> Freigeben(Guid id, Freigabeauftrag e, MaterialDbContext db, IZaehleinheiten zaehleinheiten, CancellationToken ct)
+    private static async Task<IResult> Freigeben(Guid id, Freigabeauftrag e, MaterialDbContext db, IZaehleinheiten zaehleinheiten, IBerechtigungen rechte, IServiceProvider dienste, CancellationToken ct)
     {
+        if (e.IndexFreigeben && !await rechte.HatAsync(MaterialBerechtigungen.IndexFreigeben, ct))
+        {
+            return Endpunktschutz.KeineBerechtigung(dienste, MaterialBerechtigungen.IndexFreigeben);
+        }
         if (await LadenAsync(db, id, ct) is not { } a)
         {
             return Antworten.NichtGefunden(Was, id);
@@ -178,6 +185,10 @@ internal static class VorartikelEndpunkte
         if (a.Version != e.Version)
         {
             return Antworten.Konflikt(Was, a.Version);
+        }
+        if (e.IndexFreigeben)
+        {
+            ArtikelindexEndpunkte.MitArtikelFreigeben(db, a, e.Index);
         }
         var (fehlend, _) = await FreigabestandAsync(a, e.Index, db, zaehleinheiten, ct);
         if (fehlend.Count > 0)

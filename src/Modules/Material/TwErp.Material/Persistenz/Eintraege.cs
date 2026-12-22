@@ -46,6 +46,33 @@ internal sealed class WerkstoffEintrag : IMandantEigen, IVersioniert
     public DateTimeOffset GeaendertAm { get; set; }
 
     public int Version { get; set; }
+
+    public ICollection<SorteEintrag> Sorten { get; } = [];
+}
+
+/// <summary>
+/// Tabelle <c>material.sorte</c>: Sorten eines Werkstoffs mit Einordnung und üblichen Farben. Artikel tragen die Sorte als Text;
+/// ihr eigenes Kennzeichen Neuware/Rezyklat ändert sich mit der Pflege hier nie.
+/// </summary>
+[ProtokollTeil("Sorte", Bezeichner = nameof(Bezeichnung))]
+internal sealed class SorteEintrag
+{
+    /// <summary>Vergibt EF beim Hinzufügen.</summary>
+    public Guid Id { get; set; }
+
+    public Guid WerkstoffId { get; set; }
+
+    public string Bezeichnung { get; set; } = "";
+
+    /// <summary>Neuware oder Rezyklat; geht der Regel nach dem Namen vor.</summary>
+    [AuchBeimAnlegen]
+    public bool Neuware { get; set; }
+
+    /// <summary>Übliche Farben, getrennt mit <see cref="Domain.Sortenregeln.Farbtrenner"/>; Vorschläge, keine Einschränkung.</summary>
+    public string? Farben { get; set; }
+
+    /// <summary>Für neue Artikel nicht wählbar.</summary>
+    public bool Gesperrt { get; set; }
 }
 
 /// <summary>Tabelle <c>material.artikel</c>: Träger von Einheit, Werkstoff, Form und Rezyklat-Merkmal.</summary>
@@ -91,6 +118,15 @@ internal sealed class ArtikelEintrag : IMandantEigen, IVersioniert
     /// <summary>Standardzuschnitt: Dicke nach dem Hobeln; null = Dicke der Platte (<see cref="Mass1"/>).</summary>
     public decimal? Endstaerke { get; set; }
 
+    /// <summary>Standardzuschnitt: zulässige Abweichung der Dicke (± mm).</summary>
+    public decimal? DickentoleranzMm { get; set; }
+
+    /// <summary>Standardzuschnitt: <see cref="Domain.Kantenausfuehrung"/> als Text; null = nicht festgelegt.</summary>
+    public string? Kantenausfuehrung { get; set; }
+
+    /// <summary>Nummer beim Hersteller oder Lieferanten (zugekaufte Artikel).</summary>
+    public string? HerstellerTeilenummer { get; set; }
+
     /// <summary>Platten: <see cref="Domain.Oberflaeche"/> als Text, sonst null.</summary>
     public string? Oberflaeche { get; set; }
 
@@ -109,7 +145,7 @@ internal sealed class ArtikelEintrag : IMandantEigen, IVersioniert
 
     public string? Farbe { get; set; }
 
-    /// <summary>Kennzeichnung (REIN, RC Schwarz, RC Bunt).</summary>
+    /// <summary>Sorte als Text (REIN, Schwarz, Confetti-Bunt); Einordnung im Sortenstamm des Werkstoffs.</summary>
     public string? Sorte { get; set; }
 
     /// <summary>Zeichnungsnummer (Kunde oder eigen); Dateien je Index hängt später das DMS an (Artikel + Nummer + Index).</summary>

@@ -1,0 +1,13 @@
+[
+  { "sorte": "REIN", "neuware": true },
+  { "sorte": "rein", "neuware": true },
+  { "sorte": "PE REIN natur", "neuware": true },
+  { "sorte": "REIN-natur", "neuware": true },
+  { "sorte": "Natur (Rein)", "neuware": true },
+  { "sorte": "Reinweiß", "neuware": false },
+  { "sorte": "Unrein", "neuware": false },
+  { "sorte": "Schwarz", "neuware": false },
+  { "sorte": "Grün", "neuware": false },
+  { "sorte": "Schwarz-Bunt", "neuware": false },
+  { "sorte": "Confetti-Bunt", "neuware": false }
+]

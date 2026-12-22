@@ -238,9 +238,8 @@ test.describe('Fokus und Tasten', () => {
     test('abgelehnte Eingabe: Fokus springt ins erste fehlerhafte Feld', async ({ page }) => {
       await page.goto('/#/artikel-anlegen')
       await waehleVorlage(page, 'Eigenhalbzeug', 'pressplatte')
-      await page.locator('#mm-farbe').fill('rot')
       await page.keyboard.press('Control+s')
-      await expect(page.getByText('Nicht gesichert.')).toBeVisible()
+      await expect(page.getByText('Noch nicht vollständig.')).toBeVisible()
       await expect(page.locator('main [aria-invalid="true"]').first()).toBeFocused()
     })
   })

@@ -22,13 +22,13 @@ export function filterChargen(liste: readonly ChargeKurz[], suche: string, stufe
 }
 
 /** Chargen (MSC2/MSC3): Liste mit Masse, Rezyklatanteil und Status; neueste zuerst. */
-export function ChargenlistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; onOpen: (r: Route) => void }) {
+export function ChargenlistePage({ nurAnzeigen, artikel, onOpen }: { nurAnzeigen?: boolean; artikel?: string; onOpen: (r: Route) => void }) {
   const darf = useDarf()
   const aendern = darf('material.charge.aendern') && !nurAnzeigen
   const [liste, setListe] = useState<ChargeKurz[] | null>(null)
   const [stamm, setStamm] = useState<Chargenstamm | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
-  const [suche, setSuche] = useState('')
+  const [suche, setSuche] = useState(artikel ?? '')
   const [stufe, setStufe] = useState('')
   const [status, setStatus] = useState('')
 

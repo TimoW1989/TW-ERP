@@ -26,7 +26,7 @@ public sealed class MaterialModule : IModule
     /// <summary>Modulkennung, zugleich Routenpräfix und Datenbankschema.</summary>
     public const string Kennung = "material";
 
-    public ModuleManifest Manifest { get; } = new(Kennung, "Material", "0.3.0", [], MaterialBerechtigungen.Alle, MaterialBerechtigungen.Rollen)
+    public ModuleManifest Manifest { get; } = new(Kennung, "Material", "0.4.0", [], MaterialBerechtigungen.Alle, MaterialBerechtigungen.Rollen)
     {
         Schicht = Schicht.Stammdaten,
         Veroeffentlicht = [typeof(ArtikelindexFreigegeben), typeof(ArtikelFreigegeben)],
@@ -90,10 +90,14 @@ public sealed class MaterialModule : IModule
                 Formen = v.Formen.Select(f => f.ToString()),
                 v.Basiseinheit,
                 v.Lagereinheit,
+                v.Einkaufseinheit,
+                v.Verkaufseinheit,
+                v.NurKunststoff,
                 Vorartikel = Artikelvorlagen.Vorartikelfaehig(v),
                 Felder = v.Felder.ToDictionary(f => f.Key, f => f.Value.ToString()),
             }),
             Oberflaechen = Enum.GetNames<Oberflaeche>(),
+            Kantenausfuehrungen = Enum.GetNames<Kantenausfuehrung>(),
         })).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
         api.MapPost("/umrechnen", Proberechner.Rechnen).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
         api.MapGet("/chargen/stamm", () => Results.Ok(new
@@ -166,8 +170,8 @@ public static class MaterialBerechtigungen
     public static IReadOnlyList<Berechtigung> Alle { get; } =
     [
         new(WerkstoffSehen, "Werkstoffe anzeigen", Werkstoffe, AmTerminal: true),
-        new(WerkstoffAnlegen, "Werkstoffe anlegen", Werkstoffe, Voraussetzt: [WerkstoffSehen]),
-        new(WerkstoffAendern, "Werkstoffe ändern und sperren", Werkstoffe, Voraussetzt: [WerkstoffSehen]),
+        new(WerkstoffAnlegen, "Werkstoffe mit Sorten anlegen", Werkstoffe, Voraussetzt: [WerkstoffSehen]),
+        new(WerkstoffAendern, "Werkstoffe und Sorten ändern und sperren", Werkstoffe, Voraussetzt: [WerkstoffSehen]),
         new(WerkstoffLoeschen, "Werkstoffe löschen", Werkstoffe, Voraussetzt: [WerkstoffSehen]),
         new(ArtikelSehen, "Artikel und Umrechnung anzeigen, Proberechner", Artikel, AmTerminal: true),
         new(ArtikelAnlegen, "Artikel anlegen", Artikel, Voraussetzt: [ArtikelSehen, WerkstoffSehen]),

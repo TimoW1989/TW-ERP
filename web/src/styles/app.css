@@ -563,6 +563,7 @@ fieldset.tw-nur-lesen ::placeholder { color: transparent; -webkit-text-fill-colo
 .tw-input-cell { width: 100%; box-sizing: border-box; height: var(--control-compact); padding: 0 var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; }
 .tw-input-cell:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .tw-input-cell[aria-invalid="true"] { border: 2px solid var(--negative); }
+.tw-input-cell[readonly] { background: var(--surface-alt); border-color: var(--line); }
 .tw-input-short { width: 96px; flex: none; }
 .tw-input-xs { width: 72px; flex: none; }
 .tw-input-key { width: 64px; flex: none; }
@@ -955,3 +956,41 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
   .tw-form-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .tw-card-body:is(:has(> table), :has(> .tw-tabelle-region)) .tw-punkte-note.tw-card-note { margin: 0; padding-left: var(--space-6); }
+
+/* ---------- Geführte Artikelanlage (MM01, Freigabe aus MM05) ---------- */
+/* Kopf mit Weiter und Schrittleiste bleibt stehen, wenn genug Höhe da ist. */
+@media (min-height: 600px) {
+  .tw-anlage-kopf { position: sticky; top: 0; z-index: 5; }
+  .tw-main:has(.tw-anlage-kopf) { scroll-padding-top: 200px; }
+}
+.tw-schritte { background: var(--surface); border-bottom: 1px solid var(--line); padding: 0 var(--space-5); }
+.tw-schritte ol { display: flex; flex-wrap: wrap; gap: 0 var(--space-6); list-style: none; margin: 0; padding: 0; }
+.tw-schritt { font: inherit; text-align: left; background: none; border: 0; border-bottom: 2px solid transparent; padding: var(--space-2) 0; color: var(--ink-muted); display: flex; gap: var(--space-2); align-items: center; cursor: pointer; }
+.tw-schritt:disabled { cursor: default; }
+.tw-schritt:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.tw-schritt[aria-current] { border-bottom-color: var(--accent); }
+.tw-schritt-nr { flex: none; width: 20px; height: 20px; box-sizing: border-box; border-radius: var(--radius-pill); border: 1px solid var(--control-line); display: inline-flex; align-items: center; justify-content: center; font-size: var(--text-label-size); font-weight: 600; }
+.tw-schritt[aria-current] .tw-schritt-nr { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.tw-schritt-fertig .tw-schritt-nr { background: var(--positive-soft); border-color: var(--positive); color: var(--positive); }
+.tw-schritt-text { min-width: 0; }
+.tw-schritt-titel { display: block; font-weight: 600; }
+.tw-schritt:not(:disabled) .tw-schritt-titel { color: var(--ink); }
+.tw-schritt[aria-current] .tw-schritt-titel { color: var(--accent); }
+.tw-schritt-wert { display: block; font-size: var(--text-caption-size); line-height: var(--text-caption-line); min-height: var(--text-caption-line); }
+/* Neun Artikelarten im Raster des Ziffernblocks; Titel und Taste in einer Zeile, damit alle Titel auf gleicher Höhe stehen. */
+.tw-tiles-art { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tw-tiles-art .tw-tile { width: 100%; }
+.tw-tile-kopf { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-2); }
+.tw-tile-key { flex: none; font-family: var(--font-mono); font-size: var(--text-label-size); line-height: var(--text-label-line); font-weight: 500; padding: 0 var(--space-1); border: 1px solid var(--control-line); border-radius: var(--radius-sm); color: var(--ink-muted); }
+.tw-tile[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 3px 0 var(--accent), var(--shadow-card); }
+.tw-btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
+.tw-card-head .tw-input::placeholder { color: var(--ink-muted); opacity: 1; }
+/* Übersicht „Name – Wert“ */
+.tw-table.tw-wertetabelle :is(th, td) { height: auto; padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4); vertical-align: baseline; font-size: var(--text-table-size); line-height: var(--text-body-line); white-space: normal; overflow-wrap: anywhere; }
+.tw-table.tw-wertetabelle th { width: 36%; background: transparent; font-weight: 400; overflow-wrap: normal; }
+.tw-table.tw-wertetabelle tr:last-child :is(th, td) { border-bottom: 0; }
+.tw-uebersicht { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: start; }
+@media (max-width: 800px) {
+  .tw-uebersicht { grid-template-columns: minmax(0, 1fr); }
+  .tw-tiles-art { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+}

@@ -207,6 +207,8 @@ describe('Material (CUNI, MW01/MW02, MM01–MM05) und Nummernkreise (SNRO)', () 
     ['/nmm02 30000001', { page: 'artikel', nummer: '30000001' }],
     ['MM03 30000001', { page: 'artikel', nummer: '30000001', nurAnzeigen: true }],
     ['MM01 30000001', { page: 'artikel-anlegen', vorlage: '30000001' }],
+    ['/nMM01 pressplatte', { page: 'artikel-anlegen', vorlage: 'pressplatte' }],
+    ['MM05 50000004', { page: 'vorartikel-freigeben', nummer: '50000004' }],
   ])('%s', (code, route) => {
     expect(routeForTcode(code)).toEqual(route)
   })
@@ -221,6 +223,10 @@ describe('Material (CUNI, MW01/MW02, MM01–MM05) und Nummernkreise (SNRO)', () 
     { page: 'artikel', nummer: '30000001', nurAnzeigen: true },
     { page: 'artikel-anlegen' },
     { page: 'vorartikel' },
+    { page: 'vorartikel-freigeben', nummer: '50000004' },
+    { page: 'artikel-anlegen', vorlage: 'pressplatte' },
+    { page: 'chargen', nurAnzeigen: false, artikel: '30000001' },
+    { page: 'chargen', nurAnzeigen: true, artikel: '30000001' },
     { page: 'nummernkreise' },
   ] as const)('hrefFor und parseHash: $page', (route) => {
     expect(parseHash(hrefFor(route))).toEqual(route)
@@ -232,6 +238,8 @@ describe('Material (CUNI, MW01/MW02, MM01–MM05) und Nummernkreise (SNRO)', () 
     expect(berechtigungFuer({ page: 'artikel', nummer: '1', nurAnzeigen: true })).toBe('material.artikel.sehen')
     expect(berechtigungFuer({ page: 'artikel-anlegen' })).toBe('material.artikel.anlegen')
     expect(berechtigungFuer({ page: 'vorartikel' })).toBe('material.vorartikel.anlegen')
+    expect(berechtigungFuer({ page: 'vorartikel-freigeben', nummer: '1' })).toBe('material.artikel.freigeben')
+    expect(tcodeFuer({ page: 'vorartikel-freigeben', nummer: '1' })).toBe('MM05')
     expect(berechtigungFuer({ page: 'nummernkreise' })).toBe('system.nummernkreis.sehen')
     expect([tcodeFuer({ page: 'vorartikel' }), tcodeFuer({ page: 'nummernkreise' })]).toEqual(['MM05', 'SNRO'])
     expect(tcodeFuer({ page: 'artikel', nummer: '1' })).toBe('MM02')

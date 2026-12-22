@@ -13,7 +13,20 @@ Umgesetzt sind N1 und N2 bis auf die geführte Anlage (N3). Abweichungen vom Tex
   `ersetzt_durch`, `status`.
 - **Vorlage:** am Vorartikel bis zur Freigabe wechselbar; Bestandsartikel ohne Vorlage tragen sie einmal nach.
 - **Chargenregel (2.3):** Die Dicke der Charge darf kleiner sein als die Nenndicke (gehobelt), nicht größer.
-- **Mit N3:** Tabelle `sorte`, Toleranz, Kantenausführung, Hersteller-Teilenummer.
+
+**N3 (22.12.2026):** geführte Anlage, Sortenstamm und die geführte Freigabe von Vorartikeln sind umgesetzt. Abweichungen:
+
+- **Vier Schritte statt fünf (3.1):** Artikelart, Werkstoff, Angaben, Zusammenfassung wie im freigegebenen Entwurf; Einheiten und
+  Kennzeichen stehen bei den Angaben. Der Schritt Werkstoff entfällt bei Dienstleistung und Standardzuschnitt.
+- **Prüfung je Schritt:** Der Server prüft immer den ganzen Artikel (`…/artikel/vorschau`), die Oberfläche ordnet die Meldungen den Schritten zu.
+- **Artwechsel:** ohne Rückfrage; eine Meldung nennt, was wegfällt, mit „Rückgängig“.
+- **Bezeichnung:** entsteht auf dem Server (`Artikelbezeichnung`); Name des Werkstoffs je Art (Edelstahl, Aluminium: Nummer; Kunststoff:
+  Kurzname; sonst Bezeichnung), Farbe und Sorte ohne Doppelung. Ohne eigene Bezeichnung sichert der Server den Vorschlag.
+- **Sorten (3.3):** Teil des Werkstoffs (MW01/MW02) mit Einordnung und üblichen Farben statt einer Liste je Mandant. Das Kennzeichen
+  im Stamm gilt; steht eine Sorte dort nicht, ist REIN als eigenes Wort Neuware und alles andere Rezyklat. Artikel behalten Sorte und Kennzeichen als eigenen Wert.
+- **Dublettenhinweis** neu: gleiche Art, Werkstoff, Sorte, Farbe, Oberfläche und Maße; Teile über die Zeichnung, Handelsware und
+  Hilfsstoffe über Bezeichnung oder Hersteller-Teilenummer.
+- **Folgeaktionen:** „Weiteren Artikel anlegen“, „Artikel öffnen“, „Als Vorlage kopieren“; „Zeichnung ablegen“ kommt mit `dms`.
 
 ## 1 Ziel und feste Entscheidungen
 

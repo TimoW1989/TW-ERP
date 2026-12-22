@@ -27,6 +27,7 @@ function objekttext(route: Route, name: string | null): string | null {
     case 'kalkulation-bearbeiten': return `Nr. ${route.nummer}`
     case 'arbeitsplatz':
     case 'artikel':
+    case 'vorartikel-freigeben':
     case 'werkstoff':
     case 'charge':
     case 'betriebsmittel': return route.nummer

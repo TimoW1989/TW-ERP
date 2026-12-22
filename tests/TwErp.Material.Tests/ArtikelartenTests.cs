@@ -27,25 +27,26 @@ public class ArtikelartenTests
             Assert.Equal(Artikelvorlagen.Feldnamen.Order(StringComparer.Ordinal), v.Felder.Keys.Order(StringComparer.Ordinal));
             Assert.NotEmpty(v.Formen);
             Assert.True(Einheiten.IstFest(v.Basiseinheit) && Einheiten.IstFest(v.Lagereinheit) && v.Kennung.Length <= 20, v.Kennung);
+            Assert.All(new[] { v.Einkaufseinheit, v.Verkaufseinheit }.OfType<string>(), e => Assert.True(Einheiten.IstFest(e), $"{v.Kennung}: {e}"));
         });
     }
 
     /// <summary>Tabelle 3.2 von Hand abgeschrieben: P Pflicht, K Kann, V vorbelegt, F fest, – entfällt.</summary>
     [Theory]
-    [InlineData("granulat", "werkstoff:P sorte:P rezyklat:V form:V laenge:– dichteGcm3:K ausgangsartikel:– zeichnungsnummer:– kundenSachnummer:– stueckgewichtKg:– chargenpflichtig:V")]
+    [InlineData("granulat", "werkstoff:P sorte:P rezyklat:V form:V laenge:– dichteGcm3:K ausgangsartikel:– zeichnungsnummer:– kundenSachnummer:– stueckgewichtKg:– chargenpflichtig:V herstellerTeilenummer:K dickentoleranzMm:–")]
     [InlineData("pulverlack", "werkstoff:K form:V zeichnungsnummer:– einkaufseinheit:K")]
     [InlineData("stange", "werkstoff:P sorte:K form:P laenge:K breite:– oberflaeche:– zeichnungsnummer:– stueckgewichtKg:–")]
     [InlineData("blech", "werkstoff:P form:P laenge:P breite:P oberflaeche:–")]
-    [InlineData("platte-zukauf", "werkstoff:P laenge:P breite:P oberflaeche:V")]
-    [InlineData("pressplatte", "werkstoff:P sorte:P farbe:P form:V laenge:P breite:P oberflaeche:V zeichnungsnummer:– kundenSachnummer:–")]
+    [InlineData("platte-zukauf", "werkstoff:P laenge:P breite:P oberflaeche:V herstellerTeilenummer:K")]
+    [InlineData("pressplatte", "werkstoff:P sorte:P farbe:P form:V laenge:P breite:P oberflaeche:V zeichnungsnummer:– kundenSachnummer:– herstellerTeilenummer:– dickentoleranzMm:– kantenausfuehrung:–")]
     [InlineData("extrusionsprofil", "werkstoff:P laenge:P breite:– oberflaeche:– zeichnungsnummer:K")]
-    [InlineData("zuschnitt", "werkstoff:F sorte:F farbe:F rezyklat:F form:F laenge:P breite:P dichteGcm3:F ausgangsartikel:P endstaerke:K oberflaeche:F zeichnungsnummer:– kundenSachnummer:K chargenpflichtig:V")]
+    [InlineData("zuschnitt", "werkstoff:F sorte:F farbe:F rezyklat:F form:F laenge:P breite:P dichteGcm3:F ausgangsartikel:P endstaerke:K oberflaeche:F zeichnungsnummer:– kundenSachnummer:K chargenpflichtig:V dickentoleranzMm:K kantenausfuehrung:K herstellerTeilenummer:–")]
     [InlineData("drehteil", "werkstoff:P sorte:K form:– dichteGcm3:– zeichnungsnummer:P kunde:K kundenSachnummer:K stueckgewichtKg:K")]
     [InlineData("fertigteil-sonstig", "werkstoff:P zeichnungsnummer:K")]
     [InlineData("montagebaugruppe", "werkstoff:K sorte:– rezyklat:– zeichnungsnummer:P stueckgewichtKg:K")]
-    [InlineData("handelsware", "werkstoff:K sorte:K rezyklat:– zeichnungsnummer:– kundenSachnummer:– stueckgewichtKg:K")]
-    [InlineData("betriebsstoff", "werkstoff:K sorte:– farbe:– form:– stueckgewichtKg:– chargenpflichtig:K")]
-    [InlineData("fremdleistung", "werkstoff:– sorte:– rezyklat:– form:– stueckgewichtKg:– einkaufseinheit:– chargenpflichtig:–")]
+    [InlineData("handelsware", "werkstoff:K sorte:K rezyklat:– zeichnungsnummer:– kundenSachnummer:– stueckgewichtKg:K herstellerTeilenummer:K")]
+    [InlineData("betriebsstoff", "werkstoff:K sorte:– farbe:– form:– stueckgewichtKg:– chargenpflichtig:K herstellerTeilenummer:K")]
+    [InlineData("fremdleistung", "werkstoff:– sorte:– rezyklat:– form:– stueckgewichtKg:– einkaufseinheit:– chargenpflichtig:– herstellerTeilenummer:–")]
     public void Feldregeln_wie_im_Konzept(string kennung, string regeln)
     {
         var vorlage = Artikelvorlagen.Finde(kennung)!;
@@ -60,7 +61,7 @@ public class ArtikelartenTests
     private static Vorlagenwerte Leer(Halbzeugform? form = null) =>
         new(form, new Masse(), false, false, null, null, false, null, null, null, null, null, null, null, null, null, false, null);
 
-    private static Vorlagenwerte Voll() => new(null, new Masse(1m, 1m, 1m, 1m, 1m), true, false, "S", "F", true, "30000001", 1m, Oberflaeche.Gehobelt, "Z", "K", "S", 1m, Rezyklatart.Rezyklat, true, true, "KG");
+    private static Vorlagenwerte Voll() => new(null, new Masse(1m, 1m, 1m, 1m, 1m), true, false, "S", "F", true, "30000001", 1m, Oberflaeche.Gehobelt, "Z", "K", "S", 1m, Rezyklatart.Rezyklat, true, true, "KG", 0.5m, Kantenausfuehrung.Gefast, "H-1");
 
     /// <summary>Jede Zelle der Tabelle: Pflicht meldet das leere Feld, Entfällt das gefüllte, alle übrigen melden nichts.</summary>
     [Fact]
@@ -88,16 +89,6 @@ public class ArtikelartenTests
         Assert.Empty(Artikelvorlagen.Pruefe(Artikelvorlagen.Finde("platte-zukauf")!, kunststoff));
         Assert.Contains("Form", Artikelvorlagen.Pruefe(Artikelvorlagen.Finde("stange")!, kunststoff)["form"], StringComparison.Ordinal);
     }
-
-    [Theory]
-    [InlineData("pressplatte", true, "REIN", Rezyklatart.Neuware)]
-    [InlineData("pressplatte", true, "Schwarz", Rezyklatart.Rezyklat)]
-    [InlineData("pressplatte", true, "Confetti-Bunt", Rezyklatart.Rezyklat)]
-    [InlineData("pressplatte", true, null, Rezyklatart.Neuware)]
-    [InlineData("stange", false, "gezogen", Rezyklatart.Neuware)]
-    [InlineData("mahlgut", true, "REIN", Rezyklatart.Mahlgut)]
-    public void Rezyklat_folgt_aus_Vorlage_und_Sorte(string vorlage, bool kunststoff, string? sorte, Rezyklatart erwartet) =>
-        Assert.Equal(erwartet, Artikelvorlagen.Rezyklatvorschlag(Artikelvorlagen.Finde(vorlage), kunststoff, sorte));
 
     private static Artikelwerte Werte(Halbzeugform form, Masse masse, string basis, decimal? dichte = null, decimal? endstaerke = null, decimal? gewicht = null, IReadOnlyList<Bruecke>? manuell = null) =>
         new(null, "Test", Artikelart.Fertigteil, form, masse, null, dichte, basis, basis, null, null, manuell ?? [], Endstaerke: endstaerke, StueckgewichtKg: gewicht);

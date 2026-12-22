@@ -17,6 +17,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="..\sortenfaelle.json" Link="sortenfaelle.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Modules\Material\TwErp.Material\TwErp.Material.csproj" />
   </ItemGroup>
 

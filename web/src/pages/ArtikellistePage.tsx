@@ -8,7 +8,7 @@ import { indexText, listenbruecke, getArtikelliste, getArtikelStamm, getArtikelv
 import { hrefFor, type Route } from '../lib/router'
 import { sucher } from '../lib/suche'
 
-/** Suche (lib/suche) über Nummer, Altnummer, Bezeichnung, Werkstoff mit Kurznamen, Farbe, Sorte, Zeichnung und Kunde; Filter Art, Form und Werkstoff; gesperrte optional. */
+/** Suche (lib/suche) über Nummer, Altnummer, Bezeichnung, Werkstoff mit Kurznamen, Farbe, Sorte, Zeichnung, Kunde und Hersteller-Teilenummer; Filter Art, Form und Werkstoff; gesperrte optional. */
 export function filterArtikel(liste: readonly Artikel[], suche: string, form: string, werkstoff: string, gesperrteAnzeigen = true, art = ''): Artikel[] {
   const trifft = sucher(suche)
   return liste.filter(
@@ -17,7 +17,7 @@ export function filterArtikel(liste: readonly Artikel[], suche: string, form: st
       (!art || a.art === art) &&
       (!form || a.form === form) &&
       (!werkstoff || a.werkstoff === werkstoff) &&
-      trifft(a.nummer, a.bezeichnung, a.werkstoff, a.werkstoffBezeichnung, a.werkstoffKurzname, a.farbe, a.sorte, a.zeichnungsnummer, a.kunde, a.kundenSachnummer, a.altnummer),
+      trifft(a.nummer, a.bezeichnung, a.werkstoff, a.werkstoffBezeichnung, a.werkstoffKurzname, a.farbe, a.sorte, a.zeichnungsnummer, a.kunde, a.kundenSachnummer, a.altnummer, a.herstellerTeilenummer),
   )
 }
 
@@ -79,7 +79,7 @@ export function ArtikellistePage({ onOpen }: { onOpen: (r: Route) => void }) {
           {werkstoffSehen ? <a className="tw-btn" href={hrefFor({ page: 'werkstoffe' })}>Werkstoffe</a> : null}
           {darf('system.mengeneinheit.sehen') ? <a className="tw-btn" href={hrefFor({ page: 'einheiten' })}>Mengeneinheiten</a> : null}
           {darf('material.artikel.anlegen') ? (
-            <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => onOpen({ page: 'artikel-anlegen' })}>Artikel anlegen</button>
+            <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => onOpen({ page: 'artikel-anlegen', vorlage: art || undefined })}>Artikel anlegen</button>
           ) : null}
         </div>
       </header>

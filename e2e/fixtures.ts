@@ -42,11 +42,36 @@ export async function waehle(feld: Locator, wert: string | { text: string }) {
   await expect(feld).toHaveAttribute('aria-expanded', 'false')
 }
 
-/** MM01: Artikelart und Vorlage wählen; danach stehen die Felder der Vorlage da. */
+/** MM01, Schritt 1: Kachel der Artikelart und Vorlage wählen (eine einzige Vorlage wählt sich mit der Art). */
 export async function waehleVorlage(page: Page, art: string, vorlage: string) {
-  await waehle(page.locator('#mm-art'), art)
-  if (await page.locator('#mm-vorlage').getAttribute('aria-expanded') !== null && (await page.locator('#mm-bezeichnung').count()) === 0) await waehle(page.locator('#mm-vorlage'), vorlage)
-  await expect(page.locator('#mm-bezeichnung')).toBeVisible()
+  await page.locator(`[data-art="${art}"]`).click()
+  const knopf = page.locator(`[data-vorlage="${vorlage}"]`)
+  if ((await knopf.getAttribute('aria-pressed')) !== 'true') await knopf.click()
+  await expect(knopf).toHaveAttribute('aria-pressed', 'true')
+}
+
+/** Geführte Anlage: Strg+Enter, danach steht der genannte Schritt offen. */
+export async function weiter(page: Page, schritt: 'Werkstoff' | 'Angaben' | 'Zusammenfassung') {
+  await page.keyboard.press('Control+Enter')
+  await expect(page.locator('.tw-schritte [aria-current="step"]')).toContainText(schritt)
+}
+
+/** Schritt 2: Werkstoff über Nummer oder Kurznamen suchen und mit Enter wählen. */
+export async function waehleWerkstoff(page: Page, eingabe: string) {
+  await page.locator('#aa-werkstoffsuche').fill(eingabe)
+  await page.locator('#aa-werkstoffsuche').press('Enter')
+  await expect(page.locator('#aa-werkstoff-aendern')).toBeVisible()
+}
+
+/** MM01 bis zu den Angaben: Art, Vorlage und – falls gefragt – Werkstoff, Sorte und Farbe. */
+export async function bisAngaben(page: Page, art: string, vorlage: string, werkstoff?: string, sorte?: string) {
+  await waehleVorlage(page, art, vorlage)
+  if (werkstoff !== undefined) {
+    await weiter(page, 'Werkstoff')
+    if (werkstoff) await waehleWerkstoff(page, werkstoff)
+    if (sorte) await waehle(page.locator('#mm-sorte'), sorte)
+  }
+  await weiter(page, 'Angaben')
 }
 
 /** Artikel per API anlegen; die Nummer vergibt das System. */

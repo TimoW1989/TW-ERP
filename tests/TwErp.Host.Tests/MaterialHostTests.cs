@@ -54,6 +54,47 @@ public sealed class MaterialHostTests(OhneDatenbankFactory factory) : IClassFixt
             drehteil.GetProperty("felder").GetProperty("zeichnungsnummer").GetString(), drehteil.GetProperty("felder").GetProperty("ausgangsartikel").GetString()));
     }
 
+    /// <summary>Die Oberfläche testet ihre Führung mit einer Kopie dieser Antworten; sie darf nicht veralten.</summary>
+    [Theory]
+    [InlineData("/api/material/artikelvorlagen", "artikelvorlagen.json", null)]
+    [InlineData("/api/material/artikel/stamm", "halbzeugformen.json", "formen")]
+    public async Task Testdaten_der_Oberflaeche_entsprechen_dem_Endpunkt(string pfad, string datei, string? feld)
+    {
+        var verzeichnis = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(verzeichnis!.FullName, "TwErp.slnx")))
+        {
+            verzeichnis = verzeichnis.Parent;
+        }
+        using var kopie = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(verzeichnis.FullName, "web", "src", "testdaten", datei)));
+        var antwort = await Json(await _client.GetAsync(U(pfad)));
+        Assert.True(feld is null ? JsonElement.DeepEquals(antwort, kopie.RootElement) : JsonElement.DeepEquals(antwort.GetProperty(feld), kopie.RootElement.GetProperty(feld)),
+            $"web/src/testdaten/{datei} neu aus {pfad} erzeugen.");
+    }
+
+    /// <summary>MM01 und die Freigabe aus MM05 je Rolle: anlegen dürfen Kalkulation und Arbeitsvorbereitung, freigeben nur die Arbeitsvorbereitung.</summary>
+    [Theory]
+    [InlineData(Systemrollen.Administrator, true, true)]
+    [InlineData(Systemrollen.Arbeitsvorbereitung, true, true)]
+    [InlineData(Systemrollen.Kalkulator, true, false)]
+    [InlineData(Systemrollen.Vertrieb, false, false)]
+    [InlineData(Systemrollen.Werker, false, false)]
+    [InlineData(Systemrollen.NurLesen, false, false)]
+    public async Task Gefuehrte_Anlage_und_Freigabe_nach_Rolle(string rolle, bool anlegen, bool freigeben)
+    {
+        using var client = factory.Als(rolle);
+        // Ohne Datenbank kommt nach der Rechteprüfung 503; 403 heißt: das Recht fehlt.
+        async Task<bool> Darf(Task<HttpResponseMessage> anfrage)
+        {
+            using var antwort = await anfrage;
+            Assert.Contains(antwort.StatusCode, new[] { HttpStatusCode.Forbidden, HttpStatusCode.ServiceUnavailable });
+            return antwort.StatusCode != HttpStatusCode.Forbidden;
+        }
+        Assert.Equal(anlegen, await Darf(client.GetAsync(U("/api/material/artikel/naechste-nummer?art=Rohstoff"))));
+        Assert.Equal(anlegen, await Darf(client.PostAsJsonAsync(U("/api/material/artikel"), new { vorlage = "verpackung" })));
+        Assert.Equal(anlegen, await Darf(client.PutAsJsonAsync(U($"/api/material/werkstoffe/{Guid.NewGuid()}"), new { sorten = Array.Empty<object>() })));
+        Assert.Equal(freigeben, await Darf(client.PostAsJsonAsync(U($"/api/material/artikel/{Guid.NewGuid()}/freigeben"), new { version = 1, indexFreigeben = true })));
+    }
+
     [Fact]
     public async Task Chargenstamm_ohne_Datenbank_mit_Stufen_Herkunft_und_Zeugnisarten()
     {

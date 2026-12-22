@@ -102,7 +102,8 @@ public sealed record Artikelwerte(
     string? Nummer, string? Bezeichnung, Artikelart? Art, Halbzeugform? Form, Masse Masse, decimal? DichteGcm3, decimal? WerkstoffDichteGcm3,
     string? Basiseinheit, string? Lagereinheit, string? Einkaufseinheit, string? Verkaufseinheit, IReadOnlyList<Bruecke> Manuell,
     string? Farbe = null, string? Sorte = null, bool Zeichnungsteil = false, string? Zeichnungsnummer = null, string? Zeichnungsindex = null,
-    Rezyklatart? Rezyklat = null, decimal? Endstaerke = null, decimal? StueckgewichtKg = null, string? Kunde = null, string? KundenSachnummer = null);
+    Rezyklatart? Rezyklat = null, decimal? Endstaerke = null, decimal? StueckgewichtKg = null, string? Kunde = null, string? KundenSachnummer = null,
+    decimal? DickentoleranzMm = null, string? HerstellerTeilenummer = null);
 
 /// <summary>Umrechnung des Artikels: alle Brücken (manuelle zuerst), davon berechnet, und die Bezugsmassen mit Rechenweg.</summary>
 public sealed record Artikelumrechnungsergebnis(Artikelumrechnung Umrechnung, IReadOnlyList<Bruecke> Berechnet, IReadOnlyList<Bezugsmasse> Bezug, decimal DichteGcm3);
@@ -133,10 +134,6 @@ public static class Artikelregeln
         return endstaerke is > 0 ? masse with { Mass1 = endstaerke } : masse;
     }
 
-    /// <summary>Sorte mit Kennzeichen REIN (Neuware); alle anderen Sorten (Schwarz, Grün, Schwarz-Bunt, Confetti-Bunt …) sind Rezyklat.</summary>
-    public static bool IstRein(string? sorte) =>
-        sorte is not null && sorte.Split([' ', '-', '/', ',', '(', ')'], StringSplitOptions.RemoveEmptyEntries).Any(t => string.Equals(t, "REIN", StringComparison.OrdinalIgnoreCase));
-
     /// <summary>Formen, deren Gewicht aus Maßen und Dichte folgt (brauchen eine Dichte).</summary>
     public static bool BrauchtDichte(Halbzeugform form) => form is not (Halbzeugform.Profil or Halbzeugform.Granulat or Halbzeugform.Pulver or Halbzeugform.Teil);
 
@@ -153,6 +150,7 @@ public static class Artikelregeln
         Werkstoffregeln.Text(fehler, "zeichnungsindex", "Der Zeichnungsindex", w.Zeichnungsindex, Indexregeln.IndexMaxLaenge, pflicht: false);
         Werkstoffregeln.Text(fehler, "kunde", "Der Kunde", w.Kunde, Vorartikelregeln.KundeMaxLaenge, pflicht: false);
         Werkstoffregeln.Text(fehler, "kundenSachnummer", "Die Kunden-Sachnummer", w.KundenSachnummer, Vorartikelregeln.SachnummerMaxLaenge, pflicht: false);
+        Werkstoffregeln.Text(fehler, "herstellerTeilenummer", "Die Hersteller-Teilenummer", w.HerstellerTeilenummer, TextMaxLaenge, pflicht: false);
         if (!string.IsNullOrWhiteSpace(w.Zeichnungsnummer) && Vorartikelregeln.Zeichnungsschluessel(w.Zeichnungsnummer) is null)
         {
             fehler["zeichnungsnummer"] = "Die Zeichnungsnummer braucht mindestens einen Buchstaben oder eine Ziffer.";
@@ -164,10 +162,6 @@ public static class Artikelregeln
         if (w.Art is null)
         {
             fehler["art"] = "Die Artikelart fehlt.";
-        }
-        if (IstRein(w.Sorte) && w.Rezyklat is { } r && r != Rezyklatart.Neuware)
-        {
-            fehler["rezyklat"] = "Sorte REIN ist Neuware: Kennzeichen Neuware wählen oder die Sorte ändern (z. B. Schwarz, Grün, Confetti-Bunt).";
         }
         Werkstoffregeln.Dichte(fehler, "dichteGcm3", w.DichteGcm3, pflicht: false);
         if (w.Form is not { } form)
@@ -189,6 +183,10 @@ public static class Artikelregeln
             {
                 fehler["endstaerke"] = $"Die Endstärke darf nicht über der Dicke der Platte liegen ({Halbzeuggeometrie.Z(nenndicke, 3)} mm).";
             }
+        }
+        if (w.DickentoleranzMm is { } toleranz && (toleranz <= 0 || toleranz >= (w.Endstaerke ?? w.Masse.Mass1 ?? decimal.MaxValue)))
+        {
+            fehler["dickentoleranzMm"] = "Die Dickentoleranz muss größer als 0 mm und kleiner als die Dicke sein.";
         }
         var masse = Rechenmasse(w.Masse, w.Endstaerke);
         var dichte = w.DichteGcm3 is > 0 ? w.DichteGcm3.Value : w.WerkstoffDichteGcm3 ?? 0m;

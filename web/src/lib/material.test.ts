@@ -1,4 +1,5 @@
 import * as fc from 'fast-check'
+import faelle from '../../../tests/sortenfaelle.json'
 import { describe, expect, it } from 'vitest'
 import {
   artikelformularAus,
@@ -9,16 +10,17 @@ import {
   nummernhinweis,
   zeigtFeld,
   type Artikelvorlage,
-  bezeichnungsvorschlag,
   brueckeText,
   listenbruecke,
   dimensionText,
   indexText,
   einheitenauswahl,
+  istRein,
   leeresArtikelformular,
-  masskurz,
+  neueSorte,
   werkstoffeZu,
   werkstoffformularAus,
+  werkstoffformularAusVorlage,
   werkstoffformularZuEingabe,
   zahlText,
   type Artikel,
@@ -52,16 +54,29 @@ describe('Werkstoffformular', () => {
   const w: Werkstoff = {
     id: '1', nummer: 'EN AW-7075', bezeichnung: 'EN AW-AlZn5,5MgCu', kurzname: null, art: 'Aluminium', dichteGcm3: 2.81, zerspanungsgruppe: 'N1',
     zerspanungsgruppeBezeichnung: 'Aluminium', norm: 'EN 573-3', werkstoffnummer: '3.4365', gesperrt: false, anzahlArtikel: 0, version: 1, geaendertAm: '2026-12-21T00:00:00Z',
+    sorten: [{ id: 's1', bezeichnung: 'REIN', neuware: true, farben: ['natur', 'RAL 5015'], gesperrt: false, anzahlArtikel: 2 }],
   }
   it('Hin und zurück ergibt dieselben Werte', () => {
     const { eingabe, fehler } = werkstoffformularZuEingabe(werkstoffformularAus(w), false, 1)
     expect(fehler).toEqual({})
     expect(eingabe).toMatchObject({ nummer: 'EN AW-7075', dichteGcm3: 2.81, zerspanungsgruppe: 'N1', kurzname: null, art: 'Aluminium', version: 1 })
+    expect(eingabe.sorten).toEqual([{ id: 's1', bezeichnung: 'REIN', neuware: true, farben: ['natur', 'RAL 5015'], gesperrt: false }])
+  })
+  it('Kopie: Sorten als neue Zeilen ohne Id; Farben mit Semikolon, leere entfallen', () => {
+    const f = werkstoffformularAusVorlage(w)
+    expect([f.nummer, f.sorten[0]?.id, f.sorten[0]?.anzahlArtikel]).toEqual(['', null, 0])
+    const { eingabe } = werkstoffformularZuEingabe({ ...f, sorten: [{ ...neueSorte(), bezeichnung: ' Blau ', farben: 'blau; ;RAL 5015 ' }] }, false, 0)
+    expect(eingabe.sorten).toEqual([{ id: null, bezeichnung: 'Blau', neuware: false, farben: ['blau', 'RAL 5015'], gesperrt: false }])
   })
   it('unlesbare Dichte ist ein Feldfehler, leere ist null (Server meldet Pflicht)', () => {
     expect(werkstoffformularZuEingabe({ ...werkstoffformularAus(w), dichteGcm3: '2,8x' }, false, 0).fehler.dichteGcm3).toContain('Zahl')
     expect(werkstoffformularZuEingabe({ ...werkstoffformularAus(w), dichteGcm3: '' }, false, 0).eingabe.dichteGcm3).toBeNull()
   })
+})
+
+describe('Namensregel der Sorten', () => {
+  it.each(faelle)('$sorte: Neuware $neuware (wie der Server)', ({ sorte, neuware }) => { expect(istRein(sorte)).toBe(neuware) })
+  it('leer ist keine Neuware', () => { expect(istRein('')).toBe(false) })
 })
 
 describe('Artikelformular', () => {
@@ -98,10 +113,10 @@ describe('Artikelformular', () => {
   })
 })
 
-const alleFelder = ['werkstoff', 'sorte', 'farbe', 'rezyklat', 'form', 'laenge', 'breite', 'dichteGcm3', 'ausgangsartikel', 'endstaerke', 'oberflaeche', 'zeichnungsnummer', 'kunde', 'kundenSachnummer', 'stueckgewichtKg', 'einkaufseinheit', 'chargenpflichtig']
+const alleFelder = ['werkstoff', 'sorte', 'farbe', 'rezyklat', 'form', 'laenge', 'breite', 'dichteGcm3', 'ausgangsartikel', 'endstaerke', 'oberflaeche', 'zeichnungsnummer', 'kunde', 'kundenSachnummer', 'stueckgewichtKg', 'einkaufseinheit', 'chargenpflichtig', 'dickentoleranzMm', 'kantenausfuehrung', 'herstellerTeilenummer']
 /** Vorlage, bei der nur die genannten Felder gelten; alle übrigen entfallen. */
 const vorlage = (kennung: string, art: string, formen: string[], basis: string, felder: Artikelvorlage['felder']): Artikelvorlage => ({
-  kennung, art, bezeichnung: kennung, formen, basiseinheit: basis, lagereinheit: basis, vorartikel: false,
+  kennung, art, bezeichnung: kennung, formen, basiseinheit: basis, lagereinheit: basis, einkaufseinheit: null, verkaufseinheit: null, nurKunststoff: false, vorartikel: false,
   felder: { ...Object.fromEntries(alleFelder.map((x) => [x, 'Entfaellt' as const])), ...felder },
 })
 const PRESSPLATTE = vorlage('pressplatte', 'Eigenhalbzeug', ['Platte'], 'KG', { werkstoff: 'Pflicht', sorte: 'Pflicht', farbe: 'Pflicht', form: 'Vorbelegt', laenge: 'Pflicht', breite: 'Pflicht', oberflaeche: 'Vorbelegt' })
@@ -157,30 +172,6 @@ describe('Zeichnungsindex', () => {
   it('Zeichnung geht in die Eingabe', () => {
     const a = { ...leeresArtikelformular(), zeichnungsteil: true, zeichnungsnummer: 'Z-1', zeichnungsindex: 'B' }
     expect(artikelformularZuEingabe(a, undefined, false, 0).eingabe).toMatchObject({ zeichnungsteil: true, zeichnungsnummer: 'Z-1', zeichnungsindex: 'B' })
-  })
-})
-
-describe('Maße und Bezeichnungsvorschlag', () => {
-  const m = (form: string, x: Partial<Record<'mass1' | 'mass2' | 'mass3' | 'laenge' | 'breite', string>>) =>
-    masskurz(form, { mass1: '', mass2: '', mass3: '', laenge: '', breite: '', ...x })
-  it.each([
-    ['StangeRund', { mass1: '40', laenge: '6000' }, 'Ø 40, L 6000'],
-    ['Rohr', { mass1: '60,3', mass2: '5' }, 'Ø 60,3 × 5'],
-    ['Flach', { mass1: '50', mass2: '10' }, '50 × 10'],
-    ['StangeVierkant', { mass1: '30' }, '30 × 30'],
-    ['Platte', { mass1: '20', laenge: '2000', breite: '1000' }, '20 mm, 2000 × 1000'],
-    ['Blech', { mass1: '3' }, '3 mm'],
-    ['Granulat', { mass1: '3' }, ''],
-    ['Rohr', { mass1: '60' }, ''],
-  ])('%s %o → %s', (form, x, erwartet) => {
-    expect(m(form, x)).toBe(erwartet)
-  })
-  it('Vorschlag aus Form, Werkstoff, Maßen und Farbe', () => {
-    const f = { ...leeresArtikelformular(), form: 'Platte', mass1: '20', laenge: '2000', breite: '1000', farbe: 'natur' }
-    expect(bezeichnungsvorschlag('Platte', 'EN AW-7075', f)).toBe('Platte EN AW-7075 20 mm, 2000 × 1000 natur')
-    expect(bezeichnungsvorschlag('Platte', 'PE 1000', { ...f, oberflaeche: 'Pressblank' })).toBe('Platte PE 1000 20 mm, 2000 × 1000 natur pressblank')
-    expect(bezeichnungsvorschlag(undefined, '', { ...leeresArtikelformular(), form: 'Granulat' })).toBe('')
-    expect(bezeichnungsvorschlag('Teil', 'POM-C', { ...leeresArtikelformular(), form: 'Teil' })).toBe('')
   })
 })
 

@@ -258,6 +258,7 @@ Browser-eigene Bedienelemente (`select`, `datalist`, `confirm`, `prompt`, `alert
   Text sichtbar, ein Fehler im zugeklappten Teil klappt auf (sonst findet `mitFehlerfokus` das Feld nicht).
 - **Änderungsprotokoll**: Neue protokollierte Felder in `FELDER` (`lib/protokoll.ts`) mit Bezeichnung und Einheit eintragen; Namen, die nur die Seite kennt (Schemazeilen, Ids),
   über `<Aenderungen namen={…}>`. Leere Felder neuer oder entfernter Kindzeilen schreibt der Kern nicht mit.
+- **Schritte** (geführte Anlage): `Schrittleiste` mit `aria-current="step"`, erledigte Schritte anklickbar; beim Wechsel Fokus ins erste Feld, „Schritt 2 von 4“ als `role="status"`, Strg+Enter = weiter.
 - **Nach dem Sichern** behalten Tabellenzeilen ihren `key` (`behalteSchluessel`), sonst geht der Fokus bei Strg+S verloren.
 - **Zuletzt bearbeitet** (`lib/zuletzt.ts`): neue Objektart in `ARTEN` und `namen` eintragen. Im Browser liegen nur Art und Nummer.
 
@@ -543,12 +544,20 @@ Dimension.
 
 **Artikelarten und Vorlagen:** `Domain/Artikelarten.cs` (neun Arten, Ziffer, Kreis) und `Domain/Artikelvorlagen.cs` (Vorlagen mit einer
 Regel je Feld: Entfällt, Kann, Pflicht, Vorbelegt, Fest). Server und Oberfläche nutzen dieselbe Tabelle (`GET /artikelvorlagen`,
-`zeigtFeld`/`mitVorlage` in `lib/material.ts`); eine neue Vorlage ist eine Zeile dort. Die Nummer vergibt `Artikelnummern` beim Sichern und
+`zeigtFeld`/`mitVorlage` in `lib/material.ts`); eine neue Vorlage ist eine Zeile dort, danach `web/src/testdaten/artikelvorlagen.json` neu erzeugen
+(`MaterialHostTests` vergleicht). Die Nummer vergibt `Artikelnummern` beim Sichern und
 überspringt belegte. **Vorartikel:** `Domain/Vorartikel.cs` (Status, Dublettenschlüssel, Freigabehindernisse),
 `Persistenz/Vorartikeldienst.cs` (`IVorartikel`, idempotent, Sperre je Schlüssel plus eindeutiger Index). Module, die Artikel
 verwenden, prüfen `ArtikelInfo.Status`; `SucheAsync` liefert ohne `mitVorartikeln` nur freigegebene.
 
-Demodaten 900: 14 Werkstoffe, 26 Artikel (jede Art belegt, davon drei Vorartikel 50000004–50000006) und die Chargenkette 26-000001 … 26-000014 mit drei Zeugnissen.
+**Geführte Anlage:** `pages/ArtikelAnlegenPage.tsx` führt MM01 und die Freigabe eines Vorartikels (`#/vorartikel/<nr>`, `/nMM05 <nr>`); Schritte, Zuordnung Feld → Schritt, Wechsel
+der Vorlage und Einstieg (`#/artikel-anlegen/<vorlage|art|ziffer|nr>`) sind reine Funktionen in `lib/artikelanlage.ts`, die Schritte Bausteine in `components/artikel/anlage`. Jedes
+Artikelfeld gibt es einmal (`components/artikel/Artikelfelder.tsx`, `<Artikelfeld name="…" k={…} />`) für MM01 und MM02: ein neues Feld kommt dort, in `Artikelvorlagen` (Regel je
+Vorlage) und bei Bedarf in `angaben()` dazu. Prüfung, Gewicht, Bezeichnung (`Domain/Artikelbezeichnung.cs`), Einordnung und Dubletten (`Persistenz/Dublettensuche.cs`) liefert die Vorschau
+des Servers (`useArtikelvorschau`). **Sorten:** `Domain/Sorten.cs`; gepflegt mit dem Werkstoff. Das Kennzeichen im Stamm gilt, sonst der Name:
+`Sortenregeln.IstRein` und `istRein` (`lib/material.ts`), gemeinsame Fälle in `tests/sortenfaelle.json`.
+
+Demodaten 900: 14 Werkstoffe (Kunststoffe mit Sorten), 26 Artikel (jede Art belegt, davon drei Vorartikel 50000004–50000006) und die Chargenkette 26-000001 … 26-000014 mit drei Zeugnissen.
 
 | Methode | Pfad | Antwort |
 |---|---|---|
@@ -556,15 +565,15 @@ Demodaten 900: 14 Werkstoffe, 26 Artikel (jede Art belegt, davon drei Vorartikel
 | PUT, DELETE | `/api/system/mengeneinheiten/{id}` | Kennung fest; veraltet 409; verwendet → 409 mit Artikeln |
 | GET | `/api/material/werkstoffe/stamm`, `/api/material/artikel/stamm` | Arten, Zerspanungsgruppen, Formen mit Maßfeldern, Einheiten (ohne Datenbank) |
 | GET, POST | `/api/material/werkstoffe?suche=&nummer=` | Suche (Wörter einzeln, siehe „Suche in Listen“) in Nummer, Bezeichnung, Kurzname, Werkstoffnummer, Norm; `anzahlArtikel` |
-| GET, PUT, DELETE | `/api/material/werkstoffe/{id}`, `…/aenderungen` | Nummer fest; Löschen mit Artikeln → 409 (sperren) |
+| GET, PUT, DELETE | `/api/material/werkstoffe/{id}`, `…/aenderungen` | Nummer fest; Löschen mit Artikeln → 409 (sperren); `sorten[{ id?, bezeichnung, neuware, farben[], gesperrt }]` = ganzer neuer Stand, fehlt das Feld: unverändert; Fehler unter `sorten[i].feld` |
 | GET, PUT | `/api/system/nummernkreise[/{kreis}]`, `…/aenderungen` | Bereich, letzte und nächste Nummer, frei, Füllgrad, Warnung; PUT `{ von, bis, warnschwelleProzent, version }` |
 | GET | `/api/material/artikelvorlagen`, `/api/material/artikel/naechste-nummer?art=` | Arten, Vorlagen mit Feldregeln (ohne Datenbank) / voraussichtliche Nummer, frei, Warnung |
-| GET, POST | `/api/material/artikel?suche=&werkstoff=&form=&art=&vorlage=&auswahl=&nummer=` | `auswahl` = `Freigegeben` (Vorgabe), `MitVorartikeln`, `Vorartikel`, `Archiviert`, `Alle`; POST mit `vorlage`, ohne `nummer` (sonst 400, außer mit `material.artikelnummer.vorgeben`); Artikel mit `einheiten[{ einheit, zaehler, nenner, herkunft, einsInBasis, basisInEinheit, rechenweg }]` |
+| GET, POST | `/api/material/artikel?suche=&werkstoff=&form=&art=&vorlage=&auswahl=&nummer=` | `auswahl` = `Freigegeben` (Vorgabe), `MitVorartikeln`, `Vorartikel`, `Archiviert`, `Alle`; POST mit `vorlage`, ohne `nummer`, ohne `bezeichnung` gilt der Vorschlag (sonst 400, außer mit `material.artikelnummer.vorgeben`); Artikel mit `einheiten[{ einheit, zaehler, nenner, herkunft, einsInBasis, basisInEinheit, rechenweg }]` |
 | GET, PUT, DELETE | `/api/material/artikel/{id}`, `…/aenderungen` | Nummer fest; gesperrter Werkstoff nur, wenn er schon am Artikel hing |
-| GET, POST | `/api/material/artikel/{id}/freigabe`, `…/freigeben`, `…/wiederaufnehmen` | was zur Freigabe fehlt / Vorartikel freigeben (`material.artikel.freigeben`) / aus dem Archiv holen |
+| GET, POST | `/api/material/artikel/{id}/freigabe`, `…/freigeben`, `…/wiederaufnehmen` | was zur Freigabe fehlt / Vorartikel freigeben (`material.artikel.freigeben`; `{ version, index?, indexFreigeben? }` gibt den Index mit frei, dazu `material.index.freigeben`) / aus dem Archiv holen |
 | GET, POST | `/api/material/vorartikel?suche=&ansicht=` | Arbeitsliste (`Offen`, `Archivvorschlag`, `Archiviert`) mit `fehlend`; POST `{ kunde, zeichnungsnummer, index, bezeichnung, vorlage, werkstoff?, kundenSachnummer? }` → `befund` `Angelegt`, `Gefunden`, `IndexErgaenzt`, `Reaktiviert` |
 | POST, PUT | `/api/material/vorartikel/archivieren`, `…/einstellung` | Sammelarchivierung (nennt Übersprungene) / Frist in Monaten |
-| POST | `/api/material/artikel/vorschau?id=` | Feldfehler und Umrechnung wie beim Sichern, ohne zu sichern (mit `id` wie beim Ändern) |
+| POST | `/api/material/artikel/vorschau?id=&freigabe=` | wie beim Sichern, ohne zu sichern: `fehler`, `einheiten`, `bezeichnungsvorschlag`, `rezyklat`, `chargenpflichtig`, `sorteBekannt`, `dubletten[{ nummer, bezeichnung, grund }]`; mit `id` wie beim Ändern, mit `freigabe=true` samt offenen Punkten der Freigabe |
 | POST, DELETE | `/api/material/artikel/{id}/indizes[/{indexId}?version=]` | Zeichnungsindex anlegen (`in Arbeit`, Grund Pflicht) bzw. löschen (nur `in Arbeit`) |
 | POST | `/api/material/artikel/{id}/indizes/{indexId}/freigeben`, `…/aktuell`, `…/sperren` | `{ version, grund? }`; Freigabe macht den Index aktuell, ältere bleiben freigegeben (bestellbar); sperren nur mit Grund, nicht den aktuellen; Recht `material.index.freigeben` |
 | POST | `/api/material/umrechnen` | Proberechner `{ basiseinheit, einheiten, wert, von, nach, preis? }` → `{ ergebnis, weg, betrag }`; fehlende Brücke 400 |

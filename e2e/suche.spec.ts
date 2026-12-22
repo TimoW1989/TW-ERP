@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, mitDatenbank, OHNE_DB, test, waehleVorlage } from './fixtures'
+import { expect, mitDatenbank, OHNE_DB, test, waehleVorlage, weiter } from './fixtures'
 
 // Gemeinsame Suchlogik der Listen (lib/suche): Wörter einzeln, Ø, ×/x, Komma/Punkt und Leerzeichen egal.
 const LISTEN: { name: string; hash: string; faelle: [string, string][]; nichts: string }[] = [
@@ -41,14 +41,19 @@ test('KA03: Wörter einzeln und Nummer', async ({ page, request }) => {
 test.describe('Werkstoff über Kurznamen', () => {
   test.use({ rolle: 'av' })
 
-  test('MM01: „C45“ zeigt 1.0503, unbekannter Name mit Vorschlag', async ({ page, request }) => {
+  test('MM01: „C45“ zeigt 1.0503, unbekannter Name mit Hinweis', async ({ page, request }) => {
     test.skip(!(await mitDatenbank(request)), OHNE_DB)
     await page.goto('/#/artikel-anlegen')
     await waehleVorlage(page, 'Fertigteil', 'drehteil')
-    const feld = page.getByRole('combobox', { name: 'Werkstoff' })
+    await weiter(page, 'Werkstoff')
+    const feld = page.getByRole('searchbox', { name: 'Werkstoff suchen' })
+    const zeilen = page.getByRole('table', { name: 'Werkstoff' }).locator('tbody tr')
     await feld.fill('c45')
-    await expect(page.locator('#mm-werkstoff-msg')).toContainText('1.0503 · C45')
+    await expect(zeilen).toHaveCount(1)
+    await expect(zeilen).toContainText('1.0503')
+    await feld.fill('gibt es nicht')
+    await expect(zeilen).toContainText('Kein Werkstoff passt zur Suche.')
     await feld.fill('PE 1000')
-    await expect(page.locator('#mm-werkstoff-msg')).toContainText('PE1000')
+    await expect(zeilen).toContainText('PE1000')
   })
 })

@@ -15,6 +15,18 @@ internal static class Artikelpruefung
     internal sealed class Pruefstand
     {
         public Artikelumrechnungsergebnis? Umrechnung { get; set; }
+
+        /// <summary>Eingabe mit den ergänzten Werten (Vorgaben der Vorlage, Platte, Sorte, Kennzeichen).</summary>
+        public ArtikelEingabe? Werte { get; set; }
+
+        public Artikelart? Art { get; set; }
+
+        public WerkstoffEintrag? Werkstoff { get; set; }
+
+        public string? Bezeichnungsvorschlag { get; set; }
+
+        /// <summary>Steht die Sorte im Stamm des Werkstoffs? null = keine Sorte oder kein Kunststoff.</summary>
+        public bool? SorteBekannt { get; set; }
     }
 
     private static string? Leer(string? s) => WerkstoffEndpunkte.Leer(s);
@@ -32,7 +44,8 @@ internal static class Artikelpruefung
         a.DichteGcm3, a.Farbe, a.Sorte, Enum.Parse<Rezyklatart>(a.Rezyklat), a.Chargenpflichtig, a.Basiseinheit, a.Lagereinheit, a.Einkaufseinheit, a.Verkaufseinheit,
         [.. a.Einheiten.Where(e => e.Herkunft == nameof(Einheitherkunft.Manuell) && !IstStueckbruecke(a, e.Einheit)).Select(e => new EinheitEingabe(e.Einheit, e.Zaehler, e.Nenner))],
         a.Gesperrt, a.Version, a.Zeichnungsteil, a.Zeichnungsnummer, a.Zeichnungsindex, a.Vorlage,
-        a.Oberflaeche is null ? null : Enum.Parse<Oberflaeche>(a.Oberflaeche), a.Ausgangsartikel, a.Endstaerke, a.StueckgewichtKg, a.Kunde, a.KundenSachnummer, a.ErsetztDurch);
+        a.Oberflaeche is null ? null : Enum.Parse<Oberflaeche>(a.Oberflaeche), a.Ausgangsartikel, a.Endstaerke, a.StueckgewichtKg, a.Kunde, a.KundenSachnummer, a.ErsetztDurch,
+        a.DickentoleranzMm, a.Kantenausfuehrung is null ? null : Enum.Parse<Kantenausfuehrung>(a.Kantenausfuehrung), a.HerstellerTeilenummer);
 
     /// <summary>Diese Umrechnung von Hand entsteht aus dem Stückgewicht und wird nicht noch einmal eingegeben.</summary>
     private static bool IstStueckbruecke(ArtikelEintrag a, string einheit) => a.StueckgewichtKg is not null && einheit == (a.Basiseinheit == "STK" ? "KG" : "STK");
@@ -40,7 +53,8 @@ internal static class Artikelpruefung
     internal static Vorlagenwerte Vorlagenwerte(ArtikelEingabe e, bool kunststoff) => new(
         e.Form, Masse(e), Leer(e.Werkstoff) is not null, kunststoff, Leer(e.Sorte), Leer(e.Farbe), e.DichteGcm3 is not null, Leer(e.Ausgangsartikel), e.Endstaerke, e.Oberflaeche,
         Leer(e.Zeichnungsnummer), Leer(e.Kunde), Leer(e.KundenSachnummer), e.StueckgewichtKg, e.Rezyklat, e.Chargenpflichtig,
-        (e.Einheiten ?? []).Any(b => Einheiten.Finde(b.Einheit)?.Dimension == Dimension.Laenge), Leer(e.Einkaufseinheit));
+        (e.Einheiten ?? []).Any(b => Einheiten.Finde(b.Einheit)?.Dimension == Dimension.Laenge), Leer(e.Einkaufseinheit),
+        e.DickentoleranzMm, e.Kantenausfuehrung, Leer(e.HerstellerTeilenummer));
 
     /// <summary>
     /// Alle Regeln: Art und Vorlage (nach dem Anlegen bzw. der Freigabe fest), Feldregeln der Vorlage, Platte des Zuschnitts,
@@ -82,17 +96,39 @@ internal static class Artikelpruefung
             }
         }
         var kunststoff = werkstoff?.Art == nameof(Werkstoffart.Kunststoff);
-        e = e with { Rezyklat = e.Rezyklat ?? Artikelvorlagen.Rezyklatvorschlag(vorlage, kunststoff, e.Sorte) };
+        // Der Zuschnitt trägt Sorte und Kennzeichen seiner Platte; geprüft wurden sie dort.
+        var sorte = kunststoff && platte is null && Leer(e.Sorte) is not null
+            ? (await db.Set<SorteEintrag>().AsNoTracking().Where(s => s.WerkstoffId == werkstoff!.Id).ToListAsync(ct)).FirstOrDefault(s => Sortenregeln.Gleich(s.Bezeichnung, e.Sorte))
+            : null;
+        if (sorte is not null && !Sortenregeln.Gleich(e.Sorte, vorhanden?.Sorte))
+        {
+            e = e with { Sorte = sorte.Bezeichnung };
+        }
+        // Ohne Angabe gilt der Vorschlag; am Bestand bleibt das Kennzeichen, solange Werkstoff und Sorte dieselben sind.
+        var gleichesMaterial = vorhanden is not null && vorhanden.WerkstoffId == werkstoff?.Id && Sortenregeln.Schluessel(vorhanden.Sorte) == Sortenregeln.Schluessel(e.Sorte);
+        e = e with { Rezyklat = e.Rezyklat ?? (gleichesMaterial ? Enum.Parse<Rezyklatart>(vorhanden!.Rezyklat) : Sortenregeln.Vorschlag(vorlage, kunststoff, e.Sorte, sorte?.Neuware)) };
+        var form = e.Form ?? vorlage?.Formen[0] ?? Halbzeugform.Teil;
+        var bezeichnungsvorschlag = vorlage is null ? null : Artikelbezeichnung.Vorschlag(new(
+            vorlage, form, Halbzeuggeometrie.Normieren(form, Masse(e)),
+            werkstoff is null ? null : Artikelbezeichnung.Werkstoffname(ArtVon(werkstoff), werkstoff.Nummer, werkstoff.Bezeichnung, werkstoff.Kurzname),
+            ArtVon(werkstoff), e.Sorte, e.Farbe, e.Rezyklat.Value, e.Oberflaeche, e.Endstaerke));
+        if (vorhanden is null && Leer(e.Bezeichnung) is null)
+        {
+            // Ohne eigene Bezeichnung gilt beim Anlegen der Vorschlag aus genau den gesicherten Angaben.
+            e = e with { Bezeichnung = bezeichnungsvorschlag };
+        }
 
         var manuell = (e.Einheiten ?? []).Select(b => new Bruecke(b.Einheit ?? "", b.Zaehler, b.Nenner)).ToList();
         var (regelfehler, ergebnis) = Artikelregeln.Pruefe(
             new Artikelwerte(e.Nummer, e.Bezeichnung, art, e.Form, e.Form is { } f ? Halbzeuggeometrie.Normieren(f, Masse(e)) : Masse(e), e.DichteGcm3, werkstoff?.DichteGcm3,
                 e.Basiseinheit, e.Lagereinheit, e.Einkaufseinheit, e.Verkaufseinheit, manuell, e.Farbe, e.Sorte, e.Zeichnungsteil, e.Zeichnungsnummer, e.Zeichnungsindex, e.Rezyklat,
-                e.Endstaerke, e.StueckgewichtKg, e.Kunde, e.KundenSachnummer),
+                e.Endstaerke, e.StueckgewichtKg, e.Kunde, e.KundenSachnummer, e.DickentoleranzMm, e.HerstellerTeilenummer),
             zaehleinheitBekannt);
         if (stand is not null)
         {
             stand.Umrechnung = ergebnis;
+            (stand.Werte, stand.Art, stand.Werkstoff, stand.Bezeichnungsvorschlag) = (e, art, werkstoff, bezeichnungsvorschlag);
+            stand.SorteBekannt = kunststoff && Leer(e.Sorte) is not null ? platte is not null || sorte is not null : null;
         }
         foreach (var (feld, meldung) in regelfehler)
         {
@@ -106,6 +142,19 @@ internal static class Artikelpruefung
             foreach (var (feld, meldung) in Artikelvorlagen.Pruefe(vorlage, Vorlagenwerte(e, kunststoff), vorartikel).Where(x => !schonVorher.ContainsKey(x.Key)))
             {
                 fehler.TryAdd(feld, meldung);
+            }
+        }
+        // Bestand bleibt gültig: geprüft wird nur, was neu ist oder sich an Werkstoff, Sorte oder Kennzeichen ändert.
+        var wieBisher = gleichesMaterial && vorhanden!.Rezyklat == e.Rezyklat.ToString();
+        if (kunststoff && platte is null && !wieBisher && Leer(e.Sorte) is { } name && vorlage?.Regel("sorte") != Feldregel.Entfaellt)
+        {
+            if (sorte is { Gesperrt: true } && !Sortenregeln.Gleich(vorhanden?.Sorte, sorte.Bezeichnung))
+            {
+                fehler.TryAdd("sorte", $"Die Sorte {sorte.Bezeichnung} ist gesperrt und für neue Artikel nicht wählbar.");
+            }
+            if (Sortenregeln.Widerspruch(vorlage, name, sorte?.Neuware, e.Rezyklat.Value) is { } widerspruch)
+            {
+                fehler.TryAdd(widerspruch.Feld, widerspruch.Meldung);
             }
         }
         if (werkstoffFehler is not null)
@@ -137,6 +186,8 @@ internal static class Artikelpruefung
         }
         return (fehler, fehler.Count > 0 || art is null || ergebnis is null ? null : new Plan(e, art.Value, vorlage, werkstoff, platte, ergebnis));
     }
+
+    internal static Werkstoffart? ArtVon(WerkstoffEintrag? w) => Enum.TryParse<Werkstoffart>(w?.Art, out var art) ? art : null;
 
     internal static string Doppelt(string nummer) => $"Den Artikel {nummer} gibt es schon.";
 

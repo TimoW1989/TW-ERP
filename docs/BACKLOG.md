@@ -214,7 +214,12 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
       Kunden-Sachnummer, „Ersetzt durch“. MM01 fragt Art und Vorlage und zeigt nur deren Felder. A1: Status Vorartikel/Freigegeben/
       Archiviert, `IVorartikel.AnlegenOderFindenAsync`, MM05 (erfassen, Arbeitsliste mit „fehlt“, Archivvorschlag), Freigabe mit
       Pflichtfeldprüfung in MM02, Ereignis `material.artikel.freigegeben`. Demo 900 umnummeriert, andere Mandanten behalten ihre Nummern.
-   5. **N3** geführte Artikelanlage (Artikelart → Werkstoff → Angaben → Zusammenfassung).
+   5. ~~**N3**~~ (umgesetzt 22.12.) geführte Artikelanlage (Artikelart → Werkstoff → Angaben → Zusammenfassung).
+      **Stand 22.12.:** MM01 führt in vier Schritten mit Vorschau, Gewicht mit Rechenweg und Bezeichnungsvorschlag; Kacheln per Klick oder Taste 1–9,
+      Strg+Enter weiter, Strg+S legt an, sobald nichts fehlt. Einstieg auch mit Vorlage, Art, Ziffer oder Artikel zum Kopieren (`/nMM01 pressplatte`).
+      Hinweis auf mögliche Dubletten. Sortenstamm am Werkstoff (MW02), aus dem Bestand aller Mandanten übernommen; Dickentoleranz und Kanten am
+      Zuschnitt, Hersteller-Teilenummer an Zugekauftem. MM05 öffnet Vorartikel in derselben Führung beim ersten fehlenden Schritt und gibt Artikel und
+      Index zusammen frei. MM02 nutzt dieselben Feldbausteine und führt zu den Chargen des Artikels.
    6. **Detailkalkulation je Technologie** ([Konzept](konzepte/detailkalkulation-technologien.md)): 5a Grundlage und
       Drehen, 5b Fräsen; ohne Arbeitsplatz erst Technologie wählen. Danach Sägen mit Hobeln und Plattenpressen vor Blech
       ([Plattenbearbeitung](konzepte/plattenbearbeitung.md): Übermaß, Zwischenstärken, Reihenfolge).
@@ -305,12 +310,17 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Praxisrunde N3 (22.12.), neu im Lager/Einkauf, ohne Vorwissen: Granulat PP-H grau im 25-kg-Sack, Rundstahl Ø 50 C45 in 3-m-Stangen und einen Faltkarton angelegt; läuft durch,
+  ein zweiter Versuch bei Stange und Karton meldete die Dublette. Angemeldet als Kalkulator, weil eine Rolle **Lager/Einkauf** fehlt (gebraucht: Artikel und Werkstoffe sehen, anlegen, ändern,
+  Chargen und Zeugnisse; ohne Kalkulationen und Kosten) – mit `lager`/`einkauf` mitliefern. Gleich behoben: Erklärung zu „REIN“ beim Werkstoff, Formel statt Hilfe am Feld Form, „Beide Mengen der Umrechnung“ am
+  Sackinhalt, „Bezeichnung entsteht aus den Angaben“ auch bei Verpackung. Hängen geblieben, offen: Ausführung und Toleranz von Stangen (blank h9, gewalzt) haben kein Feld und
+  stehen nur in der Bezeichnung, die Dublettenprüfung sieht sie nicht; „3 m“ als Länge wird abgewiesen statt umgerechnet; „Bündel“ und „Palette“ fehlen als Gebinde, anlegen geht nur in
+  CUNI; für den Lieferanten gibt es kein Feld (bis `partner`); vier Einheiten auf einmal sind viel, auch wenn die Vorschläge passen.
 - Praxisrunde N1/N2/A1 (22.12.), AV: Anfrage mit drei Zeichnungen in MM05 nur mit der Tastatur erfasst (50000007, 50000008; die dritte war die erste mit Index B in
   anderer Schreibweise und wurde erkannt), 50000007 mit Stückgewicht und Index B freigegeben, Platte 25 mm (30000006) und Granulat (10000006) angelegt; läuft durch.
-  Gleich behoben: Sorte und Farbe waren bei Kunststoff Pflicht, ohne dass das Feld es zeigte. Offen: Bei einer bekannten Zeichnung verlangt MM05 trotzdem Bezeichnung und
-  Verfahren – Treffer schon nach Kunde und Zeichnungsnummer zeigen (mit A2). In MM01 stehen Sorte und Farbe weit unter dem Werkstoff, der Bezeichnungsvorschlag nennt die
-  Werkstoffnummer statt des üblichen Namens und lässt die Sorte weg, und die Bezeichnung kommt vor den Angaben, aus denen sie entsteht (alles N3). Das Stückgewicht liegt am
-  Vorartikel unter dem Falz; ein Eintrag der „fehlt“-Liste sollte zum Feld springen. Die Freigabe des Index und die des Artikels sind zwei Knöpfe an zwei Stellen.
+  Gleich behoben: Sorte und Farbe waren bei Kunststoff Pflicht, ohne dass das Feld es zeigte. Mit N3 behoben: Sorte und Farbe stehen beim Werkstoff, Bezeichnungsvorschlag
+  mit üblichem Namen und Sorte nach den Angaben, Stückgewicht oben, „fehlt“-Einträge springen zum Feld, Index und Artikel gibt ein Knopf frei. Offen: Bei einer bekannten Zeichnung verlangt MM05 trotzdem Bezeichnung und
+  Verfahren – Treffer schon nach Kunde und Zeichnungsnummer zeigen (mit A2).
 - Praxisrunde G2 (22.12.), Kalkulator: Führungsleiste PE-HMW, 40 Stk, fünf Arbeitsgänge, von der Startseite bis „angelegt“ nur mit der Tastatur; läuft durch.
   Gleich behoben: Strg+S nahm den Fokus aus der Tabelle; F2 klappte auf, führte aber nicht in die Nebenwerte. Offen: Die Demo hat keine Säge, „Zuschnitt“
   findet keinen Arbeitsplatz (Demodaten mit 5a/Sägen ergänzen); vergessener Arbeitsgang lässt sich einfügen, ein falsch einsortierter nicht verschieben;
@@ -324,8 +334,8 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   Esc im Detaildialog der Kalkulation bricht ohne Rückfrage ab, auch wenn Elemente geändert sind.
 - Praxisrunde AV nach R1 (22.12., Drehteil C45, 200 Stk mit Verzinken, Kalkulation mit Detail, Charge suchen, Fertigungslos aus der Stange): läuft ohne Kalkulator durch. Reibungen: Die Folgecharge schlägt den ganzen Rest vor, auch wenn das Los nur einen Teil braucht – Bedarf aus Stückzahl × Zuschnittlänge vorschlagen (mit Paket 3, Zuschnittmaß); Eltern-Charge in MSC1 ohne Suchhilfe (Artikel hat sie seit G1); Kalkulation kennt weder Artikel noch Charge, der Material-Rechenweg ist Handarbeit (Paket 3); in MSC1 stehen die Eltern-Chargen unter dem Falz, die Warnung zum Überverbrauch sieht man erst nach dem Scrollen.
 - „Aktivieren“ in KS02 nimmt den gesicherten Entwurf, ungesicherte Zeilen gehen dabei verloren.
-- AV-Testrunde (v2026.12.6, 21.12.), noch offen neben R1/G2: kein Weg vom Artikel zu seinen Chargen; CR02 ohne Arbeitsraumdaten (max. Dreh-Ø, Drehlänge, Stangendurchlass) und ohne Liste zugeordneter Betriebsmittel; CM01 zählt freie Samstage als „Tage frei“; CF03 ohne Filter „fällig/überfällig“ und ohne Art „Spannmittel“, überfällig nicht gelb; MSC1 schlägt bei Stahl „Pressung“ vor; Kacheltexte und Rechtemeldung je Rolle verständlich.
-- Rest aus dem Anmelde-Gutachten (21.12.): Restzeit einer Kontosperre in der Meldung; „Passwort anzeigen“ auch in der Ersteinrichtung; Dev-Favicon in `--warning`; `tw-input-short` bei MM01 und Charge; Version in Dev doppelt (Kopfleiste und Karte).
+- AV-Testrunde (v2026.12.6, 21.12.), noch offen neben R1/G2: CR02 ohne Arbeitsraumdaten (max. Dreh-Ø, Drehlänge, Stangendurchlass) und ohne Liste zugeordneter Betriebsmittel; CM01 zählt freie Samstage als „Tage frei“; CF03 ohne Filter „fällig/überfällig“ und ohne Art „Spannmittel“, überfällig nicht gelb; MSC1 schlägt bei Stahl „Pressung“ vor; Kacheltexte und Rechtemeldung je Rolle verständlich.
+- Rest aus dem Anmelde-Gutachten (21.12.): Restzeit einer Kontosperre in der Meldung; „Passwort anzeigen“ auch in der Ersteinrichtung; Dev-Favicon in `--warning`; `tw-input-short` bei der Charge (MM01/MM02 mit N3 erledigt); Version in Dev doppelt (Kopfleiste und Karte).
 - Ereignisse: Oberfläche für die Totliste (Ansehen, erneut zustellen) fehlt; erster Nutzer von IBetriebskalender steht aus.
 - Material: Datumsfelder zeigen in Tests mm/dd/yyyy (Locale fest auf de-DE setzen).
 - Praxisrunde Kalkulator Demo 900 (21.12.): Schema aus STANDARD mit VtGK 9 % angelegt und aktiviert, Konsole damit 25,69 € (STANDARD 25,03 €) gesichert; Version 2 mit 12 % aktiviert → gesicherte Kalkulation bleibt bei Version 1 und 25,69 €, auch nach erneutem Sichern; Umstellen auf 2 ergibt 26,34 €. Reibungen: Protokoll der neuen Version zeigt „Angelegt“ ohne Herkunft („aus Version 1“). Ein Neuanlegen „Als Vorlage kopieren“ verlangt eine neue Kennung; dass „Neue Version“ der Weg für Satzänderungen ist, erklärt nur der Hinweis auf der Seite.
@@ -354,6 +364,22 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Annahmen
 
+- N3 geführte Artikelanlage (22.12.), auch Abweichungen von Entwurf und Konzept:
+  - Nach der Wahl zeigt der Schritt Werkstoff nur noch die gewählte Zeile, damit Sorte und Farbe gleich darunter stehen. Das Nummernfeld bei den Angaben entfällt (steht in der
+    Vorschau). Kacheln im Raster 3 × 3 in der Größe der Startseite.
+  - Bei Baugruppe, Handelsware und Hilfsstoff ist der Schritt Werkstoff freiwillig und bleibt sichtbar, mit dem Hinweis „einfach Weiter“; Pressplatte, Extrusionsprofil, Spritzgussteil,
+    Granulat, Eigenmischung und Mahlgut bieten nur Kunststoffe an (Filter, keine Prüfung).
+  - Sorten hängen am Werkstoff und ändern sich mit ihm (eine Version, ein Protokoll, Rechte wie Werkstoff ändern). Verwendete Sorten: Name fest, sperren statt löschen, und die Einordnung
+    darf keinem Artikel widersprechen, der sie trägt.
+  - Migration in allen Mandanten: jede Sorte, die ein Kunststoffartikel als Text trägt, wird Stammsatz; Neuware nur „REIN“, wenn alle Artikel damit Neuware sind. Artikel
+    bleiben unverändert, auch ein als Neuware geführtes „Schwarz“; erst eine Änderung an Werkstoff, Sorte oder Kennzeichen wird geprüft.
+  - Einordnung einer Kunststoffsorte (Regel des Nutzers): steht sie im Sortenstamm, gilt deren Kennzeichen; sonst ist REIN als eigenes Wort Neuware und alles andere Rezyklat.
+    In MW02 ist der Haken „Neuware“ für „REIN“ vorbelegt und änderbar. MM01 legt keine Sorten an.
+  - Ein zugekauftes Halbzeug oder Fertigteil aus Kunststoff ohne Sorte gilt weiter als Neuware (Sorte ist dort Kann); das Feld sagt es.
+  - Dickentoleranz (± mm) und Kantenausführung gibt es laut Konzepttabelle nur am Standardzuschnitt, Vorgabe „sägerau“; für Platten kommt die Toleranz mit Plattenpressen.
+  - Der Dublettenhinweis zählt gesperrte Artikel und Vorartikel mit, archivierte nicht; Profile unterscheidet zusätzlich das Metergewicht.
+  - Vorartikel: Strg+S sichert zwischen, freigegeben wird erst im letzten Schritt; vorgewählt ist der jüngste Index in Arbeit, die Freigabe braucht dafür auch `material.index.freigeben`.
+    Wer nicht freigeben darf, kommt aus MM05 weiter in den Artikel (MM02/MM03).
 - N1/N2/A1 Nummernkreise, Artikelarten, Vorartikel (22.12.), auch Abweichungen von den Konzepten:
   - Umnummerierung nur im Demomandanten 900, einmalig beim ersten Start mit Demodaten und ohne Zurücksetzen: auch eigene Testartikel dort
     bekommen neue Nummern, die alte bleibt als Altnummer suchbar, das Protokoll nennt sie. In allen anderen Mandanten behält jeder Artikel

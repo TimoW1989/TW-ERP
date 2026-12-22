@@ -3,7 +3,7 @@ import type { AenderungFeld, Schemazeilenvorgabe } from './api'
 import { formatDate } from './datum'
 import { formatNumber } from './format'
 import { BASIS_TEXT } from './kalkulationFormular'
-import { ARTIKELSTATUS, OBERFLAECHE } from './material'
+import { ARTIKELSTATUS, KANTENAUSFUEHRUNG, OBERFLAECHE } from './material'
 import { BEZUG_TEXT, KOSTENART_TEXT, ROLLE_TEXT, STATUS_TEXT, ZEILENTYP_TEXT } from './schema'
 
 const ZEIT = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Berlin' })
@@ -76,6 +76,11 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   Endstaerke: f('Endstärke', 'mm'),
   Oberflaeche: f('Oberfläche', undefined, OBERFLAECHE),
   Ausgangsartikel: f('Ausgangsartikel (Platte)'),
+  DickentoleranzMm: f('Dickentoleranz ±', 'mm'),
+  Kantenausfuehrung: f('Kantenausführung', undefined, KANTENAUSFUEHRUNG),
+  HerstellerTeilenummer: f('Hersteller-Teilenummer'),
+  Neuware: f('Neuware'),
+  Farben: f('Farben'),
   ErsetztDurch: f('Ersetzt durch'),
   Laenge: f('Länge', 'mm'),
   Breite: f('Breite', 'mm'),

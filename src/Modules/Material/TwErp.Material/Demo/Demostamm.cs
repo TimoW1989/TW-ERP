@@ -24,6 +24,29 @@ internal static class Demostamm
         new("PET", "PET (Polyethylenterephthalat)", "PET", Werkstoffart.Kunststoff, 1.39m, "KT", null, null),
     ];
 
+    /// <summary>
+    /// Sorten der Demo-Kunststoffe: nur REIN ist als Neuware gekennzeichnet, Schwarz, Grün, Schwarz-Bunt und Confetti-Bunt sind
+    /// Rezyklat (regeneriert).
+    /// </summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<SorteEingabe>> Sorten { get; } = new Dictionary<string, IReadOnlyList<SorteEingabe>>
+    {
+        ["PE1000"] = Pe,
+        ["PE500"] = Pe,
+        ["PP-H"] = [new("REIN", Neuware: true, ["natur", "grau"]), new("Schwarz", Farben: ["schwarz"])],
+        ["PA6"] = [new("REIN", Neuware: true, ["natur", "schwarz"])],
+        ["POM-C"] = [new("REIN", Neuware: true, ["natur", "schwarz"])],
+        ["PET"] = [new("REIN", Neuware: true, ["natur", "schwarz"])],
+    };
+
+    private static IReadOnlyList<SorteEingabe> Pe =>
+    [
+        new("REIN", Neuware: true, ["natur"]),
+        new("Schwarz", Farben: ["schwarz"]),
+        new("Grün", Farben: ["grün"]),
+        new("Schwarz-Bunt", Farben: ["schwarz"]),
+        new("Confetti-Bunt", Farben: ["bunt"]),
+    ];
+
     /// <summary>Kunde der Demo-Zeichnungsteile (erfunden).</summary>
     private const string Kunde = "Demokunde 10001";
 

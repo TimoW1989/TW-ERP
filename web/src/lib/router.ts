@@ -11,9 +11,9 @@
 //   #/benutzer[/<id>|/neu] → Benutzer (SU01), #/rollen[/<id>|/neu[/<vorlage>]] → Rollen (PFCG), #/passwort → eigenes Passwort (SU3),
 //   #/mandanten → Mandantenverwaltung (SCC4, nur Systemverwalter), #/module → installierte Module und Version (SM01),
 //   #/einheiten → Mengeneinheiten (CUNI), #/werkstoffe[/<nr>] → Werkstoffe (MW02), #/werkstoff-anlegen[/<vorlage>] (MW01),
-//   #/artikel[/<nr>] → Artikel (MM02), #/artikel-anzeigen/<nr> (MM03), #/artikel-anlegen[/<vorlage>] (MM01),
-//   #/vorartikel → Arbeitsliste der Vorartikel (MM05), #/nummernkreise → Bereiche der Nummernkreise (SNRO),
-//   #/chargen[/<nr>] → Chargen (MSC2), #/charge-anzeigen/<nr> (MSC3), #/charge-anlegen[/<eltern>] (MSC1),
+//   #/artikel[/<nr>] → Artikel (MM02), #/artikel-anzeigen/<nr> (MM03), #/artikel-anlegen[/<vorlage|art|ziffer|nr>] (MM01),
+//   #/vorartikel[/<nr>] → Arbeitsliste der Vorartikel bzw. einen geführt freigeben (MM05), #/nummernkreise → Bereiche der Nummernkreise (SNRO),
+//   #/chargen[/<nr>|/artikel/<nr>] → Chargen (MSC2), auch zu einem Artikel, #/charge-anzeigen/<nr> (MSC3), #/charge-anlegen[/<eltern>] (MSC1),
 //   #/verwendung[/<nr>] → Verwendungsnachweis rückwärts und vorwärts (MB56),
 //   #/betriebsmittel[/<nr>] → Betriebsmittel (CF02), #/betriebsmittel-anzeigen[/<nr>] (CF03), #/betriebsmittel-anlegen[/<vorlage>] (CF01),
 //   #/energiepreise → Energiepreise je Energieart (OP4E).
@@ -49,10 +49,13 @@ export type Route =
   | { page: 'werkstoff-anlegen'; vorlage?: string }
   | { page: 'artikelliste' }
   | { page: 'artikel'; nummer: string; nurAnzeigen?: boolean }
+  /** `vorlage`: Kennung einer Vorlage, Artikelart, Ziffer 1–9 oder Nummer des Artikels, der kopiert wird (lib/artikelanlage). */
   | { page: 'artikel-anlegen'; vorlage?: string }
   | { page: 'vorartikel' }
+  | { page: 'vorartikel-freigeben'; nummer: string }
   | { page: 'nummernkreise' }
-  | { page: 'chargen'; nurAnzeigen?: boolean }
+  /** `artikel`: nur die Chargen dieses Artikels (Suche vorbelegt). */
+  | { page: 'chargen'; nurAnzeigen?: boolean; artikel?: string }
   | { page: 'charge'; nummer: string; nurAnzeigen?: boolean }
   | { page: 'charge-anlegen'; eltern?: string }
   | { page: 'verwendung'; nummer?: string }
@@ -166,7 +169,7 @@ export function parseHash(hash: string): Route {
   if (rk?.[1]) return { page: 'rolle', id: 'neu', vorlage: decodeURIComponent(rk[1]) }
   const r = /^\/rollen\/([^/]+)$/i.exec(path)
   if (r?.[1]) return { page: 'rolle', id: decodeURIComponent(r[1]) }
-  const mat = /^\/(werkstoffe|werkstoff-anlegen|artikel|artikel-anzeigen|artikel-anlegen)\/([^/]+)$/i.exec(path)
+  const mat = /^\/(werkstoffe|werkstoff-anlegen|artikel|artikel-anzeigen|artikel-anlegen|vorartikel)\/([^/]+)$/i.exec(path)
   if (mat?.[1] && mat[2]) {
     const nr = decodeURIComponent(mat[2])
     switch (mat[1].toLowerCase()) {
@@ -174,9 +177,12 @@ export function parseHash(hash: string): Route {
       case 'werkstoff-anlegen': return { page: 'werkstoff-anlegen', vorlage: nr }
       case 'artikel': return { page: 'artikel', nummer: nr }
       case 'artikel-anzeigen': return { page: 'artikel', nummer: nr, nurAnzeigen: true }
+      case 'vorartikel': return { page: 'vorartikel-freigeben', nummer: nr }
       default: return { page: 'artikel-anlegen', vorlage: nr }
     }
   }
+  const zuArtikel = /^\/(chargen|charge-anzeigen)\/artikel\/([^/]+)$/i.exec(path)
+  if (zuArtikel?.[1] && zuArtikel[2]) return { page: 'chargen', nurAnzeigen: zuArtikel[1].toLowerCase() === 'charge-anzeigen', artikel: decodeURIComponent(zuArtikel[2]) }
   const ch = /^\/(chargen|charge-anzeigen|charge-anlegen|verwendung)\/([^/]+)$/i.exec(path)
   if (ch?.[1] && ch[2]) {
     const nr = decodeURIComponent(ch[2])
@@ -231,8 +237,9 @@ export function hrefFor(route: Route): string {
     case 'artikel': return `#/${route.nurAnzeigen ? 'artikel-anzeigen' : 'artikel'}/${encodeURIComponent(route.nummer)}`
     case 'artikel-anlegen': return route.vorlage ? `#/artikel-anlegen/${encodeURIComponent(route.vorlage)}` : '#/artikel-anlegen'
     case 'vorartikel': return '#/vorartikel'
+    case 'vorartikel-freigeben': return `#/vorartikel/${encodeURIComponent(route.nummer)}`
     case 'nummernkreise': return '#/nummernkreise'
-    case 'chargen': return route.nurAnzeigen ? '#/charge-anzeigen' : '#/chargen'
+    case 'chargen': return `#/${route.nurAnzeigen ? 'charge-anzeigen' : 'chargen'}${route.artikel ? `/artikel/${encodeURIComponent(route.artikel)}` : ''}`
     case 'charge': return `#/${route.nurAnzeigen ? 'charge-anzeigen' : 'chargen'}/${encodeURIComponent(route.nummer)}`
     case 'charge-anlegen': return route.eltern ? `#/charge-anlegen/${encodeURIComponent(route.eltern)}` : '#/charge-anlegen'
     case 'verwendung': return route.nummer ? `#/verwendung/${encodeURIComponent(route.nummer)}` : '#/verwendung'
@@ -258,7 +265,7 @@ export function routeForTcode(input: string): Route | null {
   const kalk = /^KA02\s+(\d+)$/i.exec(ohnePraefix)
   if (kalk?.[1]) return { page: 'kalkulation-bearbeiten', nummer: Number(kalk[1]) }
   // Werkstoffnummern dürfen Leerzeichen enthalten („MW02 EN AW-6082“).
-  const mat = /^(MW01|MW02|MM01|MM02|MM03)\s+(\S.*)$/i.exec(ohnePraefix)
+  const mat = /^(MW01|MW02|MM01|MM02|MM03|MM05)\s+(\S.*)$/i.exec(ohnePraefix)
   if (mat?.[1] && mat[2]) {
     const nr = mat[2].trim()
     switch (mat[1].toUpperCase()) {
@@ -266,6 +273,7 @@ export function routeForTcode(input: string): Route | null {
       case 'MW02': return { page: 'werkstoff', nummer: nr }
       case 'MM01': return { page: 'artikel-anlegen', vorlage: nr }
       case 'MM02': return { page: 'artikel', nummer: nr }
+      case 'MM05': return { page: 'vorartikel-freigeben', nummer: nr }
       default: return { page: 'artikel', nummer: nr, nurAnzeigen: true }
     }
   }
@@ -339,6 +347,7 @@ export function berechtigungFuer(route: Route): string | null {
     case 'artikel': return 'material.artikel.sehen'
     case 'artikel-anlegen': return 'material.artikel.anlegen'
     case 'vorartikel': return 'material.vorartikel.anlegen'
+    case 'vorartikel-freigeben': return 'material.artikel.freigeben'
     case 'nummernkreise': return 'system.nummernkreis.sehen'
     case 'chargen':
     case 'charge':
@@ -361,6 +370,7 @@ const TCODE_JE_SEITE: Partial<Record<Route['page'], string>> = {
   werkstoff: 'MW02',
   'werkstoff-anlegen': 'MW01',
   'artikel-anlegen': 'MM01',
+  'vorartikel-freigeben': 'MM05',
   'charge-anlegen': 'MSC1',
   verwendung: 'MB56',
 }

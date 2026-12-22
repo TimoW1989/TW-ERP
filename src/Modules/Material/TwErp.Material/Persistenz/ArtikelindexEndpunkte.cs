@@ -147,12 +147,35 @@ internal static class ArtikelindexEndpunkte
         var jetzt = DateTimeOffset.UtcNow;
         if (vorher != Indexstatus.Freigegeben && z.Status == Indexstatus.Freigegeben)
         {
-            z.FreigegebenAm ??= jetzt;
-            z.GueltigAb ??= DateOnly.FromDateTime(jetzt.UtcDateTime);
-            // Ausgangsbuch: gespeichert mit derselben Transaktion wie die Freigabe, zugestellt vom Zusteller des Hosts.
-            db.Veroeffentlichen(new ArtikelindexFreigegeben(a.Nummer, z.Index, z.GueltigAb, z.Aktuell));
+            Freigegeben(db, a, z, jetzt);
         }
         return await SichernAsync(db, a, e.Version, jetzt, ct);
+    }
+
+    private static void Freigegeben(MaterialDbContext db, ArtikelEintrag a, ArtikelIndexEintrag z, DateTimeOffset jetzt)
+    {
+        z.FreigegebenAm ??= jetzt;
+        z.GueltigAb ??= DateOnly.FromDateTime(jetzt.UtcDateTime);
+        // Ausgangsbuch: gespeichert mit derselben Transaktion wie die Freigabe, zugestellt vom Zusteller des Hosts.
+        db.Veroeffentlichen(new ArtikelindexFreigegeben(a.Nummer, z.Index, z.GueltigAb, z.Aktuell));
+    }
+
+    /// <summary>
+    /// Index zusammen mit dem Artikel freigeben: den genannten, sonst den jüngsten in Arbeit. Gesperrte und schon freigegebene
+    /// bleiben, wie sie sind; ob danach etwas fehlt, sagt die Freigabeprüfung.
+    /// </summary>
+    internal static void MitArtikelFreigeben(MaterialDbContext db, ArtikelEintrag a, string? index)
+    {
+        Markieren(a);
+        var z = a.Indizes.Where(i => i.Status == Indexstatus.InArbeit && (string.IsNullOrWhiteSpace(index) || string.Equals(i.Index, index.Trim(), StringComparison.OrdinalIgnoreCase)))
+            .OrderByDescending(i => i.ErstelltAm).ThenByDescending(i => i.Index, StringComparer.Ordinal).FirstOrDefault();
+        if (z is null)
+        {
+            return;
+        }
+        Indexregeln.Freigeben([.. a.Indizes], z);
+        Freigegeben(db, a, z, DateTimeOffset.UtcNow);
+        a.Zeichnungsindex = z.Index;
     }
 
     /// <summary>Kennzeichen „aktuell“ aus dem Artikel setzen (gespeichert ist es nur dort).</summary>

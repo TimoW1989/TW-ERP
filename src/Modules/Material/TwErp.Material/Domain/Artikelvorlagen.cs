@@ -27,6 +27,15 @@ public enum Feldregel
 public sealed record Artikelvorlage(string Kennung, Artikelart Art, string Bezeichnung, IReadOnlyList<Halbzeugform> Formen,
     string Basiseinheit, string Lagereinheit, IReadOnlyDictionary<string, Feldregel> Felder)
 {
+    /// <summary>Vorschlag der geführten Anlage, null = keine eigene Einkaufseinheit.</summary>
+    public string? Einkaufseinheit { get; init; }
+
+    /// <summary>Vorschlag der geführten Anlage, null = wie Lagereinheit.</summary>
+    public string? Verkaufseinheit { get; init; }
+
+    /// <summary>Die geführte Anlage bietet nur Kunststoffe an (Pressplatte, Granulat …); geprüft wird das nicht.</summary>
+    public bool NurKunststoff { get; init; }
+
     public Feldregel Regel(string feld) => Felder.GetValueOrDefault(feld, Feldregel.Kann);
 }
 
@@ -34,7 +43,8 @@ public sealed record Artikelvorlage(string Kennung, Artikelart Art, string Bezei
 public sealed record Vorlagenwerte(
     Halbzeugform? Form, Masse Masse, bool HatWerkstoff, bool Kunststoff, string? Sorte, string? Farbe, bool HatDichte,
     string? Ausgangsartikel, decimal? Endstaerke, Oberflaeche? Oberflaeche, string? Zeichnungsnummer, string? Kunde, string? KundenSachnummer,
-    decimal? StueckgewichtKg, Rezyklatart? Rezyklat, bool? Chargenpflichtig, bool HatLaengeneinheit, string? Einkaufseinheit);
+    decimal? StueckgewichtKg, Rezyklatart? Rezyklat, bool? Chargenpflichtig, bool HatLaengeneinheit, string? Einkaufseinheit,
+    decimal? DickentoleranzMm = null, Kantenausfuehrung? Kantenausfuehrung = null, string? HerstellerTeilenummer = null);
 
 /// <summary>Die Vorlagen je Artikelart und ihre Feldregeln (Konzept Artikelanlage 2.1 und 3.2).</summary>
 public static class Artikelvorlagen
@@ -44,7 +54,11 @@ public static class Artikelvorlagen
     [
         "werkstoff", "sorte", "farbe", "rezyklat", "form", "laenge", "breite", "dichteGcm3", "ausgangsartikel", "endstaerke", "oberflaeche",
         "zeichnungsnummer", "kunde", "kundenSachnummer", "stueckgewichtKg", "einkaufseinheit", "chargenpflichtig",
+        "dickentoleranzMm", "kantenausfuehrung", "herstellerTeilenummer",
     ];
+
+    /// <summary>Kennung der Vorlage, deren Artikel immer 100 % Rezyklat sind.</summary>
+    public const string Mahlgut = "mahlgut";
 
     private const Feldregel P = Feldregel.Pflicht, K = Feldregel.Kann, V = Feldregel.Vorbelegt, F = Feldregel.Fest, X = Feldregel.Entfaellt;
 
@@ -58,38 +72,38 @@ public static class Artikelvorlagen
         new(kennung, art, bezeichnung, [Halbzeugform.Teil], basis, basis, felder);
 
     // Sorte und Farbe sind bei Rohstoff und Eigenhalbzeug Pflicht, sobald der Werkstoff ein Kunststoff ist (Prüfung unten).
-    //                                                            Werkst Sorte Farbe Rezy Form Länge Breite Dichte Platte Endst Oberfl Zeichn Kunde Sachnr Stkgew Eink Charge
-    private static Dictionary<string, Feldregel> Rohstoff(Feldregel werkstoff) => R(werkstoff, P, P, V, V, X, X, K, X, X, X, X, X, X, X, K, V);
-    private static Dictionary<string, Feldregel> Halbzeug(Feldregel laenge, Feldregel breite, Feldregel oberflaeche) => R(P, K, K, V, P, laenge, breite, K, X, X, oberflaeche, X, X, X, X, K, V);
-    private static Dictionary<string, Feldregel> Fertigteil(Feldregel zeichnung) => R(P, K, K, V, X, X, X, X, X, X, X, zeichnung, K, K, K, K, V);
+    //                                                            Werkst Sorte Farbe Rezy Form Länge Breite Dichte Platte Endst Oberfl Zeichn Kunde Sachnr Stkgew Eink Charge Tol Kante HerstNr
+    private static Dictionary<string, Feldregel> Rohstoff(Feldregel werkstoff) => R(werkstoff, P, P, V, V, X, X, K, X, X, X, X, X, X, X, K, V, X, X, K);
+    private static Dictionary<string, Feldregel> Halbzeug(Feldregel laenge, Feldregel breite, Feldregel oberflaeche) => R(P, K, K, V, P, laenge, breite, K, X, X, oberflaeche, X, X, X, X, K, V, X, X, K);
+    private static Dictionary<string, Feldregel> Fertigteil(Feldregel zeichnung) => R(P, K, K, V, X, X, X, X, X, X, X, zeichnung, K, K, K, K, V, X, X, X);
 
-    private static readonly Dictionary<string, Feldregel> Pressplatte = R(P, P, P, V, V, P, P, K, X, X, V, X, X, X, X, K, V);
-    private static readonly Dictionary<string, Feldregel> Extrusionsprofil = R(P, P, P, V, V, P, X, K, X, X, X, K, K, X, X, K, V);
-    private static readonly Dictionary<string, Feldregel> Zuschnitt = R(F, F, F, F, F, P, P, F, P, K, F, X, K, K, X, K, V);
-    private static readonly Dictionary<string, Feldregel> Baugruppe = R(K, X, X, X, X, X, X, X, X, X, X, P, K, K, K, K, K);
-    private static readonly Dictionary<string, Feldregel> Handelsware = R(K, K, K, X, X, X, X, X, X, X, X, X, X, X, K, K, K);
-    private static readonly Dictionary<string, Feldregel> Hilfsstoff = R(K, X, X, X, X, X, X, X, X, X, X, X, X, X, X, K, K);
-    private static readonly Dictionary<string, Feldregel> Dienstleistung = R(X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X);
+    private static readonly Dictionary<string, Feldregel> Pressplatte = R(P, P, P, V, V, P, P, K, X, X, V, X, X, X, X, K, V, X, X, X);
+    private static readonly Dictionary<string, Feldregel> Extrusionsprofil = R(P, P, P, V, V, P, X, K, X, X, X, K, K, X, X, K, V, X, X, X);
+    private static readonly Dictionary<string, Feldregel> Zuschnitt = R(F, F, F, F, F, P, P, F, P, K, F, X, K, K, X, K, V, K, K, X);
+    private static readonly Dictionary<string, Feldregel> Baugruppe = R(K, X, X, X, X, X, X, X, X, X, X, P, K, K, K, K, K, X, X, X);
+    private static readonly Dictionary<string, Feldregel> Handelsware = R(K, K, K, X, X, X, X, X, X, X, X, X, X, X, K, K, K, X, X, K);
+    private static readonly Dictionary<string, Feldregel> Hilfsstoff = R(K, X, X, X, X, X, X, X, X, X, X, X, X, X, X, K, K, X, X, K);
+    private static readonly Dictionary<string, Feldregel> Dienstleistung = R(X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X, X);
 
     public static IReadOnlyList<Artikelvorlage> Alle { get; } =
     [
-        new("granulat", Artikelart.Rohstoff, "Granulat, Pulver", [Halbzeugform.Granulat, Halbzeugform.Pulver], "KG", "KG", Rohstoff(P)),
+        new("granulat", Artikelart.Rohstoff, "Granulat, Pulver", [Halbzeugform.Granulat, Halbzeugform.Pulver], "KG", "KG", Rohstoff(P)) { NurKunststoff = true },
         new("masterbatch", Artikelart.Rohstoff, "Masterbatch", [Halbzeugform.Granulat, Halbzeugform.Pulver], "KG", "KG", Rohstoff(K)),
-        new("eigenmischung", Artikelart.Rohstoff, "Eigenmischung", [Halbzeugform.Granulat, Halbzeugform.Pulver], "KG", "KG", Rohstoff(P)),
+        new("eigenmischung", Artikelart.Rohstoff, "Eigenmischung", [Halbzeugform.Granulat, Halbzeugform.Pulver], "KG", "KG", Rohstoff(P)) { NurKunststoff = true },
         new("pulverlack", Artikelart.Rohstoff, "Pulverlack", [Halbzeugform.Pulver], "KG", "KG", Rohstoff(K)),
-        new("mahlgut", Artikelart.Rohstoff, "Mahlgut", [Halbzeugform.Granulat, Halbzeugform.Pulver], "KG", "KG", Rohstoff(P)),
-        new("stange", Artikelart.Halbzeug, "Stange", Stangen, "KG", "M", Halbzeug(K, X, X)),
-        new("rohr", Artikelart.Halbzeug, "Rohr", [Halbzeugform.Rohr, Halbzeugform.RohrRechteck], "KG", "M", Halbzeug(K, X, X)),
+        new(Mahlgut, Artikelart.Rohstoff, "Mahlgut", [Halbzeugform.Granulat, Halbzeugform.Pulver], "KG", "KG", Rohstoff(P)) { NurKunststoff = true },
+        new("stange", Artikelart.Halbzeug, "Stange", Stangen, "KG", "M", Halbzeug(K, X, X)) { Einkaufseinheit = "KG" },
+        new("rohr", Artikelart.Halbzeug, "Rohr", [Halbzeugform.Rohr, Halbzeugform.RohrRechteck], "KG", "M", Halbzeug(K, X, X)) { Einkaufseinheit = "KG" },
         new("profil", Artikelart.Halbzeug, "Profil", [Halbzeugform.Profil], "KG", "KG", Halbzeug(K, X, X)),
-        new("blech", Artikelart.Halbzeug, "Blech", [Halbzeugform.Blech], "KG", "STK", Halbzeug(P, P, X)),
-        new("platte-zukauf", Artikelart.Halbzeug, "Platte (Zukauf)", [Halbzeugform.Platte], "KG", "STK", Halbzeug(P, P, V)),
-        new("pressplatte", Artikelart.Eigenhalbzeug, "Pressplatte", [Halbzeugform.Platte], "KG", "STK", Pressplatte),
-        new("extrusionsprofil", Artikelart.Eigenhalbzeug, "Extrusionsprofil", [Halbzeugform.Profil, .. Stangen, Halbzeugform.Rohr, Halbzeugform.RohrRechteck], "KG", "KG", Extrusionsprofil),
+        new("blech", Artikelart.Halbzeug, "Blech", [Halbzeugform.Blech], "KG", "STK", Halbzeug(P, P, X)) { Einkaufseinheit = "KG" },
+        new("platte-zukauf", Artikelart.Halbzeug, "Platte (Zukauf)", [Halbzeugform.Platte], "KG", "STK", Halbzeug(P, P, V)) { Einkaufseinheit = "KG", Verkaufseinheit = "M2" },
+        new("pressplatte", Artikelart.Eigenhalbzeug, "Pressplatte", [Halbzeugform.Platte], "KG", "STK", Pressplatte) { Verkaufseinheit = "M2", NurKunststoff = true },
+        new("extrusionsprofil", Artikelart.Eigenhalbzeug, "Extrusionsprofil", [Halbzeugform.Profil, .. Stangen, Halbzeugform.Rohr, Halbzeugform.RohrRechteck], "KG", "KG", Extrusionsprofil) { NurKunststoff = true },
         new("zuschnitt", Artikelart.Standardzuschnitt, "Standardzuschnitt", [Halbzeugform.Platte, Halbzeugform.Blech], "STK", "STK", Zuschnitt),
         Teil("drehteil", Artikelart.Fertigteil, "Drehteil", "STK", Fertigteil(P)),
         Teil("fraesteil", Artikelart.Fertigteil, "Frästeil", "STK", Fertigteil(P)),
         Teil("blechteil", Artikelart.Fertigteil, "Blechteil", "STK", Fertigteil(P)),
-        Teil("spritzgussteil", Artikelart.Fertigteil, "Spritzgussteil", "STK", Fertigteil(P)),
+        Teil("spritzgussteil", Artikelart.Fertigteil, "Spritzgussteil", "STK", Fertigteil(P)) with { NurKunststoff = true },
         Teil("fertigteil-sonstig", Artikelart.Fertigteil, "Fertigteil, sonstig", "STK", Fertigteil(K)),
         Teil("montagebaugruppe", Artikelart.Baugruppe, "Montagebaugruppe", "STK", Baugruppe),
         Teil("schweissbaugruppe", Artikelart.Baugruppe, "Schweißbaugruppe", "STK", Baugruppe),
@@ -154,8 +168,11 @@ public static class Artikelvorlagen
         Feld("stueckgewichtKg", "Ein Stückgewicht von Hand", w.StueckgewichtKg is not null);
         Feld("einkaufseinheit", "Eine Einkaufseinheit", w.Einkaufseinheit is not null);
         Feld("chargenpflichtig", "Eine Chargenpflicht", w.Chargenpflichtig == true);
+        Feld("dickentoleranzMm", "Eine Dickentoleranz", w.DickentoleranzMm is not null);
+        Feld("kantenausfuehrung", "Eine Kantenausführung", w.Kantenausfuehrung is not null);
+        Feld("herstellerTeilenummer", "Eine Hersteller-Teilenummer", w.HerstellerTeilenummer is not null);
         Feld("rezyklat", "Ein Rezyklat-Kennzeichen", w.Rezyklat is not null and not Rezyklatart.Neuware);
-        if (vorlage.Kennung == "mahlgut" && w.Rezyklat is not null and not Rezyklatart.Mahlgut)
+        if (vorlage.Kennung == Mahlgut && w.Rezyklat is not null and not Rezyklatart.Mahlgut)
         {
             fehler["rezyklat"] = "Mahlgut trägt immer das Kennzeichen Mahlgut (100 % Rezyklat).";
         }
@@ -165,15 +182,6 @@ public static class Artikelvorlagen
         }
         return fehler;
     }
-
-    /// <summary>
-    /// Rezyklat-Kennzeichen, wenn keines angegeben ist: Vorlage Mahlgut ⇒ Mahlgut; Sorte REIN oder keine Sorte ⇒ Neuware,
-    /// jede andere Sorte (Schwarz, Grün, Schwarz-Bunt, Confetti-Bunt …) ⇒ Rezyklat.
-    /// </summary>
-    public static Rezyklatart Rezyklatvorschlag(Artikelvorlage? vorlage, bool kunststoff, string? sorte) =>
-        vorlage?.Kennung == "mahlgut" ? Rezyklatart.Mahlgut
-        : vorlage is not null && kunststoff && !string.IsNullOrWhiteSpace(sorte) && !Artikelregeln.IstRein(sorte) ? Rezyklatart.Rezyklat
-        : Rezyklatart.Neuware;
 
     /// <summary>Vorlage eines Artikels aus der Zeit vor den Vorlagen; null, wenn Art und Form sie nicht eindeutig ergeben.</summary>
     /// <remarks>Dieselbe Zuordnung steht als SQL in der Migration <c>ArtikelartenVorartikel</c>.</remarks>

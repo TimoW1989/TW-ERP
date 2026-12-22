@@ -271,4 +271,22 @@ In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtur
 | Zwei Schreibweisen einer Zeichnung ergeben nie zwei Artikel; paralleles `AnlegenOderFinden` → ein Artikel, eine Nummer | `VorartikelTests` (FsCheck), `VorartikelDatenbankTests` |
 | Freigabe nur mit Recht und vollständig, Ereignis einmal; Suche und Auskunft ohne Vorartikel; keine Charge auf Vorartikel; Archivvorschlag nach Frist, nichts automatisch | `VorartikelDatenbankTests`, `e2e/vorartikel.spec.ts` |
 | Rechte je Rolle, `NurGezielt` in keiner Rolle, T-Codes MM05 und SNRO | `EndpunktschutzTests`, `MaterialHostTests`, Architekturtests, `router.test.ts`, `Berechtigungen.test.tsx` |
-| Oberfläche hell/dunkel, axe, Bilder MM01, Zuschnitt, Vorartikel, MM05, SNRO | `e2e/a11y.spec.ts`, `e2e/visual/material.visual.ts` |
+| Oberfläche hell/dunkel, axe, Bilder Zuschnitt, Vorartikel, MM05, SNRO | `e2e/a11y.spec.ts`, `e2e/visual/material.visual.ts` |
+
+## Akzeptanzkriterien Paket N3 (geführte Artikelanlage, Sortenstamm) und ihre Tests
+
+| Kriterium | Test |
+| --- | --- |
+| Jede der neun Artikelarten vollständig bis zur vergebenen Nummer aus ihrem Kreis, Gewicht vor dem Sichern sichtbar | `e2e/artikelanlage.spec.ts` „Jede Artikelart bis zur Nummer“ (neun Durchläufe) |
+| Platte und Drehteil nur mit der Tastatur: Ziffer, Enter, Strg+Enter, Strg+S; Fokus je Schritt im richtigen Feld; doppeltes Strg+Enter legt einmal an | `e2e/artikelanlage.spec.ts` „Nur Tastatur …“, `ArtikelAnlegenPage.test.tsx` |
+| Zurück verliert nichts; Wechsel der Art verwirft nur Unpassendes, nennt es und lässt sich rückgängig machen; Abbruch verbraucht keine Nummer | `artikelanlage.test.ts` (fast-check), `ArtikelAnlegenPage.test.tsx`, `e2e/artikelanlage.spec.ts` |
+| Einstieg über Liste (fragt die Art), Vorlage, Ziffer, Kopie; dieselbe Adresse beginnt nach dem Anlegen neu | `artikelanlage.test.ts`, `ArtikelAnlegenPage.test.tsx`, `router.test.ts`, `e2e/artikelanlage.spec.ts` |
+| Bezeichnung je Vorlage nach Konzept, immer sauber und höchstens 120 Zeichen, verschiedene Platten heißen verschieden; überschrieben bleibt sie fest | `ArtikelbezeichnungTests` (Referenzen, FsCheck), `SortenDatenbankTests`, `ArtikelAnlegenPage.test.tsx` |
+| Gewicht aus Maß und Dichte mit Rechenweg (37,2 kg) | `ArtikelbezeichnungTests` (FsCheck), `HalbzeugTests`, `e2e/artikelanlage.spec.ts` |
+| Dublettenhinweis nach Merkmalen, Zeichnung, Hersteller-Teilenummer; Anlegen bleibt möglich | `SortenDatenbankTests`, `e2e/artikelanlage.spec.ts` |
+| Kennzeichen im Stamm gilt, sonst der Name (REIN = Neuware) – Server, Browser und Migration gleich (`tests/sortenfaelle.json`), auch im leeren Mandanten; Haken für REIN vorbelegt; Pflege widerspricht keinem Artikel; Protokoll, 409, Rechte | `SortenTests`, `SortenDatenbankTests`, `MaterialHostTests`, `material.test.ts`, `Sortenkarte.test.tsx`, `e2e/artikelanlage.spec.ts` „Sortenstamm“ |
+| Migration eines Mandanten ohne Demodaten: Stamm aus Freitext, Artikel zeilengleich, zweimal und nach Down gleich; Bestand bleibt änderbar | `SortenDatenbankTests` „Migration …“ |
+| Dickentoleranz, Kanten, Hersteller-Teilenummer nur bei den Vorlagen des Konzepts | `ArtikelartenTests` (Tabelle 3.2), `SortenDatenbankTests` |
+| Vorartikel aus MM05: erster fehlender Schritt, Zwischensichern, Artikel und Index zusammen frei, nur mit beiden Rechten, sonst nichts gesichert | `SortenDatenbankTests`, `MaterialHostTests`, `ArtikelAnlegenPage.test.tsx`, `e2e/artikelanlage.spec.ts`, `e2e/vorartikel.spec.ts` |
+| Testdaten der Oberfläche gleichen den Endpunkten (Vorlagen, Formen) | `MaterialHostTests` „Testdaten_der_Oberflaeche …“ |
+| axe je Schritt hell/dunkel, Bilder je Schritt hell/dunkel bei 1707 und 1280 px, Kacheltitel auf gleicher Höhe, kein waagerechtes Scrollen bei 1024 px | `e2e/a11y.spec.ts`, `e2e/visual/material.visual.ts`, `e2e/artikelanlage.spec.ts` |

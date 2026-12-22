@@ -43,6 +43,15 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
             w.Property(x => x.Norm).HasMaxLength(Werkstoffregeln.NormMaxLaenge);
             w.Property(x => x.Werkstoffnummer).HasMaxLength(Werkstoffregeln.NummerMaxLaenge);
             w.Property(x => x.Version).IsConcurrencyToken();
+            w.HasMany(x => x.Sorten).WithOne().HasForeignKey(s => s.WerkstoffId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SorteEintrag>(s =>
+        {
+            s.ToTable("sorte");
+            s.HasKey(x => x.Id);
+            s.HasIndex(x => new { x.WerkstoffId, x.Bezeichnung }).IsUnique();
+            s.Property(x => x.Bezeichnung).HasMaxLength(Artikelregeln.TextMaxLaenge).IsRequired();
         });
 
         modelBuilder.Entity<ArtikelEintrag>(a =>
@@ -58,6 +67,9 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
             a.Property(x => x.Status).HasMaxLength(12).IsRequired().HasDefaultValue(nameof(Artikelstatus.Freigegeben));
             a.Property(x => x.Endstaerke).HasPrecision(12, 3);
             a.Property(x => x.Oberflaeche).HasMaxLength(12);
+            a.Property(x => x.DickentoleranzMm).HasPrecision(8, 3);
+            a.Property(x => x.Kantenausfuehrung).HasMaxLength(12);
+            a.Property(x => x.HerstellerTeilenummer).HasMaxLength(Artikelregeln.TextMaxLaenge);
             a.Property(x => x.Ausgangsartikel).HasMaxLength(Artikelregeln.NummerMaxLaenge);
             a.Property(x => x.StueckgewichtKg).HasPrecision(18, 9);
             a.Property(x => x.ZeichnungSchluessel).HasMaxLength(Artikelregeln.TextMaxLaenge);
