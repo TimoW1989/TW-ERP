@@ -10,6 +10,7 @@ import {
   leereAgZeile,
   leererFremdarbeitsgang,
   uebernimmStammsatz,
+  verschiebeAg,
   type AgHinweis,
   type AgZeile,
   type Feldfehler,
@@ -31,7 +32,7 @@ type Aendern = (f: (zeilen: AgZeile[]) => AgZeile[]) => void
  * Transport, Lieferzeit, Lieferant) klappen darunter auf, von selbst bei abweichenden Werten und bei Fehlern.
  *
  * Tasten: Enter/↓/↑ gleiche Spalte in der nächsten/vorigen Zeile, Einfg neuer Arbeitsgang hinter der Zeile (Fokus auf den
- * Arbeitsplatz), Strg+Entf entfernt die Zeile nach Rückfrage, F2 klappt die Nebenwerte auf
+ * Arbeitsplatz), Strg+↑/↓ verschiebt den Arbeitsgang, Strg+Entf entfernt die Zeile nach Rückfrage, F2 klappt die Nebenwerte auf
  * (Fokus darin) und wieder zu (Fokus zurück). Entf allein löscht nur Text.
  *
  * Kennt weder Seite noch Server: Zeilen und Ergebnis kommen herein, Änderungen gehen über `aendern` hinaus. Die Spalten richten
@@ -86,6 +87,12 @@ export function Arbeitsgaenge({ zeilen, aendern, stamm, auswahl, ergebnis, feldf
     aendern((alle) => alle.filter((x) => x.key !== z.key))
   }
 
+  /** Die Zeile behält ihren Schlüssel und damit Fokus und Aufklappung; nur die Nummern bleiben am Platz. */
+  const verschiebe = (key: number, richtung: -1 | 1, spalte: string | null) => {
+    if (spalte) ziel.current = { key, spalte }
+    aendern((alle) => verschiebeAg(alle, key, richtung))
+  }
+
   const infos = zeilen.map((z, i) => {
     const hinweis = agHinweis(z, stamm)
     // Ohne Recht auf Kosten hat nur der Fremdbezug Nebenwerte (Lieferzeit, Lieferant).
@@ -130,6 +137,12 @@ export function Arbeitsgaenge({ zeilen, aendern, stamm, auswahl, ergebnis, feldf
     if (e.key === 'Delete' && e.ctrlKey) {
       e.preventDefault()
       void entferne(zeile.z, spalte)
+      return
+    }
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault()
+      const r = e.key === 'ArrowUp' ? -1 : 1
+      if (zeilen[i + r]) verschiebe(zeile.z.key, r, spalte)
       return
     }
     const richtung = zeilenrichtung(e)
@@ -220,6 +233,7 @@ export function Arbeitsgaenge({ zeilen, aendern, stamm, auswahl, ergebnis, feldf
                 onFokus={() => { zuletzt.current = x.z.key; onZeile(x.z.key) }}
                 onDetail={() => onDetail(x.z.key)}
                 onEntfernen={() => void entferne(x.z, START)}
+                onVerschieben={{ hoch: i > 0 ? () => verschiebe(x.z.key, -1, null) : null, runter: i < zeilen.length - 1 ? () => verschiebe(x.z.key, 1, null) : null }}
               />
             ))}
             {zeilen.length === 0 ? <tr><td colSpan={spalten} className="tw-muted">Keine Arbeitsgänge.</td></tr> : null}
@@ -239,7 +253,7 @@ export function Arbeitsgaenge({ zeilen, aendern, stamm, auswahl, ergebnis, feldf
           </button>
           <button type="button" className="tw-btn" onClick={() => fuegeEin(null, leererFremdarbeitsgang)}>Fremdarbeitsgang hinzufügen</button>
           <p className="tw-caption tw-tasten">
-            <kbd>Enter</kbd> <kbd>↓</kbd> <kbd>↑</kbd> Zeile · <kbd>F2</kbd> Nebenwerte · <kbd>F6</kbd> Detail · <kbd>Strg+Entf</kbd> entfernen
+            <kbd>Enter</kbd> <kbd>↓</kbd> <kbd>↑</kbd> Zeile · <kbd>F2</kbd> Nebenwerte · <kbd>F6</kbd> Detail · <kbd>Strg+↑↓</kbd> verschieben · <kbd>Strg+Entf</kbd> entfernen
           </p>
         </div>
       )}

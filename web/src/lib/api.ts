@@ -124,6 +124,23 @@ export interface Kalkulation {
   einmalkostenSeparat: EinmalkostenAusweis[]
   einmalkostenSeparatSumme: number
   hinweise: string[]
+  /** Bedarf je Materialposition; fehlt in älteren Schnappschüssen. */
+  material?: Materialbedarf[] | null
+}
+/** Bedarf einer Materialposition für die Staffelmenge; Kosten fehlen ohne Recht. */
+export interface Materialbedarf {
+  bezeichnung: string
+  /** Ganze Zuschnitte über alle Lose; null bei fester Menge je Teil. */
+  zuschnitte: number | null
+  freiePlaetze: number | null
+  einsatz: number
+  einheit: string
+  einsatzKg: number | null
+  abtragMm: number | null
+  spaeneKg: number | null
+  kostenJeLos?: number
+  kostenJeStueck?: number
+  kostenweg?: string
 }
 export interface Staffelpreis {
   losgroesse: number
@@ -133,6 +150,8 @@ export interface Staffelpreis {
   preisJePreiseinheit: number
   positionswert: number
   verkaufspreisExakt: number
+  /** Selbstkosten je Preiseinheit; nur mit kalkulation.preisgrenze.sehen. */
+  preisgrenze?: number | null
 }
 
 export class ApiError extends Error {
@@ -394,6 +413,38 @@ export interface AuftragArbeitsgang {
   detail?: Detailauftrag | null
   zeitenUebersteuert?: boolean
   fremd?: Fremdbezug | null
+  /** te je Teil (Vorgabe), je Zuschnitt oder je Aufspannung mit so vielen Teilen. */
+  zeitbezug?: Zeitbezug
+  teileJeAufspannung?: number | null
+}
+export type Zeitbezug = 'JeTeil' | 'JeZuschnitt' | 'JeAufspannung'
+/** Kalkuliertes Teil: Artikel mit Index oder ausdrücklich ohne Artikel. */
+export interface Teilbezug { artikel: string | null; index: string | null; zeichnungsnummer: string | null; kunde: string | null; ohneArtikel: boolean }
+export interface Materialposition {
+  bezeichnung: string
+  art: 'Zuschnitt' | 'Menge'
+  artikel: string | null
+  werkstoff: string | null
+  form: string | null
+  /** Platte und Blech: Ausgangsdicke; Rundstange: Durchmesser. */
+  mass1: number | null
+  mass2: number | null
+  mass3: number | null
+  laenge: number | null
+  breite: number | null
+  endstaerke: number | null
+  dichteGcm3: number | null
+  teileJeZuschnitt: number
+  mengeJeTeil: number
+  verschnittProzent: number
+  einheit: string
+  preisEuro?: number | null
+  preisherkunft: 'Manuell' | 'Richtpreis'
+  preisstand: string | null
+  beigestellt: boolean
+  /** Rechnet der Server aus Maß und Dichte. */
+  kgJeZuschnitt: number | null
+  gewichtsweg?: string | null
 }
 export interface Einmalkosten {
   art: Einmalkostenart
@@ -425,6 +476,10 @@ export interface Kalkulationsauftrag {
   oberflaecheM2?: number | null
   einstellteile?: number
   ausschussProzent?: number
+  materialpositionen?: Materialposition[] | null
+  teil?: Teilbezug | null
+  /** Weitere Mengen neben der Losgröße. */
+  staffelmengen?: number[] | null
 }
 /** Arbeitsplatz zur Auswahl im Arbeitsgang: Sätze einzeln, Energie am Stichtag nur mit „Energie getrennt“. */
 export interface ArbeitsplatzAuswahl {
@@ -473,7 +528,50 @@ export interface KalkulationUebersicht {
   geaendertAm: string
   /** „STANDARD 1“; Regelwerk 1 ohne Schema. */
   kalkulationsschema?: string | null
+  /** Laufende Version („12/2“); `version` ist der Stand für die Konflikterkennung. */
+  versionsnummer: number
+  status: Versionsstatus
+  /** Geltende freigegebene Version, auch wenn die neueste noch in Arbeit ist. */
+  freigegebeneVersion: number | null
+  artikel: string | null
+  index: string | null
+  zeichnungsnummer: string | null
+  kunde: string | null
 }
+export type Versionsstatus = 'InArbeit' | 'Freigegeben' | 'Abgeloest' | 'Verworfen'
+export interface Kalkulationsliste extends Listenseite<KalkulationUebersicht> { inArbeit: number; freigegeben: number }
+export interface Versionszeile {
+  id: string
+  versionsnummer: number
+  status: Versionsstatus
+  aenderungsgrund: string | null
+  verwerfungsgrund: string | null
+  geaendertAm: string
+  freigegebenAm: string | null
+  freigegebenVon: string | null
+  index: string | null
+  preiseinheit: number
+  staffel: Staffelpreis[]
+}
+export interface Versionsangaben {
+  versionsnummer: number
+  status: Versionsstatus
+  /** Feld → Klartext, leer = freigebbar (nur in Arbeit). */
+  freigabehindernisse: Readonly<Record<string, string>>
+  versionen: Versionszeile[]
+}
+/** Artikel des Teils, wie er heute im Stamm steht. */
+export interface Teilhinweis {
+  artikel: string
+  bezeichnung: string
+  artikelstatus: string
+  gesperrt: boolean
+  indexstatus: string | null
+  neuererIndex: string | null
+  neuererIndexstatus: string | null
+  zerspanungsgruppe: string | null
+}
+export interface Materialabgleich { position: number; richtpreisEuro?: number | null; richtpreisstand: string | null; abweichung: boolean; alt: boolean }
 /**
  * Eingefrorener Stand beim Sichern: Regelwerk 1 (Altbestand, Schemazeilen) oder Regelwerk 2 mit Schemaversion und
  * vollständigem Ergebnis; spätere Schemaänderungen ändern ihn nicht.
@@ -492,6 +590,8 @@ export interface Schnappschuss {
   schemaBezug?: Schemabezug | null
   schemaBezeichnung?: string | null
   benutzer?: string | null
+  /** Preise aller Staffelmengen; fehlt in Schnappschüssen von früher. */
+  staffel?: Staffelpreis[] | null
 }
 export interface GespeicherteKalkulation {
   id: string
@@ -505,6 +605,9 @@ export interface GespeicherteKalkulation {
   abgleich: ArbeitsgangAbgleich[]
   regelwerk: number
   schnappschuss: Schnappschuss | null
+  fassung: Versionsangaben
+  teilhinweis: Teilhinweis | null
+  materialabgleich: Materialabgleich[]
 }
 /** Vorgaben einer neuen Kalkulation: Preiseinheiten, Verrechnung je Einmalkostenart, Vorgabeschema. */
 export interface Kalkulationsvorgaben {
@@ -514,14 +617,18 @@ export interface Kalkulationsvorgaben {
   regelwerk: number
 }
 
-export interface Kalkulationsfilter { suche?: string; nummern?: readonly string[]; sortierung?: string; seite?: number }
+export interface Kalkulationsfilter { suche?: string; status?: string; groesse?: number; nummern?: readonly string[]; sortierung?: string; seite?: number }
 export const kalkulationenUrl = (f: Kalkulationsfilter): string => listenUrl(KA, { ...f, seite: (f.seite ?? 1) > 1 ? f.seite : undefined })
-export const getKalkulationen = (f: Kalkulationsfilter, signal?: AbortSignal) => getJson<Listenseite<KalkulationUebersicht>>(kalkulationenUrl(f), signal)
+export const getKalkulationen = (f: Kalkulationsfilter, signal?: AbortSignal) => getJson<Kalkulationsliste>(kalkulationenUrl(f), signal)
 
-/** Gespeicherte Kalkulation zur Nummer oder null, wenn es sie beim Mandanten nicht gibt. */
-export const findKalkulation = async (nummer: number, signal?: AbortSignal): Promise<GespeicherteKalkulation | null> => {
-  const treffer = (await getJson<Listenseite<KalkulationUebersicht>>(`${KA}?nummer=${nummer}`, signal)).zeilen[0]
-  return treffer ? getJson<GespeicherteKalkulation>(`${KA}/${treffer.id}`, signal) : null
+/** Gespeicherte Kalkulation zur Nummer (neueste oder die genannte Version) oder null, wenn es sie beim Mandanten nicht gibt. */
+export const findKalkulation = async (nummer: number, signal?: AbortSignal, version?: number): Promise<GespeicherteKalkulation | null> => {
+  const treffer = (await getJson<Kalkulationsliste>(`${KA}?nummer=${nummer}`, signal)).zeilen[0]
+  if (!treffer) return null
+  const neueste = await getJson<GespeicherteKalkulation>(`${KA}/${treffer.id}`, signal)
+  if (version === undefined || version === neueste.fassung.versionsnummer) return neueste
+  const gesucht = neueste.fassung.versionen.find((v) => v.versionsnummer === version)
+  return gesucht ? getJson<GespeicherteKalkulation>(`${KA}/${gesucht.id}`, signal) : null
 }
 
 export const getBeispielauftrag = (signal?: AbortSignal) => getJson<Kalkulationsauftrag>(`${KA}/beispiel/auftrag`, signal)

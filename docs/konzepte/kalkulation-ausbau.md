@@ -511,6 +511,20 @@ Menge gleich der Einzelrechnung; Kopie einer Version rechnet bitgleich. Datenban
 mit Eingangsbuch (doppelt zugestellt = einmal gewirkt), Löschschutz verwendeter Arbeitsplätze über alle Versionen.
 Architektur: Manifest `Nutzt = [ressourcen, material]`, Ereignis im Vertrag.
 
+**Stand 22.12.2026: umgesetzt.** Abweichungen und Festlegungen bei der Umsetzung:
+
+- **Eine Zeile je Version** in der Tabelle `kalkulation` (Nummer + `versionsnummer`) statt getrennter Tabellen für Kopf und Version: Der Kopf
+  hätte nur die Nummer getragen, und der Altbestand bleibt so ohne Umzug lesbar. `knoten` kommt mit Paket 4; die Staffel steht als Mengenliste an
+  der Version, ihre Preise im Schnappschuss. Ein abweichendes Fertigungslos je Staffelzeile fehlt noch.
+- **Material je Stück bleibt** als pauschaler Betrag neben den Positionen; M6 wandelt ihn nicht um. Altbestand wird Version 1 in Arbeit, „ohne Artikel“.
+- **Freigeben** verlangt Artikel und Index (nicht nur Zeichnungsnummer und Index) und einen Stand mit Staffel nach Regelwerk 2. Ein Index in Arbeit genügt, weil ein
+  Vorartikel noch keinen freigegebenen hat; gesperrt ist er nicht freigebbar.
+- **„Neuer Index“** wird beim Lesen gegen den Artikel geprüft statt über das Ereignis gekennzeichnet: so kann der Hinweis nie veralten.
+- **Richtpreise** (KA13, `materialrichtpreis`) liegen in der Kalkulation, nicht in MW02: Der Werkstoffstamm führt keine Preise, das Feldrecht auf Kosten gilt hier schon,
+  und mit `preise` entfällt eine Tabelle an einer Stelle.
+- **Zeit je Zuschnitt** bezieht sich auf den ersten Zuschnitt der Materialliste.
+- `kalkulation.preisgrenze.sehen` zeigt Selbstkosten je Preiseinheit in der Staffel; Vorgabe Kalkulator und AV (sehen die Kosten ohnehin), nicht Vertrieb.
+
 ### Paket 4 – Baugruppenbaum und Kostenbausteine (Backlog 5, Teil 2; Backlog 3 Pulverbeschichtung)
 
 Inhalt: mehrstufiger Baum mit Baugruppe, Fertigungsteil, Kaufteil; Mengen je Elternteil; Hochrollen der

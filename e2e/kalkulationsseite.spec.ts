@@ -142,13 +142,20 @@ test.describe('Kalkulator', () => {
     const name = `E2E Tastatur ${testnummer(info)}`
     const tippe = async (...tasten: string[]) => { for (const t of tasten) await (/^(Tab|Enter|Insert|F2|Arrow\w+|Control\+\w+)$/.test(t) ? page.keyboard.press(t) : page.keyboard.type(t)) }
     await page.goto('/#/kalkulation')
+    await expect(page.getByRole('combobox', { name: 'Artikel', exact: true })).toBeFocused()
+    // Ohne Artikel: Kunde überspringen, Leertaste setzt das Kästchen. Dann der Kopf in Eingabereihenfolge; die Preiseinheit bleibt.
+    await tippe('Tab', 'Tab')
+    await page.keyboard.press('Space')
+    await tippe('Tab')
     await expect(page.getByRole('textbox', { name: 'Bezeichnung', exact: true })).toBeFocused()
-    // Kopf in Eingabereihenfolge; die Preiseinheit bleibt.
-    await tippe(name, 'Tab', '20', 'Tab', 'Tab', '12,50', 'Tab', 'PA6 Platte 25 mm')
+    await tippe(name, 'Tab', '20', 'Tab', '10 50', 'Tab', 'Tab', '12,50', 'Tab', 'PA6 Platte 25 mm')
     await expect(page.getByLabel('Material (Rechenweg)')).toBeFocused()
     // Über „Weitere Angaben“ in die erste Zeile: Nummer, Arbeitsplatz.
     await tippe('Tab')
     await expect(page.locator('.tw-mehr > summary')).toBeFocused()
+    // Verweis „Richtpreise“, dann Material.
+    await tippe('Tab', 'Tab')
+    await expect(page.getByRole('button', { name: 'Material hinzufügen' })).toBeFocused()
     await tippe('Tab', 'Tab', '2201')
     // Tab übernimmt den Arbeitsplatz und geht über die Bezeichnung zu tr und te; Einfg legt den nächsten an.
     await tippe('Tab', 'Tab', '30', 'Tab', '6,5', 'Insert')
@@ -342,7 +349,7 @@ for (const [rolle, spalten, kachel] of [['kalkulator', KOSTENSPALTEN, 1], ['av',
 }
 
 test('Änderungsprotokoll: neuer Arbeitsgang ohne leere Felder, Bezeichnungen mit Einheit (KA02, CR02)', async ({ page, request }, info) => {
-  const res = await request.post(KA, { data: { bezeichnung: `E2E Protokoll ${testnummer(info)}`, losgroesse: 10, materialeinzelkostenJeStueck: 1, arbeitsgaenge: [{ nummer: '0010', bezeichnung: 'Kanten', ruestzeitMin: 20, stueckzeitMin: 0.5, maschinensatzEuro: 60, lohnsatzEuro: 30 }], einmalkosten: [], saetze: [] } })
+  const res = await request.post(KA, { data: { teil: { ohneArtikel: true }, bezeichnung: `E2E Protokoll ${testnummer(info)}`, losgroesse: 10, materialeinzelkostenJeStueck: 1, arbeitsgaenge: [{ nummer: '0010', bezeichnung: 'Kanten', ruestzeitMin: 20, stueckzeitMin: 0.5, maschinensatzEuro: 60, lohnsatzEuro: 30 }], einmalkosten: [], saetze: [] } })
   const { nummer } = (await res.json()) as { nummer: number }
   try {
     await page.setViewportSize({ width: 1280, height: 960 })

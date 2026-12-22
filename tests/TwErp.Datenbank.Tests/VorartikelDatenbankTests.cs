@@ -238,5 +238,8 @@ public sealed class VorartikelDatenbankTests(DatenbankFixture db) : IClassFixtur
         public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> VerwendungAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>(
                 artikelnummern.Where(n => n == "50000006").ToDictionary(n => n, _ => (IReadOnlyList<string>)["Anfrage 1000012"]));
+
+        public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> BelegeAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default) =>
+            VerwendungAsync(artikelnummern, ct);
     }
 }

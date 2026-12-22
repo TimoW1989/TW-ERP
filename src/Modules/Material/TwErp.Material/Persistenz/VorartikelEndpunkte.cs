@@ -108,7 +108,7 @@ internal static class VorartikelEndpunkte
         api.MapPost("/artikel/{id:guid}/wiederaufnehmen", Wiederaufnehmen).Berechtigung(MaterialBerechtigungen.ArtikelArchivieren);
     }
 
-    private static async Task<IResult> Anlegen(VorartikelEingabe e, IVorartikel vorartikel, MaterialDbContext db, IAktuellerBenutzer benutzer, IBerechtigungen rechte, CancellationToken ct)
+    private static async Task<IResult> Anlegen(VorartikelEingabe e, IVorartikel vorartikel, MaterialDbContext db, IAktuellerBenutzer benutzer, IBerechtigungen rechte, IEnumerable<IArtikelverwendung> verwendung, CancellationToken ct)
     {
         var r = await vorartikel.AnlegenOderFindenAsync(
             new Vorartikelauftrag(e.Kunde ?? "", e.Zeichnungsnummer ?? "", e.Index ?? "", e.Bezeichnung ?? "", e.Vorlage ?? "", e.Werkstoff, e.KundenSachnummer), ct);
@@ -118,19 +118,19 @@ internal static class VorartikelEndpunkte
         }
         var a = await db.Artikel.AsNoTracking().FirstAsync(x => x.Nummer == r.Artikel, ct);
         var antwort = new VorartikelAntwort(r.Befund.ToString(), r.Artikel!, r.Index!, r.Status!, r.Hinweise, a.Id, a.Version, r.Gesperrt, r.Sperrgrund,
-            Berichtigbar(a, benutzer, await rechte.HatAsync(MaterialBerechtigungen.ArtikelAendern, ct)), r.Abweichungen, r.Werkstoffvorschlaege);
+            Berichtigbar(a, benutzer, await rechte.HatAsync(MaterialBerechtigungen.ArtikelAendern, ct), await MitBelegAsync(verwendung, [a.Nummer], ct)), r.Abweichungen, r.Werkstoffvorschlaege);
         return r.Befund == Vorartikelbefund.Angelegt ? Results.Created($"/api/material/artikel?nummer={r.Artikel}", antwort) : Results.Ok(antwort);
     }
 
-    private static bool Berichtigbar(ArtikelEintrag a, IAktuellerBenutzer benutzer, bool darfAendern) =>
-        Vorartikelregeln.DarfBerichtigen(Enum.Parse<Artikelstatus>(a.Status), a.Gesperrt, a.ErfasstVon is { } wer && wer == benutzer.Id, darfAendern);
+    private static bool Berichtigbar(ArtikelEintrag a, IAktuellerBenutzer benutzer, bool darfAendern, HashSet<string> mitBeleg) =>
+        Vorartikelregeln.DarfBerichtigen(Enum.Parse<Artikelstatus>(a.Status), a.Gesperrt, a.ErfasstVon is { } wer && wer == benutzer.Id && !mitBeleg.Contains(a.Nummer), darfAendern);
 
     /// <summary>
-    /// Erfasste Angaben berichtigen, solange der Vorartikel nicht freigegeben ist: der Erfasser seine eigenen, mit
+    /// Erfasste Angaben berichtigen, solange der Vorartikel nicht freigegeben ist: der Erfasser seine eigenen bis zur ersten Kalkulation, mit
     /// <c>material.artikel.aendern</c> jeden. Alles Weitere (Gewicht, Einheiten, Freigabe) bleibt in MM02 und der Führung.
     /// </summary>
     private static async Task<IResult> Berichtigen(Guid id, VorartikelBerichtigung e, Vorartikeldienst vorartikel, MaterialDbContext db, IAktuellerBenutzer benutzer, IBerechtigungen rechte,
-        IServiceProvider dienste, CancellationToken ct)
+        IServiceProvider dienste, IEnumerable<IArtikelverwendung> verwendung, CancellationToken ct)
     {
         if (await LadenAsync(db, id, ct) is not { } a)
         {
@@ -145,6 +145,11 @@ internal static class VorartikelEndpunkte
         if (a.Status != nameof(Artikelstatus.Vorartikel))
         {
             return Antworten.InVerwendung(Was, $"Artikel {a.Nummer} ist {(a.Status == nameof(Artikelstatus.Freigegeben) ? "freigegeben; ändern kann ihn die Arbeitsvorbereitung (MM02)" : "archiviert; erst wieder aufnehmen")}.", "ist kein Vorartikel mehr");
+        }
+        var mitBeleg = darfAendern ? [] : await MitBelegAsync(verwendung, [a.Nummer], ct);
+        if (mitBeleg.Count > 0)
+        {
+            return Antworten.InVerwendung(Was, $"Vorartikel {a.Nummer} ist schon kalkuliert. Eine Änderung träfe die Kalkulation; berichtigen können ihn jetzt Kalkulation und Arbeitsvorbereitung.", "ist schon kalkuliert");
         }
         if (a.Gesperrt)
         {
@@ -166,7 +171,7 @@ internal static class VorartikelEndpunkte
         }
         var vorschlaege = a.WerkstoffId is null ? await Werkstoffangabe.VorschlaegeAsync(db, a.WerkstoffText, ct) : [];
         return Results.Ok(new VorartikelAntwort("Berichtigt", a.Nummer, Neuester(a.Indizes)?.Index ?? "", a.Status, hinweise, a.Id, a.Version, a.Gesperrt, a.Sperrgrund,
-            Berichtigbar(a, benutzer, darfAendern), [], Werkstoffangabe.Ausgabe(vorschlaege)));
+            Berichtigbar(a, benutzer, darfAendern, mitBeleg), [], Werkstoffangabe.Ausgabe(vorschlaege)));
     }
 
     private static ArtikelIndexEintrag? Neuester(IEnumerable<ArtikelIndexEintrag> indizes) =>
@@ -216,7 +221,8 @@ internal static class VorartikelEndpunkte
         var abfrage = Suchtext.Woerter(anfrage.Suche).Aggregate(alleDerAnsicht, (q, wort) => q.Where(ArtikelEndpunkte.Passt(werkstoffe.Values, wort)));
         var seite = await abfrage.SeiteAsync(alleDerAnsicht, anfrage, Sortierung, q => q.Include(a => a.Einheiten).Include(a => a.Indizes), ct, eigene);
         var darfAendern = await rechte.HatAsync(MaterialBerechtigungen.ArtikelAendern, ct);
-        return Results.Ok(new Vorartikelliste(seite.Mit<Vorartikelzeile>([.. seite.Zeilen.Select(a => Zeile(a, werkstoffe, Berichtigbar(a, benutzer, darfAendern)))]))
+        var mitBeleg = darfAendern ? [] : await MitBelegAsync(verwendung, [.. seite.Zeilen.Select(a => a.Nummer)], ct);
+        return Results.Ok(new Vorartikelliste(seite.Mit<Vorartikelzeile>([.. seite.Zeilen.Select(a => Zeile(a, werkstoffe, Berichtigbar(a, benutzer, darfAendern, mitBeleg)))]))
         {
             Offen = await offen.CountAsync(ct),
             IndexOffen = await indexOffen.CountAsync(ct),
@@ -233,6 +239,17 @@ internal static class VorartikelEndpunkte
         foreach (var v in verwendung)
         {
             belegt.UnionWith((await v.VerwendungAsync(nummern, ct)).Keys);
+        }
+        return belegt;
+    }
+
+    /// <summary>Artikel mit irgendeinem Beleg, auch einem abgeschlossenen: der Erfasser darf sie nicht mehr berichtigen.</summary>
+    private static async Task<HashSet<string>> MitBelegAsync(IEnumerable<IArtikelverwendung> verwendung, IReadOnlyCollection<string> nummern, CancellationToken ct)
+    {
+        var belegt = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var v in verwendung)
+        {
+            belegt.UnionWith((await v.BelegeAsync(nummern, ct)).Keys);
         }
         return belegt;
     }
@@ -385,7 +402,7 @@ internal static class VorartikelEndpunkte
             }
             var grund = !Vorartikelregeln.DarfWechseln(Enum.Parse<Artikelstatus>(a.Status), Artikelstatus.Archiviert) ? $"{a.Nummer} ist schon archiviert."
                 : mitChargen.Contains(a.Id) ? $"{a.Nummer} hat Chargen; sperren statt archivieren."
-                : await Artikelpruefung.BelegeAsync(db, verwendung, a, ct) is { } belege ? $"{belege}."
+                : await Artikelpruefung.BelegeAsync(db, verwendung, a, auchAbgeschlossene: false, ct) is { } belege ? $"{belege}."
                 : null;
             if (grund is not null)
             {

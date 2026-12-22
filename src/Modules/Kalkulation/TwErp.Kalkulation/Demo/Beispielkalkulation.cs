@@ -60,7 +60,12 @@ public static class Beispielkalkulation
             new("0050", "Pulverbeschichten RAL 7016", 0m, 0m, 0m, Fremd: new Fremdbezug(Abrechnungsbasis.JeStueck, 3.99m, LieferzeitAt: 5)),
         ],
         Einmalkosten: [new(Einmalkostenart.Programmierung, "Laserprogramm und Abwicklung", 45m, Verrechnung.Umlegen)],
-        Saetze: []);
+        Saetze: [],
+        Teil: OhneArtikel,
+        Staffelmengen: [1, 10, 50, 100, 500]);
+
+    /// <summary>Die Beispielteile stehen nicht im Artikelstamm und sind ausdrücklich so gekennzeichnet.</summary>
+    private static Teilbezug OhneArtikel { get; } = new(OhneArtikel: true);
 
     /// <summary>
     /// Distanzbuchse Ø20 × 30 aus Automatenstahl, galvanisch verzinkt (Konzept 3.7): Preiseinheit 100, Drehen auf 2101 mit
@@ -84,7 +89,9 @@ public static class Beispielkalkulation
         ],
         Saetze: [],
         Preiseinheit: 100,
-        FertiggewichtKg: 0.052m);
+        FertiggewichtKg: 0.052m,
+        Teil: OhneArtikel,
+        Staffelmengen: [100, 200, 500, 1000, 5000]);
 
     /// <summary>Maschinenparameter des Demo-Arbeitsplatzes 2101 „Drehen CNC“ (wie im Demostamm des Moduls Ressourcen).</summary>
     public static Maschinendaten DrehenCnc { get; } = new(4000, 15m, 3m, "Arbeitsplatz 2101");
@@ -123,8 +130,22 @@ public static class Beispielkalkulation
                 new("0010", "Drehen CNC", ergebnis.TrMin, ergebnis.TeMin, 50m, 38m, Arbeitsplatz: "2101", Detail: detail),
             ],
             Einmalkosten: [],
-            Saetze: []);
+            Saetze: [],
+            Teil: OhneArtikel,
+            Staffelmengen: [10, 25, 50, 100, 500]);
     }
+
+    /// <summary>Richtpreise des Demomandanten in €/kg (erfunden) je Werkstoffnummer des Demostamms.</summary>
+    public static IReadOnlyDictionary<string, decimal> Richtpreise { get; } = new Dictionary<string, decimal>
+    {
+        ["1.0038"] = 1.10m,
+        ["1.0503"] = 1.35m,
+        ["1.4301"] = 4.20m,
+        ["EN AW-6082"] = 4.60m,
+        ["PE1000"] = 5.00m,
+        ["PE500"] = 4.10m,
+        ["PP-H"] = 3.90m,
+    };
 
     /// <summary>Bausteinbibliothek des Demomandanten.</summary>
     public static IReadOnlyList<(string Name, IReadOnlyList<Elementeingabe> Elemente)> Bausteine() =>

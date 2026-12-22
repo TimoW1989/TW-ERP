@@ -400,12 +400,13 @@ internal static class Artikelpruefung
     }
 
     /// <summary>Verwendung in Standardzuschnitten und Belegen anderer Module als Satz; null, wenn der Artikel frei ist.</summary>
-    internal static async Task<string?> BelegeAsync(MaterialDbContext db, IEnumerable<IArtikelverwendung> verwendung, ArtikelEintrag a, CancellationToken ct)
+    /// <param name="auchAbgeschlossene">Zum Löschen zählt jeder Beleg, zum Archivieren nur ein offener.</param>
+    internal static async Task<string?> BelegeAsync(MaterialDbContext db, IEnumerable<IArtikelverwendung> verwendung, ArtikelEintrag a, bool auchAbgeschlossene, CancellationToken ct)
     {
         var wo = await db.Artikel.AsNoTracking().Where(x => x.AusgangsartikelId == a.Id).OrderBy(x => x.Nummer).Select(x => "Standardzuschnitt " + x.Nummer).ToListAsync(ct);
         foreach (var v in verwendung)
         {
-            if ((await v.VerwendungAsync([a.Nummer], ct)).TryGetValue(a.Nummer, out var belege))
+            if ((auchAbgeschlossene ? await v.BelegeAsync([a.Nummer], ct) : await v.VerwendungAsync([a.Nummer], ct)).TryGetValue(a.Nummer, out var belege))
             {
                 wo.AddRange(belege);
             }

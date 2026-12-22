@@ -230,6 +230,22 @@ export async function openKalkulationen(page: Page, theme: 'light' | 'dark' = 'l
   await expect(page.getByRole('table', { name: 'Kalkulationsliste' }).getByRole('row', { name: /Konsole 3 mm/ })).toBeVisible()
 }
 
+/** KA01: bewusst ohne Artikel kalkulieren (Tests, die kein Zeichnungsteil brauchen). */
+export const ohneArtikel = (page: Page) => page.getByRole('checkbox', { name: 'Ohne Artikel' }).check()
+
+/** Zeichnungsteil als Vorartikel über die Schnittstelle; `kennung` macht die Zeichnung eindeutig. */
+export async function vorartikelPerApi(request: APIRequestContext, kennung: string, daten: Record<string, unknown> = {}): Promise<string> {
+  const r = await request.post('/api/material/vorartikel', { data: { kunde: `Demokunde ${kennung}`, zeichnungsnummer: `ZN-${kennung}`, index: 'A', bezeichnung: 'E2E Teil', vorlage: 'fraesteil', werkstoff: 'PE1000', ...daten }, headers: { 'X-TW-Anfrage': '1' } })
+  expect(r.status(), await r.text()).toBe(201)
+  return ((await r.json()) as { artikel: string }).artikel
+}
+
+/** Richtpreis eines Werkstoffs setzen (als Kalkulator oder Administrator). */
+export async function richtpreis(request: APIRequestContext, werkstoff: string, preisEuro: number | null) {
+  const z = ((await (await request.get(`${KA}/richtpreise`)).json()) as { werkstoff: string; richtpreisEuro: number | null; version: number }[]).find((x) => x.werkstoff === werkstoff)
+  if (z && z.richtpreisEuro !== preisEuro) expect((await request.put(`${KA}/richtpreise/${encodeURIComponent(werkstoff)}`, { data: { preisEuro, stand: null, version: z.version } })).status()).toBe(200)
+}
+
 /** Nummer der Demo-Kalkulation „Konsole 3 mm“. */
 export async function demoKalkulation(request: APIRequestContext): Promise<number> {
   const liste = await listenzeilen<{ nummer: number; bezeichnung: string }>(request, KA_ALTE_ZUERST)

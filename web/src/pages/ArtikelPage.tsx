@@ -5,6 +5,7 @@ import { Artikelartkarte } from '../components/artikel/Artikelartkarte'
 import { Artikelfeld, mitWert, type Feldkontext, type Feldname } from '../components/artikel/Artikelfelder'
 import { Freigabekarte } from '../components/artikel/Freigabekarte'
 import { Indexdokumente } from '../components/artikel/Indexdokumente'
+import { Indexverwendung } from '../components/artikel/Indexverwendung'
 import { Umrechnungskarte } from '../components/artikel/Umrechnungskarte'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
@@ -283,6 +284,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
                 {a.gesperrt ? 'Entsperren' : 'Sperren'}
               </button>
             ) : null}
+            {a && a.zeichnungsteil && !a.gesperrt && a.status !== 'Archiviert' && darf('kalkulation.kalkulation.anlegen') ? <a className="tw-btn" href={hrefFor({ page: 'kalkulation', artikel: a.nummer })}>Kalkulieren</a> : null}
             {a && a.chargenpflichtig && darf('material.charge.sehen') ? <a className="tw-btn" href={hrefFor({ page: 'chargen', artikel: a.nummer, nurAnzeigen: !darf('material.charge.aendern') })}>Chargen</a> : null}
             {a && darf('material.artikel.anlegen') ? <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'artikel-anlegen', vorlage: a.nummer })}>Als Vorlage kopieren</button> : null}
             {a && !nurAnzeigen && darf('material.artikel.loeschen') ? <button type="button" className="tw-btn tw-btn-negative" onClick={() => void loeschen()}>Löschen</button> : null}
@@ -540,7 +542,8 @@ function Indizes({ artikel, schreiben, freigeben, onArtikel, onFehler }: {
         </tbody>
       </table>
       {fehler.index && !schreiben ? <p className="tw-msg tw-msg-error" role="alert">{fehler.index}</p> : null}
-      <p className="tw-caption tw-card-note">Freigegebene Indizes sind fertig- und bestellbar, auch ältere. Der aktuelle ist der Vorschlag für neue Kalkulationen und Aufträge; diese merken sich später Artikel und Index.</p>
+      <p className="tw-caption tw-card-note">Freigegebene Indizes sind fertig- und bestellbar, auch ältere. Der aktuelle ist der Vorschlag für neue Kalkulationen und Aufträge; diese merken sich Artikel und Index.</p>
+      <Indexverwendung artikelId={artikel.id} indizes={artikel.indizes} stand={artikel.version} />
       {schreiben && artikel.zeichnungsteil ? (
         <form className="tw-form-grid tw-card-section tw-card-section-end" aria-label="Neuer Index" onSubmit={(e) => { e.preventDefault(); void anlegen() }}>
           <Field id="ix-index" label="Neuer Index" required short error={fehler.index}>

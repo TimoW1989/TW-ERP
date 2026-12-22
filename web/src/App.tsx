@@ -30,6 +30,7 @@ import { KalkulationenPage } from './pages/KalkulationenPage'
 import { KapazitaetsuebersichtPage } from './pages/KapazitaetsuebersichtPage'
 import { KalkulationPage } from './pages/KalkulationPage'
 import { SchnittwertePage } from './pages/SchnittwertePage'
+import { RichtpreisePage } from './pages/RichtpreisePage'
 import { SchemataPage } from './pages/SchemataPage'
 import { SchemaPage } from './pages/SchemaPage'
 import { SchichtmodellePage } from './pages/SchichtmodellePage'
@@ -298,8 +299,8 @@ function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | 
   if (noetig && !darf(ich, noetig)) return <KeineBerechtigungPage tcode={tcodeFuer(route)} schluessel={noetig} />
   switch (route.page) {
     // Anlegen (KA01) und Bearbeiten (KA02) sind dieselbe Seite: nach dem Anlegen wechselt nur die Adresse.
-    case 'kalkulation': return <KalkulationPage key="kalkulation" nummer={null} vorlage={route.vorlage} onOpen={navigate} />
-    case 'kalkulation-bearbeiten': return <KalkulationPage key="kalkulation" nummer={route.nummer} onOpen={navigate} />
+    case 'kalkulation': return <KalkulationPage key="kalkulation" nummer={null} vorlage={route.vorlage} artikel={route.artikel} onOpen={navigate} />
+    case 'kalkulation-bearbeiten': return <KalkulationPage key="kalkulation" nummer={route.nummer} version={route.version} onOpen={navigate} />
     case 'kalkulationen': return <KalkulationenPage onOpen={navigate} />
     case 'arbeitsplaetze': return <ArbeitsplaetzePage onOpen={navigate} />
     // Anlegen und Ändern sind dieselbe Seite: nach dem Anlegen wechselt nur die Adresse, Meldung und Formular bleiben.
@@ -309,6 +310,7 @@ function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | 
     case 'betriebskalender': return <BetriebskalenderPage onOpen={navigate} />
     case 'schichtmodelle': return <SchichtmodellePage onOpen={navigate} />
     case 'schnittwerte': return <SchnittwertePage />
+    case 'richtpreise': return <RichtpreisePage />
     case 'schemata': return <SchemataPage key={route.nurAnzeigen ? 'ks03' : 'ks02'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     // Eigener Key je Schema und für KS01: nach dem Anlegen lädt die Seite den neuen Entwurf frisch.
     case 'schema': return <SchemaPage key={`ks-${route.id}-${route.nurAnzeigen ? 'a' : 'b'}`} id={route.id} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />

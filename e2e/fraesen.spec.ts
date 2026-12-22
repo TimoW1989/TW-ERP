@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { expect, KA, kalkulationLoeschen, listenzeilen, mitDatenbank, neuesFraesdetail, OHNE_DB, openArbeitsplatz, openDetail, openKalkulation, test, verkaufspreis, waehle, waehleMenue } from './fixtures'
+import { expect, KA, kalkulationLoeschen, listenzeilen, mitDatenbank, ohneArtikel, neuesFraesdetail, OHNE_DB, openArbeitsplatz, openDetail, openKalkulation, test, verkaufspreis, waehle, waehleMenue } from './fixtures'
 
 // Detailkalkulation Fräsen (Paket 5b): zwei Praxisteile als Kalkulator auf 2201, Vorschläge mit Herkunft, Hinweise zum Arbeitsraum.
 
@@ -21,6 +21,7 @@ function zaehler(dialog: Locator) {
 /** Neue Kalkulation (KA01) mit einem Arbeitsgang auf der Fräsmaschine 2201; die Technologie kommt vom Arbeitsplatz. */
 async function neuesTeil(page: Page, bezeichnung: string) {
   await page.goto('/#/kalkulation')
+  await ohneArtikel(page)
   await page.getByRole('textbox', { name: 'Bezeichnung', exact: true }).fill(bezeichnung)
   await page.getByRole('textbox', { name: 'Losgröße' }).fill('50')
   await page.getByRole('combobox', { name: 'Arbeitsplatz 0010' }).fill('2201')

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using TwErp.Kalkulation.Domain;
@@ -6,6 +7,7 @@ using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Data.Suche;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
+using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Kalkulation.Persistenz;
 
@@ -15,6 +17,8 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
 {
     public DbSet<KalkulationEintrag> Kalkulationen => Set<KalkulationEintrag>();
 
+    public DbSet<RichtpreisEintrag> Richtpreise => Set<RichtpreisEintrag>();
+
     public DbSet<SchnittwertEintrag> Schnittwerte => Set<SchnittwertEintrag>();
 
     public DbSet<RichtwertEintrag> Richtwerte => Set<RichtwertEintrag>();
@@ -22,6 +26,24 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
     public DbSet<BausteinvorlageEintrag> Bausteinvorlagen => Set<BausteinvorlageEintrag>();
 
     public DbSet<SchemaEintrag> Schemata => Set<SchemaEintrag>();
+
+    /// <summary>Freigegebene, abgelöste und gelöschte Versionen melden, damit die Aufgabe des Vertriebs gleich folgt.</summary>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        ChangeTracker.DetectChanges();
+        var geaendert = ChangeTracker.Entries<KalkulationEintrag>()
+            .Where(e => e.State == EntityState.Modified && e.Property(k => k.Status).IsModified)
+            .Select(e => (e.Entity.MandantNummer, e.Entity.Nummer)).ToList();
+        var zeilen = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        if (geaendert.Count > 0 && Dienst<IAufgabenanstoss>() is { } aufgaben)
+        {
+            foreach (var mandant in geaendert.GroupBy(g => g.MandantNummer))
+            {
+                aufgaben.Anstossen(mandant.Key, Kalkulationsaufgaben.Definition.Kennung, [.. mandant.Select(g => g.Nummer.ToString(CultureInfo.InvariantCulture)).Distinct()]);
+            }
+        }
+        return zeilen;
+    }
 
     /// <summary>Zahl aus dem Schnappschuss; <paramref name="feld"/> ist der JSON-Name in <see cref="Schnappschuss"/>.</summary>
     private static string Kennzahl(string feld) => $"(schnappschuss ->> '{feld}')::numeric";
@@ -32,7 +54,23 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
         {
             k.ToTable("kalkulation");
             k.HasKey(x => x.Id);
-            k.HasIndex(x => new { x.MandantNummer, x.Nummer }).IsUnique();
+            k.HasIndex(x => new { x.MandantNummer, x.Nummer, x.Versionsnummer }).IsUnique();
+            // Höchstens eine Version in Arbeit und eine freigegeben, auch bei gleichzeitigen Anfragen.
+            k.HasIndex(x => new { x.MandantNummer, x.Nummer }, "ix_kalkulation_in_arbeit").IsUnique().HasFilter("status = 'InArbeit'").HasDatabaseName("ix_kalkulation_in_arbeit");
+            k.HasIndex(x => new { x.MandantNummer, x.Nummer }, "ix_kalkulation_freigegeben").IsUnique().HasFilter("status = 'Freigegeben'").HasDatabaseName("ix_kalkulation_freigegeben");
+            k.HasIndex(x => new { x.MandantNummer, x.Artikel });
+            k.Property(x => x.Versionsnummer).HasDefaultValue(1);
+            k.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).HasDefaultValue(Versionsstatus.InArbeit).HasSentinel(Versionsstatus.InArbeit);
+            k.Property(x => x.Aenderungsgrund).HasMaxLength(Versionsregeln.GrundMaxLaenge);
+            k.Property(x => x.Verwerfungsgrund).HasMaxLength(Versionsregeln.GrundMaxLaenge);
+            k.Property(x => x.FreigegebenVon).HasMaxLength(100);
+            k.Property(x => x.Artikel).HasMaxLength(KalkulationEintrag.ArtikelMaxLaenge);
+            k.Property(x => x.Zeichnungsindex).HasMaxLength(KalkulationEintrag.IndexMaxLaenge);
+            k.Property(x => x.Zeichnungsnummer).HasMaxLength(KalkulationEintrag.TextMaxLaenge);
+            k.Property(x => x.Kunde).HasMaxLength(KalkulationEintrag.TextMaxLaenge);
+            k.Property(x => x.Staffelmengen).HasMaxLength(200).IsRequired().HasDefaultValue("");
+            k.Ignore(x => x.Stand);
+            k.Ignore(x => x.Kennung);
             k.Property(x => x.Bezeichnung).HasMaxLength(KalkulationEintrag.BezeichnungMaxLaenge).IsRequired();
             k.Property(x => x.FertiggewichtKg).HasPrecision(14, 6);
             k.Property(x => x.OberflaecheM2).HasPrecision(14, 6);
@@ -43,7 +81,7 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
             k.Property(x => x.VerkaufspreisJeStueck).HasColumnType("numeric").HasComputedColumnSql(Kennzahl("verkaufspreisJeStueck"), stored: true);
             k.Property(x => x.PreisJePreiseinheit).HasColumnType("numeric").HasComputedColumnSql(Kennzahl("preisJePreiseinheit"), stored: true);
             k.Property(x => x.Positionswert).HasColumnType("numeric").HasComputedColumnSql(Kennzahl("positionswert"), stored: true);
-            k.HatSuchspalte(x => x.Suche, "nummer::text", "bezeichnung");
+            k.HatSuchspalte(x => x.Suche, "nummer::text", "bezeichnung", "artikel", "zeichnungsnummer", "kunde");
             k.Property(x => x.SchemaKennung).HasMaxLength(Schemapruefung.KennungMaxLaenge).IsRequired().HasDefaultValue(Standardschema.Kennung);
             k.Property(x => x.SchemaVersion).HasDefaultValue(1);
             k.Property(x => x.Saetze).HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb");
@@ -51,6 +89,7 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
             k.Property(x => x.Version).IsConcurrencyToken();
             k.OwnsOne(x => x.Material, m => m.ToJson("material"));
             k.HasMany(x => x.Arbeitsgaenge).WithOne().HasForeignKey(a => a.KalkulationId).OnDelete(DeleteBehavior.Cascade);
+            k.HasMany(x => x.Materialpositionen).WithOne().HasForeignKey(p => p.KalkulationId).OnDelete(DeleteBehavior.Cascade);
             k.HasMany(x => x.Einmalkosten).WithOne().HasForeignKey(f => f.KalkulationId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -77,6 +116,44 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
             a.Property(x => x.FremdLieferant).HasMaxLength(200);
             a.Property(x => x.Arbeitsplatz).HasMaxLength(Arbeitsplatzzuordnung.NummerMaxLaenge);
             a.Property(x => x.Detail).HasColumnType("jsonb");
+            a.Property(x => x.Zeitbezug).HasConversion<string>().HasMaxLength(20).HasDefaultValue(Zeitbezug.JeTeil).HasSentinel(Zeitbezug.JeTeil);
+        });
+
+        modelBuilder.Entity<MaterialpositionEintrag>(m =>
+        {
+            m.ToTable("materialposition");
+            m.HasKey(x => x.Id);
+            m.HasIndex(x => new { x.KalkulationId, x.Position }).IsUnique();
+            m.HasIndex(x => x.Artikel);
+            m.Property(x => x.Art).HasConversion<string>().HasMaxLength(20);
+            m.Property(x => x.Bezeichnung).HasMaxLength(KalkulationEintrag.BezeichnungMaxLaenge).IsRequired();
+            m.Property(x => x.Artikel).HasMaxLength(KalkulationEintrag.ArtikelMaxLaenge);
+            m.Property(x => x.Werkstoff).HasMaxLength(KalkulationEintrag.ArtikelMaxLaenge);
+            m.Property(x => x.Form).HasMaxLength(20);
+            m.Property(x => x.Mass1).HasPrecision(12, 4);
+            m.Property(x => x.Mass2).HasPrecision(12, 4);
+            m.Property(x => x.Mass3).HasPrecision(12, 4);
+            m.Property(x => x.Laenge).HasPrecision(12, 4);
+            m.Property(x => x.Breite).HasPrecision(12, 4);
+            m.Property(x => x.Endstaerke).HasPrecision(12, 4);
+            m.Property(x => x.DichteGcm3).HasPrecision(10, 5);
+            m.Property(x => x.MengeJeTeil).HasPrecision(18, 6);
+            m.Property(x => x.VerschnittProzent).HasPrecision(9, 4);
+            m.Property(x => x.Einheit).HasMaxLength(10).IsRequired();
+            m.Property(x => x.PreisEuro).HasPrecision(18, 6);
+            m.Property(x => x.Preisherkunft).HasConversion<string>().HasMaxLength(20);
+            m.Property(x => x.KgJeZuschnitt).HasPrecision(18, 9);
+            m.Property(x => x.Gewichtsweg).HasMaxLength(300);
+        });
+
+        modelBuilder.Entity<RichtpreisEintrag>(r =>
+        {
+            r.ToTable("materialrichtpreis");
+            r.HasKey(x => x.Id);
+            r.HasIndex(x => new { x.MandantNummer, x.Werkstoff }).IsUnique();
+            r.Property(x => x.Werkstoff).HasMaxLength(KalkulationEintrag.ArtikelMaxLaenge).IsRequired();
+            r.Property(x => x.PreisEuro).HasPrecision(18, 6);
+            r.Property(x => x.Version).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<SchnittwertEintrag>(s =>

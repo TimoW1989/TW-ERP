@@ -80,17 +80,19 @@ export function Schemaergebnis({ ergebnis: e, fehler, stand, vergleichen, platzh
   )
 }
 
-/** Preise je Staffelmenge; die Mengen gibt der Benutzer frei ein. */
-export function Staffelergebnis({ staffel, losgroesse, preiseinheit, details, text, onText }: {
+/** Preise je Staffelmenge; die Mengen stehen im Kopf. Wer nur liest, kann hier andere Mengen ansehen. */
+export function Staffelergebnis({ staffel, losgroesse, preiseinheit, details, ansicht }: {
   /** Stufen in Anzeigereihenfolge; leer, solange nichts gerechnet ist. */
   staffel: readonly Staffelpreis[]
   /** Menge der Kalkulation: diese Stufe ist hervorgehoben. */
   losgroesse: number | null
   preiseinheit: number
   details: boolean
-  text: string
-  onText: (text: string) => void
+  /** Nur Anzeige: Mengen zum Ansehen (ungesichert); null beim Bearbeiten. */
+  ansicht: { text: string; onText: (text: string) => void } | null
 }) {
+  // Preisgrenze nur für den, der sie sehen darf, aber keine Kosten sieht (sonst steht die Herstellkostenspalte da).
+  const grenze = !details && staffel.some((s) => s.preisgrenze != null)
   return (
     <Card title="Staffelpreise" id="card-staffel">
       <table className="tw-table" aria-labelledby="card-staffel">
@@ -98,6 +100,7 @@ export function Staffelergebnis({ staffel, losgroesse, preiseinheit, details, te
           <tr>
             <th scope="col" className="tw-end">Menge Stk</th>
             {details ? <th scope="col" className="tw-end">HK je Stk</th> : null}
+            {grenze ? <th scope="col" className="tw-end" title="Selbstkosten je Preiseinheit">Preisgrenze</th> : null}
             <th scope="col" className="tw-end">{`Preis je ${preiseinheit === 1 ? 'Stk' : `${formatNumber(preiseinheit, 0)} Stk`}`}</th>
             <th scope="col" className="tw-end">Positionswert</th>
           </tr>
@@ -108,6 +111,7 @@ export function Staffelergebnis({ staffel, losgroesse, preiseinheit, details, te
             return (
               <tr key={s.losgroesse} className={aktiv ? 'tw-row-selected' : undefined} aria-current={aktiv ? 'true' : undefined}>
                 <td className="tw-end">{formatNumber(s.losgroesse, 0)}</td>
+                {grenze ? <td className="tw-end">{s.preisgrenze == null ? '–' : formatCurrency(s.preisgrenze)}</td> : null}
                 {details ? <td className="tw-end">{s.herstellkosten === undefined ? '–' : formatCurrency(s.herstellkosten / s.losgroesse)}</td> : null}
                 <td className="tw-end">{formatCurrency(s.preisJePreiseinheit)}</td>
                 <td className="tw-end">{formatCurrency(s.positionswert)}</td>
@@ -116,11 +120,13 @@ export function Staffelergebnis({ staffel, losgroesse, preiseinheit, details, te
           })}
         </tbody>
       </table>
-      <div className="tw-card-note">
-        <Field id="ka-staffel" label="Staffelmengen" unit="Stk" hint="mit Leerzeichen getrennt, z. B. 50 200 500; Losgröße = Menge">
-          <input id="ka-staffel" className="tw-input" autoComplete="off" value={text} onChange={(e) => onText(e.target.value)} {...fieldAria('ka-staffel', null, 'hint')} />
-        </Field>
-      </div>
+      {ansicht ? (
+        <div className="tw-card-note">
+          <Field id="ka-mengen" label="Andere Mengen ansehen" unit="Stk" hint="mit Leerzeichen getrennt; wird nicht gesichert">
+            <input id="ka-mengen" className="tw-input" autoComplete="off" value={ansicht.text} onChange={(e) => ansicht.onText(e.target.value)} {...fieldAria('ka-mengen', null, 'hint')} />
+          </Field>
+        </div>
+      ) : null}
     </Card>
   )
 }

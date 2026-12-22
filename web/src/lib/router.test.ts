@@ -32,6 +32,12 @@ describe('routeForTcode', () => {
     expect(routeForTcode('/n')).toEqual({ page: 'launchpad' })
     expect(routeForTcode(' /N ')).toEqual({ page: 'launchpad' })
   })
+  it('öffnet KA01 mit Artikel und KA02 mit Version', () => {
+    expect(routeForTcode('/nKA01 50000007')).toEqual({ page: 'kalkulation', artikel: '50000007' })
+    expect(routeForTcode('KA02 12/3')).toEqual({ page: 'kalkulation-bearbeiten', nummer: 12, version: 3 })
+    expect(hrefFor({ page: 'kalkulation-bearbeiten', nummer: 12, version: 3 })).toBe('#/kalkulationen/12/3')
+  })
+
   it.each(['', '/nKA99', 'KA0', '/nKA01X', 'nKA01', '/n KA01'])('%s ist unbekannt', (code) => {
     expect(routeForTcode(code)).toBeNull()
   })
@@ -73,6 +79,9 @@ describe('Kalkulation: Routen, Transaktionscodes und Links', () => {
     ['#/kalkulationen/12', { page: 'kalkulation-bearbeiten', nummer: 12 }],
     ['#/kalkulation/vorlage/12', { page: 'kalkulation', vorlage: '12' }],
     ['#/kalkulation/beispiel', { page: 'kalkulation', vorlage: 'beispiel' }],
+    ['#/kalkulation/artikel/50000007', { page: 'kalkulation', artikel: '50000007' }],
+    ['#/kalkulationen/12/3', { page: 'kalkulation-bearbeiten', nummer: 12, version: 3 }],
+    ['#/richtpreise', { page: 'richtpreise' }],
     ['#/t/KA03', { page: 'kalkulationen' }],
     ['#/t/ka02/7', { page: 'kalkulation-bearbeiten', nummer: 7 }],
     ['#/t/CR02%203101', { page: 'arbeitsplatz', nummer: '3101' }],

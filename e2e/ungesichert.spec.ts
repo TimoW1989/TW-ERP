@@ -30,6 +30,7 @@ const SEITEN: { name: string; hash: string; feld: (p: Page) => ReturnType<Page['
   { name: 'Mengeneinheiten (CUNI)', hash: '/#/einheiten', feld: (p) => p.getByRole('textbox', { name: 'Kennung' }) },
   { name: 'Schichtmodelle (OP4A)', hash: '/#/schichtmodelle', feld: (p) => p.locator('#e-name'), geladen: /1-Schicht/, vorher: (p) => p.getByRole('button', { name: 'Schichtmodell 1-Schicht bearbeiten' }).click() },
   { name: 'Betriebskalender (SCAL)', hash: '/#/betriebskalender', feld: (p) => p.locator('#kal-bezeichnung'), geladen: /Betriebsurlaub/ },
+  { name: 'Richtpreise (KA13)', hash: '/#/richtpreise', feld: (p) => p.getByRole('textbox', { name: 'Richtpreis PA6' }) },
   { name: 'Schnittwerte (KA11)', hash: '/#/schnittwerte', feld: (p) => p.getByRole('textbox', { name: /vc/ }).first(), geladen: /\d/, vorher: (p) => p.getByRole('button', { name: /ändern|bearbeiten/i }).first().click() },
   { name: 'Schema anlegen (KS01)', hash: '/#/schema-anlegen', feld: (p) => p.getByRole('textbox', { name: 'Bezeichnung Zeile 150' }), geladen: /./ },
   { name: 'Benutzer (SU01)', hash: '/#/benutzer/neu', feld: (p) => p.getByLabel('Anmeldename'), vorher: (p) => expect(p.getByRole('checkbox', { name: /Mandant 900/ })).toBeChecked() },

@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Öffentlicher Vertrag des Moduls Kalkulation für andere Module (nur Schnittstellen und Datensätze, keine Logik, höchstens TwErp.Kernel). -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Kernel\TwErp.Kernel\TwErp.Kernel.csproj" />
+  </ItemGroup>
+
+</Project>

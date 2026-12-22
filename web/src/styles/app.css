@@ -630,14 +630,18 @@ fieldset.tw-nur-lesen ::placeholder { color: transparent; -webkit-text-fill-colo
 .tw-objhead-meldung { flex: 1 0 100%; }
 
 .tw-kopf { container: kopf / inline-size; }
-.tw-kopf-zeile { display: grid; grid-template-columns: minmax(0, 2.2fr) 112px 104px 132px minmax(0, 1.8fr); gap: var(--space-3); align-items: start; }
-.tw-kopf-zeile-kurz { grid-template-columns: minmax(0, 1fr) 112px 104px; }
+.tw-kopf-teil { display: grid; grid-template-columns: minmax(180px, 240px) 104px minmax(0, 320px) auto; gap: var(--space-3); align-items: start; margin-bottom: var(--space-3); }
+.tw-kopf-teil + .tw-kopf-hinweis { margin: 0 0 var(--space-3); }
+.tw-kopf-ohne { margin-top: var(--space-5); min-height: var(--control-compact); }
+.tw-kopf-zeile { display: grid; grid-template-columns: minmax(0, 2.2fr) 112px minmax(140px, 0.9fr) 104px 132px minmax(0, 1.6fr); gap: var(--space-3); align-items: start; }
+.tw-kopf-zeile-kurz { grid-template-columns: minmax(0, 1fr) 112px minmax(140px, 0.6fr) 104px; }
 .tw-kopf-weitere { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 180px)); gap: var(--space-3) var(--space-4); align-items: start; margin-top: var(--space-3); }
 .tw-kopf .tw-field-number .tw-control { width: 100%; }
 .tw-kopf-hinweis { margin-top: var(--space-2); }
 @container kopf (max-width: 700px) {
-  .tw-kopf-zeile { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .tw-kopf-zeile > :is(:first-child, :nth-child(5)) { grid-column: 1 / -1; }
+  .tw-kopf-teil { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tw-kopf-zeile { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tw-kopf-zeile > :is(:first-child, :nth-child(6)) { grid-column: 1 / -1; }
 }
 .tw-mehr { margin-top: var(--space-3); }
 .tw-mehr > summary { width: fit-content; max-width: 100%; cursor: pointer; color: var(--accent); font-weight: 600; border-radius: var(--radius-sm); }
@@ -668,6 +672,14 @@ fieldset.tw-nur-lesen ::placeholder { color: transparent; -webkit-text-fill-colo
 .tw-ag-kosten { width: 76px; }
 .tw-ag-detail { width: 76px; }
 .tw-ag-weg { width: 36px; }
+/* Materialpositionen: gleiche Spaltenregeln wie die Arbeitsgänge, schmaler. */
+.tw-material { container: ag / inline-size; }
+.tw-mat-tabelle { min-width: 760px; }
+.tw-mat-tabelle > * > tr > :first-child { padding-left: var(--space-4); }
+.tw-mat-nr { width: 140px; }
+.tw-mat-einheit { width: 104px; }
+.tw-wiederholteil-raster { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: var(--space-4); align-items: start; margin-top: var(--space-2); }
+@media (max-width: 1100px) { .tw-wiederholteil-raster { grid-template-columns: minmax(0, 1fr); } }
 .tw-ag-tabelle .tw-auswahl-key { width: 100%; }
 .tw-ag-tabelle .tw-btn { padding: 0 var(--space-2); }
 /* Schmale Karte: Köpfe zweizeilig („Maschine / €/h“), Zahlenspalten enger; darunter scrollt die Region. */

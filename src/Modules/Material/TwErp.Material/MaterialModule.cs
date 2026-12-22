@@ -58,6 +58,7 @@ public sealed class MaterialModule : IModule
         services.AddScoped<IDemodaten, MaterialDemodaten>();
         services.AddScoped<IWerkstoffAuskunft, WerkstoffAuskunft>();
         services.AddScoped<IArtikelAuskunft, ArtikelAuskunft>();
+        services.AddSingleton<IHalbzeugrechner, Halbzeugrechner>();
         services.AddScoped<IEinheitenverwendung, ArtikelEinheitenverwendung>();
         services.AddScoped<IChargenAuskunft, ChargenAuskunft>();
         services.AddScoped<IRezyklatPruefung, RezyklatPruefung>();

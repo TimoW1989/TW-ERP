@@ -9,6 +9,7 @@
     <Project Path="src/Modules/Dms/TwErp.Dms/TwErp.Dms.csproj" />
     <Project Path="src/Modules/Ressourcen/TwErp.Ressourcen.Contracts/TwErp.Ressourcen.Contracts.csproj" />
     <Project Path="src/Modules/Ressourcen/TwErp.Ressourcen/TwErp.Ressourcen.csproj" />
+    <Project Path="src/Modules/Kalkulation/TwErp.Kalkulation.Contracts/TwErp.Kalkulation.Contracts.csproj" />
     <Project Path="src/Modules/Kalkulation/TwErp.Kalkulation/TwErp.Kalkulation.csproj" />
     <Project Path="src/Modules/Material/TwErp.Material.Contracts/TwErp.Material.Contracts.csproj" />
     <Project Path="src/Modules/Material/TwErp.Material/TwErp.Material.csproj" />

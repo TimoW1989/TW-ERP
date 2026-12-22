@@ -51,9 +51,55 @@ internal sealed class ArtikelAuskunft(MaterialDbContext db) : IArtikelAuskunft
                 ArtikelEndpunkte.Umrechnung(a), a.Lagereinheit, a.Einkaufseinheit, a.Verkaufseinheit, a.Gesperrt,
                 a.Zeichnungsteil, a.Zeichnungsnummer, a.Zeichnungsindex,
                 [.. a.Indizes.Where(i => i.Status == Indexstatus.Freigegeben).OrderByDescending(i => i.Index == a.Zeichnungsindex).ThenByDescending(i => i.ErstelltAm).Select(i => i.Index)],
-                a.Status, a.Vorlage, a.Kunde, a.KundenSachnummer, a.Ausgangsartikel, a.Endstaerke, a.Oberflaeche, a.ErsetztDurch);
+                a.Status, a.Vorlage, a.Kunde, a.KundenSachnummer, a.Ausgangsartikel, a.Endstaerke, a.Oberflaeche, a.ErsetztDurch,
+                new Artikelmasse(a.Mass1, a.Mass2, a.Mass3, a.Laenge, a.Breite),
+                [.. a.Indizes.OrderByDescending(i => i.ErstelltAm).ThenByDescending(i => i.Index, StringComparer.Ordinal).Select(i => new Artikelindexstand(i.Index, i.Status.ToString()))]);
         })];
     }
+}
+
+/// <summary>Vertrag <see cref="IHalbzeugrechner"/>: Zuschnittgewicht über <see cref="Halbzeuggeometrie"/>.</summary>
+internal sealed class Halbzeugrechner : IHalbzeugrechner
+{
+    public IReadOnlyList<Zuschnittform> Formen { get; } =
+    [
+        .. Halbzeuggeometrie.Formen
+            .Where(f => f.Form is not (Halbzeugform.Profil or Halbzeugform.Granulat or Halbzeugform.Pulver or Halbzeugform.Teil))
+            .Select(f => new Zuschnittform(f.Form.ToString(), f.Bezeichnung, [.. f.Felder.Select(m => new Halbzeugmass(m.Feld, m.Feld switch
+            {
+                "laenge" => f.Form is Halbzeugform.Blech or Halbzeugform.Platte ? "Zuschnitt L" : "Abschnitt L",
+                "breite" => "Zuschnitt B",
+                _ => m.Bezeichnung,
+            }))])),
+    ];
+
+    public Zuschnittgewicht Zuschnitt(string form, Artikelmasse masse, decimal dichteGcm3)
+    {
+        ArgumentNullException.ThrowIfNull(masse);
+        if (!Enum.TryParse<Halbzeugform>(form, out var f) || Formen.All(x => x.Form != form))
+        {
+            return Schlecht("form", "Aus dieser Form lässt sich kein Zuschnitt rechnen.");
+        }
+        var m = Halbzeuggeometrie.Normieren(f, new Masse(masse.Mass1, masse.Mass2, masse.Mass3, masse.Laenge, masse.Breite));
+        var fehler = Halbzeuggeometrie.Pruefe(f, m);
+        if (m.Laenge is null)
+        {
+            fehler["laenge"] = "Die Länge des Zuschnitts fehlt (mm).";
+        }
+        if (f is Halbzeugform.Blech or Halbzeugform.Platte && m.Breite is null)
+        {
+            fehler["breite"] = "Die Breite des Zuschnitts fehlt (mm).";
+        }
+        if (dichteGcm3 <= 0)
+        {
+            fehler.TryAdd("dichteGcm3", "Die Dichte fehlt.");
+        }
+        return fehler.Count == 0 && Halbzeuggeometrie.Bezugsmassen(f, m, dichteGcm3).FirstOrDefault(b => b.Einheit == "STK") is { } stk
+            ? new(stk.KgJeEinheit, stk.Rechenweg, fehler)
+            : new(0m, "", fehler);
+    }
+
+    private static Zuschnittgewicht Schlecht(string feld, string meldung) => new(0m, "", new Dictionary<string, string> { [feld] = meldung });
 }
 
 /// <summary>Meldet dem Kern, welche Artikel eine Zähleinheit verwenden (Basis-, Vorschlagseinheit oder Brücke): die ersten zwanzig, dann die Zahl der übrigen.</summary>

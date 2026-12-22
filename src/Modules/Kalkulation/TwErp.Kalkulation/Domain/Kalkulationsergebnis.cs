@@ -93,6 +93,7 @@ public sealed record Mengenangabe(int Menge, int Fertigungslos, int Lose, int Fe
 /// <param name="EinmalkostenSeparat">Separat ausgewiesene Einmalkosten (nicht im Preis).</param>
 /// <param name="Hinweise">Hinweise ohne Beträge (Mindestpreis, Amortisation, Preiseinheit).</param>
 /// <param name="SchemaBezeichnung">Bezeichnung des verwendeten Schemas.</param>
+/// <param name="Material">Bedarf und Kosten je Materialposition; null in Schnappschüssen aus der Zeit davor.</param>
 public sealed record Kalkulationsergebnis(
     int Regelwerk,
     string Bezeichnung,
@@ -114,7 +115,8 @@ public sealed record Kalkulationsergebnis(
     int? PreiseinheitVorschlag,
     IReadOnlyList<EinmalkostenAusweis> EinmalkostenSeparat,
     IReadOnlyList<string> Hinweise,
-    string? SchemaBezeichnung = null)
+    string? SchemaBezeichnung = null,
+    IReadOnlyList<Materialbedarf>? Material = null)
 {
     /// <summary>Summe der Angebotswerte separat ausgewiesener Einmalkosten.</summary>
     public decimal EinmalkostenSeparatSumme => EinmalkostenSeparat.Sum(e => e.Angebotswert);
@@ -123,6 +125,7 @@ public sealed record Kalkulationsergebnis(
 /// <summary>Eine Stufe der Staffelpreise (Menge = ein Fertigungslos).</summary>
 /// <param name="Herstellkosten">Herstellkosten je Staffelmenge, ungerundet (sensibel).</param>
 /// <param name="Fremdkosten">Fremdleistungen je Staffelmenge, ungerundet (sensibel).</param>
+/// <param name="Preisgrenze">Selbstkosten je Preiseinheit auf Cent: Untergrenze der Verhandlung, eigenes Feldrecht (Frage 6).</param>
 public sealed record Staffelstufe(
     int Losgroesse,
     decimal Herstellkosten,
@@ -130,4 +133,5 @@ public sealed record Staffelstufe(
     int Preiseinheit,
     decimal PreisJePreiseinheit,
     decimal Positionswert,
-    decimal VerkaufspreisExakt);
+    decimal VerkaufspreisExakt,
+    decimal? Preisgrenze = null);

@@ -25,12 +25,42 @@ public sealed record WerkstoffInfo(string Nummer, string Bezeichnung, string Art
 /// <param name="EndstaerkeMm">Standardzuschnitt: Dicke nach dem Hobeln, null = Dicke der Platte.</param>
 /// <param name="Oberflaeche">Platten: Gehobelt oder Pressblank, sonst null.</param>
 /// <param name="ErsetztDurch">Nummer des Nachfolgers.</param>
+/// <param name="Masse">Maße des Halbzeugs in mm, Bedeutung je Form; bei Platten ist <c>Mass1</c> die Nenndicke.</param>
+/// <param name="Indizes">Alle Zeichnungsindizes mit Status, der zuletzt angelegte zuerst.</param>
 public sealed record ArtikelInfo(string Nummer, string Bezeichnung, string Art, string? Werkstoff, string Form,
     decimal DichteGcm3, string Rezyklat, bool Chargenpflichtig, Artikelumrechnung Umrechnung,
     string Lagereinheit, string? Einkaufseinheit, string? Verkaufseinheit, bool Gesperrt,
     bool Zeichnungsteil = false, string? Zeichnungsnummer = null, string? AktuellerIndex = null, IReadOnlyList<string>? FreigegebeneIndizes = null,
     string Status = "Freigegeben", string? Vorlage = null, string? Kunde = null, string? KundenSachnummer = null, string? Ausgangsartikel = null,
-    decimal? EndstaerkeMm = null, string? Oberflaeche = null, string? ErsetztDurch = null);
+    decimal? EndstaerkeMm = null, string? Oberflaeche = null, string? ErsetztDurch = null, Artikelmasse? Masse = null, IReadOnlyList<Artikelindexstand>? Indizes = null);
+
+/// <summary>Maße in mm; die Bedeutung hängt an der Halbzeugform (Rundstange: Mass1 = Ø, Platte: Mass1 = Dicke, Laenge × Breite = Format).</summary>
+public sealed record Artikelmasse(decimal? Mass1 = null, decimal? Mass2 = null, decimal? Mass3 = null, decimal? Laenge = null, decimal? Breite = null);
+
+/// <summary>Zeichnungsindex eines Artikels.</summary>
+/// <param name="Status">InArbeit, Freigegeben oder Gesperrt; gesperrte sind für neue Vorgänge nicht wählbar (Leitplanke F4).</param>
+public sealed record Artikelindexstand(string Index, string Status);
+
+/// <summary>Maßfeld einer Halbzeugform. <paramref name="Feld"/>: mass1, mass2, mass3, laenge oder breite.</summary>
+public sealed record Halbzeugmass(string Feld, string Bezeichnung);
+
+/// <summary>Halbzeugform, aus der sich Teile zuschneiden lassen, mit den Maßen eines Abschnitts bzw. Zuschnitts (alle Pflicht).</summary>
+public sealed record Zuschnittform(string Form, string Bezeichnung, IReadOnlyList<Halbzeugmass> Masse);
+
+/// <summary>Gewicht eines Zuschnitts mit Rechenweg oder je Maßfeld eine Meldung.</summary>
+public sealed record Zuschnittgewicht(decimal Kg, string Rechenweg, IReadOnlyDictionary<string, string> Fehler);
+
+/// <summary>
+/// Gewicht aus Maß und Dichte (Leitplanke F9): dieselbe Geometrie wie am Artikel, damit kein anderes Modul eine eigene Formel hat.
+/// Reine Rechnung ohne Datenbank.
+/// </summary>
+public interface IHalbzeugrechner
+{
+    IReadOnlyList<Zuschnittform> Formen { get; }
+
+    /// <param name="masse">Querschnittsmaße der Form; Laenge (und bei Platte und Blech Breite) ist das Maß des Zuschnitts.</param>
+    Zuschnittgewicht Zuschnitt(string form, Artikelmasse masse, decimal dichteGcm3);
+}
 
 /// <summary>Werkstoffe des aktiven Mandanten.</summary>
 public interface IWerkstoffAuskunft
@@ -60,8 +90,31 @@ public interface IArtikelAuskunft
 [Erweiterungspunkt]
 public interface IArtikelverwendung
 {
-    /// <summary>Artikelnummer → Verwendungen als Klartext (z. B. „Anfrage 1000012“); nicht verwendete fehlen.</summary>
+    /// <summary>Offene Vorgänge: Artikelnummer → Klartext (z. B. „Anfrage 1000012“); nicht verwendete fehlen. Verhindert das Archivieren.</summary>
     Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> VerwendungAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default);
+
+    /// <summary>
+    /// Alle Belege, auch abgeschlossene (z. B. eine freigegebene Kalkulation). Verhindert das Löschen und beendet das Berichtigen durch
+    /// den Erfasser: ab dem ersten Beleg rechnen andere mit den Angaben des Artikels.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> BelegeAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default);
+}
+
+/// <summary>Offener Vorgang eines anderen Moduls zu einem Zeichnungsindex.</summary>
+/// <param name="Beleg">Klartext ohne Preise, z. B. „Kalkulation 12/2“.</param>
+/// <param name="Index">Index, mit dem der Vorgang arbeitet.</param>
+/// <param name="Stand">Status in Klartext, z. B. „in Arbeit“.</param>
+/// <param name="Transaktion">Transaktion zum Öffnen, z. B. <c>KA02 12</c>.</param>
+public sealed record Indexverwendung(string Beleg, string Index, string Stand, string? Transaktion);
+
+/// <summary>
+/// Erweiterungspunkt für den Änderungsdienst (Leitplanke F6): Belegmodule nennen offene Vorgänge eines Artikels mit ihrem Index. Material
+/// zeigt daraus, wer nach einem neuen Index noch mit dem alten arbeitet, und kennt die Belege nicht.
+/// </summary>
+[Erweiterungspunkt]
+public interface IIndexverwendung
+{
+    Task<IReadOnlyList<Indexverwendung>> OffeneAsync(string artikel, CancellationToken ct = default);
 }
 
 /// <summary>

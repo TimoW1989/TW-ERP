@@ -1,18 +1,21 @@
 import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
-import { kalkulationenUrl, type KalkulationUebersicht } from '../lib/api'
+import { Auswahlliste } from '../components/Auswahlliste'
+import { StatusBadge } from '../components/StatusBadge'
+import { kalkulationenUrl, type Kalkulationsliste } from '../lib/api'
 import { formatTag } from '../lib/datum'
 import { formatCurrency, formatNumber } from '../lib/format'
 import { useDarf } from '../lib/berechtigungen'
-import { useListe, useListenzustand, type Listenseite } from '../lib/listen'
+import { VERSIONSSTATUS, VERSIONSTON } from '../lib/kalkulationsteil'
+import { useListe, useListenzustand } from '../lib/listen'
 import { hrefFor, type Route } from '../lib/router'
 
 /** Kalkulationen anzeigen (KA03): Liste mit Suche; Zeile öffnet die Kalkulation (KA02). */
 export function KalkulationenPage({ onOpen }: { onOpen: (r: Route) => void }) {
   const darf = useDarf()
   const details = darf('kalkulation.details.sehen')
-  const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '' }, '-nummer')
-  const { liste, aktuell, fehler } = useListe<Listenseite<KalkulationUebersicht>>(kalkulationenUrl({ suche: filter.suche, sortierung, seite }), blaettere)
+  const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '', status: '' }, '-nummer')
+  const { liste, aktuell, fehler } = useListe<Kalkulationsliste>(kalkulationenUrl({ suche: filter.suche, status: filter.status, sortierung, seite }), blaettere)
   const zeilen = liste?.zeilen ?? []
 
   return (
@@ -21,7 +24,7 @@ export function KalkulationenPage({ onOpen }: { onOpen: (r: Route) => void }) {
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Kalkulationen</h1>
           <p className="tw-objhead-sub">
-            Gespeicherte Kalkulationen des Mandanten, neueste zuerst
+            {liste ? `${formatNumber(liste.inArbeit, 0)} in Arbeit, ${formatNumber(liste.freigegeben, 0)} freigegeben` : 'Gespeicherte Kalkulationen des Mandanten'}
           </p>
         </div>
         <div className="tw-objhead-actions">
@@ -37,7 +40,13 @@ export function KalkulationenPage({ onOpen }: { onOpen: (r: Route) => void }) {
         {fehler ? <MessageStrip tone="negative" title="Kalkulationen nicht geladen.">{fehler}</MessageStrip> : null}
 
         <div className="tw-filterbar" role="search">
-          <Suchfeld id="ka-suche" placeholder="Nummer oder Bezeichnung" value={filter.suche} onChange={(suche) => setze({ suche })} treffer={zeilen} aktuell={aktuell} onOeffne={(k) => onOpen({ page: 'kalkulation-bearbeiten', nummer: k.nummer })} />
+          <Suchfeld id="ka-suche" placeholder="Nummer, Teil, Zeichnung oder Kunde" value={filter.suche} onChange={(suche) => setze({ suche })} treffer={zeilen} aktuell={aktuell} onOeffne={(k) => onOpen({ page: 'kalkulation-bearbeiten', nummer: k.nummer })} />
+          <div className="tw-field">
+            <label htmlFor="ka-status" className="tw-label">Status</label>
+            <div className="tw-control">
+              <Auswahlliste id="ka-status" value={filter.status} leer="Alle" onChange={(e) => setze({ status: e.target.value })} eintraege={Object.entries(VERSIONSSTATUS).map(([wert, text]) => ({ wert, text }))} />
+            </div>
+          </div>
           <Trefferzahl sichtbar={liste?.treffer ?? 0} gesamt={liste?.gesamt ?? null} mehrzahl="Kalkulationen" einzahl="Kalkulation" />
         </div>
 
@@ -48,6 +57,9 @@ export function KalkulationenPage({ onOpen }: { onOpen: (r: Route) => void }) {
               <tr>
                 <Sortierkopf feld="nummer" className="tw-col-key" sortierung={sortierung} onSortiere={sortiere}>Nummer</Sortierkopf>
                 <Sortierkopf feld="bezeichnung" sortierung={sortierung} onSortiere={sortiere}>Bezeichnung</Sortierkopf>
+                <Sortierkopf feld="artikel" sortierung={sortierung} onSortiere={sortiere}>Artikel, Index</Sortierkopf>
+                <Sortierkopf feld="kunde" sortierung={sortierung} onSortiere={sortiere}>Kunde</Sortierkopf>
+                <th scope="col">Status</th>
                 <th scope="col">Schema</th>
                 <Sortierkopf feld="losgroesse" className="tw-end" sortierung={sortierung} onSortiere={sortiere}>Losgröße Stk</Sortierkopf>
                 {details ? <Sortierkopf feld="herstellkostenJeStueck" className="tw-end" sortierung={sortierung} onSortiere={sortiere}>HK je Stk</Sortierkopf> : null}
@@ -64,10 +76,17 @@ export function KalkulationenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                     <a className="tw-link" href={hrefFor({ page: 'kalkulation-bearbeiten', nummer: k.nummer })} onClick={(e) => e.stopPropagation()}>
                       {k.nummer}
                     </a>
+                    {k.versionsnummer > 1 ? <span className="tw-caption">{`/${k.versionsnummer}`}</span> : null}
                   </td>
                   <td>
                     {k.bezeichnung}
                     {k.regelwerk === 1 ? <span className="tw-caption">{' · Regelwerk 1, Stand von damals'}</span> : null}
+                  </td>
+                  <td><span className="tw-mono">{k.artikel ?? '–'}</span>{k.index ? ` ${k.index}` : ''}</td>
+                  <td>{k.kunde ?? '–'}</td>
+                  <td>
+                    <StatusBadge tone={VERSIONSTON[k.status]}>{VERSIONSSTATUS[k.status]}</StatusBadge>
+                    {k.freigegebeneVersion !== null && k.freigegebeneVersion !== k.versionsnummer ? <span className="tw-caption">{` frei: /${k.freigegebeneVersion}`}</span> : null}
                   </td>
                   <td className="tw-mono">{k.kalkulationsschema ?? '–'}</td>
                   <td className="tw-end">{formatNumber(k.losgroesse, 0)}</td>
@@ -79,7 +98,7 @@ export function KalkulationenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                 </tr>
               ))}
               {liste && zeilen.length === 0 ? (
-                <KeineTreffer spalten={details ? 9 : 8} leer={liste.gesamt === 0} leerText="Noch keine Kalkulation gespeichert. Mit „Kalkulation anlegen“ beginnen." text="Keine Kalkulation passt zur Suche." onZuruecksetzen={() => zuruecksetzen()} />
+                <KeineTreffer spalten={details ? 12 : 11} leer={liste.gesamt === 0} leerText="Noch keine Kalkulation gespeichert. Mit „Kalkulation anlegen“ beginnen." text="Keine Kalkulation passt zur Suche." onZuruecksetzen={() => zuruecksetzen()} />
               ) : null}
             </tbody>
           </table>

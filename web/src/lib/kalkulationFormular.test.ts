@@ -48,7 +48,7 @@ const beispiel: Kalkulationsauftrag = {
   materialeinzelkostenJeStueck: 4.64,
   materialHinweis: 'S235JR 3 mm',
   arbeitsgaenge: [
-    { nummer: '0010', bezeichnung: 'Laser', ruestzeitMin: 15, stueckzeitMin: 0.62, maschinensatzEuro: 110, lohnsatzEuro: 35, ruestlohnsatzEuro: null, bedienanteil: 1, energieBetriebEuro: 0, energieBereitschaftEuro: 0, verbrauchJeStueckEuro: 0, arbeitsplatz: '3101', satzUebersteuert: false, satzUngeteilt: false },
+    { nummer: '0010', bezeichnung: 'Laser', ruestzeitMin: 15, stueckzeitMin: 0.62, maschinensatzEuro: 110, lohnsatzEuro: 35, ruestlohnsatzEuro: null, bedienanteil: 1, energieBetriebEuro: 0, energieBereitschaftEuro: 0, verbrauchJeStueckEuro: 0, arbeitsplatz: '3101', satzUebersteuert: false, satzUngeteilt: false, zeitbezug: 'JeTeil', teileJeAufspannung: null },
     { nummer: '0050', bezeichnung: 'Pulvern', ruestzeitMin: 0, stueckzeitMin: 0, maschinensatzEuro: 0, fremd: { basis: 'JeKg', preisEuro: 0.95, mindestpreisEuro: 85, transportEuro: 25, lieferzeitAt: 5, lieferant: null } },
   ],
   einmalkosten: [
@@ -57,6 +57,9 @@ const beispiel: Kalkulationsauftrag = {
   ],
   saetze: [{ zeile: '100', wert: 7.5 }],
   schema: { kennung: 'STANDARD', version: 1 },
+  materialpositionen: [],
+  teil: { artikel: null, index: null, zeichnungsnummer: null, kunde: 'Demokunde', ohneArtikel: true },
+  staffelmengen: [10, 200],
   preiseinheit: 100,
   fertiggewichtKg: 0.82,
   oberflaecheM2: null,

@@ -3,6 +3,7 @@
 // Kopffelder und Elemente es gibt, steht in der Beschreibung der Technologie; hier ist nichts technologiespezifisch.
 import type { Aufspannung, Detailauftrag, Detailkopf, Detailzeiten, Elementeingabe, Elementtypinfo, Gliederung, Richtwertzeile, Schnittwert, Technologiebeschreibung } from './api'
 import { formatNumber, parseNumber } from './format'
+import type { Detailvorgabe } from './materialFormular'
 
 export interface ElementZeile { key: number; typ: string; bezeichnung: string; werkzeug: string; werte: Record<string, string> }
 export interface AufspannungZeile { key: number; bezeichnung: string; wechsel: string; ruest: string; elemente: ElementZeile[] }
@@ -52,6 +53,13 @@ export function detailFormularAus(detail: Detailauftrag | null, technologie: Pic
     schnittwertstand: detail?.schnittwertstand ?? null,
     richtwertstand: detail?.richtwertstand ?? null,
   }
+}
+
+/** Bekannte Angaben (Werkstoffgruppe, Rohteil, Teile je Zuschnitt) in leere Kopffelder eintragen, soweit die Technologie sie hat. */
+export function mitVorgabe(f: DetailFormular, vorgabe: Detailvorgabe | null, technologie: Pick<Technologiebeschreibung, 'kopffelder'>): DetailFormular {
+  if (!vorgabe) return f
+  const passend = (werte: Readonly<Record<string, string>>, schon: Readonly<Record<string, string>>) => Object.fromEntries(Object.entries(werte).filter(([n]) => !schon[n]?.trim() && technologie.kopffelder.some((k) => k.name === n)))
+  return { ...f, kopf: { ...f.kopf, werte: { ...f.kopf.werte, ...passend(vorgabe.werte, f.kopf.werte) }, auswahl: { ...f.kopf.auswahl, ...passend(vorgabe.auswahl, f.kopf.auswahl) } } }
 }
 
 /** Zahl aus einem Eingabefeld: leer = null, kein Zahltext = Fehler am Schlüssel. */

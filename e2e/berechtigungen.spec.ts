@@ -1,6 +1,6 @@
 import { request as playwrightRequest, type APIRequestContext } from '@playwright/test'
 import { authDatei } from './anmeldung-zustand'
-import { demoWelle, drehkopf, expect, KA, kalkulationLoeschen, mitDatenbank, OHNE_DB, openDetail, tcodeFeld, test, verkaufspreis, waehleMenue, KA_ALTE_ZUERST, listenzeilen } from './fixtures'
+import { demoWelle, drehkopf, expect, KA, kalkulationLoeschen, mitDatenbank, ohneArtikel, OHNE_DB, openDetail, tcodeFeld, test, verkaufspreis, waehleMenue, KA_ALTE_ZUERST, listenzeilen } from './fixtures'
 import { BASE_URL } from '../playwright.shared'
 
 // Oberfläche nach Berechtigung (Paket B): Kacheln, T-Code, Direktaufruf, Feldfilter, nur lesen, Änderungsprotokoll.
@@ -42,7 +42,7 @@ test.describe('Vertrieb', () => {
   test('Kalkulation: VK sichtbar, keine Sätze und Zuschläge, kein Sichern', async ({ page }) => {
     await page.goto('/#/kalkulationen')
     const liste = page.getByRole('table', { name: 'Kalkulationsliste' })
-    await expect(liste.getByRole('columnheader')).toHaveText(['Nummer', 'Bezeichnung', 'Schema', 'Losgröße Stk', 'Preis', 'PE Stk', 'Positionswert', 'Geändert am'])
+    await expect(liste.getByRole('columnheader')).toHaveText(['Nummer', 'Bezeichnung', 'Artikel, Index', 'Kunde', 'Status', 'Schema', 'Losgröße Stk', 'Preis', 'PE Stk', 'Positionswert', 'Geändert am'])
     await liste.getByRole('row', { name: /Konsole 3 mm/ }).click()
     await expect(verkaufspreis(page)).toContainText('25,03 €')
     await expect(page.getByText('Nur Anzeige.')).toBeVisible()
@@ -82,6 +82,7 @@ test.describe('Arbeitsvorbereitung', () => {
   test('Kalkulation mit Detail anlegen: Kosten sichtbar, Zuschläge und Schema gesperrt, kein Löschen', async ({ page, request }) => {
     await page.goto('/#/')
     await page.getByRole('button', { name: /Kalkulation anlegen/ }).click()
+    await ohneArtikel(page)
     await page.getByRole('textbox', { name: 'Bezeichnung', exact: true }).fill('E2E AV Drehteil')
     await page.getByRole('textbox', { name: 'Losgröße' }).fill('200')
     await page.getByLabel('Material (Rechenweg)').fill('C45 Ø 40, 1,2 kg × 1,35 €/kg')
@@ -164,7 +165,7 @@ test.describe('Kalkulator', () => {
   test('Satz übersteuern und im Abschnitt „Änderungen“ wiederfinden', async ({ page, request }) => {
     const res = await request.post(KA, {
       data: {
-        bezeichnung: 'E2E Protokoll', losgroesse: 100, materialeinzelkostenJeStueck: 2, materialHinweis: null, einmalkosten: [],
+        teil: { ohneArtikel: true }, bezeichnung: 'E2E Protokoll', losgroesse: 100, materialeinzelkostenJeStueck: 2, materialHinweis: null, einmalkosten: [],
         arbeitsgaenge: [{ nummer: '0010', bezeichnung: 'Kanten', ruestzeitMin: 20, stueckzeitMin: 0.5, maschinensatzEuro: 60, lohnsatzEuro: 30, arbeitsplatz: null, satzUebersteuert: true }],
         saetze: [],
       },

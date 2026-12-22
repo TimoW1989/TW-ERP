@@ -2,20 +2,23 @@ import { useLayoutEffect, useRef } from 'react'
 import type { Mengenangabe } from '../../lib/api'
 import { formatNumber } from '../../lib/format'
 import { PREISEINHEITEN, weitereAngaben, type KalkulationsFormular } from '../../lib/kalkulationFormular'
+import type { Teilauswahl } from '../../lib/kalkulationsteil'
 import { Auswahlliste } from '../Auswahlliste'
 import { Field, fieldAria } from '../Field'
+import { Oberflaechenhilfe } from './Oberflaechenhilfe'
+import { Teilzeile } from './Teilzeile'
 
-type Textfeld = 'bezeichnung' | 'losgroesse' | 'mek' | 'materialHinweis' | 'fertiggewicht' | 'oberflaeche' | 'einstellteile' | 'ausschuss'
-export type Kopffehler = Partial<Record<Textfeld, string>>
+type Textfeld = 'bezeichnung' | 'losgroesse' | 'staffel' | 'mek' | 'materialHinweis' | 'fertiggewicht' | 'oberflaeche' | 'einstellteile' | 'ausschuss'
+export type Kopffehler = Partial<Record<Textfeld | 'artikel' | 'index' | 'kunde', string>>
 
 const WEITERE = ['fertiggewicht', 'oberflaeche', 'einstellteile', 'ausschuss'] as const
 
 /**
- * Kopf einer Kalkulation: eine Zeile mit den täglichen Angaben, seltene unter „Weitere Angaben“. Deren Zusammenfassung nennt jeden
+ * Kopf einer Kalkulation: das Teil (Artikel, Index, Kunde), eine Zeile mit den täglichen Angaben, seltene unter „Weitere Angaben“. Deren Zusammenfassung nennt jeden
  * Wert, der vom Standard abweicht; ein Fehler darin klappt sie auf. Kennt weder Seite noch Server und passt sich der eigenen
  * Breite an (Container), damit später eine Positionsliste daneben Platz hat.
  */
-export function Kalkulationskopf({ form, aendern, fehler, details, nurLesen, vorschlag, mengen }: {
+export function Kalkulationskopf({ form, aendern, fehler, details, nurLesen, vorschlag, mengen, teil, onArtikel }: {
   form: KalkulationsFormular
   aendern: (teil: Partial<KalkulationsFormular>) => void
   fehler: Kopffehler
@@ -25,6 +28,9 @@ export function Kalkulationskopf({ form, aendern, fehler, details, nurLesen, vor
   /** Empfohlene Preiseinheit bei kleinen Stückpreisen. */
   vorschlag: number | null
   mengen?: Mengenangabe
+  /** Artikel aus dem Stamm zur eingegebenen Nummer. */
+  teil: Teilauswahl | null
+  onArtikel: (nummer: string) => void
 }) {
   const weitere = useRef<HTMLDetailsElement>(null)
   const fehlerWeitere = WEITERE.map((f) => fehler[f] ?? '').join('')
@@ -33,12 +39,14 @@ export function Kalkulationskopf({ form, aendern, fehler, details, nurLesen, vor
     if (fehlerWeitere && weitere.current) weitere.current.open = true
   }, [fehlerWeitere])
 
+  const pauschal = form.material.length > 0
   const text = (feld: Textfeld) => ({ value: form[feld], autoComplete: 'off', onChange: (e: { target: { value: string } }) => aendern({ [feld]: e.target.value }) })
   const abweichend = weitereAngaben(form)
 
   return (
     <section className="tw-card tw-kopf" aria-label="Kopf">
       <div className="tw-card-body">
+        <Teilzeile form={form} teil={teil} fehler={fehler} nurLesen={nurLesen} onArtikel={onArtikel} onTeil={(t) => aendern({ teil: { ...form.teil, ...t } })} />
         <div className={details ? 'tw-kopf-zeile' : 'tw-kopf-zeile tw-kopf-zeile-kurz'}>
           <Field id="ka-bezeichnung" label="Bezeichnung" required error={fehler.bezeichnung}>
             <input id="ka-bezeichnung" className="tw-input" maxLength={200} aria-required="true" title={form.bezeichnung || undefined} placeholder="Teil, z. B. Halter 5 mm S355" {...text('bezeichnung')} {...fieldAria('ka-bezeichnung', fehler.bezeichnung)} />
@@ -46,12 +54,15 @@ export function Kalkulationskopf({ form, aendern, fehler, details, nurLesen, vor
           <Field id="losgroesse" label="Losgröße" unit="Stk" number required error={fehler.losgroesse}>
             <input id="losgroesse" className="tw-input tw-input-end" inputMode="numeric" aria-required="true" {...text('losgroesse')} {...fieldAria('losgroesse', fehler.losgroesse)} />
           </Field>
+          <Field id="ka-staffel" label="Staffelmengen" unit="Stk" error={fehler.staffel}>
+            <input id="ka-staffel" className="tw-input" placeholder="z. B. 50 200 500" title="Weitere Mengen, mit Leerzeichen getrennt; die Losgröße gehört immer dazu" {...text('staffel')} {...fieldAria('ka-staffel', fehler.staffel)} />
+          </Field>
           <Field id="ka-preiseinheit" label="Preiseinheit" unit="Stk" number>
             <Auswahlliste id="ka-preiseinheit" className="tw-auswahl-ende" value={String(form.preiseinheit)} onChange={(e) => aendern({ preiseinheit: Number(e.target.value) })} eintraege={PREISEINHEITEN.map((n) => ({ wert: String(n), text: formatNumber(n, 0) }))} />
           </Field>
           {details ? (
-            <Field id="ka-mek" label="Material je Stück" unit="€" number error={fehler.mek}>
-              <input id="ka-mek" className="tw-input tw-input-end" inputMode="decimal" title={`Materialeinzelkosten je Stück${form.mek ? `: ${form.mek} €` : ''}`} {...text('mek')} {...fieldAria('ka-mek', fehler.mek)} />
+            <Field id="ka-mek" label="Material je Stück" unit="€" number hint={pauschal ? 'pauschal, zusätzlich' : undefined} error={fehler.mek}>
+              <input id="ka-mek" className="tw-input tw-input-end" inputMode="decimal" title={`Materialeinzelkosten je Stück${form.mek ? `: ${form.mek} €` : ''}`} {...text('mek')} {...fieldAria('ka-mek', fehler.mek, pauschal ? 'hint' : undefined)} />
             </Field>
           ) : null}
           {/* Der Rechenweg nennt Preise: nur mit Recht auf die Kosten (der Server lässt ihn sonst weg). */}
@@ -88,6 +99,7 @@ export function Kalkulationskopf({ form, aendern, fehler, details, nurLesen, vor
               <input id="ka-ausschuss" className="tw-input tw-input-end" inputMode="decimal" {...text('ausschuss')} {...fieldAria('ka-ausschuss', fehler.ausschuss, 'hint')} />
             </Field>
           </div>
+          {nurLesen ? null : <Oberflaechenhilfe onUebernehmen={(m2) => aendern({ oberflaeche: m2 })} />}
         </details>
         {mengen && mengen.fertigungsmenge !== mengen.menge ? (
           <p className="tw-caption tw-kopf-hinweis">{`Gefertigt werden ${formatNumber(mengen.fertigungsmenge, 0)} Stk in ${formatNumber(mengen.lose, 0)} Los${mengen.lose === 1 ? '' : 'en'} für ${formatNumber(mengen.menge, 0)} Stk.`}</p>

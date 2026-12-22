@@ -426,7 +426,7 @@ Invoke-RestMethod -Method Post http://localhost:5080/api/system/demo/zuruecksetz
 
 | Methode | Pfad | Antwort |
 |---|---|---|
-| GET | `/api/kalkulation?suche=&nummer=` | seitenweise, neueste Nummer zuerst; Kennzahlen als berechnete Spalten aus dem Schnappschuss, Sortieren nach `herstellkostenJeStueck` nur mit `kalkulation.details.sehen`: `nummer`, Bezeichnung, Losgröße, `herstellkostenJeStueck`, `verkaufspreisJeStueck` (ungerundet), `preiseinheit`, `preisJePreiseinheit`, `positionswert`, `regelwerk` (1 = Altbestand, Werte aus dem Schnappschuss), `kalkulationsschema` („STANDARD 1“), `geaendertAm` |
+| GET | `/api/kalkulation?suche=&nummer=&status=&artikel=` | seitenweise, neueste Nummer zuerst, je Kalkulation die neueste Version (`versionsnummer`, `status`, `freigegebeneVersion`, `artikel`, `index`, `kunde`), dazu `inArbeit` und `freigegeben` als Zähler; Kennzahlen als berechnete Spalten aus dem Schnappschuss, Sortieren nach `herstellkostenJeStueck` nur mit `kalkulation.details.sehen`: `nummer`, Bezeichnung, Losgröße, `herstellkostenJeStueck`, `verkaufspreisJeStueck` (ungerundet), `preiseinheit`, `preisJePreiseinheit`, `positionswert`, `regelwerk` (1 = Altbestand, Werte aus dem Schnappschuss), `kalkulationsschema` („STANDARD 1“), `geaendertAm` |
 | GET | `/api/kalkulation/arbeitsplaetze?stichtag=` | Auswahl für Arbeitsgänge: nicht gesperrte Arbeitsplätze `{ nummer, bezeichnung, gruppe, maschinenstundensatzEuro, lohnstundensatzEuro, energieGetrennt, energieBetriebEuro, energieBereitschaftEuro, gesperrt }` (Sätze und Energie am Stichtag, Vorgabe heute, unter `ressourcen.saetze.sehen`); ohne Modul Ressourcen oder Datenbank leer (200) |
 | GET | `/api/kalkulation/vorgaben` | Vorgabe der Verrechnung je Einmalkostenart (Werkzeug/Vorrichtung separat, Programmierung/Erstmuster/Sonstiges umlegen), Vorgabeschema `schema { kennung, version }` |
 | GET | `/api/kalkulation/{id}` | Auftrag + Ergebnis (Regelwerk 2: Schema mit `exakt`/`jePreiseinheit`, Arbeitsgänge mit Rüst-/Lauf-/Fremdkosten, `preisJePreiseinheit`, `positionswert`, `einmalkostenSeparat`, `hinweise`), `nummer`, `version`, `regelwerk`, `schnappschuss` (Regelwerk 1: Stand von damals; Regelwerk 2: beim Sichern eingefroren mit `schemaBezug`, `ergebnis`, `benutzer`, `zeitpunkt`), `abgleich` je Arbeitsgang (`stammMaschinensatzEuro`, `stammLohnsatzEuro`, Energie, `satzUngeteilt`, `gesperrt`, `bekannt`, `abweichung`) |
@@ -452,8 +452,32 @@ Invoke-RestMethod -Method Post http://localhost:5080/api/system/demo/zuruecksetz
 | PUT | `/api/kalkulation/richtwerte/{id}` | `{ werte, hinweis, version }` mit allen Spalten → Herkunft „Firma“; Fehler je Spalte 400, veraltet 409 |
 | GET/POST/DELETE | `/api/kalkulation/detail/vorlagen[/{id}]` | Bausteinbibliothek `{ name, elemente }`; doppelter Name 400 |
 
+**Versionen, Teil, Material** (Paket 3). `{id}` ist immer eine Version; `version` ist die Zeilenversion für Konflikte, `versionsnummer` die Zahl in „12/2“.
+
+| Methode | Pfad | Antwort |
+|---|---|---|
+| POST | `/api/kalkulation/{id}/freigeben` | `{ version }` → Version freigegeben, die bisher freigegebene abgelöst, Ereignis `kalkulation.kalkulation.freigegeben`; Hindernisse (Artikel, Index, Altbestand) → 400 am Feld (`kalkulation.kalkulation.freigeben`) |
+| POST | `/api/kalkulation/{id}/verwerfen` | `{ version, grund }`; nur in Arbeit (`kalkulation.kalkulation.freigeben`) |
+| POST | `/api/kalkulation/{id}/neue-version` | `{ version, grund }` → 201, Kopie aller Eingaben mit ihrem Stand; schon eine in Arbeit → 409 (`kalkulation.kalkulation.aendern`) |
+| GET | `/api/kalkulation/teile?suche=` \| `?nummer=` | Artikel als Teil oder Einsatzmaterial: Indizes, Werkstoff, Zerspanungsgruppe, Dichte, Stückgewicht, Form, Maße, Zahl der Kalkulationen |
+| GET | `/api/kalkulation/materialauswahl` | Werkstoffe mit Dichte und Richtpreis, Zuschnittformen mit Maßfeldern |
+| GET | `/api/kalkulation/wiederholteil?artikel=&index=` | letzte freigegebene (sonst gesicherte) Kalkulation: Alter, Staffel damals und heute, `abweichungen` in Klartext, `auftrag` mit heutigen Sätzen und Richtpreisen; ohne Kalkulation 204 |
+| GET/PUT | `/api/kalkulation/richtpreise[/{werkstoff}]` | KA13: `{ preisEuro, stand?, version }`, `preisEuro` null entfernt; ohne `stand` gilt heute (`kalkulation.richtpreis.sehen` / `.aendern`) |
+| POST | `/api/kalkulation/oberflaeche` | `{ form: Quader \| Rund, laenge, breite, hoehe, durchmesser, innendurchmesser }` → m² mit Rechenweg |
+| GET | `/api/material/artikel/{id}/indizes/verwendung` | offene Vorgänge anderer Module mit ihrem Index (`IIndexverwendung`) |
+
+- **Unveränderlich:** Nur eine Version in Arbeit lässt sich ändern oder löschen, sonst 409. Regeln in `Domain/Versionsregeln.cs`; zwei eindeutige Teilindizes sichern
+  „höchstens eine in Arbeit, höchstens eine freigegeben“ auch bei gleichzeitigen Anfragen.
+- **Teil** (`teil { artikel, index, kunde, ohneArtikel }`): Artikel und Index sind Pflicht, außer `ohneArtikel` ist gesetzt; so gekennzeichnet lässt sich nichts freigeben.
+  Gesperrter Index und archivierter Artikel sind für neue Bezüge gesperrt, bestehende bleiben.
+- **Materialposition** (`Domain/Materialposition.cs`): Zuschnitt oder feste Menge je Teil. Fehlende Form, Dicke, Dichte und Preis ergänzt der Server aus Artikel, Werkstoff und
+  Richtpreis (`Persistenz/Materialstamm.cs`); das Gewicht rechnet immer `IHalbzeugrechner`. Je Los wird auf ganze Zuschnitte aufgerundet, der Preis gilt für die
+  Ausgangsdicke. Das pauschale „Material je Stück“ bleibt und kommt dazu.
+- **Zeitbezug** am Arbeitsgang: `JeTeil`, `JeZuschnitt` (Teile je Zuschnitt des ersten Zuschnitts), `JeAufspannung` mit `teileJeAufspannung`.
+- **Staffel:** `staffelmengen` neben der Losgröße (Hauptmenge), zusammen höchstens zehn; die Preise stehen im Schnappschuss.
+
 Arbeitsgang mit Arbeitsplatz (`arbeitsplatz`, `satzUebersteuert`): Ein neuer Arbeitsgang (keine bisherige
-Zeile mit gleicher AG-Nummer und gleichem Arbeitsplatz) bekommt beim Sichern den Stammsatz (Maschine + Lohn),
+Zeile am gleichen Arbeitsplatz mit gleicher AG-Nummer oder gleichen Sätzen) bekommt beim Sichern den Stammsatz (Maschine + Lohn),
 außer `satzUebersteuert`. Bestehende Arbeitsgänge behalten ihren Satz; ändert sich später der Stamm, meldet
 `abgleich[].abweichung` das, die Oberfläche bietet „Stammsatz übernehmen“. Gesperrte Arbeitsplätze sind nur
 erlaubt, wenn die bisherige Fassung sie schon verwendet (Warnung), sonst 400. Regeln: `Domain/Arbeitsplatzzuordnung.cs`.
@@ -466,14 +490,14 @@ Kalkulation `schema_kennung`, `schema_version`, `saetze` (jsonb, nur Übersteuer
 Laufen durch Maschine, Lohn und Energie (`teileKostenarten`/`fasseKostenartenZusammen` in `lib/schema.ts`), das Ergebnis bleibt gleich.
 
 Oberfläche: Launchpad-Gruppe „Kalkulation“, `/nKA01` Kalkulation anlegen (leer, Sätze des Vorgabeschemas;
-`#/kalkulation/beispiel` mit dem Beispielteil, ohne Datenbank rechenbar), `/nKA02 <Nummer>` bearbeiten
-(`#/kalkulationen/<Nummer>`), `/nKA03` bzw. `/nKA02` ohne Nummer Liste. Arbeitsplatz je Arbeitsgang über ein
+`#/kalkulation/beispiel` mit dem Beispielteil, ohne Datenbank rechenbar; `/nKA01 <Artikel>` mit gewähltem Teil), `/nKA02 <Nummer>[/<Version>]` bearbeiten
+(`#/kalkulationen/<Nummer>[/<Version>]`), `/nKA03` bzw. `/nKA02` ohne Nummer Liste. Arbeitsplatz je Arbeitsgang über ein
 Eingabefeld mit Vorschlagsliste (Nummer tippen oder auswählen); Satz und Bezeichnung werden vorbelegt, ein anderer
-Satz gilt als übersteuert. Schema und Staffel (Staffelmengen frei, z. B. „50 200 500“) rechnen live über
+Satz gilt als übersteuert. Schema und Staffel (Staffelmengen im Kopf, z. B. „50 200 500“) rechnen live über
 `/berechnen` und `/staffel`, gesichert wird erst mit Strg+S.
 
 **Aufbau der Kalkulationsseite:** `pages/KalkulationPage.tsx` lädt, rechnet und sichert; Anzeige und Eingabe liegen in
-`components/kalkulation/` (`Kalkulationskopf`, `Arbeitsgaenge`/`Arbeitsgangzeile`, `Einmalkostenkarte`, `Schemasaetze`, `Ergebnis`, für KS01–KS03
+`components/kalkulation/` (`Kalkulationskopf` mit `Teilzeile` und `Oberflaechenhilfe`, `Materialkarte`, `Arbeitsgaenge`/`Arbeitsgangzeile`, `Versionskarte`, `Wiederholteilkarte`, `Einmalkostenkarte`, `Schemasaetze`, `Ergebnis`, für KS01–KS03
 `Schemazeilen`). Diese Bausteine kennen weder Seite noch Server: Daten als Eigenschaften hinein, Änderungen über `aendern(f)` hinaus. So
 kann die Anfragemappe sie neben einer Positionsliste verwenden. Der Umbruch richtet sich mit `@container` nach der Breite der Seite
 (`.tw-objpage-kalk`) bzw. der Karte, nicht nach dem Fenster: ab 1.600 px Ergebnis neben den Arbeitsgängen, ab 1.200 px darunter in zwei
@@ -481,7 +505,7 @@ Spalten, sonst untereinander; ohne Recht auf Kosten ab 1.000 px nebeneinander. N
 `app.css` (`.tw-ag-…`) und den Test `e2e/kalkulationsseite.spec.ts` „kein Überlauf“ bei 1024, 1280, 1500 und 1707 px.
 
 **Tasten in den Arbeitsgängen:** Enter/↓ und ↑ gleiche Spalte der nächsten bzw. vorigen Zeile (`lib/tabellentasten.ts`), Einfg neuer Arbeitsgang
-hinter der Zeile mit Fokus auf dem Arbeitsplatz, Strg+Entf Zeile entfernen (mit Rückfrage), F2 Nebenwerte auf und zu, F6 Detail. Entf allein
+hinter der Zeile mit Fokus auf dem Arbeitsplatz, Strg+↑/↓ Arbeitsgang verschieben (die Nummern bleiben aufsteigend), Strg+Entf Zeile entfernen (mit Rückfrage), F2 Nebenwerte auf und zu, F6 Detail. Entf allein
 löscht nur Text.
 
 ### Direktaufruf per Link

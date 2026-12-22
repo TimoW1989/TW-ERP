@@ -5,7 +5,9 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Dms.Contracts;
+using TwErp.Material.Contracts;
 using TwErp.Ressourcen.Contracts;
+using TwErp.Kalkulation.Contracts;
 using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Detail;
@@ -13,8 +15,10 @@ using TwErp.Kalkulation.Persistenz;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Nummern;
+using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Kalkulation;
 
@@ -24,12 +28,16 @@ public sealed class KalkulationModule : IModule
     public const string Kennung = "kalkulation";
 
     /// <summary>
-    /// Vorgaben-Schicht; nutzt den Vertrag des Moduls Ressourcen optional (Arbeitsplätze und Sätze, Verwendungsnachweis).
+    /// Vorgaben-Schicht; nutzt optional <c>ressourcen</c> (Arbeitsplätze und Sätze), <c>material</c> (Artikel mit Index, Werkstoff,
+    /// Zuschnittgewicht), <c>dms</c> (Dokumente) und <c>vorgang</c> (Aufgabe nach der Freigabe).
     /// </summary>
     public ModuleManifest Manifest { get; } = new(Kennung, "Kalkulation", "0.1.0", [], KalkulationBerechtigungen.Alle, KalkulationBerechtigungen.Rollen)
     {
         Schicht = Schicht.Vorgaben,
-        Nutzt = ["dms", "ressourcen"],
+        Nutzt = ["dms", "material", "ressourcen", "vorgang"],
+        Veroeffentlicht = [typeof(KalkulationFreigegeben)],
+        Vorgangstypen = [Kalkulationsaufgaben.Vorgangstyp],
+        Automatiken = [Kalkulationsaufgaben.Definition],
         Nummernkreise = [new(KalkulationNummernbestand.Kreis, "Kalkulationen", "{N}")],
         Transaktionscodes =
         [
@@ -37,6 +45,7 @@ public sealed class KalkulationModule : IModule
             new("KA02", "Kalkulation ändern", KalkulationBerechtigungen.Sehen),
             new("KA03", "Kalkulation anzeigen", KalkulationBerechtigungen.Sehen),
             new("KA11", "Schnittwerte", KalkulationBerechtigungen.SchnittwerteSehen),
+            new("KA13", "Richtpreise Material", KalkulationBerechtigungen.RichtpreisSehen),
             new("KS01", "Kalkulationsschema anlegen", KalkulationBerechtigungen.SchemaAendern),
             new("KS02", "Kalkulationsschema ändern", KalkulationBerechtigungen.SchemaSehen),
             new("KS03", "Kalkulationsschema anzeigen", KalkulationBerechtigungen.SchemaSehen),
@@ -54,6 +63,12 @@ public sealed class KalkulationModule : IModule
         // Erweiterungspunkt des Moduls Ressourcen: Arbeitsplatz in Kalkulationen verwendet → nicht löschbar.
         services.AddScoped<IArbeitsplatzverwendung, KalkulationArbeitsplatzverwendung>();
         services.AddScoped<IDokumentobjekt, KalkulationDokumente>();
+        // Erweiterungspunkte des Moduls Material: Löschschutz und offene Vorgänge je Index.
+        services.AddScoped<IArtikelverwendung, KalkulationArtikelverwendung>();
+        services.AddScoped<IIndexverwendung, KalkulationIndexverwendung>();
+        services.AddScoped<IKalkulationAuskunft, KalkulationAuskunft>();
+        services.AddScoped<IAufgabenquelle, Kalkulationsaufgaben>();
+        services.AddScoped<IObjektbezugAufloeser, Kalkulationsaufloeser>();
 
         // Detailkalkulation: ein Baustein je Technologie (IDetailtechnologie) mit Kopffeldern, Elementen, Regeln und Tabellen.
         // Weitere (Fräsen, Sägen …) registrieren hier oder in einem eigenen Modul; Detailtechnologien sammelt alle.
@@ -71,14 +86,17 @@ public sealed class KalkulationModule : IModule
         // Sätze, Zuschläge, Gewinn und Kosten entfernt der Feldfilter ohne details.sehen (KalkulationBerechtigungen.Details).
         // Das Schema kommt aus dem Auftrag (Kennung, Version) bzw. der Vorgabe des Mandanten; ohne Datenbank STANDARD 1.
         api.MapPost("/berechnen", async (Kalkulationsauftrag auftrag, HttpContext http, CancellationToken ct) =>
-            await MitSchema(http, auftrag, schema => Rechenkern.Berechne(auftrag, schema), ct))
+            await MitSchema(http, auftrag, Rechenkern.Berechne, ct))
             .Berechtigung(KalkulationBerechtigungen.Sehen);
 
         // Losgrößen kommen aus der Abfrage (?losgroessen=1&losgroessen=10), der Auftrag aus dem Body;
         // zwei Body-Parameter kann Minimal API nicht binden.
         api.MapPost("/staffel", async (Kalkulationsauftrag auftrag, [FromQuery] int[] losgroessen, HttpContext http, CancellationToken ct) =>
-            await MitSchema(http, auftrag, schema => Rechenkern.Staffel(auftrag, losgroessen, schema), ct))
+            await MitSchema(http, auftrag, (a, schema) => Rechenkern.Staffel(a, losgroessen, schema), ct))
             .Berechtigung(KalkulationBerechtigungen.Sehen);
+
+        // Rechenhilfe: Oberfläche des Teils aus seinen Maßen.
+        api.MapPost("/oberflaeche", (Teilmasse masse) => Results.Ok(Oberflaechenrechnung.Berechne(masse))).Berechtigung(KalkulationBerechtigungen.Sehen);
 
         api.MapGet("/beispiel", (int? losgroesse) =>
             Ausfuehren(() => Rechenkern.Berechne(Beispielkalkulation.Konsole(losgroesse ?? 50))))
@@ -102,14 +120,20 @@ public sealed class KalkulationModule : IModule
         api.MapSchemata();
     }
 
-    private static async Task<IResult> MitSchema<T>(HttpContext http, Kalkulationsauftrag? auftrag, Func<Kalkulationsschema, T> berechnung, CancellationToken ct)
+    private static async Task<IResult> MitSchema<T>(HttpContext http, Kalkulationsauftrag? auftrag, Func<Kalkulationsauftrag, Kalkulationsschema, T> berechnung, CancellationToken ct)
     {
         if (auftrag is null)
         {
             return Schemabestand.Problem("Der Kalkulationsauftrag fehlt.");
         }
         var (schema, problem) = await Schemabestand.FuerRechnenAsync(http, auftrag.Schema, ct);
-        return problem ?? Ausfuehren(() => berechnung(schema!));
+        if (problem is not null)
+        {
+            return problem;
+        }
+        // Gewicht und fehlende Angaben der Materialpositionen kommen wie beim Sichern aus dem Stamm.
+        var (ergaenzt, fehler) = await Materialstamm.ErgaenzenAsync(auftrag, null, sichern: false, http.RequestServices, ct);
+        return fehler is not null ? Schemabestand.Problem(fehler) : Ausfuehren(() => berechnung(ergaenzt, schema!));
     }
 
     private static IResult Ausfuehren<T>(Func<T> berechnung)
@@ -132,7 +156,13 @@ public static class KalkulationBerechtigungen
     public const string Anlegen = "kalkulation.kalkulation.anlegen";
     public const string Aendern = "kalkulation.kalkulation.aendern";
     public const string Loeschen = "kalkulation.kalkulation.loeschen";
-    public const string Details = "kalkulation.details.sehen";
+    /// <summary>Version freigeben oder verwerfen.</summary>
+    public const string Freigeben = "kalkulation.kalkulation.freigeben";
+
+    public const string Preisgrenze = KalkulationFeldrechte.Preisgrenze;
+    public const string RichtpreisSehen = "kalkulation.richtpreis.sehen";
+    public const string RichtpreisAendern = "kalkulation.richtpreis.aendern";
+    public const string Details = KalkulationFeldrechte.Details;
     public const string ZuschlaegeAendern = "kalkulation.zuschlaege.aendern";
     public const string SchnittwerteSehen = "kalkulation.schnittwerte.sehen";
     public const string SchnittwerteAendern = "kalkulation.schnittwerte.aendern";
@@ -158,6 +188,8 @@ public static class KalkulationBerechtigungen
         "saetze", "satzProzent",
         // Freitext zum Material: der Rechenweg nennt Preise (z. B. „0,59 kg × 1,20 €/kg“).
         "materialHinweis",
+        // Richtpreis des Werkstoffs (Auswahl, Abgleich, KA13).
+        "richtpreisEuro",
     ];
 
     public static IReadOnlyList<Berechtigung> Alle { get; } =
@@ -167,6 +199,10 @@ public static class KalkulationBerechtigungen
         new(Aendern, "Kalkulationen ändern (auch Detailkalkulation)", Kalkulationen, Voraussetzt: [Sehen, Details]),
         new(ZuschlaegeAendern, "Zuschläge und Gewinn ändern", Kalkulationen, Voraussetzt: [Sehen, Details]),
         new(Loeschen, "Kalkulationen löschen", Kalkulationen, Voraussetzt: [Sehen, Details]),
+        new(Freigeben, "Kalkulationen freigeben und verwerfen", Kalkulationen, Voraussetzt: [Sehen, Details]),
+        new(Preisgrenze, "Preisgrenze (Selbstkosten je Preiseinheit) sehen", Kalkulationen, IstFeld: true, Felder: ["preisgrenze"]),
+        new(RichtpreisSehen, "Richtpreise je Werkstoff anzeigen", "Richtpreise", Voraussetzt: [Details]),
+        new(RichtpreisAendern, "Richtpreise je Werkstoff pflegen", "Richtpreise", Voraussetzt: [RichtpreisSehen, Details]),
         new(Details, "Sätze, Zuschläge, Gewinn und Kosten sehen", Kalkulationen, IstFeld: true, Felder: DetailFelder),
         new(SchnittwerteSehen, "Schnittwerte anzeigen", "Schnittwerte"),
         new(SchnittwerteAendern, "Schnittwerte ändern, Richtwerte übernehmen", "Schnittwerte", Voraussetzt: [SchnittwerteSehen]),
@@ -178,9 +214,9 @@ public static class KalkulationBerechtigungen
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
     {
-        [Systemrollen.Kalkulator] = [Sehen, Anlegen, Aendern, Loeschen, Details, ZuschlaegeAendern, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen, VorlagenAendern, SchemaSehen, SchemaAendern],
-        // Zeiten, Arbeitsgänge und Detail pflegen mit Sicht auf Kosten und Preise; Zuschläge, Löschen und Schema beim Kalkulator.
-        [Systemrollen.Arbeitsvorbereitung] = [Sehen, Anlegen, Aendern, Details, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen],
+        [Systemrollen.Kalkulator] = [Sehen, Anlegen, Aendern, Loeschen, Freigeben, Details, Preisgrenze, RichtpreisSehen, RichtpreisAendern, ZuschlaegeAendern, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen, VorlagenAendern, SchemaSehen, SchemaAendern],
+        // Zeiten, Arbeitsgänge und Detail pflegen mit Sicht auf Kosten und Preise; Zuschläge, Freigabe, Löschen, Richtpreise und Schema beim Kalkulator.
+        [Systemrollen.Arbeitsvorbereitung] = [Sehen, Anlegen, Aendern, Details, Preisgrenze, RichtpreisSehen, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen],
         [Systemrollen.Vertrieb] = [Sehen],
         [Systemrollen.NurLesen] = [Sehen, SchnittwerteSehen, VorlagenSehen, SchemaSehen],
     };

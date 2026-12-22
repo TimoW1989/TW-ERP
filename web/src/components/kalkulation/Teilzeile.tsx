@@ -1,0 +1,64 @@
+import { hrefFor } from '../../lib/router'
+import type { KalkulationsFormular, TeilFormular } from '../../lib/kalkulationFormular'
+import { getTeile, type Teilauswahl } from '../../lib/kalkulationsteil'
+import { Auswahlliste, type Auswahltreffer } from '../Auswahlliste'
+import { Field, fieldAria } from '../Field'
+
+const INDEXSTATUS: Readonly<Record<string, string>> = { InArbeit: 'in Arbeit', Freigegeben: 'freigegeben', Gesperrt: 'gesperrt' }
+const SPALTEN = [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Zeichnung' }, { kopf: 'Kunde', gedaempft: true }, { kopf: 'Status', gedaempft: true }]
+
+/** Zeichnungsteile zum Text (Nummer, Bezeichnung, Zeichnung, Kunden-Sachnummer), auch Vorartikel. */
+const sucheTeile = async (suche: string, signal: AbortSignal): Promise<Auswahltreffer> => {
+  const l = (await getTeile(suche, signal)).filter((t) => t.zeichnungsteil || t.indizes.length > 0)
+  return { eintraege: l.map((t) => ({ wert: t.nummer, text: t.nummer, zellen: [t.nummer, t.bezeichnung, t.zeichnungsnummer ?? '–', t.kunde ?? '–', t.status] })), treffer: l.length }
+}
+
+/**
+ * Erste Kopfzeile: welches Teil kalkuliert wird. Der Artikel bringt Index, Kunde, Zeichnung, Bezeichnung, Gewicht und Werkstoff mit; von
+ * hier führt der Weg zur Zeichnung.
+ */
+export function Teilzeile({ form, teil, fehler, nurLesen, onArtikel, onTeil }: {
+  form: KalkulationsFormular
+  /** Artikel aus dem Stamm; null, solange er nicht gefunden ist. */
+  teil: Teilauswahl | null
+  fehler: { artikel?: string; index?: string; kunde?: string }
+  nurLesen: boolean
+  onArtikel: (nummer: string) => void
+  onTeil: (teil: Partial<TeilFormular>) => void
+}) {
+  const t = form.teil
+  const unbekannt = t.index.trim() && !teil?.indizes.some((i) => i.index === t.index)
+  return (
+    <>
+      <div className="tw-kopf-teil">
+        <Field id="ka-artikel" label="Artikel" required={!t.ohneArtikel} error={fehler.artikel}>
+          <Auswahlliste id="ka-artikel" className="tw-auswahl-mono" freitext disabled={t.ohneArtikel} value={t.artikel} maxLength={40} aria-required={!t.ohneArtikel} placeholder={t.ohneArtikel ? 'ohne' : 'Nummer oder Zeichnung'}
+            onChange={(e) => onArtikel(e.target.value)} spalten={SPALTEN} lade={sucheTeile} keineTreffer="Kein Zeichnungsteil gefunden. Neue Teile in MM05 erfassen." {...fieldAria('ka-artikel', fehler.artikel)} />
+        </Field>
+        <Field id="ka-index" label="Index" required={!t.ohneArtikel} error={fehler.index}>
+          <Auswahlliste id="ka-index" disabled={t.ohneArtikel || !teil} value={t.index} aria-required={!t.ohneArtikel} onChange={(e) => onTeil({ index: e.target.value })}
+            eintraege={[...(unbekannt ? [{ wert: t.index, text: t.index }] : []), ...(teil?.indizes ?? []).map((i) => ({ wert: i.index, text: i.status === 'Gesperrt' ? `${i.index} (gesperrt)` : i.index, gesperrt: i.status === 'Gesperrt' && i.index !== t.index }))]} {...fieldAria('ka-index', fehler.index)} />
+        </Field>
+        <Field id="ka-kunde" label="Kunde" error={fehler.kunde}>
+          <input id="ka-kunde" className="tw-input" autoComplete="off" maxLength={100} value={t.kunde} title={t.kunde || undefined} onChange={(e) => onTeil({ kunde: e.target.value })} {...fieldAria('ka-kunde', fehler.kunde)} />
+        </Field>
+        <label className="tw-check tw-kopf-ohne">
+          <input type="checkbox" checked={t.ohneArtikel} onChange={(e) => onTeil({ ohneArtikel: e.target.checked, ...(e.target.checked ? { artikel: '', index: '', zeichnungsnummer: '' } : {}) })} />
+          Ohne Artikel
+        </label>
+      </div>
+      {teil ? (
+        <p className="tw-caption tw-kopf-hinweis">
+          {[
+            teil.zeichnungsnummer ? `Zeichnung ${teil.zeichnungsnummer}` : null,
+            t.index ? `Index ${t.index} ${INDEXSTATUS[teil.indizes.find((i) => i.index === t.index)?.status ?? ''] ?? ''}`.trim() : null,
+            teil.status === 'Freigegeben' ? null : teil.status,
+            teil.werkstoff ? `Werkstoff ${teil.werkstoffbezeichnung ?? teil.werkstoff}` : 'Werkstoff noch offen',
+          ].filter(Boolean).join(' · ')}
+          {' · '}
+          <a className="tw-link" href={hrefFor({ page: 'artikel', nummer: teil.nummer, nurAnzeigen: true })} target="_blank" rel="noreferrer">Artikel öffnen</a>
+        </p>
+      ) : t.ohneArtikel && !nurLesen ? <p className="tw-caption tw-kopf-hinweis">Ohne Artikel lässt sich die Kalkulation sichern, aber nicht freigeben.</p> : null}
+    </>
+  )
+}

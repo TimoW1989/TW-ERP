@@ -71,7 +71,7 @@ test.describe('Kalkulator', () => {
       await expect(page.getByLabel('Gesicherter Stand')).toContainText(/mit Schema FGK-PROVISION 1: 29,62\s€ je Stück/)
       await expect(page.getByLabel('Gesicherter Stand')).toContainText('von demo.kalkulator')
       await page.goto('/#/kalkulationen')
-      await expect(page.getByRole('row', { name: new RegExp(`^${nummer} `) }).getByRole('cell').nth(2)).toHaveText('FGK-PROVISION 1')
+      await expect(page.getByRole('row', { name: new RegExp(`^${nummer} `) }).getByRole('cell').nth(5)).toHaveText('FGK-PROVISION 1')
     } finally {
       await kalkulationLoeschen(request, nummer)
     }

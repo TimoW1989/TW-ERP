@@ -3,7 +3,8 @@ import type { AenderungFeld, Schemazeilenvorgabe } from './api'
 import { STATUS_TEXT as AUFGABENSTATUS } from './aufgaben'
 import { formatDate } from './datum'
 import { formatNumber } from './format'
-import { BASIS_TEXT } from './kalkulationFormular'
+import { BASIS_TEXT, ZEITBEZUG_TEXT } from './kalkulationFormular'
+import { VERSIONSSTATUS } from './kalkulationsteil'
 import { ARTIKELSTATUS, KANTENAUSFUEHRUNG, OBERFLAECHE } from './material'
 import { BEZUG_TEXT, KOSTENART_TEXT, ROLLE_TEXT, STATUS_TEXT, ZEILENTYP_TEXT } from './schema'
 
@@ -36,6 +37,27 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   SchemaVersion: f('Schemaversion'),
   'Material.EinzelkostenJeStueck': f('Material je Stück', '€'),
   'Material.Hinweis': f('Material (Rechenweg)'),
+  Versionsnummer: f('Version'),
+  Aenderungsgrund: f('Änderungsgrund'),
+  Verwerfungsgrund: f('Verworfen, Grund'),
+  Zeichnungsindex: f('Index'),
+  OhneArtikel: f('Ohne Artikel'),
+  Staffelmengen: f('Staffelmengen', 'Stk'),
+  Zeitbezug: f('te gilt', undefined, ZEITBEZUG_TEXT),
+  TeileJeAufspannung: f('Teile je Aufspannung', 'Stk'),
+  // Materialposition, Richtpreis
+  Mass1: f('Dicke, Ø', 'mm'),
+  Mass2: f('Maß 2', 'mm'),
+  Mass3: f('Maß 3', 'mm'),
+  TeileJeZuschnitt: f('Teile je Zuschnitt', 'Stk'),
+  MengeJeTeil: f('Menge je Teil'),
+  VerschnittProzent: f('Verschnitt', '%'),
+  KgJeZuschnitt: f('Gewicht je Zuschnitt', 'kg'),
+  PreisEuro: f('Preis', '€'),
+  Preisherkunft: f('Preis aus', undefined, { Manuell: 'Eingabe von Hand' }),
+  Preisstand: f('Preisstand'),
+  Beigestellt: f('beigestellt'),
+  Stand: f('Stand'),
   // Arbeitsgang
   RuestzeitMin: f('Rüstzeit tr', 'min'),
   StueckzeitMin: f('Stückzeit te', 'min'),
@@ -63,7 +85,7 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   JeLos: f('fällt je Los an'),
   Eigentum: f('Eigentum', undefined, { Eigen: 'eigen' }),
   // Kalkulationsschema
-  Status: f('Status', undefined, { ...AUFGABENSTATUS, ...STATUS_TEXT, ...ARTIKELSTATUS }),
+  Status: f('Status', undefined, { ...VERSIONSSTATUS, ...AUFGABENSTATUS, ...STATUS_TEXT, ...ARTIKELSTATUS }),
   GueltigAb: f('Gültig ab'),
   Vorgabe: f('Vorgabe für neue Kalkulationen'),
   Typ: f('Art', undefined, ZEILENTYP_TEXT),

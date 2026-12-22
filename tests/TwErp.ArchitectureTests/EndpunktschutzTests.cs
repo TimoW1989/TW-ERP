@@ -198,6 +198,7 @@ public class BerechtigungskatalogTests
         { Systemrollen.Kalkulator, [
             "dms.dokument.sehen", "dms.dokument.ablegen", "dms.dokument.entfernen",
             "kalkulation.kalkulation.sehen", "kalkulation.kalkulation.anlegen", "kalkulation.kalkulation.aendern", "kalkulation.kalkulation.loeschen",
+            "kalkulation.kalkulation.freigeben", "kalkulation.preisgrenze.sehen", "kalkulation.richtpreis.sehen", "kalkulation.richtpreis.aendern",
             "kalkulation.details.sehen", "kalkulation.zuschlaege.aendern", "kalkulation.schnittwerte.sehen", "kalkulation.schnittwerte.aendern", "kalkulation.vorlagen.sehen",
             "kalkulation.vorlagen.aendern", "kalkulation.schema.sehen", "kalkulation.schema.aendern", "ressourcen.arbeitsplatz.sehen", "ressourcen.saetze.sehen",
             "ressourcen.stammdaten.sehen", "ressourcen.kalender.sehen", "ressourcen.betriebsmittel.sehen",
@@ -208,6 +209,7 @@ public class BerechtigungskatalogTests
         { Systemrollen.Arbeitsvorbereitung, [
             "dms.dokument.sehen", "dms.dokument.ablegen", "dms.dokument.entfernen",
             "kalkulation.kalkulation.sehen", "kalkulation.kalkulation.anlegen", "kalkulation.kalkulation.aendern", "kalkulation.details.sehen",
+            "kalkulation.preisgrenze.sehen", "kalkulation.richtpreis.sehen",
             "kalkulation.schnittwerte.sehen", "kalkulation.schnittwerte.aendern", "kalkulation.vorlagen.sehen",
             "ressourcen.arbeitsplatz.sehen", "ressourcen.arbeitsplatz.anlegen", "ressourcen.arbeitsplatz.aendern",
             "ressourcen.arbeitsplatz.loeschen", "ressourcen.saetze.sehen", "ressourcen.stammdaten.sehen",

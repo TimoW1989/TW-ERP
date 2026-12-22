@@ -24,7 +24,7 @@ export function seitencode(route: Route, darf: (recht: string) => boolean): stri
 /** Letzter Teil für ein Objekt: seine Nummer, bei Seiten mit technischer Id der gemeldete Name. */
 function objekttext(route: Route, name: string | null): string | null {
   switch (route.page) {
-    case 'kalkulation-bearbeiten': return `Nr. ${route.nummer}`
+    case 'kalkulation-bearbeiten': return `Nr. ${route.nummer}${route.version ? `/${route.version}` : ''}`
     case 'arbeitsplatz':
     case 'artikel':
     case 'vorartikel-freigeben':

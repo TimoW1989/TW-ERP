@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { demoKalkulation, demoWelle, expect, mitDatenbank, neuesFraesdetail, openAbweichung, OHNE_DB, openArbeitsplaetze, openArbeitsplatz, openKalkulation, openKalkulationBearbeiten, openKalkulationen, openDetail, openLaunchpad, openAnmeldung, ANONYM, DEV_MIT_PARTNER, test, waehle, waehleVorlage, bisAngaben, waehleWerkstoff, weiter, KA_ALTE_ZUERST, listenzeilen, waehleMenue } from './fixtures'
+import { demoKalkulation, demoWelle, expect, mitDatenbank, neuesFraesdetail, openAbweichung, OHNE_DB, openArbeitsplaetze, openArbeitsplatz, openKalkulation, openKalkulationBearbeiten, openKalkulationen, openDetail, openLaunchpad, openAnmeldung, ANONYM, DEV_MIT_PARTNER, test, waehle, waehleVorlage, bisAngaben, waehleWerkstoff, weiter, KA_ALTE_ZUERST, listenzeilen, vorartikelPerApi, waehleMenue } from './fixtures'
 import { DOKUMENTANSICHTEN } from './dokumente-ansichten'
 import { UPDATEANSICHTEN } from './update-dienst'
 
@@ -8,6 +8,19 @@ import { UPDATEANSICHTEN } from './update-dienst'
 // Verstöße der Schwere critical/serious lassen den Test scheitern; moderate/minor stehen nur im Bericht.
 // Ausnahmen nur mit Begründung eintragen.
 const KNOWN_EXCEPTIONS: Record<string, string> = {}
+
+/** Teil mit freigegebener Version 1 und Version 2 in Arbeit. */
+async function freigegebeneKalkulation(p: Page, t: 'light' | 'dark'): Promise<{ nummer: string; kalkulation: number }> {
+  await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t)
+  const nummer = await vorartikelPerApi(p.request, `AX${Date.now().toString(36)}${t}`)
+  const kopf = { 'X-TW-Anfrage': '1' }
+  const auftrag = { bezeichnung: 'E2E Barrierefreiheit', losgroesse: 50, materialeinzelkostenJeStueck: 0, arbeitsgaenge: [{ nummer: '0010', bezeichnung: 'Sägen', ruestzeitMin: 10, stueckzeitMin: 2, maschinensatzEuro: 60, zeitbezug: 'JeZuschnitt' }], einmalkosten: [], saetze: [], staffelmengen: [10, 200],
+    materialpositionen: [{ artikel: '30000001', bezeichnung: '', laenge: 520, breite: 180, teileJeZuschnitt: 4, preisEuro: 5 }], teil: { artikel: nummer, index: 'A' } }
+  const k = (await (await p.request.post('/api/kalkulation', { data: auftrag, headers: kopf })).json()) as { id: string; nummer: number }
+  expect((await p.request.post(`/api/kalkulation/${k.id}/freigeben`, { data: { version: 1 }, headers: kopf })).status()).toBe(200)
+  expect((await p.request.post(`/api/kalkulation/${k.id}/neue-version`, { data: { version: 2, grund: 'Preisstand' }, headers: kopf })).status()).toBe(201)
+  return { nummer, kalkulation: k.nummer }
+}
 
 const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') => Promise<void> }[] = [
   { name: 'Launchpad', open: openLaunchpad },
@@ -27,6 +40,24 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
     await expect(p.getByText('Ausschuss: keine Zahl.').first()).toBeVisible()
   } },
   { name: 'Kalkulation mit offenem Rechenweg', db: true, open: async (p, t) => { await openKalkulationBearbeiten(p, await demoKalkulation(p.request), t); await p.getByRole('row', { name: /^40 Rüstkosten/ }).getByText('Rechenweg').click(); await expect(p.getByText(/^0010: 15 min/)).toBeVisible() } },
+  { name: 'Kalkulation mit Material, Oberflächenhilfe und Wiederholteil', db: true, open: async (p, t) => {
+    const artikel = await freigegebeneKalkulation(p, t)
+    await p.goto(`/#/kalkulation/artikel/${artikel.nummer}`)
+    await expect(p.getByRole('region', { name: 'Dieses Teil ist schon kalkuliert' })).toBeVisible()
+    await p.getByText('Weitere Angaben').first().click()
+    await p.getByRole('button', { name: 'Material hinzufügen' }).click()
+    await p.getByRole('combobox', { name: 'Artikel oder Werkstoff, Material 1' }).fill('PE1000')
+    await p.keyboard.press('Escape')
+    await p.getByRole('button', { name: 'mehr Angaben zu Material 1' }).click()
+    await expect(p.getByRole('textbox', { name: 'Endstärke nach dem Hobeln, Material 1' })).toBeVisible()
+  } },
+  { name: 'Kalkulation freigegeben mit Versionen', db: true, open: async (p, t) => {
+    const { kalkulation } = await freigegebeneKalkulation(p, t)
+    await p.goto(`/#/kalkulationen/${kalkulation}/1`)
+    await expect(p.getByRole('table', { name: 'Versionen' }).locator('tbody tr')).toHaveCount(2)
+    await expect(p.getByRole('region', { name: 'Zeichnung Index A' })).toBeVisible()
+  } },
+  { name: 'Richtpreise (KA13)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/richtpreise'); await expect(p.getByRole('textbox', { name: 'Richtpreis PE1000' })).toBeVisible() } },
   { name: 'Schema anlegen, Zeile aufgeklappt, Rüsten/Laufen geteilt (KS01)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/schema-anlegen'); await expect(p.getByText('Schema ist gültig.')).toBeVisible(); await p.getByRole('button', { name: 'Einzelheiten Zeile 40' }).click(); await p.getByRole('checkbox', { name: 'Rüsten/Laufen teilen' }).check(); await expect(p.getByRole('group', { name: 'Kostenarten Zeile 40' })).toBeVisible() } },
   { name: 'Detailkalkulation Welle', db: true, open: async (p, t) => { await openKalkulationBearbeiten(p, await demoWelle(p.request), t); const d = await openDetail(p, '0010'); await expect(d.getByRole('group', { name: 'te je Stück' })).not.toContainText('–') } },
   { name: 'Schnittwerte', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/schnittwerte'); await expect(p.getByRole('row', { name: /Schruppen/ }).first()).toBeVisible() } },
