@@ -310,6 +310,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- E2E `ungesichert.spec` „Detaildialog, Zurück im Browser“: Rückfrage erschien einmal nicht (danach 12 von 12 grün). Ursache suchen – möglich, dass Eingaben beim Zurückgehen ohne Rückfrage verloren gehen.
 - Praxisrunde N3 (22.12.), neu im Lager/Einkauf, ohne Vorwissen: Granulat PP-H grau im 25-kg-Sack, Rundstahl Ø 50 C45 in 3-m-Stangen und einen Faltkarton angelegt; läuft durch,
   ein zweiter Versuch bei Stange und Karton meldete die Dublette. Angemeldet als Kalkulator, weil eine Rolle **Lager/Einkauf** fehlt (gebraucht: Artikel und Werkstoffe sehen, anlegen, ändern,
   Chargen und Zeugnisse; ohne Kalkulationen und Kosten) – mit `lager`/`einkauf` mitliefern. Gleich behoben: Erklärung zu „REIN“ beim Werkstoff, Formel statt Hilfe am Feld Form, „Beide Mengen der Umrechnung“ am
@@ -561,6 +562,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-22 `57ca5e1` Paket N3 geführte Artikelanlage (2e.5); Release v2026.12.12.
 - 2026-12-22 Verbindungspool auf 60 begrenzt (Server erlaubt 100): unter Last warten Anfragen kurz, statt mit 53300 abgelehnt zu werden; gefunden durch den Nebenläufigkeitstest der Vorartikel.
 - 2026-12-22 `3e3a269` Pakete N1+N2+A1 Nummernkreise, Artikelarten, Vorartikel (2e.4); Release v2026.12.11.
 - 2026-12-22 `bebc1cd` Paket G2 Kalkulationsseite (2e.3); Release v2026.12.10.
