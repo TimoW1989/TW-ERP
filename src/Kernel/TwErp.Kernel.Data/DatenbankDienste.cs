@@ -81,10 +81,41 @@ public static partial class DatenbankDienste
         // Prod hat nie Demodaten (Mandant 900, Demobenutzer mit bekannten Passwörtern) – auch nicht bei falscher Konfiguration.
         var prod = UmgebungOptionen.Lesen(konfiguration).Kennung == UmgebungOptionen.Prod;
         return new DatenbankOptionen(
-            konfiguration.GetConnectionString(DatenbankOptionen.Verbindungsname),
+            MitPoolgrenze(konfiguration.GetConnectionString(DatenbankOptionen.Verbindungsname)),
             praefix,
             migration,
             !prod && konfiguration.GetValue("Datenbank:DemoBeimStart", migration));
+    }
+
+    /// <summary>
+    /// Höchstzahl gleichzeitiger Verbindungen, wenn die Verbindungszeichenfolge keine nennt. PostgreSQL erlaubt ab Werk 100
+    /// und hält davon einige für Verwalter frei; der Vorgabewert des Treibers ist ebenfalls 100. Unter Last lehnte der
+    /// Server Verbindungen ab (53300), statt dass Anfragen kurz auf eine freie warten. Der Rest bleibt für Sicherung und Wartung.
+    /// </summary>
+    public const int Poolgrenze = 60;
+
+    /// <summary>Setzt <see cref="Poolgrenze"/>, wenn keine eigene Grenze angegeben ist; Unlesbares bleibt unverändert.</summary>
+    public static string? MitPoolgrenze(string? verbindung)
+    {
+        if (string.IsNullOrWhiteSpace(verbindung))
+        {
+            return verbindung;
+        }
+        try
+        {
+            var teile = new Npgsql.NpgsqlConnectionStringBuilder(verbindung);
+            if (teile.MaxPoolSize != new Npgsql.NpgsqlConnectionStringBuilder().MaxPoolSize)
+            {
+                return verbindung;
+            }
+            teile.MaxPoolSize = Poolgrenze;
+            return teile.ConnectionString;
+        }
+        catch (ArgumentException)
+        {
+            // Die Meldung beim Verbinden ist genauer; hier nichts ausgeben, die Zeichenfolge enthält das Passwort.
+            return verbindung;
+        }
     }
 
     [GeneratedRegex("^[a-z0-9_]{0,30}$")]

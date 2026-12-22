@@ -535,6 +535,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-22 Verbindungspool auf 60 begrenzt (Server erlaubt 100): unter Last warten Anfragen kurz, statt mit 53300 abgelehnt zu werden; gefunden durch den Nebenläufigkeitstest der Vorartikel.
 - 2026-12-22 `3e3a269` Pakete N1+N2+A1 Nummernkreise, Artikelarten, Vorartikel (2e.4); Release v2026.12.11.
 - 2026-12-22 `bebc1cd` Paket G2 Kalkulationsseite (2e.3); Release v2026.12.10.
 - 2026-12-22 `75f9792` Paket G1 GUI-Rahmen (2e.2); Release v2026.12.9.
