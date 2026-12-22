@@ -1037,3 +1037,30 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-updateversion summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .tw-befehl { margin: var(--space-3) 0; padding: var(--space-3); background: var(--surface-alt); border: 1px solid var(--line); border-radius: var(--radius-sm); font-family: var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 .tw-befehl:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* ---------- Dokumente ---------- */
+.tw-annahme { display: flex; flex-direction: column; gap: var(--space-3); }
+.tw-annahme-fuss { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); border: 1px dashed var(--control-line); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
+.tw-annahme-fuss p { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.tw-annahme-zieht .tw-annahme-fuss { border-color: var(--accent); background: var(--accent-soft); }
+.tw-dok-liste { list-style: none; margin: 0; padding: 0; }
+.tw-dok { display: grid; grid-template-columns: minmax(0, 1fr) 132px 310px; gap: var(--space-1) var(--space-3); align-items: start; padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+.tw-dok:first-child { padding-top: 0; }
+.tw-dok-ueber { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.tw-dok-name { min-width: 0; overflow-wrap: anywhere; }
+.tw-dok-name .tw-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.tw-dok-angaben { display: block; }
+.tw-dok-name summary { cursor: pointer; }
+.tw-dok-art > .tw-muted { display: inline-block; padding: var(--space-1) 0; }
+.tw-dok-aktionen { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+.tw-dok-rahmen { flex: 1 1 auto; min-height: 0; width: 100%; border: 0; background: var(--surface-alt); }
+.tw-dok-bild { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; background: var(--surface-alt); }
+.tw-dok-bild img { margin: auto; max-width: 100%; }
+.tw-dok-leer { padding: var(--space-5); }
+.tw-dok-karte { container-type: inline-size; }
+/* Schmale Karte (Seitenspalte): Aktionen unter dem Namen. */
+@container (max-width: 760px) {
+  .tw-dok { grid-template-columns: minmax(0, 1fr) 132px; }
+  .tw-dok-aktionen { grid-column: 1 / -1; justify-content: flex-start; }
+  .tw-dok-aktionen .tw-btn:first-child { margin-left: calc(-1 * var(--space-3)); }
+}

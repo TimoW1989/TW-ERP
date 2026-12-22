@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting.WindowsServices;
 using TwErp.Host;
 using TwErp.Kernel.Betrieb;
 using TwErp.Kernel.Data.Betrieb;
+using TwErp.Dms;
 using TwErp.Ressourcen;
 using TwErp.Kalkulation;
 using TwErp.Material;
@@ -58,6 +59,7 @@ builder.Services.AddSystemd();
 // Material zuerst (Konzept Kern-Datenmodell 7: Migrationen kern → benutzer → material → übrige); der Katalog ordnet
 // zusätzlich nach DependsOn und Nutzt (Kalkulation nach Ressourcen).
 var catalog = new ModuleCatalog([
+    new DmsModule(),
     new MaterialModule(),
     new KalkulationModule(),
     new RessourcenModule(),

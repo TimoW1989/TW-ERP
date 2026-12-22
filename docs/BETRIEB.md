@@ -216,6 +216,10 @@ verlassene Version wird danach nicht mehr angeboten. Vor jedem Update entsteht a
 `vor-update-<version>-<zeit>.dump`. Nächtliche Sicherungen mit Aufbewahrung und Kopie auf ein zweites Sicherungsziel kommen mit Paket 2;
 bis dahin bei Bedarf `sichern` von Hand.
 
+Abgelegte Dokumente (Zeichnungen, STEP, E-Mails) liegen in der Datenbank und sind in jeder Sicherung enthalten; es gibt keinen Ordner, den man zusätzlich
+kopieren muss. Sicherung und Update dauern dadurch mit der Menge der Dateien länger (rund anderthalb Minuten je GB). Größte Datei: `Dokumente:MaxMegabyte` in
+`twerp.json` (Vorgabe 50), wirksam nach einem Neustart des Dienstes.
+
 ## Ordner
 
 ```

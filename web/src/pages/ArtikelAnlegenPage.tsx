@@ -6,6 +6,7 @@ import { Schrittleiste } from '../components/artikel/anlage/Schrittleiste'
 import { bezeichnungVon, Dublettenhinweis, einordnungVon, Vorschaukarte, Zusammenfassung, type Anlagestand } from '../components/artikel/anlage/Uebersicht'
 import { Werkstoffwahl } from '../components/artikel/anlage/Werkstoffwahl'
 import { mitWert, werkstoffVon, type Feldkontext } from '../components/artikel/Artikelfelder'
+import { Indexdokumente } from '../components/artikel/Indexdokumente'
 import { Umrechnungskarte } from '../components/artikel/Umrechnungskarte'
 import { Figure } from '../components/Figure'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
@@ -109,6 +110,8 @@ function Anlage({ neustart, einstiegswert, vorartikelnummer, onOpen, onFertig, o
   const [meldung, setMeldung] = useState<Meldung | null>(null)
   const [nummer, setNummer] = useState<{ art: string; stand: Nummernvorschau } | null>(null)
   const [index, setIndex] = useState<string | null>(null)
+  /** Index, dessen Zeichnung daneben liegt; ohne Wahl der, der freigegeben wird. */
+  const [dokumentindex, setDokumentindex] = useState<string | null>(null)
   const [fertig, setFertig] = useState<Artikel | null>(null)
   const [bereit, setBereit] = useState(false)
   const [arbeitet, setArbeitet] = useState(false)
@@ -505,6 +508,7 @@ function Anlage({ neustart, einstiegswert, vorartikelnummer, onOpen, onFertig, o
         </div>
         <div className="tw-col-side">
           {fertig ? null : <Vorschaukarte stand={stand} />}
+          {vorartikel && vorartikel.indizes.length > 0 ? <Indexdokumente artikel={fertig ?? vorartikel} index={dokumentindex ?? index} onIndex={setDokumentindex} /> : null}
           {vorlage && k.vorschau?.basiseinheit && k.vorschau.einheiten.length > 0 ? <Umrechnungskarte form={form} basis={k.vorschau.basiseinheit} tabelle={k.vorschau.einheiten} stamm={stamm} /> : null}
         </div>
       </div>

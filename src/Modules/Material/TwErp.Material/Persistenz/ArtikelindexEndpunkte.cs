@@ -96,7 +96,7 @@ internal static class ArtikelindexEndpunkte
         return await SichernAsync(db, a, e.Version, jetzt, ct);
     }
 
-    private static async Task<IResult> Loeschen(Guid id, Guid indexId, int? version, MaterialDbContext db, CancellationToken ct)
+    private static async Task<IResult> Loeschen(Guid id, Guid indexId, int? version, MaterialDbContext db, HttpContext http, CancellationToken ct)
     {
         var a = await LadenAsync(db, id, ct);
         if (a is null)
@@ -116,7 +116,12 @@ internal static class ArtikelindexEndpunkte
             return Antworten.Ungueltig(Was, new Dictionary<string, string> { ["index"] = fehler });
         }
         a.Indizes.Remove(z);
-        return await SichernAsync(db, a, v, DateTimeOffset.UtcNow, ct);
+        var antwort = await SichernAsync(db, a, v, DateTimeOffset.UtcNow, ct);
+        if (antwort is IStatusCodeHttpResult { StatusCode: StatusCodes.Status200OK })
+        {
+            await ArtikelindexDokumente.GeloeschtAsync(http.RequestServices, a.Nummer, [z.Index], ct);
+        }
+        return antwort;
     }
 
     private static async Task<IResult> AktionAsync(Guid id, Guid indexId, IndexAktion e, MaterialDbContext db,

@@ -331,7 +331,7 @@ internal static class KalkulationEndpunkte
             : Endpunktschutz.KeineBerechtigung(dienste, KalkulationBerechtigungen.ZuschlaegeAendern,
                 $"Nicht gesichert: {was}. Dafür fehlt das Recht „Zuschläge und Gewinn ändern“ ({KalkulationBerechtigungen.ZuschlaegeAendern}). Die Sätze auf den bisherigen Stand setzen und erneut sichern.");
 
-    private static async Task<IResult> Loeschen(Guid id, int? version, KalkulationDbContext db, CancellationToken ct)
+    private static async Task<IResult> Loeschen(Guid id, int? version, KalkulationDbContext db, HttpContext http, CancellationToken ct)
     {
         var eintrag = await db.Kalkulationen.FirstOrDefaultAsync(k => k.Id == id, ct);
         if (eintrag is null)
@@ -352,6 +352,7 @@ internal static class KalkulationEndpunkte
         {
             return Konflikt(null);
         }
+        await KalkulationDokumente.GeloeschtAsync(http.RequestServices, eintrag.Nummer, ct);
         return Results.NoContent();
     }
 

@@ -4,6 +4,7 @@ import { Aenderungen } from '../components/Aenderungen'
 import { Artikelartkarte } from '../components/artikel/Artikelartkarte'
 import { Artikelfeld, mitWert, type Feldkontext, type Feldname } from '../components/artikel/Artikelfelder'
 import { Freigabekarte } from '../components/artikel/Freigabekarte'
+import { Indexdokumente } from '../components/artikel/Indexdokumente'
 import { Umrechnungskarte } from '../components/artikel/Umrechnungskarte'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
@@ -82,6 +83,8 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
   const [feldfehler, setFeldfehler] = useState<ArtikelFeldfehler>({})
   const [meldung, setMeldung] = useState<Meldung | null>(null)
   const [sichert, setSichert] = useState(false)
+  /** Index, dessen Dokumente die Karte zeigt; null = der aktuelle. Ein neu angelegter Index wird gewählt: seine Zeichnung kommt als Nächstes. */
+  const [dokumentindex, setDokumentindex] = useState<string | null>(null)
   const [nichtGefunden, setNichtGefunden] = useState(false)
   const [geladen, setGeladen] = useState<string | null>(null)
   const [laedt, setLaedt] = useState(true)
@@ -89,6 +92,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
   const [adresse, setAdresse] = useState(nummer)
   if (adresse !== nummer) {
     setAdresse(nummer)
+    setDokumentindex(null)
     setNichtGefunden(false)
     if (nummer !== geladen) setLaedt(true)
   }
@@ -403,6 +407,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
             <Indizes artikel={a} schreiben={darfAendern && !nurAnzeigen} freigeben={darf('material.index.freigeben') && !nurAnzeigen}
               onArtikel={(x, t) => {
                 setA(x)
+                setDokumentindex((d) => x.indizes.find((i) => !a.indizes.some((y) => y.id === i.id))?.index ?? (x.indizes.some((i) => i.index === d) ? d : null))
                 vorbelegen((alt) => ({ ...alt, zeichnungsindex: x.zeichnungsindex ?? '' }))
                 setMeldung({ tone: 'positive', title: t, text: `Aktueller Index ${indexText(x) || '–'}.` })
               }}
@@ -421,6 +426,8 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
               }}
               onFehler={(e) => setMeldung({ tone: 'negative', title: 'Nicht freigegeben.', text: fehlertext(e), neuLaden: e instanceof ApiError && e.status === 409 })} />
           ) : null}
+          {/* Wer Artikel nicht ändern darf (Vertrieb), kommt aus den Listen immer in die Anzeige; Dokumente legt er trotzdem ab, wenn der Server es erlaubt. */}
+          {a && a.indizes.length > 0 ? <Indexdokumente artikel={a} index={dokumentindex} onIndex={setDokumentindex} nurLesen={nurAnzeigen && darfAendern} /> : null}
           <Umrechnungskarte form={form} basis={basis} tabelle={tabelle} stamm={stamm}>
             {vorschauFehler.length ? (
               <ul className="tw-caption tw-card-note tw-punkte-note" aria-live="polite">

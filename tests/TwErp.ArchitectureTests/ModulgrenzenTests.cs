@@ -116,13 +116,13 @@ public class ModulgrenzenTests
     }
 
     [Fact]
-    public void Material_kennt_kein_anderes_Fachmodul()
+    public void Material_kennt_kein_anderes_Fachmodul_nur_die_Plattform()
     {
         var andere = TwErpReferenzen(typeof(MaterialModule).Assembly.GetName().Name!)
-            .Where(n => !Kernassemblies.Contains(n) && n != typeof(IArtikelAuskunft).Assembly.GetName().Name)
+            .Where(n => !Kernassemblies.Contains(n) && n != typeof(IArtikelAuskunft).Assembly.GetName().Name && n != typeof(Dms.Contracts.IDokumentobjekt).Assembly.GetName().Name)
             .ToList();
 
-        Assert.True(andere.Count == 0, $"Material referenziert {string.Join(", ", andere)}; es kennt nur den Kern und den eigenen Vertrag.");
+        Assert.True(andere.Count == 0, $"Material referenziert {string.Join(", ", andere)}; es kennt nur den Kern, den eigenen Vertrag und den des Plattformmoduls dms.");
     }
 
     [Fact]

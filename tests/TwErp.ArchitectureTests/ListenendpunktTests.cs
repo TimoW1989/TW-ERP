@@ -38,6 +38,11 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/system/nummernkreise"] = "ein Eintrag je Nummernkreis der Manifeste",
         ["/api/system/nummernkreise/{kreis}/aenderungen"] = Protokoll,
 
+        ["/api/dms/stamm"] = Fest,
+        ["/api/dms/dokumente"] = "Dokumente an einem Objekt, höchstens Dokumente:MaxJeObjekt",
+        ["/api/dms/dokumente/{id:guid}/versionen/{nummer:int}/inhalt"] = "eine Datei, blockweise gesendet",
+        ["/api/dms/dokumente/{id:guid}/aenderungen"] = Protokoll,
+
         ["/api/kalkulation/{id:guid}"] = EinObjekt,
         ["/api/kalkulation/{id:guid}/aenderungen"] = Protokoll,
         ["/api/kalkulation/{id:guid}/staffel"] = "eine Zeile je angefragter Losgröße",

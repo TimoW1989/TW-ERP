@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using TwErp.Dms;
 using TwErp.Ressourcen;
 using TwErp.Kalkulation;
 using TwErp.Kernel.Data;
@@ -109,7 +110,7 @@ public sealed class EndpunktschutzTests(OhneDatenbankFactory factory) : IClassFi
         var produktiv = new[]
         {
             typeof(IModule).Assembly, typeof(ModulDbContext).Assembly, typeof(KalkulationModule).Assembly,
-            typeof(RessourcenModule).Assembly, typeof(Program).Assembly,
+            typeof(RessourcenModule).Assembly, typeof(DmsModule).Assembly, typeof(Program).Assembly,
         };
         var muster = Encoding.Unicode.GetBytes("X-Test-");
 
@@ -194,6 +195,7 @@ public class BerechtigungskatalogTests
     public static TheoryData<string, string[]> Rollentabelle => new()
     {
         { Systemrollen.Kalkulator, [
+            "dms.dokument.sehen", "dms.dokument.ablegen", "dms.dokument.entfernen",
             "kalkulation.kalkulation.sehen", "kalkulation.kalkulation.anlegen", "kalkulation.kalkulation.aendern", "kalkulation.kalkulation.loeschen",
             "kalkulation.details.sehen", "kalkulation.zuschlaege.aendern", "kalkulation.schnittwerte.sehen", "kalkulation.schnittwerte.aendern", "kalkulation.vorlagen.sehen",
             "kalkulation.vorlagen.aendern", "kalkulation.schema.sehen", "kalkulation.schema.aendern", "ressourcen.arbeitsplatz.sehen", "ressourcen.saetze.sehen",
@@ -203,6 +205,7 @@ public class BerechtigungskatalogTests
             "material.charge.sehen", "material.charge.anlegen", "material.zeugnis.sehen", "material.rezyklat.pruefen",
             "system.mengeneinheit.sehen", "system.mengeneinheit.aendern"] },
         { Systemrollen.Arbeitsvorbereitung, [
+            "dms.dokument.sehen", "dms.dokument.ablegen", "dms.dokument.entfernen",
             "kalkulation.kalkulation.sehen", "kalkulation.kalkulation.anlegen", "kalkulation.kalkulation.aendern", "kalkulation.details.sehen",
             "kalkulation.schnittwerte.sehen", "kalkulation.schnittwerte.aendern", "kalkulation.vorlagen.sehen",
             "ressourcen.arbeitsplatz.sehen", "ressourcen.arbeitsplatz.anlegen", "ressourcen.arbeitsplatz.aendern",
@@ -215,10 +218,11 @@ public class BerechtigungskatalogTests
             "material.charge.sehen", "material.charge.anlegen", "material.charge.aendern", "material.charge.loeschen",
             "material.zeugnis.sehen", "material.zeugnis.aendern", "material.rezyklat.pruefen",
             "system.mengeneinheit.sehen", "system.mengeneinheit.aendern"] },
-        { Systemrollen.Vertrieb, ["kalkulation.kalkulation.sehen", "material.vorartikel.anlegen", "material.werkstoff.sehen", "material.artikel.sehen", "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen", "system.mengeneinheit.sehen"] },
-        { Systemrollen.Werker, ["ressourcen.arbeitsplatz.sehen", "ressourcen.kalender.sehen", "ressourcen.betriebsmittel.sehen", "material.werkstoff.sehen", "material.artikel.sehen",
+        { Systemrollen.Vertrieb, ["dms.dokument.sehen", "dms.dokument.ablegen", "kalkulation.kalkulation.sehen", "material.vorartikel.anlegen", "material.werkstoff.sehen", "material.artikel.sehen", "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen", "system.mengeneinheit.sehen"] },
+        { Systemrollen.Werker, ["dms.dokument.sehen", "ressourcen.arbeitsplatz.sehen", "ressourcen.kalender.sehen", "ressourcen.betriebsmittel.sehen", "material.werkstoff.sehen", "material.artikel.sehen",
             "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen"] },
         { Systemrollen.NurLesen, [
+            "dms.dokument.sehen",
             "kalkulation.kalkulation.sehen", "kalkulation.schnittwerte.sehen", "kalkulation.vorlagen.sehen", "kalkulation.schema.sehen",
             "ressourcen.arbeitsplatz.sehen", "ressourcen.stammdaten.sehen", "ressourcen.kalender.sehen", "ressourcen.betriebsmittel.sehen",
             "material.werkstoff.sehen", "material.artikel.sehen", "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen", "system.mengeneinheit.sehen"] },
@@ -228,7 +232,7 @@ public class BerechtigungskatalogTests
     [MemberData(nameof(Rollentabelle))]
     public void Mitgelieferte_Rollen_entsprechen_der_Tabelle_im_Konzept(string rolle, string[] schluessel)
     {
-        var katalog = new ModuleCatalog([new KalkulationModule(), new RessourcenModule(), new MaterialModule()]).Berechtigungen;
+        var katalog = new ModuleCatalog([new DmsModule(), new KalkulationModule(), new RessourcenModule(), new MaterialModule()]).Berechtigungen;
 
         Assert.Equal(schluessel.Order(StringComparer.Ordinal), katalog.Rolle(rolle).Order(StringComparer.Ordinal));
     }
@@ -237,7 +241,7 @@ public class BerechtigungskatalogTests
     [Fact]
     public void Nummer_vorgeben_steht_in_keiner_mitgelieferten_Rolle_auch_nicht_beim_Administrator()
     {
-        var katalog = new ModuleCatalog([new KalkulationModule(), new RessourcenModule(), new MaterialModule()]).Berechtigungen;
+        var katalog = new ModuleCatalog([new DmsModule(), new KalkulationModule(), new RessourcenModule(), new MaterialModule()]).Berechtigungen;
 
         Assert.Equal(["material.artikelnummer.vorgeben"], katalog.Alle.Where(b => b.NurGezielt).Select(b => b.Schluessel));
         Assert.All(Systemrollen.Alle, r => Assert.DoesNotContain("material.artikelnummer.vorgeben", katalog.Rolle(r)));
@@ -248,7 +252,7 @@ public class BerechtigungskatalogTests
     [Fact]
     public void Werker_Berechtigungen_sind_am_Terminal_nutzbar()
     {
-        var katalog = new ModuleCatalog([new KalkulationModule(), new RessourcenModule(), new MaterialModule()]).Berechtigungen;
+        var katalog = new ModuleCatalog([new DmsModule(), new KalkulationModule(), new RessourcenModule(), new MaterialModule()]).Berechtigungen;
 
         Assert.All(katalog.Rolle(Systemrollen.Werker), s => Assert.True(katalog.Finde(s)!.AmTerminal, s));
         Assert.DoesNotContain(katalog.Alle, b => b.AmTerminal && b.Modul == Kernberechtigungen.Kennung);

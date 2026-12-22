@@ -3,6 +3,7 @@ import { Aenderungen } from '../components/Aenderungen'
 import { CalcSchema } from '../components/CalcSchema'
 import { Card } from '../components/Card'
 import { DetailDialog } from '../components/DetailDialog'
+import { Dokumentekarte } from '../components/dokumente/Dokumentekarte'
 import { Arbeitsgaenge, Arbeitsgangmeldungen } from '../components/kalkulation/Arbeitsgaenge'
 import { Einmalkostenkarte } from '../components/kalkulation/Einmalkostenkarte'
 import { Ergebniskennzahlen, peText, Schemaergebnis, Staffelergebnis } from '../components/kalkulation/Ergebnis'
@@ -36,6 +37,7 @@ import {
   fehlertext,
 } from '../lib/api'
 import { formatTag } from '../lib/datum'
+import { kalkulationsbezug } from '../lib/dokumente'
 import { formatCurrency, formatNumber } from '../lib/format'
 import {
   behalteSchluessel,
@@ -97,6 +99,8 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
   const [staffelText, setStaffelText] = useState(START_STAFFEL)
   const [staffel, setStaffel] = useState<Staffelpreis[] | null>(null)
   const [sichert, setSichert] = useState(false)
+  /** Zahl der Dokumente für den Sprung im Kopf; null, solange unbekannt oder ohne Recht. */
+  const [dokumente, setDokumente] = useState<number | null>(null)
   /** Detailkalkulation: Zeile (key) im Dialog, zuletzt fokussierte Zeile für F6, Technologien (einmal geladen). */
   const [detailZeile, setDetailZeile] = useState<number | null>(null)
   const [fokusZeile, setFokusZeile] = useState<number | null>(null)
@@ -372,6 +376,9 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
                 Sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span>
               </button>
             )}
+            {gespeichert && dokumente !== null ? (
+              <button type="button" className="tw-btn" onClick={() => document.getElementById('card-dokumente')?.closest('section')?.scrollIntoView({ block: 'center' })}>{`Dokumente (${dokumente})`}</button>
+            ) : null}
             {gespeichert && darfAnlegen ? (
               <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'kalkulation', vorlage: String(gespeichert.nummer) })}>
                 Als Vorlage kopieren
@@ -492,6 +499,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
             text={staffelText}
             onText={setStaffelText}
           />
+          {gespeichert ? <Dokumentekarte objekt={kalkulationsbezug(gespeichert.nummer)} onAnzahl={setDokumente} /> : null}
         </div>
         {gespeichert ? <div className="tw-kalk-protokoll"><Aenderungen laden={ladeAenderungen} stand={`${gespeichert.id}-${gespeichert.version}`} namen={namen} /></div> : null}
       </div>

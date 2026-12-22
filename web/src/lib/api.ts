@@ -150,7 +150,7 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (method !== 'GET') headers[CSRF_KOPF] = '1'
   try {
-    res = await fetch(url, method === 'GET' ? { headers, signal } : { method, headers, signal, body: body === undefined ? undefined : JSON.stringify(body) })
+    res = await fetch(url, method === 'GET' ? { headers, signal } : { method, headers, signal, body: body === undefined || body instanceof Blob ? body : JSON.stringify(body) })
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e
     throw new ApiError(0, 'Server nicht erreichbar. Verbindung prüfen.')

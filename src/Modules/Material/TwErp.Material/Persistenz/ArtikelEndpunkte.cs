@@ -333,7 +333,7 @@ internal static class ArtikelEndpunkte
     /// Löschen nur bei einem Irrtum: frisch angelegt, nie zum Auftrag freigegeben, ohne Chargen, Zuschnitte und Belege
     /// (<see cref="IArtikelverwendung"/>, ab Kalkulation Paket 3 auch Kalkulationen). Sonst 409 mit dem Weg über Sperren oder Archivieren.
     /// </summary>
-    private static async Task<IResult> Loeschen(Guid id, int? version, MaterialDbContext db, IEnumerable<IArtikelverwendung> verwendung, CancellationToken ct)
+    private static async Task<IResult> Loeschen(Guid id, int? version, MaterialDbContext db, IEnumerable<IArtikelverwendung> verwendung, HttpContext http, CancellationToken ct)
     {
         var a = await db.Artikel.Include(x => x.Einheiten).Include(x => x.Indizes).FirstOrDefaultAsync(x => x.Id == id, ct);
         if (a is null)
@@ -357,8 +357,14 @@ internal static class ArtikelEndpunkte
         {
             return Antworten.InVerwendung(Was, $"Artikel {a.Nummer} {hindernis}; sperren oder archivieren statt löschen. Löschen geht nur bei einem Irrtum in den ersten {Vorartikelregeln.FrischStunden} Stunden.", "ist nicht löschbar");
         }
+        List<string> indizes = [.. a.Indizes.Select(i => i.Index)];
         db.Artikel.Remove(a);
-        return await Antworten.SichernAsync(db, Was, "nummer", "", ct) ?? Results.NoContent();
+        if (await Antworten.SichernAsync(db, Was, "nummer", "", ct) is { } fehler)
+        {
+            return fehler;
+        }
+        await ArtikelindexDokumente.GeloeschtAsync(http.RequestServices, a.Nummer, indizes, ct);
+        return Results.NoContent();
     }
 
     private static async Task<IResult> Aenderungen(Guid id, MaterialDbContext db, IBerechtigungen rechte, CancellationToken ct)
