@@ -642,6 +642,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-22 `eae91ba` Paket 7b Listen seitenweise; Release v2026.12.16.
 - 2026-12-22 `f003528` Paket 7a Update über die Oberfläche; Release v2026.12.15.
 - 2026-12-22 `0c6dbc6` Paket R2 Fehler aus dem Praxisweg (2e.7). Release v2026.12.14.
 - 2026-12-22 Wackler `artikelanlage.spec` „Nur Tastatur: Platte“: Fehler in MM01, nicht im Test. Die Überschrift stand schon, die Artikelarten kamen erst mit der Antwort des
