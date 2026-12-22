@@ -10,6 +10,7 @@ import {
   mitDatenbank,
   OHNE_DB,
   openKalkulationBearbeiten,
+  ohneArtikel,
   openLaunchpad,
   tcodeFeld,
   test,
@@ -31,7 +32,7 @@ const agTabelle = (page: Page) => page.getByRole('table', { name: 'Arbeitsgänge
 async function kalkulationPerApi(request: APIRequestContext, bezeichnung: string, arbeitsplatz: string, satz: number) {
   const res = await request.post(KA, {
     data: {
-      bezeichnung, losgroesse: 100, materialeinzelkostenJeStueck: 2, materialHinweis: null, einmalkosten: [],
+      teil: { ohneArtikel: true }, bezeichnung, losgroesse: 100, materialeinzelkostenJeStueck: 2, materialHinweis: null, einmalkosten: [],
       arbeitsgaenge: [{ nummer: '0010', bezeichnung: 'Kanten', ruestzeitMin: 20, stueckzeitMin: 0.5, maschinensatzEuro: satz, arbeitsplatz, satzUebersteuert: false }],
       saetze: [],
     },
@@ -46,7 +47,7 @@ test.describe('Kalkulationen', () => {
     await page.getByRole('button', { name: /Kalkulationen anzeigen/ }).click()
     await expect(page).toHaveURL(/#\/kalkulationen$/)
     const liste = page.getByRole('table', { name: 'Kalkulationsliste' })
-    await expect(liste.getByRole('columnheader')).toHaveText(['Nummer', 'Bezeichnung', 'Schema', 'Losgröße Stk', 'HK je Stk', 'Preis', 'PE Stk', 'Positionswert', 'Geändert am'])
+    await expect(liste.getByRole('columnheader')).toHaveText(['Nummer', 'Bezeichnung', 'Artikel, Index', 'Kunde', 'Status', 'Schema', 'Losgröße Stk', 'HK je Stk', 'Preis', 'PE Stk', 'Positionswert', 'Geändert am'])
     const demo = liste.getByRole('row', { name: /Konsole 3 mm/ })
     await expect(demo).toContainText('25,03 €')
     await expect(demo).toContainText('1.251,50 €')
@@ -84,6 +85,7 @@ test.describe('Kalkulationen', () => {
     try {
       await page.goto('/#/kalkulation')
       await expect(page.getByRole('heading', { level: 1, name: 'Kalkulation anlegen' })).toBeVisible()
+      await ohneArtikel(page)
       await page.getByRole('textbox', { name: 'Bezeichnung', exact: true }).fill(bezeichnung)
       await page.getByRole('textbox', { name: 'Losgröße' }).fill('200')
       await page.getByRole('textbox', { name: 'Material je Stück' }).fill('2,10')

@@ -34,9 +34,11 @@ const frageGrund = (text: string) => frageText({ titel: 'Freigegebene Zeichnung 
  * Karte „Dokumente“ für jedes Objekt, an dem Dokumente hängen können: ansehen, ablegen (ziehen, wählen, einfügen), neue Version, Art,
  * entfernen. Gesichert wird sofort, unabhängig vom Formular der Seite. Was geht, sagt der Server zum Objekt; ohne Recht fehlt die Karte.
  */
-export function Dokumentekarte({ objekt, titel = 'Dokumente', actions, nurLesen = false, stand = '', onAnzahl }: {
+export function Dokumentekarte({ objekt, titel = 'Dokumente', id = 'card-dokumente', actions, nurLesen = false, stand = '', onAnzahl }: {
   objekt: Objektbezug
   titel?: string
+  /** Eigene Id, wenn zwei Karten auf einer Seite stehen. */
+  id?: string
   actions?: ReactNode
   nurLesen?: boolean
   /** Zustand des Objekts, der die Rechte ändert (z. B. Status des Index): neuer Wert lädt neu. */
@@ -47,7 +49,7 @@ export function Dokumentekarte({ objekt, titel = 'Dokumente', actions, nurLesen 
   const { modul, objektart, schluessel } = objekt
   if (!useDarf()('dms.dokument.sehen')) return null
   return (
-    <Card title={titel} id="card-dokumente" actions={actions} className="tw-dok-karte">
+    <Card title={titel} id={id} actions={actions} className="tw-dok-karte">
       <Inhalt key={`${modul}|${objektart}|${schluessel}`} objekt={objekt} nurLesen={nurLesen} stand={stand} onAnzahl={onAnzahl} />
     </Card>
   )

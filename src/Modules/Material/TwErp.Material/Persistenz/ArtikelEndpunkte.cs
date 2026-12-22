@@ -331,7 +331,7 @@ internal static class ArtikelEndpunkte
 
     /// <summary>
     /// Löschen nur bei einem Irrtum: frisch angelegt, nie zum Auftrag freigegeben, ohne Chargen, Zuschnitte und Belege
-    /// (<see cref="IArtikelverwendung"/>, ab Kalkulation Paket 3 auch Kalkulationen). Sonst 409 mit dem Weg über Sperren oder Archivieren.
+    /// (<see cref="IArtikelverwendung"/>, z. B. Kalkulationen). Sonst 409 mit dem Weg über Sperren oder Archivieren.
     /// </summary>
     private static async Task<IResult> Loeschen(Guid id, int? version, MaterialDbContext db, IEnumerable<IArtikelverwendung> verwendung, HttpContext http, CancellationToken ct)
     {
@@ -349,7 +349,7 @@ internal static class ArtikelEndpunkte
         {
             return Antworten.InVerwendung(Was, $"Artikel {a.Nummer} hat Chargen ({string.Join(", ", chargen.Take(5))}{(chargen.Count > 5 ? " …" : "")}); sperren statt löschen.");
         }
-        if (await Artikelpruefung.BelegeAsync(db, verwendung, a, ct) is { } belege)
+        if (await Artikelpruefung.BelegeAsync(db, verwendung, a, auchAbgeschlossene: true, ct) is { } belege)
         {
             return Antworten.InVerwendung(Was, $"{belege}; sperren statt löschen.");
         }

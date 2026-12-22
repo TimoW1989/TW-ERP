@@ -61,7 +61,7 @@ public static class Rechenkern
         {
             var e = Berechne(auftrag, m, m, schema);
             var fremd = e.Arbeitsgaenge.Sum(a => a.Fremdkosten);
-            return new Staffelstufe(m, e.Herstellkosten, fremd, e.Preiseinheit, e.PreisJePreiseinheit, e.Positionswert, e.VerkaufspreisExakt);
+            return new Staffelstufe(m, e.Herstellkosten, fremd, e.Preiseinheit, e.PreisJePreiseinheit, e.Positionswert, e.VerkaufspreisExakt, Cent(e.Selbstkosten * e.Preiseinheit / m));
         })];
     }
 
@@ -135,14 +135,36 @@ public static class Rechenkern
             }
         }
 
-        // Material je Staffelmenge: MEK je Stück × Σ nF (Preis.Je des Kerns, F7).
-        Buche(Kostenart.Material, Je(new Preis(a.MaterialeinzelkostenJeStueck, 1m, "STK"), summeNF, "STK"),
-            $"{Eur(a.MaterialeinzelkostenJeStueck)} je Stk × {Stk(summeNF)}" + (string.IsNullOrWhiteSpace(a.MaterialHinweis) ? "" : $" ({a.MaterialHinweis.Trim()})"));
+        // Material je Staffelmenge: Positionen mit ganzen Zuschnitten je Los, dazu pauschal MEK je Stück × Σ nF (Preis.Je des Kerns, F7).
+        var positionen = a.Materialpositionen ?? [];
+        var material = positionen.Select(p => Materialrechnung.Berechne(p, nF, m)).ToList();
+        foreach (var (p, b) in positionen.Zip(material))
+        {
+            Buche(Kostenart.Material, b.KostenJeLos, $"{b.Bezeichnung}: {b.Kostenweg}");
+            if (b.AbtragMm > Materialrechnung.HinweisAbtragMm)
+            {
+                hinweise.Add($"Material „{b.Bezeichnung}“: Abtrag {Zahl(b.AbtragMm.Value)} mm ist groß, Pressen statt Hobeln prüfen.");
+            }
+            else if (b.AbtragMm is { } abtrag)
+            {
+                hinweise.Add($"Material „{b.Bezeichnung}“: {Zahl(p.Endstaerke!.Value)} mm aus {Zahl(p.Mass1!.Value)} mm, Abtrag {Zahl(abtrag)} mm beidseitig hobeln; Material nach Ausgangsdicke.");
+            }
+            if (b.FreiePlaetze > 0)
+            {
+                hinweise.Add($"Material „{b.Bezeichnung}“: {Zahl(b.Zuschnitte!.Value)} {(b.Zuschnitte == 1 ? "Zuschnitt" : "Zuschnitte")}, {b.FreiePlaetze} {(b.FreiePlaetze == 1 ? "Platz bleibt" : "Plätze bleiben")} frei.");
+            }
+        }
+        if (positionen.Count == 0 || a.MaterialeinzelkostenJeStueck != 0m)
+        {
+            Buche(Kostenart.Material, Je(new Preis(a.MaterialeinzelkostenJeStueck, 1m, "STK"), summeNF, "STK"),
+                $"{Eur(a.MaterialeinzelkostenJeStueck)} je Stk × {Stk(summeNF)}" + (string.IsNullOrWhiteSpace(a.MaterialHinweis) ? "" : $" ({a.MaterialHinweis.Trim()})"));
+        }
 
         var agKosten = new List<Arbeitsgangkosten>();
+        var teileJeZuschnitt = Materialrechnung.TeileJeZuschnitt(positionen);
         foreach (var ag in a.Arbeitsgaenge)
         {
-            agKosten.Add(ag.Fremd is { } f ? Fremd(a, ag, f, nF, m, hinweise, Buche) : Eigen(ag, summeNF, anzahlLose, m, Buche));
+            agKosten.Add(ag.Fremd is { } f ? Fremd(a, ag, f, nF, m, hinweise, Buche) : Eigen(ag, Laufmenge(ag, nF, teileJeZuschnitt), summeNF, anzahlLose, m, Buche));
         }
 
         // Einmalkosten: umgelegt in die Kostenart, separat als eigene Zeile außerhalb des Preises.
@@ -196,7 +218,20 @@ public static class Rechenkern
             Rolle(Schemarolle.Materialkosten) ?? kosten[Kostenart.Material].Betrag,
             kosten[Kostenart.Ruesten].Betrag + kosten[Kostenart.Laufen].Betrag + kosten[Kostenart.Verbrauch].Betrag,
             hk, hk / m, Rolle(Schemarolle.Selbstkosten) ?? hk, vk,
-            preis, positionswert, positionswert - vk, abweichenderVorschlag, separat, hinweise, schema.Bezeichnung);
+            preis, positionswert, positionswert - vk, abweichenderVorschlag, separat, hinweise, schema.Bezeichnung, material);
+    }
+
+    /// <summary>Wie oft te anfällt: je Teil nF, sonst je Los aufgerundet auf ganze Zuschnitte bzw. Aufspannungen.</summary>
+    public static int Laufmenge(Arbeitsgang ag, IReadOnlyList<int> nF, int? teileJeZuschnitt)
+    {
+        ArgumentNullException.ThrowIfNull(ag);
+        ArgumentNullException.ThrowIfNull(nF);
+        return ag.Zeitbezug switch
+        {
+            Zeitbezug.JeZuschnitt => nF.Sum(n => Materialrechnung.Zuschnitte(n, teileJeZuschnitt ?? 1)),
+            Zeitbezug.JeAufspannung => nF.Sum(n => Materialrechnung.Zuschnitte(n, ag.TeileJeAufspannung ?? 1)),
+            _ => nF.Sum(),
+        };
     }
 
     /// <summary>R7: unter 1 € je Stück Preiseinheit 100, unter 0,10 € Preiseinheit 1000.</summary>
@@ -207,32 +242,38 @@ public static class Rechenkern
         _ => 1,
     };
 
-    private static Arbeitsgangkosten Eigen(Arbeitsgang ag, int summeNF, int anzahlLose, int m, Action<Kostenart, decimal, string?> buche)
+    private static Arbeitsgangkosten Eigen(Arbeitsgang ag, int laufmenge, int summeNF, int anzahlLose, int m, Action<Kostenart, decimal, string?> buche)
     {
         var ruestsatz = ag.MaschinensatzEuro + ag.EnergieBereitschaftEuro + ag.RuestlohnWirksam();
         var laufsatz = ag.MaschinensatzEuro + ag.EnergieBetriebEuro + (ag.LohnsatzEuro * ag.Bedienanteil);
         // Erst multiplizieren, dann durch 60 teilen: so bleiben runde Minutenwerte exakt.
         var ruesten = anzahlLose * ag.RuestzeitMin * ruestsatz / 60m;
-        var laufen = summeNF * ag.StueckzeitMin * laufsatz / 60m;
+        var laufen = laufmenge * ag.StueckzeitMin * laufsatz / 60m;
         var verbrauch = summeNF * ag.VerbrauchJeStueckEuro;
         var losFaktor = anzahlLose == 1 ? "" : $"{anzahlLose} × ";
         var rKern = $"{losFaktor}{Zahl(ag.RuestzeitMin)} min / 60 × ({Zahl2(ag.MaschinensatzEuro)} + {Zahl2(ag.EnergieBereitschaftEuro)} + {Zahl2(ag.RuestlohnWirksam())}) €/h";
-        var lKern = $"{Zahl(summeNF)} × {Zahl(ag.StueckzeitMin)} min / 60 × ({Zahl2(ag.MaschinensatzEuro)} + {Zahl2(ag.EnergieBetriebEuro)} + {Zahl2(ag.LohnsatzEuro)} × {Zahl(ag.Bedienanteil)}) €/h";
+        var anzahl = Zahl(laufmenge) + ag.Zeitbezug switch
+        {
+            Zeitbezug.JeZuschnitt => laufmenge == 1 ? " Zuschnitt" : " Zuschnitte",
+            Zeitbezug.JeAufspannung => laufmenge == 1 ? " Aufspannung" : " Aufspannungen",
+            _ => "",
+        };
+        var lKern = $"{anzahl} × {Zahl(ag.StueckzeitMin)} min / 60 × ({Zahl2(ag.MaschinensatzEuro)} + {Zahl2(ag.EnergieBetriebEuro)} + {Zahl2(ag.LohnsatzEuro)} × {Zahl(ag.Bedienanteil)}) €/h";
         var vKern = $"{Zahl(summeNF)} × {Eur(ag.VerbrauchJeStueckEuro)}";
         buche(Kostenart.Ruesten, ruesten, $"{ag.Nummer}: {rKern}");
         buche(Kostenart.Laufen, laufen, $"{ag.Nummer}: {lKern}");
         // Getrennt nach Maschine, Lohn und Energie für Schemata mit eigener Lohn- oder Energiezeile (z. B. FGK auf Lohn).
         var tr = $"{losFaktor}{Zahl(ag.RuestzeitMin)} min / 60";
-        var te = $"{Zahl(summeNF)} × {Zahl(ag.StueckzeitMin)} min / 60";
+        var te = $"{anzahl} × {Zahl(ag.StueckzeitMin)} min / 60";
         buche(Kostenart.RuestenMaschine, anzahlLose * ag.RuestzeitMin * ag.MaschinensatzEuro / 60m, $"{ag.Nummer}: {tr} × {Zahl2(ag.MaschinensatzEuro)} €/h");
         buche(Kostenart.RuestenLohn, anzahlLose * ag.RuestzeitMin * ag.RuestlohnWirksam() / 60m, $"{ag.Nummer}: {tr} × {Zahl2(ag.RuestlohnWirksam())} €/h");
         buche(Kostenart.RuestenEnergie, anzahlLose * ag.RuestzeitMin * ag.EnergieBereitschaftEuro / 60m, ag.EnergieBereitschaftEuro == 0m ? null : $"{ag.Nummer}: {tr} × {Zahl2(ag.EnergieBereitschaftEuro)} €/h");
-        buche(Kostenart.LaufenMaschine, summeNF * ag.StueckzeitMin * ag.MaschinensatzEuro / 60m, $"{ag.Nummer}: {te} × {Zahl2(ag.MaschinensatzEuro)} €/h");
-        buche(Kostenart.LaufenLohn, summeNF * ag.StueckzeitMin * ag.LohnsatzEuro * ag.Bedienanteil / 60m, $"{ag.Nummer}: {te} × {Zahl2(ag.LohnsatzEuro)} €/h × {Zahl(ag.Bedienanteil)}");
-        buche(Kostenart.LaufenEnergie, summeNF * ag.StueckzeitMin * ag.EnergieBetriebEuro / 60m, ag.EnergieBetriebEuro == 0m ? null : $"{ag.Nummer}: {te} × {Zahl2(ag.EnergieBetriebEuro)} €/h");
+        buche(Kostenart.LaufenMaschine, laufmenge * ag.StueckzeitMin * ag.MaschinensatzEuro / 60m, $"{ag.Nummer}: {te} × {Zahl2(ag.MaschinensatzEuro)} €/h");
+        buche(Kostenart.LaufenLohn, laufmenge * ag.StueckzeitMin * ag.LohnsatzEuro * ag.Bedienanteil / 60m, $"{ag.Nummer}: {te} × {Zahl2(ag.LohnsatzEuro)} €/h × {Zahl(ag.Bedienanteil)}");
+        buche(Kostenart.LaufenEnergie, laufmenge * ag.StueckzeitMin * ag.EnergieBetriebEuro / 60m, ag.EnergieBetriebEuro == 0m ? null : $"{ag.Nummer}: {te} × {Zahl2(ag.EnergieBetriebEuro)} €/h");
         buche(Kostenart.Verbrauch, verbrauch, ag.VerbrauchJeStueckEuro == 0m ? null : $"{ag.Nummer}: {vKern}");
         var summe = ruesten + laufen + verbrauch;
-        var zeit = ((anzahlLose * ag.RuestzeitMin) + (summeNF * ag.StueckzeitMin)) / m;
+        var zeit = ((anzahlLose * ag.RuestzeitMin) + (laufmenge * ag.StueckzeitMin)) / m;
         return new(ag.Nummer, ag.Bezeichnung, false, zeit, ruesten, laufen, verbrauch, 0m, summe, summe / m, false,
             $"Rüsten {rKern}; Laufen {lKern}" + (ag.VerbrauchJeStueckEuro == 0m ? "" : $"; Verbrauch {vKern}"));
     }
@@ -382,6 +423,13 @@ public static class Rechenkern
         {
             throw new ArgumentException("Ausschuss muss zwischen 0 und unter 100 % liegen.", nameof(auftrag));
         }
+        foreach (var (p, i) in (auftrag.Materialpositionen ?? []).Select((p, i) => (p, i)))
+        {
+            if (Materialrechnung.Pruefe(p, i + 1) is { } einwand)
+            {
+                throw new ArgumentException(einwand, nameof(auftrag));
+            }
+        }
         foreach (var ag in auftrag.Arbeitsgaenge)
         {
             var wer = $"Arbeitsgang {ag.Nummer}";
@@ -413,6 +461,14 @@ public static class Rechenkern
             Bereich(ag.EnergieBereitschaftEuro, Grenzen.SatzEuro, $"{wer}: Energie Bereitschaft");
             Bereich(ag.VerbrauchJeStueckEuro, Grenzen.Betrag, $"{wer}: Verbrauchsmaterial");
             Bereich(ag.Bedienanteil, Grenzen.Bedienanteil, $"{wer}: Bedienanteil");
+            if (ag.Zeitbezug == Zeitbezug.JeZuschnitt && Materialrechnung.TeileJeZuschnitt(auftrag.Materialpositionen) is null)
+            {
+                throw new ArgumentException($"{wer}: Eine Zeit je Zuschnitt braucht eine Materialposition mit Zuschnitt.", nameof(auftrag));
+            }
+            if (ag.Zeitbezug == Zeitbezug.JeAufspannung && ag.TeileJeAufspannung is not (>= 1 and <= Materialrechnung.TeileJeZuschnittMax))
+            {
+                throw new ArgumentException($"{wer}: Teile je Aufspannung fehlen (mindestens 1).", nameof(auftrag));
+            }
         }
         foreach (var e in auftrag.Einmalkosten)
         {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ArbeitsplatzAuswahl, Detailauftrag, Detailergebnis, Technologiebeschreibung } from '../lib/api'
-import { detailFormularAus, technologielage, type DetailFormular } from '../lib/detailFormular'
+import { detailFormularAus, mitVorgabe, technologielage, type DetailFormular } from '../lib/detailFormular'
+import type { Detailvorgabe } from '../lib/materialFormular'
 import { SONSTIGE } from '../lib/technologie'
 import { formularstand, useUngesichert } from '../lib/ungesichert'
 import { DetailEditor } from './DetailEditor'
@@ -13,12 +14,14 @@ import { MessageStrip } from './MessageStrip'
  * die Zeiten kommen von Hand. Eingaben bleiben je Technologie erhalten, solange der Dialog offen ist.
  * Mit `nurLesen` (Recht zum Ändern fehlt) zeigt er dasselbe ohne Eingaben und ohne Übernehmen.
  */
-export function DetailDialog({ ag, arbeitsplatz, platz, detail, technologien, nurLesen = false, onUebernehmen, onAbbrechen, onVonHand, onArbeitsplatz }: {
+export function DetailDialog({ ag, arbeitsplatz, platz, detail, vorgabe = null, technologien, nurLesen = false, onUebernehmen, onAbbrechen, onVonHand, onArbeitsplatz }: {
   ag: string
   /** Nummer im Arbeitsgang; `platz` ist der Stammsatz dazu (fehlt bei unbekannter oder gesperrter Nummer). */
   arbeitsplatz: string | null
   platz: ArbeitsplatzAuswahl | null
   detail: Detailauftrag | null
+  /** Schon bekannt aus Artikel und Material: füllt ein neues Detail vor, ein gespeichertes bleibt, wie es ist. */
+  vorgabe?: Detailvorgabe | null
   technologien: readonly Technologiebeschreibung[]
   nurLesen?: boolean
   onUebernehmen: (detail: Detailauftrag, ergebnis: Detailergebnis) => void
@@ -34,7 +37,7 @@ export function DetailDialog({ ag, arbeitsplatz, platz, detail, technologien, nu
   /** Formular je Technologie und sein Stand beim Öffnen: Wechseln und Zurückwechseln verliert nichts. */
   const [formen, setFormen] = useState<Readonly<Record<string, DetailFormular>>>(() => {
     const t = finde(lage.start)
-    return t?.baustein ? { [t.kennung]: detailFormularAus(detail, t) } : {}
+    return t?.baustein ? { [t.kennung]: mitVorgabe(detailFormularAus(detail, t), detail ? null : vorgabe, t) } : {}
   })
   const [geoeffnet, setGeoeffnet] = useState<Readonly<Record<string, string>>>(() => Object.fromEntries(Object.entries(formen).map(([k, f]) => [k, formularstand(f)])))
   useUngesichert(!nurLesen && Object.entries(formen).some(([k, f]) => formularstand(f) !== geoeffnet[k]))
@@ -48,7 +51,7 @@ export function DetailDialog({ ag, arbeitsplatz, platz, detail, technologien, nu
     const t = finde(neu)
     setKennung(neu)
     if (!t?.baustein || formen[neu]) return
-    const f = detailFormularAus(detail?.technologie === neu ? detail : null, t)
+    const f = mitVorgabe(detailFormularAus(detail?.technologie === neu ? detail : null, t), detail?.technologie === neu ? null : vorgabe, t)
     setFormen((x) => ({ ...x, [neu]: f }))
     setGeoeffnet((x) => ({ ...x, [neu]: formularstand(f) }))
   }

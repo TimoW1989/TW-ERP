@@ -4,18 +4,64 @@ using TwErp.Kernel.Data;
 
 namespace TwErp.Kalkulation.Persistenz;
 
-/// <summary>Kopf einer gespeicherten Kalkulation (Tabelle <c>kalkulation.kalkulation</c>).</summary>
+/// <summary>
+/// Version einer Kalkulation (Tabelle <c>kalkulation.kalkulation</c>): je <see cref="Nummer"/> eine Zeile je <see cref="Versionsnummer"/>
+/// mit Kopf, Arbeitsgängen, Material und Schnappschuss. Regeln: <see cref="Versionsregeln"/>.
+/// </summary>
 [Protokolliert("Kalkulation", Schluessel = nameof(Nummer))]
 internal sealed class KalkulationEintrag : IMandantEigen
 {
     public const int BezeichnungMaxLaenge = 200;
 
+    public const int ArtikelMaxLaenge = 40;
+
+    public const int IndexMaxLaenge = 20;
+
+    public const int TextMaxLaenge = 100;
+
+    public const int MaterialpositionenMax = 50;
+
     public Guid Id { get; set; }
 
     public string MandantNummer { get; set; } = "";
 
-    /// <summary>Laufende Kalkulationsnummer je Mandant, ab 1; nach dem Anlegen unveränderlich.</summary>
+    /// <summary>Laufende Kalkulationsnummer je Mandant, ab 1; nach dem Anlegen unveränderlich und für alle Versionen gleich.</summary>
     public int Nummer { get; set; }
+
+    /// <summary>Laufende Version je Nummer, ab 1; Anzeige „12/2“. Nicht zu verwechseln mit <see cref="Version"/> (gleichzeitige Änderung).</summary>
+    [AuchBeimAnlegen]
+    public int Versionsnummer { get; set; } = 1;
+
+    public Versionsstatus Status { get; set; } = Versionsstatus.InArbeit;
+
+    /// <summary>Warum es diese Version gibt; bei einer verworfenen steht dahinter, warum sie verworfen ist. Leer nur bei Version 1.</summary>
+    [AuchBeimAnlegen]
+    public string? Aenderungsgrund { get; set; }
+
+    public string? Verwerfungsgrund { get; set; }
+
+    [NichtProtokolliert]
+    public DateTimeOffset? FreigegebenAm { get; set; }
+
+    /// <summary>Name wie im Protokoll.</summary>
+    [NichtProtokolliert]
+    public string? FreigegebenVon { get; set; }
+
+    /// <summary>Artikelnummer des kalkulierten Teils (fachlicher Schlüssel, T5); leer nur mit <see cref="OhneArtikel"/>.</summary>
+    public string? Artikel { get; set; }
+
+    /// <summary>Zeichnungsindex, für den gerechnet ist (F5).</summary>
+    public string? Zeichnungsindex { get; set; }
+
+    public string? Zeichnungsnummer { get; set; }
+
+    public string? Kunde { get; set; }
+
+    /// <summary>Bewusst ohne Artikel: Altbestand oder Überschlag; nicht freigebbar.</summary>
+    public bool OhneArtikel { get; set; }
+
+    /// <summary>Weitere Staffelmengen neben der <see cref="Losgroesse"/>, aufsteigend und mit Leerzeichen getrennt (so lesbar im Protokoll).</summary>
+    public string Staffelmengen { get; set; } = "";
 
     public string Bezeichnung { get; set; } = "";
 
@@ -54,7 +100,7 @@ internal sealed class KalkulationEintrag : IMandantEigen
     [NichtProtokolliert]
     public decimal? Positionswert { get; private set; }
 
-    /// <summary>Suchspalte aus Nummer und Bezeichnung (<see cref="Kernel.Data.Suche.Suchspalte"/>), berechnet die Datenbank.</summary>
+    /// <summary>Suchspalte aus Nummer, Bezeichnung, Artikel, Zeichnung und Kunde (<see cref="Kernel.Data.Suche.Suchspalte"/>), berechnet die Datenbank.</summary>
     [NichtProtokolliert]
     public string Suche { get; private set; } = "";
 
@@ -82,6 +128,13 @@ internal sealed class KalkulationEintrag : IMandantEigen
 
     public ICollection<EinmalkostenEintrag> Einmalkosten { get; } = [];
 
+    public ICollection<MaterialpositionEintrag> Materialpositionen { get; } = [];
+
+    public Versionsstand Stand => new(Versionsnummer, Status);
+
+    /// <summary>„12/2“.</summary>
+    public string Kennung => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Nummer}/{Versionsnummer}");
+
     /// <summary>
     /// Sichern: Werte übernehmen, mit dem Schema rechnen und den Schnappschuss schreiben (Konzept 5: der Server rechnet;
     /// Anzeige, Liste und später das Angebot lesen nur diesen Stand). Der Auftrag muss rechenbar sein.
@@ -90,7 +143,8 @@ internal sealed class KalkulationEintrag : IMandantEigen
     {
         var mitSchema = auftrag with { Schema = schema.Bezug };
         Uebernehmen(mitSchema);
-        SchreibeSchnappschuss(Domain.Schnappschuss.Aus(Rechenkern.Berechne(mitSchema, schema), schema.Bezug, zeitpunkt, benutzer));
+        SchreibeSchnappschuss(Domain.Schnappschuss.Aus(Rechenkern.Berechne(mitSchema, schema), schema.Bezug, zeitpunkt, benutzer,
+            Rechenkern.Staffel(mitSchema, Staffelregeln.Mengen(mitSchema.Losgroesse, mitSchema.Staffelmengen), schema)));
     }
 
     /// <summary>Übernimmt die Werte des Auftrags; Kindzeilen werden vollständig ersetzt (ohne Schnappschuss, siehe <see cref="Sichern"/>).</summary>
@@ -109,6 +163,18 @@ internal sealed class KalkulationEintrag : IMandantEigen
         Saetze = JsonSerializer.Serialize(auftrag.Saetze, DetailJson.Optionen);
         SchemaKennung = auftrag.Schema?.Kennung ?? Standardschema.Kennung;
         SchemaVersion = auftrag.Schema?.Version ?? 1;
+        Artikel = auftrag.Teil?.Artikel;
+        Zeichnungsindex = auftrag.Teil?.Index;
+        Zeichnungsnummer = auftrag.Teil?.Zeichnungsnummer;
+        Kunde = auftrag.Teil?.Kunde;
+        OhneArtikel = auftrag.Teil?.Artikel is null;
+        Staffelmengen = string.Join(' ', (auftrag.Staffelmengen ?? []).Where(m => m != auftrag.Losgroesse).Distinct().Order());
+
+        Materialpositionen.Clear();
+        foreach (var (p, i) in (auftrag.Materialpositionen ?? []).Select((p, i) => (p, i)))
+        {
+            Materialpositionen.Add(MaterialpositionEintrag.Aus(p, i + 1));
+        }
 
         Arbeitsgaenge.Clear();
         foreach (var (ag, i) in auftrag.Arbeitsgaenge.Select((ag, i) => (ag, i)))
@@ -138,6 +204,8 @@ internal sealed class KalkulationEintrag : IMandantEigen
                 FremdTransportEuro = ag.Fremd?.TransportEuro ?? 0m,
                 FremdLieferzeitAt = ag.Fremd?.LieferzeitAt,
                 FremdLieferant = ag.Fremd?.Lieferant,
+                Zeitbezug = ag.Zeitbezug,
+                TeileJeAufspannung = ag.Zeitbezug == Zeitbezug.JeAufspannung ? ag.TeileJeAufspannung : null,
             });
         }
 
@@ -173,7 +241,10 @@ internal sealed class KalkulationEintrag : IMandantEigen
         OberflaecheM2,
         Einstellteile,
         AusschussProzent,
-        new Schemabezug(SchemaKennung, SchemaVersion));
+        new Schemabezug(SchemaKennung, SchemaVersion),
+        [.. Materialpositionen.OrderBy(p => p.Position).Select(p => p.ZuDomain())],
+        new Teilbezug(Artikel, Zeichnungsindex, Zeichnungsnummer, Kunde, OhneArtikel),
+        [.. Staffelmengen.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(m => int.Parse(m, System.Globalization.CultureInfo.InvariantCulture))]);
 
     /// <summary>Gespeicherter Schnappschuss oder null.</summary>
     public Schnappschuss? LeseSchnappschuss() =>
@@ -267,11 +338,131 @@ internal sealed class ArbeitsgangEintrag
     /// <summary>tr/te nach der Übernahme aus dem Detail von Hand geändert.</summary>
     public bool ZeitenUebersteuert { get; set; }
 
+    /// <summary>te je Teil, je Zuschnitt oder je Aufspannung.</summary>
+    public Zeitbezug Zeitbezug { get; set; }
+
+    public int? TeileJeAufspannung { get; set; }
+
     public Arbeitsgang ZuArbeitsgang() => new(
         Nummer, Bezeichnung, RuestzeitMin, StueckzeitMin, MaschinensatzEuro, LohnsatzEuro, RuestlohnsatzEuro, Bedienanteil,
         EnergieBetriebEuro, EnergieBereitschaftEuro, VerbrauchJeStueckEuro, Arbeitsplatz, SatzUebersteuert, SatzUngeteilt,
         DetailJson.Lesen(Detail), ZeitenUebersteuert,
-        FremdBasis is { } basis ? new Fremdbezug(basis, FremdPreisEuro, FremdMindestpreisEuro, FremdTransportEuro, FremdLieferzeitAt, FremdLieferant) : null);
+        FremdBasis is { } basis ? new Fremdbezug(basis, FremdPreisEuro, FremdMindestpreisEuro, FremdTransportEuro, FremdLieferzeitAt, FremdLieferant) : null,
+        Zeitbezug, TeileJeAufspannung);
+}
+
+/// <summary>Materialposition einer Kalkulation (Tabelle <c>kalkulation.materialposition</c>), Felder wie <see cref="Materialposition"/>.</summary>
+[ProtokollTeil("Material", Bezeichner = nameof(Bezeichnung))]
+internal sealed class MaterialpositionEintrag
+{
+    public long Id { get; set; }
+
+    public Guid KalkulationId { get; set; }
+
+    public int Position { get; set; }
+
+    public Materialart Art { get; set; }
+
+    public string Bezeichnung { get; set; } = "";
+
+    /// <summary>Artikelnummer des Einsatzmaterials (nur die Nummer, T5).</summary>
+    public string? Artikel { get; set; }
+
+    public string? Werkstoff { get; set; }
+
+    public string? Form { get; set; }
+
+    public decimal? Mass1 { get; set; }
+
+    public decimal? Mass2 { get; set; }
+
+    public decimal? Mass3 { get; set; }
+
+    public decimal? Laenge { get; set; }
+
+    public decimal? Breite { get; set; }
+
+    public decimal? Endstaerke { get; set; }
+
+    public decimal? DichteGcm3 { get; set; }
+
+    public int TeileJeZuschnitt { get; set; } = 1;
+
+    public decimal MengeJeTeil { get; set; } = 1m;
+
+    public decimal VerschnittProzent { get; set; }
+
+    public string Einheit { get; set; } = "KG";
+
+    [Feldberechtigung(KalkulationBerechtigungen.Details)]
+    public decimal? PreisEuro { get; set; }
+
+    public Preisherkunft Preisherkunft { get; set; }
+
+    public DateOnly? Preisstand { get; set; }
+
+    public bool Beigestellt { get; set; }
+
+    public decimal? KgJeZuschnitt { get; set; }
+
+    [NichtProtokolliert]
+    public string? Gewichtsweg { get; set; }
+
+    public static MaterialpositionEintrag Aus(Materialposition p, int position) => new()
+    {
+        Position = position,
+        Art = p.Art,
+        Bezeichnung = p.Bezeichnung,
+        Artikel = p.Artikel,
+        Werkstoff = p.Werkstoff,
+        Form = p.Form,
+        Mass1 = p.Mass1,
+        Mass2 = p.Mass2,
+        Mass3 = p.Mass3,
+        Laenge = p.Laenge,
+        Breite = p.Breite,
+        Endstaerke = p.Endstaerke,
+        DichteGcm3 = p.DichteGcm3,
+        TeileJeZuschnitt = p.TeileJeZuschnitt,
+        MengeJeTeil = p.MengeJeTeil,
+        VerschnittProzent = p.VerschnittProzent,
+        Einheit = p.Einheit,
+        PreisEuro = p.PreisEuro,
+        Preisherkunft = p.Preisherkunft,
+        Preisstand = p.Preisstand,
+        Beigestellt = p.Beigestellt,
+        KgJeZuschnitt = p.KgJeZuschnitt,
+        Gewichtsweg = p.Gewichtsweg,
+    };
+
+    public Materialposition ZuDomain() => new(Bezeichnung, Art, Artikel, Werkstoff, Form, Mass1, Mass2, Mass3, Laenge, Breite, Endstaerke, DichteGcm3,
+        TeileJeZuschnitt, MengeJeTeil, VerschnittProzent, Einheit, PreisEuro, Preisherkunft, Preisstand, Beigestellt, KgJeZuschnitt, Gewichtsweg);
+}
+
+/// <summary>
+/// Richtpreis je Werkstoff in €/kg (Tabelle <c>kalkulation.materialrichtpreis</c>): Vorschlag für neue Materialpositionen, bis das Modul
+/// Preise da ist. Er liegt in der Kalkulation, weil der Werkstoffstamm keine Preise führt und das Feldrecht auf Kosten hier schon gilt.
+/// </summary>
+[Protokolliert("Richtpreis", Schluessel = nameof(Werkstoff))]
+internal sealed class RichtpreisEintrag : IMandantEigen
+{
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    /// <summary>Werkstoffnummer des Moduls Material (fachlicher Schlüssel, T5).</summary>
+    public string Werkstoff { get; set; } = "";
+
+    [Feldberechtigung(KalkulationBerechtigungen.Details), AuchBeimAnlegen]
+    public decimal PreisEuro { get; set; }
+
+    /// <summary>Tag, für den der Preis gilt (z. B. Datum der Preisliste).</summary>
+    [AuchBeimAnlegen]
+    public DateOnly Stand { get; set; }
+
+    public DateTimeOffset GeaendertAm { get; set; }
+
+    public int Version { get; set; }
 }
 
 /// <summary>Einmalkosten einer gespeicherten Kalkulation (Tabelle <c>kalkulation.einmalkosten</c>).</summary>

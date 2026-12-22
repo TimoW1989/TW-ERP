@@ -1,4 +1,4 @@
-import type { Abrechnungsbasis, Arbeitsgang, ArbeitsplatzAuswahl } from '../../lib/api'
+import type { Abrechnungsbasis, Arbeitsgang, ArbeitsplatzAuswahl, Zeitbezug } from '../../lib/api'
 import { formatNumber } from '../../lib/format'
 import {
   BASIS_TEXT,
@@ -8,6 +8,7 @@ import {
   setzeZeit,
   uebernimmStammsatz,
   waehleArbeitsplatz,
+  ZEITBEZUG_TEXT,
   type AgHinweis,
   type AgZeile,
   type FremdFormular,
@@ -20,7 +21,7 @@ import { StatusBadge } from '../StatusBadge'
 
 const BASEN: readonly Abrechnungsbasis[] = ['JeStueck', 'JeKg', 'JeM2', 'Pauschal']
 /** Felder unter der Zeile: ein Fehler darin klappt sie auf. */
-export const NEBENFELDER = ['bed', 'rl', 'eb', 'es', 'verbrauch', 'transport', 'lieferzeit'] as const
+export const NEBENFELDER = ['bed', 'rl', 'eb', 'es', 'verbrauch', 'jeAufspannung', 'transport', 'lieferzeit'] as const
 
 /** Auswahlliste der Arbeitsplätze: Nummer, Bezeichnung, Technologie; der Satz (Maschine + Lohn) nur, wenn der Server ihn mitschickt. */
 export function arbeitsplatzwahl(auswahl: readonly ArbeitsplatzAuswahl[]) {
@@ -59,6 +60,8 @@ interface Eigenschaften {
   onFokus: () => void
   onDetail: () => void
   onEntfernen: () => void
+  /** −1 nach oben, +1 nach unten; null am Rand. */
+  onVerschieben: Readonly<Record<'hoch' | 'runter', (() => void) | null>>
 }
 
 /** Eine Zeile der Arbeitsgänge samt aufklappbaren Nebenwerten. data-zeile/data-spalte steuern die Pfeiltasten (lib/tabellentasten). */
@@ -171,9 +174,23 @@ function Nebenfeld({ name, einheit, title, spalte, label, wert, platzhalter, inv
   )
 }
 
+const BEZUEGE: readonly Zeitbezug[] = ['JeTeil', 'JeZuschnitt', 'JeAufspannung']
 const HERKUNFT_TEXT = { uebersteuert: 'übersteuert', ungeteilt: 'ungeteilt (Altbestand)', abweichung: 'Stamm geändert' } as const
 
-function Nebenwerte({ z, hinweis: h, stamm, nurLesen, fehler, aendere }: Eigenschaften) {
+/** Verschieben mit der Maus; mit der Tastatur Strg+↑/↓. */
+function Verschieben({ z, nurLesen, onVerschieben: v }: Eigenschaften) {
+  if (nurLesen) return null
+  return (
+    <span className="tw-subfield">
+      Reihenfolge
+      <button type="button" className="tw-btn tw-btn-transparent" title="nach oben (Strg+↑)" aria-label={`Arbeitsgang ${z.nummer} nach oben`} disabled={!v.hoch} onClick={() => v.hoch?.()}>↑</button>
+      <button type="button" className="tw-btn tw-btn-transparent" title="nach unten (Strg+↓)" aria-label={`Arbeitsgang ${z.nummer} nach unten`} disabled={!v.runter} onClick={() => v.runter?.()}>↓</button>
+    </span>
+  )
+}
+
+function Nebenwerte(p: Eigenschaften) {
+  const { z, hinweis: h, stamm, nurLesen, fehler, aendere } = p
   const satz = (feld: SatzFeld) => (text: string) => aendere((x) => setzeSatz(x, feld, text, stamm))
   return (
     <div className="tw-subfields">
@@ -186,6 +203,13 @@ function Nebenwerte({ z, hinweis: h, stamm, nurLesen, fehler, aendere }: Eigensc
         </>
       ) : null}
       <Nebenfeld name="Verbrauch" einheit="€ je Stk" spalte="verbrauch" label={`Verbrauch je Stück ${z.nummer}`} wert={z.verbrauch} invalid={fehler('verbrauch')} onChange={(t) => aendere((x) => ({ ...x, verbrauch: t }))} />
+      {/* Kein label um die Auswahlliste: ein Klick auf einen Eintrag öffnete sie gleich wieder. */}
+      <span className="tw-subfield" title="Sägen und Hobeln zählen je Zuschnitt, Fräsen oft je Aufspannung">
+        te gilt
+        <Auswahlliste zelle aria-label={`Zeitbezug ${z.nummer}`} value={z.zeitbezug} onChange={(e) => { const b = e.target.value as Zeitbezug; aendere((x) => ({ ...x, zeitbezug: b })) }} eintraege={BEZUEGE.map((b) => ({ wert: b, text: ZEITBEZUG_TEXT[b] }))} />
+      </span>
+      {z.zeitbezug === 'JeAufspannung' ? <Nebenfeld name="Teile je Aufspannung" einheit="Stk" spalte="jeAufspannung" label={`Teile je Aufspannung ${z.nummer}`} wert={z.jeAufspannung} invalid={fehler('jeAufspannung')} onChange={(t) => aendere((x) => ({ ...x, jeAufspannung: t }))} /> : null}
+      <Verschieben {...p} />
       {h.art === 'uebersteuert' || h.art === 'abweichung' || h.art === 'ungeteilt' ? (
         <span className="tw-subfield">
           {`${HERKUNFT_TEXT[h.art]}, Stamm Maschine ${formatNumber(h.stamm.ms)} / Lohn ${formatNumber(h.stamm.ls)} €/h`}
@@ -228,7 +252,8 @@ function Fremdpreis({ z, fr, k, details, fehler, aendere }: Fremdangaben) {
   )
 }
 
-function Fremdnebenwerte({ z, fr, k, details, fehler, aendere }: Fremdangaben) {
+function Fremdnebenwerte(p: Fremdangaben) {
+  const { z, fr, k, details, fehler, aendere } = p
   return (
     <div className="tw-subfields">
       {details ? <Nebenfeld name="Transport" einheit="€ je Los" spalte="transport" label={`Transport ${z.nummer}`} wert={fr.transport} invalid={fehler('transport')} onChange={setzeFremd(aendere, 'transport')} /> : null}
@@ -237,6 +262,7 @@ function Fremdnebenwerte({ z, fr, k, details, fehler, aendere }: Fremdangaben) {
         Lieferant
         <input className="tw-input-cell" data-spalte="lieferant" aria-label={`Lieferant ${z.nummer}`} maxLength={200} value={fr.lieferant} onChange={(e) => setzeFremd(aendere, 'lieferant')(e.target.value)} />
       </label>
+      <Verschieben {...p} />
       {details && k?.kostenweg ? <span className="tw-subfield tw-cell-wrap">{k.kostenweg}</span> : null}
     </div>
   )

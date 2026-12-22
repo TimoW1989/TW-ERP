@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Aufgabenvorrat } from '../components/Aufgabenvorrat'
-import type { Ich } from '../lib/api'
+import { getKalkulationen, type Ich } from '../lib/api'
+import { formatNumber } from '../lib/format'
 import { darf } from '../lib/benutzer'
 import { berechtigungFuer, hrefFor, type Route } from '../lib/router'
 import { ladeZuletzt, type ZuletztEintrag } from '../lib/zuletzt'
 
-interface Kachel { title: string; sub: string; tcode: string; route: Route }
+interface Kachel { title: string; sub: string; tcode: string; route: Route; /** Zahl in der Fußzeile, z. B. „3 in Arbeit“; null = nichts zu zeigen. */ zaehler?: (signal: AbortSignal) => Promise<string | null> }
 interface Gruppe { id: string; title: string; kacheln: Kachel[] }
 
 const GRUPPEN: Gruppe[] = [
@@ -14,7 +15,7 @@ const GRUPPEN: Gruppe[] = [
     title: 'Kalkulation',
     kacheln: [
       { title: 'Kalkulation anlegen', sub: 'Zuschlagskalkulation mit Staffelpreisen', tcode: 'KA01', route: { page: 'kalkulation' } },
-      { title: 'Kalkulationen anzeigen', sub: 'Gespeicherte Kalkulationen öffnen, ändern, kopieren', tcode: 'KA03', route: { page: 'kalkulationen' } },
+      { title: 'Kalkulationen anzeigen', sub: 'Gespeicherte Kalkulationen öffnen, ändern, kopieren', tcode: 'KA03', route: { page: 'kalkulationen' }, zaehler: async (s) => { const n = (await getKalkulationen({ groesse: 1 }, s)).inArbeit; return n > 0 ? `${formatNumber(n, 0)} in Arbeit` : null } },
       { title: 'Schnittwerte pflegen', sub: 'vc, f, ap je Werkstoffgruppe für die Detailkalkulation', tcode: 'KA11', route: { page: 'schnittwerte' } },
       { title: 'Kalkulationsschemata', sub: 'Zeilen, Zuschläge und Rechenreihenfolge', tcode: 'KS02', route: { page: 'schemata' } },
     ],
@@ -97,6 +98,17 @@ function Zuletzt({ ich }: { ich: Ich }) {
   )
 }
 
+/** Zähler einer Kachel; lädt mit der Startseite und bleibt bei einem Fehler leer. */
+function Kachelzaehler({ lade }: { lade: NonNullable<Kachel['zaehler']> }) {
+  const [text, setText] = useState<string | null>(null)
+  useEffect(() => {
+    const ctrl = new AbortController()
+    lade(ctrl.signal).then((t) => { if (!ctrl.signal.aborted) setText(t) }, () => undefined)
+    return () => ctrl.abort()
+  }, [lade])
+  return text ? <span className="tw-tile-zaehler">{text}</span> : null
+}
+
 export function LaunchpadPage({ ich, onOpen }: { ich: Ich | null; onOpen: (r: Route) => void }) {
   return (
     <div className="tw-launchpad">
@@ -113,6 +125,7 @@ export function LaunchpadPage({ ich, onOpen }: { ich: Ich | null; onOpen: (r: Ro
                   <span className="tw-tile-title">{k.title}</span>
                   <span className="tw-tile-sub">{k.sub}</span>
                   <span className="tw-tile-foot">
+                    {k.zaehler ? <Kachelzaehler lade={k.zaehler} /> : null}
                     <span className="tw-tile-tcode">{k.tcode}</span>
                   </span>
                 </button>

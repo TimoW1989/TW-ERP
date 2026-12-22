@@ -6,7 +6,8 @@
 //   #/kapazitaet → Kapazitätsübersicht je Gruppe und Woche (CM01),
 //   #/kalkulationen → Kalkulationsliste (KA03), #/kalkulationen/12 → Kalkulation 12 bearbeiten (KA02),
 //   #/kalkulation/vorlage/12 → neue Kalkulation mit 12 als Vorlage, #/kalkulation/beispiel → mit dem Beispielteil,
-//   #/schnittwerte → Schnittwerte der Detailkalkulation (KA11),
+//   #/kalkulationen/12/1 → Version 1 der Kalkulation 12, #/kalkulation/artikel/50000007 → neue Kalkulation dieses Teils (KA01 50000007),
+//   #/schnittwerte → Schnittwerte der Detailkalkulation (KA11), #/richtpreise → Richtpreise je Werkstoff (KA13),
 //   #/schemata → Kalkulationsschemata (KS02), #/schemata-anzeigen (KS03), #/schemata/<id> → Schema, #/schema-anlegen[/<id>] (KS01),
 //   #/benutzer[/<id>|/neu] → Benutzer (SU01), #/rollen[/<id>|/neu[/<vorlage>]] → Rollen (PFCG), #/passwort → eigenes Passwort (SU3),
 //   #/mandanten → Mandantenverwaltung (SCC4, nur Systemverwalter), #/module → installierte Module und Version (SM01),
@@ -25,9 +26,11 @@
 
 export type Route =
   | { page: 'launchpad' }
-  | { page: 'kalkulation'; vorlage?: string }
+  /** `artikel`: das Teil ist schon gewählt (aus dem Artikel, „KA01 50000007“). */
+  | { page: 'kalkulation'; vorlage?: string; artikel?: string }
   | { page: 'kalkulationen' }
-  | { page: 'kalkulation-bearbeiten'; nummer: number }
+  /** Ohne `version` die neueste. */
+  | { page: 'kalkulation-bearbeiten'; nummer: number; version?: number }
   | { page: 'arbeitsplaetze' }
   | { page: 'arbeitsplatz'; nummer: string }
   | { page: 'arbeitsplatz-anlegen'; vorlage?: string }
@@ -39,6 +42,7 @@ export type Route =
   | { page: 'schema'; id: string; nurAnzeigen?: boolean }
   | { page: 'schema-anlegen'; vorlage?: string }
   | { page: 'kapazitaet' }
+  | { page: 'richtpreise' }
   | { page: 'benutzer' }
   | { page: 'benutzer-detail'; id: string }
   | { page: 'rollen' }
@@ -82,6 +86,7 @@ const FEST: Record<string, Route> = {
   '/betriebskalender': { page: 'betriebskalender' },
   '/schichtmodelle': { page: 'schichtmodelle' },
   '/schnittwerte': { page: 'schnittwerte' },
+  '/richtpreise': { page: 'richtpreise' },
   '/schemata': { page: 'schemata' },
   '/schemata-anzeigen': { page: 'schemata', nurAnzeigen: true },
   '/schema-anlegen': { page: 'schema-anlegen' },
@@ -117,6 +122,7 @@ export const TCODES: Readonly<Record<string, Route>> = {
   KA02: { page: 'kalkulationen' },
   KA03: { page: 'kalkulationen' },
   KA11: { page: 'schnittwerte' },
+  KA13: { page: 'richtpreise' },
   KS01: { page: 'schema-anlegen' },
   KS02: { page: 'schemata' },
   KS03: { page: 'schemata', nurAnzeigen: true },
@@ -159,8 +165,10 @@ export function parseHash(hash: string): Route {
   if (fest) return fest
   const t = /^\/t\/([^/]+)(?:\/([^/]+))?$/i.exec(path)
   if (t?.[1]) return routeForTcode([t[1], t[2]].filter(Boolean).map((x) => decodeURIComponent(x ?? '')).join(' ')) ?? { page: 'launchpad' }
-  const k = /^\/kalkulationen\/(\d+)$/.exec(path)
-  if (k?.[1]) return { page: 'kalkulation-bearbeiten', nummer: Number(k[1]) }
+  const k = /^\/kalkulationen\/(\d+)(?:\/(\d+))?$/.exec(path)
+  if (k?.[1]) return { page: 'kalkulation-bearbeiten', nummer: Number(k[1]), ...(k[2] ? { version: Number(k[2]) } : {}) }
+  const ka = /^\/kalkulation\/artikel\/([^/]+)$/.exec(path)
+  if (ka?.[1]) return { page: 'kalkulation', artikel: decodeURIComponent(ka[1]) }
   const kv = /^\/kalkulation\/vorlage\/(\d+)$/.exec(path)
   if (kv?.[1]) return { page: 'kalkulation', vorlage: kv[1] }
   const ks = /^\/(schemata|schemata-anzeigen|schema-anlegen)\/([^/]+)$/i.exec(path)
@@ -221,9 +229,9 @@ export function parseHash(hash: string): Route {
 export function hrefFor(route: Route): string {
   switch (route.page) {
     case 'launchpad': return '#/'
-    case 'kalkulation': return route.vorlage === 'beispiel' ? '#/kalkulation/beispiel' : route.vorlage ? `#/kalkulation/vorlage/${route.vorlage}` : '#/kalkulation'
+    case 'kalkulation': return route.artikel ? `#/kalkulation/artikel/${encodeURIComponent(route.artikel)}` : route.vorlage === 'beispiel' ? '#/kalkulation/beispiel' : route.vorlage ? `#/kalkulation/vorlage/${route.vorlage}` : '#/kalkulation'
     case 'kalkulationen': return '#/kalkulationen'
-    case 'kalkulation-bearbeiten': return `#/kalkulationen/${route.nummer}`
+    case 'kalkulation-bearbeiten': return `#/kalkulationen/${route.nummer}${route.version ? `/${route.version}` : ''}`
     case 'arbeitsplaetze': return '#/arbeitsplaetze'
     case 'arbeitsplatz': return `#/arbeitsplaetze/${encodeURIComponent(route.nummer)}`
     case 'arbeitsplatz-anlegen': return route.vorlage ? `#/arbeitsplatz-anlegen/${encodeURIComponent(route.vorlage)}` : '#/arbeitsplatz-anlegen'
@@ -231,6 +239,7 @@ export function hrefFor(route: Route): string {
     case 'betriebskalender': return '#/betriebskalender'
     case 'schichtmodelle': return '#/schichtmodelle'
     case 'schnittwerte': return '#/schnittwerte'
+    case 'richtpreise': return '#/richtpreise'
     case 'schemata': return route.nurAnzeigen ? '#/schemata-anzeigen' : '#/schemata'
     case 'schema': return `#/${route.nurAnzeigen ? 'schemata-anzeigen' : 'schemata'}/${encodeURIComponent(route.id)}`
     case 'schema-anlegen': return route.vorlage ? `#/schema-anlegen/${encodeURIComponent(route.vorlage)}` : '#/schema-anlegen'
@@ -278,8 +287,10 @@ export function routeForTcode(input: string): Route | null {
   const ohnePraefix = oben.startsWith('/N') ? s.slice(2) : s
   const mitNummer = /^CR02\s+(\S+)$/i.exec(ohnePraefix)
   if (mitNummer?.[1]) return { page: 'arbeitsplatz', nummer: mitNummer[1] }
-  const kalk = /^KA02\s+(\d+)$/i.exec(ohnePraefix)
-  if (kalk?.[1]) return { page: 'kalkulation-bearbeiten', nummer: Number(kalk[1]) }
+  const kalk = /^KA02\s+(\d+)(?:\/(\d+))?$/i.exec(ohnePraefix)
+  if (kalk?.[1]) return { page: 'kalkulation-bearbeiten', nummer: Number(kalk[1]), ...(kalk[2] ? { version: Number(kalk[2]) } : {}) }
+  const teil = /^KA01\s+(\S+)$/i.exec(ohnePraefix)
+  if (teil?.[1]) return { page: 'kalkulation', artikel: teil[1] }
   // Werkstoffnummern dürfen Leerzeichen enthalten („MW02 EN AW-6082“).
   const mat = /^(MW01|MW02|MM01|MM02|MM03|MM05)\s+(\S.*)$/i.exec(ohnePraefix)
   if (mat?.[1] && mat[2]) {
@@ -340,6 +351,7 @@ export function berechtigungFuer(route: Route): string | null {
     case 'kalkulationen':
     case 'kalkulation-bearbeiten': return 'kalkulation.kalkulation.sehen'
     case 'schnittwerte': return 'kalkulation.schnittwerte.sehen'
+    case 'richtpreise': return 'kalkulation.richtpreis.sehen'
     case 'schemata':
     case 'schema': return 'kalkulation.schema.sehen'
     case 'schema-anlegen': return 'kalkulation.schema.aendern'

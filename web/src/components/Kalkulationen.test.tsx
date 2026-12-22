@@ -12,20 +12,20 @@ afterEach(() => {
 })
 
 const liste: KalkulationUebersicht[] = [
-  { id: 'b', nummer: 2, bezeichnung: 'Halter 5 mm S355', losgroesse: 200, herstellkostenJeStueck: 12.5, verkaufspreisJeStueck: 0.164, preiseinheit: 100, preisJePreiseinheit: 16.4, positionswert: 32.8, regelwerk: 2, version: 1, erstelltAm: '2026-12-21T08:00:00Z', geaendertAm: '2026-12-21T09:00:00Z', kalkulationsschema: 'FGK-PROVISION 1' },
-  { id: 'a', nummer: 1, bezeichnung: 'Konsole 3 mm', losgroesse: 50, herstellkostenJeStueck: 19.05, verkaufspreisJeStueck: 25.0336, preiseinheit: 1, preisJePreiseinheit: 202.36, positionswert: 202.36, regelwerk: 1, version: 3, erstelltAm: '2026-12-20T08:00:00Z', geaendertAm: '2026-12-20T10:00:00Z' },
+  { id: 'b', nummer: 2, bezeichnung: 'Halter 5 mm S355', losgroesse: 200, herstellkostenJeStueck: 12.5, verkaufspreisJeStueck: 0.164, preiseinheit: 100, preisJePreiseinheit: 16.4, positionswert: 32.8, regelwerk: 2, version: 1, erstelltAm: '2026-12-21T08:00:00Z', geaendertAm: '2026-12-21T09:00:00Z', kalkulationsschema: 'FGK-PROVISION 1', versionsnummer: 2, status: 'InArbeit', freigegebeneVersion: 1, artikel: '50000007', index: 'B', zeichnungsnummer: 'GL-7', kunde: 'Demokunde 10009' },
+  { id: 'a', nummer: 1, bezeichnung: 'Konsole 3 mm', losgroesse: 50, herstellkostenJeStueck: 19.05, verkaufspreisJeStueck: 25.0336, preiseinheit: 1, preisJePreiseinheit: 202.36, positionswert: 202.36, regelwerk: 1, version: 3, erstelltAm: '2026-12-20T08:00:00Z', geaendertAm: '2026-12-20T10:00:00Z', versionsnummer: 1, status: 'Freigegeben', freigegebeneVersion: 1, artikel: null, index: null, zeichnungsnummer: null, kunde: null },
 ]
 
 /** Server mit zwei Kalkulationen; „sucht“ nur nach dem Wort in der Bezeichnung. */
 const server = (zeilen: object[]) => vi.stubGlobal('fetch', vi.fn((url: string) => {
   const suche = new URLSearchParams(url.split('?')[1]).get('suche') ?? ''
   const treffer = zeilen.filter((k) => JSON.stringify(k).toLowerCase().includes(suche))
-  return Promise.resolve(new Response(JSON.stringify({ zeilen: treffer, treffer: treffer.length, gesamt: zeilen.length, seite: 1, groesse: 100 }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+  return Promise.resolve(new Response(JSON.stringify({ zeilen: treffer, treffer: treffer.length, gesamt: zeilen.length, seite: 1, groesse: 100, inArbeit: 1, freigegeben: 1 }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
 }))
 const gefragt = () => String(vi.mocked(fetch).mock.lastCall?.[0])
 
 describe('KalkulationenPage', () => {
-  it('zeigt Nummer, Bezeichnung, Schema, Losgröße, HK, Preis je PE, PE, Positionswert und Datum; Zeile öffnet KA02', async () => {
+  it('zeigt Nummer, Bezeichnung, Artikel, Kunde, Status, Schema, Losgröße, HK, Preis je PE, PE, Positionswert und Datum; Zeile öffnet KA02', async () => {
     server(liste)
     const onOpen = vi.fn()
     render(mitRechten(['kalkulation.kalkulation.sehen', 'kalkulation.kalkulation.anlegen', 'kalkulation.details.sehen'], <KalkulationenPage onOpen={onOpen} />))
@@ -37,7 +37,11 @@ describe('KalkulationenPage', () => {
     expect(zeile.textContent).toMatch(/32,80\s€/)
     expect(zeile.textContent).toContain('21.12.2026')
     expect(zeile.textContent).toContain('FGK-PROVISION 1')
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Nummer', 'Bezeichnung', 'Schema', 'Losgröße Stk', 'HK je Stk', 'Preis', 'PE Stk', 'Positionswert', 'Geändert am'])
+    expect(zeile.textContent).toContain('50000007 B')
+    expect(zeile.textContent).toContain('Demokunde 10009')
+    expect(zeile.textContent).toContain('In Arbeit frei: /1')
+    expect(screen.getByText('1 in Arbeit, 1 freigegeben')).toBeTruthy()
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Nummer', 'Bezeichnung', 'Artikel, Index', 'Kunde', 'Status', 'Schema', 'Losgröße Stk', 'HK je Stk', 'Preis', 'PE Stk', 'Positionswert', 'Geändert am'])
     expect((await screen.findByRole('row', { name: /Konsole/ })).textContent).toContain('Regelwerk 1, Stand von damals')
     fireEvent.click(zeile)
     expect(onOpen).toHaveBeenCalledWith({ page: 'kalkulation-bearbeiten', nummer: 2 })

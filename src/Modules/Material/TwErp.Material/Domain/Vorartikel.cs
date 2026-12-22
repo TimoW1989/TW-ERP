@@ -100,8 +100,9 @@ public static class Vorartikelregeln
 
     /// <summary>
     /// Wer den Vorartikel erfasst hat, darf ihn berichtigen, solange er weder freigegeben noch gesperrt ist; wer Artikel ändern
-    /// darf (Kalkulation, Arbeitsvorbereitung), jeden. Die Bedingung „noch nicht kalkuliert“ kommt mit Kalkulation Paket 3 dazu.
+    /// darf (Kalkulation, Arbeitsvorbereitung), jeden.
     /// </summary>
+    /// <param name="selbstErfasst">Selbst erfasst und noch in keinem Beleg (z. B. einer Kalkulation).</param>
     public static bool DarfBerichtigen(Artikelstatus status, bool gesperrt, bool selbstErfasst, bool darfAendern) =>
         status == Artikelstatus.Vorartikel && !gesperrt && (selbstErfasst || darfAendern);
 

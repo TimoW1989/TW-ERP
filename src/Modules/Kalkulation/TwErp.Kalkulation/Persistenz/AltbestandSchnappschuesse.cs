@@ -76,7 +76,7 @@ internal sealed partial class AltbestandSchnappschuesse(
             var db = scope.ServiceProvider.GetRequiredService<KalkulationDbContext>();
             await Schemabestand.SicherstellenAsync(db, ct);
             var schemata = await Schemabestand.AlleAsync(db, ct);
-            var offen = await db.Kalkulationen.Include(k => k.Arbeitsgaenge).Include(k => k.Einmalkosten).AsSplitQuery()
+            var offen = await db.Kalkulationen.Include(k => k.Arbeitsgaenge).Include(k => k.Einmalkosten).Include(k => k.Materialpositionen).AsSplitQuery()
                 .Where(k => k.Schnappschuss == null)
                 .ToListAsync(ct);
             foreach (var k in offen)

@@ -7,7 +7,7 @@ import { Kalkulationskopf, type Kopffehler } from './Kalkulationskopf'
 afterEach(cleanup)
 
 const kopf = (mehr: Partial<ReturnType<typeof leeresKalkulationsFormular>> = {}, fehler: Kopffehler = {}, details = true) => (
-  <Kalkulationskopf form={{ ...leeresKalkulationsFormular(), ...mehr }} aendern={vi.fn()} fehler={fehler} details={details} nurLesen={false} vorschlag={null} />
+  <Kalkulationskopf form={{ ...leeresKalkulationsFormular(), ...mehr }} aendern={vi.fn()} fehler={fehler} details={details} nurLesen={false} vorschlag={null} teil={null} onArtikel={vi.fn()} />
 )
 const weitere = () => screen.getByText('Weitere Angaben').closest('details')!
 

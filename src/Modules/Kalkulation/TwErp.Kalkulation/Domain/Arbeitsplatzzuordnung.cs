@@ -139,7 +139,8 @@ public static class Arbeitsplatzzuordnung
                 return (null, $"Arbeitsplatz {nummer} (Arbeitsgang {ag.Nummer}) ist im Arbeitsplatzstamm nicht vorhanden.");
             }
 
-            var bestehend = bisherige.Any(b => b.Nummer == ag.Nummer && Normalisiert(b.Arbeitsplatz) == nummer);
+            // Verschoben und neu nummeriert zählt als bestehend, wenn eine bisherige Zeile am selben Arbeitsplatz dieselben Sätze trägt.
+            var bestehend = bisherige.Any(b => Normalisiert(b.Arbeitsplatz) == nummer && (b.Nummer == ag.Nummer || GleicheSaetze(b, ag)));
             if (platz.Gesperrt && !bisherige.Any(b => Normalisiert(b.Arbeitsplatz) == nummer))
             {
                 return (null, $"Arbeitsplatz {nummer} ist gesperrt und für neue Arbeitsgänge nicht wählbar (Arbeitsgang {ag.Nummer}).");
@@ -181,6 +182,9 @@ public static class Arbeitsplatzzuordnung
         }
         return liste;
     }
+
+    private static bool GleicheSaetze(Arbeitsgang a, Arbeitsgang b) =>
+        (a.MaschinensatzEuro, a.LohnsatzEuro, a.RuestlohnsatzEuro, a.EnergieBetriebEuro, a.EnergieBereitschaftEuro) == (b.MaschinensatzEuro, b.LohnsatzEuro, b.RuestlohnsatzEuro, b.EnergieBetriebEuro, b.EnergieBereitschaftEuro);
 
     private static string? Normalisiert(string? nummer) => string.IsNullOrWhiteSpace(nummer) ? null : nummer.Trim();
 }

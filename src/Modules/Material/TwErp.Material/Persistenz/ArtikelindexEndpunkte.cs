@@ -30,6 +30,8 @@ internal static class ArtikelindexEndpunkte
 
     public static void MapArtikelindex(this RouteGroupBuilder api)
     {
+        // Änderungsdienst, Vorstufe (F6): offene Vorgänge anderer Module mit ihrem Index.
+        api.MapGet("/artikel/{id:guid}/indizes/verwendung", Verwendung).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
         api.MapPost("/artikel/{id:guid}/indizes", Anlegen).Berechtigung(MaterialBerechtigungen.ArtikelAendern);
         api.MapDelete("/artikel/{id:guid}/indizes/{indexId:guid}", Loeschen).Berechtigung(MaterialBerechtigungen.ArtikelAendern);
         api.MapPost("/artikel/{id:guid}/indizes/{indexId:guid}/freigeben", (Guid id, Guid indexId, IndexAktion e, MaterialDbContext db, CancellationToken ct) =>
@@ -38,6 +40,20 @@ internal static class ArtikelindexEndpunkte
             AktionAsync(id, indexId, e, db, (alle, z) => Indexregeln.Aktuell(alle, z), ct)).Berechtigung(MaterialBerechtigungen.IndexFreigeben);
         api.MapPost("/artikel/{id:guid}/indizes/{indexId:guid}/sperren", (Guid id, Guid indexId, IndexAktion e, MaterialDbContext db, CancellationToken ct) =>
             AktionAsync(id, indexId, e, db, (_, z) => Indexregeln.Sperren(z, e.Grund), ct)).Berechtigung(MaterialBerechtigungen.IndexFreigeben);
+    }
+
+    private static async Task<IResult> Verwendung(Guid id, MaterialDbContext db, IEnumerable<IIndexverwendung> module, CancellationToken ct)
+    {
+        if (await db.Artikel.AsNoTracking().Where(a => a.Id == id).Select(a => a.Nummer).FirstOrDefaultAsync(ct) is not { } nummer)
+        {
+            return Antworten.NichtGefunden(Was, id);
+        }
+        var offen = new List<Indexverwendung>();
+        foreach (var m in module)
+        {
+            offen.AddRange(await m.OffeneAsync(nummer, ct));
+        }
+        return Results.Ok(offen);
     }
 
     private static IResult? Archiviert(ArtikelEintrag a) => a.Status == nameof(Artikelstatus.Archiviert)

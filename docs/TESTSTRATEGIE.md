@@ -437,3 +437,26 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Annehmen, weitergeben (nur an Berechtigte), zurückstellen, kommentieren, erledigen mit Begründung, wieder öffnen; Konflikt mit „Neu laden“ | `VorgangDatenbankTests`, `AufgabenPage.test.tsx`, `e2e/aufgaben.spec.ts` |
 | Zähler in der Kopfleiste, Startseite mit direktem Weg zum Objekt; der Zähler verlängert die Sitzung nicht | `AufgabenPage.test.tsx`, `VorgangDatenbankTests`, `e2e/aufgaben.spec.ts` |
 | axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/aufgaben.visual.ts` |
+
+## Kalkulation Paket 3: Artikel mit Index, Versionen, Material
+
+| Kriterium | Test |
+| --- | --- |
+| 50 Teile bei 4 je Zuschnitt → 13 Zuschnitte, 45,3375 kg; je Staffelmenge und je Los eigens aufgerundet; Preis je kg, Zuschnitt, m, m²; Verschnitt, Kaufteil, Beistellung (Sollwerte von Hand) | `MaterialpositionTests` |
+| Zwischenstärke 23 aus 25 mm: Material nach Ausgangsdicke, Abtrag und Späne; großer Abtrag meldet, sperrt nicht; pressblank wird nicht gehobelt | `MaterialpositionTests`, `KalkulationVersionenDatenbankTests` |
+| Mehr Teile je Zuschnitt nie mehr Einsatz; ein Teil je Zuschnitt = Pauschale von früher; Endstärke ändert nie den Preis; Zeitbezug mit einem Teil = je Teil | `MaterialpositionTests` (FsCheck) |
+| te je Zuschnitt, je Aufspannung, je Teil | `MaterialpositionTests`, `e2e/kalkulation-versionen.spec.ts` |
+| Zuschnittgewicht je Form aus der Geometrie des Moduls Material, Meldung am fehlenden Maß | `HalbzeugrechnerTests` |
+| Statusautomat bei beliebigen Folgen: höchstens eine in Arbeit, eine freigegeben, Festes bleibt fest | `VersionsregelnTests` (FsCheck) |
+| Freigabe nur mit Recht (nicht AV), mit Artikel, Index und aktuellem Ergebnis; danach unveränderlich über jeden Weg; neue Version mit Grund rechnet gleich; acht gleichzeitige Freigaben → eine | `KalkulationVersionenDatenbankTests` |
+| Vertrag liefert nur freigegebene und abgelöste Versionen; Ereignis in derselben Transaktion; Kosten, Richtpreis und Preisgrenze fehlen ohne Feldrecht | `KalkulationVersionenDatenbankTests`, `PaketBDatenbankTests`, `PlattformTests` |
+| Artikel und Index geprüft: gesperrter Index nicht wählbar, älterer freigegebener schon; ohne Artikel nur ausdrücklich | `KalkulationVersionenDatenbankTests`, `materialFormular.test.ts`, `e2e/kalkulation-versionen.spec.ts` |
+| Richtpreis (KA13): Prüfung, Verlauf, Recht; gesicherte Kalkulation behält ihren Preis und meldet die Abweichung (B7); keine Abfrage über eine Proberechnung | `KalkulationVersionenDatenbankTests`, `e2e/kalkulation-versionen.spec.ts` |
+| Wiederholteil: letzte freigegebene Kalkulation mit Alter, Preisen damals und heute, Abweichungen; Übernahme ergibt den genannten Preis | `KalkulationVersionenDatenbankTests`, `e2e/kalkulation-versionen.spec.ts` |
+| Kalkulierter Artikel: nicht löschbar, bei Version in Arbeit nicht archivierbar, für den Vertrieb nicht mehr zu berichtigen; neuer Index nennt offene Kalkulationen | `KalkulationVersionenDatenbankTests`, `e2e/kalkulation-versionen.spec.ts` |
+| Aufgabe an den Vertrieb nach der Freigabe, neue Version ersetzt sie, abschaltbar | `KalkulationVersionenDatenbankTests` |
+| Verschobene Arbeitsgänge behalten Sätze und Preis | `KalkulationVersionenDatenbankTests`, `materialFormular.test.ts`, `e2e/kalkulation-versionen.spec.ts` |
+| Migration M6 vom Stand v2026.12.17: Version 1 in Arbeit, Preis und Schnappschuss unverändert, zweimal ohne Wirkung, zurück und wieder vor | `KalkulationAltbestandDatenbankTests` |
+| Oberfläche in m² für Quader, Zylinder, Hülse (von Hand), symmetrisch und monoton | `VersionsregelnTests` |
+| Werkstoffgruppe, Rohteil und Teile je Zuschnitt stehen in der neuen Detailkalkulation; Rohteil aus dem Detail als Vorschlag fürs Material | `materialFormular.test.ts`, `e2e/kalkulation-versionen.spec.ts` |
+| axe hell/dunkel | `e2e/a11y.spec.ts` |

@@ -40,7 +40,27 @@ public sealed record KalkulationUebersicht(
     decimal PreisJePreiseinheit = 0m,
     decimal Positionswert = 0m,
     int Regelwerk = Rechenkern.Regelwerk,
-    string? Kalkulationsschema = null);
+    string? Kalkulationsschema = null,
+    int Versionsnummer = 1,
+    Versionsstatus Status = Versionsstatus.InArbeit,
+    int? FreigegebeneVersion = null,
+    string? Artikel = null,
+    string? Index = null,
+    string? Zeichnungsnummer = null,
+    string? Kunde = null);
+
+/// <summary>Kalkulationsliste mit Zählern je Status (neueste Version jeder Kalkulation, ohne Suche und Filter).</summary>
+public sealed record Kalkulationsliste : Listenseite<KalkulationUebersicht>
+{
+    public Kalkulationsliste(Listenseite<KalkulationUebersicht> seite)
+        : base(seite)
+    {
+    }
+
+    public required int InArbeit { get; init; }
+
+    public required int Freigegeben { get; init; }
+}
 
 /// <summary>
 /// Arbeitsplatz zur Auswahl im Arbeitsgang: Stammsätze einzeln, Energie am Stichtag (nur mit Schalter „Energie getrennt“) und
@@ -64,7 +84,7 @@ public sealed record ArbeitsplatzAuswahl(
     IReadOnlyList<Technologie> Technologien);
 
 /// <summary>
-/// Gespeicherte Kalkulation mit Ergebnis und Abgleich mit dem Arbeitsplatzstamm. Das Ergebnis ist der beim Sichern
+/// Version einer gespeicherten Kalkulation mit Ergebnis und Abgleich mit Arbeitsplatzstamm, Artikel und Richtpreisen. Das Ergebnis ist der beim Sichern
 /// geschriebene Schnappschuss (Konzept 5, Regel 1); nur der Altbestand (Regelwerk 1) bringt seinen Schnappschuss „Stand
 /// von damals“ und als Ergebnis die Neuberechnung mit Regelwerk 2.
 /// </summary>
@@ -79,7 +99,10 @@ public sealed record GespeicherteKalkulation(
     Kalkulationsergebnis Ergebnis,
     IReadOnlyList<ArbeitsgangAbgleich> Abgleich,
     int Regelwerk = Rechenkern.Regelwerk,
-    Schnappschuss? Schnappschuss = null);
+    Schnappschuss? Schnappschuss = null,
+    Versionsangaben? Fassung = null,
+    Teilhinweis? Teilhinweis = null,
+    IReadOnlyList<Materialabgleich>? Materialabgleich = null);
 
 /// <summary>Vorgaben einer neuen Kalkulation (KA01) und Auswahllisten; eine Tabelle je Vorgabe, leicht änderbar.</summary>
 /// <param name="Schema">Vorgabeschema des Mandanten (ohne Datenbank STANDARD 1).</param>
@@ -114,6 +137,9 @@ internal static class KalkulationEndpunkte
         gespeichert.MapPost("", Anlegen).Berechtigung(KalkulationBerechtigungen.Anlegen).PrueftSelbst(KalkulationBerechtigungen.ZuschlaegeAendern);
         gespeichert.MapPut("/{id:guid}", Aendern).Berechtigung(KalkulationBerechtigungen.Aendern).PrueftSelbst(KalkulationBerechtigungen.ZuschlaegeAendern);
         gespeichert.MapDelete("/{id:guid}", Loeschen).Berechtigung(KalkulationBerechtigungen.Loeschen);
+        gespeichert.MapVersionen();
+        gespeichert.MapTeile();
+        gespeichert.MapRichtpreise();
         // Änderungen am Einzelsatz: wer die Kalkulation sehen darf; Sätze/Zuschläge nur mit details.sehen.
         gespeichert.MapGet("/{id:guid}/aenderungen", Aenderungen).Berechtigung(KalkulationBerechtigungen.Sehen);
         // Staffel einer gesicherten Kalkulation: auch ohne Sätze im Browser (Vertrieb); Herstellkosten filtert der Feldfilter.
@@ -130,6 +156,8 @@ internal static class KalkulationEndpunkte
     private static readonly Listensortierung<KalkulationEintrag> Sortierung = new Listensortierung<KalkulationEintrag>("-nummer", k => k.Id)
         .Mit("nummer", k => k.Nummer)
         .Mit("bezeichnung", k => k.Bezeichnung)
+        .Mit("artikel", k => k.Artikel, k => k.Artikel == null)
+        .Mit("kunde", k => k.Kunde, k => k.Kunde == null)
         .Mit("losgroesse", k => k.Losgroesse)
         .Mit("herstellkostenJeStueck", k => k.HerstellkostenJeStueck, k => k.HerstellkostenJeStueck == null)
         .Mit("preisJePreiseinheit", k => k.PreisJePreiseinheit, k => k.PreisJePreiseinheit == null)
@@ -137,12 +165,22 @@ internal static class KalkulationEndpunkte
         .Mit("geaendertAm", k => k.GeaendertAm);
 
     /// <summary>
-    /// Kalkulationsliste seitenweise, neueste zuerst; Suche in Nummer und Bezeichnung. Die Kennzahlen stehen als Spalten in der Tabelle
+    /// Kalkulationsliste seitenweise, neueste zuerst, je Kalkulation die neueste Version; Suche in Nummer, Bezeichnung, Artikel, Zeichnung und Kunde. Die Kennzahlen stehen als Spalten in der Tabelle
     /// (berechnet aus dem Schnappschuss), Arbeitsgänge und Schnappschuss werden nicht geladen.
     /// </summary>
-    private static async Task<IResult> Liste([AsParameters] Listenanfrage anfrage, int? nummer, KalkulationDbContext db, CancellationToken ct)
+    private static async Task<IResult> Liste([AsParameters] Listenanfrage anfrage, int? nummer, Versionsstatus? status, string? artikel, KalkulationDbContext db, CancellationToken ct)
     {
-        IQueryable<KalkulationEintrag> alle = db.Kalkulationen.AsNoTracking();
+        var alle = db.Kalkulationen.AsNoTracking().Where(k => !db.Kalkulationen.Any(j => j.Nummer == k.Nummer && j.Versionsnummer > k.Versionsnummer));
+        var inArbeit = await alle.CountAsync(k => k.Status == Versionsstatus.InArbeit, ct);
+        var freigegeben = await alle.CountAsync(k => k.Status == Versionsstatus.Freigegeben, ct);
+        if (status is { } s)
+        {
+            alle = alle.Where(k => k.Status == s);
+        }
+        if (!string.IsNullOrWhiteSpace(artikel))
+        {
+            alle = alle.Where(k => k.Artikel == artikel.Trim());
+        }
         if (nummer is not null || anfrage.NurNummern.Count > 0)
         {
             List<int> nummern = nummer is { } n ? [n] : [.. anfrage.NurNummern.Select(x => int.TryParse(x, NumberStyles.None, CultureInfo.InvariantCulture, out var z) ? z : 0)];
@@ -153,24 +191,27 @@ internal static class KalkulationEndpunkte
         {
             k.Id,
             Zeile = k.Positionswert == null ? null : new KalkulationUebersicht(k.Id, k.Nummer, k.Bezeichnung, k.Losgroesse, k.HerstellkostenJeStueck!.Value, k.VerkaufspreisJeStueck!.Value,
-                k.Version, k.ErstelltAm, k.GeaendertAm, k.Preiseinheit, k.PreisJePreiseinheit!.Value, k.Positionswert.Value, k.Regelwerk, k.SchemaKennung + " " + k.SchemaVersion),
+                k.Version, k.ErstelltAm, k.GeaendertAm, k.Preiseinheit, k.PreisJePreiseinheit!.Value, k.Positionswert.Value, k.Regelwerk, k.SchemaKennung + " " + k.SchemaVersion,
+                k.Versionsnummer, k.Status, db.Kalkulationen.Where(j => j.Nummer == k.Nummer && j.Status == Versionsstatus.Freigegeben).Select(j => (int?)j.Versionsnummer).FirstOrDefault(),
+                k.Artikel, k.Zeichnungsindex, k.Zeichnungsnummer, k.Kunde),
         }), ct);
         // Nur wenn die Start-Aufgabe für den Altbestand nicht gelaufen ist: fehlende Schnappschüsse dieser Seite rechnen.
         var ohne = seite.Zeilen.Where(z => z.Zeile is null).Select(z => z.Id).ToList();
         var gerechnet = ohne.Count == 0 ? [] : await RechnenAsync(db, ohne, ct);
-        return Results.Ok(seite.Mit<KalkulationUebersicht>([.. seite.Zeilen.Select(z => z.Zeile ?? gerechnet[z.Id])]));
+        return Results.Ok(new Kalkulationsliste(seite.Mit<KalkulationUebersicht>([.. seite.Zeilen.Select(z => z.Zeile ?? gerechnet[z.Id])])) { InArbeit = inArbeit, Freigegeben = freigegeben });
     }
 
     private static async Task<Dictionary<Guid, KalkulationUebersicht>> RechnenAsync(KalkulationDbContext db, List<Guid> ids, CancellationToken ct)
     {
         var schemata = await Schemabestand.AlleAsync(db, ct);
-        var eintraege = await db.Kalkulationen.AsNoTracking().Where(k => ids.Contains(k.Id)).Include(k => k.Arbeitsgaenge).Include(k => k.Einmalkosten).AsSplitQuery().ToListAsync(ct);
+        var eintraege = await db.Kalkulationen.AsNoTracking().Where(k => ids.Contains(k.Id)).Include(k => k.Arbeitsgaenge).Include(k => k.Einmalkosten).Include(k => k.Materialpositionen).AsSplitQuery().ToListAsync(ct);
         return eintraege.ToDictionary(k => k.Id, k =>
         {
             var bezug = new Schemabezug(k.SchemaKennung, k.SchemaVersion);
             var s = Altstand(k) ?? Schnappschuss.Aus(Rechenkern.Berechne(k.ZuAuftrag(), schemata.GetValueOrDefault(bezug)), bezug, k.GeaendertAm, null);
             return new KalkulationUebersicht(k.Id, k.Nummer, k.Bezeichnung, k.Losgroesse, s.HerstellkostenJeStueck, s.VerkaufspreisJeStueck,
-                k.Version, k.ErstelltAm, k.GeaendertAm, s.Preiseinheit, s.PreisJePreiseinheit, s.Positionswert, s.Regelwerk, $"{k.SchemaKennung} {k.SchemaVersion}");
+                k.Version, k.ErstelltAm, k.GeaendertAm, s.Preiseinheit, s.PreisJePreiseinheit, s.Positionswert, s.Regelwerk, $"{k.SchemaKennung} {k.SchemaVersion}",
+                k.Versionsnummer, k.Status, k.Status == Versionsstatus.Freigegeben ? k.Versionsnummer : null, k.Artikel, k.Zeichnungsindex, k.Zeichnungsnummer, k.Kunde);
         });
     }
 
@@ -201,9 +242,9 @@ internal static class KalkulationEndpunkte
         }).ToList());
     }
 
-    private static DateOnly Heute() => DateOnly.FromDateTime(DateTime.Today);
+    internal static DateOnly Heute() => DateOnly.FromDateTime(DateTime.Today);
 
-    private static async Task<IReadOnlyDictionary<string, EnergieInfo>> Energie(IServiceProvider dienste, List<string> nummern, DateOnly stichtag, CancellationToken ct) =>
+    internal static async Task<IReadOnlyDictionary<string, EnergieInfo>> Energie(IServiceProvider dienste, List<string> nummern, DateOnly stichtag, CancellationToken ct) =>
         nummern.Count == 0 || dienste.GetService<IEnergieAuskunft>() is not { } auskunft
             ? new Dictionary<string, EnergieInfo>()
             : await auskunft.FuerArbeitsplaetzeAsync(nummern, stichtag, ct);
@@ -225,6 +266,16 @@ internal static class KalkulationEndpunkte
         {
             return Schemabestand.Problem(schemafehler);
         }
+        if (auftrag is null)
+        {
+            return Pruefe(null, technologien, schema)!;
+        }
+        var (ergaenzt, unvollstaendig) = await TeilUndMaterialAsync(auftrag, null, dienste, ct);
+        if (unvollstaendig is not null)
+        {
+            return unvollstaendig;
+        }
+        auftrag = ergaenzt!;
         if (Pruefe(auftrag, technologien, schema) is { } fehler)
         {
             return fehler;
@@ -285,6 +336,10 @@ internal static class KalkulationEndpunkte
     /// <summary>Gemeinsamer Teil von PUT und „Detail speichern“: Arbeitsplatzzuordnung, neue Version, Konflikterkennung.</summary>
     internal static async Task<IResult> Speichern(KalkulationEintrag eintrag, int gelesen, Kalkulationsauftrag auftrag, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
     {
+        if (Versionsregeln.Aenderungshindernis(eintrag.Stand) is { } fest)
+        {
+            return VersionEndpunkte.Unveraenderlich(fest);
+        }
         // Ohne Angabe bleibt die Kalkulation auf ihrer Schemaversion (auch wenn sie inzwischen abgelöst ist).
         var bisher = new Schemabezug(eintrag.SchemaKennung, eintrag.SchemaVersion);
         var (schema, schemafehler) = await Schemabestand.FuerSichernAsync(db, auftrag.Schema ?? bisher, bisher, ct);
@@ -292,6 +347,12 @@ internal static class KalkulationEndpunkte
         {
             return Schemabestand.Problem(schemafehler);
         }
+        var (ergaenzt, unvollstaendig) = await TeilUndMaterialAsync(auftrag, eintrag.ZuAuftrag(), dienste, ct);
+        if (unvollstaendig is not null)
+        {
+            return unvollstaendig;
+        }
+        auftrag = ergaenzt!;
         if (Pruefe(auftrag, dienste.GetRequiredService<Detailtechnologien>(), schema) is { } fehler)
         {
             return fehler;
@@ -324,6 +385,25 @@ internal static class KalkulationEndpunkte
         return Results.Ok(await Detail(eintrag, dienste, ct));
     }
 
+    /// <summary>Artikel, Index und Kunde prüfen, Materialpositionen aus dem Stamm ergänzen; Meldungen stehen am Feld.</summary>
+    private static async Task<(Kalkulationsauftrag? Auftrag, IResult? Problem)> TeilUndMaterialAsync(Kalkulationsauftrag auftrag, Kalkulationsauftrag? bisher, IServiceProvider dienste, CancellationToken ct)
+    {
+        // Fehlt die Angabe beim Ändern ganz, bleibt der Bezug (Aufrufer aus der Zeit vor den Artikeln, „Detail speichern“).
+        var (teil, fehler) = await Materialstamm.TeilAsync(auftrag.Teil ?? bisher?.Teil, bisher?.Teil, dienste, ct);
+        if (fehler is not null)
+        {
+            return (null, Results.ValidationProblem(fehler, title: "Kalkulation nicht möglich", detail: string.Join(" ", fehler.Values.Select(v => v[0]))));
+        }
+        if (Staffelregeln.Pruefe(auftrag.Losgroesse, auftrag.Staffelmengen?.ToList()) is { } staffel)
+        {
+            return (null, Results.ValidationProblem(new Dictionary<string, string[]> { ["staffelmengen"] = [staffel] }, title: "Kalkulation nicht möglich", detail: staffel));
+        }
+        var (mitMaterial, material) = await Materialstamm.ErgaenzenAsync(auftrag with { Teil = teil }, bisher, sichern: true, dienste, ct);
+        return material is null
+            ? (mitMaterial, null)
+            : (null, Results.ValidationProblem(new Dictionary<string, string[]> { ["materialpositionen"] = [material] }, title: "Kalkulation nicht möglich", detail: material));
+    }
+
     /// <summary>403 mit Klartext, wenn Zuschläge, Gewinn oder Schema geändert sind und das Recht dafür fehlt; nichts wird still verworfen.</summary>
     private static async Task<IResult?> ZuschlaegeGesperrtAsync(Kalkulationsauftrag neu, Kalkulationsauftrag? bisher, IServiceProvider dienste, CancellationToken ct) =>
         Zuschlagsrecht.Aenderung(neu, bisher) is not { } was || await dienste.GetRequiredService<IBerechtigungen>().HatAsync(KalkulationBerechtigungen.ZuschlaegeAendern, ct)
@@ -342,6 +422,11 @@ internal static class KalkulationEndpunkte
         {
             return Konflikt(eintrag.Version);
         }
+        if (Versionsregeln.Loeschhindernis(eintrag.Stand) is { } fest)
+        {
+            return VersionEndpunkte.Unveraenderlich(fest);
+        }
+        var letzte = !await db.Kalkulationen.AnyAsync(k => k.Nummer == eintrag.Nummer && k.Id != id, ct);
 
         db.Kalkulationen.Remove(eintrag);
         try
@@ -352,7 +437,11 @@ internal static class KalkulationEndpunkte
         {
             return Konflikt(null);
         }
-        await KalkulationDokumente.GeloeschtAsync(http.RequestServices, eintrag.Nummer, ct);
+        // Dokumente hängen an der Nummer und bleiben, solange es noch eine Version gibt.
+        if (letzte)
+        {
+            await KalkulationDokumente.GeloeschtAsync(http.RequestServices, eintrag.Nummer, ct);
+        }
         return Results.NoContent();
     }
 
@@ -377,8 +466,8 @@ internal static class KalkulationEndpunkte
 
     private static async Task<IResult> Aenderungen(Guid id, KalkulationDbContext db, IBerechtigungen rechte, CancellationToken ct)
     {
-        // Nummern werden nach dem Löschen wieder vergeben: nur Einträge ab dem Anlegen dieses Satzes.
-        var k = await db.Kalkulationen.Where(k => k.Id == id).Select(k => new { k.Nummer, k.ErstelltAm }).FirstOrDefaultAsync(ct);
+        // Nummern werden nach dem Löschen wieder vergeben: nur Einträge ab dem Anlegen der ersten vorhandenen Version.
+        var k = await db.Kalkulationen.Where(k => k.Id == id).Select(k => new { k.Nummer, ErstelltAm = db.Kalkulationen.Where(j => j.Nummer == k.Nummer).Min(j => j.ErstelltAm) }).FirstOrDefaultAsync(ct);
         return k is null
             ? NichtGefunden(id)
             : Results.Ok(await Aenderungsprotokoll.LesenAsync(db, new AenderungFilter("Kalkulation", k.Nummer.ToString(CultureInfo.InvariantCulture), Von: k.ErstelltAm), rechte, ct));
@@ -386,11 +475,11 @@ internal static class KalkulationEndpunkte
 
     internal static Task<KalkulationEintrag?> Laden(KalkulationDbContext db, Guid id, CancellationToken ct, bool verfolgen = false)
     {
-        var abfrage = db.Kalkulationen.Include(k => k.Arbeitsgaenge).Include(k => k.Einmalkosten).AsSplitQuery();
+        var abfrage = db.Kalkulationen.Include(k => k.Arbeitsgaenge).Include(k => k.Einmalkosten).Include(k => k.Materialpositionen).AsSplitQuery();
         return (verfolgen ? abfrage : abfrage.AsNoTracking()).FirstOrDefaultAsync(k => k.Id == id, ct);
     }
 
-    private static async Task<GespeicherteKalkulation> Detail(KalkulationEintrag eintrag, IServiceProvider dienste, CancellationToken ct)
+    internal static async Task<GespeicherteKalkulation> Detail(KalkulationEintrag eintrag, IServiceProvider dienste, CancellationToken ct)
     {
         var auftrag = eintrag.ZuAuftrag();
         var nummern = Arbeitsplatzzuordnung.Nummern(auftrag);
@@ -406,15 +495,17 @@ internal static class KalkulationEndpunkte
         }
         return new(
             eintrag.Id, eintrag.Nummer, eintrag.MandantNummer, eintrag.Version, eintrag.ErstelltAm, eintrag.GeaendertAm,
-            auftrag, ergebnis, Arbeitsplatzzuordnung.Abgleichen(auftrag, stamm, energie), eintrag.Regelwerk, schnappschuss);
+            auftrag, ergebnis, Arbeitsplatzzuordnung.Abgleichen(auftrag, stamm, energie), eintrag.Regelwerk, schnappschuss,
+            await VersionEndpunkte.AngabenAsync(eintrag, schnappschuss, dienste, ct), await VersionEndpunkte.TeilhinweisAsync(auftrag.Teil, dienste, ct),
+            await VersionEndpunkte.MaterialabgleichAsync(auftrag, dienste, ct));
     }
 
-    private static string Benutzer(IServiceProvider dienste) => dienste.GetService<IAktuellerBenutzer>()?.Name ?? Systemkontext.Benutzername;
+    internal static string Benutzer(IServiceProvider dienste) => dienste.GetService<IAktuellerBenutzer>()?.Name ?? Systemkontext.Benutzername;
 
     /// <summary>Stichtag der Energiepreise einer Kalkulation: ihr Anlagedatum (Annahme, Konzept 3.4).</summary>
     private static DateOnly Stichtag(KalkulationEintrag eintrag) => DateOnly.FromDateTime(eintrag.ErstelltAm.UtcDateTime);
 
-    private static async Task<IReadOnlyDictionary<string, ArbeitsplatzInfo>> Stamm(IServiceProvider dienste, IReadOnlyList<string> nummern, CancellationToken ct) =>
+    internal static async Task<IReadOnlyDictionary<string, ArbeitsplatzInfo>> Stamm(IServiceProvider dienste, IReadOnlyList<string> nummern, CancellationToken ct) =>
         nummern.Count == 0 || dienste.GetService<IArbeitsplatzAuskunft>() is not { } auskunft
             ? new Dictionary<string, ArbeitsplatzInfo>()
             : await auskunft.LesenAsync(nummern, ct);
@@ -441,6 +532,10 @@ internal static class KalkulationEndpunkte
             { Arbeitsgaenge: null } or { Einmalkosten: null } or { Saetze: null } => "Arbeitsgänge, Einmalkosten und Sätze müssen angegeben sein (Listen dürfen leer sein).",
             _ when auftrag.Arbeitsgaenge.Any(a => a is null || string.IsNullOrEmpty(a.Nummer) || a.Nummer.Length > 20 || string.IsNullOrEmpty(a.Bezeichnung) || a.Bezeichnung.Length > 200)
                 => "Jeder Arbeitsgang braucht eine Nummer (bis 20 Zeichen) und eine Bezeichnung (bis 200 Zeichen).",
+            _ when auftrag.Materialpositionen is { Count: > KalkulationEintrag.MaterialpositionenMax }
+                => $"Höchstens {KalkulationEintrag.MaterialpositionenMax} Materialpositionen.",
+            _ when auftrag.Materialpositionen?.Any(p => p is null || p.Bezeichnung?.Length > KalkulationEintrag.BezeichnungMaxLaenge || p.Gewichtsweg?.Length > 300) == true
+                => $"Die Bezeichnung einer Materialposition darf höchstens {KalkulationEintrag.BezeichnungMaxLaenge} Zeichen haben.",
             _ when auftrag.Arbeitsgaenge.Any(a => a.Fremd?.Lieferant is { Length: > 200 })
                 => "Der Lieferant eines Fremdarbeitsgangs darf höchstens 200 Zeichen lang sein.",
             _ when auftrag.Einmalkosten.Any(e => e is null || string.IsNullOrWhiteSpace(e.Bezeichnung) || e.Bezeichnung.Length > 200 || e.Betriebsmittel is { Length: > 200 })

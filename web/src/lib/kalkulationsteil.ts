@@ -1,0 +1,89 @@
+// Kalkulation: Versionen, Artikel und Material aus dem Stamm, Wiederholteil, Richtpreise (KA13).
+import { anfrage, type Aenderung, type GespeicherteKalkulation, type Kalkulationsauftrag, type Versionsstatus } from './api'
+import { formatNumber } from './format'
+
+const KA = '/api/kalkulation'
+
+// ---------- Versionen ----------
+
+export const VERSIONSSTATUS: Readonly<Record<Versionsstatus, string>> = { InArbeit: 'In Arbeit', Freigegeben: 'Freigegeben', Abgeloest: 'Abgelöst', Verworfen: 'Verworfen' }
+export const VERSIONSTON = { InArbeit: 'information', Freigegeben: 'positive', Abgeloest: 'neutral', Verworfen: 'negative' } as const
+
+export const gibFrei = (id: string, version: number) => anfrage<GespeicherteKalkulation>('POST', `${KA}/${id}/freigeben`, { version })
+export const verwirf = (id: string, version: number, grund: string) => anfrage<GespeicherteKalkulation>('POST', `${KA}/${id}/verwerfen`, { version, grund })
+export const neueVersion = (id: string, version: number, grund: string) => anfrage<GespeicherteKalkulation>('POST', `${KA}/${id}/neue-version`, { version, grund })
+
+// ---------- Teil und Material ----------
+
+export interface Artikelmasse { mass1: number | null; mass2: number | null; mass3: number | null; laenge: number | null; breite: number | null }
+/** Artikel zur Auswahl, als kalkuliertes Teil oder als Einsatzmaterial. */
+export interface Teilauswahl {
+  nummer: string
+  bezeichnung: string
+  /** Vorartikel, Freigegeben … */
+  status: string
+  zeichnungsteil: boolean
+  zeichnungsnummer: string | null
+  kunde: string | null
+  /** Zuletzt angelegter zuerst. */
+  indizes: { index: string; status: string }[]
+  indexVorschlag: string | null
+  werkstoff: string | null
+  werkstoffbezeichnung: string | null
+  zerspanungsgruppe: string | null
+  dichteGcm3: number
+  stueckgewichtKg: number | null
+  form: string
+  masse: Artikelmasse | null
+  oberflaeche: string | null
+  lagereinheit: string
+  /** So viele Kalkulationen gibt es zu diesem Teil. */
+  kalkulationen: number
+}
+export interface Werkstoffauswahl { nummer: string; bezeichnung: string; dichteGcm3: number; zerspanungsgruppe: string | null; richtpreisEuro?: number | null; richtpreisstand: string | null }
+export type Massfeld = 'mass1' | 'mass2' | 'mass3' | 'laenge' | 'breite'
+export interface Zuschnittform { form: string; bezeichnung: string; masse: { feld: Massfeld; bezeichnung: string }[] }
+export interface Materialauswahl { werkstoffe: Werkstoffauswahl[]; formen: Zuschnittform[] }
+
+export const getTeile = (suche: string, signal?: AbortSignal) => anfrage<Teilauswahl[]>('GET', `${KA}/teile?suche=${encodeURIComponent(suche)}`, undefined, signal)
+export const findTeil = async (nummer: string, signal?: AbortSignal): Promise<Teilauswahl | null> =>
+  (await anfrage<Teilauswahl[]>('GET', `${KA}/teile?nummer=${encodeURIComponent(nummer)}`, undefined, signal))[0] ?? null
+export const getMaterialauswahl = (signal?: AbortSignal) => anfrage<Materialauswahl>('GET', `${KA}/materialauswahl`, undefined, signal)
+
+export interface Oberflaechenmasse { form: 'Quader' | 'Rund'; laenge: number | null; breite: number | null; hoehe: number | null; durchmesser: number | null; innendurchmesser: number | null }
+export interface Oberflaechenergebnis { oberflaecheM2: number | null; rechenweg: string | null; fehler: string | null }
+export const berechneOberflaeche = (m: Oberflaechenmasse, signal?: AbortSignal) => anfrage<Oberflaechenergebnis>('POST', `${KA}/oberflaeche`, m, signal)
+
+// ---------- Wiederholteil ----------
+
+export interface Wiederholteil {
+  id: string
+  nummer: number
+  versionsnummer: number
+  status: Versionsstatus
+  index: string | null
+  /** Freigabe bzw. letztes Sichern. */
+  stand: string
+  alterTage: number
+  preiseinheit: number
+  staffel: { losgroesse: number; preisJePreiseinheit: number; preisHeute: number | null }[]
+  /** Geänderte Sätze, Preise, Index … in Klartext. */
+  abweichungen: string[]
+  weitere: number
+  /** Eingaben der alten Kalkulation mit heutigen Sätzen und Richtpreisen. */
+  auftrag: Kalkulationsauftrag
+}
+/** Letzte Kalkulation des Artikels oder null, wenn es noch keine gibt. */
+export const getWiederholteil = async (artikel: string, index: string, signal?: AbortSignal): Promise<Wiederholteil | null> =>
+  (await anfrage<Wiederholteil | undefined>('GET', `${KA}/wiederholteil?artikel=${encodeURIComponent(artikel)}&index=${encodeURIComponent(index)}`, undefined, signal)) ?? null
+
+/** „heute“, „seit 1 Tag“, „100 Tage alt“, ab zwei Jahren in Jahren. */
+export const alterText = (tage: number) => (tage <= 0 ? 'von heute' : tage === 1 ? '1 Tag alt' : tage < 730 ? `${formatNumber(tage, 0)} Tage alt` : `${formatNumber(Math.floor(tage / 365), 0)} Jahre alt`)
+
+// ---------- Richtpreise (KA13) ----------
+
+export interface Richtpreiszeile { werkstoff: string; bezeichnung: string | null; dichteGcm3: number | null; richtpreisEuro?: number | null; stand: string | null; alt: boolean; version: number; geaendertAm: string | null }
+export const getRichtpreise = (signal?: AbortSignal) => anfrage<Richtpreiszeile[]>('GET', `${KA}/richtpreise`, undefined, signal)
+export const setzeRichtpreis = (werkstoff: string, preisEuro: number | null, stand: string | null, version: number) =>
+  anfrage<Richtpreiszeile>('PUT', `${KA}/richtpreise/${encodeURIComponent(werkstoff)}`, { preisEuro, stand, version })
+export const getRichtpreisAenderungen = (werkstoff: string, signal?: AbortSignal) => anfrage<Aenderung[]>('GET', `${KA}/richtpreise/${encodeURIComponent(werkstoff)}/aenderungen`, undefined, signal)

@@ -181,4 +181,78 @@ public sealed class KalkulationAltbestandDatenbankTests(DatenbankFixture db) : I
         var nachher = (await Json(await admin.GetAsync(U($"/api/kalkulation?nummer={alt.GetProperty("nummer").GetInt32()}")))).Zeilen().Single();
         Assert.Equal((2, 202.35m), (nachher.GetProperty("regelwerk").GetInt32(), nachher.GetProperty("preisJePreiseinheit").GetDecimal()));
     }
+
+    private const string VorVersionen = "20261222201647_Fraesrichtwerte";
+
+    /// <summary>
+    /// Migration M6 mit dem Stand v2026.12.17: jede Kalkulation wird unverändert Version 1 in Arbeit, Preis und Schnappschuss bleiben bis
+    /// aufs Zeichen gleich, danach lässt sie sich öffnen, sichern und als neue Version führen. Zweimal migrieren ändert nichts mehr;
+    /// zurück und wieder vor behält je Nummer die neueste Version.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Altbestand_wird_Version_1_mit_demselben_Preis_und_Schnappschuss()
+    {
+        var q = db.Praefix + "m6_";
+        await using (var host = db.NeuerHost(new() { ["Datenbank:SchemaPraefix"] = q }))
+        {
+            host.CreateClient().Dispose();
+        }
+        const string Fingerabdruck = """select coalesce(sum(('x' || substr(md5(id::text || version::text || coalesce(schnappschuss::text, '') || material::text || losgroesse::text || positionswert::text || geaendert_am::text), 1, 8))::bit(32)::bigint), 0) from "{q}kalkulation".kalkulation""";
+        var (dienste, kontext) = Dienste(q);
+        await using (dienste)
+        {
+            async Task Bis(string migration)
+            {
+                await using var scope = dienste.CreateAsyncScope();
+                await ((DbContext)scope.ServiceProvider.GetRequiredService(kontext)).GetService<IMigrator>().MigrateAsync(migration);
+            }
+            await Bis(VorVersionen);
+            // Stand v2026.12.17: Schnappschuss ohne Staffel und ohne Material.
+            await Ausfuehren(q, """update "{q}kalkulation".kalkulation set schnappschuss = (schnappschuss - 'staffel') #- '{ergebnis,material}'""");
+            var anzahl = await Zaehle(q, """select count(*) from "{q}kalkulation".kalkulation""");
+            var vorher = await Zaehle(q, Fingerabdruck);
+
+            Assert.True((await dienste.MigrierenAsync(markeSetzen: false)).Angewendet >= 1);
+            Assert.Equal(vorher, await Zaehle(q, Fingerabdruck));
+            Assert.Equal(anzahl, await Zaehle(q, $"""select count(*) from "{q}kalkulation".kalkulation where versionsnummer = 1 and status = 'InArbeit' and ohne_artikel and artikel is null and aenderungsgrund = '{Versionsregeln.GrundAltbestand}'"""));
+            Assert.Equal(0, await Zaehle(q, """select count(*) from "{q}kalkulation".arbeitsgang where zeitbezug <> 'JeTeil'"""));
+            Assert.Equal(0, (await dienste.MigrierenAsync(markeSetzen: false)).Angewendet);
+
+            await Bis(VorVersionen);
+            Assert.Equal(vorher, await Zaehle(q, Fingerabdruck));
+            Assert.True((await dienste.MigrierenAsync(markeSetzen: false)).Angewendet >= 1);
+            Assert.Equal(vorher, await Zaehle(q, Fingerabdruck));
+            // Die Suche läuft über die neu berechnete Spalte samt Index.
+            Assert.Equal(1, await Zaehle(q, "select count(*) from pg_indexes where schemaname = '{q}kalkulation' and indexname = 'ix_kalkulation_suche'"));
+        }
+
+        await using var neustart = db.NeuerHost(new() { ["Datenbank:SchemaPraefix"] = q });
+        using var kalkulator = neustart.Als(Systemrollen.Kalkulator, "900");
+        foreach (var zeile in (await Json(await kalkulator.GetAsync(U("/api/kalkulation")))).Zeilen().ToList())
+        {
+            var id = zeile.GetProperty("id").GetGuid();
+            var k = await Json(await kalkulator.GetAsync(U($"/api/kalkulation/{id}")));
+            Assert.Equal(1, k.GetProperty("fassung").GetProperty("versionsnummer").GetInt32());
+            Assert.Equal(["artikel", "ergebnis"], k.GetProperty("fassung").GetProperty("freigabehindernisse").EnumerateObject().Select(h => h.Name).Order());
+            // Unverändert neu gesichert: derselbe Preis, jetzt mit Staffel.
+            using var put = await kalkulator.PutAsJsonAsync(U($"/api/kalkulation/{id}"), new { version = k.GetProperty("version").GetInt32(), auftrag = k.GetProperty("auftrag") });
+            var danach = await Json(put);
+            Assert.Equal(zeile.GetProperty("preisJePreiseinheit").GetDecimal(), danach.GetProperty("ergebnis").GetProperty("preisJePreiseinheit").GetDecimal());
+            Assert.True(danach.GetProperty("schnappschuss").GetProperty("staffel").GetArrayLength() >= 1);
+        }
+
+        // Down mit mehreren Versionen: die neueste bleibt.
+        var (dienste2, kontext2) = Dienste(q);
+        await using (dienste2)
+        {
+            await Ausfuehren(q, """
+                insert into "{q}kalkulation".kalkulation (id, mandant_nummer, nummer, versionsnummer, status, bezeichnung, losgroesse, preiseinheit, einstellteile, ausschuss_prozent, regelwerk, material, erstellt_am, geaendert_am, version)
+                select gen_random_uuid(), mandant_nummer, nummer, 2, 'Verworfen', 'Fassung 2', losgroesse, preiseinheit, 0, 0, regelwerk, material, now(), now(), 1 from "{q}kalkulation".kalkulation where nummer = 1
+                """);
+            await using var scope = dienste2.CreateAsyncScope();
+            await ((DbContext)scope.ServiceProvider.GetRequiredService(kontext2)).GetService<IMigrator>().MigrateAsync(VorVersionen);
+            Assert.Equal(1, await Zaehle(q, """select count(*) from "{q}kalkulation".kalkulation where nummer = 1 and bezeichnung = 'Fassung 2'"""));
+            Assert.Equal(0, await Zaehle(q, """select count(*) from (select 1 from "{q}kalkulation".kalkulation group by mandant_nummer, nummer having count(*) > 1) x"""));
+        }
+    }
 }

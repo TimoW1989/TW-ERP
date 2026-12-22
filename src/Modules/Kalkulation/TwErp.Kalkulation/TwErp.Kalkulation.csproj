@@ -8,6 +8,12 @@
     <ProjectReference Include="..\..\Ressourcen\TwErp.Ressourcen.Contracts\TwErp.Ressourcen.Contracts.csproj" />
     <!-- Dokumente an der Kalkulation (IDokumentobjekt); implementiert das Plattformmodul dms, wenn installiert. -->
     <ProjectReference Include="..\..\Dms\TwErp.Dms.Contracts\TwErp.Dms.Contracts.csproj" />
+    <!-- Eigener Vertrag: Auskunft über freigegebene Versionen und das Ereignis der Freigabe. -->
+    <ProjectReference Include="..\TwErp.Kalkulation.Contracts\TwErp.Kalkulation.Contracts.csproj" />
+    <!-- Artikel, Werkstoff und Zuschnittgewicht; Verwendungsnachweise für Artikel und Index. -->
+    <ProjectReference Include="..\..\Material\TwErp.Material.Contracts\TwErp.Material.Contracts.csproj" />
+    <!-- Aufgabe an den Vertrieb nach der Freigabe. -->
+    <ProjectReference Include="..\..\Vorgang\TwErp.Vorgang.Contracts\TwErp.Vorgang.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

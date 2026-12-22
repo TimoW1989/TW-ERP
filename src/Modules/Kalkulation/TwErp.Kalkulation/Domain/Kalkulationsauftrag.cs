@@ -35,6 +35,29 @@ public sealed record Fremdbezug(
     int? LieferzeitAt = null,
     string? Lieferant = null);
 
+/// <summary>Worauf sich die Stückzeit te eines Arbeitsgangs bezieht (Konzept Plattenbearbeitung 7).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<Zeitbezug>))]
+public enum Zeitbezug
+{
+    JeTeil,
+
+    /// <summary>Sägen, Hobeln: te je Zuschnitt der führenden Materialposition, je Los auf ganze Zuschnitte aufgerundet.</summary>
+    JeZuschnitt,
+
+    /// <summary>te je Aufspannung mit <see cref="Arbeitsgang.TeileJeAufspannung"/> Teilen, je Los aufgerundet.</summary>
+    JeAufspannung,
+}
+
+/// <summary>
+/// Was kalkuliert wird: Zeichnungsteil aus dem Artikelstamm mit Index (Leitplanke F5) oder ausdrücklich ohne Artikel.
+/// </summary>
+/// <param name="Artikel">Artikelnummer, auch eines Vorartikels.</param>
+/// <param name="Index">Zeichnungsindex, für den gerechnet wird.</param>
+/// <param name="Zeichnungsnummer">Stand beim Sichern, zum Suchen und Anzeigen.</param>
+/// <param name="Kunde">Kunde als Text, bis es das Modul Partner gibt.</param>
+/// <param name="OhneArtikel">Bewusst ohne Artikel (Altbestand, Überschlag); so lässt sich die Kalkulation nicht freigeben.</param>
+public sealed record Teilbezug(string? Artikel = null, string? Index = null, string? Zeichnungsnummer = null, string? Kunde = null, bool OhneArtikel = false);
+
 /// <summary>
 /// Ein Arbeitsgang in der Fertigungsfolge: eigen (Arbeitsplatz, Zeiten nach REFA, getrennte Sätze, Konzept 3.3) oder fremd
 /// (<see cref="Fremd"/> gesetzt; Zeiten und Sätze zählen dann nicht).
@@ -56,6 +79,8 @@ public sealed record Fremdbezug(
 /// <param name="Detail">Optional: Detailkalkulation (Bearbeitungselemente), aus der tr und te stammen.</param>
 /// <param name="ZeitenUebersteuert">Mit Detail: tr/te wurden danach von Hand geändert (Detail bleibt erhalten).</param>
 /// <param name="Fremd">Fremdarbeitsgang: Abrechnung beim Fremdbearbeiter statt eigener Sätze.</param>
+/// <param name="Zeitbezug">te je Teil, je Zuschnitt oder je Aufspannung.</param>
+/// <param name="TeileJeAufspannung">Nur bei <see cref="Domain.Zeitbezug.JeAufspannung"/>: Teile, die zusammen gespannt sind.</param>
 public sealed record Arbeitsgang(
     string Nummer,
     string Bezeichnung,
@@ -73,7 +98,9 @@ public sealed record Arbeitsgang(
     bool SatzUngeteilt = false,
     Detailauftrag? Detail = null,
     bool ZeitenUebersteuert = false,
-    Fremdbezug? Fremd = null)
+    Fremdbezug? Fremd = null,
+    Zeitbezug Zeitbezug = Zeitbezug.JeTeil,
+    int? TeileJeAufspannung = null)
 {
     /// <summary>Wirksamer Rüstlohnsatz: übersteuert oder der Lohnsatz.</summary>
     public decimal RuestlohnWirksam() => RuestlohnsatzEuro ?? LohnsatzEuro;
@@ -154,7 +181,7 @@ public sealed record Zuschlagssaetze(
 /// <summary>Alles, was für eine Kalkulation eines Teils nötig ist (Paket 1: eine Staffelmenge = ein Fertigungslos).</summary>
 /// <param name="Bezeichnung">Teil, z. B. "Konsole 3 mm".</param>
 /// <param name="Losgroesse">Menge m in Stück (zugleich Fertigungslos), größer 0.</param>
-/// <param name="MaterialeinzelkostenJeStueck">MEK je Stück inklusive Verschnitt, ungerundet.</param>
+/// <param name="MaterialeinzelkostenJeStueck">Material pauschal je Stück inklusive Verschnitt, ungerundet; kommt zu den Materialpositionen hinzu.</param>
 /// <param name="MaterialHinweis">Rechenweg zum Material, z. B. "S235JR 3 mm, 0,59 kg inkl. Verschnitt".</param>
 /// <param name="Arbeitsgaenge">Fertigungsfolge aus eigenen und Fremdarbeitsgängen.</param>
 /// <param name="Einmalkosten">Einmalkosten mit Verrechnung.</param>
@@ -165,6 +192,9 @@ public sealed record Zuschlagssaetze(
 /// <param name="Einstellteile">Mehrmenge je Los: Einstellteile in Stück.</param>
 /// <param name="AusschussProzent">Mehrmenge je Los: Ausschuss in % (aufgerundet auf ganze Stück).</param>
 /// <param name="Schema">Verwendetes Kalkulationsschema (Kennung, Version); leer = Vorgabe des Mandanten bzw. STANDARD 1.</param>
+/// <param name="Materialpositionen">Strukturiertes Material: Zuschnitte und feste Mengen je Teil.</param>
+/// <param name="Teil">Artikel mit Index und Kunde.</param>
+/// <param name="Staffelmengen">Mengen der Staffel; die Losgröße ist die Hauptmenge und gehört immer dazu (<see cref="Staffelregeln"/>).</param>
 public sealed record Kalkulationsauftrag(
     string Bezeichnung,
     int Losgroesse,
@@ -178,4 +208,7 @@ public sealed record Kalkulationsauftrag(
     decimal? OberflaecheM2 = null,
     int Einstellteile = 0,
     decimal AusschussProzent = 0m,
-    Schemabezug? Schema = null);
+    Schemabezug? Schema = null,
+    IReadOnlyList<Materialposition>? Materialpositionen = null,
+    Teilbezug? Teil = null,
+    IReadOnlyList<int>? Staffelmengen = null);

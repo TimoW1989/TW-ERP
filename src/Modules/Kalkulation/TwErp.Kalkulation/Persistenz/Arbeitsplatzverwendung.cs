@@ -13,7 +13,7 @@ internal sealed class KalkulationArbeitsplatzverwendung(KalkulationDbContext db)
     {
         var nummern = await db.Kalkulationen.AsNoTracking()
             .Where(k => k.Arbeitsgaenge.Any(a => a.Arbeitsplatz == arbeitsplatznummer))
-            .OrderBy(k => k.Nummer).Select(k => k.Nummer).ToListAsync(ct);
+            .Select(k => k.Nummer).Distinct().OrderBy(n => n).ToListAsync(ct);
         return [.. nummern.Select(n => $"Kalkulation {n}")];
     }
 }

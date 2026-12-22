@@ -1,0 +1,268 @@
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import type { Materialbedarf } from '../../lib/api'
+import { formatDate } from '../../lib/datum'
+import { formatCurrency, formatNumber, parseNumber } from '../../lib/format'
+import type { Feldfehler } from '../../lib/kalkulationFormular'
+import { getTeile, type Massfeld, type Materialauswahl } from '../../lib/kalkulationsteil'
+import {
+  EINHEIT_TEXT,
+  istFlach,
+  leereMatZeile,
+  massText,
+  MENGENEINHEITEN,
+  setzePreis,
+  uebernimmRichtpreis,
+  ZUSCHNITTEINHEITEN,
+  type MatZeile,
+  type Rohteilvorschlag,
+} from '../../lib/materialFormular'
+import { hrefFor } from '../../lib/router'
+import { feldInZeile, fokussiere, zeilenrichtung } from '../../lib/tabellentasten'
+import { Auswahlliste, type Auswahltreffer } from '../Auswahlliste'
+import { Card } from '../Card'
+import { MessageStrip } from '../MessageStrip'
+
+const SPALTEN = [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Werkstoff', gedaempft: true }]
+const NEBENFELDER = ['mass2', 'mass3', 'endstaerke', 'dichte', 'kg'] as const
+
+/**
+ * Materialpositionen: Zuschnitte aus Platte, Blech, Stange oder Rohr mit mehreren Teilen je Zuschnitt, dazu feste Mengen je Teil. Artikel
+ * oder Werkstoff bringen Form, Dicke, Dichte und Richtpreis mit; Gewicht, ganze Zuschnitte und Kosten rechnet der Server. Kennt weder
+ * Seite noch Laden: Zeilen und Bedarf kommen herein, Änderungen gehen über `aendern` hinaus.
+ */
+export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, rohteil, onRohteil, feldfehler, details, nurLesen, richtpreise }: {
+  zeilen: readonly MatZeile[]
+  aendern: (f: (zeilen: MatZeile[]) => MatZeile[]) => void
+  /** Nummer eingegeben; die Seite sucht Artikel oder Werkstoff und füllt die Zeile. */
+  onMaterial: (key: number, nummer: string) => void
+  auswahl: Materialauswahl | null
+  bedarf: readonly Materialbedarf[]
+  /** Rohteil aus der Detailkalkulation, wenn es vom Material abweicht. */
+  rohteil: Rohteilvorschlag | null
+  onRohteil: () => void
+  feldfehler: Feldfehler
+  details: boolean
+  nurLesen: boolean
+  /** Darf die Richtpreise sehen (Verweis auf KA13). */
+  richtpreise: boolean
+}) {
+  const bereich = useRef<HTMLDivElement>(null)
+  const knopf = useRef<HTMLButtonElement>(null)
+  const ziel = useRef<number | null>(null)
+  const [offen, setOffen] = useState<Readonly<Record<number, boolean>>>({})
+  const werkstoffe = auswahl?.werkstoffe ?? []
+  const formen = auswahl?.formen ?? []
+  const preisHeute = (z: MatZeile) => werkstoffe.find((w) => w.nummer === z.werkstoff)?.richtpreisEuro ?? null
+  const veraltet = zeilen.filter((z) => z.herkunft === 'Richtpreis' && !z.beigestellt && preisHeute(z) !== null && preisHeute(z) !== parseNumber(z.preis || '0'))
+
+  useLayoutEffect(() => {
+    if (ziel.current === null || !bereich.current) return
+    fokussiere(feldInZeile(bereich.current, String(ziel.current), 'material'))
+    ziel.current = null
+  }, [zeilen])
+
+  const aendere = (key: number, f: (z: MatZeile) => MatZeile) => aendern((alle) => alle.map((z) => (z.key === key ? f(z) : z)))
+  const hinzu = () => {
+    const neu = leereMatZeile()
+    ziel.current = neu.key
+    aendern((alle) => [...alle, neu])
+  }
+  const entferne = (key: number) => {
+    aendern((alle) => alle.filter((z) => z.key !== key))
+    knopf.current?.focus()
+  }
+  const sucheMaterial = useMaterialsuche(werkstoffe)
+
+  const onTaste = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.defaultPrevented || nurLesen) return
+    const feld = e.target as HTMLElement
+    const i = zeilen.findIndex((z) => String(z.key) === feld.closest<HTMLElement>('[data-zeile]')?.dataset.zeile)
+    const richtung = i < 0 ? null : zeilenrichtung(e)
+    if (richtung === null) return
+    e.preventDefault()
+    const naechste = zeilen[i + richtung]
+    if (naechste) fokussiere(feldInZeile(e.currentTarget, String(naechste.key), feld.dataset.spalte ?? 'material'))
+    else if (richtung === 1 && e.key === 'Enter') knopf.current?.focus()
+  }
+
+  const summe = details ? bedarf.reduce((n, b) => n + (b.kostenJeLos ?? 0), 0) : 0
+  const spalten = 7 + (details ? 3 : 0) + (nurLesen ? 0 : 1)
+
+  return (
+    <Card title="Material" id="card-material" className="tw-material" actions={richtpreise ? <a className="tw-link" href={hrefFor({ page: 'richtpreise' })}>Richtpreise</a> : null}>
+      {veraltet.length > 0 ? (
+        <MessageStrip tone="warning" title="Richtpreis geändert." actions={nurLesen ? undefined : (
+          <button type="button" className="tw-btn" onClick={() => aendern((alle) => alle.map((z) => (veraltet.some((v) => v.key === z.key) ? uebernimmRichtpreis(z, werkstoffe.find((w) => w.nummer === z.werkstoff)) : z)))}>Richtpreise übernehmen</button>
+        )}>
+          {veraltet.map((z) => `${z.bezeichnung}: ${z.preis} → ${formatNumber(preisHeute(z) ?? 0)} €/kg`).join('; ')}
+        </MessageStrip>
+      ) : null}
+      {zeilen.length > 0 ? (
+        <div ref={bereich} className="tw-tabelle-region" onKeyDown={onTaste}>
+          <table className="tw-table tw-table-form tw-ag-tabelle tw-mat-tabelle" aria-labelledby="card-material">
+            <colgroup>
+              <col className="tw-mat-nr" />
+              <col />
+              <col className="tw-ag-zeit" />
+              <col className="tw-ag-zeit" />
+              <col className="tw-ag-zeit" />
+              <col className="tw-ag-zeit" />
+              <col className="tw-ag-zeit" />
+              {details ? <><col className="tw-ag-zeit" /><col className="tw-mat-einheit" /><col className="tw-ag-kosten" /></> : null}
+              {nurLesen ? null : <col className="tw-ag-weg" />}
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col">Artikel, Werkstoff</th>
+                <th scope="col">Material</th>
+                <th scope="col" className="tw-end tw-th-eingabe">L mm</th>
+                <th scope="col" className="tw-end tw-th-eingabe">B mm</th>
+                <th scope="col" className="tw-end tw-th-eingabe">Dicke, Ø</th>
+                <th scope="col" className="tw-end tw-th-eingabe" title="Fertige Teile aus einem Zuschnitt">Teile je Z.</th>
+                <th scope="col" className="tw-end tw-th-eingabe" title="Verschnitt in Prozent">Versch. %</th>
+                {details ? (
+                  <>
+                    <th scope="col" className="tw-end tw-th-eingabe">Preis</th>
+                    <th scope="col"><span className="tw-visually-hidden">Preis je</span></th>
+                    <th scope="col" className="tw-end">Kosten €</th>
+                  </>
+                ) : null}
+                {nurLesen ? null : <th scope="col"><span className="tw-visually-hidden">Entfernen</span></th>}
+              </tr>
+            </thead>
+            <tbody>
+              {zeilen.map((z, i) => (
+                <Zeile key={z.key} z={z} nr={i + 1} {...{ formen, details, nurLesen, spalten, sucheMaterial }} bedarf={bedarf[i]}
+                  offen={offen[z.key] ?? NEBENFELDER.some((f) => feldfehler[`mat-${z.key}-${f}`])}
+                  onOffen={(o) => setOffen((x) => ({ ...x, [z.key]: o }))}
+                  fehler={(f) => (feldfehler[`mat-${z.key}-${f}`] ? true : undefined)}
+                  onMaterial={(t) => onMaterial(z.key, t)}
+                  aendere={(f) => aendere(z.key, f)}
+                  onEntfernen={() => entferne(z.key)} />
+              ))}
+            </tbody>
+            {details && zeilen.length > 1 ? (
+              <tfoot><tr><td colSpan={9}>Material gesamt</td><td className="tw-end">{formatNumber(summe)}</td>{nurLesen ? null : <td />}</tr></tfoot>
+            ) : null}
+          </table>
+        </div>
+      ) : nurLesen ? <p className="tw-muted">Keine Materialposition; gerechnet wird mit dem pauschalen Betrag im Kopf.</p> : null}
+      {nurLesen ? null : (
+        <div className="tw-card-note tw-ag-fuss">
+          <button ref={knopf} type="button" className="tw-btn" onClick={hinzu}>Material hinzufügen</button>
+          {rohteil ? <button type="button" className="tw-btn" onClick={onRohteil}>{`Rohteil aus Detail ${rohteil.ag} übernehmen: ${rohteil.text}`}</button> : null}
+          {zeilen.length === 0 && !rohteil ? <p className="tw-caption">Zuschnitt, Abschnitt oder Kaufteil mit Gewicht und Preis; sonst genügt der Betrag je Stück im Kopf.</p> : null}
+        </div>
+      )}
+    </Card>
+  )
+}
+
+/** Artikel (ohne die kalkulierbaren Zeichnungsteile) vom Server und darunter die Werkstoffe als eigene Gruppe; bleibt über Zeichnungen stabil. */
+function useMaterialsuche(werkstoffe: Materialauswahl['werkstoffe']) {
+  const stoffe = useRef(werkstoffe)
+  useLayoutEffect(() => { stoffe.current = werkstoffe }, [werkstoffe])
+  const [suche] = useState(() => async (text: string, signal: AbortSignal): Promise<Auswahltreffer> => {
+    const teile = (await getTeile(text, signal)).filter((t) => !t.zeichnungsteil).slice(0, 20)
+    const worte = text.toLowerCase().split(/\s+/).filter(Boolean)
+    const passend = stoffe.current.filter((w) => worte.every((x) => `${w.nummer} ${w.bezeichnung}`.toLowerCase().includes(x)))
+    return { eintraege: [...teile.map((t) => ({ wert: t.nummer, text: t.nummer, gruppe: 'Artikel', zellen: [t.nummer, t.bezeichnung, t.werkstoffbezeichnung ?? '–'] })), ...passend.map((w) => ({ wert: w.nummer, text: w.nummer, gruppe: 'Werkstoff', zellen: [w.nummer, w.bezeichnung, `${formatNumber(w.dichteGcm3)} g/cm³`] }))], treffer: teile.length + passend.length }
+  })
+  return suche
+}
+
+function Zeile({ z, nr, formen, bedarf: b, details, nurLesen, spalten, offen, onOffen, fehler, sucheMaterial, onMaterial, aendere, onEntfernen }: {
+  z: MatZeile
+  nr: number
+  formen: Materialauswahl['formen']
+  bedarf?: Materialbedarf
+  details: boolean
+  nurLesen: boolean
+  spalten: number
+  offen: boolean
+  onOffen: (offen: boolean) => void
+  fehler: (feld: string) => true | undefined
+  sucheMaterial: (s: string, signal: AbortSignal) => Promise<Auswahltreffer>
+  onMaterial: (nummer: string) => void
+  aendere: (f: (z: MatZeile) => MatZeile) => void
+  onEntfernen: () => void
+}) {
+  const zuschnitt = z.art === 'Zuschnitt'
+  const masse = formen.find((f) => f.form === z.form)?.masse ?? []
+  const titel = (feld: Massfeld, sonst: string) => masse.find((m) => m.feld === feld)?.bezeichnung ?? sonst
+  const eingabe = (name: string, wert: string, label: string, setze: (t: string) => (x: MatZeile) => MatZeile, disabled = false) => (
+    <input className="tw-input-cell tw-input-end" inputMode="decimal" autoComplete="off" data-spalte={name} aria-label={`${label}, Material ${nr}`} title={label} value={wert} disabled={disabled} aria-invalid={fehler(name)}
+      onChange={(e) => aendere(setze(e.target.value))} />
+  )
+  const mass = (feld: Massfeld, sonst: string) => eingabe(feld, z.masse[feld], titel(feld, sonst), (t) => (x) => ({ ...x, masse: { ...x.masse, [feld]: t } }))
+  const neben = (name: string, text: string, einheit: string, feld: ReactNode) => <label key={name} className="tw-subfield">{text}{feld}{einheit}</label>
+  const hat = (feld: Massfeld) => masse.some((m) => m.feld === feld)
+  return (
+    <>
+      <tr data-zeile={z.key} className="tw-row-main">
+        <td>
+          <Auswahlliste zelle freitext className="tw-auswahl-mono" data-spalte="material" aria-label={`Artikel oder Werkstoff, Material ${nr}`} placeholder="Suche" keineTreffer="Weder Artikel noch Werkstoff gefunden." maxLength={40}
+            value={z.material} onChange={(e) => onMaterial(e.target.value)} spalten={SPALTEN} lade={sucheMaterial} aria-invalid={fehler('material')} />
+        </td>
+        <td>
+          <span className="tw-wachsend" data-text={z.bezeichnung}>
+            <textarea className="tw-input-cell" rows={1} data-spalte="name" aria-label={`Bezeichnung, Material ${nr}`} value={z.bezeichnung} maxLength={200}
+              onChange={(e) => { const t = e.target.value.replace(/\s*[\r\n]+\s*/g, ' '); aendere((x) => ({ ...x, bezeichnung: t })) }} />
+          </span>
+        </td>
+        {zuschnitt ? (
+          <>
+            <td>{z.form ? mass('laenge', 'Länge') : null}</td>
+            <td>{hat('breite') ? mass('breite', 'Breite') : null}</td>
+            <td>{z.form ? mass('mass1', 'Dicke') : null}</td>
+            <td>{eingabe('teile', z.teile, 'Teile je Zuschnitt', (t) => (x) => ({ ...x, teile: t }))}</td>
+          </>
+        ) : (
+          <>
+            <td colSpan={3} className="tw-end tw-muted">{`Menge je Teil in ${EINHEIT_TEXT[z.einheit] ?? z.einheit}`}</td>
+            <td>{eingabe('menge', z.menge, 'Menge je Teil', (t) => (x) => ({ ...x, menge: t }))}</td>
+          </>
+        )}
+        <td>{eingabe('verschnitt', z.verschnitt, 'Verschnitt in Prozent', (t) => (x) => ({ ...x, verschnitt: t }))}</td>
+        {details ? (
+          <>
+            <td>{eingabe('preis', z.beigestellt ? '' : z.preis, 'Preis', (t) => (x) => setzePreis(x, t), z.beigestellt)}</td>
+            <td><Auswahlliste zelle aria-label={`Preis je, Material ${nr}`} value={z.einheit} onChange={(e) => aendere((x) => ({ ...setzePreis(x, x.preis), einheit: e.target.value }))} eintraege={zuschnitt ? ZUSCHNITTEINHEITEN : MENGENEINHEITEN} /></td>
+            <td className="tw-end">{b?.kostenJeLos === undefined ? '–' : formatNumber(b.kostenJeLos)}</td>
+          </>
+        ) : null}
+        {nurLesen ? null : <td><button type="button" tabIndex={-1} className="tw-btn tw-btn-transparent" title="Entfernen" aria-label={`Material ${nr} entfernen`} onClick={onEntfernen}>×</button></td>}
+      </tr>
+      <tr data-zeile={z.key} className="tw-row-sub">
+        <td colSpan={spalten}>
+          <p className="tw-caption tw-cell-wrap" aria-label={`Bedarf, Material ${nr}`}>
+            {[
+              zuschnitt && z.form ? `${formen.find((f) => f.form === z.form)?.bezeichnung ?? z.form} ${massText(z)}` : null,
+              z.endstaerke.trim() && z.endstaerke !== z.masse.mass1 ? `gehobelt auf ${z.endstaerke} mm${b?.abtragMm ? ` (Abtrag ${formatNumber(b.abtragMm, 1)} mm)` : ''}` : null,
+              b?.zuschnitte != null ? `${formatNumber(b.zuschnitte, 0)} ${b.zuschnitte === 1 ? 'Zuschnitt' : 'Zuschnitte'}${b.freiePlaetze ? `, ${b.freiePlaetze} Plätze frei` : ''}` : null,
+              b?.einsatzKg != null ? `${formatNumber(b.einsatzKg, 3)} kg` : null,
+              z.beigestellt ? 'beigestellt' : details && z.herkunft === 'Richtpreis' ? `Richtpreis${z.stand ? ` vom ${formatDate(z.stand)}` : ''}` : details && z.stand ? `Preis von Hand vom ${formatDate(z.stand)}` : null,
+            ].filter(Boolean).join(' · ') || 'Artikel oder Werkstoff wählen, dann das Zuschnittmaß.'}
+            {' '}
+            <button type="button" className="tw-link" aria-expanded={offen} onClick={() => onOffen(!offen)}>{offen ? 'weniger' : 'mehr'}<span className="tw-visually-hidden">{` Angaben zu Material ${nr}`}</span></button>
+          </p>
+          {offen ? (
+            <div className="tw-subfields">
+              <span className="tw-subfield">Art
+                <Auswahlliste zelle className="tw-auswahl-m" aria-label={`Art, Material ${nr}`} value={zuschnitt ? z.form : 'Menge'} onChange={(e) => { const w = e.target.value; aendere((x) => (w === 'Menge' ? { ...x, art: 'Menge', form: '', endstaerke: '', einheit: 'STK' } : { ...x, art: 'Zuschnitt', form: w, endstaerke: '', einheit: x.art === 'Menge' ? 'KG' : x.einheit })) }}
+                  eintraege={[...formen.map((f) => ({ wert: f.form, text: f.bezeichnung })), { wert: '', text: 'Zuschnitt, Gewicht von Hand' }, { wert: 'Menge', text: 'Menge je Teil' }]} />
+              </span>
+              {hat('mass2') ? neben('mass2', titel('mass2', 'Maß 2'), 'mm', mass('mass2', 'Maß 2')) : null}
+              {hat('mass3') ? neben('mass3', titel('mass3', 'Maß 3'), 'mm', mass('mass3', 'Maß 3')) : null}
+              {istFlach(z) ? neben('endstaerke', 'Endstärke', 'mm', eingabe('endstaerke', z.endstaerke, 'Endstärke nach dem Hobeln', (t) => (x) => ({ ...x, endstaerke: t }))) : null}
+              {zuschnitt && z.form ? neben('dichte', 'Dichte', 'g/cm³', eingabe('dichte', z.dichte, 'Dichte', (t) => (x) => ({ ...x, dichte: t }))) : null}
+              {zuschnitt && !z.form ? neben('kg', 'Gewicht je Zuschnitt', 'kg', eingabe('kg', z.kg, 'Gewicht je Zuschnitt', (t) => (x) => ({ ...x, kg: t }))) : null}
+              <label className="tw-check tw-caption"><input type="checkbox" checked={z.beigestellt} onChange={(e) => { const an = e.target.checked; aendere((x) => ({ ...x, beigestellt: an })) }} />vom Kunden beigestellt</label>
+              {details && b?.kostenweg ? <span className="tw-subfield tw-cell-wrap">{`${b.kostenweg} = ${formatCurrency(b.kostenJeLos ?? 0)}`}</span> : null}
+            </div>
+          ) : null}
+        </td>
+      </tr>
+    </>
+  )
+}

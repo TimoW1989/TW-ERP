@@ -119,7 +119,9 @@ test.describe('als Vertrieb', () => {
   test.use({ rolle: 'vertrieb' })
   test('sieht die Aufgaben der Arbeitsvorbereitung nicht, „Alle Rollen“ steht nicht zur Wahl', async ({ page, request }) => {
     await page.goto('/#/aufgaben')
-    await expect(page.getByText('Nichts zu tun.')).toBeVisible()
+    // Freigegebene Kalkulationen anderer Tests melden sich beim Vertrieb; Aufgaben der AV nie.
+    await expect(page.getByText(/Nichts zu tun\.|Preis weitergeben/).first()).toBeVisible()
+    await expect(page.getByText('Artikel freigeben')).toHaveCount(0)
     await page.getByLabel('Zuständig').click()
     await expect(page.getByRole('option')).toHaveCount(2)
     expect((await request.get(`${AUFGABEN}?sicht=Alle`)).status()).toBe(403)
@@ -132,7 +134,7 @@ test('SM36: Automatik aus- und einschalten, Vorgaben sichern mit Fehler am Feld'
   expect((await request.put('/api/vorgang/einstellungen', { data: { ...vorher, typen: vorher.typen.map((t) => ({ ...t, fristStunden: 16 })) } })).status()).toBe(200)
   await tcodeOeffnen(page, 'SM36')
   const liste = page.getByRole('table', { name: 'Automatikliste' })
-  await expect(liste.getByRole('row')).toHaveCount(3)
+  await expect(liste.getByRole('row')).toHaveCount(4)
   await liste.getByRole('button', { name: 'Offene Freigaben melden ausschalten' }).click()
   await bestaetige(page, '„Offene Freigaben melden“ ausschalten?', 'Ausschalten')
   await expect(liste.getByRole('row', { name: /^Offene Freigaben melden/ })).toContainText('aus')

@@ -18,6 +18,7 @@ namespace TwErp.Kalkulation.Domain;
 /// <param name="SchemaBezug">Regelwerk 2: verwendetes Schema (Kennung, Version).</param>
 /// <param name="SchemaBezeichnung">Regelwerk 2: Bezeichnung des Schemas zum Zeitpunkt.</param>
 /// <param name="Benutzer">Regelwerk 2: wer gesichert hat.</param>
+/// <param name="Staffel">Preise aller Staffelmengen; null in Schnappschüssen aus der Zeit vor den gespeicherten Staffeln.</param>
 public sealed record Schnappschuss(
     int Regelwerk,
     DateTimeOffset Zeitpunkt,
@@ -31,16 +32,17 @@ public sealed record Schnappschuss(
     Kalkulationsergebnis? Ergebnis = null,
     Schemabezug? SchemaBezug = null,
     string? SchemaBezeichnung = null,
-    string? Benutzer = null)
+    string? Benutzer = null,
+    IReadOnlyList<Staffelstufe>? Staffel = null)
 {
     /// <summary>Schnappschuss Regelwerk 2 aus einem Ergebnis des Rechenkerns.</summary>
-    public static Schnappschuss Aus(Kalkulationsergebnis ergebnis, Schemabezug schema, DateTimeOffset zeitpunkt, string? benutzer)
+    public static Schnappschuss Aus(Kalkulationsergebnis ergebnis, Schemabezug schema, DateTimeOffset zeitpunkt, string? benutzer, IReadOnlyList<Staffelstufe>? staffel = null)
     {
         ArgumentNullException.ThrowIfNull(ergebnis);
         ArgumentNullException.ThrowIfNull(schema);
         return new(ergebnis.Regelwerk, zeitpunkt, ergebnis.Losgroesse, ergebnis.Preiseinheit, [], ergebnis.HerstellkostenJeStueck,
             ergebnis.VerkaufspreisExakt / ergebnis.Losgroesse, ergebnis.PreisJePreiseinheit, ergebnis.Positionswert, ergebnis, schema,
-            ergebnis.SchemaBezeichnung, benutzer);
+            ergebnis.SchemaBezeichnung, benutzer, staffel);
     }
 }
 
