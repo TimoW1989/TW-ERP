@@ -99,8 +99,9 @@ mandanteneigene Tabellen ist automatisch nach dem Mandanten gefiltert; ohne Mand
 zusätzlich `ausgang`/`eingang` (Ereignisse), der Kern `kern.nummernkreis`.
 
 **Datenbankverbindungen.** Eine Anfrage hält höchstens eine Verbindung. Braucht ein Endpunkt in seiner Transaktion eine zweite (Nummernkreis im Schema `kern`, Rechteauskunft
-eines anderen Moduls), trägt er `.ZweiVerbindungen()`: Höchstens ein Drittel des Pools steht diesen Anfragen gleichzeitig offen, sonst warteten sie alle aufeinander. Lieber vorher
-lesen, dann schreiben. In den Datenbanktests zählt `Verbindungszaehler` mit; eine zweite Verbindung ohne Kennzeichen und jede dritte lässt die Anfrage scheitern. Ist keine Verbindung
+eines anderen Moduls), trägt er `.ZweiVerbindungen()`: Höchstens ein Drittel des Pools steht diesen Anfragen gleichzeitig offen, sonst warteten sie alle aufeinander. Ein Dienst
+hinter einem Vertrag belegt den Platz selbst (`Verbindungsvorrat.BelegenAsync` vor der Transaktion, der Endpunkt trägt `eigeneGrenze: true`), denn andere Module rufen ihn ohne
+Endpunkt. Lieber vorher lesen, dann schreiben. In den Datenbanktests zählt `Verbindungszaehler` mit; eine zweite Verbindung ohne Kennzeichen und jede dritte lässt die Anfrage scheitern. Ist keine Verbindung
 frei (Pool, `53300`, Datenbank startet), antwortet der Host 503 mit `Retry-After`; die Oberfläche wiederholt lesende Anfragen zweimal und zeigt sonst „Der Server ist gerade
 ausgelastet“. Jeder andere unerwartete Fehler ist ein 500 mit deutscher Meldung und einer Kennung, unter der er im Protokoll steht.
 

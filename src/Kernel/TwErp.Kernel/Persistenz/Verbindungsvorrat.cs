@@ -8,8 +8,11 @@ namespace TwErp.Kernel.Persistenz;
 /// Kennzeichen eines Endpunkts, der in seiner Transaktion eine zweite Datenbankverbindung braucht (Nummernkreis, Auskunft eines anderen
 /// Moduls). Ein Test meldet jeden Endpunkt, der das ohne Kennzeichen tut.
 /// </summary>
-/// <param name="EigeneGrenze">Der Endpunkt begrenzt sich selbst (Dateiempfang) und zählt nicht zum gemeinsamen Vorrat.</param>
+/// <param name="EigeneGrenze">Der Dienst dahinter begrenzt selbst (Dateiempfang, Vorartikel), der Endpunkt belegt keinen Platz.</param>
 public sealed record ZweiVerbindungenMetadata(bool EigeneGrenze);
+
+/// <summary>Kein Platz im <see cref="Verbindungsvorrat"/>; der Host antwortet 503.</summary>
+public sealed class KeineVerbindungFreiException() : Exception("Innerhalb der Wartezeit wurde kein Platz für eine zweite Datenbankverbindung frei.");
 
 /// <summary>
 /// Hält für die zweite Verbindung immer genug frei: Belegten gleichzeitig so viele dieser Anfragen den Pool, wie er fasst, wartete jede auf
@@ -23,11 +26,27 @@ public sealed class Verbindungsvorrat(int poolgrenze) : IDisposable
 
     public static int Plaetze(int poolgrenze) => Math.Max(1, poolgrenze / 3);
 
-    public Task<bool> BelegenAsync(CancellationToken ct) => _plaetze.WaitAsync(Wartezeit, ct);
-
-    public void Freigeben() => _plaetze.Release();
+    /// <summary>
+    /// Vor dem Beginn der Transaktion belegen, danach freigeben. Dienste hinter einem Vertrag belegen selbst: Ihr Aufrufer weiß nichts von
+    /// der zweiten Verbindung. Wird in der Wartezeit nichts frei: <see cref="KeineVerbindungFreiException"/> (503).
+    /// </summary>
+    public async Task<IDisposable> BelegenAsync(CancellationToken ct) =>
+        await _plaetze.WaitAsync(Wartezeit, ct) ? new Platz(_plaetze) : throw new KeineVerbindungFreiException();
 
     public void Dispose() => _plaetze.Dispose();
+
+    private sealed class Platz(SemaphoreSlim plaetze) : IDisposable
+    {
+        private int _frei;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _frei, 1) == 0)
+            {
+                plaetze.Release();
+            }
+        }
+    }
 }
 
 public static class Verbindungsgrenze
@@ -51,19 +70,8 @@ public static class Verbindungsgrenze
         return eigeneGrenze ? builder : builder.AddEndpointFilter(async (context, next) =>
         {
             var http = context.HttpContext;
-            var vorrat = http.RequestServices.GetRequiredService<Verbindungsvorrat>();
-            if (!await vorrat.BelegenAsync(http.RequestAborted))
-            {
-                return Ausgelastet(http);
-            }
-            try
-            {
-                return await next(context);
-            }
-            finally
-            {
-                vorrat.Freigeben();
-            }
+            using var platz = await http.RequestServices.GetRequiredService<Verbindungsvorrat>().BelegenAsync(http.RequestAborted);
+            return await next(context);
         });
     }
 }

@@ -724,7 +724,8 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 - 2026-12-23 Welle 2: 8 Kalkulation Paket 3, 11a `partner` Pakete 1 und 2; Release v2026.12.18.
 - 2026-12-23 `53300` („keine freien Verbindungen“) und der einmalige HTTP 500 einer Kalkulationsseite: der Auslöser war die Testumgebung (gemessen: ein Lauf der Datenbanktests 64, ein
   E2E-Lauf 12 von 97 Verbindungen; zwei Arbeitskopien mit Datenbanktests zugleich reichen). Beim Nachmessen fand sich ein Fehler im Programm: acht Endpunkte halten zwei Verbindungen; liefen so viele davon gleichzeitig, wie der Pool fasst, warteten alle
-  aufeinander, bis jede Anfrage scheiterte. Jetzt begrenzt, in jedem Datenbanktest überwacht, Überlast als 503 in Klartext.
+  aufeinander, bis jede Anfrage scheiterte. Jetzt begrenzt (am Endpunkt, beim Vorartikel im
+  Dienst, weil andere Module ihn über den Vertrag rufen), in jedem Datenbanktest überwacht, Überlast als 503 in Klartext.
 - 2026-12-22 Welle 1: 5b Fräsen und Bohren, 9 `dms`-Minimum, 9a `vorgang`-Kern und Automatik; Release v2026.12.17.
 - 2026-12-22 Wackler `BetriebsdienstTests` „Festgehaltene_Datei…“: Fehler im Test. Er gab die festgehaltene Datei erst am Ende frei; las der Hintergrundaufruf sie gerade, scheiterte
   das Aufräumen des Ordners. Der Test wartet jetzt auf den Aufruf.

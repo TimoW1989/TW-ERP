@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Mengen;
+using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
 using TwErp.Material.Domain;
@@ -11,7 +12,7 @@ namespace TwErp.Material.Persistenz;
 /// laufen über eine Sperre nacheinander (eine Nummer, kein zweiter Artikel); der eindeutige Index in der Datenbank ist das
 /// zweite Netz, falls jemand denselben Schlüssel gerade in MM02 einträgt.
 /// </summary>
-internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zaehleinheiten, Artikelnummern nummern, IAktuellerBenutzer benutzer) : IVorartikel
+internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zaehleinheiten, Artikelnummern nummern, IAktuellerBenutzer benutzer, Verbindungsvorrat vorrat) : IVorartikel
 {
     private static readonly TimeSpan Geduld = TimeSpan.FromSeconds(30);
 
@@ -26,6 +27,8 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
         var ende = DateTime.UtcNow + Geduld;
         while (true)
         {
+            // Nummernkreis und Einheiten brauchen in der Transaktion eine zweite Verbindung. Beim Warten auf die Sperre ist der Platz frei.
+            using (await vorrat.BelegenAsync(ct))
             await using (var transaktion = await db.Database.BeginTransactionAsync(ct))
             {
                 // Nur versuchen, nicht warten: Wartende halten sonst alle Verbindungen, und dem Ersten fehlt die für den Nummernkreis.

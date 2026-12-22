@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using TwErp.Kernel.Persistenz;
+using TwErp.Kernel.Tenancy;
+using TwErp.Material.Contracts;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Testhilfen;
 
@@ -31,6 +33,21 @@ public sealed class VerbindungenDatenbankTests(DatenbankFixture db) : IClassFixt
         var antworten = await Task.WhenAll(schreiben.Concat(lesen));
 
         Assert.All(antworten, a => Assert.True(a.IsSuccessStatusCode, $"{a.RequestMessage?.Method} {a.RequestMessage?.RequestUri}: {a.StatusCode}"));
+    }
+
+    /// <summary>Über den Vertrag, ohne Endpunkt: Der Dienst begrenzt selbst (daran hing der erste Lauf mit kleinem Pool).</summary>
+    [DatenbankFact]
+    public async Task Vertrag_Vorartikel_vierzig_gleichzeitig_mit_sechs_Verbindungen()
+    {
+        await using var host = db.NeuerHost(new() { ["ConnectionStrings:TwErp"] = Knapp(6, 15) });
+
+        var ergebnisse = await Task.WhenAll(Enumerable.Range(1, 40).Select(async i =>
+        {
+            await using var scope = Systemkontext.Beginnen(host.Services, "900", "Test");
+            return await scope.ServiceProvider.GetRequiredService<IVorartikel>().AnlegenOderFindenAsync(new("Demo Pool", $"VERTRAG-{i}", "A", "Probe", "drehteil"));
+        }));
+
+        Assert.All(ergebnisse, e => Assert.Equal(Vorartikelbefund.Angelegt, e.Befund));
     }
 
     [DatenbankFact]

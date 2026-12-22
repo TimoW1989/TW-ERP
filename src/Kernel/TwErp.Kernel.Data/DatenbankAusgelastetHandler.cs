@@ -31,6 +31,8 @@ internal sealed partial class DatenbankAusgelastetHandler(ILogger<DatenbankAusge
         {
             switch (e)
             {
+                case KeineVerbindungFreiException:
+                    return "Vorrat belegt";
                 case PostgresException { SqlState: PostgresErrorCodes.TooManyConnections or PostgresErrorCodes.CannotConnectNow } p:
                     return p.SqlState;
                 case NpgsqlException { InnerException: TimeoutException } n when n.Message.Contains("connection pool", StringComparison.OrdinalIgnoreCase):
