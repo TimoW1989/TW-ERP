@@ -31,7 +31,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    je Werkzeug, Werkstückwechsel) je Arbeitsplatz/Arbeitsplatzart statt fest im Kopf, verwendete
    Schnittwerte beim Übernehmen festhalten („Stand von damals“), Ausdrehen und „Anzahl“ an jedem
    Typ, Kurzbausteine, KA11-Filter mit Klartext; Kalibrierfaktor je Arbeitsplatz × Werkstoffgruppe.
-   *Stand 21.12.2026:* umgesetzt (nicht committet): P1–P4/N1–N3 mit Migration (P→P2, N→N1), Vorgaben und
+   *Stand 21.12.2026:* umgesetzt: P1–P4/N1–N3 mit Migration (P→P2, N→N1), Vorgaben und
    Kalibrierfaktor je Arbeitsplatz (CR02, Herkunft im Detail), Schnittwertstand mit „Neu rechnen“, Anzahl,
    Ausdrehen, KA11 mit Klartext; offen: Kurzbausteine, Kalibrierfaktor je Werkstoffgruppe, Ø außen nach
    Absatz automatisch (folgt Ausgangs-Ø), Bohren außermittig ohne Prüfung angetriebener Werkzeuge.
@@ -65,7 +65,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    Umgebungskennung, Konfiguration/Cookie/Data-Protection je Umgebung, Umgebungsmarke in der DB,
    Migrieren-Befehl, /health mit DB, Windows-Dienst/systemd, release.yml, `twerp-betrieb`
    (einrichten, aktualisieren, zurück, sichern). Paket 2: Linux-Server (je Umgebung ein Container oder eine VM im eigenen Netz, Reverse Proxy, HTTPS).
-   *Stand 21.12.2026 (nicht committet):* Paket 1 fertig, alle Prüfstufen grün (format, typecheck, lint, npm test,
+   *Stand 21.12.2026:* Paket 1 fertig, alle Prüfstufen grün (format, typecheck, lint, npm test,
    test:all 482/85/20, freigabe.ps1). Umgebung `Umgebung:Kennung` (Chip PROD, Band DEV, Titel, Favicon), Cookie/
    Data-Protection je Umgebung, `kern.installation` + Startprüfung, `TwErp.Host migrieren [--marke-setzen]`,
    `--version`, `--konfig`/`TWERP_KONFIG`, `/health` mit DB, Dienstbetrieb, ForwardedHeaders, Prod ohne Demodaten,
@@ -108,7 +108,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    Versand), Ausnahme `material.rezyklat.freigeben` mit dem ersten Beleg, Zeugnisdatei über DMS, Bestand/Lagerplatz je
    Charge (Lager), Chargenzuordnung aus Fertigungsauftrag und Wareneingang.
    Bezug Kalkulation/Auftrag/Bestand je Artikel + Index, Zeichnungsdateien je Index (DMS).
-   Stand 21.12.2026 (Paket B2, nicht committet): in `ressourcen` Tabellen `betriebsmittel` und `energiepreis`, Energiebedarf
+   Stand 21.12.2026 (Paket B2): in `ressourcen` Tabellen `betriebsmittel` und `energiepreis`, Energiebedarf
    als jsonb am Arbeitsplatz (Migration `BetriebsmittelEnergie`, bestehende Plätze `[]`). Betriebsmittel: Art Werkzeug/
    Vorrichtung/Form/Prüfmittel/Sonstiges, Nummernkreis `ressourcen.betriebsmittel` (`BM-00001`), Status, Eigentum eigen/
    Kunde (Kunde als Text bis `partner`, Kennzeichnung des Kunden), Arbeitsplatz (Nummer) und Lagerort, Prüf-/Wartungsfrist
@@ -146,7 +146,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
 2d. ~~**`fertigungsplanung` aufteilen:**~~ (erledigt 21.12., Umbenennung in `ressourcen`; `fertigung`/`plantafel` folgen laut 2e) Stamm (Arbeitsplätze, Kapazität, Kalender) → Modul `ressourcen`;
    Fertigungsaufträge später → `fertigung`; Plantafel → `plantafel`. Jetzt umbenennen, solange nur Demodaten
    existieren (Migration, T-Codes bleiben). Danach Kern-Datenmodell Paket B2 (Betriebsmittel, Energie) in `ressourcen`.
-   *Stand 21.12.2026 (nicht committet):* umbenannt. Projekte `TwErp.Ressourcen`/`.Contracts`/`.Tests`, Namensraum,
+   *Stand 21.12.2026:* umbenannt. Projekte `TwErp.Ressourcen`/`.Contracts`/`.Tests`, Namensraum,
    Kennung, Schema und Route `/api/ressourcen`, Rechte `ressourcen.*`, Manifest „Ressourcen“, Launchpad-Gruppe
    „Ressourcen“ (Kachel „Arbeitsplätze“), T-Codes CR01/CR02/OP4A/SCAL/CM01 unverändert. Übergang bestehender
    Installationen: Manifest `FruehereKennungen = ["fertigungsplanung"]`; `Schemaumzug` benennt das alte Schema vor
@@ -162,13 +162,13 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    strikte Trennung bleibt (eigene Prozesse, Datenbanken, Cookies). Dev-Kennzeichnung dezenter: kleiner Hinweis
    „Entwicklung · Version …“ in der Kopfleiste statt Band; Titel `[DEV]` und eigenes Favicon bleiben. Optional
    gemeinsame Startadresse. Danach Release.
-   *Stand 21.12.2026 (nicht committet):* gebaut. `Umgebung:Partner:Adresse`/`:Name` → `partner` in `/api/system`;
+   *Stand 21.12.2026:* gebaut. `Umgebung:Partner:Adresse`/`:Name` → `partner` in `/api/system`;
    Anmeldeseite mit Umgebungswahl (Link auf die Partneranmeldung, aktuelle Umgebung `aria-current`); Dev-Hinweis in
    der ShellBar (`warning` auf `warning-soft`); `twerp-betrieb einrichten`/`aktualisieren` tragen den Partner nach.
    Nebenbei: Tastenhinweis im Knopf (`.tw-btn-key`) mit geladenem Mono-Schnitt 400 statt Kunstfett. Offen:
    gemeinsame Startadresse (optional), Release.
 2g. **Anmeldeseite Variante A (Entwurf 21.12.)** (Nutzer 21.12.: nach Empfehlung umsetzen, Sofort und Folgepaket aus
-   dem Gutachten zur Anmeldeseite). *Stand 21.12.2026 (nicht committet):* gebaut. Umgebungswahl als beschriftete
+   dem Gutachten zur Anmeldeseite). *Stand 21.12.2026:* gebaut. Umgebungswahl als beschriftete
    Zeile „Umgebung“, gewählte Umgebung hell mit Haken (`accent-soft`, in Dev `warning-soft`), `aria-current="page"`,
    Hilfetext einzeilig; Umgebungs-Badge im Kartenkopf, Version einmal in der neuen Fußzeile der Karte; Dev:
    Kartenkante und 3-px-Linie unter der Kopfleiste in `--warning` (Linie auch nach der Anmeldung). Fehlertext bei
@@ -180,7 +180,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    Visual-Baselines neu (Kopfleiste und Tastenkappe ändern jede Seite).
 
 2e. **Reihenfolge (Nutzer 21.12.2026, Entwürfe und Empfehlungen freigegeben):**
-   1. **R1 Funde der AV-Testrunde:** Charge nicht überbuchen (Rest vorschlagen, Überverbrauch nur mit Begründung,
+   1. ~~**R1 Funde der AV-Testrunde**~~ (erledigt 22.12.): Charge nicht überbuchen (Rest vorschlagen, Überverbrauch nur mit Begründung,
       Hinweis bei Los schwerer als Einsatz); Suche nach einzelnen Wörtern, Ø und Leerzeichen egal, Werkstoff auch
       über Kurznamen; Rückfrage bei ungesicherten Änderungen auf allen Pflegeseiten; Rolle AV: Kalkulationen anlegen,
       Zeiten und Arbeitsgänge ändern, Kosten und Preise sehen (Zuschläge/Gewinn, Löschen, Freigabe beim Kalkulator).
@@ -459,7 +459,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
-- 2026-12-22 Paket R1 Funde der AV-Testrunde (2e.1).
+- 2026-12-22 `2e1de30` Paket R1 Funde der AV-Testrunde (2e.1); Release v2026.12.8.
 - 2026-12-22 Sporadisch roter E2E „Direktlink“ (und „Anmelden, falsches Passwort“): Fehler im Server, nicht im Test. Stand nach einem Fehlversuch der Zähler nicht auf 0, setzte ihn jede richtige Anmeldung zurück; zwei gleichzeitige Anmeldungen desselben Benutzers stießen am Concurrency-Stempel zusammen und eine bekam 401. Gleichzeitige Fehlversuche zählten aus demselben Grund nicht alle (Kontosperre umgehbar). Jetzt Wiederholung mit frischem Stand; 120 von 120 Läufen ohne Retry grün.
 - 2026-12-22 `e60c4ec` Kalkulation Paket 2 Schema als Daten (Backlog 4); Konzepte Artikelanlage, Anfragebearbeitung, Detailkalkulation je Technologie, Plattenbearbeitung; Release v2026.12.7.
 - 2026-12-21 `ac4443d` Kalkulation Paket 1 Rechenkern (Backlog 3, Konzept kalkulation-ausbau.md); Release v2026.12.6.
