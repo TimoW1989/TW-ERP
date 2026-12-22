@@ -535,6 +535,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-22 `3e3a269` Pakete N1+N2+A1 Nummernkreise, Artikelarten, Vorartikel (2e.4); Release v2026.12.11.
 - 2026-12-22 `bebc1cd` Paket G2 Kalkulationsseite (2e.3); Release v2026.12.10.
 - 2026-12-22 `75f9792` Paket G1 GUI-Rahmen (2e.2); Release v2026.12.9.
 - 2026-12-22 `2e1de30` Paket R1 Funde der AV-Testrunde (2e.1); Release v2026.12.8.
