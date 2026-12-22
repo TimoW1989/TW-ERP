@@ -179,7 +179,7 @@ export async function demoWelle(request: APIRequestContext): Promise<number> {
 
 /** Detaildialog des Arbeitsgangs öffnen (Schaltfläche „Detail“) und warten, bis te gerechnet ist. */
 export async function openDetail(page: Page, ag: string) {
-  await page.getByRole('button', { name: new RegExp(`^Detail\\s*Arbeitsgang ${ag}$`) }).click()
+  await page.getByRole('button', { name: new RegExp(`Detail\\s*Arbeitsgang ${ag}$`) }).click()
   const dialog = page.getByRole('dialog', { name: new RegExp(`^Detailkalkulation Arbeitsgang ${ag}`) })
   await expect(dialog).toBeVisible()
   return dialog

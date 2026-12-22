@@ -166,6 +166,7 @@ internal static class SchemaEndpunkte
         g.MapPost("/{id:guid}/aktivieren", Aktivieren).Berechtigung(KalkulationBerechtigungen.SchemaAendern);
         g.MapPost("/{id:guid}/neue-version", NeueVersion).Berechtigung(KalkulationBerechtigungen.SchemaAendern);
         g.MapPost("/{id:guid}/vorgabe", AlsVorgabe).Berechtigung(KalkulationBerechtigungen.SchemaAendern);
+        g.MapPost("/{id:guid}/stilllegen", Stilllegen).Berechtigung(KalkulationBerechtigungen.SchemaAendern);
     }
 
     private static async Task<IResult> Auswahl(HttpContext http, string? kennung, int? version, CancellationToken ct)
@@ -387,6 +388,42 @@ internal static class SchemaEndpunkte
         return await Sichern(db, eintrag, aktion.Version, ct);
     }
 
+    /// <summary>
+    /// Aktives Schema ohne Nachfolger ablösen, damit Test- und Fehlanlagen aus der Auswahl verschwinden. Nur wenn es weder
+    /// Vorgabe ist noch eine Kalkulation es verwendet; zurück geht es über eine neue Version.
+    /// </summary>
+    private static async Task<IResult> Stilllegen(Guid id, SchemaAktion? aktion, KalkulationDbContext db, CancellationToken ct)
+    {
+        var eintrag = await Laden(db, id, ct, verfolgen: true);
+        if (eintrag is null)
+        {
+            return NichtGefunden(id);
+        }
+        if (aktion is null || eintrag.Version != aktion.Version)
+        {
+            return Konflikt(eintrag.Version);
+        }
+        if (eintrag.Status != Schemastatus.Aktiv)
+        {
+            return NichtStilllegbar($"Schema {eintrag.Bezugstext} ist {Statustext(eintrag.Status)}; stilllegen lässt sich nur ein aktives.");
+        }
+        // Ohne gekennzeichnete Vorgabe gilt ein Ersatz (Schemabestand.VorgabeAsync); auch der muss aktiv bleiben.
+        if (eintrag.Vorgabe || (await Schemabestand.VorgabeAsync(db, ct))?.Id == id)
+        {
+            return NichtStilllegbar($"Schema {eintrag.Bezugstext} ist die Vorgabe für neue Kalkulationen; bitte zuerst ein anderes Schema als Vorgabe setzen.");
+        }
+        var verwendungen = await db.Kalkulationen.CountAsync(k => k.SchemaKennung == eintrag.Kennung && k.SchemaVersion == eintrag.SchemaVersion, ct);
+        if (verwendungen > 0)
+        {
+            return NichtStilllegbar($"Schema {eintrag.Bezugstext} wird in {verwendungen} {(verwendungen == 1 ? "Kalkulation" : "Kalkulationen")} verwendet; ablösen lässt es sich mit einer neuen Version.");
+        }
+        eintrag.Status = Schemastatus.Abgeloest;
+        return await Sichern(db, eintrag, aktion.Version, ct);
+    }
+
+    private static IResult NichtStilllegbar(string detail) =>
+        Results.Problem(title: "Kalkulationsschema nicht stillgelegt", detail: detail, statusCode: StatusCodes.Status409Conflict);
+
     private static async Task<IResult> Loeschen(Guid id, int? version, KalkulationDbContext db, CancellationToken ct)
     {
         var eintrag = await Laden(db, id, ct, verfolgen: true);
@@ -401,7 +438,7 @@ internal static class SchemaEndpunkte
         if (eintrag.Status != Schemastatus.Entwurf)
         {
             return Results.Problem(title: "Kalkulationsschema in Verwendung",
-                detail: $"Schema {eintrag.Bezugstext} ist {Statustext(eintrag.Status)} und bleibt für gesicherte Kalkulationen erhalten; löschen lässt sich nur ein Entwurf.",
+                detail: $"Schema {eintrag.Bezugstext} ist {Statustext(eintrag.Status)} und bleibt für gesicherte Kalkulationen erhalten; löschen lässt sich nur ein Entwurf, ein nicht verwendetes aktives Schema stilllegen.",
                 statusCode: StatusCodes.Status409Conflict);
         }
         db.Schemata.Remove(eintrag);

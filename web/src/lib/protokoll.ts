@@ -1,5 +1,9 @@
-// Anzeige des Änderungsprotokolls: Feldnamen lesbar machen, Werte deutsch formatieren.
-import type { AenderungFeld } from './api'
+// Anzeige des Änderungsprotokolls: fachliche Bezeichnungen statt Eigenschaftsnamen, Werte deutsch mit Einheit.
+import type { AenderungFeld, Schemazeilenvorgabe } from './api'
+import { formatDate } from './datum'
+import { formatNumber } from './format'
+import { BASIS_TEXT } from './kalkulationFormular'
+import { BEZUG_TEXT, KOSTENART_TEXT, ROLLE_TEXT, STATUS_TEXT, ZEILENTYP_TEXT } from './schema'
 
 const ZEIT = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Berlin' })
 
@@ -9,39 +13,176 @@ export function zeitpunkt(iso: string): string {
   return Number.isNaN(d.getTime()) ? iso : ZEIT.format(d)
 }
 
-// Eigenschaftsnamen schreiben Umlaute aus; die häufigen Wörter zurück in Deutsch.
+interface Feldtext { text: string; einheit?: string; werte?: Readonly<Record<string, string>> }
+const f = (text: string, einheit?: string, werte?: Readonly<Record<string, string>>): Feldtext => ({ text, einheit, werte })
+
+/** Fachliche Bezeichnung und Einheit je Eigenschaft (Kalkulation, Kalkulationsschema, Arbeitsplatz), wie sie im Formular heißt. */
+const FELDER: Readonly<Record<string, Feldtext>> = {
+  // Kalkulation
+  Losgroesse: f('Losgröße', 'Stk'),
+  Preiseinheit: f('Preiseinheit', 'Stk'),
+  FertiggewichtKg: f('Fertiggewicht je Stück', 'kg'),
+  OberflaecheM2: f('Oberfläche je Stück', 'm²'),
+  Einstellteile: f('Einstellteile je Los', 'Stk'),
+  AusschussProzent: f('Ausschuss', '%'),
+  Schnappschuss: f('Ergebnis'),
+  SchemaKennung: f('Kalkulationsschema'),
+  SchemaVersion: f('Schemaversion'),
+  'Material.EinzelkostenJeStueck': f('Material je Stück', '€'),
+  'Material.Hinweis': f('Material (Rechenweg)'),
+  // Arbeitsgang
+  RuestzeitMin: f('Rüstzeit tr', 'min'),
+  StueckzeitMin: f('Stückzeit te', 'min'),
+  StundensatzEuro: f('Stundensatz', '€/h'),
+  MaschinensatzEuro: f('Maschinensatz', '€/h'),
+  LohnsatzEuro: f('Lohnsatz', '€/h'),
+  RuestlohnsatzEuro: f('Rüstlohn', '€/h'),
+  EnergieBetriebEuro: f('Energie Betrieb', '€/h'),
+  EnergieBereitschaftEuro: f('Energie Bereitschaft', '€/h'),
+  VerbrauchJeStueckEuro: f('Verbrauch', '€ je Stk'),
+  SatzUebersteuert: f('Sätze übersteuert'),
+  SatzUngeteilt: f('Satz ungeteilt (Altbestand)'),
+  Detail: f('Detailkalkulation'),
+  ZeitenUebersteuert: f('tr/te von Hand statt aus dem Detail'),
+  FremdBasis: f('Abrechnung', undefined, BASIS_TEXT),
+  FremdPreisEuro: f('Preis', '€'),
+  FremdMindestpreisEuro: f('Mindestpreis', '€ je Los'),
+  FremdTransportEuro: f('Transport', '€ je Los'),
+  FremdLieferzeitAt: f('Lieferzeit', 'AT'),
+  FremdLieferant: f('Lieferant'),
+  // Einmalkosten
+  BetragEuro: f('Betrag', '€'),
+  Verrechnung: f('Verrechnung', undefined, { Separat: 'separat ausweisen', Umlegen: 'umlegen', Amortisation: 'amortisieren' }),
+  Amortisationsmenge: f('Amortisationsmenge', 'Stk'),
+  JeLos: f('fällt je Los an'),
+  Eigentum: f('Eigentum', undefined, { Eigen: 'eigen' }),
+  // Kalkulationsschema
+  Status: f('Status', undefined, STATUS_TEXT),
+  GueltigAb: f('Gültig ab'),
+  Vorgabe: f('Vorgabe für neue Kalkulationen'),
+  Typ: f('Art', undefined, ZEILENTYP_TEXT),
+  Kostenarten: f('Kostenarten', undefined, KOSTENART_TEXT),
+  SatzProzent: f('Satz', '%'),
+  Bezug: f('Bezug', undefined, BEZUG_TEXT),
+  Rolle: f('Rolle', undefined, { ...ROLLE_TEXT, Keine: 'keine' }),
+  Uebersteuerbar: f('in Kalkulation übersteuerbar'),
+  ImAngebotAusweisen: f('im Angebot ausweisen'),
+  // Arbeitsplatz
+  GruppeId: f('Gruppe'),
+  SchichtmodellId: f('Schichtmodell'),
+  MaschinenstundensatzEuro: f('Maschinenstundensatz', '€/h'),
+  LohnstundensatzEuro: f('Lohnstundensatz', '€/h'),
+  Plaetze: f('Anzahl Plätze'),
+  NutzungsgradProzent: f('Nutzungsgrad', '%'),
+  DrehzahlMax: f('Höchstdrehzahl', '1/min'),
+  AntriebsleistungKw: f('Antriebsleistung', 'kW'),
+  WerkzeugwechselS: f('Werkzeugwechsel', 's'),
+  VerteilzeitProzent: f('Verteilzeit zv', '%'),
+  GrundruestzeitMin: f('Grundrüsten je Los', 'min'),
+  RuestzeitJeWerkzeugMin: f('Rüsten je Werkzeug', 'min'),
+  WerkstueckwechselS: f('Werkstückwechsel', 's'),
+  NebenzeitJeSchnittS: f('Nebenzeit je Schnitt', 's'),
+  Kalibrierfaktor: f('Kalibrierfaktor'),
+  EnergieGetrennt: f('Energie getrennt rechnen'),
+  LeistungBetrieb: f('Leistung Betrieb'),
+  LeistungBereitschaft: f('Leistung Bereitschaft'),
+}
+
+// Übrige Eigenschaften: Namen schreiben Umlaute aus; die häufigen Wörter zurück in Deutsch.
 const WOERTER: Readonly<Record<string, string>> = {
   Zuschlaege: 'Zuschläge', Saetze: 'Sätze', Ruestzeit: 'Rüstzeit', Stueckzeit: 'Stückzeit', Stueck: 'Stück', Losgroesse: 'Losgröße',
   Uebersteuert: 'übersteuert', Je: 'je', Prozent: '%', Euro: '€', Fuer: 'für', Gesperrt: 'gesperrt',
   Ueberbuchungsgrund: 'Grund Überverbrauch',
 }
 
-/** „Zuschlaege.GewinnProzent“ → „Zuschläge · Gewinn %“, „Arbeitsgang 0010.RuestzeitMin“ → „Arbeitsgang 0010 · Rüstzeit Min“. */
-export function feldname(feld: string): string {
-  return feld
-    .split('.')
-    .map((teil) => teil.replace(/([a-zäöü0-9])([A-ZÄÖÜ])/g, '$1 $2').split(' ').map((w) => WOERTER[w] ?? w).join(' '))
-    .join(' · ')
+/** Namen, die nur die Seite kennt: Zeilen des Kalkulationsschemas und Bezeichnungen zu technischen Ids. */
+export interface Protokollnamen {
+  zeilen?: Readonly<Record<string, { text: string; einheit: string }>>
+  ids?: Readonly<Record<string, string>>
 }
 
-/** Wert einer Feldänderung: Zahlen mit Komma, ohne Wert (Details, Passwort) „geändert“, leer „–“. */
-export function protokollwert(f: AenderungFeld, seite: 'alt' | 'neu'): string {
-  if (f.alt === null && f.neu === null) return seite === 'neu' ? 'geändert' : ''
-  const wert = f[seite]
+/** Zeilennamen aus einem Schema: „120“ → Gewinn, % (Festbetrag: €). */
+export const protokollnamen = (schema: { zeilen: readonly Schemazeilenvorgabe[] } | undefined): Protokollnamen => ({
+  zeilen: Object.fromEntries((schema?.zeilen ?? []).map((z) => [z.nummer, { text: z.bezeichnung, einheit: z.typ === 'Festbetrag' ? '€' : '%' }])),
+})
+
+/** „Einmalkosten Fräser 3.5 mm.BetragEuro“ → Zeile und Eigenschaft; die Bezeichnung der Zeile darf Punkte enthalten. */
+function zerlege(feld: string): { teil: string | null; eigenschaft: string } {
+  const i = feld.lastIndexOf('.')
+  return i < 0 ? { teil: null, eigenschaft: feld } : { teil: feld.slice(0, i), eigenschaft: feld.slice(i + 1) }
+}
+
+const worte = (name: string) => name.replace(/([a-zäöü0-9])([A-ZÄÖÜ])/g, '$1 $2').split(' ').map((w) => WOERTER[w] ?? w).join(' ')
+
+/** „Arbeitsgang 0010.RuestzeitMin“ → „Arbeitsgang 0010 · Rüstzeit tr“, „Zeile 120.SatzProzent“ → „Zeile 120 Gewinn · Satz“. */
+export function feldname(feld: string, namen: Protokollnamen = {}): string {
+  const ganz = FELDER[feld]
+  if (ganz) return ganz.text
+  const { teil, eigenschaft } = zerlege(feld)
+  const text = FELDER[eigenschaft]?.text ?? worte(eigenschaft)
+  if (teil === null) return text
+  const zeile = /^Zeile (\S+)$/.exec(teil)?.[1]
+  const name = zeile ? namen.zeilen?.[zeile]?.text : undefined
+  // Kindzeilen („Arbeitsgang 0010“, „Einmalkosten Fräser 3.5 mm“) stehen wörtlich da, eigene Typen („Zuschlaege“) sind Eigenschaftsnamen.
+  const vorn = name ? `${teil} ${name}` : teil.includes(' ') ? teil : teil.split('.').map(worte).join(' · ')
+  return `${vorn} · ${text}`
+}
+
+const ZAHL = /^-?\d+(\.\d+)?$/
+const zahl = (wert: string) => formatNumber(Number(wert), 10).replace(/,?0+$/, '')
+
+/** Wert einer Feldänderung: Zahlen mit Komma und Einheit, Kennwörter im Klartext, ohne Wert (Details, Passwort) „geändert“, leer „–“. */
+export function protokollwert(a: AenderungFeld, seite: 'alt' | 'neu', namen: Protokollnamen = {}): string {
+  const { eigenschaft } = zerlege(a.feld)
+  if (a.alt === null && a.neu === null) return seite === 'alt' ? '' : eigenschaft === 'Schnappschuss' ? 'neu gerechnet' : 'geändert'
+  const wert = a[seite]
   if (wert === null || wert === '') return '–'
-  if (f.feld === 'Saetze') return saetzeText(wert)
-  return /^-?\d+(\.\d+)?$/.test(wert) ? wert.replace('.', ',') : wert
+  const info = FELDER[a.feld] ?? FELDER[eigenschaft]
+  if (info?.werte) return wert.split(',').map((w) => info.werte?.[w.trim()] ?? w.trim()).join(', ')
+  if (eigenschaft === 'Basis') return wert.split(',').join(' + ')
+  if (/^\d{4}-\d{2}-\d{2}$/.test(wert)) return formatDate(wert)
+  if (ZAHL.test(wert)) return info?.einheit ? `${zahl(wert)}\u00A0${info.einheit}` : wert.replace('.', ',')
+  return namen.ids?.[wert] ?? wert
 }
 
-/** Übersteuerte Sätze der Kalkulation (JSON) lesbar: „Zeile 120: 13,5 · Zeile 100: 7“, keine = „aus dem Schema“. */
-function saetzeText(json: string): string {
+export interface Protokollzeile { feld: string; alt: string; neu: string }
+
+/**
+ * Anzeigezeilen einer Feldänderung. Übersteuerte Sätze werden je Schemazeile eine Zeile („Zeile 120 Gewinn: 12 % → 13,5 %“); leere
+ * Felder neuer Kindzeilen aus älteren Einträgen entfallen (der Server schreibt sie nicht mehr).
+ */
+export function protokollzeilen(a: AenderungFeld, namen: Protokollnamen = {}): Protokollzeile[] {
+  if (a.feld === 'Saetze') return satzzeilen(a, namen)
+  const { teil, eigenschaft } = zerlege(a.feld)
+  if (a.alt === null && a.neu === null && teil !== null && eigenschaft !== 'Detail') return []
+  return [{ feld: feldname(a.feld, namen), alt: protokollwert(a, 'alt', namen), neu: protokollwert(a, 'neu', namen) }]
+}
+
+const AUS_SCHEMA = 'aus dem Schema'
+
+function satzzeilen(a: AenderungFeld, namen: Protokollnamen): Protokollzeile[] {
+  const alt = lies(a.alt)
+  const neu = lies(a.neu)
+  if (!alt || !neu) return [{ feld: 'Sätze', alt: a.alt ?? '–', neu: a.neu ?? '–' }]
+  return [...new Set([...alt.keys(), ...neu.keys()])]
+    .filter((z) => alt.get(z) !== neu.get(z))
+    .sort((x, y) => Number(x) - Number(y) || x.localeCompare(y))
+    .map((z) => {
+      const name = namen.zeilen?.[z]
+      const text = (wert: string | undefined) => (wert === undefined ? AUS_SCHEMA : `${zahl(wert)}\u00A0${name?.einheit ?? '%'}`)
+      return { feld: `Zeile ${z}${name ? ` ${name.text}` : ''}`, alt: text(alt.get(z)), neu: text(neu.get(z)) }
+    })
+}
+
+/** Übersteuerte Sätze (JSON) je Zeile; null, wenn der Eintrag anders aufgebaut ist. */
+function lies(json: string | null): Map<string, string> | null {
+  if (json === null) return new Map()
   try {
     const liste = JSON.parse(json) as unknown
-    if (!Array.isArray(liste)) return json
-    const teile = liste.map((x) => (x && typeof x === 'object' && 'zeile' in x && 'wert' in x ? `Zeile ${String(x.zeile)}: ${String(x.wert).replace('.', ',')}` : null))
-    if (teile.some((t) => t === null)) return json
-    return teile.length === 0 ? 'aus dem Schema' : teile.join(' · ')
+    if (!Array.isArray(liste)) return null
+    const paare = liste.map((x): [string, string] | null => (x && typeof x === 'object' && 'zeile' in x && 'wert' in x ? [String(x.zeile), String(x.wert)] : null))
+    return paare.every((p) => p !== null) ? new Map(paare) : null
   } catch {
-    return json
+    return null
   }
 }

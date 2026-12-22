@@ -15,6 +15,7 @@ const GRUPPEN: Gruppe[] = [
       { title: 'Kalkulation anlegen', sub: 'Zuschlagskalkulation mit Staffelpreisen', tcode: 'KA01', route: { page: 'kalkulation' } },
       { title: 'Kalkulationen anzeigen', sub: 'Gespeicherte Kalkulationen öffnen, ändern, kopieren', tcode: 'KA03', route: { page: 'kalkulationen' } },
       { title: 'Schnittwerte pflegen', sub: 'vc, f, ap je Werkstoffgruppe für die Detailkalkulation', tcode: 'KA11', route: { page: 'schnittwerte' } },
+      { title: 'Kalkulationsschemata', sub: 'Zeilen, Zuschläge und Rechenreihenfolge', tcode: 'KS02', route: { page: 'schemata' } },
     ],
   },
   {

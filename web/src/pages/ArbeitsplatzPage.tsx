@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Aenderungen } from '../components/Aenderungen'
 import { Card } from '../components/Card'
@@ -254,6 +254,8 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
   const ladeAenderungen = useCallback((signal: AbortSignal) => getArbeitsplatzAenderungen(apId ?? '', signal), [apId])
   const satz = gesamtsatz(form)
   const modell = modelle.find((m) => m.id === form.schichtmodellId)
+  /** Gruppe und Schichtmodell stehen im Änderungsprotokoll als Id. */
+  const protokollnamen = useMemo(() => ({ ids: Object.fromEntries([...gruppen.map((g) => [g.id, `${g.nummer} · ${g.bezeichnung}`]), ...modelle.map((m) => [m.id, m.name])]) }), [gruppen, modelle])
   const titel = neu ? 'Arbeitsplatz anlegen' : ap ? `${ap.nummer} ${ap.bezeichnung}` : `Arbeitsplatz ${nummer}`
   const f = (feld: keyof ArbeitsplatzFormular) => ({ id: `ap-${feld}`, error: feldfehler[feld] })
 
@@ -453,7 +455,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
             </Card>
             </fieldset>
           </form>
-          {ap ? <Aenderungen laden={ladeAenderungen} stand={`${ap.id}-${ap.version}`} /> : null}
+          {ap ? <Aenderungen laden={ladeAenderungen} stand={`${ap.id}-${ap.version}`} namen={protokollnamen} /> : null}
         </div>
 
         <div className="tw-col-side">

@@ -2,10 +2,15 @@ import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { Detailauftrag, Detailergebnis, Kalkulationsauftrag } from './api'
 import {
+  abweichendeNebenwerte,
   agHinweis,
+  agNummerNach,
+  behalteSchluessel,
   feldwert,
   formularAusAuftrag,
   formularZuAuftrag,
+  fuegeAgEin,
+  istLeereZeile,
   laufsatz,
   leereAgZeile,
   leereEkZeile,
@@ -20,6 +25,7 @@ import {
   stammAus,
   uebernimmStammsatz,
   waehleArbeitsplatz,
+  weitereAngaben,
 } from './kalkulationFormular'
 import { parseNumber } from './format'
 
@@ -208,3 +214,66 @@ describe('Detail am Arbeitsgang', () => {
   })
 })
 
+describe('Abweichende Werte sind ohne Aufklappen sichtbar', () => {
+  it('Weitere Angaben: nur was vom Standard abweicht', () => {
+    const f = leeresKalkulationsFormular()
+    expect(weitereAngaben(f)).toEqual([])
+    expect(weitereAngaben({ ...f, einstellteile: '', ausschuss: '0,0' })).toEqual([])
+    expect(weitereAngaben({ fertiggewicht: '0,59', oberflaeche: '0,1', einstellteile: '2', ausschuss: '3' })).toEqual(['Fertiggewicht 0,59 kg', 'Oberfläche 0,1 m²', 'Einstellteile 2 Stk', 'Ausschuss 3 %'])
+    // Auch eine ungültige Eingabe bleibt sichtbar.
+    expect(weitereAngaben({ ...f, ausschuss: 'viel' })).toEqual(['Ausschuss viel %'])
+  })
+  it('Nebenwerte: Standard leer, sonst mit Einheit; übersteuerte Sätze und Zeiten', () => {
+    const z = waehleArbeitsplatz(leereAgZeile(), '3101', stamm)
+    expect(abweichendeNebenwerte(z, agHinweis(z, stamm))).toEqual([])
+    const ab = setzeSatz({ ...z, bed: '0,5', verbrauch: '0,1' }, 'rl', '40', stamm)
+    expect(abweichendeNebenwerte(ab, agHinweis(ab, stamm))).toEqual(['Bedienanteil 0,5', 'Rüstlohn 40 €/h', 'Verbrauch 0,1 € je Stk', 'Sätze übersteuert'])
+    const energie = waehleArbeitsplatz(leereAgZeile(), '2101', stamm)
+    expect(abweichendeNebenwerte(energie, agHinweis(energie, stamm))).toEqual(['Energie 2,4 / 0,6 €/h'])
+    const fremd = leererFremdarbeitsgang('0020')
+    expect(abweichendeNebenwerte(fremd, { art: 'keiner' })).toEqual([])
+    expect(abweichendeNebenwerte({ ...fremd, fremd: { ...fremd.fremd!, transport: '25', lieferzeit: '5', lieferant: 'Verzinkerei' } }, { art: 'keiner' })).toEqual(['Transport 25 € je Los', 'Lieferzeit 5 AT', 'Lieferant Verzinkerei'])
+  })
+})
+
+describe('Arbeitsgang einfügen', () => {
+  const zeilen = (...nr: string[]) => nr.map((n) => leereAgZeile(n))
+  it('am Ende der nächste Zehner, dazwischen die Mitte, ohne freie Nummer null', () => {
+    expect(agNummerNach(zeilen('0010', '0020'), 1)).toBe('0030')
+    expect(agNummerNach(zeilen('0010', '0020'), 0)).toBe('0015')
+    expect(agNummerNach(zeilen('0010', '0011'), 0)).toBeNull()
+    // Vergebene und absteigende Nummern
+    expect(agNummerNach(zeilen('0010', '0020', '0015'), 0)).toBeNull()
+    expect(agNummerNach(zeilen('0020', '0010'), 0)).toBeNull()
+  })
+  it('hinter der Zeile, sonst ans Ende; Nummern bleiben eindeutig (Eigenschaft)', () => {
+    fc.assert(fc.property(fc.array(fc.nat(12), { maxLength: 12 }), (orte) => {
+      let alle = zeilen('0010')
+      for (const ort of orte) {
+        const i = ort % (alle.length + 1) - 1
+        const { zeilen: neu, neu: zeile } = fuegeAgEin(alle, i < 0 ? null : i, leereAgZeile)
+        expect(neu).toHaveLength(alle.length + 1)
+        expect(neu).toContain(zeile)
+        alle = neu
+      }
+      expect(new Set(alle.map((z) => z.nummer)).size).toBe(alle.length)
+      const nummern = alle.map((z) => Number(z.nummer))
+      expect(nummern).toEqual([...nummern].sort((a, b) => a - b))
+    }))
+  })
+  it('leere Zeile erkennt nur Vorgabewerte', () => {
+    expect(istLeereZeile(leereAgZeile())).toBe(true)
+    expect(istLeereZeile({ ...leereAgZeile(), te: '1' })).toBe(false)
+    expect(istLeereZeile(leererFremdarbeitsgang('0020'))).toBe(true)
+    expect(istLeereZeile({ ...leereAgZeile(), arbeitsplatz: '3101' })).toBe(false)
+  })
+})
+
+it('nach dem Sichern behalten die Zeilen ihren Schlüssel (Fokus), bei anderer Zeilenzahl nicht', () => {
+  const bisher = formularAusAuftrag(beispiel)
+  const neu = formularAusAuftrag(beispiel)
+  const keys = (f: typeof bisher) => f.arbeitsgaenge.map((z) => z.key)
+  expect(keys(neu)).not.toEqual(keys(bisher))
+  expect(keys(behalteSchluessel(neu, bisher))).toEqual(keys(bisher))
+  expect(keys(behalteSchluessel(neu, { ...bisher, arbeitsgaenge: [] }))).toEqual(keys(neu))
+})

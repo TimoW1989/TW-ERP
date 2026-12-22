@@ -55,6 +55,22 @@ public class KalkulationsschemaEigenschaftsTests
         return (hk, Summe(sk, k120, k130));
     }
 
+    /// <summary>
+    /// Der Schalter „Rüsten/Laufen teilen“ (KS02) ersetzt nur die Schreibweise: Maschine + Lohn + Energie = Rüsten bzw. Laufen.
+    /// Verglichen wird exakt bis auf die letzte Stelle der Division durch 60 (28 Stellen).
+    /// </summary>
+    [Property(MaxTest = 300)]
+    public Property Ruesten_und_Laufen_geteilt_rechnen_gleich() =>
+        Prop.ForAll(RechenkernEigenschaftsTests.AuftragGen().ToArbitrary(), a =>
+        {
+            var geteilt = Standardschema.Vorlage with { Zeilen = [.. Standardschema.Vorlage.Zeilen.Select(z => z with { Kostenarten = [.. z.Kostenarten.SelectMany(Kostenarten.Teile)] })] };
+            var gesamt = Rechenkern.Berechne(a);
+            var teile = Rechenkern.Berechne(a, geteilt);
+            return Schemapruefung.Pruefe(geteilt).Count == 0
+                && gesamt.Schema.Zip(teile.Schema).All(p => Math.Abs(p.First.Exakt - p.Second.Exakt) <= 1e-12m)
+                && Math.Abs(gesamt.PreisJePreiseinheit - teile.PreisJePreiseinheit) <= 0.01m;
+        });
+
     [Property(MaxTest = 300)]
     public Property Standardschema_als_Daten_rechnet_bitgleich_wie_Regelwerk_2() =>
         Prop.ForAll(RechenkernEigenschaftsTests.AuftragGen().ToArbitrary(), a =>

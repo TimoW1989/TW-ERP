@@ -197,8 +197,14 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
       Auswahlliste und Menüknopf überall, Rückfragen im eigenen Dialog, beides per Test abgesichert; „Zuletzt bearbeitet“;
       Module auf eigener Seite (SM01); Trefferzahl und „Filter zurücksetzen“ in den Listen; Startfokus, Fokus nach Fehler,
       Enter in der Suche, Anzeigemodus, Erfolgsmeldungen, Datum nach Ortszeit. Bausteine: ENTWICKLUNG.md „Bausteine der Oberfläche“.
-   3. **G2 Kalkulationsseite:** kompakter Kopf, einzeilige Arbeitsgänge ohne Überlauf ab 1280 px, Werte unter den
+   3. ~~**G2 Kalkulationsseite**~~ (umgesetzt 22.12.): kompakter Kopf, einzeilige Arbeitsgänge ohne Überlauf ab 1280 px, Werte unter den
       Spaltenköpfen; links Platz für eine schmale Positionsliste lassen.
+      **Stand 22.12.:** Kopf in einer Zeile, „Weitere Angaben“ mit den abweichenden Werten; Arbeitsgänge einzeilig mit Laufsatz, Nebenwerte
+      aufklappbar (abweichende von selbst), Bezeichnung bricht um statt abzuschneiden; Schema mit Kurzfassung und aufklappbarem Rechenweg;
+      Preis und Sichern bleiben beim Scrollen stehen; Enter/Pfeile, Einfg, Strg+Entf, F2 in der Tabelle, Fokus bleibt nach Strg+S stehen.
+      Karten als eigene Bausteine (`web/src/components/kalkulation`), Umbruch nach ihrer Breite statt nach dem Fenster. Schemapflege mit
+      aufklappbaren Einzelheiten, Schalter „Rüsten/Laufen teilen“, „Stilllegen“ und Kachel (KS02). Änderungsprotokoll mit fachlichen
+      Bezeichnungen und Einheiten, neue Kindzeilen ohne leere Felder. Rechenregeln unverändert.
    4. **N1+N2** Nummernkreise mit Bereich und Warnung, 8-stellige Artikelnummern je Artikelart, neun Artikelarten,
       Umnummerierung der Demo ([Konzept](konzepte/artikelanlage.md)); im selben Release **A1 Vorartikel**
       ([Konzept](konzepte/anfragebearbeitung.md)).
@@ -293,6 +299,14 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Praxisrunde G2 (22.12.), Kalkulator: Führungsleiste PE-HMW, 40 Stk, fünf Arbeitsgänge, von der Startseite bis „angelegt“ nur mit der Tastatur; läuft durch.
+  Gleich behoben: Strg+S nahm den Fokus aus der Tabelle; F2 klappte auf, führte aber nicht in die Nebenwerte. Offen: Die Demo hat keine Säge, „Zuschnitt“
+  findet keinen Arbeitsplatz (Demodaten mit 5a/Sägen ergänzen); vergessener Arbeitsgang lässt sich einfügen, ein falsch einsortierter nicht verschieben;
+  ein langer Material-Rechenweg ist im Feld abgeschnitten (Hinweis zeigt ihn ganz, das Schema auch; erledigt sich mit der Materialposition, Paket 3).
+- Praxisrunde G2 (22.12.), Vertrieb: Staffelpreis der Distanzbuchse über die Liste gefunden (Suche „buchse 20“, Enter), 250/1.000/2.500 Stk eingetippt, Preise sofort da.
+  Sieht: Preise, Positionswert, Einmalkosten als Angebotswert, Zeiten und Arbeitsplätze; sieht nicht: Herstellkosten, Sätze, Zuschläge, Schema. Reibungen: eigene
+  Staffelmengen sind nach dem Neuladen weg und nicht weiterzugeben (Staffelmengen am Kopf, Paket 3; Ausgabe mit `angebot`); im Anzeigemodus steht der Fokus
+  nirgends, der Weg zu „Staffelmengen“ sind viele Tabs; Preis nur je 100 Stk, der Stückpreis fehlt in der Staffel.
 - GUI-Rahmen (G1, 22.12.): Zähler auf den Kacheln („4 in Arbeit“) aus dem Entwurf fehlen, bis Belege einen Status haben (Kalkulation
   Paket 3). Die Gruppe in der Arbeitsplatz-Auswahl zeigt die Nummer („ZER“), nicht die Bezeichnung (Vertrag `ArbeitsplatzInfo`).
   Esc im Detaildialog der Kalkulation bricht ohne Rückfrage ab, auch wenn Elemente geändert sind.
@@ -302,9 +316,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 - Rest aus dem Anmelde-Gutachten (21.12.): Restzeit einer Kontosperre in der Meldung; „Passwort anzeigen“ auch in der Ersteinrichtung; Dev-Favicon in `--warning`; `tw-input-short` bei MM01 und Charge; Version in Dev doppelt (Kopfleiste und Karte).
 - Ereignisse: Oberfläche für die Totliste (Ansehen, erneut zustellen) fehlt; erster Nutzer von IBetriebskalender steht aus.
 - Material: Datumsfelder zeigen in Tests mm/dd/yyyy (Locale fest auf de-DE setzen).
-- Änderungen (KA02/CR02): Feldnamen technisch („Zuschlaege · Gewinn Prozent“) – fachliche Bezeichnungen mit Umlauten und Einheit („Zuschläge · Gewinn %“) anzeigen. Übersteuerte Sätze stehen als ein Feld „Sätze“ („Zeile 120: 13,5“), nicht je Zeile mit Bezeichnung.
-- Schema (KS02, 21.12.): Die Zeilentabelle ist breiter als die Hauptspalte; Rolle und Optionen erst nach waagerechtem Scrollen. Besser: Zeile aufklappen (Details unter der Zeile) oder Seite ohne Seitenspalte. Kostenarten als zwölf Kästchen je Zeile sind lang; Vorschlag: „Rüsten/Laufen teilen“ als Schalter.
-- Praxisrunde Kalkulator Demo 900 (21.12.): Schema aus STANDARD mit VtGK 9 % angelegt und aktiviert, Konsole damit 25,69 € (STANDARD 25,03 €) gesichert; Version 2 mit 12 % aktiviert → gesicherte Kalkulation bleibt bei Version 1 und 25,69 €, auch nach erneutem Sichern; Umstellen auf 2 ergibt 26,34 €. Reibungen: ein aktives, nirgends verwendetes Schema lässt sich weder löschen noch stilllegen (409) – Test- und Fehlanlagen bleiben in der Auswahl; „Stilllegen“ (Status abgelöst ohne Nachfolger) ergänzen. Protokoll der neuen Version zeigt „Angelegt“ ohne Herkunft („aus Version 1“) und das Feld technisch („Zeile 100.SatzProzent“). Ein Neuanlegen „Als Vorlage kopieren“ verlangt eine neue Kennung; dass „Neue Version“ der Weg für Satzänderungen ist, erklärt nur der Hinweis auf der Seite.
+- Praxisrunde Kalkulator Demo 900 (21.12.): Schema aus STANDARD mit VtGK 9 % angelegt und aktiviert, Konsole damit 25,69 € (STANDARD 25,03 €) gesichert; Version 2 mit 12 % aktiviert → gesicherte Kalkulation bleibt bei Version 1 und 25,69 €, auch nach erneutem Sichern; Umstellen auf 2 ergibt 26,34 €. Reibungen: Protokoll der neuen Version zeigt „Angelegt“ ohne Herkunft („aus Version 1“). Ein Neuanlegen „Als Vorlage kopieren“ verlangt eine neue Kennung; dass „Neue Version“ der Weg für Satzänderungen ist, erklärt nur der Hinweis auf der Seite.
 - Protokoll: zentrale Protokollseite (wie SM20) für Systemverwalter fehlt, nur API vorhanden.
 - Detail (Flansch, 21.12.): In der 2. Aufspannung schlägt „Ø außen“ weiter den Ausgangs-Ø vor statt des fertig gedrehten Ø – Vorschlag aus vorheriger Aufspannung übernehmen.
 - Detail: Außermittige Bohrungen auf der Drehmaschine werden ohne Prüfung auf angetriebene Werkzeuge gerechnet – Maschinenmerkmal „angetriebene Werkzeuge / C-Achse“ und Warnung.
@@ -313,12 +325,10 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 - Schichtmodell (OP4A): „Tag auf weitere Tage kopieren“ fehlt (Mo–Fr gleich anlegen ist mühsam).
 - Arbeitsplatz: Kapazitätsvorschau zeigt erst nach dem Sichern den neuen Stand (live rechnen).
 - Betriebskalender: halbe Tage vorschlagen (z. B. 24./31.12. bis 12 Uhr; Landesfeiertage und 24./31.12. ganztägig erledigt).
-- Kalkulation: Arbeitsgänge per Drag & Drop umsortieren; Spaltenbreiten der AG-Tabelle (Bezeichnung breiter).
+- Kalkulation: Arbeitsgänge umsortieren (ziehen oder Alt+↑/↓); einfügen an der richtigen Stelle geht mit Einfg.
 - Kalkulationsliste: Filter nach Datum/Status, Spalte Kunde/Anfrage (mit Vertrieb, Punkt 8).
 - Betriebsmittel (B2): Fristzustand und „einsetzbar“ rechnet der Server mit seinem heutigen Datum, die Energiekosten in CR02
   mit dem Datum des Browsers – bei falsch gehender Uhr eines Clients weichen beide ab (Stichtag zentral festlegen).
-- Änderungsprotokoll (B2, CR02): eine neu hinzugefügte Energiebedarf-Zeile protokolliert leere Felder (null → null) und die
-  Oberfläche zeigt sie als „geändert“ – im Kern leere Felder neuer Kinder auslassen.
 - Navigation (Bedienung als demo.av): beim Wechsel per Link (CR02 → OP4E) bleibt die Scrollposition der vorigen Seite
   stehen; die Betriebsmittelliste scrollt bei 1024 px Breite waagerecht (Spalte Prüfung/Wartung).
 - Rechenkern (Bedienung als demo.kalkulator, Drehteil mit Verzinken je kg und Werkzeug, Staffel 1/50/500, 21.12.):
@@ -328,10 +338,25 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   Programmierung belastet Staffel 1 voll (80 € auf ein Stück) – Hinweis in der Staffel oder Vorschlag „amortisieren“.
   Lieferant am Fremdarbeitsgang nur Freitext (bis `partner`). Gleich behoben: Staffel zeigte die Herstellkosten der
   ganzen Staffelmenge statt je Stück; eine unvollständige Fremdzeile ließ die Live-Rechnung stumm (jetzt „Noch nicht
-  rechenbar: …“); die lange AG-Bezeichnung ist in der schmalen Spalte abgeschnitten (jetzt Tooltip, breitere Spalte
-  siehe Punkt „Spaltenbreiten“ oben).
+  rechenbar: …“).
 
 ## Annahmen
+
+- G2 Kalkulationsseite (22.12.), auch Abweichungen vom Entwurf:
+  - Nebeneinander stehen Arbeitsgänge und Schema erst ab 1.600 px Seitenbreite. Darunter (1280, 1500 px) nehmen die Arbeitsgänge die volle Breite, Schema und Staffel
+    folgen darunter; der Preis bleibt im feststehenden Kopf sichtbar. Im Entwurf blieb es bei 1500 px nebeneinander, das war die Ursache des Überlaufs. Ohne Recht
+    auf Kosten (schmalere Tabelle) steht die Staffel schon ab 1.000 px daneben.
+  - Meldungen zum Sichern stehen auf dieser Seite im feststehenden Kopf statt über dem Formular: wer unten in der Tabelle sichert, sähe sie sonst nicht.
+  - Tab läuft nur über Eingaben; Aufklappen, Detail und Entfernen haben Tasten (F2, F6, Strg+Entf) und bleiben mit Maus und Screenreader erreichbar. Pfeil ab
+    öffnet im Feld Arbeitsplatz weiter die Auswahlliste (Baustein G1), Enter geht dort zur nächsten Zeile. Enter in der letzten Zeile führt zum Knopf „hinzufügen“.
+  - Einfg fügt hinter der Zeile mit dem Fokus ein (Nummer dazwischen, „0015“), sonst am Ende. Entfernen fragt nur bei Zeilen mit Inhalt.
+  - Beim Fremdarbeitsgang gelten Lieferzeit und Lieferant als sichtbare Nebenwerte, die Zeile klappt damit von selbst auf. Beträge unter „€“-Köpfen ohne €-Zeichen.
+  - Die Kurzfassung des Rechenwegs („4 Arbeitsgänge · 55 min“, „4 Arbeitsgänge · 50 × 4,92 min“) bildet die Oberfläche aus dem Text des Rechenkerns; Rechenkern
+    und Schnappschuss sind unverändert.
+  - „Rüsten/Laufen teilen“ gilt für das ganze Schema. Geteilt rechnet gleich (Eigenschaftstest, Unterschied höchstens in der letzten Rechenstelle); stehen Teile in
+    verschiedenen Zeilen, ist der Schalter gesperrt, weil Zusammenfassen das Schema ändern würde.
+  - Stilllegen = Status „Abgelöst“ ohne Nachfolger, nur für aktive Schemata ohne Kalkulation und nicht für die Vorgabe (409 mit Grund); zurück über „Neue Version“.
+  - Alte Protokolleinträge bleiben unverändert gespeichert; leere Felder neuer Kindzeilen blendet die Anzeige aus.
 
 - G1 GUI-Rahmen (22.12.):
   - Kopfleiste: Ursache des toten Klicks ist UI5 selbst – die ShellBar meldet `onLogoClick` nur, wenn ein Bild im Logo-Platz liegt. Statt eines

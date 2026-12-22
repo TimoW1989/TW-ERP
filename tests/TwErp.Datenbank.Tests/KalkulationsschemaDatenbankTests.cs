@@ -154,6 +154,45 @@ public sealed class KalkulationsschemaDatenbankTests(DatenbankFixture db) : ICla
     }
 
     [DatenbankFact]
+    public async Task Stilllegen_nur_aktiv_unbenutzt_und_nicht_Vorgabe()
+    {
+        using var k = db.Factory.Als(Systemrollen.Kalkulator);
+        var kennung = Kennung();
+        var s = await Json(await k.PostAsJsonAsync(U(KS), new { kennung, bezeichnung = "Fehlanlage", zeilen = Zeilen(6m) }), HttpStatusCode.Created);
+        var id = s["id"]!.GetValue<Guid>();
+        Assert.Equal(HttpStatusCode.Conflict, (await k.PostAsJsonAsync(U($"{KS}/{id}/stilllegen"), new { version = V(s) })).StatusCode);
+        s = await Json(await k.PostAsJsonAsync(U($"{KS}/{id}/aktivieren"), new { version = V(s) }));
+
+        // Verwendet: 409 mit Anzahl; veraltete Version: 409 mit aktueller Version.
+        var angelegt = await Json(await k.PostAsJsonAsync(U("/api/kalkulation"), Auftrag("Stilllegen", new(kennung, 1))), HttpStatusCode.Created);
+        var verwendet = await Json(await k.PostAsJsonAsync(U($"{KS}/{id}/stilllegen"), new { version = V(s) }), HttpStatusCode.Conflict);
+        Assert.Contains("in 1 Kalkulation verwendet", verwendet["detail"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.NoContent, (await k.DeleteAsync(U($"/api/kalkulation/{angelegt["id"]!.GetValue<Guid>()}?version=1"))).StatusCode);
+        var veraltet = await Json(await k.PostAsJsonAsync(U($"{KS}/{id}/stilllegen"), new { version = V(s) - 1 }), HttpStatusCode.Conflict);
+        Assert.Equal(V(s), veraltet["aktuelleVersion"]!.GetValue<int>());
+
+        using (var av = db.Factory.Als(Systemrollen.Arbeitsvorbereitung))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await av.PostAsJsonAsync(U($"{KS}/{id}/stilllegen"), new { version = V(s) })).StatusCode);
+        }
+
+        s = await Json(await k.PostAsJsonAsync(U($"{KS}/{id}/stilllegen"), new { version = V(s) }));
+        Assert.Equal("Abgeloest", s["status"]!.GetValue<string>());
+        var auswahl = (await Json(await k.GetAsync(U($"{KS}/auswahl")))).AsArray();
+        Assert.DoesNotContain(auswahl, x => x!["kennung"]!.GetValue<string>() == kennung);
+        Assert.Equal(HttpStatusCode.BadRequest, (await k.PostAsJsonAsync(U("/api/kalkulation"), Auftrag("Stilllegen", new(kennung, 1)))).StatusCode);
+
+        // Zurück über eine neue Version.
+        var v2 = await Json(await k.PostAsJsonAsync(U($"{KS}/{id}/neue-version"), new { version = V(s) }), HttpStatusCode.Created);
+        Assert.Equal(HttpStatusCode.NoContent, (await k.DeleteAsync(U($"{KS}/{v2["id"]!.GetValue<Guid>()}?version={V(v2)}"))).StatusCode);
+
+        // Die Vorgabe bleibt aktiv.
+        var vorgabe = (await Json(await k.GetAsync(U(KS)))).AsArray().Single(x => x!["vorgabe"]!.GetValue<bool>())!;
+        var abgelehnt = await Json(await k.PostAsJsonAsync(U($"{KS}/{vorgabe["id"]!.GetValue<Guid>()}/stilllegen"), new { version = V(vorgabe) }), HttpStatusCode.Conflict);
+        Assert.Contains("Vorgabe", abgelehnt["detail"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [DatenbankFact]
     public async Task Schemata_sind_je_Mandant_getrennt_und_Saetze_brauchen_das_Feldrecht()
     {
         await using (var scope = db.Factory.Services.CreateAsyncScope())

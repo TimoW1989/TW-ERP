@@ -177,6 +177,38 @@ public sealed class PaketBDatenbankTests(DatenbankFixture db) : IClassFixture<Da
     }
 
     [DatenbankFact]
+    public async Task Neue_Kindzeile_protokolliert_nur_gefuellte_Felder()
+    {
+        using var kalkulator = db.Factory.Als(Systemrollen.Kalkulator);
+        var auftrag = (JsonObject)(await kalkulator.GetFromJsonAsync<JsonNode>(U("/api/kalkulation/beispiel/auftrag")))!;
+        auftrag["bezeichnung"] = "Neue Kindzeile";
+        var angelegt = await Json(await kalkulator.PostAsJsonAsync(U("/api/kalkulation"), auftrag));
+        var id = angelegt["id"]!.GetValue<Guid>();
+        var zeilen = (JsonArray)angelegt["auftrag"]!["arbeitsgaenge"]!;
+        zeilen.Add(new JsonObject { ["nummer"] = "0090", ["bezeichnung"] = "Prüfen", ["ruestzeitMin"] = 5, ["stueckzeitMin"] = 0.5, ["maschinensatzEuro"] = 10, ["lohnsatzEuro"] = 40 });
+        using var geaendert = await kalkulator.PutAsJsonAsync(U($"/api/kalkulation/{id}"), new { version = 1, auftrag = angelegt["auftrag"] });
+        Assert.True(geaendert.StatusCode == HttpStatusCode.OK, await geaendert.Content.ReadAsStringAsync());
+
+        async Task<List<JsonNode>> NeuesteFelder() =>
+            [.. ((JsonArray)(await kalkulator.GetFromJsonAsync<JsonArray>(U($"/api/kalkulation/{id}/aenderungen")))![0]!["felder"]!)
+                .Where(f => f!["feld"]!.GetValue<string>().StartsWith("Arbeitsgang 0090.", StringComparison.Ordinal)).Select(f => f!)];
+        var neu = await NeuesteFelder();
+        Assert.Contains(neu, f => f["feld"]!.GetValue<string>() == "Arbeitsgang 0090.StueckzeitMin" && f["neu"]!.GetValue<string>() == "0.5");
+        // Ohne Arbeitsplatz, Rüstlohn, Fremdbezug und Detail: keine Einträge „leer → leer“, auch nicht als „geändert“ (Detail ohne Wert).
+        Assert.All(neu, f => Assert.NotNull(f["neu"]));
+
+        // Entfernen genauso: nur Felder, die einen Wert hatten.
+        zeilen.RemoveAt(zeilen.Count - 1);
+        using var entfernt = await kalkulator.PutAsJsonAsync(U($"/api/kalkulation/{id}"), new { version = 2, auftrag = angelegt["auftrag"] });
+        Assert.True(entfernt.StatusCode == HttpStatusCode.OK, await entfernt.Content.ReadAsStringAsync());
+        var weg = await NeuesteFelder();
+        Assert.NotEmpty(weg);
+        Assert.All(weg, f => Assert.NotNull(f["alt"]));
+        using var geloescht = await kalkulator.DeleteAsync(U($"/api/kalkulation/{id}?version=3"));
+        Assert.Equal(HttpStatusCode.NoContent, geloescht.StatusCode);
+    }
+
+    [DatenbankFact]
     public async Task Protokoll_und_Aenderung_sind_eine_Transaktion()
     {
         await db.MandantAnlegenAsync("PT1");

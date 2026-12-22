@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Auswahlliste } from '../components/Auswahlliste'
 import { Aenderungen } from '../components/Aenderungen'
 import { CalcSchema } from '../components/CalcSchema'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
+import { Schemazeilen } from '../components/kalkulation/Schemazeilen'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import {
   aktiviereSchema,
@@ -16,38 +16,17 @@ import {
   neueSchemaVersion,
   probeSchema,
   setzeSchemaVorgabe,
+  stilllegeSchema,
   updateSchema,
-  type Festbetragsbezug,
-  type Kostenart,
   type SchemaDetail,
   type SchemaProbeErgebnis,
-  type Schemarolle,
-  type Zeilentyp,
 } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate } from '../lib/datum'
 import { formatCurrency } from '../lib/format'
+import { protokollnamen } from '../lib/protokoll'
 import type { Route } from '../lib/router'
-import {
-  BEZUG_TEXT,
-  feldSchluessel,
-  fehlerJeFeld,
-  KOSTENART_TEXT,
-  KOSTENARTEN,
-  mitBasis,
-  mitSatz,
-  neueZeile,
-  ROLLE_TEXT,
-  ROLLEN,
-  setzeTyp,
-  verschiebe,
-  ZEILENTYP_TEXT,
-  ZEILENTYPEN,
-  zeileAusVorgabe,
-  zeilenfehler,
-  zeilenZuVorgaben,
-  type SchemaZeileFormular,
-} from '../lib/schema'
+import { fehlerJeFeld, zeileAusVorgabe, zeilenZuVorgaben, type SchemaZeileFormular } from '../lib/schema'
 import { formularstand, useUngesichert } from '../lib/ungesichert'
 import { mitFehlerfokus } from '../lib/fokus'
 import { useObjektname } from '../lib/objektname'
@@ -133,7 +112,6 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
   }, [laedt, kennung, bezeichnung, umgewandelt])
 
   const je = useMemo(() => ({ ...fehlerJeFeld(probe?.fehler ?? []), ...serverfehler, ...umgewandelt.fehler }), [probe, serverfehler, umgewandelt])
-  const aendere = (key: number, f: (z: SchemaZeileFormular) => SchemaZeileFormular) => setZeilen((zs) => zs.map((z) => (z.key === key ? f(z) : z)))
 
   const ausfuehren = async (aktion: () => Promise<SchemaDetail>, erfolg: (s: SchemaDetail) => Meldung) => {
     if (arbeitet) return
@@ -174,6 +152,10 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
       if (s.id !== schema.id) onOpen({ page: 'schema', id: s.id })
     }
   }
+  const stilllegen = async () => {
+    if (!schema || !(await bestaetige({ titel: `Schema ${schema.kennung} ${schema.schemaVersion} stilllegen?`, text: 'Es steht danach für Kalkulationen nicht mehr zur Wahl. Wieder verwenden: „Neue Version“ anlegen und aktivieren.', aktion: 'Stilllegen' }))) return
+    await aktion((s) => stilllegeSchema(s.id, s.version), (s) => `${s.kennung} ${s.schemaVersion} stillgelegt.`, 'Keine Kalkulation hat es verwendet; neue können es nicht mehr wählen.')
+  }
   const loeschen = async () => {
     if (!schema || !(await bestaetige({ titel: `Entwurf ${schema.kennung} ${schema.schemaVersion} löschen?`, text: 'Das lässt sich nicht rückgängig machen.', aktion: 'Löschen' }))) return
     try {
@@ -190,11 +172,11 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
   const titel = schema ? `${schema.kennung} ${schema.schemaVersion} ${schema.bezeichnung}` : 'Schema anlegen'
   const tcode = neu ? 'KS01' : bearbeitbar || (darfAendern && !nurAnzeigen) ? 'KS02' : 'KS03'
   useObjektname(schema ? `${schema.kennung} ${schema.schemaVersion}` : null)
-  const allgemein = je.zeilen
+  const namen = useMemo(() => protokollnamen({ zeilen: umgewandelt.zeilen }), [umgewandelt])
   const satzSichtbar = darf('kalkulation.details.sehen')
 
   return (
-    <div className="tw-objpage">
+    <div className="tw-objpage tw-objpage-schema">
       <header className="tw-objhead">
         <div className="tw-objhead-main">
           <div className="tw-objhead-titlerow">
@@ -215,6 +197,9 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
             ) : null}
             {schema && darfAendern && !nurAnzeigen && schema.status === 'Aktiv' && !schema.vorgabe ? (
               <button type="button" className="tw-btn" disabled={arbeitet} onClick={() => void aktion((s) => setzeSchemaVorgabe(s.id, s.version), (s) => `${s.kennung} ist Vorgabe.`, 'Neue Kalkulationen starten mit diesem Schema.')}>Als Vorgabe</button>
+            ) : null}
+            {schema && darfAendern && !nurAnzeigen && schema.status === 'Aktiv' && !schema.vorgabe && schema.verwendungen === 0 ? (
+              <button type="button" className="tw-btn" disabled={arbeitet} title="Aktives, nirgends verwendetes Schema aus der Auswahl nehmen" onClick={() => void stilllegen()}>Stilllegen</button>
             ) : null}
             {schema && darfAendern ? <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'schema-anlegen', vorlage: schema.id })}>Als Vorlage kopieren</button> : null}
             {schema && bearbeitbar ? <button type="button" className="tw-btn tw-btn-negative" disabled={arbeitet} onClick={() => void loeschen()}>Löschen</button> : null}
@@ -250,102 +235,9 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
               </Card>
             </fieldset>
 
-              <Card title="Zeilen" id="card-ks-zeilen">
-                {allgemein ? <MessageStrip tone="negative" title="Schema unvollständig.">{allgemein}</MessageStrip> : null}
-                <p className="tw-caption tw-caption-inset">Gerechnet wird von oben nach unten; Basis sind frühere Zeilen. Jede Kostenart steht in genau einer Zeile; Rüsten und Laufen lassen sich in Maschine, Lohn und Energie teilen.</p>
-                <div className="tw-schema-scroll" tabIndex={0} role="region" aria-label="Zeilen des Schemas, waagerecht scrollbar">
-                <fieldset className={bearbeitbar ? 'tw-fieldset-plain' : 'tw-fieldset-plain tw-nur-lesen'} disabled={!bearbeitbar}>
-                <table className="tw-table tw-table-form tw-schema-table" aria-labelledby="card-ks-zeilen">
-                  <thead>
-                    <tr>
-                      <th scope="col" className="tw-schema-nr">Zeile</th>
-                      <th scope="col" className="tw-schema-text">Bezeichnung</th>
-                      <th scope="col" className="tw-schema-art">Art</th>
-                      <th scope="col" className="tw-schema-kosten">Kostenarten / Basis</th>
-                      {satzSichtbar ? <th scope="col" className="tw-end">Satz</th> : null}
-                      <th scope="col" className="tw-schema-art">Rolle</th>
-                      <th scope="col">Optionen</th>
-                      {bearbeitbar ? <th scope="col"><span className="tw-visually-hidden">Verschieben, entfernen</span></th> : null}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {zeilen.map((z, i) => {
-                      const n = z.nummer || String(i + 1)
-                      const f = (feld: string) => (je[feldSchluessel(i, feld)] ? true : undefined)
-                      const meldungen = zeilenfehler(je, i)
-                      return (
-                        <tr key={z.key} data-zeile={z.nummer}>
-                          <td>
-                            <input className="tw-input-cell tw-input-short tw-mono" aria-label={`Nummer Zeile ${i + 1}`} value={z.nummer} maxLength={10} aria-invalid={f('nummer')} onChange={(e) => aendere(z.key, (x) => ({ ...x, nummer: e.target.value }))} />
-                          </td>
-                          <td className="tw-cell-wrap">
-                            <input className="tw-input-cell" aria-label={`Bezeichnung Zeile ${n}`} value={z.bezeichnung} maxLength={100} aria-invalid={f('bezeichnung')} onChange={(e) => aendere(z.key, (x) => ({ ...x, bezeichnung: e.target.value }))} />
-                            {meldungen.length > 0 ? <span className="tw-caption tw-cell-msg" role="note">{meldungen.join(' ')}</span> : null}
-                          </td>
-                          <td>
-                            <Auswahlliste zelle aria-label={`Art Zeile ${n}`} value={z.typ} onChange={(e) => aendere(z.key, (x) => setzeTyp(x, e.target.value as Zeilentyp))} eintraege={ZEILENTYPEN.map((t) => ({ wert: t, text: ZEILENTYP_TEXT[t] }))} />
-                          </td>
-                          <td className="tw-cell-wrap tw-schema-kosten">
-                            {z.typ === 'Kostenart' && !bearbeitbar ? (
-                              <span>{z.kostenarten.map((x) => KOSTENART_TEXT[x]).join(', ') || '–'}</span>
-                            ) : z.typ === 'Kostenart' ? (
-                              <fieldset className="tw-fieldset-plain tw-checks tw-checks-compact" aria-label={`Kostenarten Zeile ${n}`} aria-invalid={f('kostenarten')}>
-                                {KOSTENARTEN.map((k: Kostenart) => (
-                                  <label key={k} className="tw-check tw-caption">
-                                    <input type="checkbox" checked={z.kostenarten.includes(k)} onChange={(e) => { const an = e.target.checked; aendere(z.key, (x) => ({ ...x, kostenarten: an ? [...x.kostenarten, k] : x.kostenarten.filter((y) => y !== k) })) }} />
-                                    {KOSTENART_TEXT[k]}
-                                  </label>
-                                ))}
-                              </fieldset>
-                            ) : mitBasis(z.typ) ? (
-                              <input className="tw-input-cell" aria-label={`Basis Zeile ${n}`} placeholder="z. B. 10, 20" value={z.basis} aria-invalid={f('basis')} onChange={(e) => aendere(z.key, (x) => ({ ...x, basis: e.target.value }))} />
-                            ) : z.typ === 'Festbetrag' ? (
-                              <Auswahlliste zelle aria-label={`Bezug Festbetrag Zeile ${n}`} value={z.bezug} onChange={(e) => aendere(z.key, (x) => ({ ...x, bezug: e.target.value as Festbetragsbezug }))} eintraege={(Object.keys(BEZUG_TEXT) as Festbetragsbezug[]).map((b) => ({ wert: b, text: BEZUG_TEXT[b] }))} />
-                            ) : <span className="tw-muted tw-caption">separat ausgewiesene Einmalkosten</span>}
-                          </td>
-                          {satzSichtbar ? (
-                            <td>
-                              {mitSatz(z.typ) || z.typ === 'Festbetrag' ? (
-                                <span className="tw-cell-unit">
-                                  <input className="tw-input-cell tw-input-short tw-input-end" inputMode="decimal" aria-label={`${z.typ === 'Festbetrag' ? 'Betrag €' : 'Satz %'} Zeile ${n}`} value={z.satz} aria-invalid={f(z.typ === 'Festbetrag' ? 'betragEuro' : 'satzProzent')} onChange={(e) => aendere(z.key, (x) => ({ ...x, satz: e.target.value }))} />
-                                  <span className="tw-caption" aria-hidden="true">{z.typ === 'Festbetrag' ? '€' : '%'}</span>
-                                </span>
-                              ) : null}
-                            </td>
-                          ) : null}
-                          <td>
-                            <Auswahlliste zelle aria-label={`Rolle Zeile ${n}`} value={z.rolle} aria-invalid={f('rolle')} onChange={(e) => aendere(z.key, (x) => ({ ...x, rolle: e.target.value as Schemarolle }))} eintraege={ROLLEN.map((r) => ({ wert: r, text: ROLLE_TEXT[r] }))} />
-                          </td>
-                          <td className="tw-cell-wrap">
-                            {z.typ === 'Summe' ? (
-                              <label className="tw-check tw-caption"><input type="checkbox" checked={z.zwischensumme} onChange={(e) => { const an = e.target.checked; aendere(z.key, (x) => ({ ...x, zwischensumme: an })) }} />Zwischensumme</label>
-                            ) : null}
-                            {mitSatz(z.typ) || z.typ === 'Festbetrag' ? (
-                              <label className="tw-check tw-caption"><input type="checkbox" checked={z.uebersteuerbar} onChange={(e) => { const an = e.target.checked; aendere(z.key, (x) => ({ ...x, uebersteuerbar: an })) }} />in Kalkulation übersteuerbar</label>
-                            ) : null}
-                          </td>
-                          {bearbeitbar ? (
-                            <td className="tw-nowrap">
-                              <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Zeile ${n} nach oben`} disabled={i === 0} onClick={() => setZeilen((zs) => verschiebe(zs, i, -1))}>↑</button>
-                              <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Zeile ${n} nach unten`} disabled={i === zeilen.length - 1} onClick={() => setZeilen((zs) => verschiebe(zs, i, 1))}>↓</button>
-                              <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Zeile ${n} entfernen`} onClick={() => setZeilen((zs) => zs.filter((y) => y.key !== z.key))}>×</button>
-                            </td>
-                          ) : null}
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-                </fieldset>
-                </div>
-                {bearbeitbar ? (
-                  <p className="tw-card-note">
-                    <button type="button" className="tw-btn" onClick={() => setZeilen((zs) => [...zs, neueZeile(zs)])}>Zeile hinzufügen</button>
-                  </p>
-                ) : null}
-              </Card>
+            <Schemazeilen zeilen={zeilen} aendern={setZeilen} fehler={je} bearbeitbar={bearbeitbar} satzSichtbar={satzSichtbar} />
           </form>
-          {schema ? <Aenderungen laden={ladeAenderungen} stand={`${schema.id}-${schema.version}`} /> : null}
+          {schema ? <Aenderungen laden={ladeAenderungen} stand={`${schema.id}-${schema.version}`} namen={namen} /> : null}
         </div>
 
         <div className="tw-col-side">

@@ -85,7 +85,7 @@ test.describe('Kalkulationen', () => {
       await expect(page.getByRole('heading', { level: 1, name: 'Kalkulation anlegen' })).toBeVisible()
       await page.getByRole('textbox', { name: 'Bezeichnung', exact: true }).fill(bezeichnung)
       await page.getByRole('textbox', { name: 'Losgröße' }).fill('200')
-      await page.getByRole('textbox', { name: /Materialeinzelkosten/ }).fill('2,10')
+      await page.getByRole('textbox', { name: 'Material je Stück' }).fill('2,10')
 
       await page.getByRole('combobox', { name: 'Arbeitsplatz 0010' }).fill('3101')
       await expect(page.getByRole('textbox', { name: 'Maschinensatz 0010' })).toHaveValue('110')

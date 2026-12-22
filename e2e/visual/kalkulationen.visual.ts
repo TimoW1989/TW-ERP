@@ -23,6 +23,32 @@ for (const theme of ['light', 'dark'] as const) {
     await page.evaluate(() => document.fonts.ready)
     await expect(page).toHaveScreenshot(`kalkulation-bearbeiten-${theme}.png`, { mask: [page.locator('.tw-objhead-sub')] })
   })
+  // Bis 1.600 px stehen die Arbeitsgänge über die volle Breite, das Schema darunter; hier dazu Nebenwerte und Rechenweg aufgeklappt.
+  test(`Kalkulation bearbeiten 1280 px, aufgeklappt ${theme}`, async ({ page, request }) => {
+    test.skip(!(await mitDatenbank(request)), OHNE_DB)
+    await page.setViewportSize({ width: 1280, height: 1600 })
+    await openKalkulationBearbeiten(page, await demoKalkulation(request), theme)
+    await expect(page.getByRole('table', { name: 'Staffelpreise' }).getByRole('row')).toHaveCount(6)
+    await page.getByText('Weitere Angaben').click()
+    await page.getByRole('button', { name: 'Nebenwerte 0020' }).click()
+    await page.getByRole('row', { name: /^40 Rüstkosten/ }).getByText('Rechenweg').click()
+    await page.mouse.move(0, 0)
+    await page.waitForLoadState('networkidle')
+    await page.evaluate(() => document.fonts.ready)
+    await expect(page).toHaveScreenshot(`kalkulation-1280-${theme}.png`, { mask: [page.locator('.tw-objhead-sub')] })
+  })
+  test(`Schema anlegen 1280 px, Zeile aufgeklappt ${theme}`, async ({ page, request }) => {
+    test.skip(!(await mitDatenbank(request)), OHNE_DB)
+    await page.setViewportSize({ width: 1280, height: 960 })
+    await page.addInitScript((t) => window.localStorage.setItem('tw-erp.theme', t), theme)
+    await page.goto('/#/schema-anlegen')
+    await expect(page.getByText('Schema ist gültig.')).toBeVisible()
+    await page.getByRole('button', { name: 'Einzelheiten Zeile 40' }).click()
+    await page.mouse.move(0, 0)
+    await page.waitForLoadState('networkidle')
+    await page.evaluate(() => document.fonts.ready)
+    await expect(page).toHaveScreenshot(`schema-anlegen-1280-${theme}.png`)
+  })
   test(`Kalkulation Distanzbuchse ${theme}`, async ({ page, request }) => {
     test.skip(!(await mitDatenbank(request)), OHNE_DB)
     const liste = (await (await request.get(KA)).json()) as { nummer: number; bezeichnung: string }[]

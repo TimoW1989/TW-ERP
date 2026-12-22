@@ -2,6 +2,8 @@ import { arbeitsplatzLoeschen, arbeitsplatzPerApi, demoWelle, expect, KA, kalkul
 
 // Detailkalkulation im Arbeitsgang (KA02, F6): öffnen, Element hinzufügen, te ändert sich live, übernehmen, sichern, wieder öffnen.
 
+/** Knopf „Detail“ in der Zeile; sein title nennt die Herkunft der Zeiten. */
+const detailknopf = (page: import('@playwright/test').Page, ag: string) => page.getByRole('button', { name: new RegExp(`Detail\\s*Arbeitsgang ${ag}$`) })
 const te = (dialog: import('@playwright/test').Locator) => dialog.getByRole('group', { name: 'te je Stück' })
 
 test.describe('ohne Datenbank', () => {
@@ -29,9 +31,9 @@ test.describe('ohne Datenbank', () => {
     await expect(dialog).toBeHidden()
     await expect(page.getByRole('textbox', { name: 'Stückzeit 0010' })).toHaveValue('0,86')
     await expect(page.getByRole('textbox', { name: 'Rüstzeit 0010' })).toHaveValue('35')
-    await expect(page.getByText('aus Detail')).toBeVisible()
+    await expect(detailknopf(page, '0010')).toHaveAttribute('title', /tr und te aus dem Detail$/)
     await page.getByRole('textbox', { name: 'Stückzeit 0010' }).fill('1')
-    await expect(page.getByText('übersteuert', { exact: true }).first()).toBeVisible()
+    await expect(page.getByText('tr/te von Hand, nicht aus dem Detail')).toBeVisible()
   })
 
   test('Tastatur: F6 öffnet, Einfg wählt den Elementtyp, Esc bricht ohne Änderung ab', async ({ page }) => {
@@ -54,7 +56,7 @@ test.describe('ohne Datenbank', () => {
     await expect(dialog).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
-    await expect(page.getByText('aus Detail')).toHaveCount(0)
+    await expect(detailknopf(page, '0020')).toHaveAttribute('title', 'Detailkalkulation (F6)')
   })
 })
 
@@ -69,7 +71,7 @@ test('Demo-Welle: Detail öffnen, Absatz ergänzen, sichern, wieder öffnen', as
   const nummer = ((await kopie.json()) as { nummer: number }).nummer
   try {
     await openKalkulationBearbeiten(page, nummer)
-    await expect(page.getByText('aus Detail')).toBeVisible()
+    await expect(page.getByTitle(/tr und te aus dem Detail$/)).toBeVisible()
     const dialog = await openDetail(page, '0010')
     await expect(te(dialog)).toContainText('2,53')
     await expect(dialog.getByRole('button', { name: /^LD Absatz Ø35/ })).toBeVisible()

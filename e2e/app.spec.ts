@@ -54,13 +54,13 @@ test.describe('Kalkulation', () => {
     await expect(schema.getByRole('row', { name: /Materialgemeinkosten/ }).getByRole('cell')).toHaveText(['20', /^Materialgemeinkosten/, '232,00 €', '8,0 %', '18,56 €', '0,37 €'])
     await page.getByRole('checkbox', { name: 'genau (ungerundet)' }).check()
     await expect(schema.getByRole('row', { name: /Verkaufspreis Staffelmenge/ }).getByRole('cell').nth(4)).toHaveText('1.251,6512 €')
-    // Vier eigene Arbeitsgänge und der Fremdarbeitsgang Pulverbeschichten, je mit Zusatzzeile.
+    // Vier eigene Arbeitsgänge einzeilig, der Fremdarbeitsgang mit Lieferzeit (abweichender Nebenwert) aufgeklappt; Kopf und zwei Summen.
     const ag = page.getByRole('table', { name: 'Arbeitsgänge' })
-    await expect(ag.getByRole('row')).toHaveCount(12)
+    await expect(ag.getByRole('row')).toHaveCount(9)
     await expect(ag.getByRole('textbox', { name: 'Maschinensatz 0010' })).toHaveValue('110')
     await expect(ag.getByRole('textbox', { name: 'Lohnsatz 0010', exact: true })).toHaveValue('35')
     await expect(ag.getByRole('textbox', { name: 'Preis 0050 je Stk' })).toHaveValue('3,99')
-    await expect(ag.getByRole('row', { name: /Fertigungskosten/ })).toContainText('437,33 €')
+    await expect(ag.getByRole('row', { name: /Fertigungskosten/ })).toContainText('437,33')
     await expect(page.getByRole('table', { name: 'Einmalkosten' }).getByRole('textbox', { name: 'Betrag Einmalkosten Zeile 1' })).toHaveValue('45')
     await expect(page.getByRole('table', { name: 'Staffelpreise' }).locator('[aria-current="true"]')).toContainText('25,03 €')
   })
@@ -75,6 +75,7 @@ test.describe('Kalkulation', () => {
 
   test('Fremdarbeitsgang je kg mit Mindestpreis und separates Werkzeug', async ({ page }) => {
     await openKalkulation(page)
+    await page.getByText('Weitere Angaben').click()
     await page.getByRole('textbox', { name: 'Fertiggewicht je Stück' }).fill('0,59')
     await waehle(page.getByRole('combobox', { name: 'Abrechnung 0050' }), 'JeKg')
     await page.getByRole('textbox', { name: 'Preis 0050 je kg' }).fill('0,95')

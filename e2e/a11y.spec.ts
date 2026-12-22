@@ -14,6 +14,18 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
   { name: 'Kalkulationen', db: true, open: openKalkulationen },
   { name: 'Kalkulation bearbeiten', db: true, open: async (p, t) => openKalkulationBearbeiten(p, await demoKalkulation(p.request), t) },
   { name: 'Kalkulation Distanzbuchse (Fremdarbeitsgang, Einmalkosten, PE 100)', db: true, open: async (p, t) => { const l = (await (await p.request.get('/api/kalkulation')).json()) as { nummer: number; bezeichnung: string }[]; await openKalkulationBearbeiten(p, l.find((k) => k.bezeichnung.startsWith('Distanzbuchse'))?.nummer ?? 0, t); await p.getByRole('checkbox', { name: 'genau (ungerundet)' }).check() } },
+  { name: 'Kalkulation aufgeklappt (Weitere Angaben, Nebenwerte, Rechenweg, Fehler)', db: true, open: async (p, t) => {
+    await openKalkulationBearbeiten(p, await demoKalkulation(p.request), t)
+    await p.getByText('Weitere Angaben').click()
+    await p.getByRole('textbox', { name: 'Ausschuss' }).fill('viel')
+    await p.getByRole('button', { name: 'Nebenwerte 0010' }).click()
+    await p.getByRole('textbox', { name: 'Bedienanteil 0010' }).fill('0,5')
+    await p.getByRole('button', { name: 'Nebenwerte 0010' }).click()
+    await expect(p.getByText('Bedienanteil 0,5')).toBeVisible()
+    await expect(p.getByText('Ausschuss: keine Zahl.').first()).toBeVisible()
+  } },
+  { name: 'Kalkulation mit offenem Rechenweg', db: true, open: async (p, t) => { await openKalkulationBearbeiten(p, await demoKalkulation(p.request), t); await p.getByRole('row', { name: /^40 Rüstkosten/ }).getByText('Rechenweg').click(); await expect(p.getByText(/^0010: 15 min/)).toBeVisible() } },
+  { name: 'Schema anlegen, Zeile aufgeklappt, Rüsten/Laufen geteilt (KS01)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/schema-anlegen'); await expect(p.getByText('Schema ist gültig.')).toBeVisible(); await p.getByRole('button', { name: 'Einzelheiten Zeile 40' }).click(); await p.getByRole('checkbox', { name: 'Rüsten/Laufen teilen' }).check(); await expect(p.getByRole('group', { name: 'Kostenarten Zeile 40' })).toBeVisible() } },
   { name: 'Detailkalkulation Welle', db: true, open: async (p, t) => { await openKalkulationBearbeiten(p, await demoWelle(p.request), t); const d = await openDetail(p, '0010'); await expect(d.getByRole('group', { name: 'te je Stück' })).not.toContainText('–') } },
   { name: 'Schnittwerte', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/schnittwerte'); await expect(p.getByRole('row', { name: /Schruppen/ }).first()).toBeVisible() } },
   { name: 'Kalkulationsschemata (KS02)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/schemata'); await expect(p.getByRole('link', { name: 'FGK-PROVISION', exact: true })).toBeVisible() } },

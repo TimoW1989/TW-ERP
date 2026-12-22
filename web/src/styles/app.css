@@ -199,7 +199,9 @@ button.tw-tile:hover { border-color: var(--accent); }
 }
 .tw-card-title { font-size: var(--text-title-m-size); line-height: var(--text-title-m-line); font-weight: var(--text-title-m-weight); }
 .tw-card-body { padding: var(--space-4); }
-.tw-card-body:has(> table) { padding: 0; }
+.tw-card-body:has(> table), .tw-card-body:has(> .tw-tabelle-region) { padding: 0; }
+/* Tabelle in eigener Region: ist sie breiter als die Karte, scrollt nur sie, nie die Seite. */
+.tw-tabelle-region { overflow-x: auto; }
 
 /* Tabellen (DataTable, ALV): Kopf 12/16 auf surface-alt, Zeilen in control-compact */
 .tw-table, .tw-calc {
@@ -231,7 +233,7 @@ button.tw-tile:hover { border-color: var(--accent); }
 /* Kalkulationsschema (CalcSchema) */
 .tw-calc td { padding: var(--dim-calc-pad-block) var(--space-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
 .tw-calc-key { font-family: var(--font-mono); color: var(--ink-muted); width: 56px; }
-.tw-calc td.tw-calc-pos { white-space: normal; }
+.tw-calc td.tw-calc-pos { white-space: normal; width: 100%; }
 .tw-calc-base, .tw-calc-rate { color: var(--ink-muted); }
 .tw-calc-subtotal td { font-weight: 600; border-top: 1px solid var(--control-line); background: var(--surface-alt); }
 .tw-calc-total td {
@@ -251,6 +253,9 @@ button.tw-tile:hover { border-color: var(--accent); }
   font-weight: 400;
   color: var(--ink-muted);
 }
+
+.tw-calc-weg > summary { width: fit-content; cursor: pointer; font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: 400; color: var(--accent); border-radius: var(--radius-sm); }
+.tw-calc-weg > summary:focus-visible, .tw-mehr > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
 /* Objektseite (ObjectHeader) */
 .tw-objhead {
@@ -448,9 +453,9 @@ button.tw-link { background: none; border: 0; padding: 0; font: inherit; font-we
 .tw-table-list td:nth-child(2) { width: 100%; }
 .tw-row-link { cursor: pointer; }
 .tw-row-link:hover td { background: var(--accent-soft); }
-.tw-cell-wrap { white-space: normal; }
+.tw-cell-wrap, :is(.tw-ag-tabelle, .tw-ks-tabelle, .tw-protokoll) td.tw-cell-wrap { white-space: normal; }
 .tw-card-note { margin-top: var(--space-3); }
-.tw-card-body:has(> table) .tw-card-note { margin-top: 0; padding: var(--space-2) var(--space-4) var(--space-3); border-top: 1px solid var(--line); }
+.tw-card-body:is(:has(> table), :has(> .tw-tabelle-region)) .tw-card-note { margin-top: 0; padding: var(--space-2) var(--space-4) var(--space-3); border-top: 1px solid var(--line); }
 
 /* Formular: Raster aus Feldern, Auswahl im Feldrahmen */
 .tw-form { display: flex; flex-direction: column; gap: var(--space-4); }
@@ -545,11 +550,6 @@ fieldset.tw-nur-lesen ::placeholder { color: transparent; -webkit-text-fill-colo
 .tw-fieldset-plain { display: contents; }
 .tw-checks { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .tw-checks-compact { gap: var(--space-1) var(--space-3); max-width: 28rem; border: 0; padding: 0; margin: 0; min-width: 0; }
-.tw-schema-scroll { overflow-x: auto; }
-.tw-schema-table .tw-schema-nr { width: 5rem; }
-.tw-schema-table .tw-schema-text { min-width: 12rem; }
-.tw-schema-table .tw-schema-art { min-width: 9.5rem; }
-.tw-schema-table .tw-schema-kosten { min-width: 9rem; max-width: 16rem; }
 .tw-cell-msg { display: block; color: var(--negative); padding-top: var(--space-1); }
 .tw-cell-unit { display: inline-flex; align-items: center; gap: var(--space-1); }
 .tw-nowrap { white-space: nowrap; }
@@ -565,13 +565,139 @@ fieldset.tw-nur-lesen ::placeholder { color: transparent; -webkit-text-fill-colo
 .tw-input-xs { width: 72px; flex: none; }
 .tw-input-key { width: 64px; flex: none; }
 /* Kalkulation: Zusatzzeile je Arbeitsgang (Rüstlohn, Energie, Verbrauch, Fremdbezug) unter der Hauptzeile. */
-.tw-row-sub td { border-top: 0; padding-top: 0; }
+.tw-row-main td { border-bottom: 0; }
+.tw-row-sub td { border-top: 0; }
+.tw-table-form .tw-row-sub td { padding-top: 0; padding-bottom: var(--space-2); }
 .tw-subfields { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); align-items: center; }
 .tw-subfield { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--ink-muted); }
 .tw-subfield .tw-input-cell { color: var(--ink); }
 .tw-subfield.tw-msg-error { color: var(--negative); }
 .tw-subfield-wide { flex: 1 1 auto; }
 .tw-subfield-wide .tw-input-cell { flex: 1 1 auto; }
+/* ---------- Kalkulation (KA01/KA02): Raster der Seite, Kopf, Arbeitsgänge ----------
+   Maßgebend ist die Breite der Seite bzw. Karte (Container), nicht das Fenster: neben einer Positionsliste gelten dieselben Regeln. */
+.tw-objpage-kalk { container: kalkseite / inline-size; }
+.tw-kalk-form { display: contents; }
+.tw-kalk-body { grid-template-columns: minmax(0, 1fr); grid-template-areas: "oben" "unten" "seite" "protokoll"; grid-template-rows: auto auto 1fr; }
+.tw-kalk-oben { grid-area: oben; }
+.tw-kalk-unten { grid-area: unten; }
+.tw-kalk-seite { grid-area: seite; }
+.tw-kalk-protokoll { grid-area: protokoll; min-width: 0; }
+/* Zwei Spalten unter den Arbeitsgängen; sie brauchen die volle Breite. */
+@container kalkseite (min-width: 1200px) {
+  .tw-kalk-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "oben oben" "unten seite" "protokoll seite"; }
+}
+/* Breit genug für Arbeitsgänge und Ergebnis nebeneinander. */
+@container kalkseite (min-width: 1600px) {
+  .tw-kalk-body { grid-template-columns: minmax(0, 1fr) minmax(500px, 32%); grid-template-areas: "oben seite" "unten seite" "protokoll seite"; }
+}
+@container kalkseite (max-width: 1100px) {
+  .tw-objhead-fest, .tw-objhead-fest .tw-objhead-figures { column-gap: var(--space-4); }
+  .tw-objhead-fest .tw-objhead-actions { column-gap: var(--space-1); }
+}
+/* Ohne Recht auf Kosten ist die Tabelle schmal und das Ergebnis nur die Staffel: beide passen früher nebeneinander. */
+@container kalkseite (min-width: 1000px) {
+  .tw-kalk-body.tw-kalk-kurz { grid-template-columns: minmax(0, 1fr) minmax(360px, 32%); grid-template-areas: "oben seite" "unten seite" "protokoll seite"; }
+}
+/* Kopf mit Preis und Aktionen bleibt beim Scrollen stehen, wenn genug Höhe da ist; Fokusziele rücken darunter hervor. */
+@media (min-height: 600px) {
+  .tw-objhead-fest { position: sticky; top: 0; z-index: 5; }
+  .tw-main:has(.tw-objhead-fest) { scroll-padding-top: 176px; }
+}
+
+.tw-objhead-meldung { flex: 1 0 100%; }
+
+.tw-kopf { container: kopf / inline-size; }
+.tw-kopf-zeile { display: grid; grid-template-columns: minmax(0, 2.2fr) 112px 104px 132px minmax(0, 1.8fr); gap: var(--space-3); align-items: start; }
+.tw-kopf-zeile-kurz { grid-template-columns: minmax(0, 1fr) 112px 104px; }
+.tw-kopf-weitere { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 180px)); gap: var(--space-3) var(--space-4); align-items: start; margin-top: var(--space-3); }
+.tw-kopf .tw-field-number .tw-control { width: 100%; }
+.tw-kopf-hinweis { margin-top: var(--space-2); }
+@container kopf (max-width: 700px) {
+  .tw-kopf-zeile { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tw-kopf-zeile > :is(:first-child, :nth-child(5)) { grid-column: 1 / -1; }
+}
+.tw-mehr { margin-top: var(--space-3); }
+.tw-mehr > summary { width: fit-content; max-width: 100%; cursor: pointer; color: var(--accent); font-weight: 600; border-radius: var(--radius-sm); }
+.tw-mehr > summary > .tw-caption { font-weight: 400; }
+.tw-mehr-werte { color: var(--ink); font-weight: 600; }
+
+/* Arbeitsgänge: feste Spalten, der Rest gehört der Bezeichnung. Felder füllen ihre Spalte, damit Zahlen unter ihrem Kopf stehen. */
+.tw-ag { container: ag / inline-size; }
+.tw-ag-tabelle { table-layout: fixed; min-width: 880px; }
+.tw-ag-kurz { min-width: 460px; }
+.tw-ag-tabelle > * > tr > :is(th, td) { padding-left: var(--space-1); padding-right: var(--space-1); }
+.tw-ag-tabelle > * > tr > :last-child { padding-right: var(--space-2); }
+/* Kopf über Eingabefeldern: um Rand und Innenabstand des Feldes eingerückt, Text und Zahl enden an derselben Kante. */
+.tw-table.tw-ag-tabelle th.tw-th-eingabe { padding-right: calc(var(--space-1) + var(--space-2) + 1px); }
+/* Bei umbrochener Bezeichnung oder Meldung unter dem Arbeitsplatz bleiben die übrigen Werte auf der ersten Zeile. */
+.tw-ag-tabelle tbody td { vertical-align: top; }
+.tw-ag-tabelle tbody td.tw-end { line-height: var(--control-compact); }
+.tw-ag-tabelle tbody td > .tw-badge { margin-top: var(--space-1); }
+.tw-ag-tabelle tfoot td { padding-top: 0; padding-bottom: 0; }
+.tw-ag-tabelle tfoot td:first-child { padding-left: var(--space-4); }
+.tw-ag-tabelle tfoot tr + tr td { border-top: 0; }
+.tw-ag-klapp { width: 32px; }
+.tw-ag-nr { width: 56px; }
+.tw-ag-platz { width: 80px; }
+.tw-ag-zeit { width: 72px; }
+.tw-ag-satz { width: 92px; }
+.tw-ag-laufsatz { width: 80px; }
+.tw-ag-kosten { width: 76px; }
+.tw-ag-detail { width: 76px; }
+.tw-ag-weg { width: 36px; }
+.tw-ag-tabelle .tw-auswahl-key { width: 100%; }
+.tw-ag-tabelle .tw-btn { padding: 0 var(--space-2); }
+/* Schmale Karte: Köpfe zweizeilig („Maschine / €/h“), Zahlenspalten enger; darunter scrollt die Region. */
+@container ag (max-width: 1040px) {
+  .tw-table.tw-ag-tabelle th { white-space: normal; vertical-align: bottom; }
+  .tw-ag-tabelle { min-width: 800px; }
+  .tw-ag-kurz { min-width: 440px; }
+  .tw-ag-zeit { width: 64px; }
+  .tw-ag-satz { width: 76px; }
+  .tw-ag-laufsatz { width: 64px; }
+  .tw-ag-kosten { width: 72px; }
+}
+.tw-klappknopf { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: var(--control-compact); padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink-muted); font: inherit; font-size: var(--text-title-m-size); cursor: pointer; }
+.tw-klappknopf:hover { background: var(--accent-soft); color: var(--accent); }
+.tw-klappknopf:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.tw-ag-fremdpreis { display: grid; grid-template-columns: minmax(56px, 1fr) auto minmax(104px, 1.6fr) auto minmax(56px, 1fr) auto; align-items: center; gap: var(--space-1); }
+.tw-ag-fuss { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.tw-tasten { margin-left: auto; }
+.tw-tasten kbd { font-family: var(--font-sans); font-size: var(--dim-klappe-key-size); border: 1px solid var(--control-line); border-radius: var(--radius-sm); padding: 0 var(--space-1); }
+@media (pointer: coarse) { .tw-tasten { display: none; } }
+/* Textfeld, das mit seinem Inhalt wächst: ein unsichtbarer Doppelgänger im selben Rasterfeld gibt die Höhe vor. */
+.tw-wachsend { display: grid; }
+.tw-wachsend::after { content: attr(data-text) " "; visibility: hidden; }
+.tw-wachsend::after, .tw-wachsend > textarea { grid-area: 1 / 1; min-width: 0; box-sizing: border-box; min-height: var(--control-compact); height: auto; padding: var(--space-1) var(--space-2); border: 1px solid transparent; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tw-wachsend > textarea { resize: none; overflow: hidden; border-color: var(--control-line); }
+fieldset.tw-nur-lesen .tw-wachsend > textarea { border-color: var(--line); }
+.tw-ek-tabelle td:nth-child(2) { min-width: 160px; }
+.tw-ek-tabelle .tw-ek-betrag { width: 128px; }
+.tw-table.tw-ek-tabelle th.tw-th-eingabe { padding-right: calc(2 * var(--space-2) + 1px); }
+
+/* Kalkulationsschema pflegen (KS01–KS03): Hauptwerte in der Zeile, Rolle, Optionen und Kostenarten darunter aufklappbar. */
+.tw-objpage-schema { container: schemaseite / inline-size; }
+.tw-objpage-schema .tw-objbody { grid-template-columns: minmax(0, 1fr); }
+@container schemaseite (min-width: 1360px) {
+  .tw-objpage-schema .tw-objbody { grid-template-columns: minmax(0, 1fr) minmax(460px, 36%); }
+}
+.tw-ks-tabelle { table-layout: fixed; min-width: 820px; }
+.tw-ks-tabelle > * > tr > :is(th, td) { padding-left: var(--space-1); padding-right: var(--space-1); }
+.tw-table.tw-ks-tabelle th.tw-th-eingabe { padding-right: calc(var(--space-1) + var(--space-2) + 1px); }
+.tw-ks-klapp { width: 32px; }
+.tw-ks-nr { width: 60px; }
+.tw-ks-art { width: 184px; }
+.tw-ks-basis { width: 22%; }
+.tw-ks-satz { width: 88px; }
+.tw-ks-merkmale { width: 136px; }
+.tw-ks-aktion { width: 104px; }
+.tw-ks-tabelle .tw-btn { padding: 0 var(--space-2); }
+.tw-ks-details { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); align-items: center; }
+.tw-ks-details .tw-auswahl-zelle { width: 180px; }
+.tw-ks-details .tw-checks { max-width: 36rem; }
+.tw-ks-teilen { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); }
+
 /* Kurzes Feld im Field: Breite am Rahmen, sonst streckt sich .tw-control auf die volle Breite. */
 .tw-field-short .tw-control { width: 96px; }
 /* Zusatzknopf im Feld rechts, z. B. „Anzeigen“ am Passwort; Trennlinie wie die Einheit. */

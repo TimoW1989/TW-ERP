@@ -28,7 +28,42 @@ export const KOSTENART_TEXT: Readonly<Record<Kostenart, string>> = {
   EinmalkostenUmgelegt: 'Einmalkosten umgelegt',
   Fremdleistung: 'Fremdleistung',
 }
-export const KOSTENARTEN = Object.keys(KOSTENART_TEXT) as Kostenart[]
+/** Rüsten und Laufen gesamt und ihre Teile; beides rechnet gleich, nur die Teile erlauben eigene Zeilen (Gemeinkosten auf Lohn). */
+const TEILE: Readonly<Partial<Record<Kostenart, readonly Kostenart[]>>> = {
+  Ruesten: ['RuestenMaschine', 'RuestenLohn', 'RuestenEnergie'],
+  Laufen: ['LaufenMaschine', 'LaufenLohn', 'LaufenEnergie'],
+}
+const TEILARTEN = new Set(Object.values(TEILE).flat())
+const ALLE_KOSTENARTEN = Object.keys(KOSTENART_TEXT) as Kostenart[]
+
+/** Kostenarten zur Wahl: Rüsten und Laufen entweder gesamt oder geteilt in Maschine, Lohn und Energie. */
+export const kostenartenZurWahl = (geteilt: boolean): Kostenart[] => ALLE_KOSTENARTEN.filter((k) => (geteilt ? !(k in TEILE) : !TEILARTEN.has(k)))
+
+/** Verwendet das Schema Teile von Rüsten oder Laufen? */
+export const istGeteilt = (zeilen: readonly { kostenarten: readonly Kostenart[] }[]) => zeilen.some((z) => z.kostenarten.some((k) => TEILARTEN.has(k)))
+
+/** „Rüsten/Laufen teilen“ einschalten: Rüsten und Laufen durch ihre drei Teile ersetzen. */
+export const teileKostenarten = (zeilen: readonly SchemaZeileFormular[]): SchemaZeileFormular[] =>
+  zeilen.map((z) => (z.kostenarten.some((k) => k in TEILE) ? { ...z, kostenarten: [...new Set(z.kostenarten.flatMap((k) => TEILE[k] ?? [k]))] } : z))
+
+/**
+ * Ausschalten: je drei vollständige Teile einer Zeile wieder zu Rüsten bzw. Laufen. null, wenn eine Zeile nur einen Teil nennt – dann
+ * hat die Teilung eine Wirkung, und Zusammenfassen würde das Schema ändern.
+ */
+export function fasseKostenartenZusammen(zeilen: readonly SchemaZeileFormular[]): SchemaZeileFormular[] | null {
+  const neu: SchemaZeileFormular[] = []
+  for (const z of zeilen) {
+    let kostenarten = z.kostenarten
+    for (const [gesamt, teile] of Object.entries(TEILE) as [Kostenart, readonly Kostenart[]][]) {
+      const da = teile.filter((t) => kostenarten.includes(t)).length
+      if (da === 0) continue
+      if (da < teile.length) return null
+      kostenarten = [...kostenarten.filter((k) => !teile.includes(k) && k !== gesamt), gesamt]
+    }
+    neu.push(kostenarten === z.kostenarten ? z : { ...z, kostenarten })
+  }
+  return neu
+}
 
 export const ROLLE_TEXT: Readonly<Record<Schemarolle, string>> = {
   Keine: '–',
@@ -173,3 +208,7 @@ export function fehlerJeFeld(fehler: readonly Schemafehler[]): Record<string, st
 /** Meldungen einer Zeile (alle Felder „zeilen[i]…“) für die Zeilenanzeige. */
 export const zeilenfehler = (je: Readonly<Record<string, string>>, i: number) =>
   Object.entries(je).filter(([k]) => k === `zeilen[${i}]` || k.startsWith(`zeilen[${i}].`)).map(([, v]) => v)
+
+/** Rolle und Optionen einer Zeile als Text, damit man sie auch zugeklappt sieht; leer = keine Besonderheit. */
+export const zeilenmerkmale = (z: SchemaZeileFormular): string[] =>
+  [z.rolle === 'Keine' ? null : ROLLE_TEXT[z.rolle], z.zwischensumme && z.rolle === 'Keine' ? 'Zwischensumme' : null, z.uebersteuerbar ? 'übersteuerbar' : null].filter((t) => t !== null)

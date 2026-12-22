@@ -194,6 +194,15 @@ export function formularAusAuftrag(a: Kalkulationsauftrag): KalkulationsFormular
   }
 }
 
+/**
+ * Nach dem Sichern: gleiche Zeilen behalten ihren Schlüssel, damit Fokus und aufgeklappte Nebenwerte in der Tabelle stehen bleiben
+ * (neue Schlüssel bauen die Zeilen neu auf, und der Fokus ginge mit Strg+S verloren).
+ */
+export function behalteSchluessel(neu: KalkulationsFormular, bisher: KalkulationsFormular): KalkulationsFormular {
+  const gleiche = <T extends { key: number }>(zeilen: T[], alt: readonly T[]) => (zeilen.length === alt.length ? zeilen.map((z, i) => ({ ...z, key: alt[i]?.key ?? z.key })) : zeilen)
+  return { ...neu, arbeitsgaenge: gleiche(neu.arbeitsgaenge, bisher.arbeitsgaenge), einmalkosten: gleiche(neu.einmalkosten, bisher.einmalkosten) }
+}
+
 /** Stamm aus der Auswahl (aktive Arbeitsplätze) und dem Abgleich (auch gesperrte, die die Kalkulation schon nutzt). */
 export function stammAus(auswahl: readonly ArbeitsplatzAuswahl[], abgleich: readonly ArbeitsgangAbgleich[] = []): Stamm {
   const s: Record<string, StammEintrag> = {}
@@ -473,4 +482,69 @@ export function setzeSchemasatz(saetze: Readonly<Record<string, string>>, zeile:
 export function saetzeFuerSchema(saetze: Readonly<Record<string, string>>, schema: SchemaAuswahl): Record<string, string> {
   const erlaubt = new Set(schema.zeilen.filter((z) => hatSatz(z) && z.uebersteuerbar).map((z) => z.nummer))
   return Object.fromEntries(Object.entries(saetze).filter(([k]) => erlaubt.has(k)))
+}
+
+// ---------- Anzeige: abweichende Nebenwerte, Reihenfolge der Arbeitsgänge ----------
+
+const istNull = (t: string) => !t.trim() || parseNumber(t) === 0
+
+/** Kopfangaben unter „Weitere Angaben“, die vom Standard abweichen (leer bzw. 0), als „Fertiggewicht 0,59 kg“. */
+export function weitereAngaben(f: Pick<KalkulationsFormular, 'fertiggewicht' | 'oberflaeche' | 'einstellteile' | 'ausschuss'>): string[] {
+  return [
+    f.fertiggewicht.trim() ? `Fertiggewicht ${f.fertiggewicht.trim()} kg` : null,
+    f.oberflaeche.trim() ? `Oberfläche ${f.oberflaeche.trim()} m²` : null,
+    istNull(f.einstellteile) ? null : `Einstellteile ${f.einstellteile.trim()} Stk`,
+    istNull(f.ausschuss) ? null : `Ausschuss ${f.ausschuss.trim()} %`,
+  ].filter((t) => t !== null)
+}
+
+/** Energie getrennt vom Maschinensatz: aus dem Stamm geschaltet oder in der Zeile eingetragen. */
+export const mitEnergie = (z: AgZeile, stamm: Stamm) => stamm[z.arbeitsplatz.trim()]?.energieGetrennt === true || !istNull(z.eb) || !istNull(z.es)
+
+/**
+ * Nebenwerte eines Arbeitsgangs, die man auch ohne Aufklappen sehen muss: vom Standard abweichende Werte (Bedienanteil 1, Rüstlohn wie
+ * Lohn, kein Verbrauch), Energie, übersteuerte Sätze und Zeiten, Angaben zum Fremdbezug. Leer = die Zeile bleibt einzeilig.
+ */
+export function abweichendeNebenwerte(z: AgZeile, hinweis: AgHinweis): string[] {
+  if (z.fremd) {
+    return [
+      istNull(z.fremd.transport) ? null : `Transport ${z.fremd.transport.trim()} € je Los`,
+      z.fremd.lieferzeit.trim() ? `Lieferzeit ${z.fremd.lieferzeit.trim()} AT` : null,
+      z.fremd.lieferant.trim() ? `Lieferant ${z.fremd.lieferant.trim()}` : null,
+    ].filter((t) => t !== null)
+  }
+  return [
+    z.bed.trim() && parseNumber(z.bed) !== 1 ? `Bedienanteil ${z.bed.trim()}` : null,
+    z.rl.trim() ? `Rüstlohn ${z.rl.trim()} €/h` : null,
+    istNull(z.eb) && istNull(z.es) ? null : `Energie ${z.eb.trim() || '0'} / ${z.es.trim() || '0'} €/h`,
+    istNull(z.verbrauch) ? null : `Verbrauch ${z.verbrauch.trim()} € je Stk`,
+    hinweis.art === 'uebersteuert' ? 'Sätze übersteuert' : hinweis.art === 'abweichung' ? 'Stamm geändert' : hinweis.art === 'ungeteilt' ? 'Satz ungeteilt' : null,
+    z.detail && z.zeitenUebersteuert ? 'tr/te von Hand, nicht aus dem Detail' : null,
+  ].filter((t) => t !== null)
+}
+
+/** Zeile ohne Inhalt (nur Vorgabewerte): lässt sich ohne Rückfrage entfernen. */
+export const istLeereZeile = (z: AgZeile) =>
+  !z.arbeitsplatz.trim() && !z.bezeichnung.trim() && !z.detail && (z.fremd ? !z.fremd.preis.trim() && !z.fremd.lieferant.trim() : !z.te.trim() && istNull(z.tr))
+
+/**
+ * Nummer für einen Arbeitsgang hinter `index`: am Ende der nächste Zehner, sonst die Mitte zur folgenden Nummer („0015“ zwischen
+ * 0010 und 0020). null, wenn dazwischen keine ganze Zahl frei ist.
+ */
+export function agNummerNach(zeilen: readonly AgZeile[], index: number): string | null {
+  const folge = zeilen[index + 1]
+  if (!folge) return naechsteAgNummer(zeilen)
+  const von = Number.parseInt(zeilen[index]?.nummer ?? '0', 10) || 0
+  const bis = Number.parseInt(folge.nummer, 10) || 0
+  const vergeben = new Set(zeilen.map((z) => Number.parseInt(z.nummer, 10)))
+  const mitte = Math.floor((von + bis) / 2)
+  return mitte > von && mitte < bis && !vergeben.has(mitte) ? String(mitte).padStart(4, '0') : null
+}
+
+/** Zeile hinter `index` einfügen; ohne Zeile mit Fokus oder ohne freie Nummer ans Ende. Der Bauer bekommt die Nummer. */
+export function fuegeAgEin(zeilen: readonly AgZeile[], index: number | null, zeile: (nummer: string) => AgZeile): { zeilen: AgZeile[]; neu: AgZeile } {
+  const zwischen = index === null || index < 0 ? null : agNummerNach(zeilen, index)
+  const neu = zeile(zwischen ?? naechsteAgNummer(zeilen))
+  const ort = zwischen === null || index === null ? zeilen.length : index + 1
+  return { neu, zeilen: [...zeilen.slice(0, ort), neu, ...zeilen.slice(ort)] }
 }

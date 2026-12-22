@@ -219,6 +219,11 @@ public static class Aenderungsprotokoll
                         continue;
                     }
                     var info = n ?? a!;
+                    // Neue oder entfernte Zeile: ein leeres Feld ist keine Änderung (sonst stünde „leer → leer“ als „geändert“ da).
+                    if (info.Wert is null && (a is null || n is null))
+                    {
+                        continue;
+                    }
                     felder.Add(info.OhneWert
                         ? new AenderungFeld(feld, null, null, info.Berechtigung)
                         : new AenderungFeld(feld, a?.Wert, n?.Wert, info.Berechtigung));

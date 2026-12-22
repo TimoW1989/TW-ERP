@@ -180,9 +180,8 @@ test.describe('Kalkulator', () => {
       await page.getByRole('button', { name: /^Sichern/ }).click()
       await expect(page.getByText(`Kalkulation ${k.nummer} gesichert.`)).toBeVisible()
       const protokoll = page.getByRole('table', { name: 'Änderungen' })
-      const zeile = protokoll.getByRole('row').filter({ hasText: 'Sätze' })
-      await expect(zeile).toContainText('aus dem Schema')
-      await expect(zeile).toContainText('Zeile 120: 13,5')
+      await expect(protokoll.getByRole('row').filter({ hasText: 'Zeile 120 Gewinn' })).toContainText(/aus dem Schema\s*13,5\s%$/)
+      await expect(protokoll).not.toContainText(/Saetze|Prozent|Euro/)
       await expect(protokoll.getByRole('row').filter({ hasText: 'demo.kalkulator' }).first()).toBeVisible()
     } finally {
       const aktuell = (await (await request.get(`${KA}/${k.id}`)).json()) as { version: number }

@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import type { Aenderung } from '../lib/api'
-import { feldname, protokollwert, zeitpunkt } from '../lib/protokoll'
+import { protokollzeilen, zeitpunkt, type Protokollnamen, type Protokollzeile } from '../lib/protokoll'
 import { Card } from './Card'
 
 /**
  * Abschnitt „Änderungen“ am Einzelsatz (KA02, CR02): wer hat wann was geändert, alt → neu.
- * Felder ohne Feldberechtigung liefert der Server nicht; ihre Zahl steht als Hinweis darunter.
+ * Felder ohne Feldberechtigung liefert der Server nicht; ihre Zahl steht als Hinweis darunter. `namen` ergänzt Bezeichnungen, die nur
+ * die Seite kennt (Schemazeilen, Gruppe und Schichtmodell).
  */
-export function Aenderungen({ laden, stand }: { laden: (signal: AbortSignal) => Promise<Aenderung[]>; stand: string }) {
+export function Aenderungen({ laden, stand, namen }: { laden: (signal: AbortSignal) => Promise<Aenderung[]>; stand: string; namen?: Protokollnamen }) {
   const [zeilen, setZeilen] = useState<Aenderung[] | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
 
@@ -28,7 +29,7 @@ export function Aenderungen({ laden, stand }: { laden: (signal: AbortSignal) => 
       {zeilen === null && !fehler ? <p className="tw-muted">Änderungen werden geladen …</p> : null}
       {zeilen?.length === 0 ? <p className="tw-muted">Noch keine Änderungen protokolliert.</p> : null}
       {zeilen && zeilen.length > 0 ? (
-        <table className="tw-table" aria-labelledby="card-aenderungen">
+        <table className="tw-table tw-protokoll" aria-labelledby="card-aenderungen">
           <thead>
             <tr>
               <th scope="col">Zeit</th>
@@ -41,15 +42,15 @@ export function Aenderungen({ laden, stand }: { laden: (signal: AbortSignal) => 
           </thead>
           <tbody>
             {zeilen.flatMap((z) => {
-              const felder = z.felder.length > 0 ? z.felder : [null]
-              return felder.map((f, i) => (
+              const felder: (Protokollzeile | null)[] = z.felder.flatMap((f) => protokollzeilen(f, namen))
+              return (felder.length > 0 ? felder : [null]).map((f, i) => (
                 <tr key={`${z.id}-${i}`}>
                   <td>{i === 0 ? zeitpunkt(z.zeit) : ''}</td>
                   <td className="tw-mono">{i === 0 ? z.benutzer : ''}</td>
                   <td>{i === 0 ? z.aktion : ''}</td>
-                  <td>{f ? feldname(f.feld) : z.verborgen > 0 ? 'nur ausgeblendete Felder' : '–'}</td>
-                  <td>{f ? protokollwert(f, 'alt') : ''}</td>
-                  <td>{f ? protokollwert(f, 'neu') : ''}</td>
+                  <td className="tw-cell-wrap">{f?.feld ?? (z.verborgen > 0 ? 'nur ausgeblendete Felder' : '–')}</td>
+                  <td className="tw-cell-wrap">{f?.alt}</td>
+                  <td className="tw-cell-wrap">{f?.neu}</td>
                 </tr>
               ))
             })}

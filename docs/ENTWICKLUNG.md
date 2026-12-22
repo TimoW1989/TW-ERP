@@ -251,6 +251,14 @@ Browser-eigene Bedienelemente (`select`, `datalist`, `confirm`, `prompt`, `alert
   abgelehnten Eingabe `mitFehlerfokus(() => setFeldfehler(fehler))` statt `setFeldfehler(fehler)`.
 - **Nur Anzeige**: `<fieldset className={nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain'} disabled={nurLesen || laedt}>`.
 - **Zeitpunkte** vom Server (UTC) als Tag mit `formatTag(iso)`, nie `iso.slice(0, 10)`.
+- **Eingabetabelle mit Tasten** (`lib/tabellentasten.ts`): Zeilen mit `data-zeile`, Felder mit `data-spalte`; `zeilenrichtung(e)` und `feldInZeile` führen Enter
+  und Pfeile, `fokussiere` markiert den Wert. Zahlenspalten: `th` mit `tw-end tw-th-eingabe`, Feld über die volle Spaltenbreite, dann stehen Kopf und Zahl übereinander.
+  Breite Tabellen in `<div className="tw-tabelle-region">`: reicht der Platz nicht, scrollt nur die Tabelle.
+- **Aufklappen** im Formular mit `Anzeigeknopf` (`components/Anzeigeknopf.tsx`, geht auch im gesperrten `fieldset`) oder `details`. Abweichende Werte bleiben zugeklappt als
+  Text sichtbar, ein Fehler im zugeklappten Teil klappt auf (sonst findet `mitFehlerfokus` das Feld nicht).
+- **Änderungsprotokoll**: Neue protokollierte Felder in `FELDER` (`lib/protokoll.ts`) mit Bezeichnung und Einheit eintragen; Namen, die nur die Seite kennt (Schemazeilen, Ids),
+  über `<Aenderungen namen={…}>`. Leere Felder neuer oder entfernter Kindzeilen schreibt der Kern nicht mit.
+- **Nach dem Sichern** behalten Tabellenzeilen ihren `key` (`behalteSchluessel`), sonst geht der Fokus bei Strg+S verloren.
 - **Zuletzt bearbeitet** (`lib/zuletzt.ts`): neue Objektart in `ARTEN` und `namen` eintragen. Im Browser liegen nur Art und Nummer.
 
 | Schlüssel | Standard | Wirkung |
@@ -348,6 +356,7 @@ Invoke-RestMethod -Method Post http://localhost:5080/api/system/demo/zuruecksetz
 | GET | `/api/kalkulation/schemata[/{id}]` | KS02/KS03: Liste bzw. Version mit `zeilen`, `fehler` (Prüfung), `verwendungen`, `versionen`; Sätze unter `kalkulation.details.sehen` (`kalkulation.schema.sehen`) |
 | POST | `/api/kalkulation/schemata/probe` | `{ kennung, bezeichnung, zeilen, kalkulationId? }` → `{ fehler, kalkulation, ergebnis, vergleichSchema, vergleichPreisJePreiseinheit }` mit dem Beispielteil oder der Kalkulation |
 | POST/PUT/DELETE | `/api/kalkulation/schemata[/{id}]` | KS01: Entwurf anlegen (Version 1, nur formale Prüfung), Entwurf ändern bzw. löschen; kein Entwurf → 409 (`kalkulation.schema.aendern`) |
+| POST | `/api/kalkulation/schemata/{id}/stilllegen` | `{ version }`: aktives Schema ohne Nachfolger ablösen (Fehlanlage aus der Auswahl nehmen); Vorgabe, verwendet oder nicht aktiv → 409 mit Grund (`kalkulation.schema.aendern`) |
 | POST | `/api/kalkulation/schemata/{id}/aktivieren` \| `/neue-version` \| `/vorgabe` | `{ version, gueltigAb? }`: aktivieren prüft fachlich (400 mit Feld wie `zeilen[3].basis`) und löst die aktive Version ab; neue Version kopiert in einen Entwurf (einer je Kennung); Vorgabe nur aktive |
 | GET | `/api/kalkulation/schemata/{id}/aenderungen` | Protokoll der Schemaversion |
 | DELETE | `/api/kalkulation/{id}?version=n` | 204; `version` optional, veraltet → 409 |
@@ -369,7 +378,8 @@ Tabellen `kalkulation.schema` (je Mandant, eindeutig Kennung + `schema_version`,
 `kalkulation.schemazeile` (Nummer, Zeilenart, Kostenarten, Basis, Satz, Betrag, Bezug, Rolle, Optionen); an der
 Kalkulation `schema_kennung`, `schema_version`, `saetze` (jsonb, nur Übersteuerungen). Prüfregeln:
 `Domain/Schemapruefung.cs`; Standardschema: `Domain/Kalkulationsschema.cs`. Oberfläche `/nKS01` anlegen,
-`/nKS02` ändern, `/nKS03` anzeigen (ohne Kachel, Link aus KA01/KA02).
+`/nKS02` ändern (Kachel „Kalkulationsschemata“), `/nKS03` anzeigen. „Rüsten/Laufen teilen“ ersetzt im ganzen Schema Rüsten und
+Laufen durch Maschine, Lohn und Energie (`teileKostenarten`/`fasseKostenartenZusammen` in `lib/schema.ts`), das Ergebnis bleibt gleich.
 
 Oberfläche: Launchpad-Gruppe „Kalkulation“, `/nKA01` Kalkulation anlegen (leer, Sätze des Vorgabeschemas;
 `#/kalkulation/beispiel` mit dem Beispielteil, ohne Datenbank rechenbar), `/nKA02 <Nummer>` bearbeiten
@@ -377,6 +387,18 @@ Oberfläche: Launchpad-Gruppe „Kalkulation“, `/nKA01` Kalkulation anlegen (l
 Eingabefeld mit Vorschlagsliste (Nummer tippen oder auswählen); Satz und Bezeichnung werden vorbelegt, ein anderer
 Satz gilt als übersteuert. Schema und Staffel (Staffelmengen frei, z. B. „50 200 500“) rechnen live über
 `/berechnen` und `/staffel`, gesichert wird erst mit Strg+S.
+
+**Aufbau der Kalkulationsseite:** `pages/KalkulationPage.tsx` lädt, rechnet und sichert; Anzeige und Eingabe liegen in
+`components/kalkulation/` (`Kalkulationskopf`, `Arbeitsgaenge`/`Arbeitsgangzeile`, `Einmalkostenkarte`, `Schemasaetze`, `Ergebnis`, für KS01–KS03
+`Schemazeilen`). Diese Bausteine kennen weder Seite noch Server: Daten als Eigenschaften hinein, Änderungen über `aendern(f)` hinaus. So
+kann die Anfragemappe sie neben einer Positionsliste verwenden. Der Umbruch richtet sich mit `@container` nach der Breite der Seite
+(`.tw-objpage-kalk`) bzw. der Karte, nicht nach dem Fenster: ab 1.600 px Ergebnis neben den Arbeitsgängen, ab 1.200 px darunter in zwei
+Spalten, sonst untereinander; ohne Recht auf Kosten ab 1.000 px nebeneinander. Neue Spalten in `Arbeitsgaenge` brauchen eine feste Breite in
+`app.css` (`.tw-ag-…`) und den Test `e2e/kalkulationsseite.spec.ts` „kein Überlauf“ bei 1024, 1280, 1500 und 1707 px.
+
+**Tasten in den Arbeitsgängen:** Enter/↓ und ↑ gleiche Spalte der nächsten bzw. vorigen Zeile (`lib/tabellentasten.ts`), Einfg neuer Arbeitsgang
+hinter der Zeile mit Fokus auf dem Arbeitsplatz, Strg+Entf Zeile entfernen (mit Rückfrage), F2 Nebenwerte auf und zu, F6 Detail. Entf allein
+löscht nur Text.
 
 ### Direktaufruf per Link
 

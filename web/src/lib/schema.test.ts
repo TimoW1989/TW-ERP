@@ -1,8 +1,8 @@
 import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import type { SchemaAuswahl, Schemazeilenvorgabe } from './api'
+import type { Kostenart, SchemaAuswahl, Schemazeilenvorgabe } from './api'
 import { nachfolger, saetzeFuerSchema, schemaAusAuswahl, setzeSchemasatz } from './kalkulationFormular'
-import { fehlerJeFeld, neueZeile, setzeTyp, verschiebe, zeileAusVorgabe, zeilenfehler, zeilenZuVorgaben } from './schema'
+import { fasseKostenartenZusammen, fehlerJeFeld, istGeteilt, kostenartenZurWahl, neueZeile, setzeTyp, teileKostenarten, verschiebe, zeileAusVorgabe, zeilenfehler, zeilenmerkmale, zeilenZuVorgaben } from './schema'
 
 const zeile = (z: Partial<Schemazeilenvorgabe> & Pick<Schemazeilenvorgabe, 'nummer' | 'typ'>): Schemazeilenvorgabe => ({
   bezeichnung: `Zeile ${z.nummer}`, kostenarten: [], basis: [], satzProzent: 0, rolle: 'Keine', zwischensumme: false, uebersteuerbar: false, betragEuro: 0, bezug: 'JeStaffelmenge', imAngebotAusweisen: false, ...z,
@@ -74,5 +74,33 @@ describe('Schema und Sätze in der Kalkulation', () => {
   })
   it('Schemawechsel behält nur übersteuerbare Satzzeilen des neuen Schemas', () => {
     expect(saetzeFuerSchema({ '20': '9', '90': '10', '42': '60' }, liste[1]!)).toEqual({ '20': '9' })
+  })
+})
+
+describe('Rüsten/Laufen teilen', () => {
+  const kosten = (...listen: Kostenart[][]) => listen.map((k, i) => zeileAusVorgabe(zeile({ nummer: String(i), typ: 'Kostenart', kostenarten: k })))
+  const arten = (z: ReturnType<typeof kosten> | null) => z?.map((x) => x.kostenarten)
+
+  it('Wahl: gesamt oder geteilt, nie beides', () => {
+    expect(kostenartenZurWahl(false)).toEqual(['Material', 'Ruesten', 'Laufen', 'Verbrauch', 'EinmalkostenUmgelegt', 'Fremdleistung'])
+    expect(kostenartenZurWahl(true)).toHaveLength(10)
+    expect(kostenartenZurWahl(true)).not.toContain('Ruesten')
+  })
+  it('hin und zurück ergibt dieselben Kostenarten (Eigenschaft)', () => {
+    fc.assert(fc.property(fc.array(fc.subarray<Kostenart>(['Material', 'Ruesten', 'Laufen', 'Verbrauch']), { maxLength: 5 }), (listen) => {
+      const zurueck = fasseKostenartenZusammen(teileKostenarten(kosten(...listen)))
+      expect(arten(zurueck)?.map((k) => [...k].sort())).toEqual(listen.map((k) => [...k].sort()))
+    }))
+  })
+  it('auf Zeilen verteilte Teile lassen sich nicht zusammenfassen', () => {
+    const fgk = kosten(['RuestenMaschine', 'RuestenEnergie'], ['RuestenLohn'])
+    expect(istGeteilt(fgk)).toBe(true)
+    expect(fasseKostenartenZusammen(fgk)).toBeNull()
+    expect(istGeteilt(kosten(['Ruesten'], ['Laufen']))).toBe(false)
+  })
+  it('Merkmale der zugeklappten Zeile', () => {
+    expect(zeilenmerkmale(zeileAusVorgabe(ZEILEN[3]!))).toEqual(['Herstellkosten'])
+    expect(zeilenmerkmale(zeileAusVorgabe(ZEILEN[1]!))).toEqual(['übersteuerbar'])
+    expect(zeilenmerkmale(zeileAusVorgabe(ZEILEN[4]!))).toEqual([])
   })
 })

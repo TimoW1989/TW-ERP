@@ -55,6 +55,25 @@ Einmalig nach `npm ci`: `npx playwright install chromium`.
 
 In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtures.ts` (statt `selectOption`), `bestaetige(page, titel)` beantwortet Rückfragen.
 
+## Akzeptanzkriterien Kalkulationsseite (G2) und ihre Tests
+
+| Kriterium | Test |
+| --- | --- |
+| Kein waagerechtes Scrollen, nichts abgeschnitten (Seite, Tabellen, Bezeichnungen) bei 1024, 1280, 1500, 1707 px in Hell und Dunkel, drei Demokalkulationen und KS01; darunter scrollt nur die Tabelle | `e2e/kalkulationsseite.spec.ts` „kein Überlauf …“, „Schmaler als die Tabelle …“ |
+| Zahlen stehen unter ihrem Kopf (rechte Textkante höchstens 1,5 px versetzt) | `e2e/kalkulationsseite.spec.ts` (gemessen je Spalte) |
+| „Weitere Angaben“: abweichende Werte in der Zusammenfassung, Fehler klappt auf (auch „braucht das Fertiggewicht“ vom Server) | `Kalkulationskopf.test.tsx`, `kalkulationFormular.test.ts`, `e2e/kalkulationsseite.spec.ts` „fehlende Angabe“ |
+| Nebenwerte je Zeile aufklappbar, abweichende von selbst offen bzw. als Text, Fehler klappt auf | `Arbeitsgaenge.test.tsx`, `kalkulationFormular.test.ts`, `e2e/kalkulationsseite.spec.ts` „Aufklappen“ |
+| Tastaturfluss: Tab entlang der Eingabe, Enter/Pfeile in der Spalte, Einfg mit Fokus auf dem Arbeitsplatz (auch dazwischen), Entf löscht nur Text, Strg+Entf fragt, F2, Fokus bleibt nach Strg+S | `Arbeitsgaenge.test.tsx`, `kalkulationFormular.test.ts` (fast-check: Nummern eindeutig und aufsteigend), `e2e/kalkulationsseite.spec.ts` „nur Tastatur“, „Einfg mitten …“ |
+| Schema: Kurzfassung statt Textblock, voller Rechenweg aufklappbar | `rechenweg.test.ts`, `CalcSchema.test.tsx`, `e2e/kalkulationsseite.spec.ts` |
+| Preis und Sichern beim Scrollen sichtbar, Fokus nie unter dem Kopf | `e2e/kalkulationsseite.spec.ts` „Ergebnis und Sichern bleiben …“ |
+| Spalten nach Recht (Kalkulator, AV, Vertrieb, Nur lesen), keine leeren Spalten, Aufklappen auch schreibgeschützt | `Arbeitsgaenge.test.tsx`, `e2e/kalkulationsseite.spec.ts` „Rolle …“, `e2e/berechtigungen.spec.ts` |
+| Referenzen 25,03 / 202,35 / 217,27 / 29,62 € | `e2e/kalkulationsseite.spec.ts` „Referenzen centgleich“, `ReferenzkalkulationTests` |
+| „Rüsten/Laufen teilen“ rechnet gleich, verteilte Teile sperren den Schalter | `KalkulationsschemaEigenschaftsTests` „Ruesten_und_Laufen_geteilt …“, `schema.test.ts` (fast-check), `e2e/kalkulationsseite.spec.ts` |
+| Stilllegen nur aktiv, unbenutzt, nicht Vorgabe, mit Recht; danach nicht mehr wählbar | `KalkulationsschemaDatenbankTests` „Stilllegen …“, `e2e/kalkulationsseite.spec.ts` |
+| Kachel Kalkulationsschemata nur mit Recht | `Berechtigungen.test.tsx`, `e2e/kalkulationsseite.spec.ts` „Rolle …“ |
+| Änderungsprotokoll mit fachlichen Bezeichnungen und Einheiten, übersteuerte Sätze je Zeile, neue Kindzeilen ohne leere Felder | `protokoll.test.ts`, `Berechtigungen.test.tsx`, `PaketBDatenbankTests` „Neue_Kindzeile …“, `e2e/kalkulationsseite.spec.ts` „Änderungsprotokoll …“ |
+| Barrierefreiheit Hell/Dunkel (auf- und zugeklappt), Aussehen 1707 und 1280 px | `e2e/a11y.spec.ts`, `e2e/visual/kalkulationen.visual.ts` |
+
 ## Akzeptanzkriterien Arbeitsplatzstamm (Modul Ressourcen) und ihre Tests
 
 .NET: `tests/TwErp.Ressourcen.Tests` (Domain, FsCheck), `tests/TwErp.Host.Tests/RessourcenHostTests.cs`

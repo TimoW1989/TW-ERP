@@ -557,6 +557,8 @@ export const deleteSchema = (id: string, version: number) => request<void>('DELE
 export const aktiviereSchema = (id: string, version: number, gueltigAb?: string | null) => request<SchemaDetail>('POST', `${KS}/${id}/aktivieren`, { version, gueltigAb: gueltigAb ?? null })
 export const neueSchemaVersion = (id: string, version: number) => request<SchemaDetail>('POST', `${KS}/${id}/neue-version`, { version })
 export const setzeSchemaVorgabe = (id: string, version: number) => request<SchemaDetail>('POST', `${KS}/${id}/vorgabe`, { version })
+/** Aktives, nirgends verwendetes Schema stilllegen (abgelöst ohne Nachfolger); Vorgabe oder verwendet → 409. */
+export const stilllegeSchema = (id: string, version: number) => request<SchemaDetail>('POST', `${KS}/${id}/stilllegen`, { version })
 
 // ---------- Änderungsprotokoll ----------
 

@@ -31,6 +31,14 @@ describe('CalcSchema', () => {
     expect(note.className).toBe('tw-calc-note')
     expect(note.closest('td')?.textContent).toBe('MaterialeinzelkostenS235JR 3 mm')
   })
+  it('langer Rechenweg: Kurzfassung, voller Weg zugeklappt mit einer Zeile je Arbeitsgang', () => {
+    const weg = '0010: 15 min / 60 × (110,00 + 0,00 + 35,00) €/h; 0020: 5 min / 60 × (18,00 + 0,00 + 40,00) €/h'
+    render(<CalcSchema rows={[{ zeile: '40', bezeichnung: 'Rüstkosten', betrag: 41.08, art: 'Position', rechenweg: weg }]} preiseinheit={1} />)
+    expect(screen.getByText('2 Arbeitsgänge · 20 min').className).toBe('tw-calc-note')
+    const details = screen.getByText('Rechenweg').closest('details')
+    expect(details?.open).toBe(false)
+    expect([...(details?.querySelectorAll('.tw-calc-note') ?? [])].map((n) => n.textContent).join('; ')).toBe(weg)
+  })
   it('leere Basis und Satz bleiben leer', () => {
     render(<CalcSchema rows={rows} />)
     const cells = within(screen.getByRole('row', { name: /^30 Materialkosten/ })).getAllByRole('cell')

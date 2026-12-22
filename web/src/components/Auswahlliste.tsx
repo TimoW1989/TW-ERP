@@ -42,6 +42,8 @@ interface Eigenschaften {
   'aria-required'?: boolean | 'true'
   'aria-invalid'?: boolean
   'aria-describedby'?: string
+  /** Spalte in einer Eingabetabelle (lib/tabellentasten). */
+  'data-spalte'?: string
 }
 
 /** Treffer der Eingabe mit der gemeinsamen Suchlogik (lib/suche) über Wert, Text, Spalten und Suchbegriffe. */
