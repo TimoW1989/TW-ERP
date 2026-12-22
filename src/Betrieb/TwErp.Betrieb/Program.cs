@@ -14,9 +14,11 @@ const string Hilfe = """
       twerp-betrieb aktualisieren --umgebung prod|dev --version JJJJ.M.N [--quelle <ordner>] [--ohne-dev] [--erneut]
       twerp-betrieb zurueck       --umgebung prod|dev [--bestaetigt]
       twerp-betrieb sichern       --umgebung prod|dev
+      twerp-betrieb version
 
     Weitere Schalter: --wurzel <pfad> (Standard C:\TW-ERP), --pg-bin <pfad> (PostgreSQL-Programme).
-    einrichten, aktualisieren und zurueck brauchen Administratorrechte. Anleitung: docs/BETRIEB.md
+    einrichten legt auch den Betriebsdienst TwErp-Betrieb für das Update über die Oberfläche an („dienst“ startet nur Windows).
+    einrichten, aktualisieren, zurueck und sichern brauchen Administratorrechte. Anleitung: docs/BETRIEB.md
     """;
 
 try
@@ -27,8 +29,17 @@ try
         Console.WriteLine(Hilfe);
         return argumente.Befehl is null ? 2 : 0;
     }
+    if (argumente.Befehl == "version")
+    {
+        Console.WriteLine(Dienstprogramm.Version);
+        return 0;
+    }
+    if (argumente.Befehl == "dienst")
+    {
+        return Dienstprogramm.Starten(new Layout(argumente.Wert("--wurzel") ?? Layout.StandardWurzel));
+    }
     var umgebung = argumente.Wert("--umgebung") ?? throw new BetriebsException("--umgebung prod|dev fehlt.", 2);
-    if (argumente.Befehl is "einrichten" or "aktualisieren" or "zurueck" && OperatingSystem.IsWindows()
+    if (argumente.Befehl is "einrichten" or "aktualisieren" or "zurueck" or "sichern" && OperatingSystem.IsWindows()
         && !new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
     {
         throw new BetriebsException("Bitte als Administrator ausführen (Eingabeaufforderung bzw. PowerShell „Als Administrator ausführen“).", 2);
@@ -37,7 +48,7 @@ try
     using var prozess = new ProzessMitAbbruch();
     using var gesundheit = new HttpGesundheit();
     var p = new Prozess();
-    IReleaseQuelle quelle = argumente.Wert("--quelle") is { } ordner ? new OrdnerQuelle(ordner) : new GitHubQuelle(p, "TimoW1989/TW-ERP");
+    IReleaseQuelle quelle = argumente.Wert("--quelle") is { } ordner ? new OrdnerQuelle(ordner) : new GitHubQuelle(p, Dienstkonfiguration.StandardRepository);
     var werkzeuge = Werkzeugkasten.Erzeugen(p, argumente.Wert("--pg-bin") ?? Postgres.StandardBin, quelle, gesundheit);
     var ablauf = new Betriebsablauf(new Layout(argumente.Wert("--wurzel") ?? Layout.StandardWurzel), werkzeuge, Console.WriteLine);
     var ct = prozess.Token;

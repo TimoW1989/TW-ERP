@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using TwErp.Kernel.Data.Betrieb;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
 
@@ -92,7 +93,7 @@ public sealed class NummernkreisEintrag : IMandantEigen
     public int Version { get; set; }
 }
 
-/// <summary>Daten des Kerns im Schema <c>kern</c>: Mandantenstamm, Umgebungsmarke, eigene Zähleinheiten, Nummernkreise.</summary>
+/// <summary>Daten des Kerns im Schema <c>kern</c>: Mandantenstamm, Umgebungsmarke, eigene Zähleinheiten, Nummernkreise, Updates.</summary>
 public sealed class KernDbContext(DbContextOptions<KernDbContext> options, DatenbankOptionen datenbank, IMandantKontext mandant)
     : ModulDbContext(options, datenbank, mandant, LogischerName)
 {
@@ -105,6 +106,10 @@ public sealed class KernDbContext(DbContextOptions<KernDbContext> options, Daten
     public DbSet<MengeneinheitEintrag> Mengeneinheiten => Set<MengeneinheitEintrag>();
 
     public DbSet<NummernkreisEintrag> Nummernkreise => Set<NummernkreisEintrag>();
+
+    public DbSet<UpdatelaufEintrag> Updatelaeufe => Set<UpdatelaufEintrag>();
+
+    public DbSet<UpdateeinstellungEintrag> Updateeinstellungen => Set<UpdateeinstellungEintrag>();
 
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {
@@ -143,6 +148,25 @@ public sealed class KernDbContext(DbContextOptions<KernDbContext> options, Daten
             n.Property(x => x.Version).HasDefaultValue(0).IsConcurrencyToken();
             n.HasKey(x => new { x.MandantNummer, x.Kreis, x.Jahr });
             n.Property(x => x.Kreis).HasMaxLength(60);
+        });
+        modelBuilder.Entity<UpdatelaufEintrag>(u =>
+        {
+            u.ToTable("updatelauf");
+            u.HasKey(x => x.Id);
+            u.Property(x => x.Id).ValueGeneratedNever();
+            u.Property(x => x.Von).HasMaxLength(12).IsRequired();
+            u.Property(x => x.Auf).HasMaxLength(12).IsRequired();
+            u.Property(x => x.Anmeldename).HasMaxLength(100).IsRequired();
+            u.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            u.Property(x => x.Grund).HasMaxLength(1000);
+            u.HasIndex(x => x.AngelegtAm);
+            // Eindeutig über einen festen Ausdruck: höchstens ein geplantes oder laufendes Update (Index in der Migration).
+        });
+        modelBuilder.Entity<UpdateeinstellungEintrag>(u =>
+        {
+            u.ToTable("updateeinstellung", t => t.HasCheckConstraint("ck_updateeinstellung_eine_zeile", "id = 1"));
+            u.HasKey(x => x.Id);
+            u.Property(x => x.Id).ValueGeneratedNever();
         });
     }
 }

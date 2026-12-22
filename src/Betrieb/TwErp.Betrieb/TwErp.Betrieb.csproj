@@ -13,4 +13,12 @@
     <PackageReference Include="System.ServiceProcess.ServiceController" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\TwErp.Betrieb.Vertrag\TwErp.Betrieb.Vertrag.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TwErp.Betrieb.Tests" />
+  </ItemGroup>
+
 </Project>

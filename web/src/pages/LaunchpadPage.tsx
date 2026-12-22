@@ -52,6 +52,7 @@ const SYSTEM: Kachel[] = [
   { title: 'Nummernkreise', sub: 'Bereiche und freie Nummern', tcode: 'SNRO', route: { page: 'nummernkreise' } },
   { title: 'Eigenes Profil', sub: 'Passwort ändern', tcode: 'SU3', route: { page: 'passwort' } },
   { title: 'Module', sub: 'Installierte Module und Versionen', tcode: 'SM01', route: { page: 'module' } },
+  { title: 'Update', sub: 'Neue Version prüfen und einspielen', tcode: 'SPAM', route: { page: 'update' } },
 ]
 
 /** Kacheln, die der Benutzer öffnen darf; Gruppen ohne erlaubte Kachel entfallen. */

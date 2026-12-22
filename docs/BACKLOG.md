@@ -236,12 +236,9 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
       in der Meldung, Sperren verlangt einen Grund. Ansicht „Index offen“ mit Zähler, öffnen und freigeben. Der Vertrieb berichtigt selbst erfasste
       Vorartikel. Werkstoff wie auf der Zeichnung mit Vorschlägen aus dem Stamm. Löschen nur bei einem Irrtum, sonst Sperren oder Archivieren.
       Offen: Berichtigen nur vor der ersten Kalkulation und `IArtikelverwendung` aus der Kalkulation (Paket 3).
-   7a. **Update über die Oberfläche** (Nutzer 22.12.2026, nach R2): Systemverwalter sieht unter System die installierte und die neueste
-       Version samt Änderungen und stößt das Update an. Der Host selbst bekommt **keine** Verwalterrechte: Er legt nur einen Auftrag ab
-       (Umgebung, Version, Benutzer), ein kleiner Betriebsdienst mit eigenen Rechten führt ihn mit `twerp-betrieb` aus. Annahmen:
-       eigenes Recht nur beim Systemverwalter, Bestätigung mit Passwort, nur veröffentlichte Versionen mit gültiger Prüfsumme, Prod erst
-       nach erfolgreichem Lauf in Dev, Hinweis an angemeldete Benutzer mit Vorlauf, Sicherung und Rückfall wie bisher, Fortschritt und
-       Ergebnis auf einer Seite, die auch während des Neustarts antwortet, Protokoll. Einrichtung einmalig mit Administratorrechten.
+   7a. ~~**Update über die Oberfläche**~~ (Nutzer 22.12.2026, umgesetzt 22.12.): Seite SPAM für Systemverwalter, Betriebsdienst `TwErp-Betrieb`
+       ([Konzept](konzepte/installation-betrieb.md) 4.5, Anleitung [BETRIEB.md](BETRIEB.md)). Einmal je Rechner als Administrator einrichten.
+       Offen: erster Lauf mit echten Windows-Diensten (erst Dev), Signatur der Pakete, engeres Konto als SYSTEM, Linux-Dienst (Paket 3).
    7b. **Lange Listen und Betrieb unter Last** (Lastmessung 22.12.2026): 400 virtuelle Bürobenutzer bei rund 2.000 Artikeln ohne Fehler,
        95 % unter 80 ms. Bei 50.000 Chargen dauert die Liste schon für einen Benutzer 1,1 s (31 MB), weil Artikel-, Chargen- und Kalkulationsliste immer
        alles liefern. Vor größeren Datenübernahmen: Seiten und Suche am Server, Kennzahlen der Kalkulationsliste als Spalten, Suchspalte mit
@@ -405,6 +402,18 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   rechenbar: …“).
 
 ## Annahmen
+
+- 7a Update über die Oberfläche (22.12.):
+  - Eigener Windows-Dienst statt Zeitgeber: er räumt nach einem Stromausfall vor den Hosts auf, meldet Fortschritt und Lebenszeichen.
+  - Das Recht allein genügt nicht, der Benutzer muss Systemverwalter sein: ein Update betrifft alle Mandanten. Demobenutzer nie, ihre Passwörter sind bekannt.
+  - Den Vorlauf zählt der Host; ohne Vorlauf sind es trotzdem 30 s, damit jeder offene Browser den Hinweis bekommt. Stand TW-ERP zum Termin still, verfällt
+    das Update nach 5 Minuten, statt später zu überraschen.
+  - Gesperrt wird die Oberfläche ab der Sicherung: spätere Eingaben gingen bei einem Rückfall verloren.
+  - Der Betriebsdienst übernimmt eine Version für sich erst, wenn sie in Prod läuft (ohne Prod: in Dev).
+  - Alle Releases sind bisher Vorabversionen; die Seite kennzeichnet sie, sperrt sie aber nicht für Prod (Konzept 4.3 kommt mit Paket 2).
+- `einrichten` setzt seit 7a die Dateirechte der ganzen Installation (22.12.): Ordner unter `C:\` erben Änderungsrechte für jeden angemeldeten Benutzer, das betraf
+  Programme, Datenbankdateien und Sicherungen. War die Wurzel offen, entfernt es außerdem unbenutzte Releases.
+- Rückspielen leert vorher alle Schemas der Umgebungsrolle (22.12.): `pg_restore --clean` allein scheiterte, sobald die neue Version eine Tabelle angelegt hatte.
 
 - R2 Fehler aus dem Praxisweg (22.12.):
   - Löschen geht in den ersten 24 Stunden, solange der Artikel nie zum Auftrag freigegeben, nicht erneut angefragt und nirgends verwendet ist. Das gilt auch für einen

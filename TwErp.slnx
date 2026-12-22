@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Betrieb/TwErp.Betrieb.Vertrag/TwErp.Betrieb.Vertrag.csproj" />
     <Project Path="src/Betrieb/TwErp.Betrieb/TwErp.Betrieb.csproj" />
     <Project Path="src/Host/TwErp.Host/TwErp.Host.csproj" />
     <Project Path="src/Kernel/TwErp.Kernel.Data/TwErp.Kernel.Data.csproj" />

@@ -32,6 +32,9 @@ public sealed partial class HostProgramm(IProzess prozess) : IHostProgramm
             ergebnis.Fehler.Trim());
     }
 
+    public async Task<string> BetriebsversionAsync(string ordner, CancellationToken ct = default) =>
+        (await prozess.AusfuehrenAsync(Path.Combine(ordner, Layout.BetriebExe), ["version"], ct: ct)).Pruefen("twerp-betrieb version").Ausgabe.Trim();
+
     [GeneratedRegex(@"MIGRATIONEN_ANGEWENDET=(\d+)")]
     private static partial Regex Angewendet();
 }
@@ -93,23 +96,6 @@ public sealed class GitHubQuelle(IProzess prozess, string repository) : IRelease
     }
 }
 
-/// <summary>icacls mit SIDs (sprachunabhängig: Administratoren S-1-5-32-544, SYSTEM S-1-5-18, Netzwerkdienst S-1-5-20).</summary>
-[SupportedOSPlatform("windows")]
-public sealed class WindowsRechte(IProzess prozess) : IRechte
-{
-    private static string Icacls => Path.Combine(Environment.SystemDirectory, "icacls.exe");
-
-    public async Task SchuetzenAsync(string ordner, CancellationToken ct = default) =>
-        (await prozess.AusfuehrenAsync(Icacls, [ordner, "/inheritance:r", "/grant:r", "*S-1-5-32-544:(OI)(CI)F", "/grant:r", "*S-1-5-18:(OI)(CI)F"], ct: ct))
-            .Pruefen("icacls " + ordner);
-
-    public async Task ErlaubenAsync(string ordner, string konto, bool schreiben, CancellationToken ct = default) =>
-        (await prozess.AusfuehrenAsync(Icacls, [ordner, "/grant:r", $"{konto}:(OI)(CI){(schreiben ? "M" : "RX")}"], ct: ct)).Pruefen("icacls " + ordner);
-
-    public async Task PgOrdnerFreigebenAsync(string ordner, CancellationToken ct = default) =>
-        (await prozess.AusfuehrenAsync(Icacls, [ordner, "/grant", "*S-1-5-20:(OI)(CI)F"], ct: ct)).Pruefen("icacls " + ordner);
-}
-
 /// <summary>Linux (Paket 3): nur Besitzer darf lesen; Dienstkonten richtet das Einrichtungsskript ein.</summary>
 [UnsupportedOSPlatform("windows")]
 public sealed class LinuxRechte : IRechte
@@ -123,6 +109,18 @@ public sealed class LinuxRechte : IRechte
     public Task ErlaubenAsync(string ordner, string konto, bool schreiben, CancellationToken ct = default) => Task.CompletedTask;
 
     public Task PgOrdnerFreigebenAsync(string ordner, CancellationToken ct = default) => Task.CompletedTask;
+
+    public Task PgOrdnerAbsichernAsync(string ordner, CancellationToken ct = default) => Task.CompletedTask;
+
+    public Task<bool> WurzelAbsichernAsync(string wurzel, CancellationToken ct = default) => Task.FromResult(false);
+
+    public Task ProgrammordnerAbsichernAsync(string ordner, bool mitInhalt = true, CancellationToken ct = default) => Task.CompletedTask;
+
+    public Task AuftragsordnerAsync(string ordner, string konto, CancellationToken ct = default) => throw NichtUnterstuetzt();
+
+    public string? UnsichereStelle(string pfad, string? wurzel, bool mitInhalt) => null;
+
+    internal static BetriebsException NichtUnterstuetzt() => new("Der Betriebsdienst (Update über die Oberfläche) wird unter Linux noch nicht unterstützt.", 2);
 }
 
 /// <summary>Windows: Junction (<c>mklink /J</c>, ohne Adminrechte); Linux: symbolischer Link.</summary>
@@ -180,8 +178,11 @@ public static class Werkzeugkasten
         new HostProgramm(prozess),
         gesundheit,
         quelle,
-        OperatingSystem.IsWindows() ? new WindowsRechte(prozess) : new LinuxRechte(),
+        OperatingSystem.IsWindows() ? new WindowsRechte() : new LinuxRechte(),
         new Verknuepfung(prozess),
         new Warten(),
-        TimeProvider.System);
+        TimeProvider.System)
+    {
+        PgBin = Path.GetFullPath(pgBin),
+    };
 }

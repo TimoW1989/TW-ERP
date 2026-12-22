@@ -322,3 +322,22 @@ In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtur
 
 Datenbanktests legen eigene Schemas immer unterhalb von `DatenbankFixture.Praefix` an; nur dann räumt die Fixture jedes Schema weg, auch das eines neuen Moduls.
 E2E räumt eigene Artikel mit `artikelLoeschen` weg: löschen, wo der Löschschutz greift, archivieren.
+
+## Paket 7a: Update über die Oberfläche
+
+| Kriterium | Test |
+| --- | --- |
+| Auftrag führt erst Dev, dann Prod aus, meldet Schritte und Ergebnis; Rückfall mit Grund; falsche Prüfsumme ändert nichts | `BetriebsdienstTests` |
+| Abgelehnt oder verworfen: Pfade, Schalter, Zusatz-, doppelte, fehlende Felder, Übergröße, fremde Dateinamen, andere Umgebung, gleich/älter, Prod ohne Dev oder nach Verlassen, verfallen, vordatiert, doppelt, während eines Vorgangs von Hand; Inhalt nie im Protokoll | `BetriebsdienstTests` |
+| Stromausfall in jedem Schritt, nach dem Ergebnis, gescheiterter Rückfall, verfälschte Lauf-Marke | `BetriebsdienstTests` |
+| Verknüpfung, Mehrfachverweis, festgehaltene oder halb geschriebene Datei im Auftragsordner | `BetriebsdienstTests`, `RechteTests` (echte Windows-Rechte, eigenes Konto als Host bzw. Verwalter) |
+| Beschreibbare Programmordner erkannt, abgelehnt, durch `einrichten` abgesichert; ein Aufruf rüstet eine bestehende Installation nach | `RechteTests`, `BetriebsdienstTests` |
+| Selbstaktualisierung erst nach Prod, alte Kopie bleibt, unbrauchbare wird nicht übernommen | `BetriebsdienstTests` |
+| Rückspielen auch nach neuen Tabellen und Schemas, wiederholbar | `PostgresEchtTests` (eigener Wegwerf-Cluster, übersprungen ohne PostgreSQL 18) |
+| Bezugsquelle: HTTPS, fester Ort, allgemeiner User-Agent, Klartext ohne Internet | `HttpsQuelleTests` |
+| Rechte, Systemverwalter, Demobenutzer, CSRF, Passwort und Kontosperre, Vorlauf, Abbrechen, einmalige Übergabe, Ergebnis nach Neustart, Verfall, Versionsprüfung höchstens täglich und abschaltbar; Hinweis verlängert die Sitzung nicht | `UpdateDatenbankTests` |
+| Hinweis, Sperre, Wiederverbinden, Ergebnis, Neuladen; Eingaben bleiben | `update.test.ts`, `UpdatePage.test.tsx`, `e2e/update.spec.ts` (Betriebsdienst simuliert) |
+| axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/update.visual.ts` |
+
+Nicht automatisch prüfbar (braucht Windows-Dienste und Verwalterrechte): Anlegen und Neustart des Dienstes `TwErp-Betrieb`, Rechte der
+Dienstkonten `NT SERVICE\TwErp-*`, `initdb` auf dem abgesicherten Ordner. Einmal von Hand nach [BETRIEB.md](BETRIEB.md) prüfen, zuerst in Dev.

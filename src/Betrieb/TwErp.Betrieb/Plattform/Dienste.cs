@@ -24,8 +24,8 @@ public sealed class WindowsDienste(IProzess prozess) : IDienste
             System.Diagnostics.EventLog.CreateEventSource(dienst.Name, "Application");
         }
         (await prozess.AusfuehrenAsync(Sc, ["description", dienst.Name, "TW-ERP, Konfiguration: " + dienst.Argumente], ct: ct)).Pruefen("sc description");
-        // Nach Absturz neu starten (1 min), Zähler täglich zurücksetzen.
-        (await prozess.AusfuehrenAsync(Sc, ["failure", dienst.Name, "reset=", "86400", "actions=", "restart/60000/restart/60000//"], ct: ct)).Pruefen("sc failure");
+        // Nach Absturz neu starten, Zähler täglich zurücksetzen.
+        (await prozess.AusfuehrenAsync(Sc, ["failure", dienst.Name, "reset=", "86400", "actions=", $"restart/{dienst.NeustartNachMs}/restart/{dienst.NeustartNachMs}/restart/60000"], ct: ct)).Pruefen("sc failure");
     }
 
     public async Task StartenAsync(string name, CancellationToken ct = default)
@@ -75,7 +75,7 @@ public static class ScArgumente
         {
             "create", dienst.Name,
             "binPath=", $"\"{dienst.Programm}\" {dienst.Argumente}",
-            "start=", "delayed-auto",
+            "start=", dienst.Sofortstart ? "auto" : "delayed-auto",
             "DisplayName=", dienst.Anzeigename,
         };
         if (dienst.Konto is not null)

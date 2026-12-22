@@ -16,9 +16,13 @@ export const mandantWechseln = (nummer: string) => anfrage<Ich>('POST', `${S}/ic
 /** Kein Katalogschlüssel: Kennzeichen am Benutzer (installationsweit, z. B. Mandantenverwaltung SCC4). */
 export const SYSTEMVERWALTER = 'systemverwalter'
 
+export const UPDATE_AUSFUEHREN = 'system.update.ausfuehren'
+
 /** Darf der angemeldete Benutzer das? Ohne Anmeldung nie. */
 export function darf(ich: (Pick<Ich, 'berechtigungen'> & { benutzer?: { systemverwalter: boolean } }) | null, schluessel: string): boolean {
   if (schluessel === SYSTEMVERWALTER) return ich?.benutzer?.systemverwalter ?? false
+  // Updates betreffen alle Mandanten: das Recht aus einer Rolle wirkt nur beim Systemverwalter.
+  if (schluessel === UPDATE_AUSFUEHREN && !ich?.benutzer?.systemverwalter) return false
   return ich?.berechtigungen.includes(schluessel) ?? false
 }
 

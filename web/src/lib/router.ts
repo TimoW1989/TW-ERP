@@ -10,6 +10,7 @@
 //   #/schemata → Kalkulationsschemata (KS02), #/schemata-anzeigen (KS03), #/schemata/<id> → Schema, #/schema-anlegen[/<id>] (KS01),
 //   #/benutzer[/<id>|/neu] → Benutzer (SU01), #/rollen[/<id>|/neu[/<vorlage>]] → Rollen (PFCG), #/passwort → eigenes Passwort (SU3),
 //   #/mandanten → Mandantenverwaltung (SCC4, nur Systemverwalter), #/module → installierte Module und Version (SM01),
+//   #/update → Update der Installation (SPAM, nur Systemverwalter),
 //   #/einheiten → Mengeneinheiten (CUNI), #/werkstoffe[/<nr>] → Werkstoffe (MW02), #/werkstoff-anlegen[/<vorlage>] (MW01),
 //   #/artikel[/<nr>] → Artikel (MM02), #/artikel-anzeigen/<nr> (MM03), #/artikel-anlegen[/<vorlage|art|ziffer|nr>] (MM01),
 //   #/vorartikel[/<nr>] → Arbeitsliste der Vorartikel bzw. einen geführt freigeben (MM05), #/nummernkreise → Bereiche der Nummernkreise (SNRO),
@@ -43,6 +44,7 @@ export type Route =
   | { page: 'passwort' }
   | { page: 'mandanten' }
   | { page: 'module' }
+  | { page: 'update' }
   | { page: 'einheiten' }
   | { page: 'werkstoffe' }
   | { page: 'werkstoff'; nummer: string }
@@ -85,6 +87,7 @@ const FEST: Record<string, Route> = {
   '/passwort': { page: 'passwort' },
   '/mandanten': { page: 'mandanten' },
   '/module': { page: 'module' },
+  '/update': { page: 'update' },
   '/einheiten': { page: 'einheiten' },
   '/werkstoffe': { page: 'werkstoffe' },
   '/werkstoff-anlegen': { page: 'werkstoff-anlegen' },
@@ -121,6 +124,7 @@ export const TCODES: Readonly<Record<string, Route>> = {
   PFCG: { page: 'rollen' },
   SCC4: { page: 'mandanten' },
   SM01: { page: 'module' },
+  SPAM: { page: 'update' },
   CUNI: { page: 'einheiten' },
   SNRO: { page: 'nummernkreise' },
   MW01: { page: 'werkstoff-anlegen' },
@@ -229,6 +233,7 @@ export function hrefFor(route: Route): string {
     case 'passwort': return '#/passwort'
     case 'mandanten': return '#/mandanten'
     case 'module': return '#/module'
+    case 'update': return '#/update'
     case 'einheiten': return '#/einheiten'
     case 'werkstoffe': return '#/werkstoffe'
     case 'werkstoff': return `#/werkstoffe/${encodeURIComponent(route.nummer)}`
@@ -339,6 +344,7 @@ export function berechtigungFuer(route: Route): string | null {
     case 'rollen':
     case 'rolle': return 'system.rollen.sehen'
     case 'mandanten': return 'systemverwalter'
+    case 'update': return 'system.update.ausfuehren'
     case 'einheiten': return 'system.mengeneinheit.sehen'
     case 'werkstoffe':
     case 'werkstoff': return 'material.werkstoff.sehen'

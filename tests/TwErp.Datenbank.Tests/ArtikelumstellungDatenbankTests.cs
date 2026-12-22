@@ -243,7 +243,7 @@ public sealed class ArtikelumstellungDatenbankTests(DatenbankFixture db) : IClas
             Assert.Equal(1, await Zaehle(q, """select count(*) from "{q}material".artikel where nummer = '10000004' and art = 'Hilfsstoff'"""));
             Assert.Equal(artikel, await Zaehle(q, """select count(*) from "{q}material".artikel"""));
             await WandernAsync(dienste, typeof(KernDbContext), VorBereich);
-            Assert.Equal(4, (await dienste.MigrierenAsync(markeSetzen: false)).Angewendet);
+            Assert.Equal(5, (await dienste.MigrierenAsync(markeSetzen: false)).Angewendet);
         }
         Assert.Equal(1, await Zaehle(q, """select count(*) from "{q}material".artikel where nummer = '10000004' and art = 'Rohstoff' and vorlage = 'pulverlack'"""));
     }

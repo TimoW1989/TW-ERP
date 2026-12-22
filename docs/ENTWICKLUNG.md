@@ -141,6 +141,8 @@ Nicht `dotnet user-secrets list` ausführen (zeigt das Passwort). User Secrets g
 | `Ereignisse:Zusteller` | `true` | Hintergrunddienst stellt Ereignisse aus allen Ausgangsbüchern zu (Datenbanktests: `false`, sie rufen `Ereigniszusteller.ZustellenAsync` selbst) |
 | `Ereignisse:IntervallMillisekunden` | `2000` | Abstand der Durchläufe (mindestens 100) |
 | `Ereignisse:MaxVersuche` | `10` | danach Totliste (`ausgang.tot`); Abstand der Wiederholungen 2^Versuch s, höchstens 1 h |
+| `Betrieb:Ordner` | aus `--konfig` | Ordner `betrieb` der Installation (Aufträge, Zustand des Betriebsdienstes). Ergibt sich aus `<Wurzel>/<umg>/konfig/twerp.json`; ohne Installation leer |
+| `Betrieb:Updatewaechter` | `true` | Hintergrunddienst, der geplante Updates übergibt und Ergebnisse einträgt (Tests rufen `Updatesteuerung.DurchlaufAsync` selbst) |
 | `Betrieb:ForwardedHeaders` | `false` | X-Forwarded-For/-Proto nur von 127.0.0.1/::1 übernehmen (hinter einem Reverse Proxy, Paket 3) |
 
 **Umgebungsmarke** `kern.installation` (eine Zeile): Mit Kennung startet der Host nur, wenn die Marke passt; ohne
@@ -156,7 +158,26 @@ Als Windows-Dienst bzw. unter systemd läuft der Host ohne Zusatz (`AddWindowsSe
 
 **Betriebswerkzeug** `src/Betrieb/TwErp.Betrieb` (`twerp-betrieb`, liegt im Release neben dem Host): einrichten,
 status, aktualisieren (mit Sicherung und Rückfall), zurueck, sichern; Dienste, PostgreSQL, Host, Health, Rechte und
-Verknüpfungen hinter Schnittstellen (`Adapter.cs`), Tests mit Fakes in `tests/TwErp.Betrieb.Tests`.
+Verknüpfungen hinter Schnittstellen (`Adapter.cs`), Tests mit Fakes in `tests/TwErp.Betrieb.Tests`. `twerp-betrieb dienst` ist der
+**Betriebsdienst** `TwErp-Betrieb` (`Dienst.cs`, ein Durchlauf = `TaktAsync`); sein Dateiformat teilt er mit dem Host über
+`src/Betrieb/TwErp.Betrieb.Vertrag` (ohne Abhängigkeiten). Sicherheitsmodell: [installation-betrieb.md](konzepte/installation-betrieb.md) 4.5.
+Was der Dienst startet oder liest, darf kein niedriger berechtigtes Konto ändern können: neue Ordner in `Betriebsdiensteinrichtung.cs` mit
+`IRechte` absichern, Pfade und Schalter nie aus Dateien des Hosts übernehmen. Auf einem Entwicklungsrechner nichts davon als Administrator
+ausprobieren; `RechteTests` und `PostgresEchtTests` arbeiten mit Temp-Ordnern ohne Verwalterrechte.
+
+**Update über die Oberfläche** (`Betrieb/Update*.cs` in der Kernpersistenz, Seite `UpdatePage.tsx`, Hinweis `Updatehinweis.tsx`):
+
+| Methode | Pfad unter `/api/system/update` | Bedeutung |
+|---|---|---|
+| GET | `/hinweis` | jeder Angemeldete, alle 20 s aus dem Speicher: `{ jetzt, version, lauf: { status, auf, faelligAm, schritt } \| null }`; verlängert die Sitzung nicht |
+| GET | – | Seite: installiert, Dienstzustand, Einrichtungsbefehl, neuere `versionen` mit `sperrgrund`, `umgebungen`, offener `lauf`, `protokoll`, Einstellungen |
+| POST | – | `{ version, vorlaufMinuten: 0–120, passwort }` → 202; 400 am Feld, 409 mit Klartext (gesperrt, läuft schon, Dienst fehlt) |
+| POST | `/abbrechen`, `/pruefen` | Vorlauf abbrechen (409, wenn schon übergeben); Versionen neu laden lassen |
+| PUT | `/einstellungen` | `{ taeglichPruefen, vorlaufMinuten }` |
+
+Alles außer `/hinweis` verlangt `system.update.ausfuehren` **und** das Kennzeichen Systemverwalter. Tabellen `kern.updatelauf` (höchstens eine offene
+Zeile) und `kern.updateeinstellung`.
+
 Releases: Tag `v<JJJJ.M.N>` → `.github/workflows/release.yml` (Prerelease mit `win-x64`/`linux-x64`, `SHA256SUMS`).
 
 Der Mandant kommt aus der Sitzung (Anmeldung, Abschnitt „Anmeldung und Berechtigungen“); `X-Mandant`

@@ -165,6 +165,16 @@ describe('Benutzerverwaltung', () => {
   })
 })
 
+describe('Update (SPAM)', () => {
+  it('Transaktionscode, Direktlink und Recht', () => {
+    expect(routeForTcode('/nSPAM')).toEqual({ page: 'update' })
+    expect(parseHash('#/t/spam')).toEqual({ page: 'update' })
+    expect(parseHash(hrefFor({ page: 'update' }))).toEqual({ page: 'update' })
+    expect(tcodeFuer({ page: 'update' })).toBe('SPAM')
+    expect(berechtigungFuer({ page: 'update' })).toBe('system.update.ausfuehren')
+  })
+})
+
 describe('berechtigungFuer und tcodeFuer', () => {
   it('jede Seite außer Launchpad, Profil und Abmelden braucht einen Schlüssel', () => {
     expect(berechtigungFuer({ page: 'launchpad' })).toBeNull()

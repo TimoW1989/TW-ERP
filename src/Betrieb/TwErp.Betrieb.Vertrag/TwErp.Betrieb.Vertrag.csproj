@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Gemeinsames Dateiformat von Host und Betriebsdienst (Update über die Oberfläche): Auftrag und Zustand.
+       Ohne Abhängigkeiten, damit der höher berechtigte Betriebsdienst nichts vom Host mitlädt. -->
+  <PropertyGroup>
+    <RootNamespace>TwErp.Betrieb.Vertrag</RootNamespace>
+  </PropertyGroup>
+
+</Project>

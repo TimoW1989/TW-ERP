@@ -45,6 +45,14 @@ public sealed class Layout(string wurzel)
 
     public static string HostExe => RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "TwErp.Host.exe" : "TwErp.Host";
 
+    public static string BetriebExe => RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "twerp-betrieb.exe" : "twerp-betrieb";
+
+    /// <summary>Windows-Dienst, der Update-Aufträge ausführt; läuft als SYSTEM.</summary>
+    public const string Betriebsdienst = "TwErp-Betrieb";
+
+    /// <summary>Umgebungen, die eine Installation haben kann; Reihenfolge = Reihenfolge der Freigabe.</summary>
+    public static IReadOnlyList<string> Kennungen { get; } = ["dev", "prod"];
+
     public string Wurzel { get; } = Path.GetFullPath(wurzel);
 
     public string Releases => Path.Combine(Wurzel, "releases");
@@ -57,6 +65,26 @@ public sealed class Layout(string wurzel)
     public string Freigaben => Path.Combine(Wurzel, "freigaben.json");
 
     public string Umgebung(string kennung) => Path.Combine(Wurzel, kennung);
+
+    /// <summary>Ordner des Betriebsdienstes, für den Host nicht beschreibbar (bis auf seinen Auftragsordner).</summary>
+    public string Betrieb => Path.Combine(Wurzel, Vertrag.Betriebsordner.Name);
+
+    /// <summary>Eigene Programmkopien des Betriebsdienstes je Version, getrennt von <see cref="Releases"/>.</summary>
+    public string BetriebProgramme => Path.Combine(Betrieb, "programme");
+
+    /// <summary>Verknüpfung auf die Programmkopie, die der Dienst beim nächsten Start benutzt.</summary>
+    public string BetriebAktuell => Path.Combine(Betrieb, "aktuell");
+
+    /// <summary>Bezugsquelle und Grenzen (nur Administratoren), siehe <see cref="Dienstkonfiguration"/>.</summary>
+    public string BetriebKonfig => Path.Combine(Betrieb, "konfig", "betriebsdienst.json");
+
+    /// <summary>Gedächtnis des Dienstes: ausgeführte Kennungen, letzter Lauf je Umgebung (nur Administratoren).</summary>
+    public string BetriebGedaechtnis => Path.Combine(Betrieb, "intern", "gedaechtnis.json");
+
+    /// <summary>Gesperrt, solange ein Ablauf die Installation ändert (Dienst oder Befehl von Hand).</summary>
+    public string Laufsperre => Path.Combine(Betrieb, "intern", "lauf.sperre");
+
+    public string BetriebLog => Path.Combine(Betrieb, "intern", "dienst.log");
 
     public string Aktuell(string kennung) => Path.Combine(Umgebung(kennung), "aktuell");
 

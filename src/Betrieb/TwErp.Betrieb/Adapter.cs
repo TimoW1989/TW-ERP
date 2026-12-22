@@ -12,7 +12,10 @@ public sealed class BetriebsException(string message, int exitCode = 1) : Except
 /// <param name="Argumente">Argumente, z. B. <c>--konfig …</c>.</param>
 /// <param name="Konto">Dienstkonto, z. B. <c>NT SERVICE\TwErp-dev</c>.</param>
 /// <param name="Abhaengig">Dienst, der vorher laufen muss (PostgreSQL).</param>
-public sealed record DienstDefinition(string Name, string Anzeigename, string Programm, string Argumente, string? Konto, string? Abhaengig);
+/// <param name="Sofortstart">Startet gleich beim Hochfahren statt verzögert (Betriebsdienst: räumt vor den Hosts auf).</param>
+/// <param name="NeustartNachMs">Wartezeit, bis Windows den beendeten Dienst neu startet.</param>
+public sealed record DienstDefinition(
+    string Name, string Anzeigename, string Programm, string Argumente, string? Konto, string? Abhaengig, bool Sofortstart = false, int NeustartNachMs = 60_000);
 
 /// <summary>Dienststeuerung (Windows: sc.exe, Linux: systemctl). Im Test simuliert.</summary>
 public interface IDienste
@@ -50,7 +53,10 @@ public interface IPostgres
     /// <summary>Lesetest <c>pg_restore --list</c>; wirft bei unlesbarer Sicherung.</summary>
     Task SicherungPruefenAsync(string datei, CancellationToken ct = default);
 
-    /// <summary>Spielt die Sicherung zurück (<c>pg_restore --clean --if-exists</c>).</summary>
+    /// <summary>
+    /// Stellt genau den Stand der Sicherung her: prüft sie, entfernt alle eigenen Schemas (auch Tabellen, die eine neuere
+    /// Version angelegt hat) und spielt sie ein. Ein abgebrochener Aufruf lässt sich wiederholen.
+    /// </summary>
     Task RuecksichernAsync(Datenbankzugang zugang, string datei, CancellationToken ct = default);
 }
 
@@ -65,6 +71,9 @@ public interface IHostProgramm
 
     /// <summary><c>TwErp.Host migrieren [--marke-setzen] --konfig …</c>.</summary>
     Task<Migrationslauf> MigrierenAsync(string releaseOrdner, string konfig, bool markeSetzen, CancellationToken ct = default);
+
+    /// <summary><c>twerp-betrieb version</c>: lässt sich der Betriebsdienst aus diesem Ordner starten?</summary>
+    Task<string> BetriebsversionAsync(string ordner, CancellationToken ct = default);
 }
 
 /// <summary>Antwort von <c>GET /health</c>; null, wenn der Host nicht antwortet.</summary>
@@ -95,8 +104,34 @@ public interface IRechte
     /// <summary>Dem Dienstkonto Lesen bzw. Ändern erlauben (nach dem Anlegen des Dienstes, vorher gibt es das Konto nicht).</summary>
     Task ErlaubenAsync(string ordner, string konto, bool schreiben, CancellationToken ct = default);
 
-    /// <summary>Datenordner des Clusters für das Konto des PostgreSQL-Dienstes freigeben.</summary>
+    /// <summary>
+    /// Datenordner des Clusters für das Konto des PostgreSQL-Dienstes und – nur bis <see cref="PgOrdnerAbsichernAsync"/> – für
+    /// den ausführenden Benutzer freigeben (initdb läuft ohne dessen Verwaltergruppe).
+    /// </summary>
     Task PgOrdnerFreigebenAsync(string ordner, CancellationToken ct = default);
+
+    /// <summary>Datenordner nur für Administratoren, SYSTEM und das Konto des PostgreSQL-Dienstes.</summary>
+    Task PgOrdnerAbsichernAsync(string ordner, CancellationToken ct = default);
+
+    /// <summary>
+    /// Wurzel der Installation: ändern dürfen nur Administratoren und SYSTEM, Benutzer lesen und starten. Neue Ordner unter
+    /// <c>C:\</c> erben sonst Änderungsrechte für jeden angemeldeten Benutzer – auch auf Programme, die Dienste starten.
+    /// </summary>
+    /// <returns>True, wenn die Rechte vorher weiter waren.</returns>
+    Task<bool> WurzelAbsichernAsync(string wurzel, CancellationToken ct = default);
+
+    /// <summary>Ordner, auf Wunsch samt Inhalt: Besitzer Administratoren, nur geerbte Rechte. Lehnt Verknüpfungen darin ab.</summary>
+    Task ProgrammordnerAbsichernAsync(string ordner, bool mitInhalt = true, CancellationToken ct = default);
+
+    /// <summary>Auftragsordner: <paramref name="konto"/> darf nur neue Dateien anlegen – nicht auflisten, lesen, löschen oder Rechte ändern.</summary>
+    Task AuftragsordnerAsync(string ordner, string konto, CancellationToken ct = default);
+
+    /// <summary>
+    /// Kann ein niedriger berechtigtes Konto <paramref name="pfad"/> austauschen? Prüft Rechte und Besitzer von Pfad (auf Wunsch samt
+    /// Inhalt) und übergeordneten Ordnern bis <paramref name="wurzel"/>, darüber nur das Austauschen des Ordners selbst.
+    /// </summary>
+    /// <returns>Null = sicher, sonst die beanstandete Stelle in Klartext.</returns>
+    string? UnsichereStelle(string pfad, string? wurzel, bool mitInhalt);
 }
 
 /// <summary>Verzeichnisverknüpfung <c>aktuell</c>/<c>vorher</c> (Windows: Junction, Linux: Symlink).</summary>
@@ -114,4 +149,18 @@ public interface IVerknuepfung
 public interface IWarten
 {
     Task WartenAsync(TimeSpan dauer, CancellationToken ct = default);
+}
+
+/// <summary>Liste der veröffentlichten Versionen (fest eingestellte Bezugsquelle). Im Test simuliert.</summary>
+public interface IVeroeffentlichungen
+{
+    Task<IReadOnlyList<Vertrag.Veroeffentlichung>> LadenAsync(CancellationToken ct = default);
+}
+
+/// <summary>Liest eine Auftragsdatei, ohne Verknüpfungen zu folgen.</summary>
+public interface IAuftragsablage
+{
+    /// <summary>Inhalt (höchstens <paramref name="maxBytes"/> + 1 Byte), null, solange noch jemand darauf schreibt.</summary>
+    /// <exception cref="BetriebsException">Keine gewöhnliche Datei (Verknüpfung, Mehrfachverweis, Ordner).</exception>
+    byte[]? Lesen(string datei, int maxBytes);
 }

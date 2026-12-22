@@ -1,6 +1,7 @@
 # Installation und Betrieb: Server, Umgebungen Prod/Dev, Releases und Updates
 
-Stand 21.12.2026 · Paket 1 umgesetzt (Anleitung [BETRIEB.md](../BETRIEB.md)), Pakete 2–4 offen · Bezug: Backlog 13 „Serverinstallation und Update“,
+Stand 22.12.2026 · Paket 1 und das Update über die Oberfläche (4.5, aus Paket 4 vorgezogen) umgesetzt (Anleitung
+[BETRIEB.md](../BETRIEB.md)), Pakete 2, 3 und der Rest von 4 offen · Bezug: Backlog 13 „Serverinstallation und Update“,
 [Benutzerverwaltung](benutzerverwaltung.md) 2.5 (Erstinstallation), [ENTWICKLUNG.md](../ENTWICKLUNG.md)
 (Konfiguration, Migration-Bundles, Testversion).
 
@@ -169,10 +170,8 @@ dieser Installation in Dev erfolgreich liefen (abschaltbar nur mit `--ohne-dev`,
 Empfehlung: **`twerp-betrieb`**, ein kleines .NET-Konsolenprogramm im Release-Ordner (gleiche Laufzeit wie der
 Host, xUnit-testbar, läuft unter Windows und Linux, keine zusätzliche Abhängigkeit wie pwsh). Befehle:
 `einrichten`, `status`, `holen`, `aktualisieren`, `abnehmen`, `zurueck`, `sichern`, `ruecksichern`.
-Eine Admin-Seite in TW-ERP (System › Version) **zeigt** zunächst nur Version, Umgebung, letzte Sicherung und
-verfügbare Releases. Auslösen aus dem Browser kommt später: Die Seite legt einen Auftrag ab, ein privilegierter
-Zeitgeber (Aufgabenplanung bzw. systemd-Timer) führt `twerp-betrieb` aus – der Web-Dienst selbst bekommt nie
-Rechte, sich zu stoppen oder Dienste zu verwalten.
+Aus dem Browser löst die Seite „Update“ aus (4.5); der Web-Dienst selbst bekommt nie Rechte, sich zu stoppen oder
+Dienste zu verwalten.
 
 `twerp-betrieb aktualisieren --umgebung dev --version 2026.12.3`:
 
@@ -200,6 +199,57 @@ Rechte, sich zu stoppen oder Dienste zu verwalten.
 seitdem erfasste Daten verloren gehen. Nächtliche Sicherung: `twerp-betrieb sichern` per Aufgabenplanung/Timer,
 Aufbewahrung Prod 14 täglich + 8 wöchentlich, Dev 3; Kopie auf ein zweites Sicherungsziel; einmal im Monat Probe-Rücksicherung nach
 Dev (`--prod-kopie`).
+
+### 4.5 Update über die Oberfläche (umgesetzt 22.12.2026)
+
+```
+Browser ──Passwort──▶ Host (eingeschränktes Konto) ──Auftrag──▶ betrieb/auftraege/<umg>/<Kennung>.json
+   ▲                     ▲                                              │ prüft, löscht, führt aus
+   └── Hinweis, Schritte ┴──── betrieb/zustand/<umg>/zustand.json ◀── Betriebsdienst TwErp-Betrieb (SYSTEM)
+```
+
+**Wer darf was.** Der Host legt nur Dateien an, der Betriebsdienst (`twerp-betrieb dienst`) vertraut ihnen nicht. Ein eigener Dienst statt
+eines Zeitgebers, weil er auch aufräumt, Lebenszeichen gibt und Fortschritt meldet.
+
+| Grenze | Umsetzung |
+|---|---|
+| Auftrag | feste Felder `format, kennung, art, umgebung, version, benutzer, zeitpunkt`; höchstens 2 KB; unbekannte, doppelte und fehlende Felder → verworfen. Art nur `aktualisieren` oder `pruefen`. Nie Pfade, Adressen oder Schalter |
+| Auftragsordner | je Umgebung einer; das Dienstkonto des Hosts darf nur Dateien anlegen: nicht auflisten, lesen, löschen, keine Unterordner (also keine Ordnerverknüpfungen), auch als Besitzer keine Rechte ändern (OWNER RIGHTS). Der Betriebsdienst öffnet ausschließend, folgt keiner Umleitung und prüft am offenen Handle: gewöhnliche Datei, genau ein Verweis. Hält jemand eine Datei fest, wartet nur diese Umgebung |
+| Umgebung | ergibt sich aus dem Ordner; nennt der Auftrag eine andere, wird er verworfen |
+| Version | `JJJJ.M.N`, neuer als die aktive, veröffentlicht; Prod nur, was in Dev erfolgreich lief und dort nicht verlassen wurde. Kein `--ohne-dev`, kein `--erneut` |
+| Wiederholung | Kennung wird vor der Ausführung gemerkt und die Datei gelöscht: nie zweimal, auch nicht nach einem Absturz. Verfall nach 10 min |
+| Gleichzeitigkeit | ein Dienst arbeitet nacheinander; eine Laufsperre schließt Befehle von Hand aus |
+| Bezugsquelle | `betrieb/konfig/betriebsdienst.json`, nur Administratoren; nur HTTPS, Größengrenzen, allgemeiner User-Agent, keine Anmeldung |
+| Programme | alles, was der Dienst startet, muss für niedrigere Konten unveränderbar sein (Rechte und Besitzer, samt übergeordneter Ordner), sonst Ablehnung. `einrichten` setzt die Rechte der ganzen Installation |
+| Verknüpfungen, Lauf-Marke | `aktuell`/`vorher` und die Pfade in `update-laeuft.json` müssen in diese Installation zeigen |
+
+**Host.** `SPAM` verlangt das Recht `system.update.ausfuehren` **und** das Kennzeichen Systemverwalter (ein Update betrifft alle Mandanten), keine
+Demobenutzer, das Passwort noch einmal (zählt für die Kontosperre) und den CSRF-Kopf. Der Vorlauf liegt beim Host (`kern.updatelauf`, zugleich
+Protokoll): Er übersteht einen Neustart, ist bis zur Übergabe abbrechbar und verfällt, wenn TW-ERP zum Termin stillstand. Das Ergebnis trägt
+der Host nach dem Neustart aus der Zustandsdatei ein, auch nach einem Rückfall mit zurückgespielter Datenbank.
+
+**Abbruch in jedem Schritt.** Ab der Lauf-Marke führt jeder Fehler zum Rückfall. Fällt der Rechner aus, startet der Betriebsdienst vor den Hosts
+(diese starten verzögert) und stellt den alten Stand her; solange das nicht gelingt, nimmt er keine Aufträge an. Marke, Ergebnis und
+Freigaben werden als ganze Datei ersetzt. War nur noch die Marke zu löschen, bleibt das fertige Update.
+
+**Zurückspielen.** Vor `pg_restore` entfernt das Werkzeug alle Schemas der Umgebungsrolle. Ohne das scheiterte der Rückfall, sobald die neue
+Version eine Tabelle angelegt hatte.
+
+**Selbstaktualisierung.** Der Dienst läuft aus einer eigenen Kopie `betrieb/programme/<version>`. Erst wenn eine Version in **Prod** läuft,
+kopiert er sie, prüft, dass sie startet, stellt `betrieb/aktuell` um und beendet sich; Windows startet ihn mit der neuen Kopie.
+
+**Angreifersicht.**
+
+| Angreifer | Erreicht | Erreicht nicht |
+|---|---|---|
+| Host-Konto übernommen | eine echte, neuere Version der eigenen Umgebung ohne Vorlauf und Passwort einspielen lassen (Ausfallzeit), einen falschen Benutzernamen im Protokoll, den Auftragsordner füllen | andere Umgebung, ältere oder fremde Programme, Prod ohne Dev, Systemrechte |
+| angemeldeter Benutzer | sieht Hinweis und Version | Seite, Start, Abbruch; mit fremder Sitzung fehlt das Passwort (5 Versuche, dann Sperre) |
+| Windows-Benutzer ohne Verwalterrechte | nach `einrichten` nichts; **davor** konnte er alles in `C:\TW-ERP` ändern | – |
+| Bezugsquelle übernommen | Code mit Systemrechten, schon beim Update von Dev | – (Signatur offen, Paket 4) |
+
+Offene Restrisiken: keine Signatur; der Dienst und `TwErp.Host migrieren` laufen als SYSTEM (eigenes Konto mit gezielten Rechten wäre enger);
+das Protokoll des Betriebsdienstes nennt den Benutzer nach Angabe des Hosts. Linux: Verträge und Oberfläche sind vorbereitet, der Dienst meldet
+„nicht unterstützt“ (Paket 3: systemd-Dienst, Dateirechte).
 
 ## 5. Browserzugriff und Kiosk-Tablets (kurz)
 
@@ -245,7 +295,7 @@ Datenbanktest Umgebungsmarke; Playwright: Kennung in der ShellBar; manueller Dur
 
 Nächtliche Sicherung mit Aufbewahrung und Kopie auf ein zweites Sicherungsziel, `ruecksichern` (mit `--prod-kopie`), automatische
 Rücksicherung bei Migrationsfehler, Upgrade-Probe in CI, `abnehmen` + Freigabe per `gh release edit`,
-`freigabe.ps1 -Release`, Admin-Seite „System › Version“ (nur anzeigen).
+`freigabe.ps1 -Release`.
 
 ### Paket 3 – Linux-Server
 
@@ -254,8 +304,8 @@ Forwarded Headers an, Umzug Laptop → Server per Dump, nächtliche Sicherung vo
 
 ### Paket 4 – Komfort
 
-Update aus der Admin-Seite (Auftrag + Zeitgeber), getrennte DB-Rollen für Migration und Betrieb, Signatur der
-Prüfsummen, Kiosk-Tablets.
+~~Update aus der Admin-Seite~~ (4.5), getrennte DB-Rollen für Migration und Betrieb, Signatur der Prüfsummen (vom Betriebsdienst
+gegen einen mitgelieferten Schlüssel geprüft), engeres Konto für den Betriebsdienst, Kiosk-Tablets.
 
 ### Was der Nutzer selbst tun muss
 

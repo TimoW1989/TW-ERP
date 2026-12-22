@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\TwErp.Kernel\TwErp.Kernel.csproj" />
+    <!-- Dateiformat der Update-Aufträge an den Betriebsdienst. -->
+    <ProjectReference Include="..\..\Betrieb\TwErp.Betrieb.Vertrag\TwErp.Betrieb.Vertrag.csproj" />
   </ItemGroup>
 
 </Project>

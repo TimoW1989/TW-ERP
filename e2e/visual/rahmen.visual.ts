@@ -61,6 +61,8 @@ for (const theme of ['light', 'dark'] as const) {
   test(`Module (SM01) ${theme}`, async ({ page }) => {
     // Versionsnummer fest, sonst wechselt das Bild mit jedem Release.
     await page.route('**/api/system', (r) => r.fulfill({ json: { produkt: 'TW-ERP', version: '2026.12.1', anmeldung: 'normal', einrichtungNoetig: false } }))
+    // Sonst meldete der Update-Hinweis die echte Version des Hosts als neue.
+    await page.route('**/api/system/update/hinweis', (r) => r.fulfill({ json: { jetzt: new Date().toISOString(), version: '2026.12.1', lauf: null } }))
     await openLaunchpad(page, theme)
     await page.goto('/#/module')
     await expect(page.getByRole('table', { name: 'Installierte Module' })).toBeVisible()

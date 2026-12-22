@@ -85,6 +85,9 @@ public sealed class Postgres(IProzess prozess, string bin) : IPostgres
     public async Task RuecksichernAsync(Datenbankzugang zugang, string datei, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(zugang);
+        await SicherungPruefenAsync(datei, ct);
+        (await prozess.AusfuehrenAsync(Programm("psql"), [.. Verbindung(zugang), "-X", "-v", "ON_ERROR_STOP=1", "-q", "--single-transaction"],
+            Passwort(zugang.Passwort), PostgresSql.EigeneSchemasEntfernen, ct)).Pruefen("Datenbank für die Sicherung leeren");
         (await prozess.AusfuehrenAsync(Programm("pg_restore"),
             [.. Verbindung(zugang), "--clean", "--if-exists", "--no-owner", "--single-transaction", "--exit-on-error", datei],
             Passwort(zugang.Passwort), ct: ct)).Pruefen("pg_restore");

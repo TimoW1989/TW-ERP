@@ -35,7 +35,12 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 // Optionale lokale Konfiguration neben der exe (z. B. Testversion: Verbindung zur mitgelieferten Datenbank); nie im Repository.
 builder.Configuration.AddJsonFile(Path.Combine(AppContext.BaseDirectory, "appsettings.Local.json"), optional: true, reloadOnChange: false);
 // Installation (Prod/Dev): Konfiguration außerhalb des Programmordners per --konfig <pfad> bzw. TWERP_KONFIG.
-befehl.KonfigurationLaden(builder.Configuration, Environment.GetEnvironmentVariable("TWERP_KONFIG"));
+var konfigdatei = befehl.KonfigurationLaden(builder.Configuration, Environment.GetEnvironmentVariable("TWERP_KONFIG"));
+// Betriebsdienst (Update über die Oberfläche): sein Ordner liegt neben den Umgebungen derselben Installation.
+if (builder.Configuration["Betrieb:Ordner"] is null && BetriebsdienstOptionen.OrdnerAus(konfigdatei, builder.Configuration["Umgebung:Kennung"]) is { } betrieb)
+{
+    builder.Configuration.AddInMemoryCollection([new("Betrieb:Ordner", betrieb)]);
+}
 // Dienstbetrieb: ohne Wirkung, wenn der Host nicht als Windows-Dienst bzw. unter systemd läuft.
 var dienstname = "TwErp-" + (builder.Configuration["Umgebung:Kennung"] ?? "host");
 builder.Services.AddWindowsService(o => o.ServiceName = dienstname);
@@ -68,6 +73,8 @@ builder.Services.AddKernDatenbank();
 builder.Services.AddBenutzerverwaltung();
 // Ereignisse (Zielmodell „Ereignisse“): Zusteller als Hintergrunddienst liest die Ausgangsbücher aller Schemas.
 builder.Services.AddEreigniszustellung();
+// Update über die Oberfläche: planen, Auftrag ablegen, Ergebnis eintragen (ohne Installation wirkungslos).
+builder.Services.AddUpdatesteuerung(Befehlszeile.Version);
 
 foreach (var module in catalog.Modules)
 {
@@ -158,6 +165,7 @@ endpunkte.MapPost("/api/system/demo/zuruecksetzen", async (MandantKontext mandan
     }).ErfordertDatenbankUndMandant().Berechtigung(Kernberechtigungen.DemoZuruecksetzen);
 
 endpunkte.MapBenutzerverwaltung();
+endpunkte.MapUpdate();
 
 foreach (var module in catalog.Modules)
 {

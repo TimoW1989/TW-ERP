@@ -334,6 +334,28 @@ public sealed class Anmeldedienst(
         return nummer == Mandant.DemoNummer ? new MandantInfo(Mandant.Demo.Nummer, Mandant.Demo.Name, true) : new MandantInfo(nummer, nummer, false);
     }
 
+    /// <summary>
+    /// Verlangt das Passwort des angemeldeten Benutzers noch einmal, bevor etwas Weitreichendes geschieht. Fehlversuche zählen wie
+    /// bei der Anmeldung für die Kontosperre und stehen im Anmeldeprotokoll.
+    /// </summary>
+    public async Task<bool> PasswortBestaetigenAsync(string? passwort, CancellationToken ct)
+    {
+        if (await EigenerBenutzerAsync() is not { PasswordHash: not null } eintrag)
+        {
+            return false;
+        }
+        var warGesperrt = await benutzer.IsLockedOutAsync(eintrag);
+        var pruefung = await PasswortPruefenAsync(eintrag, passwort ?? "", ct);
+        await EreignisAsync(pruefung.Succeeded ? "Passwort bestätigt" : pruefung.IsLockedOut && !warGesperrt ? "Sperre" : "Fehlversuch",
+            eintrag.UserName ?? "", eintrag.Id, http.User.FindFirst(TwClaims.Mandant)?.Value, pruefung.Succeeded, ct);
+        return pruefung.Succeeded;
+    }
+
+    /// <summary>Kennzeichen am Benutzer aus der Datenbank, nicht aus der Sitzung.</summary>
+    public async Task<bool> IstSystemverwalterAsync() => (await EigenerBenutzerAsync())?.Systemverwalter == true;
+
+    public async Task<bool> IstDemobenutzerAsync() => (await EigenerBenutzerAsync())?.Demo == true;
+
     private Guid? BenutzerId() => Guid.TryParse(http.User.FindFirst(TwClaims.Benutzer)?.Value, out var id) ? id : null;
 
     private async Task<BenutzerEintrag?> EigenerBenutzerAsync()

@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using TwErp.Betrieb.Vertrag;
 
 namespace TwErp.Betrieb;
 
@@ -22,6 +23,18 @@ public sealed record Werkzeuge(
 {
     /// <summary>So lange wartet der Health-Check nach dem Start (Konzept: 60 s).</summary>
     public TimeSpan HealthZeit { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>Update über die Oberfläche: gibt es den Betriebsdienst auf dieser Plattform?</summary>
+    public bool MitBetriebsdienst { get; init; } = OperatingSystem.IsWindows();
+
+    /// <summary>Abweichender Ordner der PostgreSQL-Programme (<c>--pg-bin</c>), damit der Betriebsdienst denselben nimmt.</summary>
+    public string? PgBin { get; init; }
+
+    /// <summary>
+    /// Der Betriebsdienst startet Programme nur aus Ordnern, die kein niedriger berechtigtes Konto ändern kann. Beim Aufruf
+    /// von Hand nur eine Warnung, damit bestehende Installationen bis zum nächsten <c>einrichten</c> aktualisierbar bleiben.
+    /// </summary>
+    public bool RechteStreng { get; init; }
 }
 
 /// <summary>Lauf-Marke <c>update-laeuft.json</c>: genug, um ein unterbrochenes Update zurückzudrehen.</summary>
@@ -32,11 +45,66 @@ public sealed record Updatemarke(string Version, string Alt, string? VorherAlt, 
 /// (holen, prüfen, sichern, stoppen, migrieren, umschalten, Health-Check, Rückfall), zurueck, sichern, status.
 /// Kurze deutsche Zeilen ins Fenster, dieselben mit Zeitstempel ins Log der Umgebung.
 /// </summary>
-public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> ausgabe)
+public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> ausgabe)
 {
+    /// <summary>Exit-Code nach einem gescheiterten Update, dessen voriger Stand wiederhergestellt ist.</summary>
+    public const int ExitRueckfall = 6;
+
+    /// <summary>Exit-Code, wenn gerade ein anderer Ablauf die Installation ändert.</summary>
+    public const int ExitGesperrt = 8;
+
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     private string? _umgebung;
+
+    /// <summary>Meldet jeden erreichten Schritt (<see cref="Updateschritt"/>), für die Fortschrittsanzeige des Betriebsdienstes.</summary>
+    public Action<string>? Fortschritt { get; init; }
+
+    /// <summary>
+    /// Sperre über die ganze Installation: Dienst und Befehle von Hand ändern sie nie gleichzeitig. Das Betriebssystem gibt sie
+    /// auch frei, wenn der Prozess abstürzt.
+    /// </summary>
+    private async Task<FileStream> SperrenAsync(CancellationToken ct)
+    {
+        var ordner = Path.GetDirectoryName(layout.Laufsperre)!;
+        if (!Directory.Exists(ordner))
+        {
+            Directory.CreateDirectory(ordner);
+            await w.Rechte.SchuetzenAsync(ordner, ct);
+        }
+        try
+        {
+            return new FileStream(layout.Laufsperre, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException)
+        {
+            throw new BetriebsException("Es läuft gerade ein anderer Vorgang an dieser Installation (Update, Sicherung oder Einrichtung). Bitte später erneut versuchen.", ExitGesperrt);
+        }
+    }
+
+    /// <summary>Datei als Ganzes ersetzen: nach einem Stromausfall steht der alte oder der neue Inhalt da, nie ein halber.</summary>
+    internal static void Ersetzen(string datei, ReadOnlySpan<byte> inhalt)
+    {
+        var neu = datei + ".neu";
+        using (var strom = new FileStream(neu, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            strom.Write(inhalt);
+            strom.Flush(flushToDisk: true);
+        }
+        for (var versuch = 1; ; versuch++)
+        {
+            try
+            {
+                File.Move(neu, datei, overwrite: true);
+                return;
+            }
+            catch (Exception e) when (versuch < 20 && e is IOException or UnauthorizedAccessException)
+            {
+                // Ein Leser hält die alte Datei gerade offen.
+                Thread.Sleep(25);
+            }
+        }
+    }
 
     private void Melde(string zeile)
     {
@@ -65,7 +133,23 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
     /// <returns>Anzahl der Änderungen (0 = alles war schon eingerichtet).</returns>
     public async Task<int> EinrichtenAsync(string umgebung, string eigenesRelease, CancellationToken ct = default)
     {
-        var p = Profil(umgebung);
+        var p = Umgebungsprofil.Fuer(umgebung);
+        int aenderungen;
+        await using (await SperrenAsync(ct))
+        {
+            Profil(umgebung);
+            aenderungen = await EinrichtenAsync(p, eigenesRelease, ct);
+        }
+        if (w.MitBetriebsdienst)
+        {
+            // Erst ohne Sperre: der Dienst räumt beim Start selbst auf.
+            await w.Dienste.StartenAsync(Layout.Betriebsdienst, ct);
+        }
+        return aenderungen;
+    }
+
+    private async Task<int> EinrichtenAsync(Umgebungsprofil p, string eigenesRelease, CancellationToken ct)
+    {
         var aenderungen = 0;
         void Neu(string was)
         {
@@ -83,9 +167,11 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
             }
         }
 
-        // Rechte zuerst: Passwörter landen erst danach im Konfigurationsordner.
-        await w.Rechte.SchuetzenAsync(layout.KonfigOrdner(p.Kennung), ct);
-        await w.Rechte.SchuetzenAsync(layout.AdminOrdner(p.Kennung), ct);
+        // Rechte zuerst: Passwörter und Programme landen erst danach in den Ordnern.
+        if (await AbsichernAsync(eigenesRelease, ct))
+        {
+            Neu("Rechte: nur Administratoren ändern Programme, Datenbank und Sicherungen");
+        }
 
         var superuser = File.Exists(layout.Superuser(p.Kennung)) ? (await File.ReadAllTextAsync(layout.Superuser(p.Kennung), ct)).Trim() : null;
         if (!w.Postgres.ClusterVorhanden(layout.PgDaten(p.Kennung)))
@@ -95,6 +181,7 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
             Directory.CreateDirectory(layout.PgDaten(p.Kennung));
             await w.Rechte.PgOrdnerFreigebenAsync(layout.PgDaten(p.Kennung), ct);
             await w.Postgres.ClusterAnlegenAsync(layout.PgDaten(p.Kennung), p.PgPort, superuser, p.PgDienst, ct);
+            await w.Rechte.PgOrdnerAbsichernAsync(layout.PgDaten(p.Kennung), ct);
             Neu($"PostgreSQL-Cluster (Port {p.PgPort}, Dienst {p.PgDienst})");
         }
         if (superuser is null)
@@ -130,6 +217,7 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
         if (!Directory.Exists(release))
         {
             OrdnerKopieren(eigenesRelease, release);
+            await w.Rechte.ProgrammordnerAbsichernAsync(release, ct: ct);
             Neu($"Release {version}");
         }
 
@@ -169,6 +257,10 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
             DevErfolgreich(aktiv);
         }
         await PartnerUebernehmenAsync(p, partner, ct);
+        foreach (var was in await BetriebsdienstEinrichtenAsync(eigenesRelease, version, ct))
+        {
+            Neu(was);
+        }
 
         Melde(aenderungen == 0 ? "Nichts zu tun – alles war schon eingerichtet." : $"{aenderungen} Änderungen.");
         Melde($"TW-ERP {p.Kennung.ToUpperInvariant()} {aktiv} läuft: {p.Adresse}");
@@ -184,7 +276,14 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
     /// <summary>Update mit Sicherung und automatischem Rückfall (Konzept 4.4, Schritte 1–9).</summary>
     public async Task AktualisierenAsync(string umgebung, string version, bool ohneDev = false, bool erneut = false, CancellationToken ct = default)
     {
-        var p = Profil(umgebung);
+        var p = Umgebungsprofil.Fuer(umgebung);
+        // Die Version wird Teil von Pfaden und Adressen: nur JJJJ.M.N, auch beim Aufruf von Hand.
+        if (!Versionsnummer.IstGueltig(version))
+        {
+            throw new BetriebsException("Version muss die Form JJJJ.M.N haben, z. B. 2026.12.1.", 2);
+        }
+        await using var sperre = await SperrenAsync(ct);
+        Profil(umgebung);
         await AufraeumenAsync(p, ct);
 
         var freigaben = Freigaben.Laden(layout.Freigaben);
@@ -197,7 +296,7 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
             Melde($"WARNUNG: Freigaberegel mit --ohne-dev übergangen (Version {version} lief nicht in Dev).");
         }
 
-        var alt = w.Verknuepfung.Ziel(layout.Aktuell(p.Kennung))
+        var alt = Releaseziel(layout.Aktuell(p.Kennung))
             ?? throw new BetriebsException($"Umgebung {p.Kennung} ist nicht eingerichtet (zuerst: twerp-betrieb einrichten --umgebung {p.Kennung}).");
         var altVersion = Path.GetFileName(alt);
         if (altVersion == version)
@@ -207,56 +306,78 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
         }
 
         Melde($"Update {p.Kennung.ToUpperInvariant()}: {altVersion} → {version}");
+        Fortschritt?.Invoke(Updateschritt.Holen);
         var release = await BereitstellenAsync(version, ct);
 
+        Fortschritt?.Invoke(Updateschritt.Sichern);
         var zugang = ZugangLesen(p.Kennung);
         var sicherung = Path.Combine(layout.Sicherungen(p.Kennung), $"vor-update-{version}-{Zeitstempel()}.dump");
         await w.Postgres.SichernAsync(zugang, sicherung, ct);
         await w.Postgres.SicherungPruefenAsync(sicherung, ct);
         Melde("  Sicherung: " + sicherung);
 
-        var vorherAlt = w.Verknuepfung.Ziel(layout.Vorher(p.Kennung));
+        var vorherAlt = Releaseziel(layout.Vorher(p.Kennung));
         var marke = new Updatemarke(version, alt, vorherAlt, sicherung, w.Zeit.GetUtcNow());
-        await File.WriteAllTextAsync(layout.UpdateLaeuft(p.Kennung), JsonSerializer.Serialize(marke, Json), ct);
+        Ersetzen(layout.UpdateLaeuft(p.Kennung), JsonSerializer.SerializeToUtf8Bytes(marke, Json));
 
-        // Bestehende Installationen bekommen die Umgebungswahl mit dem nächsten Update (eigene Konfiguration vor dem Neustart).
-        var partner = await PartnerAbgleichenAsync(ct);
-        foreach (var kennung in partner)
+        // Ab hier gilt die Lauf-Marke. Jeder Fehler stellt den alten Stand wieder her; bei Abbruch oder Stromausfall bleibt sie
+        // liegen, und der Startwächter holt das nach.
+        var datenBeruehrt = false;
+        List<string> partner;
+        try
         {
-            Melde($"  Umgebungswahl ergänzt: {layout.Konfig(kennung)}");
+            // Bestehende Installationen bekommen die Umgebungswahl mit dem nächsten Update (eigene Konfiguration vor dem Neustart).
+            partner = await PartnerAbgleichenAsync(ct);
+            foreach (var kennung in partner)
+            {
+                Melde($"  Umgebungswahl ergänzt: {layout.Konfig(kennung)}");
+            }
+
+            Fortschritt?.Invoke(Updateschritt.Stoppen);
+            await w.Dienste.StoppenAsync(p.HostDienst, ct);
+            Fortschritt?.Invoke(Updateschritt.Migrieren);
+            datenBeruehrt = true;
+            var lauf = await w.Host.MigrierenAsync(release, layout.Konfig(p.Kennung), markeSetzen: false, ct);
+            if (lauf.ExitCode != 0)
+            {
+                // Teilweise angewendete Migrationen sind möglich: Sicherung von eben zurückspielen.
+                throw new BetriebsException($"Migration fehlgeschlagen (Exit {lauf.ExitCode}): {lauf.Meldung}");
+            }
+            datenBeruehrt = lauf.Angewendet > 0;
+            Melde($"  Migrationen angewendet: {lauf.Angewendet}");
+
+            Fortschritt?.Invoke(Updateschritt.Starten);
+            w.Verknuepfung.Setzen(layout.Vorher(p.Kennung), alt);
+            w.Verknuepfung.Setzen(layout.Aktuell(p.Kennung), release);
+            await w.Dienste.StartenAsync(p.HostDienst, ct);
+            Fortschritt?.Invoke(Updateschritt.Pruefen);
+            if (!await GesundAsync(p, version, ct))
+            {
+                throw new BetriebsException($"Health-Check nach {w.HealthZeit.TotalSeconds:0} s nicht grün");
+            }
         }
-
-        await w.Dienste.StoppenAsync(p.HostDienst, ct);
-        var lauf = await w.Host.MigrierenAsync(release, layout.Konfig(p.Kennung), markeSetzen: false, ct);
-        if (lauf.ExitCode != 0)
+        catch (Exception e) when (e is not OperationCanceledException)
         {
-            // Teilweise angewendete Migrationen sind möglich: Sicherung von eben zurückspielen.
-            await RueckfallAsync(p, marke, ruecksichern: true, $"Migration fehlgeschlagen (Exit {lauf.ExitCode}): {lauf.Meldung}", ct);
-        }
-        Melde($"  Migrationen angewendet: {lauf.Angewendet}");
-
-        w.Verknuepfung.Setzen(layout.Vorher(p.Kennung), alt);
-        w.Verknuepfung.Setzen(layout.Aktuell(p.Kennung), release);
-        await w.Dienste.StartenAsync(p.HostDienst, ct);
-        if (!await GesundAsync(p, version, ct))
-        {
-            await RueckfallAsync(p, marke, ruecksichern: lauf.Angewendet > 0, $"Health-Check nach {w.HealthZeit.TotalSeconds:0} s nicht grün", ct);
+            throw await RueckfallAsync(p, marke, datenBeruehrt, e.Message, ct);
         }
 
         if (p.Kennung == "dev")
         {
             DevErfolgreich(version);
         }
-        ErgebnisSchreiben(p, version, "erfolgreich", null);
+        // Erst das Ergebnis, dann die Marke: bricht es dazwischen ab, erkennt der Startwächter das fertige Update.
+        ErgebnisSchreiben(p, version, Erfolgreich, null);
         File.Delete(layout.UpdateLaeuft(p.Kennung));
         AlteReleasesLoeschen();
         await PartnerUebernehmenAsync(p, partner, ct);
         Melde($"Fertig: {p.Kennung.ToUpperInvariant()} läuft mit {version} ({p.Adresse}).");
     }
 
-    private async Task RueckfallAsync(Umgebungsprofil p, Updatemarke marke, bool ruecksichern, string grund, CancellationToken ct)
+    /// <summary>Alten Stand wiederherstellen; liefert die Ausnahme für den Aufrufer. Scheitert das selbst, bleibt die Marke liegen.</summary>
+    private async Task<BetriebsException> RueckfallAsync(Umgebungsprofil p, Updatemarke marke, bool ruecksichern, string grund, CancellationToken ct)
     {
         Melde($"  Fehler: {grund}. Rückfall auf {Path.GetFileName(marke.Alt)} …");
+        Fortschritt?.Invoke(Updateschritt.Rueckfall);
         await w.Dienste.StoppenAsync(p.HostDienst, ct);
         w.Verknuepfung.Setzen(layout.Aktuell(p.Kennung), marke.Alt);
         VorherWiederherstellen(p, marke.VorherAlt);
@@ -277,9 +398,24 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
         freigaben.Speichern(layout.Freigaben);
         ErgebnisSchreiben(p, marke.Version, "gescheitert", grund);
         File.Delete(layout.UpdateLaeuft(p.Kennung));
-        throw new BetriebsException(
+        return new BetriebsException(
             $"Update auf {marke.Version} gescheitert ({grund}). Zurück auf {Path.GetFileName(marke.Alt)}" +
-            (laeuft ? ", Dienst läuft." : " – der Dienst antwortet nicht, siehe Log."), 6);
+            (laeuft ? ", Dienst läuft." : " – der Dienst antwortet nicht, siehe Log."), ExitRueckfall);
+    }
+
+    /// <summary>Räumt ein unterbrochenes Update auf (Betriebsdienst beim Start; Befehle von Hand tun es vor ihrer Arbeit).</summary>
+    /// <returns>True, wenn etwas aufzuräumen war.</returns>
+    public async Task<bool> StartwaechterAsync(string umgebung, CancellationToken ct = default)
+    {
+        var p = Umgebungsprofil.Fuer(umgebung);
+        if (!File.Exists(layout.UpdateLaeuft(p.Kennung)))
+        {
+            return false;
+        }
+        await using var sperre = await SperrenAsync(ct);
+        Profil(umgebung);
+        await AufraeumenAsync(p, ct);
+        return true;
     }
 
     /// <summary>Startwächter: Liegt noch eine Lauf-Marke, wurde ein Update unterbrochen – alten Stand wiederherstellen.</summary>
@@ -289,11 +425,20 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
         {
             return;
         }
-        var marke = JsonSerializer.Deserialize<Updatemarke>(await File.ReadAllTextAsync(layout.UpdateLaeuft(p.Kennung), ct))!;
+        var marke = MarkeLesen(p);
+        if (FertigGeworden(p, marke))
+        {
+            // Nur das Löschen der Marke fehlte noch: nichts zurückdrehen, seitdem kann gearbeitet worden sein.
+            File.Delete(layout.UpdateLaeuft(p.Kennung));
+            return;
+        }
         Melde($"Unterbrochenes Update auf {marke.Version} gefunden – stelle {Path.GetFileName(marke.Alt)} wieder her.");
+        Fortschritt?.Invoke(Updateschritt.Rueckfall);
         await w.Dienste.StoppenAsync(p.HostDienst, ct);
         w.Verknuepfung.Setzen(layout.Aktuell(p.Kennung), marke.Alt);
         VorherWiederherstellen(p, marke.VorherAlt);
+        // Nach einem Neustart des Rechners läuft die Datenbank womöglich noch nicht.
+        await w.Dienste.StartenAsync(p.PgDienst, ct);
         if (File.Exists(marke.Sicherung))
         {
             await w.Postgres.RuecksichernAsync(ZugangLesen(p.Kennung), marke.Sicherung, ct);
@@ -301,7 +446,66 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
         await w.Dienste.StartenAsync(p.HostDienst, ct);
         ErgebnisSchreiben(p, marke.Version, "abgebrochen", "unterbrochenes Update aufgeräumt");
         File.Delete(layout.UpdateLaeuft(p.Kennung));
+        // Dateien des neuen Release können unvollständig auf der Platte stehen: beim nächsten Versuch neu holen.
+        if (Directory.Exists(layout.Release(marke.Version)) && !BenutzteReleases().Contains(layout.Release(marke.Version)))
+        {
+            Directory.Delete(layout.Release(marke.Version), recursive: true);
+        }
     }
+
+    /// <summary>Die Marke bestimmt, welches Programm startet und welche Sicherung zurückkommt: nur Pfade dieser Installation gelten.</summary>
+    private Updatemarke MarkeLesen(Umgebungsprofil p)
+    {
+        var datei = layout.UpdateLaeuft(p.Kennung);
+        Updatemarke? marke;
+        try
+        {
+            marke = JsonSerializer.Deserialize<Updatemarke>(File.ReadAllText(datei));
+        }
+        catch (JsonException)
+        {
+            marke = null;
+        }
+        if (marke is null || !Versionsnummer.IstGueltig(marke.Version) || !IstRelease(marke.Alt) || (marke.VorherAlt is { } v && !IstRelease(v))
+            || !string.Equals(Path.GetDirectoryName(marke.Sicherung), layout.Sicherungen(p.Kennung), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BetriebsException($"Die Lauf-Marke {datei} ist unlesbar oder zeigt aus der Installation heraus – bitte von Hand prüfen (docs/BETRIEB.md, Notfall).");
+        }
+        return marke;
+    }
+
+    private bool IstRelease(string? pfad) =>
+        pfad is not null && Versionsnummer.IstGueltig(Path.GetFileName(pfad)) && string.Equals(pfad, layout.Release(Path.GetFileName(pfad)), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Ziel von <c>aktuell</c> bzw. <c>vorher</c>; zeigt die Verknüpfung nicht auf ein Release, wurde sie verändert.</summary>
+    private string? Releaseziel(string link) =>
+        w.Verknuepfung.Ziel(link) switch
+        {
+            null => null,
+            var ziel when IstRelease(ziel) => ziel,
+            var ziel => throw new BetriebsException($"{link} zeigt auf {ziel} statt auf ein Release dieser Installation – bitte prüfen."),
+        };
+
+    private bool FertigGeworden(Umgebungsprofil p, Updatemarke marke)
+    {
+        if (!File.Exists(layout.UpdateErgebnis(p.Kennung)))
+        {
+            return false;
+        }
+        try
+        {
+            var letztes = JsonSerializer.Deserialize<Updateergebnis>(File.ReadAllText(layout.UpdateErgebnis(p.Kennung)));
+            return letztes is { Ergebnis: Erfolgreich } && letztes.Version == marke.Version && letztes.Zeit >= marke.Beginn;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private const string Erfolgreich = "erfolgreich";
+
+    private sealed record Updateergebnis(string Version, string Ergebnis, string? Grund, DateTimeOffset Zeit);
 
     private void VorherWiederherstellen(Umgebungsprofil p, string? vorherAlt)
     {
@@ -335,18 +539,38 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
                 }
                 await EntpackenAsync(paket, neu, ct);
                 Directory.Move(neu, release);
+                await w.Rechte.ProgrammordnerAbsichernAsync(release, ct: ct);
             }
             finally
             {
                 Directory.Delete(download, recursive: true);
             }
         }
+        SicherOderWarnung(release);
         var gemeldet = await w.Host.VersionAsync(release, ct);
         if (gemeldet != version)
         {
+            if (!BenutzteReleases().Contains(release))
+            {
+                Directory.Delete(release, recursive: true);
+            }
             throw new BetriebsException($"Paket meldet Version {gemeldet}, erwartet {version} – Abbruch, nichts geändert.", 4);
         }
         return release;
+    }
+
+    /// <summary>Bevor etwas aus dem Ordner startet: kann ihn ein niedriger berechtigtes Konto geändert haben?</summary>
+    private void SicherOderWarnung(string ordner)
+    {
+        if (w.Rechte.UnsichereStelle(ordner, layout.Wurzel, mitInhalt: true) is not { } stelle)
+        {
+            return;
+        }
+        if (w.RechteStreng)
+        {
+            throw new BetriebsException($"Unsichere Dateirechte: {stelle}. Als Administrator „twerp-betrieb einrichten“ ausführen.", 9);
+        }
+        Melde($"  WARNUNG: Unsichere Dateirechte: {stelle}. Einmal „twerp-betrieb einrichten“ ausführen, das setzt sie richtig.");
     }
 
     private static async Task EntpackenAsync(string paket, string ziel, CancellationToken ct)
@@ -370,7 +594,9 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
     /// </summary>
     public async Task ZurueckAsync(string umgebung, bool bestaetigt, CancellationToken ct = default)
     {
-        var p = Profil(umgebung);
+        var p = Umgebungsprofil.Fuer(umgebung);
+        await using var sperre = await SperrenAsync(ct);
+        Profil(umgebung);
         await AufraeumenAsync(p, ct);
         var aktuell = w.Verknuepfung.Ziel(layout.Aktuell(p.Kennung)) ?? throw new BetriebsException($"Umgebung {p.Kennung} ist nicht eingerichtet.");
         var vorher = w.Verknuepfung.Ziel(layout.Vorher(p.Kennung)) ?? throw new BetriebsException("Keine vorige Version vorhanden.");
@@ -415,7 +641,9 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
 
     public async Task<string> SichernAsync(string umgebung, CancellationToken ct = default)
     {
-        var p = Profil(umgebung);
+        var p = Umgebungsprofil.Fuer(umgebung);
+        await using var sperre = await SperrenAsync(ct);
+        Profil(umgebung);
         Directory.CreateDirectory(layout.Sicherungen(p.Kennung));
         var datei = Path.Combine(layout.Sicherungen(p.Kennung), $"manuell-{Zeitstempel()}.dump");
         await w.Postgres.SichernAsync(ZugangLesen(p.Kennung), datei, ct);
@@ -467,11 +695,25 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
     }
 
     private void ErgebnisSchreiben(Umgebungsprofil p, string version, string ergebnis, string? grund) =>
-        File.WriteAllText(layout.UpdateErgebnis(p.Kennung), JsonSerializer.Serialize(
-            new { Version = version, Ergebnis = ergebnis, Grund = grund, Zeit = w.Zeit.GetUtcNow() }, Json));
+        Ersetzen(layout.UpdateErgebnis(p.Kennung), JsonSerializer.SerializeToUtf8Bytes(new Updateergebnis(version, ergebnis, grund, w.Zeit.GetUtcNow()), Json));
 
     /// <summary>Releases über die letzten drei hinaus löschen; was eine Umgebung als aktuell/vorher nutzt, bleibt.</summary>
     private void AlteReleasesLoeschen()
+    {
+        var benutzt = BenutzteReleases();
+        var alte = Directory.GetDirectories(layout.Releases)
+            .Where(d => System.Version.TryParse(Path.GetFileName(d), out _))
+            .OrderByDescending(d => System.Version.Parse(Path.GetFileName(d)))
+            .Skip(3)
+            .Where(d => !benutzt.Contains(Path.GetFullPath(d)));
+        foreach (var ordner in alte)
+        {
+            Directory.Delete(ordner, recursive: true);
+            Melde("  altes Release gelöscht: " + Path.GetFileName(ordner));
+        }
+    }
+
+    private HashSet<string> BenutzteReleases()
     {
         var benutzt = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var kennung in new[] { "prod", "dev" })
@@ -484,16 +726,7 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
                 }
             }
         }
-        var alte = Directory.GetDirectories(layout.Releases)
-            .Where(d => System.Version.TryParse(Path.GetFileName(d), out _))
-            .OrderByDescending(d => System.Version.Parse(Path.GetFileName(d)))
-            .Skip(3)
-            .Where(d => !benutzt.Contains(Path.GetFullPath(d)));
-        foreach (var ordner in alte)
-        {
-            Directory.Delete(ordner, recursive: true);
-            Melde("  altes Release gelöscht: " + Path.GetFileName(ordner));
-        }
+        return benutzt;
     }
 
     private string Zeitstempel() => w.Zeit.GetLocalNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
@@ -616,12 +849,21 @@ public sealed class Betriebsablauf(Layout layout, Werkzeuge w, Action<string> au
             Wert("Password"));
     }
 
-    private static void OrdnerKopieren(string quelle, string ziel)
+    /// <param name="ohne">Unterordner der obersten Ebene, der nicht mitkommt.</param>
+    private static void OrdnerKopieren(string quelle, string ziel, string? ohne = null)
     {
         var neu = ziel + ".neu";
+        if (Directory.Exists(neu))
+        {
+            Directory.Delete(neu, recursive: true);
+        }
         foreach (var datei in Directory.EnumerateFiles(quelle, "*", SearchOption.AllDirectories))
         {
             var relativ = Path.GetRelativePath(quelle, datei);
+            if (ohne is not null && relativ.StartsWith(ohne + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                continue;
+            }
             Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(neu, relativ))!);
             File.Copy(datei, Path.Combine(neu, relativ), overwrite: true);
         }

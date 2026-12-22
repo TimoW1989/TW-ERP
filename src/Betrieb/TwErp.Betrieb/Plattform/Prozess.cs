@@ -42,15 +42,25 @@ public sealed class Prozess : IProzess
             start.Environment[name] = wert;
         }
         using var prozess = Process.Start(start) ?? throw new BetriebsException($"{programm} ließ sich nicht starten.");
-        var ausgabe = prozess.StandardOutput.ReadToEndAsync(ct);
-        var fehler = prozess.StandardError.ReadToEndAsync(ct);
-        if (eingabe is not null)
+        try
         {
-            await prozess.StandardInput.WriteAsync(eingabe.AsMemory(), ct);
-            prozess.StandardInput.Close();
+            var ausgabe = prozess.StandardOutput.ReadToEndAsync(ct);
+            var fehler = prozess.StandardError.ReadToEndAsync(ct);
+            if (eingabe is not null)
+            {
+                await prozess.StandardInput.WriteAsync(eingabe.AsMemory(), ct);
+                prozess.StandardInput.Close();
+            }
+            await prozess.WaitForExitAsync(ct);
+            return new Prozessergebnis(prozess.ExitCode, await ausgabe, await fehler);
         }
-        await prozess.WaitForExitAsync(ct);
-        return new Prozessergebnis(prozess.ExitCode, await ausgabe, await fehler);
+        catch (OperationCanceledException)
+        {
+            // Sonst liefe z. B. eine Migration weiter, während der Startwächter schon die Sicherung zurückspielt.
+            prozess.Kill(entireProcessTree: true);
+            await prozess.WaitForExitAsync(CancellationToken.None);
+            throw;
+        }
     }
 }
 

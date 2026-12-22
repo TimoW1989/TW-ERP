@@ -1000,3 +1000,27 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
   .tw-uebersicht { grid-template-columns: minmax(0, 1fr); }
   .tw-tiles-art { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 }
+
+/* ---------- Update (SPAM) und Hinweis an alle Angemeldeten ---------- */
+.tw-updatehinweis { padding: var(--space-3) var(--space-5) 0; background: var(--surface); }
+.tw-updatesperre { width: 480px; }
+.tw-updatesperre .tw-frage-titel:focus { outline: none; }
+.tw-updateschritte { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.tw-updatesperre .tw-updateschritte { margin-top: 0; }
+.tw-updateschritt { display: flex; align-items: center; gap: var(--space-2); color: var(--ink-muted); }
+.tw-updateschritt-marke { flex: none; width: 20px; height: 20px; box-sizing: border-box; border-radius: var(--radius-pill); border: 1px solid var(--control-line); display: inline-flex; align-items: center; justify-content: center; font-size: var(--text-label-size); font-weight: 600; }
+.tw-updateschritt-fertig { color: var(--ink); }
+.tw-updateschritt-fertig .tw-updateschritt-marke { background: var(--positive-soft); border-color: var(--positive); color: var(--positive); }
+.tw-updateschritt-laeuft { color: var(--ink); font-weight: 600; }
+.tw-updateschritt-laeuft .tw-updateschritt-marke { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.tw-werte { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); margin: 0 0 var(--space-3); }
+.tw-werte dt { font-size: var(--text-label-size); line-height: var(--text-label-line); font-weight: var(--text-label-weight); color: var(--ink-muted); }
+.tw-werte dd { margin: 0; }
+.tw-updateversion { border-top: 1px solid var(--line); padding-top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
+.tw-updateversion-kopf { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.tw-updateversion-kopf .tw-btn { margin-left: auto; }
+.tw-updateversion-titel { font-size: var(--text-body-strong-size); line-height: var(--text-body-strong-line); font-weight: var(--text-body-strong-weight); }
+.tw-updateversion summary { cursor: pointer; color: var(--accent); }
+.tw-updateversion summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.tw-befehl { margin: var(--space-3) 0; padding: var(--space-3); background: var(--surface-alt); border: 1px solid var(--line); border-radius: var(--radius-sm); font-family: var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+.tw-befehl:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }

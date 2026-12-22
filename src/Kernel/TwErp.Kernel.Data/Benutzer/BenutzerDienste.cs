@@ -148,6 +148,11 @@ public static class BenutzerDienste
                 o.Events.OnRedirectToLogin = c => Endpunktschutz.NichtAngemeldetAsync(c.HttpContext);
                 o.Events.OnRedirectToAccessDenied = c => Endpunktschutz.KeineBerechtigungAsync(c.HttpContext);
                 o.Events.OnValidatePrincipal = Sitzung.PruefeAsync;
+                o.Events.OnCheckSlidingExpiration = c =>
+                {
+                    c.ShouldRenew &= !Sitzung.OhneVerlaengerung(c.HttpContext);
+                    return Task.CompletedTask;
+                };
             });
         // Cookie-Name je Umgebung: Browser trennen Cookies nach Hostname, nicht nach Port – zweite Sicherung neben dem Hostnamen.
         services.AddOptions<CookieAuthenticationOptions>(Anmeldeschemas.Cookie).Configure<UmgebungOptionen>((o, u) => o.Cookie.Name = u.SitzungsCookie);
@@ -257,10 +262,20 @@ public static class Sitzung
             await AblehnenAsync(kontext);
             return;
         }
+        if (OhneVerlaengerung(kontext.HttpContext))
+        {
+            return;
+        }
         var neu = Erzeuge(benutzer, principal.FindFirst(TwClaims.Mandant)?.Value ?? "", beginn, jetzt);
         kontext.ReplacePrincipal(neu);
         kontext.ShouldRenew = true;
     }
+
+    /// <summary>
+    /// Der Update-Hinweis wird von jedem offenen Browser regelmäßig abgefragt. Er gilt nicht als Tätigkeit des Benutzers, sonst liefe
+    /// die gleitende Sitzungsdauer an einem verlassenen Arbeitsplatz nie ab. Geprüft wird die Sitzung trotzdem.
+    /// </summary>
+    internal static bool OhneVerlaengerung(HttpContext http) => http.Request.Path.Equals(Betrieb.Updateendpunkte.Hinweispfad, StringComparison.OrdinalIgnoreCase);
 
     private static async Task AblehnenAsync(CookieValidatePrincipalContext kontext)
     {

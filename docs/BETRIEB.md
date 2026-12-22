@@ -1,7 +1,7 @@
 # Betrieb: TW-ERP auf dem Laptop mit Prod und Dev
 
 Anleitung für die Installation als Windows-Dienste mit Aufruf aus dem Browser. Hintergrund und spätere
-Ausbaustufen (Linux-Server, HTTPS, Admin-Seite): [konzepte/installation-betrieb.md](konzepte/installation-betrieb.md).
+Ausbaustufen (Linux-Server, HTTPS): [konzepte/installation-betrieb.md](konzepte/installation-betrieb.md).
 
 ## Was Sie bekommen
 
@@ -90,7 +90,72 @@ ausführen“, UAC-Abfrage bestätigen). Datenbank-Passwörter erzeugt das Werkz
 Wichtig: Prod und Dev immer über die Namen oben aufrufen, nicht über `localhost:5100` – so trennt der Browser die
 Anmeldungen sicher.
 
-## Update: erst Dev, dann Prod
+## Update über die Oberfläche
+
+Seite **Update** unter System (Transaktionscode `SPAM`), nur für Systemverwalter. TW-ERP selbst darf keine Programme
+austauschen; das übernimmt ein eigener kleiner Windows-Dienst, der **Betriebsdienst** `TwErp-Betrieb`.
+
+### Einrichtung (einmalig, ein Befehl)
+
+Neue Installationen haben ihn schon: `einrichten` legt ihn mit an. Bestehende Installationen (bis 2026.12.14) bringen erst Dev und
+Prod wie bisher von Hand auf die neue Version (nächster Abschnitt). Danach **einmal** in einer PowerShell als Administrator:
+
+```powershell
+& "C:\TW-ERP\prod\aktuell\twerp-betrieb.exe" einrichten --umgebung prod
+```
+
+Das gilt für beide Umgebungen; keine wird dafür neu gestartet. Denselben Befehl zeigt die Seite „Update“, solange der Dienst fehlt.
+Der Befehl
+
+- legt den Dienst `TwErp-Betrieb` an (Konto SYSTEM, startet mit Windows) samt Ordner `C:\TW-ERP\betrieb`,
+- **setzt die Dateirechte der ganzen Installation neu**: Ordner unter `C:\` erben von Windows Änderungsrechte für jeden angemeldeten
+  Benutzer. Bis 2026.12.14 konnte deshalb jedes Konto auf diesem Rechner Programme, Datenbankdateien und Sicherungen von TW-ERP ändern.
+  Danach dürfen das nur noch Administratoren und Windows selbst; Datenbank, Sicherungen, Konfiguration und Einrichtungscode sind für
+  andere auch nicht mehr lesbar,
+- entfernt Versionen in `releases`, die keine Umgebung benutzt (sie werden bei Bedarf neu geladen und geprüft).
+
+Haben auf dem Rechner auch andere ein Windows-Konto, das Programm für diesen einen Aufruf frisch laden und die Prüfsumme vergleichen
+(wie bei der Erstinstallation, Schritt 1) und `.\twerp-betrieb.exe einrichten --umgebung prod` aus dem entpackten Ordner starten.
+
+### Ablauf
+
+1. **In Dev anmelden**, `SPAM` öffnen. „Jetzt prüfen“ fragt nach neuen Versionen; ohne Knopfdruck geschieht das höchstens einmal täglich
+   (abschaltbar). Abgefragt wird nur die öffentliche Liste der Versionen, über Betrieb und Benutzer wird nichts gesendet.
+2. Änderungen ansehen, „… einspielen“, Vorlauf wählen und mit dem eigenen Passwort bestätigen (Fehlversuche zählen für die Kontosperre).
+3. Alle Angemeldeten sehen „Update in 5 Minuten, bitte sichern“. Bis zum Start lässt es sich abbrechen.
+4. Der Betriebsdienst lädt das Paket, prüft die Prüfsumme, sichert die Datenbank, hält TW-ERP an, passt die Datenbank an, startet die neue
+   Version und prüft sie. Offene Seiten sperren sich so lange, behalten ihre Eingaben und verbinden sich selbst wieder. Klappt etwas nicht,
+   läuft die vorige Version mit der Datenbank von vor dem Update weiter; der Grund steht auf der Seite.
+5. In Dev ausprobieren, dann dasselbe **in Prod**. Dort ist eine Version gesperrt, bis sie in Dev erfolgreich lief; über die Oberfläche
+   lässt sich das nicht übergehen.
+
+Nach einem Update von Prod übernimmt der Betriebsdienst die neue Version auch für sich und startet dafür kurz neu. Demobenutzer können keine
+Updates starten, weil ihre Passwörter bekannt sind. Die Seite führt Protokoll: wer, wann, von, auf, Ergebnis.
+
+### Was dabei sicher ist und was nicht
+
+- TW-ERP legt nur einen Auftrag mit Umgebung, Version, Benutzer und Zeit ab. Der Betriebsdienst prüft alles selbst: strenges Format, nur neuere
+  Versionen `JJJJ.M.N`, nur die eigene Umgebung, Prod nur nach Dev, höchstens 10 Minuten alt, jeder Auftrag einmal, nie zwei Updates zugleich.
+  Die Bezugsquelle steht nur in `C:\TW-ERP\betrieb\konfig\betriebsdienst.json` (nur Administratoren).
+- Vor jedem Lauf prüft er, dass kein niedriger berechtigtes Konto die Programmordner ändern kann; sonst lehnt er ab und nennt den Ordner.
+- **Grenze:** Paket und Prüfsumme stammen aus derselben Quelle. Die Prüfsumme erkennt Übertragungsfehler, aber kein absichtlich
+  untergeschobenes Release: Wer dort veröffentlichen kann, bestimmt, was auf diesem Rechner mit Systemrechten läuft – auch schon beim Update
+  von Dev. Eine Signatur der Pakete ist noch offen.
+
+### Notfall
+
+| Lage | Was tun (PowerShell als Administrator) |
+|---|---|
+| „Der Betriebsdienst antwortet nicht“ | `Start-Service TwErp-Betrieb`; Ursache in `C:\TW-ERP\betrieb\intern\dienst.log` |
+| „Ein unterbrochenes Update … ließ sich noch nicht aufräumen“ | Der Dienst versucht es jede Minute erneut. Läuft die Datenbank (`Get-Service TwErp-*-pg`)? Der Grund steht im selben Protokoll |
+| Strom weg während eines Updates | nichts: der Betriebsdienst stellt beim Hochfahren den vorigen Stand her |
+| „Unsichere Dateirechte“ | den Einrichtungsbefehl oben noch einmal ausführen |
+| „Lauf-Marke … unlesbar oder zeigt aus der Installation heraus“ | `twerp-betrieb.exe status --umgebung <umg>`; läuft die gewünschte Version, die genannte Datei löschen, sonst vorher mit der Sicherung `vor-update-…` zurück |
+| Betriebsdienst startet nach seinem eigenen Update nicht mehr | die vorige Kopie liegt in `C:\TW-ERP\betrieb\programme\`: Verknüpfung `aktuell` darauf setzen: `cmd /c rmdir C:\TW-ERP\betrieb\aktuell`, `cmd /c mklink /J C:\TW-ERP\betrieb\aktuell C:\TW-ERP\betrieb\programme\<Version>`, `Start-Service TwErp-Betrieb` |
+| Oberfläche ganz weg | Update und `zurueck` von Hand, siehe unten; der Betriebsdienst stört dabei nicht |
+| Update über die Oberfläche nicht gewünscht | `Stop-Service TwErp-Betrieb`, `sc.exe delete TwErp-Betrieb`; nur die Versionsabfrage: `VersionspruefungErlaubt` in `betriebsdienst.json` auf `false` und den Dienst neu starten |
+
+## Update von Hand: erst Dev, dann Prod
 
 1. Neue Version in Dev (lädt das Paket, prüft `SHA256SUMS`, sichert die Datenbank, stoppt den Dienst, migriert,
    schaltet um, startet und prüft `/health`; bei Fehler automatisch zurück auf die vorige Version):
@@ -128,7 +193,8 @@ Was bei Fehlern passiert:
 | Version in Dev nicht gelaufen (Prod) bzw. vorher mit `zurueck` verlassen | Abbruch, nichts geändert (Exit 5); verlassene Version erzwingen mit `--erneut` |
 | Migration schlägt fehl | Sicherung von eben zurückgespielt, alte Version läuft weiter (Exit 6) |
 | Neue Version antwortet nicht gesund (60 s) | alte Version wieder aktiv, Datenbank aus der Sicherung, Dienst läuft (Exit 6) |
-| Update unterbrochen (Strom, Strg+C) | beim nächsten Aufruf räumt das Werkzeug zuerst auf und stellt den alten Stand her |
+| Update unterbrochen (Strom, Strg+C) | der Betriebsdienst stellt beim nächsten Start den alten Stand her, ohne ihn der nächste Aufruf des Werkzeugs |
+| Betriebsdienst oder ein zweites Fenster arbeitet gerade | Abbruch, nichts geändert (Exit 8) |
 
 Ergebnis des letzten Updates: `C:\TW-ERP\<umgebung>\update-ergebnis.json`, Verlauf in
 `C:\TW-ERP\<umgebung>\logs\betrieb.log`. Meldungen des laufenden Dienstes: Ereignisanzeige → Windows-Protokolle →
@@ -160,12 +226,18 @@ C:\TW-ERP\<umg>\daten\            einrichtung.txt (Einrichtungscode)
 C:\TW-ERP\<umg>\pg\               Datenbank-Cluster
 C:\TW-ERP\<umg>\sicherungen\      Sicherungen
 C:\TW-ERP\<umg>\logs\betrieb.log  Protokoll des Werkzeugs
+C:\TW-ERP\betrieb\aktuell          Verknüpfung auf das Programm des Betriebsdienstes in programme\<version>
+C:\TW-ERP\betrieb\konfig           betriebsdienst.json: Bezugsquelle, Gültigkeit der Aufträge – nur Administratoren
+C:\TW-ERP\betrieb\intern           Gedächtnis, Laufsperre, dienst.log – nur Administratoren
+C:\TW-ERP\betrieb\auftraege\<umg>  Aufträge: der TW-ERP-Dienst dieser Umgebung darf nur Dateien anlegen
+C:\TW-ERP\betrieb\zustand\<umg>    zustand.json: der TW-ERP-Dienst dieser Umgebung darf nur lesen
 ```
 
 ## Entfernen (falls nötig)
 
 Als Administrator, z. B. für Dev: `sc.exe stop TwErp-dev`, `sc.exe delete TwErp-dev`,
 `sc.exe stop TwErp-dev-pg`, `sc.exe delete TwErp-dev-pg`, danach `C:\TW-ERP\dev` löschen. Bei Prod vorher sichern.
+Den Betriebsdienst (`TwErp-Betrieb`, `C:\TW-ERP\betrieb`) erst mit der letzten Umgebung entfernen.
 
 ## Neues Release veröffentlichen (Entwicklung)
 

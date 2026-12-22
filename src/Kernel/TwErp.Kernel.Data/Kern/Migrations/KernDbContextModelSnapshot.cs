@@ -84,6 +84,93 @@ namespace TwErp.Kernel.Data.Kern.Migrations
                     b.ToTable("aenderung", "kern");
                 });
 
+            modelBuilder.Entity("TwErp.Kernel.Data.Betrieb.UpdateeinstellungEintrag", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("TaeglichPruefen")
+                        .HasColumnType("boolean")
+                        .HasColumnName("taeglich_pruefen");
+
+                    b.Property<int>("VorlaufMinuten")
+                        .HasColumnType("integer")
+                        .HasColumnName("vorlauf_minuten");
+
+                    b.HasKey("Id")
+                        .HasName("pk_updateeinstellung");
+
+                    b.ToTable("updateeinstellung", "kern", t =>
+                        {
+                            t.HasCheckConstraint("ck_updateeinstellung_eine_zeile", "id = 1");
+                        });
+                });
+
+            modelBuilder.Entity("TwErp.Kernel.Data.Betrieb.UpdatelaufEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("AngelegtAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("angelegt_am");
+
+                    b.Property<string>("Anmeldename")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("anmeldename");
+
+                    b.Property<string>("Auf")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("auf");
+
+                    b.Property<DateTimeOffset?>("BeauftragtAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("beauftragt_am");
+
+                    b.Property<DateTimeOffset?>("BeendetAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("beendet_am");
+
+                    b.Property<Guid>("BenutzerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("benutzer_id");
+
+                    b.Property<DateTimeOffset>("FaelligAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("faellig_am");
+
+                    b.Property<string>("Grund")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("grund");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Von")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("von");
+
+                    b.HasKey("Id")
+                        .HasName("pk_updatelauf");
+
+                    b.HasIndex("AngelegtAm")
+                        .HasDatabaseName("ix_updatelauf_angelegt_am");
+
+                    b.ToTable("updatelauf", "kern");
+                });
+
             modelBuilder.Entity("TwErp.Kernel.Data.Ereignisse.Ausgangsereignis", b =>
                 {
                     b.Property<Guid>("Id")

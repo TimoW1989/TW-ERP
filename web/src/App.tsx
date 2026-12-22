@@ -17,6 +17,7 @@ import { MessageStrip } from './components/MessageStrip'
 import { Pfadanzeige } from './components/Pfadanzeige'
 import { RueckfrageDialog } from './components/RueckfrageDialog'
 import { IconHaus, IconMond, IconSonne } from './components/Symbole'
+import { Updatehinweis } from './components/Updatehinweis'
 import { VerlassenDialog } from './components/VerlassenDialog'
 import { ArbeitsplaetzePage } from './pages/ArbeitsplaetzePage'
 import { ArbeitsplatzEinstiegPage } from './pages/ArbeitsplatzEinstiegPage'
@@ -40,6 +41,7 @@ import { WerkstoffePage } from './pages/WerkstoffePage'
 import { WerkstoffPage } from './pages/WerkstoffPage'
 import { ChargenlistePage } from './pages/ChargenlistePage'
 import { ChargePage } from './pages/ChargePage'
+import { UpdatePage } from './pages/UpdatePage'
 import { VerwendungsnachweisPage } from './pages/VerwendungsnachweisPage'
 import { BetriebsmittellistePage } from './pages/BetriebsmittellistePage'
 import { BetriebsmittelPage } from './pages/BetriebsmittelPage'
@@ -133,7 +135,8 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
 
   const ich = sitzung.zustand === 'angemeldet' ? sitzung.ich : null
   const adresse = hrefFor(route)
-  useStartfokus(adresse, ich !== null && route.page !== 'launchpad')
+  // Update: das erste Feld gehört zu den Einstellungen am Rand, nicht zur Aufgabe der Seite.
+  useStartfokus(adresse, ich !== null && route.page !== 'launchpad' && route.page !== 'update')
   const vorigeAdresse = useRef(adresse)
   useEffect(() => {
     if (vorigeAdresse.current === adresse) return
@@ -235,6 +238,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
           {systemError}
         </div>
       ) : null}
+      {ich && system ? <Updatehinweis ich={ich} version={system.version} /> : null}
       {sitzung.zustand === 'abgemeldet' ? (
         <main className="tw-main">
           {zuletzt ? <div role="status" className="tw-strip tw-strip-negative tw-strip-shell">Sitzung beendet. Bitte erneut anmelden; Ihre Eingaben bleiben erhalten.</div> : null}
@@ -313,6 +317,7 @@ function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | 
     case 'passwort': return <PasswortPage ich={ich} onGeaendert={angemeldet} />
     case 'mandanten': return <MandantenPage ich={ich} onGeaendert={angemeldet} />
     case 'module': return <ModulePage version={system?.version ?? null} ich={ich} />
+    case 'update': return <UpdatePage />
     case 'einheiten': return <EinheitenPage onOpen={navigate} />
     case 'werkstoffe': return <WerkstoffePage onOpen={navigate} />
     case 'werkstoff': return <WerkstoffPage key="werkstoff" nummer={route.nummer} onOpen={navigate} />

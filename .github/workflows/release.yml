@@ -71,6 +71,8 @@ jobs:
             # Selbstprüfung: das Paket meldet die Version des Tags.
             if [ "$rid" = linux-x64 ]; then
               test "$("$out/TwErp.Host" --version)" = "$VERSION"
+              # Der Betriebsdienst übernimmt neue Programmkopien nur, wenn sie genau diese Version melden.
+              test "$("$out/twerp-betrieb" version)" = "$VERSION"
             fi
             if [ "$rid" = win-x64 ]; then
               (cd "$out" && zip -qr "../../release/TW-ERP-$VERSION-$rid.zip" .)

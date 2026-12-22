@@ -28,7 +28,7 @@ public sealed class Freigaben
     public static Freigaben Laden(string datei) =>
         File.Exists(datei) ? JsonSerializer.Deserialize<Freigaben>(File.ReadAllText(datei)) ?? new() : new();
 
-    public void Speichern(string datei) => File.WriteAllText(datei, JsonSerializer.Serialize(this, Format));
+    public void Speichern(string datei) => Betriebsablauf.Ersetzen(datei, JsonSerializer.SerializeToUtf8Bytes(this, Format));
 
     public Versionsstand Stand(string version)
     {
@@ -51,6 +51,10 @@ public sealed class Freigaben
         if (umgebung == "prod" && !ohneDev && stand?.DevErfolgreich is null)
         {
             return $"Prod nimmt nur Versionen, die auf dieser Installation in Dev erfolgreich liefen. Version {version} zuerst in Dev aktualisieren und prüfen.";
+        }
+        if (umgebung == "prod" && !ohneDev && stand!.Verlassen.Contains("dev"))
+        {
+            return $"Version {version} wurde in Dev wieder verlassen. Prod nimmt nur Versionen, die in Dev geblieben sind.";
         }
         return null;
     }

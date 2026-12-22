@@ -11,11 +11,17 @@ internal sealed class FakeDienste : IDienste
 
     public List<string> Aufrufe { get; } = [];
 
+    public Dictionary<string, DienstDefinition> Definitionen { get; } = [];
+
+    /// <summary>Wird vor jedem Starten bzw. Stoppen gerufen („starten TwErp-dev“); darf werfen.</summary>
+    public Action<string>? Vorher { get; set; }
+
     public Task<bool> ExistiertAsync(string name, CancellationToken ct = default) => Task.FromResult(Laufend.ContainsKey(name));
 
     public Task AnlegenAsync(DienstDefinition dienst, CancellationToken ct = default)
     {
         Aufrufe.Add("anlegen " + dienst.Name);
+        Definitionen[dienst.Name] = dienst;
         Laufend[dienst.Name] = false;
         return Task.CompletedTask;
     }
@@ -23,6 +29,7 @@ internal sealed class FakeDienste : IDienste
     public Task StartenAsync(string name, CancellationToken ct = default)
     {
         Aufrufe.Add("starten " + name);
+        Vorher?.Invoke("starten " + name);
         Laufend[name] = true;
         return Task.CompletedTask;
     }
@@ -30,6 +37,7 @@ internal sealed class FakeDienste : IDienste
     public Task StoppenAsync(string name, CancellationToken ct = default)
     {
         Aufrufe.Add("stoppen " + name);
+        Vorher?.Invoke("stoppen " + name);
         Laufend[name] = false;
         return Task.CompletedTask;
     }
@@ -43,6 +51,9 @@ internal sealed class FakePostgres : IPostgres
     public List<string> Aufrufe { get; } = [];
 
     private readonly HashSet<string> _datenbanken = [];
+
+    /// <summary>Wird vor dem Sichern bzw. Rücksichern gerufen; darf werfen.</summary>
+    public Action<string>? Vorher { get; set; }
 
     public bool ClusterVorhanden(string datenordner) => File.Exists(Path.Combine(datenordner, "PG_VERSION"));
 
@@ -62,6 +73,7 @@ internal sealed class FakePostgres : IPostgres
     public Task SichernAsync(Datenbankzugang zugang, string zieldatei, CancellationToken ct = default)
     {
         Aufrufe.Add("sichern " + Path.GetFileName(zieldatei));
+        Vorher?.Invoke("sichern");
         Directory.CreateDirectory(Path.GetDirectoryName(zieldatei)!);
         File.WriteAllText(zieldatei, "dump " + zugang.Datenbank);
         return Task.CompletedTask;
@@ -73,6 +85,7 @@ internal sealed class FakePostgres : IPostgres
     public Task RuecksichernAsync(Datenbankzugang zugang, string datei, CancellationToken ct = default)
     {
         Aufrufe.Add("ruecksichern " + Path.GetFileName(datei));
+        Vorher?.Invoke("ruecksichern");
         return Task.CompletedTask;
     }
 }
@@ -86,12 +99,24 @@ internal sealed class FakeHost : IHostProgramm
 
     public int MigrationExit { get; set; }
 
+    /// <summary>Wird vor dem Migrieren gerufen; darf werfen.</summary>
+    public Action? VorMigration { get; set; }
+
+    public string? FalscheBetriebsversion { get; set; }
+
+    public Task<string> BetriebsversionAsync(string ordner, CancellationToken ct = default)
+    {
+        Assert.True(File.Exists(Path.Combine(ordner, Layout.BetriebExe)));
+        return FalscheBetriebsversion is { } v ? Task.FromResult(v) : VersionAsync(ordner, ct);
+    }
+
     public Task<string> VersionAsync(string releaseOrdner, CancellationToken ct = default) =>
         Task.FromResult(File.ReadAllText(Path.Combine(releaseOrdner, "version.txt")).Trim());
 
     public Task<Migrationslauf> MigrierenAsync(string releaseOrdner, string konfig, bool markeSetzen, CancellationToken ct = default)
     {
         Aufrufe.Add($"migrieren {Path.GetFileName(releaseOrdner)}{(markeSetzen ? " --marke-setzen" : "")}");
+        VorMigration?.Invoke();
         return Task.FromResult(new Migrationslauf(MigrationExit, MigrationExit == 0 ? Angewendet : 0, MigrationExit == 0 ? "" : "Spalte fehlt"));
     }
 }
@@ -101,8 +126,12 @@ internal sealed class FakeGesundheit(Layout layout, IVerknuepfung verknuepfung, 
 {
     public HashSet<string> Kaputt { get; } = [];
 
+    /// <summary>Wird vor jeder Abfrage gerufen; darf werfen.</summary>
+    public Action? Vorher { get; set; }
+
     public Task<Gesundheitsantwort?> AbfragenAsync(Uri adresse, CancellationToken ct = default)
     {
+        Vorher?.Invoke();
         var umgebung = adresse.Port == 5100 ? "prod" : "dev";
         if (!dienste.Laufend.GetValueOrDefault("TwErp-" + umgebung) || verknuepfung.Ziel(layout.Aktuell(umgebung)) is not { } ziel)
         {
@@ -136,6 +165,49 @@ internal sealed class FakeRechte : IRechte
         Aufrufe.Add("pg " + Path.GetFileName(ordner));
         return Task.CompletedTask;
     }
+
+    /// <summary>Wie eine bestehende Installation: die Wurzel ist beim ersten Absichern noch für alle beschreibbar.</summary>
+    public bool WurzelOffen { get; set; }
+
+    /// <summary>Beanstandet Pfade, die diesen Text enthalten.</summary>
+    public string? Unsicher { get; set; }
+
+    public Task PgOrdnerAbsichernAsync(string ordner, CancellationToken ct = default)
+    {
+        Aufrufe.Add("pg-absichern " + Path.GetFileName(ordner));
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> WurzelAbsichernAsync(string wurzel, CancellationToken ct = default)
+    {
+        Aufrufe.Add("wurzel");
+        var offen = WurzelOffen;
+        WurzelOffen = false;
+        return Task.FromResult(offen);
+    }
+
+    public Task ProgrammordnerAbsichernAsync(string ordner, bool mitInhalt = true, CancellationToken ct = default)
+    {
+        Aufrufe.Add("programm " + Path.GetFileName(ordner));
+        return Task.CompletedTask;
+    }
+
+    public Task AuftragsordnerAsync(string ordner, string konto, CancellationToken ct = default)
+    {
+        Aufrufe.Add($"auftraege {Path.GetFileName(ordner)} {konto}");
+        return Task.CompletedTask;
+    }
+
+    public string? UnsichereStelle(string pfad, string? wurzel, bool mitInhalt) =>
+        Unsicher is { } u && pfad.Contains(u, StringComparison.Ordinal) ? $"{pfad} ist für Benutzer beschreibbar" : null;
+}
+
+/// <summary>Systemzeit mit verstellbarem Versatz.</summary>
+internal sealed class Testuhr : TimeProvider
+{
+    public TimeSpan Versatz { get; set; }
+
+    public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow + Versatz;
 }
 
 internal sealed class SofortWarten : IWarten
@@ -168,16 +240,21 @@ internal sealed class Testinstallation : IDisposable
 
     public Betriebsablauf Ablauf { get; }
 
+    public Werkzeuge Werkzeuge { get; }
+
+    public Testuhr Uhr { get; } = new();
+
     public Testinstallation()
     {
         Layout = new Layout(Path.Combine(Ordner, "TW-ERP"));
         Gesundheit = new FakeGesundheit(Layout, Verknuepfung, Dienste);
         Directory.CreateDirectory(Quelle);
-        var werkzeuge = new Werkzeuge(Dienste, Postgres, Host, Gesundheit, new OrdnerQuelle(Quelle), Rechte, Verknuepfung, new SofortWarten(), TimeProvider.System)
+        Werkzeuge = new Werkzeuge(Dienste, Postgres, Host, Gesundheit, new OrdnerQuelle(Quelle), Rechte, Verknuepfung, new SofortWarten(), Uhr)
         {
             HealthZeit = TimeSpan.FromSeconds(3),
+            MitBetriebsdienst = true,
         };
-        Ablauf = new Betriebsablauf(Layout, werkzeuge, Ausgabe.Add);
+        Ablauf = new Betriebsablauf(Layout, Werkzeuge, Ausgabe.Add);
     }
 
     /// <summary>Entpacktes Release (wie der Ordner, in dem twerp-betrieb liegt).</summary>
@@ -186,6 +263,7 @@ internal sealed class Testinstallation : IDisposable
         var ordner = Path.Combine(Ordner, "paket-" + version);
         Directory.CreateDirectory(Path.Combine(ordner, "wwwroot"));
         File.WriteAllText(Path.Combine(ordner, Layout.HostExe), "host");
+        File.WriteAllText(Path.Combine(ordner, Layout.BetriebExe), "betrieb");
         File.WriteAllText(Path.Combine(ordner, "version.txt"), version);
         File.WriteAllText(Path.Combine(ordner, "wwwroot", "index.html"), "<!doctype html>");
         return ordner;
@@ -226,6 +304,7 @@ internal sealed class Testinstallation : IDisposable
             Verknuepfung.Entfernen(Layout.Aktuell(umgebung));
             Verknuepfung.Entfernen(Layout.Vorher(umgebung));
         }
+        Verknuepfung.Entfernen(Layout.BetriebAktuell);
         if (Directory.Exists(Ordner))
         {
             Directory.Delete(Ordner, recursive: true);

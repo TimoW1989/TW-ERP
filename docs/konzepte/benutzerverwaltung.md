@@ -79,6 +79,7 @@ A = Administrator, K = Kalkulator, AV = Arbeitsvorbereitung, V = Vertrieb, W = W
 | `material.rezyklat.pruefen` (AmTerminal) | Rezyklatsperre prüfen (Charge oder Artikel gegen Abnehmer ohne Rezyklat) | x | x | x | x | x | x |
 | `system.mengeneinheit.sehen` / `.aendern` | CUNI: feste Einheiten, eigene Zähleinheiten | x | x | x | x / – |  | x / – |
 | `system.nummernkreis.sehen` / `.aendern` | SNRO: Bereiche und Warnschwellen der Nummernkreise | x |  |  |  |  |  |
+| `system.update.ausfuehren` | SPAM: Updates prüfen, starten, abbrechen; wirkt nur zusammen mit dem Kennzeichen Systemverwalter | x |  |  |  |  |  |
 | `system.benutzer.sehen` / `.anlegen` / `.aendern` / `.loeschen` | SU01 einschließlich Passwort setzen, entsperren, PIN | x |  |  |  |  |  |
 | `system.rollen.sehen` / `.aendern` | PFCG | x |  |  |  |  |  |
 | `system.terminal.sehen` / `.aendern` | Terminalgeräte | x |  |  |  |  |  |

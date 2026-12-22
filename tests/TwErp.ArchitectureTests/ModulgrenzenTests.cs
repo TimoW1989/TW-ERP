@@ -191,7 +191,9 @@ public class ModulgrenzenTests
             .Where(n => n.StartsWith("TwErp.", StringComparison.Ordinal))
             .ToList();
 
-        Assert.Equal([Kernel.GetName().Name!], referenzen);
+        // Dazu nur das Dateiformat der Update-Aufträge an den Betriebsdienst; das selbst hängt von nichts ab.
+        Assert.Equal([Kernel.GetName().Name!, "TwErp.Betrieb.Vertrag"], referenzen);
+        Assert.DoesNotContain(typeof(Betrieb.Vertrag.Updateauftrag).Assembly.GetReferencedAssemblies(), a => a.Name!.StartsWith("TwErp.", StringComparison.Ordinal));
     }
 
     [Fact]

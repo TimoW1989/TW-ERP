@@ -36,6 +36,13 @@ describe('Launchpad nach Berechtigung', () => {
     expect(erlaubteGruppen(testIch([], true)).flatMap((g) => g.kacheln.map((k) => k.tcode))).toContain('SCC4')
   })
 
+  it('Update (SPAM) nur für Systemverwalter mit dem Recht', () => {
+    const codes = (rechte: string[], systemverwalter: boolean) => erlaubteGruppen(testIch(rechte, systemverwalter)).flatMap((g) => g.kacheln.map((k) => k.tcode))
+    expect(codes(['system.update.ausfuehren'], false)).not.toContain('SPAM')
+    expect(codes([], true)).not.toContain('SPAM')
+    expect(codes(['system.update.ausfuehren'], true)).toContain('SPAM')
+  })
+
   it('zeigt keine Kachel ohne Recht', () => {
     render(<LaunchpadPage ich={testIch(['ressourcen.arbeitsplatz.sehen'])} onOpen={vi.fn()} />)
     expect(screen.getByRole('button', { name: /Arbeitsplätze/ })).toBeTruthy()
