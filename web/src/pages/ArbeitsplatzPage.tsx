@@ -29,6 +29,7 @@ import {
   formularZuEingabe,
   gesamtsatz,
   leeresFormular,
+  arbeitsraumfelder,
   vorgabefelder,
   type ArbeitsplatzFormular,
   type Feldfehler,
@@ -58,6 +59,16 @@ interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean 
  * Arbeitsplatz ändern (CR02) bzw. anlegen: Objektkopf mit Kennzahlen, Formular, Kapazitätsvorschau
  * der nächsten vier Wochen. Strg+S sichert, F3 führt zur Liste zurück.
  */
+
+/** Arbeitsraum (Karte „Arbeitsraum“, nur Fräsen und Bohren). */
+const arbeitsraumFelder: { feld: (typeof arbeitsraumfelder)[number]; label: string; unit: string; hint?: string }[] = [
+  { feld: 'vorschubMaxMmMin', label: 'Größter Vorschub', unit: 'mm/min', hint: 'Begrenzt den Vorschub in der Detailkalkulation; leer = keine Grenze' },
+  { feld: 'verfahrwegXMm', label: 'Verfahrweg X', unit: 'mm', hint: 'Hinweis, wenn das Rohteil nicht hineinpasst' },
+  { feld: 'verfahrwegYMm', label: 'Verfahrweg Y', unit: 'mm' },
+  { feld: 'verfahrwegZMm', label: 'Verfahrweg Z', unit: 'mm' },
+  { feld: 'vakuumLaengeMm', label: 'Vakuumplatte Länge', unit: 'mm', hint: 'Nutzbare Fläche; leer = keine Prüfung' },
+  { feld: 'vakuumBreiteMm', label: 'Vakuumplatte Breite', unit: 'mm' },
+]
 
 /** Vorgaben für die Detailkalkulation (Karte „Vorgaben“); Standardwerte wie im Rechner. */
 const vorgabeFelder: { feld: (typeof vorgabefelder)[number]; label: string; unit?: string; hint: string }[] = [
@@ -260,6 +271,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
   const satz = gesamtsatz(form)
   const gruppentechnologie = gruppen.find((g) => g.id === form.gruppeId)?.technologie ?? null
   const haupttechnologie = form.technologien[0] ?? ''
+  const wirksam = form.technologien.length > 0 ? form.technologien : gruppentechnologie ? [gruppentechnologie] : []
   const setzeTechnologien = (technologien: string[]) => {
     setForm((x) => ({ ...x, technologien }))
     setFeldfehler((ff) => ({ ...ff, technologien: undefined }))
@@ -420,6 +432,17 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
                 </Field>
               </div>
             </Card>
+
+            {/* Nur für Maschinen, deren Detailkalkulation den Arbeitsraum prüft. */}
+            {wirksam.some((k) => k === 'fraesen' || k === 'bohren') ? <Card title="Arbeitsraum" id="card-arbeitsraum">
+              <div className="tw-form-grid">
+                {arbeitsraumFelder.map(({ feld, label, unit, hint }) => (
+                  <Field key={feld} {...f(feld)} label={label} unit={unit} number hint={hint}>
+                    <input id={`ap-${feld}`} className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" value={form[feld]} onChange={setze(feld)} {...fieldAria(`ap-${feld}`, feldfehler[feld], hint)} />
+                  </Field>
+                ))}
+              </div>
+            </Card> : null}
 
             <Card title="Energiebedarf" id="card-energie"
               actions={nurLesen || energie.length >= ENERGIEARTEN.length ? undefined : <button type="button" className="tw-btn tw-btn-transparent" onClick={() => setEnergie((z) => [...z, leereEnergiezeile(z)])}>Energieart hinzufügen</button>}>

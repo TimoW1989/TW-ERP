@@ -54,7 +54,13 @@ public sealed record ArbeitsplatzEingabe(
     decimal? Kalibrierfaktor = null,
     IReadOnlyList<EnergiebedarfAngabe>? Energiebedarf = null,
     bool? EnergieGetrennt = null,
-    IReadOnlyList<string>? Technologien = null);
+    IReadOnlyList<string>? Technologien = null,
+    int? VorschubMaxMmMin = null,
+    int? VerfahrwegXMm = null,
+    int? VerfahrwegYMm = null,
+    int? VerfahrwegZMm = null,
+    int? VakuumLaengeMm = null,
+    int? VakuumBreiteMm = null);
 
 /// <summary>Energiebedarf einer Energieart: Leistungen in <c>Einheit</c> (<c>W</c> oder <c>KW</c>); Betrieb leer = Anschlussleistung, Bereitschaft leer = 0.</summary>
 public sealed record EnergiebedarfAngabe(string? Energieart, string? Einheit, decimal? Anschlussleistung, decimal? LeistungBetrieb, decimal? LeistungBereitschaft);
@@ -94,7 +100,13 @@ public sealed record ArbeitsplatzAusgabe(
     IReadOnlyList<EnergiebedarfAngabe> Energiebedarf,
     bool EnergieGetrennt,
     IReadOnlyList<string> Technologien,
-    bool TechnologienAusGruppe);
+    bool TechnologienAusGruppe,
+    int? VorschubMaxMmMin,
+    int? VerfahrwegXMm,
+    int? VerfahrwegYMm,
+    int? VerfahrwegZMm,
+    int? VakuumLaengeMm,
+    int? VakuumBreiteMm);
 
 /// <summary>Kosten einer Energieart je Stunde mit Rechenweg und Preisstand (null = kein Preis am Stichtag).</summary>
 public sealed record EnergiekostenzeileAusgabe(string Energieart, DateOnly? Preisstand, decimal BetriebEuroJeStunde, decimal BereitschaftEuroJeStunde, string Rechenweg);

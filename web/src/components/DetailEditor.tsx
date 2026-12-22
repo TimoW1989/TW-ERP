@@ -172,14 +172,14 @@ export function DetailEditor({ titel, untertitel, technologie, technologiezeile,
   const neuRechnen = () => setForm((x) => ({ ...x, schnittwertstand: null, richtwertstand: null }))
   const geaendert = mitStand && aktuell ? [...aktuell.geaenderteSchnittwerte.map((g) => g.text), ...aktuell.geaenderteRichtwerte] : []
 
-  /** Vorgabe zu einer Zeit: Arbeitsplatz, sonst Standard; Hinweis zeigt, woher der Wert kommt. */
-  const platz = aktuell?.maschine.vorgaben ?? null
-  const platzName = aktuell?.maschine.herkunft ?? 'Arbeitsplatz'
+  /** Vorgabe zu einer Zeit: Arbeitsplatz, Richtwert der Technologie, sonst Standard; der Hinweis zeigt, woher der Wert kommt. */
+  const vorgabe = (feld: string) => aktuell?.vorgaben.find((v) => v.feld === feld)
   const vorschlag = (z: Zeitvorgabefeld) => {
-    const p = platz?.[z.name]
-    return p !== null && p !== undefined ? { wert: p, quelle: platzName } : { wert: z.standard, quelle: 'Standard' }
+    const v = vorgabe(z.name)
+    return { wert: v?.vorgabeWert ?? z.standard, quelle: v?.vorgabeHerkunft ?? 'Standard' }
   }
-  const wechselVorgabe = platz?.werkstueckwechselS ?? null
+  const wechsel = vorgabe('werkstueckwechselS')
+  const wechselVorgabe = wechsel?.vorgabeWert ?? null
   const kalibrier = aktuell?.vorgaben.find((v) => v.feld === 'kalibrierfaktor')
 
   const onTaste = (e: ReactKeyboardEvent) => {
@@ -366,7 +366,7 @@ export function DetailEditor({ titel, untertitel, technologie, technologiezeile,
                 <Zahlfeld id="dk-a-wechsel" label={nummerAufspannung === 1 ? gliederung.wechsel : gliederung.weitererWechsel} unit="s" required={wechselVorgabe === null} value={aufspannung.wechsel}
                   placeholder={wechselVorgabe !== null ? kurz(wechselVorgabe) : undefined}
                   hint={wechselVorgabe !== null && !aufspannung.wechsel.trim()
-                    ? `Vorgabe ${platzName}`
+                    ? `Vorgabe ${wechsel?.vorgabeHerkunft ?? ''}`
                     : nummerAufspannung === 1 ? gliederung.wechselhinweis : gliederung.weitererWechselhinweis}
                   error={live.fehler[`a-${aufspannung.key}-wechsel`] ?? meldungenAufspannung(nummerAufspannung).find((m) => m.parameter === 'werkstueckwechselS' && m.schwere === 'Fehler')?.text}
                   onChange={(e) => aendereAufspannung(aufspannung.key, (a) => ({ ...a, wechsel: e.target.value }))} />

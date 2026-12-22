@@ -21,8 +21,9 @@ internal static class Bohrvorschub
 /// <summary>
 /// Bohren ins Volle: Weg = Tiefe + Spitzenzuschlag 0,3 · d + Anlauf (Durchgang: + Überlauf).
 /// Als „bohren-zentrisch“ (Drehen, ein Loch in der Achse) und „bohren“ (Bohren/Gewinde, mit Anzahl).
+/// Mit <paramref name="durchTeil"/> (Fräsen, Bohren) darf die Tiefe leer bleiben: durch die Höhe des Fertigteils aus dem Kopf.
 /// </summary>
-public sealed class Bohren(bool zentrisch) : IBearbeitungselement
+public sealed class Bohren(bool zentrisch, bool durchTeil = false) : IBearbeitungselement
 {
     public Bohren()
         : this(false)
@@ -37,7 +38,7 @@ public sealed class Bohren(bool zentrisch) : IBearbeitungselement
     public IReadOnlyList<Parameterdefinition> Parameter { get; } =
     [
         P.Mm("d", "Ø"),
-        P.Mm("tiefe", "Bohrtiefe (zylindrisch)"),
+        P.Mm("tiefe", "Bohrtiefe (zylindrisch)", optional: durchTeil, hinweis: durchTeil ? "leer = durch das Fertigteil" : null),
         new("durchgang", "Durchgangsbohrung", null, Parametertyp.Schalter, 0m, 0m, 1m),
         .. (zentrisch ? Array.Empty<Parameterdefinition>() : new[] { P.Anzahl() }),
         P.Zuschlagsweg(2m),
@@ -49,8 +50,9 @@ public sealed class Bohren(bool zentrisch) : IBearbeitungselement
     public Elementzeiten Berechne(Elementrechnung r)
     {
         var d = r.Wert("d");
-        var t = r.Wert("tiefe");
-        var durch = r.Wert("durchgang") == 1m;
+        var ausTeil = durchTeil && r.Optional("tiefe") is null;
+        var t = ausTeil ? r.WertOderKopf("tiefe", "Fertigteil", Spannkopf.TeilH) : r.Wert("tiefe");
+        var durch = ausTeil || r.Wert("durchgang") == 1m;
         var anzahl = zentrisch ? 1 : (int)r.Wert("anzahl");
         var lz = r.Wert("lz");
         var spitze = 0.3m * d;

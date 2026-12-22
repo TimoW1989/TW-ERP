@@ -118,6 +118,19 @@ describe('Detaildialog: Technologie bestimmt die Angaben', () => {
     expect(onUebernehmen.mock.calls[0]?.[0]).toMatchObject({ technologie: 'plattenpressen', regelwerk: 1, schnittwertstand: [], richtwertstand: [zeile] })
   })
 
+  it('Vorgaben zeigen ihre Herkunft: Richtwert der Technologie, auch wenn der Wert übersteuert ist', async () => {
+    api.berechneDetail.mockResolvedValue(ergebnis({ vorgaben: [
+      { feld: 'grundruestzeitMin', wert: 45, herkunft: 'Eingabe', vorgabeWert: 40, vorgabeHerkunft: 'Arbeitsplatz 2101' },
+      { feld: 'werkstueckwechselS', wert: 60, herkunft: 'Richtwert Schraubstock, 30 s · 2 Zuschnitte', vorgabeWert: 60, vorgabeHerkunft: 'Richtwert Schraubstock, 30 s · 2 Zuschnitte' },
+    ] }))
+    oeffne({ arbeitsplatz: platz('drehen') })
+    fireEvent.change(screen.getByRole('textbox', { name: /Grundrüsten/ }), { target: { value: '45' } })
+    expect(await screen.findByText('übersteuert · Vorgabe 40 min (Arbeitsplatz 2101)')).toBeTruthy()
+    expect(screen.getByText('Vorgabe Richtwert Schraubstock, 30 s · 2 Zuschnitte')).toBeTruthy()
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: /Werkstückwechsel/ }).placeholder).toBe('60')
+    expect(screen.getByText('60 s (Vorgabe)')).toBeTruthy()
+  })
+
   it('Pflichtfelder im Kopf werden erst rot, wenn ein Element sie braucht', async () => {
     api.berechneDetail.mockResolvedValue(ergebnis({ rechenbar: false, meldungen: [{ schwere: 'Fehler', text: 'Werkstoffgruppe fehlt.', position: null, parameter: 'werkstoffgruppe', aufspannung: null }] }))
     oeffne({ arbeitsplatz: platz('drehen') })

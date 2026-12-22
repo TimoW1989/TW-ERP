@@ -1,4 +1,4 @@
-import { demoKalkulation, demoWelle, expect, mitDatenbank, OHNE_DB, openKalkulation, openKalkulationBearbeiten, openDetail, openKalkulationen, test, KA_ALTE_ZUERST, listenzeilen } from '../fixtures'
+import { demoKalkulation, demoWelle, expect, mitDatenbank, neuesFraesdetail, OHNE_DB, openKalkulation, openKalkulationBearbeiten, openDetail, openKalkulationen, test, KA_ALTE_ZUERST, listenzeilen, waehleMenue } from '../fixtures'
 
 // Visuelle Regression: Kalkulationsliste (KA03), Demo-Kalkulation bearbeiten (KA02) und Schema FGK-PROVISION (KS02) in Hell und Dunkel (1707×960).
 // Vorher Demomandant zurücksetzen: danach gibt es genau die Demo-Kalkulationen Konsole, Welle und Distanzbuchse (alle Regelwerk 2).
@@ -78,6 +78,16 @@ for (const theme of ['light', 'dark'] as const) {
     await page.waitForLoadState('networkidle')
     await page.evaluate(() => document.fonts.ready)
     await expect(page).toHaveScreenshot(`detailkalkulation-${theme}.png`)
+  })
+  test(`Detailkalkulation Fräsen ${theme}`, async ({ page }) => {
+    await openKalkulation(page, theme)
+    const dialog = await neuesFraesdetail(page, '0010')
+    await waehleMenue(dialog, 'Element hinzufügen', 'konturfraesen')
+    // Umfang 560, Ø 12, ohne Maschine 0,5421 min; tn 3 · 2 s; Schraubstock 30 s → (0,5421 + 0,1 + 0,5) · 1,1 = 1,26
+    await expect(dialog.getByRole('group', { name: 'te je Stück' })).toContainText('1,26')
+    await page.waitForLoadState('networkidle')
+    await page.evaluate(() => document.fonts.ready)
+    await expect(dialog).toHaveScreenshot(`detailkalkulation-fraesen-${theme}.png`)
   })
   test(`Detailkalkulation: Technologie wählen ${theme}`, async ({ page }) => {
     await openKalkulation(page, theme)

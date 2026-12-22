@@ -11,7 +11,7 @@ namespace TwErp.Kalkulation.Tests;
 /// </summary>
 public class DetailtechnologieTests
 {
-    private static readonly Detailtechnologien MitPresse = new([new Drehtechnologie(), new Testpresse()]);
+    private static readonly Detailtechnologien MitPresse = new([.. Detailtechnologien.Standard.Alle, new Testpresse()]);
 
     public static TheoryData<string> Bausteine() => [.. MitPresse.Alle.Select(t => t.Kennung)];
 
@@ -218,10 +218,10 @@ public class DetailtechnologieTests
     {
         var liste = MitPresse.Beschreibungen();
         Assert.Equal(Ressourcen.Contracts.Technologie.Alle.Select(t => t.Kennung).Where(k => k != "sonstige"), liste.Select(b => b.Kennung));
-        Assert.Equal(["drehen", "plattenpressen"], liste.Where(b => b.Baustein).Select(b => b.Kennung));
-        var fraesen = liste.Single(b => b.Kennung == "fraesen");
-        Assert.Empty(fraesen.Kopffelder);
-        Assert.Null(fraesen.Gliederung);
+        Assert.Equal(["drehen", "fraesen", "bohren", "plattenpressen"], liste.Where(b => b.Baustein).Select(b => b.Kennung));
+        var lasern = liste.Single(b => b.Kennung == "lasern");
+        Assert.Empty(lasern.Kopffelder);
+        Assert.Null(lasern.Gliederung);
         Assert.Same(Testpresse.Zeiten, liste.Single(b => b.Kennung == "plattenpressen").Tabellen.Single());
     }
 }

@@ -276,6 +276,17 @@ export async function neuesDrehdetail(page: Page, ag: string) {
   return dialog
 }
 
+/** Neues Fräsdetail ohne Arbeitsplatz: Aluminium, Hartmetall, Rohteil 200 × 80 × 15 im Schraubstock. */
+export async function neuesFraesdetail(page: Page, ag: string) {
+  await page.getByRole('combobox', { name: `Arbeitsplatz ${ag}` }).fill('')
+  const dialog = await openDetail(page, ag)
+  await dialog.getByRole('group', { name: 'Technologie' }).getByRole('button', { name: 'Fräsen' }).click()
+  await drehkopf(dialog, 'N1')
+  for (const [name, wert] of [['Rohteil L', '200'], ['Rohteil B', '80'], ['Rohteil H', '15']] as const) await dialog.getByRole('textbox', { name }).fill(wert)
+  await waehle(dialog.getByRole('combobox', { name: 'Spannmittel' }), 'SB')
+  return dialog
+}
+
 /** Kalkulation zur Nummer löschen (Aufräumen nach dem Test), falls vorhanden. */
 export async function kalkulationLoeschen(request: APIRequestContext, nummer: number) {
   const [k] = await listenzeilen<{ id: string }>(request, `${KA}?nummer=${nummer}`)

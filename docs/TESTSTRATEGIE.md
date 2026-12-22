@@ -182,6 +182,19 @@ In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtur
 | Dialog: öffnen (Knopf, F6), Element hinzufügen (Einfg), live te, Übernehmen (Strg+Enter), sichern, wieder öffnen; Esc ohne Änderung | `e2e/detailkalkulation.spec.ts`, `detailFormular.test.ts`, `kalkulationFormular.test.ts` |
 | Barrierefreiheit und Aussehen Hell/Dunkel | `e2e/a11y.spec.ts` (Detailkalkulation Welle, Schnittwerte), `e2e/visual/kalkulationen.visual.ts` (Detailkalkulation) |
 
+## Akzeptanzkriterien Detailkalkulation Fräsen und Bohren (Paket 5b) und ihre Tests
+
+| Kriterium | Test |
+|---|---|
+| Je Element mindestens zwei von Hand gerechnete Referenzwerte (Rechenweg im Kommentar), zwei Praxisteile | `FraesenTests` |
+| Mehr Zustellung = nie mehr Schnitte; mehr Teile je Aufspannung = nie längere Stückzeit; Anfahrwege; Maschinengrenzen verkürzen nie; Tasche ≥ Volumen / Q; Anzahl k = k-fache Hauptzeit | `FraesenEigenschaftsTests` (FsCheck) |
+| Drehen unverändert (126 Referenzfälle) | `DrehenReferenzTests` |
+| n max, größter Vorschub und Antriebsleistung begrenzen; Arbeitsraum und Vakuumplatte nur als Hinweis | `FraesenTests`, `FraesenDatenbankTests` |
+| Richtwerte gekennzeichnet; Migration ersetzt nur Richtwerte, keine Firmenwerte | `FraesenTests`, `FraesenDatenbankTests` |
+| Arbeitsraum am Arbeitsplatz: Regeln, Vertrag, CR02 | `StammdatenRegelnTests`, `FraesenDatenbankTests`, `arbeitsplatzFormular.test.ts`, `e2e/fraesen.spec.ts` |
+| Halteplatte und Gleitleiste als Kalkulator, Zahl der Eingaben begrenzt | `e2e/fraesen.spec.ts` |
+| Skizze je Fräselement; Barrierefreiheit und Aussehen Hell/Dunkel | `Elementskizze.test.tsx`, `e2e/a11y.spec.ts`, `e2e/visual/kalkulationen.visual.ts` |
+
 ## Akzeptanzkriterien Benutzerverwaltung Paket A (Anmeldung, Rollen, Durchsetzung) und ihre Tests
 
 | Kriterium | Test |

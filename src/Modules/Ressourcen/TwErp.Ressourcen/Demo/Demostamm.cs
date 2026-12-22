@@ -36,8 +36,11 @@ public static class Demostamm
     /// <summary>Vorgaben der Demo-Drehmaschine 2101 (Handbeladung im Dreibackenfutter); vor <see cref="Arbeitsplaetze"/>, weil statisch initialisiert.</summary>
     public static Zeitvorgaben DrehenVorgaben { get; } = new(12m, 40m, 5m, 25m, 2m, 1.0m);
 
+    /// <summary>Arbeitsraum der Demo-Fräsmaschine 2201: Vorschub bis 20.000 mm/min, Wege 800 × 600 × 500 mm, Vakuumplatte 600 × 400 mm.</summary>
+    public static Arbeitsraumdaten FraesenArbeitsraum { get; } = new(20_000, 800, 600, 500, 600, 400);
+
     public sealed record Platz(string Nummer, string Bezeichnung, string Gruppe, string Kostenstelle, decimal Maschine, decimal Lohn, int Plaetze, decimal Nutzungsgrad, string Schichtmodell,
-        int? DrehzahlMax = null, decimal? LeistungKw = null, decimal? WerkzeugwechselS = null, Zeitvorgaben? Vorgaben = null, string? Technologien = null);
+        int? DrehzahlMax = null, decimal? LeistungKw = null, decimal? WerkzeugwechselS = null, Zeitvorgaben? Vorgaben = null, string? Technologien = null, Arbeitsraumdaten? Arbeitsraum = null);
 
     /// <summary>
     /// Stundensätze (Maschine + Lohn): Laser 145, Kantpresse 95, Schweißen 72, Entgraten 58, Drehen 88, Fräsen 110 €/h.
@@ -48,7 +51,7 @@ public static class Demostamm
     public static IReadOnlyList<Platz> Arbeitsplaetze { get; } =
     [
         new("2101", "Drehen CNC", "ZER", "2100", 50m, 38m, 1, 85m, ZweiSchicht, 4000, 15m, 3m, DrehenVorgaben, "drehen"),
-        new("2201", "Fräsen 5-Achs", "ZER", "2200", 72m, 38m, 1, 85m, ZweiSchicht, 12000, 22m, 4m, null, "fraesen,bohren"),
+        new("2201", "Fräsen 5-Achs", "ZER", "2200", 72m, 38m, 1, 85m, ZweiSchicht, 12000, 22m, 4m, null, "fraesen,bohren", FraesenArbeitsraum),
         new("3101", "Laser TruLaser 3030", "BLE", "3100", 110m, 35m, 1, 85m, ZweiSchicht, Technologien: "lasern"),
         new("3201", "Kantpresse TruBend 5130", "BLE", "3200", 58m, 37m, 1, 80m, ZweiSchicht, Technologien: "kanten"),
         new("3301", "Entgraten", "NAC", "3300", 18m, 40m, 1, 90m, EinSchicht),

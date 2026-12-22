@@ -36,7 +36,7 @@ public sealed record Schnittdaten(decimal Vc, decimal? F, decimal? Ap, string He
 /// Arbeitskontext eines Elements: Eingaben lesen, Schnittwerte holen, Drehzahl begrenzen,
 /// Rechenweg und Meldungen sammeln. Alle Zahlen im Rechenweg deutsch formatiert.
 /// </summary>
-public sealed class Elementrechnung
+public sealed partial class Elementrechnung
 {
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
     private readonly List<string> _rechenweg = [];
@@ -294,6 +294,14 @@ public sealed class Elementrechnung
         {
             Fehler("f muss größer 0 sein.", "f");
             return 0m;
+        }
+        if (Maschine.VorschubMaxMmMin is { } vfMax && n * f > vfMax)
+        {
+            Warnung($"Vorschub {N(n * f)} mm/min über dem größten Vorschub {N(vfMax)} mm/min: gerechnet mit {N(vfMax)} mm/min.", "f");
+            Schritt($"vf = n · f = {N(n)} · {Z(f)} = {N(n * f)} mm/min, begrenzt auf {N(vfMax)} mm/min ({Maschine.Herkunft})");
+            var begrenzt = weg * i / vfMax;
+            Schritt($"th = {wegtext} · i / vf = {Z(weg)} · {i} / {N(vfMax)} = {Z(begrenzt, 3)} min");
+            return begrenzt;
         }
         var th = weg * i / (n * f);
         Schritt($"th = {wegtext} · i / (n · f) = {Z(weg)} · {i} / ({N(n)} · {Z(f)}) = {Z(th, 3)} min");

@@ -110,6 +110,16 @@ public class ArbeitsplatzRegelnTests
         { Gueltig with { AntriebsleistungKw = 0m }, "antriebsleistungKw", "Die Antriebsleistung muss größer 0 und höchstens 10.000 kW sein (eine Nachkommastelle) oder leer bleiben." },
         { Gueltig with { AntriebsleistungKw = 15.25m }, "antriebsleistungKw", "Die Antriebsleistung muss größer 0 und höchstens 10.000 kW sein (eine Nachkommastelle) oder leer bleiben." },
         { Gueltig with { WerkzeugwechselS = 601m }, "werkzeugwechselS", "Die Werkzeugwechselzeit muss zwischen 0 und 600 s liegen (eine Nachkommastelle) oder leer bleiben." },
+        { Gueltig with { VorschubMaxMmMin = 0 }, "vorschubMaxMmMin", "Der größte Vorschub muss zwischen 1 und 200.000 mm/min liegen (oder leer bleiben)." },
+        { Gueltig with { VorschubMaxMmMin = 200_001 }, "vorschubMaxMmMin", "Der größte Vorschub muss zwischen 1 und 200.000 mm/min liegen (oder leer bleiben)." },
+        { Gueltig with { VerfahrwegXMm = 0 }, "verfahrwegXMm", "Der Verfahrweg X muss zwischen 1 und 50.000 mm liegen (oder leer bleiben)." },
+        { Gueltig with { VerfahrwegXMm = 50_001 }, "verfahrwegXMm", "Der Verfahrweg X muss zwischen 1 und 50.000 mm liegen (oder leer bleiben)." },
+        { Gueltig with { VerfahrwegZMm = -5 }, "verfahrwegZMm", "Der Verfahrweg Z muss zwischen 1 und 50.000 mm liegen (oder leer bleiben)." },
+        { Gueltig with { VerfahrwegZMm = 50_001 }, "verfahrwegZMm", "Der Verfahrweg Z muss zwischen 1 und 50.000 mm liegen (oder leer bleiben)." },
+        { Gueltig with { VakuumLaengeMm = 0 }, "vakuumLaengeMm", "Die Länge der Vakuumplatte muss zwischen 1 und 50.000 mm liegen (oder leer bleiben)." },
+        { Gueltig with { VakuumLaengeMm = 50_001 }, "vakuumLaengeMm", "Die Länge der Vakuumplatte muss zwischen 1 und 50.000 mm liegen (oder leer bleiben)." },
+        { Gueltig with { VakuumBreiteMm = 0 }, "vakuumBreiteMm", "Die Breite der Vakuumplatte muss zwischen 1 und 50.000 mm liegen (oder leer bleiben)." },
+        { Gueltig with { VakuumBreiteMm = 50_001 }, "vakuumBreiteMm", "Die Breite der Vakuumplatte muss zwischen 1 und 50.000 mm liegen (oder leer bleiben)." },
         { Gueltig with { VerteilzeitProzent = 100.5m }, "verteilzeitProzent", "Der Verteilzeitzuschlag muss zwischen 0 und 100 % liegen (eine Nachkommastelle) oder leer bleiben." },
         { Gueltig with { GrundruestzeitMin = -1m }, "grundruestzeitMin", "Das Grundrüsten muss zwischen 0 und 1.440 min liegen (eine Nachkommastelle) oder leer bleiben." },
         { Gueltig with { RuestzeitJeWerkzeugMin = 5.25m }, "ruestzeitJeWerkzeugMin", "Das Rüsten je Werkzeug muss zwischen 0 und 240 min liegen (eine Nachkommastelle) oder leer bleiben." },
@@ -131,6 +141,8 @@ public class ArbeitsplatzRegelnTests
     {
         Assert.Empty(ArbeitsplatzRegeln.Pruefe(Gueltig with { DrehzahlMax = 4000, AntriebsleistungKw = 15.5m, WerkzeugwechselS = 0m }));
         Assert.Empty(ArbeitsplatzRegeln.Pruefe(Gueltig with { DrehzahlMax = 100_000, AntriebsleistungKw = 10_000m, WerkzeugwechselS = 600m }));
+        Assert.Empty(ArbeitsplatzRegeln.Pruefe(Gueltig with { VorschubMaxMmMin = 1, VerfahrwegXMm = 1, VerfahrwegYMm = 1, VerfahrwegZMm = 1, VakuumLaengeMm = 1, VakuumBreiteMm = 1 }));
+        Assert.Empty(ArbeitsplatzRegeln.Pruefe(Gueltig with { VorschubMaxMmMin = 200_000, VerfahrwegXMm = 50_000, VerfahrwegYMm = 50_000, VerfahrwegZMm = 50_000, VakuumLaengeMm = 50_000, VakuumBreiteMm = 50_000 }));
     }
 
     [Theory]

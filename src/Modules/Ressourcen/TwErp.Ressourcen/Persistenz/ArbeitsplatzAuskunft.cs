@@ -33,6 +33,9 @@ internal sealed class ArbeitsplatzAuskunft(RessourcenDbContext db) : IArbeitspla
         var (a, g) = z;
         return new ArbeitsplatzInfo(a.Nummer, a.Bezeichnung, g.Nummer, a.MaschinenstundensatzEuro + a.LohnstundensatzEuro, a.Gesperrt, a.DrehzahlMax, a.AntriebsleistungKw, a.WerkzeugwechselS,
             new Zeitvorgaben(a.VerteilzeitProzent, a.GrundruestzeitMin, a.RuestzeitJeWerkzeugMin, a.WerkstueckwechselS, a.NebenzeitJeSchnittS, a.Kalibrierfaktor),
-            a.MaschinenstundensatzEuro, a.LohnstundensatzEuro, a.EnergieGetrennt, Technologiezuordnung.Wirksam(a.Technologien, g.Technologie));
+            a.MaschinenstundensatzEuro, a.LohnstundensatzEuro, a.EnergieGetrennt, Technologiezuordnung.Wirksam(a.Technologien, g.Technologie),
+            (a.VorschubMaxMmMin ?? a.VerfahrwegXMm ?? a.VerfahrwegYMm ?? a.VerfahrwegZMm ?? a.VakuumLaengeMm ?? a.VakuumBreiteMm) is null
+                ? null
+                : new Arbeitsraumdaten(a.VorschubMaxMmMin, a.VerfahrwegXMm, a.VerfahrwegYMm, a.VerfahrwegZMm, a.VakuumLaengeMm, a.VakuumBreiteMm));
     }
 }

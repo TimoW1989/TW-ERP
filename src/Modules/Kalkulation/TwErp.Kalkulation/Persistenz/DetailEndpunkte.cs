@@ -152,7 +152,8 @@ internal static class DetailEndpunkte
             var v = platz.Vorgaben;
             maschine = new Maschinendaten(platz.DrehzahlMax, platz.AntriebsleistungKw, platz.WerkzeugwechselS, $"Arbeitsplatz {platz.Nummer}",
                 v is null ? null : new Arbeitsplatzvorgaben(v.VerteilzeitProzent, v.GrundruestzeitMin, v.RuestzeitJeWerkzeugMin, v.WerkstueckwechselS, v.NebenzeitJeSchnittS, v.Kalibrierfaktor),
-                platz.Technologien);
+                platz.Technologien, platz.Arbeitsraum?.VorschubMaxMmMin,
+                platz.Arbeitsraum is { } raum ? new Arbeitsraum(raum.VerfahrwegXMm, raum.VerfahrwegYMm, raum.VerfahrwegZMm, raum.VakuumLaengeMm, raum.VakuumBreiteMm) : null);
         }
         return (maschine, quelle);
     }
@@ -348,13 +349,15 @@ internal static class DetailEndpunkte
         return new(r.Id, d.Technologie, d.Tabelle, d.Schluessel, d.Werte, d.Herkunft, d.Hinweis, r.Version, r.GeaendertAm);
     }
 
-    private static async Task<IResult> RichtwerteListe(string? technologie, string? tabelle, KalkulationDbContext db, CancellationToken ct)
+    private static async Task<IResult> RichtwerteListe(string? technologie, string? tabelle, KalkulationDbContext db, Detailtechnologien technologien, CancellationToken ct)
     {
         var zeilen = await db.Richtwerte.AsNoTracking()
             .Where(r => (technologie == null || r.Technologie == technologie) && (tabelle == null || r.Tabelle == tabelle))
             .OrderBy(r => r.Technologie).ThenBy(r => r.Tabelle).ThenBy(r => r.Schluessel1).ThenBy(r => r.Schluessel2).ThenBy(r => r.Schluessel3).ThenBy(r => r.Schluessel4)
             .ToListAsync(ct);
-        return Results.Ok(zeilen.Select(Zeile).ToList());
+        // Fachliche Reihenfolge der Definition („bis 3 mm“ vor „bis 10 mm“); eigene Zeilen dahinter.
+        var reihenfolge = Richtwertbestand.Mitgeliefert(technologien.Alle).Select((z, i) => (Schluessel: Richtwertbestand.Schluessel(z), i)).ToDictionary(x => x.Schluessel, x => x.i, StringComparer.OrdinalIgnoreCase);
+        return Results.Ok(zeilen.OrderBy(r => reihenfolge.GetValueOrDefault(Richtwertbestand.Schluessel(r.ZuDomain()), int.MaxValue)).Select(Zeile).ToList());
     }
 
     /// <summary>Grenzen und Spalten kommen aus der Definition der Technologie; Feldfehler heißen wie die Spalte.</summary>

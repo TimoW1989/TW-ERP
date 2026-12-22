@@ -135,7 +135,7 @@ public sealed class DetailkalkulationDatenbankTests(DatenbankFixture db) : IClas
     {
         using var client = db.Client();
         var zeilen = (await Get(client, "/api/kalkulation/schnittwerte")).EnumerateArray().ToList();
-        Assert.Equal(338, zeilen.Count);
+        Assert.Equal(Schnittwerte.Richtwerte.Count, zeilen.Count);
         Assert.All(zeilen, z => Assert.Equal("Richtwert", z.GetProperty("herkunft").GetString()));
         // HSS-Zeile, damit die anderen Tests dieser Klasse (gleiche Datenbank, HM) unberührt bleiben
         var zeile = (await Get(client, "/api/kalkulation/schnittwerte?werkstoffgruppe=p2&schneidstoff=hss")).EnumerateArray().Single(z => z.GetProperty("bearbeitung").GetString() == "schruppen");
@@ -162,7 +162,7 @@ public sealed class DetailkalkulationDatenbankTests(DatenbankFixture db) : IClas
 
         using var richtwerte = await client.PostAsync(U("/api/kalkulation/schnittwerte/richtwerte"), null);
         var r = await Json(richtwerte);
-        Assert.Equal((0, 338), (r.GetProperty("angelegt").GetInt32(), r.GetProperty("vorhanden").GetInt32()));
+        Assert.Equal((0, Schnittwerte.Richtwerte.Count + Richtwertbestand.Mitgeliefert(Detailtechnologien.Standard.Alle).Count()), (r.GetProperty("angelegt").GetInt32(), r.GetProperty("vorhanden").GetInt32()));
     }
 
     [DatenbankFact]

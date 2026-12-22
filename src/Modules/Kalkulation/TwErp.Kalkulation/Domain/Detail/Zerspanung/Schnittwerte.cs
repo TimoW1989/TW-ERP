@@ -12,8 +12,8 @@ public sealed record Bearbeitung(string Kennung, string Bezeichnung, string Tech
 /// </summary>
 /// <param name="VcMMin">Schnittgeschwindigkeit vc in m/min.</param>
 /// <param name="FMmU">Vorschub f in mm/U (Bohren, Senken, Reiben: bei Ø 10 mm, skaliert mit √(d/10)).</param>
-/// <param name="ApMm">Schnitttiefe ap in mm (Gewindedrehen: Zustellung je Schnitt).</param>
-/// <param name="FzMm">Vorschub je Zahn fz in mm (Fräsen).</param>
+/// <param name="ApMm">Schnitttiefe ap in mm (Gewindedrehen: Zustellung je Schnitt; Schaftfräser: bei Ø 12 mm).</param>
+/// <param name="FzMm">Vorschub je Zahn fz in mm (Fräsen; Schaftfräser: bei Ø 12 mm, Faktor je Fräserklasse).</param>
 /// <param name="Zaehne">Zähnezahl z des Standardwerkzeugs (Fräsen).</param>
 /// <param name="AeProzent">Arbeitseingriff ae in % des Werkzeug-Ø (Fräsen).</param>
 /// <param name="Herkunft">"Richtwert" (allgemeiner Startwert) oder "Firma" (eigener Wert).</param>
@@ -113,6 +113,7 @@ public static class Schnittwerte
         new("planfraesen", "Planfräsen", "Fräsen"),
         new("umfangsfraesen", "Umfangs-/Konturfräsen", "Fräsen"),
         new("nutfraesen", "Nutfräsen", "Fräsen"),
+        new("fraesen-schlichten", "Fräsen Schlichten", "Fräsen"),
     ];
 
     public static Werkstoffgruppe? Gruppe(string kennung) =>
@@ -137,6 +138,7 @@ public static class Schnittwerte
         ["planfraesen"] = (220m, 35m, 0.15m, 0.10m, 2.0m, 1.5m, 5, 10, 75m),
         ["umfangsfraesen"] = (160m, 30m, 0.06m, 0.04m, 8.0m, 5.0m, 4, 3, 30m),
         ["nutfraesen"] = (140m, 25m, 0.04m, 0.03m, 4.0m, 2.0m, 3, 2, 100m),
+        ["fraesen-schlichten"] = (180m, 35m, 0.05m, 0.035m, null, null, 4, 4, null),
     };
 
     /// <summary>
@@ -160,9 +162,22 @@ public static class Schnittwerte
         ["KT"] = (1.25m, 0.8m, 1.2m),
     };
 
+    /// <summary>
+    /// Fräsen von Aluminium und Kunststoff: Aus Stahl abgeleitete Zahnvorschübe wären viel zu klein (Kunststoff schmiert und schmilzt,
+    /// statt Späne zu bilden). Deshalb eigene Faktoren und höchstens so viele Zähne am Schaftfräser, dass die Spankammer groß genug
+    /// bleibt. Nur Fräsen; Drehen und Bohren behalten <see cref="Faktor"/>.
+    /// </summary>
+    private static readonly Dictionary<string, (decimal Vc, decimal Fz, decimal Ap, int MaxZaehne)> Fraesfaktor = new()
+    {
+        ["N1"] = (3.0m, 1.5m, 1.5m, 3),
+        ["N2"] = (2.0m, 1.3m, 1.2m, 3),
+        ["KW"] = (2.5m, 2.5m, 1.5m, 2),
+        ["KT"] = (2.0m, 2.0m, 1.5m, 2),
+    };
+
     private static readonly Lazy<IReadOnlyList<Schnittwert>> RichtwertListe = new(ErzeugeRichtwerte);
 
-    /// <summary>Alle Richtwerte: 13 Werkstoffgruppen × 13 Bearbeitungen × 2 Schneidstoffe.</summary>
+    /// <summary>Alle Richtwerte: 13 Werkstoffgruppen × 14 Bearbeitungen × 2 Schneidstoffe.</summary>
     public static IReadOnlyList<Schnittwert> Richtwerte => RichtwertListe.Value;
 
     /// <summary>Richtwerte als Quelle (Rückfall, wenn der Mandant keine eigene Zeile hat).</summary>
@@ -173,9 +188,15 @@ public static class Schnittwerte
         var liste = new List<Schnittwert>();
         foreach (var g in Werkstoffgruppen)
         {
-            var k = Faktor[g.Kennung];
             foreach (var b in Bearbeitungen)
             {
+                var k = Faktor[g.Kennung];
+                var maxZaehne = int.MaxValue;
+                if (b.Technologie == "Fräsen" && Fraesfaktor.TryGetValue(g.Kennung, out var eigen))
+                {
+                    k = (eigen.Vc, eigen.Fz, eigen.Ap);
+                    maxZaehne = b.Kennung == "planfraesen" ? int.MaxValue : eigen.MaxZaehne;
+                }
                 var w = Basis[b.Kennung];
                 foreach (var s in Schneidstoffe)
                 {
@@ -189,7 +210,7 @@ public static class Schnittwerte
                         FMmU: fraesen ? null : f,
                         ApMm: ap,
                         FzMm: fraesen ? f : null,
-                        Zaehne: hm ? w.ZHm : w.ZHss,
+                        Zaehne: (hm ? w.ZHm : w.ZHss) is { } z ? Math.Min(z, maxZaehne) : null,
                         AeProzent: w.Ae,
                         Herkunft: HerkunftRichtwert,
                         Hinweis: RichtwertHinweis));

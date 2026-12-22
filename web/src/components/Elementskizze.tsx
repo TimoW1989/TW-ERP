@@ -15,7 +15,10 @@ function Masslinie({ m, aktiv }: { m: Mass; aktiv: boolean }) {
 
 const WELLE = 'M20 30 H200 V90 H20 Z'
 
-function Inhalt(typ: string): { form: ReactNode; masse: Mass[] } | null {
+const PLATTE = <rect className="tw-sk-part" x={20} y={30} width={180} height={70} />
+
+/** ohneAchse: prismatisches Werkstück ohne Drehachse (Fräsen). */
+function Inhalt(typ: string): { form: ReactNode; masse: Mass[]; ohneAchse?: boolean } | null {
   switch (typ) {
     case 'plandrehen':
       return {
@@ -117,6 +120,64 @@ function Inhalt(typ: string): { form: ReactNode; masse: Mass[] } | null {
           { name: 'tiefe', text: 'Tiefe', x1: 145, y1: 30, x2: 145, y2: typ === 'senken' ? 40 : 80, tx: 168, ty: 60 },
         ],
       }
+    // Fräsen: Ansicht von der Seite (Planen, Schulter, Nut, Fase) bzw. von oben (Kontur, Taschen).
+    case 'planfraesen':
+      return {
+        ohneAchse: true,
+        form: <><rect className="tw-sk-part" x={20} y={42} width={180} height={52} /><rect className="tw-sk-cut" x={20} y={30} width={180} height={12} /></>,
+        masse: [
+          { name: 'laenge', text: 'Länge', x1: 20, y1: 104, x2: 200, y2: 104, tx: 110, ty: 116 },
+          { name: 'aufmass', text: 'Abtrag', x1: 210, y1: 30, x2: 210, y2: 42, tx: 218, ty: 58 },
+        ],
+      }
+    case 'schulterfraesen':
+      return {
+        ohneAchse: true,
+        form: <><path className="tw-sk-part" d="M20 30 H140 V65 H200 V95 H20 Z" /><rect className="tw-sk-cut" x={140} y={30} width={60} height={35} /></>,
+        masse: [
+          { name: 'breite', text: 'Breite', x1: 140, y1: 18, x2: 200, y2: 18, tx: 170, ty: 12 },
+          { name: 'tiefe', text: 'Tiefe', x1: 208, y1: 30, x2: 208, y2: 65, tx: 220, ty: 82 },
+        ],
+      }
+    case 'konturfraesen':
+      return {
+        ohneAchse: true,
+        form: <><rect className="tw-sk-cut" x={30} y={22} width={170} height={76} /><rect className="tw-sk-part" x={42} y={34} width={146} height={52} rx={8} /></>,
+        masse: [
+          { name: 'aufmass', text: 'Aufmaß', x1: 188, y1: 60, x2: 200, y2: 60, tx: 196, ty: 14 },
+          { name: 'laenge', text: 'Konturlänge', x1: 50, y1: 78, x2: 180, y2: 78, tx: 115, ty: 72 },
+        ],
+      }
+    case 'tasche':
+      return {
+        ohneAchse: true,
+        form: <>{PLATTE}<rect className="tw-sk-cut" x={55} y={45} width={110} height={40} rx={8} /></>,
+        masse: [
+          { name: 'laenge', text: 'Länge', x1: 55, y1: 18, x2: 165, y2: 18, tx: 110, ty: 12 },
+          { name: 'breite', text: 'Breite', x1: 208, y1: 45, x2: 208, y2: 85, tx: 220, ty: 98 },
+        ],
+      }
+    case 'kreistasche':
+      return {
+        ohneAchse: true,
+        form: <>{PLATTE}<circle className="tw-sk-cut" cx={110} cy={65} r={26} /></>,
+        masse: [{ name: 'd', text: 'Ø', x1: 84, y1: 18, x2: 136, y2: 18, tx: 110, ty: 12 }],
+      }
+    case 'nutfraesen':
+      return {
+        ohneAchse: true,
+        form: <><path className="tw-sk-part" d="M20 30 H90 V65 H130 V30 H200 V95 H20 Z" /><rect className="tw-sk-cut" x={90} y={30} width={40} height={35} /></>,
+        masse: [
+          { name: 'breite', text: 'Breite', x1: 90, y1: 18, x2: 130, y2: 18, tx: 110, ty: 12 },
+          { name: 'tiefe', text: 'Tiefe', x1: 140, y1: 30, x2: 140, y2: 65, tx: 162, ty: 52 },
+        ],
+      }
+    case 'kantenfase':
+      return {
+        ohneAchse: true,
+        form: <><path className="tw-sk-part" d="M32 30 H188 L200 42 V95 H20 V42 Z" /><path className="tw-sk-cut" d="M188 30 H200 V42 Z M32 30 H20 V42 Z" /></>,
+        masse: [{ name: 'breite', text: 'Fase', x1: 188, y1: 18, x2: 200, y2: 18, tx: 194, ty: 12 }],
+      }
     default:
       return null
   }
@@ -133,7 +194,7 @@ export function Elementskizze({ typ, aktiv }: { typ: string; aktiv: string | nul
           <path className="tw-sk-arrow" d="M0 0 L6 3 L0 6 Z" />
         </marker>
       </defs>
-      <line className="tw-sk-axis" x1={10} y1={60} x2={232} y2={60} />
+      {inhalt.ohneAchse ? null : <line className="tw-sk-axis" x1={10} y1={60} x2={232} y2={60} />}
       {inhalt.form}
       {inhalt.masse.map((m) => <Masslinie key={m.name} m={m} aktiv={aktiv === m.name} />)}
     </svg>

@@ -172,6 +172,12 @@ internal static class ArbeitsplatzEndpunkte
         a.DrehzahlMax = e.DrehzahlMax;
         a.AntriebsleistungKw = e.AntriebsleistungKw;
         a.WerkzeugwechselS = e.WerkzeugwechselS;
+        a.VorschubMaxMmMin = e.VorschubMaxMmMin;
+        a.VerfahrwegXMm = e.VerfahrwegXMm;
+        a.VerfahrwegYMm = e.VerfahrwegYMm;
+        a.VerfahrwegZMm = e.VerfahrwegZMm;
+        a.VakuumLaengeMm = e.VakuumLaengeMm;
+        a.VakuumBreiteMm = e.VakuumBreiteMm;
         a.VerteilzeitProzent = e.VerteilzeitProzent;
         a.GrundruestzeitMin = e.GrundruestzeitMin;
         a.RuestzeitJeWerkzeugMin = e.RuestzeitJeWerkzeugMin;
@@ -200,7 +206,8 @@ internal static class ArbeitsplatzEndpunkte
     private static async Task<IResult?> Pruefe(RessourcenDbContext db, ArbeitsplatzEingabe e, ArbeitsplatzEintrag? vorhanden, CancellationToken ct)
     {
         var fehler = ArbeitsplatzRegeln.Pruefe(new Arbeitsplatzwerte(e.Nummer, e.Bezeichnung, e.Kostenstelle?.Trim(), e.MaschinenstundensatzEuro, e.LohnstundensatzEuro, e.Plaetze, e.NutzungsgradProzent, e.DrehzahlMax, e.AntriebsleistungKw, e.WerkzeugwechselS,
-            e.VerteilzeitProzent, e.GrundruestzeitMin, e.RuestzeitJeWerkzeugMin, e.WerkstueckwechselS, e.NebenzeitJeSchnittS, e.Kalibrierfaktor));
+            e.VerteilzeitProzent, e.GrundruestzeitMin, e.RuestzeitJeWerkzeugMin, e.WerkstueckwechselS, e.NebenzeitJeSchnittS, e.Kalibrierfaktor,
+            e.VorschubMaxMmMin, e.VerfahrwegXMm, e.VerfahrwegYMm, e.VerfahrwegZMm, e.VakuumLaengeMm, e.VakuumBreiteMm));
         foreach (var (feld, meldung) in Energierechnung.Pruefe(e.Energiebedarf))
         {
             fehler[feld] = meldung;
@@ -260,7 +267,8 @@ internal static class ArbeitsplatzEndpunkte
                 a.DrehzahlMax, a.AntriebsleistungKw, a.WerkzeugwechselS,
                 a.VerteilzeitProzent, a.GrundruestzeitMin, a.RuestzeitJeWerkzeugMin, a.WerkstueckwechselS, a.NebenzeitJeSchnittS, a.Kalibrierfaktor,
                 [.. a.Energiebedarf.Select(Energierechnung.ZuAngabe)], a.EnergieGetrennt,
-                Technologiezuordnung.Wirksam(a.Technologien, g.Technologie), string.IsNullOrEmpty(a.Technologien));
+                Technologiezuordnung.Wirksam(a.Technologien, g.Technologie), string.IsNullOrEmpty(a.Technologien),
+                a.VorschubMaxMmMin, a.VerfahrwegXMm, a.VerfahrwegYMm, a.VerfahrwegZMm, a.VakuumLaengeMm, a.VakuumBreiteMm);
         }
     }
 }

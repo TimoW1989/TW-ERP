@@ -100,6 +100,21 @@ internal sealed class ArbeitsplatzEintrag : IMandantEigen, IVersioniert
     /// <summary>Span-zu-Span-Zeit je Werkzeugwechsel in s.</summary>
     public decimal? WerkzeugwechselS { get; set; }
 
+    /// <summary>Größte Vorschubgeschwindigkeit in mm/min (Fräsen, Bohren).</summary>
+    public int? VorschubMaxMmMin { get; set; }
+
+    /// <summary>Verfahrwege in mm; die Detailkalkulation Fräsen prüft das Rohteil dagegen (Hinweis, keine Sperre).</summary>
+    public int? VerfahrwegXMm { get; set; }
+
+    public int? VerfahrwegYMm { get; set; }
+
+    public int? VerfahrwegZMm { get; set; }
+
+    /// <summary>Nutzbare Fläche der Vakuumplatte in mm.</summary>
+    public int? VakuumLaengeMm { get; set; }
+
+    public int? VakuumBreiteMm { get; set; }
+
     /// <summary>Vorgaben für die Detailkalkulation (leer = Standard): Verteilzeitzuschlag zv in %.</summary>
     public decimal? VerteilzeitProzent { get; set; }
 

@@ -27,7 +27,7 @@ describe('Arbeitsplatzformular', () => {
     expect(f).toMatchObject({ maschinenstundensatzEuro: '110,00', lohnstundensatzEuro: '1.234,50', nutzungsgradProzent: '82,5', plaetze: '1' })
     const { eingabe, fehler } = formularZuEingabe(f, true, 3)
     expect(fehler).toEqual({})
-    expect(eingabe).toEqual({ nummer: '3101', bezeichnung: 'Laser TruLaser 3030', gruppeId: 'g1', kostenstelle: '3100', maschinenstundensatzEuro: 110, lohnstundensatzEuro: 1234.5, plaetze: 1, nutzungsgradProzent: 82.5, schichtmodellId: 's1', drehzahlMax: null, antriebsleistungKw: null, werkzeugwechselS: null, verteilzeitProzent: null, grundruestzeitMin: null, ruestzeitJeWerkzeugMin: null, werkstueckwechselS: null, nebenzeitJeSchnittS: null, kalibrierfaktor: null, energieGetrennt: false, technologien: ['lasern'], gesperrt: true, version: 3 })
+    expect(eingabe).toEqual({ nummer: '3101', bezeichnung: 'Laser TruLaser 3030', gruppeId: 'g1', kostenstelle: '3100', maschinenstundensatzEuro: 110, lohnstundensatzEuro: 1234.5, plaetze: 1, nutzungsgradProzent: 82.5, schichtmodellId: 's1', drehzahlMax: null, antriebsleistungKw: null, werkzeugwechselS: null, vorschubMaxMmMin: null, verfahrwegXMm: null, verfahrwegYMm: null, verfahrwegZMm: null, vakuumLaengeMm: null, vakuumBreiteMm: null, verteilzeitProzent: null, grundruestzeitMin: null, ruestzeitJeWerkzeugMin: null, werkstueckwechselS: null, nebenzeitJeSchnittS: null, kalibrierfaktor: null, energieGetrennt: false, technologien: ['lasern'], gesperrt: true, version: 3 })
   })
   it('Vorgaben Detailkalkulation: leer bleibt null, Werte ohne unnötige Nullen', () => {
     const f = formularAus({ ...laser, verteilzeitProzent: 12, grundruestzeitMin: 40, ruestzeitJeWerkzeugMin: 5.5, werkstueckwechselS: 25, nebenzeitJeSchnittS: 1.5, kalibrierfaktor: 1.05 })
@@ -41,6 +41,15 @@ describe('Arbeitsplatzformular', () => {
     expect(f).toMatchObject({ drehzahlMax: '4.000', antriebsleistungKw: '15', werkzeugwechselS: '2,5' })
     expect(formularZuEingabe(f, false, 1).eingabe).toMatchObject({ drehzahlMax: 4000, antriebsleistungKw: 15, werkzeugwechselS: 2.5 })
     expect(formularZuEingabe({ ...f, drehzahlMax: '4000,5' }, false, 1).fehler.drehzahlMax).toBe('Die Höchstdrehzahl muss eine ganze Zahl sein.')
+  })
+  it('Arbeitsraum: ganze Zahlen im deutschen Format, leer bleibt null', () => {
+    const f = formularAus({ ...laser, vorschubMaxMmMin: 20000, verfahrwegXMm: 800, vakuumBreiteMm: 400 })
+    expect(f).toMatchObject({ vorschubMaxMmMin: '20.000', verfahrwegXMm: '800', verfahrwegYMm: '', vakuumBreiteMm: '400' })
+    expect(formularZuEingabe(f, false, 1).eingabe).toMatchObject({ vorschubMaxMmMin: 20000, verfahrwegXMm: 800, verfahrwegYMm: null, vakuumBreiteMm: 400 })
+    expect(formularZuEingabe({ ...f, verfahrwegZMm: '0,5', vakuumLaengeMm: 'x' }, false, 1).fehler).toEqual({
+      verfahrwegZMm: 'Der Verfahrweg Z muss eine ganze Zahl sein.',
+      vakuumLaengeMm: 'Die Länge der Vakuumplatte muss eine Zahl sein, z. B. 1.234,56.',
+    })
   })
   it('Rundreise für beliebige Sätze mit zwei Nachkommastellen', () => {
     fc.assert(fc.property(fc.integer({ min: 0, max: 999_999 }), fc.integer({ min: 1, max: 99 }), (cent, plaetze) => {
