@@ -897,8 +897,8 @@ Erfahrungen aus Welle 2:
   Schemas und feldweise vergleichen. Der Test im Zweig baut den alten Stand nur über die Rückwärtsmigration nach.
 - **Fehler an der Naht zeigen sich erst in der Testrunde.** „Kalkulieren“ am Artikel und Sichern waren je für sich geprüft, der Weg von einem zum anderen nicht: danach galt die
   gesicherte Kalkulation als ungesichert. Je Welle eine Aufgabe quer durch alle neuen Seiten spielen.
-- **Verbindungen:** Ein voller Lauf der Datenbanktests brauchte 64 von 97 Verbindungen, ein E2E-Host bis zu 60. Jetzt sind es höchstens 30 und 25: zwei Arbeitskopien passen
-  nebeneinander. Trotzdem Datenbanktests nicht neben E2E derselben Kopie starten, die Laufzeiten verfälschen sich.
+- **Verbindungen:** Ein voller Lauf der Datenbanktests belegte 64 von 97 Verbindungen, ein E2E-Lauf 12; zwei Läufe der Datenbanktests zugleich sprengten die Grenze. Jetzt sind
+  es rund 40 und höchstens 25: zwei Arbeitskopien passen nebeneinander. Trotzdem Datenbanktests nicht neben E2E derselben Kopie starten, die Laufzeiten verfälschen sich.
 - **Gerechnete Beispiele** aus der Oberfläche mit einem eigenen kleinen Skript nachrechnen, das keine Zeile aus dem Programm übernimmt.
 
 ### Mehrere Arbeitskopien

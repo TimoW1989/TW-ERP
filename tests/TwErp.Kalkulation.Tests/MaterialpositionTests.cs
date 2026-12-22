@@ -149,6 +149,75 @@ public class MaterialpositionTests
         Assert.Contains("Teile je Aufspannung fehlen", Fehler(Auftrag(1, null, new Arbeitsgang("0010", "Fräsen", 0m, 1m, 60m, Zeitbezug: Zeitbezug.JeAufspannung))), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Verschnitt auch beim Kaufteil: 50 × 6 × 1,10 = 330 Stk × 0,08 € = 26,40 €, je Stück 0,528 €. Granulat 50 × 0,2 kg × 1,05 = 10,5 kg × 3 € =
+    /// 31,50 €; sein Gewicht ist die Menge selbst, das der Schrauben ist unbekannt.
+    /// </summary>
+    [Fact]
+    public void Kaufteil_mit_Verschnitt()
+    {
+        var schrauben = Materialrechnung.Berechne(new("Schraube", Materialart.Menge, Einheit: "STK", MengeJeTeil: 6m, PreisEuro: 0.08m, VerschnittProzent: 10m), [50], 50);
+        Assert.Equal((330m, 26.40m, 0.528m, null), (schrauben.Einsatz, schrauben.KostenJeLos, schrauben.KostenJeStueck, schrauben.EinsatzKg));
+        Assert.Equal("50 Stk × 6 Stk × 1,1 × 0,08\u00a0€/Stk", schrauben.Kostenweg);
+        var granulat = Materialrechnung.Berechne(new("Granulat", Materialart.Menge, Einheit: "KG", MengeJeTeil: 0.2m, PreisEuro: 3m, VerschnittProzent: 5m), [50], 50);
+        Assert.Equal((10.5m, 31.5m, 10.5m), (granulat.Einsatz, granulat.KostenJeLos, granulat.EinsatzKg));
+    }
+
+    /// <summary>
+    /// Drei Lose 26 + 26 + 4 = 56 Teile, 7 + 7 + 1 = 15 Zuschnitte, 60 Plätze, 4 frei; Verschnitt 5 %: 15 × 3,4875 × 1,05 = 54,928125 kg × 4 € =
+    /// 219,7125 €. Zwei gleiche Lose zu 10: 3 + 3 = 6 Zuschnitte.
+    /// </summary>
+    [Fact]
+    public void Mehrere_Lose_mit_Verschnitt_und_Rechenweg()
+    {
+        var m = Materialrechnung.Berechne(Platte(verschnitt: 5m), [26, 26, 4], 50);
+        Assert.Equal((15, 4, 54.928125m, 219.7125m), (m.Zuschnitte, m.FreiePlaetze, m.EinsatzKg, m.KostenJeLos));
+        Assert.Equal("15 Zuschnitte (26 + 26 + 4 Stk ÷ 4, aufgerundet) × 3,4875 kg × 1,05 × 4,00\u00a0€/kg", m.Kostenweg);
+        Assert.StartsWith("6 Zuschnitte (2 × 10 Stk ÷ 4, aufgerundet)", Materialrechnung.Berechne(Platte(), [10, 10], 20).Kostenweg, StringComparison.Ordinal);
+        Assert.Equal("1 Zuschnitt × 9,00\u00a0€/Stk", Materialrechnung.Berechne(Platte(teile: 1, preis: 9m) with { Einheit = "STK" }, [1], 1).Kostenweg);
+        // Ein eingetragener Preis zählt bei beigestelltem Material nicht.
+        var kunde = Materialrechnung.Berechne(Platte(teile: 1) with { Beigestellt = true }, [2], 2);
+        Assert.Equal((0m, "2 Zuschnitte × 3,4875 kg (beigestellt)"), (kunde.KostenJeLos, kunde.Kostenweg));
+    }
+
+    [Fact]
+    public void Grenzen_gelten_einschliesslich()
+    {
+        Materialposition Menge(decimal menge) => new("x", Materialart.Menge, Einheit: "STK", MengeJeTeil: menge, PreisEuro: 1m);
+        Materialposition[] erlaubt =
+        [
+            Platte(preis: 0m), Platte(preis: Rechenkern.Grenzen.Betrag), Platte(verschnitt: Rechenkern.Grenzen.Prozent), Platte(teile: Materialrechnung.TeileJeZuschnittMax),
+            Platte() with { Laenge = Materialrechnung.MassMaxMm }, Platte() with { KgJeZuschnitt = Rechenkern.Grenzen.GewichtOderFlaeche },
+            Platte() with { KgJeZuschnitt = 0m, Einheit = "STK" }, Menge(Rechenkern.Grenzen.GewichtOderFlaeche),
+        ];
+        Assert.All(erlaubt, p => Assert.Null(Materialrechnung.Pruefe(p, 1)));
+
+        (Materialposition Position, string Text)[] verboten =
+        [
+            (Platte() with { Bezeichnung = " " }, "Die Bezeichnung fehlt"), (Platte(preis: -0.01m), "Der Preis muss"), (Platte(preis: Rechenkern.Grenzen.Betrag + 1m), "Der Preis muss"),
+            (Platte(verschnitt: -1m), "Der Verschnitt muss"), (Platte(verschnitt: Rechenkern.Grenzen.Prozent + 1m), "Der Verschnitt muss"),
+            (Platte() with { KgJeZuschnitt = -1m }, "unplausibel"), (Platte() with { KgJeZuschnitt = Rechenkern.Grenzen.GewichtOderFlaeche + 1m }, "unplausibel"),
+            (Platte() with { KgJeZuschnitt = 0m }, "fehlt das Gewicht"), (Menge(0m), "Die Menge je Teil"), (Menge(Rechenkern.Grenzen.GewichtOderFlaeche + 1m), "Die Menge je Teil"),
+            (Platte(teile: Materialrechnung.TeileJeZuschnittMax + 1), "Teile je Zuschnitt"), (Platte() with { Breite = 0m }, "Maße müssen"),
+            (Platte() with { Laenge = Materialrechnung.MassMaxMm + 1m }, "Maße müssen"), (Platte() with { Einheit = "M2", Breite = null }, "fehlen Länge und Breite"),
+            (Platte() with { Einheit = "M2", Laenge = null }, "fehlen Länge und Breite"), (Platte() with { Einheit = "M", Laenge = null }, "fehlt die Länge"),
+        ];
+        Assert.All(verboten, v => Assert.Contains(v.Text, Materialrechnung.Pruefe(v.Position, 1), StringComparison.Ordinal));
+    }
+
+    /// <summary>Staffel: sortiert, ohne Dubletten, mit der Hauptmenge; höchstens zehn einschließlich dieser.</summary>
+    [Fact]
+    public void Staffelmengen_mit_Hauptmenge()
+    {
+        Assert.Equal([10, 50, 200], Staffelregeln.Mengen(50, [200, 10, 50, 10]));
+        Assert.Equal([50], Staffelregeln.Mengen(50, null));
+        Assert.Null(Staffelregeln.Pruefe(10, [.. Enumerable.Range(1, 10)]));
+        Assert.Contains("Höchstens 10", Staffelregeln.Pruefe(11, [.. Enumerable.Range(1, 10)]), StringComparison.Ordinal);
+        Assert.Contains("größer 0", Staffelregeln.Pruefe(10, [5, 0, 20]), StringComparison.Ordinal);
+        Assert.Null(Staffelregeln.Pruefe(10, [Rechenkern.Grenzen.Menge]));
+        Assert.Contains("größer 0", Staffelregeln.Pruefe(10, [5, Rechenkern.Grenzen.Menge + 1]), StringComparison.Ordinal);
+    }
+
     // ---- Eigenschaften ----
 
     [Property]

@@ -375,6 +375,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   Offen: MM05 meldet eine bekannte Zeichnung, sagt dem Vertrieb aber nicht, dass es dazu schon einen freigegebenen Preis gibt. Die Karte „Dieses Teil ist schon kalkuliert“ führt nur zu
   einer neuen Kalkulationsnummer, bei einem neuen Index ist meist eine neue Version gemeint; den Knopf dafür gibt es nur in der alten Kalkulation. Der Kundenvorschlag zeigt eine
   Auftragssperre nicht an (kommt mit Paket 3). Wird ein Pflichtfeld nach „Nicht gesichert“ aus dem Artikel nachgefüllt, bleibt seine Fehlermeldung bis zum nächsten Sichern stehen.
+  Preisfelder in KA13 und an der Materialposition zeigen „1,1“ statt „1,10“.
 - Praxisrunde Welle 1 (22.12.), Vertrieb und AV: Anfrage mit drei Zeichnungen in MM05 erfasst (50000007 bis 50000009), Zeichnung in MM05 angesehen, Halteplatte als Frästeil mit
   Detail kalkuliert (te 3,54 min, 18,32 € bei 50 Stk), Lieferantenangebot an der Kalkulation abgelegt, Gewicht ergänzt, Aufgabe nach gut zwei Sekunden im Zähler, daraus freigegeben,
   Aufgabe erledigt sich. Der Vertrieb sieht Preis und Zeichnung, das Angebot nicht. Gleich behoben: Wer in KA01 den Arbeitsplatz eintippte, bevor die Liste geladen war, bekam weder
@@ -721,8 +722,8 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 ## Erledigt
 
 - 2026-12-23 Welle 2: 8 Kalkulation Paket 3, 11a `partner` Pakete 1 und 2; Release v2026.12.18.
-- 2026-12-23 `53300` („keine freien Verbindungen“) und der einmalige HTTP 500 einer Kalkulationsseite: der Auslöser war die Testumgebung (Datenbanktests 64, je E2E-Host bis 60 von 97
-  Verbindungen). Beim Nachmessen fand sich ein Fehler im Programm: acht Endpunkte halten zwei Verbindungen; liefen so viele davon gleichzeitig, wie der Pool fasst, warteten alle
+- 2026-12-23 `53300` („keine freien Verbindungen“) und der einmalige HTTP 500 einer Kalkulationsseite: der Auslöser war die Testumgebung (gemessen: ein Lauf der Datenbanktests 64, ein
+  E2E-Lauf 12 von 97 Verbindungen; zwei Arbeitskopien mit Datenbanktests zugleich reichen). Beim Nachmessen fand sich ein Fehler im Programm: acht Endpunkte halten zwei Verbindungen; liefen so viele davon gleichzeitig, wie der Pool fasst, warteten alle
   aufeinander, bis jede Anfrage scheiterte. Jetzt begrenzt, in jedem Datenbanktest überwacht, Überlast als 503 in Klartext.
 - 2026-12-22 Welle 1: 5b Fräsen und Bohren, 9 `dms`-Minimum, 9a `vorgang`-Kern und Automatik; Release v2026.12.17.
 - 2026-12-22 Wackler `BetriebsdienstTests` „Festgehaltene_Datei…“: Fehler im Test. Er gab die festgehaltene Datei erst am Ende frei; las der Hintergrundaufruf sie gerade, scheiterte

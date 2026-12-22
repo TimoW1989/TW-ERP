@@ -459,7 +459,8 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Migration M6 vom Stand v2026.12.17: Version 1 in Arbeit, Preis und Schnappschuss unverändert, zweimal ohne Wirkung, zurück und wieder vor | `KalkulationAltbestandDatenbankTests` |
 | Oberfläche in m² für Quader, Zylinder, Hülse (von Hand), symmetrisch und monoton | `VersionsregelnTests` |
 | Werkstoffgruppe, Rohteil und Teile je Zuschnitt stehen in der neuen Detailkalkulation; Rohteil aus dem Detail als Vorschlag fürs Material | `materialFormular.test.ts`, `e2e/kalkulation-versionen.spec.ts` |
-| axe hell/dunkel | `e2e/a11y.spec.ts` |
+| axe und Bilder hell/dunkel (Version mit Vergleich, Wiederholteil, Richtpreise) | `e2e/a11y.spec.ts`, `e2e/visual/kalkulation-versionen.visual.ts` |
+| Mutationstest nur `Materialposition.cs` und `Staffelregeln.cs`: 96,5 % (vorher 68,8 %) | Stryker |
 
 ## Geschäftspartner (`partner`, Pakete 1 und 2)
 
