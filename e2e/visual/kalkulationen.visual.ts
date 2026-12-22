@@ -1,4 +1,4 @@
-import { demoKalkulation, demoWelle, expect, KA, mitDatenbank, OHNE_DB, openKalkulation, openKalkulationBearbeiten, openDetail, openKalkulationen, test } from '../fixtures'
+import { demoKalkulation, demoWelle, expect, mitDatenbank, OHNE_DB, openKalkulation, openKalkulationBearbeiten, openDetail, openKalkulationen, test, KA_ALTE_ZUERST, listenzeilen } from '../fixtures'
 
 // Visuelle Regression: Kalkulationsliste (KA03), Demo-Kalkulation bearbeiten (KA02) und Schema FGK-PROVISION (KS02) in Hell und Dunkel (1707×960).
 // Vorher Demomandant zurücksetzen: danach gibt es genau die Demo-Kalkulationen Konsole, Welle und Distanzbuchse (alle Regelwerk 2).
@@ -51,7 +51,7 @@ for (const theme of ['light', 'dark'] as const) {
   })
   test(`Kalkulation Distanzbuchse ${theme}`, async ({ page, request }) => {
     test.skip(!(await mitDatenbank(request)), OHNE_DB)
-    const liste = (await (await request.get(KA)).json()) as { nummer: number; bezeichnung: string }[]
+    const liste = await listenzeilen<{ nummer: number; bezeichnung: string }>(request, KA_ALTE_ZUERST)
     await openKalkulationBearbeiten(page, liste.find((k) => k.bezeichnung.startsWith('Distanzbuchse'))?.nummer ?? 0, theme)
     await expect(page.getByRole('table', { name: 'Einmalkosten separat ausgewiesen' })).toBeVisible()
     await expect(page.getByRole('table', { name: 'Staffelpreise' }).getByRole('row')).toHaveCount(6)

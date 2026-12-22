@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { MessageStrip } from '../components/MessageStrip'
-import { ApiError, type Ich } from '../lib/api'
+import { ApiError, type Ich, fehlertext } from '../lib/api'
 import { passwortAendern } from '../lib/benutzer'
 import { useUngesichert } from '../lib/ungesichert'
 import { mitFehlerfokus } from '../lib/fokus'
@@ -29,7 +29,7 @@ export function PasswortPage({ ich, onGeaendert }: { ich: Ich; onGeaendert: (ich
       onGeaendert(neu)
     } catch (err) {
       mitFehlerfokus(() => setFelder(err instanceof ApiError ? err.fields : {}))
-      setMeldung({ ok: false, text: err instanceof Error ? err.message : String(err) })
+      setMeldung({ ok: false, text: fehlertext(err) })
     }
   }
 

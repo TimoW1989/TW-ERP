@@ -430,6 +430,13 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasColumnType("numeric(18,9)")
                         .HasColumnName("stueckgewicht_kg");
 
+                    b.Property<string>("Suche")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("suche")
+                        .HasComputedColumnSql("lower(translate(coalesce(nummer, '') || E'\\n' || coalesce(altnummer, '') || E'\\n' || coalesce(bezeichnung, '') || E'\\n' || coalesce(sorte, '') || E'\\n' || coalesce(farbe, '') || E'\\n' || coalesce(zeichnungsnummer, '') || E'\\n' || coalesce(kunde, '') || E'\\n' || coalesce(kunden_sachnummer, '') || E'\\n' || coalesce(hersteller_teilenummer, ''), U&'\\00d7,\\00d8\\00f8\\2300\\2205 \\00a0\\202f\\0009', U&'x.'))", true);
+
                     b.Property<string>("Verkaufseinheit")
                         .HasMaxLength(8)
                         .HasColumnType("character varying(8)")
@@ -482,6 +489,12 @@ namespace TwErp.Material.Persistenz.Migrations
                     b.HasIndex("MandantNummer")
                         .HasDatabaseName("ix_artikel_mandant_nummer");
 
+                    b.HasIndex("Suche")
+                        .HasDatabaseName("ix_artikel_suche");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Suche"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Suche"), new[] { "gin_trgm_ops" });
+
                     b.HasIndex("WerkstoffId")
                         .HasDatabaseName("ix_artikel_werkstoff_id");
 
@@ -492,12 +505,14 @@ namespace TwErp.Material.Persistenz.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_artikel_mandant_nummer_nummer");
 
-                    b.HasIndex("MandantNummer", "Status")
-                        .HasDatabaseName("ix_artikel_mandant_nummer_status");
-
                     b.HasIndex("MandantNummer", "KundeSchluessel", "ZeichnungSchluessel")
                         .IsUnique()
                         .HasDatabaseName("ix_artikel_kunde_zeichnung");
+
+                    b.HasIndex("MandantNummer", "Status", "Nummer", "Id")
+                        .HasDatabaseName("ix_artikel_mandant_nummer_status_nummer_id");
+
+                    NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex("MandantNummer", "Status", "Nummer", "Id"), new[] { "Gesperrt" });
 
                     b.ToTable("artikel", "material");
                 });
@@ -703,6 +718,13 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("stufe");
 
+                    b.Property<string>("Suche")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("suche")
+                        .HasComputedColumnSql("lower(translate(coalesce(nummer, '') || E'\\n' || coalesce(artikel_nummer, '') || E'\\n' || coalesce(lieferanten_charge, '') || E'\\n' || coalesce(schmelze, '') || E'\\n' || coalesce(herkunftsbeleg, ''), U&'\\00d7,\\00d8\\00f8\\2300\\2205 \\00a0\\202f\\0009', U&'x.'))", true);
+
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("integer")
@@ -717,9 +739,17 @@ namespace TwErp.Material.Persistenz.Migrations
                     b.HasIndex("MandantNummer")
                         .HasDatabaseName("ix_charge_mandant_nummer");
 
+                    b.HasIndex("Suche")
+                        .HasDatabaseName("ix_charge_suche");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Suche"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Suche"), new[] { "gin_trgm_ops" });
+
                     b.HasIndex("MandantNummer", "Nummer")
                         .IsUnique()
                         .HasDatabaseName("ix_charge_mandant_nummer_nummer");
+
+                    NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex("MandantNummer", "Nummer"), new[] { "Id" });
 
                     b.ToTable("charge", "material");
                 });

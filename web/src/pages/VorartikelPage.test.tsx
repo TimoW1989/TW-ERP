@@ -31,7 +31,7 @@ beforeEach(() => {
     }
     if (url.includes('/artikelvorlagen')) return json(VORLAGEN)
     if (url.includes('/werkstoffe')) return json(WERKSTOFFE)
-    return json({ zeilen, gesamt: zeilen.length, offen: 1, indexOffen: 2, archivvorschlag: 0, archiviert: 0, archivfristMonate: 24, einstellungVersion: 0 } satisfies Vorartikelliste)
+    return json({ zeilen, treffer: zeilen.length, gesamt: zeilen.length, seite: 1, groesse: 100, offen: 1, indexOffen: 2, archivvorschlag: 0, archiviert: 0, archivfristMonate: 24, einstellungVersion: 0 } satisfies Vorartikelliste)
   }))
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })

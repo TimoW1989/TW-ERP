@@ -1,14 +1,17 @@
+import { fehlertext } from '../lib/api'
 import { useEffect, useState } from 'react'
+import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
 import { Field } from '../components/Field'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
+import { sucheCharge } from '../lib/auswahlsuche'
 import { useDarf } from '../lib/berechtigungen'
 import { findCharge, getVerwendung, kgText, prozentText, type Charge, type Richtung, type Verwendung } from '../lib/chargen'
 import { mengeText } from '../lib/material'
 import { hrefFor, type Route } from '../lib/router'
 
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const CHARGENSPALTEN = [{ kopf: 'Charge', mono: true }, { kopf: 'Artikel' }, { kopf: 'Nicht verwendet', ende: true }]
 
 /**
  * Verwendungsnachweis (MB56): rückwärts „woraus?“ bis zum Zukauf, vorwärts „wohin?“ bis zum letzten Zuschnitt.
@@ -55,12 +58,13 @@ export function VerwendungsnachweisPage({ nummer, onOpen }: { nummer?: string; o
       (e: unknown) => {
         if (ctrl.signal.aborted) return
         setLaedt(false)
-        setFehler(text(e))
+        setFehler(fehlertext(e))
       },
     )
     return () => ctrl.abort()
   }, [nummer])
 
+  const verfolge = (nr: string) => { if (nr.trim()) onOpen({ page: 'verwendung', nummer: nr.trim() }) }
   const ziel = (nr: string): Route => ({ page: 'charge', nummer: nr, nurAnzeigen: anzeigen })
 
   return (
@@ -72,9 +76,10 @@ export function VerwendungsnachweisPage({ nummer, onOpen }: { nummer?: string; o
             Chargen rückwärts und vorwärts verfolgen <span className="tw-mono">MB56</span>
             {charge ? ` · ${charge.artikel} ${charge.artikelBezeichnung} · ${charge.stufeText} · ${kgText(charge.masseKg)} · Rezyklat ${prozentText(charge.rezyklatAnteilProzent)}` : null}
           </p>
-          <form className="tw-form-row" role="search" aria-label="Charge suchen" onSubmit={(e) => { e.preventDefault(); if (eingabe.trim()) onOpen({ page: 'verwendung', nummer: eingabe.trim() }) }}>
+          <form className="tw-form-row" role="search" aria-label="Charge suchen" onSubmit={(e) => { e.preventDefault(); verfolge(eingabe) }}>
             <Field id="mb56-charge" label="Charge">
-              <input id="mb56-charge" className="tw-input tw-mono" value={eingabe} maxLength={20} autoComplete="off" placeholder="z. B. 26-000006" onChange={(e) => setEingabe(e.target.value)} />
+              <Auswahlliste id="mb56-charge" className="tw-auswahl-mono" freitext value={eingabe} maxLength={20} placeholder="z. B. 26-000006" onChange={(e) => setEingabe(e.target.value)} spalten={CHARGENSPALTEN} lade={sucheCharge}
+                keineTreffer="Keine Charge gefunden." onUebernommen={verfolge} />
             </Field>
             <button type="submit" className="tw-btn tw-btn-emphasized">Verfolgen</button>
             {charge ? <a className="tw-btn" href={hrefFor(ziel(charge.nummer))}>Charge öffnen</a> : null}

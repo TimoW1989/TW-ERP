@@ -10,8 +10,9 @@ import { Field, fieldAria } from '../components/Field'
 import { Figure } from '../components/Figure'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
-import { ApiError } from '../lib/api'
+import { ApiError, fehlertext } from '../lib/api'
 import { useArtikelvorschau } from '../lib/artikelvorschau'
+import { useArtikelZu } from '../lib/auswahlsuche'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate, formatTag } from '../lib/datum'
 import { parseNumber } from '../lib/format'
@@ -27,7 +28,6 @@ import {
   einheitenauswahl,
   findArtikel,
   getArtikelAenderungen,
-  getArtikelliste,
   getArtikelStamm,
   getArtikelvorlagen,
   getWerkstoffe,
@@ -63,7 +63,6 @@ const ZEICHNUNGSFELDER: readonly Feldname[] = ['zeichnungsnummer', 'zeichnungsin
 const EINHEITENFELDER: readonly Feldname[] = ['basiseinheit', 'lagereinheit', 'einkaufseinheit', 'verkaufseinheit']
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean; archivieren?: boolean }
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /**
  * Artikel ändern (MM02) und anzeigen (MM03): die Felder seiner Vorlage, Umrechnungstabelle live vom Server, Proberechner. Angelegt
@@ -76,7 +75,6 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
   const [stamm, setStamm] = useState<ArtikelStamm | null>(null)
   const [werkstoffe, setWerkstoffe] = useState<Werkstoff[]>([])
   const [vorlagen, setVorlagen] = useState<Artikelvorlagen | null>(null)
-  const [platten, setPlatten] = useState<Artikel[]>([])
   const [a, setA] = useState<Artikel | null>(null)
   const nurLesen = nurAnzeigen || a?.status === 'Archiviert' || !darfAendern
   const { form, setForm, laden, vorbelegen, geaendert } = useFormular<ArtikelFormular>(leeresArtikelformular)
@@ -97,7 +95,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
 
   useEffect(() => {
     const ctrl = new AbortController()
-    const fehlt = (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Auswahllisten nicht geladen.', text: text(e) }) }
+    const fehlt = (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Auswahllisten nicht geladen.', text: fehlertext(e) }) }
     getArtikelStamm(ctrl.signal).then(setStamm, fehlt)
     getArtikelvorlagen(ctrl.signal).then(setVorlagen, fehlt)
     if (werkstoffSehen) getWerkstoffe('', ctrl.signal).then(setWerkstoffe, fehlt)
@@ -123,7 +121,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
       (e: unknown) => {
         if (ctrl.signal.aborted) return
         setLaedt(false)
-        setMeldung({ tone: 'negative', title: 'Artikel nicht geladen.', text: text(e) })
+        setMeldung({ tone: 'negative', title: 'Artikel nicht geladen.', text: fehlertext(e) })
       },
     )
     return () => ctrl.abort()
@@ -137,13 +135,8 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
   // Umrechnung live: der Server rechnet wie beim Sichern (MM03 zeigt den gesicherten Stand).
   const { vorschau } = useArtikelvorschau(entwurf.eingabe, { id: a?.id, aktiv: !nurLesen && !laedt && a !== null && Object.keys(entwurf.fehler).length === 0 })
 
-  // Platten und Bleche, aus denen ein Standardzuschnitt gesägt wird.
-  useEffect(() => {
-    if (!zuschnitt || nurLesen) return
-    const ctrl = new AbortController()
-    getArtikelliste({}, ctrl.signal).then((l) => setPlatten(l.filter((x) => !x.gesperrt && ['Halbzeug', 'Eigenhalbzeug'].includes(x.art) && ['Platte', 'Blech'].includes(x.form))), () => undefined)
-    return () => ctrl.abort()
-  }, [zuschnitt, nurLesen])
+  // Platte, aus der ein Standardzuschnitt gesägt wird.
+  const platte = useArtikelZu(form.ausgangsartikel, zuschnitt)
 
   const tabelle: Umrechnungszeile[] = nurLesen ? (a?.einheiten ?? []) : (vorschau?.einheiten ?? [])
   const basis = (nurLesen ? a?.basiseinheit : vorschau?.basiseinheit) ?? form.basiseinheit
@@ -175,7 +168,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
         mitFehlerfokus(() => setFeldfehler(e.fields))
         setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: e.message })
       } else {
-        setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: text(e) })
+        setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: fehlertext(e) })
       }
     } finally {
       setSichert(false)
@@ -198,7 +191,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
       if (x) { setA(x); laden(artikelformularAus(x)) }
       setMeldung({ tone: 'positive', title: `Artikel ${a.nummer} archiviert.`, text: '' })
     } catch (e) {
-      setMeldung({ tone: 'negative', title: 'Nicht archiviert.', text: text(e), neuLaden: true })
+      setMeldung({ tone: 'negative', title: 'Nicht archiviert.', text: fehlertext(e), neuLaden: true })
     }
   }
 
@@ -211,7 +204,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
       onOpen({ page: 'artikelliste' })
     } catch (e) {
       const konflikt = e instanceof ApiError && e.status === 409
-      setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e), neuLaden: konflikt && e.aktuelleVersion !== null, archivieren: konflikt && e.aktuelleVersion === null && a.status !== 'Archiviert' && darf('material.artikel.archivieren') })
+      setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: fehlertext(e), neuLaden: konflikt && e.aktuelleVersion !== null, archivieren: konflikt && e.aktuelleVersion === null && a.status !== 'Archiviert' && darf('material.artikel.archivieren') })
     }
   }
 
@@ -223,7 +216,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
       laden(artikelformularAus(x))
       setMeldung({ tone: 'positive', title: `Artikel ${x.nummer} wieder aufgenommen.`, text: 'Er ist wieder Vorartikel.' })
     } catch (e) {
-      setMeldung({ tone: 'negative', title: 'Nicht ausgeführt.', text: text(e), neuLaden: true })
+      setMeldung({ tone: 'negative', title: 'Nicht ausgeführt.', text: fehlertext(e), neuLaden: true })
     }
   }
 
@@ -246,7 +239,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
     setForm((f) => mitWert(f, feld, wert, stamm, vorlage))
     if (feldfehler[feld]) setFeldfehler((ff) => ({ ...ff, [feld]: undefined }))
   }
-  const k: Feldkontext = { form, setForm, setze, fehler: feldfehler, stamm, vorlagen, vorlage, werkstoffe, platten, artikel: a, vorschau: nurLesen ? null : vorschau, darfIndexFreigeben: darf('material.index.freigeben') }
+  const k: Feldkontext = { form, setForm, setze, fehler: feldfehler, stamm, vorlagen, vorlage, werkstoffe, platte, artikel: a, vorschau: nurLesen ? null : vorschau, darfIndexFreigeben: darf('material.index.freigeben') }
   const zeigt = (feld: string) => zeigtFeld(vorlage, feld)
   const setzeBruecke = (i: number, feld: 'einheit' | 'zaehler' | 'nenner', wert: string) =>
     setForm((f) => ({ ...f, einheiten: f.einheiten.map((b, j) => (j === i ? { ...b, [feld]: wert } : b)) }))
@@ -426,7 +419,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
                 laden(artikelformularAus(x))
                 setMeldung({ tone: 'positive', title: `Artikel ${x.nummer} freigegeben.`, text: 'Lager, Einkauf und Fertigung können ihn verwenden.' })
               }}
-              onFehler={(e) => setMeldung({ tone: 'negative', title: 'Nicht freigegeben.', text: text(e), neuLaden: e instanceof ApiError && e.status === 409 })} />
+              onFehler={(e) => setMeldung({ tone: 'negative', title: 'Nicht freigegeben.', text: fehlertext(e), neuLaden: e instanceof ApiError && e.status === 409 })} />
           ) : null}
           <Umrechnungskarte form={form} basis={basis} tabelle={tabelle} stamm={stamm}>
             {vorschauFehler.length ? (
@@ -469,7 +462,7 @@ function Indizes({ artikel, schreiben, freigeben, onArtikel, onFehler }: {
     } catch (e) {
       if (e instanceof ApiError && e.status === 400 && Object.keys(e.fields).length) {
         mitFehlerfokus(() => setFehler(e.fields))
-      } else onFehler(text(e))
+      } else onFehler(fehlertext(e))
       return false
     } finally {
       setArbeitet(false)
@@ -608,7 +601,7 @@ function Proberechner({ basis, tabelle, stamm, artikel, vorschlagVon, vorschlagN
       }))
     } catch (e) {
       setErgebnis(null)
-      setFehler(text(e))
+      setFehler(fehlertext(e))
     }
   }
 

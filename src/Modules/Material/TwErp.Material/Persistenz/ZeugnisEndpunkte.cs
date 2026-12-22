@@ -3,7 +3,9 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Data.Listen;
 using TwErp.Kernel.Data.Suche;
+using TwErp.Kernel.Listen;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Domain;
 
@@ -23,7 +25,7 @@ internal static class ZeugnisEndpunkte
 
     public static void MapZeugnisse(this RouteGroupBuilder api)
     {
-        api.MapGet("/zeugnisse", Liste).Berechtigung(MaterialBerechtigungen.ZeugnisSehen);
+        api.MapGet("/zeugnisse", Liste).Seitenweise<ZeugnisAusgabe>(Sortierung).Berechtigung(MaterialBerechtigungen.ZeugnisSehen);
         api.MapGet("/zeugnisse/{id:guid}", Lesen).Berechtigung(MaterialBerechtigungen.ZeugnisSehen);
         api.MapGet("/zeugnisse/{id:guid}/aenderungen", Aenderungen).Berechtigung(MaterialBerechtigungen.ZeugnisSehen);
         api.MapPost("/zeugnisse", Anlegen).Berechtigung(MaterialBerechtigungen.ZeugnisAendern);
@@ -31,15 +33,25 @@ internal static class ZeugnisEndpunkte
         api.MapDelete("/zeugnisse/{id:guid}", Loeschen).Berechtigung(MaterialBerechtigungen.ZeugnisAendern);
     }
 
-    private static async Task<IResult> Liste(string? suche, string? charge, MaterialDbContext db, CancellationToken ct)
+    private static readonly Listensortierung<ZeugnisEintrag> Sortierung = new Listensortierung<ZeugnisEintrag>("-datum", z => z.Id)
+        .Mit("datum", z => z.Datum, z => z.Datum == null)
+        .Mit("nummer", z => z.Nummer);
+
+    /// <summary>Zeugnisse seitenweise, das jüngste zuerst; Suche in Nummer und Aussteller, Filter Charge.</summary>
+    private static async Task<IResult> Liste([AsParameters] Listenanfrage anfrage, string? charge, MaterialDbContext db, CancellationToken ct)
     {
-        var abfrage = db.Zeugnisse.AsNoTracking().Include(z => z.Chargen).AsQueryable();
+        IQueryable<ZeugnisEintrag> alle = db.Zeugnisse.AsNoTracking();
+        if (anfrage.NurNummern is { Count: > 0 } nummern)
+        {
+            alle = alle.Where(z => nummern.Contains(z.Nummer));
+        }
+        var abfrage = alle.Suche(anfrage.Suche, z => z.Nummer, z => z.Aussteller);
         if (!string.IsNullOrWhiteSpace(charge))
         {
             abfrage = abfrage.Where(z => z.Chargen.Any(c => c.ChargeNummer == charge.Trim()));
         }
-        abfrage = abfrage.Suche(suche, z => z.Nummer, z => z.Aussteller);
-        return Results.Ok((await abfrage.OrderByDescending(z => z.Datum).ThenBy(z => z.Nummer).ToListAsync(ct)).Select(Ausgabe));
+        var seite = await abfrage.SeiteAsync(alle, anfrage, Sortierung, q => q.Include(z => z.Chargen), ct);
+        return Results.Ok(seite.Mit<ZeugnisAusgabe>([.. seite.Zeilen.Select(Ausgabe)]));
     }
 
     private static async Task<IResult> Lesen(Guid id, MaterialDbContext db, CancellationToken ct) =>

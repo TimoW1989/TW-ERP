@@ -3,7 +3,7 @@ import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
-import { ApiError } from '../lib/api'
+import { ApiError, fehlertext } from '../lib/api'
 import {
   berechtigungsbaum, createRolle, deleteRolle, getBerechtigungen, getRolle, getRollen, schalte, updateRolle,
   type BerechtigungInfo, type Rolle,
@@ -16,7 +16,6 @@ import { useObjektname } from '../lib/objektname'
 import { bestaetige } from '../lib/rueckfrage'
 import { meldeNachWechsel } from '../lib/seitenmeldung'
 
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** Rollen (PFCG): mitgelieferte zuerst, dann eigene. */
 export function RollenlistePage({ onOpen }: { onOpen: (r: Route) => void }) {
@@ -26,7 +25,7 @@ export function RollenlistePage({ onOpen }: { onOpen: (r: Route) => void }) {
 
   useEffect(() => {
     const ctrl = new AbortController()
-    getRollen(ctrl.signal).then(setListe, (e: unknown) => { if (!ctrl.signal.aborted) setFehler(text(e)) })
+    getRollen(ctrl.signal).then(setListe, (e: unknown) => { if (!ctrl.signal.aborted) setFehler(fehlertext(e)) })
     return () => ctrl.abort()
   }, [])
 
@@ -92,7 +91,7 @@ export function RollePage({ id, vorlage, onOpen }: { id: string; vorlage?: strin
 
   useEffect(() => {
     const ctrl = new AbortController()
-    const fehler = (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ ok: false, text: text(e) }) }
+    const fehler = (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ ok: false, text: fehlertext(e) }) }
     getBerechtigungen(ctrl.signal).then(setKatalog, fehler)
     const quelle = neu ? vorlage : id
     if (quelle) {
@@ -128,7 +127,7 @@ export function RollePage({ id, vorlage, onOpen }: { id: string; vorlage?: strin
       if (neu) onOpen({ page: 'rolle', id: r.id })
     } catch (err) {
       mitFehlerfokus(() => setFelder(err instanceof ApiError ? err.fields : {}))
-      setMeldung({ ok: false, text: text(err) })
+      setMeldung({ ok: false, text: fehlertext(err) })
     }
   }
 
@@ -140,7 +139,7 @@ export function RollePage({ id, vorlage, onOpen }: { id: string; vorlage?: strin
       meldeNachWechsel(`Rolle ${rolle.name} gelöscht.`)
       onOpen({ page: 'rollen' })
     } catch (err) {
-      setMeldung({ ok: false, text: text(err) })
+      setMeldung({ ok: false, text: fehlertext(err) })
     }
   }
 

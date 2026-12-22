@@ -3,6 +3,7 @@
 
 import { anfrage, type Aenderung } from './api'
 import { formatNumber, parseNumber } from './format'
+import { listenUrl, type Listenseite } from './listenseite'
 import { normalisiere } from './suche'
 
 const MAT = '/api/material'
@@ -83,8 +84,8 @@ export function werkstoffeZu(liste: readonly Werkstoff[], eingabe: string): Werk
   const frei = treffer.filter((w) => !w.gesperrt)
   return frei.length > 0 ? frei : treffer
 }
-export const getWerkstoffe = (suche = '', signal?: AbortSignal) =>
-  get<Werkstoff[]>(`${MAT}/werkstoffe${suche.trim() ? `?suche=${encodeURIComponent(suche.trim())}` : ''}`, signal)
+/** Alle Werkstoffe (kleiner Stamm); mit `nummern` nur diese. */
+export const getWerkstoffe = (suche = '', signal?: AbortSignal, nummern?: readonly string[]) => get<Werkstoff[]>(listenUrl(`${MAT}/werkstoffe`, { suche, nummern }), signal)
 export const findWerkstoff = async (nummer: string, signal?: AbortSignal) =>
   (await get<Werkstoff[]>(`${MAT}/werkstoffe?nummer=${encodeURIComponent(nummer)}`, signal))[0] ?? null
 export const createWerkstoff = (e: WerkstoffEingabe) => anfrage<Werkstoff>('POST', `${MAT}/werkstoffe`, e)
@@ -281,22 +282,29 @@ export interface Umrechnungsanfrage {
 
 /** Welche Artikel die Liste zeigt; Vorgabe des Servers: nur freigegebene. */
 export type Artikelauswahl = 'Freigegeben' | 'MitVorartikeln' | 'Vorartikel' | 'Archiviert' | 'Alle'
-export interface Artikelfilter { suche?: string; werkstoff?: string; form?: string; auswahl?: Artikelauswahl }
+export interface Artikelfilter {
+  suche?: string
+  werkstoff?: string
+  form?: string | readonly string[]
+  art?: string | readonly string[]
+  auswahl?: Artikelauswahl
+  /** Ohne Angabe beides. */
+  gesperrt?: boolean
+  chargenpflichtig?: boolean
+  nummern?: readonly string[]
+  sortierung?: string
+  seite?: number
+  groesse?: number
+}
+/** Seite der Artikelliste; `gesperrt`: gesperrte im gewählten Status, `vorartikel`: unter den Treffern bei „Mit Vorartikeln“. */
+export interface Artikelliste extends Listenseite<Artikel> { gesperrt: number; vorartikel: number }
 export const getArtikelStamm = (signal?: AbortSignal) => get<ArtikelStamm>(`${MAT}/artikel/stamm`, signal)
 export const getArtikelvorlagen = (signal?: AbortSignal) => get<Artikelvorlagen>(`${MAT}/artikelvorlagen`, signal)
 export const getNaechsteNummer = (art: string, signal?: AbortSignal) => get<Nummernvorschau>(`${MAT}/artikel/naechste-nummer?art=${encodeURIComponent(art)}`, signal)
-export function artikelUrl(f: Artikelfilter): string {
-  const p = new URLSearchParams()
-  if (f.suche?.trim()) p.set('suche', f.suche.trim())
-  if (f.werkstoff) p.set('werkstoff', f.werkstoff)
-  if (f.form) p.set('form', f.form)
-  if (f.auswahl) p.set('auswahl', f.auswahl)
-  const q = p.toString()
-  return `${MAT}/artikel${q ? `?${q}` : ''}`
-}
-export const getArtikelliste = (f: Artikelfilter, signal?: AbortSignal) => get<Artikel[]>(artikelUrl(f), signal)
+export const artikelUrl = (f: Artikelfilter): string => listenUrl(`${MAT}/artikel`, { ...f, seite: (f.seite ?? 1) > 1 ? f.seite : undefined })
+export const getArtikelliste = (f: Artikelfilter, signal?: AbortSignal) => get<Artikelliste>(artikelUrl(f), signal)
 export const findArtikel = async (nummer: string, signal?: AbortSignal) =>
-  (await get<Artikel[]>(`${MAT}/artikel?nummer=${encodeURIComponent(nummer)}`, signal))[0] ?? null
+  (await get<Artikelliste>(`${MAT}/artikel?nummer=${encodeURIComponent(nummer)}`, signal)).zeilen[0] ?? null
 export interface Werkstoffvorschlag { nummer: string; bezeichnung: string }
 /** Passende Werkstoffe zum Text einer Zeichnung („C45 (1.0503)“), der beste zuerst. */
 export const getWerkstoffvorschlaege = (text: string, signal?: AbortSignal) => get<Werkstoffvorschlag[]>(`${MAT}/werkstoffe/vorschlaege?text=${encodeURIComponent(text)}`, signal)

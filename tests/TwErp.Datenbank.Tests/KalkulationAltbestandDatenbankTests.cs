@@ -92,7 +92,7 @@ public sealed class KalkulationAltbestandDatenbankTests(DatenbankFixture db) : I
         async Task<JsonElement> Zeile(string rolle)
         {
             using var client = neustart.Als(rolle, "900");
-            var id = (await Json(await client.GetAsync(U("/api/kalkulation?nummer=1")))).EnumerateArray().Single().GetProperty("id").GetGuid();
+            var id = (await Json(await client.GetAsync(U("/api/kalkulation?nummer=1")))).Zeilen().Single().GetProperty("id").GetGuid();
             return (await Json(await client.GetAsync(U($"/api/kalkulation/{id}/aenderungen")))).EnumerateArray().Single(z => z.GetProperty("benutzer").GetString() == "alt");
         }
         var vertrieb = await Zeile(Systemrollen.Vertrieb);
@@ -143,7 +143,7 @@ public sealed class KalkulationAltbestandDatenbankTests(DatenbankFixture db) : I
         var versionen = await Zaehle(q, """select sum(version) from "{q}kalkulation".kalkulation""");
         await using var neustart = db.NeuerHost(new() { ["Datenbank:SchemaPraefix"] = q });
         using var admin = neustart.Als(Systemrollen.Administrator, "900");
-        var liste = (await Json(await admin.GetAsync(U("/api/kalkulation")))).EnumerateArray().ToList();
+        var liste = (await Json(await admin.GetAsync(U("/api/kalkulation")))).Zeilen().ToList();
         Assert.Equal(anzahl, await Zaehle(q, """select count(*) from "{q}kalkulation".kalkulation where schnappschuss is not null"""));
         Assert.Equal(versionen, await Zaehle(q, """select sum(version) from "{q}kalkulation".kalkulation"""));
 
@@ -178,7 +178,7 @@ public sealed class KalkulationAltbestandDatenbankTests(DatenbankFixture db) : I
         Assert.Equal("STANDARD", stand.GetProperty("schemaBezug").GetProperty("kennung").GetString());
         Assert.Equal(202.35m, stand.GetProperty("preisJePreiseinheit").GetDecimal());
         Assert.Equal(202.35m, stand.GetProperty("ergebnis").GetProperty("preisJePreiseinheit").GetDecimal());
-        var nachher = (await Json(await admin.GetAsync(U($"/api/kalkulation?nummer={alt.GetProperty("nummer").GetInt32()}")))).EnumerateArray().Single();
+        var nachher = (await Json(await admin.GetAsync(U($"/api/kalkulation?nummer={alt.GetProperty("nummer").GetInt32()}")))).Zeilen().Single();
         Assert.Equal((2, 202.35m), (nachher.GetProperty("regelwerk").GetInt32(), nachher.GetProperty("preisJePreiseinheit").GetDecimal()));
     }
 }

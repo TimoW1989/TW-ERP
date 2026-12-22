@@ -300,7 +300,7 @@ public sealed class BenutzerDatenbankTests(DatenbankFixture db) : IClassFixture<
         {
             Assert.Equal("900", (await Json(ich)).GetProperty("mandant").GetProperty("nummer").GetString());
         }
-        var in900 = (await client.GetFromJsonAsync<JsonElement>(U("/api/kalkulation"))).GetArrayLength();
+        var in900 = (await client.GetFromJsonAsync<JsonElement>(U("/api/kalkulation"))).GetProperty("gesamt").GetInt32();
         Assert.True(in900 > 0);
 
         using (var fremd = await client.PostAsJsonAsync(U("/api/system/ich/mandant"), new { nummer = "777" }))
@@ -314,7 +314,7 @@ public sealed class BenutzerDatenbankTests(DatenbankFixture db) : IClassFixture<
             Assert.Equal("100", ich.GetProperty("mandant").GetProperty("nummer").GetString());
             Assert.Equal(["100", "900"], ich.GetProperty("mandanten").EnumerateArray().Select(m => m.GetProperty("nummer").GetString()));
         }
-        Assert.Equal(0, (await client.GetFromJsonAsync<JsonElement>(U("/api/kalkulation"))).GetArrayLength());
+        Assert.Equal(0, (await client.GetFromJsonAsync<JsonElement>(U("/api/kalkulation"))).GetProperty("gesamt").GetInt32());
 
         using (var anmeldungFremd = await AnmeldungAsync(db.Anonym(), name, "Mandanten-Wechsel-2027", "777"))
         {

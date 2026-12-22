@@ -1,3 +1,4 @@
+import { fehlertext } from '../lib/api'
 import { useEffect, useMemo, useState } from 'react'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { KeineTreffer, Suchfeld, Trefferzahl } from '../components/Liste'
@@ -31,7 +32,7 @@ export function WerkstoffePage({ onOpen }: { onOpen: (r: Route) => void }) {
   useEffect(() => {
     const ctrl = new AbortController()
     getWerkstoffe('', ctrl.signal).then(setListe, (e: unknown) => {
-      if (!ctrl.signal.aborted) setFehler(e instanceof Error ? e.message : String(e))
+      if (!ctrl.signal.aborted) setFehler(fehlertext(e))
     })
     return () => ctrl.abort()
   }, [])

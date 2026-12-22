@@ -26,7 +26,7 @@ public sealed class MaterialDatenbankTests(DatenbankFixture db) : IClassFixture<
     {
         using var antwort = await client.GetAsync(U(pfad));
         Assert.Equal(HttpStatusCode.OK, antwort.StatusCode);
-        return [.. (await Json(antwort)).EnumerateArray()];
+        return [.. (await Json(antwort)).Zeilen()];
     }
 
     private static async Task<JsonElement> Artikel(HttpClient client, string nummer) =>

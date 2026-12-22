@@ -402,6 +402,41 @@ public sealed class UpdateDatenbankTests(DatenbankFixture db) : IClassFixture<Da
         await AufraeumenAsync(host);
     }
 
+    private sealed record Antwort(string Name, string Methode, string Pfad, int Status, string[]? Felder);
+
+    /// <summary>
+    /// Die Oberfläche und ihre nachgestellten Antworten (Vitest, E2E) richten sich nach <c>tests/updateantworten.json</c>; hier antwortet der
+    /// echte Host. Anlass: „Jetzt prüfen“ antwortete 202 ohne Inhalt, die Nachstellung mit 204 verdeckte den Fehler der Oberfläche.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Antworten_des_Hosts_sind_die_der_Oberflaeche()
+    {
+        var vertrag = JsonSerializer.Deserialize<List<Antwort>>(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "updateantworten.json")), JsonSerializerOptions.Web)!;
+        Assert.Equal(["seite", "hinweis", "starten", "abbrechen", "pruefen", "einstellungen"], vertrag.Select(a => a.Name));
+        DienstMeldet();
+        var host = Host();
+        var (client, _) = await AngemeldetAsync(host);
+        using (client)
+        {
+            foreach (var a in vertrag)
+            {
+                using var anfrage = new HttpRequestMessage(new HttpMethod(a.Methode), U(a.Pfad));
+                anfrage.Content = a.Name switch
+                {
+                    "starten" => JsonContent.Create(new { version = Neu, vorlaufMinuten = 5, passwort = Passwort }),
+                    "einstellungen" => JsonContent.Create(new { taeglichPruefen = true, vorlaufMinuten = 5 }),
+                    _ => null,
+                };
+                using var antwort = await client.SendAsync(anfrage);
+                var inhalt = await antwort.Content.ReadAsStringAsync();
+                Assert.True(a.Status == (int)antwort.StatusCode, $"{a.Name}: {antwort.StatusCode} {inhalt}");
+                Assert.Equal(a.Felder?.Order(StringComparer.Ordinal), inhalt.Length == 0 ? null : JsonDocument.Parse(inhalt).RootElement.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+            }
+        }
+        Directory.Delete(Betriebsordner.Auftraege(_betrieb, "dev"), recursive: true);
+        await AufraeumenAsync(host);
+    }
+
     // ---------- Sperren ----------
 
     [DatenbankFact]

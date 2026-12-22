@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Kern;
+using TwErp.Kernel.Data.Suche;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
 using TwErp.Material.Domain;
@@ -81,7 +82,9 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
             a.Property(x => x.ErsetztDurch).HasMaxLength(Artikelregeln.NummerMaxLaenge);
             // Dublettenschutz: je Kunde und Zeichnung ein Artikel; ohne Kunde (null) gilt er nicht.
             a.HasIndex(x => new { x.MandantNummer, x.KundeSchluessel, x.ZeichnungSchluessel }).IsUnique().HasDatabaseName(Zeichnungseindeutigkeit);
-            a.HasIndex(x => new { x.MandantNummer, x.Status });
+            // Liste: Reihenfolge und Zähler (auch „Gesperrte“) allein aus dem Index, ohne die breiten Zeilen zu lesen.
+            a.HasIndex(x => new { x.MandantNummer, x.Status, x.Nummer, x.Id }).IncludeProperties(x => x.Gesperrt);
+            a.HatSuchspalte(x => x.Suche, "nummer", "altnummer", "bezeichnung", "sorte", "farbe", "zeichnungsnummer", "kunde", "kunden_sachnummer", "hersteller_teilenummer");
             // Platten mit Standardzuschnitten lassen sich nicht löschen (409).
             a.HasOne<ArtikelEintrag>().WithMany().HasForeignKey(x => x.AusgangsartikelId).OnDelete(DeleteBehavior.NoAction);
             a.Property(x => x.Form).HasMaxLength(20).IsRequired();
@@ -144,8 +147,9 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
         {
             c.ToTable("charge");
             c.HasKey(x => x.Id);
-            c.HasIndex(x => new { x.MandantNummer, x.Nummer }).IsUnique();
+            c.HasIndex(x => new { x.MandantNummer, x.Nummer }).IsUnique().IncludeProperties(x => x.Id);
             c.HasIndex(x => x.ArtikelId);
+            c.HatSuchspalte(x => x.Suche, "nummer", "artikel_nummer", "lieferanten_charge", "schmelze", "herkunftsbeleg");
             c.Property(x => x.Nummer).HasMaxLength(Chargenregeln.NummerMaxLaenge).IsRequired();
             c.Property(x => x.ArtikelNummer).HasMaxLength(Artikelregeln.NummerMaxLaenge).IsRequired();
             c.Property(x => x.ArtikelIndex).HasMaxLength(Indexregeln.IndexMaxLaenge);

@@ -1,8 +1,18 @@
-import { expect, type Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { expect, type Page, type Route } from '@playwright/test'
 
 // Simulierter Betriebsdienst für die Oberfläche: spielt /api/system/update samt Neustart des Hosts nach. Der E2E-Host ist keine
 // eingerichtete Installation, und ein echter Hinweis beträfe alle gleichzeitig laufenden Tests. Den echten Weg über die Dateien
 // prüfen BetriebsdienstTests (Dienst) und UpdateDatenbankTests (Host).
+
+/** Status und Felder der echten Antworten; dass der Host so antwortet, prüft UpdateDatenbankTests mit derselben Datei. */
+const ANTWORTEN = JSON.parse(readFileSync('tests/updateantworten.json', 'utf8')) as { name: string; status: number; felder: string[] | null }[]
+const antworteWie = (r: Route, name: string, inhalt?: object | null) => {
+  const wie = ANTWORTEN.find((a) => a.name === name)
+  if (!wie) throw new Error(`Antwort ${name} fehlt in tests/updateantworten.json`)
+  expect(inhalt ? Object.keys(inhalt).sort() : null, `Felder der Antwort „${name}“`).toEqual(wie.felder?.toSorted() ?? null)
+  return r.fulfill(inhalt ? { status: wie.status, json: inhalt } : { status: wie.status })
+}
 
 const ALT = '2026.12.14'
 const NEU = '2026.12.15'
@@ -45,24 +55,24 @@ export class Updatedienst {
     await page.route('**/api/system/update/**', (r) => this.antworte(r))
   }
 
-  private async antworte(r: import('@playwright/test').Route) {
+  private async antworte(r: Route) {
     if (!this.erreichbar) return r.abort('connectionrefused')
     const pfad = new URL(r.request().url()).pathname.replace('/api/system/update', '')
     const methode = r.request().method()
     if (methode === 'GET' && pfad === '/hinweis') {
       const l = this.lauf
-      return r.fulfill({ json: { jetzt: this.jetzt(), version: this.version, lauf: l && { status: l.status, auf: l.auf, faelligAm: l.faelligAm, schritt: l.schritt } } })
+      return antworteWie(r, 'hinweis', { jetzt: this.jetzt(), version: this.version, lauf: l && { status: l.status, auf: l.auf, faelligAm: l.faelligAm, schritt: l.schritt } })
     }
-    if (methode === 'GET') return r.fulfill({ json: this.seite() })
+    if (methode === 'GET') return antworteWie(r, 'seite', this.seite())
     expect(r.request().headers()['x-tw-anfrage']).toBe('1')
-    if (pfad === '/pruefen') { this.geprueft++; return r.fulfill({ status: 202 }) }
-    if (pfad === '/abbrechen') { this.beende('abgebrochen', 'Abgebrochen von chef.'); return r.fulfill({ status: 204 }) }
-    if (pfad === '/einstellungen') { this.einstellungen = r.request().postDataJSON() as typeof this.einstellungen; return r.fulfill({ status: 204 }) }
+    if (pfad === '/pruefen') { this.geprueft++; return antworteWie(r, 'pruefen') }
+    if (pfad === '/abbrechen') { this.beende('abgebrochen', 'Abgebrochen von chef.'); return antworteWie(r, 'abbrechen') }
+    if (pfad === '/einstellungen') { this.einstellungen = r.request().postDataJSON() as typeof this.einstellungen; return antworteWie(r, 'einstellungen') }
     const e = r.request().postDataJSON() as { version: string; vorlaufMinuten: number; passwort: string }
     this.startanfragen.push(e)
     if (e.passwort !== 'richtig') return r.fulfill({ status: 400, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Update nicht gestartet', status: 400, errors: { passwort: ['Passwort falsch, oder das Konto ist nach mehreren Fehlversuchen gesperrt.'] } }) })
     this.plane(e.vorlaufMinuten)
-    return r.fulfill({ status: 202, json: this.lauf })
+    return antworteWie(r, 'starten', this.lauf)
   }
 
   plane(minuten: number) {

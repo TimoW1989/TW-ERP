@@ -4,7 +4,7 @@ import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
-import { ApiError } from '../lib/api'
+import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { mitFehlerfokus } from '../lib/fokus'
 import {
@@ -21,7 +21,6 @@ import {
 import { useFormular, useUngesichert } from '../lib/ungesichert'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** Nummernkreise (SNRO): Bereich, Stand und Warnung je Kreis; Bereich und Warnschwelle pflegt der Administrator. */
 export function NummernkreisePage() {
@@ -38,7 +37,7 @@ export function NummernkreisePage() {
   useEffect(() => {
     const ctrl = new AbortController()
     getNummernkreise(ctrl.signal).then(setListe, (e: unknown) => {
-      if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Nummernkreise nicht geladen.', text: text(e) })
+      if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Nummernkreise nicht geladen.', text: fehlertext(e) })
     })
     return () => ctrl.abort()
   }, [stand])
@@ -66,7 +65,7 @@ export function NummernkreisePage() {
       setMeldung({ tone: 'positive', title: `Nummernkreis ${neu.bezeichnung} gesichert.`, text: neu.bis === null ? '' : `${freiText(neu)} Nummern frei, Warnung ab ${neu.warnschwelleProzent} %.` })
     } catch (e) {
       if (e instanceof ApiError && e.status === 400) mitFehlerfokus(() => setFehler(e.fields))
-      setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: text(e), neuLaden: e instanceof ApiError && e.status === 409 })
+      setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: fehlertext(e), neuLaden: e instanceof ApiError && e.status === 409 })
     } finally {
       setArbeitet(false)
     }

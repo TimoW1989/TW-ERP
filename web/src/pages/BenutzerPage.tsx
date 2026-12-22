@@ -6,7 +6,7 @@ import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
-import { ApiError, type MandantInfo } from '../lib/api'
+import { ApiError, type MandantInfo, fehlertext } from '../lib/api'
 import {
   createBenutzer, deleteBenutzer, entsperren, getBenutzer, getBenutzerliste, getRollen, getVerwalteteMandanten, setzePasswort, updateBenutzer,
   type Benutzer, type BenutzerEingabe, type Rolle,
@@ -20,7 +20,6 @@ import { useObjektname } from '../lib/objektname'
 import { bestaetige } from '../lib/rueckfrage'
 import { meldeNachWechsel } from '../lib/seitenmeldung'
 
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const zeit = (iso: string | null) => (iso ? new Date(iso).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–')
 
 export function benutzerStatus(b: Pick<Benutzer, 'aktiv' | 'gesperrt' | 'passwortWechselNoetig'>): { text: string; ton: 'positive' | 'negative' | 'warning' | 'neutral' } {
@@ -39,7 +38,7 @@ export function BenutzerlistePage({ onOpen }: { onOpen: (r: Route) => void }) {
 
   useEffect(() => {
     const ctrl = new AbortController()
-    getBenutzerliste(ctrl.signal).then(setListe, (e: unknown) => { if (!ctrl.signal.aborted) setFehler(text(e)) })
+    getBenutzerliste(ctrl.signal).then(setListe, (e: unknown) => { if (!ctrl.signal.aborted) setFehler(fehlertext(e)) })
     return () => ctrl.abort()
   }, [])
 
@@ -145,7 +144,7 @@ export function BenutzerPage({ id, onOpen }: { id: string; onOpen: (r: Route) =>
 
   useEffect(() => {
     const ctrl = new AbortController()
-    const fehler = (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ ok: false, text: text(e) }) }
+    const fehler = (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ ok: false, text: fehlertext(e) }) }
     getVerwalteteMandanten(ctrl.signal).then((m) => {
       setMandanten(m)
       const einziger = m.length === 1 ? m[0]?.nummer : undefined
@@ -172,7 +171,7 @@ export function BenutzerPage({ id, onOpen }: { id: string; onOpen: (r: Route) =>
 
   const fehlerAnzeigen = (e: unknown) => {
     mitFehlerfokus(() => setFelder(e instanceof ApiError ? e.fields : {}))
-    setMeldung({ ok: false, text: text(e) })
+    setMeldung({ ok: false, text: fehlertext(e) })
   }
 
   const sichern = async () => {

@@ -6,7 +6,8 @@ import { Field, fieldAria } from '../components/Field'
 import { Figure } from '../components/Figure'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
-import { ApiError } from '../lib/api'
+import { sucheCharge, sucheChargenartikel, useArtikelZu } from '../lib/auswahlsuche'
+import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import {
   chargenformularAus,
@@ -42,7 +43,7 @@ import {
   type Rezyklatbefund,
 } from '../lib/chargen'
 import { formatDate, formatTag, isoDate } from '../lib/datum'
-import { einheitenauswahl, getArtikelliste, getArtikelStamm, mengeText, type Artikel, type ArtikelStamm } from '../lib/material'
+import { einheitenauswahl, getArtikelStamm, mengeText, type ArtikelStamm } from '../lib/material'
 import { hrefFor, type Route } from '../lib/router'
 import { formularstand, useFormular, useUngesichert } from '../lib/ungesichert'
 import { mitFehlerfokus } from '../lib/fokus'
@@ -50,8 +51,8 @@ import { bestaetige } from '../lib/rueckfrage'
 import { meldeNachWechsel } from '../lib/seitenmeldung'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const ARTIKELSPALTEN = [{ kopf: 'Artikel', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Werkstoff', gedaempft: true }]
+const CHARGENSPALTEN = [{ kopf: 'Charge', mono: true }, { kopf: 'Artikel' }, { kopf: 'Nicht verwendet', ende: true }]
 const MASSFORMEN = new Set(['Platte', 'Blech', 'StangeRund', 'StangeVierkant', 'StangeSechskant', 'Flach', 'Rohr', 'RohrRechteck', 'Profil'])
 
 /** Charge anlegen (MSC1, optional aus einer Eltern-Charge), ändern (MSC2) oder anzeigen (MSC3). Strg+S sichert, Esc verwirft nach Rückfrage, F3 zur Liste. */
@@ -63,7 +64,6 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
   const heute = isoDate(new Date())
   const [stamm, setStamm] = useState<Chargenstamm | null>(null)
   const [artikelStamm, setArtikelStamm] = useState<ArtikelStamm | null>(null)
-  const [artikelliste, setArtikelliste] = useState<Artikel[]>([])
   const [c, setC] = useState<Charge | null>(null)
   const { form, setForm, laden, geaendert } = useFormular<ChargeFormular>(() => leeresChargenformular(heute))
   const freigeben = useUngesichert(geaendert && !nurLesen)
@@ -92,10 +92,9 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
 
   useEffect(() => {
     const ctrl = new AbortController()
-    const fehlt = (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Auswahllisten nicht geladen.', text: text(e) }) }
+    const fehlt = (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Auswahllisten nicht geladen.', text: fehlertext(e) }) }
     getChargenstamm(ctrl.signal).then(setStamm, fehlt)
     getArtikelStamm(ctrl.signal).then(setArtikelStamm, fehlt)
-    getArtikelliste({}, ctrl.signal).then((l) => setArtikelliste(l.filter((a) => a.chargenpflichtig && !a.gesperrt)), fehlt)
     return () => ctrl.abort()
   }, [])
 
@@ -125,7 +124,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
       (e: unknown) => {
         if (ctrl.signal.aborted) return
         setLaedt(false)
-        setMeldung({ tone: 'negative', title: 'Charge nicht geladen.', text: text(e) })
+        setMeldung({ tone: 'negative', title: 'Charge nicht geladen.', text: fehlertext(e) })
       },
     )
     return () => ctrl.abort()
@@ -155,7 +154,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
         mitFehlerfokus(() => setFeldfehler(e.fields))
         setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: e.message })
       } else {
-        setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: text(e) })
+        setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: fehlertext(e) })
       }
     } finally {
       setSichert(false)
@@ -190,7 +189,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
       meldeNachWechsel(`Charge ${c.nummer} gelöscht.`)
       onOpen({ page: 'chargen' })
     } catch (e) {
-      setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e) })
+      setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: fehlertext(e) })
     }
   }
 
@@ -199,7 +198,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
     try {
       setBefund(await pruefeRezyklat(c.nummer))
     } catch (e) {
-      setMeldung({ tone: 'negative', title: 'Nicht geprüft.', text: text(e) })
+      setMeldung({ tone: 'negative', title: 'Nicht geprüft.', text: fehlertext(e) })
     }
   }
 
@@ -232,7 +231,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
   const f = (feld: string) => ({ id: `msc-${feld}`, error: feldfehler[feld] })
   const cId = c?.id
   const ladeAenderungen = useCallback((signal: AbortSignal) => getChargeAenderungen(cId ?? '', signal), [cId])
-  const artikel = artikelliste.find((a) => a.nummer === form.artikel.trim())
+  const artikel = useArtikelZu(form.artikel)
   const form2 = artikel?.form ?? null
   const mitMass = form2 !== null && MASSFORMEN.has(form2)
   const einheiten = einheitenauswahl(artikelStamm, [form.einheit, ...form.eltern.map((b) => b.einheit)])
@@ -305,7 +304,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
                   </Field>
                   <Field {...f('artikel')} label="Artikel" required hint={artikel ? `${artikel.bezeichnung} · ${REZYKLAT[artikel.rezyklat] ?? artikel.rezyklat}` : 'Nur chargenpflichtige Artikel'}>
                     <Auswahlliste id="msc-artikel" className="tw-auswahl-mono" freitext value={form.artikel} maxLength={20} aria-required="true" onChange={setze('artikel')} keineTreffer="Kein chargenpflichtiger Artikel gefunden."
-                      spalten={ARTIKELSPALTEN} eintraege={artikelliste.map((a) => ({ wert: a.nummer, text: a.nummer, zellen: [a.nummer, a.bezeichnung, a.werkstoff ?? '–'], suche: a.werkstoffKurzname ?? undefined }))} {...fieldAria('msc-artikel', feldfehler.artikel, 'hint')} />
+                      spalten={ARTIKELSPALTEN} lade={sucheChargenartikel} {...fieldAria('msc-artikel', feldfehler.artikel, 'hint')} />
                   </Field>
                   <Field {...f('stufe')} label="Stufe" required hint={stamm?.stufen.find((s) => s.wert === form.stufe)?.herkunft ? `Herkunft ${stamm.stufen.find((s) => s.wert === form.stufe)?.herkunft}` : null}>
                     <Auswahlliste id="msc-stufe" value={form.stufe} aria-required="true" onChange={setze('stufe')} eintraege={stamm?.stufen ?? []} {...fieldAria('msc-stufe', feldfehler.stufe, 'hint')} />
@@ -405,7 +404,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
                           <Fragment key={i}>
                           <tr>
                             <td>
-                              <input className="tw-input tw-input-cell tw-mono" aria-label={`Eltern-Charge ${i + 1}`} value={b.charge} maxLength={20} autoComplete="off" onChange={setzeBezug(i, 'charge')} aria-invalid={fehler ? true : undefined} />
+                              <Auswahlliste zelle className="tw-auswahl-mono" freitext aria-label={`Eltern-Charge ${i + 1}`} value={b.charge} maxLength={20} onChange={setzeBezug(i, 'charge')} spalten={CHARGENSPALTEN} lade={sucheCharge} keineTreffer="Keine Charge gefunden." aria-invalid={fehler ? true : undefined} />
                               {fehler ? <p className="tw-msg tw-msg-error">{fehler}</p> : null}
                             </td>
                             <td>
@@ -559,7 +558,7 @@ function Zeugnisse({ charge, eigene, geerbt, aendern, nurAnzeigen, onGeaendert }
       setFehler({})
       onGeaendert({ tone: 'positive', title: `Zeugnis ${z.nummer} angelegt.`, text: `${z.artText} an Charge ${charge.nummer}.` })
     } catch (e) {
-      mitFehlerfokus(() => setFehler(e instanceof ApiError ? { ...e.fields, '': e.message } : { '': text(e) }))
+      mitFehlerfokus(() => setFehler(e instanceof ApiError ? { ...e.fields, '': e.message } : { '': fehlertext(e) }))
     }
   }
   const loesen = async (z: Chargenzeugnis) => {
@@ -570,7 +569,7 @@ function Zeugnisse({ charge, eigene, geerbt, aendern, nurAnzeigen, onGeaendert }
       else await updateZeugnis(z.zeugnis.id, { art: z.zeugnis.art, nummer: z.zeugnis.nummer, aussteller: z.zeugnis.aussteller, datum: z.zeugnis.datum, dokument: z.zeugnis.dokument, chargen: rest, version: z.zeugnis.version })
       onGeaendert({ tone: 'positive', title: `Zeugnis ${z.zeugnis.nummer} gelöst.`, text: rest.length === 0 ? 'Es hing an keiner weiteren Charge und ist gelöscht.' : `Hängt weiter an ${rest.join(', ')}.` })
     } catch (e) {
-      onGeaendert({ tone: 'negative', title: 'Zeugnis nicht gelöst.', text: text(e) })
+      onGeaendert({ tone: 'negative', title: 'Zeugnis nicht gelöst.', text: fehlertext(e) })
     }
   }
   const zeile = (z: Chargenzeugnis, loesbar: boolean) => (

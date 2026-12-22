@@ -1,25 +1,14 @@
-import { useEffect, useMemo, useState } from 'react'
+import { fehlertext } from '../lib/api'
+import { useEffect, useState } from 'react'
 import { Auswahlliste } from '../components/Auswahlliste'
-import { KeineTreffer, Suchfeld, Trefferzahl } from '../components/Liste'
+import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { useDarf } from '../lib/berechtigungen'
-import { indexText, listenbruecke, getArtikelliste, getArtikelStamm, getArtikelvorlagen, getWerkstoffe, type Artikel, type Artikelart, type Artikelauswahl, type ArtikelStamm, type Werkstoff } from '../lib/material'
+import { formatNumber } from '../lib/format'
+import { useListe, useListenzustand } from '../lib/listen'
+import { artikelUrl, indexText, listenbruecke, getArtikelStamm, getArtikelvorlagen, getWerkstoffe, type Artikel, type Artikelart, type Artikelauswahl, type Artikelliste, type ArtikelStamm, type Werkstoff } from '../lib/material'
 import { hrefFor, type Route } from '../lib/router'
-import { sucher } from '../lib/suche'
-
-/** Suche (lib/suche) über Nummer, Altnummer, Bezeichnung, Werkstoff mit Kurznamen, Farbe, Sorte, Zeichnung, Kunde und Hersteller-Teilenummer; Filter Art, Form und Werkstoff; gesperrte optional. */
-export function filterArtikel(liste: readonly Artikel[], suche: string, form: string, werkstoff: string, gesperrteAnzeigen = true, art = ''): Artikel[] {
-  const trifft = sucher(suche)
-  return liste.filter(
-    (a) =>
-      (gesperrteAnzeigen || !a.gesperrt) &&
-      (!art || a.art === art) &&
-      (!form || a.form === form) &&
-      (!werkstoff || a.werkstoff === werkstoff) &&
-      trifft(a.nummer, a.bezeichnung, a.werkstoff, a.werkstoffBezeichnung, a.werkstoffKurzname, a.farbe, a.sorte, a.zeichnungsnummer, a.kunde, a.kundenSachnummer, a.altnummer, a.herstellerTeilenummer),
-  )
-}
 
 const AUSWAHL: readonly { wert: Artikelauswahl; text: string }[] = [
   { wert: 'Freigegeben', text: 'Freigegebene' },
@@ -34,36 +23,28 @@ export function ArtikellistePage({ onOpen }: { onOpen: (r: Route) => void }) {
   const darf = useDarf()
   const aendern = darf('material.artikel.aendern')
   const werkstoffSehen = darf('material.werkstoff.sehen')
-  const [liste, setListe] = useState<Artikel[] | null>(null)
   const [stamm, setStamm] = useState<ArtikelStamm | null>(null)
   const [werkstoffe, setWerkstoffe] = useState<Werkstoff[]>([])
-  const [fehler, setFehler] = useState<string | null>(null)
-  const [suche, setSuche] = useState('')
+  const [stammfehler, setStammfehler] = useState<string | null>(null)
   const [arten, setArten] = useState<Artikelart[]>([])
-  const [art, setArt] = useState('')
-  const [auswahl, setAuswahl] = useState<Artikelauswahl>('Freigegeben')
-  const [form, setForm] = useState('')
-  const [werkstoff, setWerkstoff] = useState('')
-  const [gesperrteAnzeigen, setGesperrteAnzeigen] = useState(false)
+  const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '', art: '', form: '', werkstoff: '', auswahl: 'Freigegeben', gesperrte: '' }, 'nummer')
+  const { liste, aktuell, fehler: listenfehler } = useListe<Artikelliste>(artikelUrl({
+    suche: filter.suche, art: filter.art, form: filter.form, werkstoff: filter.werkstoff, auswahl: filter.auswahl as Artikelauswahl, gesperrt: filter.gesperrte ? undefined : false, sortierung, seite,
+  }), blaettere)
+  const fehler = listenfehler ?? stammfehler
 
   useEffect(() => {
     const ctrl = new AbortController()
-    const fehlt = (e: unknown) => { if (!ctrl.signal.aborted) setFehler(e instanceof Error ? e.message : String(e)) }
+    const fehlt = (e: unknown) => { if (!ctrl.signal.aborted) setStammfehler(fehlertext(e)) }
     getArtikelStamm(ctrl.signal).then(setStamm, fehlt)
     getArtikelvorlagen(ctrl.signal).then((v) => setArten(v.arten), fehlt)
     if (werkstoffSehen) getWerkstoffe('', ctrl.signal).then(setWerkstoffe, fehlt)
     return () => ctrl.abort()
   }, [werkstoffSehen])
-  useEffect(() => {
-    const ctrl = new AbortController()
-    getArtikelliste({ auswahl }, ctrl.signal).then(setListe, (e: unknown) => { if (!ctrl.signal.aborted) setFehler(e instanceof Error ? e.message : String(e)) })
-    return () => ctrl.abort()
-  }, [auswahl])
 
-  const sichtbar = useMemo(() => filterArtikel(liste ?? [], suche, form, werkstoff, gesperrteAnzeigen, art), [liste, suche, form, werkstoff, gesperrteAnzeigen, art])
-  const gesperrt = liste?.filter((a) => a.gesperrt).length ?? 0
-  const vorartikel = auswahl === 'MitVorartikeln' ? sichtbar.filter((a) => a.status === 'Vorartikel').length : 0
-  const zuruecksetzen = () => { setSuche(''); setArt(''); setForm(''); setWerkstoff(''); setGesperrteAnzeigen(false) }
+  const zeilen = liste?.zeilen ?? []
+  const vorartikel = liste?.vorartikel ?? 0
+  const alleZeigen = () => zuruecksetzen({ auswahl: filter.auswahl })
   const ziel = (a: Artikel): Route => ({ page: 'artikel', nummer: a.nummer, nurAnzeigen: !aendern })
 
   return (
@@ -79,7 +60,7 @@ export function ArtikellistePage({ onOpen }: { onOpen: (r: Route) => void }) {
           {werkstoffSehen ? <a className="tw-btn" href={hrefFor({ page: 'werkstoffe' })}>Werkstoffe</a> : null}
           {darf('system.mengeneinheit.sehen') ? <a className="tw-btn" href={hrefFor({ page: 'einheiten' })}>Mengeneinheiten</a> : null}
           {darf('material.artikel.anlegen') ? (
-            <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => onOpen({ page: 'artikel-anlegen', vorlage: art || undefined })}>Artikel anlegen</button>
+            <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => onOpen({ page: 'artikel-anlegen', vorlage: filter.art || undefined })}>Artikel anlegen</button>
           ) : null}
         </div>
       </header>
@@ -87,51 +68,51 @@ export function ArtikellistePage({ onOpen }: { onOpen: (r: Route) => void }) {
       <div className="tw-listbody">
         {fehler ? <MessageStrip tone="negative" title="Artikel nicht geladen.">{fehler}</MessageStrip> : null}
         <div className="tw-filterbar" role="search">
-          <Suchfeld id="mm-suche" placeholder="Nummer, Bezeichnung, Werkstoff, Farbe …" value={suche} onChange={setSuche} treffer={sichtbar} onOeffne={(a) => onOpen(ziel(a))} />
+          <Suchfeld id="mm-suche" placeholder="Nummer, Bezeichnung, Werkstoff, Farbe …" value={filter.suche} onChange={(suche) => setze({ suche })} treffer={zeilen} aktuell={aktuell} onOeffne={(a) => onOpen(ziel(a))} />
           <div className="tw-field">
             <label htmlFor="mm-artfilter" className="tw-label">Artikelart</label>
             <div className="tw-control tw-control-select">
-              <Auswahlliste id="mm-artfilter" value={art} onChange={(e) => setArt(e.target.value)} leer="Alle Arten" eintraege={arten.map((x) => ({ wert: x.art, text: `${x.ziffer} ${x.bezeichnung}` }))} />
+              <Auswahlliste id="mm-artfilter" value={filter.art} onChange={(e) => setze({ art: e.target.value })} leer="Alle Arten" eintraege={arten.map((x) => ({ wert: x.art, text: `${x.ziffer} ${x.bezeichnung}` }))} />
             </div>
           </div>
           <div className="tw-field">
             <label htmlFor="mm-form" className="tw-label">Form</label>
             <div className="tw-control tw-control-select">
-              <Auswahlliste id="mm-form" value={form} onChange={(e) => setForm(e.target.value)} leer="Alle Formen" eintraege={stamm?.formen.map((x) => ({ wert: x.form, text: x.bezeichnung })) ?? []} />
+              <Auswahlliste id="mm-form" value={filter.form} onChange={(e) => setze({ form: e.target.value })} leer="Alle Formen" eintraege={stamm?.formen.map((x) => ({ wert: x.form, text: x.bezeichnung })) ?? []} />
             </div>
           </div>
           <div className="tw-field">
             <label htmlFor="mm-werkstoff" className="tw-label">Werkstoff</label>
             <div className="tw-control tw-control-select">
-              <Auswahlliste id="mm-werkstoff" value={werkstoff} onChange={(e) => setWerkstoff(e.target.value)} filter leer="Alle Werkstoffe" keineTreffer="Kein Werkstoff gefunden."
+              <Auswahlliste id="mm-werkstoff" value={filter.werkstoff} onChange={(e) => setze({ werkstoff: e.target.value })} filter leer="Alle Werkstoffe" keineTreffer="Kein Werkstoff gefunden."
                 spalten={WERKSTOFFSPALTEN} eintraege={werkstoffe.map((w) => ({ wert: w.nummer, text: `${w.nummer} · ${w.bezeichnung}`, zellen: [w.nummer, w.bezeichnung, w.art], suche: w.kurzname ?? undefined }))} />
             </div>
           </div>
           <div className="tw-field">
             <label htmlFor="mm-auswahl" className="tw-label">Status</label>
             <div className="tw-control tw-control-select">
-              <Auswahlliste id="mm-auswahl" value={auswahl} onChange={(e) => { setListe(null); setAuswahl(e.target.value as Artikelauswahl) }} eintraege={AUSWAHL} />
+              <Auswahlliste id="mm-auswahl" value={filter.auswahl} onChange={(e) => setze({ auswahl: e.target.value })} eintraege={AUSWAHL} />
             </div>
           </div>
           <label className="tw-check tw-filterbar-check">
-            <input type="checkbox" role="switch" checked={gesperrteAnzeigen} onChange={(e) => setGesperrteAnzeigen(e.target.checked)} />
-            Gesperrte anzeigen ({gesperrt})
+            <input type="checkbox" role="switch" checked={filter.gesperrte !== ''} onChange={(e) => setze({ gesperrte: e.target.checked ? 'ja' : '' })} />
+            Gesperrte anzeigen ({formatNumber(liste?.gesperrt ?? 0, 0)})
           </label>
-          <Trefferzahl sichtbar={sichtbar.length} gesamt={liste?.length ?? null} mehrzahl="Artikeln" einzahl="Artikel" zusatz={vorartikel ? `davon ${vorartikel} Vorartikel` : undefined} />
+          <Trefferzahl sichtbar={liste?.treffer ?? 0} gesamt={liste?.gesamt ?? null} mehrzahl="Artikeln" einzahl="Artikel" zusatz={vorartikel ? `davon ${formatNumber(vorartikel, 0)} Vorartikel` : undefined} />
         </div>
 
         <section className="tw-card" aria-labelledby="mm-liste-titel">
           <h2 id="mm-liste-titel" className="tw-visually-hidden">Artikelliste</h2>
           <div className="tw-tabelle-region">
-            <table className="tw-table tw-table-list" aria-labelledby="mm-liste-titel">
+            <table className="tw-table tw-table-list" aria-labelledby="mm-liste-titel" aria-busy={!aktuell}>
               <thead>
                 <tr>
-                  <th scope="col" className="tw-col-key">Artikel</th>
-                  <th scope="col">Bezeichnung</th>
+                  <Sortierkopf feld="nummer" className="tw-col-key" sortierung={sortierung} onSortiere={sortiere}>Artikel</Sortierkopf>
+                  <Sortierkopf feld="bezeichnung" sortierung={sortierung} onSortiere={sortiere}>Bezeichnung</Sortierkopf>
                   <th scope="col">Art · Vorlage</th>
                   <th scope="col">Maße</th>
                   <th scope="col">Werkstoff</th>
-                  <th scope="col">Zeichnung · Index</th>
+                  <Sortierkopf feld="zeichnungsnummer" sortierung={sortierung} onSortiere={sortiere}>Zeichnung · Index</Sortierkopf>
                   <th scope="col">Lager</th>
                   <th scope="col">Umrechnung</th>
                   <th scope="col">Charge</th>
@@ -139,7 +120,7 @@ export function ArtikellistePage({ onOpen }: { onOpen: (r: Route) => void }) {
                 </tr>
               </thead>
               <tbody>
-                {sichtbar.map((a) => {
+                {zeilen.map((a) => {
                   return (
                     <tr key={a.id} className="tw-row-link" onClick={() => onOpen(ziel(a))}>
                       <td className="tw-mono">
@@ -161,12 +142,13 @@ export function ArtikellistePage({ onOpen }: { onOpen: (r: Route) => void }) {
                     </tr>
                   )
                 })}
-                {liste && sichtbar.length === 0 ? (
-                  <KeineTreffer spalten={10} leer={liste.length === 0} leerText="Noch keine Artikel angelegt. Mit „Artikel anlegen“ beginnen." text="Kein Artikel passt zur Suche." onZuruecksetzen={zuruecksetzen} />
+                {liste && zeilen.length === 0 ? (
+                  <KeineTreffer spalten={10} leer={liste.gesamt === 0} leerText="Noch keine Artikel angelegt. Mit „Artikel anlegen“ beginnen." text="Kein Artikel passt zur Suche." onZuruecksetzen={alleZeigen} />
                 ) : null}
               </tbody>
             </table>
           </div>
+          <Seitenwahl liste={liste} onSeite={blaettere} />
         </section>
       </div>
     </div>

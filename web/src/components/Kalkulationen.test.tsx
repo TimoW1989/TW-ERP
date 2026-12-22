@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { KalkulationUebersicht } from '../lib/api'
-import { filterKalkulationen, KalkulationenPage } from '../pages/KalkulationenPage'
+import { KalkulationenPage } from '../pages/KalkulationenPage'
 import { mitRechten } from '../testdaten/ich'
 
+beforeEach(() => window.history.replaceState(null, '', '#/kalkulationen'))
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
@@ -15,17 +16,17 @@ const liste: KalkulationUebersicht[] = [
   { id: 'a', nummer: 1, bezeichnung: 'Konsole 3 mm', losgroesse: 50, herstellkostenJeStueck: 19.05, verkaufspreisJeStueck: 25.0336, preiseinheit: 1, preisJePreiseinheit: 202.36, positionswert: 202.36, regelwerk: 1, version: 3, erstelltAm: '2026-12-20T08:00:00Z', geaendertAm: '2026-12-20T10:00:00Z' },
 ]
 
-describe('filterKalkulationen', () => {
-  it('sucht in Nummer und Bezeichnung, Groß-/Kleinschreibung egal', () => {
-    expect(filterKalkulationen(liste, 'HALTER').map((k) => k.nummer)).toEqual([2])
-    expect(filterKalkulationen(liste, ' 1 ').map((k) => k.nummer)).toEqual([1])
-    expect(filterKalkulationen(liste, '')).toHaveLength(2)
-  })
-})
+/** Server mit zwei Kalkulationen; „sucht“ nur nach dem Wort in der Bezeichnung. */
+const server = (zeilen: object[]) => vi.stubGlobal('fetch', vi.fn((url: string) => {
+  const suche = new URLSearchParams(url.split('?')[1]).get('suche') ?? ''
+  const treffer = zeilen.filter((k) => JSON.stringify(k).toLowerCase().includes(suche))
+  return Promise.resolve(new Response(JSON.stringify({ zeilen: treffer, treffer: treffer.length, gesamt: zeilen.length, seite: 1, groesse: 100 }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+}))
+const gefragt = () => String(vi.mocked(fetch).mock.lastCall?.[0])
 
 describe('KalkulationenPage', () => {
   it('zeigt Nummer, Bezeichnung, Schema, Losgröße, HK, Preis je PE, PE, Positionswert und Datum; Zeile öffnet KA02', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify(liste), { status: 200, headers: { 'Content-Type': 'application/json' } }))))
+    server(liste)
     const onOpen = vi.fn()
     render(mitRechten(['kalkulation.kalkulation.sehen', 'kalkulation.kalkulation.anlegen', 'kalkulation.details.sehen'], <KalkulationenPage onOpen={onOpen} />))
 
@@ -43,11 +44,20 @@ describe('KalkulationenPage', () => {
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Suche' }), { target: { value: 'konsole' } })
     await waitFor(() => expect(screen.getByText('1 von 2 Kalkulationen')).toBeTruthy())
+    expect(window.location.hash).toBe('#/kalkulationen?suche=konsole')
+
+    // Sortieren: aufsteigend, dann absteigend; steht in der Adresse und am Spaltenkopf.
+    fireEvent.click(screen.getByRole('button', { name: 'Positionswert' }))
+    await waitFor(() => expect(gefragt()).toBe('/api/kalkulation?suche=konsole&sortierung=positionswert'))
+    fireEvent.click(screen.getByRole('button', { name: 'Positionswert' }))
+    await waitFor(() => expect(gefragt()).toContain('sortierung=-positionswert'))
+    expect(screen.getByRole('columnheader', { name: 'Positionswert' }).getAttribute('aria-sort')).toBe('descending')
+    expect(window.location.hash).toBe('#/kalkulationen?suche=konsole&sortierung=-positionswert')
   })
 
   it('ohne details.sehen und anlegen: keine HK-Spalte, kein Anlegen (Vertrieb)', async () => {
     const ohneHk = liste.map(({ herstellkostenJeStueck: _, ...k }) => k)
-    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify(ohneHk), { status: 200, headers: { 'Content-Type': 'application/json' } }))))
+    server(ohneHk)
     render(mitRechten(['kalkulation.kalkulation.sehen'], <KalkulationenPage onOpen={vi.fn()} />))
     const zeile = await screen.findByRole('row', { name: /Halter 5 mm S355/ })
     expect(zeile.textContent).toMatch(/16,40\s€/)

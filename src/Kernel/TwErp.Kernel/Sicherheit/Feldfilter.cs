@@ -121,6 +121,28 @@ public static class Feldfilter
     }
 
     /// <summary>
+    /// Feldberechtigung, die dem Benutzer für dieses Feld einer Zeile fehlt; null = er darf es sehen. Dieselben zwei Regeln wie bei der
+    /// Ausgabe (Feldname im Manifest des Moduls, <see cref="FeldrechtAttribute"/> am record).
+    /// </summary>
+    public static async Task<string?> FehlendesFeldrechtAsync(HttpContext http, Type zeile, string feld)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        ArgumentNullException.ThrowIfNull(zeile);
+        var modul = Modul(http.Request.Path);
+        var noetig = (http.RequestServices.GetService<Berechtigungskatalog>()?.Alle ?? [])
+            .Where(b => b.IstFeld && b.Modul == modul && b.Felder?.Contains(feld, StringComparer.OrdinalIgnoreCase) == true)
+            .Select(b => b.Schluessel)
+            .Concat(zeile.GetProperty(feld, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase)?.GetCustomAttribute<FeldrechtAttribute>() is { } recht ? [recht.Schluessel] : [])
+            .ToList();
+        if (noetig.Count == 0)
+        {
+            return null;
+        }
+        var rechte = await http.RequestServices.GetRequiredService<IBerechtigungen>().SchluesselAsync(http.RequestAborted);
+        return noetig.FirstOrDefault(s => !rechte.Contains(s));
+    }
+
+    /// <summary>
     /// Serialisiert ohne die Eigenschaften, deren <see cref="FeldrechtAttribute"/> in <paramref name="fehlend"/> steht
     /// (ganz weggelassen, wie beim namensbasierten Filter).
     /// </summary>

@@ -1,9 +1,9 @@
+import { fehlertext } from '../../lib/api'
 import { useState } from 'react'
 import { ABWEICHUNG, updateVorartikel, type VorartikelAntwort, type VorartikelBerichtigung } from '../../lib/vorartikel'
 import { Card } from '../Card'
 import { MessageStrip } from '../MessageStrip'
 
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /**
  * Was nach dem Erfassen noch eine Entscheidung braucht: Angaben der Anfrage, die vom bekannten Artikel abweichen (vorhanden/neu), und
@@ -25,7 +25,7 @@ export function Anfrageabgleich({ antwort, onGeaendert }: { antwort: VorartikelA
       setStand((s) => ({ ...s, version: r.version, werkstoffvorschlaege: r.werkstoffvorschlaege, abweichungen: s.abweichungen.filter((a) => a.feld !== erledigt) }))
       onGeaendert()
     } catch (e) {
-      setFehler(text(e))
+      setFehler(fehlertext(e))
     } finally {
       setArbeitet(false)
     }

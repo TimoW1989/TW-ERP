@@ -2,6 +2,7 @@
 // Schreibende Anfragen tragen den CSRF-Kopf X-TW-Anfrage; 401 außerhalb der Anmeldung meldet „abgemeldet“.
 
 import type { Energiebedarf } from './betriebsmittel'
+import { listenUrl, type Listenseite } from './listenseite'
 
 export interface Modul { id: string; name: string; version: string; dependsOn: string[] }
 /** Transaktionscode mit Titel und Bereich aus den Modulmanifesten. */
@@ -175,8 +176,30 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
     if (res.status === 401 && !OHNE_ABMELDEMELDUNG.includes(url)) for (const h of [...abmeldeHoerer]) h()
     throw new ApiError(res.status, message, fields, aktuelleVersion)
   }
-  if (res.status === 204) return undefined as T
-  return (await res.json()) as T
+  let inhalt: string
+  try {
+    inhalt = await res.text()
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e
+    throw new ApiError(0, 'Die Verbindung zum Server ist abgebrochen. Bitte noch einmal versuchen.')
+  }
+  // Leer ist erlaubt, gleich mit welchem Status: 204, aber auch 202 „angenommen, läuft“.
+  if (!inhalt.trim()) return undefined as T
+  try {
+    return JSON.parse(inhalt) as T
+  } catch {
+    throw new ApiError(res.status, 'Die Antwort des Servers war nicht lesbar. Bitte die Seite neu laden.')
+  }
+}
+
+/**
+ * Meldung für den Benutzer. Nur ApiError trägt einen Text in Klartext; alles andere (TypeError, SyntaxError …) ist ein Fehler im
+ * Programm, sein englischer Text hilft niemandem und steht nur in der Konsole.
+ */
+export function fehlertext(e: unknown): string {
+  if (e instanceof ApiError) return e.message
+  console.error(e)
+  return 'Unerwarteter Fehler in der Oberfläche. Bitte die Seite neu laden und noch einmal versuchen.'
 }
 
 const getJson = <T,>(url: string, signal?: AbortSignal) => request<T>('GET', url, undefined, signal)
@@ -263,7 +286,8 @@ export type Kalenderart = 'Feiertag' | 'Betriebsurlaub'
 export interface Kalendertag { id: string; datum: string; bezeichnung: string; art: Kalenderart; version: number }
 export interface KalendertageAngelegt { angelegt: Kalendertag[]; vorhanden: number }
 
-export const getArbeitsplaetze = (signal?: AbortSignal) => getJson<Arbeitsplatz[]>(`${FP}/arbeitsplaetze`, signal)
+/** Alle Arbeitsplätze (kleiner Stamm); mit `nummern` nur diese. */
+export const getArbeitsplaetze = (signal?: AbortSignal, nummern?: readonly string[]) => getJson<Arbeitsplatz[]>(listenUrl(`${FP}/arbeitsplaetze`, { nummern }), signal)
 
 /** Arbeitsplatz zur Nummer oder null, wenn es ihn beim Mandanten nicht gibt. */
 export const findArbeitsplatz = async (nummer: string, signal?: AbortSignal): Promise<Arbeitsplatz | null> =>
@@ -476,11 +500,13 @@ export interface Kalkulationsvorgaben {
   regelwerk: number
 }
 
-export const getKalkulationen = (signal?: AbortSignal) => getJson<KalkulationUebersicht[]>(KA, signal)
+export interface Kalkulationsfilter { suche?: string; nummern?: readonly string[]; sortierung?: string; seite?: number }
+export const kalkulationenUrl = (f: Kalkulationsfilter): string => listenUrl(KA, { ...f, seite: (f.seite ?? 1) > 1 ? f.seite : undefined })
+export const getKalkulationen = (f: Kalkulationsfilter, signal?: AbortSignal) => getJson<Listenseite<KalkulationUebersicht>>(kalkulationenUrl(f), signal)
 
 /** Gespeicherte Kalkulation zur Nummer oder null, wenn es sie beim Mandanten nicht gibt. */
 export const findKalkulation = async (nummer: number, signal?: AbortSignal): Promise<GespeicherteKalkulation | null> => {
-  const treffer = (await getJson<KalkulationUebersicht[]>(`${KA}?nummer=${nummer}`, signal))[0]
+  const treffer = (await getJson<Listenseite<KalkulationUebersicht>>(`${KA}?nummer=${nummer}`, signal)).zeilen[0]
   return treffer ? getJson<GespeicherteKalkulation>(`${KA}/${treffer.id}`, signal) : null
 }
 

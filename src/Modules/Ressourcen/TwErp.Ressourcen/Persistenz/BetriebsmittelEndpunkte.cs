@@ -39,9 +39,14 @@ internal static class BetriebsmittelEndpunkte
 
     private static DateOnly Heute() => DateOnly.FromDateTime(DateTime.Now);
 
-    private static async Task<IResult> Liste(string? nummer, string? art, string? arbeitsplatz, RessourcenDbContext db, CancellationToken ct)
+    /// <summary>Alle Betriebsmittel (kleiner Stamm, die Oberfläche filtert); mit <paramref name="nummern"/> nur diese („Zuletzt bearbeitet“).</summary>
+    private static async Task<IResult> Liste(string? nummer, string[]? nummern, string? art, string? arbeitsplatz, RessourcenDbContext db, CancellationToken ct)
     {
         var abfrage = db.Betriebsmittel.AsNoTracking();
+        if (nummern is { Length: > 0 })
+        {
+            abfrage = abfrage.Where(b => nummern.Contains(b.Nummer));
+        }
         if (!string.IsNullOrEmpty(nummer))
         {
             abfrage = abfrage.Where(b => b.Nummer == nummer);

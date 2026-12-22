@@ -3,7 +3,9 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Data.Listen;
 using TwErp.Kernel.Data.Suche;
+using TwErp.Kernel.Listen;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Sicherheit;
@@ -72,7 +74,7 @@ internal static class ChargenEndpunkte
 
     public static void MapChargen(this RouteGroupBuilder api)
     {
-        api.MapGet("/chargen", Liste).Berechtigung(MaterialBerechtigungen.ChargeSehen);
+        api.MapGet("/chargen", Liste).Seitenweise<ChargeKurz>(Sortierung).Berechtigung(MaterialBerechtigungen.ChargeSehen);
         api.MapGet("/chargen/vorschlag", Vorschlag).Berechtigung(MaterialBerechtigungen.ChargeAnlegen);
         api.MapGet("/chargen/{id:guid}", Lesen).Berechtigung(MaterialBerechtigungen.ChargeSehen);
         api.MapGet("/chargen/{id:guid}/verwendung", Verwendung).Berechtigung(MaterialBerechtigungen.ChargeSehen);
@@ -83,17 +85,29 @@ internal static class ChargenEndpunkte
         api.MapDelete("/chargen/{id:guid}", Loeschen).Berechtigung(MaterialBerechtigungen.ChargeLoeschen);
     }
 
+    /// <summary>So viele passende Artikel gehen als Liste in die Chargensuche (dann mit Index), darüber als Unterabfrage.</summary>
+    private const int ArtikelAlsListe = 1000;
+
+    private static readonly Listensortierung<ChargeEintrag> Sortierung = new Listensortierung<ChargeEintrag>("-nummer", c => c.Id)
+        .Mit("nummer", c => c.Nummer)
+        .Mit("artikel", c => c.ArtikelNummer)
+        .Mit("masseKg", c => c.MasseKg)
+        .Mit("rezyklatAnteilProzent", c => c.RezyklatAnteilProzent)
+        .Mit("entstandenAm", c => c.EntstandenAm);
+
     /// <summary>
-    /// Suche (<see cref="Suchtext"/>, Wörter einzeln) in Chargennummer, Artikel, Werkstoff, Lieferantencharge, Schmelze und
-    /// Herkunftsbeleg; Filter Artikel, Stufe, Status.
+    /// Chargen seitenweise, neueste zuerst. Suche (<see cref="Suchtext"/>, Wörter einzeln) in Chargennummer, Artikel, Werkstoff,
+    /// Lieferantencharge, Schmelze und Herkunftsbeleg; Filter Artikel, Stufe, Status.
     /// </summary>
-    private static async Task<IResult> Liste(string? suche, string? nummer, string? artikel, Chargenstufe? stufe, Chargenstatus? status, MaterialDbContext db, CancellationToken ct)
+    private static async Task<IResult> Liste([AsParameters] Listenanfrage anfrage, string? nummer, string? artikel, Chargenstufe? stufe, Chargenstatus? status, MaterialDbContext db, CancellationToken ct)
     {
-        var abfrage = db.Chargen.AsNoTracking().AsQueryable();
-        if (!string.IsNullOrWhiteSpace(nummer))
+        IQueryable<ChargeEintrag> alle = db.Chargen.AsNoTracking();
+        var nummern = string.IsNullOrWhiteSpace(nummer) ? anfrage.NurNummern : [nummer.Trim()];
+        if (nummern.Count > 0)
         {
-            abfrage = abfrage.Where(c => c.Nummer == nummer.Trim());
+            alle = alle.Where(c => nummern.Contains(c.Nummer));
         }
+        var abfrage = alle;
         if (!string.IsNullOrWhiteSpace(artikel))
         {
             abfrage = abfrage.Where(c => c.ArtikelNummer == artikel.Trim());
@@ -108,14 +122,22 @@ internal static class ChargenEndpunkte
             var text = st.ToString();
             abfrage = abfrage.Where(c => c.Status == text);
         }
-        foreach (var wort in Suchtext.Woerter(suche))
+        var woerter = Suchtext.Woerter(anfrage.Suche);
+        var werkstoffe = woerter.Count == 0 ? [] : await db.Werkstoffe.AsNoTracking().ToListAsync(ct);
+        foreach (var wort in woerter)
         {
-            var artikelIds = await db.Artikel.AsNoTracking().Where(await ArtikelEndpunkte.PasstAsync(db, wort, ct)).Select(a => a.Id).ToListAsync(ct);
-            abfrage = abfrage.Where(Suchfilter.Passt<ChargeEintrag>(wort, c => c.Nummer, c => c.ArtikelNummer, c => c.LieferantenCharge, c => c.Schmelze, c => c.Herkunftsbeleg)
-                .Oder(c => artikelIds.Contains(c.ArtikelId)));
+            var passend = db.Artikel.AsNoTracking().Where(ArtikelEndpunkte.Passt(werkstoffe, wort)).Select(a => a.Id);
+            var ids = await passend.Take(ArtikelAlsListe + 1).ToListAsync(ct);
+            var eigene = Suchfilter.InSpalte<ChargeEintrag>(wort, c => c.Suche);
+            abfrage = abfrage.Where(ids.Count switch
+            {
+                0 => eigene,
+                <= ArtikelAlsListe => eigene.Oder(c => ids.Contains(c.ArtikelId)),
+                _ => eigene.Oder(c => passend.Contains(c.ArtikelId)),
+            });
         }
-        var liste = await abfrage.OrderByDescending(c => c.Nummer).ToListAsync(ct);
-        return Results.Ok(await KurzAsync(db, liste, ct));
+        var seite = await abfrage.SeiteAsync(alle, anfrage, Sortierung, q => q, ct);
+        return Results.Ok(seite.Mit(await KurzAsync(db, seite.Zeilen, ct)));
     }
 
     /// <summary>Vorschau aus dem Nummernkreis <c>material.charge</c>, ohne die Nummer zu verbrauchen.</summary>

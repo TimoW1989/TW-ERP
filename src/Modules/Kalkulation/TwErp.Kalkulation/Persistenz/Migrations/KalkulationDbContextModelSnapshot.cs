@@ -307,6 +307,12 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("geaendert_am");
 
+                    b.Property<decimal?>("HerstellkostenJeStueck")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("numeric")
+                        .HasColumnName("herstellkosten_je_stueck")
+                        .HasComputedColumnSql("(schnappschuss ->> 'herstellkostenJeStueck')::numeric", true);
+
                     b.Property<int>("Losgroesse")
                         .HasColumnType("integer")
                         .HasColumnName("losgroesse");
@@ -325,6 +331,18 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasPrecision(14, 6)
                         .HasColumnType("numeric(14,6)")
                         .HasColumnName("oberflaeche_m2");
+
+                    b.Property<decimal?>("Positionswert")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("numeric")
+                        .HasColumnName("positionswert")
+                        .HasComputedColumnSql("(schnappschuss ->> 'positionswert')::numeric", true);
+
+                    b.Property<decimal?>("PreisJePreiseinheit")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("numeric")
+                        .HasColumnName("preis_je_preiseinheit")
+                        .HasComputedColumnSql("(schnappschuss ->> 'preisJePreiseinheit')::numeric", true);
 
                     b.Property<int>("Preiseinheit")
                         .HasColumnType("integer")
@@ -359,6 +377,19 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("schnappschuss");
 
+                    b.Property<string>("Suche")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("suche")
+                        .HasComputedColumnSql("lower(translate(coalesce(nummer::text, '') || E'\\n' || coalesce(bezeichnung, ''), U&'\\00d7,\\00d8\\00f8\\2300\\2205 \\00a0\\202f\\0009', U&'x.'))", true);
+
+                    b.Property<decimal?>("VerkaufspreisJeStueck")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("numeric")
+                        .HasColumnName("verkaufspreis_je_stueck")
+                        .HasComputedColumnSql("(schnappschuss ->> 'verkaufspreisJeStueck')::numeric", true);
+
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("integer")
@@ -369,6 +400,12 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
 
                     b.HasIndex("MandantNummer")
                         .HasDatabaseName("ix_kalkulation_mandant_nummer");
+
+                    b.HasIndex("Suche")
+                        .HasDatabaseName("ix_kalkulation_suche");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Suche"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Suche"), new[] { "gin_trgm_ops" });
 
                     b.HasIndex("MandantNummer", "Nummer")
                         .IsUnique()

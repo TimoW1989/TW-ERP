@@ -33,6 +33,8 @@ erfolgreich liefen.
 
 1. **PostgreSQL 18** ist installiert (`C:\Program Files\PostgreSQL\18`) – ist auf dem Laptop schon da. Das Werkzeug
    nutzt nur dessen Programme und legt eigene Datenordner an; der vorhandene Dienst auf 5432 bleibt, wie er ist.
+   Die mitgelieferte Erweiterung `pg_trgm` (Suche in langen Listen) legt das erste Update mit der eigenen Rolle selbst an, ohne Superuser;
+   Sicherung und Rückfall schließen sie ein.
 2. **GitHub-CLI** angemeldet, damit Updates direkt geladen werden können:
    `winget install --id GitHub.cli`, danach `gh auth login` (Ihr eigenes Konto, Browser-Anmeldung).
    Ohne GitHub-CLI geht es auch: Paket und `SHA256SUMS` von der Release-Seite herunterladen und `--quelle <Ordner>` angeben.

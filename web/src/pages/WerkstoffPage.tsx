@@ -7,7 +7,7 @@ import { Sortenkarte } from '../components/artikel/Sortenkarte'
 import { Figure } from '../components/Figure'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
-import { ApiError } from '../lib/api'
+import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatTag } from '../lib/datum'
 import {
@@ -34,7 +34,6 @@ import { bestaetige } from '../lib/rueckfrage'
 import { meldeNachWechsel } from '../lib/seitenmeldung'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** Werkstoff anlegen (MW01) bzw. ändern (MW02). Strg+S sichert, F3 führt zur Liste. */
 export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | null; vorlage?: string; onOpen: (r: Route) => void }) {
@@ -69,7 +68,7 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
   useEffect(() => {
     const ctrl = new AbortController()
     getWerkstoffStamm(ctrl.signal).then(setStamm, (e: unknown) => {
-      if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Auswahllisten nicht geladen.', text: text(e) })
+      if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Auswahllisten nicht geladen.', text: fehlertext(e) })
     })
     return () => ctrl.abort()
   }, [])
@@ -100,7 +99,7 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
       (e: unknown) => {
         if (ctrl.signal.aborted) return
         setLaedt(false)
-        setMeldung({ tone: 'negative', title: 'Werkstoff nicht geladen.', text: text(e) })
+        setMeldung({ tone: 'negative', title: 'Werkstoff nicht geladen.', text: fehlertext(e) })
       },
     )
     return () => ctrl.abort()
@@ -137,7 +136,7 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
         mitFehlerfokus(() => setFeldfehler(e.fields as WerkstoffFeldfehler))
         setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: e.message })
       } else {
-        setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: text(e) })
+        setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: fehlertext(e) })
       }
     } finally {
       setSichert(false)
@@ -152,7 +151,7 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
       meldeNachWechsel(`Werkstoff ${w.nummer} gelöscht.`)
       onOpen({ page: 'werkstoffe' })
     } catch (e) {
-      setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e) })
+      setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: fehlertext(e) })
     }
   }
 

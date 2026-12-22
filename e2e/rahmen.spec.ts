@@ -215,7 +215,7 @@ test.describe('Fokus und Tasten', () => {
     await expect(page.locator('#mm-suche')).toBeFocused()
     await page.keyboard.type('platte')
     await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(/#\/artikel$/)
+    await expect(page).toHaveURL(/#\/artikel\?suche=platte$/)
     await page.locator('#mm-suche').fill('20000002')
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/#\/artikel\/20000002$/)

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { gebinde, metergewicht, mitGebinde, mitMetergewicht } from '../../lib/artikelanlage'
+import { suchePlatten } from '../../lib/auswahlsuche'
 import {
   anzeigeEinheit,
   einheitenauswahl,
@@ -35,7 +36,8 @@ export interface Feldkontext {
   vorlagen: Artikelvorlagen | null
   vorlage: Artikelvorlage | undefined
   werkstoffe: readonly Werkstoff[]
-  platten: readonly Artikel[]
+  /** Zuschnitt: Artikel zur eingetragenen Platte (`ausgangsartikel`), null, solange es keinen gibt. */
+  platte: Artikel | null
   /** Gesicherter Artikel; null beim Anlegen. */
   artikel: Artikel | null
   vorschau: ArtikelVorschau | null
@@ -157,18 +159,18 @@ export function Artikelfeld({ name, k }: { name: Feldname; k: Feldkontext }) {
       )
     case 'ausgangsartikel': {
       if (!zeigt('ausgangsartikel') || form.vorlage !== 'zuschnitt') return null
-      const platte = k.platten.find((x) => x.nummer === form.ausgangsartikel.trim())
+      const platte = k.platte
       const hint = platte ? `${platte.bezeichnung} · Werkstoff, Sorte, Farbe und Dicke kommen von der Platte` : 'Werkstoff, Sorte, Farbe und Dicke kommen von der Platte'
       return (
         <Field id="mm-ausgangsartikel" label="Platte, aus der gesägt wird" required wide error={fehler.ausgangsartikel} hint={hint}>
           <Auswahlliste id="mm-ausgangsartikel" className="tw-auswahl-mono" freitext value={form.ausgangsartikel} maxLength={40} aria-required="true" onChange={aendert('ausgangsartikel')} keineTreffer="Keine Platte gefunden." spalten={PLATTENSPALTEN}
-            placeholder="Nummer, Werkstoff oder Maß …" eintraege={k.platten.map((x) => ({ wert: x.nummer, text: x.nummer, zellen: [x.nummer, x.bezeichnung, x.masskurz], suche: x.werkstoffKurzname ?? undefined }))} {...fieldAria('mm-ausgangsartikel', fehler.ausgangsartikel, hint)} />
+            placeholder="Nummer, Werkstoff oder Maß …" lade={suchePlatten} {...fieldAria('mm-ausgangsartikel', fehler.ausgangsartikel, hint)} />
         </Field>
       )
     }
     case 'endstaerke': {
       if (!zeigt('endstaerke') || form.vorlage !== 'zuschnitt') return null
-      const dicke = k.platten.find((x) => x.nummer === form.ausgangsartikel.trim())?.mass1
+      const dicke = k.platte?.mass1
       return eingabe('endstaerke', 'Endstärke', { ...mm, hint: `Leer = Dicke der Platte${dicke ? ` (${zahlText(dicke, 3)} mm)` : ''}; kleiner = beidseitig gehobelt` })
     }
     case 'dickentoleranzMm':

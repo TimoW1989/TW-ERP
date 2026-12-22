@@ -6,7 +6,7 @@ import { Field, fieldAria } from '../components/Field'
 import { Figure } from '../components/Figure'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
-import { ApiError, getArbeitsplaetze, type Arbeitsplatz } from '../lib/api'
+import { ApiError, getArbeitsplaetze, type Arbeitsplatz, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import {
   FRIST_TEXT,
@@ -38,7 +38,6 @@ import { Fristbadge, Statusbadge } from './BetriebsmittellistePage'
 
 const PLATZSPALTEN = [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Gruppe', gedaempft: true }]
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /**
  * Betriebsmittel anlegen (CF01), ändern (CF02) oder anzeigen (CF03). Kundeneigentum mit Kunde und Kennzeichnung des
@@ -78,7 +77,7 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
 
   useEffect(() => {
     const ctrl = new AbortController()
-    const fehlt = (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Auswahllisten nicht geladen.', text: text(e) }) }
+    const fehlt = (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Auswahllisten nicht geladen.', text: fehlertext(e) }) }
     getBetriebsmittelstamm(ctrl.signal).then(setStamm, fehlt)
     getArbeitsplaetze(ctrl.signal).then(setPlaetze, () => setPlaetze([]))
     return () => ctrl.abort()
@@ -117,7 +116,7 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
       (e: unknown) => {
         if (ctrl.signal.aborted) return
         setLaedt(false)
-        setMeldung({ tone: 'negative', title: 'Betriebsmittel nicht geladen.', text: text(e) })
+        setMeldung({ tone: 'negative', title: 'Betriebsmittel nicht geladen.', text: fehlertext(e) })
       },
     )
     return () => ctrl.abort()
@@ -151,7 +150,7 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
         mitFehlerfokus(() => setFeldfehler(e.fields as BetriebsmittelFeldfehler))
         setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: e.message })
       } else {
-        setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: text(e) })
+        setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: fehlertext(e) })
       }
     } finally {
       setSichert(false)
@@ -166,7 +165,7 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
       meldeNachWechsel(`Betriebsmittel ${b.nummer} gelöscht.`)
       onOpen({ page: 'betriebsmittelliste' })
     } catch (e) {
-      setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e) })
+      setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: fehlertext(e) })
     }
   }
 

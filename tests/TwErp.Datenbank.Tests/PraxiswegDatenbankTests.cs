@@ -43,7 +43,7 @@ public sealed class PraxiswegDatenbankTests(DatenbankFixture db) : IClassFixture
     private static async Task<Dictionary<string, string>> Fehler(Task<HttpResponseMessage> anfrage) =>
         (await Senden(anfrage, HttpStatusCode.BadRequest)).GetProperty("errors").EnumerateObject().ToDictionary(f => f.Name, f => f.Value[0].GetString()!);
 
-    private static async Task<JsonElement> Artikel(HttpClient client, string nummer) => (await Senden(client.GetAsync(U($"{A}?nummer={nummer}")))).EnumerateArray().Single();
+    private static async Task<JsonElement> Artikel(HttpClient client, string nummer) => (await Senden(client.GetAsync(U($"{A}?nummer={nummer}")))).Zeilen().Single();
 
     private static Task<JsonElement> Erfassen(HttpClient client, string zeichnungsnummer, string index = "A", string vorlage = "drehteil", string? werkstoff = null, string? sachnummer = null,
         HttpStatusCode erwartet = HttpStatusCode.Created) =>

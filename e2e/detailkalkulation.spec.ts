@@ -1,4 +1,4 @@
-import { arbeitsplatzLoeschen, arbeitsplatzPerApi, demoWelle, drehkopf, expect, FP, KA, kalkulationLoeschen, mitDatenbank, neuesDrehdetail, OHNE_DB, openArbeitsplatz, openDetail, openKalkulation, openKalkulationBearbeiten, test, testnummer, waehle, waehleMenue } from './fixtures'
+import { arbeitsplatzLoeschen, arbeitsplatzPerApi, demoWelle, drehkopf, expect, FP, KA, kalkulationLoeschen, mitDatenbank, neuesDrehdetail, OHNE_DB, openArbeitsplatz, openDetail, openKalkulation, openKalkulationBearbeiten, test, testnummer, waehle, waehleMenue, listenzeilen } from './fixtures'
 
 // Detailkalkulation im Arbeitsgang (KA02, F6): Technologie vom Arbeitsplatz oder gewählt, öffnen, Element hinzufügen, te ändert sich live, übernehmen, sichern, wieder öffnen.
 
@@ -101,7 +101,7 @@ test('Technologie vom Arbeitsplatz: mehrere wählbar mit Vorschlag, Laser ohne D
     const geaendert = await request.put(`${FP}/arbeitsplaetze/${platz.id}`, { data: { ...platz, technologien: ['fraesen', 'drehen'] } })
     expect(geaendert.status()).toBe(200)
 
-    const welle = (await (await request.get(`${KA}?nummer=${await demoWelle(request)}`)).json()) as { id: string }[]
+    const welle = await listenzeilen<{ id: string }>(request, `${KA}?nummer=${await demoWelle(request)}`)
     const auftrag = ((await (await request.get(`${KA}/${welle[0]?.id}`)).json()) as { auftrag: { arbeitsgaenge: Record<string, unknown>[] } }).auftrag
     const ag = { ...auftrag.arbeitsgaenge[0], satzUebersteuert: false }
     const neu = await request.post(KA, { data: { ...auftrag, bezeichnung: `Technologie E2E ${nr}`, arbeitsgaenge: [{ ...ag, detail: null, arbeitsplatz: nr }, { ...ag, nummer: '0020' }] } })
@@ -142,7 +142,7 @@ test('Demo-Welle: Detail öffnen, Absatz ergänzen, sichern, wieder öffnen', as
   test.skip(!(await mitDatenbank(request)), OHNE_DB)
   // Eigene Kopie der Welle, damit parallele Tests und die Demo unberührt bleiben
   const nummerDemo = await demoWelle(request)
-  const demo = (await (await request.get(`/api/kalkulation?nummer=${nummerDemo}`)).json()) as { id: string }[]
+  const demo = await listenzeilen<{ id: string }>(request, `/api/kalkulation?nummer=${nummerDemo}`)
   const auftrag = ((await (await request.get(`/api/kalkulation/${demo[0]?.id}`)).json()) as { auftrag: Record<string, unknown> }).auftrag
   const kopie = await request.post('/api/kalkulation', { data: { ...auftrag, bezeichnung: `Welle E2E ${Date.now()}` } })
   expect(kopie.status()).toBe(201)
@@ -205,7 +205,7 @@ test('Vorgaben in CR02 pflegen: Detail übernimmt sie als Vorschlag mit Herkunft
     await expect(page.getByLabel('Grundrüsten je Los')).toHaveValue('')
     await expect(page.getByRole('combobox', { name: 'Haupttechnologie' })).toHaveText('Drehen')
 
-    const welle = (await (await request.get(`${KA}?nummer=${await demoWelle(request)}`)).json()) as { id: string }[]
+    const welle = await listenzeilen<{ id: string }>(request, `${KA}?nummer=${await demoWelle(request)}`)
     const auftrag = ((await (await request.get(`${KA}/${welle[0]?.id}`)).json()) as { auftrag: Record<string, unknown> }).auftrag
     const ag = { nummer: '0010', bezeichnung: 'Drehen', ruestzeitMin: 10, stueckzeitMin: 1, maschinensatzEuro: 95, arbeitsplatz: nr, satzUebersteuert: false, detail: null, zeitenUebersteuert: false }
     const neu = await request.post(KA, { data: { ...auftrag, bezeichnung: `Vorgaben E2E ${nr}`, arbeitsgaenge: [ag] } })
@@ -236,7 +236,7 @@ test('Vorgaben in CR02 pflegen: Detail übernimmt sie als Vorschlag mit Herkunft
 
 test('Schnittwerte haben sich geändert: Hinweis mit „Neu rechnen“, Übernehmen hält den neuen Stand fest', async ({ page, request }) => {
   test.skip(!(await mitDatenbank(request)), OHNE_DB)
-  const demo = (await (await request.get(`${KA}?nummer=${await demoWelle(request)}`)).json()) as { id: string }[]
+  const demo = await listenzeilen<{ id: string }>(request, `${KA}?nummer=${await demoWelle(request)}`)
   const auftrag = ((await (await request.get(`${KA}/${demo[0]?.id}`)).json()) as { auftrag: { arbeitsgaenge: { detail: Record<string, unknown> | null }[] } }).auftrag
   // Stand von damals: Schruppen P2/HM mit vc 250 (Tabelle heute: Richtwert 200)
   const stand = [{ werkstoffgruppe: 'P2', bearbeitung: 'schruppen', schneidstoff: 'HM', vcMMin: 250, fMmU: 0.3, apMm: 2.5, fzMm: null, zaehne: null, aeProzent: null, herkunft: 'Firma', hinweis: null }]

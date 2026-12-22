@@ -7,8 +7,10 @@ const speicher = () => {
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), alles: () => [...m.entries()].flat().join('\n') }
 }
 const ich = testIch(['material.artikel.sehen', 'ressourcen.arbeitsplatz.sehen'])
+/** Große Bestände antworten seitenweise, kleine Stämme als Array. */
+const antwort = (url: string, zeilen: unknown[]) => (/artikel|chargen|kalkulation/.test(url) ? { zeilen, treffer: zeilen.length, gesamt: zeilen.length, seite: 1, groesse: 100 } : zeilen)
 const antworte = (daten: Record<string, unknown[]>) =>
-  vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(Object.entries(daten).find(([k]) => url.includes(k))?.[1] ?? []), { status: 200, headers: { 'Content-Type': 'application/json' } }))))
+  vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(antwort(url, Object.entries(daten).find(([k]) => url.includes(k))?.[1] ?? [])), { status: 200, headers: { 'Content-Type': 'application/json' } }))))
 const lade = (s: ReturnType<typeof speicher>) => ladeZuletzt(s, ich, new AbortController().signal)
 
 afterEach(() => vi.unstubAllGlobals())
@@ -33,6 +35,8 @@ describe('Zuletzt bearbeitet', () => {
     merke(s, ich, { page: 'arbeitsplatz', nummer: '3101' })
     expect((await lade(s)).map((e) => `${e.tcode} ${e.verweis.nummer} ${e.text}`)).toEqual(['CR02 3101 Laser', 'MM03 30000001 Platte geheim'])
     expect(s.alles()).not.toContain('geheim')
+    // Gefragt wird nur nach den gemerkten Nummern.
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url)).sort()).toEqual(['/api/material/artikel?nummern=30000001&nummern=weg', '/api/ressourcen/arbeitsplaetze?nummern=3101'])
   })
 
   it('ohne Recht auf die Art wird nichts gefragt und nichts gezeigt', async () => {

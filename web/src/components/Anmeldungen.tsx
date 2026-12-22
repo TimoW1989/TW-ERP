@@ -1,3 +1,4 @@
+import { fehlertext } from '../lib/api'
 import { useEffect, useState } from 'react'
 import { getAnmeldeprotokoll, type Anmeldeereignis } from '../lib/benutzer'
 import { zeitpunkt } from '../lib/protokoll'
@@ -11,7 +12,7 @@ export function Anmeldungen({ benutzerId }: { benutzerId: string }) {
   useEffect(() => {
     const ctrl = new AbortController()
     getAnmeldeprotokoll(benutzerId, ctrl.signal).then(setZeilen, (e: unknown) => {
-      if (!ctrl.signal.aborted) setFehler(e instanceof Error ? e.message : String(e))
+      if (!ctrl.signal.aborted) setFehler(fehlertext(e))
     })
     return () => ctrl.abort()
   }, [benutzerId])

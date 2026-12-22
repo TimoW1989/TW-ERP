@@ -238,11 +238,14 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
       Offen: Berichtigen nur vor der ersten Kalkulation und `IArtikelverwendung` aus der Kalkulation (Paket 3).
    7a. ~~**Update über die Oberfläche**~~ (Nutzer 22.12.2026, umgesetzt 22.12.): Seite SPAM für Systemverwalter, Betriebsdienst `TwErp-Betrieb`
        ([Konzept](konzepte/installation-betrieb.md) 4.5, Anleitung [BETRIEB.md](BETRIEB.md)). Einmal je Rechner als Administrator einrichten.
+       Fehler aus dem Betrieb behoben (22.12.): „Jetzt prüfen“ meldete trotz laufender Prüfung einen Fehler (202 ohne Inhalt); jetzt mit Ergebnis der Prüfung.
        Offen: erster Lauf mit echten Windows-Diensten (erst Dev), Signatur der Pakete, engeres Konto als SYSTEM, Linux-Dienst (Paket 3).
-   7b. **Lange Listen und Betrieb unter Last** (Lastmessung 22.12.2026): 400 virtuelle Bürobenutzer bei rund 2.000 Artikeln ohne Fehler,
-       95 % unter 80 ms. Bei 50.000 Chargen dauert die Liste schon für einen Benutzer 1,1 s (31 MB), weil Artikel-, Chargen- und Kalkulationsliste immer
-       alles liefern. Vor größeren Datenübernahmen: Seiten und Suche am Server, Kennzahlen der Kalkulationsliste als Spalten, Suchspalte mit
-       passendem Index, SQL-Protokoll im Betrieb auf Warnungen, Antworten komprimieren. Danach mit großem Bestand erneut messen.
+   7b. ~~**Lange Listen und Betrieb unter Last**~~ (umgesetzt 22.12.2026): Artikel, Vorartikel, Chargen, Kalkulationen und Zeugnisse seitenweise mit Suche,
+       Filter und Sortierung am Server ([So baut man eine Liste](ENTWICKLUNG.md#so-baut-man-eine-liste)), Auswahllisten für Artikel und Chargen suchen am
+       Server, Kennzahlen der Kalkulationsliste als berechnete Spalten, Suchspalte mit Trigramm-Index, SQL-Protokoll im Betrieb nur Warnungen, Antworten komprimiert.
+       Bei 50.000 Artikeln, 50.000 Chargen und 20.000 Kalkulationen: 400 virtuelle Bürobenutzer ohne Fehler, 95 % höchstens 60 ms, jede Liste einzeln 95 % unter 200 ms
+       ([Messwerte](TESTSTRATEGIE.md#lasttest-von-hand-nicht-teil-von-testall)). Das erste Update danach dauert bei diesem Bestand rund 30 s länger (Spalten und Index).
+       Offen: Betriebsmittel seitenweise, wenn der Stamm in die Tausende wächst; Kundenvorschläge in MM05 kommen nur aus der gezeigten Seite (bis zum Modul Partner).
        Mehrere Host-Instanzen: Rechte-Cache, Anmelde-Ratenlimit, Poolgröße und Start ohne Sperre offen. Maschinendaten: nur Zustandswechsel ins
        Ausgangsbuch, Rohereignisse gebündelt mit Löschfrist (Zusteller schafft heute höchstens 50 je Sekunde und Schema).
    8. **Kalkulation Paket 3:** Kopf mit Artikel und Index, Versionen, gespeicherte Staffeln, Freigabe; Materialposition mit
@@ -403,6 +406,12 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Annahmen
 
+- 7b Lange Listen (22.12.):
+  - 100 Zeilen je Seite, höchstens 200 je Anfrage; blättern statt endlos nachladen, damit Seite und Adresse zusammenpassen und Drucken und Tastatur berechenbar bleiben.
+  - Suche, Filter, Sortierung und Seite ersetzen den Verlaufseintrag: „Zurück“ führt aus der Liste heraus, nicht durch jeden Tastendruck.
+  - Kleine Stämme (Arbeitsplätze, Werkstoffe, Betriebsmittel, Benutzer, Schemata, Einheiten) bleiben ungeteilt; Gründe stehen in `ListenendpunktTests`.
+  - Sortieren nach einem verborgenen Feld ist verboten (403) statt still ignoriert: schon die Reihenfolge verriete die Preise.
+  - `/api/system` bleibt unkomprimiert (Anmeldung, Sitzung, Benutzer; Angriff über die Länge komprimierter Antworten), alles andere nicht.
 - 7a Update über die Oberfläche (22.12.):
   - Eigener Windows-Dienst statt Zeitgeber: er räumt nach einem Stromausfall vor den Hosts auf, meldet Fortschritt und Lebenszeichen.
   - Das Recht allein genügt nicht, der Benutzer muss Systemverwalter sein: ein Update betrifft alle Mandanten. Demobenutzer nie, ihre Passwörter sind bekannt.

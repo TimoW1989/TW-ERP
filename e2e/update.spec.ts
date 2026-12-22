@@ -100,6 +100,8 @@ test('Ohne Internet: Meldung, Rest funktioniert; „Jetzt prüfen“ und Einstel
   await openUpdate(page, dienst)
   await expect(page.getByText(/Keine Verbindung zur Bezugsquelle/)).toBeVisible()
   await page.getByRole('button', { name: 'Jetzt prüfen' }).click()
+  await expect(page.getByText('Prüfung ohne Ergebnis.')).toBeVisible()
+  await expect(page.getByText('Prüfung nicht möglich.')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Jetzt prüfen' })).toBeEnabled()
   await page.getByRole('checkbox', { name: /Einmal täglich/ }).uncheck()
   await page.getByLabel(/^Vorlauf/).fill('200')
@@ -109,6 +111,17 @@ test('Ohne Internet: Meldung, Rest funktioniert; „Jetzt prüfen“ und Einstel
   await page.getByRole('button', { name: 'Einstellungen sichern' }).click()
   await expect(page.getByText('Einstellungen gesichert.')).toBeVisible()
   expect(dienst.einstellungen).toEqual({ taeglichPruefen: false, vorlaufMinuten: 15 })
+})
+
+test('„Jetzt prüfen“ nennt das Ergebnis: neue Version oder neuester Stand', async ({ page }) => {
+  const dienst = new Updatedienst()
+  await openUpdate(page, dienst)
+  await page.getByRole('button', { name: 'Jetzt prüfen' }).click()
+  await expect(page.getByText('Neue Version 2026.12.15 verfügbar.')).toBeVisible()
+  dienst.version = '2026.12.15'
+  await page.reload()
+  await page.getByRole('button', { name: 'Jetzt prüfen' }).click()
+  await expect(page.getByText('Auf dem neuesten Stand.', { exact: true })).toBeVisible()
 })
 
 test('Ohne Betriebsdienst steht der Einrichtungsbefehl da', async ({ page }) => {

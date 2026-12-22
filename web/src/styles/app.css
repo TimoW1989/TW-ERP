@@ -456,6 +456,19 @@ button.tw-link { background: none; border: 0; padding: 0; font: inherit; font-we
 .tw-cell-wrap, :is(.tw-ag-tabelle, .tw-ks-tabelle, .tw-protokoll) td.tw-cell-wrap { white-space: normal; }
 /* Listen: nur die Bezeichnung bricht um, damit die Tabelle auch bei 1280 px passt. */
 .tw-table-list td.tw-cell-wrap:nth-child(2) { white-space: normal; }
+/* Sortierbarer Spaltenkopf: Knopf in der Optik des Kopfs, Pfeil nur an der sortierten Spalte und beim Zeigen (Platz ist reserviert). */
+.tw-table th.tw-th-sort > button { background: none; border: 0; margin: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
+.tw-table th.tw-th-sort > button::after { content: '\25B2' / ''; display: inline-block; width: 1em; margin-left: var(--space-1); text-align: center; opacity: 0; }
+.tw-table th.tw-th-sort.tw-end > button::after { margin-right: calc(-1em - var(--space-1)); }
+.tw-table th.tw-th-sort[aria-sort='descending'] > button::after { content: '\25BC' / ''; }
+.tw-table th.tw-th-sort[aria-sort] > button { color: var(--ink); }
+.tw-table th.tw-th-sort:is([aria-sort], :hover) > button::after { opacity: 1; }
+.tw-table th.tw-th-sort > button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tw-table[aria-busy='true'] tbody { opacity: .7; }
+/* Blättern: Leiste bleibt am unteren Rand stehen, damit man bei 100 Zeilen nicht erst scrollen muss. */
+.tw-seitenwahl { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--surface); border-top: 1px solid var(--line); border-radius: 0 0 var(--radius-md) var(--radius-md); }
+.tw-seitenwahl .tw-btn[aria-disabled] { opacity: .45; cursor: not-allowed; }
+.tw-main:has(.tw-seitenwahl) { scroll-padding-bottom: calc(var(--control-compact) + var(--space-6)); }
 .tw-card-note { margin-top: var(--space-3); }
 .tw-card-body:is(:has(> table), :has(> .tw-tabelle-region)) .tw-card-note { margin-top: 0; padding: var(--space-2) var(--space-4) var(--space-3); border-top: 1px solid var(--line); }
 

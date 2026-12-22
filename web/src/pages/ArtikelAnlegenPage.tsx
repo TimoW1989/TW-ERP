@@ -10,7 +10,7 @@ import { Umrechnungskarte } from '../components/artikel/Umrechnungskarte'
 import { Figure } from '../components/Figure'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
-import { ApiError } from '../lib/api'
+import { ApiError, fehlertext } from '../lib/api'
 import {
   angabenKurz,
   bildetBezeichnung,
@@ -30,6 +30,7 @@ import {
   type Schritt,
 } from '../lib/artikelanlage'
 import { useArtikelvorschau } from '../lib/artikelvorschau'
+import { useArtikelZu } from '../lib/auswahlsuche'
 import { useDarf, useIch } from '../lib/berechtigungen'
 import { mitFehlerfokus, startfeld } from '../lib/fokus'
 import {
@@ -38,7 +39,6 @@ import {
   artikelformularZuEingabe,
   createArtikel,
   findArtikel,
-  getArtikelliste,
   getArtikelStamm,
   getArtikelvorlagen,
   getNaechsteNummer,
@@ -62,7 +62,6 @@ import { merke } from '../lib/zuletzt'
 
 type Anlageroute = Extract<Route, { page: 'artikel-anlegen' | 'vorartikel-freigeben' }>
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean; zurueck?: ArtikelFormular }
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 /** In der Führung folgt Neuware/Rezyklat immer der Sorte, auch am schon gesicherten Vorartikel. */
 const vorartikelformular = (a: Artikel): ArtikelFormular => ({ ...artikelformularAus(a), rezyklat: '' })
 const ERSTES_FELD = 'input:not([readonly]):not([type="checkbox"]), button[role="combobox"], [data-vorlage][aria-pressed="true"], #aa-werkstoff-aendern'
@@ -102,7 +101,6 @@ function Anlage({ neustart, einstiegswert, vorartikelnummer, onOpen, onFertig, o
   const [stamm, setStamm] = useState<ArtikelStamm | null>(null)
   const [vorlagen, setVorlagen] = useState<Artikelvorlagen | null>(null)
   const [werkstoffe, setWerkstoffe] = useState<Werkstoff[]>([])
-  const [platten, setPlatten] = useState<Artikel[]>([])
   const [vorartikel, setVorartikel] = useState<Artikel | null>(null)
   const { form, setForm, laden, vorbelegen, geaendert } = useFormular<ArtikelFormular>(leeresArtikelformular)
   const [schritt, setSchritt] = useState<Schritt>(0)
@@ -155,7 +153,7 @@ function Anlage({ neustart, einstiegswert, vorartikelnummer, onOpen, onFertig, o
     starte().then(() => {
       if (!neustart || ctrl.signal.aborted || window.matchMedia?.('(pointer: coarse)').matches) return
       window.setTimeout(() => { if (inhalt.current && document.activeElement === document.body) startfeld(inhalt.current)?.focus() })
-    }).catch((e: unknown) => { if (!ctrl.signal.aborted) { setBereit(true); setMeldung({ tone: 'negative', title: 'Nicht geladen.', text: text(e) }) } })
+    }).catch((e: unknown) => { if (!ctrl.signal.aborted) { setBereit(true); setMeldung({ tone: 'negative', title: 'Nicht geladen.', text: fehlertext(e) }) } })
     return () => ctrl.abort()
   }, [neustart, einstiegswert, vorartikelnummer, werkstoffSehen, laden])
 
@@ -174,12 +172,7 @@ function Anlage({ neustart, einstiegswert, vorartikelnummer, onOpen, onFertig, o
     return () => ctrl.abort()
   }, [form.art, freigabe])
   const zuschnitt = form.vorlage === 'zuschnitt'
-  useEffect(() => {
-    if (!zuschnitt) return
-    const ctrl = new AbortController()
-    getArtikelliste({}, ctrl.signal).then((l) => setPlatten(l.filter((x) => !x.gesperrt && ['Halbzeug', 'Eigenhalbzeug'].includes(x.art) && ['Platte', 'Blech'].includes(x.form))), () => undefined)
-    return () => ctrl.abort()
-  }, [zuschnitt])
+  const platte = useArtikelZu(form.ausgangsartikel, zuschnitt)
   // In einem anderen Fenster angelegte Werkstoffe und Sorten stehen nach der Rückkehr da.
   useEffect(() => {
     if (schritt !== 1 || !werkstoffSehen) return
@@ -236,7 +229,7 @@ function Anlage({ neustart, einstiegswert, vorartikelnummer, onOpen, onFertig, o
   const melde = (e: unknown) => {
     if (e instanceof ApiError && e.status === 409) setMeldung({ tone: 'negative', title: 'Nicht gesichert: Konflikt.', text: e.message, neuLaden: freigabe })
     else if (e instanceof ApiError && e.status === 400 && Object.keys(e.fields).length > 0) zeigeOffenes(e.fields, 'Nicht gesichert.')
-    else setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: text(e) })
+    else setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: fehlertext(e) })
   }
   /** Zum ersten Schritt springen, dem etwas fehlt, mit dem Fokus im Feld. */
   const zeigeOffenes = (fehler: ArtikelFeldfehler, titel: string) => {
@@ -418,7 +411,7 @@ function Anlage({ neustart, einstiegswert, vorartikelnummer, onOpen, onFertig, o
   // ---------- Anzeige ----------
 
   const k: Feldkontext = {
-    form, setForm: (f) => { setForm(f); loesche('einheiten') }, setze, fehler: feldfehler, stamm, vorlagen, vorlage, werkstoffe, platten, artikel: vorartikel, vorschau: vorlage ? vorschau : null, darfIndexFreigeben: darfIndex,
+    form, setForm: (f) => { setForm(f); loesche('einheiten') }, setze, fehler: feldfehler, stamm, vorlagen, vorlage, werkstoffe, platte, artikel: vorartikel, vorschau: vorlage ? vorschau : null, darfIndexFreigeben: darfIndex,
   }
   const stand: Anlagestand = { k, art, nummer: nummer?.art === form.art ? nummer.stand : null }
   const indexwahl: Indexwahl | null = vorartikel && vorartikel.indizes.length > 0 ? {

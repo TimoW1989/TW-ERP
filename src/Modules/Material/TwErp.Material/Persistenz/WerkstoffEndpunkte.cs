@@ -45,9 +45,14 @@ internal static class WerkstoffEndpunkte
     }
 
     /// <summary>Suche in Nummer, Bezeichnung, Kurzname, Werkstoffnummer und Norm (<see cref="Suchtext"/>, Wörter einzeln).</summary>
-    private static async Task<IResult> Liste(string? suche, string? nummer, MaterialDbContext db, CancellationToken ct)
+    /// <summary>Alle Werkstoffe (kleiner Stamm, die Oberfläche filtert); mit <paramref name="nummern"/> nur diese („Zuletzt bearbeitet“).</summary>
+    private static async Task<IResult> Liste(string? suche, string? nummer, string[]? nummern, MaterialDbContext db, CancellationToken ct)
     {
         var abfrage = db.Werkstoffe.AsNoTracking().Include(w => w.Sorten).AsQueryable();
+        if (nummern is { Length: > 0 })
+        {
+            abfrage = abfrage.Where(w => nummern.Contains(w.Nummer));
+        }
         if (!string.IsNullOrEmpty(nummer))
         {
             abfrage = abfrage.Where(w => w.Nummer == nummer);

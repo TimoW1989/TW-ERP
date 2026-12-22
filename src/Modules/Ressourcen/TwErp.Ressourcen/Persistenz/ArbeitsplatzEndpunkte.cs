@@ -29,9 +29,14 @@ internal static class ArbeitsplatzEndpunkte
         api.MapGet("/arbeitsplaetze/{id:guid}/kapazitaet", Kapazitaet).Berechtigung(RessourcenBerechtigungen.ArbeitsplatzSehen);
     }
 
-    private static async Task<IResult> Liste(string? nummer, RessourcenDbContext db, CancellationToken ct)
+    /// <summary>Alle Arbeitsplätze (kleiner Stamm, die Oberfläche filtert); mit <paramref name="nummern"/> nur diese („Zuletzt bearbeitet“).</summary>
+    private static async Task<IResult> Liste(string? nummer, string[]? nummern, RessourcenDbContext db, CancellationToken ct)
     {
         var abfrage = db.Arbeitsplaetze.AsNoTracking();
+        if (nummern is { Length: > 0 })
+        {
+            abfrage = abfrage.Where(a => nummern.Contains(a.Nummer));
+        }
         if (!string.IsNullOrEmpty(nummer))
         {
             abfrage = abfrage.Where(a => a.Nummer == nummer);

@@ -30,9 +30,9 @@ public sealed class VorartikelDatenbankTests(DatenbankFixture db) : IClassFixtur
 
     private static string? T(JsonElement e, string feld) => e.GetProperty(feld).ValueKind == JsonValueKind.Null ? null : e.GetProperty(feld).ToString();
 
-    private static async Task<List<string?>> Nummern(HttpClient client, string pfad) => [.. (await Json(await client.GetAsync(U(pfad)))).EnumerateArray().Select(a => T(a, "nummer"))];
+    private static async Task<List<string?>> Nummern(HttpClient client, string pfad) => [.. (await Json(await client.GetAsync(U(pfad)))).Zeilen().Select(a => T(a, "nummer"))];
 
-    private static async Task<JsonElement> Artikel(HttpClient client, string nummer) => (await Json(await client.GetAsync(U($"{A}?nummer={nummer}")))).EnumerateArray().Single();
+    private static async Task<JsonElement> Artikel(HttpClient client, string nummer) => (await Json(await client.GetAsync(U($"{A}?nummer={nummer}")))).Zeilen().Single();
 
     private async Task<TErgebnis> ImMandantAsync<TErgebnis>(string mandant, Func<IServiceProvider, Task<TErgebnis>> arbeit)
     {

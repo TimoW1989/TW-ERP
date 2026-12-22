@@ -11,9 +11,13 @@ using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Detail;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Data.Listen;
+using TwErp.Kernel.Data.Suche;
+using TwErp.Kernel.Listen;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Kernel.Suche;
 using TwErp.Kernel.Tenancy;
 
 namespace TwErp.Kalkulation.Persistenz;
@@ -103,7 +107,8 @@ internal static class KalkulationEndpunkte
 
         var gespeichert = api.MapGroup("").ErfordertDatenbankUndMandant();
 
-        gespeichert.MapGet("", Liste).Berechtigung(KalkulationBerechtigungen.Sehen);
+        // Sortieren nach Herstellkosten nur mit details.sehen (Listenschutz: gleiche Regel wie der Feldfilter der Ausgabe).
+        gespeichert.MapGet("", Liste).Seitenweise<KalkulationUebersicht>(Sortierung).Berechtigung(KalkulationBerechtigungen.Sehen);
         gespeichert.MapGet("/{id:guid}", Lesen).Berechtigung(KalkulationBerechtigungen.Sehen);
         // Abweichende Zuschläge und Gewinn (Sätze der Schemazeilen) nur mit eigenem Recht, sonst 403.
         gespeichert.MapPost("", Anlegen).Berechtigung(KalkulationBerechtigungen.Anlegen).PrueftSelbst(KalkulationBerechtigungen.ZuschlaegeAendern);
@@ -122,34 +127,51 @@ internal static class KalkulationEndpunkte
         return Results.Ok(new Kalkulationsvorgaben(Rechenkern.Preiseinheiten, Einmalkostenvorgaben.Verrechnung, (schema ?? Standardschema.Vorlage).Bezug, Rechenkern.Regelwerk));
     }
 
-    /// <summary>Kalkulationsliste (optional genau eine Nummer), neueste zuerst; Kennzahlen aus dem Schnappschuss.</summary>
-    private static async Task<IResult> Liste(int? nummer, KalkulationDbContext db, CancellationToken ct)
+    private static readonly Listensortierung<KalkulationEintrag> Sortierung = new Listensortierung<KalkulationEintrag>("-nummer", k => k.Id)
+        .Mit("nummer", k => k.Nummer)
+        .Mit("bezeichnung", k => k.Bezeichnung)
+        .Mit("losgroesse", k => k.Losgroesse)
+        .Mit("herstellkostenJeStueck", k => k.HerstellkostenJeStueck, k => k.HerstellkostenJeStueck == null)
+        .Mit("preisJePreiseinheit", k => k.PreisJePreiseinheit, k => k.PreisJePreiseinheit == null)
+        .Mit("positionswert", k => k.Positionswert, k => k.Positionswert == null)
+        .Mit("geaendertAm", k => k.GeaendertAm);
+
+    /// <summary>
+    /// Kalkulationsliste seitenweise, neueste zuerst; Suche in Nummer und Bezeichnung. Die Kennzahlen stehen als Spalten in der Tabelle
+    /// (berechnet aus dem Schnappschuss), Arbeitsgänge und Schnappschuss werden nicht geladen.
+    /// </summary>
+    private static async Task<IResult> Liste([AsParameters] Listenanfrage anfrage, int? nummer, KalkulationDbContext db, CancellationToken ct)
     {
-        var eintraege = await db.Kalkulationen.AsNoTracking()
-            .Where(k => nummer == null || k.Nummer == nummer)
-            .Include(k => k.Arbeitsgaenge).Include(k => k.Einmalkosten).AsSplitQuery()
-            .OrderByDescending(k => k.Nummer)
-            .ToListAsync(ct);
-        Dictionary<Schemabezug, Kalkulationsschema>? schemata = null;
-        var liste = new List<KalkulationUebersicht>();
-        foreach (var k in eintraege)
+        IQueryable<KalkulationEintrag> alle = db.Kalkulationen.AsNoTracking();
+        if (nummer is not null || anfrage.NurNummern.Count > 0)
         {
-            var schema = $"{k.SchemaKennung} {k.SchemaVersion}";
-            if (Altstand(k) is { } alt)
-            {
-                liste.Add(new KalkulationUebersicht(k.Id, k.Nummer, k.Bezeichnung, k.Losgroesse, alt.HerstellkostenJeStueck, alt.VerkaufspreisJeStueck,
-                    k.Version, k.ErstelltAm, k.GeaendertAm, alt.Preiseinheit, alt.PreisJePreiseinheit, alt.Positionswert, alt.Regelwerk, schema));
-                continue;
-            }
-            if (k.LeseSchnappschuss()?.Ergebnis is not { } e)
-            {
-                schemata ??= await Schemabestand.AlleAsync(db, ct);
-                e = Rechenkern.Berechne(k.ZuAuftrag(), schemata.GetValueOrDefault(new Schemabezug(k.SchemaKennung, k.SchemaVersion)));
-            }
-            liste.Add(new KalkulationUebersicht(k.Id, k.Nummer, k.Bezeichnung, k.Losgroesse, e.HerstellkostenJeStueck, e.VerkaufspreisExakt / e.Losgroesse,
-                k.Version, k.ErstelltAm, k.GeaendertAm, e.Preiseinheit, e.PreisJePreiseinheit, e.Positionswert, e.Regelwerk, schema));
+            List<int> nummern = nummer is { } n ? [n] : [.. anfrage.NurNummern.Select(x => int.TryParse(x, NumberStyles.None, CultureInfo.InvariantCulture, out var z) ? z : 0)];
+            alle = alle.Where(k => nummern.Contains(k.Nummer));
         }
-        return Results.Ok(liste);
+        var abfrage = Suchtext.Woerter(anfrage.Suche).Aggregate(alle, (q, wort) => q.Where(Suchfilter.InSpalte<KalkulationEintrag>(wort, k => k.Suche)));
+        var seite = await abfrage.SeiteAsync(alle, anfrage, Sortierung, q => q.Select(k => new
+        {
+            k.Id,
+            Zeile = k.Positionswert == null ? null : new KalkulationUebersicht(k.Id, k.Nummer, k.Bezeichnung, k.Losgroesse, k.HerstellkostenJeStueck!.Value, k.VerkaufspreisJeStueck!.Value,
+                k.Version, k.ErstelltAm, k.GeaendertAm, k.Preiseinheit, k.PreisJePreiseinheit!.Value, k.Positionswert.Value, k.Regelwerk, k.SchemaKennung + " " + k.SchemaVersion),
+        }), ct);
+        // Nur wenn die Start-Aufgabe für den Altbestand nicht gelaufen ist: fehlende Schnappschüsse dieser Seite rechnen.
+        var ohne = seite.Zeilen.Where(z => z.Zeile is null).Select(z => z.Id).ToList();
+        var gerechnet = ohne.Count == 0 ? [] : await RechnenAsync(db, ohne, ct);
+        return Results.Ok(seite.Mit<KalkulationUebersicht>([.. seite.Zeilen.Select(z => z.Zeile ?? gerechnet[z.Id])]));
+    }
+
+    private static async Task<Dictionary<Guid, KalkulationUebersicht>> RechnenAsync(KalkulationDbContext db, List<Guid> ids, CancellationToken ct)
+    {
+        var schemata = await Schemabestand.AlleAsync(db, ct);
+        var eintraege = await db.Kalkulationen.AsNoTracking().Where(k => ids.Contains(k.Id)).Include(k => k.Arbeitsgaenge).Include(k => k.Einmalkosten).AsSplitQuery().ToListAsync(ct);
+        return eintraege.ToDictionary(k => k.Id, k =>
+        {
+            var bezug = new Schemabezug(k.SchemaKennung, k.SchemaVersion);
+            var s = Altstand(k) ?? Schnappschuss.Aus(Rechenkern.Berechne(k.ZuAuftrag(), schemata.GetValueOrDefault(bezug)), bezug, k.GeaendertAm, null);
+            return new KalkulationUebersicht(k.Id, k.Nummer, k.Bezeichnung, k.Losgroesse, s.HerstellkostenJeStueck, s.VerkaufspreisJeStueck,
+                k.Version, k.ErstelltAm, k.GeaendertAm, s.Preiseinheit, s.PreisJePreiseinheit, s.Positionswert, s.Regelwerk, $"{k.SchemaKennung} {k.SchemaVersion}");
+        });
     }
 
     /// <summary>

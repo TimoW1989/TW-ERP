@@ -111,7 +111,7 @@ public sealed class KalkulationsschemaDatenbankTests(DatenbankFixture db) : ICla
             var umgestellt = await Json(await k.PutAsJsonAsync(U($"/api/kalkulation/{kid}"), new { version = V(wieder), auftrag }));
             Assert.True(umgestellt["schnappschuss"]!["preisJePreiseinheit"]!.GetValue<decimal>() > preis1);
             Assert.Equal(2, umgestellt["schnappschuss"]!["schemaBezug"]!["version"]!.GetValue<int>());
-            var zeile = (await Json(await k.GetAsync(U($"/api/kalkulation?nummer={umgestellt["nummer"]!.GetValue<int>()}")))).AsArray().Single()!;
+            var zeile = (await Json(await k.GetAsync(U($"/api/kalkulation?nummer={umgestellt["nummer"]!.GetValue<int>()}")))).Zeilen().Single()!;
             Assert.Equal($"{kennung} 2", zeile["kalkulationsschema"]!.GetValue<string>());
 
             // Vertrieb sieht den eingefrorenen Belegwert, nicht Schema und Kosten des Schnappschusses.
@@ -282,7 +282,7 @@ public sealed class KalkulationsschemaDatenbankTests(DatenbankFixture db) : ICla
         // Die Übersteuerung rechnet: Preis wie der Rechenkern mit Gewinn 15 %.
         await using var neustart = db.NeuerHost(new() { ["Datenbank:SchemaPraefix"] = q });
         using var admin = neustart.Als(Systemrollen.Administrator, "900");
-        var liste = (await Json(await admin.GetAsync(U("/api/kalkulation")))).AsArray();
+        var liste = (await Json(await admin.GetAsync(U("/api/kalkulation")))).Zeilen();
         var id = liste.Single(x => x!["bezeichnung"]!.GetValue<string>() == konsole)!["id"]!.GetValue<Guid>();
         var detail = await Json(await admin.GetAsync(U($"/api/kalkulation/{id}")));
         var berechnet = await Json(await admin.PostAsJsonAsync(U("/api/kalkulation/berechnen"), detail["auftrag"]));

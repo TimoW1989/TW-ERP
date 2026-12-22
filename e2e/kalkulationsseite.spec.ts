@@ -15,6 +15,8 @@ import {
   testnummer,
   verkaufspreis,
   waehle,
+  KA_ALTE_ZUERST,
+  listenzeilen,
 } from './fixtures'
 
 // Kalkulationsseite (Paket G2): kompakter Kopf, einzeilige Arbeitsgänge ohne Überlauf, Werte unter ihren Köpfen, Tastaturfluss,
@@ -24,7 +26,7 @@ test.beforeEach(async ({ request }) => {
 })
 
 const demoDistanzbuchse = async (page: Page) =>
-  ((await (await page.request.get(KA)).json()) as { nummer: number; bezeichnung: string }[]).find((k) => k.bezeichnung.startsWith('Distanzbuchse'))?.nummer ?? 0
+  (await listenzeilen<{ nummer: number; bezeichnung: string }>(page.request, KA_ALTE_ZUERST)).find((k) => k.bezeichnung.startsWith('Distanzbuchse'))?.nummer ?? 0
 const agTabelle = (page: Page) => page.getByRole('table', { name: 'Arbeitsgänge' })
 const agNummern = (page: Page) => page.getByRole('textbox', { name: /^AG-Nummer Zeile/ }).evaluateAll((l) => l.map((e) => (e as HTMLInputElement).value))
 
@@ -173,7 +175,7 @@ test.describe('Kalkulator', () => {
       await tippe('Control+a', '3', 'Control+s')
       await expect(page.getByText(`Kalkulation ${nummer} gesichert.`)).toBeVisible()
       await expect(tr).toBeFocused()
-      const { auftrag } = (await (await request.get(`${KA}/${((await (await request.get(`${KA}?nummer=${nummer}`)).json()) as { id: string }[])[0]?.id}`)).json()) as { auftrag: { losgroesse: number; materialHinweis: string; arbeitsgaenge: object[] } }
+      const { auftrag } = (await (await request.get(`${KA}/${(await listenzeilen<{ id: string }>(request, `${KA}?nummer=${nummer}`))[0]?.id}`)).json()) as { auftrag: { losgroesse: number; materialHinweis: string; arbeitsgaenge: object[] } }
       expect(auftrag).toMatchObject({ losgroesse: 20, materialeinzelkostenJeStueck: 12.5, materialHinweis: 'PA6 Platte 25 mm' })
       expect(auftrag.arbeitsgaenge).toMatchObject([
         { nummer: '0010', arbeitsplatz: '2201', bezeichnung: 'Fräsen 5-Achs', ruestzeitMin: 30, stueckzeitMin: 6.5, satzUebersteuert: false },

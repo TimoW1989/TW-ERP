@@ -39,7 +39,7 @@ async function main() {
     const b = spawnSync(win ? 'npm.cmd' : 'npm', ['run', 'build'], { stdio: 'inherit', shell: win, env })
     if (b.status !== 0) { console.error('Build fehlgeschlagen.'); process.exit(b.status ?? 1) }
   }
-  // Nacheinander: E2E und Visual nutzen beide den Host auf Port 5080.
+  // Nacheinander: E2E und Visual nutzen beide den Host auf demselben Port (TW_E2E_PORT).
   const npx = win ? 'npx.cmd' : 'npx'
   const ergebnisse = [
     await lauf('dotnet', 'dotnet', ['test', 'TwErp.slnx']),

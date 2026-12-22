@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { artikelLoeschen, bestaetige, expect, mitDatenbank, OHNE_DB, openLaunchpad, test, testnummer, waehle } from './fixtures'
+import { artikelLoeschen, bestaetige, expect, mitDatenbank, OHNE_DB, openLaunchpad, test, testnummer, waehle, listenzeilen } from './fixtures'
 
 // Vorartikel (MM05, Paket A1) gegen den Host mit Datenbank, Demomandant 900: erfassen, Dublette mit neuem Index, Freigabe
 // durch die AV, Archiv. Eigene Artikel werden am Ende gelöscht.
@@ -124,7 +124,7 @@ test.describe('Freigabe als Arbeitsvorbereitung', () => {
 
   test('Archiv: Vorschlag nach der Frist, bestätigen, wieder aufnehmen', async ({ page, request }) => {
     // Demo-Vorartikel 50000006: vor 30 Monaten angefragt.
-    const [a] = (await (await request.get('/api/material/artikel?nummer=50000006')).json()) as { id: string; version: number; status: string }[]
+    const [a] = await listenzeilen<{ id: string; version: number; status: string }>(request, '/api/material/artikel?nummer=50000006')
     test.skip(!a || a.status !== 'Vorartikel', 'Demo-Vorartikel 50000006 schon bearbeitet – Demomandant zurücksetzen')
     await page.goto('/#/vorartikel')
     await waehle(page.locator('#va-ansicht'), 'Archivvorschlag')

@@ -5,7 +5,7 @@ import { Field, fieldAria } from '../components/Field'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { Updateschritte } from '../components/Updateschritte'
-import { ApiError } from '../lib/api'
+import { ApiError, fehlertext } from '../lib/api'
 import {
   einstellungenSichern, ERGEBNIS, getUpdateseite, hinweisAktualisieren, restzeit, updateAbbrechen, updateStarten, useJetzt, versionenPruefen, VORLAUF_MAX,
   type Updatelauf, type Updateseite, type Updateversion,
@@ -13,13 +13,21 @@ import {
 
 const ZEIT = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'short' })
 const zeit = (iso: string | null) => (iso ? ZEIT.format(new Date(iso)) : '–')
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const NAME = { prod: 'Produktiv', dev: 'Entwicklung' } as const
 
 interface Meldung { tone: Tone; title: string; text: string }
 
 /** Nach „Jetzt prüfen“ so lange auf eine Antwort des Betriebsdienstes warten. */
 const PRUEFZEIT_MS = 45_000
+
+/** Was „Jetzt prüfen“ ergeben hat. */
+function pruefergebnis(seite: Updateseite): Meldung {
+  const neueste = seite.versionen[0]
+  if (seite.prueffehler) return { tone: 'warning', title: 'Prüfung ohne Ergebnis.', text: 'Der Grund steht bei den Versionen.' }
+  return neueste
+    ? { tone: 'information', title: `Neue Version ${neueste.version} verfügbar.`, text: `Installiert ist ${seite.installiert}.` }
+    : { tone: 'positive', title: 'Auf dem neuesten Stand.', text: `Version ${seite.installiert} ist die neueste.` }
+}
 
 /** Update (SPAM), nur für Systemverwalter: Versionen prüfen, Update mit Vorlauf starten, Fortschritt und Protokoll. */
 export function UpdatePage() {
@@ -38,11 +46,15 @@ export function UpdatePage() {
     },
     (e: unknown) => {
       // Während des Neustarts antwortet niemand; das zeigt der Hinweis über der Seite (components/Updatehinweis).
-      if (!signal?.aborted && !(e instanceof ApiError && (e.status === 0 || e.status >= 502))) setMeldung({ tone: 'negative', title: 'Seite nicht geladen.', text: text(e) })
+      if (!signal?.aborted && !(e instanceof ApiError && (e.status === 0 || e.status >= 502))) setMeldung({ tone: 'negative', title: 'Seite nicht geladen.', text: fehlertext(e) })
     }), [])
 
   // Beantwortet ist die Prüfung, sobald der Betriebsdienst einen neueren Versuch meldet.
   const prueft = pruefung !== null && (seite?.pruefversuch ?? null) === pruefung.vorher
+  if (pruefung && !prueft && seite) {
+    setPruefung(null)
+    setMeldung(pruefergebnis(seite))
+  }
   const lebhaft = prueft || seite?.lauf != null
   useEffect(() => {
     const ctrl = new AbortController()
@@ -65,7 +77,7 @@ export function UpdatePage() {
     try {
       await aktion()
     } catch (e) {
-      setMeldung({ tone: 'negative', title: titel, text: text(e) })
+      setMeldung({ tone: 'negative', title: titel, text: fehlertext(e) })
     }
     await laden()
   }
@@ -182,12 +194,13 @@ function Versionen({ seite, prueft, onPruefen, onStarten }: { seite: Updateseite
         <div><dt>Neueste veröffentlichte</dt><dd className="tw-mono">{neueste?.version ?? (seite.geprueft ? seite.installiert : '–')}</dd></div>
         <div><dt>Zuletzt geprüft</dt><dd>{seite.geprueft ? zeit(seite.geprueft) : 'noch nie'}</dd></div>
       </dl>
+      {prueft ? <p role="status">Es wird geprüft, ob es neue Versionen gibt …</p> : null}
       {seite.prueffehler ? (
         <MessageStrip tone="warning" title="Neue Versionen ließen sich nicht abfragen.">
           {seite.prueffehler} {seite.geprueft ? `Angezeigt wird der Stand vom ${zeit(seite.geprueft)}.` : ''}
         </MessageStrip>
       ) : null}
-      {seite.geprueft && !neueste ? <p role="status">Diese Umgebung ist auf dem neuesten Stand.</p> : null}
+      {seite.geprueft && !neueste && !prueft ? <p role="status">Diese Umgebung ist auf dem neuesten Stand.</p> : null}
       <ul className="tw-list-plain" aria-label="Neuere Versionen">
         {seite.versionen.map((v) => <Version key={v.version} v={v} gesperrt={!bereit || seite.startsperre !== null || seite.lauf !== null} onStarten={onStarten} />)}
       </ul>
@@ -259,7 +272,7 @@ function Einstellungen({ seite, onMeldung, onGesichert }: { seite: Updateseite; 
       onMeldung({ tone: 'positive', title: 'Einstellungen gesichert.', text: '' })
       onGesichert()
     } catch (err) {
-      onMeldung({ tone: 'negative', title: 'Einstellungen nicht gesichert.', text: text(err) })
+      onMeldung({ tone: 'negative', title: 'Einstellungen nicht gesichert.', text: fehlertext(err) })
     }
   }
   return (
@@ -308,7 +321,7 @@ function Startdialog({ version, seite, onAbbruch, onGestartet }: { version: Upda
       const f = err instanceof ApiError ? err.fields : {}
       setPasswort('')
       setFelder(f)
-      if (Object.keys(f).length === 0) setFehler(text(err))
+      if (Object.keys(f).length === 0) setFehler(fehlertext(err))
       setArbeitet(false)
       document.getElementById('us-passwort')?.focus()
     }

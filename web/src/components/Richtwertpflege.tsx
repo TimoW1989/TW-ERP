@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react'
-import { ApiError, getRichtwerte, updateRichtwert, type RichtwertAusgabe, type Richtwerttabelle } from '../lib/api'
+import { ApiError, getRichtwerte, updateRichtwert, type RichtwertAusgabe, type Richtwerttabelle, fehlertext } from '../lib/api'
 import { formatNumber, parseNumber } from '../lib/format'
 import { formularstand, useUngesichert } from '../lib/ungesichert'
 import { MessageStrip } from './MessageStrip'
 import { StatusBadge } from './StatusBadge'
 
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 /** Zahl ohne Nullen am Ende („0,3“, „12“). */
 const anzeige = (n: number | undefined, stellen: number) => (n === undefined ? '' : stellen === 0 ? formatNumber(n, 0) : formatNumber(n, stellen).replace(/,?0+$/, ''))
 
@@ -28,7 +27,7 @@ export function Richtwertpflege({ technologie, tabelle, aendern, stand }: {
 
   useEffect(() => {
     const ctrl = new AbortController()
-    getRichtwerte(technologie, tabelle.kennung, ctrl.signal).then(setListe, (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ ok: false, text: text(e) }) })
+    getRichtwerte(technologie, tabelle.kennung, ctrl.signal).then(setListe, (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ ok: false, text: fehlertext(e) }) })
     return () => ctrl.abort()
   }, [technologie, tabelle.kennung, stand])
 
@@ -50,7 +49,7 @@ export function Richtwertpflege({ technologie, tabelle, aendern, stand }: {
       setBearbeiten(null)
       setMeldung({ ok: true, text: `${z.schluessel.join(' / ')}: eigener Wert gesichert (Herkunft Firma).` })
     } catch (e) {
-      setMeldung({ ok: false, text: e instanceof ApiError && e.status === 409 ? 'Die Zeile wurde inzwischen geändert. Liste neu laden.' : text(e) })
+      setMeldung({ ok: false, text: e instanceof ApiError && e.status === 409 ? 'Die Zeile wurde inzwischen geändert. Liste neu laden.' : fehlertext(e) })
     }
   }
 

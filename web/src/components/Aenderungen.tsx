@@ -1,3 +1,4 @@
+import { fehlertext } from '../lib/api'
 import { useEffect, useState } from 'react'
 import type { Aenderung } from '../lib/api'
 import { protokollzeilen, zeitpunkt, type Protokollnamen, type Protokollzeile } from '../lib/protokoll'
@@ -16,7 +17,7 @@ export function Aenderungen({ laden, stand, namen }: { laden: (signal: AbortSign
     const ctrl = new AbortController()
     laden(ctrl.signal).then(
       (z) => { setZeilen(z); setFehler(null) },
-      (e: unknown) => { if (!ctrl.signal.aborted) setFehler(e instanceof Error ? e.message : String(e)) },
+      (e: unknown) => { if (!ctrl.signal.aborted) setFehler(fehlertext(e)) },
     )
     return () => ctrl.abort()
     // stand (z. B. Version) lädt nach dem Sichern neu.

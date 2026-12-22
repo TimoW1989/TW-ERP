@@ -1,3 +1,4 @@
+import { fehlertext } from '../lib/api'
 import { useEffect, useMemo, useState } from 'react'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { KeineTreffer, Suchfeld, Trefferzahl } from '../components/Liste'
@@ -42,7 +43,7 @@ export function BetriebsmittellistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?:
 
   useEffect(() => {
     const ctrl = new AbortController()
-    const fehlt = (e: unknown) => { if (!ctrl.signal.aborted) setFehler(e instanceof Error ? e.message : String(e)) }
+    const fehlt = (e: unknown) => { if (!ctrl.signal.aborted) setFehler(fehlertext(e)) }
     getBetriebsmittelliste({}, ctrl.signal).then(setListe, fehlt)
     getBetriebsmittelstamm(ctrl.signal).then(setStamm, fehlt)
     return () => ctrl.abort()

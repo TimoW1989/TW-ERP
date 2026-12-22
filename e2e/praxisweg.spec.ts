@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { artikelLoeschen, bestaetige, expect, mitDatenbank, OHNE_DB, test, testnummer, waehle } from './fixtures'
+import { artikelLoeschen, bestaetige, expect, mitDatenbank, OHNE_DB, test, testnummer, waehle, listenzeilen } from './fixtures'
 
 // Fehler aus dem Praxisweg (Paket R2) gegen den Host mit Datenbank, Demomandant 900: Abweichungen einer bekannten Zeichnung, Werkstoff wie
 // auf der Zeichnung, Berichtigen durch den Vertrieb, Sperrgrund, „Index offen“ und Löschschutz. Eigene Artikel werden am Ende weggeräumt.
@@ -71,7 +71,7 @@ test.describe('Praxisweg als Vertrieb', () => {
       await tabelle.getByRole('button', { name: 'Verfahren Frästeil übernehmen' }).click()
       await expect(zeile(page, nummer)).toContainText('Frästeil')
       await expect(tabelle.getByRole('row', { name: /^Werkstoff/ })).toBeVisible()
-      const [a] = (await (await request.get(`/api/material/artikel?nummer=${nummer}`)).json()) as { werkstoff: string; werkstoffText: string; vorlage: string }[]
+      const [a] = await listenzeilen<{ werkstoff: string; werkstoffText: string; vorlage: string }>(request, `/api/material/artikel?nummer=${nummer}`)
       expect(a).toMatchObject({ werkstoff: '1.0503', werkstoffText: 'C45 (1.0503)', vorlage: 'fraesteil' })
 
       // Von der Arbeitsvorbereitung erfasst: kein Knopf, der Server lehnt ab.
@@ -92,7 +92,7 @@ test.describe('Praxisweg als Arbeitsvorbereitung', () => {
     const t = teil(kennung, { werkstoff: 'C45' })
     const neu = (await (await request.post(V, { data: t })).json()) as { id: string; artikel: string }
     try {
-      const [a] = (await (await request.get(`/api/material/artikel?nummer=${neu.artikel}`)).json()) as Record<string, unknown>[]
+      const [a] = await listenzeilen<Record<string, unknown>>(request, `/api/material/artikel?nummer=${neu.artikel}`)
       const put = await request.put(`/api/material/artikel/${neu.id}`, { data: { ...a, stueckgewichtKg: 0.8, einheiten: [] } })
       expect(put.status(), await put.text()).toBe(200)
       expect((await request.post(`/api/material/artikel/${neu.id}/freigeben`, { data: { version: 2, indexFreigeben: true } })).status()).toBe(200)

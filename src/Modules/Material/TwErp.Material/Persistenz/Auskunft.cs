@@ -31,9 +31,10 @@ internal sealed class ArtikelAuskunft(MaterialDbContext db) : IArtikelAuskunft
     {
         var abfrage = ArtikelEndpunkte.Auswaehlen(db.Artikel.AsNoTracking().Include(a => a.Einheiten).Include(a => a.Indizes),
             mitVorartikeln ? Artikelauswahl.MitVorartikeln : Artikelauswahl.Freigegeben);
+        var werkstoffe = await db.Werkstoffe.AsNoTracking().ToListAsync(ct);
         foreach (var wort in Suchtext.Woerter(text))
         {
-            abfrage = abfrage.Where(await ArtikelEndpunkte.PasstAsync(db, wort, ct));
+            abfrage = abfrage.Where(ArtikelEndpunkte.Passt(werkstoffe, wort));
         }
         var artikel = await abfrage
             .OrderBy(a => a.Gesperrt).ThenBy(a => a.Nummer).Take(Math.Clamp(max, 1, 500)).ToListAsync(ct);
@@ -55,12 +56,21 @@ internal sealed class ArtikelAuskunft(MaterialDbContext db) : IArtikelAuskunft
     }
 }
 
-/// <summary>Meldet dem Kern, welche Artikel eine Zähleinheit verwenden (Basis-, Vorschlagseinheit oder Brücke).</summary>
+/// <summary>Meldet dem Kern, welche Artikel eine Zähleinheit verwenden (Basis-, Vorschlagseinheit oder Brücke): die ersten zwanzig, dann die Zahl der übrigen.</summary>
 internal sealed class ArtikelEinheitenverwendung(MaterialDbContext db) : IEinheitenverwendung
 {
-    public async Task<IReadOnlyList<string>> VerwendungAsync(string kennung, CancellationToken ct = default) =>
-        [.. (await db.Artikel.AsNoTracking()
+    private const int Hoechstens = 20;
+
+    public async Task<IReadOnlyList<string>> VerwendungAsync(string kennung, CancellationToken ct = default)
+    {
+        var artikel = db.Artikel.AsNoTracking()
             .Where(a => a.Basiseinheit == kennung || a.Lagereinheit == kennung || a.Einkaufseinheit == kennung || a.Verkaufseinheit == kennung
-                || a.Einheiten.Any(e => e.Einheit == kennung))
-            .OrderBy(a => a.Nummer).Select(a => a.Nummer).ToListAsync(ct)).Select(n => $"Artikel {n}")];
+                || a.Einheiten.Any(e => e.Einheit == kennung));
+        var nummern = (await artikel.OrderBy(a => a.Nummer).Select(a => a.Nummer).Take(Hoechstens).ToListAsync(ct)).ConvertAll(n => $"Artikel {n}");
+        if (nummern.Count == Hoechstens && await artikel.CountAsync(ct) - Hoechstens is > 0 and var weitere)
+        {
+            nummern.Add($"{weitere} weitere Artikel");
+        }
+        return nummern;
+    }
 }

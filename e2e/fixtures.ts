@@ -27,6 +27,11 @@ export const test = base.extend<{ consoleGuard: void; expectedConsoleErrors: Reg
 })
 export { expect }
 
+/** Zeilen einer seitenweisen Liste (Artikel, Vorartikel, Chargen, Kalkulationen) über die Schnittstelle. */
+export async function listenzeilen<T>(request: APIRequestContext, url: string): Promise<T[]> {
+  return ((await (await request.get(url)).json()) as { zeilen: T[] }).zeilen
+}
+
 export async function openLaunchpad(page: Page, theme: 'light' | 'dark' = 'light') {
   await page.addInitScript((t) => { if (!window.localStorage.getItem('tw-erp.theme')) window.localStorage.setItem('tw-erp.theme', t) }, theme)
   await page.goto('/#/')
@@ -37,6 +42,8 @@ export async function openLaunchpad(page: Page, theme: 'light' | 'dark' = 'light
 /** Wert (oder sichtbaren Text) in einer Auswahlliste wählen: öffnen, Eintrag anklicken. Ersetzt selectOption der nativen Auswahl. */
 export async function waehle(feld: Locator, wert: string | { text: string }) {
   await feld.click()
+  // Lädt die Seite ihre Auswahl noch, steht die Liste erst mit den Einträgen da (vorher kein aria-controls).
+  await expect(feld).toHaveAttribute('aria-expanded', 'true')
   const liste = feld.page().locator(`[id="${await feld.getAttribute('aria-controls')}"]`)
   await (typeof wert === 'string' ? liste.locator(`[role="option"][data-wert="${wert}"]`) : liste.getByRole('option', { name: wert.text, exact: true })).click()
   await expect(feld).toHaveAttribute('aria-expanded', 'false')
@@ -105,7 +112,7 @@ export async function artikelPerApi(request: APIRequestContext, daten: Record<st
  * angefragt), archivieren. Archivierte sind überall ausgeblendet, bis der Demomandant zurückgesetzt wird.
  */
 export async function artikelLoeschen(request: APIRequestContext, nummer: string) {
-  const [a] = (await (await request.get(`/api/material/artikel?nummer=${encodeURIComponent(nummer)}`)).json()) as { id: string; version: number }[]
+  const [a] = await listenzeilen<{ id: string; version: number }>(request, `/api/material/artikel?nummer=${encodeURIComponent(nummer)}`)
   if (a && (await request.delete(`/api/material/artikel/${a.id}`)).status() === 409) await request.post('/api/material/vorartikel/archivieren', { data: { artikel: [{ id: a.id, version: a.version }] } })
 }
 
@@ -214,6 +221,8 @@ export async function arbeitsplatzLoeschen(request: APIRequestContext, nummer: s
 // ---------- Gespeicherte Kalkulationen (KA01/KA02/KA03, brauchen die Datenbank) ----------
 
 export const KA = '/api/kalkulation'
+/** Die Demokalkulationen haben die kleinsten Nummern und stehen so immer auf der ersten Seite. */
+export const KA_ALTE_ZUERST = `${KA}?sortierung=nummer`
 
 export async function openKalkulationen(page: Page, theme: 'light' | 'dark' = 'light') {
   await page.addInitScript((t) => { if (!window.localStorage.getItem('tw-erp.theme')) window.localStorage.setItem('tw-erp.theme', t) }, theme)
@@ -223,7 +232,7 @@ export async function openKalkulationen(page: Page, theme: 'light' | 'dark' = 'l
 
 /** Nummer der Demo-Kalkulation „Konsole 3 mm“. */
 export async function demoKalkulation(request: APIRequestContext): Promise<number> {
-  const liste = (await (await request.get(KA)).json()) as { nummer: number; bezeichnung: string }[]
+  const liste = await listenzeilen<{ nummer: number; bezeichnung: string }>(request, KA_ALTE_ZUERST)
   const demo = liste.find((k) => k.bezeichnung.startsWith('Konsole 3 mm'))
   expect(demo).toBeTruthy()
   return demo?.nummer ?? 0
@@ -238,7 +247,7 @@ export async function openKalkulationBearbeiten(page: Page, nummer: number, them
 
 /** Nummer der Demo-Welle (Kalkulation mit Detailkalkulation am Arbeitsgang 0010). */
 export async function demoWelle(request: APIRequestContext): Promise<number> {
-  const liste = (await (await request.get(KA)).json()) as { nummer: number; bezeichnung: string }[]
+  const liste = await listenzeilen<{ nummer: number; bezeichnung: string }>(request, KA_ALTE_ZUERST)
   const welle = liste.find((k) => k.bezeichnung.startsWith('Welle Ø40'))
   expect(welle).toBeTruthy()
   return welle?.nummer ?? 0
@@ -269,6 +278,6 @@ export async function neuesDrehdetail(page: Page, ag: string) {
 
 /** Kalkulation zur Nummer löschen (Aufräumen nach dem Test), falls vorhanden. */
 export async function kalkulationLoeschen(request: APIRequestContext, nummer: number) {
-  const [k] = (await (await request.get(`${KA}?nummer=${nummer}`)).json()) as { id: string }[]
+  const [k] = await listenzeilen<{ id: string }>(request, `${KA}?nummer=${nummer}`)
   if (k) await request.delete(`${KA}/${k.id}`)
 }

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, mitDatenbank, OHNE_DB, openAbweichung, test, waehle, waehleVorlage, waehleWerkstoff, weiter } from '../fixtures'
+import { expect, mitDatenbank, OHNE_DB, openAbweichung, test, waehle, waehleVorlage, waehleWerkstoff, weiter, listenzeilen } from '../fixtures'
 
 // Visuelle Regression Material: CUNI, Werkstoffe, Artikelliste, Platte 30000001 (Umrechnung), Zuschnitt, Vorartikel, MM05, SNRO und Zeichnungsteil 50000001
 // in Hell und Dunkel. Vorher Demomandant zurücksetzen; Zeitstempel aus der Datenbank werden maskiert.
@@ -11,12 +11,15 @@ const vorbereiten: Record<string, (p: Page) => Promise<void>> = {
   'vorartikel-erfassen': (p) => p.getByRole('button', { name: /^Vorartikel erfassen/ }).click(),
   'vorartikel-index-offen': async (p) => { await waehle(p.locator('#va-ansicht'), 'IndexOffen'); await expect(p.getByRole('button', { name: 'Index C freigeben, Artikel 50000001' })).toBeVisible() },
   'vorartikel-abweichung': (p) => openAbweichung(p),
+  'charge-artikelsuche': async (p) => { await p.locator('#msc-artikel').pressSequentially('pe 1000'); await expect(p.locator('.tw-klappe [role="option"]').first()).toBeVisible() },
   nummernkreise: (p) => p.getByRole('button', { name: 'Artikel Fertigteil ändern' }).click(),
 }
-const SEITEN: { name: string; hash: string; bereit: (p: Page) => ReturnType<Page['getByRole']>; maske?: string[] }[] = [
+const SEITEN: { name: string; hash: string; bereit: (p: Page) => ReturnType<Page['getByRole']>; maske?: string[]; /** Zeilen je Seite, damit der Demobestand mehrere Seiten ergibt. */ groesse?: number }[] = [
   { name: 'einheiten', hash: '/#/einheiten', bereit: (p) => p.getByRole('cell', { name: 'SACK', exact: true }) },
   { name: 'werkstoffe', hash: '/#/werkstoffe', bereit: (p) => p.getByRole('link', { name: '1.0503', exact: true }) },
   { name: 'artikelliste', hash: '/#/artikel', bereit: (p) => p.getByRole('link', { name: '50000001', exact: true }) },
+  { name: 'artikelliste-seiten', hash: '/#/artikel?sortierung=-bezeichnung&seite=2', groesse: 5, bereit: (p) => p.getByRole('navigation', { name: 'Seiten' }) },
+  { name: 'charge-artikelsuche', hash: '/#/charge-anlegen', bereit: (p) => p.getByRole('heading', { level: 1, name: 'Charge anlegen' }), maske: ['#msc-entstandenAm'] },
   { name: 'artikel-platte', hash: '/#/artikel/30000001', bereit: (p) => p.getByRole('table', { name: 'Umrechnungstabelle' }).getByRole('row', { name: /^Stk · Lager/ }), maske: ['.tw-objhead-sub', '#card-aenderungen'] },
   { name: 'werkstoff-sorten', hash: '/#/werkstoffe/PE1000', bereit: (p) => p.getByRole('button', { name: 'Sorte hinzufügen' }), maske: ['.tw-objhead-sub', '#card-aenderungen'] },
   { name: 'artikel-zuschnitt', hash: '/#/artikel/40000002', bereit: (p) => p.getByRole('table', { name: 'Umrechnungstabelle' }).getByRole('row', { name: /^kg/ }), maske: ['.tw-objhead-sub', '#card-aenderungen'] },
@@ -33,6 +36,7 @@ for (const theme of ['light', 'dark'] as const) {
     test(`Material ${s.name} ${theme}`, async ({ page, request }) => {
       test.skip(!(await mitDatenbank(request)), OHNE_DB)
       await page.addInitScript((t) => window.localStorage.setItem('tw-erp.theme', t), theme)
+      if (s.groesse) await page.route(/\/api\/material\/artikel\?(?!nummer)/, (r) => r.continue({ url: `${r.request().url()}&groesse=${s.groesse}` }))
       await page.goto(s.hash)
       await expect(s.bereit(page)).toBeVisible()
       await vorbereiten[s.name]?.(page)
@@ -105,7 +109,7 @@ for (const theme of ['light', 'dark'] as const) {
       // Die Nummer hängt davon ab, wie oft dieser Test schon lief.
       await expect(page).toHaveScreenshot(`anlage-5-fertig-${theme}.png`, { mask: [page.getByRole('heading', { level: 1 }), page.locator('.tw-message-title'), page.getByRole('row', { name: /^Nummer/ })] })
     } finally {
-      const [a] = (await (await request.get(`/api/material/artikel?nummer=${nummer}`)).json()) as { id: string }[]
+      const [a] = await listenzeilen<{ id: string }>(request, `/api/material/artikel?nummer=${nummer}`)
       if (a) await request.delete(`/api/material/artikel/${a.id}`)
     }
     await page.goto('/#/vorartikel/50000005')

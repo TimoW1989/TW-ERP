@@ -103,4 +103,39 @@ public sealed class PostgresEchtTests : IDisposable
         await Assert.ThrowsAsync<BetriebsException>(() => postgres.RuecksichernAsync(zugang, sicherung));
         Assert.Equal("100", await SqlAsync("twerp_test", "twerp_test", "select nummer from kern.mandant"));
     }
+
+    /// <summary>
+    /// Der Trigramm-Index der Suchspalten braucht <c>pg_trgm</c>. Die Rolle der Installation ist kein Superuser, aber Eigentümerin der
+    /// Datenbank: das muss zum Anlegen reichen, und Sichern und Zurückspielen (auch auf einen Stand davor) müssen damit weiter gehen.
+    /// </summary>
+    [PostgresProgrammeFact]
+    public async Task Trigramm_Erweiterung_geht_ohne_Superuser_und_uebersteht_Sichern_und_Rueckfall()
+    {
+        await StartenAsync();
+        // Wie die Einrichtung: Rolle ohne Sonderrechte, Datenbank mit ihr als Eigentümerin (Postgres.DatenbankEinrichtenAsync).
+        var postgres = new Postgres(_prozess, Postgres.StandardBin);
+        var zugang = new Datenbankzugang("localhost", _port, "twerp_prod", "twerp_prod", "geheim");
+        Assert.True(await postgres.DatenbankEinrichtenAsync(_port, "egal", zugang));
+        Task<string> Sql(string sql) => SqlAsync("twerp_prod", "twerp_prod", sql);
+        Assert.Equal("f", await Sql("select rolsuper from pg_roles where rolname = current_user"));
+
+        await Sql("create schema material; create table material.artikel(nr text, suche text generated always as (lower(nr)) stored); insert into material.artikel(nr) values ('Rundstahl C45');");
+        var davor = Path.Combine(_ordner, "davor.dump");
+        await postgres.SichernAsync(zugang, davor);
+
+        await Sql("create extension if not exists pg_trgm with schema public; create index ix_suche on material.artikel using gin (suche gin_trgm_ops);");
+        var danach = Path.Combine(_ordner, "danach.dump");
+        await postgres.SichernAsync(zugang, danach);
+
+        await postgres.RuecksichernAsync(zugang, danach);
+        Assert.Equal("Rundstahl C45", await Sql("set enable_seqscan = off; select nr from material.artikel where suche like '%stahlc45%' or suche like '%c45%'"));
+        Assert.Equal("1", await Sql("select count(*) from pg_indexes where indexname = 'ix_suche'"));
+
+        // Rückfall auf die Version davor und danach wieder ein Update.
+        await postgres.RuecksichernAsync(zugang, davor);
+        Assert.Equal("0", await Sql("select count(*) from pg_indexes where indexname = 'ix_suche'"));
+        await Sql("create extension if not exists pg_trgm with schema public; create index ix_suche on material.artikel using gin (suche gin_trgm_ops);");
+        await postgres.RuecksichernAsync(zugang, danach);
+        Assert.Equal("1", await Sql("select count(*) from pg_indexes where indexname = 'ix_suche'"));
+    }
 }

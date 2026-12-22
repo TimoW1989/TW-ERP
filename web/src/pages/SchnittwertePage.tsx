@@ -4,7 +4,7 @@ import { Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
 import { Richtwertpflege } from '../components/Richtwertpflege'
 import { StatusBadge } from '../components/StatusBadge'
-import { ApiError, getDetailStamm, getDetailTechnologien, getSchnittwerte, uebernehmeRichtwerte, updateSchnittwert, type SchnittwertZeile, type Technologiebeschreibung, type Werkstoffgruppe } from '../lib/api'
+import { ApiError, getDetailStamm, getDetailTechnologien, getSchnittwerte, uebernehmeRichtwerte, updateSchnittwert, type SchnittwertZeile, type Technologiebeschreibung, type Werkstoffgruppe, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatNumber, parseNumber } from '../lib/format'
 import { formularstand, useUngesichert } from '../lib/ungesichert'
@@ -20,7 +20,6 @@ const SPALTEN: readonly { feld: Spalte; titel: string; stellen: number }[] = [
 ]
 /** Zahl ohne Nullen am Ende („0,3“, „200“). */
 const anzeige = (n: number | null, stellen: number) => (n === null ? '' : stellen === 0 ? formatNumber(n, 0) : formatNumber(n, stellen).replace(/,?0+$/, ''))
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** Schnittwerte filtern nach Werkstoffgruppe, Schneidstoff und Technologie. */
 export function filterSchnittwerte(liste: readonly SchnittwertZeile[], gruppe: string, schneidstoff: string, technologie: string): SchnittwertZeile[] {
@@ -64,7 +63,7 @@ export function SchnittwertePage() {
 
   useEffect(() => {
     const ctrl = new AbortController()
-    getSchnittwerte(ctrl.signal).then((l) => { setListe(l); setFehler(null) }, (e: unknown) => { if (!ctrl.signal.aborted) setFehler(text(e)) })
+    getSchnittwerte(ctrl.signal).then((l) => { setListe(l); setFehler(null) }, (e: unknown) => { if (!ctrl.signal.aborted) setFehler(fehlertext(e)) })
     return () => ctrl.abort()
   }, [neuLaden])
 
@@ -102,7 +101,7 @@ export function SchnittwertePage() {
       setBearbeiten(null)
       setMeldung({ ok: true, text: `${z.werkstoffgruppe}/${z.schneidstoff} ${z.bearbeitungBezeichnung}: eigener Wert gesichert (Herkunft Firma).` })
     } catch (e) {
-      setMeldung({ ok: false, text: e instanceof ApiError && e.status === 409 ? 'Die Zeile wurde inzwischen geändert. Liste neu laden.' : text(e) })
+      setMeldung({ ok: false, text: e instanceof ApiError && e.status === 409 ? 'Die Zeile wurde inzwischen geändert. Liste neu laden.' : fehlertext(e) })
     }
   }
 
@@ -112,7 +111,7 @@ export function SchnittwertePage() {
       setMeldung({ ok: true, text: r.angelegt === 0 ? `Alle Richtwerte sind schon vorhanden (${r.vorhanden} Zeilen).` : `${r.angelegt} Richtwerte ergänzt; eigene Werte bleiben.` })
       setNeuLaden((n) => n + 1)
     } catch (e) {
-      setMeldung({ ok: false, text: text(e) })
+      setMeldung({ ok: false, text: fehlertext(e) })
     }
   }
 

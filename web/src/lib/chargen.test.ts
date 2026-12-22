@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { filterChargen } from '../pages/ChargenlistePage'
 import {
   chargenformularAus,
   chargenformularAusEltern,
@@ -42,14 +41,6 @@ describe('Anzeige', () => {
   it('Listen-URL nur mit gesetzten Filtern', () => {
     expect(chargenUrl({})).toBe('/api/material/chargen')
     expect(chargenUrl({ suche: ' 26-0 ', stufe: '', status: 'Gesperrt' })).toBe('/api/material/chargen?suche=26-0&status=Gesperrt')
-  })
-
-  it('Liste filtert nach Suche, Stufe und Status', () => {
-    const liste = [kurz({}), kurz({ id: '2', nummer: '26-000013', artikel: '20000001', artikelBezeichnung: 'Rundstahl Ø 40 C45', schmelze: 'S-26-04417', werkstoff: '1.0503', werkstoffBezeichnung: 'C45' }), kurz({ id: '3', nummer: '26-000005', stufe: 'Platte', status: 'Gesperrt' })]
-    expect(filterChargen(liste, 's-26', '', '').map((c) => c.nummer)).toEqual(['26-000013'])
-    for (const suche of ['rundstahl 40', 'Ø40', 'rund c45', '1.0503', 'c45 s-26']) expect(filterChargen(liste, suche, '', '').map((c) => c.nummer)).toEqual(['26-000013'])
-    expect(filterChargen(liste, '', 'Platte', '').map((c) => c.nummer)).toEqual(['26-000005'])
-    expect(filterChargen(liste, '', '', 'Frei')).toHaveLength(2)
   })
 })
 

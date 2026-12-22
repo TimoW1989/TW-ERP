@@ -2,6 +2,7 @@
 // Energiepreise (OP4E) und Energiebedarf je Arbeitsplatz (CR02). Typen, Aufrufe und reine Formularfunktionen;
 // Fristzustand, Einsetzbarkeit und Energiekosten rechnet der Server.
 
+import { listenUrl } from './listenseite'
 import { anfrage, type Aenderung } from './api'
 import { parseNumber } from './format'
 import { zahlText } from './material'
@@ -74,14 +75,9 @@ export interface BetriebsmittelEingabe {
   version: number
 }
 
-export interface Betriebsmittelfilter { nummer?: string; art?: string; arbeitsplatz?: string }
+export interface Betriebsmittelfilter { nummer?: string; art?: string; arbeitsplatz?: string; nummern?: readonly string[] }
 
-export function betriebsmittelUrl(f: Betriebsmittelfilter): string {
-  const q = new URLSearchParams()
-  for (const [k, v] of Object.entries(f)) if (v) q.set(k, v)
-  const s = q.toString()
-  return s ? `${B}?${s}` : B
-}
+export const betriebsmittelUrl = (f: Betriebsmittelfilter): string => listenUrl(B, { ...f })
 
 export const getBetriebsmittelstamm = (signal?: AbortSignal) => get<Betriebsmittelstamm>(`${B}/stamm`, signal)
 export const getBetriebsmittelliste = (f: Betriebsmittelfilter = {}, signal?: AbortSignal) => get<Betriebsmittel[]>(betriebsmittelUrl(f), signal)

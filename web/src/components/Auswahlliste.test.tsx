@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Auswahlliste, filtereEintraege, gruppiere, naechsterEintrag, type Auswahleintrag } from './Auswahlliste'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Auswahlliste, filtereEintraege, gruppiere, naechsterEintrag, type Auswahleintrag, type Auswahltreffer } from './Auswahlliste'
 import { klappenlage } from './Klappe'
 import { Menueknopf } from './Menueknopf'
 
@@ -28,6 +28,79 @@ function Feld({ start = '', aussen, taste, ...rest }: { start?: string; aussen?:
 const feld = () => screen.getByRole('combobox', { name: 'Feld' })
 const optionen = () => screen.queryAllByRole('option').map((o) => o.getAttribute('data-wert'))
 const aktiv = () => document.getElementById(feld().getAttribute('aria-activedescendant') ?? '')?.getAttribute('data-wert') ?? null
+
+describe('Auswahlliste mit Suche am Server', () => {
+  /** Server, der erst auf Zuruf antwortet: `antworte` löst die jüngste Suche auf. */
+  const server = () => {
+    const fragen: { suche: string; signal: AbortSignal; antworte: (werte: string[], treffer?: number) => Promise<void> }[] = []
+    const lade = (suche: string, signal: AbortSignal) => new Promise<Auswahltreffer>((ok) => {
+      fragen.push({ suche, signal, antworte: (werte, treffer = werte.length) => act(async () => { ok({ eintraege: werte.map((w) => ({ wert: w, text: w, zellen: [w, `Artikel ${w}`] })), treffer }); await Promise.resolve() }) })
+    })
+    return { fragen, lade }
+  }
+  const warte = () => act(() => vi.advanceTimersByTimeAsync(250))
+  const SP = [{ kopf: 'Nr.' }, { kopf: 'Bezeichnung' }]
+
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('fragt erst beim Öffnen, sucht nach der Tipppause, zeigt die ersten Treffer und die Gesamtzahl', async () => {
+    const { fragen, lade } = server()
+    render(<Feld freitext lade={lade} spalten={SP} keineTreffer="Nichts." />)
+    await warte()
+    expect(fragen).toHaveLength(0)
+    fireEvent.click(feld())
+    await warte()
+    expect(screen.getByRole('status').textContent).toBe('wird gesucht …')
+    await fragen[0]?.antworte(['100', '101'], 5000)
+    expect(optionen()).toEqual(['100', '101'])
+    expect(aktiv()).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('2 von 5.000, weiter tippen grenzt ein')
+    fireEvent.change(feld(), { target: { value: 'pl' } })
+    fireEvent.change(feld(), { target: { value: 'platte 20' } })
+    await warte()
+    expect(fragen.map((f) => f.suche)).toEqual(['', 'platte 20'])
+    await fragen[1]?.antworte(['200'])
+    expect(aktiv()).toBe('200')
+    fireEvent.keyDown(feld(), { key: 'Enter' })
+    expect(feld()).toHaveProperty('value', '200')
+  })
+
+  it('Enter vor der Antwort übernimmt den ersten neuen Treffer, eine überholte Antwort zählt nicht', async () => {
+    const { fragen, lade } = server()
+    const onUebernommen = vi.fn()
+    render(<Feld freitext lade={lade} spalten={SP} onUebernommen={onUebernommen} />)
+    fireEvent.change(feld(), { target: { value: 'a' } })
+    await warte()
+    fireEvent.change(feld(), { target: { value: 'ab' } })
+    expect(fragen[0]?.signal.aborted).toBe(true)
+    await fragen[0]?.antworte(['falsch'])
+    expect(optionen()).toEqual([])
+    fireEvent.keyDown(feld(), { key: 'Enter' })
+    await warte()
+    await fragen[1]?.antworte(['300', '301'])
+    expect(feld()).toHaveProperty('value', '300')
+    expect(onUebernommen).toHaveBeenCalledExactlyOnceWith('300')
+    // Tab übernimmt nur ins Feld.
+    fireEvent.change(feld(), { target: { value: '30' } })
+    await warte()
+    await fragen[2]?.antworte(['301'])
+    fireEvent.keyDown(feld(), { key: 'Tab' })
+    expect(feld()).toHaveProperty('value', '301')
+    expect(onUebernommen).toHaveBeenCalledOnce()
+  })
+
+  it('kein Treffer oder keine Antwort: der Text bleibt stehen', async () => {
+    const onUebernommen = vi.fn()
+    render(<Feld freitext lade={() => Promise.reject(new Error('403'))} keineTreffer="Nichts." onUebernommen={onUebernommen} />)
+    fireEvent.change(feld(), { target: { value: 'x9' } })
+    await warte()
+    expect(screen.getByRole('status').textContent).toBe('Nichts.')
+    fireEvent.keyDown(feld(), { key: 'Enter' })
+    expect(feld()).toHaveProperty('value', 'x9')
+    expect(onUebernommen).toHaveBeenCalledWith('x9')
+  })
+})
 
 describe('Auswahlliste mit Filter', () => {
   it('öffnet per Klick mit Spaltenköpfen, tippen filtert mit der gemeinsamen Suchlogik, Enter übernimmt', () => {

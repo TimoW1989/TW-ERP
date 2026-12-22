@@ -1,6 +1,8 @@
+using System.IO.Compression;
 using System.Net;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.Hosting.WindowsServices;
 using TwErp.Host;
 using TwErp.Kernel.Betrieb;
@@ -66,6 +68,11 @@ builder.Services.AddProblemDetails();
 builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
+// Antworten komprimieren (Listen schrumpfen auf rund ein Zehntel); schnellste Stufe, weil jede Antwort neu entsteht.
+builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
+builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+
 // Persistenz des Kerns vor den Modulen: Migrationen laufen in Registrierungsreihenfolge (kern zuerst).
 // Ohne ConnectionStrings:TwErp startet der Host trotzdem; Persistenz-Endpunkte antworten dann 503.
 builder.Services.AddKernDatenbank();
@@ -106,6 +113,10 @@ if (app.Configuration.GetValue("Betrieb:ForwardedHeaders", false))
 
 // Reihenfolge laut docs/konzepte/benutzerverwaltung.md 3.1: statische Dateien (SPA) bleiben öffentlich.
 app.UseExceptionHandler();
+// Anmeldung, Benutzer und System (/api/system) bleiben unkomprimiert: Stehen Geheimnis und fremde Eingabe in derselben komprimierten
+// Antwort, verrät ihre Länge das Geheimnis (BREACH). Fachantworten enthalten keine Geheimnisse: Die Sitzung steht nur im Cookie-Kopf
+// (Köpfe werden nicht komprimiert, SameSite=Strict), der CSRF-Schutz ist ein fester Kopf ohne Token.
+app.UseWhen(http => !http.Request.Path.StartsWithSegments("/api/system"), zweig => zweig.UseResponseCompression());
 app.UseDefaultFiles();
 app.UseStaticFiles(); // gebaute Oberfläche aus web/dist (wwwroot), siehe README
 app.UseRouting();

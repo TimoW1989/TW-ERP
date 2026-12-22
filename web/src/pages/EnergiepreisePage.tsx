@@ -5,7 +5,7 @@ import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
-import { ApiError } from '../lib/api'
+import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import {
   ENERGIEARTEN,
@@ -27,7 +27,6 @@ import { bestaetige } from '../lib/rueckfrage'
 
 interface Meldung { tone: Tone; title: string; text: string }
 interface Formular { energieart: string; gueltigAb: string; energiepreisEuro: string; preismenge: string; preiseinheit: string }
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const leer = (art = 'Strom'): Formular => ({ energieart: art, gueltigAb: '', energiepreisEuro: '', preismenge: '1', preiseinheit: 'KWH' })
 
 /**
@@ -50,7 +49,7 @@ export function EnergiepreisePage() {
   useEffect(() => {
     const ctrl = new AbortController()
     getEnergiepreise(undefined, ctrl.signal).then(setListe, (e: unknown) => {
-      if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Energiepreise nicht geladen.', text: text(e) })
+      if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Energiepreise nicht geladen.', text: fehlertext(e) })
     })
     return () => ctrl.abort()
   }, [stand])
@@ -90,7 +89,7 @@ export function EnergiepreisePage() {
       setStand((s) => s + 1)
     } catch (e) {
       if (e instanceof ApiError && e.status === 400) mitFehlerfokus(() => setFeldfehler(e.fields))
-      setMeldung({ tone: 'negative', title: e instanceof ApiError && e.status === 409 ? 'Nicht gesichert: Konflikt.' : 'Nicht gesichert.', text: text(e) })
+      setMeldung({ tone: 'negative', title: e instanceof ApiError && e.status === 409 ? 'Nicht gesichert: Konflikt.' : 'Nicht gesichert.', text: fehlertext(e) })
       if (e instanceof ApiError && e.status === 409) setStand((s) => s + 1)
     } finally {
       setSichert(false)
@@ -105,7 +104,7 @@ export function EnergiepreisePage() {
       setMeldung({ tone: 'positive', title: `${p.energieart} ab ${formatDate(p.gueltigAb)} gelöscht.`, text: '' })
       setStand((s) => s + 1)
     } catch (e) {
-      setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e) })
+      setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: fehlertext(e) })
     }
   }
 

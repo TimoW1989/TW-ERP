@@ -3,6 +3,7 @@
 
 import { anfrage, type Aenderung } from './api'
 import { parseNumber } from './format'
+import { listenUrl, type Listenseite } from './listenseite'
 import { mengeText, zahlText } from './material'
 
 const C = '/api/material/chargen'
@@ -135,21 +136,16 @@ export type Richtung = 'rueckwaerts' | 'vorwaerts'
 export interface Verwendung { charge: ChargeKurz; richtung: Richtung; knoten: VerwendungKnoten[]; abgeschnitten: boolean; gesperrte: string[]; rezyklatQuellen: string[] }
 export interface Rezyklatbefund { zulaessig: boolean; anteilProzent: number; begruendung: string; ursachen: string[] }
 export interface ZeugnisEingabe { art: string; nummer: string; aussteller: string; datum: string | null; dokument: string | null; chargen: string[]; version: number }
-export interface Chargenfilter { suche?: string; artikel?: string; stufe?: string; status?: string }
+export interface Chargenfilter { suche?: string; artikel?: string; stufe?: string; status?: string; nummern?: readonly string[]; sortierung?: string; seite?: number; groesse?: number }
 
-export function chargenUrl(f: Chargenfilter): string {
-  const p = new URLSearchParams()
-  for (const [k, v] of Object.entries(f)) if (v?.trim()) p.set(k, v.trim())
-  const q = p.toString()
-  return q ? `${C}?${q}` : C
-}
+export const chargenUrl = (f: Chargenfilter): string => listenUrl(C, { ...f, seite: (f.seite ?? 1) > 1 ? f.seite : undefined })
 export const getChargenstamm = (signal?: AbortSignal) => get<Chargenstamm>(`${C}/stamm`, signal)
-export const getChargen = (f: Chargenfilter, signal?: AbortSignal) => get<ChargeKurz[]>(chargenUrl(f), signal)
+export const getChargen = (f: Chargenfilter, signal?: AbortSignal) => get<Listenseite<ChargeKurz>>(chargenUrl(f), signal)
 export const getChargenvorschlag = (signal?: AbortSignal) => get<{ nummer: string }>(`${C}/vorschlag`, signal)
 export const getCharge = (id: string, signal?: AbortSignal) => get<Charge>(`${C}/${id}`, signal)
 /** Charge über die Nummer (null, wenn es sie nicht gibt). */
 export async function findCharge(nummer: string, signal?: AbortSignal): Promise<Charge | null> {
-  const treffer = (await get<ChargeKurz[]>(`${C}?nummer=${encodeURIComponent(nummer.trim())}`, signal))[0]
+  const treffer = (await get<Listenseite<ChargeKurz>>(`${C}?nummer=${encodeURIComponent(nummer.trim())}`, signal)).zeilen[0]
   return treffer ? getCharge(treffer.id, signal) : null
 }
 export const getVerwendung = (id: string, richtung: Richtung, signal?: AbortSignal) => get<Verwendung>(`${C}/${id}/verwendung?richtung=${richtung}`, signal)

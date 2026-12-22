@@ -1,5 +1,5 @@
 import type { APIRequestContext } from '@playwright/test'
-import { expect, mitDatenbank, OHNE_DB, tcodeFeld, test, testnummer, waehle, bestaetige } from './fixtures'
+import { expect, mitDatenbank, OHNE_DB, tcodeFeld, test, testnummer, waehle, bestaetige, listenzeilen } from './fixtures'
 
 // Chargen (Kern-Datenmodell Paket B1): MSC1–MSC3 und MB56 auf der Demokette des Mandanten 900
 // (Neuware + Mahlgut → Pressung 20 % → Platten → Zuschnitte; Rundstahl C45 mit 3.1 → Fertigungslos).
@@ -10,7 +10,7 @@ test.beforeEach(async ({ request }) => {
 })
 
 async function chargeLoeschen(request: APIRequestContext, nummer: string) {
-  const [c] = (await (await request.get(`${C}?nummer=${encodeURIComponent(nummer)}`)).json()) as { id: string }[]
+  const [c] = await listenzeilen<{ id: string }>(request, `${C}?nummer=${encodeURIComponent(nummer)}`)
   if (c) await request.delete(`${C}/${c.id}`)
 }
 

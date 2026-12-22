@@ -17,6 +17,7 @@ import {
   type Arbeitsplatzgruppe,
   type Schichtmodell,
   type Technologie,
+  fehlertext,
 } from '../lib/api'
 import { describeSchichtmodell, formatHours, WOCHENTAGE } from '../lib/datum'
 import { useDarf } from '../lib/berechtigungen'
@@ -30,7 +31,6 @@ import { bestaetige } from '../lib/rueckfrage'
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
 interface Bearbeitung { id: string; version: number; name: string; zeilen: Schichtzeile[]; anzahl: number }
 const betrifft = (n: number) => (n === 1 ? '1 Arbeitsplatz' : `${n} Arbeitsplätze`)
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const LEER: Schichtvorlage[] = [{ beginn: '06:00', ende: '14:00', pause: '30' }, { beginn: '', ende: '', pause: '' }, { beginn: '', ende: '', pause: '' }]
 
 /** Arbeitsplatzgruppen und Schichtmodelle (OP4A): anlegen, Schichtmodelle ändern (mit Hinweis auf betroffene Arbeitsplätze), löschen. */
@@ -61,7 +61,7 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
   useEffect(() => {
     const ctrl = new AbortController()
     Promise.all([getGruppen(ctrl.signal), getSchichtmodelle(ctrl.signal), getTechnologien(ctrl.signal)]).then(([g, m, t]) => { setGruppen(g); setModelle(m); setTechnologien(t) }, (e: unknown) => {
-      if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Nicht geladen.', text: text(e) })
+      if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Nicht geladen.', text: fehlertext(e) })
     })
     return () => ctrl.abort()
   }, [stand])
@@ -76,7 +76,7 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
       const felder = e instanceof Error && 'fields' in e ? (e.fields as Record<string, string>) : {}
       mitFehlerfokus(() => setFeldfehler(Object.fromEntries(Object.entries(felder).map(([k, v]) => [praefix + k, v]))))
       const konflikt = e instanceof ApiError && e.status === 409
-      setMeldung({ tone: 'negative', title: konflikt ? 'Konflikt.' : 'Nicht gesichert.', text: text(e), neuLaden: konflikt && praefix === 'e-' })
+      setMeldung({ tone: 'negative', title: konflikt ? 'Konflikt.' : 'Nicht gesichert.', text: fehlertext(e), neuLaden: konflikt && praefix === 'e-' })
     } finally {
       setArbeitet(false)
     }

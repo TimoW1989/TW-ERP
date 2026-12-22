@@ -65,7 +65,7 @@ public sealed class KalkulationArbeitsplatzDatenbankTests(DatenbankFixture db) :
     public async Task Demo_Kalkulation_verweist_auf_die_Demo_Arbeitsplaetze_ohne_Abweichung()
     {
         using var client = db.Client();
-        var demo = (await Get(client, "/api/kalkulation")).EnumerateArray().Single(k => k.GetProperty("bezeichnung").GetString() == Beispielkalkulation.Konsole().Bezeichnung);
+        var demo = (await Get(client, "/api/kalkulation")).Zeilen().Single(k => k.GetProperty("bezeichnung").GetString() == Beispielkalkulation.Konsole().Bezeichnung);
         Assert.Equal(25.03m, demo.GetProperty("preisJePreiseinheit").GetDecimal());
         Assert.Equal(1251.50m, demo.GetProperty("positionswert").GetDecimal());
         Assert.Equal(2, demo.GetProperty("regelwerk").GetInt32());
@@ -182,9 +182,9 @@ public sealed class KalkulationArbeitsplatzDatenbankTests(DatenbankFixture db) :
         }
         Assert.Equal([nummern[0], nummern[0] + 1, nummern[0] + 2], nummern);
 
-        var liste = (await Get(client, "/api/kalkulation")).EnumerateArray().Select(k => k.GetProperty("nummer").GetInt32()).ToList();
+        var liste = (await Get(client, "/api/kalkulation")).Zeilen().Select(k => k.GetProperty("nummer").GetInt32()).ToList();
         Assert.Equal(liste.OrderDescending(), liste);
-        var eine = (await Get(client, $"/api/kalkulation?nummer={nummern[1]}")).EnumerateArray().Single();
+        var eine = (await Get(client, $"/api/kalkulation?nummer={nummern[1]}")).Zeilen().Single();
         Assert.Equal(nummern[1], eine.GetProperty("nummer").GetInt32());
     }
 

@@ -1,6 +1,7 @@
 // Vorartikel (MM05): Teile aus Anfragen erfassen, zum Auftrag freigeben, archivieren. Doppelte erkennt der Server
 // (Kunde + Zeichnungsnummer in beliebiger Schreibweise).
 import { anfrage } from './api'
+import { listenUrl, type Listenseite } from './listenseite'
 import type { Artikel, Werkstoffvorschlag } from './material'
 
 const MAT = '/api/material'
@@ -37,10 +38,7 @@ export interface Vorartikelzeile {
   zuletztAm: string
   version: number
 }
-export interface Vorartikelliste {
-  zeilen: Vorartikelzeile[]
-  /** Treffer insgesamt; die Liste zeigt höchstens 200. */
-  gesamt: number
+export interface Vorartikelliste extends Listenseite<Vorartikelzeile> {
   offen: number
   indexOffen: number
   archivvorschlag: number
@@ -81,12 +79,8 @@ export interface VorartikelAntwort {
 export interface Freigabestand { freigebbar: boolean; fehlend: Record<string, string>; hinweise: string[] }
 export interface Archivergebnis { archiviert: string[]; uebersprungen: string[] }
 
-export function vorartikelUrl(suche: string, ansicht: Vorartikelansicht): string {
-  const p = new URLSearchParams({ ansicht })
-  if (suche.trim()) p.set('suche', suche.trim())
-  return `${MAT}/vorartikel?${p.toString()}`
-}
-export const getVorartikel = (suche: string, ansicht: Vorartikelansicht, signal?: AbortSignal) => anfrage<Vorartikelliste>('GET', vorartikelUrl(suche, ansicht), undefined, signal)
+export const vorartikelUrl = (suche: string, ansicht: Vorartikelansicht, sortierung = '', seite = 1): string =>
+  listenUrl(`${MAT}/vorartikel`, { ansicht, suche, sortierung, seite: seite > 1 ? seite : undefined })
 export const createVorartikel = (e: VorartikelEingabe) => anfrage<VorartikelAntwort>('POST', `${MAT}/vorartikel`, e)
 export const updateVorartikel = (id: string, e: VorartikelBerichtigung) => anfrage<VorartikelAntwort>('PUT', `${MAT}/vorartikel/${id}`, e)
 export const archiviereVorartikel = (zeilen: readonly Pick<Vorartikelzeile, 'id' | 'version'>[]) =>

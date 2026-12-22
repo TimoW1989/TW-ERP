@@ -31,7 +31,7 @@ public sealed class SucheDatenbankTests(DatenbankFixture db) : IClassFixture<Dat
     {
         using var antwort = await client.GetAsync(U($"/api/material/{liste}?suche={Uri.EscapeDataString(suche)}"));
         Assert.Equal(HttpStatusCode.OK, antwort.StatusCode);
-        return [.. (await Json(antwort)).EnumerateArray().Select(x => x.GetProperty("nummer").GetString()!).Order(StringComparer.Ordinal)];
+        return [.. (await Json(antwort)).Zeilen().Select(x => x.GetProperty("nummer").GetString()!).Order(StringComparer.Ordinal)];
     }
 
     [DatenbankFact]

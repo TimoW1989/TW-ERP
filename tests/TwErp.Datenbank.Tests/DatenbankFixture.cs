@@ -7,6 +7,9 @@ using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Testhilfen;
 
+// Jede Testklasse startet eigene Hosts mit eigenen Schemas; mehr als acht zugleich bremsen sich nur gegenseitig aus.
+[assembly: CollectionBehavior(MaxParallelThreads = 8)]
+
 namespace TwErp.Datenbank.Tests;
 
 /// <summary>
@@ -99,8 +102,9 @@ public sealed class DatenbankFixture : IAsyncLifetime
         _factory = NeuerHost();
 
         // Erster Client startet den Host: Migrationen und Demomandant laufen beim Start.
-        _factory.CreateClient().Dispose();
-        return Task.CompletedTask;
+        // Auf eigenem Thread: der Hoststart blockiert, und zwanzig Fixtures zugleich nähmen dem Threadpool alle Threads – die
+        // Verbindungen der Hosts liefen dann in die Zeitgrenze, obwohl die Datenbank frei ist.
+        return Task.Factory.StartNew(() => _factory.CreateClient().Dispose(), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
     /// <summary>Client als Administrator (Test-Schema, ohne echte Anmeldung); Mandant per <c>X-Mandant</c>, Standard 900.</summary>

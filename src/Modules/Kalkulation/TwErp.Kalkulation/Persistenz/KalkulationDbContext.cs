@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Design;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Kern;
+using TwErp.Kernel.Data.Suche;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
 
@@ -22,6 +23,9 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
 
     public DbSet<SchemaEintrag> Schemata => Set<SchemaEintrag>();
 
+    /// <summary>Zahl aus dem Schnappschuss; <paramref name="feld"/> ist der JSON-Name in <see cref="Schnappschuss"/>.</summary>
+    private static string Kennzahl(string feld) => $"(schnappschuss ->> '{feld}')::numeric";
+
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<KalkulationEintrag>(k =>
@@ -34,6 +38,12 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
             k.Property(x => x.OberflaecheM2).HasPrecision(14, 6);
             k.Property(x => x.AusschussProzent).HasPrecision(7, 4);
             k.Property(x => x.Schnappschuss).HasColumnType("jsonb");
+            // Kennzahlen immer gleich dem Schnappschuss: berechnete Spalten statt einer zweiten Schreibstelle.
+            k.Property(x => x.HerstellkostenJeStueck).HasColumnType("numeric").HasComputedColumnSql(Kennzahl("herstellkostenJeStueck"), stored: true);
+            k.Property(x => x.VerkaufspreisJeStueck).HasColumnType("numeric").HasComputedColumnSql(Kennzahl("verkaufspreisJeStueck"), stored: true);
+            k.Property(x => x.PreisJePreiseinheit).HasColumnType("numeric").HasComputedColumnSql(Kennzahl("preisJePreiseinheit"), stored: true);
+            k.Property(x => x.Positionswert).HasColumnType("numeric").HasComputedColumnSql(Kennzahl("positionswert"), stored: true);
+            k.HatSuchspalte(x => x.Suche, "nummer::text", "bezeichnung");
             k.Property(x => x.SchemaKennung).HasMaxLength(Schemapruefung.KennungMaxLaenge).IsRequired().HasDefaultValue(Standardschema.Kennung);
             k.Property(x => x.SchemaVersion).HasDefaultValue(1);
             k.Property(x => x.Saetze).HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb");

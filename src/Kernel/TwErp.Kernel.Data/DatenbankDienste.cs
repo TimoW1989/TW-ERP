@@ -125,12 +125,18 @@ public static partial class DatenbankDienste
 internal sealed class ModulDatenbank<TContext>(TContext kontext, IServiceProvider dienste) : IModulDatenbank
     where TContext : ModulDbContext
 {
+    private static readonly TimeSpan Migrationsdauer = TimeSpan.FromHours(1);
+
     public string Schema => kontext.Schema;
 
     public async Task MigrierenAsync(CancellationToken ct = default)
     {
         await Schemaumzug.UmziehenAsync(kontext, FruehereSchemas(), ct);
+        // Neue berechnete Spalten und Indizes schreiben große Tabellen um; die 30 s einer gewöhnlichen Abfrage reichen dafür nicht.
+        var bisher = kontext.Database.GetCommandTimeout();
+        kontext.Database.SetCommandTimeout(Migrationsdauer);
         await kontext.Database.MigrateAsync(ct);
+        kontext.Database.SetCommandTimeout(bisher);
     }
 
     /// <summary>Steht ein Umzug aus einem früheren Schema an, zuerst nur dieser (die Historie liegt noch im alten Schema).</summary>

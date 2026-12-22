@@ -42,7 +42,7 @@ public sealed class SortenDatenbankTests(DatenbankFixture db) : IClassFixture<Da
     private static async Task<Dictionary<string, string>> Fehler(Task<HttpResponseMessage> anfrage) =>
         (await Senden(anfrage, HttpStatusCode.BadRequest)).GetProperty("errors").EnumerateObject().ToDictionary(f => f.Name, f => f.Value[0].GetString()!);
 
-    private static async Task<JsonElement> Eines(HttpClient client, string pfad) => (await Senden(client.GetAsync(U(pfad)))).EnumerateArray().Single();
+    private static async Task<JsonElement> Eines(HttpClient client, string pfad) => (await Senden(client.GetAsync(U(pfad)))).Zeilen().Single();
 
     private static Dictionary<string, JsonElement> Sorten(JsonElement werkstoff) => werkstoff.GetProperty("sorten").EnumerateArray().ToDictionary(s => T(s, "bezeichnung")!);
 
@@ -270,7 +270,7 @@ public sealed class SortenDatenbankTests(DatenbankFixture db) : IClassFixture<Da
 
         var karton = new JsonObject { ["vorlage"] = "verpackung", ["bezeichnung"] = "Faltkarton 600 × 400", ["basiseinheit"] = "STK", ["herstellerTeilenummer"] = "FK-600/4" };
         var k = await Senden(client.PostAsJsonAsync(U(A), karton), HttpStatusCode.Created);
-        Assert.Equal(T(k, "nummer"), T((await Senden(client.GetAsync(U($"{A}?suche=FK-600")))).EnumerateArray().Single(), "nummer"));
+        Assert.Equal(T(k, "nummer"), T((await Senden(client.GetAsync(U($"{A}?suche=FK-600")))).Zeilen().Single(), "nummer"));
         (karton["bezeichnung"], karton["herstellerTeilenummer"]) = ("Karton", "fk-600 / 4");
         Assert.Equal("gleiche Hersteller-Teilenummer", T((await Senden(client.PostAsJsonAsync(U($"{A}/vorschau"), karton))).GetProperty("dubletten").EnumerateArray().Single(), "grund"));
         var teil = new JsonObject { ["vorlage"] = "drehteil", ["werkstoff"] = "C45", ["zeichnungsnummer"] = "z 2041.12", ["kunde"] = "Anderer Kunde", ["basiseinheit"] = "STK" };

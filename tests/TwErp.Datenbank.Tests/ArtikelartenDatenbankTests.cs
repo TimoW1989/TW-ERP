@@ -44,7 +44,7 @@ public sealed class ArtikelartenDatenbankTests(DatenbankFixture db) : IClassFixt
         return (await Json(antwort)).GetProperty("errors").EnumerateObject().ToDictionary(f => f.Name, f => f.Value[0].GetString()!);
     }
 
-    private static async Task<JsonElement> Artikel(HttpClient client, string nummer) => (await Json(await client.GetAsync(U($"{A}?nummer={nummer}")))).EnumerateArray().Single();
+    private static async Task<JsonElement> Artikel(HttpClient client, string nummer) => (await Json(await client.GetAsync(U($"{A}?nummer={nummer}")))).Zeilen().Single();
 
     /// <summary>Gesicherter Artikel als Eingabe zum Ändern (Stückgewicht statt seiner Umrechnung).</summary>
     private static JsonObject Eingabe(JsonElement artikel)
@@ -85,7 +85,7 @@ public sealed class ArtikelartenDatenbankTests(DatenbankFixture db) : IClassFixt
             Assert.Equal((vorschau, art, ziffer, "Freigegeben"), (T(a, "nummer"), T(a, "art"), a.GetProperty("ziffer").GetInt32(), T(a, "status")));
             Assert.Matches($"^{ziffer}[0-9]{{7}}$", T(a, "nummer")!);
         }
-        var leistung = (await Json(await client.GetAsync(U($"{A}?art=Dienstleistung")))).EnumerateArray().First();
+        var leistung = (await Json(await client.GetAsync(U($"{A}?art=Dienstleistung")))).Zeilen().First();
         Assert.Equal((false, false), (leistung.GetProperty("lagergefuehrt").GetBoolean(), leistung.GetProperty("chargenpflichtig").GetBoolean()));
     }
 
@@ -230,7 +230,7 @@ public sealed class ArtikelartenDatenbankTests(DatenbankFixture db) : IClassFixt
         var teil = Neu("drehteil", "Bolzen");
         (teil["kundenSachnummer"], teil["kunde"], teil["stueckgewichtKg"]) = ("KSN 88-12", "Demokunde 10009", 0.5m);
         var a = await Anlegen(client, teil);
-        Assert.Equal([T(a, "nummer")], (await Json(await client.GetAsync(U($"{A}?suche=ksn88-12")))).EnumerateArray().Select(x => T(x, "nummer")));
+        Assert.Equal([T(a, "nummer")], (await Json(await client.GetAsync(U($"{A}?suche=ksn88-12")))).Zeilen().Select(x => T(x, "nummer")));
         // Ein neues Stückgewicht ersetzt die Umrechnung.
         var schwerer = Eingabe(a);
         schwerer["stueckgewichtKg"] = 0.6m;
@@ -263,11 +263,11 @@ public sealed class ArtikelartenDatenbankTests(DatenbankFixture db) : IClassFixt
     {
         using var client = db.Client();
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync(U("/api/system/demo/zuruecksetzen"), null)).StatusCode);
-        var alle = (await Json(await client.GetAsync(U($"{A}?auswahl=Alle")))).EnumerateArray().ToList();
+        var alle = (await Json(await client.GetAsync(U($"{A}?auswahl=Alle")))).Zeilen().ToList();
         Assert.Equal(9, alle.Select(a => T(a, "art")).Distinct().Count());
         Assert.All(alle, a => Assert.StartsWith(T(a, "ziffer")!, T(a, "nummer"), StringComparison.Ordinal));
         Assert.Equal(["50000004", "50000005", "50000006"], alle.Where(a => T(a, "status") == "Vorartikel").Select(a => T(a, "nummer")));
-        Assert.Equal(14, (await Json(await client.GetAsync(U("/api/material/chargen")))).GetArrayLength());
+        Assert.Equal(14, (await Json(await client.GetAsync(U("/api/material/chargen")))).GetProperty("gesamt").GetInt32());
         // Nach dem Zurücksetzen zählt der Kreis hinter den Demodaten weiter.
         Assert.Equal("50000007", T(await Json(await client.GetAsync(U($"{A}/naechste-nummer?art=Fertigteil"))), "nummer"));
     }

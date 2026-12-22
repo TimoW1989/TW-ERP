@@ -52,7 +52,7 @@ public sealed class DetailkalkulationDatenbankTests(DatenbankFixture db) : IClas
     public async Task Demo_Welle_hat_Detail_mit_Maschinendaten_von_2101_und_keine_Abweichung()
     {
         using var client = db.Client();
-        var welle = (await Get(client, "/api/kalkulation")).EnumerateArray().Single(k => k.GetProperty("bezeichnung").GetString() == Beispielkalkulation.Welle().Bezeichnung);
+        var welle = (await Get(client, "/api/kalkulation")).Zeilen().Single(k => k.GetProperty("bezeichnung").GetString() == Beispielkalkulation.Welle().Bezeichnung);
 
         var detail = await Get(client, $"/api/kalkulation/{welle.GetProperty("id").GetGuid()}/arbeitsgaenge/0010/detail");
 

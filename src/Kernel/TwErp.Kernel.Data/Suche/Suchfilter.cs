@@ -8,6 +8,7 @@ namespace TwErp.Kernel.Data.Suche;
 /// <summary>
 /// <see cref="Suchtext"/> als Datenbankabfrage: je Wort <c>replace(…feld…) ILIKE @muster ESCAPE '\'</c> über alle Felder.
 /// Suchwörter gehen nur als Parameter in das SQL, LIKE-Sonderzeichen sind maskiert; Mandantenfilter bleiben unberührt.
+/// Große Tabellen haben stattdessen eine <see cref="Suchspalte"/> (<see cref="InSpalte{T}"/>).
 /// </summary>
 public static class Suchfilter
 {
@@ -15,6 +16,9 @@ public static class Suchfilter
 
     private static readonly MethodInfo ILike = typeof(NpgsqlDbFunctionsExtensions).GetMethod(
         nameof(NpgsqlDbFunctionsExtensions.ILike), [typeof(DbFunctions), typeof(string), typeof(string), typeof(string)])!;
+
+    private static readonly MethodInfo Like = typeof(DbFunctionsExtensions).GetMethod(
+        nameof(DbFunctionsExtensions.Like), [typeof(DbFunctions), typeof(string), typeof(string), typeof(string)])!;
 
     /// <summary>Nur Zeilen, in denen jedes Suchwort in mindestens einem Feld vorkommt; leere Eingabe filtert nicht.</summary>
     public static IQueryable<T> Suche<T>(this IQueryable<T> abfrage, string? eingabe, params Expression<Func<T, string?>>[] felder)
@@ -46,6 +50,14 @@ public static class Suchfilter
             alle = alle is null ? treffer : Expression.OrElse(alle, treffer);
         }
         return Expression.Lambda<Func<T, bool>>(alle ?? Expression.Constant(false), zeile);
+    }
+
+    /// <summary>Bedingung „die Suchspalte (<see cref="Suchspalte"/>) enthält das Wort“; ab drei Zeichen mit Trigramm-Index.</summary>
+    public static Expression<Func<T, bool>> InSpalte<T>(string wort, Expression<Func<T, string>> spalte)
+    {
+        ArgumentNullException.ThrowIfNull(spalte);
+        var muster = Expression.Property(Expression.Constant(new Suchmuster(Suchtext.Muster(wort))), nameof(Suchmuster.Wert));
+        return Expression.Lambda<Func<T, bool>>(Expression.Call(Like, Expression.Constant(EF.Functions), spalte.Body, muster, Expression.Constant("\\")), spalte.Parameters);
     }
 
     /// <summary>Verknüpft zwei Bedingungen mit ODER (z. B. eigenes Feld oder Treffer in einer anderen Tabelle).</summary>

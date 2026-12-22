@@ -22,6 +22,7 @@
   <ItemGroup>
     <None Include="..\sortenfaelle.json" Link="sortenfaelle.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\suchfaelle.json" Link="suchfaelle.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\updateantworten.json" Link="updateantworten.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- Echte Altdaten für Migrationstests. -->
     <None Update="Altstand\*.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

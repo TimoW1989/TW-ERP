@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Data.Listen;
 using TwErp.Kernel.Data.Suche;
+using TwErp.Kernel.Listen;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Kernel.Suche;
@@ -49,6 +51,23 @@ public sealed record ArtikelAusgabe(
     string Status, int Ziffer, string ArtBezeichnung, string? Vorlage, string? VorlageBezeichnung, string? Altnummer,
     string? Oberflaeche, string? Ausgangsartikel, decimal? Endstaerke, decimal? StueckgewichtKg, string? Kunde, string? KundenSachnummer, string? ErsetztDurch,
     bool Lagergefuehrt, decimal? DickentoleranzMm, string? Kantenausfuehrung, string? HerstellerTeilenummer, string? Sperrgrund, string? WerkstoffText);
+
+/// <summary>Seite der Artikelliste mit den Zählern neben den Filtern.</summary>
+public sealed record Artikelliste : Listenseite<ArtikelAusgabe>
+{
+    public Artikelliste(Listenseite<ArtikelAusgabe> seite, int gesperrt, int vorartikel)
+        : base(seite)
+    {
+        Gesperrt = gesperrt;
+        Vorartikel = vorartikel;
+    }
+
+    /// <summary>Gesperrte im gewählten Status („Gesperrte anzeigen (3)“).</summary>
+    public int Gesperrt { get; }
+
+    /// <summary>Vorartikel unter den Treffern; nur bei „Mit Vorartikeln“ gezählt.</summary>
+    public int Vorartikel { get; }
+}
 
 /// <summary>Voraussichtliche Nummer einer Art (MM01) mit Stand des Kreises; <paramref name="Nummer"/> null = Kreis voll.</summary>
 public sealed record Nummernvorschau(string? Nummer, long? Frei, bool Warnung);
@@ -96,7 +115,7 @@ internal static class ArtikelEndpunkte
 
     public static void MapArtikel(this RouteGroupBuilder api)
     {
-        api.MapGet("/artikel", Liste).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
+        api.MapGet("/artikel", Liste).Seitenweise<ArtikelAusgabe>(Sortierung).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
         api.MapGet("/artikel/{id:guid}", Lesen).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
         api.MapPost("/artikel/vorschau", Vorschau).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
         api.MapGet("/artikel/naechste-nummer", NaechsteNummer).Berechtigung(MaterialBerechtigungen.ArtikelAnlegen);
@@ -107,49 +126,62 @@ internal static class ArtikelEndpunkte
         api.MapArtikelindex();
     }
 
+    private static readonly Listensortierung<ArtikelEintrag> Sortierung = new Listensortierung<ArtikelEintrag>("nummer", a => a.Id)
+        .Mit("nummer", a => a.Nummer)
+        .Mit("bezeichnung", a => a.Bezeichnung)
+        .Mit("zeichnungsnummer", a => a.Zeichnungsnummer, a => a.Zeichnungsnummer == null)
+        .Mit("geaendertAm", a => a.GeaendertAm);
+
     /// <summary>
-    /// Suche in Nummer, Altnummer, Bezeichnung, Sorte, Farbe, Zeichnungsnummer, Kunde, Kunden-Sachnummer, Hersteller-Teilenummer und Werkstoff (Wörter
-    /// einzeln); optional nach Werkstoff, Form, Art und Vorlage. Ohne <paramref name="auswahl"/> nur freigegebene Artikel; mit
-    /// <paramref name="nummer"/> genau dieser Artikel in jedem Status.
+    /// Artikel seitenweise (<see cref="Listenanfrage"/>). Suche in Nummer, Altnummer, Bezeichnung, Sorte, Farbe, Zeichnungsnummer, Kunde,
+    /// Kunden-Sachnummer, Hersteller-Teilenummer und Werkstoff (Wörter einzeln); Filter Werkstoff, Form, Art (je auch mehrere), Vorlage,
+    /// gesperrt und chargenpflichtig. Ohne <paramref name="auswahl"/> nur freigegebene Artikel; mit <paramref name="nummer"/> bzw. genannten
+    /// Nummern genau diese in jedem Status. „Gesamt“ zählt den gewählten Status ohne Suche und Filter.
     /// </summary>
-    private static async Task<IResult> Liste(string? suche, string? nummer, string? werkstoff, Halbzeugform? form, Artikelart? art, string? vorlage, Artikelauswahl? auswahl,
-        MaterialDbContext db, CancellationToken ct)
+    private static async Task<IResult> Liste([AsParameters] Listenanfrage anfrage, string? nummer, string? werkstoff, Halbzeugform[]? form, Artikelart[]? art, string? vorlage,
+        Artikelauswahl? auswahl, bool? gesperrt, bool? chargenpflichtig, MaterialDbContext db, CancellationToken ct)
     {
         var werkstoffe = await db.Werkstoffe.AsNoTracking().ToDictionaryAsync(w => w.Id, ct);
-        var abfrage = db.Artikel.AsNoTracking().Include(a => a.Einheiten).Include(a => a.Indizes).AsQueryable();
-        if (!string.IsNullOrEmpty(nummer))
+        var nummern = string.IsNullOrEmpty(nummer) ? anfrage.NurNummern : [nummer];
+        var alle = nummern.Count > 0
+            ? db.Artikel.AsNoTracking().Where(a => nummern.Contains(a.Nummer))
+            : Auswaehlen(db.Artikel.AsNoTracking(), auswahl ?? Artikelauswahl.Freigegeben);
+        var abfrage = alle;
+        if (art is { Length: > 0 })
         {
-            abfrage = abfrage.Where(a => a.Nummer == nummer);
-        }
-        else
-        {
-            abfrage = Auswaehlen(abfrage, auswahl ?? Artikelauswahl.Freigegeben);
-        }
-        if (art is { } gruppe)
-        {
-            var text = gruppe.ToString();
-            abfrage = abfrage.Where(a => a.Art == text);
+            var arten = art.Select(x => x.ToString()).ToList();
+            abfrage = abfrage.Where(a => arten.Contains(a.Art));
         }
         if (!string.IsNullOrWhiteSpace(vorlage))
         {
             abfrage = abfrage.Where(a => a.Vorlage == vorlage);
         }
-        if (form is { } f)
+        if (form is { Length: > 0 })
         {
-            var text = f.ToString();
-            abfrage = abfrage.Where(a => a.Form == text);
+            var formen = form.Select(x => x.ToString()).ToList();
+            abfrage = abfrage.Where(a => formen.Contains(a.Form));
+        }
+        if (chargenpflichtig is { } pflicht)
+        {
+            abfrage = abfrage.Where(a => a.Chargenpflichtig == pflicht);
         }
         if (!string.IsNullOrWhiteSpace(werkstoff))
         {
             var ids = werkstoffe.Values.Where(w => w.Nummer == werkstoff.Trim()).Select(w => (Guid?)w.Id).ToList();
             abfrage = abfrage.Where(a => ids.Contains(a.WerkstoffId));
         }
-        foreach (var wort in Suchtext.Woerter(suche))
+        foreach (var wort in Suchtext.Woerter(anfrage.Suche))
         {
-            abfrage = abfrage.Where(await PasstAsync(db, wort, ct));
+            abfrage = abfrage.Where(Passt(werkstoffe.Values, wort));
         }
-        var liste = await abfrage.OrderBy(a => a.Nummer).ToListAsync(ct);
-        return Results.Ok(liste.Select(a => Ausgabe(a, werkstoffe)));
+        if (gesperrt is { } g)
+        {
+            abfrage = abfrage.Where(a => a.Gesperrt == g);
+        }
+        var seite = await abfrage.SeiteAsync(alle, anfrage, Sortierung, q => q.Include(a => a.Einheiten).Include(a => a.Indizes), ct);
+        return Results.Ok(new Artikelliste(seite.Mit<ArtikelAusgabe>([.. seite.Zeilen.Select(a => Ausgabe(a, werkstoffe))]),
+            nummern.Count > 0 ? 0 : await alle.CountAsync(a => a.Gesperrt, ct),
+            auswahl == Artikelauswahl.MitVorartikeln ? await abfrage.CountAsync(a => a.Status == nameof(Artikelstatus.Vorartikel), ct) : 0));
     }
 
     /// <summary>Filter nach Status; Vorartikel und archivierte Artikel erscheinen nur auf Wunsch.</summary>
@@ -168,14 +200,12 @@ internal static class ArtikelEndpunkte
     internal static async Task<Func<string, bool>> ZaehleinheitenAsync(IZaehleinheiten zaehleinheiten, CancellationToken ct) =>
         (await zaehleinheiten.AlleAsync(ct)).Select(z => z.Kennung).ToHashSet(StringComparer.OrdinalIgnoreCase).Contains;
 
-    /// <summary>Bedingung „Artikel oder sein Werkstoff enthält das Wort“ (auch für die Chargensuche).</summary>
-    internal static async Task<Expression<Func<ArtikelEintrag, bool>>> PasstAsync(MaterialDbContext db, string wort, CancellationToken ct)
+    /// <summary>Bedingung „Artikel oder sein Werkstoff enthält das Wort“; <paramref name="werkstoffe"/> = Stamm des Mandanten.</summary>
+    internal static Expression<Func<ArtikelEintrag, bool>> Passt(IEnumerable<WerkstoffEintrag> werkstoffe, string wort)
     {
-        var werkstoffe = await db.Werkstoffe.AsNoTracking()
-            .Where(Suchfilter.Passt<WerkstoffEintrag>(wort, w => w.Nummer, w => w.Werkstoffnummer, w => w.Bezeichnung, w => w.Kurzname))
-            .Select(w => (Guid?)w.Id).ToListAsync(ct);
-        return Suchfilter.Passt<ArtikelEintrag>(wort, a => a.Nummer, a => a.Bezeichnung, a => a.Sorte, a => a.Farbe, a => a.Zeichnungsnummer, a => a.Kunde, a => a.KundenSachnummer, a => a.Altnummer, a => a.HerstellerTeilenummer)
-            .Oder(a => werkstoffe.Contains(a.WerkstoffId));
+        var treffer = werkstoffe.Where(w => Suchtext.TrifftWoerter([wort], w.Nummer, w.Werkstoffnummer, w.Bezeichnung, w.Kurzname)).Select(w => (Guid?)w.Id).ToList();
+        var eigene = Suchfilter.InSpalte<ArtikelEintrag>(wort, a => a.Suche);
+        return treffer.Count == 0 ? eigene : eigene.Oder(a => treffer.Contains(a.WerkstoffId));
     }
 
     private static async Task<IResult> Lesen(Guid id, MaterialDbContext db, CancellationToken ct)

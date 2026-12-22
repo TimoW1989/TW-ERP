@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { MessageStrip } from '../components/MessageStrip'
-import { getKapazitaetsuebersicht, type Kapazitaetsuebersicht } from '../lib/api'
+import { getKapazitaetsuebersicht, type Kapazitaetsuebersicht, fehlertext } from '../lib/api'
 import { addDays, formatHours, formatRange, isoDate, mondayOf } from '../lib/datum'
 import { tabellenzeilen, wochenkopf } from '../lib/kapazitaet'
 import { hrefFor, type Route } from '../lib/router'
@@ -18,7 +18,7 @@ export function KapazitaetsuebersichtPage({ onOpen }: { onOpen: (r: Route) => vo
   useEffect(() => {
     const ctrl = new AbortController()
     getKapazitaetsuebersicht(ab, WOCHEN, ctrl.signal).then((u) => { setDaten(u); setFehler(null) }, (e: unknown) => {
-      if (!ctrl.signal.aborted) setFehler(e instanceof Error ? e.message : String(e))
+      if (!ctrl.signal.aborted) setFehler(fehlertext(e))
     })
     return () => ctrl.abort()
   }, [ab])

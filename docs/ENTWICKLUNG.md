@@ -235,9 +235,9 @@ Konzept: `docs/konzepte/benutzerverwaltung.md` (Paket A und B umgesetzt; PIN/Aus
   `vorbelegen` für Vorschlagswerte) und meldet sich mit `useUngesichert(geaendert && !nurLesen)` an
   (`web/src/lib/ungesichert.ts`); nach dem Löschen `freigeben()` vor dem Verlassen. Die Rückfrage selbst stellt nur
   `useRoute` (`navigate`, Links, Zurück/Vorwärts, `vorVerlassen` für Abmelden) bzw. der Browser beim Schließen.
-- **Suche in Listen:** immer `sucher(eingabe)(feld1, feld2, …)` aus `web/src/lib/suche.ts`, auf dem Server
-  `abfrage.Suche(eingabe, x => x.Feld, …)` (`TwErp.Kernel.Data/Suche/Suchfilter.cs`) bzw. `Suchtext` im Kern; neue Fälle in
-  `tests/suchfaelle.json` prüfen alle drei.
+- **Suche in Listen:** überall dieselben Regeln, neue Fälle in `tests/suchfaelle.json` prüfen alle Umsetzungen. Kleiner Stamm im Browser:
+  `sucher(eingabe)(feld1, feld2, …)` aus `web/src/lib/suche.ts`. Server: `Suchtext` (Kern), kleine Tabellen `abfrage.Suche(eingabe, x => x.Feld, …)`
+  (`TwErp.Kernel.Data/Suche/Suchfilter.cs`), große Tabellen eine Suchspalte mit Trigramm-Index ([So baut man eine Liste](#so-baut-man-eine-liste)).
 
 ### Bausteine der Oberfläche
 
@@ -248,6 +248,8 @@ Browser-eigene Bedienelemente (`select`, `datalist`, `confirm`, `prompt`, `alert
   `[{ wert, text }]`, `leer` („Alle Formen“ = leerer Wert). Drei Arten: ohne Zusatz ein Knopf für kurze feste Listen; `filter` mit
   Eingabefeld, sobald man in der Liste suchen will; `freitext`, wenn das Getippte selbst der Wert ist (Arbeitsplatz, Werkstoff, Artikel).
   Mehrspaltig mit `spalten` und `zellen` je Eintrag (höchstens fünf), unsichtbare Suchbegriffe in `suche`, Überschriften mit `gruppe`.
+  **Großer Bestand** (Artikel, Charge): `freitext` mit `lade` statt `eintraege`; der Server sucht bei jedem Öffnen und Tippen, gezeigt werden die ersten
+  20 mit der Zahl aller Treffer. Fertige Suchen und `useArtikelZu(nummer)` für Angaben zum gewählten Artikel in `lib/auswahlsuche.ts`.
   Im `Field` ohne Rahmen, in Tabellen `zelle`. Sperren über `disabled` oder das `fieldset` der Seite. Sensible Spalten (Satz €/h) nur aufnehmen,
   wenn der Server das Feld mitschickt.
 
@@ -267,10 +269,14 @@ Browser-eigene Bedienelemente (`select`, `datalist`, `confirm`, `prompt`, `alert
   (`transaktionen` in `GET /api/system/ich`). Eine neue Seite braucht nur Manifest, `TCODES` und `tcodeFuer`; trägt ihre Adresse eine
   technische Id, meldet sie den Namen mit `useObjektname(name)`. Den Transaktionscode im Untertitel einer Liste nicht wiederholen.
 - **Listen** (`components/Liste.tsx`): `Suchfeld` (Enter öffnet den einzigen Treffer), `Trefferzahl` direkt hinter den Filtern,
-  `KeineTreffer` mit „Filter zurücksetzen“.
+  `KeineTreffer` mit „Filter zurücksetzen“. Große Bestände seitenweise vom Server: `Sortierkopf`, `Seitenwahl`, `useListenzustand`, `useListe`
+  ([So baut man eine Liste](#so-baut-man-eine-liste)).
 - **Fokus** (`lib/fokus.ts`): Der Startfokus kommt von selbst (Suchfeld, sonst erstes freies Feld; nicht auf Touch, nicht in der Anzeige). Nach einer
   abgelehnten Eingabe `mitFehlerfokus(() => setFeldfehler(fehler))` statt `setFeldfehler(fehler)`.
 - **Nur Anzeige**: `<fieldset className={nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain'} disabled={nurLesen || laedt}>`.
+- **Fehlermeldungen** immer mit `fehlertext(e)` (`lib/api.ts`), nie `e.message`: nur `ApiError` trägt Klartext, alles andere wird zur allgemeinen Meldung (Einzelheit in der
+  Konsole). Antwortet ein Endpunkt ohne Inhalt, ist das Ergebnis `undefined`, gleich mit welchem Status. Nachgestellte Antworten in Tests richten sich nach dem echten Host;
+  für das Update steht der Vertrag in `tests/updateantworten.json` und wird gegen den Host geprüft.
 - **Zeitpunkte** vom Server (UTC) als Tag mit `formatTag(iso)`, nie `iso.slice(0, 10)`.
 - **Eingabetabelle mit Tasten** (`lib/tabellentasten.ts`): Zeilen mit `data-zeile`, Felder mit `data-spalte`; `zeilenrichtung(e)` und `feldInZeile` führen Enter
   und Pfeile, `fokussiere` markiert den Wert. Zahlenspalten: `th` mit `tw-end tw-th-eingabe`, Feld über die volle Spaltenbreite, dann stehen Kopf und Zahl übereinander.
@@ -281,7 +287,51 @@ Browser-eigene Bedienelemente (`select`, `datalist`, `confirm`, `prompt`, `alert
   über `<Aenderungen namen={…}>`. Leere Felder neuer oder entfernter Kindzeilen schreibt der Kern nicht mit.
 - **Schritte** (geführte Anlage): `Schrittleiste` mit `aria-current="step"`, erledigte Schritte anklickbar; beim Wechsel Fokus ins erste Feld, „Schritt 2 von 4“ als `role="status"`, Strg+Enter = weiter.
 - **Nach dem Sichern** behalten Tabellenzeilen ihren `key` (`behalteSchluessel`), sonst geht der Fokus bei Strg+S verloren.
-- **Zuletzt bearbeitet** (`lib/zuletzt.ts`): neue Objektart in `ARTEN` und `namen` eintragen. Im Browser liegen nur Art und Nummer.
+- **Zuletzt bearbeitet** (`lib/zuletzt.ts`): neue Objektart in `ARTEN` und `namen` eintragen. Im Browser liegen nur Art und Nummer; gefragt wird der
+  Listenendpunkt mit `?nummern=…&nummern=…`, nie die ganze Liste.
+
+### So baut man eine Liste
+
+**Kleiner Stamm** (Arbeitsplätze, Werkstoffe, Betriebsmittel, Benutzer, Schemata …: wächst mit dem Betrieb, nicht mit den Aufträgen): der Endpunkt
+liefert alles, die Seite filtert mit `sucher`. Blättern brächte dort nur Klicks. Der Endpunkt steht mit Begründung in `ListenendpunktTests`.
+**Alles, was mit Aufträgen, Artikeln oder Belegen wächst,** antwortet seitenweise. Ein neuer GET-Endpunkt, der weder das eine noch das andere ist,
+lässt den Architekturtest scheitern.
+
+Vertrag (`TwErp.Kernel/Listen`), für alle Listen gleich:
+
+| Anfrage | Bedeutung |
+|---|---|
+| `seite`, `groesse` | ab 1; Vorgabe 100, höchstens 200 Zeilen |
+| `suche` | Wörter wie in „Suche in Listen“, höchstens 200 Zeichen |
+| `sortierung` | JSON-Name eines Zeilenfelds, absteigend mit `-` davor (`-geaendertAm`) |
+| `nummern` | wiederholbar: genau diese Objekte, ohne den Statusfilter der Liste |
+
+Antwort `{ zeilen, treffer, gesamt, seite, groesse }` und die Zähler der Seite; `treffer` zählt über alle Seiten, `gesamt` ohne Suche und Filter. Falsches → 400
+am Feld, Sortieren nach einem Feld ohne Feldrecht → 403 (schon die Reihenfolge verriete die Werte).
+
+1. **Endpunkt:** `api.MapGet("/dinge", Liste).Seitenweise<DingZeile>(Sortierung).Berechtigung(…)`, der Handler nimmt `[AsParameters] Listenanfrage anfrage`
+   entgegen. `Seitenweise` prüft Grenzen, Sortierfeld und Feldrecht und lässt keine Antwort ohne Seitengrenze hinaus.
+
+   ```csharp
+   private static readonly Listensortierung<DingEintrag> Sortierung = new Listensortierung<DingEintrag>("-nummer", d => d.Id)  // Id = eindeutiger Nachrang
+       .Mit("nummer", d => d.Nummer)
+       .Mit("kunde", d => d.Kunde, d => d.Kunde == null);                                                                      // ohne Wert immer am Ende
+   …
+   var seite = await treffer.SeiteAsync(alle, anfrage, Sortierung, q => q.Include(d => d.Kinder), ct);  // Laden nur für die Zeilen der Seite
+   return Results.Ok(seite.Mit<DingZeile>([.. seite.Zeilen.Select(Zeile)]));
+   ```
+2. **Suche:** `d.HatSuchspalte(x => x.Suche, "nummer", "bezeichnung", …)` am Modell (berechnete Spalte und `gin`-Index mit `gin_trgm_ops`), Bedingung je Wort
+   `Suchfilter.InSpalte<DingEintrag>(wort, x => x.Suche)`; die Eigenschaft `Suche` mit `[NichtProtokolliert]`. Felder aus einer kleinen Nachbartabelle vorher in
+   Schlüssel auflösen (`ArtikelEndpunkte.Passt`: Werkstoff), nicht mit verketten. Suchwörter unter drei Zeichen lesen die ganze Spalte (bei 50.000 Zeilen einige zehn ms).
+3. **Kennzahlen** (Preise, Summen) stehen als Spalten in der Tabelle, nicht als Nachladen je Zeile. Ist ein Schnappschuss (jsonb) die Quelle, sind sie
+   `GENERATED ALWAYS AS (…) STORED`: die Migration füllt den Bestand, und sie können nicht abweichen (Kalkulationsliste).
+4. **Oberfläche:** `useListenzustand({ suche: '', status: '' }, '-nummer')` hält Suche, Filter, Sortierung und Seite in der Adresse (`#/dinge?suche=rund&seite=2`,
+   überlebt „Zurück“ und Neuladen, kein eigener Verlaufsschritt je Tastendruck); `useListe<Listenseite<Ding>>(dingeUrl({ ...filter, sortierung, seite }), blaettere)` lädt.
+   Dazu `Suchfeld` mit `aktuell`, `Trefferzahl`, `Sortierkopf`, `KeineTreffer`, `Seitenwahl` (Alt+Bild ab/auf). Vorbild: `KalkulationenPage.tsx`.
+5. **Tests:** Grenzen, Sortierfelder und Feldrechte prüft `ListenDatenbankTests` für jeden Endpunkt von selbst; eigene Tests braucht nur, was die Liste besonders macht.
+
+`pg_trgm` legt die Kern-Migration `Trigramme` an. Die Erweiterung ist *trusted*: der Eigentümer der Datenbank (Rolle `twerp` bzw. die der Installation) braucht
+keinen Superuser. Unter Linux liegt sie im Paket `postgresql-18` bzw. `postgresql18-contrib`.
 
 | Schlüssel | Standard | Wirkung |
 |---|---|---|
@@ -367,7 +417,7 @@ Invoke-RestMethod -Method Post http://localhost:5080/api/system/demo/zuruecksetz
 
 | Methode | Pfad | Antwort |
 |---|---|---|
-| GET | `/api/kalkulation?nummer=` | Liste des Mandanten (optional genau eine Nummer), neueste Nummer zuerst: `nummer`, Bezeichnung, Losgröße, `herstellkostenJeStueck`, `verkaufspreisJeStueck` (ungerundet), `preiseinheit`, `preisJePreiseinheit`, `positionswert`, `regelwerk` (1 = Altbestand, Werte aus dem Schnappschuss), `kalkulationsschema` („STANDARD 1“), `geaendertAm` |
+| GET | `/api/kalkulation?suche=&nummer=` | seitenweise, neueste Nummer zuerst; Kennzahlen als berechnete Spalten aus dem Schnappschuss, Sortieren nach `herstellkostenJeStueck` nur mit `kalkulation.details.sehen`: `nummer`, Bezeichnung, Losgröße, `herstellkostenJeStueck`, `verkaufspreisJeStueck` (ungerundet), `preiseinheit`, `preisJePreiseinheit`, `positionswert`, `regelwerk` (1 = Altbestand, Werte aus dem Schnappschuss), `kalkulationsschema` („STANDARD 1“), `geaendertAm` |
 | GET | `/api/kalkulation/arbeitsplaetze?stichtag=` | Auswahl für Arbeitsgänge: nicht gesperrte Arbeitsplätze `{ nummer, bezeichnung, gruppe, maschinenstundensatzEuro, lohnstundensatzEuro, energieGetrennt, energieBetriebEuro, energieBereitschaftEuro, gesperrt }` (Sätze und Energie am Stichtag, Vorgabe heute, unter `ressourcen.saetze.sehen`); ohne Modul Ressourcen oder Datenbank leer (200) |
 | GET | `/api/kalkulation/vorgaben` | Vorgabe der Verrechnung je Einmalkostenart (Werkzeug/Vorrichtung separat, Programmierung/Erstmuster/Sonstiges umlegen), Vorgabeschema `schema { kennung, version }` |
 | GET | `/api/kalkulation/{id}` | Auftrag + Ergebnis (Regelwerk 2: Schema mit `exakt`/`jePreiseinheit`, Arbeitsgänge mit Rüst-/Lauf-/Fremdkosten, `preisJePreiseinheit`, `positionswert`, `einmalkostenSeparat`, `hinweise`), `nummer`, `version`, `regelwerk`, `schnappschuss` (Regelwerk 1: Stand von damals; Regelwerk 2: beim Sichern eingefroren mit `schemaBezug`, `ergebnis`, `benutzer`, `zeitpunkt`), `abgleich` je Arbeitsgang (`stammMaschinensatzEuro`, `stammLohnsatzEuro`, Energie, `satzUngeteilt`, `gesperrt`, `bekannt`, `abweichung`) |
@@ -600,10 +650,10 @@ Demodaten 900: 14 Werkstoffe (Kunststoffe mit Sorten), 26 Artikel (jede Art bele
 | GET, PUT, DELETE | `/api/material/werkstoffe/{id}`, `…/aenderungen` | Nummer fest; Löschen mit Artikeln → 409 (sperren); `sorten[{ id?, bezeichnung, neuware, farben[], gesperrt }]` = ganzer neuer Stand, fehlt das Feld: unverändert; Fehler unter `sorten[i].feld` |
 | GET, PUT | `/api/system/nummernkreise[/{kreis}]`, `…/aenderungen` | Bereich, letzte und nächste Nummer, frei, Füllgrad, Warnung; PUT `{ von, bis, warnschwelleProzent, version }` |
 | GET | `/api/material/artikelvorlagen`, `/api/material/artikel/naechste-nummer?art=` | Arten, Vorlagen mit Feldregeln (ohne Datenbank) / voraussichtliche Nummer, frei, Warnung |
-| GET, POST | `/api/material/artikel?suche=&werkstoff=&form=&art=&vorlage=&auswahl=&nummer=` | `auswahl` = `Freigegeben` (Vorgabe), `MitVorartikeln`, `Vorartikel`, `Archiviert`, `Alle`; POST mit `vorlage`, ohne `nummer`, ohne `bezeichnung` gilt der Vorschlag (sonst 400, außer mit `material.artikelnummer.vorgeben`); Artikel mit `einheiten[{ einheit, zaehler, nenner, herkunft, einsInBasis, basisInEinheit, rechenweg }]` |
+| GET, POST | `/api/material/artikel?suche=&werkstoff=&form=&art=&vorlage=&auswahl=&gesperrt=&chargenpflichtig=&nummer=` | seitenweise; `form` und `art` wiederholbar; `auswahl` = `Freigegeben` (Vorgabe), `MitVorartikeln`, `Vorartikel`, `Archiviert`, `Alle`; POST mit `vorlage`, ohne `nummer`, ohne `bezeichnung` gilt der Vorschlag (sonst 400, außer mit `material.artikelnummer.vorgeben`); Artikel mit `einheiten[{ einheit, zaehler, nenner, herkunft, einsInBasis, basisInEinheit, rechenweg }]` |
 | GET, PUT, DELETE | `/api/material/artikel/{id}`, `…/aenderungen` | Nummer fest; gesperrter Werkstoff nur, wenn er schon am Artikel hing; `gesperrt` verlangt beim Sperren `sperrgrund`; Löschen nur in den ersten 24 Stunden, nie zum Auftrag freigegeben, nicht erneut angefragt und ohne Verwendung, sonst 409 |
 | GET, POST | `/api/material/artikel/{id}/freigabe`, `…/freigeben`, `…/wiederaufnehmen` | was zur Freigabe fehlt / Vorartikel freigeben (`material.artikel.freigeben`; `{ version, index?, indexFreigeben? }` gibt den Index mit frei, dazu `material.index.freigeben`) / aus dem Archiv holen |
-| GET, POST | `/api/material/vorartikel?suche=&ansicht=` | Arbeitsliste (`Offen`, `IndexOffen`, `Archivvorschlag`, `Archiviert`, je mit Zähler) mit `fehlend`, `berichtigbar`, `werkstoffText`, `sperrgrund`; POST `{ kunde, zeichnungsnummer, index, bezeichnung, vorlage, werkstoff?, kundenSachnummer? }` → `befund` `Angelegt`, `Gefunden`, `IndexErgaenzt`, `Reaktiviert`, dazu `gesperrt`/`sperrgrund`, `abweichungen[{ feld, vorhanden, neu, wert, uebernehmbar }]` (am Artikel ändert sich nichts) und `werkstoffvorschlaege` |
+| GET, POST | `/api/material/vorartikel?suche=&ansicht=` | seitenweise: Arbeitsliste (`Offen`, `IndexOffen`, `Archivvorschlag`, `Archiviert`, je mit Zähler) mit `fehlend`, `berichtigbar`, `werkstoffText`, `sperrgrund`; POST `{ kunde, zeichnungsnummer, index, bezeichnung, vorlage, werkstoff?, kundenSachnummer? }` → `befund` `Angelegt`, `Gefunden`, `IndexErgaenzt`, `Reaktiviert`, dazu `gesperrt`/`sperrgrund`, `abweichungen[{ feld, vorhanden, neu, wert, uebernehmbar }]` (am Artikel ändert sich nichts) und `werkstoffvorschlaege` |
 | PUT | `/api/material/vorartikel/{id}` | Berichtigen: `version` und nur die geänderten Felder; `werkstoff` = Text der Zeichnung, `werkstoffNummer` ordnet zu und lässt den Text stehen. Eigene mit `material.vorartikel.anlegen`, fremde nur mit `material.artikel.aendern` (403); freigegeben, archiviert oder gesperrt → 409 |
 | GET | `/api/material/werkstoffe/vorschlaege?text=` | bis zu drei passende Werkstoffe zum Text einer Zeichnung |
 | POST, PUT | `/api/material/vorartikel/archivieren`, `…/einstellung` | Sammelarchivierung (nennt Übersprungene) / Frist in Monaten |
@@ -621,12 +671,12 @@ Verträge `IChargenAuskunft`, `IRezyklatPruefung` (Abnehmer als record mit `Rezy
 | Methode | Pfad | Antwort |
 |---|---|---|
 | GET | `/api/material/chargen/stamm` | Stufen mit Herkunft, Status, Bezugsarten, Zeugnisarten (ohne Datenbank) |
-| GET, POST | `/api/material/chargen?suche=&nummer=&artikel=&stufe=&status=` | Kurzform mit Masse, Rezyklatanteil, Werkstoff und `nichtVerwendetKg`/`nichtVerwendeteMenge` (Entstehung − Verwendung, kein Lagerbestand); POST mit `eltern[{ charge, art, menge, einheit, masseKg?, ueberbuchungsgrund? }]`, Nummer leer = Vorschlag; mehr als der Rest ohne Grund → 400 an `eltern[i].ueberbuchungsgrund` |
+| GET, POST | `/api/material/chargen?suche=&nummer=&artikel=&stufe=&status=` | seitenweise; Kurzform mit Masse, Rezyklatanteil, Werkstoff und `nichtVerwendetKg`/`nichtVerwendeteMenge` (Entstehung − Verwendung, kein Lagerbestand); POST mit `eltern[{ charge, art, menge, einheit, masseKg?, ueberbuchungsgrund? }]`, Nummer leer = Vorschlag; mehr als der Rest ohne Grund → 400 an `eltern[i].ueberbuchungsgrund` |
 | POST | `/api/material/chargen/vorschau?id=` | wie beim Sichern, ohne zu sichern: `{ fehler, masseKg, einsatzKg, eltern[{ charge, art, nichtVerwendetKg, bezugKg, ueberbucht }], hinweise }` |
 | GET | `/api/material/chargen/vorschlag` | `{ nummer }` (JJ-NNNNNN) |
 | GET, PUT, DELETE | `/api/material/chargen/{id}`, `…/aenderungen` | mit Eltern, Kindern, `rezyklatweg`, `masseRechenweg`, Zeugnissen (eigene und der Vorfahren); Ring → 400; Kern ändern oder löschen mit Kindern → 409 |
 | GET | `/api/material/chargen/{id}/verwendung?richtung=rueckwaerts\|vorwaerts` | Knoten mit Ebene, Pfad, Bezugsmenge und -masse; `abgeschnitten`, `gesperrte`, `rezyklatQuellen` |
-| GET, POST | `/api/material/zeugnisse?suche=&charge=` | Art, Nummer (eindeutig je Aussteller), Datum, Ablage, Chargen (mind. eine) |
+| GET, POST | `/api/material/zeugnisse?suche=&charge=` | seitenweise; Art, Nummer (eindeutig je Aussteller), Datum, Ablage, Chargen (mind. eine) |
 | GET, PUT, DELETE | `/api/material/zeugnisse/{id}`, `…/aenderungen` | Recht `material.zeugnis.aendern` zum Schreiben |
 | GET | `/api/material/rezyklat/pruefung?charge=\|artikel=&vorgabe=&abnehmer=` | `{ zulaessig, anteilProzent, begruendung, ursachen }`; Vorgabe Standard `KeinRezyklat` |
 
@@ -693,3 +743,32 @@ Offen:
   `Persistenz/**` ausgenommen (nur mit Datenbanktests prüfbar). Übrig: Modulversion, DbContext-Registrierung,
   OpenAPI-Tag in `KalkulationModule`. Als Nächstes: Persistenz über Datenbanktests mutieren (optional).
 - Mandant kommt seit der Benutzerverwaltung (Paket A, 21.12.2026) aus der Sitzung.
+
+## Arbeiten in Wellen
+
+Ab 22.12.2026 entstehen Pakete in Wellen: zwei bis drei gleichzeitig, danach ein gemeinsames Release.
+
+1. **Aufteilen:** Pakete einer Welle liegen in verschiedenen Modulen. Zwei Pakete im selben Modul oder mit Migrationen im selben
+   Schema gehören in verschiedene Wellen. Gemeinsame Dateien (Kernel, `App.tsx`, Kopfleiste, BACKLOG) ändert höchstens ein Paket.
+2. **Arbeitskopie:** je Paket ein `git worktree` mit eigenem Zweig, eigenem Port und eigenem Schemapräfix.
+3. **Prüfen im Zweig:** Build ohne Warnungen und die Tests der geänderten Teile (Leitplanke Q2).
+4. **Zusammenführen:** Zweige nacheinander in einen Wellenzweig, dann Bildvorlagen einmal neu, alle Prüfstufen, Testrunde in einer Rolle.
+5. **Ausliefern:** erst dann `main`, Tag und ein Release. Eilige Fehler gehen als eigenes kleines Release dazwischen.
+
+### Mehrere Arbeitskopien
+
+Ohne Angabe laufen Host, E2E, axe und Visual wie bisher auf Port 5080 und in den Schemas ohne Präfix. Eine zweite Arbeitskopie bekommt beides eigen, dann teilt sie
+mit der ersten weder Port noch Demodaten, Demo-Reset, Benutzer oder Sitzungen:
+
+```powershell
+git worktree add ../TW-ERP-w2 -b welle/w2; cd ../TW-ERP-w2; npm ci
+$env:TW_E2E_PORT = '5082'; $env:TW_E2E_SCHEMA = 'w2_'
+npm run host                                  # Entwicklungsstart; npm run dev daneben auf 5175 (5173 + Abstand zu 5080)
+npm run test:e2e; npm run test:visual         # starten den Host selbst
+node tools/datenbank.mjs aufraeumen w2_       # am Ende, bei beendetem Host: löscht nur die Schemas w2_<modul>
+```
+
+- Präfix: 2 bis 19 Kleinbuchstaben und Ziffern mit `_` am Ende, mit eigenem Port (sonst bricht der Lauf ab, statt den Host einer anderen Kopie zu benutzen).
+  Der erste Start legt die Schemas mit Demodaten an.
+- Die Datenbanktests haben ohnehin je Lauf ein eigenes Präfix `t_…`. Allen gemeinsam sind nur die Datenbank `twerp`, ihre Erweiterungen und die User Secrets.
+- Der Lasttest (Port 5091, Präfix `lasttest_`) und der Rauchtest von `freigabe.ps1` (Port 5099, `-Port`) laufen nur einmal gleichzeitig.

@@ -3,7 +3,7 @@ import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
-import { ApiError, getIch, type Ich, type MandantInfo } from '../lib/api'
+import { ApiError, getIch, type Ich, type MandantInfo, fehlertext } from '../lib/api'
 import { getMandantenverwaltung, mandantAendern, mandantAnlegen } from '../lib/benutzer'
 import { useUngesichert } from '../lib/ungesichert'
 import { mitFehlerfokus } from '../lib/fokus'
@@ -23,7 +23,7 @@ export function MandantenPage({ ich, onGeaendert }: { ich: Ich; onGeaendert: (ic
 
   const laden = useCallback((signal?: AbortSignal) => {
     getMandantenverwaltung(signal).then(setListe, (e: unknown) => {
-      if (!signal?.aborted) setMeldung({ ok: false, text: e instanceof Error ? e.message : String(e) })
+      if (!signal?.aborted) setMeldung({ ok: false, text: fehlertext(e) })
     })
   }, [])
   useEffect(() => {
@@ -34,7 +34,7 @@ export function MandantenPage({ ich, onGeaendert }: { ich: Ich; onGeaendert: (ic
 
   const fehler = (e: unknown) => {
     mitFehlerfokus(() => setFelder(e instanceof ApiError ? e.fields : {}))
-    setMeldung({ ok: false, text: e instanceof Error ? e.message : String(e) })
+    setMeldung({ ok: false, text: fehlertext(e) })
   }
   // Benutzermenü (Mandant wechseln) und Liste auf den neuen Stand bringen.
   const aktualisieren = async (text: string) => {

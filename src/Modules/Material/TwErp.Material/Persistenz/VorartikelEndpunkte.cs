@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using TwErp.Kernel.Data.Listen;
+using TwErp.Kernel.Listen;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Kernel.Suche;
@@ -48,7 +50,25 @@ public sealed record Vorartikelzeile(Guid Id, string Nummer, string Bezeichnung,
     Guid? IndexId, string? AktuellerIndex, string? Vorlage, string? WerkstoffNummer, string? WerkstoffText, string? Sperrgrund, bool Berichtigbar);
 
 /// <summary>Arbeitsliste mit Zählern je Ansicht und der Archivfrist des Mandanten.</summary>
-public sealed record Vorartikelliste(IReadOnlyList<Vorartikelzeile> Zeilen, int Gesamt, int Offen, int IndexOffen, int Archivvorschlag, int Archiviert, int ArchivfristMonate, int EinstellungVersion);
+public sealed record Vorartikelliste : Listenseite<Vorartikelzeile>
+{
+    public Vorartikelliste(Listenseite<Vorartikelzeile> seite)
+        : base(seite)
+    {
+    }
+
+    public required int Offen { get; init; }
+
+    public required int IndexOffen { get; init; }
+
+    public required int Archivvorschlag { get; init; }
+
+    public required int Archiviert { get; init; }
+
+    public required int ArchivfristMonate { get; init; }
+
+    public required int EinstellungVersion { get; init; }
+}
 
 /// <summary>Was zur Freigabe fehlt (Feld → Klartext) und Hinweise; <paramref name="Freigebbar"/> = nichts fehlt.</summary>
 public sealed record Freigabestand(bool Freigebbar, IReadOnlyDictionary<string, string> Fehlend, IReadOnlyList<string> Hinweise);
@@ -78,7 +98,7 @@ internal static class VorartikelEndpunkte
 
     public static void MapVorartikel(this RouteGroupBuilder api)
     {
-        api.MapGet("/vorartikel", Liste).Berechtigung(MaterialBerechtigungen.VorartikelAnlegen);
+        api.MapGet("/vorartikel", Liste).Seitenweise<Vorartikelzeile>(Sortierung).Berechtigung(MaterialBerechtigungen.VorartikelAnlegen);
         api.MapPost("/vorartikel", Anlegen).Berechtigung(MaterialBerechtigungen.VorartikelAnlegen);
         api.MapPut("/vorartikel/{id:guid}", Berichtigen).Berechtigung(MaterialBerechtigungen.VorartikelAnlegen).PrueftSelbst(MaterialBerechtigungen.ArtikelAendern);
         api.MapPost("/vorartikel/archivieren", Archivieren).Berechtigung(MaterialBerechtigungen.ArtikelArchivieren);
@@ -152,11 +172,19 @@ internal static class VorartikelEndpunkte
     private static ArtikelIndexEintrag? Neuester(IEnumerable<ArtikelIndexEintrag> indizes) =>
         indizes.OrderByDescending(i => i.ErstelltAm).ThenByDescending(i => i.Index, StringComparer.Ordinal).FirstOrDefault();
 
+    /// <summary>„Zuletzt“ einer Zeile: der spätere Zeitpunkt von Anfrage und Änderung, wie angezeigt.</summary>
+    private static readonly Listensortierung<ArtikelEintrag> Sortierung = new Listensortierung<ArtikelEintrag>("-zuletztAm", a => a.Id)
+        .Mit("zuletztAm", a => a.AngefragtAm > a.GeaendertAm ? a.AngefragtAm.Value : a.GeaendertAm)
+        .Mit("nummer", a => a.Nummer)
+        .Mit("kunde", a => a.Kunde, a => a.Kunde == null)
+        .Mit("zeichnungsnummer", a => a.Zeichnungsnummer, a => a.Zeichnungsnummer == null)
+        .Mit("bezeichnung", a => a.Bezeichnung);
+
     /// <summary>
-    /// Arbeitsliste, höchstens 200 Zeilen (mit Gesamtzahl): offene mit der jüngsten Anfrage zuerst, Archivvorschläge mit der
+    /// Arbeitsliste seitenweise: offene mit der jüngsten Anfrage zuerst, Archivvorschläge mit der
     /// ältesten. Vorgeschlagen wird, was seit der Frist weder angefragt noch geändert wurde und in keinem Beleg offen ist.
     /// </summary>
-    private static async Task<IResult> Liste(string? suche, Vorartikelansicht? ansicht, MaterialDbContext db, IEnumerable<IArtikelverwendung> verwendung, IAktuellerBenutzer benutzer, IBerechtigungen rechte,
+    private static async Task<IResult> Liste([AsParameters] Listenanfrage anfrage, Vorartikelansicht? ansicht, MaterialDbContext db, IEnumerable<IArtikelverwendung> verwendung, IAktuellerBenutzer benutzer, IBerechtigungen rechte,
         CancellationToken ct)
     {
         var einstellung = await db.Einstellungen.AsNoTracking().FirstOrDefaultAsync(ct) ?? new EinstellungEintrag();
@@ -166,27 +194,37 @@ internal static class VorartikelEndpunkte
         var vorschlag = offen.Where(a => a.GeaendertAm < grenze && (a.AngefragtAm == null || a.AngefragtAm < grenze));
         var archiviert = alle.Where(a => a.Status == nameof(Artikelstatus.Archiviert));
         var indexOffen = alle.Where(a => a.Status == nameof(Artikelstatus.Freigegeben) && a.Indizes.Any(i => i.Status == Indexstatus.InArbeit));
-        var belegt = await BelegtAsync(verwendung, await vorschlag.Select(a => a.Nummer).ToListAsync(ct), ct);
-        vorschlag = vorschlag.Where(a => !belegt.Contains(a.Nummer));
-
-        var abfrage = (ansicht ?? Vorartikelansicht.Offen) switch
+        if (verwendung.Any())
         {
-            // Was am längsten wartet, zuerst.
-            Vorartikelansicht.IndexOffen => indexOffen.OrderBy(a => a.Indizes.Where(i => i.Status == Indexstatus.InArbeit).Min(i => i.ErstelltAm)).ThenBy(a => a.Nummer),
-            Vorartikelansicht.Archivvorschlag => vorschlag.OrderBy(a => a.AngefragtAm ?? a.GeaendertAm).ThenBy(a => a.Nummer).AsQueryable(),
-            Vorartikelansicht.Archiviert => archiviert.OrderByDescending(a => a.GeaendertAm).ThenByDescending(a => a.Nummer),
-            _ => offen.OrderByDescending(a => a.AngefragtAm ?? a.GeaendertAm).ThenByDescending(a => a.Nummer),
-        };
-        foreach (var wort in Suchtext.Woerter(suche))
-        {
-            abfrage = abfrage.Where(await ArtikelEndpunkte.PasstAsync(db, wort, ct));
+            var belegt = await BelegtAsync(verwendung, await vorschlag.Select(a => a.Nummer).ToListAsync(ct), ct);
+            vorschlag = vorschlag.Where(a => !belegt.Contains(a.Nummer));
         }
-        var gesamt = await abfrage.CountAsync(ct);
-        var artikel = await abfrage.Take(Hoechstens).Include(a => a.Einheiten).Include(a => a.Indizes).ToListAsync(ct);
+
+        // Eigene Reihenfolge je Ansicht, solange der Benutzer keine wählt: in der Führung zählt, was am längsten wartet.
+        (IQueryable<ArtikelEintrag> alleDerAnsicht, Func<IQueryable<ArtikelEintrag>, IOrderedQueryable<ArtikelEintrag>>? eigene) = (ansicht ?? Vorartikelansicht.Offen) switch
+        {
+            Vorartikelansicht.IndexOffen => (indexOffen, q => q.OrderBy(a => a.Indizes.Where(i => i.Status == Indexstatus.InArbeit).Min(i => i.ErstelltAm)).ThenBy(a => a.Nummer)),
+            Vorartikelansicht.Archivvorschlag => (vorschlag, q => q.OrderBy(a => a.AngefragtAm ?? a.GeaendertAm).ThenBy(a => a.Nummer)),
+            Vorartikelansicht.Archiviert => (archiviert, q => q.OrderByDescending(a => a.GeaendertAm).ThenByDescending(a => a.Nummer)),
+            _ => (offen, (Func<IQueryable<ArtikelEintrag>, IOrderedQueryable<ArtikelEintrag>>?)(q => q.OrderByDescending(a => a.AngefragtAm ?? a.GeaendertAm).ThenByDescending(a => a.Nummer))),
+        };
+        if (anfrage.NurNummern is { Count: > 0 } nummern)
+        {
+            alleDerAnsicht = alleDerAnsicht.Where(a => nummern.Contains(a.Nummer));
+        }
         var werkstoffe = await db.Werkstoffe.AsNoTracking().ToDictionaryAsync(w => w.Id, ct);
+        var abfrage = Suchtext.Woerter(anfrage.Suche).Aggregate(alleDerAnsicht, (q, wort) => q.Where(ArtikelEndpunkte.Passt(werkstoffe.Values, wort)));
+        var seite = await abfrage.SeiteAsync(alleDerAnsicht, anfrage, Sortierung, q => q.Include(a => a.Einheiten).Include(a => a.Indizes), ct, eigene);
         var darfAendern = await rechte.HatAsync(MaterialBerechtigungen.ArtikelAendern, ct);
-        return Results.Ok(new Vorartikelliste([.. artikel.Select(a => Zeile(a, werkstoffe, Berichtigbar(a, benutzer, darfAendern)))], gesamt,
-            await offen.CountAsync(ct), await indexOffen.CountAsync(ct), await vorschlag.CountAsync(ct), await archiviert.CountAsync(ct), einstellung.ArchivfristMonate, einstellung.Version));
+        return Results.Ok(new Vorartikelliste(seite.Mit<Vorartikelzeile>([.. seite.Zeilen.Select(a => Zeile(a, werkstoffe, Berichtigbar(a, benutzer, darfAendern)))]))
+        {
+            Offen = await offen.CountAsync(ct),
+            IndexOffen = await indexOffen.CountAsync(ct),
+            Archivvorschlag = await vorschlag.CountAsync(ct),
+            Archiviert = await archiviert.CountAsync(ct),
+            ArchivfristMonate = einstellung.ArchivfristMonate,
+            EinstellungVersion = einstellung.Version,
+        });
     }
 
     private static async Task<HashSet<string>> BelegtAsync(IEnumerable<IArtikelverwendung> verwendung, IReadOnlyCollection<string> nummern, CancellationToken ct)

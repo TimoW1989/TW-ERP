@@ -3,13 +3,14 @@ import { Anfrageabgleich } from '../components/artikel/Anfrageabgleich'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
-import { KeineTreffer, Suchfeld, Trefferzahl } from '../components/Liste'
+import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
-import { ApiError } from '../lib/api'
+import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatTag } from '../lib/datum'
 import { mitFehlerfokus } from '../lib/fokus'
+import { useListe, useListenzustand } from '../lib/listen'
 import { getArtikelvorlagen, getWerkstoffe, indexAktion, INDEXSTATUS, type Artikelvorlage, type Werkstoff } from '../lib/material'
 import { hrefFor, type Route } from '../lib/router'
 import { bestaetige } from '../lib/rueckfrage'
@@ -18,7 +19,6 @@ import {
   archiviereVorartikel,
   befundText,
   createVorartikel,
-  getVorartikel,
   leeresVorartikelformular,
   naechsterVorartikel,
   nehmeArtikelWiederAuf,
@@ -27,6 +27,7 @@ import {
   vorartikelBerichtigung,
   vorartikelEingabe,
   vorartikelformularAus,
+  vorartikelUrl,
   type VorartikelAntwort,
   type VorartikelFormular,
   type Vorartikelansicht,
@@ -35,7 +36,6 @@ import {
 } from '../lib/vorartikel'
 
 interface Meldung { tone: Tone; title: string; text: string; artikel?: string; antwort?: VorartikelAntwort }
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const WERKSTOFFSPALTEN = [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Art', gedaempft: true }]
 
 /**
@@ -45,10 +45,10 @@ const WERKSTOFFSPALTEN = [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, 
 export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
   const darf = useDarf()
   const archivieren = darf('material.artikel.archivieren')
-  const [liste, setListe] = useState<Vorartikelliste | null>(null)
-  const [ansicht, setAnsicht] = useState<Vorartikelansicht>('Offen')
-  const [suche, setSuche] = useState('')
+  const { filter, setze, sortierung, sortiere, seite, blaettere } = useListenzustand({ suche: '', ansicht: 'Offen' })
+  const ansicht = filter.ansicht as Vorartikelansicht
   const [stand, setStand] = useState(0)
+  const { liste, aktuell, fehler } = useListe<Vorartikelliste>(vorartikelUrl(filter.suche, ansicht, sortierung, seite), blaettere, { stand, ansicht })
   const [meldung, setMeldung] = useState<Meldung | null>(null)
   /** Offenes Formular: neues Teil oder der Vorartikel, der berichtigt wird. */
   const [formular, setFormular] = useState<'neu' | Vorartikelzeile | null>(null)
@@ -56,18 +56,8 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
   const [gewaehlt, setGewaehlt] = useState<ReadonlySet<string>>(new Set())
   const [arbeitet, setArbeitet] = useState(false)
 
-  useEffect(() => {
-    const ctrl = new AbortController()
-    const t = window.setTimeout(() => {
-      getVorartikel(suche, ansicht, ctrl.signal).then(setListe, (e: unknown) => {
-        if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Vorartikel nicht geladen.', text: text(e) })
-      })
-    }, suche ? 200 : 0)
-    return () => { window.clearTimeout(t); ctrl.abort() }
-  }, [suche, ansicht, stand])
-
   const zeilen = liste?.zeilen ?? []
-  const wechsle = (a: Vorartikelansicht) => { setListe(null); setAnsicht(a); setGewaehlt(new Set()) }
+  const wechsle = (a: Vorartikelansicht) => { setze({ ansicht: a }); setGewaehlt(new Set()) }
   // Wer freigeben darf, kommt in die Führung und dort zum ersten fehlenden Schritt; alle anderen in den Artikel.
   const oeffne = (z: Vorartikelzeile): Route => (darf('material.artikel.freigeben') && ansicht !== 'Archiviert' && ansicht !== 'IndexOffen' ? { page: 'vorartikel-freigeben', nummer: z.nummer } : { page: 'artikel', nummer: z.nummer, nurAnzeigen: !darf('material.artikel.aendern') })
   const auswahl = zeilen.filter((z) => gewaehlt.has(z.id))
@@ -79,7 +69,7 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
       setGewaehlt(new Set())
       setStand((s) => s + 1)
     } catch (e) {
-      setMeldung({ tone: 'negative', title: 'Nicht ausgeführt.', text: text(e) })
+      setMeldung({ tone: 'negative', title: 'Nicht ausgeführt.', text: fehlertext(e) })
     } finally {
       setArbeitet(false)
     }
@@ -149,6 +139,7 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
         </div>
       </header>
       <div className="tw-listbody">
+        {fehler ? <MessageStrip tone="negative" title="Vorartikel nicht geladen.">{fehler}</MessageStrip> : null}
         {meldung ? (
           <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}
             actions={meldung.artikel ? (
@@ -165,7 +156,7 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
           onMeldung={(m) => { setMeldung(m); if (m.artikel) { if (ansicht !== 'Offen') wechsle('Offen'); setStand((s) => s + 1) } }} /> : null}
 
         <div className="tw-filterbar" role="search">
-          <Suchfeld id="va-suche" placeholder="Kunde, Zeichnung, Nummer, Bezeichnung …" value={suche} onChange={setSuche} treffer={zeilen} onOeffne={(z) => onOpen(oeffne(z))} />
+          <Suchfeld id="va-suche" placeholder="Kunde, Zeichnung, Nummer, Bezeichnung …" value={filter.suche} onChange={(suche) => setze({ suche })} treffer={zeilen} aktuell={aktuell} onOeffne={(z) => onOpen(oeffne(z))} />
           <div className="tw-field">
             <label htmlFor="va-ansicht" className="tw-label">Ansicht</label>
             <div className="tw-control tw-control-select">
@@ -182,7 +173,7 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
             return { tone: 'positive', title: 'Frist gesichert.', text: `Vorgeschlagen wird, was ${monate} Monate weder angefragt noch geändert wurde.` }
           })} /> : null}
           {waehlbar ? <button type="button" className="tw-btn" disabled={arbeitet || auswahl.length === 0} onClick={() => void archiviere()}>{auswahl.length ? `${auswahl.length} archivieren` : 'Archivieren'}</button> : null}
-          <Trefferzahl sichtbar={zeilen.length} gesamt={liste?.gesamt ?? null} mehrzahl={indexAnsicht ? 'Artikeln' : 'Vorartikeln'} einzahl={indexAnsicht ? 'Artikel' : 'Vorartikel'} zusatz={liste && liste.gesamt > zeilen.length ? 'Suche eingrenzen, um die übrigen zu sehen' : undefined} />
+          <Trefferzahl sichtbar={liste?.treffer ?? 0} gesamt={liste?.gesamt ?? null} mehrzahl={indexAnsicht ? 'Artikeln' : 'Vorartikeln'} einzahl={indexAnsicht ? 'Artikel' : 'Vorartikel'} />
         </div>
         {ansicht === 'Offen' && liste && liste.indexOffen > 0 ? (
           <div className="tw-form-row">
@@ -198,22 +189,22 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
         <section className="tw-card" aria-labelledby="va-liste-titel">
           <h2 id="va-liste-titel" className="tw-visually-hidden">Vorartikelliste</h2>
           <div className="tw-tabelle-region">
-            <table className="tw-table" aria-labelledby="va-liste-titel">
+            <table className="tw-table" aria-labelledby="va-liste-titel" aria-busy={!aktuell}>
               <thead>
                 <tr>
                   {waehlbar ? (
                     <th scope="col">
-                      <input type="checkbox" aria-label="Alle auswählen" checked={zeilen.length > 0 && auswahl.length === zeilen.length} onChange={(e) => setGewaehlt(new Set(e.target.checked ? zeilen.map((z) => z.id) : []))} />
+                      <input type="checkbox" aria-label={liste && liste.treffer > zeilen.length ? 'Alle auf dieser Seite auswählen' : 'Alle auswählen'} checked={zeilen.length > 0 && auswahl.length === zeilen.length} onChange={(e) => setGewaehlt(new Set(e.target.checked ? zeilen.map((z) => z.id) : []))} />
                     </th>
                   ) : null}
-                  <th scope="col" className="tw-col-key">Artikel</th>
-                  <th scope="col">Kunde</th>
-                  <th scope="col">Zeichnung</th>
+                  <Sortierkopf feld="nummer" className="tw-col-key" sortierung={sortierung} onSortiere={sortiere}>Artikel</Sortierkopf>
+                  <Sortierkopf feld="kunde" sortierung={sortierung} onSortiere={sortiere}>Kunde</Sortierkopf>
+                  <Sortierkopf feld="zeichnungsnummer" sortierung={sortierung} onSortiere={sortiere}>Zeichnung</Sortierkopf>
                   <th scope="col">Index</th>
-                  <th scope="col">Bezeichnung</th>
+                  <Sortierkopf feld="bezeichnung" sortierung={sortierung} onSortiere={sortiere}>Bezeichnung</Sortierkopf>
                   <th scope="col">Verfahren</th>
                   <th scope="col">Werkstoff</th>
-                  <th scope="col">Zuletzt</th>
+                  <Sortierkopf feld="zuletztAm" sortierung={sortierung} onSortiere={sortiere}>Zuletzt</Sortierkopf>
                   <th scope="col">{indexAnsicht ? 'Aktueller Index' : 'Zur Freigabe fehlt'}</th>
                   {mitAktion ? <th scope="col"><span className="tw-visually-hidden">Aktion</span></th> : null}
                 </tr>
@@ -255,12 +246,13 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
                   </tr>
                 ))}
                 {liste && zeilen.length === 0 ? (
-                  <KeineTreffer spalten={spalten} leer={!suche.trim()} leerText={ansicht === 'Offen' ? 'Keine offenen Vorartikel. Mit „Vorartikel erfassen“ beginnen.' : indexAnsicht ? 'Kein freigegebener Artikel wartet auf eine Indexfreigabe.' : ansicht === 'Archivvorschlag' ? 'Nichts vorzuschlagen.' : 'Das Archiv ist leer.'}
-                    text="Kein Vorartikel passt zur Suche." onZuruecksetzen={() => setSuche('')} />
+                  <KeineTreffer spalten={spalten} leer={liste.gesamt === 0} leerText={ansicht === 'Offen' ? 'Keine offenen Vorartikel. Mit „Vorartikel erfassen“ beginnen.' : indexAnsicht ? 'Kein freigegebener Artikel wartet auf eine Indexfreigabe.' : ansicht === 'Archivvorschlag' ? 'Nichts vorzuschlagen.' : 'Das Archiv ist leer.'}
+                    text="Kein Vorartikel passt zur Suche." onZuruecksetzen={() => setze({ suche: '' })} />
                 ) : null}
               </tbody>
             </table>
           </div>
+          <Seitenwahl liste={liste} onSeite={blaettere} />
         </section>
       </div>
     </div>
@@ -325,7 +317,7 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
       document.getElementById('ve-zeichnungsnummer')?.focus()
     } catch (e) {
       if (e instanceof ApiError && e.status === 400) mitFehlerfokus(() => setFehler(e.fields))
-      onMeldung({ tone: 'negative', title: vorartikel ? 'Nicht berichtigt.' : 'Nicht angelegt.', text: text(e) })
+      onMeldung({ tone: 'negative', title: vorartikel ? 'Nicht berichtigt.' : 'Nicht angelegt.', text: fehlertext(e) })
     } finally {
       setSichert(false)
     }

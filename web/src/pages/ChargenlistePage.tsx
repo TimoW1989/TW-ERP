@@ -1,47 +1,33 @@
-import { useEffect, useMemo, useState } from 'react'
+import { fehlertext } from '../lib/api'
+import { useEffect, useState } from 'react'
 import { Auswahlliste } from '../components/Auswahlliste'
-import { KeineTreffer, Suchfeld, Trefferzahl } from '../components/Liste'
+import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { useDarf } from '../lib/berechtigungen'
-import { getChargen, getChargenstamm, kgText, prozentText, restText, type ChargeKurz, type Chargenstamm } from '../lib/chargen'
+import { chargenUrl, getChargenstamm, kgText, prozentText, restText, type ChargeKurz, type Chargenstamm } from '../lib/chargen'
 import { formatDate } from '../lib/datum'
+import { useListe, useListenzustand, type Listenseite } from '../lib/listen'
 import { mengeText } from '../lib/material'
 import { hrefFor, type Route } from '../lib/router'
-import { sucher } from '../lib/suche'
-
-/** Suche (lib/suche) über Charge, Artikel, Bezeichnung, Werkstoff, Schmelze und Lieferantencharge; Filter Stufe und Status. */
-export function filterChargen(liste: readonly ChargeKurz[], suche: string, stufe: string, status: string): ChargeKurz[] {
-  const trifft = sucher(suche)
-  return liste.filter(
-    (c) =>
-      (!stufe || c.stufe === stufe) &&
-      (!status || c.status === status) &&
-      trifft(c.nummer, c.artikel, c.artikelBezeichnung, c.werkstoff, c.werkstoffBezeichnung, c.schmelze, c.lieferantenCharge),
-  )
-}
 
 /** Chargen (MSC2/MSC3): Liste mit Masse, Rezyklatanteil und Status; neueste zuerst. */
 export function ChargenlistePage({ nurAnzeigen, artikel, onOpen }: { nurAnzeigen?: boolean; artikel?: string; onOpen: (r: Route) => void }) {
   const darf = useDarf()
   const aendern = darf('material.charge.aendern') && !nurAnzeigen
-  const [liste, setListe] = useState<ChargeKurz[] | null>(null)
   const [stamm, setStamm] = useState<Chargenstamm | null>(null)
-  const [fehler, setFehler] = useState<string | null>(null)
-  const [suche, setSuche] = useState(artikel ?? '')
-  const [stufe, setStufe] = useState('')
-  const [status, setStatus] = useState('')
+  const [stammfehler, setStammfehler] = useState<string | null>(null)
+  const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: artikel ?? '', stufe: '', status: '' }, '-nummer')
+  const { liste, aktuell, fehler: listenfehler } = useListe<Listenseite<ChargeKurz>>(chargenUrl({ ...filter, sortierung, seite }), blaettere)
+  const fehler = listenfehler ?? stammfehler
 
   useEffect(() => {
     const ctrl = new AbortController()
-    const fehlt = (e: unknown) => { if (!ctrl.signal.aborted) setFehler(e instanceof Error ? e.message : String(e)) }
-    getChargen({}, ctrl.signal).then(setListe, fehlt)
-    getChargenstamm(ctrl.signal).then(setStamm, fehlt)
+    getChargenstamm(ctrl.signal).then(setStamm, (e: unknown) => { if (!ctrl.signal.aborted) setStammfehler(fehlertext(e)) })
     return () => ctrl.abort()
   }, [])
 
-  const sichtbar = useMemo(() => filterChargen(liste ?? [], suche, stufe, status), [liste, suche, stufe, status])
-  const zuruecksetzen = () => { setSuche(''); setStufe(''); setStatus('') }
+  const zeilen = liste?.zeilen ?? []
   const ziel = (c: ChargeKurz): Route => ({ page: 'charge', nummer: c.nummer, nurAnzeigen: !aendern })
 
   return (
@@ -64,40 +50,40 @@ export function ChargenlistePage({ nurAnzeigen, artikel, onOpen }: { nurAnzeigen
       <div className="tw-listbody">
         {fehler ? <MessageStrip tone="negative" title="Chargen nicht geladen.">{fehler}</MessageStrip> : null}
         <div className="tw-filterbar" role="search">
-          <Suchfeld id="msc-suche" placeholder="Charge, Artikel, Werkstoff …" value={suche} onChange={setSuche} treffer={sichtbar} onOeffne={(c) => onOpen(ziel(c))} />
+          <Suchfeld id="msc-suche" placeholder="Charge, Artikel, Werkstoff …" value={filter.suche} onChange={(suche) => setze({ suche })} treffer={zeilen} aktuell={aktuell} onOeffne={(c) => onOpen(ziel(c))} />
           <div className="tw-field">
             <label htmlFor="msc-stufe" className="tw-label">Stufe</label>
             <div className="tw-control tw-control-select">
-              <Auswahlliste id="msc-stufe" value={stufe} onChange={(e) => setStufe(e.target.value)} leer="Alle Stufen" eintraege={stamm?.stufen ?? []} />
+              <Auswahlliste id="msc-stufe" value={filter.stufe} onChange={(e) => setze({ stufe: e.target.value })} leer="Alle Stufen" eintraege={stamm?.stufen ?? []} />
             </div>
           </div>
           <div className="tw-field">
             <label htmlFor="msc-status" className="tw-label">Status</label>
             <div className="tw-control tw-control-select">
-              <Auswahlliste id="msc-status" value={status} onChange={(e) => setStatus(e.target.value)} leer="Alle" eintraege={[{ wert: 'Frei', text: 'Frei' }, { wert: 'Gesperrt', text: 'Gesperrt' }]} />
+              <Auswahlliste id="msc-status" value={filter.status} onChange={(e) => setze({ status: e.target.value })} leer="Alle" eintraege={[{ wert: 'Frei', text: 'Frei' }, { wert: 'Gesperrt', text: 'Gesperrt' }]} />
             </div>
           </div>
-          <Trefferzahl sichtbar={sichtbar.length} gesamt={liste?.length ?? null} mehrzahl="Chargen" einzahl="Charge" />
+          <Trefferzahl sichtbar={liste?.treffer ?? 0} gesamt={liste?.gesamt ?? null} mehrzahl="Chargen" einzahl="Charge" />
         </div>
 
         <section className="tw-card" aria-labelledby="msc-liste-titel">
           <h2 id="msc-liste-titel" className="tw-visually-hidden">Chargenliste</h2>
-          <table className="tw-table tw-table-list" aria-labelledby="msc-liste-titel">
+          <table className="tw-table tw-table-list" aria-labelledby="msc-liste-titel" aria-busy={!aktuell}>
             <thead>
               <tr>
-                <th scope="col" className="tw-col-key">Charge</th>
-                <th scope="col">Artikel</th>
+                <Sortierkopf feld="nummer" className="tw-col-key" sortierung={sortierung} onSortiere={sortiere}>Charge</Sortierkopf>
+                <Sortierkopf feld="artikel" sortierung={sortierung} onSortiere={sortiere}>Artikel</Sortierkopf>
                 <th scope="col">Stufe</th>
                 <th scope="col" className="tw-end">Menge</th>
-                <th scope="col" className="tw-end">Masse</th>
+                <Sortierkopf feld="masseKg" className="tw-end" sortierung={sortierung} onSortiere={sortiere}>Masse</Sortierkopf>
                 <th scope="col" className="tw-end" title="Entstehung minus Verwendung in Folgechargen; kein Lagerbestand">Nicht verwendet</th>
-                <th scope="col" className="tw-end">Rezyklat</th>
-                <th scope="col">Entstanden</th>
+                <Sortierkopf feld="rezyklatAnteilProzent" className="tw-end" sortierung={sortierung} onSortiere={sortiere}>Rezyklat</Sortierkopf>
+                <Sortierkopf feld="entstandenAm" sortierung={sortierung} onSortiere={sortiere}>Entstanden</Sortierkopf>
                 <th scope="col">Status</th>
               </tr>
             </thead>
             <tbody>
-              {sichtbar.map((c) => (
+              {zeilen.map((c) => (
                 <tr key={c.id} className="tw-row-link" onClick={() => onOpen(ziel(c))}>
                   <td className="tw-mono">
                     <a className="tw-link" href={hrefFor(ziel(c))} onClick={(e) => e.stopPropagation()}>{c.nummer}</a>
@@ -112,11 +98,12 @@ export function ChargenlistePage({ nurAnzeigen, artikel, onOpen }: { nurAnzeigen
                   <td>{c.status === 'Gesperrt' ? <StatusBadge tone="warning">Gesperrt</StatusBadge> : <StatusBadge tone="positive">Frei</StatusBadge>}</td>
                 </tr>
               ))}
-              {liste && sichtbar.length === 0 ? (
-                <KeineTreffer spalten={9} leer={liste.length === 0} leerText="Noch keine Chargen. Chargen gibt es nur für chargenpflichtige Artikel." text="Keine Charge passt zur Suche." onZuruecksetzen={zuruecksetzen} />
+              {liste && zeilen.length === 0 ? (
+                <KeineTreffer spalten={9} leer={liste.gesamt === 0} leerText="Noch keine Chargen. Chargen gibt es nur für chargenpflichtige Artikel." text="Keine Charge passt zur Suche." onZuruecksetzen={() => zuruecksetzen({ suche: '' })} />
               ) : null}
             </tbody>
           </table>
+          <Seitenwahl liste={liste} onSeite={blaettere} />
           <p className="tw-caption tw-caption-inset">„Nicht verwendet“ = Entstehung minus Verwendung in Folgechargen, kein Lagerbestand (Entnahmen und Bestand kommen mit dem Lager).</p>
         </section>
       </div>

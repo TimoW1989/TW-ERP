@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kernel.Sicherheit;
@@ -32,6 +35,35 @@ public sealed class HostApiTests(OhneDatenbankFactory factory) : IClassFixture<O
 
         Assert.Equal(HttpStatusCode.OK, antwort.StatusCode);
         Assert.Contains("ok", await antwort.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Fachantworten_sind_komprimiert_Anmeldung_und_Benutzer_nie()
+    {
+        async Task<string?> Kodierung(string pfad)
+        {
+            using var anfrage = new HttpRequestMessage(HttpMethod.Get, new Uri(pfad, UriKind.Relative));
+            anfrage.Headers.Add("Accept-Encoding", "br, gzip");
+            using var antwort = await _client.SendAsync(anfrage);
+            Assert.Equal(HttpStatusCode.OK, antwort.StatusCode);
+            return antwort.Content.Headers.ContentEncoding.SingleOrDefault();
+        }
+        Assert.Equal("br", await Kodierung("/api/kalkulation/beispiel"));
+        Assert.Equal("br", await Kodierung("/api/material/artikelvorlagen"));
+        // BREACH: unter /api/system stehen Anmeldung, Sitzung und Benutzer.
+        Assert.Null(await Kodierung("/api/system/ich"));
+        Assert.Null(await Kodierung("/api/system/berechtigungen"));
+        Assert.Null(await Kodierung("/api/system"));
+    }
+
+    [Fact]
+    public void Im_Betrieb_stehen_keine_SQL_Befehle_im_Protokoll()
+    {
+        using var betrieb = factory.WithWebHostBuilder(b => b.UseSetting("environment", "Production"));
+        var log = betrieb.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Microsoft.EntityFrameworkCore.Database.Command");
+
+        Assert.False(log.IsEnabled(LogLevel.Information));
+        Assert.True(log.IsEnabled(LogLevel.Warning));
     }
 
     [Fact]

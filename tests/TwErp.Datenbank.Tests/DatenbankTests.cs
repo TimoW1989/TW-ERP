@@ -64,10 +64,10 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
         {
             Assert.Empty(await datenbank.AusstehendeMigrationenAsync());
         }
-        Assert.Equal(7, await db.ZaehleAsync("select count(*) from \"{p}kern\".__ef_migrations_history"));
-        Assert.Equal(7, await db.ZaehleAsync("select count(*) from \"{p}material\".__ef_migrations_history"));
+        Assert.Equal(8, await db.ZaehleAsync("select count(*) from \"{p}kern\".__ef_migrations_history"));
+        Assert.Equal(8, await db.ZaehleAsync("select count(*) from \"{p}material\".__ef_migrations_history"));
         Assert.Equal(3, await db.ZaehleAsync("select count(*) from \"{p}benutzer\".__ef_migrations_history"));
-        Assert.Equal(10, await db.ZaehleAsync("select count(*) from \"{p}kalkulation\".__ef_migrations_history"));
+        Assert.Equal(11, await db.ZaehleAsync("select count(*) from \"{p}kalkulation\".__ef_migrations_history"));
         Assert.Equal(9, await db.ZaehleAsync("select count(*) from \"{p}ressourcen\".__ef_migrations_history"));
         // Änderungsprotokoll in jedem Schema (Konzept Benutzerverwaltung 3.4).
         Assert.Equal(5, await db.ZaehleAsync("select count(*) from information_schema.tables where table_name = 'aenderung' and table_schema like '{p}%'"));
@@ -96,7 +96,7 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
 
         using var liste = await client.GetAsync(U("/api/kalkulation"));
         Assert.Equal(HttpStatusCode.OK, liste.StatusCode);
-        var demo = (await Json(liste)).EnumerateArray().Single(k => k.GetProperty("bezeichnung").GetString() == Beispiel);
+        var demo = (await Json(liste)).Zeilen().Single(k => k.GetProperty("bezeichnung").GetString() == Beispiel);
 
         using var antwort = await client.GetAsync(U($"/api/kalkulation/{demo.GetProperty("id").GetGuid()}"));
         Assert.Equal(HttpStatusCode.OK, antwort.StatusCode);
@@ -205,12 +205,12 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
         Assert.Equal("100", eigene.GetProperty("mandant").GetString());
 
         using var listeDemo = await demo.GetAsync(U("/api/kalkulation"));
-        var demoListe = (await Json(listeDemo)).EnumerateArray().ToList();
+        var demoListe = (await Json(listeDemo)).Zeilen().ToList();
         var demoId = demoListe.First(k => k.GetProperty("bezeichnung").GetString() == Beispiel).GetProperty("id").GetGuid();
         Assert.DoesNotContain(demoListe, k => k.GetProperty("bezeichnung").GetString() == "Teil von Mandant 100");
 
         using var listeAndere = await andere.GetAsync(U("/api/kalkulation"));
-        var andereListe = (await Json(listeAndere)).EnumerateArray().ToList();
+        var andereListe = (await Json(listeAndere)).Zeilen().ToList();
         Assert.Contains(andereListe, k => k.GetProperty("bezeichnung").GetString() == "Teil von Mandant 100");
         Assert.DoesNotContain(andereListe, k => k.GetProperty("id").GetGuid() == demoId);
 
@@ -249,7 +249,7 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
         await Anlegen(andere, OhneArbeitsplaetze() with { Bezeichnung = "Bleibt bei Mandant 100" });
         using (var liste = await demo.GetAsync(U("/api/kalkulation")))
         {
-            var beispielId = (await Json(liste)).EnumerateArray().First(k => k.GetProperty("bezeichnung").GetString() == Beispiel).GetProperty("id").GetGuid();
+            var beispielId = (await Json(liste)).Zeilen().First(k => k.GetProperty("bezeichnung").GetString() == Beispiel).GetProperty("id").GetGuid();
             using var weg = await demo.DeleteAsync(U($"/api/kalkulation/{beispielId}"));
             Assert.Equal(HttpStatusCode.NoContent, weg.StatusCode);
         }
@@ -261,11 +261,11 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
         Assert.Equal(HttpStatusCode.OK, zurueck.StatusCode);
 
         using var danach = await demo.GetAsync(U("/api/kalkulation"));
-        var demoListe = (await Json(danach)).EnumerateArray().ToList();
+        var demoListe = (await Json(danach)).Zeilen().ToList();
         Assert.Equal([Beispielkalkulation.Distanzbuchse().Bezeichnung, Beispielkalkulation.Welle().Bezeichnung, Beispiel], demoListe.Select(k => k.GetProperty("bezeichnung").GetString()));
         Assert.All(demoListe, k => Assert.Equal(1, k.GetProperty("version").GetInt32()));
 
         using var andereDanach = await andere.GetAsync(U("/api/kalkulation"));
-        Assert.Contains((await Json(andereDanach)).EnumerateArray(), k => k.GetProperty("bezeichnung").GetString() == "Bleibt bei Mandant 100");
+        Assert.Contains((await Json(andereDanach)).Zeilen(), k => k.GetProperty("bezeichnung").GetString() == "Bleibt bei Mandant 100");
     }
 }

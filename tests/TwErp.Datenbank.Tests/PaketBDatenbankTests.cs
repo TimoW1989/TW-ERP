@@ -36,8 +36,8 @@ public sealed class PaketBDatenbankTests(DatenbankFixture db) : IClassFixture<Da
     private async Task<(Guid Kalkulation, string Arbeitsgang, Guid Arbeitsplatz, Guid Schichtmodell)> DemoIdsAsync()
     {
         using var admin = db.Client();
-        var liste = await admin.GetFromJsonAsync<JsonArray>(U("/api/kalkulation"));
-        var id = liste![0]!["id"]!.GetValue<Guid>();
+        var liste = (await admin.GetFromJsonAsync<JsonNode>(U("/api/kalkulation")))!.Zeilen();
+        var id = liste[0]!["id"]!.GetValue<Guid>();
         var kalkulation = await admin.GetFromJsonAsync<JsonNode>(U($"/api/kalkulation/{id}"));
         var arbeitsgang = kalkulation!["auftrag"]!["arbeitsgaenge"]![0]!["nummer"]!.GetValue<string>();
         var platz = (await admin.GetFromJsonAsync<JsonArray>(U("/api/ressourcen/arbeitsplaetze")))![0]!["id"]!.GetValue<Guid>();

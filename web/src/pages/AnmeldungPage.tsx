@@ -1,13 +1,12 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Field, fieldAria } from '../components/Field'
 import { MessageStrip } from '../components/MessageStrip'
-import { ApiError, type Ich, type SystemInfo } from '../lib/api'
+import { ApiError, type Ich, type SystemInfo, fehlertext } from '../lib/api'
 import { anmelden, einrichten } from '../lib/benutzer'
 import { umgebungsbezeichnung, umgebungswahl, type Umgebungsbezeichnung } from '../lib/umgebung'
 
 const MANDANT_HINWEIS = 'Leer lassen für Ihren Standardmandanten.'
 const MANDANT_HINWEIS_DEV = `${MANDANT_HINWEIS} Demomandant: 900.`
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /**
  * Anmeldeseite: Anmeldename, Passwort, Mandant optional (sonst Standardmandant). Solange es keinen Systemverwalter gibt,
@@ -74,7 +73,7 @@ function Umgebungswahl({ system }: { system: SystemInfo | null }) {
 
 /** Fehlertext der Anmeldung: Server-Meldung (gleich für falschen Namen und falsches Passwort) plus Umgebung. */
 function anmeldefehler(err: unknown, umgebung: Umgebungsbezeichnung | null): string {
-  if (!(err instanceof ApiError) || err.status !== 401) return text(err)
+  if (!(err instanceof ApiError) || err.status !== 401) return fehlertext(err)
   const wo = umgebung ? ` Anmeldedaten gelten nur in der Umgebung ${umgebung.text}.` : ''
   return `${err.message} Passwort neu eingeben.${wo}`
 }
@@ -194,7 +193,7 @@ function Einrichtung({ mitMandant, onFertig, onZurueck }: { mitMandant: boolean;
       onFertig(await einrichten({ code: werte.code.trim(), anmeldename: werte.anmeldename.trim(), name: werte.name.trim(), passwort: werte.passwort, ...mandant }))
     } catch (err) {
       setFelder(err instanceof ApiError ? err.fields : {})
-      setFehler(text(err))
+      setFehler(fehlertext(err))
     }
   }
 

@@ -33,6 +33,7 @@ import {
   type Staffelpreis,
   type Technologiebeschreibung,
   type Verrechnung,
+  fehlertext,
 } from '../lib/api'
 import { formatTag } from '../lib/datum'
 import { formatCurrency, formatNumber } from '../lib/format'
@@ -68,7 +69,6 @@ interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean 
 
 const DEBOUNCE_MS = 250
 const START_STAFFEL = '1 10 50 100 500'
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /**
  * Kalkulation anlegen (KA01, leer oder mit Vorlage) und bearbeiten (KA02): Kopf, Arbeitsgänge mit
@@ -138,7 +138,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
   useEffect(() => {
     const ctrl = new AbortController()
     getKalkulationsArbeitsplaetze(ctrl.signal, stichtag).then(setAuswahl, (e: unknown) => {
-      if (!ctrl.signal.aborted) setMeldung({ tone: 'warning', title: 'Arbeitsplätze nicht geladen.', text: `${text(e)} Sätze von Hand eintragen.` })
+      if (!ctrl.signal.aborted) setMeldung({ tone: 'warning', title: 'Arbeitsplätze nicht geladen.', text: `${fehlertext(e)} Sätze von Hand eintragen.` })
     })
     return () => ctrl.abort()
   }, [stichtag])
@@ -200,7 +200,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
       (e: unknown) => {
         if (ctrl.signal.aborted) return
         setLaedt(false)
-        setMeldung({ tone: 'negative', title: 'Kalkulation nicht geladen.', text: text(e) })
+        setMeldung({ tone: 'negative', title: 'Kalkulation nicht geladen.', text: fehlertext(e) })
       },
     )
     return () => ctrl.abort()
@@ -220,7 +220,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
           setRechenfehler(null)
         },
         (e: unknown) => {
-          if (!ctrl.signal.aborted) setRechenfehler(text(e))
+          if (!ctrl.signal.aborted) setRechenfehler(fehlertext(e))
         },
       )
       if (staffelLose.length > 0) berechneStaffel(auftrag, staffelLose, ctrl.signal).then(setStaffel, () => undefined)
@@ -262,7 +262,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
       if (e instanceof ApiError && e.status === 409) {
         setMeldung({ tone: 'negative', title: 'Nicht gesichert: Kalkulation wurde inzwischen geändert.', text: `Jemand anderes hat sie gesichert oder gelöscht. „Neu laden“ holt den aktuellen Stand; Ihre Eingaben hier gehen dabei verloren. (${e.message})`, neuLaden: true })
       } else {
-        setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: text(e) })
+        setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: fehlertext(e) })
       }
     } finally {
       setSichert(false)
@@ -277,7 +277,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
       meldeNachWechsel(`Kalkulation ${gespeichert.nummer} gelöscht.`, gespeichert.auftrag.bezeichnung)
       onOpen({ page: 'kalkulationen' })
     } catch (e) {
-      setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e), neuLaden: e instanceof ApiError && e.status === 409 })
+      setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: fehlertext(e), neuLaden: e instanceof ApiError && e.status === 409 })
     }
   }
 
@@ -292,7 +292,7 @@ export function KalkulationPage({ nummer, vorlage, onOpen }: { nummer: number | 
       if (!technologien) setTechnologien(await getDetailTechnologien())
       setDetailZeile(key)
     } catch (e) {
-      setMeldung({ tone: 'negative', title: 'Detailkalkulation nicht verfügbar.', text: text(e) })
+      setMeldung({ tone: 'negative', title: 'Detailkalkulation nicht verfügbar.', text: fehlertext(e) })
     }
   }
 

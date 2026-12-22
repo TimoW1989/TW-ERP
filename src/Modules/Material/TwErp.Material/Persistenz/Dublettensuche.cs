@@ -1,4 +1,6 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using TwErp.Kernel.Data.Suche;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Suche;
 using TwErp.Material.Domain;
@@ -65,7 +67,14 @@ internal static class Dublettensuche
         {
             return [];
         }
-        var alle = await abfrage.OrderBy(a => a.Nummer).Select(a => new { a.Nummer, a.Bezeichnung, a.HerstellerTeilenummer, a.Status, a.Gesperrt }).ToListAsync(ct);
+        // Gleich heißt auch enthalten: die Suchspalte grenzt ein, sonst läse jede Vorschau beim Tippen alle Artikel der Art. Genau vergleicht erst der Code.
+        Expression<Func<ArtikelEintrag, bool>>[] enthalten = [.. new[] { hersteller, Suchtext.Normalisieren(e.Bezeichnung) }.Where(t => t.Length > 0)
+            .Select(t => Suchfilter.InSpalte<ArtikelEintrag>(t, a => a.Suche))];
+        if (enthalten.Length == 0)
+        {
+            return [];
+        }
+        var alle = await abfrage.Where(enthalten.Aggregate((x, y) => x.Oder(y))).OrderBy(a => a.Nummer).Select(a => new { a.Nummer, a.Bezeichnung, a.HerstellerTeilenummer, a.Status, a.Gesperrt }).ToListAsync(ct);
         return [.. alle
             .Select(a => (a, Nummer: hersteller.Length > 0 && Suchtext.Normalisieren(a.HerstellerTeilenummer) == hersteller, Name: Suchtext.Gleich(a.Bezeichnung, e.Bezeichnung)))
             .Where(x => x.Nummer || x.Name).Take(Hoechstens)

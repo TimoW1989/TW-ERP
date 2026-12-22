@@ -17,6 +17,7 @@ import {
   type Feiertagsvorschlag,
   type Kalenderart,
   type Kalendertag,
+  fehlertext,
 } from '../lib/api'
 import { formatDate, formatRange, parseIsoDate, WOCHENTAGE } from '../lib/datum'
 import { ladeFeiertagsauswahl, speichereFeiertagsauswahl } from '../lib/feiertagsauswahl'
@@ -28,7 +29,6 @@ import { mitFehlerfokus } from '../lib/fokus'
 import { bestaetige } from '../lib/rueckfrage'
 
 interface Meldung { tone: Tone; title: string; text: string }
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const wochentag = (iso: string) => WOCHENTAGE[((parseIsoDate(iso)?.getDay() ?? 1) + 6) % 7]
 
 /**
@@ -66,7 +66,7 @@ export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void })
     speichereFeiertagsauswahl(window.localStorage, auswahl)
     const ctrl = new AbortController()
     getFeiertagsvorschlag(jahr, auswahl, ctrl.signal).then(setVorschlag, (e: unknown) => {
-      if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Vorschlag nicht geladen.', text: text(e) })
+      if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Vorschlag nicht geladen.', text: fehlertext(e) })
     })
     return () => ctrl.abort()
   }, [jahr, auswahl])
@@ -74,7 +74,7 @@ export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void })
   useEffect(() => {
     const ctrl = new AbortController()
     getKalender(jahr, ctrl.signal).then(setTage, (e: unknown) => {
-      if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Kalender nicht geladen.', text: text(e) })
+      if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Kalender nicht geladen.', text: fehlertext(e) })
     })
     return () => ctrl.abort()
   }, [jahr, stand])
@@ -92,7 +92,7 @@ export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void })
       setStand((s) => s + 1)
     } catch (e) {
       if (e instanceof ApiError) mitFehlerfokus(() => setFeldfehler({ ...e.fields }))
-      setMeldung({ tone: 'negative', title: 'Nicht ausgeführt.', text: text(e) })
+      setMeldung({ tone: 'negative', title: 'Nicht ausgeführt.', text: fehlertext(e) })
     } finally {
       setArbeitet(false)
     }

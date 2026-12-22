@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { setTheme as setUi5Theme } from '@ui5/webcomponents-base/dist/config/Theme.js'
 import { ShellBar } from '@ui5/webcomponents-react'
-import { ApiError, beiAbmeldung, getIch, getSystem, type Ich, type SystemInfo } from './lib/api'
+import { ApiError, beiAbmeldung, getIch, getSystem, type Ich, type SystemInfo, fehlertext } from './lib/api'
 import { umgebungsanzeige } from './lib/umgebung'
 import { abmelden, beiSitzungsaenderung, darf, mandantWechseln, sitzungGeaendert } from './lib/benutzer'
 import { BerechtigungenProvider } from './lib/berechtigungen'
@@ -71,7 +71,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
 
   useEffect(() => {
     const ctrl = new AbortController()
-    const fehler = (e: unknown) => { if (!ctrl.signal.aborted) setSystemError(e instanceof Error ? e.message : String(e)) }
+    const fehler = (e: unknown) => { if (!ctrl.signal.aborted) setSystemError(fehlertext(e)) }
     getSystem(ctrl.signal).then(setSystem, fehler)
     getIch(ctrl.signal).then(
       (ich) => { setZuletzt(ich); setSitzung({ zustand: 'angemeldet', ich }) },
@@ -123,7 +123,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
       sitzungGeaendert()
       window.location.reload()
     } catch (e) {
-      setSystemError(e instanceof Error ? e.message : String(e))
+      setSystemError(fehlertext(e))
     }
   }, [])
 

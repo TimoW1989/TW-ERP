@@ -39,6 +39,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const body = init?.body ? (JSON.parse(init.body as string) as ArtikelEingabe) : null
     const antwort = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'Content-Type': 'application/json' } })
+    const seite = (zeilen: unknown[]) => ({ zeilen, treffer: zeilen.length, gesamt: zeilen.length, seite: 1, groesse: 100 })
     if (url.endsWith('/artikel/stamm')) return antwort(STAMM)
     if (url.endsWith('/artikelvorlagen')) return antwort(VORLAGEN)
     if (url.includes('/werkstoffe')) return antwort(WERKSTOFFE)
@@ -51,9 +52,9 @@ beforeEach(() => {
       await new Promise((r) => { setTimeout(r, 20) })
       return antwort(artikel({ bezeichnung: body.bezeichnung || 'Platte REIN 25 mm' }), 201)
     }
-    if (url.includes('nummer=50000004')) return antwort([VORARTIKEL])
-    if (url.includes('nummer=30000001')) return antwort([artikel({ nummer: '30000001', bezeichnung: 'Alter Name' })])
-    return antwort([])
+    if (url.includes('nummer=50000004')) return antwort(seite([VORARTIKEL]))
+    if (url.includes('nummer=30000001')) return antwort(seite([artikel({ nummer: '30000001', bezeichnung: 'Alter Name' })]))
+    return antwort(seite([]))
   }))
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })

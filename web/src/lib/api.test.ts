@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, beiAbmeldung, getIch, getFeiertagsvorschlag, getKapazitaetsuebersicht, uebernehmeFeiertage, updateSchichtmodell, createArbeitsplatz, deleteArbeitsplatz, findArbeitsplatz, getKalkulation, getKapazitaet, getStaffel, getSystem, updateArbeitsplatz, type ArbeitsplatzEingabe } from './api'
+import { ApiError,
+  fehlertext, beiAbmeldung, getIch, getFeiertagsvorschlag, getKapazitaetsuebersicht, uebernehmeFeiertage, updateSchichtmodell, createArbeitsplatz, deleteArbeitsplatz, findArbeitsplatz, getKalkulation, getKapazitaet, getStaffel, getSystem, updateArbeitsplatz, type ArbeitsplatzEingabe } from './api'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -97,6 +98,25 @@ describe('API-Client Ressourcen', () => {
     const d = mockFetch(async () => new Response(null, { status: 204 }))
     await expect(deleteArbeitsplatz('id1', 2)).resolves.toBeUndefined()
     expect(d.mock.calls[0]?.[0]).toBe('/api/ressourcen/arbeitsplaetze/id1?version=2')
+  })
+  it('jede leere Antwort ist undefined, eine unlesbare ergibt eine deutsche Meldung', async () => {
+    for (const status of [200, 201, 202, 204]) {
+      mockFetch(async () => new Response(status === 204 ? null : '', { status }))
+      await expect(deleteArbeitsplatz('id1', 2)).resolves.toBeUndefined()
+    }
+    for (const kaputt of ['{"a":', '<html>Proxy</html>']) {
+      mockFetch(async () => new Response(kaputt, { status: 200 }))
+      const e = await deleteArbeitsplatz('id1', 2).catch((x: unknown) => x)
+      expect(e).toBeInstanceOf(ApiError)
+      expect((e as ApiError).message).toBe('Die Antwort des Servers war nicht lesbar. Bitte die Seite neu laden.')
+    }
+  })
+  it('fehlertext zeigt nie den technischen Text eines Programmfehlers', () => {
+    const konsole = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect(fehlertext(new ApiError(409, 'Inzwischen geändert.'))).toBe('Inzwischen geändert.')
+    for (const e of [new SyntaxError('Unexpected end of JSON input'), new TypeError('x is undefined'), 'roh']) expect(fehlertext(e)).toMatch(/^Unerwarteter Fehler in der Oberfläche\./)
+    expect(konsole).toHaveBeenCalledTimes(3)
+    konsole.mockRestore()
   })
   it('findArbeitsplatz fragt nach der Nummer und liefert null, wenn es keinen gibt', async () => {
     const f = mockFetch(async () => json([]))

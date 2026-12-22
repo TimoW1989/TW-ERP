@@ -20,6 +20,7 @@ import {
   updateSchema,
   type SchemaDetail,
   type SchemaProbeErgebnis,
+  fehlertext,
 } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate } from '../lib/datum'
@@ -36,7 +37,6 @@ import { Schemastatusbadge } from './SchemataPage'
 
 interface Meldung { tone: Tone; title: string; text: string }
 const DEBOUNCE_MS = 300
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /**
  * Kalkulationsschema anlegen (KS01, Vorlage: Vorgabeschema oder ein anderes Schema), ändern (KS02) und anzeigen (KS03).
@@ -72,7 +72,7 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
   // Laden: Schema (KS02/KS03) bzw. Vorlage für KS01 (anderes Schema oder das Vorgabeschema des Mandanten).
   useEffect(() => {
     const ctrl = new AbortController()
-    const fehlt = (e: unknown) => { if (!ctrl.signal.aborted) { setLaedt(false); setMeldung({ tone: 'negative', title: 'Schema nicht geladen.', text: text(e) }) } }
+    const fehlt = (e: unknown) => { if (!ctrl.signal.aborted) { setLaedt(false); setMeldung({ tone: 'negative', title: 'Schema nicht geladen.', text: fehlertext(e) }) } }
     if (id) {
       getSchema(id, ctrl.signal).then((s) => { setLaedt(false); uebernehmen(s) }, fehlt)
     } else if (vorlage) {
@@ -123,7 +123,7 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
     } catch (e) {
       if (e instanceof ApiError && Object.keys(e.fields).length > 0) mitFehlerfokus(() => setServerfehler(e.fields))
       const konflikt = e instanceof ApiError && e.status === 409
-      setMeldung({ tone: 'negative', title: konflikt ? 'Nicht ausgeführt: Schema wurde inzwischen geändert oder ist kein Entwurf.' : 'Nicht ausgeführt.', text: text(e) })
+      setMeldung({ tone: 'negative', title: konflikt ? 'Nicht ausgeführt: Schema wurde inzwischen geändert oder ist kein Entwurf.' : 'Nicht ausgeführt.', text: fehlertext(e) })
       return undefined
     } finally {
       setArbeitet(false)
@@ -164,7 +164,7 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
       meldeNachWechsel(`Entwurf ${schema.kennung} ${schema.schemaVersion} gelöscht.`)
       onOpen({ page: 'schemata' })
     } catch (e) {
-      setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: text(e) })
+      setMeldung({ tone: 'negative', title: 'Nicht gelöscht.', text: fehlertext(e) })
     }
   }
 

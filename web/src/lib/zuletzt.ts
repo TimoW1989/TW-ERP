@@ -45,13 +45,14 @@ export function merke(speicher: Speicher, ich: Ich, route: Route): void {
 
 const routeZu = (v: Verweis): Route => (v.art === 'kalkulation-bearbeiten' ? { page: v.art, nummer: Number(v.nummer) } : { page: v.art, nummer: v.nummer })
 
-const namen: Readonly<Record<Art, (s: AbortSignal) => Promise<{ nummer: string | number; text: string }[]>>> = {
-  'kalkulation-bearbeiten': async (s) => (await getKalkulationen(s)).map((k) => ({ nummer: k.nummer, text: k.bezeichnung })),
-  arbeitsplatz: async (s) => (await getArbeitsplaetze(s)).map((a) => ({ nummer: a.nummer, text: a.bezeichnung })),
-  artikel: async (s) => (await getArtikelliste({ auswahl: 'Alle' }, s)).map((a) => ({ nummer: a.nummer, text: a.bezeichnung })),
-  werkstoff: async (s) => (await getWerkstoffe('', s)).map((w) => ({ nummer: w.nummer, text: w.bezeichnung })),
-  charge: async (s) => (await getChargen({}, s)).map((c) => ({ nummer: c.nummer, text: c.artikelBezeichnung })),
-  betriebsmittel: async (s) => (await getBetriebsmittelliste({}, s)).map((b) => ({ nummer: b.nummer, text: b.bezeichnung })),
+/** Nur die gemerkten Nummern, nie ganze Listen: Bezeichnungen zu höchstens zwölf Objekten je Art. */
+const namen: Readonly<Record<Art, (nummern: string[], s: AbortSignal) => Promise<{ nummer: string | number; text: string }[]>>> = {
+  'kalkulation-bearbeiten': async (nummern, s) => (await getKalkulationen({ nummern }, s)).zeilen.map((k) => ({ nummer: k.nummer, text: k.bezeichnung })),
+  arbeitsplatz: async (nummern, s) => (await getArbeitsplaetze(s, nummern)).map((a) => ({ nummer: a.nummer, text: a.bezeichnung })),
+  artikel: async (nummern, s) => (await getArtikelliste({ nummern }, s)).zeilen.map((a) => ({ nummer: a.nummer, text: a.bezeichnung })),
+  werkstoff: async (nummern, s) => (await getWerkstoffe('', s, nummern)).map((w) => ({ nummer: w.nummer, text: w.bezeichnung })),
+  charge: async (nummern, s) => (await getChargen({ nummern }, s)).zeilen.map((c) => ({ nummer: c.nummer, text: c.artikelBezeichnung })),
+  betriebsmittel: async (nummern, s) => (await getBetriebsmittelliste({ nummern }, s)).map((b) => ({ nummer: b.nummer, text: b.bezeichnung })),
 }
 
 /** Einträge für die Startseite: nur Objekte, die es noch gibt und die der Benutzer sehen darf, höchstens sechs. */
@@ -61,7 +62,7 @@ export async function ladeZuletzt(speicher: Speicher, ich: Ich, signal: AbortSig
     return noetig === null || darf(ich, noetig)
   })
   const arten = [...new Set(verweise.map((v) => v.art))]
-  const listen = new Map(await Promise.all(arten.map(async (a) => [a, await namen[a](signal).catch(() => [])] as const)))
+  const listen = new Map(await Promise.all(arten.map(async (a) => [a, await namen[a](verweise.filter((v) => v.art === a).map((v) => v.nummer), signal).catch(() => [])] as const)))
   return verweise.flatMap((v): ZuletztEintrag[] => {
     const treffer = listen.get(v.art)?.find((x) => String(x.nummer) === v.nummer)
     if (!treffer) return []

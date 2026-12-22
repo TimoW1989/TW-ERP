@@ -1,6 +1,6 @@
 import { request as playwrightRequest, type APIRequestContext } from '@playwright/test'
 import { authDatei } from './anmeldung-zustand'
-import { demoWelle, drehkopf, expect, KA, kalkulationLoeschen, mitDatenbank, OHNE_DB, openDetail, tcodeFeld, test, verkaufspreis, waehleMenue } from './fixtures'
+import { demoWelle, drehkopf, expect, KA, kalkulationLoeschen, mitDatenbank, OHNE_DB, openDetail, tcodeFeld, test, verkaufspreis, waehleMenue, KA_ALTE_ZUERST, listenzeilen } from './fixtures'
 import { BASE_URL } from '../playwright.shared'
 
 // Oberfläche nach Berechtigung (Paket B): Kacheln, T-Code, Direktaufruf, Feldfilter, nur lesen, Änderungsprotokoll.
@@ -116,7 +116,7 @@ test.describe('Arbeitsvorbereitung', () => {
 
   test('Vorlage mit übersteuerten Zuschlägen: Meldung statt stillem Wegfall', async ({ page }) => {
     const nummer = await alsAdmin(async (admin) => {
-      const demo = ((await (await admin.get(KA)).json()) as { id: string; bezeichnung: string }[]).find((k) => k.bezeichnung.startsWith('Konsole 3 mm'))
+      const demo = (await listenzeilen<{ id: string; bezeichnung: string }>(admin, KA_ALTE_ZUERST)).find((k) => k.bezeichnung.startsWith('Konsole 3 mm'))
       const { auftrag } = (await (await admin.get(`${KA}/${demo?.id}`)).json()) as { auftrag: Record<string, unknown> }
       const res = await admin.post(KA, { data: { ...auftrag, bezeichnung: 'E2E Gewinn 9', saetze: [{ zeile: '120', wert: 9 }] } })
       expect(res.status()).toBe(201)

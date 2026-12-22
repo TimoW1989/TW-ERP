@@ -16,6 +16,7 @@ import {
   testnummer,
   verkaufspreis,
   bestaetige,
+  KA_ALTE_ZUERST, listenzeilen,
 } from './fixtures'
 
 // Gespeicherte Kalkulationen (KA01/KA02/KA03) mit Arbeitsplätzen aus dem Stamm, Demomandant 900.
@@ -62,7 +63,7 @@ test.describe('Kalkulationen', () => {
   })
 
   test('Demo Distanzbuchse: Preiseinheit 100, Fremdarbeitsgang Verzinken mit Mindestpreis, Werkzeug separat', async ({ page, request }) => {
-    const liste = (await (await request.get(KA)).json()) as { nummer: number; bezeichnung: string }[]
+    const liste = await listenzeilen<{ nummer: number; bezeichnung: string }>(request, KA_ALTE_ZUERST)
     const nr = liste.find((k) => k.bezeichnung.startsWith('Distanzbuchse'))?.nummer ?? 0
     await openKalkulationBearbeiten(page, nr)
     await expect(page.getByRole('group', { name: 'Verkaufspreis je 100 Stk' })).toContainText('217,27 €')
@@ -207,7 +208,7 @@ test.describe('Kalkulation: Konflikt und Löschen', () => {
       await page.getByRole('button', { name: 'Löschen', exact: true }).click()
       await bestaetige(page, `Kalkulation ${k.nummer} löschen?`)
       await expect(page).toHaveURL(/#\/kalkulationen$/)
-      expect((await (await request.get(`${KA}?nummer=${k.nummer}`)).json()) as unknown[]).toHaveLength(0)
+      expect(await listenzeilen<unknown>(request, `${KA}?nummer=${k.nummer}`)).toHaveLength(0)
     } finally {
       await kalkulationLoeschen(request, k.nummer)
     }

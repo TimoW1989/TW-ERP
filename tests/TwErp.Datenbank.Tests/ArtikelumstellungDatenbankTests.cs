@@ -49,7 +49,7 @@ public sealed class ArtikelumstellungDatenbankTests(DatenbankFixture db) : IClas
     {
         using var antwort = await client.GetAsync(U(pfad));
         Assert.Equal(HttpStatusCode.OK, antwort.StatusCode);
-        return [.. (await Json(antwort)).EnumerateArray()];
+        return [.. (await Json(antwort)).Zeilen()];
     }
 
     private static string? T(JsonElement e, string feld) => e.GetProperty(feld).ValueKind == JsonValueKind.Null ? null : e.GetProperty(feld).ToString();
@@ -243,7 +243,7 @@ public sealed class ArtikelumstellungDatenbankTests(DatenbankFixture db) : IClas
             Assert.Equal(1, await Zaehle(q, """select count(*) from "{q}material".artikel where nummer = '10000004' and art = 'Hilfsstoff'"""));
             Assert.Equal(artikel, await Zaehle(q, """select count(*) from "{q}material".artikel"""));
             await WandernAsync(dienste, typeof(KernDbContext), VorBereich);
-            Assert.Equal(5, (await dienste.MigrierenAsync(markeSetzen: false)).Angewendet);
+            Assert.Equal(7, (await dienste.MigrierenAsync(markeSetzen: false)).Angewendet);
         }
         Assert.Equal(1, await Zaehle(q, """select count(*) from "{q}material".artikel where nummer = '10000004' and art = 'Rohstoff' and vorlage = 'pulverlack'"""));
     }

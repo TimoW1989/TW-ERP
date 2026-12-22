@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
-import { getSchemata, type Schemastatus, type SchemaUebersicht } from '../lib/api'
+import { getSchemata, type Schemastatus, type SchemaUebersicht, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate } from '../lib/datum'
 import { hrefFor, type Route } from '../lib/router'
@@ -31,7 +31,7 @@ export function SchemataPage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; o
 
   useEffect(() => {
     const ctrl = new AbortController()
-    getSchemata(ctrl.signal).then(setListe, (e: unknown) => { if (!ctrl.signal.aborted) setFehler(e instanceof Error ? e.message : String(e)) })
+    getSchemata(ctrl.signal).then(setListe, (e: unknown) => { if (!ctrl.signal.aborted) setFehler(fehlertext(e)) })
     return () => ctrl.abort()
   }, [])
 

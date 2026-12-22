@@ -30,7 +30,7 @@ public sealed class ChargenDatenbankTests(DatenbankFixture db) : IClassFixture<D
     {
         using var liste = await client.GetAsync(U($"{C}?nummer={nummer}"));
         Assert.Equal(HttpStatusCode.OK, liste.StatusCode);
-        var id = (await Json(liste)).EnumerateArray().Single().GetProperty("id").GetGuid();
+        var id = (await Json(liste)).Zeilen().Single().GetProperty("id").GetGuid();
         return await Json(await client.GetAsync(U($"{C}/{id}")));
     }
 
@@ -211,7 +211,7 @@ public sealed class ChargenDatenbankTests(DatenbankFixture db) : IClassFixture<D
     public async Task Rekursive_Abfrage_gleich_reiner_Funktion_fuer_jede_Demo_Charge()
     {
         using var client = db.Client();
-        var liste = (await Json(await client.GetAsync(U(C)))).EnumerateArray().ToList();
+        var liste = (await Json(await client.GetAsync(U(C)))).Zeilen().ToList();
         var details = new List<JsonElement>();
         foreach (var c in liste)
         {
@@ -318,7 +318,7 @@ public sealed class ChargenDatenbankTests(DatenbankFixture db) : IClassFixture<D
     public async Task Artikel_mit_Chargen_nicht_loeschbar_Basiseinheit_fest()
     {
         using var client = db.Client();
-        var artikel = (await Json(await client.GetAsync(U("/api/material/artikel?nummer=10000005")))).EnumerateArray().Single();
+        var artikel = (await Json(await client.GetAsync(U("/api/material/artikel?nummer=10000005")))).Zeilen().Single();
         using var loeschen = await client.DeleteAsync(U($"/api/material/artikel/{artikel.GetProperty("id").GetGuid()}"));
         Assert.Equal(HttpStatusCode.Conflict, loeschen.StatusCode);
         Assert.Contains("26-000002", (await Json(loeschen)).GetProperty("detail").GetString(), StringComparison.Ordinal);
@@ -337,16 +337,16 @@ public sealed class ChargenDatenbankTests(DatenbankFixture db) : IClassFixture<D
     {
         await db.MandantAnlegenAsync("903");
         using var fremd = db.Client("903");
-        Assert.Empty((await Json(await fremd.GetAsync(U(C)))).EnumerateArray());
+        Assert.Empty((await Json(await fremd.GetAsync(U(C)))).Zeilen());
         Assert.False((await Json(await fremd.GetAsync(U("/api/material/rezyklat/pruefung?charge=26-000001")))).GetProperty("zulaessig").GetBoolean());
 
         using var lesen = db.Factory.Als(Systemrollen.NurLesen);
-        Assert.NotEmpty((await Json(await lesen.GetAsync(U(C)))).EnumerateArray());
+        Assert.NotEmpty((await Json(await lesen.GetAsync(U(C)))).Zeilen());
         Assert.Equal(HttpStatusCode.OK, (await lesen.GetAsync(U("/api/material/rezyklat/pruefung?charge=26-000006"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await lesen.PostAsJsonAsync(U(C), Neu("T-L-1", "10000001", "Zukauf", 1m, "KG"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await lesen.GetAsync(U($"{C}/vorschlag"))).StatusCode);
         using var kalkulator = db.Factory.Als(Systemrollen.Kalkulator);
-        var c = (await Json(await kalkulator.GetAsync(U($"{C}?nummer=26-000001")))).EnumerateArray().Single();
+        var c = (await Json(await kalkulator.GetAsync(U($"{C}?nummer=26-000001")))).Zeilen().Single();
         Assert.Equal(HttpStatusCode.Forbidden, (await kalkulator.DeleteAsync(U($"{C}/{c.GetProperty("id").GetGuid()}")))
             .StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await kalkulator.PostAsJsonAsync(U("/api/material/zeugnisse"), new { art = "A31" })).StatusCode);

@@ -1,7 +1,17 @@
+import { pruefePraefix } from './tools/datenbank.mjs'
+
 // Gemeinsamer Teil von playwright.config.ts und playwright.visual.config.ts: der .NET-Host als webServer.
 // Erwartet die gebaute Oberfläche in src/Host/TwErp.Host/wwwroot (npm run build). dotnet kommt aus dem PATH.
 // Port über TW_E2E_PORT änderbar, falls 5080 belegt ist (z. B. durch eine laufende Testversion).
+// Mehrere Arbeitskopien gleichzeitig (docs/ENTWICKLUNG.md „Mehrere Arbeitskopien“): je Kopie eigener Port und mit TW_E2E_SCHEMA ein
+// eigenes Schemapräfix, also eigene Demodaten, Benutzer und Sitzungen.
 export const BASE_URL = `http://localhost:${process.env.TW_E2E_PORT || '5080'}`
+const schema = process.env.TW_E2E_SCHEMA || ''
+if (schema) {
+  pruefePraefix(schema)
+  // Ein laufender Host auf demselben Port wird wiederverwendet; auf 5080 wäre es der einer anderen Arbeitskopie mit deren Daten.
+  if (!process.env.TW_E2E_PORT) throw new Error('TW_E2E_SCHEMA braucht einen eigenen Port: TW_E2E_PORT setzen (z. B. 5082).')
+}
 
 export const webServer = {
   command: 'dotnet run --project src/Host/TwErp.Host --no-launch-profile',
@@ -16,6 +26,7 @@ export const webServer = {
     DOTNET_CLI_TELEMETRY_OPTOUT: '1',
     // Viele Anmeldungen je Lauf (global-setup, anmeldung.spec): Ratenbegrenzung aus.
     Anmeldung__AnmeldungenJeMinute: '0',
+    ...(schema ? { Datenbank__SchemaPraefix: schema } : {}),
   },
 }
 

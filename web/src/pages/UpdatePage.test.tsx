@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import updateantworten from '../../../tests/updateantworten.json'
 import { Updatehinweis } from '../components/Updatehinweis'
 import { testIch } from '../testdaten/ich'
 import { hinweis, updatelauf, updateseite } from '../testdaten/update'
@@ -11,6 +12,9 @@ beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true }
   HTMLDialogElement.prototype.close = function () { this.open = false }
 })
+
+interface Antwort { name: string; methode: string; pfad: string; status: number; felder: string[] | null }
+const ANTWORTEN = updateantworten as Antwort[]
 
 let seite: Updateseite
 let antwort: Hinweis | null
@@ -28,7 +32,10 @@ beforeEach(() => {
     if (methode === 'GET') return Promise.resolve(Response.json(seite))
     anfragen.push({ methode, url, body: init?.body ? JSON.parse(init.body as string) as unknown : null })
     if (methode === 'POST' && url === '/api/system/update') return Promise.resolve(Response.json(start.body, { status: start.status }))
-    return Promise.resolve(new Response(null, { status: 204 }))
+    // Ohne Inhalt, mit dem Status des echten Hosts (tests/updateantworten.json, geprüft in UpdateDatenbankTests).
+    const wie = ANTWORTEN.find((a) => a.methode === methode && url === `/api/system/update${a.pfad}`)
+    if (!wie || wie.felder) throw new Error(`Antwort für ${methode} ${url} fehlt`)
+    return Promise.resolve(new Response(null, { status: wie.status }))
   }))
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })
@@ -86,6 +93,29 @@ describe('Update (SPAM)', () => {
     render(<UpdatePage />)
     expect(await screen.findByText(/Keine Verbindung zur Bezugsquelle/)).toBeTruthy()
     expect(screen.getByRole<HTMLButtonElement>('button', { name: '2026.12.15 einspielen …' }).disabled).toBe(false)
+  })
+
+  it('die Testantworten haben die Felder des echten Hosts', () => {
+    const felder = (name: string) => ANTWORTEN.find((a) => a.name === name)?.felder?.toSorted()
+    expect(Object.keys(updateseite()).sort()).toEqual(felder('seite'))
+    expect(Object.keys(updatelauf()).sort()).toEqual(felder('starten'))
+    expect(Object.keys(hinweis(null)).sort()).toEqual(felder('hinweis'))
+  })
+
+  it.each([
+    ['nichts Neues', { versionen: [] }, 'Auf dem neuesten Stand.'],
+    ['neue Version', {}, 'Neue Version 2026.12.15 verfügbar.'],
+    ['kein Internet', { prueffehler: 'Keine Verbindung.' }, 'Prüfung ohne Ergebnis.'],
+  ])('Jetzt prüfen (%s): erst „wird geprüft“, dann das Ergebnis', async (_, ergebnis, titel) => {
+    seite = updateseite(ergebnis)
+    render(<UpdatePage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Jetzt prüfen' }))
+    expect(await screen.findByText('Es wird geprüft, ob es neue Versionen gibt …')).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Wird geprüft …' }).disabled).toBe(true)
+    expect(screen.queryByText(/nicht möglich/)).toBeNull()
+    seite = updateseite({ ...ergebnis, pruefversuch: '2026-12-22T18:00:05Z' })
+    expect(await screen.findByText(titel, {}, { timeout: 4_000 })).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Jetzt prüfen' }).disabled).toBe(false)
   })
 
   it('gescheitertes Update steht mit Grund oben und im Protokoll', async () => {

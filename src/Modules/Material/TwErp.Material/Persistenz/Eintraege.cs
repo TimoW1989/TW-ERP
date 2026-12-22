@@ -210,6 +210,10 @@ internal sealed class ArtikelEintrag : IMandantEigen, IVersioniert
 
     public int Version { get; set; }
 
+    /// <summary>Suchspalte (<see cref="Kernel.Data.Suche.Suchspalte"/>), berechnet die Datenbank.</summary>
+    [NichtProtokolliert]
+    public string Suche { get; private set; } = "";
+
     public ICollection<ArtikelEinheitEintrag> Einheiten { get; } = [];
 
     public ICollection<ArtikelIndexEintrag> Indizes { get; } = [];
@@ -352,6 +356,10 @@ internal sealed class ChargeEintrag : IMandantEigen, IVersioniert
     public DateTimeOffset GeaendertAm { get; set; }
 
     public int Version { get; set; }
+
+    /// <summary>Suchspalte (<see cref="Kernel.Data.Suche.Suchspalte"/>), berechnet die Datenbank.</summary>
+    [NichtProtokolliert]
+    public string Suche { get; private set; } = "";
 
     /// <summary>Bezüge zu den Eltern-Chargen (Kanten mit diesem Kind).</summary>
     public ICollection<ChargenbezugEintrag> Eltern { get; } = [];

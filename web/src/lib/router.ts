@@ -18,6 +18,7 @@
 //   #/verwendung[/<nr>] → Verwendungsnachweis rückwärts und vorwärts (MB56),
 //   #/betriebsmittel[/<nr>] → Betriebsmittel (CF02), #/betriebsmittel-anzeigen[/<nr>] (CF03), #/betriebsmittel-anlegen[/<vorlage>] (CF01),
 //   #/energiepreise → Energiepreise je Energieart (OP4E).
+// Listen tragen Suche, Filter, Sortierung und Seite dahinter: #/artikel?suche=rund&seite=2 (lib/listen).
 // /nEX meldet ab.
 // Direktaufruf per Link: #/t/KA03, #/t/KA02/12 oder ?t=KA03 bzw. ?t=KA02%2012 (wie im Transaktionscode-Feld).
 
@@ -145,7 +146,8 @@ export const TCODES: Readonly<Record<string, Route>> = {
 }
 
 export function parseHash(hash: string): Route {
-  const path = hash.replace(/^#/, '').replace(/\/+$/, '')
+  // Hinter „?“ stehen Suche, Filter und Seite einer Liste (lib/listen); die Seite selbst bestimmt nur der Pfad.
+  const path = hash.replace(/^#/, '').replace(/\?.*$/, '').replace(/\/+$/, '')
   const fest = FEST[path.toLowerCase()]
   if (fest) return fest
   const t = /^\/t\/([^/]+)(?:\/([^/]+))?$/i.exec(path)

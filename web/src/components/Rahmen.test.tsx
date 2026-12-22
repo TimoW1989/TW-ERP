@@ -5,7 +5,7 @@ import { mitFehlerfokus, startfeld, useStartfokus } from '../lib/fokus'
 import { bestaetige, frageText, verwirfRueckfrage } from '../lib/rueckfrage'
 import { meldeNachWechsel, schliesseSeitenmeldung, seiteGewechselt, useSeitenmeldung } from '../lib/seitenmeldung'
 import { mitRechten } from '../testdaten/ich'
-import { KeineTreffer, Suchfeld, Trefferzahl } from './Liste'
+import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from './Liste'
 import { Pfadanzeige } from './Pfadanzeige'
 import { RueckfrageDialog } from './RueckfrageDialog'
 
@@ -89,6 +89,56 @@ describe('Listenrahmen', () => {
     rerender(suchfeld('x', ['a']))
     enter()
     expect(onOeffne).toHaveBeenCalledExactlyOnceWith('a')
+  })
+
+  it('Enter vor der Antwort des Servers gilt für das Ergebnis, nie für die alten Zeilen; Weitertippen hebt es auf', () => {
+    const onOeffne = vi.fn()
+    const suchfeld = (value: string, treffer: string[], aktuell: boolean) => <Suchfeld id="s" value={value} onChange={vi.fn()} placeholder="" treffer={treffer} aktuell={aktuell} onOeffne={onOeffne} />
+    const { rerender } = render(suchfeld('neu', ['alt'], false))
+    const feld = () => screen.getByLabelText('Suche')
+    fireEvent.keyDown(feld(), { key: 'Enter' })
+    expect(onOeffne).not.toHaveBeenCalled()
+    rerender(suchfeld('neu', ['neu'], true))
+    expect(onOeffne).toHaveBeenCalledExactlyOnceWith('neu')
+    rerender(suchfeld('neu', ['neu'], false))
+    fireEvent.keyDown(feld(), { key: 'Enter' })
+    fireEvent.change(feld(), { target: { value: 'neuer' } })
+    rerender(suchfeld('neuer', ['neuer'], true))
+    expect(onOeffne).toHaveBeenCalledOnce()
+  })
+
+  it('Spaltenkopf sortiert auf- und absteigend und sagt es an', () => {
+    const onSortiere = vi.fn()
+    const kopf = (sortierung: string) => <table><thead><tr><Sortierkopf feld="nummer" sortierung={sortierung} onSortiere={onSortiere}>Artikel</Sortierkopf></tr></thead></table>
+    const { rerender } = render(kopf('bezeichnung'))
+    const th = () => screen.getByRole('columnheader', { name: 'Artikel' })
+    expect(th().getAttribute('aria-sort')).toBeNull()
+    for (const [vorher, nachher, richtung] of [['bezeichnung', 'nummer', null], ['nummer', '-nummer', 'ascending'], ['-nummer', 'nummer', 'descending']] as const) {
+      rerender(kopf(vorher))
+      expect(th().getAttribute('aria-sort')).toBe(richtung)
+      fireEvent.click(screen.getByRole('button', { name: 'Artikel' }))
+      expect(onSortiere).toHaveBeenLastCalledWith(nachher)
+    }
+  })
+
+  it('Seitenwahl nur bei mehreren Seiten, mit Zeilenbereich; Alt+Bild blättert, am Rand geschieht nichts', () => {
+    const onSeite = vi.fn()
+    const liste = (seite: number, treffer: number) => ({ zeilen: Array.from({ length: Math.min(100, treffer - (seite - 1) * 100) }), treffer, gesamt: treffer, seite, groesse: 100 })
+    const { rerender } = render(<Seitenwahl liste={liste(1, 100)} onSeite={onSeite} />)
+    expect(screen.queryByRole('navigation', { name: 'Seiten' })).toBeNull()
+    rerender(<Seitenwahl liste={liste(3, 50_026)} onSeite={onSeite} />)
+    expect(screen.getByRole('status').textContent).toBe('Seite 3 von 501 · Zeile 201 bis 300')
+    fireEvent.click(screen.getByRole('button', { name: 'Letzte' }))
+    fireEvent.keyDown(window, { key: 'PageDown', altKey: true })
+    fireEvent.keyDown(window, { key: 'PageUp', altKey: true })
+    fireEvent.keyDown(window, { key: 'PageDown' })
+    expect(onSeite.mock.calls).toEqual([[501], [4], [2]])
+    rerender(<Seitenwahl liste={liste(501, 50_026)} onSeite={onSeite} />)
+    expect(screen.getByRole('status').textContent).toBe('Seite 501 von 501 · Zeile 50.001 bis 50.026')
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }))
+    fireEvent.keyDown(window, { key: 'PageDown', altKey: true })
+    expect(onSeite).toHaveBeenCalledTimes(3)
+    expect(screen.getByRole('button', { name: 'Weiter' }).getAttribute('aria-disabled')).toBe('true')
   })
 
   it('Trefferzahl und Filter zurücksetzen', () => {

@@ -4,7 +4,7 @@ import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
-import { ApiError } from '../lib/api'
+import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import {
   createMengeneinheit,
@@ -24,7 +24,6 @@ import { mitFehlerfokus } from '../lib/fokus'
 import { bestaetige } from '../lib/rueckfrage'
 
 interface Meldung { tone: Tone; title: string; text: string }
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** Beziehung zur kleinsten Einheit der Dimension in Worten: „1 kg = 1.000 g“; die kleinste selbst „Grundeinheit“. */
 export function bezugText(e: FesteEinheit): string {
@@ -46,7 +45,7 @@ export function EinheitenPage({ onOpen }: { onOpen: (r: Route) => void }) {
   useEffect(() => {
     const ctrl = new AbortController()
     getMengeneinheiten(ctrl.signal).then(setListe, (e: unknown) => {
-      if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Einheiten nicht geladen.', text: text(e) })
+      if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Einheiten nicht geladen.', text: fehlertext(e) })
     })
     return () => ctrl.abort()
   }, [stand])
@@ -60,7 +59,7 @@ export function EinheitenPage({ onOpen }: { onOpen: (r: Route) => void }) {
     } catch (e) {
       const felder = e instanceof ApiError ? e.fields : {}
       mitFehlerfokus(() => setFeldfehler(Object.fromEntries(Object.entries(felder).map(([k, v]) => [praefix + k, v]))))
-      setMeldung({ tone: 'negative', title: e instanceof ApiError && e.status === 409 ? 'Konflikt.' : 'Nicht gesichert.', text: text(e) })
+      setMeldung({ tone: 'negative', title: e instanceof ApiError && e.status === 409 ? 'Konflikt.' : 'Nicht gesichert.', text: fehlertext(e) })
     } finally {
       setArbeitet(false)
     }

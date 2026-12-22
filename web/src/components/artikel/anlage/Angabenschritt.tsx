@@ -20,7 +20,7 @@ const mitGebinde = (k: Feldkontext): boolean => ['Rohstoff', 'Handelsware', 'Hil
 
 /** Schritt 3: nur die Felder der Vorlage, dazu Bezeichnung und Einheiten. `indexwahl` nur am Vorartikel. */
 export function Angabenschritt({ k, indexwahl }: { k: Feldkontext; indexwahl: Indexwahl | null }) {
-  const platte = k.platten.find((x) => x.nummer === k.form.ausgangsartikel.trim())
+  const platte = k.platte
   return (
     <>
       {hatMerkmale(k) ? (

@@ -3,7 +3,7 @@ import { Auswahlliste } from '../components/Auswahlliste'
 import { KeineTreffer, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
 import { ArbeitsplatzStatus, StatusBadge } from '../components/StatusBadge'
-import { getArbeitsplaetze, getTechnologien, type Arbeitsplatz, type Technologie } from '../lib/api'
+import { getArbeitsplaetze, getTechnologien, type Arbeitsplatz, type Technologie, fehlertext } from '../lib/api'
 import { formatHours } from '../lib/datum'
 import { formatNumber } from '../lib/format'
 import { useDarf } from '../lib/berechtigungen'
@@ -36,7 +36,7 @@ export function ArbeitsplaetzePage({ onOpen }: { onOpen: (r: Route) => void }) {
   useEffect(() => {
     const ctrl = new AbortController()
     getArbeitsplaetze(ctrl.signal).then(setListe, (e: unknown) => {
-      if (!ctrl.signal.aborted) setFehler(e instanceof Error ? e.message : String(e))
+      if (!ctrl.signal.aborted) setFehler(fehlertext(e))
     })
     getTechnologien(ctrl.signal).then(setTechnologien, () => undefined)
     return () => ctrl.abort()

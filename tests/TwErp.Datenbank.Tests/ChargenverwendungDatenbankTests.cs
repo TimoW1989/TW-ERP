@@ -42,7 +42,7 @@ public sealed class ChargenverwendungDatenbankTests(DatenbankFixture db) : IClas
     }
 
     private static async Task<JsonElement> Kurz(HttpClient client, string nummer) =>
-        (await Json(await client.GetAsync(U($"{C}?nummer={nummer}")))).EnumerateArray().Single();
+        (await Json(await client.GetAsync(U($"{C}?nummer={nummer}")))).Zeilen().Single();
 
     private static async Task<JsonElement> Charge(HttpClient client, string nummer) =>
         await Json(await client.GetAsync(U($"{C}/{(await Kurz(client, nummer)).GetProperty("id").GetGuid()}")));
@@ -64,7 +64,7 @@ public sealed class ChargenverwendungDatenbankTests(DatenbankFixture db) : IClas
         Assert.Equal(("1.0503", "C45"), (liste.GetProperty("werkstoff").GetString(), liste.GetProperty("werkstoffBezeichnung").GetString()));
         // Vollständig geteilte Pressung: nichts übrig. Keine Demo-Charge ist überbucht oder schwerer als ihr Einsatz.
         Assert.Equal(0m, Zahl(await Kurz(client, "26-000003"), "nichtVerwendetKg"));
-        foreach (var c in (await Json(await client.GetAsync(U(C)))).EnumerateArray().Where(c => c.GetProperty("nummer").GetString()!.StartsWith("26-0000", StringComparison.Ordinal)))
+        foreach (var c in (await Json(await client.GetAsync(U(C)))).Zeilen().Where(c => c.GetProperty("nummer").GetString()!.StartsWith("26-0000", StringComparison.Ordinal)))
         {
             Assert.True(Zahl(c, "nichtVerwendetKg") >= 0m, c.ToString());
             Assert.Empty((await Charge(client, c.GetProperty("nummer").GetString()!)).GetProperty("hinweise").EnumerateArray());

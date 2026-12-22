@@ -1,0 +1,138 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using TwErp.Kernel.Listen;
+using TwErp.Testhilfen;
+
+namespace TwErp.ArchitectureTests;
+
+/// <summary>
+/// Kein Endpunkt liefert unbegrenzt viele Zeilen: jeder GET antwortet seitenweise (<c>.Seitenweise&lt;T&gt;()</c>) oder steht hier mit dem
+/// Grund, warum seine Antwort klein bleibt. Ein neuer Endpunkt fällt auf, bis er eingeordnet ist.
+/// </summary>
+public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFixture<OhneDatenbankFactory>
+{
+    private const string EinObjekt = "ein Objekt oder ein Wert";
+    private const string Fest = "fester Katalog aus dem Programm bzw. feste Rechnung";
+    private const string Protokoll = "Änderungsprotokoll: höchstens 200 Einträge (AenderungFilter.Anzahl)";
+    private const string KleinerStamm = "kleiner Stamm: wächst mit dem Betrieb, nicht mit den Aufträgen; die Oberfläche zeigt und filtert ihn ganz";
+
+    private static readonly Dictionary<string, string> OhneSeiten = new()
+    {
+        ["/health"] = EinObjekt,
+        ["/api/system"] = EinObjekt,
+        ["/api/system/ich"] = EinObjekt,
+        ["/api/system/berechtigungen"] = Fest,
+        ["/api/system/benutzer"] = KleinerStamm,
+        ["/api/system/benutzer/{id:guid}"] = EinObjekt,
+        ["/api/system/mandanten"] = KleinerStamm,
+        ["/api/system/mandantenverwaltung"] = KleinerStamm,
+        ["/api/system/rollen"] = KleinerStamm,
+        ["/api/system/rollen/{id:guid}"] = EinObjekt,
+        ["/api/system/protokoll"] = "höchstens 200 Einträge je Modul",
+        ["/api/system/anmeldeprotokoll"] = "höchstens 200 Einträge",
+        ["/api/system/update"] = "Stand der Installation; Protokoll begrenzt",
+        ["/api/system/update/hinweis"] = EinObjekt,
+        ["/api/system/mengeneinheiten"] = "kleiner Stamm; die Verwendung nennt je Einheit höchstens 20 Artikel",
+        ["/api/system/mengeneinheiten/{id:guid}/aenderungen"] = Protokoll,
+        ["/api/system/nummernkreise"] = "ein Eintrag je Nummernkreis der Manifeste",
+        ["/api/system/nummernkreise/{kreis}/aenderungen"] = Protokoll,
+
+        ["/api/kalkulation/{id:guid}"] = EinObjekt,
+        ["/api/kalkulation/{id:guid}/aenderungen"] = Protokoll,
+        ["/api/kalkulation/{id:guid}/staffel"] = "eine Zeile je angefragter Losgröße",
+        ["/api/kalkulation/{id:guid}/arbeitsgaenge/{nummer}/detail"] = EinObjekt,
+        ["/api/kalkulation/arbeitsplaetze"] = KleinerStamm,
+        ["/api/kalkulation/vorgaben"] = EinObjekt,
+        ["/api/kalkulation/beispiel"] = Fest,
+        ["/api/kalkulation/beispiel/auftrag"] = Fest,
+        ["/api/kalkulation/beispiel/staffel"] = Fest,
+        ["/api/kalkulation/detail/technologien"] = Fest,
+        ["/api/kalkulation/detail/stamm"] = Fest,
+        ["/api/kalkulation/detail/elementtypen"] = Fest,
+        ["/api/kalkulation/detail/vorlagen"] = KleinerStamm,
+        ["/api/kalkulation/schnittwerte"] = KleinerStamm,
+        ["/api/kalkulation/richtwerte"] = KleinerStamm,
+        ["/api/kalkulation/schemata"] = KleinerStamm,
+        ["/api/kalkulation/schemata/auswahl"] = KleinerStamm,
+        ["/api/kalkulation/schemata/{id:guid}"] = EinObjekt,
+        ["/api/kalkulation/schemata/{id:guid}/aenderungen"] = Protokoll,
+
+        ["/api/material/werkstoffe"] = KleinerStamm,
+        ["/api/material/werkstoffe/stamm"] = Fest,
+        ["/api/material/werkstoffe/vorschlaege"] = "wenige beste Treffer aus dem Werkstoffstamm",
+        ["/api/material/werkstoffe/{id:guid}"] = EinObjekt,
+        ["/api/material/werkstoffe/{id:guid}/aenderungen"] = Protokoll,
+        ["/api/material/artikel/stamm"] = Fest,
+        ["/api/material/artikelvorlagen"] = Fest,
+        ["/api/material/artikel/naechste-nummer"] = EinObjekt,
+        ["/api/material/artikel/{id:guid}"] = EinObjekt,
+        ["/api/material/artikel/{id:guid}/freigabe"] = EinObjekt,
+        ["/api/material/artikel/{id:guid}/aenderungen"] = Protokoll,
+        ["/api/material/chargen/stamm"] = Fest,
+        ["/api/material/chargen/vorschlag"] = EinObjekt,
+        ["/api/material/chargen/{id:guid}"] = "ein Objekt mit seinen Eltern- und Kind-Chargen",
+        ["/api/material/chargen/{id:guid}/verwendung"] = "Baum einer Charge, abgeschnitten nach 50 Ebenen; für die Rückverfolgung muss er vollständig sein",
+        ["/api/material/chargen/{id:guid}/aenderungen"] = Protokoll,
+        ["/api/material/zeugnisse/{id:guid}"] = EinObjekt,
+        ["/api/material/zeugnisse/{id:guid}/aenderungen"] = Protokoll,
+        ["/api/material/rezyklat/pruefung"] = EinObjekt,
+
+        ["/api/ressourcen/arbeitsplaetze"] = KleinerStamm,
+        ["/api/ressourcen/arbeitsplaetze/{id:guid}"] = EinObjekt,
+        ["/api/ressourcen/arbeitsplaetze/{id:guid}/aenderungen"] = Protokoll,
+        ["/api/ressourcen/arbeitsplaetze/{id:guid}/kapazitaet"] = "ein Eintrag je Tag, Zeitraum begrenzt",
+        ["/api/ressourcen/arbeitsplaetze/{id:guid}/energie"] = EinObjekt,
+        ["/api/ressourcen/betriebsmittel"] = KleinerStamm,
+        ["/api/ressourcen/betriebsmittel/stamm"] = Fest,
+        ["/api/ressourcen/betriebsmittel/vorschlag"] = EinObjekt,
+        ["/api/ressourcen/betriebsmittel/{id:guid}"] = EinObjekt,
+        ["/api/ressourcen/betriebsmittel/{id:guid}/aenderungen"] = Protokoll,
+        ["/api/ressourcen/energiepreise"] = "wenige Preisstände je Energieart",
+        ["/api/ressourcen/energiepreise/{id:guid}/aenderungen"] = Protokoll,
+        ["/api/ressourcen/kapazitaet/uebersicht"] = "eine Zeile je Arbeitsplatzgruppe, Wochenzahl begrenzt",
+        ["/api/ressourcen/gruppen"] = KleinerStamm,
+        ["/api/ressourcen/schichtmodelle"] = KleinerStamm,
+        ["/api/ressourcen/schichtmodelle/{id:guid}"] = EinObjekt,
+        ["/api/ressourcen/kalender"] = "Kalendertage eines Jahres",
+        ["/api/ressourcen/feiertage/bundeslaender"] = Fest,
+        ["/api/ressourcen/feiertage/vorschlag"] = Fest,
+        ["/api/ressourcen/technologien"] = Fest,
+    };
+
+    private List<(string Pfad, SeitenweiseMetadata? Seiten)> Lesend()
+    {
+        using var _ = factory.CreateClient(); // startet den Host
+        return [.. factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Where(e => e.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods.Contains("GET") == true)
+            .Select(e => ("/" + e.RoutePattern.RawText!.Trim('/'), e.Metadata.GetMetadata<SeitenweiseMetadata>()))];
+    }
+
+    [Fact]
+    public void Jeder_lesende_Endpunkt_antwortet_seitenweise_oder_ist_begruendet_klein()
+    {
+        var endpunkte = Lesend();
+        Assert.True(endpunkte.Count > 60, $"nur {endpunkte.Count} Endpunkte gefunden");
+
+        var offen = endpunkte.Where(e => e.Seiten is null && !OhneSeiten.ContainsKey(e.Pfad)).Select(e => e.Pfad).ToList();
+        Assert.True(offen.Count == 0, $"Weder .Seitenweise<T>() noch begründete Ausnahme: {string.Join(", ", offen)}");
+
+        // Die Liste bleibt aktuell: keine Ausnahme für entfernte oder inzwischen seitenweise Endpunkte.
+        Assert.Empty(OhneSeiten.Keys.Except(endpunkte.Where(e => e.Seiten is null).Select(e => e.Pfad)));
+        Assert.Superset(
+            new HashSet<string> { "/api/kalkulation", "/api/material/artikel", "/api/material/chargen", "/api/material/vorartikel", "/api/material/zeugnisse" },
+            endpunkte.Where(e => e.Seiten is not null).Select(e => e.Pfad).ToHashSet());
+    }
+
+    /// <summary>Nur so greift die Sperre „nicht nach verborgenen Feldern sortieren“: Sortierfeld = Feld der Antwort.</summary>
+    [Fact]
+    public void Sortierfelder_sind_Felder_der_ausgegebenen_Zeile()
+    {
+        foreach (var (pfad, seiten) in Lesend().Where(e => e.Seiten is not null))
+        {
+            var felder = seiten!.Zeile.GetProperties().Select(p => JsonNamingPolicy.CamelCase.ConvertName(p.Name)).ToHashSet();
+            Assert.NotEmpty(seiten.Sortierfelder);
+            Assert.True(seiten.Sortierfelder.All(felder.Contains), $"{pfad}: {string.Join(", ", seiten.Sortierfelder.Except(felder))} steht nicht in {seiten.Zeile.Name}");
+        }
+    }
+}

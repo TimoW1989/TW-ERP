@@ -1,10 +1,11 @@
 // Vorschau des Artikels vom Server: rechnet und prüft bei jeder Eingabe wie beim Sichern (MM01, MM02, Freigabe).
+import { fehlertext } from './api'
 import { useCallback, useEffect, useState } from 'react'
 import { vorschauArtikel, type ArtikelEingabe, type ArtikelVorschau } from './material'
 
 const PAUSE_MS = 250
 const ohneAntwort = (e: unknown): ArtikelVorschau => ({
-  fehler: { vorschau: e instanceof Error ? e.message : String(e) }, basiseinheit: null, einheiten: [], dichteWirksam: 0, bezeichnungsvorschlag: null, rezyklat: null, chargenpflichtig: false, sorteBekannt: null, dubletten: [],
+  fehler: { vorschau: fehlertext(e) }, basiseinheit: null, einheiten: [], dichteWirksam: 0, bezeichnungsvorschlag: null, rezyklat: null, chargenpflichtig: false, sorteBekannt: null, dubletten: [],
 })
 
 /**

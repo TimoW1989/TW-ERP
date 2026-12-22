@@ -35,7 +35,7 @@ export function einordnungVon(k: Feldkontext): string | null {
 
 function werkstoffzeilen({ k }: Anlagestand): Zeile[] {
   const w = werkstoffVon(k)
-  const platte = k.platten.find((x) => x.nummer === k.form.ausgangsartikel.trim())
+  const platte = k.platte
   const sorte = platte ? [platte.sorte, platte.farbe] : [k.form.sorte.trim(), k.form.farbe.trim()]
   const einordnung = einordnungVon(k)
   return [

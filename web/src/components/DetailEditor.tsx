@@ -12,6 +12,7 @@ import {
   type Parameterdefinition,
   type Technologiebeschreibung,
   type Zeitvorgabefeld,
+  fehlertext,
 } from '../lib/api'
 import {
   detailFormularZu,
@@ -40,7 +41,6 @@ const min3 = (n: number) => formatNumber(n, 3)
 /** Zahl ohne unnötige Nullen für Platzhalter („12“, „1,5“). */
 const kurz = (n: number) => formatNumber(n, 2).replace(/,?0+$/, '')
 
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** Auswahl in der Liste: eine Aufspannung (Kopfzeile) oder ein Element darin. */
 type Auswahl = { a: number; e: number | null }
@@ -105,7 +105,7 @@ export function DetailEditor({ titel, untertitel, technologie, technologiezeile,
     const t = window.setTimeout(() => {
       berechneDetail(fuer, arbeitsplatz, ctrl.signal).then(
         (r) => setStand({ fuer, ergebnis: r, fehler: null }),
-        (e: unknown) => { if (!(e instanceof DOMException)) setStand({ fuer, ergebnis: null, fehler: text(e) }) },
+        (e: unknown) => { if (!(e instanceof DOMException)) setStand({ fuer, ergebnis: null, fehler: fehlertext(e) }) },
       )
     }, DEBOUNCE_MS)
     return () => { window.clearTimeout(t); ctrl.abort() }
@@ -212,7 +212,7 @@ export function DetailEditor({ titel, untertitel, technologie, technologiezeile,
       setBausteinName('')
       setMarkiert(new Set())
     } catch (e) {
-      setBausteinMeldung({ ok: false, text: e instanceof ApiError ? (Object.values(e.fields)[0] ?? e.message) : text(e) })
+      setBausteinMeldung({ ok: false, text: e instanceof ApiError ? (Object.values(e.fields)[0] ?? e.message) : fehlertext(e) })
     }
   }
 

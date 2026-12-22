@@ -159,7 +159,7 @@ public sealed class PlattformDatenbankTests(DatenbankFixture db) : IClassFixture
 
     private static async Task<Guid> FreigabeAsync(HttpClient client, string artikelnummer, string index)
     {
-        var artikel = (await Json(await client.GetAsync(U($"/api/material/artikel?nummer={artikelnummer}")))).EnumerateArray().Single();
+        var artikel = (await Json(await client.GetAsync(U($"/api/material/artikel?nummer={artikelnummer}")))).Zeilen().Single();
         var id = artikel.GetProperty("id").GetGuid();
         using var neu = await client.PostAsJsonAsync(U($"/api/material/artikel/{id}/indizes"),
             new { index, aenderungsgrund = "Test", version = artikel.GetProperty("version").GetInt32() });
@@ -213,7 +213,9 @@ public sealed class PlattformDatenbankTests(DatenbankFixture db) : IClassFixture
         var zusteller = host.Services.GetRequiredService<Ereigniszusteller>();
 
         Assert.Equal((0, 1), await zusteller.ZustellenAsync());
-        Assert.Equal(1, await db.ZaehleAsync("select count(*) from \"{p}material\".ausgang where versuche = 1 and fehler like 'InvalidOperationException: Testfehler%' and naechster_versuch > now()"));
+        Assert.Equal(1, await db.ZaehleAsync("select count(*) from \"{p}material\".ausgang where versuche = 1 and fehler like 'InvalidOperationException: Testfehler%' and naechster_versuch > zeit"));
+        // Der erste Abstand beträgt nur 2 s; unter Last wäre er hier schon um. Noch nicht fällig heißt: nicht zugestellt.
+        await db.AusfuehrenAsync("update \"{p}material\".ausgang set naechster_versuch = now() + interval '1 hour' where zugestellt_am is null");
         Assert.Equal((0, 0), await zusteller.ZustellenAsync());
         await db.AusfuehrenAsync("update \"{p}material\".ausgang set naechster_versuch = now() where zugestellt_am is null");
         Assert.Equal((1, 0), await zusteller.ZustellenAsync());
@@ -239,7 +241,7 @@ public sealed class PlattformDatenbankTests(DatenbankFixture db) : IClassFixture
         using var client = host.Als(Systemrollen.Administrator);
         await FreigabeAsync(client, await ErstesZeichnungsteilAsync(), "H1");
 
-        for (var i = 0; i < 100 && protokoll.Eintraege.IsEmpty; i++)
+        for (var i = 0; i < 100 && !protokoll.Eintraege.Any(e => e.Ereignis.Index == "H1"); i++)
         {
             await Task.Delay(100);
         }
@@ -257,7 +259,7 @@ public sealed class PlattformDatenbankTests(DatenbankFixture db) : IClassFixture
     private async Task<string> ErstesZeichnungsteilAsync()
     {
         using var client = db.Client();
-        var liste = (await Json(await client.GetAsync(U("/api/material/artikel")))).EnumerateArray();
+        var liste = (await Json(await client.GetAsync(U("/api/material/artikel")))).Zeilen();
         return liste.First(a => a.GetProperty("zeichnungsteil").GetBoolean() && a.TryGetProperty("zeichnungsnummer", out var z) && z.ValueKind == JsonValueKind.String)
             .GetProperty("nummer").GetString()!;
     }
@@ -339,7 +341,7 @@ public sealed class PlattformDatenbankTests(DatenbankFixture db) : IClassFixture
         Assert.All(sichtbar, p => Assert.True(p.TryGetProperty("stundensatzEuro", out _) && p.TryGetProperty("lohnstundensatzEuro", out _)));
 
         // Auch im Abgleich der Kalkulation (Stammsatz aus dem Modul Ressourcen).
-        var demo = (await Json(await mit.GetAsync(U("/api/kalkulation")))).EnumerateArray()
+        var demo = (await Json(await mit.GetAsync(U("/api/kalkulation")))).Zeilen()
             .First(k => k.GetProperty("bezeichnung").GetString() == Beispielkalkulation.Konsole().Bezeichnung).GetProperty("id").GetGuid();
         var abgleichOhne = (await Json(await ohne.GetAsync(U($"/api/kalkulation/{demo}")))).GetProperty("abgleich").EnumerateArray().ToList();
         var abgleichMit = (await Json(await mit.GetAsync(U($"/api/kalkulation/{demo}")))).GetProperty("abgleich").EnumerateArray().ToList();

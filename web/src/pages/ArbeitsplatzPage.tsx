@@ -21,6 +21,7 @@ import {
   type Kapazitaet,
   type Schichtmodell,
   type Technologie,
+  fehlertext,
 } from '../lib/api'
 import {
   formularAus,
@@ -52,7 +53,6 @@ import { mitFehlerfokus } from '../lib/fokus'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
 
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /**
  * Arbeitsplatz ändern (CR02) bzw. anlegen: Objektkopf mit Kennzahlen, Formular, Kapazitätsvorschau
@@ -119,7 +119,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
         vorbelegen((f) => (f.schichtmodellId || !m[0] ? f : { ...f, schichtmodellId: m[0].id }))
       },
       (e: unknown) => {
-        if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Stammdaten nicht geladen.', text: text(e) })
+        if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Stammdaten nicht geladen.', text: fehlertext(e) })
       },
     )
     return () => ctrl.abort()
@@ -154,7 +154,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
       (e: unknown) => {
         if (ctrl.signal.aborted) return
         setLaedt(false)
-        setMeldung({ tone: 'negative', title: 'Arbeitsplatz nicht geladen.', text: text(e) })
+        setMeldung({ tone: 'negative', title: 'Arbeitsplatz nicht geladen.', text: fehlertext(e) })
       },
     )
     return () => ctrl.abort()
@@ -167,7 +167,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
     const ctrl = new AbortController()
     const { von, bis } = wochenAb(new Date(), 4)
     getKapazitaet(schluessel.split('/')[0] ?? '', von, bis, ctrl.signal).then((daten) => setKapazitaet({ schluessel, daten }), (e: unknown) => {
-      if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Kapazität nicht berechnet.', text: text(e) })
+      if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Kapazität nicht berechnet.', text: fehlertext(e) })
     })
     return () => ctrl.abort()
   }, [schluessel])
@@ -217,7 +217,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
           mitFehlerfokus(() => { setFeldfehler(e.fields as Feldfehler); setEnergiefehler(Object.fromEntries(Object.entries(e.fields).filter(([k]) => k.startsWith('energiebedarf')))) })
           setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: e.message })
         } else {
-          setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: text(e) })
+          setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: fehlertext(e) })
         }
       } finally {
         setSichert(false)

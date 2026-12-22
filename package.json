@@ -11,6 +11,7 @@
     "tokens": "node tools/tokens-css.mjs",
     "predev": "node tools/tokens-css.mjs",
     "dev": "vite",
+    "host": "node tools/host.mjs",
     "prebuild": "node tools/tokens-css.mjs",
     "build": "node tools/tokens-css.mjs && vite build",
     "preview": "vite preview",

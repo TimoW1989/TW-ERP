@@ -337,7 +337,54 @@ E2E räumt eigene Artikel mit `artikelLoeschen` weg: löschen, wo der Löschschu
 | Bezugsquelle: HTTPS, fester Ort, allgemeiner User-Agent, Klartext ohne Internet | `HttpsQuelleTests` |
 | Rechte, Systemverwalter, Demobenutzer, CSRF, Passwort und Kontosperre, Vorlauf, Abbrechen, einmalige Übergabe, Ergebnis nach Neustart, Verfall, Versionsprüfung höchstens täglich und abschaltbar; Hinweis verlängert die Sitzung nicht | `UpdateDatenbankTests` |
 | Hinweis, Sperre, Wiederverbinden, Ergebnis, Neuladen; Eingaben bleiben | `update.test.ts`, `UpdatePage.test.tsx`, `e2e/update.spec.ts` (Betriebsdienst simuliert) |
+| Antworten des Hosts (Status, Inhalt, Felder) = was Oberfläche und nachgestellte Antworten annehmen: gemeinsame Datei `tests/updateantworten.json` | `UpdateDatenbankTests` „Antworten_des_Hosts …“ (echter Host), `UpdatePage.test.tsx`, `e2e/update-dienst.ts` |
+| Leere Antwort mit jedem Status, unlesbare Antwort und Programmfehler ergeben nie einen technischen Text | `api.test.ts` (`fehlertext`) |
+| „Jetzt prüfen“: wird geprüft, dann neue Version, neuester Stand oder ohne Ergebnis | `UpdatePage.test.tsx`, `e2e/update.spec.ts` |
 | axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/update.visual.ts` |
 
 Nicht automatisch prüfbar (braucht Windows-Dienste und Verwalterrechte): Anlegen und Neustart des Dienstes `TwErp-Betrieb`, Rechte der
 Dienstkonten `NT SERVICE\TwErp-*`, `initdb` auf dem abgesicherten Ordner. Einmal von Hand nach [BETRIEB.md](BETRIEB.md) prüfen, zuerst in Dev.
+
+## Paket 7b: Lange Listen und Betrieb unter Last
+
+| Kriterium | Test |
+| --- | --- |
+| Seiten ohne Lücken und Doppelte, auch bei gleichen Sortierwerten und wechselnder Reihenfolge der Datenbank; Zeilen ohne Wert am Ende | `ListenTests` (FsCheck), `ListenDatenbankTests`, `e2e/listen.spec.ts` |
+| Grenzen (Seite, höchstens 200 Zeilen, Suche, Nummern, Sortierfeld) an jedem Listenendpunkt → 400 am Feld | `ListenTests`, `ListenDatenbankTests` (findet die Endpunkte selbst) |
+| Kein GET-Endpunkt liefert unbegrenzt: seitenweise oder begründete Ausnahme; Sortierfelder sind Felder der Zeile | `ListenendpunktTests` (Architektur) |
+| Nach verborgenen Feldern sortiert niemand (403 mit Schlüssel), alle Rollen und Listen | `ListenDatenbankTests`, `e2e/listen.spec.ts` (Vertrieb) |
+| Kennzahlen der Kalkulationsliste = Schnappschuss, auch nach Ändern, im Altbestand und ohne Schnappschuss | `ListenDatenbankTests`, `KalkulationAltbestandDatenbankTests` |
+| Suchspalte findet wie Server und Browser (`tests/suchfaelle.json`, Umlaute), Trigramm-Index an allen drei Tabellen | `ListenDatenbankTests`, `SucheDatenbankTests` |
+| `pg_trgm` ohne Superuser; Sichern, Zurückspielen und Rückfall auf einen Stand davor | `PostgresEchtTests` (Wegwerf-Cluster) |
+| Suche, Filter, Sortierung und Seite in der Adresse, „Zurück“, Neuladen, Seite hinter dem Ende, Alt+Bild | `listen.test.tsx` (fast-check), `Rahmen.test.tsx`, `e2e/listen.spec.ts` |
+| Enter vor der Antwort gilt für das Ergebnis, nie für alte Zeilen (Suchfeld und Auswahlliste) | `Rahmen.test.tsx`, `Auswahlliste.test.tsx`, `e2e/listen.spec.ts` |
+| Artikel, Charge und Eltern-Charge sucht der Server; „Zuletzt bearbeitet“ fragt nur nach den gemerkten Nummern | `Auswahlliste.test.tsx`, `zuletzt.test.ts`, `ListenDatenbankTests` |
+| Im Betrieb keine SQL-Befehle im Protokoll; Antworten komprimiert, `/api/system` (Anmeldung, Benutzer) nie | `HostApiTests` |
+| axe und Bilder hell/dunkel (Seiten, Sortierung, offene Suche) | `e2e/a11y.spec.ts`, `e2e/visual/material.visual.ts` |
+
+### Lasttest (von Hand, nicht Teil von `test:all`)
+
+`tools/lasttest.mjs` legt in der Entwicklungsdatenbank Schemas mit dem Präfix `lasttest_` an, füllt sie aus den Demodaten (50.000 Artikel, 50.000 Chargen,
+20.000 Kalkulationen mit je 5 Arbeitsgängen) und misst gegen einen eigenen Host auf Port 5091. Vor größeren Datenübernahmen und nach Änderungen an Listen:
+
+```powershell
+dotnet build TwErp.slnx -c Release
+node tools/lasttest.mjs anlegen
+node tools/lasttest.mjs messen --vu 100,400 --dauer 60   # je Endpunkt, dann Büro-Mix mit Denkpausen
+node tools/lasttest.mjs sql plan.sql                     # z. B. EXPLAIN ANALYZE, {p} = Präfix
+node tools/lasttest.mjs aufraeumen
+```
+
+Ziel: 95 % unter 300 ms. Vergleich mit einem anderen Stand über `--exe <TwErp.Host.exe>`. Messwerte vom 22.12.2026 (Entwicklungsrechner, Host, Datenbank und
+Lastgenerator zusammen; Median / 95 %, übertragene Größe):
+
+| Messung | vorher | nachher |
+| --- | --- | --- |
+| Artikelliste, erste Seite | 3.279 / 4.006 ms, 71 MB | 38 / 119 ms, 50 KB |
+| Artikel suchen, ein Treffer | 559 / 617 ms | 22 / 37 ms |
+| Chargenliste, erste Seite | 942 / 1.122 ms, 31 MB | 15 / 48 ms, 18 KB |
+| Chargen suchen, ein Treffer | 836 / 1.114 ms | 13 / 38 ms |
+| Kalkulationsliste, erste Seite | 5.345 / 7.209 ms, 9 MB | 10 / 32 ms, 9 KB |
+| „Zuletzt bearbeitet“: Artikel | 2.218 / 3.020 ms, 74 MB | 5 / 8 ms, 2 KB |
+| Büro-Mix 100 Benutzer | 3.191 / 14.585 ms, 11 von 365 gescheitert | 16 / 54 ms, kein Fehler |
+| Büro-Mix 400 Benutzer | nicht benutzbar, 502 von 720 gescheitert | 16 / 60 ms, kein Fehler |

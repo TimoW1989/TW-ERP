@@ -39,6 +39,25 @@ internal sealed class KalkulationEintrag : IMandantEigen
     [OhneWert]
     public string? Schnappschuss { get; set; }
 
+    // Kennzahlen der Liste: die Datenbank berechnet sie aus dem Schnappschuss (GENERATED ALWAYS … STORED), sie können also nie von ihm
+    // abweichen. Null nur, solange der Schnappschuss des Altbestands fehlt (AltbestandSchnappschuesse).
+
+    [NichtProtokolliert]
+    public decimal? HerstellkostenJeStueck { get; private set; }
+
+    [NichtProtokolliert]
+    public decimal? VerkaufspreisJeStueck { get; private set; }
+
+    [NichtProtokolliert]
+    public decimal? PreisJePreiseinheit { get; private set; }
+
+    [NichtProtokolliert]
+    public decimal? Positionswert { get; private set; }
+
+    /// <summary>Suchspalte aus Nummer und Bezeichnung (<see cref="Kernel.Data.Suche.Suchspalte"/>), berechnet die Datenbank.</summary>
+    [NichtProtokolliert]
+    public string Suche { get; private set; } = "";
+
     /// <summary>Kennung des verwendeten Kalkulationsschemas (fachlicher Schlüssel, T5).</summary>
     public string SchemaKennung { get; set; } = Standardschema.Kennung;
 

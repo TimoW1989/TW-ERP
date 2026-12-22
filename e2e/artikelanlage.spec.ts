@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { artikelLoeschen, bisAngaben, expect, mitDatenbank, OHNE_DB, openLaunchpad, tcodeFeld, test, testnummer, waehle, waehleVorlage, waehleWerkstoff, weiter } from './fixtures'
+import { artikelLoeschen, bisAngaben, expect, mitDatenbank, OHNE_DB, openLaunchpad, tcodeFeld, test, testnummer, waehle, waehleVorlage, waehleWerkstoff, weiter, listenzeilen } from './fixtures'
 
 // Geführte Artikelanlage (Paket N3) gegen den Host mit Datenbank, Demomandant 900: jede Artikelart einmal bis zur vergebenen
 // Nummer, zwei Durchläufe nur mit der Tastatur, Wechsel und Kopie, Freigabe eines Vorartikels. Angelegtes wird gelöscht.
@@ -133,7 +133,7 @@ test.describe('Jede Artikelart bis zur Nummer', () => {
         await page.getByRole('button', { name: /^Artikel anlegen/ }).click()
         nummer = await angelegt(page, d.ziffer)
         await expect(page.getByRole('button', { name: 'Weiteren Artikel anlegen' })).toBeFocused()
-        const [a] = (await (await request.get(`${MAT}/artikel?nummer=${nummer}`)).json()) as Gesichert[]
+        const [a] = await listenzeilen<Gesichert>(request, `${MAT}/artikel?nummer=${nummer}`)
         expect(a).toMatchObject(d.gesichert)
         expect(a?.bezeichnung).toMatch(d.bezeichnung)
         // Die AV darf Indizes freigeben: der erste ist es gleich.
@@ -238,7 +238,7 @@ test.describe('Jede Artikelart bis zur Nummer', () => {
 
   test('Zurück verliert nichts, Wechsel der Art sagt, was wegfällt; Abbruch verbraucht keine Nummer', async ({ page, request }) => {
     const naechste = async () => ((await (await request.get(`${MAT}/artikel/naechste-nummer?art=Rohstoff`)).json()) as { nummer: string }).nummer
-    const rohstoffe = async () => ((await (await request.get(`${MAT}/artikel?art=Rohstoff&auswahl=Alle`)).json()) as { nummer: string }[]).length
+    const rohstoffe = async () => (await listenzeilen(request, `${MAT}/artikel?art=Rohstoff&auswahl=Alle&groesse=200`)).length
     await page.goto('/#/artikel-anlegen')
     await bisAngaben(page, 'Rohstoff', 'granulat', 'PE 1000', 'REIN')
     await page.locator('#mm-herstellerTeilenummer').fill('4711')
@@ -326,7 +326,7 @@ test.describe('Sortenstamm', () => {
       await page.locator('#mm-farbe').fill('natur')
       await page.keyboard.press('Control+s')
       nummer = await angelegt(page, '1')
-      expect(((await (await request.get(`${MAT}/artikel?nummer=${nummer}`)).json()) as Gesichert[])[0]?.rezyklat).toBe('Neuware')
+      expect((await listenzeilen<Gesichert>(request, `${MAT}/artikel?nummer=${nummer}`))[0]?.rezyklat).toBe('Neuware')
 
       await page.goto(`/#/werkstoffe/${nr}`)
       const zeilen = page.getByRole('table', { name: 'Sorten' })
@@ -411,7 +411,7 @@ test.describe('Vorartikel geführt freigeben', () => {
       await expect(page.getByText('Index C wird mit freigegeben.')).toBeVisible()
       await page.keyboard.press('Control+Enter')
       await expect(page.getByText(`Artikel ${nummer} freigegeben.`)).toBeVisible()
-      const [a] = (await (await request.get(`${MAT}/artikel?nummer=${nummer}`)).json()) as (Gesichert & { status: string; zeichnungsindex: string })[]
+      const [a] = await listenzeilen<Gesichert & { status: string; zeichnungsindex: string }>(request, `${MAT}/artikel?nummer=${nummer}`)
       expect(a).toMatchObject({ status: 'Freigegeben', zeichnungsindex: 'C', stueckgewichtKg: 0.8, indizes: [{ index: 'C', status: 'Freigegeben' }] })
       await page.getByRole('button', { name: 'Zur Arbeitsliste' }).first().click()
       await expect(page).toHaveURL(/#\/vorartikel$/)

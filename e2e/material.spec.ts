@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test'
-import { artikelLoeschen, artikelPerApi, bisAngaben, expect, mitDatenbank, OHNE_DB, openLaunchpad, tcodeFeld, test, testnummer, waehle, weiter } from './fixtures'
+import { artikelLoeschen, artikelPerApi, bisAngaben, expect, mitDatenbank, OHNE_DB, openLaunchpad, tcodeFeld, test, testnummer, waehle, weiter, listenzeilen } from './fixtures'
 
 // Material (Kern-Datenmodell Paket A): CUNI, MW01/MW02, MM01–MM03 gegen den Host mit Datenbank, Demomandant 900.
 // Eigene Daten werden vor und nach dem Test gelöscht; die Demodaten bleiben unverändert.
@@ -52,7 +52,7 @@ test.describe('Material als Arbeitsvorbereitung', () => {
 
   test('EN AW-7075 anlegen, Platte 20 mm 1000 × 2000: kg ↔ m² plausibel', async ({ page, request }) => {
     // Rest eines abgebrochenen Laufs: der Werkstoff lässt sich nur ohne Artikel löschen.
-    for (const a of (await (await request.get(`${MAT}/artikel?werkstoff=EN%20AW-7075&auswahl=Alle`)).json()) as { nummer: string }[]) await artikelLoeschen(request, a.nummer)
+    for (const a of await listenzeilen<{ nummer: string }>(request, `${MAT}/artikel?werkstoff=EN%20AW-7075&auswahl=Alle`)) await artikelLoeschen(request, a.nummer)
     await werkstoffLoeschen(request, 'EN AW-7075')
     await page.goto('/#/werkstoff-anlegen')
     await page.getByLabel(/^Nummer/).fill('EN AW-7075')
