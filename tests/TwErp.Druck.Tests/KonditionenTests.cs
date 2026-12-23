@@ -159,7 +159,8 @@ public sealed class KonditionenTests
         var b = Belege.Angebot([
             .. Enumerable.Range(1, davor % 60).Select(i => P(i, "Teil")), P(100, "Haupt"),
             P(101, "Alternativ1") with { Art = Positionsart.Alternative, AlternativeZu = "100" }, P(102, "Alternativ2") with { Art = Positionsart.Alternative, AlternativeZu = "100" },
-            .. Enumerable.Range(103, danach % 40).Select(i => P(i, "Teil"))]) with { Fusstext = "Mit freundlichen Grüßen" };
+            .. Enumerable.Range(103, danach % 40).Select(i => P(i, "Teil"))]) with
+        { Fusstext = "Mit freundlichen Grüßen" };
         var (seiten, _, _) = Belege.Anordnen(b);
         Assert.Equal(Seite(seiten, "Haupt"), Seite(seiten, "Alternativ1"));
         Assert.Equal(Seite(seiten, "Haupt"), Seite(seiten, "Alternativ2"));

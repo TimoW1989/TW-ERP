@@ -170,7 +170,13 @@ public class BelegangabenTests
     {
         static Belegartikel Blech(Belegartikel a) => new(a.Nummer, a.Vorlage)
         {
-            Werkstoffart = Werkstoffart.Edelstahl, Werkstoffname = "1.4301", Werkstoffnummer = "1.4301", Form = Halbzeugform.Blech, DichteGcm3 = 7.9m, Ausfuehrung = "kaltgewalzt 2B", Ausgangsartikel = "20000004",
+            Werkstoffart = Werkstoffart.Edelstahl,
+            Werkstoffname = "1.4301",
+            Werkstoffnummer = "1.4301",
+            Form = Halbzeugform.Blech,
+            DichteGcm3 = 7.9m,
+            Ausfuehrung = "kaltgewalzt 2B",
+            Ausgangsartikel = "20000004",
         };
         var position = Muster("zuschnitt", Belegzweck.Angebot, position: p => p with { Zuschnitt = new(200m, 100m, 3m), Chargen = [] }, artikel: Blech);
         Assert.Equal(("1.4301 · kaltgewalzt 2B", "200 × 100 × 3 mm · Kanten sägerau"), (position.Zeilen[0], position.Zeilen[1]));
