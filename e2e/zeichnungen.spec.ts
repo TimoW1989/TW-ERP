@@ -152,6 +152,30 @@ test('Verwerfen und Weglassen lassen nichts im Eingang zurück und nichts anlege
   expect(((await (await request.get(`${AN}?suche=${kennung}`)).json()) as { treffer: number }).treffer).toBe(0)
 })
 
+test('eine Zeichnung, die während des Übernehmens dazukommt, bleibt zum Übernehmen stehen', async ({ page, request }, info) => {
+  const m = await anfragePerApi(request, testnummer(info), {}, [])
+  try {
+    let weiter = () => {}
+    const gehalten = new Promise<void>((f) => { weiter = f })
+    await page.route(`**/anfragen/${m.id}/positionen`, async (r) => { await gehalten; await r.continue() })
+    await page.goto(`/#/anfragen/${m.nummer}`)
+    await waehleDateien(page, [await datei('02-lagerbolzen.pdf')])
+    await expect(page.locator('#an-uebernehmen')).toBeEnabled()
+    await page.locator('#an-uebernehmen').click()
+    await waehleDateien(page, [await datei('03-halteplatte.pdf')])
+    await expect(feld(page, 'Zeichnung', 2)).toHaveValue('10023456')
+    weiter()
+    await expect(page.getByText('Eine Position angelegt. Eine Datei hängt am Artikel.')).toBeVisible()
+    await expect(feld(page, 'Zeichnung', 1)).toHaveValue('10023456')
+    await expect(page.locator('#an-uebernehmen')).toBeEnabled()
+    await page.keyboard.press('Control+Enter')
+    await expect.poll(async () => (await leseMappe(request, m.nummer)).positionen.length).toBe(2)
+    expect(await amIndex(request, (await leseMappe(request, m.nummer)).positionen[1])).toEqual(['03-halteplatte.pdf'])
+  } finally {
+    await anfrageLoeschen(request, m.nummer)
+  }
+})
+
 test('MM05 liest eine einzelne Zeichnung und füllt nur leere Felder', async ({ page, request }, info) => {
   const kennung = testnummer(info)
   let artikel = ''

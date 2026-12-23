@@ -219,6 +219,11 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     }
     const zeilen: Positionszeile[] = mitVorschau ? (vorschau?.zeilen.map((z) => z.werte) ?? []) : []
     const mitgegeben: Zeilendatei[] = mitVorschau ? (vorschau?.zeilen.flatMap((z, i) => (z.dateien ?? []).map((id) => ({ eingang: id, zeile: i, dateiname: lauf.dateien.find((d) => d.id === id)?.datei.name ?? '' }))) ?? []) : []
+    /** Nur was mitging: Eine Zeichnung, die währenddessen dazukam, bleibt zum Übernehmen stehen. */
+    const leereVorschau = () => setVorschau((v) => {
+      const rest = v?.zeilen.filter((z) => !vorschau?.zeilen.some((x) => x.key === z.key)) ?? []
+      return rest.length > 0 ? { text: '', tabelle: null, zeilen: rest } : null
+    })
     /** Was der Server nicht ablegen konnte, steht danach zur Zuordnung von Hand; alles andere ist aus dem Eingang heraus. */
     const raeume = (r: Uebernahme) => {
       const offen = r.nichtAbgelegt.map((d) => d.eingang)
@@ -234,7 +239,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
       if (!mappe) {
         const r = await createAnfrage(kopf, zeilen, mitgegeben)
         zeige(r.anfrage, true)
-        if (mitVorschau) setVorschau(null)
+        if (mitVorschau) leereVorschau()
         const rest = raeume(r)
         melde(r, true)
         // Kopf und Positionen sind gesichert; was noch zuzuordnen ist, bleibt auf derselben Seite stehen.
@@ -252,7 +257,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
       if (mitVorschau) {
         const r = await uebernimmZeilen(mappe.id, zeilen, mitgegeben)
         zeige(r.anfrage, false)
-        setVorschau(null)
+        leereVorschau()
         raeume(r)
         setDokumentzaehler((n) => n + 1)
         melde(r, false)
