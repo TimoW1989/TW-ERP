@@ -213,6 +213,20 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     verwandt: ['VK33', 'VK12'],
     suche: ['Preisliste ansehen', 'welcher Preis gilt', 'Listenpreis'],
   },
+  VK15: {
+    titel: 'Preise gemeinsam ändern',
+    wozu: 'Viele Preislisten auf einmal erhöhen oder senken. Es entstehen Entwürfe; vor der Freigabe ändert sich kein Preis.',
+    schritte: ['Prozent oder Betrag wählen und den Wert eintragen; mit Minus wird gesenkt.', '„Gültig ab“ eintragen und die Preislisten ankreuzen.', '„Vorschau“ zeigt alte und neue Preise nebeneinander.', '„Entwurf anlegen“; bei mehreren Listen steht die Anzahl am Knopf.', 'Unter „Letzte Sammeländerungen“ „Freigeben“ oder „Zurücknehmen“.'],
+    verwandt: ['VK12', 'VK11', 'VK13', 'OVK1'],
+    suche: ['alle Preise erhöhen', 'Preisrunde', 'Preiserhöhung für alle', 'Teuerung', 'Preise senken'],
+  },
+  VK19: {
+    titel: 'Vereinbarte Preise',
+    wozu: 'Preise, die mit einem Kunden für einen Artikel fest vereinbart sind. Sie gehen vor Preisblatt und Standardpreis.',
+    schritte: ['Nach Kunde oder Artikel suchen; „Stand“ grenzt ein.', '„Vereinbarung anlegen“ für einen neuen Preis.', 'Eine Vereinbarung öffnen, um sie nachzusehen oder zu beenden.'],
+    verwandt: ['VK33', 'VK13', 'VK11', 'VA22'],
+    suche: ['Festpreis', 'Preis zugesagt', 'Preis mit Kunde vereinbart', 'Sondervereinbarung', 'Preisabsprache'],
+  },
   OVK1: {
     titel: 'Preisregeln und Zuschläge',
     wozu: 'Zuschläge und Regeln, die für Preisauskunft und Belege gelten.',
