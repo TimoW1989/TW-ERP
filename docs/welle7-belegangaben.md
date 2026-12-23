@@ -18,6 +18,7 @@ Stand 23.12.2026, Grundlage v2026.12.23. Maßgeblich sind die Konzepte [Belegang
 - Vorhandene Angebote bleiben deutsch, weil sie so gedruckt wurden.
 - Eine freie Position mit Zeichnungsnummer gilt als Fertigteil und braucht deshalb Werkstoff und Index.
 - Summe, Konditionen und Schlusstext bleiben mit der letzten Position zusammen; ein kurzer Beleg hat dadurch manchmal zwei Seiten.
+- OMB1 hat keine Kachel (eine achte in „Material“ macht die Startseite höher als den Bildschirm); erreichbar über den T-Code und den Link in OVT1.
 
 ## Nahtstellen für `angebot` Paket 2
 

@@ -19,7 +19,7 @@ test.describe('Material', () => {
   test('Kacheln und Transaktionscodes, Einheiten (CUNI) mit festen und eigenen', async ({ page }) => {
     await openLaunchpad(page)
     const gruppe = page.getByRole('region', { name: 'Material' })
-    await expect(gruppe.getByRole('button')).toHaveText([/Artikel anlegen.*MM01/, /Artikel.*MM03/, /Vorartikel.*MM05/, /Mögliche Dubletten.*MM07/, /Belegangaben.*OMB1/, /Chargen.*MSC3/, /Werkstoffe.*MW02/, /Mengeneinheiten.*CUNI/])
+    await expect(gruppe.getByRole('button')).toHaveText([/Artikel anlegen.*MM01/, /Artikel.*MM03/, /Vorartikel.*MM05/, /Mögliche Dubletten.*MM07/, /Chargen.*MSC3/, /Werkstoffe.*MW02/, /Mengeneinheiten.*CUNI/])
     await tcodeFeld(page).fill('/nCUNI')
     await tcodeFeld(page).press('Enter')
     await expect(page).toHaveURL(/#\/einheiten$/)

@@ -147,7 +147,7 @@ export function BelegvorlagenPage() {
       <header className="tw-objhead">
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Briefkopf und Textbausteine</h1>
-          <p className="tw-objhead-sub">Gelten für alle Belege dieses Mandanten; Anschrift, Pflichtangaben und Bank stehen in den <a className="tw-link" href="#/firmendaten">Firmendaten</a></p>
+          <p className="tw-objhead-sub">Gelten für alle Belege dieses Mandanten; Anschrift, Pflichtangaben und Bank stehen in den <a className="tw-link" href="#/firmendaten">Firmendaten</a>, die Angaben zum Artikel in den <a className="tw-link" href="#/belegangaben">Belegangaben</a></p>
         </div>
         <div className="tw-objhead-actions">
           <button type="button" className="tw-btn tw-btn-emphasized" disabled={!kopf || laeuft} onClick={sichern}>Briefkopf sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button>

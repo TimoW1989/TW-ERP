@@ -9,7 +9,10 @@ test.beforeEach(async ({ request }) => {
 })
 
 test('OMB1: Stufe ändern, Muster rechnet mit, sichern und auf die Vorgabe zurücksetzen', async ({ page }) => {
-  await oeffneBelegangaben(page)
+  await page.goto('/#/belegvorlagen')
+  await page.getByRole('link', { name: 'Belegangaben' }).click()
+  await expect(page.locator('.tw-ob-muster')).toContainText('Zuschnitt')
+  await page.goto('/#/')
   await tcodeFeld(page).fill('/nOMB1')
   await tcodeFeld(page).press('Enter')
   await expect(page).toHaveURL(/#\/belegangaben$/)
