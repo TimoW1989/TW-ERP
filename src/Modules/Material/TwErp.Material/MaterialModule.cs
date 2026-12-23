@@ -14,6 +14,7 @@ using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
 using TwErp.Material.Domain;
+using TwErp.Material.Domain.Verschnitt;
 using TwErp.Material.Persistenz;
 using TwErp.Vorgang.Contracts;
 
@@ -50,6 +51,7 @@ public sealed class MaterialModule : IModule
             new("MSC2", "Charge ändern", MaterialBerechtigungen.ChargeSehen),
             new("MSC3", "Charge anzeigen", MaterialBerechtigungen.ChargeSehen),
             new("OMB1", "Belegangaben", MaterialBerechtigungen.ArtikelSehen),
+            new("OMB2", "Zuschnittvorgaben", MaterialBerechtigungen.ZuschnittvorgabeAendern),
             new("MB56", "Verwendungsnachweis", MaterialBerechtigungen.ChargeSehen),
         ],
     };
@@ -65,6 +67,8 @@ public sealed class MaterialModule : IModule
         services.AddScoped<Toleranzdienst>();
         services.AddScoped<IToleranzvorgaben>(d => d.GetRequiredService<Toleranzdienst>());
         services.AddSingleton<IHalbzeugrechner, Halbzeugrechner>();
+        services.AddSingleton<IVerschnittrechner, Verschnittrechner>();
+        services.AddScoped<IZuschnittvorgaben, Zuschnittvorgabendienst>();
         services.AddScoped<IEinheitenverwendung, ArtikelEinheitenverwendung>();
         services.AddScoped<IChargenAuskunft, ChargenAuskunft>();
         services.AddScoped<IRezyklatPruefung, RezyklatPruefung>();
@@ -138,6 +142,7 @@ public sealed class MaterialModule : IModule
         gespeichert.MapDubletten();
         gespeichert.MapBelegangaben();
         gespeichert.MapToleranzen();
+        gespeichert.MapZuschnittvorgaben();
         gespeichert.MapChargen();
         gespeichert.MapZeugnisse();
         gespeichert.MapRezyklat();
@@ -183,6 +188,9 @@ public static class MaterialBerechtigungen
     /// <summary>Je Vorlage und Belegart festlegen, was eine Position nennt (OMB1).</summary>
     public const string BelegangabeAendern = "material.belegangabe.aendern";
 
+    /// <summary>Schnittfuge, Mindestrest, Zugaben und Besäumrand für Zuschnitte festlegen (OMB2).</summary>
+    public const string ZuschnittvorgabeAendern = "material.zuschnittvorgabe.aendern";
+
     public const string ChargeSehen = "material.charge.sehen";
     public const string ChargeAnlegen = "material.charge.anlegen";
     public const string ChargeAendern = "material.charge.aendern";
@@ -216,6 +224,7 @@ public static class MaterialBerechtigungen
         new(IndexFreigeben, "Zeichnungsindex freigeben, aktuell setzen, sperren", Artikel, Voraussetzt: [ArtikelSehen]),
         new(DublettePruefen, "Mögliche Dubletten prüfen: durch einen anderen Artikel ersetzen oder „kein Duplikat“ (MM07)", Artikel, Voraussetzt: [ArtikelAendern]),
         new(BelegangabeAendern, "Belegangaben je Vorlage und Belegart festlegen (OMB1)", Artikel, Voraussetzt: [ArtikelSehen]),
+        new(ZuschnittvorgabeAendern, "Zuschnittvorgaben festlegen: Schnittfuge, Mindestrest, Zugaben (OMB2)", Artikel, Voraussetzt: [ArtikelSehen]),
         new(ChargeSehen, "Chargen, Regeneratanteil und Verwendungsnachweis anzeigen", Chargen, Voraussetzt: [ArtikelSehen], AmTerminal: true),
         new(ChargeAnlegen, "Chargen anlegen", Chargen, Voraussetzt: [ChargeSehen]),
         new(ChargeAendern, "Chargen ändern, sperren und freigeben", Chargen, Voraussetzt: [ChargeSehen]),
@@ -231,7 +240,7 @@ public static class MaterialBerechtigungen
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
     {
         [Systemrollen.Kalkulator] = [.. Pflegen, VorartikelAnlegen, ChargeSehen, ChargeAnlegen, ZeugnisSehen, RezyklatPruefen],
-        [Systemrollen.Arbeitsvorbereitung] = [.. Pflegen, VorartikelAnlegen, ArtikelFreigeben, ArtikelArchivieren, IndexFreigeben, DublettePruefen, BelegangabeAendern, ChargeSehen, ChargeAnlegen, ChargeAendern, ChargeLoeschen, ZeugnisSehen, ZeugnisAendern, RezyklatPruefen],
+        [Systemrollen.Arbeitsvorbereitung] = [.. Pflegen, VorartikelAnlegen, ArtikelFreigeben, ArtikelArchivieren, IndexFreigeben, DublettePruefen, BelegangabeAendern, ZuschnittvorgabeAendern, ChargeSehen, ChargeAnlegen, ChargeAendern, ChargeLoeschen, ZeugnisSehen, ZeugnisAendern, RezyklatPruefen],
         [Systemrollen.Vertrieb] = [.. Lesen, VorartikelAnlegen],
         [Systemrollen.Werker] = Lesen,
         [Systemrollen.NurLesen] = Lesen,

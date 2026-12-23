@@ -36,6 +36,10 @@ internal sealed class ArbeitsplatzAuskunft(RessourcenDbContext db) : IArbeitspla
             a.MaschinenstundensatzEuro, a.LohnstundensatzEuro, a.EnergieGetrennt, Technologiezuordnung.Wirksam(a.Technologien, g.Technologie),
             (a.VorschubMaxMmMin ?? a.VerfahrwegXMm ?? a.VerfahrwegYMm ?? a.VerfahrwegZMm ?? a.VakuumLaengeMm ?? a.VakuumBreiteMm) is null
                 ? null
-                : new Arbeitsraumdaten(a.VorschubMaxMmMin, a.VerfahrwegXMm, a.VerfahrwegYMm, a.VerfahrwegZMm, a.VakuumLaengeMm, a.VakuumBreiteMm));
+                : new Arbeitsraumdaten(a.VorschubMaxMmMin, a.VerfahrwegXMm, a.VerfahrwegYMm, a.VerfahrwegZMm, a.VakuumLaengeMm, a.VakuumBreiteMm),
+            (a.SaegeSchnittlaengeMm ?? a.SaegeSchnitthoeheMm ?? a.SaegeAnschlagMm ?? a.SaegeTeilMinMm ?? a.SaegeSchnittstufen ?? a.SaegePlattenmasseKg) is null
+                ? null
+                : new Saegedaten(a.SaegeSchnittlaengeMm, a.SaegeSchnitthoeheMm, a.SaegeAnschlagMm, a.SaegeTeilMinMm, a.SaegeSchnittstufen, a.SaegePlattenmasseKg),
+            a.HobelSpanMm);
     }
 }

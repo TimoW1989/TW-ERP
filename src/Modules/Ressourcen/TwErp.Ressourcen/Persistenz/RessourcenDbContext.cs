@@ -93,6 +93,7 @@ internal sealed class RessourcenDbContext(DbContextOptions<RessourcenDbContext> 
             a.Property(x => x.WerkstueckwechselS).HasPrecision(6, 1);
             a.Property(x => x.NebenzeitJeSchnittS).HasPrecision(4, 1);
             a.Property(x => x.Kalibrierfaktor).HasPrecision(4, 2);
+            a.Property(x => x.HobelSpanMm).HasPrecision(4, 1);
             a.Property(x => x.Version).IsConcurrencyToken();
             a.OwnsMany(x => x.Energiebedarf, d =>
             {

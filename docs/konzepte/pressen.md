@@ -9,6 +9,11 @@ Anliegen des Inhabers: Pressen müssen als Maschinen angelegt sein, damit darauf
 müssen im ERP stehen, damit daraus Zuschnitte berechnet werden können. Nicht jede Presse kann jede Dicke: Ganz dicke Platten werden nur
 auf Pressen mit 4 × 2 m gepresst, nie auf einer mit 12 × 2 m.
 
+**Entschieden (Inhaber, 24.12.2026), geht älteren Stellen vor:** Das Plattenpressen bekommt **keine Detailkalkulation**. Statt einer
+Rechenformel gibt es die Pflegetabelle **„Presszeiten“**: Heizen, Halten und Kühlen in Minuten je Material und Dicke, wahlweise je Presse,
+dazu Vorbereitungs- und Entnahmezeit. Die Zyklusformel in Abschnitt 4 und das Paket P2 in seiner alten Form entfallen; Gewicht, Besäumen
+und Maße bleiben.
+
 Welche Pressen und Formen der Betrieb haben wird, ist offen. Alle Formate, Dicken, Zeiten und Zugaben sind **pflegbare Angaben**;
 Zahlen in diesem Dokument sind Beispielwerte oder ausdrücklich als Annahme gekennzeichnet.
 
@@ -109,7 +114,7 @@ Längen in mm, Massen in kg, Dichte ρ in g/cm³, Zeiten in min. `Li`, `Bi` Inne
 | Fertige Platte | `Ln × Bn × dn × ρ ÷ 1.000.000`; Probe: Einsatz = fertige Platte + Besäumabfall + Späne |
 | Platten je Pressgang | `Etagen × Formen je Etage`, höchstens die Zahl vorhandener Formen |
 | Pressgänge | `aufrunden(Platten ÷ Platten je Pressgang)`; freie Plätze im letzten Gang werden ausgewiesen |
-| Zyklus | `tZ = tFüllen + (hHeizen + hHalten + hKühlen) × dr + tEntformen`, mit `h` in min je mm Rohdicke aus dem Pressprogramm, feste Zeiten je Format. Alle Werte sind Richtwerte des Betriebs (B6), leer ausgeliefert |
+| Zyklus | `Vorbereitung + Heizen + Halten + Kühlen + Entnahme`, alle Zeiten in min aus der Tabelle „Presszeiten“ (Material, Dicke von–bis, wahlweise Presse); keine Formel über die Dicke. Leer ausgeliefert |
 | Belegung der Presse je Platte | `tZ ÷ Platten je Pressgang`; der Zyklus ist Maschinenzeit ohne Person, Personenzeit nur Füllen und Entformen |
 | Abkühlzeit vor dem Hobeln | Wartezeit je Werkstoff und Dicke (Vorgabe), belegt keine Maschine, verlängert den Termin |
 | Flächenpressung | `p = Presskraft ÷ (Li × Bi × Formen je Etage)`; verlangt das Pressprogramm mehr, ist die Kombination unzulässig |
@@ -142,8 +147,8 @@ Alle Werte sind **Annahmen zum Nachrechnen**: PE 1000 natur, Neuware, ρ = 0,93 
 1. **Anfrage:** 48 Zuschnitte 505 × 305 × 20 mm. Aus Lagerplatten 2050 × 1020 wären es 4 Platten (12 je Platte). Der Vergleich zeigt
    daneben die Pressplatte: nutzbar 6060 × 2040, 76 Stück je Platte; gebraucht werden 48.
 2. **Pressen:** Rohdicke 22 mm (innerhalb −0/+4). Einsatz `610 × 208 × 2,2 cm = 279.136 cm³ × 0,93 =` **259,596 kg** Granulat.
-   Ein Pressgang, eine Charge „Pressung“ mit Rohmaß 6100 × 2080 × 22. Zyklus als Formel aus Abschnitt 4; mit frei gewählten
-   Zahlen (keine Richtwerte): 15 + (1,0 + 0,5 + 1,5) × 22 + 15 = 96 min.
+   Ein Pressgang, eine Charge „Pressung“ mit Rohmaß 6100 × 2080 × 22. Zyklus aus „Presszeiten“; mit frei gewählten
+   Tabellenwerten (keine Richtwerte): 15 + 22 + 11 + 33 + 15 = 96 min.
 3. **Abkühlen:** Wartezeit laut Vorgabe, keine Buchung.
 4. **Besäumen** auf 6060 × 2040: Abfall `(126.880 − 123.624) cm² × 2,2 × 0,93 =` **6,662 kg** → Mahlgut.
 5. **Hobeln** der ganzen Platte beidseitig auf 20 mm: Späne `123.624 × 0,2 × 0,93 =` **22,994 kg** → Mahlgut. Fertige Platte
@@ -182,7 +187,7 @@ Beide Wege stehen im Verschnittplan nebeneinander. Vorgeschlagen wird nach Regel
 | Paket | Inhalt | Braucht | Aufwand grob |
 |---|---|---|---|
 | **P1 Pressen und Formate pflegbar** | `ressourcen`: Pressdaten am Arbeitsplatz (Etagen, Formen je Etage, Rohdicke von–bis, Presskraft, Temperatur), Betriebsmittelart Pressform mit Innenmaß, Rand, Rahmenhöhe, Anzeige des nutzbaren Maßes und der daraus möglichen Lagerformate; Auskunft „Pressformate“; Prüfungen 1 bis 3 aus Abschnitt 5; Säge und Hobel mit Grenzen (gemeinsam mit Verschnittplan V1). Demodaten neutral: „Plattenpresse 1“ (4 × 2 m, große Rohdicke) und „Plattenpresse 2“ (6 × 2 m), je eine Form, eine Plattensäge, ein Hobel. Migration: neue Spalten leer; vorhandene Betriebsmittel der Art „Form“ bleiben, Umstellung auf „Pressform“ von Hand | nichts Neues | 3 Tage |
-| **P2 Kalkulation 5d Plattenpressen** | Einsatzgewicht, Presszeit, Belegung, Energie, Mahlgut-Rückführung; Tabellen in KA11; Sollwerte aus Abschnitt 6 | P1 | 5 Tage |
+| **P2 Presszeiten** | Pflegetabelle Heizen, Halten, Kühlen je Material und Dicke, wahlweise je Presse, mit Vorbereitungs- und Entnahmezeit; Zeitvorschlag im Arbeitsgang. Keine Detailkalkulation | P1 | 1 Tag |
 | **P3 Chargen der Pressung** | Rohmaß an der Charge „Pressung“, Teilung in Lagerplatte, Zuschnitt, Rest mit Massenprobe; Vorlage Großformat | P1 | 2 Tage |
 | **P4 Pressauftrag** | Fertigungsauftrag Pressen mit Folgegängen, Rückmeldung am Terminal, Zugang Lagerplatte, Rezeptur und Pressprogramm aus `technik`, internes Blatt | `auftrag`, `lager`, `fertigung`, `technik` | 8 Tage |
 | **P5 Planung** | Pressenbelegung, Reihenfolge nach Farbe und Sorte, Rohstoffbedarf an den Einkauf | `plantafel`, `einkauf` | 5 Tage |
@@ -215,6 +220,4 @@ P1 ist das kleinste sinnvolle Paket: Danach sind Pressen und Formate pflegbar, u
 4. **Ab welcher Rohdicke gilt eine Platte als „ganz dick“, und welche Presse kann welchen Bereich?** *Empfehlung:* kein fester
    Begriff im Programm, sondern „Rohdicke von–bis“ je Presse; für den Demobetrieb wird ein Bereich angenommen, die echten Werte
    kommen mit den Maschinen.
-5. **Woher kommen die Presszeiten?** *Empfehlung:* Pressprogramm je Werkstoff und Dickenbereich mit Minuten je Millimeter für Heizen,
-   Halten und Kühlen plus festen Zeiten, vom Betrieb gepflegt und als Richtwert gekennzeichnet; später Vorschlag aus den
-   gemessenen Zyklen.
+5. **Woher kommen die Presszeiten?** Entschieden: Tabelle „Presszeiten“, siehe Anfang des Dokuments.

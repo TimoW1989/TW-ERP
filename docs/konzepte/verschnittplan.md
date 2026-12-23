@@ -15,10 +15,22 @@ sind Chargen des Plattenartikels mit eigenen Maßen; Zuschnittpreis über Kilopr
 Dicke; **Schnittfuge vorläufig 5 mm bis einschließlich 100 mm Dicke, darüber 7 mm**, als pflegbare Staffel. Der Begriff heißt **Regenerat**
 (Anzeige und Belege; interne Schlüssel und ältere Konzepte sagen noch „Rezyklat“).
 
-**Was nicht feststeht** und deshalb überall eine **pflegbare Vorgabe** ist, nie ein fester Wert im Programm: Besäumrand, Mindestmaß eines
-verwertbaren Rests, Hobelzugabe, Kantenzugabe, Grenzen von Säge und Hobel, Pressformate. Zahlen dazu in diesem Dokument sind
-**Beispielwerte** zum Nachrechnen. Fehlt eine Vorgabe, rechnet das System nicht mit einem erfundenen Wert, sondern nennt das fehlende Feld
-und fragt im Rechner danach.
+**Entscheidungen des Inhabers vom 24.12.2026** (gehen älteren Stellen in diesem Dokument vor):
+
+- **Zwei Nutzungen:** (1) Der Vertrieb verkauft Zuschnitte. (2) AV und Kalkulation suchen sinnvolle **Rohmaße für Fertigteile aus
+  Kunststoff**: Fertigmaß, Aufmaß je Seite, Teile je Zuschnitt; übernommen wird per Knopf (V2). **Metall** (Blechformate, Stangen nach
+  Länge, Schachteln beim Laser) ist ein eigener zweiter Schritt und hier nicht enthalten.
+- **Schnittfuge:** bis einschließlich 100 mm Dicke 5 mm, darüber 7 mm, beide pflegbar; Schalter „immer mit fester Fuge rechnen“; je Plan
+  überschreibbar. Der Plan meldet, wenn die andere Fuge die Stückzahl ändert, und warnt, wenn es nur ganz genau passt. Eine
+  **Preisrechnung** nimmt immer 7 mm.
+- **Hobeln:** höchstens 1,0 mm je Durchgang (Schätzung, an der Maschine pflegbar), immer beide Seiten; Mindestzugabe **insgesamt 2 mm**
+  (pflegbar). Fertig 20 mm braucht also mindestens 22 mm Rohdicke.
+- **Mindestrest** 150 × 500 mm. **Der Kilopreis enthält den Verschnitt schon:** Der Plan ändert keinen Preis, und kein Preis hängt an
+  einer erhofften Sammelplatte.
+- Sägen, Hobeln und Plattenpressen bekommen **keine Detailkalkulation**, nur einfache Zeitwerte an der Maschine.
+
+**Was nicht feststeht**, ist eine **pflegbare Vorgabe**, nie ein fester Wert im Programm: Besäumrand, Aufmaß, Grenzen von Säge und Hobel,
+Pressformate. Fehlt eine Vorgabe, nennt das System das fehlende Feld und fragt im Rechner danach.
 
 ## 1 Nutzen und Ablauf je Rolle
 
@@ -49,14 +61,15 @@ Stufen der Automatik (F16): Im Angebot wird **vorbelegt** (Hinweis ohne Wirkung 
 | Maße | Geplant wird das Nennmaß. Toleranz Länge/Breite nach DIN ISO 2768-m (über 120 bis 400 mm ±0,5; über 400 bis 1000 ±0,8; über 1000 bis 2000 ±1,2; über 2000 bis 4000 ±2 mm) oder die der Position. Kante „gehobelt“ oder „gefast“ und engere Toleranzen bekommen eine **Kantenzugabe** je Seite (Vorgabe); geplant wird dann das Sägemaß | Die Toleranz ändert nicht die Aufteilung, nur das Sägemaß |
 | Menge | Über mehrere Platten; gleiche Aufteilungen werden zu „3 × Plan A“ zusammengefasst | Gleiche Pläne schneidet die Säge mit einer Einstellung, bei Paketschnitt gestapelt |
 | Mischung | Alle Teile gleicher Sorte, Farbe, Regenerat-Einordnung, Oberfläche und Ausgangsdicke in einem Plan (Abschnitt 2.5 für mehrere Aufträge) | Kleine Teile füllen die Lücken der großen |
-| Dicke | Nötige Ausgangsdicke `≥ Endstärke + 2 × Hobelzugabe`, sobald gehobelt werden muss (Zwischenstärke, Toleranz enger als die der Platte). Passt die Lagerplatte in Nenndicke zur Toleranz, wird nicht gehobelt. Vorgeschlagen wird die dünnste passende Dicke, zuerst mit Bestand | Preisbasis bleibt die Ausgangsdicke (bestätigt, Konzept Platten) |
+| Dicke | Nötige Ausgangsdicke `≥ Endstärke + Mindestzugabe insgesamt` (Vorgabe 2 mm), sobald gehobelt werden muss (Zwischenstärke, Toleranz enger als die der Platte). Passt die Lagerplatte in Nenndicke zur Toleranz, wird nicht gehobelt. Vorgeschlagen wird die dünnste passende Dicke, zuerst mit Bestand | Preisbasis bleibt die Ausgangsdicke (bestätigt, Konzept Platten) |
 | Formate | Kandidaten: Reststücke, jedes Lagerformat des Plattenartikels, jede zulässige Pressplatte. Eine Pressplatte ist nur zulässig, wenn Presse und Form die **Rohdicke** `= Nenndicke + Aufmaß` können ([Pressen](pressen.md), Abschnitt 5). Ausgeschlossene Formate stehen im Vergleich mit Grund | Dicke Platten gehen nur auf bestimmte Pressen (Inhaber) |
 | Reste zuerst | Reihenfolge der Ausgangsstücke: passende Reststücke (kleinstes zuerst), dann angebrochene, dann ganze Platten. Ein Rest wird nur genommen, wenn er danach nicht in mehrere nicht verwertbare Stücke zerfällt | Der Bestand an Resten sinkt, statt zu wachsen |
 | Regenerat | Nur Platten und Reste, deren Charge für jeden Kunden auf der Platte zulässig ist (F11) | Die Sperre gilt auch beim Zuschnitt |
 
 ### 2.2 Schnittfuge
 
-- **Staffel nach Dicke an der Säge** (`ressourcen`): Start bis 100 mm 5 mm, darüber 7 mm (Inhaber, vorläufig, pflegbar).
+- **Staffel nach Dicke** in den Zuschnittvorgaben (`OMB2`): bis 100 mm 5 mm, darüber 7 mm. Sie gilt für den ganzen Betrieb und auch, solange
+  keine Säge angelegt ist; die Grenzen der Anlage stehen an der Säge.
 - Maßgeblich ist die **Dicke beim Sägen**: bei „Sägen → Hobeln“ die Ausgangs- bzw. Rohdicke, bei „Hobeln → Sägen“ die Endstärke.
 - Einstellung **„Verschnittplan immer mit fester Fuge rechnen“** mit Wert (z. B. 7 mm). Ist sie an, gilt sie statt der Staffel.
 - Die verwendete Fuge steht in jedem Plan, im Vergleich und auf dem Ausdruck. Sie ist **je Plan übersteuerbar** (Herkunft sichtbar:
@@ -103,7 +116,7 @@ Empfohlen wird nach **fester Rangfolge** statt gewichteter Summe, weil sie sich 
 1. Bedarf vollständig gedeckt und an der Säge ausführbar,
 2. kleinster Abfallanteil (auf ganze Prozent der Einsatzfläche gerundet, damit Kleinstunterschiede nicht entscheiden),
 3. wenigste angefangene Platten,
-4. wenigste Schnitte,
+4. wenigste Schnittstufen (einmal weniger drehen), dann wenigste Schnitte,
 5. größter zusammenhängender Rest,
 6. feste Reihenfolge der Kandidaten (Rest vor Lagerplatte vor Pressplatte, kleineres Format zuerst, „gerade“ vor „gedreht“).
 
@@ -148,15 +161,12 @@ Nummer, Position, Kunde, Termin); der Rechner `KA31` setzt sie auf „ohne Beleg
 
 ## 3 Preis und Kalkulation ohne doppelten Verschnitt
 
-Heute: Zuschnittpreis = Gewicht des Zuschnitts in Ausgangsdicke × Kilopreis. Ob der Kilopreis schon einen mittleren Verschnitt enthält,
-ist nicht gesagt (Frage 4). Deshalb gilt:
+Zuschnittpreis = Gewicht des Zuschnitts in Ausgangsdicke × Kilopreis. Es gilt:
 
-1. **Ein Schalter an der Preisliste** (`preise`): „Verschnitt im Kilopreis enthalten“ ja/nein, Vorgabe **ja**. Er ist die eine Quelle
-   für diese Aussage.
-2. **Schalter ja:** Der Plan ändert den Kundenpreis nicht. Er liefert den Hinweis an den Vertrieb und intern die Gegenüberstellung
-   „berechnetes Gewicht gegen Materialeinsatz laut Plan“.
-3. **Schalter nein:** Der nicht verwertbare Abfall der Position kommt als eigener Schritt „Verschnitt laut Plan“ in den Rechenweg des
-   Preises. Verwertbarer Rest wird nie berechnet.
+1. **Der Kilopreis enthält den Verschnitt** (entschieden). Ein Schalter an der Preisliste entfällt.
+2. Der Plan ändert den Kundenpreis nicht. Er liefert den Hinweis an den Vertrieb und intern die Gegenüberstellung „berechnetes Gewicht
+   gegen Materialeinsatz laut Plan“.
+3. Wo eine Preisrechnung eine Fuge braucht, nimmt sie 7 mm: Das Ergebnis stimmt dann mit jedem Blatt.
 4. **Wer den Rest trägt:** Verwertbarer Rest und Lagerplatten aus dem Rest gehen zum Materialwert ins Lager (Haus). Abfall geht als
    Mahlgut in das Regenerat und wird im Preis nicht gutgeschrieben (bestehende Annahme). Ausnahme auf Entscheidung des Vertriebs:
    **„ganze Platte berechnen“** an der Position, wenn der Rest nicht verkäuflich ist (Sonderfarbe, Pressung nur für diesen Auftrag);
@@ -178,12 +188,11 @@ ist nicht gesagt (Frage 4). Deshalb gilt:
 | Angabe | Führt | Pflege | Stand |
 |---|---|---|---|
 | Lagerformat L × B, Nenndicke, Oberfläche, Sorte, Farbe, Regenerat-Einordnung | `material`, Plattenartikel | `MM01`/`MM02` | vorhanden |
-| Mindestmaß verwertbarer Rest, Hobelzugabe je Seite, Kantenzugabe je Kantenart, Besäumrand Lagerplatte, Drehen als Vorgabe, feste Fuge für den Plan, Zeitfenster für Sammelplatten | `material`, **Zuschnittvorgaben** je Mandant, optional je Werkstoff und Dickenbereich | neu `OMB2` | Lücke |
-| Fugenstaffel nach Dicke und alle Grenzen aus Abschnitt 2.3 | `ressourcen`, Arbeitsplatz Säge | `CR02` | Lücke (Arbeitsraumdaten gibt es bisher nur für Fräsen) |
-| Arbeitsbreite, Mindestlänge, Dickenbereich des Hobels | `ressourcen`, Arbeitsplatz Hobel | `CR02` | Lücke (im Konzept Platten vorgesehen) |
+| Fugenstaffel, feste Fuge, Mindestrest, Hobelzugabe insgesamt, Aufmaß je Seite und Abstand bei Fertigteilen, Besäumrand Lagerplatte, Drehen als Vorgabe; später Zeitfenster für Sammelplatten | `material`, **Zuschnittvorgaben** je Mandant | `OMB2` | V1 |
+| Grenzen aus Abschnitt 2.3 | `ressourcen`, Arbeitsplatz Säge | `CR02` | V1: Schnittlänge, Schnitthöhe, Anschlagmaß, kleinstes Teil, Schnittstufen, Plattengewicht |
+| Größter Span je Durchgang; später Arbeitsbreite, Mindestlänge, Dickenbereich | `ressourcen`, Arbeitsplatz Hobel | `CR02` | V1: Span je Durchgang |
 | Pressformat, Besäumrand, zulässige Rohdicke | `ressourcen`, Pressform und Presse | [Pressen](pressen.md) | Lücke |
 | Reststück mit Maßen; Bestand und Reservierung | `material` (Charge); `lager` | Rückmeldung | Charge vorhanden, `lager` geplant |
-| „Verschnitt im Kilopreis enthalten“ | `preise`, Preisliste | `VK12` | Lücke |
 | Ergebnis des Plans an der Position (Weg, Format, Fuge, Stück je Platte, Kennzahlen) als Stand von damals (B7) | `angebot` bzw. `auftrag`, Zuschnittangaben | – | Lücke |
 | Freigegebener Schnittplan: Platten, Teile mit Herkunft, Schnittfolge, Rückmeldung | `fertigung` (Sägeauftrag) | AV | geplantes Modul |
 
@@ -194,7 +203,7 @@ ist nicht gesagt (Frage 4). Deshalb gilt:
 | `material` (Schicht 2) | **Rechenkern** als reine Fachlogik: Teile mit Herkunft, Ausgangsstücke, Fuge, Ränder, Mindestrest und Sägegrenzen hinein; Platten mit Schnittbaum, Schnittfolge, Reste, Kennzahlen und Schranke heraus. Kennt weder Säge noch Presse als Stammsatz. Dazu Zuschnittvorgaben und Lagerformate | neu `IVerschnittrechner`, `IZuschnittvorgaben`; `IArtikelAuskunft` liefert die Lagerformate zu Sorte, Farbe, Dicke |
 | `ressourcen` (Schicht 2) | Sägedaten, Hobeldaten, Pressformate | `IArbeitsplatzAuskunft` und `IBetriebsmittelAuskunft` ergänzt |
 | `kalkulation` (Schicht 3) | **Zuschnittplanung**: sammelt Vorgaben, Formate und Maschinengrenzen, ruft den Rechenkern je Weg, vergleicht, liefert die Mengenhinweise. Dieselbe Regel wie „Plattenaufteilung“ der Detailkalkulation Sägen (dort als Auskunft vorgesehen, nicht kopiert) | neu `IZuschnittplanung` |
-| `preise` | Schalter an der Preisliste; Schritt „Verschnitt laut Plan“ nur, wenn der Aufrufer den Abfall mitgibt | `Zuschnittanfrage` um den Abfallanteil ergänzt |
+| `preise` | nichts: der Kilopreis enthält den Verschnitt | – |
 | `angebot`, `auftrag` | Hinweis an der Zeile, Vergleich, Ergebnis als Stand von damals; geben vorhandene Reste mit, sobald `lager` da ist | nutzen `IZuschnittplanung` optional (T4); ohne sie bleibt alles wie heute |
 | `lager` | Reste und Platten mit Maßen, Reservierung für den Plan | `IBestandAuskunft`, `ILagerbuchung` |
 | `fertigung`, Baustein `halbzeug`, `terminal` | Sägeauftrag mit Plan, Rückmeldemaske, Rest anlegen, Mahlgut buchen | `IRueckmeldemaske`, `IChargen` |
@@ -271,8 +280,8 @@ Kommt spätestens mit Fertigung und Logistik; hier nur eingeplant, damit der Pla
 
 | Paket | Inhalt | Braucht | Aufwand grob |
 |---|---|---|---|
-| **V1 Rechenkern und Rechner** | `IVerschnittrechner` mit allen Sollwerten aus Abschnitt 6 und Herkunft je Teil, Zuschnittvorgaben `OMB2`, Fugenstaffel und Grenzen an der Säge, Rechner `KA31` mit Vergleich der Lagerformate, Skizze, Schnittfolge und Druck. Pressplatten, sobald [Pressen](pressen.md) Paket P1 da ist | nichts Neues | 6 bis 7 Tage |
-| **V2 Angebot und Kalkulation** | Hinweis an der Zuschnittzeile, Vergleich aus `VA21`, Ergebnis als Stand von damals, Schalter an der Preisliste, „ganze Platte berechnen“, „Verschnitt aus Plan“ an der Materialposition, Schnittzahl für die Sägezeit (Detailkalkulation 5c) | V1 | 4 Tage |
+| **V1 Rechenkern und Rechner** | `IVerschnittrechner` mit allen Sollwerten aus Abschnitt 6 und Herkunft je Teil, Zuschnittvorgaben `OMB2`, Grenzen an der Säge, Rechner `KA31` für beide Nutzungen mit Vergleich der Lagerformate, Skizze, Schnittfolge und Druck. Pressplatten und Reste als Format von Hand | nichts Neues | 6 bis 7 Tage |
+| **V2 Angebot und Kalkulation** | Hinweis an der Zuschnittzeile, Vergleich aus `VA21`, Ergebnis als Stand von damals, „ganze Platte berechnen“, „Verschnitt aus Plan“ und Rohmaß an der Materialposition (Übernahmeknöpfe) | V1 | 4 Tage |
 | **V3 Auftrag und AV** | Sammelplan über Positionen, Aufträge und Kunden (Abschnitt 2.5), Wahl Hobeln/Sägen, freigegebener Plan mit Nummer, Version und Ausdruck | `auftrag` | 5 Tage |
 | **V4 Lager und Säge** | Reste und Platten aus dem Bestand, Reservierung, Rückmeldung am Terminal, Rest als Charge, Mahlgut, Restpostenliste, Kostenaufteilung in der Nachkalkulation | `lager`, `fertigung` | 6 Tage |
 | **V5 Aufkleber** | Abschnitt 4.5 | `fertigung`, `lager`; `versand` für Packstücke | 3 Tage |
@@ -293,7 +302,7 @@ zusätzlich durch eine unabhängige vollständige Suche über alle durchgehenden
 | 3 | Pressplatte 6100 × 2080, Fuge 5, ohne Besäumen | gerade: 6105÷510 → 11, 2085÷310 → 6 = 66; gedreht: 19 × 4 = 76; **gemischt**: 18 Spalten gedreht (5580) + 1 Spalte gerade (510) = 6090 ≤ 6105 → 72 + 6; Flächenschranke 80 | **78 Stück**, 12.013.950 ÷ 12.688.000 = **94,69 %** (nur gedreht: 76 Stück, 92,26 %, wie überschlagen) |
 | 4 | wie 3, Besäumen 20 mm je Seite → 6060 × 2040 | gedreht: 6065÷310 → 19, 2045÷510 → 4 (4 × 505 + 3 × 5 = 2035 ≤ 2040); gemischt: 5580 + 510 = 6090 > 6065, also 17 + 1 Spalten = 74 | **76 Stück** (bestätigt); 92,26 % der Rohplatte |
 | 5 | 30 Stück, Wege im Vergleich | A: 3 × 2050 × 1020 (12 + 12 + 6; dritte Platte 3 Spalten gedreht = 930 mm, Rest 1120 × 1020): Einsatz 6.273.000, verwertbar 2 × 193.800 + 1.142.400 = 1.530.000, Abfall 122.250 = 1,95 %. B: 2 × 3050 × 1250 (22 + 8; zweite Platte 2 Spalten gerade = 1020 mm, Rest 2030 × 1250): Einsatz 7.625.000, verwertbar 237.500 + 2.537.500, Abfall 186.450 + 42.800 = 229.250 = 3,01 % | Schranke A 3 Platten, B 2 Platten, beide erreicht; empfohlen **A** (Abfall 2 % gegen 3 %), je eine angefangene Platte |
-| 6 | Rest zuerst: 5 Stück, Rest 1120 × 1020 im Bestand | 1125÷310 → 3 Spalten × 2 = 6 ≥ 5 | **keine neue Platte**; neue Reste 190 × 1020 und 305 × 510, beide verwertbar |
+| 6 | Rest zuerst: 5 Stück, Rest 1120 × 1020 im Bestand | 1125÷310 → 3 Spalten × 2 = 6 ≥ 5 | **keine neue Platte**; neue Reste 190 × 1020 und 305 × 510. Das System legt reihenweise: 190 × 505 und 500 × 505, gleich viel in ganzen Prozent, aber der größere Einzelrest (Rang 5) |
 | 7 | Mischung auf 2050 × 1020: 2 × 1000 × 600 und 6 × 400 × 300 | 2 × 1000 + 2 × 5 = 2010 ≤ 2050; Streifen daneben 1020 − 600 − 5 = 415 hoch: 400 × 300 gedreht, 2055÷305 → 6 | **eine Platte** (Schranke 1); Ausbeute 1.920.000 ÷ 2.091.000 = **91,82 %**; Reste 220 × 415 und 40 × 600 sind Abfall |
 | 8 | Dicke Platte 120 mm → **Fuge 7**; Pressplatte 4100 × 2080, Besäumen 20 → 4060 × 2040; Format 6100 × 2080 mit größter Rohdicke 100 mm (Beispielwert) | 6100 × 2080 **scheidet aus** (Rohdicke über 100 mm). Gedreht: 4 × 505 + 3 × 7 = 2041 > 2040, also nur 3 Reihen. Plan: 2 Reihen gedreht je 13 (13 × 305 + 12 × 7 = 4049) = 26, Höhe 1024; darunter 3 Reihen gerade je 7 (3577 lang, 929 hoch) = 21; im Feld daneben 476 × 929 ein Stück gedreht; Flächenschranke 52 | **48 Stück** (4 Schnittstufen), 7.393.200 ÷ 8.528.000 = **86,69 %** der Rohplatte; mit höchstens 2 Schnittstufen **47**. Mit 5 mm Fuge wären es 52 |
 | 9 | Hinweis im Angebot: 10 Stück auf 2050 × 1020 | 12 − 10 | „fasst 12, 2 Plätze frei“ |
@@ -308,25 +317,12 @@ seine Herkunft; ohne Fuge gibt es kein Ergebnis, sondern die Meldung am Feld.
 
 ## 7 Entschieden und offen
 
-**Entschieden (Inhaber, 23.12.2026):** Schnittfuge bis einschließlich 100 mm Dicke 5 mm, darüber 7 mm, als pflegbare Staffel; dazu die
-Einstellung „immer mit fester Fuge rechnen“; Fuge im Plan sichtbar und übersteuerbar. Pressplatte als gleichwertiger Weg. Plan muss an
-der Säge ausführbar sein. Teile mehrerer Kunden auf einer Platte und Aufkleber werden eingeplant.
+**Entschieden:** siehe Anfang des Dokuments. Dazu weiterhin: Pressplatte als gleichwertiger Weg; der Plan muss an der Säge ausführbar
+sein; Teile mehrerer Kunden auf einer Platte und Aufkleber werden eingeplant.
 
-**Fragen an den Inhaber:**
+**Offen, bis die Maschinen feststehen:**
 
-1. **Welche Grenzen hat die Säge** (größte Schnittlänge, Schnittstufen, kleinster Streifen, Paketschnitt)? *Empfehlung:* Bis die Säge
-   feststeht, mit Demowerten als Annahme und höchstens drei Schnittstufen (Längs-, Quer-, Nachschnitt) planen. So bleiben die Pläne
-   einfach zu sägen; mehr Stufen bringen selten mehr als ein oder zwei Stück je Platte (Beispiel 8).
-2. **Werden Lagerplatten und Reststücke vor dem Zuschnitt besäumt?** *Empfehlung:* nein, Vorgabe 0 mm, weil Lagerplatten besäumt aus der
-   Pressaufteilung kommen und Reste gesägte Kanten haben; ein Anschnitt bleibt je Platte zuschaltbar.
-3. **Ab welchem Maß ist ein Rest verwertbar?** *Empfehlung:* Start mit kürzerer Kante ≥ 150 mm und längerer ≥ 500 mm, pflegbar; alles
-   darunter ist Mahlgut. Ein zu kleines Mindestmaß füllt das Lager mit Resten, die niemand mehr nimmt.
-4. **Enthält der Kilopreis für Zuschnitte schon einen mittleren Verschnitt?** *Empfehlung:* ja als Vorgabe. Der Plan ändert den Preis
-   dann nicht, sondern zeigt dem Vertrieb Hinweis und Materialeinsatz; „ganze Platte berechnen“ bleibt eine bewusste Entscheidung je
-   Position. So wird Verschnitt nie zweimal berechnet.
-5. **Welche Hobelzugabe je Seite gilt, und erfüllt eine gehobelte Lagerplatte in Nenndicke die ±0,2 mm ohne Nachhobeln?**
-   *Empfehlung:* Zugabe als Vorgabe je Dickenbereich; die Lagerplatte in Nenndicke gilt als passend, gehobelt wird nur bei
-   Zwischenstärke oder engerer Toleranz. Ohne Zugabe fragt das System wie heute nach der Ausgangsdicke.
-6. **Wann soll die Pressplatte vorgeschlagen werden, und darf immer gedreht werden?** *Empfehlung:* Beide Wege stehen immer
-   nebeneinander; vorgeschlagen wird die Pressplatte, wenn der Bestand an Lagerplatten nicht reicht oder der Bedarf einen einstellbaren
-   Anteil der nutzbaren Pressplatte füllt; der Rest wird in Lagerformate geteilt. Drehen ist erlaubt und je Position abschaltbar.
+1. Grenzen der Säge. Ohne gepflegte Säge plant das System mit höchstens drei Schnittstufen und sagt, dass die Grenzen fehlen.
+2. Besäumen von Lagerplatten und Reststücken: Vorgabe 0 mm, je Format überschreibbar.
+3. Aufmaß je Seite für Fertigteile: keine Vorgabe ausgeliefert, der Rechner fragt danach.
+4. Drehen ist erlaubt und je Zeile abschaltbar; dass keine Richtung zu beachten ist, bleibt eine Annahme.

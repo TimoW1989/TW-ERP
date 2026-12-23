@@ -355,6 +355,52 @@ internal sealed class EinstellungEintrag : IMandantEigen
     public int Version { get; set; }
 }
 
+/// <summary>Tabelle <c>material.zuschnittvorgabe</c>: Vorgaben für Zuschnitte, eine Zeile je Mandant (fehlt sie, gilt <see cref="Domain.Zuschnittregeln.Auslieferung"/>).</summary>
+[Protokolliert("Zuschnittvorgaben", Schluessel = nameof(MandantNummer))]
+internal sealed class ZuschnittvorgabeEintrag : IMandantEigen
+{
+    public string MandantNummer { get; set; } = "";
+
+    [AuchBeimAnlegen]
+    public decimal FugeMm { get; set; }
+
+    [AuchBeimAnlegen]
+    public decimal FugeGrenzdickeMm { get; set; }
+
+    [AuchBeimAnlegen]
+    public decimal FugeDickMm { get; set; }
+
+    /// <summary>Gilt statt der Staffel; null = Staffel nach Dicke.</summary>
+    [AuchBeimAnlegen]
+    public decimal? FesteFugeMm { get; set; }
+
+    [AuchBeimAnlegen]
+    public decimal RestKurzMm { get; set; }
+
+    [AuchBeimAnlegen]
+    public decimal RestLangMm { get; set; }
+
+    [AuchBeimAnlegen]
+    public decimal BesaeumrandMm { get; set; }
+
+    [AuchBeimAnlegen]
+    public decimal HobelzugabeMm { get; set; }
+
+    [AuchBeimAnlegen]
+    public decimal? AufmassMm { get; set; }
+
+    [AuchBeimAnlegen]
+    public decimal? TeileabstandMm { get; set; }
+
+    [AuchBeimAnlegen]
+    public bool Drehen { get; set; }
+
+    [NichtProtokolliert]
+    public DateTimeOffset GeaendertAm { get; set; }
+
+    public int Version { get; set; }
+}
+
 /// <summary>
 /// Tabelle <c>material.belegvorlage</c>: Belegangaben einer Vorlage, die der Mandant anders haben will als die Vorgabe im Code. Ohne Zeile und ohne Angaben
 /// gilt die Vorgabe; die Zeile bleibt nach dem Zurücksetzen stehen, damit die Version weiterzählt.

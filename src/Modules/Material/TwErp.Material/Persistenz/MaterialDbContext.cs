@@ -21,6 +21,8 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
 
     public DbSet<EinstellungEintrag> Einstellungen => Set<EinstellungEintrag>();
 
+    public DbSet<ZuschnittvorgabeEintrag> Zuschnittvorgaben => Set<ZuschnittvorgabeEintrag>();
+
     public DbSet<BelegvorlageEintrag> Belegvorlagen => Set<BelegvorlageEintrag>();
 
     public DbSet<ChargeEintrag> Chargen => Set<ChargeEintrag>();
@@ -232,6 +234,23 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
             e.Property(x => x.PressblankPlusMm).HasPrecision(8, 3);
             e.Property(x => x.LaengeBreiteNorm).HasMaxLength(Toleranzvorgaben.NormMaxLaenge);
             e.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<ZuschnittvorgabeEintrag>(z =>
+        {
+            z.ToTable("zuschnittvorgabe");
+            z.HasKey(x => x.MandantNummer);
+            z.Property(x => x.FugeMm).HasPrecision(6, 1);
+            z.Property(x => x.FugeGrenzdickeMm).HasPrecision(6, 1);
+            z.Property(x => x.FugeDickMm).HasPrecision(6, 1);
+            z.Property(x => x.FesteFugeMm).HasPrecision(6, 1);
+            z.Property(x => x.RestKurzMm).HasPrecision(6, 1);
+            z.Property(x => x.RestLangMm).HasPrecision(6, 1);
+            z.Property(x => x.BesaeumrandMm).HasPrecision(6, 1);
+            z.Property(x => x.HobelzugabeMm).HasPrecision(6, 1);
+            z.Property(x => x.AufmassMm).HasPrecision(6, 1);
+            z.Property(x => x.TeileabstandMm).HasPrecision(6, 1);
+            z.Property(x => x.Version).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<ArtikelIndexEintrag>(i =>
