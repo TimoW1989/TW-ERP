@@ -307,12 +307,24 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        Materialpositionen und Richtpreisen der Kalkulation ebenso schützen (`IWerkstoffverwendung`).
        **Stand Belegdienst:** Modul `druck`, OVT1 mit Briefkopf, Logo, Textbausteinen und Muster-Beleg; ausgegebene Belege unveränderlich im `dms`. Offen: unter Linux nur gebaut und in der CI getestet, nicht
        bedient; kein PDF/A und keine Auszeichnung für Vorleseprogramme; Bilddaten eines JPEG prüft erst der Betrachter.
-   **Nächste Wellen** (Paketschnitt in [Angebot](konzepte/angebot.md) 13 und [Preise](konzepte/preise.md) 12):
-   13. **Welle 6:** zuerst Verträge V (`IAnfragemappe`, `KalkulationInfo`, Ansprechpartner und Belegtexte in `IKundenAuskunft`), dann gleichzeitig **`angebot` Paket 1** (Angebot aus der Anfrage bis zum PDF) und
-       **`preise` Paket 2** (Zuschnitt nach Maß, Matrix, Auffüllen auf den Mindestauftragswert, Zuschläge, `OVK1`).
-   14. **Welle 7:** `angebot` 2 (Zuschnitt und Lagerartikel) mit `preise` 3 (Vereinbarung und Pflege).
-   15. **Welle 8:** `angebot` 3 (Freigabe, Nachfassen, Absage, Annahme) mit `partner` Paket 4 (Kundenblatt).
-   16. **Welle 9:** `angebot` 4 (Komfort) mit `preise` 4 (Einsatzmaterial, ändert `kalkulation`); Teile direkt in der Baugruppe anlegen, wenn `kalkulation` ohnehin offen ist, sonst früher als eigenes kleines Paket.
+   13. ~~**Welle 6**~~ (umgesetzt 23.12., Konzepte [Angebot](konzepte/angebot.md), [Preise](konzepte/preise.md), [Artikelanlage](konzepte/artikelanlage.md)):
+       **Stand Firmendaten:** OX02 je Mandant mit Pflichtangaben nach Rechtsform und Belegart, mehreren Bankverbindungen (eigenes Recht, alt und neu in der Rückfrage) und Seitenfuß aus den Feldern, deutsch und
+       englisch. Ohne Pflichtangaben kein endgültiger Beleg; Demobelege tragen DEMOBELEG auf jeder Seite.
+       Offen: Prüfliste der Pflichtangaben (§ 35a GmbHG, § 80 AktG, §§ 37a, 125, 177a HGB, § 14 UStG, § 31 UStDV) und die englischen Fachwörter für Platten **fachkundig prüfen**; Prüfziffer der USt-IdNr. gibt es
+       zweimal (`partner`, `druck`), gehört in den Kern; Textbausteine lassen sich nur für Angebote anlegen, der Server kann alle Belegarten.
+       PDF/A-3 mit eingebetteter Rechnung geht mit PdfPig und eigenem Nachtrag am Dateiende (Probe); offen sind die Prüfung mit einem PDF/A-Prüfprogramm und die XMP-Erweiterung für ZUGFeRD.
+       **Stand `preise` Paket 2:** Zuschnitt nach Maß (VK33) mit Abtrag, Zuschlägen und Auffüllen auf den Mindestauftragswert, Matrix in VK11 bis VK13, Regeln in OVK1, Mindestpreis je Zeile, interner Hinweis „größere
+       Menge kostet weniger“. Fünf Zuschnitte nacheinander: 17 Felder, 4 Klicks (gezählt vor dem Feld „Oberfläche“).
+       **Stand Verträge V und `angebot` Paket 1:** Angebot aus der Anfrage bis zum PDF (VA21 bis VA23) mit Staffel, Nachlass, Einmalkosten, Versionen und Ablage im `dms`; Angaben zum Artikel an jeder Position.
+       Offen: Die Freigabegrenzen (10.000 €, 5 % Nachlass) sperren erst ab Paket 3, bis dahin nur Hinweis; Alternativen und optionale Positionen kann der Rechenkern, erfassen lassen sie sich mit Paket 2; kein Ablauf, kein Nachfassen, keine Annahme; Mappe von Hand auf „Angeboten“ setzen; Einstellungen nur über
+       die API; englischer Beleg und „E-Mail vorbereiten“ (Paket 4). Beim Kalkulieren aus der Anfrage entsteht keine Partnerzuordnung zur Kalkulation, die Nummer kommt ersatzweise aus der Anfrage.
+   **Nächste Wellen** (Paketschnitt in [Angebot](konzepte/angebot.md) 13, [Preise](konzepte/preise.md) 12 und [Belegangaben](konzepte/belegangaben.md) 8):
+   14. **Welle 7:** Belegangaben **B1**, dann **`angebot` 2** (Zuschnitt und Lagerartikel). Zuerst Vertrag und Katalog in `material` und `Belegposition` in `druck`, dann gleichzeitig Angebot und Pflegeseite. Dafür liegt
+       bereit: `IPositionsangaben` in `Positionsangaben.cs` des Angebots wird durch den Vertrag ersetzt; `Preisergebnis.Ware` beschreibt den Zuschnitt, `Belegposition.Zuschnitt` und `Mengenzeile.Stueck` nehmen ihn auf (ohne
+       `Zuschnitt` erkennt der Belegdienst eine Zuschnittposition nicht und lehnt nichts ab); `Belegregeln.Mengenvorteile` liefert den Hinweis zur größeren Menge: nur am Bildschirm, mit Nachlass umrechnen, bei Preis von
+       Hand weglassen.
+   15. **Welle 8:** `angebot` 3 (Freigabe, Nachfassen, Absage, Annahme) mit `preise` 3 (Vereinbarung und Pflege).
+   16. **Welle 9:** `angebot` 4 (Komfort) mit `partner` Paket 4 (Kundenblatt) und `preise` 4 (Einsatzmaterial, ändert `kalkulation`); Teile direkt in der Baugruppe anlegen, wenn `kalkulation` ohnehin offen ist, sonst früher als eigenes kleines Paket.
    17. Danach Ausbau `vorgang` → `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` →
        `plantafel` CNC → `versand` → `faktura`; **A4** Anbindungen der Anfrage jeweils mit dem Modul.
    Nach jedem Paket eine Testrunde in wechselnder Rolle (Kalkulator, AV, Vertrieb, Meister, Lager/Einkauf,
@@ -808,8 +820,27 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   Direktlinks `#/t/<Code>` bleiben). Launchpad-Gruppe heißt „Ressourcen“ statt „Arbeitsvorbereitung“; die
   Leitplanke F13 nennt nur den umbenannten Test (`RessourcenDatenbankTests`), die Regel selbst ist unverändert.
 
+- Welle 6, Firmendaten (23.12.): Sitz in Deutschland, danach werden Postleitzahl, USt-IdNr. und Register geprüft; andere Rechtsformen laufen unter „Sonstige“ (nur Name und Anschrift Pflicht). Vorsitz des Aufsichtsrats ist
+  bei der AG Pflicht, bei der GmbH wahlweise. „Gutschrift“ ist die Korrektur einer eigenen Rechnung. Bank und AGB sind Empfehlungen; die Steuernummer steht nur ohne USt-IdNr. auf dem Beleg. Bedingte Fälle
+  (innergemeinschaftlich, Kleinbetrag, Kleinunternehmer) entscheidet das Rechnungsmodul. Eine Entwicklungsumgebung ohne Kennung druckt Demobelege. Bei der W-IdNr. ist nur der Aufbau geprüft. Fehlende Kanten sind ein Hinweis.
+- Welle 6, Preise (23.12.): Bei mehreren Sorten, Farben oder Oberflächen fragt die Auskunft, sie wählt nie selbst; gibt es dieselbe Platte als Neuware und Rezyklat, nimmt sie Neuware und sagt es. Zwischenstärken sind immer
+  gehobelt; über 10 mm Abtrag Warnung, keine Sperre. Die Regel eines Kunden geht jeder allgemeinen vor, 0 heißt ausgenommen. Zuschläge nur in Euro, sonst Hinweis. Bei Warenwert 0 wird nicht aufgefüllt. Teuerungszuschlag
+  nicht für kalkulierte Teile; Zuschnitt- und Hobelpauschale nur zu Preisen der Preisgruppe. Der Mengenhinweis steht vor Zuschlägen und Mindestauftragswert, entfällt, wenn der Vorteil dadurch verschwindet, und prüft bei
+  „Pauschale“ nur den Beginn jeder Stufe (kann fehlen, ist aber nie falsch). Ob er erscheint, lässt ohne Konditionenrecht auf den Mindestauftragswert schließen; der Betrag bleibt verborgen.
+- Welle 6, Angebot (23.12.): Ein Angebot entsteht nur aus einer Anfrage, ein zweites nur nach Rückfrage. Alle Mengen einer Position haben dieselbe Preiseinheit: die kleinste, bei der das Runden in jeder Zeile unter 0,05 % bleibt,
+  nie größer als die größte Menge. Bei neuer Kalkulationsversion wirkt ein Nachlass in % auf den neuen Preis, ein Preis von Hand bleibt. Nicht kalkulierte Mengen bekommen keinen geschätzten Preis und halten das Ausgeben
+  an. Nicht machbare Positionen stehen als Text, der Grund bleibt intern. Endbetrag nur mit Schalter im Steuerfall „Inland“. Stammsatzsperre hält an, Auftragssperre warnt. Ohne `druck` oder `dms` gibt es ein Angebot ohne PDF.
+  Beim Werkstoff gilt der Text der Zeichnung, die Nummer kommt nur bei genauer Nennung dazu. Baugruppen brauchen keinen Werkstoff, freie Positionen ohne Zeichnung nichts.
+- „Kein Rezyklat“ (23.12.): Der Hinweis erscheint nur bei Kunststoff. Am Beleg entfällt er, sobald der Artikel einen anderen Werkstoff aus dem Stamm hat, sonst bleibt er zur Vorsicht stehen; im Angebot steht er nur, wenn eine
+  Position erkennbar aus Kunststoff ist. Die Prüfung von Charge und Artikel (F11) ist unverändert.
+
 ## Erledigt
 
+- 2026-12-23 Welle 6: Firmendaten, `preise` Paket 2, Verträge V, `angebot` Paket 1, Artikeldubletten; Release v2026.12.22.
+- 2026-12-23 Auswahllisten verloren, was vor dem Laden der Werte getippt wurde (Ursache des Umwegs in den Oberflächentests von VK33): Der Text bleibt jetzt stehen und wird zugeordnet, sobald die Werte da sind.
+- 2026-12-23 Wackler `aufgaben-startseite-light`: Gleich fällige Aufgaben standen in der Reihenfolge ihrer zufälligen Kennung. Jetzt entscheiden Aufgabe und Objekt.
+- 2026-12-23 Entwicklungsdatenbank: Ein Host aus einem Worktree ohne eigenes Präfix hatte halbfertige Migrationen auf die gemeinsamen Schemas angewandt. Ohne Datenverlust angeglichen; Playwright und
+  `npm run host` brechen dort jetzt vorher ab.
 - 2026-12-23 Welle 5: Kalkulation Paket 4, `preise` Paket 1 mit Mindestauftragswert, Belegdienst (2e.12); Release v2026.12.21.
 - 2026-12-23 Wackler `baugruppen.spec` „Baugruppe mit der Tastatur anlegen“: Fehler im Programm. Die Auswahl zeigte bei einer getippten Nummer die neuesten Treffer zuerst, Tab nahm dann die falsche Kalkulation.
 - 2026-12-23 Welle 4: 2e.11 KA12 und A3 Schnellkalkulation, `partner` Paket 3 (2e.11b); Release v2026.12.20.

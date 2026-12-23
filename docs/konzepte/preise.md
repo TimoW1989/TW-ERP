@@ -1,6 +1,6 @@
 # Konzept Verkaufspreise (`preise`)
 
-Stand 23.12.2026. Fragen in Abschnitt 13 entschieden, Paket 1 gebaut (Annahmen im [Backlog](../BACKLOG.md#annahmen)), Paket 2 gebaut ([Stand und Annahmen](../welle6-preise.md)). Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `preise`, Schicht 2), Leitplanken B5, B6, B7,
+Stand 23.12.2026. Fragen in Abschnitt 13 entschieden, Pakete 1 und 2 gebaut (Stand und Annahmen im [Backlog](../BACKLOG.md#annahmen)). Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `preise`, Schicht 2), Leitplanken B5, B6, B7,
 B14, F7, F8, F9, F15, F16, T2, T12, Q5, Backlog 2e.12, Konzepte [Partner](partner.md), [Kalkulation Ausbau](kalkulation-ausbau.md) (6.2, 6.3),
 [Platten](plattenbearbeitung.md), [Artikelanlage](artikelanlage.md), [Automatisierung](automatisierung.md) (Zeilen 4, 16), [Angebot](angebot.md).
 

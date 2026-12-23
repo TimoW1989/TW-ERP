@@ -1112,6 +1112,15 @@ Erfahrungen aus Welle 5:
 - **Bildvorlagen gegen die letzte Version vergleichen, nicht nur ansehen:** Alt und neu nebeneinander zeigte, dass ein neuer Zusatz den Lieferantennamen auf „Demo …“ gekürzt hatte; einzeln betrachtet fiel es nicht auf.
 - **Das erste Zurücksetzen nach dem Start** dauert auf einem langsamen Rechner rund 10 s, danach 2–4 s. `e2e/global-setup.ts` macht es deshalb einmal vorab mit eigener Frist.
 
+Erfahrungen aus Welle 6:
+
+- **Ausgeliefert ist, was als Tag auf `origin` steht.** Der Update-Dienst und die nächste Welle richten sich nach dem Tag, nicht nach dem Commit auf `main` oder einer Meldung „fertig“: `git ls-remote --tags origin`.
+  Erst danach die Zweige der nächsten Welle anlegen, sonst fehlen ihnen die letzten Korrekturen und dieselbe Prüfung ist in jedem Zweig rot.
+- **Umbenannte Migration und gemeinsame Entwicklungsdatenbank:** Wer die Migration eines Zweigs neu erzeugt, ändert ihre Kennung. Hat eine Datenbank schon die alte, startet dort kein Host mehr. Deshalb nie ohne eigenes
+  Präfix aus einem Worktree starten (wird jetzt verhindert). Reparatur ohne Verlust: sichern, Unterschied der beiden Fassungen von Hand nachziehen, Kennung anpassen, mit `pg_dump --schema-only` gegen eine frische vergleichen.
+- **Der alte Stand mit Daten entsteht am schnellsten durch seine eigenen E2E-Tests:** Release mit `git archive` auspacken, mit eigenem Präfix starten, dort alle E2E-Tests laufen lassen, dann den neuen Host auf dieselben Schemas.
+- **Ein Umweg im Test ist ein Fund:** „Der Test wartet, bis die Liste geladen ist“ beschrieb einen Fehler, den Benutzer genauso haben.
+
 ### Mehrere Arbeitskopien
 
 Ohne Angabe laufen Host, E2E, axe und Visual wie bisher auf Port 5080 und in den Schemas ohne Präfix. Eine zweite Arbeitskopie bekommt beides eigen, dann teilt sie

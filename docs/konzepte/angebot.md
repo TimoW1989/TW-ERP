@@ -253,7 +253,7 @@ Eingaben, Konflikt (B9), Tastatur, a11y und Visual in Hell und Dunkel. Testrunde
 | **3 Steuerung** | Freigaberegeln, Nachfassen und `VA25`, Ablauf, Absage mit Grund, Annahme mit Bestellangaben, Ereignisse, Mappe folgt dem Angebot, Preisvereinbarung, `IAngebotAuskunft` | `angebot`, `kalkulation` (Abonnent) | D, mit `partner` Kundenblatt |
 | **4 Komfort** | Abschnitt im Kundenblatt, Wiederholteil, Neubewertung nach Preisänderung, Indexänderung (F6), Auswertung der Absagen, „E-Mail vorbereiten“, englischer Beleg | `angebot` | E, mit `preise` 4 |
 
-**Stand 23.12.2026:** D und `preise` 1 sind gebaut (v2026.12.21). V und 1 sind in Welle 6 gebaut. Bis Paket 3 sperren die Freigabegrenzen nichts, sie stehen nur als Hinweis am Angebot.
+**Stand 23.12.2026:** D und `preise` 1 sind gebaut (v2026.12.21). V und 1 sind gebaut (v2026.12.22). Bis Paket 3 sperren die Freigabegrenzen nichts, sie stehen nur als Hinweis am Angebot.
 
 Reihenfolge: Welle A (D, V, `preise` 1) → B → C → D → E. Paket 1 ist ohne `preise` lauffähig; der kürzeste Weg zu einem ersten Angebot ist D + V + 1.
 
