@@ -33,6 +33,7 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/system/anmeldeprotokoll"] = "höchstens 200 Einträge",
         ["/api/system/update"] = "Stand der Installation; Protokoll begrenzt",
         ["/api/system/update/hinweis"] = EinObjekt,
+        ["/api/system/demo/zusatz"] = Fest,
         ["/api/system/mengeneinheiten"] = "kleiner Stamm; die Verwendung nennt je Einheit höchstens 20 Artikel",
         ["/api/system/mengeneinheiten/{id:guid}/aenderungen"] = Protokoll,
         ["/api/system/nummernkreise"] = "ein Eintrag je Nummernkreis der Manifeste",

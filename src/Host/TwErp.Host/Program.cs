@@ -195,6 +195,19 @@ endpunkte.MapPost("/api/system/demo/zuruecksetzen", async (MandantKontext mandan
         _ => Results.Problem(title: "Mandant unbekannt", detail: $"Mandant {mandant.Nummer} ist nicht angelegt.", statusCode: StatusCodes.Status404NotFound),
     }).ErfordertDatenbankUndMandant().Berechtigung(Kernberechtigungen.DemoZuruecksetzen).ZweiVerbindungen();
 
+// Zusätzliche Testdaten (z. B. Lagerplatten): nur im Demomandanten und nie in Prod, nur auf Knopfdruck.
+endpunkte.MapGet("/api/system/demo/zusatz", async (MandantKontext mandant, DemoMandant demo, CancellationToken ct) =>
+    Results.Ok((await demo.ZusaetzeAsync(mandant.Nummer, ct)).Select(z => new { z.Kennung, z.Bezeichnung, z.Beschreibung })))
+    .ErfordertDatenbankUndMandant().Berechtigung(Kernberechtigungen.DemoZuruecksetzen);
+endpunkte.MapPost("/api/system/demo/zusatz/{kennung}", async (string kennung, MandantKontext mandant, DemoMandant demo, CancellationToken ct) =>
+    await demo.ZusatzAnlegenAsync(mandant.Nummer, kennung, ct) is { } ergebnis
+        ? Results.Ok(ergebnis)
+        : Results.Problem(
+            title: "Testdaten nicht verfügbar",
+            detail: $"Diese Testdaten gibt es im Mandanten {mandant.Nummer} nicht. Sie lassen sich nur im Demomandanten und nicht in der Produktivumgebung ergänzen.",
+            statusCode: StatusCodes.Status403Forbidden))
+    .ErfordertDatenbankUndMandant().Berechtigung(Kernberechtigungen.DemoZuruecksetzen).ZweiVerbindungen();
+
 endpunkte.MapBenutzerverwaltung();
 endpunkte.MapUpdate();
 

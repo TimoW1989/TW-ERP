@@ -58,6 +58,7 @@ public sealed class MaterialModule : IModule
     {
         services.AddModulDbContext<MaterialDbContext>();
         services.AddScoped<IDemodaten, MaterialDemodaten>();
+        services.AddScoped<IDemozusatz, LagerplattenDemozusatz>();
         services.AddScoped<IWerkstoffAuskunft, WerkstoffAuskunft>();
         services.AddScoped<IArtikelAuskunft, ArtikelAuskunft>();
         services.AddScoped<IPositionsangaben, Positionsangabendienst>();

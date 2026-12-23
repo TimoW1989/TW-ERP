@@ -154,22 +154,7 @@ internal sealed partial class MaterialDemodaten(MaterialDbContext db, IZaehleinh
         var werkstoffe = await db.Werkstoffe.IgnoreQueryFilters().Include(w => w.Sorten).Where(w => w.MandantNummer == mandant).ToDictionaryAsync(w => w.Nummer, ct);
         foreach (var e in Demostamm.Werkstoffe.Where(w => !werkstoffe.ContainsKey(w.Nummer!)))
         {
-            var w = new WerkstoffEintrag
-            {
-                Id = Guid.CreateVersion7(),
-                MandantNummer = mandant,
-                Nummer = e.Nummer!,
-                Bezeichnung = e.Bezeichnung!,
-                Kurzname = e.Kurzname,
-                Art = e.Art!.Value.ToString(),
-                DichteGcm3 = e.DichteGcm3!.Value,
-                Zerspanungsgruppe = e.Zerspanungsgruppe,
-                Norm = e.Norm,
-                Werkstoffnummer = e.Werkstoffnummer,
-                ErstelltAm = jetzt,
-                GeaendertAm = jetzt,
-                Version = 1,
-            };
+            var w = NeuerWerkstoff(mandant, e, jetzt);
             db.Werkstoffe.Add(w);
             werkstoffe[w.Nummer] = w;
         }
@@ -215,6 +200,23 @@ internal sealed partial class MaterialDemodaten(MaterialDbContext db, IZaehleinh
         await BelegfelderAsync(mandant, ct);
         await ChargenAsync(mandant, ct);
     }
+
+    internal static WerkstoffEintrag NeuerWerkstoff(string mandant, WerkstoffEingabe e, DateTimeOffset jetzt) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        MandantNummer = mandant,
+        Nummer = e.Nummer!,
+        Bezeichnung = e.Bezeichnung!,
+        Kurzname = e.Kurzname,
+        Art = e.Art!.Value.ToString(),
+        DichteGcm3 = e.DichteGcm3!.Value,
+        Zerspanungsgruppe = e.Zerspanungsgruppe,
+        Norm = e.Norm,
+        Werkstoffnummer = e.Werkstoffnummer,
+        ErstelltAm = jetzt,
+        GeaendertAm = jetzt,
+        Version = 1,
+    };
 
     /// <summary>Demoartikel aus der Zeit vor den Belegangaben bekommen ihre Werte nachgetragen, solange sie niemand geändert hat.</summary>
     private async Task BelegfelderAsync(string mandant, CancellationToken ct)

@@ -46,6 +46,20 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
   { name: 'Launchpad', open: openLaunchpad },
   { name: 'Kalkulation', open: openKalkulation },
   { name: 'Kalkulation anlegen (leer)', open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/kalkulation'); await expect(p.getByRole('heading', { level: 1, name: 'Kalkulation anlegen' })).toBeVisible() } },
+  { name: 'Mandanten mit Testdaten (SCC4)', db: true, open: async (p, t) => {
+    // Systemverwalter nur für die Anzeige; Mandantenliste und Ergebnis kommen aus dem Test.
+    await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t)
+    await p.route('**/api/system/ich', async (r) => {
+      const ich = (await (await r.fetch()).json()) as { benutzer: object; berechtigungen: string[] }
+      await r.fulfill({ json: { ...ich, benutzer: { ...ich.benutzer, systemverwalter: true }, berechtigungen: [...new Set([...ich.berechtigungen, 'system.demo.zuruecksetzen'])] } })
+    })
+    await p.route('**/api/system/mandantenverwaltung', (r) => r.fulfill({ json: [{ nummer: '900', name: 'Demo', istDemo: true, gesperrt: false }] }))
+    await p.route('**/api/system/demo/zusatz', (r) => r.fulfill({ json: [{ kennung: 'lagerplatten', bezeichnung: 'Lagerplatten', beschreibung: '272 gehobelte Platten.' }] }))
+    await p.route('**/api/system/demo/zusatz/lagerplatten', (r) => r.fulfill({ json: { angelegt: 270, vorhanden: 2, hinweise: [] } }))
+    await p.goto('/#/mandanten')
+    await p.getByRole('button', { name: 'Lagerplatten anlegen' }).click()
+    await expect(p.getByText('Lagerplatten: 270 angelegt, 2 schon vorhanden.')).toBeVisible()
+  } },
   { name: 'Kalkulationen', db: true, open: openKalkulationen },
   { name: 'Kalkulation bearbeiten', db: true, open: async (p, t) => openKalkulationBearbeiten(p, await demoKalkulation(p.request), t) },
   { name: 'Kalkulation Distanzbuchse (Fremdarbeitsgang, Einmalkosten, PE 100)', db: true, open: async (p, t) => { const l = await listenzeilen<{ nummer: number; bezeichnung: string }>(p.request, KA_ALTE_ZUERST); await openKalkulationBearbeiten(p, l.find((k) => k.bezeichnung.startsWith('Distanzbuchse'))?.nummer ?? 0, t); await p.getByRole('checkbox', { name: 'genau (ungerundet)' }).check() } },

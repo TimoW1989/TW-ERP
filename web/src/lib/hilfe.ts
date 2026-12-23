@@ -508,9 +508,9 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   SCC4: {
     titel: 'Mandanten',
     wozu: 'Getrennte Datenbestände verwalten, z. B. eine Firma und einen Demo-Bestand zum Üben.',
-    schritte: ['Unter „Mandant anlegen“ Nummer und Namen eintragen.', 'Danach Benutzern den Mandanten zuordnen (SU01).', '„Umbenennen“ oder „Sperren“ stehen an der Zeile.'],
+    schritte: ['Unter „Mandant anlegen“ Nummer und Namen eintragen.', 'Danach Benutzern den Mandanten zuordnen (SU01).', '„Umbenennen“ oder „Sperren“ stehen an der Zeile.', 'Im Demo-Mandanten: „Lagerplatten anlegen“ unter „Testdaten ergänzen“ füllt den Artikelstamm mit üblichen Platten.'],
     verwandt: ['SU01', 'OX02'],
-    suche: ['zweite Firma', 'Demo', 'Testdaten', 'Firma anlegen'],
+    suche: ['zweite Firma', 'Demo', 'Testdaten', 'Firma anlegen', 'Testartikel'],
   },
   SNRO: {
     titel: 'Nummernkreise',

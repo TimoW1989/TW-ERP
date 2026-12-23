@@ -183,6 +183,8 @@ public sealed class HostApiTests(OhneDatenbankFactory factory) : IClassFixture<O
     [InlineData("GET", "/api/kalkulation")]
     [InlineData("GET", "/api/kalkulation/0190a1b2-0000-7000-8000-000000000001")]
     [InlineData("POST", "/api/system/demo/zuruecksetzen")]
+    [InlineData("GET", "/api/system/demo/zusatz")]
+    [InlineData("POST", "/api/system/demo/zusatz/lagerplatten")]
     [InlineData("GET", "/api/kalkulation/schnittwerte")]
     [InlineData("POST", "/api/kalkulation/schnittwerte/richtwerte")]
     [InlineData("GET", "/api/kalkulation/detail/vorlagen")]
