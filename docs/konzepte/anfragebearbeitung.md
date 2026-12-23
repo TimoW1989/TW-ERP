@@ -8,6 +8,8 @@
 > **A2 ist umgesetzt (23.12.2026):** Mappe mit Sammelerfassung, Status, Bearbeitern, Rückfragen und Staffelübersicht, Abschnitt 9 Nr. 1, 2, 5, 8 und 9. Abweichungen:
 > Rechte heißen `kalkulation.anfrage.sehen`/`.aendern`; die Kalkulation entsteht beim ersten Sichern der Position, nicht schon beim Übernehmen der Liste; das Dateinamenmuster je
 > Mandant entfällt, zugeordnet wird nach der Zeichnungsnummer im Namen. Schnellansicht mit Positionsliste, Arbeitsgangfolgen und Ähnlichteile bleiben A3/A4.
+> **A3 ist umgesetzt (23.12.2026):** Liste, Kalkulation und Zeichnung nebeneinander, Arbeitsgangfolgen (`KA14`), Ähnlichteile, Sammeländerung mit Vorschau, geschätzt/gerechnet. Abweichung:
+> Die Preise je Staffel stehen im Kopf der Position statt rechts; rechts steht die Zeichnung.
 > **A5 ist umgesetzt (23.12.2026):** Abschnitt 8 in Mappe und MM05. Abweichungen: Aus STEP kommen nur Name und Einheit, keine Maße und kein Gewicht (dafür bräuchte es einen Geometriekern); „Index offen“
 > bestätigt der Mensch. Einzelheiten: [dokumente.md](dokumente.md#zeichnungen-auslesen-paket-a5).
 > Bezug: [kalkulation-ausbau.md](kalkulation-ausbau.md) (Paket 3, Frage 5), [artikelanlage.md](artikelanlage.md)

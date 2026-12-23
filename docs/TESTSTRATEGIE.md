@@ -462,6 +462,23 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | axe und Bilder hell/dunkel (Version mit Vergleich, Wiederholteil, Richtpreise) | `e2e/a11y.spec.ts`, `e2e/visual/kalkulation-versionen.visual.ts` |
 | Mutationstest nur `Materialposition.cs` und `Staffelregeln.cs`: 96,5 % (vorher 68,8 %) | Stryker |
 
+## Kalkulation: Preise für Fremdleistungen (KA12) und Schnellkalkulation (A3)
+
+| Kriterium | Test |
+| --- | --- |
+| Je Stück, kg, m² und pauschal mit Mindestpreis, Transport und Staffelgrenzen (knapp darunter, genau, darüber) von Hand gerechnet; Referenzpreise 25,03 / 202,35 / 217,27 / 29,62 € unverändert | `FremdleistungTests` |
+| Staffel: beliebige gültige Staffeln treffen genau eine Stufe; ohne Staffel rechnet alles wie zuvor | `FremdleistungTests` (FsCheck) |
+| Günstigster gültiger Preis mit Begründung; abgelaufene, noch nicht gültige und nicht rechenbare zählen nicht | `FremdleistungTests`, `SchnellkalkulationDatenbankTests` |
+| Stand von damals bleibt, Abweichung wird gemeldet und nur auf Knopfdruck übernommen; von Hand geändert löst sich die Verbindung | `SchnellkalkulationDatenbankTests`, `fremdleistungen.test.ts`, `e2e/schnellkalkulation.spec.ts` |
+| Gewicht oder Losgröße kommt nach der Art: Preis wird nachgeholt, überholte Antworten zählen nicht | `fremdhilfe.test.tsx` |
+| Rechte und Feldrecht Kosten für KA12, Vorschlag und Kalkulation; Vertrieb gesperrt | `SchnellkalkulationDatenbankTests`, `e2e/schnellkalkulation.spec.ts` |
+| Folge rechnet gleich der Handeingabe; Zeiten eines Ähnlichteils zählen als geschätzt | `arbeitsgangfolgen.test.ts`, `FolgenTests` |
+| Ähnlichkeit: Reihenfolge, Gründe, Schreibweisen des Werkstoffs | `FolgenTests` |
+| Fünf Positionen nur mit der Tastatur, keine Eingabe verloren; Blättern fragt bei Ungesichertem; Zuweisen per Tastatur | `e2e/schnellkalkulation.spec.ts` |
+| Zwei Bearbeiter: Sammeländerung, Folge und Preis mit altem Stand werden abgewiesen; fremde Position bleibt schreibgeschützt | `SchnellkalkulationDatenbankTests`, `e2e/schnellkalkulation.spec.ts`, `e2e/anfragen.spec.ts` |
+| Migration vom Stand v2026.12.19: vorhandene Fremdarbeitsgänge unverändert, zurück und wieder vor | `FremdleistungMigrationDatenbankTests` |
+| Kein Überlauf und lesbare Bezeichnung bei 1024, 1280 und 1707 px mit Zeichnung; axe und Bilder hell/dunkel | `e2e/schnellkalkulation.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/anfragen.visual.ts` |
+
 ## Geschäftspartner (`partner`, Pakete 1 und 2)
 
 | Kriterium | Test |

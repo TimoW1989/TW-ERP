@@ -530,7 +530,7 @@ Architektur: Manifest `Nutzt = [ressourcen, material]`, Ereignis im Vertrag.
 Inhalt: mehrstufiger Baum mit Baugruppe, Fertigungsteil, Kaufteil; Mengen je Elternteil; Hochrollen der
 Herstellkosten; Baumansicht in KA02 mit Tastaturbedienung; Knoten aus vorhandener Kalkulation als Kopie einhängen
 (Stand von damals); Erweiterungspunkt `IKostenbaustein`, Baustein Pulverbeschichtung; `KA12` Fremdleistungsarten mit
-Übernahme in den Fremdarbeitsgang.
+Übernahme in den Fremdarbeitsgang (KA12 vorgezogen, umgesetzt am 23.12.2026).
 
 Abnahme: (1) Referenz Schweißbaugruppe (zwei Unterteile, ein Kaufteil, Fremdverzinken nach Gewicht der Baugruppe)
 stimmt von Hand; (2) Baugruppe mit einem Unterteil der Menge 1 kostet so viel wie das Unterteil als flache

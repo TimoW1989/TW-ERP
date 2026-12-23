@@ -650,8 +650,8 @@ fieldset.tw-nur-lesen ::placeholder { color: transparent; -webkit-text-fill-colo
 
 /* Arbeitsgänge: feste Spalten, der Rest gehört der Bezeichnung. Felder füllen ihre Spalte, damit Zahlen unter ihrem Kopf stehen. */
 .tw-ag { container: ag / inline-size; }
-.tw-ag-tabelle { table-layout: fixed; min-width: 880px; }
-.tw-ag-kurz { min-width: 460px; }
+.tw-ag-tabelle { table-layout: fixed; min-width: 960px; }
+.tw-ag-kurz { min-width: 540px; }
 .tw-ag-tabelle > * > tr > :is(th, td) { padding-left: var(--space-1); padding-right: var(--space-1); }
 .tw-ag-tabelle > * > tr > :last-child { padding-right: var(--space-2); }
 /* Kopf über Eingabefeldern: um Rand und Innenabstand des Feldes eingerückt, Text und Zahl enden an derselben Kante. */
@@ -667,6 +667,10 @@ fieldset.tw-nur-lesen ::placeholder { color: transparent; -webkit-text-fill-colo
 .tw-ag-nr { width: 56px; }
 .tw-ag-platz { width: 80px; }
 .tw-ag-zeit { width: 72px; }
+.tw-ag-herkunft { width: 88px; }
+td.tw-ag-herkunft .tw-badge { padding-inline: var(--space-1); }
+.tw-ag-lieferant { flex: 0 1 260px; }
+.tw-ag-lieferant > .tw-auswahl { flex: 1 1 auto; }
 .tw-ag-satz { width: 92px; }
 .tw-ag-laufsatz { width: 80px; }
 .tw-ag-kosten { width: 76px; }
@@ -685,12 +689,18 @@ fieldset.tw-nur-lesen ::placeholder { color: transparent; -webkit-text-fill-colo
 /* Schmale Karte: Köpfe zweizeilig („Maschine / €/h“), Zahlenspalten enger; darunter scrollt die Region. */
 @container ag (max-width: 1040px) {
   .tw-table.tw-ag-tabelle th { white-space: normal; vertical-align: bottom; }
-  .tw-ag-tabelle { min-width: 800px; }
-  .tw-ag-kurz { min-width: 440px; }
+  .tw-ag-tabelle { min-width: 880px; }
+  .tw-ag-kurz { min-width: 520px; }
   .tw-ag-zeit { width: 64px; }
   .tw-ag-satz { width: 76px; }
   .tw-ag-laufsatz { width: 64px; }
   .tw-ag-kosten { width: 72px; }
+}
+/* Mit der Zeichnung daneben (1.280 px): Die gerechneten Spalten weichen der Bezeichnung; die Fertigungskosten stehen weiter in der Summe. */
+@container ag (max-width: 900px) {
+  /* Eingeklappte Spalten (64 + 72 px) zählen im festen Layout mit: um so viel breiter rechnen, sonst fehlt der Platz der Bezeichnung. */
+  .tw-ag-tabelle:has(> colgroup > .tw-ag-laufsatz) { width: calc(100% + 136px); min-width: 946px; }
+  .tw-ag-tabelle > colgroup > :is(.tw-ag-laufsatz, .tw-ag-ruestkosten) { visibility: collapse; }
 }
 .tw-klappknopf { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: var(--control-compact); padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink-muted); font: inherit; font-size: var(--text-title-m-size); cursor: pointer; }
 .tw-klappknopf:hover { background: var(--accent-soft); color: var(--accent); }
@@ -1179,3 +1189,75 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-an-leiste-text.tw-an-antwort { color: var(--positive); }
 .tw-an-leiste-text.tw-an-ablehnung { color: var(--negative); }
 .tw-an-positionen td { padding-block: var(--space-1); }
+
+/* ---------- Schnellkalkulation (KA22, eine Position): Liste, Kalkulation, Zeichnung nebeneinander ---------- */
+.tw-schnell { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; min-height: 100%; }
+.tw-schnell > .tw-objpage { min-width: 0; }
+.tw-schnell-blatt { grid-template-columns: 220px minmax(0, 1fr) minmax(320px, 26%); }
+.tw-pos, .tw-zeichnung { box-sizing: border-box; background: var(--surface); display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-2); }
+.tw-pos { border-right: 1px solid var(--line); }
+.tw-zeichnung { border-left: 1px solid var(--line); padding-inline: var(--space-3); min-width: 0; }
+.tw-pos-kopf { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-2); padding: 0 var(--space-2); }
+.tw-pos-kopf .tw-fortschritt { width: 100%; }
+.tw-pos-liste, .tw-fl-arten ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; }
+.tw-pos-liste { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.tw-pos-zeile { display: grid; grid-template-columns: 24px minmax(0, 1fr) 10px; gap: var(--space-2); align-items: center; box-sizing: border-box; width: 100%; padding: var(--space-1) var(--space-2); border: 1px solid transparent; border-radius: var(--radius-sm); background: none; color: var(--ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.tw-pos-zeile:hover { background: var(--surface-alt); }
+.tw-pos-zeile[aria-current] { background: var(--accent-soft); border-color: var(--accent); }
+.tw-pos-zeile:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.tw-pos-nr { color: var(--ink-muted); text-align: right; font-variant-numeric: tabular-nums; }
+.tw-pos-text { min-width: 0; }
+.tw-pos-text > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tw-pos-zeile[data-fremd] .tw-pos-text { color: var(--ink-muted); }
+.tw-pos-punkt { box-sizing: border-box; width: 10px; height: 10px; border-radius: var(--radius-pill); border: 1px solid var(--control-line); }
+.tw-pos-zeile[data-status="InArbeit"] .tw-pos-punkt { border: 3px solid var(--accent); }
+.tw-pos-zeile[data-status="Kalkuliert"] .tw-pos-punkt { background: var(--accent); border-color: var(--accent); }
+.tw-pos-zeile[data-status="Freigegeben"] .tw-pos-punkt { background: var(--positive); border-color: var(--positive); }
+.tw-pos-zeile[data-status="Rueckfrage"] .tw-pos-punkt { background: var(--warning); border-color: var(--warning); }
+.tw-pos-zeile[data-status="NichtMachbar"] .tw-pos-punkt { background: var(--negative); border-color: var(--negative); }
+/* Liste und Zeichnung bleiben beim Scrollen der Kalkulation stehen; die Höhe ist die des Arbeitsbereichs unter Kopfleiste und Pfad. */
+@media (min-height: 600px) {
+  .tw-pos, .tw-zeichnung { position: sticky; top: 0; height: calc(100vh - 80px); }
+}
+.tw-zeichnung .tw-blatt-flaeche { flex: 1 1 auto; height: auto; min-height: 240px; }
+.tw-zeichnung-wahl { flex: 1 1 160px; min-width: 0; }
+/* Mit der Zeichnung daneben gehört der Platz der Kalkulation: Von der Liste bleiben Nummer und Stand, der Rest steht im Titel der Zeile. */
+@media (max-width: 1700px) {
+  .tw-schnell-blatt { grid-template-columns: 64px minmax(0, 1fr) minmax(300px, 25%); }
+  .tw-schnell-blatt .tw-pos { padding-inline: var(--space-1); }
+  .tw-schnell-blatt :is(.tw-pos-kopf .tw-card-title, .tw-pos-text) { display: none; }
+  .tw-schnell-blatt .tw-pos-kopf { justify-content: center; }
+  .tw-schnell-blatt .tw-pos-zeile { grid-template-columns: 24px 10px; padding-inline: var(--space-1); }
+}
+@media (max-width: 1100px) {
+  .tw-schnell, .tw-schnell-blatt { grid-template-columns: minmax(0, 1fr); }
+  .tw-pos, .tw-zeichnung { position: static; height: auto; max-height: 40vh; border: 0; border-bottom: 1px solid var(--line); }
+  .tw-zeichnung { order: -1; }
+}
+.tw-staffelband { row-gap: var(--space-2); }
+.tw-kopf-kompakt { display: grid; grid-template-columns: 132px minmax(0, 1fr) 132px 132px; gap: var(--space-3); align-items: start; }
+.tw-kopf-kompakt-kurz { grid-template-columns: repeat(2, 160px); }
+.tw-kopf-hinweis + .tw-kopf-kompakt { margin-top: var(--space-3); }
+.tw-kopf > .tw-card-body > .tw-kopf-hinweis:first-child { margin-top: 0; }
+.tw-material-leer { align-items: center; padding: 0 var(--space-4); }
+.tw-kopf-aufgeklappt { margin-top: var(--space-3); }
+.tw-ag-vorlagen { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-1) var(--space-2); }
+.tw-ag-vorlagen .tw-control-select { width: 240px; }
+.tw-aehnlich { list-style: none; margin: 0; padding: 0; background: var(--surface-alt); border-bottom: 1px solid var(--line); max-height: 260px; overflow-y: auto; }
+.tw-aehnlich > li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-4); }
+.tw-aehnlich > li + li { border-top: 1px solid var(--line); }
+.tw-aehnlich > li > div { min-width: 0; overflow-wrap: anywhere; }
+.tw-sammel-vorschau { max-height: 40vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.tw-frage-formular:has(.tw-sammel-vorschau) { width: 880px; }
+
+/* ---------- Fremdleistungen (KA12), Arbeitsgangfolgen (KA14): Liste links, gewählter Satz rechts ---------- */
+.tw-fl { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.tw-fl-arten { padding: var(--space-2); }
+.tw-fl-arten .tw-pos-zeile { grid-template-columns: minmax(0, 1fr); }
+.tw-fl-kopf { display: grid; grid-template-columns: minmax(160px, 240px) minmax(0, 1fr); gap: var(--space-3); align-items: start; }
+.tw-fl-staffel { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0; }
+.tw-fl-staffel .tw-form-row { align-items: center; }
+.tw-fl-ab { width: 128px; }
+@media (max-width: 1100px) {
+  .tw-fl, .tw-fl-kopf { grid-template-columns: minmax(0, 1fr); }
+}

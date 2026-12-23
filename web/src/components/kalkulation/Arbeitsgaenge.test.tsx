@@ -132,7 +132,7 @@ describe('Arbeitsgänge: Nebenwerte und Rechte', () => {
   it('ohne Recht auf Kosten fehlen die Spalten ganz; Fremdbezug zeigt Lieferzeit, keinen Preis', () => {
     const fremd = leererFremdarbeitsgang('0020')
     render(<Tabelle start={[zeile('0010', '3101'), { ...fremd, fremd: { ...fremd.fremd!, lieferzeit: '5' } }]} details={false} nurLesen />)
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Nebenwerte', 'AG', 'Arbeitsplatz', 'Arbeitsgang', 'tr min', 'te min'])
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Nebenwerte', 'AG', 'Arbeitsplatz', 'Arbeitsgang', 'tr min', 'te min', 'Zeit ist'])
     expect((feld('Lieferzeit 0020') as HTMLInputElement).value).toBe('5')
     expect(screen.queryByLabelText(/^(Preis|Mindestpreis|Transport)/)).toBeNull()
     expect(screen.queryByRole('button', { name: 'Nebenwerte 0010' })).toBeNull()

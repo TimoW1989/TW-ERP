@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Anfragen;
+using TwErp.Kalkulation.Domain.Folgen;
 using TwErp.Kernel.Listen;
 using TwErp.Material.Contracts;
 using TwErp.Partner.Contracts;
@@ -40,11 +41,12 @@ public sealed record Rueckfrageausgabe(bool Offen, string? Grund, string Text, D
 /// <param name="Vorgabe">Was gilt; <paramref name="Eigen"/> davon an der Position übersteuert (null = nichts).</param>
 /// <param name="Bekannt">Letzte Kalkulation desselben Teils, solange die Position keine eigene hat.</param>
 /// <param name="Hinweise">Klartext zum Artikel: gesperrt, neuerer Index.</param>
+/// <param name="Zeiten">Wie viele eigene Arbeitsgänge der Kalkulation geschätzt bzw. gerechnet sind; null ohne Kalkulation.</param>
 public sealed record Positionsausgabe(
     Guid Id, int Position, int Version, string Artikel, string? Artikelstatus, string Zeichnungsnummer, string Index, bool IndexOffen, string Bezeichnung, string? Werkstoff, string? Oberflaeche,
     decimal? GewichtKg, string Verfahren, string? KundenSachnummer, string? Bemerkung, Vorgabeangabe Vorgabe, Vorgabeangabe? Eigen, DateOnly? Wunschtermin, int? LieferzeitAt,
     Positionsstatus Status, Rueckfrageausgabe? Rueckfrage, string? Ablehnung, Guid? BearbeiterId, string? Bearbeiter, int? Kalkulation, int? Kalkulationsversion,
-    Positionspreis? Preis, BekannteKalkulation? Bekannt, IReadOnlyList<string> Hinweise);
+    Positionspreis? Preis, BekannteKalkulation? Bekannt, IReadOnlyList<string> Hinweise, Zeitherkunft? Zeiten = null);
 
 /// <param name="Kundenhinweis">Sperre aus dem Partnerstamm, die der Vertrieb vor dem Anbieten kennen muss.</param>
 /// <param name="WertHauptmenge">Summe der Positionswerte zur Hauptmenge, soweit kalkuliert.</param>
@@ -76,7 +78,8 @@ internal static class AnfrageLeser
             return null;
         }
         var positionen = await db.Anfragepositionen.AsNoTracking().Where(p => p.AnfrageId == a.Id).OrderBy(p => p.Position).ToListAsync(ct);
-        var versionen = await VersionenAsync(db, positionen, q => q.Select(k => new Kopfzahlen(k.Nummer, k.Versionsnummer, k.Status, k.Losgroesse, k.Preiseinheit, k.PreisJePreiseinheit, k.Positionswert)), ct);
+        var versionen = await VersionenAsync(db, positionen, q => q.Select(k => new Kopfzahlen(k.Nummer, k.Versionsnummer, k.Status, k.Losgroesse, k.Preiseinheit, k.PreisJePreiseinheit, k.Positionswert,
+            k.Arbeitsgaenge.Count(x => x.FremdBasis == null), k.Arbeitsgaenge.Count(x => x.FremdBasis == null && (x.Detail == null || x.ZeitenUebersteuert)))), ct);
         var artikel = await Materialstamm.ArtikelAsync(dienste, positionen.Select(p => p.Artikel), ct);
         var bekannt = await Kalkulationsbezug.LetzteAsync(db, [.. positionen.Where(p => p.Kalkulation is null).Select(p => p.Artikel).Distinct()], ct);
         string? hinweis = null;
@@ -94,7 +97,7 @@ internal static class AnfrageLeser
             Positionsregeln.Zaehlen(ausgaben.Select(p => p.Status)), ausgaben.Sum(p => p.Preis?.Positionswert ?? 0m), ausgaben);
     }
 
-    private sealed record Kopfzahlen(int Nummer, int Versionsnummer, Versionsstatus Status, int Losgroesse, int Preiseinheit, decimal? Preis, decimal? Wert);
+    private sealed record Kopfzahlen(int Nummer, int Versionsnummer, Versionsstatus Status, int Losgroesse, int Preiseinheit, decimal? Preis, decimal? Wert, int Eigene, int Geschaetzt);
 
     private static async Task<List<T>> VersionenAsync<T>(KalkulationDbContext db, List<AnfragepositionEintrag> positionen, Func<IQueryable<KalkulationEintrag>, IQueryable<T>> laden, CancellationToken ct)
     {
@@ -127,7 +130,7 @@ internal static class AnfrageLeser
             v.Abweichend ? new(p.Staffelmengen is null ? null : AnfrageEintrag.Mengen(p.Staffelmengen), p.Hauptmenge, p.Preiseinheit, p.Schema) : null, p.Wunschtermin, p.LieferzeitAt, p.Status,
             p.Rueckfragegrund is null ? null : new(p.RueckfrageOffen, p.Rueckfragegrund, Positionsregeln.Grundtext(Positionsregeln.Rueckfragegruende, p.Rueckfragegrund, p.Rueckfrage), p.RueckfrageAm, p.RueckfrageVon, p.Antwort, p.AntwortAm, p.AntwortVon, p.AntwortNeu),
             p.Stand == Positionsstand.NichtMachbar ? Positionsregeln.Grundtext(Positionsregeln.Ablehnungsgruende, p.Ablehnungsgrund, p.Ablehnungstext) : null, p.BearbeiterId, p.Bearbeiter, p.Kalkulation, k?.Versionsnummer,
-            MitPreis(p) && k is { Preis: { } preis, Wert: { } wert } ? new(k.Losgroesse, k.Preiseinheit, preis, wert, k.Status != Versionsstatus.Freigegeben) : null, bekannt, hinweise);
+            MitPreis(p) && k is { Preis: { } preis, Wert: { } wert } ? new(k.Losgroesse, k.Preiseinheit, preis, wert, k.Status != Versionsstatus.Freigegeben) : null, bekannt, hinweise, k is null ? null : new(k.Eigene, k.Geschaetzt));
     }
 
     public static async Task<Staffeluebersicht?> StaffelAsync(KalkulationDbContext db, int nummer, CancellationToken ct)

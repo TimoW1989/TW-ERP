@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ArbeitsplatzAuswahl, Kalkulation } from '../../lib/api'
 import { formatNumber } from '../../lib/format'
 import {
@@ -18,9 +18,10 @@ import {
 } from '../../lib/kalkulationFormular'
 import { bestaetige } from '../../lib/rueckfrage'
 import { feldInZeile, fokussiere, zeilenrichtung } from '../../lib/tabellentasten'
+import { hrefFor } from '../../lib/router'
 import { Card } from '../Card'
 import { MessageStrip } from '../MessageStrip'
-import { Arbeitsgangzeile, arbeitsplatzwahl, NEBENFELDER } from './Arbeitsgangzeile'
+import { Arbeitsgangzeile, arbeitsplatzwahl, NEBENFELDER, type Fremdhilfe } from './Arbeitsgangzeile'
 
 /** Spalte Arbeitsplatz: Startpunkt jeder neuen Zeile. */
 const START = 'platz'
@@ -38,7 +39,7 @@ type Aendern = (f: (zeilen: AgZeile[]) => AgZeile[]) => void
  * Kennt weder Seite noch Server: Zeilen und Ergebnis kommen herein, Änderungen gehen über `aendern` hinaus. Die Spalten richten
  * sich nach der Breite der Karte (Container), nicht nach dem Fenster.
  */
-export function Arbeitsgaenge({ zeilen, aendern, stamm, auswahl, ergebnis, feldfehler, details, nurLesen, tasten, onZeile, onDetail }: {
+export function Arbeitsgaenge({ zeilen, aendern, stamm, auswahl, ergebnis, feldfehler, details, nurLesen, tasten, onZeile, onDetail, fremdhilfe, verweise, folge = false, actions, vorspann }: {
   zeilen: readonly AgZeile[]
   aendern: Aendern
   stamm: Stamm
@@ -53,6 +54,15 @@ export function Arbeitsgaenge({ zeilen, aendern, stamm, auswahl, ergebnis, feldf
   /** Zeile, in der gerade gearbeitet wird (für F6). */
   onZeile: (key: number) => void
   onDetail: (key: number) => void
+  /** Stammdaten zu dieser Karte, soweit der Benutzer sie öffnen darf. */
+  verweise?: readonly { page: 'fremdleistungen' | 'arbeitsgangfolgen'; text: string }[]
+  /** Preise aus KA12 für Fremdarbeitsgänge. */
+  fremdhilfe?: Fremdhilfe
+  /** Arbeitsgangfolge (KA14): nur Arbeitsplatz, Bezeichnung und Zeiten. */
+  folge?: boolean
+  /** Kopf der Karte (Arbeitsgangfolge, Ähnlichteile) und was darunter über der Tabelle steht. */
+  actions?: ReactNode
+  vorspann?: ReactNode
 }) {
   const bereich = useRef<HTMLDivElement>(null)
   const hinzufuegen = useRef<HTMLButtonElement>(null)
@@ -96,16 +106,16 @@ export function Arbeitsgaenge({ zeilen, aendern, stamm, auswahl, ergebnis, feldf
   const infos = zeilen.map((z, i) => {
     const hinweis = agHinweis(z, stamm)
     // Ohne Recht auf Kosten hat nur der Fremdbezug Nebenwerte (Lieferzeit, Lieferant).
-    const hatNebenwerte = details || z.fremd !== null
+    const hatNebenwerte = folge ? z.fremd === null : details || z.fremd !== null
     const abweichend = hatNebenwerte ? abweichendeNebenwerte(z, hinweis) : []
     const fehler = NEBENFELDER.some((f) => feldfehler[`ag-${z.key}-${f}`])
     return { z, hinweis, hatNebenwerte, abweichend, offen: hatNebenwerte && (fehler || (geklappt[z.key] ?? abweichend.length > 0)), k: ergebnis?.arbeitsgaenge[i] }
   })
   const mitKlappe = infos.some((x) => x.hatNebenwerte)
   /** Beim Bearbeiten immer; nur lesend, wenn ein Arbeitsgang eine Detailkalkulation hat. */
-  const mitDetail = !nurLesen || zeilen.some((z) => z.detail)
+  const mitDetail = !folge && (!nurLesen || zeilen.some((z) => z.detail))
   const nachKosten = (mitDetail ? 1 : 0) + (nurLesen ? 0 : 1)
-  const spalten = (mitKlappe ? 1 : 0) + 5 + (details ? 5 : 0) + nachKosten
+  const spalten = (mitKlappe ? 1 : 0) + 5 + (folge ? 0 : 1) + (details ? 5 : 0) + nachKosten
 
   const onTaste = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.defaultPrevented || nurLesen) return
@@ -177,7 +187,8 @@ export function Arbeitsgaenge({ zeilen, aendern, stamm, auswahl, ergebnis, feldf
   )
 
   return (
-    <Card title="Arbeitsgänge" id="card-ag" className="tw-ag">
+    <Card title="Arbeitsgänge" id="card-ag" className="tw-ag" actions={actions}>
+      {vorspann}
       <div ref={bereich} className="tw-tabelle-region" onKeyDown={onTaste}>
         <table className={details ? 'tw-table tw-table-form tw-ag-tabelle' : 'tw-table tw-table-form tw-ag-tabelle tw-ag-kurz'} aria-labelledby="card-ag">
           <colgroup>
@@ -187,12 +198,13 @@ export function Arbeitsgaenge({ zeilen, aendern, stamm, auswahl, ergebnis, feldf
             <col />
             <col className="tw-ag-zeit" />
             <col className="tw-ag-zeit" />
+            {folge ? null : <col className="tw-ag-herkunft" />}
             {details ? (
               <>
                 <col className="tw-ag-satz" />
                 <col className="tw-ag-satz" />
                 <col className="tw-ag-laufsatz" />
-                <col className="tw-ag-kosten" />
+                <col className="tw-ag-kosten tw-ag-ruestkosten" />
                 <col className="tw-ag-kosten" />
               </>
             ) : null}
@@ -207,6 +219,7 @@ export function Arbeitsgaenge({ zeilen, aendern, stamm, auswahl, ergebnis, feldf
               <th scope="col">Arbeitsgang</th>
               <th scope="col" className="tw-end tw-th-eingabe">tr min</th>
               <th scope="col" className="tw-end tw-th-eingabe">te min</th>
+              {folge ? null : <th scope="col" title="eingetippt = geschätzt, aus der Detailkalkulation = gerechnet">Zeit ist</th>}
               {details ? (
                 <>
                   <th scope="col" className="tw-end tw-th-eingabe">Maschine €/h</th>
@@ -225,7 +238,7 @@ export function Arbeitsgaenge({ zeilen, aendern, stamm, auswahl, ergebnis, feldf
               <Arbeitsgangzeile
                 key={x.z.key}
                 {...x}
-                {...{ stamm, platzwahl, details, nurLesen, mitKlappe, mitDetail, spalten }}
+                {...{ stamm, platzwahl, details, nurLesen, mitKlappe, mitDetail, spalten, fremdhilfe, folge }}
                 index={i}
                 fehler={(feld) => (feldfehler[`ag-${x.z.key}-${feld}`] ? true : undefined)}
                 aendere={(f) => aendere(x.z.key, f)}
@@ -252,8 +265,9 @@ export function Arbeitsgaenge({ zeilen, aendern, stamm, auswahl, ergebnis, feldf
             Arbeitsgang hinzufügen <span className="tw-btn-key" aria-hidden="true">Einfg</span>
           </button>
           <button type="button" className="tw-btn" onClick={() => fuegeEin(null, leererFremdarbeitsgang)}>Fremdarbeitsgang hinzufügen</button>
+          {verweise?.map((v) => <a key={v.page} className="tw-link" href={hrefFor({ page: v.page })}>{v.text}</a>)}
           <p className="tw-caption tw-tasten">
-            <kbd>Enter</kbd> <kbd>↓</kbd> <kbd>↑</kbd> Zeile · <kbd>F2</kbd> Nebenwerte · <kbd>F6</kbd> Detail · <kbd>Strg+↑↓</kbd> verschieben · <kbd>Strg+Entf</kbd> entfernen
+            <kbd>Enter</kbd> <kbd>↓</kbd> <kbd>↑</kbd> Zeile · <kbd>F2</kbd> Nebenwerte · {folge ? null : <><kbd>F6</kbd> Detail · </>} <kbd>Strg+↑↓</kbd> verschieben · <kbd>Strg+Entf</kbd> entfernen
           </p>
         </div>
       )}

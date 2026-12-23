@@ -6,10 +6,12 @@ import { DetailDialog } from '../components/DetailDialog'
 import { Dokumentekarte } from '../components/dokumente/Dokumentekarte'
 import { Arbeitsgaenge, Arbeitsgangmeldungen } from '../components/kalkulation/Arbeitsgaenge'
 import { Einmalkostenkarte } from '../components/kalkulation/Einmalkostenkarte'
-import { Ergebniskennzahlen, peText, Schemaergebnis, Staffelergebnis } from '../components/kalkulation/Ergebnis'
+import { Ergebniskennzahlen, peText, Schemaergebnis, Staffelband, Staffelergebnis } from '../components/kalkulation/Ergebnis'
+import { Fremdabweichungen, Oberflaechenhinweis } from '../components/kalkulation/Fremdmeldungen'
 import { Kalkulationskopf, type Kopffehler } from '../components/kalkulation/Kalkulationskopf'
 import { Materialkarte } from '../components/kalkulation/Materialkarte'
 import { Schemasaetze } from '../components/kalkulation/Schemasaetze'
+import { Aehnlichliste, Folgenwahl } from '../components/kalkulation/Vorlagenwahl'
 import { Versionskarte } from '../components/kalkulation/Versionskarte'
 import { Wiederholteilkarte } from '../components/kalkulation/Wiederholteilkarte'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
@@ -39,11 +41,18 @@ import {
   type Verrechnung,
   fehlertext,
 } from '../lib/api'
+import { zeitenText } from '../lib/anfragen'
+import { createFolge, folgeAusZeilen, folgeZu, getAehnliche, getFolgen, getKopie, verfahrenText, zeilenAusFolge, zeilenAusKopie, type Aehnlichteil, type Arbeitsgangfolge } from '../lib/arbeitsgangfolgen'
 import { formatTag } from '../lib/datum'
 import { indexbezug, kalkulationsbezug } from '../lib/dokumente'
 import { formatCurrency, formatNumber } from '../lib/format'
+import { useFremdhilfe } from '../lib/fremdhilfe'
 import {
   behalteSchluessel,
+  fuegeAgEin,
+  istLeereZeile,
+  leererFremdarbeitsgang,
+  zaehleZeiten,
   formularAusAuftrag,
   formularZuAuftrag,
   holeStammNach,
@@ -88,7 +97,8 @@ import { bestaetige, frageText } from '../lib/rueckfrage'
 import { feldInZeile, fokussiere } from '../lib/tabellentasten'
 import { meldeNachWechsel } from '../lib/seitenmeldung'
 
-interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
+/** `vorher`: Arbeitsgänge und Material vor einer Übernahme, zum Zurücknehmen. */
+interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean; vorher?: Pick<KalkulationsFormular, 'arbeitsgaenge' | 'material'> }
 
 /** Position einer Anfrage, zu der hier kalkuliert wird (AnfragepositionPage). Neue Kalkulationen beginnen mit ihren Angaben und Mengen. */
 export interface Positionsbezug {
@@ -99,6 +109,9 @@ export interface Positionsbezug {
   hauptmenge: number
   preiseinheit: number
   schema: { kennung: string; version: number } | null
+  /** Laut Anfrage; danach richten sich Arbeitsgangfolge und Fremdleistung. */
+  verfahren: string
+  oberflaeche: string | null
   /** Warum hier nichts geändert werden kann, z. B. bearbeitet ein Kollege die Position. */
   gesperrt: string | null
   /** Kopfzeile mit Stand der Position und Weg zur nächsten. */
@@ -117,7 +130,7 @@ const SUCHE_MS = 150
  * Kalkulation anlegen (KA01, leer, zu einem Artikel oder mit Vorlage) und bearbeiten (KA02): Teil mit Index, Material, Arbeitsgänge mit
  * Arbeitsplatz und Stammsatz, Fremdleistungen, Zuschläge; Schema und Staffel rechnen live. Freigegebene Versionen sind nur lesbar; eine
  * Änderung beginnt mit „Neue Version“.
- * Strg+S sichert, F3 führt zur Liste (KA03), F6 öffnet die Detailkalkulation des Arbeitsgangs mit dem Fokus; Tasten der Tabelle siehe
+ * Strg+S sichert, F3 führt zur Liste (KA03), F7 übernimmt die gewählte Arbeitsgangfolge, F6 öffnet die Detailkalkulation des Arbeitsgangs mit dem Fokus; Tasten der Tabelle siehe
  * Arbeitsgaenge. Die Seite hält Laden, Rechnen und Sichern, die Karten (components/kalkulation) nur Anzeige und Eingabe.
  */
 export function KalkulationPage({ nummer, version, vorlage, artikel, position, onOpen }: { nummer: number | null; version?: number; vorlage?: string; artikel?: string; position?: Positionsbezug; onOpen: (r: Route) => void }) {
@@ -129,6 +142,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
   const darfAnlegen = darf('kalkulation.kalkulation.anlegen')
   const darfLoeschen = darf('kalkulation.kalkulation.loeschen')
   const darfSchemata = darf('kalkulation.schema.sehen')
+  const darfFolgen = darf('kalkulation.arbeitsgangfolge.aendern')
   /** Zuschläge, Gewinn und Schemawechsel; ohne das Recht weist der Server Änderungen daran mit 403 ab. */
   const darfZuschlaege = darf('kalkulation.zuschlaege.aendern')
   const { form, setForm, laden, vorbelegen, geaendert } = useFormular<KalkulationsFormular>(leeresKalkulationsFormular)
@@ -186,6 +200,21 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
   }
 
   const stamm = useMemo(() => stammAus(auswahl, gespeichert?.abgleich), [auswahl, gespeichert])
+
+  // Preise aus KA12, Arbeitsgangfolgen und Ähnlichteile: Vorschläge, damit niemand Bekanntes noch einmal eingibt.
+  const { hilfe: fremdhilfe, ergaenzePreise } = useFremdhilfe(!nurLesen && darf('kalkulation.fremdleistung.sehen'), form, setForm)
+  const [folgen, setFolgen] = useState<Arbeitsgangfolge[]>([])
+  /** Von Hand gewählte Folge; null = die zum Verfahren des Teils. */
+  const [folgenwahl, setFolgenwahl] = useState<string | null>(null)
+  const [aehnliche, setAehnliche] = useState<Aehnlichteil[]>([])
+  /** Auf- oder zugeklappt von Hand; null = offen, solange es noch keinen Arbeitsgang gibt. */
+  const [aehnlichOffen, setAehnlichOffen] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (nurLesen) return
+    const ctrl = new AbortController()
+    getFolgen(ctrl.signal).then((l) => setFolgen(l.folgen), () => undefined)
+    return () => ctrl.abort()
+  }, [nurLesen])
 
   // Vorlage mit abgelöstem oder unbekanntem Schema: die neue Kalkulation nimmt die aktive Version bzw. die Vorgabe.
   const schemaNeu = !gespeichert && form.schema ? schemaAusAuswahl(form.schema, schemata, true) : undefined
@@ -306,6 +335,17 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
     return () => { window.clearTimeout(t); ctrl.abort() }
   }, [teilnummer, artikel, setForm, vorbelegen])
   const bekanntesTeil = teil?.nummer === teilnummer ? teil : null
+  const verfahren = position?.verfahren ?? bekanntesTeil?.verfahren ?? null
+  const folge = folgenwahl === null ? folgeZu(folgen, verfahren) : (folgen.find((f) => f.id === folgenwahl) ?? null)
+  const aehnlichFuer = !nurLesen && darfAnlegen && bekanntesTeil ? teilnummer : null
+  const aehnlichWerkstoff = form.material.find((z) => z.werkstoff)?.werkstoff ?? null
+  const positionsId = position?.id
+  useEffect(() => {
+    if (!aehnlichFuer) return
+    const ctrl = new AbortController()
+    getAehnliche({ artikel: aehnlichFuer, werkstoff: aehnlichWerkstoff, anfrageposition: positionsId }, ctrl.signal).then((l) => { if (!ctrl.signal.aborted) setAehnliche(l) }, () => undefined)
+    return () => ctrl.abort()
+  }, [aehnlichFuer, aehnlichWerkstoff, positionsId])
   // KA01 mit Artikel („Kalkulieren“ am Artikel, Transaktionscode): wie eine Eingabe.
   useEffect(() => {
     if (!artikel) return
@@ -469,9 +509,10 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
     }
     const kennung = `${stand.nummer}/${stand.fassung.versionsnummer}`
     const andere = stand.fassung.versionen.find((v) => v.status === 'Freigegeben')
+    const zeiten = zeitenText(zaehleZeiten(formularAusAuftrag(stand.auftrag).arbeitsgaenge))
     if (!(await bestaetige({
       titel: `Kalkulation ${kennung} freigeben?`,
-      text: `${formatCurrency(stand.ergebnis.preisJePreiseinheit)} je ${peText(stand.ergebnis.preiseinheit)} bei ${formatNumber(stand.auftrag.losgroesse, 0)} Stk. Danach ist die Version unveränderlich und der Vertrieb wird benachrichtigt.${andere ? ` Version ${andere.versionsnummer} gilt dann als abgelöst.` : ''}`,
+      text: `${formatCurrency(stand.ergebnis.preisJePreiseinheit)} je ${peText(stand.ergebnis.preiseinheit)} bei ${formatNumber(stand.auftrag.losgroesse, 0)} Stk${zeiten ? `, ${zeiten}` : ''}. Danach ist die Version unveränderlich und der Vertrieb wird benachrichtigt.${andere ? ` Version ${andere.versionsnummer} gilt dann als abgelöst.` : ''}`,
       aktion: 'Freigeben',
       ton: 'normal',
     }))) return
@@ -543,6 +584,68 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
     requestAnimationFrame(() => fokussiere(feldInZeile(document.body, String(key), spalte)))
   }
 
+  // ---------- Arbeitsgänge übernehmen statt eingeben ----------
+
+  /** Ersetzt die Arbeitsgänge (belegte nur nach Rückfrage); „Zurücknehmen“ stellt sie wieder her. */
+  const ersetzeArbeitsgaenge = async (neu: AgZeile[], title: string, text: string, material?: MatZeile[]) => {
+    const belegt = form.arbeitsgaenge.filter((z) => !istLeereZeile(z)).length
+    if (belegt > 0 && !(await bestaetige({ titel: 'Arbeitsgänge ersetzen?', text: `${belegt === 1 ? 'Der vorhandene Arbeitsgang wird' : `Die ${belegt} vorhandenen Arbeitsgänge werden`} ersetzt; gesichert ist das erst mit Strg+S.`, aktion: 'Ersetzen', ton: 'normal' }))) return
+    setForm((f) => ({ ...f, arbeitsgaenge: neu, ...(material ? { material } : {}) }))
+    setFeldfehler({})
+    setAehnlichOffen(false)
+    setMeldung({ tone: 'positive', title, text, vorher: { arbeitsgaenge: form.arbeitsgaenge, material: form.material } })
+    ergaenzePreise(neu)
+    const erste = neu.find((z) => !z.fremd)
+    if (erste) requestAnimationFrame(() => fokussiere(feldInZeile(document.body, String(erste.key), 'te')))
+  }
+  const uebernimmFolge = async () => {
+    if (!folge || nurLesen || laedt) return
+    await ersetzeArbeitsgaenge(zeilenAusFolge(folge, stamm), `„${folge.bezeichnung}“ übernommen.`, ['Die Zeiten sind Richtwerte und zählen als geschätzt; anpassen.', ...folge.hinweise].join(' '))
+  }
+  const kopiereAehnliches = async (t: Aehnlichteil) => {
+    try {
+      const k = await getKopie(t.id)
+      // Material nur, wenn hier noch keines steht: Die Maße gelten für das andere Teil und sind zu prüfen.
+      const material = form.material.length === 0 && !form.mek.trim() ? formularAusAuftrag(k.auftrag).material : []
+      await ersetzeArbeitsgaenge(zeilenAusKopie(k), `Arbeitsgänge von ${k.nummer}/${k.versionsnummer} ${k.bezeichnung} kopiert.`, [`Zeiten${material.length > 0 ? ' und Zuschnittmaße' : ''} gelten für das andere Teil; anpassen.`, ...k.abweichungen].join(' '), material.length > 0 ? material : undefined)
+    } catch (e) {
+      setMeldung({ tone: 'negative', title: 'Nicht kopiert.', text: fehlertext(e) })
+    }
+  }
+  const legeFolgeAn = async () => {
+    const { zeilen, fehler } = folgeAusZeilen(form.arbeitsgaenge)
+    if (Object.keys(fehler).length > 0) {
+      mitFehlerfokus(() => setFeldfehler(fehler))
+      setMeldung({ tone: 'negative', title: 'Keine Folge angelegt.', text: Object.values(fehler).join(' ') })
+      return
+    }
+    const name = await frageText({ titel: 'Arbeitsgangfolge anlegen', text: `${zeilen.length === 1 ? 'Ein Arbeitsgang' : `${zeilen.length} Arbeitsgänge`} mit Arbeitsplatz und Zeiten, ohne Sätze und Preise.${verfahren ? ` Vorgeschlagen wird sie für ${verfahrenText(verfahren)}.` : ''}`, aktion: 'Anlegen', ton: 'normal', feld: 'Bezeichnung', hinweis: 'z. B. Drehteil von der Stange', maxLength: 80 })
+    if (name === null) return
+    try {
+      const neu = await createFolge({ bezeichnung: name, verfahren, zeilen })
+      setFolgen((l) => [...l, neu].sort((a, b) => a.bezeichnung.localeCompare(b.bezeichnung, 'de')))
+      setFolgenwahl(neu.id)
+      setMeldung({ tone: 'positive', title: `Arbeitsgangfolge „${neu.bezeichnung}“ angelegt.`, text: 'Pflegen lässt sie sich in KA14.' })
+    } catch (e) {
+      setMeldung({ tone: 'negative', title: 'Keine Folge angelegt.', text: fehlertext(e) })
+    }
+  }
+  /** Fremdarbeitsgang, dessen Preis noch geholt wird: Erst muss die Zeile im Formular stehen. */
+  const neuesFremd = useRef<{ key: number; art: string } | null>(null)
+  const fuegeFremdleistungHinzu = (art: string) => {
+    const { neu } = fuegeAgEin(form.arbeitsgaenge, null, leererFremdarbeitsgang)
+    // Die leere Startzeile bleibt für den ersten eigenen Arbeitsgang stehen; das Verzinken kommt ans Ende.
+    const zeile = form.arbeitsgaenge.every(istLeereZeile) ? { ...neu, nummer: '0090' } : neu
+    neuesFremd.current = { key: zeile.key, art }
+    setForm((f) => ({ ...f, arbeitsgaenge: [...f.arbeitsgaenge, zeile] }))
+  }
+  useEffect(() => {
+    const n = neuesFremd.current
+    if (!n || !fremdhilfe || !form.arbeitsgaenge.some((z) => z.key === n.key)) return
+    neuesFremd.current = null
+    fremdhilfe.onArt(n.key, n.art)
+  }, [form.arbeitsgaenge, fremdhilfe])
+
   // Tastatur: Strg+S sichert, F3 zurück zur Liste, F6 Detail. Im Detaildialog gelten dessen Tasten.
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
     if (detailZeile !== null) return
@@ -555,6 +658,9 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
       e.preventDefault()
       void sichern()
+    } else if (e.key === 'F7' && !document.querySelector('dialog[open]')) {
+      e.preventDefault()
+      void uebernimmFolge()
     } else if (position && (e.ctrlKey || e.metaKey) && e.key === 'Enter' && !document.querySelector('dialog[open]')) {
       e.preventDefault()
       void fertig()
@@ -603,6 +709,11 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
   const fest = gespeichert && status !== 'InArbeit' ? gespeichert.fassung.versionen.find((v) => v.versionsnummer === gespeichert.fassung.versionsnummer) : undefined
   const inArbeit = gespeichert?.fassung.versionen.find((v) => v.status === 'InArbeit')
   const gezeigteStaffel = ausSchnappschuss ? gesicherteStaffel : staffel
+  const gezeigt = aktuell ? (gezeigteStaffel ?? []).filter((s) => staffelLose.includes(s.losgroesse)) : []
+  const ohneArbeitsgang = form.arbeitsgaenge.every(istLeereZeile)
+  const gezeigteAehnliche = aehnlichFuer ? aehnliche : []
+  const mitAehnlichen = gezeigteAehnliche.length > 0 && (aehnlichOffen ?? ohneArbeitsgang)
+  const oberflaechentext = position?.oberflaeche ?? bekanntesTeil?.lautZeichnung?.oberflaeche ?? null
   const titel = gespeichert ? `${gespeichert.nummer} ${gespeichert.auftrag.bezeichnung}` : form.bezeichnung.trim() || 'Kalkulation anlegen'
   /** Sperre ohne Schreibrecht und beim Laden; Meldungen und ihre Knöpfe stehen außerhalb. */
   const sperre = { className: nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain', disabled: nurLesen || laedt }
@@ -649,7 +760,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
             </button>
           </div>
         </div>
-        <Ergebniskennzahlen ergebnis={aktuell} preiseinheit={pe} details={details} laedt={laedt} />
+        {position ? <Staffelband staffel={gezeigt} ergebnis={aktuell} preiseinheit={pe} details={details} laedt={laedt} /> : <Ergebniskennzahlen ergebnis={aktuell} preiseinheit={pe} details={details} laedt={laedt} />}
         {/* Im feststehenden Kopf: wer unten in der Tabelle sichert, sieht Erfolg, Fehler und Konflikt trotzdem. */}
         {meldung ? (
           <div className="tw-objhead-meldung">
@@ -657,7 +768,8 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
               tone={meldung.tone}
               title={meldung.title}
               onClose={() => setMeldung(null)}
-              actions={meldung.neuLaden ? <button type="button" className="tw-btn" onClick={neuLaden}>Neu laden</button> : undefined}
+              actions={meldung.neuLaden ? <button type="button" className="tw-btn" onClick={neuLaden}>Neu laden</button>
+                : meldung.vorher && !nurLesen ? <button type="button" className="tw-btn" onClick={() => { const v = meldung.vorher; if (v) setForm((f) => ({ ...f, ...v })); setMeldung(null) }}>Zurücknehmen</button> : undefined}
             >
               {meldung.text}
             </MessageStrip>
@@ -670,6 +782,8 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
         <form className="tw-kalk-form" aria-label="Kalkulation" onSubmit={(e) => { e.preventDefault(); void sichern() }}>
           <div className="tw-col-main tw-kalk-oben">
             <Arbeitsgangmeldungen zeilen={form.arbeitsgaenge} aendern={aendereArbeitsgaenge} stamm={stamm} auswahl={auswahl} details={details} nurLesen={nurLesen} />
+            <Fremdabweichungen zeilen={form.arbeitsgaenge} abgleich={gespeichert?.fremdabgleich ?? []} aendern={aendereArbeitsgaenge} nurLesen={nurLesen} />
+            {fremdhilfe && !nurLesen && teilnummer && oberflaechentext ? <Oberflaechenhinweis key={teilnummer} artikel={teilnummer} index={form.teil.index} oberflaeche={oberflaechentext} zeilen={form.arbeitsgaenge} onHinzufuegen={fuegeFremdleistungHinzu} /> : null}
             {altbestand ? (
               <MessageStrip
                 tone="information"
@@ -698,7 +812,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
             {nurLesen && !fest ? <MessageStrip tone="information" title="Nur Anzeige.">{position?.gesperrt ? position.gesperrt : details ? 'Für Änderungen fehlt die Berechtigung.' : 'Sätze, Zuschläge und Kosten sind ohne Berechtigung ausgeblendet; Änderungen sind nicht möglich.'}</MessageStrip> : null}
             {gewichtHinweis && !nurLesen ? <MessageStrip tone="warning" title="Gewicht prüfen.">{gewichtHinweis}</MessageStrip> : null}
             <fieldset {...sperre}>
-              <Kalkulationskopf form={form} aendern={(teil) => setForm((f) => ({ ...f, ...teil }))} fehler={kopffehler} details={details} nurLesen={nurLesen} teilFest={position !== undefined} vorschlag={vorschlag} mengen={aktuell?.mengen} teil={bekanntesTeil} onArtikel={onArtikel} />
+              <Kalkulationskopf form={form} aendern={(teil) => setForm((f) => ({ ...f, ...teil }))} fehler={kopffehler} details={details} nurLesen={nurLesen} teilFest={position !== undefined} kompakt={position !== undefined} vorschlag={vorschlag} mengen={aktuell?.mengen} teil={bekanntesTeil} onArtikel={onArtikel} />
               <Materialkarte
                 zeilen={form.material}
                 aendern={aendereMaterial}
@@ -711,6 +825,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
                 details={details}
                 nurLesen={nurLesen}
                 richtpreise={darf('kalkulation.richtpreis.sehen')}
+                vorgabe={position ? { werkstoff: bekanntesTeil?.werkstoff ?? null, form: verfahren === 'drehteil' ? 'StangeRund' : verfahren === 'blechteil' ? 'Blech' : 'Platte' } : undefined}
               />
               <Arbeitsgaenge
                 zeilen={form.arbeitsgaenge}
@@ -724,6 +839,13 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
                 tasten={!laedt && detailZeile === null}
                 onZeile={setFokusZeile}
                 onDetail={(key) => void oeffneDetail(key)}
+                fremdhilfe={fremdhilfe}
+                verweise={[...(darf('kalkulation.fremdleistung.sehen') ? [{ page: 'fremdleistungen' as const, text: 'Preise Fremdleistungen' }] : []), { page: 'arbeitsgangfolgen' as const, text: 'Arbeitsgangfolgen' }]}
+                actions={nurLesen ? undefined : (
+                  <Folgenwahl folgen={folgen} wahl={folge?.id ?? ''} onWahl={setFolgenwahl} onUebernehmen={() => void uebernimmFolge()} onAnlegen={darfFolgen && !ohneArbeitsgang ? () => void legeFolgeAn() : undefined}
+                    aehnliche={gezeigteAehnliche} offen={mitAehnlichen} onAehnliche={() => setAehnlichOffen(!mitAehnlichen)} />
+                )}
+                vorspann={mitAehnlichen && !nurLesen ? <Aehnlichliste teile={gezeigteAehnliche} sperre={sichert || laedt} onKopieren={(t) => void kopiereAehnliches(t)} /> : undefined}
               />
               <Einmalkostenkarte
                 zeilen={form.einmalkosten}
@@ -774,7 +896,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
             </Card>
           ) : null}
           <Staffelergebnis
-            staffel={aktuell ? (gezeigteStaffel ?? []).filter((s) => staffelLose.includes(s.losgroesse)) : []}
+            staffel={gezeigt}
             losgroesse={aktuell?.losgroesse ?? null}
             preiseinheit={pe}
             details={details}

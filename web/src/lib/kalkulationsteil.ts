@@ -43,6 +43,8 @@ export interface Teilauswahl {
   kalkulationen: number
   /** Was auf der Zeichnung steht; Vergleichswerte. */
   lautZeichnung?: { werkstoff: string | null; oberflaeche: string | null; gewichtKg: number | null } | null
+  /** Vorlage des Artikels, z. B. „drehteil“. */
+  verfahren?: string | null
 }
 export interface Werkstoffauswahl { nummer: string; bezeichnung: string; dichteGcm3: number; zerspanungsgruppe: string | null; richtpreisEuro?: number | null; richtpreisstand: string | null }
 export type Massfeld = 'mass1' | 'mass2' | 'mass3' | 'laenge' | 'breite'

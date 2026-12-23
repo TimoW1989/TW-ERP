@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using TwErp.Kalkulation.Domain.Detail;
+using TwErp.Kalkulation.Domain.Fremdleistungen;
 
 namespace TwErp.Kalkulation.Domain;
 
@@ -26,14 +27,24 @@ public enum Abrechnungsbasis
 /// <param name="MindestpreisEuro">Mindestpreis je Los (eine Lieferung zum Fremdbearbeiter).</param>
 /// <param name="TransportEuro">Transport je Los.</param>
 /// <param name="LieferzeitAt">Lieferzeit in Arbeitstagen (für Arbeitsplan und Termin, nicht für den Preis).</param>
-/// <param name="Lieferant">Lieferant als Text, bis es das Modul <c>partner</c> gibt (Annahme A2).</param>
+/// <param name="Lieferant">Name des Lieferanten; Freitext ist erlaubt.</param>
+/// <param name="Lieferantennummer">Partnernummer, wenn der Lieferant aus dem Stamm gewählt ist (fachlicher Schlüssel, T5).</param>
+/// <param name="Art">Fremdleistungsart aus KA12 (Kennung); null = frei eingetragen.</param>
+/// <param name="Preisquelle">Preis aus KA12, von dem die Werte stammen („Stand von damals“, B7); null, sobald jemand sie von Hand ändert.</param>
+/// <param name="Preisstand">Stand dieses Preises bei der Übernahme.</param>
+/// <param name="Staffel">Übernommene Preisstufen; dann ist <paramref name="PreisEuro"/> der Preis der Losgröße (<see cref="Fremdstaffel"/>).</param>
 public sealed record Fremdbezug(
     Abrechnungsbasis Basis,
     decimal PreisEuro,
     decimal MindestpreisEuro = 0m,
     decimal TransportEuro = 0m,
     int? LieferzeitAt = null,
-    string? Lieferant = null);
+    string? Lieferant = null,
+    string? Lieferantennummer = null,
+    string? Art = null,
+    Guid? Preisquelle = null,
+    DateOnly? Preisstand = null,
+    IReadOnlyList<Preisstufe>? Staffel = null);
 
 /// <summary>Worauf sich die Stückzeit te eines Arbeitsgangs bezieht (Konzept Plattenbearbeitung 7).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<Zeitbezug>))]

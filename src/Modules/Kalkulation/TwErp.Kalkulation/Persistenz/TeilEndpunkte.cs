@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Kalkulation.Domain;
+using TwErp.Kalkulation.Domain.Fremdleistungen;
+using TwErp.Kalkulation.Persistenz.Fremdleistungen;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
@@ -18,11 +20,12 @@ namespace TwErp.Kalkulation.Persistenz;
 /// <param name="IndexVorschlag">Aktueller Index, sonst der neueste nicht gesperrte (Vorartikel).</param>
 /// <param name="Kalkulationen">Zahl der vorhandenen Kalkulationen dieses Teils.</param>
 /// <param name="Oberflaeche">Platten: Gehobelt oder Pressblank (nicht zu hobeln).</param>
+/// <param name="Verfahren">Vorlage des Artikels, z. B. <c>drehteil</c>; danach richtet sich die vorgeschlagene Arbeitsgangfolge.</param>
 public sealed record Teilauswahl(
     string Nummer, string Bezeichnung, string Status, bool Zeichnungsteil, string? Zeichnungsnummer, string? Kunde,
     IReadOnlyList<Artikelindexstand> Indizes, string? IndexVorschlag, string? Werkstoff, string? Werkstoffbezeichnung, string? Zerspanungsgruppe,
     decimal DichteGcm3, decimal? StueckgewichtKg, string Form, Artikelmasse? Masse, string? Oberflaeche, string Lagereinheit, int Kalkulationen,
-    Zeichnungsangaben? LautZeichnung = null);
+    Zeichnungsangaben? LautZeichnung = null, string? Verfahren = null);
 
 /// <summary>Werkstoff zur Auswahl mit Dichte und Richtpreis.</summary>
 public sealed record Werkstoffauswahl(string Nummer, string Bezeichnung, decimal DichteGcm3, string? Zerspanungsgruppe, decimal? RichtpreisEuro, DateOnly? Richtpreisstand);
@@ -73,7 +76,7 @@ internal static class TeilEndpunkte
             var kg = Umrechner.Umrechnen(new Menge(1m, "STK"), "KG", a.Umrechnung);
             return new Teilauswahl(a.Nummer, a.Bezeichnung, a.Status, a.Zeichnungsteil, a.Zeichnungsnummer, a.Kunde, a.Indizes ?? [],
                 a.AktuellerIndex ?? a.Indizes?.FirstOrDefault(i => i.Status != "Gesperrt")?.Index, a.Werkstoff, w?.Bezeichnung, w?.Zerspanungsgruppe,
-                a.DichteGcm3, kg.Ok ? kg.Wert.Wert : null, a.Form, a.Masse, a.Oberflaeche, a.Lagereinheit, kalkuliert.GetValueOrDefault(a.Nummer), a.LautZeichnung);
+                a.DichteGcm3, kg.Ok ? kg.Wert.Wert : null, a.Form, a.Masse, a.Oberflaeche, a.Lagereinheit, kalkuliert.GetValueOrDefault(a.Nummer), a.LautZeichnung, a.Vorlage);
         }).ToList());
     }
 
@@ -105,7 +108,7 @@ internal static class TeilEndpunkte
         try
         {
             var schema = (await Schemabestand.LadenAsync(db, heute.Schema!, ct))?.ZuSchema();
-            neu = Rechenkern.Staffel(heute, preise.Keys, schema).ToDictionary(s => s.Losgroesse, s => s.PreisJePreiseinheit);
+            neu = Kalkulationsrechnung.Staffel(heute, preise.Keys, schema).ToDictionary(s => s.Losgroesse, s => s.PreisJePreiseinheit);
         }
         catch (ArgumentException ex)
         {
@@ -151,32 +154,8 @@ internal static class TeilEndpunkte
             }
         }
 
-        var positionen = (damals.Materialpositionen ?? []).ToList();
-        foreach (var m in await VersionEndpunkte.MaterialabgleichAsync(damals, dienste, ct))
-        {
-            var p = positionen[m.Position];
-            if (m.Abweichung)
-            {
-                abweichungen.Add($"Material {p.Bezeichnung}: Richtpreis {Eur(p.PreisEuro)} → {Eur(m.RichtpreisEuro)} je kg.");
-                positionen[m.Position] = p with { PreisEuro = m.RichtpreisEuro, Preisstand = m.Richtpreisstand };
-            }
-            else if (m.Alt && p.Preisherkunft == Preisherkunft.Manuell)
-            {
-                abweichungen.Add($"Material {p.Bezeichnung}: Preis von Hand vom {p.Preisstand!.Value.ToString("dd.MM.yyyy", De)}, prüfen.");
-            }
-            else if (m.Alt)
-            {
-                abweichungen.Add($"Material {p.Bezeichnung}: Richtpreis unverändert, aber vom {p.Preisstand!.Value.ToString("dd.MM.yyyy", De)}, prüfen.");
-            }
-        }
-        if (damals.MaterialeinzelkostenJeStueck > 0)
-        {
-            abweichungen.Add($"Material pauschal {Eur(damals.MaterialeinzelkostenJeStueck)} je Stück: Preis von damals, prüfen.");
-        }
-        if (damals.Arbeitsgaenge.Any(a => a.Fremd is not null))
-        {
-            abweichungen.Add("Fremdleistungen: Preise von damals, prüfen.");
-        }
+        (auftrag, var preise) = await PreiseAufHeuteAsync(auftrag with { Arbeitsgaenge = arbeitsgaenge }, db, dienste, ct);
+        abweichungen.AddRange(preise.Select(p => p.Text));
 
         if (damals.Schema is { } bezug && await Schemabestand.LadenAsync(db, bezug, ct) is not { Status: Schemastatus.Aktiv })
         {
@@ -193,7 +172,53 @@ internal static class TeilEndpunkte
             abweichungen.Add($"Übersteuerte Zuschläge (Zeile {string.Join(", ", auftrag.Saetze.Select(s => s.Zeile))}) sind nicht übernommen, dafür fehlt das Recht.");
             auftrag = auftrag with { Saetze = [] };
         }
-        return (auftrag with { Arbeitsgaenge = arbeitsgaenge, Materialpositionen = positionen }, abweichungen);
+        return (auftrag, abweichungen);
+    }
+
+    /// <summary>Nur die Preise aus KA12 und KA13 auf den heutigen Stand; Sätze, Zeiten und Schema bleiben. „Geändert“ hat einen Preis bewegt, der Rest ist zu prüfen.</summary>
+    internal static async Task<(Kalkulationsauftrag Auftrag, List<(string Text, bool Geaendert)> Hinweise)> PreiseAufHeuteAsync(Kalkulationsauftrag damals, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
+    {
+        List<(string Text, bool Geaendert)> abweichungen = [];
+        var arbeitsgaenge = damals.Arbeitsgaenge.ToList();
+        var positionen = (damals.Materialpositionen ?? []).ToList();
+        foreach (var m in await VersionEndpunkte.MaterialabgleichAsync(damals, dienste, ct))
+        {
+            var p = positionen[m.Position];
+            if (m.Abweichung)
+            {
+                abweichungen.Add(($"Material {p.Bezeichnung}: Richtpreis {Eur(p.PreisEuro)} → {Eur(m.RichtpreisEuro)} je kg.", true));
+                positionen[m.Position] = p with { PreisEuro = m.RichtpreisEuro, Preisstand = m.Richtpreisstand };
+            }
+            else if (m.Alt && p.Preisherkunft == Preisherkunft.Manuell)
+            {
+                abweichungen.Add(($"Material {p.Bezeichnung}: Preis von Hand vom {p.Preisstand!.Value.ToString("dd.MM.yyyy", De)}, prüfen.", false));
+            }
+            else if (m.Alt)
+            {
+                abweichungen.Add(($"Material {p.Bezeichnung}: Richtpreis unverändert, aber vom {p.Preisstand!.Value.ToString("dd.MM.yyyy", De)}, prüfen.", false));
+            }
+        }
+        if (damals.MaterialeinzelkostenJeStueck > 0)
+        {
+            abweichungen.Add(($"Material pauschal {Eur(damals.MaterialeinzelkostenJeStueck)} je Stück: Preis von damals, prüfen.", false));
+        }
+        foreach (var a in await Fremdpreisstamm.AbgleichenAsync(db, damals, dienste, ct))
+        {
+            if (a.Heute is { } heute)
+            {
+                abweichungen.Add(($"Arbeitsgang {a.Arbeitsgang}: Preis für {a.Artbezeichnung} auf den heutigen Stand gebracht (Stand {heute.Preisstand?.ToString("dd.MM.yyyy", De)}).", true));
+                arbeitsgaenge[a.Index] = arbeitsgaenge[a.Index] with { Fremd = heute };
+            }
+            else
+            {
+                abweichungen.Add(($"Arbeitsgang {a.Arbeitsgang}: Der Preis für {a.Artbezeichnung} gilt nicht mehr, einen neuen wählen.", false));
+            }
+        }
+        if (damals.Arbeitsgaenge.Any(a => a.Fremd is { Preisquelle: null }))
+        {
+            abweichungen.Add(("Fremdleistungen: Preise von Hand von damals, prüfen.", false));
+        }
+        return (damals with { Arbeitsgaenge = arbeitsgaenge, Materialpositionen = positionen }, abweichungen);
     }
 
     private static string Satz(decimal? maschine, decimal? lohn) => $"{(maschine ?? 0m).ToString("#,##0.00", De)} / {(lohn ?? 0m).ToString("#,##0.00", De)} €/h";

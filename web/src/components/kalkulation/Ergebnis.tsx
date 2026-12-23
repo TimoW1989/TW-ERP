@@ -27,6 +27,18 @@ export function Ergebniskennzahlen({ ergebnis, preiseinheit, details, laedt }: {
   )
 }
 
+/** Schnellkalkulation: Preise aller Staffelmengen live im feststehenden Kopf, daneben die Herstellkosten der Hauptmenge. */
+export function Staffelband({ staffel, ergebnis: e, preiseinheit, details, laedt }: { staffel: readonly Staffelpreis[]; ergebnis: Kalkulation | null; preiseinheit: number; details: boolean; laedt: boolean }) {
+  return (
+    <div className="tw-objhead-figures tw-staffelband" aria-busy={laedt} role="group" aria-label={`Staffelpreise je ${peText(preiseinheit)}`}>
+      {details ? <Figure label="Herstellkosten je Stück" value={e?.herstellkostenJeStueck !== undefined ? formatNumber(e.herstellkostenJeStueck) : '–'} unit={e ? '€' : undefined} /> : null}
+      {staffel.length === 0 ? <Figure label={`Preis je ${peText(preiseinheit)}`} value="–" emphasized />
+        : staffel.map((s) => <Figure key={s.losgroesse} label={`${formatNumber(s.losgroesse, 0)} Stk${preiseinheit > 1 ? `, je ${formatNumber(preiseinheit, 0)}` : ''}`} value={formatNumber(s.preisJePreiseinheit)} unit="€" emphasized={s.losgroesse === e?.losgroesse} />)}
+      {e && e.einmalkostenSeparat.length > 0 ? <Figure label="Einmalkosten separat" value={formatNumber(e.einmalkostenSeparatSumme)} unit="€" /> : null}
+    </div>
+  )
+}
+
 /**
  * Kalkulationsschema mit Rechenweg je Zeile, Belegwert, gesichertem Stand und Hinweisen (Recht auf Kosten nötig). `platzhalter`
  * steht, solange nichts gerechnet ist.

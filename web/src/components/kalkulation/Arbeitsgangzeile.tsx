@@ -1,13 +1,19 @@
 import type { Abrechnungsbasis, Arbeitsgang, ArbeitsplatzAuswahl, Zeitbezug } from '../../lib/api'
-import { formatNumber } from '../../lib/format'
+import { formatDate } from '../../lib/datum'
+import { formatCurrency, formatNumber } from '../../lib/format'
+import type { Fremdangebot, Fremdleistungsart, Fremdvorschlag } from '../../lib/fremdleistungen'
 import {
   BASIS_TEXT,
   laufsatz,
   mitEnergie,
+  preiswert,
+  setzeFremdfeld,
   setzeSatz,
   setzeZeit,
+  staffelText,
   uebernimmStammsatz,
   waehleArbeitsplatz,
+  zeitherkunft,
   ZEITBEZUG_TEXT,
   type AgHinweis,
   type AgZeile,
@@ -17,11 +23,13 @@ import {
 } from '../../lib/kalkulationFormular'
 import { Anzeigeknopf } from '../Anzeigeknopf'
 import { Auswahlliste } from '../Auswahlliste'
+import { Menueknopf } from '../Menueknopf'
+import { Kundenname } from '../partner/Kundenname'
 import { StatusBadge } from '../StatusBadge'
 
 const BASEN: readonly Abrechnungsbasis[] = ['JeStueck', 'JeKg', 'JeM2', 'Pauschal']
 /** Felder unter der Zeile: ein Fehler darin klappt sie auf. */
-export const NEBENFELDER = ['bed', 'rl', 'eb', 'es', 'verbrauch', 'jeAufspannung', 'transport', 'lieferzeit'] as const
+export const NEBENFELDER = ['bed', 'rl', 'eb', 'es', 'verbrauch', 'jeAufspannung', 'transport', 'lieferzeit', 'lieferant'] as const
 
 /** Auswahlliste der Arbeitsplätze: Nummer, Bezeichnung, Technologie; der Satz (Maschine + Lohn) nur, wenn der Server ihn mitschickt. */
 export function arbeitsplatzwahl(auswahl: readonly ArbeitsplatzAuswahl[]) {
@@ -37,6 +45,18 @@ export function arbeitsplatzwahl(auswahl: readonly ArbeitsplatzAuswahl[]) {
   }
 }
 
+/** Preise aus KA12 für Fremdarbeitsgänge; fehlt sie (kein Recht, nichts gepflegt), bleibt der Fremdarbeitsgang frei einzutragen. */
+export interface Fremdhilfe {
+  arten: readonly Fremdleistungsart[]
+  /** Zuletzt geholte Preise je Zeile. */
+  vorschlaege: Readonly<Record<number, Fremdvorschlag>>
+  /** Art gewählt: Der günstigste gültige Preis wird vorgeschlagen und eingetragen. */
+  onArt: (key: number, art: string) => void
+  /** Preise zur schon gewählten Art ansehen, ohne etwas zu ändern. */
+  onVergleichen: (key: number) => void
+  onAngebot: (key: number, angebot: Fremdangebot) => void
+}
+
 interface Eigenschaften {
   z: AgZeile
   index: number
@@ -49,6 +69,9 @@ interface Eigenschaften {
   k?: Arbeitsgang
   stamm: Stamm
   platzwahl: ReturnType<typeof arbeitsplatzwahl>
+  fremdhilfe?: Fremdhilfe
+  /** Arbeitsgangfolge (KA14): keine Sätze, Preise, Kosten und kein Detail. */
+  folge: boolean
   details: boolean
   nurLesen: boolean
   mitKlappe: boolean
@@ -93,7 +116,7 @@ export function Arbeitsgangzeile(p: Eigenschaften) {
           <input className="tw-input-cell tw-mono" data-spalte="nr" aria-label={`AG-Nummer Zeile ${index + 1}`} value={z.nummer} maxLength={20} autoComplete="off" aria-invalid={fehler('nummer')}
             onChange={(e) => { const t = e.target.value; aendere((x) => ({ ...x, nummer: t })) }} />
         </td>
-        {z.fremd ? <td><StatusBadge tone="neutral">Fremd</StatusBadge></td> : (
+        {z.fremd ? <Fremdart {...p} fr={z.fremd} /> : (
           <td>
             <Auswahlliste zelle freitext className="tw-auswahl-key" data-spalte="platz" aria-label={`Arbeitsplatz ${nr}`} placeholder="Suche" keineTreffer="Kein Arbeitsplatz gefunden." value={z.arbeitsplatz} maxLength={20}
               onChange={(e) => aendere((x) => waehleArbeitsplatz(x, e.target.value, p.stamm))} spalten={p.platzwahl.spalten} eintraege={p.platzwahl.eintraege} />
@@ -112,6 +135,7 @@ export function Arbeitsgangzeile(p: Eigenschaften) {
           <>
             {zahl('tr', 'Rüstzeit', (x, t) => setzeZeit(x, 'tr', t))}
             {zahl('te', 'Stückzeit', (x, t) => setzeZeit(x, 'te', t))}
+            {p.folge ? null : <td className="tw-ag-herkunft">{zeitherkunft(z) === 'gerechnet' ? <StatusBadge tone="positive">gerechnet</StatusBadge> : z.te.trim() ? <StatusBadge tone="neutral">geschätzt</StatusBadge> : null}</td>}
             {details ? (
               <>
                 {zahl('ms', 'Maschinensatz', (x, t) => setzeSatz(x, 'ms', t, p.stamm))}
@@ -190,19 +214,19 @@ function Verschieben({ z, nurLesen, onVerschieben: v }: Eigenschaften) {
 }
 
 function Nebenwerte(p: Eigenschaften) {
-  const { z, hinweis: h, stamm, nurLesen, fehler, aendere } = p
+  const { z, hinweis: h, stamm, nurLesen, fehler, aendere, folge } = p
   const satz = (feld: SatzFeld) => (text: string) => aendere((x) => setzeSatz(x, feld, text, stamm))
   return (
     <div className="tw-subfields">
       <Nebenfeld name="Bedienanteil" title="1 = eine Person je Maschine, 0,5 = eine Person für zwei" spalte="bed" label={`Bedienanteil ${z.nummer}`} wert={z.bed} invalid={fehler('bed')} onChange={(t) => aendere((x) => ({ ...x, bed: t }))} />
-      <Nebenfeld name="Rüstlohn" einheit="€/h" spalte="rl" label={`Rüstlohnsatz ${z.nummer}`} platzhalter="wie Lohn" wert={z.rl} invalid={fehler('rl')} onChange={satz('rl')} />
-      {mitEnergie(z, stamm) ? (
+      {folge ? null : <Nebenfeld name="Rüstlohn" einheit="€/h" spalte="rl" label={`Rüstlohnsatz ${z.nummer}`} platzhalter="wie Lohn" wert={z.rl} invalid={fehler('rl')} onChange={satz('rl')} />}
+      {!folge && mitEnergie(z, stamm) ? (
         <>
           <Nebenfeld name="Energie Betrieb" einheit="€/h" spalte="eb" label={`Energie Betrieb ${z.nummer}`} wert={z.eb} invalid={fehler('eb')} onChange={satz('eb')} />
           <Nebenfeld name="Bereitschaft" einheit="€/h" spalte="es" label={`Energie Bereitschaft ${z.nummer}`} wert={z.es} invalid={fehler('es')} onChange={satz('es')} />
         </>
       ) : null}
-      <Nebenfeld name="Verbrauch" einheit="€ je Stk" spalte="verbrauch" label={`Verbrauch je Stück ${z.nummer}`} wert={z.verbrauch} invalid={fehler('verbrauch')} onChange={(t) => aendere((x) => ({ ...x, verbrauch: t }))} />
+      {folge ? null : <Nebenfeld name="Verbrauch" einheit="€ je Stk" spalte="verbrauch" label={`Verbrauch je Stück ${z.nummer}`} wert={z.verbrauch} invalid={fehler('verbrauch')} onChange={(t) => aendere((x) => ({ ...x, verbrauch: t }))} />}
       {/* Kein label um die Auswahlliste: ein Klick auf einen Eintrag öffnete sie gleich wieder. */}
       <span className="tw-subfield" title="Sägen und Hobeln zählen je Zuschnitt, Fräsen oft je Aufspannung">
         te gilt
@@ -223,20 +247,35 @@ function Nebenwerte(p: Eigenschaften) {
 }
 
 type Fremdangaben = Eigenschaften & { fr: FremdFormular }
-const setzeFremd = (aendere: Eigenschaften['aendere'], feld: keyof FremdFormular) => (wert: string) =>
-  aendere((x) => (x.fremd ? { ...x, fremd: { ...x.fremd, [feld]: wert } } : x))
+const setzeFremd = (aendere: Eigenschaften['aendere'], feld: Parameters<typeof setzeFremdfeld>[1]) => (wert: string) => aendere((x) => setzeFremdfeld(x, feld, wert))
+
+/** Statt des Arbeitsplatzes: welche Fremdleistung. Ohne gepflegte Arten nur das Kennzeichen „Fremd“. */
+function Fremdart({ z, fr, fremdhilfe, nurLesen, fehler }: Fremdangaben) {
+  const arten = fremdhilfe?.arten ?? []
+  const art = arten.find((a) => a.kennung === fr.art)
+  if (nurLesen || !fremdhilfe || arten.length === 0) return <td><StatusBadge tone="neutral">Fremd</StatusBadge></td>
+  return (
+    <td title={art?.bezeichnung}>
+      <Auswahlliste zelle leer="Fremd" data-spalte="platz" aria-label={`Fremdleistung ${z.nummer}`} aria-invalid={fehler('art')} value={fr.art} onChange={(e) => fremdhilfe.onArt(z.key, e.target.value)}
+        eintraege={arten.filter((a) => !a.gesperrt || a.kennung === fr.art).map((a) => ({ wert: a.kennung, text: a.bezeichnung }))} />
+    </td>
+  )
+}
 
 /** Fremdarbeitsgang: Preis, Abrechnung und Mindestpreis über den Spalten der Zeiten und Sätze, Kosten unter Rüsten/Laufen. */
-function Fremdpreis({ z, fr, k, details, fehler, aendere }: Fremdangaben) {
+function Fremdpreis({ z, fr, k, details, folge, fehler, aendere }: Fremdangaben) {
+  if (folge) return <td colSpan={2} className="tw-caption tw-cell-wrap">Preis kommt beim Übernehmen aus KA12</td>
   const abrechnung = (
     <Auswahlliste zelle aria-label={`Abrechnung ${z.nummer}`} value={fr.basis} onChange={(e) => setzeFremd(aendere, 'basis')(e.target.value)} eintraege={BASEN.map((b) => ({ wert: b, text: BASIS_TEXT[b] }))} />
   )
-  if (!details) return <td colSpan={2}>{abrechnung}</td>
+  if (!details) return <td colSpan={3}>{abrechnung}</td>
+  // Bei einer Staffel hängt der Preis an der Menge: gezeigt wird der, mit dem gerechnet ist.
+  const preis = fr.quelle && k?.preisEuro != null ? preiswert(k.preisEuro) : fr.preis
   return (
     <>
-      <td colSpan={5}>
+      <td colSpan={6}>
         <div className="tw-ag-fremdpreis">
-          <input className="tw-input-cell tw-input-end" inputMode="decimal" autoComplete="off" data-spalte="preis tr te ms" placeholder="Preis" title={`Preis in € ${BASIS_TEXT[fr.basis]}`} aria-label={`Preis ${z.nummer} ${BASIS_TEXT[fr.basis]}`} value={fr.preis} aria-invalid={fehler('preis')} onChange={(e) => setzeFremd(aendere, 'preis')(e.target.value)} />
+          <input className="tw-input-cell tw-input-end" inputMode="decimal" autoComplete="off" data-spalte="preis tr te ms" placeholder="Preis" title={`Preis in € ${BASIS_TEXT[fr.basis]}`} aria-label={`Preis ${z.nummer} ${BASIS_TEXT[fr.basis]}`} value={preis} aria-invalid={fehler('preis')} onChange={(e) => setzeFremd(aendere, 'preis')(e.target.value)} />
           <span className="tw-caption" aria-hidden="true">€</span>
           {abrechnung}
           <span className="tw-caption" aria-hidden="true">mind.</span>
@@ -253,17 +292,32 @@ function Fremdpreis({ z, fr, k, details, fehler, aendere }: Fremdangaben) {
 }
 
 function Fremdnebenwerte(p: Fremdangaben) {
-  const { z, fr, k, details, fehler, aendere } = p
+  const { z, fr, k, details, fehler, aendere, nurLesen, fremdhilfe } = p
+  const v = fremdhilfe?.vorschlaege[z.key]
+  const andere = v?.angebote.filter((a) => a.fremd && a.fremd.preisquelle !== fr.quelle?.id) ?? []
   return (
     <div className="tw-subfields">
       {details ? <Nebenfeld name="Transport" einheit="€ je Los" spalte="transport" label={`Transport ${z.nummer}`} wert={fr.transport} invalid={fehler('transport')} onChange={setzeFremd(aendere, 'transport')} /> : null}
       <Nebenfeld name="Lieferzeit" einheit="AT" spalte="lieferzeit" label={`Lieferzeit ${z.nummer}`} wert={fr.lieferzeit} invalid={fehler('lieferzeit')} onChange={setzeFremd(aendere, 'lieferzeit')} />
-      <label className="tw-subfield">
+      {/* Kein label um die Auswahlliste: ein Klick auf einen Vorschlag öffnete sie gleich wieder. */}
+      <span className="tw-subfield tw-ag-lieferant">
         Lieferant
-        <input className="tw-input-cell" data-spalte="lieferant" aria-label={`Lieferant ${z.nummer}`} maxLength={200} value={fr.lieferant} onChange={(e) => setzeFremd(aendere, 'lieferant')(e.target.value)} />
-      </label>
+        <Kundenname zelle rolle="Fremdbearbeiter" data-spalte="lieferant" aria-label={`Lieferant ${z.nummer}`} maxLength={200} value={fr.lieferant} onChange={(e) => setzeFremd(aendere, 'lieferant')(e.target.value)}
+          onPartner={(nummer) => aendere((x) => (x.fremd ? { ...x, fremd: { ...x.fremd, lieferantennummer: nummer } } : x))} />
+      </span>
+      {fr.art && fremdhilfe && !nurLesen ? (
+        <span className="tw-subfield">
+          {fr.quelle ? `Preis aus KA12${fr.quelle.stand ? `, Stand ${formatDate(fr.quelle.stand)}` : ''}` : 'Preis von Hand'}
+          {andere.length > 0
+            ? <Menueknopf text="Anderer Preis" label={`Anderer Preis ${z.nummer}`} className="tw-btn-transparent" onWahl={(id) => { const a = andere.find((x) => x.fremd?.preisquelle === id); if (a) fremdhilfe.onAngebot(z.key, a) }}
+                eintraege={andere.map((a) => ({ wert: a.fremd?.preisquelle ?? '', text: a.lieferant ?? 'Richtwert ohne Lieferant', zusatz: a.kostenJeLos == null ? undefined : `${formatCurrency(a.kostenJeLos)} je Los${a.fremd?.lieferzeitAt == null ? '' : `, ${a.fremd.lieferzeitAt} AT`}` }))} />
+            : v ? null : <button type="button" className="tw-link" onClick={() => fremdhilfe.onVergleichen(z.key)}>Preise vergleichen</button>}
+        </span>
+      ) : null}
       <Verschieben {...p} />
       {details && k?.kostenweg ? <span className="tw-subfield tw-cell-wrap">{k.kostenweg}</span> : null}
+      {details && fr.quelle && staffelText(fr.quelle.staffel, fr.basis) ? <span className="tw-subfield tw-cell-wrap">{`Staffel ${staffelText(fr.quelle.staffel, fr.basis)}`}</span> : null}
+      {v?.kostenweg ? <span className="tw-subfield tw-cell-wrap" role="status">{[v.kostenweg, ...v.andereMengen].join(' ')}</span> : null}
     </div>
   )
 }

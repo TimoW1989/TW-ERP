@@ -1,4 +1,5 @@
-import { bekanntText, istFremd, POSITIONSSTATUS, POSITIONSTON, type Position } from '../../lib/anfragen'
+import type { KeyboardEvent } from 'react'
+import { bekanntText, istFremd, POSITIONSSTATUS, POSITIONSTON, zeitenText, type Position } from '../../lib/anfragen'
 import { formatDate } from '../../lib/datum'
 import { formatCurrency, formatNumber } from '../../lib/format'
 import { hrefFor } from '../../lib/router'
@@ -28,7 +29,10 @@ export function befehle(p: Position, { ich, kalkulieren, pflegen }: { ich: strin
   return l.filter((e) => e !== false)
 }
 
-/** Positionen der Anfrage. Die Zeile öffnet die Kalkulation der Position, ohne das Recht dazu ihre Angaben. */
+/**
+ * Positionen der Anfrage. Die Zeile öffnet die Kalkulation der Position, ohne das Recht dazu ihre Angaben.
+ * Auswählen mit der Tastatur: ↑/↓ von Kästchen zu Kästchen, Leertaste wählt, Umschalt+↑/↓ wählt weiter, Strg+A alle; zuweisen mit Strg+B (Seite).
+ */
 export function Positionstabelle({ anfrage, positionen, verfahren, ich, kalkulieren, pflegen, gesperrt, gewaehlt, onWahl, onOeffne, onBefehl }: {
   anfrage: number
   positionen: readonly Position[]
@@ -44,6 +48,18 @@ export function Positionstabelle({ anfrage, positionen, verfahren, ich, kalkulie
   onBefehl: (b: Positionsbefehl, p: Position) => void
 }) {
   const alle = positionen.length > 0 && positionen.every((p) => gewaehlt.has(p.id))
+  const onTaste = (e: KeyboardEvent<HTMLTableSectionElement>) => {
+    if (gesperrt || e.altKey || e.metaKey || !(e.target instanceof HTMLInputElement)) return
+    if (e.ctrlKey && e.key.toLowerCase() === 'a') { e.preventDefault(); onWahl(new Set(positionen.map((p) => p.id))); return }
+    if (e.ctrlKey || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return
+    e.preventDefault()
+    const i = positionen.findIndex((p) => String(p.position) === (e.target as HTMLElement).closest<HTMLElement>('tr')?.dataset.position)
+    const [von, nach] = [positionen[i], positionen[i + (e.key === 'ArrowDown' ? 1 : -1)]]
+    if (!von || !nach) return
+    e.currentTarget.querySelector<HTMLInputElement>(`tr[data-position="${nach.position}"] input[type="checkbox"]`)?.focus()
+    // Wie in Listen üblich: Umschalt+Pfeil nimmt mit, wer zurückgeht, gibt die letzte wieder frei.
+    if (e.shiftKey) onWahl(new Set(gewaehlt.has(nach.id) && gewaehlt.has(von.id) ? [...gewaehlt].filter((id) => id !== von.id) : [...gewaehlt, von.id, nach.id]))
+  }
   return (
     <div className="tw-tabelle-region">
       <table className="tw-table tw-an-positionen" aria-labelledby="card-an-positionen">
@@ -63,7 +79,7 @@ export function Positionstabelle({ anfrage, positionen, verfahren, ich, kalkulie
             {gesperrt ? null : <th scope="col"><span className="tw-visually-hidden">Befehle</span></th>}
           </tr>
         </thead>
-        <tbody>
+        <tbody onKeyDown={onTaste}>
           {positionen.map((p) => (
             <tr key={p.id} className="tw-row-link" data-position={p.position} onClick={() => onOeffne(p)}>
               {gesperrt ? null : (
@@ -97,7 +113,7 @@ export function Positionstabelle({ anfrage, positionen, verfahren, ich, kalkulie
               <td>{verfahren.get(p.verfahren) ?? p.verfahren}</td>
               <td className="tw-mono"><a className="tw-link" href={hrefFor({ page: 'artikel', nummer: p.artikel, nurAnzeigen: true })} onClick={(e) => e.stopPropagation()}>{p.artikel}</a></td>
               <td>{p.bearbeiter ?? '–'}</td>
-              <td><StatusBadge tone={POSITIONSTON[p.status]}>{POSITIONSSTATUS[p.status]}</StatusBadge></td>
+              <td><StatusBadge tone={POSITIONSTON[p.status]}>{POSITIONSSTATUS[p.status]}</StatusBadge>{zeitenText(p.zeiten) ? <span className="tw-an-zusatz">{zeitenText(p.zeiten)}</span> : null}</td>
               <td className="tw-end">
                 {p.preis ? (
                   <>

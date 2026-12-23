@@ -65,7 +65,7 @@ for (const theme of ['light', 'dark'] as const) {
     })
     test('Richtpreise', async ({ page }) => {
       await page.goto('/#/richtpreise')
-      await expect(page.getByRole('textbox', { name: 'Richtpreis PE1000' })).toHaveValue('5')
+      await expect(page.getByRole('textbox', { name: 'Richtpreis PE1000' })).toHaveValue('5,00')
       await bild(page, 'kalkulation-richtpreise', theme)
     })
   })

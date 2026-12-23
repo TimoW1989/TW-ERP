@@ -444,6 +444,11 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasColumnType("numeric(14,4)")
                         .HasColumnName("energie_betrieb_euro");
 
+                    b.Property<string>("FremdArt")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("fremd_art");
+
                     b.Property<string>("FremdBasis")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
@@ -453,6 +458,11 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("fremd_lieferant");
+
+                    b.Property<string>("FremdLieferantennummer")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("fremd_lieferantennummer");
 
                     b.Property<int?>("FremdLieferzeitAt")
                         .HasColumnType("integer")
@@ -467,6 +477,18 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("fremd_preis_euro");
+
+                    b.Property<Guid?>("FremdPreisquelle")
+                        .HasColumnType("uuid")
+                        .HasColumnName("fremd_preisquelle");
+
+                    b.Property<DateOnly?>("FremdPreisstand")
+                        .HasColumnType("date")
+                        .HasColumnName("fremd_preisstand");
+
+                    b.Property<string>("FremdStaffel")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("fremd_staffel");
 
                     b.Property<decimal>("FremdTransportEuro")
                         .HasPrecision(18, 6)
@@ -543,6 +565,9 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_arbeitsgang");
+
+                    b.HasIndex("FremdArt")
+                        .HasDatabaseName("ix_arbeitsgang_fremd_art");
 
                     b.HasIndex("KalkulationId", "Position")
                         .IsUnique()
@@ -664,6 +689,302 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasDatabaseName("ix_einmalkosten_kalkulation_id_position");
 
                     b.ToTable("einmalkosten", "kalkulation");
+                });
+
+            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.Fremdleistungen.ArbeitsgangfolgeEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Bezeichnung")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("bezeichnung");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Verfahren")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("verfahren");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_arbeitsgangfolge");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_arbeitsgangfolge_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "Bezeichnung")
+                        .IsUnique()
+                        .HasDatabaseName("ix_arbeitsgangfolge_mandant_nummer_bezeichnung");
+
+                    b.ToTable("arbeitsgangfolge", "kalkulation");
+                });
+
+            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.Fremdleistungen.ArbeitsgangfolgezeileEintrag", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Arbeitsplatz")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("arbeitsplatz");
+
+                    b.Property<decimal>("Bedienanteil")
+                        .HasPrecision(8, 4)
+                        .HasColumnType("numeric(8,4)")
+                        .HasColumnName("bedienanteil");
+
+                    b.Property<string>("Bezeichnung")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("bezeichnung");
+
+                    b.Property<Guid>("FolgeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("folge_id");
+
+                    b.Property<string>("FremdArt")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("fremd_art");
+
+                    b.Property<string>("Nummer")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("nummer");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<decimal>("RuestzeitMin")
+                        .HasPrecision(14, 4)
+                        .HasColumnType("numeric(14,4)")
+                        .HasColumnName("ruestzeit_min");
+
+                    b.Property<decimal?>("StueckzeitMin")
+                        .HasPrecision(14, 4)
+                        .HasColumnType("numeric(14,4)")
+                        .HasColumnName("stueckzeit_min");
+
+                    b.Property<int?>("TeileJeAufspannung")
+                        .HasColumnType("integer")
+                        .HasColumnName("teile_je_aufspannung");
+
+                    b.Property<string>("Zeitbezug")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("zeitbezug");
+
+                    b.HasKey("Id")
+                        .HasName("pk_arbeitsgangfolgezeile");
+
+                    b.HasIndex("FolgeId", "Position")
+                        .IsUnique()
+                        .HasDatabaseName("ix_arbeitsgangfolgezeile_folge_id_position");
+
+                    b.ToTable("arbeitsgangfolgezeile", "kalkulation");
+                });
+
+            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.Fremdleistungen.FremdleistungsartEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Bezeichnung")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("bezeichnung");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<bool>("Gesperrt")
+                        .HasColumnType("boolean")
+                        .HasColumnName("gesperrt");
+
+                    b.Property<string>("Kennung")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kennung");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Suchbegriffe")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("suchbegriffe");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_fremdleistungsart");
+
+                    b.HasAlternateKey("MandantNummer", "Kennung")
+                        .HasName("ak_fremdleistungsart_mandant_nummer_kennung");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_fremdleistungsart_mandant_nummer");
+
+                    b.ToTable("fremdleistungsart", "kalkulation");
+                });
+
+            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.Fremdleistungen.FremdleistungspreisEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Art")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("art");
+
+                    b.Property<string>("Basis")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("basis");
+
+                    b.Property<string>("Bemerkung")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("bemerkung");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<DateOnly?>("GueltigAb")
+                        .HasColumnType("date")
+                        .HasColumnName("gueltig_ab");
+
+                    b.Property<DateOnly?>("GueltigBis")
+                        .HasColumnType("date")
+                        .HasColumnName("gueltig_bis");
+
+                    b.Property<string>("Lieferant")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("lieferant");
+
+                    b.Property<string>("Lieferantennummer")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("lieferantennummer");
+
+                    b.Property<int?>("LieferzeitAt")
+                        .HasColumnType("integer")
+                        .HasColumnName("lieferzeit_at");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<decimal>("MindestpreisEuro")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("mindestpreis_euro");
+
+                    b.Property<DateOnly>("Stand")
+                        .HasColumnType("date")
+                        .HasColumnName("stand");
+
+                    b.Property<decimal>("TransportEuro")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("transport_euro");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_fremdleistungspreis");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_fremdleistungspreis_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "Art")
+                        .HasDatabaseName("ix_fremdleistungspreis_mandant_nummer_art");
+
+                    b.ToTable("fremdleistungspreis", "kalkulation");
+                });
+
+            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.Fremdleistungen.FremdleistungsstaffelEintrag", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<decimal>("AbMenge")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("ab_menge");
+
+                    b.Property<decimal>("PreisEuro")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("preis_euro");
+
+                    b.Property<Guid>("PreisId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("preis_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_fremdleistungsstaffel");
+
+                    b.HasIndex("PreisId", "AbMenge")
+                        .IsUnique()
+                        .HasDatabaseName("ix_fremdleistungsstaffel_preis_id_ab_menge");
+
+                    b.ToTable("fremdleistungsstaffel", "kalkulation");
                 });
 
             modelBuilder.Entity("TwErp.Kalkulation.Persistenz.KalkulationEintrag", b =>
@@ -1613,6 +1934,37 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasConstraintName("fk_einmalkosten_kalkulation_kalkulation_id");
                 });
 
+            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.Fremdleistungen.ArbeitsgangfolgezeileEintrag", b =>
+                {
+                    b.HasOne("TwErp.Kalkulation.Persistenz.Fremdleistungen.ArbeitsgangfolgeEintrag", null)
+                        .WithMany("Zeilen")
+                        .HasForeignKey("FolgeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_arbeitsgangfolgezeile_arbeitsgangfolge_folge_id");
+                });
+
+            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.Fremdleistungen.FremdleistungspreisEintrag", b =>
+                {
+                    b.HasOne("TwErp.Kalkulation.Persistenz.Fremdleistungen.FremdleistungsartEintrag", null)
+                        .WithMany()
+                        .HasForeignKey("MandantNummer", "Art")
+                        .HasPrincipalKey("MandantNummer", "Kennung")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_fremdleistungspreis_fremdleistungsart_mandant_nummer_art");
+                });
+
+            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.Fremdleistungen.FremdleistungsstaffelEintrag", b =>
+                {
+                    b.HasOne("TwErp.Kalkulation.Persistenz.Fremdleistungen.FremdleistungspreisEintrag", null)
+                        .WithMany("Staffel")
+                        .HasForeignKey("PreisId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_fremdleistungsstaffel_fremdleistungspreis_preis_id");
+                });
+
             modelBuilder.Entity("TwErp.Kalkulation.Persistenz.KalkulationEintrag", b =>
                 {
                     b.OwnsOne("TwErp.Kalkulation.Persistenz.MaterialDaten", "Material", b1 =>
@@ -1659,6 +2011,16 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_schemazeile_schema_schema_id");
+                });
+
+            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.Fremdleistungen.ArbeitsgangfolgeEintrag", b =>
+                {
+                    b.Navigation("Zeilen");
+                });
+
+            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.Fremdleistungen.FremdleistungspreisEintrag", b =>
+                {
+                    b.Navigation("Staffel");
                 });
 
             modelBuilder.Entity("TwErp.Kalkulation.Persistenz.KalkulationEintrag", b =>

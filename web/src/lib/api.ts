@@ -82,6 +82,8 @@ export interface Arbeitsgang {
   kostenJeStueck?: number
   mindestpreisGreift: boolean
   kostenweg?: string | null
+  /** Fremdarbeitsgang: Preis je Basiseinheit, mit dem gerechnet ist (bei einer Staffel der dieser Menge). */
+  preisEuro?: number | null
 }
 export type Einmalkostenart = 'Programmierung' | 'Vorrichtung' | 'Werkzeug' | 'Erstmuster' | 'Sonstiges'
 export type Verrechnung = 'Separat' | 'Umlegen' | 'Amortisation'
@@ -416,7 +418,19 @@ export interface Fremdbezug {
   transportEuro?: number
   lieferzeitAt?: number | null
   lieferant?: string | null
+  /** Partnernummer; null = Freitext. */
+  lieferantennummer?: string | null
+  /** Fremdleistungsart aus KA12. */
+  art?: string | null
+  /** Preis aus KA12, von dem die Werte stammen; null = von Hand. */
+  preisquelle?: string | null
+  preisstand?: string | null
+  staffel?: Preisstufe[] | null
 }
+/** Ab dieser Bezugsmenge (Stk, kg, m²) gilt der Preis für die ganze Menge. */
+export interface Preisstufe { abMenge: number; preisEuro?: number }
+/** Übernommener Preis einer Fremdleistung, der nicht mehr der heutige ist; `heute` zum Übernehmen. */
+export interface Fremdabgleich { index: number; arbeitsgang: string; artbezeichnung: string; abweichung: 'Geaendert' | 'Entfallen' | 'Abgelaufen' | 'LieferantGesperrt'; heute: Fremdbezug | null }
 export interface AuftragArbeitsgang {
   nummer: string
   bezeichnung: string
@@ -632,6 +646,7 @@ export interface GespeicherteKalkulation {
   fassung: Versionsangaben
   teilhinweis: Teilhinweis | null
   materialabgleich: Materialabgleich[]
+  fremdabgleich?: Fremdabgleich[]
 }
 /** Vorgaben einer neuen Kalkulation: Preiseinheiten, Verrechnung je Einmalkostenart, Vorgabeschema. */
 export interface Kalkulationsvorgaben {

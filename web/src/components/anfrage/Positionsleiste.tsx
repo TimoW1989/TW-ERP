@@ -2,10 +2,9 @@ import { bekanntText, istOffen, POSITIONSSTATUS, POSITIONSTON, type Anfragemappe
 import { StatusBadge } from '../StatusBadge'
 
 /**
- * Zeile über der Kalkulation einer Position: wo man in der Anfrage steht, was zur Position zu wissen ist, und die Befehle dazu. Die Schnellkalkulation
- * (Paket A3) stellt später eine ganze Positionsliste daneben.
+ * Zeile über der Kalkulation einer Position: wo man in der Anfrage steht, was zur Position zu wissen ist, und die Befehle dazu.
  */
-export function Positionsleiste({ mappe, position: p, fremd, onBlaettern, onUebernehmen, onRueckfrage, onNichtMachbar, onGesehen, onOeffnen, sperre }: {
+export function Positionsleiste({ mappe, position: p, fremd, onBlaettern, onUebernehmen, onRueckfrage, onNichtMachbar, onGesehen, onOeffnen, zeichnung, onZeichnung, sperre }: {
   mappe: Anfragemappe
   position: Position
   fremd: boolean
@@ -15,6 +14,9 @@ export function Positionsleiste({ mappe, position: p, fremd, onBlaettern, onUebe
   onNichtMachbar: () => void
   onGesehen: () => void
   onOeffnen: () => void
+  /** Zeichnung daneben: gezeigt oder nicht; null ohne Recht auf Dokumente. */
+  zeichnung: boolean | null
+  onZeichnung: () => void
   sperre: boolean
 }) {
   const i = mappe.positionen.findIndex((x) => x.id === p.id)
@@ -31,6 +33,7 @@ export function Positionsleiste({ mappe, position: p, fremd, onBlaettern, onUebe
       <StatusBadge tone={POSITIONSTON[p.status]}>{POSITIONSSTATUS[p.status]}</StatusBadge>
       {p.bearbeiter ? <span className="tw-caption">{`Bearbeiter: ${p.bearbeiter}`}</span> : null}
       <span className="tw-an-leiste-knoepfe">
+        {zeichnung === null ? null : <button type="button" className="tw-btn" aria-pressed={zeichnung} onClick={onZeichnung}>Zeichnung <span className="tw-btn-key" aria-hidden="true">F9</span></button>}
         {fremd ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={sperre} onClick={onUebernehmen}>Übernehmen</button> : null}
         {fertig && !fremd ? <button type="button" className="tw-btn" disabled={sperre} onClick={onOeffnen}>Wieder öffnen</button> : null}
         {p.rueckfrage?.antwortNeu ? <button type="button" className="tw-btn" disabled={sperre} onClick={onGesehen}>Antwort gelesen</button> : null}

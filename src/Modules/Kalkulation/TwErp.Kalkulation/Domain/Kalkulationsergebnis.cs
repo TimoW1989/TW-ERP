@@ -43,6 +43,7 @@ public sealed record Schemazeile(
 /// <param name="KostenJeStueck">KostenJeLos / m.</param>
 /// <param name="MindestpreisGreift">Bei Fremdleistung: in mindestens einem Los gilt der Mindestpreis.</param>
 /// <param name="Kostenweg">Rechenweg der Kosten (nennt Sätze und Preise).</param>
+/// <param name="PreisEuro">Fremdarbeitsgang: Preis je Basiseinheit, mit dem gerechnet ist (bei einer Staffel der dieser Menge).</param>
 public sealed record Arbeitsgangkosten(
     string Nummer,
     string Bezeichnung,
@@ -55,7 +56,8 @@ public sealed record Arbeitsgangkosten(
     decimal KostenJeLos,
     decimal KostenJeStueck,
     bool MindestpreisGreift,
-    string Kostenweg);
+    string Kostenweg,
+    decimal? PreisEuro = null);
 
 /// <summary>Separat ausgewiesene Einmalkosten: Kosten, Zuschlag und Angebotswert (auf Cent, Belegwert).</summary>
 /// <param name="BetragEuro">Kosten (sensibel).</param>

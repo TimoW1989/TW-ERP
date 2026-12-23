@@ -1,5 +1,6 @@
 using System.Text.Json;
 using TwErp.Kalkulation.Domain;
+using TwErp.Kalkulation.Domain.Fremdleistungen;
 using TwErp.Kernel.Data;
 
 namespace TwErp.Kalkulation.Persistenz;
@@ -141,10 +142,11 @@ internal sealed class KalkulationEintrag : IMandantEigen
     /// </summary>
     public void Sichern(Kalkulationsauftrag auftrag, Kalkulationsschema schema, DateTimeOffset zeitpunkt, string? benutzer)
     {
-        var mitSchema = auftrag with { Schema = schema.Bezug };
+        // Bei Staffelpreisen steht am Fremdarbeitsgang der Preis der Losgröße.
+        var mitSchema = Fremdstaffel.Anwenden(auftrag, auftrag.Losgroesse) with { Schema = schema.Bezug };
         Uebernehmen(mitSchema);
-        SchreibeSchnappschuss(Domain.Schnappschuss.Aus(Rechenkern.Berechne(mitSchema, schema), schema.Bezug, zeitpunkt, benutzer,
-            Rechenkern.Staffel(mitSchema, Staffelregeln.Mengen(mitSchema.Losgroesse, mitSchema.Staffelmengen), schema)));
+        SchreibeSchnappschuss(Domain.Schnappschuss.Aus(Kalkulationsrechnung.Berechne(mitSchema, schema), schema.Bezug, zeitpunkt, benutzer,
+            Kalkulationsrechnung.Staffel(mitSchema, Staffelregeln.Mengen(mitSchema.Losgroesse, mitSchema.Staffelmengen), schema)));
     }
 
     /// <summary>Übernimmt die Werte des Auftrags; Kindzeilen werden vollständig ersetzt (ohne Schnappschuss, siehe <see cref="Sichern"/>).</summary>
@@ -204,6 +206,11 @@ internal sealed class KalkulationEintrag : IMandantEigen
                 FremdTransportEuro = ag.Fremd?.TransportEuro ?? 0m,
                 FremdLieferzeitAt = ag.Fremd?.LieferzeitAt,
                 FremdLieferant = ag.Fremd?.Lieferant,
+                FremdLieferantennummer = ag.Fremd?.Lieferantennummer,
+                FremdArt = ag.Fremd?.Art,
+                FremdPreisquelle = ag.Fremd?.Preisquelle,
+                FremdPreisstand = ag.Fremd?.Preisstand,
+                FremdStaffel = ag.Fremd?.Staffel is { Count: > 0 } staffel ? JsonSerializer.Serialize(staffel, DetailJson.Optionen) : null,
                 Zeitbezug = ag.Zeitbezug,
                 TeileJeAufspannung = ag.Zeitbezug == Zeitbezug.JeAufspannung ? ag.TeileJeAufspannung : null,
             });
@@ -325,6 +332,22 @@ internal sealed class ArbeitsgangEintrag
 
     public string? FremdLieferant { get; set; }
 
+    /// <summary>Partnernummer des Lieferanten (fachlicher Schlüssel, T5); null = Freitext.</summary>
+    public string? FremdLieferantennummer { get; set; }
+
+    /// <summary>Kennung der Fremdleistungsart (KA12).</summary>
+    public string? FremdArt { get; set; }
+
+    /// <summary>Preis aus KA12, von dem die Werte stammen; null = von Hand.</summary>
+    [NichtProtokolliert]
+    public Guid? FremdPreisquelle { get; set; }
+
+    public DateOnly? FremdPreisstand { get; set; }
+
+    /// <summary>Übernommene Preisstufen (jsonb), „Stand von damals“.</summary>
+    [Feldberechtigung(KalkulationBerechtigungen.Details), OhneWert]
+    public string? FremdStaffel { get; set; }
+
     /// <summary>Arbeitsplatznummer aus dem Stamm des Moduls Ressourcen (nur die Nummer, keine Fremdschlüssel über Modulgrenzen).</summary>
     public string? Arbeitsplatz { get; set; }
 
@@ -347,7 +370,8 @@ internal sealed class ArbeitsgangEintrag
         Nummer, Bezeichnung, RuestzeitMin, StueckzeitMin, MaschinensatzEuro, LohnsatzEuro, RuestlohnsatzEuro, Bedienanteil,
         EnergieBetriebEuro, EnergieBereitschaftEuro, VerbrauchJeStueckEuro, Arbeitsplatz, SatzUebersteuert, SatzUngeteilt,
         DetailJson.Lesen(Detail), ZeitenUebersteuert,
-        FremdBasis is { } basis ? new Fremdbezug(basis, FremdPreisEuro, FremdMindestpreisEuro, FremdTransportEuro, FremdLieferzeitAt, FremdLieferant) : null,
+        FremdBasis is { } basis ? new Fremdbezug(basis, FremdPreisEuro, FremdMindestpreisEuro, FremdTransportEuro, FremdLieferzeitAt, FremdLieferant, FremdLieferantennummer, FremdArt, FremdPreisquelle, FremdPreisstand,
+            FremdStaffel is null ? null : JsonSerializer.Deserialize<List<Preisstufe>>(FremdStaffel, DetailJson.Optionen)) : null,
         Zeitbezug, TeileJeAufspannung);
 }
 

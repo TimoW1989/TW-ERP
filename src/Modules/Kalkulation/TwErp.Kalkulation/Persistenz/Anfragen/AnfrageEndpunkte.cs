@@ -113,6 +113,7 @@ internal static class AnfrageEndpunkte
         g.MapPost("/{id:guid}/positionen/{position:guid}/index", IndexNachreichen).Berechtigung(KalkulationBerechtigungen.AnfrageAendern);
         // Stand und Übernehmen gehören der Kalkulation, Zuweisen, Antworten und Entfernen dem Vertrieb.
         g.MapPost("/{id:guid}/positionen/aktion", Aktion).Berechtigung(KalkulationBerechtigungen.AnfrageSehen).PrueftSelbst(KalkulationBerechtigungen.AnfrageAendern).PrueftSelbst(KalkulationBerechtigungen.Aendern);
+        g.MapSammelaenderung();
         g.MapPost("/{id:guid}/abschluss", Abschliessen).Berechtigung(KalkulationBerechtigungen.AnfrageAendern);
 
         api.MapGet("/bekannt", Bekannt).Berechtigung(KalkulationBerechtigungen.Sehen);
@@ -272,7 +273,7 @@ internal static class AnfrageEndpunkte
         dateien?.Count > Tabelleneinlesen.MaxZeilen ? AnfrageAntworten.Ungueltig("dateien", $"Höchstens {Tabelleneinlesen.MaxZeilen} Dateien auf einmal.")
         : dateien?.Any(d => d is null || d.Zeile < 0 || d.Zeile >= zeilen.Count) == true ? AnfrageAntworten.Ungueltig("dateien", "Eine Datei gehört zu keiner Zeile.") : null;
 
-    private static async Task<(AnfrageEintrag? Anfrage, IResult? Problem)> OffeneAsync(KalkulationDbContext db, Guid id, CancellationToken ct) =>
+    internal static async Task<(AnfrageEintrag? Anfrage, IResult? Problem)> OffeneAsync(KalkulationDbContext db, Guid id, CancellationToken ct) =>
         await db.Anfragen.FirstOrDefaultAsync(a => a.Id == id, ct) switch
         {
             null => (null, AnfrageAntworten.NichtGefunden(Was)),
@@ -371,7 +372,7 @@ internal static class AnfrageEndpunkte
         return fehler;
     }
 
-    private static async Task MengenAsync(Vorgabeangabe v, Schemabezug? bisher, Dictionary<string, string> fehler, KalkulationDbContext db, CancellationToken ct)
+    internal static async Task MengenAsync(Vorgabeangabe v, Schemabezug? bisher, Dictionary<string, string> fehler, KalkulationDbContext db, CancellationToken ct)
     {
         if (v.Hauptmenge is <= 0 or > Rechenkern.Grenzen.Menge)
         {

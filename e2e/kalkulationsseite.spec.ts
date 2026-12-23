@@ -156,6 +156,9 @@ test.describe('Kalkulator', () => {
     // Verweis „Richtpreise“, dann Material.
     await tippe('Tab', 'Tab')
     await expect(page.getByRole('button', { name: 'Material hinzufügen' })).toBeFocused()
+    // Arbeitsgangfolge, Nummer, Arbeitsplatz.
+    await tippe('Tab')
+    await expect(page.getByRole('combobox', { name: 'Arbeitsgangfolge' })).toBeFocused()
     await tippe('Tab', 'Tab', '2201')
     // Tab übernimmt den Arbeitsplatz und geht über die Bezeichnung zu tr und te; Einfg legt den nächsten an.
     await tippe('Tab', 'Tab', '30', 'Tab', '6,5', 'Insert')
@@ -312,8 +315,8 @@ test.describe('Kalkulator', () => {
 })
 
 // Spalten nach Recht: ohne Kosten keine leeren Spalten, ohne Schreibrecht keine Knöpfe.
-const KOSTENSPALTEN = ['Nebenwerte', 'AG', 'Arbeitsplatz', 'Arbeitsgang', 'tr min', 'te min', 'Maschine €/h', 'Lohn €/h', 'Laufsatz €/h', 'Rüsten €', 'Laufen €', 'Detailkalkulation', 'Entfernen']
-const OHNE_KOSTEN = ['Nebenwerte', 'AG', 'Arbeitsplatz', 'Arbeitsgang', 'tr min', 'te min']
+const KOSTENSPALTEN = ['Nebenwerte', 'AG', 'Arbeitsplatz', 'Arbeitsgang', 'tr min', 'te min', 'Zeit ist', 'Maschine €/h', 'Lohn €/h', 'Laufsatz €/h', 'Rüsten €', 'Laufen €', 'Detailkalkulation', 'Entfernen']
+const OHNE_KOSTEN = ['Nebenwerte', 'AG', 'Arbeitsplatz', 'Arbeitsgang', 'tr min', 'te min', 'Zeit ist']
 for (const [rolle, spalten, kachel] of [['kalkulator', KOSTENSPALTEN, 1], ['av', KOSTENSPALTEN, 0], ['vertrieb', OHNE_KOSTEN, 0], ['lesen', OHNE_KOSTEN, 1]] as const) {
   test.describe(`Rolle ${rolle}`, () => {
     test.use({ rolle })

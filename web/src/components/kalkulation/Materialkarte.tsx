@@ -5,6 +5,7 @@ import { formatCurrency, formatNumber, parseNumber } from '../../lib/format'
 import type { Feldfehler } from '../../lib/kalkulationFormular'
 import { getTeile, type Massfeld, type Materialauswahl } from '../../lib/kalkulationsteil'
 import {
+  ausWerkstoff,
   EINHEIT_TEXT,
   istFlach,
   leereMatZeile,
@@ -30,7 +31,7 @@ const NEBENFELDER = ['mass2', 'mass3', 'endstaerke', 'dichte', 'kg'] as const
  * oder Werkstoff bringen Form, Dicke, Dichte und Richtpreis mit; Gewicht, ganze Zuschnitte und Kosten rechnet der Server. Kennt weder
  * Seite noch Laden: Zeilen und Bedarf kommen herein, Änderungen gehen über `aendern` hinaus.
  */
-export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, rohteil, onRohteil, feldfehler, details, nurLesen, richtpreise }: {
+export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, rohteil, onRohteil, feldfehler, details, nurLesen, richtpreise, vorgabe }: {
   zeilen: readonly MatZeile[]
   aendern: (f: (zeilen: MatZeile[]) => MatZeile[]) => void
   /** Nummer eingegeben; die Seite sucht Artikel oder Werkstoff und füllt die Zeile. */
@@ -45,10 +46,15 @@ export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, ro
   nurLesen: boolean
   /** Darf die Richtpreise sehen (Verweis auf KA13). */
   richtpreise: boolean
+  /**
+   * Schnellkalkulation: Solange nichts dasteht, nur der Knopf statt einer leeren Karte; eine neue Position beginnt mit dem Werkstoff des Artikels und der Form,
+   * aus der man das Teil üblicherweise fertigt.
+   */
+  vorgabe?: { werkstoff: string | null; form: string | null }
 }) {
   const bereich = useRef<HTMLDivElement>(null)
   const knopf = useRef<HTMLButtonElement>(null)
-  const ziel = useRef<number | null>(null)
+  const ziel = useRef<{ key: number; spalte: string } | null>(null)
   const [offen, setOffen] = useState<Readonly<Record<number, boolean>>>({})
   const werkstoffe = auswahl?.werkstoffe ?? []
   const formen = auswahl?.formen ?? []
@@ -57,14 +63,16 @@ export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, ro
 
   useLayoutEffect(() => {
     if (ziel.current === null || !bereich.current) return
-    fokussiere(feldInZeile(bereich.current, String(ziel.current), 'material'))
+    fokussiere(feldInZeile(bereich.current, String(ziel.current.key), ziel.current.spalte))
     ziel.current = null
   }, [zeilen])
 
   const aendere = (key: number, f: (z: MatZeile) => MatZeile) => aendern((alle) => alle.map((z) => (z.key === key ? f(z) : z)))
   const hinzu = () => {
-    const neu = leereMatZeile()
-    ziel.current = neu.key
+    const w = zeilen.length === 0 ? werkstoffe.find((x) => x.nummer === vorgabe?.werkstoff) : undefined
+    const leer = leereMatZeile()
+    const neu = w ? ausWerkstoff({ ...leer, form: formen.some((f) => f.form === vorgabe?.form) ? (vorgabe?.form ?? leer.form) : leer.form }, w) : leer
+    ziel.current = { key: neu.key, spalte: w ? 'laenge' : 'material' }
     aendern((alle) => [...alle, neu])
   }
   const entferne = (key: number) => {
@@ -88,6 +96,15 @@ export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, ro
   const summe = details ? bedarf.reduce((n, b) => n + (b.kostenJeLos ?? 0), 0) : 0
   const spalten = 7 + (details ? 3 : 0) + (nurLesen ? 0 : 1)
 
+  if (vorgabe && zeilen.length === 0 && !nurLesen && !rohteil) {
+    const w = werkstoffe.find((x) => x.nummer === vorgabe.werkstoff)
+    return (
+      <div className="tw-form-row tw-material-leer">
+        <button ref={knopf} type="button" className="tw-btn" onClick={hinzu}>Material hinzufügen</button>
+        <span className="tw-caption">{w ? `Zuschnitt aus ${w.bezeichnung} mit Gewicht und Richtpreis; sonst genügt der Betrag je Stück oben.` : 'Zuschnitt, Abschnitt oder Kaufteil mit Gewicht und Preis; sonst genügt der Betrag je Stück oben.'}</span>
+      </div>
+    )
+  }
   return (
     <Card title="Material" id="card-material" className="tw-material" actions={richtpreise ? <a className="tw-link" href={hrefFor({ page: 'richtpreise' })}>Richtpreise</a> : null}>
       {veraltet.length > 0 ? (

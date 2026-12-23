@@ -9,8 +9,11 @@ using Npgsql;
 using TwErp.Ressourcen.Contracts;
 using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain;
+using TwErp.Kalkulation.Domain.Fremdleistungen;
 using TwErp.Kalkulation.Domain.Detail;
 using TwErp.Kalkulation.Persistenz.Anfragen;
+using TwErp.Kalkulation.Persistenz.Folgen;
+using TwErp.Kalkulation.Persistenz.Fremdleistungen;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Listen;
 using TwErp.Kernel.Data.Suche;
@@ -20,6 +23,7 @@ using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Kernel.Suche;
 using TwErp.Kernel.Tenancy;
+using TwErp.Partner.Contracts;
 
 namespace TwErp.Kalkulation.Persistenz;
 
@@ -103,7 +107,8 @@ public sealed record GespeicherteKalkulation(
     Schnappschuss? Schnappschuss = null,
     Versionsangaben? Fassung = null,
     Teilhinweis? Teilhinweis = null,
-    IReadOnlyList<Materialabgleich>? Materialabgleich = null);
+    IReadOnlyList<Materialabgleich>? Materialabgleich = null,
+    IReadOnlyList<Fremdabgleich>? Fremdabgleich = null);
 
 /// <summary>Vorgaben einer neuen Kalkulation (KA01) und Auswahllisten; eine Tabelle je Vorgabe, leicht änderbar.</summary>
 /// <param name="Schema">Vorgabeschema des Mandanten (ohne Datenbank STANDARD 1).</param>
@@ -141,6 +146,9 @@ internal static class KalkulationEndpunkte
         gespeichert.MapVersionen();
         gespeichert.MapTeile();
         gespeichert.MapRichtpreise();
+        gespeichert.MapFremdleistungen();
+        gespeichert.MapArbeitsgangfolgen();
+        gespeichert.MapAehnlichteile();
         gespeichert.MapAnfragen();
         // Änderungen am Einzelsatz: wer die Kalkulation sehen darf; Sätze/Zuschläge nur mit details.sehen.
         gespeichert.MapGet("/{id:guid}/aenderungen", Aenderungen).Berechtigung(KalkulationBerechtigungen.Sehen);
@@ -210,7 +218,7 @@ internal static class KalkulationEndpunkte
         return eintraege.ToDictionary(k => k.Id, k =>
         {
             var bezug = new Schemabezug(k.SchemaKennung, k.SchemaVersion);
-            var s = Altstand(k) ?? Schnappschuss.Aus(Rechenkern.Berechne(k.ZuAuftrag(), schemata.GetValueOrDefault(bezug)), bezug, k.GeaendertAm, null);
+            var s = Altstand(k) ?? Schnappschuss.Aus(Kalkulationsrechnung.Berechne(k.ZuAuftrag(), schemata.GetValueOrDefault(bezug)), bezug, k.GeaendertAm, null);
             return new KalkulationUebersicht(k.Id, k.Nummer, k.Bezeichnung, k.Losgroesse, s.HerstellkostenJeStueck, s.VerkaufspreisJeStueck,
                 k.Version, k.ErstelltAm, k.GeaendertAm, s.Preiseinheit, s.PreisJePreiseinheit, s.Positionswert, s.Regelwerk, $"{k.SchemaKennung} {k.SchemaVersion}",
                 k.Versionsnummer, k.Status, k.Status == Versionsstatus.Freigegeben ? k.Versionsnummer : null, k.Artikel, k.Zeichnungsindex, k.Zeichnungsnummer, k.Kunde);
@@ -279,6 +287,11 @@ internal static class KalkulationEndpunkte
             return unvollstaendig;
         }
         auftrag = ergaenzt!;
+        if (await FremdAsync(auftrag, null, db, dienste, ct) is { } lieferant)
+        {
+            return lieferant;
+        }
+        auftrag = await Fremdpreisstamm.HerkunftAsync(db, auftrag, null, ct);
         if (Pruefe(auftrag, technologien, schema) is { } fehler)
         {
             return fehler;
@@ -372,39 +385,14 @@ internal static class KalkulationEndpunkte
         {
             return fremd;
         }
-        // Ohne Angabe bleibt die Kalkulation auf ihrer Schemaversion (auch wenn sie inzwischen abgelöst ist).
-        var bisher = new Schemabezug(eintrag.SchemaKennung, eintrag.SchemaVersion);
-        var (schema, schemafehler) = await Schemabestand.FuerSichernAsync(db, auftrag.Schema ?? bisher, bisher, ct);
-        if (schemafehler is not null)
-        {
-            return Schemabestand.Problem(schemafehler);
-        }
-        var (ergaenzt, unvollstaendig) = await TeilUndMaterialAsync(auftrag, eintrag.ZuAuftrag(), dienste, ct);
-        if (unvollstaendig is not null)
-        {
-            return unvollstaendig;
-        }
-        auftrag = ergaenzt!;
-        if (Pruefe(auftrag, dienste.GetRequiredService<Detailtechnologien>(), schema) is { } fehler)
-        {
-            return fehler;
-        }
-        if (await ZuschlaegeGesperrtAsync(auftrag, eintrag.ZuAuftrag(), dienste, ct) is { } gesperrt)
-        {
-            return gesperrt;
-        }
-        var (vorbereitet, problem) = await Zuordnen(auftrag, eintrag.ZuAuftrag(), Stichtag(eintrag), dienste, ct);
+        var (vorbereitet, schema, problem) = await VorbereitenAsync(eintrag, auftrag, db, dienste, ct);
         if (problem is not null)
         {
             return problem;
         }
 
         // Die gelesene Version ist das Kriterium im UPDATE ... WHERE version = @alt.
-        db.Entry(eintrag).Property(k => k.Version).OriginalValue = gelesen;
-        var jetzt = DateTimeOffset.UtcNow;
-        eintrag.Sichern(vorbereitet!, schema!, jetzt, Benutzer(dienste));
-        eintrag.Version = gelesen + 1;
-        eintrag.GeaendertAm = jetzt;
+        Uebernehmen(db, eintrag, gelesen, vorbereitet!, schema!, dienste);
 
         try
         {
@@ -415,6 +403,69 @@ internal static class KalkulationEndpunkte
             return Konflikt(null);
         }
         return Results.Ok(await Detail(eintrag, dienste, ct));
+    }
+
+    internal static void Uebernehmen(KalkulationDbContext db, KalkulationEintrag eintrag, int gelesen, Kalkulationsauftrag auftrag, Kalkulationsschema schema, IServiceProvider dienste)
+    {
+        db.Entry(eintrag).Property(k => k.Version).OriginalValue = gelesen;
+        var jetzt = DateTimeOffset.UtcNow;
+        eintrag.Sichern(auftrag, schema, jetzt, Benutzer(dienste));
+        eintrag.Version = gelesen + 1;
+        eintrag.GeaendertAm = jetzt;
+    }
+
+    /// <summary>Geänderter Auftrag, wie er gesichert würde: Schema, Teil, Material, Rechte, Arbeitsplätze und Fremdpreise geprüft und ergänzt. Ändert nichts.</summary>
+    internal static async Task<(Kalkulationsauftrag? Auftrag, Kalkulationsschema? Schema, IResult? Problem)> VorbereitenAsync(
+        KalkulationEintrag eintrag, Kalkulationsauftrag auftrag, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
+    {
+        // Ohne Angabe bleibt die Kalkulation auf ihrer Schemaversion (auch wenn sie inzwischen abgelöst ist).
+        var bisher = new Schemabezug(eintrag.SchemaKennung, eintrag.SchemaVersion);
+        var (schema, schemafehler) = await Schemabestand.FuerSichernAsync(db, auftrag.Schema ?? bisher, bisher, ct);
+        if (schemafehler is not null)
+        {
+            return (null, null, Schemabestand.Problem(schemafehler));
+        }
+        var (ergaenzt, unvollstaendig) = await TeilUndMaterialAsync(auftrag, eintrag.ZuAuftrag(), dienste, ct);
+        if (unvollstaendig is not null)
+        {
+            return (null, null, unvollstaendig);
+        }
+        auftrag = ergaenzt!;
+        if (await FremdAsync(auftrag, eintrag.ZuAuftrag(), db, dienste, ct) is { } fremdleistung)
+        {
+            return (null, null, fremdleistung);
+        }
+        auftrag = await Fremdpreisstamm.HerkunftAsync(db, auftrag, eintrag.ZuAuftrag(), ct);
+        if (Pruefe(auftrag, dienste.GetRequiredService<Detailtechnologien>(), schema) is { } fehler)
+        {
+            return (null, null, fehler);
+        }
+        if (await ZuschlaegeGesperrtAsync(auftrag, eintrag.ZuAuftrag(), dienste, ct) is { } gesperrt)
+        {
+            return (null, null, gesperrt);
+        }
+        var (vorbereitet, problem) = await Zuordnen(auftrag, eintrag.ZuAuftrag(), Stichtag(eintrag), dienste, ct);
+        return problem is null ? (vorbereitet, schema, null) : (null, null, problem);
+    }
+
+    /// <summary>Neue Verweise auf Lieferant und Fremdleistungsart müssen im Stamm stehen; was die Kalkulation schon hatte, bleibt gültig.</summary>
+    private static async Task<IResult?> FremdAsync(Kalkulationsauftrag auftrag, Kalkulationsauftrag? bisher, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
+    {
+        var alt = (bisher?.Arbeitsgaenge ?? []).Select(a => a.Fremd).OfType<Fremdbezug>().ToList();
+        foreach (var ag in (auftrag.Arbeitsgaenge ?? []).Where(a => a?.Fremd is not null))
+        {
+            var f = ag.Fremd!;
+            if (f.Lieferantennummer is { } nr && alt.All(a => a.Lieferantennummer != nr)
+                && (nr.Length > FremdleistungspreisEintrag.NummerMaxLaenge || (dienste.GetService<ILieferantenAuskunft>() is { } auskunft && await auskunft.LesenAsync(nr, ct) is null)))
+            {
+                return Schemabestand.Problem($"Arbeitsgang {ag.Nummer}: Den Lieferanten {nr} gibt es im Partnerstamm nicht.");
+            }
+            if (f.Art is { } art && alt.All(a => a.Art != art) && !await db.Fremdleistungsarten.AnyAsync(a => a.Kennung == art, ct))
+            {
+                return Schemabestand.Problem($"Arbeitsgang {ag.Nummer}: Die Fremdleistung {art} gibt es in KA12 nicht.");
+            }
+        }
+        return null;
     }
 
     /// <summary>Artikel, Index und Kunde prüfen, Materialpositionen aus dem Stamm ergänzen; Meldungen stehen am Feld.</summary>
@@ -490,7 +541,7 @@ internal static class KalkulationEndpunkte
         {
             var auftrag = eintrag.ZuAuftrag();
             var schema = await Schemabestand.LadenAsync(db, auftrag.Schema!, ct);
-            return Results.Ok(Rechenkern.Staffel(auftrag, losgroessen, schema?.ZuSchema()));
+            return Results.Ok(Kalkulationsrechnung.Staffel(auftrag, losgroessen, schema?.ZuSchema()));
         }
         catch (ArgumentException ex)
         {
@@ -525,13 +576,13 @@ internal static class KalkulationEndpunkte
         {
             // Altbestand (Regelwerk 1) oder noch ohne Schnappschuss: mit dem Schema der Kalkulation neu rechnen.
             var db = dienste.GetRequiredService<KalkulationDbContext>();
-            ergebnis = Rechenkern.Berechne(auftrag, (await Schemabestand.LadenAsync(db, auftrag.Schema!, ct))?.ZuSchema());
+            ergebnis = Kalkulationsrechnung.Berechne(auftrag, (await Schemabestand.LadenAsync(db, auftrag.Schema!, ct))?.ZuSchema());
         }
         return new(
             eintrag.Id, eintrag.Nummer, eintrag.MandantNummer, eintrag.Version, eintrag.ErstelltAm, eintrag.GeaendertAm,
             auftrag, ergebnis, Arbeitsplatzzuordnung.Abgleichen(auftrag, stamm, energie), eintrag.Regelwerk, schnappschuss,
             await VersionEndpunkte.AngabenAsync(eintrag, schnappschuss, dienste, ct), await VersionEndpunkte.TeilhinweisAsync(auftrag.Teil, dienste, ct),
-            await VersionEndpunkte.MaterialabgleichAsync(auftrag, dienste, ct));
+            await VersionEndpunkte.MaterialabgleichAsync(auftrag, dienste, ct), await Fremdpreisstamm.AbgleichenAsync(dienste.GetRequiredService<KalkulationDbContext>(), auftrag, dienste, ct));
     }
 
     internal static string Benutzer(IServiceProvider dienste) => dienste.GetService<IAktuellerBenutzer>()?.Name ?? Systemkontext.Benutzername;
@@ -583,7 +634,7 @@ internal static class KalkulationEndpunkte
         {
             try
             {
-                Rechenkern.Berechne(auftrag!, schema);
+                Kalkulationsrechnung.Berechne(auftrag!, schema);
             }
             catch (ArgumentException ex)
             {

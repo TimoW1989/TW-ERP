@@ -30,7 +30,7 @@ for (const theme of ['light', 'dark'] as const) {
         while (texte.nextNode()) if (texte.currentNode.nodeValue) texte.currentNode.nodeValue = fest(texte.currentNode.nodeValue)
       })
       await page.mouse.move(0, 0)
-      await expect(page).toHaveScreenshot(`${a.datei}-${theme}.png`, { mask: [page.locator('input[type=date]'), page.locator('#ka-artikel')] })
+      await expect(page).toHaveScreenshot(`${a.datei}-${theme}.png`, { mask: [page.locator('input[type=date]'), page.locator('#ka-artikel:visible')] })
     })
   }
 }
