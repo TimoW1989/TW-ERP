@@ -15,6 +15,7 @@ import { PARTNERANSICHTEN } from './partner-ansichten'
 import { PREISANSICHTEN } from './preise-ansichten'
 import { UEBERFUEHRUNGSANSICHTEN } from './ueberfuehrung-ansichten'
 import { UPDATEANSICHTEN } from './update-dienst'
+import { VERSCHNITTANSICHTEN } from './verschnitt-ansichten'
 
 // Barrierefreiheit (axe-core) auf Launchpad, Kalkulation und den Seiten des Moduls Ressourcen, je Hell und Dunkel.
 // Verstöße der Schwere critical/serious lassen den Test scheitern; moderate/minor stehen nur im Bericht.
@@ -165,6 +166,7 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
   ...FIRMENDATENANSICHTEN.map((a) => ({ name: `Firmendaten: ${a.titel}`, db: true, open: a.open })),
   ...BELEGVORLAGENANSICHTEN.map((a) => ({ name: `Belegvorlagen: ${a.titel}`, db: true, open: a.open })),
   ...BELEGANGABENANSICHTEN.map((a) => ({ name: a.titel, db: true, open: a.open })),
+  ...VERSCHNITTANSICHTEN.map((a) => ({ name: a.titel, db: true, open: a.open })),
   ...DUBLETTENANSICHTEN.map((a) => ({ name: `Dubletten: ${a.titel}`, db: true, open: a.open })),
   ...DOKUMENTANSICHTEN.map((a) => ({ name: `Dokumente: ${a.titel}`, db: true, open: a.open })),
   ...UPDATEANSICHTEN.map((a) => ({ name: `Update (SPAM): ${a.titel}`, db: true, open: a.open })),

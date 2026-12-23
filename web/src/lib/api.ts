@@ -328,6 +328,14 @@ export interface ArbeitsplatzEingabe {
   verfahrwegZMm?: number | null
   vakuumLaengeMm?: number | null
   vakuumBreiteMm?: number | null
+  /** Grenzen der Plattensäge und größter Span beim Hobeln für den Verschnittplan (KA31). */
+  saegeSchnittlaengeMm?: number | null
+  saegeSchnitthoeheMm?: number | null
+  saegeAnschlagMm?: number | null
+  saegeTeilMinMm?: number | null
+  saegeSchnittstufen?: number | null
+  saegePlattenmasseKg?: number | null
+  hobelSpanMm?: number | null
   /** Vorgaben für die Detailkalkulation; leer = Standard (zv 10 %, 30 min, 5 min, 2 s, Faktor 1). */
   verteilzeitProzent?: number | null
   grundruestzeitMin?: number | null

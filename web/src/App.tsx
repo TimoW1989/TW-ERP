@@ -47,6 +47,8 @@ import { PreislisteDruckPage } from './pages/PreislisteDruckPage'
 import { PreislisteEinlesenPage } from './pages/PreislisteEinlesenPage'
 import { VereinbarungenPage } from './pages/VereinbarungenPage'
 import { VereinbarungPage } from './pages/VereinbarungPage'
+import { VerschnittPage } from './pages/VerschnittPage'
+import { ZuschnittvorgabenPage } from './pages/ZuschnittvorgabenPage'
 import { PreislistePage } from './pages/PreislistePage'
 import { PreislistenPage } from './pages/PreislistenPage'
 import { MaterialpreisePage } from './pages/MaterialpreisePage'
@@ -430,6 +432,8 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'vorartikel': return <VorartikelPage onOpen={navigate} />
     case 'dubletten': return <DublettenPage />
     case 'belegangaben': return <BelegangabenPage />
+    case 'zuschnittvorgaben': return <ZuschnittvorgabenPage />
+    case 'verschnittplan': return <VerschnittPage absender={ich.mandant.name} />
     case 'aufgaben': return <AufgabenPage onOpen={navigate} />
     case 'automatiken': return <AutomatikenPage />
     case 'nummernkreise': return <NummernkreisePage />

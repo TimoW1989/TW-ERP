@@ -848,6 +848,24 @@ Verträge `IChargenAuskunft`, `IRezyklatPruefung` (Abnehmer als record mit `Rezy
 | GET, PUT, DELETE | `/api/material/zeugnisse/{id}`, `…/aenderungen` | Recht `material.zeugnis.aendern` zum Schreiben |
 | GET | `/api/material/rezyklat/pruefung?charge=\|artikel=&vorgabe=&abnehmer=` | `{ zulaessig, anteilProzent, begruendung, ursachen }`; Vorgabe Standard `KeinRezyklat` |
 
+### Verschnittplan (`KA31`, `OMB2`)
+
+[Konzept](konzepte/verschnittplan.md), [Stand](welle8-verschnitt.md). Drei Schichten, jede ohne Kenntnis der nächsten:
+
+- **Rechenkern** `Material/Domain/Verschnitt` hinter `IVerschnittrechner`: eine Platte, ein Bedarf, nur Schnitte von Kante zu Kante. Rechnet in Zehntelmillimetern,
+  begrenzt nach Rechenschritten statt nach Zeit (gleiche Eingabe, gleicher Plan auf jedem Rechner) und läuft in einem eigenen Faden mit großem Stapel, weil die Suche
+  tief verschachtelt. `Bestmoeglich` heißt: Mit weniger Platten geht es nachweislich nicht.
+- **Zuschnittplanung** `Kalkulation/Domain/Zuschnitt`: Plattendicke, Fuge, Rohmaß der Fertigteile, Vergleich der Formate, Meldungen. Keine Preise (der Kilopreis enthält den Verschnitt).
+- **Oberfläche** `VerschnittPage`, `lib/verschnitt.ts`: speichert nichts. Zeichnung und Tabellen kommen aus denselben Daten.
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| GET | `/api/kalkulation/verschnitt/stamm`, `…/platten?werkstoff=` | Vorgaben, Kunststoffe und Sägen; Lagerplatten eines Werkstoffs (`kalkulation.verschnitt.rechnen`) |
+| POST | `/api/kalkulation/verschnitt/berechnen` | Bedarf → Wege mit Plan; 400 mit Meldung je Feld (`zeilen[0].laengeMm`). Höchstens zwei Rechnungen zugleich |
+| GET, PUT | `/api/material/zuschnittvorgaben`, `…/aenderungen` | OMB2 (`material.zuschnittvorgabe.aendern`); ohne eigene Zeile gelten die Werte aus `Zuschnittregeln.Auslieferung` |
+
+Grenzen der Säge und Span beim Hobeln stehen am Arbeitsplatz (CR02, Karten „Plattensäge“ und „Hobeln“, nur bei dieser Technologie); leer = nicht geprüft.
+
 ### Modul Dokumente (`dms`)
 
 Entscheidungen (Speicherort, Sicherheit, Annahmen): [Konzept Dokumente](konzepte/dokumente.md). Dokumente hängen an einem `Objektbezug(Modul, Objektart, Schluessel)`; `dms` kennt kein Fachmodul.

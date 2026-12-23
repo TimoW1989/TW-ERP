@@ -243,6 +243,8 @@ describe('Material (CUNI, MW01/MW02, MM01–MM05) und Nummernkreise (SNRO)', () 
     ['MM05', { page: 'vorartikel' }],
     ['MM07', { page: 'dubletten' }],
     ['OMB1', { page: 'belegangaben' }],
+    ['OMB2', { page: 'zuschnittvorgaben' }],
+    ['KA31', { page: 'verschnittplan' }],
     ['/nSNRO', { page: 'nummernkreise' }],
     ['CUNI', { page: 'einheiten' }],
     ['/nMW01', { page: 'werkstoff-anlegen' }],

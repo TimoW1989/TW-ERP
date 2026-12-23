@@ -43,8 +43,8 @@ flowchart LR
 | **Pressform / Rahmen** | Werkzeug, das das Format bestimmt | `ressourcen`, Betriebsmittel der Art Pressform: **Innenmaß L × B**, größte Rahmenhöhe, **Besäumrand je Seite**, Anzahl gleicher Formen, Zähler „Pressung“, Zuordnung „passt auf“ Presse | `IBetriebsmittelAuskunft` |
 | **Pressformat** | Zwei Maße, nie vermischt: **Innenmaß** der Form (bestimmt Einsatzgewicht) und **nutzbares Maß** `= Innenmaß − 2 × Besäumrand` (bestimmt, was sich daraus sägen lässt). Das nutzbare Maß wird berechnet, nicht gespeichert | Pressform | Auskunft „Pressformate“ (unten) |
 | **Schwindung** | Maßänderung beim Abkühlen | im Besäumrand enthalten (Empfehlung, Frage 3); optional später als Prozent am Werkstoff (`material`) | – |
-| **Pressprogramm** | Druck- und Temperaturverlauf je Werkstoff und Dickenbereich, mit Zeiten für Heizen, Halten, Kühlen | bis `technik` da ist: Technologietabelle der Detailkalkulation (KA11); danach `technik` | `IFertigungsunterlagen` |
-| **Aufmaß** | Rohdicke − Nenndicke (pressblank −0/+4 mm) | Richtwert je Werkstoff und Dicke (KA11), bestehende Regel | Detailkalkulation |
+| **Pressprogramm** | Druck- und Temperaturverlauf je Werkstoff und Dickenbereich, mit Zeiten für Heizen, Halten, Kühlen | bis `technik` da ist: Pflegetabelle „Presszeiten“ (Paket P2); danach `technik` | `IFertigungsunterlagen` |
+| **Aufmaß** | Rohdicke − Nenndicke (pressblank −0/+4 mm) | Richtwert je Werkstoff und Dicke, bestehende Regel | Verschnittplan, Kalkulation |
 | **Pressplatte** | Platte, wie sie aus der Presse kommt (roh, unbesäumt, pressblank). Ware in Arbeit, **kein eigener Artikel** | Charge der Stufe „Pressung“ mit Rohmaß am Zielartikel | `IChargenAuskunft` |
 | **Pressung** | ein Pressgang; alle Platten daraus sind eine Charge (bei Chargenpflicht) bzw. ein Los | `material` (Charge), später `fertigung` (Pressauftrag) | `IChargenAuskunft` |
 | **Lagerformat** | Format, in dem eine Platte gelagert und verkauft wird | `material`, Plattenartikel | `IArtikelAuskunft` |
@@ -80,7 +80,7 @@ Status: **da** = vorhanden, **Lücke** = Modul gebaut, Angabe fehlt, **geplant**
 | `material` | Plattenartikel je Lagerformat; Vorlage Pressplatte; Charge „Pressung“ mit Rohmaß, Teilung in Lagerplatte, Zuschnitt, Rest; Mahlgut; Aufmaß und optional Schwindung am Werkstoff; Rechenkern Verschnitt | Artikel und Chargenstufen da; Rohmaß an der Pressung und Schwindung → Lücke | `IChargen`, `IVerschnittrechner` | P1, P3 |
 | `technik` | Rezeptur (Neuware, Mahlgut, Farbe), Pressprogramm je Artikel und Presse, Arbeitsplan Pressen → Abkühlen → Besäumen → Hobeln → Sägen | geplant | `IFertigungsunterlagen` | P4 |
 | `preise` | Preis der Großplatte im Pressformat (eigene Preiszeile wie jede Platte); kein Zugriff auf Pressen nötig | da; nicht direkt betroffen | – | – |
-| `kalkulation` | Detailkalkulation 5d Plattenpressen: Einsatzgewicht aus Innenmaß und Rohdicke, Presszeit, Belegung, Prüfung Format und Dicke; Zuschnittplanung liest Pressformate für den Vergleich; Aufmaß und Zeiten in KA11 | 5d nicht gebaut → Lücke | `IZuschnittplanung`, `IKalkulationAuskunft` | P1 (lesen), P2 (5d) |
+| `kalkulation` | keine Detailkalkulation (Entscheidung 24.12.2026): einfache Zeitwerte aus „Presszeiten“ und vom Arbeitsplatz; Zuschnittplanung liest Pressformate für den Vergleich | Zeit von Hand | `IZuschnittplanung`, `IKalkulationAuskunft` | P1 (lesen), P2 (Presszeiten) |
 | Anfragemappe, `angebot` | Vergleich Lagerplatte gegen Pressplatte an der Zuschnittzeile; Lieferzeit bei Pressen auf Auftrag; ausgeschlossene Formate mit Grund | Zuschnittzeile da, Vergleich → Lücke | `IZuschnittplanung` | mit Verschnittplan V2 |
 | `auftrag` | Weg je Position (Lager oder Pressen) als Stand von damals; Übergabe an die AV; Termin mit Presszeit und Abkühlzeit; Prüfung Dickenbereich bei Übernahme | geplant | `IAuftragAuskunft` | P4 |
 | `lager` | Lagerplatten und Reste aus der Pressung als Zugang; Rohplatten sind Ware in Arbeit und kein Bestand; Lagerplatz für Großformate (Maß, Gewicht); Rohstoffbestand je Rezeptur | geplant | `ILagerbuchung`, `IBestandAuskunft` | P4 |
@@ -130,13 +130,13 @@ Form ergibt ihre eigene Charge bzw. ihr eigenes Los.
 |---|---|---|
 | Presse ohne Form | Ein Arbeitsplatz mit Technologie „Plattenpressen“ ohne zugeordnete, verfügbare Form ist nicht planbar; Hinweis in der Pflege, Fehler beim Pressauftrag | `ressourcen`, Kalkulation, Fertigung |
 | Form ohne Maß | Pressform ohne Innenmaß oder Rand erscheint in keiner Auskunft „Pressformate“ | `ressourcen` |
-| **Dicke passt nicht zur Presse** | Angeboten werden nur Kombinationen aus Presse und Form, die die nötige Rohdicke können (`dr = Nenndicke + Aufmaß`; die Nenndicke enthält bei Zwischenstärken schon die Hobelzugabe). Ausgeschlossene Formate werden mit Grund genannt: „12 × 2 m: Rohdicke 124 mm über dem Bereich der Presse (bis 100 mm)“ | Verschnittplan, Kalkulation 5d, Auftrag, Plantafel, Fertigung |
+| **Dicke passt nicht zur Presse** | Angeboten werden nur Kombinationen aus Presse und Form, die die nötige Rohdicke können (`dr = Nenndicke + Aufmaß`; die Nenndicke enthält bei Zwischenstärken schon die Hobelzugabe). Ausgeschlossene Formate werden mit Grund genannt: „12 × 2 m: Rohdicke 124 mm über dem Bereich der Presse (bis 100 mm)“ | Verschnittplan, Kalkulation, Auftrag, Plantafel, Fertigung |
 | Zuschnitt größer als das Format | Teil größer als das nutzbare Maß (auch gedreht) → dieses Format scheidet aus; passt keines, Meldung an der Position | Verschnittplan, Angebot |
 | Platte passt nicht auf Säge oder Hobel | Nutzbares Maß, Dicke und Masse gegen Auflage, Schnittlänge, Schnitthöhe, Arbeitsbreite und Handhabungsgewicht; Reihenfolge „Hobeln → Sägen“ nur, wenn die ganze Platte durch den Hobel passt | Verschnittplan, Fertigung |
 | Gesperrte Presse oder Form | Gesperrt, in Wartung oder außer Haus: nicht wählbar für neue Aufträge; betroffene offene Aufträge werden gelistet | Kalkulation (Warnung), Auftrag, Plantafel, Fertigung (Fehler) |
 | Farb- und Sortenwechsel | Reihenfolgeregel hell vor dunkel, Neuware vor Regenerat; Wechsel dagegen verlangt Reinigung als Rüstgang; „kein Regenerat“ verbietet Mahlgut in der Rezeptur | Plantafel, Fertigung |
 | Großes Format für kleine Menge | Hinweis, wenn weniger als der eingestellte Anteil der Pressplatte gebraucht wird und der Rest kein Lagerformat ergibt | Verschnittplan |
-| Rahmenhöhe, Flächenpressung, Temperatur | Grenzen aus Abschnitt 4; fehlt eine Angabe, wird sie nicht geprüft und der Hinweis „nicht gepflegt“ gezeigt | Kalkulation 5d, Fertigung |
+| Rahmenhöhe, Flächenpressung, Temperatur | Grenzen aus Abschnitt 4; fehlt eine Angabe, wird sie nicht geprüft und der Hinweis „nicht gepflegt“ gezeigt | Kalkulation, Fertigung |
 | Formzähler | Wartung fällig → Warnung, nach Überschreiten nur mit Begründung | Fertigung, Instandhaltung |
 
 ## 6 Durchgehendes Beispiel

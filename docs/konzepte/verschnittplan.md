@@ -13,7 +13,7 @@ muss an der Säge wirklich ausführbar sein.
 Dicke ±0,2 mm, Länge und Breite nach DIN ISO 2768-m, je Position abweichend möglich und dann gegebenenfalls aus dickerer Platte; Reststücke
 sind Chargen des Plattenartikels mit eigenen Maßen; Zuschnittpreis über Kilopreis je Sorte und Dickenbereich; nicht jede Presse kann jede
 Dicke; **Schnittfuge vorläufig 5 mm bis einschließlich 100 mm Dicke, darüber 7 mm**, als pflegbare Staffel. Der Begriff heißt **Regenerat**
-(Anzeige und Belege; interne Schlüssel und ältere Konzepte sagen noch „Rezyklat“).
+(Anzeige und Belege; interne Schlüssel und ältere Konzepte heißen noch anders).
 
 **Entscheidungen des Inhabers vom 24.12.2026** (gehen älteren Stellen in diesem Dokument vor):
 
@@ -57,7 +57,7 @@ Stufen der Automatik (F16): Im Angebot wird **vorbelegt** (Hinweis ohne Wirkung 
 | Schnitte | Nur **durchgehende Schnitte** von Kante zu Kante. Jeder Plan ist ein Schnittbaum: ein Schnitt teilt ein Rechteck in zwei | Entspricht der Plattensäge; die Schnittfolge ergibt sich daraus |
 | Schnittfuge | Abschnitt 2.2. Rechenregel: Auf der Strecke `S` liegen `n = abrunden((S + f) / (t + f))` Teile der Kantenlänge `t` bei Fuge `f`. Zwischen Teil und Restmaterial liegt immer eine Fuge, an der Plattenkante keine. Ein Streifen schmaler als die Fuge verschwindet im Schnitt | Die Fuge ist kein fester Wert (Inhaber) |
 | Besäumen | Rand je Seite: Lagerplatte und Reststück laut Vorgabe (kann 0 sein), Pressplatte laut Pressform. Geplant wird auf dem besäumten Maß; die Besäumschnitte sind die ersten Schnitte im Plan | Pressrand ist nie Ware; bei besäumten Lagerplatten kostet ein Pflichtrand nur Ausbeute |
-| Drehen | Erlaubt (Vorgabe), je Position abschaltbar | Gemischte Ausrichtung bringt deutlich mehr Stück (Abschnitt 6); dass keine Richtung zu beachten ist, ist eine Annahme (Frage 6) |
+| Drehen | Erlaubt (Vorgabe), je Position abschaltbar | Gemischte Ausrichtung bringt deutlich mehr Stück (Abschnitt 6); dass keine Richtung zu beachten ist, ist eine Annahme |
 | Maße | Geplant wird das Nennmaß. Toleranz Länge/Breite nach DIN ISO 2768-m (über 120 bis 400 mm ±0,5; über 400 bis 1000 ±0,8; über 1000 bis 2000 ±1,2; über 2000 bis 4000 ±2 mm) oder die der Position. Kante „gehobelt“ oder „gefast“ und engere Toleranzen bekommen eine **Kantenzugabe** je Seite (Vorgabe); geplant wird dann das Sägemaß | Die Toleranz ändert nicht die Aufteilung, nur das Sägemaß |
 | Menge | Über mehrere Platten; gleiche Aufteilungen werden zu „3 × Plan A“ zusammengefasst | Gleiche Pläne schneidet die Säge mit einer Einstellung, bei Paketschnitt gestapelt |
 | Mischung | Alle Teile gleicher Sorte, Farbe, Regenerat-Einordnung, Oberfläche und Ausgangsdicke in einem Plan (Abschnitt 2.5 für mehrere Aufträge) | Kleine Teile füllen die Lücken der großen |
@@ -84,7 +84,7 @@ Stufen der Automatik (F16): Im Angebot wird **vorbelegt** (Hinweis ohne Wirkung 
 
 ### 2.3 Ausführbar an der Säge
 
-Die Grenzen der Anlage sind pflegbare Angaben am Arbeitsplatz Säge. Welche Säge es wird, ist offen (Frage 1); jede Angabe darf fehlen
+Die Grenzen der Anlage sind pflegbare Angaben am Arbeitsplatz Säge. Welche Säge es wird, ist offen; jede Angabe darf fehlen
 und wird dann nicht geprüft, das steht als Hinweis am Plan („Grenzen der Säge nicht gepflegt“).
 
 | Angabe an der Säge | Wirkung im Plan |

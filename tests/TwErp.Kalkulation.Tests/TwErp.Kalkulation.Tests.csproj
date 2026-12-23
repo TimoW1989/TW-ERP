@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Modules\Kalkulation\TwErp.Kalkulation\TwErp.Kalkulation.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Material\TwErp.Material\TwErp.Material.csproj" />
   </ItemGroup>
 
 </Project>

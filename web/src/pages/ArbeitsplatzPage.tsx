@@ -30,6 +30,7 @@ import {
   gesamtsatz,
   leeresFormular,
   arbeitsraumfelder,
+  saegefelder,
   vorgabefelder,
   type ArbeitsplatzFormular,
   type Feldfehler,
@@ -68,6 +69,16 @@ const arbeitsraumFelder: { feld: (typeof arbeitsraumfelder)[number]; label: stri
   { feld: 'verfahrwegZMm', label: 'Verfahrweg Z', unit: 'mm' },
   { feld: 'vakuumLaengeMm', label: 'Vakuumplatte Länge', unit: 'mm', hint: 'Nutzbare Fläche; leer = keine Prüfung' },
   { feld: 'vakuumBreiteMm', label: 'Vakuumplatte Breite', unit: 'mm' },
+]
+
+/** Grenzen der Plattensäge (Karte „Plattensäge“, nur Technologie Sägen); der Verschnittplan hält sie ein. */
+const saegeFelder: { feld: (typeof saegefelder)[number]; label: string; unit?: string; hint?: string }[] = [
+  { feld: 'saegeSchnittlaengeMm', label: 'Längster Schnitt', unit: 'mm', hint: 'Leere Felder prüft der Verschnittplan nicht' },
+  { feld: 'saegeSchnitthoeheMm', label: 'Dickste Platte', unit: 'mm' },
+  { feld: 'saegeAnschlagMm', label: 'Größtes Anschlagmaß', unit: 'mm' },
+  { feld: 'saegeTeilMinMm', label: 'Schmalstes Teil', unit: 'mm' },
+  { feld: 'saegePlattenmasseKg', label: 'Schwerste Platte', unit: 'kg' },
+  { feld: 'saegeSchnittstufen', label: 'Schnittstufen', hint: '3 = längs, quer, Nachschnitt; leer = 3' },
 ]
 
 /** Vorgaben für die Detailkalkulation (Karte „Vorgaben“); Standardwerte wie im Rechner. */
@@ -441,6 +452,23 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
                     <input id={`ap-${feld}`} className="tw-input tw-input-end" inputMode="numeric" data-gruppiert autoComplete="off" value={form[feld]} onChange={setze(feld)} {...fieldAria(`ap-${feld}`, feldfehler[feld], hint)} />
                   </Field>
                 ))}
+              </div>
+            </Card> : null}
+
+            {wirksam.includes('saegen') ? <Card title="Plattensäge" id="card-saege">
+              <div className="tw-form-grid">
+                {saegeFelder.map(({ feld, label, unit, hint }) => (
+                  <Field key={feld} {...f(feld)} label={label} unit={unit} number hint={hint}>
+                    <input id={`ap-${feld}`} className="tw-input tw-input-end" inputMode="numeric" data-gruppiert autoComplete="off" value={form[feld]} onChange={setze(feld)} {...fieldAria(`ap-${feld}`, feldfehler[feld], hint)} />
+                  </Field>
+                ))}
+              </div>
+            </Card> : null}
+            {wirksam.includes('hobeln') ? <Card title="Hobeln" id="card-hobeln">
+              <div className="tw-form-grid">
+                <Field {...f('hobelSpanMm')} label="Größter Span je Durchgang" unit="mm" number hint="Leer = 1,0 mm (Schätzwert)">
+                  <input id="ap-hobelSpanMm" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.hobelSpanMm} onChange={setze('hobelSpanMm')} {...fieldAria('ap-hobelSpanMm', feldfehler.hobelSpanMm, 'hint')} />
+                </Field>
               </div>
             </Card> : null}
 

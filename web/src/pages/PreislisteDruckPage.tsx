@@ -3,6 +3,7 @@ import { MessageStrip } from '../components/MessageStrip'
 import { Staffeltabelle } from '../components/preise/Staffeltabelle'
 import { fehlertext } from '../lib/api'
 import { formatDate } from '../lib/datum'
+import { useHellDrucken } from '../lib/druckhell'
 import { preiswert } from '../lib/format'
 import { OBERFLAECHE } from '../lib/material'
 import { dickeText, getPreisliste, type Preisliste, type Preiszeile } from '../lib/preise'
@@ -19,16 +20,7 @@ export function PreislisteDruckPage({ nummer, version, absender, onOpen }: { num
     getPreisliste(nummer, version, ctrl.signal).then(setL, (e: unknown) => { if (!ctrl.signal.aborted) setFehler(fehlertext(e)) })
     return () => ctrl.abort()
   }, [nummer, version])
-  // Auf Papier immer hell: Das dunkle Thema druckte helle Schrift auf Weiß, auch über Strg+P.
-  useEffect(() => {
-    const wurzel = document.documentElement
-    let vorher: string | undefined
-    const hell = () => { vorher = wurzel.dataset.theme; wurzel.dataset.theme = 'light' }
-    const zurueck = () => { if (vorher) wurzel.dataset.theme = vorher }
-    window.addEventListener('beforeprint', hell)
-    window.addEventListener('afterprint', zurueck)
-    return () => { window.removeEventListener('beforeprint', hell); window.removeEventListener('afterprint', zurueck) }
-  }, [])
+  useHellDrucken()
   const mindest = l?.zeilen.some((z) => z.mindestpreis !== null) ?? false
   const ungueltig = l && (l.stand === 'Entwurf' ? 'Entwurf, noch nicht gültig' : l.stand === 'Zurueckgezogen' ? 'Zurückgezogen, nicht gültig' : l.stand === 'Abgelaufen' ? 'Abgelaufen' : l.stand === 'Abgeloest' ? 'Durch eine neuere Version ersetzt' : null)
   return (

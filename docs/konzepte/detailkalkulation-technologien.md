@@ -3,6 +3,10 @@
 > Stand 21.12.2026. Ergänzt `docs/konzepte/kalkulation-ausbau.md` (Abschnitt 3.9 und Paket 5) und setzt den
 > Erweiterungspunkt „Technologie-Bausteine“ des Zielmodells (`docs/ARCHITEKTUR.md`, Abschnitt 3) für die Kalkulation um.
 > **Pakete 5a und 5b sind umgesetzt (22.12.2026);** Abweichungen vom Entwurf stehen in Abschnitt 8 und 9.
+>
+> **Entscheidung 24.12.2026:** Plattensäge (3.4), Plattenpressen (3.11) und Hobeln (3.12) bekommen **keine** Detailkalkulation, sondern einfache
+> Zeitwerte an der Maschine; für Pressen gibt es die Pflegetabelle „Presszeiten“ ([Pressen](pressen.md)). Die Formeln dort und die Pakete 5c (Platten)
+> und 5d sind damit nur noch Hintergrund. Die Plattenaufteilung übernimmt der [Verschnittplan](verschnittplan.md).
 
 ## 1 Befund
 

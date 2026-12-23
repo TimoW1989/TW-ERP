@@ -64,6 +64,7 @@ A = Administrator, K = Kalkulator, AV = Arbeitsvorbereitung, V = Vertrieb, W = W
 | `kalkulation.schnittwerte.sehen` / `.aendern` | Schnittwerte lesen / ändern, Richtwerte übernehmen | x | x | x / x |  |  | x / – |
 | `kalkulation.vorlagen.sehen` / `.aendern` | Bausteinbibliothek lesen / anlegen, löschen | x | x | x / – |  |  | x / – |
 | `kalkulation.schema.sehen` / `.aendern` | Kalkulationsschemata lesen, Proberechnung (KS02/KS03) / anlegen, Entwurf ändern, aktivieren, neue Version, Vorgabe (KS01); `.aendern` setzt `details.sehen` voraus | x | x |  |  |  | x / – |
+| `kalkulation.verschnitt.rechnen` | Verschnittplan (KA31): Lagerplatten eines Werkstoffs lesen, rechnen, drucken; ohne Preise und Sätze | x | x | x | x |  |  |
 | `ressourcen.arbeitsplatz.sehen` | Liste, Lesen, Kapazität (AmTerminal) | x | x | x |  | x | x |
 | `ressourcen.arbeitsplatz.anlegen` / `.aendern` / `.loeschen` | POST / PUT / DELETE | x |  | x |  |  |  |
 | `ressourcen.saetze.sehen` (Feld) | Maschinen-, Lohn-, Gesamtstundensatz, Kostenstelle, Energiepreise und Energiekosten, Anschaffungswert der Betriebsmittel | x | x | x |  |  |  |
@@ -77,6 +78,7 @@ A = Administrator, K = Kalkulator, AV = Arbeitsvorbereitung, V = Vertrieb, W = W
 | `material.artikelnummer.vorgeben` (nur gezielt) | Artikelnummer beim Import vorgeben; in keiner mitgelieferten Rolle, auch nicht beim Administrator | | | | | | |
 | `material.dublette.pruefen` | Mögliche Dubletten (MM07): ersetzen und sperren, „kein Duplikat“ | x | | x | | | |
 | `material.belegangabe.aendern` | Belegangaben (OMB1): Stufe und Reihenfolge je Vorlage und Belegart | x | | x | | | |
+| `material.zuschnittvorgabe.aendern` | Zuschnittvorgaben (OMB2): Schnittfuge, Mindestrest, Zugaben | x | | x | | | |
 | `material.index.freigeben` | Zeichnungsindex freigeben, als aktuell setzen, sperren (Anlegen/Löschen „in Arbeit“: `material.artikel.aendern`) | x | | x | | | |
 | `material.charge.sehen` / `.anlegen` / `.aendern` / `.loeschen` (`sehen`: AmTerminal) | Chargen, Regeneratanteil, Verwendungsnachweis / anlegen / ändern, sperren / löschen ohne Kinder (Paket B1) | x | sehen, anlegen | x | sehen | sehen | sehen |
 | `material.zeugnis.sehen` / `.aendern` (`sehen`: AmTerminal) | Zeugnisse (2.1 … 3.2) lesen / anlegen, zuordnen, löschen | x | x / – | x | x / – | x / – | x / – |

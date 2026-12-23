@@ -1,0 +1,268 @@
+import { useEffect, useState } from 'react'
+import { Auswahlliste } from '../components/Auswahlliste'
+import { Card } from '../components/Card'
+import { Field, fieldAria } from '../components/Field'
+import { MessageStrip } from '../components/MessageStrip'
+import { StatusBadge } from '../components/StatusBadge'
+import { Plandarstellung } from '../components/verschnitt/Plandarstellung'
+import { ApiError, fehlertext } from '../lib/api'
+import { formatDate, isoDate } from '../lib/datum'
+import { useHellDrucken } from '../lib/druckhell'
+import { feldwert, formatNumber, formatPercent } from '../lib/format'
+import {
+  anforderungAus, berechneVerschnitt, FUGENHERKUNFT, getPlatten, getVerschnittstamm, gueteText, hobeltext, jePlatteText, leereZeile, leeresFormat, leeresFormular, masstext, meldungenZuordnen,
+  naechsterSchluessel, type Formatformular, type Nutzung, type Plattenangebot, type Verschnittstamm, type Zeilenformular, type Zuschnittanforderung, type Zuschnittplan, type Zuschnittweg,
+} from '../lib/verschnitt'
+
+/** So lange nach der letzten Eingabe wird gerechnet. */
+const PAUSE_MS = 400
+const ZEILEN_HOECHSTENS = 30
+const FORMATE_HOECHSTENS = 10
+
+/**
+ * Verschnittplan (KA31): Zuschnitte oder Fertigteile eingeben, die Lagerformate werden von selbst verglichen, der beste Plan ist gezeichnet. Speichert nichts und
+ * nennt keine Preise: Der Kilopreis enthält den Verschnitt schon.
+ */
+export function VerschnittPage({ absender }: { absender: string }) {
+  const [f, setF] = useState(leeresFormular)
+  const [stamm, setStamm] = useState<Verschnittstamm | null>(null)
+  const [stammfehler, setStammfehler] = useState<string | null>(null)
+  const [platten, setPlatten] = useState<{ werkstoff: string; liste: Plattenangebot[] } | null>(null)
+  const [antwort, setAntwort] = useState<{ frage: string; plan: Zuschnittplan | null; fehler: string | null; felder: Record<string, string> } | null>(null)
+  const [gewaehlt, setGewaehlt] = useState<string | null>(null)
+  const [druck, setDruck] = useState(false)
+  useHellDrucken()
+
+  useEffect(() => {
+    const ctrl = new AbortController()
+    getVerschnittstamm(ctrl.signal).then((s) => {
+      setStamm(s)
+      const einzige = s.saegen.length === 1 ? s.saegen[0]?.nummer : undefined
+      setF((alt) => ({ ...alt, saege: alt.saege || (einzige ?? ''), zeilen: alt.zeilen.map((z) => ({ ...z, drehen: s.vorgaben.drehen })) }))
+    }, (e: unknown) => { if (!ctrl.signal.aborted) setStammfehler(fehlertext(e)) })
+    return () => ctrl.abort()
+  }, [])
+  useEffect(() => {
+    if (!f.werkstoff) return
+    const ctrl = new AbortController()
+    getPlatten(f.werkstoff, ctrl.signal).then((liste) => setPlatten({ werkstoff: f.werkstoff, liste }), () => undefined)
+    return () => ctrl.abort()
+  }, [f.werkstoff])
+
+  const { anfrage, fehler: eigene, stellen } = anforderungAus(f)
+  const frage = anfrage ? JSON.stringify(anfrage) : ''
+  useEffect(() => {
+    if (!frage) return
+    const ctrl = new AbortController()
+    const uhr = window.setTimeout(() => {
+      berechneVerschnitt(JSON.parse(frage) as Zuschnittanforderung, ctrl.signal).then(
+        (plan) => { if (!ctrl.signal.aborted) setAntwort({ frage, plan, fehler: null, felder: {} }) },
+        (e: unknown) => { if (!ctrl.signal.aborted) setAntwort({ frage, plan: null, fehler: fehlertext(e), felder: e instanceof ApiError ? { ...e.fields } : {} }) })
+    }, PAUSE_MS)
+    return () => { window.clearTimeout(uhr); ctrl.abort() }
+  }, [frage])
+
+  const aktuell = Boolean(frage) && antwort?.frage === frage
+  const gezeigt = frage ? antwort : null
+  const plan = gezeigt?.plan ?? null
+  const fehler: Record<string, string> = { ...(aktuell ? meldungenZuordnen(antwort.felder, stellen) : {}), ...eigene }
+  const weg = plan?.wege.find((w) => wegschluessel(w) === gewaehlt) ?? plan?.wege[0] ?? null
+  const fertigteil = f.nutzung === 'Fertigteil'
+  const lager = platten?.werkstoff === f.werkstoff ? platten.liste : []
+  const eindeutig = (werte: (string | null)[]) => [...new Set(werte.filter((x): x is string => Boolean(x)))].sort((a, b) => a.localeCompare(b, 'de'))
+  const passend = lager.filter((p) => (!f.sorte || p.sorte === f.sorte) && (!f.farbe || p.farbe === f.farbe))
+  const dicken = [...new Set(passend.map((p) => p.dickeMm))].sort((a, b) => a - b)
+
+  const setze = (teil: Partial<typeof f>) => setF((alt) => ({ ...alt, ...teil }))
+  const setzeZeile = (key: number, teil: Partial<Zeilenformular>) => setF((alt) => ({ ...alt, zeilen: alt.zeilen.map((z) => (z.key === key ? { ...z, ...teil } : z)) }))
+  const setzeFormat = (key: number, teil: Partial<Formatformular>) => setF((alt) => ({ ...alt, formate: alt.formate.map((z) => (z.key === key ? { ...z, ...teil } : z)) }))
+  // Fertigteile werden in der Regel beidseitig gehobelt, verkaufte Zuschnitte nicht.
+  const waehleNutzung = (nutzung: Nutzung) => { if (nutzung !== f.nutzung) setze({ nutzung, hobeln: nutzung === 'Fertigteil' }) }
+
+  const feld = (name: 'dicke' | 'plattendicke' | 'fuge' | 'aufmass' | 'abstand', api: string, label: string, mehr: { hint?: string; required?: boolean } = {}) => (
+    <Field id={`vs-${name}`} label={label} number unit="mm" required={mehr.required} error={fehler[api]} hint={mehr.hint}>
+      <input id={`vs-${name}`} className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" maxLength={12} aria-required={mehr.required || undefined} value={f[name]} onChange={(e) => setze({ [name]: e.target.value })} {...fieldAria(`vs-${name}`, fehler[api], mehr.hint)} />
+    </Field>
+  )
+  /** Zelle einer Eingabetabelle; die Meldung steht darunter und ist mit dem Feld verbunden. */
+  const zelle = (id: string, api: string, label: string, value: string, onChange: (t: string) => void, ganz = false) => (
+    <td>
+      <input id={id} className="tw-input-cell tw-input-end" inputMode={ganz ? 'numeric' : 'decimal'} data-gruppiert autoComplete="off" maxLength={12} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} {...fieldAria(id, fehler[api])} />
+      {fehler[api] ? <p id={`${id}-msg`} className="tw-msg tw-msg-error" role="alert">{fehler[api]}</p> : null}
+    </td>
+  )
+
+  if (druck && plan && weg) {
+    return <Blatt plan={plan} weg={weg} absender={absender} werkstoff={[f.werkstoff, f.sorte, f.farbe].filter(Boolean).join(' ')} endstaerke={f.dicke} onZurueck={() => setDruck(false)} />
+  }
+  return (
+    <div className="tw-objpage">
+      <header className="tw-objhead">
+        <div className="tw-objhead-main">
+          <h1 className="tw-objhead-title">Verschnittplan</h1>
+          <p className="tw-objhead-sub">Welche Platte passt am besten, und wie wird sie gesägt? <span className="tw-mono">KA31</span></p>
+        </div>
+        <div className="tw-objhead-actions">
+          <button type="button" className="tw-btn" disabled={!aktuell || !weg || weg.ergebnis.hindernis !== null} onClick={() => setDruck(true)}>Druckansicht</button>
+        </div>
+      </header>
+      <div className="tw-objbody tw-objbody-full">
+        <form className="tw-form" aria-label="Bedarf" noValidate onSubmit={(e) => e.preventDefault()}>
+          <Card title="Bedarf" id="card-vs-bedarf" actions={(
+            <span className="tw-vk-ansicht" role="group" aria-label="Maße gelten für">
+              <button type="button" className="tw-btn" aria-pressed={!fertigteil} onClick={() => waehleNutzung('Zuschnitt')}>Zuschnitte</button>
+              <button type="button" className="tw-btn" aria-pressed={fertigteil} onClick={() => waehleNutzung('Fertigteil')}>Fertigteile</button>
+            </span>
+          )}>
+            {stammfehler ? <MessageStrip tone="negative" title="Auswahl nicht geladen.">{stammfehler}</MessageStrip> : null}
+            <div className="tw-form-grid">
+              <Field id="vs-werkstoff" label="Werkstoff" error={fehler.werkstoff} hint="leer = nur Formate von Hand">
+                <Auswahlliste id="vs-werkstoff" filter leer="ohne" value={f.werkstoff} onChange={(e) => setze({ werkstoff: e.target.value, sorte: '', farbe: '' })}
+                  eintraege={(stamm?.werkstoffe ?? []).map((w) => ({ wert: w.nummer, text: w.nummer, suche: w.bezeichnung }))} {...fieldAria('vs-werkstoff', fehler.werkstoff, 'h')} />
+              </Field>
+              <Field id="vs-sorte" label="Sorte"><Auswahlliste id="vs-sorte" leer="alle" disabled={lager.length === 0} value={f.sorte} onChange={(e) => setze({ sorte: e.target.value })} eintraege={eindeutig(lager.map((p) => p.sorte)).map((x) => ({ wert: x, text: x }))} /></Field>
+              <Field id="vs-farbe" label="Farbe"><Auswahlliste id="vs-farbe" leer="alle" disabled={lager.length === 0} value={f.farbe} onChange={(e) => setze({ farbe: e.target.value })} eintraege={eindeutig(lager.map((p) => p.farbe)).map((x) => ({ wert: x, text: x }))} /></Field>
+              {feld('dicke', 'dickeMm', 'Endstärke', { required: true, hint: dicken.length > 0 ? `Platten: ${dicken.map((d) => feldwert(d)).join(', ')} mm` : undefined })}
+              {fertigteil ? feld('aufmass', 'aufmassMm', 'Aufmaß je Seite', { hint: vorgabetext(stamm?.vorgaben.aufmassMm) }) : null}
+              {fertigteil ? feld('abstand', 'teileabstandMm', 'Abstand zwischen Teilen', { hint: `${vorgabetext(stamm?.vorgaben.teileabstandMm)}; nur bei mehreren je Zuschnitt` }) : null}
+            </div>
+            <label className="tw-check"><input type="checkbox" checked={f.hobeln} onChange={(e) => setze({ hobeln: e.target.checked })} />Beide Seiten hobeln</label>
+            <div className="tw-tabelle-region">
+              <table className="tw-table tw-table-form tw-vs-eingabe">
+                <caption className="tw-visually-hidden">{fertigteil ? 'Fertigteile' : 'Zuschnitte'}</caption>
+                <thead><tr>
+                  <th scope="col">Nr.</th><th scope="col" className="tw-end">{fertigteil ? 'Fertiglänge' : 'Länge'} mm</th><th scope="col" className="tw-end">{fertigteil ? 'Fertigbreite' : 'Breite'} mm</th><th scope="col" className="tw-end">Menge</th>
+                  {fertigteil ? <th scope="col" className="tw-end">Teile je Zuschnitt</th> : null}
+                  <th scope="col">Drehen erlaubt</th><th scope="col"><span className="tw-visually-hidden">Aktionen</span></th>
+                </tr></thead>
+                <tbody>
+                  {f.zeilen.map((z, i) => (
+                    <tr key={z.key}>
+                      <th scope="row">{i + 1}</th>
+                      {zelle(`vs-l-${z.key}`, `zeilen[${i}].laengeMm`, `Länge, Zeile ${i + 1}`, z.laenge, (laenge) => setzeZeile(z.key, { laenge }))}
+                      {zelle(`vs-b-${z.key}`, `zeilen[${i}].breiteMm`, `Breite, Zeile ${i + 1}`, z.breite, (breite) => setzeZeile(z.key, { breite }))}
+                      {zelle(`vs-m-${z.key}`, `zeilen[${i}].menge`, `Menge, Zeile ${i + 1}`, z.menge, (menge) => setzeZeile(z.key, { menge }), true)}
+                      {fertigteil ? zelle(`vs-t-${z.key}`, `zeilen[${i}].teileJeZuschnitt`, `Teile je Zuschnitt, Zeile ${i + 1}`, z.teile, (teile) => setzeZeile(z.key, { teile }), true) : null}
+                      <td><input type="checkbox" aria-label={`Drehen erlaubt, Zeile ${i + 1}`} checked={z.drehen} onChange={(e) => setzeZeile(z.key, { drehen: e.target.checked })} /></td>
+                      <td>{f.zeilen.length > 1 ? <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Zeile ${i + 1} entfernen`} onClick={() => setze({ zeilen: f.zeilen.filter((x) => x.key !== z.key) })}>Entfernen</button> : null}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {fehler.zeilen ? <p className="tw-msg tw-msg-error" role="alert">{fehler.zeilen}</p> : null}
+            <button type="button" className="tw-btn" disabled={f.zeilen.length >= ZEILEN_HOECHSTENS} onClick={() => setze({ zeilen: [...f.zeilen, leereZeile(naechsterSchluessel(f.zeilen), stamm?.vorgaben.drehen ?? true)] })}>Zeile hinzufügen</button>
+            <details className="tw-calc-weg">
+              <summary>Eigenes Format, Säge, Fuge, Plattendicke</summary>
+              <div className="tw-form-grid">
+                <Field id="vs-saege" label="Säge" error={fehler.saege} hint={stamm && stamm.saegen.length === 0 ? 'Kein Arbeitsplatz mit Technologie Sägen' : 'Ihre Grenzen stehen am Arbeitsplatz (CR02)'}>
+                  <Auswahlliste id="vs-saege" leer="ohne Grenzen" value={f.saege} onChange={(e) => setze({ saege: e.target.value })} eintraege={(stamm?.saegen ?? []).map((s) => ({ wert: s.nummer, text: `${s.nummer} · ${s.bezeichnung}` }))} {...fieldAria('vs-saege', fehler.saege, 'h')} />
+                </Field>
+                {feld('fuge', 'fugeMm', 'Schnittfuge', { hint: 'leer = Vorgabe aus OMB2' })}
+                {feld('plattendicke', 'plattendickeMm', 'Plattendicke', { hint: 'leer = dünnste passende' })}
+              </div>
+              <h3>Eigene Formate</h3>
+              <p className="tw-caption">Pressplatten und Reststücke in der Plattendicke dieses Plans. Ohne Anzahl gilt: so viele wie nötig.</p>
+              {f.formate.length > 0 ? (
+                <div className="tw-tabelle-region">
+                  <table className="tw-table tw-table-form tw-vs-eingabe">
+                    <caption className="tw-visually-hidden">Eigene Formate</caption>
+                    <thead><tr><th scope="col" className="tw-end">Länge mm</th><th scope="col" className="tw-end">Breite mm</th><th scope="col" className="tw-end">Besäumrand mm</th><th scope="col" className="tw-end">Anzahl</th><th scope="col"><span className="tw-visually-hidden">Aktionen</span></th></tr></thead>
+                    <tbody>
+                      {f.formate.map((z, i) => (
+                        <tr key={z.key}>
+                          {zelle(`vs-fl-${z.key}`, `formate[${i}].laengeMm`, `Länge, Format ${i + 1}`, z.laenge, (laenge) => setzeFormat(z.key, { laenge }))}
+                          {zelle(`vs-fb-${z.key}`, `formate[${i}].breiteMm`, `Breite, Format ${i + 1}`, z.breite, (breite) => setzeFormat(z.key, { breite }))}
+                          {zelle(`vs-fr-${z.key}`, `formate[${i}].besaeumrandMm`, `Besäumrand, Format ${i + 1}`, z.rand, (rand) => setzeFormat(z.key, { rand }))}
+                          {zelle(`vs-fa-${z.key}`, `formate[${i}].anzahl`, `Anzahl, Format ${i + 1}`, z.anzahl, (anzahl) => setzeFormat(z.key, { anzahl }), true)}
+                          <td><button type="button" className="tw-btn tw-btn-transparent" aria-label={`Format ${i + 1} entfernen`} onClick={() => setze({ formate: f.formate.filter((x) => x.key !== z.key) })}>Entfernen</button></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+              <button type="button" className="tw-btn" disabled={f.formate.length >= FORMATE_HOECHSTENS} onClick={() => setze({ formate: [...f.formate, leeresFormat(naechsterSchluessel(f.formate))] })}>Format hinzufügen</button>
+            </details>
+          </Card>
+        </form>
+        <div className="tw-form" aria-live="polite" aria-busy={Boolean(frage) && !aktuell}>
+          {!frage ? <p className="tw-muted">Werkstoff, Endstärke, Maße und Menge eingeben; der Plan erscheint von selbst.</p> : null}
+          {frage && !gezeigt ? <p className="tw-muted">Wird gerechnet …</p> : null}
+          {aktuell && gezeigt?.fehler ? <MessageStrip tone="negative" title="Kein Plan.">{Object.values(gezeigt.felder).join(' ') || gezeigt.fehler}</MessageStrip> : null}
+          {plan ? <Vergleich plan={plan} weg={weg} fertigteil={fertigteil} onWaehlen={(w) => setGewaehlt(wegschluessel(w))} /> : null}
+          {plan && weg && weg.ergebnis.hindernis === null ? (
+            <Card title={`Plan ${weg.name} mm`} id="card-vs-plan">
+              <p><strong>{gueteText(weg.ergebnis)}</strong> {jePlatteText(weg.ergebnis)}</p>
+              {weg.meldungen.map((m) => <MessageStrip key={m} tone={m.startsWith('Im Rest') ? 'information' : 'warning'} title="Hinweis.">{m}</MessageStrip>)}
+              <Plandarstellung weg={weg} zuschnitte={plan.zuschnitte} />
+            </Card>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+const wegschluessel = (w: Zuschnittweg) => `${w.vonHand}|${w.name}|${w.besaeumrandMm}|${w.anzahl ?? ''}`
+const vorgabetext = (n: number | null | undefined) => (n == null ? 'keine Vorgabe in OMB2' : `leer = ${feldwert(n)} mm`)
+const rohtext = (z: Zuschnittplan['zuschnitte'][number]) => `Zeile ${z.zeile}: ${masstext(z.laengeMm, z.breiteMm)} mm, ${formatNumber(z.stueck, 0)} Stück${z.anordnung ? ` mit je ${z.anordnung} Teilen` : ''}${z.ueberzaehlig > 0 ? `, ${z.ueberzaehlig === 1 ? 'ein Teil' : `${z.ueberzaehlig} Teile`} über` : ''}`
+
+function Vergleich({ plan, weg, fertigteil, onWaehlen }: { plan: Zuschnittplan; weg: Zuschnittweg | null; fertigteil: boolean; onWaehlen: (w: Zuschnittweg) => void }) {
+  const hobeln = hobeltext(plan)
+  return (
+    <Card title="Formate im Vergleich" id="card-vs-vergleich">
+      <p>Plattendicke <strong>{feldwert(plan.plattendickeMm)} mm</strong> ({plan.dickenwahl}), Schnittfuge <strong>{feldwert(plan.fugeMm)} mm</strong> ({FUGENHERKUNFT[plan.fugenherkunft]}).{hobeln ? ` ${hobeln}` : ''}</p>
+      {fertigteil ? <div><h3>Rohmaße</h3><ul className="tw-vs-roh">{plan.zuschnitte.map((z) => <li key={z.zeile}>{rohtext(z)}</li>)}</ul></div> : null}
+      {plan.hinweise.map((h) => <p key={h} className="tw-caption">{h}</p>)}
+      <div className="tw-tabelle-region">
+        <table className="tw-table" aria-labelledby="card-vs-vergleich">
+          <thead><tr>
+            <th scope="col">Format mm</th><th scope="col" className="tw-end">Platten</th><th scope="col" className="tw-end">Ausnutzung</th><th scope="col" className="tw-end">Rest verwertbar</th><th scope="col" className="tw-end">Abfall</th>
+            <th scope="col" className="tw-end">Schnitte</th><th scope="col">Bemerkung</th><th scope="col"><span className="tw-visually-hidden">Plan</span></th>
+          </tr></thead>
+          <tbody>
+            {plan.wege.map((w) => {
+              const e = w.ergebnis
+              const anteil = (x: number) => formatPercent(e.flaechen.einsatz > 0 ? (x / e.flaechen.einsatz) * 100 : 0)
+              return (
+                <tr key={wegschluessel(w)}>
+                  <th scope="row">{w.name}{w.empfohlen ? <> <StatusBadge tone="positive">empfohlen</StatusBadge></> : null}<span className="tw-caption tw-va-herkunft">{w.vonHand ? 'eigenes Format' : w.artikel.length === 1 ? `Artikel ${w.artikel[0]?.artikel ?? ''}` : `${w.artikel.length} Artikel`}{w.plattenmasseKg === null ? '' : `, ${formatNumber(w.plattenmasseKg, 1)} kg`}</span></th>
+                  {e.hindernis === null ? (
+                    <><td className="tw-end">{formatNumber(e.platten, 0)}</td><td className="tw-end">{formatPercent(w.ausbeuteProzent)}</td><td className="tw-end">{anteil(e.flaechen.reste)}</td><td className="tw-end">{anteil(e.flaechen.abfall)}</td><td className="tw-end">{formatNumber(e.schnitte, 0)}</td>
+                      <td className="tw-cell-wrap">{e.fehlmenge > 0 ? `${formatNumber(e.fehlmenge, 0)} Zuschnitte fehlen` : ''}</td></>
+                  ) : <><td className="tw-end">–</td><td className="tw-end">–</td><td className="tw-end">–</td><td className="tw-end">–</td><td className="tw-end">–</td><td className="tw-cell-wrap">{e.hindernis}</td></>}
+                  <td>{e.hindernis === null ? <button type="button" className="tw-btn tw-btn-transparent" aria-pressed={w === weg} aria-label={`Plan ${w.name} zeigen`} onClick={() => onWaehlen(w)}>Plan zeigen</button> : null}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="tw-caption">Empfohlen ist der kleinste Abfall. Am Preis ändert der Plan nichts: Der Kilopreis enthält den Verschnitt schon.</p>
+    </Card>
+  )
+}
+
+/** Blatt für die Säge: Plan mit Maßen und offener Schnittfolge. */
+function Blatt({ plan, weg, absender, werkstoff, endstaerke, onZurueck }: { plan: Zuschnittplan; weg: Zuschnittweg; absender: string; werkstoff: string; endstaerke: string; onZurueck: () => void }) {
+  return (
+    <div className="tw-listpage tw-vk-druckseite">
+      <div className="tw-objhead-actions tw-objhead-actions-start tw-nicht-drucken">
+        <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => window.print()}>Drucken</button>
+        <button type="button" className="tw-btn" onClick={onZurueck}>Zurück zur Eingabe</button>
+      </div>
+      <article className="tw-vk-blatt tw-vs-blatt" aria-labelledby="vs-druck-titel">
+        <header>
+          <p className="tw-vk-absender">{absender}</p>
+          <h1 id="vs-druck-titel">Verschnittplan</h1>
+          <p>{werkstoff ? <>{werkstoff}, Endstärke {endstaerke} mm<br /></> : null}{formatNumber(weg.ergebnis.platten, 0)} × Platte {weg.name} × {feldwert(plan.plattendickeMm)} mm{weg.artikel.length === 1 ? ` (Artikel ${weg.artikel[0]?.artikel ?? ''})` : ''}<br />Schnittfuge {feldwert(plan.fugeMm)} mm{weg.besaeumrandMm > 0 ? `, Besäumrand ${feldwert(weg.besaeumrandMm)} mm` : ''}<br />Stand {formatDate(isoDate(new Date()))}</p>
+          {weg.ergebnis.fehlmenge > 0 ? <p className="tw-vk-ungueltig">Unvollständig: {formatNumber(weg.ergebnis.fehlmenge, 0)} Zuschnitte fehlen</p> : null}
+          <ul className="tw-vs-roh">{plan.zuschnitte.map((z) => <li key={z.zeile}>{rohtext(z)}</li>)}</ul>
+          {hobeltext(plan) ? <p>{hobeltext(plan)}</p> : null}
+        </header>
+        <Plandarstellung weg={weg} zuschnitte={plan.zuschnitte} blatt />
+      </article>
+    </div>
+  )
+}
