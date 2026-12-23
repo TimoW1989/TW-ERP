@@ -18,13 +18,15 @@ const WEITERE = ['fertiggewicht', 'oberflaeche', 'einstellteile', 'ausschuss'] a
  * Wert, der vom Standard abweicht; ein Fehler darin klappt sie auf. Kennt weder Seite noch Server und passt sich der eigenen
  * Breite an (Container), damit später eine Positionsliste daneben Platz hat.
  */
-export function Kalkulationskopf({ form, aendern, fehler, details, nurLesen, vorschlag, mengen, teil, onArtikel }: {
+export function Kalkulationskopf({ form, aendern, fehler, details, nurLesen, teilFest, vorschlag, mengen, teil, onArtikel }: {
   form: KalkulationsFormular
   aendern: (teil: Partial<KalkulationsFormular>) => void
   fehler: Kopffehler
   /** Recht auf Kosten: Material je Stück und Rechenweg. */
   details: boolean
   nurLesen: boolean
+  /** Teil aus der Anfrageposition: nicht änderbar, die Eingabe beginnt beim Material. */
+  teilFest?: boolean
   /** Empfohlene Preiseinheit bei kleinen Stückpreisen. */
   vorschlag: number | null
   mengen?: Mengenangabe
@@ -46,7 +48,7 @@ export function Kalkulationskopf({ form, aendern, fehler, details, nurLesen, vor
   return (
     <section className="tw-card tw-kopf" aria-label="Kopf">
       <div className="tw-card-body">
-        <Teilzeile form={form} teil={teil} fehler={fehler} nurLesen={nurLesen} onArtikel={onArtikel} onTeil={(t) => aendern({ teil: { ...form.teil, ...t } })} />
+        <Teilzeile form={form} teil={teil} fehler={fehler} nurLesen={nurLesen} fest={teilFest} onArtikel={onArtikel} onTeil={(t) => aendern({ teil: { ...form.teil, ...t } })} />
         <div className={details ? 'tw-kopf-zeile' : 'tw-kopf-zeile tw-kopf-zeile-kurz'}>
           <Field id="ka-bezeichnung" label="Bezeichnung" required error={fehler.bezeichnung}>
             <input id="ka-bezeichnung" className="tw-input" maxLength={200} aria-required="true" title={form.bezeichnung || undefined} placeholder="Teil, z. B. Halter 5 mm S355" {...text('bezeichnung')} {...fieldAria('ka-bezeichnung', fehler.bezeichnung)} />
@@ -62,7 +64,7 @@ export function Kalkulationskopf({ form, aendern, fehler, details, nurLesen, vor
           </Field>
           {details ? (
             <Field id="ka-mek" label="Material je Stück" unit="€" number hint={pauschal ? 'pauschal, zusätzlich' : undefined} error={fehler.mek}>
-              <input id="ka-mek" className="tw-input tw-input-end" inputMode="decimal" title={`Materialeinzelkosten je Stück${form.mek ? `: ${form.mek} €` : ''}`} {...text('mek')} {...fieldAria('ka-mek', fehler.mek, pauschal ? 'hint' : undefined)} />
+              <input id="ka-mek" data-startfeld={teilFest || undefined} className="tw-input tw-input-end" inputMode="decimal" title={`Materialeinzelkosten je Stück${form.mek ? `: ${form.mek} €` : ''}`} {...text('mek')} {...fieldAria('ka-mek', fehler.mek, pauschal ? 'hint' : undefined)} />
             </Field>
           ) : null}
           {/* Der Rechenweg nennt Preise: nur mit Recht auf die Kosten (der Server lässt ihn sonst weg). */}

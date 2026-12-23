@@ -519,6 +519,29 @@ Spalten, sonst untereinander; ohne Recht auf Kosten ab 1.000 px nebeneinander. N
 hinter der Zeile mit Fokus auf dem Arbeitsplatz, Strg+↑/↓ Arbeitsgang verschieben (die Nummern bleiben aufsteigend), Strg+Entf Zeile entfernen (mit Rückfrage), F2 Nebenwerte auf und zu, F6 Detail. Entf allein
 löscht nur Text.
 
+### Anfragemappe (KA21–KA23)
+
+| Methode | Pfad unter `/api/kalkulation/anfragen` | Bedeutung |
+|---|---|---|
+| GET | `` , `/{nummer}`, `/{nummer}/staffel`, `/{nummer}/staffel.csv` | Liste (`status`, `nurMeine`, `suche`), Mappe, Staffelübersicht, Export; nur Preise, nie Kosten |
+| GET | `/vorgaben?kunde=`, `/zustaendige`, `/{id}/aenderungen`, `/{id}/positionen/{pid}/aenderungen` | Mengen der letzten Anfrage und Gründe; Personen; Protokoll |
+| POST | `/einlesen` | Text aus Zwischenablage oder CSV → Spalten und `Positionszeile`n; sichert nichts |
+| POST | `/pruefen` | Zeilen → Befund, Fehler je Feld, bekannter Artikel und letzte Kalkulation; sichert nichts |
+| POST | `` , `/{id}/positionen` | Anfrage mit Zeilen bzw. weitere Zeilen; ganz oder gar nicht, wiederholbar ohne Dublette |
+| POST | `/{id}/positionen/aktion`, `/{id}/positionen/{pid}/index`, `/{id}/abschluss` | Übernehmen, Zuweisen, Rückfrage, Antwort, Nicht machbar …; Index nachreichen; Abschluss mit Grund |
+| PUT, DELETE | `/{id}`, `/{id}/positionen/{pid}` | Kopf bzw. Angaben der Position (je eigene Zeilenversion); Löschen nur ohne Positionen |
+
+`POST /api/kalkulation?anfrageposition=<id>` und `…/neue-version` mit `anfrageposition` verknüpfen Kalkulation und Position in einer Transaktion; bearbeitet jemand anderes die
+Position, kommt 409. `GET /api/kalkulation/bekannt?artikel=…` nennt die letzte Kalkulation je Artikel (Preis nur mit Recht).
+
+**Andocken (Auslesen, Paket A5):** Das Ergebnis des Auslesens ist eine `Positionszeile` – alle Felder Text, wie sie auf der Zeichnung stehen (Nummer, Index, Bezeichnung, Werkstoff,
+Gewicht, Oberfläche). Sie geht wie eine eingefügte Zeile durch `/pruefen` in die Vorschau (`Listenvorschau`), der Mensch bestätigt. Fehlt der Index, bleibt das Feld leer: Das ergibt
+„Index offen“. Dateien liegen am Bezug `indexbezug(artikel, index)`; beim Nachreichen des Index ziehen sie mit.
+
+**Oberfläche:** `pages/AnfragePage.tsx` mit Bausteinen in `components/anfrage/`; `pages/AnfragepositionPage.tsx` legt die `Positionsleiste` über die `KalkulationPage` (Eigenschaft
+`position`), Strg+Enter kennzeichnet als kalkuliert und öffnet die nächste offene, Alt+↑/↓ blättert, F3 führt zur Anfrage. Die Schnellkalkulation (A3) ersetzt nur diese Hülle.
+`[data-startfeld]` nennt das Feld für den Startfokus, wenn alles davor schon ausgefüllt ist.
+
 ### Direktaufruf per Link
 
 Jeder Transaktionscode lässt sich als Link öffnen, z. B. für Lesezeichen oder E-Mails:
@@ -598,8 +621,8 @@ Leserecht am Objekt, zuständige Rolle, Frist in Arbeitsstunden, Eskalation), `I
 `IAufgaben` aufrufen (`GetService`, das Modul Vorgang kann fehlen):
 
 ```csharp
-await aufgaben.AnlegenAsync(new("kalkulation.anfrage.rueckfrage", "AN-26-0012", "rueckfrage:3", "Toleranz an Maß 40 klären") { Rolle = Systemrollen.Vertrieb, FristTag = abgabe }, ct);
-await aufgaben.ErledigenAsync("kalkulation.anfrage.rueckfrage", "AN-26-0012", "rueckfrage:3", "Antwort eingetragen.", ct);
+await aufgaben.AnlegenAsync(new("kalkulation.anfrage.rueckfrage", "1000012", "rueckfrage:3", "Toleranz an Maß 40 klären") { Rolle = Systemrollen.Vertrieb, FristTag = abgabe }, ct);
+await aufgaben.ErledigenAsync("kalkulation.anfrage.rueckfrage", "1000012", "rueckfrage:3", "Antwort eingetragen.", ct);
 ```
 
 Der **Anlass** ist der Schlüssel gegen Doppelte: gleicher Anlass = dieselbe Aufgabe, neuer Fall = neuer Anlass. Hat das System sie erledigt, öffnet derselbe

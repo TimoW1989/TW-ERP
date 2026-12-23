@@ -21,3 +21,12 @@ public sealed record ArtikelindexFreigegeben(string Artikel, string Index, DateO
 /// <param name="Index">Freigegebener Zeichnungsindex: der bestellte, ohne Angabe der aktuelle.</param>
 [Ereignis("material.artikel.freigegeben", 1)]
 public sealed record ArtikelFreigegeben(string Artikel, string Index) : IEreignis;
+
+/// <summary>
+/// „Index offen“ an einem Artikel ist ersetzt (<see cref="Zeichnungsindex"/>): Belegmodule tragen den Index in alle Vorgänge ein, die noch das
+/// Kennzeichen tragen.
+/// </summary>
+/// <param name="Artikel">Artikelnummer (fachlicher Schlüssel).</param>
+/// <param name="Index">Nachgereichter Index.</param>
+[Ereignis("material.artikelindex.nachgereicht", 1)]
+public sealed record ArtikelindexNachgereicht(string Artikel, string Index) : IEreignis;

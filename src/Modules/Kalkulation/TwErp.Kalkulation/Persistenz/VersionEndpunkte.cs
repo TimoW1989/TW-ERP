@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using TwErp.Kalkulation.Contracts;
 using TwErp.Kalkulation.Domain;
+using TwErp.Kalkulation.Persistenz.Anfragen;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
 
@@ -32,8 +33,11 @@ public sealed record Teilhinweis(string Artikel, string Bezeichnung, string Arti
 /// <param name="Alt">Der Preis ist älter als <see cref="Standregeln.PreisAltTage"/> Tage.</param>
 public sealed record Materialabgleich(int Position, decimal? RichtpreisEuro, DateOnly? Richtpreisstand, bool Abweichung, bool Alt);
 
-/// <summary>Freigeben: gelesene Zeilenversion.</summary>
-public sealed record Versionsaktion(int Version, string? Grund = null);
+/// <summary>
+/// Freigeben, verwerfen, neue Version: gelesene Zeilenversion und Grund. Nur für die neue Version: <paramref name="Index"/> = angefragter Index,
+/// <paramref name="Heute"/> = mit heutigen Sätzen und Richtpreisen statt denen von damals, <paramref name="Anfrageposition"/> = Position, die sie bekommt (mit deren Mengen).
+/// </summary>
+public sealed record Versionsaktion(int Version, string? Grund = null, string? Index = null, bool Heute = false, Guid? Anfrageposition = null);
 
 /// <summary>Versionen einer Kalkulation: freigeben, verwerfen, neue Version (Konzept 3.1).</summary>
 internal static class VersionEndpunkte
@@ -78,6 +82,7 @@ internal static class VersionEndpunkte
             eintrag.FreigegebenAm = jetzt;
             eintrag.FreigegebenVon = KalkulationEndpunkte.Benutzer(dienste);
             Weiter(db, eintrag, e!.Version, jetzt);
+            await Kalkulationsbezug.NachziehenAsync(db, eintrag.Nummer, [Versionsstatus.Freigegeben], ct);
             db.Veroeffentlichen(new KalkulationFreigegeben(eintrag.Nummer, eintrag.Versionsnummer, eintrag.Artikel!, eintrag.Zeichnungsindex!, eintrag.Kunde));
             await db.SaveChangesAsync(ct);
             await transaktion.CommitAsync(ct);
@@ -102,6 +107,7 @@ internal static class VersionEndpunkte
         }
         eintrag!.Status = Versionsstatus.Verworfen;
         eintrag.Verwerfungsgrund = e.Grund!.Trim();
+        await Kalkulationsbezug.NachziehenAsync(db, eintrag.Nummer, [Versionsstatus.Verworfen, .. await db.Kalkulationen.Where(k => k.Nummer == eintrag.Nummer && k.Id != id).Select(k => k.Status).ToListAsync(ct)], ct);
         Weiter(db, eintrag, e.Version, DateTimeOffset.UtcNow);
         try
         {
@@ -136,18 +142,62 @@ internal static class VersionEndpunkte
             return Unveraenderlich(hindernis);
         }
         var auftrag = vorlage.ZuAuftrag();
+        AnfragepositionEintrag? position = null;
+        if (e!.Anfrageposition is { } ziel)
+        {
+            (position, var problem) = await Kalkulationsbezug.FuerNeueAsync(db, ziel, auftrag.Teil?.Artikel, dienste, ct);
+            if (problem is not null)
+            {
+                return problem;
+            }
+            if (position!.Kalkulation is { } andere && andere != vorlage.Nummer)
+            {
+                return AnfrageAntworten.Gesperrt($"Position {position.Position} hat schon Kalkulation {andere}.");
+            }
+            var mengen = position.Vorgabe(await db.Anfragen.AsNoTracking().FirstAsync(a => a.Id == position.AnfrageId, ct));
+            auftrag = auftrag with { Losgroesse = mengen.Hauptmenge, Staffelmengen = mengen.Staffelmengen, Preiseinheit = mengen.Preiseinheit };
+        }
+        if (e.Heute)
+        {
+            (auftrag, _) = await TeilEndpunkte.AufHeuteAsync(auftrag, Materialstamm.Leer(e.Index), db, dienste, ct);
+        }
+        if (Materialstamm.Leer(e.Index) is { } index)
+        {
+            var (teil, fehlt) = await Materialstamm.TeilAsync(auftrag.Teil! with { Index = index }, vorlage.ZuAuftrag().Teil, dienste, ct);
+            if (fehlt is not null)
+            {
+                return Results.ValidationProblem(fehlt, title: "Neue Version nicht möglich", detail: string.Join(" ", fehlt.Values.Select(v => v[0])));
+            }
+            auftrag = auftrag with { Teil = teil };
+        }
         var schema = (await Schemabestand.LadenAsync(db, auftrag.Schema!, ct))?.ZuSchema();
         if (schema is null)
         {
             return Schemabestand.Problem($"Das Kalkulationsschema {auftrag.Schema} gibt es nicht mehr.");
         }
         var jetzt = DateTimeOffset.UtcNow;
-        var neu = new KalkulationEintrag { Id = Guid.CreateVersion7(), Nummer = vorlage.Nummer, Versionsnummer = nummer, Aenderungsgrund = e!.Grund!.Trim(), ErstelltAm = jetzt, GeaendertAm = jetzt, Version = 1 };
-        neu.Sichern(auftrag, schema, jetzt, KalkulationEndpunkte.Benutzer(dienste));
+        var neu = new KalkulationEintrag { Id = Guid.CreateVersion7(), Nummer = vorlage.Nummer, Versionsnummer = nummer, Aenderungsgrund = e.Grund!.Trim(), ErstelltAm = jetzt, GeaendertAm = jetzt, Version = 1 };
+        try
+        {
+            neu.Sichern(auftrag, schema, jetzt, KalkulationEndpunkte.Benutzer(dienste));
+        }
+        catch (ArgumentException ex)
+        {
+            return Schemabestand.Problem($"Mit heutigen Werten nicht rechenbar: {ex.Message.Split(" (Parameter")[0]}");
+        }
         db.Kalkulationen.Add(neu);
+        if (position is not null)
+        {
+            Kalkulationsbezug.Anhaengen(db, position, neu.Nummer, await Kalkulationsbezug.IchAsync(dienste, ct));
+        }
+        await Kalkulationsbezug.NachziehenAsync(db, neu.Nummer, [.. alle.Select(k => k.Status), Versionsstatus.InArbeit], ct);
         try
         {
             await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return AnfrageAntworten.Konflikt("Die Anfrageposition");
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {

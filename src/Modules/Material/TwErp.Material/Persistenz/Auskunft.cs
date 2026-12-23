@@ -41,6 +41,8 @@ internal sealed class ArtikelAuskunft(MaterialDbContext db) : IArtikelAuskunft
         return await InfosAsync(artikel, ct);
     }
 
+    internal static Task<IReadOnlyList<ArtikelInfo>> InfosAsync(MaterialDbContext db, List<ArtikelEintrag> artikel, CancellationToken ct) => new ArtikelAuskunft(db).InfosAsync(artikel, ct);
+
     private async Task<IReadOnlyList<ArtikelInfo>> InfosAsync(List<ArtikelEintrag> artikel, CancellationToken ct)
     {
         var werkstoffe = await db.Werkstoffe.AsNoTracking().ToDictionaryAsync(w => w.Id, ct);
@@ -53,7 +55,8 @@ internal sealed class ArtikelAuskunft(MaterialDbContext db) : IArtikelAuskunft
                 [.. a.Indizes.Where(i => i.Status == Indexstatus.Freigegeben).OrderByDescending(i => i.Index == a.Zeichnungsindex).ThenByDescending(i => i.ErstelltAm).Select(i => i.Index)],
                 a.Status, a.Vorlage, a.Kunde, a.KundenSachnummer, a.Ausgangsartikel, a.Endstaerke, a.Oberflaeche, a.ErsetztDurch,
                 new Artikelmasse(a.Mass1, a.Mass2, a.Mass3, a.Laenge, a.Breite),
-                [.. a.Indizes.OrderByDescending(i => i.ErstelltAm).ThenByDescending(i => i.Index, StringComparer.Ordinal).Select(i => new Artikelindexstand(i.Index, i.Status.ToString()))]);
+                [.. a.Indizes.OrderByDescending(i => i.ErstelltAm).ThenByDescending(i => i.Index, StringComparer.Ordinal).Select(i => new Artikelindexstand(i.Index, i.Status.ToString()))],
+                new Zeichnungsangaben(a.WerkstoffText, a.OberflaecheText, a.GewichtZeichnungKg));
         })];
     }
 }

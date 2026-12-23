@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using TwErp.Material.Contracts;
 
 namespace TwErp.Kalkulation.Domain;
 
@@ -96,6 +97,10 @@ public static class Versionsregeln
         else if (string.IsNullOrWhiteSpace(teil.Index))
         {
             fehlt["index"] = "Der Zeichnungsindex fehlt.";
+        }
+        else if (Zeichnungsindex.IstOffen(teil.Index))
+        {
+            fehlt["index"] = "Der Index ist offen: Er fehlt auf der Zeichnung. Erst nachreichen, dann freigeben.";
         }
         else if (mitStamm && indexstatus is null)
         {

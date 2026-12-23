@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Aenderungen } from '../components/Aenderungen'
 import { CalcSchema } from '../components/CalcSchema'
 import { Card } from '../components/Card'
@@ -66,6 +66,7 @@ import {
 } from '../lib/kalkulationFormular'
 import {
   findTeil,
+  gewichtsabweichung,
   getMaterialauswahl,
   getWiederholteil,
   gibFrei,
@@ -89,6 +90,25 @@ import { meldeNachWechsel } from '../lib/seitenmeldung'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
 
+/** Position einer Anfrage, zu der hier kalkuliert wird (AnfragepositionPage). Neue Kalkulationen beginnen mit ihren Angaben und Mengen. */
+export interface Positionsbezug {
+  id: string
+  teil: { artikel: string; index: string; kunde: string; zeichnungsnummer: string }
+  bezeichnung: string
+  staffelmengen: number[]
+  hauptmenge: number
+  preiseinheit: number
+  schema: { kennung: string; version: number } | null
+  /** Warum hier nichts geändert werden kann, z. B. bearbeitet ein Kollege die Position. */
+  gesperrt: string | null
+  /** Kopfzeile mit Stand der Position und Weg zur nächsten. */
+  leiste: ReactNode
+  /** Nach jedem Sichern, Freigeben oder einer neuen Version: Der Stand der Position hat sich geändert. */
+  onGesichert: () => void
+  /** Strg+Enter: gesichert und fertig, weiter zur nächsten offenen Position. */
+  onFertig: () => void
+}
+
 const DEBOUNCE_MS = 250
 /** Nach der letzten Taste so lange warten, bis die Nummer im Stamm gesucht wird. */
 const SUCHE_MS = 150
@@ -100,7 +120,7 @@ const SUCHE_MS = 150
  * Strg+S sichert, F3 führt zur Liste (KA03), F6 öffnet die Detailkalkulation des Arbeitsgangs mit dem Fokus; Tasten der Tabelle siehe
  * Arbeitsgaenge. Die Seite hält Laden, Rechnen und Sichern, die Karten (components/kalkulation) nur Anzeige und Eingabe.
  */
-export function KalkulationPage({ nummer, version, vorlage, artikel, onOpen }: { nummer: number | null; version?: number; vorlage?: string; artikel?: string; onOpen: (r: Route) => void }) {
+export function KalkulationPage({ nummer, version, vorlage, artikel, position, onOpen }: { nummer: number | null; version?: number; vorlage?: string; artikel?: string; position?: Positionsbezug; onOpen: (r: Route) => void }) {
   const darf = useDarf()
   // Ohne details.sehen fehlen Sätze, Zuschläge und Kosten im JSON; ohne Schreibrecht ist das Formular nur lesbar.
   const details = darf('kalkulation.details.sehen')
@@ -115,7 +135,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, onOpen }: {
   const [gespeichert, setGespeichert] = useState<GespeicherteKalkulation | null>(null)
   const status = gespeichert?.fassung.status ?? 'InArbeit'
   /** Kein Recht zum Ändern oder eine freigegebene, abgelöste oder verworfene Version. */
-  const nurLesen = !darfAendern || status !== 'InArbeit'
+  const nurLesen = !darfAendern || status !== 'InArbeit' || (position?.gesperrt ?? null) !== null
   const freigeben = useUngesichert(geaendert && !nurLesen)
   const [auswahl, setAuswahl] = useState<ArbeitsplatzAuswahl[]>([])
   const [feldfehler, setFeldfehler] = useState<Feldfehler>({})
@@ -279,7 +299,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, onOpen }: {
         setTeil(a)
         if (!a) return
         // Aus dem Artikel geöffnet ist das Übernommene keine Eingabe des Benutzers.
-        if (eingegeben.current === teilnummer) (artikel === teilnummer ? vorbelegen : setForm)((f) => (f.teil.artikel.trim() === a.nummer ? uebernimmTeil(f, a, vorher.current) : f))
+        if (eingegeben.current === teilnummer) (artikel === teilnummer || vorgabe.current?.teil.artikel === teilnummer ? vorbelegen : setForm)((f) => (f.teil.artikel.trim() === a.nummer ? uebernimmTeil(f, a, vorher.current) : f))
         vorher.current = a
       }, () => undefined)
     }, SUCHE_MS)
@@ -293,6 +313,17 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, onOpen }: {
     vorbelegen((f) => ({ ...f, teil: { ...f.teil, artikel } }))
   }, [artikel, vorbelegen])
 
+  // Position einer Anfrage: Teil, Mengen und Schema stehen dort schon; was der Artikel weiß, kommt über denselben Weg dazu.
+  const vorgabe = useRef(position)
+  useEffect(() => {
+    const p = vorgabe.current
+    if (!p || nummer !== null) return
+    eingegeben.current = p.teil.artikel
+    vorbelegen((f) => ({
+      ...f, teil: { ...f.teil, ...p.teil }, bezeichnung: p.bezeichnung, losgroesse: String(p.hauptmenge), staffel: p.staffelmengen.join(' '), preiseinheit: p.preiseinheit, schema: p.schema ?? f.schema,
+    }))
+  }, [nummer, vorbelegen])
+
   // Neues Formular zu einem schon kalkulierten Teil: letzte Kalkulation anbieten.
   const vorschlagFuer = nummer === null && bekanntesTeil && bekanntesTeil.kalkulationen > 0 && form.teil.index && entschieden !== teilnummer ? teilnummer : null
   const vorschlagIndex = form.teil.index
@@ -304,7 +335,8 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, onOpen }: {
   }, [vorschlagFuer, vorschlagIndex])
   const uebernimmWiederholteil = (w: Wiederholteil) => {
     // Teil und Index dieser Anfrage bleiben; alles andere kommt aus der alten Kalkulation mit heutigen Sätzen und Preisen.
-    setForm((f) => ({ ...formularAusAuftrag(w.auftrag), teil: f.teil }))
+    // Zu einer Anfrageposition bleiben auch die angefragten Mengen.
+    setForm((f) => ({ ...formularAusAuftrag(w.auftrag), teil: f.teil, ...(position ? { losgroesse: f.losgroesse, staffel: f.staffel, preiseinheit: f.preiseinheit } : {}) }))
     setEntschieden(teilnummer)
     setMeldung({ tone: 'positive', title: `Kalkulation ${w.nummer}/${w.versionsnummer} übernommen.`, text: w.abweichungen.length > 0 ? 'Sätze und Richtpreise sind auf dem heutigen Stand; die Hinweise prüfen und sichern.' : 'Nichts hat sich geändert; prüfen und sichern.' })
   }
@@ -379,7 +411,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, onOpen }: {
     }
     setSichert(true)
     try {
-      const neu = gespeichert ? await updateKalkulation(gespeichert.id, gespeichert.version, auftrag) : await createKalkulation(auftrag)
+      const neu = gespeichert ? await updateKalkulation(gespeichert.id, gespeichert.version, auftrag) : await createKalkulation(auftrag, position?.id)
       setGespeichert(neu)
       setGeladen(`${neu.nummer}/`)
       // Das Teil ist gesichert, keine neue Eingabe mehr: Sonst übernähme der Adresswechsel den Stamm ein zweites Mal („nicht gesichert“).
@@ -387,7 +419,8 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, onOpen }: {
       laden(behalteSchluessel(formularAusAuftrag(neu.auftrag), form))
       setFeldfehler({})
       setMeldung({ tone: 'positive', title: `Kalkulation ${neu.nummer} ${gespeichert ? 'gesichert' : 'angelegt'}.`, text: `Verkaufspreis ${formatCurrency(neu.ergebnis.preisJePreiseinheit)} je ${peText(neu.ergebnis.preiseinheit)} bei ${formatNumber(neu.auftrag.losgroesse, 0)} Stk, Positionswert ${formatCurrency(neu.ergebnis.positionswert)}.` })
-      if (!gespeichert || version !== undefined) onOpen({ page: 'kalkulation-bearbeiten', nummer: neu.nummer })
+      if (position) position.onGesichert()
+      else if (!gespeichert || version !== undefined) onOpen({ page: 'kalkulation-bearbeiten', nummer: neu.nummer })
       return neu
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
@@ -401,7 +434,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, onOpen }: {
     } finally {
       setSichert(false)
     }
-  }, [form, formen, gespeichert, laden, laedt, nurLesen, onOpen, sichert, version])
+  }, [form, formen, gespeichert, laden, laedt, nurLesen, onOpen, position, sichert, version])
 
   /** Neuer Stand derselben oder einer neuen Version nach freigeben, verwerfen, neue Version. */
   const zeige = (neu: GespeicherteKalkulation, titel: string, text: string) => {
@@ -411,7 +444,8 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, onOpen }: {
     setFeldfehler({})
     setAnsichtText(null)
     setMeldung({ tone: 'positive', title: titel, text })
-    if (version !== undefined) onOpen({ page: 'kalkulation-bearbeiten', nummer: neu.nummer })
+    if (position) position.onGesichert()
+    else if (version !== undefined) onOpen({ page: 'kalkulation-bearbeiten', nummer: neu.nummer })
   }
   const versionsaktion = async (was: string, aktion: () => Promise<void>) => {
     setSichert(true)
@@ -451,6 +485,22 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, onOpen }: {
       const neu = await neueVersion(gespeichert.id, gespeichert.version, grund)
       zeige(neu, `Version ${neu.nummer}/${neu.fassung.versionsnummer} angelegt.`, 'Sie ist in Arbeit; die bisherige bleibt mit ihrem Preis lesbar.')
     })
+  }
+  /** Bekanntes Teil: neue Version der vorhandenen Kalkulation statt einer zweiten Nummer. */
+  const neueVersionAus = async (w: Wiederholteil) => {
+    const index = form.teil.index
+    await versionsaktion('angelegt', async () => {
+      const neu = await neueVersion(w.id, 0, `${position ? 'Anfrage' : 'Neu kalkuliert'}, Index ${index}`, { index, heute: true, anfrageposition: position?.id })
+      setEntschieden(teilnummer)
+      eingegeben.current = null
+      zeige(neu, `Version ${neu.nummer}/${neu.fassung.versionsnummer} angelegt.`, `Mit heutigen Sätzen und Richtpreisen für Index ${index}. ${w.abweichungen.length > 0 ? `Prüfen: ${w.abweichungen.join(' ')}` : 'Sonst hat sich nichts geändert.'}`)
+      if (!position) onOpen({ page: 'kalkulation-bearbeiten', nummer: neu.nummer })
+    })
+  }
+  /** Position fertig: sichern, wenn etwas offen ist, dann entscheidet die Anfrage, wohin es weitergeht. */
+  const fertig = async () => {
+    if (!position || sichert || laedt) return
+    if (nurLesen || (gespeichert && !geaendert) || await sichern()) position.onFertig()
   }
   const verwerfeVersion = async () => {
     if (!gespeichert) return
@@ -505,6 +555,9 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, onOpen }: {
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
       e.preventDefault()
       void sichern()
+    } else if (position && (e.ctrlKey || e.metaKey) && e.key === 'Enter' && !document.querySelector('dialog[open]')) {
+      e.preventDefault()
+      void fertig()
     } else if (e.key === 'F3') {
       e.preventDefault()
       onOpen({ page: 'kalkulationen' })
@@ -544,6 +597,8 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, onOpen }: {
   const gruppe = bekanntesTeil?.zerspanungsgruppe ?? gespeichert?.teilhinweis?.zerspanungsgruppe ?? material?.werkstoffe.find((w) => w.nummer === form.material[0]?.werkstoff)?.zerspanungsgruppe ?? null
   const rohteil = rohteilAusDetail(form.arbeitsgaenge)
   const hinweis = gespeichert?.teilhinweis
+  const einsatzKg = aktuell && aktuell.material?.length ? aktuell.material.reduce((s, m) => s + (m.einsatzKg ?? 0), 0) / aktuell.losgroesse : null
+  const gewichtHinweis = gewichtsabweichung(bekanntesTeil?.lautZeichnung?.gewichtKg, live.auftrag?.fertiggewichtKg ?? null, einsatzKg)
   const kennung = gespeichert ? `${gespeichert.nummer}/${gespeichert.fassung.versionsnummer}` : ''
   const fest = gespeichert && status !== 'InArbeit' ? gespeichert.fassung.versionen.find((v) => v.versionsnummer === gespeichert.fassung.versionsnummer) : undefined
   const inArbeit = gespeichert?.fassung.versionen.find((v) => v.status === 'InArbeit')
@@ -556,6 +611,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, onOpen }: {
   return (
     <div className="tw-objpage tw-objpage-kalk">
       <header className="tw-objhead tw-objhead-fest">
+        {position ? <div className="tw-objhead-leiste">{position.leiste}</div> : null}
         <div className="tw-objhead-main">
           <div className="tw-objhead-titlerow">
             <h1 className="tw-objhead-title">{titel}</h1>
@@ -571,7 +627,8 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, onOpen }: {
                 Sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span>
               </button>
             )}
-            {gespeichert && status === 'InArbeit' && darfFreigeben && !nurLesen ? <button type="button" className="tw-btn" disabled={sichert || laedt} onClick={() => void gebeFrei()}>Freigeben</button> : null}
+            {position && darfAendern && position.gesperrt === null ? <button type="button" className="tw-btn" disabled={sichert || laedt} onClick={() => void fertig()}>Fertig, nächste <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></button> : null}
+            {gespeichert && status === 'InArbeit' && darfFreigeben && (!nurLesen || (position?.gesperrt ?? null) !== null) ? <button type="button" className="tw-btn" disabled={sichert || laedt} onClick={() => void gebeFrei()}>Freigeben</button> : null}
             {gespeichert && status !== 'InArbeit' && !inArbeit && darfAendern ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={sichert || laedt} onClick={() => void legeVersionAn()}>Neue Version</button> : null}
             {gespeichert && dokumente !== null ? (
               <button type="button" className="tw-btn" onClick={() => document.getElementById('card-dokumente')?.closest('section')?.scrollIntoView({ block: 'center' })}>{`Dokumente (${dokumente})`}</button>
@@ -588,7 +645,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, onOpen }: {
               </button>
             ) : null}
             <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen({ page: 'kalkulationen' })}>
-              Zur Liste <span className="tw-btn-key" aria-hidden="true">F3</span>
+              {position ? 'Zur Anfrage' : 'Zur Liste'} <span className="tw-btn-key" aria-hidden="true">F3</span>
             </button>
           </div>
         </div>
@@ -626,7 +683,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, onOpen }: {
               </MessageStrip>
             ) : null}
             {nummer === null && vorschlagFuer && wiederholteil?.auftrag.teil?.artikel === teilnummer ? (
-              <Wiederholteilkarte teil={wiederholteil} onUebernehmen={() => uebernimmWiederholteil(wiederholteil)} onVerwerfen={() => setEntschieden(teilnummer)} />
+              <Wiederholteilkarte teil={wiederholteil} onUebernehmen={() => uebernimmWiederholteil(wiederholteil)} onNeueVersion={() => void neueVersionAus(wiederholteil)} onVerwerfen={() => setEntschieden(teilnummer)} />
             ) : null}
             {hinweis?.neuererIndex && form.teil.index === gespeichert?.auftrag.teil?.index && status !== 'Abgeloest' && status !== 'Verworfen' ? (
               <MessageStrip tone="warning" title="Neuer Zeichnungsindex." actions={nurLesen ? undefined : <button type="button" className="tw-btn" onClick={() => setForm((f) => ({ ...f, teil: { ...f.teil, index: hinweis.neuererIndex ?? f.teil.index } }))}>{`Auf Index ${hinweis.neuererIndex} umstellen`}</button>}>
@@ -638,9 +695,10 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, onOpen }: {
                 {`${fest.freigegebenAm ? `Freigegeben ${formatTag(fest.freigegebenAm)}${fest.freigegebenVon ? ` von ${fest.freigegebenVon}` : ''}. ` : ''}${fest.verwerfungsgrund ? `Grund: ${fest.verwerfungsgrund}. ` : ''}Sie ist unveränderlich${inArbeit ? `; Version ${inArbeit.versionsnummer} ist in Arbeit.` : '; Änderungen gehen über eine neue Version.'}`}
               </MessageStrip>
             ) : null}
-            {nurLesen && !fest ? <MessageStrip tone="information" title="Nur Anzeige.">{details ? 'Für Änderungen fehlt die Berechtigung.' : 'Sätze, Zuschläge und Kosten sind ohne Berechtigung ausgeblendet; Änderungen sind nicht möglich.'}</MessageStrip> : null}
+            {nurLesen && !fest ? <MessageStrip tone="information" title="Nur Anzeige.">{position?.gesperrt ? position.gesperrt : details ? 'Für Änderungen fehlt die Berechtigung.' : 'Sätze, Zuschläge und Kosten sind ohne Berechtigung ausgeblendet; Änderungen sind nicht möglich.'}</MessageStrip> : null}
+            {gewichtHinweis && !nurLesen ? <MessageStrip tone="warning" title="Gewicht prüfen.">{gewichtHinweis}</MessageStrip> : null}
             <fieldset {...sperre}>
-              <Kalkulationskopf form={form} aendern={(teil) => setForm((f) => ({ ...f, ...teil }))} fehler={kopffehler} details={details} nurLesen={nurLesen} vorschlag={vorschlag} mengen={aktuell?.mengen} teil={bekanntesTeil} onArtikel={onArtikel} />
+              <Kalkulationskopf form={form} aendern={(teil) => setForm((f) => ({ ...f, ...teil }))} fehler={kopffehler} details={details} nurLesen={nurLesen} teilFest={position !== undefined} vorschlag={vorschlag} mengen={aktuell?.mengen} teil={bekanntesTeil} onArtikel={onArtikel} />
               <Materialkarte
                 zeilen={form.material}
                 aendern={aendereMaterial}

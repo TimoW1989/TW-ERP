@@ -241,5 +241,8 @@ public sealed class VorartikelDatenbankTests(DatenbankFixture db) : IClassFixtur
 
         public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> BelegeAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default) =>
             VerwendungAsync(artikelnummern, ct);
+
+        public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> RechnendeBelegeAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default) =>
+            VerwendungAsync(artikelnummern, ct);
     }
 }

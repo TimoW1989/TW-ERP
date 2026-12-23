@@ -141,6 +141,32 @@ internal sealed class Dokumentablage(DmsDbContext db, Dokumentzugriff zugriff, D
         await transaktion.CommitAsync(ct);
     }
 
+    public async Task UmhaengenAsync(Objektbezug von, Objektbezug nach, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(von);
+        ArgumentNullException.ThrowIfNull(nach);
+        if (!await db.Dokumente.AmObjekt(von).AnyAsync(ct))
+        {
+            return;
+        }
+        await using var transaktion = await db.Database.BeginTransactionAsync(ct);
+        await SperreObjektAsync(von, ct);
+        await SperreObjektAsync(nach, ct);
+        var vergeben = (await db.Dokumente.AmObjekt(nach).Where(d => d.EntferntAm == null).Select(d => d.Namensschluessel).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
+        foreach (var d in await db.Dokumente.AmObjekt(von).OrderBy(d => d.ErstelltAm).ToListAsync(ct))
+        {
+            var name = d.Dateiname;
+            for (var i = 1; d.EntferntAm is null && !vergeben.Add(Dateiname.Schluessel(d.Dateiname)); i++)
+            {
+                d.Dateiname = $"{Path.GetFileNameWithoutExtension(name)} ({von.Schluessel.Split('/')[^1]}{(i == 1 ? "" : $" {i}")}){Path.GetExtension(name)}";
+            }
+            (d.Modul, d.Objektart, d.Schluessel, d.Namensschluessel) = (nach.Modul, nach.Objektart, nach.Schluessel, Dateiname.Schluessel(d.Dateiname));
+            d.Version++;
+        }
+        await db.SaveChangesAsync(ct);
+        await transaktion.CommitAsync(ct);
+    }
+
     /// <summary>Kennzeichen setzen und Stand weiterzählen (nicht gesichert).</summary>
     public void Entfernen(DokumentEintrag d, string grund)
     {

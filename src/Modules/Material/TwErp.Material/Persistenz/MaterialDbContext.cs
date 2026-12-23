@@ -98,6 +98,8 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
             a.Property(x => x.KundenSachnummer).HasMaxLength(Vorartikelregeln.SachnummerMaxLaenge);
             a.Property(x => x.Sperrgrund).HasMaxLength(Artikelregeln.SperrgrundMaxLaenge);
             a.Property(x => x.WerkstoffText).HasMaxLength(Werkstofftext.MaxLaenge);
+            a.Property(x => x.OberflaecheText).HasMaxLength(Vorartikelregeln.OberflaecheMaxLaenge);
+            a.Property(x => x.GewichtZeichnungKg).HasPrecision(14, 6);
             a.Property(x => x.ErsetztDurch).HasMaxLength(Artikelregeln.NummerMaxLaenge);
             // Dublettenschutz: je Kunde und Zeichnung ein Artikel; ohne Kunde (null) gilt er nicht.
             a.HasIndex(x => new { x.MandantNummer, x.KundeSchluessel, x.ZeichnungSchluessel }).IsUnique().HasDatabaseName(Zeichnungseindeutigkeit);

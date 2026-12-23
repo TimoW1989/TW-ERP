@@ -2,6 +2,8 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kalkulation.Contracts;
 using TwErp.Kalkulation.Domain;
+using TwErp.Kalkulation.Domain.Anfragen;
+using TwErp.Kalkulation.Persistenz.Anfragen;
 using TwErp.Kernel.Automatik;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Objekte;
@@ -13,15 +15,28 @@ namespace TwErp.Kalkulation.Persistenz;
 
 /// <summary>
 /// Erweiterungspunkt des Moduls Material: Kalkulationen zu einem Artikel, als kalkuliertes Teil oder als Einsatzmaterial. Offen (kein
-/// Archivieren) ist nur eine Version in Arbeit; Beleg (kein Löschen, kein Berichtigen durch den Erfasser) ist jede.
+/// Archivieren) ist nur eine Version in Arbeit oder eine Position einer offenen Anfrage; Beleg (kein Löschen) ist jede. Mit den Angaben rechnen nur
+/// Kalkulationen: Eine Position ohne Kalkulation hindert den Erfasser nicht am Berichtigen.
 /// </summary>
 internal sealed class KalkulationArtikelverwendung(KalkulationDbContext db) : IArtikelverwendung
 {
-    public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> VerwendungAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default) =>
-        LesenAsync(db.Kalkulationen.AsNoTracking().Where(k => k.Status == Versionsstatus.InArbeit), artikelnummern, ct);
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> VerwendungAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default) =>
+        MitAnfragen(await LesenAsync(db.Kalkulationen.AsNoTracking().Where(k => k.Status == Versionsstatus.InArbeit), artikelnummern, ct), await AnfragenAsync(artikelnummern, nurOffene: true, ct));
 
-    public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> BelegeAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default) =>
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> BelegeAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default) =>
+        MitAnfragen(await LesenAsync(db.Kalkulationen.AsNoTracking(), artikelnummern, ct), await AnfragenAsync(artikelnummern, nurOffene: false, ct));
+
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> RechnendeBelegeAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default) =>
         LesenAsync(db.Kalkulationen.AsNoTracking(), artikelnummern, ct);
+
+    private async Task<List<(string Artikel, string Beleg)>> AnfragenAsync(IReadOnlyCollection<string> artikelnummern, bool nurOffene, CancellationToken ct) =>
+        artikelnummern.Count == 0 ? [] : [.. (await db.Anfragepositionen.AsNoTracking()
+            .Where(p => artikelnummern.Contains(p.Artikel) && (!nurOffene || db.Anfragen.Any(a => a.Id == p.AnfrageId && a.Status == Anfragestatus.Offen)))
+            .OrderBy(p => p.Anfrage).ThenBy(p => p.Position).Select(p => new { p.Artikel, p.Kennung }).ToListAsync(ct)).Select(p => (p.Artikel, $"Anfrage {p.Kennung}"))];
+
+    private static Dictionary<string, IReadOnlyList<string>> MitAnfragen(IReadOnlyDictionary<string, IReadOnlyList<string>> kalkulationen, List<(string Artikel, string Beleg)> anfragen) =>
+        kalkulationen.SelectMany(k => k.Value.Select(b => (Artikel: k.Key, Beleg: b))).Concat(anfragen).GroupBy(x => x.Artikel, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)[.. g.Select(x => x.Beleg)], StringComparer.Ordinal);
 
     private static async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> LesenAsync(IQueryable<KalkulationEintrag> versionen, IReadOnlyCollection<string> artikelnummern, CancellationToken ct)
     {
@@ -43,7 +58,10 @@ internal sealed class KalkulationIndexverwendung(KalkulationDbContext db) : IInd
         [.. (await db.Kalkulationen.AsNoTracking()
             .Where(k => k.Artikel == artikel && k.Zeichnungsindex != null && (k.Status == Versionsstatus.InArbeit || k.Status == Versionsstatus.Freigegeben))
             .OrderBy(k => k.Nummer).ThenBy(k => k.Versionsnummer).Select(k => new { k.Nummer, k.Versionsnummer, k.Zeichnungsindex, k.Status }).ToListAsync(ct))
-            .Select(k => new Indexverwendung($"Kalkulation {k.Nummer}/{k.Versionsnummer}", k.Zeichnungsindex!, Versionsregeln.Text(k.Status), $"KA02 {k.Nummer}"))];
+            .Select(k => new Indexverwendung($"Kalkulation {k.Nummer}/{k.Versionsnummer}", k.Zeichnungsindex!, Versionsregeln.Text(k.Status), $"KA02 {k.Nummer}")),
+            // Positionen mit Kalkulation stehen schon oben; hier fehlen nur die noch nicht begonnenen.
+            .. (await db.Anfragepositionen.AsNoTracking().Where(p => p.Artikel == artikel && p.Kalkulation == null && p.Stand != Positionsstand.NichtMachbar && db.Anfragen.Any(a => a.Id == p.AnfrageId && a.Status == Anfragestatus.Offen))
+                .OrderBy(p => p.Anfrage).ThenBy(p => p.Position).ToListAsync(ct)).Select(p => new Indexverwendung($"Anfrage {p.Kennung}", p.Zeichnungsindex, Positionsregeln.Text(p.Status), $"KA22 {p.Anfrage}"))];
 }
 
 /// <summary>Vertrag <see cref="IKalkulationAuskunft"/>: nur freigegebene und abgelöste Versionen, alles aus dem Schnappschuss der Freigabe.</summary>
@@ -99,7 +117,9 @@ internal sealed class Kalkulationsaufgaben(KalkulationDbContext db, TimeProvider
     public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default)
     {
         var seit = zeit.GetUtcNow().AddDays(-MeldeTage);
-        var versionen = db.Kalkulationen.AsNoTracking().Where(k => k.Status == Versionsstatus.Freigegeben && k.FreigegebenAm >= seit);
+        // Kalkulationen einer Anfrage meldet diese einmal, wenn alles entschieden ist; einzeln wären es so viele Aufgaben wie Positionen.
+        var versionen = db.Kalkulationen.AsNoTracking().Where(k => k.Status == Versionsstatus.Freigegeben && k.FreigegebenAm >= seit
+            && !db.Anfragepositionen.Any(p => p.Kalkulation == k.Nummer && db.Anfragen.Any(a => a.Id == p.AnfrageId && (a.Status == Anfragestatus.Offen || a.AbgeschlossenAm >= k.FreigegebenAm))));
         if (schluessel is not null)
         {
             var nummern = Nummern(schluessel);
@@ -121,6 +141,13 @@ internal sealed class Kalkulationsaufloeser(KalkulationDbContext db, IBerechtigu
 
     public async Task<IReadOnlyDictionary<string, Objektanzeige>> AufloesenAsync(string objektart, IReadOnlyCollection<string> schluessel, CancellationToken ct = default)
     {
+        if (objektart == Anfrageaufgabe.Objektart && await rechte.HatAsync(KalkulationBerechtigungen.AnfrageSehen, ct))
+        {
+            var gesucht = Kalkulationsaufgaben.Nummern(schluessel);
+            var code = await rechte.HatAsync(KalkulationBerechtigungen.AnfrageAendern, ct) ? "KA22" : "KA23";
+            return (await db.Anfragen.AsNoTracking().Where(a => gesucht.Contains(a.Nummer)).Select(a => new { a.Nummer, a.Kunde, a.Kundenreferenz }).ToListAsync(ct))
+                .ToDictionary(a => a.Nummer.ToString(CultureInfo.InvariantCulture), a => new Objektanzeige($"Anfrage {a.Nummer} {a.Kunde}{(a.Kundenreferenz is null ? "" : $", {a.Kundenreferenz}")}", $"{code} {a.Nummer}"), StringComparer.Ordinal);
+        }
         if (objektart != Kalkulationsaufgaben.Objektart || !await rechte.HatAsync(KalkulationBerechtigungen.Sehen, ct))
         {
             return new Dictionary<string, Objektanzeige>();

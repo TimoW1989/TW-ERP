@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Aufgabenvorrat } from '../components/Aufgabenvorrat'
+import { getAnfragen } from '../lib/anfragen'
 import { getKalkulationen, type Ich } from '../lib/api'
 import { formatNumber } from '../lib/format'
 import { darf } from '../lib/benutzer'
@@ -14,6 +15,8 @@ const GRUPPEN: Gruppe[] = [
     id: 'grp-kalk',
     title: 'Kalkulation',
     kacheln: [
+      { title: 'Anfrage anlegen', sub: 'Teileliste einfügen, Zeichnungen ablegen', tcode: 'KA21', route: { page: 'anfrage-anlegen' } },
+      { title: 'Anfragen', sub: 'Positionen kalkulieren, Rückfragen, Staffelübersicht', tcode: 'KA22', route: { page: 'anfragen' }, zaehler: async (s) => { const n = (await getAnfragen({ groesse: 1 }, s)).offen; return n > 0 ? `${formatNumber(n, 0)} offen` : null } },
       { title: 'Kalkulation anlegen', sub: 'Zuschlagskalkulation mit Staffelpreisen', tcode: 'KA01', route: { page: 'kalkulation' } },
       { title: 'Kalkulationen anzeigen', sub: 'Gespeicherte Kalkulationen öffnen, ändern, kopieren', tcode: 'KA03', route: { page: 'kalkulationen' }, zaehler: async (s) => { const n = (await getKalkulationen({ groesse: 1 }, s)).inArbeit; return n > 0 ? `${formatNumber(n, 0)} in Arbeit` : null } },
       { title: 'Schnittwerte pflegen', sub: 'vc, f, ap je Werkstoffgruppe für die Detailkalkulation', tcode: 'KA11', route: { page: 'schnittwerte' } },

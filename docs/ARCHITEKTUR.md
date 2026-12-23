@@ -58,14 +58,17 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 | Material, Ressourcen | `IAufgabenanstoss` | Vorgang | nach dem Sichern den Abgleich ihrer Automatik anstoßen |
 | Partner | `IRezyklatPruefung`, `IChargenAuskunft`, `IArtikelAuskunft` | Material | wirksame Kundenvorgabe „kein Rezyklat“ an Charge und Artikel prüfen; Artikel einer Vorgabe |
 | Partner (Löschen) | `IPartnerbezug` (Erweiterungspunkt im Kern) | – (noch keine Implementierung; Überführung, Paket 3) | Partner in Belegen verwendet → 409; dort auch Freitexte zuordnen und zurücknehmen |
-| – (noch kein Nutzer; Kalkulation, Angebot, Auftrag, Versand, Einkauf) | `IKundenAuskunft`, `ILieferantenAuskunft`, `IKundenRezyklatpruefung` | Partner | Beleg vorbelegen, Sperren und Vorgaben beachten |
-| – (noch kein Nutzer; Anfragemappe A2) | `IAufgaben` | Vorgang | Aufgabe zu einem Objekt idempotent anlegen, erledigen, offene lesen |
+| – (noch kein weiterer Nutzer; Angebot, Auftrag, Versand, Einkauf) | `IKundenAuskunft`, `ILieferantenAuskunft`, `IKundenRezyklatpruefung` | Partner | Beleg vorbelegen, Sperren und Vorgaben beachten |
+| Kalkulation (Anfragemappe) | `IAufgaben` | Vorgang | Aufgabe zu einem Objekt idempotent anlegen, erledigen, kommentieren (Antwort auf eine Rückfrage), offene lesen |
 | – (noch kein Nutzer; A5) | `IVorschlaege` | Kern | Vorschlag speichern, annehmen, ändern, ablehnen |
 | – (noch kein Nutzer; später Kalkulation, Plantafel, Instandhaltung) | `IBetriebsmittelAuskunft` | Ressourcen | Betriebsmittel je Nummer, Art oder Arbeitsplatz mit Eigentum, Frist und Einsetzbarkeit |
 | – (noch kein Nutzer; später Kalkulation) | `IEnergieAuskunft` | Ressourcen | Energiepreis je Energieart am Stichtag, Energiekosten je Stunde in Betrieb und Bereitschaft je Arbeitsplatz |
 | – (noch kein Abonnent) | Ereignis `material.artikelindex.freigegeben` | Material | Änderungsdienst: offene Vorgänge mit älterem Index prüfen |
 | – (noch kein Abonnent; später Auftrag) | Ereignis `material.artikel.freigegeben` | Material | Vorartikel ist freigegeben, wartende Auftragspositionen weiterführen |
-| – (noch kein Nutzer; Anfragemappe A2) | `IVorartikel` | Material | Vorartikel idempotent anlegen oder finden (Kunde + Zeichnung); meldet Sperre mit Grund, Abweichungen und Werkstoffvorschläge |
+| Kalkulation (Anfragemappe) | `IVorartikel` | Material | Vorartikel idempotent anlegen oder finden (Kunde + Zeichnung), auch eine ganze Liste ganz oder gar nicht; bekannte Zeichnungen nachschlagen; offenen Index nachreichen; meldet Sperre mit Grund, Abweichungen und Werkstoffvorschläge |
+| Kalkulation (Anfragemappe) | Ereignis `material.artikelindex.nachgereicht` | Material | der nachgereichte Index ersetzt „offen“ in Positionen und Kalkulationen in Arbeit |
+| Kalkulation (Anfragemappe) | `IKundenAuskunft` | Partner | Kunde aus dem Stamm mit Hinweis auf eine Sperre |
+| Material (Index nachreichen) | `IDokumentablage.UmhaengenAsync` | Dokumente | Dokumente vom Bezug „offen“ auf den nachgereichten Index |
 | Dokumente | `IDokumentobjekt` (Erweiterungspunkt) | Material (Artikelindex), Kalkulation, Partner | gibt es das Objekt, was darf der Benutzer daran, ist die Zeichnung festgeschrieben |
 | Material, Kalkulation (Löschen) | `IDokumentablage` | Dokumente | Dokumente gelöschter Objekte gelten als entfernt |
 | Material (Archivieren, Löschen, Berichtigen) | `IArtikelverwendung` (Erweiterungspunkt) | Kalkulation | offene Vorgänge verhindern das Archivieren; jeder Beleg verhindert das Löschen (409 nennt ihn) und beendet das Berichtigen durch den Erfasser |
@@ -86,7 +89,7 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 | Material | `MW01`/`MW02` Werkstoff, `MM01`/`MM02`/`MM03` Artikel, `MM05` Vorartikel, `MSC1`/`MSC2`/`MSC3` Charge, `MB56` Verwendungsnachweis |
 | Partner | `BP01` anlegen, `BP02` ändern, `BP03` anzeigen, `OBB8` Zahlungs- und Lieferbedingungen |
 | Ressourcen | `CR01`/`CR02` Arbeitsplätze, `OP4A` Gruppen und Schichtmodelle, `SCAL` Betriebskalender, `CM01` Kapazitätsübersicht, `CF01`/`CF02`/`CF03` Betriebsmittel anlegen/ändern/anzeigen, `OP4E` Energiepreise |
-| Kalkulation | `KA01` anlegen, `KA02` ändern, `KA03` anzeigen (beide über die Kalkulationsliste), `KA11` Schnittwerte, `KA13` Richtpreise Material |
+| Kalkulation | `KA01` anlegen, `KA02` ändern, `KA03` anzeigen (beide über die Kalkulationsliste), `KA21` Anfrage anlegen, `KA22` bearbeiten, `KA23` anzeigen, `KA11` Schnittwerte, `KA13` Richtpreise Material |
 
 ### Architekturtests
 

@@ -1,0 +1,344 @@
+// Anfragemappe (KA21–KA23): Kopf mit Vorgaben, Teileliste, Positionen mit Stand und Bearbeiter, Staffelübersicht. Gelesen, geprüft und zugeordnet
+// wird am Server; hier stehen Vertrag, Texte und reine Hilfen der Seiten.
+import type { BadgeTone } from '../components/StatusBadge'
+import { anfrage as sende, type Aenderung, type Schemabezug, type Versionsstatus } from './api'
+import { formatDate, isoDate, parseIsoDate } from './datum'
+import { formatNumber } from './format'
+import { listenUrl, type Listenseite } from './listenseite'
+
+const N = '/api/kalkulation/anfragen'
+
+export type Anfragestatus = 'Offen' | 'Angeboten' | 'Verloren' | 'Abgelehnt'
+export type Positionsstatus = 'Offen' | 'InArbeit' | 'Kalkuliert' | 'Freigegeben' | 'Rueckfrage' | 'NichtMachbar'
+export const ANFRAGESTATUS: Readonly<Record<Anfragestatus, string>> = { Offen: 'Offen', Angeboten: 'Angeboten', Verloren: 'Verloren', Abgelehnt: 'Abgelehnt' }
+export const ANFRAGETON: Readonly<Record<Anfragestatus, BadgeTone>> = { Offen: 'information', Angeboten: 'positive', Verloren: 'neutral', Abgelehnt: 'neutral' }
+export const POSITIONSSTATUS: Readonly<Record<Positionsstatus, string>> = { Offen: 'offen', InArbeit: 'in Arbeit', Kalkuliert: 'kalkuliert', Freigegeben: 'freigegeben', Rueckfrage: 'Rückfrage', NichtMachbar: 'nicht machbar' }
+export const POSITIONSTON: Readonly<Record<Positionsstatus, BadgeTone>> = { Offen: 'neutral', InArbeit: 'information', Kalkuliert: 'information', Freigegeben: 'positive', Rueckfrage: 'warning', NichtMachbar: 'negative' }
+
+export interface Anfragezeile {
+  id: string
+  nummer: number
+  kunde: string
+  kundenreferenz: string | null
+  eingang: string
+  angebotsfrist: string | null
+  vertrieb: string | null
+  kalkulator: string | null
+  status: Anfragestatus
+  positionen: number
+  fertig: number
+  rueckfragen: number
+  nichtMachbar: number
+  meine: number
+  geaendertAm: string
+}
+export interface Anfrageliste extends Listenseite<Anfragezeile> { offen: number; meine: number }
+
+export interface Mengen { staffelmengen: number[]; hauptmenge: number; preiseinheit: number; kalkulationsschema: Schemabezug | null }
+/** Übersteuerung an einer Position; null = es gilt die Anfrage. */
+export interface Eigenangabe { staffelmengen: number[] | null; hauptmenge: number | null; preiseinheit: number | null; kalkulationsschema: Schemabezug | null }
+export interface Fortschritt { gesamt: number; offen: number; inArbeit: number; kalkuliert: number; freigegeben: number; rueckfragen: number; nichtMachbar: number; fertig: number; allesEntschieden: boolean }
+export interface BekannteKalkulation { artikel: string; id: string; nummer: number; versionsnummer: number; status: Versionsstatus; index: string | null; stand: string; alterTage: number; losgroesse: number; preiseinheit: number; preisJePreiseinheit: number }
+export interface Rueckfrage { offen: boolean; grund: string | null; text: string; am: string | null; von: string | null; antwort: string | null; antwortAm: string | null; antwortVon: string | null; antwortNeu: boolean }
+export interface Position {
+  id: string
+  position: number
+  version: number
+  artikel: string
+  artikelstatus: string | null
+  zeichnungsnummer: string
+  index: string
+  indexOffen: boolean
+  bezeichnung: string
+  werkstoff: string | null
+  oberflaeche: string | null
+  gewichtKg: number | null
+  verfahren: string
+  kundenSachnummer: string | null
+  bemerkung: string | null
+  vorgabe: Mengen
+  eigen: Eigenangabe | null
+  wunschtermin: string | null
+  lieferzeitAt: number | null
+  status: Positionsstatus
+  rueckfrage: Rueckfrage | null
+  ablehnung: string | null
+  bearbeiterId: string | null
+  bearbeiter: string | null
+  kalkulation: number | null
+  kalkulationsversion: number | null
+  preis: { menge: number; preiseinheit: number; preisJePreiseinheit: number; positionswert: number; vorlaeufig: boolean } | null
+  bekannt: BekannteKalkulation | null
+  hinweise: string[]
+}
+export interface Anfragemappe {
+  id: string
+  nummer: number
+  version: number
+  status: Anfragestatus
+  kunde: string
+  partner: string | null
+  kundenhinweis: string | null
+  kundenreferenz: string | null
+  eingang: string
+  angebotsfrist: string | null
+  wunschtermin: string | null
+  vertriebId: string | null
+  vertrieb: string | null
+  kalkulatorId: string | null
+  kalkulator: string | null
+  bemerkung: string | null
+  vorgabe: Mengen
+  abschlussgrund: string | null
+  abschlusstext: string | null
+  abgeschlossenAm: string | null
+  erstelltAm: string
+  fortschritt: Fortschritt
+  wertHauptmenge: number
+  positionen: Position[]
+}
+export interface Grund { kennung: string; text: string; textPflicht: boolean }
+export interface Zustaendiger { id: string; name: string; vertrieb: boolean; kalkulation: boolean }
+export interface Anfragevorgaben { vorgabe: Mengen; aus: number | null; preiseinheiten: number[]; rueckfragegruende: Grund[]; ablehnungsgruende: Grund[]; abschlussgruende: Grund[]; verfahren: string[] }
+
+export type Anfragespalte = 'Ignorieren' | 'Zeichnungsnummer' | 'Index' | 'Bezeichnung' | 'Werkstoff' | 'Oberflaeche' | 'Gewicht' | 'Menge' | 'Wunschtermin' | 'Verfahren' | 'KundenSachnummer' | 'Bemerkung'
+export const SPALTEN: Readonly<Record<Anfragespalte, string>> = {
+  Ignorieren: 'nicht übernehmen', Zeichnungsnummer: 'Zeichnung', Index: 'Index', Bezeichnung: 'Bezeichnung', Werkstoff: 'Werkstoff', Oberflaeche: 'Oberfläche', Gewicht: 'Gewicht',
+  Menge: 'Menge / Staffel', Wunschtermin: 'Wunschtermin', Verfahren: 'Verfahren', KundenSachnummer: 'Kunden-Sachnummer', Bemerkung: 'Bemerkung',
+}
+/** Eine Zeile der Teileliste: alles Text, der Server liest sie. */
+export type Zeilenfeld = 'zeichnungsnummer' | 'index' | 'bezeichnung' | 'werkstoff' | 'verfahren' | 'menge' | 'staffel' | 'gewicht' | 'oberflaeche' | 'wunschtermin' | 'kundenSachnummer' | 'bemerkung'
+export type Positionszeile = Partial<Record<Zeilenfeld, string | null>>
+export interface Tabelle { trennung: string; mitKopf: boolean; spalten: { titel: string | null; feld: Anfragespalte; beispiele: string[] }[]; zeilen: Positionszeile[]; quellzeilen: number[]; hinweise: string[] }
+export type Zeilenbefund = 'Neu' | 'IndexNachgereicht' | 'SchonInAnfrage' | 'Doppelt' | 'Fehler'
+export interface Zeilenpruefung {
+  befund: Zeilenbefund
+  erste: number | null
+  fehler: Partial<Record<Zeilenfeld, string>>
+  hinweise: string[]
+  index: string
+  indexOffen: boolean
+  bezeichnung: string
+  verfahren: string
+  verfahrenVorgeschlagen: boolean
+  artikel: string | null
+  bekannt: BekannteKalkulation | null
+}
+export interface Listenpruefung { neu: number; nachgereicht: number; uebersprungen: number; fehler: number; zeilen: Zeilenpruefung[] }
+export interface Uebernahme { anfrage: Anfragemappe; angelegt: number; nachgereicht: number; uebersprungen: number; hinweise: { position: number; text: string }[] }
+
+export interface Anfragekopf {
+  kunde: string
+  partner: string | null
+  kundenreferenz: string | null
+  eingang: string | null
+  angebotsfrist: string | null
+  wunschtermin: string | null
+  vertriebId: string | null
+  kalkulatorId: string | null
+  bemerkung: string | null
+  staffelmengen: number[]
+  hauptmenge: number | null
+  preiseinheit: number
+  kalkulationsschema: Schemabezug | null
+}
+
+export interface Staffelzeile {
+  position: number
+  zeichnungsnummer: string
+  index: string
+  bezeichnung: string
+  werkstoff: string | null
+  kundenSachnummer: string | null
+  status: Positionsstatus
+  hinweis: string | null
+  vorlaeufig: boolean
+  preiseinheit: number
+  preise: { menge: number; preisJePreiseinheit: number; positionswert: number }[]
+  einmalkosten: { art: string; bezeichnung: string; eigentum: string; angebotswert: number }[]
+  wunschtermin: string | null
+  lieferzeitAt: number | null
+}
+export interface Staffeluebersicht { nummer: number; kunde: string; kundenreferenz: string | null; angebotsfrist: string | null; status: Anfragestatus; mengen: number[]; fortschritt: Fortschritt; zeilen: Staffelzeile[] }
+
+// ---------- Aufrufe ----------
+
+export interface Anfragefilter { suche?: string; status?: string; nurMeine?: boolean; sortierung?: string; seite?: number; groesse?: number; nummern?: readonly string[] }
+export const anfragenUrl = (f: Anfragefilter): string => listenUrl(N, { ...f, nurMeine: f.nurMeine || undefined, seite: (f.seite ?? 1) > 1 ? f.seite : undefined })
+export const getAnfragen = (f: Anfragefilter, signal?: AbortSignal) => sende<Anfrageliste>('GET', anfragenUrl(f), undefined, signal)
+export const getAnfrage = (nummer: number, signal?: AbortSignal) => sende<Anfragemappe>('GET', `${N}/${nummer}`, undefined, signal)
+export const getAnfragevorgaben = (kunde: string, signal?: AbortSignal) => sende<Anfragevorgaben>('GET', `${N}/vorgaben${kunde ? `?kunde=${encodeURIComponent(kunde)}` : ''}`, undefined, signal)
+export const getZustaendige = (signal?: AbortSignal) => sende<Zustaendiger[]>('GET', `${N}/zustaendige`, undefined, signal)
+export const liesTabelle = (text: string, zuordnung?: readonly Anfragespalte[], mitKopf?: boolean, signal?: AbortSignal) => sende<Tabelle>('POST', `${N}/einlesen`, { text, zuordnung: zuordnung ?? null, mitKopf: mitKopf ?? null }, signal)
+export const pruefeZeilen = (anfrage: string | null, kunde: string, zeilen: readonly Positionszeile[], signal?: AbortSignal) => sende<Listenpruefung>('POST', `${N}/pruefen`, { anfrage, kunde, zeilen }, signal)
+export const createAnfrage = (kopf: Anfragekopf, zeilen: readonly Positionszeile[]) => sende<Uebernahme>('POST', N, { kopf, zeilen })
+export const updateAnfrage = (a: Pick<Anfragemappe, 'id' | 'version'>, kopf: Anfragekopf) => sende<Anfragemappe>('PUT', `${N}/${a.id}`, { version: a.version, kopf })
+export const deleteAnfrage = (a: Pick<Anfragemappe, 'id' | 'version'>) => sende<void>('DELETE', `${N}/${a.id}?version=${a.version}`)
+export const uebernimmZeilen = (id: string, zeilen: readonly Positionszeile[]) => sende<Uebernahme>('POST', `${N}/${id}/positionen`, { zeilen })
+export interface Positionsangaben {
+  bezeichnung: string
+  werkstoff: string | null
+  oberflaeche: string | null
+  gewichtKg: number | null
+  kundenSachnummer: string | null
+  bemerkung: string | null
+  eigen: Eigenangabe | null
+  wunschtermin: string | null
+  lieferzeitAt: number | null
+}
+export const updatePosition = (id: string, p: Position, e: Positionsangaben) => sende<Anfragemappe>('PUT', `${N}/${id}/positionen/${p.id}`, { version: p.version, ...e })
+export const reicheIndexNach = (id: string, p: Position, index: string) => sende<Anfragemappe>('POST', `${N}/${id}/positionen/${p.id}/index`, { index })
+export type Positionsaktion = 'Uebernehmen' | 'Zuweisen' | 'Rueckfrage' | 'Antwort' | 'Gesehen' | 'NichtMachbar' | 'Kalkuliert' | 'Oeffnen' | 'KalkulationVerwenden' | 'Entfernen'
+export const positionsaktion = (id: string, aktion: Positionsaktion, positionen: readonly Position[], mehr: { person?: string | null; grund?: string; text?: string; kalkulation?: number } = {}) =>
+  sende<Anfragemappe>('POST', `${N}/${id}/positionen/aktion`, { aktion, positionen: positionen.map((p) => ({ id: p.id, version: p.version })), ...mehr })
+export const schliesseAb = (a: Pick<Anfragemappe, 'id' | 'version'>, status: Anfragestatus, grund: string | null = null, text: string | null = null) =>
+  sende<Anfragemappe>('POST', `${N}/${a.id}/abschluss`, { version: a.version, status, grund, text })
+export const getStaffeluebersicht = (nummer: number, signal?: AbortSignal) => sende<Staffeluebersicht>('GET', `${N}/${nummer}/staffel`, undefined, signal)
+export const staffelCsvUrl = (nummer: number) => `${N}/${nummer}/staffel.csv`
+export const getAnfrageAenderungen = (id: string, signal?: AbortSignal) => sende<Aenderung[]>('GET', `${N}/${id}/aenderungen`, undefined, signal)
+export const getPositionsaenderungen = (id: string, position: string, signal?: AbortSignal) => sende<Aenderung[]>('GET', `${N}/${id}/positionen/${position}/aenderungen`, undefined, signal)
+/** Letzte Kalkulation je Artikel („schon kalkuliert“); Artikel ohne Kalkulation fehlen. */
+export const getBekannte = (artikel: readonly string[], signal?: AbortSignal) => sende<BekannteKalkulation[]>('GET', listenUrl('/api/kalkulation/bekannt', { artikel }), undefined, signal)
+
+export const anfragebezug = (nummer: number) => ({ modul: 'kalkulation', objektart: 'Anfrage', schluessel: String(nummer) })
+
+// ---------- Kopf ----------
+
+export interface Kopfformular {
+  kunde: string
+  partner: string | null
+  kundenreferenz: string
+  eingang: string
+  angebotsfrist: string
+  wunschtermin: string
+  vertriebId: string
+  kalkulatorId: string
+  bemerkung: string
+  staffel: string
+  hauptmenge: string
+  preiseinheit: number
+  /** „STANDARD/1“ oder leer = Vorgabe des Mandanten. */
+  schema: string
+}
+export const schemaWert = (s: Schemabezug | null): string => (s ? `${s.kennung}/${s.version}` : '')
+export const schemaAus = (wert: string): Schemabezug | null => {
+  const i = wert.lastIndexOf('/')
+  return i > 0 ? { kennung: wert.slice(0, i), version: Number(wert.slice(i + 1)) } : null
+}
+
+export const leererKopf = (heute = new Date()): Kopfformular => ({
+  kunde: '', partner: null, kundenreferenz: '', eingang: isoDate(heute), angebotsfrist: '', wunschtermin: '', vertriebId: '', kalkulatorId: '', bemerkung: '', staffel: '', hauptmenge: '', preiseinheit: 1, schema: '',
+})
+export const kopfAus = (a: Anfragemappe): Kopfformular => ({
+  kunde: a.kunde, partner: a.partner, kundenreferenz: a.kundenreferenz ?? '', eingang: a.eingang, angebotsfrist: a.angebotsfrist ?? '', wunschtermin: a.wunschtermin ?? '', vertriebId: a.vertriebId ?? '', kalkulatorId: a.kalkulatorId ?? '',
+  bemerkung: a.bemerkung ?? '', staffel: a.vorgabe.staffelmengen.join(' '), hauptmenge: String(a.vorgabe.hauptmenge), preiseinheit: a.vorgabe.preiseinheit, schema: schemaWert(a.vorgabe.kalkulationsschema),
+})
+
+const ganz = (text: string): number | null => (/^\d[\d.]*$/.test(text.trim()) ? Number(text.trim().replace(/\./g, '')) : null)
+
+/** „10 50 200“, auch mit Schrägstrich, Komma oder Semikolon; null = unlesbar. */
+export function mengenAus(text: string): number[] | null {
+  const teile = text.split(/[\s;,/]+/).filter(Boolean).map(ganz)
+  return teile.some((n) => n === null || n <= 0) ? null : [...new Set(teile as number[])].sort((a, b) => a - b)
+}
+
+/** Kopf für den Server oder Meldungen je Feld. Die Hauptmenge darf leer sein: dann ist es die kleinste Staffelmenge. */
+export function kopfEingabe(f: Kopfformular): { kopf: Anfragekopf | null; fehler: Record<string, string> } {
+  const fehler: Record<string, string> = {}
+  if (!f.kunde.trim()) fehler.kunde = 'Der Kunde fehlt.'
+  const staffel = mengenAus(f.staffel)
+  if (staffel === null) fehler.staffelmengen = 'Nur ganze Zahlen, z. B. 10 50 200.'
+  const haupt = f.hauptmenge.trim() ? ganz(f.hauptmenge) : null
+  if (f.hauptmenge.trim() && !haupt) fehler.hauptmenge = 'Eine ganze Zahl größer 0.'
+  for (const [feld, was] of [['eingang', 'Eingang'], ['angebotsfrist', 'Angebotsfrist'], ['wunschtermin', 'Wunschtermin']] as const) if (f[feld] && !parseIsoDate(f[feld])) fehler[feld] = `${was}: kein gültiges Datum.`
+  if (Object.keys(fehler).length > 0) return { kopf: null, fehler }
+  const leer = (t: string) => t.trim() || null
+  return {
+    fehler,
+    kopf: {
+      kunde: f.kunde.trim(), partner: f.partner, kundenreferenz: leer(f.kundenreferenz), eingang: leer(f.eingang), angebotsfrist: leer(f.angebotsfrist), wunschtermin: leer(f.wunschtermin), vertriebId: leer(f.vertriebId),
+      kalkulatorId: leer(f.kalkulatorId), bemerkung: leer(f.bemerkung), staffelmengen: staffel ?? [], hauptmenge: haupt, preiseinheit: f.preiseinheit, kalkulationsschema: schemaAus(f.schema),
+    },
+  }
+}
+
+// ---------- Positionen ----------
+
+/** Position gehört zum Arbeitsvorrat: noch kein fertiger Preis und nicht abgelehnt. Eine Rückfrage hält das Kalkulieren nicht auf. */
+export const istOffen = (p: Position): boolean => p.status === 'Offen' || p.status === 'InArbeit' || (p.status === 'Rueckfrage' && p.preis === null)
+export const istFremd = (p: Position, ich: string | undefined): boolean => p.bearbeiterId !== null && p.bearbeiterId !== ich
+
+/**
+ * Nächste offene Position ab `nach` (Positionsnummer), danach wieder von vorn; fremde zählen nicht mit. Positionen ohne offene Rückfrage gehen vor,
+ * damit niemand an einer hängen bleibt, auf deren Antwort er wartet.
+ */
+export function naechsteOffene(positionen: readonly Position[], ich: string | undefined, nach = 0): Position | null {
+  const vorrat = positionen.filter((p) => istOffen(p) && p.position !== nach && !istFremd(p, ich))
+  const reihe = (l: readonly Position[]) => l.find((p) => p.position > nach) ?? l[0]
+  return reihe(vorrat.filter((p) => p.status !== 'Rueckfrage')) ?? reihe(vorrat) ?? null
+}
+
+/** „vor 40 Tagen“, für den Hinweis „schon kalkuliert“. */
+export function bekanntText(b: BekannteKalkulation, index?: string): string {
+  const je = b.preiseinheit === 1 ? 'Stk' : `${formatNumber(b.preiseinheit, 0)} Stk`
+  const alter = b.alterTage <= 0 ? 'von heute' : b.alterTage === 1 ? '1 Tag alt' : `${formatNumber(b.alterTage, 0)} Tage alt`
+  const anders = index !== undefined && b.index !== null && b.index.toLowerCase() !== index.toLowerCase()
+  return `${anders ? `Index ${b.index} ist schon kalkuliert` : 'Schon kalkuliert'}: ${b.nummer}/${b.versionsnummer}${anders ? '' : ` Index ${b.index ?? '–'}`}, ${b.status === 'Freigegeben' ? 'freigegeben' : 'nicht freigegeben'}, ${alter}, ${formatNumber(b.preisJePreiseinheit)} € je ${je} bei ${formatNumber(b.losgroesse, 0)} Stk`
+}
+
+/** Tage bis zur Frist in Worten; `dringend`: heute, überschritten oder in den nächsten zwei Tagen. */
+export function fristText(frist: string | null, heute = new Date()): { text: string; dringend: boolean } | null {
+  const d = frist ? parseIsoDate(frist) : null
+  if (!frist || !d) return null
+  const tage = Math.round((d.getTime() - new Date(heute.getFullYear(), heute.getMonth(), heute.getDate()).getTime()) / 86_400_000)
+  const wann = tage < 0 ? 'überschritten' : tage === 0 ? 'heute' : tage === 1 ? 'morgen' : tage <= 14 ? `in ${tage} Tagen` : null
+  return { text: wann ? `${formatDate(frist)} (${wann})` : formatDate(frist), dringend: tage <= 2 }
+}
+
+// ---------- Dateien ----------
+
+/** Vergleichsform wie am Server: Großschrift, ohne Leerzeichen, Punkte und Striche; hier zusätzlich ohne „/“ und „_“, die Dateinamen nicht haben bzw. einfügen. */
+export const dateischluessel = (text: string): string => text.toUpperCase().replace(/[\s./\\_\-\u00AD\u2010-\u2014\u2212]/g, '')
+
+/**
+ * Position zu einer Datei: Die Zeichnungsnummer steht im Namen, die längste passende gewinnt („4711-10.pdf“ gehört nicht zu 4711-1). Passen zwei gleich gut
+ * (zwei Indizes), entscheidet der Index hinter der Nummer; sonst bleibt die Wahl beim Benutzer.
+ */
+export function positionZuDatei(name: string, positionen: readonly Position[]): Position | null {
+  const datei = dateischluessel(name.replace(/\.[^.]+$/, ''))
+  const treffer = positionen.flatMap((p) => {
+    const nr = dateischluessel(p.zeichnungsnummer)
+    const i = nr.length >= 3 ? datei.indexOf(nr) : -1
+    if (i < 0) return []
+    // Direkt weiter mit Ziffern oder davor Ziffern: eine andere, längere Nummer.
+    const rest = datei.slice(i + nr.length)
+    if ((/\d$/.test(nr) && /^\d/.test(rest) && !p.index.startsWith(rest)) || (i > 0 && /^\d/.test(nr) && /\d$/.test(datei.slice(0, i)))) return []
+    return [{ p, laenge: nr.length, index: rest.startsWith(p.index.toUpperCase()) && !p.indexOffen }]
+  })
+  const laengste = treffer.filter((t) => t.laenge === Math.max(...treffer.map((x) => x.laenge)))
+  if (laengste.length === 1) return laengste[0]?.p ?? null
+  const mitIndex = laengste.filter((t) => t.index)
+  return mitIndex.length === 1 ? (mitIndex[0]?.p ?? null) : null
+}
+
+/** Zeichnungsnummer und Index aus einem Dateinamen vorschlagen („4711-1013_A.pdf“, „4711-1013 Rev B.pdf“); bestätigt wird in der Vorschau. */
+export function zeileAusDatei(name: string): Positionszeile {
+  const stamm = name.replace(/\.[^.]+$/, '').trim()
+  const m = /^(.*\d.*?)(?:[_\s]+(?:rev|idx|index)?[._\s-]*([A-Za-z]|\d{1,2}))$/i.exec(stamm)
+  return { zeichnungsnummer: (m?.[1] ?? stamm).trim(), index: m?.[2] ?? '' }
+}
+
+const TABELLENDATEI = /\.(csv|tsv|txt)$/i
+export const istTabellendatei = (name: string): boolean => TABELLENDATEI.test(name)
+
+/** Text einer CSV-Datei: UTF-8, sonst die Kodierung, in der Tabellenprogramme unter Windows schreiben; mit Kennung auch UTF-16. */
+export function dekodiere(bytes: ArrayBuffer): string {
+  const b = new Uint8Array(bytes)
+  if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes)
+  if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes)
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes)
+  }
+}

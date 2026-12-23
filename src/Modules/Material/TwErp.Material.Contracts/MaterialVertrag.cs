@@ -32,7 +32,12 @@ public sealed record ArtikelInfo(string Nummer, string Bezeichnung, string Art, 
     string Lagereinheit, string? Einkaufseinheit, string? Verkaufseinheit, bool Gesperrt,
     bool Zeichnungsteil = false, string? Zeichnungsnummer = null, string? AktuellerIndex = null, IReadOnlyList<string>? FreigegebeneIndizes = null,
     string Status = "Freigegeben", string? Vorlage = null, string? Kunde = null, string? KundenSachnummer = null, string? Ausgangsartikel = null,
-    decimal? EndstaerkeMm = null, string? Oberflaeche = null, string? ErsetztDurch = null, Artikelmasse? Masse = null, IReadOnlyList<Artikelindexstand>? Indizes = null);
+    decimal? EndstaerkeMm = null, string? Oberflaeche = null, string? ErsetztDurch = null, Artikelmasse? Masse = null, IReadOnlyList<Artikelindexstand>? Indizes = null,
+    Zeichnungsangaben? LautZeichnung = null);
+
+/// <summary>Was auf der Zeichnung steht, unabhängig davon, was im Stamm zugeordnet ist.</summary>
+/// <param name="GewichtKg">Vergleichswert zum gerechneten Gewicht.</param>
+public sealed record Zeichnungsangaben(string? Werkstoff, string? Oberflaeche, decimal? GewichtKg);
 
 /// <summary>Maße in mm; die Bedeutung hängt an der Halbzeugform (Rundstange: Mass1 = Ø, Platte: Mass1 = Dicke, Laenge × Breite = Format).</summary>
 public sealed record Artikelmasse(decimal? Mass1 = null, decimal? Mass2 = null, decimal? Mass3 = null, decimal? Laenge = null, decimal? Breite = null);
@@ -93,11 +98,14 @@ public interface IArtikelverwendung
     /// <summary>Offene Vorgänge: Artikelnummer → Klartext (z. B. „Anfrage 1000012“); nicht verwendete fehlen. Verhindert das Archivieren.</summary>
     Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> VerwendungAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default);
 
-    /// <summary>
-    /// Alle Belege, auch abgeschlossene (z. B. eine freigegebene Kalkulation). Verhindert das Löschen und beendet das Berichtigen durch
-    /// den Erfasser: ab dem ersten Beleg rechnen andere mit den Angaben des Artikels.
-    /// </summary>
+    /// <summary>Alle Belege, auch abgeschlossene (z. B. eine freigegebene Kalkulation oder eine verlorene Anfrage). Verhindert das Löschen.</summary>
     Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> BelegeAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default);
+
+    /// <summary>
+    /// Belege, die mit den Angaben des Artikels rechnen (Kalkulationen): Sie beenden das Berichtigen durch den Erfasser. Eine Anfrageposition
+    /// ohne Kalkulation gehört nicht dazu.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> RechnendeBelegeAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default);
 }
 
 /// <summary>Offener Vorgang eines anderen Moduls zu einem Zeichnungsindex.</summary>

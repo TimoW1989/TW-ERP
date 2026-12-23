@@ -35,7 +35,7 @@ public sealed class MaterialModule : IModule
         Nutzt = ["dms", "vorgang"],
         Vorgangstypen = [Freigabeaufgaben.Vorgangstyp],
         Automatiken = [Freigabeaufgaben.Definition],
-        Veroeffentlicht = [typeof(ArtikelindexFreigegeben), typeof(ArtikelFreigegeben)],
+        Veroeffentlicht = [typeof(ArtikelindexFreigegeben), typeof(ArtikelindexNachgereicht), typeof(ArtikelFreigegeben)],
         Nummernkreise = [.. Artikelarten.Nummernkreise, new(Chargenregeln.Nummernkreis, "Chargen", Chargenregeln.Nummernformat)],
         Transaktionscodes =
         [

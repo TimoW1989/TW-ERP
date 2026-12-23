@@ -45,6 +45,10 @@ internal sealed class ArtikelindexDokumente(MaterialDbContext db, IBerechtigunge
         return null;
     }
 
+    /// <summary>„Index offen“ ist ersetzt: Die Dokumente hängen jetzt am nachgereichten Index.</summary>
+    public static Task NachgereichtAsync(IServiceProvider dienste, string artikel, string index, CancellationToken ct) =>
+        dienste.GetService<IDokumentablage>()?.UmhaengenAsync(Bezug(artikel, Zeichnungsindex.Offen), Bezug(artikel, index), ct) ?? Task.CompletedTask;
+
     /// <summary>Nach dem Löschen eines Index: seine Dokumente dürfen an einem neuen Index gleichen Namens nicht wieder auftauchen.</summary>
     public static async Task GeloeschtAsync(IServiceProvider dienste, string artikel, IEnumerable<string> indizes, CancellationToken ct)
     {

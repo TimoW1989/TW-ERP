@@ -188,6 +188,9 @@ export interface Artikel {
   sperrgrund: string | null
   /** Werkstoff wie auf der Zeichnung („42CrMo4+QT“); bleibt auch nach der Zuordnung stehen. */
   werkstoffText: string | null
+  /** Angaben der Zeichnung; Vergleichswerte. */
+  oberflaecheText?: string | null
+  gewichtZeichnungKg?: number | null
   version: number
   geaendertAm: string
   zeichnungsteil: boolean

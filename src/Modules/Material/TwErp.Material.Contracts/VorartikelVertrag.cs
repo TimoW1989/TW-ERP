@@ -1,13 +1,33 @@
 namespace TwErp.Material.Contracts;
 
+/// <summary>
+/// „Index offen“: Auf der Zeichnung fehlt der Index. Das Kennzeichen steht als Index „in Arbeit“ am Artikel und in jedem Vorgang; kalkulieren geht
+/// damit, freigeben nicht. Der nachgereichte Index ersetzt es (<see cref="IVorartikel.IndexNachreichenAsync"/>), eine zweite Zeile entsteht nicht.
+/// </summary>
+/// <param name="Wert">Index in der Schreibweise des Artikels oder <see cref="Offen"/>.</param>
+public sealed record Zeichnungsindex(string Wert)
+{
+    public const string Offen = "offen";
+
+    public static bool IstOffen(string? index) => string.Equals(index?.Trim(), Offen, StringComparison.OrdinalIgnoreCase);
+}
+
 /// <summary>Angaben zu einem Zeichnungsteil aus einer Anfrage.</summary>
 /// <param name="Kunde">Kunde als Text, bis es das Modul Partner gibt; Teil des Dublettenschlüssels.</param>
+/// <param name="Index">Index der Zeichnung oder <see cref="Zeichnungsindex.Offen"/>, wenn er dort fehlt.</param>
 /// <param name="Zeichnungsnummer">In beliebiger Schreibweise; verglichen wird ohne Leerzeichen, Punkte, Bindestriche und Groß-/Kleinschreibung.</param>
 /// <param name="Vorlage">Vorlage eines Fertigteils oder einer Baugruppe, z. B. <c>drehteil</c>; am Vorartikel noch änderbar.</param>
 /// <param name="Werkstoff">Wie auf der Zeichnung („C45 (1.0503)“, „42CrMo4+QT“). Der Text bleibt immer erhalten; zugeordnet wird nur, was genau einen
 /// Werkstoff des Stamms nennt, sonst bleibt er offen und das Ergebnis macht Vorschläge. Er verhindert das Erfassen nie.</param>
 public sealed record Vorartikelauftrag(string Kunde, string Zeichnungsnummer, string Index, string Bezeichnung, string Vorlage,
-    string? Werkstoff = null, string? KundenSachnummer = null);
+    string? Werkstoff = null, string? KundenSachnummer = null)
+{
+    /// <summary>Oberfläche wie auf der Zeichnung („brüniert“, „eloxiert E6/EV1“).</summary>
+    public string? Oberflaeche { get; init; }
+
+    /// <summary>Gewicht laut Zeichnung in kg; ein Vergleichswert, nicht das Stückgewicht des Artikels.</summary>
+    public decimal? GewichtKg { get; init; }
+}
 
 /// <summary>Was <see cref="IVorartikel.AnlegenOderFindenAsync"/> getan hat.</summary>
 public enum Vorartikelbefund
@@ -32,7 +52,7 @@ public enum Vorartikelbefund
 /// Angabe der Anfrage, die vom gefundenen Artikel abweicht. Am Artikel ändert sich dadurch nichts; wer den neuen Wert will,
 /// übernimmt ihn ausdrücklich.
 /// </summary>
-/// <param name="Feld">werkstoff, vorlage, kundenSachnummer oder bezeichnung.</param>
+/// <param name="Feld">werkstoff, vorlage, kundenSachnummer, bezeichnung, oberflaeche oder gewicht.</param>
 /// <param name="Vorhanden">Klartext am Artikel; null = dort noch leer.</param>
 /// <param name="Neu">Klartext aus der Anfrage.</param>
 /// <param name="Wert">Wert aus der Anfrage, wie ihn das Feld speichert (z. B. Kennung der Vorlage).</param>
@@ -68,5 +88,27 @@ public sealed record Vorartikelergebnis(Vorartikelbefund Befund, string? Artikel
 /// </summary>
 public interface IVorartikel
 {
+    /// <summary>Recht, das der Aufrufer vor dem Anlegen prüft.</summary>
+    const string Recht = "material.vorartikel.anlegen";
+
     Task<Vorartikelergebnis> AnlegenOderFindenAsync(Vorartikelauftrag auftrag, CancellationToken ct = default);
+
+    /// <summary>
+    /// Alle Teile einer Liste in einer Transaktion: Wird eines abgelehnt, entsteht keines (dann tragen genau die abgelehnten ihre
+    /// <see cref="Vorartikelergebnis.Fehler"/>). Ergebnisse in der Reihenfolge der Aufträge.
+    /// </summary>
+    Task<IReadOnlyList<Vorartikelergebnis>> AlleAnlegenOderFindenAsync(IReadOnlyList<Vorartikelauftrag> auftraege, CancellationToken ct = default);
+
+    /// <summary>Vorschau ohne Änderung: je Zeichnungsnummer der Vergleichsschlüssel und der schon vorhandene Artikel des Kunden, auch ein archivierter.</summary>
+    Task<IReadOnlyList<Zeichnungstreffer>> BekannteAsync(string kunde, IReadOnlyList<string> zeichnungsnummern, CancellationToken ct = default);
+
+    /// <summary>
+    /// Ersetzt „Index offen“ durch den nachgereichten Index, Dokumente ziehen mit um, Ereignis <see cref="ArtikelindexNachgereicht"/>.
+    /// Idempotent: Steht der Index schon am Artikel und ist keiner offen, geschieht nichts.
+    /// </summary>
+    /// <returns>Meldung, warum es nicht geht, oder null.</returns>
+    Task<string?> IndexNachreichenAsync(string artikel, string index, CancellationToken ct = default);
 }
+
+/// <param name="Schluessel">Vergleichsform der Zeichnungsnummer; gleiche Schlüssel sind dieselbe Zeichnung. Leer = nicht vergleichbar.</param>
+public sealed record Zeichnungstreffer(string Zeichnungsnummer, string Schluessel, ArtikelInfo? Artikel);

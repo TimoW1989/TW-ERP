@@ -106,6 +106,14 @@ internal sealed class ArtikelEintrag : IMandantEigen, IVersioniert
     [AuchBeimAnlegen]
     public string? WerkstoffText { get; set; }
 
+    /// <summary>Oberfläche wie auf der Zeichnung („brüniert“); nicht zu verwechseln mit <see cref="Oberflaeche"/> der Platten.</summary>
+    [AuchBeimAnlegen]
+    public string? OberflaecheText { get; set; }
+
+    /// <summary>Gewicht laut Zeichnung: Vergleichswert, das Stückgewicht des Artikels ist <see cref="StueckgewichtKg"/>.</summary>
+    [AuchBeimAnlegen]
+    public decimal? GewichtZeichnungKg { get; set; }
+
     /// <summary><see cref="Domain.Halbzeugform"/> als Text.</summary>
     public string Form { get; set; } = "";
 

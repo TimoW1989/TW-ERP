@@ -5,6 +5,9 @@
 > (3.4) mit Kalkulation Paket 3; einzelne Vorartikel lassen sich bis zur Mappe in `MM05` erfassen; Erweiterungspunkt `IArtikelverwendung`.
 > Seit N3 öffnet `MM05` den Vorartikel in der geführten Anlage beim ersten fehlenden Schritt; Artikel und Index gibt ein Knopf frei (3.4).
 > **R2 ist umgesetzt (22.12.2026):** Abschnitt 9 Nr. 3, 4, 6 und 7 (Nr. 4 ohne „nicht kalkuliert“, das kommt mit Kalkulation Paket 3), Sperrgrund und Löschschutz (3.5).
+> **A2 ist umgesetzt (23.12.2026):** Mappe mit Sammelerfassung, Status, Bearbeitern, Rückfragen und Staffelübersicht, Abschnitt 9 Nr. 1, 2, 5, 8 und 9. Abweichungen:
+> Rechte heißen `kalkulation.anfrage.sehen`/`.aendern`; die Kalkulation entsteht beim ersten Sichern der Position, nicht schon beim Übernehmen der Liste; das Dateinamenmuster je
+> Mandant entfällt, zugeordnet wird nach der Zeichnungsnummer im Namen. Schnellansicht mit Positionsliste, Arbeitsgangfolgen und Ähnlichteile bleiben A3/A4. Stand: [welle3-anfrage.md](../welle3-anfrage.md).
 > Bezug: [kalkulation-ausbau.md](kalkulation-ausbau.md) (Paket 3, Frage 5), [artikelanlage.md](artikelanlage.md)
 > (Kreis 5, Vorlagen), [detailkalkulation-technologien.md](detailkalkulation-technologien.md),
 > [vorgangskommunikation.md](vorgangskommunikation.md), Leitplanken B1, B4–B6, B9, F1–F5, F13, T4, T5, R1–R5.

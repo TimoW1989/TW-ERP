@@ -654,7 +654,8 @@ export const getKalkulationsvorgaben = (signal?: AbortSignal) => getJson<Kalkula
 export const berechne = (a: Kalkulationsauftrag, signal?: AbortSignal) => request<Kalkulation>('POST', `${KA}/berechnen`, a, signal)
 export const berechneStaffel = (a: Kalkulationsauftrag, losgroessen: readonly number[], signal?: AbortSignal) =>
   request<Staffelpreis[]>('POST', `${KA}/staffel?${losgroessen.map((n) => `losgroessen=${n}`).join('&')}`, a, signal)
-export const createKalkulation = (a: Kalkulationsauftrag) => request<GespeicherteKalkulation>('POST', KA, a)
+/** `position`: Id der Anfrageposition, zu der die Kalkulation entsteht; der Server verknüpft beide zusammen. */
+export const createKalkulation = (a: Kalkulationsauftrag, position?: string) => request<GespeicherteKalkulation>('POST', position ? `${KA}?anfrageposition=${position}` : KA, a)
 export const updateKalkulation = (id: string, version: number, auftrag: Kalkulationsauftrag) =>
   request<GespeicherteKalkulation>('PUT', `${KA}/${id}`, { version, auftrag })
 export const deleteKalkulation = (id: string, version: number) => request<void>('DELETE', `${KA}/${id}?version=${version}`)

@@ -12,17 +12,23 @@ namespace TwErp.Material.Persistenz;
 /// laufen über eine Sperre nacheinander (eine Nummer, kein zweiter Artikel); der eindeutige Index in der Datenbank ist das
 /// zweite Netz, falls jemand denselben Schlüssel gerade in MM02 einträgt.
 /// </summary>
-internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zaehleinheiten, Artikelnummern nummern, IAktuellerBenutzer benutzer, Verbindungsvorrat vorrat) : IVorartikel
+internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zaehleinheiten, Artikelnummern nummern, IAktuellerBenutzer benutzer, Verbindungsvorrat vorrat, IServiceProvider dienste) : IVorartikel
 {
     private static readonly TimeSpan Geduld = TimeSpan.FromSeconds(30);
 
     public async Task<Vorartikelergebnis> AnlegenOderFindenAsync(Vorartikelauftrag auftrag, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(auftrag);
-        var fehler = Pflichtfelder(auftrag);
-        if (fehler.Count > 0)
+        return (await AlleAnlegenOderFindenAsync([auftrag], ct))[0];
+    }
+
+    public async Task<IReadOnlyList<Vorartikelergebnis>> AlleAnlegenOderFindenAsync(IReadOnlyList<Vorartikelauftrag> auftraege, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(auftraege);
+        var fehler = auftraege.Select(Pflichtfelder).ToList();
+        if (auftraege.Count == 0 || fehler.Any(f => f.Count > 0))
         {
-            return Abgelehnt(fehler);
+            return [.. fehler.Select(Abgelehnt)];
         }
         var ende = DateTime.UtcNow + Geduld;
         while (true)
@@ -32,27 +38,139 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
             await using (var transaktion = await db.Database.BeginTransactionAsync(ct))
             {
                 // Nur versuchen, nicht warten: Wartende halten sonst alle Verbindungen, und dem Ersten fehlt die für den Nummernkreis.
-                if (await SperreAsync(auftrag, ct))
+                if (await SperreAsync(auftraege, ct) && await VersuchenAsync(auftraege, ct) is { } ergebnisse)
                 {
-                    try
+                    if (ergebnisse.All(e => e.Befund != Vorartikelbefund.Abgelehnt))
                     {
-                        var ergebnis = await AusfuehrenAsync(auftrag, ct);
                         await transaktion.CommitAsync(ct);
-                        return ergebnis;
                     }
-                    catch (DbUpdateException ex) when (Antworten.DoppelterSchluessel(ex) is not null || ex is DbUpdateConcurrencyException)
+                    else
                     {
-                        // Gleichzeitig in MM02 geändert bzw. Nummer importiert: von vorn mit dem neuen Stand.
-                        db.ChangeTracker.Clear();
+                        await transaktion.RollbackAsync(ct);
+                        ergebnisse = [.. ergebnisse.Select(e => e.Befund == Vorartikelbefund.Abgelehnt ? e : Abgelehnt(new Dictionary<string, string>()))];
+                        _nachgereicht.Clear();
                     }
+                    await transaktion.DisposeAsync();
+                    await DokumenteUmziehenAsync(ct);
+                    return ergebnisse;
                 }
             }
             if (DateTime.UtcNow > ende)
             {
-                throw new TimeoutException($"Vorartikel {auftrag.Zeichnungsnummer}: die Zeichnung wird gerade an anderer Stelle bearbeitet.");
+                throw new TimeoutException($"Vorartikel {auftraege[0].Zeichnungsnummer}: die Zeichnung wird gerade an anderer Stelle bearbeitet.");
             }
             await Task.Delay(Random.Shared.Next(5, 40), ct);
         }
+    }
+
+    /// <summary>Alle Aufträge in der offenen Transaktion; null, wenn jemand gleichzeitig dieselben Artikel ändert (von vorn beginnen).</summary>
+    private async Task<IReadOnlyList<Vorartikelergebnis>?> VersuchenAsync(IReadOnlyList<Vorartikelauftrag> auftraege, CancellationToken ct)
+    {
+        _nachgereicht.Clear();
+        try
+        {
+            var ergebnisse = new List<Vorartikelergebnis>(auftraege.Count);
+            foreach (var auftrag in auftraege)
+            {
+                ergebnisse.Add(await AusfuehrenAsync(auftrag, ct));
+                // Viele Teile auf einmal: nicht bei jedem Sichern alle bisherigen erneut vergleichen.
+                db.ChangeTracker.Clear();
+            }
+            return ergebnisse;
+        }
+        catch (DbUpdateException ex) when (Antworten.DoppelterSchluessel(ex) is not null || ex is DbUpdateConcurrencyException)
+        {
+            // Gleichzeitig in MM02 geändert bzw. Nummer importiert: von vorn mit dem neuen Stand.
+            db.ChangeTracker.Clear();
+            return null;
+        }
+    }
+
+    public async Task<IReadOnlyList<Zeichnungstreffer>> BekannteAsync(string kunde, IReadOnlyList<string> zeichnungsnummern, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(zeichnungsnummern);
+        var schluessel = zeichnungsnummern.Select(Vorartikelregeln.Zeichnungsschluessel).ToList();
+        var gesucht = schluessel.OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        var k = Vorartikelregeln.Kundenschluessel(kunde);
+        var artikel = k is null || gesucht.Count == 0 ? [] : await db.Artikel.AsNoTracking().Include(a => a.Einheiten).Include(a => a.Indizes)
+            .Where(a => a.KundeSchluessel == k && gesucht.Contains(a.ZeichnungSchluessel!)).AsSplitQuery().ToListAsync(ct);
+        var infos = (await ArtikelAuskunft.InfosAsync(db, artikel, ct)).ToDictionary(i => i.Nummer, StringComparer.Ordinal);
+        var treffer = artikel.ToDictionary(a => a.ZeichnungSchluessel!, a => infos[a.Nummer], StringComparer.Ordinal);
+        return [.. zeichnungsnummern.Zip(schluessel, (z, s) => new Zeichnungstreffer(z, s ?? "", s is null ? null : treffer.GetValueOrDefault(s)))];
+    }
+
+    public async Task<string?> IndexNachreichenAsync(string artikel, string index, CancellationToken ct = default)
+    {
+        var neu = index?.Trim() ?? "";
+        if (neu.Length is 0 or > Indexregeln.IndexMaxLaenge || Zeichnungsindex.IstOffen(neu))
+        {
+            return neu.Length > Indexregeln.IndexMaxLaenge ? $"Der Index darf höchstens {Indexregeln.IndexMaxLaenge} Zeichen haben." : "Den nachgereichten Index eintragen (z. B. B oder 02).";
+        }
+        for (var versuch = 1; ; versuch++)
+        {
+            var a = await db.Artikel.Include(x => x.Einheiten).Include(x => x.Indizes).FirstOrDefaultAsync(x => x.Nummer == artikel, ct);
+            if (a is null)
+            {
+                return $"Den Artikel {artikel} gibt es nicht.";
+            }
+            if (a.Indizes.All(i => !Zeichnungsindex.IstOffen(i.Index)))
+            {
+                if (a.Indizes.FirstOrDefault(i => string.Equals(i.Index, neu, StringComparison.OrdinalIgnoreCase)) is not { } vorhanden)
+                {
+                    return $"Am Artikel {artikel} ist kein Index offen; einen neuen Index legt die Arbeitsvorbereitung an.";
+                }
+                neu = vorhanden.Index;
+                break;
+            }
+            neu = IndexErsetzen(db, a, neu, "Index nachgereicht");
+            Antworten.NaechsteVersion(db, a, a.Version);
+            a.GeaendertAm = DateTimeOffset.UtcNow;
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                break;
+            }
+            catch (DbUpdateException ex) when (versuch < 5 && (Antworten.DoppelterSchluessel(ex) is not null || ex is DbUpdateConcurrencyException))
+            {
+                db.ChangeTracker.Clear();
+            }
+        }
+        // Auch beim zweiten Aufruf: War der erste zwischen Index und Dokumenten abgebrochen, holt er das nach.
+        await ArtikelindexDokumente.NachgereichtAsync(dienste, artikel, neu, ct);
+        return null;
+    }
+
+    /// <summary>
+    /// Kennzeichen „Index offen“ durch den Index ersetzen (nicht gesichert); gibt es ihn am Artikel schon, entfällt nur das Kennzeichen. Das Ereignis
+    /// geht mit derselben Transaktion ins Ausgangsbuch.
+    /// </summary>
+    /// <returns>Schreibweise des Index am Artikel.</returns>
+    internal static string IndexErsetzen(MaterialDbContext db, ArtikelEintrag a, string index, string grund, string? notiz = null, DateOnly? gueltigAb = null)
+    {
+        var offen = a.Indizes.Single(i => Zeichnungsindex.IstOffen(i.Index));
+        if (a.Indizes.FirstOrDefault(i => string.Equals(i.Index, index, StringComparison.OrdinalIgnoreCase)) is { } vorhanden)
+        {
+            a.Indizes.Remove(offen);
+            index = vorhanden.Index;
+        }
+        else
+        {
+            (offen.Index, offen.Aenderungsgrund, offen.Aenderungsnotiz, offen.GueltigAb) = (index, grund, notiz ?? offen.Aenderungsnotiz, gueltigAb ?? offen.GueltigAb);
+        }
+        db.Veroeffentlichen(new ArtikelindexNachgereicht(a.Nummer, index));
+        return index;
+    }
+
+    /// <summary>Artikel, deren „Index offen“ dieser Aufruf ersetzt hat: Ihre Dokumente ziehen nach der Transaktion um.</summary>
+    private readonly List<(string Artikel, string Index)> _nachgereicht = [];
+
+    private async Task DokumenteUmziehenAsync(CancellationToken ct)
+    {
+        foreach (var (artikel, index) in _nachgereicht)
+        {
+            await ArtikelindexDokumente.NachgereichtAsync(dienste, artikel, index, ct);
+        }
+        _nachgereicht.Clear();
     }
 
     private static Dictionary<string, string> Pflichtfelder(Vorartikelauftrag a)
@@ -68,6 +186,11 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
         Werkstoffregeln.Text(fehler, "bezeichnung", "Die Bezeichnung", a.Bezeichnung, Artikelregeln.BezeichnungMaxLaenge, pflicht: true);
         Werkstoffregeln.Text(fehler, "kundenSachnummer", "Die Kunden-Sachnummer", a.KundenSachnummer, Vorartikelregeln.SachnummerMaxLaenge, pflicht: false);
         Werkstoffregeln.Text(fehler, "werkstoff", "Der Werkstoff", a.Werkstoff, Werkstofftext.MaxLaenge, pflicht: false);
+        Werkstoffregeln.Text(fehler, "oberflaeche", "Die Oberfläche", a.Oberflaeche, Vorartikelregeln.OberflaecheMaxLaenge, pflicht: false);
+        if (Vorartikelregeln.Gewichtsfehler(a.GewichtKg) is { } gewicht)
+        {
+            fehler["gewichtKg"] = gewicht;
+        }
         if (Artikelvorlagen.Finde(a.Vorlage) is not { } vorlage)
         {
             fehler["vorlage"] = string.IsNullOrWhiteSpace(a.Vorlage) ? "Das Verfahren fehlt (z. B. Drehteil)." : $"Die Vorlage „{a.Vorlage}“ gibt es nicht.";
@@ -81,10 +204,12 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
 
     private static Vorartikelergebnis Abgelehnt(IReadOnlyDictionary<string, string> fehler) => new(Vorartikelbefund.Abgelehnt, null, null, null, [], fehler);
 
-    private async Task<bool> SperreAsync(Vorartikelauftrag a, CancellationToken ct)
+    /// <summary>Alle Zeichnungen sperren oder keine: Fehlt eine, gibt das Ende der Transaktion die übrigen wieder frei.</summary>
+    private async Task<bool> SperreAsync(IReadOnlyList<Vorartikelauftrag> auftraege, CancellationToken ct)
     {
-        var schluessel = string.Join('|', db.Schema, "vorartikel", db.MandantFuerFilter, Vorartikelregeln.Kundenschluessel(a.Kunde), Vorartikelregeln.Zeichnungsschluessel(a.Zeichnungsnummer));
-        return await db.Database.SqlQuery<bool>($"SELECT pg_try_advisory_xact_lock(hashtextextended({schluessel}, 0)) AS \"Value\"").SingleAsync(ct);
+        var schluessel = auftraege.Select(a => string.Join('|', db.Schema, "vorartikel", db.MandantFuerFilter, Vorartikelregeln.Kundenschluessel(a.Kunde), Vorartikelregeln.Zeichnungsschluessel(a.Zeichnungsnummer)))
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        return await db.Database.SqlQuery<bool>($"SELECT bool_and(pg_try_advisory_xact_lock(hashtextextended(k, 0))) AS \"Value\" FROM unnest({schluessel}) AS k").SingleAsync(ct);
     }
 
     private async Task<Vorartikelergebnis> AusfuehrenAsync(Vorartikelauftrag auftrag, CancellationToken ct)
@@ -101,7 +226,7 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
         var vorlage = Artikelvorlagen.Finde(auftrag.Vorlage)!;
         var werkstoff = await Werkstoffangabe.ErkennenAsync(db, auftrag.Werkstoff, ct);
         var eingabe = new ArtikelEingabe(null, auftrag.Bezeichnung, vorlage.Art, werkstoff.Werkstoff?.Nummer, null, Basiseinheit: vorlage.Basiseinheit, Zeichnungsteil: true,
-            Zeichnungsnummer: auftrag.Zeichnungsnummer, Zeichnungsindex: auftrag.Index, Vorlage: vorlage.Kennung, Kunde: auftrag.Kunde, KundenSachnummer: auftrag.KundenSachnummer);
+            Zeichnungsnummer: auftrag.Zeichnungsnummer, Zeichnungsindex: Index(auftrag), Vorlage: vorlage.Kennung, Kunde: auftrag.Kunde, KundenSachnummer: auftrag.KundenSachnummer);
         var (fehler, plan) = await Artikelpruefung.PruefeAsync(db, await ArtikelEndpunkte.ZaehleinheitenAsync(zaehleinheiten, ct), eingabe, null, ct, vorartikel: true);
         if (fehler.Count > 0)
         {
@@ -117,6 +242,8 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
             ErstelltAm = jetzt,
             ErfasstVon = benutzer.Id,
             WerkstoffText = werkstoff.Text,
+            OberflaecheText = WerkstoffEndpunkte.Leer(auftrag.Oberflaeche),
+            GewichtZeichnungKg = auftrag.GewichtKg,
             Version = 1,
         };
         ArtikelEndpunkte.Uebernehmen(a, plan, jetzt, indexFreigeben: false);
@@ -132,12 +259,23 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
         };
     }
 
+    /// <summary>„Offen“ in jeder Schreibweise ist das Kennzeichen.</summary>
+    private static string Index(Vorartikelauftrag a) => Zeichnungsindex.IstOffen(a.Index) ? Zeichnungsindex.Offen : a.Index.Trim();
+
     private async Task<Vorartikelergebnis> FindenAsync(ArtikelEintrag a, Vorartikelauftrag auftrag, List<string> hinweise, CancellationToken ct)
     {
         var befund = Vorartikelbefund.Gefunden;
         var jetzt = DateTimeOffset.UtcNow;
-        var index = auftrag.Index.Trim();
+        var index = Index(auftrag);
         var zeile = a.Indizes.FirstOrDefault(i => string.Equals(i.Index, index, StringComparison.OrdinalIgnoreCase));
+        if (!Zeichnungsindex.IstOffen(index) && a.Indizes.FirstOrDefault(i => Zeichnungsindex.IstOffen(i.Index)) is not null)
+        {
+            index = IndexErsetzen(db, a, index, "Anfrage");
+            _nachgereicht.Add((a.Nummer, index));
+            hinweise.Add($"Bisher war der Index offen; er ist jetzt {index}.");
+            befund = Vorartikelbefund.IndexErgaenzt;
+            zeile = a.Indizes.First(i => string.Equals(i.Index, index, StringComparison.OrdinalIgnoreCase));
+        }
         if (zeile is null)
         {
             zeile = new ArtikelIndexEintrag { Index = index, Status = Indexstatus.InArbeit, Aenderungsgrund = "Anfrage", ErstelltAm = jetzt };
@@ -204,8 +342,15 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
         }
         Text("kundenSachnummer", a.KundenSachnummer, auftrag.KundenSachnummer);
         Text("bezeichnung", a.Bezeichnung, auftrag.Bezeichnung);
+        Text("oberflaeche", a.OberflaecheText, auftrag.Oberflaeche);
+        if (auftrag.GewichtKg is { } kg && kg != a.GewichtZeichnungKg)
+        {
+            abweichungen.Add(new("gewicht", a.GewichtZeichnungKg is { } bisher ? Gewicht(bisher) : null, Gewicht(kg), kg.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture), offen));
+        }
         return abweichungen;
     }
+
+    private static string Gewicht(decimal kg) => kg.ToString("#,##0.######", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) + " kg";
 
     /// <summary>
     /// Vorartikel berichtigen: nur genannte Angaben ändern sich. Es gelten dieselben Prüfungen wie beim Ändern in MM02, auch die
@@ -242,6 +387,11 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
         {
             fehler["zeichnungsnummer"] = string.IsNullOrWhiteSpace(b.Zeichnungsnummer) ? "Die Zeichnungsnummer fehlt." : "Die Zeichnungsnummer braucht mindestens einen Buchstaben oder eine Ziffer.";
         }
+        Werkstoffregeln.Text(fehler, "oberflaeche", "Die Oberfläche", b.Oberflaeche, Vorartikelregeln.OberflaecheMaxLaenge, pflicht: false);
+        if (Vorartikelregeln.Gewichtsfehler(b.GewichtKg) is { } gewicht)
+        {
+            fehler["gewichtKg"] = gewicht;
+        }
         var e = Artikelpruefung.EingabeAus(a, werkstoff);
         e = e with
         {
@@ -267,6 +417,8 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
         }
         ArtikelEndpunkte.Uebernehmen(a, plan!, DateTimeOffset.UtcNow, indexFreigeben: false);
         a.WerkstoffText = text;
+        a.OberflaecheText = b.Oberflaeche is null ? a.OberflaecheText : WerkstoffEndpunkte.Leer(b.Oberflaeche);
+        a.GewichtZeichnungKg = b.GewichtKg ?? a.GewichtZeichnungKg;
         hinweise.AddRange(await FremdeAsync(db, a.KundeSchluessel, a.ZeichnungSchluessel, a.Id, ct));
         return (fehler, hinweise);
     }

@@ -25,7 +25,8 @@ public enum Vorartikelansicht
 }
 
 /// <summary>Einzelne Anlage in MM05; Felder wie <see cref="Vorartikelauftrag"/>, Prüfung am Feld.</summary>
-public sealed record VorartikelEingabe(string? Kunde, string? Zeichnungsnummer, string? Index, string? Bezeichnung, string? Vorlage, string? Werkstoff = null, string? KundenSachnummer = null);
+public sealed record VorartikelEingabe(string? Kunde, string? Zeichnungsnummer, string? Index, string? Bezeichnung, string? Vorlage, string? Werkstoff = null, string? KundenSachnummer = null,
+    string? Oberflaeche = null, decimal? GewichtKg = null);
 
 /// <summary>
 /// Berichtigung eines Vorartikels in MM05; nicht genannte Felder (null) bleiben, eine leere Kann-Angabe wird gelöscht.
@@ -33,7 +34,13 @@ public sealed record VorartikelEingabe(string? Kunde, string? Zeichnungsnummer, 
 /// lässt den Text stehen.
 /// </summary>
 public sealed record VorartikelBerichtigung(int Version, string? Kunde = null, string? Zeichnungsnummer = null, string? Bezeichnung = null, string? Vorlage = null,
-    string? Werkstoff = null, string? WerkstoffNummer = null, string? KundenSachnummer = null);
+    string? Werkstoff = null, string? WerkstoffNummer = null, string? KundenSachnummer = null, string? Oberflaeche = null, decimal? GewichtKg = null);
+
+/// <summary>Nachgereichter Index eines Artikels mit „Index offen“.</summary>
+public sealed record Indexnachtrag(string? Index);
+
+/// <summary>Schon vorhandener Artikel zu Kunde und Zeichnung, bevor etwas erfasst ist.</summary>
+public sealed record BekannteZeichnung(string Artikel, string Bezeichnung, string Status, bool Gesperrt, string? Sperrgrund, string? Vorlage, string? Werkstoff, IReadOnlyList<Artikelindexstand> Indizes);
 
 /// <summary>
 /// Ergebnis der Anlage oder Berichtigung („Berichtigt“) mit dem Stand des Artikels danach. <paramref name="Berichtigbar"/>: der Aufrufer
@@ -48,7 +55,8 @@ public sealed record VorartikelAntwort(string Befund, string Artikel, string Ind
 /// </summary>
 public sealed record Vorartikelzeile(Guid Id, string Nummer, string Bezeichnung, string? Kunde, string? Zeichnungsnummer, string? Index, string? Indexstatus, int WeitereIndizes,
     string? VorlageBezeichnung, string? Werkstoff, string? KundenSachnummer, bool Gesperrt, IReadOnlyList<string> Fehlend, DateTimeOffset ZuletztAm, int Version,
-    Guid? IndexId, string? AktuellerIndex, string? Vorlage, string? WerkstoffNummer, string? WerkstoffText, string? Sperrgrund, bool Berichtigbar);
+    Guid? IndexId, string? AktuellerIndex, string? Vorlage, string? WerkstoffNummer, string? WerkstoffText, string? Sperrgrund, bool Berichtigbar,
+    string? OberflaecheText, decimal? GewichtZeichnungKg);
 
 /// <summary>Arbeitsliste mit Zählern je Ansicht und der Archivfrist des Mandanten.</summary>
 public sealed record Vorartikelliste : Listenseite<Vorartikelzeile>
@@ -102,6 +110,9 @@ internal static class VorartikelEndpunkte
         api.MapGet("/vorartikel", Liste).Seitenweise<Vorartikelzeile>(Sortierung).Berechtigung(MaterialBerechtigungen.VorartikelAnlegen);
         api.MapPost("/vorartikel", Anlegen).Berechtigung(MaterialBerechtigungen.VorartikelAnlegen).ZweiVerbindungen(eigeneGrenze: true);
         api.MapPut("/vorartikel/{id:guid}", Berichtigen).Berechtigung(MaterialBerechtigungen.VorartikelAnlegen).PrueftSelbst(MaterialBerechtigungen.ArtikelAendern);
+        // Schon beim Tippen: gibt es Kunde und Zeichnung, muss nichts noch einmal eingegeben werden.
+        api.MapGet("/vorartikel/bekannt", Bekannt).Berechtigung(MaterialBerechtigungen.VorartikelAnlegen);
+        api.MapPost("/vorartikel/{id:guid}/index", Nachreichen).Berechtigung(MaterialBerechtigungen.VorartikelAnlegen);
         api.MapPost("/vorartikel/archivieren", Archivieren).Berechtigung(MaterialBerechtigungen.ArtikelArchivieren);
         api.MapPut("/vorartikel/einstellung", Einstellung).Berechtigung(MaterialBerechtigungen.ArtikelArchivieren);
         api.MapGet("/artikel/{id:guid}/freigabe", Freigabe).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
@@ -112,7 +123,7 @@ internal static class VorartikelEndpunkte
     private static async Task<IResult> Anlegen(VorartikelEingabe e, IVorartikel vorartikel, MaterialDbContext db, IAktuellerBenutzer benutzer, IBerechtigungen rechte, IEnumerable<IArtikelverwendung> verwendung, CancellationToken ct)
     {
         var r = await vorartikel.AnlegenOderFindenAsync(
-            new Vorartikelauftrag(e.Kunde ?? "", e.Zeichnungsnummer ?? "", e.Index ?? "", e.Bezeichnung ?? "", e.Vorlage ?? "", e.Werkstoff, e.KundenSachnummer), ct);
+            new Vorartikelauftrag(e.Kunde ?? "", e.Zeichnungsnummer ?? "", e.Index ?? "", e.Bezeichnung ?? "", e.Vorlage ?? "", e.Werkstoff, e.KundenSachnummer) { Oberflaeche = e.Oberflaeche, GewichtKg = e.GewichtKg }, ct);
         if (r.Befund == Vorartikelbefund.Abgelehnt)
         {
             return Antworten.Ungueltig("Vorartikel", r.Fehler);
@@ -121,6 +132,32 @@ internal static class VorartikelEndpunkte
         var antwort = new VorartikelAntwort(r.Befund.ToString(), r.Artikel!, r.Index!, r.Status!, r.Hinweise, a.Id, a.Version, r.Gesperrt, r.Sperrgrund,
             Berichtigbar(a, benutzer, await rechte.HatAsync(MaterialBerechtigungen.ArtikelAendern, ct), await MitBelegAsync(verwendung, [a.Nummer], ct)), r.Abweichungen, r.Werkstoffvorschlaege);
         return r.Befund == Vorartikelbefund.Angelegt ? Results.Created($"/api/material/artikel?nummer={r.Artikel}", antwort) : Results.Ok(antwort);
+    }
+
+    /// <summary>Artikel zu Kunde und Zeichnungsnummer (jede Schreibweise); 204, wenn die Zeichnung neu ist.</summary>
+    private static async Task<IResult> Bekannt(string? kunde, string? zeichnungsnummer, IVorartikel vorartikel, MaterialDbContext db, CancellationToken ct)
+    {
+        if ((await vorartikel.BekannteAsync(kunde ?? "", [zeichnungsnummer ?? ""], ct))[0].Artikel is not { } a)
+        {
+            return Results.NoContent();
+        }
+        var sperrgrund = a.Gesperrt ? await db.Artikel.AsNoTracking().Where(x => x.Nummer == a.Nummer).Select(x => x.Sperrgrund).FirstOrDefaultAsync(ct) : null;
+        return Results.Ok(new BekannteZeichnung(a.Nummer, a.Bezeichnung, a.Status, a.Gesperrt, sperrgrund, a.Vorlage, a.LautZeichnung?.Werkstoff ?? a.Werkstoff, a.Indizes ?? []));
+    }
+
+    /// <summary>„Index offen“ ersetzen: darf, wer Vorartikel erfasst (der Vertrieb bekommt den Index vom Kunden).</summary>
+    private static async Task<IResult> Nachreichen(Guid id, Indexnachtrag e, IVorartikel vorartikel, MaterialDbContext db, CancellationToken ct)
+    {
+        if (await db.Artikel.AsNoTracking().Where(x => x.Id == id).Select(x => x.Nummer).FirstOrDefaultAsync(ct) is not { } nummer)
+        {
+            return Antworten.NichtGefunden(Was, id);
+        }
+        if (await vorartikel.IndexNachreichenAsync(nummer, e.Index ?? "", ct) is { } fehler)
+        {
+            return Antworten.Ungueltig(Was, new Dictionary<string, string> { ["index"] = fehler });
+        }
+        db.ChangeTracker.Clear();
+        return Results.Ok(ArtikelEndpunkte.Ausgabe((await LadenAsync(db, id, ct))!, await db.Werkstoffe.AsNoTracking().ToDictionaryAsync(w => w.Id, ct)));
     }
 
     private static bool Berichtigbar(ArtikelEintrag a, IAktuellerBenutzer benutzer, bool darfAendern, HashSet<string> mitBeleg) =>
@@ -244,13 +281,13 @@ internal static class VorartikelEndpunkte
         return belegt;
     }
 
-    /// <summary>Artikel mit irgendeinem Beleg, auch einem abgeschlossenen: der Erfasser darf sie nicht mehr berichtigen.</summary>
+    /// <summary>Artikel, mit denen schon jemand rechnet, auch abgeschlossen: der Erfasser darf sie nicht mehr berichtigen.</summary>
     private static async Task<HashSet<string>> MitBelegAsync(IEnumerable<IArtikelverwendung> verwendung, IReadOnlyCollection<string> nummern, CancellationToken ct)
     {
         var belegt = new HashSet<string>(StringComparer.Ordinal);
         foreach (var v in verwendung)
         {
-            belegt.UnionWith((await v.BelegeAsync(nummern, ct)).Keys);
+            belegt.UnionWith((await v.RechnendeBelegeAsync(nummern, ct)).Keys);
         }
         return belegt;
     }
@@ -263,7 +300,7 @@ internal static class VorartikelEndpunkte
         var fehlend = a.Status == nameof(Artikelstatus.Vorartikel) ? Fehlend(a, w) : [];
         return new(a.Id, a.Nummer, a.Bezeichnung, a.Kunde, a.Zeichnungsnummer, neuester?.Index, neuester?.Status.ToString(), Math.Max(0, a.Indizes.Count - 1),
             vorlage?.Bezeichnung, w?.Bezeichnung, a.KundenSachnummer, a.Gesperrt, [.. fehlend.Keys.Select(Kurz)], a.AngefragtAm > a.GeaendertAm ? a.AngefragtAm.Value : a.GeaendertAm, a.Version,
-            neuester?.Id, a.Zeichnungsindex, a.Vorlage, w?.Nummer, a.WerkstoffText, a.Sperrgrund, berichtigbar);
+            neuester?.Id, a.Zeichnungsindex, a.Vorlage, w?.Nummer, a.WerkstoffText, a.Sperrgrund, berichtigbar, a.OberflaecheText, a.GewichtZeichnungKg);
     }
 
     /// <summary>Was dem Vorartikel zur Freigabe fehlt, ohne die Prüfungen gegen andere Artikel (Liste, Aufgabe „Artikel freigeben“).</summary>

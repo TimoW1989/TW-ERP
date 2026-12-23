@@ -12,9 +12,11 @@ export interface Menuesteuerung { oeffne: () => void }
  * Knopf mit aufklappendem Menü für Befehle („Element hinzufügen“, „Baustein einfügen“); eine Auswahl führt aus und merkt sich
  * nichts – für Werte die Auswahlliste nehmen. Tasten: ↓ ↑ Pos1 Ende, Buchstaben springen zum Kürzel oder Text, Enter führt aus, Esc schließt.
  */
-export function Menueknopf({ id, text, taste, eintraege, onWahl, steuerung, disabled, className }: {
+export function Menueknopf({ id, text, label, taste, eintraege, onWahl, steuerung, disabled, className }: {
   id?: string
   text: string
+  /** Vorgelesener Name, wenn der Text allein nicht sagt, wozu die Befehle gehören (je Tabellenzeile). */
+  label?: string
   /** Tastenkappe im Knopf, z. B. „Einfg“ (die Taste behandelt der Aufrufer und ruft oeffne). */
   taste?: string
   eintraege: readonly Menueeintrag[]
@@ -60,14 +62,14 @@ export function Menueknopf({ id, text, taste, eintraege, onWahl, steuerung, disa
   return (
     <>
       <button ref={knopf} id={id} type="button" className={['tw-btn tw-btn-menue', className ?? ''].filter(Boolean).join(' ')} disabled={disabled || eintraege.length === 0}
-        aria-haspopup="menu" aria-expanded={offen}
+        aria-haspopup="menu" aria-expanded={offen} aria-label={label}
         onClick={() => setOffen((o) => !o)}
         onKeyDown={(e) => { if (!offen && (e.key === 'ArrowDown' || e.key === 'F4')) { e.preventDefault(); e.stopPropagation(); setOffen(true) } }}>
         <span>{text}{taste ? <> <span className="tw-btn-key" aria-hidden="true">{taste}</span></> : null}</span>
       </button>
       {offen ? (
         <Klappe anker={knopf} onSchliessen={schliesse} className="tw-klappe-sp3">
-          <div ref={menue} role="menu" aria-label={text} className="tw-klappe-liste" onKeyDown={onMenueTaste}>
+          <div ref={menue} role="menu" aria-label={label ?? text} className="tw-klappe-liste" onKeyDown={onMenueTaste}>
             {gruppiere(eintraege).map((g) => (
               <div key={`${g.gruppe ?? ''}-${g.start}`} role="group" aria-label={g.gruppe ?? text} className="tw-klappe-gruppe">
                 {g.gruppe ? <div role="presentation" className="tw-klappe-titel">{g.gruppe}</div> : null}

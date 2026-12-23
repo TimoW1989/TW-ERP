@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using TwErp.Kalkulation.Domain;
+using TwErp.Kalkulation.Persistenz.Anfragen;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Data.Suche;
@@ -27,19 +28,40 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
 
     public DbSet<SchemaEintrag> Schemata => Set<SchemaEintrag>();
 
-    /// <summary>Freigegebene, abgelöste und gelöschte Versionen melden, damit die Aufgabe des Vertriebs gleich folgt.</summary>
+    public DbSet<AnfrageEintrag> Anfragen => Set<AnfrageEintrag>();
+
+    public DbSet<AnfragepositionEintrag> Anfragepositionen => Set<AnfragepositionEintrag>();
+
+    /// <summary>
+    /// Freigegebene, abgelöste und gelöschte Versionen melden, damit die Aufgabe des Vertriebs gleich folgt; ebenso Änderungen an Anfragen und Positionen.
+    /// </summary>
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         ChangeTracker.DetectChanges();
         var geaendert = ChangeTracker.Entries<KalkulationEintrag>()
             .Where(e => e.State == EntityState.Modified && e.Property(k => k.Status).IsModified)
             .Select(e => (e.Entity.MandantNummer, e.Entity.Nummer)).ToList();
+        // Kalkulationen einer Anfrage meldet die Anfrage; hängt eine Kalkulation neu an einer Position, entfällt ihre eigene Aufgabe.
+        geaendert.AddRange(ChangeTracker.Entries<AnfragepositionEintrag>().Where(e => e.State == EntityState.Modified && e.Property(p => p.Kalkulation).IsModified && e.Entity.Kalkulation is not null)
+            .Select(e => (e.Entity.MandantNummer, e.Entity.Kalkulation!.Value)));
+        var anfragen = ChangeTracker.Entries<AnfrageEintrag>().Where(e => e.State is EntityState.Added or EntityState.Modified).Select(e => (e.Entity.MandantNummer, e.Entity.Nummer))
+            .Concat(ChangeTracker.Entries<AnfragepositionEintrag>().Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).Select(e => (e.Entity.MandantNummer, Nummer: e.Entity.Anfrage)))
+            .Distinct().ToList();
         var zeilen = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
-        if (geaendert.Count > 0 && Dienst<IAufgabenanstoss>() is { } aufgaben)
+        if (geaendert.Count + anfragen.Count > 0 && Dienst<IAufgabenanstoss>() is { } aufgaben)
         {
             foreach (var mandant in geaendert.GroupBy(g => g.MandantNummer))
             {
                 aufgaben.Anstossen(mandant.Key, Kalkulationsaufgaben.Definition.Kennung, [.. mandant.Select(g => g.Nummer.ToString(CultureInfo.InvariantCulture)).Distinct()]);
+            }
+            // Der Mandant eines neuen Satzes steht erst nach dem Sichern fest; er ist immer der des Kontexts.
+            if (anfragen.Count > 0)
+            {
+                IReadOnlyCollection<string> nummern = [.. anfragen.Select(a => a.Nummer.ToString(CultureInfo.InvariantCulture)).Distinct()];
+                foreach (var automatik in Anfrageaufgabe.Definitionen)
+                {
+                    aufgaben.Anstossen(MandantNummer, automatik.Kennung, nummern);
+                }
             }
         }
         return zeilen;
@@ -50,6 +72,7 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
 
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {
+        modelBuilder.KonfiguriereAnfragen();
         modelBuilder.Entity<KalkulationEintrag>(k =>
         {
             k.ToTable("kalkulation");

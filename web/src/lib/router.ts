@@ -7,6 +7,8 @@
 //   #/kalkulationen → Kalkulationsliste (KA03), #/kalkulationen/12 → Kalkulation 12 bearbeiten (KA02),
 //   #/kalkulation/vorlage/12 → neue Kalkulation mit 12 als Vorlage, #/kalkulation/beispiel → mit dem Beispielteil,
 //   #/kalkulationen/12/1 → Version 1 der Kalkulation 12, #/kalkulation/artikel/50000007 → neue Kalkulation dieses Teils (KA01 50000007),
+//   #/anfragen[/<nr>[/<position>|/staffel]] → Anfragen, Anfrage, Kalkulation einer Position, Staffelübersicht (KA22), #/anfragen-anzeigen[/<nr>] (KA23),
+//   #/anfrage-anlegen (KA21),
 //   #/schnittwerte → Schnittwerte der Detailkalkulation (KA11), #/richtpreise → Richtpreise je Werkstoff (KA13),
 //   #/schemata → Kalkulationsschemata (KS02), #/schemata-anzeigen (KS03), #/schemata/<id> → Schema, #/schema-anlegen[/<id>] (KS01),
 //   #/benutzer[/<id>|/neu] → Benutzer (SU01), #/rollen[/<id>|/neu[/<vorlage>]] → Rollen (PFCG), #/passwort → eigenes Passwort (SU3),
@@ -32,6 +34,12 @@ export type Route =
   | { page: 'kalkulationen' }
   /** Ohne `version` die neueste. */
   | { page: 'kalkulation-bearbeiten'; nummer: number; version?: number }
+  | { page: 'anfragen'; nurAnzeigen?: boolean }
+  | { page: 'anfrage'; nummer: number; nurAnzeigen?: boolean }
+  | { page: 'anfrage-anlegen' }
+  /** Kalkulation zu einer Position der Anfrage. */
+  | { page: 'anfrage-position'; nummer: number; position: number }
+  | { page: 'anfrage-staffel'; nummer: number }
   | { page: 'arbeitsplaetze' }
   | { page: 'arbeitsplatz'; nummer: string }
   | { page: 'arbeitsplatz-anlegen'; vorlage?: string }
@@ -85,6 +93,9 @@ const FEST: Record<string, Route> = {
   '/kalkulation': { page: 'kalkulation' },
   '/kalkulation/beispiel': { page: 'kalkulation', vorlage: 'beispiel' },
   '/kalkulationen': { page: 'kalkulationen' },
+  '/anfragen': { page: 'anfragen' },
+  '/anfragen-anzeigen': { page: 'anfragen', nurAnzeigen: true },
+  '/anfrage-anlegen': { page: 'anfrage-anlegen' },
   '/arbeitsplaetze': { page: 'arbeitsplaetze' },
   '/arbeitsplatz-anlegen': { page: 'arbeitsplatz-anlegen' },
   '/arbeitsplatz-aendern': { page: 'arbeitsplatz-einstieg' },
@@ -132,6 +143,9 @@ export const TCODES: Readonly<Record<string, Route>> = {
   KA03: { page: 'kalkulationen' },
   KA11: { page: 'schnittwerte' },
   KA13: { page: 'richtpreise' },
+  KA21: { page: 'anfrage-anlegen' },
+  KA22: { page: 'anfragen' },
+  KA23: { page: 'anfragen', nurAnzeigen: true },
   KS01: { page: 'schema-anlegen' },
   KS02: { page: 'schemata' },
   KS03: { page: 'schemata', nurAnzeigen: true },
@@ -180,6 +194,13 @@ export function parseHash(hash: string): Route {
   if (t?.[1]) return routeForTcode([t[1], t[2]].filter(Boolean).map((x) => decodeURIComponent(x ?? '')).join(' ')) ?? { page: 'launchpad' }
   const k = /^\/kalkulationen\/(\d+)(?:\/(\d+))?$/.exec(path)
   if (k?.[1]) return { page: 'kalkulation-bearbeiten', nummer: Number(k[1]), ...(k[2] ? { version: Number(k[2]) } : {}) }
+  const an = /^\/(anfragen|anfragen-anzeigen)\/(\d+)(?:\/(\d+|staffel))?$/i.exec(path)
+  if (an?.[1] && an[2]) {
+    const nummer = Number(an[2])
+    if (an[3]?.toLowerCase() === 'staffel') return { page: 'anfrage-staffel', nummer }
+    if (an[3]) return { page: 'anfrage-position', nummer, position: Number(an[3]) }
+    return { page: 'anfrage', nummer, ...(an[1].toLowerCase() === 'anfragen-anzeigen' ? { nurAnzeigen: true } : {}) }
+  }
   const ka = /^\/kalkulation\/artikel\/([^/]+)$/.exec(path)
   if (ka?.[1]) return { page: 'kalkulation', artikel: decodeURIComponent(ka[1]) }
   const kv = /^\/kalkulation\/vorlage\/(\d+)$/.exec(path)
@@ -247,6 +268,11 @@ export function hrefFor(route: Route): string {
     case 'kalkulation': return route.artikel ? `#/kalkulation/artikel/${encodeURIComponent(route.artikel)}` : route.vorlage === 'beispiel' ? '#/kalkulation/beispiel' : route.vorlage ? `#/kalkulation/vorlage/${route.vorlage}` : '#/kalkulation'
     case 'kalkulationen': return '#/kalkulationen'
     case 'kalkulation-bearbeiten': return `#/kalkulationen/${route.nummer}${route.version ? `/${route.version}` : ''}`
+    case 'anfragen': return route.nurAnzeigen ? '#/anfragen-anzeigen' : '#/anfragen'
+    case 'anfrage': return `#/${route.nurAnzeigen ? 'anfragen-anzeigen' : 'anfragen'}/${route.nummer}`
+    case 'anfrage-anlegen': return '#/anfrage-anlegen'
+    case 'anfrage-position': return `#/anfragen/${route.nummer}/${route.position}`
+    case 'anfrage-staffel': return `#/anfragen/${route.nummer}/staffel`
     case 'arbeitsplaetze': return '#/arbeitsplaetze'
     case 'arbeitsplatz': return `#/arbeitsplaetze/${encodeURIComponent(route.nummer)}`
     case 'arbeitsplatz-anlegen': return route.vorlage ? `#/arbeitsplatz-anlegen/${encodeURIComponent(route.vorlage)}` : '#/arbeitsplatz-anlegen'
@@ -308,6 +334,11 @@ export function routeForTcode(input: string): Route | null {
   if (mitNummer?.[1]) return { page: 'arbeitsplatz', nummer: mitNummer[1] }
   const kalk = /^KA02\s+(\d+)(?:\/(\d+))?$/i.exec(ohnePraefix)
   if (kalk?.[1]) return { page: 'kalkulation-bearbeiten', nummer: Number(kalk[1]), ...(kalk[2] ? { version: Number(kalk[2]) } : {}) }
+  const an = /^(KA22|KA23)\s+(\d+)(?:\/(\d+))?$/i.exec(ohnePraefix)
+  if (an?.[1] && an[2]) {
+    if (an[3] && an[1].toUpperCase() === 'KA22') return { page: 'anfrage-position', nummer: Number(an[2]), position: Number(an[3]) }
+    return { page: 'anfrage', nummer: Number(an[2]), ...(an[1].toUpperCase() === 'KA23' ? { nurAnzeigen: true } : {}) }
+  }
   const teil = /^KA01\s+(\S+)$/i.exec(ohnePraefix)
   if (teil?.[1]) return { page: 'kalkulation', artikel: teil[1] }
   // Werkstoffnummern dürfen Leerzeichen enthalten („MW02 EN AW-6082“).
@@ -371,6 +402,11 @@ export function berechtigungFuer(route: Route): string | null {
     case 'kalkulation': return 'kalkulation.kalkulation.anlegen'
     case 'kalkulationen':
     case 'kalkulation-bearbeiten': return 'kalkulation.kalkulation.sehen'
+    case 'anfragen':
+    case 'anfrage':
+    case 'anfrage-staffel': return 'kalkulation.anfrage.sehen'
+    case 'anfrage-anlegen': return 'kalkulation.anfrage.aendern'
+    case 'anfrage-position': return 'kalkulation.kalkulation.aendern'
     case 'schnittwerte': return 'kalkulation.schnittwerte.sehen'
     case 'richtpreise': return 'kalkulation.richtpreis.sehen'
     case 'schemata':
@@ -419,6 +455,8 @@ export function berechtigungFuer(route: Route): string | null {
 const TCODE_JE_SEITE: Partial<Record<Route['page'], string>> = {
   kalkulationen: 'KA03',
   'kalkulation-bearbeiten': 'KA02',
+  'anfrage-position': 'KA22',
+  'anfrage-staffel': 'KA23',
   arbeitsplatz: 'CR02',
   'arbeitsplatz-anlegen': 'CR01',
   'benutzer-detail': 'SU01',
@@ -437,6 +475,7 @@ export function tcodeFuer(route: Route): string | null {
   if (route.page === 'charge' || route.page === 'chargen') return route.nurAnzeigen ? 'MSC3' : 'MSC2'
   if (route.page === 'betriebsmittel' || route.page === 'betriebsmittelliste') return route.nurAnzeigen ? 'CF03' : 'CF02'
   if (route.page === 'partner' || route.page === 'partnerliste') return route.nurAnzeigen ? 'BP03' : 'BP02'
+  if (route.page === 'anfrage' || route.page === 'anfragen') return route.nurAnzeigen ? 'KA23' : 'KA22'
   if (route.page === 'schema' || route.page === 'schemata') return route.nurAnzeigen ? 'KS03' : 'KS02'
   return TCODE_JE_SEITE[route.page] ?? Object.entries(TCODES).find(([, r]) => r.page === route.page)?.[0] ?? null
 }

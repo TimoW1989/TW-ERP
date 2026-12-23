@@ -13,6 +13,9 @@ export function startfeld(seite: ParentNode): HTMLElement | null {
   const suche = seite.querySelector<HTMLElement>('[role="search"] input')
   if (suche && bereit(suche)) return suche
   if (seite.querySelector('fieldset:disabled')) return null
+  // Die Seite nennt ihr erstes sinnvolles Feld selbst, z. B. weil alles davor schon ausgefüllt ist.
+  const genannt = seite.querySelector<HTMLElement>('[data-startfeld]')
+  if (genannt && bereit(genannt)) return genannt
   const alle = [...seite.querySelectorAll<HTMLElement>(FELDER)].filter(bereit)
   return alle.find((el) => el.closest('form')) ?? alle[0] ?? null
 }

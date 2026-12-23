@@ -21,7 +21,8 @@ namespace TwErp.Kalkulation.Persistenz;
 public sealed record Teilauswahl(
     string Nummer, string Bezeichnung, string Status, bool Zeichnungsteil, string? Zeichnungsnummer, string? Kunde,
     IReadOnlyList<Artikelindexstand> Indizes, string? IndexVorschlag, string? Werkstoff, string? Werkstoffbezeichnung, string? Zerspanungsgruppe,
-    decimal DichteGcm3, decimal? StueckgewichtKg, string Form, Artikelmasse? Masse, string? Oberflaeche, string Lagereinheit, int Kalkulationen);
+    decimal DichteGcm3, decimal? StueckgewichtKg, string Form, Artikelmasse? Masse, string? Oberflaeche, string Lagereinheit, int Kalkulationen,
+    Zeichnungsangaben? LautZeichnung = null);
 
 /// <summary>Werkstoff zur Auswahl mit Dichte und Richtpreis.</summary>
 public sealed record Werkstoffauswahl(string Nummer, string Bezeichnung, decimal DichteGcm3, string? Zerspanungsgruppe, decimal? RichtpreisEuro, DateOnly? Richtpreisstand);
@@ -72,7 +73,7 @@ internal static class TeilEndpunkte
             var kg = Umrechner.Umrechnen(new Menge(1m, "STK"), "KG", a.Umrechnung);
             return new Teilauswahl(a.Nummer, a.Bezeichnung, a.Status, a.Zeichnungsteil, a.Zeichnungsnummer, a.Kunde, a.Indizes ?? [],
                 a.AktuellerIndex ?? a.Indizes?.FirstOrDefault(i => i.Status != "Gesperrt")?.Index, a.Werkstoff, w?.Bezeichnung, w?.Zerspanungsgruppe,
-                a.DichteGcm3, kg.Ok ? kg.Wert.Wert : null, a.Form, a.Masse, a.Oberflaeche, a.Lagereinheit, kalkuliert.GetValueOrDefault(a.Nummer));
+                a.DichteGcm3, kg.Ok ? kg.Wert.Wert : null, a.Form, a.Masse, a.Oberflaeche, a.Lagereinheit, kalkuliert.GetValueOrDefault(a.Nummer), a.LautZeichnung);
         }).ToList());
     }
 
@@ -118,7 +119,7 @@ internal static class TeilEndpunkte
     }
 
     /// <summary>Kalkulation auf heutige Stammsätze, Richtpreise und das aktive Schema bringen; jede Änderung steht als Satz in der Liste.</summary>
-    private static async Task<(Kalkulationsauftrag Auftrag, List<string> Abweichungen)> AufHeuteAsync(Kalkulationsauftrag damals, string? index, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
+    internal static async Task<(Kalkulationsauftrag Auftrag, List<string> Abweichungen)> AufHeuteAsync(Kalkulationsauftrag damals, string? index, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
     {
         List<string> abweichungen = [];
         var auftrag = damals;

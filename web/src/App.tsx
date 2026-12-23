@@ -20,6 +20,9 @@ import { RueckfrageDialog } from './components/RueckfrageDialog'
 import { IconHaus, IconMond, IconSonne } from './components/Symbole'
 import { Updatehinweis } from './components/Updatehinweis'
 import { VerlassenDialog } from './components/VerlassenDialog'
+import { AnfragenPage } from './pages/AnfragenPage'
+import { AnfragePage } from './pages/AnfragePage'
+import { AnfragepositionPage } from './pages/AnfragepositionPage'
 import { ArbeitsplaetzePage } from './pages/ArbeitsplaetzePage'
 import { ArbeitsplatzEinstiegPage } from './pages/ArbeitsplatzEinstiegPage'
 import { ArbeitsplatzPage } from './pages/ArbeitsplatzPage'
@@ -45,6 +48,7 @@ import { WerkstoffePage } from './pages/WerkstoffePage'
 import { WerkstoffPage } from './pages/WerkstoffPage'
 import { ChargenlistePage } from './pages/ChargenlistePage'
 import { ChargePage } from './pages/ChargePage'
+import { StaffeluebersichtPage } from './pages/StaffeluebersichtPage'
 import { UpdatePage } from './pages/UpdatePage'
 import { VerwendungsnachweisPage } from './pages/VerwendungsnachweisPage'
 import { BetriebsmittellistePage } from './pages/BetriebsmittellistePage'
@@ -306,6 +310,12 @@ function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | 
     case 'kalkulation': return <KalkulationPage key="kalkulation" nummer={null} vorlage={route.vorlage} artikel={route.artikel} onOpen={navigate} />
     case 'kalkulation-bearbeiten': return <KalkulationPage key="kalkulation" nummer={route.nummer} version={route.version} onOpen={navigate} />
     case 'kalkulationen': return <KalkulationenPage onOpen={navigate} />
+    case 'anfragen': return <AnfragenPage key={route.nurAnzeigen ? 'ka23' : 'ka22'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    // Anlegen und Bearbeiten sind dieselbe Seite; nach dem Anlegen wechselt nur die Adresse.
+    case 'anfrage': return <AnfragePage key={route.nurAnzeigen ? 'anfrage-anzeigen' : 'anfrage'} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'anfrage-anlegen': return <AnfragePage key="anfrage" nummer={null} onOpen={navigate} />
+    case 'anfrage-position': return <AnfragepositionPage key={`${route.nummer}-${route.position}`} nummer={route.nummer} position={route.position} onOpen={navigate} />
+    case 'anfrage-staffel': return <StaffeluebersichtPage key={route.nummer} nummer={route.nummer} onOpen={navigate} />
     case 'arbeitsplaetze': return <ArbeitsplaetzePage onOpen={navigate} />
     // Anlegen und Ändern sind dieselbe Seite: nach dem Anlegen wechselt nur die Adresse, Meldung und Formular bleiben.
     case 'arbeitsplatz': return <ArbeitsplatzPage key="arbeitsplatz" nummer={route.nummer} onOpen={navigate} />
