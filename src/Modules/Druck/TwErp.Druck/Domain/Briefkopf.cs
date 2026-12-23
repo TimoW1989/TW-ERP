@@ -6,19 +6,23 @@ internal sealed record Logo(byte[] Inhalt, bool Png, int Breite, int Hoehe);
 /// <summary>Absenderangaben des Mandanten, schon in der Sprache des Belegs.</summary>
 /// <param name="Absenderzeile">Kleine Zeile über der Anschrift im Fensterfeld.</param>
 /// <param name="Kopfzeilen">Text unter dem Firmennamen.</param>
-/// <param name="Fuss">Bis zu vier Spalten im Seitenfuß.</param>
-internal sealed record Briefkopf(string Firma, string? Absenderzeile, string? Kopfzeilen, IReadOnlyList<string> Fuss, Logo? Logo);
+/// <param name="Fuss">Spalten im Seitenfuß.</param>
+internal sealed record Briefkopf(string Firma, string? Absenderzeile, string? Kopfzeilen, IReadOnlyList<string> Fuss, Logo? Logo)
+{
+    /// <summary>Absätze über die ganze Breite unter den Spalten.</summary>
+    public IReadOnlyList<string> Fusszeilen { get; init; } = [];
+}
 
-/// <summary>Grenzen der Pflege (OVT1); darüber passt der Briefkopf nicht mehr auf die Seite.</summary>
+/// <summary>Grenzen der Pflege (OVT1, OX02); darüber passt der Briefkopf nicht mehr auf die Seite.</summary>
 internal static class Briefkopfregeln
 {
-    public const int FirmaMaxLaenge = 100;
     public const int AbsenderMaxLaenge = 120;
     public const int KopfMaxLaenge = 300;
     public const int KopfMaxZeilen = 4;
-    public const int FussMaxLaenge = 300;
-    public const int FussMaxZeilen = 6;
-    public const int Fussspalten = 4;
+
+    /// <summary>Fasst auch die vier Spalten zu je 300 Zeichen, die der Seitenfuß bis v2026.12.21 hatte.</summary>
+    public const int ZusatzMaxLaenge = 1300;
+    public const int ZusatzMaxZeilen = 6;
 
     /// <summary>Zeilenumbrüche vereinheitlichen, Ränder abschneiden; leer wird null.</summary>
     public static string? Leer(string? text)

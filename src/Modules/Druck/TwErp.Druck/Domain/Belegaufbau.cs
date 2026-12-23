@@ -37,6 +37,8 @@ internal sealed class Belegaufbau
 
     private const double Zeile = 12;
     private const double Absatzzeile = 12.5;
+    private const double Fusszeile = 8.6;
+    private const double Fussluft = 4;
 
     /// <summary>Bis zu so vielen Zeilen bleibt eine Position zusammen.</summary>
     private const int Zusammen = 8;
@@ -47,23 +49,59 @@ internal sealed class Belegaufbau
     private readonly List<string> _unbekannt = [];
     private readonly List<string> _hinweise = [];
     private readonly List<List<Element>> _seiten = [];
-    private readonly List<List<string>> _fuss;
+    private readonly bool _demo;
+    private readonly List<(double X, List<string> Zeilen)> _fuss;
+    private readonly List<string> _fusszeilen;
     private readonly double _fussOben;
     private readonly double _unten;
     private readonly string _titel;
     private double _y;
     private decimal _laufend;
 
-    private Belegaufbau(Beleg beleg, Briefkopf kopf, IReadOnlyDictionary<string, string> zaehleinheiten)
+    private Belegaufbau(Beleg beleg, Briefkopf kopf, IReadOnlyDictionary<string, string> zaehleinheiten, bool demo)
     {
         _beleg = beleg;
         _kopf = kopf;
         _einheiten = zaehleinheiten;
-        var spalten = Math.Max(1, kopf.Fuss.Count);
-        _fuss = [.. kopf.Fuss.Select(f => Belegsatz.Umbrechen(Rein(f), Schrift.Normal, 7, (Satzbreite / spalten) - 8))];
-        _fussOben = Seitenhoehe - 26 - (8.6 * _fuss.Select(f => f.Count).DefaultIfEmpty(0).Max());
+        _demo = demo;
+        _fuss = Spalten([.. kopf.Fuss.Select(Rein)]);
+        _fusszeilen = [.. kopf.Fusszeilen.SelectMany(f => Belegsatz.Umbrechen(Rein(f), Schrift.Normal, 7, Satzbreite))];
+        var spaltenzeilen = _fuss.Select(f => f.Zeilen.Count).DefaultIfEmpty(0).Max();
+        _fussOben = Seitenhoehe - 26 - (Fusszeile * (spaltenzeilen + _fusszeilen.Count)) - (_fusszeilen.Count > 0 ? Fussluft : 0);
         _unten = _fussOben - 24;
         _titel = $"{Art(beleg.Art, beleg.Sprache)} {Rein(beleg.Nummer)}{(beleg.Version > 1 ? $" – Version {beleg.Version}" : "")}";
+    }
+
+    /// <summary>
+    /// Spalten so breit, wie ihr Inhalt es braucht: Zuerst bekommt jede ihr längstes Wort (die IBAN soll nicht umbrechen), den Rest teilen sie
+    /// nach dem, was ihnen bis zur längsten Zeile fehlt.
+    /// </summary>
+    private static List<(double X, List<string> Zeilen)> Spalten(IReadOnlyList<string> texte)
+    {
+        const double abstand = 10;
+        const double hoechstens = 130;
+        if (texte.Count == 0)
+        {
+            return [];
+        }
+        double Breite(IEnumerable<string> stuecke) => stuecke.Select(t => Schrift.Normal.Breite(t, 7) + 0.1).DefaultIfEmpty(0).Max();
+        var platz = Satzbreite - (abstand * (texte.Count - 1));
+        var mindestens = texte.Select(t => Math.Min(hoechstens, Breite(t.Split('\n', ' ')))).ToList();
+        var gewuenscht = texte.Select((t, i) => Math.Max(mindestens[i], Breite(t.Split('\n')))).ToList();
+        // Reicht der Platz nicht einmal für die längsten Wörter, schrumpfen alle Spalten gleich und lange Wörter brechen um.
+        var enge = Math.Min(1, platz / mindestens.Sum());
+        var rest = Math.Max(0, platz - mindestens.Sum());
+        var fehlt = Math.Max(1, gewuenscht.Sum() - mindestens.Sum());
+        var gleich = Math.Max(0, platz - gewuenscht.Sum()) / texte.Count;
+        List<(double X, List<string> Zeilen)> spalten = [];
+        var x = Links;
+        for (var i = 0; i < texte.Count; i++)
+        {
+            var breite = (mindestens[i] * enge) + ((gewuenscht[i] - mindestens[i]) * Math.Min(1, rest / fehlt)) + gleich;
+            spalten.Add((x, Belegsatz.Umbrechen(texte[i], Schrift.Normal, 7, breite)));
+            x += breite + abstand;
+        }
+        return spalten;
     }
 
     private bool Deutsch => _beleg.Sprache == Belegsprache.De;
@@ -75,12 +113,17 @@ internal sealed class Belegaufbau
     /// <summary>Unterkante für Positionen; mit Summe bleibt Platz für den Übertrag.</summary>
     private double TabelleUnten => _unten - (MitSumme ? Zeile + 4 : 0);
 
-    public static (IReadOnlyList<IReadOnlyList<Element>> Seiten, string Titel, IReadOnlyList<string> Hinweise) Anordnen(Beleg beleg, Briefkopf kopf, IReadOnlyDictionary<string, string> zaehleinheiten)
+    public static (IReadOnlyList<IReadOnlyList<Element>> Seiten, string Titel, IReadOnlyList<string> Hinweise) Anordnen(Beleg beleg, Briefkopf kopf, IReadOnlyDictionary<string, string> zaehleinheiten, bool demo)
     {
-        var a = new Belegaufbau(beleg, kopf, zaehleinheiten);
+        var a = new Belegaufbau(beleg, kopf, zaehleinheiten, demo);
         a.ErsteSeite();
         a.Absaetze(beleg.Kopftext);
         a.Positionen();
+        foreach (var p in beleg.Pflichtangaben.Where(p => p.Art == Belegpflicht.Steuerausweis))
+        {
+            a._y += 6;
+            a.Absaetze(p.Wert);
+        }
         if (Briefkopfregeln.Leer(beleg.Fusstext) is { } fusstext)
         {
             a._y += 12;
@@ -97,7 +140,23 @@ internal sealed class Belegaufbau
     public static string Art(Belegart art, Belegsprache sprache) => (art, sprache) switch
     {
         (Belegart.Angebot, Belegsprache.En) => "Quotation",
+        (Belegart.Auftragsbestaetigung, Belegsprache.De) => "Auftragsbestätigung",
+        (Belegart.Auftragsbestaetigung, _) => "Order confirmation",
+        (Belegart.Lieferschein, Belegsprache.En) => "Delivery note",
+        (Belegart.Rechnung, Belegsprache.En) => "Invoice",
+        (Belegart.Gutschrift, Belegsprache.En) => "Credit note",
+        (Belegart.Bestellung, Belegsprache.En) => "Purchase order",
+        (Belegart.Lieferantenanfrage, Belegsprache.De) => "Anfrage",
+        (Belegart.Lieferantenanfrage, _) => "Request for quotation",
+        (Belegart.Mahnung, Belegsprache.En) => "Payment reminder",
         _ => art.ToString(),
+    };
+
+    private string Pflichtname(Belegpflicht art) => art switch
+    {
+        Belegpflicht.Leistungszeitpunkt when _beleg.Art == Belegart.Lieferschein => T("Liefertag", "Delivery date"),
+        Belegpflicht.Leistungszeitpunkt => T("Leistung", "Date of supply"),
+        _ => T("Zu Rechnung", "For invoice"),
     };
 
     private string T(string de, string en) => Deutsch ? de : en;
@@ -108,22 +167,30 @@ internal sealed class Belegaufbau
     /// <summary>Angabe, die einzeilig gedacht ist: Zeilenumbrüche darin werden Leerzeichen.</summary>
     private string Einzeilig(string? text) => Rein(text).Replace('\n', ' ').Trim();
 
-    private string? Zustand => _beleg.Zustand switch
+    /// <summary>Aufdruck und Zeile am oberen Rand; das Kennzeichen „Demobeleg“ geht allem vor, der Zustand steht dann nur in der Zeile.</summary>
+    private (string Aufdruck, string Zeile)? Kennzeichen()
     {
-        Belegzustand.Entwurf => T("Entwurf – kein gültiger Beleg", "Draft – not a valid document"),
-        Belegzustand.Muster => T("Muster mit erfundenen Daten – kein gültiger Beleg", "Specimen with fictitious data – not a valid document"),
-        _ => null,
-    };
+        var zustand = _beleg.Zustand switch
+        {
+            Belegzustand.Entwurf => T("Entwurf", "Draft"),
+            Belegzustand.Muster => T("Muster mit erfundenen Daten", "Specimen with fictitious data"),
+            _ => null,
+        };
+        var ungueltig = T(" – kein gültiger Beleg", " – not a valid document");
+        return _demo ? (Demobeleg.Wort, Demobeleg.Wort + (zustand is null ? "" : " – " + zustand) + ungueltig)
+            : zustand is null ? null
+            : (_beleg.Zustand == Belegzustand.Entwurf ? T("ENTWURF", "DRAFT") : T("MUSTER", "SPECIMEN"), zustand + ungueltig);
+    }
 
     private void NeuesBlatt()
     {
         _seiten.Add([]);
-        if (Zustand is not { } zustand)
+        if (Kennzeichen() is not var (aufdruck, zeile))
         {
             return;
         }
-        Seite.Add(new Aufdruck(_beleg.Zustand == Belegzustand.Entwurf ? T("ENTWURF", "DRAFT") : T("MUSTER", "SPECIMEN")));
-        Seite.Add(new Textelement((Seitenbreite - Schrift.Fett.Breite(zustand, 9)) / 2, 20, 9, zustand, Fett: true));
+        Seite.Add(new Aufdruck(aufdruck));
+        Seite.Add(new Textelement((Seitenbreite - Schrift.Fett.Breite(zeile, 9)) / 2, 20, 9, zeile, Fett: true));
     }
 
     private void ErsteSeite()
@@ -180,6 +247,7 @@ internal sealed class Belegaufbau
         [
             new(T("Nummer", "Number"), _beleg.Nummer),
             new(T("Datum", "Date"), Belegsatz.Datum(_beleg.Datum, _beleg.Sprache)),
+            .. _beleg.Pflichtangaben.Where(p => p.Art != Belegpflicht.Steuerausweis).Select(p => new Belegangabe(Pflichtname(p.Art), p.Wert)),
             .. _beleg.Bezug,
         ];
         foreach (var a in angaben)
@@ -451,18 +519,17 @@ internal sealed class Belegaufbau
             var seite = _seiten[s];
             var zahl = T($"Seite {s + 1} von {_seiten.Count}", $"Page {s + 1} of {_seiten.Count}");
             seite.Add(new Textelement(Rechts - Schrift.Normal.Breite(zahl, 8), _fussOben - 10, 8, zahl));
-            if (_fuss.Count == 0)
+            if (_fuss.Count == 0 && _fusszeilen.Count == 0)
             {
                 continue;
             }
             seite.Add(new Linie(Links, _fussOben - 4, Rechts, _fussOben - 4, 0.4));
-            for (var i = 0; i < _fuss.Count; i++)
+            foreach (var (x, zeilen) in _fuss)
             {
-                for (var z = 0; z < _fuss[i].Count; z++)
-                {
-                    seite.Add(new Textelement(Links + (i * Satzbreite / _fuss.Count), _fussOben + 4 + (z * 8.6), 7, _fuss[i][z], Grau: true));
-                }
+                seite.AddRange(zeilen.Select((z, i) => new Textelement(x, _fussOben + 4 + (i * Fusszeile), 7, z, Grau: true)));
             }
+            var ab = Seitenhoehe - 22 - (Fusszeile * _fusszeilen.Count);
+            seite.AddRange(_fusszeilen.Select((z, i) => new Textelement(Links, ab + (i * Fusszeile), 7, z, Grau: true)));
         }
     }
 

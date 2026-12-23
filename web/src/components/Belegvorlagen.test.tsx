@@ -7,7 +7,7 @@ import { Dokumentekarte } from './dokumente/Dokumentekarte'
 
 const antwort = (daten: unknown, status = 200) => new Response(status === 204 ? null : JSON.stringify(daten), { status, headers: { 'Content-Type': 'application/json' } })
 const gesendet: { methode: string; pfad: string; koerper: unknown }[] = []
-const kopf = { firma: 'Prüfwerk', absenderzeile: null, kopfzeilen: null, fuss: ['Zeile', null, null, null], fussEn: [null, null, null, null], logo: null, version: 3 }
+const kopf = { absenderzeile: 'Prüfwerk', kopfzeilen: null, zusatz: 'Früherer Fuß', zusatzEn: null, zusatzPruefen: true, logo: null, version: 3 }
 const text = { id: 't1', kennung: 'ANG-KOPF', belegart: 'Angebot', platz: 'Kopf', sprache: 'De', bezeichnung: 'Einleitung', text: 'Hallo', partner: null, partnername: null, vorgabe: true, version: 2 }
 const dokument = (art: string, id: string) => ({ id, art, dateiname: `${id}.pdf`, stand: 1, versionen: [{ nummer: 1, dateiname: `${id}.pdf`, groesse: 10, ansicht: true, abgelegtAm: '2026-12-23T08:00:00Z', abgelegtVon: 'x', grund: null }], entfernt: null })
 
@@ -37,14 +37,25 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 it('sichert den Briefkopf mit der gelesenen Version und weist auf die fachkundige Prüfung hin', async () => {
   render(mitRechten(['druck.vorlage.aendern', 'partner.stamm.sehen'], <BelegvorlagenPage />))
-  const firma = await screen.findByLabelText(/^Firma/)
-  await waitFor(() => expect((firma as HTMLInputElement).value).toBe('Prüfwerk'))
+  const zeile = await screen.findByLabelText(/^Absenderzeile/)
+  await waitFor(() => expect((zeile as HTMLInputElement).value).toBe('Prüfwerk'))
   expect(screen.getByText('Fachkundig prüfen.')).toBeTruthy()
-  fireEvent.change(firma, { target: { value: 'Prüfwerk GmbH' } })
+  fireEvent.change(zeile, { target: { value: 'Prüfwerk GmbH' } })
   expect(screen.getByText('Zeigt den gesicherten Stand, nicht die Eingaben links.')).toBeTruthy()
   fireEvent.keyDown(window, { key: 's', ctrlKey: true })
   await screen.findByText('Briefkopf gesichert.')
-  expect(gesendet).toEqual([{ methode: 'PUT', pfad: '/api/druck/briefkopf', koerper: { firma: 'Prüfwerk GmbH', absenderzeile: '', kopfzeilen: '', fuss: ['Zeile', '', '', ''], fussEn: ['', '', '', ''], version: 3 } }])
+  expect(gesendet).toEqual([{ methode: 'PUT', pfad: '/api/druck/briefkopf', koerper: { absenderzeile: 'Prüfwerk GmbH', kopfzeilen: '', zusatz: 'Früherer Fuß', zusatzEn: '', zusatzPruefen: true, version: 3 } }])
+})
+
+it('meldet den übernommenen Seitenfuß, bis ihn jemand geprüft oder geändert hat', async () => {
+  render(mitRechten(['druck.vorlage.aendern', 'partner.stamm.sehen'], <BelegvorlagenPage />))
+  expect(await screen.findByText('Früheren Seitenfuß prüfen.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Geprüft' }))
+  await waitFor(() => expect(gesendet[0]?.koerper).toMatchObject({ zusatz: 'Früherer Fuß', zusatzPruefen: false }))
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: /^Briefkopf sichern/ }).disabled).toBe(false))
+  fireEvent.change(screen.getByLabelText(/^Zusatz im Seitenfuß/), { target: { value: 'Kurz' } })
+  fireEvent.click(screen.getByRole('button', { name: /^Briefkopf sichern/ }))
+  await waitFor(() => expect(gesendet[1]?.koerper).toMatchObject({ zusatz: 'Kurz', zusatzPruefen: false }))
 })
 
 it('überträgt kein unpassendes Logo', async () => {

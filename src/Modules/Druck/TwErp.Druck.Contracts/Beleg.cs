@@ -6,6 +6,15 @@ namespace TwErp.Druck.Contracts;
 public enum Belegart
 {
     Angebot,
+    Auftragsbestaetigung,
+    Lieferschein,
+    Rechnung,
+    Gutschrift,
+    Bestellung,
+
+    /// <summary>Anfrage an einen Lieferanten.</summary>
+    Lieferantenanfrage,
+    Mahnung,
 }
 
 public enum Belegsprache
@@ -24,7 +33,7 @@ public enum Belegzustand
 
 /// <summary>
 /// Neutrales Belegmodell: fertige Texte und Werte, wie sie auf dem Papier stehen sollen. Der Belegdienst ordnet an, bricht um und prüft die
-/// Rechnung, er berechnet keinen Preis. Absender, Logo und Seitenfuß kommen aus dem Briefkopf des Mandanten.
+/// Rechnung, er berechnet keinen Preis. Absender, Logo und Seitenfuß kommen aus den Firmendaten des Mandanten.
 /// </summary>
 /// <param name="Nummer">Belegnummer, z. B. die Angebotsnummer.</param>
 public sealed record Beleg(Belegart Art, string Nummer, DateOnly Datum)
@@ -55,6 +64,12 @@ public sealed record Beleg(Belegart Art, string Nummer, DateOnly Datum)
 
     /// <summary>Text nach den Positionen (Bedingungen, Schlussformel); Zeilenumbrüche bleiben.</summary>
     public string? Fusstext { get; init; }
+
+    /// <summary>
+    /// Angaben, die der Gesetzgeber von dieser Belegart verlangt und die nur der Aufrufer kennt. Der Belegdienst druckt sie mit fester
+    /// Bezeichnung und lehnt den endgültigen Beleg ab, wenn eine nötige fehlt.
+    /// </summary>
+    public IReadOnlyList<Pflichtangabe> Pflichtangaben { get; init; } = [];
 }
 
 public sealed record Belegangabe(string Bezeichnung, string Wert);
@@ -98,11 +113,25 @@ public sealed record Summenzeile(string Bezeichnung, decimal Betrag, Summenart A
 /// <param name="Pruefsumme">SHA-256 des PDF (hexadezimal, klein), dieselbe wie im Modul Dokumente.</param>
 /// <param name="Hinweise">Nichts davon hält den Beleg auf: nicht darstellbare Zeichen, fehlender Briefkopf im Entwurf.</param>
 /// <param name="Fehler">Gefüllt, wenn <paramref name="Pdf"/> fehlt.</param>
-public sealed record Druckergebnis(byte[]? Pdf, string? Pruefsumme, int Seiten, IReadOnlyList<string> Hinweise, IReadOnlyList<string> Fehler);
+public sealed record Druckergebnis(byte[]? Pdf, string? Pruefsumme, int Seiten, IReadOnlyList<string> Hinweise, IReadOnlyList<string> Fehler)
+{
+    /// <summary>
+    /// Ein Demobeleg gilt nicht: Demomandant oder Installation, die nicht eindeutig produktiv ist. Das entscheidet nur der Server. Wer aus
+    /// demselben Vorgang weitere Daten erzeugt (E-Rechnung, Versand), übernimmt das Kennzeichen.
+    /// </summary>
+    public bool Demobeleg { get; init; }
+
+    /// <summary>Name, unter dem der Beleg abgelegt und versendet wird; ein Demobeleg ist auch daran zu erkennen.</summary>
+    public string? Dateiname { get; init; }
+
+    /// <summary>Fehlende Pflichtangaben mit Sprungziel; jede steht als Text auch in <see cref="Fehler"/>.</summary>
+    public IReadOnlyList<FehlendeAngabe> Fehlend { get; init; } = [];
+}
 
 /// <summary>
-/// Belegdienst (docs/konzepte/angebot.md, Abschnitt 8). Gleicher Beleg und gleicher Briefkopf ergeben Byte für Byte dasselbe PDF. Rechte prüft
-/// hier niemand: Wer den Beleg zusammenstellt, darf seine Werte schon sehen. Ablegen (Dokumentart „Angebot“) ist Sache des Aufrufers.
+/// Belegdienst (docs/konzepte/angebot.md, Abschnitt 8). Gleicher Beleg und gleiche Firmendaten ergeben Byte für Byte dasselbe PDF. Rechte prüft
+/// hier niemand: Wer den Beleg zusammenstellt, darf seine Werte schon sehen. Ablegen ist Sache des Aufrufers, unter
+/// <see cref="Druckergebnis.Dateiname"/>; der abgelegte Beleg behält die Firmendaten von damals.
 /// </summary>
 public interface IBelegdruck
 {

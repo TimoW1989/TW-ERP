@@ -859,17 +859,28 @@ Projekten dieselbe Datei). Programm, Bibliotheken und Sprachdaten landen mit dem
 ### Belegdruck
 
 `IBelegdruck.ErzeugenAsync(Beleg)` macht aus einem neutralen Belegmodell ein PDF; `Beleg` enthält fertige Texte und Beträge, gerechnet wird hier nichts. Das Fachmodul legt das Ergebnis selbst über
-`IDokumentablage` mit der Dokumentart `Angebot` ab. Danach ist es fest: keine neue Version, keine andere Art, kein Entfernen, auch nicht für den Administrator; dieselbe Datei noch einmal abgelegt
+`IDokumentablage` mit der Dokumentart `Angebot` unter `Druckergebnis.Dateiname` ab. Danach ist es fest: keine neue Version, keine andere Art, kein Entfernen, auch nicht für den Administrator; dieselbe Datei noch einmal abgelegt
 ergibt `Vorhanden`.
 
-| Methode | Pfad unter `/api/druck` (alle `druck.vorlage.aendern`) | Antwort |
+| Methode | Pfad unter `/api/druck` (`druck.vorlage.aendern`, Bank ändern `druck.bankverbindung.aendern`) | Antwort |
 |---|---|---|
-| GET | `/stamm` | Belegarten, Platzhalter, Grenzen des Logos (ohne Datenbank) |
-| GET, PUT | `/briefkopf`, GET `/briefkopf/aenderungen` | `{ firma, absenderzeile, kopfzeilen, fuss[4], fussEn[4], logo, version }`; `version` 0 = noch nicht gepflegt |
+| GET | `/stamm` | Belegarten, Rechtsformen mit Pflichtfeldern, Funktionen, Platzhalter, Grenzen des Logos (ohne Datenbank) |
+| GET, PUT | `/firma`, GET `/firma/aenderungen` | `{ daten, version }`; unvollständig erlaubt, falsch nicht (400 je Feld) |
+| GET | `/pruefliste` | je Belegart die Pflichtangaben mit Grundlage, Feld und Stand; `erfuellt` null = kommt vom Beleg |
+| GET, POST, PUT, DELETE | `/bankverbindungen[/{id}]`, GET `/bankverbindungen/aenderungen` | genau ein Standard; löschen geht erst, wenn ein anderer Standard ist |
+| GET, PUT | `/briefkopf`, GET `/briefkopf/aenderungen` | `{ absenderzeile, kopfzeilen, zusatz, zusatzEn, zusatzPruefen, logo, version }`; `version` 0 = noch nicht gepflegt |
 | GET, PUT, DELETE | `/briefkopf/logo` | PUT `{ dateiname, inhalt (Base64), version }`; PNG oder JPEG am Inhalt erkannt, bis 1 MB und 2000 Bildpunkte je Kante |
 | GET, POST, PUT, DELETE | `/textbausteine[/{id}]`, `…/aenderungen` | je Kennung und Sprache einer; Vorgabe je Platz, Sprache und Kunde höchstens eine |
-| GET | `/muster?sprache=De\|En&umfang=Kurz\|Lang\|Staffel` | PDF mit erfundenen Positionen, auf jeder Seite als Muster gekennzeichnet; wird nicht abgelegt |
+| GET | `/muster?sprache=De\|En&umfang=Kurz\|Lang\|Staffel&belegart=…` | PDF mit erfundenen Positionen, auf jeder Seite als Muster gekennzeichnet; wird nicht abgelegt |
 
+- **Pflichtangaben:** `Domain/Pruefliste.cs` ist die Liste als Daten (Belegart, Rechtsform, Grundlage, Pflicht oder Hinweis), `Rechtsformregel` sagt, was eine Rechtsform verlangt. Fehlt etwas, lehnt
+  `ErzeugenAsync` den endgültigen Beleg ab; `Druckergebnis.Fehlend` nennt es mit Sprungziel (`#/t/OX02?feld=sitz`). Entwurf und Muster gehen, mit Hinweis. Was nur der Beleg weiß (Leistungszeitpunkt,
+  Steuerausweis, Bezug auf die Rechnung), gibt das Fachmodul als `Beleg.Pflichtangaben` mit; der Belegdienst druckt es. Eine neue Belegart: `Belegart` ergänzen, Zeilen in die Prüfliste, Name in
+  `Belegaufbau.Art`.
+- **Seitenfuß:** `Belegfuss` baut ihn aus den Feldern, in der Sprache des Belegs. Bank: gültig am Belegdatum, dann Währung, Vorbelegung der Belegart, Standard; dazu die als „immer nennen“ markierten, zusammen
+  höchstens drei. Eine IBAN bricht nicht um.
+- **Demobeleg:** Echt ist ein Beleg nur bei `Umgebung:Kennung=prod` und einem Mandanten, der kein Demomandant ist; alles andere trägt „DEMOBELEG“ auf jeder Seite, im Dateinamen und in den Metadaten. Das gilt auch
+  für die Entwicklung ohne Kennung. Es gibt keinen Schalter. Wer weitere Daten zum Beleg erzeugt, übernimmt `Druckergebnis.Demobeleg`.
 - **Gleiche Daten, gleiche Datei:** kein Erstellzeitpunkt im PDF, die Kennung ist aus dem Inhalt gerechnet. Das gilt bei gleicher Programmfassung; ein abgelegter Beleg wird deshalb nie neu erzeugt.
 - **Bibliothek:** PdfPig 0.1.16 (Apache-2.0), rein verwaltet, ohne Folgepakete; Umbruch, Übertrag und Kopf macht das Modul selbst. Geprüft am 23.12.2026: PDFsharp/MigraDoc ist seit 6.5.0 AGPL-3.0 oder
   kommerziell, SkiaSharp bringt große native Bibliotheken mit, QuestPDF nennt eine eigene Lizenz (Text nicht gelesen).

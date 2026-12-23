@@ -20,30 +20,36 @@ internal sealed class DruckDemodaten(DruckDbContext db) : IDemodaten
         ("ANG-FREIMASS", Textplatz.Position, Belegsprache.De, "Freimaßtoleranz (Beispiel)", "Freimaßtoleranzen nach Zeichnung.", false),
     ];
 
+    /// <summary>Name des Demobriefkopfs bis v2026.12.21.</summary>
+    private const string AlterName = "Demofirma (erfunden)";
+
+    /// <summary>Erfunden: Nummern aus Nullen mit passender Prüfziffer, Adressen unter <c>.example</c>.</summary>
+    internal static Firmendaten Demofirma { get; } = new()
+    {
+        Firma = "Demofirma GmbH (erfunden)",
+        Rechtsform = Rechtsform.GmbH,
+        Strasse = "Beispielstraße 1",
+        Plz = "12345",
+        Ort = "Musterstadt",
+        Sitz = "Musterstadt",
+        Telefon = "000 000000",
+        EMail = "info@demofirma.example",
+        Internet = "www.demofirma.example",
+        Registergericht = "Amtsgericht Musterstadt",
+        Registernummer = "HRB 0000",
+        Vertretung = [new("Alex", "Beispiel", Funktion.Geschaeftsfuehrung), new("Kim", "Muster", Funktion.Geschaeftsfuehrung)],
+        UstIdNr = "DE000000003",
+        Agb = "Es gelten unsere Allgemeinen Geschäftsbedingungen (Beispiel): www.demofirma.example/agb",
+        AgbEn = "Our general terms and conditions apply (sample): www.demofirma.example/agb",
+    };
+
+    internal static Bank Demobank { get; } = new("DE09000000000000000001", null, "Musterbank (erfunden)", null, "EUR", Standard: true, ImmerNennen: false, null, null, []);
+
     /// <summary>Idempotent: Fehlendes wird angelegt, Vorhandenes bleibt.</summary>
     public async Task AnlegenAsync(string mandant, CancellationToken ct = default)
     {
         var jetzt = DateTimeOffset.UtcNow;
-        if (!await db.Briefkoepfe.IgnoreQueryFilters().AnyAsync(b => b.MandantNummer == mandant, ct))
-        {
-            db.Briefkoepfe.Add(new BriefkopfEintrag
-            {
-                Id = Guid.CreateVersion7(),
-                MandantNummer = mandant,
-                Firma = "Demofirma (erfunden)",
-                Absenderzeile = "Demofirma (erfunden) · Beispielstraße 1 · 12345 Musterstadt",
-                Kopfzeilen = "Alle Angaben auf diesem Briefkopf sind Beispiele.",
-                Fuss1 = "Demofirma (erfunden)\nBeispielstraße 1\n12345 Musterstadt",
-                Fuss2 = "Telefon 000 000000\ninfo@demofirma.example",
-                Fuss3 = "Pflichtangaben:\nvor dem ersten echten Beleg\nfachkundig prüfen",
-                FussEn1 = "Demofirma (fictitious)\nBeispielstraße 1\n12345 Musterstadt, Germany",
-                FussEn2 = "Phone +00 000 000000\ninfo@demofirma.example",
-                FussEn3 = "Mandatory details:\nto be reviewed by an expert\nbefore the first real document",
-                ErstelltAm = jetzt,
-                GeaendertAm = jetzt,
-                Version = 1,
-            });
-        }
+        await FirmaAsync(mandant, jetzt, ct);
         if (!await db.Logos.IgnoreQueryFilters().AnyAsync(l => l.MandantNummer == mandant, ct))
         {
             var logo = new LogoEintrag { Id = Guid.CreateVersion7(), MandantNummer = mandant, ErstelltAm = jetzt, Version = 1 };
@@ -72,9 +78,51 @@ internal sealed class DruckDemodaten(DruckDbContext db) : IDemodaten
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>
+    /// Vollständige, erfundene Firmendaten. Ein Demomandant aus v2026.12.21 hat den alten Demobriefkopf übernommen; hat ihn niemand
+    /// angefasst (Version 1, alter Name), weicht auch er den neuen Angaben.
+    /// </summary>
+    private async Task FirmaAsync(string mandant, DateTimeOffset jetzt, CancellationToken ct)
+    {
+        var firma = await db.Firmen.IgnoreQueryFilters().Include(f => f.Vertretung).FirstOrDefaultAsync(f => f.MandantNummer == mandant, ct);
+        var kopf = await db.Briefkoepfe.IgnoreQueryFilters().FirstOrDefaultAsync(b => b.MandantNummer == mandant, ct);
+        var alt = firma is { Firma: AlterName, Version: 1, Strasse: null };
+        if (firma is null || alt)
+        {
+            if (firma is null)
+            {
+                firma = new() { Id = Guid.CreateVersion7(), MandantNummer = mandant, ErstelltAm = jetzt, Version = 1 };
+                db.Firmen.Add(firma);
+            }
+            firma.Setzen(Demofirma);
+            firma.GeaendertAm = jetzt;
+        }
+        if (kopf is null)
+        {
+            kopf = new() { Id = Guid.CreateVersion7(), MandantNummer = mandant, ErstelltAm = jetzt, Version = 1 };
+            db.Briefkoepfe.Add(kopf);
+            alt = true;
+        }
+        if (alt && kopf.Version == 1)
+        {
+            (kopf.Absenderzeile, kopf.Kopfzeilen, kopf.ZusatzPruefen) = (null, "Alle Angaben auf diesem Briefkopf sind Beispiele.", false);
+            kopf.Zusatz = "Beispielangaben. Pflichtangaben vor dem ersten echten Beleg fachkundig prüfen.";
+            kopf.ZusatzEn = "Sample details. Have the mandatory details reviewed by an expert before the first real document.";
+            kopf.GeaendertAm = jetzt;
+        }
+        if (!await db.Banken.IgnoreQueryFilters().AnyAsync(b => b.MandantNummer == mandant, ct))
+        {
+            var bank = new BankEintrag { Id = Guid.CreateVersion7(), MandantNummer = mandant, ErstelltAm = jetzt, Version = 1 };
+            FirmenEndpunkte.BankSetzen(bank, Demobank, jetzt);
+            db.Banken.Add(bank);
+        }
+    }
+
     public async Task ZuruecksetzenAsync(string mandant, CancellationToken ct = default)
     {
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
+        await db.Firmen.IgnoreQueryFilters().Where(f => f.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Banken.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Briefkoepfe.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Logos.IgnoreQueryFilters().Where(l => l.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Textbausteine.IgnoreQueryFilters().Where(t => t.MandantNummer == mandant).ExecuteDeleteAsync(ct);

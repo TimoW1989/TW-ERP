@@ -28,9 +28,9 @@ internal static class Belegpruefung
         Wenn(string.IsNullOrWhiteSpace(b.Nummer) || b.Nummer.Length > 40, "Die Belegnummer fehlt oder hat mehr als 40 Zeichen.");
         Wenn(b.Version is < 1 or > 9999, "Die Version des Belegs ist ungültig.");
         Wenn(b.Waehrung is not { Length: 3 } || !b.Waehrung.All(char.IsAsciiLetterUpper), "Die Währung ist keine dreistellige ISO-Kennung.");
-        Wenn(b.Anschrift.All(string.IsNullOrWhiteSpace) && b.Zustand == Belegzustand.Endgueltig, "Die Anschrift des Empfängers fehlt.");
         Wenn(b.Anschrift.Count > MaxAnschrift || b.Anschrift.Any(ZuLang), $"Die Anschrift hat mehr als {MaxAnschrift} Zeilen oder eine Zeile über {MaxZeile} Zeichen.");
         Wenn(b.Bezug.Count > 12 || b.Bezug.Any(a => a.Bezeichnung.Length > 60 || ZuLang(a.Wert)), "Mehr als 12 Bezugsangaben oder eine zu lange Angabe.");
+        Wenn(b.Pflichtangaben.Any(p => ZuLang(p.Wert)) || b.Pflichtangaben.Select(p => p.Art).Distinct().Count() != b.Pflichtangaben.Count, $"Eine Pflichtangabe kommt doppelt vor oder hat mehr als {MaxZeile} Zeichen.");
         Wenn(b.Kopftext?.Length > MaxText || b.Fusstext?.Length > MaxText, $"Kopf- und Fußtext haben höchstens {MaxText} Zeichen.");
         Wenn(b.Positionen.Count == 0, "Der Beleg hat keine Position.");
         Wenn(b.Positionen.Count > MaxPositionen, $"Der Beleg hat mehr als {MaxPositionen} Positionen.");

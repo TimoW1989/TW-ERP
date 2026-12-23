@@ -71,10 +71,19 @@ export function BelegvorlagenPage() {
   }
   const sichern = () => {
     if (!kopf) return
+    // Wer den Zusatz ändert, hat ihn geprüft.
+    const alt = alsFormular(kopf)
     void ausfuehren('Nicht gesichert', async () => {
-      zeige(await updateBriefkopf(form, kopf.version))
+      zeige(await updateBriefkopf(form, kopf.zusatzPruefen && form.zusatz === alt.zusatz && form.zusatzEn === alt.zusatzEn, kopf.version))
       setFehler({})
       return { tone: 'positive', title: 'Briefkopf gesichert.', text: 'Er gilt für jeden Beleg ab jetzt; ausgegebene Belege bleiben, wie sie sind.' }
+    })
+  }
+  const zusatzGeprueft = () => {
+    if (!kopf) return
+    void ausfuehren('Nicht gesichert', async () => {
+      zeige(await updateBriefkopf(form, false, kopf.version))
+      return { tone: 'positive', title: 'Zusatz geprüft.', text: 'Er steht weiter im Seitenfuß.' }
     })
   }
   // Das Logo wird sofort gesichert; Eingaben im Formular bleiben stehen.
@@ -118,13 +127,11 @@ export function BelegvorlagenPage() {
   const ladeVerlauf = useCallback((signal: AbortSignal) => (vId ? getTextbausteinAenderungen(vId, signal) : getBriefkopfAenderungen(signal)), [vId])
 
   const setze = (aenderung: Partial<Briefkopfformular>, feld: string) => { setForm((f) => ({ ...f, ...aenderung })); setFehler((f) => ({ ...f, [feld]: undefined })) }
-  const mehrzeilig = (id: string, label: string, wert: string, zeilen: number, onWert: (w: string) => void) => (
-    <Field key={id} id={`bv-${id}`} label={label} error={fehler[id]}>
-      <textarea id={`bv-${id}`} className="tw-input" rows={zeilen} maxLength={300} value={wert} onChange={(e) => onWert(e.target.value)} {...fieldAria(`bv-${id}`, fehler[id])} />
+  const mehrzeilig = (id: string, label: string, wert: string, zeilen: number, maxLength: number, onWert: (w: string) => void, hint?: string) => (
+    <Field id={`bv-${id}`} label={label} error={fehler[id]} hint={hint}>
+      <textarea id={`bv-${id}`} className="tw-input" rows={zeilen} maxLength={maxLength} value={wert} onChange={(e) => onWert(e.target.value)} {...fieldAria(`bv-${id}`, fehler[id], hint)} />
     </Field>
   )
-  const spalten = (name: 'fuss' | 'fussEn', label: string) => [0, 1, 2, 3].map((i) =>
-    mehrzeilig(`${name}${i + 1}`, `${label} ${i + 1}`, form[name][i] ?? '', 6, (w) => setze({ [name]: form[name].map((x, j) => (j === i ? w : x)) }, `${name}${i + 1}`)))
   const logo = kopf?.logo ?? null
 
   return (
@@ -132,7 +139,7 @@ export function BelegvorlagenPage() {
       <header className="tw-objhead">
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Briefkopf und Textbausteine</h1>
-          <p className="tw-objhead-sub">Gelten für alle Belege dieses Mandanten</p>
+          <p className="tw-objhead-sub">Gelten für alle Belege dieses Mandanten; Anschrift, Pflichtangaben und Bank stehen in den <a className="tw-link" href="#/firmendaten">Firmendaten</a></p>
         </div>
         <div className="tw-objhead-actions">
           <button type="button" className="tw-btn tw-btn-emphasized" disabled={!kopf || laeuft} onClick={sichern}>Briefkopf sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button>
@@ -140,16 +147,18 @@ export function BelegvorlagenPage() {
       </header>
       <div className="tw-listbody">
         {meldung ? <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
-        <MessageStrip tone="information" title="Fachkundig prüfen.">Welche Angaben ein Beleg tragen und wie lange er aufbewahrt werden muss, legt dieses Programm nicht fest. Bitte vor dem ersten echten Beleg prüfen lassen.</MessageStrip>
+        <MessageStrip tone="information" title="Fachkundig prüfen.">Welche Angaben Pflicht sind, zeigt die Prüfliste in den Firmendaten. Wortlaut der Texte und Aufbewahrung legt dieses Programm nicht fest. Bitte vor dem ersten echten Beleg prüfen lassen.</MessageStrip>
+        {kopf?.zusatzPruefen ? (
+          <MessageStrip tone="warning" title="Früheren Seitenfuß prüfen." actions={<button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} onClick={zusatzGeprueft}>Geprüft</button>}>
+            Firma, Anschrift, Register und Bank kommen jetzt aus den <a className="tw-link" href="#/firmendaten">Firmendaten (OX02)</a>. Der bisherige freie Text steht im Zusatz und kann deshalb doppelt sein. Bitte kürzen und sichern.
+          </MessageStrip>
+        ) : null}
         <div className="tw-bv-raster">
           <Card title="Briefkopf" id="card-bv-kopf">
             <div className="tw-frage-formular tw-form">
               <div className="tw-form-grid">
-                <Field id="bv-firma" label="Firma" required error={fehler.firma}>
-                  <input id="bv-firma" className="tw-input" maxLength={100} autoComplete="off" value={form.firma} aria-required="true" onChange={(e) => setze({ firma: e.target.value }, 'firma')} {...fieldAria('bv-firma', fehler.firma)} />
-                </Field>
-                <Field id="bv-absenderzeile" label="Absenderzeile über der Anschrift" error={fehler.absenderzeile}>
-                  <input id="bv-absenderzeile" className="tw-input" maxLength={120} autoComplete="off" value={form.absenderzeile} onChange={(e) => setze({ absenderzeile: e.target.value }, 'absenderzeile')} {...fieldAria('bv-absenderzeile', fehler.absenderzeile)} />
+                <Field id="bv-absenderzeile" label="Absenderzeile über der Anschrift" error={fehler.absenderzeile} hint="Leer: Firma und Anschrift aus den Firmendaten">
+                  <input id="bv-absenderzeile" className="tw-input" maxLength={120} autoComplete="off" value={form.absenderzeile} onChange={(e) => setze({ absenderzeile: e.target.value }, 'absenderzeile')} {...fieldAria('bv-absenderzeile', fehler.absenderzeile, 'x')} />
                 </Field>
                 <div className="tw-bv-logo" role="group" aria-label="Logo">
                   <span className="tw-label">Logo</span>
@@ -161,16 +170,12 @@ export function BelegvorlagenPage() {
                   </div>
                   {fehler.logo ? <p className="tw-msg tw-msg-error" role="alert">{fehler.logo}</p> : <p className="tw-msg">{`PNG oder JPEG, bis ${stamm?.logo.maxKante ?? 2000} Bildpunkte je Kante; wird sofort gesichert`}</p>}
                 </div>
-                {mehrzeilig('kopfzeilen', 'Zeilen neben dem Logo', form.kopfzeilen, 4, (w) => setze({ kopfzeilen: w }, 'kopfzeilen'))}
+                {mehrzeilig('kopfzeilen', 'Zeilen neben dem Logo', form.kopfzeilen, 4, 300, (w) => setze({ kopfzeilen: w }, 'kopfzeilen'))}
               </div>
-              <fieldset className="tw-fieldset">
-                <legend className="tw-label">Seitenfuß auf jeder Seite, bis vier Spalten</legend>
-                <div className="tw-form-grid tw-form-grid-4">{spalten('fuss', 'Spalte')}</div>
-              </fieldset>
-              <details open={form.fussEn.some(Boolean)}>
-                <summary>Seitenfuß für englische Belege; leer gilt der deutsche</summary>
-                <div className="tw-form-grid tw-form-grid-4">{spalten('fussEn', 'Englisch, Spalte')}</div>
-              </details>
+              <div className="tw-form-grid">
+                {mehrzeilig('zusatz', 'Zusatz im Seitenfuß', form.zusatz, 5, 1300, (w) => setze({ zusatz: w }, 'zusatz'), 'Steht unter den Angaben aus den Firmendaten')}
+                {mehrzeilig('zusatzEn', 'Zusatz für englische Belege', form.zusatzEn, 5, 1300, (w) => setze({ zusatzEn: w }, 'zusatzEn'), 'Leer: der deutsche')}
+              </div>
             </div>
           </Card>
           <Muster stand={`${kopf?.version ?? 0}-${logo?.version ?? 0}-${stand}`} ungesichert={geaendert} bereit={kopf !== null} />

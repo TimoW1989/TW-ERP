@@ -60,6 +60,11 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/druck/textbausteine"] = KleinerStamm,
         ["/api/druck/textbausteine/{id:guid}/aenderungen"] = Protokoll,
         ["/api/druck/muster"] = "ein PDF mit festem Inhalt",
+        ["/api/druck/firma"] = EinObjekt,
+        ["/api/druck/firma/aenderungen"] = Protokoll,
+        ["/api/druck/pruefliste"] = Fest,
+        ["/api/druck/bankverbindungen"] = KleinerStamm,
+        ["/api/druck/bankverbindungen/aenderungen"] = Protokoll,
 
         ["/api/kalkulation/{id:guid}"] = EinObjekt,
         ["/api/kalkulation/{id:guid}/aenderungen"] = Protokoll,

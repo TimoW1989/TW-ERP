@@ -104,6 +104,25 @@ public sealed class AufbauTests
         Assert.DoesNotContain(texte, t => t is "Übertrag" or "Menge" or "Datum" || t.StartsWith("Seite ", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(Belegsprache.De, "kein gültiger Beleg")]
+    [InlineData(Belegsprache.En, "not a valid document")]
+    public void Demobeleg_ersetzt_jeden_anderen_Aufdruck(Belegsprache sprache, string zeile)
+    {
+        foreach (var art in Enum.GetValues<Belegart>())
+        {
+            foreach (var zustand in Enum.GetValues<Belegzustand>())
+            {
+                var (seiten, _, _) = Belege.Anordnen(Belege.Viele(60) with { Art = art, Zustand = zustand, Sprache = sprache }, demo: true);
+                Assert.All(seiten, s =>
+                {
+                    Assert.Equal("DEMOBELEG", s.OfType<Aufdruck>().Single().Text);
+                    Assert.Contains(Belege.Texte(s), t => t.StartsWith("DEMOBELEG – ", StringComparison.Ordinal) && t.EndsWith(zeile, StringComparison.Ordinal));
+                });
+            }
+        }
+    }
+
     /// <summary>Beliebige Belege: nichts steht über dem Rand oder über anderem Text, nichts geht verloren, jeder Umbruch endet.</summary>
     [Property(MaxTest = 150)]
     public void Kein_Text_ueberlappt_oder_steht_ueber(byte positionen, byte kopfzeilen, byte fusszeilen, string? text, int saat)
@@ -176,7 +195,6 @@ public sealed class AufbauTests
         var b = Belege.Viele(1);
         Assert.Contains("keine Position", Assert.Single(Belegpruefung.Pruefe(b with { Positionen = [], Summe = [] })), StringComparison.Ordinal);
         Assert.Contains("Belegnummer", Assert.Single(Belegpruefung.Pruefe(b with { Nummer = " " })), StringComparison.Ordinal);
-        Assert.Contains("Anschrift", Assert.Single(Belegpruefung.Pruefe(b with { Anschrift = [] })), StringComparison.Ordinal);
         Assert.Contains("Währung", Assert.Single(Belegpruefung.Pruefe(b with { Waehrung = "eur" })), StringComparison.Ordinal);
         Assert.Contains("doppelt", Assert.Single(Belegpruefung.Pruefe(Belege.Angebot([Belege.Position(1, "A"), Belege.Position(1, "B")]))), StringComparison.Ordinal);
         Assert.Contains("mehr als 1000", Assert.Single(Belegpruefung.Pruefe(Belege.Viele(1001))), StringComparison.Ordinal);

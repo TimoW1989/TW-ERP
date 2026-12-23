@@ -23,6 +23,96 @@ namespace TwErp.Druck.Persistenz.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("TwErp.Druck.Persistenz.BankEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Bank")
+                        .IsRequired()
+                        .HasMaxLength(70)
+                        .HasColumnType("character varying(70)")
+                        .HasColumnName("bank");
+
+                    b.Property<string>("Belegarten")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("belegarten");
+
+                    b.Property<string>("Bic")
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)")
+                        .HasColumnName("bic");
+
+                    b.Property<DateTimeOffset>("ErstelltAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("erstellt_am");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<DateOnly?>("GueltigAb")
+                        .HasColumnType("date")
+                        .HasColumnName("gueltig_ab");
+
+                    b.Property<DateOnly?>("GueltigBis")
+                        .HasColumnType("date")
+                        .HasColumnName("gueltig_bis");
+
+                    b.Property<string>("Iban")
+                        .IsRequired()
+                        .HasMaxLength(34)
+                        .HasColumnType("character varying(34)")
+                        .HasColumnName("iban");
+
+                    b.Property<bool>("ImmerNennen")
+                        .HasColumnType("boolean")
+                        .HasColumnName("immer_nennen");
+
+                    b.Property<string>("Inhaber")
+                        .HasMaxLength(70)
+                        .HasColumnType("character varying(70)")
+                        .HasColumnName("inhaber");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<bool>("Standard")
+                        .HasColumnType("boolean")
+                        .HasColumnName("standard");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<string>("Waehrung")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("waehrung");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bankverbindung");
+
+                    b.HasIndex("MandantNummer")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bankverbindung_standard")
+                        .HasFilter("standard");
+
+                    b.HasIndex("MandantNummer", "Iban", "Waehrung")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bankverbindung_mandant_nummer_iban_waehrung");
+
+                    b.ToTable("bankverbindung", "druck");
+                });
+
             modelBuilder.Entity("TwErp.Druck.Persistenz.BriefkopfEintrag", b =>
                 {
                     b.Property<Guid>("Id")
@@ -38,52 +128,6 @@ namespace TwErp.Druck.Persistenz.Migrations
                     b.Property<DateTimeOffset>("ErstelltAm")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("erstellt_am");
-
-                    b.Property<string>("Firma")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
-                        .HasColumnName("firma");
-
-                    b.Property<string>("Fuss1")
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)")
-                        .HasColumnName("fuss1");
-
-                    b.Property<string>("Fuss2")
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)")
-                        .HasColumnName("fuss2");
-
-                    b.Property<string>("Fuss3")
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)")
-                        .HasColumnName("fuss3");
-
-                    b.Property<string>("Fuss4")
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)")
-                        .HasColumnName("fuss4");
-
-                    b.Property<string>("FussEn1")
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)")
-                        .HasColumnName("fuss_en1");
-
-                    b.Property<string>("FussEn2")
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)")
-                        .HasColumnName("fuss_en2");
-
-                    b.Property<string>("FussEn3")
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)")
-                        .HasColumnName("fuss_en3");
-
-                    b.Property<string>("FussEn4")
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)")
-                        .HasColumnName("fuss_en4");
 
                     b.Property<DateTimeOffset>("GeaendertAm")
                         .HasColumnType("timestamp with time zone")
@@ -105,6 +149,20 @@ namespace TwErp.Druck.Persistenz.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("version");
 
+                    b.Property<string>("Zusatz")
+                        .HasMaxLength(1300)
+                        .HasColumnType("character varying(1300)")
+                        .HasColumnName("zusatz");
+
+                    b.Property<string>("ZusatzEn")
+                        .HasMaxLength(1300)
+                        .HasColumnType("character varying(1300)")
+                        .HasColumnName("zusatz_en");
+
+                    b.Property<bool>("ZusatzPruefen")
+                        .HasColumnType("boolean")
+                        .HasColumnName("zusatz_pruefen");
+
                     b.HasKey("Id")
                         .HasName("pk_briefkopf");
 
@@ -113,6 +171,153 @@ namespace TwErp.Druck.Persistenz.Migrations
                         .HasDatabaseName("ix_briefkopf_mandant_nummer");
 
                     b.ToTable("briefkopf", "druck");
+                });
+
+            modelBuilder.Entity("TwErp.Druck.Persistenz.FirmaEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Agb")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("agb");
+
+                    b.Property<string>("AgbEn")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("agb_en");
+
+                    b.Property<string>("Aufsichtsrat")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("aufsichtsrat");
+
+                    b.Property<string>("EMail")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("e_mail");
+
+                    b.Property<DateTimeOffset>("ErstelltAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("erstellt_am");
+
+                    b.Property<string>("Firma")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("firma");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<string>("Internet")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("internet");
+
+                    b.Property<string>("KomplAufsichtsrat")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("kompl_aufsichtsrat");
+
+                    b.Property<string>("KomplFirma")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("kompl_firma");
+
+                    b.Property<string>("KomplRegistergericht")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("kompl_registergericht");
+
+                    b.Property<string>("KomplRegisternummer")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("kompl_registernummer");
+
+                    b.Property<string>("KomplSitz")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("kompl_sitz");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Ort")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("ort");
+
+                    b.Property<string>("Plz")
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)")
+                        .HasColumnName("plz");
+
+                    b.Property<string>("Rechtsform")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("rechtsform");
+
+                    b.Property<string>("Registergericht")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("registergericht");
+
+                    b.Property<string>("Registernummer")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("registernummer");
+
+                    b.Property<string>("Sitz")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("sitz");
+
+                    b.Property<string>("Steuernummer")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("steuernummer");
+
+                    b.Property<string>("Strasse")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("strasse");
+
+                    b.Property<string>("Telefon")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("telefon");
+
+                    b.Property<string>("UstIdNr")
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)")
+                        .HasColumnName("ust_id_nr");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<string>("WirtschaftsIdNr")
+                        .HasMaxLength(17)
+                        .HasColumnType("character varying(17)")
+                        .HasColumnName("wirtschafts_id_nr");
+
+                    b.HasKey("Id")
+                        .HasName("pk_firma");
+
+                    b.HasIndex("MandantNummer")
+                        .IsUnique()
+                        .HasDatabaseName("ix_firma_mandant_nummer");
+
+                    b.ToTable("firma", "druck");
                 });
 
             modelBuilder.Entity("TwErp.Druck.Persistenz.LogoEintrag", b =>
@@ -269,6 +474,52 @@ namespace TwErp.Druck.Persistenz.Migrations
                     NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("MandantNummer", "Belegart", "Platz", "Sprache", "Partner"), false);
 
                     b.ToTable("textbaustein", "druck");
+                });
+
+            modelBuilder.Entity("TwErp.Druck.Persistenz.VertretungEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("FirmaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("firma_id");
+
+                    b.Property<string>("Funktion")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("funktion");
+
+                    b.Property<bool>("Komplementaerin")
+                        .HasColumnType("boolean")
+                        .HasColumnName("komplementaerin");
+
+                    b.Property<string>("Nachname")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("nachname");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Vorname")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("vorname");
+
+                    b.HasKey("Id")
+                        .HasName("pk_vertretung");
+
+                    b.HasIndex("FirmaId")
+                        .HasDatabaseName("ix_vertretung_firma_id");
+
+                    b.ToTable("vertretung", "druck");
                 });
 
             modelBuilder.Entity("TwErp.Kernel.Data.Aenderung", b =>
@@ -432,6 +683,21 @@ namespace TwErp.Druck.Persistenz.Migrations
                         .HasDatabaseName("ix_eingang_zeit");
 
                     b.ToTable("eingang", "druck");
+                });
+
+            modelBuilder.Entity("TwErp.Druck.Persistenz.VertretungEintrag", b =>
+                {
+                    b.HasOne("TwErp.Druck.Persistenz.FirmaEintrag", null)
+                        .WithMany("Vertretung")
+                        .HasForeignKey("FirmaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_vertretung_firma_firma_id");
+                });
+
+            modelBuilder.Entity("TwErp.Druck.Persistenz.FirmaEintrag", b =>
+                {
+                    b.Navigation("Vertretung");
                 });
 #pragma warning restore 612, 618
         }

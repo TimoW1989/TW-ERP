@@ -11,7 +11,7 @@ internal enum Musterumfang
     Staffel,
 }
 
-/// <summary>Angebot mit erfundenen Daten für die Vorschau in OVT1. Fester Inhalt, damit nur Briefkopf und Texte des Mandanten den Unterschied machen.</summary>
+/// <summary>Beleg mit erfundenen Daten für die Vorschau in OVT1 und OX02. Fester Inhalt, damit nur Briefkopf und Texte des Mandanten den Unterschied machen.</summary>
 internal static class Musterbeleg
 {
     public const int LangePositionen = 75;
@@ -20,7 +20,7 @@ internal static class Musterbeleg
 
     public static Belegtextwerte Werte { get; } = new("Alex Beispiel", "MUSTER-4711", Datum.AddDays(30));
 
-    public static Beleg Erzeugen(Musterumfang umfang, Belegsprache sprache, string? kopftext, string? fusstext)
+    public static Beleg Erzeugen(Musterumfang umfang, Belegsprache sprache, string? kopftext, string? fusstext, Belegart art = Belegart.Angebot)
     {
         var de = sprache == Belegsprache.De;
         string T(string deutsch, string englisch) => de ? deutsch : englisch;
@@ -45,12 +45,13 @@ internal static class Musterbeleg
             _ => [halter, platte, blech, einmal, kleinteil],
         };
         var netto = positionen.Where(p => p.Art == Positionsart.Normal).Sum(p => p.Mengen.Sum(m => m.Wert));
-        return new(Belegart.Angebot, "MUSTER-1", Datum)
+        return new(art, "MUSTER-1", Datum)
         {
             Zustand = Belegzustand.Muster,
             Sprache = sprache,
             Anschrift = de ? ["Musterkunde GmbH", "Einkauf", "Beispielweg 1", "12345 Musterstadt"] : ["Sample Customer Ltd", "Purchasing", "1 Example Road", "12345 Sampletown"],
-            Bezug = [new(T("Ihre Anfrage", "Your reference"), Werte.Kundenreferenz!), new(T("Ansprechpartner", "Contact"), Werte.Ansprechpartner!), new(T("Gültig bis", "Valid until"), Belegsatz.Datum(Werte.GueltigBis!.Value, sprache))],
+            Pflichtangaben = Angaben(art, netto + 25m, de),
+            Bezug = art != Belegart.Angebot ? [new(T("Ansprechpartner", "Contact"), Werte.Ansprechpartner!)] : [new(T("Ihre Anfrage", "Your reference"), Werte.Kundenreferenz!), new(T("Ansprechpartner", "Contact"), Werte.Ansprechpartner!), new(T("Gültig bis", "Valid until"), Belegsatz.Datum(Werte.GueltigBis!.Value, sprache))],
             Kopftext = kopftext,
             Positionen = positionen,
             Summe = umfang == Musterumfang.Staffel ? [] :
@@ -60,6 +61,24 @@ internal static class Musterbeleg
                 new(T("Nettosumme", "Net total"), netto + 25m, Summenart.Ergebnis),
             ],
             Fusstext = fusstext,
+        };
+    }
+
+    private static IReadOnlyList<Pflichtangabe> Angaben(Belegart art, decimal netto, bool de)
+    {
+        var sprache = de ? Belegsprache.De : Belegsprache.En;
+        string Geld(decimal wert) => Belegsatz.Geld(wert, "EUR", sprache);
+        var steuer = decimal.Round(netto * 0.19m, 2, MidpointRounding.AwayFromZero);
+        var tag = new Pflichtangabe(Belegpflicht.Leistungszeitpunkt, Belegsatz.Datum(Datum.AddDays(-2), sprache));
+        var satz = new Pflichtangabe(Belegpflicht.Steuerausweis, de ? $"Entgelt {Geld(netto)}, 19 % USt {Geld(steuer)}, Gesamtbetrag {Geld(netto + steuer)}" : $"Net {Geld(netto)}, 19 % VAT {Geld(steuer)}, total {Geld(netto + steuer)}");
+        var bezug = new Pflichtangabe(Belegpflicht.Rechnungsbezug, "MUSTER-0, " + Belegsatz.Datum(Datum.AddDays(-20), sprache));
+        return art switch
+        {
+            Belegart.Rechnung => [tag, satz],
+            Belegart.Gutschrift => [bezug, tag, satz],
+            Belegart.Mahnung => [bezug],
+            Belegart.Lieferschein => [tag],
+            _ => [],
         };
     }
 

@@ -66,6 +66,7 @@ import { NummernkreisePage } from './pages/NummernkreisePage'
 import { VorartikelPage } from './pages/VorartikelPage'
 import { BedingungenPage } from './pages/BedingungenPage'
 import { BelegvorlagenPage } from './pages/BelegvorlagenPage'
+import { FirmendatenPage } from './pages/FirmendatenPage'
 import { PartnerAnlegenPage } from './pages/PartnerAnlegenPage'
 import { PartnerEinlesenPage } from './pages/PartnerEinlesenPage'
 import { PartnerlistePage } from './pages/PartnerlistePage'
@@ -380,6 +381,7 @@ function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | 
     case 'kunden-zuordnen': return <KundenZuordnenPage />
     case 'bedingungen': return <BedingungenPage />
     case 'belegvorlagen': return <BelegvorlagenPage />
+    case 'firmendaten': return <FirmendatenPage />
     case 'abmelden':
     case 'launchpad': return <LaunchpadPage ich={ich} onOpen={navigate} />
   }

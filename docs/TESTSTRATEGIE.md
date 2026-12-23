@@ -367,9 +367,14 @@ Dienstkonten `NT SERVICE\TwErp-*`, `initdb` auf dem abgesicherten Ordner. Einmal
 | Logo: Format am Inhalt, Größe, beschädigte und übergroße Dateien; schädliche Texte bleiben Text | `LogoTests`, `PdfTests`, `e2e/belegvorlagen.spec.ts` |
 | Ausgegebener Beleg unveränderlich, wiederholbar abgelegt, bleibt nach dem Löschen des Objekts | `AblageregelnTests`, `DruckDatenbankTests` „Abgelegter_Beleg…“, `Belegvorlagen.test.tsx` |
 | Briefkopf, Logo, Texte je Mandant, Konflikt, Protokoll; genau eine Vorgabe auch bei gleichzeitigem Sichern; Text des Kunden geht vor | `DruckDatenbankTests` |
-| Migration leer und vom Stand v2026.12.20 mit Daten | `DruckDatenbankTests` „Migration_vom_Stand…“ |
+| Rechtsform → Pflichtfelder, gemeldet wird genau, was fehlt; Prüfziffern von IBAN und USt-IdNr. (Eigenschaftstests) | `FirmendatenTests`, `KennnummernTests` |
+| Seitenfuß je Rechtsform vollständig, umfangreiche Angaben passen, IBAN bricht nicht um | `FirmendatenTests`; mit `TWERP_BELEGPROBEN` ansehen |
+| Demobeleg auf jeder Seite, im Dateinamen und in den Metadaten; echt nur in Prod ohne Demomandant | `PdfTests`, `AufbauTests`, `FirmendatenTests`, `UmgebungsmarkeDatenbankTests` „Nur_Prod…“ |
+| Bankverbindung: genau ein Standard auch gleichzeitig, alt und neu in Rückfrage und Protokoll, eigenes Recht | `DruckDatenbankTests`, `Firmendaten.test.tsx`, `DruckHostTests`, `e2e/belegvorlagen.spec.ts` |
+| Abgelegter Beleg behält die Firmendaten von damals | `DruckDatenbankTests` „Abgelegter_Beleg…“ |
+| Migration leer, vom Stand v2026.12.20 mit Daten und vom Stand v2026.12.21 mit freiem Seitenfuß | `DruckDatenbankTests` „Migration_…“ |
 | Rechte je Rolle, 503 ohne Datenbank | `DruckHostTests` |
-| axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/belegvorlagen.visual.ts` |
+| axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/belegvorlagen.visual.ts`, `e2e/visual/firmenangaben.visual.ts` |
 
 ## Dokumente (`dms`-Minimum)
 
