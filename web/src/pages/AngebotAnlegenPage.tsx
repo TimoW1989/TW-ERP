@@ -1,36 +1,41 @@
 import { useState } from 'react'
 import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
-import { legeAngebotAn } from '../lib/angebotAnlegen'
+import { Card } from '../components/Card'
+import { Partnerwahl } from '../components/partner/Partnerwahl'
+import { legeAngebotAn, legeOhneAnfrageAn } from '../lib/angebotAnlegen'
 import { anfragenUrl, type Anfragezeile } from '../lib/anfragen'
-import { fehlertext } from '../lib/api'
+import { ApiError, fehlertext } from '../lib/api'
 import { formatDate } from '../lib/datum'
 import { useListe, useListenzustand, type Listenseite } from '../lib/listen'
 import { hrefFor, type Route } from '../lib/router'
 
-/** Angebot anlegen (VA21): offene Anfrage wählen, das Angebot entsteht mit einem Klick aus ihren freigegebenen Kalkulationen. */
+/** Angebot anlegen (VA21): aus einer offenen Anfrage mit einem Klick, oder ohne Anfrage nur mit dem Kunden. */
 export function AngebotAnlegenPage({ onOpen }: { onOpen: (r: Route) => void }) {
   const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '' }, '')
   const { liste, aktuell, fehler } = useListe<Listenseite<Anfragezeile>>(anfragenUrl({ ...filter, status: 'Offen', sortierung, seite }), blaettere)
   const [meldung, setMeldung] = useState<string | null>(null)
   const [laeuft, setLaeuft] = useState(false)
   const zeilen = liste?.zeilen ?? []
-  const lege = async (a: Anfragezeile) => {
+  const [kunde, setKunde] = useState({ partner: '', name: '' })
+  const legeAn = async (tu: () => Promise<Route | null>) => {
     if (laeuft) return
     setLaeuft(true)
     setMeldung(null)
     try {
-      const ziel = await legeAngebotAn(a.nummer)
+      const ziel = await tu()
       if (ziel) { onOpen(ziel); return }
-    } catch (e) { setMeldung(fehlertext(e)) }
+    } catch (e) { setMeldung(e instanceof ApiError && Object.keys(e.fields).length > 0 ? Object.values(e.fields).join(' ') : fehlertext(e)) }
     setLaeuft(false)
   }
+  const lege = (a: Anfragezeile) => legeAn(() => legeAngebotAn(a.nummer))
+  const ohneAnfrage = () => legeAn(() => legeOhneAnfrageAn({ partner: kunde.partner || null, kunde: kunde.partner ? null : kunde.name, positionen: [] }, 'Zuschnitt, Lagerartikel oder freie Position hinzufügen.'))
   return (
     <div className="tw-listpage">
       <header className="tw-objhead">
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Angebot anlegen</h1>
-          <p className="tw-objhead-sub">Anfrage wählen; Positionen, Staffeln, Preise und Anschrift kommen aus Kalkulation und Kundenstamm</p>
+          <p className="tw-objhead-sub">Aus einer Anfrage mit allen Positionen und Preisen, oder ohne Anfrage für den Kunden am Telefon</p>
         </div>
         <div className="tw-objhead-actions">
           <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'angebote' })}>Angebote</button>
@@ -39,6 +44,12 @@ export function AngebotAnlegenPage({ onOpen }: { onOpen: (r: Route) => void }) {
       <div className="tw-listbody">
         {fehler ? <MessageStrip tone="negative" title="Anfragen nicht geladen.">{fehler}</MessageStrip> : null}
         {meldung ? <MessageStrip tone="negative" title="Angebot nicht angelegt." onClose={() => setMeldung(null)}>{meldung}</MessageStrip> : null}
+        <Card title="Ohne Anfrage" id="card-va-ohne">
+          <form className="tw-va-ohne" noValidate onSubmit={(e) => { e.preventDefault(); if (kunde.partner || kunde.name) void ohneAnfrage() }}>
+            <Partnerwahl id="va-ohne-kunde" label="Kunde" rolle="Kunde" value={kunde.partner} hint="Wählen oder nur den Namen eintippen" onChange={(partner) => setKunde((k) => ({ ...k, partner }))} onText={(name) => setKunde((k) => ({ ...k, name }))} />
+            <button type="submit" className="tw-btn" disabled={laeuft || !(kunde.partner || kunde.name)}>Ohne Anfrage anlegen</button>
+          </form>
+        </Card>
         <div className="tw-filterbar" role="search">
           <Suchfeld id="va-anfrage" placeholder="Anfrage, Kunde oder Referenz" value={filter.suche} onChange={(suche) => setze({ suche })} treffer={zeilen} aktuell={aktuell} onOeffne={(a) => void lege(a)} />
           <Trefferzahl sichtbar={liste?.treffer ?? 0} gesamt={liste?.gesamt ?? null} mehrzahl="Anfragen" einzahl="Anfrage" />
@@ -68,7 +79,7 @@ export function AngebotAnlegenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                     <td className="tw-end"><button type="button" className="tw-btn" disabled={laeuft || a.fertig === 0} title={a.fertig === 0 ? 'Noch keine Position kalkuliert' : undefined} aria-label={`Angebot anlegen zu Anfrage ${a.nummer}`} onClick={() => void lege(a)}>Angebot anlegen</button></td>
                   </tr>
                 ))}
-                {liste && zeilen.length === 0 ? <KeineTreffer spalten={6} leer={liste.gesamt === 0} leerText="Keine Anfrage. Angebote entstehen aus einer Anfrage (KA21)." text="Keine offene Anfrage passt zur Suche." onZuruecksetzen={() => zuruecksetzen()} /> : null}
+                {liste && zeilen.length === 0 ? <KeineTreffer spalten={6} leer={liste.gesamt === 0} leerText="Noch keine Anfrage." text="Keine offene Anfrage passt zur Suche." onZuruecksetzen={() => zuruecksetzen()} /> : null}
               </tbody>
             </table>
           </div>

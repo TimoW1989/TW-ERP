@@ -1,11 +1,13 @@
 import { useCallback } from 'react'
 import { Auswahlliste } from '../components/Auswahlliste'
+import { Beifilter, Faelligfilter } from '../components/Faelligfilter'
 import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { angebotskennung, ANGEBOTSSTATUS, angeboteUrl, type AngebotZeile, type Angebotsstatus } from '../lib/angebot'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate, formatTag, isoDate } from '../lib/datum'
+import { faelligwert } from '../lib/leitung'
 import { useListe, useListenzustand, type Listenseite } from '../lib/listen'
 import { geldText } from '../lib/preise'
 import { hrefFor, type Route } from '../lib/router'
@@ -15,8 +17,11 @@ const STATUS = (Object.keys(ANGEBOTSSTATUS) as Angebotsstatus[]).map((s) => ({ w
 /** Angebote finden (VA22, VA23): eine Zeile je Version; Abgelöstes und Verworfenes nur auf Wunsch. */
 export function AngebotePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; onOpen: (r: Route) => void }) {
   const darf = useDarf()
-  const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '', status: '' }, '-nummer')
-  const { liste, aktuell, fehler } = useListe<Listenseite<AngebotZeile>>(angeboteUrl({ ...filter, sortierung, seite }), blaettere)
+  const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '', status: '', faellig: '', bei: '' }, '-nummer')
+  // Eine Frist hat nur, was beim Kunden liegt oder zu ihm soll.
+  const mitFrist = ['', 'Freigegeben', 'Versendet'].includes(filter.status)
+  const faellig = mitFrist ? faelligwert(filter.faellig) : ''
+  const { liste, aktuell, fehler } = useListe<Listenseite<AngebotZeile>>(angeboteUrl({ ...filter, faellig, sortierung, seite }), blaettere)
   const oeffne = useCallback((a: AngebotZeile): Route => ({ page: 'angebot', nummer: a.nummer, version: a.versionsnummer, ...(nurAnzeigen ? { nurAnzeigen } : {}) }), [nurAnzeigen])
   const zeilen = liste?.zeilen ?? []
   const heute = isoDate(new Date())
@@ -39,6 +44,8 @@ export function AngebotePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; o
             <label htmlFor="va-status" className="tw-label">Status</label>
             <div className="tw-control tw-control-select"><Auswahlliste id="va-status" leer="Laufende" value={filter.status} onChange={(e) => setze({ status: e.target.value })} eintraege={STATUS} /></div>
           </div>
+          <Faelligfilter id="va-faellig" value={faellig} disabled={!mitFrist} onChange={(f) => setze({ faellig: f })} />
+          <Beifilter bei={filter.bei} onWeg={() => setze({ bei: '' })} />
           <Trefferzahl sichtbar={liste?.treffer ?? 0} gesamt={liste?.gesamt ?? null} mehrzahl="Versionen" einzahl="Version" />
         </div>
         <section className="tw-card" aria-labelledby="va-liste-titel">
@@ -73,7 +80,7 @@ export function AngebotePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; o
                   </tr>
                 ))}
                 {liste && zeilen.length === 0 ? (
-                  <KeineTreffer spalten={9} leer={liste.gesamt === 0} leerText="Noch kein Angebot. Angebote entstehen aus einer Anfrage mit freigegebenen Kalkulationen." text="Kein Angebot passt zu Suche und Filter." onZuruecksetzen={() => zuruecksetzen()} />
+                  <KeineTreffer spalten={9} leer={liste.gesamt === 0} leerText="Noch kein Angebot. „Angebot anlegen“ beginnt mit einer Anfrage oder direkt mit dem Kunden." text="Kein Angebot passt zu Suche und Filter." onZuruecksetzen={() => zuruecksetzen()} />
                 ) : null}
               </tbody>
             </table>

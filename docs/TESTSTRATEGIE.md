@@ -594,7 +594,7 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | `IPreisvereinbarung`: alle oder keine, zweiter Aufruf legt nichts an, Recht des Benutzers | `PreisePflegeDatenbankTests` „Vertrag_legt…“ |
 | Migration vom Stand 2026.12.23 mit Daten; 200 Listen mit 50.000 Zeilen | `PreisePflegeDatenbankTests` „Migration_von…“, „Volle_Listen…“ |
 
-## Angebote (`angebot`, Paket V und 1)
+## Angebote (`angebot`, Paket V, 1 und 2)
 
 | Kriterium | Test |
 |---|---|
@@ -606,6 +606,11 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Ausgegeben unveränderlich über jeden Weg, Versionen, PDF bytegleich; neuere Kalkulation erst auf Wunsch | `AngebotDatenbankTests` |
 | Kosten und Zuschläge in keiner Antwort, keinem Fehler, keinem Protokoll; Preise ändern nur mit Recht; Rechte je Rolle | `AngebotDatenbankTests`, `AngebotHostTests`, `EndpunktschutzTests` |
 | Auftragssperre warnt, Stammsatzsperre hält an; Löschschutz; Mandanten; Migration vom vorigen Stand mit Daten | `AngebotDatenbankTests` |
+| Zuschläge, Auffüllen, Alternativen, Mengenhinweis mit Nachlass von Hand gerechnet, erst ohne Datenbank, dann bis ins PDF | `ZuschlagTests`, `BelegTests`, `AngebotDatenbankTests` (`AngebotZuschnittDatenbankTests.cs`) |
+| Mengenhinweis nie im PDF; ohne Preislistenrecht weder Herkunft noch neuer Listenpreis; Mindestauftragswert nur mit Konditionenrecht | `AngebotDatenbankTests` „Mengenhinweis…“, „Mindestauftragswert…“ |
+| Geholter Preis bleibt, bis ihn jemand neu holt; neue Mengen der Anfrage in neuer Version mit altem Nachlass | `AngebotDatenbankTests` „Preis_bleibt…“, „Neue_Mengen…“ |
+| Fristzahl der Leitungsübersicht = Treffer der gefilterten Liste | `AngebotDatenbankTests` „Fristen…“ |
+| Zuschnitt am Telefon mit gezählten Eingaben und Klicks; Zeichnungsteil, Zuschnitt und Alternative | `e2e/angebot-telefon.spec.ts` |
 | Verträge `IAnfragemappe`, `KalkulationInfo`, `KundeInfo` | `VertragTests`, `AngebotDatenbankTests` „Vertraege…“ |
 | Weg Anfrage bis PDF, Tastatur, Konflikt, Rolle; axe und Bilder hell/dunkel, auch 1280 px | `angebot.test.ts`, `Angebotspositionen.test.tsx`, `e2e/angebot.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/angebot.visual.ts` (Ansichten in `e2e/angebot-ansichten.ts`) |
 

@@ -18,7 +18,7 @@ type Kurz = Pick<PartnerZeile, 'nummer' | 'kurzname'>
  * immer die Partnernummer oder leer; getippter Text allein ist noch keine Wahl. Gesperrte Stammsätze fehlen. Gibt es die Firma nicht, legt
  * „… als Interessent anlegen“ sie ohne Seitenwechsel an.
  */
-export function Partnerwahl({ id, label, value, onChange, rolle, hint, error, required, disabled, anlegen = true }: {
+export function Partnerwahl({ id, label, value, onChange, rolle, hint, error, required, disabled, anlegen = true, onText }: {
   id: string
   label: string
   /** Partnernummer oder leer. */
@@ -31,6 +31,8 @@ export function Partnerwahl({ id, label, value, onChange, rolle, hint, error, re
   required?: boolean
   disabled?: boolean
   anlegen?: boolean
+  /** Der Name allein genügt auch: meldet, was getippt, aber nicht gewählt ist. */
+  onText?: (text: string) => void
 }) {
   const darf = useDarf()
   const treffer = useRef(new Map<string, PartnerZeile>())
@@ -53,18 +55,19 @@ export function Partnerwahl({ id, label, value, onChange, rolle, hint, error, re
     return { eintraege: l.zeilen.map((p) => ({ wert: p.nummer, text: p.nummer, zellen: [p.nummer, p.name, ortText(p), rollenText(p.rollen)] })), treffer: l.treffer }
   }, [rolle])
 
-  const waehle = (p: Kurz) => { setGewaehlt(p); setText(''); onChange(p.nummer) }
+  const waehle = (p: Kurz) => { setGewaehlt(p); setText(''); onText?.(''); onChange(p.nummer) }
   const tippe = (eingabe: string) => {
     const p = treffer.current.get(eingabe.trim())
     if (p) { waehle(p); return }
     setText(eingabe)
+    onText?.(eingabe.trim())
     if (value) onChange('')
   }
   /** Ganz getippte Nummer: Die Auswahlliste meldet sie nicht als Änderung, weil sie schon im Feld steht. */
   const uebernimm = (eingabe: string) => { const p = treffer.current.get(eingabe.trim()); if (p && p.nummer !== value) waehle(p) }
   const anzeige = value ? (bekannt ? `${bekannt.nummer} ${bekannt.kurzname}` : value) : text
   const offen = !value && text.trim() !== ''
-  const meldung = error ?? (offen ? 'Noch kein Partner gewählt.' : hint)
+  const meldung = error ?? (offen ? (onText ? `Ohne Stammsatz, nur der Name „${text.trim()}“.` : 'Noch kein Partner gewählt.') : hint)
 
   return (
     <>

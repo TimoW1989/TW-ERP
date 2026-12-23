@@ -1,6 +1,5 @@
 // Leitungsübersicht der Startseite: was überfällig ist, was heute und diese Woche fällig wird und bei wem es liegt.
-// Aufgaben und Anfragen zählt der Server je Modul; Angebote zählt der Browser aus der Angebotsliste (nach Gültigkeit sortiert).
-import { getAngebote, type AngebotZeile } from './angebot'
+// Gezählt wird am Server, je Modul mit derselben Abfrage wie in seiner Liste; jede Zahl führt zu genau ihren Zeilen.
 import { anfrage, type Ich } from './api'
 import { darf } from './benutzer'
 import { hrefFor, routeForTcode } from './router'
@@ -55,40 +54,8 @@ export function uebersichtszeile({ bezeichnung, transaktion, bei }: Fristenzeile
   }
 }
 
-const ANGEBOTE = 200
-
-/**
- * Versendete Angebote nach Gültigkeit. Die Angebotsliste filtert nicht nach Fälligkeit: Der Link zeigt die versendeten Angebote, die am
- * längsten abgelaufenen zuerst. Mehr als eine Seite wird als „200+“ genannt, nie geraten.
- */
-export function angebotszeile(zeilen: readonly Pick<AngebotZeile, 'gueltigBis'>[], alle: boolean, heute: string, wochenende: string): Uebersichtszeile | null {
-  const href = '#/angebote?status=Versendet&sortierung=gueltigBis'
-  const link = (n: number, text: string, dringend: boolean, voll: boolean): Fristlink[] =>
-    n === 0 ? [] : [{ text: `${n}${voll ? '+' : ''} ${text}`, name: `Angebote: ${n}${voll ? ' oder mehr' : ''} ${text}`, href, dringend }]
-  const abgelaufen = zeilen.filter((z) => z.gueltigBis < heute).length
-  const heuteNoch = zeilen.filter((z) => z.gueltigBis === heute).length
-  const woche = zeilen.filter((z) => z.gueltigBis >= heute && z.gueltigBis <= wochenende).length
-  // Nur die letzte gezählte Gruppe kann hinter der geladenen Seite weitergehen.
-  const letzte = zeilen.at(-1)?.gueltigBis ?? ''
-  const zahlen = [
-    ...link(abgelaufen, 'abgelaufen', true, !alle && letzte < heute),
-    ...link(heuteNoch, 'gültig bis heute', false, !alle && letzte === heute),
-    ...link(woche, 'laufen diese Woche ab', false, !alle && letzte >= heute && letzte <= wochenende),
-  ]
-  return zahlen.length === 0 ? null : { bezeichnung: 'Angebote', zahlen, bei: [], weitere: 0 }
-}
-
 /** Ohne Datenbank (Gast) gibt es keine Fristen. */
 export const hatLeitung = (ich: Ich): boolean => ich.art !== 'gast' && darf(ich, LEITUNG_SEHEN)
 
-export async function ladeUebersicht(ich: Ich, signal: AbortSignal): Promise<Uebersichtszeile[]> {
-  // Beides zugleich; ohne Angebote (Recht fehlt, Fehler) bleibt der Rest stehen.
-  const [stand, angebote] = await Promise.all([
-    anfrage<Leitungsstand>('GET', '/api/vorgang/leitung', undefined, signal),
-    darf(ich, 'angebot.angebot.sehen') ? getAngebote({ status: 'Versendet', sortierung: 'gueltigBis', groesse: ANGEBOTE }, signal).catch(() => null) : null,
-  ])
-  return [
-    ...stand.zeilen.map(uebersichtszeile),
-    angebote ? angebotszeile(angebote.zeilen, angebote.treffer <= angebote.zeilen.length, stand.heute, stand.wochenende) : null,
-  ].filter((z) => z !== null)
-}
+export const ladeUebersicht = async (signal: AbortSignal): Promise<Uebersichtszeile[]> =>
+  (await anfrage<Leitungsstand>('GET', '/api/vorgang/leitung', undefined, signal)).zeilen.map(uebersichtszeile).filter((z) => z !== null)

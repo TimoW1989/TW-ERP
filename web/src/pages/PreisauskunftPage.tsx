@@ -6,12 +6,16 @@ import { MessageStrip } from '../components/MessageStrip'
 import { Partnerwahl } from '../components/partner/Partnerwahl'
 import { Belegvorschau, Mengenhinweis, Warentext, Zuschnitttext } from '../components/preise/Belegvorschau'
 import { Preisherkunft } from '../components/preise/Preisherkunft'
-import { fehlertext } from '../lib/api'
+import { legeOhneAnfrageAn, positionAus } from '../lib/angebotAnlegen'
+import { ApiError, fehlertext } from '../lib/api'
 import { sucheArtikelMitVorartikeln, useArtikelZu } from '../lib/auswahlsuche'
-import { isoDate } from '../lib/datum'
+import { useDarf } from '../lib/berechtigungen'
+import { formatDate, isoDate } from '../lib/datum'
 import { feldwert, parseNumber, zahlmeldung } from '../lib/format'
 import { getArtikelStamm, getWerkstoffe, KANTENAUSFUEHRUNG, OBERFLAECHE, type ArtikelStamm, type Werkstoff } from '../lib/material'
 import { einheitenZu, fragePreis, geldText, jeText, type Preisergebnis, type Preisfrage } from '../lib/preise'
+import type { Route } from '../lib/router'
+import { frageText } from '../lib/rueckfrage'
 
 const ARTIKELSPALTEN = [{ kopf: 'Nummer', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Zeichnung', gedaempft: true }]
 const LEERER_ZUSCHNITT = { werkstoff: '', sorte: '', farbe: '', laenge: '', breite: '', staerke: '', oberflaeche: '', dicke: '', teile: '', toleranz: '', kante: '' }
@@ -19,7 +23,10 @@ const LEERER_ZUSCHNITT = { werkstoff: '', sorte: '', farbe: '', laenge: '', brei
 const PAUSE_MS = 250
 
 /** Preisauskunft (VK33): Kunde, Artikel oder Zuschnitt nach Maß, Menge; der Preis erscheint ohne Klick, mit Herkunft und Rechenweg. */
-export function PreisauskunftPage() {
+export function PreisauskunftPage({ onOpen }: { onOpen: (r: Route) => void }) {
+  const darf = useDarf()
+  const [name, setName] = useState('')
+  const [anlage, setAnlage] = useState<{ laeuft: boolean; fehler: string | null }>({ laeuft: false, fehler: null })
   const [f, setF] = useState(() => ({ kunde: '', artikel: '', index: null as string | null, menge: '1', einheit: '', stichtag: isoDate(new Date()), preismenge: '' }))
   const [nachMass, setNachMass] = useState(false)
   const [z, setZ] = useState(LEERER_ZUSCHNITT)
@@ -72,6 +79,18 @@ export function PreisauskunftPage() {
   const gezeigt = schluessel ? antwort : null
   const aktuell = gezeigt?.frage === schluessel
   const p = gezeigt?.ergebnis?.preis
+  /** Alles, was hier steht, wird ein Angebot ohne Anfrage; nur der Name fehlt vielleicht noch. */
+  const insAngebot = async () => {
+    if (!frage || anlage.laeuft) return
+    const kunde = f.kunde || name ? name : await frageText({ titel: 'Angebot für wen?', text: 'Der Name genügt; ein Stammsatz lässt sich im Angebot zuordnen.', aktion: 'Angebot anlegen', ton: 'normal', feld: 'Kunde', maxLength: 200 })
+    if (kunde === null) return
+    setAnlage({ laeuft: true, fehler: null })
+    const heute = isoDate(new Date())
+    try {
+      onOpen(await legeOhneAnfrageAn({ partner: f.kunde || null, kunde: f.kunde ? null : kunde, positionen: [positionAus(frage, gezeigt?.ergebnis?.zuschnitt?.zuschnitte ?? null)] },
+        f.stichtag === heute ? 'Aus der Preisauskunft; prüfen und ausgeben.' : `Mit den Preisen von heute, nicht vom ${formatDate(f.stichtag)}.`))
+    } catch (e) { setAnlage({ laeuft: false, fehler: e instanceof ApiError && Object.keys(e.fields).length > 0 ? Object.values(e.fields).join(' ') : fehlertext(e) }) }
+  }
   const setze = (teil: Partial<typeof f>) => setF((alt) => ({ ...alt, ...teil }))
   const mitIndex = !nachMass && artikel !== null && (artikel.zeichnungsteil || artikel.indizes.length > 0)
   const setzeZ = (teil: Partial<typeof z>) => setZ((alt) => ({ ...alt, ...teil }))
@@ -101,7 +120,7 @@ export function PreisauskunftPage() {
               </span>
             )}>
               <div className="tw-form-grid">
-                <Partnerwahl id="pa-kunde" label="Kunde" rolle="Kunde" anlegen={false} value={f.kunde} onChange={(kunde) => setze({ kunde })} hint="leer = Standardpreis" />
+                <Partnerwahl id="pa-kunde" label="Kunde" rolle="Kunde" anlegen={false} value={f.kunde} onChange={(kunde) => setze({ kunde })} onText={setName} hint="leer = Standardpreis" />
                 {nachMass ? (
                   <>
                     <Field id="pa-werkstoff" label="Werkstoff" required>
@@ -177,6 +196,8 @@ export function PreisauskunftPage() {
                   <p>Position: <strong>{geldText(p.positionswert, p.waehrung)}</strong>{p.gewichtKg === null ? '' : ` · ${feldwert(p.gewichtKg)} kg`}</p>
                 </>
               ) : null}
+              {p && aktuell && darf('angebot.angebot.anlegen') ? <button type="button" className="tw-btn tw-btn-emphasized tw-vk-angebot" disabled={anlage.laeuft} onClick={() => void insAngebot()}>Ins Angebot</button> : null}
+              {anlage.fehler ? <MessageStrip tone="negative" title="Angebot nicht angelegt.">{anlage.fehler}</MessageStrip> : null}
               {aktuell && gezeigt.ergebnis?.beleg?.mengenvorteile.map((v) => (
                 <Mengenhinweis key={v.position} v={v} einheit={nachMass && (teile.wert ?? 1) > 1 ? 'Teile' : einheitText(v.einheit)} onUebernehmen={() => { setze({ menge: feldwert(v.menge) }); document.getElementById('pa-menge')?.focus() }} />
               ))}

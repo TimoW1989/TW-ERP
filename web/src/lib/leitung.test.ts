@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { testIch } from '../testdaten/ich'
-import { angebotszeile, faelligwert, hatLeitung, ladeUebersicht, uebersichtszeile } from './leitung'
+import { faelligwert, hatLeitung, ladeUebersicht, uebersichtszeile } from './leitung'
 
 afterEach(() => { vi.unstubAllGlobals() })
 const z = (bei: string | null, ueberfaellig: number, heute: number, woche: number) => ({ bei, ueberfaellig, heute, woche })
@@ -21,28 +21,17 @@ describe('Zeile der Leitungsübersicht', () => {
   it('ohne Zuständigen führt der Link zu den nicht zugeordneten; ohne Fristen fehlt die Zeile', () => {
     expect(uebersichtszeile({ bezeichnung: 'Anfragen', transaktion: 'KA22', bei: [z(null, 1, 0, 0)] })?.bei[0]).toMatchObject({ text: 'niemandem zugeordnet 1', href: '#/anfragen?faellig=Ueberfaellig&bei=-' })
     expect(uebersichtszeile({ bezeichnung: 'Anfragen', transaktion: 'KA22', bei: [] })).toBeNull()
-  })
-})
-
-describe('Angebote nach Gültigkeit', () => {
-  const g = (...tage: string[]) => tage.map((gueltigBis) => ({ gueltigBis }))
-  it('der letzte gültige Tag zählt noch, Sonntag gehört zur Woche, Montag nicht', () => {
-    expect(angebotszeile(g('2026-12-22', '2026-12-23', '2026-12-27', '2026-12-28'), true, '2026-12-23', '2026-12-27')?.zahlen.map((l) => l.text)).toEqual(['1 abgelaufen', '1 gültig bis heute', '2 laufen diese Woche ab'])
-    expect(angebotszeile(g('2026-12-28'), true, '2026-12-23', '2026-12-27')).toBeNull()
-  })
-  it('mehr als eine Seite steht als „+“ an der Zahl, die weitergeht', () => {
-    expect(angebotszeile(g('2026-12-01', '2026-12-02'), false, '2026-12-23', '2026-12-27')?.zahlen.map((l) => l.text)).toEqual(['2+ abgelaufen'])
-    expect(angebotszeile(g('2026-12-01', '2026-12-26'), false, '2026-12-23', '2026-12-27')?.zahlen.map((l) => l.text)).toEqual(['1 abgelaufen', '1+ laufen diese Woche ab'])
+    expect(uebersichtszeile({ bezeichnung: 'Angebote', transaktion: 'VA22', bei: [z('Kim', 0, 1, 1)] })?.zahlen[0]).toMatchObject({ name: 'Angebote: 1 heute', href: '#/angebote?faellig=Heute' })
   })
 })
 
 describe('Rechte', () => {
-  it('nur mit eigenem Recht, nicht als Gast; Angebote fragt sie nur mit deren Leserecht ab', async () => {
+  it('nur mit eigenem Recht, nicht als Gast; die Zahlen kommen in einer Abfrage', async () => {
     expect(hatLeitung(testIch(['vorgang.alle.sehen']))).toBe(false)
     expect(hatLeitung(testIch(['vorgang.leitung.sehen']))).toBe(true)
     const gelesen: string[] = []
     vi.stubGlobal('fetch', vi.fn(async (url: string) => { gelesen.push(url); return new Response(JSON.stringify({ heute: '2026-12-23', wochenende: '2026-12-27', zeilen: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }) }))
-    expect(await ladeUebersicht(testIch(['vorgang.leitung.sehen']), new AbortController().signal)).toEqual([])
+    expect(await ladeUebersicht(new AbortController().signal)).toEqual([])
     expect(gelesen).toEqual(['/api/vorgang/leitung'])
   })
   it('unbekannte Filterwerte zählen nicht', () => {

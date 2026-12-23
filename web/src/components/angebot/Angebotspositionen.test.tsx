@@ -10,18 +10,18 @@ afterEach(cleanup)
 const zeile = (teil: Partial<Mengenzeile>): Mengenzeile => ({ id: 'z1', menge: 50, einheit: 'STK', einheitText: 'Stk', preiseinheit: 1, ausgangspreis: 18.32, nachlass: null, preis: 18.32, stueckpreis: 18.32, wert: 916, abweichung: null, hinweis: null, ...teil })
 const stand = {
   summe: { netto: 916 }, positionen: [
-    { id: 'p1', nummer: 10, art: 'Kalkulation', artikel: 'Z-1', index: 'B', zeichnungsnummer: 'Z-1', kundenSachnummer: null, bezeichnung: 'Buchse', text: null, lieferzeitAt: 15, kalkulation: 7, kalkulationsversion: 1, preisgrund: null, neuer: { version: 2, text: 'neuere Version 2 verfügbar, Preis 18,32 → 19,00' }, hinweise: [], werkstoff: 'C45 (1.0503)', oberflaeche: null, gewichtKg: 0.15, bezeichnungEn: null, beistellung: false, eigentum: null, bezug: null, belegzeilen: ['C45 (1.0503)'], abweichungen: [{ feld: 'werkstoff', angebot: 'C45 (1.0503)', stamm: '42CrMo4' }],
+    { id: 'p1', nummer: 10, art: 'Kalkulation', artikel: 'Z-1', index: 'B', zeichnungsnummer: 'Z-1', kundenSachnummer: null, bezeichnung: 'Buchse', text: null, lieferzeitAt: 15, kalkulation: 7, kalkulationsversion: 1, preisgrund: null, neuer: { version: 2, text: 'neuere Version 2 verfügbar, Preis 18,32 → 19,00' }, hinweise: [], werkstoff: 'C45 (1.0503)', oberflaeche: null, gewichtKg: 0.15, bezeichnungEn: null, beistellung: false, eigentum: null, bezug: null, zaehlweise: 'Normal', zaehlt: true, nachkalkulation: null, sorte: null, farbe: null, rezyklat: null, laengeMm: null, breiteMm: null, staerkeMm: null, ausgangsdickeMm: null, dickentoleranzMm: null, masstoleranzMm: null, kante: null, belegzeilen: ['C45 (1.0503)'], abweichungen: [{ feld: 'werkstoff', angebot: 'C45 (1.0503)', stamm: '42CrMo4' }],
       mengen: [zeile({}), zeile({ id: 'z2', menge: 200, preis: 15, abweichung: 18.12, wert: 3000 })] },
   ],
 } as unknown as Angebot
 
-function Rahmen({ nurLesen = false, preise = true, onNeu = vi.fn(), sieh }: { nurLesen?: boolean; preise?: boolean; onNeu?: (p: string) => void; sieh?: (p: PositionFormular[]) => void }) {
+function Rahmen({ von = stand, nurLesen = false, preise = true, onNeu = vi.fn(), sieh }: { von?: Angebot; nurLesen?: boolean; preise?: boolean; onNeu?: (p: string) => void; sieh?: (p: PositionFormular[]) => void }) {
   const [positionen, setPositionen] = useState(() => formularAus(stand).positionen)
   sieh?.(positionen)
   return (
     <>
       <h2 id="card-va-positionen">Positionen</h2>
-      <Angebotspositionen positionen={positionen} stand={stand} gesendet={[]} stamm={null} fehler={{}} waehrung="EUR" nurLesen={nurLesen} preise={preise} rechnet={false} onAendern={setPositionen} onNeueKalkulation={onNeu} />
+      <Angebotspositionen positionen={positionen} stand={von} gesendet={[]} stamm={null} fehler={{}} waehrung="EUR" nurLesen={nurLesen} preise={preise} rechnet={false} onAendern={setPositionen} onNeueKalkulation={onNeu} />
     </>
   )
 }
@@ -81,6 +81,23 @@ describe('Angebotspositionen', () => {
     expect(screen.queryByLabelText('Zeichnung, Position 10')).toBeNull()
     fireEvent.keyDown(feld, { key: 'Insert' })
     expect(document.activeElement).toBe(screen.getByLabelText('Bezeichnung, neue Position 2'))
+  })
+
+  it('setzt einen Nachlass für alle Mengen und übernimmt den Mengenvorschlag nur auf Klick', () => {
+    let letzte: PositionFormular[] = []
+    const mitVorschlag = { ...stand, positionen: stand.positionen.map((p) => ({ ...p, mengen: p.mengen.map((z) => (z.id === 'z1' ? { ...z, vorschlag: { menge: 60, text: '60 statt 50 Stk kosten insgesamt 3,20 EUR weniger.' } } : z)) })) }
+    render(<Rahmen sieh={(p) => { letzte = p }} von={mitVorschlag} />)
+    fireEvent.change(screen.getByLabelText('Nachlass in Prozent für alle Mengen, Position 10'), { target: { value: '4' } })
+    expect(letzte[0]?.mengen.map((z) => [z.nachlass, z.preis])).toEqual([['4', null], ['4', null]])
+    expect(letzte[0]?.mengen[0]?.menge).toBe('50')
+    fireEvent.click(screen.getByRole('button', { name: '60 Stk übernehmen, Position 10' }))
+    expect(letzte[0]?.mengen[0]?.menge).toBe('60')
+  })
+
+  it('beim Anzeigen kein Mengenvorschlag', () => {
+    const mitVorschlag = { ...stand, positionen: stand.positionen.map((p) => ({ ...p, mengen: p.mengen.map((z) => ({ ...z, vorschlag: { menge: 60, text: 'weniger' } })) })) }
+    render(<Rahmen nurLesen von={mitVorschlag} />)
+    expect(screen.queryByText(/Nur intern/)).toBeNull()
   })
 
   it('ohne Preisrecht keine Preisfelder, beim Anzeigen gar keine Eingabe', () => {

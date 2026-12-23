@@ -161,18 +161,18 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   // ---------- Verkauf ----------
   VA21: {
     titel: 'Angebot anlegen',
-    wozu: 'Aus einer kalkulierten Anfrage ein Angebot machen. Positionen, Preise und Anschrift kommen von selbst.',
-    schritte: ['Die Anfrage in der Liste suchen.', '„Angebot anlegen“; es entsteht ein Entwurf.', 'Texte und Bedingungen prüfen, „Vorschau“ ansehen.', '„Ausgeben“ erzeugt das verbindliche PDF.'],
+    wozu: 'Aus einer kalkulierten Anfrage ein Angebot machen, oder ohne Anfrage direkt für einen Kunden.',
+    schritte: ['Die Anfrage in der Liste suchen und „Angebot anlegen“; Positionen, Preise und Anschrift kommen von selbst.', 'Ohne Anfrage den Kunden wählen oder nur seinen Namen eintippen, dann „Ohne Anfrage anlegen“.', 'Texte und Bedingungen prüfen, „Vorschau“ ansehen.', '„Ausgeben“ erzeugt das verbindliche PDF.'],
     verwandt: ['VA22', 'KA22', 'VK33'],
-    suche: ['Angebot schreiben', 'Angebot erstellen', 'Offerte', 'dem Kunden anbieten'],
+    suche: ['Angebot schreiben', 'Angebot erstellen', 'Angebot ohne Anfrage', 'Offerte', 'dem Kunden anbieten'],
   },
   VA22: {
     titel: 'Angebote bearbeiten',
     wozu: 'Entwürfe fertigstellen, Angebote ausgeben und festhalten, wann sie versendet wurden.',
-    schritte: ['Das Angebot in der Liste öffnen; „Status“ grenzt ein.', 'Preise, Texte und Gültigkeit prüfen. „Vor dem Ausgeben“ nennt, was fehlt.', '„Ausgeben“ und das PDF an den Kunden schicken.', 'Danach „Versendet …“ mit Datum festhalten.', 'Ändert sich etwas, „Neue Version“.'],
+    schritte: ['Das Angebot in der Liste öffnen; „Status“ und „Fällig“ grenzen ein.', '„Zuschnitt“ oder „Lagerartikel“ fügt eine Position mit Listenpreis hinzu; „Zählt“ macht sie zur Alternative oder zum Wunsch.', 'Preise, Texte und Gültigkeit prüfen. „Vor dem Ausgeben“ nennt, was fehlt.', '„Ausgeben“ und das PDF an den Kunden schicken.', 'Danach „Versendet …“ festhalten. Ändert sich etwas, „Neue Version“.'],
     tasten: [SICHERN, ['Strg+Enter', 'Ausgeben'], ['Einfg', 'Freie Position einfügen'], ZUR_LISTE],
     verwandt: ['VA21', 'VA23', 'KA22', 'OVT1'],
-    suche: ['Angebot ändern', 'Angebot drucken', 'Angebot verschicken', 'Angebot als PDF', 'Angebot läuft ab', 'Gültigkeit'],
+    suche: ['Angebot ändern', 'Alternative anbieten', 'Zuschnitt anbieten', 'Nachlass geben', 'Angebot drucken', 'Angebot verschicken', 'Angebot als PDF', 'Angebot läuft ab', 'Gültigkeit'],
   },
   VA23: {
     titel: 'Angebote anzeigen',
@@ -185,7 +185,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   VK33: {
     titel: 'Preisauskunft',
     wozu: 'Schnell sagen können, was ein Artikel oder ein Zuschnitt für einen Kunden kostet.',
-    schritte: ['„Artikel“ oder „Zuschnitt nach Maß“ wählen.', 'Kunde, Werkstoff bzw. Artikel, Maße und Menge eintragen.', 'Rechts steht der Preis; „Rechenweg“ zeigt, woher er kommt.', 'Für ein anderes Datum den Stichtag ändern.'],
+    schritte: ['„Artikel“ oder „Zuschnitt nach Maß“ wählen.', 'Kunde, Werkstoff bzw. Artikel, Maße und Menge eintragen.', 'Rechts steht der Preis; „Rechenweg“ zeigt, woher er kommt.', '„Ins Angebot“ legt daraus ein Angebot an, mit Kunde, Maßen und Menge.', 'Für ein anderes Datum den Stichtag ändern.'],
     verwandt: ['VK13', 'VK12', 'OVK1', 'VA21'],
     suche: ['Preis für Platte', 'Preis am Telefon', 'was kostet', 'Zuschnitt', 'Plattenzuschnitt', 'Preis nachsehen'],
   },
@@ -226,6 +226,14 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     schritte: ['Nach Kunde oder Artikel suchen; „Stand“ grenzt ein.', '„Vereinbarung anlegen“ für einen neuen Preis.', 'Eine Vereinbarung öffnen, um sie nachzusehen oder zu beenden.'],
     verwandt: ['VK33', 'VK13', 'VK11', 'VA22'],
     suche: ['Festpreis', 'Preis zugesagt', 'Preis mit Kunde vereinbart', 'Sondervereinbarung', 'Preisabsprache'],
+  },
+  OMB1: {
+    titel: 'Belegangaben',
+    wozu: 'Festlegen, was Angebote und andere Belege zu einem Artikel nennen.',
+    schritte: ['Die Artikelvorlage wählen.', 'Je Angabe einstellen, ob sie auf dem Beleg steht; die Reihenfolge lässt sich ändern.', 'Das Muster zeigt, wie die Zeilen gedruckt aussehen.', 'Sichern. Ausgegebene Belege bleiben, wie sie sind.'],
+    tasten: [SICHERN],
+    verwandt: ['OVT1', 'VA22'],
+    suche: ['was steht im Angebot', 'Werkstoff im Beleg', 'Angaben im Angebot', 'Angaben auf dem Lieferschein'],
   },
   OVK1: {
     titel: 'Preisregeln und Zuschläge',

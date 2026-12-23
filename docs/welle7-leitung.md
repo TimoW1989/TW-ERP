@@ -38,8 +38,7 @@ Vorschau einer bestehenden Anfrage.
 
 ## Einschränkungen und offen
 
-- **Angebote:** Die Zahlen führen zur Liste der versendeten Angebote, nach Gültigkeit sortiert, nicht auf den Zeitraum gefiltert; „bei wem“ fehlt.
-  Der Browser zählt bis 200 Angebote, darüber steht „200+“. Vollständig wird es mit `faellig` in der Angebotsliste und einer `IFristenuebersicht` im Modul.
+- **Angebote:** Mit Paket 2 des Moduls zählt der Server ([Stand](welle7-angebot.md)); die Zahlen führen zur gefilterten Liste, „bei wem“ steht dabei.
 - **Bilder:** Das „?“ ändert die Kopfzeile auf allen Seiten. Neu aufgenommen sind nur Startseite, Aufgaben, Anfragenliste, KA21-Vorschau und Hilfe.
   Alle übrigen Vorlagen einmal bei der Abnahme neu aufnehmen.
 - **Höhe der Startseite:** Geprüft ist Administrator mit Übersicht ohne eigene Aufgaben. Hat der Benutzer zusätzlich eigene Aufgaben und alle Kacheln,

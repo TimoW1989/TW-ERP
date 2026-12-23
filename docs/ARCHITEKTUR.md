@@ -62,7 +62,7 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 | Vorgang | `IBetriebskalender` (Erweiterungspunkt, höchstens eine Implementierung) | Ressourcen | Arbeitstage für Fristen; ohne Implementierung Montag bis Freitag |
 | Vorgang | `IAufgabenquelle`, `IObjektbezugAufloeser` (Erweiterungspunkte) | Material, Ressourcen | welche Aufgaben offen sein sollen; Bezeichnung, Link und Rechte am Objekt |
 | Kern (Befehlsfeld) | `INummernsuche` (Erweiterungspunkt) | Kalkulation, Material, Partner, Angebot | Belege zu einer Nummer, je Anbieter mit eigenem Leserecht |
-| Vorgang (Leitungsübersicht) | `IFristenuebersicht` (Erweiterungspunkt) | Vorgang, Kalkulation | überfällig, heute, diese Woche und bei wem |
+| Vorgang (Leitungsübersicht) | `IFristenuebersicht` (Erweiterungspunkt) | Vorgang, Kalkulation, Angebot | überfällig, heute, diese Woche und bei wem |
 | Material, Ressourcen | `IAufgabenanstoss` | Vorgang | nach dem Sichern den Abgleich ihrer Automatik anstoßen |
 | Partner | `IRezyklatPruefung`, `IChargenAuskunft`, `IArtikelAuskunft`, `IWerkstoffAuskunft` | Material | wirksame Kundenvorgabe „kein Rezyklat“ an Charge und Artikel prüfen; Artikel einer Vorgabe; Hinweis nur bei Kunststoff |
 | Partner (Löschen, BP09) | `IPartnerbezug` (Erweiterungspunkt im Kern) | Material, Ressourcen, Kalkulation | Partner in Belegen verwendet → 409; Kunden- und Lieferantennamen melden, zuordnen, zurücknehmen, Konflikte nennen |
@@ -76,7 +76,7 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 | – (noch kein weiterer Nutzer; Auftrag, Versand, Einkauf) | `IKundenAuskunft`, `ILieferantenAuskunft`, `IKundenRezyklatpruefung` | Partner | Beleg vorbelegen, Sperren und Vorgaben beachten |
 | Partner, Material (Löschen) | `IPartnerbezug`, `IArtikelverwendung`, `IWerkstoffverwendung` (Erweiterungspunkte) | Preise | Kunde, Artikel oder Werkstoff (Preisgruppe) steht in einer Preisliste → 409 |
 | Preise | `IKundenAuskunft` | Partner | Kunde eines Preisblatts, Mindestauftragswert, Nachfolger ersetzter Sätze und deren frühere Nummern |
-| – (noch kein Nutzer; Angebot, Auftrag) | `IPreisAuskunft` | Preise | Preis zu Kunde, Artikel, Menge und Stichtag |
+| Angebot (später Auftrag) | `IPreisAuskunft` | Preise | Preis zu Kunde, Artikel oder Zuschnitt, Menge und Stichtag; Zuschläge, Mindestauftragswert und Mengenvorteile des ganzen Belegs |
 | Kalkulation (Anfragemappe) | `IAufgaben` | Vorgang | Aufgabe zu einem Objekt idempotent anlegen, erledigen, kommentieren (Antwort auf eine Rückfrage), offene lesen |
 | – (noch kein Nutzer) | `IVorschlaege` | Kern | Vorschlag speichern, annehmen, ändern, ablehnen |
 | – (noch kein Nutzer; später Kalkulation, Plantafel, Instandhaltung) | `IBetriebsmittelAuskunft` | Ressourcen | Betriebsmittel je Nummer, Art oder Arbeitsplatz mit Eigentum, Frist und Einsetzbarkeit |
@@ -215,7 +215,7 @@ Nur Namen, Einzelheiten in den Konzepten und im Backlog; Schema und Vertrag erst
 - **vorgang (Ausbau)** – Rückfragen und Entscheidungen zwischen Abteilungen, Antwort an den Absender, Abschnitt „Vorgänge“ am Objekt ([Konzept](konzepte/vorgangskommunikation.md)).
 - **partner** (Pakete 1 bis 3 gebaut) – Kundenblatt, Lieferantenbewertung ([Konzept](konzepte/partner.md)).
 - **preise** (Pakete 1 und 2 gebaut) – Vereinbarungen, Einsatzmaterial ([Konzept](konzepte/preise.md)).
-- **angebot** (Paket 1 gebaut) – Zuschnittpositionen aus `preise`, Freigabegrenzen, Nachfassen, Annahme und Absage ([Konzept](konzepte/angebot.md)).
+- **angebot** (Paket 1 und 2 gebaut) – Freigabegrenzen, Nachfassen, Annahme und Absage ([Konzept](konzepte/angebot.md)).
 - **auftrag** – Kundenauftrag bis Lieferschein, speichert Artikel + Index.
 - **fertigung** – Fertigungsaufträge und Rückmeldung (eigenes Modul, Zielmodell).
 - **plantafel** – Belegung der Arbeitsplätze nach Bereichen; übernimmt dann den Kapazitätsabgleich `CM01` aus `ressourcen`.

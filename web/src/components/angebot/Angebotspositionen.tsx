@@ -1,13 +1,20 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { abweichungText, EIGENTUM, gerechneteZeile, MENGENZEILEN_MAX, mitPreiseinheit, neueMenge, neuePosition, type Angebot, type Angebotsstamm, type Feldfehler, type PositionFormular, type Werkzeugeigentum, type ZeileFormular } from '../../lib/angebot'
+import {
+  abweichungText, alternativeZu, EIGENTUM, gemeinsamerNachlass, gerechnetePosition, gerechneteZeile, hauptpositionen, MENGENZEILEN_MAX, mitNachlass, mitPreiseinheit, mitZaehlweise, neuePosition, neuerZuschnitt, unfertig, weitereMenge, ZAEHLWEISE,
+  type Angebot, type Angebotsstamm, type Feldfehler, type NeueArt, type PositionFormular, type Werkzeugeigentum, type Zaehlweise, type ZeileFormular,
+} from '../../lib/angebot'
 import { feldwert, formatNumber, preiswert } from '../../lib/format'
+import { KANTENAUSFUEHRUNG, OBERFLAECHE } from '../../lib/material'
 import { hrefFor } from '../../lib/router'
 import { feldInZeile, fokussiere, zeilenrichtung } from '../../lib/tabellentasten'
 import { Auswahlliste } from '../Auswahlliste'
+import { Artikelfeld, useWerkstoffe, Zuschnittfelder } from './Zuschnittfelder'
 
-const ANGABEN = ['bezeichnung', 'mengen', 'art', 'zeichnungsnummer', 'index', 'kundenSachnummer', 'text', 'lieferzeitAt', 'preisgrund', 'werkstoff', 'oberflaeche', 'gewichtKg', 'bezeichnungEn'] as const
+const ANGABEN = ['bezeichnung', 'mengen', 'art', 'zeichnungsnummer', 'index', 'kundenSachnummer', 'text', 'lieferzeitAt', 'preisgrund', 'werkstoff', 'oberflaeche', 'gewichtKg', 'bezeichnungEn', 'artikel', 'zaehlweise', 'sorte', 'farbe', 'rezyklat', 'laengeMm', 'breiteMm', 'staerkeMm', 'ausgangsdickeMm', 'dickentoleranzMm', 'masstoleranzMm', 'kante'] as const
 const MENGENFELDER = ['menge', 'einheit', 'preiseinheit', 'nachlass', 'preis'] as const
 const ANGABENNAME = { werkstoff: 'Werkstoff', oberflaeche: 'Oberfläche', gewichtKg: 'Gewicht' } as const
+/** Fehler an diesen Feldern stehen in der aufgeklappten Fläche. */
+const IM_MEHR: readonly string[] = ANGABEN.filter((x) => !['bezeichnung', 'mengen', 'art', 'artikel'].includes(x))
 const ZAHLEN = new Intl.NumberFormat('de-DE')
 
 /**
@@ -38,19 +45,21 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
     if (fokus && region.current) fokussiere(feldInZeile(region.current, String(fokus.zeile), fokus.spalte))
   }, [fokus])
 
-  const setze = (key: number, teil: Partial<PositionFormular>) => onAendern((alt) => alt.map((p) => (p.key === key ? { ...p, ...teil } : p)))
+  const werkstoffe = useWerkstoffe(!nurLesen && positionen.some((p) => p.art === 'Zuschnitt'))
+  const wandle = (key: number, tu: (alt: PositionFormular) => PositionFormular) => onAendern((alt) => alt.map((p) => (p.key === key ? tu(p) : p)))
+  const setze = (key: number, teil: Partial<PositionFormular>) => wandle(key, (p) => ({ ...p, ...teil }))
   const setzeMenge = (p: PositionFormular, key: number, teil: Partial<ZeileFormular>) => setze(p.key, { mengen: p.mengen.map((z) => (z.key === key ? { ...z, ...teil } : z)) })
   const klappe = (key: number) => setOffen((alt) => { const neu = new Set(alt); if (!neu.delete(key)) neu.add(key); return neu })
-  const fuegeEin = (art: 'Frei' | 'Text', nach?: number) => {
-    const neu = neuePosition(art)
+  const fuegeEin = (art: NeueArt, nach?: number) => einfuegen(art === 'Zuschnitt' ? neuerZuschnitt(positionen.findLast((p) => p.art === 'Zuschnitt')) : neuePosition(art), nach)
+  const einfuegen = (neu: PositionFormular, nach?: number) => {
     onAendern((alt) => {
       const i = nach === undefined ? alt.length - 1 : alt.findIndex((p) => p.key === nach)
       return [...alt.slice(0, i + 1), neu, ...alt.slice(i + 1)]
     })
-    setFokus({ zeile: neu.mengen[0]?.key ?? neu.key, spalte: 'bezeichnung' })
+    setFokus({ zeile: neu.mengen[0]?.key ?? neu.key, spalte: neu.art === 'Zuschnitt' ? 'menge' : 'bezeichnung' })
   }
   const neueZeile = (p: PositionFormular) => {
-    const z = neueMenge(p.mengen[0]?.einheit)
+    const z = weitereMenge(p)
     setze(p.key, { mengen: [...p.mengen, z] })
     setFokus({ zeile: z.key, spalte: 'menge' })
   }
@@ -78,19 +87,20 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
           <table className="tw-table tw-va-zeilen" aria-labelledby="card-va-positionen" aria-busy={rechnet || undefined}>
             <thead>
               <tr>
-                <th scope="col" className="tw-end">Pos.</th><th scope="col">Bezeichnung</th><th scope="col" className="tw-end">Menge</th><th scope="col">Einheit</th><th scope="col" className="tw-end">Kalkuliert</th>
+                <th scope="col" className="tw-end">Pos.</th><th scope="col">Bezeichnung</th><th scope="col" className="tw-end">Menge</th><th scope="col">Einheit</th><th scope="col" className="tw-end">Grundpreis</th>
                 <th scope="col" className="tw-end">Nachlass %</th><th scope="col" className="tw-end">Preis {waehrung}</th><th scope="col" className="tw-end">je</th><th scope="col" className="tw-end">Wert {waehrung}</th><th scope="col"><span className="tw-visually-hidden">Aktionen</span></th>
               </tr>
             </thead>
             {positionen.map((p, i) => {
               const name = p.nummer === null ? `neue Position ${i + 1}` : `Position ${p.nummer}`
-              const gesichert = stand.positionen.find((x) => x.id === p.id)
+              const gesichert = gerechnetePosition(stand, gesendet, p)
               const ort = `positionen[${i}]`
               const f = (feld: string) => fehler[`${ort}.${feld}`]
               const texte = [...ANGABEN.flatMap((feld) => f(feld) ?? []), ...p.mengen.flatMap((_, j) => MENGENFELDER.flatMap((feld) => f(`mengen[${j}].${feld}`) ?? []))]
               const gerechnet = p.mengen.map((z) => gerechneteZeile(stand, gesendet, p, z.menge))
               const brauchtGrund = p.mengen.some((z, j) => z.preis !== null && (gerechnet[j]?.ausgangspreis ?? null) === null)
-              const auf = offen.has(p.key) || ['text', 'lieferzeitAt', 'preisgrund', 'zeichnungsnummer', 'index', 'kundenSachnummer', 'werkstoff', 'oberflaeche', 'gewichtKg', 'bezeichnungEn'].some((feld) => f(feld)) || (p.id === null && p.art === 'Frei') || (brauchtGrund && !gesichert?.preisgrund) || (englisch && !nurLesen && !gesichert?.bezeichnungEn)
+              const zuschnitt = p.art === 'Zuschnitt'
+              const auf = offen.has(p.key) || IM_MEHR.some((feld) => f(feld)) || (p.id === null && (p.art === 'Frei' || zuschnitt)) || (brauchtGrund && !gesichert?.preisgrund) || (englisch && !nurLesen && !gesichert?.bezeichnungEn)
               const angabe = (feld: 'zeichnungsnummer' | 'index' | 'kundenSachnummer' | 'lieferzeitAt' | 'preisgrund' | 'werkstoff' | 'oberflaeche' | 'gewichtKg' | 'bezeichnungEn', label: string, max: number, mehr: { hinweis?: string; fest?: boolean } = {}): ReactNode => (
                 <label className="tw-label">{label}
                   {nurLesen || mehr.fest ? <span className="tw-va-fest">{p[feld] || '–'}</span> : (
@@ -100,17 +110,24 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
                 </label>
               )
               const bezug = stand.positionen.find((x) => x.id === gesichert?.bezug)?.nummer
+              const haupt = positionen.findIndex((x) => x.key === p.haupt)
+              const hauptname = haupt < 0 ? '' : `Position ${positionen[haupt]?.nummer ?? `${haupt + 1} (neu)`}`
+              const auswaerts = p.zaehlweise !== 'Normal' || gesichert?.zaehlt === false
+              const nachlass = gemeinsamerNachlass(p)
+              const preisherkunft = [...new Set(gerechnet.flatMap((g) => g?.herkunft ?? []))]
               const herkunft = [
+                p.zaehlweise === 'Alternative' ? `Alternative zu ${hauptname || '…'}` : p.zaehlweise === 'Optional' ? `auf Wunsch${hauptname ? ` zu ${hauptname}` : ''}` : null,
                 [p.zeichnungsnummer, p.index ? `Index ${p.index}` : null].filter(Boolean).join(' '),
-                p.art === 'Einmalkosten' ? `Einmalkosten${bezug ? ` zu Position ${bezug}` : ''}` : p.art === 'Text' ? 'Text' : p.werkstoff || null, p.lieferzeitAt && p.art !== 'Text' ? `${p.lieferzeitAt} AT` : null,
+                p.art === 'Einmalkosten' ? `Einmalkosten${bezug ? ` zu Position ${bezug}` : ''}` : p.art === 'Text' ? 'Text' : [p.werkstoff, p.sorte].filter(Boolean).join(' ') || null,
+                zuschnitt && p.laengeMm && p.breiteMm ? `${p.laengeMm} × ${p.breiteMm} × ${p.staerkeMm || p.ausgangsdickeMm || '…'} mm` : null, p.lieferzeitAt && p.art !== 'Text' ? `${p.lieferzeitAt} AT` : null,
               ].filter(Boolean)
               const vomArtikel = gesichert?.artikel ? { hinweis: 'vom Artikel' } : {}
               const kopf = (
                 <>
                   <td className="tw-end">{p.nummer ?? 'neu'}</td>
                   <td className="tw-cell-wrap">
-                    {nurLesen ? p.bezeichnung : (
-                      <input className="tw-input-cell" autoComplete="off" maxLength={200} data-spalte="bezeichnung" aria-label={`Bezeichnung, ${name}`} aria-invalid={f('bezeichnung') ? true : undefined} value={p.bezeichnung} onChange={(e) => setze(p.key, { bezeichnung: e.target.value })} />
+                    {nurLesen ? p.bezeichnung : p.art === 'Artikel' && p.id === null ? <Artikelfeld p={p} name={name} falsch={f('artikel') ? true : undefined} onAendern={(tu) => wandle(p.key, tu)} /> : (
+                      <input className="tw-input-cell" autoComplete="off" maxLength={200} data-spalte="bezeichnung" aria-label={`Bezeichnung, ${name}`} aria-invalid={f('bezeichnung') ? true : undefined} placeholder={zuschnitt ? 'Zuschnitt aus Platte' : undefined} value={p.bezeichnung} onChange={(e) => setze(p.key, { bezeichnung: e.target.value })} />
                     )}
                     <span className="tw-caption tw-va-herkunft">
                       {herkunft.join(' · ')}
@@ -138,7 +155,7 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
                       <tr key={z.key} data-zeile={z.key} className={j > 0 ? 'tw-va-weitere' : undefined}>
                         {j === 0 ? kopf : <><td /><td /></>}
                         <td className="tw-end">{fest ? z.menge : <input className="tw-input-cell tw-input-end" inputMode="decimal" autoComplete="off" data-spalte="menge" aria-label={`Menge, ${ort2}`} aria-invalid={zf('menge')} value={z.menge} onChange={(e) => setzeMenge(p, z.key, { menge: e.target.value })} />}</td>
-                        <td>{!nurLesen && p.art === 'Frei' && stamm
+                        <td>{!nurLesen && (p.art === 'Frei' || p.art === 'Artikel') && stamm
                           ? <Auswahlliste zelle eintraege={stamm.einheiten.map((x) => ({ wert: x.wert, text: x.text }))} value={z.einheit} data-spalte="einheit" aria-label={`Einheit, ${ort2}`} aria-invalid={zf('einheit')} onChange={(e) => setzeMenge(p, z.key, { einheit: e.target.value })} />
                           : einheit}</td>
                         <td className="tw-end">{g?.ausgangspreis == null ? '–' : formatNumber(g.ausgangspreis)}</td>
@@ -149,31 +166,47 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
                           {g?.abweichung && z.nachlass === '' ? <span className="tw-caption tw-va-abweichung">{abweichungText(g.abweichung)}</span> : null}
                         </td>
                         <td className="tw-end">
-                          {nurLesen || !preise ? (g?.preis == null ? '–' : formatNumber(g.preis)) : (
+                          {nurLesen || !preise || (g === null && unfertig(p)) ? (g?.preis == null ? '–' : formatNumber(g.preis)) : (
                             <input className="tw-input-cell tw-input-end" inputMode="decimal" autoComplete="off" data-spalte="preis" aria-label={`Preis, ${ort2}`} aria-invalid={zf('preis')} value={z.preis ?? preiswert(g?.preis)}
                               onChange={(e) => setzeMenge(p, z.key, { preis: e.target.value, nachlass: '' })} onBlur={() => { if (z.preis !== null && !z.preis.trim()) setzeMenge(p, z.key, { preis: null }) }} />
                           )}
                         </td>
-                        <td className="tw-end">{fest ? ZAHLEN.format(g?.preiseinheit ?? 1) : (
+                        <td className="tw-end">{fest || (g === null && unfertig(p)) ? ZAHLEN.format(g?.preiseinheit ?? 1) : (
                           <Auswahlliste zelle eintraege={(stamm?.preiseinheiten ?? [1, 10, 100, 1000]).map((x) => ({ wert: String(x), text: ZAHLEN.format(x) }))} value={z.preiseinheit || String(g?.preiseinheit ?? 1)} data-spalte="preiseinheit" aria-label={`Preis je, ${ort2}`} aria-invalid={zf('preiseinheit')}
-                            
                             onChange={(e) => setze(p.key, mitPreiseinheit(p, e.target.value, (x) => Number(x.preiseinheit) || gerechnet[p.mengen.indexOf(x)]?.preiseinheit || 1))} />
                         )}</td>
-                        <td className="tw-end tw-nowrap"><strong>{g?.wert == null ? '–' : formatNumber(g.wert)}</strong></td>
+                        <td className="tw-end tw-nowrap">{g?.wert == null ? '–' : auswaerts ? `(${formatNumber(g.wert)})` : <strong>{formatNumber(g.wert)}</strong>}</td>
                         <td className="tw-nowrap tw-end">{j === 0 ? aktionen : nurLesen ? null : <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Menge ${j + 1} entfernen, ${name}`} onClick={() => setze(p.key, { mengen: p.mengen.filter((x) => x.key !== z.key) })}>×</button>}</td>
                       </tr>
                     )
+                  })}
+                  {!nurLesen && preise && p.mengen.length > 1 && gerechnet.some((g) => g?.ausgangspreis != null) ? (
+                    <tr className="tw-va-weitere">
+                      <td colSpan={5} className="tw-end"><span className="tw-caption">Nachlass für alle Mengen</span></td>
+                      <td><input className="tw-input-cell tw-input-end" inputMode="decimal" autoComplete="off" aria-label={`Nachlass in Prozent für alle Mengen, ${name}`} placeholder={nachlass === null ? 'versch.' : undefined} value={nachlass ?? ''}
+                        onChange={(e) => wandle(p.key, (alt) => mitNachlass(alt, e.target.value, (z) => gerechnet[p.mengen.findIndex((x) => x.key === z.key)]?.ausgangspreis != null))} /></td>
+                      <td colSpan={4} />
+                    </tr>
+                  ) : null}
+                  {preisherkunft.length > 0 ? <tr><td /><td colSpan={9}><p className="tw-caption tw-va-belegzeilen">{`Preis: ${preisherkunft.join(' | ')}`}</p></td></tr> : null}
+                  {nurLesen ? null : p.mengen.map((z, j) => {
+                    const v = gerechnet[j]?.vorschlag
+                    if (!v) return null
+                    const menge = `${feldwert(v.menge)} ${gerechnet[j]?.einheitText ?? ''}`.trim()
+                    return <tr key={`vorschlag-${z.key}`}><td /><td colSpan={9}><p className="tw-va-vorschlag">{v.text} Nur intern. <button type="button" className="tw-link" aria-label={`${menge} übernehmen, ${name}`} onClick={() => setzeMenge(p, z.key, { menge: feldwert(v.menge) })}>{menge} übernehmen</button></p></td></tr>
                   })}
                   {auf ? (
                     <tr>
                       <td />
                       <td colSpan={9}>
                         <div className="tw-va-mehr">
+                          {zuschnitt && !nurLesen ? <Zuschnittfelder p={p} name={name} ort={ort} fehler={fehler} werkstoffe={werkstoffe} onAendern={(teil) => setze(p.key, teil)} /> : null}
+                          {zuschnitt && nurLesen ? <Angabenliste p={p} /> : null}
                           <label className="tw-label tw-va-text">Text im Angebot
                             {nurLesen ? <span className="tw-va-fest">{p.text || '–'}</span> : <textarea className="tw-input-cell" rows={3} maxLength={1000} aria-label={`Text im Angebot, ${name}`} aria-invalid={f('text') ? true : undefined} value={p.text} onChange={(e) => setze(p.key, { text: e.target.value })} />}
                           </label>
                           {englisch || p.bezeichnungEn ? angabe('bezeichnungEn', 'Bezeichnung englisch', 200) : null}
-                          {p.art === 'Kalkulation' || p.art === 'Frei' ? angabe('lieferzeitAt', 'Lieferzeit (Arbeitstage)', 3) : null}
+                          {p.art !== 'Text' && p.art !== 'Einmalkosten' ? angabe('lieferzeitAt', 'Lieferzeit (Arbeitstage)', 3) : null}
                           {p.art === 'Kalkulation' || p.art === 'Frei' ? (
                             <label className="tw-check tw-va-haken"><input type="checkbox" checked={p.beistellung} disabled={nurLesen} aria-label={`Kunde stellt Material bei, ${name}`} onChange={(e) => setze(p.key, { beistellung: e.target.checked })} />Kunde stellt Material bei (Lieferzeit ab dessen Eingang)</label>
                           ) : null}
@@ -183,14 +216,16 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
                                 : <Auswahlliste zelle leer="keine Angabe" value={p.eigentum} aria-label={`Eigentum, ${name}`} eintraege={Object.entries(EIGENTUM).map(([wert, text]) => ({ wert, text }))} onChange={(e) => setze(p.key, { eigentum: e.target.value as Werkzeugeigentum | '' })} />}
                             </label>
                           ) : null}
-                          {p.art === 'Einmalkosten' ? null : angabe('zeichnungsnummer', 'Zeichnung', 60, { fest: Boolean(gesichert?.artikel) })}
-                          {p.art === 'Einmalkosten' ? null : angabe('index', 'Index', 60, { fest: Boolean(gesichert?.artikel) })}
+                          {p.art === 'Einmalkosten' || zuschnitt || (p.art === 'Artikel' && p.id === null) ? null : angabe('zeichnungsnummer', 'Zeichnung', 60, { fest: Boolean(gesichert?.artikel) })}
+                          {p.art === 'Einmalkosten' || zuschnitt || (p.art === 'Artikel' && p.id === null) ? null : angabe('index', 'Index', 60, { fest: Boolean(gesichert?.artikel) })}
                           {p.art === 'Einmalkosten' ? null : angabe('kundenSachnummer', 'Sachnummer des Kunden', 60)}
-                          {p.art === 'Einmalkosten' ? null : angabe('werkstoff', 'Werkstoff', 120, vomArtikel)}
-                          {p.art === 'Einmalkosten' ? null : angabe('oberflaeche', 'Oberfläche laut Zeichnung', 120, vomArtikel)}
-                          {p.art === 'Einmalkosten' ? null : angabe('gewichtKg', 'Gewicht je Stück (kg)', 12, vomArtikel)}
+                          {p.art === 'Einmalkosten' || zuschnitt ? null : angabe('werkstoff', 'Werkstoff', 120, vomArtikel)}
+                          {p.art === 'Einmalkosten' || zuschnitt ? null : angabe('oberflaeche', 'Oberfläche laut Zeichnung', 120, vomArtikel)}
+                          {p.art === 'Einmalkosten' || zuschnitt ? null : angabe('gewichtKg', 'Gewicht je Stück (kg)', 12, vomArtikel)}
+                          {p.art === 'Text' || p.art === 'Einmalkosten' ? null : <Zaehlwahl p={p} name={name} alle={positionen} nurLesen={nurLesen} falsch={f('zaehlweise') ? true : undefined} onAendern={(tu) => wandle(p.key, tu)} />}
                           {p.art !== 'Text' && (brauchtGrund || p.preisgrund || p.art === 'Frei') ? angabe('preisgrund', 'Preis kommt aus (nur intern)', 200, { hinweis: 'z. B. Schätzung, altes Angebot' }) : null}
-                          {!nurLesen && (p.art === 'Frei' || p.art === 'Kalkulation') && p.mengen.length < MENGENZEILEN_MAX ? <button type="button" className="tw-btn" onClick={() => neueZeile(p)}>Menge hinzufügen</button> : null}
+                          {!nurLesen && p.art !== 'Text' && p.art !== 'Einmalkosten' && p.mengen.length < MENGENZEILEN_MAX ? <button type="button" className="tw-btn" onClick={() => neueZeile(p)}>Menge hinzufügen</button> : null}
+                          {!nurLesen && zuschnitt && p.zaehlweise === 'Normal' && !unfertig(p) ? <button type="button" className="tw-btn" aria-label={`Alternative anlegen zu ${name}`} onClick={() => einfuegen(alternativeZu(p), p.key)}>Alternative anlegen</button> : null}
                         </div>
                       </td>
                     </tr>
@@ -201,6 +236,7 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
                   {(gesichert?.abweichungen ?? []).map((x) => (
                     <tr key={x.feld}><td /><td colSpan={9}><p className="tw-va-hinweis">{ANGABENNAME[x.feld]} weicht vom Artikel ab: hier „{x.angebot}“, am Artikel „{x.stamm}“.{nurLesen ? null : <> <button type="button" className="tw-link" aria-label={`${ANGABENNAME[x.feld]} vom Artikel übernehmen, ${name}`} onClick={() => setze(p.key, { [x.feld]: '' })}>Vom Artikel übernehmen</button></>}</p></td></tr>
                   ))}
+                  {gesichert?.nachkalkulation ? <tr><td /><td colSpan={9}><p className="tw-va-hinweis">{gesichert.nachkalkulation}</p></td></tr> : null}
                   {gesichert?.neuer ? (
                     <tr><td /><td colSpan={9}><p className="tw-va-hinweis">Kalkulation {gesichert.kalkulation}: {gesichert.neuer.text}.{nurLesen ? null : <> <button type="button" className="tw-link" aria-label={`Neue Preise übernehmen, ${name}`} onClick={() => onNeueKalkulation(gesichert.id)}>Übernehmen</button></>}</p></td></tr>
                   ) : null}
@@ -215,10 +251,40 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
       {nurLesen ? null : (
         <p className="tw-vk-neu">
           {preise ? <button type="button" className="tw-btn" onClick={() => fuegeEin('Frei')}>Freie Position <span className="tw-btn-key" aria-hidden="true">Einfg</span></button> : null}
+          <button type="button" className="tw-btn" onClick={() => fuegeEin('Zuschnitt')}>Zuschnitt</button>
+          <button type="button" className="tw-btn" onClick={() => fuegeEin('Artikel')}>Lagerartikel</button>
           <button type="button" className="tw-btn" onClick={() => fuegeEin('Text')}>Textposition</button>
-          <span className="tw-caption">F2: Text, Werkstoff, Oberfläche, Lieferzeit und weitere Mengen</span>
+          <span className="tw-caption">F2: Text, Werkstoff, Lieferzeit, Alternative und weitere Mengen</span>
         </p>
       )}
     </div>
   )
+}
+
+/** Ob die Position in die Summe zählt; Alternativen gehören immer zu einer Hauptposition, Wahlpositionen dürfen. */
+function Zaehlwahl({ p, name, alle, nurLesen, falsch, onAendern }: { p: PositionFormular; name: string; alle: readonly PositionFormular[]; nurLesen: boolean; falsch?: boolean; onAendern: (tu: (alt: PositionFormular) => PositionFormular) => void }) {
+  if (nurLesen) return <span className="tw-label">Zählt<span className="tw-va-fest">{ZAEHLWEISE[p.zaehlweise]}</span></span>
+  const ziele = hauptpositionen(p, alle).map((x) => ({ wert: String(x.key), text: `${x.nummer === null ? `neu (${alle.indexOf(x) + 1}.)` : `Position ${x.nummer}`} ${x.bezeichnung || x.artikel}`.trim() }))
+  return (
+    <>
+      <div className="tw-label">Zählt
+        <Auswahlliste zelle value={p.zaehlweise} aria-label={`Zählt, ${name}`} aria-invalid={falsch} eintraege={Object.entries(ZAEHLWEISE).map(([wert, text]) => ({ wert, text }))} onChange={(e) => onAendern((alt) => mitZaehlweise(alt, e.target.value as Zaehlweise, alle))} />
+      </div>
+      {p.zaehlweise === 'Normal' ? null : (
+        <div className="tw-label">Gehört zu
+          <Auswahlliste zelle leer={p.zaehlweise === 'Optional' ? 'dem ganzen Angebot' : undefined} value={p.haupt === null ? '' : String(p.haupt)} aria-label={`Gehört zu, ${name}`} aria-invalid={falsch} eintraege={ziele} onChange={(e) => onAendern((alt) => ({ ...alt, haupt: e.target.value ? Number(e.target.value) : null }))} />
+        </div>
+      )}
+    </>
+  )
+}
+
+/** Zuschnitt beim Anzeigen: nur, was angegeben ist. */
+function Angabenliste({ p }: { p: PositionFormular }) {
+  const mm = (t: string) => (t ? `${t} mm` : '')
+  const angaben = [
+    ['Werkstoff', p.werkstoff], ['Sorte', p.sorte], ['Farbe', p.farbe], ['Länge × Breite', p.laengeMm && p.breiteMm ? `${p.laengeMm} × ${p.breiteMm} mm` : ''], ['Dicke', mm(p.staerkeMm)], ['Dicke der Platte', mm(p.ausgangsdickeMm)],
+    ['Oberfläche', OBERFLAECHE[p.oberflaeche] ?? p.oberflaeche], ['Kanten', KANTENAUSFUEHRUNG[p.kante] ?? p.kante], ['Länge, Breite ±', mm(p.masstoleranzMm)], ['Dicke ±', mm(p.dickentoleranzMm)], ['Neuware oder Rezyklat', p.rezyklat],
+  ] as const
+  return <>{angaben.map(([label, wert]) => (wert ? <span key={label} className="tw-label">{label}<span className="tw-va-fest">{wert}</span></span> : null))}</>
 }

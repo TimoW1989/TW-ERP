@@ -1,4 +1,5 @@
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
+import { waehle } from './fixtures'
 import { anfragePerApi, kalkuliere, type Mappe } from './anfrage-ansichten'
 
 // Angebote für E2E, axe und Visual. Die Ansichten nutzen nur die Demoangebote 2000001 und 2000002 und sichern nichts.
@@ -42,6 +43,20 @@ export const ANGEBOTSANSICHTEN: { name: string; titel: string; open: (p: Page, t
     await expect(p.getByText('Nicht gesichert.')).toBeVisible()
     // Bis die Rechnung antwortet, sind die Werte abgeblendet.
     await expect(p.getByText(/^Noch nicht gerechnet/)).toBeVisible()
+    await expect(p.locator('.tw-va-zeilen')).not.toHaveAttribute('aria-busy', 'true')
+  } },
+  { name: 'zuschnitt', titel: 'Zuschnitt mit Alternative (VA22)', open: async (p, t) => {
+    await entwurf(p, t, '2000001')
+    await p.getByRole('button', { name: 'Zuschnitt', exact: true }).click()
+    const wahl = (feld: string) => p.getByRole('combobox', { name: `${feld}, neue Position 4` })
+    await p.getByLabel('Menge, neue Position 4').fill('4')
+    await waehle(wahl('Werkstoff'), 'PE1000')
+    await waehle(wahl('Sorte'), 'REIN')
+    for (const [feld, wert] of [['Länge (mm)', '1000'], ['Breite (mm)', '625'], ['Dicke (mm)', '20']] as const) await p.getByLabel(`${feld}, neue Position 4`).fill(wert)
+    await waehle(wahl('Oberfläche'), 'Gehobelt')
+    await p.getByRole('button', { name: 'Alternative anlegen zu neue Position 4' }).click()
+    await waehle(p.getByRole('combobox', { name: 'Oberfläche, neue Position 5' }), 'Pressblank')
+    await expect(p.locator('.tw-va-zeilen')).toContainText(/\(\d+,\d\d\)/)
     await expect(p.locator('.tw-va-zeilen')).not.toHaveAttribute('aria-busy', 'true')
   } },
   { name: 'anzeigen', titel: 'Angebot anzeigen (VA23)', open: async (p, t) => { await oeffne(p, t, 'angebote-anzeigen/2000002'); await expect(p.getByText(/Staffelangebot ohne Summe/)).toBeVisible() } },

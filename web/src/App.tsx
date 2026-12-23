@@ -445,7 +445,7 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'preise-aendern': return <PreiseAendernPage />
     case 'vereinbarungen': return <VereinbarungenPage onOpen={navigate} />
     case 'vereinbarung': return <VereinbarungPage key={route.nummer} nummer={route.nummer} />
-    case 'preisauskunft': return <PreisauskunftPage />
+    case 'preisauskunft': return <PreisauskunftPage onOpen={navigate} />
     case 'preisregeln': return <PreisregelnPage onOpen={navigate} />
     case 'angebote': return <AngebotePage key={route.nurAnzeigen ? 'va23' : 'va22'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'angebot': return <AngebotPage key={`${route.nummer}/${route.version ?? ''}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} version={route.version} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />

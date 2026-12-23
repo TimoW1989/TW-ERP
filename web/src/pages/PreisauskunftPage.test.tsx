@@ -30,7 +30,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('Zuschnitt nach Maß (VK33)', () => {
   it('fragt erst mit vollständigen Maßen und übernimmt die günstigere Menge nur auf Klick', async () => {
-    render(mitRechten(['preise.liste.sehen'], <PreisauskunftPage />))
+    render(mitRechten(['preise.liste.sehen'], <PreisauskunftPage onOpen={() => undefined} />))
     fireEvent.click(screen.getByRole('button', { name: 'Zuschnitt nach Maß' }))
     const werkstoff = screen.getByRole('combobox', { name: /^Werkstoff/ })
     fireEvent.focus(werkstoff)

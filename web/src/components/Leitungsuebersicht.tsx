@@ -12,7 +12,7 @@ export function Leitungsuebersicht({ ich }: { ich: Ich }) {
   useEffect(() => {
     if (!hatLeitung(ich)) return
     const ctrl = new AbortController()
-    ladeUebersicht(ich, ctrl.signal).then((z) => { if (!ctrl.signal.aborted) setZeilen(z) }, () => undefined)
+    ladeUebersicht(ctrl.signal).then((z) => { if (!ctrl.signal.aborted) setZeilen(z) }, () => undefined)
     return () => ctrl.abort()
   }, [ich])
   if (!zeilen) return null

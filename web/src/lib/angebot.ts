@@ -15,7 +15,10 @@ export const ANGEBOTSSTATUS: Readonly<Record<Angebotsstatus, { text: string; ton
   Abgeloest: { text: 'abgelöst', tone: 'neutral' },
   Verworfen: { text: 'verworfen', tone: 'neutral' },
 }
-export type Positionsart = 'Kalkulation' | 'Einmalkosten' | 'Frei' | 'Text'
+export type Positionsart = 'Kalkulation' | 'Einmalkosten' | 'Frei' | 'Text' | 'Zuschnitt' | 'Artikel'
+/** Nur „Normal“ zählt in die Summe. */
+export type Zaehlweise = 'Normal' | 'Alternative' | 'Optional'
+export const ZAEHLWEISE: Readonly<Record<Zaehlweise, string>> = { Normal: 'in die Summe', Alternative: 'Alternative, nicht in der Summe', Optional: 'auf Wunsch, nicht in der Summe' }
 export type Versandweg = 'EMail' | 'Post' | 'Portal' | 'Persoenlich'
 export const VERSANDWEG: Readonly<Record<Versandweg, string>> = { EMail: 'E-Mail', Post: 'Post', Portal: 'Portal des Kunden', Persoenlich: 'persönlich' }
 
@@ -51,8 +54,25 @@ export interface Mengenzeile {
   /** In %, positiv = Nachlass. */
   abweichung: number | null
   hinweis: string | null
+  /** Liste, Zeile und Staffelstufe des Preises; fehlt ohne Recht auf Preislisten. */
+  herkunft?: string | null
+  /** Größere Menge, die insgesamt weniger kostet: nur für den Vertrieb, nie im Beleg. */
+  vorschlag?: { menge: number; text: string } | null
 }
-export interface Angebotsposition {
+/** Zuschnitt nach Maß; `werkstoff` ist dann die Werkstoffnummer und `oberflaeche` ein Schlüssel aus OBERFLAECHE. */
+export interface Zuschnittmasse {
+  sorte: string | null
+  farbe: string | null
+  rezyklat: string | null
+  laengeMm: number | null
+  breiteMm: number | null
+  staerkeMm: number | null
+  ausgangsdickeMm: number | null
+  dickentoleranzMm: number | null
+  masstoleranzMm: number | null
+  kante: string | null
+}
+export interface Angebotsposition extends Zuschnittmasse {
   id: string
   nummer: number
   art: Positionsart
@@ -78,7 +98,12 @@ export interface Angebotsposition {
   /** Der Kunde stellt Material bei; die Lieferzeit zählt dann ab dessen Eingang. */
   beistellung: boolean
   eigentum: Werkzeugeigentum | null
-  /** Einmalkosten: Id der Position, für die sie anfallen. */
+  zaehlweise: Zaehlweise
+  /** Ob sie in die Summe zählt; Einmalkosten zählen wie ihre Position. */
+  zaehlt: boolean
+  /** Geänderte Mengen der Anfrage oder eine laufende Nachkalkulation. */
+  nachkalkulation: string | null
+  /** Einmalkosten, Alternative, auf Wunsch: Id der Hauptposition. */
   bezug: string | null
   /** Zeilen unter der Bezeichnung, wie sie im Beleg stehen, ohne den eigenen Text. */
   belegzeilen: string[]
@@ -89,7 +114,8 @@ export const EIGENTUM: Readonly<Record<Werkzeugeigentum, string>> = { Kunde: 'ge
 /** Angabe an der Position, die vom Artikel abweicht; das Leeren des Felds übernimmt den Artikel. */
 export interface Angabenabweichung { feld: 'werkstoff' | 'oberflaeche' | 'gewichtKg'; angebot: string; stamm: string }
 export type Belegsprache = 'de' | 'en'
-export interface Angebotshinweis { art: 'Fehlt' | 'Warnung' | 'Information'; text: string; anfrageposition: number | null; sprungziel?: string | null }
+export interface Angebotshinweis { art: 'Fehlt' | 'Warnung' | 'Information'; text: string; anfrageposition: number | null; sprungziel?: string | null; preiseNeu?: boolean }
+export interface Angebotszuschlag { ort: 'Summe' | 'Position' | 'Text'; text: string; betrag: number | null; position: number | null }
 export interface Angebotsversion {
   id: string
   versionsnummer: number
@@ -131,6 +157,11 @@ export interface Angebot {
   fusstext: string | null
   fusstextEigen: boolean
   positionen: Angebotsposition[]
+  positionssumme: number | null
+  /** Zuschläge und Auffüllen auf den Mindestauftragswert, in Belegreihenfolge. */
+  zuschlaege: Angebotszuschlag[]
+  /** Es gibt Zuschläge, die ohne partner.konditionen.sehen fehlen. */
+  zuschlagVerdeckt: boolean
   summe: { netto: number | null; staffel: boolean; angebotswert: number; steuer: number | null; endbetrag: number | null }
   steuersatz: number | null
   abweichung: { nachlaesse: number; groesste: number | null; aufschlaege: number; ohneKalkulation: number }
@@ -153,21 +184,26 @@ export interface Angebot {
 }
 export interface Angebotsstamm { einheiten: { wert: string; text: string; nachkommastellen: number }[]; preiseinheiten: number[] }
 
-export interface Angebotsfilter { suche?: string; status?: string; anfrage?: number; sortierung?: string; seite?: number; groesse?: number; nummern?: readonly string[] }
+export interface Angebotsfilter { suche?: string; status?: string; anfrage?: number; faellig?: string; bei?: string; sortierung?: string; seite?: number; groesse?: number; nummern?: readonly string[] }
 export const angeboteUrl = (f: Angebotsfilter): string => listenUrl(A, { ...f, seite: (f.seite ?? 1) > 1 ? f.seite : undefined })
 export const getAngebote = (f: Angebotsfilter, signal?: AbortSignal) => get<Listenseite<AngebotZeile>>(angeboteUrl(f), signal)
 export const getAngebotsstamm = (signal?: AbortSignal) => get<Angebotsstamm>('/api/angebot/stamm', signal)
 export const getAngebot = (nummer: string, version?: number, signal?: AbortSignal) => get<Angebot>(`${A}/nummer/${encodeURIComponent(nummer)}${version ? `?version=${version}` : ''}`, signal)
 export const createAngebot = (anfragenummer: number, trotzdem = false) => anfrage<Angebot>('POST', A, { anfrage: anfragenummer, trotzdem })
+/** Ohne Anfrage: Kunde aus dem Stamm oder nur sein Name, dazu die ersten Positionen. */
+export interface OhneAnfrage { partner: string | null; kunde: string | null; positionen: Partial<PositionEingabe>[] }
+export const createOhneAnfrage = (e: OhneAnfrage) => anfrage<Angebot>('POST', A, e)
 
 type Satz = Pick<Angebot, 'id' | 'version'>
 const aktion = (a: Satz, name: string, mehr: object = {}) => anfrage<Angebot>('POST', `${A}/${a.id}/${name}`, { version: a.version, ...mehr })
 export const updateAngebot = (a: Satz, e: AngebotEingabe) => anfrage<Angebot>('PUT', `${A}/${a.id}`, e)
 export const rechne = (a: Satz, e: AngebotEingabe, signal?: AbortSignal) => anfrage<Angebot>('POST', `${A}/${a.id}/rechnen`, e, signal)
-export const holeKundendaten = (a: Satz) => aktion(a, 'kundendaten')
+export const holeKundendaten = (a: Satz, partner?: string) => aktion(a, 'kundendaten', partner ? { partner } : {})
+/** Listenpreise, Zuschläge und Mindestauftragswert von heute; Nachlässe gelten weiter. */
+export const holePreise = (a: Satz) => aktion(a, 'preise')
 export const holeAnfrageposition = (a: Satz, position: number) => aktion(a, 'anfrageposition', { position })
 export const holeNeueKalkulation = (a: Satz, position: string) => aktion(a, `positionen/${position}/neue-kalkulation`)
-export const neueAngebotsversion = (a: Satz, grund: string) => aktion(a, 'version', { grund })
+export const neueAngebotsversion = (a: Satz, grund: string, neueKalkulation = false) => aktion(a, 'version', { grund, neueKalkulation })
 export const verwirfAngebot = (a: Satz, grund: string) => aktion(a, 'verwerfen', { grund })
 export const gibAus = (a: Satz) => aktion(a, 'ausgeben')
 export const meldeVersand = (a: Satz, weg: Versandweg, empfaenger: string) => aktion(a, 'versendet', { weg, empfaenger })
@@ -207,7 +243,9 @@ export interface ZeileFormular {
   /** Preis von Hand; null = der gerechnete. */
   preis: string | null
 }
-export interface PositionFormular {
+/** Maße und Material des Zuschnitts als Text; bei anderen Positionen leer. */
+export type Zuschnittformular = Record<keyof Zuschnittmasse, string>
+export interface PositionFormular extends Zuschnittformular {
   key: number
   id: string | null
   art: Positionsart
@@ -225,6 +263,11 @@ export interface PositionFormular {
   bezeichnungEn: string
   beistellung: boolean
   eigentum: Werkzeugeigentum | ''
+  /** Neuer Lagerartikel; gesicherte Positionen behalten ihren. */
+  artikel: string
+  zaehlweise: Zaehlweise
+  /** Schlüssel der Hauptposition im Formular. */
+  haupt: number | null
   mengen: ZeileFormular[]
 }
 export interface AngebotFormular {
@@ -243,6 +286,29 @@ export interface AngebotFormular {
   fusstext: string | null
   positionen: PositionFormular[]
 }
+export interface PositionEingabe extends Zuschnittmasse {
+  id: string | null
+  art: Positionsart
+  nummer: number | null
+  bezeichnung: string
+  zeichnungsnummer: string | null
+  index: string | null
+  kundenSachnummer: string | null
+  text: string | null
+  lieferzeitAt: number | null
+  preisgrund: string | null
+  werkstoff: string | null
+  oberflaeche: string | null
+  gewichtKg: number | null
+  bezeichnungEn: string | null
+  beistellung: boolean
+  eigentum: Werkzeugeigentum | null
+  artikel: string | null
+  zaehlweise: Zaehlweise
+  /** Stelle der Hauptposition in der Eingabe. */
+  zu: number | null
+  mengen: { id: string | null; menge: number | null; einheit: string; preiseinheit: number | null; preis: number | null; nachlass: number | null }[]
+}
 export interface AngebotEingabe {
   version: number
   sprache: Belegsprache
@@ -257,31 +323,51 @@ export interface AngebotEingabe {
   lieferbedingung: string | null
   kopftext: string | null
   fusstext: string | null
-  positionen: {
-    id: string | null
-    art: Positionsart
-    nummer: number | null
-    bezeichnung: string
-    zeichnungsnummer: string | null
-    index: string | null
-    kundenSachnummer: string | null
-    text: string | null
-    lieferzeitAt: number | null
-    preisgrund: string | null
-    werkstoff: string | null
-    oberflaeche: string | null
-    gewichtKg: number | null
-    mengen: { id: string | null; menge: number | null; einheit: string; preiseinheit: number | null; preis: number | null; nachlass: number | null }[]
-  }[]
+  positionen: PositionEingabe[]
 }
 export type Feldfehler = Partial<Record<string, string>>
 
 export const MENGENZEILEN_MAX = 10
 let naechster = 1
-export const neueMenge = (einheit = 'STK', menge = ''): ZeileFormular => ({ key: naechster++, id: null, menge, einheit, preiseinheit: '', nachlass: '', preis: null })
-export const neuePosition = (art: 'Frei' | 'Text'): PositionFormular => ({
-  key: naechster++, id: null, art, nummer: null, bezeichnung: '', zeichnungsnummer: '', index: '', kundenSachnummer: '', text: '', lieferzeitAt: '', preisgrund: '', werkstoff: '', oberflaeche: '', gewichtKg: '', bezeichnungEn: '', beistellung: false, eigentum: '', mengen: art === 'Frei' ? [neueMenge('STK', '1')] : [],
+export const neueMenge = (einheit = 'STK', menge = '', nachlass = ''): ZeileFormular => ({ key: naechster++, id: null, menge, einheit, preiseinheit: '', nachlass, preis: null })
+const MASSE = ['laengeMm', 'breiteMm', 'staerkeMm', 'ausgangsdickeMm', 'dickentoleranzMm', 'masstoleranzMm'] as const
+const MATERIAL = ['sorte', 'farbe', 'rezyklat', 'kante'] as const
+const OHNE_MASSE: Zuschnittformular = { sorte: '', farbe: '', rezyklat: '', kante: '', laengeMm: '', breiteMm: '', staerkeMm: '', ausgangsdickeMm: '', dickentoleranzMm: '', masstoleranzMm: '' }
+export type NeueArt = 'Frei' | 'Text' | 'Zuschnitt' | 'Artikel'
+export const neuePosition = (art: NeueArt): PositionFormular => ({
+  ...OHNE_MASSE, artikel: '', zaehlweise: 'Normal', haupt: null,
+  key: naechster++, id: null, art, nummer: null, bezeichnung: '', zeichnungsnummer: '', index: '', kundenSachnummer: '', text: '', lieferzeitAt: '', preisgrund: '', werkstoff: '', oberflaeche: '', gewichtKg: '', bezeichnungEn: '', beistellung: false, eigentum: '', mengen: art === 'Text' ? [] : [neueMenge('STK', '1')],
 })
+/** Neuer Zuschnitt mit dem Material des vorigen: Am Telefon folgen meist weitere Maße aus derselben Platte. */
+export function neuerZuschnitt(voriger: PositionFormular | undefined): PositionFormular {
+  const neu = neuePosition('Zuschnitt')
+  if (!voriger) return neu
+  const { werkstoff, sorte, farbe, rezyklat, staerkeMm, oberflaeche, kante, masstoleranzMm, dickentoleranzMm } = voriger
+  return { ...neu, werkstoff, sorte, farbe, rezyklat, staerkeMm, oberflaeche, kante, masstoleranzMm, dickentoleranzMm }
+}
+/** Dieselbe Ware noch einmal als Alternative zu `p`; geändert wird, was anders sein soll. Preise holt der Server neu. */
+export const alternativeZu = (p: PositionFormular): PositionFormular => ({
+  ...p, key: naechster++, id: null, nummer: null, zaehlweise: 'Alternative', haupt: p.key, mengen: p.mengen.map((z) => ({ ...z, key: naechster++, id: null, preis: null })),
+})
+
+const traegtPreis = (p: PositionFormular) => p.art !== 'Text' && p.art !== 'Einmalkosten'
+/** Positionen, zu denen `p` Alternative oder Zusatz sein kann: mit Preis und in der Summe. */
+export const hauptpositionen = (p: PositionFormular, alle: readonly PositionFormular[]): PositionFormular[] => alle.filter((x) => x.key !== p.key && traegtPreis(x) && x.zaehlweise === 'Normal')
+export function mitZaehlweise(p: PositionFormular, zaehlweise: Zaehlweise, alle: readonly PositionFormular[]): PositionFormular {
+  const davor = hauptpositionen(p, alle.slice(0, alle.findIndex((x) => x.key === p.key))).at(-1) ?? hauptpositionen(p, alle)[0]
+  return { ...p, zaehlweise, haupt: zaehlweise === 'Normal' ? null : (p.haupt ?? (zaehlweise === 'Alternative' ? (davor?.key ?? null) : null)) }
+}
+
+/** Nachlass, der für alle Mengen der Position gilt; null = verschieden oder ein Preis von Hand. */
+export const gemeinsamerNachlass = (p: PositionFormular): string | null => {
+  const erster = p.mengen[0]?.nachlass ?? ''
+  return p.mengen.every((z) => z.preis === null && z.nachlass.trim() === erster.trim()) ? erster : null
+}
+/** Ein Nachlass für alle Mengen; Zeilen ohne Ausgangspreis bleiben, weil der Nachlass dort keinen hätte. */
+export const mitNachlass = (p: PositionFormular, nachlass: string, hatAusgang: (z: ZeileFormular) => boolean): PositionFormular =>
+  ({ ...p, mengen: p.mengen.map((z) => (hatAusgang(z) ? { ...z, nachlass, preis: null } : z)) })
+/** Weitere Menge; sie bekommt Einheit und Nachlass der Position. */
+export const weitereMenge = (p: PositionFormular): ZeileFormular => neueMenge(p.mengen[0]?.einheit, '', gemeinsamerNachlass(p) ?? '')
 
 /**
  * Andere Preiseinheit für die ganze Position. Ein getippter Preis bleibt derselbe je Stück (5,35 je 1 → 53,50 je 10); `alt` ist die Preiseinheit,
@@ -299,23 +385,32 @@ export function mitPreiseinheit(p: PositionFormular, neu: string, alt: (z: Zeile
 /** Von Hand ist ein Preis, der weder der kalkulierte ist noch aus einem Nachlass folgt. */
 const vonHand = (z: Mengenzeile) => z.nachlass === null && z.preis !== null && z.preis !== z.ausgangspreis
 
-export const formularAus = (a: Angebot): AngebotFormular => ({
+export function formularAus(a: Angebot): AngebotFormular {
+  const schluessel = new Map(a.positionen.map((p) => [p.id, naechster++]))
+  return {
   sprache: a.sprache, anfragedatum: a.anfragedatum ?? '',
   kundenreferenz: a.kundenreferenz ?? '', angebotsdatum: a.angebotsdatum, gueltigBis: a.gueltigBis, anschrift: a.anschrift, ansprechpartner: a.ansprechpartner ?? '', ansprechpartnerEMail: a.ansprechpartnerEMail ?? '',
   zahlungsbedingung: a.zahlungsbedingung ?? '', lieferbedingung: a.lieferbedingung ?? '', kopftext: a.kopftextEigen ? (a.kopftext ?? '') : null, fusstext: a.fusstextEigen ? (a.fusstext ?? '') : null,
   positionen: a.positionen.map((p) => ({
-    key: naechster++, id: p.id, art: p.art, nummer: p.nummer, bezeichnung: p.bezeichnung, zeichnungsnummer: p.zeichnungsnummer ?? '', index: p.index ?? '', kundenSachnummer: p.kundenSachnummer ?? '', text: p.text ?? '',
+    key: schluessel.get(p.id) ?? 0, artikel: '', zaehlweise: p.zaehlweise, haupt: p.zaehlweise === 'Normal' ? null : (schluessel.get(p.bezug ?? '') ?? null),
+    ...OHNE_MASSE, ...Object.fromEntries([...MASSE.map((m) => [m, feldwert(p[m])]), ...MATERIAL.map((m) => [m, p[m] ?? ''])]),
+    id: p.id, art: p.art, nummer: p.nummer, bezeichnung: p.bezeichnung, zeichnungsnummer: p.zeichnungsnummer ?? '', index: p.index ?? '', kundenSachnummer: p.kundenSachnummer ?? '', text: p.text ?? '',
     lieferzeitAt: feldwert(p.lieferzeitAt), preisgrund: p.preisgrund ?? '', werkstoff: p.werkstoff ?? '', oberflaeche: p.oberflaeche ?? '', gewichtKg: feldwert(p.gewichtKg),
     bezeichnungEn: p.bezeichnungEn ?? '', beistellung: p.beistellung, eigentum: p.eigentum ?? '',
     mengen: p.mengen.map((z) => ({ key: naechster++, id: z.id, menge: feldwert(z.menge), einheit: z.einheit, preiseinheit: String(z.preiseinheit), nachlass: feldwert(z.nachlass), preis: vonHand(z) ? preiswert(z.preis) : null })),
   })),
-})
+  }
+}
 
 const text = (t: string) => t.trim() || null
-const unberuehrt = (p: PositionFormular) => p.id === null && [p.bezeichnung, p.zeichnungsnummer, p.index, p.kundenSachnummer, p.text, p.lieferzeitAt, p.preisgrund, p.werkstoff, p.oberflaeche, p.gewichtKg, p.bezeichnungEn, ...p.mengen.map((z) => z.preis ?? '')].every((t) => !t.trim())
+/** Neue Position ohne eigene Eingabe; beim Zuschnitt ist das Material vom vorigen übernommen und zählt nicht. */
+const unberuehrt = (p: PositionFormular) => p.id === null && [p.bezeichnung, p.zeichnungsnummer, p.index, p.kundenSachnummer, p.text, p.lieferzeitAt, p.preisgrund, p.gewichtKg, p.bezeichnungEn, p.artikel, p.laengeMm, p.breiteMm, ...(p.art === 'Zuschnitt' ? [] : [p.werkstoff, p.oberflaeche]), ...p.mengen.map((z) => z.preis ?? '')].every((t) => !t.trim())
+/** Neuer Zuschnitt oder Artikel, dem noch eine Pflichtangabe fehlt: Beim Tippen wird er nicht gerechnet und nicht bemängelt. */
+export const unfertig = (p: PositionFormular): boolean =>
+  p.id === null && ((p.art === 'Zuschnitt' && ![p.werkstoff, p.laengeMm, p.breiteMm, p.staerkeMm || p.ausgangsdickeMm].every((t) => t.trim())) || (p.art === 'Artikel' && !p.artikel.trim()) || ((p.art === 'Zuschnitt' || p.art === 'Artikel') && p.mengen.some((z) => !z.menge.trim())))
 
-/** Eingabe für den Server; hier fällt nur auf, was keine Zahl ist. `plaetze` ordnet die gesendeten Positionen denen des Formulars zu (unberührte neue fehlen). */
-export function formularZuEingabe(f: AngebotFormular, version: number): { eingabe: AngebotEingabe; fehler: Feldfehler; plaetze: number[] } {
+/** Eingabe für den Server; hier fällt nur auf, was keine Zahl ist. `plaetze` ordnet die gesendeten Positionen denen des Formulars zu (unberührte neue fehlen, beim Rechnen auch unfertige). */
+export function formularZuEingabe(f: AngebotFormular, version: number, nurFertige = false): { eingabe: AngebotEingabe; fehler: Feldfehler; plaetze: number[] } {
   const fehler: Feldfehler = {}
   const zahl = (wert: string | null, feld: string): number | null => {
     if (!wert?.trim()) return null
@@ -323,7 +418,7 @@ export function formularZuEingabe(f: AngebotFormular, version: number): { eingab
     if (Number.isNaN(n)) fehler[feld] = zahlmeldung(wert, `„${wert.trim()}“ ist keine Zahl.`)
     return Number.isNaN(n) ? null : n
   }
-  const plaetze = f.positionen.flatMap((p, i) => (unberuehrt(p) ? [] : [i]))
+  const plaetze = f.positionen.flatMap((p, i) => (unberuehrt(p) || (nurFertige && unfertig(p)) ? [] : [i]))
   const positionen = plaetze.map((i) => {
     const p = f.positionen[i] as PositionFormular
     const o = `positionen[${i}]`
@@ -331,6 +426,10 @@ export function formularZuEingabe(f: AngebotFormular, version: number): { eingab
       id: p.id, art: p.art, nummer: p.nummer, bezeichnung: p.bezeichnung.trim(), zeichnungsnummer: text(p.zeichnungsnummer), index: text(p.index), kundenSachnummer: text(p.kundenSachnummer), text: text(p.text),
       lieferzeitAt: zahl(p.lieferzeitAt, `${o}.lieferzeitAt`), preisgrund: text(p.preisgrund), werkstoff: text(p.werkstoff), oberflaeche: text(p.oberflaeche), gewichtKg: zahl(p.gewichtKg, `${o}.gewichtKg`),
       bezeichnungEn: text(p.bezeichnungEn), beistellung: p.beistellung, eigentum: p.eigentum || null,
+      artikel: text(p.artikel), zaehlweise: p.zaehlweise, zu: p.haupt === null ? null : (((stelle) => (stelle < 0 ? null : stelle))(plaetze.findIndex((k) => f.positionen[k]?.key === p.haupt))),
+      sorte: text(p.sorte), farbe: text(p.farbe), rezyklat: text(p.rezyklat), kante: text(p.kante),
+      laengeMm: zahl(p.laengeMm, `${o}.laengeMm`), breiteMm: zahl(p.breiteMm, `${o}.breiteMm`), staerkeMm: zahl(p.staerkeMm, `${o}.staerkeMm`), ausgangsdickeMm: zahl(p.ausgangsdickeMm, `${o}.ausgangsdickeMm`),
+      dickentoleranzMm: zahl(p.dickentoleranzMm, `${o}.dickentoleranzMm`), masstoleranzMm: zahl(p.masstoleranzMm, `${o}.masstoleranzMm`),
       mengen: p.mengen.map((z, j) => ({
         id: z.id, menge: zahl(z.menge, `${o}.mengen[${j}].menge`), einheit: z.einheit, preiseinheit: z.preiseinheit ? Number(z.preiseinheit) : null,
         preis: zahl(z.preis, `${o}.mengen[${j}].preis`), nachlass: zahl(z.nachlass, `${o}.mengen[${j}].nachlass`),
@@ -365,8 +464,9 @@ export function fehlerzusammenfassung(fehler: Feldfehler, positionen: readonly P
  * Gerechnete Zeile zu einer Zeile des Formulars. Gesicherte Positionen kennt die Antwort mit ihrer Id, neue stehen darin an der Stelle, an der sie
  * geschickt wurden (`gesendet`); die Menge ist je Position eindeutig. Ohne Treffer null: lieber kein Preis als der einer anderen Zeile.
  */
+export const gerechnetePosition = (antwort: Angebot, gesendet: readonly number[], position: PositionFormular): Angebotsposition | undefined =>
+  position.id ? antwort.positionen.find((x) => x.id === position.id) : gesendet.includes(position.key) ? antwort.positionen[gesendet.indexOf(position.key)] : undefined
 export function gerechneteZeile(antwort: Angebot, gesendet: readonly number[], position: PositionFormular, menge: string): Mengenzeile | null {
-  const p = position.id ? antwort.positionen.find((x) => x.id === position.id) : gesendet.includes(position.key) ? antwort.positionen[gesendet.indexOf(position.key)] : undefined
   const wert = parseNumber(menge)
-  return p?.mengen.find((m) => m.menge === wert) ?? null
+  return gerechnetePosition(antwort, gesendet, position)?.mengen.find((m) => m.menge === wert) ?? null
 }

@@ -1,7 +1,7 @@
 // Anzeige des Änderungsprotokolls: fachliche Bezeichnungen statt Eigenschaftsnamen, Werte deutsch mit Einheit.
 import type { AenderungFeld, Schemazeilenvorgabe } from './api'
 import { STATUS_TEXT as AUFGABENSTATUS } from './aufgaben'
-import { ANGEBOTSSTATUS, VERSANDWEG } from './angebot'
+import { ANGEBOTSSTATUS, VERSANDWEG, ZAEHLWEISE } from './angebot'
 import { formatDate } from './datum'
 import { formatNumber } from './format'
 import { BASIS_TEXT, ZEITBEZUG_TEXT } from './kalkulationFormular'
@@ -195,6 +195,14 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   Wert: f('Wert', '€'),
   Preisgrund: f('Preis kommt aus'),
   Kalkulationsversion: f('Version der Kalkulation'),
+  Zaehlweise: f('Zählt', undefined, ZAEHLWEISE),
+  LaengeMm: f('Länge', 'mm'),
+  BreiteMm: f('Breite', 'mm'),
+  StaerkeMm: f('Dicke', 'mm'),
+  AusgangsdickeMm: f('Dicke der Platte', 'mm'),
+  MasstoleranzMm: f('Toleranz Länge und Breite ±', 'mm'),
+  Kante: f('Kanten', undefined, KANTENAUSFUEHRUNG),
+  Rezyklat: f('Neuware oder Rezyklat'),
   GueltigkeitTage: f('Gültigkeit', 'Tage'),
   EndbetragAusweisen: f('Endbetrag ausweisen'),
   FreigabeAbWert: f('Freigabe ab Angebotswert', '€'),

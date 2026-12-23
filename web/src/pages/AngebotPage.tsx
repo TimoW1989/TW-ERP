@@ -8,9 +8,10 @@ import { Dokumentekarte } from '../components/dokumente/Dokumentekarte'
 import { Field, fieldAria } from '../components/Field'
 import { Fehlliste } from '../components/angebot/Fehlliste'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
+import { Partnerwahl } from '../components/partner/Partnerwahl'
 import { StatusBadge } from '../components/StatusBadge'
 import {
-  abweichungen, angebotsbezug, angebotskennung, ANGEBOTSSTATUS, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, getAngebot, getAngebotAenderungen, getAngebotsstamm, gibAus, holeAnfrageposition, holeKundendaten,
+  abweichungen, angebotsbezug, angebotskennung, ANGEBOTSSTATUS, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, getAngebot, getAngebotAenderungen, getAngebotsstamm, gibAus, holeAnfrageposition, holeKundendaten, holePreise,
   holeNeueKalkulation, meldeVersand, neueAngebotsversion, rechne, updateAngebot, VERSANDWEG, verwirfAngebot, vorschauUrl, type Angebot, type AngebotFormular, type Angebotsstamm, type Belegsprache, type Feldfehler, type Versandweg,
 } from '../lib/angebot'
 import { ApiError, fehlertext, type FehlendeAngabe } from '../lib/api'
@@ -70,7 +71,7 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
     if (!a || nurLesen || !geaendert) return
     const ctrl = new AbortController()
     const uhr = setTimeout(() => {
-      const { eingabe, fehler: hier, plaetze } = formularZuEingabe(form, a.version)
+      const { eingabe, fehler: hier, plaetze } = formularZuEingabe(form, a.version, true)
       const ohne = (text: string) => setVorschau((alt) => ({ form, antwort: alt?.antwort ?? null, gesendet: alt?.gesendet ?? [], fehler: text }))
       if (Object.keys(hier).length > 0) { ohne(fehlerzusammenfassung(hier, form.positionen)); return }
       rechne(a, eingabe, ctrl.signal).then((antwort) => setVorschau({ form, antwort, gesendet: plaetze.map((i) => form.positionen[i]?.key ?? 0), fehler: null }), (e: unknown) => {
@@ -149,13 +150,13 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
       setMeldung({ tone: 'positive', title: `Angebot ${angebotskennung(y)} ausgegeben.`, text: y.beleg ? `Das PDF ${y.beleg.demobeleg ? 'ist ein Demobeleg, gilt nicht und ' : ''}liegt bei den Dokumenten.` : 'Ohne PDF, weil Belegdruck oder Dokumente nicht installiert sind.', pdf: pdfUrl(y) })
     } catch (e) { melde(e, 'Nicht ausgegeben.') }
   })
-  const legeVersionAn = () => einmal(async () => {
+  const legeVersionAn = (neueKalkulation = false) => einmal(async () => {
     if (!a) return
-    const grund = await frageText({ titel: `Neue Version von Angebot ${a.nummer}`, text: 'Kopie als Entwurf mit heutigem Datum und neuer Gültigkeit. Die bisherige Version bleibt mit ihrem PDF stehen.', aktion: 'Neue Version', ton: 'normal', feld: 'Was ändert sich?', maxLength: 200 })
+    const grund = neueKalkulation ? 'Neue Kalkulation' : await frageText({ titel: `Neue Version von Angebot ${a.nummer}`, text: 'Kopie als Entwurf mit heutigem Datum und neuer Gültigkeit. Die bisherige Version bleibt mit ihrem PDF stehen.', aktion: 'Neue Version', ton: 'normal', feld: 'Was ändert sich?', maxLength: 200 })
     if (grund === null) return
     try {
-      const x = await neueAngebotsversion(a, grund)
-      meldeNachWechsel(`Version ${angebotskennung(x)} angelegt.`, `Kopie von Version ${a.versionsnummer}.`)
+      const x = await neueAngebotsversion(a, grund, neueKalkulation)
+      meldeNachWechsel(`Version ${angebotskennung(x)} angelegt.`, neueKalkulation ? `Kopie von Version ${a.versionsnummer} mit den Mengen und Preisen der neuen Kalkulation; Nachlässe gelten weiter.` : `Kopie von Version ${a.versionsnummer}.`)
       onOpen({ page: 'angebot', nummer: x.nummer, version: x.versionsnummer })
     } catch (e) { melde(e, 'Keine neue Version.') }
   })
@@ -213,6 +214,7 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
   const konditionen = darf('partner.konditionen.sehen')
   const entwurf = a?.versionen.find((v) => v.status === 'Entwurf' && v.versionsnummer !== a.versionsnummer)
   const lebend = a && (a.status === 'Freigegeben' || a.status === 'Versendet' || a.status === 'Abgeloest')
+  const nachkalkuliert = Boolean(lebend && a.positionen.some((p) => p.neuer))
   const pdf = a ? pdfUrl(a) : undefined
   const abweichung = zeige ? abweichungen(zeige) : ''
   const preise = darf('angebot.preis.aendern')
@@ -243,6 +245,7 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
             {pdf ? <a className="tw-btn tw-btn-emphasized" href={pdf} target="_blank" rel="noreferrer">PDF öffnen</a> : null}
             {a?.status === 'Freigegeben' && ausgeben ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => setVersand(true)}>Versendet …</button> : null}
             {lebend && schreibt ? (entwurf ? <a className="tw-btn" href={hrefFor({ page: 'angebot', nummer: a.nummer, version: entwurf.versionsnummer })}>Zum Entwurf {entwurf.versionsnummer}</a> : <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void legeVersionAn()}>Neue Version</button>) : null}
+            {nachkalkuliert && schreibt && !entwurf ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void legeVersionAn(true)}>Neue Version mit neuer Kalkulation</button> : null}
             {a && nurAnzeigen && aendern && a.status === 'Entwurf' ? <a className="tw-btn" href={hrefFor({ page: 'angebot', nummer: a.nummer, version: a.versionsnummer })}>Ändern</a> : null}
             {a && !nurLesen ? <button type="button" className="tw-btn tw-btn-negative" disabled={laeuft} onClick={() => void verwerfe()}>Verwerfen …</button> : null}
             <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen(liste)}>Zur Liste <span className="tw-btn-key" aria-hidden="true">F3</span></button>
@@ -262,6 +265,10 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
             {nurLesen ? null : (
               <Card title="Kopf" id="card-va-kopf">
                 <div className="tw-form-grid tw-va-kopf">
+                  {a.partner || a.anfrage ? null : (
+                    <Partnerwahl id="va-kunde" label="Kunde zuordnen" rolle="Kunde" value="" hint={`„${a.kunde}“ hat noch keinen Stammsatz; es gelten Standardpreise`} disabled={laeuft}
+                      onChange={(nr) => { if (nr) void fuehreAus('Kunde nicht zugeordnet.', (x) => `Kunde ${x.kunde} zugeordnet; Preise, Anschrift und Bedingungen übernommen.`, (x) => holeKundendaten(x, nr)) }} />
+                  )}
                   {feld('kundenreferenz', 'Anfragenummer des Kunden', { max: 100 })}
                   {feld('anfragedatum', 'Anfrage vom', { type: 'date' })}
                   {feld('angebotsdatum', 'Angebotsdatum', { type: 'date', required: true })}
@@ -278,7 +285,7 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
                 onAendern={(f) => { setForm((alt) => ({ ...alt, positionen: f(alt.positionen) })); setFehler((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('positionen')))) }}
                 onNeueKalkulation={(p) => void fuehreAus('Nicht übernommen.', () => 'Neue Kalkulation übernommen; Nachlässe gelten weiter.', (x) => holeNeueKalkulation(x, p))} />
             </Card>
-            <Card title="Anschrift, Bedingungen und Texte" id="card-va-texte" actions={nurLesen || !(a.partner ?? a.anfrage) ? undefined : <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void fuehreAus('Kundendaten nicht übernommen.', () => 'Anschrift, Ansprechpartner und Bedingungen aus dem Kundenstamm übernommen.', holeKundendaten)}>Kundendaten neu übernehmen</button>}>
+            <Card title="Anschrift, Bedingungen und Texte" id="card-va-texte" actions={nurLesen || !(a.partner ?? a.anfrage) ? undefined : <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void fuehreAus('Kundendaten nicht übernommen.', () => 'Anschrift, Ansprechpartner und Bedingungen aus dem Kundenstamm übernommen.', (x) => holeKundendaten(x))}>Kundendaten neu übernehmen</button>}>
               {nurLesen ? (
                 <dl className="tw-va-angaben">
                   {([['Anschrift', a.anschrift], ['Zu Händen', a.ansprechpartner], ['Anfragenummer des Kunden', a.kundenreferenz], ['Anfrage vom', a.anfragedatum && formatDate(a.anfragedatum)], ['Sprache des Belegs', a.sprache === 'de' ? 'Deutsch' : 'Englisch'], ['Ansprechpartner bei uns', [a.betreuer, a.betreuerTelefon, a.betreuerEMail].filter(Boolean).join(' · ')], ['Angebotsdatum', formatDate(a.angebotsdatum)], ['Zahlung', a.zahlungsbedingung], ['Lieferung', a.lieferbedingung], ['Text vor den Positionen', a.kopftext], ['Text nach den Positionen', a.fusstext]] as const)
@@ -307,10 +314,18 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
             <Card title="Summe" id="card-va-summe">
               <div className="tw-va-summe" aria-busy={rechnet || undefined} aria-live="polite">
                 <p className="tw-vk-preis"><strong>{zeige.summe.netto === null ? '–' : `${geldText(zeige.summe.netto, a.waehrung)}`}</strong></p>
+                {zeige.zuschlaege.some((z) => z.ort === 'Summe') ? (
+                  <dl className="tw-va-zuschlaege">
+                    {zeige.positionssumme === null ? null : <div><dt>Summe der Positionen</dt><dd>{formatNumber(zeige.positionssumme)}</dd></div>}
+                    {zeige.zuschlaege.map((z) => (z.ort === 'Summe' ? <div key={z.text}><dt>{z.text}</dt><dd>{z.betrag === null ? '–' : formatNumber(z.betrag)}</dd></div> : null))}
+                  </dl>
+                ) : null}
+                {zeige.zuschlaege.map((z) => (z.ort === 'Summe' ? null : <p key={`${z.position ?? ''}${z.text}`} className="tw-caption">{z.position === null ? '' : `Position ${z.position}: `}{z.text}{z.betrag === null ? '' : ` ${formatNumber(z.betrag)}`}</p>))}
+                {zeige.zuschlagVerdeckt ? <p className="tw-caption">Enthält einen Zuschlag aus den Bedingungen des Kunden; Einzelheiten brauchen das Recht auf Konditionen.</p> : null}
                 {zeige.summe.netto !== null && zeige.summe.endbetrag === null ? <p className="tw-caption">netto, ohne Umsatzsteuer</p> : null}
                 {zeige.summe.steuer !== null && zeige.summe.endbetrag !== null ? <p>{`+ ${feldwert(zeige.steuersatz)}\u00A0% Umsatzsteuer ${formatNumber(zeige.summe.steuer)} = `}<strong>{`${geldText(zeige.summe.endbetrag, a.waehrung)}`}</strong></p> : null}
                 {zeige.summe.staffel ? <p>{`Staffelangebot ohne Summe; die größten Mengen ergeben ${geldText(zeige.summe.angebotswert, a.waehrung)}.`}</p> : zeige.summe.netto === null ? <p>Die Summe steht da, sobald alle Preise feststehen.</p> : null}
-                {abweichung ? <p className="tw-va-abweichung">{abweichung}</p> : <p className="tw-caption">Alle Preise wie kalkuliert.</p>}
+                {abweichung ? <p className="tw-va-abweichung">{abweichung}</p> : <p className="tw-caption">Kein Nachlass, kein Preis von Hand.</p>}
                 {gerechnet?.fehler ? <p className="tw-msg tw-msg-error" role="status">Noch nicht gerechnet: {gerechnet.fehler}</p> : null}
               </div>
               {zeige.freigabe.gruende.length > 0 && a.status === 'Entwurf' ? <MessageStrip tone="warning" title="Freigabe absprechen.">{zeige.freigabe.gruende.join('; ')}. Das Programm sperrt das Ausgeben noch nicht.</MessageStrip> : null}
@@ -325,6 +340,7 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
                     </li>
                   ))}
                 </ul>
+                {!nurLesen && zeige.hinweise.some((h) => h.preiseNeu) ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void fuehreAus('Preise nicht geholt.', () => 'Preise und Zuschläge von heute; Nachlässe gelten weiter.', holePreise)}>Preise neu holen</button> : null}
               </Card>
             ) : null}
             {a.verwerfungsgrund ? <MessageStrip tone="information" title="Verworfen.">{a.verwerfungsgrund}</MessageStrip> : null}

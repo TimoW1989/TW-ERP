@@ -957,17 +957,22 @@ hier darf nie aus `Herstellkosten` oder `Preisgrenze` kommen. Der Browser rechne
 
 | Methode | Pfad unter `/api/angebot` | Antwort |
 |---|---|---|
-| GET | `/angebote?suche=&status=&anfrage=&kunde=` | seitenweise, je Version eine Zeile; ohne `status` nur laufende (`angebot.angebot.sehen`) |
-| POST | `/angebote` | `{ anfrage, trotzdem? }` → Entwurf aus der Mappe; 409 mit `angebot`, wenn schon eines läuft (`angebot.angebot.anlegen`) |
+| GET | `/angebote?suche=&status=&anfrage=&kunde=&faellig=&bei=` | seitenweise, je Version eine Zeile; ohne `status` nur laufende; `faellig` (`Ueberfaellig`, `Heute`, `Woche`) nach „gültig bis“ ausgegebener und versendeter Versionen, `bei` = Betreuer oder `-` (`angebot.angebot.sehen`) |
+| POST | `/angebote` | `{ anfrage, trotzdem? }` → Entwurf aus der Mappe; 409 mit `angebot`, wenn schon eines läuft. Ohne Anfrage `{ partner? oder kunde?, positionen? }` mit Positionen wie beim Sichern (`angebot.angebot.anlegen`) |
 | GET | `/angebote/{id}`, `/angebote/nummer/{nummer}?version=`, `…/aenderungen` | ohne Version die neueste, die nicht verworfen ist |
 | PUT, POST | `/angebote/{id}`, `/{id}/rechnen` | Entwurf sichern oder nur rechnen. Preis null = kalkuliert, Nachlass in %, Kopf- und Fußtext null = Textbaustein, `sprache` de oder en (`angebot.angebot.aendern`; Preis, Nachlass, freie Position: `angebot.preis.aendern`) |
-| POST | `/angebote/{id}/kundendaten`, `/anfrageposition`, `/positionen/{pid}/neue-kalkulation` | Angaben neu holen, jeweils `{ version, … }` |
-| POST | `/angebote/{id}/version`, `/verwerfen` | neuer Entwurf als Kopie; Entwurf mit Grund beenden |
+| POST | `/angebote/{id}/kundendaten`, `/preise`, `/anfrageposition`, `/positionen/{pid}/neue-kalkulation` | Angaben neu holen, jeweils `{ version, … }`; `kundendaten` mit `partner` ordnet einen Kunden zu; `preise` holt Listenpreise, Zuschläge und Mindestauftragswert von heute |
+| POST | `/angebote/{id}/version`, `/verwerfen` | neuer Entwurf als Kopie, mit `neueKalkulation` gleich auf der geltenden Fassung; Entwurf mit Grund beenden |
 | GET, POST | `/angebote/{id}/vorschau`, `/ausgeben`, `/versendet` | PDF mit Aufdruck; PDF ablegen und Version festschreiben; Weg und Empfänger melden, löst frühere Versionen ab (`angebot.angebot.ausgeben`) |
 | GET, PUT | `/einstellung` | Gültigkeit, Endbetrag mit Umsatzsteuer, Freigabegrenzen (bis Paket 3 nur Hinweis); noch ohne Seite (`angebot.einstellung.aendern`) |
 
 - **Stand von damals:** Der Entwurf fragt die Positionsangaben bei jedem Lesen neu, Ausgeben schreibt sie als `position.angaben` (jsonb) fest. Alte Angebote ohne diesen Stand zeigen die Zeilen, die damals galten.
 - **Hinweise:** `Fehlt` hält das Ausgeben an und trägt ein `sprungziel` (`#/t/MM02?artikel=…&feld=…`); `Warnung` und `Information` halten nicht an.
+- **Zuschnitt und Lagerartikel:** Position mit `art` `Zuschnitt` (`werkstoff`, `sorte`, `farbe`, `rezyklat`, `laengeMm`, `breiteMm`, `staerkeMm`, `ausgangsdickeMm`, `dickentoleranzMm`, `masstoleranzMm`, `kante`, `oberflaeche`; Menge = Zuschnitte)
+  oder `Artikel` (`artikel`, nur bei neuen Positionen). Den Preis liefert `IPreisAuskunft`; sein Stand liegt je Mengenzeile als `preisstand` (jsonb). Neu gefragt wird nur bei anderer Ware oder Menge und über `/preise`, sonst bleibt der gespeicherte Preis.
+- **Zuschläge** und das Auffüllen auf den Mindestauftragswert kommen aus `BelegregelnAsync` und stehen als `zuschlaege` (jsonb) am Angebot; ihr Betrag steckt in `netto`. Bei Staffeln gibt es keine Summe, dann steht die Regel als Satz da.
+- **Zählweise:** `zaehlweise` `Alternative` oder `Optional`, `zu` ist die Stelle der Hauptposition in der Eingabe. Beide zählen weder in Summe noch Zuschläge; Einmalkosten zählen wie ihre Position.
+- **Nur für den Vertrieb:** `mengen[].herkunft` und `mengen[].vorschlag` brauchen `preise.liste.sehen`, der Vorschlag auch das Änderungsrecht. Der Beleg entsteht ohne sie; ein Test liest das PDF.
 - **Abweichung vom Artikel** erscheint nur, wenn der Artikel selbst einen Wert hat; „Vom Artikel übernehmen“ leert den Wert der Position.
 
 ### Lizenzhinweise

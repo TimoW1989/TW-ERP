@@ -8,8 +8,8 @@ export async function stelleFristen(p: Page) {
   await p.route('**/api/vorgang/leitung', (r) => r.fulfill({ json: { heute: '2026-12-23', wochenende: '2026-12-27', zeilen: [
     { bezeichnung: 'Aufgaben', transaktion: 'SBWP', bei: [z('Arbeitsvorbereitung', 3, 1, 2), z('Demo Kalkulation', 1, 0, 1), z('Vertrieb', 0, 0, 2), z('Kalkulator', 0, 0, 1)] },
     { bezeichnung: 'Anfragen', transaktion: 'KA22', bei: [z('Demo Kalkulation', 2, 1, 3), z(null, 1, 0, 0)] },
+    { bezeichnung: 'Angebote', transaktion: 'VA22', bei: [z('Demo Vertrieb', 1, 1, 2)] },
   ] } }))
-  await p.route('**/api/angebot/angebote?*gueltigBis*', (r) => r.fulfill({ json: { zeilen: ['2026-12-18', '2026-12-23', '2026-12-24'].map((gueltigBis) => ({ gueltigBis })), treffer: 3, gesamt: 3, seite: 1, groesse: 200 } }))
 }
 
 export async function openLeitung(p: Page, t: 'light' | 'dark') {

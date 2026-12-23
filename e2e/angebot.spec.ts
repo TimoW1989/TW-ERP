@@ -11,6 +11,11 @@ test.beforeEach(async ({ request }) => {
 const kennung = () => `VA${Date.now().toString(36).toUpperCase()}`
 const summe = (page: Page) => page.locator('.tw-vk-preis strong')
 const nummerAus = (page: Page) => /angebote\/(\d{7})/.exec(page.url())?.[1] ?? ''
+/** Summe der Positionen vor Zuschlägen; ohne Zuschlag steht nur die Summe da. */
+const ware = async (page: Page) => {
+  const zeile = page.locator('.tw-va-zuschlaege > div').filter({ hasText: 'Summe der Positionen' }).locator('dd')
+  return euro(await ((await zeile.count()) > 0 ? zeile : summe(page)).textContent() ?? '')
+}
 /** Summe der angezeigten Positionswerte. */
 const werte = async (page: Page) => {
   const texte = await page.locator('.tw-va-zeilen td:nth-child(9) strong').allTextContents()
@@ -26,12 +31,12 @@ test('KA22 → VA22: ein Klick zum Angebot, Nachlass, Ausgeben, PDF; danach unve
     const nummer = nummerAus(page)
     // Zwei Teile und die Einmalkosten des ersten. Der Bildschirm zeigt die Summe des Servers; sie ist die Summe der Zeilen.
     await expect(page.getByLabel(/^Bezeichnung, Position/)).toHaveCount(3)
-    const vorher = euro(await summe(page).textContent() ?? '')
+    const vorher = await ware(page)
     expect(await werte(page)).toBe(vorher)
 
     await page.getByLabel('Nachlass in Prozent, Position 10').fill('3')
     await expect(page.getByText(/1 Zeile mit Nachlass, größter/)).toBeVisible()
-    const nachher = euro(await summe(page).textContent() ?? '')
+    const nachher = await ware(page)
     expect(nachher).toBeLessThan(vorher)
     expect(await werte(page)).toBe(nachher)
 
@@ -39,7 +44,7 @@ test('KA22 → VA22: ein Klick zum Angebot, Nachlass, Ausgeben, PDF; danach unve
     await page.keyboard.press('Control+Enter')
     await bestaetige(page, `Angebot ${nummer}/1 ausgeben?`, 'Ausgeben')
     await expect(page.getByText(`Angebot ${nummer}/1 ausgegeben.`)).toBeVisible()
-    expect(euro(await summe(page).textContent() ?? '')).toBe(nachher)
+    expect(await ware(page)).toBe(nachher)
     await expect(page.getByLabel(/^Bezeichnung, Position/)).toHaveCount(0)
     await expect(page.getByText(`DEMOBELEG_Angebot_${nummer}.pdf`)).toBeVisible()
     const pdf = await (await request.get(await page.getByRole('link', { name: 'PDF öffnen' }).first().getAttribute('href') ?? '')).body()
@@ -91,7 +96,7 @@ test.describe('zwei Bearbeiter', () => {
       await page.keyboard.press('Control+s')
       await expect(page.getByText(`Entwurf ${nummer}/1 gesichert.`)).toBeVisible()
       await expect(page.locator('.tw-va-zeilen')).toContainText('35,00')
-      expect(await werte(page)).toBe(euro(await summe(page).textContent() ?? ''))
+      expect(await werte(page)).toBe(await ware(page))
 
       const a = (await (await request.get(`${VA}/nummer/${nummer}`)).json()) as { id: string; version: number }
       await request.post(`${VA}/${a.id}/kundendaten`, { data: { version: a.version } })
@@ -135,6 +140,10 @@ for (const breite of [1280, 1707]) {
     await page.goto('/#/angebote/2000001')
     const feld = page.getByRole('textbox', { name: /^Bezeichnung/ }).first()
     await expect(feld).toBeVisible()
+    // Das × zum Entfernen steht ganz in der Tabelle, neben „Weniger“ wie neben „Mehr“.
+    await page.getByRole('button', { name: 'Mehr Angaben, Position 10' }).click()
+    const [region, kreuz] = [await page.locator('.tw-va-region').boundingBox(), await page.getByRole('button', { name: 'Position 10 entfernen' }).boundingBox()]
+    expect((kreuz?.x ?? 1e9) + (kreuz?.width ?? 0)).toBeLessThanOrEqual((region?.x ?? 0) + (region?.width ?? 0))
     expect((await feld.boundingBox())?.width).toBeGreaterThanOrEqual(200)
     expect(await page.evaluate(() => { const m = document.querySelector('.tw-main') ?? document.documentElement; return m.scrollWidth - m.clientWidth })).toBeLessThanOrEqual(0)
   })
