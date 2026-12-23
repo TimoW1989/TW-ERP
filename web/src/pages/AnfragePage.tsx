@@ -563,7 +563,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
             </MessageStrip>
           ) : null}
           {(vorschau || lauf.dateien.length > 0) && bearbeitbar ? (
-            <Listenvorschau tabelle={vorschau?.tabelle ?? null} zeilen={vorschau?.zeilen ?? KEINE_ZEILEN} setZeilen={setZeilen} anfrage={mappe?.id ?? null} kunde={form.kunde.trim()} verfahren={verfahren} sichert={laeuft} aktion={mappe ? 'Übernehmen' : 'Anfrage anlegen'}
+            <Listenvorschau tabelle={vorschau?.tabelle ?? null} zeilen={vorschau?.zeilen ?? KEINE_ZEILEN} setZeilen={setZeilen} anfrage={mappe?.id ?? null} kunde={form.kunde.trim()} partner={form.partner ?? null} verfahren={verfahren} sichert={laeuft} aktion={mappe ? 'Übernehmen' : 'Anfrage anlegen'}
               zeichnungen={lauf.dateien} onDatei={dateiWeg} onZuordnung={(felder, mitKopf) => void lies(vorschau?.text ?? '', felder, mitKopf)} onUebernehmen={() => void sichern(true)} onVerwerfen={verwerfe} />
           ) : null}
           {dateien.length > 0 && bearbeitbar ? <Dateizuordnung dateien={dateien} positionen={positionen} laeuft={dateilauf} vorAnlegen={mappe === null} setDateien={setDateien} onAblegen={() => void legeAb(mappe, dateien)} onVerwerfen={() => setDateien([])} /> : null}

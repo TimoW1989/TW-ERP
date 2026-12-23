@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Mengenangabe } from '../../lib/api'
 import { formatNumber } from '../../lib/format'
 import { PREISEINHEITEN, weitereAngaben, type KalkulationsFormular } from '../../lib/kalkulationFormular'
@@ -20,7 +20,7 @@ const KOPF = ['artikel', 'index', 'kunde', 'bezeichnung', 'losgroesse', 'staffel
  * Wert, der vom Standard abweicht; ein Fehler darin klappt sie auf. Kennt weder Seite noch Server und passt sich der eigenen
  * Breite an (Container), damit später eine Positionsliste daneben Platz hat.
  */
-export function Kalkulationskopf({ form, aendern, fehler, details, nurLesen, teilFest, kompakt = false, vorschlag, mengen, teil, onArtikel }: {
+export function Kalkulationskopf({ form, aendern, fehler, details, nurLesen, teilFest, kompakt = false, vorschlag, mengen, teil, onArtikel, kunde }: {
   form: KalkulationsFormular
   aendern: (teil: Partial<KalkulationsFormular>) => void
   fehler: Kopffehler
@@ -37,6 +37,8 @@ export function Kalkulationskopf({ form, aendern, fehler, details, nurLesen, tei
   /** Artikel aus dem Stamm zur eingegebenen Nummer. */
   teil: Teilauswahl | null
   onArtikel: (nummer: string) => void
+  /** Partnernummer zum Kunden und was dabei zu beachten ist. */
+  kunde?: ReactNode
 }) {
   const weitere = useRef<HTMLDetailsElement>(null)
   const fehlerWeitere = [...(kompakt ? KOPF : WEITERE)].map((f) => fehler[f] ?? '').join('')
@@ -112,11 +114,13 @@ export function Kalkulationskopf({ form, aendern, fehler, details, nurLesen, tei
         {kompakt ? (
           <>
             {teil ? <Teilangaben teil={teil} index={form.teil.index} /> : null}
+            {kunde}
             <div className={details ? 'tw-kopf-kompakt' : 'tw-kopf-kompakt tw-kopf-kompakt-kurz'}>{material}{feld.fertiggewicht}{feld.oberflaeche}</div>
           </>
         ) : (
           <>
             {teilzeile}
+            {kunde}
             <div className={details ? 'tw-kopf-zeile' : 'tw-kopf-zeile tw-kopf-zeile-kurz'}>{feld.bezeichnung}{feld.losgroesse}{feld.staffel}{feld.preiseinheit}{material}</div>
           </>
         )}

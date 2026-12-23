@@ -137,7 +137,7 @@ internal static class PartnerEndpunkte
     }
 
     /// <summary>Was der Rolle zum Status „aktiv“ fehlt; bei aktiven Rollen nichts.</summary>
-    private static IReadOnlyList<string> Fehlt(PartnerEintrag p, RolleEintrag r, IReadOnlyList<AdresseEintrag> adressen)
+    internal static IReadOnlyList<string> Fehlt(PartnerEintrag p, RolleEintrag r, IReadOnlyList<AdresseEintrag> adressen)
     {
         if (r.Status == nameof(Rollenstatus.Aktiv))
         {
@@ -242,10 +242,10 @@ internal static class PartnerEndpunkte
         return r;
     }
 
-    private sealed record Kopfwerte(string? Name, string? Name2, string? Kurzname, string Land, string? Sprache, string Waehrung, string? Telefon, string? EMail, string? UstIdNr,
+    internal sealed record Kopfwerte(string? Name, string? Name2, string? Kurzname, string Land, string? Sprache, string Waehrung, string? Telefon, string? EMail, string? UstIdNr,
         string? Steuernummer, Steuerfall? Steuerfall, string? Debitorennummer, string? Kreditorennummer);
 
-    private static Dictionary<string, string> Pruefe(Kopfwerte w)
+    internal static Dictionary<string, string> Pruefe(Kopfwerte w)
     {
         var fehler = new Dictionary<string, string>();
         void Laenge(string feld, string? wert, int max)
@@ -322,7 +322,7 @@ internal static class PartnerEndpunkte
         }
     }
 
-    private static void Uebernehmen(PartnerEintrag p, Kopfwerte w, DateTimeOffset jetzt)
+    internal static void Uebernehmen(PartnerEintrag p, Kopfwerte w, DateTimeOffset jetzt)
     {
         p.Name = w.Name!;
         p.Name2 = w.Name2;
@@ -544,6 +544,10 @@ internal static class PartnerEndpunkte
         foreach (var bezug in dienste.GetServices<IPartnerbezug>())
         {
             verwendet.AddRange((await bezug.VerwendungAsync([p.Nummer], ct)).GetValueOrDefault(p.Nummer) ?? []);
+        }
+        if (await db.Zuordnungslaeufe.AnyAsync(l => l.Status == nameof(Laufstatus.Laeuft) && l.Zeilen.Any(z => z.Partner == p.Nummer), ct))
+        {
+            verwendet.Add("einer gerade laufenden Zuordnung (BP09)");
         }
         verwendet.AddRange((await db.Partner.Where(x => x.Rollen.Any(r => r.Regelspediteur == p.Nummer) || x.ErsetztDurch == p.Nummer).OrderBy(x => x.Nummer).Select(x => x.Nummer).Take(5).ToListAsync(ct)).Select(n => $"Partner {n}"));
         if (verwendet.Count > 0)

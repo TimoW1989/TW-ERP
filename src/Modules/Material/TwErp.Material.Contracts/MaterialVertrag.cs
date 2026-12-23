@@ -25,6 +25,7 @@ public sealed record WerkstoffInfo(string Nummer, string Bezeichnung, string Art
 /// <param name="EndstaerkeMm">Standardzuschnitt: Dicke nach dem Hobeln, null = Dicke der Platte.</param>
 /// <param name="Oberflaeche">Platten: Gehobelt oder Pressblank, sonst null.</param>
 /// <param name="ErsetztDurch">Nummer des Nachfolgers.</param>
+/// <param name="Partner">Partnernummer zu <paramref name="Kunde"/>; null, solange er nur als Text dasteht.</param>
 /// <param name="Masse">Maße des Halbzeugs in mm, Bedeutung je Form; bei Platten ist <c>Mass1</c> die Nenndicke.</param>
 /// <param name="Indizes">Alle Zeichnungsindizes mit Status, der zuletzt angelegte zuerst.</param>
 public sealed record ArtikelInfo(string Nummer, string Bezeichnung, string Art, string? Werkstoff, string Form,
@@ -33,7 +34,7 @@ public sealed record ArtikelInfo(string Nummer, string Bezeichnung, string Art, 
     bool Zeichnungsteil = false, string? Zeichnungsnummer = null, string? AktuellerIndex = null, IReadOnlyList<string>? FreigegebeneIndizes = null,
     string Status = "Freigegeben", string? Vorlage = null, string? Kunde = null, string? KundenSachnummer = null, string? Ausgangsartikel = null,
     decimal? EndstaerkeMm = null, string? Oberflaeche = null, string? ErsetztDurch = null, Artikelmasse? Masse = null, IReadOnlyList<Artikelindexstand>? Indizes = null,
-    Zeichnungsangaben? LautZeichnung = null);
+    Zeichnungsangaben? LautZeichnung = null, string? Partner = null);
 
 /// <summary>Was auf der Zeichnung steht, unabhängig davon, was im Stamm zugeordnet ist.</summary>
 /// <param name="GewichtKg">Vergleichswert zum gerechneten Gewicht.</param>

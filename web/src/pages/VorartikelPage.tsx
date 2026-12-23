@@ -6,6 +6,7 @@ import { Dateiannahme } from '../components/dokumente/Dateiannahme'
 import { Zeichnungsblatt } from '../components/dokumente/Zeichnungsblatt'
 import { Field, fieldAria } from '../components/Field'
 import { Kundenname } from '../components/partner/Kundenname'
+import { Partnermarke } from '../components/partner/Partnermarke'
 import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
@@ -301,6 +302,7 @@ function Archivfrist({ monate, onSichern }: { monate: number; onSichern: (monate
 const ZEILENFELD = { zeichnungsnummer: 'zeichnungsnummer', index: 'index', bezeichnung: 'bezeichnung', werkstoff: 'werkstoff', oberflaeche: 'oberflaeche', gewichtKg: 'gewicht' } as const
 type Lesefeld = keyof typeof ZEILENFELD
 const LESEFELDER = Object.keys(ZEILENFELD) as Lesefeld[]
+const LESEFELDTEXT: Readonly<Record<Lesefeld, string>> = { zeichnungsnummer: 'Zeichnungsnummer', index: 'Index', bezeichnung: 'Bezeichnung', werkstoff: 'Werkstoff', oberflaeche: 'Oberfläche', gewichtKg: 'Gewicht in kg' }
 /** Vorbelegung eines Formularfelds; das Gewicht kommt als Zahl, die der Server eindeutig gelesen hat. */
 const formularwert = (lage: Zeilenlage, feld: Lesefeld, dateien: readonly Zeichnungsdatei[]): string | null => {
   const l = lage[ZEILENFELD[feld]]
@@ -337,16 +339,21 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
   useUngesichert(ungesichert)
   const [fehler, setFehler] = useState<Record<string, string>>({})
   const [sichert, setSichert] = useState(false)
+  /** Strg+S während des Auslesens: die Angaben in diesem Augenblick; angelegt wird, sobald alles gelesen ist. */
+  const [wartet, setWartet] = useState<VorartikelFormular | null>(null)
+  /** Warum danach doch nicht angelegt ist. */
+  const [halt, setHalt] = useState<string | null>(null)
   /** Artikel zu Kunde und Zeichnung, sobald beide dastehen, mit seiner letzten Kalkulation. */
   const [bekannt, setBekannt] = useState<{ fuer: string; zeichnung: BekannteZeichnung; kalkulation: BekannteKalkulation | null } | null>(null)
   const kalkulationSehen = darf('kalkulation.kalkulation.sehen')
+  const partner = form.partner
   const gesucht = vorartikel === null && form.kunde.trim() && form.zeichnungsnummer.trim() ? `${form.kunde.trim()}\n${form.zeichnungsnummer.trim()}` : null
   useEffect(() => {
     if (gesucht === null) return
     const ctrl = new AbortController()
     const t = window.setTimeout(() => {
       const [kunde = '', nummer = ''] = gesucht.split('\n')
-      getBekannteZeichnung(kunde, nummer, ctrl.signal).then(async (zeichnung) => {
+      getBekannteZeichnung(kunde, nummer, partner, ctrl.signal).then(async (zeichnung) => {
         if (!zeichnung) { setBekannt(null); return }
         const kalkulation = kalkulationSehen ? ((await getBekannte([zeichnung.artikel], ctrl.signal).catch(() => []))[0] ?? null) : null
         if (ctrl.signal.aborted) return
@@ -356,7 +363,7 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
       }, () => undefined)
     }, 300)
     return () => { window.clearTimeout(t); ctrl.abort() }
-  }, [gesucht, kalkulationSehen, setForm])
+  }, [gesucht, partner, kalkulationSehen, setForm])
   const treffer = bekannt?.fuer === gesucht ? bekannt : null
 
   useEffect(() => {
@@ -372,11 +379,18 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
   const verfahren = useMemo(() => vorlagen.map((v) => ({ wert: v.kennung, text: v.bezeichnung })), [vorlagen])
   const setze = (feld: keyof VorartikelFormular) => (e: { target: { value: string } }) => {
     setForm((f) => ({ ...f, [feld]: e.target.value }))
+    // Wer weiterschreibt, ist noch nicht fertig: Angelegt wird erst beim nächsten Strg+S.
+    if (form[feld] !== e.target.value) { setWartet(null); setHalt(null) }
     if (fehler[feld]) setFehler((alt) => Object.fromEntries(Object.entries(alt).filter(([k]) => k !== feld)))
   }
+  const laeuft = lauf.dateien.filter((d) => d.stand !== 'fertig' && d.stand !== 'fehler')
+  const liest = laeuft.length > 0
   const titel = vorartikel ? `Vorartikel ${vorartikel.nummer} berichtigen` : 'Vorartikel erfassen'
-  const anlegen = async () => {
-    if (sichert || laeuft.length > 0) return
+  const anlegen = async (ausZeichnung: readonly string[] = []) => {
+    if (sichert) return
+    setHalt(null)
+    if (laeuft.length > 0) { setWartet(form); return }
+    setWartet(null)
     if (gewichtAus(form.gewichtKg) === undefined) { mitFehlerfokus(() => setFehler({ gewichtKg: 'Eine Zahl in kg, z. B. 1,41.' })); return }
     const berichtigung = vorartikel ? vorartikelBerichtigung(vorher, form, vorartikel.version) : null
     if (vorartikel && !berichtigung) { onSchliessen(); return }
@@ -397,9 +411,10 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
         )
       }
       const abgelegt = dateien.length + gelesen.length ? bilanzText(bilanz) : null
+      const ergaenzt = ausZeichnung.length ? ` Aus der Zeichnung ergänzt: ${ausZeichnung.join(', ')}.` : ''
       const dateienOk = abgelegt?.tone === 'positive' || abgelegt?.tone === 'information'
       const letzte = kalkulationSehen && !vorartikel && r.befund !== 'Angelegt' ? (await getBekannte([r.artikel]).catch(() => []))[0] : undefined
-      onMeldung({ ...b, bekannt: letzte, ...(abgelegt ? { tone: dateienOk ? b.tone : 'warning', text: `${b.text} ${abgelegt.title} ${abgelegt.text}`.trim() } : {}), artikel: r.artikel, antwort: r })
+      onMeldung({ ...b, bekannt: letzte, ...(abgelegt ? { tone: dateienOk ? b.tone : 'warning', text: `${b.text} ${abgelegt.title} ${abgelegt.text}${ergaenzt}`.trim() } : {}), artikel: r.artikel, antwort: r })
       if (vorartikel) { laden(form); onSchliessen(); return }
       laden(naechsterVorartikel(form))
       setDateien([])
@@ -414,6 +429,19 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
       setSichert(false)
     }
   }
+  /** Alles gelesen: anlegen, außer die Lesung verlangt einen Blick. Was sie ergänzt hat, nennt die Meldung. */
+  const weiterNachLesen = useEffectEvent((vorLesung: VorartikelFormular) => {
+    setWartet(null)
+    const neu = LESEFELDER.filter((f) => form[f] !== vorLesung[f] && form[f] === formularwert(lage, f, lauf.dateien))
+    const pruefen = neu.filter((f) => lage[ZEILENFELD[f]]?.pruefen)
+    const offen = lauf.dateien.filter((d) => d.stand === 'fehler')
+    if (offen.length > 0) setHalt(`Noch nicht angelegt: ${offen.map((d) => d.datei.name).join(', ')} ist nicht übertragen.`)
+    else if (pruefen.length > 0) {
+      setHalt(`Noch nicht angelegt: Aus der Zeichnung kam ${pruefen.map((f) => LESEFELDTEXT[f]).join(', ')}. Bitte prüfen, dann noch einmal Strg+S.`)
+      document.getElementById(`ve-${pruefen[0] ?? ''}`)?.focus()
+    } else void anlegen(neu.map((f) => `${LESEFELDTEXT[f]} ${form[f]}`))
+  })
+  useEffect(() => { if (wartet !== null && !liest) weiterNachLesen(wartet) }, [wartet, liest])
   const schliesse = async () => {
     if (ungesichert && !(await bestaetige({ titel: 'Eingaben verwerfen?', text: vorartikel ? 'Der Vorartikel bleibt, wie er ist.' : 'Das Teil ist noch nicht angelegt.', aktion: 'Verwerfen' }))) return
     onSchliessen()
@@ -445,7 +473,6 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
     const uebrige = gut.filter((d) => !istZeichnungsdatei(d.name))
     setDateien((alt) => [...alt.filter((a) => !uebrige.some((g) => g.name.toLowerCase() === a.name.toLowerCase())), ...uebrige])
   }
-  const laeuft = lauf.dateien.filter((d) => d.stand !== 'fertig' && d.stand !== 'fehler')
   const lageZu = (name: Lesefeld) => lage[ZEILENFELD[name]]
   const stelle = aktiv ? stelleZu(lageZu(aktiv), aktiv === 'gewichtKg' ? null : form[aktiv]) : null
   const blatt = lauf.dateien.find((d) => d.id === stelle?.datei) ?? lauf.dateien.find((d) => d.stand === 'fertig' && !istStep(d.datei.name)) ?? null
@@ -462,7 +489,7 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
       </span>
     ) : null
   }
-  const feld = (name: keyof VorartikelFormular, hint?: string) => ({ id: `ve-${name}`, value: form[name], onChange: setze(name), ...fieldAria(`ve-${name}`, fehler[name], hint) })
+  const feld = (name: Exclude<keyof VorartikelFormular, 'partner'>, hint?: string) => ({ id: `ve-${name}`, value: form[name], onChange: setze(name), ...fieldAria(`ve-${name}`, fehler[name], hint) })
 
   return (
     <Card title={titel} id="card-va-neu">
@@ -484,8 +511,8 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
           const wert = naechstesAngebot(lageZu(aktiv), form[aktiv])
           if (wert !== null) { e.preventDefault(); setze(aktiv)({ target: { value: wert } }) }
         }}>
-        <Field id="ve-kunde" label="Kunde" required error={fehler.kunde} hint="Gleicher Kunde und gleiche Zeichnung ergeben denselben Artikel">
-          <Kundenname {...feld('kunde', 'hint')} maxLength={80} aria-required="true" bekannt={kunden} />
+        <Field id="ve-kunde" label="Kunde" required error={fehler.kunde} hint="Gleicher Kunde und gleiche Zeichnung ergeben denselben Artikel" extra={<Partnermarke nummer={form.partner} text={form.kunde} />}>
+          <Kundenname {...feld('kunde', 'hint')} onChange={(e, partner) => { setze('kunde')(e); setForm((f) => ({ ...f, partner: partner ?? undefined })) }} maxLength={80} aria-required="true" bekannt={kunden} />
         </Field>
         <Field id="ve-zeichnungsnummer" extra={wahl('zeichnungsnummer', 'Zeichnungsnummer')} label="Zeichnungsnummer" required error={fehler.zeichnungsnummer}>
           <input className="tw-input tw-mono" maxLength={40} autoComplete="off" aria-required="true" {...feld('zeichnungsnummer')} />
@@ -536,8 +563,10 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
           </div>
         ) : null}
         <div className="tw-form-row">
-          <button type="submit" className="tw-btn tw-btn-emphasized" disabled={sichert || laeuft.length > 0}>{vorartikel ? 'Berichtigen' : 'Anlegen'} <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button>
+          <button type="submit" className="tw-btn tw-btn-emphasized" disabled={sichert}>{vorartikel ? 'Berichtigen' : 'Anlegen'} <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button>
           <button type="button" className="tw-btn tw-btn-transparent" onClick={() => void schliesse()}>Schließen <span className="tw-btn-key" aria-hidden="true">Esc</span></button>
+          {wartet ? <span role="status" className="tw-caption">{`${laeuft.length === 1 ? `${laeuft[0]?.datei.name ?? ''} wird` : `${laeuft.length} Dateien werden`} noch gelesen. Danach wird das Teil angelegt.`} <button type="button" className="tw-link" onClick={() => setWartet(null)}>Doch noch nicht</button></span> : null}
+          {halt ? <span role="alert" className="tw-an-warnung">{halt}</span> : null}
         </div>
       </form>
       {blatt ? <div className="tw-an-blatt"><Zeichnungsblatt key={blatt.id} datei={blatt} stelle={stelle?.fundstelle ?? null} feld={null} /></div> : null}

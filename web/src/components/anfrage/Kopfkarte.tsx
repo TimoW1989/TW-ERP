@@ -6,6 +6,7 @@ import { Auswahlliste } from '../Auswahlliste'
 import { Card } from '../Card'
 import { Field, fieldAria } from '../Field'
 import { Kundenname } from '../partner/Kundenname'
+import { Partnermarke } from '../partner/Partnermarke'
 
 const KOPFFELDER = ['kunde', 'kundenreferenz', 'eingang', 'angebotsfrist', 'wunschtermin', 'vertriebId', 'kalkulatorId', 'bemerkung'] as const
 
@@ -47,13 +48,13 @@ export function Kopfkarte({ form, aendern, onKunde, fehler, personen, preiseinhe
         <fieldset className={nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain'} disabled={nurLesen}>
           <div className="tw-form-grid tw-form-grid-4">
             <div className="tw-field-span-2">
-              <Field id="an-kunde" label="Kunde" required error={fehler.kunde} hint={kundeFest ? 'Steht fest, sobald Teile erfasst sind' : form.partner ? `Partner ${form.partner}` : null}>
+              <Field id="an-kunde" label="Kunde" required error={fehler.kunde} hint={kundeFest ? 'Steht fest, sobald Teile erfasst sind' : null} extra={<Partnermarke nummer={form.partner} text={form.kunde} ohneSperre />}>
                 {kundeFest
                   ? <input id="an-kunde" className="tw-input" readOnly value={form.kunde} {...fieldAria('an-kunde', fehler.kunde, 'x')} />
                   : (
                     <div className="tw-an-kunde" onBlur={onKunde}>
-                      <Kundenname id="an-kunde" maxLength={80} value={form.kunde} onChange={(e) => aendern({ kunde: e.target.value, partner: null })} onPartner={(partner) => aendern({ partner })} aria-required="true"
-                        {...fieldAria('an-kunde', fehler.kunde, form.partner)} />
+                      <Kundenname id="an-kunde" maxLength={80} value={form.kunde} onChange={(e, partner) => aendern({ kunde: e.target.value, partner })} aria-required="true"
+                        {...fieldAria('an-kunde', fehler.kunde)} />
                     </div>
                   )}
               </Field>

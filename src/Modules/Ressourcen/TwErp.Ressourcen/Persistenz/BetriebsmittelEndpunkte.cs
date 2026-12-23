@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Nummern;
+using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Ressourcen.Contracts;
 using TwErp.Ressourcen.Domain;
@@ -80,8 +81,8 @@ internal static class BetriebsmittelEndpunkte
         {
             eingabe = eingabe with { AnschaffungswertEuro = null };
         }
-        eingabe = Bereinigt(eingabe);
-        if (await PruefeAsync(db, eingabe, null, ct) is { } fehler)
+        (eingabe, var kunde) = await KundeAsync(db, Bereinigt(eingabe), null, ct);
+        if (await PruefeAsync(db, eingabe, null, kunde, ct) is { } fehler)
         {
             return fehler;
         }
@@ -126,8 +127,8 @@ internal static class BetriebsmittelEndpunkte
         {
             return Antworten.Konflikt(Was, b.Version);
         }
-        eingabe = Bereinigt(eingabe);
-        if (await PruefeAsync(db, eingabe, b, ct) is { } fehler)
+        (eingabe, var kunde) = await KundeAsync(db, Bereinigt(eingabe), b, ct);
+        if (await PruefeAsync(db, eingabe, b, kunde, ct) is { } fehler)
         {
             return fehler;
         }
@@ -173,6 +174,7 @@ internal static class BetriebsmittelEndpunkte
             Nummer = T(e.Nummer),
             Bezeichnung = e.Bezeichnung?.Trim(),
             Kunde = eigen ? null : T(e.Kunde),
+            Partner = eigen ? "" : e.Partner,
             Kundenkennzeichnung = eigen ? null : T(e.Kundenkennzeichnung),
             Arbeitsplatz = T(e.Arbeitsplatz),
             Standort = T(e.Standort),
@@ -181,10 +183,21 @@ internal static class BetriebsmittelEndpunkte
         };
     }
 
-    private static async Task<IResult?> PruefeAsync(RessourcenDbContext db, BetriebsmittelEingabe e, BetriebsmittelEintrag? vorhanden, CancellationToken ct)
+    /// <summary>Text und Partnernummer des Eigentümers nach <see cref="Partnerangabe"/>; dazu die Meldung am Feld.</summary>
+    private static async Task<(BetriebsmittelEingabe Eingabe, string? Fehler)> KundeAsync(RessourcenDbContext db, BetriebsmittelEingabe e, BetriebsmittelEintrag? vorhanden, CancellationToken ct)
+    {
+        var (kunde, fehler) = await Partnerangabe.PruefenAsync(db.Partnerverzeichnis, new(e.Kunde, e.Partner), vorhanden is null ? null : new(vorhanden.Kunde, vorhanden.Partner), Partnerbezugsart.Kunde, ct);
+        return (e with { Kunde = kunde.Text, Partner = kunde.Partner }, fehler);
+    }
+
+    private static async Task<IResult?> PruefeAsync(RessourcenDbContext db, BetriebsmittelEingabe e, BetriebsmittelEintrag? vorhanden, string? kunde, CancellationToken ct)
     {
         var fehler = Betriebsmittelregeln.Pruefe(new Betriebsmittelwerte(e.Nummer, e.Bezeichnung, e.Art, e.Status, e.Eigentum, e.Kunde, e.Kundenkennzeichnung,
             e.Standort, e.FaelligAm, e.StandmengeWert, e.StandmengeEinheit, e.AnschaffungswertEuro, e.Bemerkung));
+        if (kunde is not null)
+        {
+            fehler["kunde"] = kunde;
+        }
         if (vorhanden is not null && e.Nummer is not null && e.Nummer != vorhanden.Nummer)
         {
             fehler["nummer"] = $"Die Nummer eines Betriebsmittels lässt sich nicht ändern ({vorhanden.Nummer}).";
@@ -207,6 +220,10 @@ internal static class BetriebsmittelEndpunkte
         b.Status = e.Status!;
         b.Eigentum = e.Eigentum!;
         b.Kunde = e.Kunde;
+        if (b.Partner != e.Partner)
+        {
+            (b.Partner, b.PartnerLauf) = (e.Partner, null);
+        }
         b.Kundenkennzeichnung = e.Kundenkennzeichnung;
         b.ArbeitsplatzNummer = e.Arbeitsplatz;
         b.Standort = e.Standort;
@@ -238,7 +255,7 @@ internal static class BetriebsmittelEndpunkte
             b.Eigentum, b.Kunde, b.Kundenkennzeichnung, b.ArbeitsplatzNummer,
             b.ArbeitsplatzNummer is { } p ? plaetze.GetValueOrDefault(p) : null,
             b.Standort, b.FaelligAm, i.Frist.ToString(), i.Einsetzbar, b.StandmengeWert, b.StandmengeEinheit,
-            b.StandmengeEinheit is { } e ? Einheiten.Anzeige(e) : null, b.AnschaffungswertEuro, b.Bemerkung, b.Version, b.GeaendertAm);
+            b.StandmengeEinheit is { } e ? Einheiten.Anzeige(e) : null, b.AnschaffungswertEuro, b.Bemerkung, b.Version, b.GeaendertAm, b.Partner);
     }
 }
 

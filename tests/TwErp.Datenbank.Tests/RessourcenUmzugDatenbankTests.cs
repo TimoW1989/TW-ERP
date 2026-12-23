@@ -68,7 +68,7 @@ public sealed class RessourcenUmzugDatenbankTests(DatenbankFixture db) : IClassF
         alter table "{q}fertigungsplanung".arbeitsplatz drop column technologien;
         alter table "{q}fertigungsplanung".arbeitsplatz drop column vorschub_max_mm_min, drop column verfahrweg_x_mm, drop column verfahrweg_y_mm, drop column verfahrweg_z_mm, drop column vakuum_laenge_mm, drop column vakuum_breite_mm;
         alter table "{q}fertigungsplanung".arbeitsplatzgruppe drop column technologie;
-        delete from "{q}fertigungsplanung".__ef_migrations_history where "MigrationId" like '%_Ereignisbuch' or "MigrationId" like '%_Umbenennung' or "MigrationId" like '%_BetriebsmittelEnergie' or "MigrationId" like '%_EnergieGetrennt' or "MigrationId" like '%_Technologien' or "MigrationId" like '%_Arbeitsraum';
+        delete from "{q}fertigungsplanung".__ef_migrations_history where "MigrationId" like '%_Ereignisbuch' or "MigrationId" like '%_Umbenennung' or "MigrationId" like '%_BetriebsmittelEnergie' or "MigrationId" like '%_EnergieGetrennt' or "MigrationId" like '%_Technologien' or "MigrationId" like '%_Arbeitsraum' or "MigrationId" like '%_Partnerzuordnung';
         update "{q}fertigungsplanung".aenderung set aenderungen = replace(aenderungen::text, '"ressourcen.', '"fertigungsplanung.')::jsonb;
         update "{q}benutzer".rolle_berechtigung set schluessel = replace(schluessel, 'ressourcen.', 'fertigungsplanung.') where schluessel like 'ressourcen.%';
         insert into "{q}benutzer".rolle (id, name, beschreibung, mitgeliefert, version) values ('0f0e0d0c-0b0a-4908-8706-050403020100', 'Planer (eigene Rolle)', 'aus v2026.12.1', false, 0);
@@ -121,9 +121,9 @@ public sealed class RessourcenUmzugDatenbankTests(DatenbankFixture db) : IClassF
             Assert.Equal(new Migrationsergebnis(0, false), await dienste.MigrierenAsync(markeSetzen: false));
         }
 
-        // Schema samt Daten, Historie (4 alte + Ereignisbuch + Umbenennung + BetriebsmittelEnergie + EnergieGetrennt + Technologien + Arbeitsraum) und Protokoll umgezogen.
+        // Schema samt Daten, Historie (4 alte + Ereignisbuch + Umbenennung + BetriebsmittelEnergie + EnergieGetrennt + Technologien + Arbeitsraum + Partnerzuordnung) und Protokoll umgezogen.
         Assert.Equal(0, await Zaehle(q, "select count(*) from pg_namespace where nspname = '{q}fertigungsplanung'"));
-        Assert.Equal(10, await Zaehle(q, """select count(*) from "{q}ressourcen".__ef_migrations_history"""));
+        Assert.Equal(11, await Zaehle(q, """select count(*) from "{q}ressourcen".__ef_migrations_history"""));
         Assert.Equal(2, await Zaehle(q, "select count(*) from information_schema.tables where table_schema = '{q}ressourcen' and table_name in ('ausgang', 'eingang')"));
         Assert.Equal(plaetze, await Zaehle(q, """select count(*) from "{q}ressourcen".arbeitsplatz"""));
         Assert.Equal(eintraege, await Zaehle(q, """select count(*) from "{q}ressourcen".aenderung"""));

@@ -174,7 +174,7 @@ export const getAnfrage = (nummer: number, signal?: AbortSignal) => sende<Anfrag
 export const getAnfragevorgaben = (kunde: string, signal?: AbortSignal) => sende<Anfragevorgaben>('GET', `${N}/vorgaben${kunde ? `?kunde=${encodeURIComponent(kunde)}` : ''}`, undefined, signal)
 export const getZustaendige = (signal?: AbortSignal) => sende<Zustaendiger[]>('GET', `${N}/zustaendige`, undefined, signal)
 export const liesTabelle = (text: string, zuordnung?: readonly Anfragespalte[], mitKopf?: boolean, signal?: AbortSignal) => sende<Tabelle>('POST', `${N}/einlesen`, { text, zuordnung: zuordnung ?? null, mitKopf: mitKopf ?? null }, signal)
-export const pruefeZeilen = (anfrage: string | null, kunde: string, zeilen: readonly Positionszeile[], signal?: AbortSignal) => sende<Listenpruefung>('POST', `${N}/pruefen`, { anfrage, kunde, zeilen }, signal)
+export const pruefeZeilen = (anfrage: string | null, kunde: string, partner: string | null, zeilen: readonly Positionszeile[], signal?: AbortSignal) => sende<Listenpruefung>('POST', `${N}/pruefen`, { anfrage, kunde, partner, zeilen }, signal)
 export const createAnfrage = (kopf: Anfragekopf, zeilen: readonly Positionszeile[], dateien: readonly Zeilendatei[] = []) => sende<Uebernahme>('POST', N, { kopf, zeilen, dateien })
 export const updateAnfrage = (a: Pick<Anfragemappe, 'id' | 'version'>, kopf: Anfragekopf) => sende<Anfragemappe>('PUT', `${N}/${a.id}`, { version: a.version, kopf })
 export const deleteAnfrage = (a: Pick<Anfragemappe, 'id' | 'version'>) => sende<void>('DELETE', `${N}/${a.id}?version=${a.version}`)

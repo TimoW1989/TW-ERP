@@ -1,6 +1,6 @@
 # Konzept Geschäftspartner (`partner`)
 
-Stand 22.12.2026. Entscheidungen bestätigt (Abschnitt 12); Pakete 1 und 2 gebaut, 3 bis 5 offen. Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `partner`), Leitplanken B14, F10–F16, S8, S12,
+Stand 22.12.2026. Entscheidungen bestätigt (Abschnitt 12); Pakete 1 bis 3 gebaut, 4 und 5 offen. Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `partner`), Leitplanken B14, F10–F16, S8, S12,
 Backlog 2e.12 und 10, Konzepte [Anfragebearbeitung](anfragebearbeitung.md), [Automatisierung](automatisierung.md) (Zeilen 9, 31),
 [Kern-Datenmodell](kern-datenmodell.md), [Dokumente](dokumente.md), [Benutzerverwaltung](benutzerverwaltung.md).
 
@@ -134,6 +134,7 @@ Für Lieferanten dieselbe Seite mit anderen Abschnitten (Bestellungen, Fremdauft
 | `partner.vorgabe.aendern` | Kundenvorgaben | x | – | – | x | – | – |
 | `partner.sperre.setzen` | Sperren setzen und aufheben | x | – | – | – | – | – |
 | `partner.zuordnung.ausfuehren` | Zuordnungsliste, Zusammenführen | x | – | – | – | – | – |
+| `partner.import.ausfuehren` | Partner aus einer Datei einlesen (`BP08`) | x | – | – | x | – | – |
 
 Feldbündel laufen über den vorhandenen Feldfilter (Felder fehlen im JSON, generischer Test). Verkaufs- und Einkaufskonditionen werden getrennt, sobald
 `einkauf` eine eigene Rolle bringt. Änderungen stehen im Änderungsprotokoll; Kontaktdaten dort nur mit dem Feldrecht (sonst gezählt).

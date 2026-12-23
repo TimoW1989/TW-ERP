@@ -17,6 +17,12 @@ describe('Launchpad nach Berechtigung', () => {
     expect(gruppen[1]?.kacheln.map((k) => k.tcode)).toEqual(['SU3'])
   })
 
+  it('Fremdleistungspreise mit Leserecht, Arbeitsgangfolgen für die, die sie pflegen', () => {
+    const codes = (rechte: string[]) => erlaubteGruppen(testIch(rechte)).flatMap((g) => g.kacheln.map((k) => k.tcode))
+    expect(codes(['kalkulation.kalkulation.sehen'])).not.toEqual(expect.arrayContaining(['KA12']))
+    expect(codes(['kalkulation.kalkulation.sehen', 'kalkulation.fremdleistung.sehen', 'kalkulation.arbeitsgangfolge.aendern'])).toEqual(expect.arrayContaining(['KA12', 'KA14']))
+  })
+
   it('Kalkulationsschemata nur mit Recht', () => {
     const codes = (rechte: string[]) => erlaubteGruppen(testIch(rechte)).flatMap((g) => g.kacheln.map((k) => k.tcode))
     expect(codes(['kalkulation.kalkulation.sehen'])).not.toContain('KS02')

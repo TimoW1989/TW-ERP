@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Design;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Data.Suche;
+using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
 using TwErp.Material.Domain;
@@ -28,6 +29,12 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
 
     /// <summary>Name des eindeutigen Index Mandant + Kunde + Zeichnung (Meldung beim gleichzeitigen Anlegen).</summary>
     internal const string Zeichnungseindeutigkeit = "ix_artikel_kunde_zeichnung";
+
+    /// <summary>Dasselbe mit Partnernummer statt Kundenname.</summary>
+    public const string PartnerZeichnungseindeutigkeit = "ix_artikel_partner_zeichnung";
+
+    /// <summary>Partnerstamm, wenn das Modul Partner installiert ist.</summary>
+    public IPartnerverzeichnis? Partnerverzeichnis => Dienst<IPartnerverzeichnis>();
 
     /// <summary>Geänderte Artikel melden, damit ihre Aufgabe gleich folgt; gerechnet wird im Hintergrund.</summary>
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
@@ -102,7 +109,15 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
             a.Property(x => x.GewichtZeichnungKg).HasPrecision(14, 6);
             a.Property(x => x.ErsetztDurch).HasMaxLength(Artikelregeln.NummerMaxLaenge);
             // Dublettenschutz: je Kunde und Zeichnung ein Artikel; ohne Kunde (null) gilt er nicht.
-            a.HasIndex(x => new { x.MandantNummer, x.KundeSchluessel, x.ZeichnungSchluessel }).IsUnique().HasDatabaseName(Zeichnungseindeutigkeit);
+            // Mit Partnernummer zählt sie, sonst der Name. Ein gesperrter, ersetzter Artikel darf neben dem stehen, der gilt.
+            a.Property(x => x.Partner).HasMaxLength(Partnerangabe.NummerMaxLaenge);
+            a.HasIndex(x => new { x.MandantNummer, x.KundeSchluessel, x.ZeichnungSchluessel }).IsUnique().HasFilter("partner IS NULL").HasDatabaseName(Zeichnungseindeutigkeit);
+            a.HasIndex(x => new { x.MandantNummer, x.Partner, x.ZeichnungSchluessel }).IsUnique()
+                .HasFilter("partner IS NOT NULL AND NOT (gesperrt AND ersetzt_durch IS NOT NULL)").HasDatabaseName(PartnerZeichnungseindeutigkeit);
+            // Suche nach einem Teil über beide Wege: Partnernummer oder Name, auch an schon zugeordneten Artikeln.
+            a.HasIndex(x => new { x.MandantNummer, x.ZeichnungSchluessel }).HasFilter("zeichnung_schluessel IS NOT NULL");
+            a.HasIndex(x => new { x.MandantNummer, x.KundeSchluessel }).HasFilter("partner IS NOT NULL");
+            a.HasIndex(x => x.PartnerLauf).HasFilter("partner_lauf IS NOT NULL");
             // Liste: Reihenfolge und Zähler (auch „Gesperrte“) allein aus dem Index, ohne die breiten Zeilen zu lesen.
             a.HasIndex(x => new { x.MandantNummer, x.Status, x.Nummer, x.Id }).IncludeProperties(x => x.Gesperrt);
             a.HatSuchspalte(x => x.Suche, "nummer", "altnummer", "bezeichnung", "sorte", "farbe", "zeichnungsnummer", "kunde", "kunden_sachnummer", "hersteller_teilenummer");

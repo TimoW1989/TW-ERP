@@ -1261,3 +1261,31 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 @media (max-width: 1100px) {
   .tw-fl, .tw-fl-kopf { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---------- Partner am Beleg, Kunden zuordnen (BP09), Partner einlesen (BP08) ---------- */
+.tw-partnermarke p { margin: 0; }
+.tw-partnermarke, .tw-partnermarke-warnung { font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+.tw-partnermarke-warnung { color: var(--warning); font-weight: 600; }
+.tw-kalkulationskunde { margin: 0 0 var(--space-3); display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); }
+.tw-kalkulationskunde > :where(p, div) { margin: 0; }
+.tw-kalkulationskunde .tw-partnermarke { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.tw-zu-liste { list-style: none; margin: 0; padding: 0; }
+.tw-zu-gruppe { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 5fr) minmax(260px, 4fr); gap: var(--space-2) var(--space-4); align-items: start; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
+.tw-zu-gruppe:last-child { border-bottom: 0; }
+.tw-zu-texte, .tw-zu-vorschlaege { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.tw-zu-texte .tw-check { align-items: flex-start; }
+.tw-zu-name { font-weight: 600; overflow-wrap: anywhere; }
+.tw-zu-vorschlag { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.tw-zu-konflikt { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); }
+.tw-zu-konflikt p { margin: 0; }
+.tw-zu-artikel { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--space-3); }
+.tw-zu-seite { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.tw-zu-seite .tw-btn { align-self: flex-start; margin-top: var(--space-1); }
+.tw-im-datei { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.tw-im-ziel { margin-bottom: var(--space-3); padding: var(--space-3); border: 1px dashed var(--control-line); border-radius: var(--radius-sm); }
+.tw-im-ziel[data-ziehen] { background: var(--accent-soft); }
+.tw-im-region { max-height: 60vh; overflow: auto; }
+.tw-im-region thead th { position: sticky; top: 0; z-index: 1; }
+@media (max-width: 1280px) {
+  .tw-zu-gruppe { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}

@@ -29,10 +29,13 @@ internal static class Namensform
             return "";
         }
         var s = new StringBuilder(text.Length + 4);
-        foreach (var z in text.Normalize(NormalizationForm.FormC).ToLowerInvariant())
+        // Ein halbes Ersatzzeichenpaar (abgeschnittenes Emoji) ließe die Normalisierung scheitern; die Umwandlung ersetzt es.
+        var heil = text.Any(char.IsSurrogate) ? Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(text)) : text;
+        foreach (var z in heil.Normalize(NormalizationForm.FormC).ToLowerInvariant())
         {
             switch (z)
             {
+                case >= '\uD800' and <= '\uDFFF': s.Append(z); break;
                 case 'ä': s.Append("ae"); break;
                 case 'ö': s.Append("oe"); break;
                 case 'ü': s.Append("ue"); break;

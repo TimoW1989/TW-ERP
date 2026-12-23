@@ -55,17 +55,17 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
         : await dienste.GetRequiredService<IBerechtigungen>().HatAsync(IVorartikel.Recht, ct) ? null
         : Endpunktschutz.KeineBerechtigung(dienste, IVorartikel.Recht);
 
-    public async Task<Listenpruefung> PruefenAsync(Guid? anfrage, string kunde, IReadOnlyList<Positionszeile> zeilen, CancellationToken ct) =>
-        (await PlanenAsync(await VorhandeneAsync(anfrage, ct), kunde, zeilen, ct)).Pruefung();
+    public async Task<Listenpruefung> PruefenAsync(Guid? anfrage, string kunde, string? partner, IReadOnlyList<Positionszeile> zeilen, CancellationToken ct) =>
+        (await PlanenAsync(await VorhandeneAsync(anfrage, ct), kunde, partner, zeilen, ct)).Pruefung();
 
     private Task<List<AnfragepositionEintrag>> VorhandeneAsync(Guid? anfrage, CancellationToken ct) =>
         anfrage is { } id ? db.Anfragepositionen.Where(p => p.AnfrageId == id).ToListAsync(ct) : Task.FromResult(new List<AnfragepositionEintrag>());
 
-    private async Task<Plan> PlanenAsync(List<AnfragepositionEintrag> vorhanden, string kunde, IReadOnlyList<Positionszeile> zeilen, CancellationToken ct)
+    private async Task<Plan> PlanenAsync(List<AnfragepositionEintrag> vorhanden, string kunde, string? partner, IReadOnlyList<Positionszeile> zeilen, CancellationToken ct)
     {
         var heute = Materialstamm.Heute();
         var gelesen = zeilen.Select(z => Positionsleser.Lesen(z, heute)).ToList();
-        var treffer = await dienste.GetRequiredService<IVorartikel>().BekannteAsync(kunde, [.. gelesen.Select(g => g.Angabe.Zeichnungsnummer)], ct);
+        var treffer = await dienste.GetRequiredService<IVorartikel>().BekannteAsync(kunde, partner, [.. gelesen.Select(g => g.Angabe.Zeichnungsnummer)], ct);
         var bekannt = await Kalkulationsbezug.LetzteAsync(db, [.. treffer.Select(t => t.Artikel?.Nummer).OfType<string>().Distinct()], ct);
 
         var fehler = gelesen.Zip(treffer, (g, t) =>
@@ -118,7 +118,7 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
         for (var versuch = 1; ; versuch++)
         {
             var vorhanden = neu ? [] : await VorhandeneAsync(kopf.Id, ct);
-            var plan = await PlanenAsync(vorhanden, kopf.Kunde, zeilen, ct);
+            var plan = await PlanenAsync(vorhanden, kopf.Kunde, kopf.Partner, zeilen, ct);
             if (Fehler(plan.Zeilen.Select(z => z.Fehler)) is { } ungueltig)
             {
                 return (null, ungueltig);
@@ -129,7 +129,7 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
             {
                 return (null, AnfrageAntworten.Ungueltig("zeilen", $"Eine Anfrage hat höchstens {Positionsregeln.PositionenMax} Positionen; die übrigen als zweite Anfrage erfassen."));
             }
-            var ergebnisse = nehmen.Count == 0 ? [] : await dienste.GetRequiredService<IVorartikel>().AlleAnlegenOderFindenAsync([.. nehmen.Select(i => Auftrag(kopf.Kunde, plan, i))], ct);
+            var ergebnisse = nehmen.Count == 0 ? [] : await dienste.GetRequiredService<IVorartikel>().AlleAnlegenOderFindenAsync([.. nehmen.Select(i => Auftrag(kopf, plan, i))], ct);
             if (ergebnisse.Any(e => e.Befund == Vorartikelbefund.Abgelehnt))
             {
                 var je = plan.Zeilen.Select(_ => (IReadOnlyDictionary<string, string>)new Dictionary<string, string>()).ToList();
@@ -233,10 +233,10 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
         return werte.Where(w => !string.IsNullOrWhiteSpace(w.Wert)).ToDictionary(w => w.Feld, w => w.Wert!);
     }
 
-    private static Vorartikelauftrag Auftrag(string kunde, Plan plan, int i)
+    private static Vorartikelauftrag Auftrag(AnfrageEintrag kopf, Plan plan, int i)
     {
         var a = plan.Angaben[i];
-        return new(kunde, a.Zeichnungsnummer, a.Index, plan.Zeilen[i].Bezeichnung, plan.Zeilen[i].Verfahren, a.Werkstoff, a.KundenSachnummer) { Oberflaeche = a.Oberflaeche, GewichtKg = a.GewichtKg };
+        return new(kopf.Kunde, a.Zeichnungsnummer, a.Index, plan.Zeilen[i].Bezeichnung, plan.Zeilen[i].Verfahren, a.Werkstoff, a.KundenSachnummer) { Oberflaeche = a.Oberflaeche, GewichtKg = a.GewichtKg, Partner = kopf.Partner };
     }
 
     private static AnfragepositionEintrag Position(AnfrageEintrag kopf, int nummer, Positionsangabe a, Zeilenpruefung z, Vorartikelergebnis e, DateTimeOffset jetzt, string? wer)

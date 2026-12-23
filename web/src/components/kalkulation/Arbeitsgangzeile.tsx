@@ -302,8 +302,7 @@ function Fremdnebenwerte(p: Fremdangaben) {
       {/* Kein label um die Auswahlliste: ein Klick auf einen Vorschlag öffnete sie gleich wieder. */}
       <span className="tw-subfield tw-ag-lieferant">
         Lieferant
-        <Kundenname zelle rolle="Fremdbearbeiter" data-spalte="lieferant" aria-label={`Lieferant ${z.nummer}`} maxLength={200} value={fr.lieferant} onChange={(e) => setzeFremd(aendere, 'lieferant')(e.target.value)}
-          onPartner={(nummer) => aendere((x) => (x.fremd ? { ...x, fremd: { ...x.fremd, lieferantennummer: nummer } } : x))} />
+        <Kundenname zelle rolle="Fremdbearbeiter" data-spalte="lieferant" aria-label={`Lieferant ${z.nummer}`} maxLength={200} value={fr.lieferant} onChange={(e, nummer) => aendere((x) => { const n = setzeFremdfeld(x, 'lieferant', e.target.value); return n.fremd ? { ...n, fremd: { ...n.fremd, lieferantennummer: nummer } } : n })} />
       </span>
       {fr.art && fremdhilfe && !nurLesen ? (
         <span className="tw-subfield">

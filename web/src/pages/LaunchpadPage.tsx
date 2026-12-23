@@ -20,6 +20,8 @@ const GRUPPEN: Gruppe[] = [
       { title: 'Kalkulation anlegen', sub: 'Zuschlagskalkulation mit Staffelpreisen', tcode: 'KA01', route: { page: 'kalkulation' } },
       { title: 'Kalkulationen anzeigen', sub: 'Gespeicherte Kalkulationen öffnen, ändern, kopieren', tcode: 'KA03', route: { page: 'kalkulationen' }, zaehler: async (s) => { const n = (await getKalkulationen({ groesse: 1 }, s)).inArbeit; return n > 0 ? `${formatNumber(n, 0)} in Arbeit` : null } },
       { title: 'Schnittwerte pflegen', sub: 'vc, f, ap je Werkstoffgruppe für die Detailkalkulation', tcode: 'KA11', route: { page: 'schnittwerte' } },
+      { title: 'Preise Fremdleistungen', sub: 'Verzinken, Eloxieren, Härten je Lieferant mit Staffel', tcode: 'KA12', route: { page: 'fremdleistungen' } },
+      { title: 'Arbeitsgangfolgen', sub: 'Wiederkehrende Abläufe zum Einsetzen beim Kalkulieren', tcode: 'KA14', route: { page: 'arbeitsgangfolgen' } },
       { title: 'Kalkulationsschemata', sub: 'Zeilen, Zuschläge und Rechenreihenfolge', tcode: 'KS02', route: { page: 'schemata' } },
     ],
   },
@@ -77,6 +79,8 @@ export function erlaubteGruppen(ich: Ich | null): Gruppe[] {
     if (k.route.page === 'passwort') return ich?.art !== 'gast'
     // Die Seite steht jedem offen (Version für Rückfragen), die Kachel nur der Systemverwaltung.
     if (k.route.page === 'module') return darf(ich, 'system.benutzer.sehen')
+    // Ansehen darf die Folgen, wer kalkulieren sieht; die Kachel ist für die, die sie pflegen.
+    if (k.route.page === 'arbeitsgangfolgen') return darf(ich, 'kalkulation.arbeitsgangfolge.aendern')
     return noetig === null || darf(ich, noetig)
   }
   return [...GRUPPEN, { id: 'grp-sys', title: 'System', kacheln: SYSTEM }]

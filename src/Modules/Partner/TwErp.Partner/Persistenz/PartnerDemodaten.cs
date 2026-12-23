@@ -166,6 +166,9 @@ internal sealed class PartnerDemodaten(PartnerDbContext db, INummernkreise numme
     {
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         // Rollen, Adressen, Ansprechpartner, Sperren und Vorgaben fallen per CASCADE.
+        await db.Zuordnungslaeufe.IgnoreQueryFilters().Where(l => l.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Importlaeufe.IgnoreQueryFilters().Where(l => l.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Importzuordnungen.IgnoreQueryFilters().Where(i => i.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Partner.IgnoreQueryFilters().Where(p => p.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Bedingungen.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         db.ChangeTracker.Clear();

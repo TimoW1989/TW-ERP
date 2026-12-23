@@ -863,7 +863,9 @@ Projekten dieselbe Datei). Programm, Bibliotheken und Sprachdaten landen mit dem
 Entscheidungen: [Konzept Geschäftspartner](konzepte/partner.md). Ein Satz je Firma; Rollen (Kunde, Lieferant, Fremdbearbeiter, Spediteur) kommen dazu, die Nummer bleibt.
 Kopf und Rollen sichern gemeinsam mit der Version des Partners. Adressen, Ansprechpartner, Sperren und Vorgaben haben eigene Versionen und sichern sofort; die Antwort ist immer der ganze Partner.
 
-**Kundenname als Text** (Artikel, Vorartikel, Kalkulation, Betriebsmittel, bis Paket 3 sie auf Partnernummern umstellt): `<Kundenname>` schlägt Kurznamen aus dem Stamm vor, Freitext bleibt.
+**Kunde an einem Beleg:** Text und Partnernummer nebeneinander (`Kunde`, `Partner`). `<Kundenname onChange={(e, partner) => …} />` schlägt Kurznamen vor und liefert die Nummer dazu, Freitext bleibt; darunter zeigt
+`<Partnermarke nummer text artikel />` Nummer, Sperre und „kein Rezyklat“. Im Server prüft jede Erfassung mit `Partnerangabe.PruefenAsync` (Kern): `partner` fehlt = bleibt bei gleichem Text, leer = nur Text, Nummer = muss
+es geben und wählbar sein, der Text wird ihr Kurzname. Eine unveränderte Nummer bleibt samt altem Text, auch wenn der Partner inzwischen gesperrt ist.
 
 **Partner in einem Beleg wählen:** `<Partnerwahl id label rolle value onChange />` (`components/partner/Partnerwahl.tsx`). Wert ist immer die Partnernummer oder leer; getippter Text
 allein ist keine Wahl. Suche am Server, Schnellanlage ohne Seitenwechsel, Name zur gespeicherten Nummer holt der Baustein selbst. Im Server über `IKundenAuskunft` bzw. `ILieferantenAuskunft`
@@ -871,7 +873,14 @@ allein ist keine Wahl. Suche am Server, Schnellanlage ohne Seitenwechsel, Name z
 
 **Rezyklat für einen Kunden** immer über `IKundenRezyklatpruefung`, nie selbst einen `Abnehmer` bauen: nur so gilt überall dieselbe Regel (Artikel vor Lieferadresse vor Kunde).
 
-**Partner in eigenen Daten:** `IPartnerbezug` (Kern, `Objekte/Partnerbezug.cs`) implementieren; dann schützt `VerwendungAsync` vor dem Löschen, und die Überführung kann Freitexte zuordnen.
+**Partner in eigenen Daten:** `IPartnerbezug` (Kern, `Objekte/Partnerbezug.cs`) implementieren; dann schützt `VerwendungAsync` vor dem Löschen, und BP09 ordnet zu. Sätze mit `IPartnertraeger` (`Kernel.Data`) erben Zuordnen und
+Zurücknehmen von `Partnerzuordnungen`. Die Kalkulation führt die Nummer in einer eigenen Tabelle (`kalkulation.partnerzuordnung`, je Nummer und Kundenname), damit freigegebene Versionen unberührt bleiben.
+
+**Kunde + Zeichnung:** Mit Partnernummer ist sie der Schlüssel, sonst der Name (zwei eindeutige Teilindizes); gesperrte Artikel mit „Ersetzt durch“ zählen nicht. Gesucht wird immer über `Partnerbezug.FindeAsync` (Material), nie
+über `KundeSchluessel` allein. Nennt eine Anfrage nur den Namen, trägt der neue Vorartikel die Nummer, wenn dieser Name schon eindeutig zugeordnet oder genau ein Kurzname ist (Automatik `material.kunde.zuordnen`).
+
+**Zuordnen (BP09)** läuft über alle Module nacheinander, je Mandant ein Lauf gleichzeitig; scheitert ein Modul, nimmt der Lauf die übrigen zurück. **Einlesen (BP08)** rechnet Vorschau und Ausführung mit derselben Auswertung
+(`Domain/Import`), hält dazwischen nichts fest und legt in einer Transaktion an.
 
 **Neue Kundenvorgabe:** eine Zeile in `Domain/Vorgaben.cs` (Art im Vertrag, Werte, Prüfpunkt). `Automatisch` erst auf `true`, wenn ein Modul sie wirklich prüft; bis dahin steht „wirkt noch nicht automatisch“ dabei.
 
@@ -890,6 +899,14 @@ Sicherungen und in abgelegten Dokumenten bleiben sie stehen.
 | POST | `/api/partner/{id}/sperren`, `…/sperren/{id}/aufheben` | `{ art, sperrgrund, sperrtext?, bis?, ersetztDurch? }` / `{ version, grund }`; Recht `partner.sperre.setzen` |
 | POST, PUT, GET | `/api/partner/{id}/vorgaben[/{id}]`, `…/vorgaben/{id}/entfernen`, `…/vorgaben/wirksam?lieferadresse=&artikel=&stichtag=` | `{ art, wert, zusatz?, lieferadresse? oder artikel?, gueltigAb?, quelle? }`; Rezyklat erlauben nur mit `quelle`; Entfernen mit `grund` |
 | GET | `/api/partner/rezyklat/pruefung?kunde=&charge=\|artikel=&lieferadresse=` | `{ zulaessig, begruendung, vorgabe { herkunft }, hinweis }`; verlangt zusätzlich `material.rezyklat.pruefen` |
+| GET | `/api/partner/hinweise?nummer=&artikel=` | `{ nummer, kurzname, meldungen[{ art, warnung, text }] }`: Ersetzung, Sperre, „kein Rezyklat“ (mit Artikel gleich geprüft); 204 ohne solchen Kunden |
+| GET | `/api/partner/zuordnung` | BP09: `gruppen[{ texte[{ text, fundstellen }], vorschlaege[{ nummer, grund, eindeutig }] }]`; Recht `partner.zuordnung.ausfuehren` |
+| POST | `/api/partner/zuordnung/vorschau`, `/api/partner/zuordnung` | `{ zeilen[{ text, bezug, partner }] }`; Vorschau nennt je Zeile Fundstellen und `konflikte`; Ausführen ordnet zu, was ohne Konflikt ist, der Rest steht in `offen` |
+| GET, POST | `/api/partner/zuordnung/laeufe[/{id}/zuruecknehmen]` | die letzten 50 Läufe; Zurücknehmen mit `version`, spätere Handänderungen bleiben |
+| POST | `/api/material/artikel/{id}/ersetzen` | `{ durch, grund?, version }`: sperrt diesen Artikel und verweist auf den gültigen mit derselben Zeichnung; Recht `material.artikel.aendern` |
+| GET | `/api/partner/import/stamm`, `…/vorlage`, `…/laeufe` | Felder und Zeichensätze, leere CSV-Vorlage (ohne Datenbank), die letzten 20 Importe; Recht `partner.import.ausfuehren` |
+| POST | `/api/partner/import/vorschau`, `/api/partner/import` | `{ dateiname, inhalt (Base64), zeichensatz?, mitKopf?, spalten?, rolle, aktivWennVollstaendig, anlegen[], alleAnlegen, fehlerAuslassen, erwartet? }`; höchstens 10 MB und 10.000 Zeilen; ganz oder gar nicht, weicht `erwartet` ab 409 |
+| GET, PUT | `/api/kalkulation/partnerbezug?nummern=`, `/api/kalkulation/partnerbezug/{nummer}` | Partner zum Kunden der neuesten Version; PUT `{ partner }` nach dem Sichern, ohne Angabe aus Anfrage oder Artikel |
 | GET, POST, PUT, DELETE | `/api/partner/bedingungen[/{id}]`, `…/aenderungen` | Zahlungs- und Lieferbedingungen (OBB8), je Art eine Vorgabe |
 
 ### Datenbanktests

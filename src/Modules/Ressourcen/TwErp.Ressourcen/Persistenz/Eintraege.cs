@@ -181,7 +181,7 @@ internal sealed class EnergiebedarfDaten
 
 /// <summary>Tabelle <c>ressourcen.betriebsmittel</c>: Werkzeug, Vorrichtung, Form, Prüfmittel; eigen oder Kundeneigentum.</summary>
 [Protokolliert("Betriebsmittel", Schluessel = nameof(Nummer))]
-internal sealed class BetriebsmittelEintrag : IMandantEigen, IVersioniert
+internal sealed class BetriebsmittelEintrag : IMandantEigen, IVersioniert, IPartnertraeger
 {
     public Guid Id { get; set; }
 
@@ -197,8 +197,15 @@ internal sealed class BetriebsmittelEintrag : IMandantEigen, IVersioniert
 
     public string Eigentum { get; set; } = "";
 
-    /// <summary>Bei Kundeneigentum: Kunde als Text (Platzhalter bis zum Modul partner).</summary>
+    /// <summary>Bei Kundeneigentum: Kunde als Text, wie er beim Erfassen hieß.</summary>
     public string? Kunde { get; set; }
+
+    /// <summary>Partnernummer des Kunden; null = nur Text.</summary>
+    public string? Partner { get; set; }
+
+    /// <summary>Lauf der Zuordnungsliste, der die Nummer eingetragen hat; null = von Hand gewählt.</summary>
+    [NichtProtokolliert]
+    public Guid? PartnerLauf { get; set; }
 
     public string? Kundenkennzeichnung { get; set; }
 

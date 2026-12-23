@@ -71,7 +71,8 @@ export interface AgZeile {
   jeAufspannung: string
 }
 /** Kalkuliertes Teil; Zeichnungsnummer und Werkstoffgruppe kommen aus dem Artikel. */
-export interface TeilFormular { artikel: string; index: string; kunde: string; zeichnungsnummer: string; ohneArtikel: boolean }
+/** `partner`: Nummer zum gerade gewählten Kunden; fehlt sie, übernimmt der Server die der Anfrage oder des Artikels. */
+export interface TeilFormular { artikel: string; index: string; kunde: string; partner?: string; zeichnungsnummer: string; ohneArtikel: boolean }
 export interface EkZeile {
   key: number
   art: Einmalkostenart

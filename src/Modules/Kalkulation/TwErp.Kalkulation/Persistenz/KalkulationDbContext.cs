@@ -81,6 +81,7 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
     {
         modelBuilder.KonfiguriereAnfragen();
         modelBuilder.KonfiguriereFremdleistungen();
+        modelBuilder.KonfigurierePartnerbezug();
         modelBuilder.Entity<KalkulationEintrag>(k =>
         {
             k.ToTable("kalkulation");

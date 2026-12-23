@@ -40,6 +40,8 @@ export interface Betriebsmittel {
   statusText: string
   eigentum: Eigentum
   kunde: string | null
+  /** Partnernummer zum Kunden; null = nur Text. */
+  partner: string | null
   kundenkennzeichnung: string | null
   arbeitsplatz: string | null
   arbeitsplatzBezeichnung: string | null
@@ -64,6 +66,8 @@ export interface BetriebsmittelEingabe {
   status: string
   eigentum: string
   kunde: string | null
+  /** Leer = bewusst nur Text. */
+  partner: string
   kundenkennzeichnung: string | null
   arbeitsplatz: string | null
   standort: string | null
@@ -149,6 +153,7 @@ export interface BetriebsmittelFormular {
   status: string
   eigentum: string
   kunde: string
+  partner: string
   kundenkennzeichnung: string
   arbeitsplatz: string
   standort: string
@@ -161,7 +166,7 @@ export interface BetriebsmittelFormular {
 export type BetriebsmittelFeldfehler = Partial<Record<string, string>>
 
 export const leeresBetriebsmittelformular = (): BetriebsmittelFormular => ({
-  nummer: '', bezeichnung: '', art: 'Werkzeug', status: 'Verfuegbar', eigentum: 'Eigen', kunde: '', kundenkennzeichnung: '',
+  nummer: '', bezeichnung: '', art: 'Werkzeug', status: 'Verfuegbar', eigentum: 'Eigen', kunde: '', partner: '', kundenkennzeichnung: '',
   arbeitsplatz: '', standort: '', faelligAm: '', standmengeWert: '', standmengeEinheit: '', anschaffungswertEuro: '', bemerkung: '',
 })
 
@@ -170,7 +175,7 @@ const z = (n: number | null | undefined) => (n === null || n === undefined ? '' 
 
 export function betriebsmittelformularAus(b: Betriebsmittel): BetriebsmittelFormular {
   return {
-    nummer: b.nummer, bezeichnung: b.bezeichnung, art: b.art, status: b.status, eigentum: b.eigentum, kunde: t(b.kunde),
+    nummer: b.nummer, bezeichnung: b.bezeichnung, art: b.art, status: b.status, eigentum: b.eigentum, kunde: t(b.kunde), partner: t(b.partner),
     kundenkennzeichnung: t(b.kundenkennzeichnung), arbeitsplatz: t(b.arbeitsplatz), standort: t(b.standort), faelligAm: t(b.faelligAm),
     standmengeWert: z(b.standmengeWert), standmengeEinheit: t(b.standmengeEinheit),
     anschaffungswertEuro: b.anschaffungswertEuro === undefined || b.anschaffungswertEuro === null ? '' : zahlText(b.anschaffungswertEuro, 2),
@@ -211,6 +216,7 @@ export function betriebsmittelformularZuEingabe(f: BetriebsmittelFormular, versi
       status: f.status,
       eigentum: f.eigentum,
       kunde: kunde ? leer(f.kunde) : null,
+      partner: kunde ? f.partner : '',
       kundenkennzeichnung: kunde ? leer(f.kundenkennzeichnung) : null,
       arbeitsplatz: leer(f.arbeitsplatz),
       standort: leer(f.standort),

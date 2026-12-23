@@ -40,7 +40,7 @@ public sealed record Anfrageaenderung(int Version, Anfragekopf? Kopf);
 public sealed record Einleseauftrag(string? Text, IReadOnlyList<Anfragespalte>? Zuordnung = null, bool? MitKopf = null);
 
 /// <param name="Anfrage">Vorhandene Anfrage, sonst null (noch nicht gesichert).</param>
-public sealed record Pruefauftrag(Guid? Anfrage, string? Kunde, IReadOnlyList<Positionszeile>? Zeilen);
+public sealed record Pruefauftrag(Guid? Anfrage, string? Kunde, IReadOnlyList<Positionszeile>? Zeilen, string? Partner = null);
 
 public sealed record Zeilenauftrag(IReadOnlyList<Positionszeile>? Zeilen, IReadOnlyList<Zeilendatei>? Dateien = null);
 
@@ -215,8 +215,16 @@ internal static class AnfrageEndpunkte
         {
             return grenze;
         }
-        var kunde = e.Anfrage is { } id ? await db.Anfragen.Where(a => a.Id == id).Select(a => a.Kunde).FirstOrDefaultAsync(ct) : e.Kunde;
-        return e.Anfrage is not null && kunde is null ? AnfrageAntworten.NichtGefunden(Was) : Results.Ok(await uebernahme.PruefenAsync(e.Anfrage, kunde ?? "", e.Zeilen ?? [], ct));
+        var (kunde, partner) = (e.Kunde, Materialstamm.Leer(e.Partner));
+        if (e.Anfrage is { } id)
+        {
+            if (await db.Anfragen.Where(a => a.Id == id).Select(a => new { a.Kunde, a.Partner }).FirstOrDefaultAsync(ct) is not { } kopf)
+            {
+                return AnfrageAntworten.NichtGefunden(Was);
+            }
+            (kunde, partner) = (kopf.Kunde, kopf.Partner);
+        }
+        return Results.Ok(await uebernahme.PruefenAsync(e.Anfrage, kunde ?? "", partner, e.Zeilen ?? [], ct));
     }
 
     private static IResult? Listengrenze(IReadOnlyList<Positionszeile>? zeilen) =>
@@ -239,7 +247,7 @@ internal static class AnfrageEndpunkte
             return AnfrageAntworten.Ungueltig(fehler, "Anfrage nicht gesichert");
         }
         // Erst prüfen, dann die Nummer ziehen: eine abgelehnte Liste verbraucht keine.
-        if (zeilen.Count == 0 || (await uebernahme.PruefenAsync(null, a.Kunde, zeilen, ct)).Fehler == 0)
+        if (zeilen.Count == 0 || (await uebernahme.PruefenAsync(null, a.Kunde, a.Partner, zeilen, ct)).Fehler == 0)
         {
             a.Nummer = checked((int)(await dienste.GetRequiredService<INummernkreise>().NaechsteAsync(AnfrageNummernbestand.Kreis, ct)).Laufnummer);
         }

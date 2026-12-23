@@ -198,6 +198,7 @@ public static class Aenderungsprotokoll
     internal static List<Aenderung> Erfassen(ModulDbContext db)
     {
         var alle = db.ChangeTracker.Entries().ToList();
+        var kinder = new Kindersuche(alle);
         var zeilen = new List<Aenderung>();
         foreach (var kopf in alle.Where(e => e.Entity is not Aenderung && e.State != EntityState.Detached))
         {
@@ -205,8 +206,8 @@ public static class Aenderungsprotokoll
             {
                 continue;
             }
-            var alt = kopf.State == EntityState.Added ? null : Bild(kopf, alle, neu: false);
-            var neu = kopf.State == EntityState.Deleted ? null : Bild(kopf, alle, neu: true);
+            var alt = kopf.State == EntityState.Added ? null : Bild(kopf, kinder, neu: false);
+            var neu = kopf.State == EntityState.Deleted ? null : Bild(kopf, kinder, neu: true);
             var schluesselEigenschaft = art.Schluessel ?? kopf.Metadata.FindPrimaryKey()!.Properties[0].Name;
             var objektschluessel = Lies(kopf, schluesselEigenschaft, neu: kopf.State != EntityState.Deleted) ?? "";
             var mandant = kopf.Entity is IMandantEigen m ? m.MandantNummer : null;
@@ -252,8 +253,52 @@ public static class Aenderungsprotokoll
 
     private sealed record Feldwert(string? Wert, bool OhneWert, string? Berechtigung, bool BeimAnlegen = false);
 
+    /// <summary>
+    /// Abhängige Zeilen je Kopf, einmal je Beziehung nach dem Fremdschlüssel sortiert: Tausend Köpfe in einem Sichern vergleichen sonst jeden mit jedem.
+    /// </summary>
+    private sealed class Kindersuche(List<EntityEntry> alle)
+    {
+        private readonly ILookup<IEntityType, EntityEntry> _jeTyp = alle.ToLookup(e => e.Metadata);
+        private readonly Dictionary<(INavigation, bool), ILookup<object?[], EntityEntry>> _jeBeziehung = [];
+
+        public IReadOnlyList<EntityEntry> Zu(EntityEntry kopf, INavigation nav, bool neu)
+        {
+            var fk = nav.ForeignKey;
+            if (!_jeBeziehung.TryGetValue((nav, neu), out var suche))
+            {
+                suche = _jeTyp[nav.TargetEntityType].Where(e => neu ? e.State != EntityState.Deleted : e.State != EntityState.Added)
+                    .ToLookup(e => Werte(e, fk.Properties, neu), Schluesselvergleich.Einer);
+                _jeBeziehung[(nav, neu)] = suche;
+            }
+            return [.. suche[Werte(kopf, fk.PrincipalKey.Properties, neu)]];
+        }
+
+        private static object?[] Werte(EntityEntry e, IReadOnlyList<IProperty> eigenschaften, bool neu)
+        {
+            var werte = neu ? e.CurrentValues : e.OriginalValues;
+            return [.. eigenschaften.Select(p => werte[p])];
+        }
+
+        private sealed class Schluesselvergleich : IEqualityComparer<object?[]>
+        {
+            public static Schluesselvergleich Einer { get; } = new();
+
+            public bool Equals(object?[]? x, object?[]? y) => x is not null && y is not null && x.SequenceEqual(y);
+
+            public int GetHashCode(object?[] werte)
+            {
+                var hash = new HashCode();
+                foreach (var w in werte)
+                {
+                    hash.Add(w);
+                }
+                return hash.ToHashCode();
+            }
+        }
+    }
+
     /// <summary>Flaches Bild des Kopfes samt abhängiger Zeilen: „Feld“, „Zuschlaege.GewinnProzent“, „Arbeitsgang 10.StundensatzEuro“.</summary>
-    private static Dictionary<string, Feldwert> Bild(EntityEntry kopf, List<EntityEntry> alle, bool neu)
+    private static Dictionary<string, Feldwert> Bild(EntityEntry kopf, Kindersuche suche, bool neu)
     {
         var bild = new Dictionary<string, Feldwert>(StringComparer.Ordinal);
         Eigenschaften(kopf, neu, "", null, bild, null);
@@ -262,11 +307,7 @@ public static class Aenderungsprotokoll
             var navBerechtigung = nav.PropertyInfo?.GetCustomAttribute<FeldberechtigungAttribute>()?.Schluessel;
             var teil = nav.TargetEntityType.ClrType.GetCustomAttribute<ProtokollTeilAttribute>();
             var fk = nav.ForeignKey;
-            var pk = fk.PrincipalKey.Properties.Select(p => (neu ? kopf.CurrentValues : kopf.OriginalValues)[p]).ToList();
-            var kinder = alle.Where(e => e.Metadata == nav.TargetEntityType
-                    && (neu ? e.State != EntityState.Deleted : e.State != EntityState.Added)
-                    && fk.Properties.Select(p => (neu ? e.CurrentValues : e.OriginalValues)[p]).SequenceEqual(pk))
-                .ToList();
+            var kinder = suche.Zu(kopf, nav, neu);
             var vergeben = new HashSet<string>(StringComparer.Ordinal);
             foreach (var (kind, i) in kinder.Select((k, i) => (k, i + 1)))
             {

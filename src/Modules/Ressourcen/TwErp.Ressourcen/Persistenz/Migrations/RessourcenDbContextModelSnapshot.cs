@@ -479,6 +479,15 @@ namespace TwErp.Ressourcen.Persistenz.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("nummer");
 
+                    b.Property<string>("Partner")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("partner");
+
+                    b.Property<Guid?>("PartnerLauf")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partner_lauf");
+
                     b.Property<string>("StandmengeEinheit")
                         .HasMaxLength(8)
                         .HasColumnType("character varying(8)")
@@ -517,6 +526,10 @@ namespace TwErp.Ressourcen.Persistenz.Migrations
                     b.HasIndex("MandantNummer", "Nummer")
                         .IsUnique()
                         .HasDatabaseName("ix_betriebsmittel_mandant_nummer_nummer");
+
+                    b.HasIndex("MandantNummer", "Partner")
+                        .HasDatabaseName("ix_betriebsmittel_mandant_nummer_partner")
+                        .HasFilter("partner IS NOT NULL");
 
                     b.ToTable("betriebsmittel", "ressourcen");
                 });

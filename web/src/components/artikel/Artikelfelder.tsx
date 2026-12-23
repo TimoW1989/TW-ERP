@@ -27,6 +27,7 @@ import {
 import { Auswahlliste } from '../Auswahlliste'
 import { Field, fieldAria } from '../Field'
 import { Kundenname } from '../partner/Kundenname'
+import { Partnermarke } from '../partner/Partnermarke'
 
 /** Alles, was ein Artikelfeld braucht; MM01 (geführt) und MM02 zeigen dieselben Felder. */
 export interface Feldkontext {
@@ -235,8 +236,8 @@ export function Artikelfeld({ name, k }: { name: Feldname; k: Feldkontext }) {
     }
     case 'kunde':
       return zeigt('kunde') ? (
-        <Field id="mm-kunde" label="Kunde" error={fehler.kunde} hint={KUNDENHINWEIS}>
-          <Kundenname id="mm-kunde" value={form.kunde} maxLength={80} onChange={aendert('kunde')} {...fieldAria('mm-kunde', fehler.kunde, KUNDENHINWEIS)} />
+        <Field id="mm-kunde" label="Kunde" error={fehler.kunde} hint={KUNDENHINWEIS} extra={<Partnermarke nummer={form.partner} text={form.kunde} artikel={k.artikel?.nummer} />}>
+          <Kundenname id="mm-kunde" value={form.kunde} maxLength={80} onChange={(e, partner) => { setze('kunde', e.target.value); setze('partner', partner ?? '') }} {...fieldAria('mm-kunde', fehler.kunde, KUNDENHINWEIS)} />
         </Field>
       ) : null
     case 'kundenSachnummer':

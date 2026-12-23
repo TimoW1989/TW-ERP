@@ -59,6 +59,10 @@ internal sealed class FremdleistungspreisEintrag : IMandantEigen
     /// <summary>Partnernummer (fachlicher Schlüssel, T5); null = Freitext.</summary>
     public string? Lieferantennummer { get; set; }
 
+    /// <summary>Lauf der Zuordnungsliste, der die Nummer eingetragen hat; null = von Hand gewählt.</summary>
+    [NichtProtokolliert]
+    public Guid? LieferantLauf { get; set; }
+
     [AuchBeimAnlegen]
     public Abrechnungsbasis Basis { get; set; }
 
@@ -199,6 +203,7 @@ internal static class FremdleistungModell
             p.HasOne<FremdleistungsartEintrag>().WithMany().HasPrincipalKey(a => new { a.MandantNummer, a.Kennung }).HasForeignKey(x => new { x.MandantNummer, x.Art }).OnDelete(DeleteBehavior.Cascade);
             p.Property(x => x.Lieferant).HasMaxLength(FremdleistungspreisEintrag.LieferantMaxLaenge);
             p.Property(x => x.Lieferantennummer).HasMaxLength(FremdleistungspreisEintrag.NummerMaxLaenge);
+            p.HasIndex(x => x.LieferantLauf).HasFilter("lieferant_lauf IS NOT NULL");
             p.Property(x => x.Basis).HasConversion<string>().HasMaxLength(20);
             p.Property(x => x.MindestpreisEuro).HasPrecision(18, 6);
             p.Property(x => x.TransportEuro).HasPrecision(18, 6);

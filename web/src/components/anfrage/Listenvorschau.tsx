@@ -43,13 +43,15 @@ const KEINE: readonly Zeichnungsdatei[] = []
  * zusammen. Strg+Enter übernimmt, Enter und ↓ ↑ wechseln die Zeile. Mit Zeichnungen steht das Blatt daneben, der Rahmen folgt dem Feld; F7 springt zum
  * nächsten Feld, das einen Blick braucht, F4 übernimmt dort den nächsten angebotenen Wert.
  */
-export function Listenvorschau({ tabelle, zeilen, setZeilen, anfrage, kunde, verfahren, sichert, zeichnungen = KEINE, onDatei, onZuordnung, onUebernehmen, onVerwerfen, aktion }: {
+export function Listenvorschau({ tabelle, zeilen, setZeilen, anfrage, kunde, partner = null, verfahren, sichert, zeichnungen = KEINE, onDatei, onZuordnung, onUebernehmen, onVerwerfen, aktion }: {
   /** Erkannte Spalten einer eingefügten Tabelle; null bei Zeilen aus Dateien oder Einzelerfassung. */
   tabelle: Tabelle | null
   zeilen: Vorschauzeile[]
   setZeilen: (f: (alt: Vorschauzeile[]) => Vorschauzeile[]) => void
   anfrage: string | null
   kunde: string
+  /** Partnernummer zum Kunden, wenn er aus dem Stamm gewählt ist. */
+  partner?: string | null
   /** Kennung und Bezeichnung der Verfahren. */
   verfahren: readonly { wert: string; text: string }[]
   sichert: boolean
@@ -63,23 +65,23 @@ export function Listenvorschau({ tabelle, zeilen, setZeilen, anfrage, kunde, ver
   /** Beschriftung ohne Zahl, z. B. „Anlegen und übernehmen“. */
   aktion: string
 }) {
-  const [stand, setStand] = useState<{ zu: Vorschauzeile[]; kunde: string; pruefung: Listenpruefung } | null>(null)
+  const [stand, setStand] = useState<{ zu: Vorschauzeile[]; kunde: string; partner: string | null; pruefung: Listenpruefung } | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
   useEffect(() => {
     if (zeilen.length === 0) return
     const ctrl = new AbortController()
     const t = window.setTimeout(() => {
-      pruefeZeilen(anfrage, kunde, zeilen.map((z) => z.werte), ctrl.signal).then(
-        (pruefung) => { if (!ctrl.signal.aborted) { setStand({ zu: zeilen, kunde, pruefung }); setFehler(null) } },
+      pruefeZeilen(anfrage, kunde, partner, zeilen.map((z) => z.werte), ctrl.signal).then(
+        (pruefung) => { if (!ctrl.signal.aborted) { setStand({ zu: zeilen, kunde, partner, pruefung }); setFehler(null) } },
         (e: unknown) => { if (!ctrl.signal.aborted) setFehler(fehlertext(e)) },
       )
     }, stand === null ? 0 : PRUEFPAUSE_MS)
     return () => { window.clearTimeout(t); ctrl.abort() }
     // stand steuert nur die Wartezeit der ersten Prüfung.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [anfrage, kunde, zeilen])
+  }, [anfrage, kunde, partner, zeilen])
 
-  const aktuell = stand?.zu === zeilen && stand.kunde === kunde
+  const aktuell = stand?.zu === zeilen && stand.kunde === kunde && stand.partner === partner
   const p = stand?.pruefung ?? null
   /** Prüfung je Zeile über den Schlüssel: Während die nächste läuft, behält jede Zeile ihre letzte Meldung. */
   const je = useMemo(() => new Map(stand?.zu.map((z, i) => [z.key, stand.pruefung.zeilen[i]]) ?? []), [stand])

@@ -347,6 +347,10 @@ internal static class FremdleistungEndpunkte
         {
             return fehler;
         }
+        if (nummer != p.Lieferantennummer)
+        {
+            p.LieferantLauf = null;
+        }
         (p.Lieferant, p.Lieferantennummer, p.Basis, p.MindestpreisEuro, p.TransportEuro, p.LieferzeitAt, p.Stand, p.GueltigAb, p.GueltigBis, p.Bemerkung, p.GeaendertAm) =
             (lieferant, nummer, e.Basis, e.MindestpreisEuro, e.TransportEuro, e.LieferzeitAt, e.Stand ?? heute, e.GueltigAb, e.GueltigBis, bemerkung, DateTimeOffset.UtcNow);
         foreach (var weg in p.Staffel.Where(s => staffel!.All(n => n.AbMenge != s.AbMenge)).ToList())

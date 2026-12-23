@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Mengen;
+using TwErp.Kernel.Objekte;
 using TwErp.Material.Contracts;
 using TwErp.Material.Domain;
 
@@ -45,7 +46,7 @@ internal static class Artikelpruefung
         [.. a.Einheiten.Where(e => e.Herkunft == nameof(Einheitherkunft.Manuell) && !IstStueckbruecke(a, e.Einheit)).Select(e => new EinheitEingabe(e.Einheit, e.Zaehler, e.Nenner))],
         a.Gesperrt, a.Version, a.Zeichnungsteil, a.Zeichnungsnummer, a.Zeichnungsindex, a.Vorlage,
         a.Oberflaeche is null ? null : Enum.Parse<Oberflaeche>(a.Oberflaeche), a.Ausgangsartikel, a.Endstaerke, a.StueckgewichtKg, a.Kunde, a.KundenSachnummer, a.ErsetztDurch,
-        a.DickentoleranzMm, a.Kantenausfuehrung is null ? null : Enum.Parse<Kantenausfuehrung>(a.Kantenausfuehrung), a.HerstellerTeilenummer, a.Sperrgrund);
+        a.DickentoleranzMm, a.Kantenausfuehrung is null ? null : Enum.Parse<Kantenausfuehrung>(a.Kantenausfuehrung), a.HerstellerTeilenummer, a.Sperrgrund, a.Partner ?? "");
 
     /// <summary>Diese Umrechnung von Hand entsteht aus dem Stückgewicht und wird nicht noch einmal eingegeben.</summary>
     private static bool IstStueckbruecke(ArtikelEintrag a, string einheit) => a.StueckgewichtKg is not null && einheit == (a.Basiseinheit == "STK" ? "KG" : "STK");
@@ -67,6 +68,12 @@ internal static class Artikelpruefung
         var fehler = new Dictionary<string, string>();
         // Bei der Freigabe gelten schon die Pflichtfelder des freigegebenen Artikels.
         vorartikel = !freigabe && (vorartikel || vorhanden?.Status == nameof(Artikelstatus.Vorartikel));
+        var (kunde, kundenfehler) = await Partnerangabe.PruefenAsync(db.Partnerverzeichnis, new(e.Kunde, e.Partner), vorhanden is null ? null : new(vorhanden.Kunde, vorhanden.Partner), Partnerbezugsart.Kunde, ct);
+        e = e with { Kunde = kunde.Text, Partner = kunde.Partner };
+        if (kundenfehler is not null)
+        {
+            fehler["kunde"] = kundenfehler;
+        }
         var (vorlage, art) = ArtUndVorlage(fehler, e, vorhanden);
         ArtikelEintrag? platte = null;
         if (vorlage?.Art == Artikelart.Standardzuschnitt)
@@ -313,12 +320,12 @@ internal static class Artikelpruefung
     /// <summary>Je Kunde und Zeichnung ein Artikel; ein anderer Stand ist ein neuer Index am selben Artikel.</summary>
     private static async Task ZeichnungPruefenAsync(MaterialDbContext db, Dictionary<string, string> fehler, ArtikelEingabe e, ArtikelEintrag? vorhanden, CancellationToken ct)
     {
-        if (Vorartikelregeln.Kundenschluessel(e.Kunde) is not { } kunde || Vorartikelregeln.Zeichnungsschluessel(e.Zeichnungsnummer) is not { } zeichnung)
+        // Gesperrt und ersetzt: Welcher Artikel gilt, ist entschieden.
+        if (Vorartikelregeln.Zeichnungsschluessel(e.Zeichnungsnummer) is not { } zeichnung || (e.Partner is not null && e.Gesperrt && Leer(e.ErsetztDurch) is not null))
         {
             return;
         }
-        var id = vorhanden?.Id ?? Guid.Empty;
-        if (await db.Artikel.AsNoTracking().FirstOrDefaultAsync(a => a.KundeSchluessel == kunde && a.ZeichnungSchluessel == zeichnung && a.Id != id, ct) is { } doppelt)
+        if ((await Partnerbezug.FindeAsync(db, e.Partner, e.Kunde, [zeichnung], vorhanden?.Id, ct)).GetValueOrDefault(zeichnung) is { } doppelt)
         {
             fehler.TryAdd("zeichnungsnummer", $"Die Zeichnung gibt es für diesen Kunden schon: Artikel {doppelt.Nummer} {doppelt.Bezeichnung} ({doppelt.Zeichnungsnummer}). Dort einen neuen Index anlegen.");
         }

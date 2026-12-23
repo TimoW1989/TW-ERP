@@ -23,7 +23,8 @@ public sealed record EinheitEingabe(string? Einheit, decimal Zaehler, decimal Ne
 /// <c>material.artikelnummer.vorgeben</c> eine übernommene Nummer; beim Ändern leer oder unverändert. <paramref name="Rezyklat"/>
 /// und <paramref name="Chargenpflichtig"/> leer = Vorschlag aus Vorlage, Werkstoff und Sorte. <paramref name="Bezeichnung"/>
 /// beim Anlegen leer = Vorschlag aus den Angaben (<see cref="Artikelbezeichnung"/>). <paramref name="Sperrgrund"/>: Pflicht, wenn
-/// der Artikel mit dieser Eingabe gesperrt wird; an einem gesperrten Artikel leer = der bisherige bleibt.
+/// der Artikel mit dieser Eingabe gesperrt wird; an einem gesperrten Artikel leer = der bisherige bleibt. <paramref name="Partner"/>:
+/// Partnernummer zum Kunden, null = nicht angegeben (bleibt bei gleichem Namen), leer = nur Text.
 /// </summary>
 public sealed record ArtikelEingabe(
     string? Nummer, string? Bezeichnung, Artikelart? Art, string? Werkstoff, Halbzeugform? Form,
@@ -35,7 +36,7 @@ public sealed record ArtikelEingabe(
     string? Vorlage = null, Oberflaeche? Oberflaeche = null, string? Ausgangsartikel = null, decimal? Endstaerke = null, decimal? StueckgewichtKg = null,
     string? Kunde = null, string? KundenSachnummer = null, string? ErsetztDurch = null,
     decimal? DickentoleranzMm = null, Kantenausfuehrung? Kantenausfuehrung = null, string? HerstellerTeilenummer = null,
-    string? Sperrgrund = null);
+    string? Sperrgrund = null, string? Partner = null);
 
 /// <summary>Brücke mit Klartext: 1 Einheit = <c>EinsInBasis</c> Basiseinheit, 1 Basis = <c>BasisInEinheit</c> Einheit.</summary>
 public sealed record EinheitAusgabe(string Einheit, string Anzeige, decimal Zaehler, decimal Nenner, string Herkunft, decimal EinsInBasis, decimal BasisInEinheit, string? Rechenweg);
@@ -51,7 +52,7 @@ public sealed record ArtikelAusgabe(
     string Status, int Ziffer, string ArtBezeichnung, string? Vorlage, string? VorlageBezeichnung, string? Altnummer,
     string? Oberflaeche, string? Ausgangsartikel, decimal? Endstaerke, decimal? StueckgewichtKg, string? Kunde, string? KundenSachnummer, string? ErsetztDurch,
     bool Lagergefuehrt, decimal? DickentoleranzMm, string? Kantenausfuehrung, string? HerstellerTeilenummer, string? Sperrgrund, string? WerkstoffText,
-    string? OberflaecheText = null, decimal? GewichtZeichnungKg = null);
+    string? OberflaecheText = null, decimal? GewichtZeichnungKg = null, string? Partner = null);
 
 /// <summary>Seite der Artikelliste mit den Zählern neben den Filtern.</summary>
 public sealed record Artikelliste : Listenseite<ArtikelAusgabe>
@@ -69,6 +70,11 @@ public sealed record Artikelliste : Listenseite<ArtikelAusgabe>
     /// <summary>Vorartikel unter den Treffern; nur bei „Mit Vorartikeln“ gezählt.</summary>
     public int Vorartikel { get; }
 }
+
+/// <summary>Ein Teil, das zweimal angelegt ist: Dieser Artikel wird gesperrt und verweist auf den, der gilt.</summary>
+/// <param name="Durch">Artikelnummer, die gilt; dieselbe Zeichnung.</param>
+/// <param name="Grund">Sperrgrund; ohne Angabe „Doppelt angelegt …“.</param>
+public sealed record Ersetzung(string? Durch, string? Grund = null, int Version = 0);
 
 /// <summary>Voraussichtliche Nummer einer Art (MM01) mit Stand des Kreises; <paramref name="Nummer"/> null = Kreis voll.</summary>
 public sealed record Nummernvorschau(string? Nummer, long? Frei, bool Warnung);
@@ -123,6 +129,7 @@ internal static class ArtikelEndpunkte
         api.MapPost("/artikel", Anlegen).Berechtigung(MaterialBerechtigungen.ArtikelAnlegen).PrueftSelbst(MaterialBerechtigungen.NummerVorgeben);
         api.MapPut("/artikel/{id:guid}", Aendern).Berechtigung(MaterialBerechtigungen.ArtikelAendern);
         api.MapDelete("/artikel/{id:guid}", Loeschen).Berechtigung(MaterialBerechtigungen.ArtikelLoeschen);
+        api.MapPost("/artikel/{id:guid}/ersetzen", Ersetzen).Berechtigung(MaterialBerechtigungen.ArtikelAendern);
         api.MapGet("/artikel/{id:guid}/aenderungen", Aenderungen).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
         api.MapArtikelindex();
     }
@@ -317,6 +324,56 @@ internal static class ArtikelEndpunkte
     }
 
     /// <summary>
+    /// Löst den Konflikt „ein Teil, zwei Artikel“ (BP09): sperrt diesen und verweist auf den anderen. Beide Zeilen sind dabei gesperrt, sonst
+    /// könnten zwei Personen gleichzeitig jeden durch den anderen ersetzen.
+    /// </summary>
+    private static async Task<IResult> Ersetzen(Guid id, Ersetzung e, MaterialDbContext db, CancellationToken ct)
+    {
+        if (WerkstoffEndpunkte.Leer(e.Durch) is not { } nummer)
+        {
+            return Antworten.Ungueltig(Was, "durch", "Den Artikel wählen, der gilt.");
+        }
+        await using var transaktion = await db.Database.BeginTransactionAsync(ct);
+        // Der Schemaname ist geprüft (Präfix und Kennung nur a-z, 0-9, _), alle Werte sind Parameter.
+        var sql = "SELECT * FROM \"" + db.Schema + "\".artikel WHERE id = {0} OR (mandant_nummer = {1} AND nummer = {2}) ORDER BY id FOR UPDATE";
+        await db.Artikel.FromSqlRaw(sql, id, db.MandantFuerFilter, nummer).IgnoreQueryFilters().LoadAsync(ct);
+        var a = db.Artikel.Local.FirstOrDefault(x => x.Id == id && x.MandantNummer == db.MandantFuerFilter);
+        if (a is null)
+        {
+            return Antworten.NichtGefunden(Was, id);
+        }
+        if (a.Version != e.Version)
+        {
+            return Antworten.Konflikt(Was, a.Version);
+        }
+        var gilt = db.Artikel.Local.FirstOrDefault(x => x.Nummer == nummer && x.MandantNummer == a.MandantNummer);
+        var grund = WerkstoffEndpunkte.Leer(e.Grund) ?? $"Doppelt angelegt, es gilt Artikel {nummer}";
+        var fehler = gilt is null ? $"Den Artikel {nummer} gibt es für diesen Mandanten nicht."
+            : gilt.Id == a.Id ? "Ein Artikel kann sich nicht selbst ersetzen."
+            : gilt.ZeichnungSchluessel is null || gilt.ZeichnungSchluessel != a.ZeichnungSchluessel ? $"Artikel {nummer} hat eine andere Zeichnung ({gilt.Zeichnungsnummer ?? "keine"})."
+            : gilt.Gesperrt || gilt.Status == nameof(Artikelstatus.Archiviert) ? $"Artikel {nummer} ist {(gilt.Gesperrt ? "gesperrt" : "archiviert")} und kann nicht der gültige sein."
+            : Partnerbezug.Ersetzt(a) ? $"Artikel {a.Nummer} ist schon durch {a.ErsetztDurch} ersetzt."
+            : null;
+        if (fehler is not null)
+        {
+            return Antworten.Ungueltig(Was, "durch", fehler);
+        }
+        if (grund.Length > Artikelregeln.SperrgrundMaxLaenge)
+        {
+            return Antworten.Ungueltig(Was, "grund", $"Höchstens {Artikelregeln.SperrgrundMaxLaenge} Zeichen.");
+        }
+        // Schon gesperrt: Der alte Grund bleibt, der Nachfolger kommt dazu.
+        (a.Sperrgrund, a.Gesperrt, a.ErsetztDurch, a.GeaendertAm) = (a.Gesperrt ? a.Sperrgrund ?? grund : grund, true, nummer, DateTimeOffset.UtcNow);
+        Antworten.NaechsteVersion(db, a, e.Version);
+        if (await SichernAsync(db, a, ct) is { } problem)
+        {
+            return problem;
+        }
+        await transaktion.CommitAsync(ct);
+        return Results.NoContent();
+    }
+
+    /// <summary>
     /// Sichert einen Artikel: doppelte Zeichnung eines Kunden → 400 am Feld, doppelte Nummer (nur beim gleichzeitigen Import
     /// möglich) → <see cref="NummerVergebenException"/>.
     /// </summary>
@@ -328,7 +385,7 @@ internal static class ArtikelEndpunkte
         }
         catch (DbUpdateException ex) when (Antworten.DoppelterSchluessel(ex) is { } index)
         {
-            return index == MaterialDbContext.Zeichnungseindeutigkeit
+            return index is MaterialDbContext.Zeichnungseindeutigkeit or MaterialDbContext.PartnerZeichnungseindeutigkeit
                 ? Antworten.Ungueltig(Was, "zeichnungsnummer", $"Die Zeichnung {a.Zeichnungsnummer} gibt es für den Kunden {a.Kunde} schon an einem anderen Artikel.")
                 : throw new NummerVergebenException(a.Nummer, ex);
         }
@@ -412,6 +469,10 @@ internal static class ArtikelEndpunkte
         a.ZeichnungSchluessel = Vorartikelregeln.Zeichnungsschluessel(a.Zeichnungsnummer);
         a.Kunde = WerkstoffEndpunkte.Leer(e.Kunde);
         a.KundeSchluessel = Vorartikelregeln.Kundenschluessel(a.Kunde);
+        if (a.Partner != WerkstoffEndpunkte.Leer(e.Partner))
+        {
+            (a.Partner, a.PartnerLauf) = (WerkstoffEndpunkte.Leer(e.Partner), null);
+        }
         a.KundenSachnummer = WerkstoffEndpunkte.Leer(e.KundenSachnummer);
         a.StueckgewichtKg = e.StueckgewichtKg;
         a.Endstaerke = e.Endstaerke;
@@ -533,7 +594,7 @@ internal static class ArtikelEndpunkte
             w?.Kurzname, w?.Werkstoffnummer,
             a.Status, art.Ziffer, art.Bezeichnung, a.Vorlage, Artikelvorlagen.Finde(a.Vorlage)?.Bezeichnung, a.Altnummer == a.Nummer ? null : a.Altnummer,
             a.Oberflaeche, a.Ausgangsartikel, a.Endstaerke, a.StueckgewichtKg, a.Kunde, a.KundenSachnummer, a.ErsetztDurch, Artikelarten.Lagergefuehrt(art.Art),
-            a.DickentoleranzMm, a.Kantenausfuehrung, a.HerstellerTeilenummer, a.Sperrgrund, a.WerkstoffText, a.OberflaecheText, a.GewichtZeichnungKg);
+            a.DickentoleranzMm, a.Kantenausfuehrung, a.HerstellerTeilenummer, a.Sperrgrund, a.WerkstoffText, a.OberflaecheText, a.GewichtZeichnungKg, a.Partner);
     }
 
     /// <summary>Maße kurz für Listen: „Ø 40“, „20 × 3050 × 1250“, „Ø 60 × 5“.</summary>

@@ -64,7 +64,7 @@ export function Teilzeile({ form, teil, fehler, nurLesen, fest = false, ohneAnga
             eintraege={[...(unbekannt ? [{ wert: t.index, text: t.index }] : []), ...(teil?.indizes ?? []).map((i) => ({ wert: i.index, text: i.status === 'Gesperrt' ? `${i.index} (gesperrt)` : i.index, gesperrt: i.status === 'Gesperrt' && i.index !== t.index }))]} {...fieldAria('ka-index', fehler.index)} />
         </Field>
         <Field id="ka-kunde" label="Kunde" error={fehler.kunde}>
-          <Kundenname id="ka-kunde" disabled={fest} maxLength={100} value={t.kunde} title={t.kunde || undefined} onChange={(e) => onTeil({ kunde: e.target.value })} {...fieldAria('ka-kunde', fehler.kunde)} />
+          <Kundenname id="ka-kunde" disabled={fest} maxLength={100} value={t.kunde} title={t.kunde || undefined} onChange={(e, partner) => onTeil({ kunde: e.target.value, partner: partner ?? undefined })} {...fieldAria('ka-kunde', fehler.kunde)} />
         </Field>
         {fest ? null : <label className="tw-check tw-kopf-ohne">
           <input type="checkbox" checked={t.ohneArtikel} onChange={(e) => onTeil({ ohneArtikel: e.target.checked, ...(e.target.checked ? { artikel: '', index: '', zeichnungsnummer: '' } : {}) })} />

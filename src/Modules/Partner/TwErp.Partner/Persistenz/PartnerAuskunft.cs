@@ -1,16 +1,38 @@
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Objekte;
 using TwErp.Material.Contracts;
 using TwErp.Partner.Contracts;
 using TwErp.Partner.Domain;
 
 namespace TwErp.Partner.Persistenz;
 
-/// <summary>Verträge <see cref="IKundenAuskunft"/> und <see cref="ILieferantenAuskunft"/>; ersetzte Sätze löst sie auf.</summary>
-internal sealed class PartnerAuskunft(PartnerDbContext db) : IKundenAuskunft, ILieferantenAuskunft
+/// <summary>Verträge <see cref="IKundenAuskunft"/>, <see cref="ILieferantenAuskunft"/> und <see cref="IPartnerverzeichnis"/>; ersetzte Sätze löst sie auf.</summary>
+internal sealed class PartnerAuskunft(PartnerDbContext db) : IKundenAuskunft, ILieferantenAuskunft, IPartnerverzeichnis
 {
     /// <summary>So viele Ersetzungen hintereinander folgt die Auskunft; mehr ist ein Pflegefehler.</summary>
     private const int MaxErsetzungen = 10;
+
+    public async Task<Partnerstammsatz?> LesenAsync(string nummer, Partnerbezugsart bezug, CancellationToken ct = default) =>
+        await FindeAsync(nummer, ct) is { } p && p.Rollen.Any(r => ZuordnungEndpunkte.Passt(r.Rolle, bezug))
+            ? new(p.Nummer, p.Kurzname, (await SperrenAsync(p.Id, ct)).Contains(Sperrart.Stammsatzsperre))
+            : null;
+
+    public async Task<Partnerstammsatz?> MitNamenAsync(string text, Partnerbezugsart bezug, CancellationToken ct = default)
+    {
+        var gesucht = string.Join(' ', (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
+        var schluessel = Namensform.Schluessel(text);
+        if (schluessel.Length == 0)
+        {
+            return null;
+        }
+        // Der Namensschlüssel grenzt über den Index ein; Kurzname und Name können sich unterscheiden, dann hilft die Suchspalte.
+        var falten = Namensform.Falten(text).Trim();
+        var kandidaten = await PartnerEndpunkte.OhneGesperrte(db, db.Partner.AsNoTracking()).Where(p => p.Namensschluessel == schluessel || p.Suche.Contains(falten))
+            .Select(p => new { p.Nummer, p.Kurzname, Rollen = p.Rollen.Select(r => r.Rolle).ToList() }).ToListAsync(ct);
+        var treffer = kandidaten.Where(p => string.Equals(p.Kurzname.ToUpperInvariant(), gesucht, StringComparison.Ordinal) && p.Rollen.Exists(r => ZuordnungEndpunkte.Passt(r, bezug))).Take(2).ToList();
+        return treffer.Count == 1 ? new(treffer[0].Nummer, treffer[0].Kurzname, false) : null;
+    }
 
     public static DateOnly Heute() => DateOnly.FromDateTime(DateTime.Now);
 

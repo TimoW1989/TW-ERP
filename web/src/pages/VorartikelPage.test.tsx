@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { VorartikelAntwort, Vorartikelliste, Vorartikelzeile } from '../lib/vorartikel'
 import { VORLAGEN, WERKSTOFFE } from '../testdaten/artikel'
 import { mitRechten } from '../testdaten/ich'
+import { legeInEingang, lies, uebernimmDatei, type Ausleseergebnis } from '../lib/zeichnungen'
 import { VorartikelPage } from './VorartikelPage'
+
+vi.mock('../lib/zeichnungen', async (original) => ({ ...(await original<object>()), legeInEingang: vi.fn(), lies: vi.fn(), uebernimmDatei: vi.fn(), verwirf: vi.fn(() => Promise.resolve()) }))
 
 const VERTRIEB = ['material.artikel.sehen', 'material.werkstoff.sehen', 'material.vorartikel.anlegen']
 const AV = [...VERTRIEB, 'material.artikel.aendern', 'material.artikel.freigeben', 'material.artikel.archivieren', 'material.index.freigeben']
@@ -31,6 +34,8 @@ beforeEach(() => {
     }
     if (url.includes('/artikelvorlagen')) return json(VORLAGEN)
     if (url.includes('/werkstoffe')) return json(WERKSTOFFE)
+    if (url.endsWith('/dms/stamm')) return json({ maxMegabyte: 100, endungen: ['.pdf'] })
+    if (url.includes('/vorartikel/bekannt')) return new Response(null, { status: 204 })
     return json({ zeilen, treffer: zeilen.length, gesamt: zeilen.length, seite: 1, groesse: 100, offen: 1, indexOffen: 2, archivvorschlag: 0, archiviert: 0, archivfristMonate: 24, einstellungVersion: 0 } satisfies Vorartikelliste)
   }))
 })
@@ -48,6 +53,47 @@ const erfasse = async () => {
 }
 
 describe('Vorartikel (MM05)', () => {
+  /** Zeichnung ablegen und Strg+S drücken, während sie noch gelesen wird; `fertig` beendet das Lesen. */
+  const sichereBeimLesen = async () => {
+    let fertig: (r: Ausleseergebnis) => void = () => undefined
+    vi.mocked(legeInEingang).mockResolvedValue({ id: 'd1', version: 1 })
+    vi.mocked(lies).mockReturnValue(new Promise((r) => { fertig = r }))
+    vi.mocked(uebernimmDatei).mockResolvedValue({ befund: 'Angelegt', dateiname: 'FL-1.pdf' })
+    ergebnis = antwort({ befund: 'Angelegt' })
+    await oeffne([...VERTRIEB, 'dms.dokument.ablegen'])
+    fireEvent.click(screen.getByRole('button', { name: /^Vorartikel erfassen/ }))
+    fireEvent.change(document.getElementById('ve-zeichnungsnummer') as HTMLElement, { target: { value: 'FL-1' } })
+    fireEvent.change(screen.getByTestId('ve-dateien-dateien'), { target: { files: [new File(['x'], 'FL-1.pdf')] } })
+    await screen.findByText('wird gelesen …')
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+    expect(await screen.findByText(/FL-1\.pdf wird noch gelesen\. Danach wird das Teil angelegt\./)).toBeTruthy()
+    expect(gesendet).toHaveLength(0)
+    return (verlaesslichkeit: 'Sicher' | 'Wahrscheinlich') => fertig({ stand: 'Gelesen', meldung: null, seiten: 1, gewichtKg: null, hinweise: [], felder: [{ feld: 'Oberflaeche', stand: 'Gelesen', weitere: [], vorschlag: { wert: 'brüniert', verlaesslichkeit, herkunft: 'Text', fundstelle: null, hinweis: null } }] })
+  }
+  it('Strg+S während des Auslesens: legt an, sobald gelesen ist, und nennt, was die Zeichnung ergänzt hat', async () => {
+    (await sichereBeimLesen())('Sicher')
+    expect(await screen.findByText(/Aus der Zeichnung ergänzt: Oberfläche brüniert\./)).toBeTruthy()
+    expect(gesendet).toHaveLength(1)
+    expect(gesendet[0]?.body).toMatchObject({ zeichnungsnummer: 'FL-1', oberflaeche: 'brüniert' })
+  })
+  it('Strg+S während des Auslesens: Unsicheres hält an, Weiterschreiben auch', async () => {
+    const fertig = await sichereBeimLesen()
+    fertig('Wahrscheinlich')
+    expect((await screen.findByRole('alert')).textContent).toBe('Noch nicht angelegt: Aus der Zeichnung kam Oberfläche. Bitte prüfen, dann noch einmal Strg+S.')
+    expect(document.activeElement?.id).toBe('ve-oberflaeche')
+    expect(gesendet).toHaveLength(0)
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+    await waitFor(() => expect(gesendet).toHaveLength(1))
+  })
+  it('Weiterschreiben während des Auslesens nimmt das Strg+S zurück', async () => {
+    const fertig = await sichereBeimLesen()
+    fireEvent.change(document.getElementById('ve-bezeichnung') as HTMLElement, { target: { value: 'Flansch' } })
+    expect(screen.queryByText(/Danach wird das Teil angelegt/)).toBeNull()
+    fertig('Sicher')
+    await waitFor(() => expect((document.getElementById('ve-oberflaeche') as HTMLInputElement).value).toBe('brüniert'))
+    expect(gesendet).toHaveLength(0)
+  })
+
   it('Abweichungen stehen mit vorhanden/neu da; erst der Klick übernimmt genau dieses Feld', async () => {
     ergebnis = antwort({ abweichungen: [
       { feld: 'werkstoff', vorhanden: 'C45 (1.0503)', neu: '42CrMo4+QT', wert: '42CrMo4+QT', uebernehmbar: true },

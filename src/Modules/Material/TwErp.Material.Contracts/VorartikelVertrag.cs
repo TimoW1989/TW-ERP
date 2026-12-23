@@ -13,7 +13,7 @@ public sealed record Zeichnungsindex(string Wert)
 }
 
 /// <summary>Angaben zu einem Zeichnungsteil aus einer Anfrage.</summary>
-/// <param name="Kunde">Kunde als Text, bis es das Modul Partner gibt; Teil des Dublettenschlüssels.</param>
+/// <param name="Kunde">Kunde als Text; ohne <see cref="Partner"/> Teil des Dublettenschlüssels.</param>
 /// <param name="Index">Index der Zeichnung oder <see cref="Zeichnungsindex.Offen"/>, wenn er dort fehlt.</param>
 /// <param name="Zeichnungsnummer">In beliebiger Schreibweise; verglichen wird ohne Leerzeichen, Punkte, Bindestriche und Groß-/Kleinschreibung.</param>
 /// <param name="Vorlage">Vorlage eines Fertigteils oder einer Baugruppe, z. B. <c>drehteil</c>; am Vorartikel noch änderbar.</param>
@@ -27,6 +27,12 @@ public sealed record Vorartikelauftrag(string Kunde, string Zeichnungsnummer, st
 
     /// <summary>Gewicht laut Zeichnung in kg; ein Vergleichswert, nicht das Stückgewicht des Artikels.</summary>
     public decimal? GewichtKg { get; init; }
+
+    /// <summary>
+    /// Partnernummer des Kunden; der Text ist dann sein Kurzname. null = nicht angegeben: ein eindeutig bekannter Name wird zugeordnet und
+    /// steht in den Hinweisen. Leer = bewusst nur Text.
+    /// </summary>
+    public string? Partner { get; init; }
 }
 
 /// <summary>Was <see cref="IVorartikel.AnlegenOderFindenAsync"/> getan hat.</summary>
@@ -100,7 +106,8 @@ public interface IVorartikel
     Task<IReadOnlyList<Vorartikelergebnis>> AlleAnlegenOderFindenAsync(IReadOnlyList<Vorartikelauftrag> auftraege, CancellationToken ct = default);
 
     /// <summary>Vorschau ohne Änderung: je Zeichnungsnummer der Vergleichsschlüssel und der schon vorhandene Artikel des Kunden, auch ein archivierter.</summary>
-    Task<IReadOnlyList<Zeichnungstreffer>> BekannteAsync(string kunde, IReadOnlyList<string> zeichnungsnummern, CancellationToken ct = default);
+    /// <param name="partner">Partnernummer wie <see cref="Vorartikelauftrag.Partner"/>: null = aus dem Namen, leer = nur Text.</param>
+    Task<IReadOnlyList<Zeichnungstreffer>> BekannteAsync(string kunde, string? partner, IReadOnlyList<string> zeichnungsnummern, CancellationToken ct = default);
 
     /// <summary>
     /// Ersetzt „Index offen“ durch den nachgereichten Index, Dokumente ziehen mit um, Ereignis <see cref="ArtikelindexNachgereicht"/>.

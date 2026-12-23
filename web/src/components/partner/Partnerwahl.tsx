@@ -84,7 +84,7 @@ export function Partnerwahl({ id, label, value, onChange, rolle, hint, error, re
 }
 
 /** Neuer Partner in drei Angaben, ohne die Seite zu verlassen; Pflicht ist nur der Name. */
-function Schnellanlage({ name: vorgabe, rolle, onAbbruch, onFertig }: { name: string; rolle: Partnerrolle; onAbbruch: () => void; onFertig: (p: Kurz) => void }) {
+export function Schnellanlage({ name: vorgabe, rolle, onAbbruch, onFertig }: { name: string; rolle: Partnerrolle; onAbbruch: () => void; onFertig: (p: Kurz) => void }) {
   const darf = useDarf()
   const [f, setF] = useState({ name: vorgabe, ort: '', telefon: '' })
   const [fehler, setFehler] = useState<Record<string, string>>({})

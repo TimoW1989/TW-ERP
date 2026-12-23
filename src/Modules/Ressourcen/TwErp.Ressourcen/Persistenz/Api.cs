@@ -117,6 +117,7 @@ public sealed record EnergiekostenAusgabe(IReadOnlyList<EnergiekostenzeileAusgab
 /// <summary>Energie eines Arbeitsplatzes am Stichtag (gesicherter Stand); <c>Hinweise</c> nennen fehlende Preise.</summary>
 public sealed record ArbeitsplatzEnergieAusgabe(string Arbeitsplatz, DateOnly Stichtag, IReadOnlyList<EnergiebedarfAngabe> Bedarf, EnergiekostenAusgabe Energiekosten, IReadOnlyList<string> Hinweise);
 
+/// <param name="Partner">Partnernummer zum Kunden: null = nicht angegeben (bleibt bei gleichem Text), leer = nur Text.</param>
 public sealed record BetriebsmittelEingabe(
     string? Nummer,
     string? Bezeichnung,
@@ -132,8 +133,10 @@ public sealed record BetriebsmittelEingabe(
     string? StandmengeEinheit = null,
     decimal? AnschaffungswertEuro = null,
     string? Bemerkung = null,
-    int Version = 0);
+    int Version = 0,
+    string? Partner = null);
 
+/// <param name="Partner">Partnernummer des Eigentümers; null, solange er nur als Text dasteht.</param>
 /// <param name="Frist">Fristzustand heute: Keine, InOrdnung, BaldFaellig, Ueberfaellig.</param>
 /// <param name="Einsetzbar">Verfügbar und kein überfälliges Prüfmittel.</param>
 public sealed record BetriebsmittelAusgabe(
@@ -159,7 +162,8 @@ public sealed record BetriebsmittelAusgabe(
     decimal? AnschaffungswertEuro,
     string? Bemerkung,
     int Version,
-    DateTimeOffset GeaendertAm);
+    DateTimeOffset GeaendertAm,
+    string? Partner = null);
 
 public sealed record EnergiepreisEingabe(string? Energieart, DateOnly? GueltigAb, decimal? EnergiepreisEuro, decimal? Preismenge = 1m, string? Preiseinheit = "KWH", int Version = 0);
 

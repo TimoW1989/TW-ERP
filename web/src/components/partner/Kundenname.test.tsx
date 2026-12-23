@@ -16,15 +16,15 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn((url: string) => {
     if (!antwortet) return Promise.resolve(new Response('{}', { status: 500 }))
     const suche = (new URL(url, 'http://x').searchParams.get('suche') ?? '').toLowerCase()
-    const zeilen = [partner('100001', 'Demokunde 10001'), partner('100002', 'Demokunde 10002')].filter((p) => p.name.toLowerCase().includes(suche))
+    const zeilen = [partner('100001', 'Demokunde 10001'), partner('100002', 'Demokunde 10002'), partner('100004', 'Muster Werk'), partner('100005', 'Muster Werk')].filter((p) => p.name.toLowerCase().includes(suche))
     return Promise.resolve(new Response(JSON.stringify({ zeilen, treffer: zeilen.length, gesamt: 2, seite: 1, groesse: 20 })))
   }))
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-function Beleg({ onWert, bekannt }: { onWert: (n: string) => void; bekannt?: readonly string[] }) {
+function Beleg({ onWert, bekannt }: { onWert: (n: string, partner: string | null) => void; bekannt?: readonly string[] }) {
   const [wert, setWert] = useState('')
-  return <label>Kunde <Kundenname id="k" maxLength={80} value={wert} bekannt={bekannt} onChange={(e) => { setWert(e.target.value); onWert(e.target.value) }} /></label>
+  return <label>Kunde <Kundenname id="k" maxLength={80} value={wert} bekannt={bekannt} onChange={(e, nummer) => { setWert(e.target.value); onWert(e.target.value, nummer) }} /></label>
 }
 const zeige = (rechte: string[], bekannt?: readonly string[]) => {
   const onWert = vi.fn()
@@ -38,7 +38,7 @@ describe('Kundenname', () => {
     const feld = screen.getByRole<HTMLInputElement>('combobox')
     fireEvent.click(feld)
     fireEvent.click(await screen.findByRole('option', { name: /100002/, hidden: true }))
-    expect(onWert).toHaveBeenLastCalledWith('Demokunde 10002')
+    expect(onWert).toHaveBeenLastCalledWith('Demokunde 10002', '100002')
     fireEvent.click(feld)
     await screen.findByRole('option', { name: /Probe Altkunde/, hidden: true })
     expect(screen.getAllByRole('option', { name: /^Demokunde 10001/, hidden: true })).toHaveLength(1)
@@ -59,7 +59,41 @@ describe('Kundenname', () => {
     await screen.findByRole('option', { name: /100001/, hidden: true })
     fireEvent.keyDown(feld, { key: 'ArrowDown' })
     fireEvent.keyDown(feld, { key: 'Enter' })
-    expect(onWert).toHaveBeenLastCalledWith('Demokunde 10001')
+    expect(onWert).toHaveBeenLastCalledWith('Demokunde 10001', '100001')
+  })
+
+  it('getippt und gleich verlassen: Die Nummer kommt nach, ohne dass eine Liste offen war', async () => {
+    const onWert = zeige(['partner.stamm.sehen'])
+    const feld = screen.getByRole<HTMLInputElement>('combobox')
+    fireEvent.change(feld, { target: { value: 'Demokunde 10001' } })
+    fireEvent.blur(feld)
+    await vi.waitFor(() => expect(onWert).toHaveBeenLastCalledWith('Demokunde 10001', '100001'))
+  })
+
+  it('heißen zwei Partner gleich, wählt der Name allein keinen; die Auswahl nennt die Nummer', async () => {
+    const onWert = zeige(['partner.stamm.sehen'])
+    const feld = screen.getByRole<HTMLInputElement>('combobox')
+    fireEvent.change(feld, { target: { value: 'Muster' } })
+    await screen.findByRole('option', { name: /100005/, hidden: true })
+    fireEvent.change(feld, { target: { value: 'Muster Werk' } })
+    expect(onWert).toHaveBeenLastCalledWith('Muster Werk', null)
+    fireEvent.click(await screen.findByRole('option', { name: /100005/, hidden: true }))
+    expect(onWert).toHaveBeenLastCalledWith('Muster Werk (100005)', '100005')
+  })
+
+  it('schnell getippter Name bekommt die Nummer, sobald der Stamm antwortet; ein vorhandener Text nicht von selbst', async () => {
+    const onWert = zeige(['partner.stamm.sehen'])
+    const feld = screen.getByRole<HTMLInputElement>('combobox')
+    fireEvent.change(feld, { target: { value: 'Demokunde 10002' } })
+    expect(onWert).toHaveBeenLastCalledWith('Demokunde 10002', null)
+    await vi.waitFor(() => expect(onWert).toHaveBeenLastCalledWith('Demokunde 10002', '100002'))
+    expect(onWert).toHaveBeenCalledTimes(2)
+    cleanup()
+    const alt = vi.fn()
+    render(mitRechten(['partner.stamm.sehen'], <label>Kunde <Kundenname id="k" maxLength={80} value="Demokunde 10002" onChange={alt} /></label>))
+    fireEvent.click(screen.getByRole('combobox'))
+    await screen.findByRole('option', { name: /100002/, hidden: true })
+    expect(alt).not.toHaveBeenCalled()
   })
 
   it('ohne Antwort des Stamms bleiben die Namen der Seite', async () => {
@@ -72,7 +106,7 @@ describe('Kundenname', () => {
   it('ohne Recht auf Partner ein gewöhnliches Feld, keine Anfrage', () => {
     const onWert = zeige([])
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Neu' } })
-    expect(onWert).toHaveBeenLastCalledWith('Neu')
+    expect(onWert).toHaveBeenLastCalledWith('Neu', null)
     expect(fetch).not.toHaveBeenCalled()
   })
 })

@@ -411,6 +411,15 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("oberflaeche_text");
 
+                    b.Property<string>("Partner")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("partner");
+
+                    b.Property<Guid?>("PartnerLauf")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partner_lauf");
+
                     b.Property<string>("Rezyklat")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -499,6 +508,10 @@ namespace TwErp.Material.Persistenz.Migrations
                     b.HasIndex("MandantNummer")
                         .HasDatabaseName("ix_artikel_mandant_nummer");
 
+                    b.HasIndex("PartnerLauf")
+                        .HasDatabaseName("ix_artikel_partner_lauf")
+                        .HasFilter("partner_lauf IS NOT NULL");
+
                     b.HasIndex("Suche")
                         .HasDatabaseName("ix_artikel_suche");
 
@@ -511,13 +524,27 @@ namespace TwErp.Material.Persistenz.Migrations
                     b.HasIndex("Zeichnungsnummer")
                         .HasDatabaseName("ix_artikel_zeichnungsnummer");
 
+                    b.HasIndex("MandantNummer", "KundeSchluessel")
+                        .HasDatabaseName("ix_artikel_mandant_nummer_kunde_schluessel")
+                        .HasFilter("partner IS NOT NULL");
+
                     b.HasIndex("MandantNummer", "Nummer")
                         .IsUnique()
                         .HasDatabaseName("ix_artikel_mandant_nummer_nummer");
 
+                    b.HasIndex("MandantNummer", "ZeichnungSchluessel")
+                        .HasDatabaseName("ix_artikel_mandant_nummer_zeichnung_schluessel")
+                        .HasFilter("zeichnung_schluessel IS NOT NULL");
+
                     b.HasIndex("MandantNummer", "KundeSchluessel", "ZeichnungSchluessel")
                         .IsUnique()
-                        .HasDatabaseName("ix_artikel_kunde_zeichnung");
+                        .HasDatabaseName("ix_artikel_kunde_zeichnung")
+                        .HasFilter("partner IS NULL");
+
+                    b.HasIndex("MandantNummer", "Partner", "ZeichnungSchluessel")
+                        .IsUnique()
+                        .HasDatabaseName("ix_artikel_partner_zeichnung")
+                        .HasFilter("partner IS NOT NULL AND NOT (gesperrt AND ersetzt_durch IS NOT NULL)");
 
                     b.HasIndex("MandantNummer", "Status", "Nummer", "Id")
                         .HasDatabaseName("ix_artikel_mandant_nummer_status_nummer_id");

@@ -57,7 +57,7 @@ export function Preisdialog({ art, preis, onFertig, onKonflikt, onAbbruch }: {
         {meldung ? <MessageStrip tone="negative" title="Nicht gesichert." actions={meldung.konflikt ? <button type="button" className="tw-btn" onClick={onKonflikt}>Neu laden</button> : undefined}>{meldung.text}</MessageStrip> : null}
         <div className="tw-form-grid">
           <Field id="fp-lieferant" label="Lieferant" error={fehler.lieferant} hint="aus dem Partnerstamm oder frei; leer = eigener Richtwert">
-            <Kundenname id="fp-lieferant" rolle="Fremdbearbeiter" maxLength={200} value={f.lieferant} onChange={(e) => setze({ lieferant: e.target.value, lieferantennummer: null })} onPartner={(nr) => setze({ lieferantennummer: nr })} {...fieldAria('fp-lieferant', fehler.lieferant, 'hint')} />
+            <Kundenname id="fp-lieferant" rolle="Fremdbearbeiter" maxLength={200} value={f.lieferant} onChange={(e, nr) => setze({ lieferant: e.target.value, lieferantennummer: nr })} {...fieldAria('fp-lieferant', fehler.lieferant, 'hint')} />
           </Field>
           <Field id="fp-basis" label="Abrechnung" required error={fehler.basis}>
             <Auswahlliste id="fp-basis" value={f.basis} onChange={(e) => setze({ basis: e.target.value as Abrechnungsbasis })} eintraege={BASEN.map((b) => ({ wert: b, text: BASIS_TEXT[b] }))} />
