@@ -78,6 +78,9 @@ internal static class Leserahmen
 
     public const int MaxBildpunkte = 18_200_000;
     public const int MaxBilderJeSeite = 8;
+
+    /// <summary>Bild einer Seite zum Ansehen: <see cref="Bild"/>, Breite, Höhe, Bildpunkte.</summary>
+    public const int MaxAnzeigepunkte = 8_000_000;
     public const int MaxErgebnisBytes = 8 * 1024 * 1024;
 
     /// <summary>Lesarten: verstreuter Text, ein Block, eine Zeile, eine Zeile nur aus Zahl, Einheit und Maßstabszeichen.</summary>

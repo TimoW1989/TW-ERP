@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Misst das Auslesen an einem Ordner mit Zeichnungen und sollwerte.json (docs/welle3-auslesen.md). Wird nicht ausgeliefert. -->
+  <!-- Misst das Auslesen an einem Ordner mit Zeichnungen und sollwerte.json (docs/ENTWICKLUNG.md „Zeichnungen auslesen“). Wird nicht ausgeliefert. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>TwErp.Auslesemessung</RootNamespace>

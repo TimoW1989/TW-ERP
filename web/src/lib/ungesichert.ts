@@ -16,15 +16,16 @@ export const formularstand = (form: unknown): string => JSON.stringify(form, (na
 
 /**
  * Meldet ungesicherte Änderungen, solange `geaendert` gilt. Liefert `freigeben()`: nach dem Löschen des Satzes aufrufen,
- * bevor die Seite verlassen wird (es gibt nichts mehr zu sichern).
+ * bevor die Seite verlassen wird (es gibt nichts mehr zu sichern). `satz`: Bleibt die Seite stehen und zeigt nur einen anderen Satz (nach dem
+ * Anlegen), meldet sie danach wieder, was noch offen ist.
  */
-export function useUngesichert(geaendert: boolean): () => void {
+export function useUngesichert(geaendert: boolean, satz: string | number | null = null): () => void {
   const [seite] = useState(() => ({}))
   useLayoutEffect(() => {
     if (!geaendert) return
     offen.add(seite)
     return () => { offen.delete(seite) }
-  }, [geaendert, seite])
+  }, [geaendert, seite, satz])
   return useCallback(() => { offen.delete(seite) }, [seite])
 }
 

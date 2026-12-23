@@ -55,6 +55,13 @@ internal static class Programm
                     }
                     Antworten(auftrag);
                     return Endwert.Gut;
+                case ["seite", ("pdf" or "png" or "jpeg") and var typ, var nummer] when int.TryParse(nummer, NumberStyles.None, CultureInfo.InvariantCulture, out var seite) && seite is >= 1 and <= 100:
+                    if (!Schutz.Einrichten(args) || !Schutz.IstWirksam())
+                    {
+                        return Endwert.OhneSchutz;
+                    }
+                    Seitenbild(typ, seite);
+                    return Endwert.Gut;
                 default:
                     Console.Error.WriteLine("Aufruf nur durch TW-ERP.");
                     return Endwert.FalscherAufruf;
@@ -76,12 +83,35 @@ internal static class Programm
         _ => new(Rohbefund.NichtUnterstuetzt, 0, []),
     };
 
+    /// <summary>Eine Seite als Graustufenbild; ohne Bild nur <see cref="Leserahmen.Ende"/>.</summary>
+    private static void Seitenbild(string typ, int nummer)
+    {
+        using var ein = new BinaryReader(Console.OpenStandardInput(), Encoding.UTF8);
+        using var aus = new BinaryWriter(new BufferedStream(Console.OpenStandardOutput(), 64 * 1024), Encoding.UTF8);
+        var datei = Empfangen(ein);
+        if ((typ == "pdf" ? datei : Bildhuelle.AlsPdf(datei)) is not { } pdf || PdfLeser.Seitenbild(pdf, nummer) is not { } bild)
+        {
+            aus.Write(Leserahmen.Ende);
+            return;
+        }
+        aus.Write(Leserahmen.Bild);
+        aus.Write(bild.Breite);
+        aus.Write(bild.Hoehe);
+        aus.Write(bild.Punkte);
+    }
+
+    private static byte[] Empfangen(BinaryReader ein)
+    {
+        var datei = GC.AllocateUninitializedArray<byte>(checked((int)ein.ReadInt64()));
+        ein.BaseStream.ReadExactly(datei);
+        return datei;
+    }
+
     private static void Antworten(Leseauftrag auftrag)
     {
         using var ein = new BinaryReader(Console.OpenStandardInput(), Encoding.UTF8);
         using var aus = new BinaryWriter(new BufferedStream(Console.OpenStandardOutput(), 64 * 1024), Encoding.UTF8);
-        var datei = GC.AllocateUninitializedArray<byte>(checked((int)ein.ReadInt64()));
-        ein.BaseStream.ReadExactly(datei);
+        var datei = Empfangen(ein);
         var ergebnis = Lesen(auftrag, datei, (bild, art) =>
         {
             aus.Write(Leserahmen.Bild);

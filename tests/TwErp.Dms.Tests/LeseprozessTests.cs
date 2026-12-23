@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using TwErp.Dms.Auslesen;
@@ -26,7 +27,7 @@ public sealed class LeseprozessTests : IDisposable
         return Schriftfeldleser.Auswerten(lesung.Dokument!, name, [], lesung.Nachlesungen).Felder.ToDictionary(f => f.Feld);
     }
 
-    [Theory]
+    [LeseprozessTheory]
     [InlineData(0)]
     [InlineData(90)]
     [InlineData(180)]
@@ -45,7 +46,34 @@ public sealed class LeseprozessTests : IDisposable
         Assert.True(stelle.X < ax && stelle.X + stelle.Breite > ax && stelle.Y < ay && stelle.Y + stelle.Hoehe > ay, $"{drehung}: {ax:F3} {ay:F3} nicht in {stelle}");
     }
 
-    [Fact]
+    [LeseprozessFact]
+    public async Task Unterschnittenes_Leerzeichen_trennt_Woerter()
+    {
+        // „EN“ ist in dieser Schrift 1,389 em breit; vor einem A bleibt vom Leerzeichen nur 0,223 em (Unterschneidung von CAD und Browsern).
+        const double groesse = 4;
+        var blatt = Testblatt.Zeichnung(werkstoff: "").Text(109, 167, "EN", groesse).Text(109 + ((1.389 + 0.223) * groesse), 167, "AW-6082 T6", groesse);
+
+        Assert.Equal("EN AW-6082 T6", Felder(await _prozess.LesenAsync(blatt.Pdf(), "pdf", Erkennungsart.Auto))[Zeichnungsfeld.Werkstoff].Vorschlag!.Wert);
+    }
+
+    [LeseprozessTheory]
+    [InlineData(0, 2338, 1653)]
+    [InlineData(90, 1653, 2338)]
+    public async Task Seite_als_Bild_steht_wie_im_Betrachter(int drehung, int breite, int hoehe)
+    {
+        var pdf = Testblatt.Zeichnung(auf: new() { Drehung = drehung }).Pdf();
+        var png = await _prozess.SeiteAsync(pdf, "pdf", 1);
+
+        Assert.True(png.AsSpan().StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47]));
+        Assert.Equal((breite, hoehe), (BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)), BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20))));
+        // Das eigene Bild geht als Bilddatei wieder durch den Leseprozess: Aufbau und Prüfsummen stimmen also.
+        Assert.NotNull(await _prozess.SeiteAsync(png!, "png", 1));
+        Assert.Null(await _prozess.SeiteAsync(pdf, "pdf", 2));
+        Assert.Null(await _prozess.SeiteAsync("%PDF-1.7\nkaputt"u8.ToArray(), "pdf", 1));
+        Assert.Null(await _prozess.SeiteAsync(RiesigesBild()[..5000], "pdf", 1));
+    }
+
+    [LeseprozessFact]
     public async Task Bild_ohne_Text_geht_durch_die_Texterkennung_und_gilt_nie_als_sicher()
     {
         var pdf = Testblatt.Zeichnung().Pdf();
@@ -61,7 +89,7 @@ public sealed class LeseprozessTests : IDisposable
         Assert.Equal(Verlaesslichkeit.Sicher, mitName[Zeichnungsfeld.Zeichnungsnummer].Vorschlag!.Verlaesslichkeit);
     }
 
-    [Fact]
+    [LeseprozessFact]
     public async Task Unsichtbare_Textebene_eines_Scanners_gilt_als_Texterkennung()
     {
         var lesung = await _prozess.LesenAsync(Testblatt.Zeichnung(auf: new() { Unsichtbar = true }).Pdf(), "pdf", Erkennungsart.Auto);
@@ -70,7 +98,7 @@ public sealed class LeseprozessTests : IDisposable
         Assert.DoesNotContain(Felder(lesung).Values, f => f.Vorschlag?.Verlaesslichkeit == Verlaesslichkeit.Sicher);
     }
 
-    [Fact]
+    [LeseprozessFact]
     public async Task Step_liefert_Namen_und_Einheit_aber_keine_Masse()
     {
         const string step = """
@@ -102,7 +130,7 @@ public sealed class LeseprozessTests : IDisposable
 
     // --- Schutz ---
 
-    [Fact]
+    [LeseprozessFact]
     public void Eingesperrter_Prozess_hat_kein_Netz_liest_keine_fremde_Datei_und_schreibt_nirgends()
     {
         var ordner = Directory.CreateTempSubdirectory("twerp-schutz").FullName;
@@ -158,7 +186,7 @@ public sealed class LeseprozessTests : IDisposable
 
     public static TheoryData<string> Kaputt => ["leer", "nur Kopf", "Müll", "abgeschnitten", "Seite fehlt", "falscher Strom"];
 
-    [Theory]
+    [LeseprozessTheory]
     [MemberData(nameof(Kaputt))]
     public async Task Kaputte_Dateien_enden_mit_einem_Befund(string art)
     {
@@ -185,7 +213,7 @@ public sealed class LeseprozessTests : IDisposable
         return bytes;
     }
 
-    [Fact]
+    [LeseprozessFact]
     public async Task Packbombe_im_Seiteninhalt_sprengt_nur_den_Leseprozess()
     {
         // 2 GB Leerzeichen aus rund 2 MB Datei.
@@ -201,13 +229,13 @@ public sealed class LeseprozessTests : IDisposable
         await HaeltStand(bombe, megabyte: 512);
     }
 
-    [Fact]
+    [LeseprozessFact]
     public async Task Riesiges_Bild_sprengt_nur_den_Leseprozess()
     {
         await HaeltStand(RiesigesBild(), megabyte: 512);
     }
 
-    [Fact]
+    [LeseprozessFact]
     public async Task Nach_der_Frist_ist_der_Leseprozess_beendet()
     {
         using var prozess = Neu(sekunden: 1);
@@ -231,7 +259,7 @@ public sealed class LeseprozessTests : IDisposable
             }));
     }
 
-    [Fact]
+    [LeseprozessFact]
     public async Task Verschachtelte_Formulare_halten_nichts_auf()
     {
         // Jede Ebene ruft die nächste zwanzigmal auf: 20 hoch 9 Aufrufe.
@@ -241,7 +269,7 @@ public sealed class LeseprozessTests : IDisposable
         await HaeltStand(Testblatt.Pdf(Encoding.ASCII.GetBytes("/X Do"), ressourcen: "/XObject << /X 6 0 R >>", objekte: ebenen), sekunden: 5);
     }
 
-    [Fact]
+    [LeseprozessFact]
     public async Task Unsinnige_Blattgroesse_und_Seitenzahl()
     {
         var gross = await _prozess.LesenAsync(Testblatt.Pdf("BT /F 12 Tf 10 10 Td (Text) Tj ET"u8.ToArray(), 1e7, 1e7), "pdf", Erkennungsart.Auto);
@@ -267,7 +295,7 @@ public sealed class LeseprozessTests : IDisposable
         Assert.Equal("MA-4711-01", Felder(await prozess.LesenAsync(Testblatt.Zeichnung().Pdf(), "pdf", Erkennungsart.Auto))[Zeichnungsfeld.Zeichnungsnummer].Vorschlag!.Wert);
     }
 
-    [Fact]
+    [LeseprozessFact]
     public async Task Frist_und_Abbruch_durch_den_Aufrufer_beenden_den_Prozess()
     {
         using var abbruch = new CancellationTokenSource(TimeSpan.FromMilliseconds(150));

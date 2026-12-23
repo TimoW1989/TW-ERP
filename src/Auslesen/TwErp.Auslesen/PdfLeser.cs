@@ -15,6 +15,9 @@ internal static class PdfLeser
     /// <summary>Auflösung für die Linien (Punkte je mm, 150 dpi) und für die Texterkennung (300 dpi).</summary>
     private const double FeinLinien = 150 / 25.4, FeinErkennung = 300 / 25.4;
 
+    /// <summary>Auflösung zum Ansehen (200 dpi): auch die kleine Schrift im Schriftfeld bleibt vergrößert lesbar.</summary>
+    private const double FeinAnzeige = 200 / 25.4;
+
     /// <summary>Größer wird kein Bild gerechnet; A3 mit 300 dpi hat 17,4 Millionen Punkte.</summary>
     private const double MaxBildpunkte = 18e6; // unter Leserahmen.MaxBildpunkte
 
@@ -99,6 +102,29 @@ internal static class PdfLeser
         var (w, l, d, s, _, bildnummer) = beste!.Value;
         var (b, h) = d is 90 or 270 ? (hoehe, breite) : (breite, hoehe);
         return new(nummer, b, h, d, s, w.Count == 0 ? Textquelle.Keine : Textquelle.Texterkennung, w, l, bildnummer);
+    }
+
+    /// <summary>Seite so, wie ein Betrachter sie zeigt; null, wenn es sie nicht gibt.</summary>
+    public static Graubild? Seitenbild(byte[] datei, int nummer)
+    {
+        var halt = GCHandle.Alloc(datei, GCHandleType.Pinned);
+        try
+        {
+            var dokument = Pdfium.FPDF_LoadMemDocument64(halt.AddrOfPinnedObject(), (nuint)datei.Length, 0);
+            var seite = dokument == 0 ? 0 : Pdfium.FPDF_LoadPage(dokument, nummer - 1);
+            if (seite == 0)
+            {
+                return null;
+            }
+            var (breite, hoehe) = (Pdfium.FPDF_GetPageWidthF(seite) * MmJePunkt, Pdfium.FPDF_GetPageHeightF(seite) * MmJePunkt);
+            return breite is > 10 and < Rohgrenzen.MaxBlattMm && hoehe is > 10 and < Rohgrenzen.MaxBlattMm
+                ? Bild(seite, breite, hoehe, Math.Min(FeinAnzeige, Math.Sqrt(Leserahmen.MaxAnzeigepunkte / (breite * hoehe))))
+                : null;
+        }
+        finally
+        {
+            halt.Free();
+        }
     }
 
     private static Graubild Bild(nint seite, double breite, double hoehe, double fein)
@@ -212,7 +238,8 @@ internal static class PdfLeser
                 continue;
             }
             var hoehe = Math.Max(z.Y2 - z.Y1, 0.1);
-            if (wort.Length > 0 && (z.X1 - x2 > 0.2 * hoehe || z.X1 < x2 - (0.6 * hoehe) || Math.Abs(z.Y2 - y2) > 0.4 * hoehe))
+            // Ein Leerzeichen misst 0,28 em, vor einem A unterschnitten nur 0,22 em, also 0,19 der Zeilenhöhe.
+            if (wort.Length > 0 && (z.X1 - x2 > 0.16 * hoehe || z.X1 < x2 - (0.6 * hoehe) || Math.Abs(z.Y2 - y2) > 0.4 * hoehe))
             {
                 Fertig();
             }

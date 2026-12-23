@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import { aktion, AN, anfrageLoeschen, anfragePerApi, bunteAnfrage, fuegeEin, kalkuliere, leseMappe, liste, TEILE } from './anfrage-ansichten'
 import { authDatei } from './anmeldung-zustand'
+import { datei, schriftfeld } from './zeichnungsdateien'
 import { artikelLoeschen, bestaetige, expect, mitDatenbank, OHNE_DB, tcodeFeld, test, testnummer, vorartikelPerApi, waehle } from './fixtures'
 
 // Anfragemappe (KA21–KA23) gegen den Host mit Datenbank, Demomandant 900. Jede Mappe trägt einen eigenen Kunden und wird am Ende weggeräumt.
@@ -124,14 +125,29 @@ test.describe('Vertrieb', () => {
     try {
       await aktion(kalkulator, m, 'Rueckfrage', 2, { grund: 'Mass', text: 'Passung am Ø 20?' })
       await page.goto(`/#/anfragen/${m.nummer}`)
-      const pdf = await readFile('e2e/dateien/02-lagerbolzen.pdf')
-      await page.getByTestId('an-dateien-dateien').setInputFiles([{ name: `${kennung}-01_B.pdf`, mimeType: 'application/pdf', buffer: pdf }, { name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.concat([pdf, Buffer.from('\n%2')]) }])
-      const dateien = page.getByRole('region', { name: '2 Dateien zuordnen' })
-      await expect(dateien.getByText('aus dem Dateinamen erkannt')).toHaveCount(1)
+      // Die Zeichnung trägt eine andere Nummer als ihr Dateiname: Der Widerspruch ist markiert, F4 nimmt die Position.
+      const zeichnung = { ...(await datei('02-lagerbolzen.pdf')), name: `${kennung}-01_B.pdf` }
+      await page.getByTestId('an-dateien-dateien').setInputFiles([zeichnung, datei('plan.pdf', schriftfeld({ Massstab: '1:10' }))])
+      const vorschau = page.getByRole('region', { name: 'Vorschau: 2 Zeilen' })
+      const nr = vorschau.getByLabel('Zeichnung, Zeile 1', { exact: true })
+      await expect(nr).toHaveValue('MA-4711-02')
+      await nr.focus()
+      await expect(page.locator('.tw-an-blatt-feld')).toContainText(`Der Dateiname nennt Position 1 (${kennung}-01).`)
+      await nr.press('F4')
+      await expect(nr).toHaveValue(`${kennung}-01`)
+      await vorschau.getByLabel('Index, Zeile 1', { exact: true }).fill('B')
+      await expect(vorschau.getByText('schon in der Anfrage')).toBeVisible()
+      // Der Plan gehört zu keinem Teil.
+      await vorschau.getByRole('button', { name: /^Datei plan\.pdf/ }).click()
+      await page.getByRole('menuitem', { name: /von Hand zuordnen/ }).click()
+      await expect(page.locator('#an-uebernehmen')).toBeEnabled()
+      await page.keyboard.press('Control+Enter')
+      await expect(page.getByText('Eine Datei hängt am Artikel.')).toBeVisible()
+      const dateien = page.getByRole('region', { name: '1 Datei zuordnen' })
       await expect(dateien.getByRole('button', { name: 'Ablegen' })).toBeDisabled()
       await waehle(dateien.getByRole('combobox', { name: 'Ziel für plan.pdf' }), 'anfrage')
       await dateien.getByRole('button', { name: 'Ablegen' }).click()
-      await expect(page.getByText('2 Dokumente abgelegt.')).toBeVisible()
+      await expect(page.getByText('plan.pdf abgelegt.')).toBeVisible()
       await expect(page.getByRole('region', { name: 'Unterlagen der Anfrage' })).toContainText('plan.pdf')
       const p1 = m.positionen[0]
       const dokumente = (await (await request.get(`/api/dms/dokumente?modul=material&objektart=Artikelindex&schluessel=${p1?.artikel}/${p1?.index}`)).json()) as { dokumente: { dateiname: string }[] }
@@ -364,8 +380,14 @@ test.describe('Kalkulation', () => {
           await page.goto(`/#/${pfad}`)
           await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
           if (pfad === 'anfrage-anlegen') await fuegeEin(page, liste('X'))
+          // Einmal mit der Liste, einmal mit einer Zeichnung daneben.
+          if (pfad === `anfragen/${m.nummer}`) {
+            await page.getByTestId('an-dateien-dateien').setInputFiles([await datei('02-lagerbolzen.pdf')])
+            await expect(page.getByRole('heading', { name: 'Vorschau: 1 Zeile' })).toBeVisible()
+          }
           await page.waitForLoadState('networkidle')
           expect(await page.evaluate(() => { const m = document.querySelector('.tw-main') ?? document.documentElement; return m.scrollWidth - m.clientWidth }), pfad).toBeLessThanOrEqual(0)
+          if (pfad === `anfragen/${m.nummer}`) await page.getByRole('button', { name: 'Verwerfen' }).click()
         }
       } finally {
         await anfrageLoeschen(request, m.nummer)

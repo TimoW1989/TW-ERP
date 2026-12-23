@@ -7,13 +7,15 @@ const mitDateien = (e: DragEvent | ReactDragEvent) => e.dataTransfer?.types.incl
  * Fläche, die Dateien annimmt: Ziehen, Auswählen, Einfügen (Strg+V irgendwo auf der Seite). Höchstens eine je Seite. Neben der Fläche
  * losgelassene Dateien öffnet der Browser sonst anstelle der Seite, Eingaben gingen verloren; das unterbindet sie.
  */
-export function Dateiannahme({ id, stamm, laeuft = null, onDateien, hinweis, children, className }: {
+export function Dateiannahme({ id, stamm, laeuft = null, onDateien, hinweis, ueberall = false, children, className }: {
   id: string
   stamm: Dokumentstamm | null
   /** Text, solange etwas übertragen wird; währenddessen nimmt die Fläche nichts an. */
   laeuft?: string | null
   onDateien: (dateien: File[]) => void
   hinweis?: string
+  /** Die ganze Seite nimmt Dateien an, nicht nur die Fläche. */
+  ueberall?: boolean
   /** Liste der Dokumente; ein Element mit eigenem Ablegen ruft dort stopPropagation. */
   children?: ReactNode
   className?: string
@@ -30,17 +32,25 @@ export function Dateiannahme({ id, stamm, laeuft = null, onDateien, hinweis, chi
     e.preventDefault()
     nimm(dateien)
   })
+  const onDaneben = useEffectEvent((e: DragEvent) => {
+    if (!mitDateien(e) || e.defaultPrevented) return
+    e.preventDefault()
+    const nimmt = ueberall && !laeuft && !document.querySelector('dialog[open]')
+    if (e.dataTransfer) e.dataTransfer.dropEffect = nimmt ? 'copy' : 'none'
+    if (nimmt) setZieht(e.type === 'dragover')
+    if (nimmt && e.type === 'drop') nimm([...(e.dataTransfer?.files ?? [])])
+  })
+  const onFort = useEffectEvent((e: DragEvent) => { if (ueberall && e.relatedTarget === null) setZieht(false) })
   useEffect(() => {
     const einfuegen = (e: ClipboardEvent) => onEinfuegen(e)
-    const daneben = (e: DragEvent) => {
-      if (!mitDateien(e) || e.defaultPrevented) return
-      e.preventDefault()
-      if (e.dataTransfer) e.dataTransfer.dropEffect = 'none'
-    }
+    const daneben = (e: DragEvent) => onDaneben(e)
+    const fort = (e: DragEvent) => onFort(e)
     window.addEventListener('paste', einfuegen)
     window.addEventListener('dragover', daneben)
     window.addEventListener('drop', daneben)
+    window.addEventListener('dragleave', fort)
     return () => {
+      window.removeEventListener('dragleave', fort)
       window.removeEventListener('paste', einfuegen)
       window.removeEventListener('dragover', daneben)
       window.removeEventListener('drop', daneben)

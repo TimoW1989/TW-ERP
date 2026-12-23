@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="TwErp.Dms.Tests" />
+    <InternalsVisibleTo Include="TwErp.Datenbank.Tests" />
     <InternalsVisibleTo Include="auslesemessung" />
   </ItemGroup>
 

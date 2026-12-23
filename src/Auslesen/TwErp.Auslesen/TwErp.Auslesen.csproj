@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Leseprozess twerp-auslesen (docs/welle3-auslesen.md): öffnet nicht vertrauenswürdige Dateien getrennt vom Host, ohne Netz und ohne
+  <!-- Leseprozess twerp-auslesen (docs/ENTWICKLUNG.md „Zeichnungen auslesen“): öffnet nicht vertrauenswürdige Dateien getrennt vom Host, ohne Netz und ohne
        Schreibzugriff. Liegt im Programmordner neben TwErp.Host; der Host startet ihn je Datei neu. Kennt kein anderes TW-ERP-Projekt. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -40,7 +40,7 @@
   <ItemGroup>
     <Content Include="$(NuGetPackageRoot)tesseractocr.languages.german\$(SprachdatenVersion)\tessdata\deu.traineddata" Link="auslesen\deu.traineddata" />
     <Content Include="$(NuGetPackageRoot)tesseractocr.languages.english\$(SprachdatenVersion)\tessdata\eng.traineddata" Link="auslesen\eng.traineddata" />
-    <Content Include="DRITTANBIETER.txt" Link="auslesen\DRITTANBIETER.txt" />
+    <Content Include="..\..\..\THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" />
     <Content Include="$(PkgNAPS2_Tesseract_Binaries)\LICENSE" Link="auslesen\LICENSE-Apache-2.0.txt" />
     <Content Include="$(PkgNAPS2_Tesseract_Binaries)\tesseract-authors.txt" Link="auslesen\TESSERACT-AUTOREN.txt" />
     <Content Update="@(Content)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

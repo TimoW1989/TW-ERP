@@ -82,6 +82,26 @@ public interface IDokumentablage
     Task UmhaengenAsync(Objektbezug von, Objektbezug nach, CancellationToken ct = default);
 }
 
+/// <summary>
+/// Dateien, zu denen es noch kein Objekt gibt (Zeichnungen einer Anfrage vor dem Anlegen). Jede liegt für sich unter
+/// <see cref="Bezug"/>, sichtbar nur für den, der sie hochgeladen hat, und wird nach einer Frist gelöscht, wenn niemand sie übernimmt.
+/// </summary>
+public interface IDokumenteingang
+{
+    public const string Modul = "dms";
+    public const string Objektart = "Eingang";
+
+    /// <summary>Platz im Eingang; die Kennung vergibt der Aufrufer.</summary>
+    static Objektbezug Bezug(Guid eingang) => new(Modul, Objektart, eingang.ToString());
+
+    /// <summary>
+    /// Legt die Datei nach denselben Regeln wie <see cref="IDokumentablage.AblegenAsync"/> an das Ziel und räumt den Platz im Eingang. Lehnt das
+    /// Ziel sie ab, bleibt sie dort. Mit <paramref name="kunde"/> merkt sich das Auslesen, wo die bestätigten Werte auf der Zeichnung stehen;
+    /// gelingt das nicht, bleibt die Übernahme gültig.
+    /// </summary>
+    Task<Ablageergebnis> UebernehmenAsync(Guid eingang, Objektbezug ziel, string? kunde = null, IReadOnlyDictionary<Zeichnungsfeld, string>? bestaetigt = null, CancellationToken ct = default);
+}
+
 /// <summary>Was der angemeldete Benutzer mit dem Objekt und seinen Dokumenten darf.</summary>
 /// <param name="Schluessel">Schlüssel in der Schreibweise des Stamms.</param>
 /// <param name="Bezeichnung">Für Meldungen, z. B. „Artikel 50000001, Index B“.</param>

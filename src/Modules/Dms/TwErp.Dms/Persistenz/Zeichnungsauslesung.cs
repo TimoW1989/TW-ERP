@@ -14,7 +14,7 @@ namespace TwErp.Dms.Persistenz;
 /// </summary>
 internal sealed class Lesespeicher
 {
-    private const int Plaetze = 100;
+    private const int Plaetze = 300;
 
     private readonly Lock _sperre = new();
     private readonly LinkedList<(string Sha256, Leseergebnis Lesung)> _liste = new();
@@ -99,6 +99,12 @@ internal sealed class Zeichnungsauslesung(DmsDbContext db, Dokumentzugriff zugri
 
     public Task VergessenAsync(string kunde, CancellationToken ct = default) =>
         Vorlagenregeln.Kundenschluessel(kunde) is { } schluessel ? vorlagen.VergessenAsync(schluessel, ct) : Task.CompletedTask;
+
+    /// <summary>Seite als PNG zum Ansehen neben den gelesenen Werten; null ohne Recht, ohne diese Seite oder wenn es kein Bild gibt.</summary>
+    public async Task<byte[]?> SeiteAsync(Dokumentverweis dokument, int seite, CancellationToken ct) =>
+        seite is >= 1 and <= 100 && await VersionAsync(dokument, ct) is { } version && Typ(version.Inhaltstyp) is { } typ && typ != Step
+            ? await prozess.SeiteAsync(await InhaltAsync(version, ct), typ, seite, ct)
+            : null;
 
     private const string Step = "step";
 

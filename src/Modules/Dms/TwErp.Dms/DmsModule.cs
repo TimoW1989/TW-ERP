@@ -43,7 +43,12 @@ public sealed class DmsModule : IModule
         services.AddSingleton<ILeseprozess, Leseprozess>();
         services.AddSingleton<Lesespeicher>();
         services.AddScoped<Schriftfeldvorlagen>();
-        services.AddScoped<IZeichnungsauslesung, Zeichnungsauslesung>();
+        services.AddScoped<Zeichnungsauslesung>();
+        services.AddScoped<IZeichnungsauslesung>(sp => sp.GetRequiredService<Zeichnungsauslesung>());
+        services.AddScoped<IDokumentobjekt, Eingangsobjekt>();
+        services.AddScoped<Dokumenteingang>();
+        services.AddScoped<IDokumenteingang>(sp => sp.GetRequiredService<Dokumenteingang>());
+        services.AddHostedService<Eingangsputz>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

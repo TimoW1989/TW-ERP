@@ -1,5 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { artikelLoeschen, expect, KA, listenzeilen } from './fixtures'
+import { BLAETTER, mitFesterLesung } from './zeichnungsdateien'
 
 // Anfragemappe für E2E, axe und Visual: Mappen über die Schnittstelle anlegen, in jeden Stand bringen, wegräumen.
 
@@ -94,6 +95,29 @@ export const ANFRAGEANSICHTEN: readonly { name: string; datei: string; open: (p:
     await fuegeEin(p, `${liste('4711', [...TEILE, ['06', 'A', '', '16MnCr5', 'schwer']])}`)
     await expect(p.getByText('Noch nicht übernehmbar.')).toBeVisible()
     await p.locator('.tw-an-vorschau-kopf summary').click()
+  } },
+  { name: 'Anfrage aus Zeichnungen', datei: 'anfrage-zeichnungen', open: async (p, t) => {
+    await thema(p, t)
+    const dateien = await mitFesterLesung(p, BLAETTER)
+    await p.goto('/#/anfrage-anlegen')
+    await p.locator('#an-kunde').fill('Demokunde 10001')
+    await p.getByTestId('an-dateien-dateien').setInputFiles(dateien)
+    await expect(p.getByRole('heading', { name: 'Vorschau: 4 Zeilen' })).toBeVisible()
+    await expect(p.getByText('2 Teile haben keinen Index.')).toBeVisible()
+    await p.getByLabel('Index, Zeile 2', { exact: true }).focus()
+    await expect(p.getByTestId('fundstelle')).toBeInViewport()
+  } },
+  { name: 'Vorartikel aus einer Zeichnung', datei: 'vorartikel-zeichnung', open: async (p, t) => {
+    await thema(p, t)
+    const dateien = await mitFesterLesung(p, BLAETTER.slice(1, 2))
+    await p.goto('/#/vorartikel')
+    await expect(p.locator('#va-suche')).toBeFocused()
+    await p.keyboard.press('Insert')
+    await p.locator('#ve-kunde').fill('Demokunde 10001')
+    await p.getByTestId('ve-dateien-dateien').setInputFiles(dateien)
+    await expect(p.locator('#ve-zeichnungsnummer')).toHaveValue('ZB-1001-02')
+    await p.locator('#ve-index').focus()
+    await expect(p.getByTestId('fundstelle')).toBeInViewport()
   } },
   { name: 'Position mit Rückfragedialog', datei: 'anfrage-rueckfrage', open: async (p, t, m) => {
     const { nummer } = await m()

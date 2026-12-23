@@ -2,7 +2,10 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using TwErp.Dms.Contracts;
 using TwErp.Kalkulation.Domain.Anfragen;
+using TwErp.Kernel.Objekte;
+using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
 
@@ -23,7 +26,14 @@ public sealed record Listenpruefung(int Neu, int Nachgereicht, int Uebersprungen
 /// <summary>Was die Übernahme an vorhandenen Artikeln anders fand; geändert ist dort nichts.</summary>
 public sealed record Uebernahmehinweis(int Position, string Text);
 
-public sealed record Uebernahme(Anfragemappe Anfrage, int Angelegt, int Nachgereicht, int Uebersprungen, IReadOnlyList<Uebernahmehinweis> Hinweise);
+/// <param name="Abgelegt">So viele Dateien hängen jetzt am Artikelindex (auch, wenn genau diese dort schon lag).</param>
+/// <param name="NichtAbgelegt">Die übrigen mit Grund; die Positionen stehen trotzdem.</param>
+public sealed record Uebernahme(Anfragemappe Anfrage, int Angelegt, int Nachgereicht, int Uebersprungen, IReadOnlyList<Uebernahmehinweis> Hinweise, int Abgelegt, IReadOnlyList<Dateihinweis> NichtAbgelegt);
+
+public sealed record Dateihinweis(Guid Eingang, string Text);
+
+/// <param name="Teile">Artikel und Index je Zeile, auch für übersprungene.</param>
+internal sealed record Listenergebnis(int Angelegt, int Nachgereicht, int Uebersprungen, IReadOnlyList<Uebernahmehinweis> Hinweise, IReadOnlyList<(string Artikel, string Index)?> Teile);
 
 /// <summary>
 /// Teileliste prüfen und übernehmen. Ganz oder gar nicht: Erst sind alle Zeilen geprüft, dann entstehen alle Vorartikel in einer Transaktion des Moduls Material,
@@ -101,7 +111,7 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
     /// <summary>
     /// Übernimmt die Zeilen. <paramref name="kopf"/> ist neu (noch nicht gespeichert) oder vorhanden; ein neuer entsteht zusammen mit den Positionen.
     /// </summary>
-    public async Task<(int Angelegt, int Nachgereicht, int Uebersprungen, IReadOnlyList<Uebernahmehinweis> Hinweise, IResult? Problem)> AusfuehrenAsync(
+    public async Task<(Listenergebnis? Ergebnis, IResult? Problem)> AusfuehrenAsync(
         AnfrageEintrag kopf, bool neu, IReadOnlyList<Positionszeile> zeilen, CancellationToken ct)
     {
         var wer = (await Kalkulationsbezug.IchAsync(dienste, ct)).Name;
@@ -111,13 +121,13 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
             var plan = await PlanenAsync(vorhanden, kopf.Kunde, zeilen, ct);
             if (Fehler(plan.Zeilen.Select(z => z.Fehler)) is { } ungueltig)
             {
-                return (0, 0, 0, [], ungueltig);
+                return (null, ungueltig);
             }
             var nehmen = plan.Zeilen.Select((z, i) => (z, i)).Where(x => x.z.Befund is Zeilenbefund.Neu or Zeilenbefund.IndexNachgereicht).Select(x => x.i).ToList();
             var anzahlNeu = plan.Zeilen.Count(z => z.Befund == Zeilenbefund.Neu);
             if (vorhanden.Count + anzahlNeu > Positionsregeln.PositionenMax)
             {
-                return (0, 0, 0, [], AnfrageAntworten.Ungueltig("zeilen", $"Eine Anfrage hat höchstens {Positionsregeln.PositionenMax} Positionen; die übrigen als zweite Anfrage erfassen."));
+                return (null, AnfrageAntworten.Ungueltig("zeilen", $"Eine Anfrage hat höchstens {Positionsregeln.PositionenMax} Positionen; die übrigen als zweite Anfrage erfassen."));
             }
             var ergebnisse = nehmen.Count == 0 ? [] : await dienste.GetRequiredService<IVorartikel>().AlleAnlegenOderFindenAsync([.. nehmen.Select(i => Auftrag(kopf.Kunde, plan, i))], ct);
             if (ergebnisse.Any(e => e.Befund == Vorartikelbefund.Abgelehnt))
@@ -127,7 +137,7 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
                 {
                     je[i] = e.Fehler.ToDictionary(f => f.Key switch { "vorlage" => "verfahren", "gewichtKg" => "gewicht", var k => k }, f => f.Value);
                 }
-                return (0, 0, 0, [], Fehler(je) ?? AnfrageAntworten.Ungueltig("zeilen", "Die Teile lassen sich nicht anlegen."));
+                return (null, Fehler(je) ?? AnfrageAntworten.Ungueltig("zeilen", "Die Teile lassen sich nicht anlegen."));
             }
 
             var hinweise = new List<Uebernahmehinweis>();
@@ -155,7 +165,17 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
             try
             {
                 await db.SaveChangesAsync(ct);
-                return (anzahlNeu, nehmen.Count - anzahlNeu, plan.Zeilen.Count - nehmen.Count, hinweise, null);
+                var teile = plan.Zeilen.Select((z, i) => plan.Artikel[i] is { } a ? (a.Nummer, z.Index) : ((string Artikel, string Index)?)null).ToList();
+                foreach (var (i, e) in nehmen.Zip(ergebnisse))
+                {
+                    teile[i] = (e.Artikel!, e.Index!);
+                }
+                // Doppelte stehen nach der Zeile, die zählt.
+                for (var i = 0; i < teile.Count; i++)
+                {
+                    teile[i] ??= plan.Zeilen[i].Erste is { } erste ? teile[erste] : null;
+                }
+                return (new(anzahlNeu, nehmen.Count - anzahlNeu, plan.Zeilen.Count - nehmen.Count, hinweise, teile), null);
             }
             catch (DbUpdateException ex) when (!neu && versuch < 5 && (ex is DbUpdateConcurrencyException || ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }))
             {
@@ -163,6 +183,54 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
                 db.ChangeTracker.Clear();
             }
         }
+    }
+
+    /// <summary>
+    /// Zeichnungen aus dem Eingang an den Index ihres Teils legen und die Lage der bestätigten Werte je Kunde merken. Die Positionen stehen schon:
+    /// Was sich nicht ablegen lässt, wird gemeldet und bleibt im Eingang.
+    /// </summary>
+    public async Task<(int Abgelegt, IReadOnlyList<Dateihinweis> Offen)> DateienAsync(AnfrageEintrag kopf, Listenergebnis ergebnis, IReadOnlyList<Positionszeile> zeilen, IReadOnlyList<Zeilendatei> dateien, CancellationToken ct)
+    {
+        var (abgelegt, offen) = (0, new List<Dateihinweis>());
+        if (dateien.Count == 0)
+        {
+            return (abgelegt, offen);
+        }
+        var eingang = dienste.GetService<IDokumenteingang>();
+        foreach (var d in dateien.DistinctBy(d => d.Eingang))
+        {
+            var meldung = "Dokumente stehen hier nicht zur Verfügung.";
+            if (eingang is not null && ergebnis.Teile[d.Zeile] is var (artikel, index))
+            {
+                try
+                {
+                    var r = await eingang.UebernehmenAsync(d.Eingang, new Objektbezug("material", "Artikelindex", $"{artikel}/{index}"), kopf.Partner ?? kopf.Kunde, Bestaetigt(zeilen[d.Zeile]), ct);
+                    if (r.Dokument is not null)
+                    {
+                        abgelegt++;
+                        continue;
+                    }
+                    meldung = r.Meldung ?? "nicht abgelegt.";
+                }
+                catch (Exception e) when (e is DbUpdateException or NpgsqlException or KeineVerbindungFreiException)
+                {
+                    meldung = "Der Server war ausgelastet. Bitte noch einmal ablegen.";
+                }
+            }
+            offen.Add(new(d.Eingang, $"{Positionsleser.Saeubern(d.Dateiname) switch { "" => "Datei", var n when n.Length > 120 => n[..120], var n => n }}: {meldung}"));
+        }
+        return (abgelegt, offen);
+    }
+
+    /// <summary>Was der Mensch in der Zeile bestätigt hat. „Offen“ steht nicht auf der Zeichnung.</summary>
+    private static Dictionary<Zeichnungsfeld, string> Bestaetigt(Positionszeile z)
+    {
+        (Zeichnungsfeld Feld, string? Wert)[] werte =
+        [
+            (Zeichnungsfeld.Zeichnungsnummer, z.Zeichnungsnummer), (Zeichnungsfeld.Index, Zeichnungsindex.IstOffen(z.Index) ? null : z.Index), (Zeichnungsfeld.Benennung, z.Bezeichnung),
+            (Zeichnungsfeld.Werkstoff, z.Werkstoff), (Zeichnungsfeld.Gewicht, z.Gewicht), (Zeichnungsfeld.Oberflaeche, z.Oberflaeche),
+        ];
+        return werte.Where(w => !string.IsNullOrWhiteSpace(w.Wert)).ToDictionary(w => w.Feld, w => w.Wert!);
     }
 
     private static Vorartikelauftrag Auftrag(string kunde, Plan plan, int i)

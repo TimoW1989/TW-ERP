@@ -125,7 +125,9 @@ export interface Zeilenpruefung {
   bekannt: BekannteKalkulation | null
 }
 export interface Listenpruefung { neu: number; nachgereicht: number; uebersprungen: number; fehler: number; zeilen: Zeilenpruefung[] }
-export interface Uebernahme { anfrage: Anfragemappe; angelegt: number; nachgereicht: number; uebersprungen: number; hinweise: { position: number; text: string }[] }
+export interface Uebernahme { anfrage: Anfragemappe; angelegt: number; nachgereicht: number; uebersprungen: number; hinweise: { position: number; text: string }[]; abgelegt: number; nichtAbgelegt: { eingang: string; text: string }[] }
+/** Datei im Eingang, die zum Teil einer Zeile (ab 0) gehört. */
+export interface Zeilendatei { eingang: string; zeile: number; dateiname: string }
 
 export interface Anfragekopf {
   kunde: string
@@ -171,10 +173,10 @@ export const getAnfragevorgaben = (kunde: string, signal?: AbortSignal) => sende
 export const getZustaendige = (signal?: AbortSignal) => sende<Zustaendiger[]>('GET', `${N}/zustaendige`, undefined, signal)
 export const liesTabelle = (text: string, zuordnung?: readonly Anfragespalte[], mitKopf?: boolean, signal?: AbortSignal) => sende<Tabelle>('POST', `${N}/einlesen`, { text, zuordnung: zuordnung ?? null, mitKopf: mitKopf ?? null }, signal)
 export const pruefeZeilen = (anfrage: string | null, kunde: string, zeilen: readonly Positionszeile[], signal?: AbortSignal) => sende<Listenpruefung>('POST', `${N}/pruefen`, { anfrage, kunde, zeilen }, signal)
-export const createAnfrage = (kopf: Anfragekopf, zeilen: readonly Positionszeile[]) => sende<Uebernahme>('POST', N, { kopf, zeilen })
+export const createAnfrage = (kopf: Anfragekopf, zeilen: readonly Positionszeile[], dateien: readonly Zeilendatei[] = []) => sende<Uebernahme>('POST', N, { kopf, zeilen, dateien })
 export const updateAnfrage = (a: Pick<Anfragemappe, 'id' | 'version'>, kopf: Anfragekopf) => sende<Anfragemappe>('PUT', `${N}/${a.id}`, { version: a.version, kopf })
 export const deleteAnfrage = (a: Pick<Anfragemappe, 'id' | 'version'>) => sende<void>('DELETE', `${N}/${a.id}?version=${a.version}`)
-export const uebernimmZeilen = (id: string, zeilen: readonly Positionszeile[]) => sende<Uebernahme>('POST', `${N}/${id}/positionen`, { zeilen })
+export const uebernimmZeilen = (id: string, zeilen: readonly Positionszeile[], dateien: readonly Zeilendatei[] = []) => sende<Uebernahme>('POST', `${N}/${id}/positionen`, { zeilen, dateien })
 export interface Positionsangaben {
   bezeichnung: string
   werkstoff: string | null

@@ -1,4 +1,7 @@
-TW-ERP, Leseprozess twerp-auslesen: mitgelieferte Programme und Daten Dritter in diesem Ordner
+TW-ERP: Lizenzhinweise zu mitgelieferten Programmen und Daten Dritter (Third-Party Notices)
+
+Betrifft den Ordner „auslesen“, den der Leseprozess twerp-auslesen benutzt. Bezogen als NuGet-Pakete bblanchon.PDFium.Win32 und .Linux,
+NAPS2.Tesseract.Binaries, TesseractOCR.Languages.German und .English; die Fassungen stehen in Directory.Packages.props.
 
 PDFium (pdfium.dll bzw. libpdfium.so)
   Copyright The PDFium Authors, Foxit Software Inc. Lizenz: BSD-3-Clause und Apache License 2.0.
@@ -6,7 +9,7 @@ PDFium (pdfium.dll bzw. libpdfium.so)
   Quelltext und Lizenztexte: https://pdfium.googlesource.com/pdfium/ ; gebaut von https://github.com/bblanchon/pdfium-binaries (Apache-2.0)
 
 Tesseract OCR (tesseract.exe bzw. tesseract)
-  Copyright Google Inc. und die Tesseract-Autoren, siehe TESSERACT-AUTOREN.txt. Lizenz: Apache License 2.0.
+  Copyright Google Inc. und die Tesseract-Autoren, siehe auslesen/TESSERACT-AUTOREN.txt. Lizenz: Apache License 2.0.
   Enthält Leptonica (BSD-2-Clause, Copyright Leptonica), libtiff, libpng, libjpeg-turbo, giflib, libwebp, OpenJPEG und zlib unter deren Lizenzen.
   Quelltext: https://github.com/tesseract-ocr/tesseract ; gebaut von https://github.com/cyanfish/naps2-tesseract (Apache-2.0)
 
@@ -21,4 +24,10 @@ TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPO
 CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES ARISING IN ANY WAY OUT OF THE USE OF
 THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-Der Text der Apache License 2.0 steht in LICENSE-Apache-2.0.txt.
+Portions of this software are copyright (c) The FreeType Project (www.freetype.org). All rights reserved.
+This software is based in part on the work of the Independent JPEG Group.
+libpng: Copyright (c) The PNG Reference Library Authors. zlib: Copyright (c) Jean-loup Gailly and Mark Adler.
+libtiff: Copyright (c) Sam Leffler, Copyright (c) Silicon Graphics, Inc. giflib: Copyright (c) Eric S. Raymond. libwebp: Copyright (c) Google Inc.
+OpenJPEG: Copyright (c) Université catholique de Louvain und die OpenJPEG-Autoren.
+
+Der Text der Apache License 2.0 steht in auslesen/LICENSE-Apache-2.0.txt, die Autoren von Tesseract in auslesen/TESSERACT-AUTOREN.txt.

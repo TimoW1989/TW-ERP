@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useState, type ClipboardEvent as ReactClipboardEvent } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent } from 'react'
 import { Aenderungen } from '../components/Aenderungen'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
@@ -49,6 +49,7 @@ import {
   type Positionszeile,
   type Tabelle,
   type Uebernahme,
+  type Zeilendatei,
   type Zustaendiger,
 } from '../lib/anfragen'
 import { useDarf, useIch } from '../lib/berechtigungen'
@@ -58,6 +59,8 @@ import { mitFehlerfokus } from '../lib/fokus'
 import { formatNumber } from '../lib/format'
 import { neueVersion } from '../lib/kalkulationsteil'
 import { getArtikelvorlagen } from '../lib/material'
+import { useZeichnungslauf } from '../lib/zeichnungslauf'
+import { belege, istZeichnungsdatei, reiheEin, zeileZuDatei } from '../lib/zeichnungen'
 import { hrefFor, type Route } from '../lib/router'
 import { bestaetige } from '../lib/rueckfrage'
 import { meldeNachWechsel } from '../lib/seitenmeldung'
@@ -67,6 +70,8 @@ interface Meldung { tone: Tone; title: string; text: string; liste?: string[]; n
 interface Vorschau { /** Eingefügter Text; leer bei Zeilen aus Einzelerfassung oder Dateien. */ text: string; tabelle: Tabelle | null; zeilen: Vorschauzeile[] }
 type Dialogart = { art: 'Angaben' | 'Rueckfrage' | 'Antwort' | 'Index' | 'NichtMachbar'; position: Position } | { art: 'Verloren' | 'Abgelehnt' }
 
+const ZEILENFELDER = ['zeichnungsnummer', 'index', 'bezeichnung', 'werkstoff', 'gewicht', 'oberflaeche'] as const
+const KEINE_ZEILEN: Vorschauzeile[] = []
 const LEERE_ZEILE = { zeichnungsnummer: '', index: '', bezeichnung: '', werkstoff: '' }
 
 /**
@@ -94,6 +99,20 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   const [vorschau, setVorschau] = useState<Vorschau | null>(null)
   const [einzeln, setEinzeln] = useState<Required<typeof LEERE_ZEILE>>(LEERE_ZEILE)
   const [dateien, setDateien] = useState<Dateiziel[]>([])
+  /** Gelesene Datei zu ihrer Zeile, oder eine neue Zeile aus ihr. Neu gelesene (Kunde inzwischen bekannt) frischen ihre Zeile auf. */
+  const lauf = useZeichnungslauf((d, alle) => setVorschau((v) => {
+    const positionen = mappe?.positionen ?? []
+    const zeilen = v?.zeilen ?? []
+    const hier = zeilen.find((z) => z.dateien?.includes(d.id)) ?? zeileZuDatei(d, zeilen, alle)
+    const mit = (z: Vorschauzeile): Vorschauzeile => belege({
+      ...z, dateien: [...new Set([...(z.dateien ?? []), d.id])],
+      // Was aus der Liste des Kunden kommt, gilt; die Zeichnung füllt nur die Lücken und zeigt Abweichungen.
+      eigene: z.dateien ? z.eigene ?? [] : ZEILENFELDER.filter((f) => z.werte[f]?.trim()),
+    }, alle, positionen)
+    const [neu] = hier ? [] : vorschauzeilen([{}]).map(mit)
+    return { text: v?.text ?? '', tabelle: v?.tabelle ?? null, zeilen: neu ? reiheEin(zeilen, neu, alle) : zeilen.map((z) => (z === hier ? mit(z) : z)) }
+  }))
+  const gelesenFuer = useRef('')
   const [dateilauf, setDateilauf] = useState<string | null>(null)
   const [dokumentzaehler, setDokumentzaehler] = useState(0)
   const [gewaehlt, setGewaehlt] = useState<ReadonlySet<string>>(new Set())
@@ -106,8 +125,8 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   // Solange eine vorhandene Anfrage lädt, ist nichts eingebbar: Es ginge mit dem Laden verloren.
   const bearbeitbar = pflegen && offen && (nummer === null || mappe !== null)
   const einzelnOffen = Object.values(einzeln).some((w) => w.trim())
-  const ungesichert = geaendert || vorschau !== null || dateien.length > 0 || einzelnOffen
-  const freigeben = useUngesichert(ungesichert && bearbeitbar)
+  const ungesichert = geaendert || vorschau !== null || dateien.length > 0 || lauf.dateien.length > 0 || einzelnOffen
+  const freigeben = useUngesichert(ungesichert && bearbeitbar, nummer)
 
   const zeige = useCallback((a: Anfragemappe, kopf: boolean) => {
     setMappe(a)
@@ -155,9 +174,15 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     setFehler((alt) => (namen.some((n) => alt[n]) ? Object.fromEntries(Object.entries(alt).filter(([k]) => !namen.includes(k))) : alt))
   }, [setForm])
 
-  /** Kunde steht: Mengen seiner letzten Anfrage vorbelegen, solange noch keine eingetragen sind. */
+  /** So merkt sich das Auslesen den Kunden: Nummer, sonst Name. */
+  const kundenschluessel = form.partner ?? form.kunde.trim()
+  /** Kunde steht: Mengen seiner letzten Anfrage vorbelegen, solange noch keine eingetragen sind; schon gelesene Zeichnungen mit seinen gelernten Lagen ansehen. */
   const holeKundenvorgaben = () => {
     const kunde = form.kunde.trim()
+    if (kundenschluessel && kundenschluessel !== gelesenFuer.current) {
+      gelesenFuer.current = kundenschluessel
+      for (const d of lauf.dateien) if (d.stand === 'fertig') void lauf.liesNeu(d, kundenschluessel)
+    }
     if (nummer !== null || !kunde || form.staffel.trim() || form.hauptmenge.trim()) return
     getAnfragevorgaben(kunde).then((v) => {
       if (v.aus === null) return
@@ -178,8 +203,9 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
       r.angelegt === 1 ? 'Eine Position angelegt.' : r.angelegt > 0 ? `${r.angelegt} Positionen angelegt.` : null,
       r.nachgereicht > 0 ? `${r.nachgereicht === 1 ? 'Ein Index' : `${r.nachgereicht} Indizes`} nachgereicht.` : null,
       r.uebersprungen > 0 ? `${r.uebersprungen} übersprungen, sie ${r.uebersprungen === 1 ? 'stand' : 'standen'} schon da.` : null,
+      r.abgelegt > 0 ? `${r.abgelegt === 1 ? 'Eine Datei hängt' : `${r.abgelegt} Dateien hängen`} am Artikel.` : null,
     ].filter(Boolean).join(' ')
-    setMeldung({ tone: r.hinweise.length > 0 ? 'information' : 'positive', title: neu ? `Anfrage ${r.anfrage.nummer} angelegt.` : 'Liste übernommen.', text: teile, liste: r.hinweise.map((h) => `Pos. ${h.position}: ${h.text}`) })
+    setMeldung({ tone: r.nichtAbgelegt.length > 0 ? 'warning' : r.hinweise.length > 0 ? 'information' : 'positive', title: neu ? `Anfrage ${r.anfrage.nummer} angelegt.` : 'Liste übernommen.', text: teile, liste: [...r.nichtAbgelegt.map((d) => d.text), ...r.hinweise.map((h) => `Pos. ${h.position}: ${h.text}`)] })
   }
 
   /** Kopf und Vorschau zusammen: Eine neue Anfrage entsteht mit ihren Positionen oder gar nicht. */
@@ -192,15 +218,31 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
       return
     }
     const zeilen: Positionszeile[] = mitVorschau ? (vorschau?.zeilen.map((z) => z.werte) ?? []) : []
+    const mitgegeben: Zeilendatei[] = mitVorschau ? (vorschau?.zeilen.flatMap((z, i) => (z.dateien ?? []).map((id) => ({ eingang: id, zeile: i, dateiname: lauf.dateien.find((d) => d.id === id)?.datei.name ?? '' }))) ?? []) : []
+    /** Was der Server nicht ablegen konnte, steht danach zur Zuordnung von Hand; alles andere ist aus dem Eingang heraus. */
+    const raeume = (r: Uebernahme) => {
+      const offen = r.nichtAbgelegt.map((d) => d.eingang)
+      const zurueck = lauf.dateien.filter((d) => offen.includes(d.id)).map((d) => d.datei)
+      lauf.entferne(mitgegeben.map((d) => d.eingang).filter((id) => !offen.includes(id)), true)
+      lauf.entferne(offen)
+      const rest = verteilt([...dateien, ...zurueck.map((datei) => ({ datei, ziel: '', erkannt: false }))], r.anfrage)
+      setDateien(rest)
+      return rest
+    }
     setLaeuft(true)
     try {
       if (!mappe) {
-        const r = await createAnfrage(kopf, zeilen)
+        const r = await createAnfrage(kopf, zeilen, mitgegeben)
         zeige(r.anfrage, true)
         if (mitVorschau) setVorschau(null)
-        verteileNeue(r.anfrage)
+        const rest = raeume(r)
         melde(r, true)
+        // Kopf und Positionen sind gesichert; was noch zuzuordnen ist, bleibt auf derselben Seite stehen.
+        freigeben()
         onOpen({ page: 'anfrage', nummer: r.anfrage.nummer })
+        // Anschreiben und Mails waren schon zugeordnet; ihnen fehlte nur die Anfrage.
+        const allgemein = rest.filter((d) => d.ziel === 'anfrage')
+        if (allgemein.length > 0) await legeAb(r.anfrage, allgemein, true)
         return
       }
       if (geaendert) {
@@ -208,10 +250,11 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
         if (!mitVorschau) setMeldung({ tone: 'positive', title: 'Anfrage gesichert.', text: '' })
       }
       if (mitVorschau) {
-        const r = await uebernimmZeilen(mappe.id, zeilen)
+        const r = await uebernimmZeilen(mappe.id, zeilen, mitgegeben)
         zeige(r.anfrage, false)
         setVorschau(null)
-        verteileNeue(r.anfrage)
+        raeume(r)
+        setDokumentzaehler((n) => n + 1)
         melde(r, false)
       }
     } catch (e) {
@@ -240,6 +283,30 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     const zeilen = f(v.zeilen)
     return zeilen.length === 0 ? null : { ...v, zeilen }
   }), [])
+  /** Mit ihrer Zeile gehen auch ihre Dateien. */
+  const raeumeVerwaiste = useEffectEvent(() => {
+    const weg = lauf.dateien.filter((d) => d.stand === 'fertig' && !vorschau?.zeilen.some((z) => z.dateien?.includes(d.id))).map((d) => d.id)
+    if (weg.length > 0 && !laeuft) lauf.entferne(weg)
+  })
+  useEffect(() => { raeumeVerwaiste() }, [vorschau])
+  /** Datei aus der Vorschau nehmen, ganz oder zur Zuordnung von Hand. */
+  const dateiWeg = (id: string, was: 'weglassen' | 'zuordnen') => {
+    const datei = lauf.dateien.find((d) => d.id === id)?.datei
+    const bleiben = lauf.dateien.filter((d) => d.id !== id)
+    setZeilen((alle) => alle.flatMap((z) => {
+      if (!z.dateien?.includes(id)) return [z]
+      const rest = z.dateien.filter((x) => x !== id)
+      // Eine Zeile, die nur aus dieser Datei bestand, geht mit; eine aus der Liste bleibt.
+      if (rest.length === 0) return z.eigene?.length ? [{ key: z.key, quelle: z.quelle, werte: z.werte }] : []
+      return [belege({ ...z, dateien: rest }, bleiben, mappe?.positionen ?? [])]
+    }))
+    lauf.entferne([id])
+    if (was === 'zuordnen' && datei) setDateien((alt) => [...alt, { datei, ziel: '', erkannt: false }])
+  }
+  const verwerfe = () => {
+    setVorschau(null)
+    lauf.entferne(lauf.dateien.map((d) => d.id))
+  }
   /** Zeilen aus Einzelerfassung oder Dateinamen zu einer schon offenen Vorschau dazulegen. */
   const ergaenze = (neu: Positionszeile[]) => setVorschau((v) => ({ text: v?.text ?? '', tabelle: v?.tabelle ?? null, zeilen: [...(v?.zeilen ?? []), ...vorschauzeilen(neu)] }))
   const nimmEinzeln = () => {
@@ -276,12 +343,21 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     const rest = liste.filter((d) => !istTabellendatei(d.name))
     const abgelehnt = rest.map((d) => vorpruefung(d, dokumentstamm)).filter((t) => t !== null)
     if (abgelehnt.length) setMeldung({ tone: 'warning', title: 'Nicht angenommen.', text: abgelehnt.join(' ') })
-    const gut = rest.filter((d) => vorpruefung(d, dokumentstamm) === null)
+    const angenommen = rest.filter((d) => vorpruefung(d, dokumentstamm) === null)
+    // Zeichnungen und Modelle gehen durch das Auslesen; Mails und alles Übrige ordnet der Mensch zu.
+    const zeichnungen = angenommen.filter((d) => istZeichnungsdatei(d.name) && !lauf.dateien.some(({ datei: a }) => a.name === d.name && a.size === d.size && a.lastModified === d.lastModified))
+    if (zeichnungen.length) {
+      setMeldung((alt) => (abgelehnt.length ? alt : null))
+      gelesenFuer.current = kundenschluessel
+      lauf.nimm(zeichnungen, kundenschluessel || null)
+      requestAnimationFrame(() => document.getElementById('card-an-vorschau')?.scrollIntoView?.({ block: 'nearest' }))
+    }
+    const gut = angenommen.filter((d) => !istZeichnungsdatei(d.name))
     if (gut.length) setDateien((alt) => [...alt.filter((a) => !gut.some((g) => g.name.toLowerCase() === a.datei.name.toLowerCase())), ...ziele(gut, mappe?.positionen ?? [])])
   }
   /** Nach dem Übernehmen gibt es zu „Neue Position“ das Ziel. */
-  const verteileNeue = (a: Anfragemappe) => setDateien((alt) => alt.map((d) => (d.ziel === 'neu' || !d.ziel ? (ziele([d.datei], a.positionen)[0] ?? d) : d)))
-  const legeAb = async () => {
+  const verteilt = (liste: readonly Dateiziel[], a: Anfragemappe): Dateiziel[] => liste.map((d) => (d.ziel === 'neu' || !d.ziel ? (ziele([d.datei], a.positionen)[0] ?? d) : d))
+  const legeAb = async (mappe: Anfragemappe | null, dateien: readonly Dateiziel[], still = false) => {
     const neue = dateien.filter((d) => d.ziel === 'neu')
     const fertige = dateien.filter((d) => d.ziel !== 'neu' && d.ziel)
     if (fertige.length > 0 && mappe) {
@@ -296,10 +372,10 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
         summe.fehler.push(...b.fehler)
       }
       setDateilauf(null)
-      setMeldung(bilanzText(summe))
+      if (!still || summe.fehler.length > 0) setMeldung(bilanzText(summe))
       setDokumentzaehler((n) => n + 1)
       // Was nicht ging, bleibt zum zweiten Versuch stehen.
-      setDateien((alt) => alt.filter((d) => d.ziel === 'neu' || summe.fehler.some((f) => f.startsWith(d.datei.name))))
+      setDateien((alt) => alt.filter((d) => !fertige.some((f) => f.datei === d.datei) || summe.fehler.some((f) => f.startsWith(d.datei.name))))
     }
     if (neue.length > 0) {
       ergaenze(neue.map((d) => zeileAusDatei(d.datei.name)))
@@ -455,7 +531,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
         ) : null}
       </header>
 
-      <div className={bearbeitbar ? 'tw-objbody tw-an-body' : 'tw-objbody tw-objbody-full'}>
+      <div className={bearbeitbar ? `tw-objbody tw-an-body${lauf.dateien.length > 0 ? ' tw-an-breit' : ''}` : 'tw-objbody tw-objbody-full'}>
         <div className="tw-col-main">
           {mappe?.kundenhinweis ? <MessageStrip tone="warning" title="Kunde prüfen.">{mappe.kundenhinweis}</MessageStrip> : null}
           {mappe && !offen ? (
@@ -463,11 +539,11 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
               {[mappe.abschlussgrund ? vorgaben?.abschlussgruende.find((g) => g.kennung === mappe.abschlussgrund)?.text ?? mappe.abschlussgrund : null, mappe.abschlusstext].filter(Boolean).join(': ') || 'Positionen, Kalkulationen und Vorartikel bleiben, wie sie sind.'}
             </MessageStrip>
           ) : null}
-          {vorschau && bearbeitbar ? (
-            <Listenvorschau tabelle={vorschau.tabelle} zeilen={vorschau.zeilen} setZeilen={setZeilen} anfrage={mappe?.id ?? null} kunde={form.kunde.trim()} verfahren={verfahren} sichert={laeuft} aktion={mappe ? 'Übernehmen' : 'Anfrage anlegen'}
-              onZuordnung={(felder, mitKopf) => void lies(vorschau.text, felder, mitKopf)} onUebernehmen={() => void sichern(true)} onVerwerfen={() => setVorschau(null)} />
+          {(vorschau || lauf.dateien.length > 0) && bearbeitbar ? (
+            <Listenvorschau tabelle={vorschau?.tabelle ?? null} zeilen={vorschau?.zeilen ?? KEINE_ZEILEN} setZeilen={setZeilen} anfrage={mappe?.id ?? null} kunde={form.kunde.trim()} verfahren={verfahren} sichert={laeuft} aktion={mappe ? 'Übernehmen' : 'Anfrage anlegen'}
+              zeichnungen={lauf.dateien} onDatei={dateiWeg} onZuordnung={(felder, mitKopf) => void lies(vorschau?.text ?? '', felder, mitKopf)} onUebernehmen={() => void sichern(true)} onVerwerfen={verwerfe} />
           ) : null}
-          {dateien.length > 0 && bearbeitbar ? <Dateizuordnung dateien={dateien} positionen={positionen} laeuft={dateilauf} setDateien={setDateien} onAblegen={() => void legeAb()} onVerwerfen={() => setDateien([])} /> : null}
+          {dateien.length > 0 && bearbeitbar ? <Dateizuordnung dateien={dateien} positionen={positionen} laeuft={dateilauf} vorAnlegen={mappe === null} setDateien={setDateien} onAblegen={() => void legeAb(mappe, dateien)} onVerwerfen={() => setDateien([])} /> : null}
           <Kopfkarte form={form} aendern={aendere} onKunde={holeKundenvorgaben} fehler={fehler} personen={personen} preiseinheiten={vorgaben?.preiseinheiten ?? [1, 10, 100, 1000]} schemata={schemata} kundeFest={positionen.length > 0} nurLesen={!bearbeitbar} hinweis={herkunft} zugeklappt={positionen.length > 0} />
           {mappe ? (
             <Card title="Positionen" id="card-an-positionen" actions={(
@@ -518,7 +594,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
                   {feldEinzeln('werkstoff', 'Werkstoff', 200)}
                   <button type="button" className="tw-btn" onClick={nimmEinzeln}>Zur Vorschau <span className="tw-btn-key" aria-hidden="true">Enter</span></button>
                 </div>
-                {ablegen ? <Dateiannahme id="an-dateien" stamm={annahmestamm} laeuft={dateilauf} onDateien={nimmDateien} hinweis={mappe ? 'Zeichnungen, Mails oder CSV hierher ziehen; zugeordnet wird nach der Nummer im Dateinamen' : 'CSV hierher ziehen; Zeichnungen nach dem Anlegen'} /> : null}
+                {ablegen ? <Dateiannahme id="an-dateien" stamm={annahmestamm} laeuft={dateilauf} onDateien={nimmDateien} ueberall hinweis="Zeichnungen, STEP, Mails oder CSV auf die Seite ziehen; Zeichnungen werden ausgelesen" /> : null}
               </div>
             </Card>
             {mappe && mitDokumenten ? <Dokumentekarte key={dokumentzaehler} objekt={anfragebezug(mappe.nummer)} titel="Unterlagen der Anfrage" nurLesen /> : null}

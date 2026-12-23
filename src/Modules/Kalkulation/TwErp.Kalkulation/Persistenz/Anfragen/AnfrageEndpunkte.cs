@@ -26,8 +26,13 @@ public sealed record Anfragekopf(
     string? Kunde, string? Partner = null, string? Kundenreferenz = null, DateOnly? Eingang = null, DateOnly? Angebotsfrist = null, DateOnly? Wunschtermin = null, Guid? VertriebId = null, Guid? KalkulatorId = null,
     string? Bemerkung = null, IReadOnlyList<int>? Staffelmengen = null, int? Hauptmenge = null, int? Preiseinheit = null, Schemabezug? Kalkulationsschema = null);
 
-/// <summary>Neue Anfrage, auf Wunsch gleich mit der Teileliste (alles oder nichts).</summary>
-public sealed record Anfrageanlage(Anfragekopf? Kopf, IReadOnlyList<Positionszeile>? Zeilen = null);
+/// <summary>Neue Anfrage, auf Wunsch gleich mit der Teileliste (alles oder nichts) und den Zeichnungen dazu.</summary>
+public sealed record Anfrageanlage(Anfragekopf? Kopf, IReadOnlyList<Positionszeile>? Zeilen = null, IReadOnlyList<Zeilendatei>? Dateien = null);
+
+/// <summary>Datei im Eingang, die zum Teil einer Zeile gehört.</summary>
+/// <param name="Zeile">Stelle (ab 0) in den Zeilen des Auftrags.</param>
+/// <param name="Dateiname">Nur für Meldungen.</param>
+public sealed record Zeilendatei(Guid Eingang, int Zeile, string? Dateiname = null);
 
 public sealed record Anfrageaenderung(int Version, Anfragekopf? Kopf);
 
@@ -37,7 +42,7 @@ public sealed record Einleseauftrag(string? Text, IReadOnlyList<Anfragespalte>? 
 /// <param name="Anfrage">Vorhandene Anfrage, sonst null (noch nicht gesichert).</param>
 public sealed record Pruefauftrag(Guid? Anfrage, string? Kunde, IReadOnlyList<Positionszeile>? Zeilen);
 
-public sealed record Zeilenauftrag(IReadOnlyList<Positionszeile>? Zeilen);
+public sealed record Zeilenauftrag(IReadOnlyList<Positionszeile>? Zeilen, IReadOnlyList<Zeilendatei>? Dateien = null);
 
 /// <summary>Angaben einer Position; <paramref name="Eigen"/> null oder leer = es gelten die Vorgaben der Anfrage.</summary>
 public sealed record Positionsaenderung(
@@ -221,7 +226,7 @@ internal static class AnfrageEndpunkte
     {
         var uebernahme = new Listenuebernahme(db, dienste);
         var zeilen = e.Zeilen ?? [];
-        if (((zeilen.Count > 0 ? await uebernahme.HindernisAsync(ct) : null) ?? Listengrenze(e.Zeilen)) is { } hindernis)
+        if (((zeilen.Count > 0 ? await uebernahme.HindernisAsync(ct) : null) ?? Listengrenze(e.Zeilen) ?? Dateigrenze(zeilen, e.Dateien)) is { } hindernis)
         {
             return hindernis;
         }
@@ -237,14 +242,14 @@ internal static class AnfrageEndpunkte
         {
             a.Nummer = checked((int)(await dienste.GetRequiredService<INummernkreise>().NaechsteAsync(AnfrageNummernbestand.Kreis, ct)).Laufnummer);
         }
-        var (angelegt, nachgereicht, uebersprungen, hinweise, problem) = await uebernahme.AusfuehrenAsync(a, neu: true, zeilen, ct);
-        return problem ?? Results.Created($"/api/kalkulation/anfragen/{a.Nummer}", new Uebernahme((await AnfrageLeser.MappeAsync(db, x => x.Id == a.Id, dienste, ct))!, angelegt, nachgereicht, uebersprungen, hinweise));
+        var (ergebnis, problem) = await uebernahme.AusfuehrenAsync(a, neu: true, zeilen, ct);
+        return problem ?? Results.Created($"/api/kalkulation/anfragen/{a.Nummer}", await AntwortAsync(uebernahme, a, ergebnis!, zeilen, e.Dateien, db, dienste, ct));
     }
 
     private static async Task<IResult> Uebernehmen(Guid id, Zeilenauftrag e, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
     {
         var uebernahme = new Listenuebernahme(db, dienste);
-        if ((await uebernahme.HindernisAsync(ct) ?? Listengrenze(e.Zeilen)) is { } hindernis)
+        if ((await uebernahme.HindernisAsync(ct) ?? Listengrenze(e.Zeilen) ?? Dateigrenze(e.Zeilen ?? [], e.Dateien)) is { } hindernis)
         {
             return hindernis;
         }
@@ -253,9 +258,19 @@ internal static class AnfrageEndpunkte
         {
             return offen;
         }
-        var (angelegt, nachgereicht, uebersprungen, hinweise, problem) = await uebernahme.AusfuehrenAsync(a!, neu: false, e.Zeilen ?? [], ct);
-        return problem ?? Results.Ok(new Uebernahme((await AnfrageLeser.MappeAsync(db, x => x.Id == id, dienste, ct))!, angelegt, nachgereicht, uebersprungen, hinweise));
+        var (ergebnis, problem) = await uebernahme.AusfuehrenAsync(a!, neu: false, e.Zeilen ?? [], ct);
+        return problem ?? Results.Ok(await AntwortAsync(uebernahme, a!, ergebnis!, e.Zeilen ?? [], e.Dateien, db, dienste, ct));
     }
+
+    private static async Task<Uebernahme> AntwortAsync(Listenuebernahme uebernahme, AnfrageEintrag a, Listenergebnis e, IReadOnlyList<Positionszeile> zeilen, IReadOnlyList<Zeilendatei>? dateien, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
+    {
+        var (abgelegt, offen) = await uebernahme.DateienAsync(a, e, zeilen, dateien ?? [], ct);
+        return new((await AnfrageLeser.MappeAsync(db, x => x.Id == a.Id, dienste, ct))!, e.Angelegt, e.Nachgereicht, e.Uebersprungen, e.Hinweise, abgelegt, offen);
+    }
+
+    private static IResult? Dateigrenze(IReadOnlyList<Positionszeile> zeilen, IReadOnlyList<Zeilendatei>? dateien) =>
+        dateien?.Count > Tabelleneinlesen.MaxZeilen ? AnfrageAntworten.Ungueltig("dateien", $"Höchstens {Tabelleneinlesen.MaxZeilen} Dateien auf einmal.")
+        : dateien?.Any(d => d is null || d.Zeile < 0 || d.Zeile >= zeilen.Count) == true ? AnfrageAntworten.Ungueltig("dateien", "Eine Datei gehört zu keiner Zeile.") : null;
 
     private static async Task<(AnfrageEintrag? Anfrage, IResult? Problem)> OffeneAsync(KalkulationDbContext db, Guid id, CancellationToken ct) =>
         await db.Anfragen.FirstOrDefaultAsync(a => a.Id == id, ct) switch

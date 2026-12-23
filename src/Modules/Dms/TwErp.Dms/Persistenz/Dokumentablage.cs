@@ -8,14 +8,16 @@ using TwErp.Kernel.Sicherheit;
 
 namespace TwErp.Dms.Persistenz;
 
-/// <summary>Grenzen aus der Konfiguration (<c>Dokumente:MaxMegabyte</c>, <c>Dokumente:MaxJeObjekt</c>).</summary>
-internal sealed record DmsOptionen(int MaxMegabyte, int MaxJeObjekt)
+/// <summary>Grenzen aus der Konfiguration (<c>Dokumente:MaxMegabyte</c>, <c>Dokumente:MaxJeObjekt</c>, <c>Dokumente:EingangStunden</c>).</summary>
+/// <param name="EingangStunden">So lange bleibt eine nie übernommene Datei im Eingang; Vorgabe drei Tage, damit eine am Freitag begonnene Anfrage bis Montag hält.</param>
+internal sealed record DmsOptionen(int MaxMegabyte, int MaxJeObjekt, int EingangStunden)
 {
     public long MaxBytes => MaxMegabyte * 1024L * 1024L;
 
     public static DmsOptionen Lesen(IConfiguration konfiguration) => new(
         Math.Clamp(konfiguration.GetValue("Dokumente:MaxMegabyte", 50), 1, 1000),
-        Math.Clamp(konfiguration.GetValue("Dokumente:MaxJeObjekt", 200), 1, 1000));
+        Math.Clamp(konfiguration.GetValue("Dokumente:MaxJeObjekt", 200), 1, 1000),
+        Math.Clamp(konfiguration.GetValue("Dokumente:EingangStunden", 72), 1, 8760));
 }
 
 /// <summary>
@@ -113,7 +115,7 @@ internal sealed class Dokumentablage(DmsDbContext db, Dokumentzugriff zugriff, D
             {
                 return new(Ablagebefund.ZuGross, null, "datei", $"{name} ist größer als {optionen.MaxMegabyte} MB.");
             }
-            var ergebnis = await EintragenAsync(auftrag with { Objekt = vorab.Bezug }, name, typ, datei, ct);
+            var ergebnis = await EintragenAsync(auftrag with { Objekt = vorab.Bezug }, name, typ.Inhaltstyp, datei, ct);
             // Auch „schon vorhanden“ festschreiben: der doppelte Inhalt ist in dieser Transaktion bereits wieder weg.
             if (ergebnis.Dokument is not null)
             {
@@ -185,10 +187,14 @@ internal sealed class Dokumentablage(DmsDbContext db, Dokumentzugriff zugriff, D
     private async Task<List<Bestand>> BestandAsync(Objektbezug objekt, CancellationToken ct) =>
         [.. (await db.Dokumente.AsNoTracking().Include(d => d.Versionen).AmObjekt(objekt).Where(d => d.EntferntAm == null).ToListAsync(ct)).Select(d => d.Bestand())];
 
+    /// <summary>Hält einen Dateiinhalt fest: Wer ihn wiederverwendet und wer ihn löscht, kommen nacheinander.</summary>
+    public Task<int> SperreDateiAsync(string sha256, CancellationToken ct) => SperreAsync("datei|" + sha256, ct);
+
     private Task<int> SperreAsync(string schluessel, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({string.Join('|', db.Schema, db.MandantFuerFilter, schluessel)}, 0))", ct);
 
-    private sealed record Empfangen(Guid Id, string Sha256, long Groesse);
+    /// <summary>Inhalt, der schon in der Datenbank steht.</summary>
+    public sealed record Empfangen(Guid Id, string Sha256, long Groesse);
 
     /// <summary>Schreibt den Inhalt blockweise; null, sobald die Größengrenze überschritten ist (der Aufrufer verwirft dann alles).</summary>
     private async Task<Empfangen?> EmpfangenAsync(Stream inhalt, byte[] puffer, int gelesen, CancellationToken ct)
@@ -219,7 +225,7 @@ internal sealed class Dokumentablage(DmsDbContext db, Dokumentzugriff zugriff, D
         var sha256 = Convert.ToHexStringLower(pruefsumme.GetHashAndReset());
 
         // Gleicher Inhalt nur einmal je Mandant; die Sperre lässt zwei gleichzeitige Empfänge derselben Datei nacheinander entscheiden.
-        await SperreAsync("datei|" + sha256, ct);
+        await SperreDateiAsync(sha256, ct);
         if (await db.Dateien.AsNoTracking().FirstOrDefaultAsync(d => d.Sha256 == sha256, ct) is { } vorhanden)
         {
             await db.Dateien.Where(d => d.Id == id).ExecuteDeleteAsync(ct);
@@ -230,7 +236,7 @@ internal sealed class Dokumentablage(DmsDbContext db, Dokumentzugriff zugriff, D
     }
 
     /// <summary>Dokument oder Version eintragen. Rechte und Zustand werden neu geprüft: während des Empfangs kann der Index freigegeben worden sein.</summary>
-    private async Task<Ablageergebnis> EintragenAsync(Ablageauftrag auftrag, string name, Dateityp typ, Empfangen datei, CancellationToken ct)
+    public async Task<Ablageergebnis> EintragenAsync(Ablageauftrag auftrag, string name, string inhaltstyp, Empfangen datei, CancellationToken ct)
     {
         await SperreObjektAsync(auftrag.Objekt, ct);
         if (await zugriff.FindeAsync(auftrag.Objekt, ct) is not { } objekt)
@@ -271,7 +277,7 @@ internal sealed class Dokumentablage(DmsDbContext db, Dokumentzugriff zugriff, D
             Nummer = dokument.Versionen.Count + 1, // unter der Sperre des Objekts; Versionen verschwinden nie
             DateiId = datei.Id,
             Dateiname = name,
-            Inhaltstyp = typ.Inhaltstyp,
+            Inhaltstyp = inhaltstyp,
             Groesse = datei.Groesse,
             Sha256 = datei.Sha256,
             ErstelltAm = jetzt,
@@ -282,7 +288,7 @@ internal sealed class Dokumentablage(DmsDbContext db, Dokumentzugriff zugriff, D
         return new(entscheidung.Befund, Dokumentauskunft.Info(dokument));
     }
 
-    private static Ablageergebnis NichtGefunden() => new(Ablagebefund.NichtGefunden, null, Meldung: "Das Objekt gibt es nicht oder Sie dürfen es nicht sehen.");
+    public static Ablageergebnis NichtGefunden() => new(Ablagebefund.NichtGefunden, null, Meldung: "Das Objekt gibt es nicht oder Sie dürfen es nicht sehen.");
 
     private static Ablageergebnis Ablehnung(Entscheidung e) => new(e.Befund, null, e.Feld, e.Meldung);
 }

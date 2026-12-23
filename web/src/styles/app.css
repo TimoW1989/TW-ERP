@@ -1139,7 +1139,37 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-an-tabelle .tw-an-verfahren { width: 144px; }
 .tw-an-tabelle .tw-an-menge { width: 96px; }
 .tw-an-tabelle .tw-an-gewicht, .tw-an-tabelle .tw-an-wunschtermin { width: 88px; }
+.tw-an-tabelle .tw-an-ergebnis { min-width: 168px; }
 .tw-an-zu > .tw-card-body { display: none; }
+/* Mit Zeichnungen: Zeilen und Blatt nebeneinander, die Sammelerfassung rückt darunter. */
+.tw-an-breit { grid-template-columns: minmax(0, 1fr); }
+.tw-an-neben { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 480px); align-items: start; }
+.tw-an-neben .tw-an-tabelle { min-width: 1040px; }
+.tw-an-neben .tw-an-tabelle :is(th, td) { padding-inline: var(--space-1); }
+@media (max-width: 1280px) {
+  .tw-an-neben { grid-template-columns: minmax(0, 1fr); }
+}
+/* MM05: Formular im Innenabstand der Karte, Blatt daneben */
+.tw-va-neben { gap: var(--space-4); }
+.tw-an-dateien { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.tw-an-dateien li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
+.tw-an-dateiname { font-weight: 600; overflow-wrap: anywhere; }
+.tw-an-zeilendatei { display: block; }
+.tw-an-zeilendatei .tw-btn { height: auto; max-width: 100%; padding-inline: 0; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.tw-an-tabelle .tw-input-cell.tw-an-pruefen { box-shadow: inset 3px 0 0 var(--warning); }
+.tw-an-lage { display: flex; flex-wrap: wrap; gap: var(--space-1); padding-top: var(--space-1); font-size: var(--text-caption-size); line-height: var(--text-caption-line); white-space: normal; }
+.tw-an-angebot { font: inherit; color: var(--accent); background: none; border: 1px dashed var(--control-line); border-radius: var(--radius-sm); padding: 0 var(--space-1); cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+.tw-an-angebot:hover { background: var(--accent-soft); }
+.tw-an-blatt { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-left: 1px solid var(--line); min-width: 0; }
+.tw-an-blatt-feld { margin: 0; min-height: calc(2 * var(--text-body-line)); }
+.tw-blatt { margin: 0; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.tw-blatt-kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); }
+.tw-blatt-name { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.tw-blatt-flaeche { height: 340px; overflow: auto; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: var(--surface-alt); }
+.tw-blatt-seite { --zoom: 100%; position: relative; width: var(--zoom); }
+.tw-blatt-seite img { display: block; width: 100%; height: auto; }
+.tw-blatt-rahmen { --x: 0; --y: 0; --b: 0; --h: 0; position: absolute; left: var(--x); top: var(--y); width: var(--b); height: var(--h); outline: 2px solid var(--negative); outline-offset: 3px; pointer-events: none; }
+.tw-blatt-leer { margin: 0; padding: var(--space-4) 0; }
 .tw-objhead-leiste { flex: 1 0 100%; display: flex; flex-direction: column; gap: var(--space-2); }
 .tw-an-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
 .tw-an-leiste-weg { display: inline-flex; align-items: center; gap: var(--space-2); }

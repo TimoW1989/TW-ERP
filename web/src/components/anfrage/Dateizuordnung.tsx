@@ -7,10 +7,12 @@ import { Card } from '../Card'
 export interface Dateiziel { datei: File; ziel: string; /** Aus dem Dateinamen erkannt. */ erkannt: boolean }
 
 /** Gezogene Dateien vor dem Ablegen: Zuordnung aus dem Namen, änderbar; abgelegt wird erst mit dem Knopf. */
-export function Dateizuordnung({ dateien, positionen, laeuft, setDateien, onAblegen, onVerwerfen }: {
+export function Dateizuordnung({ dateien, positionen, laeuft, vorAnlegen, setDateien, onAblegen, onVerwerfen }: {
   dateien: readonly Dateiziel[]
   positionen: readonly Position[]
   laeuft: string | null
+  /** Die Anfrage gibt es noch nicht: Was allgemein dazugehört, wird mit dem Anlegen abgelegt. */
+  vorAnlegen: boolean
   setDateien: (d: Dateiziel[]) => void
   onAblegen: () => void
   onVerwerfen: () => void
@@ -23,8 +25,8 @@ export function Dateizuordnung({ dateien, positionen, laeuft, setDateien, onAble
   return (
     <Card title={`${dateien.length} ${dateien.length === 1 ? 'Datei' : 'Dateien'} zuordnen`} id="card-an-dateien" actions={(
       <span className="tw-form-row">
-        <span className="tw-caption" role="status">{laeuft ?? (offen > 0 ? `${offen} ohne Ziel` : 'alle zugeordnet')}</span>
-        <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft !== null || offen > 0} onClick={onAblegen}>Ablegen</button>
+        <span className="tw-caption" role="status">{laeuft ?? (offen > 0 ? `${offen} ohne Ziel` : vorAnlegen && dateien.every((d) => d.ziel === 'anfrage') ? 'werden mit dem Anlegen abgelegt' : 'alle zugeordnet')}</span>
+        <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft !== null || offen > 0 || (vorAnlegen && !dateien.some((d) => d.ziel === 'neu'))} onClick={onAblegen}>Ablegen</button>
         <button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft !== null} onClick={onVerwerfen}>Verwerfen</button>
       </span>
     )}>

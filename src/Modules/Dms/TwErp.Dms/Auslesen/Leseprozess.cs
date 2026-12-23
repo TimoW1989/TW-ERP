@@ -87,6 +87,9 @@ internal interface ILeseprozess
 {
     /// <param name="typ">pdf, png, jpeg oder step, am Inhalt erkannt.</param>
     Task<Leseergebnis> LesenAsync(byte[] datei, string typ, Erkennungsart erkennung, CancellationToken ct = default);
+
+    /// <summary>Eine Seite als PNG in Graustufen, wie ein Betrachter sie zeigt; null, wenn es kein Bild gibt.</summary>
+    Task<byte[]?> SeiteAsync(byte[] datei, string typ, int seite, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -97,14 +100,22 @@ internal sealed partial class Leseprozess(Ausleseoptionen optionen, ILogger<Lese
 {
     private const int OhneSchutz = 77;
 
+    private static readonly TimeSpan Bildfrist = TimeSpan.FromSeconds(20);
+
     private readonly SemaphoreSlim _plaetze = new(optionen.Gleichzeitig);
+
+    private readonly SemaphoreSlim _bildplaetze = new(optionen.Gleichzeitig);
 
     /// <summary>Ordner mit dem Programm; im Betrieb der Programmordner des Hosts.</summary>
     internal string Ordner { get; init; } = AppContext.BaseDirectory;
 
     private string Programm => Path.Combine(Ordner, OperatingSystem.IsWindows() ? "twerp-auslesen.exe" : "twerp-auslesen");
 
-    public void Dispose() => _plaetze.Dispose();
+    public void Dispose()
+    {
+        _plaetze.Dispose();
+        _bildplaetze.Dispose();
+    }
 
     public async Task<Leseergebnis> LesenAsync(byte[] datei, string typ, Erkennungsart erkennung, CancellationToken ct = default)
     {
@@ -128,6 +139,64 @@ internal sealed partial class Leseprozess(Ausleseoptionen optionen, ILogger<Lese
         finally
         {
             _plaetze.Release();
+        }
+    }
+
+    public async Task<byte[]?> SeiteAsync(byte[] datei, string typ, int seite, CancellationToken ct = default)
+    {
+        if (!File.Exists(Programm))
+        {
+            ProgrammFehlt(log);
+            return null;
+        }
+        // Eigene Plätze: Wer eine Zeichnung ansieht, wartet nicht auf die Texterkennung der übrigen.
+        await _bildplaetze.WaitAsync(ct);
+        try
+        {
+            using var frist = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            frist.CancelAfter(Bildfrist);
+            var png = await Task.Factory.StartNew(() => Seite(datei, typ, seite, frist.Token), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            ct.ThrowIfCancellationRequested();
+            return png;
+        }
+        finally
+        {
+            _bildplaetze.Release();
+        }
+    }
+
+    private byte[]? Seite(byte[] datei, string typ, int seite, CancellationToken frist)
+    {
+        try
+        {
+            using var prozess = GeschuetzterProzess.Starten(Programm, ["seite", typ, seite.ToString(CultureInfo.InvariantCulture)], new(Bildfrist, optionen.Megabyte));
+            using var abbruch = frist.Register(prozess.Beenden);
+            using var ein = new BinaryWriter(prozess.Eingabe);
+            using var aus = new BinaryReader(prozess.Ausgabe);
+            ein.Write((long)datei.Length);
+            ein.Write(datei);
+            ein.Flush();
+            if (aus.ReadByte() != Leserahmen.Bild)
+            {
+                return null;
+            }
+            var (breite, hoehe) = (aus.ReadInt32(), aus.ReadInt32());
+            if (breite < 1 || hoehe < 1 || (long)breite * hoehe > Leserahmen.MaxAnzeigepunkte)
+            {
+                return null;
+            }
+            var punkte = GC.AllocateUninitializedArray<byte>(breite * hoehe);
+            aus.BaseStream.ReadExactly(punkte);
+            return Graupng.Schreiben(punkte, breite, hoehe);
+        }
+        catch (Exception e) when (e is IOException or ObjectDisposedException)
+        {
+            return null;
+        }
+        catch (Exception e) when (e is Win32Exception or PlatformNotSupportedException)
+        {
+            SchutzFehlt(log, e);
+            return null;
         }
     }
 

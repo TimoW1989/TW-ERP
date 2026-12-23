@@ -3,6 +3,7 @@ import { Anfrageabgleich } from '../components/artikel/Anfrageabgleich'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
 import { Dateiannahme } from '../components/dokumente/Dateiannahme'
+import { Zeichnungsblatt } from '../components/dokumente/Zeichnungsblatt'
 import { Field, fieldAria } from '../components/Field'
 import { Kundenname } from '../components/partner/Kundenname'
 import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
@@ -17,6 +18,8 @@ import { mitFehlerfokus } from '../lib/fokus'
 import { useListe, useListenzustand } from '../lib/listen'
 import { getArtikelvorlagen, getWerkstoffe, indexAktion, INDEXSTATUS, type Artikelvorlage, type Werkstoff } from '../lib/material'
 import { hrefFor, type Route } from '../lib/router'
+import { useZeichnungslauf } from '../lib/zeichnungslauf'
+import { angebote, bestaetigt, istStep, istZeichnungsdatei, lageAus, naechstesAngebot, stelleZu, uebernimmDatei, type Zeichnungsdatei, type Zeilenlage } from '../lib/zeichnungen'
 import { bestaetige, frageText } from '../lib/rueckfrage'
 import { hatUngesichertes, useFormular, useUngesichert } from '../lib/ungesichert'
 import {
@@ -295,6 +298,16 @@ function Archivfrist({ monate, onSichern }: { monate: number; onSichern: (monate
   )
 }
 
+const ZEILENFELD = { zeichnungsnummer: 'zeichnungsnummer', index: 'index', bezeichnung: 'bezeichnung', werkstoff: 'werkstoff', oberflaeche: 'oberflaeche', gewichtKg: 'gewicht' } as const
+type Lesefeld = keyof typeof ZEILENFELD
+const LESEFELDER = Object.keys(ZEILENFELD) as Lesefeld[]
+/** Vorbelegung eines Formularfelds; das Gewicht kommt als Zahl, die der Server eindeutig gelesen hat. */
+const formularwert = (lage: Zeilenlage, feld: Lesefeld, dateien: readonly Zeichnungsdatei[]): string | null => {
+  const l = lage[ZEILENFELD[feld]]
+  if (!l || l.wert === null || feld !== 'gewichtKg') return l?.wert ?? null
+  return dateien.find((d) => d.id === l.datei)?.ergebnis?.gewichtKg?.toLocaleString('de-DE', { maximumFractionDigits: 6 }) ?? null
+}
+
 /**
  * Ein Teil einer Anfrage erfassen; nach dem Anlegen bleiben Kunde und Verfahren für das nächste Teil stehen. Mit `vorartikel`
  * dieselben Felder zum Berichtigen; der Index steht dann fest.
@@ -311,7 +324,16 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
   const [dateien, setDateien] = useState<readonly File[]>([])
   const [dokumentstamm, setDokumentstamm] = useState<Dokumentstamm | null>(null)
   const [dateifehler, setDateifehler] = useState<string | null>(null)
-  const ungesichert = geaendert || dateien.length > 0
+  /** Zeichnung und Modell werden ausgelesen: Leere Felder füllen sich, Unsicheres steht zur Wahl. */
+  const [lage, setLage] = useState<Zeilenlage>({})
+  const [aktiv, setAktiv] = useState<Lesefeld | null>(null)
+  const lauf = useZeichnungslauf((_, alle) => {
+    const neu = lageAus(alle.filter((d) => d.stand === 'fertig'))
+    setLage(neu)
+    // Eingetragenes bleibt; nur was leer ist oder selbst aus einer Zeichnung kam, folgt der Lesung.
+    setForm((f) => ({ ...f, ...Object.fromEntries(LESEFELDER.flatMap((feld) => { const wert = formularwert(neu, feld, alle); return wert !== null && (!f[feld].trim() || f[feld] === formularwert(lage, feld, alle)) ? [[feld, wert]] : [] })) }))
+  })
+  const ungesichert = geaendert || dateien.length > 0 || lauf.dateien.length > 0
   useUngesichert(ungesichert)
   const [fehler, setFehler] = useState<Record<string, string>>({})
   const [sichert, setSichert] = useState(false)
@@ -354,7 +376,7 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
   }
   const titel = vorartikel ? `Vorartikel ${vorartikel.nummer} berichtigen` : 'Vorartikel erfassen'
   const anlegen = async () => {
-    if (sichert) return
+    if (sichert || laeuft.length > 0) return
     if (gewichtAus(form.gewichtKg) === undefined) { mitFehlerfokus(() => setFehler({ gewichtKg: 'Eine Zahl in kg, z. B. 1,41.' })); return }
     const berichtigung = vorartikel ? vorartikelBerichtigung(vorher, form, vorartikel.version) : null
     if (vorartikel && !berichtigung) { onSchliessen(); return }
@@ -364,13 +386,25 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
       const b = befundText(r)
       setFehler({})
       // Der Artikel steht schon: scheitert eine Datei, sagt die Meldung welche, und sie lässt sich am Artikel nachreichen.
-      const abgelegt = dateien.length ? bilanzText(await legeAlle(indexbezug(r.artikel, r.index), dateien, { stamm: dokumentstamm })) : null
+      const bilanz = await legeAlle(indexbezug(r.artikel, r.index), dateien, { stamm: dokumentstamm })
+      const gelesen = lauf.dateien.filter((d) => d.stand === 'fertig')
+      for (const d of gelesen) {
+        // Das Gewicht steht auf der Zeichnung mit Einheit; so findet das System die Stelle wieder.
+        const gewicht = form.gewichtKg && form.gewichtKg === formularwert(lage, 'gewichtKg', lauf.dateien) ? lage.gewicht?.wert : form.gewichtKg
+        await uebernimmDatei(d.id, indexbezug(r.artikel, r.index), form.kunde.trim(), bestaetigt({ ...form, gewicht })).then(
+          (x) => { if (x.befund === 'Vorhanden') bilanz.vorhanden.push(x.dateiname); else if (x.befund === 'NeueVersion') bilanz.versionen.push(`${x.dateiname} hat eine neue Version`); else bilanz.angelegt.push(x.dateiname) },
+          (e: unknown) => { bilanz.fehler.push(`${d.datei.name}: ${fehlertext(e)}`) },
+        )
+      }
+      const abgelegt = dateien.length + gelesen.length ? bilanzText(bilanz) : null
       const dateienOk = abgelegt?.tone === 'positive' || abgelegt?.tone === 'information'
       const letzte = kalkulationSehen && !vorartikel && r.befund !== 'Angelegt' ? (await getBekannte([r.artikel]).catch(() => []))[0] : undefined
       onMeldung({ ...b, bekannt: letzte, ...(abgelegt ? { tone: dateienOk ? b.tone : 'warning', text: `${b.text} ${abgelegt.title} ${abgelegt.text}`.trim() } : {}), artikel: r.artikel, antwort: r })
       if (vorartikel) { laden(form); onSchliessen(); return }
       laden(naechsterVorartikel(form))
       setDateien([])
+      lauf.entferne(gelesen.map((d) => d.id), true)
+      setLage({})
       setDateifehler(null)
       document.getElementById('ve-zeichnungsnummer')?.focus()
     } catch (e) {
@@ -403,7 +437,30 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
     setDateifehler(abgelehnt.length ? abgelehnt.join(' ') : null)
     // Gleicher Name ersetzt: am Index wäre es sonst sofort eine zweite Version.
     const gut = neu.filter((d) => vorpruefung(d, dokumentstamm) === null)
-    setDateien((alt) => [...alt.filter((a) => !gut.some((g) => g.name.toLowerCase() === a.name.toLowerCase())), ...gut])
+    const zeichnungen = gut.filter((d) => istZeichnungsdatei(d.name))
+    if (zeichnungen.length) {
+      lauf.entferne(lauf.dateien.filter((a) => zeichnungen.some((g) => g.name.toLowerCase() === a.datei.name.toLowerCase())).map((a) => a.id))
+      lauf.nimm(zeichnungen, form.kunde.trim() || null)
+    }
+    const uebrige = gut.filter((d) => !istZeichnungsdatei(d.name))
+    setDateien((alt) => [...alt.filter((a) => !uebrige.some((g) => g.name.toLowerCase() === a.name.toLowerCase())), ...uebrige])
+  }
+  const laeuft = lauf.dateien.filter((d) => d.stand !== 'fertig' && d.stand !== 'fehler')
+  const lageZu = (name: Lesefeld) => lage[ZEILENFELD[name]]
+  const stelle = aktiv ? stelleZu(lageZu(aktiv), aktiv === 'gewichtKg' ? null : form[aktiv]) : null
+  const blatt = lauf.dateien.find((d) => d.id === stelle?.datei) ?? lauf.dateien.find((d) => d.stand === 'fertig' && !istStep(d.datei.name)) ?? null
+  /** Unter dem Feld: warum hinzusehen ist, und was sonst noch auf der Zeichnung steht. */
+  const wahl = (name: Lesefeld, titel: string) => {
+    const l = lageZu(name)
+    const gelesen = formularwert(lage, name, lauf.dateien)
+    const zurWahl = angebote(l, form[name]).filter((a) => name !== 'gewichtKg' || a.wert !== l?.wert)
+    const pruefen = l?.pruefen && gelesen !== null && form[name] === gelesen
+    return pruefen || zurWahl.length ? (
+      <span className="tw-an-lage">
+        {pruefen ? <span className="tw-an-warnung">{`Bitte prüfen: ${l?.pruefen ?? ''}`}</span> : null}
+        {zurWahl.slice(0, 3).map((a) => <button key={a.wert} type="button" className="tw-an-angebot" title={a.hinweis} aria-label={`${titel}: ${a.wert} übernehmen`} onClick={() => setze(name)({ target: { value: a.wert } })}>{a.wert}?</button>)}
+      </span>
+    ) : null
   }
   const feld = (name: keyof VorartikelFormular, hint?: string) => ({ id: `ve-${name}`, value: form[name], onChange: setze(name), ...fieldAria(`ve-${name}`, fehler[name], hint) })
 
@@ -418,43 +475,56 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
           ].filter(Boolean).join(' ')}
         </MessageStrip>
       ) : null}
-      <form className="tw-form-grid tw-form-grid-4" aria-label={titel} onSubmit={(e) => { e.preventDefault(); void anlegen() }}>
+      <div className={blatt ? 'tw-an-neben tw-va-neben' : undefined}>
+      <form className="tw-form-grid tw-form-grid-4" aria-label={titel} onSubmit={(e) => { e.preventDefault(); void anlegen() }}
+        onFocus={(e) => { const name = LESEFELDER.find((f) => e.target.id === `ve-${f}`); if (name) setAktiv(name) }}
+        onKeyDown={(e) => {
+          // In der Werkstoffliste öffnet F4 wie überall die Auswahl.
+          if (e.key !== 'F4' || !aktiv || !(e.target instanceof HTMLInputElement) || e.target.id !== `ve-${aktiv}` || aktiv === 'werkstoff' || aktiv === 'gewichtKg') return
+          const wert = naechstesAngebot(lageZu(aktiv), form[aktiv])
+          if (wert !== null) { e.preventDefault(); setze(aktiv)({ target: { value: wert } }) }
+        }}>
         <Field id="ve-kunde" label="Kunde" required error={fehler.kunde} hint="Gleicher Kunde und gleiche Zeichnung ergeben denselben Artikel">
           <Kundenname {...feld('kunde', 'hint')} maxLength={80} aria-required="true" bekannt={kunden} />
         </Field>
-        <Field id="ve-zeichnungsnummer" label="Zeichnungsnummer" required error={fehler.zeichnungsnummer}>
+        <Field id="ve-zeichnungsnummer" extra={wahl('zeichnungsnummer', 'Zeichnungsnummer')} label="Zeichnungsnummer" required error={fehler.zeichnungsnummer}>
           <input className="tw-input tw-mono" maxLength={40} autoComplete="off" aria-required="true" {...feld('zeichnungsnummer')} />
         </Field>
-        <Field id="ve-index" label="Index" required={!vorartikel} error={fehler.index} hint={vorartikel ? 'Ein anderer Stand ist ein neuer Index' : 'z. B. A oder 02; fehlt er auf der Zeichnung: offen'}>
+        <Field id="ve-index" extra={wahl('index', 'Index')} label="Index" required={!vorartikel} error={fehler.index} hint={vorartikel ? 'Ein anderer Stand ist ein neuer Index' : 'z. B. A oder 02; fehlt er auf der Zeichnung: offen'}>
           <input className="tw-input tw-mono" maxLength={10} readOnly={vorartikel !== null} autoComplete="off" aria-required="true" {...feld('index', 'hint')} />
         </Field>
         <Field id="ve-vorlage" label="Verfahren" required error={fehler.vorlage} hint="Bis zur Freigabe änderbar">
           <Auswahlliste {...feld('vorlage', 'hint')} aria-required="true" placeholder="Wählen …" eintraege={verfahren} />
         </Field>
         <div className="tw-field-span-2">
-          <Field id="ve-bezeichnung" label="Bezeichnung" required error={fehler.bezeichnung}>
+          <Field id="ve-bezeichnung" extra={wahl('bezeichnung', 'Bezeichnung')} label="Bezeichnung" required error={fehler.bezeichnung}>
             <input className="tw-input" maxLength={120} autoComplete="off" aria-required="true" {...feld('bezeichnung')} />
           </Field>
         </div>
-        <Field id="ve-werkstoff" label="Werkstoff" error={fehler.werkstoff} hint="Wie auf der Zeichnung, falls bekannt">
+        <Field id="ve-werkstoff" extra={wahl('werkstoff', 'Werkstoff')} label="Werkstoff" error={fehler.werkstoff} hint="Wie auf der Zeichnung, falls bekannt">
           <Auswahlliste {...feld('werkstoff', 'hint')} className="tw-auswahl-mono" freitext maxLength={100} keineTreffer="Nicht im Stamm; der Text wird so gespeichert." spalten={WERKSTOFFSPALTEN}
             eintraege={werkstoffe.map((w) => ({ wert: w.nummer, text: w.nummer, zellen: [w.nummer, w.bezeichnung, w.art], suche: w.kurzname ?? undefined }))} />
         </Field>
         <Field id="ve-kundenSachnummer" label="Kunden-Sachnummer" error={fehler.kundenSachnummer}>
           <input className="tw-input tw-mono" maxLength={40} autoComplete="off" {...feld('kundenSachnummer')} />
         </Field>
-        <Field id="ve-oberflaeche" label="Oberfläche" error={fehler.oberflaeche} hint="Wie auf der Zeichnung">
+        <Field id="ve-oberflaeche" extra={wahl('oberflaeche', 'Oberfläche')} label="Oberfläche" error={fehler.oberflaeche} hint="Wie auf der Zeichnung">
           <input className="tw-input" maxLength={100} autoComplete="off" {...feld('oberflaeche', 'hint')} />
         </Field>
-        <Field id="ve-gewichtKg" label="Gewicht laut Zeichnung" unit="kg" error={fehler.gewichtKg}>
+        <Field id="ve-gewichtKg" extra={wahl('gewichtKg', 'Gewicht')} label="Gewicht laut Zeichnung" unit="kg" error={fehler.gewichtKg}>
           <input className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" {...feld('gewichtKg')} />
         </Field>
         {darfAblegen ? (
           <div className="tw-field-wide">
-            <Dateiannahme id="ve-dateien" stamm={dokumentstamm} onDateien={nimmDateien} hinweis="Zeichnung und STEP hierher ziehen oder mit Strg+V einfügen; abgelegt wird mit dem Anlegen">
+            <Dateiannahme id="ve-dateien" stamm={dokumentstamm} onDateien={nimmDateien} ueberall hinweis="Zeichnung und STEP hierher ziehen oder mit Strg+V einfügen; sie werden ausgelesen und mit dem Anlegen abgelegt">
               {dateifehler ? <p className="tw-msg tw-msg-error" role="alert">{dateifehler}</p> : null}
-              {dateien.length ? (
+              {dateien.length + lauf.dateien.length ? (
                 <ul className="tw-list-plain" aria-label="Dateien zum Teil">
+                  {lauf.dateien.map((d) => (
+                    <li key={d.id}>{d.datei.name} <span className={d.stand === 'fehler' ? 'tw-an-ablehnung' : 'tw-muted'}>{d.stand === 'fertig' ? d.meldung ?? 'gelesen' : d.stand === 'fehler' ? d.meldung : 'wird gelesen …'}</span>{' '}
+                      <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" aria-label={`${d.datei.name} weglassen`} onClick={() => { lauf.entferne([d.id]); setLage(lageAus(lauf.dateien.filter((x) => x.id !== d.id && x.stand === 'fertig'))) }}>Weglassen</button>
+                    </li>
+                  ))}
                   {dateien.map((d) => (
                     <li key={d.name}>{d.name} <span className="tw-muted">{groesseText(d.size)}</span>{' '}
                       <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" aria-label={`${d.name} weglassen`} onClick={() => setDateien((alt) => alt.filter((x) => x !== d))}>Weglassen</button>
@@ -466,10 +536,12 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
           </div>
         ) : null}
         <div className="tw-form-row">
-          <button type="submit" className="tw-btn tw-btn-emphasized" disabled={sichert}>{vorartikel ? 'Berichtigen' : 'Anlegen'} <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button>
+          <button type="submit" className="tw-btn tw-btn-emphasized" disabled={sichert || laeuft.length > 0}>{vorartikel ? 'Berichtigen' : 'Anlegen'} <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button>
           <button type="button" className="tw-btn tw-btn-transparent" onClick={() => void schliesse()}>Schließen <span className="tw-btn-key" aria-hidden="true">Esc</span></button>
         </div>
       </form>
+      {blatt ? <div className="tw-an-blatt"><Zeichnungsblatt key={blatt.id} datei={blatt} stelle={stelle?.fundstelle ?? null} feld={null} /></div> : null}
+      </div>
     </Card>
   )
 }

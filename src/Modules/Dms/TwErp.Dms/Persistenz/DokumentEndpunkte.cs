@@ -26,6 +26,12 @@ internal sealed record ArtEingabe(string? Art, int Stand, string? Grund);
 
 internal sealed record EntfernenEingabe(int Stand, string? Grund);
 
+/// <param name="Kunde">Nummer oder Name wie am Vorgang; damit zählen die gelernten Lagen dieses Kunden.</param>
+internal sealed record Ausleseeingabe(string? Kunde);
+
+/// <param name="Bestaetigt">Werte, die der Benutzer bestätigt hat; daraus lernt das Auslesen die Lage je Kunde.</param>
+internal sealed record Uebernahmeeingabe(string? Modul, string? Objektart, string? Schluessel, string? Kunde, IReadOnlyDictionary<Zeichnungsfeld, string>? Bestaetigt);
+
 /// <summary>
 /// <c>/api/dms/dokumente</c>: auflisten, ablegen, ansehen, Art ändern, entfernen. Jeder Zugriff geht über das Objekt, auch der über die
 /// Id eines Dokuments; ohne Recht am Objekt antwortet er wie bei einem unbekannten Dokument mit 404.
@@ -40,7 +46,37 @@ internal static class DokumentEndpunkte
         api.MapPost("/dokumente/{id:guid}/entfernen", Entfernen).Berechtigung(DmsBerechtigungen.Entfernen).ZweiVerbindungen();
         api.MapGet("/dokumente/{id:guid}/versionen/{nummer:int}/inhalt", Inhalt).Berechtigung(DmsBerechtigungen.Sehen).PrueftSelbst(DmsBerechtigungen.Entfernen);
         api.MapGet("/dokumente/{id:guid}/aenderungen", Aenderungen).Berechtigung(DmsBerechtigungen.Sehen);
+
+        // Auslesen und Ansehen gehen wie der Inhalt über das Recht am Objekt; im Eingang hat es nur, wer die Datei hochgeladen hat.
+        api.MapPost("/dokumente/{id:guid}/versionen/{nummer:int}/auslesen", async (Guid id, int nummer, Ausleseeingabe e, IZeichnungsauslesung auslesung, CancellationToken ct) =>
+            await auslesung.AuslesenAsync(new(id, nummer), e.Kunde, ct) is var gelesen && gelesen.Stand == Auslesestand.NichtGefunden ? NichtGefunden() : Results.Ok(gelesen)).Berechtigung(DmsBerechtigungen.Sehen);
+        api.MapGet("/dokumente/{id:guid}/versionen/{nummer:int}/seite/{seite:int}", Seite).Berechtigung(DmsBerechtigungen.Sehen);
+        api.MapPost("/eingang/{eingang:guid}/uebernehmen", Uebernehmen).Berechtigung(DmsBerechtigungen.Ablegen).ZweiVerbindungen(eigeneGrenze: true);
+        api.MapDelete("/eingang/{eingang:guid}", async (Guid eingang, Dokumenteingang dienst, CancellationToken ct) =>
+        {
+            await dienst.VerwerfenAsync(eingang, ct);
+            return Results.NoContent();
+        }).Berechtigung(DmsBerechtigungen.Ablegen);
     }
+
+    private static async Task<IResult> Seite(Guid id, int nummer, int seite, Zeichnungsauslesung auslesung, HttpContext http, CancellationToken ct)
+    {
+        if (await auslesung.SeiteAsync(new(id, nummer), seite, ct) is not { } png)
+        {
+            return Results.Problem(title: "Kein Bild", detail: "Zu dieser Seite gibt es kein Bild. Bitte die Datei öffnen.", statusCode: StatusCodes.Status404NotFound);
+        }
+        http.Response.Headers.CacheControl = "no-store";
+        http.Response.Headers.XContentTypeOptions = "nosniff";
+        return Results.File(png, "image/png");
+    }
+
+    private static async Task<IResult> Uebernehmen(Guid eingang, Uebernahmeeingabe e, IDokumenteingang dienst, CancellationToken ct) =>
+        await dienst.UebernehmenAsync(eingang, new(e.Modul ?? "", e.Objektart ?? "", e.Schluessel ?? ""), e.Kunde, e.Bestaetigt, ct) is var ergebnis && ergebnis.Dokument is { } d
+            ? Results.Ok(Ablageausgabe(ergebnis, d))
+            : Problem(ergebnis);
+
+    private static object Ablageausgabe(Ablageergebnis ergebnis, DokumentInfo d) =>
+        new { Befund = ergebnis.Befund.ToString(), d.Id, Art = d.Art.ToString(), Version = d.Versionen[0].Nummer, d.Versionen[0].Dateiname };
 
     /// <summary>Dokumente am Objekt samt dem, was der Benutzer dort darf; <paramref name="entfernte"/> nur mit dem Recht zum Entfernen.</summary>
     private static async Task<IResult> Liste(string? modul, string? objektart, string? schluessel, bool? entfernte, DmsDbContext db, Dokumentzugriff zugriff, HttpContext http, CancellationToken ct)
@@ -104,7 +140,7 @@ internal static class DokumentEndpunkte
             await using var inhalt = anfrage.Inhalt();
             var ergebnis = await ablage.AblegenAsync(auftrag, inhalt, ct);
             return ergebnis.Dokument is { } neu
-                ? Results.Json(new { Befund = ergebnis.Befund.ToString(), neu.Id, Art = neu.Art.ToString(), Version = neu.Versionen[0].Nummer, neu.Versionen[0].Dateiname },
+                ? Results.Json(Ablageausgabe(ergebnis, neu),
                     statusCode: ergebnis.Befund == Ablagebefund.Angelegt ? StatusCodes.Status201Created : StatusCodes.Status200OK)
                 : Problem(ergebnis);
         }

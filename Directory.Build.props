@@ -9,7 +9,7 @@
     <Company>TW-ERP</Company>
     <Product>TW-ERP</Product>
     <!-- Kalender-Version JJJJ.M.N (docs/konzepte/installation-betrieb.md 4.2); release.yml setzt sie aus dem Tag v<Version>. -->
-    <Version>2026.12.18</Version>
+    <Version>2026.12.19</Version>
     <!-- Statische Analyse: .NET-Analyzer und Codestil im Build; Warnungen sind Fehler. -->
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>latest-recommended</AnalysisLevel>

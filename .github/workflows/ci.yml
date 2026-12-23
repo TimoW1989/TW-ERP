@@ -37,6 +37,11 @@ jobs:
       - name: Build (Release, Warnungen sind Fehler)
         run: dotnet build TwErp.slnx -c Release --no-restore
 
+      # Fehlen auf dem Läufer native Teile oder der Schutz des Kerns, überspringen sich die Tests des Leseprozesses; hier steht dann, warum.
+      # Hart geprüft wird er im Release.
+      - name: Leseprozess auf Linux (Selbsttest, nur Hinweis)
+        run: src/Host/TwErp.Host/bin/Release/net10.0/twerp-auslesen selbsttest || echo "::warning title=Leseprozess::Selbsttest auf diesem Läufer fehlgeschlagen (Endwert $?); seine Tests werden übersprungen."
+
       - name: Tests mit Coverage
         run: dotnet test TwErp.slnx -c Release --no-build --collect:"XPlat Code Coverage" --results-directory TestResults
 
