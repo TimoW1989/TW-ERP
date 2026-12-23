@@ -5,14 +5,15 @@ import { Field, fieldAria } from '../components/Field'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { Partnerwahl } from '../components/partner/Partnerwahl'
-import { Preiszeilen, Preiszeilenansicht } from '../components/preise/Preiszeilen'
+import { Preismatrix, Preismatrixansicht } from '../components/preise/Preismatrix'
+import { Preiszeilen, Preiszeilenansicht, useStamm } from '../components/preise/Preiszeilen'
 import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate, formatTag, isoDate } from '../lib/datum'
 import { mitFehlerfokus } from '../lib/fokus'
 import {
-  createPreisliste, deletePreisliste, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, getPreiseinstellung, getPreisliste, getPreislisteAenderungen, gibFrei, leereListe, neueVersion, STAND, updatePreisliste, zieheZurueck,
-  type Feldfehler, type Preisbasis, type Preisliste, type PreislisteFormular,
+  createPreisliste, deletePreisliste, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, getPreiseinstellung, getPreisliste, getPreislisteAenderungen, gibFrei, istLeer, leereListe, neueVersion, STAND, updatePreisliste, zieheZurueck,
+  type Feldfehler, type Preisbasis, type Preisliste, type PreislisteFormular, type ZeileFormular,
 } from '../lib/preise'
 import { hrefFor, type Route } from '../lib/router'
 import { bestaetige, frageText } from '../lib/rueckfrage'
@@ -37,6 +38,8 @@ export function PreislistePage({ nummer, version, nurAnzeigen, onOpen }: { numme
   const [laeuft, setLaeuft] = useState(false)
   const [stand, setStand] = useState(0)
   const [basis, setBasis] = useState<Preisbasis>('KG')
+  const [matrix, setMatrix] = useState(false)
+  const { werkstoffe } = useStamm()
 
   useEffect(() => {
     if (nummer === undefined) return
@@ -161,6 +164,13 @@ export function PreislistePage({ nummer, version, nurAnzeigen, onOpen }: { numme
       <input id={`vk-${name}`} className="tw-input" type={mehr.type} maxLength={mehr.max} autoComplete="off" aria-required={mehr.required || undefined} value={form[name]} onChange={(e) => setze(name, e.target.value)} {...fieldAria(`vk-${name}`, fehler[name], mehr.hint)} />
     </Field>
   )
+  const waehrung = nurLesen ? (l?.waehrung ?? 'EUR') : form.waehrung.trim().toUpperCase()
+  const artikelpreise = l?.zeilen.filter((z) => z.artikel !== null) ?? []
+  const ohneMatrix = form.zeilen.filter((z) => !istLeer(z) && (z.art === 'artikel' || !z.werkstoff)).length
+  const aendereZeilen = (f: (alt: ZeileFormular[]) => ZeileFormular[]) => {
+    setForm((alt) => ({ ...alt, zeilen: f(alt.zeilen) }))
+    setFehler((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('zeilen'))))
+  }
   const geltung = l ? (l.kunde ? `${l.kunde} ${l.kundenname ?? ''}` : 'alle Kunden') : ''
   const freigabeErlaubt = darf('preise.liste.freigeben') && l?.stand === 'Entwurf' && !nurAnzeigen
   const lebend = l && l.stand !== 'Entwurf' && l.stand !== 'Zurueckgezogen'
@@ -212,10 +222,24 @@ export function PreislistePage({ nummer, version, nurAnzeigen, onOpen }: { numme
                   </div>
                 </Card>
               )}
-              <Card title="Preise" id="card-vk-zeilen">
+              <Card title="Preise" id="card-vk-zeilen" actions={(
+                <span className="tw-vk-ansicht" role="group" aria-label="Ansicht">
+                  <button type="button" className="tw-btn" aria-pressed={!matrix} onClick={() => setMatrix(false)}>Tabelle</button>
+                  <button type="button" className="tw-btn" aria-pressed={matrix} onClick={() => setMatrix(true)}>Matrix</button>
+                </span>
+              )}>
                 {fehler.zeilen ? <p className="tw-msg tw-msg-error" role="alert">{fehler.zeilen}</p> : null}
-                {nurLesen ? <Preiszeilenansicht zeilen={l?.zeilen ?? []} waehrung={l?.waehrung ?? 'EUR'} />
-                  : <Preiszeilen zeilen={form.zeilen} fehler={fehler} waehrung={form.waehrung.trim().toUpperCase()} basis={basis} onAendern={(f) => { setForm((alt) => ({ ...alt, zeilen: f(alt.zeilen) })); setFehler((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('zeilen')))) }} />}
+                {nurLesen ? (
+                  <>
+                    {matrix ? <Preismatrixansicht zeilen={form.zeilen} waehrung={waehrung} /> : null}
+                    {!matrix || artikelpreise.length > 0 ? <Preiszeilenansicht zeilen={matrix ? artikelpreise : (l?.zeilen ?? [])} waehrung={waehrung} /> : null}
+                  </>
+                ) : matrix ? (
+                  <>
+                    <Preismatrix key={`${l?.id ?? 'neu'}-${l?.version ?? 0}-${stand}`} zeilen={form.zeilen} fehler={fehler} waehrung={waehrung} basis={basis} werkstoffe={werkstoffe} onAendern={aendereZeilen} />
+                    {ohneMatrix > 0 ? <p className="tw-caption">{ohneMatrix === 1 ? 'Eine Zeile (Artikelpreis oder ohne Werkstoff) steht' : `${ohneMatrix} Zeilen (Artikelpreise oder ohne Werkstoff) stehen`} nur in der Ansicht Tabelle.</p> : null}
+                  </>
+                ) : <Preiszeilen zeilen={form.zeilen} fehler={fehler} waehrung={waehrung} basis={basis} onAendern={aendereZeilen} />}
               </Card>
               {nurLesen && l?.bemerkung ? <p className="tw-caption">{l.bemerkung}</p> : null}
             </form>

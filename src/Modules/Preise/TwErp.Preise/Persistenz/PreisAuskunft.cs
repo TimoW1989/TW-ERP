@@ -12,9 +12,11 @@ using TwErp.Preise.Domain;
 
 namespace TwErp.Preise.Persistenz;
 
-/// <summary>Vertrag <see cref="IPreisAuskunft"/>: liest Artikel, Kunde und die passenden Zeilen, entscheidet nichts selbst (<see cref="Preisfindung"/>).</summary>
+/// <summary>Vertrag <see cref="IPreisAuskunft"/>: liest Artikel, Kunde, Regeln und die passenden Zeilen, entscheidet nichts selbst (<see cref="Preisfindung"/>, <see cref="Zuschnittregeln"/>, <see cref="Belegrechnung"/>).</summary>
 internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste) : IPreisAuskunft
 {
+    private const string Plattenform = "Platte";
+
     public async Task<Preisergebnis> PreisAsync(Preisanfrage anfrage, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(anfrage);
@@ -22,33 +24,86 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
         {
             return Kein("Ohne das Modul Material gibt es keine Preisauskunft.");
         }
-        if (await artikelstamm.LesenAsync([anfrage.Artikel], ct) is not [{ } info, ..])
+        ArtikelInfo? info = null;
+        if (Listenregeln.Leer(anfrage.Artikel) is { } gesucht)
         {
-            return Kein($"Den Artikel {anfrage.Artikel} gibt es nicht.");
+            if (await artikelstamm.LesenAsync([gesucht], ct) is not [{ } gelesen, ..])
+            {
+                return Kein($"Den Artikel {gesucht} gibt es nicht.");
+            }
+            info = gelesen;
         }
-        var artikel = Artikel(info, anfrage.Index);
-        if (artikel is null)
+
+        Preisfallbasis basis;
+        if (anfrage.Zuschnitt is { } mass)
+        {
+            var (zuschnitt, grund) = await ZuschnittAsync(mass, anfrage.Menge, info, artikelstamm, ct);
+            if (zuschnitt is null)
+            {
+                return Kein(grund!);
+            }
+            basis = zuschnitt;
+        }
+        else if (info is null)
+        {
+            return Kein("Der Artikel fehlt.");
+        }
+        else if (Artikel(info, anfrage.Index) is { } artikel)
+        {
+            basis = new(artikel, anfrage.Menge, null, [], Standardware(info, anfrage.Menge));
+        }
+        else
         {
             return Kein($"Das Gewicht von Artikel {info.Nummer} vor dem Hobeln lässt sich nicht rechnen; Maße und Dichte prüfen.");
         }
 
-        KundeInfo? kunde = null;
-        List<string> kunden = [];
-        if (Listenregeln.Leer(anfrage.Kunde) is { } gefragt)
+        var (kunde, ohneKunde) = await KundeAsync(anfrage.Kunde, ct);
+        if (ohneKunde is not null)
         {
-            if (dienste.GetService<IKundenAuskunft>() is not { } kundenstamm)
-            {
-                return Kein("Ohne das Modul Partner gibt es keine Kundenpreise.");
-            }
-            kunde = await kundenstamm.LesenAsync(gefragt, ct);
-            if (kunde is null)
-            {
-                return Kein($"Den Kunden {gefragt} gibt es nicht.");
-            }
-            // Blätter eines ersetzten Satzes gelten weiter, bis sie jemand unter dem neuen erneuert; gleich, nach welcher Nummer gefragt wird.
-            kunden = [kunde.Nummer, .. kunde.FruehereNummern];
+            return Kein(ohneKunde);
         }
+        var ergebnis = await FindenAsync(anfrage, basis, kunde, ct);
+        if (ergebnis is not { Preis: { } preis, Position: { } position })
+        {
+            return ergebnis with { Hinweise = [.. basis.Hinweise, .. ergebnis.Hinweise], Zuschnitt = basis.Zuschnitt, Ware = basis.Ware };
+        }
+        // Ein Preis für den Artikel selbst enthält Sägen und Hobeln; die Pauschalen gelten nur zu Preisen der Preisgruppe.
+        var alsZuschnitt = info is { Ausgangsartikel: not null } && preis.Herkunft.Quelle is Preisquelle.KundePreisgruppe or Preisquelle.StandardPreisgruppe;
+        decimal Stueck(Menge m) => alsZuschnitt && Umrechner.Umrechnen(m, "STK", basis.Artikel.Umrechnung) is { Ok: true, Wert: var stueck } ? stueck.Wert : 0m;
+        var standard = Stueck(basis.Menge);
+        var teile = anfrage.Menge.Wert;
+        return ergebnis with
+        {
+            Hinweise = [.. basis.Hinweise, .. ergebnis.Hinweise],
+            Ware = basis.Ware,
+            Zuschnitt = basis.Zuschnitt is { } z ? z with { WertJeTeil = preis.Positionswert / teile } : null,
+            Position = position with
+            {
+                Zuschnitte = basis.Zuschnitt?.Zuschnitte ?? standard,
+                Gehobelt = basis.Zuschnitt is { AbtragMm: > 0 } || (standard > 0 && info?.EndstaerkeMm is not null),
+                // Die Preisfindung zählt Zuschnitte, gefragt sind Teile.
+                Groessere = basis.Zuschnitt is { TeileJeZuschnitt: var je }
+                    ? [.. position.Groessere.Select(g => g with { Menge = Zuschnittregeln.KleinsteTeile(g.Menge, je), Zuschnitte = g.Menge }).Where(g => g.Menge <= Zuschnittregeln.StueckMax)]
+                    : [.. position.Groessere.Select(g => g with { Zuschnitte = Stueck(new(g.Menge, g.Einheit)) })],
+            },
+        };
+    }
 
+    public async Task<Belegregeln> BelegregelnAsync(Beleganfrage anfrage, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(anfrage);
+        var (kunde, fehlt) = await KundeAsync(anfrage.Kunde, ct);
+        var einstellung = await EinstellungEndpunkte.LesenAsync(db, ct);
+        var ergebnis = Belegrechnung.Rechne(anfrage, Nummern(kunde), await RegelnAsync(Nummern(kunde), ct),
+            new(kunde?.Mindestauftragswert.BetragEuro, kunde?.Mindestauftragswert.Herkunft == Mindestwertherkunft.Kunde, einstellung.Mindermenge, einstellung.Mindermengenpauschale));
+        return fehlt is null ? ergebnis : ergebnis with { Hinweise = [new(Preishinweisart.ZuschlagFehlt, $"{fehlt} Mindestauftragswert und Zuschläge des Kunden fehlen.", true), .. ergebnis.Hinweise] };
+    }
+
+    private async Task<Preisergebnis> FindenAsync(Preisanfrage anfrage, Preisfallbasis basis, KundeInfo? kunde, CancellationToken ct)
+    {
+        var artikel = basis.Artikel;
+        // Blätter eines ersetzten Satzes gelten weiter, bis sie jemand unter dem neuen erneuert; gleich, nach welcher Nummer gefragt wird.
+        var kunden = Nummern(kunde);
         var koepfe = await db.Preislisten.AsNoTracking()
             .Where(l => l.Preisart == anfrage.Preisart && l.Status == Listenstatus.Freigegeben && l.GueltigAb <= anfrage.Stichtag && (l.Kunde == null || kunden.Contains(l.Kunde)))
             .ToListAsync(ct);
@@ -60,14 +115,134 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
                 || (z.Werkstoff == werkstoff && z.Form == form && (z.DickeVon == null || z.DickeVon <= dicke) && (z.DickeBis == null || z.DickeBis >= dicke)))).ToListAsync(ct))
             .ToLookup(z => z.ListeId);
         var einstellung = await EinstellungEndpunkte.LesenAsync(db, ct);
-        var ergebnis = Preisfindung.Finde(new(anfrage.Stichtag, anfrage.Menge, artikel, anfrage.Preismenge, kunde?.Waehrung, kunde?.Nummer), [.. koepfe.Select(l => l.ZuDomain(zeilen[l.Id]))],
-            einstellung.AbgelaufenesKundenblatt);
+        var teuerung = artikel.Material is { } material ? Zuschlagsregeln.Finde(await RegelnAsync(kunden, ct), Zuschlagsart.Materialteuerung, kunden, material, anfrage.Stichtag) : null;
+        var ergebnis = Preisfindung.Finde(new(anfrage.Stichtag, basis.Menge, artikel, anfrage.Preismenge, kunde?.Waehrung, kunde?.Nummer), [.. koepfe.Select(l => l.ZuDomain(zeilen[l.Id]))],
+            einstellung.AbgelaufenesKundenblatt, einstellung.Rundung, teuerung);
         var text = kunde?.ErsetztFuer is { } alt ? $"Kunde {alt} ist durch {kunde.Nummer} {kunde.Kurzname} ersetzt."
             : ergebnis.Preis is { Herkunft: var h } && koepfe.Find(l => l.Nummer == h.Liste && l.Versionsnummer == h.Version) is { Kunde: { } blattkunde } blatt && blattkunde != kunde?.Nummer
                 ? $"Kundenblatt {blatt.Kennung} steht noch unter der ersetzten Nummer {blattkunde}."
                 : null;
         return text is null ? ergebnis : ergebnis with { Hinweise = [new(Preishinweisart.KundeErsetzt, text, false), .. ergebnis.Hinweise] };
     }
+
+    private static List<string> Nummern(KundeInfo? kunde) => kunde is null ? [] : [kunde.Nummer, .. kunde.FruehereNummern];
+
+    /// <summary>Kunde oder der Grund, warum er fehlt; beides null ohne Kundennummer.</summary>
+    private async Task<(KundeInfo? Kunde, string? Fehlt)> KundeAsync(string? nummer, CancellationToken ct)
+    {
+        if (Listenregeln.Leer(nummer) is not { } gefragt)
+        {
+            return default;
+        }
+        if (dienste.GetService<IKundenAuskunft>() is not { } kundenstamm)
+        {
+            return (null, "Ohne das Modul Partner gibt es keine Kundenpreise.");
+        }
+        return await kundenstamm.LesenAsync(gefragt, ct) is { } kunde ? (kunde, null) : (null, $"Den Kunden {gefragt} gibt es nicht.");
+    }
+
+    private async Task<IReadOnlyList<Zuschlagsregel>> RegelnAsync(List<string> kunden, CancellationToken ct) =>
+        (await db.Regeln.AsNoTracking().Where(r => r.Kunde == null || kunden.Contains(r.Kunde)).ToListAsync(ct)).ConvertAll(r => r.ZuDomain());
+
+    /// <summary>
+    /// Zuschnitt nach Maß: sucht die Platte, prüft die Stärke und rechnet kg und m² je Zuschnitt aus der Dicke der Platte. Der zweite Wert sagt, warum es nicht geht.
+    /// </summary>
+    private async Task<(Preisfallbasis? Basis, string? Grund)> ZuschnittAsync(Zuschnittanfrage z, Menge menge, ArtikelInfo? info, IArtikelAuskunft artikelstamm, CancellationToken ct)
+    {
+        if (Zuschnittregeln.Pruefe(z, info is not null) is { Count: > 0 } fehler)
+        {
+            return (null, string.Join(" ", fehler.Values));
+        }
+        if (menge.Einheit != "STK" || menge.Wert is < 1 or > Zuschnittregeln.StueckMax || decimal.Truncate(menge.Wert) != menge.Wert)
+        {
+            return (null, "Zuschnitte werden in ganzen Stück angefragt.");
+        }
+        if (info is null)
+        {
+            var (gefunden, grund) = await PlatteAsync(z, artikelstamm, ct);
+            if (grund is not null)
+            {
+                return (null, grund);
+            }
+            info = gefunden;
+        }
+        else if (info.Form is not ("Platte" or "Blech") || info.Ausgangsartikel is not null || info.Zeichnungsteil || info.NenndickeMm is null)
+        {
+            return (null, $"Artikel {info.Nummer} ist keine Platte, aus der sich zuschneiden lässt.");
+        }
+        var dicke = info?.NenndickeMm ?? z.AusgangsdickeMm!.Value;
+        var staerke = z.StaerkeMm ?? dicke;
+        var platte = info is null ? null : AlsPlatte(info);
+        if (Zuschnittregeln.Verhaeltnis(staerke, dicke, platte?.Pressblank ?? false) is { } geht)
+        {
+            return (null, geht);
+        }
+        var (oberflaeche, offen) = Zuschnittregeln.Oberflaeche(info?.Form ?? Plattenform, info?.Oberflaeche, Listenregeln.Leer(z.Oberflaeche), staerke < dicke);
+        if (offen is not null)
+        {
+            return (null, offen);
+        }
+        var werkstoff = info is null ? await WerkstoffAsync(z.Werkstoff!, ct) : null;
+        if (info is null && werkstoff is null)
+        {
+            return (null, $"Den Werkstoff {z.Werkstoff} gibt es nicht.");
+        }
+        var (form, dichte) = info is null ? (Plattenform, werkstoff!.DichteGcm3) : (info.Form, info.DichteGcm3);
+        var rechner = dienste.GetService<IHalbzeugrechner>();
+        if (rechner?.Zuschnitt(form, new(dicke, Laenge: z.LaengeMm, Breite: z.BreiteMm), dichte) is not { Fehler.Count: 0, Kg: > 0 and var kg }
+            || rechner.Zuschnitt(form, new(staerke, Laenge: z.LaengeMm, Breite: z.BreiteMm), dichte) is not { Fehler.Count: 0, Kg: var fertig })
+        {
+            return (null, "Das Gewicht des Zuschnitts lässt sich nicht rechnen; Maße und Dichte prüfen.");
+        }
+        var (zuschnitte, frei) = Zuschnittregeln.Anzahl((int)menge.Wert, z.TeileJeZuschnitt);
+        var angabe = new Zuschnittangabe(info?.Nummer, dicke, staerke, dicke - staerke, zuschnitte, z.TeileJeZuschnitt, frei, kg, fertig * zuschnitte, null);
+        var artikel = new Preisartikel(info?.Nummer ?? "", null, info?.Werkstoff ?? werkstoff!.Nummer, info is null ? Listenregeln.Leer(z.Sorte) : info.Sorte, form, info is null ? Listenregeln.Leer(z.Farbe) : info.Farbe,
+            oberflaeche, dicke, new("STK", [new("KG", kg, 1m), new("M2", z.LaengeMm * z.BreiteMm / 1_000_000m, 1m)]), NachMass: true);
+        var ware = Zuschnittregeln.Ware(new(artikel.Werkstoff!, artikel.Sorte, artikel.Farbe, info?.Rezyklat, z.LaengeMm, z.BreiteMm, staerke, z.DickentoleranzMm, oberflaeche, Listenregeln.Leer(z.Kante), zuschnitte, 0m, fertig, ""));
+        return (new(artikel, new Menge(zuschnitte, "STK"), angabe, Zuschnittregeln.Hinweise(angabe, platte, z), ware), null);
+    }
+
+    /// <summary>Platte zu Werkstoff, Sorte und Farbe. Beides null: keine im Artikelstamm, aber die Dicke ist vorgegeben.</summary>
+    private static async Task<(ArtikelInfo? Platte, string? Grund)> PlatteAsync(Zuschnittanfrage z, IArtikelAuskunft artikelstamm, CancellationToken ct)
+    {
+        var werkstoff = z.Werkstoff!.Trim();
+        var alle = await artikelstamm.PlattenAsync(werkstoff, ct);
+        var sorte = Listenregeln.Leer(z.Sorte);
+        var sorten = alle.Select(a => a.Sorte).OfType<string>().Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToList();
+        if (sorte is null && sorten.Count > 0 && (sorten.Count > 1 || alle.Any(a => a.Sorte is null)))
+        {
+            return (null, $"Die Sorte angeben: {string.Join(", ", sorten)}.");
+        }
+        var passend = sorte is null ? alle : [.. alle.Where(a => Listenregeln.Gleich(a.Sorte, sorte))];
+        var platten = passend.Select(AlsPlatte).ToList();
+        if (Zuschnittregeln.Waehle(platten, z) is not { } gewaehlt)
+        {
+            if (Zuschnittregeln.OberflaecheOffen(platten, z))
+            {
+                return (null, Zuschnittregeln.OberflaecheFrage);
+            }
+            return z.AusgangsdickeMm is not null ? default
+                : (null, $"Für {Preistext.Menge(z.StaerkeMm!.Value, "MM")} gibt es im Artikelstamm keine passende Platte aus {string.Join(' ', new[] { werkstoff, sorte, Listenregeln.Leer(z.Farbe) }.OfType<string>())}. Die Dicke der Platte vorgeben, aus der der Zuschnitt entsteht.");
+        }
+        if (Listenregeln.Leer(z.Farbe) is null && passend.Where(a => a.NenndickeMm == gewaehlt.DickeMm && AlsPlatte(a).Pressblank == gewaehlt.Pressblank).Select(a => a.Farbe ?? "ohne Farbe").Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToList() is { Count: > 1 } farben)
+        {
+            return (null, $"Die Farbe angeben: {string.Join(", ", farben)}.");
+        }
+        return Zuschnittregeln.OberflaecheOffen(platten, z) ? (null, Zuschnittregeln.OberflaecheFrage) : (passend.First(a => a.Nummer == gewaehlt.Nummer), null);
+    }
+
+    /// <summary>Standardzuschnitt: Material und Oberfläche erbt er von seiner Platte; mit Endstärke ist er gehobelt.</summary>
+    private static Zuschnittware? Standardware(ArtikelInfo a, Menge menge) =>
+        a is { Ausgangsartikel: not null, Werkstoff: { } werkstoff, NenndickeMm: { } dicke, Masse: { Laenge: { } laenge, Breite: { } breite } }
+        && Umrechner.Umrechnen(menge, "STK", a.Umrechnung) is { Ok: true, Wert: var stueck } && Umrechner.Umrechnen(new Menge(1m, "STK"), "KG", a.Umrechnung) is { Ok: true, Wert: var kg }
+            ? Zuschnittregeln.Ware(new(werkstoff, a.Sorte, a.Farbe, a.Rezyklat, laenge, breite, a.EndstaerkeMm ?? dicke, a.DickentoleranzMm, a.EndstaerkeMm is null ? a.Oberflaeche : Zuschnittregeln.Gehobelt, a.Kantenausfuehrung,
+                stueck.Wert, 0m, kg.Wert, ""))
+            : null;
+
+    private static Platte AlsPlatte(ArtikelInfo a) => new(a.Nummer, a.NenndickeMm ?? 0m, a.Farbe, a.Oberflaeche == Zuschnittregeln.Pressblank, a.Rezyklat == "Neuware", a.Masse?.Laenge, a.Masse?.Breite);
+
+    private async Task<WerkstoffInfo?> WerkstoffAsync(string nummer, CancellationToken ct) =>
+        dienste.GetService<IWerkstoffAuskunft>() is { } stamm && await stamm.LesenAsync([nummer.Trim()], ct) is [var w, ..] ? w : null;
 
     /// <summary>
     /// Gehobelter Zuschnitt: Bezahlt wird die Platte, aus der er entsteht, also das Gewicht vor dem Hobeln. Der Artikel selbst wiegt weniger; deshalb ersetzt
@@ -88,6 +263,9 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
     }
 
     private static Preisergebnis Kein(string grund) => new(null, grund, [], []);
+
+    /// <summary>Was die Preisfindung braucht: der Artikel oder Zuschnitt und die Menge, die bezahlt wird.</summary>
+    private sealed record Preisfallbasis(Preisartikel Artikel, Menge Menge, Zuschnittangabe? Zuschnitt, IReadOnlyList<Preishinweis> Hinweise, Zuschnittware? Ware);
 }
 
 /// <summary>Preisauskunft (VK33).</summary>
@@ -98,18 +276,33 @@ internal static class AuskunftEndpunkte
     public static void MapAuskunft(this RouteGroupBuilder api) =>
         api.MapPost("/auskunft", FragenAsync).Berechtigung(PreiseBerechtigungen.ListeSehen);
 
-    private static async Task<IResult> FragenAsync(Auskunftseingabe e, IPreisAuskunft auskunft, CancellationToken ct)
+    private static async Task<IResult> FragenAsync(Auskunftseingabe e, IPreisAuskunft auskunft, IBerechtigungen rechte, CancellationToken ct)
     {
         var fehler = new Dictionary<string, string>();
-        if (Listenregeln.Leer(e.Artikel) is null)
+        var artikel = Listenregeln.Leer(e.Artikel);
+        Zuschnittanfrage? zuschnitt = null;
+        if (e.Zuschnitt is { } z)
+        {
+            zuschnitt = new(z.LaengeMm ?? 0m, z.BreiteMm ?? 0m, z.StaerkeMm, z.AusgangsdickeMm, z.TeileJeZuschnitt ?? 1, Listenregeln.Leer(z.Werkstoff), Listenregeln.Leer(z.Sorte), Listenregeln.Leer(z.Farbe),
+                Listenregeln.Leer(z.Oberflaeche), z.DickentoleranzMm, Listenregeln.Leer(z.Kante));
+            foreach (var (feld, text) in Zuschnittregeln.Pruefe(zuschnitt, artikel is not null))
+            {
+                fehler[$"zuschnitt.{feld}"] = text;
+            }
+            if (e.Menge is { } m && decimal.Truncate(m) != m)
+            {
+                fehler["menge"] = "Zuschnitte werden in ganzen Stück angefragt.";
+            }
+        }
+        else if (artikel is null)
         {
             fehler["artikel"] = "Der Artikel fehlt.";
         }
-        if (e.Menge is null or <= 0 or > Listenregeln.MengeMax)
+        if (e.Menge is null or <= 0 or > Listenregeln.MengeMax || (zuschnitt is not null && e.Menge > Zuschnittregeln.StueckMax))
         {
             fehler["menge"] = "Eine Menge größer als 0 angeben.";
         }
-        if (Listenregeln.Leer(e.Einheit) is null)
+        if (zuschnitt is null && Listenregeln.Leer(e.Einheit) is null)
         {
             fehler["einheit"] = "Die Einheit fehlt.";
         }
@@ -121,7 +314,22 @@ internal static class AuskunftEndpunkte
         {
             return Antworten.Ungueltig(Was, fehler);
         }
-        var einheit = e.Einheit!.Trim().ToUpperInvariant();
-        return Results.Ok(await auskunft.PreisAsync(new(e.Stichtag ?? ListenEndpunkte.Heute(), new Menge(e.Menge!.Value, einheit), e.Artikel!.Trim(), Listenregeln.Leer(e.Kunde), Listenregeln.Leer(e.Index), e.Preismenge), ct));
+        var einheit = zuschnitt is null ? e.Einheit!.Trim().ToUpperInvariant() : "STK";
+        var (tag, kunde) = (e.Stichtag ?? ListenEndpunkte.Heute(), Listenregeln.Leer(e.Kunde));
+        var ergebnis = await auskunft.PreisAsync(new(tag, new Menge(e.Menge!.Value, einheit), artikel, kunde, Listenregeln.Leer(e.Index), e.Preismenge, Zuschnitt: zuschnitt), ct);
+        Belegregeln? beleg = null;
+        if (ergebnis is { Position: { } position, Preis: { } preis })
+        {
+            beleg = await auskunft.BelegregelnAsync(new(tag, [position], kunde, preis.Waehrung), ct);
+            // Den Mindestauftragswert schützt das Modul Partner; die Zeile würde ihn verraten.
+            if (kunde is not null && !await rechte.HatAsync(PartnerFeldrechte.KonditionenSehen, ct))
+            {
+                IReadOnlyList<Zuschlagszeile> offen = [.. beleg.Zeilen.Where(b => b.Art != Zuschlagsart.Mindermenge)];
+                beleg = new(offen, beleg.Warenwert, beleg.Warenwert + offen.Sum(b => b.Betrag),
+                    [.. beleg.Hinweise, new(Preishinweisart.ZuschlagFehlt, "Ohne das Recht, Konditionen zu sehen, fehlt hier der Mindestauftragswert des Kunden.", true)])
+                { Mengenvorteile = beleg.Mengenvorteile };
+            }
+        }
+        return Results.Ok(new Auskunftsausgabe(ergebnis.Preis, ergebnis.KeinPreis, ergebnis.Hinweise, ergebnis.Rechenweg, ergebnis.Zuschnitt, beleg, ergebnis.Ware));
     }
 }

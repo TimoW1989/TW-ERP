@@ -8,7 +8,7 @@ test.beforeAll(async ({ request }) => {
 
 const FAELLE = [
   ...(['light', 'dark'] as const).flatMap((theme) => PREISANSICHTEN.map((a) => ({ a, theme, breite: 0, datei: `preise-${a.name}-${theme}` }))),
-  ...PREISANSICHTEN.filter((a) => ['anlegen', 'anzeigen', 'auskunft'].includes(a.name)).map((a) => ({ a, theme: 'light' as const, breite: 1280, datei: `preise-${a.name}-1280` })),
+  ...PREISANSICHTEN.filter((a) => ['anlegen', 'anzeigen', 'auskunft', 'matrix', 'zuschnitt', 'mengenhinweis', 'regeln'].includes(a.name)).map((a) => ({ a, theme: 'light' as const, breite: 1280, datei: `preise-${a.name}-1280` })),
 ]
 for (const { a, theme, breite, datei } of FAELLE) {
   test(`Preise ${datei}`, async ({ page, request }) => {

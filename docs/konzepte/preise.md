@@ -1,6 +1,6 @@
 # Konzept Verkaufspreise (`preise`)
 
-Stand 23.12.2026. Fragen in Abschnitt 13 entschieden, Paket 1 gebaut (Annahmen im [Backlog](../BACKLOG.md#annahmen)). Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `preise`, Schicht 2), Leitplanken B5, B6, B7,
+Stand 23.12.2026. Fragen in Abschnitt 13 entschieden, Paket 1 gebaut (Annahmen im [Backlog](../BACKLOG.md#annahmen)), Paket 2 gebaut ([Stand und Annahmen](../welle6-preise.md)). Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `preise`, Schicht 2), Leitplanken B5, B6, B7,
 B14, F7, F8, F9, F15, F16, T2, T12, Q5, Backlog 2e.12, Konzepte [Partner](partner.md), [Kalkulation Ausbau](kalkulation-ausbau.md) (6.2, 6.3),
 [Platten](plattenbearbeitung.md), [Artikelanlage](artikelanlage.md), [Automatisierung](automatisierung.md) (Zeilen 4, 16), [Angebot](angebot.md).
 
@@ -93,7 +93,8 @@ Regeln:
 3. **Staffel:** maßgeblich ist die Menge der Position in der Einheit der Basis (bei kg-Preisen das Gewicht der ganzen Position). „Ab“ heißt größer oder gleich.
 4. **Zuschnitt:** Gewicht aus `IHalbzeugrechner` mit der **Ausgangsdicke**; die Endstärke ändert den Preis nicht (bestätigt, Konzept Platten). Eine Hobelpauschale
    ist eine eigene Regel und ab Werk aus.
-5. **Preissprung:** Kostet die nächste Staffelstufe für die ganze Position weniger als die aktuelle Menge, sagt das der Hinweis („ab 100 kg günstiger“).
+5. **Preissprung:** Kostet eine größere Menge insgesamt weniger, nennt die Auskunft die kleinste solche Menge mit Gesamtpreis und Ersparnis. Der Hinweis ist nur für den Vertrieb, steht nie auf
+   einem Dokument und entfällt, wenn Auffüllen oder Zuschläge den Vorteil im Beleg aufheben (Entscheidung 23.12.2026).
 6. **Herkunft bleibt am Beleg (B7):** Der Beleg speichert Preis, Herkunft und Rechenweg als Stand von damals. Ändert sich die Liste, zeigt der Beleg die Abweichung
    und übernimmt nur per Knopf.
 7. **Stichtag:** Im Angebot das Angebotsdatum; für den Auftrag siehe Frage 3.
@@ -202,7 +203,7 @@ gültig 01.01.–30.06.2027. Rundung auf Cent kaufmännisch.
 | 2 | 4 Stück, Standard | 46,5 kg < 100 kg → 6,80; 11,625 × 6,80 = 79,05; × 4 | 79,05 €/Stk, 316,20 € |
 | 3 | 10 Stück, Standard | 116,25 kg ≥ 100 kg → 6,20; 11,625 × 6,20 = 72,075 → 72,08; × 10 | 72,08 €/Stk, 720,80 € (ungerundet wären es 720,75 €) |
 | 4 | Staffelgrenze genau | 100,000 kg → Stufe „ab 100“; 99,999 kg → Stufe „ab 0“ | 6,20 bzw. 6,80 €/kg |
-| 5 | Preissprung | 99 kg × 6,80 = 673,20 €; 100 kg × 6,20 = 620,00 € | Hinweis „ab 100 kg günstiger“ |
+| 5 | Preissprung | 99 kg × 6,80 = 673,20 €; 100 kg × 6,20 = 620,00 € | interner Hinweis: 100 kg, 53,20 € weniger |
 | 6 | 4 Stück, Kundenblatt, Stichtag 15.03.2027 | 11,625 × 6,50 = 75,5625 → 75,56; × 4 | 302,24 €, Herkunft Kundenblatt |
 | 7 | wie 6, Stichtag 01.07.2027 | Kundenblatt abgelaufen → Standard | 316,20 € mit Warnung und Aufgabe |
 | 8 | Endstärke 23 mm aus 25 mm | Gewicht mit Ausgangsdicke 25 mm | wie Nr. 2 |

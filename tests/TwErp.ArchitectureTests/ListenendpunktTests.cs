@@ -149,6 +149,9 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/preise/listen/nummer/{nummer}"] = "ein Objekt mit höchstens 1.000 Zeilen",
         ["/api/preise/listen/{id:guid}/aenderungen"] = Protokoll,
         ["/api/preise/einstellung"] = EinObjekt,
+        ["/api/preise/einstellung/aenderungen"] = Protokoll,
+        ["/api/preise/regeln"] = "wenige Zuschläge je Art, Preisgruppe und Kunde: " + KleinerStamm,
+        ["/api/preise/regeln/{id:guid}/aenderungen"] = Protokoll,
 
         ["/api/ressourcen/arbeitsplaetze"] = KleinerStamm,
         ["/api/ressourcen/arbeitsplaetze/{id:guid}"] = EinObjekt,

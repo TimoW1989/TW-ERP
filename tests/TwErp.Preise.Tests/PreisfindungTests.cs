@@ -67,18 +67,67 @@ public class PreisfindungTests
         // 99 × 6,80 = 673,20 €; 100 × 6,20 = 620,00 €.
         var e = Finde(99, "KG", Maerz, StandardPlatte);
         Assert.Equal(673.20m, Preis(e).Positionswert);
-        var h = Assert.Single(e.Hinweise);
-        Assert.Equal((Preishinweisart.StaffelGuenstiger, "Ab 100 kg günstiger: 620,00 € statt 673,20 €."), (h.Art, h.Text));
+        Assert.Equal((100m, "KG", 620.00m, 53.20m), Vorteil(e));
+        // Nur intern: weder Hinweis noch Rechenweg nennen ihn.
+        Assert.Empty(e.Hinweise);
+        Assert.DoesNotContain(e.Rechenweg, s => $"{s.Rechnung} {s.Ergebnis}".Contains("620", StringComparison.Ordinal));
     }
 
     [Fact]
     public void Preissprung_rechnet_mit_ganzen_Stuecken()
     {
         // Jetzt 8 Stk: 93 kg, 8 × 79,05 = 632,40 €. 100 kg ÷ 11,625 = 8,6 → 9 Stk: 9 × 72,08 = 648,72 €, also kein Hinweis.
-        Assert.Empty(Finde(8, "STK", Maerz, StandardPlatte).Hinweise);
+        Assert.Null(Vorteil(Finde(8, "STK", Maerz, StandardPlatte)));
         // Mit 5,00 ab 100 kg: 11,625 × 5 = 58,125 → 58,13; × 9 = 523,17 €.
-        var h = Assert.Single(Finde(8, "STK", Maerz, Standard(Gruppe(1, 20, 30, (0, 6.80m), (100, 5m)))).Hinweise);
-        Assert.Equal("Ab 9 Stk (100 kg) günstiger: 523,17 € statt 632,40 €.", h.Text);
+        Assert.Equal((9m, "STK", 523.17m, 109.23m), Vorteil(Finde(8, "STK", Maerz, Standard(Gruppe(1, 20, 30, (0, 6.80m), (100, 5m))))));
+    }
+
+    private static (decimal, string, decimal, decimal)? Vorteil(Preisergebnis e) => e.Position!.Groessere is [var g, ..] ? (g.Menge, g.Einheit, g.Gesamtpreis, g.Ersparnis) : null;
+
+    /// <summary>400 × 400 × 20 mm = 3.200 cm³ × 0,93 = 2,976 kg je Stück.</summary>
+    private static Preisergebnis Klein(decimal stueck, params (decimal Ab, decimal Preis)[] staffel) =>
+        Preisfindung.Finde(new(Maerz, new(stueck, "STK"), Zuschnitt() with { Umrechnung = new("STK", [new("KG", 2.976m, 1m)]) }), [Standard(Gruppe(1, 20, 30, staffel))]);
+
+    [Theory]
+    // 2,976 × 6,80 = 20,2368 → 20,24 €; × 33 = 667,92 € (98,208 kg). 2,976 × 6,20 = 18,4512 → 18,45 €; × 34 = 627,30 € (101,184 kg).
+    [InlineData(33, 667.92, 34.0)]
+    [InlineData(31, 627.44, 34.0)] // 14 Cent mehr als 34 Stück
+    [InlineData(30, 607.20, null)]
+    [InlineData(34, 627.30, null)] // Staffel erreicht, keine höhere
+    public void Abnahmebeispiel_33_Stueck_kosten_mehr_als_34(int stueck, double positionswert, double? ab)
+    {
+        var e = Klein(stueck, (0, 6.80m), (100, 6.20m));
+        Assert.Equal((decimal)positionswert, Preis(e).Positionswert);
+        Assert.Equal(ab is null ? null : ((decimal)ab, "STK", 627.30m, (decimal)positionswert - 627.30m), Vorteil(e));
+    }
+
+    [Fact]
+    public void Mehrere_Grenzen_nennen_die_kleinste_guenstigere_Menge()
+    {
+        // 30 Stk = 607,20 €. 34 Stk zu 6,20 = 627,30 € hilft nicht; 200 kg ÷ 2,976 = 67,2 → 68 Stk zu 2,90: 8,6304 → 8,63 × 68 = 586,84 €.
+        Assert.Equal((68m, "STK", 586.84m, 20.36m), Vorteil(Klein(30, (0, 6.80m), (100, 6.20m), (200, 2.90m))));
+        // Helfen beide, stehen beide da, die kleinere zuerst.
+        Assert.Equal([34m, 68m], Klein(33, (0, 6.80m), (100, 6.20m), (200, 2.90m)).Position!.Groessere.Select(g => g.Menge));
+    }
+
+    [Fact]
+    public void Genau_auf_der_Grenze_zaehlt_die_Menge_ohne_Aufschlag()
+    {
+        // 3 kg je Stück, Staffel ab 99 kg: 33 Stk treffen sie genau. 32 × 30,00 = 960 €, 33 × 27,00 = 891 €.
+        var artikel = Zuschnitt() with { Umrechnung = new("STK", [new("KG", 3m, 1m)]) };
+        var liste = Standard(Gruppe(1, 20, 30, (0, 10m), (99, 9m)));
+        Assert.Equal((33m, "STK", 891m, 69m), Vorteil(Preisfindung.Finde(new(Maerz, new(32, "STK"), artikel), [liste])));
+        Assert.Null(Vorteil(Preisfindung.Finde(new(Maerz, new(33, "STK"), artikel), [liste])));
+        // Derselbe Betrag ist kein Vorteil: 9 × 10 = 10 × 9.
+        Assert.Null(Vorteil(Finde(9, "KG", Maerz, Standard(Gruppe(1, 20, 30, (0, 10m), (10, 9m))))));
+    }
+
+    [Fact]
+    public void Der_Mindestpreis_der_Zeile_kann_den_Vorteil_aufheben()
+    {
+        var zeile = Gruppe(1, 20, 30, (0, 6.80m), (100, 6.20m));
+        Assert.Null(Vorteil(Finde(99, "KG", Maerz, Standard(zeile with { Mindestpreis = 700m }))));
+        Assert.Equal((100m, "KG", 650m, 23.20m), Vorteil(Finde(99, "KG", Maerz, Standard(zeile with { Mindestpreis = 650m }))));
     }
 
     [Fact]

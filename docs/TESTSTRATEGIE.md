@@ -543,7 +543,7 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/ueberfuehrung.visual.ts` (Ansichten in `e2e/ueberfuehrung-ansichten.ts`) |
 | Kundenname als Text mit Vorschlägen aus dem Stamm (Artikel, Vorartikel, Kalkulation, Betriebsmittel); Teiltreffer ersetzen nie den getippten Namen; ohne Recht oder Antwort gewöhnliches Feld | `Kundenname.test.tsx`, `e2e/zusammenspiel.spec.ts` |
 
-## Verkaufspreise (`preise`, Paket 1)
+## Verkaufspreise (`preise`, Pakete 1 und 2)
 
 | Kriterium | Test |
 |---|---|
@@ -554,7 +554,13 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Blätter unter einer ersetzten Kundennummer gelten für den Nachfolger; sein eigenes Blatt geht vor | `PreiseDatenbankTests` |
 | Rechte je Rolle; Preise im Protokoll nur mit Recht | `PreiseHostTests`, `PreiseDatenbankTests` |
 | Migration zurück und vor; Auskunft bei 200 Listen und 50.000 Zeilen unter 50 ms (Median) | `PreiseDatenbankTests` |
-| Bedienung mit Tastatur, Konflikt, Rollen; axe und Bilder hell/dunkel, auch 1280 px | `preise.test.ts`, `e2e/preise.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/preise.visual.ts` (Ansichten in `e2e/preise-ansichten.ts`) |
+| Zuschnitt: Platte und Zwischenstärke wählen, Gewicht vor dem Hobeln, ganze Zuschnitte, Rundungsstufe, Mindestpreis; Beispiele 1, 2, 6, 8 und 15 | `ZuschnittTests`, `PreiseDatenbankTests` „Zuschnitt_…“ |
+| Zuschnitt für den Beleg: Material, Endmaß, Oberfläche, Kanten; gehobelt oder pressblank wird gefragt, nie geraten; Zwischenstärke immer gehobelt | `ZuschnittTests`, `PreiseDatenbankTests`, `PreisauskunftPage.test.tsx`, `e2e/preise.spec.ts` |
+| Belegzeilen: Beispiele 10 bis 14, 180 € bei 250 € → 70 €, genau 250 €, eigener Wert, 0; feste Reihenfolge, Mindestauftragswert hängt nie an Zuschlägen | `BelegrechnungTests`, `BelegregelnEigenschaftsTests` (FsCheck) |
+| Größere Menge billiger: 33 Stk 667,92 €, 34 Stk 627,30 €; Grenze, mehrere Grenzen, Mindestauftragswert; gleich der Vollsuche; nie in Hinweis, Rechenweg oder Belegzeile | `PreisfindungTests`, `BelegrechnungTests`, FsCheck in beiden Eigenschaftstests |
+| Matrix: Zeilen und Zellen sind dieselben Daten, Pfeile, F2, Einfügen aus einem Tabellenprogramm | `preismatrix.test.ts`, `Preismatrix.test.tsx`, `e2e/preise.spec.ts` |
+| Migration vom Stand von Paket 1 mit Daten: Listen bleiben, Vorgaben Cent und Auffüllen | `PreiseDatenbankTests` „Migration_vom_vorigen_Stand…“ |
+| Bedienung mit Tastatur, Konflikt, Rollen; axe und Bilder hell/dunkel, auch 1280 px | `preise.test.ts`, `PreisauskunftPage.test.tsx`, `PreisregelnPage.test.tsx`, `e2e/preise.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/preise.visual.ts` (Ansichten in `e2e/preise-ansichten.ts`) |
 
 ## Datenbankverbindungen und unerwartete Fehler
 

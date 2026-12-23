@@ -888,8 +888,16 @@ Andere Module fragen über `IPreisAuskunft.PreisAsync`; das Ergebnis trägt Prei
 | GET, POST, PUT, DELETE | `/listen[/{id}]`, `/listen/nummer/{nummer}`, `…/aenderungen` | Entwurf anlegen, ändern, löschen; Freigegebenes ist unveränderlich (`preise.liste.aendern`) |
 | POST | `/listen/{id}/version` | neue Version als Entwurf |
 | POST | `/listen/{id}/freigeben`, `…/zurueckziehen` | `{ version, grund? }` (`preise.liste.freigeben`) |
-| POST | `/auskunft` | `{ artikel, index?, kunde?, menge, einheit, stichtag?, preismenge? }` → Preis mit Rechenweg |
-| GET, PUT | `/einstellung` | Verhalten bei abgelaufenem Kundenblatt, Freigabe durch eine zweite Person, Vorgabe der Basis (Ändern: `preise.regel.aendern`) |
+| POST | `/auskunft` | `{ artikel, index?, kunde?, menge, einheit, stichtag?, preismenge?, zuschnitt? }` → Preis mit Rechenweg; `zuschnitt` = `{ laengeMm, breiteMm, staerkeMm?, ausgangsdickeMm?, teileJeZuschnitt?, werkstoff?, sorte?, farbe?, oberflaeche?, dickentoleranzMm?, kante? }` statt oder zu `artikel`; `ware` beschreibt den Zuschnitt für den Beleg; `beleg` zeigt Zuschläge und Mindermenge, als wäre es ein eigener Auftrag |
+| GET, PUT | `/einstellung`, `/einstellung/aenderungen` | Verhalten bei abgelaufenem Kundenblatt, Freigabe durch eine zweite Person, Vorgabe der Basis, Rundungsstufe, Mindermenge (Ändern: `preise.regel.aendern`) |
+| GET, POST, PUT, DELETE | `/regeln[/{id}]`, `/regeln/{id}/aenderungen` | Zuschläge je Kunde und Preisgruppe (Ändern: `preise.regel.aendern`) |
+
+- **Belege:** Je Position `PreisAsync`, dann `Preisergebnis.Position` mit eigener `Nr` an `BelegregelnAsync`; die Zeilen kommen fertig gerundet zurück. Bei einem Nachlass den `Positionswert` vorher ändern.
+  Der Mindestauftragswert kommt vom Kunden; wer `partner.konditionen.sehen` nicht hat, darf die Zeile „Mindermengenzuschlag“ nicht sehen (der Aufrufer filtert).
+- **Zuschnitt auf dem Beleg:** `Preisergebnis.Ware` nennt Material, Endmaß, Oberfläche und Kanten; `null` heißt „nicht festgelegt“ und wird nicht ersetzt.
+- **Größere Menge billiger:** `Belegregeln.Mengenvorteile` ist ein interner Hinweis und gehört nie auf ein Dokument. `Belegposition.Groessere` trägt die Kandidaten dorthin; wer den Positionswert ändert, rechnet
+  sie um oder leert sie.
+- **Reihenfolge:** Preis → Rundung → Positionswert → Mindestpreis der Zeile → Zuschläge je Position → Warenwert → Zuschläge auf den Beleg → Mindestauftragswert (misst nur den Warenwert).
 
 ### Lizenzhinweise
 

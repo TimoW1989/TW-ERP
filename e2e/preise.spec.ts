@@ -1,4 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test'
+import { zuschnitt } from './preise-ansichten'
 import { bestaetige, expect, mitDatenbank, OHNE_DB, tcodeFeld, test, waehle } from './fixtures'
 
 // Verkaufspreise (VK11–VK13, VK33). Jeder Test legt einen eigenen Kunden an; so ändert kein Kundenblatt die Preise anderer Tests. Freigegebenes lässt
@@ -96,6 +97,74 @@ test('VK11 bis VK33: Kundenblatt anlegen, freigeben, neue Version nachziehen, be
   }
 })
 
+test('Matrix und Regeln: Blatt mit der Tastatur füllen, einfügen, Staffel mit F2; Zuschlag des Kunden wirkt in der Auskunft', async ({ page, request }) => {
+  const k = await kunde(request)
+  let regel: string | null = null
+  try {
+    await page.goto('/#/preisliste-anlegen')
+    await waehleKunde(page, k.nummer)
+    await page.getByRole('button', { name: 'Matrix' }).click()
+    for (const [von, bis] of [['1', '19,9'], ['20', '30']] as const) {
+      await page.getByLabel('Neue Dicke von mm').fill(von)
+      await page.getByLabel('Neue Dicke bis mm').fill(bis)
+      await page.getByLabel('Neue Dicke bis mm').press('Enter')
+    }
+    for (const sorte of ['REIN', 'Schwarz']) {
+      await page.getByRole('button', { name: 'Material hinzufügen' }).click()
+      await expect(page.getByLabel('Werkstoff des neuen Materials')).toBeFocused()
+      await page.keyboard.type('PE1000')
+      await page.keyboard.press('Tab')
+      await waehle(page.getByRole('combobox', { name: 'Sorte des neuen Materials' }), sorte)
+      await page.getByRole('button', { name: 'Übernehmen' }).click()
+    }
+    const erste = page.getByRole('textbox', { name: 'PE1000 REIN, 1–19,9 mm' })
+    await erste.focus()
+    await erste.evaluate((feld) => { const daten = new DataTransfer(); daten.setData('text/plain', '7,00\t6,00\r\n5,00\t4,00'); feld.dispatchEvent(new ClipboardEvent('paste', { clipboardData: daten, bubbles: true, cancelable: true })) })
+    await page.keyboard.press('ArrowRight')
+    const rein = page.getByRole('textbox', { name: 'PE1000 REIN, 20–30 mm', exact: true })
+    await expect(rein).toBeFocused()
+    await expect(rein).toHaveValue('6,00')
+    await page.keyboard.press('F2')
+    await page.getByRole('button', { name: 'Stufe hinzufügen' }).click()
+    await page.keyboard.type('100')
+    await page.getByLabel('Preis Stufe 2, PE1000 REIN').fill('5,50')
+    await page.getByLabel('Mindestpreis je Position, PE1000 REIN').fill('90')
+    await page.keyboard.press('Control+s')
+    await expect(page.getByText(/^Preisliste 5\d{5} angelegt\.$/)).toBeVisible()
+    await page.getByRole('button', { name: 'Matrix' }).click()
+    await expect(page.getByText('2 Stufen, mind. 90,00')).toBeVisible()
+    await page.getByRole('button', { name: 'Freigeben' }).click()
+    await bestaetige(page, /freigeben\?$/, 'Freigeben')
+    await expect(page.getByText(/freigegeben\.$/)).toBeVisible()
+
+    // Zuschlag nur für diesen Kunden, damit andere Tests ihn nicht sehen.
+    await page.goto('/#/preisregeln')
+    await page.getByRole('button', { name: 'Zuschlag hinzufügen' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Wert').fill('0,35')
+    await dialog.getByLabel('Kunde').fill(k.nummer)
+    await page.getByRole('option', { name: new RegExp(k.nummer) }).click()
+    await dialog.getByRole('button', { name: 'Sichern' }).click()
+    await expect(page.getByText('Materialteuerungszuschlag gesichert.')).toBeVisible()
+    regel = ((await (await request.get('/api/preise/regeln')).json()) as { id: string; kunde: string | null }[]).find((r) => r.kunde === k.nummer)?.id ?? null
+
+    // 1.000 × 500 × 20: 9,3 kg × 6,00 = 55,80 € → Mindestpreis 90 €; Zuschlag 9,3 × 0,35 = 3,255 → 3,26 €; 250 − 90 = 160 €. Summe 253,26 €.
+    await page.goto('/#/preisauskunft')
+    await page.getByRole('button', { name: 'Zuschnitt nach Maß' }).click()
+    await waehleKunde(page, k.nummer)
+    await zuschnitt(page, 'PE1000', 'REIN', '1000', '500', '20', '1')
+    await expect(preis(page)).toHaveText(/^55,80\s€$/)
+    await expect(page.getByText('Mindestpreis je Position: 90,00 € statt 55,80 €.')).toBeVisible()
+    const beleg = page.getByRole('table', { name: 'Als einzelner Auftrag' })
+    await expect(beleg.getByRole('row', { name: /^Materialteuerungszuschlag/ })).toContainText('3,26')
+    await expect(beleg.getByRole('row', { name: /^Mindermengenzuschlag/ })).toContainText('160,00')
+    await expect(beleg.getByRole('row', { name: /^Summe netto/ })).toContainText('253,26')
+  } finally {
+    if (regel) await request.delete(`/api/preise/regeln/${regel}?version=1`)
+    await raeumeWeg(request, k.nummer)
+  }
+})
+
 test('VK12: Freigeben eines schon abgelaufenen Zeitraums weist darauf hin', async ({ page, request }) => {
   const k = await kunde(request)
   try {
@@ -143,6 +212,65 @@ test.describe('mit abgelehnter Eingabe', () => {
 test.describe('als Vertrieb', () => {
   test.use({ rolle: 'vertrieb' })
 
+  test('VK33: fünf Zuschnitte nacheinander, darunter eine Zwischenstärke; Regeln nur zum Lesen', async ({ page }) => {
+    await page.goto('/#/preisauskunft')
+    await page.getByRole('button', { name: 'Zuschnitt nach Maß' }).click()
+    await waehleKunde(page, '100001')
+    await zuschnitt(page, 'PE1000', 'REIN', '1000', '500', '20', '4')
+    // Kundenblatt 6,50 €/kg: 9,3 kg × 6,50 = 60,45 €; × 4 = 241,80 €, 8,20 € bis 250 €.
+    await expect(preis(page)).toHaveText(/^60,45\s€$/)
+    await expect(page.getByRole('row', { name: /^Mindermengenzuschlag/ })).toContainText('8,20')
+    await expect(page.getByText('PE1000 REIN natur, Neuware, 1.000 × 500 × 20 mm, gehobelt')).toBeVisible()
+    // 20 mm gibt es auch pressblank, ein eigener Artikel: ohne Angabe wird gefragt.
+    const oberflaeche = page.getByRole('combobox', { name: 'Oberfläche' })
+    await waehle(oberflaeche, '')
+    await expect(page.getByText('Die Oberfläche angeben: gehobelt oder pressblank.')).toBeVisible()
+    await waehle(oberflaeche, 'Pressblank')
+    await expect(page.getByText('PE1000 REIN natur, Neuware, 1.000 × 500 × 20 mm, pressblank')).toBeVisible()
+    await waehle(oberflaeche, 'Gehobelt')
+    // Zwischenstärke: gleicher Preis, der Aufwand steht daneben.
+    await page.getByLabel('Stärke').fill('18')
+    await expect(page.getByText(/18 mm entstehen aus 20 mm: 2 mm Abtrag beidseitig an 4 Zuschnitten/)).toBeVisible()
+    await expect(preis(page)).toHaveText(/^60,45\s€$/)
+    // 60 × 40 × 2 = 4.800 cm³ × 0,93 = 4,464 kg × 6,50 = 29,016 → 29,02 €; × 10 = 290,20 €: über dem Mindestauftragswert.
+    await zuschnitt(page, 'PE1000', 'REIN', '600', '400', '20', '10')
+    await expect(preis(page)).toHaveText(/^29,02\s€$/)
+    await expect(page.getByRole('table', { name: 'Als einzelner Auftrag' })).toHaveCount(0)
+    // 25 mm fehlen im Stamm: Dicke vorgeben, vier Teile je Zuschnitt. 3,4875 kg × 6,50 = 22,66875 → 22,67 €; 13 Zuschnitte = 294,71 €.
+    await zuschnitt(page, 'PE1000', 'REIN', '500', '300', '25', '50')
+    await expect(page.getByText(/Die Dicke der Platte vorgeben/)).toBeVisible()
+    await page.getByText('Toleranz, Kanten, Platte vorgeben, mehrere Teile je Zuschnitt').click()
+    await page.getByLabel('Dicke der Platte').fill('25')
+    await page.getByLabel('Teile je Zuschnitt').fill('4')
+    await expect(preis(page)).toHaveText(/^22,67\s€$/)
+    await expect(page.getByText(/13 Zuschnitte für 50 Teile, 2 Plätze bleiben frei/)).toBeVisible()
+    // 9,5 kg × 3,60 = 34,20 €; der Kunde ist vom Zuschlag ausgenommen: nur 250 − 68,40 = 181,60 €.
+    await page.getByLabel('Dicke der Platte').fill('')
+    await page.getByLabel('Teile je Zuschnitt').fill('')
+    await zuschnitt(page, 'PE500', 'Schwarz-Bunt', '1000', '500', '20', '2')
+    await expect(preis(page)).toHaveText(/^34,20\s€$/)
+    await expect(page.getByRole('row', { name: /^Mindermengenzuschlag/ })).toContainText('181,60')
+    await expect(page.getByText('Materialteuerungszuschlag')).toHaveCount(0)
+
+    await page.goto('/#/preisregeln')
+    await expect(page.getByText('kein Zuschlag')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Zuschlag hinzufügen' })).toHaveCount(0)
+  })
+
+  test('VK33: 34 Stück kosten weniger als 33, ein Klick übernimmt die Menge', async ({ page }) => {
+    await page.goto('/#/preisauskunft')
+    await page.getByRole('button', { name: 'Zuschnitt nach Maß' }).click()
+    await waehleKunde(page, '100002')
+    // 2,976 kg × 6,80 = 20,24 €; × 33 = 667,92 €. Ab 100 kg 6,20: 18,45 € × 34 = 627,30 €.
+    await zuschnitt(page, 'PE1000', 'REIN', '400', '400', '20', '33')
+    await expect(page.getByText('Position: 667,92 €')).toBeVisible()
+    await expect(page.getByText('627,30 €, also 40,62 € gespart, vor Zuschlägen. Nur intern.')).toBeVisible()
+    await page.getByRole('button', { name: /^34\sStk übernehmen$/ }).click()
+    await expect(page.getByText('Position: 627,30 €')).toBeVisible()
+    await expect(page.getByLabel('Menge')).toHaveValue('34')
+    await expect(page.getByRole('button', { name: /übernehmen$/ })).toHaveCount(0)
+  })
+
   test('VK33: Preis ohne Klick mit Rechenweg; Vertrieb legt an, gibt aber nicht frei', async ({ page, request }) => {
     await page.goto('/#/preisauskunft')
     await expect(page.locator('#pa-kunde')).toBeFocused()
@@ -151,7 +279,7 @@ test.describe('als Vertrieb', () => {
     // Demo: Kundenblatt abgelaufen, also Standard 6,80 × 99 = 673,20; ab 100 kg 6,20 = 620,00.
     await expect(preis(page)).toHaveText(/^6,80\s€$/)
     await expect(page.getByText(/abgelaufen; es gilt der Standardpreis\./)).toBeVisible()
-    await expect(page.getByText('Ab 100 kg günstiger: 620,00 € statt 673,20 €.')).toBeVisible()
+    await expect(page.getByText('620,00 €, also 53,20 € gespart, vor Zuschlägen. Nur intern.')).toBeVisible()
     await page.getByText('Rechenweg').click()
     await expect(page.getByRole('row', { name: /^Positionswert/ })).toContainText('6,80 € × 99 kg')
 

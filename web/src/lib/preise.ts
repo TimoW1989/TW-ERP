@@ -1,4 +1,4 @@
-// Verkaufspreise (VK11–VK13, VK33): Typen, Aufrufe und reine Formularfunktionen. Welcher Preis gilt, entscheidet nur der Server.
+// Verkaufspreise (VK11–VK13, VK33, OVK1): Typen, Aufrufe und reine Formularfunktionen. Welcher Preis gilt, entscheidet nur der Server.
 import { anfrage, type Aenderung } from './api'
 import { isoDate } from './datum'
 import { feldwert, formatNumber, parseNumber, preiswert } from './format'
@@ -24,7 +24,52 @@ export const BASISWAHL = (Object.keys(PREISBASIS) as Preisbasis[]).map((b) => ({
 
 export type Ablaufverhalten = 'Standardpreis' | 'Weitergelten' | 'KeinPreis'
 export const ABLAUF_TEXT: Readonly<Record<Ablaufverhalten, string>> = { Standardpreis: 'Standardpreis mit Warnung', Weitergelten: 'alter Preis gilt mit Warnung weiter', KeinPreis: 'kein Preis' }
-export interface Preiseinstellung { abgelaufenesKundenblatt: Ablaufverhalten; freigabeDurchAndere: boolean; basisvorgabe: Preisbasis; version: number }
+export type Rundungsstufe = 'Cent' | 'FuenfCent' | 'ZehnCent' | 'Eins'
+export const RUNDUNG_TEXT: Readonly<Record<Rundungsstufe, string>> = { Cent: '0,01', FuenfCent: '0,05', ZehnCent: '0,10', Eins: '1,00' }
+export type Mindermengenart = 'Auffuellen' | 'Pauschale'
+export const MINDERMENGE_TEXT: Readonly<Record<Mindermengenart, string>> = { Auffuellen: 'auf den Mindestauftragswert auffüllen', Pauschale: 'feste Pauschale berechnen' }
+export interface Preiseinstellung {
+  abgelaufenesKundenblatt: Ablaufverhalten
+  freigabeDurchAndere: boolean
+  basisvorgabe: Preisbasis
+  rundung: Rundungsstufe
+  mindermenge: Mindermengenart
+  mindermengenpauschale: number | null
+  version: number
+}
+
+export type Zuschlagsart = 'Materialteuerung' | 'Energie' | 'Hobelpauschale' | 'Zuschnittpauschale' | 'Mindermenge'
+export type Zuschlagsbezug = 'JeKg' | 'Prozent' | 'JeStueck' | 'JePosition'
+export const ZUSCHLAG_TEXT: Readonly<Record<Zuschlagsart, string>> = { Materialteuerung: 'Materialteuerungszuschlag', Energie: 'Energiezuschlag', Hobelpauschale: 'Hobelpauschale', Zuschnittpauschale: 'Zuschnittpauschale', Mindermenge: 'Mindermengenzuschlag' }
+export const BEZUG_TEXT: Readonly<Record<Zuschlagsbezug, string>> = { JeKg: '€ je kg', Prozent: '%', JeStueck: '€ je Zuschnitt', JePosition: '€ je Position' }
+/** Pflegbare Arten mit ihren Bezügen, der übliche zuerst; der Server prüft dasselbe. */
+export const ZUSCHLAGSBEZUEGE: Readonly<Record<Exclude<Zuschlagsart, 'Mindermenge'>, readonly Zuschlagsbezug[]>> = {
+  Materialteuerung: ['JeKg', 'Prozent'], Energie: ['Prozent', 'JeKg'], Hobelpauschale: ['JeStueck', 'JePosition'], Zuschnittpauschale: ['JeStueck', 'JePosition'],
+}
+export type Regelart = keyof typeof ZUSCHLAGSBEZUEGE
+export interface Zuschlagsregel {
+  id: string
+  art: Regelart
+  bezug: Zuschlagsbezug
+  wert: number
+  kunde: string | null
+  kundenname: string | null
+  werkstoff: string | null
+  sorte: string | null
+  form: string | null
+  farbe: string | null
+  oberflaeche: string | null
+  dickeVon: number | null
+  dickeBis: number | null
+  gueltigAb: string
+  gueltigBis: string | null
+  imBeleg: boolean
+  belegtext: string | null
+  bemerkung: string | null
+  geaendertAm: string
+  version: number
+}
+export type ZuschlagsregelEingabe = Omit<Zuschlagsregel, 'id' | 'kundenname' | 'geaendertAm' | 'wert'> & { wert: number | null }
 
 export interface Staffelstufe { abMenge: number; preis: number }
 export interface Preiszeile {
@@ -44,6 +89,7 @@ export interface Preiszeile {
   preismenge: number
   staffel: Staffelstufe[]
   bemerkung: string | null
+  mindestpreis: number | null
 }
 export interface PreislisteZeile {
   id: string
@@ -75,16 +121,45 @@ export interface Preisliste extends Omit<PreislisteZeile, 'zeilen'> {
   version: number
 }
 
-export type Preishinweisart = 'KundenblattAbgelaufen' | 'StaffelGuenstiger' | 'StandardGuenstiger' | 'Waehrung' | 'Rundung' | 'KundeErsetzt'
+export type Preishinweisart = 'KundenblattAbgelaufen' | 'StandardGuenstiger' | 'Waehrung' | 'Rundung' | 'KundeErsetzt' | 'Mindestpreis' | 'Zwischenstaerke' | 'AbtragGross' | 'Plattenformat' | 'ZuschlagFehlt'
+export interface Preishinweis { art: Preishinweisart; text: string; warnung: boolean }
 export interface Preisherkunft { quelle: string; liste: string; version: number; zeile: number; text: string }
-export interface Preisangabe { betrag: number; ungerundet: number; preismenge: number; einheit: string; waehrung: string; positionswert: number; gewichtKg: number | null; herkunft: Preisherkunft }
+export interface Preisangabe { betrag: number; ungerundet: number; preismenge: number; einheit: string; waehrung: string; positionswert: number; gewichtKg: number | null; herkunft: Preisherkunft; mindestpreis: number | null }
 export interface Preisergebnis {
   preis: Preisangabe | null
   keinPreis: string | null
-  hinweise: { art: Preishinweisart; text: string; warnung: boolean }[]
+  hinweise: Preishinweis[]
   rechenweg: { bezeichnung: string; rechnung: string; ergebnis: string }[]
+  zuschnitt: Zuschnittangabe | null
+  /** Was dazukäme, wenn die Position ein Auftrag für sich wäre; null ohne Preis. */
+  ware: Zuschnittware | null
+  /** `mengenvorteile` ist nur für den Vertrieb gedacht, nie für ein Dokument. */
+  beleg: { mengenvorteile: Mengenvorteil[]; zeilen: { art: Zuschlagsart; bezeichnung: string; rechnung: string; betrag: number; position: number | null }[]; warenwert: number; summe: number; hinweise: Preishinweis[] } | null
 }
-export interface Preisfrage { artikel: string; index: string | null; kunde: string | null; menge: number; einheit: string; stichtag: string; preismenge: number | null }
+/** Was geliefert wird, wie es auf dem Beleg stehen muss; null heißt „nicht festgelegt“. */
+export interface Zuschnittware {
+  werkstoff: string; sorte: string | null; farbe: string | null; rezyklat: string | null; laengeMm: number; breiteMm: number; staerkeMm: number; dickentoleranzMm: number | null
+  oberflaeche: string | null; kante: string | null; stueck: number; flaecheJeStueckM2: number; kgJeStueck: number; text: string
+}
+/** Was an der Ware noch offen ist, in der Reihenfolge des Belegs. */
+export const offeneAngaben = (w: Zuschnittware): string[] =>
+  [w.sorte ? null : 'Sorte', w.farbe ? null : 'Farbe', w.rezyklat ? null : 'Neuware oder Rezyklat', w.dickentoleranzMm === null ? 'Dickentoleranz' : null, w.kante ? null : 'Kanten'].filter((x) => x !== null)
+/** Größere Menge, die insgesamt weniger kostet als die gefragte; Beträge vor Zuschlägen und Mindestauftragswert. */
+export interface Mengenvorteil { position: number; menge: number; einheit: string; gesamtpreis: number; ersparnis: number; waehrung: string }
+export interface Zuschnittangabe {
+  platte: string | null
+  ausgangsdickeMm: number
+  staerkeMm: number
+  abtragMm: number
+  zuschnitte: number
+  teileJeZuschnitt: number
+  freiePlaetze: number
+  kgJeZuschnitt: number
+  fertiggewichtKg: number
+  wertJeTeil: number | null
+}
+export interface Zuschnittfrage { laengeMm: number; breiteMm: number; staerkeMm: number | null; ausgangsdickeMm: number | null; teileJeZuschnitt: number; werkstoff: string; sorte: string | null; farbe: string | null; oberflaeche: string | null; dickentoleranzMm: number | null; kante: string | null }
+export interface Preisfrage { artikel: string | null; index: string | null; kunde: string | null; menge: number; einheit: string; stichtag: string; preismenge: number | null; zuschnitt?: Zuschnittfrage }
 
 export interface Preislistenfilter { suche?: string; stand?: string; standard?: string; kunde?: string; nummern?: readonly string[]; sortierung?: string; seite?: number }
 export const preislistenUrl = (f: Preislistenfilter): string => listenUrl(L, { ...f, seite: (f.seite ?? 1) > 1 ? f.seite : undefined })
@@ -100,6 +175,12 @@ export const getPreislisteAenderungen = (id: string, signal?: AbortSignal) => ge
 export const fragePreis = (f: Preisfrage, signal?: AbortSignal) => anfrage<Preisergebnis>('POST', '/api/preise/auskunft', f, signal)
 export const getPreiseinstellung = (signal?: AbortSignal) => get<Preiseinstellung>('/api/preise/einstellung', signal)
 export const updatePreiseinstellung = (e: Preiseinstellung) => anfrage<Preiseinstellung>('PUT', '/api/preise/einstellung', e)
+export const getPreiseinstellungAenderungen = (signal?: AbortSignal) => get<Aenderung[]>('/api/preise/einstellung/aenderungen', signal)
+const R = '/api/preise/regeln'
+export const getRegeln = (signal?: AbortSignal) => get<Zuschlagsregel[]>(R, signal)
+export const sichereRegel = (id: string | null, e: ZuschlagsregelEingabe) => anfrage<Zuschlagsregel>(id ? 'PUT' : 'POST', id ? `${R}/${id}` : R, e)
+export const deleteRegel = (r: Zuschlagsregel) => anfrage<void>('DELETE', `${R}/${r.id}?version=${r.version}`)
+export const getRegelAenderungen = (id: string, signal?: AbortSignal) => get<Aenderung[]>(`${R}/${id}/aenderungen`, signal)
 
 // ---------- Anzeige ----------
 
@@ -114,6 +195,14 @@ export const dickeText = (von: number | null, bis: number | null): string =>
 
 /** Einheiten, in denen sich der Artikel verkaufen lässt; die übliche zuerst. */
 export const einheitenZu = (a: Pick<Artikel, 'verkaufseinheit' | 'lagereinheit' | 'basiseinheit' | 'einheiten'>): string[] => [...new Set([a.verkaufseinheit ?? a.lagereinheit, a.lagereinheit, a.basiseinheit, ...a.einheiten.map((e) => e.einheit)])]
+
+/** „0,35 € je kg“, „2,5 %“; 0 nimmt aus. */
+export const regelwert = (r: Pick<Zuschlagsregel, 'wert' | 'bezug'>): string => (r.wert === 0 ? 'kein Zuschlag' : `${r.bezug === 'Prozent' ? feldwert(r.wert) : preiswert(r.wert)}${NBSP}${BEZUG_TEXT[r.bezug]}`)
+/** Material einer Regel oder Preisgruppe: „PE1000 · REIN · 20–30 mm“. */
+export const gruppentext = (r: Pick<Zuschlagsregel, 'werkstoff' | 'sorte' | 'form' | 'farbe' | 'oberflaeche' | 'dickeVon' | 'dickeBis'>): string =>
+  r.werkstoff === null ? 'jedes Material' : [r.werkstoff, r.sorte, r.form, r.farbe, r.oberflaeche, r.dickeVon === null && r.dickeBis === null ? null : dickeText(r.dickeVon, r.dickeBis)].filter(Boolean).join(' · ')
+/** Stand einer Regel am Tag. */
+export const regelstand = (r: Pick<Zuschlagsregel, 'gueltigAb' | 'gueltigBis'>, heute: string): 'gilt' | 'später' | 'abgelaufen' => (r.gueltigAb > heute ? 'später' : r.gueltigBis !== null && r.gueltigBis < heute ? 'abgelaufen' : 'gilt')
 
 /** Staffel im Änderungsprotokoll (JSON) als „6,80; ab 100: 6,20“; null, wenn der Wert anders aufgebaut ist. */
 export function staffelAusJson(json: string): string | null {
@@ -147,6 +236,7 @@ export interface ZeileFormular {
   preismenge: string
   staffel: StufeFormular[]
   bemerkung: string
+  mindestpreis: string
 }
 export interface PreislisteFormular { bezeichnung: string; kunde: string; waehrung: string; gueltigAb: string; gueltigBis: string; bemerkung: string; zeilen: ZeileFormular[] }
 
@@ -165,6 +255,7 @@ export interface ZeileEingabe {
   preismenge: number
   staffel: Staffelstufe[]
   bemerkung: string | null
+  mindestpreis: number | null
 }
 export interface PreislisteEingabe { bezeichnung: string; kunde: string | null; waehrung: string | null; gueltigAb: string | null; gueltigBis: string | null; bemerkung: string | null; zeilen: ZeileEingabe[]; version: number }
 export type Feldfehler = Partial<Record<string, string>>
@@ -178,7 +269,7 @@ export function neueZeile(art: ZeileFormular['art'], basis: Preisbasis, vorige?:
   const wie = art === 'gruppe' && vorige?.art === 'gruppe' ? vorige : undefined
   return {
     key: naechster++, id: null, art, artikel: '', index: '', artikelBezeichnung: '', werkstoff: wie?.werkstoff ?? '', sorte: wie?.sorte ?? '', form: wie?.form ?? 'Platte', farbe: '', oberflaeche: '',
-    dickeVon: '', dickeBis: '', basis: wie?.basis ?? (art === 'artikel' ? 'STK' : basis), preismenge: '1', staffel: [neueStufe('0'), ...(wie?.staffel.slice(1).map((s) => neueStufe(s.ab)) ?? [])], bemerkung: '',
+    dickeVon: '', dickeBis: '', basis: wie?.basis ?? (art === 'artikel' ? 'STK' : basis), preismenge: '1', staffel: [neueStufe('0'), ...(wie?.staffel.slice(1).map((s) => neueStufe(s.ab)) ?? [])], bemerkung: '', mindestpreis: '',
   }
 }
 
@@ -189,13 +280,13 @@ export const formularAus = (l: Preisliste): PreislisteFormular => ({
   zeilen: l.zeilen.map((z) => ({
     key: naechster++, id: z.id, art: z.artikel === null ? 'gruppe' : 'artikel', artikel: z.artikel ?? '', index: z.index ?? '', artikelBezeichnung: z.artikelBezeichnung ?? '', werkstoff: z.werkstoff ?? '', sorte: z.sorte ?? '', form: z.form ?? '',
     farbe: z.farbe ?? '', oberflaeche: z.oberflaeche ?? '', dickeVon: feldwert(z.dickeVon), dickeBis: feldwert(z.dickeBis), basis: z.basis, preismenge: feldwert(z.preismenge),
-    staffel: z.staffel.map((s) => neueStufe(feldwert(s.abMenge), preiswert(s.preis))), bemerkung: z.bemerkung ?? '',
+    staffel: z.staffel.map((s) => neueStufe(feldwert(s.abMenge), preiswert(s.preis))), bemerkung: z.bemerkung ?? '', mindestpreis: z.mindestpreis === null ? '' : preiswert(z.mindestpreis),
   })),
 })
 
 const text = (t: string) => t.trim() || null
 /** Unberührte Zeile (nur Vorbelegung): zählt beim Sichern nicht. */
-export const istLeer = (z: ZeileFormular): boolean => z.id === null && [z.artikel, z.index, z.dickeVon, z.dickeBis, z.farbe, z.oberflaeche, z.bemerkung, ...z.staffel.map((s) => s.preis)].every((t) => !t.trim())
+export const istLeer = (z: ZeileFormular): boolean => z.id === null && [z.artikel, z.index, z.dickeVon, z.dickeBis, z.farbe, z.oberflaeche, z.bemerkung, z.mindestpreis, ...z.staffel.map((s) => s.preis)].every((t) => !t.trim())
 
 /**
  * Eingabe für den Server. Hier fällt nur auf, was keine Zahl ist; alles Fachliche prüft der Server. `zeilennummern` ordnet die gesendeten Zeilen
@@ -225,7 +316,7 @@ export function formularZuEingabe(f: PreislisteFormular, version: number): { ein
     return {
       id: z.id, artikel: gruppe ? null : text(z.artikel), index: gruppe ? null : text(z.index), werkstoff: gruppe ? text(z.werkstoff) : null, sorte: gruppe ? text(z.sorte) : null, form: gruppe ? text(z.form) : null,
       farbe: gruppe ? text(z.farbe) : null, oberflaeche: gruppe ? text(z.oberflaeche) : null, dickeVon: gruppe ? zahl(z.dickeVon, `${p}.dickeVon`) : null, dickeBis: gruppe ? zahl(z.dickeBis, `${p}.dickeBis`) : null,
-      basis: z.basis, preismenge: zahl(z.preismenge, `${p}.preismenge`) ?? 1, staffel, bemerkung: text(z.bemerkung),
+      basis: z.basis, preismenge: zahl(z.preismenge, `${p}.preismenge`) ?? 1, staffel, bemerkung: text(z.bemerkung), mindestpreis: zahl(z.mindestpreis, `${p}.mindestpreis`),
     }
   })
   return {

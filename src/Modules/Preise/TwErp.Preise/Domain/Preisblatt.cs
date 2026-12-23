@@ -1,4 +1,5 @@
 using TwErp.Kernel.Mengen;
+using TwErp.Preise.Contracts;
 
 namespace TwErp.Preise.Domain;
 
@@ -18,7 +19,8 @@ public sealed record Preisgruppe(string Werkstoff, string? Sorte, string Form, s
 /// <summary>Zeile einer Preisliste: entweder <paramref name="Artikel"/> oder <paramref name="Gruppe"/>.</summary>
 /// <param name="Index">Nur mit Artikel; null = jeder Index.</param>
 /// <param name="Basis">Einheit des Preises: KG, M2, M oder STK.</param>
-public sealed record Blattzeile(int Nr, string? Artikel, string? Index, Preisgruppe? Gruppe, string Basis, decimal Preismenge, IReadOnlyList<Staffelstufe> Staffel);
+/// <param name="Mindestpreis">Mindestbetrag je Position in der Währung der Liste; null = keiner.</param>
+public sealed record Blattzeile(int Nr, string? Artikel, string? Index, Preisgruppe? Gruppe, string Basis, decimal Preismenge, IReadOnlyList<Staffelstufe> Staffel, decimal? Mindestpreis = null);
 
 /// <summary>Freigegebene Version einer Preisliste.</summary>
 /// <param name="Kunde">Partnernummer; null = Standardliste.</param>
@@ -31,7 +33,12 @@ public sealed record Preisblatt(string Nummer, int Version, string? Kunde, strin
 /// <summary>Was die Preisfindung über den Artikel wissen muss.</summary>
 /// <param name="DickeMm">Dicke des Halbzeugs vor dem Hobeln; null bei Formen ohne Dicke.</param>
 /// <param name="Umrechnung">Basiseinheit und Brücken; das Gewicht eines gehobelten Zuschnitts ist darin das vor dem Hobeln.</param>
-public sealed record Preisartikel(string Nummer, string? Index, string? Werkstoff, string? Sorte, string Form, string? Farbe, string? Oberflaeche, decimal? DickeMm, Artikelumrechnung Umrechnung);
+/// <param name="NachMass">Zuschnitt nach Maß aus dieser Platte. Preise je Stück oder Meter gelten für die ganze Platte und deshalb nicht für ihn. Ohne Plattenartikel ist <paramref name="Nummer"/> leer.</param>
+public sealed record Preisartikel(string Nummer, string? Index, string? Werkstoff, string? Sorte, string Form, string? Farbe, string? Oberflaeche, decimal? DickeMm, Artikelumrechnung Umrechnung,
+    bool NachMass = false)
+{
+    public Belegmaterial? Material => Werkstoff is null ? null : new(Werkstoff, Sorte, Form, Farbe, Oberflaeche, DickeMm);
+}
 
 /// <summary>Was gilt, wenn das Preisblatt des Kunden abgelaufen ist (Einstellung je Mandant).</summary>
 public enum Ablaufverhalten

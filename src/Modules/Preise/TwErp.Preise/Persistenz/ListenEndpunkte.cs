@@ -133,7 +133,7 @@ internal static class ListenEndpunkte
         var selbst = l.Status == Listenstatus.Entwurf && await SelbstBearbeitetAsync(l, db, dienste, ct);
         return new(l.Id, l.Nummer, l.Versionsnummer, l.Bezeichnung, l.Kunde, l.Kundenname, l.Waehrung, l.GueltigAb, l.GueltigBis, Stand(l), l.Bemerkung, l.ErstelltVon, l.FreigegebenVon, l.FreigegebenAm, l.Rueckzugsgrund,
             [.. l.Zeilen.OrderBy(z => z.Nr).Select(z => new PreiszeileAusgabe(z.Id, z.Nr, z.Artikel, z.ArtikelIndex, z.Artikel is null ? null : namen.GetValueOrDefault(z.Artikel), z.Werkstoff, z.Sorte, z.Form, z.Farbe,
-                z.Oberflaeche, z.DickeVon, z.DickeBis, z.Basis, z.Preismenge, z.Stufen, z.Bemerkung))],
+                z.Oberflaeche, z.DickeVon, z.DickeBis, z.Basis, z.Preismenge, z.Stufen, z.Bemerkung, z.Mindestpreis))],
             [.. versionen.Select(v => new VersionKurz(v.Versionsnummer, Stand(v), v.GueltigAb, v.GueltigBis, v.FreigegebenVon, v.FreigegebenAm, v.Rueckzugsgrund))],
             [.. andere.Select(x => $"{x.Kennung} {x.Bezeichnung} ab {Preistext.Tag(x.GueltigAb)}")], selbst, l.GeaendertAm, l.Version);
     }
@@ -376,7 +376,7 @@ internal static class ListenEndpunkte
         var (artikel, werkstoff, form) = (Listenregeln.Leer(e.Artikel), Listenregeln.Leer(e.Werkstoff), Listenregeln.Leer(e.Form));
         var gruppe = werkstoff is null && (artikel is not null || form is null) ? null
             : new Preisgruppe(werkstoff ?? "", Listenregeln.Leer(e.Sorte), form ?? "", Listenregeln.Leer(e.Farbe), Listenregeln.Leer(e.Oberflaeche), Kurz(e.DickeVon), Kurz(e.DickeBis));
-        return new(nr, artikel, Listenregeln.Leer(e.Index), gruppe, Listenregeln.Leer(e.Basis)?.ToUpperInvariant() ?? "", Listenregeln.Kurz(e.Preismenge ?? 1m), Listenregeln.Geordnet((e.Staffel ?? []).OfType<Staffelstufe>()));
+        return new(nr, artikel, Listenregeln.Leer(e.Index), gruppe, Listenregeln.Leer(e.Basis)?.ToUpperInvariant() ?? "", Listenregeln.Kurz(e.Preismenge ?? 1m), Listenregeln.Geordnet((e.Staffel ?? []).OfType<Staffelstufe>()), e.Mindestpreis);
         static decimal? Kurz(decimal? wert) => wert is { } w ? Listenregeln.Kurz(w) : null;
     }
 

@@ -1,15 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback } from 'react'
 import { Auswahlliste } from '../components/Auswahlliste'
-import { Dialog } from '../components/Dialog'
-import { Field, fieldAria } from '../components/Field'
 import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
-import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate, formatTag } from '../lib/datum'
 import { useListe, useListenzustand, type Listenseite } from '../lib/listen'
-import { ABLAUF_TEXT, BASISWAHL, getPreiseinstellung, preislistenUrl, STAND, updatePreiseinstellung, type Ablaufverhalten, type Listenstand, type Preisbasis, type Preiseinstellung, type PreislisteZeile } from '../lib/preise'
+import { preislistenUrl, STAND, type Listenstand, type PreislisteZeile } from '../lib/preise'
 import { hrefFor, type Route } from '../lib/router'
 
 const STAENDE = (Object.keys(STAND) as Listenstand[]).map((s) => ({ wert: s, text: STAND[s].text }))
@@ -20,7 +17,6 @@ export function PreislistenPage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean
   const darf = useDarf()
   const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '', stand: '', standard: '' }, 'nummer')
   const { liste, aktuell, fehler } = useListe<Listenseite<PreislisteZeile>>(preislistenUrl({ ...filter, sortierung, seite }), blaettere)
-  const [einstellung, setEinstellung] = useState(false)
   const oeffne = useCallback((l: PreislisteZeile): Route => ({ page: 'preisliste', nummer: l.nummer, version: l.versionsnummer, ...(nurAnzeigen ? { nurAnzeigen } : {}) }), [nurAnzeigen])
   const zeilen = liste?.zeilen ?? []
   const auswahl = (id: string, label: string, wert: string, leer: string, eintraege: { wert: string; text: string }[], onWahl: (w: string) => void) => (
@@ -37,7 +33,7 @@ export function PreislistenPage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean
           <p className="tw-objhead-sub">Standardpreise und Kundenpreisblätter; der Preis des Kunden geht immer vor</p>
         </div>
         <div className="tw-objhead-actions">
-          {darf('preise.regel.aendern') ? <button type="button" className="tw-btn" onClick={() => setEinstellung(true)}>Einstellungen</button> : null}
+          <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'preisregeln' })}>Regeln und Zuschläge</button>
           <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'preisauskunft' })}>Preisauskunft</button>
           {darf('preise.liste.aendern') ? <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => onOpen({ page: 'preisliste-anlegen' })}>Preisliste anlegen</button> : null}
         </div>
@@ -88,52 +84,6 @@ export function PreislistenPage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean
           <Seitenwahl liste={liste} onSeite={blaettere} />
         </section>
       </div>
-      {einstellung ? <Einstellungsdialog onFertig={() => setEinstellung(false)} /> : null}
     </div>
-  )
-}
-
-/** Regeln der Preisfindung, die der Betrieb wählt. */
-function Einstellungsdialog({ onFertig }: { onFertig: () => void }) {
-  const [e, setE] = useState<Preiseinstellung | null>(null)
-  const [meldung, setMeldung] = useState<string | null>(null)
-  const [laeuft, setLaeuft] = useState(false)
-  useEffect(() => {
-    const ctrl = new AbortController()
-    getPreiseinstellung(ctrl.signal).then(setE, (x: unknown) => { if (!ctrl.signal.aborted) setMeldung(fehlertext(x)) })
-    return () => ctrl.abort()
-  }, [])
-  const sichern = async () => {
-    if (!e || laeuft) return
-    setLaeuft(true)
-    try {
-      await updatePreiseinstellung(e)
-      onFertig()
-    } catch (x) {
-      setLaeuft(false)
-      setMeldung(x instanceof ApiError && x.status === 409 ? `${fehlertext(x)} Bitte den Dialog neu öffnen.` : fehlertext(x))
-    }
-  }
-  return (
-    <Dialog id="vk-einstellung" formular titel="Einstellungen der Preisfindung" onAbbruch={onFertig}>
-      <form className="tw-form" noValidate onSubmit={(x) => { x.preventDefault(); void sichern() }}>
-        {meldung ? <MessageStrip tone="negative" title="Nicht gesichert.">{meldung}</MessageStrip> : null}
-        {e ? (
-          <>
-            <Field id="vk-ablauf" label="Wenn das Preisblatt eines Kunden abgelaufen ist" hint="Die Preisauskunft warnt in jedem Fall">
-              <Auswahlliste id="vk-ablauf" value={e.abgelaufenesKundenblatt} onChange={(x) => setE({ ...e, abgelaufenesKundenblatt: x.target.value as Ablaufverhalten })} eintraege={(Object.keys(ABLAUF_TEXT) as Ablaufverhalten[]).map((w) => ({ wert: w, text: ABLAUF_TEXT[w] }))} {...fieldAria('vk-ablauf', null, 'h')} />
-            </Field>
-            <Field id="vk-basis" label="Neue Preisgruppen rechnen je" hint="Vorbelegung, je Zeile änderbar">
-              <Auswahlliste id="vk-basis" value={e.basisvorgabe} onChange={(x) => setE({ ...e, basisvorgabe: x.target.value as Preisbasis })} eintraege={BASISWAHL} {...fieldAria('vk-basis', null, 'h')} />
-            </Field>
-            <label className="tw-check"><input type="checkbox" checked={e.freigabeDurchAndere} onChange={(x) => setE({ ...e, freigabeDurchAndere: x.target.checked })} />Freigeben muss jemand anderes als wer die Version bearbeitet hat</label>
-          </>
-        ) : null}
-        <div className="tw-frage-aktionen">
-          <button type="button" className="tw-btn" data-startfokus onClick={onFertig}>Abbrechen</button>
-          <button type="submit" className="tw-btn tw-btn-emphasized" disabled={!e || laeuft}>Sichern</button>
-        </div>
-      </form>
-    </Dialog>
   )
 }

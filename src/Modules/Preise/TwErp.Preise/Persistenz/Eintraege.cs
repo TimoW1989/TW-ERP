@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Mengen;
 using TwErp.Preise.Contracts;
 using TwErp.Preise.Domain;
 
@@ -133,6 +134,10 @@ internal sealed class PreiszeileEintrag
     [Feldberechtigung(PreiseRechte.ListeSehen)]
     public string Staffel { get; set; } = "[]";
 
+    /// <summary>Mindestbetrag je Position in der Währung der Liste.</summary>
+    [Feldberechtigung(PreiseRechte.ListeSehen)]
+    public decimal? Mindestpreis { get; set; }
+
     public string? Bemerkung { get; set; }
 
     /// <summary>Erkennbar im Protokoll, auch wenn sich die Position verschiebt.</summary>
@@ -152,7 +157,7 @@ internal sealed class PreiszeileEintrag
     public IReadOnlyList<Staffelstufe> Stufen => JsonSerializer.Deserialize<List<Staffelstufe>>(Staffel, Json) ?? [];
 
     public Blattzeile ZuDomain() => new(Nr, Artikel, ArtikelIndex,
-        Werkstoff is null ? null : new Preisgruppe(Werkstoff, Sorte, Form ?? "", Farbe, Oberflaeche, DickeVon, DickeBis), Basis, Preismenge, Stufen);
+        Werkstoff is null ? null : new Preisgruppe(Werkstoff, Sorte, Form ?? "", Farbe, Oberflaeche, DickeVon, DickeBis), Basis, Preismenge, Stufen, Mindestpreis);
 
     /// <summary>Übernimmt eine geprüfte Zeile.</summary>
     public void Uebernehmen(Blattzeile z, string? bemerkung)
@@ -161,8 +166,89 @@ internal sealed class PreiszeileEintrag
         (Artikel, ArtikelIndex) = (z.Artikel, z.Index);
         (Werkstoff, Sorte, Form, Farbe, Oberflaeche) = (z.Gruppe?.Werkstoff, z.Gruppe?.Sorte, z.Gruppe?.Form, z.Gruppe?.Farbe, z.Gruppe?.Oberflaeche);
         (DickeVon, DickeBis) = (z.Gruppe?.DickeVon, z.Gruppe?.DickeBis);
-        (Basis, Preismenge, Bemerkung) = (z.Basis, z.Preismenge, bemerkung);
+        (Basis, Preismenge, Mindestpreis, Bemerkung) = (z.Basis, z.Preismenge, z.Mindestpreis, bemerkung);
         Staffel = JsonSerializer.Serialize(z.Staffel, Json);
+    }
+}
+
+/// <summary>Tabelle <c>preise.regel</c>: Zuschlag des Mandanten, je Kunde und Preisgruppe abweichend. Ab Werk leer.</summary>
+[Protokolliert("Zuschlagsregel")]
+internal sealed class RegelEintrag : IMandantEigen, IVersioniert
+{
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    [AuchBeimAnlegen]
+    public Zuschlagsart Art { get; set; }
+
+    [AuchBeimAnlegen]
+    public Zuschlagsbezug Bezug { get; set; }
+
+    [AuchBeimAnlegen, Feldberechtigung(PreiseRechte.ListeSehen)]
+    public decimal Wert { get; set; }
+
+    /// <summary>Partnernummer; null = alle Kunden.</summary>
+    [AuchBeimAnlegen]
+    public string? Kunde { get; set; }
+
+    [NichtProtokolliert]
+    public string? Kundenname { get; set; }
+
+    [AuchBeimAnlegen]
+    public string? Werkstoff { get; set; }
+
+    [AuchBeimAnlegen]
+    public string? Sorte { get; set; }
+
+    [AuchBeimAnlegen]
+    public string? Form { get; set; }
+
+    [AuchBeimAnlegen]
+    public string? Farbe { get; set; }
+
+    [AuchBeimAnlegen]
+    public string? Oberflaeche { get; set; }
+
+    [AuchBeimAnlegen]
+    public decimal? DickeVon { get; set; }
+
+    [AuchBeimAnlegen]
+    public decimal? DickeBis { get; set; }
+
+    [AuchBeimAnlegen]
+    public DateOnly GueltigAb { get; set; }
+
+    [AuchBeimAnlegen]
+    public DateOnly? GueltigBis { get; set; }
+
+    [AuchBeimAnlegen]
+    public bool ImBeleg { get; set; } = true;
+
+    public string? Belegtext { get; set; }
+
+    public string? Bemerkung { get; set; }
+
+    /// <summary><see cref="Zuschlagsregeln.Schluessel"/>, je Mandant eindeutig.</summary>
+    [NichtProtokolliert]
+    public string Schluessel { get; set; } = "";
+
+    public DateTimeOffset ErstelltAm { get; set; }
+
+    public DateTimeOffset GeaendertAm { get; set; }
+
+    public int Version { get; set; }
+
+    public Zuschlagsregel ZuDomain() => new(Art, Bezug, Wert, Kunde, Werkstoff is null ? null : new(Werkstoff, Sorte, Form, Farbe, Oberflaeche, DickeVon, DickeBis), GueltigAb, GueltigBis, ImBeleg, Belegtext);
+
+    /// <summary>Übernimmt eine geprüfte Regel.</summary>
+    public void Uebernehmen(Zuschlagsregel r, string? kundenname, string? bemerkung)
+    {
+        (Art, Bezug, Wert, Kunde, Kundenname) = (r.Art, r.Bezug, r.Wert, r.Kunde, kundenname);
+        (Werkstoff, Sorte, Form, Farbe, Oberflaeche) = (r.Bereich?.Werkstoff, r.Bereich?.Sorte, r.Bereich?.Form, r.Bereich?.Farbe, r.Bereich?.Oberflaeche);
+        (DickeVon, DickeBis) = (r.Bereich?.DickeVon, r.Bereich?.DickeBis);
+        (GueltigAb, GueltigBis, ImBeleg, Belegtext, Bemerkung) = (r.GueltigAb, r.GueltigBis, r.ImBeleg, r.Belegtext, bemerkung);
+        Schluessel = Zuschlagsregeln.Schluessel(r);
     }
 }
 
@@ -184,6 +270,18 @@ internal sealed class EinstellungEintrag : IMandantEigen, IVersioniert
     /// <summary>Vorbelegte Einheit neuer Zeilen nach Preisgruppe.</summary>
     [AuchBeimAnlegen]
     public string Basisvorgabe { get; set; } = "KG";
+
+    /// <summary>Rundung des Preises je Einheit; der Positionswert steht immer auf Cent.</summary>
+    [AuchBeimAnlegen]
+    public Rundungsstufe Rundung { get; set; } = Rundungsstufe.Cent;
+
+    /// <summary>Was ein Beleg unter dem Mindestauftragswert tut; den Betrag führt der Kundenstamm.</summary>
+    [AuchBeimAnlegen]
+    public Mindermengenart Mindermenge { get; set; }
+
+    /// <summary>In €, nur bei <see cref="Mindermengenart.Pauschale"/>.</summary>
+    [AuchBeimAnlegen]
+    public decimal? Mindermengenpauschale { get; set; }
 
     public DateTimeOffset GeaendertAm { get; set; }
 

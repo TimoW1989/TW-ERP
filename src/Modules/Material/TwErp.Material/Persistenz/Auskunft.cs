@@ -41,6 +41,14 @@ internal sealed class ArtikelAuskunft(MaterialDbContext db) : IArtikelAuskunft
         return await InfosAsync(artikel, ct);
     }
 
+    public async Task<IReadOnlyList<ArtikelInfo>> PlattenAsync(string werkstoff, CancellationToken ct = default)
+    {
+        var platten = await ArtikelEndpunkte.Auswaehlen(db.Artikel.AsNoTracking().Include(a => a.Einheiten).Include(a => a.Indizes), Artikelauswahl.Freigegeben)
+            .Where(a => a.Form == nameof(Halbzeugform.Platte) && a.Mass1 != null && a.Ausgangsartikel == null && !a.Zeichnungsteil && !a.Gesperrt && db.Werkstoffe.Any(w => w.Id == a.WerkstoffId && w.Nummer == werkstoff))
+            .OrderBy(a => a.Mass1).ThenBy(a => a.Nummer).ToListAsync(ct);
+        return await InfosAsync(platten, ct);
+    }
+
     internal static Task<IReadOnlyList<ArtikelInfo>> InfosAsync(MaterialDbContext db, List<ArtikelEintrag> artikel, CancellationToken ct) => new ArtikelAuskunft(db).InfosAsync(artikel, ct);
 
     private async Task<IReadOnlyList<ArtikelInfo>> InfosAsync(List<ArtikelEintrag> artikel, CancellationToken ct)
@@ -57,7 +65,7 @@ internal sealed class ArtikelAuskunft(MaterialDbContext db) : IArtikelAuskunft
                 new Artikelmasse(a.Mass1, a.Mass2, a.Mass3, a.Laenge, a.Breite),
                 [.. a.Indizes.OrderByDescending(i => i.ErstelltAm).ThenByDescending(i => i.Index, StringComparer.Ordinal).Select(i => new Artikelindexstand(i.Index, i.Status.ToString()))],
                 new Zeichnungsangaben(a.WerkstoffText, a.OberflaecheText, a.GewichtZeichnungKg), a.Partner,
-                a.Sorte, a.Farbe, a.Form is nameof(Halbzeugform.Platte) or nameof(Halbzeugform.Blech) ? a.Mass1 : null);
+                a.Sorte, a.Farbe, a.Form is nameof(Halbzeugform.Platte) or nameof(Halbzeugform.Blech) ? a.Mass1 : null, a.DickentoleranzMm, a.Kantenausfuehrung);
         })];
     }
 }

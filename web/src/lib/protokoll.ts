@@ -6,7 +6,7 @@ import { formatNumber } from './format'
 import { BASIS_TEXT, ZEITBEZUG_TEXT } from './kalkulationFormular'
 import { VERSIONSSTATUS } from './kalkulationsteil'
 import { ARTIKELSTATUS, KANTENAUSFUEHRUNG, OBERFLAECHE } from './material'
-import { ABLAUF_TEXT, staffelAusJson } from './preise'
+import { ABLAUF_TEXT, BEZUG_TEXT as ZUSCHLAGSBEZUG_TEXT, MINDERMENGE_TEXT, RUNDUNG_TEXT, staffelAusJson } from './preise'
 import { BEZUG_TEXT, KOSTENART_TEXT, ROLLE_TEXT, STATUS_TEXT, ZEILENTYP_TEXT } from './schema'
 
 const ZEIT = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Berlin' })
@@ -127,7 +127,7 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   Typ: f('Art', undefined, ZEILENTYP_TEXT),
   Kostenarten: f('Kostenarten', undefined, KOSTENART_TEXT),
   SatzProzent: f('Satz', '%'),
-  Bezug: f('Bezug', undefined, BEZUG_TEXT),
+  Bezug: f('Bezug', undefined, { ...ZUSCHLAGSBEZUG_TEXT, ...BEZUG_TEXT }),
   Rolle: f('Rolle', undefined, { ...ROLLE_TEXT, Keine: 'keine' }),
   Uebersteuerbar: f('in Kalkulation übersteuerbar'),
   ImAngebotAusweisen: f('im Angebot ausweisen'),
@@ -162,6 +162,11 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   AbgelaufenesKundenblatt: f('Abgelaufenes Kundenblatt', undefined, ABLAUF_TEXT),
   FreigabeDurchAndere: f('Freigabe durch zweite Person'),
   Basisvorgabe: f('Vorgabe Preiseinheit'),
+  Mindestpreis: f('Mindestpreis je Position'),
+  Rundung: f('Rundung der Preise', undefined, RUNDUNG_TEXT),
+  Mindermenge: f('Unter dem Mindestauftragswert', undefined, MINDERMENGE_TEXT),
+  Mindermengenpauschale: f('Pauschale Mindermenge', '€'),
+  ImBeleg: f('Eigene Zeile im Beleg'),
   // Artikel, Nummernkreis
   Vorlage: f('Vorlage'),
   Altnummer: f('Altnummer'),

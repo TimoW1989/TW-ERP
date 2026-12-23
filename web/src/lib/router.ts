@@ -22,7 +22,7 @@
 //   #/verwendung[/<nr>] → Verwendungsnachweis rückwärts und vorwärts (MB56),
 //   #/betriebsmittel[/<nr>] → Betriebsmittel (CF02), #/betriebsmittel-anzeigen[/<nr>] (CF03), #/betriebsmittel-anlegen[/<vorlage>] (CF01),
 //   #/energiepreise → Energiepreise je Energieart (OP4E),
-//   #/preislisten[/<nr>[/<version>]] → Preislisten (VK12), #/preislisten-anzeigen[/<nr>[/<version>]] (VK13), #/preisliste-anlegen (VK11), #/preisauskunft (VK33),
+//   #/preislisten[/<nr>[/<version>]] → Preislisten (VK12), #/preislisten-anzeigen[/<nr>[/<version>]] (VK13), #/preisliste-anlegen (VK11), #/preisauskunft (VK33), #/preisregeln (OVK1),
 //   #/partner[/<nr>] → Geschäftspartner (BP02), #/partner-anzeigen[/<nr>] (BP03), #/partner-anlegen (BP01), #/partner-einlesen (BP08), #/kunden-zuordnen (BP09), #/bedingungen → Zahlungs- und Lieferbedingungen (OBB8),
 //   #/aufgaben → eigener Arbeitsvorrat (SBWP), #/automatiken → Automatiken, Fristen und Eskalation (SM36), #/belegvorlagen → Briefkopf und Textbausteine (OVT1).
 // Listen tragen Suche, Filter, Sortierung und Seite dahinter: #/artikel?suche=rund&seite=2 (lib/listen).
@@ -89,6 +89,7 @@ export type Route =
   | { page: 'preisliste'; nummer: string; version?: number; nurAnzeigen?: boolean }
   | { page: 'preisliste-anlegen' }
   | { page: 'preisauskunft' }
+  | { page: 'preisregeln' }
   | { page: 'partnerliste'; nurAnzeigen?: boolean }
   | { page: 'partner'; nummer: string; nurAnzeigen?: boolean }
   | { page: 'partner-anlegen' }
@@ -146,6 +147,7 @@ const FEST: Record<string, Route> = {
   '/preislisten-anzeigen': { page: 'preislisten', nurAnzeigen: true },
   '/preisliste-anlegen': { page: 'preisliste-anlegen' },
   '/preisauskunft': { page: 'preisauskunft' },
+  '/preisregeln': { page: 'preisregeln' },
   '/partner': { page: 'partnerliste' },
   '/partner-anzeigen': { page: 'partnerliste', nurAnzeigen: true },
   '/partner-anlegen': { page: 'partner-anlegen' },
@@ -203,6 +205,7 @@ export const TCODES: Readonly<Record<string, Route>> = {
   VK12: { page: 'preislisten' },
   VK13: { page: 'preislisten', nurAnzeigen: true },
   VK33: { page: 'preisauskunft' },
+  OVK1: { page: 'preisregeln' },
   BP01: { page: 'partner-anlegen' },
   BP02: { page: 'partnerliste' },
   BP03: { page: 'partnerliste', nurAnzeigen: true },
@@ -349,6 +352,7 @@ export function hrefFor(route: Route): string {
     case 'preisliste': return `#/${route.nurAnzeigen ? 'preislisten-anzeigen' : 'preislisten'}/${encodeURIComponent(route.nummer)}${route.version ? `/${route.version}` : ''}`
     case 'preisliste-anlegen': return '#/preisliste-anlegen'
     case 'preisauskunft': return '#/preisauskunft'
+    case 'preisregeln': return '#/preisregeln'
     case 'partnerliste': return route.nurAnzeigen ? '#/partner-anzeigen' : '#/partner'
     case 'partner': return `#/${route.nurAnzeigen ? 'partner-anzeigen' : 'partner'}/${encodeURIComponent(route.nummer)}`
     case 'partner-anlegen': return '#/partner-anlegen'
@@ -490,6 +494,7 @@ export function berechtigungFuer(route: Route): string | null {
     case 'energiepreise': return 'ressourcen.stammdaten.sehen'
     case 'preislisten':
     case 'preisliste':
+    case 'preisregeln':
     case 'preisauskunft': return 'preise.liste.sehen'
     case 'preisliste-anlegen': return 'preise.liste.aendern'
     case 'partnerliste':

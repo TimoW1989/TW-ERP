@@ -2,18 +2,19 @@ import { useEffect, useRef, useState } from 'react'
 import { sucheArtikelMitVorartikeln, useArtikelZu } from '../../lib/auswahlsuche'
 import { feldwert } from '../../lib/format'
 import { getArtikelStamm, getWerkstoffe, OBERFLAECHE, type Form, type Werkstoff } from '../../lib/material'
-import { BASISWAHL, dickeText, neueStufe, neueZeile, PREISBASIS, STUFEN_MAX, type Feldfehler, type Preisbasis, type Preiszeile, type ZeileFormular } from '../../lib/preise'
+import { BASISWAHL, dickeText, geldText, neueStufe, neueZeile, PREISBASIS, type Feldfehler, type Preisbasis, type Preiszeile, type ZeileFormular } from '../../lib/preise'
 import { feldInZeile, fokussiere, zeilenrichtung } from '../../lib/tabellentasten'
 import { Auswahlliste } from '../Auswahlliste'
+import { Preiseingabe, Staffeleingabe } from './Staffeleingabe'
 import { Staffeltabelle } from './Staffeltabelle'
 
 const ARTIKELSPALTEN = [{ kopf: 'Nummer', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Zeichnung', gedaempft: true }]
 const OBERFLAECHEN = Object.entries(OBERFLAECHE).map(([wert, text]) => ({ wert, text }))
 const mitDicke = (form: string) => form === 'Platte' || form === 'Blech'
-const ZEILENFELDER = ['artikel', 'index', 'werkstoff', 'sorte', 'form', 'dickeVon', 'dickeBis', 'basis', 'staffel', 'preismenge', 'farbe', 'oberflaeche', 'bemerkung'] as const
+const ZEILENFELDER = ['artikel', 'index', 'werkstoff', 'sorte', 'form', 'dickeVon', 'dickeBis', 'basis', 'staffel', 'preismenge', 'farbe', 'oberflaeche', 'mindestpreis', 'bemerkung'] as const
 
 /** Werkstoffe mit Sorten und die Halbzeugformen für Eingabe und Anzeige. */
-function useStamm() {
+export function useStamm() {
   const [werkstoffe, setWerkstoffe] = useState<Werkstoff[]>([])
   const [formen, setFormen] = useState<Form[]>([])
   useEffect(() => {
@@ -47,7 +48,7 @@ export function Preiszeilenansicht({ zeilen, waehrung }: { zeilen: readonly Prei
               <td className="tw-end">{z.nr}</td>
               <td className="tw-cell-wrap">{z.artikel ? <><span className="tw-mono">{z.artikel}</span>{z.index ? ` Index ${z.index}` : ''} {z.artikelBezeichnung}</> : [z.werkstoff, z.sorte, formtext(z.form), z.farbe, z.oberflaeche ? (OBERFLAECHE[z.oberflaeche] ?? z.oberflaeche) : null].filter(Boolean).join(' · ')}</td>
               <td className="tw-nowrap">{z.artikel ? '–' : dickeText(z.dickeVon, z.dickeBis)}</td>
-              <td><Staffeltabelle staffel={z.staffel} basis={z.basis} preismenge={z.preismenge} waehrung={waehrung} /></td>
+              <td><Staffeltabelle staffel={z.staffel} basis={z.basis} preismenge={z.preismenge} waehrung={waehrung} />{z.mindestpreis === null ? null : <span className="tw-caption tw-nowrap">mindestens {geldText(z.mindestpreis, waehrung)} je Position</span>}</td>
               <td className="tw-cell-wrap">{z.bemerkung ?? '–'}</td>
             </tr>
           ))}
@@ -126,15 +127,11 @@ export function Preiszeilen({ zeilen, fehler, waehrung, basis, onAendern }: {
               const werkstoff = werkstoffe.find((w) => w.nummer === z.werkstoff)
               const sorten = (werkstoff?.sorten ?? []).filter((s) => !s.gesperrt || s.bezeichnung === z.sorte)
               const farben = sorten.find((s) => s.bezeichnung === z.sorte)?.farben ?? []
-              const auf = offen.has(z.key) || Boolean(f('farbe') ?? f('oberflaeche') ?? f('preismenge') ?? f('bemerkung')) || (z.staffel.length > 1 && Boolean(f('staffel')))
+              const auf = offen.has(z.key) || Boolean(f('farbe') ?? f('oberflaeche') ?? f('preismenge') ?? f('mindestpreis') ?? f('bemerkung')) || (z.staffel.length > 1 && Boolean(f('staffel')))
               const erste = z.staffel[0]
-              const eingabe = (feld: 'dickeVon' | 'dickeBis' | 'index' | 'farbe' | 'bemerkung' | 'preismenge', label: string, mehr: { zahl?: boolean; max?: number; gesperrt?: boolean } = {}) => (
+              const eingabe = (feld: 'dickeVon' | 'dickeBis' | 'index' | 'farbe' | 'bemerkung' | 'preismenge' | 'mindestpreis', label: string, mehr: { zahl?: boolean; max?: number; gesperrt?: boolean } = {}) => (
                 <input className={mehr.zahl ? 'tw-input-cell tw-input-end' : 'tw-input-cell'} inputMode={mehr.zahl ? 'decimal' : undefined} autoComplete="off" maxLength={mehr.max ?? 40} disabled={mehr.gesperrt} data-spalte={feld} aria-label={`${label}, Zeile ${nr}`}
                   aria-invalid={f(feld) ? true : undefined} value={z[feld]} onChange={(e) => setze(z.key, { [feld]: e.target.value })} />
-              )
-              const preis = (s: ZeileFormular['staffel'][number], label: string, spalte: string) => (
-                <input className="tw-input-cell tw-input-end" inputMode="decimal" autoComplete="off" data-spalte={spalte} aria-label={label} aria-invalid={f('staffel') ? true : undefined} value={s.preis}
-                  onChange={(e) => setze(z.key, { staffel: z.staffel.map((x) => (x.key === s.key ? { ...x, preis: e.target.value } : x)) })} />
               )
               return (
                 <tbody key={z.key} data-zeile={z.key}>
@@ -160,7 +157,7 @@ export function Preiszeilen({ zeilen, fehler, waehrung, basis, onAendern }: {
                         <td>{eingabe('dickeBis', 'Dicke bis', { zahl: true, gesperrt: !mitDicke(z.form) })}</td>
                       </>
                     )}
-                    <td>{erste ? preis(erste, `Preis, Zeile ${nr}`, 'preis') : null}</td>
+                    <td>{erste ? <Preiseingabe z={z} stufe={erste} label={`Preis, Zeile ${nr}`} spalte="preis" fehler={Boolean(f('staffel'))} onAendern={(teil) => setze(z.key, teil)} /> : null}</td>
                     <td><Auswahlliste zelle eintraege={BASISWAHL} value={z.basis} data-spalte="basis" aria-label={`Preis je, Zeile ${nr}`} aria-invalid={f('basis') ? true : undefined} onChange={(e) => setze(z.key, { basis: e.target.value as Preisbasis })} /></td>
                     <td className="tw-nowrap">
                       {z.staffel.length > 1
@@ -177,24 +174,7 @@ export function Preiszeilen({ zeilen, fehler, waehrung, basis, onAendern }: {
                       <td />
                       <td colSpan={9}>
                         <div className="tw-vk-mehr-inhalt">
-                          <div role="group" aria-label={`Staffel, Zeile ${nr}`}>
-                            <p className="tw-label">Staffel, der Preis gilt für die ganze Menge</p>
-                            <div className="tw-fl-staffel">
-                              {z.staffel.map((s, n) => (
-                                <div key={s.key} className="tw-form-row">
-                                  {n === 0 ? <span className="tw-fl-ab">ab 0 {PREISBASIS[z.basis]}: {s.preis || '–'}</span> : (
-                                    <>
-                                      <label className="tw-fl-ab">ab{' '}<input className="tw-input-cell tw-input-end tw-input-xs" inputMode="decimal" autoComplete="off" data-spalte={`ab${s.key}`} aria-label={`Stufe ${n + 1} ab Menge, Zeile ${nr}`} aria-invalid={f('staffel') ? true : undefined} value={s.ab}
-                                        onChange={(e) => setze(z.key, { staffel: z.staffel.map((x) => (x.key === s.key ? { ...x, ab: e.target.value } : x)) })} />{` ${PREISBASIS[z.basis]}`}</label>
-                                      <span className="tw-vk-stufenpreis">{preis(s, `Preis Stufe ${n + 1}, Zeile ${nr}`, `preis${n}`)}</span>
-                                      <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Stufe ${n + 1} entfernen, Zeile ${nr}`} onClick={() => setze(z.key, { staffel: z.staffel.filter((x) => x.key !== s.key) })}>×</button>
-                                    </>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                            {z.staffel.length < STUFEN_MAX ? <button type="button" className="tw-link" onClick={() => neueStaffel(z)}>Stufe hinzufügen</button> : null}
-                          </div>
+                          <Staffeleingabe z={z} ort={`Zeile ${nr}`} fehler={Boolean(f('staffel'))} onAendern={(teil) => setze(z.key, teil)} onNeu={(n) => { klappe(z.key, true); setFokus({ zeile: z.key, spalte: `ab${n.key}` }) }} />
                           <div className="tw-vk-zusatz">
                             {z.art === 'gruppe' ? (
                               <>
@@ -205,6 +185,7 @@ export function Preiszeilen({ zeilen, fehler, waehrung, basis, onAendern }: {
                               </>
                             ) : null}
                             <label className="tw-label">Preis gilt je … {PREISBASIS[z.basis]}{eingabe('preismenge', 'Preismenge', { zahl: true })}</label>
+                            <label className="tw-label">Mindestpreis je Position{waehrung ? ` ${waehrung}` : ''}{eingabe('mindestpreis', 'Mindestpreis je Position', { zahl: true, max: 20 })}</label>
                             <label className="tw-label">Bemerkung{eingabe('bemerkung', 'Bemerkung', { max: 200 })}</label>
                           </div>
                         </div>

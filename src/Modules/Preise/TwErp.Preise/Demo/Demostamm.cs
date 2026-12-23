@@ -1,10 +1,11 @@
+using TwErp.Preise.Contracts;
 using TwErp.Preise.Domain;
 
 namespace TwErp.Preise.Demo;
 
 internal sealed record Demoliste(string Nummer, string Bezeichnung, string? Kunde, string? Kundenname, DateOnly GueltigAb, DateOnly? GueltigBis, IReadOnlyList<Blattzeile> Zeilen);
 
-/// <summary>Preislisten des Demomandanten. Alle Preise sind frei erfunden und an der Bemerkung als Demowerte erkennbar.</summary>
+/// <summary>Preislisten und Zuschläge des Demomandanten. Alle Werte sind frei erfunden und an der Bemerkung als Demowerte erkennbar.</summary>
 internal static class Demostamm
 {
     public const string Bemerkung = "Demowerte, frei erfunden";
@@ -25,6 +26,13 @@ internal static class Demostamm
         new("500001", "Kundenpreise Platten (Demo)", "100001", "Demokunde 10001", new(2026, 1, 1), new(2030, 12, 31), [Gruppe(1, "PE1000", "REIN", 20, 30, (0, 6.50m))]),
         // Abgelaufen: zeigt die Warnung in der Preisauskunft.
         new("500002", "Kundenpreise Vorjahr (Demo)", "100002", "Demokunde 10002", new(2025, 7, 1), new(2026, 6, 30), [Gruppe(1, "PE1000", "REIN", 20, 30, (0, 6.30m))]),
+    ];
+
+    /// <summary>Ein Materialteuerungszuschlag für eine Sorte und seine Ausnahme für einen Kunden.</summary>
+    public static IReadOnlyList<(Zuschlagsregel Regel, string? Kundenname)> Regeln { get; } =
+    [
+        (new(Zuschlagsart.Materialteuerung, Zuschlagsbezug.JeKg, 0.15m, null, new("PE500", "Schwarz-Bunt"), new(2026, 1, 1)), null),
+        (new(Zuschlagsart.Materialteuerung, Zuschlagsbezug.JeKg, 0m, "100001", new("PE500", "Schwarz-Bunt"), new(2026, 1, 1)), "Demokunde 10001"),
     ];
 
     private static Blattzeile Gruppe(int nr, string werkstoff, string sorte, decimal von, decimal bis, params (decimal Ab, decimal Preis)[] staffel) =>
