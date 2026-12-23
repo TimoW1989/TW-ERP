@@ -105,7 +105,7 @@ internal static class VorgabenEndpunkte
             }
             else if (wert == Vorgaben.RezyklatErlaubt && art == Vorgabeart.Rezyklat && quelle is null)
             {
-                fehler["quelle"] = "Rezyklat erlauben braucht eine Quelle, z. B. die Freigabe des Kunden mit Datum.";
+                fehler["quelle"] = "Regenerat erlauben braucht eine Quelle, z. B. die Freigabe des Kunden mit Datum.";
             }
             else if (art == Vorgabeart.Verpackung && wert == "Sonstige" && zusatz is null)
             {
@@ -218,8 +218,8 @@ internal static class VorgabenEndpunkte
         {
             var befund = teil is not null && await rechte.HatAsync(RezyklatPruefen, ct) ? await pruefung.PruefeArtikelAsync(new(k.Nummer, null, teil), ct) : null;
             meldungen.Add(befund is { Zulaessig: false }
-                ? new("Rezyklat", true, $"Der Kunde nimmt kein Rezyklat ({rezyklat.Herkunft}): {befund.Begruendung}")
-                : new("Rezyklat", false, $"Der Kunde nimmt kein Rezyklat ({rezyklat.Herkunft})."));
+                ? new("Rezyklat", true, $"Der Kunde nimmt kein Regenerat ({rezyklat.Herkunft}): {befund.Begruendung}")
+                : new("Rezyklat", false, $"Der Kunde nimmt kein Regenerat ({rezyklat.Herkunft})."));
         }
         return Results.Ok(new Partnerhinweise(k.Nummer, k.Name, k.Kurzname, meldungen));
     }
@@ -238,12 +238,12 @@ internal static class VorgabenEndpunkte
         }
         if (Partnerregeln.Leer(kunde) is not { } k)
         {
-            return Antworten.Ungueltig("Rezyklatprüfung", "kunde", "Der Kunde fehlt.");
+            return Antworten.Ungueltig("Regeneratprüfung", "kunde", "Der Kunde fehlt.");
         }
         var (c, a) = (Partnerregeln.Leer(charge), Partnerregeln.Leer(artikel));
         if (c is null && a is null)
         {
-            return Antworten.Ungueltig("Rezyklatprüfung", "charge", "Eine Charge oder einen Artikel angeben.");
+            return Antworten.Ungueltig("Regeneratprüfung", "charge", "Eine Charge oder einen Artikel angeben.");
         }
         var bezug = new Kundenbezug(k, lieferadresse, a);
         return Results.Ok(c is not null ? await pruefung.PruefeChargeAsync(bezug, c, ct) : await pruefung.PruefeArtikelAsync(bezug, ct));

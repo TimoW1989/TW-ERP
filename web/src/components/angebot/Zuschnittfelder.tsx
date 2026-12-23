@@ -7,7 +7,7 @@ import { Auswahlliste } from '../Auswahlliste'
 
 const ARTIKELSPALTEN = [{ kopf: 'Nummer', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Zeichnung', gedaempft: true }]
 const liste = (texte: Readonly<Record<string, string>>) => Object.entries(texte).map(([wert, text]) => ({ wert, text }))
-const REZYKLAT = [{ wert: 'Neuware', text: 'Neuware' }, { wert: 'Rezyklat', text: 'Rezyklat' }]
+const REZYKLAT = [{ wert: 'Neuware', text: 'Neuware' }, { wert: 'Rezyklat', text: 'Regenerat' }]
 type Massfeld = { [K in keyof Zuschnittmasse]: Zuschnittmasse[K] extends number | null ? K : never }[keyof Zuschnittmasse]
 
 /** Material, Maße und Ausführung eines Zuschnitts, in der Reihenfolge, in der sie am Telefon kommen. Was fehlt, sucht die Preisauskunft oder nennt der Hinweis vor dem Ausgeben. */
@@ -51,7 +51,7 @@ export function Zuschnittfelder({ p, name, ort, fehler, werkstoffe, onAendern }:
       {mass('masstoleranzMm', 'Länge, Breite ± (mm)', 'nicht festgelegt')}
       {mass('dickentoleranzMm', 'Dicke ± (mm)', 'nicht festgelegt')}
       {wahl('farbe', 'Farbe', farben.map((x) => ({ wert: x, text: x })))}
-      {wahl('rezyklat', 'Neuware oder Rezyklat', REZYKLAT, 'wie die Platte')}
+      {wahl('rezyklat', 'Neuware oder Regenerat', REZYKLAT, 'wie die Platte')}
       {mass('ausgangsdickeMm', 'Dicke der Platte (mm)', 'nächste passende')}
     </>
   )

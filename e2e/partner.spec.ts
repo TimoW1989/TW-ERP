@@ -95,7 +95,7 @@ test.describe('Mindestauftragswert', () => {
 test.describe('als Vertrieb', () => {
   test.use({ rolle: 'vertrieb' })
 
-  test('BP01: Interessent aus drei Angaben, mit Adresse zum Kunden, Rezyklat mit einem Klick gesperrt und geprüft', async ({ page }) => {
+  test('BP01: Interessent aus drei Angaben, mit Adresse zum Kunden, Regenerat mit einem Klick gesperrt und geprüft', async ({ page }) => {
     const name = `Muster ${eigen()}`
     await page.goto('/#/')
     await tcodeFeld(page).fill('/nBP01')
@@ -135,13 +135,13 @@ test.describe('als Vertrieb', () => {
     }
     await pruefen('26-000006')
     await expect(vorgaben.getByText('Darf an diesen Kunden.')).toBeVisible()
-    await vorgaben.getByRole('button', { name: 'Rezyklat sperren' }).click()
-    await expect(vorgaben.getByText('Rezyklat: kein Rezyklat')).toBeVisible()
+    await vorgaben.getByRole('button', { name: 'Regenerat sperren' }).click()
+    await expect(vorgaben.getByText('Regenerat: kein Regenerat')).toBeVisible()
     await expect(vorgaben.getByText('wird geprüft')).toBeVisible()
     await pruefen('26-000006')
     await expect(vorgaben.getByRole('alert')).toContainText('Darf nicht an diesen Kunden.')
     await expect(vorgaben.getByRole('alert')).toContainText(`${nummer} ${name}`)
-    await expect(page.locator('.tw-objhead-titlerow')).toContainText('kein Rezyklat')
+    await expect(page.locator('.tw-objhead-titlerow')).toContainText('kein Regenerat')
     // Sperren und Löschen sind Sache des Administrators.
     await expect(page.getByRole('region', { name: 'Sperren' }).getByRole('button')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Löschen' })).toHaveCount(0)
@@ -209,14 +209,14 @@ test.describe('als Vertrieb', () => {
 
   test('Charge (MSC3): für einen Kunden prüfen, gesucht mit der Partnerwahl', async ({ page }) => {
     await page.goto('/#/charge-anzeigen/26-000006')
-    const karte = page.getByRole('region', { name: 'Rezyklatanteil' })
+    const karte = page.getByRole('region', { name: 'Regeneratanteil' })
     await karte.getByLabel('Für Kunden prüfen').fill('demokunde 10001')
     await page.getByRole('option', { name: /100001/ }).click()
     await expect(karte.getByLabel('Für Kunden prüfen')).toHaveValue('100001 Demokunde 10001')
-    await expect(karte.getByRole('alert')).toContainText('Vorgabe „kein Rezyklat“ vom Kunden.')
+    await expect(karte.getByRole('alert')).toContainText('Vorgabe „kein Regenerat“ vom Kunden.')
     await karte.getByLabel('Für Kunden prüfen').fill('100002')
     await page.getByRole('option', { name: /100002/ }).click()
-    await expect(karte.getByText(/Kein Rezyklat gilt für Lieferadresse 2 Lager Nord/)).toBeVisible()
+    await expect(karte.getByText(/Kein Regenerat gilt für Lieferadresse 2 Lager Nord/)).toBeVisible()
   })
 
   test.describe('abgewiesen', () => {
@@ -316,7 +316,7 @@ for (const [rolle, kontakte, konditionen] of [['kalkulator', true, true], ['av',
       await page.goto('/#/partner/100002')
       await titel(page, 'Demokunde 10002')
       await expect(page.getByText('Nur Anzeige.')).toBeVisible()
-      await expect(page.getByRole('region', { name: 'Kundenvorgaben' })).toContainText('kein Rezyklat')
+      await expect(page.getByRole('region', { name: 'Kundenvorgaben' })).toContainText('kein Regenerat')
       await expect(page.getByRole('region', { name: 'Sperren' })).toContainText('Auftragssperre')
       await expect(page.getByText('Kim Muster')).toHaveCount(kontakte ? 1 : 0)
       await expect(page.getByLabel('Zahlungsbedingung')).toHaveCount(konditionen ? 1 : 0)

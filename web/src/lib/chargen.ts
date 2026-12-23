@@ -174,7 +174,6 @@ export function restText(r: { nichtVerwendetKg: number; nichtVerwendeteMenge: nu
   return r.einheit === 'KG' ? kgText(r.nichtVerwendetKg) : `${mengeText(r.nichtVerwendeteMenge)}\u00A0${r.einheitAnzeige} (${kgText(r.nichtVerwendetKg)})`
 }
 export const statusText = (s: Chargenstatus) => (s === 'Gesperrt' ? 'gesperrt' : 'frei')
-export const REZYKLAT: Readonly<Record<string, string>> = { Neuware: 'Neuware', Rezyklat: 'Rezyklat', Mahlgut: 'Mahlgut' }
 export const MASSE_HERKUNFT: Readonly<Record<Charge['masseHerkunft'], string>> = {
   Berechnet: 'aus Maß und Dichte',
   Umrechnung: 'Umrechnung des Artikels',
@@ -268,7 +267,7 @@ export function chargenformularZuEingabe(f: ChargeFormular, version: number): { 
   if (f.rezyklatAnteilProzent.trim()) {
     anteil = parseNumber(f.rezyklatAnteilProzent)
     if (!Number.isFinite(anteil) || anteil < 0 || anteil > 100) {
-      fehler.rezyklatAnteilProzent = zahlmeldung(f.rezyklatAnteilProzent, 'Der Rezyklatanteil liegt zwischen 0 und 100 %.')
+      fehler.rezyklatAnteilProzent = zahlmeldung(f.rezyklatAnteilProzent, 'Der Regeneratanteil liegt zwischen 0 und 100 %.')
       anteil = null
     }
   }

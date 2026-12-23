@@ -82,7 +82,7 @@ public class VorgabenTests
         });
 
     [Theory]
-    [InlineData(Vorgabeart.Rezyklat, "Gesperrt", "Gesperrt", "kein Rezyklat")]
+    [InlineData(Vorgabeart.Rezyklat, "Gesperrt", "Gesperrt", "kein Regenerat")]
     [InlineData(Vorgabeart.Ueberlieferung, " 2,50 ", "2.5", "2,5 %")]
     [InlineData(Vorgabeart.Ueberlieferung, "0", "0", "0 %")]
     [InlineData(Vorgabeart.Unterlieferung, "100", "100", "100 %")]

@@ -127,7 +127,7 @@ public sealed class ChargenDatenbankTests(DatenbankFixture db) : IClassFixture<D
         var gesperrt = await Json(await client.GetAsync(U("/api/material/rezyklat/pruefung?charge=26-000006&vorgabe=KeinRezyklat")));
         Assert.False(gesperrt.GetProperty("zulaessig").GetBoolean());
         Assert.Contains("26-000002", gesperrt.GetProperty("ursachen").EnumerateArray().Select(x => x.GetString()));
-        Assert.Contains("20 % Rezyklat", gesperrt.GetProperty("begruendung").GetString(), StringComparison.Ordinal);
+        Assert.Contains("20 % Regenerat", gesperrt.GetProperty("begruendung").GetString(), StringComparison.Ordinal);
         var rein = await Json(await client.GetAsync(U("/api/material/rezyklat/pruefung?charge=26-000012&vorgabe=KeinRezyklat")));
         Assert.True(rein.GetProperty("zulaessig").GetBoolean());
         Assert.True((await Json(await client.GetAsync(U("/api/material/rezyklat/pruefung?artikel=30000001")))).GetProperty("zulaessig").GetBoolean());

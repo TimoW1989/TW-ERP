@@ -279,7 +279,7 @@ internal static class ChargenEndpunkte
         if (kinder.Count > 0 && KernGeaendert(c, plan!))
         {
             return Antworten.InVerwendung(Was,
-                $"Charge {c.Nummer} ist schon in {string.Join(", ", kinder.Order(StringComparer.Ordinal))} eingegangen: Artikel, Stufe, Menge, Maße, Masse, Eltern und Rezyklatanteil sind fest. Status und Texte bleiben änderbar.");
+                $"Charge {c.Nummer} ist schon in {string.Join(", ", kinder.Order(StringComparer.Ordinal))} eingegangen: Artikel, Stufe, Menge, Maße, Masse, Eltern und Regeneratanteil sind fest. Status und Texte bleiben änderbar.");
         }
         Uebernehmen(c, plan!, DateTimeOffset.UtcNow);
         Antworten.NaechsteVersion(db, c, eingabe.Version);

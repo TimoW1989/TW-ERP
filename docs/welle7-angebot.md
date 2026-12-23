@@ -9,7 +9,7 @@ Stand 23.12.2026, Grundlage v2026.12.23 mit Belegangaben, Nachkalkulation, Leitu
 - **Alternative und „auf Wunsch“:** an die Hauptposition gebunden, Betrag in Klammern, nicht in der Summe. Beim Zuschnitt legt „Alternative anlegen“ eine Kopie an.
 - **Mengenhinweis** („36 statt 35 Stk kosten insgesamt 41,15 EUR weniger“) mit Übernahme; nur mit Recht auf Preislisten und Änderungsrecht, nie im Beleg.
 - **Nachlass** einmal je Position für alle Mengen, jede Zeile bleibt änderbar, eine neue Menge erbt ihn.
-- **„Kein Rezyklat“:** Warnung an Zuschnitt und Artikel, sie hält nicht an.
+- **„Kein Regenerat“:** Warnung an Zuschnitt und Artikel, sie hält nicht an.
 - **Nachkalkulation:** „in der Anfrage geändert“ und „neuere Version verfügbar“ stehen an der Position; am ausgegebenen Angebot legt ein Klick eine neue Version mit neuen Mengen und Preisen an, der Nachlass bleibt.
 - **Fristen:** Filter „Fällig“ und „bei“ in VA22; die Leitungsübersicht zählt Angebote am Server mit derselben Abfrage.
 - **Belegbild:** Spalten nach Inhalt, Quadratmeter einmal, „Ihre Anfrage … vom …“ in einer Zeile, Toleranz für Länge und Breite nur, wenn gepflegt.

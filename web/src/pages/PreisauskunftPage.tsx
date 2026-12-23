@@ -189,7 +189,7 @@ export function PreisauskunftPage({ onOpen }: { onOpen: (r: Route) => void }) {
               {!frage ? <p className="tw-muted">{nachMass ? 'Werkstoff, Maße und Menge angeben, der Preis erscheint von selbst.' : 'Artikel und Menge angeben, der Preis erscheint von selbst.'}</p> : null}
               {gezeigt?.fehler ? <MessageStrip tone="negative" title="Keine Auskunft.">{gezeigt.fehler}</MessageStrip> : null}
               {gezeigt?.ergebnis?.keinPreis ? <MessageStrip tone="warning" title="Kein Preis.">{gezeigt.ergebnis.keinPreis}</MessageStrip> : null}
-              {gezeigt?.ergebnis?.hinweise.filter((h) => h.art === 'RezyklatVorgabe').map((h) => <MessageStrip key={h.text} tone="warning" title="Vorgabe des Kunden zum Rezyklat.">{h.text}</MessageStrip>)}
+              {gezeigt?.ergebnis?.hinweise.filter((h) => h.art === 'RezyklatVorgabe').map((h) => <MessageStrip key={h.text} tone="warning" title="Vorgabe des Kunden zum Regenerat.">{h.text}</MessageStrip>)}
               {p ? (
                 <>
                   <p className="tw-vk-preis"><strong>{geldText(p.betrag, p.waehrung)}</strong> je {gezeigt?.ergebnis?.zuschnitt && p.preismenge === 1 ? 'Zuschnitt' : p.preismenge === 1 ? einheitText(p.einheit) : jeText(p.preismenge, p.einheit)}</p>

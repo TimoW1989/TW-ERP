@@ -64,7 +64,7 @@ public static class Belegkatalog
         new("farbton", "Farbton", "Colour shade", 1, Angabenquelle.Artikel, "farbe"),
         new("zustand", "Zustand", "Condition", 1, Angabenquelle.Artikel, "zustand") { Anschluss = true },
         new("farbe", "Farbe und Sorte", "Colour and grade", 1, Angabenquelle.Artikel, "farbe") { Anschluss = true },
-        new("rezyklat", "Neuware oder Rezyklat", "Virgin or recycled", 1, Angabenquelle.Artikel, "rezyklat"),
+        new("rezyklat", "Neuware oder Regenerat", "Virgin or recycled", 1, Angabenquelle.Artikel, "rezyklat"),
         new("glanzgrad", "Glanzgrad", "Gloss", 1, Angabenquelle.Artikel, "glanzgrad"),
         new("plattenoberflaeche", "Oberfläche", "Surface", 1, Angabenquelle.Artikel, "oberflaeche"),
         new("norm", "Norm", "Standard", 1, Angabenquelle.Artikel, "norm"),

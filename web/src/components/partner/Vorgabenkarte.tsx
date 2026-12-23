@@ -32,7 +32,7 @@ export function Vorgabenkarte({ partner: p, stamm, nurLesen, onPartner, onFehler
   const pflegen = !nurLesen && darf('partner.vorgabe.aendern')
   const amKunden = p.vorgaben.some((v) => v.art === 'Rezyklat' && v.geltung === 'Kunde')
   const sperreRezyklat = async () => {
-    try { onPartner(await sichereTeil(p, 'vorgaben', null, { art: 'Rezyklat', wert: 'Gesperrt' }), 'Rezyklat gesperrt. Das gilt ab sofort in der Rezyklatprüfung.') } catch (e) { onFehler(fehlertext(e)) }
+    try { onPartner(await sichereTeil(p, 'vorgaben', null, { art: 'Rezyklat', wert: 'Gesperrt' }), 'Regenerat gesperrt. Das gilt ab sofort in der Regeneratprüfung.') } catch (e) { onFehler(fehlertext(e)) }
   }
   const entferne = async (v: Vorgabe) => {
     const grund = await frageText({ titel: `Vorgabe „${v.artText}: ${v.wertText}“ entfernen?`, text: v.automatisch ? 'Sie wirkt dann ab sofort nicht mehr.' : undefined, aktion: 'Entfernen', feld: 'Grund' })
@@ -42,7 +42,7 @@ export function Vorgabenkarte({ partner: p, stamm, nurLesen, onPartner, onFehler
   return (
     <Card title="Kundenvorgaben" id="card-bp-vorgaben" actions={pflegen ? (
       <span className="tw-nowrap">
-        {amKunden ? null : <button type="button" className="tw-btn tw-btn-transparent" onClick={() => void sperreRezyklat()}>Rezyklat sperren</button>}
+        {amKunden ? null : <button type="button" className="tw-btn tw-btn-transparent" onClick={() => void sperreRezyklat()}>Regenerat sperren</button>}
         <button type="button" className="tw-btn tw-btn-transparent" onClick={() => setOffen('neu')}>Vorgabe hinzufügen</button>
       </span>
     ) : undefined}>

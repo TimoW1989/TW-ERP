@@ -15,18 +15,18 @@ async function chargeLoeschen(request: APIRequestContext, nummer: string) {
 }
 
 test.describe('Chargen', () => {
-  test('MSC3 Zuschnitt: Masse aus Maß, 20 % Rezyklat mit Rechenweg, Sperre für Abnehmer ohne Rezyklat', async ({ page }) => {
+  test('MSC3 Zuschnitt: Masse aus Maß, 20 % Regenerat mit Rechenweg, Sperre für Abnehmer ohne Regenerat', async ({ page }) => {
     await page.goto('/#/')
     await tcodeFeld(page).fill('/nMSC3 26-000006')
     await tcodeFeld(page).press('Enter')
     await expect(page).toHaveURL(/#\/charge-anzeigen\/26-000006$/)
     await expect(page.getByRole('heading', { level: 1, name: 'Charge 26-000006' })).toBeVisible()
     await expect(page.getByLabel('Rechenweg Masse')).toContainText('500 × 300 × 20 mm × 0,93 g/cm³')
-    await expect(page.getByLabel('Rechenweg Rezyklatanteil')).toContainText('= 20 %')
+    await expect(page.getByLabel('Rechenweg Regeneratanteil')).toContainText('= 20 %')
     await expect(page.getByRole('button', { name: /^Sichern/ })).toHaveCount(0)
-    await page.getByRole('button', { name: 'Für Abnehmer ohne Rezyklat prüfen' }).click()
-    await expect(page.getByText('Gesperrt für Abnehmer ohne Rezyklat.')).toBeVisible()
-    await expect(page.getByText(/enthält 20\s%\sRezyklat aus 26-000002/)).toBeVisible()
+    await page.getByRole('button', { name: 'Für Abnehmer ohne Regenerat prüfen' }).click()
+    await expect(page.getByText('Gesperrt für Abnehmer ohne Regenerat.')).toBeVisible()
+    await expect(page.getByText(/enthält 20\s%\sRegenerat aus 26-000002/)).toBeVisible()
     // Geerbtes 2.2-Werkszeugnis des Granulats.
     await expect(page.getByRole('list', { name: 'Zeugnisse der Vorfahren' })).toContainText('WZ-G-4711')
   })
@@ -35,7 +35,7 @@ test.describe('Chargen', () => {
     await page.goto('/#/verwendung/26-000006')
     const rueck = page.getByRole('table', { name: 'Rückwärts: woraus?' })
     for (const nr of ['26-000004', '26-000003', '26-000001', '26-000002']) await expect(rueck.getByRole('link', { name: nr, exact: true })).toBeVisible()
-    await expect(page.getByText('Rezyklatquellen:')).toContainText('26-000002')
+    await expect(page.getByText('Regeneratquellen:')).toContainText('26-000002')
     await page.getByLabel('Charge', { exact: true }).fill('26-000001')
     await page.getByRole('button', { name: 'Verfolgen' }).click()
     await expect(page).toHaveURL(/#\/verwendung\/26-000001$/)
@@ -69,7 +69,7 @@ test.describe('Chargen als Arbeitsvorbereitung', () => {
     await page.getByLabel('Menge 1', { exact: true }).fill('70,9125')
     await page.keyboard.press('Control+s')
     await expect(page.getByRole('heading', { level: 1, name: `Charge ${nr}` })).toBeVisible()
-    await expect(page.getByLabel('Rechenweg Rezyklatanteil')).toContainText('= 0 %')
+    await expect(page.getByLabel('Rechenweg Regeneratanteil')).toContainText('= 0 %')
     // MSC1 meldet den Erfolg, obwohl die Adresse auf die neue Charge wechselt.
     await expect(page.getByRole('status').filter({ hasText: `Charge ${nr} angelegt.` })).toBeVisible()
     await page.getByRole('button', { name: 'Löschen' }).click()
@@ -80,7 +80,7 @@ test.describe('Chargen als Arbeitsvorbereitung', () => {
   test.describe('abgewiesen', () => {
     test.use({ expectedConsoleErrors: [/status of 400/] })
 
-    test('Neuware (Sorte REIN) nimmt keine Charge mit Rezyklat an: Klartext am Bezug', async ({ page, request }, info) => {
+    test('Neuware (Sorte REIN) nimmt keine Charge mit Regenerat an: Klartext am Bezug', async ({ page, request }, info) => {
       const nr = testnummer(info)
       await chargeLoeschen(request, nr)
       await page.goto('/#/charge-anlegen/26-000009')
@@ -158,7 +158,7 @@ test.describe('Chargen nur lesen', () => {
     await page.goto('/#/charge-anzeigen')
     await expect(page.getByRole('button', { name: 'Charge anlegen' })).toHaveCount(0)
     await page.getByRole('link', { name: '26-000010', exact: true }).click()
-    await expect(page.getByLabel('Rechenweg Rezyklatanteil')).toContainText('= 30 %')
+    await expect(page.getByLabel('Rechenweg Regeneratanteil')).toContainText('= 30 %')
     await expect(page.getByLabel('Chargennummer')).toBeDisabled()
     await expect(page.getByRole('button', { name: 'Zeugnis hinzufügen' })).toHaveCount(0)
     await page.goto('/#/charge-anlegen')

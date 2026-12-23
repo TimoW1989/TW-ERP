@@ -128,7 +128,7 @@ wird nicht je Version eine Kopie der Zeilen angelegt, weil Fertigung, Versand un
 | **Werkstoff im Stamm zugeordnet** und alle Pflichtangaben des Belegzwecks AB | `IPositionsangaben` (entschieden in Belegangaben, Frage 2) | hält an; ohne den Vertrag ersatzweise „Werkstoff am Artikel gesetzt“ |
 | Preis vorhanden, Abweichungen entschieden, Freigabe erteilt | Abschnitt 4 | hält an |
 | Klärungspunkte erledigt, Termin je Einteilung zugesagt | Abschnitte 6, 7 | hält an |
-| Rezyklatvorgabe des Kunden | `IKundenRezyklatpruefung` | Hinweis; Sperre erst an Reservierung und Lieferung (F11) |
+| Regeneratvorgabe des Kunden | `IKundenRezyklatpruefung` | Hinweis; Sperre erst an Reservierung und Lieferung (F11) |
 
 - **Partnersperre (entschieden in Partner und Angebot):** Mit Auftragssperre lässt sich kein Auftrag anlegen und keiner bestätigen. Die Bestellung bleibt als Annahme am Angebot
   (dort erlaubt mit Warnung) oder als Dokument am Kunden; an die Rolle mit `partner.sperre.setzen` geht die Aufgabe „Bestellung trotz Auftragssperre“. Wird nach der Bestätigung

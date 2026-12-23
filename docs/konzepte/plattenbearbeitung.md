@@ -48,7 +48,7 @@ der `ausgangsartikel` bleibt die dickere Platte, `endstaerke` kommt als eigenes 
 - **Immer beidseitig hobeln:** Einseitiger Abtrag lässt die Platte durch Materialspannungen rund werden. Der Abtrag
   wird auf beide Seiten verteilt, das Wenden gehört zu jeder Planzeit. Das gilt für Platten und Zuschnitte.
 - Eingabe der gewünschten Stärke genügt: Gibt es sie nicht, schlägt das System die **nächstdickere** Platte derselben
-  Sorte, Farbe und Rezyklat-Einordnung vor, zuerst mit Bestand (sobald `lager` da ist).
+  Sorte, Farbe und Regenerat-Einordnung vor, zuerst mit Bestand (sobald `lager` da ist).
 - Preis: Material **immer nach Ausgangsdicke** (bestätigt 22.12.2026). Das Hobeln wird **nicht aus Durchgängen
   berechnet**, weil deren Zahl vom Abtrag abhängt und vorab nicht bekannt ist. Vorgabe ist „im Preis enthalten“; der
   Vertrieb kann je Position eine Pauschale eintragen. Weil beidseitiges Hobeln aufwendig ist, zeigt die Position den
@@ -70,7 +70,7 @@ und in der Fertigung von Teilen. „Dicke kalibrieren“ beim Plattenpressen ver
 
 Mit Rückmeldungen aus der Fertigung (`fertigung`) können die Planzeiten später aus Ist-Zeiten vorgeschlagen werden.
 
-**Hobelspäne gehen als Mahlgut zurück ins Rezyklat** (bestätigt 22.12.2026), auch die Späne von Neuware-Platten. Das
+**Hobelspäne gehen als Mahlgut zurück ins Regenerat** (bestätigt 22.12.2026), auch die Späne von Neuware-Platten. Das
 System weist die Menge je Sorte und Farbe aus; mit `lager` wird sie als Zugang Mahlgut gebucht. Im Preis wird sie
 nicht gutgeschrieben (Annahme), weil der Zuschnitt mit der vollen Ausgangsdicke berechnet wird.
 
@@ -143,7 +143,7 @@ Liefermenge.
 
 ## 9 Entscheidungen (22.12.2026)
 
-1. Material nach Ausgangsdicke, Späne ins Rezyklat.
+1. Material nach Ausgangsdicke, Späne ins Regenerat.
 2. Hobeln wird nicht aus Durchgängen berechnet; Vorgabe „im Preis enthalten“ (Annahme aus der Aussage des Nutzers).
 3. Pressblanke Platten gibt es selten; sie sind wegen der glatteren Oberfläche ein eigenes Verkaufsprodukt.
 4. Großer Abtrag wird abgewogen, nicht gesperrt: 30 auf 22 mm kommt vor, 40 oder 50 auf 22 mm lohnt nicht. Hinweisgrenze

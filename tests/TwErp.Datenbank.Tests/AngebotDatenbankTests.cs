@@ -207,10 +207,10 @@ public sealed partial class AngebotDatenbankTests(DatenbankFixture db) : IClassF
         Assert.Equal(("brüniert", 0.15m), (T(p, "oberflaeche"), D(p, "gewichtKg")));
         Assert.DoesNotContain(Hinweise(a), h => h.StartsWith("Fehlt", StringComparison.Ordinal));
         // Kunde 100001 nimmt kein Rezyklat; bei C45 ist das ohne Bedeutung, bei Kunststoff nicht.
-        Assert.DoesNotContain(Hinweise(a), h => h.Contains("Rezyklat", StringComparison.Ordinal));
+        Assert.DoesNotContain(Hinweise(a), h => h.Contains("Regenerat", StringComparison.Ordinal));
         var kunststoff = Eingabe(a);
         Liste(kunststoff, "positionen")[0]["werkstoff"] = "PE 1000 natur";
-        Assert.Contains("Warnung: Vorgabe des Kunden zum Rezyklat: kein Rezyklat. Betrifft Position 10.", Hinweise(await Post(vertrieb, Pfad(a) + "/rechnen", kunststoff)));
+        Assert.Contains("Warnung: Vorgabe des Kunden zum Regenerat: kein Regenerat. Betrifft Position 10.", Hinweise(await Post(vertrieb, Pfad(a) + "/rechnen", kunststoff)));
 
         var q = Pos(await Mappe(vertrieb, anfrage), 1);
         await Put(vertrieb, $"{N}/{T(anfrage, "id")}/positionen/{T(q, "id")}", new { version = I(q, "version"), bezeichnung = "Distanzbuchse", werkstoff = "C45", oberflaeche = "verzinkt", gewichtKg = 0.2m });

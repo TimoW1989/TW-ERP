@@ -227,7 +227,7 @@ In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtur
 | Vertrieb: Kacheln, T-Code KA01 abgewiesen, Direktaufruf → „Keine Berechtigung“, KA02 nur lesen; Nur lesen: CR02 schreibgeschützt; Kalkulator: Zuschlag ändern und im Abschnitt „Änderungen“ finden | `e2e/berechtigungen.spec.ts` |
 
 
-## Akzeptanzkriterien Kern-Datenmodell Paket B1 (Chargen, Genealogie, Rezyklatanteil, Zeugnis) und ihre Tests
+## Akzeptanzkriterien Kern-Datenmodell Paket B1 (Chargen, Genealogie, Regeneratanteil, Zeugnis) und ihre Tests
 
 | Kriterium | Test |
 | --- | --- |
@@ -235,8 +235,8 @@ In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtur
 | Mischung 0–100 % und zwischen Minimum und Maximum der Eltern, Massenerhaltung, Mahlgut = 100 %, Teilung erhält den Anteil, nur Neuware ⇒ 0 % | `ChargenEigenschaftsTests` (FsCheck) |
 | Genealogie ohne Ringe: Vorfahren/Nachfahren invers, keine Charge ihr eigener Vorfahre, unabhängig von der Reihenfolge, Ring erkannt, Tiefe 50 gemeldet | `ChargenEigenschaftsTests`, `ChargenDatenbankTests` (Ring 400, Tiefe 50) |
 | Rekursive SQL-Abfrage = reine Funktion für jede Demo-Charge | `ChargenDatenbankTests` „Rekursive_Abfrage_gleich_reiner_Funktion…“ |
-| Abnehmer „kein Rezyklat“ weist den Zuschnitt ab und nennt die Mahlgut-Charge; reine Kette zulässig; Kennzeichen genügt | `ChargenTests`, `ChargenDatenbankTests` „Rezyklatsperre…“, `e2e/chargen.spec.ts` |
-| Masse aus Maß × Dichte bzw. Umrechnung, Handeingabe nur ohne Rechenweg; Neuware (Sorte REIN) nimmt kein Rezyklat an; nur chargenpflichtige Artikel | `ChargenTests`, `ChargenDatenbankTests` „Masse_aus_Mass…“, `e2e/chargen.spec.ts` |
+| Abnehmer „kein Regenerat“ weist den Zuschnitt ab und nennt die Mahlgut-Charge; reine Kette zulässig; Kennzeichen genügt | `ChargenTests`, `ChargenDatenbankTests` „Regeneratsperre…“, `e2e/chargen.spec.ts` |
+| Masse aus Maß × Dichte bzw. Umrechnung, Handeingabe nur ohne Rechenweg; Neuware (Sorte REIN) nimmt kein Regenerat an; nur chargenpflichtige Artikel | `ChargenTests`, `ChargenDatenbankTests` „Masse_aus_Mass…“, `e2e/chargen.spec.ts` |
 | Eltern mit Kindern fest (409), Status bleibt änderbar, Version 409, Löschen mit Kindern 409; Artikel mit Chargen nicht löschbar, Basiseinheit fest | `ChargenDatenbankTests` |
 | Fertigungslos aus C45-Charge zeigt deren 3.1-Zeugnis; Zeugnis eindeutig je Aussteller, mind. eine Charge | `ChargenDatenbankTests`, `e2e/chargen.spec.ts` |
 | Mandantentrennung, Rechte (Nur lesen, Kalkulator), ohne Datenbank 503, Stammdaten ohne Datenbank | `ChargenDatenbankTests`, `MaterialHostTests`, `EndpunktschutzTests` (Rollentabelle) |
@@ -536,7 +536,7 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Rechte und Feldrechte je Rolle; Schreiben ohne Feldrecht lässt verborgene Angaben stehen | `PartnerHostTests`, `PartnerDatenbankTests`, `PaketBDatenbankTests` (generisch), `e2e/partner.spec.ts` „nur lesen“ |
 | Auftragssperre: Angebot mit Warnung, Auftrag gesperrt; Liefersperre eigene Stufe; eine Sperre mehr lockert nie; Frist; Ereignis ohne Grund | `SperrregelTests` (Tabelle, FsCheck), `PartnerDatenbankTests` |
 | Engere Geltung gewinnt; die Sperre einer Lieferadresse geht ohne Adresse nicht verloren | `VorgabenTests` (FsCheck gegen unabhängige Suche) |
-| „Kein Rezyklat“ wirkt sofort an Charge und Artikel, auch über Lieferadresse, Artikel und ersetzten Satz; Unbekanntes nie zulässig | `PartnerDatenbankTests` „Kein_Rezyklat…“, `e2e/partner.spec.ts` |
+| „Kein Regenerat“ wirkt sofort an Charge und Artikel, auch über Lieferadresse, Artikel und ersetzten Satz; Unbekanntes nie zulässig | `PartnerDatenbankTests` „Kein_Rezyklat…“, `e2e/partner.spec.ts` |
 | Ansprechpartner im Protokoll nur mit Feldrecht; nach dem Anonymisieren weder im Satz noch im Protokoll | `PartnerDatenbankTests` „Ansprechpartner_im_Protokoll…“ |
 | Je Adressart eine Vorgabe, Teile gleichzeitig anlegen; Löschen nur ohne Verwendung; Mandanten getrennt; Dokumente nach Recht | `PartnerDatenbankTests` |
 | Mindestauftragswert: eigener Wert vor Standard, 0 bleibt 0, Unsinn abgewiesen; neuer Standard wirkt nur auf Kunden ohne eigenen Wert; Vertrieb ändert das Feld, nicht den Standard; Protokoll, Feldrecht, Import, Migration mit vorhandenen Kunden | `MindestwertTests` (FsCheck), `MindestauftragswertDatenbankTests`, `Rollenkarte.test.tsx`, `partner.test.ts`, `e2e/partner.spec.ts` |
@@ -551,7 +551,7 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Gleiche Zeichnung in zwei Schreibweisen wird nie ausgeführt, bis ein Mensch einen Artikel ersetzt; danach führt jeder Weg zum gültigen | `UeberfuehrungDatenbankTests` „Gleiche_Zeichnung…“, `Ueberfuehrung.test.tsx`, `e2e/ueberfuehrung.spec.ts` |
 | Gleichzeitig zuordnen, ersetzen, erfassen: ein Lauf gewinnt, ein Artikel je Teil; scheitert ein Modul, ist nichts geändert | `UeberfuehrungDatenbankTests` „Gleichzeitig…“, „Scheitert_ein_Modul…“ |
 | Vorschläge mit Grund, eindeutig nur ohne ebenso guten zweiten; nichts ist vorgewählt | `ZuordnungsregelTests` (FsCheck), `ueberfuehrung.test.ts`, `Ueberfuehrung.test.tsx` |
-| Neue Erfassungen tragen die Nummer, Freitext bleibt möglich; Sperre und Rezyklatvorgabe stehen am Beleg | `UeberfuehrungDatenbankTests` „Neue_Erfassungen…“, `Kundenname.test.tsx`, `e2e/ueberfuehrung.spec.ts` |
+| Neue Erfassungen tragen die Nummer, Freitext bleibt möglich; Sperre und Regeneratvorgabe stehen am Beleg | `UeberfuehrungDatenbankTests` „Neue_Erfassungen…“, `Kundenname.test.tsx`, `e2e/ueberfuehrung.spec.ts` |
 | Lieferanten aus KA12 und an Fremdarbeitsgängen: eigener Bezug neben dem Kunden, freigegebene Kalkulation unverändert, Löschschutz, Rücknahme lässt Handänderungen | `UeberfuehrungDatenbankTests` „Lieferanten_von_Fremdleistungen…“ |
 | Zwei Kunden mit gleichem Kurznamen: Vorschau und Übernahme einer Teileliste folgen der Partnernummer der Anfrage | `UeberfuehrungDatenbankTests` „Teileliste_nimmt_den_Partner…“ |
 | Strg+S in MM05 während des Auslesens: sagt, worauf es wartet, legt danach an; Unsicheres und Weiterschreiben halten an | `VorartikelPage.test.tsx`, `e2e/dokumente.spec.ts` |
@@ -624,6 +624,15 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Unerwarteter Fehler: deutsche Meldung mit Kennung, kein SQL, keine Klassennamen | `VerbindungenDatenbankTests` „Unerwarteter_Fehler…“ |
 | Oberfläche wiederholt lesende Anfragen bei Überlast zweimal, schreibende nie | `api.test.ts` |
 
+## Begriff „Regenerat“
+
+| Kriterium | Test |
+|---|---|
+| Kein sichtbarer Text und keine Doku mit dem alten Wort; das Skript lässt Schlüsselwerte, Ids, SQL und Kommentare stehen, ein zweiter Lauf ändert nichts | `tools/regenerat.test.mjs` |
+| Gespeicherte Artikelbezeichnungen bekommen nur das neue Wort, sonst ändert sich kein Feld; Text von Hand bleibt | `RegeneratDatenbankTests` |
+| Die Suche findet mit jedem der beiden Wörter beide, auch angefangen ab vier Buchstaben | `tests/suchfaelle.json`, `RegeneratDatenbankTests` |
+| Dublettenschlüssel und „Kein Duplikat“ von früher gelten weiter | `ArtikeldublettenTests` |
+
 ## Testdaten ergänzen (Zusatzpaket „Lagerplatten“)
 
 | Kriterium | Test |
@@ -693,6 +702,6 @@ Ohne native Teile oder Schutz (möglich unter Linux) überspringen sich `Lesepro
 | Einfügen in die Preismatrix nennt mehrdeutige und ungültige Werte | `preismatrix.test.ts`, `Preismatrix.test.tsx` |
 | Kopie eines Ähnlichteils: Werkstoff und Maße der Position gehen vor, der Preis gehört zum richtigen Material (von Hand gerechnet), Unpassendes steht als zu prüfen da | `MaterialanpassungTests`, `SchnellkalkulationDatenbankTests`, `e2e/schnellkalkulation.spec.ts` „Kopie nimmt …“ |
 | Abweichender Werkstoff: Freigabe warnt und verlangt einen Grund, er steht in den Änderungen | wie oben |
-| VK33: Vorgabe „kein Rezyklat“ (Kunde oder Lieferadresse) warnt und nennt die Neuware; ohne Vorgabe unverändert | `PreiseDatenbankTests` „Kunde_ohne_Rezyklat…“, `e2e/preise.spec.ts` |
+| VK33: Vorgabe „kein Regenerat“ (Kunde oder Lieferadresse) warnt und nennt die Neuware; ohne Vorgabe unverändert | `PreiseDatenbankTests` „Kunde_ohne_Rezyklat…“, `e2e/preise.spec.ts` |
 | Gleiche Kundenreferenz beim selben Kunden: Hinweis mit Link, keine Sperre; Schreibweise und Leerzeichen egal | `AnfrageDatenbankTests` „Gleiche_Kundenreferenz…“, `e2e/anlegen.spec.ts` |
 | „Entgraten“ einzeilig bei 1024 bis 1707 px neben der Zeichnung | `e2e/schnellkalkulation.spec.ts` „kein Überlauf …“ |

@@ -1,3 +1,4 @@
+using TwErp.Kernel.Suche;
 namespace TwErp.Material.Domain;
 
 /// <summary>
@@ -78,7 +79,7 @@ public static class Sortenregeln
                 var widerspruch = artikel.FirstOrDefault(a => Gleich(a.Sorte, s.Bezeichnung) && s.Neuware != (a.Rezyklat == Rezyklatart.Neuware));
                 if (widerspruch is not null)
                 {
-                    fehler[$"sorten[{i}].neuware"] = $"Artikel {widerspruch.Artikel} trägt diese Sorte als {widerspruch.Rezyklat}; für die andere Einordnung eine eigene Sorte anlegen.";
+                    fehler[$"sorten[{i}].neuware"] = $"Artikel {widerspruch.Artikel} trägt diese Sorte als {Fachbegriffe.Anzeige(widerspruch.Rezyklat.ToString())}; für die andere Einordnung eine eigene Sorte anlegen.";
                 }
             }
         }
@@ -109,7 +110,7 @@ public static class Sortenregeln
         var neuware = IstNeuware(sorte, sorteNeuware);
         if (neuware && vorlage?.Kennung == Artikelvorlagen.Mahlgut)
         {
-            return ("sorte", $"Mahlgut ist nie Neuware; statt {sorte} eine Rezyklat-Sorte wählen.");
+            return ("sorte", $"Mahlgut ist nie Neuware; statt {sorte} eine Regenerat-Sorte wählen.");
         }
         if (neuware && rezyklat != Rezyklatart.Neuware)
         {
@@ -118,8 +119,8 @@ public static class Sortenregeln
         if (!neuware && rezyklat == Rezyklatart.Neuware)
         {
             return ("rezyklat", sorteNeuware is null
-                ? $"Die Sorte {sorte} steht nicht im Sortenstamm des Werkstoffs und zählt als Rezyklat. Ist sie Neuware, dort (MW02) so kennzeichnen."
-                : $"Sorte {sorte} ist Rezyklat: Kennzeichen Rezyklat wählen oder eine als Neuware gekennzeichnete Sorte.");
+                ? $"Die Sorte {sorte} steht nicht im Sortenstamm des Werkstoffs und zählt als Regenerat. Ist sie Neuware, dort (MW02) so kennzeichnen."
+                : $"Sorte {sorte} ist Regenerat: Kennzeichen Regenerat wählen oder eine als Neuware gekennzeichnete Sorte.");
         }
         return null;
     }

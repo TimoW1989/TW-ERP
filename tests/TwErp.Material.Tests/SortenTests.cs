@@ -79,7 +79,7 @@ public class SortenTests
         Assert.Contains("sperren statt löschen", Sortenregeln.Pruefe([Stamm[0]], Stamm, artikel)["sorten"], StringComparison.Ordinal);
         Assert.Contains("30000001", Sortenregeln.Pruefe([Stamm[0] with { Bezeichnung = "Natur" }, Stamm[1]], Stamm, artikel)["sorten[0].bezeichnung"], StringComparison.Ordinal);
         Assert.Contains("Neuware", Sortenregeln.Pruefe([Stamm[0] with { Neuware = false }, Stamm[1]], Stamm, artikel)["sorten[0].neuware"], StringComparison.Ordinal);
-        Assert.Contains("Rezyklat", Sortenregeln.Pruefe([Stamm[0], Stamm[1] with { Neuware = true }], Stamm, artikel)["sorten[1].neuware"], StringComparison.Ordinal);
+        Assert.Contains("Regenerat", Sortenregeln.Pruefe([Stamm[0], Stamm[1] with { Neuware = true }], Stamm, artikel)["sorten[1].neuware"], StringComparison.Ordinal);
         // Auch ein neuer Stammsatz widerspricht den Artikeln nicht, die die Sorte schon als Text tragen.
         Assert.Contains("30000001", Sortenregeln.Pruefe([new(null, "REIN", false, [])], [], artikel)["sorten[0].neuware"], StringComparison.Ordinal);
         Assert.Empty(Sortenregeln.Pruefe([new(null, "REIN", true, [])], [], artikel));

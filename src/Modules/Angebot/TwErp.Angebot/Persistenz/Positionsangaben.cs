@@ -102,7 +102,7 @@ internal sealed partial class Angebotsangaben(IServiceProvider dienste)
 
     /// <summary>Ohne Plattenartikel weiß niemand, ob es Neuware ist; der Beleg darf es nicht behaupten.</summary>
     private static IEnumerable<FehlendePositionsangabe> RezyklatOffen(PositionEintrag p) => p is { Art: Angebotspositionsart.Zuschnitt, Artikel: null, Rezyklat: null }
-        ? [new("rezyklat", "Neuware oder Rezyklat", null, null)] : [];
+        ? [new("rezyklat", "Neuware oder Regenerat", null, null)] : [];
 
     public static string Titel(AngebotEintrag a, PositionEintrag p) => a.Englisch ? p.BezeichnungEn ?? p.Bezeichnung : p.Bezeichnung;
 

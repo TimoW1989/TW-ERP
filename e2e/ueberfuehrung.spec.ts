@@ -81,7 +81,7 @@ test.describe('als Vertrieb', () => {
     await expect(page.getByRole('button', { name: 'Partner zuordnen' })).toHaveCount(0)
   })
 
-  test('MM05: gewählter Kunde bringt die Partnernummer mit, Sperre und Rezyklatvorgabe stehen gleich da', async ({ page, request }) => {
+  test('MM05: gewählter Kunde bringt die Partnernummer mit, Sperre und Regeneratvorgabe stehen gleich da', async ({ page, request }) => {
     const zeichnung = `UE-${eigen()}`
     await page.goto('/#/vorartikel')
     await page.getByRole('button', { name: /^Vorartikel erfassen/ }).click()
@@ -163,7 +163,7 @@ test('KA01: der gewählte Kunde steht mit Partnernummer an der Kalkulation', asy
   await page.locator('#ka-kunde').fill('Demokunde 10001')
   await page.getByRole('option', { name: /100001/ }).click()
   await expect(page.getByRole('link', { name: 'Partner 100001' })).toBeVisible()
-  await expect(page.getByText('Der Kunde nimmt kein Rezyklat (vom Kunden).')).toBeVisible()
+  await expect(page.getByText('Der Kunde nimmt kein Regenerat (vom Kunden).')).toBeVisible()
   await page.keyboard.press('Control+s')
   await expect(page.getByText(/^Kalkulation \d+ angelegt/)).toBeVisible()
   await expect(page).toHaveURL(/kalkulationen\/\d+/)

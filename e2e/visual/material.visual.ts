@@ -84,7 +84,7 @@ for (const theme of ['light', 'dark'] as const) {
       await bild('2-werkstoffliste')
       await waehleWerkstoff(page, 'PE 1000')
       await waehle(page.locator('#mm-sorte'), 'Schwarz')
-      await expect(page.locator('#aa-rezyklat')).toHaveValue('Rezyklat')
+      await expect(page.locator('#aa-rezyklat')).toHaveValue('Regenerat')
       await bild('2-werkstoff')
       await weiter(page, 'Angaben')
       for (const [feld, wert] of [['mass1', '20'], ['laenge', '2000'], ['breite', '1000']] as const) await page.locator(`#mm-${feld}`).fill(wert)

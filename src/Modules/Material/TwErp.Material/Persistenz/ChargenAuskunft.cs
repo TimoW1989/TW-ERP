@@ -93,10 +93,10 @@ internal static class RezyklatEndpunkte
     {
         if (string.IsNullOrWhiteSpace(charge) == string.IsNullOrWhiteSpace(artikel))
         {
-            return Antworten.Ungueltig("Rezyklatprüfung", "charge", "Genau eine Charge oder einen Artikel angeben.");
+            return Antworten.Ungueltig("Regeneratprüfung", "charge", "Genau eine Charge oder einen Artikel angeben.");
         }
         var v = vorgabe ?? Rezyklatvorgabe.KeinRezyklat;
-        var name = string.IsNullOrWhiteSpace(abnehmer) ? (v == Rezyklatvorgabe.KeinRezyklat ? "Abnehmer ohne Rezyklat" : "Abnehmer ohne Vorgabe") : abnehmer.Trim();
+        var name = string.IsNullOrWhiteSpace(abnehmer) ? (v == Rezyklatvorgabe.KeinRezyklat ? "Abnehmer ohne Regenerat" : "Abnehmer ohne Vorgabe") : abnehmer.Trim();
         var wer = new Abnehmer(name, name, v);
         return Results.Ok(string.IsNullOrWhiteSpace(charge)
             ? await pruefung.PruefeArtikelAsync(artikel!.Trim(), wer, ct)

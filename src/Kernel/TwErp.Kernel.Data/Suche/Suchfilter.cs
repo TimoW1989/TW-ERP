@@ -32,8 +32,7 @@ public static class Suchfilter
     {
         ArgumentNullException.ThrowIfNull(felder);
         var zeile = Expression.Parameter(typeof(T), "x");
-        // Zugriff auf eine Eigenschaft statt Konstante: EF macht daraus einen SQL-Parameter.
-        Expression muster = Expression.Property(Expression.Constant(new Suchmuster(Suchtext.Muster(wort))), nameof(Suchmuster.Wert));
+        var muster = Muster(wort);
         Expression? alle = null;
         foreach (var feld in felder)
         {
@@ -46,8 +45,11 @@ public static class Suchfilter
             {
                 text = Expression.Call(text, Ersetzen, Expression.Constant(alt), Expression.Constant(neu));
             }
-            var treffer = Expression.Call(ILike, Expression.Constant(EF.Functions), text, muster, Expression.Constant("\\"));
-            alle = alle is null ? treffer : Expression.OrElse(alle, treffer);
+            foreach (var m in muster)
+            {
+                var treffer = Expression.Call(ILike, Expression.Constant(EF.Functions), text, m, Expression.Constant("\\"));
+                alle = alle is null ? treffer : Expression.OrElse(alle, treffer);
+            }
         }
         return Expression.Lambda<Func<T, bool>>(alle ?? Expression.Constant(false), zeile);
     }
@@ -56,8 +58,8 @@ public static class Suchfilter
     public static Expression<Func<T, bool>> InSpalte<T>(string wort, Expression<Func<T, string>> spalte)
     {
         ArgumentNullException.ThrowIfNull(spalte);
-        var muster = Expression.Property(Expression.Constant(new Suchmuster(Suchtext.Muster(wort))), nameof(Suchmuster.Wert));
-        return Expression.Lambda<Func<T, bool>>(Expression.Call(Like, Expression.Constant(EF.Functions), spalte.Body, muster, Expression.Constant("\\")), spalte.Parameters);
+        var treffer = Muster(wort).Select(m => (Expression)Expression.Call(Like, Expression.Constant(EF.Functions), spalte.Body, m, Expression.Constant("\\")));
+        return Expression.Lambda<Func<T, bool>>(treffer.Aggregate(Expression.OrElse), spalte.Parameters);
     }
 
     /// <summary>Verknüpft zwei Bedingungen mit ODER (z. B. eigenes Feld oder Treffer in einer anderen Tabelle).</summary>
@@ -67,6 +69,10 @@ public static class Suchfilter
         ArgumentNullException.ThrowIfNull(rechts);
         return Expression.Lambda<Func<T, bool>>(Expression.OrElse(links.Body, new Tausch(rechts.Parameters[0], links.Parameters[0]).Visit(rechts.Body)), links.Parameters[0]);
     }
+
+    /// <summary>LIKE-Muster des Wortes und des gleichbedeutenden. Zugriff auf eine Eigenschaft statt Konstante: EF macht daraus einen SQL-Parameter.</summary>
+    private static List<Expression> Muster(string wort) =>
+        [.. Fachbegriffe.Suchformen(wort).Select(w => Expression.Property(Expression.Constant(new Suchmuster(Suchtext.Muster(w))), nameof(Suchmuster.Wert)))];
 
     private sealed record Suchmuster(string Wert);
 

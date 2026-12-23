@@ -110,9 +110,9 @@ public sealed class LagerplattenDatenbankTests(DatenbankFixture db) : IClassFixt
         {
             ("Platte PE 1000 natur REIN 10 mm, 2050 × 1020", "Neuware", 19.4463m),
             ("Platte PE 500 natur REIN 50 mm, 3050 × 1250", "Neuware", 181.09375m),
-            ("Platte PE 1000/PE 500 gemischt Confetti-Bunt (Rezyklat) 20 mm, 2050 × 1020", "Rezyklat", 39.3108m),
+            ("Platte PE 1000/PE 500 gemischt Confetti-Bunt (Regenerat) 20 mm, 2050 × 1020", "Rezyklat", 39.3108m),
             ("Platte PE 1000 schwarz REIN elektrisch leitfähig (EL) 8 mm, 2050 × 1020", "Neuware", 15.55704m),
-            ("Platte PE 1000 Schwarz-Bunt (Rezyklat) 20 mm, 2050 × 1020", "Rezyklat", 39.729m),
+            ("Platte PE 1000 Schwarz-Bunt (Regenerat) 20 mm, 2050 × 1020", "Rezyklat", 39.729m),
             ("Platte PP-H grau REIN 15 mm, 2050 × 1020", "Neuware", 28.8558m),
         })
         {
@@ -121,7 +121,7 @@ public sealed class LagerplattenDatenbankTests(DatenbankFixture db) : IClassFixt
             Assert.Equal((rezyklat, kg), (T(p, "rezyklat"), stueck.GetProperty("nenner").GetDecimal() / stueck.GetProperty("zaehler").GetDecimal()));
         }
         Assert.Contains(platten, p => T(p, "bezeichnung") == "Platte PE 500 blau REIN 60 mm, 3050 × 1250");
-        Assert.Contains(platten, p => T(p, "bezeichnung") == "Platte PE 1000 grün (Rezyklat) 80 mm, 3050 × 1250");
+        Assert.Contains(platten, p => T(p, "bezeichnung") == "Platte PE 1000 grün (Regenerat) 80 mm, 3050 × 1250");
         // Antistatisch und leitfähig bleiben zwei Sorten; PE 9000 findet man auch unter dem anderen Namen.
         Assert.Equal(["REIN antistatisch (AST)", "REIN elektrisch leitfähig (EL)", "REIN gleitoptimiert mit Öl"],
             platten.Where(p => T(p, "werkstoff") == "PE9000" && T(p, "farbe") == "schwarz").Select(p => T(p, "sorte")!).Distinct().Order(StringComparer.Ordinal));

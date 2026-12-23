@@ -75,7 +75,7 @@ nur setzbar, wenn `angebot` nicht installiert ist. Die Absagegründe sind dersel
 | Schritt | Was das System tut | Eingabe (Ziel) |
 |---|---|---|
 | 1 Anlegen aus der Anfrage | Aufgabe „Anfrage anbieten“ oder Knopf in KA22 öffnet `VA21` mit der Anfrage. Kopf aus Mappe und Kundenstamm; je freigegebener Position eine Angebotsposition mit Artikel, Index, Kunden-Sachnummer, allen Staffelmengen und -preisen, Lieferzeit, separaten Einmalkosten. Nicht machbare Positionen als Textzeile „nicht angeboten“ (abwählbar). Noch offene Positionen werden genannt | 1 Klick, 0 Felder |
-| 2 Prüfen und ergänzen | Warnungen oben: Auftragssperre, „fehlt noch“ am Kunden, Rezyklat-Vorgabe, neuere Kalkulationsversion, Preisstand alt, Index nicht mehr aktuell | nur Abweichungen |
+| 2 Prüfen und ergänzen | Warnungen oben: Auftragssperre, „fehlt noch“ am Kunden, Regenerat-Vorgabe, neuere Kalkulationsversion, Preisstand alt, Index nicht mehr aktuell | nur Abweichungen |
 | 3 Zuschnitt dazu | Zeile mit Sorte oder Plattenartikel, Dicke, Länge, Breite, Menge; Gewicht, Preis, Herkunft und Mindermenge erscheinen beim Verlassen der Menge | 5 Felder, 0 Klicks je Zuschnitt |
 | 4 Ausgeben | Freigaberegeln prüfen; PDF erzeugen, im `dms` ablegen, Vorschau zeigen | 1 Klick; mit Freigabe 1 Klick mehr und Warten auf den Freigeber |
 | 5 Versenden | „Versendet“ mit Weg und Empfänger (vorbelegt); Nachfass-Aufgabe entsteht | 1 Klick |
@@ -94,8 +94,8 @@ Ziel für die Testrunde: Anfrage mit sechs kalkulierten Teilen und drei Staffeln
 - **Preis ändern:** Der Vertrieb gibt einen Nachlass in % oder einen Preis ein; Ausgangspreis und Abweichung bleiben sichtbar und gespeichert (B7). Der Nachlass wirkt
   auf den Preis je Preiseinheit, danach wird gerundet; der Positionswert ist immer gerundeter Preis × Menge ÷ Preiseinheit.
 - **Zuschnitt durch den Vertrieb:** kein Artikel je Maß, sondern Position auf dem Plattenartikel. Preis nach Ausgangsdicke; bei Zwischenstärke wählt das System die
-  nächstdickere Platte und zeigt den Hinweis aus dem Konzept Platten (Abtrag, beidseitig). Rezyklat-Vorgabe des Kunden: Hinweis mit den betroffenen Positionen, wenn der
-  Werkstoff Kunststoff ist; Metall enthält kein Rezyklat (Sperre erst an Reservierung und Lieferung, F11).
+  nächstdickere Platte und zeigt den Hinweis aus dem Konzept Platten (Abtrag, beidseitig). Regenerat-Vorgabe des Kunden: Hinweis mit den betroffenen Positionen, wenn der
+  Werkstoff Kunststoff ist; Metall enthält kein Regenerat (Sperre erst an Reservierung und Lieferung, F11).
 - **Alternativen:** Eine Position kann „Alternative zu Position 20“ sein (anderer Werkstoff, andere Oberfläche, mit oder ohne Fremdleistung). Alternativen und
   optionale Positionen stehen im Beleg gekennzeichnet und zählen nicht in die Summe. Bei der Annahme wird je Gruppe genau eine gewählt.
 - **Summe:** Hat jede zählende Position genau eine Mengenzeile, zeigt der Beleg Nettosumme, Zuschlagszeilen und – je nach Einstellung – Steuer und Endbetrag. Hat
@@ -145,7 +145,7 @@ Die Prüfung läuft nur über `IKundenAuskunft.PruefeAsync`; `angebot` wertet ke
 - **Inhalt des Angebots:** Anschrift, Ansprechpartner, unsere und Kundenreferenz, Datum, gültig bis, je Position Artikel, **Zeichnungsnummer und Index**,
   Kunden-Sachnummer, Bezeichnung, Zuschnittmaße und Gewicht, Mengenzeilen mit Preis je Preiseinheit, Lieferzeit, Alternativen gekennzeichnet, Einmalkosten,
   Zuschläge, Bedingungen als Text. Nie im Beleg: Kosten, Zeiten, Arbeitsplätze, Rechenweg der Kalkulation.
-- **Zuschnitt auf jedem Beleg:** Eine Zuschnittposition nennt immer Material (Werkstoff mit Sorte und Farbe, Neuware oder Rezyklat), Maße (Endmaß Länge × Breite × Dicke, mit Dickentoleranz), Oberfläche
+- **Zuschnitt auf jedem Beleg:** Eine Zuschnittposition nennt immer Material (Werkstoff mit Sorte und Farbe, Neuware oder Regenerat), Maße (Endmaß Länge × Breite × Dicke, mit Dickentoleranz), Oberfläche
   („beidseitig gehobelt“ oder „pressblank“) und Kanten, dazu Stückzahl, Fläche und Gewicht je Stück. Bei einem Preis je m² steht die Stückzahl unter der Menge, damit der Kunde nachrechnen kann. Fehlt Material
   oder Oberfläche, gibt es keinen endgültigen Beleg. Die Zeilen liefert `IPositionsangaben` ([Belegangaben](belegangaben.md)), `angebot` füllt dazu `Mengenzeile.Stueck` und `JeStueck`; das gilt genauso für Auftragsbestätigung, Lieferschein und Rechnung.
 - **Ablage (F2):** Das PDF wird beim Ausgeben erzeugt und mit neuer Dokumentart „Angebot“ am Objekt `angebot`/`Angebot`/`<Nummer>` abgelegt, je Angebotsversion ein
@@ -249,7 +249,7 @@ Eingaben, Konflikt (B9), Tastatur, a11y und Visual in Hell und Dunkel. Testrunde
 | **D Belegdienst** | Modul `druck`: `IBelegdruck`, Briefkopf, Textbausteine, `OVT1`, Dokumentart „Angebot“ im `dms` | `druck` neu, `dms` | A, mit `preise` 1 und V |
 | **V Verträge** | `IAnfragemappe`, Ergänzung `KalkulationInfo`; Ansprechpartner und Belegtexte in `IKundenAuskunft` (am besten mit `partner` Paket 4) | `kalkulation`, `partner` | A |
 | **1 Kern** | Angebot aus der Anfrage, Kalkulationsteile, Einmalkosten, freie und Textpositionen, Mengenzeilen mit Preiseinheit, Nachlass, Versionen, Status, Sperrwarnung, PDF und Ablage, „Versendet“, `VA21`–`VA23`, Rechte, Demodaten | `angebot` neu | B, mit `preise` 2 |
-| **2 Zuschnitt und Artikel** | Positionen aus `preise` (Zuschnitt, Lagerartikel), Zuschlagszeilen, Mindestauftragswert, Alternativen und optionale Positionen, Rezyklat-Hinweis, Angebot ohne Anfrage | `angebot` | C, mit `preise` 3 |
+| **2 Zuschnitt und Artikel** | Positionen aus `preise` (Zuschnitt, Lagerartikel), Zuschlagszeilen, Mindestauftragswert, Alternativen und optionale Positionen, Regenerat-Hinweis, Angebot ohne Anfrage | `angebot` | C, mit `preise` 3 |
 | **3 Steuerung** | Freigaberegeln, Nachfassen und `VA25`, Ablauf, Absage mit Grund, Annahme mit Bestellangaben, Ereignisse, Mappe folgt dem Angebot, Preisvereinbarung, `IAngebotAuskunft` | `angebot`, `kalkulation` (Abonnent) | D, mit `partner` Kundenblatt |
 | **4 Komfort** | Abschnitt im Kundenblatt, Wiederholteil, Neubewertung nach Preisänderung, Indexänderung (F6), Auswertung der Absagen, „E-Mail vorbereiten“, englischer Beleg | `angebot` | E, mit `preise` 4 |
 

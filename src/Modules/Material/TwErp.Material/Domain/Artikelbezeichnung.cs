@@ -73,7 +73,7 @@ public static class Artikelbezeichnung
     {
         var doppelt = farbe is not null && sorte is not null && Sortenregeln.Schluessel(sorte).Contains(Sortenregeln.Schluessel(farbe), StringComparison.Ordinal);
         var name = doppelt ? (Sortenregeln.Gleich(sorte, farbe) ? farbe : sorte) : string.Join(' ', new[] { farbe, sorte }.OfType<string>());
-        var zusatz = rezyklat == Rezyklatart.Rezyklat ? "(Rezyklat)" : "";
+        var zusatz = rezyklat == Rezyklatart.Rezyklat ? "(Regenerat)" : "";
         var text = $"{name} {zusatz}".Trim();
         return text.Length == 0 ? null : text;
     }

@@ -180,10 +180,10 @@ public static class Artikelvorlagen
         Feld("farbton", "Ein Farbton", w.Farbton is not null);
         Feld("glanzgrad", "Ein Glanzgrad", w.Glanzgrad is not null);
         Feld("norm", "Eine Norm", w.Norm is not null);
-        Feld("rezyklat", "Ein Rezyklat-Kennzeichen", w.Rezyklat is not null and not Rezyklatart.Neuware);
+        Feld("rezyklat", "Ein Regenerat-Kennzeichen", w.Rezyklat is not null and not Rezyklatart.Neuware);
         if (vorlage.Kennung == Mahlgut && w.Rezyklat is not null and not Rezyklatart.Mahlgut)
         {
-            fehler["rezyklat"] = "Mahlgut trägt immer das Kennzeichen Mahlgut (100 % Rezyklat).";
+            fehler["rezyklat"] = "Mahlgut trägt immer das Kennzeichen Mahlgut (100 % Regenerat).";
         }
         if (vorlage.Kennung == "extrusionsprofil" && w.Form == Halbzeugform.Profil && !w.HatLaengeneinheit)
         {

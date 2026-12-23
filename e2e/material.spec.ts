@@ -164,19 +164,19 @@ test.describe('Artikelarten als Arbeitsvorbereitung', () => {
       await page.locator('#mm-laenge').fill('2000')
       await page.locator('#mm-breite').fill('1000')
       await waehle(page.locator('#mm-oberflaeche'), 'Pressblank')
-      await expect(page.locator('#mm-bezeichnung')).toHaveValue('Platte PE 500 grün (Rezyklat) 30 mm pressblank, 2000 × 1000')
+      await expect(page.locator('#mm-bezeichnung')).toHaveValue('Platte PE 500 grün (Regenerat) 30 mm pressblank, 2000 × 1000')
       await page.keyboard.press('Control+s')
       await expect(page.getByRole('heading', { level: 1, name: /^3\d{7} Platte/ })).toBeVisible()
       angelegt.push(await nummer())
       await page.getByRole('button', { name: 'Artikel öffnen' }).click()
       // Andere Sorte als Neuware ist Rezyklat, Eigenhalbzeug ist chargenpflichtig.
-      await expect(page.locator('#mm-rezyklat')).toHaveText('Rezyklat')
+      await expect(page.locator('#mm-rezyklat')).toHaveText('Regenerat')
       await expect(page.locator('#mm-chargenpflichtig')).toHaveText('Ja')
       await expect(page.locator('#mm-vorlage')).toHaveAttribute('readonly', '')
       // Neuware lässt sich an einer Rezyklat-Sorte nicht behaupten.
       await waehle(page.locator('#mm-rezyklat'), 'Neuware')
       await page.keyboard.press('Control+s')
-      await expect(page.locator('#mm-rezyklat-msg')).toContainText('Sorte Grün ist Rezyklat')
+      await expect(page.locator('#mm-rezyklat-msg')).toContainText('Sorte Grün ist Regenerat')
 
       await page.goto('/#/artikel')
       await page.getByRole('button', { name: 'Verlassen ohne Sichern' }).click()

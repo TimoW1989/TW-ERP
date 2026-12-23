@@ -1,4 +1,4 @@
-# Welle 7: Lagerplatten als Testartikel
+# Welle 7: Lagerplatten als Testartikel, Begriff „Regenerat“
 
 Stand 23.12.2026.
 
@@ -46,3 +46,13 @@ antistatisch (AST)“ und „REIN elektrisch leitfähig (EL)“ (zwei verschiede
 | PE 1000 elektrisch leitfähig 8 mm, 2050 × 1020 | 2,05 × 1,02 × 0,008 m = 0,016728 m³ × 930 kg/m³ (Annahme) | 15,5570 kg |
 | PE 1000 schwarz-bunt 20 mm, 2050 × 1020 | 0,04182 m³ × 950 kg/m³ | 39,7290 kg |
 | PP-H grau 15 mm, 2050 × 1020 | 2,05 × 1,02 × 0,015 m = 0,031365 m³ × 920 kg/m³ | 28,8558 kg |
+
+## Regenerat
+
+Der frühere Begriff `Rezyklat` heißt überall, wo Menschen lesen, „Regenerat“: Oberfläche, Meldungen, Belege, Hilfe, Doku.
+
+- Gespeicherte Schlüsselwerte, Spalten, API-Felder und Ids heißen weiter `rezyklat`. Die Suche findet mit beiden Wörtern dasselbe.
+- Artikelbezeichnungen sind gespeichert. Eine Migration ändert darin nur `(Rezyklat)` in „(Regenerat)“. Frei geschriebener Text bleibt.
+- **Belege bleiben, wie sie sind:** Angebote (auch gesicherte Entwürfe), Kalkulationen und PDF behalten ihre eigene Bezeichnung.
+- Englische Belege nennen wie bisher „recycled material“.
+- Nach dem Zusammenführen anderer Zweige: `node tools/regenerat.mjs`, danach `npm test`.

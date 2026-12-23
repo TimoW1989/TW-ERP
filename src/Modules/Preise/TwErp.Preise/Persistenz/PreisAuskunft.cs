@@ -177,8 +177,8 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
             return null;
         }
         var befund = await pruefung.PruefeArtikelAsync(new Kundenbezug(kunde, Artikel: ware.Nummer, Stichtag: stichtag), ct);
-        var grund = befund is { Zulaessig: false, Vorgabe: { } vorgabe } ? $"Vorgabe {vorgabe.Herkunft}: {vorgabe.WertText}. Artikel {ware.Nummer} enthält aber Rezyklat."
-            : befund is { Zulaessig: true, AnteilProzent: > 0, Hinweis: { } adresse } ? $"Artikel {ware.Nummer} enthält Rezyklat. {adresse}"
+        var grund = befund is { Zulaessig: false, Vorgabe: { } vorgabe } ? $"Vorgabe {vorgabe.Herkunft}: {vorgabe.WertText}. Artikel {ware.Nummer} enthält aber Regenerat."
+            : befund is { Zulaessig: true, AnteilProzent: > 0, Hinweis: { } adresse } ? $"Artikel {ware.Nummer} enthält Regenerat. {adresse}"
             : null;
         return grund is null ? null : new(Preishinweisart.RezyklatVorgabe, $"{grund} {await NeuwareAsync(ware, artikelstamm, ct)}", true);
     }

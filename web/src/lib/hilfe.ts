@@ -355,11 +355,11 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   },
   MSC2: {
     titel: 'Chargen ändern',
-    wozu: 'Angaben, Zeugnisse und Rezyklatanteil einer Charge pflegen oder sie sperren.',
+    wozu: 'Angaben, Zeugnisse und Regeneratanteil einer Charge pflegen oder sie sperren.',
     schritte: ['Die Charge suchen und öffnen.', 'Angaben ändern und sichern.', '„Zeugnis hinzufügen“ legt das Prüfzeugnis dazu.', '„Folgecharge anlegen“, wenn daraus etwas Neues entsteht.'],
     tasten: [SICHERN, ZUR_LISTE],
     verwandt: ['MSC3', 'MSC1', 'MB56'],
-    suche: ['Zeugnis ablegen', 'Charge sperren', 'Werkszeugnis', 'Rezyklatanteil'],
+    suche: ['Zeugnis ablegen', 'Charge sperren', 'Werkszeugnis', 'Regeneratanteil'],
   },
   MSC3: {
     titel: 'Chargen anzeigen',

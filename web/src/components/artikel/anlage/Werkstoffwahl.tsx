@@ -1,4 +1,5 @@
 import { useEffect, useState, type KeyboardEvent } from 'react'
+import { einordnungText } from '../../../lib/einordnung'
 import { feldregel, getWerkstoffvorschlaege, werkstoffeZu, zahlText, type Werkstoff, type Werkstoffvorschlag } from '../../../lib/material'
 import { hrefFor } from '../../../lib/router'
 import { sucher } from '../../../lib/suche'
@@ -54,7 +55,7 @@ export function Werkstoffwahl({ k, darfAnlegen, onWerkstoff }: { k: Feldkontext;
   // Pulverlack und Masterbatch haben oft nur eine Farbe, keinen Werkstoff.
   const nurFarbe = !mitSorte && hatFeld('farbe') && !pflicht
   const einordnung = hatFeld('rezyklat') && (gewaehlt?.art === 'Kunststoff' || k.form.vorlage === 'mahlgut') ? (k.vorschau?.rezyklat ?? null) : null
-  const folgtAus = k.form.vorlage === 'mahlgut' ? 'Mahlgut ist immer 100 % Rezyklat' : k.form.sorte.trim() ? 'Folgt aus der Sorte' : 'Folgt aus der Sorte, noch keine gewählt'
+  const folgtAus = k.form.vorlage === 'mahlgut' ? 'Mahlgut ist immer 100 % Regenerat' : k.form.sorte.trim() ? 'Folgt aus der Sorte' : 'Folgt aus der Sorte, noch keine gewählt'
 
   // Vorartikel: Text der Zeichnung mit passenden Werkstoffen, solange noch keiner zugeordnet ist.
   const laut = k.artikel?.werkstoffText ?? null
@@ -136,7 +137,7 @@ export function Werkstoffwahl({ k, darfAnlegen, onWerkstoff }: { k: Feldkontext;
             {mitSorte ? <Artikelfeld name="sorte" k={k} /> : null}
             <Artikelfeld name="farbe" k={k} />
           </div>
-          {mitSorte && gewaehlt?.art === 'Kunststoff' ? <p className="tw-caption tw-card-note">REIN heißt Neuware ohne Rezyklatanteil. Jede andere Sorte ist Rezyklat, außer der Sortenstamm kennzeichnet sie als Neuware.</p> : null}
+          {mitSorte && gewaehlt?.art === 'Kunststoff' ? <p className="tw-caption tw-card-note">REIN heißt Neuware ohne Regeneratanteil. Jede andere Sorte ist Regenerat, außer der Sortenstamm kennzeichnet sie als Neuware.</p> : null}
         </Card>
       ) : null}
       {k.fehler.rezyklat ? <MessageStrip tone="negative">{k.fehler.rezyklat}</MessageStrip> : null}
@@ -150,13 +151,13 @@ export function Werkstoffwahl({ k, darfAnlegen, onWerkstoff }: { k: Feldkontext;
               <Uebernommen id="aa-charge" label="Chargenpflicht" wert={k.vorschau ? (k.vorschau.chargenpflichtig ? 'Ja' : 'Nein') : '…'} hint={k.form.chargenpflicht ? 'Von Hand gesetzt' : 'Vorschlag, im nächsten Schritt änderbar'} />
             ) : null}
             {einordnung ? (
-              <Uebernommen id="aa-rezyklat" label="Neuware / Rezyklat" wert={k.form.sorte.trim() || k.form.vorlage === 'mahlgut' || feldregel(k.vorlage, 'sorte') !== 'Pflicht' ? einordnung : '–'} hint={folgtAus} />
+              <Uebernommen id="aa-rezyklat" label="Neuware / Regenerat" wert={k.form.sorte.trim() || k.form.vorlage === 'mahlgut' || feldregel(k.vorlage, 'sorte') !== 'Pflicht' ? einordnungText(einordnung) : '–'} hint={folgtAus} />
             ) : null}
           </div>
         </Card>
       ) : null}
       {einordnung && einordnung !== 'Neuware' ? (
-        <MessageStrip tone="warning" title={`${einordnung}.`}>Für Kunden mit der Vorgabe „kein Rezyklat“ ist dieser Artikel gesperrt.</MessageStrip>
+        <MessageStrip tone="warning" title={`${einordnungText(einordnung)}.`}>Für Kunden mit der Vorgabe „kein Regenerat“ ist dieser Artikel gesperrt.</MessageStrip>
       ) : null}
     </>
   )

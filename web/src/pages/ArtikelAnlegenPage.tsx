@@ -35,6 +35,7 @@ import { useArtikelvorschau } from '../lib/artikelvorschau'
 import { useArtikelZu } from '../lib/auswahlsuche'
 import { useDarf, useIch } from '../lib/berechtigungen'
 import { getMitgebracht, GRUND_FEHLT, haeltAn, mitGrund, nimmMit, zuVerwenden } from '../lib/dubletten'
+import { einordnungText } from '../lib/einordnung'
 import { mitFehlerfokus, startfeld } from '../lib/fokus'
 import {
   artikelformularAus,
@@ -466,7 +467,7 @@ function Anlage({ neustart, einstiegswert, vorartikelnummer, onOpen, onFertig, o
               <h1 className="tw-objhead-title">{titel}</h1>
               {art ? <StatusBadge tone="information">{`${art.ziffer} · ${art.bezeichnung}`}</StatusBadge> : null}
               {vorlage ? <StatusBadge tone="neutral">{vorlage.bezeichnung}</StatusBadge> : null}
-              {einordnung ? <StatusBadge tone={einordnung === 'Neuware' ? 'positive' : 'warning'}>{einordnung}</StatusBadge> : null}
+              {einordnung ? <StatusBadge tone={einordnung === 'Neuware' ? 'positive' : 'warning'}>{einordnungText(einordnung)}</StatusBadge> : null}
             </div>
             <p className="tw-objhead-sub">
               {fertig ? (freigabe ? 'Zum Auftrag freigegeben' : 'Angelegt') : bezeichnung || (vorlage ? (bildetBezeichnung(vorlage) ? 'Die Bezeichnung entsteht aus den Angaben.' : 'Die Bezeichnung tragen Sie bei den Angaben ein.') : 'In vier Schritten; die Nummer vergibt das System beim Sichern.')}

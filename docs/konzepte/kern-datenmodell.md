@@ -23,8 +23,8 @@ bestehende Tabelle mehr umbauen müssen. Wo „prüfen“ steht, zuerst mit eine
 | Werkstoff, Artikel, Charge | Neues Fachmodul **`material`** (Schema `material`) mit `TwErp.Material.Contracts`. | „Kern“ bleibt technisch (Mandant, Sicherheit, Mengen). Stammdaten mit Pflegeoberfläche sind ein Modul; Kalkulation, Fertigungsplanung, später Lager/Vertrieb lesen über Verträge. |
 | Betriebsmittel | In **Ressourcen** (Schema `ressourcen`), Vertrag `IBetriebsmittelAuskunft`. | Betriebsmittel ist Ressource neben dem Arbeitsplatz: „passt auf“ braucht einen echten Fremdschlüssel auf den Arbeitsplatz, die Kapazitätswirkung entsteht in der Plantafel desselben Moduls. Ein eigenes Modul hätte nur Verträge in beide Richtungen. |
 | Energie | Energiepreis je Träger mit Gültigkeit und Energiebedarf am Arbeitsplatz in **Ressourcen**; Stundensatz = Maschine + Energie + Lohn. | Der Stundensatz entsteht dort; der Preis wird einmal zentral gepflegt und wirkt auf alle Plätze. |
-| Rezyklat-Sperre | Regel als reine Funktion im Modul Material (`IRezyklatPruefung`); die **Vorgabe** (wer gesperrt ist) liefert der Aufrufer als Parameter. | Kunden gibt es erst mit BL 10. Die Regel ist fertig und getestet, bevor der erste Beleg sie braucht. |
-| Rezyklat-Herkunft | Nur **eigene Reste** (Säge-/Zuschnittreste, Anfahrware, Ausschuss). Keine Rücknahme von Kundenresten (Nutzer 21.12.), kein Kunden-Wareneingang, kein Herkunfts-Enum. Herkunft = Eltern-Chargen. | Einfaches Modell; die Idee „Rücknahme von Kundenresten“ entfällt. |
+| Regenerat-Sperre | Regel als reine Funktion im Modul Material (`IRezyklatPruefung`); die **Vorgabe** (wer gesperrt ist) liefert der Aufrufer als Parameter. | Kunden gibt es erst mit BL 10. Die Regel ist fertig und getestet, bevor der erste Beleg sie braucht. |
+| Regenerat-Herkunft | Nur **eigene Reste** (Säge-/Zuschnittreste, Anfahrware, Ausschuss). Keine Rücknahme von Kundenresten (Nutzer 21.12.), kein Kunden-Wareneingang, kein Herkunfts-Enum. Herkunft = Eltern-Chargen. | Einfaches Modell; die Idee „Rücknahme von Kundenresten“ entfällt. |
 | Zahlen | Durchgehend `decimal`, intern ungerundet, Rundung nur bei Anzeige und Beleg. | Deckt sich mit BL 3 (Rechenkern). |
 | Fremdbezüge | Zwischen Modulen nur fachliche Schlüssel (Artikelnummer, Chargennummer, Arbeitsplatznummer), keine Fremdschlüssel über Schemas. | Bestehende Regel aus `ENTWICKLUNG.md`. |
 
@@ -87,7 +87,7 @@ public static class Umrechner { Ergebnis<Menge> Umrechnen(Menge, zielKennung, Ar
 | Dichte | `numeric(8,4)` in g/cm³ | 0,9300 (PE), 7,8500 (Stahl) |
 | Maße L, B, d, Ø | `numeric(12,3)` in mm | |
 | Preis Betrag | `numeric(18,6)` | Beträge erst im Beleg-/Ergebniswert auf 2 Stellen |
-| Prozent | `numeric(7,4)` | Rezyklatanteil, Lastfaktor |
+| Prozent | `numeric(7,4)` | Regeneratanteil, Lastfaktor |
 
 Hin- und Rückrechnung muss bis auf 10⁻⁹ relativ übereinstimmen (Property-Test). Zähleinheiten (Dimension Anzahl)
 runden bei Belegen auf ganze Stück; die Richtung (auf/ab) entscheidet der Beleg, nicht der Umrechner.
@@ -150,7 +150,7 @@ Formeln mit ρ in g/cm³, Maßen in mm: `kg/m² = d × ρ` (20 mm × 0,93 = 18,6
 
 ### 3.3 Artikel-Minimum (`material.artikel`, `material.artikel_einheit`)
 
-Der Kern braucht den Artikel nur als **Träger von Einheit, Werkstoff, Form und Rezyklat-Merkmal** – keine Preise,
+Der Kern braucht den Artikel nur als **Träger von Einheit, Werkstoff, Form und Regenerat-Merkmal** – keine Preise,
 Bestände, Lieferanten, Dispodaten, Stücklisten.
 
 | Feld | Inhalt |
@@ -171,7 +171,7 @@ Zeilen schreibt der Server beim Sichern neu (Dichte oder Maß geändert); manuel
 und Reststück**: Artikel ohne festes Format (nur Dicke); das Stückgewicht kommt dann aus den Maßen an der Charge
 (Abschnitt 4), nicht aus dem Artikel.
 
-### 3.4 Rezyklat-Merkmal und Sperrregel
+### 3.4 Regenerat-Merkmal und Sperrregel
 
 - **Anteil in %** (0 = Neuware) steht an der **Charge**, nicht am Artikel. Der Artikel sagt nur, was erwartet wird;
   ein Artikel `Neuware` nimmt keine Charge mit Anteil > 0 an (Prüfung beim Anlegen der Charge, 400).
@@ -237,7 +237,7 @@ Metall: Zukauf-Charge (Schmelze, 3.1) ─► Abschnitt/Reststück ─► Fertigu
 
 1. **Kein Ring:** Beim Anlegen eines Bezugs darf `eltern` kein Nachfahre von `kind` sein (Prüfung per rekursiver
    Abfrage, 400). Eltern ≠ Kind.
-2. **Rezyklatanteil** eines Kindes = Σ(masse_i × anteil_i) ÷ Σ masse_i über alle Eltern-Bezüge. Ausnahmen:
+2. **Regeneratanteil** eines Kindes = Σ(masse_i × anteil_i) ÷ Σ masse_i über alle Eltern-Bezüge. Ausnahmen:
    Stufe **Mahlgut** ist immer 100 % (auch wenn die Eltern Neuware waren); **Teilung** erbt den Anteil unverändert;
    Stufe Zukauf ohne Eltern trägt den eingegebenen Wert (Standard 0).
 3. Der Anteil wird beim Sichern **berechnet und gespeichert**; Eltern mit Kindern sind in Menge, Masse und Anteil
@@ -253,7 +253,7 @@ Metall: Zukauf-Charge (Schmelze, 3.1) ─► Abschnitt/Reststück ─► Fertigu
 ### 4.3 Genealogie
 
 `WITH RECURSIVE` über `chargenbezug`, Tiefe begrenzt auf 50 Stufen, Ergebnis als flache Liste mit `stufe_nr`,
-`pfad`, Bezugsmenge. Rückwärts („woraus besteht diese Charge?“, Zeugnisse der Vorfahren, Rezyklat-Ursachen) und
+`pfad`, Bezugsmenge. Rückwärts („woraus besteht diese Charge?“, Zeugnisse der Vorfahren, Regenerat-Ursachen) und
 vorwärts („wohin ging diese Charge?“, Reklamation/Rückruf). Die Kette wird bei Bedarf aufgelöst, nicht kopiert.
 Die gleiche Logik liegt als reine Funktion über einer Kantenliste in `Domain/Genealogie.cs` (für Tests ohne
 Datenbank); ein Datenbanktest vergleicht beide Ergebnisse.
@@ -272,7 +272,7 @@ Platten sind später ein erzeugtes Dokument; das Feld `art` trägt sie schon.
 |---|---|
 | Charge und Bezug anlegen/ändern/anzeigen, Regeln 4.2 | Bestand, Reservierung, Lagerplatz, Buchungen |
 | Genealogie vorwärts/rückwärts, Verwendungsnachweis | automatische Chargen aus Wareneingang, Pressauftrag, Rückmeldung |
-| Rezyklatanteil rechnen, `IRezyklatPruefung` | Kundensperre und Prüfung im Beleg, Ausnahme mit Freigabe |
+| Regeneratanteil rechnen, `IRezyklatPruefung` | Kundensperre und Prüfung im Beleg, Ausnahme mit Freigabe |
 | Zeugnis mit Zuordnung | Dokument-Upload, Zeugnis am Lieferschein, eigene 3.1 |
 | Schmelze und Lieferantencharge als Felder | EN 1090: Nahtzuordnung, WPS, Schweißer (Phase 3–4) |
 | Maße am Reststück | Restpostenliste, Reststück-Vorschlag bei Entnahme, Etikett |
@@ -406,7 +406,7 @@ pflegen, Chargen sehen/anlegen; Vertrieb, Werker, Nur lesen `sehen`.
 
 **Oberfläche** nach bestehendem Muster (Liste + Formular, Abschnitt „Änderungen“), Launchpad-Gruppe „Material“:
 `CUNI` Einheiten, `MW01/MW02` Werkstoff, `MM01/MM02/MM03` Artikel (mit Umrechnungstabelle und Proberechner),
-`MSC1/MSC2/MSC3` Charge, `MB56` Chargenverwendungsnachweis (Baum vorwärts/rückwärts, Rezyklat-Kennzeichen).
+`MSC1/MSC2/MSC3` Charge, `MB56` Chargenverwendungsnachweis (Baum vorwärts/rückwärts, Regenerat-Kennzeichen).
 
 **Demodaten Mandant 900:** Werkstoffe S235JR, C45, 1.4301, AlMgSi1, PE 1000, PE 500, PP-H; Artikel Rundstahl
 Ø 40 C45, Blech S235 3 mm (Tafel 3 000 × 1 500), Platte PE 1000 natur REIN 20 mm (3 050 × 1 250), Platte PE 500
@@ -465,8 +465,8 @@ Abnahme:
 
 Stand B1 (21.12.2026, umgesetzt) – Abweichungen: Status nur frei/gesperrt (gesperrt mit Grund, vererbt sich nicht);
 neue Chargen nur für chargenpflichtige Artikel; der Abnehmer ist ein record-Parameter (`Abnehmer`,
-`Rezyklatvorgabe`), das Kundenmodul füllt ihn später; „kein Rezyklat“ sperrt zusätzlich Artikel mit Kennzeichen
-Rezyklat/Mahlgut in der Kette, auch bei 0 %; Recht `material.rezyklat.pruefen` statt `.freigeben` (die Ausnahme kommt mit
+`Rezyklatvorgabe`), das Kundenmodul füllt ihn später; „kein Regenerat“ sperrt zusätzlich Artikel mit Kennzeichen
+Regenerat/Mahlgut in der Kette, auch bei 0 %; Recht `material.rezyklat.pruefen` statt `.freigeben` (die Ausnahme kommt mit
 dem ersten Beleg); Sorte „REIN“ muss Neuware sein; MB56 ohne eigene Kachel (Launchpad 1707 × 960).
 
 Tests:
@@ -474,7 +474,7 @@ Tests:
 - **Genealogie (Property, zufällige azyklische Graphen):** Vorfahren und Nachfahren sind zueinander invers
   (b ∈ Nachfahren(a) ⇔ a ∈ Vorfahren(b)); keine Charge ist ihr eigener Vorfahre; Ergebnis unabhängig von der
   Einfügereihenfolge; SQL-Abfrage = reine Funktion (Datenbanktest); Tiefe 50 wird sauber gemeldet.
-- **Rezyklat (Property):** Anteil immer in [0, 100]; nur Neuware-Vorfahren ⇒ exakt 0; Anteil Kind liegt zwischen
+- **Regenerat (Property):** Anteil immer in [0, 100]; nur Neuware-Vorfahren ⇒ exakt 0; Anteil Kind liegt zwischen
   Minimum und Maximum der Eltern (außer Mahlgut = 100); Teilung erhält den Anteil; `KeinRezyklat` zulässig ⇔
   kein Vorfahre der Stufe Mahlgut und kein Zukauf mit Anteil > 0.
 - Zähler: Stand = Summe der Journal-Deltas (Property); Wartungsstand an den Grenzen (89 %, 90 %, 100 %).

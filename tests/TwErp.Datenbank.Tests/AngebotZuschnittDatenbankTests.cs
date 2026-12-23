@@ -206,7 +206,7 @@ public sealed partial class AngebotDatenbankTests
     {
         using var vertrieb = await Vertrieb();
         var a = await Telefon(vertrieb, "100001", Zuschnitt([10], "Schwarz", oberflaeche: null), Zuschnitt([4]), new() { ["art"] = "Artikel", ["artikel"] = "30000002", ["mengen"] = Stueck(20) });
-        var warnungen = Hinweise(a).Where(h => h.Contains("Rezyklat", StringComparison.Ordinal)).ToList();
+        var warnungen = Hinweise(a).Where(h => h.Contains("Regenerat", StringComparison.Ordinal)).ToList();
         Assert.Equal(2, warnungen.Count);
         Assert.StartsWith("Warnung: Position 10: Vorgabe", warnungen[0], StringComparison.Ordinal);
         Assert.Contains("Neuware", warnungen[0], StringComparison.Ordinal);
@@ -216,7 +216,7 @@ public sealed partial class AngebotDatenbankTests
         var dick = Zuschnitt([4]);
         dick["ausgangsdickeMm"] = 25;
         a = await Telefon(vertrieb, "100001", dick);
-        Assert.Contains(Hinweise(a), h => h.StartsWith("Fehlt:", StringComparison.Ordinal) && h.Contains("Neuware oder Rezyklat", StringComparison.Ordinal));
+        Assert.Contains(Hinweise(a), h => h.StartsWith("Fehlt:", StringComparison.Ordinal) && h.Contains("Neuware oder Regenerat", StringComparison.Ordinal));
         Assert.Contains(Hinweise(a), h => h.StartsWith("Warnung: Position 10: Vorgabe", StringComparison.Ordinal));
     }
 

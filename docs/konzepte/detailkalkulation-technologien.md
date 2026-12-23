@@ -195,7 +195,7 @@ dafür als Auskunft angeboten, nicht kopiert.
 
 | | |
 |---|---|
-| Kopf | Werkstoff, Teilgewicht, Kavitäten, Angussgewicht und Anteil Rückführung (zählt als Rezyklat), größte Wanddicke, projizierte Fläche, Werkzeug (Betriebsmittel, Eigentum Kunde/eigen), Masterbatch-Anteil, Betriebsart (vollautomatisch, mit Entnahme, mit Einlegeteilen), Bedienanteil % |
+| Kopf | Werkstoff, Teilgewicht, Kavitäten, Angussgewicht und Anteil Rückführung (zählt als Regenerat), größte Wanddicke, projizierte Fläche, Werkzeug (Betriebsmittel, Eigentum Kunde/eigen), Masterbatch-Anteil, Betriebsart (vollautomatisch, mit Entnahme, mit Einlegeteilen), Bedienanteil % |
 | Gliederung | Zyklus |
 | Elemente | Zyklusanteile: Schließen/Öffnen, Einspritzen, Nachdruck, Kühlen, Entformen/Entnahme, Einlegeteile; je Stück: Anguss trennen, Entgraten, Prüfen, Verpacken; je Los: Werkzeugwechsel, Material-/Farbwechsel mit Spülmenge, Anfahrausschuss |
 | Regeln | Kühlzeit als Richtwert aus Wanddicke² und Werkstoff; `te = Zyklus / Kavitäten`; Zuhaltekraft `= projizierte Fläche × Forminnendruck` gegen den Arbeitsplatz; Mengenergebnis Material je Stück `= (Schussgewicht − rückgeführter Anguss) / Kavitäten`, Masterbatch anteilig; Personenzeit über Bedienanteil |
@@ -220,7 +220,7 @@ liefert die Zeiten, wenn im eigenen Haus beschichtet wird.
 |---|---|
 | Kopf | Werkstoff, Sorte/Farbe, Rezeptur (Anteile Neuware, Mahlgut, Masterbatch), Plattenformat L × B, Dicke, Dickenaufmaß und Besäumrand, Pressform (Betriebsmittel), Platten je Pressung (Etagen) |
 | Gliederung | Pressung (Zyklus) |
-| Elemente | Mischen und Einwiegen, Form füllen und verteilen, Aufheizen, Halten unter Druck, Kühlen unter Druck, Entformen, Besäumen, Dicke kalibrieren (Hobeln), Tempern, Prüfen und Kennzeichnen (Rezyklat-Kennzeichnung); je Los: Formreinigung, Farb-/Sortenwechsel |
+| Elemente | Mischen und Einwiegen, Form füllen und verteilen, Aufheizen, Halten unter Druck, Kühlen unter Druck, Entformen, Besäumen, Dicke kalibrieren (Hobeln), Tempern, Prüfen und Kennzeichnen (Regenerat-Kennzeichnung); je Los: Formreinigung, Farb-/Sortenwechsel |
 | Regeln | Heiz-, Halte- und Kühlzeit als Richtwert `min/mm Dicke` je Werkstoff; Belegungszeit der Presse je Platte `= Zyklus / Platten je Pressung`; Presszyklus ist Maschinenzeit ohne Person, Personenzeit nur für Füllen, Entformen, Nacharbeit; Mengenergebnis Einsatzgewicht `= (L + 2·Rand) × (B + 2·Rand) × (Dicke + Aufmaß) × Dichte`, aufgeteilt nach Rezeptur; Besäum- und Hobelabfall als Mahlgut-Rückführung; Prüfung Format und Druck gegen Presse und Form |
 | Tabellen | Zeiten je mm Dicke je Werkstoff (Aufheizen, Halten, Kühlen); Aufmaße; Planzeiten Füllen/Entformen je Format |
 

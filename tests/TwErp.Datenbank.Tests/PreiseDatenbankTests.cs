@@ -141,7 +141,7 @@ public sealed class PreiseDatenbankTests(DatenbankFixture db, ITestOutputHelper 
             new { menge = 2m, zuschnitt = new { werkstoff, sorte, laengeMm = 500m, breiteMm = 300m, staerkeMm = 20m, oberflaeche = "Gehobelt", ausgangsdickeMm = platte } };
 
         var text = Assert.Single(await Warnungen("100001", Artikel("30000003"), mitPreis: false));
-        Assert.Contains("kein Rezyklat", text, StringComparison.Ordinal);
+        Assert.Contains("kein Regenerat", text, StringComparison.Ordinal);
         Assert.Contains("30000001", text, StringComparison.Ordinal);
         Assert.Contains("30000001", Assert.Single(await Warnungen("100001", Artikel("40000001", "STK"), mitPreis: false)), StringComparison.Ordinal);
         Assert.Contains("keine Neuware", Assert.Single(await Warnungen("100001", Zuschnitt("PE500", "Schwarz-Bunt"))), StringComparison.Ordinal);
@@ -451,7 +451,7 @@ public sealed class PreiseDatenbankTests(DatenbankFixture db, ITestOutputHelper 
         e = await Frage(new { laengeMm = 400, breiteMm = 400, staerkeMm = 20, werkstoff = "PE1000", sorte = "REIN", oberflaeche = "Pressblank" }, 1);
         Assert.Equal(("30000005", "PE1000 REIN natur, Neuware, 400 × 400 × 20 mm, pressblank"), (e["zuschnitt"]!["platte"]!.ToString(), Text(e)));
         Assert.Contains("eigenen Artikel", (await Frage(new { laengeMm = 400, breiteMm = 400, oberflaeche = "Pressblank" }, 1, artikel: "30000001"))["keinPreis"]!.ToString(), StringComparison.Ordinal);
-        Assert.StartsWith("PE500 Schwarz-Bunt schwarz, Rezyklat, ", Text(await Frage(bunt, 2)), StringComparison.Ordinal);
+        Assert.StartsWith("PE500 Schwarz-Bunt schwarz, Regenerat, ", Text(await Frage(bunt, 2)), StringComparison.Ordinal);
         // Standardzuschnitt mit Endstärke 18 mm: dieselben Angaben aus dem Artikelstamm. 400 × 400 × 18 = 2.880 cm³ × 0,93 = 2,6784 kg.
         e = await Post(c, Auskunft, new { artikel = "40000002", menge = 3, einheit = "STK" });
         Assert.Equal(("PE1000 REIN natur, Neuware, 400 × 400 × 18 mm, gehobelt", 3m), (Text(e), Zahl(e["ware"]!["stueck"])));

@@ -10,7 +10,7 @@ namespace TwErp.Material.Tests;
 /// <summary>Rezyklatanteil, Rezyklatsperre, Chargenmasse und Nummern: von Hand gerechnete Referenzfälle (Konzept 8, Paket B).</summary>
 public class ChargenTests
 {
-    private static readonly Abnehmer OhneRezyklat = new("K1", "Kunde ohne Rezyklat", Rezyklatvorgabe.KeinRezyklat);
+    private static readonly Abnehmer OhneRezyklat = new("K1", "Kunde ohne Regenerat", Rezyklatvorgabe.KeinRezyklat);
 
     private static Rezyklatweg Rechne(Chargenstufe stufe, Rezyklatart artikel, decimal? eingabe, params Elternanteil[] eltern)
     {
@@ -26,7 +26,7 @@ public class ChargenTests
         var weg = Rechne(Chargenstufe.Pressung, Rezyklatart.Rezyklat, null, new Elternanteil("26-1", Chargenstufe.Zukauf, 80m, 0m), new("26-2", Chargenstufe.Mahlgut, 20m, 100m));
         Assert.Equal(20m, weg.AnteilProzent);
         Assert.Equal((100m, 20m, "Gewichtet"), (weg.SummeMasseKg, weg.SummeRezyklatKg, weg.Art));
-        Assert.Equal("Σ(m · a) ÷ Σ m = (80 kg × 0 % + 20 kg × 100 %) ÷ 100 kg = 20 kg Rezyklat ÷ 100 kg = 20 %", weg.Text);
+        Assert.Equal("Σ(m · a) ÷ Σ m = (80 kg × 0 % + 20 kg × 100 %) ÷ 100 kg = 20 kg Regenerat ÷ 100 kg = 20 %", weg.Text);
         Assert.Equal([0m, 20m], weg.Zeilen.Select(z => z.RezyklatKg));
     }
 
@@ -45,7 +45,7 @@ public class ChargenTests
 
     [Theory]
     [InlineData(Chargenstufe.Zukauf, Rezyklatart.Neuware, 5.0, false, "Neuware (Sorte REIN)")]
-    [InlineData(Chargenstufe.Pressung, Rezyklatart.Neuware, null, true, "Neuware (Sorte REIN) und nimmt keine Charge mit Rezyklat an: 50 % aus 26-2.")]
+    [InlineData(Chargenstufe.Pressung, Rezyklatart.Neuware, null, true, "Neuware (Sorte REIN) und nimmt keine Charge mit Regenerat an: 50 % aus 26-2.")]
     [InlineData(Chargenstufe.Pressung, Rezyklatart.Rezyklat, 5.0, true, "aus den Eltern-Chargen berechnet")]
     [InlineData(Chargenstufe.Mahlgut, Rezyklatart.Mahlgut, 100.0, false, "Mahlgut zählt immer")]
     [InlineData(Chargenstufe.Zukauf, Rezyklatart.Rezyklat, 100.5, false, "zwischen 0 und 100 %")]
@@ -78,7 +78,7 @@ public class ChargenTests
         var befund = Rezyklatregel.PruefeCharge(OhneRezyklat, zuschnitt, vorfahren);
         Assert.False(befund.Zulaessig);
         Assert.Equal(["26-2"], befund.Ursachen);
-        Assert.Equal("Gesperrt für Kunde ohne Rezyklat (kein Rezyklat): Charge 26-6 enthält 20 % Rezyklat aus 26-2.", befund.Begruendung);
+        Assert.Equal("Gesperrt für Kunde ohne Regenerat (kein Regenerat): Charge 26-6 enthält 20 % Regenerat aus 26-2.", befund.Begruendung);
 
         var rein = Rezyklatregel.PruefeCharge(OhneRezyklat, new("26-12", Chargenstufe.Zuschnitt, Rezyklatart.Neuware, 0m, true), [new("26-1", Chargenstufe.Zukauf, Rezyklatart.Neuware, 0m, false)]);
         Assert.True(rein.Zulaessig);

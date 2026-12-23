@@ -257,6 +257,10 @@ Konzept: `docs/konzepte/benutzerverwaltung.md` (Paket A und B umgesetzt; PIN/Aus
 - **Suche in Listen:** überall dieselben Regeln, neue Fälle in `tests/suchfaelle.json` prüfen alle Umsetzungen. Kleiner Stamm im Browser:
   `sucher(eingabe)(feld1, feld2, …)` aus `web/src/lib/suche.ts`. Server: `Suchtext` (Kern), kleine Tabellen `abfrage.Suche(eingabe, x => x.Feld, …)`
   (`TwErp.Kernel.Data/Suche/Suchfilter.cs`), große Tabellen eine Suchspalte mit Trigramm-Index ([So baut man eine Liste](#so-baut-man-eine-liste)).
+- **Regenerat:** So heißt es überall, wo Menschen lesen. Gespeichert bleibt der Schlüsselwert `Rezyklat` (Datenbank, API, Protokoll, Bezeichner im Code).
+  Kommt der Schlüsselwert auf den Bildschirm oder in einen Text, dann über `einordnungText` (`web/src/lib/einordnung.ts`) bzw. `Fachbegriffe.Anzeige`
+  (Kern). Die Suche findet mit jedem der beiden Wörter beide. `node tools/regenerat.mjs` ersetzt sichtbaren Text in Code und Doku, auch mehrfach und nach
+  einem Zusammenführen; `--pruefen` ändert nichts. `npm test` meldet jede neue Stelle. Einen neuen Schlüsselwert im Code trägt man dort in `SCHLUESSEL` ein.
 
 ### Bausteine der Oberfläche
 
@@ -823,7 +827,7 @@ Demodaten 900: 14 Werkstoffe (Kunststoffe mit Sorten), 26 Artikel (jede Art bele
 | POST | `/api/material/umrechnen` | Proberechner `{ basiseinheit, einheiten, wert, von, nach, preis? }` → `{ ergebnis, weg, betrag }`; fehlende Brücke 400 |
 
 Chargen (Paket B1): `Domain/Chargen.cs` (`Rezyklatrechnung` Σ(m · a) ÷ Σ m mit Rechenweg, `Rezyklatregel` für Abnehmer
-„kein Rezyklat“, `Chargenmassen` aus Maß × Dichte bzw. Umrechnung), `Domain/Genealogie.cs` (reine Funktion, Tiefe 50,
+„kein Regenerat“, `Chargenmassen` aus Maß × Dichte bzw. Umrechnung), `Domain/Genealogie.cs` (reine Funktion, Tiefe 50,
 Ringprüfung), `Persistenz/Chargenkette.cs` (rekursive Abfrage über `chargenbezug`; Tests vergleichen beide).
 Verträge `IChargenAuskunft`, `IRezyklatPruefung` (Abnehmer als record mit `Rezyklatvorgabe`). T-Codes MSC1 (anlegen,
 `MSC1 26-000003` mit Eltern), MSC2 (ändern), MSC3 (anzeigen), MB56 (Verwendungsnachweis).
@@ -831,7 +835,7 @@ Verträge `IChargenAuskunft`, `IRezyklatPruefung` (Abnehmer als record mit `Rezy
 | Methode | Pfad | Antwort |
 |---|---|---|
 | GET | `/api/material/chargen/stamm` | Stufen mit Herkunft, Status, Bezugsarten, Zeugnisarten (ohne Datenbank) |
-| GET, POST | `/api/material/chargen?suche=&nummer=&artikel=&stufe=&status=` | seitenweise; Kurzform mit Masse, Rezyklatanteil, Werkstoff und `nichtVerwendetKg`/`nichtVerwendeteMenge` (Entstehung − Verwendung, kein Lagerbestand); POST mit `eltern[{ charge, art, menge, einheit, masseKg?, ueberbuchungsgrund? }]`, Nummer leer = Vorschlag; mehr als der Rest ohne Grund → 400 an `eltern[i].ueberbuchungsgrund` |
+| GET, POST | `/api/material/chargen?suche=&nummer=&artikel=&stufe=&status=` | seitenweise; Kurzform mit Masse, Regeneratanteil, Werkstoff und `nichtVerwendetKg`/`nichtVerwendeteMenge` (Entstehung − Verwendung, kein Lagerbestand); POST mit `eltern[{ charge, art, menge, einheit, masseKg?, ueberbuchungsgrund? }]`, Nummer leer = Vorschlag; mehr als der Rest ohne Grund → 400 an `eltern[i].ueberbuchungsgrund` |
 | POST | `/api/material/chargen/vorschau?id=` | wie beim Sichern, ohne zu sichern: `{ fehler, masseKg, einsatzKg, eltern[{ charge, art, nichtVerwendetKg, bezugKg, ueberbucht }], hinweise }` |
 | GET | `/api/material/chargen/vorschlag` | `{ nummer }` (JJ-NNNNNN) |
 | GET, PUT, DELETE | `/api/material/chargen/{id}`, `…/aenderungen` | mit Eltern, Kindern, `rezyklatweg`, `masseRechenweg`, Zeugnissen (eigene und der Vorfahren); Ring → 400; Kern ändern oder löschen mit Kindern → 409 |
@@ -999,14 +1003,14 @@ Entscheidungen: [Konzept Geschäftspartner](konzepte/partner.md). Ein Satz je Fi
 Kopf und Rollen sichern gemeinsam mit der Version des Partners. Adressen, Ansprechpartner, Sperren und Vorgaben haben eigene Versionen und sichern sofort; die Antwort ist immer der ganze Partner.
 
 **Kunde an einem Beleg:** Text und Partnernummer nebeneinander (`Kunde`, `Partner`). `<Kundenname onChange={(e, partner) => …} />` (für Lieferanten mit `rolle`) schlägt Kurznamen vor und liefert die Nummer dazu, Freitext bleibt; darunter zeigt
-`<Partnermarke nummer text artikel />` Nummer, Sperre und „kein Rezyklat“. Im Server prüft jede Erfassung mit `Partnerangabe.PruefenAsync` (Kern): `partner` fehlt = bleibt bei gleichem Text, leer = nur Text, Nummer = muss
+`<Partnermarke nummer text artikel />` Nummer, Sperre und „kein Regenerat“. Im Server prüft jede Erfassung mit `Partnerangabe.PruefenAsync` (Kern): `partner` fehlt = bleibt bei gleichem Text, leer = nur Text, Nummer = muss
 es geben und wählbar sein, der Text wird ihr Kurzname. Eine unveränderte Nummer bleibt samt altem Text, auch wenn der Partner inzwischen gesperrt ist.
 
 **Partner in einem Beleg wählen:** `<Partnerwahl id label rolle value onChange />` (`components/partner/Partnerwahl.tsx`). Wert ist immer die Partnernummer oder leer; getippter Text
 allein ist keine Wahl. Suche am Server, Schnellanlage ohne Seitenwechsel, Name zur gespeicherten Nummer holt der Baustein selbst. Im Server über `IKundenAuskunft` bzw. `ILieferantenAuskunft`
 (optional auflösen): `LesenAsync` liefert alles zum Vorbelegen und löst ersetzte Sätze auf (`ErsetztFuer`), `PruefeAsync(nummer, Vorhaben)` die Wirkung der Sperren (Frei, Warnung, Gesperrt).
 
-**Rezyklat für einen Kunden** immer über `IKundenRezyklatpruefung`, nie selbst einen `Abnehmer` bauen: nur so gilt überall dieselbe Regel (Artikel vor Lieferadresse vor Kunde).
+**Regenerat für einen Kunden** immer über `IKundenRezyklatpruefung`, nie selbst einen `Abnehmer` bauen: nur so gilt überall dieselbe Regel (Artikel vor Lieferadresse vor Kunde).
 
 **Partner in eigenen Daten:** `IPartnerbezug` (Kern, `Objekte/Partnerbezug.cs`) implementieren; dann schützt `VerwendungAsync` vor dem Löschen, und BP09 ordnet zu. Sätze mit `IPartnertraeger` (`Kernel.Data`) erben Zuordnen und
 Zurücknehmen von `Partnerzuordnungen`. Die Kalkulation führt die Nummer in einer eigenen Tabelle (`kalkulation.partnerzuordnung`, je Nummer und Name; Kunden und Lieferanten von Fremdarbeitsgängen), damit freigegebene Versionen unberührt bleiben.
@@ -1032,9 +1036,9 @@ Sicherungen und in abgelegten Dokumenten bleiben sie stehen.
 | POST | `/api/partner/{id}/rollen/{rolle}/aktivieren` | 400 nennt, was fehlt |
 | POST, PUT | `/api/partner/{id}/adressen[/{id}]`, `…/ansprechpartner[/{id}]`, `…/ansprechpartner/{id}/anonymisieren` | je Adressart eine Vorgabe, je Beleg ein Empfänger; Anonymisieren mit `partner.stamm.loeschen` |
 | POST | `/api/partner/{id}/sperren`, `…/sperren/{id}/aufheben` | `{ art, sperrgrund, sperrtext?, bis?, ersetztDurch? }` / `{ version, grund }`; Recht `partner.sperre.setzen` |
-| POST, PUT, GET | `/api/partner/{id}/vorgaben[/{id}]`, `…/vorgaben/{id}/entfernen`, `…/vorgaben/wirksam?lieferadresse=&artikel=&stichtag=` | `{ art, wert, zusatz?, lieferadresse? oder artikel?, gueltigAb?, quelle? }`; Rezyklat erlauben nur mit `quelle`; Entfernen mit `grund` |
+| POST, PUT, GET | `/api/partner/{id}/vorgaben[/{id}]`, `…/vorgaben/{id}/entfernen`, `…/vorgaben/wirksam?lieferadresse=&artikel=&stichtag=` | `{ art, wert, zusatz?, lieferadresse? oder artikel?, gueltigAb?, quelle? }`; Regenerat erlauben nur mit `quelle`; Entfernen mit `grund` |
 | GET | `/api/partner/rezyklat/pruefung?kunde=&charge=\|artikel=&lieferadresse=` | `{ zulaessig, begruendung, vorgabe { herkunft }, hinweis }`; verlangt zusätzlich `material.rezyklat.pruefen` |
-| GET | `/api/partner/hinweise?nummer=&artikel=` | `{ nummer, kurzname, meldungen[{ art, warnung, text }] }`: Ersetzung, Sperre, „kein Rezyklat“ (mit Artikel gleich geprüft); 204 ohne solchen Kunden |
+| GET | `/api/partner/hinweise?nummer=&artikel=` | `{ nummer, kurzname, meldungen[{ art, warnung, text }] }`: Ersetzung, Sperre, „kein Regenerat“ (mit Artikel gleich geprüft); 204 ohne solchen Kunden |
 | GET | `/api/partner/zuordnung` | BP09: `gruppen[{ texte[{ text, fundstellen }], vorschlaege[{ nummer, grund, eindeutig }] }]`; Recht `partner.zuordnung.ausfuehren` |
 | POST | `/api/partner/zuordnung/vorschau`, `/api/partner/zuordnung` | `{ zeilen[{ text, bezug, partner }] }`; Vorschau nennt je Zeile Fundstellen und `konflikte`; Ausführen ordnet zu, was ohne Konflikt ist, der Rest steht in `offen` |
 | GET, POST | `/api/partner/zuordnung/laeufe[/{id}/zuruecknehmen]` | die letzten 50 Läufe; Zurücknehmen mit `version`, spätere Handänderungen bleiben |

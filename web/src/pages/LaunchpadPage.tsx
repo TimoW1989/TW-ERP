@@ -63,7 +63,7 @@ const GRUPPEN: Gruppe[] = [
       { title: 'Mögliche Dubletten', sub: 'Gleiche Artikel ersetzen oder unterscheiden', tcode: 'MM07', route: { page: 'dubletten' } },
       // Belegangaben (OMB1) über den T-Code und den Link in OVT1.
       // Verwendungsnachweis (MB56) über die Chargenliste und den T-Code.
-      { title: 'Chargen', sub: 'Rezyklatanteil, Zeugnisse, Verwendungsnachweis', tcode: 'MSC3', route: { page: 'chargen', nurAnzeigen: true } },
+      { title: 'Chargen', sub: 'Regeneratanteil, Zeugnisse, Verwendungsnachweis', tcode: 'MSC3', route: { page: 'chargen', nurAnzeigen: true } },
       { title: 'Werkstoffe', sub: 'Dichte und Zerspanungsgruppe', tcode: 'MW02', route: { page: 'werkstoffe' } },
       { title: 'Mengeneinheiten', sub: 'Feste Einheiten und eigene Zähleinheiten', tcode: 'CUNI', route: { page: 'einheiten' } },
     ],

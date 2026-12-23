@@ -378,11 +378,11 @@ test.describe('als Vertrieb', () => {
     await expect(page.getByRole('button', { name: 'Zuschlag hinzufügen' })).toHaveCount(0)
   })
 
-  test('VK33: Kunde ohne Rezyklat sieht Warnung und passende Neuware über dem Preis, ein anderer Kunde nicht', async ({ page }) => {
+  test('VK33: Kunde ohne Regenerat sieht Warnung und passende Neuware über dem Preis, ein anderer Kunde nicht', async ({ page }) => {
     await page.goto('/#/preisauskunft')
     await waehleKunde(page, '100001')
     await frage(page, '30000002', '10')
-    const warnung = page.getByText(/enthält aber Rezyklat/)
+    const warnung = page.getByText(/enthält aber Regenerat/)
     await expect(warnung).toHaveCount(1)
     await expect(preis(page)).toBeVisible()
     await frage(page, '30000001', '10')
