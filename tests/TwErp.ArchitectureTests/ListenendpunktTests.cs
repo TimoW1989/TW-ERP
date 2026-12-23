@@ -136,6 +136,7 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/material/belegangaben"] = "die festen Artikelvorlagen",
         ["/api/material/belegangaben/{vorlage}"] = EinObjekt,
         ["/api/material/belegangaben/{vorlage}/aenderungen"] = Protokoll,
+        ["/api/material/toleranzen"] = EinObjekt,
         ["/api/material/artikel/naechste-nummer"] = EinObjekt,
         ["/api/material/artikel/{id:guid}"] = EinObjekt,
         ["/api/material/artikel/{id:guid}/freigabe"] = EinObjekt,

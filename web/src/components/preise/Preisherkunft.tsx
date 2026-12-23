@@ -16,7 +16,7 @@ export function Preisherkunft({ ergebnis }: { ergebnis: Preisergebnis }) {
         </p>
       ) : null}
       {/* Die Rezyklatwarnung steht schon über dem Preis. */}
-      {ergebnis.hinweise.filter((x) => x.art !== 'RezyklatVorgabe').map((x) => <MessageStrip key={`${x.art} ${x.text}`} tone={x.warnung ? 'warning' : 'information'} title={x.warnung ? 'Bitte beachten.' : 'Hinweis.'}>{x.text}</MessageStrip>)}
+      {ergebnis.hinweise.filter((x) => x.art !== 'RezyklatVorgabe' && x.art !== 'AusgangsdickePruefen').map((x) => <MessageStrip key={`${x.art} ${x.text}`} tone={x.warnung ? 'warning' : 'information'} title={x.warnung ? 'Bitte beachten.' : 'Hinweis.'}>{x.text}</MessageStrip>)}
       {ergebnis.rechenweg.length > 0 ? (
         <details className="tw-calc-weg">
           <summary>Rechenweg</summary>
