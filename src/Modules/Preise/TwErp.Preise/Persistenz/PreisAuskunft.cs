@@ -17,6 +17,14 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
 {
     private const string Plattenform = "Platte";
 
+    // Eine Auskunft fragt nach dem Preis und danach nach den Belegregeln, ein Beleg für jede Position: Kunde, Regeln und Einstellung sind in
+    // derselben Anfrage immer dieselben und werden einmal gelesen. Der Dienst lebt nur so lange wie die Anfrage.
+    private readonly Dictionary<string, KundeInfo?> _kunden = new(StringComparer.Ordinal);
+
+    private readonly Dictionary<string, IReadOnlyList<Zuschlagsregel>> _regeln = new(StringComparer.Ordinal);
+
+    private EinstellungEintrag? _einstellung;
+
     public async Task<Preisergebnis> PreisAsync(Preisanfrage anfrage, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(anfrage);
@@ -97,7 +105,7 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
     {
         ArgumentNullException.ThrowIfNull(anfrage);
         var (kunde, fehlt) = await KundeAsync(anfrage.Kunde, ct);
-        var einstellung = await EinstellungEndpunkte.LesenAsync(db, ct);
+        var einstellung = await EinstellungAsync(ct);
         var ergebnis = Belegrechnung.Rechne(anfrage, Nummern(kunde), await RegelnAsync(Nummern(kunde), ct),
             new(kunde?.Mindestauftragswert.BetragEuro, kunde?.Mindestauftragswert.Herkunft == Mindestwertherkunft.Kunde, einstellung.Mindermenge, einstellung.Mindermengenpauschale));
         return fehlt is null ? ergebnis : ergebnis with { Hinweise = [new(Preishinweisart.ZuschlagFehlt, $"{fehlt} Mindestauftragswert und Zuschläge des Kunden fehlen.", true), .. ergebnis.Hinweise] };
@@ -132,7 +140,7 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
         // Nur die eigenen: Ohne Kunden ist die Liste leer, und niemand sieht die Vereinbarung eines anderen.
         var vereinbart = nummer.Length == 0 || kunden.Count == 0 || anfrage.Preisart != Preisart.Verkauf ? []
             : await db.Vereinbarungen.AsNoTracking().Where(v => kunden.Contains(v.Kunde) && v.Artikel == nummer && !v.Zurueckgezogen && v.GueltigAb <= anfrage.Stichtag).ToListAsync(ct);
-        var einstellung = await EinstellungEndpunkte.LesenAsync(db, ct);
+        var einstellung = await EinstellungAsync(ct);
         var teuerung = artikel.Material is { } material ? Zuschlagsregeln.Finde(await RegelnAsync(kunden, ct), Zuschlagsart.Materialteuerung, kunden, material, anfrage.Stichtag) : null;
         var ergebnis = Preisfindung.Finde(new(anfrage.Stichtag, basis.Menge, artikel, anfrage.Preismenge, kunde?.Waehrung, kunde?.Nummer), [.. koepfe.Select(l => l.ZuDomain(zeilen[l.Id])), .. vereinbart.Select(v => v.ZuDomain())],
             einstellung.AbgelaufenesKundenblatt, einstellung.Rundung, teuerung);
@@ -156,7 +164,11 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
         {
             return (null, "Ohne das Modul Partner gibt es keine Kundenpreise.");
         }
-        return await kundenstamm.LesenAsync(gefragt, ct) is { } kunde ? (kunde, null) : (null, $"Den Kunden {gefragt} gibt es nicht.");
+        if (!_kunden.TryGetValue(gefragt, out var kunde))
+        {
+            _kunden[gefragt] = kunde = await kundenstamm.LesenAsync(gefragt, ct);
+        }
+        return kunde is null ? (null, $"Den Kunden {gefragt} gibt es nicht.") : (kunde, null);
     }
 
     /// <summary>
@@ -195,8 +207,17 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
             : $"Im Artikelstamm gibt es keine Neuware aus {werkstoff} ab {Preistext.Menge(dicke, "MM")}.";
     }
 
-    private async Task<IReadOnlyList<Zuschlagsregel>> RegelnAsync(List<string> kunden, CancellationToken ct) =>
-        (await db.Regeln.AsNoTracking().Where(r => r.Kunde == null || kunden.Contains(r.Kunde)).ToListAsync(ct)).ConvertAll(r => r.ZuDomain());
+    private async Task<EinstellungEintrag> EinstellungAsync(CancellationToken ct) => _einstellung ??= await EinstellungEndpunkte.LesenAsync(db, ct);
+
+    private async Task<IReadOnlyList<Zuschlagsregel>> RegelnAsync(List<string> kunden, CancellationToken ct)
+    {
+        var schluessel = string.Join('|', kunden);
+        if (!_regeln.TryGetValue(schluessel, out var regeln))
+        {
+            _regeln[schluessel] = regeln = (await db.Regeln.AsNoTracking().Where(r => r.Kunde == null || kunden.Contains(r.Kunde)).ToListAsync(ct)).ConvertAll(r => r.ZuDomain());
+        }
+        return regeln;
+    }
 
     /// <summary>
     /// Zuschnitt nach Maß: sucht die Platte, prüft die Stärke und rechnet kg und m² je Zuschnitt aus der Dicke der Platte. Der zweite Wert sagt, warum es nicht geht.

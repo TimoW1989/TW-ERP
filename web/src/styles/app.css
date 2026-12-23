@@ -145,10 +145,11 @@ h1, h2, p { margin: 0; }
 .tw-tile {
   font: inherit;
   text-align: left;
-  width: 200px;
+  /* Acht nebeneinander bei 1707 px; so bleibt die Startseite auch mit Fristen und eigenen Aufgaben ohne Scrollen. */
+  width: 194px;
   height: 104px;
   box-sizing: border-box;
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-3);
   background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--line);

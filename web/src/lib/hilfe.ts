@@ -281,6 +281,14 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     verwandt: ['BP02', 'OVT1', 'OVK1'],
     suche: ['Zahlungsziel', 'Skonto', 'frei Haus', 'Mindestbestellwert', '30 Tage netto'],
   },
+  OMB1: {
+    titel: 'Belegangaben',
+    wozu: 'Festlegen, was Angebot, Bestellung, Lieferschein und Rechnung zu einem Artikel nennen und welche Angabe nicht fehlen darf.',
+    schritte: ['Oben die Artikelvorlage wählen, zum Beispiel Zuschnitt.', 'Je Angabe und Belegart die Stufe wählen. Ohne eine Pflichtangabe gibt es keinen endgültigen Beleg.', 'Mit ↑ und ↓ die Reihenfolge ändern. „So steht es im Beleg“ zeigt das Ergebnis.', 'Sichern. „Auf Vorgabe zurücksetzen“ verwirft alle eigenen Stufen der Vorlage.'],
+    tasten: [SICHERN],
+    verwandt: ['OVT1', 'MM02', 'VA22'],
+    suche: ['Pflichtangaben auf dem Beleg', 'was steht im Angebot zum Artikel', 'Angabe fehlt auf dem Beleg', 'Artikeltext auf Belegen'],
+  },
   // ---------- Material ----------
   MM01: {
     titel: 'Artikel anlegen',

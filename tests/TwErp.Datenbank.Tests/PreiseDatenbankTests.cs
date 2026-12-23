@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using System.Linq.Expressions;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
+using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Kernel.Tenancy;
@@ -580,29 +581,66 @@ public sealed class PreiseDatenbankTests(DatenbankFixture db, ITestOutputHelper 
             select gen_random_uuid(), '900', (700000 + i)::text, 1, 'Last', 'Verkauf', case when i % 4 = 0 then '100004' else (800000 + i)::text end, 'EUR', '2026-01-01', 'Freigegeben', 'Test', 'Test', now(), now(), 1 from generate_series(1, 200) i;
             insert into {p}preise.preiszeile (id, liste_id, nr, werkstoff, sorte, form, dicke_von, dicke_bis, basis, preismenge, staffel)
             select gen_random_uuid(), l.id, z, 'PE1000', 'REIN', 'Platte', z, z, 'KG', 1, '[{"abMenge":0,"preis":5.5},{"abMenge":100,"preis":5}]' from {p}preise.preisliste l, generate_series(1, 250) z where l.bezeichnung = 'Last';
-            analyze {p}preise.preisliste; analyze {p}preise.preiszeile;
             """);
         try
         {
             using var c = db.Client();
             var frage = new { artikel = "30000001", kunde = "100004", menge = 1m, einheit = "KG" };
             Assert.Equal(5.50m, Betrag(await Post(c, Auskunft, frage)));
-            var zeiten = new List<double>();
-            for (var i = 0; i < 21; i++)
-            {
-                var uhr = Stopwatch.StartNew();
-                await Post(c, Auskunft, frage);
-                zeiten.Add(uhr.Elapsed.TotalMilliseconds);
-            }
-            var median = zeiten.Order().ElementAt(10);
-            ausgabe.WriteLine($"Median {median:0.0} ms, größte {zeiten.Max():0.0} ms (50 Blätter des Kunden mit 12.500 Zeilen)");
-            // Allein 20 ms. Im großen Lauf teilen sich acht Testklassen den Rechner (300 ms gemessen), deshalb fängt die Grenze hier nur Ausreißer.
-            Assert.True(median < 1000, $"Median {median:0.0} ms");
+            await PruefeAuskunftAsync(db, c, ausgabe, frage);
         }
         finally
         {
             await db.AusfuehrenAsync("delete from {p}preise.preisliste where bezeichnung = 'Last'");
         }
+    }
+
+    /// <summary>
+    /// Grenzen für 200 Listen mit 50.000 Zeilen, davon 50 Blätter des Kunden mit 12.500 Zeilen. Gemessen (23.12.2026): 20 Befehle, 511 bis 617 Seiten, 131 bis 226 Zeilen,
+    /// Verhältnis 2,7 bis 3,4 mit und ohne Nebenlast. Ein Durchsuchen der ganzen Zeilentabelle liest rund 1.500 Seiten, eine Abfrage je Blatt schickt 50 Befehle mehr.
+    /// Geprüft wird erst mit der Statistik von vor dem Befüllen, dann mit frischer.
+    /// </summary>
+    internal static async Task PruefeAuskunftAsync(DatenbankFixture db, HttpClient c, ITestOutputHelper ausgabe, object frage)
+    {
+        foreach (var statistik in (string[])["alt", "frisch"])
+        {
+            if (statistik == "frisch")
+            {
+                await db.AusfuehrenAsync("analyze {p}preise.preisliste; analyze {p}preise.preiszeile; analyze {p}preise.vereinbarung");
+            }
+            var aufwand = await Abfragemesser.MessenAsync(db, c, x => Post(x, Auskunft, frage));
+            ausgabe.WriteLine($"Statistik {statistik}: {aufwand}");
+            Assert.True(aufwand is { Befehle: <= 22, Seiten: <= 900, Geliefert: <= 350, Uebersetzt: 0 }, $"Statistik {statistik}: {aufwand}");
+        }
+        // Was die Datenbank nicht zeigt: die Rechnung im Host. Bezug ist dieselbe Auskunft ohne Kunden, also ohne die 50 Blätter.
+        var ohneKunde = new { artikel = "30000001", menge = 1m, einheit = "KG" };
+        var verhaeltnis = await Zeitvergleich.VerhaeltnisAsync(() => Post(c, Auskunft, frage), () => Post(c, Auskunft, ohneKunde), ausgabe);
+        Assert.True(verhaeltnis < 8, $"50 Blätter kosten das {verhaeltnis:0.0}-fache einer Auskunft ohne Blätter.");
+    }
+
+    /// <summary>
+    /// Der eingebaute Speicher von EF war mit wenigen hundert Abfragen voll; danach übersetzte der Host jede Abfrage bei jedem Aufruf neu, und die Auskunft
+    /// brauchte 500 bis 1.000 ms statt 50.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Abfragen_bleiben_uebersetzt_auch_wenn_der_Host_zweitausend_andere_kennt()
+    {
+        using var c = db.Client();
+        var frage = new { artikel = "30000001", kunde = "100004", menge = 1m, einheit = "KG" };
+        await Post(c, Auskunft, frage);
+        await using (var scope = db.Factory.Services.CreateAsyncScope())
+        {
+            var kern = scope.ServiceProvider.GetRequiredService<KernDbContext>();
+            for (var i = 0; i < 2000; i++)
+            {
+                // Eine Konstante im Ausdruck macht jede Abfrage zu einer eigenen.
+                var m = Expression.Parameter(typeof(MandantEintrag), "m");
+                _ = kern.Mandanten.Where(Expression.Lambda<Func<MandantEintrag, bool>>(Expression.Equal(Expression.Property(m, nameof(MandantEintrag.Nummer)), Expression.Constant($"x{i}")), m)).ToQueryString();
+            }
+        }
+
+        // Ohne neues Warmlaufen: Es würde verdecken, dass die Abfragen verdrängt waren.
+        Assert.Equal(0, (await Abfragemesser.MessenAsync(db, c, x => Post(x, Auskunft, frage))).Uebersetzt);
     }
 
     [DatenbankFact]

@@ -431,34 +431,38 @@ public sealed class PreisePflegeDatenbankTests(DatenbankFixture db, ITestOutputH
             insert into {p}preise.vereinbarung (id, mandant_nummer, nummer, kunde, kundenname, artikel, waehrung, basis, preismenge, staffel, gueltig_ab, beleg, zurueckgezogen, erstellt_von, erstellt_am, geaendert_am, version)
             select gen_random_uuid(), '900', 'L-' || i, case when i % 200 = 0 then 'KUNDE' else (800000 + i % 200)::text end, 'Last', case when i % 2 = 0 then '30000001' else (60000000 + i)::text end, 'EUR', 'KG', 1, '[{"abMenge":0,"preis":5.25}]',
                 '2026-01-01'::date + (i / 200), 'Last', false, 'Test', now(), now(), 1 from generate_series(1, 20000) i;
-            analyze {p}preise.preisliste; analyze {p}preise.preiszeile; analyze {p}preise.vereinbarung;
             """.Replace("KUNDE", kunde, StringComparison.Ordinal));
         try
         {
             using var c = db.Client();
+            c.Timeout = TimeSpan.FromMinutes(10); // Der Vergleich unten soll entscheiden, nicht die Vorgabe von 100 s.
             var frage = new { artikel = "30000001", kunde, menge = 1m, einheit = "KG" };
             Assert.Equal((5.25m, "Vereinbarung"), await PreisAsync(c, kunde));
-            var zeiten = new List<double>();
-            for (var i = 0; i < 21; i++)
+            await PreiseDatenbankTests.PruefeAuskunftAsync(db, c, ausgabe, frage);
+
+            // Zweimal mit 20 Listen: Der erste Lauf übersetzt die Abfragen. Danach zeigt der Vergleich je Liste, ob der Aufwand schneller wächst als die Zahl der Listen;
+            // eine feste Grenze in Sekunden hinge vom Rechner und seiner Nebenlast ab.
+            await RundeAsync(20);
+            var klein = await RundeAsync(20);
+            var gross = await RundeAsync(200);
+            Assert.True(gross.Befehle <= 80, $"{gross.Befehle} Befehle für 200 Listen");
+            Assert.True(gross.JeListe < 2 * klein.JeListe, $"Je Liste {gross.JeListe:0.0} ms bei 200 Listen, {klein.JeListe:0.0} ms bei 20");
+
+            async Task<(int Befehle, double JeListe)> RundeAsync(int listen)
             {
+                var auftrag = new { listen = Enumerable.Range(1, listen).Select(i => new { nummer = $"{700000 + i}", version = 1 }), art = "Prozent", wert = 4m, gueltigAb = Heute.AddDays(5) };
+                JsonNode vorschau = new JsonArray();
+                JsonNode lauf = new JsonObject();
                 var uhr = Stopwatch.StartNew();
-                await Post(c, Auskunft, frage);
-                zeiten.Add(uhr.Elapsed.TotalMilliseconds);
+                var lesen = await Abfragemesser.ZaehlenAsync(db, c, async x => vorschau = await Post(x, S + "/vorschau", auftrag));
+                var gelesen = uhr.ElapsedMilliseconds;
+                var schreiben = await Abfragemesser.ZaehlenAsync(db, c, async x => lauf = await Post(x, S, auftrag, HttpStatusCode.Created));
+                var geschrieben = uhr.ElapsedMilliseconds;
+                var loeschen = await Abfragemesser.ZaehlenAsync(db, c, x => Post(x, $"{S}/{lauf["id"]}/zuruecknehmen", new { version = V(lauf) }));
+                ausgabe.WriteLine($"{listen} Listen: Vorschau {gelesen} ms ({lesen} Befehle), Entwürfe {geschrieben - gelesen} ms ({schreiben}), zurücknehmen {uhr.ElapsedMilliseconds - geschrieben} ms ({loeschen})");
+                Assert.Equal((listen, 0, listen), (vorschau.AsArray().Count, vorschau.AsArray().Count(l => l!["hindernis"] is not null), lauf["offen"]!.GetValue<int>()));
+                return (lesen + schreiben + loeschen, uhr.Elapsed.TotalMilliseconds / listen);
             }
-            ausgabe.WriteLine($"Auskunft: Median {zeiten.Order().ElementAt(10):0.0} ms, größte {zeiten.Max():0.0} ms");
-            var auftrag = new { listen = Enumerable.Range(1, 200).Select(i => new { nummer = $"{700000 + i}", version = 1 }), art = "Prozent", wert = 4m, gueltigAb = Heute.AddDays(5) };
-            var stopp = Stopwatch.StartNew();
-            var vorschau = await Post(c, S + "/vorschau", auftrag);
-            ausgabe.WriteLine($"Vorschau 200 Listen: {stopp.ElapsedMilliseconds} ms");
-            Assert.Equal((200, 0), (vorschau.AsArray().Count, vorschau.AsArray().Count(l => l!["hindernis"] is not null)));
-            stopp.Restart();
-            var lauf = await Post(c, S, auftrag, HttpStatusCode.Created);
-            ausgabe.WriteLine($"Ausführen, 50.000 Zeilen: {stopp.ElapsedMilliseconds} ms");
-            Assert.Equal(200, lauf["offen"]!.GetValue<int>());
-            stopp.Restart();
-            await Post(c, $"{S}/{lauf["id"]}/zuruecknehmen", new { version = V(lauf) });
-            ausgabe.WriteLine($"Zurücknehmen: {stopp.ElapsedMilliseconds} ms");
-            Assert.True(zeiten.Order().ElementAt(10) < 1000);
         }
         finally
         {

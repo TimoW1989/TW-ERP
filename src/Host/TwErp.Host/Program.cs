@@ -193,7 +193,7 @@ endpunkte.MapPost("/api/system/demo/zuruecksetzen", async (MandantKontext mandan
             detail: $"Mandant {mandant.Nummer} ist kein Demomandant; nur Demomandanten lassen sich zurücksetzen.",
             statusCode: StatusCodes.Status403Forbidden),
         _ => Results.Problem(title: "Mandant unbekannt", detail: $"Mandant {mandant.Nummer} ist nicht angelegt.", statusCode: StatusCodes.Status404NotFound),
-    }).ErfordertDatenbankUndMandant().Berechtigung(Kernberechtigungen.DemoZuruecksetzen).ZweiVerbindungen();
+    }).ErfordertDatenbankUndMandant().Berechtigung(Kernberechtigungen.DemoZuruecksetzen).ZweiVerbindungen(eigeneGrenze: true);
 
 endpunkte.MapBenutzerverwaltung();
 endpunkte.MapUpdate();

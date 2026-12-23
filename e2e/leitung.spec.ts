@@ -22,6 +22,21 @@ async function ueberfaellig(request: APIRequestContext, name: string) {
 }
 
 test.describe('Administrator', () => {
+  test('Startseite passt bei 1707×960 auch mit Fristen und eigenen Aufgaben ohne Scrollen', async ({ page, request }, info) => {
+    const m = await ueberfaellig(request, `Startseite ${testnummer(info)}`)
+    try {
+      // Eigene Aufgaben hat der Demo-Administrator nur, wenn ein anderer Test ihm gerade eine gibt: Hier stehen immer welche.
+      await page.route('**/api/vorgang/aufgaben?*', async (r) => r.fulfill({ response: await request.get('/api/vorgang/aufgaben?sicht=Alle&groesse=3') }))
+      await openLaunchpad(page)
+      await expect(uebersicht(page).getByRole('link', { name: /^Aufgaben, Arbeitsvorbereitung/ })).toBeVisible()
+      await expect(page.getByRole('navigation', { name: 'Meine Aufgaben' })).toBeVisible()
+      await expect(page.getByRole('button', { name: /^Module/ })).toBeInViewport({ ratio: 1 })
+      expect(await page.locator('main').evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
+    } finally {
+      await request.delete(`${B}/${m.id}`)
+    }
+  })
+
   test('Übersicht: jede Zahl öffnet genau ihre Zeilen, „bei“ lässt sich wegnehmen', async ({ page, request }, info) => {
     const m = await ueberfaellig(request, `Leitung ${testnummer(info)}`)
     try {

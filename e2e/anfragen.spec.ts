@@ -11,6 +11,8 @@ test.beforeEach(async ({ request }) => {
 })
 
 const zeile = (page: Page, nr: number) => page.locator(`[data-position="${nr}"]`)
+/** Hält einen Abruf an, bis der Test ihn mit `auf` weiterlässt. */
+const schranke = () => { let auf = () => {}; const offen = new Promise<void>((r) => { auf = r }); return { offen, auf } }
 const nummerAus = async (page: Page) => Number(/1\d{6}/.exec(await page.getByRole('heading', { level: 1 }).innerText())?.[0])
 const befehl = async (page: Page, nr: number, name: string | RegExp) => {
   await page.getByRole('button', { name: `Befehle zu Position ${nr}` }).click()
@@ -166,6 +168,54 @@ test.describe('Vertrieb', () => {
     } finally {
       await anfrageLoeschen(kalkulator, m.nummer)
       await kalkulator.dispose()
+    }
+  })
+
+  test('Weggelassen und übernommen, bevor das Bild da ist: kein Abruf ins Leere, keine Meldung über ein fehlendes Bild', async ({ page, request }, info) => {
+    const kennung = testnummer(info)
+    let nummer = 0
+    try {
+      await page.goto('/#/anfrage-anlegen')
+      await page.locator('#an-kunde').fill(`Demokunde ${kennung}`)
+      // Langsamer Server: Jedes Bild wird erst nach dem nächsten Schritt geholt, dann liegt die Datei nicht mehr im Eingang.
+      let weiter = schranke()
+      const abgebrochen: string[] = []
+      page.on('requestfailed', (r) => { if (r.url().includes('/seite/')) abgebrochen.push(r.url()) })
+      await page.route('**/seite/*', async (r) => { await weiter.offen; await r.continue().catch(() => undefined) })
+      const zeichnung = (nr: string) => datei(`${kennung}-${nr}.pdf`, schriftfeld({ Zeichnungsnummer: `${kennung}-${nr}`, Index: 'A', Benennung: 'Bolzen', Werkstoff: 'S235JR' }))
+      const abruf = () => page.waitForRequest('**/seite/*')
+      const eingang = page.getByTestId('an-dateien-dateien')
+      const erstes = abruf()
+      await eingang.setInputFiles([zeichnung('01')])
+      await erstes
+      const geloescht = page.waitForResponse((r) => r.request().method() === 'DELETE' && r.url().includes('/eingang/'))
+      await page.getByRole('button', { name: 'Verwerfen' }).click()
+      await geloescht
+      weiter.auf()
+      await expect.poll(() => abgebrochen.length).toBe(1)
+
+      weiter = schranke()
+      const zweites = abruf()
+      await eingang.setInputFiles([zeichnung('02')])
+      await zweites
+      await expect(page.getByRole('region', { name: 'Vorschau: 1 Zeile' }).locator('.tw-card-head [role="status"]')).toHaveText('1 neu')
+      // Die Antwort auf das Anlegen bleibt aus, bis das Bild hätte kommen müssen: So lange steht die Vorschau noch da.
+      const angelegt = schranke()
+      await page.route('**/api/kalkulation/anfragen', async (r) => {
+        if (r.request().method() !== 'POST') return r.fallback()
+        const antwort = await r.fetch()
+        weiter.auf()
+        await angelegt.offen
+        return r.fulfill({ response: antwort })
+      })
+      await page.keyboard.press('Control+s')
+      await expect.poll(() => abgebrochen.length).toBe(2)
+      await expect(page.getByText('gibt es kein Bild')).toHaveCount(0)
+      angelegt.auf()
+      await expect(page.getByText('Eine Datei hängt am Artikel.')).toBeVisible()
+      nummer = await nummerAus(page)
+    } finally {
+      if (nummer) await anfrageLoeschen(request, nummer)
     }
   })
 

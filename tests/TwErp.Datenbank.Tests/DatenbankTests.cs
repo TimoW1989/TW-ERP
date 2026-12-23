@@ -280,4 +280,80 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
         using var andereDanach = await andere.GetAsync(U("/api/kalkulation"));
         Assert.Contains((await Json(andereDanach)).Zeilen(), k => k.GetProperty("bezeichnung").GetString() == "Bleibt bei Mandant 100");
     }
+
+    [DatenbankFact]
+    public async Task Gleichzeitige_Demo_Ruecksetzungen_gelingen_alle_und_lassen_den_Auslieferungszustand_zurueck()
+    {
+        using var demo = db.Client();
+        using (var erste = await demo.PostAsync(U("/api/system/demo/zuruecksetzen"), null))
+        {
+            Assert.Equal(HttpStatusCode.OK, erste.StatusCode);
+        }
+        var vorher = await Bestand();
+
+        var antworten = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => demo.PostAsync(U("/api/system/demo/zuruecksetzen"), null)));
+
+        Assert.Equal(Enumerable.Repeat(HttpStatusCode.OK, 4), antworten.Select(a => a.StatusCode));
+        Assert.Equal(vorher, await Bestand());
+
+        async Task<string> Bestand()
+        {
+            var zahlen = new List<long>();
+            foreach (var tabelle in (string[])["material.artikel", "partner.partner", "preise.preisliste", "kalkulation.kalkulation", "kalkulation.anfrage", "angebot.angebot", "ressourcen.arbeitsplatz"])
+            {
+                zahlen.Add(await db.ZaehleAsync($"select count(*) from {{p}}{tabelle} where mandant_nummer = '900'"));
+            }
+            return string.Join(' ', zahlen);
+        }
+    }
+
+    /// <summary>Hält die Rücksetzung an, bis der Test sie weiterlässt.</summary>
+    private sealed class Haltemodul : IDemodaten
+    {
+        public SemaphoreSlim Begonnen { get; } = new(0);
+
+        public SemaphoreSlim Weiter { get; } = new(0);
+
+        public int Fertig;
+
+        public Task AnlegenAsync(string mandant, CancellationToken ct = default) => Task.CompletedTask;
+
+        public async Task ZuruecksetzenAsync(string mandant, CancellationToken ct = default)
+        {
+            Begonnen.Release();
+            await Weiter.WaitAsync(ct);
+            Interlocked.Increment(ref Fertig);
+        }
+    }
+
+    [DatenbankFact]
+    public async Task Eine_begonnene_Demo_Ruecksetzung_laeuft_zu_Ende_und_die_naechste_wartet()
+    {
+        // Ohne Obergrenze hinge der Test, statt rot zu werden.
+        var hoechstens = TimeSpan.FromMinutes(1);
+        var modul = new Haltemodul();
+        async Task<DemoErgebnis> Zuruecksetzen(CancellationToken ct)
+        {
+            await using var scope = db.Factory.Services.CreateAsyncScope();
+            return await ActivatorUtilities.CreateInstance<DemoMandant>(scope.ServiceProvider, (IEnumerable<IDemodaten>)[modul]).ZuruecksetzenAsync("900", ct);
+        }
+        using var aufgegeben = new CancellationTokenSource();
+        using var ungeduldig = new CancellationTokenSource();
+
+        var erste = Zuruecksetzen(aufgegeben.Token);
+        Assert.True(await modul.Begonnen.WaitAsync(hoechstens));
+        var zweite = Zuruecksetzen(CancellationToken.None);
+        var dritte = Zuruecksetzen(ungeduldig.Token);
+        // Der erste Aufrufer gibt mittendrin auf, der dritte beim Warten.
+        await aufgegeben.CancelAsync();
+        await ungeduldig.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => dritte.WaitAsync(hoechstens));
+        Assert.False(await modul.Begonnen.WaitAsync(200), "Die zweite Rücksetzung hat neben der ersten begonnen.");
+
+        modul.Weiter.Release();
+        Assert.Equal(DemoErgebnis.Zurueckgesetzt, await erste.WaitAsync(hoechstens));
+        Assert.True(await modul.Begonnen.WaitAsync(hoechstens));
+        modul.Weiter.Release();
+        Assert.Equal((DemoErgebnis.Zurueckgesetzt, 2), (await zweite.WaitAsync(hoechstens), modul.Fertig));
+    }
 }
