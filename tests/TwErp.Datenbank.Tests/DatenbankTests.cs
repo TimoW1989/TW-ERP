@@ -274,7 +274,7 @@ public sealed class DatenbankTests(DatenbankFixture db) : IClassFixture<Datenban
 
         using var danach = await demo.GetAsync(U("/api/kalkulation"));
         var demoListe = (await Json(danach)).Zeilen().ToList();
-        Assert.Equal([Beispielkalkulation.Distanzbuchse().Bezeichnung, Beispielkalkulation.Welle().Bezeichnung, Beispiel], demoListe.Select(k => k.GetProperty("bezeichnung").GetString()));
+        Assert.Equal(["Halter geschweißt, verzinkt", "Rippe 6 mm zum Halter", "Grundplatte 10 mm zum Halter", Beispielkalkulation.Distanzbuchse().Bezeichnung, Beispielkalkulation.Welle().Bezeichnung, Beispiel], demoListe.Select(k => k.GetProperty("bezeichnung").GetString()));
         Assert.All(demoListe, k => Assert.Equal(1, k.GetProperty("version").GetInt32()));
 
         using var andereDanach = await andere.GetAsync(U("/api/kalkulation"));

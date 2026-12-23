@@ -62,9 +62,9 @@ export function AnfragepositionPage({ nummer, position: nr, onOpen }: { nummer: 
       setLaeuft(false)
     }
   }
-  const weiter = (a: Anfragemappe, titel: string) => {
+  const weiter = (a: Anfragemappe, titel: string, text = '') => {
     const naechste = naechsteOffene(a.positionen, ich, nr)
-    meldeNachWechsel(titel, naechste ? '' : 'Keine weitere Position ist für Sie offen.')
+    meldeNachWechsel(titel, [text, naechste ? '' : 'Keine weitere Position ist für Sie offen.'].filter(Boolean).join(' '))
     onOpen(naechste ? { page: 'anfrage-position', nummer, position: naechste.position } : { page: 'anfrage', nummer })
   }
   const fertig = async () => {
@@ -74,7 +74,10 @@ export function AnfragepositionPage({ nummer, position: nr, onOpen }: { nummer: 
     if (!stand || !q) return
     if (q.kalkulation === null || q.status === 'Freigegeben' || q.status === 'Kalkuliert' || istFremd(q, ich) || stand.status !== 'Offen') { weiter(stand, `Position ${nr} gesichert.`); return }
     try {
-      weiter(await positionsaktion(stand.id, 'Kalkuliert', [q]), `Position ${nr} kalkuliert.`)
+      const neu = await positionsaktion(stand.id, 'Kalkuliert', [q])
+      // Eine offene Rückfrage geht vor: Der Preis steht, als kalkuliert zählt die Position erst nach der Antwort.
+      const wartet = neu.positionen.find((x) => x.position === nr)?.status === 'Rueckfrage'
+      weiter(neu, wartet ? `Position ${nr} gesichert, Rückfrage noch offen.` : `Position ${nr} kalkuliert.`, wartet ? 'Sie bleibt in „Rückfrage“, bis die Antwort da ist.' : '')
     } catch (e) {
       setFehler(fehlertext(e))
     }

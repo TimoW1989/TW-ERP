@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain;
+using TwErp.Kalkulation.Domain.Baugruppen;
 using TwErp.Kalkulation.Domain.Detail;
 using TwErp.Kalkulation.Persistenz.Fremdleistungen;
 using TwErp.Kernel.Nummern;
@@ -10,7 +11,7 @@ namespace TwErp.Kalkulation.Persistenz;
 
 /// <summary>
 /// Demodaten der Kalkulation: Beispielkalkulationen „Konsole 3 mm“, „Welle Ø40×120 C45“ (mit Detailkalkulation) und
-/// „Distanzbuchse“ (Preiseinheit 100, Fremdarbeitsgang je kg, Einmalkosten), die Schemata STANDARD 1 und FGK-PROVISION 1,
+/// „Distanzbuchse“ (Preiseinheit 100, Fremdarbeitsgang je kg, Einmalkosten), „Halter geschweißt“ (Baugruppe mit zwei Unterteilen), die Schemata STANDARD 1 und FGK-PROVISION 1,
 /// Schnittwerte als Richtwerte, die Bausteinbibliothek und Richtpreise je Werkstoff. Idempotent: Fehlendes wird ergänzt.
 /// </summary>
 internal sealed class KalkulationDemodaten(KalkulationDbContext db, INummernkreise nummern, Detailtechnologien technologien) : IDemodaten
@@ -22,6 +23,7 @@ internal sealed class KalkulationDemodaten(KalkulationDbContext db, INummernkrei
         await KonsoleAsync(mandant, ct);
         await NeuAnlegenAsync(mandant, Beispielkalkulation.Welle(), ct);
         await NeuAnlegenAsync(mandant, Beispielkalkulation.Distanzbuchse(), ct);
+        await HalterAsync(mandant, ct);
         await SchnittwerteAsync(db, mandant, ct);
         await RichtwerteAsync(db, technologien, mandant, ct);
         await BausteineAsync(mandant, ct);
@@ -140,6 +142,25 @@ internal sealed class KalkulationDemodaten(KalkulationDbContext db, INummernkrei
             db.Bausteinvorlagen.Add(new BausteinvorlageEintrag { Id = Guid.CreateVersion7(), MandantNummer = mandant, Name = name, Elemente = DetailJson.SchreibeElemente(elemente), GeaendertAm = jetzt, Version = 1 });
         }
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Schweißbaugruppe mit ihren Unterteilen.</summary>
+    private async Task HalterAsync(string mandant, CancellationToken ct)
+    {
+        var name = Beispielkalkulation.Halter([]).Bezeichnung;
+        if (await db.Kalkulationen.IgnoreQueryFilters().AnyAsync(k => k.MandantNummer == mandant && k.Bezeichnung == name, ct))
+        {
+            return;
+        }
+        List<Unterteil> teile = [];
+        foreach (var (teil, menge) in Beispielkalkulation.Halterteile)
+        {
+            await NeuAnlegenAsync(mandant, teil, ct);
+            var k = await db.Kalkulationen.IgnoreQueryFilters().AsNoTracking().Where(k => k.MandantNummer == mandant && k.Bezeichnung == teil.Bezeichnung)
+                .OrderBy(k => k.Nummer).ThenBy(k => k.Versionsnummer).Select(k => new { k.Id, k.Nummer, k.Versionsnummer, k.Status, k.GeaendertAm }).FirstAsync(ct);
+            teile.Add(new(k.Nummer, k.Versionsnummer, menge, k.Status, k.GeaendertAm, Baugruppenregeln.Kopie(teil, Standardschema.Vorlage), Standardschema.Vorlage, k.Id));
+        }
+        await NeuAnlegenAsync(mandant, Beispielkalkulation.Halter(teile), ct);
     }
 
     private async Task NeuAnlegenAsync(string mandant, Kalkulationsauftrag beispiel, CancellationToken ct)

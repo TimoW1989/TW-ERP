@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Fremdleistungen;
+using TwErp.Kalkulation.Persistenz.Baugruppen;
 using TwErp.Kalkulation.Persistenz.Fremdleistungen;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Sicherheit;
@@ -156,6 +157,8 @@ internal static class TeilEndpunkte
 
         (auftrag, var preise) = await PreiseAufHeuteAsync(auftrag with { Arbeitsgaenge = arbeitsgaenge }, db, dienste, ct);
         abweichungen.AddRange(preise.Select(p => p.Text));
+        (auftrag, var teile) = await Unterteilbestand.AufHeuteAsync(db, auftrag, ct);
+        abweichungen.AddRange(teile);
 
         if (damals.Schema is { } bezug && await Schemabestand.LadenAsync(db, bezug, ct) is not { Status: Schemastatus.Aktiv })
         {

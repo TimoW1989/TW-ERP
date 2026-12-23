@@ -1,4 +1,5 @@
 import type { Abrechnungsbasis, Arbeitsgang, ArbeitsplatzAuswahl, Zeitbezug } from '../../lib/api'
+import { useDarf } from '../../lib/berechtigungen'
 import { formatDate } from '../../lib/datum'
 import { formatCurrency, formatNumber } from '../../lib/format'
 import type { Fremdangebot, Fremdleistungsart, Fremdvorschlag } from '../../lib/fremdleistungen'
@@ -21,6 +22,8 @@ import {
   type SatzFeld,
   type Stamm,
 } from '../../lib/kalkulationFormular'
+import { hrefFor } from '../../lib/router'
+import type { Kostenbausteininfo } from '../../lib/unterteile'
 import { Anzeigeknopf } from '../Anzeigeknopf'
 import { Auswahlliste } from '../Auswahlliste'
 import { Menueknopf } from '../Menueknopf'
@@ -57,6 +60,9 @@ export interface Fremdhilfe {
   onAngebot: (key: number, angebot: Fremdangebot) => void
 }
 
+/** Kostenbausteine eines eigenen Arbeitsgangs (z. B. Pulverbeschichtung). */
+export interface Bausteinhilfe { bausteine: readonly Kostenbausteininfo[]; onOeffnen: (key: number, typ: string) => void }
+
 interface Eigenschaften {
   z: AgZeile
   index: number
@@ -70,6 +76,7 @@ interface Eigenschaften {
   stamm: Stamm
   platzwahl: ReturnType<typeof arbeitsplatzwahl>
   fremdhilfe?: Fremdhilfe
+  bausteinhilfe?: Bausteinhilfe
   /** Arbeitsgangfolge (KA14): keine Sätze, Preise, Kosten und kein Detail. */
   folge: boolean
   details: boolean
@@ -233,6 +240,12 @@ function Nebenwerte(p: Eigenschaften) {
         <Auswahlliste zelle aria-label={`Zeitbezug ${z.nummer}`} value={z.zeitbezug} onChange={(e) => { const b = e.target.value as Zeitbezug; aendere((x) => ({ ...x, zeitbezug: b })) }} eintraege={BEZUEGE.map((b) => ({ wert: b, text: ZEITBEZUG_TEXT[b] }))} />
       </span>
       {z.zeitbezug === 'JeAufspannung' ? <Nebenfeld name="Teile je Aufspannung" einheit="Stk" spalte="jeAufspannung" label={`Teile je Aufspannung ${z.nummer}`} wert={z.jeAufspannung} invalid={fehler('jeAufspannung')} onChange={(t) => aendere((x) => ({ ...x, jeAufspannung: t }))} /> : null}
+      {!folge && !nurLesen && p.details && p.bausteinhilfe && p.bausteinhilfe.bausteine.length > 0 ? (
+        <span className="tw-subfield">
+          {p.bausteinhilfe.bausteine.map((b) => <button key={b.typ} type="button" className="tw-btn" data-spalte={`baustein-${b.typ}`} title="rechnet tr, te und Verbrauch" onClick={() => p.bausteinhilfe?.onOeffnen(z.key, b.typ)}>{`${b.bezeichnung} rechnen …`}<span className="tw-visually-hidden">{` Arbeitsgang ${z.nummer}`}</span></button>)}
+          {z.baustein ? 'Eingaben hinterlegt' : null}
+        </span>
+      ) : null}
       <Verschieben {...p} />
       {h.art === 'uebersteuert' || h.art === 'abweichung' || h.art === 'ungeteilt' ? (
         <span className="tw-subfield">
@@ -293,6 +306,7 @@ function Fremdpreis({ z, fr, k, details, folge, fehler, aendere }: Fremdangaben)
 
 function Fremdnebenwerte(p: Fremdangaben) {
   const { z, fr, k, details, fehler, aendere, nurLesen, fremdhilfe } = p
+  const partnerSehen = useDarf()('partner.stamm.sehen')
   const v = fremdhilfe?.vorschlaege[z.key]
   const andere = v?.angebote.filter((a) => a.fremd && a.fremd.preisquelle !== fr.quelle?.id) ?? []
   return (
@@ -303,6 +317,9 @@ function Fremdnebenwerte(p: Fremdangaben) {
       <span className="tw-subfield tw-ag-lieferant">
         Lieferant
         <Kundenname zelle rolle="Fremdbearbeiter" data-spalte="lieferant" aria-label={`Lieferant ${z.nummer}`} maxLength={200} value={fr.lieferant} onChange={(e, nummer) => aendere((x) => { const n = setzeFremdfeld(x, 'lieferant', e.target.value); return n.fremd ? { ...n, fremd: { ...n.fremd, lieferantennummer: nummer } } : n })} />
+        {fr.lieferantennummer
+          ? partnerSehen ? <a className="tw-link tw-mono" href={hrefFor({ page: 'partner', nummer: fr.lieferantennummer, nurAnzeigen: true })} target="_blank" rel="noreferrer" aria-label={`Partner ${fr.lieferantennummer} anzeigen`}>{fr.lieferantennummer}</a> : <span className="tw-mono">{fr.lieferantennummer}</span>
+          : fr.lieferant.trim() ? <span title="Name ohne Nummer aus dem Partnerstamm">ohne Partnernummer</span> : null}
       </span>
       {fr.art && fremdhilfe && !nurLesen ? (
         <span className="tw-subfield">

@@ -5,6 +5,7 @@ import type {
   ArbeitsgangAbgleich,
   ArbeitsplatzAuswahl,
   AuftragArbeitsgang,
+  Bausteineingabe,
   Detailauftrag,
   Detailergebnis,
   Eigentum,
@@ -16,6 +17,7 @@ import type {
   SchemaAuswahl,
   Schemabezug,
   Schemazeilenvorgabe,
+  Unterteil,
   Verrechnung,
   Zeitbezug,
 } from './api'
@@ -69,6 +71,18 @@ export interface AgZeile {
   /** Worauf sich te bezieht; je Aufspannung mit `jeAufspannung` Teilen. */
   zeitbezug: Zeitbezug
   jeAufspannung: string
+  /** Eingaben des Kostenbausteins, mit dem Zeiten und Verbrauch zuletzt gerechnet wurden. */
+  baustein: Bausteineingabe | null
+}
+/** Unterteil einer Baugruppe: Verweis auf eine Version seiner Kalkulation. */
+export interface UtZeile {
+  key: number
+  /** Wie eingegeben, z. B. „12/2“. */
+  nummer: string
+  /** Stück je Baugruppe. */
+  menge: string
+  /** Übernommener Stand; null, solange die Nummer keine Kalkulation nennt. */
+  teil: Unterteil | null
 }
 /** Kalkuliertes Teil; Zeichnungsnummer und Werkstoffgruppe kommen aus dem Artikel. */
 /** `partner`: Nummer zum gerade gewählten Kunden; fehlt sie, übernimmt der Server die der Anfrage oder des Artikels. */
@@ -89,6 +103,8 @@ export interface KalkulationsFormular {
   /** Weitere Staffelmengen neben der Losgröße, wie eingegeben. */
   staffel: string
   material: MatZeile[]
+  /** Teile der Baugruppe; leer bei einem Einzelteil. */
+  unterteile: UtZeile[]
   bezeichnung: string
   losgroesse: string
   preiseinheit: number
@@ -140,7 +156,7 @@ let naechsterKey = 1
 const key = () => naechsterKey++
 
 export function leereAgZeile(nummer = '0010'): AgZeile {
-  return { key: key(), nummer, arbeitsplatz: '', bezeichnung: '', tr: '0', te: '', ms: '', ls: '0', rl: '', bed: '1', eb: '0', es: '0', verbrauch: '0', uebersteuert: false, ungeteilt: false, detail: null, zeitenUebersteuert: false, fremd: null, zeitbezug: 'JeTeil', jeAufspannung: '' }
+  return { key: key(), nummer, arbeitsplatz: '', bezeichnung: '', tr: '0', te: '', ms: '', ls: '0', rl: '', bed: '1', eb: '0', es: '0', verbrauch: '0', uebersteuert: false, ungeteilt: false, detail: null, zeitenUebersteuert: false, fremd: null, zeitbezug: 'JeTeil', jeAufspannung: '', baustein: null }
 }
 
 export function leererFremdarbeitsgang(nummer: string): AgZeile {
@@ -191,7 +207,7 @@ export function leereEkZeile(art: Einmalkostenart = 'Werkzeug', verrechnung: Ver
 const LEERES_TEIL: TeilFormular = { artikel: '', index: '', kunde: '', zeichnungsnummer: '', ohneArtikel: false }
 
 export function leeresKalkulationsFormular(): KalkulationsFormular {
-  return { teil: LEERES_TEIL, staffel: '', material: [], bezeichnung: '', losgroesse: '', preiseinheit: 1, mek: '', materialHinweis: '', fertiggewicht: '', oberflaeche: '', einstellteile: '0', ausschuss: '0', arbeitsgaenge: [leereAgZeile()], einmalkosten: [], schema: null, saetze: {} }
+  return { teil: LEERES_TEIL, staffel: '', material: [], unterteile: [], bezeichnung: '', losgroesse: '', preiseinheit: 1, mek: '', materialHinweis: '', fertiggewicht: '', oberflaeche: '', einstellteile: '0', ausschuss: '0', arbeitsgaenge: [leereAgZeile()], einmalkosten: [], schema: null, saetze: {} }
 }
 
 /** Nächste AG-Nummer im Zehnerschritt: 0010, 0020, … */
@@ -222,8 +238,12 @@ function agZeile(g: AuftragArbeitsgang): AgZeile {
     fremd: g.fremd ? fremdFormular(g.fremd) : null,
     zeitbezug: g.zeitbezug ?? 'JeTeil',
     jeAufspannung: g.teileJeAufspannung == null ? '' : String(g.teileJeAufspannung),
+    baustein: g.baustein ?? null,
   }
 }
+
+export const leereUtZeile = (): UtZeile => ({ key: key(), nummer: '', menge: '1', teil: null })
+const utZeile = (u: Unterteil): UtZeile => ({ key: key(), nummer: `${u.nummer}/${u.versionsnummer}`, menge: String(u.menge), teil: u })
 
 /** Ohne kalkulation.details.sehen fehlen Sätze, Zuschläge und Kosten im Auftrag: Felder bleiben dann leer (nur Anzeige). */
 export function formularAusAuftrag(a: Kalkulationsauftrag): KalkulationsFormular {
@@ -231,6 +251,7 @@ export function formularAusAuftrag(a: Kalkulationsauftrag): KalkulationsFormular
     teil: { artikel: a.teil?.artikel ?? '', index: a.teil?.index ?? '', kunde: a.teil?.kunde ?? '', zeichnungsnummer: a.teil?.zeichnungsnummer ?? '', ohneArtikel: a.teil?.ohneArtikel ?? false },
     staffel: (a.staffelmengen ?? []).join(' '),
     material: (a.materialpositionen ?? []).map(matZeile),
+    unterteile: (a.unterteile ?? []).map(utZeile),
     bezeichnung: a.bezeichnung,
     losgroesse: String(a.losgroesse),
     preiseinheit: a.preiseinheit ?? 1,
@@ -263,7 +284,7 @@ export function formularAusAuftrag(a: Kalkulationsauftrag): KalkulationsFormular
  */
 export function behalteSchluessel(neu: KalkulationsFormular, bisher: KalkulationsFormular): KalkulationsFormular {
   const gleiche = <T extends { key: number }>(zeilen: T[], alt: readonly T[]) => (zeilen.length === alt.length ? zeilen.map((z, i) => ({ ...z, key: alt[i]?.key ?? z.key })) : zeilen)
-  return { ...neu, arbeitsgaenge: gleiche(neu.arbeitsgaenge, bisher.arbeitsgaenge), einmalkosten: gleiche(neu.einmalkosten, bisher.einmalkosten), material: gleiche(neu.material, bisher.material) }
+  return { ...neu, arbeitsgaenge: gleiche(neu.arbeitsgaenge, bisher.arbeitsgaenge), einmalkosten: gleiche(neu.einmalkosten, bisher.einmalkosten), material: gleiche(neu.material, bisher.material), unterteile: gleiche(neu.unterteile, bisher.unterteile) }
 }
 
 /** Stamm aus der Auswahl (aktive Arbeitsplätze) und dem Abgleich (auch gesperrte, die die Kalkulation schon nutzt). */
@@ -383,7 +404,7 @@ export function setzeZeit(zeile: AgZeile, feld: 'tr' | 'te', text: string): AgZe
 
 /** Detail übernehmen (te gilt dort immer je Teil): tr/te aus dem Ergebnis, nicht mehr übersteuert; der Bedienanteil nur, wenn die Technologie ihn ermittelt. */
 export function uebernimmDetail(zeile: AgZeile, detail: Detailauftrag, ergebnis: Detailergebnis): AgZeile {
-  return { ...zeile, detail, tr: feldwert(ergebnis.trMin), te: feldwert(ergebnis.teMin), bed: ergebnis.bedienanteil === null ? zeile.bed : feldwert(ergebnis.bedienanteil), zeitenUebersteuert: false, zeitbezug: 'JeTeil', jeAufspannung: '' }
+  return { ...zeile, detail, tr: feldwert(ergebnis.trMin), te: feldwert(ergebnis.teMin), bed: ergebnis.bedienanteil === null ? zeile.bed : feldwert(ergebnis.bedienanteil), zeitenUebersteuert: false, zeitbezug: 'JeTeil', jeAufspannung: '', baustein: null }
 }
 
 /** Woher die Zeit eines eigenen Arbeitsgangs stammt (Leitplanke B6): unverändert aus dem Detail = gerechnet, sonst geschätzt; Fremdarbeitsgänge haben keine. */
@@ -485,6 +506,7 @@ export function formularZuAuftrag(f: KalkulationsFormular, formen: readonly Zusc
       ...(z.detail ? { detail: z.detail, zeitenUebersteuert: z.zeitenUebersteuert } : {}),
       zeitbezug: z.zeitbezug,
       teileJeAufspannung: z.zeitbezug === 'JeAufspannung' ? ganz(k('jeAufspannung'), z.jeAufspannung, `${ag}: Teile je Aufspannung`, false) : null,
+      ...(z.baustein ? { baustein: z.baustein } : {}),
     }
   })
   const einmalkosten = f.einmalkosten.map((z) => {
@@ -503,6 +525,13 @@ export function formularZuAuftrag(f: KalkulationsFormular, formen: readonly Zusc
     }
   })
   const materialpositionen = f.material.map((z, i) => matZuAuftrag(z, i + 1, formen, fehler))
+  const unterteile = f.unterteile.map((z, i): Unterteil => {
+    const k = (feld: string) => `ut-${z.key}-${feld}`
+    if (!z.teil) fehler[k('teil')] = `Teil ${i + 1}: Kalkulation wählen.`
+    const menge = ganz(k('menge'), z.menge, `Teil ${i + 1}: Menge je Baugruppe`, false)
+    if (!fehler[k('menge')] && menge < 1) fehler[k('menge')] = `Teil ${i + 1}: Menge je Baugruppe muss größer 0 sein.`
+    return { ...(z.teil ?? { nummer: 0, versionsnummer: 0, status: 'InArbeit' }), menge }
+  })
   const staffelmengen = parseStaffel(f.staffel).filter((m) => m !== los)
   if (f.staffel.trim() && staffelfehler(f.staffel)) fehler.staffel = staffelfehler(f.staffel) ?? ''
   const saetze = Object.entries(f.saetze).map(([zeile, t]) => ({ zeile, wert: num(satzSchluessel(zeile), t, `Zeile ${zeile}: Satz`) }))
@@ -532,6 +561,7 @@ export function formularZuAuftrag(f: KalkulationsFormular, formen: readonly Zusc
         ohneArtikel: f.teil.ohneArtikel,
       },
       staffelmengen,
+      unterteile,
     },
     fehler,
   }
@@ -644,6 +674,9 @@ export const ZEITBEZUG_TEXT: Readonly<Record<Zeitbezug, string>> = { JeTeil: 'je
 /** „te je Zuschnitt“, „te je Aufspannung (8 Teile)“. */
 export const zeitbezugText = (z: Pick<AgZeile, 'zeitbezug' | 'jeAufspannung'>) => `te ${ZEITBEZUG_TEXT[z.zeitbezug]}${z.zeitbezug === 'JeAufspannung' ? ` (${z.jeAufspannung.trim() || '?'} Teile)` : ''}`
 
+/** „ (70001)“ hinter dem Namen; leer bei Freitext oder wenn der Name die Nummer schon trägt. */
+const lieferantennummerText = (f: FremdFormular): string => (f.lieferantennummer && !f.lieferant.includes(f.lieferantennummer) ? ` (${f.lieferantennummer})` : '')
+
 /** Energie getrennt vom Maschinensatz: aus dem Stamm geschaltet oder in der Zeile eingetragen. */
 export const mitEnergie = (z: AgZeile, stamm: Stamm) => stamm[z.arbeitsplatz.trim()]?.energieGetrennt === true || !istNull(z.eb) || !istNull(z.es)
 
@@ -656,7 +689,7 @@ export function abweichendeNebenwerte(z: AgZeile, hinweis: AgHinweis): string[] 
     return [
       istNull(z.fremd.transport) ? null : `Transport ${z.fremd.transport.trim()} € je Los`,
       z.fremd.lieferzeit.trim() ? `Lieferzeit ${z.fremd.lieferzeit.trim()} AT` : null,
-      z.fremd.lieferant.trim() ? `Lieferant ${z.fremd.lieferant.trim()}` : null,
+      z.fremd.lieferant.trim() ? `Lieferant ${z.fremd.lieferant.trim()}${lieferantennummerText(z.fremd)}` : null,
       z.fremd.quelle ? `Preis aus KA12${z.fremd.quelle.stand ? `, Stand ${formatDate(z.fremd.quelle.stand)}` : ''}` : z.fremd.art ? 'Preis von Hand' : null,
     ].filter((t) => t !== null)
   }
@@ -668,6 +701,7 @@ export function abweichendeNebenwerte(z: AgZeile, hinweis: AgHinweis): string[] 
     hinweis.art === 'uebersteuert' ? 'Sätze übersteuert' : hinweis.art === 'abweichung' ? 'Stamm geändert' : hinweis.art === 'ungeteilt' ? 'Satz ungeteilt' : null,
     z.detail && z.zeitenUebersteuert ? 'tr/te von Hand, nicht aus dem Detail' : null,
     z.zeitbezug === 'JeTeil' ? null : zeitbezugText(z),
+    z.baustein ? 'mit Kostenbaustein' : null,
   ].filter((t) => t !== null)
 }
 
@@ -706,4 +740,10 @@ export function verschiebeAg(zeilen: readonly AgZeile[], key: number, richtung: 
   const [a, b] = [zeilen[i], zeilen[i + richtung]]
   if (!a || !b) return [...zeilen]
   return zeilen.map((z, j) => (j === i ? { ...b, nummer: a.nummer } : j === i + richtung ? { ...a, nummer: b.nummer } : z))
+}
+
+/** Ergebnis eines Kostenbausteins in den Arbeitsgang: Zeiten und Verbrauch je Stück, die Eingaben bleiben hinterlegt. */
+export function uebernimmBaustein(zeile: AgZeile, eingabe: Bausteineingabe, e: { trMin: number; teMin: number; verbrauchJeStueckEuro?: number }): AgZeile {
+  const mitZeit = setzeZeit(setzeZeit(zeile, 'tr', feldwert(e.trMin)), 'te', feldwert(e.teMin))
+  return { ...mitZeit, verbrauch: feldwert(e.verbrauchJeStueckEuro ?? 0), zeitbezug: 'JeTeil', jeAufspannung: '', baustein: eingabe }
 }

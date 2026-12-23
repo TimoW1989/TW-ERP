@@ -206,6 +206,8 @@ public sealed class KalkulationAltbestandDatenbankTests(DatenbankFixture db) : I
                 await using var scope = dienste.CreateAsyncScope();
                 await ((DbContext)scope.ServiceProvider.GetRequiredService(kontext)).GetService<IMigrator>().MigrateAsync(migration);
             }
+            // Baugruppen gab es damals nicht; zurück migriert verlöre die Demobaugruppe ihre Teile.
+            await Ausfuehren(q, """delete from "{q}kalkulation".kalkulation k where exists (select 1 from "{q}kalkulation".unterteil u where u.kalkulation_id = k.id)""");
             await Bis(VorVersionen);
             // Stand v2026.12.17: Schnappschuss ohne Staffel und ohne Material.
             await Ausfuehren(q, """update "{q}kalkulation".kalkulation set schnappschuss = (schnappschuss - 'staffel') #- '{ergebnis,material}'""");
@@ -228,7 +230,8 @@ public sealed class KalkulationAltbestandDatenbankTests(DatenbankFixture db) : I
 
         await using var neustart = db.NeuerHost(new() { ["Datenbank:SchemaPraefix"] = q });
         using var kalkulator = neustart.Als(Systemrollen.Kalkulator, "900");
-        foreach (var zeile in (await Json(await kalkulator.GetAsync(U("/api/kalkulation")))).Zeilen().ToList())
+        // Der Neustart legt die fehlende Demobaugruppe neu an; sie ist kein Altbestand.
+        foreach (var zeile in (await Json(await kalkulator.GetAsync(U("/api/kalkulation")))).Zeilen().Where(z => z.GetProperty("bezeichnung").GetString() != "Halter geschweißt, verzinkt").ToList())
         {
             var id = zeile.GetProperty("id").GetGuid();
             var k = await Json(await kalkulator.GetAsync(U($"/api/kalkulation/{id}")));

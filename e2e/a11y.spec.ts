@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { demoKalkulation, demoWelle, expect, mitDatenbank, neuesFraesdetail, openAbweichung, OHNE_DB, openArbeitsplaetze, openArbeitsplatz, openKalkulation, openKalkulationBearbeiten, openKalkulationen, openDetail, openLaunchpad, openAnmeldung, ANONYM, DEV_MIT_PARTNER, test, waehle, waehleVorlage, bisAngaben, waehleWerkstoff, weiter, KA_ALTE_ZUERST, listenzeilen, vorartikelPerApi, waehleMenue } from './fixtures'
 import { anfrageLoeschen, ANFRAGEANSICHTEN, bunteAnfrage, type Mappe } from './anfrage-ansichten'
+import { BAUGRUPPENANSICHTEN } from './baugruppen-ansichten'
 import { DOKUMENTANSICHTEN } from './dokumente-ansichten'
 import { PARTNERANSICHTEN } from './partner-ansichten'
 import { UEBERFUEHRUNGSANSICHTEN } from './ueberfuehrung-ansichten'
@@ -128,6 +129,7 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
   { name: 'Arbeitsplatz 3101 Energie', db: true, open: async (p, t) => { await openArbeitsplatz(p, '3101', t); await expect(p.getByLabel('Rechenweg Energiekosten')).toContainText('Strom') } },
   { name: 'Gruppen und Schichtmodelle', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/schichtmodelle'); await expect(p.getByRole('cell', { name: '2-Schicht Mo–Fr', exact: true })).toBeVisible() } },
   { name: 'Automatiken und Vorgaben für Aufgaben (SM36)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/automatiken'); await expect(p.getByRole('textbox', { name: 'Frist Artikel freigeben' })).toHaveValue('16') } },
+  ...BAUGRUPPENANSICHTEN.map((a) => ({ name: `Baugruppen: ${a.name}`, db: true, open: a.open })),
   ...ANFRAGEANSICHTEN.map((a) => ({ name: `Anfragen: ${a.name}`, db: true, open: (p: Page, t: 'light' | 'dark') => a.open(p, t, () => eineMappe(p)) })),
   ...PARTNERANSICHTEN.map((a) => ({ name: `Partner: ${a.titel}`, db: true, open: a.open })),
   ...UEBERFUEHRUNGSANSICHTEN.map((a) => ({ name: `Überführung: ${a.titel}`, db: true, open: a.open })),

@@ -11,7 +11,9 @@ using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Fremdleistungen;
 using TwErp.Kalkulation.Domain.Detail;
+using TwErp.Kalkulation.Domain.Kostenbausteine;
 using TwErp.Kalkulation.Persistenz.Anfragen;
+using TwErp.Kalkulation.Persistenz.Baugruppen;
 using TwErp.Kalkulation.Persistenz.Folgen;
 using TwErp.Kalkulation.Persistenz.Fremdleistungen;
 using TwErp.Kernel.Data;
@@ -108,7 +110,9 @@ public sealed record GespeicherteKalkulation(
     Versionsangaben? Fassung = null,
     Teilhinweis? Teilhinweis = null,
     IReadOnlyList<Materialabgleich>? Materialabgleich = null,
-    IReadOnlyList<Fremdabgleich>? Fremdabgleich = null);
+    IReadOnlyList<Fremdabgleich>? Fremdabgleich = null,
+    IReadOnlyList<Unterteilabgleich>? Unterteilabgleich = null,
+    IReadOnlyList<Baugruppenverwendung>? VerwendetIn = null);
 
 /// <summary>Vorgaben einer neuen Kalkulation (KA01) und Auswahllisten; eine Tabelle je Vorgabe, leicht änderbar.</summary>
 /// <param name="Schema">Vorgabeschema des Mandanten (ohne Datenbank STANDARD 1).</param>
@@ -149,6 +153,7 @@ internal static class KalkulationEndpunkte
         gespeichert.MapFremdleistungen();
         gespeichert.MapArbeitsgangfolgen();
         gespeichert.MapAehnlichteile();
+        gespeichert.MapBaugruppen();
         gespeichert.MapAnfragen();
         // Änderungen am Einzelsatz: wer die Kalkulation sehen darf; Sätze/Zuschläge nur mit details.sehen.
         gespeichert.MapGet("/{id:guid}/aenderungen", Aenderungen).Berechtigung(KalkulationBerechtigungen.Sehen);
@@ -214,7 +219,7 @@ internal static class KalkulationEndpunkte
     private static async Task<Dictionary<Guid, KalkulationUebersicht>> RechnenAsync(KalkulationDbContext db, List<Guid> ids, CancellationToken ct)
     {
         var schemata = await Schemabestand.AlleAsync(db, ct);
-        var eintraege = await db.Kalkulationen.AsNoTracking().Where(k => ids.Contains(k.Id)).Include(k => k.Arbeitsgaenge).Include(k => k.Einmalkosten).Include(k => k.Materialpositionen).AsSplitQuery().ToListAsync(ct);
+        var eintraege = await db.Kalkulationen.AsNoTracking().Where(k => ids.Contains(k.Id)).MitZeilen().ToListAsync(ct);
         return eintraege.ToDictionary(k => k.Id, k =>
         {
             var bezug = new Schemabezug(k.SchemaKennung, k.SchemaVersion);
@@ -292,6 +297,12 @@ internal static class KalkulationEndpunkte
             return lieferant;
         }
         auftrag = await Fremdpreisstamm.HerkunftAsync(db, auftrag, null, ct);
+        var (mitTeilen, teile) = await Unterteilbestand.VorbereitenAsync(db, auftrag, null, null, ct);
+        if (teile is not null)
+        {
+            return teile;
+        }
+        auftrag = mitTeilen!;
         if (Pruefe(auftrag, technologien, schema) is { } fehler)
         {
             return fehler;
@@ -335,9 +346,18 @@ internal static class KalkulationEndpunkte
                 }
                 Kalkulationsbezug.Anhaengen(db, position, naechste, ich);
             }
+            var (transaktion, veraltet) = await Unterteilbestand.SperrenAsync(db, vorbereitet!, null, naechste, ct);
+            if (veraltet is not null)
+            {
+                return veraltet;
+            }
             try
             {
-                await db.SaveChangesAsync(ct);
+                await using (transaktion)
+                {
+                    await db.SaveChangesAsync(ct);
+                    await (transaktion?.CommitAsync(ct) ?? Task.CompletedTask);
+                }
                 return Results.Created($"/api/kalkulation/{eintrag.Id}", await Detail(eintrag, dienste, ct));
             }
             catch (DbUpdateConcurrencyException)
@@ -391,12 +411,20 @@ internal static class KalkulationEndpunkte
             return problem;
         }
 
-        // Die gelesene Version ist das Kriterium im UPDATE ... WHERE version = @alt.
-        Uebernehmen(db, eintrag, gelesen, vorbereitet!, schema!, dienste);
-
+        var (transaktion, veraltet) = await Unterteilbestand.SperrenAsync(db, vorbereitet!, eintrag.ZuAuftrag(), eintrag.Nummer, ct);
+        if (veraltet is not null)
+        {
+            return veraltet;
+        }
         try
         {
-            await db.SaveChangesAsync(ct);
+            await using (transaktion)
+            {
+                // Die gelesene Version ist das Kriterium im UPDATE ... WHERE version = @alt.
+                Uebernehmen(db, eintrag, gelesen, vorbereitet!, schema!, dienste);
+                await db.SaveChangesAsync(ct);
+                await (transaktion?.CommitAsync(ct) ?? Task.CompletedTask);
+            }
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -436,6 +464,12 @@ internal static class KalkulationEndpunkte
             return (null, null, fremdleistung);
         }
         auftrag = await Fremdpreisstamm.HerkunftAsync(db, auftrag, eintrag.ZuAuftrag(), ct);
+        var (mitTeilen, teile) = await Unterteilbestand.VorbereitenAsync(db, auftrag, eintrag.ZuAuftrag(), eintrag.Nummer, ct);
+        if (teile is not null)
+        {
+            return (null, null, teile);
+        }
+        auftrag = mitTeilen!;
         if (Pruefe(auftrag, dienste.GetRequiredService<Detailtechnologien>(), schema) is { } fehler)
         {
             return (null, null, fehler);
@@ -509,6 +543,12 @@ internal static class KalkulationEndpunkte
         {
             return VersionEndpunkte.Unveraenderlich(fest);
         }
+        await using var transaktion = await db.Database.BeginTransactionAsync(ct);
+        await Unterteilbestand.SperreAsync(db, ct);
+        if (await Unterteilbestand.VerwendungAsync(db, eintrag.Nummer, eintrag.Versionsnummer, ct) is { Count: > 0 } verbaut)
+        {
+            return VersionEndpunkte.Unveraenderlich($"Version {eintrag.Versionsnummer} steckt in Baugruppe {string.Join(", ", verbaut.Select(b => $"{b.Nummer}/{b.Versionsnummer}"))}; erst dort entfernen.");
+        }
         var uebrige = await db.Kalkulationen.Where(k => k.Nummer == eintrag.Nummer && k.Id != id).Select(k => k.Status).ToListAsync(ct);
         var letzte = uebrige.Count == 0;
         await Kalkulationsbezug.NachziehenAsync(db, eintrag.Nummer, uebrige, ct);
@@ -517,6 +557,7 @@ internal static class KalkulationEndpunkte
         try
         {
             await db.SaveChangesAsync(ct);
+            await transaktion.CommitAsync(ct);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -560,7 +601,7 @@ internal static class KalkulationEndpunkte
 
     internal static Task<KalkulationEintrag?> Laden(KalkulationDbContext db, Guid id, CancellationToken ct, bool verfolgen = false)
     {
-        var abfrage = db.Kalkulationen.Include(k => k.Arbeitsgaenge).Include(k => k.Einmalkosten).Include(k => k.Materialpositionen).AsSplitQuery();
+        var abfrage = db.Kalkulationen.MitZeilen();
         return (verfolgen ? abfrage : abfrage.AsNoTracking()).FirstOrDefaultAsync(k => k.Id == id, ct);
     }
 
@@ -578,11 +619,13 @@ internal static class KalkulationEndpunkte
             var db = dienste.GetRequiredService<KalkulationDbContext>();
             ergebnis = Kalkulationsrechnung.Berechne(auftrag, (await Schemabestand.LadenAsync(db, auftrag.Schema!, ct))?.ZuSchema());
         }
+        var bestand = dienste.GetRequiredService<KalkulationDbContext>();
         return new(
             eintrag.Id, eintrag.Nummer, eintrag.MandantNummer, eintrag.Version, eintrag.ErstelltAm, eintrag.GeaendertAm,
             auftrag, ergebnis, Arbeitsplatzzuordnung.Abgleichen(auftrag, stamm, energie), eintrag.Regelwerk, schnappschuss,
             await VersionEndpunkte.AngabenAsync(eintrag, schnappschuss, dienste, ct), await VersionEndpunkte.TeilhinweisAsync(auftrag.Teil, dienste, ct),
-            await VersionEndpunkte.MaterialabgleichAsync(auftrag, dienste, ct), await Fremdpreisstamm.AbgleichenAsync(dienste.GetRequiredService<KalkulationDbContext>(), auftrag, dienste, ct));
+            await VersionEndpunkte.MaterialabgleichAsync(auftrag, dienste, ct), await Fremdpreisstamm.AbgleichenAsync(bestand, auftrag, dienste, ct),
+            await Unterteilbestand.AbgleichenAsync(bestand, auftrag, ct), await Unterteilbestand.VerwendungAsync(bestand, eintrag.Nummer, null, ct));
     }
 
     internal static string Benutzer(IServiceProvider dienste) => dienste.GetService<IAktuellerBenutzer>()?.Name ?? Systemkontext.Benutzername;
@@ -627,6 +670,8 @@ internal static class KalkulationEndpunkte
                 => "Jede Einmalkostenposition braucht eine Bezeichnung (bis 200 Zeichen).",
             _ when auftrag.Arbeitsgaenge.Select(a => Detailrechner.PruefeFormal(a.Detail, technologien)).FirstOrDefault(g => g is not null) is { } detail
                 => detail,
+            _ when auftrag.Arbeitsgaenge.Select(a => Kostenbausteine.PruefeFormal(a.Baustein) is { } g ? $"Arbeitsgang {a.Nummer}: {g}" : null).FirstOrDefault(g => g is not null) is { } baustein
+                => baustein,
             _ => null,
         };
 

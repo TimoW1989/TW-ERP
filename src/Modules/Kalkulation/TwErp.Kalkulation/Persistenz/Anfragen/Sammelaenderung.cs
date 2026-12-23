@@ -8,6 +8,7 @@ using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Anfragen;
 using TwErp.Kalkulation.Domain.Fremdleistungen;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Kalkulation.Persistenz.Baugruppen;
 
 namespace TwErp.Kalkulation.Persistenz.Anfragen;
 
@@ -139,7 +140,7 @@ internal static class Sammelaenderung
     private static async Task<Plan> PositionAsync(AnfrageEintrag a, AnfragepositionEintrag p, Sammelauftrag e, bool mengen, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
     {
         var k = p.Kalkulation is { } nummer
-            ? await db.Kalkulationen.Include(x => x.Arbeitsgaenge).Include(x => x.Einmalkosten).Include(x => x.Materialpositionen).AsSplitQuery().FirstOrDefaultAsync(x => x.Nummer == nummer && x.Status == Versionsstatus.InArbeit, ct)
+            ? await db.Kalkulationen.MitZeilen().FirstOrDefaultAsync(x => x.Nummer == nummer && x.Status == Versionsstatus.InArbeit, ct)
             : null;
         var vorher = k is { PreisJePreiseinheit: { } preis } ? new Sammelpreis(k.Losgroesse, k.Preiseinheit, preis) : null;
         Plan Ergebnis(string? hindernis, IReadOnlyList<string> aenderungen, Sammelpreis? nachher = null, Kalkulationsauftrag? auftrag = null, Kalkulationsschema? schema = null) =>

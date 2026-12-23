@@ -136,6 +136,7 @@ public sealed class KalkulationModule : IModule
 
         // Detailkalkulation: /detail/technologien, /detail/berechnen, Detail je Arbeitsgang, Schnitt- und Richtwerte, Bausteinbibliothek.
         api.MapDetailkalkulation();
+        api.MapKostenbausteine();
 
         // Kalkulationsschema als Daten (KS01–KS03): /schemata, /schemata/auswahl, /schemata/probe.
         api.MapSchemata();
@@ -221,6 +222,8 @@ public static class KalkulationBerechtigungen
         "zuschlagEuro", "ruestkosten", "laufkosten", "verbrauchskosten", "fremdkosten", "kostenJeLos", "kostenweg",
         "stammMaschinensatzEuro", "stammLohnsatzEuro", "stammEnergieBetriebEuro", "stammEnergieBereitschaftEuro",
         "saetze", "satzProzent",
+        // Schema eines Unterteils mit seinen Satzvorgaben.
+        "teilschema",
         // Freitext zum Material: der Rechenweg nennt Preise (z. B. „0,59 kg × 1,20 €/kg“).
         "materialHinweis",
         // Richtpreis des Werkstoffs (Auswahl, Abgleich, KA13).

@@ -9,8 +9,10 @@ import { Einmalkostenkarte } from '../components/kalkulation/Einmalkostenkarte'
 import { Ergebniskennzahlen, peText, Schemaergebnis, Staffelband, Staffelergebnis } from '../components/kalkulation/Ergebnis'
 import { Fremdabweichungen, Oberflaechenhinweis } from '../components/kalkulation/Fremdmeldungen'
 import { Kalkulationskopf, type Kopffehler } from '../components/kalkulation/Kalkulationskopf'
+import { Bausteindialog } from '../components/kalkulation/Bausteindialog'
 import { Materialkarte } from '../components/kalkulation/Materialkarte'
 import { Schemasaetze } from '../components/kalkulation/Schemasaetze'
+import { Teilekarte, Verwendungskarte } from '../components/kalkulation/Teilekarte'
 import { Aehnlichliste, Folgenwahl } from '../components/kalkulation/Vorlagenwahl'
 import { Versionskarte } from '../components/kalkulation/Versionskarte'
 import { Wiederholteilkarte } from '../components/kalkulation/Wiederholteilkarte'
@@ -45,13 +47,14 @@ import { zeitenText } from '../lib/anfragen'
 import { createFolge, folgeAusZeilen, folgeZu, getAehnliche, getFolgen, getKopie, verfahrenText, zeilenAusFolge, zeilenAusKopie, type Aehnlichteil, type Arbeitsgangfolge } from '../lib/arbeitsgangfolgen'
 import { formatTag } from '../lib/datum'
 import { indexbezug, kalkulationsbezug } from '../lib/dokumente'
-import { formatCurrency, formatNumber } from '../lib/format'
+import { feldwert, formatCurrency, formatNumber } from '../lib/format'
 import { useFremdhilfe } from '../lib/fremdhilfe'
 import {
   behalteSchluessel,
   fuegeAgEin,
   istLeereZeile,
   leererFremdarbeitsgang,
+  leereUtZeile,
   zaehleZeiten,
   formularAusAuftrag,
   formularZuAuftrag,
@@ -67,11 +70,13 @@ import {
   uebernimmTeil,
   STANDARD_VERRECHNUNG,
   stammAus,
+  uebernimmBaustein,
   uebernimmDetail,
   uebernimmStammsatz,
   type AgZeile,
   type Feldfehler,
   type KalkulationsFormular,
+  type UtZeile,
 } from '../lib/kalkulationFormular'
 import {
   findTeil,
@@ -87,6 +92,7 @@ import {
   type Teilauswahl,
   type Wiederholteil,
 } from '../lib/kalkulationsteil'
+import { getKostenbausteine, holeUngesicherte, mitHeutigenTeilen, OBERFLAECHE, type Kostenbausteininfo } from '../lib/unterteile'
 import { ausArtikel, ausWerkstoff, detailvorgabe, rohteilAusDetail, rohteilWeichtAb, uebernimmRohteil, type MatZeile } from '../lib/materialFormular'
 import { Kalkulationskunde } from '../components/partner/Kalkulationskunde'
 import { useDarf } from '../lib/berechtigungen'
@@ -168,6 +174,9 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
   const [detailZeile, setDetailZeile] = useState<number | null>(null)
   const [fokusZeile, setFokusZeile] = useState<number | null>(null)
   const [technologien, setTechnologien] = useState<Technologiebeschreibung[] | null>(null)
+  /** Kostenbausteine und der gerade offene Dialog. */
+  const [bausteine, setBausteine] = useState<Kostenbausteininfo[]>([])
+  const [bausteinDialog, setBausteinDialog] = useState<{ key: number; typ: string } | null>(null)
   /** Verrechnung je Einmalkostenart und Preiseinheiten vom Server; bis dahin die gleichen Vorgaben im Browser. */
   const [verrechnung, setVerrechnung] = useState<Readonly<Record<Einmalkostenart, Verrechnung>>>(STANDARD_VERRECHNUNG)
   /** Schemata zur Wahl (aktive und die Version der gesicherten Kalkulation). */
@@ -246,6 +255,13 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
     return () => ctrl.abort()
   }, [])
 
+  useEffect(() => {
+    if (nurLesen || !details) return
+    const ctrl = new AbortController()
+    getKostenbausteine(ctrl.signal).then(setBausteine, () => undefined)
+    return () => ctrl.abort()
+  }, [nurLesen, details])
+
   // Schemata zur Wahl; die gesicherte Version kommt mit, auch wenn sie inzwischen abgelöst ist.
   const wunschKennung = gespeichert?.auftrag.schema?.kennung
   const wunschVersion = gespeichert?.auftrag.schema?.version
@@ -265,7 +281,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
       ? findKalkulation(nummer, ctrl.signal, version)
       : vorlage === 'beispiel'
         ? getBeispielauftrag(ctrl.signal).then((auftrag) => ({ auftrag }))
-        : findKalkulation(Number(vorlage), ctrl.signal)
+        : findKalkulation(Number(vorlage), ctrl.signal).then((k) => k && mitHeutigenTeilen(k, ctrl.signal))
     Promise.all([quelle, nummer === null ? getKalkulationsArbeitsplaetze(ctrl.signal).catch(() => []) : Promise.resolve([])]).then(
       ([k, aktiv]) => {
         setLaedt(false)
@@ -294,7 +310,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
           bezeichnung: vorlage === 'beispiel' ? neu.bezeichnung : `${neu.bezeichnung} (Kopie)`,
           arbeitsgaenge: neu.arbeitsgaenge.map((z) => (z.uebersteuert ? z : uebernimmStammsatz(z, aktuell))),
         })
-        if (vorlage !== 'beispiel') setMeldung({ tone: 'information', title: `Vorlage Kalkulation ${vorlage}.`, text: `Werte sind übernommen; Bezeichnung anpassen und sichern.${ohneSaetze ? ` Die übersteuerten Zuschläge (Zeile ${Object.keys(neu.saetze).join(', ')}) sind nicht übernommen, dafür fehlt das Recht; es gelten die Sätze des Schemas.` : ''}` })
+        if (vorlage !== 'beispiel') setMeldung({ tone: 'information', title: `Vorlage Kalkulation ${vorlage}.`, text: `Werte sind übernommen; Bezeichnung anpassen und sichern.${ohneSaetze ? ` Die übersteuerten Zuschläge (Zeile ${Object.keys(neu.saetze).join(', ')}) sind nicht übernommen, dafür fehlt das Recht; es gelten die Sätze des Schemas.` : ''}${'neueTeile' in k && k.neueTeile.length > 0 ? ` Teile auf heutigem Stand: ${k.neueTeile.join(', ')}.` : ''}` })
       },
       (e: unknown) => {
         if (ctrl.signal.aborted) return
@@ -384,6 +400,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
   }
 
   const aendereMaterial = useCallback((f: (zeilen: MatZeile[]) => MatZeile[]) => setForm((x) => ({ ...x, material: f(x.material) })), [setForm])
+  const aendereTeile = useCallback((f: (zeilen: UtZeile[]) => UtZeile[]) => setForm((x) => ({ ...x, unterteile: f(x.unterteile) })), [setForm])
   const materialsuche = useRef<AbortController | null>(null)
   /** Artikel oder Werkstoff einer Materialposition: Werkstoffe kennt die Seite, Artikel sucht sie am Server. */
   const onMaterial = (key: number, text: string) => {
@@ -467,7 +484,12 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
       else if (!gespeichert || version !== undefined) onOpen({ page: 'kalkulation-bearbeiten', nummer: neu.nummer })
       return neu
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
+      if (e instanceof ApiError && e.status === 409 && e.fields.unterteile) {
+        // Ein eben gewähltes Teil hat sich inzwischen geändert: neuen Stand zeigen, gesichert wird erst mit dem nächsten Strg+S.
+        const teile = await holeUngesicherte(form.unterteile, gespeichert?.auftrag.unterteile ?? []).catch(() => null)
+        if (teile) setForm((f) => ({ ...f, unterteile: f.unterteile.map((z) => teile.find((t) => t.key === z.key) ?? z) }))
+        setMeldung({ tone: 'negative', title: 'Nicht gesichert: Ein Teil hat sich geändert.', text: teile ? 'Sein neuer Stand ist übernommen; den Preis prüfen und noch einmal sichern.' : e.message })
+      } else if (e instanceof ApiError && e.status === 409) {
         setMeldung({ tone: 'negative', title: 'Nicht gesichert: Kalkulation wurde inzwischen geändert.', text: `Jemand anderes hat sie gesichert oder gelöscht. „Neu laden“ holt den aktuellen Stand; Ihre Eingaben hier gehen dabei verloren. (${e.message})`, neuLaden: true })
       } else {
         const felder = e instanceof ApiError ? e.fields : {}
@@ -478,7 +500,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
     } finally {
       setSichert(false)
     }
-  }, [form, formen, gespeichert, laden, laedt, nurLesen, onOpen, position, sichert, version])
+  }, [form, formen, gespeichert, laden, laedt, nurLesen, onOpen, position, setForm, sichert, version])
 
   /** Neuer Stand derselben oder einer neuen Version nach freigeben, verwerfen, neue Version. */
   const zeige = (neu: GespeicherteKalkulation, titel: string, text: string) => {
@@ -582,6 +604,14 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
     }
   }
 
+  /** Umschalt+F8: zur Oberfläche in m²; im Kopf liegt sie unter „Weitere Angaben“. */
+  const zurOberflaeche = () => {
+    const feld = document.getElementById('ka-oberflaeche')
+    const gruppe = feld?.closest('details')
+    if (gruppe) gruppe.open = true
+    fokussiere(feld)
+  }
+
   /** Dialog schließen und in der Zeile weiterarbeiten: „platz“ (Arbeitsplatz eintragen) oder „tr“ (Zeiten von Hand). */
   const zurueckInZeile = (key: number, spalte: string) => {
     setDetailZeile(null)
@@ -648,12 +678,17 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
     if (!n || !fremdhilfe || !form.arbeitsgaenge.some((z) => z.key === n.key)) return
     neuesFremd.current = null
     fremdhilfe.onArt(n.key, n.art)
+    requestAnimationFrame(() => fokussiere(feldInZeile(document.body, String(n.key), 'preis')))
   }, [form.arbeitsgaenge, fremdhilfe])
 
   // Tastatur: Strg+S sichert, F3 zurück zur Liste, F6 Detail. Im Detaildialog gelten dessen Tasten.
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
-    if (detailZeile !== null) return
-    if (e.key === 'F6') {
+    if (detailZeile !== null || bausteinDialog !== null) return
+    if (e.key === 'F8' && !nurLesen && !e.ctrlKey && !e.altKey && !e.metaKey && !document.querySelector('dialog[open]')) {
+      e.preventDefault()
+      if (e.shiftKey) zurOberflaeche()
+      else document.getElementById('ka-oberflaeche-hinzu')?.click()
+    } else if (e.key === 'F6') {
       e.preventDefault()
       // Nur lesen: das Detail öffnet lesend, wenn der Arbeitsgang eines hat.
       const zeilen = nurLesen ? form.arbeitsgaenge.filter((z) => z.detail) : form.arbeitsgaenge
@@ -685,6 +720,8 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
 
   // Meldungen des Rechenkerns zu Kopfangaben stehen am Feld (z. B. „Losgröße muss größer 0 sein“, „braucht das Fertiggewicht“).
   const amFeld = (name: string) => (rechenfehler?.includes(name) ? rechenfehler : undefined)
+  /** Kostenbaustein mit anderer Fläche als im Kopf: gerechnet bleibt, was dasteht, bis er neu übernommen wird. */
+  const andereFlaeche = form.arbeitsgaenge.filter((z) => z.baustein?.werte[OBERFLAECHE] != null && live.auftrag?.oberflaecheM2 != null && z.baustein.werte[OBERFLAECHE] !== live.auftrag.oberflaecheM2)
   const kopffehler: Kopffehler = {
     ...feldfehler,
     staffel: live.fehler.staffel ?? feldfehler.staffel,
@@ -786,6 +823,11 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
         <form className="tw-kalk-form" aria-label="Kalkulation" onSubmit={(e) => { e.preventDefault(); void sichern() }}>
           <div className="tw-col-main tw-kalk-oben">
             <Arbeitsgangmeldungen zeilen={form.arbeitsgaenge} aendern={aendereArbeitsgaenge} stamm={stamm} auswahl={auswahl} details={details} nurLesen={nurLesen} />
+            {andereFlaeche.length > 0 ? (
+              <MessageStrip tone="warning" title="Oberfläche geändert." actions={nurLesen ? undefined : <button type="button" className="tw-btn" onClick={() => { const z = andereFlaeche[0]; if (z?.baustein) setBausteinDialog({ key: z.key, typ: z.baustein.typ }) }}>Neu rechnen …</button>}>
+                {`Arbeitsgang ${andereFlaeche.map((z) => `${z.nummer} rechnet mit ${feldwert(z.baustein?.werte[OBERFLAECHE] ?? 0)} m²`).join(', ')}, im Kopf stehen ${form.oberflaeche.trim()} m².`}
+              </MessageStrip>
+            ) : null}
             <Fremdabweichungen zeilen={form.arbeitsgaenge} abgleich={gespeichert?.fremdabgleich ?? []} aendern={aendereArbeitsgaenge} nurLesen={nurLesen} />
             {fremdhilfe && !nurLesen && teilnummer && oberflaechentext ? <Oberflaechenhinweis key={teilnummer} artikel={teilnummer} index={form.teil.index} oberflaeche={oberflaechentext} zeilen={form.arbeitsgaenge} onHinzufuegen={fuegeFremdleistungHinzu} /> : null}
             {altbestand ? (
@@ -830,7 +872,25 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
                 nurLesen={nurLesen}
                 richtpreise={darf('kalkulation.richtpreis.sehen')}
                 vorgabe={position ? { werkstoff: bekanntesTeil?.werkstoff ?? null, form: verfahren === 'drehteil' ? 'StangeRund' : verfahren === 'blechteil' ? 'Blech' : 'Platte' } : undefined}
+                mitKaufteil={form.unterteile.length > 0}
+                zusatz={form.unterteile.length === 0 ? <button id="ka-teil-hinzu" type="button" className={position ? 'tw-btn' : 'tw-btn tw-btn-transparent'} title="Baugruppe aus schon kalkulierten Teilen" onClick={() => aendereTeile((alle) => [...alle, leereUtZeile()])}>Teil hinzufügen</button> : undefined}
               />
+              {form.unterteile.length > 0 ? (
+                <Teilekarte
+                  zeilen={form.unterteile}
+                  aendern={aendereTeile}
+                  kosten={aktuell?.unterteile ?? []}
+                  baugruppe={gespeichert?.nummer ?? null}
+                  gesichert={gespeichert?.auftrag.unterteile ?? []}
+                  abgleich={gespeichert?.unterteilabgleich ?? []}
+                  fertiggewicht={form.fertiggewicht}
+                  onFertiggewicht={(kg) => setForm((f) => ({ ...f, fertiggewicht: kg }))}
+                  feldfehler={feldfehler}
+                  details={details}
+                  nurLesen={nurLesen}
+                  onLeer={() => requestAnimationFrame(() => document.getElementById('ka-teil-hinzu')?.focus())}
+                />
+              ) : null}
               <Arbeitsgaenge
                 zeilen={form.arbeitsgaenge}
                 aendern={aendereArbeitsgaenge}
@@ -840,10 +900,11 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
                 feldfehler={feldfehler}
                 details={details}
                 nurLesen={nurLesen}
-                tasten={!laedt && detailZeile === null}
+                tasten={!laedt && detailZeile === null && bausteinDialog === null}
                 onZeile={setFokusZeile}
                 onDetail={(key) => void oeffneDetail(key)}
                 fremdhilfe={fremdhilfe}
+                bausteinhilfe={{ bausteine, onOeffnen: (key, typ) => setBausteinDialog({ key, typ }) }}
                 verweise={[...(darf('kalkulation.fremdleistung.sehen') ? [{ page: 'fremdleistungen' as const, text: 'Preise Fremdleistungen' }] : []), { page: 'arbeitsgangfolgen' as const, text: 'Arbeitsgangfolgen' }]}
                 actions={nurLesen ? undefined : (
                   <Folgenwahl folgen={folgen} wahl={folge?.id ?? ''} onWahl={setFolgenwahl} onUebernehmen={() => void uebernimmFolge()} onAnlegen={darfFolgen && !ohneArbeitsgang ? () => void legeFolgeAn() : undefined}
@@ -907,6 +968,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
             ansicht={nurLesen ? { text: ansichtText ?? staffelLose.join(' '), onText: setAnsichtText } : null}
           />
           {gespeichert && (gespeichert.fassung.versionen.length > 1 || status !== 'InArbeit') ? <Versionskarte nummer={gespeichert.nummer} fassung={gespeichert.fassung} /> : null}
+          {gespeichert?.verwendetIn && gespeichert.verwendetIn.length > 0 ? <Verwendungskarte verwendung={gespeichert.verwendetIn} /> : null}
           {/* Zeichnung genau des kalkulierten Index, nur zum Ansehen: abgelegt wird sie am Artikel. */}
           {bekanntesTeil && form.teil.index ? <Dokumentekarte objekt={indexbezug(bekanntesTeil.nummer, form.teil.index)} titel={`Zeichnung Index ${form.teil.index}`} id="card-zeichnung" nurLesen /> : null}
           {/* Dokumente der Kalkulation nennen Einkaufspreise (Lieferantenangebote): gleiches Recht wie die Kosten, der Server prüft es selbst. */}
@@ -937,6 +999,19 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
               setMeldung({ tone: 'positive', title: 'Detail übernommen.', text: `Arbeitsgang ${z.nummer}: tr ${formatNumber(ergebnis.trMin)} min, te ${formatNumber(ergebnis.teMin)} min. Zum Speichern sichern (Strg+S).` })
             }}
           />
+        ) : null
+      })() : null}
+      {bausteinDialog ? (() => {
+        const z = form.arbeitsgaenge.find((x) => x.key === bausteinDialog.key)
+        const info = bausteine.find((b) => b.typ === bausteinDialog.typ)
+        return z && info ? (
+          <Bausteindialog info={info} zeile={z} oberflaeche={form.oberflaeche} onAbbrechen={() => setBausteinDialog(null)}
+            onUebernehmen={(eingabe, e) => {
+              const flaeche = eingabe.werte[OBERFLAECHE]
+              // Im Kopf nur ergänzen, nie ersetzen.
+              setForm((f) => ({ ...f, oberflaeche: f.oberflaeche.trim() || flaeche == null ? f.oberflaeche : feldwert(flaeche), arbeitsgaenge: f.arbeitsgaenge.map((x) => (x.key === z.key ? uebernimmBaustein(x, eingabe, e) : x)) }))
+              setBausteinDialog(null)
+            }} />
         ) : null
       })() : null}
     </div>

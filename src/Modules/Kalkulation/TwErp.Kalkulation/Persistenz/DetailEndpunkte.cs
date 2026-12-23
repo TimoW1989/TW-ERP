@@ -416,23 +416,30 @@ internal static class DetailEndpunkte
     private static async Task<IResult> Vorlagen(KalkulationDbContext db, CancellationToken ct)
     {
         var liste = await db.Bausteinvorlagen.AsNoTracking().OrderBy(b => b.Name).ToListAsync(ct);
-        return Results.Ok(liste.Select(b => new Bausteinvorlage(b.Id, b.Name, DetailJson.LeseElemente(b.Elemente), b.Version)).ToList());
+        return Results.Ok(liste.Select(b => new Bausteinvorlage(b.Id, b.Name, DetailJson.LeseElemente(b.Elemente), b.Version)).Where(b => !KostenbausteinEndpunkte.IstVorlage(b.Elemente)).ToList());
     }
 
     private static async Task<IResult> VorlageAnlegen(BausteinvorlageEingabe? e, KalkulationDbContext db, Detailtechnologien technologien, CancellationToken ct)
     {
-        var name = e?.Name?.Trim();
-        if (string.IsNullOrEmpty(name) || name.Length > BausteinvorlageEintrag.NameMaxLaenge)
-        {
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["name"] = [$"Der Name fehlt oder hat mehr als {BausteinvorlageEintrag.NameMaxLaenge} Zeichen."] }, title: "Baustein ungültig");
-        }
-        if (e!.Elemente is not { Count: > 0 } elemente)
+        if (e?.Elemente is not { Count: > 0 } elemente)
         {
             return Ungueltig("Ein Baustein braucht mindestens ein Element.");
         }
         if (Detailrechner.PruefeElemente(elemente, technologien.FindeElement) is { } grund)
         {
             return Ungueltig(grund);
+        }
+        var (b, problem) = await VorlageSichernAsync(e.Name, elemente, db, ct);
+        return problem ?? Results.Created($"/api/kalkulation/detail/vorlagen/{b!.Id}", new Bausteinvorlage(b.Id, b.Name, elemente, b.Version));
+    }
+
+    internal static async Task<(BausteinvorlageEintrag? Vorlage, IResult? Problem)> VorlageSichernAsync(string? gewuenscht, IReadOnlyList<Elementeingabe> elemente, KalkulationDbContext db, CancellationToken ct)
+    {
+        IResult Namensfehler(string text) => Results.ValidationProblem(new Dictionary<string, string[]> { ["name"] = [text] }, detail: text, title: "Baustein ungültig");
+        var name = gewuenscht?.Trim();
+        if (string.IsNullOrEmpty(name) || name.Length > BausteinvorlageEintrag.NameMaxLaenge)
+        {
+            return (null, Namensfehler($"Der Name fehlt oder hat mehr als {BausteinvorlageEintrag.NameMaxLaenge} Zeichen."));
         }
         var b = new BausteinvorlageEintrag { Id = Guid.CreateVersion7(), Name = name, Elemente = DetailJson.SchreibeElemente(elemente), GeaendertAm = DateTimeOffset.UtcNow, Version = 1 };
         db.Bausteinvorlagen.Add(b);
@@ -442,9 +449,9 @@ internal static class DetailEndpunkte
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["name"] = [$"Einen Baustein „{name}“ gibt es schon."] }, detail: $"Einen Baustein „{name}“ gibt es schon.", title: "Baustein ungültig");
+            return (null, Namensfehler($"Einen Baustein „{name}“ gibt es schon."));
         }
-        return Results.Created($"/api/kalkulation/detail/vorlagen/{b.Id}", new Bausteinvorlage(b.Id, b.Name, elemente, b.Version));
+        return (b, null);
     }
 
     private static async Task<IResult> VorlageLoeschen(Guid id, KalkulationDbContext db, CancellationToken ct)

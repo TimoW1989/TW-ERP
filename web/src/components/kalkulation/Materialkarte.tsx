@@ -31,7 +31,7 @@ const NEBENFELDER = ['mass2', 'mass3', 'endstaerke', 'dichte', 'kg'] as const
  * oder Werkstoff bringen Form, Dicke, Dichte und Richtpreis mit; Gewicht, ganze Zuschnitte und Kosten rechnet der Server. Kennt weder
  * Seite noch Laden: Zeilen und Bedarf kommen herein, Änderungen gehen über `aendern` hinaus.
  */
-export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, rohteil, onRohteil, feldfehler, details, nurLesen, richtpreise, vorgabe }: {
+export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, rohteil, onRohteil, feldfehler, details, nurLesen, richtpreise, vorgabe, zusatz, mitKaufteil = false }: {
   zeilen: readonly MatZeile[]
   aendern: (f: (zeilen: MatZeile[]) => MatZeile[]) => void
   /** Nummer eingegeben; die Seite sucht Artikel oder Werkstoff und füllt die Zeile. */
@@ -51,6 +51,10 @@ export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, ro
    * aus der man das Teil üblicherweise fertigt.
    */
   vorgabe?: { werkstoff: string | null; form: string | null }
+  /** Weiterer Knopf neben „Material hinzufügen“ (Teil einer Baugruppe). */
+  zusatz?: ReactNode
+  /** Baugruppe: eigener Knopf für Kaufteile (Menge je Teil statt Zuschnitt). */
+  mitKaufteil?: boolean
 }) {
   const bereich = useRef<HTMLDivElement>(null)
   const knopf = useRef<HTMLButtonElement>(null)
@@ -73,6 +77,11 @@ export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, ro
     const leer = leereMatZeile()
     const neu = w ? ausWerkstoff({ ...leer, form: formen.some((f) => f.form === vorgabe?.form) ? (vorgabe?.form ?? leer.form) : leer.form }, w) : leer
     ziel.current = { key: neu.key, spalte: w ? 'laenge' : 'material' }
+    aendern((alle) => [...alle, neu])
+  }
+  const kaufteilHinzu = () => {
+    const neu: MatZeile = { ...leereMatZeile(), art: 'Menge', form: '', einheit: 'STK' }
+    ziel.current = { key: neu.key, spalte: 'material' }
     aendern((alle) => [...alle, neu])
   }
   const entferne = (key: number) => {
@@ -101,6 +110,7 @@ export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, ro
     return (
       <div className="tw-form-row tw-material-leer">
         <button ref={knopf} type="button" className="tw-btn" onClick={hinzu}>Material hinzufügen</button>
+        {zusatz}
         <span className="tw-caption">{w ? `Zuschnitt aus ${w.bezeichnung} mit Gewicht und Richtpreis; sonst genügt der Betrag je Stück oben.` : 'Zuschnitt, Abschnitt oder Kaufteil mit Gewicht und Preis; sonst genügt der Betrag je Stück oben.'}</span>
       </div>
     )
@@ -167,6 +177,8 @@ export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, ro
       {nurLesen ? null : (
         <div className="tw-card-note tw-ag-fuss">
           <button ref={knopf} type="button" className="tw-btn" onClick={hinzu}>Material hinzufügen</button>
+          {mitKaufteil ? <button type="button" className="tw-btn" onClick={kaufteilHinzu}>Kaufteil hinzufügen</button> : null}
+          {zusatz}
           {rohteil ? <button type="button" className="tw-btn" onClick={onRohteil}>{`Rohteil aus Detail ${rohteil.ag} übernehmen: ${rohteil.text}`}</button> : null}
           {zeilen.length === 0 && !rohteil ? <p className="tw-caption">Zuschnitt, Abschnitt oder Kaufteil mit Gewicht und Preis; sonst genügt der Betrag je Stück im Kopf.</p> : null}
         </div>
@@ -259,7 +271,7 @@ function Zeile({ z, nr, formen, bedarf: b, details, nurLesen, spalten, offen, on
               b?.zuschnitte != null ? `${formatNumber(b.zuschnitte, 0)} ${b.zuschnitte === 1 ? 'Zuschnitt' : 'Zuschnitte'}${b.freiePlaetze ? `, ${b.freiePlaetze} Plätze frei` : ''}` : null,
               b?.einsatzKg != null ? `${formatNumber(b.einsatzKg, 3)} kg` : null,
               z.beigestellt ? 'beigestellt' : details && z.herkunft === 'Richtpreis' ? `Richtpreis${z.stand ? ` vom ${formatDate(z.stand)}` : ''}` : details && z.stand ? `Preis von Hand vom ${formatDate(z.stand)}` : null,
-            ].filter(Boolean).join(' · ') || 'Artikel oder Werkstoff wählen, dann das Zuschnittmaß.'}
+            ].filter(Boolean).join(' · ') || (zuschnitt ? 'Artikel oder Werkstoff wählen, dann das Zuschnittmaß.' : z.bezeichnung.trim() ? '' : 'Artikel wählen oder Bezeichnung eintragen, dann Menge und Preis.')}
             {' '}
             <button type="button" className="tw-link" aria-expanded={offen} onClick={() => onOffen(!offen)}>{offen ? 'weniger' : 'mehr'}<span className="tw-visually-hidden">{` Angaben zu Material ${nr}`}</span></button>
           </p>

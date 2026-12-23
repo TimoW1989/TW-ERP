@@ -419,6 +419,10 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("arbeitsplatz");
 
+                    b.Property<string>("Baustein")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("baustein");
+
                     b.Property<decimal>("Bedienanteil")
                         .HasPrecision(8, 4)
                         .HasColumnType("numeric(8,4)")
@@ -574,6 +578,78 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasDatabaseName("ix_arbeitsgang_kalkulation_id_position");
 
                     b.ToTable("arbeitsgang", "kalkulation");
+                });
+
+            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.Baugruppen.UnterteilEintrag", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Auftrag")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("auftrag");
+
+                    b.Property<string>("Bezeichnung")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("bezeichnung");
+
+                    b.Property<Guid>("KalkulationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("kalkulation_id");
+
+                    b.Property<int>("Menge")
+                        .HasColumnType("integer")
+                        .HasColumnName("menge");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<Guid?>("TeilId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("teil_id");
+
+                    b.Property<int>("Teilnummer")
+                        .HasColumnType("integer")
+                        .HasColumnName("teilnummer");
+
+                    b.Property<string>("Teilschema")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("teilschema");
+
+                    b.Property<string>("Teilstatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("teilstatus");
+
+                    b.Property<int>("Teilversion")
+                        .HasColumnType("integer")
+                        .HasColumnName("teilversion");
+
+                    b.Property<DateTimeOffset>("UebernommenAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("uebernommen_am");
+
+                    b.HasKey("Id")
+                        .HasName("pk_unterteil");
+
+                    b.HasIndex("KalkulationId", "Position")
+                        .IsUnique()
+                        .HasDatabaseName("ix_unterteil_kalkulation_id_position");
+
+                    b.HasIndex("Teilnummer", "Teilversion")
+                        .HasDatabaseName("ix_unterteil_teilnummer_teilversion");
+
+                    b.ToTable("unterteil", "kalkulation");
                 });
 
             modelBuilder.Entity("TwErp.Kalkulation.Persistenz.BausteinvorlageEintrag", b =>
@@ -1995,6 +2071,16 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasConstraintName("fk_arbeitsgang_kalkulation_kalkulation_id");
                 });
 
+            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.Baugruppen.UnterteilEintrag", b =>
+                {
+                    b.HasOne("TwErp.Kalkulation.Persistenz.KalkulationEintrag", null)
+                        .WithMany("Unterteile")
+                        .HasForeignKey("KalkulationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_unterteil_kalkulation_kalkulation_id");
+                });
+
             modelBuilder.Entity("TwErp.Kalkulation.Persistenz.EinmalkostenEintrag", b =>
                 {
                     b.HasOne("TwErp.Kalkulation.Persistenz.KalkulationEintrag", null)
@@ -2101,6 +2187,8 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                     b.Navigation("Einmalkosten");
 
                     b.Navigation("Materialpositionen");
+
+                    b.Navigation("Unterteile");
                 });
 
             modelBuilder.Entity("TwErp.Kalkulation.Persistenz.SchemaEintrag", b =>

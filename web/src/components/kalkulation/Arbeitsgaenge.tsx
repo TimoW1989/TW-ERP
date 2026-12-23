@@ -21,7 +21,7 @@ import { feldInZeile, fokussiere, zeilenrichtung } from '../../lib/tabellentaste
 import { hrefFor } from '../../lib/router'
 import { Card } from '../Card'
 import { MessageStrip } from '../MessageStrip'
-import { Arbeitsgangzeile, arbeitsplatzwahl, NEBENFELDER, type Fremdhilfe } from './Arbeitsgangzeile'
+import { Arbeitsgangzeile, arbeitsplatzwahl, NEBENFELDER, type Bausteinhilfe, type Fremdhilfe } from './Arbeitsgangzeile'
 
 /** Spalte Arbeitsplatz: Startpunkt jeder neuen Zeile. */
 const START = 'platz'
@@ -39,7 +39,7 @@ type Aendern = (f: (zeilen: AgZeile[]) => AgZeile[]) => void
  * Kennt weder Seite noch Server: Zeilen und Ergebnis kommen herein, Änderungen gehen über `aendern` hinaus. Die Spalten richten
  * sich nach der Breite der Karte (Container), nicht nach dem Fenster.
  */
-export function Arbeitsgaenge({ zeilen, aendern, stamm, auswahl, ergebnis, feldfehler, details, nurLesen, tasten, onZeile, onDetail, fremdhilfe, verweise, folge = false, actions, vorspann }: {
+export function Arbeitsgaenge({ zeilen, aendern, stamm, auswahl, ergebnis, feldfehler, details, nurLesen, tasten, onZeile, onDetail, fremdhilfe, bausteinhilfe, verweise, folge = false, actions, vorspann }: {
   zeilen: readonly AgZeile[]
   aendern: Aendern
   stamm: Stamm
@@ -58,6 +58,8 @@ export function Arbeitsgaenge({ zeilen, aendern, stamm, auswahl, ergebnis, feldf
   verweise?: readonly { page: 'fremdleistungen' | 'arbeitsgangfolgen'; text: string }[]
   /** Preise aus KA12 für Fremdarbeitsgänge. */
   fremdhilfe?: Fremdhilfe
+  /** Kostenbausteine für eigene Arbeitsgänge. */
+  bausteinhilfe?: Bausteinhilfe
   /** Arbeitsgangfolge (KA14): nur Arbeitsplatz, Bezeichnung und Zeiten. */
   folge?: boolean
   /** Kopf der Karte (Arbeitsgangfolge, Ähnlichteile) und was darunter über der Tabelle steht. */
@@ -238,7 +240,7 @@ export function Arbeitsgaenge({ zeilen, aendern, stamm, auswahl, ergebnis, feldf
               <Arbeitsgangzeile
                 key={x.z.key}
                 {...x}
-                {...{ stamm, platzwahl, details, nurLesen, mitKlappe, mitDetail, spalten, fremdhilfe, folge }}
+                {...{ stamm, platzwahl, details, nurLesen, mitKlappe, mitDetail, spalten, fremdhilfe, bausteinhilfe, folge }}
                 index={i}
                 fehler={(feld) => (feldfehler[`ag-${x.z.key}-${feld}`] ? true : undefined)}
                 aendere={(f) => aendere(x.z.key, f)}

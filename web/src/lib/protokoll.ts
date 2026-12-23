@@ -98,6 +98,13 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   FremdArt: f('Fremdleistung'),
   FremdPreisstand: f('Preisstand Fremdleistung'),
   FremdStaffel: f('Staffelpreise Fremdleistung'),
+  // Unterteil, Kostenbaustein
+  Teilnummer: f('Kalkulation'),
+  Teilversion: f('Version des Teils'),
+  Teilstatus: f('Status bei Übernahme', undefined, VERSIONSSTATUS),
+  Auftrag: f('übernommener Stand'),
+  Teilschema: f('Schema des Teils'),
+  Baustein: f('Kostenbaustein'),
   // Fremdleistungen, Arbeitsgangfolgen
   Suchbegriffe: f('Erkennen an'),
   Lieferant: f('Lieferant'),
