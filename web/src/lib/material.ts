@@ -152,6 +152,7 @@ export interface Artikel {
   endstaerke: number | null
   dickentoleranzMm: number | null
   kantenausfuehrung: string | null
+  hersteller?: string | null
   herstellerTeilenummer: string | null
   stueckgewichtKg: number | null
   kunde: string | null
@@ -188,6 +189,8 @@ export interface Artikel {
   gesperrt: boolean
   /** Fehlt nur bei Sperren aus der Zeit vor der Pflicht. */
   sperrgrund: string | null
+  /** Trotz welcher Artikel und warum es ein eigener ist. */
+  dublettengrund?: string | null
   /** Werkstoff wie auf der Zeichnung („42CrMo4+QT“); bleibt auch nach der Zuordnung stehen. */
   werkstoffText: string | null
   /** Angaben der Zeichnung; Vergleichswerte. */
@@ -226,6 +229,7 @@ export interface ArtikelEingabe {
   endstaerke: number | null
   dickentoleranzMm: number | null
   kantenausfuehrung: string | null
+  hersteller?: string | null
   herstellerTeilenummer: string | null
   stueckgewichtKg: number | null
   kunde: string | null
@@ -253,14 +257,30 @@ export interface ArtikelEingabe {
   gesperrt: boolean
   /** Pflicht beim Sperren; an einem gesperrten Artikel weggelassen = der bisherige bleibt. */
   sperrgrund?: string | null
+  /** Warum es trotz sicherer Treffer ein eigener Artikel ist; gilt für die gezeigten Nummern. */
+  dublettengrund?: string | null
+  dublettenGesehen?: string[]
   version: number
   zeichnungsteil: boolean
   zeichnungsnummer: string | null
   /** Nur beim ersten Index (Anlegen); weitere über „Neuer Index“. */
   zeichnungsindex: string | null
 }
-/** Vorhandener Artikel mit denselben Merkmalen: Hinweis, kein Verbot. */
-export interface Dublette { nummer: string; bezeichnung: string; status: Artikelstatus; gesperrt: boolean; grund: string }
+/** Vorhandener Artikel, der derselbe sein kann; ein sicherer Treffer braucht zum Sichern einen Grund. */
+export interface Dublette {
+  nummer: string
+  bezeichnung: string
+  status: Artikelstatus
+  gesperrt: boolean
+  grund: string
+  sicher: boolean
+  /** Dieselbe Zeichnung in einem anderen Stand. */
+  neuerIndex: boolean
+  /** Der Treffer ist gesperrt und ersetzt; zu verwenden ist dieser. */
+  nachfolger: { nummer: string; bezeichnung: string } | null
+  /** null auch, wenn der Benutzer Kunden nicht sehen darf. */
+  kunde: string | null
+}
 export interface ArtikelVorschau {
   fehler: Record<string, string>
   basiseinheit: string | null
@@ -410,6 +430,7 @@ export interface ArtikelFormular {
   endstaerke: string
   dickentoleranzMm: string
   kantenausfuehrung: string
+  hersteller: string
   herstellerTeilenummer: string
   stueckgewichtKg: string
   kunde: string
@@ -448,7 +469,7 @@ export type ArtikelFeldfehler = Partial<Record<string, string>>
 export const MASSFELDER: readonly Massfeldname[] = ['mass1', 'mass2', 'mass3', 'laenge', 'breite']
 
 export const leeresArtikelformular = (): ArtikelFormular => ({
-  vorlage: '', oberflaeche: '', ausgangsartikel: '', endstaerke: '', dickentoleranzMm: '', kantenausfuehrung: '', herstellerTeilenummer: '', stueckgewichtKg: '', kunde: '', partner: '', kundenSachnummer: '', ersetztDurch: '',
+  vorlage: '', oberflaeche: '', ausgangsartikel: '', endstaerke: '', dickentoleranzMm: '', kantenausfuehrung: '', hersteller: '', herstellerTeilenummer: '', stueckgewichtKg: '', kunde: '', partner: '', kundenSachnummer: '', ersetztDurch: '',
   bezeichnung: '', art: '', werkstoff: '', form: '', mass1: '', mass2: '', mass3: '', laenge: '', breite: '', dichteGcm3: '',
   farbe: '', sorte: '', rezyklat: '', chargenpflicht: '', basiseinheit: 'KG', lagereinheit: 'KG', einkaufseinheit: '', verkaufseinheit: '', einheiten: [],
   zeichnungsteil: false, zeichnungsnummer: '', zeichnungsindex: '',
@@ -457,7 +478,7 @@ export const leeresArtikelformular = (): ArtikelFormular => ({
 export function artikelformularAus(a: Artikel): ArtikelFormular {
   return {
     vorlage: a.vorlage ?? '', oberflaeche: a.oberflaeche ?? '', ausgangsartikel: a.ausgangsartikel ?? '', endstaerke: zahlText(a.endstaerke, 3),
-    dickentoleranzMm: zahlText(a.dickentoleranzMm, 3), kantenausfuehrung: a.kantenausfuehrung ?? '', herstellerTeilenummer: a.herstellerTeilenummer ?? '',
+    dickentoleranzMm: zahlText(a.dickentoleranzMm, 3), kantenausfuehrung: a.kantenausfuehrung ?? '', hersteller: a.hersteller ?? '', herstellerTeilenummer: a.herstellerTeilenummer ?? '',
     stueckgewichtKg: zahlText(a.stueckgewichtKg, 9), kunde: a.kunde ?? '', partner: a.partner ?? '', kundenSachnummer: a.kundenSachnummer ?? '', ersetztDurch: a.ersetztDurch ?? '',
     bezeichnung: a.bezeichnung, art: a.art, werkstoff: a.werkstoff ?? '', form: a.form,
     mass1: zahlText(a.mass1, 3), mass2: zahlText(a.mass2, 3), mass3: zahlText(a.mass3, 3), laenge: zahlText(a.laenge, 3), breite: zahlText(a.breite, 3),
@@ -477,9 +498,9 @@ export const feldregel = (v: Artikelvorlage | undefined, feld: string): Feldrege
 /** Felder zum Ausfüllen: was entfällt oder fest von der Platte kommt, steht nicht im Formular. */
 export const zeigtFeld = (v: Artikelvorlage | undefined, feld: string): boolean => !['Entfaellt', 'Fest'].includes(feldregel(v, feld))
 
-type Wertfeld = 'werkstoff' | 'sorte' | 'farbe' | 'laenge' | 'breite' | 'dichteGcm3' | 'ausgangsartikel' | 'endstaerke' | 'dickentoleranzMm' | 'herstellerTeilenummer'
+type Wertfeld = 'werkstoff' | 'sorte' | 'farbe' | 'laenge' | 'breite' | 'dichteGcm3' | 'ausgangsartikel' | 'endstaerke' | 'dickentoleranzMm' | 'hersteller' | 'herstellerTeilenummer'
   | 'zeichnungsnummer' | 'kunde' | 'kundenSachnummer' | 'stueckgewichtKg'
-export const WERTFELDER: readonly Wertfeld[] = ['werkstoff', 'sorte', 'farbe', 'laenge', 'breite', 'dichteGcm3', 'ausgangsartikel', 'endstaerke', 'dickentoleranzMm', 'herstellerTeilenummer',
+export const WERTFELDER: readonly Wertfeld[] = ['werkstoff', 'sorte', 'farbe', 'laenge', 'breite', 'dichteGcm3', 'ausgangsartikel', 'endstaerke', 'dickentoleranzMm', 'hersteller', 'herstellerTeilenummer',
   'zeichnungsnummer', 'kunde', 'kundenSachnummer', 'stueckgewichtKg']
 
 /**
@@ -542,7 +563,7 @@ export function artikelformularZuEingabe(f: ArtikelFormular, form: Form | undefi
   return {
     eingabe: {
       vorlage: leer(f.vorlage), oberflaeche: leer(f.oberflaeche), ausgangsartikel: leer(f.ausgangsartikel), endstaerke: endstaerke ?? null, stueckgewichtKg: stueckgewicht ?? null,
-      dickentoleranzMm: toleranz ?? null, kantenausfuehrung: leer(f.kantenausfuehrung), herstellerTeilenummer: leer(f.herstellerTeilenummer),
+      dickentoleranzMm: toleranz ?? null, kantenausfuehrung: leer(f.kantenausfuehrung), hersteller: leer(f.hersteller), herstellerTeilenummer: leer(f.herstellerTeilenummer),
       kunde: leer(f.kunde), partner: f.partner, kundenSachnummer: leer(f.kundenSachnummer), ersetztDurch: leer(f.ersetztDurch),
       bezeichnung: f.bezeichnung.trim(), art: leer(f.art), werkstoff: leer(f.werkstoff), form: leer(f.form),
       mass1: mass('mass1'), mass2: mass('mass2'), mass3: mass('mass3'), laenge: mass('laenge'), breite: mass('breite'), dichteGcm3: dichte ?? null,

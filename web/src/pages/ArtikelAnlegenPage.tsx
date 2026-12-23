@@ -3,9 +3,10 @@ import { flushSync } from 'react-dom'
 import { Angabenschritt, type Indexwahl } from '../components/artikel/anlage/Angabenschritt'
 import { Artwahl } from '../components/artikel/anlage/Artwahl'
 import { Schrittleiste } from '../components/artikel/anlage/Schrittleiste'
-import { bezeichnungVon, Dublettenhinweis, einordnungVon, Vorschaukarte, Zusammenfassung, type Anlagestand } from '../components/artikel/anlage/Uebersicht'
+import { bezeichnungVon, einordnungVon, Vorschaukarte, Zusammenfassung, type Anlagestand } from '../components/artikel/anlage/Uebersicht'
 import { Werkstoffwahl } from '../components/artikel/anlage/Werkstoffwahl'
 import { mitWert, werkstoffVon, type Feldkontext } from '../components/artikel/Artikelfelder'
+import { Dublettenhinweis } from '../components/artikel/Dublettenhinweis'
 import { Indexdokumente } from '../components/artikel/Indexdokumente'
 import { Umrechnungskarte } from '../components/artikel/Umrechnungskarte'
 import { Figure } from '../components/Figure'
@@ -33,6 +34,7 @@ import {
 import { useArtikelvorschau } from '../lib/artikelvorschau'
 import { useArtikelZu } from '../lib/auswahlsuche'
 import { useDarf, useIch } from '../lib/berechtigungen'
+import { getMitgebracht, GRUND_FEHLT, haeltAn, mitGrund, nimmMit, zuVerwenden } from '../lib/dubletten'
 import { mitFehlerfokus, startfeld } from '../lib/fokus'
 import {
   artikelformularAus,
@@ -53,6 +55,7 @@ import {
   type ArtikelFormular,
   type ArtikelStamm,
   type Artikelvorlagen,
+  type Dublette,
   type Nummernvorschau,
   type Werkstoff,
 } from '../lib/material'
@@ -122,7 +125,9 @@ function Anlage({ neustart, einstiegswert, vorartikelnummer, onOpen, onFertig, o
   /** Sofort gesetzt: ein zweites Strg+Enter vor dem Rendern darf keinen zweiten Artikel anlegen. */
   const beschaeftigt = useRef(false)
   const inhalt = useRef<HTMLDivElement>(null)
-  useUngesichert(geaendert && fertig === null)
+  /** Warum es trotz eines sicheren Treffers ein eigener Artikel ist. */
+  const [grund, setGrund] = useState('')
+  const freigebenZumWechsel = useUngesichert(geaendert && fertig === null)
 
   // Laden: Stammlisten, dann der Einstieg (leer, Vorlage, Kopie oder Vorartikel).
   useEffect(() => {
@@ -137,7 +142,14 @@ function Anlage({ neustart, einstiegswert, vorartikelnummer, onOpen, onFertig, o
       setVorlagen(v)
       setWerkstoffe(w)
       setBereit(true)
-      if (direkt) {
+      const m = getMitgebracht()
+      nimmMit(null)
+      if (m?.zurueck && wert === undefined) {
+        laden(leeresArtikelformular())
+        setForm(() => m.form)
+        setSchritt(m.schritt)
+        setErreicht(LETZTER)
+      } else if (direkt) {
         const vorlage = direkt.vorlage ?? (vorlagenZu(v, direkt.art.art).length === 1 ? vorlagenZu(v, direkt.art.art)[0] : undefined)
         laden(vorlage ? wechsleVorlage(leeresArtikelformular(), vorlage, undefined, s, w).form : { ...leeresArtikelformular(), art: direkt.art.art })
         if (direkt.vorlage) { const n = naechster(0, direkt.vorlage); setSchritt(n); setErreicht(n) }
@@ -162,14 +174,14 @@ function Anlage({ neustart, einstiegswert, vorartikelnummer, onOpen, onFertig, o
       window.setTimeout(() => { if (inhalt.current && document.activeElement === document.body) startfeld(inhalt.current)?.focus() })
     }).catch((e: unknown) => { if (!ctrl.signal.aborted) { setBereit(true); setMeldung({ tone: 'negative', title: 'Nicht geladen.', text: fehlertext(e) }) } })
     return () => ctrl.abort()
-  }, [neustart, einstiegswert, vorartikelnummer, werkstoffSehen, laden])
+  }, [neustart, einstiegswert, vorartikelnummer, werkstoffSehen, laden, setForm])
 
   const vorlage = vorlagen?.vorlagen.find((v) => v.kennung === form.vorlage)
   const art = vorlagen?.arten.find((a) => a.art === form.art)
   const formInfo = stamm?.formen.find((f) => f.form === form.form)
   const entwurf = useMemo(() => artikelformularZuEingabe(form, formInfo, vorartikel?.gesperrt ?? false, vorartikel?.version ?? 0), [form, formInfo, vorartikel])
   const lesbar = Object.keys(entwurf.fehler).length === 0
-  const { vorschau, aktuell, hole } = useArtikelvorschau(entwurf.eingabe, { id: vorartikel?.id, aktiv: bereit && lesbar && vorlage !== undefined && fertig === null && (!freigabe || vorartikel !== null), freigabe })
+  const { vorschau, aktuell, hole, frischAuf } = useArtikelvorschau(entwurf.eingabe, { id: vorartikel?.id, aktiv: bereit && lesbar && vorlage !== undefined && fertig === null && (!freigabe || vorartikel !== null), freigabe })
 
   // Voraussichtliche Nummer der Art; ohne Vorschau bleibt der allgemeine Hinweis stehen.
   useEffect(() => {
@@ -197,11 +209,14 @@ function Anlage({ neustart, einstiegswert, vorartikelnummer, onOpen, onFertig, o
     if (!form.art) return { art: 'Bitte eine Artikelart wählen (Klick oder Taste 1 bis 9).' }
     if (!vorlage) return { vorlage: 'Bitte wählen, was genau angelegt wird.' }
     if (!lesbar) return entwurf.fehler
-    return ohneIndex((await hole()).fehler)
+    const v = await hole()
+    return ohneIndex(mitDublette(v.fehler, v.dubletten))
   }
+  /** Am Vorartikel entscheidet der Server beim Sichern: Nur was erst durch die Änderung derselbe wird, hält an. */
+  const mitDublette = (fehler: ArtikelFeldfehler, dubletten: readonly Dublette[]): ArtikelFeldfehler => (!freigabe && haeltAn(dubletten, grund) ? { ...fehler, dublettengrund: GRUND_FEHLT } : fehler)
   // Der gewählte Index wird mit freigegeben und fehlt deshalb nicht.
   const ohneIndex = (fehler: ArtikelFeldfehler): ArtikelFeldfehler => (mitIndex ? Object.fromEntries(Object.entries(fehler).filter(([f]) => f !== 'index')) : fehler)
-  const offen = !form.art || !vorlage ? { art: 'fehlt' } : !lesbar ? entwurf.fehler : aktuell && vorschau ? ohneIndex(vorschau.fehler) : null
+  const offen = !form.art || !vorlage ? { art: 'fehlt' } : !lesbar ? entwurf.fehler : aktuell && vorschau ? ohneIndex(mitDublette(vorschau.fehler, vorschau.dubletten)) : null
   const vollstaendig = offen !== null && Object.keys(offen).length === 0
 
   const zeige = (ziel: Schritt, fehler: ArtikelFeldfehler = {}) => {
@@ -235,7 +250,10 @@ function Anlage({ neustart, einstiegswert, vorartikelnummer, onOpen, onFertig, o
   }
   const melde = (e: unknown) => {
     if (e instanceof ApiError && e.status === 409) setMeldung({ tone: 'negative', title: 'Nicht gesichert: Konflikt.', text: e.message, neuLaden: freigabe })
-    else if (e instanceof ApiError && e.status === 400 && Object.keys(e.fields).length > 0) zeigeOffenes(e.fields, 'Nicht gesichert.')
+    else if (e instanceof ApiError && e.status === 400 && Object.keys(e.fields).length > 0) {
+      if (e.fields.dublettengrund) frischAuf()
+      zeigeOffenes(e.fields, 'Nicht gesichert.')
+    }
     else setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: fehlertext(e) })
   }
   /** Zum ersten Schritt springen, dem etwas fehlt, mit dem Fokus im Feld. */
@@ -273,7 +291,7 @@ function Anlage({ neustart, einstiegswert, vorartikelnummer, onOpen, onFertig, o
   const anlegen = () => versuche(async () => {
     const fehler = await pruefe()
     if (Object.keys(fehler).length > 0) { zeigeOffenes(fehler, 'Noch nicht vollständig.'); return }
-    const x = await createArtikel(entwurf.eingabe)
+    const x = await createArtikel(mitGrund(entwurf.eingabe, vorschau?.dubletten ?? [], grund))
     setMeldung({ tone: 'positive', title: `Artikel ${x.nummer} angelegt.`, text: x.indizes[0] ? `Index ${x.indizes[0].index} ist ${x.indizes[0].status === 'Freigegeben' ? 'freigegeben' : 'in Arbeit, bis ihn die Arbeitsvorbereitung freigibt'}.` : '' })
     abschluss(x)
   })
@@ -281,7 +299,7 @@ function Anlage({ neustart, einstiegswert, vorartikelnummer, onOpen, onFertig, o
   const sichereVorartikel = async (v: Artikel): Promise<Artikel> => {
     if (!geaendert) return v
     if (!lesbar) throw new ApiError(400, 'Eine Zahl ist nicht lesbar.', Object.fromEntries(Object.entries(entwurf.fehler).map(([f, t]) => [f, t ?? ''])))
-    const x = await updateArtikel(v.id, entwurf.eingabe)
+    const x = await updateArtikel(v.id, mitGrund(entwurf.eingabe, vorschau?.dubletten ?? [], grund))
     setVorartikel(x)
     laden(vorartikelformular(x))
     return x
@@ -300,6 +318,12 @@ function Anlage({ neustart, einstiegswert, vorartikelnummer, onOpen, onFertig, o
     setMeldung({ tone: 'positive', title: `Artikel ${x.nummer} freigegeben.`, text: `${mitIndex ? `Index ${index ?? ''} ist mit freigegeben. ` : ''}Lager, Einkauf und Fertigung können ihn verwenden.` })
     abschluss(x)
   })
+  /** Zum vorhandenen Artikel; die Eingaben gehen mit und kommen mit „Zurück zur Anlage“ wieder. */
+  const verwende = (d: Dublette) => {
+    nimmMit({ zu: zuVerwenden(d), form, schritt })
+    freigebenZumWechsel()
+    onOpen({ page: 'artikel', nummer: zuVerwenden(d), nurAnzeigen: !darf('material.artikel.aendern') })
+  }
   const weiter = () => {
     if (schritt < LETZTER) gehe(naechster(schritt, vorlage))
     else void (freigabe ? freigeben() : anlegen())
@@ -495,7 +519,10 @@ function Anlage({ neustart, einstiegswert, vorartikelnummer, onOpen, onFertig, o
                 {schritt === 0 ? <Artwahl vorlagen={vorlagen} form={form} fehler={feldfehler} vorartikel={vorartikel} onArt={waehleArt} onVorlage={waehleVorlage} /> : null}
                 {schritt === 1 ? <Werkstoffwahl k={k} darfAnlegen={darf('material.werkstoff.anlegen')} onWerkstoff={waehleWerkstoff} /> : null}
                 {schritt === 2 ? <Angabenschritt k={k} indexwahl={indexwahl} /> : null}
-                {schritt >= 2 ? <Dublettenhinweis dubletten={k.vorschau?.dubletten ?? []} /> : null}
+                {schritt >= 2 ? (
+                  <Dublettenhinweis dubletten={k.vorschau?.dubletten ?? []} onVerwenden={freigabe ? undefined : verwende}
+                    grund={!freigabe || geaendert || feldfehler.dublettengrund ? { wert: grund, onChange: (w) => { setGrund(w); loesche('dublettengrund') }, fehler: feldfehler.dublettengrund } : undefined} />
+                ) : null}
                 {schritt === 3 ? (
                   <>
                     <Zusammenfassung stand={stand} nummer={vorartikel?.nummer ?? null} onSchritt={gehe} />

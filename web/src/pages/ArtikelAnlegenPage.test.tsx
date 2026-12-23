@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Artikel, ArtikelEingabe, ArtikelVorschau } from '../lib/material'
+import { getMitgebracht, nimmMit } from '../lib/dubletten'
 import type { Route } from '../lib/router'
 import { STAMM, VORLAGEN, WERKSTOFFE } from '../testdaten/artikel'
 import { mitRechten } from '../testdaten/ich'
@@ -21,7 +22,7 @@ function vorschau(e: ArtikelEingabe): ArtikelVorschau {
   const vorschlag = e.werkstoff && e.mass1 ? `Platte ${e.sorte ?? ''} ${e.mass1} mm` : null
   if (!e.bezeichnung && !vorschlag) fehler.bezeichnung = 'Die Bezeichnung fehlt.'
   return { fehler, basiseinheit: 'KG', einheiten: [], dichteWirksam: 0.93, bezeichnungsvorschlag: vorschlag, rezyklat: e.sorte === 'REIN' ? 'Neuware' : 'Rezyklat', chargenpflichtig: true, sorteBekannt: true,
-    dubletten: e.mass1 === 20 ? [{ nummer: '30000001', bezeichnung: 'Platte alt', status: 'Freigegeben', gesperrt: false, grund: 'gleicher Werkstoff' }] : [] }
+    dubletten: e.mass1 === 20 ? [{ nummer: '30000001', bezeichnung: 'Platte alt', status: 'Freigegeben', gesperrt: false, grund: 'gleicher Werkstoff', sicher: e.breite !== 999, neuerIndex: false, nachfolger: null, kunde: null }] : [] }
 }
 const artikel = (x: Partial<Artikel>) => ({
   id: 'a1', nummer: '30000009', bezeichnung: 'Platte', art: 'Eigenhalbzeug', ziffer: 3, artBezeichnung: 'Eigenhalbzeug', vorlage: 'pressplatte', status: 'Freigegeben', form: 'Platte', werkstoff: 'PE1000', sorte: 'REIN', farbe: 'natur', rezyklat: 'Neuware',
@@ -77,7 +78,7 @@ const tippe = (name: string, wert: string) => fireEvent.change(feld(name), { tar
 
 /** Pressplatte bis zu den Angaben, nur mit Tasten. */
 async function bisAngaben() {
-  await oeffne()
+  const seite = await oeffne()
   taste('3')
   expect(document.activeElement?.textContent).toBe('Pressplatte')
   fireEvent.click(document.activeElement as HTMLElement)
@@ -90,6 +91,7 @@ async function bisAngaben() {
   expect(feld('farbe').value).toBe('natur')
   strg('Enter')
   await schritt('Angaben')
+  return seite
 }
 
 describe('Geführte Anlage', () => {
@@ -144,15 +146,41 @@ describe('Geführte Anlage', () => {
     expect(document.activeElement?.id).toBe('aa-werkstoffsuche')
     expect(angelegt).toHaveLength(0)
   })
-  it('Strg+S legt an, sobald alles da ist; die Dublette ist ein Hinweis, kein Verbot', async () => {
+  it('Strg+S legt an, sobald alles da ist; eine wahrscheinliche Dublette ist ein Hinweis, kein Verbot', async () => {
     await bisAngaben()
     tippe('mass1', '20')
+    tippe('breite', '999')
     const hinweis = await screen.findByText('Den Artikel gibt es vielleicht schon.')
     expect(within(hinweis.closest('.tw-message') as HTMLElement).getByRole('link').getAttribute('target')).toBe('_blank')
     expect(screen.getByRole('button', { name: /^Gleich anlegen/ })).toBeTruthy()
     strg('s')
     await screen.findByText('Artikel 30000009 angelegt.')
     expect(angelegt).toHaveLength(1)
+  })
+  it('Eine sichere Dublette hält an: mit Grund geht es weiter, der Grund geht mit', async () => {
+    await bisAngaben()
+    tippe('mass1', '20')
+    await screen.findByText('Den Artikel gibt es schon.')
+    strg('s')
+    await waitFor(() => expect(document.activeElement?.id).toBe('mm-dublettengrund'))
+    expect(angelegt).toHaveLength(0)
+    tippe('dublettengrund', 'Kundeneigentum')
+    strg('s')
+    await screen.findByText('Artikel 30000009 angelegt.')
+    expect(angelegt[0]).toMatchObject({ dublettengrund: 'Kundeneigentum', dublettenGesehen: ['30000001'] })
+  })
+  it('Vorhandenen verwenden nimmt die Eingaben mit, „Zurück zur Anlage“ setzt sie wieder ein', async () => {
+    const { unmount } = await bisAngaben()
+    tippe('mass1', '20')
+    fireEvent.click(await screen.findByRole('button', { name: '30000001 verwenden' }))
+    const m = getMitgebracht()
+    expect([m?.zu, m?.form.mass1, m?.form.sorte]).toEqual(['30000001', '20', 'REIN'])
+    unmount()
+    if (m) nimmMit({ ...m, zurueck: true })
+    await oeffne()
+    await schritt('Angaben')
+    expect(feld('mass1').value).toBe('20')
+    expect(getMitgebracht()).toBeNull()
   })
   it('Zurück verliert nichts; Wechsel der Art nennt das Verworfene und lässt sich rückgängig machen', async () => {
     await bisAngaben()

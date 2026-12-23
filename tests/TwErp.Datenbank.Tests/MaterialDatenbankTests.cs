@@ -136,6 +136,7 @@ public sealed class MaterialDatenbankTests(DatenbankFixture db) : IClassFixture<
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(U("/api/material/artikel"), Platte("T-D-1", "T-DICHTE"))).StatusCode);
         var eigene = Platte("T-D-2", "T-DICHTE");
         eigene["dichteGcm3"] = 3m;
+        eigene["dublettengrund"] = "eigene Dichte";
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(U("/api/material/artikel"), eigene)).StatusCode);
         Assert.Equal(108m, Eins(await Artikel(client, "T-D-1"), "STK")); // 2000 · 1000 · 20 · 2,7 ÷ 10⁶
 

@@ -277,7 +277,7 @@ test.describe('Jede Artikelart bis zur Nummer', () => {
     await expect(page.getByText('Kopie von 30000001.')).toBeVisible()
     await expect(schritt(page)).toContainText('Angaben')
     await expect(page.locator('#mm-bezeichnung')).toHaveValue('Platte PE 1000 natur REIN 20 mm, 3050 × 1250')
-    const hinweis = page.getByRole('status').filter({ hasText: 'Den Artikel gibt es vielleicht schon.' })
+    const hinweis = page.getByRole('status').filter({ hasText: 'Den Artikel gibt es schon.' })
     await expect(hinweis.getByRole('link', { name: /^30000001/ })).toHaveAttribute('target', '_blank')
     await page.locator('#mm-mass1').fill('21,5')
     await expect(hinweis).toHaveCount(0)

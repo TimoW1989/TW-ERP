@@ -115,6 +115,11 @@ public static partial class Installation
             }
         }
 
+        foreach (var nacharbeit in scope.ServiceProvider.GetServices<IMigrationsnacharbeit>())
+        {
+            await nacharbeit.NacharbeitenAsync(ct);
+        }
+
         var gesetzt = false;
         if (markeSetzen && marke.Umgebung is null && umgebung.Kennung is { } kennung)
         {

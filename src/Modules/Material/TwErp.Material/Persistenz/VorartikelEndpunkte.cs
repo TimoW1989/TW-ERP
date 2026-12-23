@@ -112,6 +112,7 @@ internal static class VorartikelEndpunkte
         api.MapPut("/vorartikel/{id:guid}", Berichtigen).Berechtigung(MaterialBerechtigungen.VorartikelAnlegen).PrueftSelbst(MaterialBerechtigungen.ArtikelAendern);
         // Schon beim Tippen: gibt es Kunde und Zeichnung, muss nichts noch einmal eingegeben werden.
         api.MapGet("/vorartikel/bekannt", Bekannt).Berechtigung(MaterialBerechtigungen.VorartikelAnlegen);
+        api.MapGet("/vorartikel/aehnlich", Aehnlich).Berechtigung(MaterialBerechtigungen.VorartikelAnlegen);
         api.MapPost("/vorartikel/{id:guid}/index", Nachreichen).Berechtigung(MaterialBerechtigungen.VorartikelAnlegen);
         api.MapPost("/vorartikel/archivieren", Archivieren).Berechtigung(MaterialBerechtigungen.ArtikelArchivieren);
         api.MapPut("/vorartikel/einstellung", Einstellung).Berechtigung(MaterialBerechtigungen.ArtikelArchivieren);
@@ -144,6 +145,10 @@ internal static class VorartikelEndpunkte
         var sperrgrund = a.Gesperrt ? await db.Artikel.AsNoTracking().Where(x => x.Nummer == a.Nummer).Select(x => x.Sperrgrund).FirstOrDefaultAsync(ct) : null;
         return Results.Ok(new BekannteZeichnung(a.Nummer, a.Bezeichnung, a.Status, a.Gesperrt, sperrgrund, a.Vorlage, a.LautZeichnung?.Werkstoff ?? a.Werkstoff, a.Indizes ?? []));
     }
+
+    /// <summary>Artikel, die dasselbe Teil sein können, wenn <see cref="Bekannt"/> nichts findet: nur Warnungen, höchstens drei.</summary>
+    private static async Task<IResult> Aehnlich(string? kunde, string? zeichnungsnummer, string? index, string? bezeichnung, string? vorlage, string? partner, IVorartikel vorartikel, CancellationToken ct) =>
+        Results.Ok((await vorartikel.AehnlicheAsync(kunde ?? "", partner, [new(zeichnungsnummer ?? "", index, bezeichnung ?? "", vorlage ?? "")], ct))[0].Artikel);
 
     /// <summary>„Index offen“ ersetzen: darf, wer Vorartikel erfasst (der Vertrieb bekommt den Index vom Kunden).</summary>
     private static async Task<IResult> Nachreichen(Guid id, Indexnachtrag e, IVorartikel vorartikel, MaterialDbContext db, CancellationToken ct)
@@ -330,13 +335,13 @@ internal static class VorartikelEndpunkte
         await db.Artikel.Include(x => x.Einheiten).Include(x => x.Indizes).FirstOrDefaultAsync(x => x.Id == id, ct);
 
     /// <summary>Alle Regeln einer Neuanlage plus Stückgewicht und freigegebener Index; Hinweise auf dieselbe Zeichnung bei anderen Kunden.</summary>
-    private static async Task<(Dictionary<string, string> Fehlend, List<string> Hinweise)> FreigabestandAsync(ArtikelEintrag a, string? index, MaterialDbContext db, IZaehleinheiten zaehleinheiten, CancellationToken ct)
+    private static async Task<(Dictionary<string, string> Fehlend, List<string> Hinweise)> FreigabestandAsync(ArtikelEintrag a, string? index, MaterialDbContext db, IZaehleinheiten zaehleinheiten, IBerechtigungen rechte, CancellationToken ct)
     {
         var werkstoff = a.WerkstoffId is { } w ? await db.Werkstoffe.AsNoTracking().Where(x => x.Id == w).Select(x => x.Nummer).FirstOrDefaultAsync(ct) : null;
         var (fehler, _) = await Artikelpruefung.PruefeAsync(db, await ArtikelEndpunkte.ZaehleinheitenAsync(zaehleinheiten, ct), Artikelpruefung.EingabeAus(a, werkstoff), a, ct, freigabe: true);
         MitZeichnungstext(fehler, a);
         return (Vorartikelregeln.Freigabehindernisse(Enum.Parse<Artikelstatus>(a.Status), a.Gesperrt, fehler, HatStueckgewicht(ArtikelEndpunkte.Umrechnung(a)), [.. a.Indizes], index),
-            await Vorartikeldienst.FremdeAsync(db, a.KundeSchluessel, a.Partner, a.ZeichnungSchluessel, a.Id, ct));
+            await Vorartikeldienst.FremdeAsync(db, a.KundeSchluessel, a.Partner, a.ZeichnungSchluessel, a.Id, await rechte.HatAsync(Dublettensuche.KundenRecht, ct), ct));
     }
 
     /// <summary>Fehlt der Werkstoff, sagt die Meldung, was auf der Zeichnung steht.</summary>
@@ -348,13 +353,13 @@ internal static class VorartikelEndpunkte
         }
     }
 
-    private static async Task<IResult> Freigabe(Guid id, string? index, MaterialDbContext db, IZaehleinheiten zaehleinheiten, CancellationToken ct)
+    private static async Task<IResult> Freigabe(Guid id, string? index, MaterialDbContext db, IZaehleinheiten zaehleinheiten, IBerechtigungen rechte, CancellationToken ct)
     {
         if (await LadenAsync(db, id, ct) is not { } a)
         {
             return Antworten.NichtGefunden(Was, id);
         }
-        var (fehlend, hinweise) = await FreigabestandAsync(a, index, db, zaehleinheiten, ct);
+        var (fehlend, hinweise) = await FreigabestandAsync(a, index, db, zaehleinheiten, rechte, ct);
         return Results.Ok(new Freigabestand(fehlend.Count == 0, fehlend, hinweise));
     }
 
@@ -377,7 +382,7 @@ internal static class VorartikelEndpunkte
         {
             ArtikelindexEndpunkte.MitArtikelFreigeben(db, a, e.Index);
         }
-        var (fehlend, _) = await FreigabestandAsync(a, e.Index, db, zaehleinheiten, ct);
+        var (fehlend, _) = await FreigabestandAsync(a, e.Index, db, zaehleinheiten, rechte, ct);
         if (fehlend.Count > 0)
         {
             return Antworten.Ungueltig("Freigabe", fehlend);

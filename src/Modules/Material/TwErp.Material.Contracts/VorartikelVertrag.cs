@@ -110,6 +110,13 @@ public interface IVorartikel
     Task<IReadOnlyList<Zeichnungstreffer>> BekannteAsync(string kunde, string? partner, IReadOnlyList<string> zeichnungsnummern, CancellationToken ct = default);
 
     /// <summary>
+    /// Vorschau ohne Änderung: was <see cref="BekannteAsync"/> nicht findet, aber derselbe Artikel sein kann – andere Trennzeichen, angehängter
+    /// Index, gleiche Zeichnung bei einem anderen Kunden, gleiche Bezeichnung –, auch unter den Teilen selbst. Je Teil in der Reihenfolge der
+    /// Eingabe; nur Warnungen, nichts hält an.
+    /// </summary>
+    Task<IReadOnlyList<Teileaehnlichkeit>> AehnlicheAsync(string kunde, string? partner, IReadOnlyList<Teileangabe> teile, CancellationToken ct = default);
+
+    /// <summary>
     /// Ersetzt „Index offen“ durch den nachgereichten Index, Dokumente ziehen mit um, Ereignis <see cref="ArtikelindexNachgereicht"/>.
     /// Idempotent: Steht der Index schon am Artikel und ist keiner offen, geschieht nichts.
     /// </summary>
@@ -119,3 +126,17 @@ public interface IVorartikel
 
 /// <param name="Schluessel">Vergleichsform der Zeichnungsnummer; gleiche Schlüssel sind dieselbe Zeichnung. Leer = nicht vergleichbar.</param>
 public sealed record Zeichnungstreffer(string Zeichnungsnummer, string Schluessel, ArtikelInfo? Artikel);
+
+/// <summary>Teil einer Liste für <see cref="IVorartikel.AehnlicheAsync"/>.</summary>
+public sealed record Teileangabe(string Zeichnungsnummer, string? Index, string Bezeichnung, string Vorlage);
+
+/// <summary>Vorhandener Artikel, der dasselbe Teil sein kann.</summary>
+/// <param name="Grund">Worin er übereinstimmt; nennt den Kunden nur, wenn der Aufrufer Kunden sehen darf.</param>
+/// <param name="Zeichnungsnummer">Mit dieser Schreibweise führt die Zeile zum Artikel; null, wenn sie sich nicht übernehmen lässt (anderer Kunde).</param>
+/// <param name="Index">Index, der in der Zeichnungsnummer stand und dort herausgehört.</param>
+public sealed record AehnlicherArtikel(string Artikel, string Bezeichnung, string Grund, string? Zeichnungsnummer, string? Index);
+
+/// <param name="Zeilen">Andere Teile derselben Liste (Stelle ab 0) mit Begründung.</param>
+public sealed record Teileaehnlichkeit(IReadOnlyList<AehnlicherArtikel> Artikel, IReadOnlyList<AehnlicheZeile> Zeilen);
+
+public sealed record AehnlicheZeile(int Zeile, string Grund);

@@ -36,6 +36,17 @@ public interface IModulDatenbank
 }
 
 /// <summary>
+/// Lange Nacharbeit an vorhandenen Daten nach einer Migration (Erweiterungspunkt), z. B. neue Schlüssel berechnen. <c>TwErp.Host migrieren</c> wartet darauf ohne
+/// Zeitgrenze; erst beim Start erledigt, hielte sie den Health-Check des Updates auf, und der dreht nach 60 s zurück. Ein Abbruch ist
+/// erlaubt: Der nächste Start holt den Rest nach.
+/// </summary>
+[Erweiterungspunkt]
+public interface IMigrationsnacharbeit
+{
+    Task NacharbeitenAsync(CancellationToken ct = default);
+}
+
+/// <summary>
 /// Demodaten eines Moduls. Der Kern legt den Demomandanten an und ruft danach jedes Modul auf (Erweiterungspunkt).
 /// </summary>
 [Erweiterungspunkt]

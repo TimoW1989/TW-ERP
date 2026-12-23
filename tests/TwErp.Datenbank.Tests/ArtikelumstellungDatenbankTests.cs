@@ -136,6 +136,8 @@ public sealed class ArtikelumstellungDatenbankTests(DatenbankFixture db) : IClas
             await Ausfuehren(q, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Altstand", "material-v2026.12.10.sql")));
             await Ausfuehren(q, Handvergeben);
             Assert.True((await dienste.MigrierenAsync(markeSetzen: false)).Angewendet >= 2);
+            // Die Schlüssel der Dublettenprüfung stehen schon hier, nicht erst beim Start: Den misst der Health-Check des Updates.
+            Assert.Equal((0, true), ((int)await Zaehle(q, """select count(*) from "{q}material".artikel where dublettenregel = 0"""), await Zaehle(q, """select count(*) from "{q}material".artikel""") > 5));
             Assert.Equal(0, (await dienste.MigrierenAsync(markeSetzen: false)).Angewendet);
         }
     }

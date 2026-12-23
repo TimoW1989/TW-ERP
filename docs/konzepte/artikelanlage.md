@@ -24,8 +24,9 @@ Umgesetzt sind N1 und N2 bis auf die geführte Anlage (N3). Abweichungen vom Tex
   Kurzname; sonst Bezeichnung), Farbe und Sorte ohne Doppelung. Ohne eigene Bezeichnung sichert der Server den Vorschlag.
 - **Sorten (3.3):** Teil des Werkstoffs (MW01/MW02) mit Einordnung und üblichen Farben statt einer Liste je Mandant. Das Kennzeichen
   im Stamm gilt; steht eine Sorte dort nicht, ist REIN als eigenes Wort Neuware und alles andere Rezyklat. Artikel behalten Sorte und Kennzeichen als eigenen Wert.
-- **Dublettenhinweis** neu: gleiche Art, Werkstoff, Sorte, Farbe, Oberfläche und Maße; Teile über die Zeichnung, Handelsware und
-  Hilfsstoffe über Bezeichnung oder Hersteller-Teilenummer.
+- **Dubletten in zwei Stufen**: Ein sicherer Treffer (gleiche Merkmale und Maße, gleiche
+  Hersteller-Teilenummer, gleiche Zeichnung) hält das Anlegen an: vorhandenen verwenden, die Eingaben gehen mit, oder mit Grund einen
+  eigenen anlegen. Ein wahrscheinlicher (andere Schreibweise, vertauschte Länge und Breite, Index in der Zeichnungsnummer) warnt nur.
 - **Folgeaktionen:** „Weiteren Artikel anlegen“, „Artikel öffnen“, „Als Vorlage kopieren“; „Zeichnung ablegen“ kommt mit `dms`.
 
 ## 1 Ziel und feste Entscheidungen

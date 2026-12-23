@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { VorartikelAntwort, Vorartikelliste, Vorartikelzeile } from '../lib/vorartikel'
+import type { AehnlicherArtikel, VorartikelAntwort, Vorartikelliste, Vorartikelzeile } from '../lib/vorartikel'
 import { VORLAGEN, WERKSTOFFE } from '../testdaten/artikel'
 import { mitRechten } from '../testdaten/ich'
 import { legeInEingang, lies, uebernimmDatei, type Ausleseergebnis } from '../lib/zeichnungen'
@@ -20,11 +20,13 @@ const antwort = (x: Partial<VorartikelAntwort>): VorartikelAntwort => ({
 })
 let zeilen: Vorartikelzeile[]
 let ergebnis: VorartikelAntwort
+let aehnliche: AehnlicherArtikel[]
 let gesendet: { method: string; url: string; body: unknown }[]
 
 beforeEach(() => {
   zeilen = [zeile({})]
   ergebnis = antwort({})
+  aehnliche = []
   gesendet = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const json = (x: unknown) => new Response(JSON.stringify(x), { status: 200, headers: { 'Content-Type': 'application/json' } })
@@ -35,6 +37,7 @@ beforeEach(() => {
     if (url.includes('/artikelvorlagen')) return json(VORLAGEN)
     if (url.includes('/werkstoffe')) return json(WERKSTOFFE)
     if (url.endsWith('/dms/stamm')) return json({ maxMegabyte: 100, endungen: ['.pdf'] })
+    if (url.includes('/vorartikel/aehnlich')) return json(aehnliche)
     if (url.includes('/vorartikel/bekannt')) return new Response(null, { status: 204 })
     return json({ zeilen, treffer: zeilen.length, gesamt: zeilen.length, seite: 1, groesse: 100, offen: 1, indexOffen: 2, archivvorschlag: 0, archiviert: 0, archivfristMonate: 24, einstellungVersion: 0 } satisfies Vorartikelliste)
   }))
@@ -53,6 +56,19 @@ const erfasse = async () => {
 }
 
 describe('Vorartikel (MM05)', () => {
+  it('nennt ähnliche Artikel mit Grund und übernimmt deren Zeichnung und Index', async () => {
+    aehnliche = [{ artikel: '50000007', bezeichnung: 'Flansch', grund: 'Zeichnung mit angehängtem Index', zeichnungsnummer: 'FL-1', index: 'B' }]
+    await oeffne(VERTRIEB)
+    fireEvent.click(screen.getByRole('button', { name: /^Vorartikel erfassen/ }))
+    const feld = (name: string) => document.getElementById(`ve-${name}`) as HTMLInputElement
+    fireEvent.change(feld('kunde'), { target: { value: 'Kunde A' } })
+    fireEvent.change(feld('zeichnungsnummer'), { target: { value: 'FL-1-B' } })
+    const hinweis = (await screen.findByText('Den Artikel gibt es vielleicht schon.')).closest('.tw-msgstrip, [role]') as HTMLElement
+    expect(hinweis.textContent).toContain('Zeichnung mit angehängtem Index')
+    fireEvent.click(within(hinweis).getByRole('button'))
+    expect([feld('zeichnungsnummer').value, feld('index').value]).toEqual(['FL-1', 'B'])
+  })
+
   /** Zeichnung ablegen und Strg+S drücken, während sie noch gelesen wird; `fertig` beendet das Lesen. */
   const sichereBeimLesen = async () => {
     let fertig: (r: Ausleseergebnis) => void = () => undefined

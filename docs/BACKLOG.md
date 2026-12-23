@@ -318,6 +318,9 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        **Stand Verträge V und `angebot` Paket 1:** Angebot aus der Anfrage bis zum PDF (VA21 bis VA23) mit Staffel, Nachlass, Einmalkosten, Versionen und Ablage im `dms`; Angaben zum Artikel an jeder Position.
        Offen: Die Freigabegrenzen (10.000 €, 5 % Nachlass) sperren erst ab Paket 3, bis dahin nur Hinweis; Alternativen und optionale Positionen kann der Rechenkern, erfassen lassen sie sich mit Paket 2; kein Ablauf, kein Nachfassen, keine Annahme; Mappe von Hand auf „Angeboten“ setzen; Einstellungen nur über
        die API; englischer Beleg und „E-Mail vorbereiten“ (Paket 4). Beim Kalkulieren aus der Anfrage entsteht keine Partnerzuordnung zur Kalkulation, die Nummer kommt ersatzweise aus der Anfrage.
+       **Stand Artikeldubletten:** MM01, MM02 und MM05 halten bei einem sicheren Treffer an (vorhandenen verwenden oder Grund angeben), Vorartikel, Teileliste und Zeichnungen warnen je Zeile, MM07 prüft den Bestand.
+       Vorschau rund 17 ms bei 50.000 Artikeln. Trefferquote auf einer Liste, die die Regel nicht kannte: 39 von 45, kein sicherer Fehlalarm (alles erfundene Beispiele).
+       Offen: an echten Stammdaten und mit vielen Benutzern zugleich ungeprüft; Tippfehler, Abkürzungen und andere Wörter für dasselbe Teil findet die Regel nicht.
    **Nächste Wellen** (Paketschnitt in [Angebot](konzepte/angebot.md) 13, [Preise](konzepte/preise.md) 12 und [Belegangaben](konzepte/belegangaben.md) 8):
    14. **Welle 7:** Belegangaben **B1**, dann **`angebot` 2** (Zuschnitt und Lagerartikel). Zuerst Vertrag und Katalog in `material` und `Belegposition` in `druck`, dann gleichzeitig Angebot und Pflegeseite. Dafür liegt
        bereit: `IPositionsangaben` in `Positionsangaben.cs` des Angebots wird durch den Vertrag ersetzt; `Preisergebnis.Ware` beschreibt den Zuschnitt, `Belegposition.Zuschnitt` und `Mengenzeile.Stueck` nehmen ihn auf (ohne
@@ -407,6 +410,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Umrechnungstabelle am Artikel bei 1280 px (Abnahme Welle 6): Zeilen mit umbrochenem Rechenweg stoßen ohne Abstand an die Zellränder. War schon vor Welle 6 so.
 - Praxisrunde Welle 5 (23.12.), Administrator, Vertrieb, Kalkulator, AV: Briefkopf und Standard-Mindestauftragswert geändert, Kundenblatt mit abgelaufenem Zeitraum freigegeben; eigener Mindestauftragswert am
   Kunden, Preis eines Zuschnitts gesucht; zweistufige Baugruppe mit Ausschuss und Verzinken kalkuliert. Läuft durch, alle Beträge mit eigener Rechnung geprüft und gleich.
   Gleich behoben: Wer in OBB8 tippte, bevor der Betrag geladen war, verlor die Eingabe. Nach der Freigabe einer neuen Preisliste stand noch „wirkt erst nach der Freigabe“ daneben. Die Freigabe eines schon
@@ -831,6 +835,9 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   nie größer als die größte Menge. Bei neuer Kalkulationsversion wirkt ein Nachlass in % auf den neuen Preis, ein Preis von Hand bleibt. Nicht kalkulierte Mengen bekommen keinen geschätzten Preis und halten das Ausgeben
   an. Nicht machbare Positionen stehen als Text, der Grund bleibt intern. Endbetrag nur mit Schalter im Steuerfall „Inland“. Stammsatzsperre hält an, Auftragssperre warnt. Ohne `druck` oder `dms` gibt es ein Angebot ohne PDF.
   Beim Werkstoff gilt der Text der Zeichnung, die Nummer kommt nur bei genauer Nennung dazu. Baugruppen brauchen keinen Werkstoff, freie Positionen ohne Zeichnung nichts.
+- Welle 6, Artikeldubletten (23.12.): Vertauschte Länge und Breite ist nur wahrscheinlich gleich (Walz- oder Pressrichtung), ebenso andere Trennzeichen in der Hersteller-Teilenummer; eine abweichende eigene Dichte macht keinen
+  anderen Artikel. Der Grund gilt für die gesehenen Treffer, bei einem neuen fragt der Server noch einmal. Alte Dubletten halten Änderungen an anderen Feldern nicht auf. Archivierte warnen nur; höchstens fünf Treffer je
+  Artikel. MM07 ersetzt nur innerhalb der Artikelart und nie einen freigegebenen durch einen nicht freigegebenen. Mitgenommene Eingaben leben, solange die Seite offen ist.
 - „Kein Rezyklat“ (23.12.): Der Hinweis erscheint nur bei Kunststoff. Am Beleg entfällt er, sobald der Artikel einen anderen Werkstoff aus dem Stamm hat, sonst bleibt er zur Vorsicht stehen; im Angebot steht er nur, wenn eine
   Position erkennbar aus Kunststoff ist. Die Prüfung von Charge und Artikel (F11) ist unverändert.
 

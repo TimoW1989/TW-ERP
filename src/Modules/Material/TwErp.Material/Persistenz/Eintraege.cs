@@ -139,6 +139,29 @@ internal sealed class ArtikelEintrag : IMandantEigen, IVersioniert, IPartnertrae
     /// <summary>Nummer beim Hersteller oder Lieferanten (zugekaufte Artikel).</summary>
     public string? HerstellerTeilenummer { get; set; }
 
+    /// <summary>Wer <see cref="HerstellerTeilenummer"/> vergeben hat; leer = unbekannt.</summary>
+    public string? Hersteller { get; set; }
+
+    /// <summary>Warum es den Artikel trotz einer sicheren Dublette gibt („Trotz 70000001: …“).</summary>
+    [AuchBeimAnlegen]
+    public string? Dublettengrund { get; set; }
+
+    /// <summary><see cref="Domain.Artikeldubletten.Speicherschluessel"/>, beim Sichern gesetzt.</summary>
+    [NichtProtokolliert]
+    public string[] Dublettenschluessel { get; set; } = [];
+
+    /// <summary><see cref="Domain.Artikeldubletten.Abdruck"/>, beim Sichern gesetzt.</summary>
+    [NichtProtokolliert]
+    public string Dublettenabdruck { get; set; } = "";
+
+    /// <summary>Regelstand der Schlüssel; 0 = Artikel aus der Zeit davor, den der Start nachzieht.</summary>
+    [NichtProtokolliert]
+    public int Dublettenregel { get; set; }
+
+    /// <summary>Die Paare dieses Artikels sind noch neu zu rechnen (<see cref="Dublettenbestand"/>).</summary>
+    [NichtProtokolliert]
+    public bool DublettenOffen { get; set; }
+
     /// <summary>Platten: <see cref="Domain.Oberflaeche"/> als Text, sonst null.</summary>
     public string? Oberflaeche { get; set; }
 
@@ -232,6 +255,59 @@ internal sealed class ArtikelEintrag : IMandantEigen, IVersioniert, IPartnertrae
     public ICollection<ArtikelEinheitEintrag> Einheiten { get; } = [];
 
     public ICollection<ArtikelIndexEintrag> Indizes { get; } = [];
+}
+
+/// <summary>
+/// Tabelle <c>material.dublettenpaar</c>: gerechnete Paare für die Bestandsliste, jederzeit neu herstellbar. <see cref="ArtikelA"/> ist die
+/// kleinere Kennung, damit jedes Paar einmal steht.
+/// </summary>
+internal sealed class DublettenpaarEintrag : IMandantEigen
+{
+    public string MandantNummer { get; set; } = "";
+
+    public Guid ArtikelA { get; set; }
+
+    public Guid ArtikelB { get; set; }
+
+    public Domain.Dublettenstufe Stufe { get; set; }
+
+    public string Grund { get; set; } = "";
+}
+
+/// <summary>
+/// Tabelle <c>material.dublettenentscheid</c>: „kein Duplikat“ mit Grund. Gilt, solange beide Abdrücke zu den Artikeln passen; danach
+/// erscheint das Paar wieder.
+/// </summary>
+[Protokolliert("Artikeldublette", Schluessel = nameof(Paar))]
+internal sealed class DublettenentscheidEintrag : IMandantEigen
+{
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    /// <summary>Beide Artikelnummern: „70000001 / 70000002“.</summary>
+    public string Paar { get; set; } = "";
+
+    [NichtProtokolliert]
+    public Guid ArtikelA { get; set; }
+
+    [NichtProtokolliert]
+    public Guid ArtikelB { get; set; }
+
+    [NichtProtokolliert]
+    public string AbdruckA { get; set; } = "";
+
+    [NichtProtokolliert]
+    public string AbdruckB { get; set; } = "";
+
+    [AuchBeimAnlegen]
+    public string Grund { get; set; } = "";
+
+    [NichtProtokolliert]
+    public string? EntschiedenVon { get; set; }
+
+    [NichtProtokolliert]
+    public DateTimeOffset EntschiedenAm { get; set; }
 }
 
 /// <summary>Tabelle <c>material.einstellung</c>: Einstellungen des Moduls, eine Zeile je Mandant (fehlt sie, gelten die Vorgaben).</summary>

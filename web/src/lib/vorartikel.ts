@@ -96,6 +96,10 @@ export const updateVorartikel = (id: string, e: VorartikelBerichtigung) => anfra
 export interface BekannteZeichnung { artikel: string; bezeichnung: string; status: string; gesperrt: boolean; sperrgrund: string | null; vorlage: string | null; werkstoff: string | null; indizes: { index: string; status: string }[] }
 export const getBekannteZeichnung = async (kunde: string, zeichnungsnummer: string, partner?: string, signal?: AbortSignal): Promise<BekannteZeichnung | null> =>
   (await anfrage<BekannteZeichnung | undefined>('GET', `${MAT}/vorartikel/bekannt?kunde=${encodeURIComponent(kunde)}&zeichnungsnummer=${encodeURIComponent(zeichnungsnummer)}${partner ? `&partner=${encodeURIComponent(partner)}` : ''}`, undefined, signal)) ?? null
+/** Artikel, der dasselbe Teil sein kann; `zeichnungsnummer` = Schreibweise, die zu ihm führt (null: anderer Kunde oder nur gleicher Name). */
+export interface AehnlicherArtikel { artikel: string; bezeichnung: string; grund: string; zeichnungsnummer: string | null; index: string | null }
+export const getAehnliche = (f: VorartikelFormular, signal?: AbortSignal) => anfrage<AehnlicherArtikel[]>('GET', listenUrl(`${MAT}/vorartikel/aehnlich`,
+  { kunde: f.kunde, zeichnungsnummer: f.zeichnungsnummer, index: f.index, bezeichnung: f.bezeichnung, vorlage: f.vorlage, partner: f.partner }), undefined, signal)
 /** Kennzeichen am Artikel, wenn auf der Zeichnung kein Index steht (Vertrag des Moduls Material). */
 export const INDEX_OFFEN = 'offen'
 export const istIndexOffen = (index: string | null | undefined): boolean => index?.trim().toLowerCase() === INDEX_OFFEN

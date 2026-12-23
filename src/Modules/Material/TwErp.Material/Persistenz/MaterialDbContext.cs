@@ -27,6 +27,13 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
 
     public DbSet<ZeugnisEintrag> Zeugnisse => Set<ZeugnisEintrag>();
 
+    public DbSet<DublettenpaarEintrag> Dublettenpaare => Set<DublettenpaarEintrag>();
+
+    public DbSet<DublettenentscheidEintrag> Dublettenentscheide => Set<DublettenentscheidEintrag>();
+
+    /// <summary>Beim Nachziehen der Schlüssel ändert sich kein Artikel: keine Aufgaben anstoßen.</summary>
+    internal bool NurDublettenschluessel { get; set; }
+
     /// <summary>Name des eindeutigen Index Mandant + Kunde + Zeichnung (Meldung beim gleichzeitigen Anlegen).</summary>
     internal const string Zeichnungseindeutigkeit = "ix_artikel_kunde_zeichnung";
 
@@ -41,10 +48,11 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
     {
         // Vor dem Sichern lesen: danach gelten die Einträge als unverändert. Ein Index ändert immer auch seinen Artikel (Version).
         ChangeTracker.DetectChanges();
+        await Dublettenbestand.SchluesselSetzenAsync(ChangeTracker.Entries<ArtikelEintrag>(), cancellationToken);
         var geaendert = ChangeTracker.Entries<ArtikelEintrag>().Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             .Select(e => (e.Entity.MandantNummer, e.Entity.Nummer)).ToList();
         var zeilen = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
-        if (geaendert.Count > 0 && Dienst<IAufgabenanstoss>() is { } aufgaben)
+        if (geaendert.Count > 0 && !NurDublettenschluessel && Dienst<IAufgabenanstoss>() is { } aufgaben)
         {
             foreach (var mandant in geaendert.GroupBy(g => g.MandantNummer.Length > 0 ? g.MandantNummer : MandantNummer))
             {
@@ -97,6 +105,13 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
             a.Property(x => x.DickentoleranzMm).HasPrecision(8, 3);
             a.Property(x => x.Kantenausfuehrung).HasMaxLength(12);
             a.Property(x => x.HerstellerTeilenummer).HasMaxLength(Artikelregeln.TextMaxLaenge);
+            a.Property(x => x.Hersteller).HasMaxLength(Artikelregeln.HerstellerMaxLaenge);
+            a.Property(x => x.Dublettengrund).HasMaxLength(Dublettensuche.GrundspalteMaxLaenge);
+            a.Property(x => x.Dublettenabdruck).HasMaxLength(32).IsRequired();
+            // Mögliche Dubletten zu einem Artikel: teilen mindestens einen Schlüssel. Ohne fastupdate: Dessen Warteliste läse jede Suche ganz.
+            a.HasIndex(x => x.Dublettenschluessel).HasMethod("gin").HasStorageParameter("fastupdate", false);
+            a.HasIndex(x => new { x.MandantNummer, x.Id }).HasFilter("dubletten_offen").HasDatabaseName("ix_artikel_dubletten_offen");
+            a.HasIndex(x => x.Dublettenregel);
             a.Property(x => x.Ausgangsartikel).HasMaxLength(Artikelregeln.NummerMaxLaenge);
             a.Property(x => x.StueckgewichtKg).HasPrecision(18, 9);
             a.Property(x => x.ZeichnungSchluessel).HasMaxLength(Artikelregeln.TextMaxLaenge);
@@ -145,6 +160,34 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
             // Werkstoffe, die noch an Artikeln hängen, lassen sich nicht löschen (409).
             a.HasOne<WerkstoffEintrag>().WithMany().HasForeignKey(x => x.WerkstoffId).OnDelete(DeleteBehavior.Restrict);
             a.HasMany(x => x.Einheiten).WithOne().HasForeignKey(e => e.ArtikelId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<DublettenpaarEintrag>(d =>
+        {
+            d.ToTable("dublettenpaar");
+            d.HasKey(x => new { x.ArtikelA, x.ArtikelB });
+            d.HasIndex(x => x.ArtikelB);
+            d.HasIndex(x => x.MandantNummer);
+            d.Property(x => x.Stufe).HasConversion<string>().HasMaxLength(14);
+            d.Property(x => x.Grund).HasMaxLength(200).IsRequired();
+            d.HasOne<ArtikelEintrag>().WithMany().HasForeignKey(x => x.ArtikelA).OnDelete(DeleteBehavior.Cascade);
+            d.HasOne<ArtikelEintrag>().WithMany().HasForeignKey(x => x.ArtikelB).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<DublettenentscheidEintrag>(d =>
+        {
+            d.ToTable("dublettenentscheid");
+            d.HasKey(x => x.Id);
+            d.HasIndex(x => new { x.ArtikelA, x.ArtikelB }).IsUnique();
+            d.HasIndex(x => x.ArtikelB);
+            d.HasIndex(x => x.MandantNummer);
+            d.Property(x => x.Paar).HasMaxLength(2 * Artikelregeln.NummerMaxLaenge + 3).IsRequired();
+            d.Property(x => x.AbdruckA).HasMaxLength(32).IsRequired();
+            d.Property(x => x.AbdruckB).HasMaxLength(32).IsRequired();
+            d.Property(x => x.Grund).HasMaxLength(Artikelregeln.DublettengrundMaxLaenge).IsRequired();
+            d.Property(x => x.EntschiedenVon).HasMaxLength(120);
+            d.HasOne<ArtikelEintrag>().WithMany().HasForeignKey(x => x.ArtikelA).OnDelete(DeleteBehavior.Cascade);
+            d.HasOne<ArtikelEintrag>().WithMany().HasForeignKey(x => x.ArtikelB).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<EinstellungEintrag>(e =>

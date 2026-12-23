@@ -52,6 +52,7 @@ import { BenutzerlistePage, BenutzerPage } from './pages/BenutzerPage'
 import { KeineBerechtigungPage } from './pages/KeineBerechtigungPage'
 import { MandantenPage } from './pages/MandantenPage'
 import { ModulePage } from './pages/ModulePage'
+import { DublettenPage } from './pages/DublettenPage'
 import { EinheitenPage } from './pages/EinheitenPage'
 import { WerkstoffePage } from './pages/WerkstoffePage'
 import { WerkstoffPage } from './pages/WerkstoffPage'
@@ -363,6 +364,7 @@ function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | 
     case 'artikel-anlegen':
     case 'vorartikel-freigeben': return <ArtikelAnlegenPage key={route.page} route={route} onOpen={navigate} />
     case 'vorartikel': return <VorartikelPage onOpen={navigate} />
+    case 'dubletten': return <DublettenPage />
     case 'aufgaben': return <AufgabenPage onOpen={navigate} />
     case 'automatiken': return <AutomatikenPage />
     case 'nummernkreise': return <NummernkreisePage />

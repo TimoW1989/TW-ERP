@@ -18,7 +18,11 @@ namespace TwErp.Kalkulation.Persistenz.Anfragen;
 /// <param name="Bekannt">Seine letzte Kalkulation.</param>
 public sealed record Zeilenpruefung(
     Zeilenbefund Befund, int? Erste, IReadOnlyDictionary<string, string> Fehler, IReadOnlyList<string> Hinweise, string Index, bool IndexOffen, string Bezeichnung, string Verfahren, bool VerfahrenVorgeschlagen,
-    string? Artikel, BekannteKalkulation? Bekannt);
+    string? Artikel, BekannteKalkulation? Bekannt)
+{
+    /// <summary>Vorhandene Artikel, die dasselbe Teil sein können (Warnung mit Begründung).</summary>
+    public IReadOnlyList<AehnlicherArtikel> Aehnliche { get; init; } = [];
+}
 
 /// <summary>Vorschau einer Liste; übernommen wird nur ohne Fehler.</summary>
 public sealed record Listenpruefung(int Neu, int Nachgereicht, int Uebersprungen, int Fehler, IReadOnlyList<Zeilenpruefung> Zeilen);
@@ -85,6 +89,11 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
         var plan = Uebernahmeplan.Planen(vorhanden.Select(p => Positionsschluessel.Aus(p.Artikel, p.Zeichnungsindex)),
             gelesen.Select((g, i) => fehler[i].Count > 0 ? (Positionsschluessel?)null : Positionsschluessel.Aus(treffer[i].Artikel?.Nummer ?? "~" + treffer[i].Schluessel, g.Angabe.Index)));
 
+        // Nur für Zeilen, die einen neuen Artikel anlegen würden.
+        var neue = plan.Select((p, i) => (p.Befund, i)).Where(x => x.Befund == Zeilenbefund.Neu && treffer[x.i].Artikel is null).Select(x => x.i).ToList();
+        var aehnlich = neue.Count == 0 ? [] : neue.Zip(await dienste.GetRequiredService<IVorartikel>().AehnlicheAsync(kunde, partner,
+            [.. neue.Select(i => gelesen[i].Angabe).Select(a => new Teileangabe(a.Zeichnungsnummer, a.Index, a.Bezeichnung, a.Verfahren))], ct)).ToDictionary(x => x.First, x => x.Second);
+
         return new([.. gelesen.Select((g, i) =>
         {
             var a = treffer[i].Artikel;
@@ -97,8 +106,13 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
             {
                 hinweise.Add($"Artikel {a.Nummer} kommt aus dem Archiv zurück.");
             }
+            var fund = aehnlich.GetValueOrDefault(i);
+            hinweise.AddRange((fund?.Zeilen ?? []).Select(z => $"Vielleicht dasselbe Teil wie Zeile {neue[z.Zeile] + 1}: {z.Grund}."));
             return new Zeilenpruefung(plan[i].Befund, plan[i].Erste, fehler[i], hinweise, g.Angabe.Index, Zeichnungsindex.IstOffen(g.Angabe.Index), Bezeichnung(g.Angabe, a), Verfahren(g.Angabe, a),
-                g.Angabe.VerfahrenVorgeschlagen && a?.Vorlage is null, a?.Nummer, a is null ? null : bekannt.GetValueOrDefault(a.Nummer));
+                g.Angabe.VerfahrenVorgeschlagen && a?.Vorlage is null, a?.Nummer, a is null ? null : bekannt.GetValueOrDefault(a.Nummer))
+            {
+                Aehnliche = fund?.Artikel ?? [],
+            };
         })], [.. gelesen.Select(g => g.Angabe)], [.. treffer.Select(t => t.Artikel)]);
     }
 

@@ -48,7 +48,7 @@ export interface Feldkontext {
 }
 
 export type Feldname = 'form' | 'werkstoff' | 'sorte' | 'farbe' | 'masse' | 'ausgangsartikel' | 'endstaerke' | 'dickentoleranzMm' | 'kantenausfuehrung' | 'oberflaeche' | 'metergewicht' | 'dichteGcm3'
-  | 'zeichnungsnummer' | 'zeichnungsindex' | 'kunde' | 'kundenSachnummer' | 'stueckgewichtKg' | 'gebinde' | 'herstellerTeilenummer'
+  | 'zeichnungsnummer' | 'zeichnungsindex' | 'kunde' | 'kundenSachnummer' | 'stueckgewichtKg' | 'gebinde' | 'hersteller' | 'herstellerTeilenummer'
   | 'basiseinheit' | 'lagereinheit' | 'einkaufseinheit' | 'verkaufseinheit' | 'chargenpflichtig'
 
 const WERKSTOFFSPALTEN = [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Art', gedaempft: true }, { kopf: 'Dichte', ende: true }]
@@ -262,6 +262,8 @@ export function Artikelfeld({ name, k }: { name: Feldname; k: Feldkontext }) {
         </>
       )
     }
+    case 'hersteller':
+      return zeigt('hersteller') && vorlage ? eingabe('hersteller', 'Hersteller', { max: 80, hint: 'Wer es herstellt; gleiche Nummern verschiedener Hersteller sind verschiedene Artikel' }) : null
     case 'herstellerTeilenummer':
       return zeigt('herstellerTeilenummer') && vorlage ? eingabe('herstellerTeilenummer', 'Hersteller-Teilenummer', { mono: true, max: 40, hint: 'Nummer beim Hersteller oder Lieferanten' }) : null
     case 'basiseinheit':

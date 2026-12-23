@@ -10,7 +10,7 @@ const ohneAntwort = (e: unknown): ArtikelVorschau => ({
 
 /**
  * `vorschau` = letzte Antwort, `aktuell` = sie gehört zur jetzigen Eingabe, `hole()` wartet auf die Antwort zur jetzigen
- * Eingabe (vor „Weiter“ und „Sichern“). `id` prüft wie beim Ändern dieses Artikels, `freigabe` wie bei der Freigabe zum Auftrag.
+ * Eingabe (vor „Weiter“ und „Sichern“), `frischAuf()` fragt neu, wenn der Server inzwischen mehr weiß. `id` prüft wie beim Ändern dieses Artikels, `freigabe` wie bei der Freigabe zum Auftrag.
  */
 export function useArtikelvorschau(eingabe: ArtikelEingabe, { id = null, aktiv, freigabe = false }: { id?: string | null; aktiv: boolean; freigabe?: boolean }) {
   // Die Eingabe entsteht bei jedem Rendern neu; verglichen wird ihr Inhalt.
@@ -31,5 +31,5 @@ export function useArtikelvorschau(eingabe: ArtikelEingabe, { id = null, aktiv, 
     return () => { window.clearTimeout(t); ctrl.abort() }
   }, [aktiv, frage, schluessel])
   const aktuell = stand?.schluessel === schluessel
-  return { vorschau: stand?.vorschau ?? null, aktuell, hole: async () => (aktuell && stand ? stand.vorschau : frage()) }
+  return { vorschau: stand?.vorschau ?? null, aktuell, hole: async () => (aktuell && stand ? stand.vorschau : frage()), frischAuf: () => { frage().catch(() => undefined) } }
 }

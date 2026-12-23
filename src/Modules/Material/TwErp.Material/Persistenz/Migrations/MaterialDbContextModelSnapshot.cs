@@ -291,6 +291,30 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasColumnType("numeric(8,3)")
                         .HasColumnName("dickentoleranz_mm");
 
+                    b.Property<bool>("DublettenOffen")
+                        .HasColumnType("boolean")
+                        .HasColumnName("dubletten_offen");
+
+                    b.Property<string>("Dublettenabdruck")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("dublettenabdruck");
+
+                    b.Property<string>("Dublettengrund")
+                        .HasMaxLength(280)
+                        .HasColumnType("character varying(280)")
+                        .HasColumnName("dublettengrund");
+
+                    b.Property<int>("Dublettenregel")
+                        .HasColumnType("integer")
+                        .HasColumnName("dublettenregel");
+
+                    b.PrimitiveCollection<string[]>("Dublettenschluessel")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("dublettenschluessel");
+
                     b.Property<string>("Einkaufseinheit")
                         .HasMaxLength(8)
                         .HasColumnType("character varying(8)")
@@ -337,6 +361,11 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasPrecision(14, 6)
                         .HasColumnType("numeric(14,6)")
                         .HasColumnName("gewicht_zeichnung_kg");
+
+                    b.Property<string>("Hersteller")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("hersteller");
 
                     b.Property<string>("HerstellerTeilenummer")
                         .HasMaxLength(40)
@@ -505,6 +534,15 @@ namespace TwErp.Material.Persistenz.Migrations
                     b.HasIndex("AusgangsartikelId")
                         .HasDatabaseName("ix_artikel_ausgangsartikel_id");
 
+                    b.HasIndex("Dublettenregel")
+                        .HasDatabaseName("ix_artikel_dublettenregel");
+
+                    b.HasIndex("Dublettenschluessel")
+                        .HasDatabaseName("ix_artikel_dublettenschluessel")
+                        .HasAnnotation("Npgsql:StorageParameter:fastupdate", false);
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Dublettenschluessel"), "gin");
+
                     b.HasIndex("MandantNummer")
                         .HasDatabaseName("ix_artikel_mandant_nummer");
 
@@ -523,6 +561,10 @@ namespace TwErp.Material.Persistenz.Migrations
 
                     b.HasIndex("Zeichnungsnummer")
                         .HasDatabaseName("ix_artikel_zeichnungsnummer");
+
+                    b.HasIndex("MandantNummer", "Id")
+                        .HasDatabaseName("ix_artikel_dubletten_offen")
+                        .HasFilter("dubletten_offen");
 
                     b.HasIndex("MandantNummer", "KundeSchluessel")
                         .HasDatabaseName("ix_artikel_mandant_nummer_kunde_schluessel")
@@ -864,6 +906,116 @@ namespace TwErp.Material.Persistenz.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TwErp.Material.Persistenz.DublettenentscheidEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AbdruckA")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("abdruck_a");
+
+                    b.Property<string>("AbdruckB")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("abdruck_b");
+
+                    b.Property<Guid>("ArtikelA")
+                        .HasColumnType("uuid")
+                        .HasColumnName("artikel_a");
+
+                    b.Property<Guid>("ArtikelB")
+                        .HasColumnType("uuid")
+                        .HasColumnName("artikel_b");
+
+                    b.Property<DateTimeOffset>("EntschiedenAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("entschieden_am");
+
+                    b.Property<string>("EntschiedenVon")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("entschieden_von");
+
+                    b.Property<string>("Grund")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("grund");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Paar")
+                        .IsRequired()
+                        .HasMaxLength(83)
+                        .HasColumnType("character varying(83)")
+                        .HasColumnName("paar");
+
+                    b.HasKey("Id")
+                        .HasName("pk_dublettenentscheid");
+
+                    b.HasIndex("ArtikelB")
+                        .HasDatabaseName("ix_dublettenentscheid_artikel_b");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_dublettenentscheid_mandant_nummer");
+
+                    b.HasIndex("ArtikelA", "ArtikelB")
+                        .IsUnique()
+                        .HasDatabaseName("ix_dublettenentscheid_artikel_a_artikel_b");
+
+                    b.ToTable("dublettenentscheid", "material");
+                });
+
+            modelBuilder.Entity("TwErp.Material.Persistenz.DublettenpaarEintrag", b =>
+                {
+                    b.Property<Guid>("ArtikelA")
+                        .HasColumnType("uuid")
+                        .HasColumnName("artikel_a");
+
+                    b.Property<Guid>("ArtikelB")
+                        .HasColumnType("uuid")
+                        .HasColumnName("artikel_b");
+
+                    b.Property<string>("Grund")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("grund");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Stufe")
+                        .IsRequired()
+                        .HasMaxLength(14)
+                        .HasColumnType("character varying(14)")
+                        .HasColumnName("stufe");
+
+                    b.HasKey("ArtikelA", "ArtikelB")
+                        .HasName("pk_dublettenpaar");
+
+                    b.HasIndex("ArtikelB")
+                        .HasDatabaseName("ix_dublettenpaar_artikel_b");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_dublettenpaar_mandant_nummer");
+
+                    b.ToTable("dublettenpaar", "material");
+                });
+
             modelBuilder.Entity("TwErp.Material.Persistenz.EinstellungEintrag", b =>
                 {
                     b.Property<string>("MandantNummer")
@@ -1178,6 +1330,40 @@ namespace TwErp.Material.Persistenz.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_chargenbezug_charge_kind_id");
+                });
+
+            modelBuilder.Entity("TwErp.Material.Persistenz.DublettenentscheidEintrag", b =>
+                {
+                    b.HasOne("TwErp.Material.Persistenz.ArtikelEintrag", null)
+                        .WithMany()
+                        .HasForeignKey("ArtikelA")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_dublettenentscheid_artikel_artikel_a");
+
+                    b.HasOne("TwErp.Material.Persistenz.ArtikelEintrag", null)
+                        .WithMany()
+                        .HasForeignKey("ArtikelB")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_dublettenentscheid_artikel_artikel_b");
+                });
+
+            modelBuilder.Entity("TwErp.Material.Persistenz.DublettenpaarEintrag", b =>
+                {
+                    b.HasOne("TwErp.Material.Persistenz.ArtikelEintrag", null)
+                        .WithMany()
+                        .HasForeignKey("ArtikelA")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_dublettenpaar_artikel_artikel_a");
+
+                    b.HasOne("TwErp.Material.Persistenz.ArtikelEintrag", null)
+                        .WithMany()
+                        .HasForeignKey("ArtikelB")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_dublettenpaar_artikel_artikel_b");
                 });
 
             modelBuilder.Entity("TwErp.Material.Persistenz.SorteEintrag", b =>

@@ -1,8 +1,9 @@
 import { memo, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { fehlertext } from '../../lib/api'
-import { bekanntText, pruefeZeilen, SPALTEN, type Anfragespalte, type Listenpruefung, type Positionszeile, type Tabelle, type Zeilenfeld, type Zeilenpruefung } from '../../lib/anfragen'
+import { bekanntText, eindeutigVorhanden, mitVorhandenem, pruefeZeilen, SPALTEN, type Anfragespalte, type Listenpruefung, type Positionszeile, type Tabelle, type Zeilenfeld, type Zeilenpruefung } from '../../lib/anfragen'
 import { zeilenrichtung, fokussiere } from '../../lib/tabellentasten'
 import { angebote, naechstesAngebot, stelleZu, zuPruefen, type Zeichnungsdatei, type Zeilenzusatz } from '../../lib/zeichnungen'
+import type { AehnlicherArtikel } from '../../lib/vorartikel'
 import { Auswahlliste } from '../Auswahlliste'
 import { Card } from '../Card'
 import { Zeichnungsblatt } from '../dokumente/Zeichnungsblatt'
@@ -87,6 +88,7 @@ export function Listenvorschau({ tabelle, zeilen, setZeilen, anfrage, kunde, par
   const je = useMemo(() => new Map(stand?.zu.map((z, i) => [z.key, stand.pruefung.zeilen[i]]) ?? []), [stand])
   const setze = useCallback((key: number, feld: Zeilenfeld, wert: string) => setZeilen((alle) => alle.map((z) => (z.key === key ? { ...z, werte: { ...z.werte, [feld]: wert }, ...(z.dateien ? { eigene: [...new Set([...(z.eigene ?? []), feld])] } : {}) } : z))), [setZeilen])
   const weglassen = useCallback((key: number) => setZeilen((alle) => alle.filter((z) => z.key !== key)), [setZeilen])
+  const verwende = useCallback((key: number, a: AehnlicherArtikel) => setZeilen((alle) => alle.map((z) => (z.key === key ? umgestellt(z, a) : z))), [setZeilen])
   const unterwegs = zeichnungen.filter((d) => d.stand !== 'fertig')
   const lesend = unterwegs.filter((d) => d.stand !== 'fehler').length
   const mitDateien = zeilen.some((z) => z.dateien?.length)
@@ -133,6 +135,18 @@ export function Listenvorschau({ tabelle, zeilen, setZeilen, anfrage, kunde, par
     if (ohneKunde) ohneKunde.focus()
     else if (region.current?.querySelector('[data-pruefen]')) springe()
   }, [lesend, kunde])
+  // Der Sammelknopf verschwindet mit dem Umstellen: Danach steht der Fokus auf dem Übernehmen statt nirgends.
+  const stelltUm = useRef(false)
+  const alleVerwenden = () => {
+    stelltUm.current = true
+    setZeilen((alle) => alle.map((z) => { const a = eindeutigVorhanden(je.get(z.key)); return a ? umgestellt(z, a) : z }))
+  }
+  useEffect(() => {
+    if (!stelltUm.current || !uebernehmbar) return
+    stelltUm.current = false
+    if (document.activeElement === null || document.activeElement === document.body) document.getElementById('an-uebernehmen')?.focus()
+  }, [uebernehmbar])
+  const vorhandene = aktuell ? zeilen.filter((z) => eindeutigVorhanden(je.get(z.key)) !== null).length : 0
   const offeneSpalten = tabelle?.spalten.filter((s) => s.feld === 'Ignorieren').length ?? 0
   const bilanz = p ? [
     p.neu > 0 ? `${p.neu} neu` : null, p.nachgereicht > 0 ? `${p.nachgereicht} mit nachgereichtem Index` : null, p.uebersprungen > 0 ? `${p.uebersprungen} übersprungen` : null,
@@ -152,6 +166,12 @@ export function Listenvorschau({ tabelle, zeilen, setZeilen, anfrage, kunde, par
         {fehler ? <MessageStrip tone="negative" title="Nicht geprüft.">{fehler}</MessageStrip> : null}
         {tabelle?.hinweise.map((h) => <MessageStrip key={h} tone="warning">{h}</MessageStrip>)}
         {p && p.fehler > 0 ? <MessageStrip tone="warning" title="Noch nicht übernehmbar.">Fehler in den Zeilen berichtigen oder die Zeilen weglassen. Bis dahin ist nichts angelegt.</MessageStrip> : null}
+        {vorhandene > 0 ? (
+          <MessageStrip tone="warning" title={vorhandene === 1 ? 'Ein Teil gibt es vermutlich schon.' : `${vorhandene} Teile gibt es vermutlich schon.`}
+            actions={<button type="button" className="tw-btn" onClick={alleVerwenden}>{vorhandene === 1 ? 'Vorhandenen Artikel verwenden' : `Alle ${vorhandene} vorhandenen verwenden`}</button>}>
+            Nur die Zeichnungsnummer ist anders geschrieben. Ohne Umstellung entsteht je Zeile ein neuer Artikel.
+          </MessageStrip>
+        ) : null}
         {p?.zeilen.some((z) => z.verfahrenVorgeschlagen) ? <p className="tw-caption">Das Verfahren ist aus der Bezeichnung vorgeschlagen; es lässt sich hier und bis zur Freigabe am Vorartikel ändern.</p> : null}
         {unterwegs.length ? (
           <ul className="tw-an-dateien" aria-label="Dateien in Arbeit">
@@ -212,7 +232,7 @@ export function Listenvorschau({ tabelle, zeilen, setZeilen, anfrage, kunde, par
             </tr>
           </thead>
           <tbody>
-            {zeilen.map((z, i) => <Zeile key={z.key} nr={i + 1} zeile={z} felder={felder} pruefung={je.get(z.key)} ersteNr={ersteNr(je.get(z.key))} verfahren={verfahren} setze={setze} weglassen={weglassen} dateien={z.dateien?.length ? zeichnungen : KEINE} onDatei={onDatei} />)}
+            {zeilen.map((z, i) => <Zeile key={z.key} nr={i + 1} zeile={z} felder={felder} pruefung={je.get(z.key)} ersteNr={ersteNr(je.get(z.key))} verfahren={verfahren} setze={setze} verwende={verwende} weglassen={weglassen} dateien={z.dateien?.length ? zeichnungen : KEINE} onDatei={onDatei} />)}
           </tbody>
         </table>
       </div>
@@ -233,10 +253,13 @@ export function Listenvorschau({ tabelle, zeilen, setZeilen, anfrage, kunde, par
   )
 }
 
+/** Zeile mit der Schreibweise des vorhandenen Artikels; aus Dateien gelesene Werte gelten danach als eingetragen. */
+const umgestellt = (z: Vorschauzeile, a: AehnlicherArtikel): Vorschauzeile =>
+  ({ ...z, werte: mitVorhandenem(z.werte, a), ...(z.dateien ? { eigene: [...new Set([...(z.eigene ?? []), 'zeichnungsnummer' as const, ...(a.index && !z.werte.index?.trim() ? ['index' as const] : [])])] } : {}) })
 const ersteNr = (p: Zeilenpruefung | undefined) => (p?.erste === null || p?.erste === undefined ? null : p.erste + 1)
 
 /** Eine Zeile; bei 500 Zeilen darf ein Tastendruck nur sie neu zeichnen. */
-const Zeile = memo(function Zeile({ nr, zeile, felder, pruefung: p, ersteNr: erste, verfahren, setze, weglassen, dateien, onDatei }: {
+const Zeile = memo(function Zeile({ nr, zeile, felder, pruefung: p, ersteNr: erste, verfahren, setze, verwende, weglassen, dateien, onDatei }: {
   nr: number
   zeile: Vorschauzeile
   felder: readonly (typeof FELDER)[number][]
@@ -244,6 +267,7 @@ const Zeile = memo(function Zeile({ nr, zeile, felder, pruefung: p, ersteNr: ers
   ersteNr: number | null
   verfahren: readonly { wert: string; text: string }[]
   setze: (key: number, feld: Zeilenfeld, wert: string) => void
+  verwende: (key: number, a: AehnlicherArtikel) => void
   weglassen: (key: number) => void
   dateien: readonly Zeichnungsdatei[]
   onDatei: ((id: string, was: 'weglassen' | 'zuordnen') => void) | undefined
@@ -288,6 +312,12 @@ const Zeile = memo(function Zeile({ nr, zeile, felder, pruefung: p, ersteNr: ers
         {p ? <StatusBadge tone={BEFUND[p.befund].ton}>{p.befund === 'Doppelt' && erste ? `doppelt, wie Zeile ${erste}` : BEFUND[p.befund].text}</StatusBadge> : <span className="tw-muted">…</span>}
         {p?.artikel ? <span className="tw-caption">{` Artikel ${p.artikel}`}</span> : null}
         {p?.indexOffen && p.befund === 'Neu' && (zeile.werte.index?.trim() || !zeile.dateien?.length) ? <span className="tw-an-zusatz">Index offen: wird als Rückfrage angelegt</span> : null}
+        {p?.aehnliche?.map((a) => (
+          <span key={a.artikel} className="tw-an-zusatz">
+            <span className="tw-an-warnung">Vielleicht vorhanden:</span>{` ${a.artikel} ${a.bezeichnung} (${a.grund})`}
+            {a.zeichnungsnummer !== null ? <> <button type="button" className="tw-link" aria-label={`Artikel ${a.artikel} verwenden, Zeile ${nr}`} onClick={() => verwende(zeile.key, a)}>verwenden</button></> : null}
+          </span>
+        ))}
         {meldungen.map((m) => <span key={m} className="tw-an-zusatz">{m}</span>)}
         {dateien.filter((d) => zeile.dateien?.includes(d.id)).map((d) => (
           <span key={d.id} className="tw-an-zeilendatei">
