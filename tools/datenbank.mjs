@@ -16,6 +16,15 @@ export function pruefePraefix(praefix) {
   return praefix
 }
 
+/**
+ * Ein Git-Worktree (`.git` ist dort eine Datei) ohne eigenes Präfix würde die gemeinsamen Schemas der Hauptkopie benutzen und dort seine
+ * noch nicht zusammengeführten Migrationen anwenden. In der CI gibt es nur eine Kopie.
+ */
+export function pruefeArbeitskopie(ordner = wurzel, env = process.env) {
+  if (env.TW_E2E_SCHEMA || env.CI || !fs.statSync(path.join(ordner, '.git'), { throwIfNoEntry: false })?.isFile()) return
+  throw new Error('Diese Arbeitskopie ist ein Git-Worktree und braucht eigene Schemas: TW_E2E_SCHEMA und TW_E2E_PORT setzen (z. B. w2_ und 5082, docs/ENTWICKLUNG.md „Mehrere Arbeitskopien“). Die Datenbank wurde nicht berührt.')
+}
+
 export function verbindung() {
   if (process.env.TWERP_TEST_DB) return process.env.TWERP_TEST_DB
   const id = /<UserSecretsId>(.+?)</.exec(fs.readFileSync(path.join(wurzel, 'src/Host/TwErp.Host/TwErp.Host.csproj'), 'utf8'))[1]

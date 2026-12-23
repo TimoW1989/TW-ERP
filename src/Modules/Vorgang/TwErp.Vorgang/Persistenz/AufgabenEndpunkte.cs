@@ -67,7 +67,7 @@ internal static class AufgabenEndpunkte
     private const int VerlaufHoechstens = 200;
 
     private static readonly Listensortierung<AufgabeEintrag> Sortierung = new Listensortierung<AufgabeEintrag>("frist", a => a.Id)
-        .Mit("frist", a => a.Frist)
+        .Mit("frist", a => a.Frist, gleichstand: q => q.ThenBy(a => a.Typ).ThenBy(a => a.Objektschluessel))
         .Mit("typ", a => a.Typ)
         .Mit("schluessel", a => a.Objektschluessel)
         .Mit("rolle", a => a.Rolle)

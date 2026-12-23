@@ -22,13 +22,20 @@ public sealed class Listensortierung<T>(string vorgabe, Expression<Func<T, Guid>
     /// <summary>Eindeutiger Schlüssel der Zeile.</summary>
     public Expression<Func<T, Guid>> Nachrang => nachrang;
 
-    /// <summary>Feld aufnehmen; <paramref name="feld"/> ist der JSON-Name in der Zeile. <paramref name="leer"/>: Zeilen ohne Wert stehen immer am Ende.</summary>
-    public Listensortierung<T> Mit<TWert>(string feld, Expression<Func<T, TWert>> wert, Expression<Func<T, bool>>? leer = null)
+    /// <summary>
+    /// Feld aufnehmen; <paramref name="feld"/> ist der JSON-Name in der Zeile. <paramref name="leer"/>: Zeilen ohne Wert stehen immer am Ende.
+    /// <paramref name="gleichstand"/>: Reihenfolge gleicher Werte, wenn der Benutzer sie wiedererkennen soll; die Id hängt nur davon ab, was zuerst angelegt wurde.
+    /// </summary>
+    public Listensortierung<T> Mit<TWert>(string feld, Expression<Func<T, TWert>> wert, Expression<Func<T, bool>>? leer = null, Func<IOrderedQueryable<T>, IOrderedQueryable<T>>? gleichstand = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(feld);
-        _felder.Add(feld, (q, absteigend) => leer is null
-            ? absteigend ? q.OrderByDescending(wert) : q.OrderBy(wert)
-            : absteigend ? q.OrderBy(leer).ThenByDescending(wert) : q.OrderBy(leer).ThenBy(wert));
+        _felder.Add(feld, (q, absteigend) =>
+        {
+            var sortiert = leer is null
+                ? absteigend ? q.OrderByDescending(wert) : q.OrderBy(wert)
+                : absteigend ? q.OrderBy(leer).ThenByDescending(wert) : q.OrderBy(leer).ThenBy(wert);
+            return gleichstand is null ? sortiert : gleichstand(sortiert);
+        });
         return this;
     }
 

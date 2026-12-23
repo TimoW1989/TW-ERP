@@ -15,6 +15,9 @@ internal sealed class WerkstoffAuskunft(MaterialDbContext db) : IWerkstoffAuskun
     public async Task<IReadOnlyList<WerkstoffInfo>> LesenAsync(IReadOnlyCollection<string> nummern, CancellationToken ct = default) =>
         [.. (await db.Werkstoffe.AsNoTracking().Where(w => nummern.Contains(w.Nummer)).OrderBy(w => w.Nummer).ToListAsync(ct)).Select(Info)];
 
+    public async Task<WerkstoffInfo?> AusTextAsync(string text, CancellationToken ct = default) =>
+        Werkstofftext.Vorschlagen(text, await db.Werkstoffe.AsNoTracking().OrderBy(w => w.Nummer).ToListAsync(ct), Werkstoffangabe.Namen) is [var w, ..] ? Info(w) : null;
+
     private static WerkstoffInfo Info(WerkstoffEintrag w) => new(w.Nummer, w.Bezeichnung, w.Art, w.DichteGcm3, w.Zerspanungsgruppe, w.Gesperrt);
 }
 

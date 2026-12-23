@@ -26,13 +26,19 @@ public static class Preisrechnung
     public static decimal Positionswert(decimal preis, decimal menge, int preiseinheit) => Geldrundung.Positionswert(preis, menge, preiseinheit);
 
     /// <summary>
-    /// Kleinste Preiseinheit, bei der die Rundung unter <see cref="MaxRundungsanteil"/> des Positionswerts bleibt; nie größer als die Menge (100 bei Menge 1 ist
-    /// unbrauchbar). Reicht keine, die größte mögliche.
+    /// Eine Preiseinheit für alle Mengen einer Position, damit sich ihre Preise vergleichen lassen: die kleinste, bei der die Rundung in jeder Zeile unter
+    /// <see cref="MaxRundungsanteil"/> bleibt; nie größer als die größte Menge. Reicht keine, die größte mögliche. Zeilen ohne Preis zählen nicht mit.
     /// </summary>
-    public static int Preiseinheit(decimal jeEinheit, decimal menge)
+    public static int Preiseinheit(IEnumerable<(decimal? JeEinheit, decimal Menge)> zeilen)
     {
-        var moeglich = Preiseinheiten.Where(p => p == 1 || p <= menge).ToList();
-        return jeEinheit <= 0 ? 1 : moeglich.Find(p => Rundungsanteil(jeEinheit, p) < MaxRundungsanteil) is var p and > 0 ? p : moeglich[^1];
+        var mitPreis = zeilen.Where(z => z.JeEinheit > 0).Select(z => (Je: z.JeEinheit!.Value, z.Menge)).ToList();
+        if (mitPreis.Count == 0)
+        {
+            return 1;
+        }
+        var groesste = mitPreis.Max(z => z.Menge);
+        var moeglich = Preiseinheiten.Where(p => p == 1 || p <= groesste).ToList();
+        return moeglich.Find(p => mitPreis.TrueForAll(z => Rundungsanteil(z.Je, p) < MaxRundungsanteil)) is var p and > 0 ? p : moeglich[^1];
     }
 
     /// <summary>Anteil der Rundung am Preis (0,0009 = 0,09 %); derselbe wie am Positionswert.</summary>

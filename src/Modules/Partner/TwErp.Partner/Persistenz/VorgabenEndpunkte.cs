@@ -189,9 +189,10 @@ internal static class VorgabenEndpunkte
 
     /// <summary>
     /// Was an einem Beleg dieses Kunden zu beachten ist: Sperre, Ersetzung und „kein Rezyklat“, mit <paramref name="artikel"/> gleich gegen das
-    /// Material des Artikels geprüft (nur mit dem Recht dazu). 204 ohne solchen Kunden.
+    /// Material des Artikels geprüft (nur mit dem Recht dazu). Bei einem Artikel aus Metall entfällt er: Rezyklat gibt es nur bei Kunststoff.
+    /// 204 ohne solchen Kunden.
     /// </summary>
-    private static async Task<IResult> Hinweise(string? nummer, string? artikel, IKundenAuskunft kunden, IKundenRezyklatpruefung pruefung, IBerechtigungen rechte, CancellationToken ct)
+    private static async Task<IResult> Hinweise(string? nummer, string? artikel, IKundenAuskunft kunden, IKundenRezyklatpruefung pruefung, IBerechtigungen rechte, IServiceProvider dienste, CancellationToken ct)
     {
         if (Partnerregeln.Leer(nummer) is not { } gesucht || await kunden.LesenAsync(gesucht, ct) is not { } k)
         {
@@ -212,7 +213,8 @@ internal static class VorgabenEndpunkte
             }
         }
         var teil = Partnerregeln.Leer(artikel);
-        if ((await kunden.VorgabenAsync(new(k.Nummer, null, teil), ct)).FirstOrDefault(v => v.Art == Vorgabeart.Rezyklat && v.Wert == Vorgaben.RezyklatGesperrt) is { } rezyklat)
+        if ((await kunden.VorgabenAsync(new(k.Nummer, null, teil), ct)).FirstOrDefault(v => v.Art == Vorgabeart.Rezyklat && v.Wert == Vorgaben.RezyklatGesperrt) is { } rezyklat
+            && await WerkstoffartAsync(teil, dienste, ct) is null or "Kunststoff")
         {
             var befund = teil is not null && await rechte.HatAsync(RezyklatPruefen, ct) ? await pruefung.PruefeArtikelAsync(new(k.Nummer, null, teil), ct) : null;
             meldungen.Add(befund is { Zulaessig: false }
@@ -221,6 +223,11 @@ internal static class VorgabenEndpunkte
         }
         return Results.Ok(new Partnerhinweise(k.Nummer, k.Name, k.Kurzname, meldungen));
     }
+
+    /// <summary>Art des Werkstoffs, der dem Artikel zugeordnet ist („Stahl“, „Kunststoff“); null, wenn sie nicht feststeht.</summary>
+    private static async Task<string?> WerkstoffartAsync(string? artikel, IServiceProvider dienste, CancellationToken ct) =>
+        artikel is not null && dienste.GetService<IArtikelAuskunft>() is { } stamm && dienste.GetService<IWerkstoffAuskunft>() is { } werkstoffe
+        && await stamm.LesenAsync([artikel], ct) is [{ Werkstoff: { } nummer }, ..] && await werkstoffe.LesenAsync([nummer], ct) is [var w, ..] ? w.Art : null;
 
     /// <summary>Rezyklatprüfung einer Charge oder eines Artikels für einen Kunden (MSC3, BP02).</summary>
     private static async Task<IResult> Pruefen(string? kunde, string? charge, string? artikel, int? lieferadresse, IKundenRezyklatpruefung pruefung, IBerechtigungen rechte, IServiceProvider dienste, CancellationToken ct)

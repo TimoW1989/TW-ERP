@@ -54,6 +54,15 @@ public class ListenTests
     }
 
     [Fact]
+    public void Gleichstand_ordnet_vor_der_Id()
+    {
+        // Id aufsteigend 0, 1, 2; Texte absteigend: Der Gleichstand gewinnt, auch absteigend sortiert.
+        List<Zeile> bestand = [new(new Guid(0, 0, 0, new byte[8]), 7, "c"), new(new Guid(1, 0, 0, new byte[8]), 7, "b"), new(new Guid(2, 0, 0, new byte[8]), 7, "a")];
+        var sortierung = new Listensortierung<Zeile>("wert", z => z.Id).Mit("wert", z => z.Wert, gleichstand: q => q.ThenBy(z => z.Text));
+        Assert.All(new[] { "wert", "-wert", null }, s => Assert.Equal(["a", "b", "c"], sortierung.Anwenden(bestand.AsQueryable(), s).Select(z => z.Text)));
+    }
+
+    [Fact]
     public void Ohne_Angabe_gilt_die_Vorgabe_oder_die_eigene_Reihenfolge_mit_Nachrang()
     {
         var bestand = Bestand([5, 4, 3, 2, 1, 0]);

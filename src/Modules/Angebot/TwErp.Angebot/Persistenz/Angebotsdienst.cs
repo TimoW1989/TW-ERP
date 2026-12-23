@@ -112,10 +112,11 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         var position = Anfuegen(a, Teil(p, Angebotspositionsart.Kalkulation));
         (position.Kalkulation, position.Kalkulationsversion, position.LieferzeitAt) = (k.Nummer, k.Version, p.LieferzeitAt ?? k.LieferzeitAt);
         await angaben.UebernehmenAsync(position, p, ct);
-        foreach (var menge in p.Mengen.Take(Angebotsregeln.MengenzeilenMax))
+        var zeilen = p.Mengen.Take(Angebotsregeln.MengenzeilenMax).Select(menge => (JeEinheit: JeEinheit(k, menge), Menge: (decimal)menge)).ToList();
+        var preiseinheit = Preisrechnung.Preiseinheit(zeilen);
+        foreach (var (je, menge) in zeilen)
         {
-            var je = JeEinheit(k, menge);
-            Anfuegen(a, position, menge, "STK", je is { } g ? Preisrechnung.Preiseinheit(g, menge) : 1, je);
+            Anfuegen(a, position, menge, "STK", preiseinheit, je);
         }
         foreach (var e in k.Einmalkosten)
         {
@@ -400,6 +401,15 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             return false;
         }
         var kalkulation = p.Art == Angebotspositionsart.Kalkulation && p.Kalkulation is { } k ? await KalkulationAsync(k, p.Kalkulationsversion, ct) : null;
+        // Eine Preiseinheit je Position: Preise je 1 und je 10 nebeneinander liest jeder falsch. Eine neue Menge übernimmt die vorhandene.
+        var genannt = eingaben.Select(e => e.Preiseinheit).OfType<int>().Distinct().ToList();
+        if (genannt.Count > 1)
+        {
+            fehler[$"{feld}.mengen"] = "Alle Mengen einer Position haben dieselbe Preiseinheit.";
+            return false;
+        }
+        var preiseinheit = genannt is [var gewaehlt] ? gewaehlt
+            : Preisrechnung.Preiseinheit(eingaben.Select(e => (kalkulation is null ? null : JeEinheit(kalkulation, e.Menge ?? 0m), e.Menge ?? 0m)));
         var geaendert = false;
         var gesehen = new HashSet<decimal>();
         for (var j = 0; j < eingaben.Count; j++)
@@ -435,7 +445,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
                 z.Grundpreis = kalkulation is null ? null : JeEinheit(kalkulation, menge);
             }
             (z.Positionsnummer, z.Menge, z.Einheit) = (p.Nummer, menge, einheit);
-            z.Preiseinheit = e.Preiseinheit ?? (z.Grundpreis is { } g ? Preisrechnung.Preiseinheit(g, menge) : 1);
+            z.Preiseinheit = preiseinheit;
             if (!Preisrechnung.Preiseinheiten.Contains(z.Preiseinheit))
             {
                 fehler[$"{zf}.preiseinheit"] = "1, 10, 100 oder 1.000.";
@@ -562,9 +572,10 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             {
                 l.Add(new(befund.Zulaessigkeit == Zulaessigkeit.Gesperrt ? Hinweisart.Fehlt : Hinweisart.Warnung, befund.Meldung ?? "Der Kunde ist gesperrt."));
             }
-            if (await kunden.VorgabenAsync(new Kundenbezug(a.Partner), ct) is var vorgaben && vorgaben.FirstOrDefault(v => v.Art == Vorgabeart.Rezyklat) is { } rezyklat)
+            if (await kunden.VorgabenAsync(new Kundenbezug(a.Partner), ct) is var vorgaben && vorgaben.FirstOrDefault(v => v.Art == Vorgabeart.Rezyklat) is { } rezyklat
+                && await KunststoffAsync(a, ct) is { Count: > 0 } kunststoff)
             {
-                l.Add(new(Hinweisart.Warnung, $"Vorgabe des Kunden zum Rezyklat: {rezyklat.WertText}."));
+                l.Add(new(Hinweisart.Warnung, $"Vorgabe des Kunden zum Rezyklat: {rezyklat.WertText}. Betrifft Position {string.Join(", ", kunststoff)}."));
             }
         }
         List<string> offen = [.. new[] { a.Ansprechpartner is null ? "Ansprechpartner" : null, a.Zahlungsbedingung is null ? "Zahlungsbedingung" : null, a.Lieferbedingung is null ? "Lieferbedingung" : null }.OfType<string>()];
@@ -590,6 +601,28 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             }
         }
         return l;
+    }
+
+    /// <summary>Nummern der Positionen aus Kunststoff; nur dort gibt es Rezyklat. Es gilt der Werkstoff im Angebot, ohne ihn der des Artikels.</summary>
+    private async Task<IReadOnlyList<int>> KunststoffAsync(AngebotEintrag a, CancellationToken ct)
+    {
+        if (dienste.GetService<IWerkstoffAuskunft>() is not { } werkstoffe)
+        {
+            return [];
+        }
+        List<int> nummern = [];
+        foreach (var p in a.Geordnet.Where(p => p.Art is Angebotspositionsart.Kalkulation or Angebotspositionsart.Frei))
+        {
+            var werkstoff = p.Werkstoff is { } text ? await werkstoffe.AusTextAsync(text, ct)
+                : p.Artikel is { } nr && dienste.GetService<IArtikelAuskunft>() is { } stamm && await stamm.LesenAsync([nr], ct) is [{ Werkstoff: { } nummer }, ..]
+                    && await werkstoffe.LesenAsync([nummer], ct) is [var treffer, ..] ? treffer
+                : null;
+            if (werkstoff?.Art == "Kunststoff")
+            {
+                nummern.Add(p.Nummer);
+            }
+        }
+        return nummern;
     }
 
     /// <summary>Ohne diese Angaben gibt es keinen Beleg.</summary>

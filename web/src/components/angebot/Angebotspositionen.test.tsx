@@ -42,6 +42,20 @@ describe('Angebotspositionen', () => {
     expect(letzte[0]?.mengen[1]?.preis).toBeNull()
   })
 
+  it('stellt die Preiseinheit für alle Mengen der Position um, ein Preis von Hand bleibt derselbe je Stück', () => {
+    let letzte: PositionFormular[] = []
+    render(<Rahmen sieh={(p) => { letzte = p }} />)
+    fireEvent.change(screen.getByLabelText('Preis, Position 10, Menge 2'), { target: { value: '5,35' } })
+    const waehle = (menge: number, pe: string) => {
+      fireEvent.click(screen.getByRole('combobox', { name: `Preis je, Position 10, Menge ${menge}` }))
+      fireEvent.click(screen.getByRole('option', { name: pe }))
+    }
+    waehle(1, '100')
+    expect(letzte[0]?.mengen.map((z) => [z.preiseinheit, z.preis])).toEqual([['100', null], ['100', '535,00']])
+    waehle(2, '10')
+    expect(letzte[0]?.mengen.map((z) => [z.preiseinheit, z.preis])).toEqual([['10', null], ['10', '53,50']])
+  })
+
   it('zeigt Abweichung, Herkunft und neuere Kalkulation', () => {
     const onNeu = vi.fn()
     render(<Rahmen onNeu={onNeu} />)

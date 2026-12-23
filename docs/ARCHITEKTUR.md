@@ -62,7 +62,7 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 | Vorgang | `IBetriebskalender` (Erweiterungspunkt, höchstens eine Implementierung) | Ressourcen | Arbeitstage für Fristen; ohne Implementierung Montag bis Freitag |
 | Vorgang | `IAufgabenquelle`, `IObjektbezugAufloeser` (Erweiterungspunkte) | Material, Ressourcen | welche Aufgaben offen sein sollen; Bezeichnung, Link und Rechte am Objekt |
 | Material, Ressourcen | `IAufgabenanstoss` | Vorgang | nach dem Sichern den Abgleich ihrer Automatik anstoßen |
-| Partner | `IRezyklatPruefung`, `IChargenAuskunft`, `IArtikelAuskunft` | Material | wirksame Kundenvorgabe „kein Rezyklat“ an Charge und Artikel prüfen; Artikel einer Vorgabe |
+| Partner | `IRezyklatPruefung`, `IChargenAuskunft`, `IArtikelAuskunft`, `IWerkstoffAuskunft` | Material | wirksame Kundenvorgabe „kein Rezyklat“ an Charge und Artikel prüfen; Artikel einer Vorgabe; Hinweis nur bei Kunststoff |
 | Partner (Löschen, BP09) | `IPartnerbezug` (Erweiterungspunkt im Kern) | Material, Ressourcen, Kalkulation | Partner in Belegen verwendet → 409; Kunden- und Lieferantennamen melden, zuordnen, zurücknehmen, Konflikte nennen |
 | Material, Ressourcen, Kalkulation | `IPartnerverzeichnis` (Erweiterungspunkt im Kern, höchstens eine Implementierung) | Partner | Partnernummer am Beleg prüfen, Kurzname dazu; Regel in `Partnerangabe` |
 | Preise | `IArtikelAuskunft` (mit Sorte, Farbe, Nenndicke), `IWerkstoffAuskunft`, `IHalbzeugrechner` | Material | Artikel einer Preisgruppe zuordnen, Platte zu einem Zuschnitt suchen (`PlattenAsync`), Gewicht je Einheit |

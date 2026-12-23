@@ -1,4 +1,4 @@
-import { pruefePraefix } from './tools/datenbank.mjs'
+import { pruefeArbeitskopie, pruefePraefix } from './tools/datenbank.mjs'
 
 // Gemeinsamer Teil von playwright.config.ts und playwright.visual.config.ts: der .NET-Host als webServer.
 // Erwartet die gebaute Oberfläche in src/Host/TwErp.Host/wwwroot (npm run build). dotnet kommt aus dem PATH.
@@ -7,6 +7,7 @@ import { pruefePraefix } from './tools/datenbank.mjs'
 // eigenes Schemapräfix, also eigene Demodaten, Benutzer und Sitzungen.
 export const BASE_URL = `http://localhost:${process.env.TW_E2E_PORT || '5080'}`
 const schema = process.env.TW_E2E_SCHEMA || ''
+pruefeArbeitskopie()
 if (schema) {
   pruefePraefix(schema)
   // Ein laufender Host auf demselben Port wird wiederverwendet; auf 5080 wäre es der einer anderen Arbeitskopie mit deren Daten.

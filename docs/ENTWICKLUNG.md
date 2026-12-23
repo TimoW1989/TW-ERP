@@ -1127,5 +1127,7 @@ node tools/datenbank.mjs aufraeumen w2_       # am Ende, bei beendetem Host: lö
 
 - Präfix: 2 bis 19 Kleinbuchstaben und Ziffern mit `_` am Ende, mit eigenem Port (sonst bricht der Lauf ab, statt den Host einer anderen Kopie zu benutzen).
   Der erste Start legt die Schemas mit Demodaten an.
+- In einem Git-Worktree sind beide Angaben Pflicht: Ohne `TW_E2E_SCHEMA` brechen Playwright und `npm run host` ab, bevor sie die Datenbank berühren. Sonst
+  wendeten sie noch nicht zusammengeführte Migrationen auf die gemeinsamen Schemas an (so geschehen am 23.12.2026). Hauptkopie und CI sind nicht betroffen.
 - Die Datenbanktests haben ohnehin je Lauf ein eigenes Präfix `t_…`. Allen gemeinsam sind nur die Datenbank `twerp`, ihre Erweiterungen und die User Secrets.
 - Der Lasttest (Port 5091, Präfix `lasttest_`) und der Rauchtest von `freigabe.ps1` (Port 5099, `-Port`) laufen nur einmal gleichzeitig.

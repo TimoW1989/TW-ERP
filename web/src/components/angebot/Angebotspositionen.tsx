@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { abweichungText, gerechneteZeile, MENGENZEILEN_MAX, neueMenge, neuePosition, type Angebot, type Angebotsstamm, type Feldfehler, type PositionFormular, type ZeileFormular } from '../../lib/angebot'
+import { abweichungText, gerechneteZeile, MENGENZEILEN_MAX, mitPreiseinheit, neueMenge, neuePosition, type Angebot, type Angebotsstamm, type Feldfehler, type PositionFormular, type ZeileFormular } from '../../lib/angebot'
 import { feldwert, formatNumber, preiswert } from '../../lib/format'
 import { hrefFor } from '../../lib/router'
 import { feldInZeile, fokussiere, zeilenrichtung } from '../../lib/tabellentasten'
@@ -151,7 +151,8 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
                         </td>
                         <td className="tw-end">{fest ? ZAHLEN.format(g?.preiseinheit ?? 1) : (
                           <Auswahlliste zelle eintraege={(stamm?.preiseinheiten ?? [1, 10, 100, 1000]).map((x) => ({ wert: String(x), text: ZAHLEN.format(x) }))} value={z.preiseinheit || String(g?.preiseinheit ?? 1)} data-spalte="preiseinheit" aria-label={`Preis je, ${ort2}`} aria-invalid={zf('preiseinheit')}
-                            onChange={(e) => setzeMenge(p, z.key, { preiseinheit: e.target.value })} />
+                            
+                            onChange={(e) => setze(p.key, mitPreiseinheit(p, e.target.value, (x) => Number(x.preiseinheit) || gerechnet[p.mengen.indexOf(x)]?.preiseinheit || 1))} />
                         )}</td>
                         <td className="tw-end tw-nowrap"><strong>{g?.wert == null ? '–' : formatNumber(g.wert)}</strong></td>
                         <td className="tw-nowrap tw-end">{j === 0 ? aktionen : nurLesen ? null : <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Menge ${j + 1} entfernen, ${name}`} onClick={() => setze(p.key, { mengen: p.mengen.filter((x) => x.key !== z.key) })}>×</button>}</td>

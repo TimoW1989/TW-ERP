@@ -95,7 +95,7 @@ internal sealed class Aufgabendienst(VorgangDbContext db, Vorgangsvorgaben vorga
     }
 
     public async Task<IReadOnlyList<Aufgabeninfo>> OffeneAsync(string typ, IReadOnlyCollection<string> schluessel, CancellationToken ct = default) =>
-        [.. (await Offene().AsNoTracking().Where(a => a.Typ == typ && schluessel.Contains(a.Objektschluessel)).OrderBy(a => a.Frist).ToListAsync(ct))
+        [.. (await Offene().AsNoTracking().Where(a => a.Typ == typ && schluessel.Contains(a.Objektschluessel)).OrderBy(a => a.Frist).ThenBy(a => a.Objektschluessel).ThenBy(a => a.Id).ToListAsync(ct))
             .Select(a => new Aufgabeninfo(a.Id, a.Typ, a.Objektschluessel, a.Anlass, a.Text, a.Status, a.Rolle, a.Zustaendig, a.Frist))];
 
     // ---------- Wächter ----------

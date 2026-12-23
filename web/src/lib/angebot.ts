@@ -259,6 +259,19 @@ export const neuePosition = (art: 'Frei' | 'Text'): PositionFormular => ({
   key: naechster++, id: null, art, nummer: null, bezeichnung: '', zeichnungsnummer: '', index: '', kundenSachnummer: '', text: '', lieferzeitAt: '', preisgrund: '', werkstoff: '', oberflaeche: '', gewichtKg: '', mengen: art === 'Frei' ? [neueMenge('STK', '1')] : [],
 })
 
+/**
+ * Andere Preiseinheit für die ganze Position. Ein getippter Preis bleibt derselbe je Stück (5,35 je 1 → 53,50 je 10); `alt` ist die Preiseinheit,
+ * zu der er gehört.
+ */
+export function mitPreiseinheit(p: PositionFormular, neu: string, alt: (z: ZeileFormular) => number): PositionFormular {
+  return {
+    ...p, mengen: p.mengen.map((z) => {
+      const preis = parseNumber(z.preis ?? '')
+      return { ...z, preiseinheit: neu, preis: z.preis === null || Number.isNaN(preis) ? z.preis : preiswert(Math.round((Math.round(preis * 100) * Number(neu)) / alt(z)) / 100) }
+    }),
+  }
+}
+
 /** Von Hand ist ein Preis, der weder der kalkulierte ist noch aus einem Nachlass folgt. */
 const vonHand = (z: Mengenzeile) => z.nachlass === null && z.preis !== null && z.preis !== z.ausgangspreis
 

@@ -55,13 +55,14 @@ public class PreisrechnungEigenschaftsTests
         return Preisrechnung.MitNachlass(ausgang, zurueck) == preis && Math.Abs(zurueck - z.Nachlass) <= 0.5m / ausgang + 0.000001m;
     });
 
+    /// <summary>Eine gemeinsame Preiseinheit: In jeder Zeile rundet sie genug, und keine kleinere täte es. Sonst ist es die größte mögliche.</summary>
     [Property(MaxTest = 1000)]
-    public Property Vorgeschlagene_Preiseinheit_rundet_genug_oder_ist_die_groesste_moegliche() => Prop.ForAll(Zeilen, z =>
+    public Property Vorgeschlagene_Preiseinheit_rundet_in_jeder_Zeile_genug_oder_ist_die_groesste_moegliche() => Prop.ForAll(Zeilen.Generator.NonEmptyListOf().ToArbitrary(), zeilen =>
     {
-        var pe = Preisrechnung.Preiseinheit(z.Je, z.Menge);
-        var moeglich = Preisrechnung.Preiseinheiten.Where(p => p == 1 || p <= z.Menge).ToList();
-        return moeglich.Contains(pe) && (Preisrechnung.Rundungsanteil(z.Je, pe) < Preisrechnung.MaxRundungsanteil || pe == moeglich[^1])
-            && moeglich.Where(p => p < pe).All(p => Preisrechnung.Rundungsanteil(z.Je, p) >= Preisrechnung.MaxRundungsanteil);
+        var pe = Preisrechnung.Preiseinheit(zeilen.Select(z => ((decimal?)z.Je, (decimal)z.Menge)));
+        var moeglich = Preisrechnung.Preiseinheiten.Where(p => p == 1 || zeilen.Any(z => p <= z.Menge)).ToList();
+        bool Genuegt(int p) => zeilen.All(z => Preisrechnung.Rundungsanteil(z.Je, p) < Preisrechnung.MaxRundungsanteil);
+        return moeglich.Contains(pe) && (Genuegt(pe) || pe == moeglich[^1]) && !moeglich.Any(p => p < pe && Genuegt(p));
     });
 
     [Property(MaxTest = 1000)]

@@ -81,6 +81,25 @@ public sealed class VorgangDatenbankTests(DatenbankFixture db) : IClassFixture<D
 
     private Task<long> Zahl(string bedingung) => db.ZaehleAsync($"select count(*) from {{p}}vorgang.aufgabe a where {bedingung}");
 
+    /// <summary>Bei gleicher Frist entscheiden Aufgabe und Objekt, nicht, welche zuerst angelegt wurde: Die Plätze tauschen sonst von Lauf zu Lauf.</summary>
+    [DatenbankFact]
+    public async Task Gleich_faellige_Aufgaben_stehen_immer_in_derselben_Reihenfolge()
+    {
+        using var av = Av();
+        List<string> nummern = [];
+        for (var i = 0; i < 3; i++)
+        {
+            nummern.Add(S(await Betriebsmittel(av, InTagen(3)), "nummer")!);
+        }
+        foreach (var nummer in nummern.OrderDescending(StringComparer.Ordinal))
+        {
+            await Waechter(db.Factory).AbgleichenAsync("900", Pruefung, [nummer]);
+        }
+        var aufgaben = await Aufgaben(av, string.Concat(nummern.Select(n => $"&nummern={n}")));
+        Assert.Single(aufgaben.Select(a => a.GetProperty("frist").GetDateTimeOffset()).Distinct());
+        Assert.Equal(nummern.Order(StringComparer.Ordinal), aufgaben.Select(a => S(a, "schluessel")));
+    }
+
     // ---------- Automatik (a): Freigabe ----------
 
     [DatenbankFact]

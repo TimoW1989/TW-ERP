@@ -24,6 +24,8 @@ public class PositionsangabenTests
 
         public Task<IReadOnlyList<WerkstoffInfo>> AlleAsync(CancellationToken ct = default) => throw new NotSupportedException();
 
+        public Task<WerkstoffInfo?> AusTextAsync(string text, CancellationToken ct = default) => throw new NotSupportedException();
+
         Task<IReadOnlyList<WerkstoffInfo>> IWerkstoffAuskunft.LesenAsync(IReadOnlyCollection<string> nummern, CancellationToken ct) => Task.FromResult<IReadOnlyList<WerkstoffInfo>>([.. Werkstoffe.Where(w => nummern.Contains(w.Nummer))]);
     }
 

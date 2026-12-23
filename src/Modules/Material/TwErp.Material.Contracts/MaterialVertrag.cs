@@ -79,6 +79,9 @@ public interface IWerkstoffAuskunft
     Task<IReadOnlyList<WerkstoffInfo>> AlleAsync(CancellationToken ct = default);
 
     Task<IReadOnlyList<WerkstoffInfo>> LesenAsync(IReadOnlyCollection<string> nummern, CancellationToken ct = default);
+
+    /// <summary>Werkstoff, den eine Zeichnungsangabe am ehesten meint („C45E“, „PE 1000 natur“), auch ein gesperrter; null, wenn keiner passt. Ein Vorschlag, keine Zuordnung.</summary>
+    Task<WerkstoffInfo?> AusTextAsync(string text, CancellationToken ct = default);
 }
 
 /// <summary>Artikel des aktiven Mandanten (z. B. für die Materialposition der Kalkulation, BL 8).</summary>

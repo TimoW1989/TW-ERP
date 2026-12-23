@@ -85,7 +85,7 @@ public sealed class AngebotDatenbankTests(DatenbankFixture db) : IClassFixture<D
     /// <summary>
     /// 1 € Material je Stück, 30 min Rüsten und 1 min je Stück zu 60 €/h, 120 € Werkzeug als separate Einmalkosten. STANDARD 1 von Hand: Material + 8 %,
     /// darauf 9 % + 6 %, 12 % Gewinn, 2 % Skonto im Hundert. 10 Stk: (10,80 + 40) × 1,15 × 1,12 ÷ 0,98 = 66,7657; 50 Stk: (54 + 80) → 176,1143;
-    /// 200 Stk: (216 + 230) → 586,1714 €. Je Preiseinheit gerundet: 66,77 je 10, 35,22 je 10, 2,93 je 1. Werkzeug 120 + 10 % = 132 €.
+    /// 200 Stk: (216 + 230) → 586,1714 €. Preiseinheit 10 für alle Mengen (je 1 wäre 6,67657 → 6,68 um 0,051 % zu grob): 66,77, 35,22 und 29,31 je 10. Werkzeug 120 + 10 % = 132 €.
     ///</summary>
     private static async Task<JsonNode> Kalkuliert(HttpClient c, JsonNode mappe, int position = 1, decimal minuten = 1m, bool frei = true)
     {
@@ -162,16 +162,16 @@ public sealed class AngebotDatenbankTests(DatenbankFixture db) : IClassFixture<D
         Assert.NotNull(T(a, "zahlungsbedingung"));
         Assert.Contains("AN-AO", T(a, "kopftext"), StringComparison.Ordinal);
 
-        // Von Hand (siehe Kalkuliert): 1 × 66,77; 5 × 35,22 = 176,10; 200 × 2,93 = 586,00 €.
+        // Von Hand (siehe Kalkuliert): 1 × 66,77; 5 × 35,22 = 176,10; 20 × 29,31 = 586,20 €.
         var positionen = Liste(a, "positionen");
         Assert.Equal(["Kalkulation 10", "Einmalkosten 20"], positionen.Select(p => $"{T(p, "art")} {I(p, "nummer")}"));
         var zeilen = Liste(positionen[0], "mengen");
         Assert.Equal([10m, 50m, 200m], zeilen.Select(z => D(z, "menge")));
-        Assert.Equal([66.77m, 176.10m, 586.00m], zeilen.Select(z => D(z, "wert")));
-        Assert.Equal([(66.77m, 10), (35.22m, 10), (2.93m, 1)], zeilen.Select(z => (D(z, "preis"), I(z, "preiseinheit"))));
+        Assert.Equal([66.77m, 176.10m, 586.20m], zeilen.Select(z => D(z, "wert")));
+        Assert.Equal([(66.77m, 10), (35.22m, 10), (29.31m, 10)], zeilen.Select(z => (D(z, "preis"), I(z, "preiseinheit"))));
         Assert.Equal(132.00m, D(Liste(positionen[1], "mengen").Single(), "wert"));
-        // Eine Staffel ist eine Auswahl: keine Summe, für Grenzen zählt der größte Wert, 586 + 132.
-        Assert.Equal((null, true, 718.00m), (a["summe"]!["netto"], a["summe"]!["staffel"]!.GetValue<bool>(), D(a["summe"]!, "angebotswert")));
+        // Eine Staffel ist eine Auswahl: keine Summe, für Grenzen zählt der größte Wert, 586,20 + 132.
+        Assert.Equal((null, true, 718.20m), (a["summe"]!["netto"], a["summe"]!["staffel"]!.GetValue<bool>(), D(a["summe"]!, "angebotswert")));
         Assert.Contains(Hinweise(a), h => h.StartsWith("Warnung: Position 2", StringComparison.Ordinal) && h.Contains("in Arbeit", StringComparison.Ordinal));
         Assert.Contains(Hinweise(a), h => h.StartsWith("Warnung: Position 3", StringComparison.Ordinal));
 
@@ -197,6 +197,11 @@ public sealed class AngebotDatenbankTests(DatenbankFixture db) : IClassFixture<D
         Assert.StartsWith("C45", T(p, "werkstoff"), StringComparison.Ordinal);
         Assert.Equal(("brüniert", 0.15m), (T(p, "oberflaeche"), D(p, "gewichtKg")));
         Assert.DoesNotContain(Hinweise(a), h => h.Contains("fehlt im Beleg bei", StringComparison.Ordinal));
+        // Kunde 100001 nimmt kein Rezyklat; bei C45 ist das ohne Bedeutung, bei Kunststoff nicht.
+        Assert.DoesNotContain(Hinweise(a), h => h.Contains("Rezyklat", StringComparison.Ordinal));
+        var kunststoff = Eingabe(a);
+        Liste(kunststoff, "positionen")[0]["werkstoff"] = "PE 1000 natur";
+        Assert.Contains("Warnung: Vorgabe des Kunden zum Rezyklat: kein Rezyklat. Betrifft Position 10.", Hinweise(await Post(vertrieb, Pfad(a) + "/rechnen", kunststoff)));
 
         var q = Pos(await Mappe(vertrieb, anfrage), 1);
         await Put(vertrieb, $"{N}/{T(anfrage, "id")}/positionen/{T(q, "id")}", new { version = I(q, "version"), bezeichnung = "Distanzbuchse", werkstoff = "C45", oberflaeche = "verzinkt", gewichtKg = 0.2m });
@@ -271,8 +276,16 @@ public sealed class AngebotDatenbankTests(DatenbankFixture db) : IClassFixture<D
         (m[0]!["menge"], m[2]!["menge"], m[1]!["nachlass"]) = (200m, 10m, null);
         stand = await Put(vertrieb, Pfad(a), e);
         Assert.Equal(["Einmalkosten", "Kalkulation"], Liste(stand, "positionen").Select(p => T(p, "art")));
-        // Die Preiseinheit bleibt an ihrer Zeile: 10 Stk je 1 zu 6,68 = 66,80 €; 200 Stk je 10 zu 29,31 = 586,20 €.
-        Assert.Equal([66.80m, 176.10m, 586.20m], Liste(Liste(stand, "positionen")[1], "mengen").Select(z => D(z, "wert")));
+        // Dieselben Werte wie vorher, nur an anderer Stelle: 10 Stk 66,77 €, 50 Stk 5 × 35,22 = 176,10 €, 200 Stk 20 × 29,31 = 586,20 €.
+        Assert.Equal([66.77m, 176.10m, 586.20m], Liste(Liste(stand, "positionen")[1], "mengen").Select(z => D(z, "wert")));
+
+        // Von Hand gilt eine andere Preiseinheit für die ganze Position: 6,68 × 10, 3,52 × 50, 2,93 × 200. Verschiedene lehnt der Server ab, eine neue Menge übernimmt sie.
+        e = Eingabe(stand);
+        m = Liste(e, "positionen")[1]["mengen"]!.AsArray();
+        m[0]!["preiseinheit"] = 1;
+        Assert.Contains("dieselbe Preiseinheit", (await Post(vertrieb, Pfad(a) + "/rechnen", e, HttpStatusCode.BadRequest)).ToJsonString(), StringComparison.Ordinal);
+        (m[1]!["preiseinheit"], m[2]!["preiseinheit"], m[2]!["id"]) = (1, null, null);
+        Assert.Equal([(66.80m, 1), (176.00m, 1), (586.00m, 1)], Liste(Liste(await Post(vertrieb, Pfad(a) + "/rechnen", e), "positionen")[1], "mengen").Select(z => (D(z, "wert"), I(z, "preiseinheit"))));
 
         // Eine nicht kalkulierte Menge bekommt keinen geschätzten Preis und steht dem Ausgeben im Weg.
         e = Eingabe(stand);
@@ -467,8 +480,8 @@ public sealed class AngebotDatenbankTests(DatenbankFixture db) : IClassFixture<D
         Assert.Contains("neuere Version 2 verfügbar", T(Liste(a, "positionen")[0]["neuer"], "text"), StringComparison.Ordinal);
         Assert.Equal(60.09m, D(Liste(Liste(a, "positionen")[0], "mengen")[0], "wert"));
         a = await Post(vertrieb, $"{Pfad(a)}/positionen/{T(Liste(a, "positionen")[0], "id")}/neue-kalkulation", new { version = I(a, "version") });
-        // 79,91 € − 10 % = 71,919 → 71,92 €; der Preis von Hand bleibt, 5 × 35,00 = 175 €; 200 × 4,25 = 850 € (die Preiseinheit 1 bleibt).
-        Assert.Equal([71.92m, 175.00m, 850.00m], Liste(Liste(a, "positionen")[0], "mengen").Select(z => D(z, "wert")));
+        // 79,91 € − 10 % = 71,919 → 71,92 €; der Preis von Hand bleibt, 5 × 35,00 = 175 €; 20 × 42,45 = 849 €.
+        Assert.Equal([71.92m, 175.00m, 849.00m], Liste(Liste(a, "positionen")[0], "mengen").Select(z => D(z, "wert")));
         Assert.All(Liste(a, "positionen"), p => Assert.Equal((2, null), (I(p, "kalkulationsversion"), p["neuer"])));
     }
 
@@ -593,7 +606,7 @@ public sealed class AngebotDatenbankTests(DatenbankFixture db) : IClassFixture<D
         using var admin = neu.Als(Systemrollen.Administrator);
         Assert.Equal(kalkulationen, await db.ZaehleAsync(S("select count(*) from \"{q}kalkulation\".kalkulation")));
         var a = await Post(admin, V, new { anfrage = I(mappe, "nummer") }, HttpStatusCode.Created);
-        Assert.Equal([66.77m, 176.10m, 586.00m], Liste(Liste(a, "positionen")[0], "mengen").Select(z => D(z, "wert")));
+        Assert.Equal([66.77m, 176.10m, 586.20m], Liste(Liste(a, "positionen")[0], "mengen").Select(z => D(z, "wert")));
         await using var scope = neu.Services.CreateAsyncScope();
         foreach (var datenbank in scope.ServiceProvider.GetServices<IModulDatenbank>())
         {

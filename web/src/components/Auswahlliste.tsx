@@ -82,6 +82,7 @@ export const TIPPPAUSE_MS = 700
  * Eigene Auswahlliste statt select/datalist (ARIA-Combobox): gleiche Farben wie die Seite in Hell und Dunkel, mehrspaltig,
  * mit Gruppen und Filter. Tasten: ↓ ↑ Pos1 Ende Bild↑ Bild↓ wählen, Enter übernimmt, Tab übernimmt und geht weiter, Esc
  * schließt nur die Liste (nicht den Dialog dahinter). Ein gesperrtes fieldset sperrt sie wie jedes andere Feld.
+ * Wer tippt, bevor die Einträge geladen sind, verliert nichts: Der Text bleibt stehen und wird zugeordnet, sobald sie da sind.
  */
 export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onUebernommen, spalten, leer, filter = false, freitext = false, nurVorschlag = false, placeholder, keineTreffer = 'Kein Treffer.', disabled, maxLength, zelle, className, ...aria }: Eigenschaften) {
   const listenId = useId()
@@ -103,7 +104,22 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
   const sucht = gefragt !== null && geladen?.eingabe !== gefragt
   const sichtbar = useMemo(() => (lade ? (geladen?.eintraege ?? KEINE) : eingabe === null ? alle : filtereEintraege(alle, eingabe)), [lade, geladen, alle, eingabe])
   const gewaehlt = alle.find((e) => e.wert === value)
-  const anzeige = freitext ? value : (eingabe ?? gewaehlt?.text ?? value)
+  /** Text, mit dem das Feld verlassen wurde, als noch keine Einträge da waren; `taste` wie beim Übernehmen von Hand. */
+  const [wartet, setWartet] = useState<{ text: string; value: string; taste: 'Enter' | 'Tab' | null } | null>(null)
+  /** Vorbelegte Zeile zu einem getippten Text. */
+  const vorwahl = (treffer: readonly Auswahleintrag[], text: string) => {
+    const genau = treffer.findIndex((e) => !e.gesperrt && gleich(e.wert, text))
+    return !text.trim() && freitext ? -1 : genau >= 0 ? genau : nurVorschlag ? -1 : naechsterEintrag(treffer, 0, 1)
+  }
+  // Einträge kommen, während jemand tippt: Die Vorwahl gilt dann für sie, sonst übernähme Enter nichts.
+  const ungeladen = !lade && eintraege.length === 0
+  const anzeige = freitext ? value : (eingabe ?? (ungeladen && wartet?.value === value ? wartet.text : undefined) ?? gewaehlt?.text ?? value)
+  const [warUngeladen, setWarUngeladen] = useState(ungeladen)
+  if (warUngeladen !== ungeladen) {
+    setWarUngeladen(ungeladen)
+    if (ungeladen) setWartet(null)
+    else if (offen && eingabe !== null) setAktiv(vorwahl(filtereEintraege(alle, eingabe), eingabe))
+  }
 
   const schliesse = useCallback(() => { enter.current = false; setOffen(false); setEingabe(null) }, [])
   const oeffne = () => {
@@ -122,6 +138,25 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
     if (e.wert !== value) onChange({ target: { value: e.wert } })
     if (!weiter) onUebernommen?.(e.wert)
   }
+  /** Vollständig getippter Wert oder Text. */
+  const genannt = (text: string) => alle.find((e) => !e.gesperrt && (gleich(e.wert, text) || gleich(e.text, text)))
+  /** Noch keine Einträge: den Text behalten statt ihn zu verwerfen. */
+  const merke = (taste: 'Enter' | 'Tab' | null) => {
+    if (freitext || !ungeladen || !eingabe?.trim()) return false
+    setWartet({ text: eingabe, value, taste })
+    schliesse()
+    return true
+  }
+  const nachgeladen = useEffectEvent(() => {
+    // Inzwischen anders belegt (Satz geladen, Formular geleert): Das gilt.
+    if (!wartet || value !== wartet.value) return
+    const treffer = filtereEintraege(alle, wartet.text)
+    const e = genannt(wartet.text) ?? (wartet.taste ? treffer[vorwahl(treffer, wartet.text)] : undefined)
+    if (!e) return
+    if (e.wert !== value) onChange({ target: { value: e.wert } })
+    if (wartet.taste === 'Enter') onUebernommen?.(e.wert)
+  })
+  useEffect(() => { if (!ungeladen) nachgeladen() }, [ungeladen])
   const angekommen = useEffectEvent((text: string, r: Auswahltreffer) => {
     setGeladen({ ...r, eingabe: text })
     const genau = r.eintraege.findIndex((e) => !e.gesperrt && gleich(e.wert, text || value))
@@ -142,6 +177,7 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
   }, [gefragt, lade])
   const tippe = (text: string) => {
     setEingabe(text)
+    setWartet(null)
     enter.current = false
     if (lade) {
       setAktiv(-1)
@@ -149,9 +185,7 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
       onChange({ target: { value: text } })
       return
     }
-    const treffer = filtereEintraege(alle, text)
-    const genau = treffer.findIndex((e) => !e.gesperrt && gleich(e.wert, text))
-    setAktiv(!text.trim() && freitext ? -1 : genau >= 0 ? genau : nurVorschlag ? -1 : naechsterEintrag(treffer, 0, 1))
+    setAktiv(vorwahl(filtereEintraege(alle, text), text))
     setOffen(true)
     if (freitext) onChange({ target: { value: text } })
   }
@@ -189,20 +223,20 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
       case 'Escape': halt(); schliesse(); break
       case 'Enter':
         halt()
+        if (merke('Enter')) break
         if (sucht && eingabe?.trim()) enter.current = true
         else if (sichtbar[aktiv]) uebernimm(sichtbar[aktiv])
         else { schliesse(); onUebernommen?.(value) }
         break
-      case 'Tab': if (!sucht && sichtbar[aktiv]) uebernimm(sichtbar[aktiv], true); else schliesse(); break
+      case 'Tab': if (merke('Tab')) break; if (!sucht && sichtbar[aktiv]) uebernimm(sichtbar[aktiv], true); else schliesse(); break
       case ' ': if (!mitEingabe) { halt(); uebernimm(sichtbar[aktiv]) } break
       default: if (!mitEingabe && e.key.length === 1) { halt(); springe(e.key, e.timeStamp) }
     }
   }
   /** Feld verlassen ohne Übernahme: vollständig getippter Wert oder Text gilt, sonst bleibt die bisherige Auswahl. */
   const onBlur = () => {
-    if (!offen) return
-    const text = eingabe
-    const genau = !freitext && text !== null ? alle.find((e) => !e.gesperrt && (gleich(e.wert, text) || gleich(e.text, text))) : undefined
+    if (!offen || merke(null)) return
+    const genau = !freitext && eingabe !== null ? genannt(eingabe) : undefined
     if (genau) uebernimm(genau)
     else schliesse()
   }

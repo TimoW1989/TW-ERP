@@ -278,3 +278,48 @@ describe('Rechnungen', () => {
     expect(klappenlage({ left: 20, top: 300, bottom: 330, width: 200 }, { width: 460, height: 900 }, { width: 360, height: 640 })).toEqual({ left: 8, top: 332, bottom: null, maxHeight: 300 })
   })
 })
+
+describe('Tippen, bevor die Einträge geladen sind', () => {
+  const STOFFE: Auswahleintrag[] = [{ wert: 'PE500', text: 'PE500', suche: 'PE 500' }, { wert: 'PE1000', text: 'PE1000', suche: 'PE 1000' }]
+  const tippe = (text: string) => { fireEvent.focus(feld()); fireEvent.change(feld(), { target: { value: text } }) }
+  const text = () => (feld() as HTMLInputElement).value
+
+  it.each([
+    ['Tab', 'PE 10', 'PE1000'], ['Enter', 'PE 10', 'PE1000'], ['Tab', 'pe500', 'PE500'],
+    // Ohne Taste verlassen gilt wie sonst nur ein vollständiger Wert.
+    [null, 'pe1000', 'PE1000'], [null, 'PE 10', ''],
+  ])('mit %s verlassen: „%s“ wird nachträglich zu „%s“', (taste, eingabe, erwartet) => {
+    const aussen = vi.fn()
+    const { rerender } = render(<Feld filter eintraege={[]} aussen={aussen} />)
+    tippe(eingabe)
+    if (taste) fireEvent.keyDown(feld(), { key: taste })
+    fireEvent.blur(feld())
+    expect(text()).toBe(eingabe)
+    expect(aussen).not.toHaveBeenCalled()
+    rerender(<Feld filter eintraege={STOFFE} aussen={aussen} />)
+    expect(text()).toBe(erwartet)
+    expect(aussen.mock.calls).toEqual(erwartet ? [[erwartet]] : [])
+  })
+
+  it('noch im Feld: Die Liste erscheint mit Vorwahl, Tab übernimmt sie', () => {
+    const aussen = vi.fn()
+    const { rerender } = render(<Feld filter eintraege={[]} aussen={aussen} />)
+    tippe('PE 10')
+    rerender(<Feld filter eintraege={STOFFE} aussen={aussen} />)
+    expect(aktiv()).toBe('PE1000')
+    fireEvent.keyDown(feld(), { key: 'Tab' })
+    expect(aussen).toHaveBeenCalledWith('PE1000')
+  })
+
+  it('neu getippt oder von außen belegt: Der alte Text gilt nicht mehr', () => {
+    const aussen = vi.fn()
+    const liste = (value: string, eintraege: Auswahleintrag[]) => <Auswahlliste filter aria-label="Feld" eintraege={eintraege} value={value} onChange={aussen} />
+    const { rerender } = render(liste('', []))
+    tippe('PE 10')
+    fireEvent.keyDown(feld(), { key: 'Tab' })
+    rerender(liste('PE500', []))
+    rerender(liste('PE500', STOFFE))
+    expect(text()).toBe('PE500')
+    expect(aussen).not.toHaveBeenCalled()
+  })
+})

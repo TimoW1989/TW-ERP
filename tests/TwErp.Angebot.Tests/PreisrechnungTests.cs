@@ -40,7 +40,20 @@ public class PreisrechnungTests
     [InlineData("0.01237", "0.5", 1)]
     [InlineData("0", "500", 1)]
     public void Preiseinheit_wird_so_klein_wie_moeglich_vorgeschlagen(string je, string menge, int erwartet) =>
-        Assert.Equal(erwartet, Preisrechnung.Preiseinheit(Zahl(je), Zahl(menge)));
+        Assert.Equal(erwartet, Preisrechnung.Preiseinheit([(Zahl(je), Zahl(menge))]));
+
+    [Fact]
+    public void Alle_Mengen_einer_Position_bekommen_dieselbe_Preiseinheit()
+    {
+        // 11,557 je Stück bei 1 Stk: PE 1 = 11,56, Fehler 0,003 ÷ 11,557 = 0,026 %, allein genügte sie. 5,3934 → 5,39: 0,0034 ÷ 5,3934 = 0,063 %, zu grob;
+        // PE 10 = 53,93: 0,004 ÷ 53,934 = 0,007 %. 4,2357 → 4,24: 0,10 %; PE 10 = 42,36: 0,003 ÷ 42,357 = 0,007 %. 115,57 je 10 geht genau auf: überall 10.
+        Assert.Equal(1, Preisrechnung.Preiseinheit([(11.557m, 1m)]));
+        Assert.Equal(10, Preisrechnung.Preiseinheit([(11.557m, 1m), (5.3934m, 10m), (4.2357m, 50m)]));
+        // Eine Menge ohne Preis hält die anderen nicht auf und zählt auch nicht als größte.
+        Assert.Equal(10, Preisrechnung.Preiseinheit([(0.01237m, 50m), (null, 1000m)]));
+        Assert.Equal(1, Preisrechnung.Preiseinheit([(null, 1000m)]));
+        Assert.Equal(1, Preisrechnung.Preiseinheit([]));
+    }
 
     [Fact]
     public void Beispiel_4_Nachlass_drei_Prozent()

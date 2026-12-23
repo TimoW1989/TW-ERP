@@ -43,7 +43,7 @@ Schema `angebot`, mandanteneigen, protokolliert. Nummernkreis `angebot.angebot`;
 |---|---|
 | **Angebot** (eine Zeile je Version) | Nummer, Version, Status, Kunde (Partnernummer), Anfrage (Nummer der Mappe, optional), Kundenreferenz, Betreuer, Angebotsdatum, gültig bis, Sprache, Währung; **Abbild** von Anschrift, Ansprechpartner, Zahlungs- und Lieferbedingung mit Text, Steuerfall; Kopf- und Fußtext; Summen als Schnappschuss; Verweis auf das PDF; Freigabe (Gründe, von, am); Versand (Weg, Empfänger, von, am); Nachfassen am; Abschluss (Ergebnis, Grund, Text, Bestellnummer, Bestelldatum) |
 | **Position** | Nummer in Zehnerschritten, Art, Artikel **und Index** (F5), Kunden-Sachnummer, Zeichnungsnummer, Bezeichnung, Positionstext, Lieferzeit, „Alternative zu Position“, „optional“, Abschluss je Position (angenommen mit Menge / abgesagt mit Grund) |
-| **Mengenzeile** (1 bis 10 je Position) | Menge mit Einheit, Preis als `Preis` des Kerns mit **eigener Preiseinheit je Zeile**, Stückpreis, Positionswert; Ausgangspreis und Nachlass in %; **Herkunft** (Kalkulation Nummer/Version, Preisliste mit Version und Zeile, Vereinbarung, von Hand mit Grund) |
+| **Mengenzeile** (1 bis 10 je Position) | Menge mit Einheit, Preis als `Preis` des Kerns mit **einer Preiseinheit für alle Mengen der Position**, Stückpreis, Positionswert; Ausgangspreis und Nachlass in %; **Herkunft** (Kalkulation Nummer/Version, Preisliste mit Version und Zeile, Vereinbarung, von Hand mit Grund) |
 | **Zuschnittangaben** (an der Position) | Plattenartikel, Länge, Breite, Endstärke, Ausgangsdicke, Toleranz und Kante aus Katalog, Gewicht je Stück, Rechenweg als Stand von damals |
 | **Einstellung** | Gültigkeit in Tagen, Nachfassfristen, Freigaberegeln, Absagegründe, Vorgabetexte je Sprache |
 
@@ -87,14 +87,15 @@ Ziel für die Testrunde: Anfrage mit sechs kalkulierten Teilen und drei Staffeln
 
 ## 5 Positionen im Einzelnen
 
-- **Staffeln:** Jede Mengenzeile hat Menge, Preis je Preiseinheit, Stückpreis und Positionswert. Die Preiseinheit wird je Zeile so vorgeschlagen, dass der
-  Rundungsanteil klein bleibt (Fund aus der Nutzung: Preiseinheit 100 bei Menge 1 ist unbrauchbar). Der Vertrieb kann Mengenzeilen weglassen oder hinzufügen; eine
+- **Staffeln:** Jede Mengenzeile hat Menge, Preis je Preiseinheit, Stückpreis und Positionswert. Alle Mengen einer Position haben dieselbe Preiseinheit, damit
+  die Preise vergleichbar sind (Fund aus der Nutzung: 11,56 je 1 neben 53,93 je 10 verwirrt). Vorgeschlagen wird die kleinste, bei der der Rundungsanteil in jeder Zeile klein bleibt,
+  höchstens so groß wie die größte Menge. Von Hand gilt eine andere für die ganze Position; ein Preis von Hand bleibt dabei derselbe je Stück. Der Vertrieb kann Mengenzeilen weglassen oder hinzufügen; eine
   Menge, die nicht kalkuliert ist, bekommt keinen Preis, sondern den Knopf „Staffel nachkalkulieren lassen“ (Aufgabe an den Kalkulator).
 - **Preis ändern:** Der Vertrieb gibt einen Nachlass in % oder einen Preis ein; Ausgangspreis und Abweichung bleiben sichtbar und gespeichert (B7). Der Nachlass wirkt
   auf den Preis je Preiseinheit, danach wird gerundet; der Positionswert ist immer gerundeter Preis × Menge ÷ Preiseinheit.
 - **Zuschnitt durch den Vertrieb:** kein Artikel je Maß, sondern Position auf dem Plattenartikel. Preis nach Ausgangsdicke; bei Zwischenstärke wählt das System die
-  nächstdickere Platte und zeigt den Hinweis aus dem Konzept Platten (Abtrag, beidseitig). Rezyklat-Vorgabe des Kunden: Hinweis an der Position, wenn der Artikel
-  Rezyklat enthalten kann (Sperre erst an Reservierung und Lieferung, F11).
+  nächstdickere Platte und zeigt den Hinweis aus dem Konzept Platten (Abtrag, beidseitig). Rezyklat-Vorgabe des Kunden: Hinweis mit den betroffenen Positionen, wenn der
+  Werkstoff Kunststoff ist; Metall enthält kein Rezyklat (Sperre erst an Reservierung und Lieferung, F11).
 - **Alternativen:** Eine Position kann „Alternative zu Position 20“ sein (anderer Werkstoff, andere Oberfläche, mit oder ohne Fremdleistung). Alternativen und
   optionale Positionen stehen im Beleg gekennzeichnet und zählen nicht in die Summe. Bei der Annahme wird je Gruppe genau eine gewählt.
 - **Summe:** Hat jede zählende Position genau eine Mengenzeile, zeigt der Beleg Nettosumme, Zuschlagszeilen und – je nach Einstellung – Steuer und Endbetrag. Hat
@@ -202,7 +203,7 @@ Lieferantenangebote an der Kalkulation). Freigeben liegt beim Administrator, bis
 |---|---|---|
 | Angebot aus der Anfrage mit allen freigegebenen Positionen | V | Mappe + Kundenstamm + Kalkulation |
 | Preis, Gewicht, Mindermenge am Zuschnitt | V | `preise` |
-| Preiseinheit je Mengenzeile | V | kleinste Preiseinheit, bei der die Rundung unter 0,05 % des Positionswerts bleibt |
+| Preiseinheit je Position | V | kleinste Preiseinheit, bei der die Rundung in jeder Mengenzeile unter 0,05 % des Positionswerts bleibt |
 | Texte, Gültigkeit, Ansprechpartner, Bedingungen | V | Vorgaben je Belegart und Kunde |
 | Wiederholteil: letztes Angebot und vereinbarter Preis anbieten | P | Kunde + Artikel + Index |
 | Freigabe anfordern | S (nur die Aufgabe) | Freigaberegeln |
