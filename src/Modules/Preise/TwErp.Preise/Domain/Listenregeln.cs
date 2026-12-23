@@ -187,7 +187,8 @@ public static class Listenregeln
     }
 
     /// <summary>Meldung zur ersten falschen Stufe oder null; die Stufen stehen aufsteigend.</summary>
-    public static string? PruefeStaffel(IReadOnlyList<Staffelstufe> staffel)
+    /// <param name="abNull">Listen decken jede Menge ab; eine Vereinbarung darf erst ab einer Menge gelten.</param>
+    public static string? PruefeStaffel(IReadOnlyList<Staffelstufe> staffel, bool abNull = true)
     {
         ArgumentNullException.ThrowIfNull(staffel);
         if (staffel.Count == 0)
@@ -198,9 +199,9 @@ public static class Listenregeln
         {
             return $"Höchstens {StufenMax} Staffelstufen.";
         }
-        if (staffel[0].AbMenge != 0m)
+        if (abNull ? staffel[0].AbMenge != 0m : staffel[0].AbMenge < 0m)
         {
-            return "Die erste Stufe beginnt bei 0.";
+            return abNull ? "Die erste Stufe beginnt bei 0." : "Eine Staffelmenge darf nicht kleiner als 0 sein.";
         }
         for (var i = 0; i < staffel.Count; i++)
         {

@@ -7,7 +7,7 @@ import { BLAETTER, mitFesterLesung } from './zeichnungsdateien'
 // Anfragemappe für E2E, axe und Visual: Mappen über die Schnittstelle anlegen, in jeden Stand bringen, wegräumen.
 
 export const AN = `${KA}/anfragen`
-export interface Position { id: string; position: number; version: number; artikel: string; index: string; status: string; kalkulation: number | null; vorgabe: { staffelmengen: number[]; hauptmenge: number; preiseinheit: number } ; bezeichnung: string }
+export interface Position { id: string; position: number; version: number; artikel: string; index: string; status: string; kalkulation: number | null; vorgabe: { staffelmengen: number[]; hauptmenge: number; preiseinheit: number } ; bezeichnung: string; werkstoff: string | null }
 export interface Mappe { id: string; nummer: number; version: number; positionen: Position[] }
 
 /** Teileliste wie aus einer Tabelle: Überschriften, Tabulator, ein Teil ohne Index. */
@@ -34,10 +34,10 @@ export const aktion = async (request: APIRequestContext, m: Mappe, art: string, 
   const p = pos(await leseMappe(request, m.nummer), nr)
   return sende<Mappe>(request, 'post', `${AN}/${m.id}/positionen/aktion`, { aktion: art, positionen: [{ id: p.id, version: p.version }], ...mehr })
 }
-export async function kalkuliere(request: APIRequestContext, m: Mappe, nr: number, { fertig = true, frei = false }: { fertig?: boolean; frei?: boolean } = {}): Promise<number> {
+export async function kalkuliere(request: APIRequestContext, m: Mappe, nr: number, { fertig = true, frei = false, material }: { fertig?: boolean; frei?: boolean; material?: unknown[] } = {}): Promise<number> {
   const p = pos(await leseMappe(request, m.nummer), nr)
   const k = await sende<{ id: string; nummer: number; version: number }>(request, 'post', `${KA}?anfrageposition=${p.id}`, {
-    bezeichnung: p.bezeichnung, losgroesse: p.vorgabe.hauptmenge, staffelmengen: p.vorgabe.staffelmengen, preiseinheit: p.vorgabe.preiseinheit, materialeinzelkostenJeStueck: 1.2 * nr, saetze: [],
+    bezeichnung: p.bezeichnung, losgroesse: p.vorgabe.hauptmenge, staffelmengen: p.vorgabe.staffelmengen, preiseinheit: p.vorgabe.preiseinheit, materialeinzelkostenJeStueck: material ? 0 : 1.2 * nr, ...(material ? { materialpositionen: material } : {}), saetze: [],
     einmalkosten: nr === 1 ? [{ art: 'Vorrichtung', bezeichnung: 'Spanndorn', betragEuro: 180, verrechnung: 'Separat' }] : [],
     arbeitsgaenge: [{ nummer: '0010', bezeichnung: 'Drehen', ruestzeitMin: 30, stueckzeitMin: 2.5, maschinensatzEuro: 45, lohnsatzEuro: 38 }], teil: { artikel: p.artikel, index: p.index },
   })
@@ -89,6 +89,43 @@ export async function fuegeEin(page: Page, text: string) {
     daten.setData('text/plain', t)
     ;(document.activeElement ?? document.body).dispatchEvent(new ClipboardEvent('paste', { clipboardData: daten, bubbles: true, cancelable: true }))
   }, text)
+}
+
+/**
+ * Mappe zur Nachkalkulation: Position 1 geändert, aber nicht angefragt; Position 2 angefragt (nur Mengen); Position 3 angefragt mit neuem Werkstoff, den der Stamm
+ * nicht kennt; Position 4 mit unbekanntem Werkstoff kalkuliert.
+ */
+export async function nachkalkulationsanfrage(request: APIRequestContext, kennung: string, kopf: Record<string, unknown> = {}): Promise<Mappe> {
+  const m = await anfragePerApi(request, kennung, { kundenreferenz: 'RFQ-2612', angebotsfrist: '2099-01-08', ...kopf }, [...TEILE.slice(0, 3), ['04', 'A', 'Lagerbock', 'Sonderguss XQ 17', '']])
+  const material = [{ bezeichnung: 'Rundstahl C45', art: 'Zuschnitt', werkstoff: '1.0503', form: 'StangeRund', mass1: 45, laenge: 30, dichteGcm3: 7.85, einheit: 'KG', preisEuro: 1.35 }]
+  await kalkuliere(request, m, 1, { frei: true })
+  await kalkuliere(request, m, 2, { frei: true })
+  await kalkuliere(request, m, 3, { frei: true })
+  await kalkuliere(request, m, 4, { material })
+  const aendere = async (nr: number, mehr: Record<string, unknown>) => {
+    const p = pos(await leseMappe(request, m.nummer), nr)
+    await sende(request, 'put', `${AN}/${m.id}/positionen/${p.id}`, { version: p.version, bezeichnung: p.bezeichnung, werkstoff: p.werkstoff, eigen: { staffelmengen: [80, 200, 500], hauptmenge: 80 }, ...mehr })
+  }
+  await aendere(1, {})
+  await aendere(2, { eigen: { staffelmengen: [80, 200], hauptmenge: 80 } })
+  await aendere(3, { werkstoff: 'Sonderguss XQ 17' })
+  const stand = await leseMappe(request, m.nummer)
+  await sende(request, 'post', `${AN}/${m.id}/nachkalkulation`, { positionen: [2, 3].map((nr) => ({ id: pos(stand, nr).id, version: pos(stand, nr).version })) })
+  return leseMappe(request, m.nummer)
+}
+
+/** Bild ohne Zufälliges: laufende Nummern und Tage als Platzhalter gleicher Länge. */
+export async function festeAnfragetexte(page: Page) {
+  // Das Protokoll übersteht das Zurücksetzen und wächst mit jedem Lauf.
+  await page.addStyleTag({ content: 'section:has(> header #card-aenderungen) { display: none }' })
+  await page.evaluate(async () => {
+    await document.fonts.ready
+    const fest = (s: string) => s.replace(/\b1\d{6}\b/g, '1000001').replace(/\b5\d{7}\b/g, '50000099').replace(/\b\d{1,5}\/(?=\d\b)/g, 'NN/').replace(/\d\d\.\d\d\.20\d\d/g, 'TT.MM.JJJJ').replace(/\d\d\.\d\d\.\d\d, \d\d:\d\d/g, 'TT.MM.JJ, hh:mm')
+    const titel = document.querySelector('h1')?.firstChild
+    if (titel?.nodeValue) titel.nodeValue = titel.nodeValue.replace(/^\d{1,5}(?= )/, 'NN')
+    const texte = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    while (texte.nextNode()) if (texte.currentNode.nodeValue) texte.currentNode.nodeValue = fest(texte.currentNode.nodeValue)
+  })
 }
 
 const thema = (p: Page, t: 'light' | 'dark') => p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t)
@@ -183,4 +220,26 @@ export const ANFRAGEANSICHTEN: readonly { name: string; datei: string; open: (p:
   } },
   { name: 'Arbeitsgangfolgen (KA14)', datei: 'arbeitsgangfolgen', open: async (p, t) => { await thema(p, t); await p.goto('/#/arbeitsgangfolgen'); await p.getByRole('button', { name: /^Drehteil, verzinkt/ }).click(); await expect(p.getByRole('combobox', { name: 'Fremdleistung 0030' })).toHaveText('Verzinken') } },
   { name: 'Staffelübersicht', datei: 'anfrage-staffel', open: async (p, t, m) => { const { nummer } = await m(); await thema(p, t); await p.goto(`/#/anfragen/${nummer}/staffel`); await expect(p.getByText('Noch nicht vollständig.')).toBeVisible() } },
+]
+
+/** Ansichten zur Nachkalkulation; `m` ist eine Mappe aus nachkalkulationsanfrage. */
+export const NACHKALKULATIONSANSICHTEN: typeof ANFRAGEANSICHTEN = [
+  { name: 'Nachkalkulieren lassen', datei: 'nachkalkulation-frage', open: async (p, t, m) => {
+    const { nummer } = await m()
+    await thema(p, t)
+    await p.goto(`/#/anfragen/${nummer}`)
+    await p.getByRole('button', { name: 'Befehle zu Position 1' }).click()
+    await p.getByRole('menuitem', { name: 'Nachkalkulieren lassen' }).click()
+    await expect(p.getByRole('dialog', { name: 'Nachkalkulieren lassen?' })).toBeVisible()
+  } },
+  { name: 'Positionen mit Nachkalkulation', datei: 'nachkalkulation-positionen', open: async (p, t, m) => { const { nummer } = await m(); await thema(p, t); await p.goto(`/#/anfragen/${nummer}`); await expect(p.getByText(/^Nachkalkulation angefragt/)).toHaveCount(2) } },
+  { name: 'Neue Mengen, bisher und neu', datei: 'nachkalkulation-mengen', open: async (p, t, m) => { const { nummer } = await m(); await thema(p, t); await p.goto(`/#/anfragen/${nummer}/2`); await expect(p.getByRole('button', { name: 'Übernehmen und freigeben …' })).toBeEnabled() } },
+  { name: 'Neuer Werkstoff zu prüfen', datei: 'nachkalkulation-werkstoff', open: async (p, t, m) => { const { nummer } = await m(); await thema(p, t); await p.goto(`/#/anfragen/${nummer}/3`); await expect(p.getByRole('list', { name: 'Zu prüfen' })).toBeVisible(); await expect(p.getByRole('button', { name: 'Neue Fassung anlegen' })).toBeEnabled() } },
+  { name: 'Freigabe mit ungeprüftem Werkstoff', datei: 'freigabe-werkstoff', open: async (p, t, m) => {
+    const { nummer } = await m()
+    await thema(p, t)
+    await p.goto(`/#/anfragen/${nummer}/4`)
+    await p.getByRole('button', { name: 'Freigeben', exact: true }).click()
+    await expect(p.getByRole('alertdialog')).toContainText('Werkstoff nicht geprüft.')
+  } },
 ]

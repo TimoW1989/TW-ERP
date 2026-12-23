@@ -55,6 +55,9 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
         var anfragen = ChangeTracker.Entries<AnfrageEintrag>().Where(e => e.State is EntityState.Added or EntityState.Modified).Select(e => (e.Entity.MandantNummer, e.Entity.Nummer))
             .Concat(ChangeTracker.Entries<AnfragepositionEintrag>().Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).Select(e => (e.Entity.MandantNummer, Nummer: e.Entity.Anfrage)))
             .Distinct().ToList();
+        // Die Aufgabe wechselt zwischen Position und Anfrage als Ziel: Dann gleicht sie sich ganz ab, nicht nur für die geänderten Nummern.
+        var nachkalkulation = ChangeTracker.Entries<AnfragepositionEintrag>().Any(e => e.State == EntityState.Modified && (e.Entity.Nachkalkulation is not null || e.Property(p => p.Nachkalkulation).IsModified))
+            || ChangeTracker.Entries<AnfrageEintrag>().Any(e => e.State == EntityState.Modified);
         var zeilen = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
         if (geaendert.Count + anfragen.Count > 0 && Dienst<IAufgabenanstoss>() is { } aufgaben)
         {
@@ -66,7 +69,11 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
             if (anfragen.Count > 0)
             {
                 IReadOnlyCollection<string> nummern = [.. anfragen.Select(a => a.Nummer.ToString(CultureInfo.InvariantCulture)).Distinct()];
-                foreach (var automatik in Anfrageaufgabe.Definitionen)
+                if (nachkalkulation)
+                {
+                    aufgaben.Anstossen(MandantNummer, Nachkalkulationsaufgabe.Definition.Kennung, null);
+                }
+                foreach (var automatik in Anfrageaufgabe.Definitionen.Where(d => d != Nachkalkulationsaufgabe.Definition))
                 {
                     aufgaben.Anstossen(MandantNummer, automatik.Kennung, nummern);
                 }

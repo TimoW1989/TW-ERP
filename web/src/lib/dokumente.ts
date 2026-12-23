@@ -11,6 +11,8 @@ export const indexbezug = (artikel: string, index: string): Objektbezug => ({ mo
 export const kalkulationsbezug = (nummer: number): Objektbezug => ({ modul: 'kalkulation', objektart: 'Kalkulation', schluessel: String(nummer) })
 
 export const partnerbezug = (nummer: string): Objektbezug => ({ modul: 'partner', objektart: 'Partner', schluessel: nummer })
+/** Alle Versionen einer Preisliste teilen sich die Dokumente. */
+export const preislistenbezug = (nummer: string): Objektbezug => ({ modul: 'preise', objektart: 'Preisliste', schluessel: nummer })
 
 export type Dokumentart = 'Zeichnung' | 'Step' | 'Zeugnis' | 'EMail' | 'Sonstiges' | 'Angebot'
 export const DOKUMENTART: Readonly<Record<Dokumentart, string>> = { Zeichnung: 'Zeichnung', Step: 'STEP', Zeugnis: 'Zeugnis', EMail: 'E-Mail', Sonstiges: 'Sonstiges', Angebot: 'Angebot' }

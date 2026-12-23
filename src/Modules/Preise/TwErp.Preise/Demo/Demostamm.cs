@@ -28,6 +28,10 @@ internal static class Demostamm
         new("500002", "Kundenpreise Vorjahr (Demo)", "100002", "Demokunde 10002", new(2025, 7, 1), new(2026, 6, 30), [Gruppe(1, "PE1000", "REIN", 20, 30, (0, 6.30m))]),
     ];
 
+    /// <summary>Ein vereinbarter Preis mit Staffel für einen Artikel, für den der Kunde sonst den Standardpreis zahlt.</summary>
+    public static (string Nummer, string Kundenname, Vereinbarung Vereinbarung) Vereinbart { get; } = ("V-000001", "Demokunde 10002",
+        new("100002", "70000001", null, "EUR", "STK", 100m, [new(500, 11.80m), new(1000, 11.20m)], new(2026, 7, 1), new(2030, 12, 31), "Rahmenvertrag", "D-1", Bemerkung));
+
     /// <summary>Ein Materialteuerungszuschlag für eine Sorte und seine Ausnahme für einen Kunden.</summary>
     public static IReadOnlyList<(Zuschlagsregel Regel, string? Kundenname)> Regeln { get; } =
     [

@@ -286,7 +286,7 @@ Browser-eigene Bedienelemente (`select`, `datalist`, `confirm`, `prompt`, `alert
   einem Esc heraus öffnet, ruft vorher `e.preventDefault()`, sonst schließt dasselbe Esc ihn wieder.
 - **Erfolg nach dem Löschen**: `meldeNachWechsel('Artikel … gelöscht.')` vor `onOpen(liste)` (`lib/seitenmeldung.ts`); steht über der Liste.
 - **Pfadanzeige** (`components/Pfadanzeige.tsx`, einmal in `App.tsx`): Bereich und Titel kommen aus `Transaktionscodes` im Modulmanifest
-  (`transaktionen` in `GET /api/system/ich`). Eine neue Seite braucht nur Manifest, `TCODES` und `tcodeFuer`; trägt ihre Adresse eine
+  (`transaktionen` in `GET /api/system/ich`). Eine neue Seite braucht nur Manifest, `TCODES`, `tcodeFuer` und einen Hilfetext in `lib/hilfe.ts` (ein Test meldet Fehlendes); trägt ihre Adresse eine
   technische Id, meldet sie den Namen mit `useObjektname(name)`. Den Transaktionscode im Untertitel einer Liste nicht wiederholen.
 - **Listen** (`components/Liste.tsx`): `Suchfeld` (Enter öffnet den einzigen Treffer), `Trefferzahl` direkt hinter den Filtern,
   `KeineTreffer` mit „Filter zurücksetzen“. Große Bestände seitenweise vom Server: `Sortierkopf`, `Seitenwahl`, `useListenzustand`, `useListe`
@@ -552,6 +552,8 @@ löscht nur Text.
 | POST | `` , `/{id}/positionen` | Anfrage mit Zeilen bzw. weitere Zeilen; ganz oder gar nicht, wiederholbar ohne Dublette; `dateien` (`{ eingang, zeile }`) hängen danach am Index ihres Teils, auch bei übersprungenen Zeilen; was sich nicht ablegen lässt, steht in `nichtAbgelegt` |
 | POST | `/{id}/positionen/aktion`, `/{id}/positionen/{pid}/index`, `/{id}/abschluss` | Übernehmen, Zuweisen, Rückfrage, Antwort, Nicht machbar …; Index nachreichen; Abschluss mit Grund |
 | PUT, DELETE | `/{id}`, `/{id}/positionen/{pid}` | Kopf bzw. Angaben der Position (je eigene Zeilenversion); Löschen nur ohne Positionen |
+| POST | `/{id}/nachkalkulation`, `/{id}/nachkalkulation/ruecknahme` | Geänderte Angaben nachkalkulieren lassen bzw. zurücknehmen |
+| GET, POST | `/{id}/positionen/{pid}/nachkalkulation`, `…/uebernehmen` | Bisher gegen neu; neue Angaben in die nächste Fassung (Regeln in `docs/welle7-mengen.md`) |
 
 `POST /api/kalkulation?anfrageposition=<id>` und `…/neue-version` mit `anfrageposition` verknüpfen Kalkulation und Position in einer Transaktion; bearbeitet jemand anderes die
 Position, kommt 409. `GET /api/kalkulation/bekannt?artikel=…` nennt die letzte Kalkulation je Artikel (Preis nur mit Recht).
@@ -789,6 +791,7 @@ Demodaten 900: 14 Werkstoffe (Kunststoffe mit Sorten), 26 Artikel (jede Art bele
 | GET | `/api/material/werkstoffe/stamm`, `/api/material/artikel/stamm` | Arten, Zerspanungsgruppen, Formen mit Maßfeldern, Einheiten (ohne Datenbank) |
 | GET, POST | `/api/material/werkstoffe?suche=&nummer=` | Suche (Wörter einzeln, siehe „Suche in Listen“) in Nummer, Bezeichnung, Kurzname, Werkstoffnummer, Norm; `anzahlArtikel` |
 | GET, PUT, DELETE | `/api/material/werkstoffe/{id}`, `…/aenderungen` | Nummer fest; Löschen mit Artikeln → 409 (sperren); `sorten[{ id?, bezeichnung, neuware, farben[], gesperrt }]` = ganzer neuer Stand, fehlt das Feld: unverändert; Fehler unter `sorten[i].feld` |
+| GET | `/api/system/nummern?nummer=` | Belege mit dieser Nummer, die der Benutzer sehen darf: `[{ art, bezeichnung, transaktion }]` |
 | GET, PUT | `/api/system/nummernkreise[/{kreis}]`, `…/aenderungen` | Bereich, letzte und nächste Nummer, frei, Füllgrad, Warnung; PUT `{ von, bis, warnschwelleProzent, version }` |
 | GET | `/api/material/artikelvorlagen`, `/api/material/artikel/naechste-nummer?art=` | Arten, Vorlagen mit Feldregeln (ohne Datenbank) / voraussichtliche Nummer, frei, Warnung |
 | GET, POST | `/api/material/artikel?suche=&werkstoff=&form=&art=&vorlage=&auswahl=&gesperrt=&chargenpflichtig=&nummer=` | seitenweise; `form` und `art` wiederholbar; `auswahl` = `Freigegeben` (Vorgabe), `MitVorartikeln`, `Vorartikel`, `Archiviert`, `Alle`; POST mit `vorlage`, ohne `nummer`, ohne `bezeichnung` gilt der Vorschlag (sonst 400, außer mit `material.artikelnummer.vorgeben`); Artikel mit `einheiten[{ einheit, zaehler, nenner, herkunft, einsInBasis, basisInEinheit, rechenweg }]` |
@@ -926,9 +929,20 @@ Andere Module fragen über `IPreisAuskunft.PreisAsync`; das Ergebnis trägt Prei
 | POST | `/listen/{id}/version` | neue Version als Entwurf |
 | POST | `/listen/{id}/freigeben`, `…/zurueckziehen` | `{ version, grund? }` (`preise.liste.freigeben`) |
 | POST | `/auskunft` | `{ artikel, index?, kunde?, menge, einheit, stichtag?, preismenge?, zuschnitt? }` → Preis mit Rechenweg; `zuschnitt` = `{ laengeMm, breiteMm, staerkeMm?, ausgangsdickeMm?, teileJeZuschnitt?, werkstoff?, sorte?, farbe?, oberflaeche?, dickentoleranzMm?, kante? }` statt oder zu `artikel`; `ware` beschreibt den Zuschnitt für den Beleg; `beleg` zeigt Zuschläge und Mindermenge, als wäre es ein eigener Auftrag |
-| GET, PUT | `/einstellung`, `/einstellung/aenderungen` | Verhalten bei abgelaufenem Kundenblatt, Freigabe durch eine zweite Person, Vorgabe der Basis, Rundungsstufe, Mindermenge (Ändern: `preise.regel.aendern`) |
+| GET, POST | `/vereinbarungen?suche=&kunde=`, `/vereinbarungen/pruefen`, `/{id}/beenden`, `/{id}/aenderungen` | VK19; `pruefen` schreibt nichts (Anlegen, Beenden: `preise.vereinbarung.aendern`) |
+| GET, POST | `/sammelaenderung/auswahl`, `/vorschau[/{nummer}]`, ``, `/laeufe`, `/{id}/zuruecknehmen`, `/{id}/freigeben` | VK15, alles nur mit `preise.liste.freigeben` |
+| POST | `/listen/einlesen/vorschau`, `/listen/einlesen` | CSV prüfen (Fehler je Zeile) und als Entwurf anlegen, das Original liegt im `dms` (`preise.liste.aendern`) |
+| GET | `/kunden/{nummer}` | Preisabschnitt am Kunden: Blätter, Vereinbarungen (`preise.liste.sehen`) |
+| GET, PUT | `/einstellung`, `/einstellung/aenderungen` | Verhalten bei abgelaufenem Kundenblatt, Freigabe durch eine zweite Person, Vorgabe der Basis, Rundungsstufe, Mindermenge, Vorwarnzeit vor dem Ablauf (Ändern: `preise.regel.aendern`) |
 | GET, POST, PUT, DELETE | `/regeln[/{id}]`, `/regeln/{id}/aenderungen` | Zuschläge je Kunde und Preisgruppe (Ändern: `preise.regel.aendern`) |
 
+- **Rang:** Vereinbarung (Kunde, Artikel, Index) → Kundenblatt → Standard. Eine Vereinbarung geht auch vor, wenn sie höher ist, und wird nicht mehr gerundet; unter ihrer kleinsten Menge gilt sie nicht.
+  Bei Überschneidung gilt der spätere Beginn, dann die höhere Nummer. Verglichen wird der Tag des Bestelleingangs, Anfang und Ende einschließlich.
+- **Preis aus einem Beleg festhalten:** `IPreisvereinbarung.VorschlagenAsync` zeigt je Position das Ergebnis, `AnlegenAsync` legt alle oder keine an (eigene Transaktion, idempotent je Belegart, Nummer, Version
+  und Position). Es gilt das Recht `preise.vereinbarung.aendern` des angemeldeten Benutzers; `ZuAsync` prüft kein Recht, das tut der Aufrufer.
+- **Sammeländerung:** Die Vorschau schreibt nichts. Ausführen legt je Liste eine neue Version als Entwurf an, zurücknehmen geht, bis eine davon freigegeben ist. Beginn frühestens heute, auch noch bei der Freigabe.
+- **CSV:** Mehrdeutige Zahlen („1.250“) hält der Server an, bis der Benutzer sagt, was der Punkt bedeutet; nie still umdeuten. Die Spaltenzuordnung merkt sich das System je Kopfzeile.
+- **Neue Antwort mit Kundenpreis:** immer hinter `preise.liste.sehen`; Preise gehören nicht in Aufgabentexte, Suchtreffer, Ereignisse oder Fehlermeldungen anderer Module.
 - **Belege:** Je Position `PreisAsync`, dann `Preisergebnis.Position` mit eigener `Nr` an `BelegregelnAsync`; die Zeilen kommen fertig gerundet zurück. Bei einem Nachlass den `Positionswert` vorher ändern.
   Der Mindestauftragswert kommt vom Kunden; wer `partner.konditionen.sehen` nicht hat, darf die Zeile „Mindermengenzuschlag“ nicht sehen (der Aufrufer filtert).
 - **Zuschnitt auf dem Beleg:** `Preisergebnis.Ware` nennt Material, Endmaß, Oberfläche und Kanten; `null` heißt „nicht festgelegt“ und wird nicht ersetzt.

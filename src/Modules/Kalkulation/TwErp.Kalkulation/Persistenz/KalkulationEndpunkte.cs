@@ -344,7 +344,7 @@ internal static class KalkulationEndpunkte
                 {
                     return AnfrageAntworten.Gesperrt($"Position {position.Position} hat inzwischen Kalkulation {vorhanden}. Bitte neu laden.");
                 }
-                Kalkulationsbezug.Anhaengen(db, position, naechste, ich);
+                await Kalkulationsbezug.AnhaengenAsync(db, position, naechste, ich, ct);
             }
             var (transaktion, veraltet) = await Unterteilbestand.SperrenAsync(db, vorbereitet!, null, naechste, ct);
             if (veraltet is not null)

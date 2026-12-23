@@ -26,7 +26,7 @@ export function Positionsliste({ mappe, position, ich }: { mappe: Anfragemappe; 
       <ul ref={liste} className="tw-pos-liste">
         {mappe.positionen.map((p) => {
           const zeiten = zeitenText(p.zeiten)
-          const stand = [POSITIONSSTATUS[p.status], istFremd(p, ich) ? p.bearbeiter : null, zeiten].filter(Boolean).join(', ')
+          const stand = [POSITIONSSTATUS[p.status], p.nachkalkulation?.stand === 'Angefragt' ? 'Nachkalkulation angefragt' : null, istFremd(p, ich) ? p.bearbeiter : null, zeiten].filter(Boolean).join(', ')
           return (
             <li key={p.id}>
               <a className="tw-pos-zeile" href={hrefFor({ page: 'anfrage-position', nummer: mappe.nummer, position: p.position })} aria-current={p.position === position ? 'page' : undefined} data-status={p.status} data-fremd={istFremd(p, ich) || undefined}

@@ -26,7 +26,7 @@ internal static class EinstellungEndpunkte
     /// <summary>Einstellung des Mandanten oder die Vorgaben ab Werk (dann mit Version 0).</summary>
     public static async Task<EinstellungEintrag> LesenAsync(PreiseDbContext db, CancellationToken ct) => await db.Einstellungen.AsNoTracking().FirstOrDefaultAsync(ct) ?? new();
 
-    private static EinstellungAusgabe Ausgabe(EinstellungEintrag e) => new(e.AbgelaufenesKundenblatt, e.FreigabeDurchAndere, e.Basisvorgabe, e.Rundung, e.Mindermenge, e.Mindermengenpauschale, e.Version);
+    private static EinstellungAusgabe Ausgabe(EinstellungEintrag e) => new(e.AbgelaufenesKundenblatt, e.FreigabeDurchAndere, e.Basisvorgabe, e.Rundung, e.Mindermenge, e.Mindermengenpauschale, e.VorwarnzeitTage, e.Version);
 
     private static async Task<IResult> Aendern(EinstellungEingabe e, PreiseDbContext db, CancellationToken ct)
     {
@@ -56,6 +56,10 @@ internal static class EinstellungEndpunkte
         {
             fehler["mindermengenpauschale"] = "Einen Betrag größer als 0 mit höchstens zwei Nachkommastellen angeben.";
         }
+        if (e.VorwarnzeitTage is < 1 or > Preisblattfrist.VorwarnzeitMax)
+        {
+            fehler["vorwarnzeitTage"] = $"1 bis {Preisblattfrist.VorwarnzeitMax} Tage.";
+        }
         if (fehler.Count > 0)
         {
             return Antworten.Ungueltig(Was, fehler);
@@ -72,6 +76,7 @@ internal static class EinstellungEndpunkte
         (satz.AbgelaufenesKundenblatt, satz.FreigabeDurchAndere, satz.Basisvorgabe) = (e.AbgelaufenesKundenblatt!.Value, e.FreigabeDurchAndere ?? false, e.Basisvorgabe!);
         (satz.Rundung, satz.Mindermenge) = (e.Rundung!.Value, e.Mindermenge!.Value);
         satz.Mindermengenpauschale = satz.Mindermenge == Mindermengenart.Pauschale ? e.Mindermengenpauschale : null;
+        satz.VorwarnzeitTage = e.VorwarnzeitTage ?? satz.VorwarnzeitTage;
         satz.GeaendertAm = DateTimeOffset.UtcNow;
         try
         {

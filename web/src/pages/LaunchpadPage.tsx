@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Aufgabenvorrat } from '../components/Aufgabenvorrat'
+import { Leitungsuebersicht } from '../components/Leitungsuebersicht'
 import { getAnfragen } from '../lib/anfragen'
 import { getKalkulationen, type Ich } from '../lib/api'
 import { formatNumber } from '../lib/format'
@@ -26,6 +27,8 @@ const GRUPPEN: Gruppe[] = [
       { title: 'Preisauskunft', sub: 'Verkaufspreis je Kunde, mit Herkunft', tcode: 'VK33', route: { page: 'preisauskunft' } },
       // Anlegen (VK11) aus der Liste.
       { title: 'Preislisten', sub: 'Standardpreise und Preisblätter der Kunden', tcode: 'VK12', route: { page: 'preislisten' } },
+      { title: 'Vereinbarte Preise', sub: 'Preise je Kunde und Artikel aus Angebot oder Bestellung', tcode: 'VK19', route: { page: 'vereinbarungen' } },
+      { title: 'Preise ändern', sub: 'Viele Listen um Prozent oder Betrag, mit Vorschau', tcode: 'VK15', route: { page: 'preise-aendern' } },
       { title: 'Angebote', sub: 'Aus Anfragen anlegen, Staffel und Nachlass, PDF', tcode: 'VA22', route: { page: 'angebote' } },
     ],
   },
@@ -137,6 +140,7 @@ export function LaunchpadPage({ ich, onOpen }: { ich: Ich | null; onOpen: (r: Ro
   return (
     <div className="tw-launchpad">
       <h1 className="tw-visually-hidden">Startseite</h1>
+      {ich ? <Leitungsuebersicht ich={ich} /> : null}
       {ich ? <Aufgabenvorrat ich={ich} /> : null}
       {ich ? <Zuletzt ich={ich} /> : null}
       <div className="tw-tilegroup-row">

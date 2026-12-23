@@ -21,8 +21,10 @@ public sealed record Versionszeile(
     DateTimeOffset? FreigegebenAm, string? FreigegebenVon, string? Index, int Preiseinheit, IReadOnlyList<Staffelstufe> Staffel);
 
 /// <summary>Versionsstand der Kalkulation; <paramref name="Freigabehindernisse"/> (Feld → Klartext) nur in Arbeit, leer = freigebbar.</summary>
-/// <param name="Freigabewarnungen">Steht der Freigabe nicht entgegen, verlangt aber einen Grund (abweichender Werkstoff); nur in Arbeit.</param>
-public sealed record Versionsangaben(int Versionsnummer, Versionsstatus Status, IReadOnlyDictionary<string, string> Freigabehindernisse, IReadOnlyList<Versionszeile> Versionen, IReadOnlyList<string> Freigabewarnungen);
+/// <param name="Freigabewarnungen">Steht der Freigabe nicht entgegen, verlangt aber einen Grund (abweichender Werkstoff, geänderte Anfrage); nur in Arbeit.</param>
+/// <param name="Freigabehinweise">Was sich nicht prüfen ließ; die Freigabe verlangt eine Bestätigung; nur in Arbeit.</param>
+public sealed record Versionsangaben(int Versionsnummer, Versionsstatus Status, IReadOnlyDictionary<string, string> Freigabehindernisse, IReadOnlyList<Versionszeile> Versionen, IReadOnlyList<string> Freigabewarnungen,
+    IReadOnlyList<Werkstoffhinweis> Freigabehinweise);
 
 /// <summary>Artikel des Teils, wie er heute im Stamm steht.</summary>
 /// <param name="Indexstatus">Status des kalkulierten Index; null = am Artikel nicht (mehr) vorhanden.</param>
@@ -42,7 +44,8 @@ public sealed record Materialabgleich(int Position, decimal? RichtpreisEuro, Dat
 /// <paramref name="Heute"/> = mit heutigen Sätzen und Richtpreisen statt denen von damals, <paramref name="Anfrageposition"/> = Position, die sie bekommt (mit deren Mengen).
 /// </summary>
 /// <param name="Teile">Nur beim Freigeben: Unterteile in Arbeit, die mit freigegeben werden, genau wie die Vorschau sie gezeigt hat; null = nur diese Kalkulation.</param>
-public sealed record Versionsaktion(int Version, string? Grund = null, string? Index = null, bool Heute = false, Guid? Anfrageposition = null, IReadOnlyList<Teilfreigabe>? Teile = null);
+/// <param name="Bestaetigt">Nur beim Freigeben: Der Benutzer hat gesehen, was sich nicht prüfen ließ (<see cref="Versionsangaben.Freigabehinweise"/>).</param>
+public sealed record Versionsaktion(int Version, string? Grund = null, string? Index = null, bool Heute = false, Guid? Anfrageposition = null, IReadOnlyList<Teilfreigabe>? Teile = null, bool Bestaetigt = false);
 
 /// <summary>Unterteil, das mit freigegeben wird; <paramref name="Version"/> = gelesene Zeilenversion.</summary>
 public sealed record Teilfreigabe(int Nummer, int Versionsnummer, int Version);
@@ -50,12 +53,14 @@ public sealed record Teilfreigabe(int Nummer, int Versionsnummer, int Version);
 /// <summary>Zeile der Vorschau „Teile mit freigeben“.</summary>
 /// <param name="Loest">Bisher freigegebene Version, die dadurch abgelöst wird.</param>
 /// <param name="Hindernisse">Was der einzelnen Freigabe entgegensteht (Feld → Klartext); offene Unterteile, die selbst in der Vorschau stehen, zählen nicht.</param>
-public sealed record Freigabezeile(int Nummer, int Versionsnummer, int Version, string Bezeichnung, string? Artikel, string? Index, int? Loest, IReadOnlyDictionary<string, string> Hindernisse, IReadOnlyList<string> Warnungen);
+public sealed record Freigabezeile(int Nummer, int Versionsnummer, int Version, string Bezeichnung, string? Artikel, string? Index, int? Loest, IReadOnlyDictionary<string, string> Hindernisse, IReadOnlyList<string> Warnungen,
+    IReadOnlyList<Werkstoffhinweis> Hinweise);
 
 /// <summary>Freigabe einer Baugruppe samt Teilen: jedes Teil vor der Baugruppe, in der es steckt. Freigeben lässt sich nur alles zusammen.</summary>
 /// <param name="Hindernisse">An der Baugruppe selbst.</param>
 /// <param name="Warnungen">An der Baugruppe selbst; mit Warnungen, auch an einem Teil, verlangt die Freigabe einen Grund.</param>
-public sealed record Freigabevorschau(IReadOnlyList<Freigabezeile> Teile, IReadOnlyDictionary<string, string> Hindernisse, IReadOnlyList<string> Warnungen);
+/// <param name="Hinweise">An der Baugruppe selbst; mit Hinweisen, auch an einem Teil, verlangt die Freigabe eine Bestätigung.</param>
+public sealed record Freigabevorschau(IReadOnlyList<Freigabezeile> Teile, IReadOnlyDictionary<string, string> Hindernisse, IReadOnlyList<string> Warnungen, IReadOnlyList<Werkstoffhinweis> Hinweise);
 
 /// <summary>Versionen einer Kalkulation: freigeben, verwerfen, neue Version (Konzept 3.1).</summary>
 internal static class VersionEndpunkte
@@ -102,6 +107,12 @@ internal static class VersionEndpunkte
         {
             return Ungueltig(new() { ["grund"] = $"{string.Join(" ", warnungen.Values)} {grundfehler}" }, "Freigabe nur mit Grund");
         }
+        // Was sich nicht prüfen ließ, sieht der Kalkulator vorher; ohne Bestätigung gäbe er im Glauben frei, der Werkstoff stimme.
+        var ungeprueft = stand.Teile.Select(t => (t.Nummer, t.Hinweise)).Append((eintrag!.Nummer, stand.Hinweise)).Where(h => h.Item2.Count > 0).ToDictionary(h => h.Item1, h => string.Join(" ", h.Item2.Select(x => x.Text)));
+        if (ungeprueft.Count > 0 && !e.Bestaetigt)
+        {
+            return Ungueltig(new() { ["bestaetigt"] = $"{string.Join(" ", ungeprueft.Values.Distinct())} Bitte bestätigen, dass das Material stimmt." }, "Freigabe nur mit Bestätigung");
+        }
         var jetzt = DateTimeOffset.UtcNow;
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         try
@@ -110,6 +121,10 @@ internal static class VersionEndpunkte
             foreach (var t in teile.Append(eintrag!).Where(t => warnungen.ContainsKey(t.Nummer)))
             {
                 Aenderungsprotokoll.Hinweis(db, "Kalkulation", t.Nummer.ToString(CultureInfo.InvariantCulture), $"Version {t.Versionsnummer} freigegeben trotz Warnung. {warnungen[t.Nummer]} Grund: {e.Grund!.Trim()}");
+            }
+            foreach (var t in teile.Append(eintrag!).Where(t => ungeprueft.ContainsKey(t.Nummer)))
+            {
+                Aenderungsprotokoll.Hinweis(db, "Kalkulation", t.Nummer.ToString(CultureInfo.InvariantCulture), $"Version {t.Versionsnummer} freigegeben, Material bestätigt. {ungeprueft[t.Nummer]}");
             }
             foreach (var t in teile)
             {
@@ -144,7 +159,7 @@ internal static class VersionEndpunkte
         eintrag.FreigegebenAm = jetzt;
         eintrag.FreigegebenVon = KalkulationEndpunkte.Benutzer(dienste);
         Weiter(db, eintrag, gelesen, jetzt);
-        await Kalkulationsbezug.NachziehenAsync(db, eintrag.Nummer, [Versionsstatus.Freigegeben], ct);
+        await Kalkulationsbezug.NachziehenAsync(db, eintrag.Nummer, [Versionsstatus.Freigegeben], ct, eintrag.Versionsnummer);
         db.Veroeffentlichen(new KalkulationFreigegeben(eintrag.Nummer, eintrag.Versionsnummer, eintrag.Artikel!, eintrag.Zeichnungsindex!, eintrag.Kunde));
         await db.SaveChangesAsync(ct);
     }
@@ -163,10 +178,13 @@ internal static class VersionEndpunkte
         foreach (var t in teile)
         {
             zeilen.Add(new(t.Nummer, t.Versionsnummer, t.Version, t.Bezeichnung, t.Artikel, t.Zeichnungsindex, bisher.TryGetValue(t.Nummer, out var v) ? v : null,
-                await HindernisseAsync(t, t.LeseSchnappschuss(), dienste, ct, mit), await Teilwerkstoff.WarnungenAsync(t, dienste, ct)));
+                await HindernisseAsync(t, t.LeseSchnappschuss(), dienste, ct, mit), await WarnungenAsync(t, dienste, ct), await Teilwerkstoff.HinweiseAsync(t, dienste, ct)));
         }
-        return new(zeilen, await HindernisseAsync(baugruppe, baugruppe.LeseSchnappschuss(), dienste, ct, mit), await Teilwerkstoff.WarnungenAsync(baugruppe, dienste, ct));
+        return new(zeilen, await HindernisseAsync(baugruppe, baugruppe.LeseSchnappschuss(), dienste, ct, mit), await WarnungenAsync(baugruppe, dienste, ct), await Teilwerkstoff.HinweiseAsync(baugruppe, dienste, ct));
     }
+
+    private static async Task<IReadOnlyList<string>> WarnungenAsync(KalkulationEintrag k, IServiceProvider dienste, CancellationToken ct) =>
+        [.. await Nachkalkulationen.WarnungenAsync(k, dienste.GetRequiredService<KalkulationDbContext>(), ct), .. await Teilwerkstoff.WarnungenAsync(k, dienste, ct)];
 
     /// <summary>Unterteile in Arbeit aller Ebenen, jedes einmal und vor der Baugruppe, in der es steckt. Unter einem freigegebenen Teil ist nichts mehr offen.</summary>
     private static async Task<List<KalkulationEintrag>> OffeneTeileAsync(KalkulationDbContext db, KalkulationEintrag baugruppe, CancellationToken ct)
@@ -218,9 +236,9 @@ internal static class VersionEndpunkte
 
     /// <summary>
     /// Neue Version aus einer freigegebenen, abgelösten oder verworfenen: alle Eingaben mit ihrem Stand; gerechnet wird mit demselben
-    /// Schema, der Preis bleibt also gleich, bis jemand etwas ändert.
+    /// Schema, der Preis bleibt also gleich, bis jemand etwas ändert. Hat der Vertrieb die Position seither geändert, gelten ihre neuen Angaben.
     /// </summary>
-    private static async Task<IResult> NeueVersion(Guid id, Versionsaktion? e, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
+    internal static async Task<IResult> NeueVersion(Guid id, Versionsaktion? e, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
     {
         var vorlage = await KalkulationEndpunkte.Laden(db, id, ct);
         if (vorlage is null)
@@ -250,14 +268,26 @@ internal static class VersionEndpunkte
             {
                 return AnfrageAntworten.Gesperrt($"Position {position.Position} hat schon Kalkulation {andere}.");
             }
-            var mengen = position.Vorgabe(await db.Anfragen.AsNoTracking().FirstAsync(a => a.Id == position.AnfrageId, ct));
+            var kopf = await db.Anfragen.FirstAsync(a => a.Id == position.AnfrageId, ct);
+            if (position.Kalkulation is not null)
+            {
+                auftrag = await NachkalkulierenAsync(auftrag, position, kopf, vorlage, dienste, ct);
+            }
+            var mengen = position.Vorgabe(kopf);
             auftrag = auftrag with { Losgroesse = mengen.Hauptmenge, Staffelmengen = mengen.Staffelmengen, Preiseinheit = mengen.Preiseinheit };
         }
+        else if ((await Kalkulationsbezug.OffeneAsync(db, vorlage.Nummer, ct)) is [var einzige] && await db.Anfragen.FirstAsync(a => a.Id == einzige.AnfrageId, ct) is var kopf
+            && Nachkalkulationen.Offen(einzige, kopf, Nachkalkulationen.Vergleich(vorlage)).Count > 0)
+        {
+            // Aus KA02 statt aus der Anfrage begonnen: Mit den alten Mengen fiele erst beim Anbieten auf, dass Preise fehlen.
+            auftrag = await NachkalkulierenAsync(auftrag, einzige, kopf, vorlage, dienste, ct);
+        }
+        var neuerIndex = Materialstamm.Leer(e.Index) ?? (auftrag.Teil?.Index == vorlage.Zeichnungsindex ? null : auftrag.Teil?.Index);
         if (e.Heute)
         {
-            (auftrag, _) = await TeilEndpunkte.AufHeuteAsync(auftrag, Materialstamm.Leer(e.Index), db, dienste, ct);
+            (auftrag, _) = await TeilEndpunkte.AufHeuteAsync(auftrag, neuerIndex, db, dienste, ct);
         }
-        if (Materialstamm.Leer(e.Index) is { } index)
+        if (neuerIndex is { } index)
         {
             var (teil, fehlt) = await Materialstamm.TeilAsync(auftrag.Teil! with { Index = index }, vorlage.ZuAuftrag().Teil, dienste, ct);
             if (fehlt is not null)
@@ -296,7 +326,7 @@ internal static class VersionEndpunkte
         db.Kalkulationen.Add(neu);
         if (position is not null)
         {
-            Kalkulationsbezug.Anhaengen(db, position, neu.Nummer, ich);
+            await Kalkulationsbezug.AnhaengenAsync(db, position, neu.Nummer, ich, ct);
         }
         await Kalkulationsbezug.NachziehenAsync(db, neu.Nummer, [.. alle.Select(k => k.Status), Versionsstatus.InArbeit], ct);
         try
@@ -313,6 +343,20 @@ internal static class VersionEndpunkte
             return Unveraenderlich("Eine neue Version ist inzwischen angelegt. Bitte neu laden.");
         }
         return Results.Created($"/api/kalkulation/{neu.Id}", await KalkulationEndpunkte.Detail(neu, dienste, ct));
+    }
+
+    /// <summary>Neue Angaben der Position in den Auftrag; die Position gilt damit als nachkalkuliert, sobald gesichert ist.</summary>
+    private static async Task<Kalkulationsauftrag> NachkalkulierenAsync(Kalkulationsauftrag auftrag, AnfragepositionEintrag p, AnfrageEintrag kopf, KalkulationEintrag vorlage, IServiceProvider dienste, CancellationToken ct)
+    {
+        var bisher = Nachkalkulationen.Vergleich(vorlage);
+        var offen = Nachkalkulationen.Offen(p, kopf, bisher);
+        if (offen.Count == 0)
+        {
+            return auftrag;
+        }
+        var (neu, _) = await NachkalkulationEndpunkte.UebertragenAsync(auftrag, offen, p.Angefragt(kopf), p.Artikel, dienste, ct);
+        Nachkalkulationen.Uebernehmen(p, kopf, bisher);
+        return neu;
     }
 
     private static async Task<(KalkulationEintrag? Eintrag, IResult? Problem)> OffeneAsync(Guid id, Versionsaktion? e, KalkulationDbContext db, CancellationToken ct)
@@ -358,7 +402,7 @@ internal static class VersionEndpunkte
                 return new Versionszeile(x.Id, x.Versionsnummer, x.Status, x.Aenderungsgrund, x.Verwerfungsgrund, x.GeaendertAm, x.FreigegebenAm, x.FreigegebenVon, x.Zeichnungsindex, x.Preiseinheit,
                     s is null ? [] : s.Staffel ?? [new Staffelstufe(s.Losgroesse, s.HerstellkostenJeStueck * s.Losgroesse, 0m, s.Preiseinheit, s.PreisJePreiseinheit, s.Positionswert, s.VerkaufspreisJeStueck * s.Losgroesse)]);
             })],
-            k.Status == Versionsstatus.InArbeit ? await Teilwerkstoff.WarnungenAsync(k, dienste, ct) : []);
+            k.Status == Versionsstatus.InArbeit ? await WarnungenAsync(k, dienste, ct) : [], k.Status == Versionsstatus.InArbeit ? await Teilwerkstoff.HinweiseAsync(k, dienste, ct) : []);
     }
 
     internal static async Task<Teilhinweis?> TeilhinweisAsync(Teilbezug? teil, IServiceProvider dienste, CancellationToken ct)

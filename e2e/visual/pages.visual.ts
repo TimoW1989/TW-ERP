@@ -1,9 +1,10 @@
-﻿import { ANONYM, DEV_MIT_PARTNER, expect, openAnmeldung, openKalkulation, openLaunchpad, test } from '../fixtures'
+﻿import { ANONYM, DEV_MIT_PARTNER, expect, openAnmeldung, openKalkulation, test } from '../fixtures'
+import { openLeitung } from '../leitung-ansichten'
 
 // Visuelle Regression: Launchpad und Kalkulation in Hell und Dunkel (1707Ã—960).
 for (const theme of ['light', 'dark'] as const) {
   test(`Launchpad ${theme}`, async ({ page }) => {
-    await openLaunchpad(page, theme)
+    await openLeitung(page, theme)
     await page.waitForLoadState('networkidle')
     await page.evaluate(() => document.fonts.ready)
     await expect(page).toHaveScreenshot(`launchpad-${theme}.png`)

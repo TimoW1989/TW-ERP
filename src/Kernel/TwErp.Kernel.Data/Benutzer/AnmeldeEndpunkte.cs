@@ -466,6 +466,7 @@ public static class BenutzerEndpunkte
         Kern.Mengeneinheiten.Map(system);
         Kern.Nummernkreispflege.Map(system);
         Kern.Automatikpflege.Map(system);
+        Suche.Nummernauskunft.Map(system);
         return app;
     }
 

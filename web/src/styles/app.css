@@ -134,7 +134,7 @@ h1, h2, p { margin: 0; }
 .tw-strip-negative { background: var(--negative-soft); color: var(--ink); }
 
 /* Launchpad */
-.tw-launchpad { padding: var(--space-5) var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
+.tw-launchpad { padding: var(--space-4) var(--space-6); display: flex; flex-direction: column; gap: var(--space-3); }
 .tw-group-title {
   font-size: var(--text-title-m-size);
   line-height: var(--text-title-m-line);
@@ -181,6 +181,17 @@ button.tw-tile:hover { border-color: var(--accent); }
 /* Meine Aufgaben auf der Startseite: gleiche Zeile, die Frist vorn; „überfällig“ auch als Wort. */
 .tw-vorrat .tw-btn { max-width: 440px; }
 .tw-vorrat-faellig { color: var(--negative); font-weight: 600; }
+/* Leitungsübersicht der Startseite: je Bereich eine Spalte, Zahlen und Zuständige als Links; Dringendes sagt auch das Wort. */
+.tw-leitung { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); }
+.tw-leitung ul { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-7); list-style: none; margin: 0; padding: 0; min-width: 0; }
+.tw-leitung li { display: grid; grid-template-columns: auto 1fr; column-gap: var(--space-3); min-width: 0; }
+.tw-leitung h3 { font: inherit; font-weight: 600; margin: 0; }
+.tw-leitung p { margin: 0; display: flex; flex-wrap: wrap; gap: 0 var(--space-3); min-width: 0; }
+.tw-leitung li p { grid-column: 2; }
+.tw-leitung-bei { font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+/* Auf der Seitenfläche ist die Akzentfarbe zu hell für Text: Textfarbe, unterstrichen. */
+.tw-leitung .tw-link { color: var(--ink); text-decoration: underline; }
+.tw-leitung .tw-leitung-dringend { color: var(--negative); }
 /* Pfadanzeige über dem Seitenkopf, gleiche Fläche; der Kopf rückt darunter zusammen. */
 .tw-pfad { background: var(--surface); padding: var(--space-3) var(--space-5) 0; font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--ink-muted); }
 .tw-pfad ol { display: flex; flex-wrap: wrap; gap: var(--space-1); list-style: none; margin: 0; padding: 0; }
@@ -356,7 +367,7 @@ button.tw-tile:hover { border-color: var(--accent); }
 }
 
 /* ---------- Ressourcen: Liste, Objektseite mit Formular, Meldungen ---------- */
-.tw-tilegroup-row { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-7); }
+.tw-tilegroup-row { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-7); }
 .tw-link { color: var(--accent); text-decoration: none; font-weight: 600; }
 .tw-link:hover { text-decoration: underline; }
 /* Link-Optik auf einer Schaltfläche (z. B. „übernehmen“): ohne Hintergrund und Rahmen des Browsers. */
@@ -683,6 +694,8 @@ td.tw-ag-herkunft .tw-badge { padding-inline: var(--space-1); }
 .tw-mat-tabelle > * > tr > :first-child { padding-left: var(--space-4); }
 .tw-mat-nr { width: 140px; }
 .tw-mat-einheit { width: 104px; }
+.tw-nk-liste, .tw-nk-pruefen { margin: 0; padding-left: var(--space-4); }
+.tw-nk-pruefen { margin-top: var(--space-2); color: var(--warning); }
 .tw-wiederholteil-raster { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: var(--space-4); align-items: start; margin-top: var(--space-2); }
 @media (max-width: 1100px) { .tw-wiederholteil-raster { grid-template-columns: minmax(0, 1fr); } }
 .tw-ag-tabelle .tw-auswahl-key { width: 100%; }
@@ -790,6 +803,24 @@ fieldset.tw-nur-lesen .tw-wachsend > textarea { border-color: var(--line); }
 .tw-frage { max-width: 480px; }
 .tw-frage-formular { width: 640px; max-width: calc(100vw - 48px); }
 .tw-frage[open] { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5); }
+/* Auswahl bei gleicher Nummer: je Beleg ein Knopf über die ganze Breite. */
+.tw-belegwahl { display: flex; flex-direction: column; gap: var(--space-2); list-style: none; margin: 0; padding: 0; }
+.tw-belegwahl .tw-btn { width: 100%; justify-content: flex-start; gap: var(--space-3); min-width: 0; }
+/* Hilfe: links die Seite, rechts alle Anwendungen; auf schmalen Fenstern untereinander. */
+.tw-frage-formular:has(> .tw-hilfe) { width: 920px; }
+.tw-hilfe { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: var(--space-4) var(--space-6); min-height: 0; overflow: auto; }
+.tw-hilfe section { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.tw-hilfe h3 { margin: 0; font: inherit; font-weight: 600; }
+.tw-hilfe section > ol { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-1); }
+.tw-hilfe ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.tw-hilfe dl { margin: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.tw-hilfe dl > div { display: grid; grid-template-columns: 96px 1fr; gap: var(--space-2); }
+.tw-hilfe dd { margin: 0; }
+.tw-hilfe kbd { font: inherit; font-weight: 600; }
+.tw-hilfe-liste { height: 340px; overflow: auto; }
+.tw-hilfe-liste ul { gap: var(--space-2); }
+.tw-hilfe-liste li > span { display: block; color: var(--ink-muted); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+.tw-hilfe-liste:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .tw-frage-titel { font-size: var(--text-title-m-size); line-height: var(--text-title-m-line); font-weight: var(--text-title-m-weight); }
 .tw-frage-liste { max-height: 240px; overflow: auto; }
 .tw-frage-liste p { margin: 0; }
@@ -1389,6 +1420,29 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vk-beleg h3 { margin: 0 0 var(--space-1); }
 .tw-vk-beleg .tw-caption { display: block; }
 .tw-vk-einstellungen { margin: 0; padding-left: var(--space-4); }
+.tw-vk-daten { display: grid; grid-template-columns: minmax(96px, 160px) minmax(0, 1fr); gap: var(--space-2) var(--space-4); margin: 0; padding: var(--space-3) var(--space-4); }
+.tw-vk-daten dt { color: var(--ink-muted); }
+.tw-vk-daten dd { margin: 0; }
+.tw-vk-kunde > ul { list-style: none; margin: 0 0 var(--space-3); padding: 0; }
+.tw-vk-kunde > ul > li { padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+.tw-vk-kunde li > .tw-caption { display: block; }
+.tw-vk-ende { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
+.tw-form-grid.tw-vk-sammel { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.tw-vk-suche { padding: var(--space-3) var(--space-4); }
+.tw-vk-stellen { margin-top: var(--space-3); }
+.tw-vk-druckseite { padding: var(--space-3) var(--space-5); }
+.tw-vk-blatt { max-width: 800px; margin-top: var(--space-3); padding: var(--space-5); background: var(--surface); }
+.tw-vk-blatt h1 { margin: 0 0 var(--space-2); }
+.tw-vk-blatt header, .tw-vk-blatt footer { margin: var(--space-3) 0; }
+.tw-vk-absender { margin: 0 0 var(--space-3); font-weight: 600; }
+.tw-vk-ungueltig { display: inline-block; margin: 0; padding: var(--space-1) var(--space-3); border: 2px solid currentcolor; font-weight: 600; }
+@media print {
+  .tw-shellzeile, .tw-shell-linie, .tw-strip-shell, .tw-pfad, .tw-seitenmeldung, .tw-nicht-drucken { display: none; }
+  .tw-vk-druckseite { padding: 0; }
+  .tw-vk-blatt { max-width: none; margin: 0; padding: 0; }
+  .tw-vk-blatt tr { break-inside: avoid; }
+  .tw-vk-blatt thead { display: table-header-group; }
+}
 .tw-vk-staffel { list-style: none; margin: 0; padding: 0; }
 .tw-vk-staffel li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--space-2); white-space: nowrap; }
 .tw-vk-ergebnis, .tw-vk-herkunft { display: flex; flex-direction: column; gap: var(--space-3); }

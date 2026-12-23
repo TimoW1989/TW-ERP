@@ -6,6 +6,7 @@ using TwErp.Kernel.Data.Suche;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
 using TwErp.Preise.Domain;
+using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Preise.Persistenz;
 
@@ -21,6 +22,34 @@ internal sealed class PreiseDbContext(DbContextOptions<PreiseDbContext> options,
 
     public DbSet<EinstellungEintrag> Einstellungen => Set<EinstellungEintrag>();
 
+    public DbSet<VereinbarungEintrag> Vereinbarungen => Set<VereinbarungEintrag>();
+
+    public DbSet<SammellaufEintrag> Sammellaeufe => Set<SammellaufEintrag>();
+
+    public DbSet<EinlesezuordnungEintrag> Einlesezuordnungen => Set<EinlesezuordnungEintrag>();
+
+    /// <summary>Geänderte Listen melden, damit die Aufgabe zum Ablauf gleich folgt; gerechnet wird im Hintergrund. Eine neue Vorwarnzeit betrifft alle.</summary>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        ChangeTracker.DetectChanges();
+        static bool Geaendert(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry e) => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted;
+        var listen = ChangeTracker.Entries<PreislisteEintrag>().Where(Geaendert).Select(e => (e.Entity.MandantNummer, e.Entity.Nummer)).ToList();
+        var alle = ChangeTracker.Entries<EinstellungEintrag>().Where(Geaendert).Select(e => e.Entity.MandantNummer).ToList();
+        var zeilen = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        if (listen.Count + alle.Count > 0 && Dienst<IAufgabenanstoss>() is { } aufgaben)
+        {
+            foreach (var m in alle)
+            {
+                aufgaben.Anstossen(m, Preisblattaufgaben.Definition.Kennung, null);
+            }
+            foreach (var m in listen.GroupBy(l => l.MandantNummer))
+            {
+                aufgaben.Anstossen(m.Key, Preisblattaufgaben.Definition.Kennung, [.. m.Select(l => l.Nummer).Distinct()]);
+            }
+        }
+        return zeilen;
+    }
+
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<PreislisteEintrag>(l =>
@@ -31,6 +60,8 @@ internal sealed class PreiseDbContext(DbContextOptions<PreiseDbContext> options,
             // Je Liste höchstens ein Entwurf: Zwei gleichzeitige „Neue Version“ ergeben nicht zwei.
             l.HasIndex(x => new { x.MandantNummer, x.Nummer }).IsUnique().HasFilter("status = 'Entwurf'").HasDatabaseName("ix_preisliste_entwurf");
             l.HasIndex(x => new { x.MandantNummer, x.Kunde });
+            l.HasIndex(x => x.LaufId).HasFilter("lauf_id IS NOT NULL");
+            l.HasOne<SammellaufEintrag>().WithMany().HasForeignKey(x => x.LaufId).OnDelete(DeleteBehavior.SetNull);
             l.Ignore(x => x.Kennung);
             l.Property(x => x.Nummer).HasMaxLength(Listenregeln.NummerMaxLaenge).IsRequired();
             l.Property(x => x.Bezeichnung).HasMaxLength(Listenregeln.BezeichnungMaxLaenge).IsRequired();
@@ -110,7 +141,62 @@ internal sealed class PreiseDbContext(DbContextOptions<PreiseDbContext> options,
             e.Property(x => x.Rundung).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Mindermenge).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Mindermengenpauschale).HasPrecision(18, 2);
+            e.Property(x => x.VorwarnzeitTage).HasDefaultValue(Preisblattfrist.VorwarnzeitAbWerk).ValueGeneratedNever();
             e.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<VereinbarungEintrag>(v =>
+        {
+            v.ToTable("vereinbarung");
+            v.HasKey(x => x.Id);
+            v.HasIndex(x => new { x.MandantNummer, x.Nummer }).IsUnique();
+            v.HasIndex(x => new { x.MandantNummer, x.Kunde, x.Artikel });
+            v.HasIndex(x => x.Artikel);
+            // Ein Beleg legt je Position eine Vereinbarung an, auch wenn zwei gleichzeitig bestätigen.
+            v.HasIndex(x => new { x.MandantNummer, x.Belegschluessel }).IsUnique().HasFilter("belegschluessel IS NOT NULL AND NOT zurueckgezogen").HasDatabaseName("ix_vereinbarung_beleg");
+            v.Ignore(x => x.Stufen);
+            v.Property(x => x.Nummer).HasMaxLength(Listenregeln.NummerMaxLaenge).IsRequired();
+            v.Property(x => x.Kunde).HasMaxLength(Listenregeln.NummerMaxLaenge).IsRequired();
+            v.Property(x => x.Kundenname).HasMaxLength(100).IsRequired();
+            v.Property(x => x.Artikel).HasMaxLength(Listenregeln.SchluesselMaxLaenge).IsRequired();
+            v.Property(x => x.ArtikelIndex).HasMaxLength(Listenregeln.SchluesselMaxLaenge);
+            v.Property(x => x.Waehrung).HasMaxLength(3).IsRequired();
+            v.Property(x => x.Basis).HasMaxLength(8).IsRequired();
+            v.Property(x => x.Preismenge).HasPrecision(18, 6);
+            v.Property(x => x.Staffel).HasColumnType("jsonb").IsRequired();
+            v.Property(x => x.Beleg).HasMaxLength(200).IsRequired();
+            v.Property(x => x.Belegschluessel).HasMaxLength(200);
+            v.Property(x => x.Objektmodul).HasMaxLength(40);
+            v.Property(x => x.Objektart).HasMaxLength(40);
+            v.Property(x => x.Objektschluessel).HasMaxLength(100);
+            v.Property(x => x.MaterialgewichtKg).HasPrecision(18, 6);
+            v.Property(x => x.Materialbasispreis).HasPrecision(18, 6);
+            v.Property(x => x.Bemerkung).HasMaxLength(Vereinbarungsregeln.BemerkungMaxLaenge);
+            v.Property(x => x.Endegrund).HasMaxLength(Listenregeln.GrundMaxLaenge);
+            v.Property(x => x.ErstelltVon).HasMaxLength(100).IsRequired();
+            v.Property(x => x.Version).IsConcurrencyToken();
+            v.HatSuchspalte(x => x.Suche, "nummer", "kunde", "kundenname", "artikel", "beleg");
+        });
+
+        modelBuilder.Entity<SammellaufEintrag>(l =>
+        {
+            l.ToTable("sammellauf");
+            l.HasKey(x => x.Id);
+            l.HasIndex(x => new { x.MandantNummer, x.ErstelltAm });
+            l.Property(x => x.Art).HasConversion<string>().HasMaxLength(20);
+            l.Property(x => x.Wert).HasPrecision(18, 4);
+            l.Property(x => x.Einheit).HasMaxLength(8);
+            l.Property(x => x.ErstelltVon).HasMaxLength(100).IsRequired();
+            l.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<EinlesezuordnungEintrag>(z =>
+        {
+            z.ToTable("einlesezuordnung");
+            z.HasKey(x => x.Id);
+            z.HasIndex(x => new { x.MandantNummer, x.Kopf }).IsUnique();
+            z.Property(x => x.Kopf).HasMaxLength(64).IsRequired();
+            z.Property(x => x.Spalten).HasMaxLength(1000).IsRequired();
         });
     }
 }

@@ -6,7 +6,7 @@ import { mitRechten } from '../testdaten/ich'
 import { PreisregelnPage } from './PreisregelnPage'
 
 const json = (inhalt: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(inhalt), { status, headers: { 'Content-Type': 'application/json' } }))
-const EINSTELLUNG = { abgelaufenesKundenblatt: 'Standardpreis', freigabeDurchAndere: false, basisvorgabe: 'KG', rundung: 'Cent', mindermenge: 'Auffuellen', mindermengenpauschale: null, version: 2 }
+const EINSTELLUNG = { abgelaufenesKundenblatt: 'Standardpreis', freigabeDurchAndere: false, basisvorgabe: 'KG', vorwarnzeitTage: 30, rundung: 'Cent', mindermenge: 'Auffuellen', mindermengenpauschale: null, version: 2 }
 const REGEL: Zuschlagsregel = {
   id: 'r1', art: 'Materialteuerung', bezug: 'JeKg', wert: 0, kunde: '100001', kundenname: 'Demokunde', werkstoff: 'PE500', sorte: 'Schwarz-Bunt', form: null, farbe: null, oberflaeche: null, dickeVon: null, dickeBis: null, gueltigAb: '2026-01-01',
   gueltigBis: null, imBeleg: true, belegtext: null, bemerkung: null, geaendertAm: '2026-12-23T10:00:00Z', version: 3,

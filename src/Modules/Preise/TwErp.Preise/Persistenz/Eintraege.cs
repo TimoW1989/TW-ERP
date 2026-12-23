@@ -78,6 +78,10 @@ internal sealed class PreislisteEintrag : IMandantEigen, IVersioniert
 
     public string? Rueckzugsgrund { get; set; }
 
+    /// <summary>Sammeländerung, aus der die Version entstand; null = von Hand oder aus einer Datei.</summary>
+    [NichtProtokolliert]
+    public Guid? LaufId { get; set; }
+
     /// <summary>Suchspalte, von der Datenbank berechnet.</summary>
     [NichtProtokolliert]
     public string Suche { get; private set; } = "";
@@ -282,6 +286,10 @@ internal sealed class EinstellungEintrag : IMandantEigen, IVersioniert
     /// <summary>In €, nur bei <see cref="Mindermengenart.Pauschale"/>.</summary>
     [AuchBeimAnlegen]
     public decimal? Mindermengenpauschale { get; set; }
+
+    /// <summary>So viele Tage vor dem Ende eines Preisblatts entsteht die Aufgabe.</summary>
+    [AuchBeimAnlegen]
+    public int VorwarnzeitTage { get; set; } = Preisblattfrist.VorwarnzeitAbWerk;
 
     public DateTimeOffset GeaendertAm { get; set; }
 

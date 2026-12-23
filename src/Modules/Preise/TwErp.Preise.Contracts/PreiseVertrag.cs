@@ -15,7 +15,7 @@ public enum Preisart
 /// <summary>Quelle eines Preises, in der Reihenfolge des Vorrangs: Die frühere gewinnt immer, auch wenn sie teurer ist.</summary>
 public enum Preisquelle
 {
-    /// <summary>Einzelvereinbarung zu Kunde, Artikel und Index (noch nicht erfassbar).</summary>
+    /// <summary>Einzelvereinbarung zu Kunde, Artikel und Index (<see cref="IPreisvereinbarung"/>).</summary>
     Vereinbarung,
     KundeArtikel,
     KundePreisgruppe,
@@ -28,7 +28,7 @@ public enum Preishinweisart
     /// <summary>Das Preisblatt des Kunden ist abgelaufen; der Text sagt, was stattdessen gilt.</summary>
     KundenblattAbgelaufen,
 
-    /// <summary>Der Standardpreis wäre niedriger als der des Kunden.</summary>
+    /// <summary>Ein Preis mit geringerem Vorrang (Kundenblatt, Standard) wäre niedriger als der gefundene; er gilt nicht.</summary>
     StandardGuenstiger,
 
     /// <summary>Die Liste hat eine andere Währung als der Kunde; umgerechnet wird nicht.</summary>
@@ -57,6 +57,9 @@ public enum Preishinweisart
 
     /// <summary>Der Kunde will kein Rezyklat, die Ware ist aber welches (oder es steht nicht fest); der Text nennt die passende Neuware. Warnung, keine Sperre.</summary>
     RezyklatVorgabe,
+
+    /// <summary>Es gibt eine Vereinbarung zum Artikel, sie gilt hier aber nicht: abgelaufen, anderer Index oder zu kleine Menge.</summary>
+    VereinbarungGiltNicht,
 }
 
 /// <summary>
@@ -220,10 +223,19 @@ public interface IPreisAuskunft
     /// die Zeile „Mindermengenzuschlag“ nicht zeigen.
     /// </summary>
     Task<Belegregeln> BelegregelnAsync(Beleganfrage anfrage, CancellationToken ct = default);
+
+    /// <summary>Preisblätter des Kunden (auch unter Nummern, die er ersetzt) ohne Entwürfe, Zurückgezogenes und Abgelöstes: gültige, künftige und abgelaufene. Ohne Preise.</summary>
+    Task<IReadOnlyList<KundenlisteInfo>> ListenZuKundeAsync(string kunde, CancellationToken ct = default);
 }
+
+/// <param name="Stand">Gueltig, Kuenftig oder Abgelaufen, von heute aus gesehen.</param>
+public sealed record KundenlisteInfo(string Nummer, int Version, string Bezeichnung, DateOnly GueltigAb, DateOnly? GueltigBis, string Stand);
 
 /// <summary>Schlüssel, die Aufrufer der Auskunft brauchen.</summary>
 public static class PreiseRechte
 {
     public const string ListeSehen = "preise.liste.sehen";
+
+    /// <summary>Vereinbarungen anlegen und beenden.</summary>
+    public const string VereinbarungAendern = "preise.vereinbarung.aendern";
 }

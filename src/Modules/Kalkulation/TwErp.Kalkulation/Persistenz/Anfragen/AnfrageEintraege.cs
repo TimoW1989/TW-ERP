@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Anfragen;
@@ -128,6 +129,9 @@ internal sealed class AnfragepositionEintrag : IMandantEigen
 
     public string? Oberflaeche { get; set; }
 
+    /// <summary>Der Kunde stellt das Material bei.</summary>
+    public bool Beigestellt { get; set; }
+
     public decimal? GewichtKg { get; set; }
 
     public string Verfahren { get; set; } = "";
@@ -194,6 +198,33 @@ internal sealed class AnfragepositionEintrag : IMandantEigen
     /// <summary>Nummer der Kalkulation oder null.</summary>
     public int? Kalkulation { get; set; }
 
+    /// <summary><see cref="Rechengrundlage"/> als JSON: Angaben, auf denen die Kalkulation beruht; null = keine Kalkulation oder eine von früher.</summary>
+    [NichtProtokolliert]
+    public string? Kalkulationsgrundlage { get; set; }
+
+    /// <summary>Null = niemand hat eine Nachkalkulation verlangt.</summary>
+    public Nachkalkulationsstand? Nachkalkulation { get; set; }
+
+    /// <summary>Zeitpunkt des letzten Schritts: angefragt, danach freigegeben.</summary>
+    [NichtProtokolliert]
+    public DateTimeOffset? NachkalkulationAm { get; set; }
+
+    [NichtProtokolliert]
+    public string? NachkalkulationVon { get; set; }
+
+    /// <summary>Wer sie verlangt hat, bekommt das Ergebnis als Aufgabe.</summary>
+    [NichtProtokolliert]
+    public Guid? NachkalkulationVonId { get; set; }
+
+    public DateOnly? NachkalkulationBis { get; set; }
+
+    /// <summary><see cref="Nachkalkulationsvorher"/> als JSON, solange sie läuft: der Stand, zu dem eine Rücknahme zurückkehrt.</summary>
+    [NichtProtokolliert]
+    public string? NachkalkulationVorher { get; set; }
+
+    /// <summary>Version, die sie erledigt hat.</summary>
+    public int? NachkalkulationVersion { get; set; }
+
     public DateTimeOffset ErstelltAm { get; set; }
 
     public DateTimeOffset GeaendertAm { get; set; }
@@ -206,6 +237,28 @@ internal sealed class AnfragepositionEintrag : IMandantEigen
 
     public Vorgabe Vorgabe(AnfrageEintrag kopf) => Positionsregeln.Vorgabe(AnfrageEintrag.Mengen(kopf.Staffelmengen), kopf.Hauptmenge, kopf.Preiseinheit, kopf.Schema,
         Staffelmengen is null ? null : AnfrageEintrag.Mengen(Staffelmengen), Hauptmenge, Preiseinheit, Schema);
+
+    /// <summary>Eine Nachkalkulation ist verlangt oder in Arbeit.</summary>
+    public bool NachkalkulationOffen => Nachkalkulation is Nachkalkulationsstand.Angefragt or Nachkalkulationsstand.Begonnen;
+
+    public Rechengrundlage? Grundlage
+    {
+        get => Kalkulationsgrundlage is null ? null : JsonSerializer.Deserialize<Rechengrundlage>(Kalkulationsgrundlage, DetailJson.Optionen);
+        set => Kalkulationsgrundlage = value is null ? null : JsonSerializer.Serialize(value, DetailJson.Optionen);
+    }
+
+    public Nachkalkulationsvorher? Vorher
+    {
+        get => NachkalkulationVorher is null ? null : JsonSerializer.Deserialize<Nachkalkulationsvorher>(NachkalkulationVorher, DetailJson.Optionen);
+        set => NachkalkulationVorher = value is null ? null : JsonSerializer.Serialize(value, DetailJson.Optionen);
+    }
+
+    /// <summary>Was der Kunde jetzt anfragt.</summary>
+    public Rechengrundlage Angefragt(AnfrageEintrag kopf)
+    {
+        var v = Vorgabe(kopf);
+        return new(Zeichnungsindex, Werkstoff, Oberflaeche, Beigestellt, v.Staffelmengen, v.Hauptmenge);
+    }
 
     /// <summary>Änderung zählen; die gelesene Zeilenversion entscheidet beim Sichern.</summary>
     public void Geaendert(KalkulationDbContext db, int? gelesen = null)
@@ -278,9 +331,18 @@ internal static class AnfrageModell
             p.Property(x => x.Ablehnungsgrund).HasMaxLength(30);
             p.Property(x => x.Ablehnungstext).HasMaxLength(Positionsregeln.TextMaxLaenge);
             p.Property(x => x.Bearbeiter).HasMaxLength(AnfrageEintrag.NameMaxLaenge);
+            p.Property(x => x.Beigestellt).HasDefaultValue(false);
+            p.Property(x => x.Kalkulationsgrundlage).HasColumnType("jsonb");
+            p.Property(x => x.Nachkalkulation).HasConversion<string>().HasMaxLength(20);
+            p.Property(x => x.NachkalkulationVon).HasMaxLength(AnfrageEintrag.NameMaxLaenge);
+            p.Property(x => x.NachkalkulationVorher).HasColumnType("jsonb");
+            p.HasIndex(x => new { x.MandantNummer, x.Nachkalkulation }).HasFilter("nachkalkulation IS NOT NULL");
             p.Property(x => x.Version).IsConcurrencyToken();
             p.Ignore(x => x.Status);
             p.Ignore(x => x.Schema);
+            p.Ignore(x => x.Grundlage);
+            p.Ignore(x => x.Vorher);
+            p.Ignore(x => x.NachkalkulationOffen);
         });
     }
 }

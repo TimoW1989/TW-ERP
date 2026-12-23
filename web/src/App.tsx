@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { Fragment, lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from 'react'
 import { setTheme as setUi5Theme } from '@ui5/webcomponents-base/dist/config/Theme.js'
 import { ShellBar } from '@ui5/webcomponents-react'
 import { ApiError, beiAbmeldung, getIch, getSystem, type Ich, type SystemInfo, fehlertext } from './lib/api'
@@ -6,6 +6,7 @@ import { umgebungsanzeige } from './lib/umgebung'
 import { abmelden, beiSitzungsaenderung, darf, mandantWechseln, sitzungGeaendert } from './lib/benutzer'
 import { BerechtigungenProvider } from './lib/berechtigungen'
 import { useStartfokus } from './lib/fokus'
+import { nichtGefunden, sucheNummer, type Nummerntreffer } from './lib/nummern'
 import { berechtigungFuer, hrefFor, routeForTcode, tcodeFuer, type Route } from './lib/router'
 import { verwirfRueckfrage } from './lib/rueckfrage'
 import { schliesseSeitenmeldung, seiteGewechselt, useSeitenmeldung } from './lib/seitenmeldung'
@@ -14,10 +15,11 @@ import { verwirfUngesichertes } from './lib/ungesichert'
 import { useRoute } from './lib/useRoute'
 import { merke } from './lib/zuletzt'
 import { Aufgabenzaehler } from './components/Aufgabenzaehler'
+import { Belegwahl } from './components/Belegwahl'
 import { MessageStrip } from './components/MessageStrip'
 import { Pfadanzeige } from './components/Pfadanzeige'
 import { RueckfrageDialog } from './components/RueckfrageDialog'
-import { IconHaus, IconMond, IconSonne } from './components/Symbole'
+import { IconHaus, IconHilfe, IconMond, IconSonne } from './components/Symbole'
 import { Updatehinweis } from './components/Updatehinweis'
 import { VerlassenDialog } from './components/VerlassenDialog'
 import { AnfragenPage } from './pages/AnfragenPage'
@@ -38,6 +40,11 @@ import { AngebotePage } from './pages/AngebotePage'
 import { AngebotPage } from './pages/AngebotPage'
 import { PreisauskunftPage } from './pages/PreisauskunftPage'
 import { PreisregelnPage } from './pages/PreisregelnPage'
+import { PreiseAendernPage } from './pages/PreiseAendernPage'
+import { PreislisteDruckPage } from './pages/PreislisteDruckPage'
+import { PreislisteEinlesenPage } from './pages/PreislisteEinlesenPage'
+import { VereinbarungenPage } from './pages/VereinbarungenPage'
+import { VereinbarungPage } from './pages/VereinbarungPage'
 import { PreislistePage } from './pages/PreislistePage'
 import { PreislistenPage } from './pages/PreislistenPage'
 import { RichtpreisePage } from './pages/RichtpreisePage'
@@ -81,6 +88,9 @@ import { KundenZuordnenPage } from './pages/KundenZuordnenPage'
 import { PasswortPage } from './pages/PasswortPage'
 import { RollenlistePage, RollePage } from './pages/RollenPage'
 
+/** Hilfetexte lädt erst der erste Aufruf; die Startseite wartet nicht auf sie. */
+const HilfeDialog = lazy(() => import('./components/HilfeDialog'))
+
 /** laden → abgemeldet (Anmeldeseite) oder angemeldet; nach 401 „abgemeldet“, die Seite bleibt mit ihren Eingaben stehen. */
 type Sitzung = { zustand: 'laden' } | { zustand: 'abgemeldet' } | { zustand: 'angemeldet'; ich: Ich }
 
@@ -94,6 +104,9 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
   const [zuletzt, setZuletzt] = useState<Ich | null>(null)
   const [tcode, setTcode] = useState('')
   const [tcodeError, setTcodeError] = useState<string | null>(null)
+  const [belegwahl, setBelegwahl] = useState<{ nummer: string; treffer: Nummerntreffer[] } | null>(null)
+  const nummernsuche = useRef<AbortController | null>(null)
+  const [hilfe, setHilfe] = useState(false)
   const seitenmeldung = useSeitenmeldung()
 
   useEffect(() => {
@@ -174,27 +187,64 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
   useEffect(() => {
     if (ich) merke(window.localStorage, ich, route)
   }, [ich, route])
-  const onTcodeKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== 'Enter') return
-    // Sonst landet dasselbe Enter im Startfeld der neuen Seite und schickt deren Formular leer ab.
-    e.preventDefault()
-    const r = routeForTcode(tcode)
-    if (!r) {
-      setTcodeError(`Transaktion ${tcode.trim() || '(leer)'} gibt es nicht.`)
-      return
-    }
+  /** Öffnet das Ziel aus dem Befehlsfeld oder der Hilfe; ohne Recht steht der Grund unter dem Kopf. */
+  const oeffne = (r: Route, eingabe: string) => {
     const noetig = berechtigungFuer(r)
     if (noetig && ich && !darf(ich, noetig)) {
-      setTcodeError(`Keine Berechtigung für ${tcodeFuer(r) ?? tcode.trim().toUpperCase()} (fehlt: ${noetig}).`)
+      setTcodeError(`Keine Berechtigung für ${tcodeFuer(r) ?? eingabe.toUpperCase()} (fehlt: ${noetig}).`)
       return
     }
     setTcodeError(null)
     setTcode('')
     // Fokus freigeben: die neue Seite setzt ihren Startfokus (Suchfeld bzw. erstes Feld).
-    e.currentTarget.blur()
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     if (r.page === 'abmelden') vorVerlassen(() => void abmelde())
     else navigate(r)
   }
+  /** Kein Transaktionscode: Die Module suchen die Nummer. Wer weitertippt oder die Seite wechselt, bekommt die alte Antwort nicht mehr. */
+  const oeffneNummer = async (eingabe: string) => {
+    const ctrl = new AbortController()
+    nummernsuche.current = ctrl
+    try {
+      const treffer = eingabe && ich?.art !== 'gast' ? await sucheNummer(eingabe, ctrl.signal) : []
+      if (ctrl.signal.aborted) return
+      const ziel = treffer.length === 1 && treffer[0] ? routeForTcode(treffer[0].transaktion) : null
+      if (ziel) oeffne(ziel, eingabe)
+      else if (treffer.length > 1) { setTcodeError(null); setBelegwahl({ nummer: eingabe, treffer }) }
+      else setTcodeError(nichtGefunden(eingabe))
+    } catch (e) {
+      if (!ctrl.signal.aborted) setTcodeError(fehlertext(e))
+    }
+  }
+  const onTcodeKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return
+    // Sonst landet dasselbe Enter im Startfeld der neuen Seite und schickt deren Formular leer ab.
+    e.preventDefault()
+    nummernsuche.current?.abort()
+    const eingabe = tcode.trim()
+    if (eingabe === '?' || eingabe.toLowerCase() === 'hilfe') {
+      setTcodeError(null)
+      setTcode('')
+      setHilfe(true)
+      return
+    }
+    const r = routeForTcode(tcode)
+    if (r) oeffne(r, eingabe)
+    else void oeffneNummer(eingabe)
+  }
+  useEffect(() => () => nummernsuche.current?.abort(), [adresse])
+
+  // Vor allen anderen Tasten: F1 öffnet nie die Hilfe des Browsers, auch nicht aus einem offenen Dialog heraus.
+  const onF1 = useEffectEvent((e: globalThis.KeyboardEvent) => {
+    if (e.key !== 'F1') return
+    e.preventDefault()
+    if (ich && !e.repeat) setHilfe(true)
+  })
+  useEffect(() => {
+    const taste = (e: globalThis.KeyboardEvent) => onF1(e)
+    window.addEventListener('keydown', taste, true)
+    return () => window.removeEventListener('keydown', taste, true)
+  }, [])
 
   const mandant = ich ? `Mandant ${ich.mandant.nummer} · ${ich.mandant.name}` : undefined
   const umgebung = umgebungsanzeige(system)
@@ -231,14 +281,14 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
               <input
                 className="tw-shell-input tw-shell-tcode"
                 aria-label="Transaktionscode"
-                title="z. B. MM02, KA02 12 oder /n für die Startseite, dann Enter"
+                title="Kürzel wie KA21 oder MM02, die Nummer eines Belegs oder Artikels, /n für die Startseite; dann Enter"
                 placeholder="/n …"
                 value={tcode}
                 spellCheck={false}
                 autoComplete="off"
                 aria-invalid={tcodeError ? true : undefined}
                 aria-describedby={tcodeError ? 'tcode-error' : undefined}
-                onChange={(e) => setTcode(e.target.value)}
+                onChange={(e) => { nummernsuche.current?.abort(); setTcode(e.target.value) }}
                 onKeyDown={onTcodeKey}
               />
             </span> : null,
@@ -246,6 +296,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
         />
         <div className="tw-shell-rechts">
           {ich ? <Aufgabenzaehler ich={ich} seite={adresse} /> : null}
+          {ich ? <button type="button" className="tw-shell-btn" aria-label="Hilfe zu dieser Seite" aria-haspopup="dialog" aria-keyshortcuts="F1" title="Hilfe zu dieser Seite (F1)" onClick={() => setHilfe(true)}><IconHilfe /></button> : null}
           <button type="button" className="tw-shell-btn" aria-label="Dunkle Darstellung" aria-pressed={theme === 'dark'}
             title={theme === 'dark' ? 'Helle Darstellung einschalten' : 'Dunkle Darstellung einschalten'}
             onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
@@ -275,6 +326,14 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
       ) : null}
       {verlassenfrage ? <VerlassenDialog frage={verlassenfrage} /> : null}
       <RueckfrageDialog />
+      {ich && belegwahl ? (
+        <Belegwahl {...belegwahl} onAbbruch={() => setBelegwahl(null)} onWahl={(t) => {
+          setBelegwahl(null)
+          const ziel = routeForTcode(t.transaktion)
+          if (ziel) oeffne(ziel, belegwahl.nummer)
+        }} />
+      ) : null}
+      {ich && hilfe ? <Suspense fallback={null}><HilfeDialog ich={ich} route={route} onSchliessen={() => setHilfe(false)} onOpen={(r) => { setHilfe(false); oeffne(r, '') }} /></Suspense> : null}
       {/* Nach Ablauf der Sitzung bleibt die Seite verdeckt stehen, damit ungesicherte Eingaben nicht verloren gehen. */}
       {zuletzt ? (
         <BerechtigungenProvider ich={ich ?? zuletzt}>
@@ -381,6 +440,11 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'preislisten': return <PreislistenPage key={route.nurAnzeigen ? 'vk13' : 'vk12'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'preisliste': return <PreislistePage key={`${route.nummer}/${route.version ?? ''}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} version={route.version} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'preisliste-anlegen': return <PreislistePage key="neu" onOpen={navigate} />
+    case 'preisliste-einlesen': return <PreislisteEinlesenPage key={route.nummer ?? 'neu'} nummer={route.nummer} onOpen={navigate} />
+    case 'preisliste-druck': return <PreislisteDruckPage nummer={route.nummer} version={route.version} absender={ich.mandant.name} onOpen={navigate} />
+    case 'preise-aendern': return <PreiseAendernPage />
+    case 'vereinbarungen': return <VereinbarungenPage onOpen={navigate} />
+    case 'vereinbarung': return <VereinbarungPage key={route.nummer} nummer={route.nummer} />
     case 'preisauskunft': return <PreisauskunftPage />
     case 'preisregeln': return <PreisregelnPage onOpen={navigate} />
     case 'angebote': return <AngebotePage key={route.nurAnzeigen ? 'va23' : 'va22'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />

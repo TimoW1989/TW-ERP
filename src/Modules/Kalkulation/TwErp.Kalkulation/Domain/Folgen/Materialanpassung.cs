@@ -41,7 +41,7 @@ public static class Materialanpassung
         return (ergebnis, pruefen);
     }
 
-    private static Materialposition MitWerkstoff(Materialposition p, Zielwerkstoff? ziel, List<string> pruefen)
+    internal static Materialposition MitWerkstoff(Materialposition p, Zielwerkstoff? ziel, List<string> pruefen)
     {
         if (ziel is null)
         {

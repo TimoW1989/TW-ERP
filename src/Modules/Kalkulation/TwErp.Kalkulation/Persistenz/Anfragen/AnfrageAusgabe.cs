@@ -42,11 +42,13 @@ public sealed record Rueckfrageausgabe(bool Offen, string? Grund, string Text, D
 /// <param name="Bekannt">Letzte Kalkulation desselben Teils, solange die Position keine eigene hat.</param>
 /// <param name="Hinweise">Klartext zum Artikel: gesperrt, neuerer Index.</param>
 /// <param name="Zeiten">Wie viele eigene Arbeitsgänge der Kalkulation geschätzt bzw. gerechnet sind; null ohne Kalkulation.</param>
+/// <param name="Nachkalkulation">Geänderte Angaben und der Weg zur neuen Fassung; null = nichts zu melden.</param>
 public sealed record Positionsausgabe(
     Guid Id, int Position, int Version, string Artikel, string? Artikelstatus, string Zeichnungsnummer, string Index, bool IndexOffen, string Bezeichnung, string? Werkstoff, string? Oberflaeche,
     decimal? GewichtKg, string Verfahren, string? KundenSachnummer, string? Bemerkung, Vorgabeangabe Vorgabe, Vorgabeangabe? Eigen, DateOnly? Wunschtermin, int? LieferzeitAt,
     Positionsstatus Status, Rueckfrageausgabe? Rueckfrage, string? Ablehnung, Guid? BearbeiterId, string? Bearbeiter, int? Kalkulation, int? Kalkulationsversion,
-    Positionspreis? Preis, BekannteKalkulation? Bekannt, IReadOnlyList<string> Hinweise, Zeitherkunft? Zeiten = null);
+    Positionspreis? Preis, BekannteKalkulation? Bekannt, IReadOnlyList<string> Hinweise, Zeitherkunft? Zeiten = null,
+    bool Beigestellt = false, Nachkalkulationsausgabe? Nachkalkulation = null);
 
 /// <param name="Kundenhinweis">Sperre aus dem Partnerstamm, die der Vertrieb vor dem Anbieten kennen muss.</param>
 /// <param name="WertHauptmenge">Summe der Positionswerte zur Hauptmenge, soweit kalkuliert.</param>
@@ -87,15 +89,25 @@ internal static class AnfrageLeser
         {
             hinweis = await kunden.PruefeAsync(nummer, Vorhaben.Angebot, ct) is { Zulaessigkeit: not Zulaessigkeit.Frei } befund ? befund.Meldung : null;
         }
+        var fassungen = await Nachkalkulationen.VersionenAsync(db, positionen, ct);
+        var frist = await Nachkalkulationen.FristAsync(a.Angebotsfrist, dienste, ct);
         var ausgaben = positionen.ConvertAll(p =>
         {
             var k = p.Kalkulation is { } n ? Geltende(versionen, p, n, x => x.Nummer, x => x.Status) : null;
-            return Ausgabe(a, p, k, artikel.GetValueOrDefault(p.Artikel), p.Kalkulation is null ? bekannt.GetValueOrDefault(p.Artikel) : null);
+            return Ausgabe(a, p, k, artikel.GetValueOrDefault(p.Artikel), p.Kalkulation is null ? bekannt.GetValueOrDefault(p.Artikel) : null) with
+            {
+                Beigestellt = p.Beigestellt,
+                Nachkalkulation = p.Kalkulation is { } nr && p.Stand != Positionsstand.NichtMachbar ? Nachkalkulationen.Ausgabe(p, a, fassungen[nr], frist, Bisher(versionen, nr)) : null,
+            };
         });
         return new(a.Id, a.Nummer, a.Version, a.Status, a.Kunde, a.Partner, hinweis, a.Kundenreferenz, a.Eingang, a.Angebotsfrist, a.Wunschtermin, a.VertriebId, a.Vertrieb, a.KalkulatorId, a.Kalkulator, a.Bemerkung,
             new(AnfrageEintrag.Mengen(a.Staffelmengen), a.Hauptmenge, a.Preiseinheit, a.Schema), a.Abschlussgrund, a.Abschlusstext, a.AbgeschlossenAm, a.ErstelltAm,
             Positionsregeln.Zaehlen(ausgaben.Select(p => p.Status)), ausgaben.Sum(p => p.Preis?.Positionswert ?? 0m), ausgaben);
     }
+
+    /// <summary>Freigegebener Preis, der während der Nachkalkulation weiter gilt.</summary>
+    private static Positionspreis? Bisher(List<Kopfzahlen> versionen, int nummer) =>
+        versionen.FirstOrDefault(k => k.Nummer == nummer && k.Status == Versionsstatus.Freigegeben) is { Preis: { } preis, Wert: { } wert } k ? new(k.Losgroesse, k.Preiseinheit, preis, wert, false) : null;
 
     private sealed record Kopfzahlen(int Nummer, int Versionsnummer, Versionsstatus Status, int Losgroesse, int Preiseinheit, decimal? Preis, decimal? Wert, int Eigene, int Geschaetzt);
 
@@ -154,6 +166,7 @@ internal static class AnfrageLeser
             {
                 Positionsstatus.NichtMachbar => Positionsregeln.Grundtext(Positionsregeln.Ablehnungsgruende, p.Ablehnungsgrund, p.Ablehnungstext),
                 Positionsstatus.Rueckfrage => Positionsregeln.Grundtext(Positionsregeln.Rueckfragegruende, p.Rueckfragegrund, p.Rueckfrage),
+                Positionsstatus.Offen or Positionsstatus.InArbeit when p.NachkalkulationOffen => "wird nachkalkuliert",
                 Positionsstatus.Offen or Positionsstatus.InArbeit => "noch nicht kalkuliert",
                 _ => string.Join("; ", new[] { vorlaeufig ? "nicht freigegeben" : null, fehlend.Count > 0 ? $"nicht kalkuliert für {string.Join(", ", fehlend)} Stk" : null }.OfType<string>()) is { Length: > 0 } t ? t : null,
             };

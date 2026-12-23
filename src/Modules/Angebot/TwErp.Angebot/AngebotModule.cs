@@ -48,6 +48,7 @@ public sealed class AngebotModule : IModule
         services.AddScoped<INummernkreisBestand, Angebotsnummernbestand>();
         services.AddScoped<IDokumentobjekt, AngebotDokumente>();
         services.AddScoped<IPartnerbezug, Partnerbezug>();
+        services.AddScoped<INummernsuche, Angebotsnummernsuche>();
         services.AddScoped<IArtikelverwendung, Artikelverwendung>();
         services.AddScoped<IEinheitenverwendung, Einheitenverwendung>();
     }

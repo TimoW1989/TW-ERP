@@ -1,5 +1,5 @@
 // Kalkulation: Versionen, Artikel und Material aus dem Stamm, Wiederholteil, Richtpreise (KA13).
-import { anfrage, type Aenderung, type GespeicherteKalkulation, type Kalkulationsauftrag, type Versionsstatus } from './api'
+import { anfrage, type Aenderung, type GespeicherteKalkulation, type Kalkulationsauftrag, type Versionsstatus, type Werkstoffhinweis } from './api'
 import { formatNumber } from './format'
 
 const KA = '/api/kalkulation'
@@ -10,10 +10,10 @@ export const VERSIONSSTATUS: Readonly<Record<Versionsstatus, string>> = { InArbe
 export const VERSIONSTON = { InArbeit: 'information', Freigegeben: 'positive', Abgeloest: 'neutral', Verworfen: 'negative' } as const
 
 /** `teile`: Unterteile in Arbeit mit freigeben, genau wie die Vorschau sie nannte; alles oder nichts. */
-export const gibFrei = (id: string, version: number, teile?: readonly Freigabezeile[], grund?: string) =>
-  anfrage<GespeicherteKalkulation>('POST', `${KA}/${id}/freigeben`, { version, ...(grund ? { grund } : {}), ...(teile ? { teile: teile.map(({ nummer, versionsnummer, version: v }) => ({ nummer, versionsnummer, version: v })) } : {}) })
-export interface Freigabezeile { nummer: number; versionsnummer: number; version: number; bezeichnung: string; artikel: string | null; index: string | null; loest: number | null; hindernisse: Readonly<Record<string, string>>; warnungen: string[] }
-export interface Freigabevorschau { teile: Freigabezeile[]; hindernisse: Readonly<Record<string, string>>; warnungen: string[] }
+export const gibFrei = (id: string, version: number, teile?: readonly Freigabezeile[], grund?: string, bestaetigt = false) =>
+  anfrage<GespeicherteKalkulation>('POST', `${KA}/${id}/freigeben`, { version, ...(grund ? { grund } : {}), ...(bestaetigt ? { bestaetigt } : {}), ...(teile ? { teile: teile.map(({ nummer, versionsnummer, version: v }) => ({ nummer, versionsnummer, version: v })) } : {}) })
+export interface Freigabezeile { nummer: number; versionsnummer: number; version: number; bezeichnung: string; artikel: string | null; index: string | null; loest: number | null; hindernisse: Readonly<Record<string, string>>; warnungen: string[]; hinweise?: Werkstoffhinweis[] }
+export interface Freigabevorschau { teile: Freigabezeile[]; hindernisse: Readonly<Record<string, string>>; warnungen: string[]; hinweise?: Werkstoffhinweis[] }
 export const getFreigabevorschau = (id: string) => anfrage<Freigabevorschau>('GET', `${KA}/${id}/freigabevorschau`)
 /** Was der gemeinsamen Freigabe entgegensteht, je Teil ein Satz; leer = alles auf einmal freigebbar. */
 export const vorschauHindernisse = (v: Freigabevorschau): string[] =>
@@ -21,6 +21,9 @@ export const vorschauHindernisse = (v: Freigabevorschau): string[] =>
 /** Warnungen der Kalkulation und ihrer mit freigegebenen Teile; steht eine da, verlangt die Freigabe einen Grund. */
 export const freigabewarnungen = (eigene: readonly string[], teile: readonly Freigabezeile[] = []): string[] =>
   [...eigene, ...teile.flatMap((t) => t.warnungen.map((w) => `${t.nummer}/${t.versionsnummer} ${t.bezeichnung}: ${w}`))]
+/** Ungeprüfte Werkstoffe der Kalkulation und ihrer mit freigegebenen Teile; steht einer da, verlangt die Freigabe eine Bestätigung. */
+export const freigabehinweise = (eigene: readonly Werkstoffhinweis[] = [], teile: readonly Freigabezeile[] = []): Werkstoffhinweis[] =>
+  [...eigene, ...teile.flatMap((t) => (t.hinweise ?? []).map((h) => ({ ...h, text: `${t.nummer}/${t.versionsnummer} ${t.bezeichnung}: ${h.text}` })))]
 export const freigabetext = (t: Freigabezeile) =>
   `${t.nummer}/${t.versionsnummer} ${t.bezeichnung}, Artikel ${t.artikel ?? '–'} Index ${t.index ?? '–'}${t.loest === null ? '' : `, löst Version ${t.loest} ab`}`
 export const verwirf = (id: string, version: number, grund: string) => anfrage<GespeicherteKalkulation>('POST', `${KA}/${id}/verwerfen`, { version, grund })

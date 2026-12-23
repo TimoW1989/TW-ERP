@@ -13,12 +13,14 @@ import { Fortschrittsbalken, fortschrittText } from '../components/anfrage/Forts
 import { Kopfkarte } from '../components/anfrage/Kopfkarte'
 import { Listenvorschau, vorschauzeilen, type Vorschauzeile } from '../components/anfrage/Listenvorschau'
 import { Grunddialog, Positionsdialog, Textdialog } from '../components/anfrage/Positionsdialoge'
+import { Nachkalkulationsdialog } from '../components/anfrage/Nachkalkulationsdialog'
 import { Positionstabelle, type Positionsbefehl } from '../components/anfrage/Positionstabelle'
 import { Sammeldialog } from '../components/anfrage/Sammeldialog'
 import { ApiError, fehlertext, getSchemaAuswahl, type SchemaAuswahl } from '../lib/api'
 import {
   ANFRAGESTATUS,
   ANFRAGETON,
+  aenderungstext,
   anfragebezug,
   createAnfrage,
   dekodiere,
@@ -35,6 +37,8 @@ import {
   leererKopf,
   liesTabelle,
   naechsteOffene,
+  neuNachzukalkulieren,
+  nimmNachkalkulationZurueck,
   positionsaktion,
   positionZuDatei,
   reicheIndexNach,
@@ -72,7 +76,7 @@ import { useFormular, useUngesichert } from '../lib/ungesichert'
 
 interface Meldung { tone: Tone; title: string; text: string; liste?: string[]; neuLaden?: boolean }
 interface Vorschau { /** Eingefügter Text; leer bei Zeilen aus Einzelerfassung oder Dateien. */ text: string; tabelle: Tabelle | null; zeilen: Vorschauzeile[] }
-type Dialogart = { art: 'Angaben' | 'Rueckfrage' | 'Antwort' | 'Index' | 'NichtMachbar'; position: Position } | { art: 'Verloren' | 'Abgelehnt' } | { art: 'Sammel'; positionen: Position[] }
+type Dialogart = { art: 'Angaben' | 'Rueckfrage' | 'Antwort' | 'Index' | 'NichtMachbar'; position: Position } | { art: 'Verloren' | 'Abgelehnt' } | { art: 'Sammel' | 'Nachkalkulation'; positionen: Position[] }
 
 const ZEILENFELDER = ['zeichnungsnummer', 'index', 'bezeichnung', 'werkstoff', 'gewicht', 'oberflaeche'] as const
 const KEINE_ZEILEN: Vorschauzeile[] = []
@@ -102,6 +106,8 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   const [fehler, setFehler] = useState<Record<string, string>>({})
   const [meldung, setMeldung] = useState<Meldung | null>(null)
   const [vorschau, setVorschau] = useState<Vorschau | null>(null)
+  /** Die Vorschau ist geprüft und ohne offene Stelle. */
+  const [vorschauBereit, setVorschauBereit] = useState(false)
   const [einzeln, setEinzeln] = useState<Required<typeof LEERE_ZEILE>>(LEERE_ZEILE)
   const [dateien, setDateien] = useState<Dateiziel[]>([])
   /** Gelesene Datei zu ihrer Zeile, oder eine neue Zeile aus ihr. Neu gelesene (Kunde inzwischen bekannt) frischen ihre Zeile auf. */
@@ -223,6 +229,12 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     setMeldung({ tone: r.nichtAbgelegt.length > 0 ? 'warning' : r.hinweise.length > 0 ? 'information' : 'positive', title: neu ? `Anfrage ${r.anfrage.nummer} angelegt.` : 'Liste übernommen.', text: teile, liste: [...r.nichtAbgelegt.map((d) => d.text), ...r.hinweise.map((h) => `Pos. ${h.position}: ${h.text}`)] })
   }
 
+  /** Hat das Sichern kalkulierte Positionen betroffen, fragt die Seite einmal nach; reine Texte lösen nichts aus. */
+  const frageNach = (vorher: Anfragemappe, neu: Anfragemappe) => {
+    const betroffen = neuNachzukalkulieren(vorher, neu)
+    setDialog(betroffen.length > 0 ? { art: 'Nachkalkulation', positionen: betroffen } : null)
+  }
+
   /** Kopf und Vorschau zusammen: Eine neue Anfrage entsteht mit ihren Positionen oder gar nicht. */
   const sichern = async (mitVorschau: boolean) => {
     if (laeuft || !bearbeitbar) return
@@ -266,8 +278,10 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
         return
       }
       if (geaendert) {
-        zeige(await updateAnfrage({ id: mappe.id, version: kopfVersion }, kopf), true)
+        const neu = await updateAnfrage({ id: mappe.id, version: kopfVersion }, kopf)
+        zeige(neu, true)
         if (!mitVorschau) setMeldung({ tone: 'positive', title: 'Anfrage gesichert.', text: '' })
+        frageNach(mappe, neu)
       }
       if (mitVorschau) {
         const r = await uebernimmZeilen(mappe.id, zeilen, mitgegeben)
@@ -282,6 +296,16 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     } finally {
       setLaeuft(false)
     }
+  }
+
+  const mitListe = vorschau !== null || lauf.dateien.length > 0
+  /** Neue Anfrage: Kopf und Vorschau gehen zusammen, mit dem Knopf im Kopf, Strg+S oder Strg+Enter. */
+  const lege = () => {
+    if (mitListe && !vorschauBereit) {
+      setMeldung({ tone: 'warning', title: 'Noch nicht angelegt.', text: 'Die Vorschau wird noch geprüft oder hat eine offene Stelle. Zeilen berichtigen oder weglassen, dann noch einmal.' })
+      return
+    }
+    void sichern(mitListe)
   }
 
   // ---------- Teileliste ----------
@@ -424,6 +448,11 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     switch (b) {
       case 'Kalkulieren': oeffnePosition(p); return
       case 'Angaben': case 'Rueckfrage': case 'Antwort': case 'Index': case 'NichtMachbar': setDialog({ art: b, position: p }); return
+      case 'Nachkalkulieren': setDialog({ art: 'Nachkalkulation', positionen: [p] }); return
+      case 'NachkalkulationZurueck':
+        void bestaetige({ titel: `Nachkalkulation zu Position ${p.position} zurücknehmen?`, text: `Die kalkulierten Angaben gelten wieder. Verworfen wird: ${aenderungstext(p.nachkalkulation?.aenderungen ?? [])}.`, aktion: 'Zurücknehmen', ton: 'normal' })
+          .then((ja) => { if (ja) void fuehreAus(() => nimmNachkalkulationZurueck(mappe.id, [p]), `Nachkalkulation zu Position ${p.position} zurückgenommen.`) })
+        return
       case 'KalkulationVerwenden':
         if (p.bekannt) void fuehreAus(() => positionsaktion(mappe.id, b, [p], { kalkulation: p.bekannt?.nummer }), `Position ${p.position} verwendet Kalkulation ${p.bekannt.nummer}.`)
         return
@@ -484,10 +513,12 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     if (document.querySelector('dialog[open]')) return
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
       e.preventDefault()
-      void sichern(false)
+      if (mappe) void sichern(false)
+      else if (bearbeitbar) lege()
     } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && vorschau) {
       e.preventDefault()
-      document.getElementById('an-uebernehmen')?.click()
+      if (mappe) document.getElementById('an-uebernehmen')?.click()
+      else lege()
     } else if (e.key === 'F8' && naechste) {
       e.preventDefault()
       oeffnePosition(naechste)
@@ -544,7 +575,8 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
           ) : null}
           <div className="tw-objhead-actions tw-objhead-actions-start">
             {naechste ? <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => oeffnePosition(naechste)}>Kalkulieren ab nächster offener <span className="tw-btn-key" aria-hidden="true">F8</span></button> : null}
-            {bearbeitbar ? <button type="button" className={`tw-btn${naechste || (mappe && !geaendert) ? '' : ' tw-btn-emphasized'}`} disabled={laeuft || (mappe !== null && !geaendert)} onClick={() => void sichern(false)}>{mappe ? 'Sichern' : 'Anlegen'} <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
+            {bearbeitbar && !mappe ? <button type="button" id="an-uebernehmen" className="tw-btn tw-btn-emphasized" disabled={laeuft || (mitListe && !vorschauBereit)} onClick={lege}>Anfrage anlegen <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
+            {bearbeitbar && mappe ? <button type="button" className={`tw-btn${naechste || !geaendert ? '' : ' tw-btn-emphasized'}`} disabled={laeuft || !geaendert} onClick={() => void sichern(false)}>Sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
             {angebot ? <a className="tw-btn" href={hrefFor({ page: 'angebot', nummer: angebot.nummer, version: angebot.versionsnummer, ...(nurAnzeigen ? { nurAnzeigen } : {}) })}>Angebot {angebot.nummer}</a>
               : mappe && !nurAnzeigen && darf('angebot.angebot.anlegen') && positionen.some((p) => p.status === 'Freigegeben') ? <button type="button" className={`tw-btn${naechste ? '' : ' tw-btn-emphasized'}`} disabled={laeuft} onClick={() => void legeAngebot(mappe.nummer)}>Angebot anlegen</button> : null}
             {mappe && positionen.length > 0 ? <a className="tw-btn" href={hrefFor({ page: 'anfrage-staffel', nummer: mappe.nummer })}>Staffelübersicht</a> : null}
@@ -585,8 +617,8 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
             </MessageStrip>
           ) : null}
           {(vorschau || lauf.dateien.length > 0) && bearbeitbar ? (
-            <Listenvorschau tabelle={vorschau?.tabelle ?? null} zeilen={vorschau?.zeilen ?? KEINE_ZEILEN} setZeilen={setZeilen} anfrage={mappe?.id ?? null} kunde={form.kunde.trim()} partner={form.partner ?? null} verfahren={verfahren} sichert={laeuft} aktion={mappe ? 'Übernehmen' : 'Anfrage anlegen'}
-              zeichnungen={lauf.dateien} onDatei={dateiWeg} onZuordnung={(felder, mitKopf) => void lies(vorschau?.text ?? '', felder, mitKopf)} onUebernehmen={() => void sichern(true)} onVerwerfen={verwerfe} />
+            <Listenvorschau tabelle={vorschau?.tabelle ?? null} zeilen={vorschau?.zeilen ?? KEINE_ZEILEN} setZeilen={setZeilen} anfrage={mappe?.id ?? null} kunde={form.kunde.trim()} partner={form.partner ?? null} verfahren={verfahren} sichert={laeuft}
+              zeichnungen={lauf.dateien} onDatei={dateiWeg} onZuordnung={(felder, mitKopf) => void lies(vorschau?.text ?? '', felder, mitKopf)} onUebernehmen={mappe ? () => void sichern(true) : undefined} onBereit={setVorschauBereit} onVerwerfen={verwerfe} />
           ) : null}
           {dateien.length > 0 && bearbeitbar ? <Dateizuordnung dateien={dateien} positionen={positionen} laeuft={dateilauf} vorAnlegen={mappe === null} setDateien={setDateien} onAblegen={() => void legeAb(mappe, dateien)} onVerwerfen={() => setDateien([])} /> : null}
           <Kopfkarte form={form} aendern={aendere} onKunde={holeKundenvorgaben} fehler={fehler} personen={personen} preiseinheiten={vorgaben?.preiseinheiten ?? [1, 10, 100, 1000]} schemata={schemata} kundeFest={positionen.length > 0} nurLesen={!bearbeitbar} hinweis={herkunft} zugeklappt={positionen.length > 0} anfrage={mappe?.id ?? null} />
@@ -653,7 +685,11 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
           onFertig={(a, anzahl) => { zeige(a, false); setDialog(null); setGewaehlt(new Set()); setMeldung({ tone: 'positive', title: `${anzahl === 1 ? 'Eine Position' : `${anzahl} Positionen`} geändert.`, text: '' }) }} />
       ) : null}
       {dialog?.art === 'Angaben' && mappe ? (
-        <Positionsdialog mappe={mappe} position={dialog.position} schemata={schemata} preiseinheiten={vorgaben?.preiseinheiten ?? [1, 10, 100, 1000]} nurLesen={!bearbeitbar} onFertig={(a) => { zeige(a, false); setDialog(null) }} onAbbruch={() => setDialog(null)} />
+        <Positionsdialog mappe={mappe} position={dialog.position} schemata={schemata} preiseinheiten={vorgaben?.preiseinheiten ?? [1, 10, 100, 1000]} nurLesen={!bearbeitbar} onFertig={(a) => { zeige(a, false); frageNach(mappe, a) }} onAbbruch={() => setDialog(null)} />
+      ) : null}
+      {dialog?.art === 'Nachkalkulation' && mappe ? (
+        <Nachkalkulationsdialog mappe={mappe} positionen={dialog.positionen} personen={personen} onAbbruch={() => setDialog(null)}
+          onFertig={(a) => { zeige(a, false); setDialog(null); setMeldung({ tone: 'positive', title: 'Nachkalkulation angefragt.', text: 'Der Kalkulator hat eine Aufgabe; ist die neue Fassung frei, bekommen Sie eine.' }) }} />
       ) : null}
       {dialog?.art === 'Rueckfrage' && mappe ? (
         <Grunddialog titel={`Rückfrage zu Position ${dialog.position.position}`} text="Der Vertrieb bekommt sie als Aufgabe." aktion="Rückfrage stellen" feld="Frage" gruende={(vorgaben?.rueckfragegruende ?? []).filter((g) => g.kennung !== 'IndexOffen')}

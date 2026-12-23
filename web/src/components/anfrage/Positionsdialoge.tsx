@@ -137,8 +137,9 @@ export function Positionsdialog({ mappe, position: p, schemata, preiseinheiten, 
   const [f, setF] = useState({
     bezeichnung: p.bezeichnung, werkstoff: p.werkstoff ?? '', oberflaeche: p.oberflaeche ?? '', gewicht: p.gewichtKg === null ? '' : formatNumber(p.gewichtKg, 6).replace(/,?0+$/, ''), kundenSachnummer: p.kundenSachnummer ?? '', bemerkung: p.bemerkung ?? '',
     staffel: p.eigen?.staffelmengen?.join(' ') ?? '', hauptmenge: p.eigen?.hauptmenge?.toString() ?? '', preiseinheit: p.eigen?.preiseinheit?.toString() ?? '', schema: schemaWert(p.eigen?.kalkulationsschema ?? null),
-    wunschtermin: p.wunschtermin ?? '', lieferzeit: p.lieferzeitAt?.toString() ?? '',
+    wunschtermin: p.wunschtermin ?? '', lieferzeit: p.lieferzeitAt?.toString() ?? '', index: p.index,
   })
+  const [beigestellt, setBeigestellt] = useState(p.beigestellt === true)
   const laden = useCallback((signal: AbortSignal) => getPositionsaenderungen(mappe.id, p.id, signal), [mappe.id, p.id])
   const v = mappe.vorgabe
   const sichern = async (): Promise<Anfragemappe | Fehler> => {
@@ -154,7 +155,8 @@ export function Positionsdialog({ mappe, position: p, schemata, preiseinheiten, 
     const leer = (t: string) => t.trim() || null
     return updatePosition(mappe.id, p, {
       bezeichnung: f.bezeichnung.trim(), werkstoff: leer(f.werkstoff), oberflaeche: leer(f.oberflaeche), gewichtKg: gewicht ?? null, kundenSachnummer: leer(f.kundenSachnummer), bemerkung: leer(f.bemerkung),
-      eigen: Object.values(eigen).some((x) => x !== null) ? eigen : null, wunschtermin: leer(f.wunschtermin), lieferzeitAt: lieferzeit ?? null,
+      eigen: Object.values(eigen).some((x) => x !== null) ? eigen : null, wunschtermin: leer(f.wunschtermin), lieferzeitAt: lieferzeit ?? null, beigestellt,
+      ...(!p.indexOffen && f.index.trim() !== p.index ? { index: f.index.trim() } : {}),
     })
   }
   const feld = (name: keyof typeof f, label: string, fehler: Fehler, mehr: { unit?: string; hint?: string; max?: number; type?: string; ende?: boolean; schluessel?: string; mono?: boolean } = {}) => {
@@ -173,6 +175,8 @@ export function Positionsdialog({ mappe, position: p, schemata, preiseinheiten, 
         <div className="tw-field-wide">{feld('bezeichnung', 'Bezeichnung', fehler, { max: 120 })}</div>
         {feld('werkstoff', 'Werkstoff laut Zeichnung', fehler, { max: 100 })}
         {feld('oberflaeche', 'Oberfläche laut Zeichnung', fehler, { max: 100 })}
+        {p.indexOffen ? null : feld('index', 'Zeichnungsindex', fehler, { max: 10, mono: true })}
+        <label className="tw-check"><input type="checkbox" checked={beigestellt} onChange={(e) => setBeigestellt(e.target.checked)} />Material wird vom Kunden beigestellt</label>
         {feld('gewicht', 'Gewicht laut Zeichnung', fehler, { unit: 'kg', ende: true, schluessel: 'gewichtKg' })}
         {feld('kundenSachnummer', 'Kunden-Sachnummer', fehler, { max: 40, mono: true })}
         {feld('staffel', 'Eigene Staffelmengen', fehler, { unit: 'Stk', schluessel: 'staffelmengen', hint: `Leer: ${v.staffelmengen.join(' / ')} aus der Anfrage` })}

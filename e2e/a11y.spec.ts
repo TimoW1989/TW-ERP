@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { demoKalkulation, demoWelle, expect, mitDatenbank, neuesFraesdetail, openAbweichung, OHNE_DB, openArbeitsplaetze, openArbeitsplatz, openKalkulation, openKalkulationBearbeiten, openKalkulationen, openDetail, openLaunchpad, openAnmeldung, ANONYM, DEV_MIT_PARTNER, test, waehle, waehleVorlage, bisAngaben, waehleWerkstoff, weiter, KA_ALTE_ZUERST, listenzeilen, vorartikelPerApi, waehleMenue } from './fixtures'
-import { anfrageLoeschen, ANFRAGEANSICHTEN, bunteAnfrage, type Mappe } from './anfrage-ansichten'
+import { anfrageLoeschen, ANFRAGEANSICHTEN, bunteAnfrage, NACHKALKULATIONSANSICHTEN, nachkalkulationsanfrage, type Mappe } from './anfrage-ansichten'
 import { ANGEBOTSANSICHTEN } from './angebot-ansichten'
 import { BELEGANGABENANSICHTEN } from './belegangaben-ansichten'
 import { BELEGVORLAGENANSICHTEN } from './belegvorlagen-ansichten'
@@ -9,6 +9,7 @@ import { FIRMENDATENANSICHTEN } from './firmenangaben-ansichten'
 import { BAUGRUPPENANSICHTEN } from './baugruppen-ansichten'
 import { DOKUMENTANSICHTEN } from './dokumente-ansichten'
 import { DUBLETTENANSICHTEN } from './dubletten-ansichten'
+import { LEITUNGSANSICHTEN } from './leitung-ansichten'
 import { PARTNERANSICHTEN } from './partner-ansichten'
 import { PREISANSICHTEN } from './preise-ansichten'
 import { UEBERFUEHRUNGSANSICHTEN } from './ueberfuehrung-ansichten'
@@ -23,7 +24,10 @@ const KNOWN_EXCEPTIONS: Record<string, string> = {}
 let mappe: Promise<Mappe> | undefined
 const eineMappe = (p: Page) => (mappe ??= bunteAnfrage(p.request, `AX${Date.now().toString(36)}${process.pid}`))
 
-test.afterAll(async ({ request }) => { if (mappe) await anfrageLoeschen(request, (await mappe).nummer) })
+let nachmappe: Promise<Mappe> | undefined
+const eineNachmappe = (p: Page) => (nachmappe ??= nachkalkulationsanfrage(p.request, `AN${Date.now().toString(36)}${process.pid}`))
+
+test.afterAll(async ({ request }) => { for (const m of [mappe, nachmappe]) if (m) await anfrageLoeschen(request, (await m).nummer) })
 
 /** Teil mit freigegebener Version 1 und Version 2 in Arbeit. */
 async function freigegebeneKalkulation(p: Page, t: 'light' | 'dark'): Promise<{ nummer: string; kalkulation: number }> {
@@ -136,7 +140,9 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
   { name: 'Automatiken und Vorgaben für Aufgaben (SM36)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/automatiken'); await expect(p.getByRole('textbox', { name: 'Frist Artikel freigeben' })).toHaveValue('16') } },
   ...BAUGRUPPENANSICHTEN.map((a) => ({ name: `Baugruppen: ${a.name}`, db: true, open: a.open })),
   ...ANFRAGEANSICHTEN.map((a) => ({ name: `Anfragen: ${a.name}`, db: true, open: (p: Page, t: 'light' | 'dark') => a.open(p, t, () => eineMappe(p)) })),
+  ...NACHKALKULATIONSANSICHTEN.map((a) => ({ name: `Nachkalkulation: ${a.name}`, db: true, open: (p: Page, t: 'light' | 'dark') => a.open(p, t, () => eineNachmappe(p)) })),
   ...PARTNERANSICHTEN.map((a) => ({ name: `Partner: ${a.titel}`, db: true, open: a.open })),
+  ...LEITUNGSANSICHTEN.map((a) => ({ name: `Leitung: ${a.name}`, db: true, open: a.open })),
   ...PREISANSICHTEN.map((a) => ({ name: `Preise: ${a.titel}`, db: true, open: a.open })),
   ...ANGEBOTSANSICHTEN.map((a) => ({ name: `Angebote: ${a.titel}`, db: true, open: a.open })),
   ...UEBERFUEHRUNGSANSICHTEN.map((a) => ({ name: `Überführung: ${a.titel}`, db: true, open: a.open })),

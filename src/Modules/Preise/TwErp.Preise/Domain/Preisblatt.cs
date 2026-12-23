@@ -26,8 +26,13 @@ public sealed record Blattzeile(int Nr, string? Artikel, string? Index, Preisgru
 /// <param name="Kunde">Partnernummer; null = Standardliste.</param>
 public sealed record Preisblatt(string Nummer, int Version, string? Kunde, string Waehrung, DateOnly GueltigAb, DateOnly? GueltigBis, IReadOnlyList<Blattzeile> Zeilen)
 {
-    /// <summary>„Kundenblatt 500001/1“ oder „Preisliste 500000/3“.</summary>
-    public string Name => $"{(Kunde is null ? "Preisliste" : "Kundenblatt")} {Nummer}/{Version}";
+    /// <summary>Vereinbarung statt Liste: genau ein Artikel mit genau einem Index, die erste Stufe darf über 0 beginnen. Nennt den Beleg, z. B. „Angebot 2000001/2“; null bei Listen.</summary>
+    public string? AusBeleg { get; init; }
+
+    public bool IstVereinbarung => AusBeleg is not null;
+
+    /// <summary>„Kundenblatt 500001/1“, „Preisliste 500000/3“ oder „Vereinbarung V-000001 aus Angebot 2000001/2“.</summary>
+    public string Name => IstVereinbarung ? $"Vereinbarung {Nummer} aus {AusBeleg}" : $"{(Kunde is null ? "Preisliste" : "Kundenblatt")} {Nummer}/{Version}";
 }
 
 /// <summary>Was die Preisfindung über den Artikel wissen muss.</summary>

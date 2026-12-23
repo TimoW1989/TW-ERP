@@ -1,12 +1,12 @@
 import type { KeyboardEvent } from 'react'
-import { bekanntText, istFremd, POSITIONSSTATUS, POSITIONSTON, zeitenText, type Position } from '../../lib/anfragen'
+import { bekanntText, istFremd, nachkalkulationstext, POSITIONSSTATUS, POSITIONSTON, zeitenText, type Position } from '../../lib/anfragen'
 import { formatDate } from '../../lib/datum'
 import { formatCurrency, formatNumber } from '../../lib/format'
 import { hrefFor } from '../../lib/router'
 import { Menueknopf, type Menueeintrag } from '../Menueknopf'
 import { StatusBadge } from '../StatusBadge'
 
-export type Positionsbefehl = 'Kalkulieren' | 'Angaben' | 'Uebernehmen' | 'Rueckfrage' | 'Antwort' | 'Index' | 'Gesehen' | 'NichtMachbar' | 'Oeffnen' | 'KalkulationVerwenden' | 'NeueVersion' | 'Entfernen'
+export type Positionsbefehl = 'Kalkulieren' | 'Angaben' | 'Uebernehmen' | 'Rueckfrage' | 'Antwort' | 'Index' | 'Gesehen' | 'NichtMachbar' | 'Oeffnen' | 'KalkulationVerwenden' | 'NeueVersion' | 'Entfernen' | 'Nachkalkulieren' | 'NachkalkulationZurueck'
 
 /** Befehle, die zum Stand der Position und zu den Rechten passen; das Häufigste zuerst. */
 export function befehle(p: Position, { ich, kalkulieren, pflegen }: { ich: string | undefined; kalkulieren: boolean; pflegen: boolean }): Menueeintrag[] {
@@ -16,6 +16,8 @@ export function befehle(p: Position, { ich, kalkulieren, pflegen }: { ich: strin
     kalkulieren && !fertig && { wert: 'Kalkulieren', text: p.kalkulation === null ? 'Kalkulieren' : 'Kalkulation öffnen' },
     kalkulieren && !fertig && !fremd && p.kalkulation === null && p.bekannt !== null && p.bekannt.index?.toLowerCase() === p.index.toLowerCase() && { wert: 'KalkulationVerwenden', text: `Kalkulation ${p.bekannt.nummer} verwenden` },
     kalkulieren && !fertig && !fremd && p.kalkulation === null && p.bekannt !== null && { wert: 'NeueVersion', text: `Neue Version von ${p.bekannt.nummer}` },
+    pflegen && p.nachkalkulation?.anfragbar === true && { wert: 'Nachkalkulieren', text: 'Nachkalkulieren lassen' },
+    pflegen && p.nachkalkulation?.ruecknehmbar === true && { wert: 'NachkalkulationZurueck', text: 'Nachkalkulation zurücknehmen' },
     pflegen && p.indexOffen && { wert: 'Index', text: 'Index nachreichen' },
     pflegen && p.rueckfrage?.offen === true && !p.indexOffen && { wert: 'Antwort', text: 'Rückfrage beantworten' },
     kalkulieren && p.rueckfrage?.antwortNeu === true && { wert: 'Gesehen', text: 'Antwort zur Kenntnis genommen' },
@@ -80,7 +82,9 @@ export function Positionstabelle({ anfrage, positionen, verfahren, ich, kalkulie
           </tr>
         </thead>
         <tbody onKeyDown={onTaste}>
-          {positionen.map((p) => (
+          {positionen.map((p) => {
+            const [nach, bisher] = [nachkalkulationstext(p), p.nachkalkulation?.bisher ?? null]
+            return (
             <tr key={p.id} className="tw-row-link" data-position={p.position} onClick={() => onOeffne(p)}>
               {gesperrt ? null : (
                 <td onClick={(e) => e.stopPropagation()}>
@@ -101,6 +105,7 @@ export function Positionstabelle({ anfrage, positionen, verfahren, ich, kalkulie
               <td>{p.indexOffen ? <StatusBadge tone="warning">Index offen</StatusBadge> : <span className="tw-mono">{p.index}</span>}</td>
               <td className="tw-cell-wrap">
                 {p.bezeichnung}
+                {nach ? <span className={`tw-an-zusatz${nach.ton === 'warnung' ? ' tw-an-warnung' : nach.ton === 'gut' ? ' tw-an-antwort' : ''}`}>{nach.text}</span> : null}
                 {p.rueckfrage?.offen ? <span className="tw-an-zusatz tw-an-warnung">{`Rückfrage: ${p.rueckfrage.text}`}</span> : null}
                 {p.rueckfrage?.antwort && !p.rueckfrage.offen ? <span className={`tw-an-zusatz${p.rueckfrage.antwortNeu ? ' tw-an-antwort' : ''}`}>{`Antwort${p.rueckfrage.antwortVon ? ` von ${p.rueckfrage.antwortVon}` : ''}: ${p.rueckfrage.antwort}`}</span> : null}
                 {p.ablehnung ? <span className="tw-an-zusatz tw-an-ablehnung">{`Nicht machbar: ${p.ablehnung}`}</span> : null}
@@ -109,7 +114,7 @@ export function Positionstabelle({ anfrage, positionen, verfahren, ich, kalkulie
                 {p.wunschtermin || p.lieferzeitAt !== null ? <span className="tw-an-zusatz">{[p.wunschtermin ? `Wunschtermin ${formatDate(p.wunschtermin)}` : null, p.lieferzeitAt !== null ? `Lieferzeit ${p.lieferzeitAt} Arbeitstage` : null].filter(Boolean).join(', ')}</span> : null}
                 {p.hinweise.map((h) => <span key={h} className="tw-an-zusatz tw-an-warnung">{h}</span>)}
               </td>
-              <td className="tw-cell-wrap">{p.werkstoff ?? '–'}</td>
+              <td className="tw-cell-wrap">{p.werkstoff ?? '–'}{p.beigestellt ? <span className="tw-an-zusatz">vom Kunden beigestellt</span> : null}</td>
               <td>{verfahren.get(p.verfahren) ?? p.verfahren}</td>
               <td className="tw-mono"><a className="tw-link" href={hrefFor({ page: 'artikel', nummer: p.artikel, nurAnzeigen: true })} onClick={(e) => e.stopPropagation()}>{p.artikel}</a></td>
               <td>{p.bearbeiter ?? '–'}</td>
@@ -120,7 +125,8 @@ export function Positionstabelle({ anfrage, positionen, verfahren, ich, kalkulie
                     <span className={p.preis.vorlaeufig ? 'tw-muted' : undefined} title={p.preis.vorlaeufig ? 'Noch nicht freigegeben' : undefined}>{formatCurrency(p.preis.preisJePreiseinheit)}</span>
                     <span className="tw-an-zusatz">{`${p.preis.preiseinheit > 1 ? `je ${formatNumber(p.preis.preiseinheit, 0)} ` : ''}bei ${formatNumber(p.preis.menge, 0)} Stk`}</span>
                   </>
-                ) : '–'}
+                ) : bisher ? null : '–'}
+                {bisher ? <span className="tw-an-zusatz">{`gültig bis zur neuen Fassung: ${formatCurrency(bisher.preisJePreiseinheit)}${bisher.preiseinheit > 1 ? ` je ${formatNumber(bisher.preiseinheit, 0)}` : ''} bei ${formatNumber(bisher.menge, 0)} Stk`}</span> : null}
               </td>
               {gesperrt ? null : (
                 <td className="tw-end" onClick={(e) => e.stopPropagation()}>
@@ -128,7 +134,8 @@ export function Positionstabelle({ anfrage, positionen, verfahren, ich, kalkulie
                 </td>
               )}
             </tr>
-          ))}
+            )
+          })}
         </tbody>
       </table>
     </div>

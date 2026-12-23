@@ -6,6 +6,10 @@ using TwErp.Material.Contracts;
 
 namespace TwErp.Kalkulation.Persistenz;
 
+/// <summary>Der Werkstoff der Anfrage steht nicht im Stamm, das kalkulierte Material ist also ungeprüft.</summary>
+/// <param name="Artikel">Hier lässt sich der Werkstoff zuordnen; danach prüft die Freigabe wieder.</param>
+public sealed record Werkstoffhinweis(string Text, string Angabe, string? Artikel);
+
 /// <summary>Werkstoff, den ein Teil laut Anfrageposition oder Artikel haben soll, und der Vergleich mit dem kalkulierten Material.</summary>
 internal static class Teilwerkstoff
 {
@@ -45,10 +49,7 @@ internal static class Teilwerkstoff
         {
             return [];
         }
-        var artikel = (await Materialstamm.ArtikelAsync(dienste, [k.Artikel], ct)).Values.FirstOrDefault();
-        var positionen = await dienste.GetRequiredService<KalkulationDbContext>().Anfragepositionen.AsNoTracking().Where(p => p.Kalkulation == k.Nummer)
-            .OrderBy(p => p.Anfrage).ThenBy(p => p.Position).Select(p => new { p.Kennung, p.Werkstoff }).ToListAsync(ct);
-        List<(string Wo, string? Angabe)> quellen = positionen.Count == 0 ? [("Artikel " + k.Artikel, null)] : [.. positionen.Select(p => ("Anfrage " + p.Kennung, p.Werkstoff))];
+        var (artikel, quellen) = await QuellenAsync(k, dienste, ct);
         List<string> warnungen = [];
         foreach (var gruppe in quellen.GroupBy(q => q.Angabe))
         {
@@ -60,5 +61,37 @@ internal static class Teilwerkstoff
             }
         }
         return warnungen;
+    }
+
+    /// <summary>
+    /// Kennt der Stamm den Werkstofftext nicht und hat auch der Artikel keinen Werkstoff, vergleicht <see cref="WarnungenAsync"/> nichts. Das darf nicht wie „geprüft“ aussehen:
+    /// Die Freigabe verlangt dann eine Bestätigung.
+    /// </summary>
+    public static async Task<IReadOnlyList<Werkstoffhinweis>> HinweiseAsync(KalkulationEintrag k, IServiceProvider dienste, CancellationToken ct)
+    {
+        if (k.Materialpositionen.Count == 0 || dienste.GetService<IWerkstoffAuskunft>() is null)
+        {
+            return [];
+        }
+        var (artikel, quellen) = await QuellenAsync(k, dienste, ct);
+        List<Werkstoffhinweis> hinweise = [];
+        foreach (var gruppe in quellen.GroupBy(q => q.Angabe))
+        {
+            if (await LesenAsync(gruppe.Key, artikel, dienste, ct) is (var angabe, null))
+            {
+                hinweise.Add(new($"Werkstoff der Anfrage konnte nicht geprüft werden: „{angabe}“ ({string.Join(", ", gruppe.Select(q => q.Wo))}) steht nicht im Werkstoffstamm. "
+                    + $"Kalkuliert ist {string.Join(", ", k.Materialpositionen.OrderBy(m => m.Position).Select(m => m.Bezeichnung).Distinct())}.", angabe, artikel?.Nummer));
+            }
+        }
+        return hinweise;
+    }
+
+    /// <summary>Wer den Werkstoff verlangt: die Positionen dieser Kalkulation, ohne Anfrage der Artikel.</summary>
+    private static async Task<(ArtikelInfo? Artikel, List<(string Wo, string? Angabe)> Quellen)> QuellenAsync(KalkulationEintrag k, IServiceProvider dienste, CancellationToken ct)
+    {
+        var artikel = (await Materialstamm.ArtikelAsync(dienste, [k.Artikel], ct)).Values.FirstOrDefault();
+        var positionen = await dienste.GetRequiredService<KalkulationDbContext>().Anfragepositionen.AsNoTracking().Where(p => p.Kalkulation == k.Nummer)
+            .OrderBy(p => p.Anfrage).ThenBy(p => p.Position).Select(p => new { p.Kennung, p.Werkstoff }).ToListAsync(ct);
+        return (artikel, positionen.Count == 0 ? [("Artikel " + k.Artikel, null)] : [.. positionen.Select(p => ("Anfrage " + p.Kennung, p.Werkstoff))]);
     }
 }

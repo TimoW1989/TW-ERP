@@ -44,7 +44,7 @@ const KEINE: readonly Zeichnungsdatei[] = []
  * zusammen. Strg+Enter übernimmt, Enter und ↓ ↑ wechseln die Zeile. Mit Zeichnungen steht das Blatt daneben, der Rahmen folgt dem Feld; F7 springt zum
  * nächsten Feld, das einen Blick braucht, F4 übernimmt dort den nächsten angebotenen Wert.
  */
-export function Listenvorschau({ tabelle, zeilen, setZeilen, anfrage, kunde, partner = null, verfahren, sichert, zeichnungen = KEINE, onDatei, onZuordnung, onUebernehmen, onVerwerfen, aktion }: {
+export function Listenvorschau({ tabelle, zeilen, setZeilen, anfrage, kunde, partner = null, verfahren, sichert, zeichnungen = KEINE, onDatei, onZuordnung, onUebernehmen, onBereit, onVerwerfen }: {
   /** Erkannte Spalten einer eingefügten Tabelle; null bei Zeilen aus Dateien oder Einzelerfassung. */
   tabelle: Tabelle | null
   zeilen: Vorschauzeile[]
@@ -61,10 +61,11 @@ export function Listenvorschau({ tabelle, zeilen, setZeilen, anfrage, kunde, par
   /** Datei weglassen oder von Hand zuordnen (andere Position, allgemein zur Anfrage). */
   onDatei?: (id: string, was: 'weglassen' | 'zuordnen') => void
   onZuordnung: (felder: Anfragespalte[], mitKopf: boolean) => void
-  onUebernehmen: () => void
+  /** Zeilen in die bestehende Anfrage übernehmen. Fehlt beim Anlegen: Dort legt der Knopf im Seitenkopf (`#an-uebernehmen`) alles zusammen an. */
+  onUebernehmen?: () => void
+  /** Meldet, ob nichts mehr fehlt: Zeilen geprüft und ohne Fehler, keine Datei wird noch gelesen. */
+  onBereit?: (bereit: boolean) => void
   onVerwerfen: () => void
-  /** Beschriftung ohne Zahl, z. B. „Anlegen und übernehmen“. */
-  aktion: string
 }) {
   const [stand, setStand] = useState<{ zu: Vorschauzeile[]; kunde: string; partner: string | null; pruefung: Listenpruefung } | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
@@ -97,6 +98,9 @@ export function Listenvorschau({ tabelle, zeilen, setZeilen, anfrage, kunde, par
   /** Aus einer Zeichnung ohne Index wird nur mit einer Entscheidung „Index offen“, nie nebenbei. */
   const ohneIndex = zeilen.filter((z) => z.dateien?.length && !z.werte.index?.trim()).length
   const uebernehmbar = aktuell && p !== null && p.fehler === 0 && lesend === 0 && ohneIndex === 0 && (p.neu + p.nachgereicht > 0 || mitDateien)
+
+  const bereit = zeilen.length === 0 ? lesend === 0 : uebernehmbar
+  useEffect(() => { onBereit?.(bereit) }, [bereit, onBereit])
 
   /** Feld, in dem gearbeitet wird: Dazu zeigt das Blatt die Fundstelle. */
   const [aktiv, setAktiv] = useState<{ key: number; feld: Zeilenfeld } | null>(null)
@@ -144,7 +148,8 @@ export function Listenvorschau({ tabelle, zeilen, setZeilen, anfrage, kunde, par
   useEffect(() => {
     if (!stelltUm.current || !uebernehmbar) return
     stelltUm.current = false
-    if (document.activeElement === null || document.activeElement === document.body) document.getElementById('an-uebernehmen')?.focus()
+    // Beim Anlegen steht der Knopf im Seitenkopf und wird erst mit dessen nächstem Bild frei.
+    requestAnimationFrame(() => { if (document.activeElement === null || document.activeElement === document.body) document.getElementById('an-uebernehmen')?.focus() })
   }, [uebernehmbar])
   const vorhandene = aktuell ? zeilen.filter((z) => eindeutigVorhanden(je.get(z.key)) !== null).length : 0
   const offeneSpalten = tabelle?.spalten.filter((s) => s.feld === 'Ignorieren').length ?? 0
@@ -158,7 +163,7 @@ export function Listenvorschau({ tabelle, zeilen, setZeilen, anfrage, kunde, par
       <span className="tw-form-row">
         <span className="tw-caption" role="status">{lesend > 0 ? `${zeichnungen.length - lesend} von ${zeichnungen.length} Dateien gelesen …` : aktuell ? [bilanz, ohneIndex > 0 ? `${ohneIndex} ohne Index` : null].filter(Boolean).join(', ') : zeilen.length === 0 ? '' : 'wird geprüft …'}</span>
         {p && p.fehler > 0 ? <button type="button" className="tw-btn" onClick={() => setZeilen((alle) => alle.filter((z) => je.get(z.key)?.befund !== 'Fehler'))}>Fehlerhafte weglassen</button> : null}
-        <button type="button" id="an-uebernehmen" className="tw-btn tw-btn-emphasized" disabled={!uebernehmbar || sichert} onClick={onUebernehmen}>{aktion} <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></button>
+        {onUebernehmen ? <button type="button" id="an-uebernehmen" className="tw-btn tw-btn-emphasized" disabled={!uebernehmbar || sichert} onClick={onUebernehmen}>Übernehmen <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></button> : null}
         <button type="button" className="tw-btn tw-btn-transparent" onClick={onVerwerfen}>Verwerfen</button>
       </span>
     )}>

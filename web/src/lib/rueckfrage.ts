@@ -11,6 +11,8 @@ interface Rueckfrage {
   liste?: { titel: string; zeilen: readonly string[] }
   /** Deutlich abgesetzt über allem anderen. */
   warnung?: { titel: string; zeilen: readonly string[] }
+  /** Weg, der die Frage erübrigt, z. B. zum Stammsatz; er verlässt die Seite. */
+  link?: { text: string; href: string }
   /** Beschriftung des ausführenden Knopfs; sagt, was passiert („Löschen“, nicht „OK“). */
   aktion: string
   /** Löschen und Sperren rot (Vorgabe), sonst der blaue Hauptknopf. */

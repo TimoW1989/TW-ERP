@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Listen;
 using TwErp.Kernel.Data.Suche;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Listen;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Objekte;
@@ -182,14 +183,22 @@ internal static class AufgabenEndpunkte
     // ---------- Lesen ----------
 
     /// <summary>Offen heißt: jetzt zu tun. Zurückgestellte erscheinen am Morgen ihrer Wiedervorlage von selbst wieder.</summary>
-    private static IQueryable<AufgabeEintrag> ImStand(IQueryable<AufgabeEintrag> abfrage, Aufgabenstand stand, DateTimeOffset jetzt) => stand switch
+    internal static IQueryable<AufgabeEintrag> ImStand(IQueryable<AufgabeEintrag> abfrage, Aufgabenstand stand, DateTimeOffset jetzt) => stand switch
     {
         Aufgabenstand.Zurueckgestellt => abfrage.Where(a => a.Status == Aufgabenstatus.Zurueckgestellt && a.WiedervorlageAm > jetzt),
         Aufgabenstand.Abgeschlossen => abfrage.Where(a => a.Status == Aufgabenstatus.Erledigt || a.Status == Aufgabenstatus.Zurueckgezogen),
         _ => abfrage.Where(a => a.Status == Aufgabenstatus.Offen || a.Status == Aufgabenstatus.InArbeit || (a.Status == Aufgabenstatus.Zurueckgestellt && a.WiedervorlageAm <= jetzt)),
     };
 
-    private static async Task<IResult> Liste([AsParameters] Listenanfrage anfrage, Aufgabensicht? sicht, Aufgabenstand? stand, Zugriff z, IServiceProvider dienste, CancellationToken ct)
+    internal static IQueryable<AufgabeEintrag> ImZeitraum(IQueryable<AufgabeEintrag> abfrage, Faelligkeit? faellig, Zeitgrenzen g) => faellig switch
+    {
+        Faelligkeit.Ueberfaellig => abfrage.Where(a => a.Frist < g.Jetzt),
+        Faelligkeit.Heute => abfrage.Where(a => a.Frist >= g.Jetzt && a.Frist < g.Morgen),
+        Faelligkeit.Woche => abfrage.Where(a => a.Frist >= g.Jetzt && a.Frist < g.NaechsteWoche),
+        _ => abfrage,
+    };
+
+    private static async Task<IResult> Liste([AsParameters] Listenanfrage anfrage, Aufgabensicht? sicht, Aufgabenstand? stand, Faelligkeit? faellig, string? bei, Zugriff z, IServiceProvider dienste, CancellationToken ct)
     {
         var s = sicht ?? Aufgabensicht.Meine;
         if (s == Aufgabensicht.Alle && !await z.HatAsync(VorgangBerechtigungen.AlleSehen, ct))
@@ -207,7 +216,12 @@ internal static class AufgabenEndpunkte
         {
             alle = alle.Where(a => nummern.Contains(a.Objektschluessel));
         }
-        var treffer = Suchtext.Woerter(anfrage.Suche).Aggregate(alle, (q, wort) => q.Where(Suchfilter.InSpalte<AufgabeEintrag>(wort, a => a.Suche)));
+        var gefiltert = ImZeitraum(alle, faellig, Zeitgrenzen.Zu(z.Jetzt));
+        if (!string.IsNullOrWhiteSpace(bei))
+        {
+            gefiltert = gefiltert.Where(a => (a.Zustaendig ?? a.Rolle) == bei.Trim());
+        }
+        var treffer = Suchtext.Woerter(anfrage.Suche).Aggregate(gefiltert, (q, wort) => q.Where(Suchfilter.InSpalte<AufgabeEintrag>(wort, a => a.Suche)));
         // Abgeschlossene: ohne Wunsch des Benutzers die jüngsten zuerst.
         var seite = await treffer.SeiteAsync(alle, anfrage, Sortierung, q => q, ct, stand == Aufgabenstand.Abgeschlossen ? q => q.OrderByDescending(a => a.ErledigtAm) : null);
         return Results.Ok(seite.Mit(await z.ZeilenAsync(seite.Zeilen, ct)));

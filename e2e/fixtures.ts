@@ -1,5 +1,6 @@
-import { test as base, expect, type APIRequestContext, type Locator, type Page, type TestInfo } from '@playwright/test'
+import { test as base, expect, request as playwrightRequest, type APIRequestContext, type Locator, type Page, type TestInfo } from '@playwright/test'
 import { authDatei, type Rollenname } from './anmeldung-zustand'
+import { BASE_URL } from '../playwright.shared'
 
 // Gemeinsames Fixture: jeder Test scheitert bei Konsolenfehlern oder unbehandelten Seitenfehlern.
 // Erwartete Meldungen (z. B. der 400 einer absichtlich ungültigen Eingabe) per test.use({ expectedConsoleErrors: [/…/] }).
@@ -26,6 +27,16 @@ export const test = base.extend<{ consoleGuard: void; expectedConsoleErrors: Reg
   ],
 })
 export { expect }
+
+/** Vorbereiten und Aufräumen mit der Administrator-Sitzung, wenn die Rolle des Tests das nicht darf. */
+export async function alsAdmin<T>(f: (admin: APIRequestContext) => Promise<T>): Promise<T> {
+  const admin = await playwrightRequest.newContext({ baseURL: BASE_URL, storageState: authDatei('admin'), extraHTTPHeaders: { 'X-TW-Anfrage': '1' } })
+  try {
+    return await f(admin)
+  } finally {
+    await admin.dispose()
+  }
+}
 
 /** Zeilen einer seitenweisen Liste (Artikel, Vorartikel, Chargen, Kalkulationen) über die Schnittstelle. */
 export async function listenzeilen<T>(request: APIRequestContext, url: string): Promise<T[]> {

@@ -23,6 +23,8 @@
 //   #/betriebsmittel[/<nr>] → Betriebsmittel (CF02), #/betriebsmittel-anzeigen[/<nr>] (CF03), #/betriebsmittel-anlegen[/<vorlage>] (CF01),
 //   #/energiepreise → Energiepreise je Energieart (OP4E),
 //   #/preislisten[/<nr>[/<version>]] → Preislisten (VK12), #/preislisten-anzeigen[/<nr>[/<version>]] (VK13), #/preisliste-anlegen (VK11), #/preisauskunft (VK33), #/preisregeln (OVK1),
+//   #/preisliste-einlesen[/<nr>] → aus CSV, neu oder als neue Version, #/preislisten-druck/<nr>/<version> → Druckansicht, #/preise-aendern → Sammeländerung (VK15),
+//   #/vereinbarungen[/<nr>] → vereinbarte Preise (VK19),
 //   #/angebote[/<nr>[/<version>]] → Angebote (VA22), #/angebote-anzeigen[/<nr>[/<version>]] (VA23), #/angebot-anlegen → aus einer Anfrage (VA21),
 //   #/partner[/<nr>] → Geschäftspartner (BP02), #/partner-anzeigen[/<nr>] (BP03), #/partner-anlegen (BP01), #/partner-einlesen (BP08), #/kunden-zuordnen (BP09), #/bedingungen → Zahlungs- und Lieferbedingungen (OBB8),
 //   #/aufgaben → eigener Arbeitsvorrat (SBWP), #/automatiken → Automatiken, Fristen und Eskalation (SM36), #/belegvorlagen → Briefkopf und Textbausteine (OVT1),
@@ -92,6 +94,12 @@ export type Route =
   /** Ohne Version die neueste, die nicht zurückgezogen ist. */
   | { page: 'preisliste'; nummer: string; version?: number; nurAnzeigen?: boolean }
   | { page: 'preisliste-anlegen' }
+  /** Mit `nummer` wird die Datei zur neuen Version dieser Liste. */
+  | { page: 'preisliste-einlesen'; nummer?: string }
+  | { page: 'preisliste-druck'; nummer: string; version: number }
+  | { page: 'preise-aendern' }
+  | { page: 'vereinbarungen' }
+  | { page: 'vereinbarung'; nummer: string }
   | { page: 'preisauskunft' }
   | { page: 'preisregeln' }
   | { page: 'angebote'; nurAnzeigen?: boolean }
@@ -157,6 +165,9 @@ const FEST: Record<string, Route> = {
   '/preislisten': { page: 'preislisten' },
   '/preislisten-anzeigen': { page: 'preislisten', nurAnzeigen: true },
   '/preisliste-anlegen': { page: 'preisliste-anlegen' },
+  '/preisliste-einlesen': { page: 'preisliste-einlesen' },
+  '/preise-aendern': { page: 'preise-aendern' },
+  '/vereinbarungen': { page: 'vereinbarungen' },
   '/preisauskunft': { page: 'preisauskunft' },
   '/preisregeln': { page: 'preisregeln' },
   '/angebote': { page: 'angebote' },
@@ -221,6 +232,8 @@ export const TCODES: Readonly<Record<string, Route>> = {
   VK11: { page: 'preisliste-anlegen' },
   VK12: { page: 'preislisten' },
   VK13: { page: 'preislisten', nurAnzeigen: true },
+  VK15: { page: 'preise-aendern' },
+  VK19: { page: 'vereinbarungen' },
   VK33: { page: 'preisauskunft' },
   OVK1: { page: 'preisregeln' },
   VA21: { page: 'angebot-anlegen' },
@@ -314,6 +327,10 @@ export function parseHash(hash: string): Route {
   }
   const vk = /^\/(preislisten|preislisten-anzeigen)\/([^/]+)(?:\/([1-9]\d{0,5}))?$/i.exec(path)
   if (vk?.[1] && vk[2]) return { page: 'preisliste', nummer: decodeURIComponent(vk[2]), ...(vk[3] ? { version: Number(vk[3]) } : {}), ...(vk[1].toLowerCase() === 'preislisten-anzeigen' ? { nurAnzeigen: true } : {}) }
+  const vp = /^\/(vereinbarungen|preisliste-einlesen)\/([^/]+)$/i.exec(path)
+  if (vp?.[1] && vp[2]) return { page: vp[1].toLowerCase() === 'vereinbarungen' ? 'vereinbarung' : 'preisliste-einlesen', nummer: decodeURIComponent(vp[2]) }
+  const vd = /^\/preislisten-druck\/([^/]+)\/([1-9]\d{0,5})$/i.exec(path)
+  if (vd?.[1]) return { page: 'preisliste-druck', nummer: decodeURIComponent(vd[1]), version: Number(vd[2]) }
   const va = /^\/(angebote|angebote-anzeigen)\/([^/]+)(?:\/([1-9]\d{0,5}))?$/i.exec(path)
   if (va?.[1] && va[2]) return { page: 'angebot', nummer: decodeURIComponent(va[2]), ...(va[3] ? { version: Number(va[3]) } : {}), ...(va[1].toLowerCase() === 'angebote-anzeigen' ? { nurAnzeigen: true } : {}) }
   const bp = /^\/(partner|partner-anzeigen)\/([^/]+)$/i.exec(path)
@@ -377,6 +394,11 @@ export function hrefFor(route: Route): string {
     case 'preislisten': return route.nurAnzeigen ? '#/preislisten-anzeigen' : '#/preislisten'
     case 'preisliste': return `#/${route.nurAnzeigen ? 'preislisten-anzeigen' : 'preislisten'}/${encodeURIComponent(route.nummer)}${route.version ? `/${route.version}` : ''}`
     case 'preisliste-anlegen': return '#/preisliste-anlegen'
+    case 'preisliste-einlesen': return `#/preisliste-einlesen${route.nummer ? `/${encodeURIComponent(route.nummer)}` : ''}`
+    case 'preisliste-druck': return `#/preislisten-druck/${encodeURIComponent(route.nummer)}/${route.version}`
+    case 'preise-aendern': return '#/preise-aendern'
+    case 'vereinbarungen': return '#/vereinbarungen'
+    case 'vereinbarung': return `#/vereinbarungen/${encodeURIComponent(route.nummer)}`
     case 'preisauskunft': return '#/preisauskunft'
     case 'preisregeln': return '#/preisregeln'
     case 'angebote': return route.nurAnzeigen ? '#/angebote-anzeigen' : '#/angebote'
@@ -448,6 +470,8 @@ export function routeForTcode(input: string): Route | null {
   }
   const vk = /^(VK12|VK13)\s+([^\s/]+)(?:\/([1-9]\d{0,5}))?$/i.exec(ohnePraefix)
   if (vk?.[1] && vk[2]) return { page: 'preisliste', nummer: vk[2], ...(vk[3] ? { version: Number(vk[3]) } : {}), ...(vk[1].toUpperCase() === 'VK13' ? { nurAnzeigen: true } : {}) }
+  const vp = /^VK19\s+(\S+)$/i.exec(ohnePraefix)
+  if (vp?.[1]) return { page: 'vereinbarung', nummer: vp[1].toUpperCase() }
   const va = /^(VA22|VA23)\s+([^\s/]+)(?:\/([1-9]\d{0,5}))?$/i.exec(ohnePraefix)
   if (va?.[1] && va[2]) return { page: 'angebot', nummer: va[2], ...(va[3] ? { version: Number(va[3]) } : {}), ...(va[1].toUpperCase() === 'VA23' ? { nurAnzeigen: true } : {}) }
   const bp = /^(BP02|BP03)\s+(\S+)$/i.exec(ohnePraefix)
@@ -528,9 +552,14 @@ export function berechtigungFuer(route: Route): string | null {
     case 'energiepreise': return 'ressourcen.stammdaten.sehen'
     case 'preislisten':
     case 'preisliste':
+    case 'preisliste-druck':
+    case 'vereinbarungen':
+    case 'vereinbarung':
     case 'preisregeln':
     case 'preisauskunft': return 'preise.liste.sehen'
+    case 'preisliste-einlesen':
     case 'preisliste-anlegen': return 'preise.liste.aendern'
+    case 'preise-aendern': return 'preise.liste.freigeben'
     case 'angebote':
     case 'angebot': return 'angebot.angebot.sehen'
     case 'angebot-anlegen': return 'angebot.angebot.anlegen'
@@ -570,6 +599,9 @@ export function tcodeFuer(route: Route): string | null {
   if (route.page === 'charge' || route.page === 'chargen') return route.nurAnzeigen ? 'MSC3' : 'MSC2'
   if (route.page === 'betriebsmittel' || route.page === 'betriebsmittelliste') return route.nurAnzeigen ? 'CF03' : 'CF02'
   if (route.page === 'preisliste' || route.page === 'preislisten') return route.nurAnzeigen ? 'VK13' : 'VK12'
+  if (route.page === 'preisliste-druck') return 'VK13'
+  if (route.page === 'preisliste-einlesen') return route.nummer ? 'VK12' : 'VK11'
+  if (route.page === 'vereinbarung') return 'VK19'
   if (route.page === 'angebot' || route.page === 'angebote') return route.nurAnzeigen ? 'VA23' : 'VA22'
   if (route.page === 'partner' || route.page === 'partnerliste') return route.nurAnzeigen ? 'BP03' : 'BP02'
   if (route.page === 'anfrage' || route.page === 'anfragen') return route.nurAnzeigen ? 'KA23' : 'KA22'

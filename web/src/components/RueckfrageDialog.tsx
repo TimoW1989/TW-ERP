@@ -26,6 +26,7 @@ function Inhalt({ frage, antworte }: OffeneFrage) {
     <Dialog id="rueckfrage" titel={frage.titel} text={frage.text} onAbbruch={() => antworte(null)}>
       <form className="tw-form" noValidate onSubmit={(e) => { e.preventDefault(); ausfuehren() }}>
         {frage.warnung ? <MessageStrip tone="warning" title={frage.warnung.titel}>{frage.warnung.zeilen.join(' ')}</MessageStrip> : null}
+        {frage.link ? <p><a className="tw-link" href={frage.link.href} onClick={() => antworte(null)}>{frage.link.text}</a></p> : null}
         {frage.liste ? (
           <div className="tw-frage-liste" role="group" aria-label={frage.liste.titel} tabIndex={0}>
             <p className="tw-label">{frage.liste.titel}</p>

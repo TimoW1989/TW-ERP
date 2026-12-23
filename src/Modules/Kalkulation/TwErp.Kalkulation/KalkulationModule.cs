@@ -17,6 +17,7 @@ using TwErp.Kalkulation.Persistenz.Anfragen;
 using TwErp.Kalkulation.Persistenz.Fremdleistungen;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Ereignisse;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Objekte;
@@ -80,6 +81,8 @@ public sealed class KalkulationModule : IModule
         services.AddScoped<IAnfragemappe, AnfragemappeAuskunft>();
         services.AddScoped<IAufgabenquelle, Kalkulationsaufgaben>();
         services.AddScoped<IObjektbezugAufloeser, Kalkulationsaufloeser>();
+        services.AddScoped<INummernsuche, Kalkulationsnummernsuche>();
+        services.AddScoped<IFristenuebersicht, Anfragefristen>();
         services.AddScoped<IPartnerbezug, Partnerbezug>();
         services.AddScoped<IDemodaten, PartnerzuordnungDemodaten>();
 
@@ -90,6 +93,8 @@ public sealed class KalkulationModule : IModule
         services.AddScoped<IAufgabenquelle, Antwortaufgabe>();
         services.AddScoped<IAufgabenquelle, Fristaufgabe>();
         services.AddScoped<IAufgabenquelle, Fertigaufgabe>();
+        services.AddScoped<IAufgabenquelle, Nachkalkulationsaufgabe>();
+        services.AddScoped<IAufgabenquelle, Fassungsaufgabe>();
         services.AddScoped<IEreignisbehandler<ArtikelindexNachgereicht>, IndexNachgereichtBehandler>();
 
         // Detailkalkulation: ein Baustein je Technologie (IDetailtechnologie) mit Kopffeldern, Elementen, Regeln und Tabellen.

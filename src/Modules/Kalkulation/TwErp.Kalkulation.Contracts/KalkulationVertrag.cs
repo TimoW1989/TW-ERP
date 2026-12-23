@@ -75,6 +75,15 @@ public sealed record KalkulationInfo(
 
     /// <summary>Einsatzgewicht je Stück bei der Hauptmenge einschließlich Verschnitt, ungerundet; null, wenn es für ein Material fehlt.</summary>
     public decimal? MaterialgewichtKg { get; init; }
+
+    /// <summary>
+    /// „Neuere Mengen angefragt“: Mengen offener Anfragen zu dieser Kalkulation, für die diese Version keinen Preis hat, aufsteigend. Leer bei abgelösten Versionen; dort sagt
+    /// <see cref="NeueFassung"/>, wo es weitergeht.
+    /// </summary>
+    public IReadOnlyList<int> NeuereMengen { get; init; } = [];
+
+    /// <summary>„Neue Fassung liegt vor“: geltende freigegebene Version, wenn diese abgelöst ist; sonst null.</summary>
+    public int? NeueFassung { get; init; }
 }
 
 /// <summary>
@@ -113,6 +122,23 @@ public enum Mappenpositionsstatus
     NichtMachbar,
 }
 
+/// <summary>Stand der Nachkalkulation einer Position, deren Angaben sich nach der Kalkulation geändert haben.</summary>
+public enum Mappennachkalkulation
+{
+    /// <summary>Angefragt ist, was kalkuliert ist.</summary>
+    Keine,
+
+    /// <summary>Angaben sind geändert, eine Nachkalkulation hat noch niemand verlangt.</summary>
+    Noetig,
+
+    /// <summary>Der Kalkulator hat die Aufgabe, aber noch nicht begonnen.</summary>
+    Angefragt,
+    Begonnen,
+
+    /// <summary>Die neue Fassung ist frei: <see cref="Mappenposition.FreigegebeneVersion"/>.</summary>
+    Freigegeben,
+}
+
 /// <summary>Position einer Anfragemappe ohne Preise und Kosten.</summary>
 /// <param name="Mengen">Angefragte Mengen aufsteigend, die Hauptmenge eingeschlossen.</param>
 /// <param name="LieferzeitAt">Unsere Lieferzeit in Arbeitstagen.</param>
@@ -126,6 +152,18 @@ public sealed record Mappenposition(int Position, string Artikel, string Index, 
 
     /// <summary>Gewicht je Stück laut Zeichnung.</summary>
     public decimal? GewichtKg { get; init; }
+
+    /// <summary>Der Kunde stellt das Material bei.</summary>
+    public bool Beigestellt { get; init; }
+
+    /// <summary>„Neuere Mengen angefragt“ bzw. „neue Fassung liegt vor“. Bis zur Freigabe bleibt <see cref="FreigegebeneVersion"/> die bisherige und weiter lesbar.</summary>
+    public Mappennachkalkulation Nachkalkulation { get; init; }
+
+    /// <summary>Was sich geändert hat, als Satzteile ohne Preise („Mengen 10 / 50 Stk → 80 / 200 Stk“); leer, wenn nichts offen ist.</summary>
+    public IReadOnlyList<string> GeaenderteAngaben { get; init; } = [];
+
+    /// <summary>Frist der laufenden Nachkalkulation.</summary>
+    public DateOnly? NachkalkulationBis { get; init; }
 }
 
 /// <summary>Anfrage eines Kunden mit ihren Teilen. Sie ist die einzige Anfrage im System; das Angebot verweist auf ihre Nummer.</summary>

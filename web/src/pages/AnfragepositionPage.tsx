@@ -5,7 +5,7 @@ import { Positionsliste } from '../components/anfrage/Positionsliste'
 import { Zeichnungsansicht } from '../components/dokumente/Zeichnungsansicht'
 import { MessageStrip } from '../components/MessageStrip'
 import { ApiError, fehlertext } from '../lib/api'
-import { getAnfrage, getAnfragevorgaben, istFremd, naechsteOffene, positionsaktion, type Anfragemappe, type Anfragevorgaben, type Positionsaktion } from '../lib/anfragen'
+import { getAnfrage, getAnfragevorgaben, getNachkalkulation, istFremd, naechsteOffene, positionsaktion, uebernimmNachkalkulation, type Anfragemappe, type Anfragevorgaben, type Nachkalkulationsvergleich, type Positionsaktion } from '../lib/anfragen'
 import { useDarf, useIch } from '../lib/berechtigungen'
 import type { Route } from '../lib/router'
 import { meldeNachWechsel } from '../lib/seitenmeldung'
@@ -39,6 +39,15 @@ export function AnfragepositionPage({ nummer, position: nr, onOpen }: { nummer: 
   }, [lade])
 
   const p = mappe?.positionen.find((x) => x.position === nr) ?? null
+  // Mit jedem neuen Stand der Mappe neu geholt: Der Vergleich trägt die Zeilenversion der Kalkulation, die übernommen wird.
+  const [vergleich, setVergleich] = useState<{ position: string; v: Nachkalkulationsvergleich } | null>(null)
+  const [mappenId, vergleichbar] = [mappe?.id, p !== null && p.nachkalkulation != null && p.nachkalkulation.aenderungen.length > 0 ? p.id : null]
+  useEffect(() => {
+    if (!mappenId || !vergleichbar) return
+    const ctrl = new AbortController()
+    getNachkalkulation(mappenId, vergleichbar, ctrl.signal).then((v) => setVergleich(v ? { position: vergleichbar, v } : null), (e: unknown) => { if (!ctrl.signal.aborted) setFehler(fehlertext(e)) })
+    return () => ctrl.abort()
+  }, [mappe, mappenId, vergleichbar])
   const fremd = p !== null && istFremd(p, ich)
   const gesperrt = !mappe || !p ? null
     : mappe.status !== 'Offen' ? `Anfrage ${mappe.nummer} ist abgeschlossen.`
@@ -124,6 +133,8 @@ export function AnfragepositionPage({ nummer, position: nr, onOpen }: { nummer: 
     verfahren: p.verfahren,
     oberflaeche: p.oberflaeche,
     gesperrt,
+    vergleich: vergleich !== null && vergleich.position === vergleichbar ? vergleich.v : null,
+    onNeueAngaben: (v) => uebernimmNachkalkulation(mappe.id, p.id, v),
     onGesichert: () => void lade(),
     onFertig: () => void fertig(),
     leiste: (

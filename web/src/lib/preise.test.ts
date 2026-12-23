@@ -47,7 +47,12 @@ describe('Adressen und Transaktionscodes', () => {
   it('führen hin und zurück, mit Version und Anzeige', () => {
     expect(routeForTcode('/nVK12 500001/2')).toEqual({ page: 'preisliste', nummer: '500001', version: 2 })
     expect(routeForTcode('VK13 500001')).toEqual({ page: 'preisliste', nummer: '500001', nurAnzeigen: true })
-    for (const r of [{ page: 'preisliste', nummer: '500001', version: 2, nurAnzeigen: true }, { page: 'preisliste', nummer: '500001' }, { page: 'preislisten' }, { page: 'preislisten', nurAnzeigen: true }, { page: 'preisliste-anlegen' }, { page: 'preisauskunft' }, { page: 'preisregeln' }] as Route[]) expect(parseHash(hrefFor(r))).toEqual(r)
+    for (const r of [{ page: 'preisliste', nummer: '500001', version: 2, nurAnzeigen: true }, { page: 'preisliste', nummer: '500001' }, { page: 'preislisten' }, { page: 'preislisten', nurAnzeigen: true }, { page: 'preisliste-anlegen' }, { page: 'preisauskunft' }, { page: 'preisregeln' }, { page: 'preisliste-einlesen' }, { page: 'preisliste-einlesen', nummer: '500001' }, { page: 'preisliste-druck', nummer: '500001', version: 2 },
+      { page: 'preise-aendern' }, { page: 'vereinbarungen' }, { page: 'vereinbarung', nummer: 'V-000001' }] as Route[]) expect(parseHash(hrefFor(r))).toEqual(r)
+    expect(routeForTcode('vk19 v-000001')).toEqual({ page: 'vereinbarung', nummer: 'V-000001' })
+    expect(berechtigungFuer({ page: 'preise-aendern' })).toBe('preise.liste.freigeben')
+    expect(berechtigungFuer({ page: 'preisliste-einlesen' })).toBe('preise.liste.aendern')
+    expect(berechtigungFuer({ page: 'vereinbarung', nummer: 'V-000001' })).toBe('preise.liste.sehen')
     expect(berechtigungFuer({ page: 'preisauskunft' })).toBe('preise.liste.sehen')
     expect(routeForTcode('OVK1')).toEqual({ page: 'preisregeln' })
     expect(berechtigungFuer({ page: 'preisregeln' })).toBe('preise.liste.sehen')

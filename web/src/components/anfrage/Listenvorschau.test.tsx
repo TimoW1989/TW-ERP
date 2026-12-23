@@ -24,7 +24,7 @@ const uebernehmen = () => screen.getByRole<HTMLButtonElement>('button', { name: 
 const uebernommen = vi.fn()
 function Probe({ zeilen }: { zeilen: Positionszeile[] }) {
   const [z, setZ] = useState(() => vorschauzeilen(zeilen))
-  return <Listenvorschau tabelle={null} zeilen={z} setZeilen={setZ} anfrage={null} kunde="Kunde A" verfahren={[{ wert: 'drehteil', text: 'Drehteil' }]} sichert={false} aktion="Übernehmen" onZuordnung={vi.fn()} onUebernehmen={uebernommen} onVerwerfen={vi.fn()} />
+  return <Listenvorschau tabelle={null} zeilen={z} setZeilen={setZ} anfrage={null} kunde="Kunde A" verfahren={[{ wert: 'drehteil', text: 'Drehteil' }]} sichert={false} onZuordnung={vi.fn()} onUebernehmen={uebernommen} onVerwerfen={vi.fn()} />
 }
 
 describe('Vorschau der Teileliste', () => {
@@ -38,6 +38,17 @@ describe('Vorschau der Teileliste', () => {
     expect(anfragen.at(-1)?.body.zeilen[1]?.zeichnungsnummer).toBe('Z-2')
     fireEvent.click(knopf)
     expect(uebernommen).toHaveBeenCalledOnce()
+  })
+  it('beim Anlegen hat sie keinen eigenen Knopf und meldet, wann alles stimmt', async () => {
+    const bereit = vi.fn()
+    const zeilen = vorschauzeilen([{ bezeichnung: 'Bolzen' }])
+    const vorschau = (z: typeof zeilen) => <Listenvorschau tabelle={null} zeilen={z} setZeilen={vi.fn()} anfrage={null} kunde="Kunde A" verfahren={[]} sichert={false} onZuordnung={vi.fn()} onBereit={bereit} onVerwerfen={vi.fn()} />
+    const { rerender } = render(vorschau(zeilen))
+    await screen.findByText('Zeichnungsnummer fehlt.')
+    expect(screen.queryByRole('button', { name: /^Übernehmen|anlegen/i })).toBeNull()
+    expect(bereit).toHaveBeenLastCalledWith(false)
+    rerender(vorschau(vorschauzeilen([{ zeichnungsnummer: 'Z-1' }])))
+    await waitFor(() => expect(bereit).toHaveBeenLastCalledWith(true))
   })
   it('eine Zeile lässt sich weglassen', async () => {
     render(<Probe zeilen={[{ zeichnungsnummer: 'Z-1' }, { bezeichnung: 'Bolzen' }]} />)
