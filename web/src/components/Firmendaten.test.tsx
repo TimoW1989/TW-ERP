@@ -49,7 +49,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 const zeige = async (rechte = RECHTE) => {
   render(mitRechten(rechte, <><FirmendatenPage /><RueckfrageDialog /></>))
   await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>(/^Firma/).value).toBe('Prüfwerk GmbH'))
-  await screen.findByRole('cell', { name: /^Musterbank/ })
+  // Nur die Zelle der Bankliste: Im Protokoll steht „Musterbank 0000 01: Geändert“, je nach Ladezeit schon jetzt.
+  await screen.findByRole('cell', { name: /^Musterbank(?! 0000)/ })
 }
 
 it('Rechtsform steuert Pflichtfelder und den Block der Komplementärin', async () => {
@@ -95,7 +96,7 @@ it('zeigt eine frische Änderung der Bank oben an, eine alte nicht', async () =>
   const zeile = (id: string, zeit: string, feld: string) => ({ id, zeit, modul: 'druck', benutzer: 'kim', objektart: 'Bankverbindung', objektschluessel: 'b1', aktion: 'Geändert', verborgen: 0, felder: [{ feld, alt: 'ALT' + id, neu: 'NEU' + id }] })
   verlauf = [zeile('1', new Date().toISOString(), 'Iban'), zeile('2', '2020-01-01T00:00:00Z', 'Iban'), zeile('3', new Date().toISOString(), 'ImmerNennen')]
   await zeige()
-  expect(screen.getByText(/IBAN ALT1 → NEU1.*kim/)).toBeTruthy()
+  expect(await screen.findByText(/IBAN ALT1 → NEU1.*kim/)).toBeTruthy()
   expect(screen.getAllByText(/^Bankverbindung geändert/)).toHaveLength(1)
 })
 
