@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using TwErp.Kernel.Automatik;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
@@ -39,6 +40,7 @@ public sealed class VorgangModule : IModule
         services.AddScoped<Aufgabendienst>();
         services.AddScoped<IAufgaben>(d => d.GetRequiredService<Aufgabendienst>());
         services.AddScoped<AufgabenEndpunkte.Zugriff>();
+        services.AddScoped<IFristenuebersicht, Aufgabenfristen>();
         services.AddSingleton<Aufgabenanstoss>();
         services.AddSingleton<IAufgabenanstoss>(d => d.GetRequiredService<Aufgabenanstoss>());
         services.AddSingleton<IAutomatikbeobachter>(d => d.GetRequiredService<Aufgabenanstoss>());
@@ -52,6 +54,7 @@ public sealed class VorgangModule : IModule
         var api = endpoints.MapGroup("/api/vorgang").WithTags("Vorgang").ErfordertDatenbankUndMandant();
         api.MapAufgaben();
         api.MapEinstellungen();
+        api.MapLeitung();
     }
 }
 
@@ -61,6 +64,7 @@ public static class VorgangBerechtigungen
     public const string AufgabeSehen = "vorgang.aufgabe.sehen";
     public const string AufgabeBearbeiten = "vorgang.aufgabe.bearbeiten";
     public const string AlleSehen = "vorgang.alle.sehen";
+    public const string LeitungSehen = "vorgang.leitung.sehen";
     public const string EinstellungAendern = "vorgang.einstellung.aendern";
 
     public static IReadOnlyList<Berechtigung> Alle { get; } =
@@ -68,6 +72,7 @@ public static class VorgangBerechtigungen
         new(AufgabeSehen, "Eigene Aufgaben und die der eigenen Rollen anzeigen (SBWP)", "Aufgaben"),
         new(AufgabeBearbeiten, "Aufgaben annehmen, weitergeben, zurückstellen und erledigen", "Aufgaben", Voraussetzt: [AufgabeSehen]),
         new(AlleSehen, "Aufgaben aller Rollen anzeigen und mit dem Recht „bearbeiten“ führen", "Aufgaben", Voraussetzt: [AufgabeSehen]),
+        new(LeitungSehen, "Leitungsübersicht auf der Startseite: überfällig, heute und diese Woche fällig, bei wem", "Aufgaben", Voraussetzt: [AlleSehen]),
         new(EinstellungAendern, "Zuständige Rollen, Fristen und Eskalation pflegen (in SM36)", "Aufgaben"),
     ];
 

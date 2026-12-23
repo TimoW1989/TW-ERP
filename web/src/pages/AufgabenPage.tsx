@@ -2,6 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useState } from 'react'
 import { Aenderungen } from '../components/Aenderungen'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
+import { Beifilter, Faelligfilter } from '../components/Faelligfilter'
 import { Field, fieldAria } from '../components/Field'
 import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
@@ -13,6 +14,7 @@ import {
   aufgabenziel,
   fristText,
   getAufgabe,
+  getAufgaben,
   getAufgabenAenderungen,
   getEmpfaenger,
   STATUS_TEXT,
@@ -28,7 +30,9 @@ import {
 } from '../lib/aufgaben'
 import { useDarf } from '../lib/berechtigungen'
 import { addDays, formatTag, isoDate } from '../lib/datum'
+import { formatNumber } from '../lib/format'
 import { mitFehlerfokus } from '../lib/fokus'
+import { faelligwert } from '../lib/leitung'
 import { useListe, useListenzustand, type Listenseite } from '../lib/listen'
 import { zeitpunkt } from '../lib/protokoll'
 import { hrefFor, type Route } from '../lib/router'
@@ -47,10 +51,11 @@ const GETAN: Readonly<Record<Aufgabenaktion, string>> = {
  */
 export function AufgabenPage({ onOpen }: { onOpen: (r: Route) => void }) {
   const darf = useDarf()
-  const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '', sicht: 'Meine', stand: 'Offen' }, '')
+  const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '', sicht: 'Meine', stand: 'Offen', faellig: '', bei: '' }, '')
   const [geladen, setGeladen] = useState(0)
   const stand = filter.stand as Aufgabenstand
-  const { liste, aktuell, fehler } = useListe<Listenseite<Aufgabe>>(aufgabenUrl({ suche: filter.suche, sicht: filter.sicht, stand, sortierung, seite }), blaettere, { stand: geladen, ansicht: stand })
+  const faellig = stand === 'Offen' ? faelligwert(filter.faellig) : ''
+  const { liste, aktuell, fehler } = useListe<Listenseite<Aufgabe>>(aufgabenUrl({ suche: filter.suche, sicht: filter.sicht, stand, faellig, bei: filter.bei, sortierung, seite }), blaettere, { stand: geladen, ansicht: stand })
   const [auswahl, setAuswahl] = useState<string | null>(null)
   const [meldung, setMeldung] = useState<Meldung | null>(null)
   const zeilen = liste?.zeilen ?? []
@@ -98,6 +103,8 @@ export function AufgabenPage({ onOpen }: { onOpen: (r: Route) => void }) {
               ]} />
             </div>
           </div>
+          <Faelligfilter id="au-faellig" value={faellig} disabled={stand !== 'Offen'} onChange={(f) => wechsle({ faellig: f })} />
+          <Beifilter bei={filter.bei} onWeg={() => wechsle({ bei: '' })} />
           <Trefferzahl sichtbar={liste?.treffer ?? 0} gesamt={liste?.gesamt ?? null} mehrzahl="Aufgaben" einzahl="Aufgabe" />
         </div>
 
@@ -135,8 +142,8 @@ export function AufgabenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                   </tr>
                 ))}
                 {liste && zeilen.length === 0 ? (
-                  <KeineTreffer spalten={6} leer={liste.gesamt === 0} text="Keine Aufgabe passt zur Suche." onZuruecksetzen={() => zuruecksetzen({ sicht: filter.sicht, stand })}
-                    leerText={stand === 'Offen' ? 'Nichts zu tun. Neue Aufgaben legt das System an, sobald ein Fall eintritt.' : stand === 'Zurueckgestellt' ? 'Nichts zurückgestellt.' : 'Noch nichts abgeschlossen.'} />
+                  <KeineTreffer spalten={6} leer={liste.gesamt === 0} text={filter.suche ? 'Keine Aufgabe passt zur Suche.' : 'Keine Aufgabe passt zum Filter.'} onZuruecksetzen={() => zuruecksetzen({ sicht: filter.sicht, stand })}
+                    leerText={stand === 'Offen' ? <NichtsZuTun fragen={filter.sicht !== 'Alle' && darf('vorgang.alle.sehen')} meine={filter.sicht === 'Meine'} /> : stand === 'Zurueckgestellt' ? 'Nichts zurückgestellt.' : 'Noch nichts abgeschlossen.'} />
                 ) : null}
               </tbody>
             </table>
@@ -145,6 +152,25 @@ export function AufgabenPage({ onOpen }: { onOpen: (r: Route) => void }) {
         </section>
       </div>
     </div>
+  )
+}
+
+/** Leere Liste: Haben andere Rollen Überfälliges und darf der Benutzer es sehen, sagt sie das, statt nur „nichts zu tun“. */
+function NichtsZuTun({ fragen, meine }: { fragen: boolean; meine: boolean }) {
+  const [andere, setAndere] = useState<number | null>(fragen ? null : 0)
+  useEffect(() => {
+    if (!fragen) return
+    const ctrl = new AbortController()
+    getAufgaben({ sicht: 'Alle', faellig: 'Ueberfaellig', groesse: 1 }, ctrl.signal).then((l) => { if (!ctrl.signal.aborted) setAndere(l.treffer) }, () => { if (!ctrl.signal.aborted) setAndere(0) })
+    return () => ctrl.abort()
+  }, [fragen])
+  if (andere === null) return null
+  if (andere === 0) return <>Nichts zu tun. Neue Aufgaben legt das System an, sobald ein Fall eintritt.</>
+  return (
+    <>
+      {meine ? 'Für Sie ist nichts offen. ' : 'Für Ihre Rollen ist nichts offen. '}
+      <a className="tw-link" href="#/aufgaben?sicht=Alle&faellig=Ueberfaellig">{andere === 1 ? 'Bei anderen ist 1 Aufgabe überfällig' : `Bei anderen sind ${formatNumber(andere, 0)} Aufgaben überfällig`}</a>
+    </>
   )
 }
 

@@ -56,6 +56,7 @@ public sealed class PartnerModule : IModule
         services.AddScoped<IKundenRezyklatpruefung, KundenRezyklatpruefung>();
         services.AddScoped<INummernkreisBestand, PartnerNummernbestand>();
         services.AddScoped<IObjektbezugAufloeser, Objektaufloeser>();
+        services.AddScoped<INummernsuche, Partnernummernsuche>();
         services.AddScoped<IDokumentobjekt, PartnerDokumente>();
     }
 

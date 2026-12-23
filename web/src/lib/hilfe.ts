@@ -1,0 +1,548 @@
+// Hilfe im Programm (F1 und „?“ im Kopf): je Transaktionscode wozu, Schritte, Tasten, Verwandtes und Suchwörter aus dem Alltag.
+// Einzige Quelle; lib/hilfe.test.ts meldet jeden Code ohne Eintrag. Wer Knöpfe oder Tasten einer Seite ändert, ändert sie auch hier.
+// Texte für den ersten Arbeitstag: kurz, ohne Fachkürzel, Knöpfe in „…“ genau so, wie sie auf der Seite heißen.
+import { normalisiere, sucher, suchwoerter } from './suche'
+
+export interface Hilfe {
+  titel: string
+  /** Wozu die Seite da ist, ein bis zwei Sätze. */
+  wozu: string
+  /** Die drei bis fünf wichtigsten Schritte. */
+  schritte: readonly string[]
+  tasten?: readonly (readonly [taste: string, wirkung: string])[]
+  verwandt: readonly string[]
+  /** So fragt man im Alltag danach. */
+  suche: readonly string[]
+}
+
+const SICHERN = ['Strg+S', 'Sichern'] as const
+const ZUR_LISTE = ['F3', 'Zur Liste'] as const
+const BLAETTERN = ['Alt+Bild ab', 'Nächste Seite der Liste'] as const
+
+export const STARTHILFE: Hilfe = {
+  titel: 'Startseite',
+  wozu: 'Von hier geht es zu allem, was Sie tun dürfen. Oben stehen Ihre dringendsten Aufgaben und was Sie zuletzt bearbeitet haben.',
+  schritte: [
+    'Eine Kachel anklicken, um eine Anwendung zu öffnen.',
+    'Schneller geht es mit dem Feld im Kopf: Kürzel wie KA21 oder die Nummer eines Belegs eintippen und Enter drücken.',
+    'Unter „Meine Aufgaben“ das Überfällige zuerst öffnen.',
+    'Mit „TW-ERP“ links oben kommen Sie jederzeit hierher zurück.',
+  ],
+  tasten: [['F1', 'Hilfe zur aktuellen Seite']],
+  verwandt: ['SBWP', 'KA21', 'KA22', 'SU3'],
+  suche: ['Anfang', 'Übersicht', 'Menü'],
+}
+
+export const HILFE: Readonly<Record<string, Hilfe>> = {
+  // ---------- Anfrage, Kalkulation ----------
+  KA21: {
+    titel: 'Anfrage anlegen',
+    wozu: 'Eine Kundenanfrage mit ihren Teilen erfassen. Aus jeder Zeile wird eine Position, die später kalkuliert wird.',
+    schritte: [
+      'Kunde, Kundenreferenz und Frist im Kopf eintragen.',
+      'Die Teileliste des Kunden mit Strg+V einfügen oder Zeichnungen auf die Seite ziehen.',
+      'In der Vorschau rot markierte Zeilen berichtigen oder weglassen.',
+      '„Anfrage anlegen“ legt Kopf und alle Zeilen zusammen an.',
+    ],
+    tasten: [['Strg+V', 'Teileliste einfügen'], ['Einfg', 'Ein Teil von Hand erfassen'], ['F7', 'Nächstes Feld, das einen Blick braucht'], ['Strg+S', 'Anfrage anlegen'], ZUR_LISTE],
+    verwandt: ['KA22', 'KA01', 'VA21', 'BP01'],
+    suche: ['Kunde fragt an', 'neue Anfrage', 'Teileliste einfügen', 'Zeichnung einlesen', 'Preisanfrage erfassen'],
+  },
+  KA22: {
+    titel: 'Anfragen bearbeiten',
+    wozu: 'Alle Kundenanfragen, die dringendsten zuerst. In der Anfrage sehen Sie, welche Teile noch offen sind.',
+    schritte: [
+      'In der Liste eine Anfrage öffnen; „nur meine“ zeigt Ihre eigenen, „Fällig“ was drängt.',
+      '„Kalkulieren ab nächster offener“ führt Teil für Teil durch die Kalkulation.',
+      'Fehlt eine Angabe, an der Position eine Rückfrage stellen. Der Vertrieb bekommt sie als Aufgabe.',
+      'Sind Teile freigegeben, „Angebot anlegen“.',
+      'Zum Schluss über „Abschließen“ festhalten, wie es ausging.',
+    ],
+    tasten: [['F8', 'Nächste offene Position kalkulieren'], ['Strg+V', 'Weitere Teile einfügen'], SICHERN, ZUR_LISTE],
+    verwandt: ['KA21', 'KA23', 'VA21', 'SBWP'],
+    suche: ['Anfragen ansehen', 'Angebotsfrist', 'Rückfrage an den Kunden', 'Anfrage verloren', 'was ist zu kalkulieren'],
+  },
+  KA23: {
+    titel: 'Anfragen anzeigen',
+    wozu: 'Anfragen nachschlagen, ohne etwas zu ändern.',
+    schritte: ['Nach Nummer, Kunde oder Kundenreferenz suchen.', 'Die Anfrage öffnen: Kopf, Positionen und Stand sind zu sehen.', '„Staffelübersicht“ zeigt alle Preise je Menge auf einen Blick.'],
+    tasten: [ZUR_LISTE, BLAETTERN],
+    verwandt: ['KA22', 'VA23', 'KA03'],
+    suche: ['Anfrage nachschlagen', 'Stand der Anfrage', 'Staffelpreise ansehen'],
+  },
+  KA01: {
+    titel: 'Kalkulation anlegen',
+    wozu: 'Ausrechnen, was ein Teil kostet und zu welchem Preis es angeboten wird.',
+    schritte: [
+      'Bezeichnung, Stückzahl und bei Bedarf weitere Mengen eintragen.',
+      'Material hinzufügen; der Preis kommt aus den Richtpreisen.',
+      'Arbeitsgänge mit Arbeitsplatz, Rüstzeit und Stückzeit eintragen.',
+      'Rechts läuft der Preis mit. Dann sichern.',
+      '„Freigeben“ macht den Preis verbindlich; erst dann kann er ins Angebot.',
+    ],
+    tasten: [['F7', 'Arbeitsgangfolge übernehmen'], ['F6', 'Zeit eines Arbeitsgangs genau berechnen'], ['F8', 'Fremdleistung zur Oberfläche hinzufügen'], SICHERN, ZUR_LISTE],
+    verwandt: ['KA03', 'KA21', 'KA13', 'KA14'],
+    suche: ['Preis berechnen', 'Teil kalkulieren', 'Stückkosten', 'Herstellkosten', 'was kostet das Teil'],
+  },
+  KA02: {
+    titel: 'Kalkulation bearbeiten',
+    wozu: 'Eine gespeicherte Kalkulation öffnen und ändern. Freigegebene Stände bleiben, wie sie sind.',
+    schritte: [
+      'KA02 mit der Nummer eintippen, z. B. KA02 12, oder die Kalkulation in der Liste öffnen.',
+      'Zeiten, Material oder Mengen ändern; der Preis rechnet sofort mit.',
+      'Sichern. Ist die Kalkulation schon freigegeben, zuerst „Neue Version“.',
+      '„Freigeben“, wenn der Preis stimmt.',
+    ],
+    tasten: [['F6', 'Zeit eines Arbeitsgangs genau berechnen'], ['F7', 'Arbeitsgangfolge übernehmen'], SICHERN, ZUR_LISTE],
+    verwandt: ['KA03', 'KA01', 'KA22'],
+    suche: ['Kalkulation ändern', 'Preis freigeben', 'neue Version der Kalkulation', 'neu rechnen'],
+  },
+  KA03: {
+    titel: 'Kalkulationen',
+    wozu: 'Alle gespeicherten Kalkulationen finden, öffnen und als Vorlage nehmen.',
+    schritte: ['Nach Nummer, Teil, Kunde oder Bezeichnung suchen.', 'Die Zeile anklicken, um die Kalkulation zu öffnen.', 'Für ein ähnliches Teil darin „Als Vorlage kopieren“.'],
+    tasten: [BLAETTERN],
+    verwandt: ['KA01', 'KA02', 'KA22'],
+    suche: ['alte Kalkulation suchen', 'ähnliches Teil', 'Kalkulation kopieren', 'Kalkulation finden'],
+  },
+  KA11: {
+    titel: 'Schnittwerte',
+    wozu: 'Schnittgeschwindigkeit, Vorschub und Zustellung je Werkstoffgruppe. Daraus rechnet die Kalkulation Bearbeitungszeiten.',
+    schritte: ['Tabelle, Werkstoffgruppe und Schneidstoff wählen.', '„Ändern“ an der Zeile, Wert eintragen, „Sichern“.', '„Fehlende Richtwerte ergänzen“ füllt Lücken mit Startwerten.', 'Startwerte nach und nach durch eigene Erfahrung ersetzen.'],
+    tasten: [['Enter', 'Zeile sichern'], ['Esc', 'Zeile verwerfen']],
+    verwandt: ['KA01', 'MW02', 'CR01'],
+    suche: ['Drehzahl', 'Vorschub', 'Schnittgeschwindigkeit', 'Fräsen', 'Drehen', 'Bearbeitungszeit'],
+  },
+  KA12: {
+    titel: 'Preise Fremdleistungen',
+    wozu: 'Was andere Betriebe für Verzinken, Eloxieren, Härten und Ähnliches verlangen, je Lieferant und mit Staffel.',
+    schritte: ['Links die Fremdleistung wählen oder „Fremdleistung anlegen“.', '„Preis hinzufügen“: Lieferant, Preis und Gültigkeit eintragen.', 'Suchbegriffe pflegen, damit die Kalkulation die Leistung selbst vorschlägt.', 'Sichern.'],
+    tasten: [['Einfg', 'Preis hinzufügen'], SICHERN],
+    verwandt: ['KA01', 'KA13', 'BP02'],
+    suche: ['Verzinken', 'Eloxieren', 'Härten', 'Lohnbearbeitung', 'Fremdbearbeitung', 'Oberfläche Preis'],
+  },
+  KA13: {
+    titel: 'Richtpreise Material',
+    wozu: 'Euro je Kilogramm für jeden Werkstoff. Mit diesen Preisen rechnet die Kalkulation das Material.',
+    schritte: ['Den Werkstoff in der Liste suchen.', 'Den neuen Preis je Kilogramm eintragen.', 'Sichern. „Verlauf“ zeigt frühere Preise.'],
+    tasten: [SICHERN],
+    verwandt: ['KA01', 'MW02', 'KA12'],
+    suche: ['Materialpreis', 'Stahlpreis', 'Preis je Kilo', 'Einkaufspreis Material'],
+  },
+  KA14: {
+    titel: 'Arbeitsgangfolgen',
+    wozu: 'Vorlagen für wiederkehrende Abläufe wie Sägen, Drehen, Entgraten. In der Kalkulation genügt dann F7.',
+    schritte: ['„Folge anlegen“ oder links eine Folge wählen.', 'Bezeichnung eintragen und unter „Vorschlagen für“ die Verfahren wählen.', 'Arbeitsgänge mit Arbeitsplatz und Zeiten eintragen.', 'Sichern. In der Kalkulation mit F7 übernehmen.'],
+    tasten: [SICHERN],
+    verwandt: ['KA01', 'CR01'],
+    suche: ['Arbeitsplan Vorlage', 'Standardablauf', 'Ablauf speichern'],
+  },
+  KS01: {
+    titel: 'Kalkulationsschema anlegen',
+    wozu: 'Festlegen, mit welchen Zuschlägen aus den Kosten der Preis wird.',
+    schritte: ['Am besten ein vorhandenes Schema „Als Vorlage kopieren“.', 'Kennung und Bezeichnung eintragen.', 'Zeilen und Zuschläge anpassen; die Probe rechnet ein Beispielteil mit.', '„Entwurf anlegen“, später „Aktivieren“.'],
+    verwandt: ['KS02', 'KS03', 'KA01'],
+    suche: ['Zuschläge festlegen', 'Gemeinkosten', 'Gewinnaufschlag', 'neues Schema'],
+  },
+  KS02: {
+    titel: 'Kalkulationsschemata ändern',
+    wozu: 'Zuschlagssätze für Material, Fertigung, Verwaltung und Gewinn pflegen.',
+    schritte: ['Das Schema in der Liste öffnen.', 'Ist es aktiv, zuerst „Neue Version“; bestehende Kalkulationen bleiben unverändert.', 'Sätze ändern und die Probe mit dem Beispielteil ansehen.', 'Sichern und „Aktivieren“.'],
+    verwandt: ['KS03', 'KS01', 'KA01'],
+    suche: ['Zuschlagssatz ändern', 'Gemeinkostensatz', 'Gewinn ändern', 'Skonto in der Kalkulation'],
+  },
+  KS03: {
+    titel: 'Kalkulationsschemata anzeigen',
+    wozu: 'Nachsehen, nach welchen Regeln ein Preis entsteht.',
+    schritte: ['Das Schema in der Liste öffnen.', 'Die Zeilen lesen sich von oben nach unten: Kosten, Zuschläge, Preis.', 'Die Probe zeigt die Rechnung an einem Beispielteil.'],
+    verwandt: ['KS02', 'KA01'],
+    suche: ['Rechenweg', 'Zuschläge ansehen', 'wie entsteht der Preis'],
+  },
+  // ---------- Verkauf ----------
+  VA21: {
+    titel: 'Angebot anlegen',
+    wozu: 'Aus einer kalkulierten Anfrage ein Angebot machen. Positionen, Preise und Anschrift kommen von selbst.',
+    schritte: ['Die Anfrage in der Liste suchen.', '„Angebot anlegen“; es entsteht ein Entwurf.', 'Texte und Bedingungen prüfen, „Vorschau“ ansehen.', '„Ausgeben“ erzeugt das verbindliche PDF.'],
+    verwandt: ['VA22', 'KA22', 'VK33'],
+    suche: ['Angebot schreiben', 'Angebot erstellen', 'Offerte', 'dem Kunden anbieten'],
+  },
+  VA22: {
+    titel: 'Angebote bearbeiten',
+    wozu: 'Entwürfe fertigstellen, Angebote ausgeben und festhalten, wann sie versendet wurden.',
+    schritte: ['Das Angebot in der Liste öffnen; „Status“ grenzt ein.', 'Preise, Texte und Gültigkeit prüfen. „Vor dem Ausgeben“ nennt, was fehlt.', '„Ausgeben“ und das PDF an den Kunden schicken.', 'Danach „Versendet …“ mit Datum festhalten.', 'Ändert sich etwas, „Neue Version“.'],
+    tasten: [SICHERN, ['Strg+Enter', 'Ausgeben'], ['Einfg', 'Freie Position einfügen'], ZUR_LISTE],
+    verwandt: ['VA21', 'VA23', 'KA22', 'OVT1'],
+    suche: ['Angebot ändern', 'Angebot drucken', 'Angebot verschicken', 'Angebot als PDF', 'Angebot läuft ab', 'Gültigkeit'],
+  },
+  VA23: {
+    titel: 'Angebote anzeigen',
+    wozu: 'Angebote nachschlagen, ohne etwas zu ändern.',
+    schritte: ['Nach Nummer, Kunde oder Referenz suchen.', 'Das Angebot öffnen; frühere Versionen stehen unter „Versionen“.', '„PDF öffnen“ zeigt genau das, was der Kunde bekommen hat.'],
+    tasten: [ZUR_LISTE, BLAETTERN],
+    verwandt: ['VA22', 'KA23'],
+    suche: ['Angebot suchen', 'altes Angebot', 'was haben wir angeboten'],
+  },
+  VK33: {
+    titel: 'Preisauskunft',
+    wozu: 'Schnell sagen können, was ein Artikel oder ein Zuschnitt für einen Kunden kostet.',
+    schritte: ['„Artikel“ oder „Zuschnitt nach Maß“ wählen.', 'Kunde, Werkstoff bzw. Artikel, Maße und Menge eintragen.', 'Rechts steht der Preis; „Rechenweg“ zeigt, woher er kommt.', 'Für ein anderes Datum den Stichtag ändern.'],
+    verwandt: ['VK13', 'VK12', 'OVK1', 'VA21'],
+    suche: ['Preis für Platte', 'Preis am Telefon', 'was kostet', 'Zuschnitt', 'Plattenzuschnitt', 'Preis nachsehen'],
+  },
+  VK11: {
+    titel: 'Preisliste anlegen',
+    wozu: 'Eine neue Preisliste für alle Kunden oder ein Preisblatt für einen einzelnen Kunden.',
+    schritte: ['Im Kopf Bezeichnung, Kunde (oder keiner) und Gültigkeit eintragen.', 'Preise je Preisgruppe oder Artikel hinzufügen.', 'Bei Platten hilft die Ansicht „Matrix“ mit Dicken und Preisen.', 'Sichern, prüfen, dann „Freigeben“. Erst danach gelten die Preise.'],
+    tasten: [SICHERN, ['Einfg', 'Preiszeile einfügen'], ZUR_LISTE],
+    verwandt: ['VK12', 'VK13', 'VK33'],
+    suche: ['neue Preisliste', 'Kundenpreise', 'Sonderpreis', 'Preisblatt'],
+  },
+  VK12: {
+    titel: 'Preislisten ändern',
+    wozu: 'Preise anpassen. Die geltende Liste bleibt unverändert, bis die neue Version freigegeben ist.',
+    schritte: ['Die Preisliste öffnen.', '„Neue Version“ legt einen Entwurf an.', 'Preise ändern; F2 zeigt in der Matrix Staffel und Mindestpreis.', 'Sichern und „Freigeben“.'],
+    tasten: [SICHERN, ['F2', 'Staffel und Mindestpreis (Matrix)'], ZUR_LISTE],
+    verwandt: ['VK11', 'VK13', 'VK33', 'OVK1'],
+    suche: ['Preiserhöhung', 'Preise ändern', 'Staffelpreis', 'Preisanpassung'],
+  },
+  VK13: {
+    titel: 'Preislisten anzeigen',
+    wozu: 'Nachsehen, welche Preise für wen und ab wann gelten.',
+    schritte: ['Nach Liste oder Kunde suchen.', 'Die Preisliste öffnen; „Tabelle“ und „Matrix“ zeigen dieselben Preise.', 'Der Preis des Kunden geht immer vor dem Standardpreis.'],
+    tasten: [ZUR_LISTE, BLAETTERN],
+    verwandt: ['VK33', 'VK12'],
+    suche: ['Preisliste ansehen', 'welcher Preis gilt', 'Listenpreis'],
+  },
+  OVK1: {
+    titel: 'Preisregeln und Zuschläge',
+    wozu: 'Zuschläge und Regeln, die für Preisauskunft und Belege gelten.',
+    schritte: ['Unter „Zuschläge“ den Zuschlag mit „Ändern“ öffnen oder „Zuschlag hinzufügen“.', 'Unter „Einstellungen“ die allgemeinen Regeln prüfen.', 'Sichern; die Preisauskunft rechnet sofort damit.'],
+    verwandt: ['VK33', 'VK12', 'OBB8'],
+    suche: ['Zuschlag', 'Mindestpreis', 'Rundung', 'Preisregel'],
+  },
+  // ---------- Partner ----------
+  BP01: {
+    titel: 'Partner anlegen',
+    wozu: 'Eine neue Firma aufnehmen: Kunde, Interessent, Lieferant oder Fremdbearbeiter.',
+    schritte: ['Den Namen eintragen; ein Hinweis zeigt, ob es die Firma schon gibt.', 'Rolle wählen, z. B. Kunde oder Lieferant.', 'Anlegen mit „Sichern“. Die Nummer vergibt das System.', 'Danach Adressen, Ansprechpartner und Bedingungen ergänzen.'],
+    tasten: [SICHERN, ZUR_LISTE],
+    verwandt: ['BP02', 'BP08', 'BP09'],
+    suche: ['neuer Kunde', 'neuer Lieferant', 'Kunde anlegen', 'Firma erfassen'],
+  },
+  BP02: {
+    titel: 'Partner ändern',
+    wozu: 'Kunden und Lieferanten pflegen: Adressen, Ansprechpartner, Bedingungen und Sperren.',
+    schritte: ['Nach Name, Ort oder Nummer suchen und die Firma öffnen.', 'Firmendaten ändern und sichern.', 'Mit „Adresse hinzufügen“ und „Ansprechpartner hinzufügen“ ergänzen.', '„Zum Kunden machen“, sobald ein Interessent bestellt.'],
+    tasten: [SICHERN, ZUR_LISTE],
+    verwandt: ['BP01', 'BP03', 'BP09', 'OBB8'],
+    suche: ['Adresse ändern', 'Ansprechpartner', 'Kunde sperren', 'Lieferanschrift', 'Telefonnummer eintragen'],
+  },
+  BP03: {
+    titel: 'Partner anzeigen',
+    wozu: 'Anschrift, Ansprechpartner und Bedingungen einer Firma nachschlagen.',
+    schritte: ['Nach Name, Ort oder Nummer suchen.', 'Die Firma öffnen.', 'Telefonnummer und E-Mail lassen sich direkt anklicken.'],
+    tasten: [ZUR_LISTE, BLAETTERN],
+    verwandt: ['BP02', 'KA23', 'VA23'],
+    suche: ['Telefonnummer', 'Adresse nachsehen', 'Kundennummer', 'Kunde suchen', 'Lieferant suchen'],
+  },
+  BP08: {
+    titel: 'Partner einlesen',
+    wozu: 'Viele Kunden und Lieferanten auf einmal aus einer CSV-Datei anlegen. Vorhandene bleiben unverändert.',
+    schritte: ['„Vorlage herunterladen“ und füllen oder eine eigene CSV-Datei wählen.', 'Unter „Spalten“ prüfen, was wohin gehört.', 'Unter „Was eingelesen wird“ die Fehler und Doppelten ansehen.', '„Partner anlegen“ übernimmt alles zusammen.'],
+    tasten: [['Strg+Enter', 'Partner anlegen']],
+    verwandt: ['BP01', 'BP02', 'BP09'],
+    suche: ['Kunden importieren', 'Excel einlesen', 'Kundenliste übernehmen', 'CSV'],
+  },
+  BP09: {
+    titel: 'Partner zuordnen',
+    wozu: 'Belege, auf denen nur ein Name steht, mit dem richtigen Partner verbinden.',
+    schritte: ['Eine Schreibweise in der Liste wählen.', 'Den passenden Partner wählen oder „Daraus einen neuen Partner anlegen“.', '„Vorschau“ zeigt, welche Belege sich ändern.', 'Zuordnen. Unter „Läufe“ lässt es sich zurücknehmen.'],
+    verwandt: ['BP02', 'BP01', 'BP08'],
+    suche: ['Kunde doppelt geschrieben', 'Schreibweise', 'Name ohne Nummer', 'Kunden zusammenführen'],
+  },
+  OBB8: {
+    titel: 'Zahlungs- und Lieferbedingungen',
+    wozu: 'Bedingungen, die sich beim Kunden und im Angebot auswählen lassen, dazu der Mindestauftragswert.',
+    schritte: ['„Zahlungsbedingung hinzufügen“ oder „Lieferbedingung hinzufügen“.', 'Kennung und Text eintragen, wie er auf dem Beleg stehen soll.', 'Sichern und beim Partner auswählen.'],
+    verwandt: ['BP02', 'OVT1', 'OVK1'],
+    suche: ['Zahlungsziel', 'Skonto', 'frei Haus', 'Mindestbestellwert', '30 Tage netto'],
+  },
+  // ---------- Material ----------
+  MM01: {
+    titel: 'Artikel anlegen',
+    wozu: 'Einen neuen Artikel aufnehmen: Fertigteil, Rohmaterial, Kaufteil und mehr.',
+    schritte: ['Die Art wählen; die Tasten 1 bis 9 gehen auch.', 'Die Felder ausfüllen und mit „Weiter“ durch die Schritte gehen.', 'Meldet die Seite einen ähnlichen Artikel, erst dort nachsehen.', '„Gleich anlegen“ geht, sobald das Nötigste da ist. Die Nummer vergibt das System.'],
+    tasten: [['1 bis 9', 'Art wählen'], ['Strg+Enter', 'Nächster Schritt'], ['Strg+S', 'Gleich anlegen'], ZUR_LISTE],
+    verwandt: ['MM03', 'MM05', 'MM07', 'MW01'],
+    suche: ['neuer Artikel', 'Material anlegen', 'Rohmaterial', 'Kaufteil', 'Artikelnummer vergeben'],
+  },
+  MM02: {
+    titel: 'Artikel ändern',
+    wozu: 'Angaben eines Artikels pflegen: Bezeichnung, Zeichnung, Einheiten und Index.',
+    schritte: ['Den Artikel suchen und öffnen.', 'Felder ändern und sichern.', 'Bei neuer Zeichnung „Neuer Index“, danach den Index „Freigeben“.', 'Was nicht mehr gebraucht wird, „Archivieren“ statt löschen.'],
+    tasten: [SICHERN, ZUR_LISTE],
+    verwandt: ['MM03', 'MM01', 'MSC2', 'KA01'],
+    suche: ['Artikel bearbeiten', 'neuer Zeichnungsindex', 'Zeichnung geändert', 'Artikel sperren'],
+  },
+  MM03: {
+    titel: 'Artikel',
+    wozu: 'Artikel nachschlagen: Bezeichnung, Maße, Werkstoff und Zeichnung.',
+    schritte: ['Nach Nummer, Bezeichnung oder Maß suchen, z. B. „rund 40 c45“.', 'Den Artikel öffnen.', 'Der „Proberechner“ rechnet Stück, Meter und Kilogramm um.'],
+    tasten: [ZUR_LISTE, BLAETTERN],
+    verwandt: ['MM02', 'MM01', 'VK33', 'MSC3'],
+    suche: ['Artikel suchen', 'Materialnummer', 'Gewicht berechnen', 'Kilo in Meter', 'Zeichnung ansehen'],
+  },
+  MM05: {
+    titel: 'Vorartikel',
+    wozu: 'Teile aus Anfragen, die noch keine fertigen Artikel sind. Kommt der Auftrag, werden sie hier freigegeben.',
+    schritte: ['Das Teil in der Liste anklicken; die Seite führt durch die fehlenden Angaben.', 'Am Ende „Artikel freigeben“.', 'Fehlt nur der Zeichnungsindex, „Index nachreichen“.', 'Was nie bestellt wurde, „Archivieren“.'],
+    tasten: [['Einfg', 'Vorartikel erfassen'], ['Strg+S', 'Anlegen oder berichtigen'], ['Esc', 'Schließen']],
+    verwandt: ['MM01', 'MM07', 'KA22', 'SBWP'],
+    suche: ['Teil freigeben', 'Artikel freigeben', 'Auftrag kommt', 'Teil aus Anfrage'],
+  },
+  MM07: {
+    titel: 'Mögliche Dubletten',
+    wozu: 'Artikel, die vermutlich doppelt angelegt sind. Entschieden wird immer von Hand.',
+    schritte: ['Beide Artikel eines Paars vergleichen.', 'Sind sie gleich, den Knopf mit der Nummer drücken, die gelten soll.', 'Sind sie verschieden, „Kein Duplikat“.', 'Unter „Ansicht“ stehen auch die bereits entschiedenen.'],
+    verwandt: ['MM03', 'MM05', 'MM01'],
+    suche: ['doppelter Artikel', 'Artikel zweimal', 'Artikel ersetzen', 'aufräumen'],
+  },
+  MW01: {
+    titel: 'Werkstoff anlegen',
+    wozu: 'Einen neuen Werkstoff mit Dichte und Zerspanungsgruppe aufnehmen.',
+    schritte: ['Nummer und Kurzname eintragen, z. B. 1.4301 und X5CrNi18-10.', 'Dichte und Zerspanungsgruppe eintragen; daraus folgen Gewicht und Schnittwerte.', 'Sichern und danach den Richtpreis pflegen.'],
+    tasten: [SICHERN, ZUR_LISTE],
+    verwandt: ['MW02', 'KA13', 'KA11'],
+    suche: ['neuer Werkstoff', 'neue Stahlsorte', 'Legierung', 'Kunststoff anlegen'],
+  },
+  MW02: {
+    titel: 'Werkstoffe',
+    wozu: 'Werkstoffe nachschlagen und pflegen: Dichte, Gruppe und Namen.',
+    schritte: ['Nach Nummer oder Name suchen, z. B. „c45“.', 'Den Werkstoff öffnen, ändern und sichern.', '„Sperren“, wenn er nicht mehr verwendet werden soll.'],
+    tasten: [SICHERN, ZUR_LISTE],
+    verwandt: ['MW01', 'KA13', 'MM03'],
+    suche: ['Dichte', 'Stahl', 'Aluminium', 'Kunststoff', 'Werkstoffnummer'],
+  },
+  MSC1: {
+    titel: 'Charge anlegen',
+    wozu: 'Eine Lieferung oder ein Fertigungslos festhalten, damit sich Material zurückverfolgen lässt.',
+    schritte: ['Artikel, Menge und Lieferant eintragen.', 'Entstand sie aus anderem Material, „Eltern-Charge hinzufügen“.', 'Sichern.', 'Das Werkszeugnis unter „Zeugnisse“ ablegen.'],
+    tasten: [SICHERN, ZUR_LISTE],
+    verwandt: ['MSC2', 'MSC3', 'MB56'],
+    suche: ['Wareneingang Charge', 'Schmelze', 'neue Lieferung', 'Los anlegen'],
+  },
+  MSC2: {
+    titel: 'Chargen ändern',
+    wozu: 'Angaben, Zeugnisse und Rezyklatanteil einer Charge pflegen oder sie sperren.',
+    schritte: ['Die Charge suchen und öffnen.', 'Angaben ändern und sichern.', '„Zeugnis hinzufügen“ legt das Prüfzeugnis dazu.', '„Folgecharge anlegen“, wenn daraus etwas Neues entsteht.'],
+    tasten: [SICHERN, ZUR_LISTE],
+    verwandt: ['MSC3', 'MSC1', 'MB56'],
+    suche: ['Zeugnis ablegen', 'Charge sperren', 'Werkszeugnis', 'Rezyklatanteil'],
+  },
+  MSC3: {
+    titel: 'Chargen anzeigen',
+    wozu: 'Chargen und ihre Zeugnisse nachschlagen.',
+    schritte: ['Nach Charge, Artikel oder Werkstoff suchen.', 'Die Charge öffnen; Zeugnisse stehen unten.', '„Verwendungsnachweis“ zeigt, woher sie kommt und wohin sie ging.'],
+    tasten: [ZUR_LISTE, BLAETTERN],
+    verwandt: ['MSC2', 'MB56', 'MM03'],
+    suche: ['Zeugnis suchen', 'Abnahmeprüfzeugnis', 'Schmelzennummer', 'Charge finden'],
+  },
+  MB56: {
+    titel: 'Verwendungsnachweis',
+    wozu: 'Material zurückverfolgen: Woraus ist eine Charge entstanden und wohin ging sie?',
+    schritte: ['Die Charge eintragen und „Verfolgen“.', '„Rückwärts: woraus?“ zeigt die Herkunft, „Vorwärts: wohin?“ die Verwendung.', 'Eine Charge im Baum anklicken, um sie zu öffnen.'],
+    verwandt: ['MSC3', 'MSC2'],
+    suche: ['Rückverfolgung', 'Reklamation', 'wo ist das Material verbaut', 'woher kommt das Material'],
+  },
+  CUNI: {
+    titel: 'Mengeneinheiten',
+    wozu: 'Einheiten wie Stück, Meter und Kilogramm. Eigene wie Platte oder Sack legen Sie hier an.',
+    schritte: ['Unter „Feste Einheiten“ nachsehen, ob es die Einheit schon gibt.', 'Sonst unter „Zähleinheit anlegen“ Kennung und Bezeichnung eintragen.', '„Anlegen“. Danach steht sie am Artikel zur Auswahl.'],
+    verwandt: ['MM02', 'MM03'],
+    suche: ['Einheit', 'Platte', 'Sack', 'Karton', 'Umrechnung'],
+  },
+  // ---------- Ressourcen ----------
+  CR01: {
+    titel: 'Arbeitsplätze',
+    wozu: 'Maschinen und Handarbeitsplätze mit Stundensatz und verfügbarer Zeit.',
+    schritte: ['Nach Nummer, Bezeichnung oder Gruppe suchen.', 'Den Arbeitsplatz öffnen, um Sätze und Kapazität zu sehen.', '„Arbeitsplatz anlegen“ für eine neue Maschine; ein ähnlicher taugt als Vorlage.'],
+    verwandt: ['CR02', 'CM01', 'OP4A', 'SCAL'],
+    suche: ['Maschine', 'neue Maschine', 'Stundensatz', 'Maschinenliste'],
+  },
+  CR02: {
+    titel: 'Arbeitsplatz ändern',
+    wozu: 'Stundensätze, Schichten, Maschinendaten und Energiebedarf eines Arbeitsplatzes pflegen.',
+    schritte: ['Die Nummer eintragen und „Weiter“, oder „Liste anzeigen“.', 'Die Karte mit den gesuchten Angaben ändern.', 'Sichern. Neue Kalkulationen rechnen mit dem neuen Satz.', '„Sperren“, wenn die Maschine wegfällt.'],
+    tasten: [SICHERN, ZUR_LISTE],
+    verwandt: ['CR01', 'OP4A', 'OP4E', 'CM01'],
+    suche: ['Stundensatz ändern', 'Maschinenstundensatz', 'Maschine sperren', 'Lohnsatz'],
+  },
+  SCAL: {
+    titel: 'Betriebskalender',
+    wozu: 'Feiertage und Betriebsurlaub. An diesen Tagen wird nicht gearbeitet und keine Frist gezählt.',
+    schritte: ['Mit den Pfeilen das Jahr wählen und das Bundesland prüfen.', 'Unter „Zeitraum eintragen“ Beginn, Ende und Bezeichnung angeben.', '„Eintragen“. Die Kapazität ändert sich sofort.'],
+    verwandt: ['OP4A', 'CM01', 'CR01'],
+    suche: ['Feiertag', 'Urlaub', 'Betriebsferien', 'Brückentag'],
+  },
+  OP4A: {
+    titel: 'Gruppen und Schichtmodelle',
+    wozu: 'Festlegen, wann gearbeitet wird und zu welcher Gruppe Maschinen gehören.',
+    schritte: ['Ein Schichtmodell mit „Bearbeiten“ öffnen oder „Schichtmodell anlegen“.', 'Arbeitszeiten und Wochentage eintragen, dann „Sichern“.', 'Am Arbeitsplatz das Modell auswählen.'],
+    verwandt: ['CR02', 'SCAL', 'CM01'],
+    suche: ['Schicht', 'Arbeitszeit', 'Frühschicht', 'Zweischicht', 'Maschinengruppe'],
+  },
+  CM01: {
+    titel: 'Kapazitätsübersicht',
+    wozu: 'Wie viele Stunden je Gruppe und Woche zur Verfügung stehen.',
+    schritte: ['Mit „Frühere Wochen“ und „Spätere Wochen“ blättern.', 'Eine Gruppe aufklappen, um die einzelnen Arbeitsplätze zu sehen.', 'Einen Arbeitsplatz anklicken, um Schicht und Zeiten zu ändern.'],
+    verwandt: ['CR01', 'SCAL', 'OP4A'],
+    suche: ['Auslastung', 'freie Stunden', 'Kapazität', 'wie viel Zeit haben wir'],
+  },
+  OP4E: {
+    titel: 'Energiepreise',
+    wozu: 'Preise für Strom, Gas und andere Energie. Sie gehen in den Stundensatz der Maschinen ein.',
+    schritte: ['Energieart, Preis und Beginn der Gültigkeit eintragen.', '„Sichern“.', 'Am Arbeitsplatz (CR02) steht, was die Maschine verbraucht.'],
+    verwandt: ['CR02', 'CR01'],
+    suche: ['Strompreis', 'Gaspreis', 'Energiekosten', 'Kilowattstunde'],
+  },
+  CF01: {
+    titel: 'Betriebsmittel anlegen',
+    wozu: 'Ein Werkzeug, eine Form, eine Vorrichtung oder ein Prüfmittel aufnehmen.',
+    schritte: ['Bezeichnung und Art eintragen.', 'Unter „Eigentum“ festhalten, ob es dem Kunden gehört.', 'Unter „Ort und Fristen“ den Lagerort und die nächste Prüfung eintragen.', 'Sichern. Vor der Prüfung entsteht von selbst eine Aufgabe.'],
+    tasten: [SICHERN, ZUR_LISTE],
+    verwandt: ['CF02', 'CF03'],
+    suche: ['neues Werkzeug', 'neue Form', 'Vorrichtung', 'Messschieber', 'Prüfmittel aufnehmen'],
+  },
+  CF02: {
+    titel: 'Betriebsmittel ändern',
+    wozu: 'Ort, Zustand und Prüffrist von Werkzeugen, Formen und Prüfmitteln pflegen.',
+    schritte: ['Das Betriebsmittel suchen und öffnen.', 'Nach einer Prüfung die nächste Fälligkeit eintragen.', 'Sichern. Die Aufgabe dazu erledigt sich damit.'],
+    tasten: [SICHERN, ZUR_LISTE],
+    verwandt: ['CF03', 'CF01', 'SBWP'],
+    suche: ['Prüfung eintragen', 'Kalibrierung', 'Werkzeug verlagert', 'Prüffrist'],
+  },
+  CF03: {
+    titel: 'Betriebsmittel anzeigen',
+    wozu: 'Nachsehen, wo ein Werkzeug liegt, wem es gehört und wann es geprüft werden muss.',
+    schritte: ['Nach Nummer, Bezeichnung, Kunde oder Arbeitsplatz suchen.', 'In der Spalte „Prüfung / Wartung“ steht die nächste Frist.', 'Das Betriebsmittel öffnen: Lagerort, Eigentum und Fristen stehen dort.'],
+    tasten: [ZUR_LISTE, BLAETTERN],
+    verwandt: ['CF02', 'CF01'],
+    suche: ['wo ist das Werkzeug', 'Form suchen', 'Kundenwerkzeug', 'Prüfmittel fällig'],
+  },
+  // ---------- Aufgaben, System ----------
+  SBWP: {
+    titel: 'Meine Aufgaben',
+    wozu: 'Was Sie und Ihre Rollen zu tun haben, das Dringendste zuerst. Die meisten Aufgaben erledigen sich, sobald die Arbeit getan ist.',
+    schritte: ['Mit „Fällig“ auf Überfälliges oder diese Woche eingrenzen.', 'Das Objekt in der Zeile anklicken und dort die Arbeit tun.', '„Bearbeiten“, um die Aufgabe anzunehmen, weiterzugeben oder zurückzustellen.', 'Unter „Zuständig“ sehen Sie auch, was Ihre Kollegen übernommen haben.'],
+    tasten: [BLAETTERN],
+    verwandt: ['KA22', 'MM05', 'SM36'],
+    suche: ['was ist zu tun', 'To-do', 'überfällig', 'Erinnerung', 'Aufgabe weitergeben', 'Vertretung'],
+  },
+  SM36: {
+    titel: 'Automatiken',
+    wozu: 'Was das System von selbst tut, z. B. an Fristen erinnern. Nach außen schickt es nie etwas ohne Sie.',
+    schritte: ['In der Liste nachlesen, was jede Automatik tut.', '„Ausschalten“ oder „Einschalten“ nach Bedarf.', 'Darunter festlegen, wer Aufgaben bekommt, wie lange Zeit ist und wer danach dran ist.', 'Sichern.'],
+    tasten: [SICHERN],
+    verwandt: ['SBWP', 'PFCG', 'SCAL'],
+    suche: ['Erinnerung einstellen', 'Frist einstellen', 'Eskalation', 'automatische Aufgaben'],
+  },
+  OVT1: {
+    titel: 'Briefkopf und Textbausteine',
+    wozu: 'Logo, Briefkopf und die Standardtexte auf Angeboten und anderen Belegen.',
+    schritte: ['Logo wählen und den Briefkopf ausfüllen, dann „Briefkopf sichern“.', 'Unter „Textbausteine“ einen Text ändern oder hinzufügen.', 'Am „Muster-Beleg“ sofort ansehen, wie es gedruckt aussieht.'],
+    tasten: [['Strg+S', 'Briefkopf sichern']],
+    verwandt: ['OX02', 'VA22', 'OBB8'],
+    suche: ['Logo', 'Briefpapier', 'Text im Angebot', 'Fußzeile', 'Einleitungstext'],
+  },
+  OX02: {
+    titel: 'Firmendaten',
+    wozu: 'Pflichtangaben und Bankverbindungen Ihrer Firma, wie sie auf jedem Beleg stehen.',
+    schritte: ['„Angaben zur Firma“ ausfüllen.', '„Bankverbindung hinzufügen“.', 'Die „Prüfliste“ nennt, was noch fehlt; „Zum Feld“ springt hin.', 'Sichern und „Muster ansehen“.'],
+    tasten: [SICHERN],
+    verwandt: ['OVT1', 'OBB8'],
+    suche: ['IBAN', 'Bankverbindung', 'Steuernummer', 'Geschäftsführung', 'eigene Adresse'],
+  },
+  SU01: {
+    titel: 'Benutzer',
+    wozu: 'Wer sich anmelden darf und mit welchen Rollen.',
+    schritte: ['„Benutzer anlegen“ oder einen Benutzer öffnen.', 'Name, Anmeldename und Startpasswort eintragen.', 'Je Mandant die Rollen ankreuzen; sie bestimmen, was jemand sieht.', 'Sichern. Nach zu vielen Fehlversuchen hilft „Entsperren“.'],
+    verwandt: ['PFCG', 'SU3', 'SCC4'],
+    suche: ['neuer Mitarbeiter', 'Passwort vergessen', 'Benutzer gesperrt', 'Zugang einrichten', 'Berechtigung geben'],
+  },
+  SU3: {
+    titel: 'Eigenes Profil',
+    wozu: 'Ihr eigenes Passwort ändern.',
+    schritte: ['Das bisherige Passwort eintragen.', 'Das neue Passwort zweimal eintragen.', '„Passwort ändern“.'],
+    verwandt: ['SU01', 'EX'],
+    suche: ['Passwort ändern', 'mein Konto', 'Kennwort'],
+  },
+  PFCG: {
+    titel: 'Rollen',
+    wozu: 'Berechtigungen zu Rollen bündeln, z. B. Vertrieb oder Kalkulator, und Benutzern zuordnen.',
+    schritte: ['Eine ähnliche Rolle öffnen und „Kopieren“ oder „Rolle anlegen“.', 'Die Berechtigungen ankreuzen, die gebraucht werden.', 'Sichern.', 'Die Rolle unter „Benutzer“ (SU01) zuordnen.'],
+    verwandt: ['SU01', 'SM36'],
+    suche: ['Rechte vergeben', 'keine Berechtigung', 'wer darf was', 'Zugriff'],
+  },
+  SCC4: {
+    titel: 'Mandanten',
+    wozu: 'Getrennte Datenbestände verwalten, z. B. eine Firma und einen Demo-Bestand zum Üben.',
+    schritte: ['Unter „Mandant anlegen“ Nummer und Namen eintragen.', 'Danach Benutzern den Mandanten zuordnen (SU01).', '„Umbenennen“ oder „Sperren“ stehen an der Zeile.'],
+    verwandt: ['SU01', 'OX02'],
+    suche: ['zweite Firma', 'Demo', 'Testdaten', 'Firma anlegen'],
+  },
+  SNRO: {
+    titel: 'Nummernkreise',
+    wozu: 'Aus welchem Bereich Artikel, Angebote und andere Belege ihre Nummern bekommen.',
+    schritte: ['Den Nummernkreis suchen; die Spalten zeigen Bereich und freie Nummern.', '„Ändern“ und „Von“, „Bis“ und „Warnung ab“ eintragen.', 'Sichern. Schon vergebene Nummern bleiben.'],
+    tasten: [SICHERN],
+    verwandt: ['MM01', 'SCC4'],
+    suche: ['Nummern gehen aus', 'Artikelnummer', 'Angebotsnummer', 'nächste Nummer'],
+  },
+  SM01: {
+    titel: 'Module',
+    wozu: 'Welche Bereiche installiert sind und welche Version läuft.',
+    schritte: ['Die Version steht oben neben „Module“.', 'Die Liste zeigt installierte und geplante Module.', 'Bei einer Rückfrage an die Betreuung die Version mitschicken.'],
+    verwandt: ['SPAM'],
+    suche: ['welche Version', 'Programmversion', 'was ist installiert'],
+  },
+  SPAM: {
+    titel: 'Update',
+    wozu: 'Neue Versionen prüfen und einspielen.',
+    schritte: ['„Jetzt prüfen“ fragt nach neuen Versionen.', 'Die Änderungen lesen und „einspielen …“ wählen.', 'Vorlauf wählen: So lange haben angemeldete Benutzer Zeit zu sichern.', '„Update starten“. Das Protokoll zeigt den Verlauf.'],
+    verwandt: ['SM01'],
+    suche: ['neue Version', 'aktualisieren', 'Programm erneuern'],
+  },
+  EX: {
+    titel: 'Abmelden',
+    wozu: 'Die Arbeit beenden und sich abmelden.',
+    schritte: ['Offene Eingaben sichern.', 'EX in das Feld im Kopf eintippen oder im Menü mit Ihrem Namen „Abmelden“ wählen.', 'An gemeinsam genutzten Rechnern immer abmelden.'],
+    verwandt: ['SU3'],
+    suche: ['ausloggen', 'beenden', 'Feierabend', 'Benutzer wechseln'],
+  },
+}
+
+export interface Hilfetreffer { code: string; hilfe: Hilfe }
+
+/** Füllwörter einer Frage; ohne sie findet „Wie schreibe ich ein Angebot“ dasselbe wie „Angebot“. */
+const FUELLWOERTER = /(?<![\p{L}\p{N}])(?:wie|wo|was|ich|wir|man|kann|ein|eine|einen|einem|einer|der|die|das|den|dem|für|zu|zum|zur|im|in|an|am|auf|mit|und|von)(?![\p{L}\p{N}])/giu
+
+/**
+ * Transaktionen zur Eingabe, die besten zuerst: die ganze Wendung steht so im Alltagswort, jedes Wort beginnt eines, es kommt irgendwo
+ * darin vor („tun“ in „Fremdleistung“), nur die Beschreibung nennt es.
+ */
+export function sucheHilfe(eingabe: string, codes: readonly string[]): Hilfetreffer[] {
+  const alle = codes.flatMap((code) => { const hilfe = HILFE[code]; return hilfe ? [{ code, hilfe }] : [] })
+  if (!eingabe.trim()) return alle
+  const kern = eingabe.replace(FUELLWOERTER, ' ').replace(/[?!.]+/g, ' ').trim() || eingabe
+  const woerter = suchwoerter(kern)
+  const wendung = normalisiere(eingabe)
+  const trifft = sucher(kern)
+  const rang = ({ code, hilfe }: Hilfetreffer): number => {
+    const felder = [code, hilfe.titel, ...hilfe.suche]
+    if (felder.some((f) => normalisiere(f).startsWith(wendung))) return 0
+    const teile = felder.flatMap(suchwoerter)
+    if (woerter.every((w) => teile.some((t) => t.startsWith(w)))) return 1
+    return trifft(...felder) ? 2 : trifft(...felder, hilfe.wozu) ? 3 : 4
+  }
+  return alle.map((t) => ({ t, r: rang(t) })).filter((x) => x.r < 4).sort((a, b) => a.r - b.r).map((x) => x.t)
+}

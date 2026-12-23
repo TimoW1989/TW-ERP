@@ -17,6 +17,7 @@ using TwErp.Kalkulation.Persistenz.Anfragen;
 using TwErp.Kalkulation.Persistenz.Fremdleistungen;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Ereignisse;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Objekte;
@@ -80,6 +81,8 @@ public sealed class KalkulationModule : IModule
         services.AddScoped<IAnfragemappe, AnfragemappeAuskunft>();
         services.AddScoped<IAufgabenquelle, Kalkulationsaufgaben>();
         services.AddScoped<IObjektbezugAufloeser, Kalkulationsaufloeser>();
+        services.AddScoped<INummernsuche, Kalkulationsnummernsuche>();
+        services.AddScoped<IFristenuebersicht, Anfragefristen>();
         services.AddScoped<IPartnerbezug, Partnerbezug>();
         services.AddScoped<IDemodaten, PartnerzuordnungDemodaten>();
 

@@ -178,7 +178,7 @@ export interface Staffeluebersicht { nummer: number; kunde: string; kundenrefere
 
 // ---------- Aufrufe ----------
 
-export interface Anfragefilter { suche?: string; status?: string; nurMeine?: boolean; sortierung?: string; seite?: number; groesse?: number; nummern?: readonly string[] }
+export interface Anfragefilter { suche?: string; status?: string; nurMeine?: boolean; faellig?: string; bei?: string; sortierung?: string; seite?: number; groesse?: number; nummern?: readonly string[] }
 export const anfragenUrl = (f: Anfragefilter): string => listenUrl(N, { ...f, nurMeine: f.nurMeine || undefined, seite: (f.seite ?? 1) > 1 ? f.seite : undefined })
 export const getAnfragen = (f: Anfragefilter, signal?: AbortSignal) => sende<Anfrageliste>('GET', anfragenUrl(f), undefined, signal)
 export const getAnfrage = (nummer: number, signal?: AbortSignal) => sende<Anfragemappe>('GET', `${N}/${nummer}`, undefined, signal)

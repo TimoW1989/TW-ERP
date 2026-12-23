@@ -37,6 +37,7 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/system/mengeneinheiten/{id:guid}/aenderungen"] = Protokoll,
         ["/api/system/nummernkreise"] = "ein Eintrag je Nummernkreis der Manifeste",
         ["/api/system/nummernkreise/{kreis}/aenderungen"] = Protokoll,
+        ["/api/system/nummern"] = "genaue Nummer: höchstens ein Objekt je Art",
         ["/api/system/automatiken"] = "ein Eintrag je Automatik der Manifeste",
         ["/api/system/automatiken/{kennung}/aenderungen"] = Protokoll,
 
@@ -44,6 +45,7 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/vorgang/aufgaben/{id:guid}"] = "ein Objekt mit höchstens 200 Einträgen Verlauf",
         ["/api/vorgang/aufgaben/{id:guid}/aenderungen"] = Protokoll,
         ["/api/vorgang/aufgaben/{id:guid}/empfaenger"] = "Rollen und Benutzer des Mandanten: " + KleinerStamm,
+        ["/api/vorgang/leitung"] = "eine Zeile je Fristenart und Zuständigem: " + KleinerStamm,
         ["/api/vorgang/einstellungen"] = "ein Eintrag je Vorgangstyp der Manifeste und je Rolle",
         ["/api/vorgang/einstellungen/aenderungen"] = Protokoll,
 

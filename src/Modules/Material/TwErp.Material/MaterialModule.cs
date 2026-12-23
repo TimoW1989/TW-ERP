@@ -66,6 +66,7 @@ public sealed class MaterialModule : IModule
         services.AddScoped<INummernkreisBestand, ArtikelNummernbestand>();
         services.AddScoped<INummernkreisBestand, ChargenNummernbestand>();
         services.AddScoped<IObjektbezugAufloeser, Objektaufloeser>();
+        services.AddScoped<INummernsuche, Artikelnummernsuche>();
         services.AddScoped<IAufgabenquelle, Freigabeaufgaben>();
         services.AddScoped<IDokumentobjekt, ArtikelindexDokumente>();
         services.AddScoped<IPartnerbezug, Partnerbezug>();

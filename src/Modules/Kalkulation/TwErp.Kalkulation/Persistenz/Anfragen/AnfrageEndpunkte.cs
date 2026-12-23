@@ -9,6 +9,7 @@ using TwErp.Kalkulation.Domain.Anfragen;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Listen;
 using TwErp.Kernel.Data.Suche;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Listen;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Objekte;
@@ -130,7 +131,7 @@ internal static class AnfrageEndpunkte
         .Mit("geaendertAm", a => a.GeaendertAm);
 
     /// <summary>Anfragen seitenweise; ohne Wunsch die mit der nächsten Frist zuerst.</summary>
-    private static async Task<IResult> Liste([AsParameters] Listenanfrage anfrage, Anfragestatus? status, bool? nurMeine, KalkulationDbContext db, IAktuellerBenutzer benutzer, CancellationToken ct)
+    private static async Task<IResult> Liste([AsParameters] Listenanfrage anfrage, Anfragestatus? status, bool? nurMeine, Faelligkeit? faellig, string? bei, KalkulationDbContext db, IAktuellerBenutzer benutzer, TimeProvider zeit, CancellationToken ct)
     {
         var ich = benutzer.Id ?? Guid.Empty;
         var alle = db.Anfragen.AsNoTracking();
@@ -138,7 +139,8 @@ internal static class AnfrageEndpunkte
         var meine = offen.Where(a => a.VertriebId == ich || a.KalkulatorId == ich || db.Anfragepositionen.Any(p => p.AnfrageId == a.Id && p.BearbeiterId == ich));
         var (anzahlOffen, anzahlMeine) = (await offen.CountAsync(ct), await meine.CountAsync(ct));
         var ansicht = anfrage.NurNummern.Count > 0 ? alle.Where(a => Nummern(anfrage.NurNummern).Contains(a.Nummer)) : nurMeine == true ? meine : status is { } s ? alle.Where(a => a.Status == s) : alle;
-        var treffer = Suchtext.Woerter(anfrage.Suche).Aggregate(ansicht, (q, wort) => q.Where(Suchfilter.InSpalte<AnfrageEintrag>(wort, a => a.Suche)));
+        var gefiltert = Anfragefristen.Bei(Anfragefristen.ImZeitraum(ansicht, faellig, Zeitgrenzen.Zu(zeit.GetUtcNow())), db, bei);
+        var treffer = Suchtext.Woerter(anfrage.Suche).Aggregate(gefiltert, (q, wort) => q.Where(Suchfilter.InSpalte<AnfrageEintrag>(wort, a => a.Suche)));
         var seite = await treffer.SeiteAsync(ansicht, anfrage, Sortierung, q => q.Select(a => new AnfrageUebersicht(a.Id, a.Nummer, a.Kunde, a.Kundenreferenz, a.Eingang, a.Angebotsfrist, a.Vertrieb, a.Kalkulator, a.Status,
             db.Anfragepositionen.Count(p => p.AnfrageId == a.Id),
             db.Anfragepositionen.Count(p => p.AnfrageId == a.Id && !p.RueckfrageOffen && (p.Stand == Positionsstand.Kalkuliert || p.Stand == Positionsstand.Freigegeben)),
