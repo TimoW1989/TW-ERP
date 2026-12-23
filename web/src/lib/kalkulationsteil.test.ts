@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { freigabetext, freigabewarnungen, vorschauHindernisse, type Freigabezeile } from './kalkulationsteil'
+import { freigabehinweise, freigabetext, freigabewarnungen, vorschauHindernisse, type Freigabezeile } from './kalkulationsteil'
 
 const teil = (mehr: Partial<Freigabezeile> = {}): Freigabezeile => ({ nummer: 12, versionsnummer: 2, version: 3, bezeichnung: 'Rippe', artikel: '20000012', index: 'A', loest: null, hindernisse: {}, warnungen: [], ...mehr })
 
@@ -16,5 +16,10 @@ describe('Teile mit freigeben', () => {
   it('nennt bei Warnungen eines Teils, um welches es geht', () => {
     expect(freigabewarnungen([], [teil()])).toEqual([])
     expect(freigabewarnungen(['Kalkuliert ist C45.'], [teil({ warnungen: ['Kalkuliert ist S235.'] })])).toEqual(['Kalkuliert ist C45.', '12/2 Rippe: Kalkuliert ist S235.'])
+  })
+  it('nennt auch beim ungeprüften Werkstoff das Teil; ohne Hinweise leer', () => {
+    const h = { text: 'Werkstoff konnte nicht geprüft werden.', angabe: 'XQ 17', artikel: '50000001' }
+    expect(freigabehinweise(undefined, [teil()])).toEqual([])
+    expect(freigabehinweise([h], [teil({ hinweise: [h] })]).map((x) => x.text)).toEqual([h.text, `12/2 Rippe: ${h.text}`])
   })
 })

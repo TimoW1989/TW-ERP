@@ -13,12 +13,14 @@ import { Fortschrittsbalken, fortschrittText } from '../components/anfrage/Forts
 import { Kopfkarte } from '../components/anfrage/Kopfkarte'
 import { Listenvorschau, vorschauzeilen, type Vorschauzeile } from '../components/anfrage/Listenvorschau'
 import { Grunddialog, Positionsdialog, Textdialog } from '../components/anfrage/Positionsdialoge'
+import { Nachkalkulationsdialog } from '../components/anfrage/Nachkalkulationsdialog'
 import { Positionstabelle, type Positionsbefehl } from '../components/anfrage/Positionstabelle'
 import { Sammeldialog } from '../components/anfrage/Sammeldialog'
 import { ApiError, fehlertext, getSchemaAuswahl, type SchemaAuswahl } from '../lib/api'
 import {
   ANFRAGESTATUS,
   ANFRAGETON,
+  aenderungstext,
   anfragebezug,
   createAnfrage,
   dekodiere,
@@ -35,6 +37,8 @@ import {
   leererKopf,
   liesTabelle,
   naechsteOffene,
+  neuNachzukalkulieren,
+  nimmNachkalkulationZurueck,
   positionsaktion,
   positionZuDatei,
   reicheIndexNach,
@@ -72,7 +76,7 @@ import { useFormular, useUngesichert } from '../lib/ungesichert'
 
 interface Meldung { tone: Tone; title: string; text: string; liste?: string[]; neuLaden?: boolean }
 interface Vorschau { /** Eingefügter Text; leer bei Zeilen aus Einzelerfassung oder Dateien. */ text: string; tabelle: Tabelle | null; zeilen: Vorschauzeile[] }
-type Dialogart = { art: 'Angaben' | 'Rueckfrage' | 'Antwort' | 'Index' | 'NichtMachbar'; position: Position } | { art: 'Verloren' | 'Abgelehnt' } | { art: 'Sammel'; positionen: Position[] }
+type Dialogart = { art: 'Angaben' | 'Rueckfrage' | 'Antwort' | 'Index' | 'NichtMachbar'; position: Position } | { art: 'Verloren' | 'Abgelehnt' } | { art: 'Sammel' | 'Nachkalkulation'; positionen: Position[] }
 
 const ZEILENFELDER = ['zeichnungsnummer', 'index', 'bezeichnung', 'werkstoff', 'gewicht', 'oberflaeche'] as const
 const KEINE_ZEILEN: Vorschauzeile[] = []
@@ -223,6 +227,12 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     setMeldung({ tone: r.nichtAbgelegt.length > 0 ? 'warning' : r.hinweise.length > 0 ? 'information' : 'positive', title: neu ? `Anfrage ${r.anfrage.nummer} angelegt.` : 'Liste übernommen.', text: teile, liste: [...r.nichtAbgelegt.map((d) => d.text), ...r.hinweise.map((h) => `Pos. ${h.position}: ${h.text}`)] })
   }
 
+  /** Hat das Sichern kalkulierte Positionen betroffen, fragt die Seite einmal nach; reine Texte lösen nichts aus. */
+  const frageNach = (vorher: Anfragemappe, neu: Anfragemappe) => {
+    const betroffen = neuNachzukalkulieren(vorher, neu)
+    setDialog(betroffen.length > 0 ? { art: 'Nachkalkulation', positionen: betroffen } : null)
+  }
+
   /** Kopf und Vorschau zusammen: Eine neue Anfrage entsteht mit ihren Positionen oder gar nicht. */
   const sichern = async (mitVorschau: boolean) => {
     if (laeuft || !bearbeitbar) return
@@ -266,8 +276,10 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
         return
       }
       if (geaendert) {
-        zeige(await updateAnfrage({ id: mappe.id, version: kopfVersion }, kopf), true)
+        const neu = await updateAnfrage({ id: mappe.id, version: kopfVersion }, kopf)
+        zeige(neu, true)
         if (!mitVorschau) setMeldung({ tone: 'positive', title: 'Anfrage gesichert.', text: '' })
+        frageNach(mappe, neu)
       }
       if (mitVorschau) {
         const r = await uebernimmZeilen(mappe.id, zeilen, mitgegeben)
@@ -424,6 +436,11 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     switch (b) {
       case 'Kalkulieren': oeffnePosition(p); return
       case 'Angaben': case 'Rueckfrage': case 'Antwort': case 'Index': case 'NichtMachbar': setDialog({ art: b, position: p }); return
+      case 'Nachkalkulieren': setDialog({ art: 'Nachkalkulation', positionen: [p] }); return
+      case 'NachkalkulationZurueck':
+        void bestaetige({ titel: `Nachkalkulation zu Position ${p.position} zurücknehmen?`, text: `Die kalkulierten Angaben gelten wieder. Verworfen wird: ${aenderungstext(p.nachkalkulation?.aenderungen ?? [])}.`, aktion: 'Zurücknehmen', ton: 'normal' })
+          .then((ja) => { if (ja) void fuehreAus(() => nimmNachkalkulationZurueck(mappe.id, [p]), `Nachkalkulation zu Position ${p.position} zurückgenommen.`) })
+        return
       case 'KalkulationVerwenden':
         if (p.bekannt) void fuehreAus(() => positionsaktion(mappe.id, b, [p], { kalkulation: p.bekannt?.nummer }), `Position ${p.position} verwendet Kalkulation ${p.bekannt.nummer}.`)
         return
@@ -653,7 +670,11 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
           onFertig={(a, anzahl) => { zeige(a, false); setDialog(null); setGewaehlt(new Set()); setMeldung({ tone: 'positive', title: `${anzahl === 1 ? 'Eine Position' : `${anzahl} Positionen`} geändert.`, text: '' }) }} />
       ) : null}
       {dialog?.art === 'Angaben' && mappe ? (
-        <Positionsdialog mappe={mappe} position={dialog.position} schemata={schemata} preiseinheiten={vorgaben?.preiseinheiten ?? [1, 10, 100, 1000]} nurLesen={!bearbeitbar} onFertig={(a) => { zeige(a, false); setDialog(null) }} onAbbruch={() => setDialog(null)} />
+        <Positionsdialog mappe={mappe} position={dialog.position} schemata={schemata} preiseinheiten={vorgaben?.preiseinheiten ?? [1, 10, 100, 1000]} nurLesen={!bearbeitbar} onFertig={(a) => { zeige(a, false); frageNach(mappe, a) }} onAbbruch={() => setDialog(null)} />
+      ) : null}
+      {dialog?.art === 'Nachkalkulation' && mappe ? (
+        <Nachkalkulationsdialog mappe={mappe} positionen={dialog.positionen} personen={personen} onAbbruch={() => setDialog(null)}
+          onFertig={(a) => { zeige(a, false); setDialog(null); setMeldung({ tone: 'positive', title: 'Nachkalkulation angefragt.', text: 'Der Kalkulator hat eine Aufgabe; ist die neue Fassung frei, bekommen Sie eine.' }) }} />
       ) : null}
       {dialog?.art === 'Rueckfrage' && mappe ? (
         <Grunddialog titel={`Rückfrage zu Position ${dialog.position.position}`} text="Der Vertrieb bekommt sie als Aufgabe." aktion="Rückfrage stellen" feld="Frage" gruende={(vorgaben?.rueckfragegruende ?? []).filter((g) => g.kennung !== 'IndexOffen')}

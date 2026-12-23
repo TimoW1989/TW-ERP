@@ -609,6 +609,17 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Weg mit Tasten: Strg+V, Strg+Enter, F8, Alt+↑/↓, F3 | `e2e/anfragen.spec.ts` |
 | Kein Überlauf bei 1024, 1280 und 1707 px; axe und Bilder hell/dunkel | `e2e/anfragen.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/anfragen.visual.ts` (Ansichten in `e2e/anfrage-ansichten.ts`) |
 
+## Nachkalkulation (Welle 7)
+
+| Kriterium | Test |
+| --- | --- |
+| Nur kalkulationsrelevante Angaben zählen, Texte und vorhandene Mengen nie; Staffel von Hand nachgerechnet | `NachkalkulationTests`, `NachkalkulationDatenbankTests` „Texte_und…“, `anfragen.test.ts` |
+| Neue Fassung mit neuen Mengen, alles andere übernommen; die freigegebene bleibt Wert für Wert gleich | `NachkalkulationDatenbankTests` „Vom_Vertrieb…“, „Neue_Version_aus_KA02…“, „Werkstoff_Index…“ |
+| Rücknahme nur vor dem Beginn; Rücknahme und Übernahme gleichzeitig: genau einer gewinnt | `NachkalkulationDatenbankTests` „Ruecknahme…“, „Gleichzeitig…“, `e2e/nachkalkulation.spec.ts` |
+| Freigabe mit überholten Angaben nur mit Grund, mit unbekanntem Werkstoff nur mit Bestätigung | `NachkalkulationDatenbankTests` „Aendert_der_Vertrieb…“, „Unbekannter_Werkstoff…“ |
+| Verträge melden neuere Mengen und neue Fassung; Vertrieb sieht keine Kosten | `NachkalkulationDatenbankTests` „Vertraege…“, „Vom_Vertrieb…“ |
+| Weg über beide Rollen, axe und Bilder hell/dunkel | `e2e/nachkalkulation.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/nachkalkulation.visual.ts` |
+
 ## Zeichnungen auslesen (Paket A5)
 
 | Kriterium | Test |

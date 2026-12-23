@@ -683,6 +683,8 @@ td.tw-ag-herkunft .tw-badge { padding-inline: var(--space-1); }
 .tw-mat-tabelle > * > tr > :first-child { padding-left: var(--space-4); }
 .tw-mat-nr { width: 140px; }
 .tw-mat-einheit { width: 104px; }
+.tw-nk-liste, .tw-nk-pruefen { margin: 0; padding-left: var(--space-4); }
+.tw-nk-pruefen { margin-top: var(--space-2); color: var(--warning); }
 .tw-wiederholteil-raster { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: var(--space-4); align-items: start; margin-top: var(--space-2); }
 @media (max-width: 1100px) { .tw-wiederholteil-raster { grid-template-columns: minmax(0, 1fr); } }
 .tw-ag-tabelle .tw-auswahl-key { width: 100%; }

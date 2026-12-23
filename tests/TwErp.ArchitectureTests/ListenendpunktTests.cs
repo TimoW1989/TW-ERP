@@ -106,6 +106,7 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/kalkulation/anfragen/zustaendige"] = "Benutzer des Mandanten: " + KleinerStamm,
         ["/api/kalkulation/anfragen/{id:guid}/aenderungen"] = Protokoll,
         ["/api/kalkulation/anfragen/{id:guid}/positionen/{position:guid}/aenderungen"] = Protokoll,
+        ["/api/kalkulation/anfragen/{id:guid}/positionen/{position:guid}/nachkalkulation"] = "ein Vergleich: eine Zeile je Menge der Staffel",
         ["/api/kalkulation/beispiel"] = Fest,
         ["/api/kalkulation/beispiel/auftrag"] = Fest,
         ["/api/kalkulation/beispiel/staffel"] = Fest,

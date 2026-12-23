@@ -1,7 +1,7 @@
 // Anfragemappe (KA21–KA23): Kopf mit Vorgaben, Teileliste, Positionen mit Stand und Bearbeiter, Staffelübersicht. Gelesen, geprüft und zugeordnet
 // wird am Server; hier stehen Vertrag, Texte und reine Hilfen der Seiten.
 import type { BadgeTone } from '../components/StatusBadge'
-import { anfrage as sende, type Aenderung, type Schemabezug, type Versionsstatus } from './api'
+import { anfrage as sende, type Aenderung, type GespeicherteKalkulation, type Schemabezug, type Versionsstatus } from './api'
 import { formatDate, isoDate, parseIsoDate } from './datum'
 import { formatNumber, parseNumber } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
@@ -41,6 +41,26 @@ export interface Eigenangabe { staffelmengen: number[] | null; hauptmenge: numbe
 export interface Fortschritt { gesamt: number; offen: number; inArbeit: number; kalkuliert: number; freigegeben: number; rueckfragen: number; nichtMachbar: number; fertig: number; allesEntschieden: boolean }
 export interface BekannteKalkulation { artikel: string; id: string; nummer: number; versionsnummer: number; status: Versionsstatus; index: string | null; stand: string; alterTage: number; losgroesse: number; preiseinheit: number; preisJePreiseinheit: number }
 export interface Rueckfrage { offen: boolean; grund: string | null; text: string; am: string | null; von: string | null; antwort: string | null; antwortAm: string | null; antwortVon: string | null; antwortNeu: boolean }
+export interface Positionspreis { menge: number; preiseinheit: number; preisJePreiseinheit: number; positionswert: number; vorlaeufig: boolean }
+/** Kalkulationsrelevante Angabe, alt gegen neu in Klartext. */
+export interface Angabenaenderung { was: 'Mengen' | 'Index' | 'Werkstoff' | 'Oberflaeche' | 'Beistellung'; alt: string; neu: string }
+export const ANGABEN: Readonly<Record<Angabenaenderung['was'], string>> = { Mengen: 'Mengen', Index: 'Index', Werkstoff: 'Werkstoff', Oberflaeche: 'Oberfläche', Beistellung: 'Material' }
+export const aenderungstext = (l: readonly Angabenaenderung[]): string => l.map((a) => `${ANGABEN[a.was]} ${a.alt} → ${a.neu}`).join('; ')
+/** Der Vertrieb hat an einer kalkulierten Position Angaben geändert; `stand` null = niemand hat die Nachkalkulation verlangt. */
+export interface Nachkalkulation {
+  stand: 'Angefragt' | 'Begonnen' | 'Freigegeben' | null
+  aenderungen: Angabenaenderung[]
+  anfragbar: boolean
+  ruecknehmbar: boolean
+  vorschlag: { bearbeiterId: string | null; bearbeiter: string | null; bis: string } | null
+  von: string | null
+  am: string | null
+  bis: string | null
+  /** Neue Fassung, sobald sie frei ist. */
+  version: number | null
+  /** Freigegebener Preis, der bis zur neuen Fassung gilt. */
+  bisher: Positionspreis | null
+}
 export interface Position {
   id: string
   position: number
@@ -68,11 +88,14 @@ export interface Position {
   bearbeiter: string | null
   kalkulation: number | null
   kalkulationsversion: number | null
-  preis: { menge: number; preiseinheit: number; preisJePreiseinheit: number; positionswert: number; vorlaeufig: boolean } | null
+  preis: Positionspreis | null
   bekannt: BekannteKalkulation | null
   hinweise: string[]
   /** Eigene Arbeitsgänge der Kalkulation; `geschaetzt`: Zeit eingetippt statt aus der Detailkalkulation. */
   zeiten?: { eigene: number; geschaetzt: number } | null
+  /** Material kommt vom Kunden. */
+  beigestellt?: boolean
+  nachkalkulation?: Nachkalkulation | null
 }
 export interface Anfragemappe {
   id: string
@@ -204,12 +227,62 @@ export interface Positionsangaben {
   eigen: Eigenangabe | null
   wunschtermin: string | null
   lieferzeitAt: number | null
+  beigestellt?: boolean
+  /** Nur mitgeben, wenn er sich ändert. */
+  index?: string
 }
 export const updatePosition = (id: string, p: Position, e: Positionsangaben) => sende<Anfragemappe>('PUT', `${N}/${id}/positionen/${p.id}`, { version: p.version, ...e })
 export const reicheIndexNach = (id: string, p: Position, index: string) => sende<Anfragemappe>('POST', `${N}/${id}/positionen/${p.id}/index`, { index })
 export type Positionsaktion = 'Uebernehmen' | 'Zuweisen' | 'Rueckfrage' | 'Antwort' | 'Gesehen' | 'NichtMachbar' | 'Kalkuliert' | 'Oeffnen' | 'KalkulationVerwenden' | 'Entfernen'
 export const positionsaktion = (id: string, aktion: Positionsaktion, positionen: readonly Position[], mehr: { person?: string | null; grund?: string; text?: string; kalkulation?: number } = {}) =>
   sende<Anfragemappe>('POST', `${N}/${id}/positionen/aktion`, { aktion, positionen: positionen.map((p) => ({ id: p.id, version: p.version })), ...mehr })
+
+// ---------- Nachkalkulation ----------
+
+/** Was an der Position zur Nachkalkulation zu sagen ist; null = nichts. */
+export function nachkalkulationstext(p: Position): { text: string; ton: 'warnung' | 'ruhig' | 'gut' } | null {
+  const n = p.nachkalkulation
+  if (!n) return null
+  const was = aenderungstext(n.aenderungen)
+  switch (n.stand) {
+    case 'Angefragt': return { text: `Nachkalkulation angefragt${n.bis ? ` bis ${formatDate(n.bis)}` : ''}: ${was}`, ton: 'ruhig' }
+    case 'Begonnen': return { text: `Wird nachkalkuliert${n.bis ? ` bis ${formatDate(n.bis)}` : ''}: ${was}`, ton: 'ruhig' }
+    default:
+      if (was) return { text: `Seit der Kalkulation geändert, noch nicht nachkalkuliert: ${was}`, ton: 'warnung' }
+      return n.version === null ? null : { text: `Neue Fassung ${p.kalkulation ?? ''}/${n.version} ist frei.`, ton: 'gut' }
+  }
+}
+/** Positionen, bei denen gerade eine kalkulationsrelevante Angabe dazukam oder sich noch einmal änderte: Nur dann fragt die Seite nach dem Sichern. */
+export const neuNachzukalkulieren = (vorher: Anfragemappe, nachher: Anfragemappe): Position[] => nachher.positionen.filter((p) => {
+  if (p.nachkalkulation?.anfragbar !== true) return false
+  const alt = vorher.positionen.find((x) => x.id === p.id)?.nachkalkulation
+  return aenderungstext(alt?.aenderungen ?? []) !== aenderungstext(p.nachkalkulation.aenderungen)
+})
+const versionen = (positionen: readonly Position[]) => positionen.map((p) => ({ id: p.id, version: p.version }))
+export const fordereNachkalkulation = (id: string, positionen: readonly Position[], e: { bearbeiter: string | null; bis: string | null }) => sende<Anfragemappe>('POST', `${N}/${id}/nachkalkulation`, { positionen: versionen(positionen), ...e })
+export const nimmNachkalkulationZurueck = (id: string, positionen: readonly Position[]) => sende<Anfragemappe>('POST', `${N}/${id}/nachkalkulation/ruecknahme`, { positionen: versionen(positionen) })
+export interface Nachkalkulationsvergleich {
+  version: number
+  stand: Nachkalkulation['stand']
+  aenderungen: Angabenaenderung[]
+  von: string | null
+  am: string | null
+  bis: string | null
+  /** Die neuen Angaben stehen noch nicht in der Kalkulation; `preise` zeigt, was herauskäme. */
+  offen: boolean
+  grundlage: { id: string; nummer: number; versionsnummer: number; zeilenversion: number; status: Versionsstatus }
+  altVersion: number
+  altPreiseinheit: number
+  neuPreiseinheit: number
+  preise: { menge: number; alt: number | null; neu: number | null }[]
+  nurMengen: boolean
+  pruefen: string[]
+  hindernis: string | null
+}
+/** Alt gegen neu für den Kalkulator; ohne Unterschied antwortet der Server leer. */
+export const getNachkalkulation = (id: string, position: string, signal?: AbortSignal) => sende<Nachkalkulationsvergleich | undefined>('GET', `${N}/${id}/positionen/${position}/nachkalkulation`, undefined, signal)
+export const uebernimmNachkalkulation = (id: string, position: string, v: Nachkalkulationsvergleich) =>
+  sende<GespeicherteKalkulation>('POST', `${N}/${id}/positionen/${position}/nachkalkulation/uebernehmen`, { version: v.version, kalkulation: v.grundlage.id, kalkulationsversion: v.grundlage.zeilenversion })
 export interface Sammelaenderung { staffelmengen?: number[]; hauptmenge?: number | null; kalkulationsschema?: Schemabezug | null; richtpreise?: boolean }
 export interface Sammelpreis { menge: number; preiseinheit: number; preisJePreiseinheit: number }
 export interface Sammelzeile {

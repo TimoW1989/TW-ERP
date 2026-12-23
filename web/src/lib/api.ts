@@ -634,6 +634,7 @@ export interface Versionszeile {
   preiseinheit: number
   staffel: Staffelpreis[]
 }
+export interface Werkstoffhinweis { text: string; angabe: string; artikel: string | null }
 export interface Versionsangaben {
   versionsnummer: number
   status: Versionsstatus
@@ -641,6 +642,8 @@ export interface Versionsangaben {
   freigabehindernisse: Readonly<Record<string, string>>
   /** Sperrt nicht, verlangt aber einen Grund (Werkstoff weicht vom Teil ab). */
   freigabewarnungen: string[]
+  /** Was sich nicht prüfen ließ: Die Freigabe verlangt eine Bestätigung. `artikel`: hier lässt sich der Werkstoff zuordnen. */
+  freigabehinweise?: Werkstoffhinweis[]
   versionen: Versionszeile[]
 }
 /** Artikel des Teils, wie er heute im Stamm steht. */

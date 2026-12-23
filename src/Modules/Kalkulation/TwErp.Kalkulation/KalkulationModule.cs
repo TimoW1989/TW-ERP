@@ -90,6 +90,8 @@ public sealed class KalkulationModule : IModule
         services.AddScoped<IAufgabenquelle, Antwortaufgabe>();
         services.AddScoped<IAufgabenquelle, Fristaufgabe>();
         services.AddScoped<IAufgabenquelle, Fertigaufgabe>();
+        services.AddScoped<IAufgabenquelle, Nachkalkulationsaufgabe>();
+        services.AddScoped<IAufgabenquelle, Fassungsaufgabe>();
         services.AddScoped<IEreignisbehandler<ArtikelindexNachgereicht>, IndexNachgereichtBehandler>();
 
         // Detailkalkulation: ein Baustein je Technologie (IDetailtechnologie) mit Kopffeldern, Elementen, Regeln und Tabellen.

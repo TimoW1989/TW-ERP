@@ -1,6 +1,6 @@
 import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { bekanntText, dateischluessel, dekodiere, fristText, istOffen, kopfEingabe, leererKopf, mengenAus, naechsteOffene, positionZuDatei, schemaAus, schemaWert, zeileAusDatei, type BekannteKalkulation, type Position, type Positionsstatus } from './anfragen'
+import { bekanntText, dateischluessel, dekodiere, fristText, istOffen, kopfEingabe, leererKopf, mengenAus, nachkalkulationstext, naechsteOffene, neuNachzukalkulieren, positionZuDatei, schemaAus, schemaWert, zeileAusDatei, type Anfragemappe, type BekannteKalkulation, type Nachkalkulation, type Position, type Positionsstatus } from './anfragen'
 
 const position = (nr: number, status: Positionsstatus = 'Offen', mehr: Partial<Position> = {}): Position => ({
   id: `p${nr}`, position: nr, version: 1, artikel: `5000000${nr}`, artikelstatus: 'Vorartikel', zeichnungsnummer: `Z-${nr}`, index: 'A', indexOffen: false, bezeichnung: 'Buchse', werkstoff: null, oberflaeche: null, gewichtKg: null, verfahren: 'drehteil',
@@ -63,5 +63,28 @@ describe('Texte', () => {
     expect(dekodiere(new Uint8Array([0x47, 0x72, 0xf6, 0xdf, 0x65]).buffer)).toBe('Größe')
     expect(dekodiere(new TextEncoder().encode('Größe').buffer as ArrayBuffer)).toBe('Größe')
     expect(dekodiere(new Uint8Array([0xff, 0xfe, 0x47, 0x00, 0xf6, 0x00]).buffer)).toBe('Gö')
+  })
+})
+
+describe('Nachkalkulation', () => {
+  const mengen = (neu: string) => [{ was: 'Mengen' as const, alt: '10 / 50 Stk', neu }]
+  const nach = (mehr: Partial<Nachkalkulation>): Nachkalkulation => ({ stand: null, aenderungen: mengen('80 Stk'), anfragbar: true, ruecknehmbar: false, vorschlag: null, von: null, am: null, bis: null, version: null, bisher: null, ...mehr })
+  const mappe = (...positionen: Position[]) => ({ positionen }) as Anfragemappe
+
+  it('fragt nur, wenn beim Sichern etwas Kalkulationsrelevantes dazukam', () => {
+    const [ohne, neu] = [position(1, 'Freigegeben'), position(1, 'Freigegeben', { nachkalkulation: nach({}) })]
+    expect(neuNachzukalkulieren(mappe(ohne), mappe(neu))).toEqual([neu])
+    // Schon einmal „Später“ gewählt, danach nur ein Text geändert.
+    expect(neuNachzukalkulieren(mappe(neu), mappe({ ...neu, bemerkung: 'x' }))).toEqual([])
+    const nochmal = position(1, 'Freigegeben', { nachkalkulation: nach({ aenderungen: mengen('90 Stk') }) })
+    expect(neuNachzukalkulieren(mappe(neu), mappe(nochmal))).toEqual([nochmal])
+    expect(neuNachzukalkulieren(mappe(ohne), mappe(position(1, 'Offen', { nachkalkulation: nach({ stand: 'Angefragt', anfragbar: false }) })))).toEqual([])
+  })
+  it('sagt an der Position, was läuft', () => {
+    const text = (n: Nachkalkulation | null) => nachkalkulationstext(position(1, 'Freigegeben', { kalkulation: 12, nachkalkulation: n }))
+    expect(text(null)).toBeNull()
+    expect(text(nach({}))).toEqual({ text: 'Seit der Kalkulation geändert, noch nicht nachkalkuliert: Mengen 10 / 50 Stk → 80 Stk', ton: 'warnung' })
+    expect(text(nach({ stand: 'Angefragt', bis: '2026-12-28' }))?.text).toBe('Nachkalkulation angefragt bis 28.12.2026: Mengen 10 / 50 Stk → 80 Stk')
+    expect(text(nach({ stand: 'Freigegeben', aenderungen: [], version: 2 }))).toEqual({ text: 'Neue Fassung 12/2 ist frei.', ton: 'gut' })
   })
 })

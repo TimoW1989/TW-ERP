@@ -188,7 +188,7 @@ test.describe('als Kalkulator', () => {
       await page.reload()
       await page.getByRole('button', { name: 'Freigeben', exact: true }).click()
       const frage = page.getByRole('alertdialog', { name: /freigeben\?$/ })
-      await expect(frage).toContainText('Der Werkstoff weicht ab')
+      await expect(frage).toContainText('Vor der Freigabe prüfen')
       await expect(frage).toContainText(/Kalkuliert ist .*1\.0503.*verlangt 42CrMo4 \(1\.7225\)/)
       await frage.getByRole('button', { name: 'Trotzdem freigeben' }).click()
       await expect(frage.getByText('Grund fehlt.')).toBeVisible()

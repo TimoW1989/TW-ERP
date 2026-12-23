@@ -75,9 +75,14 @@ internal static class Kalkulationsbezug
 
     public static string FremdText(AnfragepositionEintrag p) => $"Position {p.Position} der Anfrage {p.Anfrage} bearbeitet {p.Bearbeiter}. Zum Ändern die Position erst übernehmen.";
 
-    /// <summary>Neue Kalkulation an die Position hängen (nicht gesichert).</summary>
-    public static void Anhaengen(KalkulationDbContext db, AnfragepositionEintrag p, int nummer, (Guid? Id, string Name) wer)
+    /// <summary>Neue Kalkulation an die Position hängen (nicht gesichert); sie beruht auf den Angaben, die jetzt angefragt sind.</summary>
+    public static async Task AnhaengenAsync(KalkulationDbContext db, AnfragepositionEintrag p, int nummer, (Guid? Id, string Name) wer, CancellationToken ct)
     {
+        if (p.Kalkulation != nummer)
+        {
+            Nachkalkulationen.Vergessen(p);
+        }
+        p.Grundlage = p.Angefragt(await db.Anfragen.FirstAsync(a => a.Id == p.AnfrageId, ct));
         p.Kalkulation = nummer;
         p.Stand = Positionsstand.InArbeit;
         p.AntwortNeu = false;
@@ -99,9 +104,10 @@ internal static class Kalkulationsbezug
         {
             return AnfrageAntworten.Gesperrt(FremdText(positionen[0]));
         }
-        foreach (var p in positionen.Where(p => !Fremd(p, dienste) && (p.AntwortNeu || p.Stand == Positionsstand.Offen)))
+        foreach (var p in positionen.Where(p => !Fremd(p, dienste) && (p.AntwortNeu || p.Stand == Positionsstand.Offen || p.Nachkalkulation == Nachkalkulationsstand.Angefragt)))
         {
             p.AntwortNeu = false;
+            p.Nachkalkulation = p.Nachkalkulation == Nachkalkulationsstand.Angefragt ? Nachkalkulationsstand.Begonnen : p.Nachkalkulation;
             p.Stand = Positionsregeln.AusVersionen(p.Stand, inArbeit: true, freigegeben: false);
             p.Geaendert(db);
         }
@@ -109,13 +115,16 @@ internal static class Kalkulationsbezug
     }
 
     /// <summary>Stand der Positionen nach Freigeben, Verwerfen, Löschen oder neuer Version (nicht gesichert). <paramref name="versionen"/>: danach geltende Versionen.</summary>
-    public static async Task NachziehenAsync(KalkulationDbContext db, int nummer, IReadOnlyCollection<Versionsstatus> versionen, CancellationToken ct)
+    /// <param name="freigegeben">Version, die gerade freigegeben wird; sonst null.</param>
+    public static async Task NachziehenAsync(KalkulationDbContext db, int nummer, IReadOnlyCollection<Versionsstatus> versionen, CancellationToken ct, int? freigegeben = null)
     {
         foreach (var p in await OffeneAsync(db, nummer, ct))
         {
             var stand = Positionsregeln.AusVersionen(p.Stand, versionen.Contains(Versionsstatus.InArbeit), versionen.Contains(Versionsstatus.Freigegeben));
             var kalkulation = versionen.Count == 0 ? null : p.Kalkulation;
-            if (stand != p.Stand || kalkulation != p.Kalkulation)
+            var nachkalkulation = p.Nachkalkulation;
+            stand = Nachkalkulationen.Nachziehen(p, stand, versionen, freigegeben);
+            if (stand != p.Stand || kalkulation != p.Kalkulation || nachkalkulation != p.Nachkalkulation || db.Entry(p).State == EntityState.Modified)
             {
                 (p.Stand, p.Kalkulation) = (stand, kalkulation);
                 p.Geaendert(db);
@@ -123,7 +132,7 @@ internal static class Kalkulationsbezug
         }
     }
 
-    private static Task<List<AnfragepositionEintrag>> OffeneAsync(KalkulationDbContext db, int nummer, CancellationToken ct) =>
+    internal static Task<List<AnfragepositionEintrag>> OffeneAsync(KalkulationDbContext db, int nummer, CancellationToken ct) =>
         db.Anfragepositionen.Where(p => p.Kalkulation == nummer && db.Anfragen.Any(a => a.Id == p.AnfrageId && a.Status == Anfragestatus.Offen)).OrderBy(p => p.Anfrage).ToListAsync(ct);
 
     /// <summary>

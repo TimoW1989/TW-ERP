@@ -45,8 +45,11 @@ public sealed record Pruefauftrag(Guid? Anfrage, string? Kunde, IReadOnlyList<Po
 public sealed record Zeilenauftrag(IReadOnlyList<Positionszeile>? Zeilen, IReadOnlyList<Zeilendatei>? Dateien = null);
 
 /// <summary>Angaben einer Position; <paramref name="Eigen"/> null oder leer = es gelten die Vorgaben der Anfrage.</summary>
+/// <param name="Beigestellt">Material vom Kunden; null = bleibt.</param>
+/// <param name="Index">Neuer Zeichnungsindex; null = bleibt. „Index offen“ ersetzt nur „Index nachreichen“.</param>
 public sealed record Positionsaenderung(
-    int Version, string? Bezeichnung, string? Werkstoff, string? Oberflaeche, decimal? GewichtKg, string? KundenSachnummer, string? Bemerkung, Vorgabeangabe? Eigen, DateOnly? Wunschtermin, int? LieferzeitAt);
+    int Version, string? Bezeichnung, string? Werkstoff, string? Oberflaeche, decimal? GewichtKg, string? KundenSachnummer, string? Bemerkung, Vorgabeangabe? Eigen, DateOnly? Wunschtermin, int? LieferzeitAt,
+    bool? Beigestellt = null, string? Index = null);
 
 public enum Positionsaktion
 {
@@ -110,11 +113,13 @@ internal static class AnfrageEndpunkte
         g.MapPost("/{id:guid}/positionen", Uebernehmen).Berechtigung(KalkulationBerechtigungen.AnfrageAendern).ZweiVerbindungen(eigeneGrenze: true);
         g.MapPut("/{id:guid}", Aendern).Berechtigung(KalkulationBerechtigungen.AnfrageAendern);
         g.MapDelete("/{id:guid}", Loeschen).Berechtigung(KalkulationBerechtigungen.AnfrageAendern);
-        g.MapPut("/{id:guid}/positionen/{position:guid}", PositionAendern).Berechtigung(KalkulationBerechtigungen.AnfrageAendern);
+        // Ein neuer Index entsteht am Artikel, über dieselbe zweite Verbindung wie beim Erfassen.
+        g.MapPut("/{id:guid}/positionen/{position:guid}", PositionAendern).Berechtigung(KalkulationBerechtigungen.AnfrageAendern).ZweiVerbindungen(eigeneGrenze: true);
         g.MapPost("/{id:guid}/positionen/{position:guid}/index", IndexNachreichen).Berechtigung(KalkulationBerechtigungen.AnfrageAendern);
         // Stand und Übernehmen gehören der Kalkulation, Zuweisen, Antworten und Entfernen dem Vertrieb.
         g.MapPost("/{id:guid}/positionen/aktion", Aktion).Berechtigung(KalkulationBerechtigungen.AnfrageSehen).PrueftSelbst(KalkulationBerechtigungen.AnfrageAendern).PrueftSelbst(KalkulationBerechtigungen.Aendern);
         g.MapSammelaenderung();
+        g.MapNachkalkulation();
         g.MapPost("/{id:guid}/abschluss", Abschliessen).Berechtigung(KalkulationBerechtigungen.AnfrageAendern);
 
         api.MapGet("/bekannt", Bekannt).Berechtigung(KalkulationBerechtigungen.Sehen);
@@ -197,7 +202,7 @@ internal static class AnfrageEndpunkte
 
     private static async Task<IResult> Zustaendige(IServiceProvider dienste, CancellationToken ct) => Results.Ok((await PersonenAsync(dienste, ct)).Where(p => p.Vertrieb || p.Kalkulation));
 
-    private static async Task<IReadOnlyList<Zustaendiger>> PersonenAsync(IServiceProvider dienste, CancellationToken ct)
+    internal static async Task<IReadOnlyList<Zustaendiger>> PersonenAsync(IServiceProvider dienste, CancellationToken ct)
     {
         if (dienste.GetService<IBenutzerverzeichnis>() is not { } verzeichnis)
         {
@@ -441,6 +446,10 @@ internal static class AnfrageEndpunkte
         }
         a.Version++;
         a.GeaendertAm = DateTimeOffset.UtcNow;
+        foreach (var p in (await db.Anfragepositionen.Where(p => p.AnfrageId == id && p.Nachkalkulation == Nachkalkulationsstand.Angefragt).ToListAsync(ct)).Where(p => Nachkalkulationen.Erledigt(p, a)))
+        {
+            p.Geaendert(db);
+        }
         return await SichernAsync(db, id, dienste, Was, ct);
     }
 
@@ -560,12 +569,51 @@ internal static class AnfrageEndpunkte
             return AnfrageAntworten.Ungueltig(fehler, $"Position {p.Position} nicht gesichert");
         }
         var g = gelesen.Angabe;
+        await Nachkalkulationen.GrundlageSichernAsync(db, p, ct);
+        if (Materialstamm.Leer(e.Index) is { } index && !string.Equals(index, p.Zeichnungsindex, StringComparison.OrdinalIgnoreCase))
+        {
+            var (neuer, unpassend) = await NeuerIndexAsync(a, p, index, db, dienste, ct);
+            if (unpassend is not null)
+            {
+                return unpassend;
+            }
+            p.Zeichnungsindex = neuer!;
+        }
+        p.Beigestellt = e.Beigestellt ?? p.Beigestellt;
         (p.Bezeichnung, p.Werkstoff, p.Oberflaeche, p.GewichtKg, p.KundenSachnummer, p.Bemerkung, p.Wunschtermin, p.LieferzeitAt) =
             (g.Bezeichnung, g.Werkstoff, g.Oberflaeche, e.GewichtKg, g.KundenSachnummer, g.Bemerkung, e.Wunschtermin, e.LieferzeitAt);
         p.Staffelmengen = eigen.Staffelmengen is { Count: > 0 } s ? AnfrageEintrag.MengenText(s) : null;
         (p.Hauptmenge, p.Preiseinheit, p.SchemaKennung, p.SchemaVersion) = (eigen.Hauptmenge, eigen.Preiseinheit, eigen.Kalkulationsschema?.Kennung, eigen.Kalkulationsschema?.Version);
+        Nachkalkulationen.Erledigt(p, a);
         p.Geaendert(db, e.Version);
         return await SichernAsync(db, id, dienste, $"Position {p.Position}", ct);
+    }
+
+    /// <summary>Der Kunde schickt einen neuen Zeichnungsstand zu einer erfassten Position: Der Index kommt am Artikel dazu, falls er fehlt.</summary>
+    private static async Task<(string? Index, IResult? Problem)> NeuerIndexAsync(AnfrageEintrag a, AnfragepositionEintrag p, string index, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
+    {
+        static (string?, IResult?) Schlecht(string meldung) => (null, AnfrageAntworten.Ungueltig("index", meldung));
+        if (Zeichnungsindex.IstOffen(p.Zeichnungsindex))
+        {
+            return Schlecht("Der Index ist noch offen; ihn unter „Index nachreichen“ eintragen.");
+        }
+        if (Zeichnungsindex.IstOffen(index) || Positionsleser.Lesen(new(p.Zeichnungsnummer, index, p.Bezeichnung), Materialstamm.Heute()).Fehler.ContainsKey("index"))
+        {
+            return Schlecht("Diesen Index gibt es so nicht; bitte wie auf der Zeichnung eintragen.");
+        }
+        if (await new Listenuebernahme(db, dienste).HindernisAsync(ct) is { } hindernis)
+        {
+            return (null, hindernis);
+        }
+        if (await db.Anfragepositionen.Where(x => x.AnfrageId == a.Id && x.Id != p.Id && x.Artikel == p.Artikel).Select(x => new { x.Position, x.Zeichnungsindex }).ToListAsync(ct) is { Count: > 0 } andere
+            && andere.FirstOrDefault(x => string.Equals(x.Zeichnungsindex, index, StringComparison.OrdinalIgnoreCase)) is { } gleiche)
+        {
+            return Schlecht($"Index {index} steht schon als Position {gleiche.Position} in dieser Anfrage.");
+        }
+        var e = await dienste.GetRequiredService<IVorartikel>().AnlegenOderFindenAsync(new(a.Kunde, p.Zeichnungsnummer, index, p.Bezeichnung, p.Verfahren, p.Werkstoff, p.KundenSachnummer) { Partner = a.Partner }, ct);
+        return e.Befund == Vorartikelbefund.Abgelehnt ? Schlecht(string.Join(" ", e.Fehler.Values))
+            : e.Artikel != p.Artikel ? Schlecht($"Die Zeichnung gehört inzwischen zu Artikel {e.Artikel}; den Index dort oder in MM02 anlegen.")
+            : (e.Index ?? index, null);
     }
 
     /// <summary>Der Kunde hat den Index genannt: Er ersetzt „Index offen“ am Artikel, an der Position und in der Kalkulation; die Rückfrage danach ist beantwortet.</summary>
@@ -722,6 +770,7 @@ internal static class AnfrageEndpunkte
                     return $"Position {p.Position} ist freigegeben; erst in der Kalkulation eine neue Version beginnen.";
                 }
                 (p.Stand, p.Ablehnungsgrund, p.Ablehnungstext, p.RueckfrageOffen, p.AntwortNeu) = (Positionsstand.NichtMachbar, e.Grund, Materialstamm.Leer(e.Text), false, false);
+                Nachkalkulationen.Vergessen(p);
                 return null;
             case Positionsaktion.Kalkuliert:
                 if (p.Kalkulation is null || p.Stand is Positionsstand.NichtMachbar or Positionsstand.Offen)
@@ -751,6 +800,7 @@ internal static class AnfrageEndpunkte
                     return $"Kalkulation {e.Kalkulation} gilt nicht für Artikel {p.Artikel} Index {p.Zeichnungsindex}; für den anderen Index eine neue Version beginnen.";
                 }
                 p.Kalkulation = e.Kalkulation;
+                p.Grundlage = p.Angefragt(await db.Anfragen.FirstAsync(a => a.Id == p.AnfrageId, ct));
                 p.Stand = await AusVersionenAsync(db, e.Kalkulation!.Value, ct);
                 (p.BearbeiterId, p.Bearbeiter) = (ich.Id, ich.Name);
                 return null;

@@ -552,6 +552,8 @@ löscht nur Text.
 | POST | `` , `/{id}/positionen` | Anfrage mit Zeilen bzw. weitere Zeilen; ganz oder gar nicht, wiederholbar ohne Dublette; `dateien` (`{ eingang, zeile }`) hängen danach am Index ihres Teils, auch bei übersprungenen Zeilen; was sich nicht ablegen lässt, steht in `nichtAbgelegt` |
 | POST | `/{id}/positionen/aktion`, `/{id}/positionen/{pid}/index`, `/{id}/abschluss` | Übernehmen, Zuweisen, Rückfrage, Antwort, Nicht machbar …; Index nachreichen; Abschluss mit Grund |
 | PUT, DELETE | `/{id}`, `/{id}/positionen/{pid}` | Kopf bzw. Angaben der Position (je eigene Zeilenversion); Löschen nur ohne Positionen |
+| POST | `/{id}/nachkalkulation`, `/{id}/nachkalkulation/ruecknahme` | Geänderte Angaben nachkalkulieren lassen bzw. zurücknehmen |
+| GET, POST | `/{id}/positionen/{pid}/nachkalkulation`, `…/uebernehmen` | Bisher gegen neu; neue Angaben in die nächste Fassung (Regeln in `docs/welle7-mengen.md`) |
 
 `POST /api/kalkulation?anfrageposition=<id>` und `…/neue-version` mit `anfrageposition` verknüpfen Kalkulation und Position in einer Transaktion; bearbeitet jemand anderes die
 Position, kommt 409. `GET /api/kalkulation/bekannt?artikel=…` nennt die letzte Kalkulation je Artikel (Preis nur mit Recht).

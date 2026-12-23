@@ -234,6 +234,12 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("bearbeiter_id");
 
+                    b.Property<bool>("Beigestellt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("beigestellt");
+
                     b.Property<string>("Bemerkung")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
@@ -266,6 +272,10 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("kalkulation");
 
+                    b.Property<string>("Kalkulationsgrundlage")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("kalkulationsgrundlage");
+
                     b.Property<string>("Kennung")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -286,6 +296,36 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)")
                         .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Nachkalkulation")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("nachkalkulation");
+
+                    b.Property<DateTimeOffset?>("NachkalkulationAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("nachkalkulation_am");
+
+                    b.Property<DateOnly?>("NachkalkulationBis")
+                        .HasColumnType("date")
+                        .HasColumnName("nachkalkulation_bis");
+
+                    b.Property<int?>("NachkalkulationVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("nachkalkulation_version");
+
+                    b.Property<string>("NachkalkulationVon")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("nachkalkulation_von");
+
+                    b.Property<Guid?>("NachkalkulationVonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("nachkalkulation_von_id");
+
+                    b.Property<string>("NachkalkulationVorher")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("nachkalkulation_vorher");
 
                     b.Property<string>("Oberflaeche")
                         .HasMaxLength(100)
@@ -397,6 +437,10 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
 
                     b.HasIndex("MandantNummer", "Kalkulation")
                         .HasDatabaseName("ix_anfrageposition_mandant_nummer_kalkulation");
+
+                    b.HasIndex("MandantNummer", "Nachkalkulation")
+                        .HasDatabaseName("ix_anfrageposition_mandant_nummer_nachkalkulation")
+                        .HasFilter("nachkalkulation IS NOT NULL");
 
                     b.HasIndex("AnfrageId", "Artikel", "Zeichnungsindex")
                         .IsUnique()

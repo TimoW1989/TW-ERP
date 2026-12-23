@@ -80,6 +80,7 @@ import {
 } from '../lib/kalkulationFormular'
 import {
   findTeil,
+  freigabehinweise,
   freigabetext,
   freigabewarnungen,
   getFreigabevorschau,
@@ -101,9 +102,11 @@ import { getKostenbausteine, holeUngesicherte, mitHeutigenTeilen, OBERFLAECHE, t
 import { ausArtikel, ausWerkstoff, detailvorgabe, rohteilAusDetail, rohteilWeichtAb, uebernimmRohteil, type MatZeile } from '../lib/materialFormular'
 import { Kalkulationskunde } from '../components/partner/Kalkulationskunde'
 import { useDarf } from '../lib/berechtigungen'
+import type { Nachkalkulationsvergleich } from '../lib/anfragen'
+import { Nachkalkulationskarte } from '../components/kalkulation/Nachkalkulationskarte'
 import { setzeKalkulationskunde } from '../lib/ueberfuehrung'
 import { protokollnamen } from '../lib/protokoll'
-import type { Route } from '../lib/router'
+import { hrefFor, type Route } from '../lib/router'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
 import { mitFehlerfokus } from '../lib/fokus'
 import { bestaetige, frageText } from '../lib/rueckfrage'
@@ -125,6 +128,10 @@ export interface Positionsbezug {
   /** Laut Anfrage; danach richten sich Arbeitsgangfolge und Fremdleistung. */
   verfahren: string
   oberflaeche: string | null
+  /** Der Vertrieb hat Angaben geändert: alt gegen neu, sonst null. */
+  vergleich: Nachkalkulationsvergleich | null
+  /** Neue Angaben in eine neue Fassung bzw. in die Version in Arbeit. */
+  onNeueAngaben: (v: Nachkalkulationsvergleich) => Promise<GespeicherteKalkulation>
   /** Warum hier nichts geändert werden kann, z. B. bearbeitet ein Kollege die Position. */
   gesperrt: string | null
   /** Kopfzeile mit Stand der Position und Weg zur nächsten. */
@@ -528,10 +535,11 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
       setSichert(false)
     }
   }
-  const gebeFrei = async () => {
+  /** `frisch`: eben übernommene Fassung, die der Zustand dieses Durchlaufs noch nicht kennt. */
+  const gebeFrei = async (frisch?: GespeicherteKalkulation) => {
     if (!gespeichert) return
     // Ungesicherte Eingaben gehören zum freigegebenen Stand: erst sichern, dann mit dem gesicherten Preis fragen.
-    const stand = geaendert ? await sichern() : gespeichert
+    const stand = frisch ?? (geaendert ? await sichern() : gespeichert)
     if (!stand) return
     // Fehlt nur die Freigabe von Teilen, zeigt die Vorschau, was zusammen freigegeben würde.
     const felder = Object.keys(stand.fassung.freigabehindernisse)
@@ -557,18 +565,31 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
     const andere = stand.fassung.versionen.find((v) => v.status === 'Freigegeben')
     const zeiten = zeitenText(zaehleZeiten(formularAusAuftrag(stand.auftrag).arbeitsgaenge))
     const warnungen = freigabewarnungen(stand.fassung.freigabewarnungen, teile)
+    const ungeprueft = freigabehinweise(stand.fassung.freigabehinweise, teile)
+    const zuordnen = darf('material.artikel.aendern') ? ungeprueft.find((h) => h.artikel !== null)?.artikel ?? null : null
     const frage = {
       titel: teile ? `Kalkulation ${kennung} und ${teile.length === 1 ? '1 Teil' : `${teile.length} Teile`} freigeben?` : `Kalkulation ${kennung} freigeben?`,
       liste: teile ? { titel: 'Diese Teile werden mit freigegeben:', zeilen: teile.map(freigabetext) } : undefined,
-      warnung: warnungen.length > 0 ? { titel: 'Der Werkstoff weicht ab', zeilen: warnungen } : undefined,
+      warnung: warnungen.length + ungeprueft.length > 0 ? { titel: warnungen.length > 0 ? 'Vor der Freigabe prüfen.' : 'Werkstoff nicht geprüft.', zeilen: [...warnungen, ...ungeprueft.map((h) => h.text)] } : undefined,
+      link: zuordnen === null ? undefined : { text: `Werkstoff am Artikel ${zuordnen} zuordnen`, href: hrefFor({ page: 'artikel', nummer: zuordnen }) },
       text: `${formatCurrency(stand.ergebnis.preisJePreiseinheit)} je ${peText(stand.ergebnis.preiseinheit)} bei ${formatNumber(stand.auftrag.losgroesse, 0)} Stk${zeiten ? `, ${zeiten}` : ''}. Danach ist die Version unveränderlich und der Vertrieb wird benachrichtigt.${andere ? ` Version ${andere.versionsnummer} gilt dann als abgelöst.` : ''}`,
-      aktion: warnungen.length > 0 ? 'Trotzdem freigeben' : teile ? 'Alle freigeben' : 'Freigeben',
+      aktion: warnungen.length > 0 ? 'Trotzdem freigeben' : ungeprueft.length > 0 ? 'Material stimmt, freigeben' : teile ? 'Alle freigeben' : 'Freigeben',
       ton: warnungen.length > 0 ? 'negativ' : 'normal',
     } as const
     // Mit Warnung nur mit Grund; er steht im Änderungsprotokoll.
     const grund = warnungen.length > 0 ? await frageText({ ...frage, feld: 'Grund', hinweis: 'z. B. „Werkstoff mit dem Kunden abgestimmt“', maxLength: 200 }) : (await bestaetige(frage)) ? '' : null
     if (grund === null) return
-    await versionsaktion('freigegeben', async () => zeige(await gibFrei(stand.id, stand.version, teile, grund), `Kalkulation ${kennung}${teile ? ` und ${teile.length === 1 ? '1 Teil' : `${teile.length} Teile`}` : ''} freigegeben.`, 'Änderungen gehen ab jetzt über eine neue Version.'))
+    await versionsaktion('freigegeben', async () => zeige(await gibFrei(stand.id, stand.version, teile, grund, ungeprueft.length > 0), `Kalkulation ${kennung}${teile ? ` und ${teile.length === 1 ? '1 Teil' : `${teile.length} Teile`}` : ''} freigegeben.`, 'Änderungen gehen ab jetzt über eine neue Version.'))
+  }
+  /** Neue Angaben des Vertriebs übernehmen; passt sonst alles, folgt gleich die Rückfrage zur Freigabe. */
+  const uebernimmAngaben = async (v: Nachkalkulationsvergleich, freigeben: boolean) => {
+    if (!position) return
+    let neu: GespeicherteKalkulation | undefined
+    await versionsaktion('übernommen', async () => {
+      neu = await position.onNeueAngaben(v)
+      zeige(neu, `Version ${neu.nummer}/${neu.fassung.versionsnummer} rechnet mit den neuen Angaben.`, v.pruefen.length > 0 ? 'Bitte die genannten Punkte prüfen, dann freigeben.' : 'Sie ist in Arbeit, bis sie freigegeben wird.')
+    })
+    if (neu && freigeben) await gebeFrei(neu)
   }
   const legeVersionAn = async () => {
     if (!gespeichert) return
@@ -619,6 +640,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
     setMeldung(null)
     setLaedt(true)
     setGeladen(null)
+    position?.onGesichert()
   }
 
   const oeffneDetail = async (key: number) => {
@@ -807,7 +829,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
             )}
             {position && darfAendern && position.gesperrt === null ? <button type="button" className="tw-btn" disabled={sichert || laedt} onClick={() => void fertig()}>Fertig, nächste <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></button> : null}
             {gespeichert && status === 'InArbeit' && darfFreigeben && (!nurLesen || (position?.gesperrt ?? null) !== null) ? <button type="button" className="tw-btn" disabled={sichert || laedt} onClick={() => void gebeFrei()}>Freigeben</button> : null}
-            {gespeichert && status !== 'InArbeit' && !inArbeit && darfAendern ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={sichert || laedt} onClick={() => void legeVersionAn()}>Neue Version</button> : null}
+            {gespeichert && status !== 'InArbeit' && !inArbeit && darfAendern ? <button type="button" className={position?.vergleich?.offen ? 'tw-btn' : 'tw-btn tw-btn-emphasized'} disabled={sichert || laedt} onClick={() => void legeVersionAn()}>Neue Version</button> : null}
             {gespeichert && dokumente !== null ? (
               <button type="button" className="tw-btn" onClick={() => document.getElementById('card-dokumente')?.closest('section')?.scrollIntoView({ block: 'center' })}>{`Dokumente (${dokumente})`}</button>
             ) : null}
@@ -857,6 +879,10 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
             ) : null}
             <Fremdabweichungen zeilen={form.arbeitsgaenge} abgleich={gespeichert?.fremdabgleich ?? []} aendern={aendereArbeitsgaenge} nurLesen={nurLesen} />
             {fremdhilfe && !nurLesen && teilnummer && oberflaechentext ? <Oberflaechenhinweis key={teilnummer} artikel={teilnummer} index={form.teil.index} oberflaeche={oberflaechentext} zeilen={form.arbeitsgaenge} onHinzufuegen={fuegeFremdleistungHinzu} /> : null}
+            {position?.vergleich ? (
+              <Nachkalkulationskarte vergleich={position.vergleich} sperre={position.gesperrt ?? (sichert || laedt ? 'Bitte warten.' : geaendert && !nurLesen ? 'Erst die eigenen Änderungen sichern (Strg+S).' : null)}
+                darfFreigeben={darfFreigeben} onUebernehmen={(v, frei) => void uebernimmAngaben(v, frei)} />
+            ) : null}
             {altbestand ? (
               <MessageStrip
                 tone="information"

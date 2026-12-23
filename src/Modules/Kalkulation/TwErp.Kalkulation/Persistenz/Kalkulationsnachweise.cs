@@ -96,7 +96,16 @@ internal sealed class KalkulationAuskunft(KalkulationDbContext db) : IKalkulatio
             .Join(db.Anfragen.AsNoTracking().Where(a => a.Partner != null), p => p.AnfrageId, a => a.Id, (p, a) => new { Nummer = p.Kalkulation!.Value, a.Kunde, a.Partner, Anfrage = a.Nummer })
             .OrderByDescending(x => x.Anfrage).ToListAsync(ct)).ToLookup(x => (x.Nummer, x.Kunde), x => x.Partner);
         string? Partner(KalkulationEintrag k) => k.Kunde is { } kunde ? partner[(k.Nummer, kunde)].FirstOrDefault() ?? ausAnfragen[(k.Nummer, kunde)].FirstOrDefault() : null;
-        return versionen.ConvertAll(k => Info(k) with { Partner = Partner(k), LieferzeitAt = lieferzeiten[k.Nummer].FirstOrDefault() });
+        var geltend = await Freigegebene.Where(k => nummern.Contains(k.Nummer)).Select(k => new { k.Nummer, k.Versionsnummer }).ToDictionaryAsync(k => k.Nummer, k => k.Versionsnummer, ct);
+        var offene = (await db.Anfragepositionen.AsNoTracking().Where(p => p.Kalkulation != null && nummern.Contains(p.Kalkulation.Value) && p.Stand != Positionsstand.NichtMachbar)
+            .Join(db.Anfragen.AsNoTracking().Where(a => a.Status == Anfragestatus.Offen), p => p.AnfrageId, a => a.Id, (p, a) => new { Position = p, Kopf = a }).ToListAsync(ct)).ToLookup(x => x.Position.Kalkulation!.Value);
+        return versionen.ConvertAll(k => Info(k) with
+        {
+            Partner = Partner(k),
+            LieferzeitAt = lieferzeiten[k.Nummer].FirstOrDefault(),
+            NeueFassung = k.Status == Versionsstatus.Abgeloest && geltend.TryGetValue(k.Nummer, out var neu) ? neu : null,
+            NeuereMengen = k.Status == Versionsstatus.Abgeloest ? [] : [.. offene[k.Nummer].SelectMany(x => x.Position.Vorgabe(x.Kopf).Staffelmengen).Except(Nachkalkulationen.Vergleich(k).Mengen).Order()],
+        });
     }
 
     private static KalkulationInfo Info(KalkulationEintrag k)
@@ -130,10 +139,12 @@ internal sealed class AnfragemappeAuskunft(KalkulationDbContext db) : IAnfragema
         var kalkulationen = positionen.Select(p => p.Kalkulation).OfType<int>().Distinct().ToList();
         var freigegeben = await db.Kalkulationen.AsNoTracking().Where(k => kalkulationen.Contains(k.Nummer) && k.Status == Versionsstatus.Freigegeben)
             .Select(k => new { k.Nummer, k.Versionsnummer }).ToDictionaryAsync(k => k.Nummer, k => k.Versionsnummer, ct);
+        var fassungen = await Nachkalkulationen.VersionenAsync(db, positionen, ct);
         return new(a.Nummer, Enum.Parse<Mappenstatus>(a.Status.ToString()), a.Kunde, a.Partner, a.Kundenreferenz, a.Eingang, a.Angebotsfrist, a.Wunschtermin, a.VertriebId, a.Vertrieb,
             positionen.ConvertAll(p =>
             {
                 var v = p.Vorgabe(a);
+                var geaendert = p.Kalkulation is { } nr && p.Stand != Positionsstand.NichtMachbar ? Nachkalkulationen.Aenderungen(p, a, Nachkalkulationen.Massgebend(fassungen[nr])) : [];
                 return new Mappenposition(p.Position, p.Artikel, p.Zeichnungsindex, Zeichnungsindex.IstOffen(p.Zeichnungsindex), p.Zeichnungsnummer, p.Bezeichnung, p.KundenSachnummer, p.Werkstoff,
                     v.Staffelmengen, v.Hauptmenge, p.Wunschtermin ?? a.Wunschtermin, p.LieferzeitAt, Enum.Parse<Mappenpositionsstatus>(p.Status.ToString()), p.Kalkulation,
                     p.Kalkulation is { } k && freigegeben.TryGetValue(k, out var version) ? version : null,
@@ -141,6 +152,17 @@ internal sealed class AnfragemappeAuskunft(KalkulationDbContext db) : IAnfragema
                 {
                     Oberflaeche = p.Oberflaeche,
                     GewichtKg = p.GewichtKg,
+                    Beigestellt = p.Beigestellt,
+                    Nachkalkulation = p.Nachkalkulation switch
+                    {
+                        Nachkalkulationsstand.Angefragt => Mappennachkalkulation.Angefragt,
+                        Nachkalkulationsstand.Begonnen => Mappennachkalkulation.Begonnen,
+                        _ when geaendert.Count > 0 => Mappennachkalkulation.Noetig,
+                        Nachkalkulationsstand.Freigegeben => Mappennachkalkulation.Freigegeben,
+                        _ => Mappennachkalkulation.Keine,
+                    },
+                    GeaenderteAngaben = [.. geaendert.Select(x => x.Text)],
+                    NachkalkulationBis = p.NachkalkulationOffen ? p.NachkalkulationBis : null,
                 };
             }));
     }
@@ -199,10 +221,20 @@ internal sealed class Kalkulationsaufloeser(KalkulationDbContext db, IBerechtigu
     {
         if (objektart == Anfrageaufgabe.Objektart && await rechte.HatAsync(KalkulationBerechtigungen.AnfrageSehen, ct))
         {
-            var gesucht = Kalkulationsaufgaben.Nummern(schluessel);
             var code = await rechte.HatAsync(KalkulationBerechtigungen.AnfrageAendern, ct) ? "KA22" : "KA23";
-            return (await db.Anfragen.AsNoTracking().Where(a => gesucht.Contains(a.Nummer)).Select(a => new { a.Nummer, a.Kunde, a.Kundenreferenz }).ToListAsync(ct))
-                .ToDictionary(a => a.Nummer.ToString(CultureInfo.InvariantCulture), a => new Objektanzeige($"Anfrage {a.Nummer} {a.Kunde}{(a.Kundenreferenz is null ? "" : $", {a.Kundenreferenz}")}", $"{code} {a.Nummer}"), StringComparer.Ordinal);
+            // „1000001/3“ führt den Kalkulator gleich zur Position; die Seite dort braucht das Recht, Kalkulationen zu ändern.
+            var zurPosition = code == "KA22" && await rechte.HatAsync(KalkulationBerechtigungen.Aendern, ct);
+            var stellen = schluessel.Select(s => (Schluessel: s, Teile: s.Split('/'))).Where(s => s.Teile.Length <= 2).ToList();
+            var gesucht = Kalkulationsaufgaben.Nummern(stellen.Select(s => s.Teile[0])).Distinct().ToList();
+            var anfragen = (await db.Anfragen.AsNoTracking().Where(a => gesucht.Contains(a.Nummer)).Select(a => new { a.Nummer, a.Kunde, a.Kundenreferenz }).ToListAsync(ct))
+                .ToDictionary(a => a.Nummer.ToString(CultureInfo.InvariantCulture), StringComparer.Ordinal);
+            return stellen.Where(s => anfragen.ContainsKey(s.Teile[0])).ToDictionary(s => s.Schluessel, s =>
+            {
+                var a = anfragen[s.Teile[0]];
+                var position = s.Teile.Length == 2 ? s.Teile[1] : null;
+                return new Objektanzeige($"Anfrage {a.Nummer}{(position is null ? "" : $" Pos. {position}")} {a.Kunde}{(a.Kundenreferenz is null ? "" : $", {a.Kundenreferenz}")}",
+                    $"{code} {a.Nummer}{(position is not null && zurPosition ? $"/{position}" : "")}");
+            }, StringComparer.Ordinal);
         }
         if (objektart != Kalkulationsaufgaben.Objektart || !await rechte.HatAsync(KalkulationBerechtigungen.Sehen, ct))
         {

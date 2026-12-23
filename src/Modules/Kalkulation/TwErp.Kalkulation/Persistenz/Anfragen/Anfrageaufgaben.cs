@@ -27,9 +27,9 @@ internal abstract class Anfrageaufgabe(KalkulationDbContext db) : IAufgabenquell
 
     public abstract string Typ { get; }
 
-    public static IReadOnlyList<AutomatikDefinition> Definitionen { get; } = [Rueckfrageaufgabe.Definition, Antwortaufgabe.Definition, Fristaufgabe.Definition, Fertigaufgabe.Definition];
+    public static IReadOnlyList<AutomatikDefinition> Definitionen { get; } = [Rueckfrageaufgabe.Definition, Antwortaufgabe.Definition, Fristaufgabe.Definition, Fertigaufgabe.Definition, Nachkalkulationsaufgabe.Definition, Fassungsaufgabe.Definition];
 
-    public static IReadOnlyList<Vorgangstyp> Typen { get; } = [Rueckfrageaufgabe.Vorgangstyp, Antwortaufgabe.Vorgangstyp, Fristaufgabe.Vorgangstyp, Fertigaufgabe.Vorgangstyp];
+    public static IReadOnlyList<Vorgangstyp> Typen { get; } = [Rueckfrageaufgabe.Vorgangstyp, Antwortaufgabe.Vorgangstyp, Fristaufgabe.Vorgangstyp, Fertigaufgabe.Vorgangstyp, Nachkalkulationsaufgabe.Vorgangstyp, Fassungsaufgabe.Vorgangstyp];
 
     public abstract Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default);
 
@@ -44,6 +44,8 @@ internal abstract class Anfrageaufgabe(KalkulationDbContext db) : IAufgabenquell
         var nummern = Kalkulationsaufgaben.Nummern(schluessel);
         return offene.Where(a => nummern.Contains(a.Nummer));
     }
+
+    protected static string Kurz(string text) => text.Length <= 500 ? text : text[..499] + "…";
 
     protected static string Nr(int nummer) => nummer.ToString(CultureInfo.InvariantCulture);
 
@@ -81,8 +83,6 @@ internal sealed class Rueckfrageaufgabe(KalkulationDbContext db) : Anfrageaufgab
             return new Aufgabensoll(Nr(g.Key.Nummer), $"rueckfrage:{erste.UtcDateTime:yyyyMMddHHmmss}", Kurz($"{g.Key.Kunde}: {string.Join("; ", texte)}"), null, g.Key.VertriebId);
         })];
     }
-
-    private static string Kurz(string text) => text.Length <= 500 ? text : text[..499] + "…";
 }
 
 /// <summary>Antworten des Vertriebs: Wer kalkuliert, muss nicht nachsehen, ob schon etwas da ist.</summary>
@@ -180,6 +180,68 @@ internal sealed class Fertigaufgabe(KalkulationDbContext db) : Anfrageaufgabe(db
             }).ToListAsync(ct);
         return [.. fertig.Select(a => new Aufgabensoll(Nr(a.Nummer), "fertig",
             $"{a.Kunde}: {a.Gesamt - a.Ohne} von {a.Gesamt} Positionen sind freigegeben{(a.Ohne > 0 ? $", {a.Ohne} nicht machbar" : "")}. Die Staffelübersicht ist bereit.", a.Angebotsfrist, a.VertriebId))];
+    }
+}
+
+/// <summary>
+/// Der Vertrieb lässt nachkalkulieren: Aufgabe für den Kalkulator, bis die neue Fassung frei ist. Betrifft sie eine Position, führt sie gleich dorthin, sonst zur Anfrage.
+/// </summary>
+internal sealed class Nachkalkulationsaufgabe(KalkulationDbContext db) : Anfrageaufgabe(db)
+{
+    public override string Automatik => Definition.Kennung;
+
+    public override string Typ => Vorgangstyp.Kennung;
+
+    public static AutomatikDefinition Definition { get; } = new("kalkulation.anfrage.nachkalkulation", "Nachkalkulation melden",
+        "Legt dem Kalkulator eine Aufgabe je Anfrage an, wenn der Vertrieb nach geänderten Mengen oder Angaben nachkalkulieren lässt.", Automatikstufe.Selbsttaetig, Ruecknahme);
+
+    public static Vorgangstyp Vorgangstyp { get; } = new("kalkulation.anfrage.nachkalkulation", "Nachkalkulieren", Objektart, KalkulationBerechtigungen.AnfrageSehen, Systemrollen.Kalkulator)
+    {
+        FristAmObjekt = true,
+        EskalationStunden = 8,
+        ErledigtSichSobald = "die neue Fassung freigegeben oder die Nachkalkulation zurückgenommen ist",
+    };
+
+    public override async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default)
+    {
+        var offen = await Db.Anfragepositionen.AsNoTracking().Where(p => (p.Nachkalkulation == Nachkalkulationsstand.Angefragt || p.Nachkalkulation == Nachkalkulationsstand.Begonnen) && p.NachkalkulationVonId != null
+            && p.Stand != Positionsstand.NichtMachbar).Join(Db.Anfragen.AsNoTracking().Where(a => a.Status == Anfragestatus.Offen), p => p.AnfrageId, a => a.Id, (p, a) => new { Position = p, Kopf = a }).ToListAsync(ct);
+        return [.. offen.GroupBy(x => x.Kopf.Nummer).Select(g =>
+        {
+            var positionen = g.OrderBy(x => x.Position.Position).ToList();
+            var kopf = positionen[0].Kopf;
+            var texte = positionen.Take(8).Select(x => $"Pos. {x.Position.Position}: {string.Join(", ", Nachkalkulationen.Aenderungen(x.Position, x.Kopf, null).Select(a => a.Text))}");
+            var person = positionen.Select(x => x.Position.BearbeiterId).Distinct().ToList();
+            return new Aufgabensoll(positionen.Count == 1 ? positionen[0].Position.Kennung : Nr(kopf.Nummer), $"nachkalkulation:{positionen.Min(x => x.Position.NachkalkulationAm)?.UtcDateTime:yyyyMMddHHmmss}",
+                Kurz($"{kopf.Kunde}: {string.Join("; ", texte)}{(positionen.Count > 8 ? $" und {positionen.Count - 8} weitere" : "")}"), positionen.Min(x => x.Position.NachkalkulationBis), person.Count == 1 ? person[0] : null);
+        }).Where(s => schluessel is null || schluessel.Contains(s.Schluessel))];
+    }
+}
+
+/// <summary>Die neue Fassung ist frei: Wer sie verlangt hat, erfährt es, ohne nachzusehen.</summary>
+internal sealed class Fassungsaufgabe(KalkulationDbContext db, TimeProvider zeit) : Anfrageaufgabe(db)
+{
+    public override string Automatik => Definition.Kennung;
+
+    public override string Typ => Vorgangstyp.Kennung;
+
+    public static AutomatikDefinition Definition { get; } = new("kalkulation.anfrage.fassung", "Neue Fassung einer Kalkulation melden",
+        $"Legt dem Vertrieb eine Aufgabe je Anfrage an, sobald eine Position nach geänderten Angaben neu kalkuliert und freigegeben ist. Nach {Kalkulationsaufgaben.MeldeTage} Tagen ohne Reaktion verschwindet sie.", Automatikstufe.Selbsttaetig, Ruecknahme);
+
+    public static Vorgangstyp Vorgangstyp { get; } = new("kalkulation.anfrage.fassung", "Neue Preise anbieten", Objektart, KalkulationBerechtigungen.AnfrageSehen, Systemrollen.Vertrieb)
+    {
+        FristStunden = 8,
+        EskalationStunden = 0,
+    };
+
+    public override async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default)
+    {
+        var seit = zeit.GetUtcNow().AddDays(-Kalkulationsaufgaben.MeldeTage);
+        var frei = await Offene(schluessel).Join(Db.Anfragepositionen.Where(p => p.Nachkalkulation == Nachkalkulationsstand.Freigegeben && p.Stand == Positionsstand.Freigegeben && p.NachkalkulationAm >= seit), a => a.Id, p => p.AnfrageId,
+            (a, p) => new { a.Nummer, a.Kunde, p.Position, p.NachkalkulationAm, p.Kalkulation, p.NachkalkulationVersion, Person = p.NachkalkulationVonId ?? a.VertriebId }).ToListAsync(ct);
+        return [.. frei.GroupBy(f => (f.Nummer, f.Kunde)).Select(g => new Aufgabensoll(Nr(g.Key.Nummer), $"fassung:{g.Max(f => f.NachkalkulationAm)?.UtcDateTime:yyyyMMddHHmmss}",
+            Kurz($"{g.Key.Kunde}: Neu kalkuliert und freigegeben: {string.Join(", ", g.OrderBy(f => f.Position).Take(8).Select(f => $"Pos. {f.Position} (Kalkulation {f.Kalkulation}/{f.NachkalkulationVersion})"))}{(g.Count() > 8 ? $" und {g.Count() - 8} weitere" : "")}."),
+            null, g.Select(f => f.Person).Distinct().Count() == 1 ? g.First().Person : null))];
     }
 }
 
