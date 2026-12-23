@@ -148,7 +148,7 @@ internal sealed class Dokumentablage(DmsDbContext db, Dokumentzugriff zugriff, D
         ArgumentException.ThrowIfNullOrWhiteSpace(grund);
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         await SperreObjektAsync(objekt, ct);
-        foreach (var d in await db.Dokumente.AmObjekt(objekt).Where(d => d.EntferntAm == null).ToListAsync(ct))
+        foreach (var d in (await db.Dokumente.AmObjekt(objekt).Where(d => d.EntferntAm == null).ToListAsync(ct)).Where(d => !Ablageregeln.IstBeleg(d.Art)))
         {
             Entfernen(d, grund[..Math.Min(grund.Length, Ablageregeln.GrundMaxLaenge)]);
         }

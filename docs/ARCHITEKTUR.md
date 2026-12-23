@@ -25,6 +25,8 @@ genutzte Module, veröffentlichte und abonnierte Ereignisse, Vorgangstypen, Numm
 | Modul Dokumente | `src/Modules/Dms/TwErp.Dms` | `dms`: `dokument`, `dokumentversion`, `datei`, `dateiblock` (Inhalt), `schriftfeldvorlage`, `schriftfeldbestaetigung`, `aenderung`, `ausgang`, `eingang` | Schicht Plattform; API `/api/dms`; Dokumente mit Versionen an einem `Objektbezug`, Inhalt je Mandant und Prüfsumme einmal; Eingang für Dateien ohne Objekt (`Eingangsputz` räumt stündlich); liest Zeichnungen über den Leseprozess (Automatik `dms.zeichnung.auslesen`); implementiert `IDokumente`, `IDokumentablage`, `IDokumenteingang`, `IZeichnungsauslesung`; Rechte über `IDokumentobjekt` ([Konzept](konzepte/dokumente.md)) | Kern, eigener Vertrag |
 | Leseprozess | `src/Auslesen/TwErp.Auslesen` | – | `twerp-auslesen`: eigenes Programm neben dem Host, liest je Aufruf eine fremde Datei (PDF, Bild, STEP) eingesperrt, ohne Netz und ohne Schreibzugriff; kein Modul, teilt mit `dms` nur `Rohformat.cs` | PDFium, Tesseract (nativ) |
 | Vertrag Dokumente | `src/Modules/Dms/TwErp.Dms.Contracts` | – | `IDokumente` (Auskunft), `IDokumentablage`, `IDokumenteingang` (Kommandos), `IZeichnungsauslesung` (`Ausleseergebnis`, `Feldergebnis`, `Fundstelle`), Erweiterungspunkt `IDokumentobjekt`, `Dokumentverweis`, `DokumentInfo`, `Dokumentart` | `TwErp.Kernel` |
+| Modul Belegdruck | `src/Modules/Druck/TwErp.Druck` | `druck`: `briefkopf`, `logo`, `textbaustein`, `aenderung`, `ausgang`, `eingang` | Schicht Plattform; API `/api/druck`; erzeugt aus einem neutralen Belegmodell ein PDF (Briefkopf, Übertrag, wiederholter Kopf, Seitenfuß; Deutsch und Englisch, Schriften eingebettet), pflegt Briefkopf mit Logo und Textbausteine je Mandant (OVT1), Muster-Beleg; implementiert `IBelegdruck`, `IBelegtexte`, `IPartnerbezug` (Kern). Legt nichts ab: Das Ablegen über `IDokumentablage` macht das Fachmodul | Kern, eigener Vertrag; PdfPig |
+| Vertrag Belegdruck | `src/Modules/Druck/TwErp.Druck.Contracts` | – | `IBelegdruck` (`Beleg`, `Belegposition`, `Mengenzeile`, `Summenzeile`, `Druckergebnis`), `IBelegtexte` (`Belegtext`, `Belegtextwerte`), `Belegart`, `Textplatz` | `TwErp.Kernel` |
 | Modul Material | `src/Modules/Material/TwErp.Material` | `material`: `werkstoff`, `sorte`, `artikel`, `artikel_index`, `artikel_einheit`, `charge`, `chargenbezug`, `zeugnis`, `zeugnis_charge`, `einstellung`, `aenderung`, `ausgang`, `eingang` | Schicht Stammdaten; API `/api/material`; Nummernkreise `material.charge` (`{JJ}-{N:6}`) und je Artikelart `material.artikel.<art>` (1xxxxxxx … 9xxxxxxx); veröffentlicht `material.artikelindex.freigegeben` und `material.artikel.freigegeben`; Kommando `IVorartikel`; Erweiterungspunkt `IArtikelverwendung`; implementiert `IEinheitenverwendung`, `INummernkreisBestand` (Kern), `IWerkstoffAuskunft`, `IArtikelAuskunft`, `IChargenAuskunft`, `IRezyklatPruefung`, `IObjektbezugAufloeser`, `IDokumentobjekt` (Zeichnungsindex), `IAufgabenquelle` (Automatik `material.freigabe.melden`) | Kern, eigene Contracts, `TwErp.Dms.Contracts`, `TwErp.Vorgang.Contracts` (Manifest `Nutzt`) |
 | Vertrag Material | `src/Modules/Material/TwErp.Material.Contracts` | – | `IWerkstoffAuskunft`, `IArtikelAuskunft`, `IChargenAuskunft`, `IRezyklatPruefung`, `IVorartikel` (`Vorartikelauftrag`, `Vorartikelergebnis`, `Vorartikelabweichung`, `Werkstoffvorschlag`), `IArtikelverwendung`, `WerkstoffInfo`, `ArtikelInfo` (mit Status), `ChargeInfo`, `Chargenknoten`, `ZeugnisInfo`, `Abnehmer`/`Rezyklatvorgabe`, `Rezyklatbefund`, `Zerspanungsgruppe` (Kennungen der Schnittwerttabelle); Ereignisse `ArtikelindexFreigegeben`, `ArtikelFreigegeben` | `TwErp.Kernel` |
 | Modul Ressourcen | `src/Modules/Ressourcen/TwErp.Ressourcen` | `ressourcen`: `arbeitsplatzgruppe`, `schichtmodell`, `arbeitsplatz` (mit Energiebedarf als jsonb), `kalendertag`, `betriebsmittel`, `energiepreis`, `aenderung`, `ausgang`, `eingang` | Schicht Stammdaten; API `/api/ressourcen` (Arbeitsplätze, Gruppen, Schichtmodelle, Kalender, Feiertage, Kapazität, Betriebsmittel, Energiepreise, Energie je Arbeitsplatz); Nummernkreis `ressourcen.betriebsmittel` (`BM-NNNNN`, implementiert `INummernkreisBestand`); implementiert `IArbeitsplatzAuskunft`, `IBetriebsmittelAuskunft`, `IEnergieAuskunft` und `IBetriebskalender` (Kern: Mo–Fr ohne Kalendertage); fragt vor dem Löschen eines Arbeitsplatzes alle `IArbeitsplatzverwendung`; Kapazitätsabgleich `CM01` vorerst hier (zieht mit `plantafel` um); `IObjektbezugAufloeser`, `IAufgabenquelle` (Automatik `ressourcen.pruefung.erinnern`); bis v2026.12.1 Kennung `fertigungsplanung` (Manifest `FruehereKennungen`, Umzug beim Migrieren) | Kern, eigene Contracts, `TwErp.Vorgang.Contracts` (Manifest `Nutzt`) |
@@ -89,6 +91,7 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 |---|---|
 | Kern / System | `SU01` Benutzer, `SU3` eigenes Passwort, `PFCG` Rollen, `SCC4` Mandanten, `CUNI` Mengeneinheiten, `SNRO` Nummernkreise, `SM36` Automatiken, `SPAM` Update |
 | Vorgang | `SBWP` Meine Aufgaben |
+| Belegdruck | `OVT1` Briefkopf und Textbausteine |
 | Material | `MW01`/`MW02` Werkstoff, `MM01`/`MM02`/`MM03` Artikel, `MM05` Vorartikel, `MSC1`/`MSC2`/`MSC3` Charge, `MB56` Verwendungsnachweis |
 | Partner | `BP01` anlegen, `BP02` ändern, `BP03` anzeigen, `OBB8` Zahlungs- und Lieferbedingungen |
 | Ressourcen | `CR01`/`CR02` Arbeitsplätze, `OP4A` Gruppen und Schichtmodelle, `SCAL` Betriebskalender, `CM01` Kapazitätsübersicht, `CF01`/`CF02`/`CF03` Betriebsmittel anlegen/ändern/anzeigen, `OP4E` Energiepreise |
@@ -137,6 +140,8 @@ flowchart LR
     PARC(["Partner.Contracts"])
     DMS["Dokumente"]
     DMSC(["Dms.Contracts"])
+    DRU["Belegdruck"]
+    DRUC(["Druck.Contracts"])
   end
   subgraph DB["PostgreSQL (je Umgebung)"]
     S1[("kern")]
@@ -147,10 +152,11 @@ flowchart LR
     S5[("kalkulation")]
     S7[("partner")]
     S8[("dms")]
+    S9[("druck")]
   end
 
   BT -. startet / migriert .-> Host
-  Host --> K & KD & VOR & DMS & MAT & RES & PAR & KAL
+  Host --> K & KD & VOR & DMS & DRU & MAT & RES & PAR & KAL
   VOR --> K & KD & VORC
   MAT --> VORC
   RES --> VORC
@@ -163,6 +169,7 @@ flowchart LR
   KAL --> KALC & MATC & VORC & DMSC
   PAR --> K & KD & PARC & MATC & DMSC
   DMS --> K & KD & DMSC
+  DRU --> K & KD & DRUC
   MAT --> DMSC
   MAT -. implementiert IEinheitenverwendung .-> K
   KD --- S1 & S2
@@ -172,6 +179,7 @@ flowchart LR
   KAL --- S5
   PAR --- S7
   DMS --- S8
+  DRU --- S9
 ```
 
 ## Geplant
@@ -208,7 +216,7 @@ Maschinen werden über einen getrennten Adapterdienst angebunden, Fremdsysteme �
 | Schicht | Module | Darf referenzieren |
 |---|---|---|
 | 0 Kern | Module, Mengen, Sicherheit, Mandant, Persistenzbasis, Änderungsprotokoll, Nummernkreise, Ausgangsbuch für Ereignisse, Objektbezug, Kalender-Schnittstelle | nichts |
-| 1 Plattform | `system`, `dms`, `vorgang`, `integration` | Kern |
+| 1 Plattform | `system`, `dms`, `druck`, `vorgang`, `integration` | Kern |
 | 2 Stammdaten | `material`, `ressourcen`, `partner`, `preise`, `personal` | Kern, Plattform; untereinander gerichtet |
 | 3 Vorgaben | `kalkulation`, `technik`, `maschinendaten` | 0–2 |
 | 4 Abwicklung | `lager`, `einkauf`, `angebot`, `auftrag`, `fertigung`, `instandhaltung`, `plantafel`, `qualitaet`, `versand`, `faktura` | 0–3 und Module, die in dieser Reihenfolge davor stehen |
@@ -261,6 +269,7 @@ sie stehen nicht in der Spalte „Nutzt“.
 |---|---|---|---|---|---|
 | `system` | Anmeldung, Benutzer, Rollen, Mandanten, Protokollsicht, Pflege der Nummernkreise | Benutzer, Rollen, Mandant | Kern-Schnittstellen | – | `BenutzerGesperrt` |
 | `dms` | Dokumente mit Versionen am Objekt, Zeichnungsfreigabe je Index, Volltextsuche | Dokument, Version, Verknüpfung | A `IDokumente`, K `Ablegen`, E `IDokumentart` | – | `DokumentAbgelegt`, `DokumentFreigegeben` |
+| `druck` | Belege als PDF, Briefkopf und Textbausteine je Mandant | Briefkopf, Logo, Textbaustein | A `IBelegdruck`, `IBelegtexte` | – | – |
 | `vorgang` | Anliegen, Fristen, Eskalation, Posteingang | Vorgang, Verlauf, Typ-Einstellungen | K `IVorgaenge`; E `IObjektbezugAufloeser` (Kern) | Kern `IBetriebskalender` | `VorgangAngelegt`, `VorgangEntschieden`, `VorgangErledigt`, `FristUeberschritten` |
 | `integration` | Schnittstellenkatalog, Übertragungsprotokoll, Import/Export, Dateiübergaben, E-Mail-Ausgang, Gerätezugänge | Schnittstelle, Übertragung, Gerätezugang | K `IUebertragung`; E `IImportformat`, `IExportformat` | – | `UebertragungFehlgeschlagen` |
 | `material` | Werkstoff, Artikel mit Index und Status (Vorartikel, freigegeben, archiviert), Dublettenprüfung je Kunde und Zeichnung, Chargenstamm mit Herkunft, Zeugnis, Rezyklatregel, Änderungsdienst für Indizes | Werkstoff, Artikel, Index, Charge, Zeugnis | A `IWerkstoffAuskunft`, `IArtikelAuskunft`, `IChargenAuskunft`, `IRezyklatPruefung`; K `IChargen`, `IVorartikel`; E `IIndexverwendung` | – | `ArtikelFreigegeben`, `ArtikelindexFreigegeben`, `ArtikelindexGesperrt`, `ChargeGesperrt` |

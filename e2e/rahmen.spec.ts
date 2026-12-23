@@ -53,6 +53,7 @@ const SEITEN: [hash: string, pfad: RegExp][] = [
   ['partner-einlesen', /^StartseitePartnerPartner einlesen BP08$/],
   ['kunden-zuordnen', /^StartseitePartnerPartner zuordnen BP09$/],
   ['bedingungen', /^StartseitePartnerZahlungs- und Lieferbedingungen OBB8$/],
+  ['belegvorlagen', /^StartseiteBelegdruckBriefkopf und Textbausteine OVT1$/],
   ['einheiten', /^StartseiteSystemMengeneinheiten CUNI$/],
   ['benutzer', /^StartseiteSystemBenutzer SU01$/],
   ['benutzer/neu', /^StartseiteSystemBenutzer SU01Anlegen$/],

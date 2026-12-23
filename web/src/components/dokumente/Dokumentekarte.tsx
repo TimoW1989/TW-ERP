@@ -10,6 +10,7 @@ import {
   getDokumentstamm,
   groesseText,
   inhaltUrl,
+  istBeleg,
   legeAlle,
   updateDokumentart,
   type Dokument,
@@ -27,7 +28,7 @@ import { StatusBadge } from '../StatusBadge'
 import { Dateiannahme } from './Dateiannahme'
 import { Dokumentansicht } from './Dokumentansicht'
 
-const ARTEN = Object.entries(DOKUMENTART).map(([wert, text]) => ({ wert, text }))
+const ARTEN = Object.entries(DOKUMENTART).filter(([wert]) => !istBeleg(wert as Dokumentart)).map(([wert, text]) => ({ wert, text }))
 const frageGrund = (text: string) => frageText({ titel: 'Freigegebene Zeichnung ersetzen?', text: `${text} Der Grund steht dauerhaft an der neuen Version, die alte bleibt erhalten.`, aktion: 'Ersetzen', feld: 'Grund', maxLength: 200 })
 
 /**
@@ -86,8 +87,8 @@ function Inhalt({ objekt: { modul, objektart, schluessel }, nurLesen, stand, onA
   const darfEntfernen = !nurLesen && (liste?.objekt.darfEntfernen ?? false)
   const fest = liste?.objekt.festgeschrieben ?? null
   const beschreibtTeil = (art: Dokumentart) => art === 'Zeichnung' || art === 'Step'
-  /** Festgeschriebenes ändert nur, wer Indizes freigibt. */
-  const gesperrt = (d: Dokument) => fest !== null && beschreibtTeil(d.art) && !(liste?.objekt.darfFestesAendern ?? false)
+  /** Festgeschriebenes ändert nur, wer Indizes freigibt; einen ausgegebenen Beleg niemand. */
+  const gesperrt = (d: Dokument) => istBeleg(d.art) || (fest !== null && beschreibtTeil(d.art) && !(liste?.objekt.darfFestesAendern ?? false))
 
   const ausfuehren = async (aktion: () => Promise<{ tone: Tone; title: string; text: string }>) => {
     setMeldung(null)
@@ -154,6 +155,7 @@ function Inhalt({ objekt: { modul, objektart, schluessel }, nurLesen, stand, onA
               {link(d, v, d.dateiname)}
               {d.entfernt ? <> <StatusBadge tone="neutral">entfernt</StatusBadge></> : null}
               <span className="tw-caption tw-dok-angaben">{`Version ${v.nummer} · ${groesseText(v.groesse)} · ${formatTag(v.abgelegtAm)} ${v.abgelegtVon}`}</span>
+              {istBeleg(d.art) ? <span className="tw-caption tw-dok-angaben">Ausgegebener Beleg, unveränderlich</span> : null}
               {v.grund ? <span className="tw-caption tw-dok-angaben">{`Ersetzt: ${v.grund}`}</span> : null}
               {d.entfernt ? <span className="tw-caption tw-dok-angaben">{`Entfernt ${formatTag(d.entfernt.am)} ${d.entfernt.von}: ${d.entfernt.grund ?? ''}`}</span> : null}
               {d.versionen.length > 1 ? (

@@ -12,8 +12,10 @@ export const kalkulationsbezug = (nummer: number): Objektbezug => ({ modul: 'kal
 
 export const partnerbezug = (nummer: string): Objektbezug => ({ modul: 'partner', objektart: 'Partner', schluessel: nummer })
 
-export type Dokumentart = 'Zeichnung' | 'Step' | 'Zeugnis' | 'EMail' | 'Sonstiges'
-export const DOKUMENTART: Readonly<Record<Dokumentart, string>> = { Zeichnung: 'Zeichnung', Step: 'STEP', Zeugnis: 'Zeugnis', EMail: 'E-Mail', Sonstiges: 'Sonstiges' }
+export type Dokumentart = 'Zeichnung' | 'Step' | 'Zeugnis' | 'EMail' | 'Sonstiges' | 'Angebot'
+export const DOKUMENTART: Readonly<Record<Dokumentart, string>> = { Zeichnung: 'Zeichnung', Step: 'STEP', Zeugnis: 'Zeugnis', EMail: 'E-Mail', Sonstiges: 'Sonstiges', Angebot: 'Angebot' }
+/** Ausgegebene Belege legt nur das System ab; danach ändert, ersetzt oder entfernt sie niemand mehr. */
+export const istBeleg = (art: Dokumentart) => art === 'Angebot'
 
 export interface Dokumentversion {
   nummer: number
@@ -51,7 +53,8 @@ export const inhaltUrl = (id: string, version: number, ansicht = false) => `${DM
 /** Block, den der Server auf einmal liest; größere lehnt er ab. */
 export const BLOCK = 128 * 1024
 
-const alsBase64 = (teil: Blob) => new Promise<string>((fertig, fehler) => {
+/** Dateiinhalt als Base64, ohne den Vorspann der Daten-URL. */
+export const alsBase64 = (teil: Blob) => new Promise<string>((fertig, fehler) => {
   const leser = new FileReader()
   leser.onload = () => { const s = String(leser.result); fertig(s.slice(s.indexOf(',') + 1)) }
   leser.onerror = () => fehler(new ApiError(0, 'nicht lesbar (Ordner, gesperrt oder inzwischen verschoben)'))

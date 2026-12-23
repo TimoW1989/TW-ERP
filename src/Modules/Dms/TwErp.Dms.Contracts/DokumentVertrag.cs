@@ -3,7 +3,10 @@ using TwErp.Kernel.Objekte;
 
 namespace TwErp.Dms.Contracts;
 
-/// <summary>Art eines Dokuments. Zeichnung und STEP beschreiben das Teil und sind an einem freigegebenen Objekt festgeschrieben.</summary>
+/// <summary>
+/// Art eines Dokuments. Zeichnung und STEP beschreiben das Teil und sind an einem freigegebenen Objekt festgeschrieben. Ein Angebot ist ein
+/// ausgegebener Beleg: Ihn legt nur ein Modul ab (<see cref="IDokumentablage"/>), nie ein Benutzer, und danach ändert, ersetzt oder entfernt ihn niemand.
+/// </summary>
 public enum Dokumentart
 {
     Zeichnung,
@@ -11,6 +14,7 @@ public enum Dokumentart
     Zeugnis,
     EMail,
     Sonstiges,
+    Angebot,
 }
 
 /// <summary>Verweis auf eine bestimmte Version; nur das speichern andere Module (Leitplanke F2: keine Dateikopien).</summary>
@@ -70,7 +74,7 @@ public interface IDokumentablage
     Task<Ablageergebnis> AblegenAsync(Ablageauftrag auftrag, Stream inhalt, CancellationToken ct = default);
 
     /// <summary>
-    /// Das besitzende Modul hat das Objekt gelöscht: seine Dokumente gelten als entfernt. Sonst tauchten sie an einem später
+    /// Das besitzende Modul hat das Objekt gelöscht: seine Dokumente gelten als entfernt, ausgegebene Belege bleiben. Sonst tauchten sie an einem später
     /// angelegten Objekt mit demselben Schlüssel wieder auf (z. B. Index B gelöscht und neu angelegt).
     /// </summary>
     Task ObjektGeloeschtAsync(Objektbezug objekt, string grund, CancellationToken ct = default);

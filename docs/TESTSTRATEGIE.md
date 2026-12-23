@@ -358,6 +358,19 @@ E2E räumt eigene Artikel mit `artikelLoeschen` weg: löschen, wo der Löschschu
 Nicht automatisch prüfbar (braucht Windows-Dienste und Verwalterrechte): Anlegen und Neustart des Dienstes `TwErp-Betrieb`, Rechte der
 Dienstkonten `NT SERVICE\TwErp-*`, `initdb` auf dem abgesicherten Ordner. Einmal von Hand nach [BETRIEB.md](BETRIEB.md) prüfen, zuerst in Dev.
 
+## Belegdruck (`druck`)
+
+| Kriterium | Test |
+| --- | --- |
+| Umbruch mit Übertrag und wiederholtem Kopf, lange Bezeichnungen, Staffel, Alternativen nicht in der Summe | `SatzTests`, `AufbauTests` |
+| PDF lesbar und durchsuchbar, Schriften eingebettet, Umlaute, €, m²; gleiche Daten = gleiche Bytes; Muster und Entwurf gekennzeichnet | `PdfTests`; Seiten mit `TWERP_BELEGPROBEN` ansehen |
+| Logo: Format am Inhalt, Größe, beschädigte und übergroße Dateien; schädliche Texte bleiben Text | `LogoTests`, `PdfTests`, `e2e/belegvorlagen.spec.ts` |
+| Ausgegebener Beleg unveränderlich, wiederholbar abgelegt, bleibt nach dem Löschen des Objekts | `AblageregelnTests`, `DruckDatenbankTests` „Abgelegter_Beleg…“, `Belegvorlagen.test.tsx` |
+| Briefkopf, Logo, Texte je Mandant, Konflikt, Protokoll; genau eine Vorgabe auch bei gleichzeitigem Sichern; Text des Kunden geht vor | `DruckDatenbankTests` |
+| Migration leer und vom Stand v2026.12.20 mit Daten | `DruckDatenbankTests` „Migration_vom_Stand…“ |
+| Rechte je Rolle, 503 ohne Datenbank | `DruckHostTests` |
+| axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/belegvorlagen.visual.ts` |
+
 ## Dokumente (`dms`-Minimum)
 
 | Kriterium | Test |

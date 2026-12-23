@@ -23,7 +23,7 @@
 //   #/betriebsmittel[/<nr>] → Betriebsmittel (CF02), #/betriebsmittel-anzeigen[/<nr>] (CF03), #/betriebsmittel-anlegen[/<vorlage>] (CF01),
 //   #/energiepreise → Energiepreise je Energieart (OP4E),
 //   #/partner[/<nr>] → Geschäftspartner (BP02), #/partner-anzeigen[/<nr>] (BP03), #/partner-anlegen (BP01), #/partner-einlesen (BP08), #/kunden-zuordnen (BP09), #/bedingungen → Zahlungs- und Lieferbedingungen (OBB8),
-//   #/aufgaben → eigener Arbeitsvorrat (SBWP), #/automatiken → Automatiken, Fristen und Eskalation (SM36).
+//   #/aufgaben → eigener Arbeitsvorrat (SBWP), #/automatiken → Automatiken, Fristen und Eskalation (SM36), #/belegvorlagen → Briefkopf und Textbausteine (OVT1).
 // Listen tragen Suche, Filter, Sortierung und Seite dahinter: #/artikel?suche=rund&seite=2 (lib/listen).
 // /nEX meldet ab.
 // Direktaufruf per Link: #/t/KA03, #/t/KA02/12 oder ?t=KA03 bzw. ?t=KA02%2012 (wie im Transaktionscode-Feld).
@@ -89,6 +89,7 @@ export type Route =
   | { page: 'partner-einlesen' }
   | { page: 'kunden-zuordnen' }
   | { page: 'bedingungen' }
+  | { page: 'belegvorlagen' }
   | { page: 'aufgaben' }
   | { page: 'automatiken' }
   | { page: 'abmelden' }
@@ -141,6 +142,7 @@ const FEST: Record<string, Route> = {
   '/partner-einlesen': { page: 'partner-einlesen' },
   '/kunden-zuordnen': { page: 'kunden-zuordnen' },
   '/bedingungen': { page: 'bedingungen' },
+  '/belegvorlagen': { page: 'belegvorlagen' },
   '/aufgaben': { page: 'aufgaben' },
   '/automatiken': { page: 'automatiken' },
 }
@@ -193,6 +195,7 @@ export const TCODES: Readonly<Record<string, Route>> = {
   BP08: { page: 'partner-einlesen' },
   BP09: { page: 'kunden-zuordnen' },
   OBB8: { page: 'bedingungen' },
+  OVT1: { page: 'belegvorlagen' },
   SBWP: { page: 'aufgaben' },
   SM36: { page: 'automatiken' },
   EX: { page: 'abmelden' },
@@ -332,6 +335,7 @@ export function hrefFor(route: Route): string {
     case 'partner-einlesen': return '#/partner-einlesen'
     case 'kunden-zuordnen': return '#/kunden-zuordnen'
     case 'bedingungen': return '#/bedingungen'
+    case 'belegvorlagen': return '#/belegvorlagen'
     case 'aufgaben': return '#/aufgaben'
     case 'automatiken': return '#/automatiken'
     case 'abmelden': return '#/'
@@ -468,6 +472,7 @@ export function berechtigungFuer(route: Route): string | null {
     case 'partner-einlesen': return 'partner.import.ausfuehren'
     case 'kunden-zuordnen': return 'partner.zuordnung.ausfuehren'
     case 'bedingungen': return 'partner.konditionen.sehen'
+    case 'belegvorlagen': return 'druck.vorlage.aendern'
     case 'aufgaben': return 'vorgang.aufgabe.sehen'
     case 'automatiken': return 'system.automatik.sehen'
   }

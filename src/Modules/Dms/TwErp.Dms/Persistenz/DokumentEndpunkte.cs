@@ -154,7 +154,7 @@ internal static class DokumentEndpunkte
         }
     }
 
-    /// <summary>Art aus der Anfrage; leer = Vorschlag des Systems.</summary>
+    /// <summary>Art aus der Anfrage; leer = Vorschlag des Systems. Belege legt nur ein Modul ab.</summary>
     private static bool ArtLesen(string? text, out Dokumentart? art)
     {
         art = null;
@@ -162,7 +162,7 @@ internal static class DokumentEndpunkte
         {
             return true;
         }
-        var gefunden = Enum.GetValues<Dokumentart>().Where(a => a.ToString() == text).ToList();
+        var gefunden = Ablageregeln.Waehlbar.Where(a => a.ToString() == text).ToList();
         art = gefunden.Count == 1 ? gefunden[0] : null;
         return art is not null;
     }

@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Dms;
+using TwErp.Druck;
 using TwErp.Ressourcen;
 using TwErp.Kalkulation;
 using TwErp.Kernel.Data;
@@ -111,7 +112,7 @@ public sealed class EndpunktschutzTests(OhneDatenbankFactory factory) : IClassFi
         var produktiv = new[]
         {
             typeof(IModule).Assembly, typeof(ModulDbContext).Assembly, typeof(KalkulationModule).Assembly,
-            typeof(RessourcenModule).Assembly, typeof(DmsModule).Assembly, typeof(Program).Assembly,
+            typeof(RessourcenModule).Assembly, typeof(DmsModule).Assembly, typeof(DruckModule).Assembly, typeof(Program).Assembly,
         };
         var muster = Encoding.Unicode.GetBytes("X-Test-");
 

@@ -8,6 +8,7 @@ using TwErp.Host;
 using TwErp.Kernel.Betrieb;
 using TwErp.Kernel.Data.Betrieb;
 using TwErp.Dms;
+using TwErp.Druck;
 using TwErp.Ressourcen;
 using TwErp.Kalkulation;
 using TwErp.Material;
@@ -63,6 +64,7 @@ builder.Services.AddSystemd();
 var catalog = new ModuleCatalog([
     new VorgangModule(),
     new DmsModule(),
+    new DruckModule(),
     new MaterialModule(),
     new KalkulationModule(),
     new RessourcenModule(),

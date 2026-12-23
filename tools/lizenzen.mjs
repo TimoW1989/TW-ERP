@@ -154,12 +154,22 @@ export function pruefePaket(ordner) {
 
 // ---------- Befehle ----------
 
+/** Der sichtbare Text einer HTML-Seite von `von` bis `bis`; leer geht nicht durch. */
+export function auszug(html, { url, von, bis }) {
+  const text = html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
+  const a = text.indexOf(von)
+  const e = text.indexOf(bis, a)
+  if (a < 0 || e < 0) throw new Error(`Lizenzvermerk nicht gefunden: ${url}`)
+  return text.slice(a, e + bis.length)
+}
+
 async function holen() {
   fs.mkdirSync(TEXTE, { recursive: true })
-  for (const [datei, url] of Object.entries(Object.assign({}, ...QUELLEN.map((q) => q.texte)))) {
+  for (const [datei, quelle] of Object.entries(Object.assign({}, ...QUELLEN.map((q) => q.texte)))) {
+    const url = quelle.url ?? quelle
     const r = await fetch(url)
     const roh = await r.text()
-    const text = url.endsWith('format=TEXT') ? Buffer.from(roh, 'base64').toString('utf8') : roh
+    const text = quelle.von ? auszug(roh, quelle) : url.endsWith('format=TEXT') ? Buffer.from(roh, 'base64').toString('utf8') : roh
     if (!r.ok || /<html/i.test(text.slice(0, 500))) throw new Error(`${datei}: ${r.status} ${url}`)
     fs.writeFileSync(path.join(TEXTE, datei), `${text.replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').trim()}\n`)
   }

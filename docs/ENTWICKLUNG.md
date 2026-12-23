@@ -849,6 +849,25 @@ Projekten dieselbe Datei). Programm, Bibliotheken und Sprachdaten landen mit dem
   Selbsttests als Hinweis. Im Release ist er Pflicht.
 - **Arbeitskopie unter `C:\Users\…`:** „Benutzer“ dürfen sie nicht lesen, das Auslesen meldet dann „nicht verfügbar“ oder schlägt fehl.
 
+### Belegdruck
+
+`IBelegdruck.ErzeugenAsync(Beleg)` macht aus einem neutralen Belegmodell ein PDF; `Beleg` enthält fertige Texte und Beträge, gerechnet wird hier nichts. Das Fachmodul legt das Ergebnis selbst über
+`IDokumentablage` mit der Dokumentart `Angebot` ab. Danach ist es fest: keine neue Version, keine andere Art, kein Entfernen, auch nicht für den Administrator; dieselbe Datei noch einmal abgelegt
+ergibt `Vorhanden`.
+
+| Methode | Pfad unter `/api/druck` (alle `druck.vorlage.aendern`) | Antwort |
+|---|---|---|
+| GET | `/stamm` | Belegarten, Platzhalter, Grenzen des Logos (ohne Datenbank) |
+| GET, PUT | `/briefkopf`, GET `/briefkopf/aenderungen` | `{ firma, absenderzeile, kopfzeilen, fuss[4], fussEn[4], logo, version }`; `version` 0 = noch nicht gepflegt |
+| GET, PUT, DELETE | `/briefkopf/logo` | PUT `{ dateiname, inhalt (Base64), version }`; PNG oder JPEG am Inhalt erkannt, bis 1 MB und 2000 Bildpunkte je Kante |
+| GET, POST, PUT, DELETE | `/textbausteine[/{id}]`, `…/aenderungen` | je Kennung und Sprache einer; Vorgabe je Platz, Sprache und Kunde höchstens eine |
+| GET | `/muster?sprache=De\|En&umfang=Kurz\|Lang\|Staffel` | PDF mit erfundenen Positionen, auf jeder Seite als Muster gekennzeichnet; wird nicht abgelegt |
+
+- **Gleiche Daten, gleiche Datei:** kein Erstellzeitpunkt im PDF, die Kennung ist aus dem Inhalt gerechnet. Das gilt bei gleicher Programmfassung; ein abgelegter Beleg wird deshalb nie neu erzeugt.
+- **Schriften:** `Schriften/*.ttf` stammen aus `@fontsource/ibm-plex-sans` (`node tools/belegschriften.mjs`, Test prüft die Gleichheit). Zeichen, die sie nicht haben, werden „?“ und als Hinweis gemeldet;
+  in OVT1 lehnt der Server sie gleich ab.
+- **Ansehen:** `TWERP_BELEGPROBEN=<Ordner>` vor `dotnet test tests/TwErp.Druck.Tests` schreibt Proben als PDF. Nach Änderungen am Layout jede Seite ansehen.
+
 ### Lizenzhinweise
 
 `THIRD-PARTY-NOTICES.txt` nennt jedes ausgelieferte Paket Dritter mit Fassung und Text und liegt im Programmordner. Die Datei entsteht mit `npm run lizenzen` (veröffentlicht dafür beide Pakete); von Hand

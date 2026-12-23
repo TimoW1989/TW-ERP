@@ -13,6 +13,10 @@ const T = {
   zlib: '99623ef7097352da7993ba614161fd6a311e046e',
 }
 
+/** Lizenzvermerk aus einer HTML-Seite: der sichtbare Text von `von` bis `bis`, beides eingeschlossen. */
+const auszug = (url, von, bis) => ({ url, von, bis })
+const PDFPIG = 'src/UglyToad.PdfPig.Fonts/Resources/AdobeFontMetrics/MustRead.html'
+
 /** `paket`: NuGet-Paket, mit dem es kommt. `texte`: Dateiname in lizenzen/texte → Quelle. */
 export const QUELLEN = [
   ...[['Microsoft.EntityFrameworkCore', 'dotnet/efcore'], ['Microsoft.EntityFrameworkCore.Abstractions', 'dotnet/efcore'], ['Microsoft.EntityFrameworkCore.Relational', 'dotnet/efcore'],
@@ -20,6 +24,15 @@ export const QUELLEN = [
     .map(([paket, repo]) => ({ paket, fassung: '10.0.16', name: paket, lizenz: 'MIT', texte: { [`${repo.split('/')[1]}.txt`]: gh(repo, 'v10.0.16', 'LICENSE.txt') } })),
   { paket: 'Npgsql', fassung: '10.0.4', name: 'Npgsql', lizenz: 'PostgreSQL', texte: { 'npgsql.txt': gh('npgsql/npgsql', 'v10.0.4', 'LICENSE') } },
   { paket: 'Npgsql.EntityFrameworkCore.PostgreSQL', fassung: '10.0.4', name: 'Npgsql.EntityFrameworkCore.PostgreSQL', lizenz: 'PostgreSQL', texte: { 'efcore-pg.txt': gh('npgsql/efcore.pg', 'v10.0.4', 'LICENSE') } },
+
+  // PdfPig bringt Schriftmaße, Zeichenlisten, CMaps und ein Farbprofil als eingebettete Daten mit.
+  ...[
+    ['PdfPig', '0.1.16', 'Apache-2.0', { 'pdfpig.txt': gh('UglyToad/PdfPig', 'v0.1.16', 'LICENSE'), 'pdfpig-hinweise.txt': gh('UglyToad/PdfPig', 'v0.1.16', 'NOTICES.txt') }],
+    ['Adobe Glyph List und Zapf Dingbats Glyph List', '2.0', 'BSD-3-Clause', { 'adobe-glyphlist.txt': gh('adobe-type-tools/agl-aglfn', '4036a9ca80a62f64f9de4f7321a9a045ad0ecfd6', 'LICENSE.md') }],
+    ['Adobe Core 14 AFM (Schriftmaße)', 'PdfPig 0.1.16', 'APAFML', { 'adobe-afm.txt': auszug(gh('UglyToad/PdfPig', 'v0.1.16', PDFPIG), 'This file and the 14 PostScript(R) AFM files', 'the use of the AFM files.') }],
+    ['Adobe CMap Resources', 'PdfPig 0.1.16', 'BSD-3-Clause', { 'adobe-cmap.txt': gh('adobe-type-tools/cmap-resources', 'f5cf3bca7fdfeaceb77aa82847e974f2306c20b4', 'LICENSE.md') }],
+    ['Farbprofil sRGB2014.icc (International Color Consortium)', '2015', 'ICC (ohne Einschränkung nutzbar)', { 'icc-profil.txt': auszug('https://www.color.org/profiles2.xalter', 'This profile is made available by the International Color Consortium', 'misrepresented as the original profile.') }],
+  ].map(([name, fassung, lizenz, texte]) => ({ paket: 'PdfPig', fassungPaket: '0.1.16', name, fassung, lizenz, texte })),
 
   ...['bblanchon.PDFium.Win32', 'bblanchon.PDFium.Linux'].flatMap((paket) => [
     ['PDFium (pdfium.dll, libpdfium.so)', '162.0.8230', 'BSD-3-Clause und Apache-2.0', { 'pdfium.txt': pdfium('LICENSE') }],
