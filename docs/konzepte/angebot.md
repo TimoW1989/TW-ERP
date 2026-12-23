@@ -1,6 +1,6 @@
 # Konzept Angebot (`angebot`)
 
-Stand 23.12.2026. Fragen in Abschnitt 14 entschieden, Paket D (Belegdienst) gebaut. Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `angebot`, Schicht 4), Leitplanken B7, B14,
+Stand 23.12.2026. Fragen in Abschnitt 14 entschieden, Pakete D, V und 1 gebaut. Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `angebot`, Schicht 4), Leitplanken B7, B14,
 F1, F2, F5, F6, F11, F14, F16, T2, T4, T12, Q5, Backlog 2e.12 und „Aus der Nutzung“ (Ausgabe der Staffelpreise, Preiseinheit je Staffelzeile), Konzepte
 [Anfragebearbeitung](anfragebearbeitung.md), [Kalkulation Ausbau](kalkulation-ausbau.md), [Partner](partner.md), [Preise](preise.md), [Dokumente](dokumente.md),
 [Automatisierung](automatisierung.md) (Zeilen 3, 4, 5), [Vorgangskommunikation](vorgangskommunikation.md).
@@ -249,7 +249,7 @@ Eingaben, Konflikt (B9), Tastatur, a11y und Visual in Hell und Dunkel. Testrunde
 | **3 Steuerung** | Freigaberegeln, Nachfassen und `VA25`, Ablauf, Absage mit Grund, Annahme mit Bestellangaben, Ereignisse, Mappe folgt dem Angebot, Preisvereinbarung, `IAngebotAuskunft` | `angebot`, `kalkulation` (Abonnent) | D, mit `partner` Kundenblatt |
 | **4 Komfort** | Abschnitt im Kundenblatt, Wiederholteil, Neubewertung nach Preisänderung, Indexänderung (F6), Auswertung der Absagen, „E-Mail vorbereiten“, englischer Beleg | `angebot` | E, mit `preise` 4 |
 
-**Stand 23.12.2026:** D und `preise` 1 sind gebaut (v2026.12.21). V rückt in die nächste Welle und kommt dort zuerst, danach Paket 1 gleichzeitig mit `preise` 2.
+**Stand 23.12.2026:** D und `preise` 1 sind gebaut (v2026.12.21). V und 1 sind in Welle 6 gebaut. Bis Paket 3 sperren die Freigabegrenzen nichts, sie stehen nur als Hinweis am Angebot.
 
 Reihenfolge: Welle A (D, V, `preise` 1) → B → C → D → E. Paket 1 ist ohne `preise` lauffähig; der kürzeste Weg zu einem ersten Angebot ist D + V + 1.
 

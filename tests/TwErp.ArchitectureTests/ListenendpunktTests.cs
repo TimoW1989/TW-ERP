@@ -61,6 +61,13 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/druck/textbausteine/{id:guid}/aenderungen"] = Protokoll,
         ["/api/druck/muster"] = "ein PDF mit festem Inhalt",
 
+        ["/api/angebot/stamm"] = Fest,
+        ["/api/angebot/angebote/nummer/{nummer}"] = "ein Objekt mit höchstens 600 Positionen",
+        ["/api/angebot/angebote/{id:guid}"] = "ein Objekt mit höchstens 600 Positionen",
+        ["/api/angebot/angebote/{id:guid}/vorschau"] = "ein PDF",
+        ["/api/angebot/angebote/{id:guid}/aenderungen"] = Protokoll,
+        ["/api/angebot/einstellung"] = EinObjekt,
+
         ["/api/kalkulation/{id:guid}"] = EinObjekt,
         ["/api/kalkulation/{id:guid}/aenderungen"] = Protokoll,
         ["/api/kalkulation/{id:guid}/staffel"] = "eine Zeile je angefragter Losgröße",

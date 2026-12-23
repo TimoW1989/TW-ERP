@@ -1,0 +1,630 @@
+using System.Globalization;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using TwErp.Angebot.Domain;
+using TwErp.Druck.Contracts;
+using TwErp.Kalkulation.Contracts;
+using TwErp.Kernel.Mengen;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Material.Contracts;
+using TwErp.Partner.Contracts;
+
+namespace TwErp.Angebot.Persistenz;
+
+/// <summary>
+/// Füllt ein Angebot aus Mappe, Kalkulation und Kundenstamm, übernimmt Eingaben und stellt die Ausgabe zusammen. Fremde Verträge löst er optional auf (T4);
+/// Kalkulation und Mappe liest er nur, wenn der angemeldete Benutzer sie sehen darf.
+/// </summary>
+internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider dienste, IBerechtigungen rechte, IAktuellerBenutzer benutzer, IPositionsangaben angaben)
+{
+    /// <summary>Ab diesem Alter der Materialpreise weist der Entwurf darauf hin (derselbe Richtwert wie in der Kalkulation).</summary>
+    public const int PreisstandAltTage = 90;
+
+    private readonly Dictionary<(int, int?), KalkulationInfo?> _kalkulationen = [];
+
+    private IKundenAuskunft? Kunden => dienste.GetService<IKundenAuskunft>();
+
+    public static DateOnly Heute() => DateOnly.FromDateTime(DateTime.Now);
+
+    // ---- Fremde Angaben ----
+
+    /// <summary>Version einer Kalkulation, ohne <paramref name="version"/> die geltende; null, wenn es sie nicht gibt oder der Benutzer sie nicht sehen darf.</summary>
+    public async Task<KalkulationInfo?> KalkulationAsync(int nummer, int? version, CancellationToken ct)
+    {
+        if (_kalkulationen.TryGetValue((nummer, version), out var bekannt))
+        {
+            return bekannt;
+        }
+        var info = dienste.GetService<IKalkulationAuskunft>() is { } auskunft && await rechte.HatAsync(KalkulationRechte.KalkulationSehen, ct)
+            ? version is { } v ? await auskunft.LesenAsync(nummer, v, ct) : await auskunft.FreigegebeneAsync(nummer, ct)
+            : null;
+        return _kalkulationen[(nummer, version)] = info;
+    }
+
+    public async Task<Mappeninfo?> MappeAsync(int anfrage, CancellationToken ct) =>
+        dienste.GetService<IAnfragemappe>() is { } mappen && await rechte.HatAsync(KalkulationRechte.AnfrageSehen, ct) ? await mappen.LesenAsync(anfrage, ct) : null;
+
+    public async Task<EinstellungEintrag> EinstellungAsync(CancellationToken ct) => await db.Einstellungen.AsNoTracking().FirstOrDefaultAsync(ct) ?? new();
+
+    // ---- Anlegen ----
+
+    /// <summary>Abbild des Kunden: Anschrift, Ansprechpartner, Bedingungen und Steuerfall. Ohne Partnernummer bleibt es beim Namen der Anfrage.</summary>
+    public async Task KundendatenAsync(AngebotEintrag a, string? partner, string name, CancellationToken ct)
+    {
+        var k = partner is not null && Kunden is { } kunden ? await kunden.LesenAsync(partner, ct) : null;
+        var person = k?.Ansprechpartner.FirstOrDefault(p => p.VorgabeAngebot);
+        (a.Partner, a.Kunde) = (k?.Nummer ?? partner, Kurz(k?.Kurzname ?? name, Angebotsregeln.KundeMaxLaenge)!);
+        (a.Sprache, a.Waehrung, a.Steuerfall) = (k?.Sprache ?? "de", k?.Waehrung ?? "EUR", k?.Steuerfall);
+        (a.Ansprechpartner, a.AnsprechpartnerEMail) = (Kurz(person?.Name, Angebotsregeln.NameMaxLaenge), Kurz(person?.EMail, Angebotsregeln.EmpfaengerMaxLaenge));
+        a.Zahlungsbedingung = Kurz(k?.Zahlungsbedingung is { } z ? z.Belegtext ?? z.Bezeichnung : null, Angebotsregeln.BedingungMaxLaenge);
+        a.Lieferbedingung = Kurz(k?.Lieferbedingung is { } l ? l.Belegtext ?? l.Bezeichnung : null, Angebotsregeln.BedingungMaxLaenge);
+        a.Anschrift = Anschrift(k);
+    }
+
+    /// <summary>Anschrift aus der Rechnungsadresse; leer, solange Straße und Ort fehlen, damit kein halber Empfänger im Beleg steht.</summary>
+    internal static string Anschrift(KundeInfo? k)
+    {
+        if (k?.Rechnungsadresse is not { } r || string.IsNullOrWhiteSpace(r.Ort))
+        {
+            return "";
+        }
+        var name = Angebotsregeln.Leer(r.Empfaenger);
+        IEnumerable<string?> zeilen = [name ?? k.Name, name is null ? k.Name2 : null, r.Strasse, r.Zusatz, $"{r.Plz} {r.Ort}".Trim(), r.Land == "DE" ? null : Landname(r.Land)];
+        return string.Join('\n', zeilen.Select(z => Kurz(Angebotsregeln.Leer(z), Angebotsregeln.AnschriftZeileMaxLaenge)).OfType<string>());
+    }
+
+    private static string Landname(string kennung)
+    {
+        try
+        {
+            return new RegionInfo(kennung).EnglishName.ToUpperInvariant();
+        }
+        catch (ArgumentException)
+        {
+            return kennung;
+        }
+    }
+
+    /// <summary>Positionen der Mappe: freigegebene mit Preisen und Einmalkosten, nicht machbare als Text. Offene bleiben weg; die Seite nennt sie.</summary>
+    public async Task PositionenAusMappeAsync(AngebotEintrag a, Mappeninfo mappe, CancellationToken ct)
+    {
+        foreach (var p in mappe.Positionen)
+        {
+            await PositionAusMappeAsync(a, p, ct);
+        }
+    }
+
+    /// <summary>false, wenn es zu der Position (noch) nichts anzubieten gibt.</summary>
+    public async Task<bool> PositionAusMappeAsync(AngebotEintrag a, Mappenposition p, CancellationToken ct)
+    {
+        if (p.Status == Mappenpositionsstatus.NichtMachbar)
+        {
+            // Der Grund bleibt intern; ob und wie der Kunde ihn erfährt, entscheidet der Vertrieb im Positionstext.
+            var absage = Anfuegen(a, Teil(p, Angebotspositionsart.Text));
+            absage.Text = "Diese Position bieten wir nicht an.";
+            await angaben.UebernehmenAsync(absage, p, ct);
+            return true;
+        }
+        if (!Mappenstand.Anbietbar(p) || await KalkulationAsync(p.Kalkulation!.Value, p.FreigegebeneVersion, ct) is not { } k)
+        {
+            return false;
+        }
+        var position = Anfuegen(a, Teil(p, Angebotspositionsart.Kalkulation));
+        (position.Kalkulation, position.Kalkulationsversion, position.LieferzeitAt) = (k.Nummer, k.Version, p.LieferzeitAt ?? k.LieferzeitAt);
+        await angaben.UebernehmenAsync(position, p, ct);
+        foreach (var menge in p.Mengen.Take(Angebotsregeln.MengenzeilenMax))
+        {
+            var je = JeEinheit(k, menge);
+            Anfuegen(a, position, menge, "STK", je is { } g ? Preisrechnung.Preiseinheit(g, menge) : 1, je);
+        }
+        foreach (var e in k.Einmalkosten)
+        {
+            Einmalkosten(a, position, k, e);
+        }
+        return true;
+    }
+
+    private static PositionEintrag Teil(Mappenposition p, Angebotspositionsart art) => new()
+    {
+        Art = art,
+        Anfrageposition = p.Position,
+        Artikel = p.Artikel,
+        ArtikelIndex = p.Index,
+        Zeichnungsnummer = Angebotsregeln.Leer(p.Zeichnungsnummer),
+        KundenSachnummer = p.KundenSachnummer,
+        Bezeichnung = p.Bezeichnung,
+    };
+
+    private static void Einmalkosten(AngebotEintrag a, PositionEintrag teil, KalkulationInfo k, KalkulierteEinmalkosten e)
+    {
+        var position = Anfuegen(a, new PositionEintrag
+        {
+            Art = Angebotspositionsart.Einmalkosten,
+            Anfrageposition = teil.Anfrageposition,
+            Artikel = teil.Artikel,
+            ArtikelIndex = teil.ArtikelIndex,
+            Bezeichnung = Kurz(e.Bezeichnung, Angebotsregeln.BezeichnungMaxLaenge)!,
+            Text = $"Einmalkosten zu Position {teil.Nummer}",
+            Kalkulation = k.Nummer,
+            Kalkulationsversion = k.Version,
+        });
+        Anfuegen(a, position, 1m, "STK", 1, e.Angebotswert);
+    }
+
+    private static PositionEintrag Anfuegen(AngebotEintrag a, PositionEintrag p)
+    {
+        (p.Id, p.AngebotId, p.Nummer) = (Guid.CreateVersion7(), a.Id, Angebotsregeln.NaechsteNummer(a.Positionen.Select(x => x.Nummer)));
+        a.Positionen.Add(p);
+        return p;
+    }
+
+    private static void Anfuegen(AngebotEintrag a, PositionEintrag p, decimal menge, string einheit, int preiseinheit, decimal? jeEinheit)
+    {
+        var z = new MengenzeileEintrag { Id = Guid.CreateVersion7(), AngebotId = a.Id, PositionId = p.Id, Positionsnummer = p.Nummer, Menge = menge, Einheit = einheit, Preiseinheit = preiseinheit, Grundpreis = jeEinheit };
+        z.Rechnen(null);
+        a.Mengenzeilen.Add(z);
+    }
+
+    /// <summary>Ungerundeter Preis je Stück zu genau dieser Menge; eine nicht kalkulierte Menge bekommt keinen Preis, auch keinen geschätzten.</summary>
+    internal static decimal? JeEinheit(KalkulationInfo k, decimal menge) => k.Staffel.FirstOrDefault(s => s.Menge == menge) is { } s ? s.VerkaufspreisUngerundet / s.Menge : null;
+
+    // ---- Neuere Kalkulation ----
+
+    /// <summary>Alle Positionen dieser Kalkulation auf die geltende Version umstellen. Nachlässe in % bleiben und wirken auf den neuen Preis, Preise von Hand bleiben stehen.</summary>
+    public async Task<bool> NeuereKalkulationAsync(AngebotEintrag a, PositionEintrag anlass, CancellationToken ct)
+    {
+        if (anlass.Kalkulation is not { } nummer || await KalkulationAsync(nummer, null, ct) is not { } k || k.Version <= anlass.Kalkulationsversion)
+        {
+            return false;
+        }
+        var indexwechsel = !string.Equals(k.Index, anlass.ArtikelIndex, StringComparison.OrdinalIgnoreCase);
+        var mappe = indexwechsel && a.Anfrage is { } anfrage ? await MappeAsync(anfrage, ct) : null;
+        foreach (var p in a.Positionen.Where(p => p.Kalkulation == nummer))
+        {
+            foreach (var z in a.Zeilen(p))
+            {
+                var vonHand = z is { Abweichend: true, Nachlass: null } ? z.Preis : null;
+                z.Grundpreis = Neupreis(p, z, k);
+                z.Rechnen(vonHand);
+            }
+            (p.Kalkulationsversion, p.ArtikelIndex) = (k.Version, k.Index);
+            // Ein neuer Index kann Werkstoff und Oberfläche ändern: Die Angaben gelten nur für ihre Zeichnung.
+            if (p.Art == Angebotspositionsart.Kalkulation && mappe?.Positionen.FirstOrDefault(m => m.Position == p.Anfrageposition && string.Equals(m.Index, k.Index, StringComparison.OrdinalIgnoreCase)) is { } quelle)
+            {
+                await angaben.UebernehmenAsync(p, quelle, ct);
+            }
+        }
+        return true;
+    }
+
+    private static decimal? Neupreis(PositionEintrag p, MengenzeileEintrag z, KalkulationInfo k) => p.Art == Angebotspositionsart.Einmalkosten
+        ? k.Einmalkosten.FirstOrDefault(e => e.Bezeichnung == p.Bezeichnung)?.Angebotswert
+        : JeEinheit(k, z.Menge);
+
+    // ---- Texte ----
+
+    /// <summary>Kopf- und Fußtext aus den Textbausteinen, solange sie niemand von Hand geändert hat: Ein geändertes „gültig bis“ steht dann auch im Text.</summary>
+    public async Task TexteAsync(AngebotEintrag a, CancellationToken ct)
+    {
+        if (a is { KopftextEigen: true, FusstextEigen: true })
+        {
+            return;
+        }
+        var texte = dienste.GetService<IBelegtexte>();
+        var werte = new Belegtextwerte(a.Betreuer, a.Kundenreferenz, a.GueltigBis);
+        async Task<string?> Vorgabe(Textplatz platz) => texte is null ? null
+            : (await texte.PassendeAsync(Belegart.Angebot, platz, Belegsprache.De, a.Partner, werte, ct)).FirstOrDefault(t => t.Vorgabe)?.Text;
+        if (!a.KopftextEigen)
+        {
+            a.Kopftext = await Vorgabe(Textplatz.Kopf);
+        }
+        if (!a.FusstextEigen)
+        {
+            a.Fusstext = await Vorgabe(Textplatz.Fuss);
+        }
+    }
+
+    /// <summary>Steuersatz für den Endbetrag: nur mit dem Schalter und nur im Steuerfall „Inland“; sonst bleibt es bei Nettopreisen.</summary>
+    public static decimal? Steuersatz(EinstellungEintrag e, string? steuerfall) => e.EndbetragAusweisen && steuerfall == "Inland" ? e.Steuersatz : null;
+
+    // ---- Eingaben ----
+
+    /// <summary>Übernimmt die Eingabe in den Entwurf und rechnet. Bei Fehlern bleibt der Eintrag unbrauchbar und darf nicht gesichert werden.</summary>
+    /// <returns>Feldfehler und ob jemand ohne Preisrecht einen Preis geändert hat.</returns>
+    public async Task<(Dictionary<string, string> Fehler, bool PreisOhneRecht)> UebernehmenAsync(AngebotEintrag a, AngebotEingabe e, CancellationToken ct)
+    {
+        var fehler = new Dictionary<string, string>();
+        await KopfAsync(a, e, fehler, ct);
+        var preisgeaendert = await PositionenAsync(a, e.Positionen ?? [], fehler, ct);
+        await TexteAsync(a, ct);
+        a.Steuersatz = Steuersatz(await EinstellungAsync(ct), a.Steuerfall);
+        a.Summieren();
+        return (fehler, preisgeaendert && !await rechte.HatAsync(AngebotBerechtigungen.PreisAendern, ct));
+    }
+
+    private async Task KopfAsync(AngebotEintrag a, AngebotEingabe e, Dictionary<string, string> fehler, CancellationToken ct)
+    {
+        string? Text(string feld, string? wert, int max)
+        {
+            var t = Angebotsregeln.Leer(wert?.ReplaceLineEndings("\n"));
+            if (t?.Length > max)
+            {
+                fehler[feld] = $"Höchstens {max} Zeichen.";
+            }
+            return t;
+        }
+        a.Kundenreferenz = Text("kundenreferenz", e.Kundenreferenz, Angebotsregeln.ReferenzMaxLaenge);
+        if (e.Angebotsdatum is not { } datum)
+        {
+            fehler["angebotsdatum"] = "Das Angebotsdatum fehlt.";
+        }
+        else if (e.GueltigBis is not { } bis || bis < datum)
+        {
+            fehler["gueltigBis"] = e.GueltigBis is null ? "„Gültig bis“ fehlt." : "„Gültig bis“ liegt vor dem Angebotsdatum.";
+        }
+        else if (bis.DayNumber - datum.DayNumber > Angebotsregeln.GueltigkeitMaxTage)
+        {
+            fehler["gueltigBis"] = $"Höchstens {Angebotsregeln.GueltigkeitMaxTage} Tage nach dem Angebotsdatum.";
+        }
+        else
+        {
+            (a.Angebotsdatum, a.GueltigBis) = (datum, bis);
+        }
+        var anschrift = (e.Anschrift ?? "").ReplaceLineEndings("\n").Split('\n').Select(z => z.Trim()).Where(z => z.Length > 0).ToList();
+        if (anschrift.Count > Angebotsregeln.AnschriftZeilenMax || anschrift.Exists(z => z.Length > Angebotsregeln.AnschriftZeileMaxLaenge))
+        {
+            fehler["anschrift"] = $"Höchstens {Angebotsregeln.AnschriftZeilenMax} Zeilen mit je {Angebotsregeln.AnschriftZeileMaxLaenge} Zeichen.";
+        }
+        a.Anschrift = string.Join('\n', anschrift);
+        // Wer ein Feld nicht sieht, schickt es leer zurück; das ist keine Änderung.
+        if (await rechte.HatAsync(PartnerFeldrechte.AnsprechpartnerSehen, ct))
+        {
+            a.Ansprechpartner = Text("ansprechpartner", e.Ansprechpartner, Angebotsregeln.NameMaxLaenge);
+            a.AnsprechpartnerEMail = Text("ansprechpartnerEMail", e.AnsprechpartnerEMail, Angebotsregeln.EmpfaengerMaxLaenge);
+        }
+        if (await rechte.HatAsync(PartnerFeldrechte.KonditionenSehen, ct))
+        {
+            a.Zahlungsbedingung = Text("zahlungsbedingung", e.Zahlungsbedingung, Angebotsregeln.BedingungMaxLaenge);
+            a.Lieferbedingung = Text("lieferbedingung", e.Lieferbedingung, Angebotsregeln.BedingungMaxLaenge);
+        }
+        (a.KopftextEigen, a.FusstextEigen) = (e.Kopftext is not null, e.Fusstext is not null);
+        if (a.KopftextEigen)
+        {
+            a.Kopftext = Text("kopftext", e.Kopftext, Angebotsregeln.BelegtextMaxLaenge);
+        }
+        if (a.FusstextEigen)
+        {
+            a.Fusstext = Text("fusstext", e.Fusstext, Angebotsregeln.BelegtextMaxLaenge);
+        }
+    }
+
+    private async Task<bool> PositionenAsync(AngebotEintrag a, IReadOnlyList<PositionEingabe> eingaben, Dictionary<string, string> fehler, CancellationToken ct)
+    {
+        if (eingaben.Count > Angebotsregeln.PositionenMax)
+        {
+            fehler["positionen"] = $"Höchstens {Angebotsregeln.PositionenMax} Positionen.";
+            return false;
+        }
+        var alt = a.Positionen.ToDictionary(p => p.Id);
+        var altezeilen = a.Mengenzeilen.ToDictionary(z => z.Id);
+        var vorher = altezeilen.Values.ToDictionary(z => z.Id, z => (z.Preis, z.Ausgangspreis, z.Preiseinheit));
+        var einheiten = eingaben.Any(p => p.Mengen is { Count: > 0 }) ? await EinheitenAsync(ct) : [];
+        var geaendert = false;
+        var letzte = 0;
+        for (var i = 0; i < eingaben.Count; i++)
+        {
+            var (e, feld) = (eingaben[i], $"positionen[{i}]");
+            var p = e.Id is { } id && alt.Remove(id, out var satz) ? satz : null;
+            if (p is null)
+            {
+                if (e.Art is not (Angebotspositionsart.Frei or Angebotspositionsart.Text))
+                {
+                    fehler[$"{feld}.art"] = "Neue Positionen sind frei oder Text; kalkulierte kommen aus der Anfrage.";
+                    continue;
+                }
+                p = new PositionEintrag { Id = Guid.CreateVersion7(), AngebotId = a.Id, Art = e.Art.Value };
+                a.Positionen.Add(p);
+                geaendert |= p.Art == Angebotspositionsart.Frei;
+            }
+            // Vorhandene Nummern bleiben, solange sie zur Reihenfolge passen: Der Kunde spricht von „Position 30“.
+            var nummer = e.Nummer is { } n && n > letzte && n <= 99_990 ? n : Angebotsregeln.NaechsteNummer([letzte]);
+            letzte = p.Nummer = nummer;
+            Angaben(p, e, feld, fehler);
+            geaendert |= await MengenAsync(a, p, e.Mengen ?? [], feld, einheiten, altezeilen, vorher, fehler, ct);
+        }
+        foreach (var weg in altezeilen.Values)
+        {
+            a.Mengenzeilen.Remove(weg);
+        }
+        foreach (var weg in alt.Values)
+        {
+            a.Positionen.Remove(weg);
+        }
+        return geaendert;
+    }
+
+    private static void Angaben(PositionEintrag p, PositionEingabe e, string feld, Dictionary<string, string> fehler)
+    {
+        string? Text(string name, string? wert, int max)
+        {
+            var t = Angebotsregeln.Leer(wert?.ReplaceLineEndings("\n"));
+            if (t?.Length > max)
+            {
+                fehler[$"{feld}.{name}"] = $"Höchstens {max} Zeichen.";
+            }
+            return t;
+        }
+        p.Bezeichnung = Text("bezeichnung", e.Bezeichnung, Angebotsregeln.BezeichnungMaxLaenge) ?? "";
+        if (p.Bezeichnung.Length == 0)
+        {
+            fehler[$"{feld}.bezeichnung"] = "Die Bezeichnung fehlt.";
+        }
+        p.Text = Text("text", e.Text, Angebotsregeln.PositionstextMaxLaenge);
+        if (p.Text?.Split('\n').Length > Angebotsregeln.PositionstextMaxZeilen)
+        {
+            fehler[$"{feld}.text"] = $"Höchstens {Angebotsregeln.PositionstextMaxZeilen} Zeilen.";
+        }
+        p.KundenSachnummer = Text("kundenSachnummer", e.KundenSachnummer, Angebotsregeln.SchluesselMaxLaenge);
+        p.Werkstoff = Text("werkstoff", e.Werkstoff, Angebotsregeln.AngabeMaxLaenge);
+        p.Oberflaeche = Text("oberflaeche", e.Oberflaeche, Angebotsregeln.AngabeMaxLaenge);
+        if (e.GewichtKg is { } kg && (kg is <= 0 or > Angebotsregeln.GewichtMax || decimal.Round(kg, 6) != kg))
+        {
+            fehler[$"{feld}.gewichtKg"] = kg <= 0 ? "Größer als 0 oder leer lassen." : kg > Angebotsregeln.GewichtMax ? "Das Gewicht ist zu groß." : "Höchstens sechs Nachkommastellen.";
+        }
+        p.GewichtKg = e.GewichtKg;
+        p.Preisgrund = Text("preisgrund", e.Preisgrund, Angebotsregeln.GrundMaxLaenge);
+        if (p.Artikel is null)
+        {
+            // Zeichnung und Index eines kalkulierten Teils stehen fest: Der Preis gilt nur für sie.
+            p.Zeichnungsnummer = Text("zeichnungsnummer", e.Zeichnungsnummer, Angebotsregeln.SchluesselMaxLaenge);
+            p.ArtikelIndex = Text("index", e.Index, Angebotsregeln.SchluesselMaxLaenge);
+        }
+        if (e.LieferzeitAt is < 0 or > Angebotsregeln.LieferzeitMaxAt)
+        {
+            fehler[$"{feld}.lieferzeitAt"] = $"Zwischen 0 und {Angebotsregeln.LieferzeitMaxAt} Arbeitstagen.";
+        }
+        p.LieferzeitAt = e.LieferzeitAt;
+    }
+
+    private async Task<bool> MengenAsync(AngebotEintrag a, PositionEintrag p, IReadOnlyList<MengenzeileEingabe> eingaben, string feld, Dictionary<string, int> einheiten,
+        Dictionary<Guid, MengenzeileEintrag> altezeilen, Dictionary<Guid, (decimal? Preis, decimal? Ausgang, int Preiseinheit)> vorher, Dictionary<string, string> fehler, CancellationToken ct)
+    {
+        if (p.Art == Angebotspositionsart.Text)
+        {
+            return false;
+        }
+        var max = p.Art == Angebotspositionsart.Einmalkosten ? 1 : Angebotsregeln.MengenzeilenMax;
+        if (eingaben.Count == 0 || eingaben.Count > max)
+        {
+            fehler[$"{feld}.mengen"] = eingaben.Count == 0 ? "Mindestens eine Menge angeben oder die Position löschen." : $"Höchstens {max} Mengenzeilen.";
+            return false;
+        }
+        var kalkulation = p.Art == Angebotspositionsart.Kalkulation && p.Kalkulation is { } k ? await KalkulationAsync(k, p.Kalkulationsversion, ct) : null;
+        var geaendert = false;
+        var gesehen = new HashSet<decimal>();
+        for (var j = 0; j < eingaben.Count; j++)
+        {
+            var (e, zf) = (eingaben[j], $"{feld}.mengen[{j}]");
+            var z = e.Id is { } id && altezeilen.TryGetValue(id, out var satz) && satz.PositionId == p.Id && altezeilen.Remove(id) ? satz : null;
+            var neu = z is null;
+            if (z is null)
+            {
+                z = new MengenzeileEintrag { Id = Guid.CreateVersion7(), AngebotId = a.Id, PositionId = p.Id };
+                a.Mengenzeilen.Add(z);
+            }
+            // Einheit und Menge gehören bei kalkulierten Teilen zur Kalkulation (Stück), bei Einmalkosten ist beides fest.
+            var einheit = p.Art == Angebotspositionsart.Frei ? Angebotsregeln.Leer(e.Einheit)?.ToUpperInvariant() ?? "STK" : "STK";
+            var menge = p.Art == Angebotspositionsart.Einmalkosten ? 1m : e.Menge ?? 0m;
+            if (!einheiten.TryGetValue(einheit, out var stellen))
+            {
+                fehler[$"{zf}.einheit"] = "Bitte aus der Liste wählen.";
+                continue;
+            }
+            if (menge <= 0 || menge > Angebotsregeln.MengeMax || decimal.Round(menge, stellen) != menge)
+            {
+                fehler[$"{zf}.menge"] = menge <= 0 ? "Die Menge fehlt." : menge > Angebotsregeln.MengeMax ? "Die Menge ist zu groß." : stellen == 0 ? "Nur ganze Zahlen." : $"Höchstens {stellen} Nachkommastellen.";
+                continue;
+            }
+            if (!gesehen.Add(menge))
+            {
+                fehler[$"{zf}.menge"] = "Diese Menge steht schon da.";
+                continue;
+            }
+            if (neu || z.Menge != menge)
+            {
+                z.Grundpreis = kalkulation is null ? null : JeEinheit(kalkulation, menge);
+            }
+            (z.Positionsnummer, z.Menge, z.Einheit) = (p.Nummer, menge, einheit);
+            z.Preiseinheit = e.Preiseinheit ?? (z.Grundpreis is { } g ? Preisrechnung.Preiseinheit(g, menge) : 1);
+            if (!Preisrechnung.Preiseinheiten.Contains(z.Preiseinheit))
+            {
+                fehler[$"{zf}.preiseinheit"] = "1, 10, 100 oder 1.000.";
+                continue;
+            }
+            if (e.Nachlass is { } nachlass && (nachlass is <= -1000m or > 100m || decimal.Round(nachlass, 4) != nachlass || z.Grundpreis is null))
+            {
+                fehler[$"{zf}.nachlass"] = z.Grundpreis is null ? "Ohne kalkulierten Preis gibt es keinen Nachlass; bitte den Preis eingeben." : "Höchstens 100 % mit vier Nachkommastellen.";
+                continue;
+            }
+            if (e.Preis is { } preis && (preis is < 0 or > Angebotsregeln.PreisMax || decimal.Round(preis, 2) != preis))
+            {
+                fehler[$"{zf}.preis"] = preis < 0 ? "Der Preis ist kleiner als 0." : preis > Angebotsregeln.PreisMax ? "Der Preis ist zu groß." : "Der Preis hat höchstens zwei Nachkommastellen; für kleinere Preise die Preiseinheit wechseln.";
+                continue;
+            }
+            z.Nachlass = e.Nachlass is 0m ? null : e.Nachlass;
+            z.Rechnen(e.Preis);
+            if (z is { Ausgangspreis: null, Preis: not null } && p.Preisgrund is null)
+            {
+                fehler[$"{feld}.preisgrund"] = "Woher kommt der Preis? Bitte kurz angeben.";
+            }
+            // Ein kalkulierter Preis in anderer Preiseinheit oder Menge ist keine Preisänderung; ein Preis von Hand oder ein Nachlass schon.
+            var unveraendert = vorher.TryGetValue(z.Id, out var war) && war.Preis == z.Preis && war.Ausgang == z.Ausgangspreis && war.Preiseinheit == z.Preiseinheit;
+            geaendert |= !unveraendert && z.Preis != z.Ausgangspreis;
+        }
+        return geaendert;
+    }
+
+    /// <summary>Kennung → Nachkommastellen: feste Einheiten und die Zähleinheiten des Mandanten.</summary>
+    private async Task<Dictionary<string, int>> EinheitenAsync(CancellationToken ct) => (await AuswahlAsync(ct)).ToDictionary(e => e.Wert, e => e.Nachkommastellen, StringComparer.Ordinal);
+
+    public async Task<IReadOnlyList<Einheitwahl>> AuswahlAsync(CancellationToken ct)
+    {
+        string[] fest = ["STK", "KG", "T", "M", "M2", "M3", "L", "H", "MIN"];
+        var zaehl = dienste.GetService<IZaehleinheiten>() is { } z ? await z.AlleAsync(ct) : [];
+        return [.. fest.Select(k => Einheiten.Finde(k)!).Select(e => new Einheitwahl(e.Kennung, e.Anzeige, e.Nachkommastellen)), .. zaehl.Where(e => !fest.Contains(e.Kennung)).Select(e => new Einheitwahl(e.Kennung, e.Bezeichnung, 0))];
+    }
+
+    // ---- Ausgabe ----
+
+    public async Task<AngebotAusgabe> AusgabeAsync(AngebotEintrag a, CancellationToken ct)
+    {
+        var einstellung = await EinstellungAsync(ct);
+        var entwurf = a.Status == Angebotsstatus.Entwurf;
+        var einheiten = (await AuswahlAsync(ct)).ToDictionary(e => e.Wert, e => e.Text, StringComparer.Ordinal);
+        var artikel = entwurf && dienste.GetService<IArtikelAuskunft>() is { } stamm
+            ? (await stamm.LesenAsync([.. a.Positionen.Select(p => p.Artikel).OfType<string>().Distinct()], ct)).ToDictionary(x => x.Nummer) : [];
+        List<PositionAusgabe> positionen = [];
+        foreach (var p in a.Geordnet)
+        {
+            var zeilen = a.Zeilen(p);
+            var neuer = entwurf ? await NeuerAsync(p, zeilen, ct) : null;
+            positionen.Add(new(p.Id, p.Nummer, p.Art, p.Anfrageposition, p.Artikel, p.ArtikelIndex, p.Zeichnungsnummer, p.KundenSachnummer, p.Bezeichnung, p.Text, p.LieferzeitAt, p.Kalkulation, p.Kalkulationsversion, p.Preisgrund,
+                [.. zeilen.Select(z => Zeile(z, p, einheiten))], neuer, entwurf ? await PositionshinweiseAsync(p, artikel, ct) : [], p.Werkstoff, p.Oberflaeche, p.GewichtKg));
+        }
+        var abweichungen = a.Mengenzeilen.Select(z => z.Preis is { } preis ? Preisrechnung.Abweichung(z.Ausgangspreis, preis) : null).OfType<decimal>().ToList();
+        var groesste = abweichungen.Where(x => x > 0).Select(x => (decimal?)x).Max();
+        var gruende = Freigaberegel.Gruende(a.Angebotswert, groesste, einstellung.Grenzen);
+        var versionen = await db.Angebote.AsNoTracking().Where(v => v.Nummer == a.Nummer).OrderByDescending(v => v.Versionsnummer)
+            .Select(v => new VersionKurz(v.Id, v.Versionsnummer, v.Status, v.Angebotsdatum, v.Netto, v.Angebotswert, v.AusgegebenVon, v.AusgegebenAm, v.VersendetAm, v.Aenderungsgrund)).ToListAsync(ct);
+        return new(a.Id, a.Nummer, a.Versionsnummer, a.Status, a.Partner, a.Kunde, a.Anfrage, a.Kundenreferenz, a.Betreuer, a.Angebotsdatum, a.GueltigBis, a.Sprache, a.Waehrung, a.Anschrift, a.Ansprechpartner,
+            a.AnsprechpartnerEMail, a.Zahlungsbedingung, a.Lieferbedingung, a.Kopftext, a.KopftextEigen, a.Fusstext, a.FusstextEigen, positionen,
+            new(a.Netto, positionen.Exists(p => p.Mengen.Count > 1), a.Angebotswert, a.Steuer, a.Endbetrag), a.Steuersatz,
+            new(abweichungen.Count(x => x > 0), groesste is { } g ? Math.Round(g, 2, MidpointRounding.AwayFromZero) : null, abweichungen.Count(x => x < 0), a.Mengenzeilen.Count(z => z is { Ausgangspreis: null, Preis: not null })),
+            new(gruende, Sperrt: false), entwurf ? await HinweiseAsync(a, ct) : [], a.Dokument is { } d ? new(d, a.Dokumentversion ?? 1, a.Pruefsumme, a.Demobeleg) : null,
+            Belegfaehig, a.AusgegebenVon, a.AusgegebenAm, a.Versandweg, a.Versandempfaenger, a.VersendetVon, a.VersendetAm, a.Aenderungsgrund, a.Verwerfungsgrund, versionen, a.ErstelltVon, a.GeaendertAm, a.Version);
+    }
+
+    public bool Belegfaehig => dienste.GetService<IBelegdruck>() is not null && dienste.GetService<Dms.Contracts.IDokumentablage>() is not null;
+
+    private static MengenzeileAusgabe Zeile(MengenzeileEintrag z, PositionEintrag p, Dictionary<string, string> einheiten)
+    {
+        var abweichung = z.Preis is { } preis ? Preisrechnung.Abweichung(z.Ausgangspreis, preis) : null;
+        return new(z.Id, z.Menge, z.Einheit, einheiten.GetValueOrDefault(z.Einheit, z.Einheit), z.Preiseinheit, z.Ausgangspreis, z.Nachlass, z.Preis, z.Preis / z.Preiseinheit, z.Wert,
+            abweichung is null or 0 ? null : Math.Round(abweichung.Value, 2, MidpointRounding.AwayFromZero),
+            z.Preis is not null ? null : p.Kalkulation is null ? "Der Preis fehlt." : $"{Angebotstext.Zahl(z.Menge)} {einheiten.GetValueOrDefault(z.Einheit, z.Einheit)} sind nicht kalkuliert.");
+    }
+
+    private async Task<NeuereKalkulation?> NeuerAsync(PositionEintrag p, IReadOnlyList<MengenzeileEintrag> zeilen, CancellationToken ct)
+    {
+        if (p.Kalkulation is not { } nummer || await KalkulationAsync(nummer, null, ct) is not { } k || k.Version <= p.Kalkulationsversion)
+        {
+            return null;
+        }
+        var preise = zeilen.Select(z => (Alt: z.Ausgangspreis, Neu: Neupreis(p, z, k) is { } g ? Preisrechnung.Ausgang(g, z.Preiseinheit) : (decimal?)null)).Where(x => x.Alt != x.Neu).ToList();
+        static string Preis(decimal? wert) => wert is { } w ? Angebotstext.Betrag(w) : "keiner";
+        return new(k.Version, $"neuere Version {k.Version} verfügbar, "
+            + (preise.Count == 0 ? "Preise unverändert" : $"Preis {Preis(preise[0].Alt)} → {Preis(preise[0].Neu)}{(preise.Count > 1 ? $" und {preise.Count - 1} weitere" : "")}"));
+    }
+
+    private async Task<IReadOnlyList<string>> PositionshinweiseAsync(PositionEintrag p, Dictionary<string, ArtikelInfo> artikel, CancellationToken ct)
+    {
+        List<string> hinweise = [];
+        if (p.Artikel is { } nr && artikel.GetValueOrDefault(nr) is { } a)
+        {
+            if (a.Gesperrt)
+            {
+                hinweise.Add($"Artikel {nr} ist gesperrt.");
+            }
+            // Die Indizes kommen mit dem zuletzt angelegten zuerst.
+            if (p.ArtikelIndex is { } index && a.Indizes?.TakeWhile(i => !string.Equals(i.Index, index, StringComparison.OrdinalIgnoreCase)).FirstOrDefault(i => i.Status != "Gesperrt") is { } neuer)
+            {
+                hinweise.Add($"Am Artikel gibt es Index {neuer.Index}; der Preis gilt für Index {index}.");
+            }
+        }
+        if (p.Art == Angebotspositionsart.Kalkulation && p.Kalkulation is { } k && await KalkulationAsync(k, p.Kalkulationsversion, ct) is { Preisstand: { } stand } && Heute().DayNumber - stand.DayNumber is var tage and > PreisstandAltTage)
+        {
+            hinweise.Add($"Materialpreise vom {Angebotstext.Tag(stand)} ({tage} Tage alt).");
+        }
+        return hinweise;
+    }
+
+    /// <summary>Was vor dem Ausgeben zu sehen sein muss: Fehlendes zuerst, dann Warnungen.</summary>
+    private async Task<IReadOnlyList<Hinweis>> HinweiseAsync(AngebotEintrag a, CancellationToken ct)
+    {
+        List<Hinweis> l = [.. Fehlendes(a, Heute()).Select(t => new Hinweis(Hinweisart.Fehlt, t))];
+        if (a.Partner is null)
+        {
+            l.Add(new(Hinweisart.Warnung, $"„{a.Kunde}“ ist keinem Kunden im Stamm zugeordnet. Unter BP09 zuordnen lassen und hier „Kundendaten neu übernehmen“, oder die Anschrift eingeben."));
+        }
+        else if (Kunden is { } kunden)
+        {
+            if (await kunden.PruefeAsync(a.Partner, Vorhaben.Angebot, ct) is { Zulaessigkeit: not Zulaessigkeit.Frei } befund)
+            {
+                l.Add(new(befund.Zulaessigkeit == Zulaessigkeit.Gesperrt ? Hinweisart.Fehlt : Hinweisart.Warnung, befund.Meldung ?? "Der Kunde ist gesperrt."));
+            }
+            if (await kunden.VorgabenAsync(new Kundenbezug(a.Partner), ct) is var vorgaben && vorgaben.FirstOrDefault(v => v.Art == Vorgabeart.Rezyklat) is { } rezyklat)
+            {
+                l.Add(new(Hinweisart.Warnung, $"Vorgabe des Kunden zum Rezyklat: {rezyklat.WertText}."));
+            }
+        }
+        List<string> offen = [.. new[] { a.Ansprechpartner is null ? "Ansprechpartner" : null, a.Zahlungsbedingung is null ? "Zahlungsbedingung" : null, a.Lieferbedingung is null ? "Lieferbedingung" : null }.OfType<string>()];
+        if (offen.Count > 0)
+        {
+            l.Add(new(Hinweisart.Information, $"Fehlt im Beleg: {string.Join(", ", offen)}."));
+        }
+        foreach (var g in a.Geordnet.SelectMany(p => angaben.Angaben(p).Fehlend.Select(was => (Was: was, p.Nummer))).GroupBy(x => x.Was, x => x.Nummer))
+        {
+            l.Add(new(Hinweisart.Warnung, $"{g.Key} fehlt im Beleg bei Position {string.Join(", ", g)}."));
+        }
+        if (a.Sprache != "de")
+        {
+            l.Add(new(Hinweisart.Information, $"Der Kunde hat die Belegsprache „{a.Sprache}“; das PDF ist vorerst deutsch."));
+        }
+        if (a.Anfrage is { } nummer && await MappeAsync(nummer, ct) is { } mappe)
+        {
+            var enthalten = a.Positionen.Select(p => p.Anfrageposition).OfType<int>().ToHashSet();
+            foreach (var p in mappe.Positionen.Where(p => !enthalten.Contains(p.Position)))
+            {
+                l.Add(Mappenstand.Anbietbar(p) ? new(Hinweisart.Information, $"Position {p.Position} der Anfrage ({p.Zeichnungsnummer}) ist freigegeben und fehlt im Angebot.", p.Position)
+                    : new(p.Status == Mappenpositionsstatus.NichtMachbar ? Hinweisart.Information : Hinweisart.Warnung, $"Position {p.Position} der Anfrage ({p.Zeichnungsnummer}) fehlt: {Mappenstand.Text(p.Status)}."));
+            }
+        }
+        return l;
+    }
+
+    /// <summary>Ohne diese Angaben gibt es keinen Beleg.</summary>
+    internal static List<string> Fehlendes(AngebotEintrag a, DateOnly heute)
+    {
+        List<string> l = [];
+        if (a.Anschrift.Length == 0)
+        {
+            l.Add("Die Anschrift des Kunden fehlt.");
+        }
+        if (Angebotsregeln.Abgelaufen(a.GueltigBis, heute))
+        {
+            l.Add($"„Gültig bis“ {Angebotstext.Tag(a.GueltigBis)} ist vorbei.");
+        }
+        if (a.Mengenzeilen.Count == 0)
+        {
+            l.Add("Das Angebot hat keine Position mit Preis.");
+        }
+        var ohne = a.Geordnet.Where(p => a.Zeilen(p).Any(z => z.Preis is null)).Select(p => p.Nummer.ToString(CultureInfo.InvariantCulture)).ToList();
+        if (ohne.Count > 0)
+        {
+            l.Add($"Preis fehlt bei Position {string.Join(", ", ohne)}. Menge entfernen, nachkalkulieren lassen oder den Preis eingeben.");
+        }
+        return l;
+    }
+
+    /// <summary>Name der Person für den Beleg; das Protokoll nennt den Anmeldenamen.</summary>
+    public async Task<string> PersonennameAsync(CancellationToken ct) =>
+        dienste.GetService<IBenutzerverzeichnis>() is { } verzeichnis && benutzer.Id is { } id && (await verzeichnis.PersonenAsync(ct)).FirstOrDefault(p => p.Id == id) is { } person
+            ? Kurz(person.Name, Angebotsregeln.NameMaxLaenge)! : Benutzername;
+
+    public string Benutzername => Kurz(benutzer.Name, Angebotsregeln.NameMaxLaenge)!;
+
+    internal static string? Kurz(string? text, int max) => text is null || text.Length <= max ? text : text[..max];
+}
+
+/// <summary>Einheit in der Auswahl freier Positionen.</summary>
+internal sealed record Einheitwahl(string Wert, string Text, int Nachkommastellen);

@@ -54,7 +54,12 @@ internal sealed class PartnerAuskunft(PartnerDbContext db) : IKundenAuskunft, IL
             p.Land, Laender.Sprache(p.Sprache, p.Land), p.Waehrung, Info(Vorbelegt(adressen, Adressart.Rechnung)), Info(Vorbelegt(adressen, Adressart.Liefer)),
             await ZahlungAsync(rolle.Zahlungsbedingung, ct), await LieferungAsync(rolle.Lieferbedingung, ct), WirksamerSteuerfall(p)?.ToString(), p.UstIdNr,
             new(Mindestwert.Wirksam(rolle.MindestauftragswertEuro, await EinstellungEndpunkte.StandardAsync(db, ct)), rolle.MindestauftragswertEuro is null ? Mindestwertherkunft.Standard : Mindestwertherkunft.Kunde),
-            await FruehereNummernAsync(p.Nummer, ct));
+            await FruehereNummernAsync(p.Nummer, ct))
+        {
+            Ansprechpartner = await AnsprechpartnerAsync(p.Id, ct),
+            BetreuerId = p.BetreuerId,
+            Betreuer = p.Betreuer,
+        };
     }
 
     async Task<LieferantInfo?> ILieferantenAuskunft.LesenAsync(string nummer, CancellationToken ct)
@@ -171,14 +176,19 @@ internal sealed class PartnerAuskunft(PartnerDbContext db) : IKundenAuskunft, IL
         return [.. treffer.Select(p => new Partnertreffer(p.Nummer, p.Name, p.Plz, p.Ort, p.Rollen.ToDictionary(r => Enum.Parse<Partnerrolle>(r.Rolle), r => Enum.Parse<Rollenstatus>(r.Status))))];
     }
 
+    private async Task<IReadOnlyList<AnsprechpartnerInfo>> AnsprechpartnerAsync(Guid partner, CancellationToken ct) =>
+        [.. (await db.Ansprechpartner.AsNoTracking().Where(a => a.PartnerId == partner && !a.Inaktiv && a.AnonymisiertAm == null).ToListAsync(ct))
+            .Select(a => new AnsprechpartnerInfo(a.Nummer, a.Name, a.Telefon ?? a.Mobil, a.EMail, a.Sprache, PartnerEndpunkte.Liste(a.VorgabeFuer).Contains(nameof(Empfangsbeleg.Angebot))))
+            .OrderByDescending(a => a.VorgabeAngebot).ThenBy(a => a.Nummer)];
+
     private async Task<ZahlungsbedingungInfo?> ZahlungAsync(string? schluessel, CancellationToken ct) =>
         schluessel is not null && await db.Bedingungen.AsNoTracking().FirstOrDefaultAsync(b => b.Art == BedingungEintrag.Zahlung && b.Schluessel == schluessel, ct) is { } b
-            ? new(b.Schluessel, b.Bezeichnung, b.TageNetto ?? 0, b.SkontoProzent, b.SkontoTage)
+            ? new(b.Schluessel, b.Bezeichnung, b.TageNetto ?? 0, b.SkontoProzent, b.SkontoTage) { Belegtext = b.Belegtext, BelegtextEn = b.BelegtextEn }
             : null;
 
     private async Task<LieferbedingungInfo?> LieferungAsync(string? schluessel, CancellationToken ct) =>
         schluessel is not null && await db.Bedingungen.AsNoTracking().FirstOrDefaultAsync(b => b.Art == BedingungEintrag.Lieferung && b.Schluessel == schluessel, ct) is { } b
-            ? new(b.Schluessel, b.Bezeichnung, b.Ort)
+            ? new(b.Schluessel, b.Bezeichnung, b.Ort) { Belegtext = b.Belegtext, BelegtextEn = b.BelegtextEn }
             : null;
 
     private static AdresseInfo? Info(AdresseEintrag? a) =>

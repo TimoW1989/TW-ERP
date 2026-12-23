@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using TwErp.Dms.Contracts;
 using TwErp.Druck.Contracts;
 using TwErp.Kernel.Objekte;
@@ -152,7 +153,7 @@ public sealed class DruckDatenbankTests(DatenbankFixture db) : IClassFixture<Dat
 
     // ---- Abgelegter Beleg ----
 
-    /// <summary>Steht für das spätere Modul Angebot: ein Objekt, an dem abgelegt werden darf.</summary>
+    /// <summary>Steht für das Modul Angebot: ein Objekt mit freier Nummer, an dem abgelegt werden darf.</summary>
     private sealed class Testangebot : IDokumentobjekt
     {
         public string Modul => "angebot";
@@ -166,7 +167,7 @@ public sealed class DruckDatenbankTests(DatenbankFixture db) : IClassFixture<Dat
     [DatenbankFact]
     public async Task Abgelegter_Beleg_bleibt_unveraendert_und_ist_wiederzufinden()
     {
-        await using var host = db.Factory.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddScoped<IDokumentobjekt, Testangebot>()));
+        await using var host = db.Factory.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.RemoveAll<IDokumentobjekt>().AddScoped<IDokumentobjekt, Testangebot>()));
         using var c = host.Als(Systemrollen.Administrator);
         var objekt = new Objektbezug("angebot", "Angebot", "A-1001");
         var beleg = new Beleg(Belegart.Angebot, "A-1001", new(2026, 3, 5)) { Anschrift = ["Kunde GmbH"], Positionen = [new("10", "Halterung", [], [])] };

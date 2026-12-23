@@ -1,0 +1,326 @@
+using System.Globalization;
+using TwErp.Angebot.Domain;
+using TwErp.Kernel.Data;
+using TwErp.Partner.Contracts;
+
+namespace TwErp.Angebot.Persistenz;
+
+/// <summary>Gemeinsame Felder: Id und Optimistic Concurrency.</summary>
+internal interface IVersioniert
+{
+    Guid Id { get; }
+
+    /// <summary>Steigt mit jeder Änderung um 1.</summary>
+    int Version { get; set; }
+}
+
+/// <summary>
+/// Tabelle <c>angebot.angebot</c>: eine Zeile je Version. Ab der Ausgabe ändert sich nur noch der Status; Anschrift, Bedingungen, Texte und Preise sind ein
+/// Abbild und folgen dem Kundenstamm und der Kalkulation nicht.
+/// </summary>
+[Protokolliert(Art, Schluessel = nameof(Kennung))]
+internal sealed class AngebotEintrag : IMandantEigen, IVersioniert
+{
+    /// <summary>Objektart im Änderungsprotokoll und bei den Dokumenten.</summary>
+    public const string Art = "Angebot";
+
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    /// <summary>Bleibt über alle Versionen gleich.</summary>
+    [NichtProtokolliert]
+    public string Nummer { get; set; } = "";
+
+    [NichtProtokolliert]
+    public int Versionsnummer { get; set; }
+
+    /// <summary>Fachlicher Schlüssel „2000001/2“.</summary>
+    public string Kennung => Angebotsregeln.Kennung(Nummer, Versionsnummer);
+
+    public Angebotsstatus Status { get; set; }
+
+    /// <summary>Partnernummer; null, solange der Kunde der Anfrage nur ein Name ist.</summary>
+    [AuchBeimAnlegen]
+    public string? Partner { get; set; }
+
+    public string Kunde { get; set; } = "";
+
+    /// <summary>Nummer der Anfragemappe im Modul Kalkulation. Sie ist die Anfrage; hier entsteht keine zweite.</summary>
+    [AuchBeimAnlegen]
+    public int? Anfrage { get; set; }
+
+    public string? Kundenreferenz { get; set; }
+
+    [NichtProtokolliert]
+    public Guid? BetreuerId { get; set; }
+
+    public string? Betreuer { get; set; }
+
+    public DateOnly Angebotsdatum { get; set; }
+
+    [AuchBeimAnlegen]
+    public DateOnly GueltigBis { get; set; }
+
+    /// <summary>Belegsprache des Kunden (ISO 639-1). Gedruckt wird bis Paket 4 deutsch.</summary>
+    [NichtProtokolliert]
+    public string Sprache { get; set; } = "de";
+
+    public string Waehrung { get; set; } = "EUR";
+
+    /// <summary>Empfänger, eine Angabe je Zeile.</summary>
+    public string Anschrift { get; set; } = "";
+
+    /// <summary>Person beim Kunden.</summary>
+    [Feldberechtigung(PartnerFeldrechte.AnsprechpartnerSehen)]
+    public string? Ansprechpartner { get; set; }
+
+    [Feldberechtigung(PartnerFeldrechte.AnsprechpartnerSehen)]
+    public string? AnsprechpartnerEMail { get; set; }
+
+    /// <summary>Text, wie er im Beleg steht.</summary>
+    [Feldberechtigung(PartnerFeldrechte.KonditionenSehen)]
+    public string? Zahlungsbedingung { get; set; }
+
+    [Feldberechtigung(PartnerFeldrechte.KonditionenSehen)]
+    public string? Lieferbedingung { get; set; }
+
+    [Feldberechtigung(PartnerFeldrechte.KonditionenSehen)]
+    public string? Steuerfall { get; set; }
+
+    [OhneWert]
+    public string? Kopftext { get; set; }
+
+    /// <summary>Von Hand geändert; sonst folgt der Text dem Textbaustein und den Angaben im Kopf, solange die Version ein Entwurf ist.</summary>
+    [NichtProtokolliert]
+    public bool KopftextEigen { get; set; }
+
+    [OhneWert]
+    public string? Fusstext { get; set; }
+
+    [NichtProtokolliert]
+    public bool FusstextEigen { get; set; }
+
+    /// <summary>In %; gesetzt, wenn der Beleg Steuer und Endbetrag zeigt.</summary>
+    [NichtProtokolliert]
+    public decimal? Steuersatz { get; set; }
+
+    /// <summary>Schnappschuss der Summe (<see cref="Angebotssumme"/>); null bei Staffeln oder fehlenden Preisen.</summary>
+    public decimal? Netto { get; set; }
+
+    [NichtProtokolliert]
+    public decimal Angebotswert { get; set; }
+
+    [NichtProtokolliert]
+    public decimal? Steuer { get; set; }
+
+    [NichtProtokolliert]
+    public decimal? Endbetrag { get; set; }
+
+    /// <summary>Abgelegtes PDF im Modul Dokumente (F2); null im Entwurf und ohne Belegdienst.</summary>
+    [NichtProtokolliert]
+    public Guid? Dokument { get; set; }
+
+    [NichtProtokolliert]
+    public int? Dokumentversion { get; set; }
+
+    /// <summary>Der Belegdienst hat das PDF als Demobeleg gekennzeichnet; es gilt nicht.</summary>
+    [NichtProtokolliert]
+    public bool Demobeleg { get; set; }
+
+    /// <summary>SHA-256 des PDF.</summary>
+    public string? Pruefsumme { get; set; }
+
+    [NichtProtokolliert]
+    public string? AusgegebenVon { get; set; }
+
+    [NichtProtokolliert]
+    public DateTimeOffset? AusgegebenAm { get; set; }
+
+    public Versandweg? Versandweg { get; set; }
+
+    [Feldberechtigung(PartnerFeldrechte.AnsprechpartnerSehen)]
+    public string? Versandempfaenger { get; set; }
+
+    [NichtProtokolliert]
+    public string? VersendetVon { get; set; }
+
+    [NichtProtokolliert]
+    public DateTimeOffset? VersendetAm { get; set; }
+
+    /// <summary>Warum es diese Version gibt.</summary>
+    [AuchBeimAnlegen]
+    public string? Aenderungsgrund { get; set; }
+
+    public string? Verwerfungsgrund { get; set; }
+
+    [NichtProtokolliert]
+    public string ErstelltVon { get; set; } = "";
+
+    /// <summary>Suchspalte, von der Datenbank berechnet.</summary>
+    [NichtProtokolliert]
+    public string Suche { get; private set; } = "";
+
+    public DateTimeOffset ErstelltAm { get; set; }
+
+    public DateTimeOffset GeaendertAm { get; set; }
+
+    public int Version { get; set; }
+
+    public ICollection<PositionEintrag> Positionen { get; init; } = [];
+
+    /// <summary>Alle Mengenzeilen; sie hängen für das Änderungsprotokoll am Kopf und nennen ihre Position.</summary>
+    public ICollection<MengenzeileEintrag> Mengenzeilen { get; init; } = [];
+
+    public IEnumerable<PositionEintrag> Geordnet => Positionen.OrderBy(p => p.Nummer);
+
+    public IReadOnlyList<MengenzeileEintrag> Zeilen(PositionEintrag p) => [.. Mengenzeilen.Where(m => m.PositionId == p.Id).OrderBy(m => m.Menge)];
+
+    /// <summary>Summen neu rechnen; der Schnappschuss folgt immer den Zeilen.</summary>
+    public void Summieren()
+    {
+        var s = Summenregel.Berechne(Positionen.Select(p => new Wertposition([.. Zeilen(p).Select(z => z.Wert)])), Steuersatz);
+        (Netto, Angebotswert, Steuer, Endbetrag) = (s.Netto, s.Angebotswert, s.Steuer, s.Endbetrag);
+    }
+}
+
+/// <summary>Tabelle <c>angebot.position</c>.</summary>
+[ProtokollTeil("Position", Bezeichner = nameof(Nummer))]
+internal sealed class PositionEintrag
+{
+    public Guid Id { get; set; }
+
+    public Guid AngebotId { get; set; }
+
+    [NichtProtokolliert]
+    public int Nummer { get; set; }
+
+    public Angebotspositionsart Art { get; set; }
+
+    /// <summary>Position der Anfragemappe, aus der sie stammt.</summary>
+    [NichtProtokolliert]
+    public int? Anfrageposition { get; set; }
+
+    public string? Artikel { get; set; }
+
+    /// <summary>Immer zusammen mit dem Artikel (F5).</summary>
+    public string? ArtikelIndex { get; set; }
+
+    public string? Zeichnungsnummer { get; set; }
+
+    public string? KundenSachnummer { get; set; }
+
+    public string Bezeichnung { get; set; } = "";
+
+    /// <summary>Artikelart beim Übernehmen; null bei freien Positionen.</summary>
+    [NichtProtokolliert]
+    public string? Artikelart { get; set; }
+
+    /// <summary>Kurzname und Nummer, Stand beim Übernehmen (<see cref="IPositionsangaben"/>).</summary>
+    public string? Werkstoff { get; set; }
+
+    /// <summary>Laut Zeichnung, Stand beim Übernehmen.</summary>
+    public string? Oberflaeche { get; set; }
+
+    /// <summary>Je Stück laut Zeichnung, Stand beim Übernehmen.</summary>
+    public decimal? GewichtKg { get; set; }
+
+    public string? Text { get; set; }
+
+    /// <summary>Arbeitstage.</summary>
+    public int? LieferzeitAt { get; set; }
+
+    /// <summary>Herkunft der Preise: Nummer und Version der Kalkulation.</summary>
+    public int? Kalkulation { get; set; }
+
+    public int? Kalkulationsversion { get; set; }
+
+    /// <summary>Woher ein Preis von Hand kommt; Pflicht, wenn es keinen kalkulierten gibt.</summary>
+    public string? Preisgrund { get; set; }
+}
+
+/// <summary>Tabelle <c>angebot.mengenzeile</c>: Menge mit Preis; mehrere je Position sind Staffeln.</summary>
+[ProtokollTeil("Menge", Bezeichner = nameof(Kurztext))]
+internal sealed class MengenzeileEintrag
+{
+    public Guid Id { get; set; }
+
+    public Guid AngebotId { get; set; }
+
+    [NichtProtokolliert]
+    public Guid PositionId { get; set; }
+
+    [NichtProtokolliert]
+    public int Positionsnummer { get; set; }
+
+    [NichtProtokolliert]
+    public decimal Menge { get; set; }
+
+    [NichtProtokolliert]
+    public string Einheit { get; set; } = "STK";
+
+    public string Kurztext => string.Create(CultureInfo.InvariantCulture, $"{Positionsnummer}/{Menge:0.######}");
+
+    public int Preiseinheit { get; set; } = 1;
+
+    /// <summary>Kalkulierter Preis je Einheit, ungerundet; null ohne Kalkulation zu dieser Menge.</summary>
+    [NichtProtokolliert]
+    public decimal? Grundpreis { get; set; }
+
+    /// <summary>Kalkulierter Preis je Preiseinheit auf Cent; daran misst sich die Abweichung.</summary>
+    [AuchBeimAnlegen]
+    public decimal? Ausgangspreis { get; set; }
+
+    /// <summary>Eingegebener Nachlass in %; null, wenn der Preis von Hand oder unverändert ist.</summary>
+    [AuchBeimAnlegen]
+    public decimal? Nachlass { get; set; }
+
+    /// <summary>Preis je Preiseinheit auf Cent; null = noch keiner.</summary>
+    [AuchBeimAnlegen]
+    public decimal? Preis { get; set; }
+
+    public decimal? Wert { get; set; }
+
+    /// <summary>Preis vom Ausgangspreis verschieden oder ohne ihn.</summary>
+    public bool Abweichend => Preis is not null && Preis != Ausgangspreis;
+
+    /// <summary>Ausgangspreis zur Preiseinheit; mit Nachlass auch der Preis. Ein Preis von Hand bleibt.</summary>
+    public void Rechnen(decimal? preisVonHand)
+    {
+        Ausgangspreis = Grundpreis is { } g ? Preisrechnung.Ausgang(g, Preiseinheit) : null;
+        Preis = Ausgangspreis is { } a && Nachlass is { } n ? Preisrechnung.MitNachlass(a, n) : preisVonHand ?? Ausgangspreis;
+        Wert = Preis is { } p ? Preisrechnung.Positionswert(p, Menge, Preiseinheit) : null;
+    }
+}
+
+/// <summary>Tabelle <c>angebot.einstellung</c>: höchstens ein Satz je Mandant; ohne ihn gelten die Vorgaben ab Werk.</summary>
+[Protokolliert("Angebotseinstellung", Schluessel = nameof(MandantNummer))]
+internal sealed class EinstellungEintrag : IMandantEigen, IVersioniert
+{
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    [AuchBeimAnlegen]
+    public int GueltigkeitTage { get; set; } = Angebotsregeln.GueltigkeitTage;
+
+    /// <summary>Aus: nur Nettopreise mit Hinweis. An: Steuer und Endbetrag, wenn der Steuerfall des Kunden „Inland“ ist und das Angebot eine Summe hat.</summary>
+    [AuchBeimAnlegen]
+    public bool EndbetragAusweisen { get; set; }
+
+    [AuchBeimAnlegen]
+    public decimal Steuersatz { get; set; } = 19m;
+
+    /// <summary>Grenzen der Freigabe; geprüft und angezeigt, gesperrt wird ab Paket 3.</summary>
+    [AuchBeimAnlegen]
+    public decimal FreigabeAbWert { get; set; } = Freigabegrenzen.AbWerk.AngebotswertEuro;
+
+    [AuchBeimAnlegen]
+    public decimal FreigabeAbNachlass { get; set; } = Freigabegrenzen.AbWerk.NachlassProzent;
+
+    public DateTimeOffset GeaendertAm { get; set; }
+
+    public int Version { get; set; }
+
+    public Freigabegrenzen Grenzen => new(FreigabeAbWert, FreigabeAbNachlass);
+}

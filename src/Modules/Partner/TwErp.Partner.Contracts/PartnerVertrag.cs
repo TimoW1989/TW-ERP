@@ -73,10 +73,28 @@ public sealed record AdresseInfo(int Nummer, string? Bezeichnung, string? Empfae
     string? Anlieferzeiten, string? Fahrerhinweis);
 
 /// <summary>Zahlungsbedingung aus dem Katalog des Mandanten.</summary>
-public sealed record ZahlungsbedingungInfo(string Schluessel, string Bezeichnung, int TageNetto, decimal? SkontoProzent, int? SkontoTage);
+public sealed record ZahlungsbedingungInfo(string Schluessel, string Bezeichnung, int TageNetto, decimal? SkontoProzent, int? SkontoTage)
+{
+    /// <summary>Text für den Beleg; null, solange keiner gepflegt ist (dann steht dort die Bezeichnung).</summary>
+    public string? Belegtext { get; init; }
+
+    public string? BelegtextEn { get; init; }
+}
 
 /// <summary>Lieferbedingung aus dem Katalog des Mandanten.</summary>
-public sealed record LieferbedingungInfo(string Schluessel, string Bezeichnung, string? Ort);
+public sealed record LieferbedingungInfo(string Schluessel, string Bezeichnung, string? Ort)
+{
+    /// <summary>Text für den Beleg; null, solange keiner gepflegt ist (dann steht dort die Bezeichnung).</summary>
+    public string? Belegtext { get; init; }
+
+    public string? BelegtextEn { get; init; }
+}
+
+/// <summary>Person beim Kunden, an die ein Beleg geht.</summary>
+/// <param name="Nummer">Laufende Nummer beim Partner; zusammen mit der Partnernummer der fachliche Schlüssel.</param>
+/// <param name="Sprache">Eigene Belegsprache (ISO 639-1), sonst null.</param>
+/// <param name="VorgabeAngebot">„Vorgabe für Angebot“ ist gesetzt.</param>
+public sealed record AnsprechpartnerInfo(int Nummer, string Name, [property: Feldrecht(PartnerFeldrechte.AnsprechpartnerSehen)] string? Telefon, [property: Feldrecht(PartnerFeldrechte.AnsprechpartnerSehen)] string? EMail, string? Sprache, bool VorgabeAngebot);
 
 public enum Mindestwertherkunft
 {
@@ -104,7 +122,16 @@ public sealed record KundeInfo(string Nummer, string? ErsetztFuer, string Name, 
     [property: Feldrecht(PartnerFeldrechte.KonditionenSehen)] LieferbedingungInfo? Lieferbedingung,
     [property: Feldrecht(PartnerFeldrechte.KonditionenSehen)] string? Steuerfall,
     [property: Feldrecht(PartnerFeldrechte.KonditionenSehen)] string? UstIdNr,
-    [property: Feldrecht(PartnerFeldrechte.KonditionenSehen)] MindestauftragswertInfo Mindestauftragswert, IReadOnlyList<string> FruehereNummern);
+    [property: Feldrecht(PartnerFeldrechte.KonditionenSehen)] MindestauftragswertInfo Mindestauftragswert, IReadOnlyList<string> FruehereNummern)
+{
+    /// <summary>Wählbare Ansprechpartner, „Vorgabe für Angebot“ zuerst; inaktive und anonymisierte fehlen.</summary>
+    [Feldrecht(PartnerFeldrechte.AnsprechpartnerSehen)]
+    public IReadOnlyList<AnsprechpartnerInfo> Ansprechpartner { get; init; } = [];
+
+    public Guid? BetreuerId { get; init; }
+
+    public string? Betreuer { get; init; }
+}
 
 /// <summary>Lieferant, Fremdbearbeiter oder Spediteur.</summary>
 /// <param name="Rollen">Seine Rollen ohne „Kunde“.</param>

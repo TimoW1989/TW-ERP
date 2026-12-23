@@ -13,6 +13,14 @@ public static class KalkulationFeldrechte
     public const string Preisgrenze = "kalkulation.preisgrenze.sehen";
 }
 
+/// <summary>Berechtigungen der Kalkulation, die ein Belegmodul prüft, bevor es Mappe oder Preise für einen Benutzer liest.</summary>
+public static class KalkulationRechte
+{
+    public const string AnfrageSehen = "kalkulation.anfrage.sehen";
+
+    public const string KalkulationSehen = "kalkulation.kalkulation.sehen";
+}
+
 /// <summary>Preis einer Staffelmenge aus dem Stand der Freigabe.</summary>
 /// <param name="PreisJePreiseinheit">Belegwert auf Cent.</param>
 /// <param name="Positionswert">Preis × Menge / Preiseinheit auf Cent.</param>
@@ -23,7 +31,11 @@ public sealed record KalkulierteStaffel(
     decimal PreisJePreiseinheit,
     decimal Positionswert,
     [property: Feldrecht(KalkulationFeldrechte.Details)] decimal Herstellkosten,
-    [property: Feldrecht(KalkulationFeldrechte.Preisgrenze)] decimal? Preisgrenze);
+    [property: Feldrecht(KalkulationFeldrechte.Preisgrenze)] decimal? Preisgrenze)
+{
+    /// <summary>Verkaufspreis der ganzen Staffelmenge, ungerundet: Grundlage für einen Beleg mit anderer Preiseinheit, ohne einen gerundeten Preis noch einmal zu runden.</summary>
+    public decimal VerkaufspreisUngerundet { get; init; }
+}
 
 /// <summary>Einmalkosten, die nicht im Stückpreis stecken und im Angebot als eigene Zeile stehen.</summary>
 /// <param name="Art">Programmierung, Vorrichtung, Werkzeug, Erstmuster oder Sonstiges.</param>
@@ -35,7 +47,7 @@ public sealed record KalkulierteEinmalkosten(string Art, string Bezeichnung, str
 /// <param name="Version">Laufende Versionsnummer („12/2“); Belege speichern Nummer und Version.</param>
 /// <param name="Abgeloest">Eine neuere Version ist freigegeben; bestehende Belege behalten diese.</param>
 /// <param name="Artikel">Artikelnummer (Leitplanke F5), zusammen mit <paramref name="Index"/>.</param>
-/// <param name="Kunde">Kunde als Text, bis es das Modul Partner gibt.</param>
+/// <param name="Kunde">Kunde als Text; die Partnernummer dazu steht in <see cref="Partner"/>.</param>
 /// <param name="Hauptmenge">Menge, für die der Kopf rechnet; sie steht auch in <paramref name="Staffel"/>.</param>
 public sealed record KalkulationInfo(
     int Nummer,
@@ -50,7 +62,20 @@ public sealed record KalkulationInfo(
     IReadOnlyList<KalkulierteStaffel> Staffel,
     IReadOnlyList<KalkulierteEinmalkosten> Einmalkosten,
     DateTimeOffset FreigegebenAm,
-    string FreigegebenVon);
+    string FreigegebenVon)
+{
+    /// <summary>Partnernummer zum <see cref="Kunde"/>; null, solange er nur als Name dasteht.</summary>
+    public string? Partner { get; init; }
+
+    /// <summary>Lieferzeit in Arbeitstagen aus der jüngsten Anfrage mit dieser Kalkulation; null, wenn dort keine steht.</summary>
+    public int? LieferzeitAt { get; init; }
+
+    /// <summary>Ältester Stand der Materialpreise, mit denen gerechnet ist; null ohne Material mit Preisstand.</summary>
+    public DateOnly? Preisstand { get; init; }
+
+    /// <summary>Einsatzgewicht je Stück bei der Hauptmenge einschließlich Verschnitt, ungerundet; null, wenn es für ein Material fehlt.</summary>
+    public decimal? MaterialgewichtKg { get; init; }
+}
 
 /// <summary>
 /// Freigegebene Kalkulationen des aktiven Mandanten, z. B. für das Angebot. Versionen in Arbeit und verworfene kommen nie heraus. Alle
@@ -66,6 +91,53 @@ public interface IKalkulationAuskunft
 
     /// <summary>Geltende freigegebene Versionen zu einem Artikel, neueste Freigabe zuerst; mit <paramref name="index"/> nur für diesen Index.</summary>
     Task<IReadOnlyList<KalkulationInfo>> ZuArtikelAsync(string artikel, string? index = null, CancellationToken ct = default);
+}
+
+/// <summary>Status einer Anfragemappe.</summary>
+public enum Mappenstatus
+{
+    Offen,
+    Angeboten,
+    Verloren,
+    Abgelehnt,
+}
+
+/// <summary>Stand einer Position der Mappe; anbieten lässt sich nur <see cref="Freigegeben"/>.</summary>
+public enum Mappenpositionsstatus
+{
+    Offen,
+    InArbeit,
+    Kalkuliert,
+    Freigegeben,
+    Rueckfrage,
+    NichtMachbar,
+}
+
+/// <summary>Position einer Anfragemappe ohne Preise und Kosten.</summary>
+/// <param name="Mengen">Angefragte Mengen aufsteigend, die Hauptmenge eingeschlossen.</param>
+/// <param name="LieferzeitAt">Unsere Lieferzeit in Arbeitstagen.</param>
+/// <param name="FreigegebeneVersion">Geltende freigegebene Version der Kalkulation; null, solange es keine gibt.</param>
+/// <param name="Ablehnung">Warum die Position nicht machbar ist (Klartext), sonst null.</param>
+public sealed record Mappenposition(int Position, string Artikel, string Index, bool IndexOffen, string Zeichnungsnummer, string Bezeichnung, string? KundenSachnummer, string? Werkstoff,
+    IReadOnlyList<int> Mengen, int Hauptmenge, DateOnly? Wunschtermin, int? LieferzeitAt, Mappenpositionsstatus Status, int? Kalkulation, int? FreigegebeneVersion, string? Ablehnung)
+{
+    /// <summary>Oberfläche oder Behandlung, wie sie auf der Zeichnung steht; null, wenn sie niemand angegeben hat.</summary>
+    public string? Oberflaeche { get; init; }
+
+    /// <summary>Gewicht je Stück laut Zeichnung.</summary>
+    public decimal? GewichtKg { get; init; }
+}
+
+/// <summary>Anfrage eines Kunden mit ihren Teilen. Sie ist die einzige Anfrage im System; das Angebot verweist auf ihre Nummer.</summary>
+/// <param name="Partner">Partnernummer; null, solange der Kunde nur als Name dasteht.</param>
+public sealed record Mappeninfo(int Nummer, Mappenstatus Status, string Kunde, string? Partner, string? Kundenreferenz, DateOnly Eingang, DateOnly? Angebotsfrist, DateOnly? Wunschtermin,
+    Guid? VertriebId, string? Vertrieb, IReadOnlyList<Mappenposition> Positionen);
+
+/// <summary>Anfragemappen des aktiven Mandanten für das Angebot. Preise liefert <see cref="IKalkulationAuskunft"/> zu Nummer und Version der Kalkulation.</summary>
+public interface IAnfragemappe
+{
+    /// <summary>Mappe zur Nummer in jedem Status; null, wenn es sie nicht gibt.</summary>
+    Task<Mappeninfo?> LesenAsync(int nummer, CancellationToken ct = default);
 }
 
 /// <summary>Eine Version einer Kalkulation wurde freigegeben. Preise holt sich der Empfänger über <see cref="IKalkulationAuskunft"/>.</summary>

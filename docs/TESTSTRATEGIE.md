@@ -556,6 +556,21 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Migration zurück und vor; Auskunft bei 200 Listen und 50.000 Zeilen unter 50 ms (Median) | `PreiseDatenbankTests` |
 | Bedienung mit Tastatur, Konflikt, Rollen; axe und Bilder hell/dunkel, auch 1280 px | `preise.test.ts`, `e2e/preise.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/preise.visual.ts` (Ansichten in `e2e/preise-ansichten.ts`) |
 
+## Angebote (`angebot`, Paket V und 1)
+
+| Kriterium | Test |
+|---|---|
+| Rechenbeispiele 1 bis 9 des Konzepts mit Rechenweg im Kommentar | `PreisrechnungTests` |
+| Summe = Summe der zählenden Positionswerte, Alternativen ändern sie nie; Nachlass und Preis ineinander umrechenbar; Freigabegründe monoton; nur erlaubte Statuswechsel | `PreisrechnungEigenschaftsTests` (FsCheck) |
+| Beleg trägt dieselben Zahlen wie das Angebot; Staffel ohne Summe; Endbetrag nur mit Schalter | `BelegTests`; das abgelegte PDF gelesen: `AngebotDatenbankTests` „Ausgeben…“ |
+| Aus der Mappe ohne Eingabe, Preise bis zum Einzelwert von Hand; gleichzeitige Klicks ein Angebot; zwei Bearbeiter; `/rechnen` = Sichern | `AngebotDatenbankTests` |
+| Werkstoff mit Nummer, Oberfläche, Zeichnung mit Index und Gewicht je Position; nie die Artikelnummer als Zeichnung; Fehlendes warnt; spätere Änderung der Anfrage ändert das Angebot nicht | `PositionsangabenTests`, `AngebotDatenbankTests` „Werkstoff…“ |
+| Ausgegeben unveränderlich über jeden Weg, Versionen, PDF bytegleich; neuere Kalkulation erst auf Wunsch | `AngebotDatenbankTests` |
+| Kosten und Zuschläge in keiner Antwort, keinem Fehler, keinem Protokoll; Preise ändern nur mit Recht; Rechte je Rolle | `AngebotDatenbankTests`, `AngebotHostTests`, `EndpunktschutzTests` |
+| Auftragssperre warnt, Stammsatzsperre hält an; Löschschutz; Mandanten; Migration vom vorigen Stand mit Daten | `AngebotDatenbankTests` |
+| Verträge `IAnfragemappe`, `KalkulationInfo`, `KundeInfo` | `VertragTests`, `AngebotDatenbankTests` „Vertraege…“ |
+| Weg Anfrage bis PDF, Tastatur, Konflikt, Rolle; axe und Bilder hell/dunkel, auch 1280 px | `angebot.test.ts`, `Angebotspositionen.test.tsx`, `e2e/angebot.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/angebot.visual.ts` (Ansichten in `e2e/angebot-ansichten.ts`) |
+
 ## Datenbankverbindungen und unerwartete Fehler
 
 | Kriterium | Test |

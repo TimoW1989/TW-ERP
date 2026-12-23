@@ -1350,5 +1350,65 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vk-ergebnis p { margin: 0; }
 .tw-vk-ergebnis[aria-busy="true"] .tw-vk-preis { color: var(--ink-muted); }
 .tw-vk-preis strong { font-size: var(--text-figure-size); line-height: var(--text-figure-line); font-variant-numeric: tabular-nums; }
+
+/* Angebot (VA22): Positionen über die Breite, Summe und Prüfpunkte schmal daneben */
+.tw-va-body { grid-template-columns: minmax(0, 1fr) 336px; }
+.tw-va-body > .tw-col-main > .tw-form { gap: var(--space-4); }
+.tw-va-kopf { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tw-va-texte { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tw-va-texte > .tw-field-wide { grid-column: auto; }
+.tw-va-spalte { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.tw-va-zeilen { min-width: 820px; table-layout: fixed; }
+.tw-va-zeilen td { vertical-align: baseline; }
+.tw-va-zeilen tbody > tr:not(:last-child) > td { border-bottom: 0; }
+.tw-va-zeilen > * > tr > :is(th, td) { padding-left: var(--space-1); padding-right: var(--space-1); }
+.tw-va-zeilen thead :nth-child(1) { width: 44px; }
+.tw-va-zeilen thead :nth-child(3) { width: 76px; }
+.tw-va-zeilen thead :nth-child(4) { width: 64px; }
+.tw-va-zeilen thead :nth-child(5) { width: 84px; }
+.tw-va-zeilen thead :nth-child(6) { width: 92px; }
+.tw-va-zeilen thead :nth-child(7) { width: 100px; }
+.tw-va-zeilen thead :nth-child(8) { width: 76px; }
+.tw-va-zeilen thead :nth-child(9) { width: 100px; }
+.tw-va-zeilen thead :nth-child(10) { width: 116px; }
+.tw-va-zeilen[aria-busy="true"] strong { color: var(--ink-muted); }
+.tw-va-herkunft { display: block; padding-left: var(--space-1); }
+.tw-va-textzelle, .tw-va-fest, .tw-va-angaben dd { white-space: pre-line; }
+.tw-va-fest { font-weight: 400; color: var(--ink); }
+.tw-va-mehr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2) var(--space-3); align-items: start; padding: var(--space-1) 0 var(--space-2); }
+.tw-va-mehr > .tw-label { display: flex; flex-direction: column; gap: var(--space-1); }
+.tw-va-mehr .tw-input-cell { font-weight: 400; }
+.tw-va-mehr > .tw-btn { align-self: end; justify-self: start; }
+.tw-va-fehlliste { margin: 0; padding-left: var(--space-4); }
+.tw-va-body textarea.tw-input { height: auto; padding: var(--space-1) var(--space-2); resize: vertical; }
+.tw-va-body .tw-control:has(textarea) { height: auto; }
+.tw-va-text { grid-column: span 2; grid-row: span 2; }
+.tw-va-hinweis { margin: 0 0 var(--space-1); color: var(--warning); }
+.tw-va-abweichung { color: var(--warning); }
+.tw-va-vorgabe { align-self: flex-start; }
+.tw-va-summe { display: flex; flex-direction: column; gap: var(--space-2); }
+.tw-va-summe p { margin: 0; }
+.tw-va-summe + * { margin-top: var(--space-3); }
+.tw-va-summe[aria-busy="true"] strong { color: var(--ink-muted); }
+.tw-va-punkt { display: flex; align-items: flex-start; gap: var(--space-2); }
+.tw-va-version { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1) var(--space-2); }
+.tw-va-version > .tw-caption { grid-column: 1 / -1; }
+.tw-va-angaben { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3) var(--space-4); margin: 0; }
+.tw-va-angaben dd { margin: 0; }
+/* Schmaler Bildschirm: Die Bezeichnung behält Platz, dafür rücken Zahlenspalten und Nebenspalte zusammen. */
+@media (max-width: 1400px) {
+  .tw-va-body { grid-template-columns: minmax(0, 1fr) 260px; }
+  .tw-va-zeilen { min-width: 900px; }
+  .tw-va-zeilen thead :nth-child(3) { width: 64px; }
+  .tw-va-zeilen thead :nth-child(5) { width: 64px; }
+  .tw-va-zeilen thead :nth-child(6) { width: 68px; }
+  .tw-va-zeilen thead :nth-child(7) { width: 80px; }
+  .tw-va-zeilen thead :nth-child(8) { width: 68px; }
+  .tw-va-zeilen thead :nth-child(9) { width: 80px; }
+  .tw-va-zeilen thead :nth-child(10) { width: 80px; }
+}
+@media (max-width: 1100px) {
+  .tw-va-body { grid-template-columns: minmax(0, 1fr); }
+}
 .tw-bd-mindest { align-items: flex-start; }
 .tw-bd-mindest > .tw-btn { margin-top: calc(var(--text-label-line) + var(--space-1)); }

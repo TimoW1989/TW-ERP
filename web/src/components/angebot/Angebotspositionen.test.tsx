@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useState } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { formularAus, type Angebot, type Mengenzeile, type PositionFormular } from '../../lib/angebot'
+import { Angebotspositionen } from './Angebotspositionen'
+
+afterEach(cleanup)
+
+const zeile = (teil: Partial<Mengenzeile>): Mengenzeile => ({ id: 'z1', menge: 50, einheit: 'STK', einheitText: 'Stk', preiseinheit: 1, ausgangspreis: 18.32, nachlass: null, preis: 18.32, stueckpreis: 18.32, wert: 916, abweichung: null, hinweis: null, ...teil })
+const stand = {
+  summe: { netto: 916 }, positionen: [
+    { id: 'p1', nummer: 10, art: 'Kalkulation', artikel: 'Z-1', index: 'B', zeichnungsnummer: 'Z-1', kundenSachnummer: null, bezeichnung: 'Buchse', text: null, lieferzeitAt: 15, kalkulation: 7, kalkulationsversion: 1, preisgrund: null, neuer: { version: 2, text: 'neuere Version 2 verfügbar, Preis 18,32 → 19,00' }, hinweise: [], werkstoff: 'C45 (1.0503)', oberflaeche: null, gewichtKg: 0.15,
+      mengen: [zeile({}), zeile({ id: 'z2', menge: 200, preis: 15, abweichung: 18.12, wert: 3000 })] },
+  ],
+} as unknown as Angebot
+
+function Rahmen({ nurLesen = false, preise = true, onNeu = vi.fn(), sieh }: { nurLesen?: boolean; preise?: boolean; onNeu?: (p: string) => void; sieh?: (p: PositionFormular[]) => void }) {
+  const [positionen, setPositionen] = useState(() => formularAus(stand).positionen)
+  sieh?.(positionen)
+  return (
+    <>
+      <h2 id="card-va-positionen">Positionen</h2>
+      <Angebotspositionen positionen={positionen} stand={stand} gesendet={[]} stamm={null} fehler={{}} waehrung="EUR" nurLesen={nurLesen} preise={preise} rechnet={false} onAendern={setPositionen} onNeueKalkulation={onNeu} />
+    </>
+  )
+}
+const wert = (label: string) => screen.getByLabelText<HTMLInputElement>(label).value
+
+describe('Angebotspositionen', () => {
+  it('trennt Nachlass und Preis von Hand: das eine löscht das andere', () => {
+    let letzte: PositionFormular[] = []
+    render(<Rahmen sieh={(p) => { letzte = p }} />)
+    expect(wert('Preis, Position 10, Menge 1')).toBe('18,32')
+    fireEvent.change(screen.getByLabelText('Preis, Position 10, Menge 1'), { target: { value: '17' } })
+    expect(letzte[0]?.mengen[0]).toMatchObject({ preis: '17', nachlass: '' })
+    fireEvent.change(screen.getByLabelText('Nachlass in Prozent, Position 10, Menge 1'), { target: { value: '3' } })
+    expect(letzte[0]?.mengen[0]).toMatchObject({ preis: null, nachlass: '3' })
+    // Leeres Preisfeld heißt „wie kalkuliert“.
+    fireEvent.change(screen.getByLabelText('Preis, Position 10, Menge 2'), { target: { value: '' } })
+    fireEvent.blur(screen.getByLabelText('Preis, Position 10, Menge 2'))
+    expect(letzte[0]?.mengen[1]?.preis).toBeNull()
+  })
+
+  it('zeigt Abweichung, Herkunft und neuere Kalkulation', () => {
+    const onNeu = vi.fn()
+    render(<Rahmen onNeu={onNeu} />)
+    expect(screen.getByText(/18,12\s% Nachlass/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Kalkulation 7/1' }).getAttribute('href')).toBe('#/kalkulationen/7/1')
+    fireEvent.click(screen.getByRole('button', { name: 'Neue Preise übernehmen, Position 10' }))
+    expect(onNeu).toHaveBeenCalledWith('p1')
+  })
+
+  it('fügt mit Einfg eine freie Position darunter ein und öffnet mit F2 die Angaben', () => {
+    render(<Rahmen />)
+    const feld = screen.getByLabelText('Bezeichnung, Position 10')
+    fireEvent.keyDown(feld, { key: 'F2' })
+    expect(wert('Lieferzeit (Arbeitstage), Position 10')).toBe('15')
+    expect(screen.queryByLabelText('Zeichnung, Position 10')).toBeNull()
+    fireEvent.keyDown(feld, { key: 'Insert' })
+    expect(document.activeElement).toBe(screen.getByLabelText('Bezeichnung, neue Position 2'))
+  })
+
+  it('ohne Preisrecht keine Preisfelder, beim Anzeigen gar keine Eingabe', () => {
+    const { unmount } = render(<Rahmen preise={false} />)
+    expect(screen.queryByLabelText('Preis, Position 10, Menge 1')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Freie Position/ })).toBeNull()
+    expect(screen.getByLabelText('Menge, Position 10, Menge 1')).toBeTruthy()
+    unmount()
+    render(<Rahmen nurLesen />)
+    expect(screen.queryAllByRole('textbox')).toHaveLength(0)
+    expect(screen.queryByRole('button', { name: /Übernehmen|entfernen/ })).toBeNull()
+  })
+})
