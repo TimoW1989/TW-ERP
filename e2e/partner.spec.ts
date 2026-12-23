@@ -97,6 +97,34 @@ test.describe('als Vertrieb', () => {
     await expect(page).toHaveURL(new RegExp(`${nummer}$`))
   })
 
+  test('Mindestauftragswert: mit dem Standard gefüllt, eigener Wert bleibt, Zurücksetzen folgt wieder dem Standard', async ({ page, request }) => {
+    const { nummer } = await neu(request, { name: `Mindest ${eigen()} GmbH` })
+    try {
+      await page.goto(`/#/partner/${nummer}`)
+      const kunde = page.getByRole('region', { name: 'Kunde', exact: true })
+      const feld = kunde.getByLabel('Mindestauftragswert (netto)')
+      await expect(feld).toHaveValue('250,00')
+      await expect(kunde.getByText('Standard', { exact: true })).toBeVisible()
+      await feld.fill('180')
+      await page.keyboard.press('Control+s')
+      await expect(page.getByText(`Partner ${nummer} gesichert.`)).toBeVisible()
+      await page.reload()
+      await expect(feld).toHaveValue('180,00')
+      await expect(kunde.getByText('eigener Wert · Standard 250,00 €')).toBeVisible()
+      await expect(page.getByRole('table', { name: 'Änderungen' })).toContainText('Mindestauftragswert')
+      await kunde.getByRole('button', { name: 'Auf Standard zurücksetzen' }).click()
+      await expect(feld).toHaveValue('250,00')
+      await page.keyboard.press('Control+s')
+      await expect(page.getByText(`Partner ${nummer} gesichert.`)).toBeVisible()
+      // Den Standard selbst sieht der Vertrieb, ändern kann ihn nur der Administrator.
+      await page.goto('/#/bedingungen')
+      await expect(page.getByText(/Standard für Kunden: 250,00\s€ netto/)).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Standard sichern' })).toHaveCount(0)
+    } finally {
+      await loesche(request, nummer)
+    }
+  })
+
   test('Liste: Umlaute, Person und Rolle; Enter öffnet den einzigen Treffer', async ({ page }) => {
     await page.goto('/#/partner')
     const liste = page.getByRole('table', { name: 'Partnerliste' })

@@ -29,8 +29,10 @@ genutzte Module, veröffentlichte und abonnierte Ereignisse, Vorgangstypen, Numm
 | Vertrag Material | `src/Modules/Material/TwErp.Material.Contracts` | – | `IWerkstoffAuskunft`, `IArtikelAuskunft`, `IChargenAuskunft`, `IRezyklatPruefung`, `IVorartikel` (`Vorartikelauftrag`, `Vorartikelergebnis`, `Vorartikelabweichung`, `Werkstoffvorschlag`), `IArtikelverwendung`, `WerkstoffInfo`, `ArtikelInfo` (mit Status), `ChargeInfo`, `Chargenknoten`, `ZeugnisInfo`, `Abnehmer`/`Rezyklatvorgabe`, `Rezyklatbefund`, `Zerspanungsgruppe` (Kennungen der Schnittwerttabelle); Ereignisse `ArtikelindexFreigegeben`, `ArtikelFreigegeben` | `TwErp.Kernel` |
 | Modul Ressourcen | `src/Modules/Ressourcen/TwErp.Ressourcen` | `ressourcen`: `arbeitsplatzgruppe`, `schichtmodell`, `arbeitsplatz` (mit Energiebedarf als jsonb), `kalendertag`, `betriebsmittel`, `energiepreis`, `aenderung`, `ausgang`, `eingang` | Schicht Stammdaten; API `/api/ressourcen` (Arbeitsplätze, Gruppen, Schichtmodelle, Kalender, Feiertage, Kapazität, Betriebsmittel, Energiepreise, Energie je Arbeitsplatz); Nummernkreis `ressourcen.betriebsmittel` (`BM-NNNNN`, implementiert `INummernkreisBestand`); implementiert `IArbeitsplatzAuskunft`, `IBetriebsmittelAuskunft`, `IEnergieAuskunft` und `IBetriebskalender` (Kern: Mo–Fr ohne Kalendertage); fragt vor dem Löschen eines Arbeitsplatzes alle `IArbeitsplatzverwendung`; Kapazitätsabgleich `CM01` vorerst hier (zieht mit `plantafel` um); `IObjektbezugAufloeser`, `IAufgabenquelle` (Automatik `ressourcen.pruefung.erinnern`); bis v2026.12.1 Kennung `fertigungsplanung` (Manifest `FruehereKennungen`, Umzug beim Migrieren) | Kern, eigene Contracts, `TwErp.Vorgang.Contracts` (Manifest `Nutzt`) |
 | Vertrag Ressourcen | `src/Modules/Ressourcen/TwErp.Ressourcen.Contracts` | – | `IArbeitsplatzAuskunft`, `ArbeitsplatzInfo` (`StundensatzEuro`, `MaschinenstundensatzEuro`, `LohnstundensatzEuro` mit `[Feldrecht]`, `EnergieGetrennt`, `Technologien`), `Technologie` (fester Katalog), `Zeitvorgaben`, Erweiterungspunkt `IArbeitsplatzverwendung`, `IBetriebsmittelAuskunft` (`BetriebsmittelInfo` mit Eigentum, Frist, Einsetzbarkeit), `IEnergieAuskunft` (`EnergiepreisInfo`, `EnergieInfo` mit Energiekosten je Stunde unter `[Feldrecht]`), `RessourcenFeldrechte` | `TwErp.Kernel` |
-| Modul Partner | `src/Modules/Partner/TwErp.Partner` | `partner`: `partner`, `rolle`, `adresse`, `ansprechpartner`, `sperre`, `vorgabe`, `bedingung`, `zuordnungslauf`, `zuordnungszeile`, `importlauf`, `importzuordnung`, `aenderung`, `ausgang`, `eingang` | Schicht Stammdaten; API `/api/partner`; ein Satz je Firma mit Rollen, Nummernkreis `partner.stamm` (`{N:6}`, 100000–999999); Feldrechte `partner.ansprechpartner.sehen`, `partner.konditionen.sehen`; Automatiken Vorbelegen, Dublettenhinweis, Vorschlag Chargenpflicht; Dokumente am Partner (`IDokumentobjekt`), `IObjektbezugAufloeser` | Verträge Material (`IRezyklatPruefung`, `IChargenAuskunft`, `IArtikelAuskunft`) und Dokumente, beide optional |
-| Vertrag Partner | `src/Modules/Partner/TwErp.Partner.Contracts` | – | `IKundenAuskunft` (Kunde, Suche, Wirkung der Sperren, wirksame Vorgaben), `ILieferantenAuskunft`, `IKundenRezyklatpruefung`; Ereignisse `KundeGesperrt`, `KundeEntsperrt`, `VorgabeGeaendert`; `PartnerFeldrechte` | `TwErp.Kernel` |
+| Modul Partner | `src/Modules/Partner/TwErp.Partner` | `partner`: `partner`, `rolle`, `adresse`, `ansprechpartner`, `sperre`, `vorgabe`, `bedingung`, `zuordnungslauf`, `zuordnungszeile`, `importlauf`, `importzuordnung`, `einstellung`, `aenderung`, `ausgang`, `eingang` | Schicht Stammdaten; API `/api/partner`; Mindestauftragswert am Kunden, sonst Standard des Mandanten (`einstellung`); ein Satz je Firma mit Rollen, Nummernkreis `partner.stamm` (`{N:6}`, 100000–999999); Feldrechte `partner.ansprechpartner.sehen`, `partner.konditionen.sehen`; Automatiken Vorbelegen, Dublettenhinweis, Vorschlag Chargenpflicht; Dokumente am Partner (`IDokumentobjekt`), `IObjektbezugAufloeser` | Verträge Material (`IRezyklatPruefung`, `IChargenAuskunft`, `IArtikelAuskunft`) und Dokumente, beide optional |
+| Vertrag Partner | `src/Modules/Partner/TwErp.Partner.Contracts` | – | `IKundenAuskunft` (Kunde mit wirksamem `Mindestauftragswert` samt Herkunft, Suche, Wirkung der Sperren, wirksame Vorgaben), `ILieferantenAuskunft`, `IKundenRezyklatpruefung`; Ereignisse `KundeGesperrt`, `KundeEntsperrt`, `VorgabeGeaendert`; `PartnerFeldrechte` | `TwErp.Kernel` |
+| Modul Preise | `src/Modules/Preise/TwErp.Preise` | `preise`: `preisliste` (eine Zeile je Version), `preiszeile` (Staffel als jsonb), `einstellung`, `aenderung`, `ausgang`, `eingang` | Schicht über den Stammdaten; API `/api/preise` (Listen, Freigabe, Auskunft, Einstellungen); Nummernkreis `preise.liste`; implementiert `IPreisAuskunft` und den Löschschutz für Partner und Artikel; Preisfindung ist reine Domäne (`Preisfindung`), rundet mit `Geldrundung` des Kerns | Verträge Material und Partner |
+| Vertrag Preise | `src/Modules/Preise/TwErp.Preise.Contracts` | – | `IPreisAuskunft.PreisAsync` (Preis, Herkunft, Hinweise, Rechenweg; ohne Treffer der Grund, nie 0) | `TwErp.Kernel` |
 | Modul Kalkulation | `src/Modules/Kalkulation/TwErp.Kalkulation` | `kalkulation`: `kalkulation` (eine Zeile je Version), `arbeitsgang`, `materialposition`, `einmalkosten`, `materialrichtpreis`, `fremdleistungsart`, `fremdleistungspreis`, `fremdleistungsstaffel`, `arbeitsgangfolge`, `arbeitsgangfolgezeile`, `schema`, `schemazeile`, `schnittwert`, `richtwert`, `bausteinvorlage`, `aenderung`, `ausgang`, `eingang` | Schicht Vorgaben; API `/api/kalkulation` (Zuschlagskalkulation mit Schema als Daten je Mandant, gespeicherte Kalkulationen, Detailkalkulation, Schnittwerte); Nummernkreis `kalkulation.kalkulation`; Detailkalkulation mit einem Baustein je Technologie (Erweiterungspunkt `IDetailtechnologie`, vorerst im Modul; Drehen eingebaut) aus Kopffeldern, Elementen (`IBearbeitungselement`), Regeln und Richtwerttabellen; implementiert `INummernkreisBestand` (Kern) und `IArbeitsplatzverwendung` (Ressourcen); veröffentlicht `kalkulation.kalkulation.freigegeben`, implementiert `IKalkulationAuskunft`, `IArtikelverwendung`, `IIndexverwendung` (Material), `IAufgabenquelle`, `IDokumentobjekt` | Kern, eigener Vertrag, Verträge Ressourcen, Material, Vorgang und Dokumente (Manifest `Nutzt`, optional per `GetService`) |
 | Vertrag Kalkulation | `src/Modules/Kalkulation/TwErp.Kalkulation.Contracts` | – | `IKalkulationAuskunft` (`KalkulationInfo`, `KalkulierteStaffel`, `KalkulierteEinmalkosten`; nur freigegebene und abgelöste Versionen); Ereignis `KalkulationFreigegeben` | `TwErp.Kernel` |
 | Host | `src/Host/TwErp.Host` | – | Webhost: Pipeline (Weiterleitung, Fehler, statische Oberfläche, Rate-Limit, Anmeldung, CSRF, Autorisierung, Feldfilter), `/api/system`, `/health`, Demodaten zurücksetzen; Ereigniszusteller als Hintergrunddienst; Befehle `--version`, `migrieren [--marke-setzen] --konfig`; Windows-Dienst bzw. systemd | Kern, Kernpersistenz, alle Fachmodule |
@@ -61,6 +63,10 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 | Partner (Löschen, BP09) | `IPartnerbezug` (Erweiterungspunkt im Kern) | Material, Ressourcen, Kalkulation | Partner in Belegen verwendet → 409; Kunden- und Lieferantennamen melden, zuordnen, zurücknehmen, Konflikte nennen |
 | Material, Ressourcen, Kalkulation | `IPartnerverzeichnis` (Erweiterungspunkt im Kern, höchstens eine Implementierung) | Partner | Partnernummer am Beleg prüfen, Kurzname dazu; Regel in `Partnerangabe` |
 | – (noch kein weiterer Nutzer; Angebot, Auftrag, Versand, Einkauf) | `IKundenAuskunft`, `ILieferantenAuskunft`, `IKundenRezyklatpruefung` | Partner | Beleg vorbelegen, Sperren und Vorgaben beachten |
+| Preise | `IArtikelAuskunft` (mit Sorte, Farbe, Nenndicke), `IWerkstoffAuskunft`, `IHalbzeugrechner` | Material | Artikel einer Preisgruppe zuordnen, Gewicht je Einheit |
+| Partner, Material (Löschen) | `IPartnerbezug`, `IArtikelverwendung` | Preise | Kunde oder Artikel steht in einer Preisliste → 409 |
+| Preise | `IKundenAuskunft` | Partner | Kunde eines Preisblatts, Nachfolger ersetzter Sätze |
+| – (noch kein Nutzer; Angebot, Auftrag) | `IPreisAuskunft` | Preise | Preis zu Kunde, Artikel, Menge und Stichtag |
 | Kalkulation (Anfragemappe) | `IAufgaben` | Vorgang | Aufgabe zu einem Objekt idempotent anlegen, erledigen, kommentieren (Antwort auf eine Rückfrage), offene lesen |
 | – (noch kein Nutzer) | `IVorschlaege` | Kern | Vorschlag speichern, annehmen, ändern, ablehnen |
 | – (noch kein Nutzer; später Kalkulation, Plantafel, Instandhaltung) | `IBetriebsmittelAuskunft` | Ressourcen | Betriebsmittel je Nummer, Art oder Arbeitsplatz mit Eigentum, Frist und Einsetzbarkeit |
@@ -90,7 +96,8 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 | Kern / System | `SU01` Benutzer, `SU3` eigenes Passwort, `PFCG` Rollen, `SCC4` Mandanten, `CUNI` Mengeneinheiten, `SNRO` Nummernkreise, `SM36` Automatiken, `SPAM` Update |
 | Vorgang | `SBWP` Meine Aufgaben |
 | Material | `MW01`/`MW02` Werkstoff, `MM01`/`MM02`/`MM03` Artikel, `MM05` Vorartikel, `MSC1`/`MSC2`/`MSC3` Charge, `MB56` Verwendungsnachweis |
-| Partner | `BP01` anlegen, `BP02` ändern, `BP03` anzeigen, `OBB8` Zahlungs- und Lieferbedingungen |
+| Partner | `BP01` anlegen, `BP02` ändern, `BP03` anzeigen, `OBB8` Zahlungs- und Lieferbedingungen, Standard des Mindestauftragswerts |
+| Preise | `VK11` Preisliste anlegen, `VK12` ändern, `VK13` anzeigen, `VK33` Preisauskunft |
 | Ressourcen | `CR01`/`CR02` Arbeitsplätze, `OP4A` Gruppen und Schichtmodelle, `SCAL` Betriebskalender, `CM01` Kapazitätsübersicht, `CF01`/`CF02`/`CF03` Betriebsmittel anlegen/ändern/anzeigen, `OP4E` Energiepreise |
 | Kalkulation | `KA01` anlegen, `KA02` ändern, `KA03` anzeigen (beide über die Kalkulationsliste), `KA21` Anfrage anlegen, `KA22` bearbeiten, `KA23` anzeigen, `KA11` Schnittwerte, `KA12` Preise Fremdleistungen, `KA13` Richtpreise Material, `KA14` Arbeitsgangfolgen |
 
@@ -135,6 +142,8 @@ flowchart LR
     KALC(["Kalkulation.Contracts"])
     PAR["Partner"]
     PARC(["Partner.Contracts"])
+    PRE["Preise"]
+    PREC(["Preise.Contracts"])
     DMS["Dokumente"]
     DMSC(["Dms.Contracts"])
   end
@@ -147,10 +156,11 @@ flowchart LR
     S5[("kalkulation")]
     S7[("partner")]
     S8[("dms")]
+    S9[("preise")]
   end
 
   BT -. startet / migriert .-> Host
-  Host --> K & KD & VOR & DMS & MAT & RES & PAR & KAL
+  Host --> K & KD & VOR & DMS & MAT & RES & PAR & PRE & KAL
   VOR --> K & KD & VORC
   MAT --> VORC
   RES --> VORC
@@ -162,6 +172,7 @@ flowchart LR
   KAL -- IArbeitsplatzAuskunft --> RESC
   KAL --> KALC & MATC & VORC & DMSC
   PAR --> K & KD & PARC & MATC & DMSC
+  PRE --> K & KD & PREC & MATC & PARC
   DMS --> K & KD & DMSC
   MAT --> DMSC
   MAT -. implementiert IEinheitenverwendung .-> K
@@ -172,6 +183,7 @@ flowchart LR
   KAL --- S5
   PAR --- S7
   DMS --- S8
+  PRE --- S9
 ```
 
 ## Geplant
@@ -181,6 +193,7 @@ Nur Namen, Einzelheiten in den Konzepten und im Backlog; Schema und Vertrag erst
 - **dms** (Minimum gebaut) – Ausbau: Dokumente am Vorgang, Volltextsuche.
 - **vorgang (Ausbau)** – Rückfragen und Entscheidungen zwischen Abteilungen, Antwort an den Absender, Abschnitt „Vorgänge“ am Objekt ([Konzept](konzepte/vorgangskommunikation.md)).
 - **partner** (Pakete 1 bis 3 gebaut) – Kundenblatt, Lieferantenbewertung ([Konzept](konzepte/partner.md)).
+- **preise** (Paket 1 gebaut) – Zuschnittpreis und Belegregeln, Vereinbarungen, Einsatzmaterial ([Konzept](konzepte/preise.md)).
 - **angebot** – Nachfassen und Angebote inklusive Zuschnittpositionen und Preisblättern.
 - **auftrag** – Kundenauftrag bis Lieferschein, speichert Artikel + Index.
 - **fertigung** – Fertigungsaufträge und Rückmeldung (eigenes Modul, Zielmodell).

@@ -22,6 +22,7 @@
 //   #/verwendung[/<nr>] → Verwendungsnachweis rückwärts und vorwärts (MB56),
 //   #/betriebsmittel[/<nr>] → Betriebsmittel (CF02), #/betriebsmittel-anzeigen[/<nr>] (CF03), #/betriebsmittel-anlegen[/<vorlage>] (CF01),
 //   #/energiepreise → Energiepreise je Energieart (OP4E),
+//   #/preislisten[/<nr>[/<version>]] → Preislisten (VK12), #/preislisten-anzeigen[/<nr>[/<version>]] (VK13), #/preisliste-anlegen (VK11), #/preisauskunft (VK33),
 //   #/partner[/<nr>] → Geschäftspartner (BP02), #/partner-anzeigen[/<nr>] (BP03), #/partner-anlegen (BP01), #/partner-einlesen (BP08), #/kunden-zuordnen (BP09), #/bedingungen → Zahlungs- und Lieferbedingungen (OBB8),
 //   #/aufgaben → eigener Arbeitsvorrat (SBWP), #/automatiken → Automatiken, Fristen und Eskalation (SM36).
 // Listen tragen Suche, Filter, Sortierung und Seite dahinter: #/artikel?suche=rund&seite=2 (lib/listen).
@@ -83,6 +84,11 @@ export type Route =
   | { page: 'betriebsmittel'; nummer: string; nurAnzeigen?: boolean }
   | { page: 'betriebsmittel-anlegen'; vorlage?: string }
   | { page: 'energiepreise' }
+  | { page: 'preislisten'; nurAnzeigen?: boolean }
+  /** Ohne Version die neueste, die nicht zurückgezogen ist. */
+  | { page: 'preisliste'; nummer: string; version?: number; nurAnzeigen?: boolean }
+  | { page: 'preisliste-anlegen' }
+  | { page: 'preisauskunft' }
   | { page: 'partnerliste'; nurAnzeigen?: boolean }
   | { page: 'partner'; nummer: string; nurAnzeigen?: boolean }
   | { page: 'partner-anlegen' }
@@ -135,6 +141,10 @@ const FEST: Record<string, Route> = {
   '/betriebsmittel-anzeigen': { page: 'betriebsmittelliste', nurAnzeigen: true },
   '/betriebsmittel-anlegen': { page: 'betriebsmittel-anlegen' },
   '/energiepreise': { page: 'energiepreise' },
+  '/preislisten': { page: 'preislisten' },
+  '/preislisten-anzeigen': { page: 'preislisten', nurAnzeigen: true },
+  '/preisliste-anlegen': { page: 'preisliste-anlegen' },
+  '/preisauskunft': { page: 'preisauskunft' },
   '/partner': { page: 'partnerliste' },
   '/partner-anzeigen': { page: 'partnerliste', nurAnzeigen: true },
   '/partner-anlegen': { page: 'partner-anlegen' },
@@ -187,6 +197,10 @@ export const TCODES: Readonly<Record<string, Route>> = {
   CF02: { page: 'betriebsmittelliste' },
   CF03: { page: 'betriebsmittelliste', nurAnzeigen: true },
   OP4E: { page: 'energiepreise' },
+  VK11: { page: 'preisliste-anlegen' },
+  VK12: { page: 'preislisten' },
+  VK13: { page: 'preislisten', nurAnzeigen: true },
+  VK33: { page: 'preisauskunft' },
   BP01: { page: 'partner-anlegen' },
   BP02: { page: 'partnerliste' },
   BP03: { page: 'partnerliste', nurAnzeigen: true },
@@ -270,6 +284,8 @@ export function parseHash(hash: string): Route {
       default: return { page: 'betriebsmittel-anlegen', vorlage: nr }
     }
   }
+  const vk = /^\/(preislisten|preislisten-anzeigen)\/([^/]+)(?:\/([1-9]\d{0,5}))?$/i.exec(path)
+  if (vk?.[1] && vk[2]) return { page: 'preisliste', nummer: decodeURIComponent(vk[2]), ...(vk[3] ? { version: Number(vk[3]) } : {}), ...(vk[1].toLowerCase() === 'preislisten-anzeigen' ? { nurAnzeigen: true } : {}) }
   const bp = /^\/(partner|partner-anzeigen)\/([^/]+)$/i.exec(path)
   if (bp?.[1] && bp[2]) return { page: 'partner', nummer: decodeURIComponent(bp[2]), ...(bp[1].toLowerCase() === 'partner-anzeigen' ? { nurAnzeigen: true } : {}) }
   return { page: 'launchpad' }
@@ -326,6 +342,10 @@ export function hrefFor(route: Route): string {
     case 'betriebsmittel': return `#/${route.nurAnzeigen ? 'betriebsmittel-anzeigen' : 'betriebsmittel'}/${encodeURIComponent(route.nummer)}`
     case 'betriebsmittel-anlegen': return route.vorlage ? `#/betriebsmittel-anlegen/${encodeURIComponent(route.vorlage)}` : '#/betriebsmittel-anlegen'
     case 'energiepreise': return '#/energiepreise'
+    case 'preislisten': return route.nurAnzeigen ? '#/preislisten-anzeigen' : '#/preislisten'
+    case 'preisliste': return `#/${route.nurAnzeigen ? 'preislisten-anzeigen' : 'preislisten'}/${encodeURIComponent(route.nummer)}${route.version ? `/${route.version}` : ''}`
+    case 'preisliste-anlegen': return '#/preisliste-anlegen'
+    case 'preisauskunft': return '#/preisauskunft'
     case 'partnerliste': return route.nurAnzeigen ? '#/partner-anzeigen' : '#/partner'
     case 'partner': return `#/${route.nurAnzeigen ? 'partner-anzeigen' : 'partner'}/${encodeURIComponent(route.nummer)}`
     case 'partner-anlegen': return '#/partner-anlegen'
@@ -388,6 +408,8 @@ export function routeForTcode(input: string): Route | null {
       default: return { page: 'betriebsmittel', nummer: bm[2], nurAnzeigen: true }
     }
   }
+  const vk = /^(VK12|VK13)\s+([^\s/]+)(?:\/([1-9]\d{0,5}))?$/i.exec(ohnePraefix)
+  if (vk?.[1] && vk[2]) return { page: 'preisliste', nummer: vk[2], ...(vk[3] ? { version: Number(vk[3]) } : {}), ...(vk[1].toUpperCase() === 'VK13' ? { nurAnzeigen: true } : {}) }
   const bp = /^(BP02|BP03)\s+(\S+)$/i.exec(ohnePraefix)
   if (bp?.[1] && bp[2]) return { page: 'partner', nummer: bp[2], ...(bp[1].toUpperCase() === 'BP03' ? { nurAnzeigen: true } : {}) }
   return TCODES[ohnePraefix.toUpperCase()] ?? null
@@ -462,6 +484,10 @@ export function berechtigungFuer(route: Route): string | null {
     case 'betriebsmittel': return 'ressourcen.betriebsmittel.sehen'
     case 'betriebsmittel-anlegen': return 'ressourcen.betriebsmittel.anlegen'
     case 'energiepreise': return 'ressourcen.stammdaten.sehen'
+    case 'preislisten':
+    case 'preisliste':
+    case 'preisauskunft': return 'preise.liste.sehen'
+    case 'preisliste-anlegen': return 'preise.liste.aendern'
     case 'partnerliste':
     case 'partner': return 'partner.stamm.sehen'
     case 'partner-anlegen': return 'partner.stamm.anlegen'
@@ -495,6 +521,7 @@ export function tcodeFuer(route: Route): string | null {
   if (route.page === 'artikel') return route.nurAnzeigen ? 'MM03' : 'MM02'
   if (route.page === 'charge' || route.page === 'chargen') return route.nurAnzeigen ? 'MSC3' : 'MSC2'
   if (route.page === 'betriebsmittel' || route.page === 'betriebsmittelliste') return route.nurAnzeigen ? 'CF03' : 'CF02'
+  if (route.page === 'preisliste' || route.page === 'preislisten') return route.nurAnzeigen ? 'VK13' : 'VK12'
   if (route.page === 'partner' || route.page === 'partnerliste') return route.nurAnzeigen ? 'BP03' : 'BP02'
   if (route.page === 'anfrage' || route.page === 'anfragen') return route.nurAnzeigen ? 'KA23' : 'KA22'
   if (route.page === 'schema' || route.page === 'schemata') return route.nurAnzeigen ? 'KS03' : 'KS02'

@@ -28,13 +28,15 @@ public sealed record WerkstoffInfo(string Nummer, string Bezeichnung, string Art
 /// <param name="Partner">Partnernummer zu <paramref name="Kunde"/>; null, solange er nur als Text dasteht.</param>
 /// <param name="Masse">Maße des Halbzeugs in mm, Bedeutung je Form; bei Platten ist <c>Mass1</c> die Nenndicke.</param>
 /// <param name="Indizes">Alle Zeichnungsindizes mit Status, der zuletzt angelegte zuerst.</param>
+/// <param name="Sorte">Sorte des Werkstoffs, z. B. „REIN“; ein Standardzuschnitt trägt die seiner Platte.</param>
+/// <param name="NenndickeMm">Nur Platte und Blech, sonst null. Beim gehobelten Zuschnitt die Dicke der Platte, nicht <paramref name="EndstaerkeMm"/>.</param>
 public sealed record ArtikelInfo(string Nummer, string Bezeichnung, string Art, string? Werkstoff, string Form,
     decimal DichteGcm3, string Rezyklat, bool Chargenpflichtig, Artikelumrechnung Umrechnung,
     string Lagereinheit, string? Einkaufseinheit, string? Verkaufseinheit, bool Gesperrt,
     bool Zeichnungsteil = false, string? Zeichnungsnummer = null, string? AktuellerIndex = null, IReadOnlyList<string>? FreigegebeneIndizes = null,
     string Status = "Freigegeben", string? Vorlage = null, string? Kunde = null, string? KundenSachnummer = null, string? Ausgangsartikel = null,
     decimal? EndstaerkeMm = null, string? Oberflaeche = null, string? ErsetztDurch = null, Artikelmasse? Masse = null, IReadOnlyList<Artikelindexstand>? Indizes = null,
-    Zeichnungsangaben? LautZeichnung = null, string? Partner = null);
+    Zeichnungsangaben? LautZeichnung = null, string? Partner = null, string? Sorte = null, string? Farbe = null, decimal? NenndickeMm = null);
 
 /// <summary>Was auf der Zeichnung steht, unabhängig davon, was im Stamm zugeordnet ist.</summary>
 /// <param name="GewichtKg">Vergleichswert zum gerechneten Gewicht.</param>

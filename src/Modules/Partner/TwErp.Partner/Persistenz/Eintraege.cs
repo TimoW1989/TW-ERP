@@ -158,6 +158,10 @@ internal sealed class RolleEintrag
     [Feldberechtigung(PartnerFeldrechte.KonditionenSehen)]
     public decimal? MindestbestellwertEuro { get; set; }
 
+    /// <summary>Nur Kunde: eigener Mindestauftragswert (netto); null = Standard des Mandanten, 0 = keiner.</summary>
+    [Feldberechtigung(PartnerFeldrechte.KonditionenSehen)]
+    public decimal? MindestauftragswertEuro { get; set; }
+
     /// <summary>Übliche Liefer- bzw. Durchlaufzeit in Arbeitstagen.</summary>
     public int? RegelLieferzeitTage { get; set; }
 
@@ -387,6 +391,24 @@ internal sealed class VorgabeEintrag : IMandantEigen, IPartnerteil
     public string GeaendertVon { get; set; } = "";
 
     public DateTimeOffset ErstelltAm { get; set; }
+
+    public DateTimeOffset GeaendertAm { get; set; }
+
+    public int Version { get; set; }
+}
+
+/// <summary>Tabelle <c>partner.einstellung</c>: höchstens ein Satz je Mandant; ohne ihn gelten die Werte ab Werk.</summary>
+[Protokolliert("Partnereinstellung", Schluessel = nameof(MandantNummer))]
+internal sealed class EinstellungEintrag : IMandantEigen, IVersioniert
+{
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    /// <summary>Mindestauftragswert der Kunden ohne eigenen Wert.</summary>
+    [AuchBeimAnlegen]
+    [Feldberechtigung(PartnerFeldrechte.KonditionenSehen)]
+    public decimal MindestauftragswertEuro { get; set; }
 
     public DateTimeOffset GeaendertAm { get; set; }
 

@@ -496,6 +496,7 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | „Kein Rezyklat“ wirkt sofort an Charge und Artikel, auch über Lieferadresse, Artikel und ersetzten Satz; Unbekanntes nie zulässig | `PartnerDatenbankTests` „Kein_Rezyklat…“, `e2e/partner.spec.ts` |
 | Ansprechpartner im Protokoll nur mit Feldrecht; nach dem Anonymisieren weder im Satz noch im Protokoll | `PartnerDatenbankTests` „Ansprechpartner_im_Protokoll…“ |
 | Je Adressart eine Vorgabe, Teile gleichzeitig anlegen; Löschen nur ohne Verwendung; Mandanten getrennt; Dokumente nach Recht | `PartnerDatenbankTests` |
+| Mindestauftragswert: eigener Wert vor Standard, 0 bleibt 0, Unsinn abgewiesen; neuer Standard wirkt nur auf Kunden ohne eigenen Wert; Vertrieb ändert das Feld, nicht den Standard; Protokoll, Feldrecht, Import, Migration mit vorhandenen Kunden | `MindestwertTests` (FsCheck), `MindestauftragswertDatenbankTests`, `Rollenkarte.test.tsx`, `partner.test.ts`, `e2e/partner.spec.ts` |
 | Partnerwahl: Wert ist die Nummer, Text allein keine Wahl, Schnellanlage und „Diesen nehmen“ | `Partnerwahl.test.tsx`, `e2e/partner.spec.ts` |
 | axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/partner.visual.ts` (Ansichten in `e2e/partner-ansichten.ts`) |
 
@@ -518,6 +519,18 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Migration vom Stand v2026.12.19 vor, zurück und vor: Kundennamen bleiben, nichts ist zugeordnet | `UeberfuehrungDatenbankTests` „Migration_vom_Stand…“ |
 | axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/ueberfuehrung.visual.ts` (Ansichten in `e2e/ueberfuehrung-ansichten.ts`) |
 | Kundenname als Text mit Vorschlägen aus dem Stamm (Artikel, Vorartikel, Kalkulation, Betriebsmittel); Teiltreffer ersetzen nie den getippten Namen; ohne Recht oder Antwort gewöhnliches Feld | `Kundenname.test.tsx`, `e2e/zusammenspiel.spec.ts` |
+
+## Verkaufspreise (`preise`, Paket 1)
+
+| Kriterium | Test |
+|---|---|
+| Rechenbeispiele 2 bis 7 und 9 des Konzepts mit Rechenweg im Kommentar | `PreisfindungTests` |
+| Höherer Rang gewinnt immer; Reihenfolge egal; Stufe ab ihrer Grenze; außerhalb der Gültigkeit kein Preis; kein Treffer nie 0; Rundung | `PreisfindungEigenschaftsTests` (FsCheck), `GeldrundungTests` |
+| Liste prüfen: doppelte Zeilen, Dickenbereiche getrennt oder ineinander, Staffel ab 0 | `ListenregelnTests` |
+| Entwurf, Freigabe, neue Version, Rückzug; freigegeben unveränderlich; gleichzeitige Zugriffe; Löschschutz; Mandanten getrennt | `PreiseDatenbankTests` |
+| Rechte je Rolle; Preise im Protokoll nur mit Recht | `PreiseHostTests`, `PreiseDatenbankTests` |
+| Migration zurück und vor; Auskunft bei 200 Listen und 50.000 Zeilen unter 50 ms (Median) | `PreiseDatenbankTests` |
+| Bedienung mit Tastatur, Konflikt, Rollen; axe und Bilder hell/dunkel, auch 1280 px | `preise.test.ts`, `e2e/preise.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/preise.visual.ts` (Ansichten in `e2e/preise-ansichten.ts`) |
 
 ## Datenbankverbindungen und unerwartete Fehler
 

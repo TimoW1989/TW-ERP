@@ -5,7 +5,7 @@ namespace TwErp.Partner.Domain.Import;
 /// <summary>Angaben einer Zeile nach dem Lesen deutscher Schreibweisen; geprüft wie eine Erfassung von Hand.</summary>
 internal sealed record Importsatz(int Zeile, string? Name, string? Name2, string? Kurzname, string? Strasse, string? Plz, string? Ort, string Land, string? Telefon, string? EMail, string? UstIdNr,
     string? Steuernummer, string? Debitorennummer, string? Kreditorennummer, string? Zahlungsbedingung, string? Lieferbedingung, IReadOnlyList<Partnerrolle> Rollen, string? Bemerkung,
-    string? Ansprechpartner, string? PersonTelefon, string? PersonEMail)
+    string? Ansprechpartner, string? PersonTelefon, string? PersonEMail, decimal? MindestauftragswertEuro = null)
 {
     public string Namensschluessel { get; } = Namensform.Schluessel(Name);
 
@@ -110,9 +110,23 @@ internal static class Importleser
             hinweise.Add("Kontaktdaten der Person ohne Namen werden nicht übernommen");
             (personTelefon, personMail) = (null, null);
         }
+        decimal? mindestwert = null;
+        if (Wert(Importfeld.Mindestauftragswert) is { } betrag)
+        {
+            mindestwert = Mindestwert.Lesen(betrag);
+            if (mindestwert is null)
+            {
+                fehler["mindestauftragswert"] = $"Der Mindestauftragswert „{Kurz(betrag)}“ ist kein Betrag von 0 bis 9.999.999 € (z. B. 250 oder 1.250,50).";
+            }
+            else if (!(rollen.Count == 0 ? vorgabe == Partnerrolle.Kunde : rollen.Contains(Partnerrolle.Kunde)))
+            {
+                hinweise.Add("Mindestauftragswert gilt nur für Kunden und wird nicht übernommen");
+                mindestwert = null;
+            }
+        }
         return (new(zeile.Nummer, Wert(Importfeld.Name), Wert(Importfeld.Name2), Wert(Importfeld.Kurzname), strasse, plz, ort, land, telefon, Wert(Importfeld.EMail), UstIdNr.Normalisieren(Wert(Importfeld.UstIdNr)),
             Wert(Importfeld.Steuernummer), Wert(Importfeld.Debitorennummer), Wert(Importfeld.Kreditorennummer), Wert(Importfeld.Zahlungsbedingung), Wert(Importfeld.Lieferbedingung),
-            rollen.Count == 0 ? [vorgabe] : [.. rollen.Distinct().Order()], Wert(Importfeld.Bemerkung), person, personTelefon, personMail), fehler, hinweise);
+            rollen.Count == 0 ? [vorgabe] : [.. rollen.Distinct().Order()], Wert(Importfeld.Bemerkung), person, personTelefon, personMail, mindestwert), fehler, hinweise);
     }
 
     /// <summary>„4,93012E+11“: Das Tabellenprogramm hat die Ziffern verloren, raten hilft nicht.</summary>

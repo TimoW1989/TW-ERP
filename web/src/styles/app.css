@@ -1289,3 +1289,33 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 @media (max-width: 1280px) {
   .tw-zu-gruppe { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
+
+/* ---------- Verkaufspreise (VK11–VK13, VK33) ---------- */
+.tw-vk-body { grid-template-columns: minmax(0, 1fr); }
+.tw-vk-body .tw-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tw-vk-zeilen { min-width: 1040px; }
+.tw-vk-zeilen td { vertical-align: top; }
+.tw-vk-zeilen tbody > tr:not(:first-child) > td { border-top: 0; }
+.tw-vk-zeilen tr > :nth-child(1) { width: 48px; }
+.tw-vk-zeilen thead :nth-child(3) { width: 16%; }
+.tw-vk-zeilen thead :nth-child(4) { width: 15%; }
+.tw-vk-zeilen thead :is(:nth-child(5), :nth-child(6), :nth-child(7)) { width: 88px; }
+.tw-vk-zeilen thead :nth-child(8) { width: 80px; }
+.tw-vk-artikel > * { max-width: 100%; }
+.tw-vk-artikel .tw-caption { display: block; }
+.tw-vk-index { display: flex; align-items: center; gap: var(--space-2); }
+.tw-vk-mehr-inhalt { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(0, 2fr); gap: var(--space-4); padding: var(--space-2) 0 var(--space-3); }
+.tw-vk-zusatz { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-2) var(--space-3); align-content: start; }
+.tw-vk-zusatz > .tw-label { display: flex; flex-direction: column; gap: var(--space-1); }
+.tw-vk-mehr-inhalt p { margin: 0 0 var(--space-1); }
+.tw-vk-zeilen td > .tw-link { display: inline-block; padding-block: var(--space-1); }
+.tw-vk-stufenpreis { width: 96px; }
+.tw-vk-neu { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 0; }
+.tw-vk-staffel { list-style: none; margin: 0; padding: 0; }
+.tw-vk-staffel li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--space-2); white-space: nowrap; }
+.tw-vk-ergebnis, .tw-vk-herkunft { display: flex; flex-direction: column; gap: var(--space-3); }
+.tw-vk-ergebnis p { margin: 0; }
+.tw-vk-ergebnis[aria-busy="true"] .tw-vk-preis { color: var(--ink-muted); }
+.tw-vk-preis strong { font-size: var(--text-figure-size); line-height: var(--text-figure-line); font-variant-numeric: tabular-nums; }
+.tw-bd-mindest { align-items: flex-start; }
+.tw-bd-mindest > .tw-btn { margin-top: calc(var(--text-label-line) + var(--space-1)); }

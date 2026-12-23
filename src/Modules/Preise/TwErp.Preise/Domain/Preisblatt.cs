@@ -1,0 +1,47 @@
+using TwErp.Kernel.Mengen;
+
+namespace TwErp.Preise.Domain;
+
+/// <summary>Staffelstufe: Ab dieser Menge gilt der Preis für die ganze Menge.</summary>
+/// <param name="AbMenge">Einschließlich, in der Basiseinheit der Zeile; die erste Stufe beginnt bei 0.</param>
+/// <param name="Preis">Je Preismenge der Zeile.</param>
+public sealed record Staffelstufe(decimal AbMenge, decimal Preis);
+
+/// <summary>Schlüssel einer Zeile für Halbzeuge ohne eigene Artikelzeile.</summary>
+/// <param name="Sorte">Teil des Schlüssels: eine Zeile ohne Sorte gilt nur für Artikel ohne Sorte.</param>
+/// <param name="Farbe">null = jede Farbe.</param>
+/// <param name="Oberflaeche">null = jede Oberfläche.</param>
+/// <param name="DickeVon">Einschließlich; null = nach unten offen.</param>
+/// <param name="DickeBis">Einschließlich; null = nach oben offen.</param>
+public sealed record Preisgruppe(string Werkstoff, string? Sorte, string Form, string? Farbe, string? Oberflaeche, decimal? DickeVon, decimal? DickeBis);
+
+/// <summary>Zeile einer Preisliste: entweder <paramref name="Artikel"/> oder <paramref name="Gruppe"/>.</summary>
+/// <param name="Index">Nur mit Artikel; null = jeder Index.</param>
+/// <param name="Basis">Einheit des Preises: KG, M2, M oder STK.</param>
+public sealed record Blattzeile(int Nr, string? Artikel, string? Index, Preisgruppe? Gruppe, string Basis, decimal Preismenge, IReadOnlyList<Staffelstufe> Staffel);
+
+/// <summary>Freigegebene Version einer Preisliste.</summary>
+/// <param name="Kunde">Partnernummer; null = Standardliste.</param>
+public sealed record Preisblatt(string Nummer, int Version, string? Kunde, string Waehrung, DateOnly GueltigAb, DateOnly? GueltigBis, IReadOnlyList<Blattzeile> Zeilen)
+{
+    /// <summary>„Kundenblatt 500001/1“ oder „Preisliste 500000/3“.</summary>
+    public string Name => $"{(Kunde is null ? "Preisliste" : "Kundenblatt")} {Nummer}/{Version}";
+}
+
+/// <summary>Was die Preisfindung über den Artikel wissen muss.</summary>
+/// <param name="DickeMm">Dicke des Halbzeugs vor dem Hobeln; null bei Formen ohne Dicke.</param>
+/// <param name="Umrechnung">Basiseinheit und Brücken; das Gewicht eines gehobelten Zuschnitts ist darin das vor dem Hobeln.</param>
+public sealed record Preisartikel(string Nummer, string? Index, string? Werkstoff, string? Sorte, string Form, string? Farbe, string? Oberflaeche, decimal? DickeMm, Artikelumrechnung Umrechnung);
+
+/// <summary>Was gilt, wenn das Preisblatt des Kunden abgelaufen ist (Einstellung je Mandant).</summary>
+public enum Ablaufverhalten
+{
+    /// <summary>Standardpreis mit Warnung.</summary>
+    Standardpreis,
+
+    /// <summary>Das alte Blatt gilt mit Warnung weiter.</summary>
+    Weitergelten,
+
+    /// <summary>Kein Preis, bis jemand entscheidet.</summary>
+    KeinPreis,
+}

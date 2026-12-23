@@ -33,6 +33,8 @@ internal sealed class PartnerDbContext(DbContextOptions<PartnerDbContext> option
 
     public DbSet<BedingungEintrag> Bedingungen => Set<BedingungEintrag>();
 
+    public DbSet<EinstellungEintrag> Einstellungen => Set<EinstellungEintrag>();
+
     public DbSet<ZuordnungslaufEintrag> Zuordnungslaeufe => Set<ZuordnungslaufEintrag>();
 
     public DbSet<ImportlaufEintrag> Importlaeufe => Set<ImportlaufEintrag>();
@@ -90,6 +92,7 @@ internal sealed class PartnerDbContext(DbContextOptions<PartnerDbContext> option
             r.Property(x => x.Regelspediteur).HasMaxLength(Partnerregeln.SchluesselMaxLaenge);
             r.Property(x => x.UnsereKundennummer).HasMaxLength(30);
             r.Property(x => x.MindestbestellwertEuro).HasPrecision(12, 2);
+            r.Property(x => x.MindestauftragswertEuro).HasPrecision(12, 2);
             r.Property(x => x.Verfahren).HasMaxLength(200);
         });
 
@@ -151,6 +154,15 @@ internal sealed class PartnerDbContext(DbContextOptions<PartnerDbContext> option
             v.Property(x => x.Artikel).HasMaxLength(40);
             v.Property(x => x.Quelle).HasMaxLength(Domain.Vorgaben.QuelleMaxLaenge);
             v.Property(x => x.GeaendertVon).HasMaxLength(100).IsRequired();
+        });
+
+        modelBuilder.Entity<EinstellungEintrag>(e =>
+        {
+            e.ToTable("einstellung");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.MandantNummer).IsUnique();
+            e.Property(x => x.MindestauftragswertEuro).HasPrecision(12, 2);
+            e.Property(x => x.Version).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<BedingungEintrag>(b =>

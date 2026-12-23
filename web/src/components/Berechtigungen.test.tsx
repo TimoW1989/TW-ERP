@@ -12,7 +12,7 @@ afterEach(() => cleanup())
 describe('Launchpad nach Berechtigung', () => {
   it('Vertrieb sieht nur Kalkulationen anzeigen; leere Gruppen entfallen', () => {
     const gruppen = erlaubteGruppen(testIch(['kalkulation.kalkulation.sehen']))
-    expect(gruppen.map((g) => g.title)).toEqual(['Kalkulation', 'System'])
+    expect(gruppen.map((g) => g.title)).toEqual(['Kalkulation und Preise', 'System'])
     expect(gruppen[0]?.kacheln.map((k) => k.tcode)).toEqual(['KA03'])
     expect(gruppen[1]?.kacheln.map((k) => k.tcode)).toEqual(['SU3'])
   })
@@ -53,7 +53,7 @@ describe('Launchpad nach Berechtigung', () => {
     render(<LaunchpadPage ich={testIch(['ressourcen.arbeitsplatz.sehen'])} onOpen={vi.fn()} />)
     expect(screen.getByRole('button', { name: /Arbeitsplätze/ })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Kalkulation anlegen/ })).toBeNull()
-    expect(screen.queryByRole('heading', { name: 'Kalkulation' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: /Kalkulation/ })).toBeNull()
   })
 })
 

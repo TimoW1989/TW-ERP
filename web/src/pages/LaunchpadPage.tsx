@@ -13,7 +13,7 @@ interface Gruppe { id: string; title: string; kacheln: Kachel[] }
 const GRUPPEN: Gruppe[] = [
   {
     id: 'grp-kalk',
-    title: 'Kalkulation',
+    title: 'Kalkulation und Preise',
     kacheln: [
       { title: 'Anfrage anlegen', sub: 'Teileliste einfügen, Zeichnungen ablegen', tcode: 'KA21', route: { page: 'anfrage-anlegen' } },
       { title: 'Anfragen', sub: 'Positionen kalkulieren, Rückfragen, Staffelübersicht', tcode: 'KA22', route: { page: 'anfragen' }, zaehler: async (s) => { const n = (await getAnfragen({ groesse: 1 }, s)).offen; return n > 0 ? `${formatNumber(n, 0)} offen` : null } },
@@ -23,6 +23,9 @@ const GRUPPEN: Gruppe[] = [
       { title: 'Preise Fremdleistungen', sub: 'Verzinken, Eloxieren, Härten je Lieferant mit Staffel', tcode: 'KA12', route: { page: 'fremdleistungen' } },
       { title: 'Arbeitsgangfolgen', sub: 'Wiederkehrende Abläufe zum Einsetzen beim Kalkulieren', tcode: 'KA14', route: { page: 'arbeitsgangfolgen' } },
       { title: 'Kalkulationsschemata', sub: 'Zeilen, Zuschläge und Rechenreihenfolge', tcode: 'KS02', route: { page: 'schemata' } },
+      { title: 'Preisauskunft', sub: 'Verkaufspreis je Kunde, mit Herkunft', tcode: 'VK33', route: { page: 'preisauskunft' } },
+      // Anlegen (VK11) aus der Liste.
+      { title: 'Preislisten', sub: 'Standardpreise und Preisblätter der Kunden', tcode: 'VK12', route: { page: 'preislisten' } },
     ],
   },
   {

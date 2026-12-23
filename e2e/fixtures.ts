@@ -36,7 +36,7 @@ export async function openLaunchpad(page: Page, theme: 'light' | 'dark' = 'light
   await page.addInitScript((t) => { if (!window.localStorage.getItem('tw-erp.theme')) window.localStorage.setItem('tw-erp.theme', t) }, theme)
   await page.goto('/#/')
   await expect(page.getByRole('heading', { level: 1, name: 'Startseite' })).toBeVisible()
-  await expect(page.getByRole('heading', { level: 2, name: 'Kalkulation' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'Kalkulation und Preise' })).toBeVisible()
 }
 
 /** Wert (oder sichtbaren Text) in einer Auswahlliste wählen: öffnen, Eintrag anklicken. Ersetzt selectOption der nativen Auswahl. */

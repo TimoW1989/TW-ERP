@@ -56,7 +56,8 @@ internal sealed class ArtikelAuskunft(MaterialDbContext db) : IArtikelAuskunft
                 a.Status, a.Vorlage, a.Kunde, a.KundenSachnummer, a.Ausgangsartikel, a.Endstaerke, a.Oberflaeche, a.ErsetztDurch,
                 new Artikelmasse(a.Mass1, a.Mass2, a.Mass3, a.Laenge, a.Breite),
                 [.. a.Indizes.OrderByDescending(i => i.ErstelltAm).ThenByDescending(i => i.Index, StringComparer.Ordinal).Select(i => new Artikelindexstand(i.Index, i.Status.ToString()))],
-                new Zeichnungsangaben(a.WerkstoffText, a.OberflaecheText, a.GewichtZeichnungKg), a.Partner);
+                new Zeichnungsangaben(a.WerkstoffText, a.OberflaecheText, a.GewichtZeichnungKg), a.Partner,
+                a.Sorte, a.Farbe, a.Form is nameof(Halbzeugform.Platte) or nameof(Halbzeugform.Blech) ? a.Mass1 : null);
         })];
     }
 }

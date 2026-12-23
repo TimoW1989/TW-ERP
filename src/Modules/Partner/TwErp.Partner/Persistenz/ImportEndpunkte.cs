@@ -352,6 +352,7 @@ internal static partial class ImportEndpunkte
                 Status = Partnerregeln.Anfangsstatus(rolle).ToString(),
                 Zahlungsbedingung = Schluessel(BedingungEintrag.Zahlung, s.Zahlungsbedingung, vorbelegen && rolle == Partnerrolle.Kunde),
                 Lieferbedingung = Schluessel(BedingungEintrag.Lieferung, s.Lieferbedingung, vorbelegen && rolle == Partnerrolle.Kunde),
+                MindestauftragswertEuro = rolle == Partnerrolle.Kunde ? s.MindestauftragswertEuro : null,
             };
             if (z.Aktiv && PartnerEndpunkte.Fehlt(p, r, adressen).Count == 0)
             {

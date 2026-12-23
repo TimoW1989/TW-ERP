@@ -388,6 +388,8 @@ dotnet ef migrations add <Name> --project src/Modules/Material/TwErp.Material --
 dotnet ef migrations add <Name> --project src/Modules/Dms/TwErp.Dms --startup-project src/Modules/Dms/TwErp.Dms --context DmsDbContext --output-dir Persistenz/Migrations
 # Partner (Schema partner)
 dotnet ef migrations add <Name> --project src/Modules/Partner/TwErp.Partner --startup-project src/Modules/Partner/TwErp.Partner --context PartnerDbContext --output-dir Persistenz/Migrations
+# Preise (Schema preise)
+dotnet ef migrations add <Name> --project src/Modules/Preise/TwErp.Preise --startup-project src/Modules/Preise/TwErp.Preise --context PreiseDbContext --output-dir Persistenz/Migrations
 ```
 
 `migrations add` braucht keine Datenbank. Der Architekturtest `Migrationen_passen_zum_Modell`

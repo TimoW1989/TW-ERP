@@ -1,6 +1,6 @@
 # Konzept Verkaufspreise (`preise`)
 
-Stand 23.12.2026. Entwurf, Fragen in Abschnitt 13 offen. Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `preise`, Schicht 2), Leitplanken B5, B6, B7,
+Stand 23.12.2026. Fragen in Abschnitt 13 entschieden, Paket 1 gebaut ([Stand und Annahmen](../welle5-preise.md)). Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `preise`, Schicht 2), Leitplanken B5, B6, B7,
 B14, F7, F8, F9, F15, F16, T2, T12, Q5, Backlog 2e.12, Konzepte [Partner](partner.md), [Kalkulation Ausbau](kalkulation-ausbau.md) (6.2, 6.3),
 [Platten](plattenbearbeitung.md), [Artikelanlage](artikelanlage.md), [Automatisierung](automatisierung.md) (Zeilen 4, 16), [Angebot](angebot.md).
 
@@ -30,7 +30,7 @@ Mindermengenzuschlag von Hand dazuschreiben; Preisliste Zeile für Zeile um eine
 - **Einsatzmaterial:** Die Preisart für Material in der Bearbeitung (eigene Platte als Rohteil, zugekaufter Werkstoff nach Richtpreis) zieht von KA13 hierher (Paket 4).
   Sie ist getrennt vom Verkaufspreis desselben Halbzeugs und kann je Kunde abweichen.
 - **Nicht hier:** Einkaufskonditionen und Lieferantenpreise (`einkauf`), Fremdleistungspreise (KA12 bleibt in `kalkulation`, später `einkauf`), Stundensätze
-  (`ressourcen`), Zuschlagssätze des Schemas (`kalkulation`), Zahlungs- und Lieferbedingungen samt Skonto (`partner`), Steuer (Beleg; fachkundig zu prüfen).
+  (`ressourcen`), Zuschlagssätze des Schemas (`kalkulation`), Zahlungs- und Lieferbedingungen samt Skonto und der Betrag des Mindestauftragswerts (`partner`; `preise` rechnet nur damit, Abschnitt 7), Steuer (Beleg; fachkundig zu prüfen).
 - **Kundengruppen und Rabattgruppen** sind nicht vorgesehen: Es gibt Standard und Kunde. Eine Gruppe käme erst, wenn mehrere Kunden dauerhaft dasselbe Blatt haben.
 - **Währung:** eine Liste hat eine Währung; umgerechnet wird nicht. Fremdwährung ist erst mit einem Kursmodell möglich.
 
@@ -40,7 +40,7 @@ Schema `preise`, alle Entitäten mandanteneigen und protokolliert (T9, T13). Bez
 
 | Objekt | Inhalt |
 |---|---|
-| **Preisliste** (eine Zeile je Version) | Nummer (Kreis `preise.liste`), Version, Bezeichnung, **Preisart** (Verkauf, Einsatzmaterial), **Geltung** (Standard oder Kunde mit Partnernummer), Währung, gültig ab, gültig bis (leer = offen), Status, eigene Mindermengenregel (optional), Verweis auf das Original im `dms`, Bemerkung, freigegeben von/am |
+| **Preisliste** (eine Zeile je Version) | Nummer (Kreis `preise.liste`), Version, Bezeichnung, **Preisart** (Verkauf, Einsatzmaterial), **Geltung** (Standard oder Kunde mit Partnernummer), Währung, gültig ab, gültig bis (leer = offen), Status, Verweis auf das Original im `dms`, Bemerkung, freigegeben von/am |
 | **Preiszeile** | Schlüssel **Artikel** (Artikelnummer, optional Index) oder **Preisgruppe** (Werkstoff, Sorte, Form, optional Farbe und Oberfläche, Dicke von–bis in mm); Basis (je kg, m², m, Stück); Preis als `Preis` des Kerns (Betrag, Preismenge, Einheit); Mindestpreis je Position (optional); Bemerkung |
 | **Staffelstufe** | ab Menge (in der Einheit der Basis, erste Stufe ab 0, höchstens 10), Preis. Der Preis der erreichten Stufe gilt für die ganze Menge – dieselbe Regel wie `Fremdstaffel` in KA12 |
 | **Vereinbarung** | Kunde, Artikel, Index, Staffelstufen mit Preiseinheit, gültig ab/bis, Herkunft (Belegart, Nummer, Version), optional Materialgewicht je Stück und Basispreis für eine Gleitklausel (Abschnitt 7) |
@@ -129,14 +129,16 @@ Fester Katalog im Code (jede Art hat ihre Rechenfunktion und ihren Test), Werte 
 |---|---|---|---|
 | **Rundung** | Stufe 0,01 / 0,05 / 0,10 / 1,00 | wirkt auf den Preis je Preiseinheit, nie auf Zwischenwerte (F8); Positionswert = gerundeter Preis × Menge ÷ Preiseinheit, auf Cent | 0,01 |
 | **Mindestpreis je Position** | Betrag an der Preiszeile | Positionswert wird angehoben, Herkunft nennt es | aus |
-| **Mindestauftragswert** | Betrag netto, Art „auffüllen“ oder „Pauschale“ | eigene Belegzeile „Mindermengenzuschlag“; berechnet über die Warenpositionen des Belegs | aus, bis der Betrieb einen Wert setzt |
+| **Mindestauftragswert** | Betrag netto **aus `partner`** (Kunde oder Standard des Mandanten, 0 = keiner), Art „auffüllen“ oder „Pauschale“ | eigene Belegzeile „Mindermengenzuschlag“; berechnet über die Warenpositionen des Belegs | Standard 250 €, auffüllen |
 | **Materialteuerungszuschlag** | € je kg oder % auf den Materialpreis, je Preisgruppe, mit Zeitraum | eigene Zeile oder im Preis, je Regel | aus |
 | **Energiezuschlag** | % auf den Warenwert oder € je kg, mit Zeitraum | eigene Belegzeile | aus |
 | **Hobelpauschale, Zuschnittpauschale** | Betrag je Stück oder je Position | eigene Zeile | aus (Vorgabe „im Preis enthalten“) |
 
 - **Reihenfolge, fest:** Preis finden → Staffel → Rundung des Preises → Positionswert → Mindestpreis der Position → Zuschläge je Position → Summe Warenwert →
   Zuschläge auf den Beleg → Mindestauftragswert. Der Mindestauftragswert zählt Zuschläge nicht mit (sonst hinge er von seiner eigenen Folge ab).
-- **Kunde:** Eine Kundenliste kann die Mindermengenregel ersetzen oder abschalten; Zuschläge können je Kunde ausgenommen sein (Regel mit Geltung Kunde und Wert 0).
+- **Mindestauftragswert, eine Quelle:** Der Betrag steht am Kunden in `partner`: eigener Wert oder der Standard des Mandanten (`OBB8`). `IKundenAuskunft` liefert den
+  wirksamen Wert samt Herkunft; `preise` legt nur die Rechenregel fest. Eine Preisliste trägt keine Mindermengenregel.
+- **Kunde:** Zuschläge können je Kunde ausgenommen sein (Regel mit Geltung Kunde und Wert 0).
 - **Gleitklausel für Zeichnungsteile:** Die Vereinbarung trägt optional Materialgewicht je Stück und Basispreis; der Zuschlag ist (aktueller Preis der Preisgruppe −
   Basispreis) × Gewicht. Das Gewicht liefert `angebot` aus der Kalkulation; `preise` fragt nicht nach oben. Ob und wie eine solche Klausel mit dem Kunden wirksam
   vereinbart ist, ist **fachkundig zu prüfen**; das System rechnet nur, was als Regel hinterlegt wurde.
@@ -244,17 +246,20 @@ Generischer Feldfiltertest für `preise.einsatz.sehen`. E2E je Seite mit Tastatu
 
 ## 13 Fragen an den Nutzer
 
-1. **Kilopreis oder Quadratmeterpreis als Regel für Platten und Zuschnitte?** *Empfehlung: Kilopreis je Sorte und Dickenbereich*, weil das Gewicht ohnehin aus Maß und
+Alle fünf **entschieden am 23.12.2026** wie empfohlen; die Begründungen bleiben als Beleg stehen.
+
+1. **Kilopreis oder Quadratmeterpreis als Regel für Platten und Zuschnitte?** **Entschieden am 23.12.2026: Kilopreis je Sorte und Dickenbereich.** *Empfehlung: Kilopreis je Sorte und Dickenbereich*, weil das Gewicht ohnehin aus Maß und
    Dichte kommt und ein Preis je kg über alle Maße trägt; m² bleibt je Zeile wählbar. Anders entschieden: Die Matrix braucht je Dicke eine eigene Zeile statt eines
    Bereichs, und die Pflege wächst mit jeder Stärke.
 2. **Was gilt, wenn das Kundenpreisblatt abgelaufen ist?** (a) Standardpreis mit Warnung und Aufgabe, (b) altes Blatt gilt weiter mit Warnung, (c) kein Preis,
-   bis jemand entscheidet. *Empfehlung: (a).* Der Vertrieb bleibt auskunftsfähig, und niemand verschenkt versehentlich alte Sonderpreise. Bei (b) laufen alte
+   bis jemand entscheidet. **Entschieden am 23.12.2026: (a).** *Empfehlung: (a).* Der Vertrieb bleibt auskunftsfähig, und niemand verschenkt versehentlich alte Sonderpreise. Bei (b) laufen alte
    Vereinbarungen unbemerkt weiter; bei (c) steht der Vertrieb am Telefon ohne Preis.
-3. **Welcher Tag bestimmt den Preis im Auftrag: Bestelleingang oder Liefertermin?** *Empfehlung: Bestelleingang*; ein gültiges Angebot hat Vorrang vor beidem. Das
+3. **Welcher Tag bestimmt den Preis im Auftrag: Bestelleingang oder Liefertermin?** **Entschieden am 23.12.2026: Bestelleingang.** *Empfehlung: Bestelleingang*; ein gültiges Angebot hat Vorrang vor beidem. Das
    ist einfach zu erklären und zu prüfen. Bei Liefertermin müssen lange laufende Aufträge und Abrufe bei jeder Preisänderung neu bewertet werden, und die Bestätigung
    kann vom späteren Rechnungspreis abweichen.
-4. **Mindermenge: auf den Mindestauftragswert auffüllen oder feste Pauschale darunter – und mit welchem Wert?** *Empfehlung: auffüllen* (Beispiel 10), weil dann jeder
+4. **Mindermenge: auf den Mindestauftragswert auffüllen oder feste Pauschale darunter – und mit welchem Wert?** **Entschieden am 23.12.2026: auffüllen; der Betrag
+   steht am Kunden, Standard 250 €, der Vertrieb darf ihn ändern (Abschnitt 7).** *Empfehlung: auffüllen* (Beispiel 10), weil dann jeder
    Auftrag mindestens den festgelegten Wert bringt; die Pauschale bleibt als Art wählbar. Mit Pauschale kann ein Kleinstauftrag trotz Zuschlag unter dem Aufwand
-   bleiben (Beispiel 11). Den Wert legt der Betrieb fest; ohne Wert bleibt die Regel aus.
-5. **Wer gibt Preislisten frei?** *Empfehlung: zunächst nur der Administrator, der Vertrieb bereitet vor*; später eine Rolle Vertriebsleitung. Darf der Vertrieb
+   bleiben (Beispiel 11).
+5. **Wer gibt Preislisten frei?** **Entschieden am 23.12.2026: der Administrator, der Vertrieb bereitet vor.** *Empfehlung: zunächst nur der Administrator, der Vertrieb bereitet vor*; später eine Rolle Vertriebsleitung. Darf der Vertrieb
    selbst freigeben, entfällt die zweite Prüfung genau dort, wo ein Tippfehler alle Belege trifft.

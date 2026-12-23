@@ -2,7 +2,7 @@
 // Felder ohne Feldrecht (Kontakte, Konditionen) fehlen in der Antwort.
 import { anfrage, type Aenderung } from './api'
 import { formatDate } from './datum'
-import { parseNumber } from './format'
+import { formatNumber, parseNumber } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
 import { zahlText } from './material'
 
@@ -58,6 +58,8 @@ export interface Rolle extends RolleKurz {
   regelspediteur: string | null
   unsereKundennummer?: string | null
   mindestbestellwertEuro?: number | null
+  /** Eigener Mindestauftragswert des Kunden; null = Standard, 0 = keiner. */
+  mindestauftragswertEuro?: number | null
   regelLieferzeitTage: number | null
   verfahren: string[]
   /** Was zum Status „aktiv“ fehlt. */
@@ -150,6 +152,8 @@ export interface Partner {
   sperren: Sperre[]
   wirkungen: Wirkung[]
   vorgaben: Vorgabe[]
+  /** Gilt für Kunden ohne eigenen Wert; nur mit dem Feldrecht Konditionen. */
+  mindestauftragswertStandardEuro?: number
   erstelltAm: string
   geaendertAm: string
   version: number
@@ -197,6 +201,10 @@ export const anonymisiere = (p: Partner, a: Ansprechpartner) => anfrage<Partner>
 
 export const getBedingungen = (signal?: AbortSignal) => get<Bedingung[]>(`${P}/bedingungen`, signal)
 export const sichereBedingung = (id: string | null, e: unknown) => anfrage<Bedingung>(id ? 'PUT' : 'POST', `${P}/bedingungen${id ? `/${id}` : ''}`, e)
+/** Standard für Kunden ohne eigenen Mindestauftragswert (netto, €). */
+export interface Partnereinstellung { mindestauftragswertEuro: number; version: number }
+export const getPartnereinstellung = (signal?: AbortSignal) => get<Partnereinstellung>(`${P}/einstellung`, signal)
+export const updatePartnereinstellung = (e: Partnereinstellung) => anfrage<Partnereinstellung>('PUT', `${P}/einstellung`, e)
 export const deleteBedingung = (b: Bedingung) => anfrage<void>('DELETE', `${P}/bedingungen/${b.id}?version=${b.version}`)
 
 // ---------- Texte ----------
@@ -226,6 +234,8 @@ export interface RolleFormular {
   regelspediteur: string
   unsereKundennummer: string
   mindestbestellwertEuro: string
+  /** Nur Kunde; leer = es gilt der Standard. */
+  mindestauftragswertEuro: string
   regelLieferzeitTage: string
   verfahren: string[]
 }
@@ -251,13 +261,15 @@ export interface PartnerFormular {
 export type Feldfehler = Readonly<Record<string, string | undefined>>
 
 export const leereRolle = (rolle: Partnerrolle): RolleFormular => ({
-  rolle, zahlungsbedingung: '', lieferbedingung: '', versandart: '', regelspediteur: '', unsereKundennummer: '', mindestbestellwertEuro: '', regelLieferzeitTage: '', verfahren: [],
+  rolle, zahlungsbedingung: '', lieferbedingung: '', versandart: '', regelspediteur: '', unsereKundennummer: '', mindestbestellwertEuro: '', mindestauftragswertEuro: '', regelLieferzeitTage: '', verfahren: [],
 })
 export const leeresPartnerformular = (): PartnerFormular => ({
   name: '', name2: '', kurzname: '', land: 'DE', sprache: '', waehrung: 'EUR', betreuerId: '', telefon: '', eMail: '', ustIdNr: '', steuernummer: '', steuerfall: '', debitorennummer: '', kreditorennummer: '',
   bemerkung: '', dublettengrund: '', rollen: [],
 })
 
+/** „250,00“ zum Eingeben; ohne Wert leer. */
+export const betrag = (n: number | null | undefined) => (n === null || n === undefined ? '' : formatNumber(n, 2))
 const zahl = (n: number | null | undefined) => (n === null || n === undefined ? '' : zahlText(n))
 
 export const partnerformularAus = (p: Partner): PartnerFormular => ({
@@ -266,9 +278,11 @@ export const partnerformularAus = (p: Partner): PartnerFormular => ({
   dublettengrund: p.dublettengrund ?? '',
   rollen: p.rollen.map((r) => ({
     rolle: r.rolle, zahlungsbedingung: r.zahlungsbedingung ?? '', lieferbedingung: r.lieferbedingung ?? '', versandart: r.versandart ?? '', regelspediteur: r.regelspediteur ?? '',
-    unsereKundennummer: r.unsereKundennummer ?? '', mindestbestellwertEuro: zahl(r.mindestbestellwertEuro), regelLieferzeitTage: zahl(r.regelLieferzeitTage), verfahren: r.verfahren,
+    unsereKundennummer: r.unsereKundennummer ?? '', mindestbestellwertEuro: zahl(r.mindestbestellwertEuro), mindestauftragswertEuro: betrag(r.mindestauftragswertEuro), regelLieferzeitTage: zahl(r.regelLieferzeitTage), verfahren: r.verfahren,
   })),
 })
+
+export const BETRAG_FEHLER = 'Betrag wie 250 oder 1.250,50 angeben.'
 
 /** Eingabe für den Server und Fehler, die schon hier feststehen (Pflicht, Zahlen); alles andere prüft der Server am Feld. */
 export function partnerformularZuEingabe(f: PartnerFormular, version: number): { eingabe: Record<string, unknown>; fehler: Record<string, string> } {
@@ -290,7 +304,8 @@ export function partnerformularZuEingabe(f: PartnerFormular, version: number): {
       version,
       rollen: rollen.map((r, i) => ({
         ...r,
-        mindestbestellwertEuro: lies(r.mindestbestellwertEuro, `rollen[${i}].mindestbestellwertEuro`, 'Betrag wie 250 oder 1.250,50 angeben.'),
+        mindestbestellwertEuro: lies(r.mindestbestellwertEuro, `rollen[${i}].mindestbestellwertEuro`, BETRAG_FEHLER),
+        mindestauftragswertEuro: r.rolle === 'Kunde' ? lies(r.mindestauftragswertEuro, `rollen[${i}].mindestauftragswertEuro`, BETRAG_FEHLER) : null,
         regelLieferzeitTage: ganzeTage(r.regelLieferzeitTage, `rollen[${i}].regelLieferzeitTage`, fehler),
       })),
     },

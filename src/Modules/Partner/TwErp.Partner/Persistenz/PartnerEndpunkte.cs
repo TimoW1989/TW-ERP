@@ -129,11 +129,11 @@ internal static class PartnerEndpunkte
         return new(p.Id, p.Nummer, p.Name, p.Name2, p.Kurzname, p.Land, p.Sprache, Laender.Sprache(p.Sprache, p.Land), p.Waehrung, p.BetreuerId, p.Betreuer, p.Telefon, p.EMail, p.UstIdNr, p.Steuernummer,
             p.Steuerfall is { } s ? Enum.Parse<Steuerfall>(s) : null, PartnerAuskunft.WirksamerSteuerfall(p), p.Debitorennummer, p.Kreditorennummer, p.Bemerkung, p.Dublettengrund, p.ErsetztDurch,
             [.. rollen.Select(r => new RolleAusgabe(Enum.Parse<Partnerrolle>(r.Rolle), Enum.Parse<Rollenstatus>(r.Status), r.Zahlungsbedingung, r.Lieferbedingung, r.Versandart, r.Regelspediteur, r.UnsereKundennummer,
-                r.MindestbestellwertEuro, r.RegelLieferzeitTage, Liste(r.Verfahren), Fehlt(p, r, adressen)))],
+                r.MindestbestellwertEuro, r.RegelLieferzeitTage, Liste(r.Verfahren), r.MindestauftragswertEuro, Fehlt(p, r, adressen)))],
             [.. adressen.Select(TeilEndpunkte.Ausgabe)], [.. personen.Select(TeilEndpunkte.Ausgabe)],
             [.. sperren.Select(x => new SperreAusgabe(x.Id, Enum.Parse<Sperrart>(x.Art), Sperrregel.Text(Enum.Parse<Sperrart>(x.Art)), x.Sperrgrund, x.Sperrtext, x.Bis, Sperrregel.Wirksam(x.Bis, false, heute), x.ErstelltAm, x.GesetztVon, x.Version))],
             [.. Sperrregel.Betroffen(arten).Select(v => Sperrregel.Pruefe(v, wirksam))],
-            await VorgabenEndpunkte.AusgabenAsync(p.Id, db, dienste, ct), p.ErstelltAm, p.GeaendertAm, p.Version);
+            await VorgabenEndpunkte.AusgabenAsync(p.Id, db, dienste, ct), await EinstellungEndpunkte.StandardAsync(db, ct), p.ErstelltAm, p.GeaendertAm, p.Version);
     }
 
     /// <summary>Was der Rolle zum Status „aktiv“ fehlt; bei aktiven Rollen nichts.</summary>
@@ -425,6 +425,7 @@ internal static class PartnerEndpunkte
                 r.Lieferbedingung = Partnerregeln.Leer(neu.Lieferbedingung) ?? (frisch ? r.Lieferbedingung : null);
                 r.UnsereKundennummer = Partnerregeln.Leer(neu.UnsereKundennummer);
                 r.MindestbestellwertEuro = neu.MindestbestellwertEuro;
+                r.MindestauftragswertEuro = neu.Rolle == Partnerrolle.Kunde ? neu.MindestauftragswertEuro : null;
             }
             r.Versandart = Partnerregeln.Leer(neu.Versandart);
             r.Regelspediteur = Partnerregeln.Leer(neu.Regelspediteur);
@@ -485,6 +486,10 @@ internal static class PartnerEndpunkte
             if (neu.MindestbestellwertEuro is < 0m or > 9_999_999m)
             {
                 fehler[$"rollen[{i}].mindestbestellwertEuro"] = "Ein Betrag von 0 bis 9.999.999 €.";
+            }
+            if (neu is { Rolle: Partnerrolle.Kunde, MindestauftragswertEuro: { } mindestens } && !Mindestwert.Gueltig(mindestens))
+            {
+                fehler[$"rollen[{i}].mindestauftragswertEuro"] = Mindestwert.Fehlertext;
             }
             if (neu.RegelLieferzeitTage is < 0 or > 365)
             {

@@ -73,6 +73,7 @@ public sealed class PartnerModule : IModule
         gespeichert.MapTeile();
         gespeichert.MapVorgaben();
         gespeichert.MapBedingungen();
+        gespeichert.MapEinstellung();
         gespeichert.MapZuordnung();
         gespeichert.MapImport();
     }
@@ -119,7 +120,7 @@ public static class PartnerBerechtigungen
     public static IReadOnlyList<string> Konditionsfelder { get; } =
     [
         "zahlungsbedingung", "lieferbedingung", "debitorennummer", "kreditorennummer", "ustIdNr", "steuernummer", "steuerfall", "steuerfallWirksam",
-        "unsereKundennummer", "mindestbestellwertEuro", "rechnungsEMail", "eRechnungKennung", "sperrgrund", "sperrtext", "fehlt",
+        "unsereKundennummer", "mindestbestellwertEuro", "mindestauftragswertEuro", "mindestauftragswertStandardEuro", "rechnungsEMail", "eRechnungKennung", "sperrgrund", "sperrtext", "fehlt",
     ];
 
     public static IReadOnlyList<Berechtigung> Alle { get; } =
@@ -129,8 +130,8 @@ public static class PartnerBerechtigungen
         new(StammAendern, "Partner, Adressen und Ansprechpartner ändern", Stamm, Voraussetzt: [StammSehen]),
         new(StammLoeschen, "Partner löschen, Ansprechpartner anonymisieren", Stamm, Voraussetzt: [StammSehen]),
         new(AnsprechpartnerSehen, "Ansprechpartner und Kontaktdaten sehen", Stamm, IstFeld: true, Voraussetzt: [StammSehen], Felder: Kontaktfelder),
-        new(KonditionenSehen, "Bedingungen, Buchungsnummern, Steuerangaben und Sperrgründe sehen", Stamm, IstFeld: true, Voraussetzt: [StammSehen], Felder: Konditionsfelder),
-        new(BedingungAendern, "Zahlungs- und Lieferbedingungen pflegen (OBB8)", "Bedingungen", Voraussetzt: [StammSehen, KonditionenSehen]),
+        new(KonditionenSehen, "Bedingungen, Mindestauftragswert, Buchungsnummern, Steuerangaben und Sperrgründe sehen", Stamm, IstFeld: true, Voraussetzt: [StammSehen], Felder: Konditionsfelder),
+        new(BedingungAendern, "Zahlungs- und Lieferbedingungen und den Standard für den Mindestauftragswert pflegen (OBB8)", "Bedingungen", Voraussetzt: [StammSehen, KonditionenSehen]),
         new(VorgabeAendern, "Kundenvorgaben pflegen", "Vorgaben und Sperren", Voraussetzt: [StammSehen]),
         new(SperreSetzen, "Sperren setzen und aufheben", "Vorgaben und Sperren", Voraussetzt: [StammSehen, KonditionenSehen]),
         new(ZuordnungAusfuehren, "Kunden- und Lieferantennamen aus Belegen Partnern zuordnen (BP09)", "Überführung", Voraussetzt: [StammSehen]),
