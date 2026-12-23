@@ -46,6 +46,14 @@
     <Content Update="@(Content)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- Das SDK gibt einem verweisenden Projekt beim Veröffentlichen die Abhängigkeitsliste nicht mit. Ohne sie sucht der Start die Bibliotheken im
+       Ordner zusammen, und genau das darf der eingesperrte Prozess nicht: Er endete im Paket, bevor er etwas las. -->
+  <Target Name="AbhaengigkeitslisteMitgeben" BeforeTargets="GetCopyToPublishDirectoryItems">
+    <ItemGroup>
+      <ContentWithTargetPath Include="$(ProjectDepsFilePath)" TargetPath="$(ProjectDepsFileName)" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
   <!-- NuGet entpackt ohne verlässliche Dateirechte; das Kopieren übernimmt sie, deshalb hier an der Quelle setzen. -->
   <Target Name="TexterkennungAusfuehrbar" BeforeTargets="PrepareForBuild" Condition="'$(AuslesenZiel)' == 'linux-x64' and !$([MSBuild]::IsOSPlatform('Windows'))">
     <Exec Command="chmod +x &quot;$(PkgNAPS2_Tesseract_Binaries)/contentFiles/_linux/tesseract&quot;" />

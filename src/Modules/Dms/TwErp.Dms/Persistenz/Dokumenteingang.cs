@@ -11,25 +11,6 @@ using TwErp.Kernel.Tenancy;
 
 namespace TwErp.Dms.Persistenz;
 
-/// <summary>
-/// Der Eingang als Objekt: Der Aufrufer nennt die Kennung des Platzes, gespeichert wird <c>&lt;Benutzer&gt;/&lt;Kennung&gt;</c>. Damit sieht, liest
-/// und übernimmt jeder nur, was er selbst hochgeladen hat; ein fremder Platz ist nicht zu finden.
-/// </summary>
-internal sealed class Eingangsobjekt(IAktuellerBenutzer benutzer) : IDokumentobjekt
-{
-    public string Modul => IDokumenteingang.Modul;
-
-    public string Objektart => IDokumenteingang.Objektart;
-
-    public Task<Dokumentobjektinfo?> FindeAsync(string schluessel, CancellationToken ct = default)
-    {
-        var teile = schluessel.Split('/');
-        return Task.FromResult(benutzer.Id is { } ich && Guid.TryParseExact(teile[^1], "D", out var platz) && (teile.Length == 1 || (teile.Length == 2 && teile[0] == ich.ToString()))
-            ? new Dokumentobjektinfo($"{ich}/{platz}", "Eingang", DarfSehen: true, DarfAblegen: true)
-            : null);
-    }
-}
-
 /// <summary>Übernimmt Dateien aus dem Eingang an ihr Objekt und räumt auf, was niemand übernommen hat.</summary>
 internal sealed partial class Dokumenteingang(DmsDbContext db, Dokumentablage ablage, Dokumentzugriff zugriff, IZeichnungsauslesung auslesung, Verbindungsvorrat vorrat, TimeProvider zeit, ILogger<Dokumenteingang> log) : IDokumenteingang
 {

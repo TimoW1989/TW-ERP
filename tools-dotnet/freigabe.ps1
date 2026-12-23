@@ -79,6 +79,29 @@ Invoke-Stufe 'Schwachstellen (NuGet, transitiv)' {
     'keine Funde'
 }
 
+# Das Paket verhält sich anders als der Build: eigene Laufzeit, andere Dateiliste, im Betrieb nur lesbar. Der Leseprozess ist darauf empfindlich,
+# weil er eingesperrt startet; deshalb liest er hier eine Zeichnung aus dem fertigen Programmordner.
+Invoke-Stufe 'Paket win-x64: Auslesen aus schreibgeschütztem Programmordner' {
+    $paket = Join-Path $root 'artifacts/freigabe-paket'
+    if (Test-Path $paket) { & icacls $paket /reset /T /C /Q | Out-Null; Remove-Item -Recurse -Force $paket }
+    try {
+        & dotnet publish (Join-Path $root 'src/Host/TwErp.Host/TwErp.Host.csproj') -c Release -r win-x64 --self-contained true -o $paket -p:DebugType=none -p:SatelliteResourceLanguages=de --nologo -v q | Out-Host
+        Assert-Exit 'Veröffentlichen'
+        foreach ($datei in @('twerp-auslesen.deps.json', 'THIRD-PARTY-NOTICES.txt', 'auslesen/deu.traineddata')) {
+            if (-not (Test-Path (Join-Path $paket $datei))) { throw "$datei fehlt im Paket." }
+        }
+        # Nur „Benutzer“ (S-1-5-32-545), nur lesen und ausführen: weniger hat der Dienst im Betrieb auch nicht.
+        & icacls $paket /inheritance:r /grant:r '*S-1-5-32-545:(OI)(CI)RX' /Q | Out-Null
+        Assert-Exit 'Schreibschutz'
+        $ausgabe = & dotnet run --project (Join-Path $root 'tools-dotnet/auslesemessung') -c Release -- --paket $paket (Join-Path $root 'e2e/dateien/02-lagerbolzen.pdf')
+        Assert-Exit "Auslesen im Paket ($ausgabe)"
+        "$ausgabe"
+    }
+    finally {
+        if (Test-Path $paket) { & icacls $paket /reset /T /C /Q | Out-Null; Remove-Item -Recurse -Force $paket -ErrorAction SilentlyContinue }
+    }
+}
+
 Invoke-Stufe 'Start-Rauchtest (Host im Release)' {
     $bin = Join-Path $root 'src/Host/TwErp.Host/bin/Release/net10.0'
     $dll = Join-Path $bin 'TwErp.Host.dll'

@@ -6,6 +6,7 @@ using TwErp.Dms.Contracts;
 using TwErp.Dms.Domain.Auslesen;
 
 // Aufruf: auslesemessung <Ordner mit sollwerte.json> [--einzeln]   oder   auslesemessung --seite <Datei.pdf>
+//         auslesemessung --paket <Programmordner> <Datei.pdf>   liest mit dem Leseprozess eines fertigen Pakets, eingesperrt wie im Betrieb (freigabe.ps1)
 // Zählt je Feld, getrennt nach Text-PDF und Scan: richtig (auch richtig leer), falsch, ausgelassen, falsch und trotzdem „sicher“.
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 if (args is ["--seite", var einzelne])
@@ -25,7 +26,18 @@ if (args is ["--seite", var einzelne])
             Console.WriteLine($"  {a.Lage.X,6:F1} {a.Lage.Y,6:F1} {a.Lage.B,5:F1}x{a.Lage.H,-5:F1} {a.Sicherheit,3} {a.Text,-40} {(a.Zelle is { } z ? $"[{z.X:F1} {z.Y:F1} {z.B:F1}x{z.H:F1}]" : "-")}");
         }
     }
-    return;
+    return 0;
+}
+if (args is ["--paket", var paket, var probe])
+{
+    using var leser = new Leseprozess(new(60, 1024, 1, 1), NullLogger<Leseprozess>.Instance) { Ordner = Path.GetFullPath(paket) };
+    var bytes = await File.ReadAllBytesAsync(probe);
+    var text = await leser.LesenAsync(bytes, "pdf", Erkennungsart.Auto);
+    var scan = await leser.LesenAsync(bytes, "pdf", Erkennungsart.Immer);
+    var bild = await leser.SeiteAsync(bytes, "pdf", 1);
+    int Woerter(Leseergebnis e) => e.Dokument?.Seiten.Sum(s => s.Woerter.Count) ?? 0;
+    Console.WriteLine($"Text: {text.Abbruch}, {Woerter(text)} Wörter; Texterkennung: {scan.Abbruch}, {Woerter(scan)} Wörter; Seitenbild: {bild?.Length ?? 0} Bytes");
+    return Woerter(text) > 10 && Woerter(scan) > 10 && bild is not null ? 0 : 1;
 }
 var ordner = args[0];
 var einzeln = args.Contains("--einzeln");
@@ -104,6 +116,7 @@ foreach (var scan in (bool[])[false, true])
         Console.WriteLine($"{feld,-18} {z.Richtig,4} {Quote(z.Richtig, z.Alle),7} {z.RichtigSicher,13} {z.Unsicher,9} {z.Ausgelassen,4} {Quote(z.Ausgelassen, z.Alle),7} {z.Falsch,4} {Quote(z.Falsch, z.Alle),7} {z.FalschWahrscheinlich,9} {z.FalschSicher,7}");
     }
 }
+return 0;
 
 // Nummer und Index müssen Zeichen für Zeichen stimmen. In den übrigen Feldern zählen fehlende Leerzeichen nicht, beim Gewicht auch nicht Komma statt Punkt.
 static bool Gleich(Zeichnungsfeld feld, string? wert, string? erwartet) => wert == erwartet || (wert is not null && erwartet is not null && feld is not (Zeichnungsfeld.Zeichnungsnummer or Zeichnungsfeld.Index)

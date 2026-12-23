@@ -156,6 +156,11 @@ Nicht `dotnet user-secrets list` ausführen (zeigt das Passwort). User Secrets g
 | `Betrieb:Updatewaechter` | `true` | Hintergrunddienst, der geplante Updates übergibt und Ergebnisse einträgt (Tests rufen `Updatesteuerung.DurchlaufAsync` selbst) |
 | `Dokumente:MaxMegabyte` | `50` | größte Datei beim Ablegen (1 bis 1000) |
 | `Dokumente:MaxJeObjekt` | `200` | Dokumente je Objekt (1 bis 1000) |
+| `Dokumente:EingangStunden` | `72` | so lange bleibt eine hochgeladene, nie übernommene Datei im Eingang (1 bis 8760) |
+| `Auslesen:Sekunden` | `90` | Zeit je Zeichnung samt Texterkennung (5 bis 600) |
+| `Auslesen:MaxSpeicherMegabyte` | `1024` | Speicher je Leseprozess (256 bis 8192) |
+| `Auslesen:MaxSeiten` | `5` | gelesene Seiten je Datei (1 bis 50) |
+| `Auslesen:Gleichzeitig` | `2` | so viele Dateien werden zugleich gelesen, weitere warten (1 bis 16) |
 | `Betrieb:ForwardedHeaders` | `false` | X-Forwarded-For/-Proto nur von 127.0.0.1/::1 übernehmen (hinter einem Reverse Proxy, Paket 3) |
 
 **Umgebungsmarke** `kern.installation` (eine Zeile): Mit Kennung startet der Host nur, wenn die Marke passt; ohne
@@ -527,16 +532,17 @@ löscht nur Text.
 | GET | `/vorgaben?kunde=`, `/zustaendige`, `/{id}/aenderungen`, `/{id}/positionen/{pid}/aenderungen` | Mengen der letzten Anfrage und Gründe; Personen; Protokoll |
 | POST | `/einlesen` | Text aus Zwischenablage oder CSV → Spalten und `Positionszeile`n; sichert nichts |
 | POST | `/pruefen` | Zeilen → Befund, Fehler je Feld, bekannter Artikel und letzte Kalkulation; sichert nichts |
-| POST | `` , `/{id}/positionen` | Anfrage mit Zeilen bzw. weitere Zeilen; ganz oder gar nicht, wiederholbar ohne Dublette |
+| POST | `` , `/{id}/positionen` | Anfrage mit Zeilen bzw. weitere Zeilen; ganz oder gar nicht, wiederholbar ohne Dublette; `dateien` (`{ eingang, zeile }`) hängen danach am Index ihres Teils, auch bei übersprungenen Zeilen; was sich nicht ablegen lässt, steht in `nichtAbgelegt` |
 | POST | `/{id}/positionen/aktion`, `/{id}/positionen/{pid}/index`, `/{id}/abschluss` | Übernehmen, Zuweisen, Rückfrage, Antwort, Nicht machbar …; Index nachreichen; Abschluss mit Grund |
 | PUT, DELETE | `/{id}`, `/{id}/positionen/{pid}` | Kopf bzw. Angaben der Position (je eigene Zeilenversion); Löschen nur ohne Positionen |
 
 `POST /api/kalkulation?anfrageposition=<id>` und `…/neue-version` mit `anfrageposition` verknüpfen Kalkulation und Position in einer Transaktion; bearbeitet jemand anderes die
 Position, kommt 409. `GET /api/kalkulation/bekannt?artikel=…` nennt die letzte Kalkulation je Artikel (Preis nur mit Recht).
 
-**Andocken (Auslesen, Paket A5):** Das Ergebnis des Auslesens ist eine `Positionszeile` – alle Felder Text, wie sie auf der Zeichnung stehen (Nummer, Index, Bezeichnung, Werkstoff,
-Gewicht, Oberfläche). Sie geht wie eine eingefügte Zeile durch `/pruefen` in die Vorschau (`Listenvorschau`), der Mensch bestätigt. Fehlt der Index, bleibt das Feld leer: Das ergibt
-„Index offen“. Dateien liegen am Bezug `indexbezug(artikel, index)`; beim Nachreichen des Index ziehen sie mit.
+**Zeichnungen (Paket A5):** `useZeichnungslauf` (`lib/zeichnungslauf.ts`) legt Dateien in den Eingang und liest sie, zwei zugleich, jede mit eigener Zeitgrenze. `lib/zeichnungen.ts` entscheidet
+ohne Netz und getestet, was vorbelegt, was nur angeboten wird und welche Dateien zu einem Teil gehören. Das Ergebnis sind Zeilen derselben `Listenvorschau` wie bei einer eingefügten Liste; `eigene`
+nennt die Felder, die der Benutzer oder seine Liste gefüllt hat, daran ändert das Auslesen nichts. Ein Index wird nie zu „offen“, ohne dass es jemand bestätigt. F7 springt zur nächsten Stelle zum
+Prüfen, F4 übernimmt den nächsten angebotenen Wert.
 
 **Oberfläche:** `pages/AnfragePage.tsx` mit Bausteinen in `components/anfrage/`; `pages/AnfragepositionPage.tsx` legt die `Positionsleiste` über die `KalkulationPage` (Eigenschaft
 `position`), Strg+Enter kennzeichnet als kalkuliert und öffnet die nächste offene, Alt+↑/↓ blättert, F3 führt zur Anfrage. Die Schnellkalkulation (A3) ersetzt nur diese Hülle.
@@ -794,6 +800,33 @@ Neuer Dateityp: eine Zeile in `Domain/Dateityp.cs` mit Erkennung am Inhalt; `Ans
 | POST | `/api/dms/dokumente/{id}/entfernen` | `{ stand, grund }` |
 | GET | `/api/dms/dokumente/{id}/versionen/{nummer}/inhalt?ansicht=`, `…/{id}/aenderungen` | Datei als Download, mit `ansicht=true` PDF und Bilder im Browser / Änderungsprotokoll |
 
+### Zeichnungen auslesen
+
+Entscheidungen, Stufen der Verlässlichkeit, Schutz und Messwerte: [Konzept Dokumente](konzepte/dokumente.md#zeichnungen-auslesen-paket-a5). Vertrag `IZeichnungsauslesung` (lesen, bestätigen, vergessen)
+und `IDokumenteingang` (Datei vom Eingang an ihr Objekt legen und die Lage je Kunde lernen) in `TwErp.Dms.Contracts`; optional auflösen (T4).
+
+| Methode | Pfad unter `/api/dms` | Antwort |
+|---|---|---|
+| POST | `/dokumente` mit `modul: "dms"`, `objektart: "Eingang"`, `schluessel: <neue Guid>` | Datei ohne Objekt ablegen, je Datei ein Platz |
+| POST | `/dokumente/{id}/versionen/{nr}/auslesen` | `{ kunde? }` → Stand, Meldung, je Feld Vorschlag, weitere Werte und Fundstelle; 404 ohne Recht am Objekt |
+| GET | `/dokumente/{id}/versionen/{nr}/seite/{seite}` | Seite als PNG; 404, wenn es kein Bild gibt |
+| POST | `/eingang/{eingang}/uebernehmen` | `{ modul, objektart, schluessel, kunde?, bestaetigt? }` → wie beim Ablegen; für einzelne Dateien (MM05) |
+| DELETE | `/eingang/{eingang}` | Datei verwerfen; wiederholbar |
+
+**In eine weitere Seite einbauen** (Vorbild `VorartikelPage`): `useZeichnungslauf` → `lageAus` → Felder; `<Zeichnungsblatt>` zeigt das Blatt mit Rahmen; nach dem Sichern `uebernimmDatei`.
+
+**Teile:** Regeln `Dms/Domain/Auslesen/`, Leseprozess starten und einsperren `Dms/Auslesen/`, Programm `src/Auslesen/TwErp.Auslesen` (`twerp-auslesen`), Austauschformat `Rohformat.cs` (in beiden
+Projekten dieselbe Datei). Programm, Bibliotheken und Sprachdaten landen mit dem Host in jedem Build und Paket.
+
+- **Im Paket ist manches anders als im Build.** Ohne `twerp-auslesen.deps.json` sucht der Start die Bibliotheken im Ordner zusammen, und das darf der eingesperrte Prozess nicht: Er endete, bevor er
+  etwas las, während `twerp-auslesen selbsttest` gut aussah. Deshalb liest `freigabe.ps1` eine Zeichnung aus dem veröffentlichten, schreibgeschützten Programmordner.
+- **Messen:** `dotnet run --project tools-dotnet/auslesemessung -c Release -- <Ordner mit sollwerte.json> --einzeln`; eine Datei `-- --seite <Datei.pdf>`; ein Paket `-- --paket <Programmordner> <Datei.pdf>`.
+  Echte Zeichnungen bleiben auf dem Rechner, nie ins Repo.
+- **Neue Paketfassungen:** `bblanchon.PDFium` mit jedem Release auf den neuesten Stand heben, Lücken darin meldet NuGet nicht. Hinweise in `THIRD-PARTY-NOTICES.txt` mitführen.
+- **Linux:** Fehlen native Teile oder der Schutz des Kerns, überspringen sich die Tests des Leseprozesses mit Grund (`LeseprozessFact`), ebenso `e2e/zeichnungen.spec.ts`; die CI zeigt das Ergebnis des
+  Selbsttests als Hinweis. Im Release ist er Pflicht.
+- **Arbeitskopie unter `C:\Users\…`:** „Benutzer“ dürfen sie nicht lesen, das Auslesen meldet dann „nicht verfügbar“ oder schlägt fehl.
+
 ### Modul Partner (`partner`)
 
 Entscheidungen: [Konzept Geschäftspartner](konzepte/partner.md). Ein Satz je Firma; Rollen (Kunde, Lieferant, Fremdbearbeiter, Spediteur) kommen dazu, die Nummer bleibt.
@@ -924,6 +957,12 @@ Erfahrungen aus Welle 2:
 - **Verbindungen:** Ein voller Lauf der Datenbanktests belegte 64 von 97 Verbindungen, ein E2E-Lauf 12; zwei Läufe der Datenbanktests zugleich sprengten die Grenze. Jetzt sind
   es rund 40 und höchstens 25: zwei Arbeitskopien passen nebeneinander. Trotzdem Datenbanktests nicht neben E2E derselben Kopie starten, die Laufzeiten verfälschen sich.
 - **Gerechnete Beispiele** aus der Oberfläche mit einem eigenen kleinen Skript nachrechnen, das keine Zeile aus dem Programm übernimmt.
+
+Erfahrungen aus Welle 3:
+
+- **Das fertige Paket prüfen, nicht nur den Build.** Alle Tests waren grün, und trotzdem las das veröffentlichte Programm keine Zeichnung. Was als eigenes Programm mitgeliefert wird, läuft in `freigabe.ps1`
+  einmal aus dem Paket, schreibgeschützt.
+- **Pakete der Welle erst zusammen bauen, dann anbinden:** Der Baustein kam mit Vertrag und Messung, die Oberfläche danach in einem Zug; am Baustein selbst war dafür nur das Seitenbild neu.
 
 ### Mehrere Arbeitskopien
 

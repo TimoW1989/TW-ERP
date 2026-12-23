@@ -50,6 +50,7 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/dms/stamm"] = Fest,
         ["/api/dms/dokumente"] = "Dokumente an einem Objekt, höchstens Dokumente:MaxJeObjekt",
         ["/api/dms/dokumente/{id:guid}/versionen/{nummer:int}/inhalt"] = "eine Datei, blockweise gesendet",
+        ["/api/dms/dokumente/{id:guid}/versionen/{nummer:int}/seite/{seite:int}"] = "ein Bild, höchstens 8 Millionen Punkte",
         ["/api/dms/dokumente/{id:guid}/aenderungen"] = Protokoll,
 
         ["/api/kalkulation/{id:guid}"] = EinObjekt,

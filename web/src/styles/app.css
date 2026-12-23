@@ -205,7 +205,7 @@ button.tw-tile:hover { border-color: var(--accent); }
 }
 .tw-card-title { font-size: var(--text-title-m-size); line-height: var(--text-title-m-line); font-weight: var(--text-title-m-weight); }
 .tw-card-body { padding: var(--space-4); }
-.tw-card-body:has(> table), .tw-card-body:has(> .tw-tabelle-region) { padding: 0; }
+.tw-card-body:has(> table), .tw-card-body:has(> .tw-tabelle-region), .tw-card-body:has(> .tw-an-flaeche) { padding: 0; }
 /* Tabelle in eigener Region: ist sie breiter als die Karte, scrollt nur sie, nie die Seite. */
 .tw-tabelle-region { overflow-x: auto; }
 

@@ -503,7 +503,28 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Zwei Bearbeiter: fremde Position nur lesend bis zum Übernehmen, danach 409 beim anderen | `AnfrageDatenbankTests`, `e2e/anfragen.spec.ts` |
 | Export ohne Kosten, keine Formeln aus Kundentext; Rechte je Rolle | `AnfrageTests`, `AnfrageDatenbankTests` „Staffeluebersicht_und_Export…“, „Rechte_je_Rolle“ |
 | Eine Aufgabe je Anfrage und Anlass, abschaltbar | `AnfrageDatenbankTests` „Aufgaben_eine_je…“, „Nahende_Frist…“ |
-| Datei → Position nach Nummer im Namen; Mehrdeutiges und kurze Nummern nie still | `anfragen.test.ts` (mit fast-check), `e2e/anfragen.spec.ts` |
+| Datei → Position nach Nummer im Namen; Mehrdeutiges und kurze Nummern nie still; Widerspruch zur Zeichnung markiert | `anfragen.test.ts` (mit fast-check), `e2e/anfragen.spec.ts` |
 | Bekannte Zeichnung: Preis und Alter in Mappe und MM05, neue Version statt neuer Nummer | `AnfrageDatenbankTests`, `e2e/anfragen.spec.ts` |
 | Weg mit Tasten: Strg+V, Strg+Enter, F8, Alt+↑/↓, F3 | `e2e/anfragen.spec.ts` |
 | Kein Überlauf bei 1024, 1280 und 1707 px; axe und Bilder hell/dunkel | `e2e/anfragen.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/anfragen.visual.ts` (Ansichten in `e2e/anfrage-ansichten.ts`) |
+
+## Zeichnungen auslesen (Paket A5)
+
+| Kriterium | Test |
+|---|---|
+| Schriftfeld, Aufbauten, leere Felder, Stückliste, Änderungstabelle, Widersprüche, Scan nie ohne Dateinamen sicher | `SchriftfeldleserTests` (mit FsCheck) |
+| Beschriftungen, Werteformen, Gewicht, Dateiname, Lesefehler, Grenzkontrolle der Antwort | `AusleseregelnTests` |
+| Lesen in vier Drehungen, Texterkennung, Textebene eines Scanners, STEP | `LeseprozessTests` |
+| Kein Netz, keine fremde Datei, kein Schreiben; ohne Schutz liest das Programm nichts | `LeseprozessTests` „Eingesperrter_Prozess…“, „Ohne_Schutz…“ |
+| Kaputte PDF, Packbombe, Riesenbild, Verschachtelung, Frist: Host läuft weiter | `LeseprozessTests` |
+| Rechte, Mandanten, Schalter, Lernen je Kunde (gleichzeitig, einmal je Dokument, vergessen) | `AuslesenDatenbankTests` |
+| Seitenbild wie im Betrachter, gedreht, kaputt, ohne Seite; unterschnittenes Leerzeichen trennt Wörter | `LeseprozessTests` „Seite_als_Bild…“, „Unterschnittenes…“ |
+| Eingang nur für den, der hochgeladen hat, auch nicht für den Administrator; „Nur lesen“ legt nichts ab | `ZeichnungseingangDatenbankTests` „Eingang_gehoert…“ |
+| Übernehmen hängt Dateien an den Index, vorhandene und doppelte Teile nicht zweimal; eine fehlende Datei hält nichts auf; Lage je Kunde gelernt | `ZeichnungseingangDatenbankTests` „Anfrage_aus_Dateien…“ |
+| Aufräumen löscht nur, was niemand übernommen hat, geteilte Inhalte bleiben | `ZeichnungseingangDatenbankTests` „Aufraeumen…“, `e2e/zeichnungen.spec.ts` „Verwerfen…“ |
+| Sicher und wahrscheinlich vorbelegt, unsicher nie; „offen“ nur auf Bestätigung; PDF und STEP ein Teil; Eigenes bleibt | `zeichnungen.test.ts` (mit fast-check), `e2e/zeichnungen.spec.ts` |
+| Fehler und Zeitgrenze je Datei, höchstens zwei zugleich, ausgeschaltet bedienbar, auch ohne HTTPS | `zeichnungslauf.test.ts`, `e2e/zeichnungen.spec.ts` |
+| Anfrage nur aus Dateien mit F7, F4, Strg+Enter; Rahmen an der Fundstelle; MM05 | `e2e/zeichnungen.spec.ts`, axe und Bilder über `e2e/anfrage-ansichten.ts` |
+| Fertiges Paket liest aus schreibgeschütztem Programmordner | `tools-dotnet/freigabe.ps1` „Paket win-x64“; Linux: Selbsttest in `release.yml` |
+
+Ohne native Teile oder Schutz (möglich unter Linux) überspringen sich `LeseprozessTests` und `e2e/zeichnungen.spec.ts` mit Grund; unter Windows nie.

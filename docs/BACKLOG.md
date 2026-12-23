@@ -261,7 +261,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
       (z. B. je Karton).
    9. ~~**`dms`-Minimum**~~ (umgesetzt 22.12., [Konzept](konzepte/dokumente.md)): Dateien am Artikelindex und an der Kalkulation ablegen, ansehen, versionieren.
       Dokumente der Kalkulation nur mit `kalkulation.details.sehen` (Einkaufspreise).
-      Offen: Auslesen (A2, A5), Volltextsuche, Vorschaubilder, Ansicht von TIFF, STEP und DXF; Hinweis „keine Zeichnung am Index“ in der Freigabeprüfung
+      Offen: Volltextsuche, Vorschaubilder, Ansicht von TIFF, STEP und DXF; Hinweis „keine Zeichnung am Index“ in der Freigabeprüfung
       (`IDokumente` ist dafür da); Zeugnisdatei am Zeugnis; Verlauf eines Dokuments in der Oberfläche;
       Entferntes endgültig löschen (Aufbewahrungsfristen).
    9a. ~~**`vorgang`-Kern und Grundlage der Automatik**~~ (Nutzer 22.12.2026, umgesetzt 22.12.): Aufgabenliste je Person und Rolle,
@@ -270,10 +270,14 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        **Stand:** SBWP, Zähler in der Kopfleiste, die drei dringendsten auf der Startseite, SM36 mit Schalter, Frist und Eskalationskette; Automatiken
        `material.freigabe.melden` und `ressourcen.pruefung.erinnern`.
        Offen (Ausbau `vorgang`): Aufgabe von Hand anlegen, Rückfragen mit Entscheidung und Antwort an den Absender, Abschnitt „Vorgänge“ am Objekt,
-       Ereignisse; Vertretung und Abwesenheit; Aufbewahrung abgeschlossener Aufgaben; der Vorschlagsspeicher hat noch keinen Nutzer (erster: A5).
-   10. **A2 Anfragemappe** ([Konzept](konzepte/anfragebearbeitung.md), Abschnitt 9): Anfrage mit Fristen, Wunschtermin, Staffeln,
-       Teileliste, Zuständigen, Rückfrage/nicht machbar, Dateien und Staffelübersicht mit Export → **A5** Zeichnungen auslesen
-       (Text im PDF, klassische Texterkennung für Scans; ohne KI). E-Mails: Ablage per Ziehen, Postfach erst mit `integration`.
+       Ereignisse; Vertretung und Abwesenheit; Aufbewahrung abgeschlossener Aufgaben; der Vorschlagsspeicher hat noch keinen Nutzer (A5 zeigt Vorschläge nur bis zum Übernehmen und braucht ihn nicht).
+   10. ~~**A2 Anfragemappe**~~ und ~~**A5 Zeichnungen auslesen**~~ (umgesetzt 23.12., Konzept [Anfragebearbeitung](konzepte/anfragebearbeitung.md), Auslesen in [Dokumente](konzepte/dokumente.md)):
+       KA21 bis KA23 mit Fristen, Staffeln, Teileliste aus Zwischenablage oder CSV, Positionen mit Status, Bearbeiter und Rückfrage, Kalkulieren in Folge, Staffelübersicht mit Export.
+       **A5:** Zeichnungen und STEP auf die Anfrage ziehen, auch vor dem Anlegen; Angaben aus dem Schriftfeld stehen neben dem Blatt mit Rahmen, F7 und F4 führen durch das Unklare, danach hängen die
+       Dateien am Artikelindex. Dieselbe Hilfe in MM05. Text im PDF und klassische Texterkennung auf dem eigenen Rechner, ohne KI-Dienst; je Mandant abschaltbar.
+       **Stand 23.12.:** 6 Zeichnungen als PDF: 14 Tasten und ein Ziehen für die ganze Anfrage; als Scan 168 Tasten und 8 Klicks (vorher 34 bis 57 Tasten je Teil).
+       Offen: echte Zeichnungen messen (30 bis 50, siehe ENTWICKLUNG „Zeichnungen auslesen“), bevor sich jemand auf die Vorbelegung verlässt; STEP mit Maßen, Volumen und Gewicht (Geometriekern
+       über 50 MB, eigene Entscheidung); TIFF, DXF, PNG mit Transparenz, Blätter über A3 in voller Auflösung; Auswertung der Abschlussgründe; E-Mail-Postfach erst mit `integration`.
    11. **KA12 Preise für Fremdleistungen** (aus Kalkulation Paket 4 vorgezogen) → **A3 Schnellkalkulation**.
    11a. ~~**`partner` Pakete 1 und 2**~~ (vorgezogen, umgesetzt 22.12., [Konzept](konzepte/partner.md)): BP01, BP02, BP03, OBB8.
        **Stand 22.12.:** ein Satz je Firma mit Rollen, Nummer ab 100000, Interessent aus einem Namen, „fehlt noch“, Wechsel zum Kunden; Adressen, Ansprechpartner (anonymisierbar),
@@ -367,21 +371,31 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Praxisrunde Welle 3 (23.12.), Vertrieb, Kalkulator, AV: zwei Anfragen nur aus Dateien (6 PDF, dieselben 6 als Scan), Index einer Zeichnung offen bestätigt, Kalkulieren auf zwei Personen aufgeteilt,
+  ein Teil nicht machbar, Staffelübersicht exportiert. Läuft durch, Preise nachgerechnet, der Vertrieb sieht keine Kosten.
+  Eingaben je Position (bisher 34 bis 57 Tasten): PDF 2,5, Scan 29,3. Falsch vorbelegt: 0 von 32 Werten (PDF) und 0 von 15 (Scan). Von drei der sechs Scans (96 bis 144 dpi) wurde nichts gelesen;
+  dort wird getippt, das Blatt steht daneben. Aufteilen: 11 Tasten, 11 Klicks.
+  Gleich behoben: Im fertigen Paket las das Programm gar nichts (Abhängigkeitsliste fehlte, siehe ENTWICKLUNG); „EN AW-6082“ kam als „ENAW-6082“; nach dem Anlegen mit zugeordneter Mail fragte die
+  Seite nach ungesicherten Änderungen; nennt der Dateiname eine andere Position als die Zeichnung, ist das jetzt markiert.
+  Offen: Beim Kalkulieren einer Position ist die Zeichnung nicht zu sehen, nur über „Artikel öffnen“ (mit A3). MM05 schlägt das Verfahren nicht aus der Bezeichnung vor, die Anfrage schon.
+  Mehrere Positionen auszuwählen und zuzuweisen geht nur mit der Maus.
+  SM36 zeigt beim Auslesen immer „0 angenommen“: Die Vorschläge stehen nur bis zum Übernehmen auf der Seite und werden nicht gezählt.
+- Übernehmen einer Teileliste: Vorartikel und Positionen liegen in zwei Modulen. Bricht der Server genau dazwischen ab, bleiben Vorartikel ohne Position; erneutes Übernehmen findet sie wieder.
+- Lizenzhinweise: `THIRD-PARTY-NOTICES.txt` deckt die Programme des Auslesens ab. Es fehlen die vollständigen Texte der in PDFium und Tesseract enthaltenen Bibliotheken (sie liegen den Paketen nicht bei)
+  und alles, was schon länger mitgeliefert wird (.NET-Laufzeit, npm-Pakete der Oberfläche, Schriften, PostgreSQL). Vor der Weitergabe an Dritte vervollständigen.
 - Praxisrunde Welle 2 (23.12.), Vertrieb, Kalkulator, Administrator: Anruf eines neuen Interessenten (BP01, vier Felder nur mit der Tastatur), drei Zeichnungsteile in MM05 mit dem Kunden
   aus dem Vorschlag, „Kalkulieren“ am Artikel, Gleitleiste mit Staffel 10/50/200, Platte 23 aus 25 mm, Bolzen mit Verzinken je kg, Freigabe, Aufgabe und Staffelpreise beim Vertrieb,
   Wiederholanfrage mit Index B, neue Version mit Vergleich, Auftragssperre gesetzt und aufgehoben. Läuft ohne Zettel durch, alle Preise von Hand nachgerechnet.
   Gleich behoben: Nach „Kalkulieren“ und Sichern galt die Kalkulation als „nicht gesichert“, und beim Verlassen kam eine Rückfrage. Tab übernahm beim Kundennamen den ersten Teiltreffer
   statt des getippten Namens. Unerwartete Fehler kamen auf Englisch, fehlende Datenbankverbindungen als 500.
-  Offen: MM05 meldet eine bekannte Zeichnung, sagt dem Vertrieb aber nicht, dass es dazu schon einen freigegebenen Preis gibt. Die Karte „Dieses Teil ist schon kalkuliert“ führt nur zu
-  einer neuen Kalkulationsnummer, bei einem neuen Index ist meist eine neue Version gemeint; den Knopf dafür gibt es nur in der alten Kalkulation. Der Kundenvorschlag zeigt eine
-  Auftragssperre nicht an (kommt mit Paket 3). Wird ein Pflichtfeld nach „Nicht gesichert“ aus dem Artikel nachgefüllt, bleibt seine Fehlermeldung bis zum nächsten Sichern stehen.
+  Mit A2 behoben: MM05 nennt zur bekannten Zeichnung den vorhandenen Preis; „Dieses Teil ist schon kalkuliert“ bietet „Neue Version von …“ an; eine Sperre des Kunden steht an der Anfrage.
+  Offen: Der Kundenvorschlag selbst zeigt eine Auftragssperre nicht an (kommt mit Paket 3). Wird ein Pflichtfeld nach „Nicht gesichert“ aus dem Artikel nachgefüllt, bleibt seine Fehlermeldung bis zum nächsten Sichern stehen.
   Preisfelder in KA13 und an der Materialposition zeigen „1,1“ statt „1,10“.
 - Praxisrunde Welle 1 (22.12.), Vertrieb und AV: Anfrage mit drei Zeichnungen in MM05 erfasst (50000007 bis 50000009), Zeichnung in MM05 angesehen, Halteplatte als Frästeil mit
   Detail kalkuliert (te 3,54 min, 18,32 € bei 50 Stk), Lieferantenangebot an der Kalkulation abgelegt, Gewicht ergänzt, Aufgabe nach gut zwei Sekunden im Zähler, daraus freigegeben,
   Aufgabe erledigt sich. Der Vertrieb sieht Preis und Zeichnung, das Angebot nicht. Gleich behoben: Wer in KA01 den Arbeitsplatz eintippte, bevor die Liste geladen war, bekam weder
   Bezeichnung noch Sätze und die falsche Meldung „Stammsatz geändert“. MM02 zeigte bei offenem Index die Dokumente des alten.
-  Offen: Fehlt einem neuen Vorartikel nur das Gewicht, das auf der
-  Zeichnung steht, erfährt die AV nichts davon (A2/A5). Am freigegebenen Index lädt die Karte
+  Mit A2 behoben: Die Freigabe belegt das Gewicht laut Zeichnung vor. Offen: Am freigegebenen Index lädt die Karte
   den Vertrieb zum Ablegen ein, nimmt aber keine Zeichnung an. Die Zusammenfassung in MM05 nennt den Index in Arbeit nur im Hinweis, nicht bei den Angaben.
 - Meister: Es gibt keine Rolle dafür, am nächsten kommt die Arbeitsvorbereitung (sieht Prüffristen als Aufgaben, Kapazität, Zeichnung). Sie darf aber zu viel (Artikel freigeben,
   Sätze sehen), und es fehlt, was der Meister braucht: Aufträge seiner Gruppe, Aufgaben an Werker geben, Verzögerung melden. Der Werker sieht die Zeichnung, aber keine Aufgaben.
@@ -391,7 +405,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 - Prüffrist ohne Prüfnachweis (Ergebnis, Prüfer): die Aufgabe erledigt sich allein mit dem neuen Datum. Kommt mit `instandhaltung`/`qualitaet`.
 - Praxisrunde R2 (22.12.), Vertrieb und AV: zwei Teile erfasst, Tippfehler berichtigt, bekannte Zeichnung mit anderem Werkstoff, Freigabe, neuer Index; läuft durch.
   Eingaben: erstes Teil 49 Tasten, zweites 34, bekannte Zeichnung 41 und ein Klick je übernommenem Wert, Tippfehler 17 und ein Klick (vorher nicht möglich); AV: Freigabe
-  6 Tasten und ein Klick, Index freigeben drei Klicks. Der Aufwand je neuem Teil ist damit unverändert (33–57), er sinkt erst mit A2 und A5. Offen: Ein vertippter Index lässt
+  6 Tasten und ein Klick, Index freigeben drei Klicks. Der Aufwand je neuem Teil war damit unverändert (33–57) und sank erst mit A2 und A5. Offen: Ein vertippter Index lässt
   sich nicht berichtigen, nur als neuer Index erfassen; Vorschlag und Übernehmen in MM05 haben keine eigene Taste.
 - E2E `arbeitsplaetze.spec` „Arbeitsplatz anlegen und sichern“ einmal erst im zweiten Versuch grün: die Auswahl der Gruppe war nach dem Klick wieder zu. Prüfen, ob CR01 die offene
   Liste beim Nachladen schließt.
@@ -447,6 +461,16 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Annahmen
 
+- A2 Anfragemappe (23.12.):
+  - Rechte `kalkulation.anfrage.sehen` und `.aendern` (Konzept: anzeigen, pflegen); Vertrieb, Kalkulator und Arbeitsvorbereitung haben beide. „offen“ ist als Indexwert reserviert.
+  - Die Kalkulation entsteht beim ersten Sichern der Position. Der Kunde steht fest, sobald Teile erfasst sind: Er gehört zum Schlüssel der Vorartikel.
+  - Die Angebotsfrist meldet sich zwei Arbeitstage vorher; für neue Anfragen gibt es keine Aufgabe an die Kalkulation. `IAnfragemappe` und ein Ereignis „Anfrage kalkuliert“ kommen mit `angebot`.
+- A5 Zeichnungen auslesen (23.12.):
+  - Eine Zeichnung ohne Index wird nie von selbst „offen“; eine Taste genügt, ohne sie geht das Übernehmen nicht weiter. Bei einer eingefügten Liste ohne Index bleibt es beim Hinweis.
+  - Der Eingang gehört dem, der hochlädt, auch der Administrator sieht ihn nicht. Drei Tage Frist, damit eine am Freitag begonnene Anfrage bis Montag hält.
+  - Nummer und Index entscheiden, was ein Teil ist. Unsicher Gelesenes führt zwei Zeichnungen nie zusammen; ein STEP gehört zur Zeichnung mit gleichem Namen oder gleicher Nummer.
+  - Was der Benutzer oder seine Liste eingetragen hat, ändert das Auslesen nicht; die Abweichung steht zur Wahl.
+  - Gelernt wird beim Übernehmen, höchstens drei Sekunden je Datei; gelingt es nicht, gilt die Übernahme trotzdem. Schlüssel ist die Partnernummer, sonst der Name des Kunden.
 - 8 Kalkulation Paket 3 (22.12.):
   - Zum Freigeben genügt ein Index in Arbeit; ein Vorartikel hat noch keinen freigegebenen. Der Kalkulator gibt Preise frei, nicht Zeichnungen.
   - Archivieren verhindert nur eine Version in Arbeit, Löschen jede Version. Freigegebene und abgelöste Versionen löscht niemand, auch nicht der Administrator.
@@ -721,6 +745,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-23 Welle 3: 10 A2 Anfragemappe und A5 Zeichnungen auslesen; Release v2026.12.19.
 - 2026-12-23 Welle 2: 8 Kalkulation Paket 3, 11a `partner` Pakete 1 und 2; Release v2026.12.18.
 - 2026-12-23 `53300` („keine freien Verbindungen“) und der einmalige HTTP 500 einer Kalkulationsseite: der Auslöser war die Testumgebung (gemessen: ein Lauf der Datenbanktests 64, ein
   E2E-Lauf 12 von 97 Verbindungen; zwei Arbeitskopien mit Datenbanktests zugleich reichen). Beim Nachmessen fand sich ein Fehler im Programm: acht Endpunkte halten zwei Verbindungen; liefen so viele davon gleichzeitig, wie der Pool fasst, warteten alle

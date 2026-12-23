@@ -78,6 +78,8 @@ jobs:
             fi
             # Der Leseprozess liegt samt nativen Bibliotheken und Sprachdaten im Paket.
             for datei in deu.traineddata eng.traineddata; do test -s "$out/auslesen/$datei"; done
+            # Ohne Abhängigkeitsliste startet der eingesperrte Leseprozess nicht (geprüft in tools-dotnet/freigabe.ps1).
+            test -s "$out/twerp-auslesen.deps.json"
             test -s "$out/THIRD-PARTY-NOTICES.txt" && test -s "$out/auslesen/LICENSE-Apache-2.0.txt"
             if [ "$rid" = win-x64 ]; then
               test -s "$out/twerp-auslesen.exe" && test -s "$out/auslesen/pdfium.dll" && test -s "$out/auslesen/tesseract.exe"

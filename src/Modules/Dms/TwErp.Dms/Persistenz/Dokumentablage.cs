@@ -24,13 +24,19 @@ internal sealed record DmsOptionen(int MaxMegabyte, int MaxJeObjekt, int Eingang
 /// Rechte über das Objekt: Das besitzende Modul sagt, ob der Benutzer es sehen und bestücken darf; dazu kommen die Rechte des Moduls
 /// Dokumente. Unbekannte Objektarten, fremde Mandanten und fehlende Rechte sehen gleich aus: nicht gefunden.
 /// </summary>
-internal sealed class Dokumentzugriff(IEnumerable<IDokumentobjekt> objekte, IBerechtigungen rechte)
+internal sealed class Dokumentzugriff(IEnumerable<IDokumentobjekt> objekte, IBerechtigungen rechte, IAktuellerBenutzer benutzer)
 {
     public async Task<(Objektbezug Bezug, Objektrechte Rechte)?> FindeAsync(Objektbezug bezug, CancellationToken ct)
     {
-        if (objekte.FirstOrDefault(o => o.Modul == bezug.Modul && o.Objektart == bezug.Objektart) is not { } art
-            || !await rechte.HatAsync(DmsBerechtigungen.Sehen, ct)
-            || await art.FindeAsync(bezug.Schluessel, ct) is not { DarfSehen: true } info)
+        if (!await rechte.HatAsync(DmsBerechtigungen.Sehen, ct))
+        {
+            return null;
+        }
+        if (bezug is { Modul: IDokumenteingang.Modul, Objektart: IDokumenteingang.Objektart })
+        {
+            return Platz(bezug.Schluessel) is { } platz ? (bezug with { Schluessel = platz }, new("Eingang", await rechte.HatAsync(DmsBerechtigungen.Ablegen, ct), Entfernen: false, null, false)) : null;
+        }
+        if (objekte.FirstOrDefault(o => o.Modul == bezug.Modul && o.Objektart == bezug.Objektart) is not { } art || await art.FindeAsync(bezug.Schluessel, ct) is not { DarfSehen: true } info)
         {
             return null;
         }
@@ -38,6 +44,13 @@ internal sealed class Dokumentzugriff(IEnumerable<IDokumentobjekt> objekte, IBer
         var entfernen = info.DarfAblegen && await rechte.HatAsync(DmsBerechtigungen.Entfernen, ct);
         return (bezug with { Schluessel = info.Schluessel }, new(info.Bezeichnung, ablegen, entfernen, info.Festgeschrieben, info.DarfFestesAendern));
     }
+
+    /// <summary>
+    /// Platz im Eingang: Der Aufrufer nennt die Kennung, gespeichert wird <c>&lt;Benutzer&gt;/&lt;Kennung&gt;</c>. Damit sieht, liest und übernimmt
+    /// jeder nur, was er selbst hochgeladen hat; ein fremder Platz ist nicht zu finden, auch nicht für den Administrator.
+    /// </summary>
+    private string? Platz(string schluessel) =>
+        benutzer.Id is { } ich && schluessel.Split('/') is { Length: 1 or 2 } teile && Guid.TryParseExact(teile[^1], "D", out var platz) && (teile.Length == 1 || teile[0] == ich.ToString()) ? $"{ich}/{platz}" : null;
 }
 
 internal sealed class Dokumentauskunft(DmsDbContext db) : IDokumente

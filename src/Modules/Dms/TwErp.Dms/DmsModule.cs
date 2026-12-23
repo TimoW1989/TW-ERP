@@ -45,7 +45,6 @@ public sealed class DmsModule : IModule
         services.AddScoped<Schriftfeldvorlagen>();
         services.AddScoped<Zeichnungsauslesung>();
         services.AddScoped<IZeichnungsauslesung>(sp => sp.GetRequiredService<Zeichnungsauslesung>());
-        services.AddScoped<IDokumentobjekt, Eingangsobjekt>();
         services.AddScoped<Dokumenteingang>();
         services.AddScoped<IDokumenteingang>(sp => sp.GetRequiredService<Dokumenteingang>());
         services.AddHostedService<Eingangsputz>();

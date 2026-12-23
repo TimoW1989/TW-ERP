@@ -182,7 +182,7 @@ export function Listenvorschau({ tabelle, zeilen, setZeilen, anfrage, kunde, ver
           </details>
         ) : null}
       </div>
-      {zeilen.length === 0 ? null : <div className={mitDateien ? 'tw-an-neben' : undefined}>
+      {zeilen.length === 0 ? null : <div className={mitDateien ? 'tw-an-flaeche tw-an-neben' : 'tw-an-flaeche'}>
       <div ref={region} className="tw-tabelle-region tw-an-region" onFocus={(e) => {
         const spalte = e.target instanceof HTMLInputElement ? e.target.dataset.spalte : undefined
         const key = Number(e.target.closest('tr')?.dataset.key)
