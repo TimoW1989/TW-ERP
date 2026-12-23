@@ -6,6 +6,7 @@ import { Dateiannahme } from '../components/dokumente/Dateiannahme'
 import { Zeichnungsblatt } from '../components/dokumente/Zeichnungsblatt'
 import { Field, fieldAria } from '../components/Field'
 import { Kundenname } from '../components/partner/Kundenname'
+import { Partnermarke } from '../components/partner/Partnermarke'
 import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
@@ -462,7 +463,7 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
       </span>
     ) : null
   }
-  const feld = (name: keyof VorartikelFormular, hint?: string) => ({ id: `ve-${name}`, value: form[name], onChange: setze(name), ...fieldAria(`ve-${name}`, fehler[name], hint) })
+  const feld = (name: Exclude<keyof VorartikelFormular, 'partner'>, hint?: string) => ({ id: `ve-${name}`, value: form[name], onChange: setze(name), ...fieldAria(`ve-${name}`, fehler[name], hint) })
 
   return (
     <Card title={titel} id="card-va-neu">
@@ -484,8 +485,8 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
           const wert = naechstesAngebot(lageZu(aktiv), form[aktiv])
           if (wert !== null) { e.preventDefault(); setze(aktiv)({ target: { value: wert } }) }
         }}>
-        <Field id="ve-kunde" label="Kunde" required error={fehler.kunde} hint="Gleicher Kunde und gleiche Zeichnung ergeben denselben Artikel">
-          <Kundenname {...feld('kunde', 'hint')} maxLength={80} aria-required="true" bekannt={kunden} />
+        <Field id="ve-kunde" label="Kunde" required error={fehler.kunde} hint="Gleicher Kunde und gleiche Zeichnung ergeben denselben Artikel" extra={<Partnermarke nummer={form.partner} text={form.kunde} />}>
+          <Kundenname {...feld('kunde', 'hint')} onChange={(e, partner) => { setze('kunde')(e); setForm((f) => ({ ...f, partner: partner ?? undefined })) }} maxLength={80} aria-required="true" bekannt={kunden} />
         </Field>
         <Field id="ve-zeichnungsnummer" extra={wahl('zeichnungsnummer', 'Zeichnungsnummer')} label="Zeichnungsnummer" required error={fehler.zeichnungsnummer}>
           <input className="tw-input tw-mono" maxLength={40} autoComplete="off" aria-required="true" {...feld('zeichnungsnummer')} />

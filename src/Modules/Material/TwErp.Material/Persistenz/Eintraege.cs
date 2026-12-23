@@ -77,7 +77,7 @@ internal sealed class SorteEintrag
 
 /// <summary>Tabelle <c>material.artikel</c>: Träger von Einheit, Werkstoff, Form und Rezyklat-Merkmal.</summary>
 [Protokolliert("Artikel", Schluessel = nameof(Nummer))]
-internal sealed class ArtikelEintrag : IMandantEigen, IVersioniert
+internal sealed class ArtikelEintrag : IMandantEigen, IVersioniert, IPartnertraeger
 {
     public Guid Id { get; set; }
 
@@ -167,8 +167,15 @@ internal sealed class ArtikelEintrag : IMandantEigen, IVersioniert
     [NichtProtokolliert]
     public string? ZeichnungSchluessel { get; set; }
 
-    /// <summary>Kunde des Zeichnungsteils als Text, bis das Modul Partner da ist; mit der Zeichnung eindeutig je Mandant.</summary>
+    /// <summary>Kunde des Zeichnungsteils als Text, wie er beim Erfassen hieß; ohne <see cref="Partner"/> mit der Zeichnung eindeutig je Mandant.</summary>
     public string? Kunde { get; set; }
+
+    /// <summary>Partnernummer des Kunden; mit der Zeichnung eindeutig je Mandant. null = nur Text.</summary>
+    public string? Partner { get; set; }
+
+    /// <summary>Lauf der Zuordnungsliste, der die Nummer eingetragen hat; null = von Hand gewählt.</summary>
+    [NichtProtokolliert]
+    public Guid? PartnerLauf { get; set; }
 
     [NichtProtokolliert]
     public string? KundeSchluessel { get; set; }

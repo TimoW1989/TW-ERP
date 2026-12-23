@@ -1,5 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using TwErp.Kernel.Automatik;
 using TwErp.Kernel.Mengen;
+using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
@@ -25,7 +28,9 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
     public async Task<IReadOnlyList<Vorartikelergebnis>> AlleAnlegenOderFindenAsync(IReadOnlyList<Vorartikelauftrag> auftraege, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(auftraege);
-        var fehler = auftraege.Select(Pflichtfelder).ToList();
+        // Vor der Transaktion: Der Partnerstamm braucht eine eigene Verbindung.
+        (auftraege, var kundenfehler) = await MitPartnernAsync(auftraege, ct);
+        var fehler = auftraege.Select(a => Pflichtfelder(a, kundenfehler)).ToList();
         if (auftraege.Count == 0 || fehler.Any(f => f.Count > 0))
         {
             return [.. fehler.Select(Abgelehnt)];
@@ -91,9 +96,9 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
         ArgumentNullException.ThrowIfNull(zeichnungsnummern);
         var schluessel = zeichnungsnummern.Select(Vorartikelregeln.Zeichnungsschluessel).ToList();
         var gesucht = schluessel.OfType<string>().Distinct(StringComparer.Ordinal).ToList();
-        var k = Vorartikelregeln.Kundenschluessel(kunde);
-        var artikel = k is null || gesucht.Count == 0 ? [] : await db.Artikel.AsNoTracking().Include(a => a.Einheiten).Include(a => a.Indizes)
-            .Where(a => a.KundeSchluessel == k && gesucht.Contains(a.ZeichnungSchluessel!)).AsSplitQuery().ToListAsync(ct);
+        var partner = await Partnerherkunft.ZumTextAsync(db, dienste.GetService<IAutomatiken>(), kunde, ct);
+        List<Guid> ids = [.. (await Partnerbezug.FindeAsync(db, partner?.Nummer, kunde, gesucht, null, ct)).Values.Select(a => a.Id)];
+        var artikel = ids.Count == 0 ? [] : await db.Artikel.AsNoTracking().Include(a => a.Einheiten).Include(a => a.Indizes).Where(a => ids.Contains(a.Id)).AsSplitQuery().ToListAsync(ct);
         var infos = (await ArtikelAuskunft.InfosAsync(db, artikel, ct)).ToDictionary(i => i.Nummer, StringComparer.Ordinal);
         var treffer = artikel.ToDictionary(a => a.ZeichnungSchluessel!, a => infos[a.Nummer], StringComparer.Ordinal);
         return [.. zeichnungsnummern.Zip(schluessel, (z, s) => new Zeichnungstreffer(z, s ?? "", s is null ? null : treffer.GetValueOrDefault(s)))];
@@ -173,9 +178,46 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
         _nachgereicht.Clear();
     }
 
-    private static Dictionary<string, string> Pflichtfelder(Vorartikelauftrag a)
+    /// <summary>Partnernummer prüfen bzw. aus einem bekannten Namen eintragen, je Kunde einmal; Meldung je unzulässiger Nummer.</summary>
+    private async Task<(IReadOnlyList<Vorartikelauftrag> Auftraege, IReadOnlyDictionary<string, string> Fehler)> MitPartnernAsync(IReadOnlyList<Vorartikelauftrag> auftraege, CancellationToken ct)
+    {
+        var angaben = new Dictionary<(string? Text, string? Partner), Partnerangabe>();
+        var fehler = new Dictionary<string, string>(StringComparer.Ordinal);
+        _abgeleitet.Clear();
+        foreach (var a in auftraege)
+        {
+            var frage = ((string?)a.Kunde, a.Partner);
+            if (angaben.ContainsKey(frage))
+            {
+                continue;
+            }
+            if (a.Partner is null && await Partnerherkunft.ZumTextAsync(db, dienste.GetService<IAutomatiken>(), a.Kunde, ct) is { } bekannt)
+            {
+                // Gesucht wird auch nach der genannten Schreibweise; ein neuer Artikel trägt den Kurznamen des Partners.
+                angaben[frage] = new(a.Kunde, bekannt.Nummer);
+                _abgeleitet[bekannt.Nummer] = bekannt.Name;
+                continue;
+            }
+            var (angabe, meldung) = await Partnerangabe.PruefenAsync(db.Partnerverzeichnis, new(a.Kunde, a.Partner), null, Partnerbezugsart.Kunde, ct);
+            angaben[frage] = angabe with { Partner = angabe.Partner ?? "" };
+            if (meldung is not null)
+            {
+                fehler[a.Kunde ?? ""] = meldung;
+            }
+        }
+        return ([.. auftraege.Select(a => a with { Kunde = angaben[(a.Kunde, a.Partner)].Text ?? "", Partner = angaben[(a.Kunde, a.Partner)].Partner })], fehler);
+    }
+
+    /// <summary>Partner, die aus dem Namen erkannt sind: Nummer → Kurzname, für den Hinweis am Ergebnis.</summary>
+    private readonly Dictionary<string, string> _abgeleitet = new(StringComparer.Ordinal);
+
+    private static Dictionary<string, string> Pflichtfelder(Vorartikelauftrag a, IReadOnlyDictionary<string, string> kundenfehler)
     {
         var fehler = new Dictionary<string, string>();
+        if (kundenfehler.TryGetValue(a.Kunde, out var meldung))
+        {
+            fehler["kunde"] = meldung;
+        }
         Werkstoffregeln.Text(fehler, "kunde", "Der Kunde", a.Kunde, Vorartikelregeln.KundeMaxLaenge, pflicht: true);
         Werkstoffregeln.Text(fehler, "zeichnungsnummer", "Die Zeichnungsnummer", a.Zeichnungsnummer, Artikelregeln.TextMaxLaenge, pflicht: true);
         if (!fehler.ContainsKey("zeichnungsnummer") && Vorartikelregeln.Zeichnungsschluessel(a.Zeichnungsnummer) is null)
@@ -204,21 +246,33 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
 
     private static Vorartikelergebnis Abgelehnt(IReadOnlyDictionary<string, string> fehler) => new(Vorartikelbefund.Abgelehnt, null, null, null, [], fehler);
 
-    /// <summary>Alle Zeichnungen sperren oder keine: Fehlt eine, gibt das Ende der Transaktion die übrigen wieder frei.</summary>
+    /// <summary>Alle Zeichnungen sperren (ohne Kunde: ein Name und eine Partnernummer können denselben meinen) oder keine: Fehlt eine, gibt das Ende der Transaktion die übrigen wieder frei.</summary>
     private async Task<bool> SperreAsync(IReadOnlyList<Vorartikelauftrag> auftraege, CancellationToken ct)
     {
-        var schluessel = auftraege.Select(a => string.Join('|', db.Schema, "vorartikel", db.MandantFuerFilter, Vorartikelregeln.Kundenschluessel(a.Kunde), Vorartikelregeln.Zeichnungsschluessel(a.Zeichnungsnummer)))
+        var schluessel = auftraege.Select(a => string.Join('|', db.Schema, "vorartikel", db.MandantFuerFilter, Vorartikelregeln.Zeichnungsschluessel(a.Zeichnungsnummer)))
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         return await db.Database.SqlQuery<bool>($"SELECT bool_and(pg_try_advisory_xact_lock(hashtextextended(k, 0))) AS \"Value\" FROM unnest({schluessel}) AS k").SingleAsync(ct);
     }
 
     private async Task<Vorartikelergebnis> AusfuehrenAsync(Vorartikelauftrag auftrag, CancellationToken ct)
     {
-        var kunde = Vorartikelregeln.Kundenschluessel(auftrag.Kunde);
-        var zeichnung = Vorartikelregeln.Zeichnungsschluessel(auftrag.Zeichnungsnummer);
-        var hinweise = await FremdeAsync(db, kunde, zeichnung, null, ct);
-        var vorhanden = await db.Artikel.Include(a => a.Einheiten).Include(a => a.Indizes).FirstOrDefaultAsync(a => a.KundeSchluessel == kunde && a.ZeichnungSchluessel == zeichnung, ct);
-        return vorhanden is null ? await AnlegenAsync(auftrag, hinweise, ct) : await FindenAsync(vorhanden, auftrag, hinweise, ct);
+        var partner = WerkstoffEndpunkte.Leer(auftrag.Partner);
+        var zeichnung = Vorartikelregeln.Zeichnungsschluessel(auftrag.Zeichnungsnummer)!;
+        var treffer = (await Partnerbezug.FindeAsync(db, partner, auftrag.Kunde, [zeichnung], null, ct)).GetValueOrDefault(zeichnung);
+        var hinweise = await FremdeAsync(db, Vorartikelregeln.Kundenschluessel(auftrag.Kunde), partner, zeichnung, treffer?.Id, ct);
+        if (treffer is null)
+        {
+            if (partner is not null && _abgeleitet.TryGetValue(partner, out var name))
+            {
+                hinweise.Add($"Kunde zugeordnet: Partner {partner} {name}.");
+            }
+            return await AnlegenAsync(auftrag, hinweise, ct);
+        }
+        if (partner is not null && treffer.Partner is null)
+        {
+            hinweise.Add($"Artikel {treffer.Nummer} nennt den Kunden noch als Text; zuordnen lässt er sich in BP09.");
+        }
+        return await FindenAsync(await db.Artikel.Include(a => a.Einheiten).Include(a => a.Indizes).SingleAsync(a => a.Id == treffer.Id, ct), auftrag, hinweise, ct);
     }
 
     private async Task<Vorartikelergebnis> AnlegenAsync(Vorartikelauftrag auftrag, List<string> hinweise, CancellationToken ct)
@@ -226,7 +280,7 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
         var vorlage = Artikelvorlagen.Finde(auftrag.Vorlage)!;
         var werkstoff = await Werkstoffangabe.ErkennenAsync(db, auftrag.Werkstoff, ct);
         var eingabe = new ArtikelEingabe(null, auftrag.Bezeichnung, vorlage.Art, werkstoff.Werkstoff?.Nummer, null, Basiseinheit: vorlage.Basiseinheit, Zeichnungsteil: true,
-            Zeichnungsnummer: auftrag.Zeichnungsnummer, Zeichnungsindex: Index(auftrag), Vorlage: vorlage.Kennung, Kunde: auftrag.Kunde, KundenSachnummer: auftrag.KundenSachnummer);
+            Zeichnungsnummer: auftrag.Zeichnungsnummer, Zeichnungsindex: Index(auftrag), Vorlage: vorlage.Kennung, Kunde: auftrag.Kunde, KundenSachnummer: auftrag.KundenSachnummer, Partner: auftrag.Partner ?? "");
         var (fehler, plan) = await Artikelpruefung.PruefeAsync(db, await ArtikelEndpunkte.ZaehleinheitenAsync(zaehleinheiten, ct), eingabe, null, ct, vorartikel: true);
         if (fehler.Count > 0)
         {
@@ -396,6 +450,7 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
         e = e with
         {
             Kunde = b.Kunde ?? e.Kunde,
+            Partner = b.Partner,
             Zeichnungsnummer = b.Zeichnungsnummer ?? e.Zeichnungsnummer,
             Bezeichnung = b.Bezeichnung ?? e.Bezeichnung,
             Vorlage = b.Vorlage ?? e.Vorlage,
@@ -419,17 +474,17 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
         a.WerkstoffText = text;
         a.OberflaecheText = b.Oberflaeche is null ? a.OberflaecheText : WerkstoffEndpunkte.Leer(b.Oberflaeche);
         a.GewichtZeichnungKg = b.GewichtKg ?? a.GewichtZeichnungKg;
-        hinweise.AddRange(await FremdeAsync(db, a.KundeSchluessel, a.ZeichnungSchluessel, a.Id, ct));
+        hinweise.AddRange(await FremdeAsync(db, a.KundeSchluessel, a.Partner, a.ZeichnungSchluessel, a.Id, ct));
         return (fehler, hinweise);
     }
 
     /// <summary>Hinweise auf dieselbe Zeichnungsnummer bei anderen Kunden oder ohne Kunden (kein Treffer der Dublettenprüfung).</summary>
-    internal static async Task<List<string>> FremdeAsync(MaterialDbContext db, string? kunde, string? zeichnung, Guid? eigener, CancellationToken ct)
+    internal static async Task<List<string>> FremdeAsync(MaterialDbContext db, string? kunde, string? partner, string? zeichnung, Guid? eigener, CancellationToken ct)
     {
         var id = eigener ?? Guid.Empty;
         var fremde = zeichnung is null
             ? []
-            : await db.Artikel.AsNoTracking().Where(a => a.ZeichnungSchluessel == zeichnung && a.Id != id && (a.KundeSchluessel == null || a.KundeSchluessel != kunde))
+            : await db.Artikel.AsNoTracking().Where(a => a.ZeichnungSchluessel == zeichnung && a.Id != id && (a.KundeSchluessel == null || a.KundeSchluessel != kunde) && (partner == null || a.Partner == null || a.Partner != partner))
                 .OrderBy(a => a.Nummer).Take(5).Select(a => new { a.Nummer, a.Bezeichnung, a.Kunde }).ToListAsync(ct);
         return [.. fremde.Select(f => $"Gleiche Zeichnungsnummer {(f.Kunde is null ? "ohne Kunden" : $"bei {f.Kunde}")}: Artikel {f.Nummer} {f.Bezeichnung}.")];
     }

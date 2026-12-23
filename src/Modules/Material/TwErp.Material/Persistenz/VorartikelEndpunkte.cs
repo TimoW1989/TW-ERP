@@ -26,7 +26,7 @@ public enum Vorartikelansicht
 
 /// <summary>Einzelne Anlage in MM05; Felder wie <see cref="Vorartikelauftrag"/>, Prüfung am Feld.</summary>
 public sealed record VorartikelEingabe(string? Kunde, string? Zeichnungsnummer, string? Index, string? Bezeichnung, string? Vorlage, string? Werkstoff = null, string? KundenSachnummer = null,
-    string? Oberflaeche = null, decimal? GewichtKg = null);
+    string? Oberflaeche = null, decimal? GewichtKg = null, string? Partner = null);
 
 /// <summary>
 /// Berichtigung eines Vorartikels in MM05; nicht genannte Felder (null) bleiben, eine leere Kann-Angabe wird gelöscht.
@@ -34,7 +34,7 @@ public sealed record VorartikelEingabe(string? Kunde, string? Zeichnungsnummer, 
 /// lässt den Text stehen.
 /// </summary>
 public sealed record VorartikelBerichtigung(int Version, string? Kunde = null, string? Zeichnungsnummer = null, string? Bezeichnung = null, string? Vorlage = null,
-    string? Werkstoff = null, string? WerkstoffNummer = null, string? KundenSachnummer = null, string? Oberflaeche = null, decimal? GewichtKg = null);
+    string? Werkstoff = null, string? WerkstoffNummer = null, string? KundenSachnummer = null, string? Oberflaeche = null, decimal? GewichtKg = null, string? Partner = null);
 
 /// <summary>Nachgereichter Index eines Artikels mit „Index offen“.</summary>
 public sealed record Indexnachtrag(string? Index);
@@ -56,7 +56,7 @@ public sealed record VorartikelAntwort(string Befund, string Artikel, string Ind
 public sealed record Vorartikelzeile(Guid Id, string Nummer, string Bezeichnung, string? Kunde, string? Zeichnungsnummer, string? Index, string? Indexstatus, int WeitereIndizes,
     string? VorlageBezeichnung, string? Werkstoff, string? KundenSachnummer, bool Gesperrt, IReadOnlyList<string> Fehlend, DateTimeOffset ZuletztAm, int Version,
     Guid? IndexId, string? AktuellerIndex, string? Vorlage, string? WerkstoffNummer, string? WerkstoffText, string? Sperrgrund, bool Berichtigbar,
-    string? OberflaecheText, decimal? GewichtZeichnungKg);
+    string? OberflaecheText, decimal? GewichtZeichnungKg, string? Partner);
 
 /// <summary>Arbeitsliste mit Zählern je Ansicht und der Archivfrist des Mandanten.</summary>
 public sealed record Vorartikelliste : Listenseite<Vorartikelzeile>
@@ -123,7 +123,7 @@ internal static class VorartikelEndpunkte
     private static async Task<IResult> Anlegen(VorartikelEingabe e, IVorartikel vorartikel, MaterialDbContext db, IAktuellerBenutzer benutzer, IBerechtigungen rechte, IEnumerable<IArtikelverwendung> verwendung, CancellationToken ct)
     {
         var r = await vorartikel.AnlegenOderFindenAsync(
-            new Vorartikelauftrag(e.Kunde ?? "", e.Zeichnungsnummer ?? "", e.Index ?? "", e.Bezeichnung ?? "", e.Vorlage ?? "", e.Werkstoff, e.KundenSachnummer) { Oberflaeche = e.Oberflaeche, GewichtKg = e.GewichtKg }, ct);
+            new Vorartikelauftrag(e.Kunde ?? "", e.Zeichnungsnummer ?? "", e.Index ?? "", e.Bezeichnung ?? "", e.Vorlage ?? "", e.Werkstoff, e.KundenSachnummer) { Oberflaeche = e.Oberflaeche, GewichtKg = e.GewichtKg, Partner = e.Partner }, ct);
         if (r.Befund == Vorartikelbefund.Abgelehnt)
         {
             return Antworten.Ungueltig("Vorartikel", r.Fehler);
@@ -300,7 +300,7 @@ internal static class VorartikelEndpunkte
         var fehlend = a.Status == nameof(Artikelstatus.Vorartikel) ? Fehlend(a, w) : [];
         return new(a.Id, a.Nummer, a.Bezeichnung, a.Kunde, a.Zeichnungsnummer, neuester?.Index, neuester?.Status.ToString(), Math.Max(0, a.Indizes.Count - 1),
             vorlage?.Bezeichnung, w?.Bezeichnung, a.KundenSachnummer, a.Gesperrt, [.. fehlend.Keys.Select(Kurz)], a.AngefragtAm > a.GeaendertAm ? a.AngefragtAm.Value : a.GeaendertAm, a.Version,
-            neuester?.Id, a.Zeichnungsindex, a.Vorlage, w?.Nummer, a.WerkstoffText, a.Sperrgrund, berichtigbar, a.OberflaecheText, a.GewichtZeichnungKg);
+            neuester?.Id, a.Zeichnungsindex, a.Vorlage, w?.Nummer, a.WerkstoffText, a.Sperrgrund, berichtigbar, a.OberflaecheText, a.GewichtZeichnungKg, a.Partner);
     }
 
     /// <summary>Was dem Vorartikel zur Freigabe fehlt, ohne die Prüfungen gegen andere Artikel (Liste, Aufgabe „Artikel freigeben“).</summary>
@@ -336,7 +336,7 @@ internal static class VorartikelEndpunkte
         var (fehler, _) = await Artikelpruefung.PruefeAsync(db, await ArtikelEndpunkte.ZaehleinheitenAsync(zaehleinheiten, ct), Artikelpruefung.EingabeAus(a, werkstoff), a, ct, freigabe: true);
         MitZeichnungstext(fehler, a);
         return (Vorartikelregeln.Freigabehindernisse(Enum.Parse<Artikelstatus>(a.Status), a.Gesperrt, fehler, HatStueckgewicht(ArtikelEndpunkte.Umrechnung(a)), [.. a.Indizes], index),
-            await Vorartikeldienst.FremdeAsync(db, a.KundeSchluessel, a.ZeichnungSchluessel, a.Id, ct));
+            await Vorartikeldienst.FremdeAsync(db, a.KundeSchluessel, a.Partner, a.ZeichnungSchluessel, a.Id, ct));
     }
 
     /// <summary>Fehlt der Werkstoff, sagt die Meldung, was auf der Zeichnung steht.</summary>

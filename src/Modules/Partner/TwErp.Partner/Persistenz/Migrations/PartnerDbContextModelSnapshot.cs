@@ -533,6 +533,108 @@ namespace TwErp.Partner.Persistenz.Migrations
                     b.ToTable("bedingung", "partner");
                 });
 
+            modelBuilder.Entity("TwErp.Partner.Persistenz.ImportlaufEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Angelegt")
+                        .HasColumnType("integer")
+                        .HasColumnName("angelegt");
+
+                    b.Property<string>("AusgefuehrtVon")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("ausgefuehrt_von");
+
+                    b.Property<int>("Ausgelassen")
+                        .HasColumnType("integer")
+                        .HasColumnName("ausgelassen");
+
+                    b.Property<string>("Dateiname")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("dateiname");
+
+                    b.Property<string>("ErsteNummer")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("erste_nummer");
+
+                    b.Property<DateTimeOffset>("ErstelltAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("erstellt_am");
+
+                    b.Property<string>("LetzteNummer")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("letzte_nummer");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<int>("Vorhanden")
+                        .HasColumnType("integer")
+                        .HasColumnName("vorhanden");
+
+                    b.Property<int>("Zeilen")
+                        .HasColumnType("integer")
+                        .HasColumnName("zeilen");
+
+                    b.HasKey("Id")
+                        .HasName("pk_importlauf");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_importlauf_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "ErstelltAm")
+                        .HasDatabaseName("ix_importlauf_mandant_nummer_erstellt_am");
+
+                    b.ToTable("importlauf", "partner");
+                });
+
+            modelBuilder.Entity("TwErp.Partner.Persistenz.ImportzuordnungEintrag", b =>
+                {
+                    b.Property<string>("MandantNummer")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Kopfschluessel")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("kopfschluessel");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<string>("Spalten")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("spalten");
+
+                    b.HasKey("MandantNummer", "Kopfschluessel")
+                        .HasName("pk_importzuordnung");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_importzuordnung_mandant_nummer");
+
+                    b.ToTable("importzuordnung", "partner");
+                });
+
             modelBuilder.Entity("TwErp.Partner.Persistenz.PartnerEintrag", b =>
                 {
                     b.Property<Guid>("Id")
@@ -987,6 +1089,105 @@ namespace TwErp.Partner.Persistenz.Migrations
                     b.ToTable("vorgabe", "partner");
                 });
 
+            modelBuilder.Entity("TwErp.Partner.Persistenz.ZuordnungslaufEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AusgefuehrtVon")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("ausgefuehrt_von");
+
+                    b.Property<DateTimeOffset>("ErstelltAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("erstellt_am");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<int>("Objekte")
+                        .HasColumnType("integer")
+                        .HasColumnName("objekte");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<DateTimeOffset?>("ZurueckgenommenAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("zurueckgenommen_am");
+
+                    b.Property<string>("ZurueckgenommenVon")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("zurueckgenommen_von");
+
+                    b.HasKey("Id")
+                        .HasName("pk_zuordnungslauf");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_zuordnungslauf_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "ErstelltAm")
+                        .HasDatabaseName("ix_zuordnungslauf_mandant_nummer_erstellt_am");
+
+                    b.HasIndex(new[] { "MandantNummer" }, "ix_zuordnungslauf_laeuft")
+                        .IsUnique()
+                        .HasDatabaseName("ix_zuordnungslauf_laeuft")
+                        .HasFilter("status = 'Laeuft'");
+
+                    b.ToTable("zuordnungslauf", "partner");
+                });
+
+            modelBuilder.Entity("TwErp.Partner.Persistenz.ZuordnungszeileEintrag", b =>
+                {
+                    b.Property<Guid>("LaufId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lauf_id");
+
+                    b.Property<string>("Bezug")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("bezug");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("text");
+
+                    b.Property<string>("Partner")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("partner");
+
+                    b.HasKey("LaufId", "Bezug", "Text")
+                        .HasName("pk_zuordnungszeile");
+
+                    b.HasIndex("Partner")
+                        .HasDatabaseName("ix_zuordnungszeile_partner");
+
+                    b.ToTable("zuordnungszeile", "partner");
+                });
+
             modelBuilder.Entity("TwErp.Partner.Persistenz.AdresseEintrag", b =>
                 {
                     b.HasOne("TwErp.Partner.Persistenz.PartnerEintrag", null)
@@ -1037,9 +1238,24 @@ namespace TwErp.Partner.Persistenz.Migrations
                         .HasConstraintName("fk_vorgabe_partner_partner_id");
                 });
 
+            modelBuilder.Entity("TwErp.Partner.Persistenz.ZuordnungszeileEintrag", b =>
+                {
+                    b.HasOne("TwErp.Partner.Persistenz.ZuordnungslaufEintrag", null)
+                        .WithMany("Zeilen")
+                        .HasForeignKey("LaufId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_zuordnungszeile_zuordnungslauf_lauf_id");
+                });
+
             modelBuilder.Entity("TwErp.Partner.Persistenz.PartnerEintrag", b =>
                 {
                     b.Navigation("Rollen");
+                });
+
+            modelBuilder.Entity("TwErp.Partner.Persistenz.ZuordnungslaufEintrag", b =>
+                {
+                    b.Navigation("Zeilen");
                 });
 #pragma warning restore 612, 618
         }

@@ -231,7 +231,7 @@ internal static class TeilEndpunkte
         a.GeaendertAm = jetzt;
     }
 
-    private static Dictionary<string, string> Pruefe(AnsprechpartnerEingabe e, IReadOnlyCollection<int> adressen)
+    internal static Dictionary<string, string> Pruefe(AnsprechpartnerEingabe e, IReadOnlyCollection<int> adressen)
     {
         var fehler = new Dictionary<string, string>();
         void Laenge(string feld, string? wert, int max)

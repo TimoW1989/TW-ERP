@@ -27,6 +27,7 @@ internal static class VorgabenEndpunkte
             .Berechtigung(PartnerBerechtigungen.VorgabeAendern);
         api.MapPost("/{id:guid}/vorgaben/{vorgabe:guid}/entfernen", Entfernen).Berechtigung(PartnerBerechtigungen.VorgabeAendern);
         api.MapGet("/{id:guid}/vorgaben/wirksam", Wirksam).Berechtigung(PartnerBerechtigungen.StammSehen);
+        api.MapGet("/hinweise", Hinweise).Berechtigung(PartnerBerechtigungen.StammSehen);
         api.MapGet("/rezyklat/pruefung", Pruefen).Berechtigung(PartnerBerechtigungen.StammSehen);
     }
 
@@ -185,6 +186,41 @@ internal static class VorgabenEndpunkte
         await db.Partner.Where(p => p.Id == id).Select(p => p.Nummer).FirstOrDefaultAsync(ct) is { } nummer
             ? Results.Ok(await kunden.VorgabenAsync(new(nummer, lieferadresse, Partnerregeln.Leer(artikel), stichtag), ct))
             : Antworten.NichtGefunden(PartnerEndpunkte.Was, id);
+
+    /// <summary>
+    /// Was an einem Beleg dieses Kunden zu beachten ist: Sperre, Ersetzung und „kein Rezyklat“, mit <paramref name="artikel"/> gleich gegen das
+    /// Material des Artikels geprüft (nur mit dem Recht dazu). 204 ohne solchen Kunden.
+    /// </summary>
+    private static async Task<IResult> Hinweise(string? nummer, string? artikel, IKundenAuskunft kunden, IKundenRezyklatpruefung pruefung, IBerechtigungen rechte, CancellationToken ct)
+    {
+        if (Partnerregeln.Leer(nummer) is not { } gesucht || await kunden.LesenAsync(gesucht, ct) is not { } k)
+        {
+            return Results.NoContent();
+        }
+        var meldungen = new List<Partnerhinweis>();
+        if (k.ErsetztFuer is not null)
+        {
+            meldungen.Add(new("Ersetzt", false, $"Partner {gesucht} ist ersetzt durch {k.Nummer} {k.Kurzname}."));
+        }
+        // Die nächste Stufe, die nicht frei ist: Wer schon beim Angebot gewarnt wird, braucht den Auftrag nicht noch einmal.
+        foreach (var vorhaben in new[] { Vorhaben.Angebot, Vorhaben.Auftrag, Vorhaben.Lieferschein })
+        {
+            if (await kunden.PruefeAsync(k.Nummer, vorhaben, ct) is { Zulaessigkeit: not Zulaessigkeit.Frei, Meldung: { } meldung })
+            {
+                meldungen.Add(new("Sperre", true, meldung));
+                break;
+            }
+        }
+        var teil = Partnerregeln.Leer(artikel);
+        if ((await kunden.VorgabenAsync(new(k.Nummer, null, teil), ct)).FirstOrDefault(v => v.Art == Vorgabeart.Rezyklat && v.Wert == Vorgaben.RezyklatGesperrt) is { } rezyklat)
+        {
+            var befund = teil is not null && await rechte.HatAsync(RezyklatPruefen, ct) ? await pruefung.PruefeArtikelAsync(new(k.Nummer, null, teil), ct) : null;
+            meldungen.Add(befund is { Zulaessig: false }
+                ? new("Rezyklat", true, $"Der Kunde nimmt kein Rezyklat ({rezyklat.Herkunft}): {befund.Begruendung}")
+                : new("Rezyklat", false, $"Der Kunde nimmt kein Rezyklat ({rezyklat.Herkunft})."));
+        }
+        return Results.Ok(new Partnerhinweise(k.Nummer, k.Name, k.Kurzname, meldungen));
+    }
 
     /// <summary>Rezyklatprüfung einer Charge oder eines Artikels für einen Kunden (MSC3, BP02).</summary>
     private static async Task<IResult> Pruefen(string? kunde, string? charge, string? artikel, int? lieferadresse, IKundenRezyklatpruefung pruefung, IBerechtigungen rechte, IServiceProvider dienste, CancellationToken ct)

@@ -61,8 +61,10 @@ import { NummernkreisePage } from './pages/NummernkreisePage'
 import { VorartikelPage } from './pages/VorartikelPage'
 import { BedingungenPage } from './pages/BedingungenPage'
 import { PartnerAnlegenPage } from './pages/PartnerAnlegenPage'
+import { PartnerEinlesenPage } from './pages/PartnerEinlesenPage'
 import { PartnerlistePage } from './pages/PartnerlistePage'
 import { PartnerPage } from './pages/PartnerPage'
+import { KundenZuordnenPage } from './pages/KundenZuordnenPage'
 import { PasswortPage } from './pages/PasswortPage'
 import { RollenlistePage, RollePage } from './pages/RollenPage'
 
@@ -362,6 +364,8 @@ function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | 
     case 'partnerliste': return <PartnerlistePage key={route.nurAnzeigen ? 'bp03' : 'bp02'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'partner': return <PartnerPage key={`${route.nummer}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'partner-anlegen': return <PartnerAnlegenPage onOpen={navigate} />
+    case 'partner-einlesen': return <PartnerEinlesenPage />
+    case 'kunden-zuordnen': return <KundenZuordnenPage />
     case 'bedingungen': return <BedingungenPage />
     case 'abmelden':
     case 'launchpad': return <LaunchpadPage ich={ich} onOpen={navigate} />

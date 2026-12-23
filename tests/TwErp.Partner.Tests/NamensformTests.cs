@@ -24,6 +24,8 @@ public class NamensformTests
     [InlineData("Firma", "firma")]
     [InlineData("  ", "")]
     [InlineData("&.", "und")]
+    [InlineData("Muster 🙂 GmbH", "muster")]
+    [InlineData("Muster\uD83D", "muster")]
     public void Schluessel_ohne_Rechtsform_Umlaute_und_Satzzeichen(string name, string erwartet) => Assert.Equal(erwartet, Namensform.Schluessel(name));
 
     [Theory]

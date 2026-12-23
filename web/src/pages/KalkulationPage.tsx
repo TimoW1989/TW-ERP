@@ -79,7 +79,9 @@ import {
   type Wiederholteil,
 } from '../lib/kalkulationsteil'
 import { ausArtikel, ausWerkstoff, detailvorgabe, rohteilAusDetail, rohteilWeichtAb, uebernimmRohteil, type MatZeile } from '../lib/materialFormular'
+import { Kalkulationskunde } from '../components/partner/Kalkulationskunde'
 import { useDarf } from '../lib/berechtigungen'
+import { setzeKalkulationskunde } from '../lib/ueberfuehrung'
 import { protokollnamen } from '../lib/protokoll'
 import type { Route } from '../lib/router'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
@@ -412,6 +414,8 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
     setSichert(true)
     try {
       const neu = gespeichert ? await updateKalkulation(gespeichert.id, gespeichert.version, auftrag) : await createKalkulation(auftrag, position?.id)
+      // Der Beleg ist gesichert; scheitert die Zuordnung des Kunden, bleibt es beim Namen und er steht in BP09.
+      await setzeKalkulationskunde(neu.nummer, form.teil.partner).catch(() => undefined)
       setGespeichert(neu)
       setGeladen(`${neu.nummer}/`)
       // Das Teil ist gesichert, keine neue Eingabe mehr: Sonst übernähme der Adresswechsel den Stamm ein zweites Mal („nicht gesichert“).
@@ -698,7 +702,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
             {nurLesen && !fest ? <MessageStrip tone="information" title="Nur Anzeige.">{position?.gesperrt ? position.gesperrt : details ? 'Für Änderungen fehlt die Berechtigung.' : 'Sätze, Zuschläge und Kosten sind ohne Berechtigung ausgeblendet; Änderungen sind nicht möglich.'}</MessageStrip> : null}
             {gewichtHinweis && !nurLesen ? <MessageStrip tone="warning" title="Gewicht prüfen.">{gewichtHinweis}</MessageStrip> : null}
             <fieldset {...sperre}>
-              <Kalkulationskopf form={form} aendern={(teil) => setForm((f) => ({ ...f, ...teil }))} fehler={kopffehler} details={details} nurLesen={nurLesen} teilFest={position !== undefined} vorschlag={vorschlag} mengen={aktuell?.mengen} teil={bekanntesTeil} onArtikel={onArtikel} />
+              <Kalkulationskopf form={form} aendern={(teil) => setForm((f) => ({ ...f, ...teil }))} fehler={kopffehler} details={details} nurLesen={nurLesen} teilFest={position !== undefined} vorschlag={vorschlag} mengen={aktuell?.mengen} teil={bekanntesTeil} onArtikel={onArtikel} kunde={<Kalkulationskunde gespeichert={gespeichert} teil={form.teil} />} />
               <Materialkarte
                 zeilen={form.material}
                 aendern={aendereMaterial}

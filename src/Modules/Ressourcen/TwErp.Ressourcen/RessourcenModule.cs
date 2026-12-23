@@ -67,6 +67,7 @@ public sealed class RessourcenModule : IModule
         services.AddScoped<INummernkreisBestand, BetriebsmittelNummernbestand>();
         services.AddScoped<IObjektbezugAufloeser, Objektaufloeser>();
         services.AddScoped<IAufgabenquelle, Pruefaufgaben>();
+        services.AddScoped<IPartnerbezug, Partnerbezug>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

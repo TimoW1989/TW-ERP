@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Mengenangabe } from '../../lib/api'
 import { formatNumber } from '../../lib/format'
 import { PREISEINHEITEN, weitereAngaben, type KalkulationsFormular } from '../../lib/kalkulationFormular'
@@ -18,7 +18,7 @@ const WEITERE = ['fertiggewicht', 'oberflaeche', 'einstellteile', 'ausschuss'] a
  * Wert, der vom Standard abweicht; ein Fehler darin klappt sie auf. Kennt weder Seite noch Server und passt sich der eigenen
  * Breite an (Container), damit später eine Positionsliste daneben Platz hat.
  */
-export function Kalkulationskopf({ form, aendern, fehler, details, nurLesen, teilFest, vorschlag, mengen, teil, onArtikel }: {
+export function Kalkulationskopf({ form, aendern, fehler, details, nurLesen, teilFest, vorschlag, mengen, teil, onArtikel, kunde }: {
   form: KalkulationsFormular
   aendern: (teil: Partial<KalkulationsFormular>) => void
   fehler: Kopffehler
@@ -33,6 +33,8 @@ export function Kalkulationskopf({ form, aendern, fehler, details, nurLesen, tei
   /** Artikel aus dem Stamm zur eingegebenen Nummer. */
   teil: Teilauswahl | null
   onArtikel: (nummer: string) => void
+  /** Partnernummer zum Kunden und was dabei zu beachten ist. */
+  kunde?: ReactNode
 }) {
   const weitere = useRef<HTMLDetailsElement>(null)
   const fehlerWeitere = WEITERE.map((f) => fehler[f] ?? '').join('')
@@ -49,6 +51,7 @@ export function Kalkulationskopf({ form, aendern, fehler, details, nurLesen, tei
     <section className="tw-card tw-kopf" aria-label="Kopf">
       <div className="tw-card-body">
         <Teilzeile form={form} teil={teil} fehler={fehler} nurLesen={nurLesen} fest={teilFest} onArtikel={onArtikel} onTeil={(t) => aendern({ teil: { ...form.teil, ...t } })} />
+        {kunde}
         <div className={details ? 'tw-kopf-zeile' : 'tw-kopf-zeile tw-kopf-zeile-kurz'}>
           <Field id="ka-bezeichnung" label="Bezeichnung" required error={fehler.bezeichnung}>
             <input id="ka-bezeichnung" className="tw-input" maxLength={200} aria-required="true" title={form.bezeichnung || undefined} placeholder="Teil, z. B. Halter 5 mm S355" {...text('bezeichnung')} {...fieldAria('ka-bezeichnung', fehler.bezeichnung)} />

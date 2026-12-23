@@ -38,6 +38,8 @@ public sealed class PartnerModule : IModule
             new("BP01", "Partner anlegen", PartnerBerechtigungen.StammAnlegen),
             new("BP02", "Partner ändern", PartnerBerechtigungen.StammSehen),
             new("BP03", "Partner anzeigen", PartnerBerechtigungen.StammSehen),
+            new("BP08", "Partner einlesen", PartnerBerechtigungen.ImportAusfuehren),
+            new("BP09", "Kunden zuordnen", PartnerBerechtigungen.ZuordnungAusfuehren),
             new("OBB8", "Zahlungs- und Lieferbedingungen", PartnerBerechtigungen.KonditionenSehen),
         ],
     };
@@ -50,6 +52,7 @@ public sealed class PartnerModule : IModule
         services.AddScoped<PartnerAuskunft>();
         services.AddScoped<IKundenAuskunft>(d => d.GetRequiredService<PartnerAuskunft>());
         services.AddScoped<ILieferantenAuskunft>(d => d.GetRequiredService<PartnerAuskunft>());
+        services.AddScoped<IPartnerverzeichnis>(d => d.GetRequiredService<PartnerAuskunft>());
         services.AddScoped<IKundenRezyklatpruefung, KundenRezyklatpruefung>();
         services.AddScoped<INummernkreisBestand, PartnerNummernbestand>();
         services.AddScoped<IObjektbezugAufloeser, Objektaufloeser>();
@@ -62,12 +65,16 @@ public sealed class PartnerModule : IModule
 
         // Feste Auswahllisten, ohne Datenbank nutzbar.
         api.MapGet("/stamm", () => Results.Ok(PartnerEndpunkte.Stamm())).Berechtigung(PartnerBerechtigungen.StammSehen);
+        api.MapGet("/import/stamm", () => Results.Ok(ImportEndpunkte.Stamm())).Berechtigung(PartnerBerechtigungen.ImportAusfuehren);
+        api.MapGet("/import/vorlage", ImportEndpunkte.Vorlage).Berechtigung(PartnerBerechtigungen.ImportAusfuehren);
 
         var gespeichert = api.MapGroup("").ErfordertDatenbankUndMandant();
         gespeichert.MapPartner();
         gespeichert.MapTeile();
         gespeichert.MapVorgaben();
         gespeichert.MapBedingungen();
+        gespeichert.MapZuordnung();
+        gespeichert.MapImport();
     }
 }
 
@@ -97,6 +104,12 @@ public static class PartnerBerechtigungen
     public const string VorgabeAendern = "partner.vorgabe.aendern";
     public const string SperreSetzen = "partner.sperre.setzen";
 
+    /// <summary>Kundennamen aus Belegen Partnern zuordnen und das zurücknehmen (BP09).</summary>
+    public const string ZuordnungAusfuehren = "partner.zuordnung.ausfuehren";
+
+    /// <summary>Partner aus einer Datei anlegen (BP08).</summary>
+    public const string ImportAusfuehren = "partner.import.ausfuehren";
+
     private const string Stamm = "Geschäftspartner";
 
     /// <summary>JSON-Felder, die nur mit <see cref="AnsprechpartnerSehen"/> ausgegeben werden: Personen und Kontaktwege.</summary>
@@ -120,13 +133,15 @@ public static class PartnerBerechtigungen
         new(BedingungAendern, "Zahlungs- und Lieferbedingungen pflegen (OBB8)", "Bedingungen", Voraussetzt: [StammSehen, KonditionenSehen]),
         new(VorgabeAendern, "Kundenvorgaben pflegen", "Vorgaben und Sperren", Voraussetzt: [StammSehen]),
         new(SperreSetzen, "Sperren setzen und aufheben", "Vorgaben und Sperren", Voraussetzt: [StammSehen, KonditionenSehen]),
+        new(ZuordnungAusfuehren, "Kundennamen aus Belegen Partnern zuordnen (BP09)", "Überführung", Voraussetzt: [StammSehen]),
+        new(ImportAusfuehren, "Partner aus einer Datei einlesen (BP08)", "Überführung", Voraussetzt: [StammSehen, StammAnlegen, AnsprechpartnerSehen, KonditionenSehen]),
     ];
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
     {
         [Systemrollen.Kalkulator] = [StammSehen, AnsprechpartnerSehen, KonditionenSehen],
         [Systemrollen.Arbeitsvorbereitung] = [StammSehen, AnsprechpartnerSehen],
-        [Systemrollen.Vertrieb] = [StammSehen, StammAnlegen, StammAendern, AnsprechpartnerSehen, KonditionenSehen, VorgabeAendern],
+        [Systemrollen.Vertrieb] = [StammSehen, StammAnlegen, StammAendern, AnsprechpartnerSehen, KonditionenSehen, VorgabeAendern, ImportAusfuehren],
         [Systemrollen.Werker] = [StammSehen],
         [Systemrollen.NurLesen] = [StammSehen],
     };

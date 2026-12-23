@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Kern;
+using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
 using TwErp.Vorgang.Contracts;
@@ -12,6 +13,9 @@ namespace TwErp.Ressourcen.Persistenz;
 internal sealed class RessourcenDbContext(DbContextOptions<RessourcenDbContext> options, DatenbankOptionen datenbank, IMandantKontext mandant)
     : ModulDbContext(options, datenbank, mandant, RessourcenModule.Kennung)
 {
+    /// <summary>Partnerstamm, wenn das Modul Partner installiert ist.</summary>
+    public IPartnerverzeichnis? Partnerverzeichnis => Dienst<IPartnerverzeichnis>();
+
     public DbSet<ArbeitsplatzgruppeEintrag> Gruppen => Set<ArbeitsplatzgruppeEintrag>();
 
     public DbSet<SchichtmodellEintrag> Schichtmodelle => Set<SchichtmodellEintrag>();
@@ -123,6 +127,8 @@ internal sealed class RessourcenDbContext(DbContextOptions<RessourcenDbContext> 
             b.Property(x => x.Status).HasMaxLength(20).IsRequired();
             b.Property(x => x.Eigentum).HasMaxLength(10).IsRequired();
             b.Property(x => x.Kunde).HasMaxLength(Domain.Betriebsmittelregeln.KundeMaxLaenge);
+            b.Property(x => x.Partner).HasMaxLength(Partnerangabe.NummerMaxLaenge);
+            b.HasIndex(x => new { x.MandantNummer, x.Partner }).HasFilter("partner IS NOT NULL");
             b.Property(x => x.Kundenkennzeichnung).HasMaxLength(Domain.Betriebsmittelregeln.KennzeichnungMaxLaenge);
             b.Property(x => x.ArbeitsplatzNummer).HasMaxLength(Domain.ArbeitsplatzRegeln.NummerMaxLaenge);
             b.Property(x => x.Standort).HasMaxLength(Domain.Betriebsmittelregeln.StandortMaxLaenge);

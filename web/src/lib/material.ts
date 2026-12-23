@@ -155,6 +155,8 @@ export interface Artikel {
   herstellerTeilenummer: string | null
   stueckgewichtKg: number | null
   kunde: string | null
+  /** Partnernummer zum Kunden; null = nur Text. */
+  partner: string | null
   kundenSachnummer: string | null
   ersetztDurch: string | null
   lagergefuehrt: boolean
@@ -227,6 +229,8 @@ export interface ArtikelEingabe {
   herstellerTeilenummer: string | null
   stueckgewichtKg: number | null
   kunde: string | null
+  /** Leer = bewusst nur Text. */
+  partner: string
   kundenSachnummer: string | null
   ersetztDurch: string | null
   werkstoff: string | null
@@ -409,6 +413,8 @@ export interface ArtikelFormular {
   herstellerTeilenummer: string
   stueckgewichtKg: string
   kunde: string
+  /** Partnernummer zum Kunden oder leer. */
+  partner: string
   kundenSachnummer: string
   ersetztDurch: string
   /** Beim Anlegen leer = der Server bildet sie aus den Angaben. */
@@ -442,7 +448,7 @@ export type ArtikelFeldfehler = Partial<Record<string, string>>
 export const MASSFELDER: readonly Massfeldname[] = ['mass1', 'mass2', 'mass3', 'laenge', 'breite']
 
 export const leeresArtikelformular = (): ArtikelFormular => ({
-  vorlage: '', oberflaeche: '', ausgangsartikel: '', endstaerke: '', dickentoleranzMm: '', kantenausfuehrung: '', herstellerTeilenummer: '', stueckgewichtKg: '', kunde: '', kundenSachnummer: '', ersetztDurch: '',
+  vorlage: '', oberflaeche: '', ausgangsartikel: '', endstaerke: '', dickentoleranzMm: '', kantenausfuehrung: '', herstellerTeilenummer: '', stueckgewichtKg: '', kunde: '', partner: '', kundenSachnummer: '', ersetztDurch: '',
   bezeichnung: '', art: '', werkstoff: '', form: '', mass1: '', mass2: '', mass3: '', laenge: '', breite: '', dichteGcm3: '',
   farbe: '', sorte: '', rezyklat: '', chargenpflicht: '', basiseinheit: 'KG', lagereinheit: 'KG', einkaufseinheit: '', verkaufseinheit: '', einheiten: [],
   zeichnungsteil: false, zeichnungsnummer: '', zeichnungsindex: '',
@@ -452,7 +458,7 @@ export function artikelformularAus(a: Artikel): ArtikelFormular {
   return {
     vorlage: a.vorlage ?? '', oberflaeche: a.oberflaeche ?? '', ausgangsartikel: a.ausgangsartikel ?? '', endstaerke: zahlText(a.endstaerke, 3),
     dickentoleranzMm: zahlText(a.dickentoleranzMm, 3), kantenausfuehrung: a.kantenausfuehrung ?? '', herstellerTeilenummer: a.herstellerTeilenummer ?? '',
-    stueckgewichtKg: zahlText(a.stueckgewichtKg, 9), kunde: a.kunde ?? '', kundenSachnummer: a.kundenSachnummer ?? '', ersetztDurch: a.ersetztDurch ?? '',
+    stueckgewichtKg: zahlText(a.stueckgewichtKg, 9), kunde: a.kunde ?? '', partner: a.partner ?? '', kundenSachnummer: a.kundenSachnummer ?? '', ersetztDurch: a.ersetztDurch ?? '',
     bezeichnung: a.bezeichnung, art: a.art, werkstoff: a.werkstoff ?? '', form: a.form,
     mass1: zahlText(a.mass1, 3), mass2: zahlText(a.mass2, 3), mass3: zahlText(a.mass3, 3), laenge: zahlText(a.laenge, 3), breite: zahlText(a.breite, 3),
     dichteGcm3: zahlText(a.dichteGcm3), farbe: a.farbe ?? '', sorte: a.sorte ?? '', rezyklat: a.rezyklat, chargenpflicht: a.chargenpflichtig ? 'ja' : 'nein',
@@ -537,7 +543,7 @@ export function artikelformularZuEingabe(f: ArtikelFormular, form: Form | undefi
     eingabe: {
       vorlage: leer(f.vorlage), oberflaeche: leer(f.oberflaeche), ausgangsartikel: leer(f.ausgangsartikel), endstaerke: endstaerke ?? null, stueckgewichtKg: stueckgewicht ?? null,
       dickentoleranzMm: toleranz ?? null, kantenausfuehrung: leer(f.kantenausfuehrung), herstellerTeilenummer: leer(f.herstellerTeilenummer),
-      kunde: leer(f.kunde), kundenSachnummer: leer(f.kundenSachnummer), ersetztDurch: leer(f.ersetztDurch),
+      kunde: leer(f.kunde), partner: f.partner, kundenSachnummer: leer(f.kundenSachnummer), ersetztDurch: leer(f.ersetztDurch),
       bezeichnung: f.bezeichnung.trim(), art: leer(f.art), werkstoff: leer(f.werkstoff), form: leer(f.form),
       mass1: mass('mass1'), mass2: mass('mass2'), mass3: mass('mass3'), laenge: mass('laenge'), breite: mass('breite'), dichteGcm3: dichte ?? null,
       farbe: leer(f.farbe), sorte: leer(f.sorte), rezyklat: leer(f.rezyklat), chargenpflichtig: f.chargenpflicht === '' ? null : f.chargenpflicht === 'ja',

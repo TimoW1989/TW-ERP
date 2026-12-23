@@ -33,8 +33,15 @@ internal sealed class PartnerDbContext(DbContextOptions<PartnerDbContext> option
 
     public DbSet<BedingungEintrag> Bedingungen => Set<BedingungEintrag>();
 
+    public DbSet<ZuordnungslaufEintrag> Zuordnungslaeufe => Set<ZuordnungslaufEintrag>();
+
+    public DbSet<ImportlaufEintrag> Importlaeufe => Set<ImportlaufEintrag>();
+
+    public DbSet<ImportzuordnungEintrag> Importzuordnungen => Set<ImportzuordnungEintrag>();
+
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {
+        modelBuilder.KonfiguriereUeberfuehrung();
         modelBuilder.Entity<PartnerEintrag>(p =>
         {
             p.ToTable("partner");

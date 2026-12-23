@@ -1030,6 +1030,69 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                     b.ToTable("materialposition", "kalkulation");
                 });
 
+            modelBuilder.Entity("TwErp.Kalkulation.Persistenz.PartnerzuordnungEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Art")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("art");
+
+                    b.Property<DateTimeOffset>("ErstelltAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("erstellt_am");
+
+                    b.Property<string>("Kunde")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("kunde");
+
+                    b.Property<Guid?>("Lauf")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lauf");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<int>("Nummer")
+                        .HasColumnType("integer")
+                        .HasColumnName("nummer");
+
+                    b.Property<string>("Partner")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("partner");
+
+                    b.HasKey("Id")
+                        .HasName("pk_partnerzuordnung");
+
+                    b.HasIndex("Lauf")
+                        .HasDatabaseName("ix_partnerzuordnung_lauf")
+                        .HasFilter("lauf IS NOT NULL");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_partnerzuordnung_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "Partner")
+                        .HasDatabaseName("ix_partnerzuordnung_mandant_nummer_partner");
+
+                    b.HasIndex("MandantNummer", "Art", "Nummer", "Kunde")
+                        .IsUnique()
+                        .HasDatabaseName("ix_partnerzuordnung_mandant_nummer_art_nummer_kunde");
+
+                    b.ToTable("partnerzuordnung", "kalkulation");
+                });
+
             modelBuilder.Entity("TwErp.Kalkulation.Persistenz.RichtpreisEintrag", b =>
                 {
                     b.Property<Guid>("Id")

@@ -12,6 +12,8 @@ export interface Vorartikelzeile {
   nummer: string
   bezeichnung: string
   kunde: string | null
+  /** Partnernummer zum Kunden; null = nur Text. */
+  partner?: string | null
   zeichnungsnummer: string | null
   /** Neuester Index, in der Ansicht „Index offen“ der neueste in Arbeit. */
   index: string | null
@@ -59,6 +61,8 @@ export interface VorartikelEingabe {
   oberflaeche: string | null
   /** Laut Zeichnung. */
   gewichtKg: number | null
+  /** Gewählter Partner. Fehlt er, ordnet der Server einen eindeutig bekannten Namen zu und sagt es. */
+  partner?: string
 }
 /** Berichtigung: nur genannte Felder ändern sich. `werkstoffNummer` ordnet zu und lässt den Text der Zeichnung stehen. */
 export type VorartikelBerichtigung = { version: number; gewichtKg?: number } & Partial<Record<Exclude<keyof VorartikelEingabe, 'index' | 'gewichtKg'> | 'werkstoffNummer', string>>
@@ -106,15 +110,15 @@ export const gebeArtikelFrei = (id: string, version: number, index: string | nul
   anfrage<Artikel>('POST', `${MAT}/artikel/${id}/freigeben`, { version, index, indexFreigeben: index !== null })
 export const nehmeArtikelWiederAuf = (id: string, version: number) => anfrage<Artikel>('POST', `${MAT}/artikel/${id}/wiederaufnehmen`, { version })
 
-export interface VorartikelFormular { kunde: string; zeichnungsnummer: string; index: string; bezeichnung: string; vorlage: string; werkstoff: string; kundenSachnummer: string; oberflaeche: string; gewichtKg: string }
+export interface VorartikelFormular { kunde: string; partner?: string; zeichnungsnummer: string; index: string; bezeichnung: string; vorlage: string; werkstoff: string; kundenSachnummer: string; oberflaeche: string; gewichtKg: string }
 export const leeresVorartikelformular = (): VorartikelFormular => ({ kunde: '', zeichnungsnummer: '', index: '', bezeichnung: '', vorlage: '', werkstoff: '', kundenSachnummer: '', oberflaeche: '', gewichtKg: '' })
 
 /** Nach dem Anlegen geht es mit dem nächsten Teil derselben Anfrage weiter: Kunde und Verfahren bleiben stehen. */
-export const naechsterVorartikel = (f: VorartikelFormular): VorartikelFormular => ({ ...leeresVorartikelformular(), kunde: f.kunde, vorlage: f.vorlage })
+export const naechsterVorartikel = (f: VorartikelFormular): VorartikelFormular => ({ ...leeresVorartikelformular(), kunde: f.kunde, ...(f.partner ? { partner: f.partner } : {}), vorlage: f.vorlage })
 
 export const vorartikelEingabe = (f: VorartikelFormular): VorartikelEingabe => ({
   kunde: f.kunde.trim(), zeichnungsnummer: f.zeichnungsnummer.trim(), index: f.index.trim(), bezeichnung: f.bezeichnung.trim(), vorlage: f.vorlage,
-  werkstoff: f.werkstoff.trim() || null, kundenSachnummer: f.kundenSachnummer.trim() || null, oberflaeche: f.oberflaeche.trim() || null, gewichtKg: gewichtAus(f.gewichtKg) ?? null,
+  werkstoff: f.werkstoff.trim() || null, kundenSachnummer: f.kundenSachnummer.trim() || null, oberflaeche: f.oberflaeche.trim() || null, gewichtKg: gewichtAus(f.gewichtKg) ?? null, ...(f.partner ? { partner: f.partner } : {}),
 })
 
 /** „1,41“ → 1.41; undefined = keine Zahl, null = leer. */
@@ -126,7 +130,7 @@ export const gewichtAus = (text: string): number | null | undefined => {
 
 /** Formular zum Berichtigen, vorbelegt mit dem Stand der Zeile. */
 export const vorartikelformularAus = (z: Vorartikelzeile): VorartikelFormular => ({
-  kunde: z.kunde ?? '', zeichnungsnummer: z.zeichnungsnummer ?? '', index: z.index ?? '', bezeichnung: z.bezeichnung, vorlage: z.vorlage ?? '',
+  kunde: z.kunde ?? '', ...(z.partner ? { partner: z.partner } : {}), zeichnungsnummer: z.zeichnungsnummer ?? '', index: z.index ?? '', bezeichnung: z.bezeichnung, vorlage: z.vorlage ?? '',
   werkstoff: z.werkstoffText ?? z.werkstoffNummer ?? '', kundenSachnummer: z.kundenSachnummer ?? '', oberflaeche: z.oberflaecheText ?? '', gewichtKg: z.gewichtZeichnungKg === null ? '' : z.gewichtZeichnungKg.toLocaleString('de-DE', { maximumFractionDigits: 6 }),
 })
 
@@ -134,7 +138,8 @@ export const vorartikelformularAus = (z: Vorartikelzeile): VorartikelFormular =>
 export function vorartikelBerichtigung(vorher: VorartikelFormular, f: VorartikelFormular, version: number): VorartikelBerichtigung | null {
   const felder = (['kunde', 'zeichnungsnummer', 'bezeichnung', 'vorlage', 'werkstoff', 'kundenSachnummer', 'oberflaeche'] as const).filter((k) => f[k].trim() !== vorher[k].trim())
   const gewicht = f.gewichtKg.trim() !== vorher.gewichtKg.trim() ? gewichtAus(f.gewichtKg) : null
-  return felder.length || gewicht ? { version, ...Object.fromEntries(felder.map((k) => [k, f[k].trim()])), ...(gewicht ? { gewichtKg: gewicht } : {}) } : null
+  const partner = f.partner && f.partner !== vorher.partner ? { partner: f.partner } : null
+  return felder.length || gewicht || partner ? { version, ...Object.fromEntries(felder.map((k) => [k, f[k].trim()])), ...partner, ...(gewicht ? { gewichtKg: gewicht } : {}) } : null
 }
 
 export const ABWEICHUNG: Readonly<Record<Abweichungsfeld, string>> = { werkstoff: 'Werkstoff', vorlage: 'Verfahren', kundenSachnummer: 'Kunden-Sachnummer', bezeichnung: 'Bezeichnung', oberflaeche: 'Oberfläche', gewicht: 'Gewicht laut Zeichnung' }

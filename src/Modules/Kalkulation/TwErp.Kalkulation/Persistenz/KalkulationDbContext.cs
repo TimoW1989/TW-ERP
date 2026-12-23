@@ -73,6 +73,7 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {
         modelBuilder.KonfiguriereAnfragen();
+        modelBuilder.KonfigurierePartnerbezug();
         modelBuilder.Entity<KalkulationEintrag>(k =>
         {
             k.ToTable("kalkulation");

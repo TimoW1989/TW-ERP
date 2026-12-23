@@ -16,7 +16,7 @@ import {
 
 const form: Betriebsmittel = {
   id: '1', nummer: 'BM-00006', bezeichnung: 'Spritzgießform Deckel 2-fach', art: 'Form', artText: 'Form', status: 'Verfuegbar', statusText: 'Verfügbar',
-  eigentum: 'Kunde', kunde: 'Demokunde 10001', kundenkennzeichnung: 'WZ-4711', arbeitsplatz: null, arbeitsplatzBezeichnung: null,
+  eigentum: 'Kunde', kunde: 'Demokunde 10001', partner: null, kundenkennzeichnung: 'WZ-4711', arbeitsplatz: null, arbeitsplatzBezeichnung: null,
   standort: 'Formenlager Regal 3', faelligAm: '2027-01-10', frist: 'BaldFaellig', einsetzbar: true, standmengeWert: 250000, standmengeEinheit: 'STK',
   standmengeAnzeige: 'Stk', anschaffungswertEuro: null, bemerkung: 'Beistellung', version: 3, geaendertAm: '2026-12-21T10:00:00Z',
 }

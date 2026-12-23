@@ -50,6 +50,8 @@ const SEITEN: [hash: string, pfad: RegExp][] = [
   ['partner', /^StartseitePartnerPartner ändern BP02$/],
   ['partner-anzeigen/100001', /^StartseitePartnerPartner anzeigen BP03100001$/],
   ['partner-anlegen', /^StartseitePartnerPartner anlegen BP01$/],
+  ['partner-einlesen', /^StartseitePartnerPartner einlesen BP08$/],
+  ['kunden-zuordnen', /^StartseitePartnerKunden zuordnen BP09$/],
   ['bedingungen', /^StartseitePartnerZahlungs- und Lieferbedingungen OBB8$/],
   ['einheiten', /^StartseiteSystemMengeneinheiten CUNI$/],
   ['benutzer', /^StartseiteSystemBenutzer SU01$/],

@@ -85,4 +85,11 @@ internal sealed record BedingungEingabe(string? Art, string? Schluessel, string?
 internal sealed record BedingungAusgabe(Guid Id, string Art, string Schluessel, string Bezeichnung, int? TageNetto, decimal? SkontoProzent, int? SkontoTage, string? Ort, string? Belegtext,
     string? BelegtextEn, bool Vorgabe, bool Gesperrt, int Verwendet, int Version);
 
+/// <param name="Art">Ersetzt, Sperre oder Rezyklat.</param>
+/// <param name="Warnung">Etwas ist gesperrt oder unzulässig; sonst nur zur Kenntnis.</param>
+internal sealed record Partnerhinweis(string Art, bool Warnung, string Text);
+
+/// <summary>Was an einem Beleg des Kunden zu beachten ist.</summary>
+internal sealed record Partnerhinweise(string Nummer, string Name, string Kurzname, IReadOnlyList<Partnerhinweis> Meldungen);
+
 internal sealed record Auswahl(string Wert, string Text);

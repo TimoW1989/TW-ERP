@@ -34,7 +34,7 @@ public sealed class MaterialModule : IModule
         Schicht = Schicht.Stammdaten,
         Nutzt = ["dms", "vorgang"],
         Vorgangstypen = [Freigabeaufgaben.Vorgangstyp],
-        Automatiken = [Freigabeaufgaben.Definition],
+        Automatiken = [Freigabeaufgaben.Definition, Partnerherkunft.Definition],
         Veroeffentlicht = [typeof(ArtikelindexFreigegeben), typeof(ArtikelindexNachgereicht), typeof(ArtikelFreigegeben)],
         Nummernkreise = [.. Artikelarten.Nummernkreise, new(Chargenregeln.Nummernkreis, "Chargen", Chargenregeln.Nummernformat)],
         Transaktionscodes =
@@ -67,6 +67,7 @@ public sealed class MaterialModule : IModule
         services.AddScoped<IObjektbezugAufloeser, Objektaufloeser>();
         services.AddScoped<IAufgabenquelle, Freigabeaufgaben>();
         services.AddScoped<IDokumentobjekt, ArtikelindexDokumente>();
+        services.AddScoped<IPartnerbezug, Partnerbezug>();
         services.AddScoped<Artikelnummern>();
         services.AddScoped<Vorartikeldienst>();
         services.AddScoped<IVorartikel>(d => d.GetRequiredService<Vorartikeldienst>());

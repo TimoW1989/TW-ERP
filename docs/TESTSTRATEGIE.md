@@ -481,6 +481,22 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Je Adressart eine Vorgabe, Teile gleichzeitig anlegen; Löschen nur ohne Verwendung; Mandanten getrennt; Dokumente nach Recht | `PartnerDatenbankTests` |
 | Partnerwahl: Wert ist die Nummer, Text allein keine Wahl, Schnellanlage und „Diesen nehmen“ | `Partnerwahl.test.tsx`, `e2e/partner.spec.ts` |
 | axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/partner.visual.ts` (Ansichten in `e2e/partner-ansichten.ts`) |
+
+### Überführung (Paket 3, BP08 und BP09)
+
+| Kriterium | Test |
+|---|---|
+| Zuordnen über alle Module und Zurücknehmen ergibt den Ausgangsstand; freigegebene Kalkulation Zeile für Zeile unverändert; Löschschutz; spätere Handänderungen bleiben | `UeberfuehrungDatenbankTests` „Zuordnen_ueber_alle_Module…“, „Ruecknahme_laesst…“, `e2e/ueberfuehrung.spec.ts` |
+| Gleiche Zeichnung in zwei Schreibweisen wird nie ausgeführt, bis ein Mensch einen Artikel ersetzt; danach führt jeder Weg zum gültigen | `UeberfuehrungDatenbankTests` „Gleiche_Zeichnung…“, `Ueberfuehrung.test.tsx`, `e2e/ueberfuehrung.spec.ts` |
+| Gleichzeitig zuordnen, ersetzen, erfassen: ein Lauf gewinnt, ein Artikel je Teil; scheitert ein Modul, ist nichts geändert | `UeberfuehrungDatenbankTests` „Gleichzeitig…“, „Scheitert_ein_Modul…“ |
+| Vorschläge mit Grund, eindeutig nur ohne ebenso guten zweiten; nichts ist vorgewählt | `ZuordnungsregelTests` (FsCheck), `ueberfuehrung.test.ts`, `Ueberfuehrung.test.tsx` |
+| Neue Erfassungen tragen die Nummer, Freitext bleibt möglich; Sperre und Rezyklatvorgabe stehen am Beleg | `UeberfuehrungDatenbankTests` „Neue_Erfassungen…“, `Kundenname.test.tsx`, `e2e/ueberfuehrung.spec.ts` |
+| Beliebige Dateien werfen nie; Zeichensätze, Trennzeichen, Anführungszeichen, Grenzen; geschrieben und gelesen ist gleich | `DateileserTests` (FsCheck) |
+| Deutsche Schreibweisen (Land, PLZ ohne Null, gerundete Telefonnummern); Personen nie von selbst, nie gemerkt | `ImportleserTests`, `UeberfuehrungDatenbankTests` „Import_ganz_oder_gar_nicht…“ |
+| Import ganz oder gar nicht, zweiter Lauf ohne Doppel, 5.000 Zeilen, drei gleichzeitige Läufe legen einmal an, voller Nummernkreis | `ImportdublettenTests` (FsCheck), `UeberfuehrungDatenbankTests` „Import_…“ |
+| Rechte je Rolle; Vorlage ohne Personen | `PartnerHostTests` |
+| Migration vom Stand v2026.12.19 vor, zurück und vor: Kundennamen bleiben, nichts ist zugeordnet | `UeberfuehrungDatenbankTests` „Migration_vom_Stand…“ |
+| axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/ueberfuehrung.visual.ts` (Ansichten in `e2e/ueberfuehrung-ansichten.ts`) |
 | Kundenname als Text mit Vorschlägen aus dem Stamm (Artikel, Vorartikel, Kalkulation, Betriebsmittel); Teiltreffer ersetzen nie den getippten Namen; ohne Recht oder Antwort gewöhnliches Feld | `Kundenname.test.tsx`, `e2e/zusammenspiel.spec.ts` |
 
 ## Datenbankverbindungen und unerwartete Fehler

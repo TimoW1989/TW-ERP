@@ -21,7 +21,7 @@
 //   #/verwendung[/<nr>] → Verwendungsnachweis rückwärts und vorwärts (MB56),
 //   #/betriebsmittel[/<nr>] → Betriebsmittel (CF02), #/betriebsmittel-anzeigen[/<nr>] (CF03), #/betriebsmittel-anlegen[/<vorlage>] (CF01),
 //   #/energiepreise → Energiepreise je Energieart (OP4E),
-//   #/partner[/<nr>] → Geschäftspartner (BP02), #/partner-anzeigen[/<nr>] (BP03), #/partner-anlegen (BP01), #/bedingungen → Zahlungs- und Lieferbedingungen (OBB8),
+//   #/partner[/<nr>] → Geschäftspartner (BP02), #/partner-anzeigen[/<nr>] (BP03), #/partner-anlegen (BP01), #/partner-einlesen (BP08), #/kunden-zuordnen (BP09), #/bedingungen → Zahlungs- und Lieferbedingungen (OBB8),
 //   #/aufgaben → eigener Arbeitsvorrat (SBWP), #/automatiken → Automatiken, Fristen und Eskalation (SM36).
 // Listen tragen Suche, Filter, Sortierung und Seite dahinter: #/artikel?suche=rund&seite=2 (lib/listen).
 // /nEX meldet ab.
@@ -83,6 +83,8 @@ export type Route =
   | { page: 'partnerliste'; nurAnzeigen?: boolean }
   | { page: 'partner'; nummer: string; nurAnzeigen?: boolean }
   | { page: 'partner-anlegen' }
+  | { page: 'partner-einlesen' }
+  | { page: 'kunden-zuordnen' }
   | { page: 'bedingungen' }
   | { page: 'aufgaben' }
   | { page: 'automatiken' }
@@ -131,6 +133,8 @@ const FEST: Record<string, Route> = {
   '/partner': { page: 'partnerliste' },
   '/partner-anzeigen': { page: 'partnerliste', nurAnzeigen: true },
   '/partner-anlegen': { page: 'partner-anlegen' },
+  '/partner-einlesen': { page: 'partner-einlesen' },
+  '/kunden-zuordnen': { page: 'kunden-zuordnen' },
   '/bedingungen': { page: 'bedingungen' },
   '/aufgaben': { page: 'aufgaben' },
   '/automatiken': { page: 'automatiken' },
@@ -179,6 +183,8 @@ export const TCODES: Readonly<Record<string, Route>> = {
   BP01: { page: 'partner-anlegen' },
   BP02: { page: 'partnerliste' },
   BP03: { page: 'partnerliste', nurAnzeigen: true },
+  BP08: { page: 'partner-einlesen' },
+  BP09: { page: 'kunden-zuordnen' },
   OBB8: { page: 'bedingungen' },
   SBWP: { page: 'aufgaben' },
   SM36: { page: 'automatiken' },
@@ -314,6 +320,8 @@ export function hrefFor(route: Route): string {
     case 'partnerliste': return route.nurAnzeigen ? '#/partner-anzeigen' : '#/partner'
     case 'partner': return `#/${route.nurAnzeigen ? 'partner-anzeigen' : 'partner'}/${encodeURIComponent(route.nummer)}`
     case 'partner-anlegen': return '#/partner-anlegen'
+    case 'partner-einlesen': return '#/partner-einlesen'
+    case 'kunden-zuordnen': return '#/kunden-zuordnen'
     case 'bedingungen': return '#/bedingungen'
     case 'aufgaben': return '#/aufgaben'
     case 'automatiken': return '#/automatiken'
@@ -446,6 +454,8 @@ export function berechtigungFuer(route: Route): string | null {
     case 'partnerliste':
     case 'partner': return 'partner.stamm.sehen'
     case 'partner-anlegen': return 'partner.stamm.anlegen'
+    case 'partner-einlesen': return 'partner.import.ausfuehren'
+    case 'kunden-zuordnen': return 'partner.zuordnung.ausfuehren'
     case 'bedingungen': return 'partner.konditionen.sehen'
     case 'aufgaben': return 'vorgang.aufgabe.sehen'
     case 'automatiken': return 'system.automatik.sehen'

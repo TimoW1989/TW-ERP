@@ -55,7 +55,7 @@ describe('Partner: Formular', () => {
 
 describe('Partner: Routen', () => {
   it('Transaktionscodes, Adresse und Recht gehören zusammen', () => {
-    for (const [code, hash, recht] of [['BP01', '#/partner-anlegen', 'partner.stamm.anlegen'], ['BP02', '#/partner', 'partner.stamm.sehen'], ['BP03', '#/partner-anzeigen', 'partner.stamm.sehen'], ['OBB8', '#/bedingungen', 'partner.konditionen.sehen']] as const) {
+    for (const [code, hash, recht] of [['BP01', '#/partner-anlegen', 'partner.stamm.anlegen'], ['BP02', '#/partner', 'partner.stamm.sehen'], ['BP03', '#/partner-anzeigen', 'partner.stamm.sehen'], ['BP08', '#/partner-einlesen', 'partner.import.ausfuehren'], ['BP09', '#/kunden-zuordnen', 'partner.zuordnung.ausfuehren'], ['OBB8', '#/bedingungen', 'partner.konditionen.sehen']] as const) {
       const r = routeForTcode(`/n${code}`)
       expect(r).not.toBeNull()
       if (!r) continue

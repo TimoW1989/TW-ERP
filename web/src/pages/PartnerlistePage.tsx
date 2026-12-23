@@ -34,6 +34,8 @@ export function PartnerlistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolea
           <p className="tw-objhead-sub">Kunden, Interessenten, Lieferanten, Fremdbearbeiter und Spediteure; jede Firma steht einmal da</p>
         </div>
         <div className="tw-objhead-actions">
+          {darf('partner.zuordnung.ausfuehren') ? <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'kunden-zuordnen' })}>Kunden zuordnen</button> : null}
+          {darf('partner.import.ausfuehren') ? <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'partner-einlesen' })}>Einlesen</button> : null}
           {darf('partner.stamm.anlegen') ? <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => onOpen({ page: 'partner-anlegen' })}>Partner anlegen</button> : null}
         </div>
       </header>

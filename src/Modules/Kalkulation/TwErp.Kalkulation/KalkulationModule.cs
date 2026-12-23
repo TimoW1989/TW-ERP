@@ -75,6 +75,8 @@ public sealed class KalkulationModule : IModule
         services.AddScoped<IKalkulationAuskunft, KalkulationAuskunft>();
         services.AddScoped<IAufgabenquelle, Kalkulationsaufgaben>();
         services.AddScoped<IObjektbezugAufloeser, Kalkulationsaufloeser>();
+        services.AddScoped<IPartnerbezug, Partnerbezug>();
+        services.AddScoped<IDemodaten, PartnerzuordnungDemodaten>();
 
         // Anfragemappe: eigener Nummernkreis, Dokumente, Aufgaben je Anlass, nachgereichter Index.
         services.AddScoped<INummernkreisBestand, AnfrageNummernbestand>();
@@ -133,6 +135,9 @@ public sealed class KalkulationModule : IModule
 
         // Kalkulationsschema als Daten (KS01–KS03): /schemata, /schemata/auswahl, /schemata/probe.
         api.MapSchemata();
+
+        // Partnernummer zum Kunden einer Kalkulation: /partnerbezug.
+        api.MapPartnerbezug();
     }
 
     private static async Task<IResult> MitSchema<T>(HttpContext http, Kalkulationsauftrag? auftrag, Func<Kalkulationsauftrag, Kalkulationsschema, T> berechnung, CancellationToken ct)
