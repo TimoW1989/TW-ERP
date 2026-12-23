@@ -62,6 +62,7 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/druck/muster"] = "ein PDF mit festem Inhalt",
 
         ["/api/kalkulation/{id:guid}"] = EinObjekt,
+        ["/api/kalkulation/{id:guid}/freigabevorschau"] = "eine Zeile je offenem Teil einer Baugruppe; Freigeben braucht alle auf einmal",
         ["/api/kalkulation/{id:guid}/aenderungen"] = Protokoll,
         ["/api/kalkulation/{id:guid}/staffel"] = "eine Zeile je angefragter Losgröße",
         ["/api/kalkulation/{id:guid}/arbeitsgaenge/{nummer}/detail"] = EinObjekt,
