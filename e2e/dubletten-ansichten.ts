@@ -45,6 +45,7 @@ export const DUBLETTENANSICHTEN: { name: string; titel: string; open: (p: Page, 
     await oeffne(p, t, 'artikel-anlegen/30000001')
     await p.getByRole('button', { name: '30000001 verwenden' }).click()
     await expect(p.getByText('Vorhandener Artikel statt eines neuen.')).toBeVisible()
+    await expect(p.getByRole('group', { name: '1 Stk (Lager)' })).toContainText('70,9125') // die Vorschau rechnet nach
   } },
   { name: 'liste', titel: 'Mögliche Dubletten (MM07)', open: liste },
   { name: 'ersetzen', titel: 'Ersetzen mit Verwendung (MM07)', open: async (p, t) => { await liste(p, t); await p.getByRole('button', { name: '30000001 gilt, 30000011 sperren' }).click(); await expect(p.getByRole('alertdialog')).toContainText('2 Chargen') } },

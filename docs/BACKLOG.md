@@ -410,6 +410,12 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Praxisrunde Welle 6 (23.12.), Administrator, Vertrieb, Kalkulator, AV: Telefon und zweite Bank in OX02 gepflegt; Anfrage mit zwei Teilen (C45, PE 1000) bis zum Angebots-PDF mit Staffel, Nachlass und Einmalkosten;
+  die Platte 30000001 mit denselben Angaben noch einmal angelegt (hält an, verlangt einen Grund). Bildschirm und PDF gleich, Preise mit eigener Rechnung geprüft. Für den Vertrieb stand kein Kostenwert in Angebot, PDF,
+  Protokoll, Kalkulation, Staffel oder Fehlermeldungen; dieselbe Suche findet die Werte beim Kalkulator.
+  Offen: (1) Strg+Enter in KA21 direkt nach dem Einfügen, noch vor der Vorschau, bleibt ohne Wirkung. (2) Der Hinweis auf den vorhandenen Artikel steht in MM01 unten auf der Seite, bei 1707 × 960 erst nach dem Blättern;
+  Strg+S führt hin. (3) Text in einem Zahlenfeld der Schnittstelle ergibt im Entwicklungshost 500 statt 400 (im Betrieb nicht geprüft; die Oberfläche schickt so etwas nicht). (4) Alternativen lassen sich noch nicht
+  erfassen (Paket 2), geprüft ist nur die Rechnung.
 - Umrechnungstabelle am Artikel bei 1280 px (Abnahme Welle 6): Zeilen mit umbrochenem Rechenweg stoßen ohne Abstand an die Zellränder. War schon vor Welle 6 so.
 - Praxisrunde Welle 5 (23.12.), Administrator, Vertrieb, Kalkulator, AV: Briefkopf und Standard-Mindestauftragswert geändert, Kundenblatt mit abgelaufenem Zeitraum freigegeben; eigener Mindestauftragswert am
   Kunden, Preis eines Zuschnitts gesucht; zweistufige Baugruppe mit Ausschuss und Verzinken kalkuliert. Läuft durch, alle Beträge mit eigener Rechnung geprüft und gleich.
