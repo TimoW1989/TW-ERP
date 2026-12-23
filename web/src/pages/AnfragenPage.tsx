@@ -1,10 +1,12 @@
 import { Auswahlliste } from '../components/Auswahlliste'
+import { Beifilter, Faelligfilter } from '../components/Faelligfilter'
 import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { ANFRAGESTATUS, ANFRAGETON, anfragenUrl, fristText, type Anfrageliste, type Anfragezeile } from '../lib/anfragen'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate } from '../lib/datum'
+import { faelligwert } from '../lib/leitung'
 import { formatNumber } from '../lib/format'
 import { useListe, useListenzustand } from '../lib/listen'
 import { hrefFor, type Route } from '../lib/router'
@@ -12,8 +14,11 @@ import { hrefFor, type Route } from '../lib/router'
 /** Anfragen (KA22, KA23): offene zuerst nach Angebotsfrist, mit Fortschritt; „nur meine“ zeigt den eigenen Arbeitsvorrat. */
 export function AnfragenPage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; onOpen: (r: Route) => void }) {
   const pflegen = useDarf()('kalkulation.anfrage.aendern') && !nurAnzeigen
-  const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '', status: 'Offen', meine: '' })
-  const { liste, aktuell, fehler } = useListe<Anfrageliste>(anfragenUrl({ suche: filter.suche, status: filter.status, nurMeine: filter.meine === 'ja', sortierung, seite }), blaettere)
+  const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '', status: 'Offen', meine: '', faellig: '', bei: '' })
+  // Fristen zählen nur an offenen Anfragen.
+  const offen = filter.meine === 'ja' || filter.status === 'Offen'
+  const faellig = offen ? faelligwert(filter.faellig) : ''
+  const { liste, aktuell, fehler } = useListe<Anfrageliste>(anfragenUrl({ suche: filter.suche, status: filter.status, nurMeine: filter.meine === 'ja', faellig, bei: filter.bei, sortierung, seite }), blaettere)
   const zeilen = liste?.zeilen ?? []
   const ziel = (a: Anfragezeile): Route => ({ page: 'anfrage', nummer: a.nummer, ...(nurAnzeigen ? { nurAnzeigen } : {}) })
   return (
@@ -37,6 +42,8 @@ export function AnfragenPage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; o
               <Auswahlliste id="an-status" value={filter.meine ? 'Offen' : filter.status} leer="Alle" disabled={filter.meine === 'ja'} onChange={(e) => setze({ status: e.target.value })} eintraege={Object.entries(ANFRAGESTATUS).map(([wert, text]) => ({ wert, text }))} />
             </div>
           </div>
+          <Faelligfilter id="an-faellig" value={faellig} disabled={!offen} onChange={(f) => setze({ faellig: f })} />
+          <Beifilter bei={filter.bei} onWeg={() => setze({ bei: '' })} />
           <label className="tw-check tw-filterbar-check"><input type="checkbox" checked={filter.meine === 'ja'} onChange={(e) => setze({ meine: e.target.checked ? 'ja' : '' })} />{`nur meine${liste ? ` (${liste.meine})` : ''}`}</label>
           <Trefferzahl sichtbar={liste?.treffer ?? 0} gesamt={liste?.gesamt ?? null} mehrzahl="Anfragen" einzahl="Anfrage" />
         </div>
@@ -79,7 +86,7 @@ export function AnfragenPage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; o
                   )
                 })}
                 {liste && zeilen.length === 0 ? (
-                  <KeineTreffer spalten={11} leer={liste.gesamt === 0 && filter.status === '' && !filter.meine} leerText="Noch keine Anfrage erfasst. Mit „Anfrage anlegen“ beginnen." text={filter.suche ? 'Keine Anfrage passt zur Suche.' : 'Keine offene Anfrage.'} onZuruecksetzen={() => zuruecksetzen({ status: '' })} />
+                  <KeineTreffer spalten={11} leer={liste.gesamt === 0 && filter.status === '' && !filter.meine && !filter.bei} leerText="Noch keine Anfrage erfasst. Mit „Anfrage anlegen“ beginnen." text={filter.suche ? 'Keine Anfrage passt zur Suche.' : faellig || filter.bei ? 'Keine Anfrage passt zum Filter.' : 'Keine offene Anfrage.'} onZuruecksetzen={() => zuruecksetzen({ status: '' })} />
                 ) : null}
               </tbody>
             </table>

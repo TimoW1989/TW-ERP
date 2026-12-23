@@ -1,7 +1,4 @@
-import { request as playwrightRequest, type APIRequestContext } from '@playwright/test'
-import { authDatei } from './anmeldung-zustand'
-import { demoWelle, drehkopf, expect, KA, kalkulationLoeschen, mitDatenbank, ohneArtikel, OHNE_DB, openDetail, tcodeFeld, test, verkaufspreis, waehleMenue, KA_ALTE_ZUERST, listenzeilen } from './fixtures'
-import { BASE_URL } from '../playwright.shared'
+import { alsAdmin, demoWelle, drehkopf, expect, KA, kalkulationLoeschen, mitDatenbank, ohneArtikel, OHNE_DB, openDetail, tcodeFeld, test, verkaufspreis, waehleMenue, KA_ALTE_ZUERST, listenzeilen } from './fixtures'
 
 // Oberfläche nach Berechtigung (Paket B): Kacheln, T-Code, Direktaufruf, Feldfilter, nur lesen, Änderungsprotokoll.
 // Demobenutzer im Mandanten 900; ohne Datenbank (Gast mit allen Rechten) übersprungen.
@@ -9,15 +6,6 @@ test.beforeEach(async ({ request }) => {
   test.skip(!(await mitDatenbank(request)), OHNE_DB)
 })
 
-/** Vorbereiten und Aufräumen mit der Administrator-Sitzung, wenn die Rolle des Tests das nicht darf. */
-async function alsAdmin<T>(f: (admin: APIRequestContext) => Promise<T>): Promise<T> {
-  const admin = await playwrightRequest.newContext({ baseURL: BASE_URL, storageState: authDatei('admin'), extraHTTPHeaders: { 'X-TW-Anfrage': '1' } })
-  try {
-    return await f(admin)
-  } finally {
-    await admin.dispose()
-  }
-}
 const loescheAlsAdmin = (nummer: number) => alsAdmin((admin) => kalkulationLoeschen(admin, nummer))
 
 test.describe('Vertrieb', () => {

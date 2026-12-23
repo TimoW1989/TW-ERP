@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Aufgabenvorrat } from '../components/Aufgabenvorrat'
+import { Leitungsuebersicht } from '../components/Leitungsuebersicht'
 import { getAnfragen } from '../lib/anfragen'
 import { getKalkulationen, type Ich } from '../lib/api'
 import { formatNumber } from '../lib/format'
@@ -136,6 +137,7 @@ export function LaunchpadPage({ ich, onOpen }: { ich: Ich | null; onOpen: (r: Ro
   return (
     <div className="tw-launchpad">
       <h1 className="tw-visually-hidden">Startseite</h1>
+      {ich ? <Leitungsuebersicht ich={ich} /> : null}
       {ich ? <Aufgabenvorrat ich={ich} /> : null}
       {ich ? <Zuletzt ich={ich} /> : null}
       <div className="tw-tilegroup-row">

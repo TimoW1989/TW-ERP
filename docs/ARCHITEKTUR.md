@@ -61,6 +61,8 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 | Kern (Nummernkreise) | `INummernkreisBestand` (Erweiterungspunkt) | Material, Kalkulation | Startwert eines Kreises aus vorhandenen Nummern |
 | Vorgang | `IBetriebskalender` (Erweiterungspunkt, höchstens eine Implementierung) | Ressourcen | Arbeitstage für Fristen; ohne Implementierung Montag bis Freitag |
 | Vorgang | `IAufgabenquelle`, `IObjektbezugAufloeser` (Erweiterungspunkte) | Material, Ressourcen | welche Aufgaben offen sein sollen; Bezeichnung, Link und Rechte am Objekt |
+| Kern (Befehlsfeld) | `INummernsuche` (Erweiterungspunkt) | Kalkulation, Material, Partner, Angebot | Belege zu einer Nummer, je Anbieter mit eigenem Leserecht |
+| Vorgang (Leitungsübersicht) | `IFristenuebersicht` (Erweiterungspunkt) | Vorgang, Kalkulation | überfällig, heute, diese Woche und bei wem |
 | Material, Ressourcen | `IAufgabenanstoss` | Vorgang | nach dem Sichern den Abgleich ihrer Automatik anstoßen |
 | Partner | `IRezyklatPruefung`, `IChargenAuskunft`, `IArtikelAuskunft`, `IWerkstoffAuskunft` | Material | wirksame Kundenvorgabe „kein Rezyklat“ an Charge und Artikel prüfen; Artikel einer Vorgabe; Hinweis nur bei Kunststoff |
 | Partner (Löschen, BP09) | `IPartnerbezug` (Erweiterungspunkt im Kern) | Material, Ressourcen, Kalkulation | Partner in Belegen verwendet → 409; Kunden- und Lieferantennamen melden, zuordnen, zurücknehmen, Konflikte nennen |

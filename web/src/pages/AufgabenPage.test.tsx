@@ -24,6 +24,8 @@ let zaehler: { offen: number; ueberfaellig: number }
 let status: number
 let gesendet: { url: string; body: unknown }[]
 let gelesen: string[]
+let fremdUeberfaellig: number
+let leer: boolean
 
 beforeEach(() => {
   zeilen = [aufgabe()]
@@ -31,6 +33,8 @@ beforeEach(() => {
   status = 200
   gesendet = []
   gelesen = []
+  fremdUeberfaellig = 0
+  leer = false
   window.location.hash = '#/aufgaben'
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const json = (x: unknown, s = 200) => new Response(JSON.stringify(x), { status: s, headers: { 'Content-Type': 'application/json' } })
@@ -44,6 +48,8 @@ beforeEach(() => {
     if (url.includes('/empfaenger')) return json({ rollen: ['Kalkulator'], personen: [{ id: 'p1', name: 'Demo Kalkulation', rollen: ['Kalkulator'] }] })
     if (url.includes('/automatiken')) return json([AUTOMATIK])
     if (/aufgaben\/a1$/.test(url)) return json(detail())
+    if (url.includes('sicht=Alle') && url.includes('faellig=Ueberfaellig')) return json({ zeilen: [], treffer: fremdUeberfaellig, gesamt: 9, seite: 1, groesse: 1 })
+    if (leer) return json({ zeilen: [], treffer: 0, gesamt: 0, seite: 1, groesse: 100 })
     return json({ zeilen, treffer: zeilen.length === 0 ? 0 : 5, gesamt: 5, seite: 1, groesse: 100 })
   }))
 })
@@ -56,6 +62,42 @@ const oeffne = async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Aufgabe 50000005 bearbeiten' }))
   return await screen.findByRole('region', { name: 'Artikel freigeben: 50000005 Halteplatte' })
 }
+
+describe('Fälligkeit und leere Liste', () => {
+  it('ohne eigene Aufgaben nennt sie das Überfällige der anderen, aber nur mit dem Recht darauf', async () => {
+    leer = true
+    fremdUeberfaellig = 3
+    render(mitRechten([...AV, 'vorgang.alle.sehen'], <AufgabenPage onOpen={() => undefined} />))
+    expect((await screen.findByRole('link', { name: 'Bei anderen sind 3 Aufgaben überfällig' })).getAttribute('href')).toBe('#/aufgaben?sicht=Alle&faellig=Ueberfaellig')
+    expect(screen.queryByText(/Nichts zu tun/)).toBeNull()
+    cleanup()
+    gelesen = []
+    render(mitRechten(AV, <AufgabenPage onOpen={() => undefined} />))
+    await screen.findByText(/Nichts zu tun/)
+    expect(gelesen.some((u) => u.includes('sicht=Alle'))).toBe(false)
+  })
+  it('hat auch sonst niemand Überfälliges, bleibt es bei „Nichts zu tun“', async () => {
+    leer = true
+    render(mitRechten([...AV, 'vorgang.alle.sehen'], <AufgabenPage onOpen={() => undefined} />))
+    await screen.findByText(/Nichts zu tun/)
+  })
+  it('übernimmt Fälligkeit und Zuständigen aus der Adresse; Unbekanntes und abgeschlossene Aufgaben filtern nicht', async () => {
+    window.location.hash = '#/aufgaben?faellig=Heute&bei=Kim%20Muster'
+    render(mitRechten(AV, <AufgabenPage onOpen={() => undefined} />))
+    await waitFor(() => expect(gelesen.some((u) => u.includes('faellig=Heute') && u.includes('bei=Kim+Muster'))).toBe(true))
+    fireEvent.click(screen.getByRole('button', { name: 'Filter „bei Kim Muster“ entfernen' }))
+    await waitFor(() => expect(window.location.hash).toBe('#/aufgaben?faellig=Heute'))
+    cleanup()
+    for (const adresse of ['#/aufgaben?faellig=Irgendwann', '#/aufgaben?faellig=Heute&stand=Abgeschlossen']) {
+      gelesen = []
+      window.location.hash = adresse
+      render(mitRechten(AV, <AufgabenPage onOpen={() => undefined} />))
+      await waitFor(() => expect(gelesen.some((u) => u.startsWith('/api/vorgang/aufgaben?'))).toBe(true))
+      expect(gelesen.some((u) => u.includes('faellig='))).toBe(false)
+      cleanup()
+    }
+  })
+})
 
 describe('Meine Aufgaben (SBWP)', () => {
   it('zeigt Objekt mit Link und, wodurch sich die Aufgabe erledigt; „Alle Rollen“ nur mit Recht', async () => {

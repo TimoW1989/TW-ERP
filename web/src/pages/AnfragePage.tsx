@@ -106,6 +106,8 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   const [fehler, setFehler] = useState<Record<string, string>>({})
   const [meldung, setMeldung] = useState<Meldung | null>(null)
   const [vorschau, setVorschau] = useState<Vorschau | null>(null)
+  /** Die Vorschau ist geprüft und ohne offene Stelle. */
+  const [vorschauBereit, setVorschauBereit] = useState(false)
   const [einzeln, setEinzeln] = useState<Required<typeof LEERE_ZEILE>>(LEERE_ZEILE)
   const [dateien, setDateien] = useState<Dateiziel[]>([])
   /** Gelesene Datei zu ihrer Zeile, oder eine neue Zeile aus ihr. Neu gelesene (Kunde inzwischen bekannt) frischen ihre Zeile auf. */
@@ -294,6 +296,16 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     } finally {
       setLaeuft(false)
     }
+  }
+
+  const mitListe = vorschau !== null || lauf.dateien.length > 0
+  /** Neue Anfrage: Kopf und Vorschau gehen zusammen, mit dem Knopf im Kopf, Strg+S oder Strg+Enter. */
+  const lege = () => {
+    if (mitListe && !vorschauBereit) {
+      setMeldung({ tone: 'warning', title: 'Noch nicht angelegt.', text: 'Die Vorschau wird noch geprüft oder hat eine offene Stelle. Zeilen berichtigen oder weglassen, dann noch einmal.' })
+      return
+    }
+    void sichern(mitListe)
   }
 
   // ---------- Teileliste ----------
@@ -501,10 +513,12 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     if (document.querySelector('dialog[open]')) return
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
       e.preventDefault()
-      void sichern(false)
+      if (mappe) void sichern(false)
+      else if (bearbeitbar) lege()
     } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && vorschau) {
       e.preventDefault()
-      document.getElementById('an-uebernehmen')?.click()
+      if (mappe) document.getElementById('an-uebernehmen')?.click()
+      else lege()
     } else if (e.key === 'F8' && naechste) {
       e.preventDefault()
       oeffnePosition(naechste)
@@ -561,7 +575,8 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
           ) : null}
           <div className="tw-objhead-actions tw-objhead-actions-start">
             {naechste ? <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => oeffnePosition(naechste)}>Kalkulieren ab nächster offener <span className="tw-btn-key" aria-hidden="true">F8</span></button> : null}
-            {bearbeitbar ? <button type="button" className={`tw-btn${naechste || (mappe && !geaendert) ? '' : ' tw-btn-emphasized'}`} disabled={laeuft || (mappe !== null && !geaendert)} onClick={() => void sichern(false)}>{mappe ? 'Sichern' : 'Anlegen'} <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
+            {bearbeitbar && !mappe ? <button type="button" id="an-uebernehmen" className="tw-btn tw-btn-emphasized" disabled={laeuft || (mitListe && !vorschauBereit)} onClick={lege}>Anfrage anlegen <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
+            {bearbeitbar && mappe ? <button type="button" className={`tw-btn${naechste || !geaendert ? '' : ' tw-btn-emphasized'}`} disabled={laeuft || !geaendert} onClick={() => void sichern(false)}>Sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
             {angebot ? <a className="tw-btn" href={hrefFor({ page: 'angebot', nummer: angebot.nummer, version: angebot.versionsnummer, ...(nurAnzeigen ? { nurAnzeigen } : {}) })}>Angebot {angebot.nummer}</a>
               : mappe && !nurAnzeigen && darf('angebot.angebot.anlegen') && positionen.some((p) => p.status === 'Freigegeben') ? <button type="button" className={`tw-btn${naechste ? '' : ' tw-btn-emphasized'}`} disabled={laeuft} onClick={() => void legeAngebot(mappe.nummer)}>Angebot anlegen</button> : null}
             {mappe && positionen.length > 0 ? <a className="tw-btn" href={hrefFor({ page: 'anfrage-staffel', nummer: mappe.nummer })}>Staffelübersicht</a> : null}
@@ -602,8 +617,8 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
             </MessageStrip>
           ) : null}
           {(vorschau || lauf.dateien.length > 0) && bearbeitbar ? (
-            <Listenvorschau tabelle={vorschau?.tabelle ?? null} zeilen={vorschau?.zeilen ?? KEINE_ZEILEN} setZeilen={setZeilen} anfrage={mappe?.id ?? null} kunde={form.kunde.trim()} partner={form.partner ?? null} verfahren={verfahren} sichert={laeuft} aktion={mappe ? 'Übernehmen' : 'Anfrage anlegen'}
-              zeichnungen={lauf.dateien} onDatei={dateiWeg} onZuordnung={(felder, mitKopf) => void lies(vorschau?.text ?? '', felder, mitKopf)} onUebernehmen={() => void sichern(true)} onVerwerfen={verwerfe} />
+            <Listenvorschau tabelle={vorschau?.tabelle ?? null} zeilen={vorschau?.zeilen ?? KEINE_ZEILEN} setZeilen={setZeilen} anfrage={mappe?.id ?? null} kunde={form.kunde.trim()} partner={form.partner ?? null} verfahren={verfahren} sichert={laeuft}
+              zeichnungen={lauf.dateien} onDatei={dateiWeg} onZuordnung={(felder, mitKopf) => void lies(vorschau?.text ?? '', felder, mitKopf)} onUebernehmen={mappe ? () => void sichern(true) : undefined} onBereit={setVorschauBereit} onVerwerfen={verwerfe} />
           ) : null}
           {dateien.length > 0 && bearbeitbar ? <Dateizuordnung dateien={dateien} positionen={positionen} laeuft={dateilauf} vorAnlegen={mappe === null} setDateien={setDateien} onAblegen={() => void legeAb(mappe, dateien)} onVerwerfen={() => setDateien([])} /> : null}
           <Kopfkarte form={form} aendern={aendere} onKunde={holeKundenvorgaben} fehler={fehler} personen={personen} preiseinheiten={vorgaben?.preiseinheiten ?? [1, 10, 100, 1000]} schemata={schemata} kundeFest={positionen.length > 0} nurLesen={!bearbeitbar} hinweis={herkunft} zugeklappt={positionen.length > 0} anfrage={mappe?.id ?? null} />

@@ -286,7 +286,7 @@ Browser-eigene Bedienelemente (`select`, `datalist`, `confirm`, `prompt`, `alert
   einem Esc heraus öffnet, ruft vorher `e.preventDefault()`, sonst schließt dasselbe Esc ihn wieder.
 - **Erfolg nach dem Löschen**: `meldeNachWechsel('Artikel … gelöscht.')` vor `onOpen(liste)` (`lib/seitenmeldung.ts`); steht über der Liste.
 - **Pfadanzeige** (`components/Pfadanzeige.tsx`, einmal in `App.tsx`): Bereich und Titel kommen aus `Transaktionscodes` im Modulmanifest
-  (`transaktionen` in `GET /api/system/ich`). Eine neue Seite braucht nur Manifest, `TCODES` und `tcodeFuer`; trägt ihre Adresse eine
+  (`transaktionen` in `GET /api/system/ich`). Eine neue Seite braucht nur Manifest, `TCODES`, `tcodeFuer` und einen Hilfetext in `lib/hilfe.ts` (ein Test meldet Fehlendes); trägt ihre Adresse eine
   technische Id, meldet sie den Namen mit `useObjektname(name)`. Den Transaktionscode im Untertitel einer Liste nicht wiederholen.
 - **Listen** (`components/Liste.tsx`): `Suchfeld` (Enter öffnet den einzigen Treffer), `Trefferzahl` direkt hinter den Filtern,
   `KeineTreffer` mit „Filter zurücksetzen“. Große Bestände seitenweise vom Server: `Sortierkopf`, `Seitenwahl`, `useListenzustand`, `useListe`
@@ -791,6 +791,7 @@ Demodaten 900: 14 Werkstoffe (Kunststoffe mit Sorten), 26 Artikel (jede Art bele
 | GET | `/api/material/werkstoffe/stamm`, `/api/material/artikel/stamm` | Arten, Zerspanungsgruppen, Formen mit Maßfeldern, Einheiten (ohne Datenbank) |
 | GET, POST | `/api/material/werkstoffe?suche=&nummer=` | Suche (Wörter einzeln, siehe „Suche in Listen“) in Nummer, Bezeichnung, Kurzname, Werkstoffnummer, Norm; `anzahlArtikel` |
 | GET, PUT, DELETE | `/api/material/werkstoffe/{id}`, `…/aenderungen` | Nummer fest; Löschen mit Artikeln → 409 (sperren); `sorten[{ id?, bezeichnung, neuware, farben[], gesperrt }]` = ganzer neuer Stand, fehlt das Feld: unverändert; Fehler unter `sorten[i].feld` |
+| GET | `/api/system/nummern?nummer=` | Belege mit dieser Nummer, die der Benutzer sehen darf: `[{ art, bezeichnung, transaktion }]` |
 | GET, PUT | `/api/system/nummernkreise[/{kreis}]`, `…/aenderungen` | Bereich, letzte und nächste Nummer, frei, Füllgrad, Warnung; PUT `{ von, bis, warnschwelleProzent, version }` |
 | GET | `/api/material/artikelvorlagen`, `/api/material/artikel/naechste-nummer?art=` | Arten, Vorlagen mit Feldregeln (ohne Datenbank) / voraussichtliche Nummer, frei, Warnung |
 | GET, POST | `/api/material/artikel?suche=&werkstoff=&form=&art=&vorlage=&auswahl=&gesperrt=&chargenpflichtig=&nummer=` | seitenweise; `form` und `art` wiederholbar; `auswahl` = `Freigegeben` (Vorgabe), `MitVorartikeln`, `Vorartikel`, `Archiviert`, `Alle`; POST mit `vorlage`, ohne `nummer`, ohne `bezeichnung` gilt der Vorschlag (sonst 400, außer mit `material.artikelnummer.vorgeben`); Artikel mit `einheiten[{ einheit, zaehler, nenner, herkunft, einsInBasis, basisInEinheit, rechenweg }]` |

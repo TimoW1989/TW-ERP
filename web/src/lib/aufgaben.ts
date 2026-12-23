@@ -46,7 +46,7 @@ export interface Empfaenger { rollen: string[]; personen: { id: string; name: st
 export type Aufgabenaktion = 'annehmen' | 'weitergeben' | 'zurueckstellen' | 'erledigen' | 'oeffnen' | 'kommentar'
 export interface Aktionseingabe { version: number; kommentar?: string; bis?: string; rolle?: string; person?: string }
 
-export const aufgabenUrl = (p: { suche?: string; sicht?: string; stand?: string; sortierung?: string; seite?: number; groesse?: number }) => listenUrl(BASIS, p)
+export const aufgabenUrl = (p: { suche?: string; sicht?: string; stand?: string; faellig?: string; bei?: string; sortierung?: string; seite?: number; groesse?: number }) => listenUrl(BASIS, p)
 export const getAufgaben = (p: Parameters<typeof aufgabenUrl>[0], signal?: AbortSignal) => anfrage<Listenseite<Aufgabe>>('GET', aufgabenUrl(p), undefined, signal)
 export const getAufgabe = (id: string, signal?: AbortSignal) => anfrage<Aufgabendetail>('GET', `${BASIS}/${id}`, undefined, signal)
 export const getAufgabenAenderungen = (id: string, signal?: AbortSignal) => anfrage<Aenderung[]>('GET', `${BASIS}/${id}/aenderungen`, undefined, signal)

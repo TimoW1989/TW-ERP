@@ -130,7 +130,7 @@ test.describe('Kalkulation', () => {
     await openLaunchpad(page)
     await tcodeFeld(page).fill('/nXY99')
     await tcodeFeld(page).press('Enter')
-    await expect(page.getByRole('alert').filter({ hasText: 'Transaktion' })).toHaveText('Transaktion /nXY99 gibt es nicht.')
+    await expect(page.locator('#tcode-error')).toHaveText('„/nXY99“ gibt es nicht, weder als Transaktion noch als Nummer.')
     await expect(page).toHaveURL(/#\/$/)
   })
 })
