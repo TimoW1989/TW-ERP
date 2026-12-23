@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain;
+using TwErp.Kalkulation.Domain.Fremdleistungen;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
@@ -473,7 +474,7 @@ internal static class SchemaEndpunkte
         decimal? vergleichPreis = null;
         try
         {
-            vergleichPreis = Rechenkern.Berechne(auftrag, vergleich).PreisJePreiseinheit;
+            vergleichPreis = Kalkulationsrechnung.Berechne(auftrag, vergleich).PreisJePreiseinheit;
         }
         catch (ArgumentException)
         {
@@ -487,7 +488,7 @@ internal static class SchemaEndpunkte
             {
                 // Übersteuerte Sätze gelten nur, wenn die Zeile im Probeschema übersteuerbar ist.
                 var saetze = auftrag.Saetze.Where(s => schema.Zeilen.Any(z => z.Nummer == s.Zeile && z.HatSatz && z.Uebersteuerbar)).ToList();
-                ergebnis = Rechenkern.Berechne(auftrag with { Saetze = saetze }, schema);
+                ergebnis = Kalkulationsrechnung.Berechne(auftrag with { Saetze = saetze }, schema);
             }
             catch (ArgumentException ex)
             {

@@ -4,8 +4,7 @@ import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate } from '../lib/datum'
-import { formatNumber, parseNumber } from '../lib/format'
-import { feldwert } from '../lib/kalkulationFormular'
+import { formatNumber, parseNumber, preiswert } from '../lib/format'
 import { getRichtpreisAenderungen, getRichtpreise, setzeRichtpreis, type Richtpreiszeile } from '../lib/kalkulationsteil'
 import { feldInZeile, fokussiere, zeilenrichtung } from '../lib/tabellentasten'
 import { useUngesichert } from '../lib/ungesichert'
@@ -36,11 +35,11 @@ export function RichtpreisePage() {
   }, [lade])
   const ladeVerlauf = useCallback((signal: AbortSignal) => getRichtpreisAenderungen(verlauf ?? '', signal), [verlauf])
 
-  const wert = (z: Richtpreiszeile) => eingaben[z.werkstoff] ?? { preis: feldwert(z.richtpreisEuro), stand: z.stand ?? '' }
+  const wert = (z: Richtpreiszeile) => eingaben[z.werkstoff] ?? { preis: preiswert(z.richtpreisEuro), stand: z.stand ?? '' }
   const setze = (z: Richtpreiszeile, teil: Partial<{ preis: string; stand: string }>) => setEingaben((e) => {
     const neu = { ...wert(z), ...teil }
     const { [z.werkstoff]: _, ...rest } = e
-    return neu.preis === feldwert(z.richtpreisEuro) && neu.stand === (z.stand ?? '') ? rest : { ...rest, [z.werkstoff]: neu }
+    return neu.preis === preiswert(z.richtpreisEuro) && neu.stand === (z.stand ?? '') ? rest : { ...rest, [z.werkstoff]: neu }
   })
 
   const sichern = async () => {

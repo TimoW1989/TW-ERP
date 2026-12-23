@@ -1,7 +1,7 @@
 // Materialpositionen der Kalkulation als Formular: Texte wie eingegeben, Übernahme aus Artikel oder Werkstoff, Umwandlung in den Auftrag.
 // Gewicht, Aufrunden und Kosten rechnet immer der Server.
 import type { Detailauftrag, Materialposition } from './api'
-import { formatNumber, parseNumber } from './format'
+import { formatNumber, parseNumber, preiswert } from './format'
 import type { Massfeld, Teilauswahl, Werkstoffauswahl, Zuschnittform } from './kalkulationsteil'
 
 export interface MatZeile {
@@ -59,7 +59,7 @@ export const matZeile = (p: Materialposition): MatZeile => ({
   menge: feld(p.mengeJeTeil),
   verschnitt: feld(p.verschnittProzent) || '0',
   einheit: p.einheit,
-  preis: feld(p.preisEuro),
+  preis: preiswert(p.preisEuro),
   herkunft: p.preisherkunft,
   stand: p.preisstand ?? '',
   beigestellt: p.beigestellt,
@@ -72,7 +72,7 @@ const zuschneidbar = (t: Pick<Teilauswahl, 'form'>, formen: readonly Zuschnittfo
 /** Richtpreis des Werkstoffs, solange kein Preis von Hand dasteht. */
 function mitRichtpreis(z: MatZeile, w: Werkstoffauswahl | undefined): MatZeile {
   if (z.einheit !== 'KG' || z.beigestellt || (z.preis.trim() && z.herkunft === 'Manuell')) return z
-  return w?.richtpreisEuro == null ? { ...z, preis: '', herkunft: 'Manuell', stand: '' } : { ...z, preis: feld(w.richtpreisEuro), herkunft: 'Richtpreis', stand: w.richtpreisstand ?? '' }
+  return w?.richtpreisEuro == null ? { ...z, preis: '', herkunft: 'Manuell', stand: '' } : { ...z, preis: preiswert(w.richtpreisEuro), herkunft: 'Richtpreis', stand: w.richtpreisstand ?? '' }
 }
 
 /** Einsatzmaterial aus dem Artikel: Form, Querschnitt bzw. Dicke, Dichte und Richtpreis; das Zuschnittmaß bleibt, wie eingegeben. */
@@ -101,7 +101,7 @@ export function ausWerkstoff(z: MatZeile, w: Werkstoffauswahl): MatZeile {
 
 /** Preis von Hand: Herkunft und Stand fallen weg (den Tag setzt der Server beim Sichern). */
 export const setzePreis = (z: MatZeile, preis: string): MatZeile => ({ ...z, preis, herkunft: 'Manuell', stand: '' })
-export const uebernimmRichtpreis = (z: MatZeile, w: Werkstoffauswahl | undefined): MatZeile => (w?.richtpreisEuro == null ? z : { ...z, preis: feld(w.richtpreisEuro), herkunft: 'Richtpreis', stand: w.richtpreisstand ?? '' })
+export const uebernimmRichtpreis = (z: MatZeile, w: Werkstoffauswahl | undefined): MatZeile => (w?.richtpreisEuro == null ? z : { ...z, preis: preiswert(w.richtpreisEuro), herkunft: 'Richtpreis', stand: w.richtpreisstand ?? '' })
 
 export const istFlach = (z: Pick<MatZeile, 'form'>) => z.form === 'Platte' || z.form === 'Blech'
 

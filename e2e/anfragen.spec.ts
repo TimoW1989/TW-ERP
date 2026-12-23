@@ -279,7 +279,7 @@ test.describe('Kalkulation', () => {
         await expect(page.locator('#ka-artikel')).toHaveValue(m.positionen[i]?.artikel ?? '')
         await expect(page.locator('#losgroesse')).toHaveValue('50')
         await expect(page.locator('#ka-staffel')).toHaveValue('10 50 200')
-        await expect(page.getByText(/Fertiggewicht 0,\d+ kg/)).toBeVisible()
+        await expect(page.getByRole('textbox', { name: 'Fertiggewicht je Stück' })).toHaveValue(/^0,\d+$/)
         await page.getByRole('textbox', { name: 'Material je Stück' }).fill('2,50')
         const ag = page.getByRole('table', { name: 'Arbeitsgänge' })
         await ag.locator('[data-spalte~="platz"]').first().fill('3101')

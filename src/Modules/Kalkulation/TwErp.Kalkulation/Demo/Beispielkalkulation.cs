@@ -1,5 +1,7 @@
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Detail;
+using TwErp.Kalkulation.Domain.Folgen;
+using TwErp.Kalkulation.Domain.Fremdleistungen;
 
 namespace TwErp.Kalkulation.Demo;
 
@@ -146,6 +148,34 @@ public static class Beispielkalkulation
         ["PE500"] = 4.10m,
         ["PP-H"] = 3.90m,
     };
+
+    /// <summary>Steht als Bemerkung an jedem Demopreis, damit ihn niemand für einen echten hält.</summary>
+    public const string Demopreis = "Demopreis, erfunden";
+
+    /// <summary>Preise für Fremdleistungen des Demomandanten (erfunden); 100005 ist die Verzinkerei im Demostamm der Partner, die übrigen sind Freitext.</summary>
+    public static IReadOnlyList<(string Art, string? Lieferant, string? Nummer, Abrechnungsbasis Basis, Preisstufe[] Staffel, decimal Mindest, decimal Transport, int Lieferzeit)> Fremdpreise { get; } =
+    [
+        ("VERZINKEN", "Demo Verzinkerei", "100005", Abrechnungsbasis.JeKg, [new(0m, 0.95m), new(100m, 0.80m), new(500m, 0.65m)], 85m, 25m, 5),
+        ("VERZINKEN", "Demo Galvanik Nord", null, Abrechnungsbasis.JeStueck, [new(0m, 0.40m), new(500m, 0.28m)], 60m, 35m, 8),
+        ("ELOXIEREN", "Demo Eloxalwerk", null, Abrechnungsbasis.JeStueck, [new(0m, 2.60m), new(100m, 1.90m)], 75m, 25m, 7),
+        ("ELOXIEREN", "Beispiel Oberflächentechnik", null, Abrechnungsbasis.JeM2, [new(0m, 38m), new(10m, 32m)], 90m, 20m, 6),
+        ("BRUENIEREN", "Demo Galvanik Nord", null, Abrechnungsbasis.JeKg, [new(0m, 2.40m), new(100m, 1.90m)], 45m, 20m, 4),
+        ("PHOSPHATIEREN", "Demo Galvanik Nord", null, Abrechnungsbasis.JeKg, [new(0m, 1.90m), new(200m, 1.50m)], 50m, 20m, 4),
+        ("PULVERBESCHICHTEN", "Beispiel Oberflächentechnik", null, Abrechnungsbasis.JeM2, [new(0m, 14m), new(50m, 11m)], 60m, 20m, 5),
+        ("PULVERBESCHICHTEN", "Muster Pulverwerk", null, Abrechnungsbasis.JeStueck, [new(0m, 4.80m), new(100m, 3.90m)], 80m, 30m, 5),
+        ("HAERTEN", "Demo Härterei", null, Abrechnungsbasis.JeKg, [new(0m, 2.80m), new(50m, 2.20m)], 120m, 30m, 6),
+        ("HAERTEN", "Muster Wärmebehandlung", null, Abrechnungsbasis.Pauschal, [new(0m, 190m)], 0m, 0m, 10),
+    ];
+
+    /// <summary>Arbeitsgangfolgen des Demomandanten mit seinen Arbeitsplätzen; die Zeiten sind Richtwerte zum Anpassen.</summary>
+    public static IReadOnlyList<Folgenangabe> Folgen { get; } =
+    [
+        new("Drehteil von der Stange", "drehteil", [new("0010", "Drehen CNC", "2101", 40m, 3m), new("0020", "Entgraten", "3301", 0m, 0.5m)]),
+        new("Drehteil, verzinkt", null, [new("0010", "Drehen CNC", "2101", 40m, 3m), new("0020", "Entgraten", "3301", 0m, 0.5m), new("0030", "Verzinken", FremdArt: "VERZINKEN")]),
+        new("Frästeil, zwei Aufspannungen", "fraesteil", [new("0010", "Fräsen Seite 1", "2201", 45m, 6m), new("0020", "Fräsen Seite 2", "2201", 30m, 4m), new("0030", "Entgraten", "3301", 0m, 1.5m)]),
+        new("Blechteil lasern und kanten", "blechteil", [new("0010", "Laserschneiden", "3101", 15m, 0.6m), new("0020", "Entgraten", "3301", 5m, 0.8m), new("0030", "Kanten", "3201", 25m, 1.1m)]),
+        new("Schweißbaugruppe", "schweissbaugruppe", [new("0010", "Heften und Schweißen MAG", "4101", 30m, 28m), new("0020", "Verputzen", "3301", 0m, 6m)]),
+    ];
 
     /// <summary>Bausteinbibliothek des Demomandanten.</summary>
     public static IReadOnlyList<(string Name, IReadOnlyList<Elementeingabe> Elemente)> Bausteine() =>

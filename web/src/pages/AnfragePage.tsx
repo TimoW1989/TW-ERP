@@ -14,6 +14,7 @@ import { Kopfkarte } from '../components/anfrage/Kopfkarte'
 import { Listenvorschau, vorschauzeilen, type Vorschauzeile } from '../components/anfrage/Listenvorschau'
 import { Grunddialog, Positionsdialog, Textdialog } from '../components/anfrage/Positionsdialoge'
 import { Positionstabelle, type Positionsbefehl } from '../components/anfrage/Positionstabelle'
+import { Sammeldialog } from '../components/anfrage/Sammeldialog'
 import { ApiError, fehlertext, getSchemaAuswahl, type SchemaAuswahl } from '../lib/api'
 import {
   ANFRAGESTATUS,
@@ -41,6 +42,7 @@ import {
   uebernimmZeilen,
   updateAnfrage,
   zeileAusDatei,
+  zeitenText,
   type Anfragemappe,
   type Anfragespalte,
   type Anfragevorgaben,
@@ -68,7 +70,7 @@ import { useFormular, useUngesichert } from '../lib/ungesichert'
 
 interface Meldung { tone: Tone; title: string; text: string; liste?: string[]; neuLaden?: boolean }
 interface Vorschau { /** Eingefügter Text; leer bei Zeilen aus Einzelerfassung oder Dateien. */ text: string; tabelle: Tabelle | null; zeilen: Vorschauzeile[] }
-type Dialogart = { art: 'Angaben' | 'Rueckfrage' | 'Antwort' | 'Index' | 'NichtMachbar'; position: Position } | { art: 'Verloren' | 'Abgelehnt' }
+type Dialogart = { art: 'Angaben' | 'Rueckfrage' | 'Antwort' | 'Index' | 'NichtMachbar'; position: Position } | { art: 'Verloren' | 'Abgelehnt' } | { art: 'Sammel'; positionen: Position[] }
 
 const ZEILENFELDER = ['zeichnungsnummer', 'index', 'bezeichnung', 'werkstoff', 'gewicht', 'oberflaeche'] as const
 const KEINE_ZEILEN: Vorschauzeile[] = []
@@ -76,7 +78,8 @@ const LEERE_ZEILE = { zeichnungsnummer: '', index: '', bezeichnung: '', werkstof
 
 /**
  * Anfrage anlegen (KA21), bearbeiten (KA22) und anzeigen (KA23): Kopf mit Vorgaben, Teileliste einfügen (Strg+V, CSV, einzeln, Dateien), Positionen mit Stand
- * und Bearbeiter. Strg+S sichert den Kopf, Strg+Enter übernimmt die Vorschau, F8 öffnet die nächste offene Position, F3 führt zur Liste.
+ * und Bearbeiter. Strg+S sichert den Kopf, Strg+Enter übernimmt die Vorschau, F8 öffnet die nächste offene Position, Strg+B weist die gewählten Positionen zu,
+ * F3 führt zur Liste.
  */
 export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: number | null; nurAnzeigen?: boolean; onOpen: (r: Route) => void }) {
   const darf = useDarf()
@@ -426,9 +429,10 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     if (!mappe) return
     const f = mappe.fortschritt
     const fehlend = f.gesamt - f.freigegeben - f.nichtMachbar
+    const geschaetzt = mappe.positionen.filter((p) => p.status === 'Freigegeben' && zeitenText(p.zeiten) !== null).length
     if (status === 'Angeboten' && !(await bestaetige({
       titel: `Anfrage ${mappe.nummer} als angeboten abschließen?`, aktion: 'Angeboten', ton: 'normal',
-      text: `${f.freigegeben} von ${f.gesamt} Positionen sind freigegeben.${fehlend > 0 ? ` ${fehlend} ${fehlend === 1 ? 'ist' : 'sind'} noch offen und ${fehlend === 1 ? 'wird' : 'werden'} nicht mehr gemeldet.` : ''} An den Kunden sendet das System nichts.`,
+      text: `${f.freigegeben} von ${f.gesamt} Positionen sind freigegeben.${fehlend > 0 ? ` ${fehlend} ${fehlend === 1 ? 'ist' : 'sind'} noch offen und ${fehlend === 1 ? 'wird' : 'werden'} nicht mehr gemeldet.` : ''}${geschaetzt > 0 ? ` ${geschaetzt === 1 ? 'Ein freigegebener Preis beruht' : `${geschaetzt} freigegebene Preise beruhen`} auf geschätzten Zeiten.` : ''} An den Kunden sendet das System nichts.`,
     }))) return
     void fuehreAus(() => schliesseAb(mappe, status), status === 'Offen' ? 'Anfrage wieder geöffnet.' : 'Anfrage als angeboten abgeschlossen.')
   }
@@ -444,6 +448,24 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     }
   }
 
+  const mappenId = mappe?.id
+  const ladeAenderungen = useCallback((signal: AbortSignal) => getAnfrageAenderungen(mappenId ?? '', signal), [mappenId])
+  const positionen = mappe?.positionen ?? []
+  /** Strg+B: Feld „Zuweisen an“; ohne Auswahl zuerst die Position, in deren Zeile der Fokus steht, sonst zu den Kästchen. */
+  const weiseZu = () => {
+    const zeile = document.activeElement?.closest<HTMLElement>('tr[data-position]')?.dataset.position
+    const hier = positionen.find((p) => String(p.position) === zeile)
+    if (gewaehlt.size === 0 && !hier) { document.querySelector<HTMLElement>('.tw-an-positionen tbody input[type="checkbox"]')?.focus(); return }
+    if (gewaehlt.size > 0) { document.getElementById('an-zuweisen')?.focus(); return }
+    if (hier) setGewaehlt(new Set([hier.id]))
+    // Das Feld steht erst mit der Auswahl da.
+    requestAnimationFrame(() => document.getElementById('an-zuweisen')?.focus())
+  }
+
+  const meine = positionen.filter((p) => p.bearbeiterId !== null && p.bearbeiterId === ich)
+  const ohne = positionen.filter((p) => p.bearbeiterId === null && p.status !== 'NichtMachbar' && p.status !== 'Freigegeben')
+  const sichtbar = filter.meine ? meine : filter.ohne ? ohne : positionen
+  const auswahl = positionen.filter((p) => gewaehlt.has(p.id))
   // ---------- Tasten ----------
 
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
@@ -457,6 +479,9 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     } else if (e.key === 'F8' && naechste) {
       e.preventDefault()
       oeffnePosition(naechste)
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b' && bearbeitbar && positionen.length > 0) {
+      e.preventDefault()
+      weiseZu()
     } else if (e.key === 'F3') {
       e.preventDefault()
       onOpen({ page: 'anfragen', ...(nurAnzeigen ? { nurAnzeigen } : {}) })
@@ -471,13 +496,6 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const mappenId = mappe?.id
-  const ladeAenderungen = useCallback((signal: AbortSignal) => getAnfrageAenderungen(mappenId ?? '', signal), [mappenId])
-  const positionen = mappe?.positionen ?? []
-  const meine = positionen.filter((p) => p.bearbeiterId !== null && p.bearbeiterId === ich)
-  const ohne = positionen.filter((p) => p.bearbeiterId === null && p.status !== 'NichtMachbar' && p.status !== 'Freigegeben')
-  const sichtbar = filter.meine ? meine : filter.ohne ? ohne : positionen
-  const auswahl = positionen.filter((p) => gewaehlt.has(p.id))
   const f = mappe?.fortschritt
   const frist = mappe && offen ? fristText(mappe.angebotsfrist) : null
   const annahmestamm = dokumentstamm ? { ...dokumentstamm, endungen: [...dokumentstamm.endungen, '.csv', '.tsv'] } : null
@@ -565,10 +583,11 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
                   {kalkulieren ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void fuehreAus(() => positionsaktion(mappe.id, 'Uebernehmen', auswahl), `${auswahl.length === 1 ? 'Position' : `${auswahl.length} Positionen`} übernommen.`)}>Nehme ich</button> : null}
                   {bearbeitbar ? (
                     <div className="tw-control tw-control-select">
-                      <Auswahlliste id="an-zuweisen" aria-label="Bearbeiter zuweisen" filter value="" placeholder="Zuweisen an …" eintraege={[...personen.filter((p) => p.kalkulation).map((p) => ({ wert: p.id, text: p.name })), { wert: 'niemand', text: 'Niemand (Zuweisung aufheben)' }]}
+                      <Auswahlliste id="an-zuweisen" aria-label="Bearbeiter zuweisen" filter value="" placeholder="Zuweisen an … Strg+B" eintraege={[...personen.filter((p) => p.kalkulation).map((p) => ({ wert: p.id, text: p.name })), { wert: 'niemand', text: 'Niemand (Zuweisung aufheben)' }]}
                         onChange={(e) => { if (e.target.value) void fuehreAus(() => positionsaktion(mappe.id, 'Zuweisen', auswahl, { person: e.target.value === 'niemand' ? null : e.target.value })) }} />
                     </div>
                   ) : null}
+                  {kalkulieren ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => setDialog({ art: 'Sammel', positionen: auswahl })}>Mengen, Schema, Preisstand ändern …</button> : null}
                 </div>
               ) : null}
               {sichtbar.length > 0 ? (
@@ -607,6 +626,10 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
         ) : null}
       </div>
 
+      {dialog?.art === 'Sammel' && mappe ? (
+        <Sammeldialog mappe={mappe} positionen={dialog.positionen} schemata={schemata} onAbbruch={() => setDialog(null)}
+          onFertig={(a, anzahl) => { zeige(a, false); setDialog(null); setGewaehlt(new Set()); setMeldung({ tone: 'positive', title: `${anzahl === 1 ? 'Eine Position' : `${anzahl} Positionen`} geändert.`, text: '' }) }} />
+      ) : null}
       {dialog?.art === 'Angaben' && mappe ? (
         <Positionsdialog mappe={mappe} position={dialog.position} schemata={schemata} preiseinheiten={vorgaben?.preiseinheiten ?? [1, 10, 100, 1000]} nurLesen={!bearbeitbar} onFertig={(a) => { zeige(a, false); setDialog(null) }} onAbbruch={() => setDialog(null)} />
       ) : null}

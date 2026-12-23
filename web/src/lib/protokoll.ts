@@ -94,6 +94,18 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   FremdTransportEuro: f('Transport', '€ je Los'),
   FremdLieferzeitAt: f('Lieferzeit', 'AT'),
   FremdLieferant: f('Lieferant'),
+  FremdLieferantennummer: f('Lieferant, Partnernummer'),
+  FremdArt: f('Fremdleistung'),
+  FremdPreisstand: f('Preisstand Fremdleistung'),
+  FremdStaffel: f('Staffelpreise Fremdleistung'),
+  // Fremdleistungen, Arbeitsgangfolgen
+  Suchbegriffe: f('Erkennen an'),
+  Lieferant: f('Lieferant'),
+  Lieferantennummer: f('Partnernummer'),
+  MindestpreisEuro: f('Mindestpreis', '€ je Los'),
+  TransportEuro: f('Transport', '€ je Los'),
+  GueltigBis: f('Gültig bis'),
+  Bedienanteil: f('Bedienanteil'),
   // Einmalkosten
   BetragEuro: f('Betrag', '€'),
   Verrechnung: f('Verrechnung', undefined, { Separat: 'separat ausweisen', Umlegen: 'umlegen', Amortisation: 'amortisieren' }),
@@ -242,7 +254,7 @@ export function protokollwert(a: AenderungFeld, seite: 'alt' | 'neu', namen: Pro
   if (wert === null || wert === '') return '–'
   const info = FELDER[a.feld] ?? FELDER[eigenschaft]
   if (info?.werte) return wert.split(',').map((w) => info.werte?.[w.trim()] ?? w.trim()).join(', ')
-  if (eigenschaft === 'Basis') return wert.split(',').join(' + ')
+  if (eigenschaft === 'Basis') return BASIS_TEXT[wert as keyof typeof BASIS_TEXT] ?? wert.split(',').join(' + ')
   if (/^\d{4}-\d{2}-\d{2}$/.test(wert)) return formatDate(wert)
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:/.test(wert)) return zeitpunkt(wert)
   if (ZAHL.test(wert)) return info?.einheit ? `${zahl(wert)}\u00A0${info.einheit}` : wert.replace('.', ',')

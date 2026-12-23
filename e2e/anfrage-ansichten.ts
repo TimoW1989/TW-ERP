@@ -1,7 +1,7 @@
 import { request as neueAnfrage, type APIRequestContext, type Page } from '@playwright/test'
 import { BASE_URL } from '../playwright.shared'
 import { authDatei } from './anmeldung-zustand'
-import { artikelLoeschen, expect, KA, listenzeilen } from './fixtures'
+import { artikelLoeschen, expect, KA, listenzeilen, waehle } from './fixtures'
 import { BLAETTER, mitFesterLesung } from './zeichnungsdateien'
 
 // Anfragemappe für E2E, axe und Visual: Mappen über die Schnittstelle anlegen, in jeden Stand bringen, wegräumen.
@@ -144,6 +144,43 @@ export const ANFRAGEANSICHTEN: readonly { name: string; datei: string; open: (p:
     await p.getByRole('menuitem', { name: 'Angaben und Mengen' }).click()
     await expect(p.getByRole('dialog').getByRole('table')).toBeVisible()
   } },
-  { name: 'Kalkulation einer Position', datei: 'anfrage-position', open: async (p, t, m) => { const { nummer } = await m(); await thema(p, t); await p.goto(`/#/anfragen/${nummer}/2`); await expect(p.getByRole('group', { name: `Position 2 der Anfrage ${nummer}` })).toBeVisible(); await expect(p.getByRole('group', { name: /^Verkaufspreis/ })).toContainText('€') } },
+  { name: 'Kalkulation einer Position', datei: 'anfrage-position', open: async (p, t, m) => { const { nummer } = await m(); await thema(p, t); await p.goto(`/#/anfragen/${nummer}/2`); await expect(p.getByRole('group', { name: `Position 2 der Anfrage ${nummer}` })).toBeVisible(); await expect(p.getByRole('group', { name: '50 Stk', exact: true })).toContainText('€') } },
+  { name: 'Schnellkalkulation mit Ähnlichteilen', datei: 'schnellkalkulation-neu', open: async (p, t, m) => {
+    const { nummer } = await m()
+    await thema(p, t)
+    await p.goto(`/#/anfragen/${nummer}/5`)
+    await expect(p.getByRole('list', { name: 'Ähnlichteile' })).toBeVisible()
+    await expect(p.getByText('Zu Index C ist keine Zeichnung abgelegt.')).toBeVisible()
+  } },
+  { name: 'Schnellkalkulation mit Fremdleistung', datei: 'schnellkalkulation', open: async (p, t, m) => {
+    const { nummer } = await m()
+    await thema(p, t)
+    await p.addInitScript(() => window.localStorage.setItem('tw-erp.zeichnung-daneben', 'aus'))
+    await p.goto(`/#/anfragen/${nummer}/5`)
+    await waehle(p.getByRole('combobox', { name: 'Arbeitsgangfolge' }), { text: 'Drehteil, verzinkt' })
+    await p.keyboard.press('F7')
+    await expect(p.getByText(/^Günstigster von 2 gültigen Preisen/)).toBeVisible()
+    await p.getByRole('textbox', { name: 'Stückzeit 0010' }).focus()
+  } },
+  { name: 'Sammeländerung mit Vorschau', datei: 'anfrage-sammel', open: async (p, t, m) => {
+    const { nummer } = await m()
+    await thema(p, t)
+    await p.goto(`/#/anfragen/${nummer}`)
+    await p.getByRole('checkbox', { name: 'Alle auswählen' }).check()
+    await p.getByRole('button', { name: 'Mengen, Schema, Preisstand ändern …' }).click()
+    await p.locator('#sa-staffel').fill('25 100 400')
+    await p.locator('#sa-hauptmenge').fill('100')
+    await p.keyboard.press('Enter')
+    await expect(p.getByRole('dialog').getByRole('status')).toBeVisible()
+  } },
+  { name: 'Preise Fremdleistungen (KA12)', datei: 'fremdleistungen', open: async (p, t) => { await thema(p, t); await p.goto('/#/fremdleistungen'); await p.getByRole('button', { name: /^Verzinken/ }).click(); await expect(p.getByText('ab 500 kg: 0,65 €')).toBeVisible() } },
+  { name: 'Preis einer Fremdleistung', datei: 'fremdleistungspreis', open: async (p, t) => {
+    await thema(p, t)
+    await p.goto('/#/fremdleistungen')
+    await p.getByRole('button', { name: /^Verzinken/ }).click()
+    await p.getByRole('button', { name: 'Preis Demo Verzinkerei ändern' }).click()
+    await expect(p.getByRole('dialog').getByRole('textbox', { name: 'Preis Staffel 3' })).toBeVisible()
+  } },
+  { name: 'Arbeitsgangfolgen (KA14)', datei: 'arbeitsgangfolgen', open: async (p, t) => { await thema(p, t); await p.goto('/#/arbeitsgangfolgen'); await p.getByRole('button', { name: /^Drehteil, verzinkt/ }).click(); await expect(p.getByRole('combobox', { name: 'Fremdleistung 0030' })).toHaveText('Verzinken') } },
   { name: 'Staffelübersicht', datei: 'anfrage-staffel', open: async (p, t, m) => { const { nummer } = await m(); await thema(p, t); await p.goto(`/#/anfragen/${nummer}/staffel`); await expect(p.getByText('Noch nicht vollständig.')).toBeVisible() } },
 ]

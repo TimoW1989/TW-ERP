@@ -34,6 +34,8 @@ import { KapazitaetsuebersichtPage } from './pages/KapazitaetsuebersichtPage'
 import { KalkulationPage } from './pages/KalkulationPage'
 import { SchnittwertePage } from './pages/SchnittwertePage'
 import { RichtpreisePage } from './pages/RichtpreisePage'
+import { FremdleistungenPage } from './pages/FremdleistungenPage'
+import { ArbeitsgangfolgenPage } from './pages/ArbeitsgangfolgenPage'
 import { SchemataPage } from './pages/SchemataPage'
 import { SchemaPage } from './pages/SchemaPage'
 import { SchichtmodellePage } from './pages/SchichtmodellePage'
@@ -325,6 +327,8 @@ function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | 
     case 'schichtmodelle': return <SchichtmodellePage onOpen={navigate} />
     case 'schnittwerte': return <SchnittwertePage />
     case 'richtpreise': return <RichtpreisePage />
+    case 'fremdleistungen': return <FremdleistungenPage />
+    case 'arbeitsgangfolgen': return <ArbeitsgangfolgenPage />
     case 'schemata': return <SchemataPage key={route.nurAnzeigen ? 'ks03' : 'ks02'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     // Eigener Key je Schema und für KS01: nach dem Anlegen lädt die Seite den neuen Entwurf frisch.
     case 'schema': return <SchemaPage key={`ks-${route.id}-${route.nurAnzeigen ? 'a' : 'b'}`} id={route.id} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />

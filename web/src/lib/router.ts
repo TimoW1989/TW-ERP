@@ -10,6 +10,7 @@
 //   #/anfragen[/<nr>[/<position>|/staffel]] → Anfragen, Anfrage, Kalkulation einer Position, Staffelübersicht (KA22), #/anfragen-anzeigen[/<nr>] (KA23),
 //   #/anfrage-anlegen (KA21),
 //   #/schnittwerte → Schnittwerte der Detailkalkulation (KA11), #/richtpreise → Richtpreise je Werkstoff (KA13),
+//   #/fremdleistungen → Preise für Fremdleistungen (KA12), #/arbeitsgangfolgen → Arbeitsgangfolgen (KA14),
 //   #/schemata → Kalkulationsschemata (KS02), #/schemata-anzeigen (KS03), #/schemata/<id> → Schema, #/schema-anlegen[/<id>] (KS01),
 //   #/benutzer[/<id>|/neu] → Benutzer (SU01), #/rollen[/<id>|/neu[/<vorlage>]] → Rollen (PFCG), #/passwort → eigenes Passwort (SU3),
 //   #/mandanten → Mandantenverwaltung (SCC4, nur Systemverwalter), #/module → installierte Module und Version (SM01),
@@ -52,6 +53,8 @@ export type Route =
   | { page: 'schema-anlegen'; vorlage?: string }
   | { page: 'kapazitaet' }
   | { page: 'richtpreise' }
+  | { page: 'fremdleistungen' }
+  | { page: 'arbeitsgangfolgen' }
   | { page: 'benutzer' }
   | { page: 'benutzer-detail'; id: string }
   | { page: 'rollen' }
@@ -103,6 +106,8 @@ const FEST: Record<string, Route> = {
   '/schichtmodelle': { page: 'schichtmodelle' },
   '/schnittwerte': { page: 'schnittwerte' },
   '/richtpreise': { page: 'richtpreise' },
+  '/fremdleistungen': { page: 'fremdleistungen' },
+  '/arbeitsgangfolgen': { page: 'arbeitsgangfolgen' },
   '/schemata': { page: 'schemata' },
   '/schemata-anzeigen': { page: 'schemata', nurAnzeigen: true },
   '/schema-anlegen': { page: 'schema-anlegen' },
@@ -142,7 +147,9 @@ export const TCODES: Readonly<Record<string, Route>> = {
   KA02: { page: 'kalkulationen' },
   KA03: { page: 'kalkulationen' },
   KA11: { page: 'schnittwerte' },
+  KA12: { page: 'fremdleistungen' },
   KA13: { page: 'richtpreise' },
+  KA14: { page: 'arbeitsgangfolgen' },
   KA21: { page: 'anfrage-anlegen' },
   KA22: { page: 'anfragen' },
   KA23: { page: 'anfragen', nurAnzeigen: true },
@@ -281,6 +288,8 @@ export function hrefFor(route: Route): string {
     case 'schichtmodelle': return '#/schichtmodelle'
     case 'schnittwerte': return '#/schnittwerte'
     case 'richtpreise': return '#/richtpreise'
+    case 'fremdleistungen': return '#/fremdleistungen'
+    case 'arbeitsgangfolgen': return '#/arbeitsgangfolgen'
     case 'schemata': return route.nurAnzeigen ? '#/schemata-anzeigen' : '#/schemata'
     case 'schema': return `#/${route.nurAnzeigen ? 'schemata-anzeigen' : 'schemata'}/${encodeURIComponent(route.id)}`
     case 'schema-anlegen': return route.vorlage ? `#/schema-anlegen/${encodeURIComponent(route.vorlage)}` : '#/schema-anlegen'
@@ -401,6 +410,7 @@ export function berechtigungFuer(route: Route): string | null {
     case 'abmelden': return null
     case 'kalkulation': return 'kalkulation.kalkulation.anlegen'
     case 'kalkulationen':
+    case 'arbeitsgangfolgen':
     case 'kalkulation-bearbeiten': return 'kalkulation.kalkulation.sehen'
     case 'anfragen':
     case 'anfrage':
@@ -409,6 +419,7 @@ export function berechtigungFuer(route: Route): string | null {
     case 'anfrage-position': return 'kalkulation.kalkulation.aendern'
     case 'schnittwerte': return 'kalkulation.schnittwerte.sehen'
     case 'richtpreise': return 'kalkulation.richtpreis.sehen'
+    case 'fremdleistungen': return 'kalkulation.fremdleistung.sehen'
     case 'schemata':
     case 'schema': return 'kalkulation.schema.sehen'
     case 'schema-anlegen': return 'kalkulation.schema.aendern'

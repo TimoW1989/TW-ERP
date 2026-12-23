@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using TwErp.Kalkulation.Domain;
+using TwErp.Kalkulation.Domain.Fremdleistungen;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
@@ -88,7 +89,7 @@ internal sealed partial class AltbestandSchnappschuesse(
                 }
                 else if (schemata.GetValueOrDefault(auftrag.Schema!) is { } schema)
                 {
-                    k.SchreibeSchnappschuss(Schnappschuss.Aus(Rechenkern.Berechne(auftrag, schema), schema.Bezug, k.GeaendertAm, Systemkontext.Benutzername));
+                    k.SchreibeSchnappschuss(Schnappschuss.Aus(Kalkulationsrechnung.Berechne(auftrag, schema), schema.Bezug, k.GeaendertAm, Systemkontext.Benutzername));
                 }
             }
             await db.SaveChangesAsync(ct);

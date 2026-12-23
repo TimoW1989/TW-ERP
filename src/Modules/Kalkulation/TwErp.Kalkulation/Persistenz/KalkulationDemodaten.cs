@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Detail;
+using TwErp.Kalkulation.Persistenz.Fremdleistungen;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
 
@@ -25,6 +26,63 @@ internal sealed class KalkulationDemodaten(KalkulationDbContext db, INummernkrei
         await RichtwerteAsync(db, technologien, mandant, ct);
         await BausteineAsync(mandant, ct);
         await RichtpreiseAsync(mandant, ct);
+        await FremdleistungenAsync(mandant, ct);
+        await FolgenAsync(mandant, ct);
+    }
+
+    /// <summary>Fremdleistungen und Folgen nur, solange der Mandant noch keine hat: gelöschte kommen beim nächsten Start nicht wieder.</summary>
+    private async Task FremdleistungenAsync(string mandant, CancellationToken ct)
+    {
+        if (await db.Fremdleistungsarten.IgnoreQueryFilters().AnyAsync(a => a.MandantNummer == mandant, ct))
+        {
+            return;
+        }
+        await FremdleistungEndpunkte.UeblicheAsync(db, mandant, ct);
+        var jetzt = DateTimeOffset.UtcNow;
+        foreach (var p in Beispielkalkulation.Fremdpreise)
+        {
+            var eintrag = new FremdleistungspreisEintrag
+            {
+                Id = Guid.CreateVersion7(),
+                MandantNummer = mandant,
+                Art = p.Art,
+                Lieferant = p.Lieferant,
+                Lieferantennummer = p.Nummer,
+                Basis = p.Basis,
+                MindestpreisEuro = p.Mindest,
+                TransportEuro = p.Transport,
+                LieferzeitAt = p.Lieferzeit,
+                Stand = Materialstamm.Heute(),
+                Bemerkung = Beispielkalkulation.Demopreis,
+                GeaendertAm = jetzt,
+                Version = 1,
+            };
+            foreach (var s in p.Staffel)
+            {
+                eintrag.Staffel.Add(new() { AbMenge = s.AbMenge, PreisEuro = s.PreisEuro });
+            }
+            db.Fremdleistungspreise.Add(eintrag);
+        }
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task FolgenAsync(string mandant, CancellationToken ct)
+    {
+        if (await db.Arbeitsgangfolgen.IgnoreQueryFilters().AnyAsync(f => f.MandantNummer == mandant, ct))
+        {
+            return;
+        }
+        var jetzt = DateTimeOffset.UtcNow;
+        foreach (var f in Beispielkalkulation.Folgen)
+        {
+            var eintrag = new ArbeitsgangfolgeEintrag { Id = Guid.CreateVersion7(), MandantNummer = mandant, Bezeichnung = f.Bezeichnung!, Verfahren = f.Verfahren, GeaendertAm = jetzt, Version = 1 };
+            foreach (var (z, i) in f.Zeilen!.Select((z, i) => (z, i)))
+            {
+                eintrag.Zeilen.Add(ArbeitsgangfolgezeileEintrag.Aus(z, i + 1));
+            }
+            db.Arbeitsgangfolgen.Add(eintrag);
+        }
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>Richtpreise nur, solange der Mandant noch keinen hat: gelöschte kommen beim nächsten Start nicht wieder.</summary>
@@ -152,6 +210,9 @@ internal sealed class KalkulationDemodaten(KalkulationDbContext db, INummernkrei
         await db.Richtwerte.IgnoreQueryFilters().Where(r => r.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Bausteinvorlagen.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Richtpreise.IgnoreQueryFilters().Where(r => r.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        // Preise gehen mit ihrer Art, Zeilen mit ihrer Folge.
+        await db.Fremdleistungsarten.IgnoreQueryFilters().Where(a => a.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Arbeitsgangfolgen.IgnoreQueryFilters().Where(f => f.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Schemata.IgnoreQueryFilters().Where(s => s.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         db.ChangeTracker.Clear();
         await AnlegenAsync(mandant, ct);

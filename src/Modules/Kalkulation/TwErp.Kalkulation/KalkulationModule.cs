@@ -10,9 +10,11 @@ using TwErp.Ressourcen.Contracts;
 using TwErp.Kalkulation.Contracts;
 using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain;
+using TwErp.Kalkulation.Domain.Fremdleistungen;
 using TwErp.Kalkulation.Domain.Detail;
 using TwErp.Kalkulation.Persistenz;
 using TwErp.Kalkulation.Persistenz.Anfragen;
+using TwErp.Kalkulation.Persistenz.Fremdleistungen;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Ereignisse;
 using TwErp.Kernel.Modules;
@@ -40,7 +42,7 @@ public sealed class KalkulationModule : IModule
         Veroeffentlicht = [typeof(KalkulationFreigegeben)],
         Abonniert = [typeof(ArtikelindexNachgereicht)],
         Vorgangstypen = [Kalkulationsaufgaben.Vorgangstyp, .. Anfrageaufgabe.Typen],
-        Automatiken = [Kalkulationsaufgaben.Definition, .. Anfrageaufgabe.Definitionen],
+        Automatiken = [Kalkulationsaufgaben.Definition, .. Anfrageaufgabe.Definitionen, FremdleistungEndpunkte.Automatik],
         Nummernkreise = [new(KalkulationNummernbestand.Kreis, "Kalkulationen", "{N}"), AnfrageNummernbestand.Definition],
         Transaktionscodes =
         [
@@ -48,7 +50,9 @@ public sealed class KalkulationModule : IModule
             new("KA02", "Kalkulation ändern", KalkulationBerechtigungen.Sehen),
             new("KA03", "Kalkulation anzeigen", KalkulationBerechtigungen.Sehen),
             new("KA11", "Schnittwerte", KalkulationBerechtigungen.SchnittwerteSehen),
+            new("KA12", "Preise Fremdleistungen", KalkulationBerechtigungen.FremdleistungSehen),
             new("KA13", "Richtpreise Material", KalkulationBerechtigungen.RichtpreisSehen),
+            new("KA14", "Arbeitsgangfolgen", KalkulationBerechtigungen.Sehen),
             new("KA21", "Anfrage anlegen", KalkulationBerechtigungen.AnfrageAendern),
             new("KA22", "Anfrage bearbeiten", KalkulationBerechtigungen.AnfrageSehen),
             new("KA23", "Anfrage anzeigen", KalkulationBerechtigungen.AnfrageSehen),
@@ -101,20 +105,20 @@ public sealed class KalkulationModule : IModule
         // Sätze, Zuschläge, Gewinn und Kosten entfernt der Feldfilter ohne details.sehen (KalkulationBerechtigungen.Details).
         // Das Schema kommt aus dem Auftrag (Kennung, Version) bzw. der Vorgabe des Mandanten; ohne Datenbank STANDARD 1.
         api.MapPost("/berechnen", async (Kalkulationsauftrag auftrag, HttpContext http, CancellationToken ct) =>
-            await MitSchema(http, auftrag, Rechenkern.Berechne, ct))
+            await MitSchema(http, auftrag, Kalkulationsrechnung.Berechne, ct))
             .Berechtigung(KalkulationBerechtigungen.Sehen);
 
         // Losgrößen kommen aus der Abfrage (?losgroessen=1&losgroessen=10), der Auftrag aus dem Body;
         // zwei Body-Parameter kann Minimal API nicht binden.
         api.MapPost("/staffel", async (Kalkulationsauftrag auftrag, [FromQuery] int[] losgroessen, HttpContext http, CancellationToken ct) =>
-            await MitSchema(http, auftrag, (a, schema) => Rechenkern.Staffel(a, losgroessen, schema), ct))
+            await MitSchema(http, auftrag, (a, schema) => Kalkulationsrechnung.Staffel(a, losgroessen, schema), ct))
             .Berechtigung(KalkulationBerechtigungen.Sehen);
 
         // Rechenhilfe: Oberfläche des Teils aus seinen Maßen.
         api.MapPost("/oberflaeche", (Teilmasse masse) => Results.Ok(Oberflaechenrechnung.Berechne(masse))).Berechtigung(KalkulationBerechtigungen.Sehen);
 
         api.MapGet("/beispiel", (int? losgroesse) =>
-            Ausfuehren(() => Rechenkern.Berechne(Beispielkalkulation.Konsole(losgroesse ?? 50))))
+            Ausfuehren(() => Kalkulationsrechnung.Berechne(Beispielkalkulation.Konsole(losgroesse ?? 50))))
             .Berechtigung(KalkulationBerechtigungen.Sehen);
 
         // Eingaben des Beispielteils als Vorlage für die Oberfläche (ohne Datenbank).
@@ -122,7 +126,7 @@ public sealed class KalkulationModule : IModule
             .Berechtigung(KalkulationBerechtigungen.Sehen);
 
         api.MapGet("/beispiel/staffel", () =>
-            Ausfuehren(() => Rechenkern.Staffel(Beispielkalkulation.Konsole(), [1, 10, 50, 100, 500])))
+            Ausfuehren(() => Kalkulationsrechnung.Staffel(Beispielkalkulation.Konsole(), [1, 10, 50, 100, 500])))
             .Berechtigung(KalkulationBerechtigungen.Sehen);
 
         // Gespeicherte Kalkulationen je Mandant: GET/POST /api/kalkulation, GET/PUT/DELETE /api/kalkulation/{id}.
@@ -177,6 +181,11 @@ public static class KalkulationBerechtigungen
     public const string Preisgrenze = KalkulationFeldrechte.Preisgrenze;
     public const string RichtpreisSehen = "kalkulation.richtpreis.sehen";
     public const string RichtpreisAendern = "kalkulation.richtpreis.aendern";
+    /// <summary>Preise für Fremdleistungen (KA12).</summary>
+    public const string FremdleistungSehen = "kalkulation.fremdleistung.sehen";
+    public const string FremdleistungAendern = "kalkulation.fremdleistung.aendern";
+    /// <summary>Arbeitsgangfolgen pflegen; lesen darf sie, wer Kalkulationen sieht.</summary>
+    public const string FolgeAendern = "kalkulation.arbeitsgangfolge.aendern";
     public const string Details = KalkulationFeldrechte.Details;
     public const string ZuschlaegeAendern = "kalkulation.zuschlaege.aendern";
     public const string SchnittwerteSehen = "kalkulation.schnittwerte.sehen";
@@ -226,6 +235,9 @@ public static class KalkulationBerechtigungen
         new(Preisgrenze, "Preisgrenze (Selbstkosten je Preiseinheit) sehen", Kalkulationen, IstFeld: true, Felder: ["preisgrenze"]),
         new(RichtpreisSehen, "Richtpreise je Werkstoff anzeigen", "Richtpreise", Voraussetzt: [Details]),
         new(RichtpreisAendern, "Richtpreise je Werkstoff pflegen", "Richtpreise", Voraussetzt: [RichtpreisSehen, Details]),
+        new(FremdleistungSehen, "Preise für Fremdleistungen anzeigen und übernehmen", "Fremdleistungen", Voraussetzt: [Details]),
+        new(FremdleistungAendern, "Fremdleistungen und ihre Preise pflegen", "Fremdleistungen", Voraussetzt: [FremdleistungSehen, Details]),
+        new(FolgeAendern, "Arbeitsgangfolgen anlegen und ändern", "Arbeitsgangfolgen", Voraussetzt: [Sehen]),
         new(Details, "Sätze, Zuschläge, Gewinn und Kosten sehen", Kalkulationen, IstFeld: true, Felder: DetailFelder),
         new(SchnittwerteSehen, "Schnittwerte anzeigen", "Schnittwerte"),
         new(SchnittwerteAendern, "Schnittwerte ändern, Richtwerte übernehmen", "Schnittwerte", Voraussetzt: [SchnittwerteSehen]),
@@ -237,9 +249,9 @@ public static class KalkulationBerechtigungen
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
     {
-        [Systemrollen.Kalkulator] = [Sehen, AnfrageSehen, AnfrageAendern, Anlegen, Aendern, Loeschen, Freigeben, Details, Preisgrenze, RichtpreisSehen, RichtpreisAendern, ZuschlaegeAendern, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen, VorlagenAendern, SchemaSehen, SchemaAendern],
+        [Systemrollen.Kalkulator] = [Sehen, AnfrageSehen, AnfrageAendern, Anlegen, Aendern, Loeschen, Freigeben, Details, Preisgrenze, RichtpreisSehen, RichtpreisAendern, FremdleistungSehen, FremdleistungAendern, FolgeAendern, ZuschlaegeAendern, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen, VorlagenAendern, SchemaSehen, SchemaAendern],
         // Zeiten, Arbeitsgänge und Detail pflegen mit Sicht auf Kosten und Preise; Zuschläge, Freigabe, Löschen, Richtpreise und Schema beim Kalkulator.
-        [Systemrollen.Arbeitsvorbereitung] = [Sehen, AnfrageSehen, AnfrageAendern, Anlegen, Aendern, Details, Preisgrenze, RichtpreisSehen, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen],
+        [Systemrollen.Arbeitsvorbereitung] = [Sehen, AnfrageSehen, AnfrageAendern, Anlegen, Aendern, Details, Preisgrenze, RichtpreisSehen, FremdleistungSehen, FolgeAendern, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen],
         [Systemrollen.Vertrieb] = [Sehen, AnfrageSehen, AnfrageAendern],
         [Systemrollen.NurLesen] = [Sehen, AnfrageSehen, SchnittwerteSehen, VorlagenSehen, SchemaSehen],
     };

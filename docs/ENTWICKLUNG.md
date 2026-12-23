@@ -479,6 +479,11 @@ Invoke-RestMethod -Method Post http://localhost:5080/api/system/demo/zuruecksetz
 | GET | `/api/kalkulation/materialauswahl` | Werkstoffe mit Dichte und Richtpreis, Zuschnittformen mit Maßfeldern |
 | GET | `/api/kalkulation/wiederholteil?artikel=&index=` | letzte freigegebene (sonst gesicherte) Kalkulation: Alter, Staffel damals und heute, `abweichungen` in Klartext, `auftrag` mit heutigen Sätzen und Richtpreisen; ohne Kalkulation 204 |
 | GET/PUT | `/api/kalkulation/richtpreise[/{werkstoff}]` | KA13: `{ preisEuro, stand?, version }`, `preisEuro` null entfernt; ohne `stand` gilt heute (`kalkulation.richtpreis.sehen` / `.aendern`) |
+| GET/POST/PUT/DELETE | `/api/kalkulation/fremdleistungen[/{kennung}]`, `/{kennung}/preise`, `/preise/{id}`, `/uebliche` | KA12: Fremdleistungen mit Suchbegriffen und Preisen je Lieferant (`kalkulation.fremdleistung.sehen` / `.aendern`); veralteter Stand → 409 |
+| POST | `/api/kalkulation/fremdleistungen/vorschlag` | Art und Bedarf → gültige Preise, der günstigste zuerst, mit Rechenweg und Hinweis, wenn bei anderen Staffelmengen ein anderer günstiger ist |
+| GET/POST | `/api/kalkulation/fremdleistungen/oberflaeche` | Oberfläche laut Zeichnung → passende Fremdleistungen; POST merkt, ob der Vorschlag angenommen wurde |
+| GET/POST/PUT/DELETE | `/api/kalkulation/arbeitsgangfolgen[/{id}]` | KA14: Folgen ohne Sätze und Preise; Lesen `kalkulation.kalkulation.sehen`, Pflege `kalkulation.arbeitsgangfolge.aendern` |
+| POST, GET | `/api/kalkulation/aehnlich`, `/{id}/kopie` | Ähnlichteile mit Punkten und Gründen; Arbeitsgänge und Material eines Teils mit heutigen Sätzen und Preisen |
 | POST | `/api/kalkulation/oberflaeche` | `{ form: Quader \| Rund, laenge, breite, hoehe, durchmesser, innendurchmesser }` → m² mit Rechenweg |
 | GET | `/api/material/artikel/{id}/indizes/verwendung` | offene Vorgänge anderer Module mit ihrem Index (`IIndexverwendung`) |
 
@@ -545,8 +550,25 @@ nennt die Felder, die der Benutzer oder seine Liste gefüllt hat, daran ändert 
 Prüfen, F4 übernimmt den nächsten angebotenen Wert.
 
 **Oberfläche:** `pages/AnfragePage.tsx` mit Bausteinen in `components/anfrage/`; `pages/AnfragepositionPage.tsx` legt die `Positionsleiste` über die `KalkulationPage` (Eigenschaft
-`position`), Strg+Enter kennzeichnet als kalkuliert und öffnet die nächste offene, Alt+↑/↓ blättert, F3 führt zur Anfrage. Die Schnellkalkulation (A3) ersetzt nur diese Hülle.
+`position`), Strg+Enter kennzeichnet als kalkuliert und öffnet die nächste offene, Alt+↑/↓ blättert, F3 führt zur Anfrage.
+Für das Kalkulieren stehen daneben `Positionsliste` und `Zeichnungsansicht` (F9, Wahl je Browser gemerkt).
 `[data-startfeld]` nennt das Feld für den Startfokus, wenn alles davor schon ausgefüllt ist.
+
+**Schnellkalkulation (A3) und Fremdleistungen (KA12):**
+
+- Der Rechenkern kennt keine Staffelpreise. `Kalkulationsrechnung` (`Domain/Fremdleistungen/Fremdstaffel.cs`) setzt vorher je Menge den Preis der Stufe ein; wer rechnet, ruft sie und nicht
+  `Rechenkern` direkt.
+- Stufe „ab Menge“ gilt einschließlich und für die ganze Menge des Loses, mit Einstellteilen und Ausschuss. Pauschal hat genau eine Stufe, die erste beginnt bei 0.
+- Der Arbeitsgang hält Art, Preis, Staffel und Preisstand fest (B7). Weicht KA12 später ab, meldet das der `Fremdabgleich`; übernommen wird nur auf Knopfdruck. Wer Preis, Abrechnung,
+  Mindestpreis oder Transport von Hand ändert, löst die Verbindung.
+- `useFremdhilfe` holt den Preis nach, sobald Losgröße, Gewicht oder Fläche dastehen, und wiederholt einen eigenen Vorschlag, dem diese Angabe fehlte. Eine vollständige oder von
+  Hand getroffene Wahl bleibt stehen, nur die Begründung wird neu.
+- Geschätzt oder gerechnet wird nicht gespeichert: Gerechnet ist eine Zeit, die unverändert aus der Detailkalkulation kommt (`Zeitherkunft`, `zeitherkunft`).
+- Eine Folge (`Arbeitsgangfolge`) trägt Arbeitsplatz und Richtzeiten, nie Sätze oder Preise. F7 ersetzt belegte Zeilen erst nach Rückfrage und lässt sich zurücknehmen.
+- Ähnlichkeit (`Domain/Folgen/Aehnlichkeit.cs`): Verfahren 30, Werkstoff 30 (gleiche Zerspanungsgruppe 15), Maße 15, Gewicht 15, gleicher Kunde 10 Punkte; die
+  Gründe stehen dabei, unter 30 Punkten ist ein Teil kein Vorschlag.
+- `POST /anfragen/{id}/positionen/sammelaenderung/vorschau` rechnet Mengen, Schema und Preisstand vor, ohne zu sichern; `/sammelaenderung` sichert ganz oder gar nicht, mit Version je Position.
+- Tasten: F7 Folge, F9 Zeichnung, Strg+Enter nächste eigene, Alt+↑/↓ blättern; in der Mappe ↑/↓ und Umschalt+↑/↓ wählen Positionen, Strg+A alle, Strg+B zuweisen.
 
 ### Direktaufruf per Link
 

@@ -15,11 +15,29 @@ const sucheTeile = async (suche: string, signal: AbortSignal): Promise<Auswahltr
   return { eintraege: l.map((t) => ({ wert: t.nummer, text: t.nummer, zellen: [t.nummer, t.bezeichnung, t.zeichnungsnummer ?? '–', t.kunde ?? '–', t.status] })), treffer: l.length }
 }
 
+/** Was Artikel und Zeichnung zum Teil sagen: Index, Werkstoff, Oberfläche, Gewicht. */
+export function Teilangaben({ teil, index }: { teil: Teilauswahl; index: string }) {
+  return (
+    <p className="tw-caption tw-kopf-hinweis">
+      {[
+        teil.zeichnungsnummer ? `Zeichnung ${teil.zeichnungsnummer}` : null,
+        index ? `Index ${index} ${INDEXSTATUS[teil.indizes.find((i) => i.index === index)?.status ?? ''] ?? ''}`.trim() : null,
+        teil.status === 'Freigegeben' ? null : teil.status,
+        teil.werkstoff ? `Werkstoff ${teil.werkstoffbezeichnung ?? teil.werkstoff}` : teil.lautZeichnung?.werkstoff ? `Werkstoff laut Zeichnung ${teil.lautZeichnung.werkstoff}, noch nicht zugeordnet` : 'Werkstoff noch offen',
+        teil.lautZeichnung?.oberflaeche ? `Oberfläche ${teil.lautZeichnung.oberflaeche}` : null,
+        teil.lautZeichnung?.gewichtKg ? `${formatNumber(teil.lautZeichnung.gewichtKg, 3)} kg laut Zeichnung` : null,
+      ].filter(Boolean).join(' · ')}
+      {' · '}
+      <a className="tw-link" href={hrefFor({ page: 'artikel', nummer: teil.nummer, nurAnzeigen: true })} target="_blank" rel="noreferrer">Artikel öffnen</a>
+    </p>
+  )
+}
+
 /**
  * Erste Kopfzeile: welches Teil kalkuliert wird. Der Artikel bringt Index, Kunde, Zeichnung, Bezeichnung, Gewicht und Werkstoff mit; von
  * hier führt der Weg zur Zeichnung.
  */
-export function Teilzeile({ form, teil, fehler, nurLesen, fest = false, onArtikel, onTeil }: {
+export function Teilzeile({ form, teil, fehler, nurLesen, fest = false, ohneAngaben = false, onArtikel, onTeil }: {
   form: KalkulationsFormular
   /** Artikel aus dem Stamm; null, solange er nicht gefunden ist. */
   teil: Teilauswahl | null
@@ -27,6 +45,8 @@ export function Teilzeile({ form, teil, fehler, nurLesen, fest = false, onArtike
   nurLesen: boolean
   /** Das Teil steht fest (Position einer Anfrage): nur ansehen. */
   fest?: boolean
+  /** Die Angaben zum Teil stehen schon anderswo. */
+  ohneAngaben?: boolean
   onArtikel: (nummer: string) => void
   onTeil: (teil: Partial<TeilFormular>) => void
 }) {
@@ -52,18 +72,7 @@ export function Teilzeile({ form, teil, fehler, nurLesen, fest = false, onArtike
         </label>}
       </div>
       {teil ? (
-        <p className="tw-caption tw-kopf-hinweis">
-          {[
-            teil.zeichnungsnummer ? `Zeichnung ${teil.zeichnungsnummer}` : null,
-            t.index ? `Index ${t.index} ${INDEXSTATUS[teil.indizes.find((i) => i.index === t.index)?.status ?? ''] ?? ''}`.trim() : null,
-            teil.status === 'Freigegeben' ? null : teil.status,
-            teil.werkstoff ? `Werkstoff ${teil.werkstoffbezeichnung ?? teil.werkstoff}` : teil.lautZeichnung?.werkstoff ? `Werkstoff laut Zeichnung ${teil.lautZeichnung.werkstoff}, noch nicht zugeordnet` : 'Werkstoff noch offen',
-            teil.lautZeichnung?.oberflaeche ? `Oberfläche ${teil.lautZeichnung.oberflaeche}` : null,
-            teil.lautZeichnung?.gewichtKg ? `${formatNumber(teil.lautZeichnung.gewichtKg, 3)} kg laut Zeichnung` : null,
-          ].filter(Boolean).join(' · ')}
-          {' · '}
-          <a className="tw-link" href={hrefFor({ page: 'artikel', nummer: teil.nummer, nurAnzeigen: true })} target="_blank" rel="noreferrer">Artikel öffnen</a>
-        </p>
+        ohneAngaben ? null : <Teilangaben teil={teil} index={t.index} />
       ) : t.ohneArtikel && !nurLesen ? <p className="tw-caption tw-kopf-hinweis">Ohne Artikel lässt sich die Kalkulation sichern, aber nicht freigeben.</p> : null}
     </>
   )

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Persistenz.Anfragen;
+using TwErp.Kalkulation.Persistenz.Fremdleistungen;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Data.Suche;
@@ -31,6 +32,12 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
     public DbSet<AnfrageEintrag> Anfragen => Set<AnfrageEintrag>();
 
     public DbSet<AnfragepositionEintrag> Anfragepositionen => Set<AnfragepositionEintrag>();
+
+    public DbSet<FremdleistungsartEintrag> Fremdleistungsarten => Set<FremdleistungsartEintrag>();
+
+    public DbSet<FremdleistungspreisEintrag> Fremdleistungspreise => Set<FremdleistungspreisEintrag>();
+
+    public DbSet<ArbeitsgangfolgeEintrag> Arbeitsgangfolgen => Set<ArbeitsgangfolgeEintrag>();
 
     /// <summary>
     /// Freigegebene, abgelöste und gelöschte Versionen melden, damit die Aufgabe des Vertriebs gleich folgt; ebenso Änderungen an Anfragen und Positionen.
@@ -73,6 +80,7 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {
         modelBuilder.KonfiguriereAnfragen();
+        modelBuilder.KonfiguriereFremdleistungen();
         modelBuilder.Entity<KalkulationEintrag>(k =>
         {
             k.ToTable("kalkulation");
@@ -137,6 +145,10 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
             a.Property(x => x.FremdMindestpreisEuro).HasPrecision(18, 6);
             a.Property(x => x.FremdTransportEuro).HasPrecision(18, 6);
             a.Property(x => x.FremdLieferant).HasMaxLength(200);
+            a.Property(x => x.FremdLieferantennummer).HasMaxLength(FremdleistungspreisEintrag.NummerMaxLaenge);
+            a.Property(x => x.FremdArt).HasMaxLength(FremdleistungsartEintrag.KennungMaxLaenge);
+            a.Property(x => x.FremdStaffel).HasColumnType("jsonb");
+            a.HasIndex(x => x.FremdArt);
             a.Property(x => x.Arbeitsplatz).HasMaxLength(Arbeitsplatzzuordnung.NummerMaxLaenge);
             a.Property(x => x.Detail).HasColumnType("jsonb");
             a.Property(x => x.Zeitbezug).HasConversion<string>().HasMaxLength(20).HasDefaultValue(Zeitbezug.JeTeil).HasSentinel(Zeitbezug.JeTeil);

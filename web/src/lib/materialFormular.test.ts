@@ -20,7 +20,7 @@ const detail = (werte: Record<string, number>): Detailauftrag => ({ technologie:
 describe('Materialposition', () => {
   it('Artikel bringt Form, Dicke, Dichte und Richtpreis mit, nicht das Plattenformat als Zuschnitt', () => {
     const z = ausArtikel(leereMatZeile(), artikel(), [PE], FORMEN)
-    expect(z).toMatchObject({ material: '30000001', quelle: 'artikel', form: 'Platte', werkstoff: 'PE1000', dichte: '0,93', preis: '5,2', herkunft: 'Richtpreis', stand: '2026-12-01', einheit: 'KG' })
+    expect(z).toMatchObject({ material: '30000001', quelle: 'artikel', form: 'Platte', werkstoff: 'PE1000', dichte: '0,93', preis: '5,20', herkunft: 'Richtpreis', stand: '2026-12-01', einheit: 'KG' })
     expect(z.masse).toEqual({ mass1: '25', mass2: '', mass3: '', laenge: '', breite: '' })
   })
 

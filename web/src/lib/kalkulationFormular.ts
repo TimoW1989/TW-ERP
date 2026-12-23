@@ -9,18 +9,35 @@ import type {
   Detailergebnis,
   Eigentum,
   Einmalkostenart,
+  Fremdabgleich,
+  Fremdbezug,
   Kalkulationsauftrag,
+  Preisstufe,
   SchemaAuswahl,
   Schemabezug,
   Schemazeilenvorgabe,
   Verrechnung,
   Zeitbezug,
 } from './api'
-import { formatNumber, parseNumber } from './format'
+import { formatDate } from './datum'
+import { feldwert, parseNumber, preiswert } from './format'
 import type { Teilauswahl, Zuschnittform } from './kalkulationsteil'
 import { matZeile, matZuAuftrag, type MatZeile } from './materialFormular'
 
-export interface FremdFormular { basis: Abrechnungsbasis; preis: string; mindest: string; transport: string; lieferzeit: string; lieferant: string }
+export interface FremdFormular {
+  basis: Abrechnungsbasis
+  preis: string
+  mindest: string
+  transport: string
+  lieferzeit: string
+  lieferant: string
+  /** Partnernummer zum Lieferanten; null = Freitext. */
+  lieferantennummer: string | null
+  /** Fremdleistungsart aus KA12 oder leer. */
+  art: string
+  /** Preis aus KA12 („Stand von damals“); fällt weg, sobald jemand Preis, Abrechnung, Mindestpreis oder Transport von Hand ändert. */
+  quelle: { id: string; stand: string | null; staffel: Preisstufe[] } | null
+}
 export interface AgZeile {
   key: number
   nummer: string
@@ -113,22 +130,57 @@ export const STANDARD_VERRECHNUNG: Readonly<Record<Einmalkostenart, Verrechnung>
 }
 export const BASIS_TEXT: Readonly<Record<Abrechnungsbasis, string>> = { JeStueck: 'je Stk', JeKg: 'je kg', JeM2: 'je m²', Pauschal: 'pauschal je Los' }
 
+/** Einheit der Bezugsmenge in Staffeln. */
+export const BASIS_EINHEIT: Readonly<Record<Abrechnungsbasis, string>> = { JeStueck: 'Stk', JeKg: 'kg', JeM2: 'm²', Pauschal: '' }
+
+export { feldwert, preiswert }
+
 let naechsterKey = 1
 const key = () => naechsterKey++
-
-const zahl = (n: number, stellen = 2) => formatNumber(n, stellen)
-/**
- * Zahl für ein Eingabefeld: ohne unnötige Nachkommastellen („15“, „0,62“), aber ohne zu runden (bis 10 Stellen),
- * damit die Live-Rechnung denselben Preis ergibt wie der gesicherte Stand.
- */
-export const feldwert = (n: number | null | undefined) => (n == null ? '' : zahl(n, 10).replace(/,?0+$/, ''))
 
 export function leereAgZeile(nummer = '0010'): AgZeile {
   return { key: key(), nummer, arbeitsplatz: '', bezeichnung: '', tr: '0', te: '', ms: '', ls: '0', rl: '', bed: '1', eb: '0', es: '0', verbrauch: '0', uebersteuert: false, ungeteilt: false, detail: null, zeitenUebersteuert: false, fremd: null, zeitbezug: 'JeTeil', jeAufspannung: '' }
 }
 
 export function leererFremdarbeitsgang(nummer: string): AgZeile {
-  return { ...leereAgZeile(nummer), tr: '0', te: '0', ms: '0', fremd: { basis: 'JeStueck', preis: '', mindest: '0', transport: '0', lieferzeit: '', lieferant: '' } }
+  return { ...leereAgZeile(nummer), tr: '0', te: '0', ms: '0', fremd: { basis: 'JeStueck', preis: '', mindest: '0', transport: '0', lieferzeit: '', lieferant: '', lieferantennummer: null, art: '', quelle: null } }
+}
+
+/** Fremdbezug vom Server ins Formular; ohne Feldrecht fehlen die Beträge. */
+export const fremdFormular = (f: Fremdbezug): FremdFormular => ({
+  basis: f.basis,
+  preis: preiswert(f.preisEuro),
+  mindest: feldwert(f.mindestpreisEuro),
+  transport: feldwert(f.transportEuro),
+  lieferzeit: f.lieferzeitAt == null ? '' : String(f.lieferzeitAt),
+  lieferant: f.lieferant ?? '',
+  lieferantennummer: f.lieferantennummer ?? null,
+  art: f.art ?? '',
+  quelle: f.preisquelle ? { id: f.preisquelle, stand: f.preisstand ?? null, staffel: f.staffel ?? [] } : null,
+})
+
+/** Preis aus KA12 in den Fremdarbeitsgang; die Bezeichnung folgt der Art, solange sie leer ist oder noch die der vorigen Art war. */
+export function uebernimmFremdpreis(zeile: AgZeile, fremd: Fremdbezug, bezeichnung?: string, vorige?: string): AgZeile {
+  return { ...zeile, bezeichnung: bezeichnung && (!zeile.bezeichnung.trim() || zeile.bezeichnung === vorige) ? bezeichnung : zeile.bezeichnung, fremd: fremdFormular(fremd) }
+}
+
+const PREISFELDER: readonly (keyof FremdFormular)[] = ['basis', 'preis', 'mindest', 'transport']
+/** Angabe am Fremdarbeitsgang von Hand: Wer am Preis dreht, löst ihn von KA12 (Staffel und Stand gelten dann nicht mehr). */
+export function setzeFremdfeld(zeile: AgZeile, feld: 'basis' | 'preis' | 'mindest' | 'transport' | 'lieferzeit' | 'lieferant', wert: string): AgZeile {
+  return zeile.fremd ? { ...zeile, fremd: { ...zeile.fremd, [feld]: wert, ...(PREISFELDER.includes(feld) ? { quelle: null } : {}), ...(feld === 'lieferant' ? { lieferantennummer: null } : {}) } } : zeile
+}
+
+/** „ab 100 kg: 0,80 €“. */
+export const stufeText = (s: Preisstufe, basis: Abrechnungsbasis): string => `ab ${feldwert(s.abMenge)}${s.abMenge ? ` ${BASIS_EINHEIT[basis]}` : ''}: ${s.preisEuro === undefined ? '–' : `${preiswert(s.preisEuro)} €`}`
+/** „ab 0: 0,95 € · ab 100 kg: 0,80 €“; leer bei nur einer Stufe. */
+export const staffelText = (staffel: readonly Preisstufe[], basis: Abrechnungsbasis): string => (staffel.length < 2 ? '' : staffel.map((s) => stufeText(s, basis)).join(' · '))
+
+/** Heutige Preise aus KA12 in alle Zeilen, deren übernommener Preis sich geändert hat. */
+export function uebernimmFremdpreise(zeilen: readonly AgZeile[], abgleich: readonly Fremdabgleich[]): AgZeile[] {
+  return zeilen.map((z) => {
+    const a = abgleich.find((x) => x.heute && z.fremd?.quelle && x.heute.preisquelle === z.fremd.quelle.id)
+    return a?.heute ? uebernimmFremdpreis(z, a.heute) : z
+  })
 }
 
 export function leereEkZeile(art: Einmalkostenart = 'Werkzeug', verrechnung: Verrechnung = STANDARD_VERRECHNUNG[art]): EkZeile {
@@ -166,16 +218,7 @@ function agZeile(g: AuftragArbeitsgang): AgZeile {
     ungeteilt: g.satzUngeteilt ?? false,
     detail: g.detail ?? null,
     zeitenUebersteuert: g.detail ? (g.zeitenUebersteuert ?? false) : false,
-    fremd: g.fremd
-      ? {
-          basis: g.fremd.basis,
-          preis: feldwert(g.fremd.preisEuro),
-          mindest: feldwert(g.fremd.mindestpreisEuro),
-          transport: feldwert(g.fremd.transportEuro),
-          lieferzeit: g.fremd.lieferzeitAt == null ? '' : String(g.fremd.lieferzeitAt),
-          lieferant: g.fremd.lieferant ?? '',
-        }
-      : null,
+    fremd: g.fremd ? fremdFormular(g.fremd) : null,
     zeitbezug: g.zeitbezug ?? 'JeTeil',
     jeAufspannung: g.teileJeAufspannung == null ? '' : String(g.teileJeAufspannung),
   }
@@ -342,6 +385,13 @@ export function uebernimmDetail(zeile: AgZeile, detail: Detailauftrag, ergebnis:
   return { ...zeile, detail, tr: feldwert(ergebnis.trMin), te: feldwert(ergebnis.teMin), bed: ergebnis.bedienanteil === null ? zeile.bed : feldwert(ergebnis.bedienanteil), zeitenUebersteuert: false, zeitbezug: 'JeTeil', jeAufspannung: '' }
 }
 
+/** Woher die Zeit eines eigenen Arbeitsgangs stammt (Leitplanke B6): unverändert aus dem Detail = gerechnet, sonst geschätzt; Fremdarbeitsgänge haben keine. */
+export const zeitherkunft = (z: Pick<AgZeile, 'fremd' | 'detail' | 'zeitenUebersteuert'>): 'gerechnet' | 'geschaetzt' | null => (z.fremd ? null : z.detail && !z.zeitenUebersteuert ? 'gerechnet' : 'geschaetzt')
+export function zaehleZeiten(zeilen: readonly AgZeile[]): { eigene: number; geschaetzt: number } {
+  const l = zeilen.map(zeitherkunft)
+  return { eigene: l.filter((h) => h !== null).length, geschaetzt: l.filter((h) => h === 'geschaetzt').length }
+}
+
 /** Detail verwerfen: die Zeiten bleiben stehen und werden von Hand gepflegt. */
 export const ohneDetail = (zeile: AgZeile): AgZeile => ({ ...zeile, detail: null, zeitenUebersteuert: false })
 
@@ -409,6 +459,9 @@ export function formularZuAuftrag(f: KalkulationsFormular, formen: readonly Zusc
           transportEuro: num(k('transport'), z.fremd.transport, `${ag}: Transport`, true),
           lieferzeitAt: lieferzeit,
           lieferant: z.fremd.lieferant.trim() || null,
+          ...(z.fremd.lieferantennummer ? { lieferantennummer: z.fremd.lieferantennummer } : {}),
+          ...(z.fremd.art ? { art: z.fremd.art } : {}),
+          ...(z.fremd.quelle ? { preisquelle: z.fremd.quelle.id, preisstand: z.fremd.quelle.stand, staffel: z.fremd.quelle.staffel } : {}),
         },
       }
     }
@@ -603,6 +656,7 @@ export function abweichendeNebenwerte(z: AgZeile, hinweis: AgHinweis): string[] 
       istNull(z.fremd.transport) ? null : `Transport ${z.fremd.transport.trim()} € je Los`,
       z.fremd.lieferzeit.trim() ? `Lieferzeit ${z.fremd.lieferzeit.trim()} AT` : null,
       z.fremd.lieferant.trim() ? `Lieferant ${z.fremd.lieferant.trim()}` : null,
+      z.fremd.quelle ? `Preis aus KA12${z.fremd.quelle.stand ? `, Stand ${formatDate(z.fremd.quelle.stand)}` : ''}` : z.fremd.art ? 'Preis von Hand' : null,
     ].filter((t) => t !== null)
   }
   return [
@@ -618,7 +672,7 @@ export function abweichendeNebenwerte(z: AgZeile, hinweis: AgHinweis): string[] 
 
 /** Zeile ohne Inhalt (nur Vorgabewerte): lässt sich ohne Rückfrage entfernen. */
 export const istLeereZeile = (z: AgZeile) =>
-  !z.arbeitsplatz.trim() && !z.bezeichnung.trim() && !z.detail && (z.fremd ? !z.fremd.preis.trim() && !z.fremd.lieferant.trim() : !z.te.trim() && istNull(z.tr))
+  !z.arbeitsplatz.trim() && !z.bezeichnung.trim() && !z.detail && (z.fremd ? !z.fremd.preis.trim() && !z.fremd.lieferant.trim() && !z.fremd.art : !z.te.trim() && istNull(z.tr))
 
 /**
  * Nummer für einen Arbeitsgang hinter `index`: am Ende der nächste Zehner, sonst die Mitte zur folgenden Nummer („0015“ zwischen

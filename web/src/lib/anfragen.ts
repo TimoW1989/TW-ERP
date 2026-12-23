@@ -70,6 +70,8 @@ export interface Position {
   preis: { menge: number; preiseinheit: number; preisJePreiseinheit: number; positionswert: number; vorlaeufig: boolean } | null
   bekannt: BekannteKalkulation | null
   hinweise: string[]
+  /** Eigene Arbeitsgänge der Kalkulation; `geschaetzt`: Zeit eingetippt statt aus der Detailkalkulation. */
+  zeiten?: { eigene: number; geschaetzt: number } | null
 }
 export interface Anfragemappe {
   id: string
@@ -193,6 +195,28 @@ export const reicheIndexNach = (id: string, p: Position, index: string) => sende
 export type Positionsaktion = 'Uebernehmen' | 'Zuweisen' | 'Rueckfrage' | 'Antwort' | 'Gesehen' | 'NichtMachbar' | 'Kalkuliert' | 'Oeffnen' | 'KalkulationVerwenden' | 'Entfernen'
 export const positionsaktion = (id: string, aktion: Positionsaktion, positionen: readonly Position[], mehr: { person?: string | null; grund?: string; text?: string; kalkulation?: number } = {}) =>
   sende<Anfragemappe>('POST', `${N}/${id}/positionen/aktion`, { aktion, positionen: positionen.map((p) => ({ id: p.id, version: p.version })), ...mehr })
+export interface Sammelaenderung { staffelmengen?: number[]; hauptmenge?: number | null; kalkulationsschema?: Schemabezug | null; richtpreise?: boolean }
+export interface Sammelpreis { menge: number; preiseinheit: number; preisJePreiseinheit: number }
+export interface Sammelzeile {
+  id: string
+  position: number
+  version: number
+  kalkulation: number | null
+  /** Zeilenversion der Kalkulation, zu der die Vorschau gehört. */
+  kalkulationsversion: number | null
+  zeichnungsnummer: string
+  bezeichnung: string
+  vorher: Sammelpreis | null
+  nachher: Sammelpreis | null
+  aenderungen: string[]
+  hindernis: string | null
+}
+export interface Sammelvorschau { zeilen: Sammelzeile[]; aenderbar: number }
+export const zeigeSammelaenderung = (id: string, positionen: readonly Position[], e: Sammelaenderung) =>
+  sende<Sammelvorschau>('POST', `${N}/${id}/positionen/sammelaenderung/vorschau`, { positionen: positionen.map((p) => ({ id: p.id, version: p.version })), ...e })
+/** Führt genau das Gezeigte aus: mit den Zeilenversionen der Vorschau, ganz oder gar nicht. */
+export const fuehreSammelaenderungAus = (id: string, zeilen: readonly Sammelzeile[], e: Sammelaenderung) =>
+  sende<Anfragemappe>('POST', `${N}/${id}/positionen/sammelaenderung`, { positionen: zeilen.map((z) => ({ id: z.id, version: z.version, kalkulationsversion: z.kalkulationsversion })), ...e })
 export const schliesseAb = (a: Pick<Anfragemappe, 'id' | 'version'>, status: Anfragestatus, grund: string | null = null, text: string | null = null) =>
   sende<Anfragemappe>('POST', `${N}/${a.id}/abschluss`, { version: a.version, status, grund, text })
 export const getStaffeluebersicht = (nummer: number, signal?: AbortSignal) => sende<Staffeluebersicht>('GET', `${N}/${nummer}/staffel`, undefined, signal)
@@ -278,6 +302,13 @@ export function naechsteOffene(positionen: readonly Position[], ich: string | un
   const vorrat = positionen.filter((p) => istOffen(p) && p.position !== nach && !istFremd(p, ich))
   const reihe = (l: readonly Position[]) => l.find((p) => p.position > nach) ?? l[0]
   return reihe(vorrat.filter((p) => p.status !== 'Rueckfrage')) ?? reihe(vorrat) ?? null
+}
+
+/** „3 von 4 Zeiten geschätzt“; null ohne eigene Arbeitsgänge oder wenn alle gerechnet sind. */
+export function zeitenText(z: { eigene: number; geschaetzt: number } | null | undefined): string | null {
+  if (!z || z.eigene === 0 || z.geschaetzt === 0) return null
+  if (z.eigene === 1) return 'Zeit geschätzt'
+  return z.geschaetzt === z.eigene ? 'Zeiten geschätzt' : `${z.geschaetzt} von ${z.eigene} Zeiten geschätzt`
 }
 
 /** „vor 40 Tagen“, für den Hinweis „schon kalkuliert“. */
