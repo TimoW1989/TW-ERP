@@ -69,6 +69,7 @@ export const ANGEBOTSANSICHTEN: { name: string; titel: string; open: (p: Page, t
     await waehle(wahl('Oberfläche'), 'Gehobelt')
     await expect(p.getByRole('button', { name: /^Platte 25 mm: \d/ })).toBeVisible()
     await expect(p.locator('.tw-va-zeilen')).not.toHaveAttribute('aria-busy', 'true')
+    await p.locator('.tw-dicke-wahl').evaluate((e) => e.scrollIntoView({ block: 'center' }))
   } },
   { name: 'anzeigen', titel: 'Angebot anzeigen (VA23)', open: async (p, t) => { await oeffne(p, t, 'angebote-anzeigen/2000002'); await expect(p.getByText(/Staffelangebot ohne Summe/)).toBeVisible() } },
   { name: 'anlegen', titel: 'Angebot anlegen (VA21)', open: async (p, t) => { await oeffne(p, t, 'angebot-anlegen'); await expect(p.getByRole('heading', { name: 'Angebot anlegen' })).toBeVisible(); await expect(p.locator('table[aria-busy="false"]')).toBeVisible() } },

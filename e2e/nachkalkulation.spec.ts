@@ -52,7 +52,7 @@ test('Neue Mengen: ein Klick im Vertrieb, zwei beim Kalkulator, Ergebnis an der 
     // Der Weg des Kalkulators beginnt bei der Aufgabe; sie führt zur Position.
     await k.goto('/#/aufgaben')
     await k.getByLabel('Suche').fill(String(m.nummer))
-    await k.getByRole('table', { name: 'Aufgabenliste' }).getByRole('row', { name: /Nachkalkul/ }).click()
+    await k.getByRole('table', { name: 'Aufgabenliste' }).getByRole('row', { name: /Nachkalkul/ }).filter({ hasText: String(m.nummer) }).click()
     await expect(k).toHaveURL(new RegExp(`#/anfragen/${m.nummer}/1$`))
     const karte = k.getByRole('region', { name: 'Neue Angaben vom Vertrieb' })
     await expect(karte.getByRole('table', { name: 'Preise bisher und neu' }).getByRole('row').nth(3)).toHaveText(/80\s*–\s*6,93\s€/)
