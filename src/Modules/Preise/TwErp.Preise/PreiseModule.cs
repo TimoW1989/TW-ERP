@@ -19,8 +19,8 @@ using TwErp.Vorgang.Contracts;
 namespace TwErp.Preise;
 
 /// <summary>
-/// Verkaufspreise (Stammdaten): Standardpreislisten und Kundenpreisblätter mit Versionen, Freigabe und Staffeln, dazu die eine Auskunft, die zu Kunde, Artikel,
-/// Menge und Stichtag einen Preis mit Herkunft liefert.
+/// Preise (Stammdaten): Standardpreislisten und Kundenpreisblätter mit Versionen, Freigabe und Staffeln, dazu die eine Auskunft, die zu Kunde, Artikel,
+/// Menge und Stichtag einen Preis mit Herkunft liefert. Getrennt davon die Einkaufspreise für Einsatzmaterial, mit denen die Kalkulation rechnet.
 /// </summary>
 public sealed class PreiseModule : IModule
 {
@@ -44,6 +44,7 @@ public sealed class PreiseModule : IModule
             new("VK15", "Preise gemeinsam ändern", PreiseBerechtigungen.ListeFreigeben),
             new("VK19", "Vereinbarte Preise", PreiseBerechtigungen.ListeSehen),
             new("VK33", "Preisauskunft", PreiseBerechtigungen.ListeSehen),
+            new("VK16", "Materialpreise", PreiseBerechtigungen.EinsatzSehen),
             new("OVK1", "Preisregeln und Zuschläge", PreiseBerechtigungen.ListeSehen),
         ],
     };
@@ -53,6 +54,7 @@ public sealed class PreiseModule : IModule
         services.AddModulDbContext<PreiseDbContext>();
         services.AddScoped<IDemodaten, PreiseDemodaten>();
         services.AddScoped<IPreisAuskunft, PreisAuskunft>();
+        services.AddScoped<IEinsatzpreisAuskunft, EinsatzpreisAuskunft>();
         services.AddScoped<IPreisvereinbarung, Vereinbarungsdienst>();
         services.AddScoped<IAufgabenquelle, Preisblattaufgaben>();
         services.AddScoped<IObjektbezugAufloeser, Preislistenaufloeser>();
@@ -70,6 +72,7 @@ public sealed class PreiseModule : IModule
         gespeichert.MapEinlesen();
         gespeichert.MapSammelaenderung();
         gespeichert.MapVereinbarungen();
+        gespeichert.MapEinsatz();
         gespeichert.MapKundenpreise();
         gespeichert.MapAuskunft();
         gespeichert.MapRegeln();
@@ -88,7 +91,13 @@ public static class PreiseBerechtigungen
     public const string RegelAendern = "preise.regel.aendern";
     public const string VereinbarungAendern = PreiseRechte.VereinbarungAendern;
 
+
+    /// <summary>Einkaufspreise für Einsatzmaterial; Verkaufsrollen haben ihn nie.</summary>
+    public const string EinsatzSehen = PreiseRechte.EinsatzSehen;
+    public const string EinsatzAendern = "preise.einsatz.aendern";
+
     private const string Gruppe = "Verkaufspreise";
+    private const string Einsatz = "Materialpreise";
 
     public static IReadOnlyList<Berechtigung> Alle { get; } =
     [
@@ -97,12 +106,14 @@ public static class PreiseBerechtigungen
         new(ListeFreigeben, "Preislisten freigeben, zurückziehen und gemeinsam ändern", Gruppe, Voraussetzt: [ListeSehen]),
         new(VereinbarungAendern, "Preisvereinbarungen anlegen und beenden", Gruppe, Voraussetzt: [ListeSehen]),
         new(RegelAendern, "Preisregeln und Zuschläge ändern", Gruppe, Voraussetzt: [ListeSehen]),
+        new(EinsatzSehen, "Materialpreise (Einkauf) sehen", Einsatz, IstFeld: true),
+        new(EinsatzAendern, "Materialpreise pflegen und übernehmen", Einsatz, Voraussetzt: [EinsatzSehen]),
     ];
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
     {
-        [Systemrollen.Kalkulator] = [ListeSehen],
-        [Systemrollen.Arbeitsvorbereitung] = [ListeSehen],
+        [Systemrollen.Kalkulator] = [ListeSehen, EinsatzSehen, EinsatzAendern],
+        [Systemrollen.Arbeitsvorbereitung] = [ListeSehen, EinsatzSehen],
         [Systemrollen.Vertrieb] = [ListeSehen, ListeAendern, VereinbarungAendern],
     };
 }

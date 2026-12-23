@@ -156,18 +156,6 @@ public static class Beispielkalkulation
         Materialpositionen: [new("Schweißmutter M12", Materialart.Menge, MengeJeTeil: 2m, Einheit: "STK", PreisEuro: 0.18m)],
         Teil: OhneArtikel, Staffelmengen: [10, 20, 50, 100], Unterteile: teile);
 
-    /// <summary>Richtpreise des Demomandanten in €/kg (erfunden) je Werkstoffnummer des Demostamms.</summary>
-    public static IReadOnlyDictionary<string, decimal> Richtpreise { get; } = new Dictionary<string, decimal>
-    {
-        ["1.0038"] = 1.10m,
-        ["1.0503"] = 1.35m,
-        ["1.4301"] = 4.20m,
-        ["EN AW-6082"] = 4.60m,
-        ["PE1000"] = 5.00m,
-        ["PE500"] = 4.10m,
-        ["PP-H"] = 3.90m,
-    };
-
     /// <summary>Steht als Bemerkung an jedem Demopreis, damit ihn niemand für einen echten hält.</summary>
     public const string Demopreis = "Demopreis, erfunden";
 

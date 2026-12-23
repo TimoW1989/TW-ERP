@@ -48,7 +48,8 @@ internal sealed class Artikelverwendung(PreiseDbContext db) : IArtikelverwendung
         }
         var listen = await db.Preislisten.AsNoTracking().SelectMany(l => l.Zeilen.Where(z => z.Artikel != null && artikelnummern.Contains(z.Artikel)), (l, z) => new { Artikel = z.Artikel!, l.Nummer }).Distinct().ToListAsync(ct);
         var vereinbarungen = await db.Vereinbarungen.AsNoTracking().Where(v => artikelnummern.Contains(v.Artikel)).Select(v => new { v.Artikel, v.Nummer }).ToListAsync(ct);
-        return listen.Select(x => (x.Artikel, Text: $"Preisliste {x.Nummer}")).Concat(vereinbarungen.Select(x => (x.Artikel, Text: $"Preisvereinbarung {x.Nummer}")))
+        var einsatz = await db.Einsatzpreise.AsNoTracking().Where(z => z.Artikel != null && artikelnummern.Contains(z.Artikel)).Select(z => z.Artikel!).Distinct().ToListAsync(ct);
+        return listen.Select(x => (x.Artikel, Text: $"Preisliste {x.Nummer}")).Concat(vereinbarungen.Select(x => (x.Artikel, Text: $"Preisvereinbarung {x.Nummer}"))).Concat(einsatz.Select(x => (Artikel: x, Text: "Materialpreis (VK16)")))
             .GroupBy(x => x.Artikel, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)[.. g.Select(x => x.Text).Order(StringComparer.Ordinal)], StringComparer.Ordinal);
     }
@@ -76,5 +77,6 @@ internal sealed class Werkstoffverwendung(PreiseDbContext db) : IWerkstoffverwen
 {
     public async Task<IReadOnlyList<string>> VerwendungAsync(string werkstoff, CancellationToken ct = default) =>
         [.. (await db.Preislisten.AsNoTracking().Where(l => l.Zeilen.Any(z => z.Werkstoff == werkstoff)).Select(l => l.Nummer).Distinct().Order().ToListAsync(ct)).Select(n => $"Preisliste {n}"),
-            .. (await db.Regeln.AsNoTracking().Where(r => r.Werkstoff == werkstoff).OrderBy(r => r.Art).ThenBy(r => r.GueltigAb).ToListAsync(ct)).Select(r => $"{Zuschlagsregeln.Name(r.Art)} ab {Preistext.Tag(r.GueltigAb)} (OVK1)")];
+            .. (await db.Regeln.AsNoTracking().Where(r => r.Werkstoff == werkstoff).OrderBy(r => r.Art).ThenBy(r => r.GueltigAb).ToListAsync(ct)).Select(r => $"{Zuschlagsregeln.Name(r.Art)} ab {Preistext.Tag(r.GueltigAb)} (OVK1)"),
+            .. await db.Einsatzpreise.AsNoTracking().AnyAsync(z => z.Werkstoff == werkstoff, ct) ? ["Materialpreis (VK16)"] : Array.Empty<string>()];
 }

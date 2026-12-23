@@ -1,46 +1,83 @@
 import { describe, expect, it } from 'vitest'
-import type { Detailauftrag } from './api'
+import type { Detailauftrag, Materialpreis } from './api'
 import { formularAusAuftrag, formularZuAuftrag, leereAgZeile, leeresKalkulationsFormular, staffelfehler, teilfehler, uebernimmTeil, verschiebeAg } from './kalkulationFormular'
 import type { Teilauswahl, Werkstoffauswahl, Zuschnittform } from './kalkulationsteil'
-import { ausArtikel, ausWerkstoff, detailvorgabe, leereMatZeile, massText, matZeile, matZuAuftrag, rohteilAusDetail, rohteilWeichtAb, setzePreis, uebernimmRohteil, type MatZeile } from './materialFormular'
+import { ausArtikel, ausWerkstoff, brauchtPreis, detailvorgabe, folgePreis, leereMatZeile, massText, matZeile, matZuAuftrag, preisWeichtAb, rohteilAusDetail, rohteilWeichtAb, setzeEinheit, setzePreis, uebernimmPreis, uebernimmRohteil, type MatZeile } from './materialFormular'
+import { preisfrage } from './materialpreise'
 
 const FORMEN: Zuschnittform[] = [
   { form: 'Platte', bezeichnung: 'Platte', masse: [{ feld: 'mass1', bezeichnung: 'Dicke d' }, { feld: 'laenge', bezeichnung: 'Zuschnitt L' }, { feld: 'breite', bezeichnung: 'Zuschnitt B' }] },
   { form: 'StangeRund', bezeichnung: 'Rundstange', masse: [{ feld: 'mass1', bezeichnung: 'Durchmesser Ø' }, { feld: 'laenge', bezeichnung: 'Abschnitt L' }] },
 ]
-const PE: Werkstoffauswahl = { nummer: 'PE1000', bezeichnung: 'PE-UHMW', dichteGcm3: 0.93, zerspanungsgruppe: 'KW', richtpreisEuro: 5.2, richtpreisstand: '2026-12-01' }
+const PE: Werkstoffauswahl = { nummer: 'PE1000', bezeichnung: 'PE-UHMW', dichteGcm3: 0.93, zerspanungsgruppe: 'KW' }
 const artikel = (mehr: Partial<Teilauswahl> = {}): Teilauswahl => ({
   nummer: '30000001', bezeichnung: 'Platte PE 1000 25 mm', status: 'Freigegeben', zeichnungsteil: false, zeichnungsnummer: null, kunde: null, indizes: [], indexVorschlag: null,
   werkstoff: 'PE1000', werkstoffbezeichnung: 'PE-UHMW', zerspanungsgruppe: 'KW', dichteGcm3: 0.93, stueckgewichtKg: null, form: 'Platte', masse: { mass1: 25, mass2: null, mass3: null, laenge: 3050, breite: 1250 },
   oberflaeche: 'Gehobelt', lagereinheit: 'STK', kalkulationen: 0, ...mehr,
 })
+const preis = (mehr: Partial<Materialpreis> = {}): Materialpreis => ({ preisEuro: 5.2, einheit: 'KG', preisstand: '2026-12-01', gueltigBis: null, preisherkunft: 'Materialpreis', preisstichtag: '2026-12-23', preisnachweis: 'Materialpreis PE1000 ab 01.12.2026', meldung: null, hinweis: null, ...mehr })
 const auftrag = (z: MatZeile) => { const fehler: Record<string, string> = {}; return { p: matZuAuftrag(z, 1, FORMEN, fehler), fehler } }
 const detail = (werte: Record<string, number>): Detailauftrag => ({ technologie: 'fraesen', regelwerk: 1, kopf: { werte, auswahl: {}, verteilzeitProzent: null, grundruestzeitMin: null, ruestzeitJeWerkzeugMin: null, nebenzeitJeSchnittS: null }, aufspannungen: [] }) as unknown as Detailauftrag
 
 describe('Materialposition', () => {
-  it('Artikel bringt Form, Dicke, Dichte und Richtpreis mit, nicht das Plattenformat als Zuschnitt', () => {
-    const z = ausArtikel(leereMatZeile(), artikel(), [PE], FORMEN)
-    expect(z).toMatchObject({ material: '30000001', quelle: 'artikel', form: 'Platte', werkstoff: 'PE1000', dichte: '0,93', preis: '5,20', herkunft: 'Richtpreis', stand: '2026-12-01', einheit: 'KG' })
+  it('Artikel bringt Form, Dicke, Dichte mit und fragt nach dem Materialpreis, nicht das Plattenformat als Zuschnitt', () => {
+    const z = ausArtikel(leereMatZeile(), artikel(), FORMEN)
+    expect(z).toMatchObject({ material: '30000001', quelle: 'artikel', form: 'Platte', werkstoff: 'PE1000', dichte: '0,93', preis: '', herkunft: 'Materialpreis', folgt: 'einheit', einheit: 'KG' })
     expect(z.masse).toEqual({ mass1: '25', mass2: '', mass3: '', laenge: '', breite: '' })
   })
 
   it('Kaufteil geht als feste Menge je Teil ein', () => {
-    expect(ausArtikel(leereMatZeile(), artikel({ nummer: '70000001', form: 'Teil', werkstoff: null, masse: null }), [PE], FORMEN)).toMatchObject({ art: 'Menge', form: '', einheit: 'STK', preis: '' })
+    expect(ausArtikel(leereMatZeile(), artikel({ nummer: '70000001', form: 'Teil', werkstoff: null, masse: null }), FORMEN)).toMatchObject({ art: 'Menge', form: '', einheit: 'STK', preis: '' })
   })
 
-  it('ein Preis von Hand bleibt beim Wechsel des Materials, ein Richtpreis wechselt mit', () => {
+  it('ein Preis von Hand bleibt beim Wechsel des Materials, einer aus dem Stamm wird neu geholt', () => {
     const vonHand = setzePreis(ausWerkstoff(leereMatZeile(), PE), '4,80')
-    expect(vonHand).toMatchObject({ herkunft: 'Manuell', stand: '' })
-    expect(ausArtikel(vonHand, artikel(), [PE], FORMEN).preis).toBe('4,80')
-    expect(ausWerkstoff(ausWerkstoff(leereMatZeile(), PE), { ...PE, nummer: 'POM-C', richtpreisEuro: null }).preis).toBe('')
+    expect(vonHand).toMatchObject({ herkunft: 'Manuell', stand: '', folgt: null })
+    expect(ausArtikel(vonHand, artikel(), FORMEN)).toMatchObject({ preis: '4,80', herkunft: 'Manuell', folgt: null })
+    expect(ausWerkstoff(folgePreis(ausWerkstoff(leereMatZeile(), PE), preis()), { ...PE, nummer: 'POM-C' })).toMatchObject({ preis: '', folgt: 'einheit' })
+  })
+
+  it('der Preis folgt dem Stamm mit Einheit, Herkunft und Stichtag, bis einer von Hand kommt', () => {
+    const z = folgePreis(ausWerkstoff(leereMatZeile(), PE), preis({ preisEuro: 186, einheit: 'M2' }))
+    expect(z).toMatchObject({ preis: '186,00', einheit: 'M2', herkunft: 'Materialpreis', stand: '2026-12-01', nachweis: 'Materialpreis PE1000 ab 01.12.2026', stichtag: '2026-12-23', folgt: 'preis' })
+    expect(setzeEinheit(z, 'KG')).toMatchObject({ preis: '', einheit: 'KG', folgt: 'preis' })
+    expect(folgePreis(setzePreis(z, '7'), preis())).toMatchObject({ preis: '7', herkunft: 'Manuell' })
+    expect(setzeEinheit(setzePreis(z, '7'), 'STK')).toMatchObject({ preis: '7', einheit: 'STK', herkunft: 'Manuell' })
+  })
+
+  it('ohne gültigen Preis bleibt das Feld leer, ohne Modul Preise ist er von Hand einzutragen', () => {
+    const z = ausWerkstoff(leereMatZeile(), PE)
+    const leer = folgePreis(folgePreis(z, preis()), preis({ preisEuro: null, meldung: 'Der Materialpreis ist abgelaufen.' }))
+    expect(leer).toMatchObject({ preis: '', folgt: 'preis' })
+    expect(auftrag(leer).fehler).not.toHaveProperty(`mat-${leer.key}-preis`)
+    expect(auftrag(leer).p.preisEuro).toBeNull()
+    const ohneModul = folgePreis(z, null)
+    expect(ohneModul).toMatchObject({ preis: '', herkunft: 'Manuell', folgt: null })
+    expect(auftrag(ohneModul).fehler).toHaveProperty(`mat-${z.key}-preis`)
+  })
+
+  it('eine gesicherte Position folgt nie von selbst, sie weicht ab', () => {
+    const z = { ...matZeile(auftrag({ ...folgePreis(ausWerkstoff(leereMatZeile(), PE), preis()), masse: { mass1: '20', mass2: '', mass3: '', laenge: '500', breite: '300' } }).p) }
+    expect(folgePreis(z, preis({ preisEuro: 6 }))).toEqual(z)
+    expect([preis(), preis({ preisEuro: 6 }), preis({ preisEuro: null }), null, undefined].map((p) => preisWeichtAb(z, p))).toEqual([false, true, false, false, false])
+    expect(preisWeichtAb(setzePreis(z, '1'), preis())).toBe(false)
+    expect(uebernimmPreis(z, preis({ preisEuro: 6 })).preis).toBe('6,00')
+  })
+
+  it('fragt nur nach dem, was den Preis bestimmt', () => {
+    const z = ausWerkstoff(leereMatZeile(), PE)
+    expect([z, { ...z, beigestellt: true }, leereMatZeile(), setzePreis(z, '3'), setzePreis(z, '')].map(brauchtPreis)).toEqual([true, false, false, false, true])
+    expect(preisfrage({ ...z, bezeichnung: 'anders', verschnitt: '9' }, FORMEN)).toBe(preisfrage(z, FORMEN))
+    expect(preisfrage({ ...z, masse: { ...z.masse, mass1: '30' } }, FORMEN)).not.toBe(preisfrage(z, FORMEN))
+    expect(preisfrage(z, FORMEN)[0]).toBe('+')
   })
 
   it('Auftrag und zurück ist gleich; fremde Maße der Form fallen weg', () => {
-    const z = { ...ausArtikel(leereMatZeile(), artikel(), [PE], FORMEN), endstaerke: '23', teile: '4', verschnitt: '5' }
+    const z = { ...folgePreis(ausArtikel(leereMatZeile(), artikel(), FORMEN), preis()), endstaerke: '23', teile: '4', verschnitt: '5' }
     const mit = { ...z, masse: { ...z.masse, laenge: '500', breite: '300', mass3: '9' } }
     const { p, fehler } = auftrag(mit)
     expect(fehler).toEqual({})
-    expect(p).toMatchObject({ artikel: '30000001', mass1: 25, mass3: null, laenge: 500, breite: 300, endstaerke: 23, teileJeZuschnitt: 4, verschnittProzent: 5, preisEuro: 5.2, preisherkunft: 'Richtpreis', kgJeZuschnitt: null })
+    expect(p).toMatchObject({ artikel: '30000001', mass1: 25, mass3: null, laenge: 500, breite: 300, endstaerke: 23, teileJeZuschnitt: 4, verschnittProzent: 5, preisEuro: 5.2, preisherkunft: 'Materialpreis', preisstichtag: '2026-12-23', kgJeZuschnitt: null })
     expect(auftrag({ ...matZeile(p) }).p).toEqual(p)
     expect(massText(mit)).toBe('500 × 300 × 25 mm')
   })
@@ -58,7 +95,7 @@ describe('Materialposition', () => {
 })
 
 describe('Detail und Material', () => {
-  const zuschnitt = { ...ausArtikel(leereMatZeile(), artikel(), [PE], FORMEN), masse: { mass1: '25', mass2: '', mass3: '', laenge: '520', breite: '180' }, endstaerke: '20', teile: '4' }
+  const zuschnitt = { ...ausArtikel(leereMatZeile(), artikel(), FORMEN), masse: { mass1: '25', mass2: '', mass3: '', laenge: '520', breite: '180' }, endstaerke: '20', teile: '4' }
 
   it('neues Detail bekommt Rohteil (gehobelt: Endstärke), Teile je Zuschnitt und Werkstoffgruppe', () => {
     expect(detailvorgabe([zuschnitt], 'KW')).toEqual({ werte: { rohteilLMm: '520', rohteilBMm: '180', rohteilHMm: '20', teileJeZuschnitt: '4' }, auswahl: { werkstoffgruppe: 'KW' } })

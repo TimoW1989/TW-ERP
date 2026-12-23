@@ -160,7 +160,7 @@ test.describe('als Kalkulator', () => {
     const m = await anfrageMitOberflaeche(request, testnummer(info), [['01', 'A', 'Welle abgesetzt Ø58 × 180', 'C45', '3,7 kg', ''], ['02', 'A', 'Welle abgesetzt Ø50 × 140', '42CrMo4', '2,1 kg', '']])
     try {
       const vorlage = m.positionen[0]!
-      const fremd = { bezeichnung: 'C45 rund 60', art: 'Zuschnitt', werkstoff: '1.0503', form: 'StangeRund', mass1: 60, laenge: 183, dichteGcm3: 7.85, einheit: 'KG', preisEuro: 1.35, preisherkunft: 'Richtpreis' }
+      const fremd = { bezeichnung: 'C45 rund 60', art: 'Zuschnitt', werkstoff: '1.0503', form: 'StangeRund', mass1: 60, laenge: 183, dichteGcm3: 7.85, einheit: 'KG', preisEuro: 1.35, preisherkunft: 'Materialpreis' }
       const r = await request.post(`${KA}?anfrageposition=${vorlage.id}`, { data: { bezeichnung: vorlage.bezeichnung, losgroesse: 50, materialeinzelkostenJeStueck: 0, arbeitsgaenge: [{ nummer: '0010', bezeichnung: 'Drehen', arbeitsplatz: '2101', ruestzeitMin: 30, stueckzeitMin: 4, maschinensatzEuro: 0 }], einmalkosten: [], saetze: [], materialpositionen: [fremd], teil: { artikel: vorlage.artikel, index: vorlage.index } } })
       expect(r.status(), await r.text()).toBe(201)
 
@@ -169,8 +169,8 @@ test.describe('als Kalkulator', () => {
       const meldung = page.getByRole('status').filter({ hasText: 'kopiert.' })
       await expect(meldung).toContainText('Werkstoff ist 42CrMo4 (1.7225) wie beim Teil, nicht 1.0503')
       await expect(meldung).toContainText('Zuschnitt 50 × 140 ist das Maß des Teils ohne Aufmaß')
-      // 42CrMo4 hat in den Demodaten keinen Richtpreis: Der fremde bleibt draußen, der eigene ist einzutragen.
-      await expect(meldung).toContainText('ohne Richtpreis, Preis eintragen')
+      // 42CrMo4 hat in den Demodaten keinen Materialpreis: Der fremde bleibt draußen, der eigene ist einzutragen.
+      await expect(meldung).toContainText('ohne Materialpreis, Preis eintragen')
       await page.getByRole('textbox', { name: 'Preis, Material 1' }).fill('1,90')
       await page.keyboard.press('Control+s')
       await expect(page.getByText(/^Kalkulation \d+ angelegt\./)).toBeVisible()

@@ -484,7 +484,7 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Freigabe nur mit Recht (nicht AV), mit Artikel, Index und aktuellem Ergebnis; danach unveränderlich über jeden Weg; neue Version mit Grund rechnet gleich; acht gleichzeitige Freigaben → eine | `KalkulationVersionenDatenbankTests` |
 | Vertrag liefert nur freigegebene und abgelöste Versionen; Ereignis in derselben Transaktion; Kosten, Richtpreis und Preisgrenze fehlen ohne Feldrecht | `KalkulationVersionenDatenbankTests`, `PaketBDatenbankTests`, `PlattformTests` |
 | Artikel und Index geprüft: gesperrter Index nicht wählbar, älterer freigegebener schon; ohne Artikel nur ausdrücklich | `KalkulationVersionenDatenbankTests`, `materialFormular.test.ts`, `e2e/kalkulation-versionen.spec.ts` |
-| Richtpreis (KA13): Prüfung, Verlauf, Recht; gesicherte Kalkulation behält ihren Preis und meldet die Abweichung (B7); keine Abfrage über eine Proberechnung | `KalkulationVersionenDatenbankTests`, `e2e/kalkulation-versionen.spec.ts` |
+| Materialpreis: gesicherte Kalkulation behält ihren Preis und meldet die Abweichung (B7), freigegebene ändern sich nie; fehlend oder abgelaufen wird gemeldet; keine Abfrage über eine Proberechnung; ohne Modul Preise von Hand | `EinsatzpreiseDatenbankTests`, `KalkulationVersionenDatenbankTests`, `materialFormular.test.ts`, `e2e/materialpreise.spec.ts` |
 | Wiederholteil: letzte freigegebene Kalkulation mit Alter, Preisen damals und heute, Abweichungen; Übernahme ergibt den genannten Preis | `KalkulationVersionenDatenbankTests`, `e2e/kalkulation-versionen.spec.ts` |
 | Kalkulierter Artikel: nicht löschbar, bei Version in Arbeit nicht archivierbar, für den Vertrieb nicht mehr zu berichtigen; neuer Index nennt offene Kalkulationen | `KalkulationVersionenDatenbankTests`, `e2e/kalkulation-versionen.spec.ts` |
 | Aufgabe an den Vertrieb nach der Freigabe, neue Version ersetzt sie, abschaltbar | `KalkulationVersionenDatenbankTests` |
@@ -563,7 +563,7 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/ueberfuehrung.visual.ts` (Ansichten in `e2e/ueberfuehrung-ansichten.ts`) |
 | Kundenname als Text mit Vorschlägen aus dem Stamm (Artikel, Vorartikel, Kalkulation, Betriebsmittel); Teiltreffer ersetzen nie den getippten Namen; ohne Recht oder Antwort gewöhnliches Feld | `Kundenname.test.tsx`, `e2e/zusammenspiel.spec.ts` |
 
-## Verkaufspreise (`preise`, Pakete 1 bis 3)
+## Verkaufspreise (`preise`, Pakete 1 bis 4)
 
 | Kriterium | Test |
 |---|---|
@@ -591,6 +591,9 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | CSV: „1.250“ hält an, Fehler je Zeile, Spalten gemerkt, Original im dms | `PreisdateiTests` (von Hand und FsCheck), `PreisePflegeDatenbankTests` „Einlesen…“, `e2e/preise.spec.ts` „CSV einlesen …“ |
 | Kundenpreis ohne Recht oder beim falschen Kunden: nicht in Antwort, Suche, Aufgabe, Protokoll, Löschschutz | `PreisePflegeDatenbankTests` „Ohne_Recht…“, `PreiseHostTests` (Rollen), `e2e/preise.spec.ts` „VK19 …“ |
 | Ablauf meldet eine Aufgabe, eine Folgeversion erledigt sie | `PreisePflegeDatenbankTests` „Ablaufende…“ |
+| Materialpreise (VK16): Rang, Stichtag, Einheiten kg, m, m², Stk und Rundung von Hand und mit Zufallsfällen | `EinsatzpreisfindungTests` (von Hand und FsCheck) |
+| Übernahme aus KA13: Altwerte gelten bis zur Bestätigung, Vorschau weicht ab → 409, Rücknahme; alle Demokalkulationen mit Staffeln vorher und nachher gleich | `EinsatzpreiseDatenbankTests` „Uebernahme_aendert_keine…“, `e2e/materialpreise.spec.ts` |
+| Materialpreis ohne Kostenrecht: nicht in Auskunft, Listen, Suche, Aufgaben, Protokoll, Fehlern, Rechenergebnis | `EinsatzpreiseDatenbankTests` „Ohne_Kostenrecht…“, `e2e/materialpreise.spec.ts` |
 | `IPreisvereinbarung`: alle oder keine, zweiter Aufruf legt nichts an, Recht des Benutzers | `PreisePflegeDatenbankTests` „Vertrag_legt…“ |
 | Migration vom Stand 2026.12.23 mit Daten; 200 Listen mit 50.000 Zeilen | `PreisePflegeDatenbankTests` „Migration_von…“, „Volle_Listen…“ |
 

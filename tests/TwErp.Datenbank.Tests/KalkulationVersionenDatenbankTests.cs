@@ -76,17 +76,11 @@ public sealed class KalkulationVersionenDatenbankTests(DatenbankFixture db) : IC
         return await aufruf(scope.ServiceProvider);
     }
 
-    private static async Task RichtpreisAsync(HttpClient c, string werkstoff, decimal preisEuro)
-    {
-        var zeile = (await Get(c, $"{K}/richtpreise")).AsArray().Single(z => T(z!, "werkstoff") == werkstoff)!;
-        await Put(c, $"{K}/richtpreise/{werkstoff}", new { preisEuro, version = Version(zeile) });
-    }
-
     [DatenbankFact]
-    public async Task Material_kommt_aus_Artikel_und_Richtpreis_und_die_Staffel_bleibt_am_Kopf()
+    public async Task Material_kommt_aus_Artikel_und_Materialpreis_und_die_Staffel_bleibt_am_Kopf()
     {
         using var kalkulator = db.Factory.Als(Systemrollen.Kalkulator);
-        await RichtpreisAsync(kalkulator, "PE1000", 5m);
+        await kalkulator.SetzeMaterialpreisAsync("PE1000", 5m);
         var artikel = await Vorartikel(kalkulator, "GL-100");
         var k = await Post(kalkulator, K, Gleitleiste(artikel, "a"), HttpStatusCode.Created);
 
@@ -94,9 +88,9 @@ public sealed class KalkulationVersionenDatenbankTests(DatenbankFixture db) : IC
         var teil = k["auftrag"]!["teil"]!;
         Assert.Equal((artikel, "A", "GL-100", "Demokunde 10009"), (T(teil, "artikel"), T(teil, "index"), T(teil, "zeichnungsnummer"), T(teil, "kunde")));
         Assert.Equal("KW", T(k["teilhinweis"]!, "zerspanungsgruppe"));
-        // 520 × 180 × 20 mm × 0,93 g/cm³ = 1 872 cm³ × 0,93 = 1,74096 kg je Zuschnitt, Preis 5 €/kg vom Richtpreis.
+        // 520 × 180 × 20 mm × 0,93 g/cm³ = 1 872 cm³ × 0,93 = 1,74096 kg je Zuschnitt, Preis 5 €/kg aus VK16.
         var m = k["auftrag"]!["materialpositionen"]![0]!;
-        Assert.Equal((1.74096m, 5m, "Richtpreis", "PE1000", 20m, 0.93m), (D(m, "kgJeZuschnitt"), D(m, "preisEuro"), T(m, "preisherkunft"), T(m, "werkstoff"), D(m, "mass1"), D(m, "dichteGcm3")));
+        Assert.Equal((1.74096m, 5m, "Materialpreis", "PE1000", 20m, 0.93m), (D(m, "kgJeZuschnitt"), D(m, "preisEuro"), T(m, "preisherkunft"), T(m, "werkstoff"), D(m, "mass1"), D(m, "dichteGcm3")));
         // 50 / 4 → 13 Zuschnitte × 1,74096 × 5 = 113,1624 €.
         var bedarf = k["ergebnis"]!["material"]![0]!;
         Assert.Equal((13, 113.1624m), (bedarf["zuschnitte"]!.GetValue<int>(), D(bedarf, "kostenJeLos")));
@@ -107,22 +101,23 @@ public sealed class KalkulationVersionenDatenbankTests(DatenbankFixture db) : IC
         Assert.Equal([10, 50, 200], staffel.Select(x => x!["losgroesse"]!.GetValue<int>()));
         Assert.Equal(D(k["ergebnis"]!, "preisJePreiseinheit"), D(staffel[1]!, "preisJePreiseinheit"));
 
-        // Ein neuer Richtpreis ändert die gesicherte Kalkulation nicht, der Abgleich meldet ihn (B7).
-        await RichtpreisAsync(kalkulator, "PE1000", 6m);
+        // Ein neuer Materialpreis ändert die gesicherte Kalkulation nicht, der Abgleich meldet ihn (B7).
+        await kalkulator.SetzeMaterialpreisAsync("PE1000", 6m);
         var danach = await Get(kalkulator, Pfad(k));
         Assert.Equal(5m, D(danach["auftrag"]!["materialpositionen"]![0]!, "preisEuro"));
         Assert.True(danach["materialabgleich"]![0]!["abweichung"]!.GetValue<bool>());
         Assert.Equal(k["ergebnis"]!.ToJsonString(), danach["ergebnis"]!.ToJsonString());
 
-        // Vertrieb: Preise und Staffel ja, Kosten, Richtpreis und Preisgrenze nein; KA13 ist zu.
+        // Vertrieb: Preise und Staffel ja, Kosten, Materialpreis und Preisgrenze nein; KA13 und VK16 sind zu.
         using var vertrieb = db.Factory.Als(Systemrollen.Vertrieb);
         var gefiltert = (await Get(vertrieb, Pfad(k))).ToJsonString();
         Assert.Contains("\"positionswert\"", gefiltert, StringComparison.Ordinal);
         Assert.All(NurMitKostenrecht, f => Assert.DoesNotContain($"\"{f}\"", gefiltert, StringComparison.Ordinal));
         await Get(vertrieb, $"{K}/richtpreise", HttpStatusCode.Forbidden);
-        // Der Vertrieb kann den Richtpreis auch nicht über eine Proberechnung erfragen.
+        await Get(vertrieb, "/api/preise/einsatz", HttpStatusCode.Forbidden);
+        // Der Vertrieb kann den Materialpreis auch nicht über eine Proberechnung erfragen.
         await Post(vertrieb, $"{K}/berechnen", Gleitleiste(artikel), HttpStatusCode.BadRequest);
-        Assert.DoesNotContain("richtpreisEuro\"", (await Get(vertrieb, $"{K}/materialauswahl")).ToJsonString(), StringComparison.Ordinal);
+        await Post(vertrieb, $"{K}/materialpreise", new { positionen = Gleitleiste(artikel).Materialpositionen }, HttpStatusCode.Forbidden);
     }
 
     [DatenbankFact]
@@ -130,7 +125,7 @@ public sealed class KalkulationVersionenDatenbankTests(DatenbankFixture db) : IC
     {
         using var kalkulator = db.Factory.Als(Systemrollen.Kalkulator);
         using var av = db.Factory.Als(Systemrollen.Arbeitsvorbereitung);
-        await RichtpreisAsync(kalkulator, "PE1000", 5m);
+        await kalkulator.SetzeMaterialpreisAsync("PE1000", 5m);
         async Task Fehler(Kalkulationsauftrag a, string feld, string text)
         {
             var e = await Post(kalkulator, K, a, HttpStatusCode.BadRequest);
@@ -170,7 +165,7 @@ public sealed class KalkulationVersionenDatenbankTests(DatenbankFixture db) : IC
         using var kalkulator = db.Factory.Als(Systemrollen.Kalkulator);
         using var av = db.Factory.Als(Systemrollen.Arbeitsvorbereitung);
         using var vertrieb = db.Factory.Als(Systemrollen.Vertrieb);
-        await RichtpreisAsync(kalkulator, "PE1000", 5m);
+        await kalkulator.SetzeMaterialpreisAsync("PE1000", 5m);
         var artikel = await Vorartikel(kalkulator, "GL-200");
         var k = await Post(av, K, Gleitleiste(artikel), HttpStatusCode.Created);
         var nummer = k["nummer"]!.GetValue<int>();
@@ -242,7 +237,7 @@ public sealed class KalkulationVersionenDatenbankTests(DatenbankFixture db) : IC
     public async Task Gleichzeitige_Freigabe_und_neue_Version_gewinnt_genau_einer()
     {
         using var kalkulator = db.Factory.Als(Systemrollen.Kalkulator);
-        await RichtpreisAsync(kalkulator, "PE1000", 5m);
+        await kalkulator.SetzeMaterialpreisAsync("PE1000", 5m);
         var k = await Post(kalkulator, K, Gleitleiste(await Vorartikel(kalkulator, "GL-300")), HttpStatusCode.Created);
         async Task<List<HttpStatusCode>> Zugleich(string aktion, object inhalt) =>
             [.. (await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => kalkulator.PostAsJsonAsync(U($"{Pfad(k)}/{aktion}"), inhalt)))).Select(r => r.StatusCode)];
@@ -260,7 +255,7 @@ public sealed class KalkulationVersionenDatenbankTests(DatenbankFixture db) : IC
         using var kalkulator = db.Factory.Als(Systemrollen.Kalkulator);
         using var av = db.Factory.Als(Systemrollen.Arbeitsvorbereitung);
         using var vertrieb = db.Factory.Als(Systemrollen.Vertrieb);
-        await RichtpreisAsync(kalkulator, "PE1000", 5m);
+        await kalkulator.SetzeMaterialpreisAsync("PE1000", 5m);
         var artikel = await Vorartikel(kalkulator, "GL-400");
         await Get(kalkulator, $"{K}/wiederholteil?artikel={artikel}", HttpStatusCode.NoContent);
         var k = await Post(kalkulator, K, Gleitleiste(artikel), HttpStatusCode.Created);
@@ -268,13 +263,13 @@ public sealed class KalkulationVersionenDatenbankTests(DatenbankFixture db) : IC
         // Eine spätere in Arbeit verdrängt die freigegebene nicht.
         await Post(kalkulator, K, Gleitleiste(artikel, menge: 7), HttpStatusCode.Created);
         await db.AusfuehrenAsync($"update \"{{p}}kalkulation\".kalkulation set freigegeben_am = now() - interval '100 days' where artikel = '{artikel}' and status = 'Freigegeben'");
-        await RichtpreisAsync(kalkulator, "PE1000", 6m);
+        await kalkulator.SetzeMaterialpreisAsync("PE1000", 6m);
 
         var w = await Get(av, $"{K}/wiederholteil?artikel={artikel}&index=B");
         Assert.Equal((k["nummer"]!.GetValue<int>(), 1, 100, 1), (w["nummer"]!.GetValue<int>(), w["versionsnummer"]!.GetValue<int>(), w["alterTage"]!.GetValue<int>(), w["weitere"]!.GetValue<int>()));
         var texte = w["abweichungen"]!.AsArray().Select(x => x!.GetValue<string>()).ToList();
         Assert.Contains(texte, t => t.Contains("Kalkuliert ist Index A, angefragt Index B", StringComparison.Ordinal));
-        Assert.Contains(texte, t => t.Contains("Richtpreis 5,00\u00a0€ → 6,00\u00a0€ je kg", StringComparison.Ordinal));
+        Assert.Contains(texte, t => t.Contains("Materialpreis 5,00\u00a0€ → 6,00\u00a0€ je kg", StringComparison.Ordinal));
         Assert.Equal((6m, "B"), (D(w["auftrag"]!["materialpositionen"]![0]!, "preisEuro"), T(w["auftrag"]!["teil"]!, "index")));
         // Staffel damals und heute: teureres Material, höherer Preis.
         Assert.Equal([10, 50, 200], w["staffel"]!.AsArray().Select(s => s!["losgroesse"]!.GetValue<int>()));
@@ -294,7 +289,7 @@ public sealed class KalkulationVersionenDatenbankTests(DatenbankFixture db) : IC
         using var kalkulator = db.Factory.Als(Systemrollen.Kalkulator);
         using var av = db.Factory.Als(Systemrollen.Arbeitsvorbereitung);
         using var vertrieb = db.Factory.Als(Systemrollen.Vertrieb);
-        await RichtpreisAsync(kalkulator, "PE1000", 5m);
+        await kalkulator.SetzeMaterialpreisAsync("PE1000", 5m);
         var artikel = await Vorartikel(kalkulator, "GL-500");
         async Task<JsonNode> Artikel(string nummer) => (await Get(av, $"{A}?nummer={nummer}")).Zeilen()[0]!;
         var a = await Artikel(artikel);
@@ -328,7 +323,7 @@ public sealed class KalkulationVersionenDatenbankTests(DatenbankFixture db) : IC
     {
         using var kalkulator = db.Factory.Als(Systemrollen.Kalkulator);
         using var vertrieb = db.Factory.Als(Systemrollen.Vertrieb);
-        await RichtpreisAsync(kalkulator, "PE1000", 5m);
+        await kalkulator.SetzeMaterialpreisAsync("PE1000", 5m);
         var artikel = await Vorartikel(vertrieb, "GL-600");
         async Task<JsonNode> Zeile() => (await Get(vertrieb, $"{V}?nummern={artikel}")).Zeilen().Single()!;
         var z = await Zeile();
@@ -347,7 +342,7 @@ public sealed class KalkulationVersionenDatenbankTests(DatenbankFixture db) : IC
         using var kalkulator = db.Factory.Als(Systemrollen.Kalkulator);
         using var vertrieb = db.Factory.Als(Systemrollen.Vertrieb);
         using var admin = db.Factory.Als(Systemrollen.Administrator);
-        await RichtpreisAsync(kalkulator, "PE1000", 5m);
+        await kalkulator.SetzeMaterialpreisAsync("PE1000", 5m);
         var k = await Post(kalkulator, K, Gleitleiste(await Vorartikel(kalkulator, "GL-700")), HttpStatusCode.Created);
         var nummer = k["nummer"]!.GetValue<int>();
         var waechter = db.Factory.Services.GetRequiredService<Fristenwaechter>();
@@ -398,24 +393,6 @@ public sealed class KalkulationVersionenDatenbankTests(DatenbankFixture db) : IC
         {
             await db.AusfuehrenAsync("update \"{p}ressourcen\".arbeitsplatz set maschinenstundensatz_euro = maschinenstundensatz_euro - 7 where nummer = '2101'");
         }
-    }
-
-    [DatenbankFact]
-    public async Task Richtpreis_wird_geprueft_protokolliert_und_ist_nur_fuer_den_Kalkulator_aenderbar()
-    {
-        using var kalkulator = db.Factory.Als(Systemrollen.Kalkulator);
-        using var av = db.Factory.Als(Systemrollen.Arbeitsvorbereitung);
-        const string P = $"{K}/richtpreise/POM-C";
-        await Put(av, P, new { preisEuro = 4m, version = 0 }, HttpStatusCode.Forbidden);
-        await Put(kalkulator, P, new { preisEuro = 0m, version = 0 }, HttpStatusCode.BadRequest);
-        await Put(kalkulator, P, new { preisEuro = 4m, stand = "2099-01-01", version = 0 }, HttpStatusCode.BadRequest);
-        await Put(kalkulator, $"{K}/richtpreise/GIBTSNICHT", new { preisEuro = 4m, version = 0 }, HttpStatusCode.NotFound);
-        var z = await Put(kalkulator, P, new { preisEuro = 7.35m, stand = "2026-01-15", version = 0 });
-        Assert.Equal((1, true), (Version(z), z["alt"]!.GetValue<bool>()));
-        await Put(kalkulator, P, new { preisEuro = 8m, version = 0 }, HttpStatusCode.Conflict);
-        await Put(kalkulator, P, new { preisEuro = (decimal?)null, version = 1 });
-        Assert.Null((await Get(av, $"{K}/richtpreise")).AsArray().Single(x => T(x!, "werkstoff") == "POM-C")!["richtpreisEuro"]);
-        Assert.Contains("7.35", (await Get(av, $"{P}/aenderungen")).ToJsonString(), StringComparison.Ordinal);
     }
 
     [DatenbankFact]

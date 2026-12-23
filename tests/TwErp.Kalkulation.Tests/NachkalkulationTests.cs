@@ -22,7 +22,7 @@ public class NachkalkulationTests
     /// <summary>Drehteil: 30 min rüsten, 1 min je Stück zu 60 €/h, C45 0,5 kg je Stück zu 2 €/kg.</summary>
     private static Kalkulationsauftrag Auftrag(Materialposition? material = null, Fremdbezug? fremd = null) => new("Buchse", 50, 0m, null,
         [new Arbeitsgang("0010", "Drehen", 30m, 1m, 30m, 30m), .. fremd is null ? Array.Empty<Arbeitsgang>() : [new Arbeitsgang("0020", "Brünieren", 0m, 0m, 0m, Fremd: fremd)]], [], [],
-        Materialpositionen: [material ?? new Materialposition("C45", Werkstoff: "1.0503", Form: "StangeRund", Mass1: 40m, Laenge: 50m, KgJeZuschnitt: 0.5m, PreisEuro: 2m, Preisherkunft: Preisherkunft.Richtpreis)],
+        Materialpositionen: [material ?? new Materialposition("C45", Werkstoff: "1.0503", Form: "StangeRund", Mass1: 40m, Laenge: 50m, KgJeZuschnitt: 0.5m, PreisEuro: 2m, Preisherkunft: Preisherkunft.Materialpreis)],
         Teil: new Teilbezug("100001", "A"), Staffelmengen: Alt);
 
     [Fact]
@@ -127,7 +127,7 @@ public class NachkalkulationTests
         var zurueck = Nachkalkulationsregeln.Abweichungen(bei, "A", Alt, G());
         var (mit, offen) = Nachkalkulationsregeln.Uebertragen(ohne, zurueck, G(), new Zielwerkstoff("C45", "1.0503", "C45", 7.85m, 2m, new(2026, 12, 1)));
         Assert.Empty(offen);
-        Assert.Equal((false, 2m, Preisherkunft.Richtpreis), (mit.Materialpositionen![0].Beigestellt, mit.Materialpositionen[0].PreisEuro, mit.Materialpositionen[0].Preisherkunft));
+        Assert.Equal((false, 2m, Preisherkunft.Materialpreis), (mit.Materialpositionen![0].Beigestellt, mit.Materialpositionen[0].PreisEuro, mit.Materialpositionen[0].Preisherkunft));
         // Ohne Richtpreis bleibt die Beistellung stehen und steht als offen da, statt mit 0 € zu rechnen.
         Assert.Single(Nachkalkulationsregeln.Uebertragen(ohne, zurueck, G(), null).Offen);
     }

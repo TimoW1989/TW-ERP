@@ -41,7 +41,7 @@ export function Wiederholteilkarte({ teil: w, onUebernehmen, onNeueVersion, onVe
         </table>
         {w.abweichungen.length > 0
           ? <ul className="tw-caption" aria-label="Abweichungen seit damals">{w.abweichungen.map((a) => <li key={a}>{a}</li>)}</ul>
-          : <p className="tw-caption">Sätze, Richtpreise und Schema sind unverändert.</p>}
+          : <p className="tw-caption">Sätze, Materialpreise und Schema sind unverändert.</p>}
       </div>
     </Card>
   )

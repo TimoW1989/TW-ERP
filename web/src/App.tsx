@@ -47,6 +47,7 @@ import { VereinbarungenPage } from './pages/VereinbarungenPage'
 import { VereinbarungPage } from './pages/VereinbarungPage'
 import { PreislistePage } from './pages/PreislistePage'
 import { PreislistenPage } from './pages/PreislistenPage'
+import { MaterialpreisePage } from './pages/MaterialpreisePage'
 import { RichtpreisePage } from './pages/RichtpreisePage'
 import { FremdleistungenPage } from './pages/FremdleistungenPage'
 import { ArbeitsgangfolgenPage } from './pages/ArbeitsgangfolgenPage'
@@ -399,6 +400,7 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'schichtmodelle': return <SchichtmodellePage onOpen={navigate} />
     case 'schnittwerte': return <SchnittwertePage />
     case 'richtpreise': return <RichtpreisePage />
+    case 'materialpreise': return <MaterialpreisePage />
     case 'fremdleistungen': return <FremdleistungenPage />
     case 'arbeitsgangfolgen': return <ArbeitsgangfolgenPage />
     case 'schemata': return <SchemataPage key={route.nurAnzeigen ? 'ks03' : 'ks02'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />

@@ -26,6 +26,10 @@ internal sealed class PreiseDbContext(DbContextOptions<PreiseDbContext> options,
 
     public DbSet<SammellaufEintrag> Sammellaeufe => Set<SammellaufEintrag>();
 
+    public DbSet<EinsatzpreisEintrag> Einsatzpreise => Set<EinsatzpreisEintrag>();
+
+    public DbSet<EinsatzuebernahmeEintrag> Einsatzuebernahmen => Set<EinsatzuebernahmeEintrag>();
+
     public DbSet<EinlesezuordnungEintrag> Einlesezuordnungen => Set<EinlesezuordnungEintrag>();
 
     /// <summary>Geänderte Listen melden, damit die Aufgabe zum Ablauf gleich folgt; gerechnet wird im Hintergrund. Eine neue Vorwarnzeit betrifft alle.</summary>
@@ -186,6 +190,44 @@ internal sealed class PreiseDbContext(DbContextOptions<PreiseDbContext> options,
             l.Property(x => x.Art).HasConversion<string>().HasMaxLength(20);
             l.Property(x => x.Wert).HasPrecision(18, 4);
             l.Property(x => x.Einheit).HasMaxLength(8);
+            l.Property(x => x.ErstelltVon).HasMaxLength(100).IsRequired();
+            l.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<EinsatzpreisEintrag>(z =>
+        {
+            z.ToTable("einsatzpreis");
+            z.HasKey(x => x.Id);
+            z.Property(x => x.Id).ValueGeneratedNever();
+            z.HasIndex(x => new { x.MandantNummer, x.Schluessel, x.GueltigAb }).IsUnique();
+            z.HasIndex(x => x.Artikel).HasFilter("artikel IS NOT NULL");
+            z.HasIndex(x => new { x.MandantNummer, x.Werkstoff });
+            z.HasOne<EinsatzuebernahmeEintrag>().WithMany().HasForeignKey(x => x.LaufId).OnDelete(DeleteBehavior.Restrict);
+            z.Property(x => x.Schluessel).HasMaxLength(200).IsRequired();
+            z.Property(x => x.Protokollschluessel).HasMaxLength(200).IsRequired();
+            z.Property(x => x.Artikel).HasMaxLength(Listenregeln.SchluesselMaxLaenge);
+            z.Property(x => x.Werkstoff).HasMaxLength(Listenregeln.SchluesselMaxLaenge);
+            z.Property(x => x.Sorte).HasMaxLength(Listenregeln.SchluesselMaxLaenge);
+            z.Property(x => x.Form).HasMaxLength(Listenregeln.SchluesselMaxLaenge);
+            z.Property(x => x.DickeVon).HasPrecision(12, 3);
+            z.Property(x => x.DickeBis).HasPrecision(12, 3);
+            z.Property(x => x.Einheit).HasMaxLength(8).IsRequired();
+            z.Property(x => x.Preismenge).HasPrecision(18, 6);
+            z.Property(x => x.Preis).HasPrecision(18, Einsatzpreisfindung.Stellen);
+            z.Property(x => x.Bemerkung).HasMaxLength(Einsatzregeln.BemerkungMaxLaenge);
+            z.Property(x => x.GeaendertVon).HasMaxLength(100).IsRequired();
+            z.Property(x => x.Version).IsConcurrencyToken();
+            z.HatSuchspalte(x => x.Suche, "protokollschluessel", "bemerkung");
+        });
+
+        modelBuilder.Entity<EinsatzuebernahmeEintrag>(l =>
+        {
+            l.ToTable("einsatzuebernahme");
+            l.HasKey(x => x.Id);
+            l.Property(x => x.Id).ValueGeneratedNever();
+            // Höchstens ein geltender Lauf je Mandant.
+            l.HasIndex(x => x.MandantNummer).IsUnique().HasFilter("zurueckgenommen_am IS NULL").HasDatabaseName("ix_einsatzuebernahme_aktiv");
+            l.Property(x => x.Quelle).HasMaxLength(100).IsRequired();
             l.Property(x => x.ErstelltVon).HasMaxLength(100).IsRequired();
             l.Property(x => x.Version).IsConcurrencyToken();
         });

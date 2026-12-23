@@ -24,7 +24,7 @@
 //   #/energiepreise → Energiepreise je Energieart (OP4E),
 //   #/preislisten[/<nr>[/<version>]] → Preislisten (VK12), #/preislisten-anzeigen[/<nr>[/<version>]] (VK13), #/preisliste-anlegen (VK11), #/preisauskunft (VK33), #/preisregeln (OVK1),
 //   #/preisliste-einlesen[/<nr>] → aus CSV, neu oder als neue Version, #/preislisten-druck/<nr>/<version> → Druckansicht, #/preise-aendern → Sammeländerung (VK15),
-//   #/vereinbarungen[/<nr>] → vereinbarte Preise (VK19),
+//   #/vereinbarungen[/<nr>] → vereinbarte Preise (VK19), #/materialpreise → Einkaufspreise des Materials (VK16),
 //   #/angebote[/<nr>[/<version>]] → Angebote (VA22), #/angebote-anzeigen[/<nr>[/<version>]] (VA23), #/angebot-anlegen → aus einer Anfrage (VA21),
 //   #/partner[/<nr>] → Geschäftspartner (BP02), #/partner-anzeigen[/<nr>] (BP03), #/partner-anlegen (BP01), #/partner-einlesen (BP08), #/kunden-zuordnen (BP09), #/bedingungen → Zahlungs- und Lieferbedingungen (OBB8),
 //   #/aufgaben → eigener Arbeitsvorrat (SBWP), #/automatiken → Automatiken, Fristen und Eskalation (SM36), #/belegvorlagen → Briefkopf und Textbausteine (OVT1),
@@ -58,6 +58,7 @@ export type Route =
   | { page: 'schema-anlegen'; vorlage?: string }
   | { page: 'kapazitaet' }
   | { page: 'richtpreise' }
+  | { page: 'materialpreise' }
   | { page: 'fremdleistungen' }
   | { page: 'arbeitsgangfolgen' }
   | { page: 'benutzer' }
@@ -133,6 +134,7 @@ const FEST: Record<string, Route> = {
   '/schichtmodelle': { page: 'schichtmodelle' },
   '/schnittwerte': { page: 'schnittwerte' },
   '/richtpreise': { page: 'richtpreise' },
+  '/materialpreise': { page: 'materialpreise' },
   '/fremdleistungen': { page: 'fremdleistungen' },
   '/arbeitsgangfolgen': { page: 'arbeitsgangfolgen' },
   '/schemata': { page: 'schemata' },
@@ -233,6 +235,7 @@ export const TCODES: Readonly<Record<string, Route>> = {
   VK12: { page: 'preislisten' },
   VK13: { page: 'preislisten', nurAnzeigen: true },
   VK15: { page: 'preise-aendern' },
+  VK16: { page: 'materialpreise' },
   VK19: { page: 'vereinbarungen' },
   VK33: { page: 'preisauskunft' },
   OVK1: { page: 'preisregeln' },
@@ -357,6 +360,7 @@ export function hrefFor(route: Route): string {
     case 'schichtmodelle': return '#/schichtmodelle'
     case 'schnittwerte': return '#/schnittwerte'
     case 'richtpreise': return '#/richtpreise'
+    case 'materialpreise': return '#/materialpreise'
     case 'fremdleistungen': return '#/fremdleistungen'
     case 'arbeitsgangfolgen': return '#/arbeitsgangfolgen'
     case 'schemata': return route.nurAnzeigen ? '#/schemata-anzeigen' : '#/schemata'
@@ -513,6 +517,7 @@ export function berechtigungFuer(route: Route): string | null {
     case 'anfrage-position': return 'kalkulation.kalkulation.aendern'
     case 'schnittwerte': return 'kalkulation.schnittwerte.sehen'
     case 'richtpreise': return 'kalkulation.richtpreis.sehen'
+    case 'materialpreise': return 'preise.einsatz.sehen'
     case 'fremdleistungen': return 'kalkulation.fremdleistung.sehen'
     case 'schemata':
     case 'schema': return 'kalkulation.schema.sehen'

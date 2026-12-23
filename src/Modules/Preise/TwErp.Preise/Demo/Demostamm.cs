@@ -39,6 +39,11 @@ internal static class Demostamm
         (new(Zuschlagsart.Materialteuerung, Zuschlagsbezug.JeKg, 0m, "100001", new("PE500", "Schwarz-Bunt"), new(2026, 1, 1)), "Demokunde 10001"),
     ];
 
+    /// <summary>Einkaufspreise in €/kg je Werkstoff, mit denen die Kalkulation rechnet; dieselben Werte wie die früheren Richtpreise.</summary>
+    public static IReadOnlyList<Einsatzpreiszeile> Einsatzpreise(DateOnly ab) =>
+        [.. new[] { ("1.0038", 1.10m), ("1.0503", 1.35m), ("1.4301", 4.20m), ("EN AW-6082", 4.60m), ("PE1000", 5.00m), ("PE500", 4.10m), ("PP-H", 3.90m) }
+            .Select(p => new Einsatzpreiszeile(null, new(p.Item1), "KG", 1m, p.Item2, ab))];
+
     private static Blattzeile Gruppe(int nr, string werkstoff, string sorte, decimal von, decimal bis, params (decimal Ab, decimal Preis)[] staffel) =>
         new(nr, null, null, new(werkstoff, sorte, "Platte", null, null, von, bis), "KG", 1m, [.. staffel.Select(s => new Staffelstufe(s.Ab, s.Preis))]);
 }

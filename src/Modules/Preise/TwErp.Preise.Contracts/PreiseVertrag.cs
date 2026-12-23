@@ -8,7 +8,7 @@ public enum Preisart
     /// <summary>Verkauf der Ware.</summary>
     Verkauf,
 
-    /// <summary>Material, das in der Bearbeitung eingesetzt wird. Listen dafür gibt es noch nicht; die Auskunft antwortet mit „kein Preis“.</summary>
+    /// <summary>Material, das in der Bearbeitung eingesetzt wird. Diese Preise liefert nur <see cref="IEinsatzpreisAuskunft"/>; die Preisauskunft antwortet mit „kein Preis“.</summary>
     Einsatzmaterial,
 }
 
@@ -238,4 +238,7 @@ public static class PreiseRechte
 
     /// <summary>Vereinbarungen anlegen und beenden.</summary>
     public const string VereinbarungAendern = "preise.vereinbarung.aendern";
+
+    /// <summary>Preise für Einsatzmaterial sehen: Einkaufspreise, also Kosten.</summary>
+    public const string EinsatzSehen = "preise.einsatz.sehen";
 }

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import type { Materialbedarf } from '../../lib/api'
+import type { Materialbedarf, Materialpreis } from '../../lib/api'
 import { formatDate } from '../../lib/datum'
-import { formatCurrency, formatNumber, parseNumber } from '../../lib/format'
+import { formatCurrency, formatNumber, preiswert } from '../../lib/format'
 import type { Feldfehler } from '../../lib/kalkulationFormular'
 import { getTeile, type Massfeld, type Materialauswahl } from '../../lib/kalkulationsteil'
 import {
@@ -11,8 +11,10 @@ import {
   leereMatZeile,
   massText,
   MENGENEINHEITEN,
+  preisWeichtAb,
+  setzeEinheit,
   setzePreis,
-  uebernimmRichtpreis,
+  uebernimmPreis,
   ZUSCHNITTEINHEITEN,
   type MatZeile,
   type Rohteilvorschlag,
@@ -28,10 +30,10 @@ const NEBENFELDER = ['mass2', 'mass3', 'endstaerke', 'dichte', 'kg'] as const
 
 /**
  * Materialpositionen: Zuschnitte aus Platte, Blech, Stange oder Rohr mit mehreren Teilen je Zuschnitt, dazu feste Mengen je Teil. Artikel
- * oder Werkstoff bringen Form, Dicke, Dichte und Richtpreis mit; Gewicht, ganze Zuschnitte und Kosten rechnet der Server. Kennt weder
+ * oder Werkstoff bringen Form, Dicke, Dichte und Materialpreis mit; Gewicht, ganze Zuschnitte und Kosten rechnet der Server. Kennt weder
  * Seite noch Laden: Zeilen und Bedarf kommen herein, Änderungen gehen über `aendern` hinaus.
  */
-export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, rohteil, onRohteil, feldfehler, details, nurLesen, richtpreise, vorgabe, zusatz, mitKaufteil = false }: {
+export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, rohteil, onRohteil, feldfehler, details, nurLesen, preise, materialpreise, vorgabe, zusatz, mitKaufteil = false }: {
   zeilen: readonly MatZeile[]
   aendern: (f: (zeilen: MatZeile[]) => MatZeile[]) => void
   /** Nummer eingegeben; die Seite sucht Artikel oder Werkstoff und füllt die Zeile. */
@@ -44,8 +46,10 @@ export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, ro
   feldfehler: Feldfehler
   details: boolean
   nurLesen: boolean
-  /** Darf die Richtpreise sehen (Verweis auf KA13). */
-  richtpreise: boolean
+  /** Heutiger Preis je Zeile (`key`); fehlt die Zeile, ist nicht gefragt. */
+  preise: Readonly<Record<number, Materialpreis | null>>
+  /** Darf die Materialpreise sehen (Verweis auf VK16). */
+  materialpreise: boolean
   /**
    * Schnellkalkulation: Solange nichts dasteht, nur der Knopf statt einer leeren Karte; eine neue Position beginnt mit dem Werkstoff des Artikels und der Form,
    * aus der man das Teil üblicherweise fertigt.
@@ -62,8 +66,9 @@ export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, ro
   const [offen, setOffen] = useState<Readonly<Record<number, boolean>>>({})
   const werkstoffe = auswahl?.werkstoffe ?? []
   const formen = auswahl?.formen ?? []
-  const preisHeute = (z: MatZeile) => werkstoffe.find((w) => w.nummer === z.werkstoff)?.richtpreisEuro ?? null
-  const veraltet = zeilen.filter((z) => z.herkunft === 'Richtpreis' && !z.beigestellt && preisHeute(z) !== null && preisHeute(z) !== parseNumber(z.preis || '0'))
+  const je = (einheit: string) => `€/${EINHEIT_TEXT[einheit] ?? einheit}`
+  const veraltet = zeilen.flatMap((z) => { const p = preise[z.key]; return preisWeichtAb(z, p) ? [{ z, p }] : [] })
+  const ohne = zeilen.flatMap((z) => { const p = preise[z.key]; return z.herkunft !== 'Manuell' && p?.meldung ? [{ z, meldung: p.meldung }] : [] })
 
   useLayoutEffect(() => {
     if (ziel.current === null || !bereich.current) return
@@ -111,17 +116,23 @@ export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, ro
       <div className="tw-form-row tw-material-leer">
         <button ref={knopf} type="button" className="tw-btn" onClick={hinzu}>Material hinzufügen</button>
         {zusatz}
-        <span className="tw-caption">{w ? `Zuschnitt aus ${w.bezeichnung} mit Gewicht und Richtpreis; sonst genügt der Betrag je Stück oben.` : 'Zuschnitt, Abschnitt oder Kaufteil mit Gewicht und Preis; sonst genügt der Betrag je Stück oben.'}</span>
+        <span className="tw-caption">{w ? `Zuschnitt aus ${w.bezeichnung} mit Gewicht und Materialpreis; sonst genügt der Betrag je Stück oben.` : 'Zuschnitt, Abschnitt oder Kaufteil mit Gewicht und Preis; sonst genügt der Betrag je Stück oben.'}</span>
       </div>
     )
   }
   return (
-    <Card title="Material" id="card-material" className="tw-material" actions={richtpreise ? <a className="tw-link" href={hrefFor({ page: 'richtpreise' })}>Richtpreise</a> : null}>
+    <Card title="Material" id="card-material" className="tw-material" actions={materialpreise ? <a className="tw-link" href={hrefFor({ page: 'materialpreise' })}>Materialpreise</a> : null}>
       {veraltet.length > 0 ? (
-        <MessageStrip tone="warning" title="Richtpreis geändert." actions={nurLesen ? undefined : (
-          <button type="button" className="tw-btn" onClick={() => aendern((alle) => alle.map((z) => (veraltet.some((v) => v.key === z.key) ? uebernimmRichtpreis(z, werkstoffe.find((w) => w.nummer === z.werkstoff)) : z)))}>Richtpreise übernehmen</button>
+        <MessageStrip tone="warning" title="Materialpreis hat sich geändert." actions={nurLesen ? undefined : (
+          <button type="button" className="tw-btn" onClick={() => aendern((alle) => alle.map((z) => { const neu = veraltet.find((v) => v.z.key === z.key); return neu ? uebernimmPreis(z, neu.p) : z }))}>{veraltet.length === 1 ? 'Neuen Preis übernehmen' : 'Neue Preise übernehmen'}</button>
         )}>
-          {veraltet.map((z) => `${z.bezeichnung}: ${z.preis} → ${formatNumber(preisHeute(z) ?? 0)} €/kg`).join('; ')}
+          {veraltet.map(({ z, p }) => `${z.bezeichnung}: ${z.preis} → ${preiswert(p.preisEuro)} ${je(p.einheit)}`).join('; ')}
+        </MessageStrip>
+      ) : null}
+      {ohne.length > 0 ? (
+        <MessageStrip tone="warning" title="Kein gültiger Materialpreis.">
+          {ohne.map(({ z, meldung }) => `${z.bezeichnung}: ${meldung}${z.preis.trim() ? ' Gerechnet ist mit dem bisherigen Preis.' : ''}`).join(' ')}
+          {' Preis eintragen oder unter „Materialpreise“ pflegen.'}
         </MessageStrip>
       ) : null}
       {zeilen.length > 0 ? (
@@ -159,7 +170,7 @@ export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, ro
             </thead>
             <tbody>
               {zeilen.map((z, i) => (
-                <Zeile key={z.key} z={z} nr={i + 1} {...{ formen, details, nurLesen, spalten, sucheMaterial }} bedarf={bedarf[i]}
+                <Zeile key={z.key} z={z} nr={i + 1} {...{ formen, details, nurLesen, spalten, sucheMaterial }} bedarf={bedarf[i]} heute={preise[z.key]}
                   offen={offen[z.key] ?? NEBENFELDER.some((f) => feldfehler[`mat-${z.key}-${f}`])}
                   onOffen={(o) => setOffen((x) => ({ ...x, [z.key]: o }))}
                   fehler={(f) => (feldfehler[`mat-${z.key}-${f}`] ? true : undefined)}
@@ -200,11 +211,16 @@ function useMaterialsuche(werkstoffe: Materialauswahl['werkstoffe']) {
   return suche
 }
 
-function Zeile({ z, nr, formen, bedarf: b, details, nurLesen, spalten, offen, onOffen, fehler, sucheMaterial, onMaterial, aendere, onEntfernen }: {
+/** Herkunft und Stichtag, z. B. „Materialpreis PE1000 ab 23.12.2026, Stichtag 24.12.2026“. */
+const preisquelle = (z: MatZeile) =>
+  [z.nachweis || (z.herkunft === 'Richtpreis' ? `Richtpreis${z.stand ? ` vom ${formatDate(z.stand)}` : ''}` : z.preis ? 'Materialpreis' : ''), z.stichtag ? `Stichtag ${formatDate(z.stichtag)}` : ''].filter(Boolean).join(', ') || null
+
+function Zeile({ z, nr, formen, bedarf: b, heute, details, nurLesen, spalten, offen, onOffen, fehler, sucheMaterial, onMaterial, aendere, onEntfernen }: {
   z: MatZeile
   nr: number
   formen: Materialauswahl['formen']
   bedarf?: Materialbedarf
+  heute?: Materialpreis | null
   details: boolean
   nurLesen: boolean
   spalten: number
@@ -256,7 +272,7 @@ function Zeile({ z, nr, formen, bedarf: b, details, nurLesen, spalten, offen, on
         {details ? (
           <>
             <td>{eingabe('preis', z.beigestellt ? '' : z.preis, 'Preis', (t) => (x) => setzePreis(x, t), z.beigestellt)}</td>
-            <td><Auswahlliste zelle aria-label={`Preis je, Material ${nr}`} value={z.einheit} onChange={(e) => aendere((x) => ({ ...setzePreis(x, x.preis), einheit: e.target.value }))} eintraege={zuschnitt ? ZUSCHNITTEINHEITEN : MENGENEINHEITEN} /></td>
+            <td><Auswahlliste zelle aria-label={`Preis je, Material ${nr}`} value={z.einheit} onChange={(e) => { const einheit = e.target.value; aendere((x) => setzeEinheit(x, einheit)) }} eintraege={zuschnitt ? ZUSCHNITTEINHEITEN : MENGENEINHEITEN} /></td>
             <td className="tw-end">{b?.kostenJeLos === undefined ? '–' : formatNumber(b.kostenJeLos)}</td>
           </>
         ) : null}
@@ -270,15 +286,17 @@ function Zeile({ z, nr, formen, bedarf: b, details, nurLesen, spalten, offen, on
               z.endstaerke.trim() && z.endstaerke !== z.masse.mass1 ? `gehobelt auf ${z.endstaerke} mm${b?.abtragMm ? ` (Abtrag ${formatNumber(b.abtragMm, 1)} mm)` : ''}` : null,
               b?.zuschnitte != null ? `${formatNumber(b.zuschnitte, 0)} ${b.zuschnitte === 1 ? 'Zuschnitt' : 'Zuschnitte'}${b.freiePlaetze ? `, ${b.freiePlaetze} Plätze frei` : ''}` : null,
               b?.einsatzKg != null ? `${formatNumber(b.einsatzKg, 3)} kg` : null,
-              z.beigestellt ? 'beigestellt' : details && z.herkunft === 'Richtpreis' ? `Richtpreis${z.stand ? ` vom ${formatDate(z.stand)}` : ''}` : details && z.stand ? `Preis von Hand vom ${formatDate(z.stand)}` : null,
+              z.beigestellt ? 'beigestellt' : details && z.herkunft !== 'Manuell' ? preisquelle(z) : details && z.stand ? `Preis von Hand vom ${formatDate(z.stand)}` : null,
             ].filter(Boolean).join(' · ') || (zuschnitt ? 'Artikel oder Werkstoff wählen, dann das Zuschnittmaß.' : z.bezeichnung.trim() ? '' : 'Artikel wählen oder Bezeichnung eintragen, dann Menge und Preis.')}
+            {details && z.folgt && heute?.hinweis ? ` · ${heute.hinweis}` : null}
             {' '}
+            {!nurLesen && details && z.herkunft === 'Manuell' && !z.preis.trim() && heute?.preisEuro != null ? <><button type="button" className="tw-link" onClick={() => aendere((x) => uebernimmPreis(x, heute))}>{`${preiswert(heute.preisEuro)} €/${EINHEIT_TEXT[heute.einheit] ?? heute.einheit} übernehmen`}</button>{' '}</> : null}
             <button type="button" className="tw-link" aria-expanded={offen} onClick={() => onOffen(!offen)}>{offen ? 'weniger' : 'mehr'}<span className="tw-visually-hidden">{` Angaben zu Material ${nr}`}</span></button>
           </p>
           {offen ? (
             <div className="tw-subfields">
               <span className="tw-subfield">Art
-                <Auswahlliste zelle className="tw-auswahl-m" aria-label={`Art, Material ${nr}`} value={zuschnitt ? z.form : 'Menge'} onChange={(e) => { const w = e.target.value; aendere((x) => (w === 'Menge' ? { ...x, art: 'Menge', form: '', endstaerke: '', einheit: 'STK' } : { ...x, art: 'Zuschnitt', form: w, endstaerke: '', einheit: x.art === 'Menge' ? 'KG' : x.einheit })) }}
+                <Auswahlliste zelle className="tw-auswahl-m" aria-label={`Art, Material ${nr}`} value={zuschnitt ? z.form : 'Menge'} onChange={(e) => { const w = e.target.value; aendere((x) => (w === 'Menge' ? setzeEinheit({ ...x, art: 'Menge', form: '', endstaerke: '' }, 'STK') : x.art === 'Menge' ? setzeEinheit({ ...x, art: 'Zuschnitt', form: w, endstaerke: '' }, 'KG') : { ...x, form: w, endstaerke: '' })) }}
                   eintraege={[...formen.map((f) => ({ wert: f.form, text: f.bezeichnung })), { wert: '', text: 'Zuschnitt, Gewicht von Hand' }, { wert: 'Menge', text: 'Menge je Teil' }]} />
               </span>
               {hat('mass2') ? neben('mass2', titel('mass2', 'Maß 2'), 'mm', mass('mass2', 'Maß 2')) : null}

@@ -228,6 +228,196 @@ namespace TwErp.Preise.Persistenz.Migrations
                     b.ToTable("einlesezuordnung", "preise");
                 });
 
+            modelBuilder.Entity("TwErp.Preise.Persistenz.EinsatzpreisEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Artikel")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("artikel");
+
+                    b.Property<string>("Bemerkung")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("bemerkung");
+
+                    b.Property<decimal?>("DickeBis")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("dicke_bis");
+
+                    b.Property<decimal?>("DickeVon")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("dicke_von");
+
+                    b.Property<string>("Einheit")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("einheit");
+
+                    b.Property<string>("Form")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("form");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<string>("GeaendertVon")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("geaendert_von");
+
+                    b.Property<DateOnly>("GueltigAb")
+                        .HasColumnType("date")
+                        .HasColumnName("gueltig_ab");
+
+                    b.Property<DateOnly?>("GueltigBis")
+                        .HasColumnType("date")
+                        .HasColumnName("gueltig_bis");
+
+                    b.Property<Guid?>("LaufId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lauf_id");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<decimal>("Preis")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("preis");
+
+                    b.Property<decimal>("Preismenge")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("preismenge");
+
+                    b.Property<string>("Protokollschluessel")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("protokollschluessel");
+
+                    b.Property<string>("Schluessel")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("schluessel");
+
+                    b.Property<string>("Sorte")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("sorte");
+
+                    b.Property<string>("Suche")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("suche")
+                        .HasComputedColumnSql("lower(translate(coalesce(protokollschluessel, '') || E'\\n' || coalesce(bemerkung, ''), U&'\\00d7,\\00d8\\00f8\\2300\\2205 \\00a0\\202f\\0009', U&'x.'))", true);
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<string>("Werkstoff")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("werkstoff");
+
+                    b.HasKey("Id")
+                        .HasName("pk_einsatzpreis");
+
+                    b.HasIndex("Artikel")
+                        .HasDatabaseName("ix_einsatzpreis_artikel")
+                        .HasFilter("artikel IS NOT NULL");
+
+                    b.HasIndex("LaufId")
+                        .HasDatabaseName("ix_einsatzpreis_lauf_id");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_einsatzpreis_mandant_nummer");
+
+                    b.HasIndex("Suche")
+                        .HasDatabaseName("ix_einsatzpreis_suche");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Suche"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Suche"), new[] { "gin_trgm_ops" });
+
+                    b.HasIndex("MandantNummer", "Werkstoff")
+                        .HasDatabaseName("ix_einsatzpreis_mandant_nummer_werkstoff");
+
+                    b.HasIndex("MandantNummer", "Schluessel", "GueltigAb")
+                        .IsUnique()
+                        .HasDatabaseName("ix_einsatzpreis_mandant_nummer_schluessel_gueltig_ab");
+
+                    b.ToTable("einsatzpreis", "preise");
+                });
+
+            modelBuilder.Entity("TwErp.Preise.Persistenz.EinsatzuebernahmeEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Anzahl")
+                        .HasColumnType("integer")
+                        .HasColumnName("anzahl");
+
+                    b.Property<DateTimeOffset>("ErstelltAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("erstellt_am");
+
+                    b.Property<string>("ErstelltVon")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("erstellt_von");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Quelle")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("quelle");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<DateTimeOffset?>("ZurueckgenommenAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("zurueckgenommen_am");
+
+                    b.HasKey("Id")
+                        .HasName("pk_einsatzuebernahme");
+
+                    b.HasIndex("MandantNummer")
+                        .IsUnique()
+                        .HasDatabaseName("ix_einsatzuebernahme_aktiv")
+                        .HasFilter("zurueckgenommen_am IS NULL");
+
+                    b.ToTable("einsatzuebernahme", "preise");
+                });
+
             modelBuilder.Entity("TwErp.Preise.Persistenz.EinstellungEintrag", b =>
                 {
                     b.Property<Guid>("Id")
@@ -935,6 +1125,15 @@ namespace TwErp.Preise.Persistenz.Migrations
                         .HasDatabaseName("ix_vereinbarung_mandant_nummer_kunde_artikel");
 
                     b.ToTable("vereinbarung", "preise");
+                });
+
+            modelBuilder.Entity("TwErp.Preise.Persistenz.EinsatzpreisEintrag", b =>
+                {
+                    b.HasOne("TwErp.Preise.Persistenz.EinsatzuebernahmeEintrag", null)
+                        .WithMany()
+                        .HasForeignKey("LaufId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_einsatzpreis_einsatzuebernahme_lauf_id");
                 });
 
             modelBuilder.Entity("TwErp.Preise.Persistenz.PreislisteEintrag", b =>

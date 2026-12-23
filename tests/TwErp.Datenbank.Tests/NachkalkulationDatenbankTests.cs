@@ -334,7 +334,7 @@ public sealed class NachkalkulationDatenbankTests(DatenbankFixture db) : IClassF
         var (vertrieb, kalkulator, m, _) = await Freigegeben("NM", Zuschnitt());
         using var _1 = vertrieb;
         using var _2 = kalkulator;
-        await Put(kalkulator, K + "/richtpreise/1.7225", new { preisEuro = 1.90m, stand = (string?)null, version = 0 });
+        await kalkulator.SetzeMaterialpreisAsync("1.7225", 1.90m);
         await Sichern(vertrieb, m, null, index: "offen", erwartet: HttpStatusCode.BadRequest);
         m = await Sichern(vertrieb, m, null, werkstoff: "42CrMo4", index: "B");
         Assert.Equal("Index A → B; Werkstoff C45 → 42CrMo4", Aenderungen(Pos(m)["nachkalkulation"]));

@@ -202,6 +202,7 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
             m.Property(x => x.Preisherkunft).HasConversion<string>().HasMaxLength(20);
             m.Property(x => x.KgJeZuschnitt).HasPrecision(18, 9);
             m.Property(x => x.Gewichtsweg).HasMaxLength(300);
+            m.Property(x => x.Preisnachweis).HasMaxLength(Materialpreise.NachweisMaxLaenge);
         });
 
         modelBuilder.Entity<RichtpreisEintrag>(r =>

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Folgen;
 using TwErp.Kalkulation.Persistenz.Anfragen;
 using TwErp.Material.Contracts;
@@ -28,14 +29,20 @@ internal static class Teilwerkstoff
         return angabe is null ? null : (angabe, null);
     }
 
-    public static async Task<Zielwerkstoff?> ZielAsync(string? position, ArtikelInfo? artikel, IServiceProvider dienste, CancellationToken ct)
+    /// <param name="rohteil">Position, die den Werkstoff bekommt: Form und Dicke bestimmen den Preis mit.</param>
+    public static async Task<Zielwerkstoff?> ZielAsync(string? position, ArtikelInfo? artikel, Materialposition? rohteil, IServiceProvider dienste, CancellationToken ct)
     {
         if (await LesenAsync(position, artikel, dienste, ct) is not var (angabe, stamm))
         {
             return null;
         }
-        var preis = (await Materialstamm.RichtpreiseAsync(dienste, [stamm?.Nummer], ct)).Values.FirstOrDefault();
-        return new(angabe, stamm?.Nummer, stamm?.Bezeichnung, stamm?.DichteGcm3, preis?.PreisEuro, preis?.Stand);
+        if (stamm is null)
+        {
+            return new(angabe, null);
+        }
+        var gesucht = (rohteil ?? new Materialposition("")) with { Artikel = null, Werkstoff = stamm.Nummer, DichteGcm3 = stamm.DichteGcm3, KgJeZuschnitt = null, Einheit = "KG", Beigestellt = false };
+        var preis = (await Materialpreise.FindenAsync([gesucht], dienste, ct))[0];
+        return new(angabe, stamm.Nummer, stamm.Bezeichnung, stamm.DichteGcm3, preis?.PreisEuro, preis?.Preisstand, preis?.Preisherkunft ?? Preisherkunft.Materialpreis, preis?.Preisnachweis, preis?.Preisstichtag, preis?.Meldung);
     }
 
     /// <summary>
