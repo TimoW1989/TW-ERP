@@ -177,18 +177,23 @@ export interface Staffelpreis {
   preisgrenze?: number | null
 }
 
+export interface FehlendeAngabe { text: string; sprungziel: string | null }
+
 export class ApiError extends Error {
   readonly status: number
   /** Feldfehler aus ValidationProblemDetails (errors), Schlüssel wie die JSON-Felder. */
   readonly fields: Readonly<Record<string, string>>
   /** Bei 409: die aktuelle Version auf dem Server, sofern bekannt. */
   readonly aktuelleVersion: number | null
-  constructor(status: number, message: string, fields: Record<string, string> = {}, aktuelleVersion: number | null = null) {
+  /** Angaben, ohne die der Server nicht weitermacht, einzeln und mit Sprungziel (`#/…`), wo es eines gibt. */
+  readonly fehlend: readonly FehlendeAngabe[]
+  constructor(status: number, message: string, fields: Record<string, string> = {}, aktuelleVersion: number | null = null, fehlend: readonly FehlendeAngabe[] = []) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.fields = fields
     this.aktuelleVersion = aktuelleVersion
+    this.fehlend = fehlend
   }
 }
 
@@ -229,8 +234,9 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
     let message = `Anfrage fehlgeschlagen (Status ${res.status}).`
     const fields: Record<string, string> = {}
     let aktuelleVersion: number | null = null
+    let fehlend: FehlendeAngabe[] = []
     try {
-      const problem = (await res.json()) as { detail?: unknown; title?: unknown; errors?: unknown; aktuelleVersion?: unknown }
+      const problem = (await res.json()) as { detail?: unknown; title?: unknown; errors?: unknown; aktuelleVersion?: unknown; fehlend?: unknown }
       if (typeof problem.detail === 'string' && problem.detail) message = problem.detail
       else if (typeof problem.title === 'string' && problem.title) message = problem.title
       if (problem.errors && typeof problem.errors === 'object') {
@@ -240,11 +246,12 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
         }
       }
       if (typeof problem.aktuelleVersion === 'number') aktuelleVersion = problem.aktuelleVersion
+      if (Array.isArray(problem.fehlend)) fehlend = problem.fehlend as FehlendeAngabe[]
     } catch {
       // kein JSON – Standardmeldung bleibt
     }
     if (res.status === 401 && !OHNE_ABMELDEMELDUNG.includes(url)) for (const h of [...abmeldeHoerer]) h()
-    throw new ApiError(res.status, message, fields, aktuelleVersion)
+    throw new ApiError(res.status, message, fields, aktuelleVersion, fehlend)
   }
   if (method === 'POST' && url === ANMELDUNG) anmeldestand++
   if (method !== 'GET') for (const h of [...schreibHoerer]) h()

@@ -13,7 +13,7 @@ test.describe('Launchpad', () => {
     await page.getByRole('button', { name: /^Module/ }).click()
     await expect(page.getByRole('navigation', { name: 'Pfad' })).toHaveText('StartseiteSystemModule SM01')
     await expect(page.getByRole('table', { name: 'Installierte Module' }).getByRole('cell', { name: 'Kalkulation', exact: true })).toBeVisible()
-    await expect(page.getByRole('list', { name: 'Geplante Module' }).getByRole('listitem')).toHaveCount(5)
+    await expect(page.getByRole('list', { name: 'Geplante Module' }).getByRole('listitem')).toHaveCount(4)
   })
 
   test('Kachel öffnet die Kalkulation', async ({ page }) => {

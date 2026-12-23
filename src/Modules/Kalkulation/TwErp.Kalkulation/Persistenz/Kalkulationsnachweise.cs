@@ -70,23 +70,79 @@ internal sealed class KalkulationAuskunft(KalkulationDbContext db) : IKalkulatio
     private IQueryable<KalkulationEintrag> Freigegebene => db.Kalkulationen.AsNoTracking().Where(k => k.Status == Versionsstatus.Freigegeben);
 
     public async Task<KalkulationInfo?> FreigegebeneAsync(int nummer, CancellationToken ct = default) =>
-        await Freigegebene.FirstOrDefaultAsync(k => k.Nummer == nummer, ct) is { } k ? Info(k) : null;
+        await Freigegebene.Include(k => k.Materialpositionen).FirstOrDefaultAsync(k => k.Nummer == nummer, ct) is { } k ? (await InfosAsync([k], ct))[0] : null;
 
     public async Task<KalkulationInfo?> LesenAsync(int nummer, int version, CancellationToken ct = default) =>
-        await db.Kalkulationen.AsNoTracking().FirstOrDefaultAsync(k => k.Nummer == nummer && k.Versionsnummer == version
-            && (k.Status == Versionsstatus.Freigegeben || k.Status == Versionsstatus.Abgeloest), ct) is { } k ? Info(k) : null;
+        await db.Kalkulationen.AsNoTracking().Include(k => k.Materialpositionen).FirstOrDefaultAsync(k => k.Nummer == nummer && k.Versionsnummer == version
+            && (k.Status == Versionsstatus.Freigegeben || k.Status == Versionsstatus.Abgeloest), ct) is { } k ? (await InfosAsync([k], ct))[0] : null;
 
     public async Task<IReadOnlyList<KalkulationInfo>> ZuArtikelAsync(string artikel, string? index = null, CancellationToken ct = default) =>
-        [.. (await Freigegebene.Where(k => k.Artikel == artikel && (index == null || k.Zeichnungsindex == index))
-            .OrderByDescending(k => k.FreigegebenAm).ThenByDescending(k => k.Nummer).ToListAsync(ct)).Select(Info)];
+        await InfosAsync(await Freigegebene.Include(k => k.Materialpositionen).Where(k => k.Artikel == artikel && (index == null || k.Zeichnungsindex == index))
+            .OrderByDescending(k => k.FreigegebenAm).ThenByDescending(k => k.Nummer).ToListAsync(ct), ct);
+
+    private async Task<List<KalkulationInfo>> InfosAsync(List<KalkulationEintrag> versionen, CancellationToken ct)
+    {
+        var nummern = versionen.Select(k => k.Nummer).Distinct().ToList();
+        if (nummern.Count == 0)
+        {
+            return [];
+        }
+        var partner = (await db.Set<PartnerzuordnungEintrag>().AsNoTracking().Where(z => z.Art == Partnerbezug.Kalkulation && nummern.Contains(z.Nummer)).Select(z => new { z.Nummer, z.Name, z.Partner }).ToListAsync(ct))
+            .ToLookup(z => (z.Nummer, z.Name), z => z.Partner);
+        var lieferzeiten = (await db.Anfragepositionen.AsNoTracking().Where(p => p.LieferzeitAt != null && p.Kalkulation != null && nummern.Contains(p.Kalkulation.Value))
+            .OrderByDescending(p => p.Anfrage).Select(p => new { Nummer = p.Kalkulation!.Value, p.LieferzeitAt }).ToListAsync(ct)).ToLookup(p => p.Nummer, p => p.LieferzeitAt);
+        // Aus einer Anfrage kalkuliert: Der Kunde steht dort mit Nummer, eine eigene Zuordnung (BP09) gibt es nur für früher als Text erfasste.
+        var ausAnfragen = (await db.Anfragepositionen.AsNoTracking().Where(p => p.Kalkulation != null && nummern.Contains(p.Kalkulation.Value))
+            .Join(db.Anfragen.AsNoTracking().Where(a => a.Partner != null), p => p.AnfrageId, a => a.Id, (p, a) => new { Nummer = p.Kalkulation!.Value, a.Kunde, a.Partner, Anfrage = a.Nummer })
+            .OrderByDescending(x => x.Anfrage).ToListAsync(ct)).ToLookup(x => (x.Nummer, x.Kunde), x => x.Partner);
+        string? Partner(KalkulationEintrag k) => k.Kunde is { } kunde ? partner[(k.Nummer, kunde)].FirstOrDefault() ?? ausAnfragen[(k.Nummer, kunde)].FirstOrDefault() : null;
+        return versionen.ConvertAll(k => Info(k) with { Partner = Partner(k), LieferzeitAt = lieferzeiten[k.Nummer].FirstOrDefault() });
+    }
 
     private static KalkulationInfo Info(KalkulationEintrag k)
     {
         var s = k.LeseSchnappschuss() ?? throw new InvalidOperationException($"Kalkulation {k.Kennung} ist freigegeben, hat aber keinen Schnappschuss.");
         return new(k.Nummer, k.Versionsnummer, k.Status == Versionsstatus.Abgeloest, k.Bezeichnung, k.Artikel ?? "", k.Zeichnungsindex ?? "", k.Kunde, s.Preiseinheit, s.Losgroesse,
-            [.. (s.Staffel ?? []).Select(x => new KalkulierteStaffel(x.Losgroesse, x.PreisJePreiseinheit, x.Positionswert, x.Herstellkosten, x.Preisgrenze))],
+            [.. (s.Staffel ?? []).Select(x => new KalkulierteStaffel(x.Losgroesse, x.PreisJePreiseinheit, x.Positionswert, x.Herstellkosten, x.Preisgrenze) { VerkaufspreisUngerundet = x.VerkaufspreisExakt })],
             [.. (s.Ergebnis?.EinmalkostenSeparat ?? []).Select(e => new KalkulierteEinmalkosten(e.Art.ToString(), e.Bezeichnung, e.Eigentum.ToString(), e.Angebotswert))],
-            k.FreigegebenAm ?? k.GeaendertAm, k.FreigegebenVon ?? "");
+            k.FreigegebenAm ?? k.GeaendertAm, k.FreigegebenVon ?? "")
+        {
+            Preisstand = k.Materialpositionen.Min(m => m.Preisstand),
+            MaterialgewichtKg = Einsatzgewicht(s),
+        };
+    }
+
+    /// <summary>Unbekanntes Gewicht eines Materials macht die Summe unbekannt, nie kleiner.</summary>
+    internal static decimal? Einsatzgewicht(Domain.Schnappschuss s) =>
+        s.Ergebnis?.Material is { Count: > 0 } material && s.Losgroesse > 0 && material.All(m => m.EinsatzKg is not null) ? material.Sum(m => m.EinsatzKg!.Value) / s.Losgroesse : null;
+}
+
+/// <summary>Vertrag <see cref="IAnfragemappe"/>: Mappe ohne Preise und Kosten, mit dem Stand, den KA22 zeigt.</summary>
+internal sealed class AnfragemappeAuskunft(KalkulationDbContext db) : IAnfragemappe
+{
+    public async Task<Mappeninfo?> LesenAsync(int nummer, CancellationToken ct = default)
+    {
+        if (await db.Anfragen.AsNoTracking().FirstOrDefaultAsync(a => a.Nummer == nummer, ct) is not { } a)
+        {
+            return null;
+        }
+        var positionen = await db.Anfragepositionen.AsNoTracking().Where(p => p.AnfrageId == a.Id).OrderBy(p => p.Position).ToListAsync(ct);
+        var kalkulationen = positionen.Select(p => p.Kalkulation).OfType<int>().Distinct().ToList();
+        var freigegeben = await db.Kalkulationen.AsNoTracking().Where(k => kalkulationen.Contains(k.Nummer) && k.Status == Versionsstatus.Freigegeben)
+            .Select(k => new { k.Nummer, k.Versionsnummer }).ToDictionaryAsync(k => k.Nummer, k => k.Versionsnummer, ct);
+        return new(a.Nummer, Enum.Parse<Mappenstatus>(a.Status.ToString()), a.Kunde, a.Partner, a.Kundenreferenz, a.Eingang, a.Angebotsfrist, a.Wunschtermin, a.VertriebId, a.Vertrieb,
+            positionen.ConvertAll(p =>
+            {
+                var v = p.Vorgabe(a);
+                return new Mappenposition(p.Position, p.Artikel, p.Zeichnungsindex, Zeichnungsindex.IstOffen(p.Zeichnungsindex), p.Zeichnungsnummer, p.Bezeichnung, p.KundenSachnummer, p.Werkstoff,
+                    v.Staffelmengen, v.Hauptmenge, p.Wunschtermin ?? a.Wunschtermin, p.LieferzeitAt, Enum.Parse<Mappenpositionsstatus>(p.Status.ToString()), p.Kalkulation,
+                    p.Kalkulation is { } k && freigegeben.TryGetValue(k, out var version) ? version : null,
+                    p.Stand == Positionsstand.NichtMachbar ? Positionsregeln.Grundtext(Positionsregeln.Ablehnungsgruende, p.Ablehnungsgrund, p.Ablehnungstext) : null)
+                {
+                    Oberflaeche = p.Oberflaeche,
+                    GewichtKg = p.GewichtKg,
+                };
+            }));
     }
 }
 

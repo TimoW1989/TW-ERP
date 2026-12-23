@@ -1,0 +1,136 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
+using TwErp.Angebot.Domain;
+using TwErp.Kernel.Data;
+using TwErp.Kernel.Data.Kern;
+using TwErp.Kernel.Data.Suche;
+using TwErp.Kernel.Persistenz;
+using TwErp.Kernel.Tenancy;
+
+namespace TwErp.Angebot.Persistenz;
+
+/// <summary>Angebote im Schema <c>angebot</c>, je Mandant gefiltert.</summary>
+internal sealed class AngebotDbContext(DbContextOptions<AngebotDbContext> options, DatenbankOptionen datenbank, IMandantKontext mandant)
+    : ModulDbContext(options, datenbank, mandant, AngebotModule.Kennung)
+{
+    public DbSet<AngebotEintrag> Angebote => Set<AngebotEintrag>();
+
+    public DbSet<PositionEintrag> Positionen => Set<PositionEintrag>();
+
+    public DbSet<MengenzeileEintrag> Mengenzeilen => Set<MengenzeileEintrag>();
+
+    public DbSet<EinstellungEintrag> Einstellungen => Set<EinstellungEintrag>();
+
+    protected override void KonfiguriereModell(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<AngebotEintrag>(a =>
+        {
+            a.ToTable("angebot");
+            a.HasKey(x => x.Id);
+            a.HasIndex(x => new { x.MandantNummer, x.Nummer, x.Versionsnummer }).IsUnique();
+            // Je Nummer höchstens ein Entwurf: Zwei gleichzeitige „Neue Version“ ergeben nicht zwei.
+            a.HasIndex(x => new { x.MandantNummer, x.Nummer }).IsUnique().HasFilter("status = 'Entwurf'").HasDatabaseName("ix_angebot_entwurf");
+            a.HasIndex(x => new { x.MandantNummer, x.Partner });
+            a.HasIndex(x => new { x.MandantNummer, x.Anfrage });
+            a.HasIndex(x => new { x.MandantNummer, x.Status, x.GueltigBis });
+            a.Ignore(x => x.Kennung);
+            a.Ignore(x => x.Geordnet);
+            a.Property(x => x.Nummer).HasMaxLength(Angebotsregeln.NummerMaxLaenge).IsRequired();
+            a.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            a.Property(x => x.Partner).HasMaxLength(Angebotsregeln.NummerMaxLaenge);
+            a.Property(x => x.Kunde).HasMaxLength(Angebotsregeln.KundeMaxLaenge).IsRequired();
+            a.Property(x => x.Kundenreferenz).HasMaxLength(Angebotsregeln.ReferenzMaxLaenge);
+            a.Property(x => x.Betreuer).HasMaxLength(Angebotsregeln.NameMaxLaenge);
+            a.Property(x => x.Sprache).HasMaxLength(2).IsRequired();
+            a.Property(x => x.Waehrung).HasMaxLength(3).IsRequired();
+            a.Property(x => x.Anschrift).HasMaxLength(Angebotsregeln.AnschriftMaxLaenge).IsRequired();
+            a.Property(x => x.Ansprechpartner).HasMaxLength(Angebotsregeln.NameMaxLaenge);
+            a.Property(x => x.AnsprechpartnerEMail).HasMaxLength(Angebotsregeln.EmpfaengerMaxLaenge);
+            a.Property(x => x.Zahlungsbedingung).HasMaxLength(Angebotsregeln.BedingungMaxLaenge);
+            a.Property(x => x.Lieferbedingung).HasMaxLength(Angebotsregeln.BedingungMaxLaenge);
+            a.Property(x => x.Steuerfall).HasMaxLength(20);
+            a.Property(x => x.Kopftext).HasMaxLength(Angebotsregeln.BelegtextMaxLaenge);
+            a.Property(x => x.Fusstext).HasMaxLength(Angebotsregeln.BelegtextMaxLaenge);
+            a.Property(x => x.Steuersatz).HasPrecision(5, 2);
+            a.Property(x => x.Netto).HasPrecision(18, 2);
+            a.Property(x => x.Angebotswert).HasPrecision(18, 2);
+            a.Property(x => x.Steuer).HasPrecision(18, 2);
+            a.Property(x => x.Endbetrag).HasPrecision(18, 2);
+            a.Property(x => x.Pruefsumme).HasMaxLength(64);
+            a.Property(x => x.AusgegebenVon).HasMaxLength(Angebotsregeln.NameMaxLaenge);
+            a.Property(x => x.Versandweg).HasConversion<string>().HasMaxLength(20);
+            a.Property(x => x.Versandempfaenger).HasMaxLength(Angebotsregeln.EmpfaengerMaxLaenge);
+            a.Property(x => x.VersendetVon).HasMaxLength(Angebotsregeln.NameMaxLaenge);
+            a.Property(x => x.Aenderungsgrund).HasMaxLength(Angebotsregeln.GrundMaxLaenge);
+            a.Property(x => x.Verwerfungsgrund).HasMaxLength(Angebotsregeln.GrundMaxLaenge);
+            a.Property(x => x.ErstelltVon).HasMaxLength(Angebotsregeln.NameMaxLaenge).IsRequired();
+            a.Property(x => x.Version).IsConcurrencyToken();
+            a.HatSuchspalte(x => x.Suche, "nummer", "kunde", "partner", "kundenreferenz", "anfrage::text");
+            a.HasMany(x => x.Positionen).WithOne().HasForeignKey(p => p.AngebotId).OnDelete(DeleteBehavior.Cascade);
+            a.HasMany(x => x.Mengenzeilen).WithOne().HasForeignKey(m => m.AngebotId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PositionEintrag>(p =>
+        {
+            p.ToTable("position");
+            p.HasKey(x => x.Id);
+            // Schlüssel vergibt die Anwendung: Neue Zeilen an einem geladenen Angebot sind sonst für EF geänderte.
+            p.Property(x => x.Id).ValueGeneratedNever();
+            p.HasIndex(x => x.AngebotId);
+            p.HasIndex(x => new { x.Artikel, x.ArtikelIndex }).HasFilter("artikel IS NOT NULL");
+            p.HasIndex(x => x.Kalkulation).HasFilter("kalkulation IS NOT NULL");
+            p.Property(x => x.Art).HasConversion<string>().HasMaxLength(20);
+            p.Property(x => x.Artikel).HasMaxLength(Angebotsregeln.SchluesselMaxLaenge);
+            p.Property(x => x.ArtikelIndex).HasMaxLength(Angebotsregeln.SchluesselMaxLaenge);
+            p.Property(x => x.Zeichnungsnummer).HasMaxLength(Angebotsregeln.SchluesselMaxLaenge);
+            p.Property(x => x.KundenSachnummer).HasMaxLength(Angebotsregeln.SchluesselMaxLaenge);
+            p.Property(x => x.Bezeichnung).HasMaxLength(Angebotsregeln.BezeichnungMaxLaenge).IsRequired();
+            p.Property(x => x.Artikelart).HasMaxLength(Angebotsregeln.SchluesselMaxLaenge);
+            p.Property(x => x.Werkstoff).HasMaxLength(Angebotsregeln.AngabeMaxLaenge);
+            p.Property(x => x.Oberflaeche).HasMaxLength(Angebotsregeln.AngabeMaxLaenge);
+            p.Property(x => x.GewichtKg).HasPrecision(14, 6);
+            p.Property(x => x.Text).HasMaxLength(Angebotsregeln.PositionstextMaxLaenge);
+            p.Property(x => x.Preisgrund).HasMaxLength(Angebotsregeln.GrundMaxLaenge);
+        });
+
+        modelBuilder.Entity<MengenzeileEintrag>(m =>
+        {
+            m.ToTable("mengenzeile");
+            m.HasKey(x => x.Id);
+            m.Property(x => x.Id).ValueGeneratedNever();
+            m.HasIndex(x => x.AngebotId);
+            m.HasOne<PositionEintrag>().WithMany().HasForeignKey(x => x.PositionId).OnDelete(DeleteBehavior.Cascade);
+            m.Ignore(x => x.Kurztext);
+            m.Ignore(x => x.Abweichend);
+            m.Property(x => x.Menge).HasPrecision(18, 6);
+            m.Property(x => x.Einheit).HasMaxLength(8).IsRequired();
+            // Ohne Grenze: Der ungerundete Preis soll beim Wechsel der Preiseinheit genau derselbe sein.
+            m.Property(x => x.Grundpreis).HasColumnType("numeric");
+            m.Property(x => x.Ausgangspreis).HasPrecision(18, 2);
+            m.Property(x => x.Nachlass).HasPrecision(7, 4);
+            m.Property(x => x.Preis).HasPrecision(18, 2);
+            m.Property(x => x.Wert).HasPrecision(18, 2);
+        });
+
+        modelBuilder.Entity<EinstellungEintrag>(e =>
+        {
+            e.ToTable("einstellung");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.MandantNummer).IsUnique();
+            e.Ignore(x => x.Grenzen);
+            e.Property(x => x.Steuersatz).HasPrecision(5, 2);
+            e.Property(x => x.FreigabeAbWert).HasPrecision(18, 2);
+            e.Property(x => x.FreigabeAbNachlass).HasPrecision(5, 2);
+            e.Property(x => x.Version).IsConcurrencyToken();
+        });
+    }
+}
+
+/// <summary>Für <c>dotnet ef</c>: Modell ohne Datenbankverbindung.</summary>
+internal sealed class AngebotDesignTimeFactory : IDesignTimeDbContextFactory<AngebotDbContext>
+{
+    public AngebotDbContext CreateDbContext(string[] args) => new(
+        new DbContextOptionsBuilder<AngebotDbContext>().UseNpgsql(DesignZeit.Verbindung).Options,
+        new DatenbankOptionen(DesignZeit.Verbindung),
+        new MandantKontext());
+}

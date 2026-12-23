@@ -392,6 +392,8 @@ dotnet ef migrations add <Name> --project src/Modules/Partner/TwErp.Partner --st
 dotnet ef migrations add <Name> --project src/Modules/Druck/TwErp.Druck --startup-project src/Modules/Druck/TwErp.Druck --context DruckDbContext --output-dir Persistenz/Migrations
 # Preise (Schema preise)
 dotnet ef migrations add <Name> --project src/Modules/Preise/TwErp.Preise --startup-project src/Modules/Preise/TwErp.Preise --context PreiseDbContext --output-dir Persistenz/Migrations
+# Angebot (Schema angebot)
+dotnet ef migrations add <Name> --project src/Modules/Angebot/TwErp.Angebot --startup-project src/Modules/Angebot/TwErp.Angebot --context AngebotDbContext --output-dir Persistenz/Migrations
 ```
 
 `migrations add` braucht keine Datenbank. Der Architekturtest `Migrationen_passen_zum_Modell`
@@ -912,6 +914,22 @@ Andere Module fragen über `IPreisAuskunft.PreisAsync`; das Ergebnis trägt Prei
 - **Größere Menge billiger:** `Belegregeln.Mengenvorteile` ist ein interner Hinweis und gehört nie auf ein Dokument. `Belegposition.Groessere` trägt die Kandidaten dorthin; wer den Positionswert ändert, rechnet
   sie um oder leert sie.
 - **Reihenfolge:** Preis → Rundung → Positionswert → Mindestpreis der Zeile → Zuschläge je Position → Warenwert → Zuschläge auf den Beleg → Mindestauftragswert (misst nur den Warenwert).
+
+### Angebote (`angebot`)
+
+Kosten kennt das Modul nicht: Es liest über `IKalkulationAuskunft` nur Verkaufspreise und separate Einmalkosten, und auch das nur mit `kalkulation.kalkulation.sehen`. Ein neues Feld an einer Antwort
+hier darf nie aus `Herstellkosten` oder `Preisgrenze` kommen. Der Browser rechnet nicht: `/rechnen` geht denselben Weg wie das Sichern. Regeln im [Konzept](konzepte/angebot.md).
+
+| Methode | Pfad unter `/api/angebot` | Antwort |
+|---|---|---|
+| GET | `/angebote?suche=&status=&anfrage=&kunde=` | seitenweise, je Version eine Zeile; ohne `status` nur laufende (`angebot.angebot.sehen`) |
+| POST | `/angebote` | `{ anfrage, trotzdem? }` → Entwurf aus der Mappe; 409 mit `angebot`, wenn schon eines läuft (`angebot.angebot.anlegen`) |
+| GET | `/angebote/{id}`, `/angebote/nummer/{nummer}?version=`, `…/aenderungen` | ohne Version die neueste, die nicht verworfen ist |
+| PUT, POST | `/angebote/{id}`, `/{id}/rechnen` | Entwurf sichern oder nur rechnen. Preis null = kalkuliert, Nachlass in %, Kopf- und Fußtext null = Textbaustein (`angebot.angebot.aendern`; Preis, Nachlass, freie Position: `angebot.preis.aendern`) |
+| POST | `/angebote/{id}/kundendaten`, `/anfrageposition`, `/positionen/{pid}/neue-kalkulation` | Angaben neu holen, jeweils `{ version, … }` |
+| POST | `/angebote/{id}/version`, `/verwerfen` | neuer Entwurf als Kopie; Entwurf mit Grund beenden |
+| GET, POST | `/angebote/{id}/vorschau`, `/ausgeben`, `/versendet` | PDF mit Aufdruck; PDF ablegen und Version festschreiben; Weg und Empfänger melden, löst frühere Versionen ab (`angebot.angebot.ausgeben`) |
+| GET, PUT | `/einstellung` | Gültigkeit, Endbetrag mit Umsatzsteuer, Freigabegrenzen (bis Paket 3 nur Hinweis); noch ohne Seite (`angebot.einstellung.aendern`) |
 
 ### Lizenzhinweise
 

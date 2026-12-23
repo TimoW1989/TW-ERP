@@ -1,6 +1,7 @@
 // Anzeige des Änderungsprotokolls: fachliche Bezeichnungen statt Eigenschaftsnamen, Werte deutsch mit Einheit.
 import type { AenderungFeld, Schemazeilenvorgabe } from './api'
 import { STATUS_TEXT as AUFGABENSTATUS } from './aufgaben'
+import { ANGEBOTSSTATUS, VERSANDWEG } from './angebot'
 import { formatDate } from './datum'
 import { formatNumber } from './format'
 import { BASIS_TEXT, ZEITBEZUG_TEXT } from './kalkulationFormular'
@@ -121,7 +122,7 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   JeLos: f('fällt je Los an'),
   Eigentum: f('Eigentum', undefined, { Eigen: 'eigen' }),
   // Kalkulationsschema
-  Status: f('Status', undefined, { ...VERSIONSSTATUS, ...AUFGABENSTATUS, ...STATUS_TEXT, ...ARTIKELSTATUS }),
+  Status: f('Status', undefined, { Versendet: ANGEBOTSSTATUS.Versendet.text, ...VERSIONSSTATUS, ...AUFGABENSTATUS, ...STATUS_TEXT, ...ARTIKELSTATUS }),
   GueltigAb: f('Gültig ab'),
   Vorgabe: f('Vorgabe für neue Kalkulationen'),
   Typ: f('Art', undefined, ZEILENTYP_TEXT),
@@ -167,6 +168,29 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   Mindermenge: f('Unter dem Mindestauftragswert', undefined, MINDERMENGE_TEXT),
   Mindermengenpauschale: f('Pauschale Mindermenge', '€'),
   ImBeleg: f('Eigene Zeile im Beleg'),
+  // Angebot
+  Anfrage: f('Anfrage'),
+  Angebotsdatum: f('Angebotsdatum'),
+  Anschrift: f('Anschrift'),
+  Ansprechpartner: f('Zu Händen'),
+  AnsprechpartnerEMail: f('E-Mail des Ansprechpartners'),
+  Zahlungsbedingung: f('Zahlung'),
+  Lieferbedingung: f('Lieferung'),
+  Kopftext: f('Text vor den Positionen'),
+  Fusstext: f('Text nach den Positionen'),
+  Netto: f('Summe netto', '€'),
+  Pruefsumme: f('Prüfsumme des PDF'),
+  Versandweg: f('Versandweg', undefined, VERSANDWEG),
+  Versandempfaenger: f('Versendet an'),
+  Ausgangspreis: f('kalkulierter Preis', '€'),
+  Nachlass: f('Nachlass', '%'),
+  Wert: f('Wert', '€'),
+  Preisgrund: f('Preis kommt aus'),
+  Kalkulationsversion: f('Version der Kalkulation'),
+  GueltigkeitTage: f('Gültigkeit', 'Tage'),
+  EndbetragAusweisen: f('Endbetrag ausweisen'),
+  FreigabeAbWert: f('Freigabe ab Angebotswert', '€'),
+  FreigabeAbNachlass: f('Freigabe ab Nachlass', '%'),
   // Artikel, Nummernkreis
   Vorlage: f('Vorlage'),
   Altnummer: f('Altnummer'),

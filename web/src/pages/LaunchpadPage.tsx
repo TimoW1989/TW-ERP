@@ -26,6 +26,7 @@ const GRUPPEN: Gruppe[] = [
       { title: 'Preisauskunft', sub: 'Verkaufspreis je Kunde, mit Herkunft', tcode: 'VK33', route: { page: 'preisauskunft' } },
       // Anlegen (VK11) aus der Liste.
       { title: 'Preislisten', sub: 'Standardpreise und Preisblätter der Kunden', tcode: 'VK12', route: { page: 'preislisten' } },
+      { title: 'Angebote', sub: 'Aus Anfragen anlegen, Staffel und Nachlass, PDF', tcode: 'VA22', route: { page: 'angebote' } },
     ],
   },
   {

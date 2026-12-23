@@ -66,6 +66,13 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/druck/bankverbindungen"] = KleinerStamm,
         ["/api/druck/bankverbindungen/aenderungen"] = Protokoll,
 
+        ["/api/angebot/stamm"] = Fest,
+        ["/api/angebot/angebote/nummer/{nummer}"] = "ein Objekt mit höchstens 600 Positionen",
+        ["/api/angebot/angebote/{id:guid}"] = "ein Objekt mit höchstens 600 Positionen",
+        ["/api/angebot/angebote/{id:guid}/vorschau"] = "ein PDF",
+        ["/api/angebot/angebote/{id:guid}/aenderungen"] = Protokoll,
+        ["/api/angebot/einstellung"] = EinObjekt,
+
         ["/api/kalkulation/{id:guid}"] = EinObjekt,
         ["/api/kalkulation/{id:guid}/freigabevorschau"] = "eine Zeile je offenem Teil einer Baugruppe; Freigeben braucht alle auf einmal",
         ["/api/kalkulation/{id:guid}/aenderungen"] = Protokoll,

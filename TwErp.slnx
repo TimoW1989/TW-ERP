@@ -6,6 +6,7 @@
     <Project Path="src/Host/TwErp.Host/TwErp.Host.csproj" />
     <Project Path="src/Kernel/TwErp.Kernel.Data/TwErp.Kernel.Data.csproj" />
     <Project Path="src/Kernel/TwErp.Kernel/TwErp.Kernel.csproj" />
+    <Project Path="src/Modules/Angebot/TwErp.Angebot/TwErp.Angebot.csproj" />
     <Project Path="src/Modules/Dms/TwErp.Dms.Contracts/TwErp.Dms.Contracts.csproj" />
     <Project Path="src/Modules/Dms/TwErp.Dms/TwErp.Dms.csproj" />
     <Project Path="src/Modules/Druck/TwErp.Druck.Contracts/TwErp.Druck.Contracts.csproj" />
@@ -24,6 +25,7 @@
     <Project Path="src/Modules/Vorgang/TwErp.Vorgang/TwErp.Vorgang.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/TwErp.Angebot.Tests/TwErp.Angebot.Tests.csproj" />
     <Project Path="tests/TwErp.ArchitectureTests/TwErp.ArchitectureTests.csproj" />
     <Project Path="tests/TwErp.Betrieb.Tests/TwErp.Betrieb.Tests.csproj" />
     <Project Path="tests/TwErp.Datenbank.Tests/TwErp.Datenbank.Tests.csproj" />

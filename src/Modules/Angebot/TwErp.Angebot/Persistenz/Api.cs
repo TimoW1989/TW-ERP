@@ -1,0 +1,108 @@
+using TwErp.Angebot.Domain;
+using TwErp.Kalkulation.Contracts;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Partner.Contracts;
+
+namespace TwErp.Angebot.Persistenz;
+
+// Ein- und Ausgaben der API unter /api/angebot. Kein record trägt Kosten, Zuschläge, Rechenweg oder die Preisgrenze der Kalkulation: Was hier nicht
+// steht, kann auch mit falschen Rechten niemand sehen. Eingaben sind nullable, damit fehlende Felder eine Meldung am Feld bekommen.
+
+/// <param name="Trotzdem">Auch wenn es zu dieser Anfrage schon ein laufendes Angebot gibt.</param>
+internal sealed record AnlegenEingabe(int? Anfrage = null, bool Trotzdem = false);
+
+/// <summary>Mengenzeile. Mit <paramref name="Nachlass"/> rechnet der Server den Preis, sonst gilt <paramref name="Preis"/>, ohne beides der kalkulierte.</summary>
+/// <param name="Id">Vorhandene Zeile; fehlt bei neuen.</param>
+internal sealed record MengenzeileEingabe(Guid? Id = null, decimal? Menge = null, string? Einheit = null, int? Preiseinheit = null, decimal? Preis = null, decimal? Nachlass = null);
+
+/// <param name="Id">Vorhandene Position; neue sind frei oder Text, kalkulierte kommen aus der Anfrage. Die Reihenfolge der Eingabe ist die des Belegs.</param>
+internal sealed record PositionEingabe(Guid? Id = null, Angebotspositionsart? Art = null, int? Nummer = null, string? Bezeichnung = null, string? Text = null, string? Zeichnungsnummer = null,
+    string? Index = null, string? KundenSachnummer = null, int? LieferzeitAt = null, string? Preisgrund = null, IReadOnlyList<MengenzeileEingabe>? Mengen = null, string? Werkstoff = null, string? Oberflaeche = null,
+    decimal? GewichtKg = null);
+
+/// <param name="Kopftext">null = Vorgabetext; er folgt dann den Angaben im Kopf.</param>
+/// <param name="Version">Die zuletzt gelesene (sonst 409).</param>
+internal sealed record AngebotEingabe(int Version = 0, string? Kundenreferenz = null, DateOnly? Angebotsdatum = null, DateOnly? GueltigBis = null, string? Anschrift = null, string? Ansprechpartner = null,
+    string? AnsprechpartnerEMail = null, string? Zahlungsbedingung = null, string? Lieferbedingung = null, string? Kopftext = null, string? Fusstext = null, IReadOnlyList<PositionEingabe>? Positionen = null);
+
+internal sealed record Versionseingabe(int Version, string? Grund = null);
+
+internal sealed record AnfragepositionEingabe(int Version, int? Position = null);
+
+internal sealed record VersandEingabe(int Version, Versandweg? Weg = null, string? Empfaenger = null);
+
+/// <summary>Zeile der Liste (VA22, VA23): eine Version.</summary>
+internal sealed record AngebotZeile(Guid Id, string Nummer, int Versionsnummer, string Kunde, string? Partner, int? Anfrage, string? Kundenreferenz, Angebotsstatus Status, DateOnly Angebotsdatum, DateOnly GueltigBis,
+    decimal? Netto, decimal Angebotswert, string Waehrung, string? Betreuer, DateTimeOffset GeaendertAm);
+
+/// <param name="Ausgangspreis">Kalkulierter Preis je Preiseinheit; null ohne Kalkulation zu dieser Menge.</param>
+/// <param name="Abweichung">Abweichung vom Ausgangspreis in %, positiv = Nachlass; null ohne Ausgangspreis oder ohne Abweichung.</param>
+/// <param name="Hinweis">Warum ein Preis fehlt.</param>
+internal sealed record MengenzeileAusgabe(Guid Id, decimal Menge, string Einheit, string EinheitText, int Preiseinheit, decimal? Ausgangspreis, decimal? Nachlass, decimal? Preis, decimal? Stueckpreis, decimal? Wert,
+    decimal? Abweichung, string? Hinweis);
+
+/// <summary>Neuere freigegebene Version der Kalkulation.</summary>
+/// <param name="Text">„neuere Version 3 verfügbar, Preis 18,32 → 18,90“.</param>
+internal sealed record NeuereKalkulation(int Version, string Text);
+
+internal sealed record PositionAusgabe(Guid Id, int Nummer, Angebotspositionsart Art, int? Anfrageposition, string? Artikel, string? Index, string? Zeichnungsnummer, string? KundenSachnummer, string Bezeichnung,
+    string? Text, int? LieferzeitAt, int? Kalkulation, int? Kalkulationsversion, string? Preisgrund, IReadOnlyList<MengenzeileAusgabe> Mengen, NeuereKalkulation? Neuer, IReadOnlyList<string> Hinweise,
+    string? Werkstoff, string? Oberflaeche, decimal? GewichtKg);
+
+internal enum Hinweisart
+{
+    /// <summary>Steht dem Ausgeben im Weg.</summary>
+    Fehlt,
+    Warnung,
+    Information,
+}
+
+/// <param name="Anfrageposition">Freigegebene Position der Anfrage, die im Angebot fehlt und sich übernehmen lässt.</param>
+internal sealed record Hinweis(Hinweisart Art, string Text, int? Anfrageposition = null);
+
+/// <param name="Groesste">Größter Nachlass in %, null = keiner.</param>
+/// <param name="Aufschlaege">Zeilen über dem kalkulierten Preis.</param>
+/// <param name="OhneKalkulation">Zeilen mit Preis von Hand, zu denen es keinen kalkulierten gibt.</param>
+internal sealed record Preisabweichung(int Nachlaesse, decimal? Groesste, int Aufschlaege, int OhneKalkulation);
+
+/// <param name="Gruende">Überschrittene Grenzen.</param>
+/// <param name="Sperrt">Bis Paket 3 immer false: Das Angebot lässt sich trotzdem ausgeben.</param>
+internal sealed record Freigabestand(IReadOnlyList<string> Gruende, bool Sperrt);
+
+internal sealed record VersionKurz(Guid Id, int Versionsnummer, Angebotsstatus Status, DateOnly Angebotsdatum, decimal? Netto, decimal Angebotswert, string? AusgegebenVon, DateTimeOffset? AusgegebenAm, DateTimeOffset? VersendetAm,
+    string? Aenderungsgrund);
+
+internal sealed record Belegverweis(Guid Dokument, int Version, string? Pruefsumme, bool Demobeleg);
+
+/// <param name="Belegfaehig">Belegdienst und Dokumentablage sind installiert: Ausgeben erzeugt ein PDF.</param>
+internal sealed record AngebotAusgabe(Guid Id, string Nummer, int Versionsnummer, Angebotsstatus Status, string? Partner, string Kunde, int? Anfrage, string? Kundenreferenz, string? Betreuer,
+    DateOnly Angebotsdatum, DateOnly GueltigBis, string Sprache, string Waehrung, string Anschrift,
+    [property: Feldrecht(PartnerFeldrechte.AnsprechpartnerSehen)] string? Ansprechpartner,
+    [property: Feldrecht(PartnerFeldrechte.AnsprechpartnerSehen)] string? AnsprechpartnerEMail,
+    [property: Feldrecht(PartnerFeldrechte.KonditionenSehen)] string? Zahlungsbedingung,
+    [property: Feldrecht(PartnerFeldrechte.KonditionenSehen)] string? Lieferbedingung,
+    string? Kopftext, bool KopftextEigen, string? Fusstext, bool FusstextEigen,
+    IReadOnlyList<PositionAusgabe> Positionen, Angebotssumme Summe, decimal? Steuersatz, Preisabweichung Abweichung, Freigabestand Freigabe, IReadOnlyList<Hinweis> Hinweise, Belegverweis? Beleg, bool Belegfaehig,
+    string? AusgegebenVon, DateTimeOffset? AusgegebenAm, Versandweg? Versandweg,
+    [property: Feldrecht(PartnerFeldrechte.AnsprechpartnerSehen)] string? Versandempfaenger,
+    string? VersendetVon, DateTimeOffset? VersendetAm, string? Aenderungsgrund, string? Verwerfungsgrund, IReadOnlyList<VersionKurz> Versionen, string ErstelltVon, DateTimeOffset GeaendertAm, int Version);
+
+internal sealed record EinstellungAusgabe(int GueltigkeitTage, bool EndbetragAusweisen, decimal Steuersatz, decimal FreigabeAbWert, decimal FreigabeAbNachlass, int Version);
+
+internal sealed record EinstellungEingabe(int? GueltigkeitTage = null, bool? EndbetragAusweisen = null, decimal? Steuersatz = null, decimal? FreigabeAbWert = null, decimal? FreigabeAbNachlass = null, int Version = 0);
+
+/// <summary>Was eine Position der Mappe für das Angebot bedeutet.</summary>
+internal static class Mappenstand
+{
+    public static bool Anbietbar(Mappenposition p) => p is { Status: Mappenpositionsstatus.Freigegeben, Kalkulation: not null, FreigegebeneVersion: not null };
+
+    public static string Text(Mappenpositionsstatus s) => s switch
+    {
+        Mappenpositionsstatus.Offen => "noch nicht begonnen",
+        Mappenpositionsstatus.InArbeit => "in Arbeit",
+        Mappenpositionsstatus.Kalkuliert => "kalkuliert, nicht freigegeben",
+        Mappenpositionsstatus.Rueckfrage => "Rückfrage offen",
+        Mappenpositionsstatus.NichtMachbar => "nicht machbar",
+        _ => "freigegeben",
+    };
+}

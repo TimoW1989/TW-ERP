@@ -77,6 +77,7 @@ public sealed class KalkulationModule : IModule
         services.AddScoped<IArtikelverwendung, KalkulationArtikelverwendung>();
         services.AddScoped<IIndexverwendung, KalkulationIndexverwendung>();
         services.AddScoped<IKalkulationAuskunft, KalkulationAuskunft>();
+        services.AddScoped<IAnfragemappe, AnfragemappeAuskunft>();
         services.AddScoped<IAufgabenquelle, Kalkulationsaufgaben>();
         services.AddScoped<IObjektbezugAufloeser, Kalkulationsaufloeser>();
         services.AddScoped<IPartnerbezug, Partnerbezug>();
@@ -177,7 +178,7 @@ public sealed class KalkulationModule : IModule
 /// <summary>Berechtigungen der Kalkulation und ihre Verteilung auf die mitgelieferten Rollen (Konzept Benutzerverwaltung 2.3).</summary>
 public static class KalkulationBerechtigungen
 {
-    public const string Sehen = "kalkulation.kalkulation.sehen";
+    public const string Sehen = KalkulationRechte.KalkulationSehen;
     public const string Anlegen = "kalkulation.kalkulation.anlegen";
     public const string Aendern = "kalkulation.kalkulation.aendern";
     public const string Loeschen = "kalkulation.kalkulation.loeschen";
@@ -202,7 +203,7 @@ public static class KalkulationBerechtigungen
     public const string SchemaAendern = "kalkulation.schema.aendern";
 
     /// <summary>Anfragen mit Positionen, Stand und Preisen sehen.</summary>
-    public const string AnfrageSehen = "kalkulation.anfrage.sehen";
+    public const string AnfrageSehen = KalkulationRechte.AnfrageSehen;
 
     /// <summary>Anfragen und Positionen erfassen, zuweisen, Rückfragen beantworten, abschließen. Stand und Kalkulation brauchen <see cref="Aendern"/>.</summary>
     public const string AnfrageAendern = "kalkulation.anfrage.aendern";

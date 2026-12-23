@@ -1,7 +1,6 @@
 import type { Ich } from '../lib/api'
 
 const GEPLANT = [
-  { title: 'Angebot anlegen', sub: 'Vertrieb' },
   { title: 'Auftrag anlegen', sub: 'Vertrieb' },
   { title: 'Arbeitspläne pflegen', sub: 'Arbeitsvorbereitung' },
   { title: 'Schachtelplan erstellen', sub: 'Blechbearbeitung' },

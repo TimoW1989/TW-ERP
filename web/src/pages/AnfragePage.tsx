@@ -54,6 +54,8 @@ import {
   type Zeilendatei,
   type Zustaendiger,
 } from '../lib/anfragen'
+import type { AngebotZeile } from '../lib/angebot'
+import { laufendesAngebot, legeAngebotAn } from '../lib/angebotAnlegen'
 import { useDarf, useIch } from '../lib/berechtigungen'
 import { formatDate, formatTag } from '../lib/datum'
 import { bilanzText, getDokumentstamm, indexbezug, leereBilanz, legeAlle, vorpruefung, type Ablagebilanz, type Dokumentstamm } from '../lib/dokumente'
@@ -123,6 +125,16 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   const [dialog, setDialog] = useState<Dialogart | null>(null)
   const [laeuft, setLaeuft] = useState(false)
   const [herkunft, setHerkunft] = useState<string | null>(null)
+
+  const [angebot, setAngebot] = useState<AngebotZeile | null>(null)
+  const angeboteSehen = darf('angebot.angebot.sehen')
+  const mappennummer = mappe?.nummer ?? null
+  useEffect(() => {
+    if (mappennummer === null || !angeboteSehen) return
+    const ctrl = new AbortController()
+    laufendesAngebot(mappennummer, ctrl.signal).then(setAngebot, () => undefined)
+    return () => ctrl.abort()
+  }, [mappennummer, angeboteSehen])
 
   const offen = mappe === null || mappe.status === 'Offen'
   // Solange eine vorhandene Anfrage lädt, ist nichts eingebbar: Es ginge mit dem Laden verloren.
@@ -496,6 +508,14 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  const legeAngebot = async (anfragenummer: number) => {
+    if (laeuft) return
+    setLaeuft(true)
+    try {
+      const ziel = await legeAngebotAn(anfragenummer)
+      if (ziel) onOpen(ziel)
+    } catch (e) { setMeldung({ tone: 'negative', title: 'Angebot nicht angelegt.', text: fehlertext(e) }) } finally { setLaeuft(false) }
+  }
   const f = mappe?.fortschritt
   const frist = mappe && offen ? fristText(mappe.angebotsfrist) : null
   const annahmestamm = dokumentstamm ? { ...dokumentstamm, endungen: [...dokumentstamm.endungen, '.csv', '.tsv'] } : null
@@ -524,7 +544,9 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
           ) : null}
           <div className="tw-objhead-actions tw-objhead-actions-start">
             {naechste ? <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => oeffnePosition(naechste)}>Kalkulieren ab nächster offener <span className="tw-btn-key" aria-hidden="true">F8</span></button> : null}
-            {bearbeitbar ? <button type="button" className={`tw-btn${naechste ? '' : ' tw-btn-emphasized'}`} disabled={laeuft || (mappe !== null && !geaendert)} onClick={() => void sichern(false)}>{mappe ? 'Sichern' : 'Anlegen'} <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
+            {bearbeitbar ? <button type="button" className={`tw-btn${naechste || (mappe && !geaendert) ? '' : ' tw-btn-emphasized'}`} disabled={laeuft || (mappe !== null && !geaendert)} onClick={() => void sichern(false)}>{mappe ? 'Sichern' : 'Anlegen'} <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
+            {angebot ? <a className="tw-btn" href={hrefFor({ page: 'angebot', nummer: angebot.nummer, version: angebot.versionsnummer, ...(nurAnzeigen ? { nurAnzeigen } : {}) })}>Angebot {angebot.nummer}</a>
+              : mappe && !nurAnzeigen && darf('angebot.angebot.anlegen') && positionen.some((p) => p.status === 'Freigegeben') ? <button type="button" className={`tw-btn${naechste ? '' : ' tw-btn-emphasized'}`} disabled={laeuft} onClick={() => void legeAngebot(mappe.nummer)}>Angebot anlegen</button> : null}
             {mappe && positionen.length > 0 ? <a className="tw-btn" href={hrefFor({ page: 'anfrage-staffel', nummer: mappe.nummer })}>Staffelübersicht</a> : null}
             {mappe && pflegen && mappe.status === 'Offen' ? (
               <Menueknopf text="Abschließen" disabled={laeuft} onWahl={(w) => { if (w === 'Angeboten') void schliesse('Angeboten'); else setDialog({ art: w as 'Verloren' | 'Abgelehnt' }) }}
