@@ -70,7 +70,7 @@ public sealed class LeseprozessTests : IDisposable
         Assert.NotNull(await _prozess.SeiteAsync(png!, "png", 1));
         Assert.Null(await _prozess.SeiteAsync(pdf, "pdf", 2));
         Assert.Null(await _prozess.SeiteAsync("%PDF-1.7\nkaputt"u8.ToArray(), "pdf", 1));
-        Assert.Null(await _prozess.SeiteAsync(RiesigesBild()[..5000], "pdf", 1));
+        Assert.Null(await _prozess.SeiteAsync(Riesig.Value[..5000], "pdf", 1));
     }
 
     [LeseprozessFact]
@@ -232,32 +232,70 @@ public sealed class LeseprozessTests : IDisposable
     [LeseprozessFact]
     public async Task Riesiges_Bild_sprengt_nur_den_Leseprozess()
     {
-        await HaeltStand(RiesigesBild(), megabyte: 512);
+        await HaeltStand(Riesig.Value, megabyte: 512);
     }
 
+    /// <summary>
+    /// Verglichen wird mit derselben Datei ohne Frist im selben Lauf: Eine feste Sekundenzahl misst auf einem beschäftigten Rechner nur, wie beschäftigt
+    /// er ist. Die Datei entsteht vor der ersten Messung; sie zu packen dauert allein länger als die Frist.
+    /// </summary>
     [LeseprozessFact]
     public async Task Nach_der_Frist_ist_der_Leseprozess_beendet()
     {
-        using var prozess = Neu(sekunden: 1);
-        var uhr = System.Diagnostics.Stopwatch.StartNew();
+        var datei = Riesig.Value;
+        var (ganz, ohneFrist) = await BisProzessendeAsync(datei, sekunden: 120);
+        var (abbruch, mitFrist) = await BisProzessendeAsync(datei, sekunden: 1);
 
-        Assert.Equal(Leseabbruch.ZuLange, (await prozess.LesenAsync(RiesigesBild(), "pdf", Erkennungsart.Auto)).Abbruch);
-        Assert.True(uhr.Elapsed < TimeSpan.FromSeconds(6), $"dauerte {uhr.Elapsed}");
+        Assert.Equal((Leseabbruch.Keiner, Leseabbruch.ZuLange), (ganz, abbruch));
+        Assert.True(ohneFrist > TimeSpan.FromSeconds(2), $"Die Datei ist zu schnell gelesen, um die Frist zu prüfen: {ohneFrist}");
+        // Erlaubt ist ein Bruchteil der Lesezeit über die Frist hinaus. Die Rechenzeitgrenze des Betriebssystems ist nur das Netz darunter und griffe erst nach der doppelten Frist.
+        var ueberzogen = mitFrist - TimeSpan.FromSeconds(1);
+        Assert.True(ueberzogen < 0.15 * ohneFrist, $"Beendet erst {ueberzogen} nach der Frist; ohne Frist dauert das Lesen {ohneFrist}");
     }
 
-    /// <summary>60.000 x 60.000 Bildpunkte in Farbe, entpackt über 10 GB; ein Drittel davon ist wirklich da und kostet Sekunden.</summary>
-    private static byte[] RiesigesBild()
+    /// <summary>Dauer vom Aufruf, bis kein Leseprozess dieses Testlaufs mehr da ist.</summary>
+    private static async Task<(Leseabbruch Abbruch, TimeSpan Dauer)> BisProzessendeAsync(byte[] datei, int sekunden)
+    {
+        using var prozess = Neu(sekunden);
+        var uhr = System.Diagnostics.Stopwatch.StartNew();
+        var abbruch = (await prozess.LesenAsync(datei, "pdf", Erkennungsart.Auto)).Abbruch;
+        while (Leseprozesse() > 0)
+        {
+            Assert.True(uhr.Elapsed < TimeSpan.FromMinutes(3), "Der Leseprozess endet nicht.");
+            await Task.Delay(20);
+        }
+        return (abbruch, uhr.Elapsed);
+    }
+
+    /// <summary>Nur die aus dem eigenen Programmordner: Eine andere Arbeitskopie liest womöglich gerade auch.</summary>
+    private static int Leseprozesse() => System.Diagnostics.Process.GetProcessesByName("twerp-auslesen").Count(p =>
+    {
+        using (p)
+        {
+            try
+            {
+                return p.MainModule?.FileName.StartsWith(AppContext.BaseDirectory, StringComparison.OrdinalIgnoreCase) == true;
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                return false; // endet gerade
+            }
+        }
+    });
+
+    /// <summary>60.000 x 60.000 Bildpunkte in Farbe, entpackt über 10 GB; die Hälfte davon ist wirklich da und kostet Sekunden.</summary>
+    private static readonly Lazy<byte[]> Riesig = new(() =>
     {
         var zeile = new byte[60_000 * 3];
         return Testblatt.Pdf(Encoding.ASCII.GetBytes("842 0 0 595 0 0 cm /X Do"), ressourcen: "/XObject << /X 6 0 R >>",
             objekte: Testblatt.Strom("/Type /XObject /Subtype /Image /Width 60000 /Height 60000 /ColorSpace /DeviceRGB /BitsPerComponent 8", z =>
             {
-                for (var i = 0; i < 20_000; i++)
+                for (var i = 0; i < 30_000; i++)
                 {
                     z.Write(zeile);
                 }
             }));
-    }
+    });
 
     [LeseprozessFact]
     public async Task Verschachtelte_Formulare_halten_nichts_auf()

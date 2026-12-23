@@ -250,7 +250,7 @@ export function Listenvorschau({ tabelle, zeilen, setZeilen, anfrage, kunde, par
               {zurWahl.length ? <span className="tw-muted">{` · F4 übernimmt „${naechstesAngebot(lage, wert) ?? ''}“`}</span> : null}
             </p>
           ) : <p className="tw-an-blatt-feld tw-muted">F7 springt zum nächsten Feld, das einen Blick braucht.</p>}
-          {blatt ? <Zeichnungsblatt key={blatt.id} datei={blatt} stelle={stelle?.fundstelle ?? null} feld={FELDER.find((f) => f.feld === aktiv?.feld)?.text ?? null} /> : <p className="tw-blatt-leer tw-muted">Zu dieser Zeile gibt es keine Zeichnung.</p>}
+          {blatt ? <Zeichnungsblatt key={blatt.id} datei={blatt} stelle={stelle?.fundstelle ?? null} feld={FELDER.find((f) => f.feld === aktiv?.feld)?.text ?? null} ruht={sichert} /> : <p className="tw-blatt-leer tw-muted">Zu dieser Zeile gibt es keine Zeichnung.</p>}
         </div>
       ) : null}
       </div>}

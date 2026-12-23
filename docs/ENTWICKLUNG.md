@@ -450,6 +450,9 @@ löscht alle Daten des Mandanten in allen Modulen und legt die Demodaten neu an 
 Invoke-RestMethod -Method Post http://localhost:5080/api/system/demo/zuruecksetzen
 ```
 
+Mehrere Rücksetzungen laufen nacheinander, jede antwortet mit 200. Eine begonnene läuft zu Ende, auch wenn der Aufrufer aufgibt. Das Protokoll des Hosts nennt die Dauer je Modul
+(„Demomandant 900 zurückgesetzt in … ms“).
+
 ### Testdaten ergänzen (Zusatzpakete)
 
 `GET /api/system/demo/zusatz` nennt die Pakete, `POST /api/system/demo/zusatz/{kennung}` legt eines an und antwortet mit `angelegt`, `vorhanden` und
@@ -1055,6 +1058,27 @@ Sicherungen und in abgelegten Dokumenten bleiben sie stehen.
 Da die Rolle `twerp` keine Datenbanken anlegen darf, isoliert jeder Testlauf seine Daten über ein
 Schemapräfix (`t_<8 hex>_kern`, `t_<8 hex>_kalkulation`, `t_<8 hex>_ressourcen`) und löscht diese Schemas danach. Nach einem
 abgebrochenen Lauf übrig gebliebene Schemas: `select nspname from pg_namespace where nspname ~ '^t_[0-9a-f]{8}_'`.
+
+### Gezielt testen und schwere Läufe sperren
+
+`dotnet test` mit leerem oder falschem Projektpfad startet alle Tests. Deshalb für einzelne Projekte:
+
+```powershell
+node tools-dotnet/testen.mjs Preise --filter "FullyQualifiedName~Zuschnitt"   # Projekt ohne TwErp. und .Tests
+```
+
+Ein fehlendes oder unbekanntes Projekt, ein leerer Filter und ein Filter ohne Treffer sind Fehler. Weitere Angaben gehen an `dotnet test`.
+
+Datenbanktests, E2E und Lasttests mehrerer Arbeitskopien dürfen nicht gleichzeitig laufen. Die Sperre ist der Ordner `<Hauptkopie>-wt/.db-test` mit der Datei `wer`:
+
+```powershell
+$env:TW_SPERRE_WARTEN = 900                                                    # Sekunden; ohne Angabe wird nicht gewartet
+node tools-dotnet/sperre.mjs <paket> node tools-dotnet/testen.mjs Datenbank
+```
+
+- Das Skript gibt die Sperre nach dem Befehl frei, auch bei rotem Lauf und nach Strg+C, und reicht dessen Endwert weiter. Endwert 75: belegt.
+- `wer` nennt Paket, Uhrzeit und Prozessnummern. Nur wenn keiner dieser Prozesse mehr lebt, gilt die Sperre als verwaist und wird übernommen. Eine von Hand angelegte ohne Prozessnummer bleibt
+  immer stehen; darüber entscheidet, wer sie angelegt hat.
 
 ## Testversion bauen
 

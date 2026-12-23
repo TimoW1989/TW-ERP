@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Identity;
@@ -212,6 +213,16 @@ public sealed partial class BenutzerStart(
 /// </summary>
 internal sealed class BenutzerDemodaten(BenutzerDbContext db, UserManager<BenutzerEintrag> benutzer, BerechtigungsCache cache) : IDemodaten
 {
+    /// <summary>
+    /// Hashes, die zum Demopasswort passen. Einen Hash zu prüfen ist mit Absicht teuer; für alle Demobenutzer war es die Hälfte jeder Rücksetzung.
+    /// Derselbe Hash passt auch beim nächsten Mal; ein geändertes Passwort hat einen anderen.
+    /// </summary>
+    private static readonly ConcurrentDictionary<(string Hash, string Passwort), bool> Passend = new();
+
+    private bool Passt(BenutzerEintrag eintrag, string passwort) =>
+        eintrag.PasswordHash is { } hash
+        && Passend.GetOrAdd((hash, passwort), _ => benutzer.PasswordHasher.VerifyHashedPassword(eintrag, hash, passwort) != PasswordVerificationResult.Failed);
+
     public async Task AnlegenAsync(string mandant, CancellationToken ct = default)
     {
         if (mandant != Mandant.DemoNummer)
@@ -267,7 +278,7 @@ internal sealed class BenutzerDemodaten(BenutzerDbContext db, UserManager<Benutz
                 eintrag.LockoutEnd = null;
                 eintrag.AccessFailedCount = 0;
                 // Neu hashen nur, wenn das Demopasswort nicht mehr passt (sonst bliebe der Stempel und damit die Sitzung erhalten).
-                if (eintrag.PasswordHash is null || benutzer.PasswordHasher.VerifyHashedPassword(eintrag, eintrag.PasswordHash, d.Passwort) == PasswordVerificationResult.Failed)
+                if (!Passt(eintrag, d.Passwort))
                 {
                     eintrag.PasswordHash = benutzer.PasswordHasher.HashPassword(eintrag, d.Passwort);
                     eintrag.SecurityStamp = Guid.NewGuid().ToString("N");

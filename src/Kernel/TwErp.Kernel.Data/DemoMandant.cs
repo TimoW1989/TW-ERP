@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using TwErp.Kernel.Betrieb;
 using TwErp.Kernel.Data.Betrieb;
 using Microsoft.EntityFrameworkCore;
@@ -17,8 +18,19 @@ public enum DemoErgebnis
     KeinDemomandant,
 }
 
+/// <summary>
+/// Reiht Rücksetzungen hintereinander: Zwei zugleich löschen und legen dieselben Schlüssel an, die zweite endete mit 500. Eine je Host genügt,
+/// auf einer Datenbank läuft nur einer.
+/// </summary>
+public sealed class Demoreihe : IDisposable
+{
+    internal SemaphoreSlim Platz { get; } = new(1);
+
+    public void Dispose() => Platz.Dispose();
+}
+
 /// <summary>Legt den Demomandanten 900 samt Demodaten aller Module an, ergänzt Zusatzpakete und setzt Demomandanten zurück.</summary>
-public sealed class DemoMandant(KernDbContext kern, MandantKontext kontext, IEnumerable<IDemodaten> module, IEnumerable<IDemozusatz> zusaetze, UmgebungOptionen umgebung, Protokollschalter protokoll)
+public sealed partial class DemoMandant(KernDbContext kern, MandantKontext kontext, IEnumerable<IDemodaten> module, IEnumerable<IDemozusatz> zusaetze, UmgebungOptionen umgebung, Protokollschalter protokoll, Demoreihe reihe, Verbindungsvorrat vorrat, ILogger<DemoMandant> log)
 {
     /// <summary>Zusatzpakete für diesen Mandanten; leer außerhalb des Demomandanten und immer in Prod.</summary>
     public async Task<IReadOnlyList<IDemozusatz>> ZusaetzeAsync(string nummer, CancellationToken ct = default) =>
@@ -34,15 +46,18 @@ public sealed class DemoMandant(KernDbContext kern, MandantKontext kontext, IEnu
         kontext.Setze(nummer);
         // Wie beim Zurücksetzen: eine Zeile im Protokoll statt einer je Artikel.
         var vorher = protokoll.Aus;
-        protokoll.Aus = true;
         Demozusatzergebnis ergebnis;
+        // Nicht neben einer Rücksetzung oder einem zweiten Klick: Beide legten dieselben Schlüssel an.
+        await reihe.Platz.WaitAsync(ct);
         try
         {
+            protokoll.Aus = true;
             ergebnis = await zusatz.AnlegenAsync(nummer, ct);
         }
         finally
         {
             protokoll.Aus = vorher;
+            reihe.Platz.Release();
         }
         Aenderungsprotokoll.Hinweis(kern, "Mandant", nummer, $"Testdaten „{zusatz.Bezeichnung}“ ergänzt: {ergebnis.Angelegt} angelegt, {ergebnis.Vorhanden} schon vorhanden");
         await kern.SaveChangesAsync(ct);
@@ -67,7 +82,11 @@ public sealed class DemoMandant(KernDbContext kern, MandantKontext kontext, IEnu
         }
     }
 
-    /// <summary>Löscht alle Daten des Mandanten in allen Modulen und legt die Demodaten neu an. Nur für Demomandanten.</summary>
+    /// <summary>
+    /// Löscht alle Daten des Mandanten in allen Modulen und legt die Demodaten neu an. Nur für Demomandanten. Läuft schon eine Rücksetzung, wartet
+    /// diese. Einmal begonnen, läuft sie zu Ende, auch wenn der Aufrufer aufgibt: Jedes Modul hat seine eigene Transaktion, ein Abbruch
+    /// dazwischen ließe Belege und Stammdaten zurück, die nicht zusammenpassen.
+    /// </summary>
     public async Task<DemoErgebnis> ZuruecksetzenAsync(string nummer, CancellationToken ct = default)
     {
         var mandant = await kern.Mandanten.FirstOrDefaultAsync(m => m.Nummer == nummer, ct);
@@ -80,7 +99,24 @@ public sealed class DemoMandant(KernDbContext kern, MandantKontext kontext, IEnu
             return DemoErgebnis.KeinDemomandant;
         }
 
+        await reihe.Platz.WaitAsync(ct);
+        try
+        {
+            using var platz = await vorrat.BelegenAsync(ct);
+            await NeuAsync(nummer);
+        }
+        finally
+        {
+            reihe.Platz.Release();
+        }
+        return DemoErgebnis.Zurueckgesetzt;
+    }
+
+    private async Task NeuAsync(string nummer)
+    {
         kontext.Setze(nummer);
+        var gesamt = Stopwatch.StartNew();
+        var zeiten = new List<string>();
         // Demodaten protokollieren nicht (Konzept 3.4), dafür eine Zeile „Demomandant zurückgesetzt“.
         var vorher = protokoll.Aus;
         protokoll.Aus = true;
@@ -88,7 +124,9 @@ public sealed class DemoMandant(KernDbContext kern, MandantKontext kontext, IEnu
         {
             foreach (var modul in module)
             {
-                await modul.ZuruecksetzenAsync(nummer, ct);
+                var uhr = Stopwatch.StartNew();
+                await modul.ZuruecksetzenAsync(nummer, CancellationToken.None);
+                zeiten.Add($"{modul.GetType().Name} {uhr.ElapsedMilliseconds}");
             }
         }
         finally
@@ -96,9 +134,13 @@ public sealed class DemoMandant(KernDbContext kern, MandantKontext kontext, IEnu
             protokoll.Aus = vorher;
         }
         Aenderungsprotokoll.Hinweis(kern, "Mandant", nummer, "Demomandant zurückgesetzt");
-        await kern.SaveChangesAsync(ct);
-        return DemoErgebnis.Zurueckgesetzt;
+        await kern.SaveChangesAsync(CancellationToken.None);
+        var jeModul = string.Join(", ", zeiten);
+        Zurueckgesetzt(log, nummer, gesamt.ElapsedMilliseconds, jeModul);
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Demomandant {Mandant} zurückgesetzt in {Millisekunden} ms ({Module}).")]
+    private static partial void Zurueckgesetzt(ILogger log, string mandant, long millisekunden, string module);
 }
 
 /// <summary>

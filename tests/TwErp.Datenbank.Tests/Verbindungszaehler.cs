@@ -82,10 +82,11 @@ internal sealed class Verbindungszaehler(IHttpContextAccessor http) : DbConnecti
         return Task.CompletedTask;
     }
 
-    /// <summary>Hängt den Zähler an jeden DbContext, den der Host angemeldet hat.</summary>
+    /// <summary>Hängt den Zähler und den <see cref="Abfragemesser"/> an jeden DbContext, den der Host angemeldet hat.</summary>
     public static void Einbauen(IServiceCollection dienste)
     {
         dienste.AddSingleton<Verbindungszaehler>();
+        dienste.AddSingleton<Abfragemesser>();
         foreach (var kontext in dienste.Select(d => d.ServiceType).Where(t => typeof(DbContext).IsAssignableFrom(t) && !t.IsAbstract).Distinct().ToList())
         {
             typeof(Verbindungszaehler).GetMethod(nameof(Anhaengen))!.MakeGenericMethod(kontext).Invoke(null, [dienste]);
@@ -94,5 +95,5 @@ internal sealed class Verbindungszaehler(IHttpContextAccessor http) : DbConnecti
 
     public static void Anhaengen<TContext>(IServiceCollection dienste)
         where TContext : DbContext =>
-        dienste.ConfigureDbContext<TContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<Verbindungszaehler>()));
+        dienste.ConfigureDbContext<TContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<Verbindungszaehler>(), sp.GetRequiredService<Abfragemesser>(), Uebersetzungszaehler.Einziger));
 }
