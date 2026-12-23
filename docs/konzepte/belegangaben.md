@@ -115,7 +115,7 @@ Eigenhalbzeug wird nicht bestellt; LA und BE gelten dort für den seltenen Zukau
 | Maße Länge × Breite × Dicke; Dicke ist die **Endstärke** | P | P | P | P | P | P | der Kunde bekommt die Endstärke, nicht die Nenndicke |
 | Dickentoleranz (± mm) | S | S | S | P\* | P\* | – | wenn vereinbart oder am Standardzuschnitt gepflegt |
 | Kanten (sägerau, gefast, gehobelt) | P | P | P | P | P | S | vorbelegt „sägerau“, fehlt deshalb nie |
-| Fläche je Stück und gesamt | – | S | P\* | P\* | S | P\* | wenn der Preis je m² gilt: der Beleg muss nachrechenbar sein |
+| Fläche je Stück und gesamt | – | S | P\* | P\* | S | P\* | wenn der Preis je m² gilt: der Beleg muss nachrechenbar sein. Beim Zuschnitt mit Stückpreis nur je Stück |
 | Gewicht je Stück und gesamt | – | S | S | S | P | P\* | Versand; Rechnung, wenn nach kg berechnet wird |
 | Artikelnummer der Platte (Zuschnitt nach Maß) bzw. des Standardzuschnitts | S | S | S | P | P | P | |
 | Ausgangsdicke, Abtrag, Reihenfolge Hobeln/Sägen, Teile je Zuschnitt, Reststück | I | I | I | I | I | I | Fertigungs- und Preisgrundlage |

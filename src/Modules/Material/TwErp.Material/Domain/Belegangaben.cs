@@ -385,8 +385,8 @@ public static class Belegangaben
             }
             var je = l * b / 1_000_000m;
             string M2(decimal wert) => Belegworte.Zahl(wert, en, je < 0.1m ? "#,##0.0000" : "#,##0.00") + " m²";
-            // Zählt die Position in m², steht die Gesamtfläche schon in der Mengenspalte.
-            return Stueckzahl is { } n && p.Einheit is not "M2" ? $"{M2(je)}{JeStk}, {Gesamt} {M2(n * je)}" : $"{M2(je)}{JeStk}";
+            // Zählt die Position in m², steht die Gesamtfläche schon in der Mengenspalte; beim Zuschnitt mit Stückpreis genügt die Fläche je Stück.
+            return Stueckzahl is { } n && n != 1m && p.Einheit is not "M2" && (z is null || p.Preiseinheit is "M2") ? $"{M2(je)}{JeStk}, {Gesamt} {M2(n * je)}" : $"{M2(je)}{JeStk}";
         }
 
         /// <summary>Gewicht je Stück bzw. je m und gesamt; gesamt aus dem ungerundeten Stückgewicht.</summary>

@@ -279,10 +279,12 @@ public class BelegangabenTests
     public void Gesamt_folgt_aus_dem_ungerundeten_Stueckwert(ushort laenge, ushort breite, byte dicke, byte stueck)
     {
         var (l, b, d, n) = (laenge + 100m, breite + 100m, (dicke % 60) + 1m, stueck + 2m);
-        var a = Muster("zuschnitt", Belegzweck.Rechnung, position: p => p with { Menge = n, Zuschnitt = new(l, b, d) });
+        var a = Muster("zuschnitt", Belegzweck.Rechnung, position: p => p with { Menge = n, Preiseinheit = "M2", Zuschnitt = new(l, b, d) });
         var kg = l * b * d * 0.93m / 1_000_000m;
         Assert.Contains($"gesamt {Belegworte.Gewicht(n * kg, false)} kg", a.Zeilen[2], StringComparison.Ordinal);
         Assert.Contains($"gesamt {Belegworte.Zahl(n * l * b / 1_000_000m, false, l * b < 100_000m ? "#,##0.0000" : "#,##0.00")} m²", a.Zeilen[2], StringComparison.Ordinal);
+        // Mit Stückpreis genügt die Fläche je Stück; zwei Flächen nebeneinander liest der Kunde als Doppelung.
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(Muster("zuschnitt", Belegzweck.Angebot, position: p => p with { Menge = n, Preiseinheit = "STK", Zuschnitt = new(l, b, d) }).Zeilen[2], "m²"));
         Assert.True(Halbzeuggeometrie.KgJeStueck(l, b, d, 0.93m) <= Halbzeuggeometrie.KgJeStueck(l, b, d + 2m, 0.93m));
     }
 

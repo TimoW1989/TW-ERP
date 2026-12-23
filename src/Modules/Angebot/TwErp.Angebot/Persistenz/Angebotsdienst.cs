@@ -948,7 +948,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             .. pruefung is null ? [] : Belegausgabe.Aus(pruefung).Fehlend.Select(f => new Hinweis(Hinweisart.Fehlt, f.Text, Sprungziel: f.Sprungziel))];
         if (a.Partner is null)
         {
-            l.Add(new(Hinweisart.Warnung, $"„{a.Kunde}“ ist keinem Kunden im Stamm zugeordnet. Unter BP09 zuordnen lassen und hier „Kundendaten neu übernehmen“, oder die Anschrift eingeben."));
+            l.Add(new(Hinweisart.Warnung, $"„{a.Kunde}“ ist keinem Kunden im Stamm zugeordnet. {(a.Anfrage is null ? "Im Kopf „Kunde zuordnen“" : "Unter BP09 zuordnen lassen und hier „Kundendaten neu übernehmen“")}, oder die Anschrift eingeben."));
         }
         else if (Kunden is { } kunden)
         {

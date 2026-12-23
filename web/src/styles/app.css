@@ -1483,6 +1483,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-va-body .tw-control:has(textarea) { height: auto; }
 .tw-va-mehr > .tw-va-haken { align-self: end; white-space: normal; }
 .tw-va-belegzeilen { margin: 0 0 var(--space-1); }
+:is(.tw-va-belegzeilen, .tw-va-hinweis, .tw-va-vorschlag) { white-space: normal; }
 .tw-va-text { grid-column: span 2; grid-row: span 2; }
 .tw-va-hinweis { margin: 0 0 var(--space-1); color: var(--warning); }
 .tw-va-abweichung { color: var(--warning); }
@@ -1492,7 +1493,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-va-zuschlaege dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .tw-va-ohne { display: flex; align-items: flex-start; gap: var(--space-3); }
 .tw-va-ohne > .tw-field { flex: 0 1 420px; }
-.tw-va-ohne > .tw-btn { margin-top: var(--space-5); }
+.tw-va-ohne > .tw-btn { margin-top: calc(var(--text-caption-line) + var(--space-1)); }
 .tw-vk-angebot { align-self: flex-start; }
 .tw-va-vorgabe { align-self: flex-start; }
 .tw-va-summe { display: flex; flex-direction: column; gap: var(--space-2); }
