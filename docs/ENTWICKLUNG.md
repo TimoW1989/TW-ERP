@@ -500,9 +500,10 @@ Ein Modul liefert ein Paket über `IDemozusatz` (Kernel). Es ergänzt nur, ist m
 | GET | `/api/kalkulation/teile?suche=` \| `?nummer=` | Artikel als Teil oder Einsatzmaterial: Indizes, Werkstoff, Zerspanungsgruppe, Dichte, Stückgewicht, Form, Maße, Zahl der Kalkulationen |
 | GET | `/api/kalkulation/unterteile?suche=&baugruppe=` | Kalkulationen, die Teil einer Baugruppe sein können (höchstens 50), ohne die Baugruppe selbst und alles, worin sie steckt; `/unterteile/{nummer}/{version}` liefert den Stand `{ menge, status, uebernommenAm, auftrag, teilschema }` zum Einsetzen in `auftrag.unterteile`. Beim Sichern nimmt der Server den gesicherten oder den heutigen Stand, nie den gesendeten; inzwischen geändert → 409 mit `errors.unterteile`, Kreis → 400. Beim Lesen: `unterteilabgleich` (neuer Stand je Teil), `verwendetIn` |
 | GET/POST | `/api/kalkulation/kostenbausteine` \| `/berechnen` \| `/vorlagen` | Eingabeschema der Kostenbausteine; `{ typ, werte }` → `{ trMin, teMin, verbrauchJeStueckEuro, kostenweg, meldungen, rechenbar }`; benannte Vorlagen (`kalkulation.vorlagen.sehen`/`.aendern`) |
-| GET | `/api/kalkulation/materialauswahl` | Werkstoffe mit Dichte und Richtpreis, Zuschnittformen mit Maßfeldern |
-| GET | `/api/kalkulation/wiederholteil?artikel=&index=` | letzte freigegebene (sonst gesicherte) Kalkulation: Alter, Staffel damals und heute, `abweichungen` in Klartext, `auftrag` mit heutigen Sätzen und Richtpreisen; ohne Kalkulation 204 |
-| GET/PUT | `/api/kalkulation/richtpreise[/{werkstoff}]` | KA13: `{ preisEuro, stand?, version }`, `preisEuro` null entfernt; ohne `stand` gilt heute (`kalkulation.richtpreis.sehen` / `.aendern`) |
+| GET | `/api/kalkulation/materialauswahl` | Werkstoffe mit Dichte, Zuschnittformen mit Maßfeldern |
+| GET | `/api/kalkulation/wiederholteil?artikel=&index=` | letzte freigegebene (sonst gesicherte) Kalkulation: Alter, Staffel damals und heute, `abweichungen` in Klartext, `auftrag` mit heutigen Sätzen und Materialpreisen; ohne Kalkulation 204 |
+| POST | `/api/kalkulation/materialpreise` | `{ positionen, eigeneEinheit }` → je Position der heutige Preis mit Herkunft und Stichtag oder die Meldung, warum es keinen gibt; null ohne Modul Preise (`kalkulation.details.sehen`) |
+| GET/PUT | `/api/kalkulation/richtpreise[/{werkstoff}]` | KA13, Altwerte; nach der Übernahme in VK16 nur noch lesbar (409, `gesperrt`): `{ preisEuro, stand?, version }`, `preisEuro` null entfernt; ohne `stand` gilt heute (`kalkulation.richtpreis.sehen` / `.aendern`) |
 | GET/POST/PUT/DELETE | `/api/kalkulation/fremdleistungen[/{kennung}]`, `/{kennung}/preise`, `/preise/{id}`, `/uebliche` | KA12: Fremdleistungen mit Suchbegriffen und Preisen je Lieferant (`kalkulation.fremdleistung.sehen` / `.aendern`); veralteter Stand → 409 |
 | POST | `/api/kalkulation/fremdleistungen/vorschlag` | Art und Bedarf → gültige Preise, der günstigste zuerst, mit Rechenweg und Hinweis, wenn bei anderen Staffelmengen ein anderer günstiger ist |
 | GET/POST | `/api/kalkulation/fremdleistungen/oberflaeche` | Oberfläche laut Zeichnung → passende Fremdleistungen; POST merkt, ob der Vorschlag angenommen wurde |
@@ -516,7 +517,7 @@ Ein Modul liefert ein Paket über `IDemozusatz` (Kernel). Es ergänzt nur, ist m
 - **Teil** (`teil { artikel, index, kunde, ohneArtikel }`): Artikel und Index sind Pflicht, außer `ohneArtikel` ist gesetzt; so gekennzeichnet lässt sich nichts freigeben.
   Gesperrter Index und archivierter Artikel sind für neue Bezüge gesperrt, bestehende bleiben.
 - **Materialposition** (`Domain/Materialposition.cs`): Zuschnitt oder feste Menge je Teil. Fehlende Form, Dicke, Dichte und Preis ergänzt der Server aus Artikel, Werkstoff und
-  Richtpreis (`Persistenz/Materialstamm.cs`); das Gewicht rechnet immer `IHalbzeugrechner`. Je Los wird auf ganze Zuschnitte aufgerundet, der Preis gilt für die
+  Materialpreis (`Persistenz/Materialstamm.cs`, Preise nur über `Persistenz/Materialpreise.cs`); fehlt der Preis, scheitert das Rechnen mit dem Grund, nie wird 0 oder ein alter Wert eingesetzt. Das Gewicht rechnet immer `IHalbzeugrechner`. Je Los wird auf ganze Zuschnitte aufgerundet, der Preis gilt für die
   Ausgangsdicke. Das pauschale „Material je Stück“ bleibt und kommt dazu.
 - **Zeitbezug** am Arbeitsgang: `JeTeil`, `JeZuschnitt` (Teile je Zuschnitt des ersten Zuschnitts), `JeAufspannung` mit `teileJeAufspannung`.
 - **Staffel:** `staffelmengen` neben der Losgröße (Hauptmenge), zusammen höchstens zehn; die Preise stehen im Schnappschuss.
@@ -946,6 +947,8 @@ Andere Module fragen über `IPreisAuskunft.PreisAsync`; das Ergebnis trägt Prei
 | GET, POST | `/sammelaenderung/auswahl`, `/vorschau[/{nummer}]`, ``, `/laeufe`, `/{id}/zuruecknehmen`, `/{id}/freigeben` | VK15, alles nur mit `preise.liste.freigeben` |
 | POST | `/listen/einlesen/vorschau`, `/listen/einlesen` | CSV prüfen (Fehler je Zeile) und als Entwurf anlegen, das Original liegt im `dms` (`preise.liste.aendern`) |
 | GET | `/kunden/{nummer}` | Preisabschnitt am Kunden: Blätter, Vereinbarungen (`preise.liste.sehen`) |
+| GET, POST, PUT, DELETE | `/einsatz[/{id}]`, `/einsatz/{id}/aenderungen` | VK16 Materialpreise: anlegen, berichtigen (Material und Beginn stehen fest), löschen (`preise.einsatz.sehen` / `.aendern`) |
+| GET, POST | `/einsatz/uebernahme`, `/einsatz/uebernahme/{id}/zuruecknehmen` | Vorschau der Altwerte, übernehmen (die gezeigten Zeilen gehen mit; weicht eine ab: 409), zurücknehmen, solange nichts geändert ist |
 | GET, PUT | `/einstellung`, `/einstellung/aenderungen` | Verhalten bei abgelaufenem Kundenblatt, Freigabe durch eine zweite Person, Vorgabe der Basis, Rundungsstufe, Mindermenge, Vorwarnzeit vor dem Ablauf (Ändern: `preise.regel.aendern`) |
 | GET, POST, PUT, DELETE | `/regeln[/{id}]`, `/regeln/{id}/aenderungen` | Zuschläge je Kunde und Preisgruppe (Ändern: `preise.regel.aendern`) |
 
@@ -953,6 +956,11 @@ Andere Module fragen über `IPreisAuskunft.PreisAsync`; das Ergebnis trägt Prei
   Bei Überschneidung gilt der spätere Beginn, dann die höhere Nummer. Verglichen wird der Tag des Bestelleingangs, Anfang und Ende einschließlich.
 - **Preis aus einem Beleg festhalten:** `IPreisvereinbarung.VorschlagenAsync` zeigt je Position das Ergebnis, `AnlegenAsync` legt alle oder keine an (eigene Transaktion, idempotent je Belegart, Nummer, Version
   und Position). Es gilt das Recht `preise.vereinbarung.aendern` des angemeldeten Benutzers; `ZuAsync` prüft kein Recht, das tut der Aufrufer.
+- **Einsatzmaterial (VK16):** Einkaufspreise für die Kalkulation, eigene Tabelle `einsatzpreis`, eigener Vertrag `IEinsatzpreisAuskunft`. `IPreisAuskunft` liefert sie nie, auch nicht mit `Preisart.Einsatzmaterial`.
+  Rang: Artikel → Werkstoff; dort Sorte, dann Form, dann der engere Dickenbereich. Je Material gilt nur die Zeile mit dem spätesten Beginn; läuft sie ab, lebt die vorige nicht auf. Passt ein genauerer
+  Preis nicht (abgelaufen, nicht umrechenbar), gilt der allgemeinere mit Hinweis. Umrechnung über Gewicht, Fläche und Länge auf sechs Nachkommastellen, erst die Kosten je Los runden auf Cent.
+- **Altwerte:** Wer Preise mitbringt, meldet `IEinsatzpreisVorlaeufer` an. Solange welche da und nicht übernommen sind, sagt `FuehrtAsync` nein, und der Vorläufer führt weiter; gepflegt wird immer nur an einer Stelle.
+- **Neue Antwort mit Materialpreis:** Betrag hinter `preise.einsatz.sehen` oder `kalkulation.details.sehen`; Herkunft, Hinweis und Meldung nennen nie einen Betrag und dürfen deshalb in Fehlern stehen.
 - **Sammeländerung:** Die Vorschau schreibt nichts. Ausführen legt je Liste eine neue Version als Entwurf an, zurücknehmen geht, bis eine davon freigegeben ist. Beginn frühestens heute, auch noch bei der Freigabe.
 - **CSV:** Mehrdeutige Zahlen („1.250“) hält der Server an, bis der Benutzer sagt, was der Punkt bedeutet; nie still umdeuten. Die Spaltenzuordnung merkt sich das System je Kopfzeile.
 - **Neue Antwort mit Kundenpreis:** immer hinter `preise.liste.sehen`; Preise gehören nicht in Aufgabentexte, Suchtreffer, Ereignisse oder Fehlermeldungen anderer Module.

@@ -14,6 +14,7 @@
     <ProjectReference Include="..\..\Material\TwErp.Material.Contracts\TwErp.Material.Contracts.csproj" />
     <!-- Kunde der Anfrage aus dem Partnerstamm und seine Sperren. -->
     <ProjectReference Include="..\..\Partner\TwErp.Partner.Contracts\TwErp.Partner.Contracts.csproj" />
+    <ProjectReference Include="..\..\Preise\TwErp.Preise.Contracts\TwErp.Preise.Contracts.csproj" />
     <!-- Aufgaben an den Vertrieb nach der Freigabe und zu Anfragen. -->
     <ProjectReference Include="..\..\Vorgang\TwErp.Vorgang.Contracts\TwErp.Vorgang.Contracts.csproj" />
   </ItemGroup>

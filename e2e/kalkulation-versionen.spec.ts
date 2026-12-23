@@ -1,10 +1,10 @@
 import type { Page } from '@playwright/test'
-import { artikelLoeschen, bestaetige, expect, KA, kalkulationLoeschen, listenzeilen, mitDatenbank, OHNE_DB, richtpreis, test, testnummer, verkaufspreis, vorartikelPerApi, waehle, waehleMenue } from './fixtures'
+import { artikelLoeschen, bestaetige, expect, KA, kalkulationLoeschen, listenzeilen, mitDatenbank, materialpreis, OHNE_DB, test, testnummer, verkaufspreis, vorartikelPerApi, waehle, waehleMenue } from './fixtures'
 
 // Kalkulation Paket 3 als Kalkulator: Teil aus dem Vorartikel, Zuschnitt mit mehreren Teilen, Zeit je Zuschnitt, Freigabe, neue Version,
 // Wiederholteil, neuer Index. Zahlen von Hand gerechnet.
 test.use({ rolle: 'kalkulator' })
-// Nacheinander: die Tests teilen sich den Richtpreis von PE1000.
+// Nacheinander: die Tests teilen sich den Materialpreis von PE1000.
 test.describe.configure({ mode: 'default' })
 test.beforeEach(async ({ request }) => {
   test.skip(!(await mitDatenbank(request)), OHNE_DB)
@@ -61,7 +61,7 @@ async function kalkuliereGleitleiste(page: Page, artikel: string) {
 test('Gleitleiste vom Vorartikel bis zur zweiten Version und zum Wiederholteil', async ({ page, request }, info) => {
   test.setTimeout(120_000)
   const kennung = testnummer(info)
-  await richtpreis(request, 'PE1000', 5)
+  await materialpreis(request, 'PE1000', 5)
   const artikel = await vorartikelPerApi(request, kennung, { bezeichnung: 'Gleitleiste PE 1000 500 × 40 × 20' })
   const nummern: number[] = []
   try {
@@ -70,7 +70,7 @@ test('Gleitleiste vom Vorartikel bis zur zweiten Version und zum Wiederholteil',
     const bedarf = page.getByLabel('Bedarf, Material 1', { exact: true })
     await expect(bedarf).toContainText('13 Zuschnitte, 2 Plätze frei')
     await expect(bedarf).toContainText('22,632 kg')
-    await expect(bedarf).toContainText('Richtpreis')
+    await expect(bedarf).toContainText(/Materialpreis PE1000 ab \d\d\.\d\d\.\d{4}, Stichtag \d\d\.\d\d\.\d{4}/)
     await expect(material(page).locator('tbody tr').first()).toContainText('113,16')
     await expect(page.getByRole('table', { name: 'Arbeitsgänge' })).toContainText('190,67') // 13 × 8 min / 60 × 110 €/h
     await expect(page.getByRole('table', { name: 'Staffelpreise' }).locator('tbody tr')).toHaveCount(3)
@@ -114,13 +114,13 @@ test('Gleitleiste vom Vorartikel bis zur zweiten Version und zum Wiederholteil',
     await expect(verkaufspreis(page)).toHaveText(preis)
 
     // Wiederholteil: Artikel wählen, übernehmen, sichern.
-    await richtpreis(request, 'PE1000', 6)
+    await materialpreis(request, 'PE1000', 6)
     await page.goto('/#/kalkulation')
     await page.getByRole('combobox', { name: 'Artikel', exact: true }).fill(artikel)
     const karte = page.getByRole('region', { name: 'Dieses Teil ist schon kalkuliert' })
     await expect(karte).toContainText(`Kalkulation ${nummer}/2`)
     await expect(karte).toContainText('von heute')
-    await expect(karte.getByRole('list', { name: 'Abweichungen seit damals' })).toContainText(/Richtpreis 5,00\s€ → 6,00\s€ je kg/)
+    await expect(karte.getByRole('list', { name: 'Abweichungen seit damals' })).toContainText(/Materialpreis 5,00\s€ → 6,00\s€ je kg/)
     await expect(karte.getByRole('table').locator('tbody tr')).toHaveCount(4)
     await karte.getByRole('button', { name: 'Mit heutigen Werten übernehmen' }).click()
     await expect(page.getByRole('textbox', { name: 'Losgröße' })).toHaveValue('60')
@@ -130,14 +130,14 @@ test('Gleitleiste vom Vorartikel bis zur zweiten Version und zum Wiederholteil',
     await expect(page.getByText(/^Kalkulation \d+ angelegt\.$/)).toBeVisible()
     nummern.push(nummerAusUrl(page))
   } finally {
-    await richtpreis(request, 'PE1000', 5)
+    await materialpreis(request, 'PE1000', 5)
     for (const n of nummern) await kalkulationLoeschen(request, n)
     await artikelLoeschen(request, artikel)
   }
 })
 
 test('Gleitleiste mit Fräsdetail: Werkstoffgruppe, Rohteil und Teile je Zuschnitt sind schon da', async ({ page, request }, info) => {
-  await richtpreis(request, 'PE1000', 5)
+  await materialpreis(request, 'PE1000', 5)
   const artikel = await vorartikelPerApi(request, testnummer(info), { bezeichnung: 'Gleitleiste PE 1000 500 × 40 × 20' })
   try {
     const z = zaehler(page)
@@ -306,25 +306,21 @@ test('„Kalkulieren“ am Artikel: nach dem Sichern gilt nichts mehr als ungesi
   }
 })
 
-test('KA13: Richtpreis pflegen, Verlauf ansehen', async ({ page, request }) => {
-  await richtpreis(request, 'PET', null)
+test('KA13: bisherige Richtpreise sind nur noch zum Nachlesen da und führen zu den Materialpreisen', async ({ page }) => {
   await page.goto('/#/t/KA13')
   await expect(page.getByRole('heading', { level: 1, name: 'Richtpreise Material' })).toBeVisible()
-  await page.getByRole('textbox', { name: 'Richtpreis PET' }).fill('3,85')
-  await page.keyboard.press('Control+s')
-  await expect(page.getByText('Richtpreis gesichert.')).toBeVisible()
-  await expect(page.getByLabel('Stand PET')).not.toHaveValue('')
-  await page.getByRole('button', { name: 'Verlauf PET' }).click()
-  await expect(page.getByRole('table', { name: 'Änderungen' })).toContainText(/3,85\s€/)
-  await richtpreis(request, 'PET', null)
+  await expect(page.getByText('Abgelöst durch die Materialpreise.')).toBeVisible()
+  await expect(page.getByRole('textbox')).toHaveCount(1) // nur der Transaktionscode
+  await page.getByRole('link', { name: 'Materialpreise öffnen' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Materialpreise' })).toBeVisible()
 })
 
 test.describe('AV', () => {
   test.use({ rolle: 'av' })
-  test('sieht Richtpreise, ändert sie nicht und kann nicht freigeben', async ({ page, request }) => {
-    await page.goto('/#/richtpreise')
-    await expect(page.getByRole('table', { name: 'Richtpreise' })).toContainText('PE1000')
-    await expect(page.getByRole('textbox')).toHaveCount(1) // nur der Transaktionscode
+  test('sieht Materialpreise, ändert sie nicht und kann nicht freigeben', async ({ page, request }) => {
+    await page.goto('/#/materialpreise')
+    await expect(page.getByRole('table', { name: 'Materialpreise' })).toContainText('PE1000')
+    await expect(page.getByRole('button', { name: /anlegen|^Neuer Preis|^Berichtigen|^Löschen/ })).toHaveCount(0)
     const [k] = await listenzeilen<{ nummer: number }>(request, `${KA}?sortierung=nummer`)
     await page.goto(`/#/kalkulationen/${k?.nummer}`)
     await expect(page.getByRole('button', { name: /^Sichern/ })).toBeVisible()

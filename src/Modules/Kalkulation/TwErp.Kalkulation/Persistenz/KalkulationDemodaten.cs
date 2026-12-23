@@ -12,7 +12,7 @@ namespace TwErp.Kalkulation.Persistenz;
 /// <summary>
 /// Demodaten der Kalkulation: Beispielkalkulationen „Konsole 3 mm“, „Welle Ø40×120 C45“ (mit Detailkalkulation) und
 /// „Distanzbuchse“ (Preiseinheit 100, Fremdarbeitsgang je kg, Einmalkosten), „Halter geschweißt“ (Baugruppe mit zwei Unterteilen), die Schemata STANDARD 1 und FGK-PROVISION 1,
-/// Schnittwerte als Richtwerte, die Bausteinbibliothek und Richtpreise je Werkstoff. Idempotent: Fehlendes wird ergänzt.
+/// Schnittwerte als Richtwerte, die Bausteinbibliothek. Materialpreise legt das Modul Preise an. Idempotent: Fehlendes wird ergänzt.
 /// </summary>
 internal sealed class KalkulationDemodaten(KalkulationDbContext db, INummernkreise nummern, Detailtechnologien technologien) : IDemodaten
 {
@@ -27,7 +27,6 @@ internal sealed class KalkulationDemodaten(KalkulationDbContext db, INummernkrei
         await SchnittwerteAsync(db, mandant, ct);
         await RichtwerteAsync(db, technologien, mandant, ct);
         await BausteineAsync(mandant, ct);
-        await RichtpreiseAsync(mandant, ct);
         await FremdleistungenAsync(mandant, ct);
         await FolgenAsync(mandant, ct);
     }
@@ -84,27 +83,6 @@ internal sealed class KalkulationDemodaten(KalkulationDbContext db, INummernkrei
             }
             db.Arbeitsgangfolgen.Add(eintrag);
         }
-        await db.SaveChangesAsync(ct);
-    }
-
-    /// <summary>Richtpreise nur, solange der Mandant noch keinen hat: gelöschte kommen beim nächsten Start nicht wieder.</summary>
-    private async Task RichtpreiseAsync(string mandant, CancellationToken ct)
-    {
-        if (await db.Richtpreise.IgnoreQueryFilters().AnyAsync(r => r.MandantNummer == mandant, ct))
-        {
-            return;
-        }
-        var jetzt = DateTimeOffset.UtcNow;
-        db.Richtpreise.AddRange(Beispielkalkulation.Richtpreise.Select(r => new RichtpreisEintrag
-        {
-            Id = Guid.CreateVersion7(),
-            MandantNummer = mandant,
-            Werkstoff = r.Key,
-            PreisEuro = r.Value,
-            Stand = Materialstamm.Heute(),
-            GeaendertAm = jetzt,
-            Version = 1,
-        }));
         await db.SaveChangesAsync(ct);
     }
 

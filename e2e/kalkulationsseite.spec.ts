@@ -153,7 +153,7 @@ test.describe('Kalkulator', () => {
     // Über „Weitere Angaben“ in die erste Zeile: Nummer, Arbeitsplatz.
     await tippe('Tab')
     await expect(page.locator('.tw-mehr > summary')).toBeFocused()
-    // Verweis „Richtpreise“, dann Material.
+    // Verweis „Materialpreise“, dann Material.
     await tippe('Tab', 'Tab')
     await expect(page.getByRole('button', { name: 'Material hinzufügen' })).toBeFocused()
     // Teil einer Baugruppe hinzufügen, Arbeitsgangfolge, Nummer, Arbeitsplatz.

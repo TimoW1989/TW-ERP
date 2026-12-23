@@ -75,13 +75,13 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     wozu: 'Ausrechnen, was ein Teil kostet und zu welchem Preis es angeboten wird.',
     schritte: [
       'Bezeichnung, Stückzahl und bei Bedarf weitere Mengen eintragen.',
-      'Material hinzufügen; der Preis kommt aus den Richtpreisen.',
+      'Material hinzufügen; der Preis kommt aus den Materialpreisen.',
       'Arbeitsgänge mit Arbeitsplatz, Rüstzeit und Stückzeit eintragen.',
       'Rechts läuft der Preis mit. Dann sichern.',
       '„Freigeben“ macht den Preis verbindlich; erst dann kann er ins Angebot.',
     ],
     tasten: [['F7', 'Arbeitsgangfolge übernehmen'], ['F6', 'Zeit eines Arbeitsgangs genau berechnen'], ['F8', 'Fremdleistung zur Oberfläche hinzufügen'], SICHERN, ZUR_LISTE],
-    verwandt: ['KA03', 'KA21', 'KA13', 'KA14'],
+    verwandt: ['KA03', 'KA21', 'VK16', 'KA14'],
     suche: ['Preis berechnen', 'Teil kalkulieren', 'Stückkosten', 'Herstellkosten', 'was kostet das Teil'],
   },
   KA02: {
@@ -118,16 +118,16 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     wozu: 'Was andere Betriebe für Verzinken, Eloxieren, Härten und Ähnliches verlangen, je Lieferant und mit Staffel.',
     schritte: ['Links die Fremdleistung wählen oder „Fremdleistung anlegen“.', '„Preis hinzufügen“: Lieferant, Preis und Gültigkeit eintragen.', 'Suchbegriffe pflegen, damit die Kalkulation die Leistung selbst vorschlägt.', 'Sichern.'],
     tasten: [['Einfg', 'Preis hinzufügen'], SICHERN],
-    verwandt: ['KA01', 'KA13', 'BP02'],
+    verwandt: ['KA01', 'VK16', 'BP02'],
     suche: ['Verzinken', 'Eloxieren', 'Härten', 'Lohnbearbeitung', 'Fremdbearbeitung', 'Oberfläche Preis'],
   },
   KA13: {
     titel: 'Richtpreise Material',
-    wozu: 'Euro je Kilogramm für jeden Werkstoff. Mit diesen Preisen rechnet die Kalkulation das Material.',
-    schritte: ['Den Werkstoff in der Liste suchen.', 'Den neuen Preis je Kilogramm eintragen.', 'Sichern. „Verlauf“ zeigt frühere Preise.'],
+    wozu: 'Bisherige Preise je Kilogramm. Abgelöst durch die Materialpreise; nach der Übernahme nur noch zum Nachlesen.',
+    schritte: ['Bis zur Übernahme: den neuen Preis je Kilogramm eintragen und sichern.', 'Unter „Materialpreise“ die Preise ansehen und übernehmen.', '„Verlauf“ zeigt frühere Preise.'],
     tasten: [SICHERN],
-    verwandt: ['KA01', 'MW02', 'KA12'],
-    suche: ['Materialpreis', 'Stahlpreis', 'Preis je Kilo', 'Einkaufspreis Material'],
+    verwandt: ['VK16', 'KA01', 'MW02'],
+    suche: ['alter Materialpreis', 'früherer Richtpreis'],
   },
   KA14: {
     titel: 'Arbeitsgangfolgen',
@@ -219,6 +219,19 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     schritte: ['Prozent oder Betrag wählen und den Wert eintragen; mit Minus wird gesenkt.', '„Gültig ab“ eintragen und die Preislisten ankreuzen.', '„Vorschau“ zeigt alte und neue Preise nebeneinander.', '„Entwurf anlegen“; bei mehreren Listen steht die Anzahl am Knopf.', 'Unter „Letzte Sammeländerungen“ „Freigeben“ oder „Zurücknehmen“.'],
     verwandt: ['VK12', 'VK11', 'VK13', 'OVK1'],
     suche: ['alle Preise erhöhen', 'Preisrunde', 'Preiserhöhung für alle', 'Teuerung', 'Preise senken'],
+  },
+  VK16: {
+    titel: 'Materialpreise',
+    wozu: 'Einkaufspreise für Werkstoffe und Artikel. Damit rechnet die Kalkulation; für Kunden sind sie nicht bestimmt.',
+    schritte: [
+      '„Materialpreis anlegen“: Werkstoff oder Artikel wählen; Sorte, Form und Dicke nur, wenn der Preis nicht für alle gilt.',
+      'Preis, Einheit und „Gültig ab“ eintragen, dann sichern.',
+      'Kostet dasselbe Material künftig etwas anderes: „Neuer Preis“. Der alte gilt bis zum Vortag.',
+      '„Berichtigen“ nur bei einem Tippfehler. „Verlauf“ zeigt, wer was geändert hat.',
+      'Beim ersten Mal: die bisherigen Richtpreise ansehen und mit einem Klick übernehmen.',
+    ],
+    verwandt: ['KA01', 'KA13', 'KA12', 'MW02'],
+    suche: ['Materialpreis', 'Stahlpreis', 'Preis je Kilo', 'Einkaufspreis Material', 'Plattenpreis'],
   },
   VK19: {
     titel: 'Vereinbarte Preise',
@@ -332,9 +345,9 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   MW01: {
     titel: 'Werkstoff anlegen',
     wozu: 'Einen neuen Werkstoff mit Dichte und Zerspanungsgruppe aufnehmen.',
-    schritte: ['Nummer und Kurzname eintragen, z. B. 1.4301 und X5CrNi18-10.', 'Dichte und Zerspanungsgruppe eintragen; daraus folgen Gewicht und Schnittwerte.', 'Sichern und danach den Richtpreis pflegen.'],
+    schritte: ['Nummer und Kurzname eintragen, z. B. 1.4301 und X5CrNi18-10.', 'Dichte und Zerspanungsgruppe eintragen; daraus folgen Gewicht und Schnittwerte.', 'Sichern und danach den Materialpreis pflegen.'],
     tasten: [SICHERN, ZUR_LISTE],
-    verwandt: ['MW02', 'KA13', 'KA11'],
+    verwandt: ['MW02', 'VK16', 'KA11'],
     suche: ['neuer Werkstoff', 'neue Stahlsorte', 'Legierung', 'Kunststoff anlegen'],
   },
   MW02: {
@@ -342,7 +355,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     wozu: 'Werkstoffe nachschlagen und pflegen: Dichte, Gruppe und Namen.',
     schritte: ['Nach Nummer oder Name suchen, z. B. „c45“.', 'Den Werkstoff öffnen, ändern und sichern.', '„Sperren“, wenn er nicht mehr verwendet werden soll.'],
     tasten: [SICHERN, ZUR_LISTE],
-    verwandt: ['MW01', 'KA13', 'MM03'],
+    verwandt: ['MW01', 'VK16', 'MM03'],
     suche: ['Dichte', 'Stahl', 'Aluminium', 'Kunststoff', 'Werkstoffnummer'],
   },
   MSC1: {

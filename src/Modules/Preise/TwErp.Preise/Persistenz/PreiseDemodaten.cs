@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
+using TwErp.Preise.Contracts;
 using TwErp.Preise.Demo;
 using TwErp.Preise.Domain;
 using TwErp.Vorgang.Contracts;
@@ -8,7 +9,7 @@ using TwErp.Vorgang.Contracts;
 namespace TwErp.Preise.Persistenz;
 
 /// <summary>Demodaten des Moduls Preise (<see cref="Demostamm"/>).</summary>
-internal sealed class PreiseDemodaten(PreiseDbContext db, INummernkreise nummern, IAufgabenanstoss? aufgaben = null) : IDemodaten
+internal sealed class PreiseDemodaten(PreiseDbContext db, INummernkreise nummern, IEnumerable<IEinsatzpreisVorlaeufer> vorlaeufer, IAufgabenanstoss? aufgaben = null) : IDemodaten
 {
     private const string Quelle = "Demodaten";
 
@@ -84,6 +85,26 @@ internal sealed class PreiseDemodaten(PreiseDbContext db, INummernkreise nummern
         await db.SaveChangesAsync(ct);
         await nummern.NachziehenAsync(Listenregeln.Nummernkreis, Demostamm.Listen[^1].Nummer, ct);
         await nummern.NachziehenAsync(Vereinbarungsregeln.Nummernkreis, nummer, ct);
+        if (await new EinsatzpreisAuskunft(db, vorlaeufer).FuehrtAsync(ct))
+        {
+            await EinsatzpreiseAsync(mandant, ct);
+        }
+    }
+
+    /// <summary>Nur, solange der Mandant noch keinen hat: Gelöschte kommen beim nächsten Start nicht wieder. Gelten noch Altwerte, zeigt der Mandant die Übernahme.</summary>
+    private async Task EinsatzpreiseAsync(string mandant, CancellationToken ct)
+    {
+        if (await db.Einsatzpreise.IgnoreQueryFilters().AnyAsync(z => z.MandantNummer == mandant, ct))
+        {
+            return;
+        }
+        foreach (var zeile in Demostamm.Einsatzpreise(ListenEndpunkte.Heute()))
+        {
+            var z = EinsatzpreisEintrag.Aus(zeile, Demostamm.Bemerkung, Quelle);
+            z.MandantNummer = mandant;
+            db.Einsatzpreise.Add(z);
+        }
+        await db.SaveChangesAsync(ct);
     }
 
     public async Task ZuruecksetzenAsync(string mandant, CancellationToken ct = default)
@@ -96,8 +117,12 @@ internal sealed class PreiseDemodaten(PreiseDbContext db, INummernkreise nummern
         await db.Einlesezuordnungen.IgnoreQueryFilters().Where(z => z.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Regeln.IgnoreQueryFilters().Where(r => r.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Einstellungen.IgnoreQueryFilters().Where(e => e.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Einsatzpreise.IgnoreQueryFilters().Where(z => z.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Einsatzuebernahmen.IgnoreQueryFilters().Where(l => l.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         db.ChangeTracker.Clear();
         await AnlegenAsync(mandant, ct);
+        // Auch wenn die Kalkulation ihre Altwerte erst nach diesem Modul löscht.
+        await EinsatzpreiseAsync(mandant, ct);
         await transaktion.CommitAsync(ct);
         aufgaben?.Anstossen(mandant, Preisblattaufgaben.Definition.Kennung, null);
     }

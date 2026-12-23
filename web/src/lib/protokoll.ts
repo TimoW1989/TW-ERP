@@ -64,7 +64,7 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   Staffelmengen: f('Staffelmengen', 'Stk'),
   Zeitbezug: f('te gilt', undefined, ZEITBEZUG_TEXT),
   TeileJeAufspannung: f('Teile je Aufspannung', 'Stk'),
-  // Materialposition, Richtpreis
+  // Materialposition, Richtpreis, Materialpreis
   Mass1: f('Dicke, Ø', 'mm'),
   Mass2: f('Maß 2', 'mm'),
   Mass3: f('Maß 3', 'mm'),
@@ -75,6 +75,8 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   PreisEuro: f('Preis', '€'),
   Preisherkunft: f('Preis aus', undefined, { Manuell: 'Eingabe von Hand' }),
   Preisstand: f('Preisstand'),
+  Preisnachweis: f('Preisnachweis'),
+  Preisstichtag: f('Preis gefragt für'),
   Beigestellt: f('beigestellt'),
   Stand: f('Stand', undefined, { Offen: 'offen', InArbeit: 'in Arbeit', Kalkuliert: 'kalkuliert', Freigegeben: 'freigegeben', NichtMachbar: 'nicht machbar' }),
   // Arbeitsgang

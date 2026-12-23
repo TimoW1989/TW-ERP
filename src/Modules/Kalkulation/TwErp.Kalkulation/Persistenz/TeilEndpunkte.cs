@@ -28,8 +28,12 @@ public sealed record Teilauswahl(
     decimal DichteGcm3, decimal? StueckgewichtKg, string Form, Artikelmasse? Masse, string? Oberflaeche, string Lagereinheit, int Kalkulationen,
     Zeichnungsangaben? LautZeichnung = null, string? Verfahren = null);
 
-/// <summary>Werkstoff zur Auswahl mit Dichte und Richtpreis.</summary>
-public sealed record Werkstoffauswahl(string Nummer, string Bezeichnung, decimal DichteGcm3, string? Zerspanungsgruppe, decimal? RichtpreisEuro, DateOnly? Richtpreisstand);
+/// <summary>Werkstoff zur Auswahl mit Dichte; den Preis liefert <c>/materialpreise</c> zur ganzen Position.</summary>
+public sealed record Werkstoffauswahl(string Nummer, string Bezeichnung, decimal DichteGcm3, string? Zerspanungsgruppe);
+
+/// <summary>Frage nach den heutigen Preisen von Materialpositionen, wie sie im Formular stehen.</summary>
+/// <param name="EigeneEinheit">Den Preis in der Einheit, in der er gepflegt ist: beim Wählen des Materials.</param>
+public sealed record Materialpreisfrage(IReadOnlyList<Materialposition>? Positionen, bool EigeneEinheit = false);
 
 /// <summary>Auswahllisten für Materialpositionen.</summary>
 public sealed record Materialauswahl(IReadOnlyList<Werkstoffauswahl> Werkstoffe, IReadOnlyList<Zuschnittform> Formen);
@@ -39,7 +43,7 @@ public sealed record Staffelvergleich(int Losgroesse, decimal PreisJePreiseinhei
 
 /// <summary>
 /// Bekanntes Teil: letzte Kalkulation mit Alter, Preisen damals und heute und den Abweichungen in Klartext. <paramref name="Auftrag"/>
-/// trägt schon die heutigen Sätze und Richtpreise; die Übernahme in die neue Kalkulation ist ein Knopf.
+/// trägt schon die heutigen Sätze und Materialpreise; die Übernahme in die neue Kalkulation ist ein Knopf.
 /// </summary>
 /// <param name="Stand">Freigabe bzw. letztes Sichern.</param>
 /// <param name="Weitere">Zahl weiterer Kalkulationen zu diesem Artikel.</param>
@@ -56,6 +60,7 @@ internal static class TeilEndpunkte
     {
         api.MapGet("/teile", Teile).Berechtigung(KalkulationBerechtigungen.Sehen);
         api.MapGet("/materialauswahl", Material).Berechtigung(KalkulationBerechtigungen.Sehen);
+        api.MapPost("/materialpreise", Preise).Berechtigung(KalkulationBerechtigungen.Details);
         // Nennt Sätze und Preise im Klartext: Anlegen setzt das Recht auf die Kosten voraus.
         api.MapGet("/wiederholteil", LetzteKalkulation).Berechtigung(KalkulationBerechtigungen.Anlegen);
     }
@@ -84,11 +89,21 @@ internal static class TeilEndpunkte
     private static async Task<IResult> Material(IServiceProvider dienste, CancellationToken ct)
     {
         var werkstoffe = dienste.GetService<IWerkstoffAuskunft>() is { } auskunft ? (await auskunft.AlleAsync(ct)).Where(w => !w.Gesperrt).ToList() : [];
-        var preise = await Materialstamm.RichtpreiseAsync(dienste, werkstoffe.Select(w => w.Nummer), ct);
         return Results.Ok(new Materialauswahl(
-            [.. werkstoffe.Select(w => new Werkstoffauswahl(w.Nummer, w.Bezeichnung, w.DichteGcm3, w.Zerspanungsgruppe, preise.GetValueOrDefault(w.Nummer)?.PreisEuro, preise.GetValueOrDefault(w.Nummer)?.Stand))],
+            [.. werkstoffe.Select(w => new Werkstoffauswahl(w.Nummer, w.Bezeichnung, w.DichteGcm3, w.Zerspanungsgruppe))],
             dienste.GetService<IHalbzeugrechner>()?.Formen ?? []));
     }
+
+    /// <summary>Je Position der heutige Preis oder die Meldung, warum es keinen gibt; null, wenn niemand Preise führt (dann von Hand).</summary>
+    private static async Task<IResult> Preise(Materialpreisfrage e, IServiceProvider dienste, CancellationToken ct)
+    {
+        var positionen = (e.Positionen ?? []).OfType<Materialposition>().ToList();
+        return positionen.Count > PositionenMax
+            ? Results.Problem(title: "Zu viele Positionen", detail: $"Höchstens {PositionenMax} Materialpositionen auf einmal.", statusCode: StatusCodes.Status400BadRequest)
+            : Results.Ok(await Materialpreise.FindenAsync(await Materialstamm.MasseErgaenzenAsync(positionen, dienste, ct), dienste, ct, e.EigeneEinheit));
+    }
+
+    private const int PositionenMax = 200;
 
     /// <summary>
     /// Letzte Kalkulation eines Artikels: die zuletzt freigegebene, sonst die zuletzt gesicherte. Ein Teil ohne Kalkulation liefert 204.
@@ -122,7 +137,7 @@ internal static class TeilEndpunkte
             abweichungen, alle.Select(k => k.Nummer).Distinct().Count() - 1, heute));
     }
 
-    /// <summary>Kalkulation auf heutige Stammsätze, Richtpreise und das aktive Schema bringen; jede Änderung steht als Satz in der Liste.</summary>
+    /// <summary>Kalkulation auf heutige Stammsätze, Materialpreise und das aktive Schema bringen; jede Änderung steht als Satz in der Liste.</summary>
     internal static async Task<(Kalkulationsauftrag Auftrag, List<string> Abweichungen)> AufHeuteAsync(Kalkulationsauftrag damals, string? index, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
     {
         List<string> abweichungen = [];
@@ -178,7 +193,7 @@ internal static class TeilEndpunkte
         return (auftrag, abweichungen);
     }
 
-    /// <summary>Nur die Preise aus KA12 und KA13 auf den heutigen Stand; Sätze, Zeiten und Schema bleiben. „Geändert“ hat einen Preis bewegt, der Rest ist zu prüfen.</summary>
+    /// <summary>Nur die Preise für Material und Fremdleistungen auf den heutigen Stand; Sätze, Zeiten und Schema bleiben. „Geändert“ hat einen Preis bewegt, der Rest ist zu prüfen.</summary>
     internal static async Task<(Kalkulationsauftrag Auftrag, List<(string Text, bool Geaendert)> Hinweise)> PreiseAufHeuteAsync(Kalkulationsauftrag damals, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
     {
         List<(string Text, bool Geaendert)> abweichungen = [];
@@ -189,8 +204,12 @@ internal static class TeilEndpunkte
             var p = positionen[m.Position];
             if (m.Abweichung)
             {
-                abweichungen.Add(($"Material {p.Bezeichnung}: Richtpreis {Eur(p.PreisEuro)} → {Eur(m.RichtpreisEuro)} je kg.", true));
-                positionen[m.Position] = p with { PreisEuro = m.RichtpreisEuro, Preisstand = m.Richtpreisstand };
+                abweichungen.Add(($"Material {p.Bezeichnung}: {(m.Preis!.Preisherkunft == Preisherkunft.Richtpreis ? "Richtpreis" : "Materialpreis")} {Eur(p.PreisEuro)} → {Eur(m.Preis.PreisEuro)} je {Einheiten.Anzeige(p.Einheit)}.", true));
+                positionen[m.Position] = m.Preis.Auf(p);
+            }
+            else if (m.Meldung is { } meldung)
+            {
+                abweichungen.Add(($"Material {p.Bezeichnung}: {meldung} Gerechnet ist mit dem Preis von damals, prüfen.", false));
             }
             else if (m.Alt && p.Preisherkunft == Preisherkunft.Manuell)
             {
@@ -198,7 +217,7 @@ internal static class TeilEndpunkte
             }
             else if (m.Alt)
             {
-                abweichungen.Add(($"Material {p.Bezeichnung}: Richtpreis unverändert, aber vom {p.Preisstand!.Value.ToString("dd.MM.yyyy", De)}, prüfen.", false));
+                abweichungen.Add(($"Material {p.Bezeichnung}: Materialpreis unverändert, aber vom {p.Preisstand!.Value.ToString("dd.MM.yyyy", De)}, prüfen.", false));
             }
         }
         if (damals.MaterialeinzelkostenJeStueck > 0)

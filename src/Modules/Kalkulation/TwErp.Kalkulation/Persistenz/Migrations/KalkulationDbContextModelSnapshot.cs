@@ -1448,9 +1448,18 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("preisherkunft");
 
+                    b.Property<string>("Preisnachweis")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("preisnachweis");
+
                     b.Property<DateOnly?>("Preisstand")
                         .HasColumnType("date")
                         .HasColumnName("preisstand");
+
+                    b.Property<DateOnly?>("Preisstichtag")
+                        .HasColumnType("date")
+                        .HasColumnName("preisstichtag");
 
                     b.Property<int>("TeileJeZuschnitt")
                         .HasColumnType("integer")

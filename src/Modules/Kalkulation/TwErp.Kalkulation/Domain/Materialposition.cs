@@ -21,13 +21,16 @@ public enum Preisherkunft
 {
     Manuell,
 
-    /// <summary>Richtpreis des Werkstoffs am <see cref="Materialposition.Preisstand"/>.</summary>
+    /// <summary>Richtpreis des Werkstoffs am <see cref="Materialposition.Preisstand"/> (KA13, bis zur Übernahme in VK16).</summary>
     Richtpreis,
+
+    /// <summary>Materialpreis aus dem Modul Preise (VK16), gültig ab <see cref="Materialposition.Preisstand"/>.</summary>
+    Materialpreis,
 }
 
 /// <summary>
 /// Strukturierte Materialposition (Konzept Plattenbearbeitung 7). Alle Werte sind der „Stand von damals“ (B7): eine Änderung an
-/// Artikel, Werkstoff oder Richtpreis ändert sie nicht. Preis und Gewicht gelten immer für die Ausgangsdicke; die
+/// Artikel, Werkstoff oder Materialpreis ändert sie nicht. Preis und Gewicht gelten immer für die Ausgangsdicke; die
 /// Endstärke wirkt nur auf Abtrag und Liefergewicht.
 /// </summary>
 /// <param name="Artikel">Einsatzmaterial aus dem Artikelstamm (Platte, Stange, Kaufteil) oder null.</param>
@@ -45,6 +48,8 @@ public enum Preisherkunft
 /// <param name="Beigestellt">Material kommt vom Kunden: kein Preis, Menge und Gewicht bleiben sichtbar.</param>
 /// <param name="KgJeZuschnitt">Gewicht des Zuschnitts in Ausgangsdicke; rechnet das Modul Material (F9), sonst von Hand.</param>
 /// <param name="Gewichtsweg">Rechenweg dazu.</param>
+/// <param name="Preisnachweis">Welcher Eintrag den Preis lieferte, ohne Betrag; null bei Preis von Hand.</param>
+/// <param name="Preisstichtag">Tag, für den der Preis galt.</param>
 public sealed record Materialposition(
     string Bezeichnung,
     Materialart Art = Materialart.Zuschnitt,
@@ -67,7 +72,9 @@ public sealed record Materialposition(
     DateOnly? Preisstand = null,
     bool Beigestellt = false,
     decimal? KgJeZuschnitt = null,
-    string? Gewichtsweg = null)
+    string? Gewichtsweg = null,
+    string? Preisnachweis = null,
+    DateOnly? Preisstichtag = null)
 {
     /// <summary>Platte oder Blech: nur sie haben Ausgangsdicke und Endstärke.</summary>
     [JsonIgnore]

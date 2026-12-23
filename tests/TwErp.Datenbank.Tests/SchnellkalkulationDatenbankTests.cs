@@ -345,7 +345,7 @@ public sealed class SchnellkalkulationDatenbankTests(DatenbankFixture db) : ICla
     }
 
     /// <summary>
-    /// Welle 42CrMo4 Ø50 × 140 aus der Kalkulation einer Welle C45 Ø60 × 183: Werkstoff, Maße und Richtpreis gehören danach zur Position. Von Hand:
+    /// Welle 42CrMo4 Ø50 × 140 aus der Kalkulation einer Welle C45 Ø60 × 183: Werkstoff, Maße und Materialpreis gehören danach zur Position. Von Hand:
     /// π/4 × 5² cm² × 14 cm = 274,889 cm³ × 7,85 g/cm³ = 2,157 88 kg × 1,90 €/kg = 4,099 97 € je Stück, für 50 Stück 204,998 70 €
     /// (die fremden Angaben hätten 4,061 75 kg × 1,35 €/kg = 5,483 36 € ergeben).
     /// </summary>
@@ -353,7 +353,7 @@ public sealed class SchnellkalkulationDatenbankTests(DatenbankFixture db) : ICla
     public async Task Kopie_in_eine_Position_mit_eigenen_Angaben_nimmt_deren_Werkstoff_und_Masse()
     {
         using var c = await Kalkulator();
-        await Put(c, K + "/richtpreise/1.7225", new { preisEuro = 1.90m, stand = (string?)null, version = 0 });
+        await c.SetzeMaterialpreisAsync("1.7225", 1.90m);
         var m = await Mappe(c, "Kopie GmbH",
             new { zeichnungsnummer = "KO-1", index = "A", bezeichnung = "Welle abgesetzt Ø58 × 180", werkstoff = "C45", verfahren = "drehteil" },
             new { zeichnungsnummer = "KO-2", index = "A", bezeichnung = "Welle Ø50 × 140", werkstoff = "42CrMo4+QT", verfahren = "drehteil" });
@@ -441,11 +441,11 @@ public sealed class SchnellkalkulationDatenbankTests(DatenbankFixture db) : ICla
         using var av = await Av();
         var m = await Mappe(c, "Preisstand GmbH", new { zeichnungsnummer = "PS-1", index = "A", bezeichnung = "Buchse" }, new { zeichnungsnummer = "PS-2", index = "A", bezeichnung = "Bolzen" });
         var pfad = $"{N}/{T(m, "id")}/positionen/sammelaenderung";
-        await Put(c, K + "/richtpreise/PE500", new { preisEuro = 4m, version = I(Liste(await Get(c, K + "/richtpreise")).Single(r => T(r, "werkstoff") == "PE500"), "version") });
+        await c.SetzeMaterialpreisAsync("PE500", 4m);
         var material = new object[] { new { bezeichnung = "PE 500", art = "Menge", werkstoff = "PE500", mengeJeTeil = 1m, einheit = "KG", preisherkunft = "Richtpreis" } };
         var k = await Kalkuliere(c, m, 1, material: material);
         Assert.Equal(4m, D(Liste(k["auftrag"]!["materialpositionen"])[0], "preisEuro"));
-        await Put(c, K + "/richtpreise/PE500", new { preisEuro = 5m, version = I(Liste(await Get(c, K + "/richtpreise")).Single(r => T(r, "werkstoff") == "PE500"), "version") });
+        await c.SetzeMaterialpreisAsync("PE500", 5m);
         m = await Get(c, $"{N}/{I(m, "nummer")}");
 
         var vorschau = Liste((await Post(c, pfad + "/vorschau", new { positionen = new[] { S(Pos(m, 1)), S(Pos(m, 2)) }, richtpreise = true }))["zeilen"]);

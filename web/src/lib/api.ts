@@ -488,6 +488,8 @@ export interface Bausteineingabe { typ: string; werte: Record<string, number | n
 export type Zeitbezug = 'JeTeil' | 'JeZuschnitt' | 'JeAufspannung'
 /** Kalkuliertes Teil: Artikel mit Index oder ausdrücklich ohne Artikel. */
 export interface Teilbezug { artikel: string | null; index: string | null; zeichnungsnummer: string | null; kunde: string | null; ohneArtikel: boolean }
+/** Von Hand, aus den Materialpreisen (VK16) oder, solange die nicht übernommen sind, aus den Richtpreisen (KA13). */
+export type Materialpreisherkunft = 'Manuell' | 'Richtpreis' | 'Materialpreis'
 export interface Materialposition {
   bezeichnung: string
   art: 'Zuschnitt' | 'Menge'
@@ -507,8 +509,13 @@ export interface Materialposition {
   verschnittProzent: number
   einheit: string
   preisEuro?: number | null
-  preisherkunft: 'Manuell' | 'Richtpreis'
+  preisherkunft: Materialpreisherkunft
+  /** Beginn der Gültigkeit bzw. Tag der Eingabe von Hand. */
   preisstand: string | null
+  /** Woher der Preis kommt, ohne Betrag. */
+  preisnachweis?: string | null
+  /** Tag, für den gefragt wurde. */
+  preisstichtag?: string | null
   beigestellt: boolean
   /** Rechnet der Server aus Maß und Dichte. */
   kgJeZuschnitt: number | null
@@ -657,7 +664,9 @@ export interface Teilhinweis {
   neuererIndexstatus: string | null
   zerspanungsgruppe: string | null
 }
-export interface Materialabgleich { position: number; richtpreisEuro?: number | null; richtpreisstand: string | null; abweichung: boolean; alt: boolean }
+/** Heutiger Preis eines Materials; ohne Preis sagt `meldung`, warum. */
+export interface Materialpreis { preisEuro?: number | null; einheit: string; preisstand: string | null; gueltigBis: string | null; preisherkunft: Materialpreisherkunft; preisstichtag: string; preisnachweis: string | null; meldung: string | null; hinweis: string | null }
+export interface Materialabgleich { position: number; preis: Materialpreis | null; abweichung: boolean; alt: boolean; meldung: string | null }
 /**
  * Eingefrorener Stand beim Sichern: Regelwerk 1 (Altbestand, Schemazeilen) oder Regelwerk 2 mit Schemaversion und
  * vollständigem Ergebnis; spätere Schemaänderungen ändern ihn nicht.

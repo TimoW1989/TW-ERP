@@ -2,13 +2,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kernel.Persistenz;
-using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
 
 namespace TwErp.Kalkulation.Persistenz;
 
 /// <summary>
-/// Verbindung zum Modul Material (optional, T4): ergänzt Materialpositionen aus Artikel, Werkstoff und Richtpreis, lässt das Gewicht
+/// Verbindung zum Modul Material (optional, T4): ergänzt Materialpositionen aus Artikel, Werkstoff und Materialpreis (<see cref="Materialpreise"/>), lässt das Gewicht
 /// rechnen (F9) und prüft Artikel und Index des Teils. Was schon in der Position steht, bleibt „Stand von damals“ (B7); nur das Gewicht
 /// folgt immer aus Maß und Dichte der Position.
 /// </summary>
@@ -32,21 +31,13 @@ internal static class Materialstamm
             : (await auskunft.LesenAsync(gesucht, ct)).ToDictionary(w => w.Nummer, StringComparer.Ordinal);
     }
 
-    /// <summary>Richtpreise der Werkstoffe; leer ohne das Recht auf Kosten, damit der Preis nicht über das Ergebnis herauskommt.</summary>
-    public static async Task<IReadOnlyDictionary<string, RichtpreisEintrag>> RichtpreiseAsync(IServiceProvider dienste, IEnumerable<string?> werkstoffe, CancellationToken ct)
-    {
-        var gesucht = werkstoffe.OfType<string>().Distinct(StringComparer.Ordinal).ToList();
-        return gesucht.Count == 0 || !MitDatenbank(dienste) || !await dienste.GetRequiredService<IBerechtigungen>().HatAsync(KalkulationBerechtigungen.Details, ct)
-            ? new Dictionary<string, RichtpreisEintrag>()
-            : await dienste.GetRequiredService<KalkulationDbContext>().Richtpreise.AsNoTracking().Where(r => gesucht.Contains(r.Werkstoff)).ToDictionaryAsync(r => r.Werkstoff, StringComparer.Ordinal, ct);
-    }
-
     /// <summary>
     /// Materialpositionen rechenbar machen. Beim Sichern (<paramref name="bisher"/> bzw. <paramref name="sichern"/>) sind gesperrte und
     /// archivierte Artikel nur zulässig, wenn die Kalkulation sie schon verwendet.
     /// </summary>
+    /// <param name="ohnePreisErlaubt">Eine Position ohne Preis ist kein Fehler (Vorlage, die noch jemand ergänzt).</param>
     /// <returns>Den ergänzten Auftrag oder eine Meldung.</returns>
-    public static async Task<(Kalkulationsauftrag Auftrag, string? Fehler)> ErgaenzenAsync(Kalkulationsauftrag auftrag, Kalkulationsauftrag? bisher, bool sichern, IServiceProvider dienste, CancellationToken ct)
+    public static async Task<(Kalkulationsauftrag Auftrag, string? Fehler)> ErgaenzenAsync(Kalkulationsauftrag auftrag, Kalkulationsauftrag? bisher, bool sichern, IServiceProvider dienste, CancellationToken ct, bool ohnePreisErlaubt = false)
     {
         if (auftrag.Materialpositionen is not { Count: > 0 } positionen || positionen.Any(p => p is null))
         {
@@ -55,7 +46,6 @@ internal static class Materialstamm
         var artikel = await ArtikelAsync(dienste, positionen.Select(p => Leer(p.Artikel)), ct);
         var werkstoffnummern = positionen.Select(p => Leer(p.Werkstoff) ?? (Leer(p.Artikel) is { } a ? artikel.GetValueOrDefault(a)?.Werkstoff : null)).ToList();
         var werkstoffe = await WerkstoffeAsync(dienste, werkstoffnummern, ct);
-        var preise = await RichtpreiseAsync(dienste, werkstoffnummern, ct);
         var rechner = dienste.GetService<IHalbzeugrechner>();
         var mitStamm = sichern && dienste.GetService<IArtikelAuskunft>() is not null;
         var alte = bisher?.Materialpositionen ?? [];
@@ -76,7 +66,7 @@ internal static class Materialstamm
                     return (auftrag, $"{wer}: Artikel {gesucht} ist {(info.Gesperrt ? "gesperrt" : "archiviert")}; einen anderen wählen.");
                 }
             }
-            var neu = Ergaenzt(p, info, werkstoffnummern[i] is { } w ? werkstoffe.GetValueOrDefault(w) : null, werkstoffnummern[i], preise, alte);
+            var neu = Ergaenzt(p, info, werkstoffnummern[i] is { } w ? werkstoffe.GetValueOrDefault(w) : null, werkstoffnummern[i], alte);
             if (neu.Endstaerke is { } end && end < neu.Mass1 && info?.Oberflaeche == "Pressblank")
             {
                 return (auftrag, $"{wer}: Die Platte {info.Nummer} ist pressblank und wird nicht gehobelt. Für {end:0.###} mm eine gehobelte Platte wählen.");
@@ -92,11 +82,23 @@ internal static class Materialstamm
             }
             ergebnis.Add(neu);
         }
+        // Erst jetzt stehen Maße und Gewicht fest, mit denen sich ein Preis je m² oder m umrechnen lässt.
+        var offen = Enumerable.Range(0, ergebnis.Count).Where(i => ergebnis[i] is { PreisEuro: null, Beigestellt: false }).ToList();
+        foreach (var (i, preis) in offen.Zip(await Materialpreise.FindenAsync([.. offen.Select(i => ergebnis[i])], dienste, ct)))
+        {
+            if (preis?.PreisEuro is not null)
+            {
+                ergebnis[i] = preis.Auf(ergebnis[i]);
+            }
+            else if (preis?.Meldung is { } grund && !ohnePreisErlaubt)
+            {
+                return (auftrag, $"Materialposition {i + 1}: Der Preis fehlt. {grund}");
+            }
+        }
         return (auftrag with { Materialpositionen = ergebnis }, null);
     }
 
-    private static Materialposition Ergaenzt(Materialposition p, ArtikelInfo? info, WerkstoffInfo? werkstoff, string? werkstoffnummer, IReadOnlyDictionary<string, RichtpreisEintrag> preise,
-        IReadOnlyList<Materialposition> alte)
+    private static Materialposition Ergaenzt(Materialposition p, ArtikelInfo? info, WerkstoffInfo? werkstoff, string? werkstoffnummer, IReadOnlyList<Materialposition> alte)
     {
         var zuschnitt = p.Art == Materialart.Zuschnitt;
         // Maße aus dem Artikel nur zusammen mit der Form: sonst mischten sich Ø und Dicke.
@@ -122,16 +124,22 @@ internal static class Materialstamm
         };
         if (neu.Beigestellt)
         {
-            return neu with { PreisEuro = null, Preisherkunft = Preisherkunft.Manuell, Preisstand = null };
-        }
-        if (neu.PreisEuro is null && neu.Einheit == "KG" && werkstoffnummer is { } w && preise.TryGetValue(w, out var richtpreis))
-        {
-            return neu with { PreisEuro = richtpreis.PreisEuro, Preisherkunft = Preisherkunft.Richtpreis, Preisstand = richtpreis.Stand };
+            return neu with { PreisEuro = null, Preisherkunft = Preisherkunft.Manuell, Preisstand = null, Preisnachweis = null, Preisstichtag = null };
         }
         // Preis von Hand: der Stand ist der Tag der Eingabe und bleibt, solange der Preis bleibt.
         return neu.Preisherkunft == Preisherkunft.Manuell && neu.PreisEuro is { } preis
-            ? neu with { Preisstand = alte.FirstOrDefault(b => b.PreisEuro == preis && b.Preisherkunft == Preisherkunft.Manuell && b.Bezeichnung == neu.Bezeichnung)?.Preisstand ?? neu.Preisstand ?? Heute() }
-            : neu;
+            ? neu with { Preisstand = alte.FirstOrDefault(b => b.PreisEuro == preis && b.Preisherkunft == Preisherkunft.Manuell && b.Bezeichnung == neu.Bezeichnung)?.Preisstand ?? neu.Preisstand ?? Heute(), Preisnachweis = null, Preisstichtag = null }
+            : neu with { Preisnachweis = Materialpreise.Gekuerzt(Leer(neu.Preisnachweis)) };
+    }
+
+    /// <summary>Form, Maße, Werkstoff und Dichte aus dem Stamm in die Positionen, ohne Prüfung: genug, um nach dem Preis zu fragen.</summary>
+    public static async Task<IReadOnlyList<Materialposition>> MasseErgaenzenAsync(IReadOnlyList<Materialposition> positionen, IServiceProvider dienste, CancellationToken ct)
+    {
+        var artikel = await ArtikelAsync(dienste, positionen.Select(p => Leer(p.Artikel)), ct);
+        ArtikelInfo? Info(Materialposition p) => Leer(p.Artikel) is { } n ? artikel.GetValueOrDefault(n) : null;
+        var werkstoffe = await WerkstoffeAsync(dienste, positionen.Select(p => Leer(p.Werkstoff) ?? Info(p)?.Werkstoff), ct);
+        return [.. positionen.Select(p => (Position: p, Info: Info(p), Werkstoff: Leer(p.Werkstoff) ?? Info(p)?.Werkstoff))
+            .Select(x => Ergaenzt(x.Position, x.Info, x.Werkstoff is { } w ? werkstoffe.GetValueOrDefault(w) : null, x.Werkstoff, []))];
     }
 
     public static DateOnly Heute() => DateOnly.FromDateTime(DateTime.Today);

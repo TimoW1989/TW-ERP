@@ -196,7 +196,7 @@ public static class Nachkalkulationsregeln
         var p = positionen[rohteil];
         if (Anders(Kalkulationsangabe.Beistellung))
         {
-            p = angefragt.Beigestellt ? p with { Beigestellt = true, PreisEuro = null, Preisherkunft = Preisherkunft.Manuell, Preisstand = null } : Beschafft(p);
+            p = angefragt.Beigestellt ? p with { Beigestellt = true, PreisEuro = null, Preisherkunft = Preisherkunft.Manuell, Preisstand = null, Preisnachweis = null, Preisstichtag = null } : Beschafft(p);
         }
         if (Anders(Kalkulationsangabe.Werkstoff) && ziel?.Nummer != p.Werkstoff)
         {
@@ -211,11 +211,11 @@ public static class Nachkalkulationsregeln
             {
                 return alt;
             }
-            if (ziel is { Nummer: { } nummer, RichtpreisEuro: not null } && (nummer == alt.Werkstoff || Anders(Kalkulationsangabe.Werkstoff)))
+            if (ziel is { Nummer: { } nummer, PreisEuro: not null } && (nummer == alt.Werkstoff || Anders(Kalkulationsangabe.Werkstoff)))
             {
-                return alt with { Beigestellt = false, Einheit = "KG", PreisEuro = ziel.RichtpreisEuro, Preisherkunft = Preisherkunft.Richtpreis, Preisstand = ziel.Richtpreisstand };
+                return alt with { Beigestellt = false, Einheit = "KG", PreisEuro = ziel.PreisEuro, Preisherkunft = ziel.Preisherkunft, Preisstand = ziel.Preisstand, Preisnachweis = ziel.Preisnachweis, Preisstichtag = ziel.Preisstichtag };
             }
-            offen.Add($"Das Material beschaffen jetzt wir, ein Richtpreis fehlt: Bei „{alt.Bezeichnung}“ die Beistellung aufheben und den Preis eintragen.");
+            offen.Add($"Das Material beschaffen jetzt wir, ein Materialpreis fehlt: Bei „{alt.Bezeichnung}“ die Beistellung aufheben und den Preis eintragen.{ziel?.Preisgrund}");
             return alt;
         }
 
@@ -226,9 +226,9 @@ public static class Nachkalkulationsregeln
                 offen.Add($"Werkstoff „{angefragt.Werkstoff ?? "ohne Angabe"}“ steht nicht im Stamm: Material von Hand ändern, gerechnet ist weiter mit {alt.Bezeichnung}.");
                 return alt;
             }
-            if (ziel.RichtpreisEuro is null && !alt.Beigestellt)
+            if (ziel.PreisEuro is null && !alt.Beigestellt)
             {
-                offen.Add($"Zu {ziel.Klartext} fehlt der Richtpreis: Material und Preis von Hand ändern, gerechnet ist weiter mit {alt.Bezeichnung}.");
+                offen.Add($"Zu {ziel.Klartext} fehlt der Materialpreis: Material und Preis von Hand ändern, gerechnet ist weiter mit {alt.Bezeichnung}.{ziel.Preisgrund}");
                 return alt;
             }
             return Materialanpassung.MitWerkstoff(alt, ziel, []);

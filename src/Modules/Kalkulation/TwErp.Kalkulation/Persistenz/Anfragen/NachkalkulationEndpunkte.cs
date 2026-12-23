@@ -209,7 +209,8 @@ internal static class NachkalkulationEndpunkte
         string artikel, IServiceProvider dienste, CancellationToken ct)
     {
         var material = aenderungen.Any(a => a.Was is Kalkulationsangabe.Werkstoff or Kalkulationsangabe.Beistellung);
-        var ziel = material ? await Teilwerkstoff.ZielAsync(angefragt.Werkstoff, (await Materialstamm.ArtikelAsync(dienste, [artikel], ct)).GetValueOrDefault(artikel), dienste, ct) : null;
+        var ziel = material ? await Teilwerkstoff.ZielAsync(angefragt.Werkstoff, (await Materialstamm.ArtikelAsync(dienste, [artikel], ct)).GetValueOrDefault(artikel),
+            auftrag.Materialpositionen?.FirstOrDefault(p => p.Art == Materialart.Zuschnitt), dienste, ct) : null;
         var (neu, offen) = Nachkalkulationsregeln.Uebertragen(auftrag, aenderungen, angefragt, ziel);
         if (!material)
         {

@@ -176,6 +176,8 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/preise/vereinbarungen/{id:guid}/aenderungen"] = Protokoll,
         ["/api/preise/sammelaenderung/auswahl"] = "höchstens 500 Listen zum Ankreuzen, ohne Zeilen",
         ["/api/preise/sammelaenderung/laeufe"] = "die letzten 20 Läufe",
+        ["/api/preise/einsatz/{id:guid}/aenderungen"] = Protokoll,
+        ["/api/preise/einsatz/uebernahme"] = "einmalige Vorschau, eine Zeile je Werkstoff: " + KleinerStamm,
         ["/api/preise/einstellung"] = EinObjekt,
         ["/api/preise/einstellung/aenderungen"] = Protokoll,
         ["/api/preise/regeln"] = "wenige Zuschläge je Art, Preisgruppe und Kunde: " + KleinerStamm,

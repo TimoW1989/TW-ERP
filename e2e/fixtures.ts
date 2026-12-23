@@ -251,10 +251,20 @@ export async function vorartikelPerApi(request: APIRequestContext, kennung: stri
   return ((await r.json()) as { artikel: string }).artikel
 }
 
-/** Richtpreis eines Werkstoffs setzen (als Kalkulator oder Administrator). */
-export async function richtpreis(request: APIRequestContext, werkstoff: string, preisEuro: number | null) {
-  const z = ((await (await request.get(`${KA}/richtpreise`)).json()) as { werkstoff: string; richtpreisEuro: number | null; version: number }[]).find((x) => x.werkstoff === werkstoff)
-  if (z && z.richtpreisEuro !== preisEuro) expect((await request.put(`${KA}/richtpreise/${encodeURIComponent(werkstoff)}`, { data: { preisEuro, stand: null, version: z.version } })).status()).toBe(200)
+/** Heutigen Materialpreis je kg eines Werkstoffs setzen (als Kalkulator oder Administrator, VK16); null löscht alle seine Preise. */
+export async function materialpreis(request: APIRequestContext, werkstoff: string, preis: number | null) {
+  const url = '/api/preise/einsatz'
+  const lies = async (stand = '') => (await listenzeilen<{ id: string; werkstoff: string | null; form: string | null; stand: string; preis: number; version: number }>(request, `${url}?suche=${encodeURIComponent(werkstoff)}${stand}`)).filter((x) => x.werkstoff === werkstoff)
+  const alle = await lies()
+  if (preis === null) {
+    // Abgelöste zuerst, sonst gälten sie wieder.
+    for (const x of [...await lies('&stand=Abgeloest'), ...alle]) expect((await request.delete(`${url}/${x.id}?version=${x.version}`)).status()).toBe(204)
+    return
+  }
+  const z = alle.find((x) => x.form === null && x.stand === 'Gueltig')
+  if (z?.preis === preis) return
+  const r = z ? await request.put(`${url}/${z.id}`, { data: { preis, einheit: 'KG', version: z.version } }) : await request.post(url, { data: { werkstoff, preis } })
+  expect(r.ok(), await r.text()).toBe(true)
 }
 
 /** Nummer der Demo-Kalkulation „Konsole 3 mm“. */

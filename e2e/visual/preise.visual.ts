@@ -8,7 +8,7 @@ test.beforeAll(async ({ request }) => {
 
 const FAELLE = [
   ...(['light', 'dark'] as const).flatMap((theme) => PREISANSICHTEN.map((a) => ({ a, theme, breite: 0, datei: `preise-${a.name}-${theme}` }))),
-  ...PREISANSICHTEN.filter((a) => ['anlegen', 'anzeigen', 'auskunft', 'matrix', 'zuschnitt', 'mengenhinweis', 'regeln', 'vereinbarungen', 'sammelaenderung', 'einlesen'].includes(a.name)).map((a) => ({ a, theme: 'light' as const, breite: 1280, datei: `preise-${a.name}-1280` })),
+  ...PREISANSICHTEN.filter((a) => ['anlegen', 'anzeigen', 'auskunft', 'matrix', 'zuschnitt', 'mengenhinweis', 'regeln', 'vereinbarungen', 'sammelaenderung', 'einlesen', 'material', 'uebernahme'].includes(a.name)).map((a) => ({ a, theme: 'light' as const, breite: 1280, datei: `preise-${a.name}-1280` })),
 ]
 for (const { a, theme, breite, datei } of FAELLE) {
   test(`Preise ${datei}`, async ({ page, request }) => {
@@ -17,6 +17,6 @@ for (const { a, theme, breite, datei } of FAELLE) {
     await a.open(page, theme)
     await page.waitForLoadState('networkidle')
     await page.evaluate(() => document.fonts.ready)
-    await expect(page).toHaveScreenshot(`${datei}.png`, { mask: [page.locator('[data-geaendert]'), page.locator('.tw-objhead-sub'), page.locator('.tw-vk-absender'), page.locator('#card-aenderungen'), page.getByRole('table', { name: 'Versionen' }).locator('td:last-child')] })
+    await expect(page).toHaveScreenshot(`${datei}.png`, { mask: [page.locator('[data-geaendert]'), page.locator('.tw-objhead-sub'), page.locator('.tw-vk-absender'), page.locator('#card-aenderungen'), page.getByRole('table', { name: 'Materialpreise', exact: true }).locator('td:nth-child(4)'), page.getByRole('table', { name: 'Versionen' }).locator('td:last-child')] })
   })
 }

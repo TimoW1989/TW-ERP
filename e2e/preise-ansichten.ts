@@ -33,6 +33,21 @@ export async function zuschnitt(p: Page, werkstoff: string, sorte: string | null
   await p.getByLabel('Menge').fill(menge)
 }
 
+/** Stand vor der Übernahme, nur im Browser gespielt: In der Datenbank gälte er für alle Tests zugleich. */
+export async function altwerte(p: Page) {
+  const zeilen = [['PE1000', 'PE-UHMW (PE 1000)', 5, true], ['PP-H', 'PP-H', 3.9, true], ['ALT-1', null, 2.75, false]].map(([werkstoff, bezeichnung, preis, bekannt]) => ({ werkstoff, bezeichnung, preis, einheit: 'KG', stand: '2026-11-02', bekannt }))
+  let lauf: unknown = null
+  const stand = () => ({ offen: lauf === null, quelle: 'Richtpreise (KA13)', zeilen: lauf === null ? zeilen : [], lauf })
+  await p.route('**/api/preise/einsatz/uebernahme', async (r) => {
+    if (r.request().method() === 'POST') {
+      if (JSON.stringify(r.request().postDataJSON()) !== JSON.stringify({ zeilen: zeilen.map(({ werkstoff, preis, stand: ab }) => ({ werkstoff, preis, stand: ab })) })) { await r.fulfill({ status: 400 }); return }
+      lauf = { id: '7e570000-0000-4000-8000-000000000016', quelle: 'Richtpreise (KA13)', anzahl: 3, erstelltVon: 'demo.kalkulator', erstelltAm: '2026-12-23T09:00:00Z', gesperrt: null, version: 1 }
+    }
+    await r.fulfill({ json: stand() })
+  })
+  await p.route('**/api/preise/einsatz/uebernahme/*/zuruecknehmen', async (r) => { lauf = null; await r.fulfill({ json: stand() }) })
+}
+
 /** Eine Staffel mit mehrdeutigem „1.250“, eine gute Zeile, eine mit unbekanntem Werkstoff. */
 export const BEISPIELDATEI = 'Werkstoff;Sorte;Dicke von;Dicke bis;Ab Menge;Preis;Einheit\nPE1000;REIN;20;30;0;6,80;kg\nPE1000;REIN;20;30;1.250;6,20;kg\nPE1000;REIN;40;50;0;7,10;kg\nXX99;;10;20;0;5;kg\n'
 
@@ -135,6 +150,22 @@ export const PREISANSICHTEN: { name: string; titel: string; open: (p: Page, t: T
     await p.getByLabel('Bezeichnung').fill('Platten 2027')
     await p.getByLabel('Gültig ab').fill('2027-01-01')
     await expect(p.getByText('Erst sagen, was der Punkt in den Zahlen bedeutet.')).toBeVisible()
+  } },
+  { name: 'material', titel: 'Materialpreise (VK16)', open: async (p, t) => { await oeffne(p, t, 'materialpreise?suche=pe'); await expect(p.getByRole('table', { name: 'Materialpreise' }).getByRole('row', { name: /PE1000/ })).toBeVisible() } },
+  { name: 'materialpreis', titel: 'Materialpreis anlegen mit Fehlern (VK16)', open: async (p, t) => {
+    await oeffne(p, t, 'materialpreise?suche=keiner')
+    await p.getByRole('button', { name: 'Materialpreis anlegen' }).click()
+    const d = p.getByRole('dialog', { name: 'Neuer Materialpreis' })
+    await waehle(d.getByRole('combobox', { name: /^Werkstoff/ }), 'PE1000')
+    await waehle(d.getByRole('combobox', { name: 'Form' }), 'Platte')
+    await d.getByLabel('Gültig ab').fill('2027-01-01')
+    await d.getByRole('button', { name: 'Sichern' }).click()
+    await expect(d.getByText('Der Preis fehlt.')).toBeVisible()
+  } },
+  { name: 'uebernahme', titel: 'Bisherige Richtpreise übernehmen (VK16)', open: async (p, t) => {
+    await altwerte(p)
+    await oeffne(p, t, 'materialpreise')
+    await expect(p.getByRole('button', { name: '3 Preise übernehmen' })).toBeVisible()
   } },
   { name: 'druck', titel: 'Druckansicht der Preisliste', open: async (p, t) => { await oeffne(p, t, 'preislisten-druck/500000/1'); await expect(p.getByText('Sicherungsring')).toBeVisible() } },
   { name: 'regeln', titel: 'Preisregeln und Zuschläge (OVK1)', open: async (p, t) => { await oeffne(p, t, 'preisregeln'); await expect(p.getByText('kein Zuschlag')).toBeVisible(); await expect(p.getByLabel('Preise runden auf')).toBeVisible() } },

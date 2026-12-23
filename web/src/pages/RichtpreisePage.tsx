@@ -6,6 +6,7 @@ import { useDarf } from '../lib/berechtigungen'
 import { formatDate } from '../lib/datum'
 import { formatNumber, parseNumber, preiswert, zahlmeldung } from '../lib/format'
 import { getRichtpreisAenderungen, getRichtpreise, setzeRichtpreis, type Richtpreiszeile } from '../lib/kalkulationsteil'
+import { hrefFor } from '../lib/router'
 import { feldInZeile, fokussiere, zeilenrichtung } from '../lib/tabellentasten'
 import { useUngesichert } from '../lib/ungesichert'
 
@@ -13,12 +14,14 @@ import { useUngesichert } from '../lib/ungesichert'
 const heute = () => new Date().toLocaleDateString('sv-SE')
 
 /**
- * Richtpreise je Werkstoff in €/kg (KA13): Vorschlag für neue Materialpositionen, bis das Modul Preise da ist. Geänderte Preise bekommen
- * den heutigen Stand, wenn keiner eingetragen wird. Gesicherte Kalkulationen behalten ihren Preis und weisen auf die Abweichung hin.
+ * Richtpreise je Werkstoff in €/kg (KA13): Altwerte. Bis zur Übernahme in die Materialpreise (VK16) rechnet die Kalkulation mit ihnen und sie lassen sich
+ * pflegen, danach nur noch lesen. Geänderte Preise bekommen den heutigen Stand, wenn keiner eingetragen wird.
  */
 export function RichtpreisePage() {
-  const aendern = useDarf()('kalkulation.richtpreis.aendern')
+  const darf = useDarf()
   const [zeilen, setZeilen] = useState<Richtpreiszeile[] | null>(null)
+  const abgeloest = zeilen?.some((z) => z.gesperrt) ?? false
+  const aendern = darf('kalkulation.richtpreis.aendern') && !abgeloest
   const [eingaben, setEingaben] = useState<Readonly<Record<string, { preis: string; stand: string }>>>({})
   const [fehler, setFehler] = useState<Readonly<Record<string, string>>>({})
   const [meldung, setMeldung] = useState<{ tone: Tone; title: string; text: string } | null>(null)
@@ -83,6 +86,11 @@ export function RichtpreisePage() {
       </header>
       <div className="tw-listbody">
         {meldung ? <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
+        {zeilen && darf('preise.einsatz.sehen') ? (
+          <MessageStrip tone="information" title={abgeloest ? 'Abgelöst durch die Materialpreise.' : 'Übernahme steht aus.'} actions={<a className="tw-btn" href={hrefFor({ page: 'materialpreise' })}>Materialpreise öffnen</a>}>
+            {abgeloest ? 'Die Kalkulation rechnet nicht mehr mit diesen Werten; sie bleiben zum Nachlesen stehen.' : 'Noch rechnet die Kalkulation mit diesen Werten. Nach der Übernahme pflegt man sie unter „Materialpreise“.'}
+          </MessageStrip>
+        ) : null}
         <section className="tw-card" aria-labelledby="rp-titel">
           <h2 id="rp-titel" className="tw-visually-hidden">Richtpreise</h2>
           <table className="tw-table tw-table-form" aria-labelledby="rp-titel" onKeyDown={(e) => {

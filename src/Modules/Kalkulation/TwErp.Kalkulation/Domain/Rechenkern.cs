@@ -116,8 +116,8 @@ public static class Rechenkern
         return ergebnis;
     }
 
-    /// <summary>Kaufmännisch auf Cent (Anzeige und Belegwert).</summary>
-    public static decimal Cent(decimal betrag) => Math.Round(betrag, 2, MidpointRounding.AwayFromZero);
+    /// <summary>Kaufmännisch auf Cent (Anzeige und Belegwert), wie überall (<see cref="Geldrundung"/>).</summary>
+    public static decimal Cent(decimal betrag) => Geldrundung.Cent(betrag);
 
     /// <summary>Fertigungsmenge eines Loses: n + Einstellteile + ⌈n × Ausschuss %⌉.</summary>
     public static int Fertigungsmenge(int los, int einstellteile, decimal ausschussProzent) =>
@@ -231,7 +231,7 @@ public static class Rechenkern
         var hk = Rolle(Schemarolle.Herstellkosten)!.Value;
 
         var preis = Cent(vk * a.Preiseinheit / m);
-        var positionswert = Cent(preis * m / a.Preiseinheit);
+        var positionswert = Geldrundung.Positionswert(preis, m, a.Preiseinheit);
         var vorschlag = PreiseinheitVorschlag(vk / m);
         int? abweichenderVorschlag = vorschlag > a.Preiseinheit ? vorschlag : null;
         if (wurzel && abweichenderVorschlag is { } v)

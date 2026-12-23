@@ -12,7 +12,7 @@ public class MaterialanpassungTests
     private static readonly Zielwerkstoff Gleich = new("C45", "1.0503", "C45", 7.85m, 1.35m, Stand);
 
     private static Materialposition Welle(string einheit = "KG", string? artikel = "30000010") => new("C45 rund 60", Artikel: artikel, Werkstoff: "1.0503", Form: "StangeRund", Mass1: 60m, Laenge: 183m, DichteGcm3: 7.85m,
-        TeileJeZuschnitt: 2, Einheit: einheit, PreisEuro: 1.35m, Preisherkunft: Preisherkunft.Richtpreis, Preisstand: Stand, KgJeZuschnitt: 4.06m);
+        TeileJeZuschnitt: 2, Einheit: einheit, PreisEuro: 1.35m, Preisherkunft: Preisherkunft.Materialpreis, Preisstand: Stand, KgJeZuschnitt: 4.06m);
 
     private static (Materialposition Material, string Pruefen) Eins(Materialposition p, Zielwerkstoff? ziel, string? bezeichnung)
     {
@@ -25,7 +25,7 @@ public class MaterialanpassungTests
     {
         var (m, pruefen) = Eins(Welle(), Legiert, "Welle Ø50 × 140");
         Assert.Equal(("42CrMo4", null, "1.7225", "StangeRund", 50m, 140m, 1), (m.Bezeichnung, m.Artikel, m.Werkstoff, m.Form, m.Mass1, m.Laenge, m.TeileJeZuschnitt));
-        Assert.Equal((1.90m, Preisherkunft.Richtpreis, Stand, (decimal?)null), (m.PreisEuro, m.Preisherkunft, m.Preisstand, m.KgJeZuschnitt));
+        Assert.Equal((1.90m, Preisherkunft.Materialpreis, Stand, (decimal?)null), (m.PreisEuro, m.Preisherkunft, m.Preisstand, m.KgJeZuschnitt));
         Assert.Contains("nicht 1.0503", pruefen, StringComparison.Ordinal);
         Assert.Contains("50 × 140 ist das Maß des Teils ohne Aufmaß", pruefen, StringComparison.Ordinal);
     }
@@ -33,9 +33,9 @@ public class MaterialanpassungTests
     [Fact]
     public void Ohne_Richtpreis_bleibt_der_Preis_offen_statt_fremd()
     {
-        var (m, pruefen) = Eins(Welle(), Legiert with { RichtpreisEuro = null }, "Welle Ø50 × 140");
+        var (m, pruefen) = Eins(Welle(), Legiert with { PreisEuro = null }, "Welle Ø50 × 140");
         Assert.Null(m.PreisEuro);
-        Assert.Contains("ohne Richtpreis", pruefen, StringComparison.Ordinal);
+        Assert.Contains("ohne Materialpreis", pruefen, StringComparison.Ordinal);
         (m, pruefen) = Eins(Welle(), new("Sonderstahl X9", null), "Welle Ø50 × 140");
         Assert.Equal((null, null, null, "Sonderstahl X9"), (m.Werkstoff, m.DichteGcm3, m.PreisEuro, m.Bezeichnung));
         Assert.Contains("im Stamm nicht gefunden", pruefen, StringComparison.Ordinal);
@@ -81,11 +81,11 @@ public class MaterialanpassungTests
     [Property]
     public bool Preis_gehoert_immer_zum_Werkstoff(bool gleich, bool richtpreis, bool beigestellt, byte d, byte l)
     {
-        var ziel = (gleich ? Gleich : Legiert) with { RichtpreisEuro = richtpreis ? 2.22m : null };
+        var ziel = (gleich ? Gleich : Legiert) with { PreisEuro = richtpreis ? 2.22m : null };
         var alt = Welle() with { Beigestellt = beigestellt, PreisEuro = beigestellt ? null : 1.35m };
         var (m, pruefen) = Eins(alt, ziel, $"Welle Ø{d + 1} × {l + 1}");
         return m.Werkstoff == ziel.Nummer && m.Mass1 == d + 1 && m.Laenge == l + 1
-            && m.PreisEuro == (beigestellt ? null : gleich ? 1.35m : ziel.RichtpreisEuro)
+            && m.PreisEuro == (beigestellt ? null : gleich ? 1.35m : ziel.PreisEuro)
             && (m == alt || pruefen.Length > 0);
     }
 }

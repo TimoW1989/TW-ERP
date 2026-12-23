@@ -23,6 +23,7 @@ using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Preise.Contracts;
 using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Kalkulation;
@@ -39,7 +40,7 @@ public sealed class KalkulationModule : IModule
     public ModuleManifest Manifest { get; } = new(Kennung, "Kalkulation", "0.1.0", [], KalkulationBerechtigungen.Alle, KalkulationBerechtigungen.Rollen)
     {
         Schicht = Schicht.Vorgaben,
-        Nutzt = ["dms", "material", "partner", "ressourcen", "vorgang"],
+        Nutzt = ["dms", "material", "partner", "preise", "ressourcen", "vorgang"],
         Veroeffentlicht = [typeof(KalkulationFreigegeben)],
         Abonniert = [typeof(ArtikelindexNachgereicht)],
         Vorgangstypen = [Kalkulationsaufgaben.Vorgangstyp, .. Anfrageaufgabe.Typen],
@@ -81,6 +82,7 @@ public sealed class KalkulationModule : IModule
         services.AddScoped<IAnfragemappe, AnfragemappeAuskunft>();
         services.AddScoped<IAufgabenquelle, Kalkulationsaufgaben>();
         services.AddScoped<IObjektbezugAufloeser, Kalkulationsaufloeser>();
+        services.AddScoped<IEinsatzpreisVorlaeufer, Richtpreisvorlaeufer>();
         services.AddScoped<INummernsuche, Kalkulationsnummernsuche>();
         services.AddScoped<IFristenuebersicht, Anfragefristen>();
         services.AddScoped<IPartnerbezug, Partnerbezug>();
@@ -232,7 +234,7 @@ public static class KalkulationBerechtigungen
         "teilschema",
         // Freitext zum Material: der Rechenweg nennt Preise (z. B. „0,59 kg × 1,20 €/kg“).
         "materialHinweis",
-        // Richtpreis des Werkstoffs (Auswahl, Abgleich, KA13).
+        // Altwerte (KA13).
         "richtpreisEuro",
     ];
 
@@ -248,7 +250,7 @@ public static class KalkulationBerechtigungen
         new(Freigeben, "Kalkulationen freigeben und verwerfen", Kalkulationen, Voraussetzt: [Sehen, Details]),
         new(Preisgrenze, "Preisgrenze (Selbstkosten je Preiseinheit) sehen", Kalkulationen, IstFeld: true, Felder: ["preisgrenze"]),
         new(RichtpreisSehen, "Richtpreise je Werkstoff anzeigen", "Richtpreise", Voraussetzt: [Details]),
-        new(RichtpreisAendern, "Richtpreise je Werkstoff pflegen", "Richtpreise", Voraussetzt: [RichtpreisSehen, Details]),
+        new(RichtpreisAendern, "Richtpreise je Werkstoff pflegen (bis zur Übernahme in VK16)", "Richtpreise", Voraussetzt: [RichtpreisSehen, Details]),
         new(FremdleistungSehen, "Preise für Fremdleistungen anzeigen und übernehmen", "Fremdleistungen", Voraussetzt: [Details]),
         new(FremdleistungAendern, "Fremdleistungen und ihre Preise pflegen", "Fremdleistungen", Voraussetzt: [FremdleistungSehen, Details]),
         new(FolgeAendern, "Arbeitsgangfolgen anlegen und ändern", "Arbeitsgangfolgen", Voraussetzt: [Sehen]),

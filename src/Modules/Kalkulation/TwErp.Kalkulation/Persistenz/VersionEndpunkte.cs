@@ -34,14 +34,15 @@ public sealed record Teilhinweis(string Artikel, string Bezeichnung, string Arti
 
 /// <summary>Materialposition gegen den heutigen Stamm.</summary>
 /// <param name="Position">Ab 0.</param>
-/// <param name="RichtpreisEuro">Heutiger Richtpreis des Werkstoffs in €/kg.</param>
-/// <param name="Abweichung">Der übernommene Richtpreis hat sich geändert.</param>
+/// <param name="Preis">Heutiger Materialpreis in der Einheit der Position; null bei Preis von Hand oder ohne Kostenrecht.</param>
+/// <param name="Abweichung">Der übernommene Materialpreis hat sich geändert.</param>
 /// <param name="Alt">Der Preis ist älter als <see cref="Standregeln.PreisAltTage"/> Tage.</param>
-public sealed record Materialabgleich(int Position, decimal? RichtpreisEuro, DateOnly? Richtpreisstand, bool Abweichung, bool Alt);
+/// <param name="Meldung">Der übernommene Materialpreis gilt heute nicht mehr, und es gibt keinen neuen.</param>
+public sealed record Materialabgleich(int Position, Materialpreis? Preis, bool Abweichung, bool Alt, string? Meldung = null);
 
 /// <summary>
 /// Freigeben, verwerfen, neue Version: gelesene Zeilenversion und Grund (beim Freigeben nur bei Warnungen Pflicht). Nur für die neue Version: <paramref name="Index"/> = angefragter Index,
-/// <paramref name="Heute"/> = mit heutigen Sätzen und Richtpreisen statt denen von damals, <paramref name="Anfrageposition"/> = Position, die sie bekommt (mit deren Mengen).
+/// <paramref name="Heute"/> = mit heutigen Sätzen und Materialpreisen statt denen von damals, <paramref name="Anfrageposition"/> = Position, die sie bekommt (mit deren Mengen).
 /// </summary>
 /// <param name="Teile">Nur beim Freigeben: Unterteile in Arbeit, die mit freigegeben werden, genau wie die Vorschau sie gezeigt hat; null = nur diese Kalkulation.</param>
 /// <param name="Bestaetigt">Nur beim Freigeben: Der Benutzer hat gesehen, was sich nicht prüfen ließ (<see cref="Versionsangaben.Freigabehinweise"/>).</param>
@@ -184,7 +185,7 @@ internal static class VersionEndpunkte
     }
 
     private static async Task<IReadOnlyList<string>> WarnungenAsync(KalkulationEintrag k, IServiceProvider dienste, CancellationToken ct) =>
-        [.. await Nachkalkulationen.WarnungenAsync(k, dienste.GetRequiredService<KalkulationDbContext>(), ct), .. await Teilwerkstoff.WarnungenAsync(k, dienste, ct)];
+        [.. await Nachkalkulationen.WarnungenAsync(k, dienste.GetRequiredService<KalkulationDbContext>(), ct), .. await Teilwerkstoff.WarnungenAsync(k, dienste, ct), .. await PreiswarnungenAsync(k, dienste, ct)];
 
     /// <summary>Unterteile in Arbeit aller Ebenen, jedes einmal und vor der Baugruppe, in der es steckt. Unter einem freigegebenen Teil ist nichts mehr offen.</summary>
     private static async Task<List<KalkulationEintrag>> OffeneTeileAsync(KalkulationDbContext db, KalkulationEintrag baugruppe, CancellationToken ct)
@@ -417,15 +418,20 @@ internal static class VersionEndpunkte
             neuerer?.Index, neuerer?.Status, gruppe);
     }
 
-    internal static async Task<IReadOnlyList<Materialabgleich>> MaterialabgleichAsync(Kalkulationsauftrag auftrag, IServiceProvider dienste, CancellationToken ct)
+    internal static async Task<IReadOnlyList<Materialabgleich>> MaterialabgleichAsync(Kalkulationsauftrag auftrag, IServiceProvider dienste, CancellationToken ct, bool nurBefund = false)
     {
         var positionen = auftrag.Materialpositionen ?? [];
-        var preise = await Materialstamm.RichtpreiseAsync(dienste, positionen.Select(p => p.Werkstoff), ct);
+        var preise = await Materialpreise.FindenAsync(positionen, dienste, ct, nurBefund: nurBefund);
         var heute = Materialstamm.Heute();
         return [.. positionen.Select((p, i) =>
         {
-            var r = p.Werkstoff is { } w ? preise.GetValueOrDefault(w) : null;
-            return new Materialabgleich(i, r?.PreisEuro, r?.Stand, p.Preisherkunft == Preisherkunft.Richtpreis && r is not null && r.PreisEuro != p.PreisEuro, !p.Beigestellt && Standregeln.Veraltet(p.Preisstand, heute));
+            var preis = p.Preisherkunft == Preisherkunft.Manuell ? null : preise[i];
+            return new Materialabgleich(i, preis?.PreisEuro is null ? null : preis, preis?.PreisEuro is { } betrag && betrag != p.PreisEuro, !p.Beigestellt && Standregeln.Veraltet(p.Preisstand, heute), preis?.Meldung);
         })];
     }
+
+    /// <summary>Vor der Freigabe: Materialpreise, die sich geändert haben oder nicht mehr gelten. Ohne Beträge, denn die Warnungen sieht auch, wer keine Kosten sehen darf.</summary>
+    private static async Task<IReadOnlyList<string>> PreiswarnungenAsync(KalkulationEintrag k, IServiceProvider dienste, CancellationToken ct) =>
+        [.. (await MaterialabgleichAsync(k.ZuAuftrag(), dienste, ct, nurBefund: true)).Where(m => m.Abweichung || m.Meldung is not null).Select(m =>
+            $"Material {k.Materialpositionen.OrderBy(p => p.Position).ElementAt(m.Position).Bezeichnung}: {m.Meldung ?? "Der Materialpreis hat sich seit der Übernahme geändert."}")];
 }

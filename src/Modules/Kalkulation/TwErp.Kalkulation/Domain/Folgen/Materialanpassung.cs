@@ -2,10 +2,16 @@ using System.Globalization;
 
 namespace TwErp.Kalkulation.Domain.Folgen;
 
-/// <summary>Werkstoff des Zielteils mit Dichte und heutigem Richtpreis; <paramref name="Nummer"/> null = die Angabe passt zu keinem Werkstoff im Stamm.</summary>
+/// <summary>Werkstoff des Zielteils mit Dichte und heutigem Materialpreis je kg; <paramref name="Nummer"/> null = die Angabe passt zu keinem Werkstoff im Stamm.</summary>
 /// <param name="Angabe">Wie an der Position oder am Artikel, z. B. „42CrMo4+QT“.</param>
-public sealed record Zielwerkstoff(string Angabe, string? Nummer, string? Bezeichnung = null, decimal? DichteGcm3 = null, decimal? RichtpreisEuro = null, DateOnly? Richtpreisstand = null)
+/// <param name="Preisherkunft">Quelle von <paramref name="PreisEuro"/>.</param>
+/// <param name="Preismeldung">Warum es keinen Preis gibt.</param>
+public sealed record Zielwerkstoff(string Angabe, string? Nummer, string? Bezeichnung = null, decimal? DichteGcm3 = null, decimal? PreisEuro = null, DateOnly? Preisstand = null,
+    Preisherkunft Preisherkunft = Preisherkunft.Materialpreis, string? Preisnachweis = null, DateOnly? Preisstichtag = null, string? Preismeldung = null)
 {
+    /// <summary>Meldung mit Leerzeichen davor oder nichts.</summary>
+    internal string Preisgrund => Preismeldung is null ? "" : $" {Preismeldung}";
+
     public string Klartext => Nummer is null ? Angabe : $"{Bezeichnung} ({Nummer})";
 }
 
@@ -15,6 +21,9 @@ public sealed record Zielwerkstoff(string Angabe, string? Nummer, string? Bezeic
 /// </summary>
 public static class Materialanpassung
 {
+    /// <summary>Steht in „prüfen“, wenn der Preis nicht je kg galt; gilt nicht mehr, sobald ein Materialpreis die Lücke füllt.</summary>
+    public const string PreisOffen = "Der Preis des Zuschnitts galt für die Maße des anderen Teils: neu eintragen.";
+
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
 
     /// <param name="ziel">Werkstoff des Zielteils; null = es nennt keinen.</param>
@@ -59,7 +68,7 @@ public static class Materialanpassung
         }
         else
         {
-            pruefen.Add($"Werkstoff ist {ziel.Klartext} wie beim Teil, nicht {statt}{(p.Beigestellt ? "." : ziel.RichtpreisEuro is { } preis ? $"; Richtpreis {preis.ToString("#,##0.00##", De)}\u00a0€/kg." : "; ohne Richtpreis, Preis eintragen.")}");
+            pruefen.Add($"Werkstoff ist {ziel.Klartext} wie beim Teil, nicht {statt}{(p.Beigestellt ? "." : ziel.PreisEuro is { } preis ? $"; Materialpreis {preis.ToString("#,##0.00##", De)}\u00a0€/kg." : $"; ohne Materialpreis, Preis eintragen.{ziel.Preisgrund}")}");
         }
         return p with
         {
@@ -68,9 +77,11 @@ public static class Materialanpassung
             Werkstoff = ziel.Nummer,
             DichteGcm3 = ziel.DichteGcm3,
             Einheit = "KG",
-            PreisEuro = p.Beigestellt ? null : ziel.RichtpreisEuro,
-            Preisherkunft = !p.Beigestellt && ziel.RichtpreisEuro is not null ? Preisherkunft.Richtpreis : Preisherkunft.Manuell,
-            Preisstand = p.Beigestellt ? null : ziel.Richtpreisstand,
+            PreisEuro = p.Beigestellt ? null : ziel.PreisEuro,
+            Preisherkunft = !p.Beigestellt && ziel.PreisEuro is not null ? ziel.Preisherkunft : Preisherkunft.Manuell,
+            Preisstand = p.Beigestellt ? null : ziel.Preisstand,
+            Preisnachweis = p.Beigestellt ? null : ziel.Preisnachweis,
+            Preisstichtag = p.Beigestellt ? null : ziel.Preisstichtag,
             KgJeZuschnitt = null,
             Gewichtsweg = null,
         };
@@ -97,7 +108,7 @@ public static class Materialanpassung
         var jeKg = p.Einheit == "KG";
         if (!jeKg && !p.Beigestellt)
         {
-            pruefen.Add("Der Preis des Zuschnitts galt für die Maße des anderen Teils: neu eintragen.");
+            pruefen.Add(PreisOffen);
         }
         else if (p.Artikel is not null)
         {
@@ -111,6 +122,8 @@ public static class Materialanpassung
             PreisEuro = jeKg ? p.PreisEuro : null,
             Preisstand = jeKg ? p.Preisstand : null,
             Preisherkunft = jeKg ? p.Preisherkunft : Preisherkunft.Manuell,
+            Preisnachweis = jeKg ? p.Preisnachweis : null,
+            Preisstichtag = jeKg ? p.Preisstichtag : null,
             KgJeZuschnitt = null,
             Gewichtsweg = null,
         };

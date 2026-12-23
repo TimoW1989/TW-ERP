@@ -342,7 +342,7 @@ Regeln:
 | `material` | Kalkulation nutzt (neu in `Nutzt`) | `IArtikelAuskunft` (Artikel, Index, Umrechnung), `IWerkstoffAuskunft` (Dichte, Zerspanungsgruppe als Vorschlag im Detail); Masse aus Maß und Dichte über eine Auskunft des Moduls statt eigener Formel | Paket 3 |
 | `material` | Kalkulation abonniert | Ereignis `material.artikelindex.freigegeben`: Versionen „in Arbeit“ und freigegebene Versionen mit älterem Index bekommen das Kennzeichen „neuer Index verfügbar“ (Vorstufe zu F6; später `IIndexverwendung`) | Paket 3 |
 | `partner` | Kalkulation nutzt | `IKundenAuskunft`: Kunde am Kopf, Lieferant am Fremdarbeitsgang; bis dahin Text | mit `partner` |
-| `preise` | Kalkulation nutzt | `IPreisAuskunft`: Preis des Einsatzmaterials (eigene Preisart für Material in der Bearbeitung, getrennt vom Verkaufspreis des Halbzeugs, auch kundenbezogen) mit Herkunft und Rechenweg; bis dahin Eingabe von Hand mit Herkunft „manuell“ | mit `preise` |
+| `preise` | Kalkulation nutzt (gebaut) | `IEinsatzpreisAuskunft`: Preis des Einsatzmaterials (eigene Preisart für Material in der Bearbeitung, getrennt vom Verkaufspreis des Halbzeugs, auch kundenbezogen) mit Herkunft und Rechenweg; bis dahin Eingabe von Hand mit Herkunft „manuell“ | mit `preise` |
 | `angebot` | nutzt Kalkulation | neuer Vertrag `TwErp.Kalkulation.Contracts`: `IKalkulationAuskunft` (freigegebene Version: Nummer/Version, Artikelbezug, Kunde, Preiseinheit, je Staffel Preis und Positionswert, separat ausgewiesene Einmalkosten, gültig bis; Kosten und Preisgrenze unter `[Feldrecht]`), Ereignis `kalkulation.kalkulation.freigegeben` | Paket 3 |
 | `technik` | nutzt Kalkulation | Arbeitsplan aus einer freigegebenen Version: Knoten → Stückliste, Arbeitsgänge mit Reihenfolge, Arbeitsplatz, tr/te, Fremdarbeitsgang mit Lieferzeit; deshalb stehen Fremdleistungen in der Arbeitsgangfolge | mit `technik` |
 | `dms` | Kalkulation speichert Verweise | Anfrageunterlagen am Objektbezug der Kalkulation; die Zeichnung hängt am Artikelindex (F2, F3). Bis `dms` keine Dateien | mit `dms` |
@@ -521,7 +521,7 @@ Architektur: Manifest `Nutzt = [ressourcen, material]`, Ereignis im Vertrag.
   Vorartikel noch keinen freigegebenen hat; gesperrt ist er nicht freigebbar.
 - **„Neuer Index“** wird beim Lesen gegen den Artikel geprüft statt über das Ereignis gekennzeichnet: so kann der Hinweis nie veralten.
 - **Richtpreise** (KA13, `materialrichtpreis`) liegen in der Kalkulation, nicht in MW02: Der Werkstoffstamm führt keine Preise, das Feldrecht auf Kosten gilt hier schon,
-  und mit `preise` entfällt eine Tabelle an einer Stelle.
+  und mit `preise` entfällt eine Tabelle an einer Stelle. Seit Welle 8 führt `preise` (VK16); KA13 zeigt nur noch die Altwerte.
 - **Zeit je Zuschnitt** bezieht sich auf den ersten Zuschnitt der Materialliste.
 - `kalkulation.preisgrenze.sehen` zeigt Selbstkosten je Preiseinheit in der Staffel; Vorgabe Kalkulator und AV (sehen die Kosten ohnehin), nicht Vertrieb.
 

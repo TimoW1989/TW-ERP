@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test'
-import { expect, KA, mitDatenbank, OHNE_DB, richtpreis, test, vorartikelPerApi } from '../fixtures'
+import { expect, KA, materialpreis, mitDatenbank, OHNE_DB, test, vorartikelPerApi } from '../fixtures'
 
 // Visuelle Regression Kalkulation Paket 3: Materialposition mit Zwischenstärke, freigegebene Version mit Vergleich, Wiederholteil, Richtpreise.
 // Demomandant vorher und nachher zurückgesetzt (die Freigabe lässt sich nicht löschen); Tage stehen als TT.MM.JJJJ im Bild.
@@ -8,7 +8,7 @@ let nummer = 0
 test.beforeAll(async ({ request }) => {
   if (!(await mitDatenbank(request))) return
   expect((await request.post('/api/system/demo/zuruecksetzen')).status()).toBe(200)
-  await richtpreis(request, 'PE1000', 5)
+  await materialpreis(request, 'PE1000', 5)
   artikel = await vorartikelPerApi(request, 'VISUAL', { kunde: 'Demokunde 10001', zeichnungsnummer: 'GL-500', bezeichnung: 'Gleitleiste PE 1000 500 × 40 × 23' })
   const auftrag = {
     bezeichnung: 'Gleitleiste PE 1000 500 × 40 × 23', losgroesse: 50, staffelmengen: [10, 200], materialeinzelkostenJeStueck: 0, einmalkosten: [], saetze: [], teil: { artikel, index: 'A' },
@@ -16,7 +16,7 @@ test.beforeAll(async ({ request }) => {
       { nummer: '0010', bezeichnung: 'Fräsen 5-Achs', ruestzeitMin: 30, stueckzeitMin: 8, maschinensatzEuro: 72, lohnsatzEuro: 38, arbeitsplatz: '2201', zeitbezug: 'JeZuschnitt' },
       { nummer: '0020', bezeichnung: 'Entgraten', ruestzeitMin: 5, stueckzeitMin: 0.5, maschinensatzEuro: 18, lohnsatzEuro: 40, arbeitsplatz: '3301' },
     ],
-    materialpositionen: [{ bezeichnung: 'PE-UHMW (PE 1000)', werkstoff: 'PE1000', form: 'Platte', mass1: 25, laenge: 520, breite: 180, endstaerke: 23, teileJeZuschnitt: 4, einheit: 'KG', preisherkunft: 'Richtpreis' }],
+    materialpositionen: [{ bezeichnung: 'PE-UHMW (PE 1000)', werkstoff: 'PE1000', form: 'Platte', mass1: 25, laenge: 520, breite: 180, endstaerke: 23, teileJeZuschnitt: 4, einheit: 'KG', preisherkunft: 'Materialpreis' }],
   }
   const eins = await sende(request, 'post', KA, auftrag, 201)
   const frei = await sende(request, 'post', `${KA}/${eins.id}/freigeben`, { version: eins.version })
@@ -65,7 +65,7 @@ for (const theme of ['light', 'dark'] as const) {
     })
     test('Richtpreise', async ({ page }) => {
       await page.goto('/#/richtpreise')
-      await expect(page.getByRole('textbox', { name: 'Richtpreis PE1000' })).toHaveValue('5,00')
+      await expect(page.getByRole('link', { name: 'Materialpreise öffnen' })).toBeVisible()
       await bild(page, 'kalkulation-richtpreise', theme)
     })
   })

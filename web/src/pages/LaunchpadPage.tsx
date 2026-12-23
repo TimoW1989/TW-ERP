@@ -21,6 +21,7 @@ const GRUPPEN: Gruppe[] = [
       { title: 'Kalkulation anlegen', sub: 'Zuschlagskalkulation mit Staffelpreisen', tcode: 'KA01', route: { page: 'kalkulation' } },
       { title: 'Kalkulationen anzeigen', sub: 'Gespeicherte Kalkulationen öffnen, ändern, kopieren', tcode: 'KA03', route: { page: 'kalkulationen' }, zaehler: async (s) => { const n = (await getKalkulationen({ groesse: 1 }, s)).inArbeit; return n > 0 ? `${formatNumber(n, 0)} in Arbeit` : null } },
       { title: 'Schnittwerte pflegen', sub: 'vc, f, ap je Werkstoffgruppe für die Detailkalkulation', tcode: 'KA11', route: { page: 'schnittwerte' } },
+      // Materialpreise (VK16) über den T-Code und den Link an der Materialkarte der Kalkulation: Eine Kachel mehr, und die Seite scrollt.
       { title: 'Preise Fremdleistungen', sub: 'Verzinken, Eloxieren, Härten je Lieferant mit Staffel', tcode: 'KA12', route: { page: 'fremdleistungen' } },
       { title: 'Arbeitsgangfolgen', sub: 'Wiederkehrende Abläufe zum Einsetzen beim Kalkulieren', tcode: 'KA14', route: { page: 'arbeitsgangfolgen' } },
       { title: 'Kalkulationsschemata', sub: 'Zeilen, Zuschläge und Rechenreihenfolge', tcode: 'KS02', route: { page: 'schemata' } },

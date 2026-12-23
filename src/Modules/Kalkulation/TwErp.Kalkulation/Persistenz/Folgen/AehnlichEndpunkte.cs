@@ -108,10 +108,14 @@ internal static class AehnlichEndpunkte
         IReadOnlyList<string> pruefen = [];
         if ((position is not null || info is not null) && auftrag.Materialpositionen is { Count: > 0 } kopiert)
         {
-            var ziel = await Teilwerkstoff.ZielAsync(position?.Werkstoff, info, dienste, ct);
+            var ziel = await Teilwerkstoff.ZielAsync(position?.Werkstoff, info, kopiert.FirstOrDefault(m => m.Art == Materialart.Zuschnitt), dienste, ct);
             (var material, pruefen) = Materialanpassung.Anpassen(kopiert, ziel, Materialstamm.Leer(position?.Bezeichnung) ?? info?.Bezeichnung);
-            // Rechnet nur das Gewicht nach; fehlen noch Maße, bleibt es leer.
-            (auftrag, _) = await Materialstamm.ErgaenzenAsync(auftrag with { Materialpositionen = material }, null, sichern: false, dienste, ct);
+            // Rechnet das Gewicht nach und füllt offene Preise; fehlen noch Maße, bleiben sie leer.
+            (auftrag, _) = await Materialstamm.ErgaenzenAsync(auftrag with { Materialpositionen = material }, null, sichern: false, dienste, ct, ohnePreisErlaubt: true);
+            if (auftrag.Materialpositionen!.Where((m, i) => material[i] is { PreisEuro: null } && m.PreisEuro is not null).Select(m => m.Preisnachweis).FirstOrDefault() is { } nachweis)
+            {
+                pruefen = [.. pruefen.Select(t => t == Materialanpassung.PreisOffen ? $"Der Preis des Zuschnitts galt für die Maße des anderen Teils. Jetzt {nachweis}." : t)];
+            }
             if (ziel is not null && kopiert.Select(m => m.Werkstoff).OfType<string>().ToList() is { Count: > 0 } alte && (ziel.Nummer is null || !alte.Contains(ziel.Nummer)))
             {
                 abweichungen.Add($"Zeiten und Schnittwerte gelten für den Werkstoff {string.Join(", ", alte.Distinct())}, nicht für {ziel.Klartext}.");

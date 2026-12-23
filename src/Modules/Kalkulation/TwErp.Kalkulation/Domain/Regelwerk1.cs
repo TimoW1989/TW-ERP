@@ -116,7 +116,7 @@ public static class Regelwerk1
         return zeilen;
     }
 
-    private static decimal Cent(decimal betrag) => Math.Round(betrag, 2, MidpointRounding.AwayFromZero);
+    private static decimal Cent(decimal betrag) => Kernel.Mengen.Geldrundung.Cent(betrag);
 
     private static decimal Zuschlag(decimal basis, decimal prozent) => Cent(basis * prozent / 100m);
 }

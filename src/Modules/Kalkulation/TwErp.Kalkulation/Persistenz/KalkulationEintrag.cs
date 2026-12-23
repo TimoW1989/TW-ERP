@@ -448,6 +448,12 @@ internal sealed class MaterialpositionEintrag
     [NichtProtokolliert]
     public string? Gewichtsweg { get; set; }
 
+    [NichtProtokolliert]
+    public string? Preisnachweis { get; set; }
+
+    [NichtProtokolliert]
+    public DateOnly? Preisstichtag { get; set; }
+
     public static MaterialpositionEintrag Aus(Materialposition p, int position) => new()
     {
         Position = position,
@@ -473,15 +479,17 @@ internal sealed class MaterialpositionEintrag
         Beigestellt = p.Beigestellt,
         KgJeZuschnitt = p.KgJeZuschnitt,
         Gewichtsweg = p.Gewichtsweg,
+        Preisnachweis = p.Preisnachweis,
+        Preisstichtag = p.Preisstichtag,
     };
 
     public Materialposition ZuDomain() => new(Bezeichnung, Art, Artikel, Werkstoff, Form, Mass1, Mass2, Mass3, Laenge, Breite, Endstaerke, DichteGcm3,
-        TeileJeZuschnitt, MengeJeTeil, VerschnittProzent, Einheit, PreisEuro, Preisherkunft, Preisstand, Beigestellt, KgJeZuschnitt, Gewichtsweg);
+        TeileJeZuschnitt, MengeJeTeil, VerschnittProzent, Einheit, PreisEuro, Preisherkunft, Preisstand, Beigestellt, KgJeZuschnitt, Gewichtsweg, Preisnachweis, Preisstichtag);
 }
 
 /// <summary>
-/// Richtpreis je Werkstoff in €/kg (Tabelle <c>kalkulation.materialrichtpreis</c>): Vorschlag für neue Materialpositionen, bis das Modul
-/// Preise da ist. Er liegt in der Kalkulation, weil der Werkstoffstamm keine Preise führt und das Feldrecht auf Kosten hier schon gilt.
+/// Richtpreis je Werkstoff in €/kg (Tabelle <c>kalkulation.materialrichtpreis</c>): Altwert aus der Zeit vor dem Modul
+/// Preise. Er gilt, bis er in VK16 übernommen ist, und bleibt danach nur noch lesbar.
 /// </summary>
 [Protokolliert("Richtpreis", Schluessel = nameof(Werkstoff))]
 internal sealed class RichtpreisEintrag : IMandantEigen

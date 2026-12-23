@@ -100,6 +100,7 @@ import {
 } from '../lib/kalkulationsteil'
 import { getKostenbausteine, holeUngesicherte, mitHeutigenTeilen, OBERFLAECHE, type Kostenbausteininfo } from '../lib/unterteile'
 import { ausArtikel, ausWerkstoff, detailvorgabe, rohteilAusDetail, rohteilWeichtAb, uebernimmRohteil, type MatZeile } from '../lib/materialFormular'
+import { useMaterialpreise } from '../lib/materialpreise'
 import { Kalkulationskunde } from '../components/partner/Kalkulationskunde'
 import { useDarf } from '../lib/berechtigungen'
 import type { Nachkalkulationsvergleich } from '../lib/anfragen'
@@ -333,7 +334,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
     return () => ctrl.abort()
   }, [nummer, version, ziel, vorlage, geladen, laden, darfZuschlaege])
 
-  // Auswahl für Materialpositionen (Werkstoffe mit Richtpreis, Formen); ohne Modul Material leer.
+  // Auswahl für Materialpositionen (Werkstoffe, Formen); ohne Modul Material leer.
   useEffect(() => {
     const ctrl = new AbortController()
     getMaterialauswahl(ctrl.signal).then(setMaterial, () => undefined)
@@ -408,10 +409,12 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
     // Zu einer Anfrageposition bleiben auch die angefragten Mengen.
     setForm((f) => ({ ...formularAusAuftrag(w.auftrag), teil: f.teil, ...(position ? { losgroesse: f.losgroesse, staffel: f.staffel, preiseinheit: f.preiseinheit } : {}) }))
     setEntschieden(teilnummer)
-    setMeldung({ tone: 'positive', title: `Kalkulation ${w.nummer}/${w.versionsnummer} übernommen.`, text: w.abweichungen.length > 0 ? 'Sätze und Richtpreise sind auf dem heutigen Stand; die Hinweise prüfen und sichern.' : 'Nichts hat sich geändert; prüfen und sichern.' })
+    setMeldung({ tone: 'positive', title: `Kalkulation ${w.nummer}/${w.versionsnummer} übernommen.`, text: w.abweichungen.length > 0 ? 'Sätze und Materialpreise sind auf dem heutigen Stand; die Hinweise prüfen und sichern.' : 'Nichts hat sich geändert; prüfen und sichern.' })
   }
 
   const aendereMaterial = useCallback((f: (zeilen: MatZeile[]) => MatZeile[]) => setForm((x) => ({ ...x, material: f(x.material) })), [setForm])
+  // Freigegebene Versionen fragen nicht: Sie behalten ihren Preis.
+  const materialpreise = useMaterialpreise(form.material, formen, details && status === 'InArbeit', aendereMaterial)
   const aendereTeile = useCallback((f: (zeilen: UtZeile[]) => UtZeile[]) => setForm((x) => ({ ...x, unterteile: f(x.unterteile) })), [setForm])
   const materialsuche = useRef<AbortController | null>(null)
   /** Artikel oder Werkstoff einer Materialposition: Werkstoffe kennt die Seite, Artikel sucht sie am Server. */
@@ -426,7 +429,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
     window.setTimeout(() => {
       if (ctrl.signal.aborted) return
       findTeil(nr, ctrl.signal).then((t) => {
-        if (t && !ctrl.signal.aborted) aendereMaterial((alle) => alle.map((z) => (z.key === key && z.material.trim() === nr ? ausArtikel(z, t, material?.werkstoffe ?? [], material?.formen ?? []) : z)))
+        if (t && !ctrl.signal.aborted) aendereMaterial((alle) => alle.map((z) => (z.key === key && z.material.trim() === nr ? ausArtikel(z, t, material?.formen ?? []) : z)))
       }, () => undefined)
     }, SUCHE_MS)
   }
@@ -607,7 +610,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
       const neu = await neueVersion(w.id, 0, `${position ? 'Anfrage' : 'Neu kalkuliert'}, Index ${index}`, { index, heute: true, anfrageposition: position?.id })
       setEntschieden(teilnummer)
       eingegeben.current = null
-      zeige(neu, `Version ${neu.nummer}/${neu.fassung.versionsnummer} angelegt.`, `Mit heutigen Sätzen und Richtpreisen für Index ${index}. ${w.abweichungen.length > 0 ? `Prüfen: ${w.abweichungen.join(' ')}` : 'Sonst hat sich nichts geändert.'}`)
+      zeige(neu, `Version ${neu.nummer}/${neu.fassung.versionsnummer} angelegt.`, `Mit heutigen Sätzen und Materialpreisen für Index ${index}. ${w.abweichungen.length > 0 ? `Prüfen: ${w.abweichungen.join(' ')}` : 'Sonst hat sich nichts geändert.'}`)
       if (!position) onOpen({ page: 'kalkulation-bearbeiten', nummer: neu.nummer })
     })
   }
@@ -923,7 +926,8 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
                 feldfehler={feldfehler}
                 details={details}
                 nurLesen={nurLesen}
-                richtpreise={darf('kalkulation.richtpreis.sehen')}
+                preise={materialpreise}
+                materialpreise={darf('preise.einsatz.sehen')}
                 vorgabe={position ? { werkstoff: bekanntesTeil?.werkstoff ?? null, form: verfahren === 'drehteil' ? 'StangeRund' : verfahren === 'blechteil' ? 'Blech' : 'Platte' } : undefined}
                 mitKaufteil={form.unterteile.length > 0}
                 zusatz={form.unterteile.length === 0 ? <button id="ka-teil-hinzu" type="button" className={position ? 'tw-btn' : 'tw-btn tw-btn-transparent'} title="Baugruppe aus schon kalkulierten Teilen" onClick={() => aendereTeile((alle) => [...alle, leereUtZeile()])}>Teil hinzufügen</button> : undefined}

@@ -106,6 +106,7 @@ describe('Kalkulation: Routen, Transaktionscodes und Links', () => {
     ['#/kalkulation/artikel/50000007', { page: 'kalkulation', artikel: '50000007' }],
     ['#/kalkulationen/12/3', { page: 'kalkulation-bearbeiten', nummer: 12, version: 3 }],
     ['#/richtpreise', { page: 'richtpreise' }],
+    ['#/materialpreise', { page: 'materialpreise' }],
     ['#/t/KA03', { page: 'kalkulationen' }],
     ['#/t/ka02/7', { page: 'kalkulation-bearbeiten', nummer: 7 }],
     ['#/t/CR02%203101', { page: 'arbeitsplatz', nummer: '3101' }],

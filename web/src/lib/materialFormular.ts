@@ -1,6 +1,6 @@
 // Materialpositionen der Kalkulation als Formular: Texte wie eingegeben, Übernahme aus Artikel oder Werkstoff, Umwandlung in den Auftrag.
 // Gewicht, Aufrunden und Kosten rechnet immer der Server.
-import type { Detailauftrag, Materialposition } from './api'
+import type { Detailauftrag, Materialposition, Materialpreis, Materialpreisherkunft } from './api'
 import { formatNumber, parseNumber, preiswert, zahlmeldung } from './format'
 import type { Massfeld, Teilauswahl, Werkstoffauswahl, Zuschnittform } from './kalkulationsteil'
 
@@ -22,9 +22,13 @@ export interface MatZeile {
   verschnitt: string
   einheit: string
   preis: string
-  herkunft: 'Manuell' | 'Richtpreis'
+  herkunft: Materialpreisherkunft
   /** Stand des Preises (ISO-Datum) oder leer. */
   stand: string
+  nachweis: string
+  stichtag: string
+  /** Neu gewähltes Material: Der Preis folgt dem Stamm, bei `einheit` auch in dessen Einheit. Gesicherte Positionen folgen nie von selbst. */
+  folgt: 'einheit' | 'preis' | null
   beigestellt: boolean
   /** Gewicht je Zuschnitt von Hand, nur ohne Form. */
   kg: string
@@ -41,7 +45,7 @@ export const MENGENEINHEITEN = [{ wert: 'STK', text: '€/Stk' }, { wert: 'KG', 
 export const EINHEIT_TEXT: Readonly<Record<string, string>> = { KG: 'kg', STK: 'Stk', M: 'm', M2: 'm²', L: 'l' }
 
 export function leereMatZeile(): MatZeile {
-  return { key: key(), art: 'Zuschnitt', material: '', quelle: null, bezeichnung: '', werkstoff: '', form: 'Platte', masse: LEERE_MASSE, endstaerke: '', dichte: '', teile: '1', menge: '1', verschnitt: '0', einheit: 'KG', preis: '', herkunft: 'Manuell', stand: '', beigestellt: false, kg: '' }
+  return { key: key(), art: 'Zuschnitt', material: '', quelle: null, bezeichnung: '', werkstoff: '', form: 'Platte', masse: LEERE_MASSE, endstaerke: '', dichte: '', teile: '1', menge: '1', verschnitt: '0', einheit: 'KG', preis: '', herkunft: 'Manuell', stand: '', nachweis: '', stichtag: '', folgt: null, beigestellt: false, kg: '' }
 }
 
 export const matZeile = (p: Materialposition): MatZeile => ({
@@ -62,6 +66,9 @@ export const matZeile = (p: Materialposition): MatZeile => ({
   preis: preiswert(p.preisEuro),
   herkunft: p.preisherkunft,
   stand: p.preisstand ?? '',
+  nachweis: p.preisnachweis ?? '',
+  stichtag: p.preisstichtag ?? '',
+  folgt: null,
   beigestellt: p.beigestellt,
   kg: feld(p.kgJeZuschnitt),
 })
@@ -69,14 +76,12 @@ export const matZeile = (p: Materialposition): MatZeile => ({
 /** Artikel, aus dem man zuschneidet (Platte, Stange …); alles andere geht als feste Menge je Teil ein. */
 const zuschneidbar = (t: Pick<Teilauswahl, 'form'>, formen: readonly Zuschnittform[]) => formen.some((f) => f.form === t.form)
 
-/** Richtpreis des Werkstoffs, solange kein Preis von Hand dasteht. */
-function mitRichtpreis(z: MatZeile, w: Werkstoffauswahl | undefined): MatZeile {
-  if (z.einheit !== 'KG' || z.beigestellt || (z.preis.trim() && z.herkunft === 'Manuell')) return z
-  return w?.richtpreisEuro == null ? { ...z, preis: '', herkunft: 'Manuell', stand: '' } : { ...z, preis: preiswert(w.richtpreisEuro), herkunft: 'Richtpreis', stand: w.richtpreisstand ?? '' }
-}
+const OHNE_PREIS = { preis: '', stand: '', nachweis: '', stichtag: '' }
+/** Den Preis aus dem Stamm holen lassen, solange keiner von Hand dasteht. */
+const holePreis = (z: MatZeile, folgt: 'einheit' | 'preis'): MatZeile => (z.preis.trim() && z.herkunft === 'Manuell' ? z : { ...z, ...OHNE_PREIS, herkunft: 'Materialpreis', folgt })
 
-/** Einsatzmaterial aus dem Artikel: Form, Querschnitt bzw. Dicke, Dichte und Richtpreis; das Zuschnittmaß bleibt, wie eingegeben. */
-export function ausArtikel(z: MatZeile, t: Teilauswahl, werkstoffe: readonly Werkstoffauswahl[], formen: readonly Zuschnittform[]): MatZeile {
+/** Einsatzmaterial aus dem Artikel: Form, Querschnitt bzw. Dicke, Dichte und Materialpreis; das Zuschnittmaß bleibt, wie eingegeben. */
+export function ausArtikel(z: MatZeile, t: Teilauswahl, formen: readonly Zuschnittform[]): MatZeile {
   const zuschnitt = zuschneidbar(t, formen)
   const neu: MatZeile = {
     ...z,
@@ -91,17 +96,32 @@ export function ausArtikel(z: MatZeile, t: Teilauswahl, werkstoffe: readonly Wer
     einheit: zuschnitt ? 'KG' : MENGENEINHEITEN.some((e) => e.wert === t.lagereinheit) ? t.lagereinheit : 'STK',
     endstaerke: zuschnitt ? z.endstaerke : '',
   }
-  return mitRichtpreis(neu, werkstoffe.find((w) => w.nummer === t.werkstoff))
+  return holePreis(neu, 'einheit')
 }
 
 /** Nur der Werkstoff ist bekannt: Form und alle Maße gibt der Kalkulator ein. */
 export function ausWerkstoff(z: MatZeile, w: Werkstoffauswahl): MatZeile {
-  return mitRichtpreis({ ...z, material: w.nummer, quelle: 'werkstoff', werkstoff: w.nummer, bezeichnung: w.bezeichnung, art: 'Zuschnitt', form: z.form || 'Platte', dichte: feld(w.dichteGcm3) }, w)
+  return holePreis({ ...z, material: w.nummer, quelle: 'werkstoff', werkstoff: w.nummer, bezeichnung: w.bezeichnung, art: 'Zuschnitt', form: z.form || 'Platte', dichte: feld(w.dichteGcm3) }, 'einheit')
 }
 
 /** Preis von Hand: Herkunft und Stand fallen weg (den Tag setzt der Server beim Sichern). */
-export const setzePreis = (z: MatZeile, preis: string): MatZeile => ({ ...z, preis, herkunft: 'Manuell', stand: '' })
-export const uebernimmRichtpreis = (z: MatZeile, w: Werkstoffauswahl | undefined): MatZeile => (w?.richtpreisEuro == null ? z : { ...z, preis: preiswert(w.richtpreisEuro), herkunft: 'Richtpreis', stand: w.richtpreisstand ?? '' })
+export const setzePreis = (z: MatZeile, preis: string): MatZeile => ({ ...z, ...OHNE_PREIS, preis, herkunft: 'Manuell', folgt: null })
+/** Andere Einheit: Ein Preis von Hand bleibt stehen, einer aus dem Stamm wird umgerechnet neu geholt. */
+export const setzeEinheit = (z: MatZeile, einheit: string): MatZeile => holePreis(z.herkunft === 'Manuell' ? { ...setzePreis(z, z.preis), einheit } : { ...z, einheit }, 'preis')
+export const uebernimmPreis = (z: MatZeile, p: Materialpreis): MatZeile =>
+  p.preisEuro == null ? z : { ...z, preis: preiswert(p.preisEuro), einheit: p.einheit, herkunft: p.preisherkunft, stand: p.preisstand ?? '', nachweis: p.preisnachweis ?? '', stichtag: p.preisstichtag }
+
+/** Antwort des Stamms in eine Zeile, die ihm folgt. Ohne Modul Preise (null) kommt der Preis von Hand; ohne gültigen Preis bleibt das Feld leer und die Karte meldet es. */
+export function folgePreis(z: MatZeile, p: Materialpreis | null): MatZeile {
+  if (z.folgt === null) return z
+  if (p === null) return { ...z, ...OHNE_PREIS, herkunft: 'Manuell', folgt: null }
+  return p.preisEuro == null ? { ...z, ...OHNE_PREIS } : { ...uebernimmPreis(z, p), folgt: 'preis' }
+}
+/** Fragt die Zeile nach einem Preis? */
+export const brauchtPreis = (z: MatZeile): boolean => z.quelle !== null && !z.beigestellt && (z.herkunft !== 'Manuell' || !z.preis.trim())
+/** Weicht der gesicherte Preis vom heutigen ab? */
+export const preisWeichtAb = (z: MatZeile, p: Materialpreis | null | undefined): p is Materialpreis & { preisEuro: number } =>
+  z.herkunft !== 'Manuell' && z.folgt === null && !z.beigestellt && p?.preisEuro != null && (p.preisEuro !== parseNumber(z.preis || '0') || p.einheit !== z.einheit)
 
 export const istFlach = (z: Pick<MatZeile, 'form'>) => z.form === 'Platte' || z.form === 'Blech'
 
@@ -152,9 +172,12 @@ export function matZuAuftrag(z: MatZeile, nummer: number, formen: readonly Zusch
     mengeJeTeil: zuschnitt ? 1 : (zahl('menge', z.menge, 'Menge je Teil', true) ?? 1),
     verschnittProzent: zahl('verschnitt', z.verschnitt, 'Verschnitt') ?? 0,
     einheit: z.einheit,
-    preisEuro: z.beigestellt ? null : zahl('preis', z.preis, 'Preis', true),
+    // Folgt der Preis dem Stamm, setzt ihn der Server ein oder sagt, warum es keinen gibt.
+    preisEuro: z.beigestellt ? null : zahl('preis', z.preis, 'Preis', z.folgt === null),
     preisherkunft: z.herkunft,
     preisstand: z.stand || null,
+    preisnachweis: z.nachweis || null,
+    preisstichtag: z.stichtag || null,
     beigestellt: z.beigestellt,
     kgJeZuschnitt: zuschnitt && !z.form ? zahl('kg', z.kg, 'Gewicht je Zuschnitt', z.einheit === 'KG') : null,
   }
