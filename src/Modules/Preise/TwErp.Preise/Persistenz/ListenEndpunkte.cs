@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using TwErp.Dms.Contracts;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Listen;
 using TwErp.Kernel.Data.Suche;
@@ -101,7 +102,7 @@ internal static class ListenEndpunkte
     }
 
     /// <summary>Die Nummer selbst, ihr Nachfolger und alle Nummern, die er ersetzt.</summary>
-    private static async Task<IReadOnlyList<string>> KundennummernAsync(string nummer, IServiceProvider dienste, CancellationToken ct) =>
+    internal static async Task<IReadOnlyList<string>> KundennummernAsync(string nummer, IServiceProvider dienste, CancellationToken ct) =>
         dienste.GetService<IKundenAuskunft>() is { } stamm && await stamm.LesenAsync(nummer, ct) is { } k ? [.. k.FruehereNummern.Append(k.Nummer).Append(nummer).Distinct()] : [nummer];
 
     /// <summary>Genannte Version, sonst die neueste, die nicht zurückgezogen ist.</summary>
@@ -148,6 +149,13 @@ internal static class ListenEndpunkte
 
     private static async Task<IResult> Anlegen(PreislisteEingabe e, PreiseDbContext db, INummernkreise nummern, IAktuellerBenutzer benutzer, IServiceProvider dienste, CancellationToken ct)
     {
+        var (l, problem) = await NeueListeAsync(e, db, nummern, benutzer, dienste, ct);
+        return problem ?? Results.Created($"/api/preise/listen/{l!.Id}", await AusgabeAsync(l.Id, db, dienste, ct));
+    }
+
+    /// <summary>Legt eine Liste mit neuer Nummer als Entwurf an oder sagt, was fehlt.</summary>
+    internal static async Task<(PreislisteEintrag? Liste, IResult? Problem)> NeueListeAsync(PreislisteEingabe e, PreiseDbContext db, INummernkreise nummern, IAktuellerBenutzer benutzer, IServiceProvider dienste, CancellationToken ct)
+    {
         KundeInfo? kunde = null;
         string? kundenfehler = null;
         if (Listenregeln.Leer(e.Kunde) is { } nummer)
@@ -164,7 +172,7 @@ internal static class ListenEndpunkte
         }
         if (fehler.Count > 0)
         {
-            return Antworten.Ungueltig(Was, fehler);
+            return (null, Antworten.Ungueltig(Was, fehler));
         }
         var jetzt = DateTimeOffset.UtcNow;
         var l = new PreislisteEintrag
@@ -183,7 +191,7 @@ internal static class ListenEndpunkte
         };
         Uebernehmen(l, kopf, zeilen, benutzer, jetzt);
         db.Preislisten.Add(l);
-        return await SichernAsync(db, ct) ?? Results.Created($"/api/preise/listen/{l.Id}", await AusgabeAsync(l.Id, db, dienste, ct));
+        return (l, await SichernAsync(db, ct));
     }
 
     private static async Task<IResult> Aendern(Guid id, PreislisteEingabe e, PreiseDbContext db, IAktuellerBenutzer benutzer, IServiceProvider dienste, CancellationToken ct)
@@ -204,7 +212,7 @@ internal static class ListenEndpunkte
         return await SichernAsync(db, ct) ?? await LesenAsync(id, db, dienste, ct);
     }
 
-    private static async Task<IResult> Loeschen(Guid id, int version, PreiseDbContext db, CancellationToken ct)
+    private static async Task<IResult> Loeschen(Guid id, int version, PreiseDbContext db, IServiceProvider dienste, CancellationToken ct)
     {
         var l = await db.Preislisten.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (Unveraenderlich(l, id, version, "Freigegebene Versionen werden zurückgezogen, nicht gelöscht.") is { } problem)
@@ -213,7 +221,15 @@ internal static class ListenEndpunkte
         }
         db.Entry(l!).Property(x => x.Version).OriginalValue = version;
         db.Preislisten.Remove(l!);
-        return await Antworten.SichernAsync(db, Was, ct) ?? Results.NoContent();
+        if (await Antworten.SichernAsync(db, Was, ct) is { } gescheitert)
+        {
+            return gescheitert;
+        }
+        if (dienste.GetService<IDokumentablage>() is { } ablage && !await db.Preislisten.AnyAsync(x => x.Nummer == l!.Nummer, ct))
+        {
+            await ablage.ObjektGeloeschtAsync(new(PreiseModule.Kennung, PreislisteDokumente.Art, l!.Nummer), $"Preisliste {l.Nummer} gelöscht", ct);
+        }
+        return Results.NoContent();
     }
 
     /// <summary>Neuer Entwurf als Kopie. Er beginnt heute (oder mit der Vorlage, wenn die später beginnt); ein schon vergangenes Ende wird nicht mitkopiert.</summary>
@@ -232,24 +248,9 @@ internal static class ListenEndpunkte
         {
             return EntwurfVorhanden(vorlage.Nummer, offen.Versionsnummer);
         }
-        var jetzt = DateTimeOffset.UtcNow;
         var heute = Heute();
-        var neu = new PreislisteEintrag
-        {
-            Id = Guid.CreateVersion7(),
-            Nummer = vorlage.Nummer,
-            Versionsnummer = versionen.Max(v => v.Versionsnummer) + 1,
-            Preisart = vorlage.Preisart,
-            Kunde = vorlage.Kunde,
-            Kundenname = vorlage.Kundenname,
-            Status = Listenstatus.Entwurf,
-            ErstelltVonId = benutzer.Id,
-            ErstelltVon = benutzer.Name,
-            ErstelltAm = jetzt,
-            Version = 1,
-        };
         var kopf = new Listenkopf(vorlage.Bezeichnung, vorlage.Waehrung, vorlage.GueltigAb > heute ? vorlage.GueltigAb : heute, vorlage.GueltigBis < heute ? null : vorlage.GueltigBis, vorlage.Bemerkung);
-        Uebernehmen(neu, kopf, [.. vorlage.Zeilen.OrderBy(z => z.Nr).Select(z => (null as Guid?, z.ZuDomain(), z.Bemerkung))], benutzer, jetzt);
+        var neu = Kopie(vorlage, versionen.Max(v => v.Versionsnummer) + 1, kopf, z => z.ZuDomain(), benutzer, DateTimeOffset.UtcNow);
         db.Preislisten.Add(neu);
         try
         {
@@ -258,6 +259,60 @@ internal static class ListenEndpunkte
         catch (DbUpdateException ex) when (Antworten.DoppelterSchluessel(ex) is not null)
         {
             return EntwurfVorhanden(vorlage.Nummer, neu.Versionsnummer);
+        }
+    }
+
+    /// <summary>Neue Version als Entwurf mit den Zeilen der Vorlage, jede durch <paramref name="zeile"/> geführt.</summary>
+    internal static PreislisteEintrag Kopie(PreislisteEintrag vorlage, int version, Listenkopf kopf, Func<PreiszeileEintrag, Blattzeile> zeile, IAktuellerBenutzer benutzer, DateTimeOffset jetzt, Guid? lauf = null)
+    {
+        var neu = new PreislisteEintrag
+        {
+            Id = Guid.CreateVersion7(),
+            Nummer = vorlage.Nummer,
+            Versionsnummer = version,
+            Preisart = vorlage.Preisart,
+            Kunde = vorlage.Kunde,
+            Kundenname = vorlage.Kundenname,
+            Status = Listenstatus.Entwurf,
+            LaufId = lauf,
+            ErstelltVonId = benutzer.Id,
+            ErstelltVon = benutzer.Name,
+            ErstelltAm = jetzt,
+            Version = 1,
+        };
+        Uebernehmen(neu, kopf, [.. vorlage.Zeilen.OrderBy(z => z.Nr).Select(z => (null as Guid?, zeile(z), z.Bemerkung))], benutzer, jetzt);
+        return neu;
+    }
+
+    /// <summary>Neue Version einer vorhandenen Liste, deren Zeilen ganz aus <paramref name="e"/> kommen; Kunde und Währung bleiben.</summary>
+    internal static async Task<(PreislisteEintrag? Liste, IResult? Problem)> VersionAusZeilenAsync(string nummer, PreislisteEingabe e, PreiseDbContext db, IAktuellerBenutzer benutzer, IServiceProvider dienste, CancellationToken ct)
+    {
+        var versionen = await db.Preislisten.AsNoTracking().Where(x => x.Nummer == nummer).OrderByDescending(x => x.Versionsnummer).ToListAsync(ct);
+        if (versionen is not [var letzte, ..])
+        {
+            return (null, Antworten.Ungueltig(Was, "nummer", $"Die Preisliste {nummer} gibt es nicht."));
+        }
+        if (versionen.Find(v => v.Status == Listenstatus.Entwurf) is { } offen)
+        {
+            return (null, EntwurfVorhanden(nummer, offen.Versionsnummer));
+        }
+        var kopf = Kopf(e with { Waehrung = letzte.Waehrung, Bezeichnung = Listenregeln.Leer(e.Bezeichnung) ?? letzte.Bezeichnung, Bemerkung = letzte.Bemerkung }, letzte.Waehrung);
+        var (zeilen, fehler) = await PruefeAsync(kopf, e.Zeilen, [], dienste, ct);
+        if (fehler.Count > 0)
+        {
+            return (null, Antworten.Ungueltig(Was, fehler));
+        }
+        var jetzt = DateTimeOffset.UtcNow;
+        var neu = Kopie(letzte, letzte.Versionsnummer + 1, kopf, z => z.ZuDomain(), benutzer, jetzt);
+        Uebernehmen(neu, kopf, zeilen, benutzer, jetzt);
+        db.Preislisten.Add(neu);
+        try
+        {
+            return (neu, await SichernAsync(db, ct));
+        }
+        catch (DbUpdateException ex) when (Antworten.DoppelterSchluessel(ex) is not null)
+        {
+            return (null, EntwurfVorhanden(nummer, neu.Versionsnummer));
         }
     }
 
@@ -274,22 +329,55 @@ internal static class ListenEndpunkte
         }
         if (await SelbstBearbeitetAsync(l!, db, dienste, ct))
         {
-            return Antworten.InVerwendung(Was, "Freigeben muss jemand, der die Version weder angelegt noch zuletzt geändert hat.", "wird von einer zweiten Person freigegeben");
+            return Antworten.InVerwendung(Was, ZweitePerson, "wird von einer zweiten Person freigegeben");
         }
-        // Noch einmal prüfen: Seit dem Sichern kann ein Artikel weggefallen sein.
-        var (_, fehler) = await PruefeAsync(new(l!.Bezeichnung, l.Waehrung, l.GueltigAb, l.GueltigBis, l.Bemerkung), [.. l.Zeilen.OrderBy(z => z.Nr).Select(Eingabe)], [], dienste, ct);
-        if (l.Zeilen.Count == 0)
-        {
-            fehler["zeilen"] = "Ohne Zeilen gibt es nichts freizugeben.";
-        }
+        var fehler = await FreigabefehlerAsync(l!, dienste, ct);
         if (fehler.Count > 0)
         {
             return Antworten.Ungueltig(Was, fehler);
         }
+        AlsFreigegeben(l!, db, benutzer);
+        return await Antworten.SichernAsync(db, Was, ct) ?? await LesenAsync(id, db, dienste, ct);
+    }
+
+    private const string ZweitePerson = "Freigeben muss jemand, der die Version weder angelegt noch zuletzt geändert hat.";
+
+    /// <summary>Gibt einen geladenen Entwurf frei, ohne zu sichern; der Rückgabewert sagt, warum es nicht geht.</summary>
+    internal static async Task<string?> FreigabeAsync(PreislisteEintrag l, PreiseDbContext db, IAktuellerBenutzer benutzer, IServiceProvider dienste, CancellationToken ct)
+    {
+        if (await SelbstBearbeitetAsync(l, db, dienste, ct))
+        {
+            return ZweitePerson;
+        }
+        if (await FreigabefehlerAsync(l, dienste, ct) is { Count: > 0 } fehler)
+        {
+            return string.Join(" ", fehler.Values);
+        }
+        AlsFreigegeben(l, db, benutzer);
+        return null;
+    }
+
+    /// <summary>Noch einmal prüfen: Seit dem Sichern kann ein Artikel weggefallen sein.</summary>
+    private static async Task<Dictionary<string, string>> FreigabefehlerAsync(PreislisteEintrag l, IServiceProvider dienste, CancellationToken ct)
+    {
+        var (_, fehler) = await PruefeAsync(new(l.Bezeichnung, l.Waehrung, l.GueltigAb, l.GueltigBis, l.Bemerkung), [.. l.Zeilen.OrderBy(z => z.Nr).Select(Eingabe)], [], dienste, ct);
+        if (l.Zeilen.Count == 0)
+        {
+            fehler["zeilen"] = "Ohne Zeilen gibt es nichts freizugeben.";
+        }
+        if (l.LaufId is not null && l.GueltigAb < Heute())
+        {
+            fehler["gueltigAb"] = "Eine Sammeländerung gilt nie rückwirkend. „Gültig ab“ auf heute oder später setzen.";
+        }
+        return fehler;
+    }
+
+    private static void AlsFreigegeben(PreislisteEintrag l, PreiseDbContext db, IAktuellerBenutzer benutzer)
+    {
         var jetzt = DateTimeOffset.UtcNow;
         (l.Status, l.FreigegebenVon, l.FreigegebenAm, l.GeaendertAm) = (Listenstatus.Freigegeben, benutzer.Name, jetzt, jetzt);
-        Antworten.NaechsteVersion(db, l, e.Version);
-        return await Antworten.SichernAsync(db, Was, ct) ?? await LesenAsync(id, db, dienste, ct);
+        Antworten.NaechsteVersion(db, l, l.Version);
+        db.Veroeffentlichen(new PreislisteGueltig(l.Nummer, l.Versionsnummer, l.Kunde, l.GueltigAb, l.GueltigBis));
     }
 
     private static async Task<IResult> Zurueckziehen(Guid id, Versionseingabe e, PreiseDbContext db, IServiceProvider dienste, CancellationToken ct)
@@ -332,12 +420,12 @@ internal static class ListenEndpunkte
         new(Listenregeln.Leer(e.Bezeichnung), Listenregeln.Leer(e.Waehrung)?.ToUpperInvariant() ?? waehrung, e.GueltigAb, e.GueltigBis, Listenregeln.Leer(e.Bemerkung));
 
     private static PreiszeileEingabe Eingabe(PreiszeileEintrag z) =>
-        new(z.Id, z.Artikel, z.ArtikelIndex, z.Werkstoff, z.Sorte, z.Form, z.Farbe, z.Oberflaeche, z.DickeVon, z.DickeBis, z.Basis, z.Preismenge, z.Stufen, z.Bemerkung);
+        new(z.Id, z.Artikel, z.ArtikelIndex, z.Werkstoff, z.Sorte, z.Form, z.Farbe, z.Oberflaeche, z.DickeVon, z.DickeBis, z.Basis, z.Preismenge, z.Stufen, z.Bemerkung, z.Mindestpreis);
 
     /// <summary>
     /// Zeilen in Domänenform mit allen Fehlern. Artikel und Werkstoffe müssen im Stamm stehen, außer sie standen schon in der Liste (<paramref name="bisher"/>).
     /// </summary>
-    private static async Task<(IReadOnlyList<(Guid? Id, Blattzeile Zeile, string? Bemerkung)> Zeilen, Dictionary<string, string> Fehler)> PruefeAsync(
+    internal static async Task<(IReadOnlyList<(Guid? Id, Blattzeile Zeile, string? Bemerkung)> Zeilen, Dictionary<string, string> Fehler)> PruefeAsync(
         Listenkopf kopf, IReadOnlyList<PreiszeileEingabe>? eingabe, ICollection<PreiszeileEintrag> bisher, IServiceProvider dienste, CancellationToken ct)
     {
         var zeilen = (eingabe ?? []).Select((e, i) => (e.Id, Zeile: Zeile(e, i + 1), Bemerkung: Listenregeln.Leer(e.Bemerkung))).ToList();
@@ -404,13 +492,18 @@ internal static class ListenEndpunkte
     private static Task<IResult?> SichernAsync(PreiseDbContext db, CancellationToken ct) => Antworten.SichernAsync(db, Was, ct);
 }
 
-/// <summary>Startwert des Kreises: höchste vorhandene Nummer im Bereich.</summary>
+/// <summary>Startwert der Kreise: höchste vorhandene Nummer im Bereich.</summary>
 internal sealed class Listennummernbestand(PreiseDbContext db) : INummernkreisBestand
 {
-    public IReadOnlyList<string> Kreise { get; } = [Listenregeln.Nummernkreis];
+    public IReadOnlyList<string> Kreise { get; } = [Listenregeln.Nummernkreis, Vereinbarungsregeln.Nummernkreis];
 
     public async Task<long> HoechsteLaufnummerAsync(string kreis, int? jahr, CancellationToken ct = default)
     {
+        if (kreis == Vereinbarungsregeln.Nummernkreis)
+        {
+            var letzte = await db.Vereinbarungen.AsNoTracking().MaxAsync(v => (string?)v.Nummer, ct);
+            return letzte is not null && long.TryParse(letzte.AsSpan(2), NumberStyles.None, CultureInfo.InvariantCulture, out var v) ? v : 0;
+        }
         // Alle Nummern haben sechs Stellen, Text und Zahl ordnen also gleich.
         var hoechste = await db.Preislisten.AsNoTracking().Where(l => l.Nummer.Length == 6).MaxAsync(l => l.Nummer, ct);
         return long.TryParse(hoechste, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;

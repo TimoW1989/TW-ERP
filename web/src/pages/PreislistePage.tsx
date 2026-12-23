@@ -4,12 +4,14 @@ import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
+import { Dokumentekarte } from '../components/dokumente/Dokumentekarte'
 import { Partnerwahl } from '../components/partner/Partnerwahl'
 import { Preismatrix, Preismatrixansicht } from '../components/preise/Preismatrix'
 import { Preiszeilen, Preiszeilenansicht, useStamm } from '../components/preise/Preiszeilen'
 import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate, formatTag, isoDate } from '../lib/datum'
+import { preislistenbezug } from '../lib/dokumente'
 import { mitFehlerfokus } from '../lib/fokus'
 import {
   createPreisliste, deletePreisliste, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, getPreiseinstellung, getPreisliste, getPreislisteAenderungen, gibFrei, istLeer, leereListe, neueVersion, STAND, updatePreisliste, zieheZurueck,
@@ -196,6 +198,9 @@ export function PreislistePage({ nummer, version, nurAnzeigen, onOpen }: { numme
             {lebend && aendern && !nurAnzeigen ? (offenerEntwurf ? <a className="tw-btn" href={hrefFor({ page: 'preisliste', nummer: l.nummer, version: offenerEntwurf.versionsnummer })}>Zum Entwurf {offenerEntwurf.versionsnummer}</a> : <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft} onClick={() => void legeVersionAn()}>Neue Version</button>) : null}
             {lebend && darf('preise.liste.freigeben') && !nurAnzeigen ? <button type="button" className="tw-btn tw-btn-negative" disabled={laeuft} onClick={() => void zurueckziehen()}>Zurückziehen</button> : null}
             {l && !nurLesen ? <button type="button" className="tw-btn tw-btn-negative" disabled={laeuft} onClick={() => void loesche()}>Löschen</button> : null}
+            {lebend && aendern && !nurAnzeigen && !offenerEntwurf ? <a className="tw-btn" href={hrefFor({ page: 'preisliste-einlesen', nummer: l.nummer })}>Neue Version aus CSV</a> : null}
+            {l && l.stand !== 'Zurueckgezogen' && !geaendert ? <a className="tw-btn" href={hrefFor({ page: 'preisliste-druck', nummer: l.nummer, version: l.versionsnummer })}>Druckansicht</a> : null}
+            {neu ? <a className="tw-btn" href={hrefFor({ page: 'preisliste-einlesen' })}>Aus CSV einlesen</a> : null}
             <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen(liste)}>Zur Liste <span className="tw-btn-key" aria-hidden="true">F3</span></button>
           </div>
         </div>
@@ -264,6 +269,7 @@ export function PreislistePage({ nummer, version, nurAnzeigen, onOpen }: { numme
               </div>
             </Card>
           ) : null}
+          {l && darf('dms.dokument.sehen') ? <Dokumentekarte objekt={preislistenbezug(l.nummer)} nurLesen={nurAnzeigen} /> : null}
           {l ? <Aenderungen laden={ladeAenderungen} stand={`${l.id}-${l.version}`} /> : null}
         </div>
       </div>

@@ -10,7 +10,7 @@ namespace TwErp.Preise.Domain;
 public sealed record Preisfall(DateOnly Stichtag, Menge Menge, Preisartikel Artikel, decimal? Preismenge = null, string? Kundenwaehrung = null, string? Kunde = null);
 
 /// <summary>
-/// Preisfindung (Konzept Preise, Abschnitt 4) als reine Funktion: gleiche Listen, gleiche Frage, gleiches Ergebnis. Der höhere Rang gewinnt immer; je Rang
+/// Preisfindung (Konzept Preise, Abschnitt 4) als reine Funktion: gleiche Listen, gleiche Frage, gleiches Ergebnis. Der höhere Rang gewinnt immer, Vereinbarungen zuerst; je Rang
 /// gewinnt die Liste mit dem späteren Gültig-ab, darin die genauere Zeile. Findet sich nichts, steht der Grund da, nie eine 0.
 /// </summary>
 public static class Preisfindung
@@ -21,13 +21,20 @@ public static class Preisfindung
     /// <param name="ImPreis">Zuschlag, der vor dem Runden in den Preis eingeht.</param>
     private sealed record Preisregeln(Rundungsstufe Rundung, Zuschlagsregel? ImPreis);
 
-    private sealed record Treffer(Preisblatt Blatt, Blattzeile Zeile, Preisquelle Quelle, bool Abgelaufen);
+    private sealed record Treffer(Preisblatt Blatt, Blattzeile Zeile, Preisquelle Quelle, bool Abgelaufen)
+    {
+        /// <summary>Wo der Preis steht; eine Vereinbarung hat keine Zeilen.</summary>
+        public string Stelle => Blatt.IstVereinbarung ? Blatt.Name : $"{Blatt.Name}, Zeile {Zeile.Nr}";
+    }
+
+    /// <summary>So lange nach dem Ende einer Vereinbarung wird noch darauf hingewiesen.</summary>
+    private const int VereinbarungErinnernTage = 365;
 
     /// <param name="Listenanteil">Ungerundeter Preis ohne den Zuschlag im Preis.</param>
     /// <param name="Warenwert">Gerundeter Preis × Menge; der Mindestpreis der Zeile kann den Positionswert darüber heben.</param>
     private sealed record Bewertung(Staffelstufe Stufe, decimal Basismenge, decimal Listenanteil, decimal Ungerundet, decimal Betrag, decimal Preismenge, decimal Warenwert, decimal Positionswert);
 
-    /// <param name="blaetter">Freigegebene Versionen der Listen des Kunden und der Standardlisten, in beliebiger Reihenfolge, auch abgelaufene und künftige.</param>
+    /// <param name="blaetter">Freigegebene Versionen der Listen des Kunden und der Standardlisten sowie seine Vereinbarungen, in beliebiger Reihenfolge, auch abgelaufene und künftige.</param>
     /// <param name="teuerung">Geltender Materialteuerungszuschlag; wirkt hier nur, wenn er im Preis steckt statt im Beleg zu stehen.</param>
     public static Preisergebnis Finde(Preisfall fall, IReadOnlyCollection<Preisblatt> blaetter, Ablaufverhalten abgelaufenes = Ablaufverhalten.Standardpreis, Rundungsstufe rundung = Rundungsstufe.Cent,
         Zuschlagsregel? teuerung = null)
@@ -46,11 +53,13 @@ public static class Preisfindung
         {
             return Kein("Die Preismenge muss größer als 0 und höchstens 1.000.000 sein.");
         }
-        var wirksam = Wirksame(blaetter, fall.Stichtag, fall.Kunde);
+        var hinweise = new List<Preishinweis>();
+        var vereinbart = Vereinbart(fall, Wirksame(blaetter.Where(b => b.IstVereinbarung), fall.Stichtag, fall.Kunde), hinweise);
+        var wirksam = Wirksame(blaetter.Where(b => !b.IstVereinbarung), fall.Stichtag, fall.Kunde);
         var gueltig = wirksam.Where(b => !Abgelaufen(b, fall.Stichtag)).ToList();
         var standard = Suche(fall.Artikel, gueltig.Where(b => b.Kunde is null), abgelaufen: false);
-        var treffer = Suche(fall.Artikel, gueltig.Where(b => b.Kunde is not null), abgelaufen: false);
-        var hinweise = new List<Preishinweis>();
+        var kundenblatt = Suche(fall.Artikel, gueltig.Where(b => b.Kunde is not null), abgelaufen: false);
+        var treffer = vereinbart ?? kundenblatt;
         if (treffer is null && Suche(fall.Artikel, wirksam.Where(b => b.Kunde is not null && Abgelaufen(b, fall.Stichtag)).ToList(), abgelaufen: true) is { } alt)
         {
             var seit = $"{alt.Blatt.Name} seit {Preistext.Tag(alt.Blatt.GueltigBis!.Value)} abgelaufen";
@@ -74,28 +83,28 @@ public static class Preisfindung
             return new(null, Grund(fall, wirksam, gueltig), hinweise, []);
         }
 
-        var imPreis = teuerung is { ImBeleg: false, Wert: > 0 } ? teuerung : null;
+        // Ein vereinbarter Preis gilt, wie er vereinbart ist: Der Zuschlag im Preis steckt schon darin, und die Rundungsstufe des Hauses ändert ihn nicht.
+        var imPreis = teuerung is { ImBeleg: false, Wert: > 0 } && vereinbart is null ? teuerung : null;
         if (imPreis is { Bezug: Zuschlagsbezug.JeKg } && treffer.Blatt.Waehrung != "EUR")
         {
             hinweise.Add(new(Preishinweisart.ZuschlagFehlt, $"{imPreis.Bezeichnung} ist in Euro festgelegt, die Liste steht in {treffer.Blatt.Waehrung}; er ist nicht im Preis enthalten.", true));
             imPreis = null;
         }
-        var regeln = new Preisregeln(rundung, imPreis);
+        var regeln = new Preisregeln(vereinbart is null ? rundung : Rundungsstufe.Cent, imPreis);
         var bewertet = Bewerte(fall, treffer.Zeile, fall.Menge, regeln);
         if (!bewertet.Ok)
         {
-            return new(null, $"{treffer.Blatt.Name}, Zeile {treffer.Zeile.Nr}: {bewertet.Fehler}", hinweise, []);
+            return new(null, $"{treffer.Stelle}: {bewertet.Fehler}", hinweise, []);
         }
         var b = bewertet.Wert;
         if (fall.Kundenwaehrung is { } w && w != treffer.Blatt.Waehrung)
         {
             hinweise.Add(new(Preishinweisart.Waehrung, $"Der Preis steht in {treffer.Blatt.Waehrung}, der Kunde rechnet in {w}; umgerechnet wird nicht.", true));
         }
-        if (vomKunden && standard is not null && standard.Blatt.Waehrung == treffer.Blatt.Waehrung && Bewerte(fall, standard.Zeile, fall.Menge, regeln) is { Ok: true, Wert: var s }
-            && s.Positionswert < b.Positionswert)
+        if (Guenstiger(fall, vereinbart is null ? [standard] : [kundenblatt, standard], treffer, b, new(rundung, teuerung is { ImBeleg: false, Wert: > 0 } && treffer.Blatt.Waehrung == "EUR" ? teuerung : null)) is { } besser && vomKunden)
         {
             hinweise.Add(new(Preishinweisart.StandardGuenstiger,
-                $"Standardpreis wäre günstiger: {Preistext.Geld(s.Positionswert, standard.Blatt.Waehrung)} statt {Preistext.Geld(b.Positionswert, treffer.Blatt.Waehrung)} ({standard.Blatt.Name}, Zeile {standard.Zeile.Nr}).", false));
+                $"{(besser.Treffer.Blatt.Kunde is null ? "Standardpreis" : "Preis des Kundenblatts")} wäre günstiger: {Preistext.Geld(besser.Wert, treffer.Blatt.Waehrung)} statt {Preistext.Geld(b.Positionswert, treffer.Blatt.Waehrung)} ({besser.Treffer.Stelle}).", false));
         }
         var genau = b.Ungerundet * fall.Menge.Wert / b.Preismenge;
         if (Math.Abs(b.Warenwert - genau) > genau * Rundungshinweis)
@@ -121,6 +130,56 @@ public static class Preisfindung
     internal static List<Preisblatt> Wirksame(IEnumerable<Preisblatt> blaetter, DateOnly stichtag, string? kunde = null) =>
         [.. blaetter.Where(b => b.GueltigAb <= stichtag).GroupBy(b => b.Nummer, StringComparer.Ordinal).Select(g => g.MaxBy(b => b.Version)!)
             .OrderByDescending(b => kunde is not null && b.Kunde == kunde).ThenByDescending(b => b.GueltigAb).ThenByDescending(b => b.Nummer, StringComparer.Ordinal)];
+
+    /// <summary>
+    /// Rang 1: die Vereinbarung mit dem spätesten Beginn, deren Artikel, Index und Mindestmenge passen. Gibt es nur eine, die nicht passt, sagt ein Hinweis, warum sie nicht gilt.
+    /// </summary>
+    private static Treffer? Vereinbart(Preisfall fall, List<Preisblatt> vereinbarungen, List<Preishinweis> hinweise)
+    {
+        // Eine Vereinbarung gilt dem fertigen Teil, nicht einem Zuschnitt aus dieser Platte.
+        var eigene = fall.Artikel.NachMass ? [] : vereinbarungen.Where(b => b.Zeilen[0].Artikel == fall.Artikel.Nummer).ToList();
+        var passend = eigene.Where(b => b.Zeilen[0].Index == fall.Artikel.Index).ToList();
+        var gueltig = passend.Where(b => !Abgelaufen(b, fall.Stichtag)).ToList();
+        foreach (var b in gueltig)
+        {
+            var z = b.Zeilen[0];
+            var menge = Umrechner.Umrechnen(fall.Menge, z.Basis, fall.Artikel.Umrechnung, fall.Artikel.Nummer);
+            // Lässt sich die Menge nicht umrechnen, sagt das später die Bewertung: Still auf einen anderen Preis auszuweichen wäre falsch.
+            if (!menge.Ok || menge.Wert.Wert >= z.Staffel[0].AbMenge)
+            {
+                return new(b, z, Preisquelle.Vereinbarung, false);
+            }
+        }
+        if (gueltig is [var klein, ..])
+        {
+            var z = klein.Zeilen[0];
+            hinweise.Add(new(Preishinweisart.VereinbarungGiltNicht, $"{klein.Name} gilt erst ab {Preistext.Menge(z.Staffel[0].AbMenge, z.Basis)}.", true));
+        }
+        else if (passend.MaxBy(b => b.GueltigBis) is { GueltigBis: { } bis } alt && bis.AddDays(VereinbarungErinnernTage) >= fall.Stichtag)
+        {
+            hinweise.Add(new(Preishinweisart.VereinbarungGiltNicht, $"{alt.Name} ist seit {Preistext.Tag(bis)} abgelaufen.", true));
+        }
+        else if (eigene.Where(b => b.Zeilen[0].Index != fall.Artikel.Index && !Abgelaufen(b, fall.Stichtag)).ToList() is [var andere, ..])
+        {
+            hinweise.Add(new(Preishinweisart.VereinbarungGiltNicht,
+                $"{andere.Name} gilt {(andere.Zeilen[0].Index is { } i ? $"für Index {i}" : "ohne Index")}, gefragt ist {(fall.Artikel.Index is { } g ? $"Index {g}" : "der Artikel ohne Index")}.", true));
+        }
+        return null;
+    }
+
+    /// <summary>Der günstigste Preis eines tieferen Rangs, wenn er unter dem gefundenen liegt; er gilt nicht, wird aber genannt.</summary>
+    private static (Treffer Treffer, decimal Wert)? Guenstiger(Preisfall fall, IEnumerable<Treffer?> andere, Treffer gefunden, Bewertung b, Preisregeln regeln)
+    {
+        (Treffer, decimal)? beste = null;
+        foreach (var t in andere.OfType<Treffer>().Where(t => !ReferenceEquals(t, gefunden) && t.Blatt.Waehrung == gefunden.Blatt.Waehrung))
+        {
+            if (Bewerte(fall, t.Zeile, fall.Menge, regeln) is { Ok: true, Wert.Positionswert: var wert } && wert < (beste?.Item2 ?? b.Positionswert))
+            {
+                beste = (t, wert);
+            }
+        }
+        return beste;
+    }
 
     private static bool Abgelaufen(Preisblatt b, DateOnly stichtag) => b.GueltigBis < stichtag;
 
@@ -255,7 +314,7 @@ public static class Preisfindung
         var (b, z) = (t.Blatt, t.Zeile);
         var gilt = b.GueltigBis is { } bis ? $"{(t.Abgelaufen ? "abgelaufen am" : "gültig bis")} {Preistext.Tag(bis)}" : $"gültig ab {Preistext.Tag(b.GueltigAb)}";
         var staffel = z.Staffel.Count > 1 ? $", Stufe ab {Preistext.Menge(stufe.AbMenge, z.Basis)}" : "";
-        return new(t.Quelle, b.Nummer, b.Version, z.Nr, stufe.AbMenge, z.Basis, stufe.Preis, z.Preismenge, b.GueltigAb, b.GueltigBis, $"{b.Name}, Zeile {z.Nr}{staffel}, {gilt}{(mindest is { } m ? $", Mindestpreis {Preistext.Geld(m, b.Waehrung)}" : "")}{(imPreis is null ? "" : $", mit {imPreis.Bezeichnung}")}");
+        return new(t.Quelle, b.Nummer, b.Version, z.Nr, stufe.AbMenge, z.Basis, stufe.Preis, z.Preismenge, b.GueltigAb, b.GueltigBis, $"{t.Stelle}{staffel}, {gilt}{(mindest is { } m ? $", Mindestpreis {Preistext.Geld(m, b.Waehrung)}" : "")}{(imPreis is null ? "" : $", mit {imPreis.Bezeichnung}")}");
     }
 
     private static List<Preisschritt> Rechenweg(Preisfall fall, Treffer t, Bewertung b, Preisregeln regeln)
@@ -269,7 +328,7 @@ public static class Preisfindung
             schritte.Add(new($"Menge in {Einheiten.Anzeige(z.Basis)}", $"{Preistext.Menge(fall.Menge.Wert, einheit)} × {Preistext.Menge(jeEinheit, z.Basis)}", Preistext.Menge(b.Basismenge, z.Basis)));
         }
         var listenpreis = $"{Preistext.Geld(b.Stufe.Preis, w)} je {Preistext.Je(z.Preismenge, z.Basis)}";
-        schritte.Add(new("Listenpreis", $"{t.Blatt.Name}, Zeile {z.Nr}, ab {Preistext.Menge(b.Stufe.AbMenge, z.Basis)}", listenpreis));
+        schritte.Add(new(t.Blatt.IstVereinbarung ? "Vereinbarter Preis" : "Listenpreis", $"{t.Stelle}, ab {Preistext.Menge(b.Stufe.AbMenge, z.Basis)}", listenpreis));
         var je = Preistext.Je(b.Preismenge, einheit);
         if (!gleich || b.Preismenge != z.Preismenge)
         {

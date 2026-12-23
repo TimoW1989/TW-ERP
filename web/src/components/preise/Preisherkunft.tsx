@@ -3,15 +3,16 @@ import { hrefFor } from '../../lib/router'
 import { MessageStrip } from '../MessageStrip'
 import { StatusBadge } from '../StatusBadge'
 
-/** Woher ein Preis kommt: Marke mit Link zur Liste, Hinweise und einklappbarer Rechenweg. Gedacht auch für Belege, die einen Preis zeigen. */
+/** Woher ein Preis kommt: Marke mit Link zur Liste oder Vereinbarung, Hinweise und einklappbarer Rechenweg. Gedacht auch für Belege, die einen Preis zeigen. */
 export function Preisherkunft({ ergebnis }: { ergebnis: Preisergebnis }) {
   const h = ergebnis.preis?.herkunft
+  const vereinbart = h?.quelle === 'Vereinbarung'
   return (
     <div className="tw-vk-herkunft">
       {h ? (
         <p>
-          <StatusBadge tone={h.quelle.startsWith('Kunde') ? 'positive' : 'neutral'}>{h.quelle.startsWith('Kunde') ? 'Kundenpreis' : 'Standardpreis'}</StatusBadge>{' '}
-          <a className="tw-link" href={hrefFor({ page: 'preisliste', nummer: h.liste, version: h.version, nurAnzeigen: true })}>{h.text}</a>
+          <StatusBadge tone={vereinbart || h.quelle.startsWith('Kunde') ? 'positive' : 'neutral'}>{vereinbart ? 'Vereinbarter Preis' : h.quelle.startsWith('Kunde') ? 'Kundenpreis' : 'Standardpreis'}</StatusBadge>{' '}
+          <a className="tw-link" href={hrefFor(vereinbart ? { page: 'vereinbarung', nummer: h.liste } : { page: 'preisliste', nummer: h.liste, version: h.version, nurAnzeigen: true })}>{h.text}</a>
         </p>
       ) : null}
       {/* Die Rezyklatwarnung steht schon über dem Preis. */}

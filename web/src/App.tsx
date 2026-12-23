@@ -40,6 +40,11 @@ import { AngebotePage } from './pages/AngebotePage'
 import { AngebotPage } from './pages/AngebotPage'
 import { PreisauskunftPage } from './pages/PreisauskunftPage'
 import { PreisregelnPage } from './pages/PreisregelnPage'
+import { PreiseAendernPage } from './pages/PreiseAendernPage'
+import { PreislisteDruckPage } from './pages/PreislisteDruckPage'
+import { PreislisteEinlesenPage } from './pages/PreislisteEinlesenPage'
+import { VereinbarungenPage } from './pages/VereinbarungenPage'
+import { VereinbarungPage } from './pages/VereinbarungPage'
 import { PreislistePage } from './pages/PreislistePage'
 import { PreislistenPage } from './pages/PreislistenPage'
 import { RichtpreisePage } from './pages/RichtpreisePage'
@@ -433,6 +438,11 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'preislisten': return <PreislistenPage key={route.nurAnzeigen ? 'vk13' : 'vk12'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'preisliste': return <PreislistePage key={`${route.nummer}/${route.version ?? ''}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} version={route.version} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'preisliste-anlegen': return <PreislistePage key="neu" onOpen={navigate} />
+    case 'preisliste-einlesen': return <PreislisteEinlesenPage key={route.nummer ?? 'neu'} nummer={route.nummer} onOpen={navigate} />
+    case 'preisliste-druck': return <PreislisteDruckPage nummer={route.nummer} version={route.version} absender={ich.mandant.name} onOpen={navigate} />
+    case 'preise-aendern': return <PreiseAendernPage />
+    case 'vereinbarungen': return <VereinbarungenPage onOpen={navigate} />
+    case 'vereinbarung': return <VereinbarungPage key={route.nummer} nummer={route.nummer} />
     case 'preisauskunft': return <PreisauskunftPage />
     case 'preisregeln': return <PreisregelnPage onOpen={navigate} />
     case 'angebote': return <AngebotePage key={route.nurAnzeigen ? 'va23' : 'va22'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />

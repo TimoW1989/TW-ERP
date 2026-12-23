@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { waehle } from './fixtures'
 
-// Ansichten der Verkaufspreise für axe (a11y.spec) und Visual (preise.visual); nur Demolisten 500000–500002, nichts wird gesichert.
+// Ansichten der Verkaufspreise für axe (a11y.spec) und Visual (preise.visual); nur Demolisten 500000–500002 und V-000001, nichts wird gesichert.
 type Thema = 'light' | 'dark'
 const oeffne = async (p: Page, t: Thema, hash: string) => {
   await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t)
@@ -32,6 +32,9 @@ export async function zuschnitt(p: Page, werkstoff: string, sorte: string | null
   await waehle(p.getByRole('combobox', { name: 'Oberfläche' }), oberflaeche)
   await p.getByLabel('Menge').fill(menge)
 }
+
+/** Eine Staffel mit mehrdeutigem „1.250“, eine gute Zeile, eine mit unbekanntem Werkstoff. */
+export const BEISPIELDATEI = 'Werkstoff;Sorte;Dicke von;Dicke bis;Ab Menge;Preis;Einheit\nPE1000;REIN;20;30;0;6,80;kg\nPE1000;REIN;20;30;1.250;6,20;kg\nPE1000;REIN;40;50;0;7,10;kg\nXX99;;10;20;0;5;kg\n'
 
 export const PREISANSICHTEN: { name: string; titel: string; open: (p: Page, t: Thema) => Promise<void> }[] = [
   { name: 'listen', titel: 'Preislisten (VK12)', open: async (p, t) => { await oeffne(p, t, 'preislisten?suche=demo'); await expect(p.getByRole('link', { name: '500002/1', exact: true })).toBeVisible() } },
@@ -100,6 +103,40 @@ export const PREISANSICHTEN: { name: string; titel: string; open: (p: Page, t: T
     await zuschnitt(p, 'PE1000', 'REIN', '400', '400', '20', '33')
     await expect(p.getByRole('button', { name: /^34\sStk übernehmen$/ })).toBeVisible()
   } },
+  { name: 'vereinbarungen', titel: 'Vereinbarte Preise (VK19)', open: async (p, t) => { await oeffne(p, t, 'vereinbarungen?suche=d-1'); await expect(p.getByRole('link', { name: 'V-000001' })).toBeVisible() } },
+  { name: 'vereinbarung', titel: 'Eine Vereinbarung (VK19)', open: async (p, t) => { await oeffne(p, t, 'vereinbarungen/V-000001'); await expect(p.getByText('Rahmenvertrag D-1')).toBeVisible() } },
+  { name: 'vereinbaren', titel: 'Preis vereinbaren mit Fehlern (VK19)', open: async (p, t) => {
+    await oeffne(p, t, 'vereinbarungen')
+    await p.getByRole('button', { name: 'Vereinbarung anlegen' }).click()
+    const d = p.getByRole('dialog')
+    await d.getByLabel('Artikel').fill('40000001')
+    await p.keyboard.press('Tab')
+    await expect(d.getByText('Standardzuschnitt', { exact: false }).or(d.locator('#vb-artikel-msg')).first()).toBeVisible()
+    await d.getByLabel('Gültig ab').fill('2027-01-01')
+    await d.getByRole('button', { name: 'Stufe hinzufügen' }).click()
+    await d.getByLabel('Preis Stufe 1').fill('15,20')
+    await d.getByLabel('Stufe 2 ab Menge').fill('50')
+    await d.getByRole('button', { name: 'Anlegen' }).click()
+    await expect(d.getByText('Der Preis fehlt.')).toBeVisible()
+  } },
+  { name: 'sammelaenderung', titel: 'Preise ändern mit Vorschau alt und neu (VK15)', open: async (p, t) => {
+    await oeffne(p, t, 'preise-aendern')
+    // Beginn weit genug vorn: Der Test darf auch in ein paar Jahren laufen.
+    await p.getByLabel('Wert').fill('4')
+    await p.getByLabel('Gültig ab').fill('2099-01-01')
+    await p.getByRole('searchbox', { name: 'Suchen' }).fill('(Demo)')
+    await p.getByRole('checkbox', { name: '500000 wählen' }).check()
+    await p.getByRole('button', { name: 'Vorschau' }).click()
+    await expect(p.getByRole('table', { name: 'Preise alt und neu, 500000' })).toBeVisible()
+  } },
+  { name: 'einlesen', titel: 'Preisliste aus CSV mit mehrdeutigen Zahlen', open: async (p, t) => {
+    await oeffne(p, t, 'preisliste-einlesen')
+    await p.getByTestId('ve-datei').setInputFiles({ name: 'preise.csv', mimeType: 'text/csv', buffer: Buffer.from(BEISPIELDATEI) })
+    await p.getByLabel('Bezeichnung').fill('Platten 2027')
+    await p.getByLabel('Gültig ab').fill('2027-01-01')
+    await expect(p.getByText('Erst sagen, was der Punkt in den Zahlen bedeutet.')).toBeVisible()
+  } },
+  { name: 'druck', titel: 'Druckansicht der Preisliste', open: async (p, t) => { await oeffne(p, t, 'preislisten-druck/500000/1'); await expect(p.getByText('Sicherungsring')).toBeVisible() } },
   { name: 'regeln', titel: 'Preisregeln und Zuschläge (OVK1)', open: async (p, t) => { await oeffne(p, t, 'preisregeln'); await expect(p.getByText('kein Zuschlag')).toBeVisible(); await expect(p.getByLabel('Preise runden auf')).toBeVisible() } },
   { name: 'regel', titel: 'Zuschlag hinzufügen (OVK1)', open: async (p, t) => {
     await oeffne(p, t, 'preisregeln')

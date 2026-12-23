@@ -15,7 +15,7 @@ const GELTUNG = [{ wert: 'true', text: 'Standardlisten' }, { wert: 'false', text
 /** Preislisten finden (VK12, VK13): eine Zeile je Version; Abgelöstes und Zurückgezogenes nur auf Wunsch. */
 export function PreislistenPage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; onOpen: (r: Route) => void }) {
   const darf = useDarf()
-  const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '', stand: '', standard: '' }, 'nummer')
+  const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '', stand: '', standard: '', kunde: '' }, 'nummer')
   const { liste, aktuell, fehler } = useListe<Listenseite<PreislisteZeile>>(preislistenUrl({ ...filter, sortierung, seite }), blaettere)
   const oeffne = useCallback((l: PreislisteZeile): Route => ({ page: 'preisliste', nummer: l.nummer, version: l.versionsnummer, ...(nurAnzeigen ? { nurAnzeigen } : {}) }), [nurAnzeigen])
   const zeilen = liste?.zeilen ?? []
@@ -35,6 +35,8 @@ export function PreislistenPage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean
         <div className="tw-objhead-actions">
           <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'preisregeln' })}>Regeln und Zuschläge</button>
           <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'preisauskunft' })}>Preisauskunft</button>
+          {darf('preise.liste.freigeben') ? <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'preise-aendern' })}>Preise ändern</button> : null}
+          {darf('preise.liste.aendern') ? <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'preisliste-einlesen' })}>Aus CSV einlesen</button> : null}
           {darf('preise.liste.aendern') ? <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => onOpen({ page: 'preisliste-anlegen' })}>Preisliste anlegen</button> : null}
         </div>
       </header>

@@ -109,25 +109,28 @@ function Einstellungskarte({ pflegen, mindestwert }: { pflegen: boolean; mindest
   const [alt, setAlt] = useState<Preiseinstellung | null>(null)
   const [e, setE] = useState<Preiseinstellung | null>(null)
   const [pauschale, setPauschale] = useState('')
+  const [tage, setTage] = useState('')
   const [fehler, setFehler] = useState<Feldfehler>({})
   const [meldung, setMeldung] = useState<Meldung | null>(null)
   const [laeuft, setLaeuft] = useState(false)
   const [verlauf, setVerlauf] = useState(false)
-  const uebernimm = (x: Preiseinstellung) => { setAlt(x); setE(x); setPauschale(x.mindermengenpauschale === null ? '' : preiswert(x.mindermengenpauschale)); setFehler({}) }
+  const uebernimm = (x: Preiseinstellung) => { setAlt(x); setE(x); setTage(String(x.vorwarnzeitTage)); setPauschale(x.mindermengenpauschale === null ? '' : preiswert(x.mindermengenpauschale)); setFehler({}) }
   useEffect(() => {
     const ctrl = new AbortController()
     getPreiseinstellung(ctrl.signal).then(uebernimm, (x: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Einstellungen nicht geladen.', text: fehlertext(x) }) })
     return () => ctrl.abort()
   }, [])
   const mitPauschale = e?.mindermenge === 'Pauschale'
-  const geaendert = JSON.stringify(e) !== JSON.stringify(alt) || (mitPauschale && pauschale !== (alt?.mindermengenpauschale === null || !alt ? '' : preiswert(alt.mindermengenpauschale)))
+  const geaendert = JSON.stringify(e) !== JSON.stringify(alt) || (alt !== null && tage !== String(alt.vorwarnzeitTage)) || (mitPauschale && pauschale !== (alt?.mindermengenpauschale === null || !alt ? '' : preiswert(alt.mindermengenpauschale)))
   const sichern = async () => {
     if (!e || laeuft) return
     const betrag = pauschale.trim() ? parseNumber(pauschale) : null
     if (mitPauschale && (betrag === null || Number.isNaN(betrag))) { mitFehlerfokus(() => setFehler({ mindermengenpauschale: zahlmeldung(pauschale, 'Bitte einen Betrag angeben.') })); return }
+    const vorwarnzeitTage = parseNumber(tage)
+    if (!Number.isInteger(vorwarnzeitTage)) { mitFehlerfokus(() => setFehler({ vorwarnzeitTage: 'Bitte ganze Tage angeben.' })); return }
     setLaeuft(true)
     try {
-      uebernimm(await updatePreiseinstellung({ ...e, mindermengenpauschale: mitPauschale ? betrag : null }))
+      uebernimm(await updatePreiseinstellung({ ...e, vorwarnzeitTage, mindermengenpauschale: mitPauschale ? betrag : null }))
       setMeldung({ tone: 'positive', title: 'Einstellungen gesichert.', text: 'Sie gelten ab der nächsten Preisfrage.' })
     } catch (x) {
       if (x instanceof ApiError && Object.keys(x.fields).length > 0) mitFehlerfokus(() => setFehler(x.fields))
@@ -147,6 +150,9 @@ function Einstellungskarte({ pflegen, mindestwert }: { pflegen: boolean; mindest
             <div className="tw-form-grid">
               {auswahl<Rundungsstufe>('ovk-rundung', 'Preise runden auf', e.rundung, wahl(RUNDUNG_TEXT), (rundung) => setE({ ...e, rundung }), 'der Positionswert steht immer auf Cent')}
               {auswahl<Ablaufverhalten>('ovk-ablauf', 'Wenn das Preisblatt eines Kunden abgelaufen ist', e.abgelaufenesKundenblatt, wahl(ABLAUF_TEXT), (abgelaufenesKundenblatt) => setE({ ...e, abgelaufenesKundenblatt }), 'die Preisauskunft warnt in jedem Fall')}
+              <Field id="ovk-vorwarnzeit" label="Aufgabe vor dem Ende eines Preisblatts" number unit="Tage" required error={fehler.vorwarnzeitTage} hint="an den Betreuer des Kunden, sonst an den Vertrieb">
+                <input id="ovk-vorwarnzeit" className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" maxLength={3} aria-required value={tage} onChange={(x) => { setTage(x.target.value); setFehler({}) }} {...fieldAria('ovk-vorwarnzeit', fehler.vorwarnzeitTage, 'h')} />
+              </Field>
               {auswahl<Preisbasis>('ovk-basis', 'Neue Preisgruppen rechnen je', e.basisvorgabe, BASISWAHL, (basisvorgabe) => setE({ ...e, basisvorgabe }), 'Vorbelegung, je Zeile änderbar')}
               {auswahl<Mindermengenart>('ovk-mindermenge', 'Unter dem Mindestauftragswert', e.mindermenge, wahl(MINDERMENGE_TEXT), (mindermenge) => setE({ ...e, mindermenge }))}
               {mitPauschale ? (
@@ -163,6 +169,7 @@ function Einstellungskarte({ pflegen, mindestwert }: { pflegen: boolean; mindest
           <ul className="tw-vk-einstellungen">
             <li>Preise runden auf {RUNDUNG_TEXT[e.rundung]}</li>
             <li>Abgelaufenes Preisblatt eines Kunden: {ABLAUF_TEXT[e.abgelaufenesKundenblatt]}</li>
+            <li>Aufgabe {e.vorwarnzeitTage} Tage vor dem Ende eines Preisblatts</li>
             <li>Neue Preisgruppen rechnen je {PREISBASIS[e.basisvorgabe]}</li>
             <li>Unter dem Mindestauftragswert: {MINDERMENGE_TEXT[e.mindermenge]}{e.mindermengenpauschale === null ? '' : `, ${preiswert(e.mindermengenpauschale)} €`}. {wo}</li>
             {e.freigabeDurchAndere ? <li>Freigeben muss jemand anderes als wer die Version bearbeitet hat</li> : null}

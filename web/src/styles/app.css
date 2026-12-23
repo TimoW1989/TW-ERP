@@ -1413,6 +1413,29 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vk-beleg h3 { margin: 0 0 var(--space-1); }
 .tw-vk-beleg .tw-caption { display: block; }
 .tw-vk-einstellungen { margin: 0; padding-left: var(--space-4); }
+.tw-vk-daten { display: grid; grid-template-columns: minmax(96px, 160px) minmax(0, 1fr); gap: var(--space-2) var(--space-4); margin: 0; padding: var(--space-3) var(--space-4); }
+.tw-vk-daten dt { color: var(--ink-muted); }
+.tw-vk-daten dd { margin: 0; }
+.tw-vk-kunde > ul { list-style: none; margin: 0 0 var(--space-3); padding: 0; }
+.tw-vk-kunde > ul > li { padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+.tw-vk-kunde li > .tw-caption { display: block; }
+.tw-vk-ende { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
+.tw-form-grid.tw-vk-sammel { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.tw-vk-suche { padding: var(--space-3) var(--space-4); }
+.tw-vk-stellen { margin-top: var(--space-3); }
+.tw-vk-druckseite { padding: var(--space-3) var(--space-5); }
+.tw-vk-blatt { max-width: 800px; margin-top: var(--space-3); padding: var(--space-5); background: var(--surface); }
+.tw-vk-blatt h1 { margin: 0 0 var(--space-2); }
+.tw-vk-blatt header, .tw-vk-blatt footer { margin: var(--space-3) 0; }
+.tw-vk-absender { margin: 0 0 var(--space-3); font-weight: 600; }
+.tw-vk-ungueltig { display: inline-block; margin: 0; padding: var(--space-1) var(--space-3); border: 2px solid currentcolor; font-weight: 600; }
+@media print {
+  .tw-shellzeile, .tw-shell-linie, .tw-strip-shell, .tw-pfad, .tw-seitenmeldung, .tw-nicht-drucken { display: none; }
+  .tw-vk-druckseite { padding: 0; }
+  .tw-vk-blatt { max-width: none; margin: 0; padding: 0; }
+  .tw-vk-blatt tr { break-inside: avoid; }
+  .tw-vk-blatt thead { display: table-header-group; }
+}
 .tw-vk-staffel { list-style: none; margin: 0; padding: 0; }
 .tw-vk-staffel li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--space-2); white-space: nowrap; }
 .tw-vk-ergebnis, .tw-vk-herkunft { display: flex; flex-direction: column; gap: var(--space-3); }

@@ -3,11 +3,12 @@ using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
 using TwErp.Preise.Demo;
 using TwErp.Preise.Domain;
+using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Preise.Persistenz;
 
 /// <summary>Demodaten des Moduls Preise (<see cref="Demostamm"/>).</summary>
-internal sealed class PreiseDemodaten(PreiseDbContext db, INummernkreise nummern) : IDemodaten
+internal sealed class PreiseDemodaten(PreiseDbContext db, INummernkreise nummern, IAufgabenanstoss? aufgaben = null) : IDemodaten
 {
     private const string Quelle = "Demodaten";
 
@@ -55,8 +56,34 @@ internal sealed class PreiseDemodaten(PreiseDbContext db, INummernkreise nummern
             r.Uebernehmen(regel, kundenname, Demostamm.Bemerkung);
             db.Regeln.Add(r);
         }
+        var (nummer, name, v) = Demostamm.Vereinbart;
+        if (!await db.Vereinbarungen.IgnoreQueryFilters().AnyAsync(x => x.MandantNummer == mandant && x.Nummer == nummer, ct))
+        {
+            db.Vereinbarungen.Add(new()
+            {
+                Id = Guid.CreateVersion7(),
+                MandantNummer = mandant,
+                Nummer = nummer,
+                Kunde = v.Kunde!,
+                Kundenname = name,
+                Artikel = v.Artikel!,
+                Waehrung = v.Waehrung,
+                Basis = v.Einheit,
+                Preismenge = v.Preismenge,
+                Staffel = VereinbarungEintrag.AlsJson(v.Staffel),
+                GueltigAb = v.GueltigAb!.Value,
+                GueltigBis = v.GueltigBis,
+                Beleg = $"{v.Belegart} {v.Belegnummer}",
+                Bemerkung = v.Bemerkung,
+                ErstelltVon = Quelle,
+                ErstelltAm = jetzt,
+                GeaendertAm = jetzt,
+                Version = 1,
+            });
+        }
         await db.SaveChangesAsync(ct);
         await nummern.NachziehenAsync(Listenregeln.Nummernkreis, Demostamm.Listen[^1].Nummer, ct);
+        await nummern.NachziehenAsync(Vereinbarungsregeln.Nummernkreis, nummer, ct);
     }
 
     public async Task ZuruecksetzenAsync(string mandant, CancellationToken ct = default)
@@ -64,10 +91,14 @@ internal sealed class PreiseDemodaten(PreiseDbContext db, INummernkreise nummern
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         // Zeilen fallen per CASCADE.
         await db.Preislisten.IgnoreQueryFilters().Where(l => l.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Sammellaeufe.IgnoreQueryFilters().Where(l => l.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Vereinbarungen.IgnoreQueryFilters().Where(v => v.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Einlesezuordnungen.IgnoreQueryFilters().Where(z => z.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Regeln.IgnoreQueryFilters().Where(r => r.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Einstellungen.IgnoreQueryFilters().Where(e => e.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         db.ChangeTracker.Clear();
         await AnlegenAsync(mandant, ct);
         await transaktion.CommitAsync(ct);
+        aufgaben?.Anstossen(mandant, Preisblattaufgaben.Definition.Kennung, null);
     }
 }
