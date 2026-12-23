@@ -11,7 +11,7 @@ internal sealed class PreiseDemodaten(PreiseDbContext db, INummernkreise nummern
 {
     private const string Quelle = "Demodaten";
 
-    /// <summary>Idempotent: fehlende Listen werden angelegt, Vorhandenes bleibt.</summary>
+    /// <summary>Idempotent: fehlende Listen und Regeln werden angelegt, Vorhandenes bleibt.</summary>
     public async Task AnlegenAsync(string mandant, CancellationToken ct = default)
     {
         var jetzt = DateTimeOffset.UtcNow;
@@ -48,6 +48,13 @@ internal sealed class PreiseDemodaten(PreiseDbContext db, INummernkreise nummern
             }
             db.Preislisten.Add(l);
         }
+        var schluessel = await db.Regeln.IgnoreQueryFilters().Where(r => r.MandantNummer == mandant).Select(r => r.Schluessel).ToListAsync(ct);
+        foreach (var (regel, kundenname) in Demostamm.Regeln.Where(d => !schluessel.Contains(Zuschlagsregeln.Schluessel(d.Regel))))
+        {
+            var r = new RegelEintrag { Id = Guid.CreateVersion7(), MandantNummer = mandant, ErstelltAm = jetzt, GeaendertAm = jetzt, Version = 1 };
+            r.Uebernehmen(regel, kundenname, Demostamm.Bemerkung);
+            db.Regeln.Add(r);
+        }
         await db.SaveChangesAsync(ct);
         await nummern.NachziehenAsync(Listenregeln.Nummernkreis, Demostamm.Listen[^1].Nummer, ct);
     }
@@ -57,6 +64,7 @@ internal sealed class PreiseDemodaten(PreiseDbContext db, INummernkreise nummern
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         // Zeilen fallen per CASCADE.
         await db.Preislisten.IgnoreQueryFilters().Where(l => l.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Regeln.IgnoreQueryFilters().Where(r => r.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Einstellungen.IgnoreQueryFilters().Where(e => e.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         db.ChangeTracker.Clear();
         await AnlegenAsync(mandant, ct);

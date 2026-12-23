@@ -17,6 +17,8 @@ internal sealed class PreiseDbContext(DbContextOptions<PreiseDbContext> options,
 
     public DbSet<PreiszeileEintrag> Zeilen => Set<PreiszeileEintrag>();
 
+    public DbSet<RegelEintrag> Regeln => Set<RegelEintrag>();
+
     public DbSet<EinstellungEintrag> Einstellungen => Set<EinstellungEintrag>();
 
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
@@ -69,8 +71,33 @@ internal sealed class PreiseDbContext(DbContextOptions<PreiseDbContext> options,
             z.Property(x => x.DickeBis).HasPrecision(12, 3);
             z.Property(x => x.Basis).HasMaxLength(8).IsRequired();
             z.Property(x => x.Preismenge).HasPrecision(18, 6);
+            z.Property(x => x.Mindestpreis).HasPrecision(18, 2);
             z.Property(x => x.Staffel).HasColumnType("jsonb").IsRequired();
             z.Property(x => x.Bemerkung).HasMaxLength(Listenregeln.ZeilenbemerkungMaxLaenge);
+        });
+
+        modelBuilder.Entity<RegelEintrag>(r =>
+        {
+            r.ToTable("regel");
+            r.HasKey(x => x.Id);
+            // Zwei gleich genaue Regeln mit gleichem Beginn ließen offen, welche gilt.
+            r.HasIndex(x => new { x.MandantNummer, x.Schluessel }).IsUnique();
+            r.Property(x => x.Art).HasConversion<string>().HasMaxLength(20);
+            r.Property(x => x.Bezug).HasConversion<string>().HasMaxLength(20);
+            r.Property(x => x.Wert).HasPrecision(18, 4);
+            r.Property(x => x.Kunde).HasMaxLength(Listenregeln.NummerMaxLaenge);
+            r.Property(x => x.Kundenname).HasMaxLength(100);
+            r.Property(x => x.Werkstoff).HasMaxLength(Listenregeln.SchluesselMaxLaenge);
+            r.Property(x => x.Sorte).HasMaxLength(Listenregeln.SchluesselMaxLaenge);
+            r.Property(x => x.Form).HasMaxLength(Listenregeln.SchluesselMaxLaenge);
+            r.Property(x => x.Farbe).HasMaxLength(Listenregeln.SchluesselMaxLaenge);
+            r.Property(x => x.Oberflaeche).HasMaxLength(Listenregeln.SchluesselMaxLaenge);
+            r.Property(x => x.DickeVon).HasPrecision(12, 3);
+            r.Property(x => x.DickeBis).HasPrecision(12, 3);
+            r.Property(x => x.Belegtext).HasMaxLength(Zuschlagsregeln.BelegtextMaxLaenge);
+            r.Property(x => x.Bemerkung).HasMaxLength(Zuschlagsregeln.BemerkungMaxLaenge);
+            r.Property(x => x.Schluessel).HasMaxLength(400).IsRequired();
+            r.Property(x => x.Version).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<EinstellungEintrag>(e =>
@@ -80,6 +107,9 @@ internal sealed class PreiseDbContext(DbContextOptions<PreiseDbContext> options,
             e.HasIndex(x => x.MandantNummer).IsUnique();
             e.Property(x => x.AbgelaufenesKundenblatt).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Basisvorgabe).HasMaxLength(8).IsRequired();
+            e.Property(x => x.Rundung).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Mindermenge).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Mindermengenpauschale).HasPrecision(18, 2);
             e.Property(x => x.Version).IsConcurrencyToken();
         });
     }

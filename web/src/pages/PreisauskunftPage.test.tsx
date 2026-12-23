@@ -1,0 +1,57 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mitRechten } from '../testdaten/ich'
+import { PreisauskunftPage } from './PreisauskunftPage'
+
+const json = (inhalt: unknown) => Promise.resolve(new Response(JSON.stringify(inhalt), { headers: { 'Content-Type': 'application/json' } }))
+const WERKSTOFF = { nummer: 'PE1000', bezeichnung: 'Polyethylen', kurzname: null, gesperrt: false, sorten: [{ bezeichnung: 'REIN', gesperrt: false, farben: ['natur'] }] }
+const ERGEBNIS = {
+  preis: { betrag: 20.24, ungerundet: 20.2368, preismenge: 1, einheit: 'STK', waehrung: 'EUR', positionswert: 667.92, gewichtKg: 98.208, mindestpreis: null, herkunft: { quelle: 'StandardPreisgruppe', liste: '500000', version: 1, text: 'Preisliste 500000/1, Zeile 2' } },
+  keinPreis: null, hinweise: [], rechenweg: [],
+  zuschnitt: { platte: '20000001', ausgangsdickeMm: 20, staerkeMm: 20, abtragMm: 0, zuschnitte: 33, teileJeZuschnitt: 1, freiePlaetze: 0, kgJeZuschnitt: 2.976, fertiggewichtKg: 98.208, wertJeTeil: 20.24 },
+  ware: { werkstoff: 'PE1000', sorte: 'REIN', farbe: 'natur', rezyklat: 'Neuware', laengeMm: 400, breiteMm: 400, staerkeMm: 20, dickentoleranzMm: null, oberflaeche: 'Gehobelt', kante: null, stueck: 33, flaecheJeStueckM2: 0.16, kgJeStueck: 2.976, text: 'PE1000 REIN natur, Neuware, 400 × 400 × 20 mm, gehobelt' },
+  beleg: { zeilen: [], warenwert: 667.92, summe: 667.92, hinweise: [], mengenvorteile: [{ position: 1, menge: 34, einheit: 'STK', gesamtpreis: 627.3, ersparnis: 40.62, waehrung: 'EUR' }] },
+}
+let fragen: { menge: number; zuschnitt: unknown }[] = []
+
+beforeEach(() => {
+  fragen = []
+  vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+    if (url.endsWith('/auskunft')) {
+      const frage = JSON.parse(init?.body as string) as { menge: number; zuschnitt: unknown }
+      fragen.push(frage)
+      return json(frage.menge === 33 ? ERGEBNIS : { ...ERGEBNIS, beleg: { ...ERGEBNIS.beleg, mengenvorteile: [] } })
+    }
+    return json(url.includes('/werkstoffe') ? [WERKSTOFF] : url.includes('/stamm') ? { formen: [], einheiten: { feste: [{ kennung: 'STK', anzeige: 'Stk' }] } } : [])
+  }))
+})
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+describe('Zuschnitt nach Maß (VK33)', () => {
+  it('fragt erst mit vollständigen Maßen und übernimmt die günstigere Menge nur auf Klick', async () => {
+    render(mitRechten(['preise.liste.sehen'], <PreisauskunftPage />))
+    fireEvent.click(screen.getByRole('button', { name: 'Zuschnitt nach Maß' }))
+    const werkstoff = screen.getByRole('combobox', { name: /^Werkstoff/ })
+    fireEvent.focus(werkstoff)
+    fireEvent.change(werkstoff, { target: { value: 'PE1000' } })
+    fireEvent.click(await screen.findByRole('option', { name: /PE1000/ }))
+    const setze = (feld: RegExp, value: string) => fireEvent.change(screen.getByLabelText(feld), { target: { value } })
+    setze(/^Länge/, '400')
+    setze(/^Breite/, '400')
+    setze(/^Menge/, '33')
+    expect(screen.getByText(/^Werkstoff, Maße und Menge angeben/)).toBeTruthy()
+    setze(/^Stärke/, '20')
+    const knopf = await screen.findByRole('button', { name: /^34.Stk übernehmen$/ })
+    // Die einzige Sorte steht schon da.
+    expect(fragen).toEqual([expect.objectContaining({ artikel: null, menge: 33, einheit: 'STK', zuschnitt: expect.objectContaining({ werkstoff: 'PE1000', sorte: 'REIN', laengeMm: 400, staerkeMm: 20, teileJeZuschnitt: 1 }) as unknown })])
+    expect(screen.getByText('PE1000 REIN natur, Neuware, 400 × 400 × 20 mm, gehobelt')).toBeTruthy()
+    // Offenes bleibt sichtbar, es wird nichts angenommen.
+    expect(screen.getByText('Nicht festgelegt: Dickentoleranz, Kanten')).toBeTruthy()
+    expect((fragen[0]?.zuschnitt as { oberflaeche: unknown }).oberflaeche).toBeNull()
+    expect(screen.getByText(/627,30.€, also 40,62.€ gespart/)).toBeTruthy()
+    fireEvent.click(knopf)
+    await waitFor(() => expect(fragen.at(-1)?.menge).toBe(34))
+    await waitFor(() => expect(screen.queryByRole('button', { name: /übernehmen$/ })).toBeNull())
+  })
+})

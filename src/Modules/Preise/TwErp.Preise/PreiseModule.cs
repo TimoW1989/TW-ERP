@@ -36,6 +36,7 @@ public sealed class PreiseModule : IModule
             new("VK12", "Preisliste ändern", PreiseBerechtigungen.ListeSehen),
             new("VK13", "Preisliste anzeigen", PreiseBerechtigungen.ListeSehen),
             new("VK33", "Preisauskunft", PreiseBerechtigungen.ListeSehen),
+            new("OVK1", "Preisregeln und Zuschläge", PreiseBerechtigungen.ListeSehen),
         ],
     };
 
@@ -55,6 +56,7 @@ public sealed class PreiseModule : IModule
         var gespeichert = endpoints.MapGroup("/api/preise").WithTags("Preise").MapGroup("").ErfordertDatenbankUndMandant();
         gespeichert.MapListen();
         gespeichert.MapAuskunft();
+        gespeichert.MapRegeln();
         gespeichert.MapEinstellung();
     }
 }
@@ -76,7 +78,7 @@ public static class PreiseBerechtigungen
         new(ListeSehen, "Preislisten und Preisauskunft sehen", Gruppe),
         new(ListeAendern, "Preislisten anlegen, Entwürfe ändern und löschen", Gruppe, Voraussetzt: [ListeSehen]),
         new(ListeFreigeben, "Preislisten freigeben und zurückziehen", Gruppe, Voraussetzt: [ListeSehen]),
-        new(RegelAendern, "Einstellungen der Preisfindung ändern", Gruppe, Voraussetzt: [ListeSehen]),
+        new(RegelAendern, "Preisregeln und Zuschläge ändern", Gruppe, Voraussetzt: [ListeSehen]),
     ];
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>

@@ -24,6 +24,12 @@ public sealed class PreiseHostTests(OhneDatenbankFactory factory) : IClassFixtur
     [InlineData("POST", "/api/preise/auskunft", "x x x x - -")]
     [InlineData("GET", "/api/preise/einstellung", "x x x x - -")]
     [InlineData("PUT", "/api/preise/einstellung", "x - - - - -")]
+    [InlineData("GET", "/api/preise/einstellung/aenderungen", "x x x x - -")]
+    [InlineData("GET", "/api/preise/regeln", "x x x x - -")]
+    [InlineData("GET", $"/api/preise/regeln/{Id}/aenderungen", "x x x x - -")]
+    [InlineData("POST", "/api/preise/regeln", "x - - - - -")]
+    [InlineData("PUT", $"/api/preise/regeln/{Id}", "x - - - - -")]
+    [InlineData("DELETE", $"/api/preise/regeln/{Id}?version=1", "x - - - - -")]
     public async Task Rechte_je_Rolle(string methode, string pfad, string erwartet)
     {
         var spalten = erwartet.Split(' ');

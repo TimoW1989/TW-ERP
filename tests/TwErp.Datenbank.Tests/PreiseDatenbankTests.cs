@@ -186,10 +186,10 @@ public sealed class PreiseDatenbankTests(DatenbankFixture db, ITestOutputHelper 
         Assert.Equal(7m, Betrag(standard));
         Assert.Equal("KundenblattAbgelaufen", standard["hinweise"]![0]!["art"]!.ToString());
 
-        e = await Put(admin, "/api/preise/einstellung", new { abgelaufenesKundenblatt = "Weitergelten", basisvorgabe = "M2", version = 0 });
+        e = await Put(admin, "/api/preise/einstellung", new { abgelaufenesKundenblatt = "Weitergelten", basisvorgabe = "M2", rundung = "Cent", mindermenge = "Auffuellen", version = 0 });
         Assert.Equal(6m, Betrag(await Frage()));
-        await Put(admin, "/api/preise/einstellung", new { abgelaufenesKundenblatt = "KeinPreis", basisvorgabe = "KG", version = 0 }, HttpStatusCode.Conflict);
-        e = await Put(admin, "/api/preise/einstellung", new { abgelaufenesKundenblatt = "KeinPreis", freigabeDurchAndere = true, basisvorgabe = "KG", version = V(e) });
+        await Put(admin, "/api/preise/einstellung", new { abgelaufenesKundenblatt = "KeinPreis", basisvorgabe = "KG", rundung = "Cent", mindermenge = "Auffuellen", version = 0 }, HttpStatusCode.Conflict);
+        e = await Put(admin, "/api/preise/einstellung", new { abgelaufenesKundenblatt = "KeinPreis", freigabeDurchAndere = true, basisvorgabe = "KG", rundung = "Cent", mindermenge = "Auffuellen", version = V(e) });
         Assert.Null((await Frage())["preis"]);
 
         // Vier Augen: Wer angelegt hat, gibt nicht frei.
@@ -330,6 +330,205 @@ public sealed class PreiseDatenbankTests(DatenbankFixture db, ITestOutputHelper 
             Assert.Equal(0, await eigen.ZaehleAsync("select count(*) from information_schema.tables where table_schema = '{p}preise' and table_name like 'preis%'"));
             await kontext.GetService<IMigrator>().MigrateAsync();
             Assert.Equal(0, await eigen.ZaehleAsync("select count(*) from {p}preise.preisliste"));
+        }
+        finally
+        {
+            await eigen.DisposeAsync();
+        }
+    }
+
+    private static decimal Zahl(JsonNode? n) => n!.GetValue<decimal>();
+
+    private static IEnumerable<(string, decimal)> Zeilen(JsonNode auskunft) => auskunft["beleg"]!["zeilen"]!.AsArray().Select(z => (z!["art"]!.ToString(), Zahl(z["betrag"])));
+
+    [DatenbankFact]
+    public async Task Zuschnitt_nach_Mass_findet_Platte_Preis_und_Belegzeilen()
+    {
+        using var c = Vertrieb();
+        async Task<JsonNode> Frage(object zuschnitt, decimal menge, string? kunde = null, string? artikel = null) => await Post(c, Auskunft, new { zuschnitt, menge, kunde, artikel });
+
+        // 1.000 × 500 × 18 aus 20 mm: 100 × 50 × 2 = 10.000 cm³ × 0,93 = 9,3 kg × 6,80 = 63,24 €; × 4 = 252,96 €. Fertig 9,3 × 18 ÷ 20 = 8,37 kg, × 4 = 33,48 kg.
+        var duenn = new { laengeMm = 1000, breiteMm = 500, staerkeMm = 18, werkstoff = "PE1000", sorte = "REIN" };
+        var e = await Frage(duenn, 4);
+        Assert.Equal((63.24m, 252.96m, 37.2m), (Betrag(e), Zahl(e["preis"]!["positionswert"]), Zahl(e["preis"]!["gewichtKg"])));
+        var z = e["zuschnitt"]!;
+        Assert.Equal(("30000001", 20m, 2m, 33.48m), (z["platte"]!.ToString(), Zahl(z["ausgangsdickeMm"]), Zahl(z["abtragMm"]), Zahl(z["fertiggewichtKg"])));
+        Assert.Contains("Zwischenstaerke", e["hinweise"]!.AsArray().Select(h => h!["art"]!.ToString()));
+        Assert.Empty(Zeilen(e));
+        // Kunde 100001: 9,3 × 6,50 = 60,45; × 4 = 241,80 → 8,20 € bis 250 €.
+        e = await Frage(duenn, 4, "100001");
+        Assert.Equal([("Mindermenge", 8.20m)], Zeilen(e));
+        Assert.Equal(250m, Zahl(e["beleg"]!["summe"]));
+        // Dieselbe Anfrage mit der Platte statt Werkstoff und Sorte.
+        Assert.Equal(63.24m, Betrag(await Frage(new { laengeMm = 1000, breiteMm = 500, staerkeMm = 18 }, 4, artikel: "30000001")));
+
+        // 25 mm gibt es im Stamm nicht: erst mit vorgegebener Dicke, dann Beispiel 1, 2 und 6 des Konzepts.
+        var dick = new { laengeMm = 1000, breiteMm = 500, staerkeMm = 25, werkstoff = "PE1000", sorte = "REIN" };
+        Assert.Contains("Dicke der Platte vorgeben", (await Frage(dick, 4))["keinPreis"]!.ToString(), StringComparison.Ordinal);
+        var vorgegeben = new { laengeMm = 1000, breiteMm = 500, staerkeMm = 23, ausgangsdickeMm = 25, werkstoff = "PE1000", sorte = "REIN" };
+        Assert.Equal(316.20m, Zahl((await Frage(vorgegeben, 4))["preis"]!["positionswert"]));
+        Assert.Equal(302.24m, Zahl((await Frage(vorgegeben, 4, "100001"))["preis"]!["positionswert"]));
+        // 50 Teile, 4 je Zuschnitt: 13 Zuschnitte zu 50 × 30 × 2,5 × 0,93 = 3,4875 kg = 45,3375 kg; 3,4875 × 6,80 = 23,715 → 23,72 €; × 13 = 308,36 €.
+        e = await Frage(new { laengeMm = 500, breiteMm = 300, ausgangsdickeMm = 25, teileJeZuschnitt = 4, werkstoff = "PE1000", sorte = "REIN", oberflaeche = "Gehobelt" }, 50);
+        Assert.Equal((23.72m, 308.36m, 45.3375m), (Betrag(e), Zahl(e["preis"]!["positionswert"]), Zahl(e["preis"]!["gewichtKg"])));
+        Assert.Equal((13, 2), (e["zuschnitt"]!["zuschnitte"]!.GetValue<int>(), e["zuschnitt"]!["freiePlaetze"]!.GetValue<int>()));
+
+        // PE 500: 10.000 cm³ × 0,95 = 9,5 kg × 3,60 = 34,20; × 2 = 68,40 €. Zuschlag 19 kg × 0,15 = 2,85 €.
+        var bunt = new { laengeMm = 1000, breiteMm = 500, staerkeMm = 20, werkstoff = "PE500" };
+        Assert.Equal([("Materialteuerung", 2.85m)], Zeilen(await Frage(bunt, 2)));
+        // 100002 hat einen eigenen Mindestauftragswert von 150 €: 150 − 68,40 = 81,60; Summe 152,85. 100001 zahlt den Zuschlag nicht: 250 − 68,40 = 181,60.
+        e = await Frage(bunt, 2, "100002");
+        Assert.Equal([("Materialteuerung", 2.85m), ("Mindermenge", 81.60m)], Zeilen(e));
+        Assert.Equal(152.85m, Zahl(e["beleg"]!["summe"]));
+        Assert.Equal([("Mindermenge", 181.60m)], Zeilen(await Frage(bunt, 2, "100001")));
+        // Ohne das Recht auf Konditionen fehlt die Zeile, die den Mindestauftragswert verriete.
+        using var av = db.Factory.Als(Systemrollen.Arbeitsvorbereitung);
+        e = await Post(av, Auskunft, new { zuschnitt = bunt, menge = 2, kunde = "100002" });
+        Assert.Equal([("Materialteuerung", 2.85m)], Zeilen(e));
+        Assert.Equal(71.25m, Zahl(e["beleg"]!["summe"]));
+        Assert.DoesNotContain("150", e["beleg"]!.ToJsonString(), StringComparison.Ordinal);
+
+        // Interner Hinweis: 33 Stk zu 2,976 kg = 667,92 €, 34 Stk erreichen 100 kg und kosten 627,30 €. Bei 4 Teilen je Zuschnitt braucht es 34 Zuschnitte ab 133 Teilen.
+        static List<(decimal, decimal, decimal)> Vorteile(JsonNode e) => [.. e["beleg"]!["mengenvorteile"]!.AsArray().Select(v => (Zahl(v!["menge"]), Zahl(v["gesamtpreis"]), Zahl(v["ersparnis"])))];
+        var klein = new { laengeMm = 400, breiteMm = 400, staerkeMm = 20, werkstoff = "PE1000", sorte = "REIN", oberflaeche = "Gehobelt" };
+        e = await Frage(klein, 33);
+        Assert.Equal(667.92m, Zahl(e["preis"]!["positionswert"]));
+        Assert.Equal([(34m, 627.30m, 40.62m)], Vorteile(e));
+        Assert.DoesNotContain("627", e["hinweise"]!.ToJsonString() + e["rechenweg"]!.ToJsonString() + e["beleg"]!["zeilen"]!.ToJsonString(), StringComparison.Ordinal);
+        Assert.Empty(Vorteile(await Frage(klein, 34)));
+        Assert.Equal([(133m, 627.30m, 40.62m)], Vorteile(await Frage(new { laengeMm = 400, breiteMm = 400, staerkeMm = 20, teileJeZuschnitt = 4, werkstoff = "PE1000", sorte = "REIN", oberflaeche = "Gehobelt" }, 130)));
+        // Sichtbar für jeden, der den Preis des Kunden sieht, auch ohne das Recht auf Konditionen.
+        Assert.Single(Vorteile(await Post(av, Auskunft, new { zuschnitt = klein, menge = 33, kunde = "100002" })));
+
+        // Was geliefert wird: die Zwischenstärke ist gehobelt, das Gewicht je Stück das nach dem Hobeln (9,3 × 18 ÷ 20 = 8,37 kg).
+        string Text(JsonNode x) => x["ware"]!["text"]!.ToString();
+        e = await Frage(new { laengeMm = 1000, breiteMm = 500, staerkeMm = 18, werkstoff = "PE1000", sorte = "REIN", dickentoleranzMm = 0.2m, kante = "Gefast" }, 4);
+        Assert.Equal("PE1000 REIN natur, Neuware, 1.000 × 500 × 18 ± 0,2 mm, gehobelt, Kanten gefast", Text(e));
+        Assert.Equal((4m, 0.5m, 8.37m, "Gehobelt"), (Zahl(e["ware"]!["stueck"]), Zahl(e["ware"]!["flaecheJeStueckM2"]), Zahl(e["ware"]!["kgJeStueck"]), e["ware"]!["oberflaeche"]!.ToString()));
+        // 20 mm gibt es gehobelt (30000001) und pressblank (30000005): ohne Angabe wird gefragt, mit Angabe gilt der eigene Artikel.
+        var zwanzig = new { laengeMm = 400, breiteMm = 400, staerkeMm = 20, werkstoff = "PE1000", sorte = "REIN" };
+        Assert.Equal("Die Oberfläche angeben: gehobelt oder pressblank.", (await Frage(zwanzig, 1))["keinPreis"]!.ToString());
+        e = await Frage(new { laengeMm = 400, breiteMm = 400, staerkeMm = 20, werkstoff = "PE1000", sorte = "REIN", oberflaeche = "Pressblank" }, 1);
+        Assert.Equal(("30000005", "PE1000 REIN natur, Neuware, 400 × 400 × 20 mm, pressblank"), (e["zuschnitt"]!["platte"]!.ToString(), Text(e)));
+        Assert.Contains("eigenen Artikel", (await Frage(new { laengeMm = 400, breiteMm = 400, oberflaeche = "Pressblank" }, 1, artikel: "30000001"))["keinPreis"]!.ToString(), StringComparison.Ordinal);
+        Assert.StartsWith("PE500 Schwarz-Bunt schwarz, Rezyklat, ", Text(await Frage(bunt, 2)), StringComparison.Ordinal);
+        // Standardzuschnitt mit Endstärke 18 mm: dieselben Angaben aus dem Artikelstamm. 400 × 400 × 18 = 2.880 cm³ × 0,93 = 2,6784 kg.
+        e = await Post(c, Auskunft, new { artikel = "40000002", menge = 3, einheit = "STK" });
+        Assert.Equal(("PE1000 REIN natur, Neuware, 400 × 400 × 18 mm, gehobelt", 3m), (Text(e), Zahl(e["ware"]!["stueck"])));
+        Assert.Equal(2.6784m, Zahl(e["ware"]!["kgJeStueck"]), 3);
+
+        Assert.Equal("Die Sorte angeben: REIN, Schwarz.", (await Frage(new { laengeMm = 100, breiteMm = 100, staerkeMm = 20, werkstoff = "PE1000" }, 1))["keinPreis"]!.ToString());
+        Assert.Contains("Plattenformat", (await Frage(new { laengeMm = 4000, breiteMm = 500 }, 1, artikel: "30000001"))["hinweise"]!.ToJsonString(), StringComparison.Ordinal);
+        Assert.Contains("nicht gehobelt", (await Frage(new { laengeMm = 100, breiteMm = 100, staerkeMm = 18 }, 1, artikel: "30000005"))["keinPreis"]!.ToString(), StringComparison.Ordinal);
+        Assert.Contains("keine Platte", (await Frage(new { laengeMm = 100, breiteMm = 100 }, 1, artikel: "40000001"))["keinPreis"]!.ToString(), StringComparison.Ordinal);
+        var fehler = await Post(c, Auskunft, new { zuschnitt = new { laengeMm = 0 }, menge = 1.5m }, HttpStatusCode.BadRequest);
+        Assert.Equal(["menge", "zuschnitt.breiteMm", "zuschnitt.laengeMm", "zuschnitt.staerkeMm", "zuschnitt.werkstoff"], fehler["errors"]!.AsObject().Select(f => f.Key).Order(StringComparer.Ordinal));
+    }
+
+    [DatenbankFact]
+    public async Task Regeln_Rundung_und_Mindestauftragswert_wirken()
+    {
+        const string R = "/api/preise/regeln";
+        await db.MandantAnlegenAsync("796");
+        using var admin = db.Client("796");
+        await MaterialAsync(admin);
+        var artikel = await PlatteAsync(admin);
+        var kunde = await Post(admin, "/api/partner", new { name = "Beispiel Regeln GmbH" }, HttpStatusCode.Created);
+        var nummer = kunde["nummer"]!.ToString();
+        // 1 kg kostet 6,00 €; je Position mindestens 60 €.
+        await Freigegeben(admin, Liste(null, Heute.AddDays(-5), null, new { werkstoff = "PE1000", sorte = "REIN", form = "Platte", dickeVon = 1, dickeBis = 100, basis = "KG", mindestpreis = 60m, staffel = new[] { new { abMenge = 0m, preis = 6m } } }));
+        async Task<JsonNode> Frage(decimal menge, string? k = null) => await Post(admin, Auskunft, new { artikel, kunde = k, menge, einheit = "KG" });
+
+        var e = await Frage(5m);
+        Assert.Equal((6m, 60m, 60m), (Betrag(e), Zahl(e["preis"]!["positionswert"]), Zahl(e["preis"]!["mindestpreis"])));
+        // 30 kg × 6,00 = 180 € → 70 € bis zum Standard von 250 €.
+        e = await Frage(30m, nummer);
+        Assert.Equal([("Mindermenge", 70m)], Zeilen(e));
+        Assert.Equal(250m, Zahl(e["beleg"]!["summe"]));
+
+        // Eigener Wert des Kunden, dann 0 = keiner: beides aus dem Kundenstamm, ohne Regel hier.
+        async Task Mindestwert(decimal wert)
+        {
+            var p = await Get(admin, $"/api/partner/{kunde["id"]}");
+            p["rollen"]![0]!["mindestauftragswertEuro"] = wert;
+            await Put(admin, $"/api/partner/{kunde["id"]}", p);
+        }
+        await Mindestwert(400m);
+        Assert.Equal([("Mindermenge", 220m)], Zeilen(await Frage(30m, nummer)));
+        await Mindestwert(0m);
+        Assert.Empty(Zeilen(await Frage(30m, nummer)));
+
+        // Zuschlag 0,35 €/kg für alle, Kunde ausgenommen.
+        var regel = new { art = "Materialteuerung", bezug = "JeKg", wert = 0.35m, kunde = (string?)null, werkstoff = "PE1000", gueltigAb = Heute };
+        var zugleich = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => admin.PostAsJsonAsync(U(R), regel)));
+        Assert.Equal(1, zugleich.Count(a => a.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(4, zugleich.Count(a => a.StatusCode == HttpStatusCode.BadRequest));
+        Assert.Equal([("Materialteuerung", 10.50m)], Zeilen(await Frage(30m)));
+        var ausnahme = await Post(admin, R, regel with { wert = 0m, kunde = nummer }, HttpStatusCode.Created);
+        Assert.Equal((nummer, "Beispiel Regeln"), (ausnahme["kunde"]!.ToString(), ausnahme["kundenname"]!.ToString()));
+        Assert.Empty(Zeilen(await Frage(30m, nummer)));
+
+        // Im Preis statt im Beleg: 6,00 + 0,35 = 6,35 €.
+        var satz = (await Get(admin, R)).AsArray().Single(r => r!["kunde"] is null)!;
+        satz = await Put(admin, $"{R}/{satz["id"]}", Mit(satz, x => x["imBeleg"] = false));
+        e = await Frage(30m);
+        Assert.Equal(6.35m, Betrag(e));
+        Assert.Empty(Zeilen(e));
+        await Put(admin, $"{R}/{satz["id"]}", Mit(satz, x => x["version"] = 1), HttpStatusCode.Conflict);
+
+        // Rundung auf 10 Cent und Pauschale statt Auffüllen.
+        var einstellung = await Put(admin, "/api/preise/einstellung", new { abgelaufenesKundenblatt = "Standardpreis", basisvorgabe = "KG", rundung = "ZehnCent", mindermenge = "Pauschale", mindermengenpauschale = 25m, version = 0 });
+        Assert.Equal(6.40m, Betrag(await Frage(30m)));
+        await Mindestwert(250m);
+        Assert.Equal([("Mindermenge", 25m)], Zeilen(await Frage(30m, nummer)));
+        Assert.NotNull((await Put(admin, "/api/preise/einstellung", Mit(einstellung, x => x["mindermengenpauschale"] = null), HttpStatusCode.BadRequest))["errors"]!["mindermengenpauschale"]);
+        await Put(admin, "/api/preise/einstellung", Mit(einstellung, x => x["rundung"] = "Cent"));
+        Assert.Contains("ZehnCent", (await Get(admin, "/api/preise/einstellung/aenderungen")).ToJsonString(), StringComparison.Ordinal);
+        Assert.Contains("0.35", (await Get(admin, $"{R}/{satz["id"]}/aenderungen")).ToJsonString(), StringComparison.Ordinal);
+
+        // Prüfung, Löschschutz, Löschen.
+        var felder = (await Post(admin, R, new { art = "Energie", wert = -1, kunde = "999999", werkstoff = "XX1" }, HttpStatusCode.BadRequest))["errors"]!.AsObject().Select(f => f.Key).ToList();
+        Assert.Equal(["bezug", "gueltigAb", "kunde", "werkstoff", "wert"], felder.Order(StringComparer.Ordinal));
+        kunde = await Get(admin, $"/api/partner/{kunde["id"]}");
+        Assert.Contains("1 Zuschlagsregel", (await Lies(await admin.DeleteAsync(U($"/api/partner/{kunde["id"]}?version={V(kunde)}")), HttpStatusCode.Conflict)).ToJsonString(), StringComparison.Ordinal);
+        // Ein Werkstoff ohne Artikel, den nur eine Regel nennt.
+        var werkstoff = await Post(admin, "/api/material/werkstoffe", new { nummer = "PE500", bezeichnung = "PE500", art = "Kunststoff", dichteGcm3 = 0.95m }, HttpStatusCode.Created);
+        await Post(admin, R, new { art = "Materialteuerung", bezug = "JeKg", wert = 0.10m, werkstoff = "PE500", gueltigAb = Heute }, HttpStatusCode.Created);
+        Assert.Contains("Materialteuerungszuschlag ab", (await Lies(await admin.DeleteAsync(U($"/api/material/werkstoffe/{werkstoff["id"]}?version={V(werkstoff)}")), HttpStatusCode.Conflict)).ToJsonString(), StringComparison.Ordinal);
+        await Lies(await admin.DeleteAsync(U($"{R}/{ausnahme["id"]}?version=7")), HttpStatusCode.Conflict);
+        await Lies(await admin.DeleteAsync(U($"{R}/{ausnahme["id"]}?version=1")), HttpStatusCode.NoContent);
+
+        // Ein anderer Mandant sieht nichts davon.
+        await db.MandantAnlegenAsync("797");
+        using var fremd = db.Client("797");
+        Assert.Empty((await Get(fremd, R)).AsArray());
+        await Put(fremd, $"{R}/{satz["id"]}", satz, HttpStatusCode.NotFound);
+    }
+
+    [DatenbankFact]
+    public async Task Migration_vom_vorigen_Stand_behaelt_Listen_und_Einstellung()
+    {
+        var eigen = new DatenbankFixture();
+        await eigen.InitializeAsync();
+        try
+        {
+            var typ = typeof(TwErp.Preise.PreiseModule).Assembly.GetType("TwErp.Preise.Persistenz.PreiseDbContext", throwOnError: true)!;
+            await using var scope = eigen.Factory.Services.CreateAsyncScope();
+            var wanderer = ((DbContext)scope.ServiceProvider.GetRequiredService(typ)).GetService<IMigrator>();
+            await wanderer.MigrateAsync("20261223061112_Anfang");
+            Assert.Equal(0, await eigen.ZaehleAsync("select count(*) from information_schema.tables where table_schema = '{p}preise' and table_name = 'regel'"));
+            await eigen.AusfuehrenAsync("insert into {p}preise.einstellung (id, mandant_nummer, abgelaufenes_kundenblatt, freigabe_durch_andere, basisvorgabe, geaendert_am, version) values (gen_random_uuid(), '900', 'Weitergelten', true, 'M2', now(), 3)");
+            await wanderer.MigrateAsync();
+
+            using var admin = eigen.Client();
+            var e = await Get(admin, "/api/preise/einstellung");
+            Assert.Equal(("Weitergelten", true, "M2", "Cent", "Auffuellen", 3),
+                (e["abgelaufenesKundenblatt"]!.ToString(), e["freigabeDurchAndere"]!.GetValue<bool>(), e["basisvorgabe"]!.ToString(), e["rundung"]!.ToString(), e["mindermenge"]!.ToString(), V(e)));
+            Assert.Equal(4, V(await Put(admin, "/api/preise/einstellung", e)));
+            var l = await Get(admin, $"{L}/nummer/500000");
+            Assert.Equal((7, null), (l["zeilen"]!.AsArray().Count, l["zeilen"]![0]!["mindestpreis"]));
+            Assert.Equal(6.80m, Betrag(await Post(admin, Auskunft, new { artikel = "30000001", menge = 1m, einheit = "KG" })));
+            Assert.Empty((await Get(admin, "/api/preise/regeln")).AsArray());
         }
         finally
         {

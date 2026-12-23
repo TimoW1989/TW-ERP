@@ -1358,6 +1358,21 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vk-zeilen td > .tw-link { display: inline-block; padding-block: var(--space-1); }
 .tw-vk-stufenpreis { width: 96px; }
 .tw-vk-neu { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 0; }
+.tw-vk-ansicht { display: inline-flex; gap: var(--space-1); }
+.tw-tabelle-region:has(.tw-vk-matrix) { margin-bottom: var(--space-4); }
+.tw-vk-matrix th[scope="row"] { font-weight: 600; text-align: left; white-space: nowrap; }
+.tw-vk-matrix th[scope="row"] .tw-caption { display: block; font-weight: 400; }
+.tw-vk-matrix td { vertical-align: top; min-width: 88px; }
+.tw-vk-matrix td > .tw-link { display: block; margin-left: auto; padding-top: var(--space-1); }
+.tw-vk-dicke { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; font-weight: 400; }
+.tw-vk-matrix .tw-vk-dicke .tw-input-cell { width: 56px; }
+.tw-vk-neufeld { width: 200px; }
+.tw-vk-zellendetail { margin-top: var(--space-3); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-alt); }
+.tw-vk-zu { justify-self: start; align-self: end; }
+.tw-vk-offen { display: block; }
+.tw-vk-beleg h3 { margin: 0 0 var(--space-1); }
+.tw-vk-beleg .tw-caption { display: block; }
+.tw-vk-einstellungen { margin: 0; padding-left: var(--space-4); }
 .tw-vk-staffel { list-style: none; margin: 0; padding: 0; }
 .tw-vk-staffel li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--space-2); white-space: nowrap; }
 .tw-vk-ergebnis, .tw-vk-herkunft { display: flex; flex-direction: column; gap: var(--space-3); }

@@ -219,6 +219,23 @@ namespace TwErp.Preise.Persistenz.Migrations
                         .HasColumnType("character varying(10)")
                         .HasColumnName("mandant_nummer");
 
+                    b.Property<string>("Mindermenge")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("mindermenge");
+
+                    b.Property<decimal?>("Mindermengenpauschale")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("mindermengenpauschale");
+
+                    b.Property<string>("Rundung")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("rundung");
+
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("integer")
@@ -436,6 +453,11 @@ namespace TwErp.Preise.Persistenz.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("liste_id");
 
+                    b.Property<decimal?>("Mindestpreis")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("mindestpreis");
+
                     b.Property<int>("Nr")
                         .HasColumnType("integer")
                         .HasColumnName("nr");
@@ -479,6 +501,135 @@ namespace TwErp.Preise.Persistenz.Migrations
                         .HasDatabaseName("ix_preiszeile_liste_id_werkstoff_form");
 
                     b.ToTable("preiszeile", "preise");
+                });
+
+            modelBuilder.Entity("TwErp.Preise.Persistenz.RegelEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Art")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("art");
+
+                    b.Property<string>("Belegtext")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("belegtext");
+
+                    b.Property<string>("Bemerkung")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("bemerkung");
+
+                    b.Property<string>("Bezug")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("bezug");
+
+                    b.Property<decimal?>("DickeBis")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("dicke_bis");
+
+                    b.Property<decimal?>("DickeVon")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("dicke_von");
+
+                    b.Property<DateTimeOffset>("ErstelltAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("erstellt_am");
+
+                    b.Property<string>("Farbe")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("farbe");
+
+                    b.Property<string>("Form")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("form");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<DateOnly>("GueltigAb")
+                        .HasColumnType("date")
+                        .HasColumnName("gueltig_ab");
+
+                    b.Property<DateOnly?>("GueltigBis")
+                        .HasColumnType("date")
+                        .HasColumnName("gueltig_bis");
+
+                    b.Property<bool>("ImBeleg")
+                        .HasColumnType("boolean")
+                        .HasColumnName("im_beleg");
+
+                    b.Property<string>("Kunde")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kunde");
+
+                    b.Property<string>("Kundenname")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("kundenname");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Oberflaeche")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("oberflaeche");
+
+                    b.Property<string>("Schluessel")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("schluessel");
+
+                    b.Property<string>("Sorte")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("sorte");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<string>("Werkstoff")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("werkstoff");
+
+                    b.Property<decimal>("Wert")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("wert");
+
+                    b.HasKey("Id")
+                        .HasName("pk_regel");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_regel_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "Schluessel")
+                        .IsUnique()
+                        .HasDatabaseName("ix_regel_mandant_nummer_schluessel");
+
+                    b.ToTable("regel", "preise");
                 });
 
             modelBuilder.Entity("TwErp.Preise.Persistenz.PreiszeileEintrag", b =>

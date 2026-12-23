@@ -57,7 +57,7 @@ public static class Listenregeln
     /// <summary>Schreibweisen vergleichen wie der Materialstamm: ohne Leerzeichen, Bindestriche und Groß-/Kleinschreibung. Leer ist nur gleich leer.</summary>
     public static bool Gleich(string? a, string? b) => Schluessel(a) == Schluessel(b);
 
-    private static string Schluessel(string? text) => new([.. (text ?? "").Where(c => !char.IsWhiteSpace(c) && c != '-').Select(char.ToLowerInvariant)]);
+    internal static string Schluessel(string? text) => new([.. (text ?? "").Where(c => !char.IsWhiteSpace(c) && c != '-').Select(char.ToLowerInvariant)]);
 
     /// <param name="abgeloest">Es gibt eine höhere freigegebene Version, deren Gültigkeit begonnen hat.</param>
     public static Listenstand Stand(Listenstatus status, DateOnly ab, DateOnly? bis, bool abgeloest, DateOnly heute) => status switch
@@ -175,6 +175,10 @@ public static class Listenregeln
         if (z.Preismenge is <= 0 or > PreismengeMax)
         {
             fehler[$"{pfad}.preismenge"] = "Die Preismenge muss größer als 0 und höchstens 1.000.000 sein.";
+        }
+        if (z.Mindestpreis is { } mindest && (mindest is <= 0 or > PreisMax || decimal.Round(mindest, 2) != mindest))
+        {
+            fehler[$"{pfad}.mindestpreis"] = "Der Mindestpreis je Position muss größer als 0 sein und höchstens zwei Nachkommastellen haben.";
         }
         if (PruefeStaffel(z.Staffel) is { } staffel)
         {

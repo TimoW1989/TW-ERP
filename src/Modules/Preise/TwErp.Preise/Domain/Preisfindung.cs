@@ -18,12 +18,19 @@ public static class Preisfindung
     /// <summary>Ab dieser Abweichung des Positionswerts durch das Runden gibt es einen Hinweis.</summary>
     private const decimal Rundungshinweis = 0.01m;
 
+    /// <param name="ImPreis">Zuschlag, der vor dem Runden in den Preis eingeht.</param>
+    private sealed record Preisregeln(Rundungsstufe Rundung, Zuschlagsregel? ImPreis);
+
     private sealed record Treffer(Preisblatt Blatt, Blattzeile Zeile, Preisquelle Quelle, bool Abgelaufen);
 
-    private sealed record Bewertung(Staffelstufe Stufe, decimal Basismenge, decimal Ungerundet, decimal Betrag, decimal Preismenge, decimal Positionswert);
+    /// <param name="Listenanteil">Ungerundeter Preis ohne den Zuschlag im Preis.</param>
+    /// <param name="Warenwert">Gerundeter Preis × Menge; der Mindestpreis der Zeile kann den Positionswert darüber heben.</param>
+    private sealed record Bewertung(Staffelstufe Stufe, decimal Basismenge, decimal Listenanteil, decimal Ungerundet, decimal Betrag, decimal Preismenge, decimal Warenwert, decimal Positionswert);
 
     /// <param name="blaetter">Freigegebene Versionen der Listen des Kunden und der Standardlisten, in beliebiger Reihenfolge, auch abgelaufene und künftige.</param>
-    public static Preisergebnis Finde(Preisfall fall, IReadOnlyCollection<Preisblatt> blaetter, Ablaufverhalten abgelaufenes = Ablaufverhalten.Standardpreis, Rundungsstufe rundung = Rundungsstufe.Cent)
+    /// <param name="teuerung">Geltender Materialteuerungszuschlag; wirkt hier nur, wenn er im Preis steckt statt im Beleg zu stehen.</param>
+    public static Preisergebnis Finde(Preisfall fall, IReadOnlyCollection<Preisblatt> blaetter, Ablaufverhalten abgelaufenes = Ablaufverhalten.Standardpreis, Rundungsstufe rundung = Rundungsstufe.Cent,
+        Zuschlagsregel? teuerung = null)
     {
         ArgumentNullException.ThrowIfNull(fall);
         ArgumentNullException.ThrowIfNull(blaetter);
@@ -67,7 +74,14 @@ public static class Preisfindung
             return new(null, Grund(fall, wirksam, gueltig), hinweise, []);
         }
 
-        var bewertet = Bewerte(fall, treffer.Zeile, fall.Menge, null, rundung);
+        var imPreis = teuerung is { ImBeleg: false, Wert: > 0 } ? teuerung : null;
+        if (imPreis is { Bezug: Zuschlagsbezug.JeKg } && treffer.Blatt.Waehrung != "EUR")
+        {
+            hinweise.Add(new(Preishinweisart.ZuschlagFehlt, $"{imPreis.Bezeichnung} ist in Euro festgelegt, die Liste steht in {treffer.Blatt.Waehrung}; er ist nicht im Preis enthalten.", true));
+            imPreis = null;
+        }
+        var regeln = new Preisregeln(rundung, imPreis);
+        var bewertet = Bewerte(fall, treffer.Zeile, fall.Menge, regeln);
         if (!bewertet.Ok)
         {
             return new(null, $"{treffer.Blatt.Name}, Zeile {treffer.Zeile.Nr}: {bewertet.Fehler}", hinweise, []);
@@ -77,25 +91,27 @@ public static class Preisfindung
         {
             hinweise.Add(new(Preishinweisart.Waehrung, $"Der Preis steht in {treffer.Blatt.Waehrung}, der Kunde rechnet in {w}; umgerechnet wird nicht.", true));
         }
-        if (vomKunden && standard is not null && standard.Blatt.Waehrung == treffer.Blatt.Waehrung && Bewerte(fall, standard.Zeile, fall.Menge, null, rundung) is { Ok: true, Wert: var s }
+        if (vomKunden && standard is not null && standard.Blatt.Waehrung == treffer.Blatt.Waehrung && Bewerte(fall, standard.Zeile, fall.Menge, regeln) is { Ok: true, Wert: var s }
             && s.Positionswert < b.Positionswert)
         {
             hinweise.Add(new(Preishinweisart.StandardGuenstiger,
                 $"Standardpreis wäre günstiger: {Preistext.Geld(s.Positionswert, standard.Blatt.Waehrung)} statt {Preistext.Geld(b.Positionswert, treffer.Blatt.Waehrung)} ({standard.Blatt.Name}, Zeile {standard.Zeile.Nr}).", false));
         }
-        if (Preissprung(fall, treffer, b, rundung) is { } sprung)
-        {
-            hinweise.Add(sprung);
-        }
         var genau = b.Ungerundet * fall.Menge.Wert / b.Preismenge;
-        if (Math.Abs(b.Positionswert - genau) > genau * Rundungshinweis)
+        if (Math.Abs(b.Warenwert - genau) > genau * Rundungshinweis)
         {
             hinweise.Add(new(Preishinweisart.Rundung,
                 $"Das Runden auf {Preistext.Geld(b.Betrag, treffer.Blatt.Waehrung)} verändert den Positionswert um mehr als 1 %. Den Preis besser je {Preistext.Menge(b.Preismenge * 100m, fall.Menge.Einheit)} angeben.", true));
         }
+        decimal? mindest = b.Positionswert > b.Warenwert ? treffer.Zeile.Mindestpreis : null;
+        if (mindest is { } m)
+        {
+            hinweise.Add(new(Preishinweisart.Mindestpreis, $"Mindestpreis je Position: {Preistext.Geld(m, treffer.Blatt.Waehrung)} statt {Preistext.Geld(b.Warenwert, treffer.Blatt.Waehrung)}.", false));
+        }
         var kg = Umrechner.Umrechnen(fall.Menge, "KG", fall.Artikel.Umrechnung, fall.Artikel.Nummer);
-        var angabe = new Preisangabe(b.Betrag, b.Ungerundet, b.Preismenge, fall.Menge.Einheit, treffer.Blatt.Waehrung, b.Positionswert, kg.Ok ? kg.Wert.Wert : null, Herkunft(treffer, b.Stufe));
-        return new(angabe, null, hinweise, Rechenweg(fall, treffer, b, rundung));
+        var angabe = new Preisangabe(b.Betrag, b.Ungerundet, b.Preismenge, fall.Menge.Einheit, treffer.Blatt.Waehrung, b.Positionswert, kg.Ok ? kg.Wert.Wert : null, Herkunft(treffer, b.Stufe, mindest, imPreis), mindest);
+        return new(angabe, null, hinweise, Rechenweg(fall, treffer, b, regeln),
+            Position: new(1, b.Positionswert, angabe.GewichtKg, fall.Artikel.Material) { Groessere = Groessere(fall, treffer, b, regeln) });
     }
 
     /// <summary>
@@ -114,14 +130,14 @@ public static class Preisfindung
         var liste = blaetter.ToList();
         foreach (var b in liste)
         {
-            if (b.Zeilen.Where(z => z.Artikel == artikel.Nummer && (z.Index is null || z.Index == artikel.Index)).OrderByDescending(z => z.Index is not null).ThenBy(z => z.Nr).FirstOrDefault() is { } z)
+            if (b.Zeilen.Where(z => z.Artikel == artikel.Nummer && Verwendbar(z, artikel) && (z.Index is null || z.Index == artikel.Index)).OrderByDescending(z => z.Index is not null).ThenBy(z => z.Nr).FirstOrDefault() is { } z)
             {
                 return new(b, z, b.Kunde is null ? Preisquelle.StandardArtikel : Preisquelle.KundeArtikel, abgelaufen);
             }
         }
         foreach (var b in liste)
         {
-            if (b.Zeilen.Where(z => z.Gruppe is { } g && Passt(g, artikel))
+            if (b.Zeilen.Where(z => z.Gruppe is { } g && Verwendbar(z, artikel) && Passt(g, artikel))
                 .OrderByDescending(z => z.Gruppe!.Oberflaeche is not null).ThenBy(z => Spanne(z.Gruppe!)).ThenByDescending(z => z.Gruppe!.Farbe is not null).ThenBy(z => z.Nr).FirstOrDefault() is { } z)
             {
                 return new(b, z, b.Kunde is null ? Preisquelle.StandardPreisgruppe : Preisquelle.KundePreisgruppe, abgelaufen);
@@ -129,6 +145,8 @@ public static class Preisfindung
         }
         return null;
     }
+
+    private static bool Verwendbar(Blattzeile z, Preisartikel a) => !a.NachMass || z.Basis is "KG" or "M2";
 
     internal static bool Passt(Preisgruppe g, Preisartikel a) =>
         Listenregeln.Gleich(g.Werkstoff, a.Werkstoff) && Listenregeln.Gleich(g.Sorte, a.Sorte) && g.Form == a.Form
@@ -138,22 +156,37 @@ public static class Preisfindung
     /// <summary>Breite des Dickenbereichs; offene Enden sind breiter als jede Angabe, „ab 50“ ist enger als „ab 20“.</summary>
     internal static decimal Spanne(Preisgruppe g) => (g.DickeBis ?? Listenregeln.DickeMax * 2) - (g.DickeVon ?? 0m);
 
-    /// <param name="fest">Stufe vorgeben statt aus der Menge zu bestimmen (Preissprung: Die umgerechnete Grenzmenge kann hauchdünn darunter liegen).</param>
-    private static Ergebnis<Bewertung> Bewerte(Preisfall fall, Blattzeile zeile, Menge menge, Staffelstufe? fest, Rundungsstufe rundung)
+    private static Ergebnis<Bewertung> Bewerte(Preisfall fall, Blattzeile zeile, Menge menge, Preisregeln regeln)
     {
         var basis = Umrechner.Umrechnen(menge, zeile.Basis, fall.Artikel.Umrechnung, fall.Artikel.Nummer);
         if (!basis.Ok)
         {
             return Ergebnis.Schlecht<Bewertung>(basis.Fehler!);
         }
-        var stufe = fest ?? Stufe(zeile.Staffel, basis.Wert.Wert);
+        var stufe = Stufe(zeile.Staffel, basis.Wert.Wert);
         var preismenge = fall.Preismenge ?? (string.Equals(menge.Einheit, zeile.Basis, StringComparison.OrdinalIgnoreCase) ? zeile.Preismenge : 1m);
         var ungerundet = new Preis(stufe.Preis, zeile.Preismenge, zeile.Basis).Je(new Menge(preismenge, menge.Einheit), fall.Artikel.Umrechnung, fall.Artikel.Nummer);
         if (!ungerundet.Ok)
         {
             return Ergebnis.Schlecht<Bewertung>(ungerundet.Fehler!);
         }
-        var betrag = Geldrundung.Runden(ungerundet.Wert, rundung);
+        var genau = ungerundet.Wert;
+        if (regeln.ImPreis is { } zuschlag)
+        {
+            if (zuschlag.Bezug == Zuschlagsbezug.Prozent)
+            {
+                genau += genau * zuschlag.Wert / 100m;
+            }
+            else if (Umrechner.Umrechnen(new Menge(preismenge, menge.Einheit), "KG", fall.Artikel.Umrechnung, fall.Artikel.Nummer) is { Ok: true, Wert: var kg })
+            {
+                genau += zuschlag.Wert * kg.Wert;
+            }
+            else
+            {
+                return Ergebnis.Schlecht<Bewertung>($"Der {zuschlag.Bezeichnung} gilt je kg, und das Gewicht ist nicht bekannt.");
+            }
+        }
+        var betrag = Geldrundung.Runden(genau, regeln.Rundung);
         if (betrag <= 0)
         {
             return Ergebnis.Schlecht<Bewertung>($"Der Preis je {Preistext.Je(preismenge, menge.Einheit)} rundet auf 0; bitte je {Preistext.Menge(preismenge * 100m, menge.Einheit)} oder mehr anfragen.");
@@ -162,7 +195,7 @@ public static class Preisfindung
         {
             var wert = Geldrundung.Positionswert(betrag, menge.Wert, preismenge);
             return wert > 0
-                ? Ergebnis.Gut(new Bewertung(stufe, basis.Wert.Wert, ungerundet.Wert, betrag, preismenge, wert))
+                ? Ergebnis.Gut(new Bewertung(stufe, basis.Wert.Wert, ungerundet.Wert, genau, betrag, preismenge, wert, Math.Max(wert, zeile.Mindestpreis ?? 0m)))
                 : Ergebnis.Schlecht<Bewertung>("Der Positionswert rundet auf 0; die Menge ist zu klein.");
         }
         catch (OverflowException)
@@ -175,38 +208,57 @@ public static class Preisfindung
     internal static Staffelstufe Stufe(IReadOnlyList<Staffelstufe> staffel, decimal basismenge) => staffel.Last(s => s.AbMenge <= basismenge);
 
     /// <summary>
-    /// Kostet eine höhere Stufe insgesamt weniger als die gefragte Menge? Gezählte Einheiten zuerst auf ganze aufgerundet: 100 kg sind bei 11,625 kg je Stück
-    /// neun Stück, nicht 8,6.
+    /// Größere Mengen, die insgesamt weniger kosten als die gefragte. Innerhalb einer Stufe steigt der Positionswert mit der Menge; es genügt deshalb die erste Menge jeder höheren Stufe.
     /// </summary>
-    private static Preishinweis? Preissprung(Preisfall fall, Treffer t, Bewertung jetzt, Rundungsstufe rundung)
+    private static List<Mengenvorteil> Groessere(Preisfall fall, Treffer t, Bewertung jetzt, Preisregeln regeln)
     {
+        var liste = new List<Mengenvorteil>();
         foreach (var stufe in t.Zeile.Staffel.Where(s => s.AbMenge > jetzt.Stufe.AbMenge))
         {
-            if (Umrechner.Umrechnen(new Menge(stufe.AbMenge, t.Zeile.Basis), fall.Menge.Einheit, fall.Artikel.Umrechnung, fall.Artikel.Nummer) is not { Ok: true, Wert: var noetig })
+            if (ErsteMenge(fall, t.Zeile, stufe.AbMenge) is { } ab && ab.Wert > fall.Menge.Wert && ab.Wert <= Listenregeln.MengeMax && (liste.Count == 0 || liste[^1].Menge < ab.Wert)
+                && Bewerte(fall, t.Zeile, ab, regeln) is { Ok: true, Wert: var b } && b.Positionswert < jetzt.Positionswert)
             {
-                return null;
-            }
-            var gezaehlt = Einheiten.Finde(fall.Menge.Einheit) is not { } e || e.Dimension == Dimension.Anzahl;
-            var ab = gezaehlt ? Math.Ceiling(noetig.Wert) : noetig.Wert;
-            if (Bewerte(fall, t.Zeile, new Menge(ab, fall.Menge.Einheit), stufe, rundung) is { Ok: true, Wert: var b } && b.Positionswert < jetzt.Positionswert)
-            {
-                var grenze = Preistext.Menge(stufe.AbMenge, t.Zeile.Basis);
-                var menge = string.Equals(fall.Menge.Einheit, t.Zeile.Basis, StringComparison.OrdinalIgnoreCase) ? grenze : $"{Preistext.Menge(ab, fall.Menge.Einheit)} ({grenze})";
-                return new(Preishinweisart.StaffelGuenstiger, $"Ab {menge} günstiger: {Preistext.Geld(b.Positionswert, t.Blatt.Waehrung)} statt {Preistext.Geld(jetzt.Positionswert, t.Blatt.Waehrung)}.", false);
+                var kg = Umrechner.Umrechnen(ab, "KG", fall.Artikel.Umrechnung, fall.Artikel.Nummer);
+                liste.Add(new(1, ab.Wert, ab.Einheit, b.Positionswert, jetzt.Positionswert - b.Positionswert, t.Blatt.Waehrung, kg.Ok ? kg.Wert.Wert : null, 0m));
             }
         }
-        return null;
+        return liste;
     }
 
-    private static Preisherkunft Herkunft(Treffer t, Staffelstufe stufe)
+    /// <summary>
+    /// Kleinste Menge in der gefragten Einheit, die die Grenze erreicht. Gezählt wird ganz: 100 kg sind bei 11,625 kg je Stück neun Stück, nicht 8,6. Sonst auf Tausendstel aufgerundet, damit
+    /// sich die Menge eingeben lässt. Probiert wird mit der Rechnung der Preisfindung, weil geteilte Zahlen hauchdünn neben der Grenze liegen können.
+    /// </summary>
+    private static Menge? ErsteMenge(Preisfall fall, Blattzeile zeile, decimal grenze)
+    {
+        var einheit = fall.Menge.Einheit;
+        var schritt = Einheiten.Finde(einheit) is not { } e || e.Dimension == Dimension.Anzahl ? 1m : 0.001m;
+        if (schritt < 1m && string.Equals(einheit, zeile.Basis, StringComparison.OrdinalIgnoreCase))
+        {
+            return new(grenze, einheit);
+        }
+        if (Umrechner.Umrechnen(new Menge(grenze, zeile.Basis), einheit, fall.Artikel.Umrechnung, fall.Artikel.Nummer) is not { Ok: true, Wert: var noetig } || noetig.Wert > Listenregeln.MengeMax)
+        {
+            return null;
+        }
+        bool Reicht(decimal menge) => Umrechner.Umrechnen(new Menge(menge, einheit), zeile.Basis, fall.Artikel.Umrechnung, fall.Artikel.Nummer) is { Ok: true, Wert: var b } && b.Wert >= grenze;
+        var erste = Math.Ceiling(noetig.Wert / schritt) * schritt;
+        if (erste > schritt && Reicht(erste - schritt))
+        {
+            erste -= schritt;
+        }
+        return Reicht(erste) ? new(erste, einheit) : new(erste + schritt, einheit);
+    }
+
+    private static Preisherkunft Herkunft(Treffer t, Staffelstufe stufe, decimal? mindest, Zuschlagsregel? imPreis)
     {
         var (b, z) = (t.Blatt, t.Zeile);
         var gilt = b.GueltigBis is { } bis ? $"{(t.Abgelaufen ? "abgelaufen am" : "gültig bis")} {Preistext.Tag(bis)}" : $"gültig ab {Preistext.Tag(b.GueltigAb)}";
         var staffel = z.Staffel.Count > 1 ? $", Stufe ab {Preistext.Menge(stufe.AbMenge, z.Basis)}" : "";
-        return new(t.Quelle, b.Nummer, b.Version, z.Nr, stufe.AbMenge, z.Basis, stufe.Preis, z.Preismenge, b.GueltigAb, b.GueltigBis, $"{b.Name}, Zeile {z.Nr}{staffel}, {gilt}");
+        return new(t.Quelle, b.Nummer, b.Version, z.Nr, stufe.AbMenge, z.Basis, stufe.Preis, z.Preismenge, b.GueltigAb, b.GueltigBis, $"{b.Name}, Zeile {z.Nr}{staffel}, {gilt}{(mindest is { } m ? $", Mindestpreis {Preistext.Geld(m, b.Waehrung)}" : "")}{(imPreis is null ? "" : $", mit {imPreis.Bezeichnung}")}");
     }
 
-    private static List<Preisschritt> Rechenweg(Preisfall fall, Treffer t, Bewertung b, Rundungsstufe rundung)
+    private static List<Preisschritt> Rechenweg(Preisfall fall, Treffer t, Bewertung b, Preisregeln regeln)
     {
         var (einheit, z, w) = (fall.Menge.Einheit, t.Zeile, t.Blatt.Waehrung);
         var schritte = new List<Preisschritt>();
@@ -222,13 +274,22 @@ public static class Preisfindung
         if (!gleich || b.Preismenge != z.Preismenge)
         {
             var faktor = z.Preismenge == 1m ? "" : $" ÷ {Preistext.Zahl(z.Preismenge)}";
-            schritte.Add(new($"Preis je {je}", $"{Preistext.Geld(b.Stufe.Preis, w)} × {Preistext.Menge(jeEinheit * b.Preismenge, z.Basis)}{faktor}", Preistext.Geld(b.Ungerundet, w)));
+            schritte.Add(new($"Preis je {je}", $"{Preistext.Geld(b.Stufe.Preis, w)} × {Preistext.Menge(jeEinheit * b.Preismenge, z.Basis)}{faktor}", Preistext.Geld(b.Listenanteil, w)));
+        }
+        if (regeln.ImPreis is { } r)
+        {
+            var kg = Umrechner.Umrechnen(new Menge(b.Preismenge, einheit), "KG", fall.Artikel.Umrechnung);
+            schritte.Add(new(r.Bezeichnung, $"{Preistext.Geld(b.Listenanteil, w)} + {(r.Bezug == Zuschlagsbezug.Prozent ? $"{Preistext.Zahl(r.Wert)} %" : $"{Preistext.Geld(r.Wert, w)} je kg × {Preistext.Menge(kg.Wert.Wert, "KG")}")}", Preistext.Geld(b.Ungerundet, w)));
         }
         if (b.Betrag != b.Ungerundet)
         {
-            schritte.Add(new("Gerundet", $"kaufmännisch auf {Preistext.Geld(1m / (int)rundung, w)}", Preistext.Geld(b.Betrag, w)));
+            schritte.Add(new("Gerundet", $"kaufmännisch auf {Preistext.Geld(1m / (int)regeln.Rundung, w)}", Preistext.Geld(b.Betrag, w)));
         }
-        schritte.Add(new("Positionswert", $"{Preistext.Geld(b.Betrag, w)} × {Preistext.Menge(fall.Menge.Wert, einheit)}{(b.Preismenge == 1m ? "" : $" ÷ {Preistext.Zahl(b.Preismenge)}")}", Preistext.Geld(b.Positionswert, w)));
+        schritte.Add(new("Positionswert", $"{Preistext.Geld(b.Betrag, w)} × {Preistext.Menge(fall.Menge.Wert, einheit)}{(b.Preismenge == 1m ? "" : $" ÷ {Preistext.Zahl(b.Preismenge)}")}", Preistext.Geld(b.Warenwert, w)));
+        if (b.Positionswert > b.Warenwert)
+        {
+            schritte.Add(new("Mindestpreis", $"{Preistext.Geld(b.Warenwert, w)} liegen darunter", Preistext.Geld(b.Positionswert, w)));
+        }
         return schritte;
     }
 
@@ -242,12 +303,18 @@ public static class Preisfindung
                 : $"Am {tag} gilt keine Preisliste.";
         }
         var a = fall.Artikel;
+        // Nur beim Zuschnitt nach Maß: Es gibt einen Preis, aber für die ganze Platte.
+        if (a.NachMass && Suche(a with { NachMass = false }, gueltig, abgelaufen: false) is { } ganze)
+        {
+            return $"{ganze.Blatt.Name}, Zeile {ganze.Zeile.Nr} nennt nur einen Preis je {Einheiten.Anzeige(ganze.Zeile.Basis)}. Ein Zuschnitt braucht einen Preis je kg oder m².";
+        }
         if (gueltig.SelectMany(b => b.Zeilen.Where(z => z.Artikel == a.Nummer).Select(z => $"{b.Name}, Zeile {z.Nr} (Index {z.Index})")).ToList() is { Count: > 0 } andere)
         {
             return $"Für Artikel {a.Nummer} {(a.Index is null ? "ohne Index" : $"Index {a.Index}")} gibt es keinen Preis, nur für andere: {string.Join("; ", andere)}.";
         }
         var gruppe = a.Werkstoff is null ? "" : $" und keine für {string.Join(", ", new[] { a.Werkstoff, a.Sorte, a.Form, a.Farbe, a.DickeMm is { } d ? Preistext.Menge(d, "MM") : null }.Where(x => x is not null))}";
-        return $"In {string.Join(", ", gueltig.Select(b => b.Name))} steht keine Zeile für Artikel {a.Nummer}{gruppe}.";
+        var zeile = a.Nummer.Length == 0 ? gruppe.Replace(" und keine für ", "", StringComparison.Ordinal) : $"Artikel {a.Nummer}{gruppe}";
+        return $"In {string.Join(", ", gueltig.Select(b => b.Name))} steht keine Zeile für {zeile}.";
     }
 
     private static Preisergebnis Kein(string grund) => new(null, grund, [], []);

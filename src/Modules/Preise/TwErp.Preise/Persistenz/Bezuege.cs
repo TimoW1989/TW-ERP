@@ -2,17 +2,20 @@ using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Objekte;
 using TwErp.Material.Contracts;
+using TwErp.Preise.Domain;
 
 namespace TwErp.Preise.Persistenz;
 
-/// <summary>Kunden der Preisblätter für den Löschschutz des Moduls Partner. Blätter tragen immer eine Partnernummer, nie nur einen Namen.</summary>
+/// <summary>Kunden der Preisblätter und Zuschlagsregeln für den Löschschutz des Moduls Partner. Blätter tragen immer eine Partnernummer, nie nur einen Namen.</summary>
 internal sealed class Partnerbezug(PreiseDbContext db) : IPartnerbezug
 {
     public string Modul => PreiseModule.Kennung;
 
     public async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> VerwendungAsync(IReadOnlyCollection<string> partnernummern, CancellationToken ct = default) =>
-        Partnerzuordnungen.Verwendung((await db.Preislisten.AsNoTracking().Where(l => l.Kunde != null && partnernummern.Contains(l.Kunde)).GroupBy(l => l.Kunde!)
-            .Select(g => new { g.Key, Anzahl = g.Select(l => l.Nummer).Distinct().Count() }).ToListAsync(ct)).Select(g => (g.Key, g.Anzahl, "Preisliste", "Preislisten")));
+        Partnerzuordnungen.Verwendung([.. (await db.Preislisten.AsNoTracking().Where(l => l.Kunde != null && partnernummern.Contains(l.Kunde)).GroupBy(l => l.Kunde!)
+            .Select(g => new { g.Key, Anzahl = g.Select(l => l.Nummer).Distinct().Count() }).ToListAsync(ct)).Select(g => (g.Key, g.Anzahl, "Preisliste", "Preislisten")),
+            .. (await db.Regeln.AsNoTracking().Where(r => r.Kunde != null && partnernummern.Contains(r.Kunde)).GroupBy(r => r.Kunde!).Select(g => new { g.Key, Anzahl = g.Count() }).ToListAsync(ct))
+                .Select(g => (g.Key, g.Anzahl, "Zuschlagsregel", "Zuschlagsregeln"))]);
 
     public Task<IReadOnlyList<Partnerfreitext>> FreitexteAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Partnerfreitext>>([]);
 
@@ -42,9 +45,10 @@ internal sealed class Artikelverwendung(PreiseDbContext db) : IArtikelverwendung
     public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> RechnendeBelegeAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default) => Task.FromResult(Keine);
 }
 
-/// <summary>Werkstoffe der Preisgruppen, auch aus Versionen, die nicht mehr gelten: Eine alte Liste muss lesbar und als neue Version kopierbar bleiben.</summary>
+/// <summary>Werkstoffe der Preisgruppen und Zuschlagsregeln, auch aus Versionen, die nicht mehr gelten: Eine alte Liste muss lesbar und als neue Version kopierbar bleiben.</summary>
 internal sealed class Werkstoffverwendung(PreiseDbContext db) : IWerkstoffverwendung
 {
     public async Task<IReadOnlyList<string>> VerwendungAsync(string werkstoff, CancellationToken ct = default) =>
-        [.. (await db.Preislisten.AsNoTracking().Where(l => l.Zeilen.Any(z => z.Werkstoff == werkstoff)).Select(l => l.Nummer).Distinct().Order().ToListAsync(ct)).Select(n => $"Preisliste {n}")];
+        [.. (await db.Preislisten.AsNoTracking().Where(l => l.Zeilen.Any(z => z.Werkstoff == werkstoff)).Select(l => l.Nummer).Distinct().Order().ToListAsync(ct)).Select(n => $"Preisliste {n}"),
+            .. (await db.Regeln.AsNoTracking().Where(r => r.Werkstoff == werkstoff).OrderBy(r => r.Art).ThenBy(r => r.GueltigAb).ToListAsync(ct)).Select(r => $"{Zuschlagsregeln.Name(r.Art)} ab {Preistext.Tag(r.GueltigAb)} (OVK1)")];
 }

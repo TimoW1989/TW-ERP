@@ -110,22 +110,41 @@ public class PreisfindungEigenschaftsTests
             || a.Herkunft != b.Herkunft || b.Positionswert >= a.Positionswert;
     });
 
-    [Property(MaxTest = 300)]
-    public Property Der_Preissprung_stimmt_mit_der_eigenen_Auskunft_ueberein() => Prop.ForAll(Lagen, l =>
+    [Property(MaxTest = 500)]
+    public Property Mengenvorteile_stimmen_mit_der_eigenen_Auskunft_ueberein() => Prop.ForAll(Lagen, l =>
     {
         var e = Preisfindung.Finde(l.Fall, l.Blaetter);
-        if (e.Preis is not { } p || e.Hinweise.All(h => h.Art != Preishinweisart.StaffelGuenstiger))
+        return e.Preis is not { } p || e.Position!.Groessere.All(g => g.Menge > l.Fall.Menge.Wert && g.Gesamtpreis + g.Ersparnis == p.Positionswert && g.Ersparnis > 0
+            && Preisfindung.Finde(l.Fall with { Menge = new(g.Menge, l.Fall.Menge.Einheit) }, l.Blaetter).Preis is { } q && q.Positionswert == g.Gesamtpreis && q.GewichtKg == g.GewichtKg);
+    });
+
+    /// <summary>Kurze Staffeln in kg, m² oder Stück, damit sich jede größere Menge durchprobieren lässt.</summary>
+    private static readonly Arbitrary<(int Menge, Preisartikel Artikel, Preisblatt Blatt, Rundungsstufe Stufe)> Kleine = (
+        from kg in Gen.Choose(500, 9_000)
+        from m2 in Gen.Choose(50, 900)
+        from basis in Gen.Elements("KG", "M2", "STK")
+        from abstaende in Gen.Choose(1, 6_000).ArrayOf(3)
+        from preise in Gen.Choose(100, 2_000).ArrayOf(4)
+        from anzahl in Gen.Choose(1, 4)
+        from mindest in Gen.Choose(0, 40_000)
+        from menge in Gen.Choose(1, 60)
+        from stufe in Gen.Elements(Enum.GetValues<Rundungsstufe>())
+        let staffel = Enumerable.Range(0, anzahl).Select(i => new Staffelstufe(abstaende.Take(i).Sum() / 100m, preise[i] / 100m)).ToList()
+        select (menge, new Preisartikel("A1", null, "PE1000", null, "Platte", null, null, 20m, new("STK", [new("KG", kg / 1000m, 1m), new("M2", m2 / 1000m, 1m)])),
+            new Preisblatt("500000", 1, null, "EUR", Beginn, null, [new(1, "A1", null, null, basis, 1m, staffel, mindest < 20_000 ? null : mindest / 100m)]), stufe)).ToArbitrary();
+
+    [Property(MaxTest = 500)]
+    public Property Der_Mengenvorteil_ist_die_kleinste_guenstigere_Menge_der_Vollsuche() => Prop.ForAll(Kleine, x =>
+    {
+        Preisergebnis Finde(decimal menge) => Preisfindung.Finde(new(Beginn, new(menge, "STK"), x.Artikel), [x.Blatt], rundung: x.Stufe);
+        var e = Finde(x.Menge);
+        if (e.Preis is not { } p)
         {
             return true;
         }
-        // Irgendeine größere ganze Menge an einer Staffelgrenze muss wirklich weniger kosten.
-        var kg = l.Fall.Artikel.Umrechnung.Bruecken[0].Zaehler;
-        var stufen = l.Blaetter.Single(b => b.Nummer == p.Herkunft.Liste).Zeilen[p.Herkunft.Zeile - 1].Staffel;
-        return stufen.Where(s => s.AbMenge > p.Herkunft.AbMenge).Any(s =>
-        {
-            var inFrage = (p.Herkunft.Basis, l.Fall.Menge.Einheit) switch { ("KG", "STK") => s.AbMenge / kg, ("STK", "KG") => s.AbMenge * kg, _ => s.AbMenge };
-            var menge = l.Fall.Menge.Einheit == "STK" ? Math.Ceiling(inFrage) : inFrage;
-            return Preisfindung.Finde(l.Fall with { Menge = new(menge, l.Fall.Menge.Einheit) }, l.Blaetter).Preis is { } q && q.Positionswert < p.Positionswert;
-        });
+        // Über der höchsten Grenze (180) wird es nur noch teurer; das leichteste Stück hat 0,05 m².
+        var grenze = (int)Math.Ceiling(x.Blatt.Zeilen[0].Staffel[^1].AbMenge / x.Blatt.Zeilen[0].Basis switch { "KG" => x.Artikel.Umrechnung.Bruecken[0].Zaehler, "M2" => x.Artikel.Umrechnung.Bruecken[1].Zaehler, _ => 1m }) + 1;
+        var gesucht = Enumerable.Range(x.Menge + 1, Math.Max(0, grenze - x.Menge)).Select(m => (Menge: (decimal)m, Preis: Finde(m).Preis?.Positionswert)).FirstOrDefault(m => m.Preis < p.Positionswert);
+        return e.Position!.Groessere is [var g, ..] ? (g.Menge, (decimal?)g.Gesamtpreis) == gesucht : gesucht.Preis is null;
     });
 }

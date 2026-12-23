@@ -4,37 +4,57 @@ import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { MessageStrip } from '../components/MessageStrip'
 import { Partnerwahl } from '../components/partner/Partnerwahl'
+import { Belegvorschau, Mengenhinweis, Warentext, Zuschnitttext } from '../components/preise/Belegvorschau'
 import { Preisherkunft } from '../components/preise/Preisherkunft'
 import { fehlertext } from '../lib/api'
 import { sucheArtikelMitVorartikeln, useArtikelZu } from '../lib/auswahlsuche'
 import { isoDate } from '../lib/datum'
 import { feldwert, parseNumber } from '../lib/format'
-import { getArtikelStamm, type ArtikelStamm } from '../lib/material'
+import { getArtikelStamm, getWerkstoffe, KANTENAUSFUEHRUNG, OBERFLAECHE, type ArtikelStamm, type Werkstoff } from '../lib/material'
 import { einheitenZu, fragePreis, geldText, jeText, type Preisergebnis, type Preisfrage } from '../lib/preise'
 
 const ARTIKELSPALTEN = [{ kopf: 'Nummer', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Zeichnung', gedaempft: true }]
+const LEERER_ZUSCHNITT = { werkstoff: '', sorte: '', farbe: '', laenge: '', breite: '', staerke: '', oberflaeche: '', dicke: '', teile: '', toleranz: '', kante: '' }
 /** So lange nach der letzten Eingabe wird gefragt. */
 const PAUSE_MS = 250
 
-/** Preisauskunft (VK33): Kunde, Artikel, Menge; der Preis erscheint ohne Klick, mit Herkunft und Rechenweg. */
+/** Preisauskunft (VK33): Kunde, Artikel oder Zuschnitt nach Maß, Menge; der Preis erscheint ohne Klick, mit Herkunft und Rechenweg. */
 export function PreisauskunftPage() {
   const [f, setF] = useState(() => ({ kunde: '', artikel: '', index: null as string | null, menge: '1', einheit: '', stichtag: isoDate(new Date()), preismenge: '' }))
+  const [nachMass, setNachMass] = useState(false)
+  const [z, setZ] = useState(LEERER_ZUSCHNITT)
+  const [werkstoffe, setWerkstoffe] = useState<Werkstoff[]>([])
   const [stamm, setStamm] = useState<ArtikelStamm | null>(null)
   const [antwort, setAntwort] = useState<{ frage: string; ergebnis: Preisergebnis | null; fehler: string | null } | null>(null)
   useEffect(() => {
     const ctrl = new AbortController()
     getArtikelStamm(ctrl.signal).then(setStamm, () => undefined)
+    getWerkstoffe('', ctrl.signal).then(setWerkstoffe, () => undefined)
     return () => ctrl.abort()
   }, [])
   const artikel = useArtikelZu(f.artikel)
-  const einheiten = artikel ? einheitenZu(artikel) : []
+  const werkstoff = werkstoffe.find((w) => w.nummer === z.werkstoff)
+  const sorten = (werkstoff?.sorten ?? []).filter((s) => !s.gesperrt)
+  const farben = sorten.find((s) => s.bezeichnung === z.sorte)?.farben ?? []
+  const einheiten = nachMass ? ['STK'] : artikel ? einheitenZu(artikel) : []
   const einheit = einheiten.includes(f.einheit) ? f.einheit : (einheiten[0] ?? '')
   const index = f.index ?? artikel?.zeichnungsindex ?? ''
   const menge = parseNumber(f.menge)
   const preismenge = f.preismenge.trim() ? parseNumber(f.preismenge) : null
-  const mengenfehler = f.menge.trim() && !(menge > 0) ? 'Eine Zahl größer als 0.' : null
+  const mengenfehler = f.menge.trim() && !(menge > 0 && (!nachMass || Number.isInteger(menge))) ? (nachMass ? 'Eine ganze Zahl größer als 0.' : 'Eine Zahl größer als 0.') : null
+  /** Zahl größer 0, sonst null; `falsch` nur, wenn etwas dasteht. */
+  const mass = (t: string, ganz = false) => { const n = parseNumber(t); const gut = n > 0 && (!ganz || Number.isInteger(n)); return { wert: t.trim() && gut ? n : null, falsch: t.trim() && !gut ? (ganz ? 'Eine ganze Zahl größer als 0.' : 'Eine Zahl größer als 0.') : null } }
+  const [laenge, breite, staerke, dicke, teile, toleranz] = [mass(z.laenge), mass(z.breite), mass(z.staerke), mass(z.dicke), mass(z.teile, true), mass(z.toleranz)]
+  const zufein = staerke.wert !== null && dicke.wert !== null && staerke.wert > dicke.wert ? 'Dünner als die gewünschte Stärke.' : null
+  const zugrob = toleranz.wert !== null && toleranz.wert >= (staerke.wert ?? dicke.wert ?? Infinity) ? 'Kleiner als die Dicke angeben.' : null
   const jeFehler = preismenge !== null && !(preismenge > 0) ? 'Eine Zahl größer als 0.' : null
-  const frage: Preisfrage | null = artikel && einheit && menge > 0 && !jeFehler && f.stichtag ? { artikel: artikel.nummer, index: index || null, kunde: f.kunde || null, menge, einheit, stichtag: f.stichtag, preismenge } : null
+  const gemeinsam = { kunde: f.kunde || null, menge, einheit, stichtag: f.stichtag, preismenge }
+  const zuschnitt = laenge.wert !== null && breite.wert !== null && (staerke.wert ?? dicke.wert) !== null && z.werkstoff && ![staerke, dicke, teile, toleranz].some((x) => x.falsch) && !zufein && !zugrob
+    ? { laengeMm: laenge.wert, breiteMm: breite.wert, staerkeMm: staerke.wert, ausgangsdickeMm: dicke.wert, teileJeZuschnitt: teile.wert ?? 1, werkstoff: z.werkstoff, sorte: z.sorte || null, farbe: z.farbe || null, oberflaeche: z.oberflaeche || null, dickentoleranzMm: toleranz.wert, kante: z.kante || null } : null
+  const bereit = menge > 0 && !mengenfehler && !jeFehler && Boolean(f.stichtag)
+  const frage: Preisfrage | null = !bereit ? null
+    : nachMass ? (zuschnitt ? { ...gemeinsam, artikel: null, index: null, zuschnitt } : null)
+      : artikel && einheit ? { ...gemeinsam, artikel: artikel.nummer, index: index || null } : null
   const schluessel = frage ? JSON.stringify(frage) : ''
 
   useEffect(() => {
@@ -53,7 +73,16 @@ export function PreisauskunftPage() {
   const aktuell = gezeigt?.frage === schluessel
   const p = gezeigt?.ergebnis?.preis
   const setze = (teil: Partial<typeof f>) => setF((alt) => ({ ...alt, ...teil }))
-  const mitIndex = artikel !== null && (artikel.zeichnungsteil || artikel.indizes.length > 0)
+  const mitIndex = !nachMass && artikel !== null && (artikel.zeichnungsteil || artikel.indizes.length > 0)
+  const setzeZ = (teil: Partial<typeof z>) => setZ((alt) => ({ ...alt, ...teil }))
+  const massfeld = (name: 'laenge' | 'breite' | 'staerke' | 'dicke' | 'teile' | 'toleranz', label: string, unit: string, x: { falsch: string | null }, mehr: { required?: boolean; hint?: string; fehler?: string | null } = {}) => {
+    const falsch = x.falsch ?? mehr.fehler ?? null
+    return (
+      <Field id={`pa-${name}`} label={label} number unit={unit} required={mehr.required} error={falsch} hint={mehr.hint}>
+        <input id={`pa-${name}`} className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" maxLength={12} aria-required={mehr.required || undefined} value={z[name]} onFocus={(e) => e.target.select()} onChange={(e) => setzeZ({ [name]: e.target.value })} {...fieldAria(`pa-${name}`, falsch, mehr.hint)} />
+      </Field>
+    )
+  }
   return (
     <div className="tw-objpage">
       <header className="tw-objhead">
@@ -65,18 +94,45 @@ export function PreisauskunftPage() {
       <div className="tw-objbody tw-vk-auskunft">
         <div className="tw-col-main">
           <form className="tw-form" aria-label="Preisanfrage" noValidate onSubmit={(e) => e.preventDefault()}>
-            <Card title="Anfrage" id="card-vk-frage">
+            <Card title="Anfrage" id="card-vk-frage" actions={(
+              <span className="tw-vk-ansicht" role="group" aria-label="Preis für">
+                <button type="button" className="tw-btn" aria-pressed={!nachMass} onClick={() => setNachMass(false)}>Artikel</button>
+                <button type="button" className="tw-btn" aria-pressed={nachMass} onClick={() => setNachMass(true)}>Zuschnitt nach Maß</button>
+              </span>
+            )}>
               <div className="tw-form-grid">
                 <Partnerwahl id="pa-kunde" label="Kunde" rolle="Kunde" anlegen={false} value={f.kunde} onChange={(kunde) => setze({ kunde })} hint="leer = Standardpreis" />
-                <Field id="pa-artikel" label="Artikel" required hint={artikel ? artikel.bezeichnung : f.artikel.trim() ? 'Noch kein Artikel gewählt.' : undefined}>
-                  <Auswahlliste id="pa-artikel" freitext lade={sucheArtikelMitVorartikeln} spalten={ARTIKELSPALTEN} value={f.artikel} maxLength={40} placeholder="Nummer oder Suchwort" keineTreffer="Kein Artikel gefunden." onChange={(e) => setze({ artikel: e.target.value, index: null, einheit: '' })} {...fieldAria('pa-artikel', null, artikel || f.artikel.trim() ? 'h' : null)} />
-                </Field>
-                <Field id="pa-menge" label="Menge" number required error={mengenfehler}>
+                {nachMass ? (
+                  <>
+                    <Field id="pa-werkstoff" label="Werkstoff" required>
+                      <Auswahlliste id="pa-werkstoff" filter eintraege={werkstoffe.filter((w) => !w.gesperrt).map((w) => ({ wert: w.nummer, text: w.nummer, suche: `${w.bezeichnung} ${w.kurzname ?? ''}` }))} value={z.werkstoff} onChange={(e) => {
+                        const neu = werkstoffe.find((w) => w.nummer === e.target.value)?.sorten.filter((s) => !s.gesperrt) ?? []
+                        setzeZ({ werkstoff: e.target.value, sorte: neu.length === 1 ? (neu[0]?.bezeichnung ?? '') : '', farbe: '' })
+                      }} {...fieldAria('pa-werkstoff')} />
+                    </Field>
+                    <Field id="pa-sorte" label="Sorte">
+                      <Auswahlliste id="pa-sorte" leer="ohne Angabe" value={z.sorte} disabled={!werkstoff} onChange={(e) => setzeZ({ sorte: e.target.value, farbe: '' })} eintraege={sorten.map((s) => ({ wert: s.bezeichnung, text: s.bezeichnung }))} />
+                    </Field>
+                    {massfeld('laenge', 'Länge', 'mm', laenge, { required: true })}
+                    {massfeld('breite', 'Breite', 'mm', breite, { required: true })}
+                    {massfeld('staerke', 'Stärke', 'mm', staerke, { required: true, hint: 'Zwischenstärken werden gehobelt' })}
+                    <Field id="pa-oberflaeche" label="Oberfläche">
+                      <Auswahlliste id="pa-oberflaeche" leer="ohne Angabe" value={z.oberflaeche} onChange={(e) => setzeZ({ oberflaeche: e.target.value })} eintraege={Object.entries(OBERFLAECHE).map(([wert, text]) => ({ wert, text }))} />
+                    </Field>
+                  </>
+                ) : (
+                  <Field id="pa-artikel" label="Artikel" required hint={artikel ? artikel.bezeichnung : f.artikel.trim() ? 'Noch kein Artikel gewählt.' : undefined}>
+                    <Auswahlliste id="pa-artikel" freitext lade={sucheArtikelMitVorartikeln} spalten={ARTIKELSPALTEN} value={f.artikel} maxLength={40} placeholder="Nummer oder Suchwort" keineTreffer="Kein Artikel gefunden." onChange={(e) => setze({ artikel: e.target.value, index: null, einheit: '' })} {...fieldAria('pa-artikel', null, artikel || f.artikel.trim() ? 'h' : null)} />
+                  </Field>
+                )}
+                <Field id="pa-menge" label={nachMass && (teile.wert ?? 1) > 1 ? 'Menge (Teile)' : 'Menge'} number required error={mengenfehler}>
                   <input id="pa-menge" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={f.menge} onFocus={(e) => e.target.select()} onChange={(e) => setze({ menge: e.target.value })} {...fieldAria('pa-menge', mengenfehler)} />
                 </Field>
-                <Field id="pa-einheit" label="Einheit">
-                  <Auswahlliste id="pa-einheit" value={einheit} disabled={!artikel} onChange={(e) => setze({ einheit: e.target.value })} eintraege={einheiten.map((k) => ({ wert: k, text: einheitText(k) }))} />
-                </Field>
+                {nachMass ? null : (
+                  <Field id="pa-einheit" label="Einheit">
+                    <Auswahlliste id="pa-einheit" value={einheit} disabled={!artikel} onChange={(e) => setze({ einheit: e.target.value })} eintraege={einheiten.map((k) => ({ wert: k, text: einheitText(k) }))} />
+                  </Field>
+                )}
                 {mitIndex ? (
                   <Field id="pa-index" label="Index">
                     <Auswahlliste id="pa-index" leer="ohne" value={index} onChange={(e) => setze({ index: e.target.value })} eintraege={artikel.indizes.map((i) => ({ wert: i.index, text: i.index }))} />
@@ -89,21 +145,43 @@ export function PreisauskunftPage() {
                   <input id="pa-je" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={f.preismenge} onChange={(e) => setze({ preismenge: e.target.value })} {...fieldAria('pa-je', jeFehler, 'h')} />
                 </Field>
               </div>
+              {nachMass ? (
+                <details className="tw-calc-weg">
+                  <summary>Toleranz, Kanten, Platte vorgeben, mehrere Teile je Zuschnitt</summary>
+                  <div className="tw-form-grid">
+                    {massfeld('toleranz', 'Dickentoleranz ±', 'mm', toleranz, { hint: 'leer = nicht festgelegt', fehler: zugrob })}
+                    <Field id="pa-kante" label="Kanten">
+                      <Auswahlliste id="pa-kante" leer="keine Angabe" value={z.kante} onChange={(e) => setzeZ({ kante: e.target.value })} eintraege={Object.entries(KANTENAUSFUEHRUNG).map(([wert, text]) => ({ wert, text }))} />
+                    </Field>
+                    {massfeld('dicke', 'Dicke der Platte', 'mm', dicke, { hint: 'leer = nächste passende Platte', fehler: zufein })}
+                    {massfeld('teile', 'Teile je Zuschnitt', 'Stk', teile, { hint: 'leer = 1' })}
+                    <Field id="pa-farbe" label="Farbe">
+                      <Auswahlliste id="pa-farbe" leer="ohne Angabe" value={z.farbe} disabled={farben.length === 0} onChange={(e) => setzeZ({ farbe: e.target.value })} eintraege={farben.map((x) => ({ wert: x, text: x }))} />
+                    </Field>
+                  </div>
+                </details>
+              ) : null}
             </Card>
           </form>
         </div>
         <div className="tw-col-side">
           <Card title="Preis" id="card-vk-preis">
             <div className="tw-vk-ergebnis" aria-live="polite" aria-busy={Boolean(schluessel) && !aktuell}>
-              {!frage ? <p className="tw-muted">Artikel und Menge angeben, der Preis erscheint von selbst.</p> : null}
+              {!frage ? <p className="tw-muted">{nachMass ? 'Werkstoff, Maße und Menge angeben, der Preis erscheint von selbst.' : 'Artikel und Menge angeben, der Preis erscheint von selbst.'}</p> : null}
               {gezeigt?.fehler ? <MessageStrip tone="negative" title="Keine Auskunft.">{gezeigt.fehler}</MessageStrip> : null}
               {gezeigt?.ergebnis?.keinPreis ? <MessageStrip tone="warning" title="Kein Preis.">{gezeigt.ergebnis.keinPreis}</MessageStrip> : null}
               {p ? (
                 <>
-                  <p className="tw-vk-preis"><strong>{geldText(p.betrag, p.waehrung)}</strong> je {p.preismenge === 1 ? einheitText(p.einheit) : jeText(p.preismenge, p.einheit)}</p>
+                  <p className="tw-vk-preis"><strong>{geldText(p.betrag, p.waehrung)}</strong> je {gezeigt?.ergebnis?.zuschnitt && p.preismenge === 1 ? 'Zuschnitt' : p.preismenge === 1 ? einheitText(p.einheit) : jeText(p.preismenge, p.einheit)}</p>
                   <p>Position: <strong>{geldText(p.positionswert, p.waehrung)}</strong>{p.gewichtKg === null ? '' : ` · ${feldwert(p.gewichtKg)} kg`}</p>
                 </>
               ) : null}
+              {aktuell && gezeigt.ergebnis?.beleg?.mengenvorteile.map((v) => (
+                <Mengenhinweis key={v.position} v={v} einheit={nachMass && (teile.wert ?? 1) > 1 ? 'Teile' : einheitText(v.einheit)} onUebernehmen={() => { setze({ menge: feldwert(v.menge) }); document.getElementById('pa-menge')?.focus() }} />
+              ))}
+              {p && gezeigt?.ergebnis?.ware ? <Warentext w={gezeigt.ergebnis.ware} /> : null}
+              {gezeigt?.ergebnis?.zuschnitt ? <Zuschnitttext z={gezeigt.ergebnis.zuschnitt} waehrung={p?.waehrung ?? 'EUR'} /> : null}
+              {p && gezeigt?.ergebnis?.beleg ? <Belegvorschau beleg={gezeigt.ergebnis.beleg} waehrung={p.waehrung} /> : null}
               {gezeigt?.ergebnis ? <Preisherkunft ergebnis={gezeigt.ergebnis} /> : null}
             </div>
           </Card>

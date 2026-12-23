@@ -30,13 +30,16 @@ public sealed record WerkstoffInfo(string Nummer, string Bezeichnung, string Art
 /// <param name="Indizes">Alle Zeichnungsindizes mit Status, der zuletzt angelegte zuerst.</param>
 /// <param name="Sorte">Sorte des Werkstoffs, z. B. „REIN“; ein Standardzuschnitt trägt die seiner Platte.</param>
 /// <param name="NenndickeMm">Nur Platte und Blech, sonst null. Beim gehobelten Zuschnitt die Dicke der Platte, nicht <paramref name="EndstaerkeMm"/>.</param>
+/// <param name="DickentoleranzMm">Standardzuschnitt: zulässige Abweichung nach oben und unten; null = nicht festgelegt.</param>
+/// <param name="Kantenausfuehrung">Standardzuschnitt: Saegerau, Gefast oder Gehobelt; null = nicht festgelegt.</param>
 public sealed record ArtikelInfo(string Nummer, string Bezeichnung, string Art, string? Werkstoff, string Form,
     decimal DichteGcm3, string Rezyklat, bool Chargenpflichtig, Artikelumrechnung Umrechnung,
     string Lagereinheit, string? Einkaufseinheit, string? Verkaufseinheit, bool Gesperrt,
     bool Zeichnungsteil = false, string? Zeichnungsnummer = null, string? AktuellerIndex = null, IReadOnlyList<string>? FreigegebeneIndizes = null,
     string Status = "Freigegeben", string? Vorlage = null, string? Kunde = null, string? KundenSachnummer = null, string? Ausgangsartikel = null,
     decimal? EndstaerkeMm = null, string? Oberflaeche = null, string? ErsetztDurch = null, Artikelmasse? Masse = null, IReadOnlyList<Artikelindexstand>? Indizes = null,
-    Zeichnungsangaben? LautZeichnung = null, string? Partner = null, string? Sorte = null, string? Farbe = null, decimal? NenndickeMm = null);
+    Zeichnungsangaben? LautZeichnung = null, string? Partner = null, string? Sorte = null, string? Farbe = null, decimal? NenndickeMm = null,
+    decimal? DickentoleranzMm = null, string? Kantenausfuehrung = null);
 
 /// <summary>Was auf der Zeichnung steht, unabhängig davon, was im Stamm zugeordnet ist.</summary>
 /// <param name="GewichtKg">Vergleichswert zum gerechneten Gewicht.</param>
@@ -89,6 +92,9 @@ public interface IArtikelAuskunft
     /// gesperrte zuletzt. Liefert nur freigegebene Artikel, mit <paramref name="mitVorartikeln"/> auch Vorartikel; archivierte nie.
     /// </summary>
     Task<IReadOnlyList<ArtikelInfo>> SucheAsync(string text, int max, bool mitVorartikeln = false, CancellationToken ct = default);
+
+    /// <summary>Freigegebene, nicht gesperrte Platten eines Werkstoffs (ohne Zuschnitte und Zeichnungsteile), die dünnste zuerst: Ausgangsmaterial für Zuschnitte.</summary>
+    Task<IReadOnlyList<ArtikelInfo>> PlattenAsync(string werkstoff, CancellationToken ct = default);
 }
 
 /// <summary>
