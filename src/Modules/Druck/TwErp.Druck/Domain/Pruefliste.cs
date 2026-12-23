@@ -38,6 +38,9 @@ internal static class Pruefliste
     /// <summary>Transaktionscode der Pflegeseite.</summary>
     public const string Tcode = "OX02";
 
+    /// <summary>So viele Lücken genügen, um den Fehler zu finden.</summary>
+    private const int MaxZuschnitte = 20;
+
     private static readonly Belegart[] Abrechnung = [Belegart.Rechnung, Belegart.Gutschrift];
 
     public static IReadOnlyList<Pruefpunkt> Punkte { get; } =
@@ -75,6 +78,19 @@ internal static class Pruefliste
     public static IReadOnlyList<Pruefpunkt> Offen(Belegart art, Pruefstoff stoff) => [.. Fuer(art, stoff.Regel).Where(p => !p.Erfuellt(stoff))];
 
     public static FehlendeAngabe AlsFehlend(Pruefpunkt p, Rechtsformregel regel) => new(p.Text(regel), p.Grundlage(regel), p.Feld is { } feld ? $"#/t/{Tcode}?feld={feld}" : null);
+
+    /// <summary>
+    /// Material, Oberfläche und Stückzahl je Zuschnitt; mit Positionsnummer und deshalb kein Punkt der Liste, die die Firmendaten zeigen.
+    /// Keine gesetzliche Pflicht: Ohne sie weiß der Empfänger nicht, was er bekommt.
+    /// </summary>
+    public static IReadOnlyList<FehlendeAngabe> OffeneZuschnitte(Beleg b) => [.. b.Positionen.Where(p => p.Zuschnitt is not null).SelectMany(p => new[]
+        {
+            (Fehlt: string.IsNullOrWhiteSpace(p.Zuschnitt!.Material), Name: "Material"),
+            (Fehlt: string.IsNullOrWhiteSpace(p.Zuschnitt.Oberflaeche), Name: "Oberfläche"),
+            (Fehlt: p.Mengen.Any(m => m.Stueck is null && !InStueck(m)), Name: "Stückzahl"),
+        }.Where(a => a.Fehlt).Select(a => new FehlendeAngabe($"{a.Name} des Zuschnitts in Position {p.Nummer}", "Zuschnitt eindeutig beschreiben", null))).Take(MaxZuschnitte)];
+
+    public static bool InStueck(Mengenzeile m) => string.Equals(m.Menge.Einheit, "STK", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Grundlage aus der Rechtsform, wenn keine eigene genannt ist.</summary>
     private static Pruefpunkt Firma(string bezeichnung, string feld, Func<Pruefstoff, bool> erfuellt, Func<Rechtsformregel, string>? grundlage = null, IReadOnlyList<Belegart>? arten = null, Func<Rechtsformregel, bool>? nur = null, Pruefstufe stufe = Pruefstufe.Pflicht) =>

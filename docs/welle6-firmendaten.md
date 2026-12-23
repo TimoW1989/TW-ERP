@@ -31,8 +31,18 @@ Mit PdfPig 0.1.16 möglich, aber nicht fertig enthalten: Die Bibliothek schreibt
 Probe hat ein eigener Nachtrag am Ende der Datei `factur-x.xml` mit `/AFRelationship`, `/AF` und `/Names` ergänzt. PdfPig, MuPDF und pypdf lesen Seite und Anhang.
 Offen: Prüfung mit einem PDF/A-Prüfprogramm (veraPDF war nicht vorhanden) und die XMP-Erweiterung für ZUGFeRD. Gebaut ist davon nichts.
 
+## Nacharbeit: Zuschnitt auf dem Beleg
+
+- Der Vertrag kennt jetzt `Belegposition.Zuschnitt` und `Mengenzeile.Stueck`, beide wahlweise; vorhandene Aufrufer bleiben gültig. Das Muster zeigt denselben Zuschnitt gehobelt und als Alternative pressblank.
+- Das einseitige Muster hat dafür keine Distanzhülse mehr (Preis je 100 Stück steht im langen und im Staffelmuster).
+- Einleitung „Wir bieten Ihnen an:“ statt „freibleibend“, das widersprach „gültig bis“. Unveränderte Demotexte werden beim Start ersetzt, geänderte nie.
+- Fehlende Kanten sind ein Hinweis, weil sie im Artikelstamm leer sein dürfen. Toleranzen und Preise im Muster sind erfunden.
+- Englisch **bitte fachlich prüfen**: „planed on both sides“ (beidseitig gehobelt), „as pressed, not planed“ (pressblank), „as sawn“ (sägerau), „chamfered“ (gefast), „recycled“ (Rezyklat), „virgin“ (Neuware),
+  „cut-to-size sheet“ (Zuschnitt aus Platte). Die Sorte „REIN“ bleibt unübersetzt.
+
 ## Funde
 
+- Modul `angebot` muss bei Zuschnitten `Zuschnitt` und `Stueck` füllen; ohne `Zuschnitt` kann der Belegdienst eine Zuschnittposition nicht erkennen und lehnt nichts ab.
 - Modul `angebot` soll `Druckergebnis.Dateiname` und `Demobeleg` übernehmen und `Fehlend` als Links zeigen.
 - Die Prüfziffer der deutschen USt-IdNr. gibt es zweimal (`partner`, `druck`); gehört in den Kern.
 - `ListenendpunktTests` ist auf dem Ausgangsstand dieses Zweigs wegen `/api/kalkulation/{id}/freigabevorschau` rot; auf `main` steht der Eintrag schon.

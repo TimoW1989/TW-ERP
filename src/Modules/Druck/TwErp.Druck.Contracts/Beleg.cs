@@ -90,10 +90,43 @@ public sealed record Belegposition(string Nummer, string Bezeichnung, IReadOnlyL
 
     /// <summary>Nummer der Position, zu der diese die Alternative ist.</summary>
     public string? AlternativeZu { get; init; }
+
+    /// <summary>
+    /// Nur bei Zuschnitten, dort immer: Der Belegdienst druckt die Angaben in fester Reihenfolge vor den Unterzeilen. Fehlt Material oder
+    /// Oberfläche, gibt es keinen endgültigen Beleg.
+    /// </summary>
+    public Zuschnitt? Zuschnitt { get; init; }
+}
+
+/// <summary>Was ein Zuschnitt auf jedem Beleg nennt; Endmaße in mm. Texte fertig in der Sprache des Belegs, höchstens 200 Zeichen.</summary>
+/// <param name="DickeMm">Dicke, die der Kunde bekommt: bei einer Zwischenstärke die Endstärke, nicht die Nenndicke der Platte.</param>
+public sealed record Zuschnitt(decimal LaengeMm, decimal BreiteMm, decimal DickeMm)
+{
+    /// <summary>Werkstoff mit Sorte und Farbe, dazu Neuware oder Rezyklat, z. B. „PE 1000 schwarz (Rezyklat)“.</summary>
+    public string? Material { get; init; }
+
+    /// <summary>„beidseitig gehobelt“ oder „pressblank“; bei Blech die Ausführung.</summary>
+    public string? Oberflaeche { get; init; }
+
+    /// <summary>„sägerau“, „gefast“ oder „gehobelt“.</summary>
+    public string? Kanten { get; init; }
+
+    /// <summary>± mm.</summary>
+    public decimal? DickentoleranzMm { get; init; }
+
+    /// <summary>Fläche je Stück; mit der Stückzahl ergibt sie die Menge in m².</summary>
+    public decimal? FlaecheM2 { get; init; }
+
+    /// <summary>Liefergewicht je Stück.</summary>
+    public decimal? GewichtKg { get; init; }
 }
 
 /// <summary>Menge mit Preis je Preiseinheit und Positionswert (auf zwei Stellen gerundet vom Aufrufer); mehrere Zeilen sind Staffeln.</summary>
-public sealed record Mengenzeile(Menge Menge, Preis Preis, decimal Wert, string? Lieferzeit = null);
+public sealed record Mengenzeile(Menge Menge, Preis Preis, decimal Wert, string? Lieferzeit = null)
+{
+    /// <summary>Stückzahl eines Zuschnitts, dessen Menge nicht in Stück zählt; steht unter der Menge („10 Stk × 0,96 m²“).</summary>
+    public decimal? Stueck { get; init; }
+}
 
 public enum Summenart
 {

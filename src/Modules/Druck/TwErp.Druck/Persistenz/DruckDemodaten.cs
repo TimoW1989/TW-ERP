@@ -13,12 +13,15 @@ internal sealed class DruckDemodaten(DruckDbContext db) : IDemodaten
 
     private static readonly (string Kennung, Textplatz Platz, Belegsprache Sprache, string Bezeichnung, string Text, bool Vorgabe)[] Texte =
     [
-        ("ANG-KOPF", Textplatz.Kopf, Belegsprache.De, "Einleitung Angebot (Beispiel)", $"Vielen Dank für Ihre Anfrage {{{Platzhalter.Kundenreferenz}}}.\nWir bieten Ihnen freibleibend an:", true),
-        ("ANG-KOPF", Textplatz.Kopf, Belegsprache.En, "Einleitung Angebot englisch (Beispiel)", $"Thank you for your enquiry {{{Platzhalter.Kundenreferenz}}}.\nWe are pleased to offer, subject to confirmation:", true),
+        ("ANG-KOPF", Textplatz.Kopf, Belegsprache.De, "Einleitung Angebot (Beispiel)", $"Vielen Dank für Ihre Anfrage {{{Platzhalter.Kundenreferenz}}}.\nWir bieten Ihnen an:", true),
+        ("ANG-KOPF", Textplatz.Kopf, Belegsprache.En, "Einleitung Angebot englisch (Beispiel)", $"Thank you for your enquiry {{{Platzhalter.Kundenreferenz}}}.\nWe are pleased to offer:", true),
         ("ANG-FUSS", Textplatz.Fuss, Belegsprache.De, "Schluss Angebot (Beispiel)", $"Das Angebot ist gültig bis {{{Platzhalter.GueltigBis}}}.\nIhr Ansprechpartner: {{{Platzhalter.Ansprechpartner}}}\n\n{Pruefen}", true),
         ("ANG-FUSS", Textplatz.Fuss, Belegsprache.En, "Schluss Angebot englisch (Beispiel)", $"This quotation is valid until {{{Platzhalter.GueltigBis}}}.\nYour contact: {{{Platzhalter.Ansprechpartner}}}\n\n{PruefenEn}", true),
         ("ANG-FREIMASS", Textplatz.Position, Belegsprache.De, "Freimaßtoleranz (Beispiel)", "Freimaßtoleranzen nach Zeichnung.", false),
     ];
+
+    /// <summary>„Freibleibend“ widersprach „gültig bis“; unveränderte Demotexte bis v2026.12.21 bekommen den neuen Wortlaut.</summary>
+    private static readonly string[] AlteWorte = ["Wir bieten Ihnen freibleibend an:", "We are pleased to offer, subject to confirmation:"];
 
     /// <summary>Name des Demobriefkopfs bis v2026.12.21.</summary>
     private const string AlterName = "Demofirma (erfunden)";
@@ -57,6 +60,10 @@ internal sealed class DruckDemodaten(DruckDbContext db) : IDemodaten
             db.Logos.Add(logo);
         }
         var vorhanden = await db.Textbausteine.IgnoreQueryFilters().Where(t => t.MandantNummer == mandant).ToListAsync(ct);
+        foreach (var alt in vorhanden.Where(v => v is { Kennung: "ANG-KOPF", Version: 1 } && AlteWorte.Any(w => v.Text.EndsWith(w, StringComparison.Ordinal))))
+        {
+            (alt.Text, alt.GeaendertAm) = (Texte.Single(t => t.Kennung == alt.Kennung && t.Sprache == alt.Sprache).Text, jetzt);
+        }
         foreach (var t in Texte.Where(t => !vorhanden.Exists(v => v.Kennung == t.Kennung && v.Sprache == t.Sprache)))
         {
             db.Textbausteine.Add(new TextbausteinEintrag

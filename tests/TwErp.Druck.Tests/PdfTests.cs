@@ -123,7 +123,7 @@ public sealed class PdfTests(ITestOutputHelper ausgabe)
     [Theory]
     [InlineData("muster-kurz", 1)]
     [InlineData("muster-kurz-en", 1)]
-    [InlineData("muster-lang", 5)]
+    [InlineData("muster-lang", 8)]
     [InlineData("muster-staffel", 1)]
     [InlineData("ohne-logo", 1)]
     [InlineData("sonderzeichen", 3)]
@@ -131,8 +131,8 @@ public sealed class PdfTests(ITestOutputHelper ausgabe)
     [InlineData("demobeleg", 1)]
     public void Proben(string name, int seiten)
     {
-        var demo = new Absender(DruckDemodaten.Demofirma, [DruckDemodaten.Demobank], new(Kopfzeilen: "Alle Angaben auf diesem Briefkopf sind Beispiele."), DruckDemodaten.Demologo());
-        const string kopftext = "Vielen Dank für Ihre Anfrage MUSTER-4711.\nWir bieten Ihnen freibleibend an:";
+        var demo = new Absender(DruckDemodaten.Demofirma, [DruckDemodaten.Demobank], new(Kopfzeilen: "Alle Angaben auf diesem Briefkopf sind Beispiele.", Zusatz: "Beispielangaben. Pflichtangaben vor dem ersten echten Beleg fachkundig prüfen."), DruckDemodaten.Demologo());
+        const string kopftext = "Vielen Dank für Ihre Anfrage MUSTER-4711.\nWir bieten Ihnen an:";
         const string fusstext = "Das Angebot ist gültig bis 14.02.2026.\nIhr Ansprechpartner: Alex Beispiel\n\nBeispieltext, vor der Verwendung fachkundig prüfen.";
         Beleg Muster(Musterumfang u, Belegsprache s = Belegsprache.De) => Musterbeleg.Erzeugen(u, s, kopftext, fusstext);
         var (beleg, kopf) = name switch

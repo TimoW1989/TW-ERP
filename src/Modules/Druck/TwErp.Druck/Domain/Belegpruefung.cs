@@ -43,8 +43,16 @@ internal static class Belegpruefung
             Wenn(p.Unterzeilen.Count > MaxListe || p.Unterzeilen.Any(u => u.Length > MaxText), pos + "Zu viele oder zu lange Unterzeilen.");
             Wenn(p.Mengen.Count > MaxListe, pos + $"Mehr als {MaxListe} Mengenzeilen.");
             Wenn(p.Art == Positionsart.Alternative && string.IsNullOrWhiteSpace(p.AlternativeZu), pos + "Zur Alternative fehlt die Position.");
+            if (p.Zuschnitt is { } z)
+            {
+                Wenn(z.LaengeMm <= 0 || z.BreiteMm <= 0 || z.DickeMm <= 0, pos + "Länge, Breite und Dicke des Zuschnitts sind nicht größer als 0.");
+                Wenn(z.DickentoleranzMm <= 0 || z.FlaecheM2 <= 0 || z.GewichtKg <= 0, pos + "Dickentoleranz, Fläche und Gewicht des Zuschnitts sind größer als 0 oder leer.");
+                Wenn(new[] { z.Material, z.Oberflaeche, z.Kanten }.OfType<string>().Any(ZuLang), pos + "Eine Angabe zum Zuschnitt ist zu lang.");
+            }
             foreach (var m in p.Mengen)
             {
+                Wenn(m.Stueck <= 0, pos + "Die Stückzahl ist nicht größer als 0.");
+                Wenn(m.Menge.Einheit == "M2" && m.Stueck * p.Zuschnitt?.FlaecheM2 is { } flaeche && Math.Abs(flaeche - m.Menge.Wert) > 0.01m, pos + "Die Menge ist nicht Stückzahl mal Fläche je Stück.");
                 Wenn(m.Lieferzeit is { } l && ZuLang(l), pos + "Die Lieferzeit ist zu lang.");
                 Wenn(m.Menge.Wert <= 0, pos + "Die Menge ist nicht größer als 0.");
                 Wenn(m.Preis.Preismenge <= 0, pos + "Die Preismenge ist nicht größer als 0.");

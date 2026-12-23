@@ -37,9 +37,10 @@ internal sealed class Belegdruck(DruckDbContext db, IZaehleinheiten zaehleinheit
         var fehler = Belegpruefung.Pruefe(beleg);
         var stoff = new Pruefstoff(absender.Firma, absender.Banken.Any(b => b.Gilt(beleg.Datum)), beleg);
         var offen = Pruefliste.Offen(beleg.Art, stoff);
-        IReadOnlyList<FehlendeAngabe> fehlend = [.. offen.Where(p => p.Stufe == Pruefstufe.Pflicht).Select(p => Pruefliste.AlsFehlend(p, stoff.Regel))];
+        IReadOnlyList<FehlendeAngabe> fehlend = [.. offen.Where(p => p.Stufe == Pruefstufe.Pflicht).Select(p => Pruefliste.AlsFehlend(p, stoff.Regel)), .. Pruefliste.OffeneZuschnitte(beleg)];
         IReadOnlyList<string> luecken = [.. fehlend.Select(f => $"Es fehlt: {f.Bezeichnung} ({f.Grundlage}){(f.Sprungziel is null ? "" : $", Pflege unter {Pruefliste.Tcode}")}.")];
-        IReadOnlyList<string> empfehlungen = [.. offen.Where(p => p.Stufe == Pruefstufe.Hinweis).Select(p => $"Nicht angegeben: {p.Text(stoff.Regel)} ({p.Grundlage(stoff.Regel)}).")];
+        IReadOnlyList<string> empfehlungen = [.. offen.Where(p => p.Stufe == Pruefstufe.Hinweis).Select(p => $"Nicht angegeben: {p.Text(stoff.Regel)} ({p.Grundlage(stoff.Regel)})."),
+            .. beleg.Positionen.Where(p => p.Zuschnitt is { } z && string.IsNullOrWhiteSpace(z.Kanten)).Take(1).Select(p => $"Nicht angegeben: Kanten des Zuschnitts in Position {p.Nummer}.")];
         if (beleg.Zustand == Belegzustand.Endgueltig)
         {
             fehler = [.. fehler, .. luecken];

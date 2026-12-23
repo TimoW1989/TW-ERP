@@ -321,7 +321,7 @@ internal sealed class Belegaufbau
     }
 
     /// <summary>Eine Zeile der Positionstabelle: links Text, rechts Menge, Preis und Wert.</summary>
-    private sealed record Tabellenzeile(string? Nummer, Textelement? Links, Mengenzeile? Menge, string? Lieferzeit);
+    private sealed record Tabellenzeile(string? Nummer, Textelement? Links, Mengenzeile? Menge, string? Stueck, string? Lieferzeit);
 
     private void Positionen()
     {
@@ -397,26 +397,58 @@ internal sealed class Belegaufbau
         {
             Text("Optional" + zusatz, 8.5);
         }
+        foreach (var angabe in p.Zuschnitt is { } zuschnitt ? Zuschnittzeilen(zuschnitt) : [])
+        {
+            Text(angabe, 8.5);
+        }
         foreach (var u in p.Unterzeilen.Select(Rein).Where(u => u.Trim().Length > 0))
         {
             Text(u.Trim(), 8.5, grau: true);
         }
 
-        List<(Mengenzeile? Menge, string? Lieferzeit)> rechts = [];
+        List<(Mengenzeile? Menge, string? Stueck, string? Lieferzeit)> rechts = [];
         foreach (var m in p.Mengen)
         {
-            rechts.Add((m, null));
+            rechts.Add((m, null, null));
+            if (m.Stueck is { } stueck && !Pruefliste.InStueck(m))
+            {
+                rechts.Add((null, Stueckzahl(stueck) + (p.Zuschnitt?.FlaecheM2 is { } f && m.Menge.Einheit == "M2" ? $" × {Belegsatz.Zahl(f, 0, 6, _beleg.Sprache)}\u00A0m²" : ""), null));
+            }
             if (Einzeilig(m.Lieferzeit) is { Length: > 0 } lieferzeit)
             {
-                rechts.Add((null, $"{T("Lieferzeit", "Lead time")}: {lieferzeit}"));
+                rechts.Add((null, null, $"{T("Lieferzeit", "Lead time")}: {lieferzeit}"));
             }
         }
         return [.. Enumerable.Range(0, Math.Max(links.Count, rechts.Count)).Select(i => new Tabellenzeile(
             i == 0 ? Einzeilig(p.Nummer) : null,
             i < links.Count ? links[i] : null,
             i < rechts.Count ? rechts[i].Menge : null,
+            i < rechts.Count ? rechts[i].Stueck : null,
             i < rechts.Count ? rechts[i].Lieferzeit : null))];
     }
+
+    private string Stueckzahl(decimal wert) => Einzeilig(Belegsatz.Menge(new(wert, "STK"), _einheiten, _beleg.Sprache));
+
+    /// <summary>Material, Maße, Oberfläche, Kanten, Werte je Stück; Maße ohne Tausendertrennung wie im Artikelstamm.</summary>
+    private IEnumerable<string> Zuschnittzeilen(Zuschnitt z)
+    {
+        string Mass(decimal mm) => Belegsatz.Zahl(mm, 0, 3, _beleg.Sprache, gruppen: false);
+        string?[] zeilen =
+        [
+            Angabe(T("Material", "Material"), z.Material),
+            $"{T("Maße", "Size")}: {Mass(z.LaengeMm)}\u00A0×\u00A0{Mass(z.BreiteMm)}\u00A0×\u00A0{Mass(z.DickeMm)}\u00A0mm" + (z.DickentoleranzMm is { } t ? $", {T("Dicke", "thickness")}\u00A0±\u00A0{Mass(t)}\u00A0mm" : ""),
+            Angabe(T("Oberfläche", "Surface"), z.Oberflaeche),
+            Angabe(T("Kanten", "Edges"), z.Kanten),
+            Angabe(T("Je Stück", "Per piece"), string.Join(", ", new[]
+            {
+                z.FlaecheM2 is { } f ? Belegsatz.Zahl(f, 0, 6, _beleg.Sprache) + "\u00A0m²" : null,
+                z.GewichtKg is { } g ? Belegsatz.Zahl(g, 0, 3, _beleg.Sprache) + "\u00A0kg" : null,
+            }.OfType<string>())),
+        ];
+        return zeilen.OfType<string>();
+    }
+
+    private string? Angabe(string bezeichnung, string? wert) => Einzeilig(wert) is { Length: > 0 } text ? $"{bezeichnung}: {text}" : null;
 
     private void Zeichne(Tabellenzeile z)
     {
@@ -435,6 +467,10 @@ internal sealed class Belegaufbau
             Rechtsbuendig(Links + PreisRechts, y, 9, PreisRechts - MengeRechts - Spaltenluft,
                 Einzeilig($"{Belegsatz.Geld(m.Preis.Betrag, _beleg.Waehrung, _beleg.Sprache, 6)} {Belegsatz.JePreiseinheit(m.Preis, _einheiten, _beleg.Sprache)}"));
             Betrag(y, m.Wert);
+        }
+        if (z.Stueck is { } stueck)
+        {
+            Rechtsbuendig(Links + MengeRechts, y, 8, MengeRechts - Textspalte - Textbreite - Spaltenluft, stueck, grau: true);
         }
         if (z.Lieferzeit is { } lieferzeit)
         {

@@ -877,6 +877,9 @@ ergibt `Vorhanden`.
   `ErzeugenAsync` den endgültigen Beleg ab; `Druckergebnis.Fehlend` nennt es mit Sprungziel (`#/t/OX02?feld=sitz`). Entwurf und Muster gehen, mit Hinweis. Was nur der Beleg weiß (Leistungszeitpunkt,
   Steuerausweis, Bezug auf die Rechnung), gibt das Fachmodul als `Beleg.Pflichtangaben` mit; der Belegdienst druckt es. Eine neue Belegart: `Belegart` ergänzen, Zeilen in die Prüfliste, Name in
   `Belegaufbau.Art`.
+- **Zuschnitt:** `Belegposition.Zuschnitt` trägt Material, Endmaße, Dickentoleranz, Oberfläche, Kanten, Fläche und Gewicht je Stück; der Belegdienst druckt sie in fester Reihenfolge und Sprache. Zählt die Menge
+  in m², gehört `Mengenzeile.Stueck` dazu (steht darunter, „10 Stk × 0,96 m²“; Abweichung über 0,01 m² ist ein Fehler). Ohne Material, Oberfläche oder Stückzahl gibt es keinen endgültigen Beleg, fehlende
+  Kanten sind ein Hinweis. Ob eine Position ein Zuschnitt ist, weiß nur das Fachmodul.
 - **Seitenfuß:** `Belegfuss` baut ihn aus den Feldern, in der Sprache des Belegs. Bank: gültig am Belegdatum, dann Währung, Vorbelegung der Belegart, Standard; dazu die als „immer nennen“ markierten, zusammen
   höchstens drei. Eine IBAN bricht nicht um.
 - **Demobeleg:** Echt ist ein Beleg nur bei `Umgebung:Kennung=prod` und einem Mandanten, der kein Demomandant ist; alles andere trägt „DEMOBELEG“ auf jeder Seite, im Dateinamen und in den Metadaten. Das gilt auch

@@ -27,13 +27,20 @@ internal static class Musterbeleg
         Menge Stk(decimal wert) => new(wert, "STK");
 
         var halter = new Belegposition("10", T("Halterung Größe 2, gefräst und entgratet", "Bracket size 2, milled and deburred"),
-            [T("Zeichnung Z-1001, Index B", "Drawing Z-1001, index B"), T("Werkstoff EN AW-6082, 120 × 80 × 15 mm, 0,389 kg", "Material EN AW-6082, 120 × 80 × 15 mm, 0.389 kg")],
+            [T("Zeichnung Z-1001, Index B", "Drawing Z-1001, index B"), T("Werkstoff EN AW-6082, 120 × 80 × 15 mm", "Material EN AW-6082, 120 × 80 × 15 mm")],
             [Zeile(Stk(50), 18.32m, 1, T("3 Wochen", "3 weeks"))]);
-        var platte = new Belegposition("20", T("Zuschnitt aus Platte PE-HD, Kanten gesägt", "Cut-to-size PE-HD sheet, sawn edges"),
-            [T("Maß 1.200 × 800 × 20 mm, 0,96 m² je Stück", "Dimensions 1,200 × 800 × 20 mm, 0.96 m² each")],
-            [Zeile(new(9.6m, "M2"), 84.50m, 1, null)]);
-        var blech = new Belegposition("30", T("Abdeckung aus Edelstahl 1.4301", "Cover, stainless steel 1.4301"), [T("Oberfläche geschliffen", "Ground finish")], [Zeile(Stk(50), 24.10m, 1, null)])
-        { Art = Positionsart.Alternative, AlternativeZu = "20" };
+        // Beide Oberflächen mit gleichem Maß: Zuschnitte zählen in Stück und kosten je m².
+        var masse = new Zuschnitt(1200, 800, 20) { FlaecheM2 = 0.96m, GewichtKg = 17.856m };
+        var gehobelt = new Belegposition("20", T("Zuschnitt aus Platte PE 1000, gehobelt", "Cut-to-size PE 1000 sheet, planed"), [], [Zeile(new(9.6m, "M2"), 84.50m, 1, null) with { Stueck = 10 }])
+        {
+            Zuschnitt = masse with { Material = T("PE 1000 schwarz (Rezyklat)", "PE 1000 black (recycled)"), Oberflaeche = T("beidseitig gehobelt", "planed on both sides"), Kanten = T("sägerau", "as sawn"), DickentoleranzMm = 0.2m },
+        };
+        var pressblank = new Belegposition("30", T("Zuschnitt aus Platte PE 1000, pressblank", "Cut-to-size PE 1000 sheet, as pressed"), [], [Zeile(new(9.6m, "M2"), 97m, 1, null) with { Stueck = 10 }])
+        {
+            Art = Positionsart.Alternative,
+            AlternativeZu = "20",
+            Zuschnitt = masse with { Material = T("PE 1000 natur REIN (Neuware)", "PE 1000 natural REIN (virgin)"), Oberflaeche = T("pressblank", "as pressed, not planed"), Kanten = T("gefast", "chamfered"), DickentoleranzMm = 1m },
+        };
         var einmal = new Belegposition("40", T("Einmalkosten Vorrichtung", "One-off cost for fixture"), [], [Zeile(Stk(1), 350m, 1, null)]);
         var kleinteil = new Belegposition("50", T("Distanzhülse Ø 12 × 30 mm", "Spacer sleeve Ø 12 × 30 mm"), [T("Preis je 100 Stück", "Price per 100 pieces")], [Zeile(Stk(1500), 41.75m, 100, null)]);
 
@@ -41,8 +48,8 @@ internal static class Musterbeleg
         {
             Musterumfang.Staffel => [halter with { Mengen = [Zeile(Stk(50), 18.32m, 1, T("3 Wochen", "3 weeks")), Zeile(Stk(100), 16.90m, 1, T("3 Wochen", "3 weeks")), Zeile(Stk(500), 14.25m, 1, T("5 Wochen", "5 weeks"))] },
                 kleinteil with { Mengen = [Zeile(Stk(1500), 41.75m, 100, null), Zeile(Stk(5000), 36.20m, 100, null)] }],
-            Musterumfang.Lang => [.. Enumerable.Range(1, LangePositionen).Select(i => (new[] { halter, platte, blech, einmal, kleinteil }[(i - 1) % 5]) with { Nummer = $"{i * 10}", AlternativeZu = $"{(i - 1) * 10}" })],
-            _ => [halter, platte, blech, einmal, kleinteil],
+            Musterumfang.Lang => [.. Enumerable.Range(1, LangePositionen).Select(i => (new[] { halter, gehobelt, pressblank, einmal, kleinteil }[(i - 1) % 5]) with { Nummer = $"{i * 10}", AlternativeZu = $"{(i - 1) * 10}" })],
+            _ => [halter, gehobelt, pressblank, einmal],
         };
         var netto = positionen.Where(p => p.Art == Positionsart.Normal).Sum(p => p.Mengen.Sum(m => m.Wert));
         return new(art, "MUSTER-1", Datum)

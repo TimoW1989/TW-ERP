@@ -430,6 +430,8 @@ public sealed class DruckDatenbankTests(DatenbankFixture db) : IClassFixture<Dat
                     (gen_random_uuid(), '101', 'Nur Name', null, null, null, null, null, now(), now(), 1),
                     (gen_random_uuid(), '900', 'Demofirma (erfunden)', 'Demofirma (erfunden) · Beispielstraße 1 · 12345 Musterstadt', 'Demofirma (erfunden)', null, null, null, now(), now(), 1)
                 """));
+            await db.AusfuehrenAsync(S("update \"{q}druck\".textbaustein set text = E'Vielen Dank.\\nWir bieten Ihnen freibleibend an:' where kennung = 'ANG-KOPF' and sprache = 'De'"));
+            await db.AusfuehrenAsync(S("update \"{q}druck\".textbaustein set text = E'Own words.\\nWe are pleased to offer, subject to confirmation:', version = 2 where kennung = 'ANG-KOPF' and sprache = 'En'"));
         }
 
         await using var neu = db.NeuerHost(new() { ["Datenbank:SchemaPraefix"] = q });
@@ -451,6 +453,11 @@ public sealed class DruckDatenbankTests(DatenbankFixture db) : IClassFixture<Dat
         {
             Assert.False((await Lies(await c.GetAsync(U(K))))["zusatzPruefen"]!.GetValue<bool>());
             Assert.Empty(await Offen(c, "Rechnung"));
+            // Der alte Demotext weicht, ein von Hand geänderter bleibt.
+            var texte = (await Lies(await c.GetAsync(U(T)))).ToJsonString();
+            Assert.DoesNotContain("freibleibend", texte, StringComparison.Ordinal);
+            Assert.Contains("Wir bieten Ihnen an:", texte, StringComparison.Ordinal);
+            Assert.Contains("Own words.", texte, StringComparison.Ordinal);
         }
 
         await Migriere(neu.Services, davor);
