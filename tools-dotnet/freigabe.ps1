@@ -90,6 +90,8 @@ Invoke-Stufe 'Paket win-x64: Auslesen aus schreibgeschütztem Programmordner' {
         foreach ($datei in @('twerp-auslesen.deps.json', 'THIRD-PARTY-NOTICES.txt', 'auslesen/deu.traineddata')) {
             if (-not (Test-Path (Join-Path $paket $datei))) { throw "$datei fehlt im Paket." }
         }
+        & node (Join-Path $root 'tools/lizenzen.mjs') pruefen $paket | Out-Host
+        Assert-Exit 'Lizenzhinweise (npm run lizenzen)'
         # Nur „Benutzer“ (S-1-5-32-545), nur lesen und ausführen: weniger hat der Dienst im Betrieb auch nicht.
         & icacls $paket /inheritance:r /grant:r '*S-1-5-32-545:(OI)(CI)RX' /Q | Out-Null
         Assert-Exit 'Schreibschutz'

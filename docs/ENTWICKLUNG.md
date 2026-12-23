@@ -822,10 +822,19 @@ Projekten dieselbe Datei). Programm, Bibliotheken und Sprachdaten landen mit dem
   etwas las, während `twerp-auslesen selbsttest` gut aussah. Deshalb liest `freigabe.ps1` eine Zeichnung aus dem veröffentlichten, schreibgeschützten Programmordner.
 - **Messen:** `dotnet run --project tools-dotnet/auslesemessung -c Release -- <Ordner mit sollwerte.json> --einzeln`; eine Datei `-- --seite <Datei.pdf>`; ein Paket `-- --paket <Programmordner> <Datei.pdf>`.
   Echte Zeichnungen bleiben auf dem Rechner, nie ins Repo.
-- **Neue Paketfassungen:** `bblanchon.PDFium` mit jedem Release auf den neuesten Stand heben, Lücken darin meldet NuGet nicht. Hinweise in `THIRD-PARTY-NOTICES.txt` mitführen.
+- **Neue Paketfassungen:** `bblanchon.PDFium` mit jedem Release auf den neuesten Stand heben, Lücken darin meldet NuGet nicht. Danach die Lizenztexte nachziehen, siehe „Lizenzhinweise“.
 - **Linux:** Fehlen native Teile oder der Schutz des Kerns, überspringen sich die Tests des Leseprozesses mit Grund (`LeseprozessFact`), ebenso `e2e/zeichnungen.spec.ts`; die CI zeigt das Ergebnis des
   Selbsttests als Hinweis. Im Release ist er Pflicht.
 - **Arbeitskopie unter `C:\Users\…`:** „Benutzer“ dürfen sie nicht lesen, das Auslesen meldet dann „nicht verfügbar“ oder schlägt fehl.
+
+### Lizenzhinweise
+
+`THIRD-PARTY-NOTICES.txt` nennt jedes ausgelieferte Paket Dritter mit Fassung und Text und liegt im Programmordner. Die Datei entsteht mit `npm run lizenzen` (veröffentlicht dafür beide Pakete); von Hand
+ändert sie niemand. Texte kommen aus den Paketen selbst; wo eines keinen mitbringt, und für die Teile der nativen Programme, steht die Quelle in `tools/lizenzquellen.mjs`, der Text in `lizenzen/texte`.
+
+- **Neues Paket oder neue Fassung:** `npm run lizenzen`. Bis dahin sind `tools/lizenzen.test.mjs` (Oberfläche, verwiesene NuGet-Pakete), `freigabe.ps1` und `release.yml` (fertiges Paket, auch mittelbare) rot.
+- **Neue Fassung von PDFium, Tesseract oder EF Core:** Stände in `tools/lizenzquellen.mjs` nachführen, `node tools/lizenzen.mjs holen`, dann `npm run lizenzen`. Bei PDFium stehen sie in der Datei `DEPS` des Zweigs.
+- GPL, AGPL, LGPL und ähnliche Lizenzen lehnt das Skript ab.
 
 ### Modul Partner (`partner`)
 

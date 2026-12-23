@@ -526,5 +526,6 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Fehler und Zeitgrenze je Datei, höchstens zwei zugleich, ausgeschaltet bedienbar, auch ohne HTTPS | `zeichnungslauf.test.ts`, `e2e/zeichnungen.spec.ts` |
 | Anfrage nur aus Dateien mit F7, F4, Strg+Enter; Rahmen an der Fundstelle; MM05 | `e2e/zeichnungen.spec.ts`, axe und Bilder über `e2e/anfrage-ansichten.ts` |
 | Fertiges Paket liest aus schreibgeschütztem Programmordner | `tools-dotnet/freigabe.ps1` „Paket win-x64“; Linux: Selbsttest in `release.yml` |
+| Jedes ausgelieferte Paket Dritter hat seinen Lizenzhinweis; ein neues ohne Hinweis ist rot | `tools/lizenzen.test.mjs`, fertiges Paket: `freigabe.ps1`, `release.yml` |
 
 Ohne native Teile oder Schutz (möglich unter Linux) überspringen sich `LeseprozessTests` und `e2e/zeichnungen.spec.ts` mit Grund; unter Windows nie.

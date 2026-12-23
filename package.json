@@ -18,6 +18,7 @@
     "typecheck": "tsc -p web/tsconfig.json && tsc -p e2e/tsconfig.json && tsc -p tsconfig.node.json",
     "lint": "eslint . --max-warnings 0 && node tools/lint-design.mjs",
     "lint:design": "node tools/lint-design.mjs",
+    "lizenzen": "node tools/lizenzen.mjs erzeugen",
     "contrast": "node tools/contrast.mjs --pruefen",
     "test": "vitest run",
     "test:watch": "vitest",

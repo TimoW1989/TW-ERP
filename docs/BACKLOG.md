@@ -381,8 +381,9 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   Mehrere Positionen auszuwählen und zuzuweisen geht nur mit der Maus.
   SM36 zeigt beim Auslesen immer „0 angenommen“: Die Vorschläge stehen nur bis zum Übernehmen auf der Seite und werden nicht gezählt.
 - Übernehmen einer Teileliste: Vorartikel und Positionen liegen in zwei Modulen. Bricht der Server genau dazwischen ab, bleiben Vorartikel ohne Position; erneutes Übernehmen findet sie wieder.
-- Lizenzhinweise: `THIRD-PARTY-NOTICES.txt` deckt die Programme des Auslesens ab. Es fehlen die vollständigen Texte der in PDFium und Tesseract enthaltenen Bibliotheken (sie liegen den Paketen nicht bei)
-  und alles, was schon länger mitgeliefert wird (.NET-Laufzeit, npm-Pakete der Oberfläche, Schriften, PostgreSQL). Vor der Weitergabe an Dritte vervollständigen.
+- Lizenzhinweise (23.12.): `THIRD-PARTY-NOTICES.txt` enthält die Texte zu allem, was Host, Betriebswerkzeug, Auslesen und Oberfläche ausliefern; keine Lizenz steht der öffentlichen Auslieferung entgegen.
+  Offen: Die beiden fremd gebauten Programme nennen ihre Bestandteile nicht. Bei PDFium folgt die Liste aus den Namen in der Linux-Datei und dem Quellstand; bei Tesseract für Windows sind GIFLIB, libwebp,
+  liblzma, cpu_features und libspng aus dem Bauskript und dem Stand der Paketsammlung am Bautag erschlossen. Die portable Testversion legt PostgreSQL samt dessen Lizenzdateien selbst bei.
 - Praxisrunde Welle 2 (23.12.), Vertrieb, Kalkulator, Administrator: Anruf eines neuen Interessenten (BP01, vier Felder nur mit der Tastatur), drei Zeichnungsteile in MM05 mit dem Kunden
   aus dem Vorschlag, „Kalkulieren“ am Artikel, Gleitleiste mit Staffel 10/50/200, Platte 23 aus 25 mm, Bolzen mit Verzinken je kg, Freigabe, Aufgabe und Staffelpreise beim Vertrieb,
   Wiederholanfrage mit Index B, neue Version mit Vergleich, Auftragssperre gesetzt und aufgehoben. Läuft ohne Zettel durch, alle Preise von Hand nachgerechnet.
