@@ -81,8 +81,16 @@ public sealed class BelegangabenDatenbankTests(DatenbankFixture db) : IClassFixt
         using var client = db.Client("900");
         JsonObject Teil(string zeichnung, string? beschichtung) => new()
         {
-            ["vorlage"] = "drehteil", ["bezeichnung"] = "Bolzen", ["werkstoff"] = "42CrMo4", ["zustand"] = "+QT", ["beschichtung"] = beschichtung, ["zeichnungsteil"] = true,
-            ["zeichnungsnummer"] = zeichnung, ["zeichnungsindex"] = "A", ["basiseinheit"] = "STK", ["lagereinheit"] = "STK",
+            ["vorlage"] = "drehteil",
+            ["bezeichnung"] = "Bolzen",
+            ["werkstoff"] = "42CrMo4",
+            ["zustand"] = "+QT",
+            ["beschichtung"] = beschichtung,
+            ["zeichnungsteil"] = true,
+            ["zeichnungsnummer"] = zeichnung,
+            ["zeichnungsindex"] = "A",
+            ["basiseinheit"] = "STK",
+            ["lagereinheit"] = "STK",
         };
         var mit = await Lies(client.PostAsJsonAsync(U(A), Teil("BA-1", "verzinkt")), HttpStatusCode.Created);
         var nummer = mit["nummer"]!.ToString();

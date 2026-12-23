@@ -33,6 +33,7 @@ Stand 23.12.2026, Grundlage v2026.12.23. Maßgeblich sind die Konzepte [Belegang
 - Der Bezug der Einmalkosten kommt aus der Kalkulation und lässt sich an freien Positionen nicht wählen.
 - Die Zeilen neben dem Logo (OVT1) gibt es nur einmal; auf englischen Belegen stehen sie so, wie sie gepflegt sind.
 - Zwei gleichzeitige Demo-Rücksetzungen endeten einmal mit 500 (Bildlauf mit zwei statt einem Worker). Im normalen Ablauf kommt das nicht vor.
+- VA22 bei 1280 px: Neben „Weniger“ ist das × zum Entfernen der Position abgeschnitten. Das war vor diesem Paket schon so.
 - Strukturmarken für Vorleseprogramme kann die Bibliothek nicht erzeugen.
 
 ## Nicht gebaut
@@ -40,3 +41,10 @@ Stand 23.12.2026, Grundlage v2026.12.23. Maßgeblich sind die Konzepte [Belegang
 - Aufgabe an die Stammdatenpflege, wenn jemand den Artikel nicht ändern darf.
 - Liste „Artikel mit fehlenden Belegangaben“.
 - Paket B2 (Lieferschein, Einkauf); die Regeln dafür liegen schon als Daten vor.
+
+## Geprüft
+
+- Migration aus leerer Datenbank und von v2026.12.23 mit Demodaten, einem ausgegebenen Angebot und seiner neuen Version: jedes Feld verglichen, nichts verloren, abgelegtes PDF bytegleich. Der alte Text „Einmalkosten zu Position …“ hat
+  einen eigenen Datenbanktest.
+- Belege als Bild angesehen: Staffel, Zuschnitt, Alternative am Seitenumbruch, lang (9 Seiten), englisch, Graustufen und beide Demoangebote.
+- Summen von Hand: 5 × 916,00 + 811,20 + 25,00 = 5.416,20 €; 916,00 + 811,20 + 350,00 + 25,00 = 2.102,20 €; Demoangebot 916,00 + 1.566,35 + 450,00 = 2.932,35 €.
