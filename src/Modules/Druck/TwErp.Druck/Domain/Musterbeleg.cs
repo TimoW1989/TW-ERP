@@ -29,15 +29,18 @@ internal static class Musterbeleg
         var ab = new Lieferzeit(15);
         var halter = new Belegposition("10", T("Halterung Größe 2, gefräst und entgratet", "Bracket size 2, milled and deburred"),
             ["EN AW-6082 T6", T("Zeichnung Z-1001, Index B · Ihre Sachnummer 88-1001", "Drawing Z-1001, revision B · Your part no. 88-1001")],
-            [Zeile(Stk(50), 18.32m, 1)]) { Lieferzeit = ab };
+            [Zeile(Stk(50), 18.32m, 1)])
+        { Lieferzeit = ab };
         // Beide Oberflächen mit gleichem Maß: Zuschnitte zählen in Stück und kosten je m².
         var platten = Zeile(new(9.6m, "M2"), 84.50m, 1) with { Stueck = 10, JeStueck = 0.96m };
         var masse = T("0,96 m²/Stk, gesamt 9,60 m² · 17,86 kg/Stk, gesamt 178,56 kg", "0.96 m²/pc, total 9.60 m² · 17.86 kg/pc, total 178.56 kg");
         var gehobelt = new Belegposition("20", T("Zuschnitt aus Platte", "Cut-to-size sheet"),
-            [T("PE 1000 schwarz · Rezyklat · beidseitig gehobelt", "PE 1000 black · recycled material · planed on both sides"), T("1200 × 800 × 20 mm ± 0,2 · Kanten sägerau", "1200 × 800 × 20 mm ± 0.2 · edges as sawn"), masse], [platten]) { Lieferzeit = ab };
+            [T("PE 1000 schwarz · Rezyklat · beidseitig gehobelt", "PE 1000 black · recycled material · planed on both sides"), T("1200 × 800 × 20 mm ± 0,2 · Kanten sägerau", "1200 × 800 × 20 mm ± 0.2 · edges as sawn"), masse], [platten])
+        { Lieferzeit = ab };
         var pressblank = new Belegposition("30", T("Zuschnitt aus Platte", "Cut-to-size sheet"),
             [T("PE 1000 natur · Neuware · pressblank", "PE 1000 natural · virgin grade · as pressed"), T("1200 × 800 × 20 mm ± 1 · Kanten gefast", "1200 × 800 × 20 mm ± 1 · edges chamfered"), masse],
-            [Zeile(new(9.6m, "M2"), 97m, 1) with { Stueck = 10, JeStueck = 0.96m }]) { Art = Positionsart.Alternative, AlternativeZu = "20", Lieferzeit = ab };
+            [Zeile(new(9.6m, "M2"), 97m, 1) with { Stueck = 10, JeStueck = 0.96m }])
+        { Art = Positionsart.Alternative, AlternativeZu = "20", Lieferzeit = ab };
         var einmal = new Belegposition("40", T("Vorrichtung zum Fräsen", "Milling fixture"), [], [Zeile(Stk(1), 350m, 1)]) { Einmalig = new("10") };
         var kleinteil = new Belegposition("50", T("Distanzhülse Ø 12 × 30 mm", "Spacer sleeve Ø 12 × 30 mm"), [T("C45 (1.0503) · verzinkt", "C45 (1.0503) · zinc-plated")], [Zeile(Stk(1500), 41.75m, 100)]) { Lieferzeit = ab };
 

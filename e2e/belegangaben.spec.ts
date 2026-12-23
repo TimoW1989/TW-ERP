@@ -49,6 +49,7 @@ test('VA22: Fehlender Werkstoff hält das Ausgeben an, die Liste nennt ihn; nach
     await page.goto(`/#/anfragen/${m.nummer}`)
     await page.getByRole('button', { name: 'Angebot anlegen' }).click()
     await expect(page.getByText(/^Angebot 2\d{6} angelegt\.$/)).toBeVisible()
+    await page.getByRole('button', { name: 'Mehr Angaben, Position 10' }).click()
     await expect(page.getByText(/^Im Beleg: C45/)).toBeVisible()
 
     await page.getByLabel('Bezeichnung, Position 20').focus()
@@ -65,11 +66,14 @@ test('VA22: Fehlender Werkstoff hält das Ausgeben an, die Liste nennt ihn; nach
 
     await page.getByRole('button', { name: /^Ausgeben/ }).click()
     await expect(page.getByText('Angebot noch nicht vollständig.')).toBeVisible()
+    const mehr = page.getByRole('button', { name: 'Mehr Angaben, Position 30' })
+    if (await mehr.count()) await mehr.click()
     await page.getByLabel('Werkstoff, Position 30').fill('S355')
     await page.keyboard.press('Control+Enter')
     await bestaetige(page, /^Angebot \d+\/1 ausgeben\?$/, 'Ausgeben')
     await expect(page.getByText(/^Angebot \d+\/1 ausgegeben\.$/)).toBeVisible()
-    await expect(page.getByText(/^Im Beleg: S355/)).toBeVisible()
+    if (await mehr.count()) await mehr.click()
+    await expect(page.getByText(/^Im Beleg: (Werkstoff laut Zeichnung: )?S355/)).toBeVisible()
   } finally {
     await raeumeAngeboteWeg(request, m.nummer)
     await anfrageLoeschen(request, m.nummer)

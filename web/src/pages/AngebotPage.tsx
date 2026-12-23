@@ -282,7 +282,7 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
               {nurLesen ? (
                 <dl className="tw-va-angaben">
                   {([['Anschrift', a.anschrift], ['Zu Händen', a.ansprechpartner], ['Anfragenummer des Kunden', a.kundenreferenz], ['Anfrage vom', a.anfragedatum && formatDate(a.anfragedatum)], ['Sprache des Belegs', a.sprache === 'de' ? 'Deutsch' : 'Englisch'], ['Ansprechpartner bei uns', [a.betreuer, a.betreuerTelefon, a.betreuerEMail].filter(Boolean).join(' · ')], ['Angebotsdatum', formatDate(a.angebotsdatum)], ['Zahlung', a.zahlungsbedingung], ['Lieferung', a.lieferbedingung], ['Text vor den Positionen', a.kopftext], ['Text nach den Positionen', a.fusstext]] as const)
-                    .map(([label, wert]) => (wert ? <div key={label}><dt className="tw-label">{label}</dt><dd data-tag={label === 'Angebotsdatum' || undefined}>{wert}</dd></div> : null))}
+                    .map(([label, wert]) => (wert ? <div key={label}><dt className="tw-label">{label}</dt><dd data-tag={label === 'Angebotsdatum' || label === 'Anfrage vom' || undefined}>{wert}</dd></div> : null))}
                 </dl>
               ) : (
                 <div className="tw-form-grid tw-va-texte">

@@ -64,21 +64,37 @@ public static class Belegmuster
     {
         "granulat" or "eigenmischung" => ("Granulat PE 1000 natur", Pe1000("10000001", vorlage) with
         {
-            Form = Halbzeugform.Granulat, HerstellerTeilenummer = "G-1000-N", Umrechnung = new("KG", [new("SACK", 1m, 25m)]), Gebinde = new("Sack", 25m, "KG"),
+            Form = Halbzeugform.Granulat,
+            HerstellerTeilenummer = "G-1000-N",
+            Umrechnung = new("KG", [new("SACK", 1m, 25m)]),
+            Gebinde = new("Sack", 25m, "KG"),
         }, Mit(1000m, "KG") with { Zeugnis = "Werkszeugnis 2.2" }),
         "masterbatch" => ("Masterbatch schwarz", Pe1000("10000002", vorlage) with
         {
-            Form = Halbzeugform.Granulat, Farbe = "schwarz", Sorte = null, Umrechnung = new("KG", [new("SACK", 1m, 25m)]), Gebinde = new("Sack", 25m, "KG"),
+            Form = Halbzeugform.Granulat,
+            Farbe = "schwarz",
+            Sorte = null,
+            Umrechnung = new("KG", [new("SACK", 1m, 25m)]),
+            Gebinde = new("Sack", 25m, "KG"),
         }, Mit(100m, "KG")),
         "mahlgut" => ("Mahlgut PE 1000 Schwarz-Bunt", Pe1000("10000003", vorlage) with
         {
-            Form = Halbzeugform.Granulat, Farbe = "schwarz", Sorte = "Schwarz-Bunt", Rezyklat = Rezyklatart.Mahlgut, Chargenpflichtig = true,
-            Umrechnung = new("KG", [new("BIGBAG", 1m, 400m)]), Gebinde = new("Big Bag", 400m, "KG"),
+            Form = Halbzeugform.Granulat,
+            Farbe = "schwarz",
+            Sorte = "Schwarz-Bunt",
+            Rezyklat = Rezyklatart.Mahlgut,
+            Chargenpflichtig = true,
+            Umrechnung = new("KG", [new("BIGBAG", 1m, 400m)]),
+            Gebinde = new("Big Bag", 400m, "KG"),
         }, Mit(800m, "KG") with { Chargen = [new("26-000412", 800m)] }),
         "pulverlack" => ("Pulverlack Anthrazitgrau", new Belegartikel("10000004", vorlage)
         {
-            Form = Halbzeugform.Pulver, Farbe = "RAL 7016", Glanzgrad = Domain.Glanzgrad.Seidenglaenzend, HerstellerTeilenummer = "PL-7016-SG",
-            Umrechnung = new("KG", [new("KARTON", 1m, 20m)]), Gebinde = new("Karton", 20m, "KG"),
+            Form = Halbzeugform.Pulver,
+            Farbe = "RAL 7016",
+            Glanzgrad = Domain.Glanzgrad.Seidenglaenzend,
+            HerstellerTeilenummer = "PL-7016-SG",
+            Umrechnung = new("KG", [new("KARTON", 1m, 20m)]),
+            Gebinde = new("Karton", 20m, "KG"),
         }, Mit(60m, "KG")),
         "stange" => ("Rundstahl Ø 40 C45", MitMassen(C45("20000001", vorlage) with { Zustand = "+C", Ausfuehrung = "gezogen h9", Norm = "EN 10278" }, Halbzeugform.StangeRund, new(40m, Laenge: 6000m)),
             Mit(60m, "M") with { Zeugnis = "Abnahmeprüfzeugnis 3.1" }),
@@ -92,12 +108,22 @@ public static class Belegmuster
             Mit(10m, "M2", 5m)),
         "extrusionsprofil" => ("Führungsprofil PE 1000 natur", Pe1000("30000004", vorlage) with
         {
-            Form = Halbzeugform.Profil, Zeichnungsnummer = "P-118", Masse = new(Laenge: 3000m), Umrechnung = new("KG", [new("M", 1m, 0.42m)]),
+            Form = Halbzeugform.Profil,
+            Zeichnungsnummer = "P-118",
+            Masse = new(Laenge: 3000m),
+            Umrechnung = new("KG", [new("M", 1m, 0.42m)]),
         }, Mit(600m, "M", 200m)),
         Belegkatalog.Zuschnittvorlage => ("Zuschnitt PE 1000 natur", Pe1000("40000002", vorlage) with
         {
-            Form = Halbzeugform.Platte, Oberflaeche = Domain.Oberflaeche.Gehobelt, Masse = new(25m, Laenge: 500m, Breite: 300m), Endstaerke = 23m, DickentoleranzMm = 0.3m,
-            Kanten = Kantenausfuehrung.Gefast, Chargenpflichtig = true, KundenSachnummer = "88-1204", Umrechnung = new("STK", [new("KG", 3.2085m, 1m)]),
+            Form = Halbzeugform.Platte,
+            Oberflaeche = Domain.Oberflaeche.Gehobelt,
+            Masse = new(25m, Laenge: 500m, Breite: 300m),
+            Endstaerke = 23m,
+            DickentoleranzMm = 0.3m,
+            Kanten = Kantenausfuehrung.Gefast,
+            Chargenpflichtig = true,
+            KundenSachnummer = "88-1204",
+            Umrechnung = new("STK", [new("KG", 3.2085m, 1m)]),
         }, Stk(40m) with { Chargen = [new("26-000398", 40m)] }),
         "spritzgussteil" => ("Schutzkappe Ø 32", MitGewicht(Pe1000("50000003", vorlage) with { Zeichnungsnummer = "K-1205", KundenSachnummer = "77120-03" }, 0.0061m), Stk(10_000m)),
         "blechteil" => ("Abdeckblech 600 × 400", MitGewicht(S235("50000006", vorlage) with { Zeichnungsnummer = "B-0772", Beschichtung = "pulverbeschichtet", Farbton = "RAL 7016", Glanzgrad = Domain.Glanzgrad.Seidenglaenzend }, 5.65m), Stk(50m)),
@@ -108,12 +134,15 @@ public static class Belegmuster
         "handelsware" => ("Zylinderschraube M8 × 30", new Belegartikel("70000001", vorlage) { Norm = "ISO 4762, 8.8", Ausfuehrung = "verzinkt" }, Stk(2000m)),
         "betriebsstoff" => ("Kühlschmierstoff, wassermischbar", new Belegartikel("80000001", vorlage)
         {
-            HerstellerTeilenummer = "KSS-40", Umrechnung = new("L", [new("FASS", 1m, 200m)]), Gebinde = new("Fass", 200m, "L"),
+            HerstellerTeilenummer = "KSS-40",
+            Umrechnung = new("L", [new("FASS", 1m, 200m)]),
+            Gebinde = new("Fass", 200m, "L"),
         }, Mit(400m, "L")),
         "verpackung" => ("Faltkarton 600 × 400 × 300, zweiwellig", new Belegartikel("80000002", vorlage), Stk(500m)),
         "fremdleistung" => ("Feuerverzinken", new Belegartikel("90000001", vorlage), Mit(120m, "STK") with
         {
-            Bezugsteil = "Teil 60000004 Konsole geschweißt, Zeichnung S-2290, Index A", Umfang = "Verfahren nach EN ISO 1461",
+            Bezugsteil = "Teil 60000004 Konsole geschweißt, Zeichnung S-2290, Index A",
+            Umfang = "Verfahren nach EN ISO 1461",
         }),
         "nebenleistung" => ("Werkzeugkostenanteil", new Belegartikel(null, vorlage), Stk(1m) with { Bezugsteil = "Position 20, Schutzkappe Ø 32", Umfang = "Spritzgießwerkzeug, 2 Kavitäten" }),
         _ => (vorlage, new Belegartikel(null, vorlage), Stk(1m)),

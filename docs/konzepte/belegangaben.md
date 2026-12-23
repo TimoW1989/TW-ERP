@@ -1,6 +1,6 @@
 # Konzept Belegangaben: Was eine Position über ihren Artikel sagt
 
-Stand 23.12.2026. Entwurf zur Entscheidung; die Fragen stehen in Abschnitt 9. Grundlage: [Artikelanlage](artikelanlage.md) (Arten 1–9, Vorlagen, Tabelle 3.2),
+Stand 23.12.2026. Entschieden (Abschnitt 9); Paket B1 ist gebaut ([Stand](../welle7-belegangaben.md)). Grundlage: [Artikelanlage](artikelanlage.md) (Arten 1–9, Vorlagen, Tabelle 3.2),
 [Platten](plattenbearbeitung.md), [Angebot](angebot.md) Abschnitt 8, [Preise](preise.md), [Dokumente](dokumente.md), Leitplanken B7, B14, F3, F5, F7–F12, F15, T2–T5, T12,
 S5, S10, Q5. Geprüft gegen den Code: `material` (Artikel, Werkstoff, Index, Charge, Vorlagen), `druck` (Belegmodell mit Prüfliste) und `angebot` (Position).
 
@@ -252,9 +252,9 @@ Lieferant (gehört zur Bezugsquelle im Einkauf, nicht an den Artikel), Ursprungs
    (`#/t/MM02?artikel=…&feld=…`), an der Position oder an der Charge. Entwurf und Vorschau bleiben möglich. Ohne Recht, den Artikel zu ändern, entsteht eine Aufgabe an
    die Stammdatenpflege statt des Sprungs.
 
-**Belegdienst.** `Belegposition` erhält statt des einen Sonderfalls strukturierte Angaben (Beschriftung, Wert, Pflicht, Sprungziel). Der Dienst ordnet sie in Zeilen an,
-lehnt den endgültigen Beleg bei leerer Pflichtangabe ab und meldet sie wie fehlende Firmendaten. Er bleibt neutral: Er weiß nicht, was ein Werkstoff ist. Die feste
-Reihenfolge des Zuschnitts bleibt erhalten, sie kommt dann aus dem Katalog.
+**Belegdienst.** Zeilen entstehen an genau einer Stelle, in `material`. `Belegposition` bekommt die fertigen Zeilen und die Liste `Fehlend` (Klartext, Sprungziel), statt
+den Katalog ein zweites Mal zu kennen (beim Bauen gegenüber dem Entwurf vereinfacht). Der Dienst lehnt den endgültigen Beleg ab, solange etwas fehlt, und meldet es wie
+fehlende Firmendaten. Er bleibt neutral: Er weiß nicht, was ein Werkstoff ist. Die Reihenfolge des Zuschnitts kommt aus dem Katalog.
 
 **Lesbarkeit.** Unter der Bezeichnung stehen **höchstens drei Zeilen** je Position, Angaben einer Zeile getrennt durch „ · “:
 
@@ -480,22 +480,18 @@ als Daten bereit und werden mit dem Einkauf nur angeschlossen.
 6. Der Werkstoff kennt Kurzname, Norm und Werkstoffnummer, der Vertrag liefert sie nicht.
 7. Der Zustand des Werkstoffs wird beim Abgleich des Zeichnungstexts erkannt und danach verworfen.
 
-## 9 Fragen an den Nutzer
+## 9 Entscheidungen (23.12.2026)
 
-1. **Steht die Charge auf jedem Lieferschein über chargenpflichtige Ware, und wann liegt ein Zeugnis bei?**
-   *Empfehlung: Charge immer, sobald der Artikel chargenpflichtig ist; das Zeugnis nur, wenn Kunde, Artikel oder Position es fordern, dann aber als Pflicht schon in der
-   Bestellung an den Lieferanten.* Die Charge kostet eine Zeile und erspart bei jeder Reklamation die Suche. Wird sie nur auf Wunsch gedruckt, bleibt der Lieferschein
-   kürzer, aber die Zuordnung muss im Schadensfall aus dem System nachgeliefert werden; wird das Zeugnis immer beigelegt, wächst der Aufwand je Lieferung ohne Nutzen
-   für Kunden, die keines verlangen.
-2. **Darf ein Angebot über ein Zeichnungsteil hinausgehen, dessen Werkstoff nur als Text von der Zeichnung vorliegt, also noch keinem Werkstoff im Stamm zugeordnet ist?**
-   *Empfehlung: ja im Angebot (gedruckt wird „Werkstoff laut Zeichnung: …“), ab der Auftragsbestätigung ist der zugeordnete Werkstoff Pflicht.* So bleibt die
-   Anfragebearbeitung schnell, und spätestens beim Auftrag ist der Werkstoff eindeutig. Bei „nein“ muss jeder Vorartikel schon für das Angebot vollständig gepflegt
-   sein: sauberer, aber langsamer, und für verlorene Angebote umsonst.
-3. **Liefert der Betrieb ins Ausland, und zwar auch außerhalb der EU?**
-   *Empfehlung: Ursprungsland und Zolltarifnummer jetzt nicht bauen, sondern erst mit Versand und Faktura, und nur, wenn es solche Lieferungen gibt.* Die Felder müssten
-   für jeden Verkaufsartikel gepflegt werden und nützen im Inland nichts. Gibt es Ausfuhren schon beim Start, kommen beide Felder in Paket 2 an den Artikel, werden nur
-   bei Ausfuhr gedruckt und sind dann Pflicht; was genau auf den Beleg muss, ist fachkundig zu prüfen.
-4. **In welcher Reihenfolge schreibt der Betrieb Plattenmaße: Länge × Breite × Dicke oder Dicke × Länge × Breite?**
-   *Empfehlung: Länge × Breite × Dicke in mm auf allen Belegen und in allen Bezeichnungen, die Dicke bei Zwischenstärken als Endstärke.* So steht das Maß überall gleich,
-   und Verwechslungen von Dicke und Breite bei kleinen Zuschnitten entfallen. Bei der anderen Reihenfolge ändern sich nur die Vorgabe im Katalog und der
-   Bezeichnungsvorschlag; wichtig ist, dass es eine ist. Heute stehen drei Schreibweisen nebeneinander (Abschnitt 8, Widerspruch 3).
+1. **Charge und Zeugnis:** Die Charge steht immer auf dem Lieferschein, sobald der Artikel chargenpflichtig ist. Ein Zeugnis liegt nur bei, wenn es gefordert ist; dann ist
+   es schon in der Bestellung an den Lieferanten Pflicht.
+2. **Werkstoff nur als Text:** Ein Angebot darf so hinaus, gedruckt wird „Werkstoff laut Zeichnung: …“. Ab der Auftragsbestätigung ist der zugeordnete Werkstoff Pflicht.
+3. **Ursprungsland und Zolltarifnummer** werden jetzt nicht gebaut.
+4. **Plattenmaße** stehen überall als Länge × Breite × Dicke in mm, bei Zwischenstärken mit der Endstärke.
+5. **Zwischenmengen:** Es gilt der Preis der nächstkleineren angebotenen Staffel; der Satz steht auf dem Angebot.
+6. **Lieferzeit** zählt ab Auftragsbestätigung, bei Beistellung ab Eingang des Materials.
+7. **Bezahlte Vorrichtungen:** Das Eigentum ist je Position wählbar, ohne Vorgabe. Fehlt es, ist das ein Hinweis.
+
+**Offen:** übliche Dickentoleranzen. Bis dahin belegt das Programm nichts vor.
+
+Alle Sätze mit rechtlicher Bedeutung (Fristbeginn, Nettohinweis, Zwischenmengen, Eigentum) sind änderbare Bausteine in `OVT1` und vor dem ersten echten Beleg fachkundig
+zu prüfen.

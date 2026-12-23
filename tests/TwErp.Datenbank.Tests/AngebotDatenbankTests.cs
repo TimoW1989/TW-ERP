@@ -2,6 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Kalkulation.Contracts;
 using TwErp.Kernel.Persistenz;
@@ -681,6 +684,37 @@ public sealed class AngebotDatenbankTests(DatenbankFixture db) : IClassFixture<D
     }
 
     // ---- Paket V: Verträge ----
+
+    /// <summary>Bis v2026.12.23 stand „Einmalkosten zu Position 10“ als Text an der Position: Ein Entwurf bekommt daraus den Verweis, Ausgegebenes bleibt Wort für Wort, und beide bleiben deutsch.</summary>
+    [DatenbankFact]
+    public async Task Migration_macht_aus_dem_alten_Einmalkostentext_im_Entwurf_einen_Verweis()
+    {
+        var q = db.Praefix + "a2_";
+        string S(string sql) => sql.Replace("{q}", q, StringComparison.Ordinal);
+        await using var host = db.NeuerHost(new() { ["Datenbank:SchemaPraefix"] = q });
+        using var c = host.Als(Systemrollen.Administrator);
+        var angebote = new List<JsonNode>();
+        foreach (var kennung in new[] { "M1", "M2" })
+        {
+            var mappe = await Anfrage(c, "100001", kennung);
+            await Kalkuliert(c, mappe);
+            angebote.Add(await Post(c, V, new { anfrage = I(mappe, "nummer") }, HttpStatusCode.Created));
+        }
+        var typ = AppDomain.CurrentDomain.GetAssemblies().Single(x => x.GetName().Name == "TwErp.Angebot").GetType("TwErp.Angebot.Persistenz.AngebotDbContext", throwOnError: true)!;
+        await using (var scope = Systemkontext.Beginnen(host.Services, "900", "Test"))
+        {
+            var wanderer = ((DbContext)scope.ServiceProvider.GetRequiredService(typ)).GetService<IMigrator>();
+            await wanderer.MigrateAsync("20261223094459_Anfang");
+            await db.AusfuehrenAsync(S("update \"{q}angebot\".position set text = 'Einmalkosten zu Position 10' where art = 'Einmalkosten'"));
+            await db.AusfuehrenAsync(S("update \"{q}angebot\".angebot set sprache = 'en'"));
+            await db.AusfuehrenAsync(S($"update \"{{q}}angebot\".angebot set status = 'Versendet' where id = '{T(angebote[1], "id")}'"));
+            await wanderer.MigrateAsync();
+        }
+        var entwurf = await Get(c, Pfad(angebote[0]));
+        Assert.Equal((T(Liste(entwurf, "positionen")[0], "id"), null, "de"), (T(Liste(entwurf, "positionen")[1], "bezug"), T(Liste(entwurf, "positionen")[1], "text"), T(entwurf, "sprache")));
+        var versendet = await Get(c, Pfad(angebote[1]));
+        Assert.Equal((null, "Einmalkosten zu Position 10", "de"), (T(Liste(versendet, "positionen")[1], "bezug"), T(Liste(versendet, "positionen")[1], "text"), T(versendet, "sprache")));
+    }
 
     [DatenbankFact]
     public async Task Vertraege_liefern_Mappe_Kalkulation_und_Kunden_fuer_das_Angebot()

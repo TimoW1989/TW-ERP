@@ -375,8 +375,21 @@ Dienstkonten `NT SERVICE\TwErp-*`, `initdb` auf dem abgesicherten Ordner. Einmal
 | Bankverbindung: genau ein Standard auch gleichzeitig, alt und neu in Rückfrage und Protokoll, eigenes Recht | `DruckDatenbankTests`, `Firmendaten.test.tsx`, `DruckHostTests`, `e2e/belegvorlagen.spec.ts` |
 | Abgelegter Beleg behält die Firmendaten von damals | `DruckDatenbankTests` „Abgelegter_Beleg…“ |
 | Migration leer, vom Stand v2026.12.20 mit Daten und vom Stand v2026.12.21 mit freiem Seitenfuß | `DruckDatenbankTests` „Migration_…“ |
+| Konditionen immer, Fehlendes vorher; Lieferzeit je Position oder einmal; Alternative gekennzeichnet, nicht in der Summe, nie von der Hauptposition getrennt; Schluss bei der Summe | `KonditionenTests` (Umbruch mit FsCheck), `PdfTests` „Proben“ (Seitenzahl) |
+| Feste Sätze je Sprache; fehlende Übersetzung hält an, Vorschau geht; Sprachkennung, Lesereihenfolge, Verweise nur auf erkannte Adressen | `KonditionenTests`, `PdfTests` |
 | Rechte je Rolle, 503 ohne Datenbank | `DruckHostTests` |
 | axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/belegvorlagen.visual.ts`, `e2e/visual/firmenangaben.visual.ts` |
+
+## Belegangaben (`material`, Paket B1)
+
+| Kriterium | Test |
+| --- | --- |
+| Matrix aus Abschnitt 3 des Konzepts, Regeln für jede Vorlage und Belegart, höchstens drei Zeilen, Vergleichstexte, Gewicht und Fläche von Hand | `BelegangabenTests` |
+| Übersteuern, Zurücksetzen, Mandanten, Konflikt, Protokoll; feste Grenzen und Recht; Auskunft liest die Artikelfelder | `BelegangabenDatenbankTests` |
+| Fehlendes hält das Ausgeben an (Vorschau geht); Ausgegebenes bleibt nach Änderung des Artikels; englische Bezeichnung; Bezug der Einmalkosten nach neuer Nummer und in neuer Version | `AngebotDatenbankTests` „Angaben_kommen…“, „Englisches_Angebot…“ |
+| Alter Einmalkostentext wird im Entwurf zum Verweis, Ausgegebenes bleibt Wort für Wort | `AngebotDatenbankTests` „Migration_macht…“ |
+| Pflegeseite OMB1 mit Muster, Rolle ohne Recht; Fehlliste, Nachtragen, Ausgeben | `belegangaben.test.ts`, `e2e/belegangaben.spec.ts` |
+| axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/belegvorlagen.visual.ts` (Ansichten in `e2e/belegangaben-ansichten.ts`) |
 
 ## Dokumente (`dms`-Minimum)
 

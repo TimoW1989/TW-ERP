@@ -1427,7 +1427,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-va-fehlliste { margin: 0; padding-left: var(--space-4); }
 .tw-va-body textarea.tw-input { height: auto; padding: var(--space-1) var(--space-2); resize: vertical; }
 .tw-va-body .tw-control:has(textarea) { height: auto; }
-.tw-va-mehr > .tw-va-haken { align-self: end; }
+.tw-va-mehr > .tw-va-haken { align-self: end; white-space: normal; }
 .tw-va-belegzeilen { margin: 0 0 var(--space-1); }
 .tw-va-text { grid-column: span 2; grid-row: span 2; }
 .tw-va-hinweis { margin: 0 0 var(--space-1); color: var(--warning); }

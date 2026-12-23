@@ -76,6 +76,7 @@ A = Administrator, K = Kalkulator, AV = Arbeitsvorbereitung, V = Vertrieb, W = W
 | `material.artikel.freigeben` / `.archivieren` | Vorartikel zum Auftrag freigeben / archivieren, wieder aufnehmen, Archivfrist | x | | x | | | |
 | `material.artikelnummer.vorgeben` (nur gezielt) | Artikelnummer beim Import vorgeben; in keiner mitgelieferten Rolle, auch nicht beim Administrator | | | | | | |
 | `material.dublette.pruefen` | Mögliche Dubletten (MM07): ersetzen und sperren, „kein Duplikat“ | x | | x | | | |
+| `material.belegangabe.aendern` | Belegangaben (OMB1): Stufe und Reihenfolge je Vorlage und Belegart | x | | x | | | |
 | `material.index.freigeben` | Zeichnungsindex freigeben, als aktuell setzen, sperren (Anlegen/Löschen „in Arbeit“: `material.artikel.aendern`) | x | | x | | | |
 | `material.charge.sehen` / `.anlegen` / `.aendern` / `.loeschen` (`sehen`: AmTerminal) | Chargen, Rezyklatanteil, Verwendungsnachweis / anlegen / ändern, sperren / löschen ohne Kinder (Paket B1) | x | sehen, anlegen | x | sehen | sehen | sehen |
 | `material.zeugnis.sehen` / `.aendern` (`sehen`: AmTerminal) | Zeugnisse (2.1 … 3.2) lesen / anlegen, zuordnen, löschen | x | x / – | x | x / – | x / – | x / – |

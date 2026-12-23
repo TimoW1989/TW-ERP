@@ -802,6 +802,9 @@ Demodaten 900: 14 Werkstoffe (Kunststoffe mit Sorten), 26 Artikel (jede Art bele
 | GET | `/api/material/dubletten?ansicht=Offen\|KeinDuplikat&sicher=&suche=` | seitenweise (MM07, Recht `material.dublette.pruefen`): Gruppen mit Artikeln und Paaren samt Begründung, `offenePaare`, `keinDuplikat`, `inArbeit` |
 | GET | `/api/material/dubletten/verwendung?artikel=` | wo der Artikel steht (Belege, Chargen, Zuschnitte), vor dem Ersetzen |
 | POST, DELETE | `/api/material/dubletten/ersetzen/{id}`, `…/kein-duplikat[/{entscheid}]` | `{ durch, version }` sperrt und trägt den Nachfolger ein; `{ a, versionA, b, versionB, grund }` merkt die Entscheidung, bis sich ein Merkmal ändert |
+| GET | `/api/material/belegangaben`, `…/{vorlage}`, `…/{vorlage}/aenderungen` | Vorlagen mit Belegarten; Regeln einer Vorlage mit Stufe je Belegart, Vorgabe und festen Grenzen (OMB1, `material.artikel.sehen`) |
+| PUT, DELETE | `/api/material/belegangaben/{vorlage}[?version=]` | `{ version, regeln: [{ angabe, stufen }] }` in Druckreihenfolge / zurück auf die Vorgabe (`material.belegangabe.aendern`); 400 an festen Grenzen |
+| POST | `/api/material/belegangaben/{vorlage}/vorschau` | Musterposition mit erfundenen Werten, auch mit ungesicherten Stufen |
 | GET | `/api/material/vorartikel/aehnlich` | ähnliche Artikel zu einer Zeichnung oder Bezeichnung (MM05); andere Kunden mit Namen nur mit `partner.stamm.sehen` |
 | POST, DELETE | `/api/material/artikel/{id}/indizes[/{indexId}?version=]` | Zeichnungsindex anlegen (`in Arbeit`, Grund Pflicht) bzw. löschen (nur `in Arbeit`) |
 | POST | `/api/material/artikel/{id}/indizes/{indexId}/freigeben`, `…/aktuell`, `…/sperren` | `{ version, grund? }`; Freigabe macht den Index aktuell, ältere bleiben freigegeben (bestellbar); sperren nur mit Grund, nicht den aktuellen; Recht `material.index.freigeben` |
@@ -891,9 +894,15 @@ ergibt `Vorhanden`.
   `ErzeugenAsync` den endgültigen Beleg ab; `Druckergebnis.Fehlend` nennt es mit Sprungziel (`#/t/OX02?feld=sitz`). Entwurf und Muster gehen, mit Hinweis. Was nur der Beleg weiß (Leistungszeitpunkt,
   Steuerausweis, Bezug auf die Rechnung), gibt das Fachmodul als `Beleg.Pflichtangaben` mit; der Belegdienst druckt es. Eine neue Belegart: `Belegart` ergänzen, Zeilen in die Prüfliste, Name in
   `Belegaufbau.Art`.
-- **Zuschnitt:** `Belegposition.Zuschnitt` trägt Material, Endmaße, Dickentoleranz, Oberfläche, Kanten, Fläche und Gewicht je Stück; der Belegdienst druckt sie in fester Reihenfolge und Sprache. Zählt die Menge
-  in m², gehört `Mengenzeile.Stueck` dazu (steht darunter, „10 Stk × 0,96 m²“; Abweichung über 0,01 m² ist ein Fehler). Ohne Material, Oberfläche oder Stückzahl gibt es keinen endgültigen Beleg, fehlende
-  Kanten sind ein Hinweis. Ob eine Position ein Zuschnitt ist, weiß nur das Fachmodul.
+- **Positionsangaben:** `Belegposition.Unterzeilen` und `Fehlend` kommen fertig aus `IPositionsangaben` (`material`): Das Belegmodul fragt mit Belegzweck, Artikel, Index und dem, was nur die Position weiß.
+  Der Belegdienst kennt keine Werkstoffe. Neue Angaben entstehen in `Belegkatalog`, die Wortlaute beider Sprachen in `Belegworte`, ein Muster je Vorlage in `Belegmuster`.
+- **Mengen in m² oder kg:** `Mengenzeile.Stueck` und `JeStueck` setzen Stückzahl und Stückpreis groß, Fläche und Preis je m² klein darunter; der Betrag kommt immer aus der Preismenge.
+- **Prüfen ohne PDF:** `IBelegdruck.PruefeAsync` nennt, was den endgültigen Beleg anhielte. Entwürfe zeigen es vor dem Klick.
+- **Feste Sätze** (`Belegsaetze`: Nettohinweis, Fristbeginn, Lieferzeit, Zwischenmengen, Eigentum …) haben eine Vorgabe in beiden Sprachen und lassen sich in OVT1 je Kunde ersetzen. Ein eigener deutscher Satz
+  ohne englische Fassung hält den englischen Beleg an.
+- **Konditionen** stehen auf jedem Beleg. Zahlungs- oder Lieferbedingung, die fehlen, halten an; fehlende Durchwahl, Lieferzeit und Eigentum sind Hinweise.
+- **Zusammen bleiben:** Alternative mit ihrer Hauptposition; Summe, Konditionen und Schlusstext mit der letzten Position. Ein kurzer Beleg kann dadurch zwei Seiten haben.
+- **PDF:** Sprachkennung, Titel, Lesereihenfolge und Verweise nur auf Adressen, die der Belegdienst selbst als E-Mail oder Internetadresse erkennt. Strukturmarken (Tagged PDF) kann die Bibliothek nicht.
 - **Seitenfuß:** `Belegfuss` baut ihn aus den Feldern, in der Sprache des Belegs. Bank: gültig am Belegdatum, dann Währung, Vorbelegung der Belegart, Standard; dazu die als „immer nennen“ markierten, zusammen
   höchstens drei. Eine IBAN bricht nicht um.
 - **Demobeleg:** Echt ist ein Beleg nur bei `Umgebung:Kennung=prod` und einem Mandanten, der kein Demomandant ist; alles andere trägt „DEMOBELEG“ auf jeder Seite, im Dateinamen und in den Metadaten. Das gilt auch
@@ -937,11 +946,15 @@ hier darf nie aus `Herstellkosten` oder `Preisgrenze` kommen. Der Browser rechne
 | GET | `/angebote?suche=&status=&anfrage=&kunde=` | seitenweise, je Version eine Zeile; ohne `status` nur laufende (`angebot.angebot.sehen`) |
 | POST | `/angebote` | `{ anfrage, trotzdem? }` → Entwurf aus der Mappe; 409 mit `angebot`, wenn schon eines läuft (`angebot.angebot.anlegen`) |
 | GET | `/angebote/{id}`, `/angebote/nummer/{nummer}?version=`, `…/aenderungen` | ohne Version die neueste, die nicht verworfen ist |
-| PUT, POST | `/angebote/{id}`, `/{id}/rechnen` | Entwurf sichern oder nur rechnen. Preis null = kalkuliert, Nachlass in %, Kopf- und Fußtext null = Textbaustein (`angebot.angebot.aendern`; Preis, Nachlass, freie Position: `angebot.preis.aendern`) |
+| PUT, POST | `/angebote/{id}`, `/{id}/rechnen` | Entwurf sichern oder nur rechnen. Preis null = kalkuliert, Nachlass in %, Kopf- und Fußtext null = Textbaustein, `sprache` de oder en (`angebot.angebot.aendern`; Preis, Nachlass, freie Position: `angebot.preis.aendern`) |
 | POST | `/angebote/{id}/kundendaten`, `/anfrageposition`, `/positionen/{pid}/neue-kalkulation` | Angaben neu holen, jeweils `{ version, … }` |
 | POST | `/angebote/{id}/version`, `/verwerfen` | neuer Entwurf als Kopie; Entwurf mit Grund beenden |
 | GET, POST | `/angebote/{id}/vorschau`, `/ausgeben`, `/versendet` | PDF mit Aufdruck; PDF ablegen und Version festschreiben; Weg und Empfänger melden, löst frühere Versionen ab (`angebot.angebot.ausgeben`) |
 | GET, PUT | `/einstellung` | Gültigkeit, Endbetrag mit Umsatzsteuer, Freigabegrenzen (bis Paket 3 nur Hinweis); noch ohne Seite (`angebot.einstellung.aendern`) |
+
+- **Stand von damals:** Der Entwurf fragt die Positionsangaben bei jedem Lesen neu, Ausgeben schreibt sie als `position.angaben` (jsonb) fest. Alte Angebote ohne diesen Stand zeigen die Zeilen, die damals galten.
+- **Hinweise:** `Fehlt` hält das Ausgeben an und trägt ein `sprungziel` (`#/t/MM02?artikel=…&feld=…`); `Warnung` und `Information` halten nicht an.
+- **Abweichung vom Artikel** erscheint nur, wenn der Artikel selbst einen Wert hat; „Vom Artikel übernehmen“ leert den Wert der Position.
 
 ### Lizenzhinweise
 

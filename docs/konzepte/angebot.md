@@ -147,7 +147,7 @@ Die Prüfung läuft nur über `IKundenAuskunft.PruefeAsync`; `angebot` wertet ke
   Zuschläge, Bedingungen als Text. Nie im Beleg: Kosten, Zeiten, Arbeitsplätze, Rechenweg der Kalkulation.
 - **Zuschnitt auf jedem Beleg:** Eine Zuschnittposition nennt immer Material (Werkstoff mit Sorte und Farbe, Neuware oder Rezyklat), Maße (Endmaß Länge × Breite × Dicke, mit Dickentoleranz), Oberfläche
   („beidseitig gehobelt“ oder „pressblank“) und Kanten, dazu Stückzahl, Fläche und Gewicht je Stück. Bei einem Preis je m² steht die Stückzahl unter der Menge, damit der Kunde nachrechnen kann. Fehlt Material
-  oder Oberfläche, gibt es keinen endgültigen Beleg. `angebot` füllt dafür `Belegposition.Zuschnitt` und `Mengenzeile.Stueck`; das gilt genauso für Auftragsbestätigung, Lieferschein und Rechnung.
+  oder Oberfläche, gibt es keinen endgültigen Beleg. Die Zeilen liefert `IPositionsangaben` ([Belegangaben](belegangaben.md)), `angebot` füllt dazu `Mengenzeile.Stueck` und `JeStueck`; das gilt genauso für Auftragsbestätigung, Lieferschein und Rechnung.
 - **Ablage (F2):** Das PDF wird beim Ausgeben erzeugt und mit neuer Dokumentart „Angebot“ am Objekt `angebot`/`Angebot`/`<Nummer>` abgelegt, je Angebotsversion ein
   Dokument. Die Angebotsversion speichert nur den Verweis und die Prüfsumme. Ein ausgegebenes PDF wird nie neu erzeugt, sondern nur angezeigt; die Vorschau eines
   Entwurfs trägt den Aufdruck „Entwurf“ und wird nicht abgelegt.

@@ -66,7 +66,7 @@ test.describe('Jede Artikelart bis zur Nummer', () => {
         await p.locator('#mm-dickentoleranzMm').fill('0,3')
         await waehle(p.locator('#mm-kantenausfuehrung'), 'Gefast')
       },
-      bezeichnung: /^Zuschnitt PE 1000 schwarz \(Rezyklat\) 20 × 505 × 305$/, gewicht: '2,8649', gesichert: { vorlage: 'zuschnitt', rezyklat: 'Rezyklat', kantenausfuehrung: 'Gefast' },
+      bezeichnung: /^Zuschnitt PE 1000 schwarz \(Rezyklat\) 505 × 305 × 20$/, gewicht: '2,8649', gesichert: { vorlage: 'zuschnitt', rezyklat: 'Rezyklat', kantenausfuehrung: 'Gefast' },
     },
     {
       ziffer: '5', name: 'Fertigteil: Drehteil mit Zeichnung', bis: (p) => bisAngaben(p, 'Fertigteil', 'drehteil', 'C45'),

@@ -8,8 +8,10 @@ import { MessageStrip } from '../../MessageStrip'
 import { Artikelfeld, type Feldkontext, type Feldname } from '../Artikelfelder'
 
 /** Reihenfolge der Felder: erst was der Artikel ist (Form, Maße, Zeichnung), dann Gewicht, Gebinde und Nummern. */
-const MERKMALE: readonly Feldname[] = ['form', 'ausgangsartikel', 'masse', 'endstaerke', 'dickentoleranzMm', 'kantenausfuehrung', 'oberflaeche', 'zustand', 'ausfuehrung', 'norm', 'metergewicht', 'zeichnungsnummer']
-const WEITERE: readonly Feldname[] = ['kunde', 'kundenSachnummer', 'beschichtung', 'farbton', 'glanzgrad', 'stueckgewichtKg', 'gebinde', 'hersteller', 'herstellerTeilenummer', 'dichteGcm3']
+const MERKMALE: readonly Feldname[] = ['form', 'ausgangsartikel', 'masse', 'endstaerke', 'dickentoleranzMm', 'kantenausfuehrung', 'oberflaeche', 'metergewicht', 'zeichnungsnummer']
+const WEITERE: readonly Feldname[] = ['kunde', 'kundenSachnummer', 'stueckgewichtKg', 'gebinde', 'hersteller', 'herstellerTeilenummer', 'dichteGcm3']
+/** Meist Kann-Felder: Sie stehen hinter der Bezeichnung, damit der Tastaturweg zur Nummer kurz bleibt. */
+const FUER_BELEGE: readonly Feldname[] = ['zustand', 'ausfuehrung', 'norm', 'beschichtung', 'farbton', 'glanzgrad']
 
 /** Hat die Vorlage überhaupt eigene Angaben (Dienstleistungen nicht)? */
 const hatMerkmale = (k: Feldkontext): boolean =>
@@ -43,6 +45,11 @@ export function Angabenschritt({ k, indexwahl }: { k: Feldkontext; indexwahl: In
           {(['basiseinheit', 'lagereinheit', 'einkaufseinheit', 'verkaufseinheit', 'chargenpflichtig'] as const).map((name) => <Artikelfeld key={name} name={name} k={k} />)}
         </div>
       </Card>
+      {FUER_BELEGE.some((f) => !['Entfaellt', 'Fest'].includes(feldregel(k.vorlage, f))) ? (
+        <Card title="Angaben für Belege" id="card-aa-belege">
+          <div className="tw-form-grid">{FUER_BELEGE.map((name) => <Artikelfeld key={name} name={name} k={k} />)}</div>
+        </Card>
+      ) : null}
       {k.fehler.einheiten && k.form.form !== 'Profil' ? <MessageStrip tone="negative">{k.fehler.einheiten}</MessageStrip> : null}
     </>
   )
