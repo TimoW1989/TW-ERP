@@ -21,6 +21,8 @@ public sealed class DmsHostTests(OhneDatenbankFactory factory) : IClassFixture<O
 
         Assert.Equal(50, stamm.RootElement.GetProperty("maxMegabyte").GetInt32());
         var endungen = stamm.RootElement.GetProperty("endungen").EnumerateArray().Select(e => e.GetString()).ToList();
+        // Belege legt nur das System ab; in der Auswahl stehen sie nicht.
+        Assert.Equal(["Zeichnung", "Step", "Zeugnis", "EMail", "Sonstiges"], stamm.RootElement.GetProperty("arten").EnumerateArray().Select(a => a.GetString()));
         Assert.Contains(".pdf", endungen);
         Assert.Contains(".msg", endungen);
         Assert.DoesNotContain(endungen, e => e is ".html" or ".htm" or ".svg" or ".xml" or ".js" or ".exe" or ".zip" or ".xlsm");

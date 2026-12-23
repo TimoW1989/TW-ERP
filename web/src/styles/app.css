@@ -1289,3 +1289,19 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 @media (max-width: 1280px) {
   .tw-zu-gruppe { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
+
+/* ---------- Briefkopf und Textbausteine (OVT1) ---------- */
+.tw-bv-raster { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-4); align-items: stretch; }
+@media (max-width: 1280px) { .tw-bv-raster { grid-template-columns: minmax(0, 1fr); } }
+.tw-bv-logo { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); min-width: 0; }
+.tw-bv-logo p { margin: 0; }
+/* Der Server liefert das Logo deckend, wie es auf dem Papier steht. */
+.tw-bv-logo img { max-width: 100%; height: 64px; object-fit: contain; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.tw-bv-muster { display: flex; flex-direction: column; }
+.tw-bv-muster .tw-card-body { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--space-3); }
+.tw-bv-muster .tw-card-body > p { margin: 0; }
+.tw-bv-rahmen { flex: 1 1 auto; width: 100%; min-height: 560px; border: 1px solid var(--line); background: var(--surface-alt); }
+.tw-bv-raster .tw-frage-formular { width: auto; max-width: none; }
+.tw-bv-raster legend { padding: 0; margin-bottom: var(--space-2); }
+.tw-bv-raster summary { margin-bottom: var(--space-2); }
+.tw-table td.tw-bv-text { min-width: 280px; padding-block: var(--space-1); white-space: pre-line; overflow-wrap: anywhere; }

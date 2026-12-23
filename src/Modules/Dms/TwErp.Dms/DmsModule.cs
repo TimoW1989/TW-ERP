@@ -54,7 +54,7 @@ public sealed class DmsModule : IModule
     {
         var api = endpoints.MapGroup("/api/dms").WithTags("Dokumente");
         // Ohne Datenbank: was angenommen wird, damit die Oberfläche es vor dem Übertragen sagen kann.
-        api.MapGet("/stamm", (DmsOptionen optionen) => Results.Ok(new { optionen.MaxMegabyte, Dateitypen.Endungen, Arten = Enum.GetNames<Dokumentart>() })).Berechtigung(DmsBerechtigungen.Sehen);
+        api.MapGet("/stamm", (DmsOptionen optionen) => Results.Ok(new { optionen.MaxMegabyte, Dateitypen.Endungen, Arten = Ablageregeln.Waehlbar.Select(a => a.ToString()) })).Berechtigung(DmsBerechtigungen.Sehen);
         api.MapGroup("").ErfordertDatenbankUndMandant().MapDokumente();
     }
 }

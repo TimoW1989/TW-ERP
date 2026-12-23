@@ -53,6 +53,14 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/dms/dokumente/{id:guid}/versionen/{nummer:int}/seite/{seite:int}"] = "ein Bild, höchstens 8 Millionen Punkte",
         ["/api/dms/dokumente/{id:guid}/aenderungen"] = Protokoll,
 
+        ["/api/druck/stamm"] = Fest,
+        ["/api/druck/briefkopf"] = EinObjekt,
+        ["/api/druck/briefkopf/aenderungen"] = Protokoll,
+        ["/api/druck/briefkopf/logo"] = "ein Bild, höchstens 2 Millionen Punkte",
+        ["/api/druck/textbausteine"] = KleinerStamm,
+        ["/api/druck/textbausteine/{id:guid}/aenderungen"] = Protokoll,
+        ["/api/druck/muster"] = "ein PDF mit festem Inhalt",
+
         ["/api/kalkulation/{id:guid}"] = EinObjekt,
         ["/api/kalkulation/{id:guid}/aenderungen"] = Protokoll,
         ["/api/kalkulation/{id:guid}/staffel"] = "eine Zeile je angefragter Losgröße",

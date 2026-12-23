@@ -214,6 +214,8 @@ const WOERTER: Readonly<Record<string, string>> = {
 export interface Protokollnamen {
   zeilen?: Readonly<Record<string, { text: string; einheit: string }>>
   ids?: Readonly<Record<string, string>>
+  /** Feldnamen, die auf dieser Seite anders heißen als sonst. */
+  felder?: Readonly<Record<string, string>>
 }
 
 /** Zeilennamen aus einem Schema: „120“ → Gewinn, % (Festbetrag: €). */
@@ -231,6 +233,8 @@ const worte = (name: string) => name.replace(/([a-zäöü0-9])([A-ZÄÖÜ])/g, '
 
 /** „Arbeitsgang 0010.RuestzeitMin“ → „Arbeitsgang 0010 · Rüstzeit tr“, „Zeile 120.SatzProzent“ → „Zeile 120 Gewinn · Satz“. */
 export function feldname(feld: string, namen: Protokollnamen = {}): string {
+  const eigen = namen.felder?.[feld]
+  if (eigen) return eigen
   const ganz = FELDER[feld]
   if (ganz) return ganz.text
   const { teil, eigenschaft } = zerlege(feld)

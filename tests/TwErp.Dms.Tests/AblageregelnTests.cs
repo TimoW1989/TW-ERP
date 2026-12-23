@@ -87,4 +87,36 @@ public class AblageregelnTests
         Assert.Equal(Ablagebefund.NeueVersion, Entscheide(Offen, "anfrage.eml", "bb", max: 1, bestand: Mail).Befund);
         Assert.Equal(Ablagebefund.Ungueltig, Entscheide(Offen, "anfrage.eml", "bb", bestand: Mail with { Versionen = Ablageregeln.MaxVersionen }).Befund);
     }
+
+    private static readonly Bestand Beleg = new(Guid.NewGuid(), "A-1001.pdf", Dokumentart.Angebot, 1, 1, "ee");
+
+    [Fact]
+    public void Ausgegebener_Beleg_ist_fuer_jeden_unveraenderlich()
+    {
+        // Auch wer an freigegebenen Objekten ändern darf, ersetzt, erweitert, entfernt oder widmet ihn nicht.
+        foreach (var rechte in new[] { Offen, FestMitRecht })
+        {
+            Assert.Equal(Ablagebefund.KeinRecht, Entscheide(rechte, "a-1001.PDF", "ff", grund: "neu", bestand: Beleg).Befund);
+            Assert.Equal(Ablagebefund.KeinRecht, Entscheide(rechte, "anders.pdf", "ff", grund: "neu", dokument: Beleg.Id, stand: 1, bestand: Beleg).Befund);
+            Assert.Equal(Ablagebefund.KeinRecht, Entscheide(rechte, "A-1001.pdf", "ff", art: Dokumentart.Angebot, bestand: Beleg).Befund);
+            Assert.Equal(Ablagebefund.KeinRecht, Ablageregeln.PruefeEntfernen(Beleg, "falsch", rechte)?.Befund);
+            Assert.Equal(Ablagebefund.KeinRecht, Ablageregeln.PruefeArt(Beleg, Dokumentart.Sonstiges, "falsch", rechte, [Beleg])?.Befund);
+            Assert.Equal(Ablagebefund.Ungueltig, Ablageregeln.PruefeArt(Mail, Dokumentart.Angebot, "falsch", rechte, [Mail])?.Befund);
+        }
+        Assert.DoesNotContain(Dokumentart.Angebot, Ablageregeln.Waehlbar);
+    }
+
+    [Fact]
+    public void Beleg_ablegen_ist_wiederholbar_und_haengt_nicht_von_anderen_Dokumenten_ab()
+    {
+        Assert.Equal((Ablagebefund.Angelegt, Dokumentart.Angebot), (Entscheide(Offen, "A-1001.pdf", "ee", art: Dokumentart.Angebot, max: 0).Befund, Entscheide(Offen, "A-1001.pdf", "ee", art: Dokumentart.Angebot).Art));
+        Assert.Equal((Ablagebefund.Vorhanden, Beleg.Id), Kurz(Entscheide(Offen, "A-1001.pdf", "ee", art: Dokumentart.Angebot, bestand: Beleg)));
+        // Die Vorprüfung ohne Prüfsumme lässt das wiederholte Ablegen durch.
+        Assert.Contains(Entscheide(Offen, "A-1001.pdf", null, art: Dokumentart.Angebot, bestand: Beleg).Befund, new[] { Ablagebefund.Angelegt, Ablagebefund.NeueVersion });
+        // Dieselbe Datei als gewöhnliches Dokument gilt nicht als abgelegter Beleg; gleicher Name wird nicht still zur Version.
+        var kopie = Beleg with { Id = Guid.NewGuid(), Art = Dokumentart.Sonstiges, Dateiname = "kopie.pdf" };
+        Assert.Equal(Ablagebefund.Angelegt, Entscheide(Offen, "A-1001.pdf", "ee", art: Dokumentart.Angebot, bestand: kopie).Befund);
+        Assert.Equal(Ablagebefund.Konflikt, Entscheide(Offen, "kopie.pdf", "ff", art: Dokumentart.Angebot, bestand: kopie).Befund);
+        Assert.Equal((Ablagebefund.Ungueltig, "datei"), (Entscheide(Offen, "A.docx", "ee", art: Dokumentart.Angebot).Befund, Entscheide(Offen, "A.docx", "ee", art: Dokumentart.Angebot).Feld));
+    }
 }

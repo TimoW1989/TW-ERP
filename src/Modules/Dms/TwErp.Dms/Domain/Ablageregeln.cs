@@ -24,6 +24,12 @@ internal static class Ablageregeln
     /// <summary>Beschreibt das Teil: an einem freigegebenen Index nicht mehr still austauschbar (Leitplanken F2, F3).</summary>
     public static bool BeschreibtTeil(Dokumentart art) => art is Dokumentart.Zeichnung or Dokumentart.Step;
 
+    /// <summary>Ausgegebener Beleg: unveränderlich, für jeden und in jedem Zustand des Objekts.</summary>
+    public static bool IstBeleg(Dokumentart art) => art is Dokumentart.Angebot;
+
+    /// <summary>Arten, die ein Benutzer vergeben darf.</summary>
+    public static IReadOnlyList<Dokumentart> Waehlbar { get; } = [.. Enum.GetValues<Dokumentart>().Where(a => !IstBeleg(a))];
+
     /// <param name="sha256">null vor dem Empfang: Die Festschreibung bleibt dann offen, denn genau dieselbe Datei ist immer zulässig.</param>
     public static Entscheidung Entscheide(Ablageauftrag auftrag, string dateiname, string? sha256, Objektrechte objekt, IReadOnlyList<Bestand> bestand, int maxJeObjekt)
     {
@@ -34,6 +40,12 @@ internal static class Ablageregeln
         if (GrundFehler(auftrag.Grund, pflicht: false) is { } zuLang)
         {
             return new(Ablagebefund.Ungueltig, Feld: "grund", Meldung: zuLang);
+        }
+
+        var beleg = auftrag.Art is { } gewuenscht && IstBeleg(gewuenscht);
+        if (beleg && !dateiname.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            return new(Ablagebefund.Ungueltig, Feld: "datei", Meldung: "Ein Beleg wird als PDF abgelegt.");
         }
 
         Bestand? ziel;
@@ -59,15 +71,22 @@ internal static class Ablageregeln
         }
         else
         {
-            if (sha256 is not null && bestand.FirstOrDefault(b => b.Sha256 == sha256) is { } gleiche)
+            // Dieselbe Datei als gewöhnliches Dokument ersetzt den Beleg nicht: sie wäre änderbar.
+            if (sha256 is not null && bestand.FirstOrDefault(b => b.Sha256 == sha256 && (!beleg || IstBeleg(b.Art))) is { } gleiche)
             {
                 return new(Ablagebefund.Vorhanden, gleiche.Id, gleiche.Art);
             }
             ziel = bestand.FirstOrDefault(b => GleicherName(b, dateiname));
         }
 
+        // Vor dem Empfang offen lassen: Genau dieselbe Datei ist „schon vorhanden“, ein wiederholtes Ablegen schadet also nicht.
+        if (sha256 is not null && ziel is not null && (beleg || IstBeleg(ziel.Art)))
+        {
+            return IstBeleg(ziel.Art) ? Unveraenderlich(ziel) : new(Ablagebefund.Konflikt, Meldung: $"{ziel.Dateiname} liegt hier schon als gewöhnliches Dokument. Bitte zuerst entfernen.");
+        }
+
         var art = ziel?.Art ?? auftrag.Art ?? Dateiname.Artvorschlag(dateiname);
-        if (ziel is null && bestand.Count >= maxJeObjekt)
+        if (ziel is null && !beleg && bestand.Count >= maxJeObjekt)
         {
             return new(Ablagebefund.Ungueltig, Feld: "datei", Meldung: $"{objekt.Bezeichnung} hat schon {bestand.Count} Dokumente; mehr als {maxJeObjekt} sind nicht vorgesehen.");
         }
@@ -94,6 +113,14 @@ internal static class Ablageregeln
         {
             return new(Ablagebefund.Ungueltig, Feld: "grund", Meldung: zuLang);
         }
+        if (IstBeleg(dokument.Art))
+        {
+            return Unveraenderlich(dokument);
+        }
+        if (IstBeleg(neu))
+        {
+            return new(Ablagebefund.Ungueltig, Feld: "art", Meldung: $"Die Dokumentart {Text(neu)} vergibt nur das System.");
+        }
         // Sonst ließe sich die Zeichnung erst umwidmen und dann ohne Spur ersetzen.
         return BeschreibtTeil(dokument.Art) || (BeschreibtTeil(neu) && bestand.Any(b => b.Id != dokument.Id && b.Art == neu))
             ? Festschreibung(objekt, grund, BeschreibtTeil(dokument.Art) ? dokument.Art : neu)
@@ -106,6 +133,10 @@ internal static class Ablageregeln
         if (!objekt.Entfernen)
         {
             return new(Ablagebefund.KeinRecht, Meldung: $"{objekt.Bezeichnung}: Dokumente entfernen dürfen Sie hier nicht.");
+        }
+        if (IstBeleg(dokument.Art))
+        {
+            return Unveraenderlich(dokument);
         }
         if (GrundFehler(grund, pflicht: true) is { } fehler)
         {
@@ -120,6 +151,9 @@ internal static class Ablageregeln
         Dokumentart.EMail => "E-Mail",
         _ => art.ToString(),
     };
+
+    private static Entscheidung Unveraenderlich(Bestand beleg) =>
+        new(Ablagebefund.KeinRecht, Meldung: $"{beleg.Dateiname} ist ein ausgegebener Beleg und bleibt unverändert.");
 
     private static Entscheidung? Festschreibung(Objektrechte objekt, string? grund, Dokumentart art)
     {
