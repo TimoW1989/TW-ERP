@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { abweichungen, abweichungText, alternativeZu, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, gemeinsamerNachlass, gerechneteZeile, hauptpositionen, mitNachlass, mitZaehlweise, neueMenge, neuePosition, neuerZuschnitt, unfertig, weitereMenge, type Angebot, type Mengenzeile, type PositionFormular } from './angebot'
+import { abweichungen, abweichungText, alternativeZu, bestellbar, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, gemeinsamerNachlass, gerechneteZeile, hauptpositionen, mitNachlass, mitZaehlweise, neueMenge, neuePosition, neuerZuschnitt, unfertig, weitereMenge, type Angebot, type Mengenzeile, type PositionFormular } from './angebot'
 import { positionAus } from './angebotAnlegen'
 import { seitencode } from './pfad'
 import { berechtigungFuer, hrefFor, parseHash, routeForTcode, type Route } from './router'
@@ -10,7 +10,7 @@ export const angebot = (mengen: Mengenzeile[]): Angebot => ({
   id: 'a1', nummer: '2000001', versionsnummer: 1, status: 'Entwurf', partner: '100001', kunde: 'Demokunde', anfrage: 1000001, kundenreferenz: null, betreuer: null, angebotsdatum: '2027-01-12', gueltigBis: '2027-02-11', sprache: 'de', anfragedatum: '2027-01-08', betreuerTelefon: null, betreuerEMail: null, waehrung: 'EUR',
   anschrift: 'Demokunde\nOrt', kopftext: 'Vorgabe', kopftextEigen: false, fusstext: 'Eigen', fusstextEigen: true,
   positionen: [{ id: 'p1', nummer: 10, art: 'Kalkulation', anfrageposition: 1, artikel: 'Z-1', index: 'B', zeichnungsnummer: 'Z-1', kundenSachnummer: null, bezeichnung: 'Buchse', text: null, lieferzeitAt: 15, kalkulation: 7, kalkulationsversion: 1, preisgrund: null, mengen, neuer: null, hinweise: [], werkstoff: 'C45 (1.0503)', oberflaeche: null, gewichtKg: 0.15, bezeichnungEn: null, beistellung: false, eigentum: null, bezug: null, zaehlweise: 'Normal', zaehlt: true, nachkalkulation: null, sorte: null, farbe: null, rezyklat: null, laengeMm: null, breiteMm: null, staerkeMm: null, ausgangsdickeMm: null, dickentoleranzMm: null, masstoleranzMm: null, kante: null, belegzeilen: [], abweichungen: [] }],
-  positionssumme: 916, zuschlaege: [], zuschlagVerdeckt: false, summe: { netto: 916, staffel: false, angebotswert: 916, steuer: null, endbetrag: null }, steuersatz: null, abweichung: { nachlaesse: 0, groesste: null, aufschlaege: 0, ohneKalkulation: 0 }, freigabe: { gruende: [], sperrt: false }, hinweise: [], beleg: null,
+  positionssumme: 916, zuschlaege: [], zuschlagVerdeckt: false, summe: { netto: 916, staffel: false, angebotswert: 916, steuer: null, endbetrag: null }, steuersatz: null, abweichung: { nachlaesse: 0, groesste: null, aufschlaege: 0, ohneKalkulation: 0 }, freigabe: { gruende: [], sperrt: false, status: 'Keine', geaendert: [], angefordertVon: null, angefordertAm: null, bitte: null, entschiedenVon: null, entschiedenAm: null, text: null, darfEntscheiden: false, hindernis: null }, abgelaufen: false, nachfassenAm: null, nachfassungen: [], abschluss: null, hinweise: [], beleg: null,
   belegfaehig: true, ausgegebenVon: null, ausgegebenAm: null, versandweg: null, versendetVon: null, versendetAm: null, aenderungsgrund: null, verwerfungsgrund: null, versionen: [], erstelltVon: 'x', geaendertAm: '2027-01-12T08:00:00Z', version: 3,
 })
 
@@ -137,5 +137,23 @@ describe('Adressen und Transaktionscodes', () => {
     expect(berechtigungFuer({ page: 'angebot', nummer: '1' })).toBe('angebot.angebot.sehen')
     expect(seitencode({ page: 'angebote' }, () => false)).toBe('VA23')
     expect(seitencode({ page: 'angebote' }, () => true)).toBe('VA22')
+  })
+})
+
+describe('Abschluss', () => {
+  it('bietet nur an, was sich einzeln bestellen lässt: mit Preis, Einmalkosten kommen mit ihrem Teil', () => {
+    const a = angebot([zeile({})])
+    const p = a.positionen[0]
+    if (!p) throw new Error('Position fehlt')
+    const positionen = [p, { ...p, id: 'p2', nummer: 20, art: 'Einmalkosten' as const, bezug: 'p1' }, { ...p, id: 'p3', nummer: 30, art: 'Einmalkosten' as const, bezug: null }, { ...p, id: 'p4', nummer: 40, art: 'Text' as const, mengen: [] }, { ...p, id: 'p5', nummer: 50, mengen: [zeile({ preis: null })] }]
+    expect(bestellbar({ positionen }).map((x) => x.nummer)).toEqual([10, 30])
+  })
+  it('kennt VA25 und OVA2', () => {
+    for (const [code, route] of [['VA25', { page: 'angebote-nachfassen' }], ['OVA2', { page: 'angebote-einstellen' }]] as [string, Route][]) {
+      expect(routeForTcode(code)).toEqual(route)
+      expect(parseHash(hrefFor(route))).toEqual(route)
+      expect(seitencode(route, () => true)).toBe(code)
+      expect(berechtigungFuer(route)).toBe('angebot.angebot.sehen')
+    }
   })
 })

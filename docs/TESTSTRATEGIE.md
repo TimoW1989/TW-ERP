@@ -600,7 +600,7 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Migration vom Stand 2026.12.23 mit Daten | `PreisePflegeDatenbankTests` „Migration_von…“ |
 | Preisrunde über 200 Listen mit 50.000 Zeilen: höchstens 80 Befehle, je Liste höchstens doppelt so lange wie bei 20 Listen im selben Lauf | `PreisePflegeDatenbankTests` „Volle_Listen…“ |
 
-## Angebote (`angebot`, Paket V, 1 und 2)
+## Angebote (`angebot`, Paket V, 1 bis 3)
 
 | Kriterium | Test |
 |---|---|
@@ -618,6 +618,11 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Fristzahl der Leitungsübersicht = Treffer der gefilterten Liste | `AngebotDatenbankTests` „Fristen…“ |
 | Zuschnitt am Telefon mit gezählten Eingaben und Klicks; Zeichnungsteil, Zuschnitt und Alternative | `e2e/angebot-telefon.spec.ts` |
 | Verträge `IAnfragemappe`, `KalkulationInfo`, `KundeInfo` | `VertragTests`, `AngebotDatenbankTests` „Vertraege…“ |
+| Freigabegrenzen je einen Cent darunter, genau und darüber (10.000,00 €, 5 %, Preisgrenze, 500,00 €), von Hand gerechnet; Verschlechterung hebt die Freigabe auf, Verbesserung nicht | `FreigabeTests` |
+| Ausgeben gesperrt bis zur Freigabe; Vier-Augen auch für Administratoren; Preisgrenze in keiner Antwort und keinem Protokoll; Freigabe gegen gleichzeitige Änderung | `AngebotDatenbankTests` (`AngebotAbschlussDatenbankTests.cs`) |
+| Fristen in Arbeitstagen, Staffelwahl, Absage je Position, Bestellwert, Statusfolge | `AbschlussTests` |
+| Annahme mit Warnungen, doppelte Bestellung, Preisvereinbarung, Anfrage folgt dem Angebot, Vertrag `IAngebotAnnahme`, Migration mit Daten | `AngebotDatenbankTests` (`AngebotAbschlussDatenbankTests.cs`) |
+| Vertrieb → Freigeber → Vertrieb; Versand, Nachfassen, Bestellung, Preisvereinbarung; Absage und Wieder öffnen | `e2e/angebot-abschluss.spec.ts`, `Abschlussdialoge.test.tsx`; axe und Bilder über `e2e/angebot-abschluss-ansichten.ts` |
 | Weg Anfrage bis PDF, Tastatur, Konflikt, Rolle; axe und Bilder hell/dunkel, auch 1280 px | `angebot.test.ts`, `Angebotspositionen.test.tsx`, `e2e/angebot.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/angebot.visual.ts` (Ansichten in `e2e/angebot-ansichten.ts`) |
 
 ## Datenbankverbindungen und unerwartete Fehler

@@ -1,0 +1,294 @@
+using System.Globalization;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using TwErp.Angebot.Contracts;
+using TwErp.Angebot.Domain;
+using TwErp.Kalkulation.Contracts;
+using TwErp.Kernel.Data;
+using TwErp.Kernel.Kalender;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Material.Contracts;
+using TwErp.Partner.Contracts;
+
+namespace TwErp.Angebot.Persistenz;
+
+/// <summary>
+/// Versand, Annahme und Absage mit dem, was daraus folgt: Nachfasstermine, Ereignis, Stand der Anfrage. Die Annahme ist zugleich der Vertrag für den Auftrag; VA22 geht denselben Weg.
+/// </summary>
+internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dienste, IBerechtigungen rechte, Angebotsdienst dienst, Angebotspreise preise) : IAngebotAnnahme
+{
+    private const string Was = AngebotEintrag.Art;
+
+    public IReadOnlyDictionary<string, string> Absagegruende { get; } = Abschlussregeln.Absagegruende.ToDictionary(g => g.Schluessel, g => g.Text);
+
+    // ---- Versand und Nachfassen ----
+
+    /// <summary>Tag, der um Arbeitstage versetzt ist; ohne Betriebskalender zählen Montag bis Freitag.</summary>
+    public async Task<DateOnly> ArbeitstagAsync(DateOnly ab, int tage, CancellationToken ct)
+    {
+        if (dienste.GetService<IBetriebskalender>() is { } kalender)
+        {
+            return await kalender.ArbeitstagAsync(ab, tage, ct);
+        }
+        for (var rest = Math.Abs(tage); rest > 0;)
+        {
+            ab = ab.AddDays(Math.Sign(tage));
+            rest -= ab.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? 0 : 1;
+        }
+        return ab;
+    }
+
+    /// <summary>Termine zum Nachfassen und Ereignis; der Aufrufer hat den Status gesetzt und sichert.</summary>
+    public async Task VersendetAsync(AngebotEintrag a, CancellationToken ct)
+    {
+        var e = await dienst.EinstellungAsync(ct);
+        a.NachfassenAm = e.NachfassenNachVersand > 0 ? await ArbeitstagAsync(Angebotsdienst.Heute(), e.NachfassenNachVersand, ct) : null;
+        a.ErinnernAb = await ArbeitstagAsync(a.GueltigBis, -e.NachfassenVorAblauf, ct);
+        db.Veroeffentlichen(new AngebotVersendet(a.Nummer, a.Versionsnummer, a.Anfrage, a.Partner, Teile(a, _ => true)));
+    }
+
+    private static List<Angebotsteil> Teile(AngebotEintrag a, Func<PositionEintrag, bool> welche) =>
+        [.. a.Geordnet.Where(p => p.Art != Angebotspositionsart.Text && welche(p)).Select(p => new Angebotsteil(p.Nummer, p.Artikel, p.ArtikelIndex, p.Kalkulation, p.Kalkulationsversion))];
+
+    /// <summary>
+    /// Die Anfrage folgt dem Angebot; nach dem Sichern aufrufen. „Verloren“ erst, wenn kein anderes Angebot zu ihr läuft oder angenommen ist. Hat sie jemand schon anders abgeschlossen, bleibt sie so.
+    /// </summary>
+    public async Task AnfrageMeldenAsync(AngebotEintrag a, CancellationToken ct)
+    {
+        if (a.Anfrage is not { } anfrage || dienste.GetService<IAnfrageabschluss>() is not { } mappen)
+        {
+            return;
+        }
+        var verloren = a.Status == Angebotsstatus.Abgesagt;
+        if (verloren && await db.Angebote.AnyAsync(x => x.Anfrage == anfrage && x.Id != a.Id && x.Status != Angebotsstatus.Abgeloest && x.Status != Angebotsstatus.Verworfen && x.Status != Angebotsstatus.Abgesagt, ct))
+        {
+            return;
+        }
+        await mappen.MeldenAsync(anfrage, verloren ? Mappenstatus.Verloren : Mappenstatus.Angeboten, verloren ? a.Absagegrund : null, verloren ? a.Absagetext : null, ct);
+    }
+
+    // ---- Annahme ----
+
+    internal static List<Angebotsposten> Posten(AngebotEintrag a) =>
+        [.. a.Geordnet.Where(p => p.Art != Angebotspositionsart.Text).Select(p => new Angebotsposten(p.Id, p.Nummer, p.Art == Angebotspositionsart.Einmalkosten, p.Zaehlweise, p.BezugId,
+            [.. a.Zeilen(p).Where(z => z.Preis is not null).Select(z => new Annahmestufe(z.Menge, z.Einheit, z.Preis!.Value, z.Preiseinheit))]))];
+
+    /// <summary>Was sich seit dem Angebot geändert hat; je Warnung entscheidet ein Mensch mit Grund.</summary>
+    public async Task<List<Annahmewarnung>> WarnungenAsync(AngebotEintrag a, CancellationToken ct)
+    {
+        var heute = Angebotsdienst.Heute();
+        List<Annahmewarnung> l = [];
+        if (Angebotsregeln.Abgelaufen(a.GueltigBis, heute))
+        {
+            l.Add(new("abgelaufen", $"Das Angebot galt nur bis {Angebotstext.Tag(a.GueltigBis)}."));
+        }
+        if (a.Partner is { } partner && dienste.GetService<IKundenAuskunft>() is { } kunden && await kunden.PruefeAsync(partner, Vorhaben.Auftrag, ct) is { Zulaessigkeit: not Zulaessigkeit.Frei } befund)
+        {
+            l.Add(new("sperre", befund.Meldung ?? "Der Kunde ist für Aufträge gesperrt."));
+        }
+        var artikel = dienste.GetService<IArtikelAuskunft>() is { } stamm ? (await stamm.LesenAsync([.. a.Positionen.Select(p => p.Artikel).OfType<string>().Distinct()], ct)).ToDictionary(x => x.Nummer, StringComparer.Ordinal) : [];
+        foreach (var p in a.Geordnet)
+        {
+            if (p.Artikel is { } nr && artikel.GetValueOrDefault(nr) is { } info && Angebotsdienst.NeuererIndex(p, info) is { } index)
+            {
+                l.Add(new($"index:{p.Nummer}:{index}", $"Zur Zeichnung gibt es Index {index}; angeboten ist Index {p.ArtikelIndex}.", p.Nummer));
+            }
+            var zeilen = a.Zeilen(p);
+            if (p.Art == Angebotspositionsart.Kalkulation && p.Kalkulation is { } k && dienste.GetService<IKalkulationAuskunft>() is { } auskunft && await auskunft.FreigegebeneAsync(k, ct) is { } neu && neu.Version > p.Kalkulationsversion)
+            {
+                // Ohne Recht auf Kalkulationen erfährt der Benutzer nur, dass es eine neuere gibt.
+                var text = await dienst.NeuerAsync(p, zeilen, ct);
+                if (text is not { PreiseGleich: true })
+                {
+                    l.Add(new(string.Create(CultureInfo.InvariantCulture, $"preis:{p.Nummer}:{neu.Version}"), $"Neuer Preisstand: {text?.Text ?? $"neuere Version {neu.Version} der Kalkulation verfügbar"}.", p.Nummer));
+                }
+            }
+            foreach (var z in Angebotspreise.HatListenpreis(p) ? zeilen : [])
+            {
+                if (await preise.AenderungAsync(a, p, z, heute, ct) is { } text)
+                {
+                    l.Add(new($"preis:{p.Nummer}:{heute:yyyyMMdd}", $"Neuer Preisstand: {text}", p.Nummer));
+                    break;
+                }
+            }
+        }
+        return l;
+    }
+
+    public async Task<Annahmeergebnis> AnnehmenAsync(Annahmeauftrag auftrag, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(auftrag);
+        if (!await rechte.HatAsync(AngebotBerechtigungen.Abschliessen, ct))
+        {
+            return Ohne(Annahmeausgang.KeinRecht);
+        }
+        var a = await db.Angebote.Include(x => x.Positionen).Include(x => x.Mengenzeilen).AsSplitQuery().FirstOrDefaultAsync(x => x.Nummer == auftrag.Nummer && x.Versionsnummer == auftrag.Version, ct);
+        return a is null ? Ohne(Annahmeausgang.NichtGefunden, $"Das Angebot {Angebotsregeln.Kennung(auftrag.Nummer, auftrag.Version)} gibt es nicht.") : await AnnehmenAsync(a, auftrag, a.Version, ct);
+    }
+
+    private static Annahmeergebnis Ohne(Annahmeausgang ausgang, string? meldung = null) => new(ausgang, meldung, new Dictionary<string, string>(), [], [], false);
+
+    /// <param name="gelesen">Stand, den der Benutzer gesehen hat.</param>
+    public async Task<Annahmeergebnis> AnnehmenAsync(AngebotEintrag a, Annahmeauftrag auftrag, int gelesen, CancellationToken ct)
+    {
+        var nummer = Angebotsregeln.Leer(auftrag.Bestellnummer);
+        var besteller = Angebotsregeln.Leer(auftrag.Besteller);
+        var befund = Abschlussregeln.Annahme(Posten(a), [.. auftrag.Positionen.Select(p => new Bestellwunsch(p.Position, p.Menge))]);
+        if (a.Status is Angebotsstatus.Angenommen or Angebotsstatus.TeilweiseAngenommen)
+        {
+            var dieselbe = Abschlussregeln.Bestellschluessel(nummer) == Abschlussregeln.Bestellschluessel(a.Bestellnummer) && (nummer is not null || (besteller == a.Besteller && auftrag.Bestelldatum == a.Bestelldatum))
+                && befund.Fehler.Count == 0 && befund.Bestellt.Select(b => (b.Id, (decimal?)b.Menge)).ToHashSet().SetEquals(a.Positionen.Where(p => p.Antwort == Positionsantwort.Bestellt).Select(p => (p.Id, p.BestellteMenge)));
+            return dieselbe ? new(Annahmeausgang.Vorhanden, null, new Dictionary<string, string>(), [], Angenommen(a), a.Status == Angebotsstatus.TeilweiseAngenommen)
+                : Ohne(Annahmeausgang.NichtMoeglich, $"Angebot {a.Kennung} ist schon {Angebotsregeln.Text(a.Status)}, mit {(a.Bestellnummer is { } alt ? $"Bestellung {alt}" : "einer Bestellung am Telefon")} vom {(a.Bestelldatum is { } tag ? Angebotstext.Tag(tag) : "–")}.");
+        }
+        if (!Angebotsregeln.Offen(a.Status))
+        {
+            return Ohne(Annahmeausgang.NichtMoeglich, $"Angebot {a.Kennung} ist {Angebotsregeln.Text(a.Status)}. Annehmen lässt sich nur ein ausgegebenes oder versendetes.");
+        }
+        var fehler = Fehler(auftrag, nummer, besteller, befund, a);
+        if (fehler.Count > 0)
+        {
+            return new(Annahmeausgang.Ungueltig, string.Join(" ", fehler.Values.Distinct()), fehler, [], [], false);
+        }
+        var bestellt = befund.Bestellt.ToDictionary(b => b.Id);
+        var nummern = befund.Bestellt.Select(b => (int?)b.Nummer).ToHashSet();
+        var warnungen = (await WarnungenAsync(a, ct)).Where(w => w.Position is null || nummern.Contains(w.Position)).ToList();
+        var entscheidung = Angebotsregeln.Leer(auftrag.Entscheidung);
+        if (warnungen.Count > 0 && (entscheidung is null || warnungen.Exists(w => !auftrag.GeseheneWarnungen.Contains(w.Schluessel))))
+        {
+            return new(Annahmeausgang.EntscheidungNoetig, "Bitte die Warnungen prüfen und sagen, warum die Bestellung trotzdem angenommen wird.", new Dictionary<string, string>(), warnungen, [], false);
+        }
+
+        foreach (var p in a.Positionen)
+        {
+            if (bestellt.TryGetValue(p.Id, out var b))
+            {
+                (p.Antwort, p.BestellteMenge, p.BestellteStufe, p.Absagegrund, p.Absagetext) = (Positionsantwort.Bestellt, b.Menge, b.Stufe.Menge, null, null);
+            }
+            else if (befund.NichtBestellt.Contains(p.Id) && p.Antwort != Positionsantwort.Abgesagt)
+            {
+                (p.Antwort, p.Absagegrund, p.Absagetext) = (Positionsantwort.Abgesagt, auftrag.Restgrund, Angebotsregeln.Leer(auftrag.Resttext));
+            }
+        }
+        (a.Status, a.Bestellart, a.Bestellnummer, a.Bestelldatum, a.Besteller) = (befund.Vollstaendig ? Angebotsstatus.Angenommen : Angebotsstatus.TeilweiseAngenommen, auftrag.Telefonisch ? Bestellart.Telefonisch : Bestellart.Schriftlich, nummer, auftrag.Bestelldatum, besteller);
+        (a.Bestelldokument, a.Bestelldokumentversion, a.Entscheidung, a.NachfassenAm) = (auftrag.Dokument, auftrag.Dokument is null ? null : auftrag.Dokumentversion ?? 1, warnungen.Count > 0 ? entscheidung : null, null);
+        (a.AbgeschlossenVon, a.AbgeschlossenAm) = (dienst.Benutzername, DateTimeOffset.UtcNow);
+        if (warnungen.Count > 0)
+        {
+            Aenderungsprotokoll.Hinweis(db, Was, a.Kennung, $"Angenommen trotz Warnung. {string.Join(" ", warnungen.Select(w => w.Position is { } nr ? $"Position {nr}: {w.Text}" : w.Text))} Grund: {entscheidung}");
+        }
+        db.Veroeffentlichen(new AngebotAngenommen(a.Nummer, a.Versionsnummer, a.Anfrage, a.Partner, !befund.Vollstaendig, Teile(a, p => bestellt.ContainsKey(p.Id))));
+        if (!await SichernAsync(a, gelesen, ct))
+        {
+            return Ohne(Annahmeausgang.Konflikt, "Das Angebot wurde inzwischen geändert.");
+        }
+        await AnfrageMeldenAsync(a, ct);
+        return new(Annahmeausgang.Angenommen, null, new Dictionary<string, string>(), warnungen, Angenommen(a), !befund.Vollstaendig);
+    }
+
+    private static Dictionary<string, string> Fehler(Annahmeauftrag auftrag, string? nummer, string? besteller, Annahmebefund befund, AngebotEintrag a)
+    {
+        var fehler = befund.Fehler.ToDictionary(f => f.Key == 0 ? "positionen" : string.Create(CultureInfo.InvariantCulture, $"position.{f.Key}"), f => f.Value);
+        if (nummer is null && !auftrag.Telefonisch)
+        {
+            fehler["bestellnummer"] = "Bitte die Bestellnummer des Kunden eintragen oder „Am Telefon bestellt“ wählen.";
+        }
+        else if (nummer?.Length > Angebotsregeln.ReferenzMaxLaenge)
+        {
+            fehler["bestellnummer"] = $"Höchstens {Angebotsregeln.ReferenzMaxLaenge} Zeichen.";
+        }
+        if (auftrag.Telefonisch && besteller is null)
+        {
+            fehler["besteller"] = "Bitte eintragen, wer bestellt hat.";
+        }
+        else if (besteller?.Length > Angebotsregeln.NameMaxLaenge)
+        {
+            fehler["besteller"] = $"Höchstens {Angebotsregeln.NameMaxLaenge} Zeichen.";
+        }
+        if (auftrag.Bestelldatum == default)
+        {
+            fehler["bestelldatum"] = "Bitte das Datum der Bestellung eintragen.";
+        }
+        else if (auftrag.Bestelldatum > Angebotsdienst.Heute())
+        {
+            fehler["bestelldatum"] = "Das Datum liegt in der Zukunft.";
+        }
+        else if (auftrag.Bestelldatum < a.Angebotsdatum)
+        {
+            fehler["bestelldatum"] = $"Das Angebot ist vom {Angebotstext.Tag(a.Angebotsdatum)}, die Bestellung kann nicht älter sein.";
+        }
+        if (Angebotsregeln.Leer(auftrag.Entscheidung)?.Length > Angebotsregeln.GrundMaxLaenge)
+        {
+            fehler["entscheidung"] = $"Höchstens {Angebotsregeln.GrundMaxLaenge} Zeichen.";
+        }
+        if (befund.Fehler.Count == 0 && a.Positionen.Any(p => befund.NichtBestellt.Contains(p.Id) && p.Antwort != Positionsantwort.Abgesagt))
+        {
+            foreach (var (feld, text) in Abschlussregeln.Grundfehler(auftrag.Restgrund, auftrag.Resttext))
+            {
+                fehler[feld == "grund" ? "restgrund" : "resttext"] = feld == "grund" ? "Bitte wählen, warum der Kunde den Rest nicht bestellt." : text;
+            }
+        }
+        return fehler;
+    }
+
+    private static List<AngenommenePosition> Angenommen(AngebotEintrag a) =>
+        [.. a.Geordnet.Where(p => p.Antwort == Positionsantwort.Bestellt).Select(p => (P: p, Z: a.Zeilen(p).First(z => z.Menge == p.BestellteStufe)))
+            .Select(x => new AngenommenePosition(x.P.Nummer, x.P.Bezeichnung, x.P.Artikel, x.P.ArtikelIndex, x.P.BestellteMenge!.Value, x.Z.Einheit, x.Z.Preis!.Value, x.Z.Preiseinheit,
+                Preisrechnung.Positionswert(x.Z.Preis!.Value, x.P.BestellteMenge.Value, x.Z.Preiseinheit), x.Z.Menge, x.P.LieferzeitAt, x.P.Kalkulation, x.P.Kalkulationsversion,
+                x.Z.Menge == x.P.BestellteMenge ? null : $"Angeboten waren {Angebotstext.Zahl(x.Z.Menge)}; es gilt der Preis dieser Stufe."))];
+
+    // ---- Absage ----
+
+    /// <summary>Sagt einzelne Positionen oder das ganze Angebot ab. Ist danach nichts mehr offen, ist es das ganze.</summary>
+    /// <param name="nummern">null = alle.</param>
+    /// <returns>Unbekannte Nummern; leer = übernommen, der Aufrufer sichert.</returns>
+    public IReadOnlyList<int> Absagen(AngebotEintrag a, IReadOnlyList<int>? nummern, string grund, string? text)
+    {
+        var posten = a.Positionen.Where(p => p.Art != Angebotspositionsart.Text).ToList();
+        if (nummern is not null && nummern.Where(n => !posten.Exists(p => p.Nummer == n)).ToList() is { Count: > 0 } unbekannt)
+        {
+            return unbekannt;
+        }
+        foreach (var p in posten.Where(p => nummern is null ? p.Antwort is null : nummern.Contains(p.Nummer)))
+        {
+            (p.Antwort, p.Absagegrund, p.Absagetext) = (Positionsantwort.Abgesagt, grund, text);
+        }
+        // Einmalkosten, deren Teil abgesagt ist, und Wunschpositionen halten das Angebot nicht offen.
+        bool Offen(PositionEintrag p) => p.Antwort is null && p.Zaehlweise != Zaehlweise.Optional && !(p.Art == Angebotspositionsart.Einmalkosten && p.BezugId is { } b && posten.Exists(x => x.Id == b));
+        if (!posten.Exists(Offen))
+        {
+            (a.Status, a.Absagegrund, a.Absagetext, a.NachfassenAm, a.AbgeschlossenVon, a.AbgeschlossenAm) = (Angebotsstatus.Abgesagt, grund, text, null, dienst.Benutzername, DateTimeOffset.UtcNow);
+            db.Veroeffentlichen(new AngebotAbgesagt(a.Nummer, a.Versionsnummer, a.Anfrage, a.Partner, grund, Teile(a, _ => true)));
+        }
+        return [];
+    }
+
+    /// <summary>Nimmt Annahme oder Absage zurück. Was schon als Preis vereinbart ist, bleibt; dafür gibt es VK19.</summary>
+    public void Oeffnen(AngebotEintrag a, string grund)
+    {
+        var war = Angebotsregeln.Text(a.Status);
+        foreach (var p in a.Positionen)
+        {
+            p.Zuruecksetzen();
+        }
+        (a.Status, a.Bestellart, a.Bestellnummer, a.Bestelldatum, a.Besteller) = (a.VersendetAm is null ? Angebotsstatus.Freigegeben : Angebotsstatus.Versendet, null, null, null, null);
+        (a.Bestelldokument, a.Bestelldokumentversion, a.Absagegrund, a.Absagetext, a.Entscheidung, a.AbgeschlossenVon, a.AbgeschlossenAm) = (null, null, null, null, null, null, null);
+        Aenderungsprotokoll.Hinweis(db, Was, a.Kennung, $"War {war}, wieder geöffnet: {grund}");
+        db.Veroeffentlichen(new AngebotGeoeffnet(a.Nummer, a.Versionsnummer, a.Anfrage, a.Partner));
+    }
+
+    private async Task<bool> SichernAsync(AngebotEintrag a, int gelesen, CancellationToken ct)
+    {
+        a.GeaendertAm = DateTimeOffset.UtcNow;
+        Antworten.NaechsteVersion(db, a, gelesen);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return false;
+        }
+    }
+}

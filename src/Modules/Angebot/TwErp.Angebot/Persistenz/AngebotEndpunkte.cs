@@ -56,18 +56,22 @@ internal static class AngebotEndpunkte
         .Mit("angebotsdatum", a => a.Angebotsdatum)
         .Mit("gueltigBis", a => a.GueltigBis)
         .Mit("angebotswert", a => a.Angebotswert)
+        .Mit("versendetAm", a => a.VersendetAm, a => a.VersendetAm == null)
+        .Mit("nachfassenAm", a => a.NachfassenAm ?? a.ErinnernAb, a => a.NachfassenAm == null && a.ErinnernAb == null)
         .Mit("geaendertAm", a => a.GeaendertAm);
 
     // ---- Lesen ----
 
     /// <summary>Versionen seitenweise; ohne <paramref name="status"/> nur laufende. <paramref name="anfrage"/>: Angebote zu dieser Anfrage in jedem Status.</summary>
-    private static async Task<IResult> Suchen([AsParameters] Listenanfrage anfragen, Angebotsstatus? status, int? anfrage, string? kunde, Faelligkeit? faellig, string? bei, AngebotDbContext db,
+    private static async Task<IResult> Suchen([AsParameters] Listenanfrage anfragen, Angebotsstatus? status, int? anfrage, string? kunde, Faelligkeit? faellig, string? bei, Nachfassfilter? nachfassen, AngebotDbContext db,
         IServiceProvider dienste, TimeProvider zeit, CancellationToken ct)
     {
         var alle = db.Angebote.AsNoTracking();
         var nummern = anfragen.NurNummern;
         var abfrage = nummern.Count > 0 ? alle.Where(a => nummern.Contains(a.Nummer)) : alle;
-        abfrage = status is { } s ? abfrage.Where(a => a.Status == s)
+        var heute = Angebotsdienst.Heute();
+        abfrage = nachfassen is { } ansicht ? Ansicht(abfrage, ansicht, heute)
+            : status is { } s ? abfrage.Where(a => a.Status == s)
             : anfrage is null && nummern.Count == 0 ? abfrage.Where(a => a.Status == Angebotsstatus.Entwurf || a.Status == Angebotsstatus.Freigegeben || a.Status == Angebotsstatus.Versendet) : abfrage;
         if (anfrage is { } n)
         {
@@ -84,8 +88,21 @@ internal static class AngebotEndpunkte
             abfrage = abfrage.Where(Suchfilter.InSpalte<AngebotEintrag>(wort, a => a.Suche));
         }
         return Results.Ok(await abfrage.SeiteAsync(alle, anfragen, Sortierung, q => q.Select(a => new AngebotZeile(a.Id, a.Nummer, a.Versionsnummer, a.Kunde, a.Partner, a.Anfrage, a.Kundenreferenz, a.Status, a.Angebotsdatum,
-            a.GueltigBis, a.Netto, a.Angebotswert, a.Waehrung, a.Betreuer, a.GeaendertAm)), ct));
+            a.GueltigBis, a.Netto, a.Angebotswert, a.Waehrung, a.Betreuer, a.GeaendertAm,
+            a.VersendetAm, a.Status == Angebotsstatus.Versendet ? a.NachfassenAm ?? (a.Nachfassungen.Any(n => n.Tag >= a.ErinnernAb) ? null : a.ErinnernAb) : null,
+            (a.Status == Angebotsstatus.Freigegeben || a.Status == Angebotsstatus.Versendet) && a.GueltigBis < heute,
+            a.Status == Angebotsstatus.Versendet && (a.NachfassenAm <= heute || (a.ErinnernAb <= heute && !a.Nachfassungen.Any(n => n.Tag >= a.ErinnernAb))), a.Freigabe,
+            a.Nachfassungen.OrderByDescending(n => n.Zeit).Select(n => n.Text).FirstOrDefault(), a.Nachfassungen.Max(n => (DateTimeOffset?)n.Zeit))), ct));
     }
+
+    private static IQueryable<AngebotEintrag> Ansicht(IQueryable<AngebotEintrag> abfrage, Nachfassfilter ansicht, DateOnly heute) => ansicht switch
+    {
+        Nachfassfilter.Faellig => Nachfassaufgabe.Faellige(abfrage, heute),
+        Nachfassfilter.NichtVersendet => abfrage.Where(a => a.Status == Angebotsstatus.Freigegeben),
+        Nachfassfilter.Abgelaufen => abfrage.Where(a => (a.Status == Angebotsstatus.Freigegeben || a.Status == Angebotsstatus.Versendet) && a.GueltigBis < heute),
+        Nachfassfilter.Freigabe => abfrage.Where(a => a.Status == Angebotsstatus.Entwurf && a.Freigabe == Freigabestatus.Angefordert),
+        _ => abfrage.Where(a => a.Status == Angebotsstatus.Freigegeben || a.Status == Angebotsstatus.Versendet),
+    };
 
     /// <summary>Genannte Version, sonst die neueste, die nicht verworfen ist.</summary>
     private static async Task<IResult> NachNummer(string nummer, int? version, AngebotDbContext db, Angebotsdienst dienst, CancellationToken ct) =>
@@ -98,7 +115,7 @@ internal static class AngebotEndpunkte
         await db.Angebote.AsNoTracking().Include(a => a.Positionen).Include(a => a.Mengenzeilen).AsSplitQuery().FirstOrDefaultAsync(a => a.Id == id, ct) is { } a
             ? Results.Ok(await dienst.AusgabeAsync(a, ct)) : Antworten.NichtGefunden(Was, id);
 
-    private static Task<AngebotEintrag?> LadeAsync(AngebotDbContext db, Guid id, CancellationToken ct) =>
+    internal static Task<AngebotEintrag?> LadeAsync(AngebotDbContext db, Guid id, CancellationToken ct) =>
         db.Angebote.Include(a => a.Positionen).Include(a => a.Mengenzeilen).AsSplitQuery().FirstOrDefaultAsync(a => a.Id == id, ct);
 
     // ---- Anlegen ----
@@ -158,6 +175,7 @@ internal static class AngebotEndpunkte
             Angebotsdatum = heute,
             GueltigBis = Angebotsregeln.GueltigBis(heute, einstellung.GueltigkeitTage),
             ErstelltVon = dienst.Benutzername,
+            Bearbeiter = [dienst.Benutzername],
             ErstelltAm = jetzt,
             GeaendertAm = jetzt,
             Version = 1,
@@ -259,6 +277,7 @@ internal static class AngebotEndpunkte
 
     private static async Task<IResult> FertigAsync(AngebotDbContext db, AngebotEintrag a, int gelesen, Angebotsdienst dienst, CancellationToken ct)
     {
+        await dienst.FreigabeNachAenderungAsync(a, ct);
         a.GeaendertAm = DateTimeOffset.UtcNow;
         Antworten.NaechsteVersion(db, a, gelesen);
         return await Antworten.SichernAsync(db, Was, ct) ?? Results.Ok(await dienst.AusgabeAsync(a, ct));
@@ -401,6 +420,8 @@ internal static class AngebotEndpunkte
             FusstextEigen = vorlage.FusstextEigen,
             Steuersatz = Angebotsdienst.Steuersatz(einstellung, vorlage.Steuerfall),
             Aenderungsgrund = Angebotsregeln.Leer(e.Grund),
+            // Die Preise stammen von ihnen allen; eine Freigabe geht dagegen nicht mit.
+            Bearbeiter = [.. vorlage.Bearbeiter.Append(dienst.Benutzername).Distinct()],
             ErstelltVon = dienst.Benutzername,
             ErstelltAm = jetzt,
             GeaendertAm = jetzt,
@@ -542,7 +563,7 @@ internal static class AngebotEndpunkte
     /// Ausgeben: prüfen, PDF erzeugen, ablegen, Version festschreiben. Der Status wird zuerst gesetzt und gesperrt; scheitert die Ablage, bleibt alles beim
     /// Entwurf. Ein zweiter Versuch legt dasselbe PDF nicht noch einmal ab.
     /// </summary>
-    private static async Task<IResult> Ausgeben(Guid id, Versionseingabe e, AngebotDbContext db, IAktuellerBenutzer benutzer, Angebotsdienst dienst, IServiceProvider dienste, CancellationToken ct)
+    private static async Task<IResult> Ausgeben(Guid id, Versionseingabe e, AngebotDbContext db, IAktuellerBenutzer benutzer, Angebotsdienst dienst, Freigabedienst freigabe, IServiceProvider dienste, CancellationToken ct)
     {
         var a = await LadeAsync(db, id, ct);
         if (Unveraenderlich(a, id, e.Version) is { } problem)
@@ -552,6 +573,13 @@ internal static class AngebotEndpunkte
         if (Angebotsdienst.Fehlendes(a!, Angebotsdienst.Heute()) is { Count: > 0 } fehlend)
         {
             return Results.Problem(title: "Angebot noch nicht vollständig", detail: string.Join(" ", fehlend), statusCode: StatusCodes.Status400BadRequest);
+        }
+        // Geprüft wird der Stand, der gleich ausgegeben wird; eine gleichzeitige Änderung scheitert unten an der Version.
+        var (gruende, schlechter, sperrt) = await freigabe.PruefeAsync(a!, await dienst.EinstellungAsync(ct), ct);
+        if (sperrt)
+        {
+            return Results.Problem(title: "Freigabe nötig", detail: $"{string.Join("; ", gruende.Select(g => g.Text))}.{(schlechter.Count > 0 ? $" Die bisherige Freigabe gilt nicht mehr: {string.Join("; ", schlechter)}." : "")} Eine zweite Person muss das Angebot freigeben.",
+                statusCode: StatusCodes.Status409Conflict, extensions: new Dictionary<string, object?> { ["freigabe"] = a!.Freigabe });
         }
         Vorhabenbefund? befund = null;
         if (a!.Partner is { } partner && dienste.GetService<IKundenAuskunft>() is { } kunden && (befund = await kunden.PruefeAsync(partner, Vorhaben.Angebot, ct)).Zulaessigkeit == Zulaessigkeit.Gesperrt)
@@ -602,7 +630,7 @@ internal static class AngebotEndpunkte
     }
 
     /// <summary>„Versendet“ bestätigt ein Mensch mit Weg und Empfänger. Erst damit sind die früheren Versionen abgelöst.</summary>
-    private static async Task<IResult> Versendet(Guid id, VersandEingabe e, AngebotDbContext db, Angebotsdienst dienst, CancellationToken ct)
+    private static async Task<IResult> Versendet(Guid id, VersandEingabe e, AngebotDbContext db, Angebotsdienst dienst, Abschlussdienst abschluss, CancellationToken ct)
     {
         if (await LadeAsync(db, id, ct) is not { } a)
         {
@@ -638,7 +666,15 @@ internal static class AngebotEndpunkte
             (alt.Status, alt.GeaendertAm) = (Angebotsstatus.Abgeloest, jetzt);
             Antworten.NaechsteVersion(db, alt, alt.Version);
         }
-        return await FertigAsync(db, a, e.Version, dienst, ct);
+        await abschluss.VersendetAsync(a, ct);
+        a.GeaendertAm = jetzt;
+        Antworten.NaechsteVersion(db, a, e.Version);
+        if (await Antworten.SichernAsync(db, Was, ct) is { } konflikt)
+        {
+            return konflikt;
+        }
+        await abschluss.AnfrageMeldenAsync(a, ct);
+        return Results.Ok(await dienst.AusgabeAsync(a, ct));
     }
 
     private static async Task<IResult> Aenderungen(Guid id, AngebotDbContext db, IBerechtigungen rechte, CancellationToken ct) =>
@@ -647,7 +683,7 @@ internal static class AngebotEndpunkte
             : Antworten.NichtGefunden(Was, id);
 
     /// <summary>404, 409 (kein Entwurf mehr) oder 409 (Version veraltet); null = darf geändert werden.</summary>
-    private static IResult? Unveraenderlich(AngebotEintrag? a, Guid id, int version) =>
+    internal static IResult? Unveraenderlich(AngebotEintrag? a, Guid id, int version) =>
         a is null ? Antworten.NichtGefunden(Was, id)
         : !Angebotsregeln.Aenderbar(a.Status) ? Antworten.InVerwendung(Was, $"Version {a.Kennung} ist {Angebotsregeln.Text(a.Status)} und unveränderlich. Änderungen gehen über eine neue Version.", "ist kein Entwurf mehr")
         : a.Version != version ? Antworten.Konflikt(Was, a.Version)

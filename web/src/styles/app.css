@@ -1497,6 +1497,11 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-va-ohne { display: flex; align-items: flex-start; gap: var(--space-3); }
 .tw-va-ohne > .tw-field { flex: 0 1 420px; }
 .tw-va-ohne > .tw-btn { margin-top: calc(var(--text-caption-line) + var(--space-1)); }
+.tw-va-wahl { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.tw-va-wahl > .tw-label { padding: 0 0 var(--space-1); }
+.tw-va-wahl .tw-caption { margin: 0; padding-left: var(--space-5); }
+.tw-va-stufen { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.tw-va-bestellzeile { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3); align-items: start; }
 .tw-vk-angebot { align-self: flex-start; }
 .tw-va-vorgabe { align-self: flex-start; }
 .tw-va-summe { display: flex; flex-direction: column; gap: var(--space-2); }

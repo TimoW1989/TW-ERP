@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react'
 import { Aenderungen } from '../components/Aenderungen'
+import { Absagedialog, Annahmedialog, Freigabedialog, Nachfassdialog, Vereinbarungsdialog } from '../components/angebot/Abschlussdialoge'
+import { Antwortkarte, Freigabehinweis, Nachfasskarte } from '../components/angebot/Abschlusskarten'
 import { Angebotspositionen } from '../components/angebot/Angebotspositionen'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
@@ -11,8 +13,8 @@ import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { Partnerwahl } from '../components/partner/Partnerwahl'
 import { StatusBadge } from '../components/StatusBadge'
 import {
-  abweichungen, angebotsbezug, angebotskennung, ANGEBOTSSTATUS, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, getAngebot, getAngebotAenderungen, getAngebotsstamm, gibAus, holeAnfrageposition, holeKundendaten, holePreise,
-  holeNeueKalkulation, meldeVersand, neueAngebotsversion, rechne, updateAngebot, VERSANDWEG, verwirfAngebot, vorschauUrl, type Angebot, type AngebotFormular, type Angebotsstamm, type Belegsprache, type Feldfehler, type Versandweg,
+  abweichungen, angebotsbezug, angebotskennung, ANGEBOTSSTATUS, entscheideFreigabe, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, getAngebot, getAngebotAenderungen, getAngebotsstamm, gibAus, holeAnfrageposition, holeKundendaten, holePreise,
+  holeNeueKalkulation, meldeVersand, neueAngebotsversion, oeffneWieder, rechne, updateAngebot, VERSANDWEG, verwirfAngebot, vorschauUrl, type Angebot, type AngebotFormular, type Angebotsstamm, type Belegsprache, type Feldfehler, type Versandweg,
 } from '../lib/angebot'
 import { ApiError, fehlertext, type FehlendeAngabe } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
@@ -50,7 +52,7 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
   const [fehler, setFehler] = useState<Feldfehler>({})
   const [meldung, setMeldung] = useState<Meldung | null>(null)
   const [laeuft, setLaeuft] = useState(false)
-  const [versand, setVersand] = useState(false)
+  const [dialog, setDialog] = useState<'versand' | 'freigabe' | 'nachfassen' | 'annahme' | 'absage' | 'vereinbarung' | null>(null)
   const [stand, setStand] = useState(0)
 
   const uebernimm = useCallback((x: Angebot) => { setA(x); laden(formularAus(x)); setVorschau(null); setFehler({}) }, [laden])
@@ -142,7 +144,12 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
     if (!x) return
     const fehlt = x.hinweise.filter((h) => h.art === 'Fehlt')
     if (fehlt.length > 0) { setMeldung({ tone: 'negative', title: 'Angebot noch nicht vollständig.', text: fehlt.map((h) => h.text).join(' '), fehlend: fehlt.map((h) => ({ text: h.text, sprungziel: h.sprungziel ?? null })) }); return }
-    const pruefen = [...x.freigabe.gruende.map((g) => `${g}: bitte vorher absprechen`), ...x.hinweise.filter((h) => h.art === 'Warnung').map((h) => h.text)]
+    if (x.freigabe.sperrt) {
+      if (x.freigabe.status === 'Angefordert') setMeldung({ tone: 'information', title: 'Das Angebot wartet auf die Freigabe.', text: 'Sobald jemand entschieden hat, steht eine Aufgabe auf der Startseite.' })
+      else setDialog('freigabe')
+      return
+    }
+    const pruefen = x.hinweise.filter((h) => h.art === 'Warnung').map((h) => h.text)
     if (!(await bestaetige({ titel: `Angebot ${angebotskennung(x)} ausgeben?`, text: `${x.belegfaehig ? 'Das PDF wird erzeugt und bei den Dokumenten abgelegt. ' : ''}Danach ist diese Version unveränderlich.`, aktion: 'Ausgeben', ton: 'normal', ...(pruefen.length > 0 ? { liste: { titel: 'Vorher prüfen', zeilen: pruefen } } : {}) }))) return
     try {
       const y = await gibAus(x)
@@ -172,13 +179,36 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
       setMeldung({ tone: 'positive', title: `Entwurf ${angebotskennung(x)} verworfen.`, text: '' })
     } catch (e) { melde(e, 'Nicht verworfen.') }
   })
+  /** Freigeben oder zurückgeben; gilt immer dem gesicherten Stand, den der Server zuletzt gezeigt hat. */
+  const entscheide = (ja: boolean) => einmal(async () => {
+    if (!a) return
+    const grund = ja ? null : await frageText({ titel: `Angebot ${angebotskennung(a)} zurückgeben`, text: 'Wer die Freigabe angefordert hat, bekommt den Grund als Aufgabe.', aktion: 'Zurückgeben', feld: 'Was muss sich ändern?', maxLength: 200 })
+    if (ja ? !(await bestaetige({ titel: `Angebot ${angebotskennung(a)} freigeben?`, text: 'Danach lässt es sich ausgeben. Wird ein Preis gesenkt, gilt die Freigabe nicht mehr.', aktion: 'Freigeben', ton: 'normal', liste: { titel: 'Grund für die Freigabe', zeilen: a.freigabe.gruende } })) : grund === null) return
+    try {
+      const x = await entscheideFreigabe(a, ja, grund)
+      uebernimm(x)
+      setMeldung({ tone: 'positive', title: ja ? `Angebot ${angebotskennung(x)} freigegeben.` : `Angebot ${angebotskennung(x)} zurückgegeben.`, text: `${x.freigabe.angefordertVon ?? 'Die Bearbeitung'} bekommt eine Aufgabe.` })
+    } catch (e) { melde(e, 'Nicht entschieden.') }
+  })
+  const oeffne = () => einmal(async () => {
+    if (!a) return
+    const grund = await frageText({ titel: `Angebot ${angebotskennung(a)} wieder öffnen`, text: 'Bestellung oder Absage wird zurückgenommen, das Angebot wartet wieder auf Antwort. Schon vereinbarte Preise bleiben und lassen sich in VK19 beenden.', aktion: 'Wieder öffnen', ton: 'normal', feld: 'Grund', maxLength: 200 })
+    if (grund === null) return
+    try {
+      const x = await oeffneWieder(a, grund)
+      uebernimm(x)
+      setMeldung({ tone: 'positive', title: `Angebot ${angebotskennung(x)} ist wieder offen.`, text: '' })
+    } catch (e) { melde(e, 'Nicht geöffnet.') }
+  })
+  /** Dialog fertig: neuen Stand zeigen und sagen, was geschehen ist. */
+  const fertig = (titel: (x: Angebot) => string, text: (x: Angebot) => string = () => '') => (x: Angebot) => { setDialog(null); uebernimm(x); schliesseSeitenmeldung(); setMeldung({ tone: 'positive', title: titel(x), text: text(x) }) }
   const setzeZurueck = async () => {
     if (a && geaendert && (await bestaetige({ titel: 'Änderungen zurücknehmen?', text: 'Das Angebot steht dann wieder wie zuletzt gesichert.', aktion: 'Zurücknehmen' }))) { uebernimm(a); setMeldung(null) }
   }
 
   const liste: Route = { page: 'angebote', ...(nurAnzeigen ? { nurAnzeigen } : {}) }
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
-    if (e.defaultPrevented || versand) return
+    if (e.defaultPrevented || dialog) return
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void sichern() }
     else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void gebeAus() }
     else if (e.key === 'F3') { e.preventDefault(); onOpen(liste) }
@@ -220,6 +250,11 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
   const abweichung = zeige ? abweichungen(zeige) : ''
   const preise = darf('angebot.preis.aendern')
   const schreibt = aendern && !nurAnzeigen
+  const abschliessen = darf('angebot.angebot.abschliessen') && !nurAnzeigen
+  const beimKunden = a?.status === 'Freigegeben' || a?.status === 'Versendet'
+  const bestellt = a?.status === 'Angenommen' || a?.status === 'TeilweiseAngenommen'
+  const entscheidet = Boolean(a?.freigabe.darfEntscheiden) && !geaendert && !nurAnzeigen
+  const zuAbbruch = () => setDialog(null)
 
   return (
     <div className="tw-objpage">
@@ -240,11 +275,16 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
             </p>
           ) : null}
           <div className="tw-objhead-actions tw-objhead-actions-start">
-            {a && !nurLesen && ausgeben ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft} onClick={() => void gebeAus()}>Ausgeben <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></button> : null}
+            {entscheidet ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft} onClick={() => void entscheide(true)}>Freigeben</button> : null}
+            {entscheidet ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void entscheide(false)}>Zurückgeben …</button> : null}
+            {a && !nurLesen && ausgeben && !entscheidet ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft || (a.freigabe.status === 'Angefordert' && !geaendert)} onClick={() => void gebeAus()}>{zeige?.freigabe.sperrt ? 'Freigabe anfordern' : 'Ausgeben'} <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></button> : null}
             {a && !nurLesen ? <button type="button" className={`tw-btn${ausgeben ? '' : ' tw-btn-emphasized'}`} disabled={laeuft || !geaendert} onClick={() => void sichern()}>Sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
             {a?.status === 'Entwurf' && a.belegfaehig ? (geaendert && !nurLesen ? <button type="button" className="tw-btn" disabled={laeuft} onClick={zeigeVorschau}>Sichern und Vorschau</button> : <a className="tw-btn" href={vorschauUrl(a)} target="_blank" rel="noreferrer">Vorschau</a>) : null}
             {pdf ? <a className="tw-btn tw-btn-emphasized" href={pdf} target="_blank" rel="noreferrer">PDF öffnen</a> : null}
-            {a?.status === 'Freigegeben' && ausgeben ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => setVersand(true)}>Versendet …</button> : null}
+            {a?.status === 'Freigegeben' && ausgeben ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => setDialog('versand')}>Versendet …</button> : null}
+            {beimKunden && abschliessen ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => setDialog('annahme')}>Bestellung …</button> : null}
+            {beimKunden && abschliessen ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => setDialog('absage')}>Absage …</button> : null}
+            {(bestellt || a?.status === 'Abgesagt') && abschliessen ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void oeffne()}>Wieder öffnen …</button> : null}
             {lebend && schreibt ? (entwurf ? <a className="tw-btn" href={hrefFor({ page: 'angebot', nummer: a.nummer, version: entwurf.versionsnummer })}>Zum Entwurf {entwurf.versionsnummer}</a> : <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void legeVersionAn()}>Neue Version</button>) : null}
             {nachkalkuliert && schreibt && !entwurf ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void legeVersionAn(true)}>Neue Version mit neuer Kalkulation</button> : null}
             {a && nurAnzeigen && aendern && a.status === 'Entwurf' ? <a className="tw-btn" href={hrefFor({ page: 'angebot', nummer: a.nummer, version: a.versionsnummer })}>Ändern</a> : null}
@@ -329,8 +369,10 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
                 {abweichung ? <p className="tw-va-abweichung">{abweichung}</p> : <p className="tw-caption">Kein Nachlass, kein Preis von Hand.</p>}
                 {gerechnet?.fehler ? <p className="tw-msg tw-msg-error" role="status">Noch nicht gerechnet: {gerechnet.fehler}</p> : null}
               </div>
-              {zeige.freigabe.gruende.length > 0 && a.status === 'Entwurf' ? <MessageStrip tone="warning" title="Freigabe absprechen.">{zeige.freigabe.gruende.join('; ')}. Das Programm sperrt das Ausgeben noch nicht.</MessageStrip> : null}
+              <Freigabehinweis a={zeige} ungesichert={geaendert && !nurLesen} />
             </Card>
+            <Antwortkarte a={a} onVereinbaren={bestellt && abschliessen && a.partner && darf('preise.vereinbarung.aendern') ? () => setDialog('vereinbarung') : undefined} />
+            <Nachfasskarte a={a} onNachfassen={beimKunden && abschliessen ? () => setDialog('nachfassen') : undefined} />
             {zeige.hinweise.length > 0 ? (
               <Card title="Vor dem Ausgeben" id="card-va-hinweise">
                 <ul className="tw-list-plain">
@@ -359,9 +401,14 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
           </div>
         </div>
       ) : null}
-      {versand && a ? (
-        <Versanddialog a={a} onAbbruch={() => setVersand(false)} onFertig={(x) => { setVersand(false); uebernimm(x); setMeldung({ tone: 'positive', title: `Angebot ${angebotskennung(x)} ist als versendet gemeldet.`, text: x.anfrage ? 'Die Anfrage bitte in KA22 auf „Angeboten“ setzen.' : '' }) }} />
+      {dialog === 'versand' && a ? (
+        <Versanddialog a={a} onAbbruch={zuAbbruch} onFertig={fertig((x) => `Angebot ${angebotskennung(x)} ist als versendet gemeldet.`, (x) => [x.anfrage ? 'Die Anfrage steht jetzt auf „Angeboten“.' : '', x.nachfassenAm ? `Nachfassen am ${formatDate(x.nachfassenAm)}.` : ''].filter(Boolean).join(' '))} />
       ) : null}
+      {dialog === 'freigabe' && a ? <Freigabedialog a={a} onAbbruch={zuAbbruch} onFertig={fertig((x) => `Freigabe für Angebot ${angebotskennung(x)} angefordert.`, () => 'Sobald jemand entschieden hat, steht eine Aufgabe auf der Startseite.')} /> : null}
+      {dialog === 'nachfassen' && a ? <Nachfassdialog a={a} onAbbruch={zuAbbruch} onFertig={fertig(() => 'Notiz festgehalten.', (x) => (x.nachfassenAm ? `Nächster Termin: ${formatDate(x.nachfassenAm)}.` : ''))} /> : null}
+      {dialog === 'annahme' && a ? <Annahmedialog a={a} onAbbruch={zuAbbruch} onFertig={fertig((x) => `Bestellung zu Angebot ${angebotskennung(x)} erfasst.`, (x) => (x.partner && darf('preise.vereinbarung.aendern') ? '„Preise vereinbaren …“ schreibt die Preise für weitere Bestellungen fest.' : ''))} /> : null}
+      {dialog === 'absage' && a ? <Absagedialog a={a} onAbbruch={zuAbbruch} onFertig={fertig((x) => (x.status === 'Abgesagt' ? `Angebot ${angebotskennung(x)} ist abgesagt.` : 'Absage festgehalten; der Rest des Angebots bleibt offen.'))} /> : null}
+      {dialog === 'vereinbarung' && a ? <Vereinbarungsdialog a={a} onAbbruch={zuAbbruch} onFertig={(nummern) => { setDialog(null); setMeldung({ tone: 'positive', title: nummern.length === 1 ? 'Preis vereinbart.' : `${nummern.length} Preise vereinbart.`, text: `${nummern.join(', ')} in VK19.` }) }} /> : null}
     </div>
   )
 }

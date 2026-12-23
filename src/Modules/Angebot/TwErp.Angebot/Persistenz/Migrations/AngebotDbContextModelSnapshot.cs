@@ -30,6 +30,25 @@ namespace TwErp.Angebot.Persistenz.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("AbgeschlossenAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("abgeschlossen_am");
+
+                    b.Property<string>("AbgeschlossenVon")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("abgeschlossen_von");
+
+                    b.Property<string>("Absagegrund")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("absagegrund");
+
+                    b.Property<string>("Absagetext")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("absagetext");
+
                     b.Property<string>("Aenderungsgrund")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
@@ -77,6 +96,38 @@ namespace TwErp.Angebot.Persistenz.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("ausgegeben_von");
 
+                    b.PrimitiveCollection<string[]>("Bearbeiter")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("bearbeiter");
+
+                    b.Property<string>("Bestellart")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("bestellart");
+
+                    b.Property<DateOnly?>("Bestelldatum")
+                        .HasColumnType("date")
+                        .HasColumnName("bestelldatum");
+
+                    b.Property<Guid?>("Bestelldokument")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bestelldokument");
+
+                    b.Property<int?>("Bestelldokumentversion")
+                        .HasColumnType("integer")
+                        .HasColumnName("bestelldokumentversion");
+
+                    b.Property<string>("Besteller")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("besteller");
+
+                    b.Property<string>("Bestellnummer")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("bestellnummer");
+
                     b.Property<string>("Betreuer")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
@@ -113,6 +164,15 @@ namespace TwErp.Angebot.Persistenz.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("endbetrag");
 
+                    b.Property<string>("Entscheidung")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("entscheidung");
+
+                    b.Property<DateOnly?>("ErinnernAb")
+                        .HasColumnType("date")
+                        .HasColumnName("erinnern_ab");
+
                     b.Property<DateTimeOffset>("ErstelltAm")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("erstellt_am");
@@ -122,6 +182,48 @@ namespace TwErp.Angebot.Persistenz.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("erstellt_von");
+
+                    b.Property<string>("Freigabe")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("freigabe");
+
+                    b.Property<DateTimeOffset?>("FreigabeAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("freigabe_am");
+
+                    b.Property<DateTimeOffset?>("FreigabeAngefordertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("freigabe_angefordert_am");
+
+                    b.Property<string>("FreigabeAngefordertVon")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("freigabe_angefordert_von");
+
+                    b.Property<Guid?>("FreigabeAngefordertVonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("freigabe_angefordert_von_id");
+
+                    b.Property<string>("FreigabeBitte")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("freigabe_bitte");
+
+                    b.Property<string>("FreigabeText")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("freigabe_text");
+
+                    b.Property<string>("FreigabeVon")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("freigabe_von");
+
+                    b.Property<string>("Freigabestand")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("freigabestand");
 
                     b.Property<string>("Fusstext")
                         .HasMaxLength(6000)
@@ -170,6 +272,10 @@ namespace TwErp.Angebot.Persistenz.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)")
                         .HasColumnName("mandant_nummer");
+
+                    b.Property<DateOnly?>("NachfassenAm")
+                        .HasColumnType("date")
+                        .HasColumnName("nachfassen_am");
 
                     b.Property<decimal?>("Netto")
                         .HasPrecision(18, 2)
@@ -318,10 +424,19 @@ namespace TwErp.Angebot.Persistenz.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("endbetrag_ausweisen");
 
+                    b.Property<decimal?>("FreigabeAbFreiemPreis")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("freigabe_ab_freiem_preis");
+
                     b.Property<decimal>("FreigabeAbNachlass")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("freigabe_ab_nachlass");
+
+                    b.Property<int>("FreigabeAbTagen")
+                        .HasColumnType("integer")
+                        .HasColumnName("freigabe_ab_tagen");
 
                     b.Property<decimal>("FreigabeAbWert")
                         .HasPrecision(18, 2)
@@ -342,6 +457,14 @@ namespace TwErp.Angebot.Persistenz.Migrations
                         .HasColumnType("character varying(10)")
                         .HasColumnName("mandant_nummer");
 
+                    b.Property<int>("NachfassenNachVersand")
+                        .HasColumnType("integer")
+                        .HasColumnName("nachfassen_nach_versand");
+
+                    b.Property<int>("NachfassenVorAblauf")
+                        .HasColumnType("integer")
+                        .HasColumnName("nachfassen_vor_ablauf");
+
                     b.Property<decimal>("Steuersatz")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)")
@@ -351,6 +474,10 @@ namespace TwErp.Angebot.Persistenz.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("integer")
                         .HasColumnName("version");
+
+                    b.Property<bool>("VierAugen")
+                        .HasColumnType("boolean")
+                        .HasColumnName("vier_augen");
 
                     b.HasKey("Id")
                         .HasName("pk_einstellung");
@@ -435,11 +562,60 @@ namespace TwErp.Angebot.Persistenz.Migrations
                     b.ToTable("mengenzeile", "angebot");
                 });
 
+            modelBuilder.Entity("TwErp.Angebot.Persistenz.NachfassungEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AngebotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("angebot_id");
+
+                    b.Property<DateOnly>("Tag")
+                        .HasColumnType("date")
+                        .HasColumnName("tag");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("text");
+
+                    b.Property<string>("Von")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("von");
+
+                    b.Property<DateTimeOffset>("Zeit")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("zeit");
+
+                    b.HasKey("Id")
+                        .HasName("pk_nachfassung");
+
+                    b.HasIndex("AngebotId", "Zeit")
+                        .HasDatabaseName("ix_nachfassung_angebot_id_zeit");
+
+                    b.ToTable("nachfassung", "angebot");
+                });
+
             modelBuilder.Entity("TwErp.Angebot.Persistenz.PositionEintrag", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<string>("Absagegrund")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("absagegrund");
+
+                    b.Property<string>("Absagetext")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("absagetext");
 
                     b.Property<int?>("Anfrageposition")
                         .HasColumnType("integer")
@@ -452,6 +628,11 @@ namespace TwErp.Angebot.Persistenz.Migrations
                     b.Property<Guid>("AngebotId")
                         .HasColumnType("uuid")
                         .HasColumnName("angebot_id");
+
+                    b.Property<string>("Antwort")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("antwort");
 
                     b.Property<string>("Art")
                         .IsRequired()
@@ -482,6 +663,16 @@ namespace TwErp.Angebot.Persistenz.Migrations
                     b.Property<bool>("Beistellung")
                         .HasColumnType("boolean")
                         .HasColumnName("beistellung");
+
+                    b.Property<decimal?>("BestellteMenge")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("bestellte_menge");
+
+                    b.Property<decimal?>("BestellteStufe")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("bestellte_stufe");
 
                     b.Property<string>("Bezeichnung")
                         .IsRequired()
@@ -809,6 +1000,16 @@ namespace TwErp.Angebot.Persistenz.Migrations
                         .HasConstraintName("fk_mengenzeile_position_position_id");
                 });
 
+            modelBuilder.Entity("TwErp.Angebot.Persistenz.NachfassungEintrag", b =>
+                {
+                    b.HasOne("TwErp.Angebot.Persistenz.AngebotEintrag", null)
+                        .WithMany("Nachfassungen")
+                        .HasForeignKey("AngebotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_nachfassung_angebot_angebot_id");
+                });
+
             modelBuilder.Entity("TwErp.Angebot.Persistenz.PositionEintrag", b =>
                 {
                     b.HasOne("TwErp.Angebot.Persistenz.AngebotEintrag", null)
@@ -822,6 +1023,8 @@ namespace TwErp.Angebot.Persistenz.Migrations
             modelBuilder.Entity("TwErp.Angebot.Persistenz.AngebotEintrag", b =>
                 {
                     b.Navigation("Mengenzeilen");
+
+                    b.Navigation("Nachfassungen");
 
                     b.Navigation("Positionen");
                 });

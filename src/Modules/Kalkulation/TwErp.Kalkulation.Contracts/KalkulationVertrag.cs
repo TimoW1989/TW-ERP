@@ -178,6 +178,17 @@ public interface IAnfragemappe
     Task<Mappeninfo?> LesenAsync(int nummer, CancellationToken ct = default);
 }
 
+/// <summary>
+/// Meldet den Ausgang des Angebots an die Anfrage (Kommando von <c>kalkulation</c>): Das Angebot steht in der Schichtfolge darüber, die Anfrage kann es nicht selbst abonnieren. Eigene Transaktion, nach
+/// dem Sichern des Angebots aufrufen; das Recht prüft der Aufrufer an seiner eigenen Aktion.
+/// </summary>
+public interface IAnfrageabschluss
+{
+    /// <summary>Setzt die Anfrage auf Angeboten oder Verloren. false = nichts geändert, weil es sie nicht gibt, sie schon so steht oder jemand anders sie anders abgeschlossen hat.</summary>
+    /// <param name="grund">Bei Verloren Pflicht: Schlüssel der Abschlussgründe, bei <c>Sonstiges</c> mit <paramref name="text"/>.</param>
+    Task<bool> MeldenAsync(int anfrage, Mappenstatus status, string? grund = null, string? text = null, CancellationToken ct = default);
+}
+
 /// <summary>Eine Version einer Kalkulation wurde freigegeben. Preise holt sich der Empfänger über <see cref="IKalkulationAuskunft"/>.</summary>
 /// <param name="Nummer">Kalkulationsnummer.</param>
 /// <param name="Version">Freigegebene Version; eine bisher freigegebene ist damit abgelöst.</param>

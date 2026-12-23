@@ -26,6 +26,7 @@
 //   #/preisliste-einlesen[/<nr>] → aus CSV, neu oder als neue Version, #/preislisten-druck/<nr>/<version> → Druckansicht, #/preise-aendern → Sammeländerung (VK15),
 //   #/vereinbarungen[/<nr>] → vereinbarte Preise (VK19), #/materialpreise → Einkaufspreise des Materials (VK16),
 //   #/angebote[/<nr>[/<version>]] → Angebote (VA22), #/angebote-anzeigen[/<nr>[/<version>]] (VA23), #/angebot-anlegen → aus einer Anfrage (VA21),
+//   #/angebote-nachfassen → offene Angebote (VA25), #/angebote-einstellen → Freigabegrenzen und Fristen (OVA2),
 //   #/partner[/<nr>] → Geschäftspartner (BP02), #/partner-anzeigen[/<nr>] (BP03), #/partner-anlegen (BP01), #/partner-einlesen (BP08), #/kunden-zuordnen (BP09), #/bedingungen → Zahlungs- und Lieferbedingungen (OBB8),
 //   #/aufgaben → eigener Arbeitsvorrat (SBWP), #/automatiken → Automatiken, Fristen und Eskalation (SM36), #/belegvorlagen → Briefkopf und Textbausteine (OVT1),
 //   #/firmendaten → Firmendaten, Bankverbindungen und Prüfliste der Belege (OX02); ?feld=<Feld> setzt den Fokus.
@@ -107,6 +108,8 @@ export type Route =
   /** Ohne Version die neueste, die nicht verworfen ist. */
   | { page: 'angebot'; nummer: string; version?: number; nurAnzeigen?: boolean }
   | { page: 'angebot-anlegen' }
+  | { page: 'angebote-nachfassen' }
+  | { page: 'angebote-einstellen' }
   | { page: 'partnerliste'; nurAnzeigen?: boolean }
   | { page: 'partner'; nummer: string; nurAnzeigen?: boolean }
   | { page: 'partner-anlegen' }
@@ -175,6 +178,8 @@ const FEST: Record<string, Route> = {
   '/angebote': { page: 'angebote' },
   '/angebote-anzeigen': { page: 'angebote', nurAnzeigen: true },
   '/angebot-anlegen': { page: 'angebot-anlegen' },
+  '/angebote-nachfassen': { page: 'angebote-nachfassen' },
+  '/angebote-einstellen': { page: 'angebote-einstellen' },
   '/partner': { page: 'partnerliste' },
   '/partner-anzeigen': { page: 'partnerliste', nurAnzeigen: true },
   '/partner-anlegen': { page: 'partner-anlegen' },
@@ -242,6 +247,8 @@ export const TCODES: Readonly<Record<string, Route>> = {
   VA21: { page: 'angebot-anlegen' },
   VA22: { page: 'angebote' },
   VA23: { page: 'angebote', nurAnzeigen: true },
+  VA25: { page: 'angebote-nachfassen' },
+  OVA2: { page: 'angebote-einstellen' },
   BP01: { page: 'partner-anlegen' },
   BP02: { page: 'partnerliste' },
   BP03: { page: 'partnerliste', nurAnzeigen: true },
@@ -408,6 +415,8 @@ export function hrefFor(route: Route): string {
     case 'angebote': return route.nurAnzeigen ? '#/angebote-anzeigen' : '#/angebote'
     case 'angebot': return `#/${route.nurAnzeigen ? 'angebote-anzeigen' : 'angebote'}/${encodeURIComponent(route.nummer)}${route.version ? `/${route.version}` : ''}`
     case 'angebot-anlegen': return '#/angebot-anlegen'
+    case 'angebote-nachfassen': return '#/angebote-nachfassen'
+    case 'angebote-einstellen': return '#/angebote-einstellen'
     case 'partnerliste': return route.nurAnzeigen ? '#/partner-anzeigen' : '#/partner'
     case 'partner': return `#/${route.nurAnzeigen ? 'partner-anzeigen' : 'partner'}/${encodeURIComponent(route.nummer)}`
     case 'partner-anlegen': return '#/partner-anlegen'
@@ -566,6 +575,8 @@ export function berechtigungFuer(route: Route): string | null {
     case 'preisliste-anlegen': return 'preise.liste.aendern'
     case 'preise-aendern': return 'preise.liste.freigeben'
     case 'angebote':
+    case 'angebote-nachfassen':
+    case 'angebote-einstellen':
     case 'angebot': return 'angebot.angebot.sehen'
     case 'angebot-anlegen': return 'angebot.angebot.anlegen'
     case 'partnerliste':

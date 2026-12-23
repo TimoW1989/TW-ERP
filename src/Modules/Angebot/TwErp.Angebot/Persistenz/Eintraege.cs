@@ -169,6 +169,82 @@ internal sealed class AngebotEintrag : IMandantEigen, IVersioniert
 
     public string? Verwerfungsgrund { get; set; }
 
+    // ---- Freigabe durch eine zweite Person ----
+
+    public Freigabestatus Freigabe { get; set; }
+
+    /// <summary>Anmeldenamen aller, die an dieser oder einer früheren Version gearbeitet haben; mit Vier-Augen gibt keiner von ihnen frei.</summary>
+    [NichtProtokolliert]
+    public string[] Bearbeiter { get; set; } = [];
+
+    [NichtProtokolliert]
+    public string? FreigabeAngefordertVon { get; set; }
+
+    /// <summary>Wer die Entscheidung als Aufgabe zurückbekommt.</summary>
+    [NichtProtokolliert]
+    public Guid? FreigabeAngefordertVonId { get; set; }
+
+    [NichtProtokolliert]
+    public DateTimeOffset? FreigabeAngefordertAm { get; set; }
+
+    /// <summary>Was der Freigeber wissen soll.</summary>
+    public string? FreigabeBitte { get; set; }
+
+    [NichtProtokolliert]
+    public string? FreigabeVon { get; set; }
+
+    [NichtProtokolliert]
+    public DateTimeOffset? FreigabeAm { get; set; }
+
+    /// <summary>Grund der Ablehnung oder Bemerkung zur Freigabe.</summary>
+    public string? FreigabeText { get; set; }
+
+    /// <summary>Was freigegeben ist (<see cref="Freigabefall"/>). Enthält die Preisgrenze: nie ausgeben.</summary>
+    [NichtProtokolliert]
+    public string? Freigabestand { get; set; }
+
+    // ---- Nachfassen ----
+
+    /// <summary>Nächster Termin; null = keiner offen.</summary>
+    public DateOnly? NachfassenAm { get; set; }
+
+    /// <summary>Ab hier läuft das Angebot bald ab; steht mit dem Versand fest.</summary>
+    [NichtProtokolliert]
+    public DateOnly? ErinnernAb { get; set; }
+
+    // ---- Annahme und Absage ----
+
+    public Bestellart? Bestellart { get; set; }
+
+    public string? Bestellnummer { get; set; }
+
+    public DateOnly? Bestelldatum { get; set; }
+
+    /// <summary>Wer beim Kunden bestellt hat; Pflicht bei einer Bestellung am Telefon.</summary>
+    [Feldberechtigung(PartnerFeldrechte.AnsprechpartnerSehen)]
+    public string? Besteller { get; set; }
+
+    /// <summary>Abgelegte Bestellung im Modul Dokumente (F2).</summary>
+    [NichtProtokolliert]
+    public Guid? Bestelldokument { get; set; }
+
+    [NichtProtokolliert]
+    public int? Bestelldokumentversion { get; set; }
+
+    /// <summary>Schlüssel aus <see cref="Abschlussregeln.Absagegruende"/>.</summary>
+    public string? Absagegrund { get; set; }
+
+    public string? Absagetext { get; set; }
+
+    /// <summary>Warum trotz Warnung angenommen.</summary>
+    public string? Entscheidung { get; set; }
+
+    [NichtProtokolliert]
+    public string? AbgeschlossenVon { get; set; }
+
+    [NichtProtokolliert]
+    public DateTimeOffset? AbgeschlossenAm { get; set; }
+
     [NichtProtokolliert]
     public string ErstelltVon { get; set; } = "";
 
@@ -187,6 +263,9 @@ internal sealed class AngebotEintrag : IMandantEigen, IVersioniert
     /// <summary>Alle Mengenzeilen; sie hängen für das Änderungsprotokoll am Kopf und nennen ihre Position.</summary>
     public ICollection<MengenzeileEintrag> Mengenzeilen { get; init; } = [];
 
+    /// <summary>Gespräche nach dem Versand.</summary>
+    public ICollection<NachfassungEintrag> Nachfassungen { get; init; } = [];
+
     public IEnumerable<PositionEintrag> Geordnet => Positionen.OrderBy(p => p.Nummer);
 
     public IReadOnlyList<MengenzeileEintrag> Zeilen(PositionEintrag p) => [.. Mengenzeilen.Where(m => m.PositionId == p.Id).OrderBy(m => m.Menge)];
@@ -199,12 +278,17 @@ internal sealed class AngebotEintrag : IMandantEigen, IVersioniert
             : bezug is null || bezug.Art == Angebotspositionsart.Einmalkosten ? (Zaehlweise.Normal, null) : Zaehlt(bezug);
     }
 
+    /// <summary>Siehe <see cref="Summenregel.Hoechstwert"/>.</summary>
+    public decimal Hoechstwert() => Summenregel.Hoechstwert([.. Positionen.Select(p => new Wertgruppe(p.Id, Zeilen(p).Max(z => z.Wert) ?? 0m, p.Zaehlweise, p.Art == Angebotspositionsart.Einmalkosten, p.BezugId))], Angebotswert - Summenregel.Berechne(Wertpositionen).Angebotswert);
+
+    private IEnumerable<Wertposition> Wertpositionen => Positionen.Select(p => new Wertposition([.. Zeilen(p).Select(z => z.Wert)], Zaehlt(p).Weise));
+
     public IReadOnlyList<Angebotszuschlag> Zuschlagsliste => Angebotsjson.Lies<List<Angebotszuschlag>>(Zuschlaege) ?? [];
 
     /// <summary>Summen neu rechnen; der Schnappschuss folgt immer den Zeilen und den gespeicherten Zuschlägen.</summary>
     public void Summieren()
     {
-        var s = Summenregel.Berechne(Positionen.Select(p => new Wertposition([.. Zeilen(p).Select(z => z.Wert)], Zaehlt(p).Weise)), Steuersatz, Zuschlagsliste.Sum(z => z.Betrag ?? 0m));
+        var s = Summenregel.Berechne(Wertpositionen, Steuersatz, Zuschlagsliste.Sum(z => z.Betrag ?? 0m));
         (Netto, Angebotswert, Steuer, Endbetrag) = (s.Netto, s.Angebotswert, s.Steuer, s.Endbetrag);
     }
 }
@@ -312,6 +396,42 @@ internal sealed class PositionEintrag
 
     /// <summary>Woher ein Preis von Hand kommt; Pflicht, wenn es keinen kalkulierten gibt.</summary>
     public string? Preisgrund { get; set; }
+
+    /// <summary>null = der Kunde hat dazu noch nichts gesagt.</summary>
+    public Positionsantwort? Antwort { get; set; }
+
+    public decimal? BestellteMenge { get; set; }
+
+    /// <summary>Menge der erreichten Mengenzeile; ihr Preis gilt.</summary>
+    [NichtProtokolliert]
+    public decimal? BestellteStufe { get; set; }
+
+    public string? Absagegrund { get; set; }
+
+    public string? Absagetext { get; set; }
+
+    public void Zuruecksetzen() => (Antwort, BestellteMenge, BestellteStufe, Absagegrund, Absagetext) = (null, null, null, null, null);
+}
+
+/// <summary>Tabelle <c>angebot.nachfassung</c>: Notiz zu einem Gespräch über das versendete Angebot.</summary>
+[ProtokollTeil("Nachfassen", Bezeichner = nameof(Tag))]
+internal sealed class NachfassungEintrag
+{
+    public Guid Id { get; set; }
+
+    public Guid AngebotId { get; set; }
+
+    [NichtProtokolliert]
+    public DateTimeOffset Zeit { get; set; }
+
+    [NichtProtokolliert]
+    public DateOnly Tag { get; set; }
+
+    [NichtProtokolliert]
+    public string Von { get; set; } = "";
+
+    [AuchBeimAnlegen]
+    public string Text { get; set; } = "";
 }
 
 /// <summary>Tabelle <c>angebot.mengenzeile</c>: Menge mit Preis; mehrere je Position sind Staffeln.</summary>
@@ -390,16 +510,35 @@ internal sealed class EinstellungEintrag : IMandantEigen, IVersioniert
     [AuchBeimAnlegen]
     public decimal Steuersatz { get; set; } = 19m;
 
-    /// <summary>Grenzen der Freigabe; geprüft und angezeigt, gesperrt wird ab Paket 3.</summary>
+    /// <summary>Ab hier sperrt das Ausgeben, bis eine zweite Person freigibt.</summary>
     [AuchBeimAnlegen]
     public decimal FreigabeAbWert { get; set; } = Freigabegrenzen.AbWerk.AngebotswertEuro;
 
     [AuchBeimAnlegen]
     public decimal FreigabeAbNachlass { get; set; } = Freigabegrenzen.AbWerk.NachlassProzent;
 
+    /// <summary>Preis von Hand ohne Vergleichspreis, je Mengenzeile; null = nicht prüfen.</summary>
+    [AuchBeimAnlegen]
+    public decimal? FreigabeAbFreiemPreis { get; set; } = Freigabegrenzen.AbWerk.FreierPreisEuro;
+
+    [AuchBeimAnlegen]
+    public int FreigabeAbTagen { get; set; } = Freigabegrenzen.AbWerk.GueltigkeitTage;
+
+    /// <summary>Wer am Angebot gearbeitet hat, gibt es nicht frei.</summary>
+    [AuchBeimAnlegen]
+    public bool VierAugen { get; set; } = true;
+
+    /// <summary>Arbeitstage nach dem Versand; 0 = keine erste Aufgabe.</summary>
+    [AuchBeimAnlegen]
+    public int NachfassenNachVersand { get; set; } = Nachfassregel.NachVersand;
+
+    /// <summary>Arbeitstage vor dem Ablauf.</summary>
+    [AuchBeimAnlegen]
+    public int NachfassenVorAblauf { get; set; } = Nachfassregel.VorAblauf;
+
     public DateTimeOffset GeaendertAm { get; set; }
 
     public int Version { get; set; }
 
-    public Freigabegrenzen Grenzen => new(FreigabeAbWert, FreigabeAbNachlass);
+    public Freigabegrenzen Grenzen => new(FreigabeAbWert, FreigabeAbNachlass, FreigabeAbFreiemPreis, FreigabeAbTagen);
 }

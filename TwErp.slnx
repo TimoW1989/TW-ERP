@@ -6,6 +6,7 @@
     <Project Path="src/Host/TwErp.Host/TwErp.Host.csproj" />
     <Project Path="src/Kernel/TwErp.Kernel.Data/TwErp.Kernel.Data.csproj" />
     <Project Path="src/Kernel/TwErp.Kernel/TwErp.Kernel.csproj" />
+    <Project Path="src/Modules/Angebot/TwErp.Angebot.Contracts/TwErp.Angebot.Contracts.csproj" />
     <Project Path="src/Modules/Angebot/TwErp.Angebot/TwErp.Angebot.csproj" />
     <Project Path="src/Modules/Dms/TwErp.Dms.Contracts/TwErp.Dms.Contracts.csproj" />
     <Project Path="src/Modules/Dms/TwErp.Dms/TwErp.Dms.csproj" />

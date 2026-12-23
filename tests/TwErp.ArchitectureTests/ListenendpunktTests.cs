@@ -74,6 +74,9 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/angebot/angebote/{id:guid}"] = "ein Objekt mit höchstens 600 Positionen",
         ["/api/angebot/angebote/{id:guid}/vorschau"] = "ein PDF",
         ["/api/angebot/angebote/{id:guid}/aenderungen"] = Protokoll,
+        ["/api/angebot/angebote/{id:guid}/annahme"] = "Warnungen zu einem Angebot",
+        ["/api/angebot/angebote/{id:guid}/vereinbarung"] = "eine Zeile je bestellter Position eines Angebots",
+        ["/api/angebot/absagegruende"] = Fest,
         ["/api/angebot/einstellung"] = EinObjekt,
 
         ["/api/kalkulation/{id:guid}"] = EinObjekt,

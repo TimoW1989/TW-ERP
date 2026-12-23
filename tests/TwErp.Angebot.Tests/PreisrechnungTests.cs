@@ -73,12 +73,11 @@ public class PreisrechnungTests
     }
 
     [Fact]
-    public void Beispiel_5_Preis_von_Hand_und_die_Grenze_fuenf_Prozent()
+    public void Beispiel_5_Preis_von_Hand_als_Abweichung()
     {
         // (18,32 − 17,00) ÷ 18,32 = 1,32 ÷ 18,32 = 7,205 %.
         var abweichung = Preisrechnung.Abweichung(18.32m, 17.00m)!.Value;
         Assert.Equal(7.205m, Math.Round(abweichung, 3));
-        Assert.Equal("Nachlass 7,2\u00a0% über 5\u00a0%", Assert.Single(Freigaberegel.Gruende(850m, abweichung, Freigabegrenzen.AbWerk)));
         // Aufschlag: (18,32 − 19,00) ÷ 18,32 = −3,71 %.
         Assert.Equal(-3.71m, Math.Round(Preisrechnung.Abweichung(18.32m, 19.00m)!.Value, 2));
         Assert.Null(Preisrechnung.Abweichung(null, 17m));
@@ -101,7 +100,6 @@ public class PreisrechnungTests
         // 18,32×50 = 916, 15,50×200 = 3.100, 13,80×500 = 6.900: Es zählt die größte.
         var s = Summenregel.Berechne([new([916m, 3100m, 6900m])], 19m);
         Assert.Equal(new(null, true, 6900m, null, null), s);
-        Assert.Empty(Freigaberegel.Gruende(s.Angebotswert, null, Freigabegrenzen.AbWerk));
     }
 
     [Fact]
@@ -119,15 +117,6 @@ public class PreisrechnungTests
         Assert.Equal(new(null, false, 0m, null, null), Summenregel.Berechne([new([])]));
     }
 
-    [Theory]
-    [InlineData("10000.00", "5", 0)] // Genau die Grenze braucht noch keine zweite Person.
-    [InlineData("10000.01", "5", 1)]
-    [InlineData("10000.00", "5.01", 1)]
-    [InlineData("12000", "-4", 1)]
-    [InlineData("12000", "8", 2)]
-    public void Erst_ueber_der_Grenze_braucht_es_eine_zweite_Person(string wert, string nachlass, int gruende) =>
-        Assert.Equal(gruende, Freigaberegel.Gruende(Zahl(wert), Zahl(nachlass), Freigabegrenzen.AbWerk).Count);
-
     [Fact]
     public void Beispiel_9_Gueltigkeit_dreissig_Tage()
     {
@@ -142,7 +131,10 @@ public class PreisrechnungTests
     public void Statusfolge()
     {
         var erlaubt = from von in Enum.GetValues<Angebotsstatus>() from nach in Enum.GetValues<Angebotsstatus>() where Angebotsregeln.DarfWechseln(von, nach) select $"{von}>{nach}";
-        Assert.Equal(["Entwurf>Freigegeben", "Entwurf>Verworfen", "Freigegeben>Versendet", "Freigegeben>Abgeloest", "Versendet>Abgeloest"], erlaubt);
+        // Annahme und Absage gehen auch ohne gemeldeten Versand und lassen sich zurücknehmen, untereinander aber nie.
+        Assert.Equal(["Entwurf>Freigegeben", "Entwurf>Verworfen", "Freigegeben>Versendet", "Freigegeben>Abgeloest", "Freigegeben>Angenommen", "Freigegeben>TeilweiseAngenommen", "Freigegeben>Abgesagt",
+            "Versendet>Abgeloest", "Versendet>Angenommen", "Versendet>TeilweiseAngenommen", "Versendet>Abgesagt", "Angenommen>Freigegeben", "Angenommen>Versendet",
+            "TeilweiseAngenommen>Freigegeben", "TeilweiseAngenommen>Versendet", "Abgesagt>Freigegeben", "Abgesagt>Versendet"], erlaubt);
         Assert.Equal([Angebotsstatus.Entwurf], Enum.GetValues<Angebotsstatus>().Where(Angebotsregeln.Aenderbar));
     }
 

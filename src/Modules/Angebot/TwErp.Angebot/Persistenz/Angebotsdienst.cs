@@ -16,7 +16,7 @@ namespace TwErp.Angebot.Persistenz;
 /// Füllt ein Angebot aus Mappe, Kalkulation und Kundenstamm, übernimmt Eingaben und stellt die Ausgabe zusammen. Fremde Verträge löst er optional auf (T4);
 /// Kalkulation und Mappe liest er nur, wenn der angemeldete Benutzer sie sehen darf.
 /// </summary>
-internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider dienste, IBerechtigungen rechte, IAktuellerBenutzer benutzer, Angebotsangaben angaben, Angebotspreise preise)
+internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider dienste, IBerechtigungen rechte, IAktuellerBenutzer benutzer, Angebotsangaben angaben, Angebotspreise preise, Freigabedienst freigabe)
 {
     /// <summary>Ab diesem Alter der Materialpreise weist der Entwurf darauf hin (derselbe Richtwert wie in der Kalkulation).</summary>
     public const int PreisstandAltTage = 90;
@@ -74,6 +74,9 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         return (new(T(k?.Zahlungsbedingung?.Belegtext ?? k?.Zahlungsbedingung?.Bezeichnung), T(k?.Zahlungsbedingung?.BelegtextEn)),
             new(T(k?.Lieferbedingung?.Belegtext ?? k?.Lieferbedingung?.Bezeichnung), T(k?.Lieferbedingung?.BelegtextEn)));
     }
+
+    /// <summary>Zahlungsbedingung laut Kundenstamm, deutsch und englisch; leer, wenn dort keine steht.</summary>
+    internal static IReadOnlyList<string> Zahlungsbedingungen(KundeInfo? k) => Bedingungen(k).Zahlung is var z ? [.. new[] { z.De, z.En }.OfType<string>()] : [];
 
     /// <summary>Bedingungen, die auf dem englischen Beleg wörtlich deutsch aus dem Kundenstamm stehen. Ein von Hand geschriebener Text gilt als übersetzt.</summary>
     public async Task<IReadOnlyList<string>> DeutscheBedingungenAsync(AngebotEintrag a, CancellationToken ct)
@@ -851,25 +854,52 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
                 [.. zeilen.Select(z => Zeile(z, p, einheiten, darfPreise, regeln?.Vorteile.GetValueOrDefault(z.Id)))], neuer, entwurf ? await PositionshinweiseAsync(a, p, artikel, ct) : [], p.Werkstoff, p.Oberflaeche, p.GewichtKg,
                 p.BezeichnungEn, p.Beistellung, p.Eigentum, p.BezugId, stand[p.Id].Angaben.Zeilen, stand[p.Id].Abweichungen,
                 p.Zaehlweise, a.Zaehlt(p).Weise == Zaehlweise.Normal, Nachkalkulation(p, neuer, mappe), p.Sorte, p.Farbe, p.Rezyklat, p.LaengeMm, p.BreiteMm, p.StaerkeMm, p.AusgangsdickeMm, p.DickentoleranzMm, p.MasstoleranzMm, p.Kante,
-                p.DickentoleranzMinusMm, entwurf ? await preise.DickenwahlAsync(a, p, stand[p.Id].Fehlend.Any(f => f.Kennung == Angebotsangaben.Ausgangsdicke), darfPreise, ct) : null));
+                p.DickentoleranzMinusMm, entwurf ? await preise.DickenwahlAsync(a, p, stand[p.Id].Fehlend.Any(f => f.Kennung == Angebotsangaben.Ausgangsdicke), darfPreise, ct) : null, Antwort(p, zeilen)));
         }
         // Den Mindestauftragswert schützt das Modul Partner; die Zeile würde ihn verraten.
         var mindestwert = await rechte.HatAsync(PartnerFeldrechte.KonditionenSehen, ct);
         var zuschlaege = a.Zuschlagsliste.Where(z => mindestwert || !z.Mindermenge);
         var abweichungen = a.Mengenzeilen.Select(z => z.Preis is { } preis ? Preisrechnung.Abweichung(z.Ausgangspreis, preis) : null).OfType<decimal>().ToList();
         var groesste = abweichungen.Where(x => x > 0).Select(x => (decimal?)x).Max();
-        var gruende = Freigaberegel.Gruende(a.Angebotswert, groesste, einstellung.Grenzen);
         var versionen = await db.Angebote.AsNoTracking().Where(v => v.Nummer == a.Nummer).OrderByDescending(v => v.Versionsnummer)
             .Select(v => new VersionKurz(v.Id, v.Versionsnummer, v.Status, v.Angebotsdatum, v.Netto, v.Angebotswert, v.AusgegebenVon, v.AusgegebenAm, v.VersendetAm, v.Aenderungsgrund)).ToListAsync(ct);
         return new(a.Id, a.Nummer, a.Versionsnummer, a.Status, a.Partner, a.Kunde, a.Anfrage, a.Kundenreferenz, a.Betreuer, a.Angebotsdatum, a.GueltigBis, a.Sprache, a.Waehrung, a.Anschrift, a.Ansprechpartner,
             a.AnsprechpartnerEMail, a.Zahlungsbedingung, a.Lieferbedingung, a.Kopftext, a.KopftextEigen, a.Fusstext, a.FusstextEigen, positionen,
             new(a.Netto, positionen.Exists(p => p is { Zaehlt: true, Mengen.Count: > 1 }), a.Angebotswert, a.Steuer, a.Endbetrag), a.Steuersatz,
             new(abweichungen.Count(x => x > 0), groesste is { } g ? Math.Round(g, 2, MidpointRounding.AwayFromZero) : null, abweichungen.Count(x => x < 0), a.Mengenzeilen.Count(z => z is { Ausgangspreis: null, Preis: not null })),
-            new(gruende, Sperrt: false), entwurf ? await HinweiseAsync(a, beleg, stand, regeln!, mappe, ct) : [], a.Dokument is { } d ? new(d, a.Dokumentversion ?? 1, a.Pruefsumme, a.Demobeleg) : null,
+            await freigabe.StandAsync(a, einstellung, ct), entwurf ? await HinweiseAsync(a, beleg, stand, regeln!, mappe, ct) : [], a.Dokument is { } d ? new(d, a.Dokumentversion ?? 1, a.Pruefsumme, a.Demobeleg) : null,
             Belegfaehig, a.AusgegebenVon, a.AusgegebenAm, a.Versandweg, a.Versandempfaenger, a.VersendetVon, a.VersendetAm, a.Aenderungsgrund, a.Verwerfungsgrund, versionen, a.ErstelltVon, a.GeaendertAm, a.Version,
             a.Anfragedatum, a.BetreuerTelefon, a.BetreuerEMail, a.Netto - a.Zuschlagsliste.Sum(z => z.Betrag ?? 0m),
-            [.. zuschlaege.Select(z => new Zuschlagausgabe(z.Ort, z.Text, z.Betrag, z.Position))], a.Zuschlagsliste.Any(z => z is { Mindermenge: true, Betrag: not null }) && !mindestwert);
+            [.. zuschlaege.Select(z => new Zuschlagausgabe(z.Ort, z.Text, z.Betrag, z.Position))], a.Zuschlagsliste.Any(z => z is { Mindermenge: true, Betrag: not null }) && !mindestwert,
+            Angebotsregeln.Offen(a.Status) && Angebotsregeln.Abgelaufen(a.GueltigBis, Heute()), a.Status == Angebotsstatus.Versendet ? a.NachfassenAm : null,
+            [.. await db.Nachfassungen.AsNoTracking().Where(n => n.AngebotId == a.Id).OrderByDescending(n => n.Zeit).Select(n => new NachfassungAusgabe(n.Zeit, n.Von, n.Text)).ToListAsync(ct)], await AbschlussAsync(a, positionen, ct));
     }
+
+    private static Positionsabschluss? Antwort(PositionEintrag p, IReadOnlyList<MengenzeileEintrag> zeilen)
+    {
+        if (p.Antwort is not { } antwort)
+        {
+            return null;
+        }
+        var stufe = zeilen.FirstOrDefault(z => z.Menge == p.BestellteStufe);
+        return new(antwort, p.BestellteMenge, stufe?.Preis, stufe?.Preiseinheit, stufe?.Preis is { } preis && p.BestellteMenge is { } menge ? Preisrechnung.Positionswert(preis, menge, stufe.Preiseinheit) : null,
+            p.Absagegrund is { } g ? Abschlussregeln.Grundtext(g) : null, p.Absagetext);
+    }
+
+    /// <summary>Bestellung oder Absage; null, solange beides fehlt.</summary>
+    private async Task<Abschlussausgabe?> AbschlussAsync(AngebotEintrag a, List<PositionAusgabe> positionen, CancellationToken ct)
+    {
+        if (!Angebotsregeln.Abgeschlossen(a.Status))
+        {
+            return null;
+        }
+        var interessent = a.Status != Angebotsstatus.Abgesagt && a.Partner is { } partner && Kunden is { } kunden && await kunden.LesenAsync(partner, ct) is { Status: Rollenstatus.Interessent };
+        return new(a.Bestellart, a.Bestellnummer, a.Bestelldatum, a.Besteller, a.Bestelldokument is { } d ? new(d, a.Bestelldokumentversion ?? 1, null, false) : null, a.Status == Angebotsstatus.Abgesagt ? null : positionen.Sum(p => p.Antwort?.Wert ?? 0m),
+            a.Absagegrund is { } g ? Abschlussregeln.Grundtext(g) : null, a.Absagetext, a.Entscheidung, a.AbgeschlossenVon, a.AbgeschlossenAm, interessent);
+    }
+
+    /// <summary>Nach jeder Änderung am Entwurf, vor dem Sichern.</summary>
+    public async Task FreigabeNachAenderungAsync(AngebotEintrag a, CancellationToken ct) => await freigabe.NachAenderungAsync(db, a, await EinstellungAsync(ct), ct);
 
     /// <summary>Wie weit die Nachkalkulation ist; die neue Fassung mit ihren Preisen nennt <see cref="NeuereKalkulation"/>.</summary>
     private static string? Nachkalkulation(PositionEintrag p, NeuereKalkulation? neuer, Mappeninfo? mappe)
@@ -903,7 +933,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             vorteil is null ? null : new(vorteil.Menge, $"{Angebotstext.Zahl(vorteil.Menge)} statt {Angebotstext.Zahl(z.Menge)} {einheit} kosten insgesamt {Angebotstext.Betrag(vorteil.Ersparnis)} {vorteil.Waehrung} weniger."));
     }
 
-    private async Task<NeuereKalkulation?> NeuerAsync(PositionEintrag p, IReadOnlyList<MengenzeileEintrag> zeilen, CancellationToken ct)
+    public async Task<NeuereKalkulation?> NeuerAsync(PositionEintrag p, IReadOnlyList<MengenzeileEintrag> zeilen, CancellationToken ct)
     {
         if (p.Kalkulation is not { } nummer || await KalkulationAsync(nummer, null, ct) is not { } k || k.Version <= p.Kalkulationsversion)
         {
@@ -912,8 +942,12 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         var preise = zeilen.Select(z => (Alt: z.Ausgangspreis, Neu: Neupreis(p, z, k) is { } g ? Preisrechnung.Ausgang(g, z.Preiseinheit) : (decimal?)null)).Where(x => x.Alt != x.Neu).ToList();
         static string Preis(decimal? wert) => wert is { } w ? Angebotstext.Betrag(w) : "keiner";
         return new(k.Version, $"neuere Version {k.Version} verfügbar, "
-            + (preise.Count == 0 ? "Preise unverändert" : $"Preis {Preis(preise[0].Alt)} → {Preis(preise[0].Neu)}{(preise.Count > 1 ? $" und {preise.Count - 1} weitere" : "")}"));
+            + (preise.Count == 0 ? "Preise unverändert" : $"Preis {Preis(preise[0].Alt)} → {Preis(preise[0].Neu)}{(preise.Count > 1 ? $" und {preise.Count - 1} weitere" : "")}"), preise.Count == 0);
     }
+
+    /// <summary>Jüngerer Zeichnungsindex als der angebotene; null = keiner. Die Indizes kommen mit dem zuletzt angelegten zuerst.</summary>
+    internal static string? NeuererIndex(PositionEintrag p, ArtikelInfo stamm) =>
+        p.ArtikelIndex is { } index ? stamm.Indizes?.TakeWhile(i => !string.Equals(i.Index, index, StringComparison.OrdinalIgnoreCase)).FirstOrDefault(i => i.Status != "Gesperrt")?.Index : null;
 
     private async Task<IReadOnlyList<string>> PositionshinweiseAsync(AngebotEintrag a, PositionEintrag p, Dictionary<string, ArtikelInfo> artikel, CancellationToken ct)
     {
@@ -924,10 +958,9 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             {
                 hinweise.Add($"Artikel {nr} ist gesperrt.");
             }
-            // Die Indizes kommen mit dem zuletzt angelegten zuerst.
-            if (p.ArtikelIndex is { } index && stamm.Indizes?.TakeWhile(i => !string.Equals(i.Index, index, StringComparison.OrdinalIgnoreCase)).FirstOrDefault(i => i.Status != "Gesperrt") is { } neuer)
+            if (NeuererIndex(p, stamm) is { } neuer)
             {
-                hinweise.Add($"Am Artikel gibt es Index {neuer.Index}; der Preis gilt für Index {index}.");
+                hinweise.Add($"Am Artikel gibt es Index {neuer}; der Preis gilt für Index {p.ArtikelIndex}.");
             }
         }
         if (p.Art == Angebotspositionsart.Kalkulation && p.Kalkulation is { } k && await KalkulationAsync(k, p.Kalkulationsversion, ct) is { Preisstand: { } stand } && Heute().DayNumber - stand.DayNumber is var tage and > PreisstandAltTage)

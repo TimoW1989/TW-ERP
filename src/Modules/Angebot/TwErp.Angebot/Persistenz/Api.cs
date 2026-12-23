@@ -48,7 +48,8 @@ internal sealed record VersandEingabe(int Version, Versandweg? Weg = null, strin
 
 /// <summary>Zeile der Liste (VA22, VA23): eine Version.</summary>
 internal sealed record AngebotZeile(Guid Id, string Nummer, int Versionsnummer, string Kunde, string? Partner, int? Anfrage, string? Kundenreferenz, Angebotsstatus Status, DateOnly Angebotsdatum, DateOnly GueltigBis,
-    decimal? Netto, decimal Angebotswert, string Waehrung, string? Betreuer, DateTimeOffset GeaendertAm);
+    decimal? Netto, decimal Angebotswert, string Waehrung, string? Betreuer, DateTimeOffset GeaendertAm, DateTimeOffset? VersendetAm, DateOnly? NachfassenAm, bool Abgelaufen, bool Faellig, Freigabestatus Freigabe,
+    string? LetzteNotiz, DateTimeOffset? LetzteNotizAm);
 
 /// <summary>Nur intern: Eine größere Menge kostet insgesamt weniger. Steht nie im Beleg.</summary>
 /// <param name="Text">„34 statt 33 Stk kosten insgesamt 12,40 € weniger.“</param>
@@ -63,7 +64,7 @@ internal sealed record MengenzeileAusgabe(Guid Id, decimal Menge, string Einheit
 
 /// <summary>Neuere freigegebene Version der Kalkulation.</summary>
 /// <param name="Text">„neuere Version 3 verfügbar, Preis 18,32 → 18,90“.</param>
-internal sealed record NeuereKalkulation(int Version, string Text);
+internal sealed record NeuereKalkulation(int Version, string Text, bool PreiseGleich);
 
 /// <summary>Angabe an der Position, die vom Artikel abweicht. Leeren des Felds übernimmt den Artikel.</summary>
 /// <param name="Feld">werkstoff, oberflaeche oder gewichtKg.</param>
@@ -84,7 +85,59 @@ internal sealed record PositionAusgabe(Guid Id, int Nummer, Angebotspositionsart
     string? Text, int? LieferzeitAt, int? Kalkulation, int? Kalkulationsversion, string? Preisgrund, IReadOnlyList<MengenzeileAusgabe> Mengen, NeuereKalkulation? Neuer, IReadOnlyList<string> Hinweise,
     string? Werkstoff, string? Oberflaeche, decimal? GewichtKg, string? BezeichnungEn, bool Beistellung, Werkzeugeigentum? Eigentum, Guid? Bezug, IReadOnlyList<string> Belegzeilen,
     IReadOnlyList<Angabenabweichung> Abweichungen, Zaehlweise Zaehlweise, bool Zaehlt, string? Nachkalkulation, string? Sorte, string? Farbe, string? Rezyklat, decimal? LaengeMm, decimal? BreiteMm, decimal? StaerkeMm,
-    decimal? AusgangsdickeMm, decimal? DickentoleranzMm, decimal? MasstoleranzMm, string? Kante, decimal? DickentoleranzMinusMm, Dickenwahl? Dickenwahl);
+    decimal? AusgangsdickeMm, decimal? DickentoleranzMm, decimal? MasstoleranzMm, string? Kante, decimal? DickentoleranzMinusMm, Dickenwahl? Dickenwahl, Positionsabschluss? Antwort);
+
+/// <summary>Was der Kunde zur Position gesagt hat.</summary>
+/// <param name="Preis">Preis der erreichten Mengenzeile.</param>
+/// <param name="Grund">Absagegrund als Text.</param>
+internal sealed record Positionsabschluss(Positionsantwort Antwort, decimal? Menge, decimal? Preis, int? Preiseinheit, decimal? Wert, string? Grund, string? Text);
+
+/// <param name="Wert">Summe der bestellten Positionen ohne Zuschläge; die rechnet erst der Auftrag.</param>
+/// <param name="Interessent">Der Kunde ist im Stamm noch Interessent.</param>
+internal sealed record Abschlussausgabe(Bestellart? Bestellart, string? Bestellnummer, DateOnly? Bestelldatum, [property: Feldrecht(PartnerFeldrechte.AnsprechpartnerSehen)] string? Besteller, Belegverweis? Bestellung, decimal? Wert,
+    string? Absagegrund, string? Absagetext, string? Entscheidung, string? Von, DateTimeOffset? Am, bool Interessent);
+
+internal sealed record NachfassungAusgabe(DateTimeOffset Zeit, string Von, string Text);
+
+/// <param name="Wieder">Nächster Termin; null = keiner.</param>
+internal sealed record NachfassEingabe(int Version, string? Text = null, DateOnly? Wieder = null);
+
+internal sealed record BestellpositionEingabe(int? Position = null, decimal? Menge = null);
+
+/// <param name="Restgrund">Warum der Kunde die übrigen Positionen nicht bestellt.</param>
+/// <param name="Entscheidung">Warum trotz der Warnungen angenommen wird.</param>
+internal sealed record AnnahmeEingabe(int Version, string? Bestellnummer = null, DateOnly? Bestelldatum = null, bool Telefonisch = false, string? Besteller = null, IReadOnlyList<BestellpositionEingabe>? Positionen = null,
+    string? Restgrund = null, string? Resttext = null, string? Entscheidung = null, IReadOnlyList<string>? GeseheneWarnungen = null);
+
+/// <param name="Positionen">null = das ganze Angebot.</param>
+internal sealed record AbsageEingabe(int Version, string? Grund = null, string? Text = null, IReadOnlyList<int>? Positionen = null);
+
+internal sealed record VereinbarungsstufeAusgabe(decimal AbMenge, decimal Preis);
+
+/// <param name="Vereinbarung">Nummer, sobald es sie gibt.</param>
+internal sealed record VereinbarungszeileAusgabe(int Position, string Artikel, string? Index, string Bezeichnung, IReadOnlyList<VereinbarungsstufeAusgabe> Stufen, string Einheit, decimal Preismenge, Preise.Contracts.Vereinbarungsbefund Befund,
+    string? Vereinbarung, IReadOnlyList<string> Fehler, IReadOnlyList<string> Hinweise);
+
+internal sealed record VereinbarungsvorschlagAusgabe(DateOnly? GueltigAb, DateOnly? GueltigBis, IReadOnlyList<VereinbarungszeileAusgabe> Zeilen);
+
+internal sealed record FestschreibenEingabe(IReadOnlyList<int>? Positionen = null, DateOnly? GueltigBis = null);
+
+/// <summary>Ansichten der Liste VA25.</summary>
+internal enum Nachfassfilter
+{
+    /// <summary>Beim Kunden, noch ohne Antwort.</summary>
+    Offen,
+
+    /// <summary>Heute oder früher nachzufassen.</summary>
+    Faellig,
+
+    /// <summary>Ausgegeben, aber nicht als versendet gemeldet.</summary>
+    NichtVersendet,
+    Abgelaufen,
+
+    /// <summary>Entwürfe, die auf die Freigabe warten.</summary>
+    Freigabe,
+}
 
 internal enum Hinweisart
 {
@@ -107,9 +160,16 @@ internal sealed record Zuschlagausgabe(Zuschlagsort Ort, string Text, decimal? B
 /// <param name="OhneKalkulation">Zeilen mit Preis von Hand, zu denen es keinen kalkulierten gibt.</param>
 internal sealed record Preisabweichung(int Nachlaesse, decimal? Groesste, int Aufschlaege, int OhneKalkulation);
 
-/// <param name="Gruende">Überschrittene Grenzen.</param>
-/// <param name="Sperrt">Bis Paket 3 immer false: Das Angebot lässt sich trotzdem ausgeben.</param>
-internal sealed record Freigabestand(IReadOnlyList<string> Gruende, bool Sperrt);
+/// <param name="Gruende">Überschrittene Grenzen. Ohne das Feldrecht steht zur Preisgrenze nur „Preisabweichung“ da.</param>
+/// <param name="Sperrt">Ausgeben geht erst nach der Freigabe.</param>
+/// <param name="Geaendert">Was seit der Freigabe schlechter geworden ist; sie gilt dann nicht mehr.</param>
+/// <param name="DarfEntscheiden">Dieser Benutzer kann jetzt freigeben oder ablehnen.</param>
+/// <param name="Hindernis">Warum er es trotz des Rechts nicht kann.</param>
+internal sealed record Freigabeausgabe(IReadOnlyList<string> Gruende, bool Sperrt, Freigabestatus Status, IReadOnlyList<string> Geaendert, string? AngefordertVon, DateTimeOffset? AngefordertAm, string? Bitte, string? EntschiedenVon,
+    DateTimeOffset? EntschiedenAm, string? Text, bool DarfEntscheiden, string? Hindernis);
+
+/// <param name="Grund">Pflicht beim Ablehnen.</param>
+internal sealed record Freigabeentscheidung(int Version, bool? Freigeben = null, string? Grund = null);
 
 internal sealed record VersionKurz(Guid Id, int Versionsnummer, Angebotsstatus Status, DateOnly Angebotsdatum, decimal? Netto, decimal Angebotswert, string? AusgegebenVon, DateTimeOffset? AusgegebenAm, DateTimeOffset? VersendetAm,
     string? Aenderungsgrund);
@@ -126,15 +186,19 @@ internal sealed record AngebotAusgabe(Guid Id, string Nummer, int Versionsnummer
     [property: Feldrecht(PartnerFeldrechte.KonditionenSehen)] string? Zahlungsbedingung,
     [property: Feldrecht(PartnerFeldrechte.KonditionenSehen)] string? Lieferbedingung,
     string? Kopftext, bool KopftextEigen, string? Fusstext, bool FusstextEigen,
-    IReadOnlyList<PositionAusgabe> Positionen, Angebotssumme Summe, decimal? Steuersatz, Preisabweichung Abweichung, Freigabestand Freigabe, IReadOnlyList<Hinweis> Hinweise, Belegverweis? Beleg, bool Belegfaehig,
+    IReadOnlyList<PositionAusgabe> Positionen, Angebotssumme Summe, decimal? Steuersatz, Preisabweichung Abweichung, Freigabeausgabe Freigabe, IReadOnlyList<Hinweis> Hinweise, Belegverweis? Beleg, bool Belegfaehig,
     string? AusgegebenVon, DateTimeOffset? AusgegebenAm, Versandweg? Versandweg,
     [property: Feldrecht(PartnerFeldrechte.AnsprechpartnerSehen)] string? Versandempfaenger,
     string? VersendetVon, DateTimeOffset? VersendetAm, string? Aenderungsgrund, string? Verwerfungsgrund, IReadOnlyList<VersionKurz> Versionen, string ErstelltVon, DateTimeOffset GeaendertAm, int Version,
-    DateOnly? Anfragedatum, string? BetreuerTelefon, string? BetreuerEMail, decimal? Positionssumme, IReadOnlyList<Zuschlagausgabe> Zuschlaege, bool ZuschlagVerdeckt);
+    DateOnly? Anfragedatum, string? BetreuerTelefon, string? BetreuerEMail, decimal? Positionssumme, IReadOnlyList<Zuschlagausgabe> Zuschlaege, bool ZuschlagVerdeckt,
+    bool Abgelaufen, DateOnly? NachfassenAm, IReadOnlyList<NachfassungAusgabe> Nachfassungen, Abschlussausgabe? Abschluss);
 
-internal sealed record EinstellungAusgabe(int GueltigkeitTage, bool EndbetragAusweisen, decimal Steuersatz, decimal FreigabeAbWert, decimal FreigabeAbNachlass, int Version);
+/// <param name="FreigabeAbFreiemPreis">null = nicht prüfen.</param>
+internal sealed record EinstellungAusgabe(int GueltigkeitTage, bool EndbetragAusweisen, decimal Steuersatz, decimal FreigabeAbWert, decimal FreigabeAbNachlass, int Version, decimal? FreigabeAbFreiemPreis, int FreigabeAbTagen, bool VierAugen, int NachfassenNachVersand,
+    int NachfassenVorAblauf);
 
-internal sealed record EinstellungEingabe(int? GueltigkeitTage = null, bool? EndbetragAusweisen = null, decimal? Steuersatz = null, decimal? FreigabeAbWert = null, decimal? FreigabeAbNachlass = null, int Version = 0);
+internal sealed record EinstellungEingabe(int? GueltigkeitTage = null, bool? EndbetragAusweisen = null, decimal? Steuersatz = null, decimal? FreigabeAbWert = null, decimal? FreigabeAbNachlass = null, int Version = 0,
+    decimal? FreigabeAbFreiemPreis = null, int? FreigabeAbTagen = null, bool? VierAugen = null, int? NachfassenNachVersand = null, int? NachfassenVorAblauf = null);
 
 /// <summary>Was eine Position der Mappe für das Angebot bedeutet.</summary>
 internal static class Mappenstand

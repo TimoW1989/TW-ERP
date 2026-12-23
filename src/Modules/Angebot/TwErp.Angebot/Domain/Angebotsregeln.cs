@@ -2,7 +2,10 @@ using System.Globalization;
 
 namespace TwErp.Angebot.Domain;
 
-/// <summary>Status einer Angebotsversion. Freigabe durch eine zweite Person, Annahme, Absage und Ablauf kommen mit Paket 3 dazu.</summary>
+/// <summary>
+/// Status einer Angebotsversion. „Abgelaufen“ ist keiner: Das ergibt sich aus „gültig bis“ und dem heutigen Tag, und das Angebot lässt sich trotzdem noch annehmen. Die Freigabe durch eine zweite
+/// Person steht daneben (<see cref="Freigabestatus"/>), denn das Angebot bleibt dabei ein Entwurf.
+/// </summary>
 public enum Angebotsstatus
 {
     Entwurf,
@@ -16,6 +19,11 @@ public enum Angebotsstatus
 
     /// <summary>Entwurf, der nicht weitergeführt wird.</summary>
     Verworfen,
+
+    /// <summary>Alle Positionen sind bestellt; auf Wunsch angebotene zählen nicht.</summary>
+    Angenommen,
+    TeilweiseAngenommen,
+    Abgesagt,
 }
 
 public enum Angebotspositionsart
@@ -86,6 +94,7 @@ public static class Angebotsregeln
     public const int BedingungMaxLaenge = 500;
     public const int BelegtextMaxLaenge = 6000;
     public const int GrundMaxLaenge = 200;
+    public const int NotizMaxLaenge = 1000;
     public const int EmpfaengerMaxLaenge = 200;
     public const int PositionenMax = 600;
     public const int MengenzeilenMax = 10;
@@ -119,11 +128,19 @@ public static class Angebotsregeln
     /// <summary>Entwurf, freigegeben oder versendet: Das Angebot läuft noch.</summary>
     public static bool Laufend(Angebotsstatus status) => status is Angebotsstatus.Entwurf or Angebotsstatus.Freigegeben or Angebotsstatus.Versendet;
 
+    /// <summary>Beim Kunden und noch ohne Antwort.</summary>
+    public static bool Offen(Angebotsstatus status) => status is Angebotsstatus.Freigegeben or Angebotsstatus.Versendet;
+
+    public static bool Abgeschlossen(Angebotsstatus status) => status is Angebotsstatus.Angenommen or Angebotsstatus.TeilweiseAngenommen or Angebotsstatus.Abgesagt;
+
     public static bool DarfWechseln(Angebotsstatus von, Angebotsstatus nach) => (von, nach) switch
     {
         (Angebotsstatus.Entwurf, Angebotsstatus.Freigegeben or Angebotsstatus.Verworfen) => true,
         (Angebotsstatus.Freigegeben, Angebotsstatus.Versendet or Angebotsstatus.Abgeloest) => true,
         (Angebotsstatus.Versendet, Angebotsstatus.Abgeloest) => true,
+        // Wer bestellt oder absagt, hat das Angebot; „Versendet“ hat dann nur niemand gemeldet.
+        (Angebotsstatus.Freigegeben or Angebotsstatus.Versendet, Angebotsstatus.Angenommen or Angebotsstatus.TeilweiseAngenommen or Angebotsstatus.Abgesagt) => true,
+        (Angebotsstatus.Angenommen or Angebotsstatus.TeilweiseAngenommen or Angebotsstatus.Abgesagt, Angebotsstatus.Freigegeben or Angebotsstatus.Versendet) => true,
         _ => false,
     };
 
@@ -133,6 +150,9 @@ public static class Angebotsregeln
         Angebotsstatus.Freigegeben => "ausgegeben",
         Angebotsstatus.Versendet => "versendet",
         Angebotsstatus.Abgeloest => "durch eine neuere Version abgelöst",
+        Angebotsstatus.Angenommen => "angenommen",
+        Angebotsstatus.TeilweiseAngenommen => "teilweise angenommen",
+        Angebotsstatus.Abgesagt => "abgesagt",
         _ => "verworfen",
     };
 

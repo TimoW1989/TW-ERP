@@ -38,6 +38,8 @@ import { SchnittwertePage } from './pages/SchnittwertePage'
 import { AngebotAnlegenPage } from './pages/AngebotAnlegenPage'
 import { AngebotePage } from './pages/AngebotePage'
 import { AngebotPage } from './pages/AngebotPage'
+import { AngebotseinstellungPage } from './pages/AngebotseinstellungPage'
+import { NachfassenPage } from './pages/NachfassenPage'
 import { PreisauskunftPage } from './pages/PreisauskunftPage'
 import { PreisregelnPage } from './pages/PreisregelnPage'
 import { PreiseAendernPage } from './pages/PreiseAendernPage'
@@ -451,6 +453,8 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'preisregeln': return <PreisregelnPage onOpen={navigate} />
     case 'angebote': return <AngebotePage key={route.nurAnzeigen ? 'va23' : 'va22'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'angebot': return <AngebotPage key={`${route.nummer}/${route.version ?? ''}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} version={route.version} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'angebote-nachfassen': return <NachfassenPage onOpen={navigate} />
+    case 'angebote-einstellen': return <AngebotseinstellungPage onOpen={navigate} />
     case 'angebot-anlegen': return <AngebotAnlegenPage onOpen={navigate} />
     case 'partnerliste': return <PartnerlistePage key={route.nurAnzeigen ? 'bp03' : 'bp02'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'partner': return <PartnerPage key={`${route.nummer}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />

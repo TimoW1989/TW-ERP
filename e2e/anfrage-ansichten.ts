@@ -8,7 +8,7 @@ import { BLAETTER, mitFesterLesung } from './zeichnungsdateien'
 
 export const AN = `${KA}/anfragen`
 export interface Position { id: string; position: number; version: number; artikel: string; index: string; status: string; kalkulation: number | null; vorgabe: { staffelmengen: number[]; hauptmenge: number; preiseinheit: number } ; bezeichnung: string; werkstoff: string | null }
-export interface Mappe { id: string; nummer: number; version: number; positionen: Position[] }
+export interface Mappe { id: string; nummer: number; version: number; status: string; positionen: Position[] }
 
 /** Teileliste wie aus einer Tabelle: Überschriften, Tabulator, ein Teil ohne Index. */
 export const liste = (kennung: string, teile: readonly (readonly string[])[] = TEILE) =>

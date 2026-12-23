@@ -322,6 +322,11 @@ public sealed partial class AngebotDatenbankTests
             z["nachlass"] = 10;
         }
         a = await Put(vertrieb, Pfad(a), e);
+        // 10 % liegen über der Grenze von 5 %: erst die Freigabe.
+        using (var freigeber = db.Client())
+        {
+            a = await Entscheiden(freigeber, await Anfordern(vertrieb, a), true);
+        }
         a = await Post(vertrieb, Pfad(a) + "/ausgeben", new { version = I(a, "version") });
 
         // Der Kunde will 80 und 200 statt 10, 50 und 200.

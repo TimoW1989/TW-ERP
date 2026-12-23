@@ -61,6 +61,8 @@ const SEITEN: [hash: string, pfad: RegExp][] = [
   ['preisliste-anlegen', /^StartseitePreisePreisliste anlegen VK11$/],
   ['preisauskunft', /^StartseitePreisePreisauskunft VK33$/],
   ['preisregeln', /^StartseitePreisePreisregeln und Zuschläge OVK1$/],
+  ['angebote-nachfassen', /^StartseiteVerkaufAngebote nachfassen VA25$/],
+  ['angebote-einstellen', /^StartseiteVerkaufAngebote einstellen OVA2$/],
   ['einheiten', /^StartseiteSystemMengeneinheiten CUNI$/],
   ['benutzer', /^StartseiteSystemBenutzer SU01$/],
   ['benutzer/neu', /^StartseiteSystemBenutzer SU01Anlegen$/],

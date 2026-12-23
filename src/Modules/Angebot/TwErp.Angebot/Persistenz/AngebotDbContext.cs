@@ -6,6 +6,7 @@ using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Data.Suche;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
+using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Angebot.Persistenz;
 
@@ -19,7 +20,27 @@ internal sealed class AngebotDbContext(DbContextOptions<AngebotDbContext> option
 
     public DbSet<MengenzeileEintrag> Mengenzeilen => Set<MengenzeileEintrag>();
 
+    public DbSet<NachfassungEintrag> Nachfassungen => Set<NachfassungEintrag>();
+
     public DbSet<EinstellungEintrag> Einstellungen => Set<EinstellungEintrag>();
+
+    /// <summary>Geänderte Angebote melden, damit Aufgaben zu Freigabe und Nachfassen gleich folgen; gerechnet wird im Hintergrund. Neue Fristen betreffen alle.</summary>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        ChangeTracker.DetectChanges();
+        static bool Geaendert(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry e) => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted;
+        IReadOnlyCollection<string>? nummern = [.. ChangeTracker.Entries<AngebotEintrag>().Where(Geaendert).Select(e => e.Entity.Kennung).Distinct()];
+        var fristen = ChangeTracker.Entries<EinstellungEintrag>().Any(Geaendert);
+        var zeilen = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        if ((fristen || nummern.Count > 0) && MandantNummer is { Length: > 0 } nr && Dienst<IAufgabenanstoss>() is { } aufgaben)
+        {
+            foreach (var automatik in new[] { Freigabeaufgabe.Definition, Nachfassaufgabe.Definition })
+            {
+                aufgaben.Anstossen(nr, automatik.Kennung, fristen ? null : nummern);
+            }
+        }
+        return zeilen;
+    }
 
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {
@@ -68,6 +89,20 @@ internal sealed class AngebotDbContext(DbContextOptions<AngebotDbContext> option
             a.Property(x => x.VersendetVon).HasMaxLength(Angebotsregeln.NameMaxLaenge);
             a.Property(x => x.Aenderungsgrund).HasMaxLength(Angebotsregeln.GrundMaxLaenge);
             a.Property(x => x.Verwerfungsgrund).HasMaxLength(Angebotsregeln.GrundMaxLaenge);
+            a.Property(x => x.Freigabe).HasConversion<string>().HasMaxLength(20);
+            a.Property(x => x.FreigabeAngefordertVon).HasMaxLength(Angebotsregeln.NameMaxLaenge);
+            a.Property(x => x.FreigabeBitte).HasMaxLength(Angebotsregeln.GrundMaxLaenge);
+            a.Property(x => x.FreigabeVon).HasMaxLength(Angebotsregeln.NameMaxLaenge);
+            a.Property(x => x.FreigabeText).HasMaxLength(Angebotsregeln.GrundMaxLaenge);
+            a.Property(x => x.Freigabestand).HasColumnType("jsonb");
+            a.Property(x => x.Bestellart).HasConversion<string>().HasMaxLength(20);
+            a.Property(x => x.Bestellnummer).HasMaxLength(Angebotsregeln.ReferenzMaxLaenge);
+            a.Property(x => x.Besteller).HasMaxLength(Angebotsregeln.NameMaxLaenge);
+            a.Property(x => x.Absagegrund).HasMaxLength(20);
+            a.Property(x => x.Absagetext).HasMaxLength(Angebotsregeln.GrundMaxLaenge);
+            a.Property(x => x.Entscheidung).HasMaxLength(Angebotsregeln.GrundMaxLaenge);
+            a.Property(x => x.AbgeschlossenVon).HasMaxLength(Angebotsregeln.NameMaxLaenge);
+            a.HasMany(x => x.Nachfassungen).WithOne().HasForeignKey(n => n.AngebotId).OnDelete(DeleteBehavior.Cascade);
             a.Property(x => x.ErstelltVon).HasMaxLength(Angebotsregeln.NameMaxLaenge).IsRequired();
             a.Property(x => x.Version).IsConcurrencyToken();
             a.HatSuchspalte(x => x.Suche, "nummer", "kunde", "partner", "kundenreferenz", "anfrage::text");
@@ -110,6 +145,11 @@ internal sealed class AngebotDbContext(DbContextOptions<AngebotDbContext> option
             p.Property(x => x.DickentoleranzMinusMm).HasPrecision(12, 3);
             p.Property(x => x.MasstoleranzMm).HasPrecision(12, 3);
             p.Property(x => x.Text).HasMaxLength(Angebotsregeln.PositionstextMaxLaenge);
+            p.Property(x => x.Antwort).HasConversion<string>().HasMaxLength(20);
+            p.Property(x => x.BestellteMenge).HasPrecision(18, 6);
+            p.Property(x => x.BestellteStufe).HasPrecision(18, 6);
+            p.Property(x => x.Absagegrund).HasMaxLength(20);
+            p.Property(x => x.Absagetext).HasMaxLength(Angebotsregeln.GrundMaxLaenge);
             p.Property(x => x.Preisgrund).HasMaxLength(Angebotsregeln.GrundMaxLaenge);
         });
 
@@ -133,6 +173,16 @@ internal sealed class AngebotDbContext(DbContextOptions<AngebotDbContext> option
             m.Property(x => x.Wert).HasPrecision(18, 2);
         });
 
+        modelBuilder.Entity<NachfassungEintrag>(n =>
+        {
+            n.ToTable("nachfassung");
+            n.HasKey(x => x.Id);
+            n.Property(x => x.Id).ValueGeneratedNever();
+            n.HasIndex(x => new { x.AngebotId, x.Zeit });
+            n.Property(x => x.Von).HasMaxLength(Angebotsregeln.NameMaxLaenge).IsRequired();
+            n.Property(x => x.Text).HasMaxLength(Angebotsregeln.NotizMaxLaenge).IsRequired();
+        });
+
         modelBuilder.Entity<EinstellungEintrag>(e =>
         {
             e.ToTable("einstellung");
@@ -142,6 +192,7 @@ internal sealed class AngebotDbContext(DbContextOptions<AngebotDbContext> option
             e.Property(x => x.Steuersatz).HasPrecision(5, 2);
             e.Property(x => x.FreigabeAbWert).HasPrecision(18, 2);
             e.Property(x => x.FreigabeAbNachlass).HasPrecision(5, 2);
+            e.Property(x => x.FreigabeAbFreiemPreis).HasPrecision(18, 2);
             e.Property(x => x.Version).IsConcurrencyToken();
         });
     }

@@ -80,6 +80,7 @@ public sealed class KalkulationModule : IModule
         services.AddScoped<IIndexverwendung, KalkulationIndexverwendung>();
         services.AddScoped<IKalkulationAuskunft, KalkulationAuskunft>();
         services.AddScoped<IAnfragemappe, AnfragemappeAuskunft>();
+        services.AddScoped<IAnfrageabschluss, Anfrageabschluss>();
         services.AddScoped<IAufgabenquelle, Kalkulationsaufgaben>();
         services.AddScoped<IObjektbezugAufloeser, Kalkulationsaufloeser>();
         services.AddScoped<IEinsatzpreisVorlaeufer, Richtpreisvorlaeufer>();

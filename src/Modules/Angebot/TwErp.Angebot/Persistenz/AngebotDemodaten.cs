@@ -79,6 +79,11 @@ internal sealed class AngebotDemodaten(AngebotDbContext db, INummernkreise numme
             a.Summieren();
             db.Angebote.Add(a);
         }
+        // Hinter den Demoangeboten steht keine Kalkulation; mit der Grenze für freie Preise bräuchte jedes sofort eine Freigabe.
+        if (vorhanden.Count == 0 && !await db.Einstellungen.IgnoreQueryFilters().AnyAsync(e => e.MandantNummer == mandant, ct))
+        {
+            db.Einstellungen.Add(new() { Id = Guid.CreateVersion7(), MandantNummer = mandant, FreigabeAbFreiemPreis = null, GeaendertAm = jetzt, Version = 1 });
+        }
         await db.SaveChangesAsync(ct);
         await nummern.NachziehenAsync(Angebotsregeln.Nummernkreis, Demostamm.Angebote[^1].Nummer, ct);
     }

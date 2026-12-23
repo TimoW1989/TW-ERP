@@ -8,13 +8,16 @@ import { alsFelder, ausFeldern, liesToleranz, TOLERANZ_HINWEIS, toleranzText } f
 const A = '/api/angebot/angebote'
 const get = <T,>(url: string, signal?: AbortSignal) => anfrage<T>('GET', url, undefined, signal)
 
-export type Angebotsstatus = 'Entwurf' | 'Freigegeben' | 'Versendet' | 'Abgeloest' | 'Verworfen'
+export type Angebotsstatus = 'Entwurf' | 'Freigegeben' | 'Versendet' | 'Abgeloest' | 'Verworfen' | 'Angenommen' | 'TeilweiseAngenommen' | 'Abgesagt'
 export const ANGEBOTSSTATUS: Readonly<Record<Angebotsstatus, { text: string; tone: 'neutral' | 'information' | 'positive' | 'warning' | 'negative' }>> = {
   Entwurf: { text: 'Entwurf', tone: 'information' },
   Freigegeben: { text: 'ausgegeben', tone: 'positive' },
   Versendet: { text: 'versendet', tone: 'positive' },
   Abgeloest: { text: 'abgelöst', tone: 'neutral' },
   Verworfen: { text: 'verworfen', tone: 'neutral' },
+  Angenommen: { text: 'bestellt', tone: 'positive' },
+  TeilweiseAngenommen: { text: 'teilweise bestellt', tone: 'positive' },
+  Abgesagt: { text: 'abgesagt', tone: 'neutral' },
 }
 export type Positionsart = 'Kalkulation' | 'Einmalkosten' | 'Frei' | 'Text' | 'Zuschnitt' | 'Artikel'
 /** Nur „Normal“ zählt in die Summe. */
@@ -39,6 +42,81 @@ export interface AngebotZeile {
   waehrung: string
   betreuer: string | null
   geaendertAm: string
+  versendetAm: string | null
+  /** Nächster Termin, sonst der Tag vor dem Ablauf, an dem erinnert wird. */
+  nachfassenAm: string | null
+  abgelaufen: boolean
+  faellig: boolean
+  freigabe: Freigabestatus
+  letzteNotiz: string | null
+  letzteNotizAm: string | null
+}
+export type Freigabestatus = 'Keine' | 'Angefordert' | 'Erteilt' | 'Abgelehnt'
+export interface Freigabestand {
+  /** Ohne Recht auf die Preisgrenze steht dazu nur „Preisabweichung“ da. */
+  gruende: string[]
+  sperrt: boolean
+  status: Freigabestatus
+  /** Was seit der Freigabe schlechter geworden ist. */
+  geaendert: string[]
+  angefordertVon: string | null
+  angefordertAm: string | null
+  bitte: string | null
+  entschiedenVon: string | null
+  entschiedenAm: string | null
+  text: string | null
+  darfEntscheiden: boolean
+  hindernis: string | null
+}
+export type Nachfassansicht = 'Offen' | 'Faellig' | 'NichtVersendet' | 'Abgelaufen' | 'Freigabe'
+export const NACHFASSANSICHT: Readonly<Record<Nachfassansicht, string>> = { Offen: 'alle offenen', Faellig: 'jetzt fällig', NichtVersendet: 'nicht als versendet gemeldet', Abgelaufen: 'abgelaufen', Freigabe: 'warten auf Freigabe' }
+export interface Absagegrund { schluessel: string; text: string; textPflicht: boolean }
+/** `schluessel` geht mit der Annahme zurück: So weiß der Server, was der Benutzer gesehen hat. */
+export interface Annahmewarnung { schluessel: string; text: string; position: number | null }
+export interface Positionsabschluss { antwort: 'Bestellt' | 'Abgesagt'; menge: number | null; preis: number | null; preiseinheit: number | null; wert: number | null; grund: string | null; text: string | null }
+export interface Abschluss {
+  bestellart: 'Schriftlich' | 'Telefonisch' | null
+  bestellnummer: string | null
+  bestelldatum: string | null
+  besteller?: string | null
+  bestellung: { dokument: string; version: number } | null
+  wert: number | null
+  absagegrund: string | null
+  absagetext: string | null
+  entscheidung: string | null
+  von: string | null
+  am: string | null
+  interessent: boolean
+}
+export interface Annahme {
+  bestellnummer: string | null
+  bestelldatum: string | null
+  telefonisch: boolean
+  besteller: string | null
+  positionen: { position: number; menge: number | null }[]
+  restgrund: string | null
+  resttext: string | null
+  entscheidung: string | null
+  geseheneWarnungen: string[]
+}
+export interface Vereinbarungsvorschlag {
+  gueltigAb: string | null
+  gueltigBis: string | null
+  zeilen: { position: number; artikel: string; index: string | null; bezeichnung: string; stufen: { abMenge: number; preis: number }[]; einheit: string; preismenge: number; befund: 'Moeglich' | 'Angelegt' | 'Vorhanden' | 'Ungueltig' | 'KeinRecht'; vereinbarung: string | null; fehler: string[]; hinweise: string[] }[]
+}
+export interface Angebotseinstellung {
+  gueltigkeitTage: number
+  endbetragAusweisen: boolean
+  steuersatz: number
+  freigabeAbWert: number
+  freigabeAbNachlass: number
+  /** null = nicht prüfen. */
+  freigabeAbFreiemPreis: number | null
+  freigabeAbTagen: number
+  vierAugen: boolean
+  nachfassenNachVersand: number
+  nachfassenVorAblauf: number
+  version: number
 }
 export interface Mengenzeile {
   id: string
@@ -113,6 +191,8 @@ export interface Angebotsposition extends Zuschnittmasse, Untertoleranz {
   /** Zeilen unter der Bezeichnung, wie sie im Beleg stehen, ohne den eigenen Text. */
   belegzeilen: string[]
   abweichungen: Angabenabweichung[]
+  /** Was der Kunde dazu gesagt hat. */
+  antwort?: Positionsabschluss | null
 }
 export type Werkzeugeigentum = 'Kunde' | 'Lieferant'
 export const EIGENTUM: Readonly<Record<Werkzeugeigentum, string>> = { Kunde: 'gehört dem Kunden', Lieferant: 'bleibt bei uns' }
@@ -170,7 +250,11 @@ export interface Angebot {
   summe: { netto: number | null; staffel: boolean; angebotswert: number; steuer: number | null; endbetrag: number | null }
   steuersatz: number | null
   abweichung: { nachlaesse: number; groesste: number | null; aufschlaege: number; ohneKalkulation: number }
-  freigabe: { gruende: string[]; sperrt: boolean }
+  freigabe: Freigabestand
+  abgelaufen: boolean
+  nachfassenAm: string | null
+  nachfassungen: { zeit: string; von: string; text: string }[]
+  abschluss: Abschluss | null
   hinweise: Angebotshinweis[]
   beleg: { dokument: string; version: number; pruefsumme: string | null; demobeleg: boolean } | null
   belegfaehig: boolean
@@ -189,7 +273,7 @@ export interface Angebot {
 }
 export interface Angebotsstamm { einheiten: { wert: string; text: string; nachkommastellen: number }[]; preiseinheiten: number[] }
 
-export interface Angebotsfilter { suche?: string; status?: string; anfrage?: number; faellig?: string; bei?: string; sortierung?: string; seite?: number; groesse?: number; nummern?: readonly string[] }
+export interface Angebotsfilter { suche?: string; status?: string; anfrage?: number; faellig?: string; bei?: string; nachfassen?: string; sortierung?: string; seite?: number; groesse?: number; nummern?: readonly string[] }
 export const angeboteUrl = (f: Angebotsfilter): string => listenUrl(A, { ...f, seite: (f.seite ?? 1) > 1 ? f.seite : undefined })
 export const getAngebote = (f: Angebotsfilter, signal?: AbortSignal) => get<Listenseite<AngebotZeile>>(angeboteUrl(f), signal)
 export const getAngebotsstamm = (signal?: AbortSignal) => get<Angebotsstamm>('/api/angebot/stamm', signal)
@@ -212,6 +296,23 @@ export const neueAngebotsversion = (a: Satz, grund: string, neueKalkulation = fa
 export const verwirfAngebot = (a: Satz, grund: string) => aktion(a, 'verwerfen', { grund })
 export const gibAus = (a: Satz) => aktion(a, 'ausgeben')
 export const meldeVersand = (a: Satz, weg: Versandweg, empfaenger: string) => aktion(a, 'versendet', { weg, empfaenger })
+/** Freigabe durch eine zweite Person. */
+export const fordereFreigabe = (a: Satz, bitte: string) => aktion(a, 'freigabe/anfordern', { grund: bitte })
+export const entscheideFreigabe = (a: Satz, freigeben: boolean, grund: string | null) => aktion(a, 'freigabe/entscheiden', { freigeben, grund })
+export const meldeNachgefasst = (a: Satz, text: string, wieder: string | null) => aktion(a, 'nachfassen', { text, wieder })
+export const getAbsagegruende = (signal?: AbortSignal) => get<Absagegrund[]>('/api/angebot/absagegruende', signal)
+export const getAnnahmewarnungen = async (a: Satz, signal?: AbortSignal) => (await get<{ warnungen: Annahmewarnung[] }>(`${A}/${a.id}/annahme`, signal)).warnungen
+export const nimmAn = (a: Satz, e: Annahme) => aktion(a, 'annahme', e)
+/** `positionen` null = das ganze Angebot. */
+export const sagAb = (a: Satz, grund: string, text: string, positionen: readonly number[] | null) => aktion(a, 'absage', { grund: grund || null, text, positionen })
+export const oeffneWieder = (a: Satz, grund: string) => aktion(a, 'oeffnen', { grund })
+export const getVereinbarungsvorschlag = (a: Satz, signal?: AbortSignal) => get<Vereinbarungsvorschlag>(`${A}/${a.id}/vereinbarung`, signal)
+export const legeVereinbarungenAn = (a: Satz, positionen: readonly number[], gueltigBis: string | null) => anfrage<Vereinbarungsvorschlag>('POST', `${A}/${a.id}/vereinbarung`, { positionen, gueltigBis })
+export const getAngebotseinstellung = (signal?: AbortSignal) => get<Angebotseinstellung>('/api/angebot/einstellung', signal)
+export const updateAngebotseinstellung = (e: Angebotseinstellung) => anfrage<Angebotseinstellung>('PUT', '/api/angebot/einstellung', e)
+/** Positionen, die der Kunde einzeln bestellen kann: mit Preis; Einmalkosten eines Teils kommen mit ihm. */
+export const bestellbar = (a: Pick<Angebot, 'positionen'>): Angebotsposition[] =>
+  a.positionen.filter((p) => p.mengen.some((m) => m.preis !== null) && !(p.art === 'Einmalkosten' && p.bezug !== null && a.positionen.some((x) => x.id === p.bezug)))
 export const vorschauUrl = (a: Satz) => `${A}/${a.id}/vorschau?stand=${a.version}`
 export const getAngebotAenderungen = (id: string, signal?: AbortSignal) => get<Aenderung[]>(`${A}/${id}/aenderungen`, signal)
 export const angebotsbezug = (nummer: string) => ({ modul: 'angebot', objektart: 'Angebot', schluessel: nummer })

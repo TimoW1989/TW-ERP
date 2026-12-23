@@ -26,8 +26,27 @@ public sealed record Wertposition(IReadOnlyList<decimal?> Werte, Zaehlweise Zaeh
 /// <param name="Endbetrag">Netto + Steuer; sonst null.</param>
 public sealed record Angebotssumme(decimal? Netto, bool Staffel, decimal Angebotswert, decimal? Steuer, decimal? Endbetrag);
 
+/// <summary>Position für den Höchstwert.</summary>
+/// <param name="Wert">Größte Mengenzeile.</param>
+/// <param name="Bezug">Hauptposition einer Alternative, Teil der Einmalkosten.</param>
+public sealed record Wertgruppe(Guid Id, decimal Wert, Zaehlweise Zaehlweise, bool Einmalkosten, Guid? Bezug);
+
 public static class Summenregel
 {
+    /// <summary>
+    /// Was eine Bestellung höchstens wert sein kann: je Gruppe die teuerste Wahl mit ihren Einmalkosten, dazu alles auf Wunsch. Danach richtet sich die Freigabe, sonst käme eine teure Alternative ohne sie hinaus.
+    /// </summary>
+    public static decimal Hoechstwert(IReadOnlyList<Wertgruppe> positionen, decimal zuschlaege = 0m)
+    {
+        ArgumentNullException.ThrowIfNull(positionen);
+        var ids = positionen.Select(p => p.Id).ToHashSet();
+        decimal Mit(Wertgruppe p) => p.Wert + positionen.Where(e => e.Einmalkosten && e.Bezug == p.Id && e.Id != p.Id).Sum(e => e.Wert);
+        var frei = positionen.Where(p => !p.Einmalkosten || p.Bezug is not { } b || !ids.Contains(b)).ToList();
+        var haupt = frei.Where(p => p.Zaehlweise == Zaehlweise.Normal).Sum(p => frei.Where(a => a.Zaehlweise == Zaehlweise.Alternative && a.Bezug == p.Id).Select(Mit).Append(Mit(p)).Max());
+        var ohneHaupt = frei.Where(a => a.Zaehlweise == Zaehlweise.Alternative && !frei.Exists(p => p.Zaehlweise == Zaehlweise.Normal && p.Id == a.Bezug)).Sum(Mit);
+        return haupt + ohneHaupt + frei.Where(p => p.Zaehlweise == Zaehlweise.Optional).Sum(Mit) + zuschlaege;
+    }
+
     /// <param name="steuersatz">In %; null = nur Nettopreise.</param>
     /// <param name="zuschlaege">Summe der Zuschlagszeilen; zählt nur, wenn es eine Summe gibt.</param>
     public static Angebotssumme Berechne(IEnumerable<Wertposition> positionen, decimal? steuersatz = null, decimal zuschlaege = 0m)
@@ -43,34 +62,5 @@ public static class Summenregel
         var netto = zaehlend.Sum(p => p.Werte[0]!.Value) + zuschlaege;
         var steuer = steuersatz is { } s ? Geldrundung.Cent(netto * s / 100m) : (decimal?)null;
         return new(netto, false, angebotswert + zuschlaege, steuer, netto + steuer);
-    }
-}
-
-/// <summary>Ab hier braucht ein Angebot die Freigabe einer zweiten Person (entschieden 23.12.2026: 10.000 € und 5 %).</summary>
-public sealed record Freigabegrenzen(decimal AngebotswertEuro, decimal NachlassProzent)
-{
-    public static Freigabegrenzen AbWerk { get; } = new(10_000m, 5m);
-}
-
-/// <summary>
-/// Prüft die Grenzen und nennt die Gründe. Bis Paket 3 (Freigabe durch eine zweite Person) sperrt das Ergebnis nichts, die Seite zeigt es nur an. Von der
-/// Preisgrenze der Kalkulation weiß die Regel nichts: Sie wird dem Vertrieb nie gezeigt, auch nicht als Meldung.
-/// </summary>
-public static class Freigaberegel
-{
-    /// <param name="groessterNachlass">Größte Abweichung einer Mengenzeile nach unten in %; null oder negativ = keine.</param>
-    public static IReadOnlyList<string> Gruende(decimal angebotswert, decimal? groessterNachlass, Freigabegrenzen grenzen)
-    {
-        ArgumentNullException.ThrowIfNull(grenzen);
-        List<string> gruende = [];
-        if (angebotswert > grenzen.AngebotswertEuro)
-        {
-            gruende.Add($"Angebotswert {Angebotstext.Betrag(angebotswert)}\u00a0€ über {Angebotstext.Betrag(grenzen.AngebotswertEuro)}\u00a0€");
-        }
-        if (groessterNachlass > grenzen.NachlassProzent)
-        {
-            gruende.Add($"Nachlass {Angebotstext.Prozent(groessterNachlass.Value)} über {Angebotstext.Prozent(grenzen.NachlassProzent)}");
-        }
-        return gruende;
     }
 }

@@ -113,17 +113,20 @@ internal sealed class Angebotspreise(IServiceProvider dienste, IBerechtigungen r
     }
 
     /// <summary>Was die Preisauskunft zum Angebotsdatum heute anders sagt als der gespeicherte Stand; null = nichts oder nicht zu sehen.</summary>
-    public async Task<string?> AenderungAsync(AngebotEintrag a, PositionEintrag p, MengenzeileEintrag z, CancellationToken ct)
+    public Task<string?> AenderungAsync(AngebotEintrag a, PositionEintrag p, MengenzeileEintrag z, CancellationToken ct) => AenderungAsync(a, p, z, a.Angebotsdatum, ct);
+
+    /// <summary>Wie oben zu einem anderen Tag, etwa dem der Bestellung.</summary>
+    public async Task<string?> AenderungAsync(AngebotEintrag a, PositionEintrag p, MengenzeileEintrag z, DateOnly tag, CancellationToken ct)
     {
-        if (Auskunft is not { } auskunft || Preisstand.Aus(z.Preisstand) is not { } stand || stand.Stichtag == a.Angebotsdatum || !await rechte.HatAsync(PreiseRechte.ListeSehen, ct))
+        if (Auskunft is not { } auskunft || Preisstand.Aus(z.Preisstand) is not { } stand || stand.Stichtag == tag || !await rechte.HatAsync(PreiseRechte.ListeSehen, ct))
         {
             return null;
         }
         var (artikel, zuschnitt) = Frage(p);
-        var e = await auskunft.PreisAsync(new(a.Angebotsdatum, new Menge(z.Menge, z.Einheit), artikel, a.Partner, zuschnitt is null ? p.ArtikelIndex : null, z.Preiseinheit, Zuschnitt: zuschnitt), ct);
+        var e = await auskunft.PreisAsync(new(tag, new Menge(z.Menge, z.Einheit), artikel, a.Partner, zuschnitt is null ? p.ArtikelIndex : null, z.Preiseinheit, Zuschnitt: zuschnitt), ct);
         var neu = Stand(a, e) is { KeinPreis: null } ? Preisrechnung.Ausgang(JeEinheit(e.Preis!, z), z.Preiseinheit) : (decimal?)null;
         return neu == z.Ausgangspreis ? null
-            : $"Preis vom {Angebotstext.Tag(stand.Stichtag)}; am {Angebotstext.Tag(a.Angebotsdatum)} gilt für {Angebotstext.Zahl(z.Menge)} {Einheiten.Anzeige(z.Einheit)} {(neu is { } n ? Angebotstext.Betrag(n) : "keiner")} statt {(z.Ausgangspreis is { } alt ? Angebotstext.Betrag(alt) : "keiner")}.";
+            : $"Preis vom {Angebotstext.Tag(stand.Stichtag)}; am {Angebotstext.Tag(tag)} gilt für {Angebotstext.Zahl(z.Menge)} {Einheiten.Anzeige(z.Einheit)} {(neu is { } n ? Angebotstext.Betrag(n) : "keiner")} statt {(z.Ausgangspreis is { } alt ? Angebotstext.Betrag(alt) : "keiner")}.";
     }
 
     /// <summary>Zuschläge und Mindermenge zum Angebot, wie sie heute gelten; gerechnet wird im Modul Preise.</summary>

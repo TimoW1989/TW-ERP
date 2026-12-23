@@ -7,7 +7,7 @@ using TwErp.Kernel.Sicherheit;
 
 namespace TwErp.Angebot.Persistenz;
 
-/// <summary>Einstellungen des Angebots unter <c>/api/angebot/einstellung</c>; die Seite dazu (OVA2) kommt mit Paket 3.</summary>
+/// <summary>Einstellungen des Angebots unter <c>/api/angebot/einstellung</c>; die Seite dazu ist OVA2.</summary>
 internal static class EinstellungEndpunkte
 {
     private const string Was = "Einstellung";
@@ -18,7 +18,8 @@ internal static class EinstellungEndpunkte
         api.MapPut("/einstellung", Aendern).Berechtigung(AngebotBerechtigungen.EinstellungAendern);
     }
 
-    private static EinstellungAusgabe Ausgabe(EinstellungEintrag e) => new(e.GueltigkeitTage, e.EndbetragAusweisen, e.Steuersatz, e.FreigabeAbWert, e.FreigabeAbNachlass, e.Version);
+    private static EinstellungAusgabe Ausgabe(EinstellungEintrag e) => new(e.GueltigkeitTage, e.EndbetragAusweisen, e.Steuersatz, e.FreigabeAbWert, e.FreigabeAbNachlass, e.Version, e.FreigabeAbFreiemPreis, e.FreigabeAbTagen, e.VierAugen, e.NachfassenNachVersand,
+        e.NachfassenVorAblauf);
 
     /// <summary>Gilt für Entwürfe ab dem nächsten Sichern; ausgegebene Angebote ändern sich nicht.</summary>
     private static async Task<IResult> Aendern(EinstellungEingabe e, AngebotDbContext db, CancellationToken ct)
@@ -49,7 +50,26 @@ internal static class EinstellungEndpunkte
         {
             fehler["freigabeAbNachlass"] = "Zwischen 0 und 100 %.";
         }
-        foreach (var (feld, wert) in new[] { ("steuersatz", e.Steuersatz), ("freigabeAbWert", e.FreigabeAbWert), ("freigabeAbNachlass", e.FreigabeAbNachlass) })
+        if (e.FreigabeAbFreiemPreis is < 0m or > Angebotsregeln.PreisMax)
+        {
+            fehler["freigabeAbFreiemPreis"] = "Ein Betrag ab 0 €, oder leer für keine Prüfung.";
+        }
+        if (e.FreigabeAbTagen is not (>= 1 and <= Angebotsregeln.GueltigkeitMaxTage))
+        {
+            fehler["freigabeAbTagen"] = $"Zwischen 1 und {Angebotsregeln.GueltigkeitMaxTage} Tagen.";
+        }
+        if (e.VierAugen is null)
+        {
+            fehler["vierAugen"] = "Bitte wählen.";
+        }
+        foreach (var (feld, tage) in new[] { ("nachfassenNachVersand", e.NachfassenNachVersand), ("nachfassenVorAblauf", e.NachfassenVorAblauf) })
+        {
+            if (tage is not (>= 0 and <= 60))
+            {
+                fehler[feld] = "Zwischen 0 und 60 Arbeitstagen.";
+            }
+        }
+        foreach (var (feld, wert) in new[] { ("steuersatz", e.Steuersatz), ("freigabeAbWert", e.FreigabeAbWert), ("freigabeAbNachlass", e.FreigabeAbNachlass), ("freigabeAbFreiemPreis", e.FreigabeAbFreiemPreis) })
         {
             if (wert is { } w && decimal.Round(w, 2) != w)
             {
@@ -71,6 +91,8 @@ internal static class EinstellungEndpunkte
         }
         (satz.GueltigkeitTage, satz.EndbetragAusweisen, satz.Steuersatz) = (e.GueltigkeitTage!.Value, e.EndbetragAusweisen!.Value, e.Steuersatz!.Value);
         (satz.FreigabeAbWert, satz.FreigabeAbNachlass, satz.GeaendertAm) = (e.FreigabeAbWert!.Value, e.FreigabeAbNachlass!.Value, DateTimeOffset.UtcNow);
+        (satz.FreigabeAbFreiemPreis, satz.FreigabeAbTagen, satz.VierAugen) = (e.FreigabeAbFreiemPreis, e.FreigabeAbTagen!.Value, e.VierAugen!.Value);
+        (satz.NachfassenNachVersand, satz.NachfassenVorAblauf) = (e.NachfassenNachVersand!.Value, e.NachfassenVorAblauf!.Value);
         try
         {
             return await Antworten.SichernAsync(db, Was, ct) ?? Results.Ok(Ausgabe(satz));

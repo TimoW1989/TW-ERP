@@ -1,0 +1,80 @@
+import { expect, type Page } from '@playwright/test'
+import { VA } from './angebot-ansichten'
+
+// Freigabe, Nachfassen, Bestellung und Absage für axe und Visual. Das Demoangebot 2000001 wird nur in der Antwort des Servers in den gewünschten Stand versetzt; geschrieben wird nichts.
+type Thema = 'light' | 'dark'
+type Json = Record<string, unknown>
+interface Position extends Json { nummer: number; art: string; mengen: { menge: number; preis: number; preiseinheit: number; wert: number }[] }
+
+const oeffne = async (p: Page, t: Thema, hash: string) => {
+  await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t)
+  await p.goto(`/#/${hash}`)
+}
+const angebotAls = async (p: Page, t: Thema, aendere: (a: Json & { freigabe: Json; positionen: Position[] }) => Json) => {
+  await p.route(`**${VA}/nummer/2000001*`, async (r) => {
+    const antwort = await r.fetch()
+    const a = (await antwort.json()) as Json & { freigabe: Json; positionen: Position[] }
+    await r.fulfill({ response: antwort, json: { ...a, ...aendere(a) } })
+  })
+  await p.route(`**${VA}/*/annahme`, (r) => r.fulfill({ json: { warnungen: [{ schluessel: 'abgelaufen', text: 'Das Angebot galt nur bis 11.02.2027.', position: null }] } }))
+  await oeffne(p, t, 'angebote/2000001')
+  await expect(p.getByRole('heading', { level: 1, name: /^Angebot 2000001/ })).toBeVisible()
+}
+const beimKunden = { status: 'Versendet', versandweg: 'EMail', versandempfaenger: 'einkauf@example.com', versendetAm: '2027-01-12T09:00:00Z', nachfassenAm: '2027-01-21', nachfassungen: [{ zeit: '2027-01-15T09:00:00Z', von: 'demo.vertrieb', text: 'Muster ist angekommen, Entscheidung in der nächsten Woche' }] }
+const gruende = ['Nachlass 7,2\u00A0% über 5\u00A0%', 'Preisabweichung']
+const zeile = (nummer: string, mehr: Json) => ({
+  id: nummer, nummer, versionsnummer: 1, kunde: 'Demokunde 10002', partner: '100001', anfrage: null, kundenreferenz: null, status: 'Versendet', angebotsdatum: '2027-01-12', gueltigBis: '2027-02-11', netto: 1654.7, angebotswert: 1654.7, waehrung: 'EUR', betreuer: 'Demo Vertrieb',
+  geaendertAm: '2027-01-12T09:00:00Z', versendetAm: '2027-01-12T09:00:00Z', nachfassenAm: '2027-01-21', abgelaufen: false, faellig: false, freigabe: 'Keine', letzteNotiz: null, letzteNotizAm: null, ...mehr,
+})
+
+export const ABSCHLUSSANSICHTEN: { name: string; titel: string; open: (p: Page, t: Thema) => Promise<void> }[] = [
+  { name: 'freigabe', titel: 'Freigeber entscheidet (VA22)', open: async (p, t) => {
+    await angebotAls(p, t, (a) => ({ freigabe: { ...a.freigabe, gruende, sperrt: true, status: 'Angefordert', angefordertVon: 'demo.vertrieb', angefordertAm: '2027-01-12T09:00:00Z', bitte: 'Rahmenkunde, eilt', darfEntscheiden: true } }))
+    await expect(p.getByRole('button', { name: 'Freigeben' })).toBeVisible()
+  } },
+  { name: 'anfordern', titel: 'Freigabe anfordern (VA22)', open: async (p, t) => {
+    await angebotAls(p, t, (a) => ({ hinweise: [], freigabe: { ...a.freigabe, gruende, sperrt: true } }))
+    await p.getByRole('button', { name: 'Freigabe anfordern' }).click()
+    await expect(p.getByLabel(/^Was die Person wissen soll/)).toBeFocused()
+  } },
+  { name: 'offen', titel: 'Angebot beim Kunden mit Notiz (VA22)', open: async (p, t) => {
+    await angebotAls(p, t, () => beimKunden)
+    await expect(p.getByText('Muster ist angekommen', { exact: false })).toBeVisible()
+  } },
+  { name: 'bestellung', titel: 'Bestellung mit Warnung und Rest (VA22)', open: async (p, t) => {
+    await angebotAls(p, t, () => beimKunden)
+    await p.getByRole('button', { name: 'Bestellung …' }).click()
+    await expect(p.getByText('Seit dem Angebot hat sich etwas geändert.')).toBeVisible()
+    await p.getByRole('dialog').getByRole('checkbox', { name: /^20 / }).uncheck()
+    await expect(p.getByLabel(/Warum bestellt der Kunde den Rest nicht/)).toBeVisible()
+  } },
+  { name: 'absage', titel: 'Absage (VA22)', open: async (p, t) => {
+    await angebotAls(p, t, () => beimKunden)
+    await p.getByRole('button', { name: 'Absage …' }).click()
+    await expect(p.getByRole('dialog').getByLabel(/Warum bestellt der Kunde nicht/)).toBeVisible()
+  } },
+  { name: 'bestellt', titel: 'Teilweise bestellt (VA22)', open: async (p, t) => {
+    await angebotAls(p, t, (a) => ({
+      ...beimKunden, status: 'TeilweiseAngenommen', nachfassenAm: null,
+      abschluss: { bestellart: 'Schriftlich', bestellnummer: '4500-123', bestelldatum: '2027-01-20', besteller: null, bestellung: null, wert: 916, absagegrund: null, absagetext: null, entscheidung: 'Kulanz, Material liegt da', von: 'demo.vertrieb', am: '2027-01-20T09:00:00Z', interessent: false },
+      positionen: a.positionen.map((x, i) => ({ ...x, antwort: i === 0 ? { antwort: 'Bestellt', menge: x.mengen[0]?.menge, preis: x.mengen[0]?.preis, preiseinheit: x.mengen[0]?.preiseinheit, wert: x.mengen[0]?.wert, grund: null, text: null } : { antwort: 'Abgesagt', menge: null, preis: null, preiseinheit: null, wert: null, grund: 'Preis', text: '8 % zu teuer' } })),
+    }))
+    await expect(p.getByText('Kulanz, Material liegt da')).toBeVisible()
+  } },
+  { name: 'nachfassen', titel: 'Angebote nachfassen (VA25)', open: async (p, t) => {
+    const zeilen = [
+      zeile('2000011', { faellig: true, letzteNotiz: 'Muster ist angekommen, Entscheidung in der nächsten Woche' }), zeile('2000012', { netto: null, angebotswert: 6900, nachfassenAm: '2027-02-08' }),
+      zeile('2000013', { status: 'Freigegeben', versendetAm: null, nachfassenAm: null }), zeile('2000014', { abgelaufen: true, faellig: true, gueltigBis: '2027-01-08', nachfassenAm: '2027-01-05' }),
+    ]
+    await p.route(`**${VA}?*`, (r) => r.fulfill({ json: { zeilen, seite: 1, groesse: 50, treffer: 4, gesamt: 4 } }))
+    await oeffne(p, t, 'angebote-nachfassen')
+    await expect(p.getByRole('link', { name: '2000014/1' })).toBeVisible()
+  } },
+  { name: 'einstellung', titel: 'Angebote einstellen mit Fehler (OVA2)', open: async (p, t) => {
+    await oeffne(p, t, 'angebote-einstellen')
+    await expect(p.getByLabel('Angebotswert über')).toHaveValue('10.000,00')
+    await p.getByLabel('Nachlass über').fill('viel')
+    await p.getByRole('button', { name: 'Einstellungen sichern' }).click()
+    await expect(p.getByText('„viel“ ist keine Zahl.')).toBeVisible()
+  } },
+]

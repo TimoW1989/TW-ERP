@@ -627,7 +627,7 @@ public sealed partial class AngebotDatenbankTests(DatenbankFixture db) : IClassF
     // ---- Einstellung und Demodaten ----
 
     [DatenbankFact]
-    public async Task Demoangebote_Endbetrag_als_Schalter_und_Grenzen_nur_als_Hinweis()
+    public async Task Demoangebote_Endbetrag_als_Schalter_und_Grenzen_sperren()
     {
         await db.MandantAnlegenAsync("712", demo: true);
         using var admin = db.Client();
@@ -646,7 +646,7 @@ public sealed partial class AngebotDatenbankTests(DatenbankFixture db) : IClassF
             demo = await Put(admin, Pfad(demo), Eingabe(demo));
             Assert.Equal((557.15m, 3489.50m), (D(demo["summe"]!, "steuer"), D(demo["summe"]!, "endbetrag")));
             Assert.Single(Liste(demo["freigabe"]!, "gruende"));
-            Assert.False(demo["freigabe"]!["sperrt"]!.GetValue<bool>());
+            Assert.True(demo["freigabe"]!["sperrt"]!.GetValue<bool>());
         }
         finally
         {
