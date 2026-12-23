@@ -5,6 +5,7 @@ import { anfrage as sende, type Aenderung, type Schemabezug, type Versionsstatus
 import { formatDate, isoDate, parseIsoDate } from './datum'
 import { formatNumber } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
+import type { AehnlicherArtikel } from './vorartikel'
 
 const N = '/api/kalkulation/anfragen'
 
@@ -125,6 +126,16 @@ export interface Zeilenpruefung {
   verfahrenVorgeschlagen: boolean
   artikel: string | null
   bekannt: BekannteKalkulation | null
+  /** Vorhandene Artikel, die dasselbe Teil sein können. */
+  aehnliche?: AehnlicherArtikel[]
+}
+/** Zeile auf den vorhandenen Artikel umstellen: seine Schreibweise der Zeichnung, dazu der Index, der in der Nummer stand. */
+export const mitVorhandenem = (z: Positionszeile, a: AehnlicherArtikel): Positionszeile =>
+  a.zeichnungsnummer === null ? z : { ...z, zeichnungsnummer: a.zeichnungsnummer, ...(a.index && !z.index?.trim() ? { index: a.index } : {}) }
+/** Der eine Artikel, auf den die Zeile ohne Nachfrage umgestellt werden darf; bei mehreren entscheidet der Benutzer je Zeile. */
+export const eindeutigVorhanden = (p: Zeilenpruefung | undefined): AehnlicherArtikel | null => {
+  const wahl = (p?.aehnliche ?? []).filter((a) => a.zeichnungsnummer !== null)
+  return wahl.length === 1 ? (wahl[0] ?? null) : null
 }
 export interface Listenpruefung { neu: number; nachgereicht: number; uebersprungen: number; fehler: number; zeilen: Zeilenpruefung[] }
 export interface Uebernahme { anfrage: Anfragemappe; angelegt: number; nachgereicht: number; uebersprungen: number; hinweise: { position: number; text: string }[]; abgelegt: number; nichtAbgelegt: { eingang: string; text: string }[] }

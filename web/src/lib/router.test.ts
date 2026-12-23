@@ -240,6 +240,7 @@ describe('berechtigungFuer und tcodeFuer', () => {
 describe('Material (CUNI, MW01/MW02, MM01–MM05) und Nummernkreise (SNRO)', () => {
   it.each([
     ['MM05', { page: 'vorartikel' }],
+    ['MM07', { page: 'dubletten' }],
     ['/nSNRO', { page: 'nummernkreise' }],
     ['CUNI', { page: 'einheiten' }],
     ['/nMW01', { page: 'werkstoff-anlegen' }],

@@ -72,7 +72,7 @@ export const vorlagenZu = (liste: Artikelvorlagen | null, art: string): Artikelv
 
 const NAMEN: Readonly<Record<string, string>> = {
   werkstoff: 'Werkstoff', sorte: 'Sorte', farbe: 'Farbe', laenge: 'Länge', breite: 'Breite', dichteGcm3: 'Dichte am Artikel', ausgangsartikel: 'Ausgangsplatte', endstaerke: 'Endstärke',
-  dickentoleranzMm: 'Dickentoleranz', herstellerTeilenummer: 'Hersteller-Teilenummer', zeichnungsnummer: 'Zeichnungsnummer', kunde: 'Kunde', kundenSachnummer: 'Kunden-Sachnummer', stueckgewichtKg: 'Stückgewicht',
+  dickentoleranzMm: 'Dickentoleranz', hersteller: 'Hersteller', herstellerTeilenummer: 'Hersteller-Teilenummer', zeichnungsnummer: 'Zeichnungsnummer', kunde: 'Kunde', kundenSachnummer: 'Kunden-Sachnummer', stueckgewichtKg: 'Stückgewicht',
 }
 
 /**
@@ -177,6 +177,7 @@ export function angaben(f: ArtikelFormular, v: Artikelvorlage | undefined, stamm
     { name: 'Kunden-Sachnummer', wert: f.kundenSachnummer.trim(), mono: true },
     { name: 'Stückgewicht', wert: mit(f.stueckgewichtKg, 'kg') },
     { name: 'Gebinde', wert: geb.einheit && `1 ${geb.einheit}${geb.inhalt ? ` = ${geb.inhalt} ${anzeigeEinheit(stamm, f.basiseinheit)}` : ''}` },
+    { name: 'Hersteller', wert: f.hersteller.trim() },
     { name: 'Hersteller-Teilenummer', wert: f.herstellerTeilenummer.trim(), mono: true },
   ]
   return zeilen.filter((z): z is Angabe => z !== null && z.wert !== '')

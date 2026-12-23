@@ -1,9 +1,7 @@
 import type { ReactNode } from 'react'
 import { angaben, bildetBezeichnung, gewicht, hatWerkstoffschritt, knapp, type Angabe, type Schritt } from '../../../lib/artikelanlage'
-import { anzeigeEinheit, feldregel, mengeText, zahlText, type Artikelart, type Dublette, type Nummernvorschau } from '../../../lib/material'
-import { hrefFor } from '../../../lib/router'
+import { anzeigeEinheit, feldregel, mengeText, zahlText, type Artikelart, type Nummernvorschau } from '../../../lib/material'
 import { Card } from '../../Card'
-import { MessageStrip } from '../../MessageStrip'
 import { StatusBadge } from '../../StatusBadge'
 import { werkstoffVon, type Feldkontext } from '../Artikelfelder'
 
@@ -113,23 +111,5 @@ export function Zusammenfassung({ stand, nummer, onSchritt }: { stand: Anlagesta
         ]} />
       </Card>
     </div>
-  )
-}
-
-/** Mögliche Dublette: Hinweis mit Link in einem neuen Fenster, die Eingaben bleiben. */
-export function Dublettenhinweis({ dubletten }: { dubletten: readonly Dublette[] }) {
-  if (dubletten.length === 0) return null
-  return (
-    <MessageStrip tone="warning" title={dubletten.length === 1 ? 'Den Artikel gibt es vielleicht schon.' : 'Diese Artikel gibt es vielleicht schon.'}>
-      Anlegen geht trotzdem.
-      <ul className="tw-punkte">
-        {dubletten.map((d) => (
-          <li key={d.nummer}>
-            <a className="tw-link" href={hrefFor({ page: 'artikel', nummer: d.nummer, nurAnzeigen: true })} target="_blank" rel="noreferrer">{d.nummer}<span className="tw-visually-hidden"> (neues Fenster)</span></a>
-            {` ${d.bezeichnung} (${[d.grund, d.gesperrt ? 'gesperrt' : '', d.status === 'Vorartikel' ? 'Vorartikel' : ''].filter(Boolean).join(', ')})`}
-          </li>
-        ))}
-      </ul>
-    </MessageStrip>
   )
 }

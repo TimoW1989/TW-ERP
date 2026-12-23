@@ -28,6 +28,7 @@ import {
   befundText,
   createVorartikel,
   gewichtAus,
+  getAehnliche,
   getBekannteZeichnung,
   istIndexOffen,
   leeresVorartikelformular,
@@ -40,6 +41,7 @@ import {
   vorartikelEingabe,
   vorartikelformularAus,
   vorartikelUrl,
+  type AehnlicherArtikel,
   type BekannteZeichnung,
   type VorartikelAntwort,
   type VorartikelFormular,
@@ -365,6 +367,17 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
     return () => { window.clearTimeout(t); ctrl.abort() }
   }, [gesucht, partner, kalkulationSehen, setForm])
   const treffer = bekannt?.fuer === gesucht ? bekannt : null
+  /** Andere Schreibweise, anderer Kunde oder gleicher Name: nur gefragt, wenn die Zeichnung selbst nicht bekannt ist. */
+  const [aehnlich, setAehnlich] = useState<{ fuer: string; artikel: AehnlicherArtikel[] } | null>(null)
+  const frage = vorartikel === null && treffer === null && form.kunde.trim() && (form.zeichnungsnummer.trim() || form.bezeichnung.trim()) ? JSON.stringify([form.kunde, form.partner, form.zeichnungsnummer, form.index, form.bezeichnung, form.vorlage]) : null
+  const frageAehnliche = useEffectEvent((signal: AbortSignal, fuer: string) => { getAehnliche(form, signal).then((artikel) => setAehnlich({ fuer, artikel }), () => undefined) })
+  useEffect(() => {
+    if (frage === null) return
+    const ctrl = new AbortController()
+    const t = window.setTimeout(() => frageAehnliche(ctrl.signal, frage), 300)
+    return () => { window.clearTimeout(t); ctrl.abort() }
+  }, [frage])
+  const aehnliche = aehnlich?.fuer === frage ? aehnlich.artikel : []
 
   useEffect(() => {
     const ctrl = new AbortController()
@@ -500,6 +513,20 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
             `Index ${treffer.zeichnung.indizes.map((i) => `${i.index} ${INDEXSTATUS[i.status as keyof typeof INDEXSTATUS] ?? ''}`.trim()).join(', ') || '–'}.`,
             treffer.kalkulation ? `${bekanntText(treffer.kalkulation, form.index.trim() || undefined)}.` : null,
           ].filter(Boolean).join(' ')}
+        </MessageStrip>
+      ) : null}
+      {aehnliche.length ? (
+        <MessageStrip tone="warning" title={aehnliche.length === 1 ? 'Den Artikel gibt es vielleicht schon.' : 'Diese Artikel gibt es vielleicht schon.'}>
+          Anlegen geht trotzdem.
+          <ul className="tw-punkte">
+            {aehnliche.map((a) => (
+              <li key={a.artikel}>
+                <a className="tw-link" href={hrefFor({ page: 'artikel', nummer: a.artikel, nurAnzeigen: true })} target="_blank" rel="noreferrer">{a.artikel}<span className="tw-visually-hidden"> (neues Fenster)</span></a>
+                {` ${a.bezeichnung} (${a.grund})`}
+                {a.zeichnungsnummer !== null ? <> <button type="button" className="tw-btn" onClick={() => { setForm((f) => ({ ...f, zeichnungsnummer: a.zeichnungsnummer ?? f.zeichnungsnummer, index: f.index.trim() ? f.index : (a.index ?? '') })); document.getElementById('ve-index')?.focus() }}>{`${a.artikel} verwenden`}</button></> : null}
+              </li>
+            ))}
+          </ul>
         </MessageStrip>
       ) : null}
       <div className={blatt ? 'tw-an-neben tw-va-neben' : undefined}>

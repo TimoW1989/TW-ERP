@@ -5,13 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Positionszeile } from '../../lib/anfragen'
 import { Listenvorschau, vorschauzeilen } from './Listenvorschau'
 
+/** Vorhandener Artikel zu Zeichnungen mit „alt“; mit der Schreibweise „ALT-1“ ist er gefunden. */
+const VORHANDEN = { artikel: '50000001', bezeichnung: 'Buchse', grund: 'Zeichnung anders geschrieben', zeichnungsnummer: 'ALT-1', index: null }
 let anfragen: { url: string; body: { zeilen: Positionszeile[] } }[]
 beforeEach(() => {
   anfragen = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body)) as { zeilen: Positionszeile[] }
     anfragen.push({ url, body })
-    const zeilen = body.zeilen.map((z) => ({ befund: z.zeichnungsnummer ? 'Neu' : 'Fehler', fehler: z.zeichnungsnummer ? {} : { zeichnungsnummer: 'Zeichnungsnummer fehlt.' }, hinweise: [], erste: null, index: 'A', indexOffen: false, bezeichnung: 'Buchse', verfahren: 'drehteil', verfahrenVorgeschlagen: false, artikel: null, bekannt: null }))
+    const zeilen = body.zeilen.map((z) => ({ befund: z.zeichnungsnummer ? 'Neu' : 'Fehler', fehler: z.zeichnungsnummer ? {} : { zeichnungsnummer: 'Zeichnungsnummer fehlt.' }, hinweise: [], aehnliche: z.zeichnungsnummer?.startsWith('alt') ? [VORHANDEN] : [], erste: null, index: 'A', indexOffen: false, bezeichnung: 'Buchse', verfahren: 'drehteil', verfahrenVorgeschlagen: false, artikel: null, bekannt: null }))
     const fehler = zeilen.filter((z) => z.befund === 'Fehler').length
     return new Response(JSON.stringify({ zeilen, neu: zeilen.length - fehler, nachgereicht: 0, uebersprungen: 0, fehler }), { status: 200, headers: { 'content-type': 'application/json' } })
   }))
@@ -43,5 +45,15 @@ describe('Vorschau der Teileliste', () => {
     fireEvent.click(screen.getByRole('button', { name: /Zeile 2/ }))
     await waitFor(() => expect(uebernehmen().disabled).toBe(false))
     expect(screen.queryByLabelText('Zeichnung, Zeile 2')).toBeNull()
+  })
+  it('stellt eine Zeile oder alle auf den vorhandenen Artikel um', async () => {
+    render(<Probe zeilen={[{ zeichnungsnummer: 'alt1' }, { zeichnungsnummer: 'Z-2' }, { zeichnungsnummer: 'alt 1' }]} />)
+    await screen.findByText('2 Teile gibt es vermutlich schon.')
+    fireEvent.click(screen.getByRole('button', { name: 'Artikel 50000001 verwenden, Zeile 1' }))
+    await screen.findByText('Ein Teil gibt es vermutlich schon.')
+    expect(anfragen.at(-1)?.body.zeilen.map((z) => z.zeichnungsnummer)).toEqual(['ALT-1', 'Z-2', 'alt 1'])
+    fireEvent.click(screen.getByRole('button', { name: 'Vorhandenen Artikel verwenden' }))
+    await waitFor(() => expect(anfragen.at(-1)?.body.zeilen.map((z) => z.zeichnungsnummer)).toEqual(['ALT-1', 'Z-2', 'ALT-1']))
+    await waitFor(() => expect(screen.queryByText(/vermutlich schon/)).toBeNull())
   })
 })

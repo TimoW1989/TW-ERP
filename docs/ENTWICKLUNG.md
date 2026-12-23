@@ -149,6 +149,7 @@ Nicht `dotnet user-secrets list` ausführen (zeigt das Passwort). User Secrets g
 | `Ereignisse:Zusteller` | `true` | Hintergrunddienst stellt Ereignisse aus allen Ausgangsbüchern zu (Datenbanktests: `false`, sie rufen `Ereigniszusteller.ZustellenAsync` selbst) |
 | `Ereignisse:IntervallMillisekunden` | `2000` | Abstand der Durchläufe (mindestens 100) |
 | `Ereignisse:MaxVersuche` | `10` | danach Totliste (`ausgang.tot`); Abstand der Wiederholungen 2^Versuch s, höchstens 1 h |
+| `Material:Dublettenlauf` | `true` | Paare möglicher Dubletten im Hintergrund rechnen (Datenbanktests: `false`, dort rechnet sie das Öffnen von MM07) |
 | `Vorgang:Waechter` | `true` | Fristenwächter als Hintergrunddienst (Datenbanktests: `false`, sie rufen `Fristenwaechter.LaufAsync` selbst) |
 | `Vorgang:IntervallSekunden` | `60` | Abstand der Fristprüfung (Eskalation) |
 | `Vorgang:AbgleichMinuten` | `10` | Abstand des vollständigen Abgleichs aller Automatiken; nach dem Sichern eines Objekts folgt seine Aufgabe ohnehin in unter zwei Sekunden |
@@ -763,6 +764,10 @@ Regel je Feld: Entfällt, Kann, Pflicht, Vorbelegt, Fest). Server und Oberfläch
 `Persistenz/Vorartikeldienst.cs` (`IVorartikel`, idempotent, Sperre je Schlüssel plus eindeutiger Index). Module, die Artikel
 verwenden, prüfen `ArtikelInfo.Status`; `SucheAsync` liefert ohne `mitVorartikeln` nur freigegebene.
 
+**Dubletten:** `Domain/Artikeldubletten.cs` urteilt über zwei Artikel (`Sicher`, `Wahrscheinlich`, mit Grund), `Namensvergleich` und `Zeichnungsvergleich` über Schreibweisen. Gesucht wird
+nur über `artikel.dublettenschluessel` (GIN): Was als Dublette gelten soll, muss einen Schlüssel teilen (`ArtikeldublettenTests.Auffindbar`). Wer die Regel ändert, erhöht
+`Artikeldubletten.Regelstand`; dann rechnet `Dublettenlauf` Schlüssel und Paare beim nächsten Start neu. Beim Sichern verlangt der Server bei neuen sicheren Treffern `dublettengrund` (400 am Feld).
+
 **Geführte Anlage:** `pages/ArtikelAnlegenPage.tsx` führt MM01 und die Freigabe eines Vorartikels (`#/vorartikel/<nr>`, `/nMM05 <nr>`); Schritte, Zuordnung Feld → Schritt, Wechsel
 der Vorlage und Einstieg (`#/artikel-anlegen/<vorlage|art|ziffer|nr>`) sind reine Funktionen in `lib/artikelanlage.ts`, die Schritte Bausteine in `components/artikel/anlage`. Jedes
 Artikelfeld gibt es einmal (`components/artikel/Artikelfelder.tsx`, `<Artikelfeld name="…" k={…} />`) für MM01 und MM02: ein neues Feld kommt dort, in `Artikelvorlagen` (Regel je
@@ -788,7 +793,11 @@ Demodaten 900: 14 Werkstoffe (Kunststoffe mit Sorten), 26 Artikel (jede Art bele
 | PUT | `/api/material/vorartikel/{id}` | Berichtigen: `version` und nur die geänderten Felder; `werkstoff` = Text der Zeichnung, `werkstoffNummer` ordnet zu und lässt den Text stehen. Eigene mit `material.vorartikel.anlegen`, fremde nur mit `material.artikel.aendern` (403); freigegeben, archiviert oder gesperrt → 409 |
 | GET | `/api/material/werkstoffe/vorschlaege?text=` | bis zu drei passende Werkstoffe zum Text einer Zeichnung |
 | POST, PUT | `/api/material/vorartikel/archivieren`, `…/einstellung` | Sammelarchivierung (nennt Übersprungene) / Frist in Monaten |
-| POST | `/api/material/artikel/vorschau?id=&freigabe=` | wie beim Sichern, ohne zu sichern: `fehler`, `einheiten`, `bezeichnungsvorschlag`, `rezyklat`, `chargenpflichtig`, `sorteBekannt`, `dubletten[{ nummer, bezeichnung, grund }]`; mit `id` wie beim Ändern, mit `freigabe=true` samt offenen Punkten der Freigabe |
+| POST | `/api/material/artikel/vorschau?id=&freigabe=` | wie beim Sichern, ohne zu sichern: `fehler`, `einheiten`, `bezeichnungsvorschlag`, `rezyklat`, `chargenpflichtig`, `sorteBekannt`, `dubletten[{ nummer, bezeichnung, grund, sicher, neuerIndex, nachfolger, kunde }]`; mit `id` wie beim Ändern, mit `freigabe=true` samt offenen Punkten der Freigabe |
+| GET | `/api/material/dubletten?ansicht=Offen\|KeinDuplikat&sicher=&suche=` | seitenweise (MM07, Recht `material.dublette.pruefen`): Gruppen mit Artikeln und Paaren samt Begründung, `offenePaare`, `keinDuplikat`, `inArbeit` |
+| GET | `/api/material/dubletten/verwendung?artikel=` | wo der Artikel steht (Belege, Chargen, Zuschnitte), vor dem Ersetzen |
+| POST, DELETE | `/api/material/dubletten/ersetzen/{id}`, `…/kein-duplikat[/{entscheid}]` | `{ durch, version }` sperrt und trägt den Nachfolger ein; `{ a, versionA, b, versionB, grund }` merkt die Entscheidung, bis sich ein Merkmal ändert |
+| GET | `/api/material/vorartikel/aehnlich` | ähnliche Artikel zu einer Zeichnung oder Bezeichnung (MM05); andere Kunden mit Namen nur mit `partner.stamm.sehen` |
 | POST, DELETE | `/api/material/artikel/{id}/indizes[/{indexId}?version=]` | Zeichnungsindex anlegen (`in Arbeit`, Grund Pflicht) bzw. löschen (nur `in Arbeit`) |
 | POST | `/api/material/artikel/{id}/indizes/{indexId}/freigeben`, `…/aktuell`, `…/sperren` | `{ version, grund? }`; Freigabe macht den Index aktuell, ältere bleiben freigegeben (bestellbar); sperren nur mit Grund, nicht den aktuellen; Recht `material.index.freigeben` |
 | POST | `/api/material/umrechnen` | Proberechner `{ basiseinheit, einheiten, wert, von, nach, preis? }` → `{ ergebnis, weg, betrag }`; fehlende Brücke 400 |

@@ -107,6 +107,8 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/kalkulation/schemata/{id:guid}"] = EinObjekt,
         ["/api/kalkulation/schemata/{id:guid}/aenderungen"] = Protokoll,
 
+        ["/api/material/dubletten/verwendung"] = "ein Artikel mit höchstens zehn Belegen und Zuschnitten",
+        ["/api/material/vorartikel/aehnlich"] = "höchstens fünf Treffer zu einem Teil",
         ["/api/material/werkstoffe"] = KleinerStamm,
         ["/api/material/werkstoffe/stamm"] = Fest,
         ["/api/material/werkstoffe/vorschlaege"] = "wenige beste Treffer aus dem Werkstoffstamm",

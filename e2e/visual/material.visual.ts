@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { DUBLETTENANSICHTEN } from '../dubletten-ansichten'
 import { expect, mitDatenbank, OHNE_DB, openAbweichung, test, waehle, waehleVorlage, waehleWerkstoff, weiter, listenzeilen } from '../fixtures'
 
 // Visuelle Regression Material: CUNI, Werkstoffe, Artikelliste, Platte 30000001 (Umrechnung), Zuschnitt, Vorartikel, MM05, SNRO und Zeichnungsteil 50000001
@@ -117,4 +118,19 @@ for (const theme of ['light', 'dark'] as const) {
     await page.waitForLoadState('networkidle')
     await expect(page).toHaveScreenshot(`anlage-vorartikel-${theme}.png`)
   })
+}
+
+// Dublettenprüfung: Anlage hält an, vorhandener Artikel mit den Eingaben, Bestandsliste MM07; hell und dunkel, hell auch bei 1280 px.
+for (const [theme, breite] of [['light', 1707], ['dark', 1707], ['light', 1280]] as const) {
+  for (const a of DUBLETTENANSICHTEN) {
+    const datei = `dubletten-${a.name}-${breite === 1707 ? theme : breite}`
+    test(`Material ${datei}`, async ({ page, request }) => {
+      test.skip(!(await mitDatenbank(request)), OHNE_DB)
+      if (breite !== 1707) await page.setViewportSize({ width: breite, height: 800 })
+      await a.open(page, theme)
+      await page.waitForLoadState('networkidle')
+      await page.evaluate(() => document.fonts.ready)
+      await expect(page).toHaveScreenshot(`${datei}.png`, { mask: [page.locator('.tw-objhead-sub', { hasText: 'geändert' }), page.locator('#card-aenderungen')] })
+    })
+  }
 }

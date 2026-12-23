@@ -85,6 +85,8 @@ public sealed class DatenbankFixture : IAsyncLifetime
         ["Ereignisse:Zusteller"] = "false",
         // Ebenso der Fristenwächter (Fristenwaechter.LaufAsync).
         ["Vorgang:Waechter"] = "false",
+        // Die Paare der Dublettenprüfung rechnet das Öffnen der Liste.
+        ["Material:Dublettenlauf"] = "false",
     };
 
     /// <summary>Weiterer Host auf denselben Schemas (z. B. „Neustart“); der Aufrufer gibt ihn frei.</summary>

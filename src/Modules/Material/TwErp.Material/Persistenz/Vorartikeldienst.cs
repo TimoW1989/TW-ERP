@@ -15,7 +15,7 @@ namespace TwErp.Material.Persistenz;
 /// laufen über eine Sperre nacheinander (eine Nummer, kein zweiter Artikel); der eindeutige Index in der Datenbank ist das
 /// zweite Netz, falls jemand denselben Schlüssel gerade in MM02 einträgt.
 /// </summary>
-internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zaehleinheiten, Artikelnummern nummern, IAktuellerBenutzer benutzer, Verbindungsvorrat vorrat, IServiceProvider dienste) : IVorartikel
+internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zaehleinheiten, Artikelnummern nummern, IAktuellerBenutzer benutzer, Verbindungsvorrat vorrat, IBerechtigungen rechte, IServiceProvider dienste) : IVorartikel
 {
     private static readonly TimeSpan Geduld = TimeSpan.FromSeconds(30);
 
@@ -35,6 +35,8 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
         {
             return [.. fehler.Select(Abgelehnt)];
         }
+        // Vor der Transaktion: Die Rechte brauchen eine eigene Verbindung.
+        _mitKunden = await rechte.HatAsync(Dublettensuche.KundenRecht, ct);
         var ende = DateTime.UtcNow + Geduld;
         while (true)
         {
@@ -107,6 +109,34 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
         return [.. zeichnungsnummern.Zip(schluessel, (z, s) => new Zeichnungstreffer(z, s ?? "", s is null ? null : treffer.GetValueOrDefault(s)))];
     }
 
+    public async Task<IReadOnlyList<Teileaehnlichkeit>> AehnlicheAsync(string kunde, string? partner, IReadOnlyList<Teileangabe> teile, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(teile);
+        var nummer = partner is null ? (await Partnerherkunft.ZumTextAsync(db, dienste.GetService<IAutomatiken>(), kunde, ct))?.Nummer : WerkstoffEndpunkte.Leer(partner);
+        var merkmale = teile.Select(t => new Artikelmerkmale(Artikelvorlagen.Finde(t.Vorlage)?.Art ?? Artikelart.Fertigteil, t.Vorlage, t.Bezeichnung, Halbzeugform.Teil, new Masse(),
+            Zeichnungsnummer: t.Zeichnungsnummer, Partner: nummer, Kunde: Vorartikelregeln.Kundenschluessel(kunde), Indizes: string.IsNullOrWhiteSpace(t.Index) ? null : [t.Index.Trim()])).ToList();
+        var mitKunden = await rechte.HatAsync(Dublettensuche.KundenRecht, ct);
+        var treffer = await Dublettensuche.FindeAlleAsync(db, merkmale, null, mitKunden, ct);
+        // Innerhalb der Liste genügt ein gemeinsamer Schlüssel zum Vergleich; bei 200 Zeilen ist jeder gegen jeden zu viel.
+        var nachSchluessel = merkmale.SelectMany((m, i) => Artikeldubletten.Speicherschluessel(m).Select(k => (k, i))).ToLookup(x => x.k, x => x.i, StringComparer.Ordinal);
+        return
+        [
+            .. merkmale.Select((m, i) => new Teileaehnlichkeit(
+                [.. treffer[i].Where(d => !d.Sicher).Take(3).Select(d => Aehnlich(d, teile[i]))],
+                [.. Artikeldubletten.Suchschluessel(m).SelectMany(k => nachSchluessel[k]).Where(j => j != i).Distinct().Order()
+                    .Select(j => (Zeile: j, Urteil: Artikeldubletten.Vergleiche(m, merkmale[j]))).Where(x => x.Urteil is { Stufe: Dublettenstufe.Wahrscheinlich }).Take(3)
+                    .Select(x => new AehnlicheZeile(x.Zeile, x.Urteil!.Grund))])),
+        ];
+
+        // Übernehmen lässt sich nur dieselbe Zeichnung beim selben Kunden: Dann wird die Zeile zum neuen Index des Artikels.
+        AehnlicherArtikel Aehnlich(Dublette d, Teileangabe t)
+        {
+            var teil = d.NeuerIndex ? Zeichnungsteile.Aus(t.Zeichnungsnummer) : null;
+            return new(d.Nachfolger?.Nummer ?? d.Nummer, d.Nachfolger?.Bezeichnung ?? d.Bezeichnung, d is { Kunde: { } k, GleicherKunde: false } ? $"{d.Grund} ({k})" : d.Grund,
+                d.GleicherKunde ? d.Zeichnungsnummer : null, teil?.Index ?? teil?.Zahlindex);
+        }
+    }
+
     public async Task<string?> IndexNachreichenAsync(string artikel, string index, CancellationToken ct = default)
     {
         var neu = index?.Trim() ?? "";
@@ -171,6 +201,8 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
 
     /// <summary>Artikel, deren „Index offen“ dieser Aufruf ersetzt hat: Ihre Dokumente ziehen nach der Transaktion um.</summary>
     private readonly List<(string Artikel, string Index)> _nachgereicht = [];
+
+    private bool _mitKunden;
 
     private async Task DokumenteUmziehenAsync(CancellationToken ct)
     {
@@ -262,7 +294,7 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
         var partner = WerkstoffEndpunkte.Leer(auftrag.Partner);
         var zeichnung = Vorartikelregeln.Zeichnungsschluessel(auftrag.Zeichnungsnummer)!;
         var treffer = (await Partnerbezug.FindeAsync(db, partner, auftrag.Kunde, [zeichnung], null, ct)).GetValueOrDefault(zeichnung);
-        var hinweise = await FremdeAsync(db, Vorartikelregeln.Kundenschluessel(auftrag.Kunde), partner, zeichnung, treffer?.Id, ct);
+        var hinweise = await FremdeAsync(db, Vorartikelregeln.Kundenschluessel(auftrag.Kunde), partner, zeichnung, treffer?.Id, _mitKunden, ct);
         if (treffer is null)
         {
             if (partner is not null && _abgeleitet.TryGetValue(partner, out var name))
@@ -477,18 +509,19 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
         a.WerkstoffText = text;
         a.OberflaecheText = b.Oberflaeche is null ? a.OberflaecheText : WerkstoffEndpunkte.Leer(b.Oberflaeche);
         a.GewichtZeichnungKg = b.GewichtKg ?? a.GewichtZeichnungKg;
-        hinweise.AddRange(await FremdeAsync(db, a.KundeSchluessel, a.Partner, a.ZeichnungSchluessel, a.Id, ct));
+        hinweise.AddRange(await FremdeAsync(db, a.KundeSchluessel, a.Partner, a.ZeichnungSchluessel, a.Id, await rechte.HatAsync(Dublettensuche.KundenRecht, ct), ct));
         return (fehler, hinweise);
     }
 
     /// <summary>Hinweise auf dieselbe Zeichnungsnummer bei anderen Kunden oder ohne Kunden (kein Treffer der Dublettenprüfung).</summary>
-    internal static async Task<List<string>> FremdeAsync(MaterialDbContext db, string? kunde, string? partner, string? zeichnung, Guid? eigener, CancellationToken ct)
+    /// <param name="mitKunden">Darf der Aufrufer Kundennamen sehen (<see cref="Dublettensuche.KundenRecht"/>)?</param>
+    internal static async Task<List<string>> FremdeAsync(MaterialDbContext db, string? kunde, string? partner, string? zeichnung, Guid? eigener, bool mitKunden, CancellationToken ct)
     {
         var id = eigener ?? Guid.Empty;
         var fremde = zeichnung is null
             ? []
             : await db.Artikel.AsNoTracking().Where(a => a.ZeichnungSchluessel == zeichnung && a.Id != id && (a.KundeSchluessel == null || a.KundeSchluessel != kunde) && (partner == null || a.Partner == null || a.Partner != partner))
                 .OrderBy(a => a.Nummer).Take(5).Select(a => new { a.Nummer, a.Bezeichnung, a.Kunde }).ToListAsync(ct);
-        return [.. fremde.Select(f => $"Gleiche Zeichnungsnummer {(f.Kunde is null ? "ohne Kunden" : $"bei {f.Kunde}")}: Artikel {f.Nummer} {f.Bezeichnung}.")];
+        return [.. fremde.Select(f => $"Gleiche Zeichnungsnummer {(f.Kunde is null ? "ohne Kunden" : mitKunden ? $"bei {f.Kunde}" : "bei einem anderen Kunden")}: Artikel {f.Nummer} {f.Bezeichnung}.")];
     }
 }

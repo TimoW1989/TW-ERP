@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <None Include="..\sortenfaelle.json" Link="sortenfaelle.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\dublettenbeispiele.json" Link="dublettenbeispiele.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

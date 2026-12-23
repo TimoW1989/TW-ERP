@@ -24,7 +24,8 @@ public sealed record EinheitEingabe(string? Einheit, decimal Zaehler, decimal Ne
 /// und <paramref name="Chargenpflichtig"/> leer = Vorschlag aus Vorlage, Werkstoff und Sorte. <paramref name="Bezeichnung"/>
 /// beim Anlegen leer = Vorschlag aus den Angaben (<see cref="Artikelbezeichnung"/>). <paramref name="Sperrgrund"/>: Pflicht, wenn
 /// der Artikel mit dieser Eingabe gesperrt wird; an einem gesperrten Artikel leer = der bisherige bleibt. <paramref name="Partner"/>:
-/// Partnernummer zum Kunden, null = nicht angegeben (bleibt bei gleichem Namen), leer = nur Text.
+/// Partnernummer zum Kunden, null = nicht angegeben (bleibt bei gleichem Namen), leer = nur Text. <paramref name="Dublettengrund"/>: warum es trotz eines sicher gleichen Artikels ein eigener ist; er gilt für die in
+/// <paramref name="DublettenGesehen"/> genannten Nummern (null = alle), damit niemand einen Treffer übergeht, den er nicht gesehen hat.
 /// </summary>
 public sealed record ArtikelEingabe(
     string? Nummer, string? Bezeichnung, Artikelart? Art, string? Werkstoff, Halbzeugform? Form,
@@ -36,7 +37,7 @@ public sealed record ArtikelEingabe(
     string? Vorlage = null, Oberflaeche? Oberflaeche = null, string? Ausgangsartikel = null, decimal? Endstaerke = null, decimal? StueckgewichtKg = null,
     string? Kunde = null, string? KundenSachnummer = null, string? ErsetztDurch = null,
     decimal? DickentoleranzMm = null, Kantenausfuehrung? Kantenausfuehrung = null, string? HerstellerTeilenummer = null,
-    string? Sperrgrund = null, string? Partner = null);
+    string? Sperrgrund = null, string? Partner = null, string? Hersteller = null, string? Dublettengrund = null, IReadOnlyList<string>? DublettenGesehen = null);
 
 /// <summary>Brücke mit Klartext: 1 Einheit = <c>EinsInBasis</c> Basiseinheit, 1 Basis = <c>BasisInEinheit</c> Einheit.</summary>
 public sealed record EinheitAusgabe(string Einheit, string Anzeige, decimal Zaehler, decimal Nenner, string Herkunft, decimal EinsInBasis, decimal BasisInEinheit, string? Rechenweg);
@@ -52,7 +53,7 @@ public sealed record ArtikelAusgabe(
     string Status, int Ziffer, string ArtBezeichnung, string? Vorlage, string? VorlageBezeichnung, string? Altnummer,
     string? Oberflaeche, string? Ausgangsartikel, decimal? Endstaerke, decimal? StueckgewichtKg, string? Kunde, string? KundenSachnummer, string? ErsetztDurch,
     bool Lagergefuehrt, decimal? DickentoleranzMm, string? Kantenausfuehrung, string? HerstellerTeilenummer, string? Sperrgrund, string? WerkstoffText,
-    string? OberflaecheText = null, decimal? GewichtZeichnungKg = null, string? Partner = null);
+    string? OberflaecheText = null, decimal? GewichtZeichnungKg = null, string? Partner = null, string? Hersteller = null, string? Dublettengrund = null);
 
 /// <summary>Seite der Artikelliste mit den Zählern neben den Filtern.</summary>
 public sealed record Artikelliste : Listenseite<ArtikelAusgabe>
@@ -93,7 +94,7 @@ public enum Artikelauswahl
 /// <param name="Bezeichnungsvorschlag">Vorschlag aus den Angaben; null, solange etwas fehlt oder die Vorlage keinen kennt.</param>
 /// <param name="Rezyklat">Einordnung, wie sie gesichert würde; null ohne Vorlage.</param>
 /// <param name="SorteBekannt">Steht die Sorte im Stamm des Werkstoffs? null = keine Sorte oder kein Kunststoff.</param>
-/// <param name="Dubletten">Vorhandene Artikel mit denselben Merkmalen: Hinweis, kein Verbot.</param>
+/// <param name="Dubletten">Vorhandene Artikel, die derselbe sein können. Ein sicherer Treffer braucht zum Sichern einen Grund.</param>
 public sealed record ArtikelVorschau(IReadOnlyDictionary<string, string> Fehler, string? Basiseinheit, IReadOnlyList<EinheitAusgabe> Einheiten, decimal DichteWirksam,
     string? Bezeichnungsvorschlag, string? Rezyklat, bool Chargenpflichtig, bool? SorteBekannt, IReadOnlyList<Dublette> Dubletten);
 
@@ -226,7 +227,7 @@ internal static class ArtikelEndpunkte
     /// Wie beim Sichern; mit <paramref name="id"/> wie beim Ändern dieses Artikels (Nummer ist dann nicht „doppelt“). Mit
     /// <paramref name="freigabe"/> nennt sie für einen Vorartikel zusätzlich, was diesem Stand zur Freigabe fehlt.
     /// </summary>
-    private static async Task<IResult> Vorschau(ArtikelEingabe eingabe, Guid? id, bool? freigabe, MaterialDbContext db, IZaehleinheiten zaehleinheiten, CancellationToken ct)
+    private static async Task<IResult> Vorschau(ArtikelEingabe eingabe, Guid? id, bool? freigabe, MaterialDbContext db, IZaehleinheiten zaehleinheiten, IBerechtigungen rechte, CancellationToken ct)
     {
         var vorhanden = id is { } i ? await db.Artikel.AsNoTracking().Include(x => x.Indizes).FirstOrDefaultAsync(x => x.Id == i, ct) : null;
         var stand = new Artikelpruefung.Pruefstand();
@@ -244,7 +245,9 @@ internal static class ArtikelEndpunkte
             && (werte.Chargenpflichtig ?? Artikelregeln.ChargenpflichtStandard(art, Artikelpruefung.ArtVon(stand.Werkstoff)));
         return Results.Ok(new ArtikelVorschau(fehler, ergebnis?.Umrechnung.Basiseinheit, einheiten, ergebnis?.DichteGcm3 ?? 0m,
             stand.Bezeichnungsvorschlag, werte?.Vorlage is null ? null : werte.Rezyklat.ToString(), chargenpflichtig, stand.SorteBekannt,
-            werte is null || stand.Art is not { } gruppe ? [] : await Dublettensuche.FindeAsync(db, werte, gruppe, stand.Werkstoff?.Id, vorhanden?.Id, ct)));
+            werte is null || stand.Art is not { } gruppe ? [] : vorhanden is not null && Partnerbezug.Ersetzt(vorhanden) ? []
+                : await Dublettensuche.FindeAsync(db, Dublettensuche.Merkmale(werte with { Bezeichnung = werte.Bezeichnung ?? stand.Bezeichnungsvorschlag }, gruppe, stand.Werkstoff), vorhanden?.Id,
+                    await rechte.HatAsync(Dublettensuche.KundenRecht, ct), ct)));
     }
 
     /// <summary>Voraussichtliche Nummer für MM01; vergeben wird erst beim Sichern.</summary>
@@ -254,7 +257,7 @@ internal static class ArtikelEndpunkte
         return Results.Ok(new Nummernvorschau(nummer, stand.Frei, stand.Warnung || nummer is null));
     }
 
-    private static async Task<IResult> Anlegen(ArtikelEingabe eingabe, MaterialDbContext db, IZaehleinheiten zaehleinheiten, Artikelnummern nummern, IBerechtigungen rechte, CancellationToken ct)
+    private static async Task<IResult> Anlegen(ArtikelEingabe eingabe, MaterialDbContext db, IZaehleinheiten zaehleinheiten, Artikelnummern nummern, IBerechtigungen rechte, IAktuellerBenutzer benutzer, CancellationToken ct)
     {
         var (fehler, plan) = await Artikelpruefung.PruefeAsync(db, await ZaehleinheitenAsync(zaehleinheiten, ct), eingabe, null, ct);
         var vorgabe = WerkstoffEndpunkte.Leer(eingabe.Nummer);
@@ -271,23 +274,44 @@ internal static class ArtikelEndpunkte
             return Antworten.Ungueltig(Was, fehler);
         }
         var jetzt = DateTimeOffset.UtcNow;
-        var a = new ArtikelEintrag { Id = Guid.CreateVersion7(), Nummer = vorgabe ?? await nummern.NaechsteAsync(plan!.Art, ct), ErstelltAm = jetzt, Version = 1 };
+        var a = new ArtikelEintrag { Id = Guid.CreateVersion7(), Nummer = vorgabe ?? "", ErstelltAm = jetzt, Version = 1 };
         Uebernehmen(a, plan!, jetzt, await rechte.HatAsync(MaterialBerechtigungen.IndexFreigeben, ct));
-        db.Artikel.Add(a);
+        var merkmale = Dublettensuche.Merkmale(a, plan!.Werkstoff);
+        // Einmal vorab, damit ein erkannter Doppelter keine Nummer verbraucht; entscheidend ist die Prüfung unter der Sperre.
+        if ((await Dublettensuche.PruefenAsync(db, merkmale, null, null, eingabe, ct)).Fehler is { } schonDa)
+        {
+            return Antworten.Ungueltig(Was, "dublettengrund", schonDa);
+        }
+        a.Nummer = vorgabe ?? await nummern.NaechsteAsync(plan.Art, ct);
         for (var versuch = 1; ; versuch++)
         {
             try
             {
+                // Die Nummer ist schon gezogen: In der Transaktion braucht niemand eine zweite Verbindung, während er auf die Sperre wartet.
+                await using var transaktion = await db.Database.BeginTransactionAsync(ct);
+                await Dublettensuche.SperreAsync(db, merkmale, ct);
+                var (doppelt, trotz) = await Dublettensuche.PruefenAsync(db, merkmale, null, null, eingabe, ct);
+                if (doppelt is not null)
+                {
+                    return Antworten.Ungueltig(Was, "dublettengrund", doppelt);
+                }
+                db.ChangeTracker.Clear();
+                db.Artikel.Add(a);
+                if (trotz.Count > 0)
+                {
+                    Dublettensuche.Begruenden(db, a, trotz, eingabe.Dublettengrund!.Trim(), benutzer.Name);
+                }
                 if (await SichernAsync(db, a, ct) is { } problem)
                 {
                     return problem;
                 }
+                await transaktion.CommitAsync(ct);
                 break;
             }
             catch (NummerVergebenException) when (vorgabe is null && versuch < 5)
             {
                 // Ein gleichzeitiger Import hat genau diese Nummer übernommen: die nächste ziehen.
-                a.Nummer = await nummern.NaechsteAsync(plan!.Art, ct);
+                a.Nummer = await nummern.NaechsteAsync(plan.Art, ct);
             }
             catch (NummerVergebenException)
             {
@@ -297,7 +321,11 @@ internal static class ArtikelEndpunkte
         return Results.Created($"/api/material/artikel/{a.Id}", Ausgabe(a, await db.Werkstoffe.AsNoTracking().ToDictionaryAsync(w => w.Id, ct)));
     }
 
-    private static async Task<IResult> Aendern(Guid id, ArtikelEingabe eingabe, MaterialDbContext db, IZaehleinheiten zaehleinheiten, CancellationToken ct)
+    /// <summary>
+    /// Ändern hält nur an, wenn der Artikel erst durch diese Änderung sicher derselbe wie ein anderer wird; Bestand mit einem alten Doppel bleibt
+    /// pflegbar.
+    /// </summary>
+    private static async Task<IResult> Aendern(Guid id, ArtikelEingabe eingabe, MaterialDbContext db, IZaehleinheiten zaehleinheiten, IAktuellerBenutzer benutzer, CancellationToken ct)
     {
         var a = await db.Artikel.Include(x => x.Einheiten).Include(x => x.Indizes).FirstOrDefaultAsync(x => x.Id == id, ct);
         if (a is null)
@@ -317,10 +345,32 @@ internal static class ArtikelEndpunkte
         {
             return Antworten.Ungueltig(Was, fehler);
         }
+        var vorher = Dublettensuche.Merkmale(a);
         Uebernehmen(a, plan!, DateTimeOffset.UtcNow, indexFreigeben: false);
+        await using var transaktion = await db.Database.BeginTransactionAsync(ct);
+        var merkmale = Dublettensuche.Merkmale(a, plan!.Werkstoff);
+        if (Artikeldubletten.Abdruck(vorher) != Artikeldubletten.Abdruck(merkmale) && !Partnerbezug.Ersetzt(a))
+        {
+            await Dublettensuche.SperreAsync(db, merkmale, ct);
+            var (doppelt, trotz) = await Dublettensuche.PruefenAsync(db, merkmale, vorher, a.Id, eingabe, ct);
+            if (doppelt is not null)
+            {
+                return Antworten.Ungueltig(Was, "dublettengrund", doppelt);
+            }
+            if (trotz.Count > 0)
+            {
+                List<Guid> andere = [.. trotz.Select(t => t.Id)];
+                await db.Dublettenentscheide.Where(d => (d.ArtikelA == a.Id && andere.Contains(d.ArtikelB)) || (d.ArtikelB == a.Id && andere.Contains(d.ArtikelA))).ExecuteDeleteAsync(ct);
+                Dublettensuche.Begruenden(db, a, trotz, eingabe.Dublettengrund!.Trim(), benutzer.Name);
+            }
+        }
         Antworten.NaechsteVersion(db, a, eingabe.Version);
-        return await SichernAsync(db, a, ct)
-            ?? Results.Ok(Ausgabe(a, await db.Werkstoffe.AsNoTracking().ToDictionaryAsync(w => w.Id, ct)));
+        if (await SichernAsync(db, a, ct) is { } problem)
+        {
+            return problem;
+        }
+        await transaktion.CommitAsync(ct);
+        return Results.Ok(Ausgabe(a, await db.Werkstoffe.AsNoTracking().ToDictionaryAsync(w => w.Id, ct)));
     }
 
     /// <summary>
@@ -328,6 +378,13 @@ internal static class ArtikelEndpunkte
     /// könnten zwei Personen gleichzeitig jeden durch den anderen ersetzen.
     /// </summary>
     private static async Task<IResult> Ersetzen(Guid id, Ersetzung e, MaterialDbContext db, CancellationToken ct)
+    {
+        return await ErsetzenAsync(id, e, db, (a, gilt) => gilt.ZeichnungSchluessel is null || gilt.ZeichnungSchluessel != a.ZeichnungSchluessel
+            ? $"Artikel {gilt.Nummer} hat eine andere Zeichnung ({gilt.Zeichnungsnummer ?? "keine"})." : null, ct);
+    }
+
+    /// <param name="passt">Meldung, warum die beiden nicht derselbe Artikel sind; null = passt.</param>
+    internal static async Task<IResult> ErsetzenAsync(Guid id, Ersetzung e, MaterialDbContext db, Func<ArtikelEintrag, ArtikelEintrag, string?> passt, CancellationToken ct)
     {
         if (WerkstoffEndpunkte.Leer(e.Durch) is not { } nummer)
         {
@@ -350,7 +407,7 @@ internal static class ArtikelEndpunkte
         var grund = WerkstoffEndpunkte.Leer(e.Grund) ?? $"Doppelt angelegt, es gilt Artikel {nummer}";
         var fehler = gilt is null ? $"Den Artikel {nummer} gibt es für diesen Mandanten nicht."
             : gilt.Id == a.Id ? "Ein Artikel kann sich nicht selbst ersetzen."
-            : gilt.ZeichnungSchluessel is null || gilt.ZeichnungSchluessel != a.ZeichnungSchluessel ? $"Artikel {nummer} hat eine andere Zeichnung ({gilt.Zeichnungsnummer ?? "keine"})."
+            : passt(a, gilt) is { } meldung ? meldung
             : gilt.Gesperrt || gilt.Status == nameof(Artikelstatus.Archiviert) ? $"Artikel {nummer} ist {(gilt.Gesperrt ? "gesperrt" : "archiviert")} und kann nicht der gültige sein."
             : Partnerbezug.Ersetzt(a) ? $"Artikel {a.Nummer} ist schon durch {a.ErsetztDurch} ersetzt."
             : null;
@@ -479,6 +536,7 @@ internal static class ArtikelEndpunkte
         a.DickentoleranzMm = e.DickentoleranzMm;
         a.Kantenausfuehrung = e.Kantenausfuehrung?.ToString();
         a.HerstellerTeilenummer = WerkstoffEndpunkte.Leer(e.HerstellerTeilenummer);
+        a.Hersteller = WerkstoffEndpunkte.Leer(e.Hersteller);
         a.Oberflaeche = form == Halbzeugform.Platte ? e.Oberflaeche?.ToString() : null;
         (a.AusgangsartikelId, a.Ausgangsartikel) = (platte?.Id, platte?.Nummer);
         a.ErsetztDurch = WerkstoffEndpunkte.Leer(e.ErsetztDurch);
@@ -594,7 +652,7 @@ internal static class ArtikelEndpunkte
             w?.Kurzname, w?.Werkstoffnummer,
             a.Status, art.Ziffer, art.Bezeichnung, a.Vorlage, Artikelvorlagen.Finde(a.Vorlage)?.Bezeichnung, a.Altnummer == a.Nummer ? null : a.Altnummer,
             a.Oberflaeche, a.Ausgangsartikel, a.Endstaerke, a.StueckgewichtKg, a.Kunde, a.KundenSachnummer, a.ErsetztDurch, Artikelarten.Lagergefuehrt(art.Art),
-            a.DickentoleranzMm, a.Kantenausfuehrung, a.HerstellerTeilenummer, a.Sperrgrund, a.WerkstoffText, a.OberflaecheText, a.GewichtZeichnungKg, a.Partner);
+            a.DickentoleranzMm, a.Kantenausfuehrung, a.HerstellerTeilenummer, a.Sperrgrund, a.WerkstoffText, a.OberflaecheText, a.GewichtZeichnungKg, a.Partner, a.Hersteller, a.Dublettengrund);
     }
 
     /// <summary>Maße kurz für Listen: „Ø 40“, „20 × 3050 × 1250“, „Ø 60 × 5“.</summary>

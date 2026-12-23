@@ -5,6 +5,7 @@ import { anfrageLoeschen, ANFRAGEANSICHTEN, bunteAnfrage, type Mappe } from './a
 import { BELEGVORLAGENANSICHTEN } from './belegvorlagen-ansichten'
 import { BAUGRUPPENANSICHTEN } from './baugruppen-ansichten'
 import { DOKUMENTANSICHTEN } from './dokumente-ansichten'
+import { DUBLETTENANSICHTEN } from './dubletten-ansichten'
 import { PARTNERANSICHTEN } from './partner-ansichten'
 import { PREISANSICHTEN } from './preise-ansichten'
 import { UEBERFUEHRUNGSANSICHTEN } from './ueberfuehrung-ansichten'
@@ -95,8 +96,7 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
   { name: 'Artikel anlegen: Artikelart', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/artikel-anlegen'); await waehleVorlage(p, 'Eigenhalbzeug', 'pressplatte') } },
   { name: 'Artikel anlegen: Werkstoffliste mit Fehler', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/artikel-anlegen/pressplatte'); await expect(p.locator('#aa-werkstoffsuche')).toBeVisible(); await p.keyboard.press('Control+Enter'); await expect(p.locator('#aa-werkstoff-fehler')).toBeVisible() } },
   { name: 'Artikel anlegen: Werkstoff mit Sorte', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/artikel-anlegen/pressplatte'); await waehleWerkstoff(p, 'PE 1000'); await waehle(p.locator('#mm-sorte'), 'Schwarz'); await expect(p.locator('#aa-rezyklat')).toHaveValue('Rezyklat') } },
-  { name: 'Artikel anlegen: Angaben mit Dublette', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/artikel-anlegen/30000001'); await expect(p.getByText('Den Artikel gibt es vielleicht schon.')).toBeVisible() } },
-  { name: 'Artikel anlegen: Zusammenfassung', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/artikel-anlegen/20000001'); await expect(p.locator('#mm-mass1')).toHaveValue('40'); await weiter(p, 'Zusammenfassung') } },
+  { name: 'Artikel anlegen: Zusammenfassung', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/artikel-anlegen/20000001'); await expect(p.locator('#mm-mass1')).toHaveValue('40'); await p.locator('#mm-mass1').fill('40,5'); await weiter(p, 'Zusammenfassung') } },
   { name: 'Vorartikel geführt freigeben (MM05)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/vorartikel/50000004'); await expect(p.locator('#aa-werkstoffsuche')).toBeVisible() } },
   { name: 'Werkstoff mit Sorten (MW02)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/werkstoffe/PE1000'); await expect(p.getByRole('table', { name: 'Sorten' }).getByRole('textbox').first()).toHaveValue('REIN') } },
   { name: 'Standardzuschnitt mit Endstärke (MM02)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/artikel/40000002'); await expect(p.locator('#mm-endstaerke')).toHaveValue('18') } },
@@ -137,6 +137,7 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
   ...PREISANSICHTEN.map((a) => ({ name: `Preise: ${a.titel}`, db: true, open: a.open })),
   ...UEBERFUEHRUNGSANSICHTEN.map((a) => ({ name: `Überführung: ${a.titel}`, db: true, open: a.open })),
   ...BELEGVORLAGENANSICHTEN.map((a) => ({ name: `Belegvorlagen: ${a.titel}`, db: true, open: a.open })),
+  ...DUBLETTENANSICHTEN.map((a) => ({ name: `Dubletten: ${a.titel}`, db: true, open: a.open })),
   ...DOKUMENTANSICHTEN.map((a) => ({ name: `Dokumente: ${a.titel}`, db: true, open: a.open })),
   ...UPDATEANSICHTEN.map((a) => ({ name: `Update (SPAM): ${a.titel}`, db: true, open: a.open })),
 ]

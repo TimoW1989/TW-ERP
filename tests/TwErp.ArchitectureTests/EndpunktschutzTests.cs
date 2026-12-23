@@ -223,7 +223,7 @@ public class BerechtigungskatalogTests
             "ressourcen.betriebsmittel.sehen", "ressourcen.betriebsmittel.anlegen", "ressourcen.betriebsmittel.aendern", "ressourcen.betriebsmittel.loeschen",
             "material.werkstoff.sehen", "material.werkstoff.anlegen", "material.werkstoff.aendern", "material.werkstoff.loeschen",
             "material.artikel.sehen", "material.artikel.anlegen", "material.artikel.aendern", "material.artikel.loeschen", "material.index.freigeben",
-            "material.vorartikel.anlegen", "material.artikel.freigeben", "material.artikel.archivieren",
+            "material.vorartikel.anlegen", "material.artikel.freigeben", "material.artikel.archivieren", "material.dublette.pruefen",
             "material.charge.sehen", "material.charge.anlegen", "material.charge.aendern", "material.charge.loeschen",
             "material.zeugnis.sehen", "material.zeugnis.aendern", "material.rezyklat.pruefen",
             "partner.stamm.sehen", "partner.ansprechpartner.sehen",

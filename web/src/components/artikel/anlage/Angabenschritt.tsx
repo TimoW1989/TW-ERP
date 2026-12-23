@@ -9,7 +9,7 @@ import { Artikelfeld, type Feldkontext, type Feldname } from '../Artikelfelder'
 
 /** Reihenfolge der Felder: erst was der Artikel ist (Form, Maße, Zeichnung), dann Gewicht, Gebinde und Nummern. */
 const MERKMALE: readonly Feldname[] = ['form', 'ausgangsartikel', 'masse', 'endstaerke', 'dickentoleranzMm', 'kantenausfuehrung', 'oberflaeche', 'metergewicht', 'zeichnungsnummer']
-const WEITERE: readonly Feldname[] = ['kunde', 'kundenSachnummer', 'stueckgewichtKg', 'gebinde', 'herstellerTeilenummer', 'dichteGcm3']
+const WEITERE: readonly Feldname[] = ['kunde', 'kundenSachnummer', 'stueckgewichtKg', 'gebinde', 'hersteller', 'herstellerTeilenummer', 'dichteGcm3']
 
 /** Hat die Vorlage überhaupt eigene Angaben (Dienstleistungen nicht)? */
 const hatMerkmale = (k: Feldkontext): boolean =>

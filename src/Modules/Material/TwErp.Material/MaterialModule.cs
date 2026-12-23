@@ -45,6 +45,7 @@ public sealed class MaterialModule : IModule
             new("MM02", "Artikel ändern", MaterialBerechtigungen.ArtikelSehen),
             new("MM03", "Artikel anzeigen", MaterialBerechtigungen.ArtikelSehen),
             new("MM05", "Vorartikel freigeben", MaterialBerechtigungen.VorartikelAnlegen),
+            new("MM07", "Mögliche Dubletten prüfen", MaterialBerechtigungen.DublettePruefen),
             new("MSC1", "Charge anlegen", MaterialBerechtigungen.ChargeAnlegen),
             new("MSC2", "Charge ändern", MaterialBerechtigungen.ChargeSehen),
             new("MSC3", "Charge anzeigen", MaterialBerechtigungen.ChargeSehen),
@@ -68,6 +69,7 @@ public sealed class MaterialModule : IModule
         services.AddScoped<IAufgabenquelle, Freigabeaufgaben>();
         services.AddScoped<IDokumentobjekt, ArtikelindexDokumente>();
         services.AddScoped<IPartnerbezug, Partnerbezug>();
+        services.AddHostedService<Dublettenlauf>();
         services.AddScoped<Artikelnummern>();
         services.AddScoped<Vorartikeldienst>();
         services.AddScoped<IVorartikel>(d => d.GetRequiredService<Vorartikeldienst>());
@@ -124,6 +126,7 @@ public sealed class MaterialModule : IModule
         gespeichert.MapWerkstoffe();
         gespeichert.MapArtikel();
         gespeichert.MapVorartikel();
+        gespeichert.MapDubletten();
         gespeichert.MapChargen();
         gespeichert.MapZeugnisse();
         gespeichert.MapRezyklat();
@@ -163,6 +166,9 @@ public static class MaterialBerechtigungen
     /// <summary>Zeichnungsindex freigeben, als aktuell setzen und sperren (neue Indizes „in Arbeit“: <see cref="ArtikelAendern"/>).</summary>
     public const string IndexFreigeben = "material.index.freigeben";
 
+    /// <summary>Mögliche Dubletten im Bestand entscheiden (MM07): sperren und ersetzen oder „kein Duplikat“.</summary>
+    public const string DublettePruefen = "material.dublette.pruefen";
+
     public const string ChargeSehen = "material.charge.sehen";
     public const string ChargeAnlegen = "material.charge.anlegen";
     public const string ChargeAendern = "material.charge.aendern";
@@ -194,6 +200,7 @@ public static class MaterialBerechtigungen
         new(ArtikelFreigeben, "Vorartikel zum Auftrag freigeben", Artikel, Voraussetzt: [ArtikelAendern, VorartikelAnlegen]),
         new(ArtikelArchivieren, "Vorartikel archivieren und wieder aufnehmen", Artikel, Voraussetzt: [VorartikelAnlegen]),
         new(IndexFreigeben, "Zeichnungsindex freigeben, aktuell setzen, sperren", Artikel, Voraussetzt: [ArtikelSehen]),
+        new(DublettePruefen, "Mögliche Dubletten prüfen: durch einen anderen Artikel ersetzen oder „kein Duplikat“ (MM07)", Artikel, Voraussetzt: [ArtikelAendern]),
         new(ChargeSehen, "Chargen, Rezyklatanteil und Verwendungsnachweis anzeigen", Chargen, Voraussetzt: [ArtikelSehen], AmTerminal: true),
         new(ChargeAnlegen, "Chargen anlegen", Chargen, Voraussetzt: [ChargeSehen]),
         new(ChargeAendern, "Chargen ändern, sperren und freigeben", Chargen, Voraussetzt: [ChargeSehen]),
@@ -209,7 +216,7 @@ public static class MaterialBerechtigungen
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
     {
         [Systemrollen.Kalkulator] = [.. Pflegen, VorartikelAnlegen, ChargeSehen, ChargeAnlegen, ZeugnisSehen, RezyklatPruefen],
-        [Systemrollen.Arbeitsvorbereitung] = [.. Pflegen, VorartikelAnlegen, ArtikelFreigeben, ArtikelArchivieren, IndexFreigeben, ChargeSehen, ChargeAnlegen, ChargeAendern, ChargeLoeschen, ZeugnisSehen, ZeugnisAendern, RezyklatPruefen],
+        [Systemrollen.Arbeitsvorbereitung] = [.. Pflegen, VorartikelAnlegen, ArtikelFreigeben, ArtikelArchivieren, IndexFreigeben, DublettePruefen, ChargeSehen, ChargeAnlegen, ChargeAendern, ChargeLoeschen, ZeugnisSehen, ZeugnisAendern, RezyklatPruefen],
         [Systemrollen.Vertrieb] = [.. Lesen, VorartikelAnlegen],
         [Systemrollen.Werker] = Lesen,
         [Systemrollen.NurLesen] = Lesen,

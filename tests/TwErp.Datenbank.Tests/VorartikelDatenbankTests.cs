@@ -79,11 +79,11 @@ public sealed class VorartikelDatenbankTests(DatenbankFixture db) : IClassFixtur
         Assert.Equal([new("bezeichnung", "Buchse", "Buchse neu", "Buchse neu", true)], index.Abweichungen);
         var nochmal = await Kommando("962", "Kunde A", "FL100", "b");
         Assert.Equal((Vorartikelbefund.Gefunden, "B"), (nochmal.Befund, nochmal.Index));
-        // Gleiche Nummer bei einem anderen Kunden: eigener Artikel mit Hinweis, kein Treffer.
+        // Gleiche Nummer bei einem anderen Kunden: eigener Artikel mit Hinweis, kein Treffer. Den Namen nennt er nur, wer Kunden sehen darf.
         var fremd = await Kommando("962", "Kunde B", "FL-100", "A");
         Assert.Equal(Vorartikelbefund.Angelegt, fremd.Befund);
         Assert.NotEqual(erster.Artikel, fremd.Artikel);
-        Assert.Contains($"bei Kunde A: Artikel {erster.Artikel}", Assert.Single(fremd.Hinweise), StringComparison.Ordinal);
+        Assert.Contains($"bei einem anderen Kunden: Artikel {erster.Artikel}", Assert.Single(fremd.Hinweise), StringComparison.Ordinal);
 
         var falsch = await ImMandantAsync("962", sp => sp.GetRequiredService<IVorartikel>().AnlegenOderFindenAsync(new(" ", "--", "", "", "pressplatte")));
         Assert.Equal((Vorartikelbefund.Abgelehnt, null), (falsch.Befund, falsch.Artikel));

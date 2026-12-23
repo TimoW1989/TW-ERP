@@ -103,7 +103,7 @@ public sealed record Artikelwerte(
     string? Basiseinheit, string? Lagereinheit, string? Einkaufseinheit, string? Verkaufseinheit, IReadOnlyList<Bruecke> Manuell,
     string? Farbe = null, string? Sorte = null, bool Zeichnungsteil = false, string? Zeichnungsnummer = null, string? Zeichnungsindex = null,
     Rezyklatart? Rezyklat = null, decimal? Endstaerke = null, decimal? StueckgewichtKg = null, string? Kunde = null, string? KundenSachnummer = null,
-    decimal? DickentoleranzMm = null, string? HerstellerTeilenummer = null);
+    decimal? DickentoleranzMm = null, string? HerstellerTeilenummer = null, string? Hersteller = null);
 
 /// <summary>Umrechnung des Artikels: alle Brücken (manuelle zuerst), davon berechnet, und die Bezugsmassen mit Rechenweg.</summary>
 public sealed record Artikelumrechnungsergebnis(Artikelumrechnung Umrechnung, IReadOnlyList<Bruecke> Berechnet, IReadOnlyList<Bezugsmasse> Bezug, decimal DichteGcm3);
@@ -115,6 +115,8 @@ public static class Artikelregeln
     public const int BezeichnungMaxLaenge = 120;
     public const int SperrgrundMaxLaenge = 200;
     public const int TextMaxLaenge = 40;
+    public const int HerstellerMaxLaenge = 80;
+    public const int DublettengrundMaxLaenge = 200;
 
 
     /// <summary>
@@ -152,6 +154,7 @@ public static class Artikelregeln
         Werkstoffregeln.Text(fehler, "kunde", "Der Kunde", w.Kunde, Vorartikelregeln.KundeMaxLaenge, pflicht: false);
         Werkstoffregeln.Text(fehler, "kundenSachnummer", "Die Kunden-Sachnummer", w.KundenSachnummer, Vorartikelregeln.SachnummerMaxLaenge, pflicht: false);
         Werkstoffregeln.Text(fehler, "herstellerTeilenummer", "Die Hersteller-Teilenummer", w.HerstellerTeilenummer, TextMaxLaenge, pflicht: false);
+        Werkstoffregeln.Text(fehler, "hersteller", "Der Hersteller", w.Hersteller, HerstellerMaxLaenge, pflicht: false);
         if (!string.IsNullOrWhiteSpace(w.Zeichnungsnummer) && Vorartikelregeln.Zeichnungsschluessel(w.Zeichnungsnummer) is null)
         {
             fehler["zeichnungsnummer"] = "Die Zeichnungsnummer braucht mindestens einen Buchstaben oder eine Ziffer.";

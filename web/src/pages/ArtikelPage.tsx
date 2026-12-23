@@ -3,9 +3,11 @@ import { Auswahlliste } from '../components/Auswahlliste'
 import { Aenderungen } from '../components/Aenderungen'
 import { Artikelartkarte } from '../components/artikel/Artikelartkarte'
 import { Artikelfeld, mitWert, type Feldkontext, type Feldname } from '../components/artikel/Artikelfelder'
+import { Dublettenhinweis } from '../components/artikel/Dublettenhinweis'
 import { Freigabekarte } from '../components/artikel/Freigabekarte'
 import { Indexdokumente } from '../components/artikel/Indexdokumente'
 import { Indexverwendung } from '../components/artikel/Indexverwendung'
+import { Mitgebrachtes } from '../components/artikel/Mitgebracht'
 import { Umrechnungskarte } from '../components/artikel/Umrechnungskarte'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
@@ -17,6 +19,7 @@ import { useArtikelvorschau } from '../lib/artikelvorschau'
 import { useArtikelZu } from '../lib/auswahlsuche'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate, formatTag } from '../lib/datum'
+import { getMitgebracht, haeltAn, mitGrund, nimmMit, vergleicheMitgebracht, type Mitgebracht } from '../lib/dubletten'
 import { parseNumber } from '../lib/format'
 import {
   anzeigeEinheit,
@@ -86,6 +89,10 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
   const [sichert, setSichert] = useState(false)
   /** Index, dessen Dokumente die Karte zeigt; null = der aktuelle. Ein neu angelegter Index wird gewählt: seine Zeichnung kommt als Nächstes. */
   const [dokumentindex, setDokumentindex] = useState<string | null>(null)
+  /** Warum es trotz eines sicheren Treffers ein eigener Artikel ist. */
+  const [grund, setGrund] = useState('')
+  /** Eingaben aus der Anlage, wenn dieser Artikel statt eines neuen verwendet wird. */
+  const [mitgebracht, setMitgebracht] = useState<Mitgebracht | null>(getMitgebracht)
   const [nichtGefunden, setNichtGefunden] = useState(false)
   const [geladen, setGeladen] = useState<string | null>(null)
   const [laedt, setLaedt] = useState(true)
@@ -94,6 +101,8 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
   if (adresse !== nummer) {
     setAdresse(nummer)
     setDokumentindex(null)
+    setGrund('')
+    setMitgebracht(getMitgebracht())
     setNichtGefunden(false)
     if (nummer !== geladen) setLaedt(true)
   }
@@ -138,7 +147,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
   const entwurf = useMemo(() => artikelformularZuEingabe(form, formInfo, a?.gesperrt ?? false, a?.version ?? 0), [form, formInfo, a])
 
   // Umrechnung live: der Server rechnet wie beim Sichern (MM03 zeigt den gesicherten Stand).
-  const { vorschau } = useArtikelvorschau(entwurf.eingabe, { id: a?.id, aktiv: !nurLesen && !laedt && a !== null && Object.keys(entwurf.fehler).length === 0 })
+  const { vorschau, frischAuf } = useArtikelvorschau(entwurf.eingabe, { id: a?.id, aktiv: !nurLesen && !laedt && a !== null && Object.keys(entwurf.fehler).length === 0 })
 
   // Platte, aus der ein Standardzuschnitt gesägt wird.
   const platte = useArtikelZu(form.ausgangsartikel, zuschnitt)
@@ -148,6 +157,8 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
   const basisAnzeige = anzeigeEinheit(stamm, basis)
   const dichte = nurLesen ? a?.dichteWirksam : vorschau?.dichteWirksam
   const vorschauFehler = nurLesen ? [] : Object.values({ ...entwurf.fehler, ...(vorschau?.fehler ?? {}) })
+
+  const dubletten = useMemo(() => (nurLesen || !geaendert ? [] : (vorschau?.dubletten ?? [])), [geaendert, nurLesen, vorschau])
 
   const sichern = useCallback(async (gesperrt: boolean, erfolg: string, sperrgrund: string | null = null) => {
     if (sichert || nurLesen || !a) return
@@ -159,10 +170,11 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
     }
     setSichert(true)
     try {
-      const x = await updateArtikel(a.id, { ...eingabe, sperrgrund })
+      const x = await updateArtikel(a.id, { ...mitGrund(eingabe, dubletten, grund), sperrgrund })
       setGeladen(x.nummer)
       setA(x)
       laden(artikelformularAus(x))
+      setGrund('')
       setFeldfehler({})
       const lager = x.einheiten.find((e) => e.einheit === x.lagereinheit)
       setMeldung({ tone: 'positive', title: `Artikel ${x.nummer} ${erfolg}.`, text: lager ? `${brueckeText(lager, anzeigeEinheit(stamm, x.basiseinheit))}.` : `Basiseinheit ${anzeigeEinheit(stamm, x.basiseinheit)}.` })
@@ -170,6 +182,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
       if (e instanceof ApiError && e.status === 409) {
         setMeldung({ tone: 'negative', title: 'Nicht gesichert: Konflikt.', text: e.message, neuLaden: true })
       } else if (e instanceof ApiError && e.status === 400) {
+        if (e.fields.dublettengrund) frischAuf()
         mitFehlerfokus(() => setFeldfehler(e.fields))
         setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: e.message })
       } else {
@@ -178,7 +191,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
     } finally {
       setSichert(false)
     }
-  }, [a, form, formInfo, laden, nurLesen, sichert, stamm])
+  }, [a, dubletten, form, formInfo, frischAuf, grund, laden, nurLesen, sichert, stamm])
 
   const sperreUm = async () => {
     if (!a) return
@@ -255,6 +268,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
   const ladeAenderungen = useCallback((signal: AbortSignal) => getArtikelAenderungen(aId ?? '', signal), [aId])
   const tcode = nurAnzeigen ? 'MM03' : 'MM02'
   const titel = a ? `${a.nummer} ${a.bezeichnung}` : `Artikel ${nummer}`
+  const neuerIndex = a && mitgebracht?.zu === a.nummer ? (vergleicheMitgebracht(mitgebracht.form, artikelformularAus(a), a.indizes.map((i) => i.index)).index ?? '') : ''
   const lagerzeile = tabelle.find((z) => z.einheit === form.lagereinheit)
   return (
     <div className="tw-objpage">
@@ -314,6 +328,13 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
           {a?.status === 'Archiviert' ? <MessageStrip tone="information" title="Archiviert.">Der Artikel ist überall ausgeblendet und nicht änderbar. Kommt die Zeichnung wieder, findet ihn die Dublettenprüfung.</MessageStrip>
             : nurLesen && !nurAnzeigen ? <MessageStrip tone="information" title="Nur Anzeige.">Für Änderungen fehlt die Berechtigung.</MessageStrip> : null}
 
+          {a?.dublettengrund ? <MessageStrip tone="information" title="Eigener Artikel trotz ähnlichem.">{a.dublettengrund}</MessageStrip> : null}
+          {a && mitgebracht?.zu === a.nummer ? (
+            <Mitgebrachtes m={mitgebracht} artikel={a} onSchliessen={() => setMitgebracht(null)} onFuellen={nurLesen ? undefined : (werte) => { setForm((f) => ({ ...f, ...werte })); setMitgebracht(null); nimmMit(null) }}
+              onZurueck={() => { nimmMit({ ...mitgebracht, zurueck: true }); onOpen({ page: 'artikel-anlegen' }) }} />
+          ) : null}
+          {dubletten.length ? <Dublettenhinweis dubletten={dubletten} grund={haeltAn(dubletten, '') ? { wert: grund, onChange: (w) => { setGrund(w); setFeldfehler((ff) => ({ ...ff, dublettengrund: undefined })) }, fehler: feldfehler.dublettengrund } : undefined} /> : null}
+
           <form className="tw-form" aria-label="Artikel" onSubmit={(e) => { e.preventDefault(); void sichern(a?.gesperrt ?? false, 'gesichert') }}>
             <fieldset className={nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain'} disabled={nurLesen || laedt}>
               {a ? <Artikelartkarte vorlagen={vorlagen} form={form} setForm={(aendern) => { setForm(aendern); setFeldfehler({}) }} fehler={feldfehler} artikel={a} /> : null}
@@ -346,6 +367,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
                     </Field>
                   ) : null}
                   <Artikelfeld name="chargenpflichtig" k={k} />
+                  <Artikelfeld name="hersteller" k={k} />
                   <Artikelfeld name="herstellerTeilenummer" k={k} />
                   {a && a.status === 'Freigegeben' ? (
                     <Field {...f('ersetztDurch')} label="Ersetzt durch" hint="Nummer des Nachfolgers, z. B. nach einem Wechsel der Artikelart">
@@ -406,7 +428,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
             </fieldset>
           </form>
           {a?.zeichnungsteil || (a && a.indizes.length > 0) ? (
-            <Indizes artikel={a} schreiben={darfAendern && !nurAnzeigen} freigeben={darf('material.index.freigeben') && !nurAnzeigen}
+            <Indizes key={`${a.id}-${neuerIndex}`} artikel={a} vorschlag={neuerIndex} schreiben={darfAendern && !nurAnzeigen} freigeben={darf('material.index.freigeben') && !nurAnzeigen}
               onArtikel={(x, t) => {
                 setA(x)
                 setDokumentindex((d) => x.indizes.find((i) => !a.indizes.some((y) => y.id === i.id))?.index ?? (x.indizes.some((i) => i.index === d) ? d : null))
@@ -450,14 +472,16 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
  * Zeichnungsindizes: mehrere freigegeben (Kunden bestellen auch ältere), genau einer aktuell (Vorschlag für neue Vorgänge).
  * Neuer Index „in Arbeit“ mit Grund; Freigeben macht ihn aktuell, der alte bleibt freigegeben; Sperren nur bewusst mit Grund.
  */
-function Indizes({ artikel, schreiben, freigeben, onArtikel, onFehler }: {
+function Indizes({ artikel, vorschlag, schreiben, freigeben, onArtikel, onFehler }: {
   artikel: Artikel
+  /** Index, der aus der Anlage mitkommt. */
+  vorschlag: string
   schreiben: boolean
   freigeben: boolean
   onArtikel: (a: Artikel, titel: string) => void
   onFehler: (text: string) => void
 }) {
-  const [neu, setNeu] = useState({ index: '', gueltigAb: '', grund: '', notiz: '' })
+  const [neu, setNeu] = useState({ index: vorschlag, gueltigAb: '', grund: '', notiz: '' })
   useUngesichert(Object.values(neu).some((x) => x.trim() !== ''))
   const [fehler, setFehler] = useState<Record<string, string>>({})
   const [arbeitet, setArbeitet] = useState(false)

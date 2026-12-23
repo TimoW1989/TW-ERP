@@ -237,10 +237,13 @@ public sealed class SortenDatenbankTests(DatenbankFixture db) : IClassFixture<Da
         eigene["bezeichnung"] = "Meine Platte";
         Assert.Equal(("Meine Platte", "Rezyklat"), (await Senden(client.PostAsJsonAsync(U(A), eigene), HttpStatusCode.Created)) is var g ? (T(g, "bezeichnung"), T(g, "rezyklat")) : default);
 
-        // Dasselbe noch einmal: Hinweis mit Nummer, aber kein Verbot.
+        // Dasselbe noch einmal: Hinweis mit Nummer, gesichert wird nur mit Grund.
         var dublette = (await Senden(client.PostAsJsonAsync(U($"{A}/vorschau"), Platte("REIN", "Natur", 27m)))).GetProperty("dubletten").EnumerateArray().Single();
         Assert.Equal((T(neu, "nummer"), "gleicher Werkstoff, gleiche Sorte, Farbe, Oberfläche und Maße"), (T(dublette, "nummer"), T(dublette, "grund")));
-        await Senden(client.PostAsJsonAsync(U(A), Platte("REIN", "natur", 27m)), HttpStatusCode.Created);
+        Assert.Contains(T(neu, "nummer")!, (await Fehler(client.PostAsJsonAsync(U(A), Platte("REIN", "natur", 27m))))["dublettengrund"], StringComparison.Ordinal);
+        var begruendet = Platte("REIN", "natur", 27m);
+        begruendet["dublettengrund"] = "Kundeneigentum";
+        await Senden(client.PostAsJsonAsync(U(A), begruendet), HttpStatusCode.Created);
         var pressblank = Platte("REIN", "natur", 27m);
         pressblank["oberflaeche"] = "Pressblank";
         Assert.Empty((await Senden(client.PostAsJsonAsync(U($"{A}/vorschau"), pressblank))).GetProperty("dubletten").EnumerateArray());
