@@ -1168,6 +1168,31 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("geaendert_am");
 
+                    b.Property<decimal?>("GehobeltMinusMm")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("numeric(8,3)")
+                        .HasColumnName("gehobelt_minus_mm");
+
+                    b.Property<decimal?>("GehobeltPlusMm")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("numeric(8,3)")
+                        .HasColumnName("gehobelt_plus_mm");
+
+                    b.Property<string>("LaengeBreiteNorm")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("laenge_breite_norm");
+
+                    b.Property<decimal?>("PressblankMinusMm")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("numeric(8,3)")
+                        .HasColumnName("pressblank_minus_mm");
+
+                    b.Property<decimal?>("PressblankPlusMm")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("numeric(8,3)")
+                        .HasColumnName("pressblank_plus_mm");
+
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("integer")

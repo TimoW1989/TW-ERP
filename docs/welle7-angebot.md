@@ -12,7 +12,9 @@ Stand 23.12.2026, Grundlage v2026.12.23 mit Belegangaben, Nachkalkulation, Leitu
 - **„Kein Rezyklat“:** Warnung an Zuschnitt und Artikel, sie hält nicht an.
 - **Nachkalkulation:** „in der Anfrage geändert“ und „neuere Version verfügbar“ stehen an der Position; am ausgegebenen Angebot legt ein Klick eine neue Version mit neuen Mengen und Preisen an, der Nachlass bleibt.
 - **Fristen:** Filter „Fällig“ und „bei“ in VA22; die Leitungsübersicht zählt Angebote am Server mit derselben Abfrage.
-- **Belegbild:** Spalten nach Inhalt, Quadratmeter einmal, „Ihre Anfrage … vom …“ in einer Zeile, Toleranz für Länge und Breite nur, wenn gepflegt.
+- **Belegbild:** Spalten nach Inhalt, Quadratmeter einmal, „Ihre Anfrage … vom …“ in einer Zeile, Toleranzen stehen am Maß: „1000 × 625 (DIN ISO 2768-m) × 20 mm ± 0,2“.
+- **Toleranzen:** Vorgaben an einer Stelle (OMB1, „Toleranzen ohne andere Vereinbarung“): Dicke gehobelt ± 0,2 mm, pressblank −0/+4 mm, Länge und Breite von Zuschnitten nach DIN ISO 2768-m. Je Position änderbar, die Dicke auch unsymmetrisch („-0/+0,5“), Länge und Breite als ±.
+- **Andere Dickentoleranz am gehobelten Zuschnitt:** VK33 und VA22 melden „Andere Toleranz: Ausgangsdicke prüfen“ und zeigen die übliche und die nächste vorhandene Platte mit Preis. Ohne Wahl lässt sich das Angebot nicht ausgeben. Das Endmaß im Beleg bleibt.
 
 ## Aufwand am Telefon
 
@@ -30,6 +32,7 @@ Demopreise PE 1000 REIN 20 mm: 6,80 €/kg, ab 100 kg 6,20; Kunde 100001 6,50; P
 | Lagerartikel 10 Stk und 500 Stk je 100 | 10 × 14,50 + 5 × 11,80 | 204,00 |
 | Zeichnungsteil, Werkzeug, Zuschnitt, Alternative | 170,80 + 132,00 + 4 × 75,56; Alternative 302,24 zählt nicht | 605,04 |
 | Mengenhinweis 500 × 300 × 20 | 35 × 18,97 = 663,95; 36 × 17,30 = 622,80 | spart 41,15 |
+| 1000 × 625 × 20 −0/+0,5 aus Platte 20 mm oder 25 mm | 11,625 kg × 6,80 = 79,05; 14,53125 kg × 6,80 = 98,81 | Wahl des Vertriebs |
 
 ## Annahmen
 
@@ -40,10 +43,13 @@ Demopreise PE 1000 REIN 20 mm: 6,80 €/kg, ab 100 kg 6,20; Kunde 100001 6,50; P
 - Mehrere Teile je Zuschnitt (VK33): Im Angebot zählt der Zuschnitt, die Teile stehen als Text dabei. Gerechnet wird mit den Preisen von heute, auch wenn in VK33 ein anderer Stichtag stand.
 - Preisregel und Herkunft sehen nur Benutzer mit Recht auf Preislisten, den Mindestauftragswert am Bildschirm nur solche mit Recht auf Konditionen. Die Zeile im PDF liest jeder, der das Angebot sehen darf.
 - Ohne Angabe druckt der Beleg „Kanten sägerau“ (Vorgabe der Belegangaben); das Feld sagt das.
+- Jede Abweichung von der Vorgabe verlangt die Wahl der Platte, auch eine gröbere; nur gehobelt, weil pressblanke Platten nicht gehobelt werden. Auch die übliche Platte ist eine gültige Wahl.
+- Eine getroffene Wahl bleibt bei einer weiteren Änderung der Toleranz stehen und ist als gewählt zu sehen; ein neuer Zuschnitt fragt neu.
+- Eine ganze Platte nennt keine Norm für Länge und Breite, sie hat ihr Format. Eine Toleranz am Artikel geht vor die Vorgabe.
 
 ## Datenbank
 
-Eine Migration `Zuschnitt` (Spalten an `position`, `preisstand` an `mengenzeile`, `zuschlaege` an `angebot`). Vorhandene Positionen zählen als „Normal“, ausgegebene Angebote behalten Summe, Zeilen und PDF.
+Zwei Migrationen. `Toleranzvorgaben` (Modul Material): fünf leere Spalten an `einstellung`; leer heißt Auslieferung. `Zuschnitt` (Modul Angebot: Spalten an `position`, `preisstand` an `mengenzeile`, `zuschlaege` an `angebot`). Vorhandene Positionen zählen als „Normal“, ausgegebene Angebote behalten Summe, Zeilen und PDF.
 
 ## Funde
 
@@ -55,4 +61,6 @@ Eine Migration `Zuschnitt` (Spalten an `position`, `preisstand` an `mengenzeile`
 
 - Sperrende Freigabe, Nachfassen, Absage und Annahme (Paket 3).
 - Aus VK33 in ein vorhandenes Angebot; weitere Zuschnitte kommen in VA22 dazu.
+- Hobelzugabe: Der Wert ist nicht bekannt, das Programm schlägt nur die nächste vorhandene Dicke vor und rechnet nichts dazu.
+- Rest des Pakets „Toleranzen“ (Welle 8): Kalkulation von Fertigteilen, andere Norm oder unsymmetrisches Maß für Länge und Breite je Position, unsymmetrische Toleranz am Artikel.
 - Vorgegebene Platte je Zuschnitt in VA22 (die Schnittstelle kann es, die Seite bietet nur die Dicke der Platte).

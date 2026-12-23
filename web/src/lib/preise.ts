@@ -140,12 +140,12 @@ export interface Preisergebnis {
 }
 /** Was geliefert wird, wie es auf dem Beleg stehen muss; null heißt „nicht festgelegt“. */
 export interface Zuschnittware {
-  werkstoff: string; sorte: string | null; farbe: string | null; rezyklat: string | null; laengeMm: number; breiteMm: number; staerkeMm: number; dickentoleranzMm: number | null
+  werkstoff: string; sorte: string | null; farbe: string | null; rezyklat: string | null; laengeMm: number; breiteMm: number; staerkeMm: number; dickentoleranzMm: number | null; dickentoleranzMinusMm?: number | null
   oberflaeche: string | null; kante: string | null; stueck: number; flaecheJeStueckM2: number; kgJeStueck: number; text: string
 }
 /** Was an der Ware noch offen ist, in der Reihenfolge des Belegs. */
 export const offeneAngaben = (w: Zuschnittware): string[] =>
-  [w.sorte ? null : 'Sorte', w.farbe ? null : 'Farbe', w.rezyklat ? null : 'Neuware oder Rezyklat', w.dickentoleranzMm === null ? 'Dickentoleranz' : null, w.kante ? null : 'Kanten'].filter((x) => x !== null)
+  [w.sorte ? null : 'Sorte', w.farbe ? null : 'Farbe', w.rezyklat ? null : 'Neuware oder Rezyklat', w.dickentoleranzMm === null && w.dickentoleranzMinusMm == null ? 'Dickentoleranz' : null, w.kante ? null : 'Kanten'].filter((x) => x !== null)
 /** Größere Menge, die insgesamt weniger kostet als die gefragte; Beträge vor Zuschlägen und Mindestauftragswert. */
 export interface Mengenvorteil { position: number; menge: number; einheit: string; gesamtpreis: number; ersparnis: number; waehrung: string }
 export interface Zuschnittangabe {
@@ -159,8 +159,10 @@ export interface Zuschnittangabe {
   kgJeZuschnitt: number
   fertiggewichtKg: number
   wertJeTeil: number | null
+  /** Andere Dickentoleranz als die Vorgabe: übliche, nächste vorhandene und vorgegebene Dicke der Platte. */
+  dickenwahl?: number[]
 }
-export interface Zuschnittfrage { laengeMm: number; breiteMm: number; staerkeMm: number | null; ausgangsdickeMm: number | null; teileJeZuschnitt: number; werkstoff: string; sorte: string | null; farbe: string | null; oberflaeche: string | null; dickentoleranzMm: number | null; kante: string | null }
+export interface Zuschnittfrage { laengeMm: number; breiteMm: number; staerkeMm: number | null; ausgangsdickeMm: number | null; teileJeZuschnitt: number; werkstoff: string; sorte: string | null; farbe: string | null; oberflaeche: string | null; dickentoleranzMm: number | null; dickentoleranzMinusMm: number | null; kante: string | null }
 export interface Preisfrage { artikel: string | null; index: string | null; kunde: string | null; menge: number; einheit: string; stichtag: string; preismenge: number | null; zuschnitt?: Zuschnittfrage }
 
 export interface Preislistenfilter { suche?: string; stand?: string; standard?: string; kunde?: string; nummern?: readonly string[]; sortierung?: string; seite?: number }

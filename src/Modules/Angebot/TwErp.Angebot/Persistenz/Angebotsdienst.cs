@@ -633,7 +633,16 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         }
         (p.LaengeMm, p.BreiteMm) = (Mass("laengeMm", e.LaengeMm, "Die Länge fehlt."), Mass("breiteMm", e.BreiteMm, "Die Breite fehlt."));
         (p.StaerkeMm, p.AusgangsdickeMm) = (Mass("staerkeMm", e.StaerkeMm), Mass("ausgangsdickeMm", e.AusgangsdickeMm));
-        (p.DickentoleranzMm, p.MasstoleranzMm) = (Mass("dickentoleranzMm", e.DickentoleranzMm, nullErlaubt: true), Mass("masstoleranzMm", e.MasstoleranzMm, nullErlaubt: true));
+        p.MasstoleranzMm = Mass("masstoleranzMm", e.MasstoleranzMm, nullErlaubt: true);
+        (p.DickentoleranzMm, p.DickentoleranzMinusMm) = (e.DickentoleranzMm, e.DickentoleranzMinusMm);
+        if (Dickentoleranz.Aus(e.DickentoleranzMm, e.DickentoleranzMinusMm) is { } toleranz)
+        {
+            var dicke = p.StaerkeMm ?? p.AusgangsdickeMm ?? Angebotsregeln.MassMax;
+            if (new[] { toleranz.PlusMm, toleranz.MinusMm }.Any(t => t < 0 || t >= dicke || decimal.Round(t, 3) != t) || toleranz.PlusMm + toleranz.MinusMm == 0)
+            {
+                fehler[$"{feld}.dickentoleranzMm"] = "Die Dickentoleranz muss größer als 0 mm und kleiner als die Dicke sein.";
+            }
+        }
         p.Kante = Schluessel("kante", e.Kante, "Saegerau", "Gefast", "Gehobelt");
         p.Oberflaeche = Schluessel("oberflaeche", e.Oberflaeche, "Gehobelt", "Pressblank");
         p.Rezyklat = Schluessel("rezyklat", e.Rezyklat, "Neuware", "Rezyklat");
@@ -841,7 +850,8 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             positionen.Add(new(p.Id, p.Nummer, p.Art, p.Anfrageposition, p.Artikel, p.ArtikelIndex, p.Zeichnungsnummer, p.KundenSachnummer, p.Bezeichnung, p.Text, p.LieferzeitAt, p.Kalkulation, p.Kalkulationsversion, p.Preisgrund,
                 [.. zeilen.Select(z => Zeile(z, p, einheiten, darfPreise, regeln?.Vorteile.GetValueOrDefault(z.Id)))], neuer, entwurf ? await PositionshinweiseAsync(a, p, artikel, ct) : [], p.Werkstoff, p.Oberflaeche, p.GewichtKg,
                 p.BezeichnungEn, p.Beistellung, p.Eigentum, p.BezugId, stand[p.Id].Angaben.Zeilen, stand[p.Id].Abweichungen,
-                p.Zaehlweise, a.Zaehlt(p).Weise == Zaehlweise.Normal, Nachkalkulation(p, neuer, mappe), p.Sorte, p.Farbe, p.Rezyklat, p.LaengeMm, p.BreiteMm, p.StaerkeMm, p.AusgangsdickeMm, p.DickentoleranzMm, p.MasstoleranzMm, p.Kante));
+                p.Zaehlweise, a.Zaehlt(p).Weise == Zaehlweise.Normal, Nachkalkulation(p, neuer, mappe), p.Sorte, p.Farbe, p.Rezyklat, p.LaengeMm, p.BreiteMm, p.StaerkeMm, p.AusgangsdickeMm, p.DickentoleranzMm, p.MasstoleranzMm, p.Kante,
+                p.DickentoleranzMinusMm, entwurf ? await preise.DickenwahlAsync(a, p, stand[p.Id].Fehlend.Any(f => f.Kennung == Angebotsangaben.Ausgangsdicke), darfPreise, ct) : null));
         }
         // Den Mindestauftragswert schützt das Modul Partner; die Zeile würde ihn verraten.
         var mindestwert = await rechte.HatAsync(PartnerFeldrechte.KonditionenSehen, ct);

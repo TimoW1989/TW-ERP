@@ -226,6 +226,11 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
         {
             e.ToTable("einstellung");
             e.HasKey(x => x.MandantNummer);
+            e.Property(x => x.GehobeltMinusMm).HasPrecision(8, 3);
+            e.Property(x => x.GehobeltPlusMm).HasPrecision(8, 3);
+            e.Property(x => x.PressblankMinusMm).HasPrecision(8, 3);
+            e.Property(x => x.PressblankPlusMm).HasPrecision(8, 3);
+            e.Property(x => x.LaengeBreiteNorm).HasMaxLength(Toleranzvorgaben.NormMaxLaenge);
             e.Property(x => x.Version).IsConcurrencyToken();
         });
 

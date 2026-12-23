@@ -211,7 +211,7 @@ Sparsam: fünf Felder in Paket 1, alle Kann, vorbelegt, je Vorlage nur dort sich
 Ohne neues Feld gelöst:
 
 - **Maße, Toleranzen, Rauheit von Zeichnungsteilen:** „laut Zeichnung“, kein Feld (Abschnitt 3.5).
-- **Dickentoleranz der Platte:** Vorgabe je Oberfläche und Dickenbereich als Tabelle des Mandanten, leer ausgeliefert; an der Position übersteuerbar.
+- **Toleranzen (entschieden 23.12.2026):** Dicke gehobelt ± 0,2 mm, pressblank −0/+4 mm; Länge und Breite von Zuschnitten nach DIN ISO 2768-m. Vorgabe des Mandanten in OMB1, an der Position übersteuerbar.
 - **Gebinde:** Text aus der vorhandenen Umrechnung („40 Sack zu 25 kg“); die Einheit „Sack“ ist das Gebinde.
 - **Körnung, Bindemittel, Sichtseite:** bleiben in der Bezeichnung oder im Positionstext, bis jemand danach sucht oder prüft.
 - **Vertrag:** `WerkstoffInfo` liefert zusätzlich Kurzname, Norm und Werkstoffnummer; `ArtikelInfo` die fünf neuen Felder. Beides am Ende, ohne Bruch.
@@ -491,7 +491,7 @@ als Daten bereit und werden mit dem Einkauf nur angeschlossen.
 6. **Lieferzeit** zählt ab Auftragsbestätigung, bei Beistellung ab Eingang des Materials.
 7. **Bezahlte Vorrichtungen:** Das Eigentum ist je Position wählbar, ohne Vorgabe. Fehlt es, ist das ein Hinweis.
 
-**Offen:** übliche Dickentoleranzen. Bis dahin belegt das Programm nichts vor.
+**Entschieden:** übliche Toleranzen, siehe oben „Toleranzen (entschieden 23.12.2026)“. **Offen:** die Hobelzugabe; bis dahin wählt der Mensch die Platte.
 
 Alle Sätze mit rechtlicher Bedeutung (Fristbeginn, Nettohinweis, Zwischenmengen, Eigentum) sind änderbare Bausteine in `OVT1` und vor dem ersten echten Beleg fachkundig
 zu prüfen.

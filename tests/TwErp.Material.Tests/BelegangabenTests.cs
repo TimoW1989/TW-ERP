@@ -192,11 +192,37 @@ public class BelegangabenTests
     public void Zuschnitt_nach_Mass_rechnet_Flaeche_und_Gewicht_ungerundet()
     {
         var a = Muster("zuschnitt", Belegzweck.Angebot, artikel: x => x with { Nummer = "30000003", Farbe = "schwarz", Sorte = "Schwarz", Rezyklat = Rezyklatart.Rezyklat, KundenSachnummer = null },
-            position: p => p with { Menge = 9.6m, Einheit = "M2", Stueckzahl = 10m, Preiseinheit = "M2", Zuschnitt = new(1200m, 800m, 20m, DickentoleranzMm: 0.5m, MasstoleranzMm: 2m) });
+            position: p => p with { Menge = 9.6m, Einheit = "M2", Stueckzahl = 10m, Preiseinheit = "M2", Zuschnitt = new(1200m, 800m, 20m, Dickentoleranz: new(0.5m, 0.5m), MasstoleranzMm: 2m) });
         Assert.Equal(["PE 1000 schwarz · Rezyklat · beidseitig gehobelt", "1200 × 800 (± 2) × 20 mm ± 0,5 · Kanten gefast",
             "0,96 m²/Stk · 17,86 kg/Stk, gesamt 178,56 kg · aus Platte 30000003"], a.Zeilen);
         Assert.Equal("10 Stk", a.Angaben.Single(x => x.Kennung == "stueckzahl").Text);
         Assert.Contains(Muster("zuschnitt", Belegzweck.Angebot, position: p => p with { Menge = 9.6m, Einheit = "M2" }).Fehlend, f => f.Kennung == "stueckzahl" && f.Sprungziel is null);
+    }
+
+    /// <summary>Ohne Vereinbarung gelten die Vorgaben, an der Position geht jede anders. Eine ganze Platte wird nicht auf Länge und Breite gesägt.</summary>
+    [Fact]
+    public void Toleranzen_kommen_aus_der_Vorgabe_und_die_Position_geht_vor()
+    {
+        static string Mass(string vorlage, Oberflaeche oberflaeche, Positionszuschnitt? z, bool englisch = false, Toleranzvorgaben? vorgaben = null) => Muster(vorlage, Belegzweck.Angebot, englisch,
+            p => p with { Zuschnitt = z }, a => a with { DickentoleranzMm = null, Oberflaeche = oberflaeche, Toleranzvorgaben = vorgaben ?? Toleranzvorgaben.Auslieferung }).Angaben.Where(x => x.Kennung is "masse" or "dickentoleranz").Aggregate("", (t, x) => t + " " + x.Text).Trim();
+        var z = new Positionszuschnitt(500m, 300m, 25m);
+        Assert.Equal("500 × 300 (DIN ISO 2768-m) × 25 mm ± 0,2", Mass("zuschnitt", Oberflaeche.Gehobelt, z));
+        Assert.Equal("500 × 300 (DIN ISO 2768-m) × 25 mm −0/+4", Mass("zuschnitt", Oberflaeche.Pressblank, z));
+        // Dünner als die Platte heißt gehobelt.
+        Assert.EndsWith("× 23 mm ± 0,2", Mass("zuschnitt", Oberflaeche.Pressblank, z with { DickeMm = 23m }), StringComparison.Ordinal);
+        Assert.Equal("500 × 300 (± 2) × 25 mm −0/+0,5", Mass("zuschnitt", Oberflaeche.Gehobelt, z with { Dickentoleranz = new(0m, 0.5m), MasstoleranzMm = 2m }));
+        Assert.EndsWith("mm −0/+0.5", Mass("zuschnitt", Oberflaeche.Gehobelt, z with { Dickentoleranz = new(0m, 0.5m) }, englisch: true), StringComparison.Ordinal);
+        Assert.Equal("500 × 300 (DIN ISO 2768-f) × 25 mm ± 0,1", Mass("zuschnitt", Oberflaeche.Gehobelt, z, vorgaben: new(new(0.1m, 0.1m), new(0m, 4m), "DIN ISO 2768-f")));
+        Assert.Equal("2000 × 1000 × 20 mm −0/+4", Mass("pressplatte", Oberflaeche.Pressblank, null));
+    }
+
+    [Fact]
+    public void Dickentoleranz_aus_zwei_Feldern()
+    {
+        Assert.Null(Dickentoleranz.Aus(null, null));
+        Assert.Equal((new(0.3m, 0.3m), new(0m, 0.5m), new(0.4m, 0m)), (Dickentoleranz.Aus(0.3m, null)!, Dickentoleranz.Aus(0.5m, 0m)!, Dickentoleranz.Aus(null, 0.4m)!));
+        Assert.All([new(0m, 0m), new(-1m, 1m), new(0.0001m, 1m), new(0m, 101m)], (Dickentoleranz t) => Assert.NotNull(Toleranzvorgaben.Pruefe(t)));
+        Assert.Null(Toleranzvorgaben.Pruefe(new(0m, 4m)));
     }
 
     /// <summary>Zeile 4: 50 × 30 × 2,3 cm = 3 450 cm³ × 0,93 = 3,2085 kg × 40 = 128,34 kg; mit der Ausgangsdicke 25 mm wären es 139,50 kg.</summary>

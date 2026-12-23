@@ -58,7 +58,7 @@ internal sealed partial class Angebotsangaben(IServiceProvider dienste)
         {
             var e = ergebnis[i];
             var j = eigene.IndexOf(teile[i]);
-            stand[teile[i].Id] = new(new(e.Zeilen, e.Angaben, e.Katalogstand), [.. e.Fehlend, .. RezyklatOffen(teile[i])], e.Unuebersetzt, j < 0 ? [] : Abweichungen(teile[i], e, ergebnis[teile.Count + j]));
+            stand[teile[i].Id] = new(new(e.Zeilen, e.Angaben, e.Katalogstand), [.. e.Fehlend, .. RezyklatOffen(teile[i]), .. await DickeOffenAsync(teile[i], ct)], e.Unuebersetzt, j < 0 ? [] : Abweichungen(teile[i], e, ergebnis[teile.Count + j]));
         }
         return stand;
     }
@@ -78,7 +78,7 @@ internal sealed partial class Angebotsangaben(IServiceProvider dienste)
                 Menge = zeilen is [var stueck] ? stueck.Menge : null,
                 Einheit = einheit,
                 Preiseinheit = einheit,
-                Zuschnitt = p is { LaengeMm: { } laenge, BreiteMm: { } breite } ? new(laenge, breite, p.StaerkeMm ?? p.AusgangsdickeMm, p.Kante, p.DickentoleranzMm, p.MasstoleranzMm) : null,
+                Zuschnitt = p is { LaengeMm: { } laenge, BreiteMm: { } breite } ? new(laenge, breite, p.StaerkeMm ?? p.AusgangsdickeMm, p.Kante, Dickentoleranz.Aus(p.DickentoleranzMm, p.DickentoleranzMinusMm), p.MasstoleranzMm) : null,
                 Material = p is { Artikel: null, Werkstoff: { } werkstoff } ? new(werkstoff, p.Sorte, p.Farbe, p.Rezyklat ?? "Neuware", p.StaerkeMm < p.AusgangsdickeMm ? "Gehobelt" : p.Oberflaeche) : null,
                 KundenSachnummer = p.KundenSachnummer,
             };
@@ -103,6 +103,14 @@ internal sealed partial class Angebotsangaben(IServiceProvider dienste)
     /// <summary>Ohne Plattenartikel weiß niemand, ob es Neuware ist; der Beleg darf es nicht behaupten.</summary>
     private static IEnumerable<FehlendePositionsangabe> RezyklatOffen(PositionEintrag p) => p is { Art: Angebotspositionsart.Zuschnitt, Artikel: null, Rezyklat: null }
         ? [new("rezyklat", "Neuware oder Rezyklat", null, null)] : [];
+
+    /// <summary>Kennung in <see cref="FehlendePositionsangabe"/>: Die Toleranz weicht ab, und niemand hat die Platte bestimmt.</summary>
+    public const string Ausgangsdicke = "ausgangsdicke";
+
+    private async Task<IReadOnlyList<FehlendePositionsangabe>> DickeOffenAsync(PositionEintrag p, CancellationToken ct) =>
+        p is { Art: Angebotspositionsart.Zuschnitt, Werkstoff: not null, AusgangsdickeMm: null } && dienste.GetService<IToleranzvorgaben>() is { } toleranzen
+        && await toleranzen.AusgangsdickePruefenAsync(Dickentoleranz.Aus(p.DickentoleranzMm, p.DickentoleranzMinusMm), p.Oberflaeche ?? "Gehobelt", ct)
+            ? [new(Ausgangsdicke, "Dicke der Platte (andere Toleranz als die Vorgabe)", null, null)] : [];
 
     public static string Titel(AngebotEintrag a, PositionEintrag p) => a.Englisch ? p.BezeichnungEn ?? p.Bezeichnung : p.Bezeichnung;
 

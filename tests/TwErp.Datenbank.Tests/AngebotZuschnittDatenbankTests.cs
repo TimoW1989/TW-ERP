@@ -84,6 +84,78 @@ public sealed partial class AngebotDatenbankTests
         Assert.Equal((150.00m, "30000001", 2m, 79.05m), (Netto(v2)!.Value, T(Liste(v2, "positionen")[0], "artikel"), D(Liste(v2, "positionen")[0], "masstoleranzMm"), D(Zeile(v2), "preis")));
     }
 
+    /// <summary>
+    /// 1000 × 625 mm: aus 20 mm 11,625 kg × 6,80 = 79,05 €, aus 25 mm 10 × 6,25 × 0,25 dm = 15,625 dm³ × 0,93 = 14,53125 kg × 6,80 = 98,8125 → 98,81 €. Kunde 100002 ergänzt auf 150,00 €.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Andere_Dickentoleranz_verlangt_die_Wahl_der_Platte_und_rechnet_mit_ihr()
+    {
+        using var vertrieb = await Vertrieb();
+        static string Zeilen(JsonNode x) => string.Join('|', Liste(Liste(x, "positionen")[0], "belegzeilen"));
+        static string Wahl(JsonNode x) => Liste(x, "positionen")[0]["dickenwahl"] is { } w
+            ? $"{(w["offen"]!.GetValue<bool>() ? "offen" : "gewählt")}: {string.Join(", ", Liste(w, "dicken").Select(d => $"{D(d, "dickeMm").ToString("0.##", Deutsch)} = {D(d, "preis").ToString("0.00", Deutsch)}{(d["gewaehlt"]!.GetValue<bool>() ? "*" : "")}"))}" : "";
+
+        // Die nächste vorhandene Dicke über 20 mm.
+        using var admin = db.Client();
+        await Post(admin, "/api/material/artikel", new { vorlage = "pressplatte", bezeichnung = "Platte PE 1000 25 mm", werkstoff = "PE1000", sorte = "REIN", farbe = "natur", mass1 = 25, laenge = 2000, breite = 1000, basiseinheit = "KG", lagereinheit = "STK" }, HttpStatusCode.Created);
+
+        // Ohne eigene Toleranz gilt die Vorgabe, und niemand wird gefragt; auch dann nicht, wenn jemand sie ausschreibt.
+        var a = await Telefon(vertrieb, "100002", Zuschnitt([1]));
+        Assert.Contains("1000 × 625 (DIN ISO 2768-m) × 20 mm ± 0,2", Zeilen(a), StringComparison.Ordinal);
+        Assert.Equal("", Wahl(a));
+        async Task<JsonNode> Aendere(JsonNode x, params (string Feld, JsonNode? Wert)[] felder)
+        {
+            var e = Eingabe(x);
+            foreach (var (feld, wert) in felder)
+            {
+                Liste(e, "positionen")[0][feld] = wert;
+            }
+            return await Put(vertrieb, Pfad(x), e);
+        }
+        a = await Aendere(a, ("dickentoleranzMm", 0.2m));
+        Assert.Equal("", Wahl(a));
+
+        // −0/+0,5: Beide Preise stehen da, das Ausgeben wartet auf die Wahl.
+        a = await Aendere(a, ("dickentoleranzMm", 0.5m), ("dickentoleranzMinusMm", 0m));
+        Assert.Contains("× 20 mm −0/+0,5", Zeilen(a), StringComparison.Ordinal);
+        Assert.Equal(("offen: 20 = 79,05, 25 = 98,81", 79.05m), (Wahl(a), D(Zeile(a), "wert")));
+        Assert.Contains(Hinweise(a), h => h.StartsWith("Fehlt", StringComparison.Ordinal) && h.Contains("Dicke der Platte", StringComparison.Ordinal));
+        await Post(vertrieb, Pfad(a) + "/ausgeben", new { version = I(a, "version") }, HttpStatusCode.BadRequest);
+
+        // Auch die übliche Platte ist eine Wahl; mit der dickeren bleibt das Endmaß 20 mm, nur der Preis ist ein anderer.
+        a = await Aendere(a, ("ausgangsdickeMm", 20));
+        Assert.Equal(("gewählt: 20 = 79,05*, 25 = 98,81", 79.05m), (Wahl(a), D(Zeile(a), "wert")));
+        a = await Aendere(a, ("ausgangsdickeMm", 25));
+        Assert.Equal(("gewählt: 20 = 79,05, 25 = 98,81*", 98.81m, 150.00m), (Wahl(a), D(Zeile(a), "wert"), Netto(a)!.Value));
+        Assert.Contains("× 20 mm −0/+0,5", Zeilen(a), StringComparison.Ordinal);
+        Assert.DoesNotContain(Hinweise(a), h => h.Contains("Dicke der Platte", StringComparison.Ordinal));
+        var text = await Pdftext(vertrieb, a);
+        Assert.All(["98,81 €", "−0/+0,5", "2768-m"], x => Assert.Contains(x, text, StringComparison.Ordinal));
+        Assert.DoesNotContain("79,05", text, StringComparison.Ordinal);
+
+        // Die Vorgabe ist pflegbar; Ausgegebenes bleibt, eine neue Version nimmt beide Seiten der Toleranz mit.
+        a = await Post(vertrieb, Pfad(a) + "/ausgeben", new { version = I(a, "version") });
+        var offen = await Telefon(vertrieb, "100002", Zuschnitt([1]));
+        const string Vorgaben = "/api/material/toleranzen";
+        var alt = await Get(admin, Vorgaben);
+        await Put(admin, Vorgaben, new { gehobelt = new { minusMm = 0, plusMm = 0 }, version = I(alt, "version") }, HttpStatusCode.BadRequest);
+        await Put(vertrieb, Vorgaben, new { version = I(alt, "version") }, HttpStatusCode.Forbidden);
+        var neu = await Put(admin, Vorgaben, new { gehobelt = new { minusMm = 0, plusMm = 0.5m }, laengeBreite = "DIN ISO 2768-f", version = I(alt, "version") });
+        try
+        {
+            await Put(admin, Vorgaben, new { version = I(alt, "version") }, HttpStatusCode.Conflict);
+            Assert.Contains("1000 × 625 (DIN ISO 2768-m) × 20 mm −0/+0,5", Zeilen(await Get(vertrieb, Pfad(a))), StringComparison.Ordinal);
+            Assert.Contains("1000 × 625 (DIN ISO 2768-f) × 20 mm −0/+0,5", Zeilen(await Get(vertrieb, Pfad(offen))), StringComparison.Ordinal);
+            var v2 = await Post(vertrieb, Pfad(a) + "/version", new { version = I(a, "version") }, HttpStatusCode.Created);
+            Assert.Equal((0.5m, 0m, 25m, ""), (D(Liste(v2, "positionen")[0], "dickentoleranzMm"), D(Liste(v2, "positionen")[0], "dickentoleranzMinusMm"), D(Liste(v2, "positionen")[0], "ausgangsdickeMm"), Wahl(v2)));
+        }
+        finally
+        {
+            neu = await Put(admin, Vorgaben, new { version = I(neu, "version") });
+        }
+        Assert.Equal((0.2m, 4m, "DIN ISO 2768-m"), (D(neu["gehobelt"]!, "plusMm"), D(neu["pressblank"]!, "plusMm"), T(neu, "laengeBreite")));
+    }
+
     [DatenbankFact]
     public async Task Teuerung_Staffel_Artikel_und_Kunde_ohne_Stammsatz()
     {

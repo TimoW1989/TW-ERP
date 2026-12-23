@@ -66,6 +66,9 @@ public sealed record Belegartikel(string? Nummer, string? Vorlage)
 
     public decimal? DickentoleranzMm { get; init; }
 
+    /// <summary>Vorgaben des Mandanten; gelten für Kunststoffplatten und Zuschnitte daraus, wenn weder Position noch Artikel eine Toleranz nennt.</summary>
+    public Toleranzvorgaben? Toleranzvorgaben { get; init; }
+
     public Kantenausfuehrung? Kanten { get; init; }
 
     public decimal DichteGcm3 { get; init; }
@@ -195,6 +198,11 @@ public static class Belegangaben
 
         private decimal? Dicke => z is not null ? z.DickeMm ?? a.Masse.Mass1 : a.Endstaerke ?? a.Masse.Mass1;
 
+        private Toleranzvorgaben? Vorgaben => a.Form == Halbzeugform.Platte && Kunststoff ? a.Toleranzvorgaben : null;
+
+        /// <summary>Was dünner ist als seine Platte, ist gehobelt, gleich was an der Platte steht.</summary>
+        private Dickentoleranz? Dickenvorgabe => Vorgaben is { } v && (Dicke < a.Masse.Mass1 ? Domain.Oberflaeche.Gehobelt : a.Oberflaeche) is { } o ? v.Dicke(o) : null;
+
         private decimal? Laenge => z?.LaengeMm ?? a.Masse.Laenge;
 
         private decimal? Breite => z?.BreiteMm ?? a.Masse.Breite;
@@ -250,7 +258,7 @@ public static class Belegangaben
             "zeichnung" => Zeichnung(),
             "form" => Form(),
             "masse" => Masse(),
-            "dickentoleranz" => (z?.DickentoleranzMm ?? a.DickentoleranzMm) is { } t ? $"± {Z(t)}" : null,
+            "dickentoleranz" => (z?.Dickentoleranz ?? Dickentoleranz.Aus(a.DickentoleranzMm, null) ?? Dickenvorgabe) is { } t ? Toleranzvorgaben.Text(t, en) : null,
             "laenge" => Laenge is { } l ? $"{(en ? "Length" : "Länge")} {Belegworte.Zahl(l, en, "#,##0.###")} mm" : null,
             "kanten" => Kanten(),
             "stueckzahl" => Stueckzahl is { } n ? $"{Belegworte.Zahl(n, en, "#,##0.###")} {Stk}" : p.Einheit is "STK" ? Stk : null,
@@ -361,7 +369,9 @@ public static class Belegangaben
             {
                 return null;
             }
-            return z?.MasstoleranzMm is { } t ? $"{Z(l)} × {Z(b)} (± {Z(t)}) × {Z(d)} mm" : $"{Z(l)} × {Z(b)} × {Z(d)} mm";
+            // Ganze Platten haben ihr Format, nur Zuschnitte werden auf Länge und Breite gesägt.
+            var toleranz = z?.MasstoleranzMm is { } t ? $"± {Z(t)}" : a.Vorlage == Belegkatalog.Zuschnittvorlage ? Vorgaben?.LaengeBreite : null;
+            return toleranz is null ? $"{Z(l)} × {Z(b)} × {Z(d)} mm" : $"{Z(l)} × {Z(b)} ({toleranz}) × {Z(d)} mm";
         }
 
         private string Kanten()

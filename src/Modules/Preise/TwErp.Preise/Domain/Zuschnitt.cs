@@ -53,7 +53,8 @@ public static class Zuschnittregeln
         {
             fehler["kante"] = "Bitte aus der Liste wählen.";
         }
-        if (z.DickentoleranzMm is { } toleranz && (toleranz <= 0 || toleranz >= (z.StaerkeMm ?? z.AusgangsdickeMm ?? MassMax)))
+        var (plus, minus) = (z.DickentoleranzMm, z.DickentoleranzMinusMm);
+        if ((plus ?? minus) is not null && (plus < 0 || minus < 0 || (plus ?? 0m) + (minus ?? 0m) == 0 || Math.Max(plus ?? 0m, minus ?? 0m) >= (z.StaerkeMm ?? z.AusgangsdickeMm ?? MassMax)))
         {
             fehler["dickentoleranzMm"] = "Die Dickentoleranz muss größer als 0 mm und kleiner als die Dicke sein.";
         }
@@ -79,6 +80,10 @@ public static class Zuschnittregeln
         }
         return fehler;
     }
+
+    /// <summary>Nächste vorhandene Dicke über dieser, aus der sich hobeln lässt; null = keine im Artikelstamm.</summary>
+    public static decimal? NaechsteDicke(IEnumerable<Platte> platten, decimal ueberMm, string? farbe) =>
+        platten.Where(p => !p.Pressblank && p.DickeMm > ueberMm && (farbe is null || Listenregeln.Gleich(p.Farbe, farbe))).Select(p => (decimal?)p.DickeMm).Min();
 
     /// <summary>Lässt sich die Stärke aus dieser Dicke hobeln? Meldung oder null.</summary>
     public static string? Verhaeltnis(decimal? staerke, decimal? ausgangsdicke, bool pressblank) => (staerke, ausgangsdicke) switch
@@ -147,12 +152,13 @@ public static class Zuschnittregeln
     public static Zuschnittware Ware(Zuschnittware w)
     {
         ArgumentNullException.ThrowIfNull(w);
-        var toleranz = w.DickentoleranzMm is { } t ? $" ± {Preistext.Zahl(t)}" : "";
+        var toleranz = w.DickentoleranzMinusMm is { } minus ? $" −{Preistext.Zahl(minus)}/+{Preistext.Zahl(w.DickentoleranzMm ?? 0m)}" : w.DickentoleranzMm is { } t ? $" ± {Preistext.Zahl(t)}" : "";
+        var norm = w.LaengeBreiteNorm is { } n ? $" ({n})" : "";
         string?[] teile =
         [
             string.Join(' ', new[] { w.Werkstoff, w.Sorte, w.Farbe }.OfType<string>()),
             w.Rezyklat,
-            $"{Preistext.Zahl(w.LaengeMm)} × {Preistext.Zahl(w.BreiteMm)} × {Preistext.Zahl(w.StaerkeMm)}{toleranz} mm",
+            $"{Preistext.Zahl(w.LaengeMm)} × {Preistext.Zahl(w.BreiteMm)}{norm} × {Preistext.Zahl(w.StaerkeMm)}{toleranz} mm",
             w.Oberflaeche is { } o ? Wort(o) : null,
             w.Kante is { } k ? $"Kanten {Kanten.GetValueOrDefault(k, k)}" : null,
         ];

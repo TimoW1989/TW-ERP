@@ -439,6 +439,7 @@ internal static class AngebotEndpunkte
                 StaerkeMm = p.StaerkeMm,
                 AusgangsdickeMm = p.AusgangsdickeMm,
                 DickentoleranzMm = p.DickentoleranzMm,
+                DickentoleranzMinusMm = p.DickentoleranzMinusMm,
                 MasstoleranzMm = p.MasstoleranzMm,
                 Kante = p.Kante,
                 Eigentum = p.Eigentum,

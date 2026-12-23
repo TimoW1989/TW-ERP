@@ -25,7 +25,7 @@ internal sealed class Angebotspreise(IServiceProvider dienste, IBerechtigungen r
     /// <summary>Alles, wonach sich der Preis einer Position richtet; ändert es sich, gilt der bisherige nicht mehr.</summary>
     public static (string? Artikel, Zuschnittanfrage? Zuschnitt) Frage(PositionEintrag p) => p.Art == Angebotspositionsart.Zuschnitt
         // Mit Werkstoff sucht die Auskunft die Platte selbst; ohne ihn hat der Benutzer sie vorgegeben.
-        ? (p.Werkstoff is null ? p.Artikel : null, new(p.LaengeMm ?? 0m, p.BreiteMm ?? 0m, p.StaerkeMm, p.AusgangsdickeMm, 1, p.Werkstoff, p.Sorte, p.Farbe, p.Oberflaeche, p.DickentoleranzMm, p.Kante))
+        ? (p.Werkstoff is null ? p.Artikel : null, new(p.LaengeMm ?? 0m, p.BreiteMm ?? 0m, p.StaerkeMm, p.AusgangsdickeMm, 1, p.Werkstoff, p.Sorte, p.Farbe, p.Oberflaeche, p.DickentoleranzMm, p.Kante, p.DickentoleranzMinusMm))
         : (p.Artikel, null);
 
     /// <summary>Fragt den Preis dieser Mengenzeilen neu und trägt Grundpreis, Preiseinheit und Stand ein.</summary>
@@ -57,10 +57,33 @@ internal sealed class Angebotspreise(IServiceProvider dienste, IBerechtigungen r
             auskunft.PreisAsync(new(a.Angebotsdatum, new Menge(z.Menge, z.Einheit), artikel, a.Partner, zuschnitt is null ? p.ArtikelIndex : null, je, Zuschnitt: zuschnitt), ct);
     }
 
+    /// <summary>Bei abweichender Dickentoleranz die infrage kommenden Platten mit ihrem Preis; null = nichts zu entscheiden.</summary>
+    public async Task<Dickenwahl?> DickenwahlAsync(AngebotEintrag a, PositionEintrag p, bool offen, bool mitPreis, CancellationToken ct)
+    {
+        if (p is not { Art: Angebotspositionsart.Zuschnitt, Werkstoff: not null } || (p.DickentoleranzMm ?? p.DickentoleranzMinusMm) is null || a.Zeilen(p) is not [var z, ..] || Auskunft is not { } auskunft)
+        {
+            return null;
+        }
+        // Ohne Endmaß ist die Platte das Endmaß; eine dickere Wahl darf den Zuschnitt nicht dicker machen.
+        var zuschnitt = Frage(p).Zuschnitt! with { StaerkeMm = p.StaerkeMm ?? p.AusgangsdickeMm };
+        Task<Preisergebnis> FrageAsync(Zuschnittanfrage mass) => auskunft.PreisAsync(new(a.Angebotsdatum, new Menge(z.Menge, z.Einheit), null, a.Partner, null, z.Preiseinheit, Zuschnitt: mass), ct);
+        if ((await FrageAsync(zuschnitt)).Zuschnitt is not { Dickenwahl: { Count: > 0 } dicken })
+        {
+            return null;
+        }
+        List<Dickenpreis> wahl = [];
+        foreach (var dicke in dicken)
+        {
+            var e = mitPreis ? await FrageAsync(zuschnitt with { AusgangsdickeMm = dicke }) : null;
+            wahl.Add(new(dicke, e is not null && Stand(a, e) is { KeinPreis: null } ? Preisrechnung.Ausgang(JeEinheit(e.Preis!, z), z.Preiseinheit) : null, z.Preiseinheit, p.AusgangsdickeMm == dicke));
+        }
+        return new(offen, wahl);
+    }
+
     private static Preisstand Stand(AngebotEintrag a, Preisergebnis e)
     {
         var rezyklat = e.Hinweise.FirstOrDefault(h => h.Art == Preishinweisart.RezyklatVorgabe)?.Text;
-        IReadOnlyList<string> hinweise = [.. e.Hinweise.Where(h => h.Warnung && h.Art is not (Preishinweisart.RezyklatVorgabe or Preishinweisart.Rundung)).Select(h => h.Text)];
+        IReadOnlyList<string> hinweise = [.. e.Hinweise.Where(h => h.Warnung && h.Art is not (Preishinweisart.RezyklatVorgabe or Preishinweisart.Rundung or Preishinweisart.AusgangsdickePruefen)).Select(h => h.Text)];
         var grund = e.Preis is null ? e.KeinPreis ?? "Es gibt keinen Preis."
             : e.Preis.Waehrung != a.Waehrung ? $"Der Preis steht in {e.Preis.Waehrung}, das Angebot in {a.Waehrung}; umgerechnet wird nicht." : null;
         return new(a.Angebotsdatum, grund is null ? e.Preis!.Herkunft.Text : null, grund is null ? e.Preis!.Herkunft.GueltigBis : null, grund is null ? e.Preis!.Mindestpreis : null, e.Position, grund, hinweise, rezyklat);

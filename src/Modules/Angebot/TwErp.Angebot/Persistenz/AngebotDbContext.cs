@@ -107,6 +107,7 @@ internal sealed class AngebotDbContext(DbContextOptions<AngebotDbContext> option
             p.Property(x => x.StaerkeMm).HasPrecision(12, 3);
             p.Property(x => x.AusgangsdickeMm).HasPrecision(12, 3);
             p.Property(x => x.DickentoleranzMm).HasPrecision(12, 3);
+            p.Property(x => x.DickentoleranzMinusMm).HasPrecision(12, 3);
             p.Property(x => x.MasstoleranzMm).HasPrecision(12, 3);
             p.Property(x => x.Text).HasMaxLength(Angebotsregeln.PositionstextMaxLaenge);
             p.Property(x => x.Preisgrund).HasMaxLength(Angebotsregeln.GrundMaxLaenge);

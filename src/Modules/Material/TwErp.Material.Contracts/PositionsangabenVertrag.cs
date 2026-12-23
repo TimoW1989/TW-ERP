@@ -35,9 +35,9 @@ public enum Angabenstufe
 
 /// <summary>Maße eines Zuschnitts nach Maß in mm. <paramref name="DickeMm"/> ist immer die Endstärke; null = Dicke der Platte.</summary>
 /// <param name="Kanten">Saegerau, Gefast oder Gehobelt; null = sägerau.</param>
-/// <param name="DickentoleranzMm">± mm; null = nicht vereinbart.</param>
-/// <param name="MasstoleranzMm">± mm für Länge und Breite; null = nicht vereinbart.</param>
-public sealed record Positionszuschnitt(decimal LaengeMm, decimal BreiteMm, decimal? DickeMm = null, string? Kanten = null, decimal? DickentoleranzMm = null, decimal? MasstoleranzMm = null);
+/// <param name="Dickentoleranz">null = nichts Eigenes vereinbart; dann gilt die Vorgabe der Oberfläche (<see cref="IToleranzvorgaben"/>).</param>
+/// <param name="MasstoleranzMm">± mm für Länge und Breite; null = nach der Norm der Vorgabe.</param>
+public sealed record Positionszuschnitt(decimal LaengeMm, decimal BreiteMm, decimal? DickeMm = null, string? Kanten = null, Dickentoleranz? Dickentoleranz = null, decimal? MasstoleranzMm = null);
 
 /// <summary>Charge einer gelieferten Position mit Teilmenge in der Einheit der Position.</summary>
 public sealed record Positionscharge(string Nummer, decimal Menge);

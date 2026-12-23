@@ -42,7 +42,7 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
             {
                 return Kein(grund!);
             }
-            basis = zuschnitt;
+            basis = zuschnitt with { Ware = await MitToleranzAsync(zuschnitt.Ware, ct) };
         }
         else if (info is null)
         {
@@ -50,7 +50,7 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
         }
         else if (Artikel(info, anfrage.Index) is { } artikel)
         {
-            basis = new(artikel, anfrage.Menge, null, [], Standardware(info, anfrage.Menge));
+            basis = new(artikel, anfrage.Menge, null, [], await MitToleranzAsync(Standardware(info, anfrage.Menge), ct));
         }
         else
         {
@@ -253,7 +253,41 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
         var artikel = new Preisartikel(info?.Nummer ?? "", null, info?.Werkstoff ?? werkstoff!.Nummer, info is null ? Listenregeln.Leer(z.Sorte) : info.Sorte, form, info is null ? Listenregeln.Leer(z.Farbe) : info.Farbe,
             oberflaeche, dicke, new("STK", [new("KG", kg, 1m), new("M2", z.LaengeMm * z.BreiteMm / 1_000_000m, 1m)]), NachMass: true);
         var ware = Zuschnittregeln.Ware(new(artikel.Werkstoff!, artikel.Sorte, artikel.Farbe, info?.Rezyklat, z.LaengeMm, z.BreiteMm, staerke, z.DickentoleranzMm, oberflaeche, Listenregeln.Leer(z.Kante), zuschnitte, 0m, fertig, ""));
-        return (new(artikel, new Menge(zuschnitte, "STK"), angabe, Zuschnittregeln.Hinweise(angabe, platte, z), ware), null);
+        ware = Zuschnittregeln.Ware(ware with { DickentoleranzMinusMm = z.DickentoleranzMinusMm });
+        var hinweise = Zuschnittregeln.Hinweise(angabe, platte, z);
+        if (dienste.GetService<IToleranzvorgaben>() is { } toleranzen && await toleranzen.AusgangsdickePruefenAsync(Dickentoleranz.Aus(z.DickentoleranzMm, z.DickentoleranzMinusMm), oberflaeche, ct))
+        {
+            angabe = angabe with { Dickenwahl = await DickenwahlAsync(z, dicke, artikelstamm, ct) };
+            if (z is { AusgangsdickeMm: null, Werkstoff: not null })
+            {
+                hinweise = [new(Preishinweisart.AusgangsdickePruefen, $"Andere Toleranz: Ausgangsdicke prüfen. Gerechnet ist mit der üblichen Platte von {Preistext.Menge(dicke, "MM")}.", true), .. hinweise];
+            }
+        }
+        return (new(artikel, new Menge(zuschnitte, "STK"), angabe, hinweise, ware), null);
+    }
+
+    /// <summary>Die Platte, die ohne eigene Vorgabe gälte, die nächste vorhandene darüber und die vorgegebene. Wie viel Zugabe das Hobeln braucht, weiß nur der Mensch.</summary>
+    private static async Task<IReadOnlyList<decimal>> DickenwahlAsync(Zuschnittanfrage z, decimal dicke, IArtikelAuskunft artikelstamm, CancellationToken ct)
+    {
+        if (Listenregeln.Leer(z.Werkstoff) is not { } werkstoff)
+        {
+            return [];
+        }
+        var platten = (await artikelstamm.PlattenAsync(werkstoff, ct)).Where(a => Listenregeln.Leer(z.Sorte) is not { } sorte || Listenregeln.Gleich(a.Sorte, sorte)).Select(AlsPlatte).ToList();
+        var ueblich = Zuschnittregeln.Waehle(platten, z with { AusgangsdickeMm = null, StaerkeMm = z.StaerkeMm ?? dicke, Oberflaeche = Zuschnittregeln.Gehobelt })?.DickeMm ?? dicke;
+        return [.. new[] { ueblich, Zuschnittregeln.NaechsteDicke(platten, ueblich, Listenregeln.Leer(z.Farbe)) ?? ueblich, z.AusgangsdickeMm ?? ueblich }.Distinct().Order()];
+    }
+
+    /// <summary>Ohne eigene Vereinbarung gelten die Vorgaben des Mandanten; so stehen sie auch im Beleg.</summary>
+    private async Task<Zuschnittware?> MitToleranzAsync(Zuschnittware? w, CancellationToken ct)
+    {
+        if (w?.Oberflaeche is not { } oberflaeche || dienste.GetService<IToleranzvorgaben>() is not { } toleranzen)
+        {
+            return w;
+        }
+        var mit = w with { LaengeBreiteNorm = await toleranzen.LaengeBreiteAsync(ct) };
+        return Zuschnittregeln.Ware(w is { DickentoleranzMm: null, DickentoleranzMinusMm: null } && await toleranzen.DickeAsync(oberflaeche, ct) is { } v
+            ? mit with { DickentoleranzMm = v.PlusMm, DickentoleranzMinusMm = v.MinusMm == v.PlusMm ? null : v.MinusMm } : mit);
     }
 
     /// <summary>Platte zu Werkstoff, Sorte und Farbe. Beides null: keine im Artikelstamm, aber die Dicke ist vorgegeben.</summary>
@@ -338,7 +372,7 @@ internal static class AuskunftEndpunkte
         if (e.Zuschnitt is { } z)
         {
             zuschnitt = new(z.LaengeMm ?? 0m, z.BreiteMm ?? 0m, z.StaerkeMm, z.AusgangsdickeMm, z.TeileJeZuschnitt ?? 1, Listenregeln.Leer(z.Werkstoff), Listenregeln.Leer(z.Sorte), Listenregeln.Leer(z.Farbe),
-                Listenregeln.Leer(z.Oberflaeche), z.DickentoleranzMm, Listenregeln.Leer(z.Kante));
+                Listenregeln.Leer(z.Oberflaeche), z.DickentoleranzMm, Listenregeln.Leer(z.Kante), z.DickentoleranzMinusMm);
             foreach (var (feld, text) in Zuschnittregeln.Pruefe(zuschnitt, artikel is not null))
             {
                 fehler[$"zuschnitt.{feld}"] = text;

@@ -188,6 +188,14 @@ public class ZuschnittTests
     }
 
     [Fact]
+    public void Naechste_Dicke_ist_die_duennste_gehobelte_darueber()
+    {
+        Platte P(decimal dicke, bool pressblank = false, string farbe = "natur") => new($"P{dicke}", dicke, farbe, pressblank, true, null, null);
+        Platte[] platten = [P(40m), P(20m), P(22m, pressblank: true), P(25m, farbe: "schwarz"), P(30m)];
+        Assert.Equal([25m, 30m, null], new[] { Zuschnittregeln.NaechsteDicke(platten, 20m, null), Zuschnittregeln.NaechsteDicke(platten, 20m, "natur"), Zuschnittregeln.NaechsteDicke(platten, 40m, null) });
+    }
+
+    [Fact]
     public void Ware_nennt_alles_was_feststeht_und_erfindet_nichts()
     {
         // 1,0 × 0,5 m = 0,5 m²; 10.000 cm³ × 18/20 × 0,93 = 8,37 kg.
@@ -195,6 +203,9 @@ public class ZuschnittTests
         var voll = Zuschnittregeln.Ware(w);
         Assert.Equal(("PE1000 REIN natur, Neuware, 1.000 × 500 × 18 ± 0,2 mm, gehobelt, Kanten gefast", 0.5m), (voll.Text, voll.FlaecheJeStueckM2));
         Assert.Equal("PE1000, 1.000 × 500 × 18 mm, pressblank", Zuschnittregeln.Ware(w with { Sorte = null, Farbe = null, Rezyklat = null, DickentoleranzMm = null, Kante = null, Oberflaeche = "Pressblank" }).Text);
+        Assert.Equal("PE1000, 1.000 × 500 (DIN ISO 2768-m) × 18 −0/+4 mm, pressblank", Zuschnittregeln.Ware(w with { Sorte = null, Farbe = null, Rezyklat = null, DickentoleranzMm = 4m, DickentoleranzMinusMm = 0m, LaengeBreiteNorm = "DIN ISO 2768-m", Kante = null, Oberflaeche = "Pressblank" }).Text);
+        Assert.Equal(["dickentoleranzMm"], Zuschnittregeln.Pruefe(Mass with { StaerkeMm = 20, DickentoleranzMm = 0, DickentoleranzMinusMm = 0 }, false).Keys);
+        Assert.Empty(Zuschnittregeln.Pruefe(Mass with { StaerkeMm = 20, DickentoleranzMm = 0, DickentoleranzMinusMm = 0.4m }, false));
         Assert.Equal(["oberflaeche", "kante", "dickentoleranzMm"], Zuschnittregeln.Pruefe(Mass with { StaerkeMm = 20, Oberflaeche = "poliert", Kante = "rund", DickentoleranzMm = 20 }, false).Keys);
     }
 }

@@ -506,6 +506,11 @@ namespace TwErp.Angebot.Persistenz.Migrations
                         .HasColumnType("numeric(12,3)")
                         .HasColumnName("breite_mm");
 
+                    b.Property<decimal?>("DickentoleranzMinusMm")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("dickentoleranz_minus_mm");
+
                     b.Property<decimal?>("DickentoleranzMm")
                         .HasPrecision(12, 3)
                         .HasColumnType("numeric(12,3)")

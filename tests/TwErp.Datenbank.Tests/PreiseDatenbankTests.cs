@@ -443,18 +443,18 @@ public sealed class PreiseDatenbankTests(DatenbankFixture db, ITestOutputHelper 
         // Was geliefert wird: die Zwischenstärke ist gehobelt, das Gewicht je Stück das nach dem Hobeln (9,3 × 18 ÷ 20 = 8,37 kg).
         string Text(JsonNode x) => x["ware"]!["text"]!.ToString();
         e = await Frage(new { laengeMm = 1000, breiteMm = 500, staerkeMm = 18, werkstoff = "PE1000", sorte = "REIN", dickentoleranzMm = 0.2m, kante = "Gefast" }, 4);
-        Assert.Equal("PE1000 REIN natur, Neuware, 1.000 × 500 × 18 ± 0,2 mm, gehobelt, Kanten gefast", Text(e));
+        Assert.Equal("PE1000 REIN natur, Neuware, 1.000 × 500 (DIN ISO 2768-m) × 18 ± 0,2 mm, gehobelt, Kanten gefast", Text(e));
         Assert.Equal((4m, 0.5m, 8.37m, "Gehobelt"), (Zahl(e["ware"]!["stueck"]), Zahl(e["ware"]!["flaecheJeStueckM2"]), Zahl(e["ware"]!["kgJeStueck"]), e["ware"]!["oberflaeche"]!.ToString()));
         // 20 mm gibt es gehobelt (30000001) und pressblank (30000005): ohne Angabe wird gefragt, mit Angabe gilt der eigene Artikel.
         var zwanzig = new { laengeMm = 400, breiteMm = 400, staerkeMm = 20, werkstoff = "PE1000", sorte = "REIN" };
         Assert.Equal("Die Oberfläche angeben: gehobelt oder pressblank.", (await Frage(zwanzig, 1))["keinPreis"]!.ToString());
         e = await Frage(new { laengeMm = 400, breiteMm = 400, staerkeMm = 20, werkstoff = "PE1000", sorte = "REIN", oberflaeche = "Pressblank" }, 1);
-        Assert.Equal(("30000005", "PE1000 REIN natur, Neuware, 400 × 400 × 20 mm, pressblank"), (e["zuschnitt"]!["platte"]!.ToString(), Text(e)));
+        Assert.Equal(("30000005", "PE1000 REIN natur, Neuware, 400 × 400 (DIN ISO 2768-m) × 20 −0/+4 mm, pressblank"), (e["zuschnitt"]!["platte"]!.ToString(), Text(e)));
         Assert.Contains("eigenen Artikel", (await Frage(new { laengeMm = 400, breiteMm = 400, oberflaeche = "Pressblank" }, 1, artikel: "30000001"))["keinPreis"]!.ToString(), StringComparison.Ordinal);
         Assert.StartsWith("PE500 Schwarz-Bunt schwarz, Rezyklat, ", Text(await Frage(bunt, 2)), StringComparison.Ordinal);
         // Standardzuschnitt mit Endstärke 18 mm: dieselben Angaben aus dem Artikelstamm. 400 × 400 × 18 = 2.880 cm³ × 0,93 = 2,6784 kg.
         e = await Post(c, Auskunft, new { artikel = "40000002", menge = 3, einheit = "STK" });
-        Assert.Equal(("PE1000 REIN natur, Neuware, 400 × 400 × 18 mm, gehobelt", 3m), (Text(e), Zahl(e["ware"]!["stueck"])));
+        Assert.Equal(("PE1000 REIN natur, Neuware, 400 × 400 (DIN ISO 2768-m) × 18 ± 0,2 mm, gehobelt", 3m), (Text(e), Zahl(e["ware"]!["stueck"])));
         Assert.Equal(2.6784m, Zahl(e["ware"]!["kgJeStueck"]), 3);
 
         Assert.Equal("Die Sorte angeben: REIN, Schwarz.", (await Frage(new { laengeMm = 100, breiteMm = 100, staerkeMm = 20, werkstoff = "PE1000" }, 1))["keinPreis"]!.ToString());

@@ -55,7 +55,7 @@ internal static class BelegangabenEndpunkte
     private static async Task<IResult> Lesen(string vorlage, MaterialDbContext db, CancellationToken ct) =>
         Artikelvorlagen.Finde(vorlage) is { } v ? Results.Ok(Ausgabe(v, await LadenAsync(db, v.Kennung, ct))) : Unbekannt(vorlage);
 
-    private static IResult Vorschau(string vorlage, BelegvorschauEingabe eingabe)
+    private static async Task<IResult> Vorschau(string vorlage, BelegvorschauEingabe eingabe, Toleranzdienst toleranzen, CancellationToken ct)
     {
         if (Artikelvorlagen.Finde(vorlage) is not { } v)
         {
@@ -67,7 +67,7 @@ internal static class BelegangabenEndpunkte
             return Antworten.Ungueltig(Was, fehler);
         }
         var (muster, artikel) = Belegmuster.Fuer(v.Kennung, eingabe.Zweck, eingabe.Englisch);
-        return Results.Ok(new BelegvorschauAusgabe(muster.Bezeichnung!, Belegangaben.Erzeugen(muster, artikel, Belegkatalog.Wirksam(v.Kennung, regeln), "").Zeilen));
+        return Results.Ok(new BelegvorschauAusgabe(muster.Bezeichnung!, Belegangaben.Erzeugen(muster, artikel with { Toleranzvorgaben = await toleranzen.AlleAsync(ct) }, Belegkatalog.Wirksam(v.Kennung, regeln), "").Zeilen));
     }
 
     private static async Task<IResult> Aendern(string vorlage, BelegangabenEingabe eingabe, MaterialDbContext db, CancellationToken ct)

@@ -185,7 +185,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   VK33: {
     titel: 'Preisauskunft',
     wozu: 'Schnell sagen können, was ein Artikel oder ein Zuschnitt für einen Kunden kostet.',
-    schritte: ['„Artikel“ oder „Zuschnitt nach Maß“ wählen.', 'Kunde, Werkstoff bzw. Artikel, Maße und Menge eintragen.', 'Rechts steht der Preis; „Rechenweg“ zeigt, woher er kommt.', '„Ins Angebot“ legt daraus ein Angebot an, mit Kunde, Maßen und Menge.', 'Für ein anderes Datum den Stichtag ändern.'],
+    schritte: ['„Artikel“ oder „Zuschnitt nach Maß“ wählen.', 'Kunde, Werkstoff bzw. Artikel, Maße und Menge eintragen.', 'Rechts steht der Preis; „Rechenweg“ zeigt, woher er kommt. Bei anderer Dickentoleranz dort die Platte wählen.', '„Ins Angebot“ legt daraus ein Angebot an, mit Kunde, Maßen und Menge.', 'Für ein anderes Datum den Stichtag ändern.'],
     verwandt: ['VK13', 'VK12', 'OVK1', 'VA21'],
     suche: ['Preis für Platte', 'Preis am Telefon', 'was kostet', 'Zuschnitt', 'Plattenzuschnitt', 'Preis nachsehen'],
   },
@@ -230,10 +230,10 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   OMB1: {
     titel: 'Belegangaben',
     wozu: 'Festlegen, was Angebote und andere Belege zu einem Artikel nennen.',
-    schritte: ['Die Artikelvorlage wählen.', 'Je Angabe einstellen, ob sie auf dem Beleg steht; die Reihenfolge lässt sich ändern.', 'Das Muster zeigt, wie die Zeilen gedruckt aussehen.', 'Sichern. Ausgegebene Belege bleiben, wie sie sind.'],
+    schritte: ['Die Artikelvorlage wählen.', 'Je Angabe einstellen, ob sie auf dem Beleg steht; die Reihenfolge lässt sich ändern.', 'Das Muster zeigt, wie die Zeilen gedruckt aussehen.', 'Darunter stehen die Toleranzen, die ohne andere Vereinbarung gelten; sie haben einen eigenen Knopf zum Sichern.', 'Sichern. Ausgegebene Belege bleiben, wie sie sind.'],
     tasten: [SICHERN],
     verwandt: ['OVT1', 'VA22'],
-    suche: ['was steht im Angebot', 'Werkstoff im Beleg', 'Angaben im Angebot', 'Angaben auf dem Lieferschein'],
+    suche: ['was steht im Angebot', 'Werkstoff im Beleg', 'Angaben im Angebot', 'Angaben auf dem Lieferschein', 'Toleranz', 'Dickentoleranz', 'DIN ISO 2768'],
   },
   OVK1: {
     titel: 'Preisregeln und Zuschläge',

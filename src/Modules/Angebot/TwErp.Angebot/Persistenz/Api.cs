@@ -29,7 +29,7 @@ internal sealed record PositionEingabe(Guid? Id = null, Angebotspositionsart? Ar
     string? Index = null, string? KundenSachnummer = null, int? LieferzeitAt = null, string? Preisgrund = null, IReadOnlyList<MengenzeileEingabe>? Mengen = null, string? Werkstoff = null, string? Oberflaeche = null,
     decimal? GewichtKg = null, string? BezeichnungEn = null, bool Beistellung = false, Werkzeugeigentum? Eigentum = null,
     string? Artikel = null, Zaehlweise Zaehlweise = Zaehlweise.Normal, int? Zu = null, string? Sorte = null, string? Farbe = null, string? Rezyklat = null, decimal? LaengeMm = null, decimal? BreiteMm = null,
-    decimal? StaerkeMm = null, decimal? AusgangsdickeMm = null, decimal? DickentoleranzMm = null, decimal? MasstoleranzMm = null, string? Kante = null);
+    decimal? StaerkeMm = null, decimal? AusgangsdickeMm = null, decimal? DickentoleranzMm = null, decimal? MasstoleranzMm = null, string? Kante = null, decimal? DickentoleranzMinusMm = null);
 
 /// <param name="Kopftext">null = Vorgabetext; er folgt dann den Angaben im Kopf.</param>
 /// <param name="Version">Die zuletzt gelesene (sonst 409).</param>
@@ -69,6 +69,13 @@ internal sealed record NeuereKalkulation(int Version, string Text);
 /// <param name="Feld">werkstoff, oberflaeche oder gewichtKg.</param>
 internal sealed record Angabenabweichung(string Feld, string Angebot, string Stamm);
 
+/// <summary>Andere Dickentoleranz als die Vorgabe: Aus welcher Platte gehobelt wird, entscheidet der Mensch.</summary>
+/// <param name="Offen">Noch nicht entschieden; das Angebot lässt sich so nicht ausgeben.</param>
+internal sealed record Dickenwahl(bool Offen, IReadOnlyList<Dickenpreis> Dicken);
+
+/// <param name="Preis">Grundpreis der ersten Menge mit dieser Platte; null ohne Preis oder ohne Recht auf Preislisten.</param>
+internal sealed record Dickenpreis(decimal DickeMm, decimal? Preis, int Preiseinheit, bool Gewaehlt);
+
 /// <param name="Bezug">Einmalkosten: Position, für die sie anfallen. Alternative und optionale Position: die Hauptposition.</param>
 /// <param name="Zaehlt">Ob sie in die Summe zählt; Einmalkosten zählen wie ihre Position.</param>
 /// <param name="Nachkalkulation">Was sich in der Anfrage nach der Kalkulation geändert hat und wie weit die Nachkalkulation ist.</param>
@@ -77,7 +84,7 @@ internal sealed record PositionAusgabe(Guid Id, int Nummer, Angebotspositionsart
     string? Text, int? LieferzeitAt, int? Kalkulation, int? Kalkulationsversion, string? Preisgrund, IReadOnlyList<MengenzeileAusgabe> Mengen, NeuereKalkulation? Neuer, IReadOnlyList<string> Hinweise,
     string? Werkstoff, string? Oberflaeche, decimal? GewichtKg, string? BezeichnungEn, bool Beistellung, Werkzeugeigentum? Eigentum, Guid? Bezug, IReadOnlyList<string> Belegzeilen,
     IReadOnlyList<Angabenabweichung> Abweichungen, Zaehlweise Zaehlweise, bool Zaehlt, string? Nachkalkulation, string? Sorte, string? Farbe, string? Rezyklat, decimal? LaengeMm, decimal? BreiteMm, decimal? StaerkeMm,
-    decimal? AusgangsdickeMm, decimal? DickentoleranzMm, decimal? MasstoleranzMm, string? Kante);
+    decimal? AusgangsdickeMm, decimal? DickentoleranzMm, decimal? MasstoleranzMm, string? Kante, decimal? DickentoleranzMinusMm, Dickenwahl? Dickenwahl);
 
 internal enum Hinweisart
 {

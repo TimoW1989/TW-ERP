@@ -4,6 +4,7 @@ import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { MessageStrip } from '../components/MessageStrip'
 import { Partnerwahl } from '../components/partner/Partnerwahl'
+import { Dickenwahl } from '../components/preise/Dickenwahl'
 import { Belegvorschau, Mengenhinweis, Warentext, Zuschnitttext } from '../components/preise/Belegvorschau'
 import { Preisherkunft } from '../components/preise/Preisherkunft'
 import { legeOhneAnfrageAn, positionAus } from '../lib/angebotAnlegen'
@@ -16,6 +17,7 @@ import { getArtikelStamm, getWerkstoffe, KANTENAUSFUEHRUNG, OBERFLAECHE, type Ar
 import { einheitenZu, fragePreis, geldText, jeText, type Preisergebnis, type Preisfrage } from '../lib/preise'
 import type { Route } from '../lib/router'
 import { frageText } from '../lib/rueckfrage'
+import { alsFelder, dickenvorgabe, liesToleranz, TOLERANZ_HINWEIS, useToleranzen } from '../lib/toleranz'
 
 const ARTIKELSPALTEN = [{ kopf: 'Nummer', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Zeichnung', gedaempft: true }]
 const LEERER_ZUSCHNITT = { werkstoff: '', sorte: '', farbe: '', laenge: '', breite: '', staerke: '', oberflaeche: '', dicke: '', teile: '', toleranz: '', kante: '' }
@@ -51,13 +53,16 @@ export function PreisauskunftPage({ onOpen }: { onOpen: (r: Route) => void }) {
   const mengenfehler = f.menge.trim() && !(menge > 0 && (!nachMass || Number.isInteger(menge))) ? zahlmeldung(f.menge, nachMass ? 'Eine ganze Zahl größer als 0.' : 'Eine Zahl größer als 0.') : null
   /** Zahl größer 0, sonst null; `falsch` nur, wenn etwas dasteht. */
   const mass = (t: string, ganz = false) => { const n = parseNumber(t); const gut = n > 0 && (!ganz || Number.isInteger(n)); return { wert: t.trim() && gut ? n : null, falsch: t.trim() && !gut ? zahlmeldung(t, ganz ? 'Eine ganze Zahl größer als 0.' : 'Eine Zahl größer als 0.') : null } }
-  const [laenge, breite, staerke, dicke, teile, toleranz] = [mass(z.laenge), mass(z.breite), mass(z.staerke), mass(z.dicke), mass(z.teile, true), mass(z.toleranz)]
+  const [laenge, breite, staerke, dicke, teile] = [mass(z.laenge), mass(z.breite), mass(z.staerke), mass(z.dicke), mass(z.teile, true)]
+  const vorgaben = useToleranzen(nachMass)
+  const wunsch = liesToleranz(z.toleranz)
+  const toleranz = { wert: wunsch ? Math.max(wunsch.minusMm, wunsch.plusMm) : null, falsch: z.toleranz.trim() && !wunsch ? zahlmeldung(z.toleranz, TOLERANZ_HINWEIS) : null }
   const zufein = staerke.wert !== null && dicke.wert !== null && staerke.wert > dicke.wert ? 'Dünner als die gewünschte Stärke.' : null
   const zugrob = toleranz.wert !== null && toleranz.wert >= (staerke.wert ?? dicke.wert ?? Infinity) ? 'Kleiner als die Dicke angeben.' : null
   const jeFehler = preismenge !== null && !(preismenge > 0) ? zahlmeldung(f.preismenge, 'Eine Zahl größer als 0.') : null
   const gemeinsam = { kunde: f.kunde || null, menge, einheit, stichtag: f.stichtag, preismenge }
   const zuschnitt = laenge.wert !== null && breite.wert !== null && (staerke.wert ?? dicke.wert) !== null && z.werkstoff && ![staerke, dicke, teile, toleranz].some((x) => x.falsch) && !zufein && !zugrob
-    ? { laengeMm: laenge.wert, breiteMm: breite.wert, staerkeMm: staerke.wert, ausgangsdickeMm: dicke.wert, teileJeZuschnitt: teile.wert ?? 1, werkstoff: z.werkstoff, sorte: z.sorte || null, farbe: z.farbe || null, oberflaeche: z.oberflaeche || null, dickentoleranzMm: toleranz.wert, kante: z.kante || null } : null
+    ? { laengeMm: laenge.wert, breiteMm: breite.wert, staerkeMm: staerke.wert, ausgangsdickeMm: dicke.wert, teileJeZuschnitt: teile.wert ?? 1, werkstoff: z.werkstoff, sorte: z.sorte || null, farbe: z.farbe || null, oberflaeche: z.oberflaeche || null, ...alsFelder(wunsch), kante: z.kante || null } : null
   const bereit = menge > 0 && !mengenfehler && !jeFehler && Boolean(f.stichtag)
   const frage: Preisfrage | null = !bereit ? null
     : nachMass ? (zuschnitt ? { ...gemeinsam, artikel: null, index: null, zuschnitt } : null)
@@ -74,6 +79,21 @@ export function PreisauskunftPage({ onOpen }: { onOpen: (r: Route) => void }) {
     }, PAUSE_MS)
     return () => { window.clearTimeout(t); ctrl.abort() }
   }, [schluessel])
+
+  // Andere Toleranz als üblich: derselbe Zuschnitt aus jeder infrage kommenden Platte, damit beide Preise dastehen.
+  const [dickenpreise, setDickenpreise] = useState<{ frage: string; dicken: { dickeMm: number; preis: number | null }[] } | null>(null)
+  const wahl = antwort?.frage === schluessel ? (antwort.ergebnis?.zuschnitt?.dickenwahl ?? []).join('|') : ''
+  useEffect(() => {
+    if (!schluessel || !wahl) return
+    const ctrl = new AbortController()
+    const basis = JSON.parse(schluessel) as Preisfrage
+    const masse = basis.zuschnitt
+    if (!masse) return
+    Promise.all(wahl.split('|').map(Number).map(async (dickeMm) => ({
+      dickeMm, preis: (await fragePreis({ ...basis, zuschnitt: { ...masse, staerkeMm: masse.staerkeMm ?? masse.ausgangsdickeMm, ausgangsdickeMm: dickeMm } }, ctrl.signal)).preis?.betrag ?? null,
+    }))).then((dicken) => { if (!ctrl.signal.aborted) setDickenpreise({ frage: schluessel, dicken }) }, () => undefined)
+    return () => ctrl.abort()
+  }, [schluessel, wahl])
 
   const einheitText = (k: string) => stamm?.einheiten.feste.find((e) => e.kennung === k)?.anzeige ?? k
   const gezeigt = schluessel ? antwort : null
@@ -98,7 +118,7 @@ export function PreisauskunftPage({ onOpen }: { onOpen: (r: Route) => void }) {
     const falsch = x.falsch ?? mehr.fehler ?? null
     return (
       <Field id={`pa-${name}`} label={label} number unit={unit} required={mehr.required} error={falsch} hint={mehr.hint}>
-        <input id={`pa-${name}`} className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" maxLength={12} aria-required={mehr.required || undefined} value={z[name]} onFocus={(e) => e.target.select()} onChange={(e) => setzeZ({ [name]: e.target.value })} {...fieldAria(`pa-${name}`, falsch, mehr.hint)} />
+        <input id={`pa-${name}`} className="tw-input tw-input-end" inputMode={name === 'toleranz' ? 'text' : 'decimal'} autoComplete="off" maxLength={16} aria-required={mehr.required || undefined} value={z[name]} onFocus={(e) => e.target.select()} onChange={(e) => setzeZ({ [name]: e.target.value })} {...fieldAria(`pa-${name}`, falsch, mehr.hint)} />
       </Field>
     )
   }
@@ -168,7 +188,7 @@ export function PreisauskunftPage({ onOpen }: { onOpen: (r: Route) => void }) {
                 <details className="tw-calc-weg">
                   <summary>Toleranz, Kanten, Platte vorgeben, mehrere Teile je Zuschnitt</summary>
                   <div className="tw-form-grid">
-                    {massfeld('toleranz', 'Dickentoleranz ±', 'mm', toleranz, { hint: 'leer = nicht festgelegt', fehler: zugrob })}
+                    {massfeld('toleranz', 'Dickentoleranz', 'mm', toleranz, { hint: `leer = ${dickenvorgabe(vorgaben, z.oberflaeche)}, auch -0/+0,5`, fehler: zugrob })}
                     <Field id="pa-kante" label="Kanten">
                       <Auswahlliste id="pa-kante" leer="keine Angabe" value={z.kante} onChange={(e) => setzeZ({ kante: e.target.value })} eintraege={Object.entries(KANTENAUSFUEHRUNG).map(([wert, text]) => ({ wert, text }))} />
                     </Field>
@@ -190,6 +210,10 @@ export function PreisauskunftPage({ onOpen }: { onOpen: (r: Route) => void }) {
               {gezeigt?.fehler ? <MessageStrip tone="negative" title="Keine Auskunft.">{gezeigt.fehler}</MessageStrip> : null}
               {gezeigt?.ergebnis?.keinPreis ? <MessageStrip tone="warning" title="Kein Preis.">{gezeigt.ergebnis.keinPreis}</MessageStrip> : null}
               {gezeigt?.ergebnis?.hinweise.filter((h) => h.art === 'RezyklatVorgabe').map((h) => <MessageStrip key={h.text} tone="warning" title="Vorgabe des Kunden zum Rezyklat.">{h.text}</MessageStrip>)}
+              {aktuell && wahl ? (
+                <Dickenwahl offen={dicke.wert === null} waehrung={p?.waehrung ?? 'EUR'} je="je Zuschnitt" onWaehlen={(d) => setzeZ({ dicke: feldwert(d), staerke: z.staerke || z.dicke })}
+                  dicken={wahl.split('|').map(Number).map((d) => ({ dickeMm: d, gewaehlt: dicke.wert === d, preis: dickenpreise?.frage === schluessel ? (dickenpreise.dicken.find((x) => x.dickeMm === d)?.preis ?? null) : null }))} />
+              ) : null}
               {p ? (
                 <>
                   <p className="tw-vk-preis"><strong>{geldText(p.betrag, p.waehrung)}</strong> je {gezeigt?.ergebnis?.zuschnitt && p.preismenge === 1 ? 'Zuschnitt' : p.preismenge === 1 ? einheitText(p.einheit) : jeText(p.preismenge, p.einheit)}</p>

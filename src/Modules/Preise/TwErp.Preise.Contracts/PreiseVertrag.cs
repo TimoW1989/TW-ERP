@@ -60,6 +60,9 @@ public enum Preishinweisart
 
     /// <summary>Es gibt eine Vereinbarung zum Artikel, sie gilt hier aber nicht: abgelaufen, anderer Index oder zu kleine Menge.</summary>
     VereinbarungGiltNicht,
+
+    /// <summary>Gehobelt, aber mit anderer Dickentoleranz als der Vorgabe, und niemand hat die Dicke der Platte festgelegt: Der Preis gilt für die übliche Platte (<see cref="Zuschnittangabe.Dickenwahl"/>).</summary>
+    AusgangsdickePruefen,
 }
 
 /// <summary>
@@ -70,10 +73,11 @@ public enum Preishinweisart
 /// <param name="AusgangsdickeMm">Dicke der Platte vorgeben; nur ohne Artikel.</param>
 /// <param name="TeileJeZuschnitt">Teile, die aus einem Zuschnitt entstehen. Die Menge der Anfrage zählt dann Teile, bezahlt werden ganze Zuschnitte.</param>
 /// <param name="Oberflaeche">„Gehobelt“ oder „Pressblank“, eigene Artikel mit eigenem Preis. null ist nur erlaubt, wenn sich die Oberfläche ergibt; kommt beides infrage, fragt die Auskunft nach.</param>
-/// <param name="DickentoleranzMm">Zulässige Abweichung der Dicke nach oben und unten; null = nicht vereinbart.</param>
+/// <param name="DickentoleranzMm">Zulässige Abweichung der Dicke nach oben, ohne <paramref name="DickentoleranzMinusMm"/> auch nach unten; null = Vorgabe der Oberfläche.</param>
 /// <param name="Kante">„Saegerau“, „Gefast“ oder „Gehobelt“; null = nicht vereinbart.</param>
+/// <param name="DickentoleranzMinusMm">Andere Abweichung nach unten, ohne Vorzeichen.</param>
 public sealed record Zuschnittanfrage(decimal LaengeMm, decimal BreiteMm, decimal? StaerkeMm = null, decimal? AusgangsdickeMm = null, int TeileJeZuschnitt = 1, string? Werkstoff = null, string? Sorte = null,
-    string? Farbe = null, string? Oberflaeche = null, decimal? DickentoleranzMm = null, string? Kante = null);
+    string? Farbe = null, string? Oberflaeche = null, decimal? DickentoleranzMm = null, string? Kante = null, decimal? DickentoleranzMinusMm = null);
 
 /// <summary>Frage nach dem Verkaufspreis einer Position.</summary>
 /// <param name="Stichtag">Tag, der den Preis bestimmt; den legt der Beleg fest (Angebotsdatum, Bestelleingang). Die Auskunft liest keine Uhr.</param>
@@ -112,7 +116,11 @@ public sealed record Preisangabe(decimal Betrag, decimal Ungerundet, decimal Pre
 /// <param name="FertiggewichtKg">Gewicht aller Zuschnitte nach dem Hobeln.</param>
 /// <param name="WertJeTeil">Positionswert ÷ Teile, ungerundet, nur zur Information.</param>
 public sealed record Zuschnittangabe(string? Platte, decimal AusgangsdickeMm, decimal StaerkeMm, decimal AbtragMm, int Zuschnitte, int TeileJeZuschnitt, int FreiePlaetze, decimal KgJeZuschnitt, decimal FertiggewichtKg,
-    decimal? WertJeTeil);
+    decimal? WertJeTeil)
+{
+    /// <summary>Nur bei abweichender Toleranz: die übliche Dicke der Platte, die nächste vorhandene darüber und die vorgegebene. Leer = nichts zu entscheiden.</summary>
+    public IReadOnlyList<decimal> Dickenwahl { get; init; } = [];
+}
 
 /// <summary>
 /// Was geliefert wird, so genau, wie es auf einem Beleg stehen muss. Für Zuschnitte nach Maß und Standardzuschnitte. Ein leeres Feld heißt „nicht festgelegt“, nie „Regelfall“; der Beleg
@@ -126,7 +134,14 @@ public sealed record Zuschnittangabe(string? Platte, decimal AusgangsdickeMm, de
 /// <param name="KgJeStueck">Gewicht nach dem Hobeln. Bezahlt wird das davor (<see cref="Zuschnittangabe.KgJeZuschnitt"/>).</param>
 /// <param name="Text">Alles, was feststeht, in einer Zeile: „PE1000 REIN natur, Neuware, 1.000 × 500 × 18 ± 0,2 mm, gehobelt, Kanten gefast“.</param>
 public sealed record Zuschnittware(string Werkstoff, string? Sorte, string? Farbe, string? Rezyklat, decimal LaengeMm, decimal BreiteMm, decimal StaerkeMm, decimal? DickentoleranzMm, string? Oberflaeche,
-    string? Kante, decimal Stueck, decimal FlaecheJeStueckM2, decimal KgJeStueck, string Text);
+    string? Kante, decimal Stueck, decimal FlaecheJeStueckM2, decimal KgJeStueck, string Text)
+{
+    /// <summary>Abweichung nach unten, wenn sie anders ist als die nach oben.</summary>
+    public decimal? DickentoleranzMinusMm { get; init; }
+
+    /// <summary>Norm für Länge und Breite, z. B. „DIN ISO 2768-m“.</summary>
+    public string? LaengeBreiteNorm { get; init; }
+}
 
 /// <param name="Warnung">Der Benutzer muss den Hinweis sehen; sonst genügt es, ihn anzubieten.</param>
 public sealed record Preishinweis(Preishinweisart Art, string Text, bool Warnung);

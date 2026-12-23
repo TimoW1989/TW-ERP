@@ -61,6 +61,8 @@ public sealed class MaterialModule : IModule
         services.AddScoped<IWerkstoffAuskunft, WerkstoffAuskunft>();
         services.AddScoped<IArtikelAuskunft, ArtikelAuskunft>();
         services.AddScoped<IPositionsangaben, Positionsangabendienst>();
+        services.AddScoped<Toleranzdienst>();
+        services.AddScoped<IToleranzvorgaben>(d => d.GetRequiredService<Toleranzdienst>());
         services.AddSingleton<IHalbzeugrechner, Halbzeugrechner>();
         services.AddScoped<IEinheitenverwendung, ArtikelEinheitenverwendung>();
         services.AddScoped<IChargenAuskunft, ChargenAuskunft>();
@@ -134,6 +136,7 @@ public sealed class MaterialModule : IModule
         gespeichert.MapVorartikel();
         gespeichert.MapDubletten();
         gespeichert.MapBelegangaben();
+        gespeichert.MapToleranzen();
         gespeichert.MapChargen();
         gespeichert.MapZeugnisse();
         gespeichert.MapRezyklat();

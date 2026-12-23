@@ -8,6 +8,7 @@ import { KANTENAUSFUEHRUNG, OBERFLAECHE } from '../../lib/material'
 import { hrefFor } from '../../lib/router'
 import { feldInZeile, fokussiere, zeilenrichtung } from '../../lib/tabellentasten'
 import { Auswahlliste } from '../Auswahlliste'
+import { Dickenwahl } from '../preise/Dickenwahl'
 import { Artikelfeld, useWerkstoffe, Zuschnittfelder } from './Zuschnittfelder'
 
 const ANGABEN = ['bezeichnung', 'mengen', 'art', 'zeichnungsnummer', 'index', 'kundenSachnummer', 'text', 'lieferzeitAt', 'preisgrund', 'werkstoff', 'oberflaeche', 'gewichtKg', 'bezeichnungEn', 'artikel', 'zaehlweise', 'sorte', 'farbe', 'rezyklat', 'laengeMm', 'breiteMm', 'staerkeMm', 'ausgangsdickeMm', 'dickentoleranzMm', 'masstoleranzMm', 'kante'] as const
@@ -240,6 +241,10 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
                   {gesichert?.neuer ? (
                     <tr><td /><td colSpan={9}><p className="tw-va-hinweis">Kalkulation {gesichert.kalkulation}: {gesichert.neuer.text}.{nurLesen ? null : <> <button type="button" className="tw-link" aria-label={`Neue Preise übernehmen, ${name}`} onClick={() => onNeueKalkulation(gesichert.id)}>Übernehmen</button></>}</p></td></tr>
                   ) : null}
+                  {gesichert?.dickenwahl && !nurLesen ? (
+                    <tr><td /><td colSpan={9}><Dickenwahl {...gesichert.dickenwahl} waehrung={waehrung} je={`je ${gesichert.dickenwahl.dicken[0]?.preiseinheit === 1 ? '' : `${gesichert.dickenwahl.dicken[0]?.preiseinheit ?? ''} `}Stk`} name={name}
+                      onWaehlen={(d) => setze(p.key, { ausgangsdickeMm: feldwert(d), staerkeMm: p.staerkeMm || p.ausgangsdickeMm })} /></td></tr>
+                  ) : null}
                   {[...(gesichert?.hinweise ?? []), ...gerechnet.flatMap((g) => g?.hinweis ?? [])].map((h) => <tr key={h}><td /><td colSpan={9}><p className="tw-va-hinweis">{h}</p></td></tr>)}
                   {texte.length > 0 ? <tr><td /><td colSpan={9}><p className="tw-msg tw-msg-error" role="alert">{[...new Set(texte)].join(' ')}</p></td></tr> : null}
                 </tbody>
@@ -284,7 +289,7 @@ function Angabenliste({ p }: { p: PositionFormular }) {
   const mm = (t: string) => (t ? `${t} mm` : '')
   const angaben = [
     ['Werkstoff', p.werkstoff], ['Sorte', p.sorte], ['Farbe', p.farbe], ['Länge × Breite', p.laengeMm && p.breiteMm ? `${p.laengeMm} × ${p.breiteMm} mm` : ''], ['Dicke', mm(p.staerkeMm)], ['Dicke der Platte', mm(p.ausgangsdickeMm)],
-    ['Oberfläche', OBERFLAECHE[p.oberflaeche] ?? p.oberflaeche], ['Kanten', KANTENAUSFUEHRUNG[p.kante] ?? p.kante], ['Länge, Breite ±', mm(p.masstoleranzMm)], ['Dicke ±', mm(p.dickentoleranzMm)], ['Neuware oder Rezyklat', p.rezyklat],
+    ['Oberfläche', OBERFLAECHE[p.oberflaeche] ?? p.oberflaeche], ['Kanten', KANTENAUSFUEHRUNG[p.kante] ?? p.kante], ['Länge, Breite ±', mm(p.masstoleranzMm)], ['Dickentoleranz', mm(p.dickentoleranzMm)], ['Neuware oder Rezyklat', p.rezyklat],
   ] as const
   return <>{angaben.map(([label, wert]) => (wert ? <span key={label} className="tw-label">{label}<span className="tw-va-fest">{wert}</span></span> : null))}</>
 }

@@ -59,6 +59,17 @@ export const ANGEBOTSANSICHTEN: { name: string; titel: string; open: (p: Page, t
     await expect(p.locator('.tw-va-zeilen')).toContainText(/\(\d+,\d\d\)/)
     await expect(p.locator('.tw-va-zeilen')).not.toHaveAttribute('aria-busy', 'true')
   } },
+  { name: 'toleranz', titel: 'Andere Dickentoleranz: Platte wählen, beide Preise (VA22)', open: async (p, t) => {
+    await entwurf(p, t, '2000001')
+    await p.getByRole('button', { name: 'Zuschnitt', exact: true }).click()
+    const wahl = (feld: string) => p.getByRole('combobox', { name: `${feld}, neue Position 4` })
+    await waehle(wahl('Werkstoff'), 'PE1000')
+    await waehle(wahl('Sorte'), 'REIN')
+    for (const [feld, wert] of [['Länge (mm)', '1000'], ['Breite (mm)', '625'], ['Dicke (mm)', '20'], ['Dickentoleranz (mm)', '-0/+0,5'], ['Dicke der Platte (mm)', '25']] as const) await p.getByLabel(`${feld}, neue Position 4`).fill(wert)
+    await waehle(wahl('Oberfläche'), 'Gehobelt')
+    await expect(p.getByRole('button', { name: /^Platte 25 mm: \d/ })).toBeVisible()
+    await expect(p.locator('.tw-va-zeilen')).not.toHaveAttribute('aria-busy', 'true')
+  } },
   { name: 'anzeigen', titel: 'Angebot anzeigen (VA23)', open: async (p, t) => { await oeffne(p, t, 'angebote-anzeigen/2000002'); await expect(p.getByText(/Staffelangebot ohne Summe/)).toBeVisible() } },
   { name: 'anlegen', titel: 'Angebot anlegen (VA21)', open: async (p, t) => { await oeffne(p, t, 'angebot-anlegen'); await expect(p.getByRole('heading', { name: 'Angebot anlegen' })).toBeVisible(); await expect(p.locator('table[aria-busy="false"]')).toBeVisible() } },
 ]

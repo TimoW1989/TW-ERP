@@ -2,7 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useState } from 'react'
 import { Aenderungen } from '../components/Aenderungen'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
-import { Field } from '../components/Field'
+import { Field, fieldAria } from '../components/Field'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { ApiError, fehlertext } from '../lib/api'
@@ -12,6 +12,7 @@ import {
 } from '../lib/belegangaben'
 import { useDarf } from '../lib/berechtigungen'
 import { bestaetige } from '../lib/rueckfrage'
+import { liesToleranz, TOLERANZ_HINWEIS, getToleranzen, toleranzText, updateToleranzen, type Toleranzvorgaben } from '../lib/toleranz'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
 
 const VORSCHAUPAUSE_MS = 250
@@ -139,16 +140,60 @@ export function BelegangabenPage() {
             </div>
             <p className="tw-caption">Pflicht: Ohne die Angabe gibt es keinen endgültigen Beleg. Bedingt: Pflicht nur, wenn die Bedingung zutrifft. Wenn da: wird gedruckt, fehlt aber still.</p>
           </Card>
-          {v ? <Muster vorlage={v.vorlage} regeln={regeln} belegarten={belegarten} /> : null}
+          {v ? <Muster stand={stand} vorlage={v.vorlage} regeln={regeln} belegarten={belegarten} /> : null}
         </div>
+        <Toleranzen aendern={aendern} onGesichert={() => setStand((s) => s + 1)} />
         <Aenderungen laden={ladeVerlauf} stand={`${vorlage}-${stand}`} namen={BELEGANGABENFELDER} />
       </div>
     </div>
   )
 }
 
+/** Toleranzen, die ohne andere Vereinbarung gelten; an der Position lässt sich jede ändern. */
+function Toleranzen({ aendern, onGesichert }: { aendern: boolean; onGesichert: () => void }) {
+  const [vorgaben, setVorgaben] = useState<Toleranzvorgaben | null>(null)
+  const { form, setForm, laden, geaendert } = useFormular(() => ({ gehobelt: '', pressblank: '', laengeBreite: '' }))
+  useUngesichert(geaendert)
+  const [meldung, setMeldung] = useState<{ tone: Tone; title: string; text: string } | null>(null)
+  const [laeuft, setLaeuft] = useState(false)
+  const zeige = useCallback((x: Toleranzvorgaben) => { setVorgaben(x); laden({ gehobelt: toleranzText(x.gehobelt), pressblank: toleranzText(x.pressblank), laengeBreite: x.laengeBreite }) }, [laden])
+  useEffect(() => {
+    const ctrl = new AbortController()
+    getToleranzen(ctrl.signal).then(zeige, (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Toleranzen nicht geladen.', text: fehlertext(e) }) })
+    return () => ctrl.abort()
+  }, [zeige])
+  const [gehobelt, pressblank] = [liesToleranz(form.gehobelt), liesToleranz(form.pressblank)]
+  const sichern = async () => {
+    if (!vorgaben || !gehobelt || !pressblank || !form.laengeBreite.trim() || laeuft) return
+    setLaeuft(true)
+    try {
+      zeige(await updateToleranzen({ gehobelt, pressblank, laengeBreite: form.laengeBreite.trim(), version: vorgaben.version }))
+      setMeldung({ tone: 'positive', title: 'Toleranzen gesichert.', text: 'Sie gelten für Angebote ab jetzt; ausgegebene bleiben, wie sie sind.' })
+      onGesichert()
+    } catch (e) {
+      setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: e instanceof ApiError && Object.keys(e.fields).length > 0 ? Object.values(e.fields).join(' ') : fehlertext(e) })
+    } finally { setLaeuft(false) }
+  }
+  const feld = (name: keyof typeof form, label: string, fehler: string | null, unit?: string) => (
+    <Field id={`ob-tol-${name}`} label={label} unit={unit} required error={vorgaben ? fehler : null}>
+      <input id={`ob-tol-${name}`} className="tw-input" autoComplete="off" maxLength={name === 'laengeBreite' ? 40 : 16} readOnly={!aendern} value={form[name]} onChange={(e) => setForm((alt) => ({ ...alt, [name]: e.target.value }))} {...fieldAria(`ob-tol-${name}`, vorgaben ? fehler : null)} />
+    </Field>
+  )
+  return (
+    <Card title="Toleranzen ohne andere Vereinbarung" id="card-ob-toleranz" actions={aendern ? <button type="button" className="tw-btn" disabled={!geaendert || laeuft || !gehobelt || !pressblank || !form.laengeBreite.trim()} onClick={() => void sichern()}>Toleranzen sichern</button> : undefined}>
+      {meldung ? <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
+      <div className="tw-form-grid">
+        {feld('gehobelt', 'Dicke, gehobelt', gehobelt ? null : TOLERANZ_HINWEIS, 'mm')}
+        {feld('pressblank', 'Dicke, pressblank', pressblank ? null : TOLERANZ_HINWEIS, 'mm')}
+        {feld('laengeBreite', 'Länge und Breite von Zuschnitten nach', form.laengeBreite.trim() ? null : 'Eine Norm angeben.')}
+      </div>
+      <p className="tw-caption">Für Kunststoffplatten und Zuschnitte daraus. Im Angebot lässt sich jede Position anders vereinbaren.</p>
+    </Card>
+  )
+}
+
 /** So stünde die Position im Beleg; mit erfundenen Werten und den Stufen am Bildschirm. */
-function Muster({ vorlage, regeln, belegarten }: { vorlage: string; regeln: Belegregel[]; belegarten: readonly string[] }) {
+function Muster({ stand, vorlage, regeln, belegarten }: { stand: number; vorlage: string; regeln: Belegregel[]; belegarten: readonly string[] }) {
   const [zweck, setZweck] = useState('Angebot')
   const [sprache, setSprache] = useState('de')
   const [muster, setMuster] = useState<Belegmuster | null>(null)
@@ -160,7 +205,7 @@ function Muster({ vorlage, regeln, belegarten }: { vorlage: string; regeln: Bele
       getBelegmuster(vorlage, regeln, zweck, sprache === 'en', ctrl.signal).then((m) => { setMuster(m); setFehler(null) }, (e: unknown) => { if (!ctrl.signal.aborted) setFehler(fehlertext(e)) })
     }, VORSCHAUPAUSE_MS)
     return () => { clearTimeout(uhr); ctrl.abort() }
-  }, [vorlage, regeln, zweck, sprache])
+  }, [stand, vorlage, regeln, zweck, sprache])
   return (
     <Card title="So steht es im Beleg" id="card-ob-muster">
       <div className="tw-form-row">

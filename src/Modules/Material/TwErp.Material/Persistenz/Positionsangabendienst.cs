@@ -6,7 +6,7 @@ using TwErp.Material.Domain;
 namespace TwErp.Material.Persistenz;
 
 /// <summary>Vertrag <see cref="IPositionsangaben"/>: liest Artikel, Werkstoffe und Regeln des Mandanten einmal für alle Anfragen und rechnet mit <see cref="Belegangaben"/>.</summary>
-internal sealed class Positionsangabendienst(MaterialDbContext db, IZaehleinheiten zaehleinheiten) : IPositionsangaben
+internal sealed class Positionsangabendienst(MaterialDbContext db, IZaehleinheiten zaehleinheiten, Toleranzdienst toleranzen) : IPositionsangaben
 {
     public async Task<IReadOnlyList<Positionsangaben>> AngabenAsync(IReadOnlyList<Positionsanfrage> anfragen, CancellationToken ct = default)
     {
@@ -22,13 +22,14 @@ internal sealed class Positionsangabendienst(MaterialDbContext db, IZaehleinheit
         var werkstoffe = await db.Werkstoffe.AsNoTracking().ToListAsync(ct);
         var regeln = (await db.Belegvorlagen.AsNoTracking().Include(b => b.Angaben).ToListAsync(ct)).ToDictionary(b => b.Vorlage);
         var einheiten = (await zaehleinheiten.AlleAsync(ct)).ToDictionary(z => z.Kennung, z => z.Bezeichnung, StringComparer.OrdinalIgnoreCase);
+        var vorgaben = await toleranzen.AlleAsync(ct);
         return [.. anfragen.Select(p =>
         {
             var a = p.Artikel is { } nummer ? artikel.GetValueOrDefault(nummer) : null;
             var platte = a?.Ausgangsartikel is { } von ? artikel.GetValueOrDefault(von) ?? platten.GetValueOrDefault(von) : null;
             var vorlage = Belegangaben.Vorlage(p, a?.Vorlage, a is null ? null : Enum.Parse<Artikelart>(a.Art), a is null ? Halbzeugform.Teil : Enum.Parse<Halbzeugform>(a.Form));
             var (wirksam, stand) = Wirksam(vorlage, vorlage is null ? null : regeln.GetValueOrDefault(vorlage));
-            return Belegangaben.Erzeugen(p, a is null ? OhneArtikel(p, vorlage, werkstoffe) : Belegartikel(a, platte, vorlage, werkstoffe, einheiten), wirksam, stand);
+            return Belegangaben.Erzeugen(p, (a is null ? OhneArtikel(p, vorlage, werkstoffe) : Belegartikel(a, platte, vorlage, werkstoffe, einheiten)) with { Toleranzvorgaben = vorgaben }, wirksam, stand);
         })];
     }
 

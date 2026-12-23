@@ -338,6 +338,18 @@ internal sealed class EinstellungEintrag : IMandantEigen
     [AuchBeimAnlegen]
     public int ArchivfristMonate { get; set; } = Domain.Vorartikelregeln.ArchivfristMonate;
 
+    /// <summary>Dickentoleranz gehobelter Platten und Zuschnitte; null = Auslieferung (<see cref="Domain.Toleranzvorgaben"/>).</summary>
+    public decimal? GehobeltMinusMm { get; set; }
+
+    public decimal? GehobeltPlusMm { get; set; }
+
+    public decimal? PressblankMinusMm { get; set; }
+
+    public decimal? PressblankPlusMm { get; set; }
+
+    /// <summary>Norm für Länge und Breite von Zuschnitten; null = Auslieferung.</summary>
+    public string? LaengeBreiteNorm { get; set; }
+
     public DateTimeOffset GeaendertAm { get; set; }
 
     public int Version { get; set; }

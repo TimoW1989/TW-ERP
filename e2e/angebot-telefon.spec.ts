@@ -1,6 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { anfrageLoeschen } from './anfrage-ansichten'
 import { anfrageZumAnbieten, raeumeAngeboteWeg, VA } from './angebot-ansichten'
+import { zuschnitt } from './preise-ansichten'
 import { alsAdmin, bestaetige, euro, expect, mitDatenbank, OHNE_DB, test, waehle } from './fixtures'
 
 // Angebot am Telefon und mit gemischten Positionen, als Vertrieb. Beträge von Hand aus den Demopreisen: PE 1000 REIN 20 mm 6,80 €/kg, 0,93 g/cm³.
@@ -63,6 +64,40 @@ test('VK33 → VA22: Zuschnitt am Telefon in acht Eingaben und vier Klicks bis z
     await expect(page.getByText(`Angebot ${nummer}/1 ausgegeben.`)).toBeVisible()
     await expect(summe(page)).toHaveText(/^150,00\s€$/)
     expect(z).toEqual({ felder: 8, klicks: 4 })
+  } finally { await verwirf(request, nummer) }
+})
+
+test('VK33 → VA22: andere Dickentoleranz verlangt die Wahl der Platte, beide Preise stehen da', async ({ page, request }) => {
+  let nummer = ''
+  try {
+    await page.goto('/#/preisauskunft')
+    await page.getByRole('button', { name: 'Zuschnitt nach Maß' }).click()
+    await page.getByLabel('Kunde').fill('100002')
+    await page.getByRole('option', { name: /100002/ }).click()
+    await zuschnitt(page, 'PE1000', 'REIN', '1000', '625', '20', '1')
+    await expect(page.getByText('1.000 × 625 (DIN ISO 2768-m) × 20 ± 0,2 mm')).toBeVisible()
+    await page.getByText('Toleranz, Kanten, Platte vorgeben, mehrere Teile je Zuschnitt').click()
+    await page.getByLabel('Dickentoleranz').fill('-0/+0,5')
+    // 11,625 kg × 6,80 = 79,05 € aus der üblichen Platte; das Programm rät nicht, ob sie reicht.
+    await expect(page.getByText('Andere Toleranz: Ausgangsdicke prüfen.')).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Platte 20 mm: 79,05\s€/ })).toHaveAttribute('aria-pressed', 'false')
+    await page.getByRole('button', { name: 'Ins Angebot' }).click()
+    nummer = await nummerAus(page)
+
+    await page.getByRole('button', { name: /^Ausgeben/ }).first().click()
+    await expect(page.getByText('Angebot noch nicht vollständig.')).toBeVisible()
+    await expect(page.getByText(/Dicke der Platte \(andere Toleranz/).first()).toBeVisible()
+    await page.getByRole('button', { name: 'Mehr Angaben, Position 10' }).click()
+    await expect(page.getByLabel('Dickentoleranz (mm), Position 10')).toHaveValue('−0/+0,5')
+    // 25 mm: 14,53125 kg × 6,80 = 98,8125 → 98,81 €. Das Endmaß bleibt 20 mm.
+    await page.getByLabel('Dicke der Platte (mm), Position 10').fill('25')
+    await expect(page.getByRole('button', { name: /^Platte 25 mm: 98,81\s€/ })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.tw-va-zeilen')).toContainText('1000 × 625 (DIN ISO 2768-m) × 20 mm −0/+0,5')
+    await page.getByRole('button', { name: /^Platte 20 mm: 79,05\s€/ }).click()
+    await expect(page.getByRole('button', { name: /^Platte 20 mm/ })).toHaveAttribute('aria-pressed', 'true')
+    await page.keyboard.press('Control+s')
+    await expect(page.getByText(`Entwurf ${nummer}/1 gesichert.`)).toBeVisible()
+    await expect(page.getByText(/Dicke der Platte \(andere Toleranz/)).toHaveCount(0)
   } finally { await verwirf(request, nummer) }
 })
 

@@ -3,6 +3,7 @@
 import { anfrage, type Aenderung } from './api'
 import { feldwert, formatNumber, parseNumber, preiswert, zahlmeldung } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
+import { alsFelder, ausFeldern, liesToleranz, TOLERANZ_HINWEIS, toleranzText } from './toleranz'
 
 const A = '/api/angebot/angebote'
 const get = <T,>(url: string, signal?: AbortSignal) => anfrage<T>('GET', url, undefined, signal)
@@ -72,7 +73,11 @@ export interface Zuschnittmasse {
   masstoleranzMm: number | null
   kante: string | null
 }
-export interface Angebotsposition extends Zuschnittmasse {
+/** Abweichung der Dicke nach unten, wenn sie anders ist als die nach oben; im Formular steht beides in einem Feld. */
+interface Untertoleranz { dickentoleranzMinusMm?: number | null }
+export interface Angebotsposition extends Zuschnittmasse, Untertoleranz {
+  /** Andere Dickentoleranz als die Vorgabe: infrage kommende Platten mit ihrem Grundpreis; `offen` hält das Ausgeben an. */
+  dickenwahl?: { offen: boolean; dicken: { dickeMm: number; preis: number | null; preiseinheit: number; gewaehlt: boolean }[] } | null
   id: string
   nummer: number
   art: Positionsart
@@ -286,7 +291,7 @@ export interface AngebotFormular {
   fusstext: string | null
   positionen: PositionFormular[]
 }
-export interface PositionEingabe extends Zuschnittmasse {
+export interface PositionEingabe extends Zuschnittmasse, Untertoleranz {
   id: string | null
   art: Positionsart
   nummer: number | null
@@ -330,7 +335,7 @@ export type Feldfehler = Partial<Record<string, string>>
 export const MENGENZEILEN_MAX = 10
 let naechster = 1
 export const neueMenge = (einheit = 'STK', menge = '', nachlass = ''): ZeileFormular => ({ key: naechster++, id: null, menge, einheit, preiseinheit: '', nachlass, preis: null })
-const MASSE = ['laengeMm', 'breiteMm', 'staerkeMm', 'ausgangsdickeMm', 'dickentoleranzMm', 'masstoleranzMm'] as const
+const MASSE = ['laengeMm', 'breiteMm', 'staerkeMm', 'ausgangsdickeMm', 'masstoleranzMm'] as const
 const MATERIAL = ['sorte', 'farbe', 'rezyklat', 'kante'] as const
 const OHNE_MASSE: Zuschnittformular = { sorte: '', farbe: '', rezyklat: '', kante: '', laengeMm: '', breiteMm: '', staerkeMm: '', ausgangsdickeMm: '', dickentoleranzMm: '', masstoleranzMm: '' }
 export type NeueArt = 'Frei' | 'Text' | 'Zuschnitt' | 'Artikel'
@@ -393,7 +398,7 @@ export function formularAus(a: Angebot): AngebotFormular {
   zahlungsbedingung: a.zahlungsbedingung ?? '', lieferbedingung: a.lieferbedingung ?? '', kopftext: a.kopftextEigen ? (a.kopftext ?? '') : null, fusstext: a.fusstextEigen ? (a.fusstext ?? '') : null,
   positionen: a.positionen.map((p) => ({
     key: schluessel.get(p.id) ?? 0, artikel: '', zaehlweise: p.zaehlweise, haupt: p.zaehlweise === 'Normal' ? null : (schluessel.get(p.bezug ?? '') ?? null),
-    ...OHNE_MASSE, ...Object.fromEntries([...MASSE.map((m) => [m, feldwert(p[m])]), ...MATERIAL.map((m) => [m, p[m] ?? ''])]),
+    ...OHNE_MASSE, ...Object.fromEntries([...MASSE.map((m) => [m, feldwert(p[m])]), ...MATERIAL.map((m) => [m, p[m] ?? ''])]), dickentoleranzMm: ((t) => (t ? toleranzText(t) : ''))(ausFeldern(p.dickentoleranzMm, p.dickentoleranzMinusMm)),
     id: p.id, art: p.art, nummer: p.nummer, bezeichnung: p.bezeichnung, zeichnungsnummer: p.zeichnungsnummer ?? '', index: p.index ?? '', kundenSachnummer: p.kundenSachnummer ?? '', text: p.text ?? '',
     lieferzeitAt: feldwert(p.lieferzeitAt), preisgrund: p.preisgrund ?? '', werkstoff: p.werkstoff ?? '', oberflaeche: p.oberflaeche ?? '', gewichtKg: feldwert(p.gewichtKg),
     bezeichnungEn: p.bezeichnungEn ?? '', beistellung: p.beistellung, eigentum: p.eigentum ?? '',
@@ -418,6 +423,11 @@ export function formularZuEingabe(f: AngebotFormular, version: number, nurFertig
     if (Number.isNaN(n)) fehler[feld] = zahlmeldung(wert, `„${wert.trim()}“ ist keine Zahl.`)
     return Number.isNaN(n) ? null : n
   }
+  const toleranz = (wert: string, feld: string) => {
+    const t = liesToleranz(wert)
+    if (wert.trim() && !t) fehler[feld] = zahlmeldung(wert, TOLERANZ_HINWEIS)
+    return alsFelder(t)
+  }
   const plaetze = f.positionen.flatMap((p, i) => (unberuehrt(p) || (nurFertige && unfertig(p)) ? [] : [i]))
   const positionen = plaetze.map((i) => {
     const p = f.positionen[i] as PositionFormular
@@ -429,7 +439,7 @@ export function formularZuEingabe(f: AngebotFormular, version: number, nurFertig
       artikel: text(p.artikel), zaehlweise: p.zaehlweise, zu: p.haupt === null ? null : (((stelle) => (stelle < 0 ? null : stelle))(plaetze.findIndex((k) => f.positionen[k]?.key === p.haupt))),
       sorte: text(p.sorte), farbe: text(p.farbe), rezyklat: text(p.rezyklat), kante: text(p.kante),
       laengeMm: zahl(p.laengeMm, `${o}.laengeMm`), breiteMm: zahl(p.breiteMm, `${o}.breiteMm`), staerkeMm: zahl(p.staerkeMm, `${o}.staerkeMm`), ausgangsdickeMm: zahl(p.ausgangsdickeMm, `${o}.ausgangsdickeMm`),
-      dickentoleranzMm: zahl(p.dickentoleranzMm, `${o}.dickentoleranzMm`), masstoleranzMm: zahl(p.masstoleranzMm, `${o}.masstoleranzMm`),
+      ...toleranz(p.dickentoleranzMm, `${o}.dickentoleranzMm`), masstoleranzMm: zahl(p.masstoleranzMm, `${o}.masstoleranzMm`),
       mengen: p.mengen.map((z, j) => ({
         id: z.id, menge: zahl(z.menge, `${o}.mengen[${j}].menge`), einheit: z.einheit, preiseinheit: z.preiseinheit ? Number(z.preiseinheit) : null,
         preis: zahl(z.preis, `${o}.mengen[${j}].preis`), nachlass: zahl(z.nachlass, `${o}.mengen[${j}].nachlass`),

@@ -23,6 +23,7 @@ beforeEach(() => {
       fragen.push(frage)
       return json(frage.menge === 33 ? ERGEBNIS : { ...ERGEBNIS, beleg: { ...ERGEBNIS.beleg, mengenvorteile: [] } })
     }
+    if (url.endsWith('/toleranzen')) return json({ gehobelt: { minusMm: 0.2, plusMm: 0.2 }, pressblank: { minusMm: 0, plusMm: 4 }, laengeBreite: 'DIN ISO 2768-m', version: 0 })
     return json(url.includes('/werkstoffe') ? [WERKSTOFF] : url.includes('/stamm') ? { formen: [], einheiten: { feste: [{ kennung: 'STK', anzeige: 'Stk' }] } } : [])
   }))
 })

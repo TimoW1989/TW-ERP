@@ -341,13 +341,13 @@ test.describe('als Vertrieb', () => {
     // Kundenblatt 6,50 €/kg: 9,3 kg × 6,50 = 60,45 €; × 4 = 241,80 €, 8,20 € bis 250 €.
     await expect(preis(page)).toHaveText(/^60,45\s€$/)
     await expect(page.getByRole('row', { name: /^Mindermengenzuschlag/ })).toContainText('8,20')
-    await expect(page.getByText('PE1000 REIN natur, Neuware, 1.000 × 500 × 20 mm, gehobelt')).toBeVisible()
+    await expect(page.getByText('PE1000 REIN natur, Neuware, 1.000 × 500 (DIN ISO 2768-m) × 20 ± 0,2 mm, gehobelt')).toBeVisible()
     // 20 mm gibt es auch pressblank, ein eigener Artikel: ohne Angabe wird gefragt.
     const oberflaeche = page.getByRole('combobox', { name: 'Oberfläche' })
     await waehle(oberflaeche, '')
     await expect(page.getByText('Die Oberfläche angeben: gehobelt oder pressblank.')).toBeVisible()
     await waehle(oberflaeche, 'Pressblank')
-    await expect(page.getByText('PE1000 REIN natur, Neuware, 1.000 × 500 × 20 mm, pressblank')).toBeVisible()
+    await expect(page.getByText('PE1000 REIN natur, Neuware, 1.000 × 500 (DIN ISO 2768-m) × 20 −0/+4 mm, pressblank')).toBeVisible()
     await waehle(oberflaeche, 'Gehobelt')
     // Zwischenstärke: gleicher Preis, der Aufwand steht daneben.
     await page.getByLabel('Stärke').fill('18')

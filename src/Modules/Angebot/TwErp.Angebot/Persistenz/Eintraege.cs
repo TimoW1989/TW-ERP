@@ -272,10 +272,13 @@ internal sealed class PositionEintrag
     /// <summary>Dicke der Platte, wenn sie vorgegeben ist.</summary>
     public decimal? AusgangsdickeMm { get; set; }
 
-    /// <summary>± in mm; null = nicht vereinbart, der Beleg nennt dann keine.</summary>
+    /// <summary>Abweichung nach oben, ohne <see cref="DickentoleranzMinusMm"/> auch nach unten; null = Vorgabe der Oberfläche.</summary>
     public decimal? DickentoleranzMm { get; set; }
 
-    /// <summary>± in mm für Länge und Breite; wie <see cref="DickentoleranzMm"/>.</summary>
+    /// <summary>Andere Abweichung nach unten, ohne Vorzeichen.</summary>
+    public decimal? DickentoleranzMinusMm { get; set; }
+
+    /// <summary>± in mm für Länge und Breite; null = nach der Norm der Vorgabe.</summary>
     public decimal? MasstoleranzMm { get; set; }
 
     public string? Kante { get; set; }

@@ -3,6 +3,7 @@ import type { Feldfehler, PositionFormular, Zuschnittmasse } from '../../lib/ang
 import { sucheArtikelMitVorartikeln } from '../../lib/auswahlsuche'
 import { findArtikel, getWerkstoffe, KANTENAUSFUEHRUNG, OBERFLAECHE, type Werkstoff } from '../../lib/material'
 import { einheitenZu } from '../../lib/preise'
+import { dickenvorgabe, useToleranzen } from '../../lib/toleranz'
 import { Auswahlliste } from '../Auswahlliste'
 
 const ARTIKELSPALTEN = [{ kopf: 'Nummer', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Zeichnung', gedaempft: true }]
@@ -21,13 +22,14 @@ export function Zuschnittfelder({ p, name, ort, fehler, werkstoffe, onAendern }:
   werkstoffe: readonly Werkstoff[]
   onAendern: (teil: Partial<PositionFormular>) => void
 }) {
+  const vorgaben = useToleranzen()
   const falsch = (feld: string) => (fehler[`${ort}.${feld}`] ? true : undefined)
   const offen = (nummer: string) => (werkstoffe.find((w) => w.nummer === nummer)?.sorten ?? []).filter((s) => !s.gesperrt || s.bezeichnung === p.sorte)
   const sorten = offen(p.werkstoff)
   const farben = sorten.find((s) => s.bezeichnung === p.sorte)?.farben ?? []
   const mass = (feld: Massfeld, label: string, hinweis?: string) => (
     <label className="tw-label">{label}
-      <input className="tw-input-cell tw-input-end" inputMode="decimal" autoComplete="off" maxLength={12} data-spalte={feld} aria-label={`${label}, ${name}`} placeholder={hinweis} aria-invalid={falsch(feld)} value={p[feld]} onChange={(e) => onAendern({ [feld]: e.target.value })} />
+      <input className="tw-input-cell tw-input-end" inputMode={feld === 'dickentoleranzMm' ? 'text' : 'decimal'} autoComplete="off" maxLength={16} data-spalte={feld} aria-label={`${label}, ${name}`} placeholder={hinweis} aria-invalid={falsch(feld)} value={p[feld]} onChange={(e) => onAendern({ [feld]: e.target.value })} />
     </label>
   )
   // Kein label um die Auswahl: Ein Klick auf einen Eintrag ginge sonst noch einmal an das Feld und öffnete die Liste wieder.
@@ -48,8 +50,8 @@ export function Zuschnittfelder({ p, name, ort, fehler, werkstoffe, onAendern }:
       {mass('staerkeMm', 'Dicke (mm)')}
       {wahl('oberflaeche', 'Oberfläche', liste(OBERFLAECHE))}
       {wahl('kante', 'Kanten', liste(KANTENAUSFUEHRUNG), 'Vorgabe: sägerau')}
-      {mass('masstoleranzMm', 'Länge, Breite ± (mm)', 'nicht festgelegt')}
-      {mass('dickentoleranzMm', 'Dicke ± (mm)', 'nicht festgelegt')}
+      {mass('masstoleranzMm', 'Länge, Breite ± (mm)', vorgaben?.laengeBreite ?? 'Vorgabe')}
+      {mass('dickentoleranzMm', 'Dickentoleranz (mm)', dickenvorgabe(vorgaben, p.oberflaeche))}
       {wahl('farbe', 'Farbe', farben.map((x) => ({ wert: x, text: x })))}
       {wahl('rezyklat', 'Neuware oder Rezyklat', REZYKLAT, 'wie die Platte')}
       {mass('ausgangsdickeMm', 'Dicke der Platte (mm)', 'nächste passende')}

@@ -29,6 +29,15 @@ namespace TwErp.Angebot.Persistenz.Migrations
                 nullable: true);
 
             migrationBuilder.AddColumn<decimal>(
+                name: "dickentoleranz_minus_mm",
+                schema: "angebot",
+                table: "position",
+                type: "numeric(12,3)",
+                precision: 12,
+                scale: 3,
+                nullable: true);
+
+            migrationBuilder.AddColumn<decimal>(
                 name: "dickentoleranz_mm",
                 schema: "angebot",
                 table: "position",
@@ -130,6 +139,11 @@ namespace TwErp.Angebot.Persistenz.Migrations
 
             migrationBuilder.DropColumn(
                 name: "breite_mm",
+                schema: "angebot",
+                table: "position");
+
+            migrationBuilder.DropColumn(
+                name: "dickentoleranz_minus_mm",
                 schema: "angebot",
                 table: "position");
 
