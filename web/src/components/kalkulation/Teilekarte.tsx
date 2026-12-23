@@ -172,7 +172,7 @@ export function Teilekarte({ zeilen, aendern, kosten, baugruppe, gesichert, abgl
                         value={z.nummer} onChange={(e) => waehle(z.key, e.target.value)} spalten={SPALTEN} lade={lade} aria-invalid={feldfehler[`ut-${z.key}-teil`] ? true : undefined} />
                     </td>
                     <td>
-                      <input className="tw-input-cell tw-input-end" inputMode="numeric" autoComplete="off" data-spalte="menge" aria-label={`Menge je Baugruppe, Teil ${i + 1}`} value={z.menge} aria-invalid={feldfehler[`ut-${z.key}-menge`] ? true : undefined} onChange={(e) => setze(z.key, { menge: e.target.value })} />
+                      <input className="tw-input-cell tw-input-end" inputMode="numeric" data-gruppiert autoComplete="off" data-spalte="menge" aria-label={`Menge je Baugruppe, Teil ${i + 1}`} value={z.menge} aria-invalid={feldfehler[`ut-${z.key}-menge`] ? true : undefined} onChange={(e) => setze(z.key, { menge: e.target.value })} />
                     </td>
                     <td className="tw-cell-wrap tw-ut-name">
                       {t ? <a className="tw-link" href={hrefFor({ page: 'kalkulation-bearbeiten', nummer: t.nummer, version: t.versionsnummer })} target="_blank" rel="noreferrer" title="Kalkulation des Teils in neuem Tab">{name}</a> : <span className="tw-muted">Kalkulation wählen</span>}

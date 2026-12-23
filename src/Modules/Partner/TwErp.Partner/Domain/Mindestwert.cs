@@ -32,7 +32,7 @@ internal static partial class Mindestwert
     [GeneratedRegex("€|EUR$|^EUR", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Waehrung();
 
-    [GeneratedRegex(@"^[0-9]{1,3}(\.[0-9]{3})+(,[0-9]{1,2})?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[1-9][0-9]{0,2}(\.[0-9]{3})+(,[0-9]{1,2})?$", RegexOptions.CultureInvariant)]
     private static partial Regex Gruppiert();
 
     [GeneratedRegex(@"^[0-9]{1,7}([.,][0-9]{1,2})?$", RegexOptions.CultureInvariant)]

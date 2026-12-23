@@ -18,9 +18,11 @@ import { ThemeProvider } from '@ui5/webcomponents-react'
 import { App } from './App'
 import { loadTheme, UI5_THEMES } from './lib/theme'
 import { verfolgeVerlauf } from './lib/useRoute'
+import { gruppiereZahlenfelder } from './lib/zahlenfeld'
 
 // Vor dem ersten await: Adresswechsel, während Texte und Thema laden, gehören schon zum Verlauf.
 verfolgeVerlauf()
+gruppiereZahlenfelder()
 
 // Offline auf dem Einzelplatz: keine UI5-Schrift aus dem Netz, IBM Plex kommt aus @fontsource.
 setDefaultFontLoading(false)

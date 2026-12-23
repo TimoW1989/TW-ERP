@@ -106,6 +106,13 @@ public static class Zuschnittregeln
     }
 
     /// <summary>
+    /// Neuware statt Rezyklat: dieselbe Dicke, sonst die nächstdickere, die sich hobeln lässt; bei gleicher Dicke zuerst dieselbe Oberfläche, dann dieselbe Farbe. null, wenn es keine gibt.
+    /// </summary>
+    public static Platte? Ersatz(IEnumerable<Platte> platten, decimal dickeMm, bool pressblank, string? farbe) =>
+        platten.Where(p => p.Neuware && (p.DickeMm == dickeMm || (p.DickeMm > dickeMm && !p.Pressblank)))
+            .OrderBy(p => p.DickeMm).ThenByDescending(p => p.Pressblank == pressblank).ThenByDescending(p => Listenregeln.Gleich(p.Farbe, farbe)).ThenBy(p => p.Nummer, StringComparer.Ordinal).FirstOrDefault();
+
+    /// <summary>
     /// Muss nach der Oberfläche gefragt werden? Ja, sobald eine pressblanke Platte genau in der gewünschten Dicke infrage kommt: Sie ist ein eigener Artikel mit eigenem Preis, und nur der Kunde
     /// weiß, ob er sie oder eine gehobelte will. Eine Zwischenstärke ist immer gehobelt.
     /// </summary>

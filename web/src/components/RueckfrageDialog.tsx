@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useOffeneFrage, type OffeneFrage } from '../lib/rueckfrage'
 import { Dialog } from './Dialog'
 import { Field, fieldAria } from './Field'
+import { MessageStrip } from './MessageStrip'
 
 /** Zeigt die Rückfrage aus lib/rueckfrage (bestaetige, frageText); steht einmal in App.tsx. */
 export function RueckfrageDialog() {
@@ -24,6 +25,7 @@ function Inhalt({ frage, antworte }: OffeneFrage) {
   return (
     <Dialog id="rueckfrage" titel={frage.titel} text={frage.text} onAbbruch={() => antworte(null)}>
       <form className="tw-form" noValidate onSubmit={(e) => { e.preventDefault(); ausfuehren() }}>
+        {frage.warnung ? <MessageStrip tone="warning" title={frage.warnung.titel}>{frage.warnung.zeilen.join(' ')}</MessageStrip> : null}
         {frage.liste ? (
           <div className="tw-frage-liste" role="group" aria-label={frage.liste.titel} tabIndex={0}>
             <p className="tw-label">{frage.liste.titel}</p>

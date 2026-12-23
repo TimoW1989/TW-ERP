@@ -156,6 +156,51 @@ test.describe('als Kalkulator', () => {
     }
   })
 
+  test('Kopie nimmt Werkstoff und Maße der Position; ein anderer Werkstoff geht nur mit Grund in die Freigabe', async ({ page, request }, info) => {
+    const m = await anfrageMitOberflaeche(request, testnummer(info), [['01', 'A', 'Welle abgesetzt Ø58 × 180', 'C45', '3,7 kg', ''], ['02', 'A', 'Welle abgesetzt Ø50 × 140', '42CrMo4', '2,1 kg', '']])
+    try {
+      const vorlage = m.positionen[0]!
+      const fremd = { bezeichnung: 'C45 rund 60', art: 'Zuschnitt', werkstoff: '1.0503', form: 'StangeRund', mass1: 60, laenge: 183, dichteGcm3: 7.85, einheit: 'KG', preisEuro: 1.35, preisherkunft: 'Richtpreis' }
+      const r = await request.post(`${KA}?anfrageposition=${vorlage.id}`, { data: { bezeichnung: vorlage.bezeichnung, losgroesse: 50, materialeinzelkostenJeStueck: 0, arbeitsgaenge: [{ nummer: '0010', bezeichnung: 'Drehen', arbeitsplatz: '2101', ruestzeitMin: 30, stueckzeitMin: 4, maschinensatzEuro: 0 }], einmalkosten: [], saetze: [], materialpositionen: [fremd], teil: { artikel: vorlage.artikel, index: vorlage.index } } })
+      expect(r.status(), await r.text()).toBe(201)
+
+      await page.goto(`/#/anfragen/${m.nummer}/2`)
+      await page.getByRole('list', { name: 'Ähnlichteile' }).getByRole('listitem').filter({ hasText: 'Pos. 1' }).getByRole('button', { name: /kopieren/ }).click()
+      const meldung = page.getByRole('status').filter({ hasText: 'kopiert.' })
+      await expect(meldung).toContainText('Werkstoff ist 42CrMo4 (1.7225) wie beim Teil, nicht 1.0503')
+      await expect(meldung).toContainText('Zuschnitt 50 × 140 ist das Maß des Teils ohne Aufmaß')
+      // 42CrMo4 hat in den Demodaten keinen Richtpreis: Der fremde bleibt draußen, der eigene ist einzutragen.
+      await expect(meldung).toContainText('ohne Richtpreis, Preis eintragen')
+      await page.getByRole('textbox', { name: 'Preis, Material 1' }).fill('1,90')
+      await page.keyboard.press('Control+s')
+      await expect(page.getByText(/^Kalkulation \d+ angelegt\./)).toBeVisible()
+      const lies = async (position: number) => {
+        const nummer = (await leseMappe(request, m.nummer)).positionen[position - 1]!.kalkulation
+        const id = (await listenzeilen<{ id: string }>(request, `${KA}?nummer=${nummer}`))[0]!.id
+        return (await (await request.get(`${KA}/${id}`)).json()) as { id: string; version: number; auftrag: { materialpositionen: { werkstoff: string; mass1: number; laenge: number }[] }; fassung: { status: string } }
+      }
+      const kopie = await lies(2)
+      expect(kopie.auftrag.materialpositionen).toEqual([expect.objectContaining({ werkstoff: '1.7225', mass1: 50, laenge: 140 })])
+
+      // Von außen auf den fremden Werkstoff gestellt: Die Freigabe warnt und fragt nach dem Grund.
+      const falsch = await request.put(`${KA}/${kopie.id}`, { data: { version: kopie.version, auftrag: { ...kopie.auftrag, materialpositionen: [fremd] } } })
+      expect(falsch.status(), await falsch.text()).toBe(200)
+      await page.reload()
+      await page.getByRole('button', { name: 'Freigeben', exact: true }).click()
+      const frage = page.getByRole('alertdialog', { name: /freigeben\?$/ })
+      await expect(frage).toContainText('Der Werkstoff weicht ab')
+      await expect(frage).toContainText(/Kalkuliert ist .*1\.0503.*verlangt 42CrMo4 \(1\.7225\)/)
+      await frage.getByRole('button', { name: 'Trotzdem freigeben' }).click()
+      await expect(frage.getByText('Grund fehlt.')).toBeVisible()
+      await frage.getByRole('textbox', { name: 'Grund' }).fill('mit dem Kunden abgestimmt')
+      await page.keyboard.press('Enter')
+      await expect(page.getByText(/^Kalkulation \d+\/1 freigegeben\./)).toBeVisible()
+      expect(await (await request.get(`${KA}/${kopie.id}/aenderungen`)).text()).toContain('mit dem Kunden abgestimmt')
+    } finally {
+      await anfrageLoeschen(request, m.nummer)
+    }
+  })
+
   test('Blättern mit Alt+Pfeil fragt bei Ungesichertem; Zeichnung mit F9, Wahl bleibt beim Blättern', async ({ page, request }, info) => {
     const m = await anfrageMitOberflaeche(request, testnummer(info))
     try {
@@ -330,7 +375,7 @@ test.describe('als Kalkulator', () => {
     }
   })
 
-  for (const [breite, blatt] of [[1024, true], [1280, true], [1280, false], [1707, true]] as const) {
+  for (const [breite, blatt] of [[1024, true], [1280, true], [1280, false], [1366, true], [1366, false], [1707, true]] as const) {
     test(`kein Überlauf, Bezeichnung lesbar bei ${breite} px ${blatt ? 'mit' : 'ohne'} Zeichnung`, async ({ page, request }, info) => {
       const m = await anfrageMitOberflaeche(request, testnummer(info))
       try {
@@ -342,6 +387,9 @@ test.describe('als Kalkulator', () => {
         await expect(te(page, '0010')).toBeFocused()
         expect(await page.evaluate(() => { const x = document.querySelector('.tw-main') ?? document.documentElement; return x.scrollWidth - x.clientWidth })).toBeLessThanOrEqual(0)
         expect((await page.getByRole('textbox', { name: 'Bezeichnung 0010' }).boundingBox())?.width).toBeGreaterThanOrEqual(90)
+        // „Entgraten“ steht in einer Zeile, nicht in drei.
+        await expect(page.getByRole('textbox', { name: 'Bezeichnung 0020' })).toHaveValue('Entgraten')
+        expect((await page.getByRole('textbox', { name: 'Bezeichnung 0020' }).boundingBox())?.height).toBeLessThanOrEqual(32)
       } finally {
         await anfrageLoeschen(request, m.nummer)
       }

@@ -54,6 +54,9 @@ public enum Preishinweisart
 
     /// <summary>Ein Zuschlag oder der Mindestauftragswert ließ sich nicht rechnen (Gewicht, Währung oder Recht fehlt); der Text sagt, was fehlt.</summary>
     ZuschlagFehlt,
+
+    /// <summary>Der Kunde will kein Rezyklat, die Ware ist aber welches (oder es steht nicht fest); der Text nennt die passende Neuware. Warnung, keine Sperre.</summary>
+    RezyklatVorgabe,
 }
 
 /// <summary>

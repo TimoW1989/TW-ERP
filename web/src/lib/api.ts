@@ -639,6 +639,8 @@ export interface Versionsangaben {
   status: Versionsstatus
   /** Feld → Klartext, leer = freigebbar (nur in Arbeit). */
   freigabehindernisse: Readonly<Record<string, string>>
+  /** Sperrt nicht, verlangt aber einen Grund (Werkstoff weicht vom Teil ab). */
+  freigabewarnungen: string[]
   versionen: Versionszeile[]
 }
 /** Artikel des Teils, wie er heute im Stamm steht. */

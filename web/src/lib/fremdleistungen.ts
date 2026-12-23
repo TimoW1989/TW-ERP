@@ -1,6 +1,6 @@
 // Preise für Fremdleistungen (KA12): Arten mit Suchbegriffen, Preise je Lieferant mit Staffel, Vorschlag für den Fremdarbeitsgang.
 import { anfrage, type Abrechnungsbasis, type Aenderung, type Fremdbezug, type Preisstufe } from './api'
-import { parseNumber } from './format'
+import { parseNumber, zahlmeldung } from './format'
 import { feldwert, preiswert } from './kalkulationFormular'
 
 const F = '/api/kalkulation/fremdleistungen'
@@ -92,7 +92,7 @@ export function preiseingabe(f: Preisformular): { eingabe: Fremdpreiseingabe | n
   const zahl = (feld: string, text: string, was: string): number => {
     if (!text.trim()) return 0
     const n = parseNumber(text)
-    if (Number.isNaN(n) || n < 0) fehler[feld] = `${was}: keine gültige Zahl.`
+    if (Number.isNaN(n) || n < 0) fehler[feld] = `${was}: ${zahlmeldung(text, 'keine gültige Zahl.')}`
     return n
   }
   const zeilen = f.staffel.filter((s, i) => i === 0 || s.ab.trim() || s.preis.trim()).slice(0, f.basis === 'Pauschal' ? 1 : undefined)

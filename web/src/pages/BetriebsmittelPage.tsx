@@ -45,7 +45,7 @@ interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean 
  * Betriebsmittel anlegen (CF01), ändern (CF02) oder anzeigen (CF03). Kundeneigentum mit Kunde und Kennzeichnung des
  * Kunden; Prüf-/Wartungsfrist als Datum. Strg+S sichert, F3 führt zur Liste.
  */
-export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { nummer: string | null; vorlage?: string; nurAnzeigen?: boolean; onOpen: (r: Route) => void }) {
+export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { nummer: string | null; vorlage?: string; nurAnzeigen?: boolean; onOpen: (r: Route, angelegt?: boolean) => void }) {
   const darf = useDarf()
   const neu = nummer === null
   const nurLesen = Boolean(nurAnzeigen) || !darf(neu ? 'ressourcen.betriebsmittel.anlegen' : 'ressourcen.betriebsmittel.aendern')
@@ -144,7 +144,7 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
         title: `Betriebsmittel ${x.nummer} ${b ? 'gesichert' : 'angelegt'}.`,
         text: x.einsetzbar ? `${x.artText} · ${x.statusText}.` : `${x.artText} · ${x.statusText} · nicht einsetzbar.`,
       })
-      if (!b) onOpen({ page: 'betriebsmittel', nummer: x.nummer })
+      if (!b) onOpen({ page: 'betriebsmittel', nummer: x.nummer }, true)
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         setMeldung({ tone: 'negative', title: 'Nicht gesichert: Konflikt.', text: e.message, neuLaden: true })

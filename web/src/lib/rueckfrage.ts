@@ -9,6 +9,8 @@ interface Rueckfrage {
   text?: string
   /** Betroffene Sätze unter dem Text, je Zeile einer. */
   liste?: { titel: string; zeilen: readonly string[] }
+  /** Deutlich abgesetzt über allem anderen. */
+  warnung?: { titel: string; zeilen: readonly string[] }
   /** Beschriftung des ausführenden Knopfs; sagt, was passiert („Löschen“, nicht „OK“). */
   aktion: string
   /** Löschen und Sperren rot (Vorgabe), sonst der blaue Hauptknopf. */

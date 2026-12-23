@@ -1,5 +1,6 @@
 // Schichtmodell aus einer einfachen Eingabe: gleiche Schichten an den gewählten Wochentagen.
 import type { Schicht } from './api'
+import { parseNumber } from './format'
 
 export interface Schichtvorlage { beginn: string; ende: string; pause: string }
 
@@ -31,7 +32,7 @@ export function baueSchichten(tage: readonly number[], zeilen: readonly Schichtv
   for (const [i, z] of gefuellt.entries()) {
     const beginn = normalisiereUhrzeit(z.beginn)
     const ende = normalisiereUhrzeit(z.ende)
-    const pause = z.pause.trim() === '' ? 0 : Number(z.pause)
+    const pause = z.pause.trim() === '' ? 0 : parseNumber(z.pause)
     if (!beginn || !ende) return { schichten: [], fehler: `Schicht ${i + 1}: Beginn und Ende als Uhrzeit eintragen, z. B. 06:00.` }
     if (!Number.isInteger(pause) || pause < 0) return { schichten: [], fehler: `Schicht ${i + 1}: Pause in ganzen Minuten eintragen.` }
     for (const t of [...tage].sort((a, b) => a - b)) schichten.push({ wochentag: t, beginn, ende, pauseMinuten: pause })
@@ -59,7 +60,7 @@ export function pruefeSchichtzeilen(zeilen: readonly Schichtzeile[]): { schichte
     if (!z.beginn.trim() && !z.ende.trim()) continue
     const beginn = normalisiereUhrzeit(z.beginn)
     const ende = normalisiereUhrzeit(z.ende)
-    const pause = z.pause.trim() === '' ? 0 : Number(z.pause)
+    const pause = z.pause.trim() === '' ? 0 : parseNumber(z.pause)
     if (!Number.isInteger(z.wochentag) || z.wochentag < 1 || z.wochentag > 7) return { schichten: [], fehler: `Zeile ${i + 1}: Wochentag wählen.` }
     if (!beginn || !ende) return { schichten: [], fehler: `Zeile ${i + 1}: Beginn und Ende als Uhrzeit eintragen, z. B. 06:00.` }
     if (!Number.isInteger(pause) || pause < 0) return { schichten: [], fehler: `Zeile ${i + 1}: Pause in ganzen Minuten eintragen.` }

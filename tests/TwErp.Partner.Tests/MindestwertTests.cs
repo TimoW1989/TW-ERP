@@ -38,6 +38,8 @@ public sealed class MindestwertTests
     [InlineData("EUR 300,00", "300")]
     [InlineData("-5", null)]
     [InlineData("1.25.0", null)]
+    [InlineData("0.125", null)]
+    [InlineData("012.500", null)]
     [InlineData("1,250.00", null)]
     [InlineData("250,555", null)]
     [InlineData("viel", null)]

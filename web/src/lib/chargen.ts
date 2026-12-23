@@ -2,7 +2,7 @@
 // Zeugnisse und Rezyklatprüfung. Typen, Aufrufe und reine Formularfunktionen; Masse und Rezyklatanteil rechnet der Server.
 
 import { anfrage, type Aenderung } from './api'
-import { parseNumber } from './format'
+import { parseNumber, zahlmeldung } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
 import { mengeText, zahlText } from './material'
 
@@ -252,7 +252,7 @@ function positiv(fehler: ChargeFeldfehler, feld: string, s: string, pflicht: boo
   }
   const n = parseNumber(s)
   if (!Number.isFinite(n) || !(n > 0)) {
-    fehler[feld] = `${bezeichnung}: eine Zahl größer als 0 eingeben.`
+    fehler[feld] = `${bezeichnung}: ${zahlmeldung(s, 'eine Zahl größer als 0 eingeben.')}`
     return null
   }
   return n
@@ -268,7 +268,7 @@ export function chargenformularZuEingabe(f: ChargeFormular, version: number): { 
   if (f.rezyklatAnteilProzent.trim()) {
     anteil = parseNumber(f.rezyklatAnteilProzent)
     if (!Number.isFinite(anteil) || anteil < 0 || anteil > 100) {
-      fehler.rezyklatAnteilProzent = 'Der Rezyklatanteil liegt zwischen 0 und 100 %.'
+      fehler.rezyklatAnteilProzent = zahlmeldung(f.rezyklatAnteilProzent, 'Der Rezyklatanteil liegt zwischen 0 und 100 %.')
       anteil = null
     }
   }

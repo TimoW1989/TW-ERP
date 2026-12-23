@@ -149,7 +149,8 @@ public static partial class Positionsleser
         // „1.250“ ist englisch 1,25 und deutsch 1250: gelesen wird es als Dezimalpunkt, aber nicht stillschweigend.
         if (EinPunktDreiStellen().IsMatch(m.Groups[1].Value.Trim()))
         {
-            hinweise.Add($"Gewicht „{text}“ gelesen als {kg.ToString("0.######", CultureInfo.GetCultureInfo("de-DE"))} kg.");
+            var de = CultureInfo.GetCultureInfo("de-DE");
+            hinweise.Add($"Gewicht „{text}“ ist mehrdeutig: gelesen als {kg.ToString("#,##0.######", de)} kg, nicht {(kg * 1000m).ToString("#,##0.######", de)} kg. Bitte prüfen.");
         }
         return decimal.Round(kg, 6);
     }
@@ -157,17 +158,25 @@ public static partial class Positionsleser
     [GeneratedRegex(@"^[1-9]\d{0,2}\.\d{3}$", RegexOptions.CultureInvariant)]
     private static partial Regex EinPunktDreiStellen();
 
-    /// <summary>Zahl mit Komma oder Punkt: Stehen beide, trennt das letzte die Dezimalstellen; mehrere gleiche sind Tausendertrenner.</summary>
+    /// <summary>
+    /// Zahl mit Komma oder Punkt: Stehen beide, trennt das letzte die Dezimalstellen; mehrere gleiche sind Tausendertrenner. Tausender zählen nur in echten
+    /// Gruppen (<see cref="Tausender"/>), sonst null: „0.016.500“ und „1 5“ werden nicht zurechtgelesen.
+    /// </summary>
     internal static decimal? Dezimal(string text)
     {
-        var t = text.Replace(" ", "", StringComparison.Ordinal).Replace("'", "", StringComparison.Ordinal);
+        var t = text;
         var (komma, punkt) = (t.LastIndexOf(','), t.LastIndexOf('.'));
         var trenner = komma < 0 && punkt < 0 ? -1 : Math.Max(komma, punkt);
         if (trenner >= 0 && (komma < 0 || punkt < 0) && t.Count(z => z is ',' or '.') > 1)
         {
             trenner = -1;
         }
-        var ganz = new string([.. (trenner < 0 ? t : t[..trenner]).Where(char.IsAsciiDigit)]);
+        var vorne = trenner < 0 ? t : t[..trenner];
+        if (!vorne.All(char.IsAsciiDigit) && !Tausender().IsMatch(vorne))
+        {
+            return null;
+        }
+        var ganz = new string([.. vorne.Where(char.IsAsciiDigit)]);
         var bruch = trenner < 0 ? "" : t[(trenner + 1)..];
         return (ganz.Length > 0 || bruch.Length > 0) && ganz.Length <= 12 && bruch.Length <= 12 && bruch.All(char.IsAsciiDigit)
             && decimal.TryParse($"{(ganz.Length == 0 ? "0" : ganz)}.{(bruch.Length == 0 ? "0" : bruch)}", NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var wert) ? wert : null;
@@ -190,7 +199,8 @@ public static partial class Positionsleser
         return haupt is null && liste is { Count: 1 } ? (liste[0], null) : (haupt, liste);
     }
 
-    [GeneratedRegex(@"^\d{1,3}(?:[.' ]\d{3})+$", RegexOptions.CultureInvariant)]
+    /// <summary>1 bis 3 Ziffern, die erste nicht 0, dann Gruppen zu genau drei mit immer demselben Trenner; dieselbe Regel wie in der Oberfläche (parseNumber).</summary>
+    [GeneratedRegex(@"^[1-9]\d{0,2}([.,' ])\d{3}(?:\1\d{3})*$", RegexOptions.CultureInvariant)]
     private static partial Regex Tausender();
 
     /// <summary>Aufsteigend und eindeutig, null = keine Angabe.</summary>
@@ -212,7 +222,8 @@ public static partial class Positionsleser
         var mengen = new List<int>();
         foreach (var teil in teile)
         {
-            var ziffern = Tausender().IsMatch(teil) ? new string([.. teil.Where(char.IsAsciiDigit)]) : teil.EndsWith(",00", StringComparison.Ordinal) || teil.EndsWith(",0", StringComparison.Ordinal) ? teil[..teil.IndexOf(',', StringComparison.Ordinal)] : teil;
+            var ganz = teil.EndsWith(",00", StringComparison.Ordinal) || teil.EndsWith(",0", StringComparison.Ordinal) ? teil[..teil.IndexOf(',', StringComparison.Ordinal)] : teil;
+            var ziffern = !ganz.Contains(',', StringComparison.Ordinal) && Tausender().IsMatch(ganz) ? new string([.. ganz.Where(char.IsAsciiDigit)]) : ganz;
             if (!int.TryParse(ziffern, NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n <= 0 || n > Rechenkern.Grenzen.Menge)
             {
                 fehler[feld] = $"„{Kurz(text)}“ ist keine Menge (ganze Zahl, z. B. 50; mehrere mit Schrägstrich, z. B. 10/50/200).";

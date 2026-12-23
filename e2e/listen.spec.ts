@@ -60,7 +60,7 @@ test('MM03: Suche und Filter gelten über den ganzen Bestand und stehen in der A
   await page.goBack()
   await expect(page.locator('#mm-suche')).toHaveValue('rund c45')
   await expect(page).toHaveURL(/#\/artikel\?suche=rund\+c45$/)
-  expect(await nummern(page)).toEqual(['20000001'])
+  await expect.poll(() => nummern(page)).toEqual(['20000001'])
   // Derselbe Transaktionscode noch einmal: die Liste beginnt frisch.
   await page.getByLabel('Transaktionscode').fill('/nMM03')
   await page.keyboard.press('Enter')

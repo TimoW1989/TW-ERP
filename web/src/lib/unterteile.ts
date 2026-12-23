@@ -1,5 +1,6 @@
 // Baugruppe: Unterteile als Formularzeilen, Auswahl und Stand vom Server, Kostenbausteine eines Arbeitsgangs.
 import { anfrage, type Bausteineingabe, type GespeicherteKalkulation, type Kalkulationsauftrag, type Parameterdefinition, type Unterteil, type Unterteilabgleich, type Versionsstatus } from './api'
+import { parseNumber } from './format'
 import type { UtZeile } from './kalkulationFormular'
 
 const KA = '/api/kalkulation'
@@ -70,7 +71,7 @@ export function teilegewicht(zeilen: readonly UtZeile[]): number | null {
   let kg = 0
   for (const z of zeilen) {
     const g = z.teil?.auftrag?.fertiggewichtKg
-    const menge = Number(z.menge.trim())
+    const menge = parseNumber(z.menge)
     if (g == null || !Number.isInteger(menge) || menge < 1) return null
     kg += g * menge
   }

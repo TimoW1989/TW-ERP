@@ -68,6 +68,9 @@ export function ausZwischenablage(text: string): string[][] | null {
   return zeilen.length === 1 && zeilen[0]?.length === 1 ? null : zeilen
 }
 
+/** Werte wie „1.250“, die aus einer englischen Tabelle 1,25 hießen: Sie zählen als Tausender und werden beim Einfügen genannt. */
+export const mehrdeutige = (block: readonly (readonly string[])[]): string[] => block.flat().filter((t) => /^-?[1-9]\d{0,2}\.\d{3}$/.test(t))
+
 /** Block ab einer Zelle einsetzen; leere Felder des Blocks lassen die Zelle, wie sie ist. `ausserhalb` zählt Werte, für die es keine Zelle gibt. */
 export function setzeBlock(zeilen: readonly ZeileFormular[], rahmen: Matrixrahmen, reihe: number, spalte: number, block: readonly (readonly string[])[]): { zeilen: ZeileFormular[]; ausserhalb: number } {
   let neu = [...zeilen]

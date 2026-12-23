@@ -81,6 +81,7 @@ import {
 import {
   findTeil,
   freigabetext,
+  freigabewarnungen,
   getFreigabevorschau,
   gewichtsabweichung,
   getMaterialauswahl,
@@ -110,7 +111,7 @@ import { feldInZeile, fokussiere } from '../lib/tabellentasten'
 import { meldeNachWechsel } from '../lib/seitenmeldung'
 
 /** `vorher`: Arbeitsgänge und Material vor einer Übernahme, zum Zurücknehmen. */
-interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean; vorher?: Pick<KalkulationsFormular, 'arbeitsgaenge' | 'material'> }
+interface Meldung { tone: Tone; title: string; text: string; /** Einzelne Punkte zum Prüfen unter dem Text. */ punkte?: readonly string[]; neuLaden?: boolean; vorher?: Pick<KalkulationsFormular, 'arbeitsgaenge' | 'material'> }
 
 /** Position einer Anfrage, zu der hier kalkuliert wird (AnfragepositionPage). Neue Kalkulationen beginnen mit ihren Angaben und Mengen. */
 export interface Positionsbezug {
@@ -145,7 +146,7 @@ const SUCHE_MS = 150
  * Strg+S sichert, F3 führt zur Liste (KA03), F7 übernimmt die gewählte Arbeitsgangfolge, F6 öffnet die Detailkalkulation des Arbeitsgangs mit dem Fokus; Tasten der Tabelle siehe
  * Arbeitsgaenge. Die Seite hält Laden, Rechnen und Sichern, die Karten (components/kalkulation) nur Anzeige und Eingabe.
  */
-export function KalkulationPage({ nummer, version, vorlage, artikel, position, onOpen }: { nummer: number | null; version?: number; vorlage?: string; artikel?: string; position?: Positionsbezug; onOpen: (r: Route) => void }) {
+export function KalkulationPage({ nummer, version, vorlage, artikel, position, onOpen }: { nummer: number | null; version?: number; vorlage?: string; artikel?: string; position?: Positionsbezug; onOpen: (r: Route, angelegt?: boolean) => void }) {
   const darf = useDarf()
   // Ohne details.sehen fehlen Sätze, Zuschläge und Kosten im JSON; ohne Schreibrecht ist das Formular nur lesbar.
   const details = darf('kalkulation.details.sehen')
@@ -485,7 +486,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
       setFeldfehler({})
       setMeldung({ tone: 'positive', title: `Kalkulation ${neu.nummer} ${gespeichert ? 'gesichert' : 'angelegt'}.`, text: `Verkaufspreis ${formatCurrency(neu.ergebnis.preisJePreiseinheit)} je ${peText(neu.ergebnis.preiseinheit)} bei ${formatNumber(neu.auftrag.losgroesse, 0)} Stk, Positionswert ${formatCurrency(neu.ergebnis.positionswert)}.` })
       if (position) position.onGesichert()
-      else if (!gespeichert || version !== undefined) onOpen({ page: 'kalkulation-bearbeiten', nummer: neu.nummer })
+      else if (!gespeichert || version !== undefined) onOpen({ page: 'kalkulation-bearbeiten', nummer: neu.nummer }, true)
       return neu
     } catch (e) {
       if (e instanceof ApiError && e.status === 409 && e.fields.unterteile) {
@@ -555,14 +556,19 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
     const kennung = `${stand.nummer}/${stand.fassung.versionsnummer}`
     const andere = stand.fassung.versionen.find((v) => v.status === 'Freigegeben')
     const zeiten = zeitenText(zaehleZeiten(formularAusAuftrag(stand.auftrag).arbeitsgaenge))
-    if (!(await bestaetige({
+    const warnungen = freigabewarnungen(stand.fassung.freigabewarnungen, teile)
+    const frage = {
       titel: teile ? `Kalkulation ${kennung} und ${teile.length === 1 ? '1 Teil' : `${teile.length} Teile`} freigeben?` : `Kalkulation ${kennung} freigeben?`,
       liste: teile ? { titel: 'Diese Teile werden mit freigegeben:', zeilen: teile.map(freigabetext) } : undefined,
+      warnung: warnungen.length > 0 ? { titel: 'Der Werkstoff weicht ab', zeilen: warnungen } : undefined,
       text: `${formatCurrency(stand.ergebnis.preisJePreiseinheit)} je ${peText(stand.ergebnis.preiseinheit)} bei ${formatNumber(stand.auftrag.losgroesse, 0)} Stk${zeiten ? `, ${zeiten}` : ''}. Danach ist die Version unveränderlich und der Vertrieb wird benachrichtigt.${andere ? ` Version ${andere.versionsnummer} gilt dann als abgelöst.` : ''}`,
-      aktion: teile ? 'Alle freigeben' : 'Freigeben',
-      ton: 'normal',
-    }))) return
-    await versionsaktion('freigegeben', async () => zeige(await gibFrei(stand.id, stand.version, teile), `Kalkulation ${kennung}${teile ? ` und ${teile.length === 1 ? '1 Teil' : `${teile.length} Teile`}` : ''} freigegeben.`, 'Änderungen gehen ab jetzt über eine neue Version.'))
+      aktion: warnungen.length > 0 ? 'Trotzdem freigeben' : teile ? 'Alle freigeben' : 'Freigeben',
+      ton: warnungen.length > 0 ? 'negativ' : 'normal',
+    } as const
+    // Mit Warnung nur mit Grund; er steht im Änderungsprotokoll.
+    const grund = warnungen.length > 0 ? await frageText({ ...frage, feld: 'Grund', hinweis: 'z. B. „Werkstoff mit dem Kunden abgestimmt“', maxLength: 200 }) : (await bestaetige(frage)) ? '' : null
+    if (grund === null) return
+    await versionsaktion('freigegeben', async () => zeige(await gibFrei(stand.id, stand.version, teile, grund), `Kalkulation ${kennung}${teile ? ` und ${teile.length === 1 ? '1 Teil' : `${teile.length} Teile`}` : ''} freigegeben.`, 'Änderungen gehen ab jetzt über eine neue Version.'))
   }
   const legeVersionAn = async () => {
     if (!gespeichert) return
@@ -641,13 +647,13 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
   // ---------- Arbeitsgänge übernehmen statt eingeben ----------
 
   /** Ersetzt die Arbeitsgänge (belegte nur nach Rückfrage); „Zurücknehmen“ stellt sie wieder her. */
-  const ersetzeArbeitsgaenge = async (neu: AgZeile[], title: string, text: string, material?: MatZeile[]) => {
+  const ersetzeArbeitsgaenge = async (neu: AgZeile[], title: string, text: string, material?: MatZeile[], punkte?: string[]) => {
     const belegt = form.arbeitsgaenge.filter((z) => !istLeereZeile(z)).length
     if (belegt > 0 && !(await bestaetige({ titel: 'Arbeitsgänge ersetzen?', text: `${belegt === 1 ? 'Der vorhandene Arbeitsgang wird' : `Die ${belegt} vorhandenen Arbeitsgänge werden`} ersetzt; gesichert ist das erst mit Strg+S.`, aktion: 'Ersetzen', ton: 'normal' }))) return
     setForm((f) => ({ ...f, arbeitsgaenge: neu, ...(material ? { material } : {}) }))
     setFeldfehler({})
     setAehnlichOffen(false)
-    setMeldung({ tone: 'positive', title, text, vorher: { arbeitsgaenge: form.arbeitsgaenge, material: form.material } })
+    setMeldung({ tone: punkte?.length ? 'warning' : 'positive', title, text, punkte: punkte?.length ? punkte : undefined, vorher: { arbeitsgaenge: form.arbeitsgaenge, material: form.material } })
     ergaenzePreise(neu)
     const erste = neu.find((z) => !z.fremd)
     if (erste) requestAnimationFrame(() => fokussiere(feldInZeile(document.body, String(erste.key), 'te')))
@@ -658,10 +664,10 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
   }
   const kopiereAehnliches = async (t: Aehnlichteil) => {
     try {
-      const k = await getKopie(t.id)
-      // Material nur, wenn hier noch keines steht: Die Maße gelten für das andere Teil und sind zu prüfen.
+      const k = await getKopie(t.id, { anfrageposition: position?.id, artikel: form.teil.artikel })
+      // Material nur, wenn hier noch keines steht: Werkstoff und Maße des eigenen Teils haben Vorrang (Server), der Rest ist zu prüfen.
       const material = form.material.length === 0 && !form.mek.trim() ? formularAusAuftrag(k.auftrag).material : []
-      await ersetzeArbeitsgaenge(zeilenAusKopie(k), `Arbeitsgänge von ${k.nummer}/${k.versionsnummer} ${k.bezeichnung} kopiert.`, [`Zeiten${material.length > 0 ? ' und Zuschnittmaße' : ''} gelten für das andere Teil; anpassen.`, ...k.abweichungen].join(' '), material.length > 0 ? material : undefined)
+      await ersetzeArbeitsgaenge(zeilenAusKopie(k), `Arbeitsgänge von ${k.nummer}/${k.versionsnummer} ${k.bezeichnung} kopiert.`, ['Die Zeiten gelten für das andere Teil; anpassen.', ...k.abweichungen].join(' '), material.length > 0 ? material : undefined, material.length > 0 ? k.pruefen : undefined)
     } catch (e) {
       setMeldung({ tone: 'negative', title: 'Nicht kopiert.', text: fehlertext(e) })
     }
@@ -833,6 +839,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
                 : meldung.vorher && !nurLesen ? <button type="button" className="tw-btn" onClick={() => { const v = meldung.vorher; if (v) setForm((f) => ({ ...f, ...v })); setMeldung(null) }}>Zurücknehmen</button> : undefined}
             >
               {meldung.text}
+              {meldung.punkte ? <ul className="tw-meldung-punkte">{meldung.punkte.map((p) => <li key={p}>{p}</li>)}</ul> : null}
             </MessageStrip>
           </div>
         ) : null}

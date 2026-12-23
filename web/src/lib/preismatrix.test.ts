@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { neueStufe, neueZeile, type ZeileFormular } from './preise'
-import { aendereReihe, aendereSpalte, ausZwischenablage, matrixrahmen, setzeBlock, setzeZelle, spaltenschluessel, zelle, type Matrixreihe } from './preismatrix'
+import { mehrdeutige, aendereReihe, aendereSpalte, ausZwischenablage, matrixrahmen, setzeBlock, setzeZelle, spaltenschluessel, zelle, type Matrixreihe } from './preismatrix'
 
 const zeile = (sorte: string, von: string, bis: string, preis: string, mehr: Partial<ZeileFormular> = {}): ZeileFormular => ({ ...neueZeile('gruppe', 'KG'), id: `${sorte}${von}`, werkstoff: 'PE1000', sorte, dickeVon: von, dickeBis: bis, staffel: [neueStufe('0', preis)], ...mehr })
 const LISTE = [zeile('REIN', '20', '30', '6,80'), { ...neueZeile('artikel', 'KG'), artikel: '40000001' }, zeile('REIN', '1', '19,9', '7,40'), zeile('Schwarz', '20,0', '30', '4,90')]
@@ -51,4 +51,9 @@ describe('Matrix eines Preisblatts', () => {
     expect([zelle(zeilen, reihe(0), duenn), zelle(zeilen, reihe(0), dick), zelle(zeilen, reihe(1), duenn), zelle(zeilen, reihe(1), dick)].map((z) => z?.staffel[0]?.preis)).toEqual(['7,50', '6,90', '5,00', '4,90'])
     expect(ausserhalb).toBe(1)
   })
+})
+
+it('eingefügte Werte, die 1.250 oder 1,25 heißen können, werden genannt; echte Schreibweisen nicht', () => {
+  expect(mehrdeutige([['1.250', '6,80'], ['1.250,00', '0.125']])).toEqual(['1.250'])
+  expect(mehrdeutige([['1250', '1.250.000'], ['', 'x']])).toEqual([])
 })

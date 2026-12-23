@@ -22,7 +22,7 @@ import type {
   Zeitbezug,
 } from './api'
 import { formatDate } from './datum'
-import { feldwert, parseNumber, preiswert } from './format'
+import { feldwert, parseNumber, preiswert, zahlmeldung } from './format'
 import type { Teilauswahl, Zuschnittform } from './kalkulationsteil'
 import { matZeile, matZuAuftrag, type MatZeile } from './materialFormular'
 
@@ -443,7 +443,7 @@ export function formularZuAuftrag(f: KalkulationsFormular, formen: readonly Zusc
       return 0
     }
     const n = parseNumber(text)
-    if (Number.isNaN(n)) fehler[schluessel] = `${name}: keine Zahl.`
+    if (Number.isNaN(n)) fehler[schluessel] = `${name}: ${zahlmeldung(text, 'keine Zahl.')}`
     return n
   }
   const ganz = (schluessel: string, text: string, name: string, leerErlaubt = true): number => {
@@ -597,16 +597,18 @@ export function uebernimmTeil(f: KalkulationsFormular, t: Teilauswahl, vorher: T
   }
 }
 
+const istMenge = (n: number) => Number.isInteger(n) && n > 0
+
 /** Höchstens zehn ganze Mengen; Meldung oder null. */
 export function staffelfehler(text: string): string | null {
   const teile = text.split(/[\s;,]+/).filter(Boolean)
-  if (teile.some((t) => !/^\d[\d.]*$/.test(t) || Number(t.replace(/\./g, '')) <= 0)) return 'Staffelmengen: nur ganze Zahlen, z. B. 50 200 500.'
-  return new Set(teile.map((t) => Number(t.replace(/\./g, '')))).size > 10 ? 'Höchstens 10 Staffelmengen.' : null
+  if (teile.some((t) => !istMenge(parseNumber(t)))) return 'Staffelmengen: nur ganze Zahlen, z. B. 50 200 500.'
+  return new Set(teile.map(parseNumber)).size > 10 ? 'Höchstens 10 Staffelmengen.' : null
 }
 
 /** Staffel-Eingabe „50 200 500“ oder „50; 200; 500“ → aufsteigende, eindeutige ganze Zahlen > 0 (höchstens 10). */
 export function parseStaffel(text: string): number[] {
-  const zahlen = text.split(/[\s;,]+/).map((t) => Number(t.replace(/\./g, ''))).filter((n) => Number.isInteger(n) && n > 0)
+  const zahlen = text.split(/[\s;,]+/).map(parseNumber).filter(istMenge)
   return [...new Set(zahlen)].sort((a, b) => a - b).slice(0, 10)
 }
 

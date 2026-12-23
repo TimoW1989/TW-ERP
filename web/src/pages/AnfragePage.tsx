@@ -83,7 +83,7 @@ const LEERE_ZEILE = { zeichnungsnummer: '', index: '', bezeichnung: '', werkstof
  * und Bearbeiter. Strg+S sichert den Kopf, Strg+Enter übernimmt die Vorschau, F8 öffnet die nächste offene Position, Strg+B weist die gewählten Positionen zu,
  * F3 führt zur Liste.
  */
-export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: number | null; nurAnzeigen?: boolean; onOpen: (r: Route) => void }) {
+export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: number | null; nurAnzeigen?: boolean; onOpen: (r: Route, angelegt?: boolean) => void }) {
   const darf = useDarf()
   const ich = useIch()?.benutzer.id
   const pflegen = darf('kalkulation.anfrage.aendern') && !nurAnzeigen
@@ -259,7 +259,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
         melde(r, true)
         // Kopf und Positionen sind gesichert; was noch zuzuordnen ist, bleibt auf derselben Seite stehen.
         freigeben()
-        onOpen({ page: 'anfrage', nummer: r.anfrage.nummer })
+        onOpen({ page: 'anfrage', nummer: r.anfrage.nummer }, true)
         // Anschreiben und Mails waren schon zugeordnet; ihnen fehlte nur die Anfrage.
         const allgemein = rest.filter((d) => d.ziel === 'anfrage')
         if (allgemein.length > 0) await legeAb(r.anfrage, allgemein, true)
@@ -589,7 +589,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
               zeichnungen={lauf.dateien} onDatei={dateiWeg} onZuordnung={(felder, mitKopf) => void lies(vorschau?.text ?? '', felder, mitKopf)} onUebernehmen={() => void sichern(true)} onVerwerfen={verwerfe} />
           ) : null}
           {dateien.length > 0 && bearbeitbar ? <Dateizuordnung dateien={dateien} positionen={positionen} laeuft={dateilauf} vorAnlegen={mappe === null} setDateien={setDateien} onAblegen={() => void legeAb(mappe, dateien)} onVerwerfen={() => setDateien([])} /> : null}
-          <Kopfkarte form={form} aendern={aendere} onKunde={holeKundenvorgaben} fehler={fehler} personen={personen} preiseinheiten={vorgaben?.preiseinheiten ?? [1, 10, 100, 1000]} schemata={schemata} kundeFest={positionen.length > 0} nurLesen={!bearbeitbar} hinweis={herkunft} zugeklappt={positionen.length > 0} />
+          <Kopfkarte form={form} aendern={aendere} onKunde={holeKundenvorgaben} fehler={fehler} personen={personen} preiseinheiten={vorgaben?.preiseinheiten ?? [1, 10, 100, 1000]} schemata={schemata} kundeFest={positionen.length > 0} nurLesen={!bearbeitbar} hinweis={herkunft} zugeklappt={positionen.length > 0} anfrage={mappe?.id ?? null} />
           {mappe ? (
             <Card title="Positionen" id="card-an-positionen" actions={(
               <span className="tw-an-kopfzeile">

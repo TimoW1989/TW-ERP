@@ -81,7 +81,7 @@ public static partial class Aehnlichkeit
         // Gewinde und Toleranzen sind keine Außenmaße.
         var text = bezeichnung ?? "";
         return [.. Massangabe().Matches(text).SelectMany(m => Zahl().Matches(m.Value))
-            .Select(z => decimal.TryParse(z.Value.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var d) ? d : 0m).Where(d => d is > 0 and < 100_000).Take(3)];
+            .Select(z => decimal.TryParse(Tausender().Replace(z.Value, "$1$2").Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var d) ? d : 0m).Where(d => d is > 0 and < 100_000).Take(3)];
     }
 
     /// <summary>Schlechtestes Verhältnis der der Größe nach geordneten Maße; null ohne Maße oder bei verschiedener Anzahl.</summary>
@@ -110,6 +110,10 @@ public static partial class Aehnlichkeit
 
     [GeneratedRegex(@"^\d\.\d{4}$")]
     private static partial Regex Werkstoffnummer();
+
+    /// <summary>„2.000 × 1.000“ sind Meter, keine Millimeter: Der Punkt trennt hier Tausender wie überall.</summary>
+    [GeneratedRegex(@"^([1-9]\d{0,2})\.(\d{3})$")]
+    private static partial Regex Tausender();
 
     [GeneratedRegex(@"\d+(?:[.,]\d+)?")]
     private static partial Regex Zahl();

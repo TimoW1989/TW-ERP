@@ -3,6 +3,7 @@ import { ApiError, fehlertext } from '../../lib/api'
 import { sucheArtikelMitVorartikeln } from '../../lib/auswahlsuche'
 import { useDarf } from '../../lib/berechtigungen'
 import { formatDate } from '../../lib/datum'
+import { parseNumber, zahlmeldung } from '../../lib/format'
 import { adresszeile, entferneVorgabe, sichereTeil, type Partner, type Partnerstamm, type Vorgabe } from '../../lib/partner'
 import { hrefFor } from '../../lib/router'
 import { frageText } from '../../lib/rueckfrage'
@@ -84,10 +85,13 @@ function Vorgabedialog({ partner: p, vorgabe: v, stamm, onFertig, onAbbruch }: {
   const schalte = (wert: string) => setF((x) => ({ ...x, wert: (gewaehlt.includes(wert) ? gewaehlt.filter((w) => w !== wert) : [...gewaehlt, wert]).join(',') }))
   return (
     <Teildialog id="bp-vorgabe" titel={v ? `${v.artText} ändern` : 'Vorgabe hinzufügen'} text={v ? `Gilt ${v.herkunft}.` : undefined} onAbbruch={onAbbruch} onFertig={onFertig}
-      onSichern={() => sichereTeil(p, 'vorgaben', v?.id ?? null, {
+      onSichern={() => {
+        const falsch = d?.eingabe === 'Prozent' && f.wert.trim() && Number.isNaN(parseNumber(f.wert)) ? zahlmeldung(f.wert, 'Eine Zahl von 0 bis 100.') : null
+        return falsch ? Promise.reject(new ApiError(400, falsch, { wert: falsch })) : sichereTeil(p, 'vorgaben', v?.id ?? null, {
         art: f.art, wert: f.wert, zusatz: f.zusatz, quelle: f.quelle, gueltigAb: f.gueltigAb || null, version: v?.version ?? 0,
         lieferadresse: f.geltung === 'Lieferadresse' && f.lieferadresse ? Number(f.lieferadresse) : null, artikel: f.geltung === 'Artikel' ? f.artikel : null,
-      })}>
+        })
+      }}>
       {(fehler) => (
         <>
           <div className="tw-form-grid">

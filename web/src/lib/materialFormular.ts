@@ -1,7 +1,7 @@
 // Materialpositionen der Kalkulation als Formular: Texte wie eingegeben, Übernahme aus Artikel oder Werkstoff, Umwandlung in den Auftrag.
 // Gewicht, Aufrunden und Kosten rechnet immer der Server.
 import type { Detailauftrag, Materialposition } from './api'
-import { formatNumber, parseNumber, preiswert } from './format'
+import { formatNumber, parseNumber, preiswert, zahlmeldung } from './format'
 import type { Massfeld, Teilauswahl, Werkstoffauswahl, Zuschnittform } from './kalkulationsteil'
 
 export interface MatZeile {
@@ -121,7 +121,7 @@ export function matZuAuftrag(z: MatZeile, nummer: number, formen: readonly Zusch
       return null
     }
     const n = parseNumber(text)
-    if (Number.isNaN(n)) { fehler[`mat-${z.key}-${name}`] = `${wer}: ${titel} ist keine Zahl.`; return null }
+    if (Number.isNaN(n)) { fehler[`mat-${z.key}-${name}`] = `${wer}: ${zahlmeldung(text, `${titel} ist keine Zahl.`)}`; return null }
     return n
   }
   if (!z.bezeichnung.trim() && !z.material.trim()) fehler[`mat-${z.key}-material`] = `${wer}: Artikel oder Werkstoff fehlt.`

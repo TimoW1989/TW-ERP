@@ -1,7 +1,7 @@
 // Formular „Arbeitsplatz“: Texte im deutschen Zahlenformat ↔ ArbeitsplatzEingabe der API.
 // Die Feldnamen sind die JSON-Felder der API, damit Feldfehler des Servers (errors) direkt zuordenbar sind.
 import type { Arbeitsplatz, ArbeitsplatzEingabe } from './api'
-import { formatNumber, parseNumber } from './format'
+import { formatNumber, parseNumber, zahlmeldung } from './format'
 
 export interface ArbeitsplatzFormular {
   nummer: string
@@ -120,7 +120,7 @@ function zahl(text: string, feld: string, fehler: Feldfehler, key: keyof Arbeits
   if (text.trim() === '') return null // fehlt: meldet der Server mit seiner Regel
   const n = parseNumber(text)
   if (Number.isNaN(n)) {
-    fehler[key] = `${feld} muss eine Zahl sein, z. B. 1.234,56.`
+    fehler[key] = zahlmeldung(text, `${feld} muss eine Zahl sein, z. B. 1.234,56.`)
     return null
   }
   return n

@@ -7,11 +7,12 @@ import { Card } from '../Card'
 import { Field, fieldAria } from '../Field'
 import { Kundenname } from '../partner/Kundenname'
 import { Partnermarke } from '../partner/Partnermarke'
+import { Referenzhinweis } from './Referenzhinweis'
 
 const KOPFFELDER = ['kunde', 'kundenreferenz', 'eingang', 'angebotsfrist', 'wunschtermin', 'vertriebId', 'kalkulatorId', 'bemerkung'] as const
 
 /** Kopf der Anfrage und die Vorgaben, die für alle Positionen gelten, solange dort nichts anderes steht. */
-export function Kopfkarte({ form, aendern, onKunde, fehler, personen, preiseinheiten, schemata, kundeFest, nurLesen, hinweis, zugeklappt }: {
+export function Kopfkarte({ form, aendern, onKunde, fehler, personen, preiseinheiten, schemata, kundeFest, nurLesen, hinweis, zugeklappt, anfrage }: {
   form: Kopfformular
   aendern: (teil: Partial<Kopfformular>) => void
   /** Kunde fertig eingetragen (Feld verlassen): Vorgaben seiner letzten Anfrage holen. */
@@ -27,6 +28,8 @@ export function Kopfkarte({ form, aendern, onKunde, fehler, personen, preiseinhe
   hinweis: string | null
   /** Kopfdaten einklappen: Sie stehen schon unter der Überschrift, die Positionen sind wichtiger. */
   zugeklappt: boolean
+  /** Kennung der offenen Anfrage; null beim Anlegen. */
+  anfrage: string | null
 }) {
   const [auf, setAuf] = useState(false)
   const offen = !zugeklappt || auf || KOPFFELDER.some((k) => fehler[k])
@@ -59,7 +62,7 @@ export function Kopfkarte({ form, aendern, onKunde, fehler, personen, preiseinhe
                   )}
               </Field>
             </div>
-            <Field id="an-kundenreferenz" label="Kundenreferenz" error={fehler.kundenreferenz}>
+            <Field id="an-kundenreferenz" label="Kundenreferenz" error={fehler.kundenreferenz} extra={nurLesen ? null : <Referenzhinweis kunde={form.kunde} partner={form.partner} referenz={form.kundenreferenz} ausser={anfrage} />}>
               <input className="tw-input" maxLength={100} autoComplete="off" {...text('kundenreferenz')} />
             </Field>
             <Field id="an-eingang" label="Eingang" error={fehler.eingang}>
@@ -89,7 +92,7 @@ export function Kopfkarte({ form, aendern, onKunde, fehler, personen, preiseinhe
               <input className="tw-input" autoComplete="off" placeholder="z. B. 10 50 200" {...text('staffel', 'staffelmengen')} />
             </Field>
             <Field id="an-hauptmenge" label="Hauptmenge" unit="Stk" error={fehler.hauptmenge}>
-              <input className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" placeholder="kleinste" {...text('hauptmenge')} />
+              <input className="tw-input tw-input-end" inputMode="numeric" data-gruppiert autoComplete="off" placeholder="kleinste" {...text('hauptmenge')} />
             </Field>
             <Field id="an-preiseinheit" label="Preiseinheit" unit="Stk" error={fehler.preiseinheit}>
               <Auswahlliste id="an-preiseinheit" value={String(form.preiseinheit)} onChange={(e) => aendern({ preiseinheit: Number(e.target.value) })} eintraege={preiseinheiten.map((n) => ({ wert: String(n), text: formatNumber(n, 0) }))} />

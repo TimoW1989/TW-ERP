@@ -1,3 +1,4 @@
+import { zahlmeldung } from '../lib/format'
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { Anfrageabgleich } from '../components/artikel/Anfrageabgleich'
 import { Auswahlliste } from '../components/Auswahlliste'
@@ -404,7 +405,7 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
     setHalt(null)
     if (laeuft.length > 0) { setWartet(form); return }
     setWartet(null)
-    if (gewichtAus(form.gewichtKg) === undefined) { mitFehlerfokus(() => setFehler({ gewichtKg: 'Eine Zahl in kg, z. B. 1,41.' })); return }
+    if (gewichtAus(form.gewichtKg) === undefined) { mitFehlerfokus(() => setFehler({ gewichtKg: zahlmeldung(form.gewichtKg.replace(/\s*kg$/i, ''), 'Eine Zahl in kg, z. B. 1,41.') })); return }
     const berichtigung = vorartikel ? vorartikelBerichtigung(vorher, form, vorartikel.version) : null
     if (vorartikel && !berichtigung) { onSchliessen(); return }
     setSichert(true)

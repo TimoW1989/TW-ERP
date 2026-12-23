@@ -300,6 +300,7 @@ Browser-eigene Bedienelemente (`select`, `datalist`, `confirm`, `prompt`, `alert
 - **Zeitpunkte** vom Server (UTC) als Tag mit `formatTag(iso)`, nie `iso.slice(0, 10)`.
 - **Eingabetabelle mit Tasten** (`lib/tabellentasten.ts`): Zeilen mit `data-zeile`, Felder mit `data-spalte`; `zeilenrichtung(e)` und `feldInZeile` führen Enter
   und Pfeile, `fokussiere` markiert den Wert. Zahlenspalten: `th` mit `tw-end tw-th-eingabe`, Feld über die volle Spaltenbreite, dann stehen Kopf und Zahl übereinander.
+  Zahlen liest nur `parseNumber` (Punkt nur in echten Tausendergruppen), die Meldung am Feld macht `zahlmeldung`; beim Verlassen gruppiert `lib/zahlenfeld.ts` jedes Feld mit `inputMode="decimal"`, ganze Zahlen mit `data-gruppiert`.
   Breite Tabellen in `<div className="tw-tabelle-region">`: reicht der Platz nicht, scrollt nur die Tabelle.
 - **Aufklappen** im Formular mit `Anzeigeknopf` (`components/Anzeigeknopf.tsx`, geht auch im gesperrten `fieldset`) oder `details`. Abweichende Werte bleiben zugeklappt als
   Text sichtbar, ein Fehler im zugeklappten Teil klappt auf (sonst findet `mitFehlerfokus` das Feld nicht).
@@ -479,8 +480,8 @@ Invoke-RestMethod -Method Post http://localhost:5080/api/system/demo/zuruecksetz
 
 | Methode | Pfad | Antwort |
 |---|---|---|
-| GET | `/api/kalkulation/{id}/freigabevorschau` | was „Freigeben“ einschließt: die Kalkulation und ihre noch offenen Teile von unten nach oben, je Zeile mit Hindernissen (`kalkulation.kalkulation.freigeben`) |
-| POST | `/api/kalkulation/{id}/freigeben` | `{ version, teile? }` → Version freigegeben, die bisher freigegebene abgelöst, Ereignis `kalkulation.kalkulation.freigegeben`; Hindernisse (Artikel, Index, Altbestand) → 400 am Feld. `teile` (Id und Version aus der Vorschau) gibt noch offene Teile einer Baugruppe im selben Zug mit frei; weicht der Stand ab → 409 (`kalkulation.kalkulation.freigeben`) |
+| GET | `/api/kalkulation/{id}/freigabevorschau` | was „Freigeben“ einschließt: die Kalkulation und ihre noch offenen Teile von unten nach oben, je Zeile mit Hindernissen und Warnungen (`kalkulation.kalkulation.freigeben`) |
+| POST | `/api/kalkulation/{id}/freigeben` | `{ version, teile?, grund? }` → Version freigegeben, die bisher freigegebene abgelöst, Ereignis `kalkulation.kalkulation.freigegeben`; weicht der Werkstoff von Position oder Artikel ab, ist `grund` Pflicht (400) und steht in den Änderungen; Hindernisse (Artikel, Index, Altbestand) → 400 am Feld. `teile` (Id und Version aus der Vorschau) gibt noch offene Teile einer Baugruppe im selben Zug mit frei; weicht der Stand ab → 409 (`kalkulation.kalkulation.freigeben`) |
 | POST | `/api/kalkulation/{id}/verwerfen` | `{ version, grund }`; nur in Arbeit (`kalkulation.kalkulation.freigeben`) |
 | POST | `/api/kalkulation/{id}/neue-version` | `{ version, grund }` → 201, Kopie aller Eingaben mit ihrem Stand; schon eine in Arbeit → 409 (`kalkulation.kalkulation.aendern`) |
 | GET | `/api/kalkulation/teile?suche=` \| `?nummer=` | Artikel als Teil oder Einsatzmaterial: Indizes, Werkstoff, Zerspanungsgruppe, Dichte, Stückgewicht, Form, Maße, Zahl der Kalkulationen |
@@ -493,7 +494,7 @@ Invoke-RestMethod -Method Post http://localhost:5080/api/system/demo/zuruecksetz
 | POST | `/api/kalkulation/fremdleistungen/vorschlag` | Art und Bedarf → gültige Preise, der günstigste zuerst, mit Rechenweg und Hinweis, wenn bei anderen Staffelmengen ein anderer günstiger ist |
 | GET/POST | `/api/kalkulation/fremdleistungen/oberflaeche` | Oberfläche laut Zeichnung → passende Fremdleistungen; POST merkt, ob der Vorschlag angenommen wurde |
 | GET/POST/PUT/DELETE | `/api/kalkulation/arbeitsgangfolgen[/{id}]` | KA14: Folgen ohne Sätze und Preise; Lesen `kalkulation.kalkulation.sehen`, Pflege `kalkulation.arbeitsgangfolge.aendern` |
-| POST, GET | `/api/kalkulation/aehnlich`, `/{id}/kopie` | Ähnlichteile mit Punkten und Gründen; Arbeitsgänge und Material eines Teils mit heutigen Sätzen und Preisen |
+| POST, GET | `/api/kalkulation/aehnlich`, `/{id}/kopie` | Ähnlichteile mit Punkten und Gründen; Arbeitsgänge und Material eines Teils mit heutigen Sätzen und Preisen; mit `?anfrageposition=` oder `?artikel=` in dessen Werkstoff und Maßen, `pruefen` nennt, was anzusehen ist |
 | POST | `/api/kalkulation/oberflaeche` | `{ form: Quader \| Rund, laenge, breite, hoehe, durchmesser, innendurchmesser }` → m² mit Rechenweg |
 | GET | `/api/material/artikel/{id}/indizes/verwendung` | offene Vorgänge anderer Module mit ihrem Index (`IIndexverwendung`) |
 
@@ -545,6 +546,7 @@ löscht nur Text.
 |---|---|---|
 | GET | `` , `/{nummer}`, `/{nummer}/staffel`, `/{nummer}/staffel.csv` | Liste (`status`, `nurMeine`, `suche`), Mappe, Staffelübersicht, Export; nur Preise, nie Kosten |
 | GET | `/vorgaben?kunde=`, `/zustaendige`, `/{id}/aenderungen`, `/{id}/positionen/{pid}/aenderungen` | Mengen der letzten Anfrage und Gründe; Personen; Protokoll |
+| GET | `/gleiche-referenz?kunde=&partner=&referenz=&ausser=` | höchstens drei Anfragen desselben Kunden mit derselben Kundenreferenz, neueste zuerst; Groß-/Kleinschreibung und Leerzeichen zählen nicht |
 | POST | `/einlesen` | Text aus Zwischenablage oder CSV → Spalten und `Positionszeile`n; sichert nichts |
 | POST | `/pruefen` | Zeilen → Befund, Fehler je Feld, bekannter Artikel und letzte Kalkulation; sichert nichts |
 | POST | `` , `/{id}/positionen` | Anfrage mit Zeilen bzw. weitere Zeilen; ganz oder gar nicht, wiederholbar ohne Dublette; `dateien` (`{ eingang, zeile }`) hängen danach am Index ihres Teils, auch bei übersprungenen Zeilen; was sich nicht ablegen lässt, steht in `nichtAbgelegt` |

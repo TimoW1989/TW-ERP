@@ -36,7 +36,7 @@ import { meldeNachWechsel } from '../lib/seitenmeldung'
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
 
 /** Werkstoff anlegen (MW01) bzw. ändern (MW02). Strg+S sichert, F3 führt zur Liste. */
-export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | null; vorlage?: string; onOpen: (r: Route) => void }) {
+export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | null; vorlage?: string; onOpen: (r: Route, angelegt?: boolean) => void }) {
   const darf = useDarf()
   const neu = nummer === null
   const nurLesen = !darf(neu ? 'material.werkstoff.anlegen' : 'material.werkstoff.aendern')
@@ -128,7 +128,7 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
           ? `Dichte ${zahlText(x.dichteGcm3)} g/cm³: die berechneten Umrechnungen von ${x.anzahlArtikel} Artikeln ohne eigene Dichte sind neu gerechnet.`
           : `Dichte ${zahlText(x.dichteGcm3)} g/cm³.`,
       })
-      if (!w) onOpen({ page: 'werkstoff', nummer: x.nummer })
+      if (!w) onOpen({ page: 'werkstoff', nummer: x.nummer }, true)
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         setMeldung({ tone: 'negative', title: 'Nicht gesichert: Konflikt.', text: e.message, neuLaden: true })

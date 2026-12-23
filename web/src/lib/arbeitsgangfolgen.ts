@@ -1,6 +1,6 @@
 // Arbeitsgangfolgen (KA14) und Ähnlichteile: Arbeitsgänge in eine Kalkulation übernehmen, statt sie einzeln einzugeben.
 import { anfrage, type Aenderung, type Kalkulationsauftrag, type Versionsstatus, type Zeitbezug } from './api'
-import { parseNumber } from './format'
+import { parseNumber, zahlmeldung } from './format'
 import { feldwert, formularAusAuftrag, istLeereZeile, leereAgZeile, leererFremdarbeitsgang, waehleArbeitsplatz, type AgZeile, type Feldfehler, type Stamm } from './kalkulationFormular'
 
 const G = '/api/kalkulation/arbeitsgangfolgen'
@@ -53,7 +53,7 @@ export function folgeAusZeilen(zeilen: readonly AgZeile[]): { zeilen: Folgenzeil
   const zahl = (z: AgZeile, feld: string, text: string, was: string, leer: number | null): number | null => {
     if (!text.trim()) return leer
     const n = parseNumber(text)
-    if (Number.isNaN(n)) fehler[`ag-${z.key}-${feld}`] = `Arbeitsgang ${z.nummer}: ${was} ist keine Zahl.`
+    if (Number.isNaN(n)) fehler[`ag-${z.key}-${feld}`] = `Arbeitsgang ${z.nummer}: ${zahlmeldung(text, `${was} ist keine Zahl.`)}`
     return n
   }
   const neu = zeilen.filter((z) => !istLeereZeile(z)).map((z): Folgenzeile => {
@@ -92,11 +92,15 @@ export interface Aehnlichteil {
   /** Position in derselben Anfrage. */
   position: number | null
 }
-export interface Aehnlichkopie { nummer: number; versionsnummer: number; bezeichnung: string; abweichungen: string[]; auftrag: Kalkulationsauftrag }
+export interface Aehnlichkopie { nummer: number; versionsnummer: number; bezeichnung: string; abweichungen: string[]; auftrag: Kalkulationsauftrag; /** Material: was nicht vom eigenen Teil stammt oder noch fehlt. */ pruefen: string[] }
 export interface Aehnlichkeitsanfrage { artikel: string | null; bezeichnung?: string | null; kunde?: string | null; werkstoff?: string | null; gewichtKg?: number | null; anfrageposition?: string | null }
 
 export const getAehnliche = (e: Aehnlichkeitsanfrage, signal?: AbortSignal) => anfrage<Aehnlichteil[]>('POST', '/api/kalkulation/aehnlich', e, signal)
-export const getKopie = (id: string, signal?: AbortSignal) => anfrage<Aehnlichkopie>('GET', `/api/kalkulation/${id}/kopie`, undefined, signal)
+/** Mit Ziel gehört das Material der Kopie zu diesem Teil: Sein Werkstoff und seine Maße haben Vorrang. */
+export const getKopie = (id: string, ziel: { anfrageposition?: string; artikel?: string } = {}) => {
+  const q = new URLSearchParams(Object.entries(ziel).filter(([, v]) => v)).toString()
+  return anfrage<Aehnlichkopie>('GET', `/api/kalkulation/${id}/kopie${q ? `?${q}` : ''}`)
+}
 
 /** Arbeitsgänge eines ähnlichen Teils: Ein Detail kommt zum Anpassen mit (F6), seine Zeit gilt für das andere Teil und zählt hier als geschätzt. */
 export const zeilenAusKopie = (k: Aehnlichkopie): AgZeile[] => formularAusAuftrag(k.auftrag).arbeitsgaenge.map((z) => (z.detail ? { ...z, zeitenUebersteuert: true } : z))

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ApiError, fehlertext, type Bausteineingabe } from '../../lib/api'
 import { useDarf } from '../../lib/berechtigungen'
-import { formatNumber, parseNumber } from '../../lib/format'
+import { formatNumber, parseNumber, zahlmeldung } from '../../lib/format'
 import { feldwert, type AgZeile } from '../../lib/kalkulationFormular'
 import { frageText } from '../../lib/rueckfrage'
 import { berechneKostenbaustein, createKostenbausteinvorlage, getKostenbausteinvorlagen, OBERFLAECHE, type Bausteinergebnis, type Kostenbausteininfo, type Kostenbausteinvorlage } from '../../lib/unterteile'
@@ -57,7 +57,7 @@ export function Bausteindialog({ info, zeile, oberflaeche, onUebernehmen, onAbbr
   const fertig = e?.rechenbar === true && gerechnet?.stand === stand ? e : null
   const gruppen = useMemo(() => [...new Set(info.parameter.map((p) => p.gruppe))], [info])
   const setze = (name: string, wert: string) => setWerte((w) => ({ ...w, [name]: wert }))
-  const feldmeldung = (name: string) => (ungueltig.includes(name) ? 'Keine Zahl.' : (werte[name] ?? '').trim() ? e?.meldungen.find((m) => m.schwere === 'Fehler' && m.parameter === name)?.text : undefined)
+  const feldmeldung = (name: string) => (ungueltig.includes(name) ? zahlmeldung(werte[name], 'Keine Zahl.') : (werte[name] ?? '').trim() ? e?.meldungen.find((m) => m.schwere === 'Fehler' && m.parameter === name)?.text : undefined)
   const offen = e?.meldungen.filter((m) => !(m.parameter && feldmeldung(m.parameter))) ?? []
 
   const waehle = (id: string) => {

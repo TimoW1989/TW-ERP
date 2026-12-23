@@ -8,7 +8,7 @@ import { StatusBadge } from '../components/StatusBadge'
 import { ApiError, anfrage, fehlertext, type Aenderung } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { mitFehlerfokus } from '../lib/fokus'
-import { formatCurrency, formatNumber, parseNumber } from '../lib/format'
+import { formatCurrency, formatNumber, parseNumber, zahlmeldung } from '../lib/format'
 import { zahlText } from '../lib/material'
 import { betrag, BETRAG_FEHLER, deleteBedingung, getBedingungen, getPartnereinstellung, sichereBedingung, updatePartnereinstellung, type Bedingung, type Feldfehler, type Partnereinstellung } from '../lib/partner'
 import { bestaetige } from '../lib/rueckfrage'
@@ -108,7 +108,7 @@ function Mindestwertkarte({ pflegen }: { pflegen: boolean }) {
   const sichern = async () => {
     if (!e) return
     const n = parseNumber(text)
-    if (!text.trim() || Number.isNaN(n)) { mitFehlerfokus(() => setFehler(BETRAG_FEHLER)); return }
+    if (!text.trim() || Number.isNaN(n)) { mitFehlerfokus(() => setFehler(zahlmeldung(text, BETRAG_FEHLER))); return }
     try {
       const x = await updatePartnereinstellung({ mindestauftragswertEuro: n, version: e.version })
       setE(x)
@@ -154,7 +154,7 @@ function Bedingungsdialog({ art, b, onFertig, onAbbruch }: { art: Bedingung['art
     const falsch: Record<string, string> = {}
     for (const k of ['tageNetto', 'skontoProzent', 'skontoTage'] as const) {
       const n = f[k].trim() ? parseNumber(f[k]) : null
-      if (n !== null && (Number.isNaN(n) || (k !== 'skontoProzent' && !Number.isInteger(n)))) falsch[k] = 'Bitte eine Zahl angeben.'
+      if (n !== null && (Number.isNaN(n) || (k !== 'skontoProzent' && !Number.isInteger(n)))) falsch[k] = zahlmeldung(f[k], 'Bitte eine Zahl angeben.')
       zahlen[k] = n
     }
     if (Object.keys(falsch).length > 0) { mitFehlerfokus(() => setFehler(falsch)); return }

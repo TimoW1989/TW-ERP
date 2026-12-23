@@ -98,6 +98,7 @@ internal static class AnfrageEndpunkte
         g.MapGet("/{nummer:int}/staffel", Staffel).Berechtigung(KalkulationBerechtigungen.AnfrageSehen);
         g.MapGet("/{nummer:int}/staffel.csv", StaffelCsv).Berechtigung(KalkulationBerechtigungen.AnfrageSehen);
         g.MapGet("/vorgaben", Vorgaben).Berechtigung(KalkulationBerechtigungen.AnfrageSehen);
+        g.MapGet("/gleiche-referenz", GleicheReferenz).Berechtigung(KalkulationBerechtigungen.AnfrageSehen);
         g.MapGet("/zustaendige", Zustaendige).Berechtigung(KalkulationBerechtigungen.AnfrageSehen);
         g.MapGet("/{id:guid}/aenderungen", Aenderungen).Berechtigung(KalkulationBerechtigungen.AnfrageSehen);
         g.MapGet("/{id:guid}/positionen/{position:guid}/aenderungen", Positionsaenderungen).Berechtigung(KalkulationBerechtigungen.AnfrageSehen);
@@ -170,6 +171,28 @@ internal static class AnfrageEndpunkte
         var letzte = k is null ? null : await db.Anfragen.AsNoTracking().Where(a => a.Kunde == k).OrderByDescending(a => a.Nummer).FirstOrDefaultAsync(ct);
         return Results.Ok(new Anfragevorgaben(letzte is null ? new([1], 1, 1, null) : new(AnfrageEintrag.Mengen(letzte.Staffelmengen), letzte.Hauptmenge, letzte.Preiseinheit, null), letzte?.Nummer,
             Rechenkern.Preiseinheiten, Positionsregeln.Rueckfragegruende, Positionsregeln.Ablehnungsgruende, Positionsregeln.Abschlussgruende, Verfahrensvorschlag.Alle));
+    }
+
+    /// <summary>
+    /// Anfragen desselben Kunden mit derselben Kundenreferenz, die neuesten zuerst; Groß-/Kleinschreibung und Leerzeichen zählen nicht. Nur ein Hinweis: Dieselbe Referenz darf mehrfach vorkommen.
+    /// </summary>
+    private static async Task<IResult> GleicheReferenz(string? kunde, string? partner, string? referenz, Guid? ausser, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
+    {
+        var gesucht = string.Concat((referenz ?? "").Where(z => !char.IsWhiteSpace(z)));
+        var (name, nummer) = (Materialstamm.Leer(kunde), Materialstamm.Leer(partner));
+        if (gesucht.Length == 0 || (name is null && nummer is null))
+        {
+            return Results.Ok(Array.Empty<Referenztreffer>());
+        }
+        List<string> nummern = nummer is null ? [] : dienste.GetService<IKundenAuskunft>() is { } stamm && await stamm.LesenAsync(nummer, ct) is { } k ? [nummer, k.Nummer, .. k.FruehereNummern] : [nummer];
+        // ILIKE ohne Platzhalter: gleich bis auf Groß- und Kleinschreibung.
+        static string Woertlich(string text) => Suchtext.Muster(text)[1..^1];
+        var (referenzmuster, namensmuster) = (Woertlich(gesucht), Woertlich(name ?? ""));
+        // Mit Partnernummer zählt der Name nur bei Anfragen, die noch keinem Partner zugeordnet sind.
+        return Results.Ok(await db.Anfragen.AsNoTracking()
+            .Where(a => a.Id != ausser && a.Kundenreferenz != null && EF.Functions.ILike(a.Kundenreferenz.Replace(" ", "").Replace("\u00a0", ""), referenzmuster, "\\")
+                && ((a.Partner != null && nummern.Contains(a.Partner)) || ((a.Partner == null || nummern.Count == 0) && name != null && EF.Functions.ILike(a.Kunde, namensmuster, "\\"))))
+            .OrderByDescending(a => a.Nummer).Take(3).Select(a => new Referenztreffer(a.Nummer, a.Kundenreferenz!, a.Eingang, a.Status)).ToListAsync(ct));
     }
 
     private static async Task<IResult> Zustaendige(IServiceProvider dienste, CancellationToken ct) => Results.Ok((await PersonenAsync(dienste, ct)).Where(p => p.Vertrieb || p.Kalkulation));

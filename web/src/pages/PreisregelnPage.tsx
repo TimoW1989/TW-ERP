@@ -12,7 +12,7 @@ import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate, isoDate } from '../lib/datum'
 import { mitFehlerfokus } from '../lib/fokus'
-import { feldwert, parseNumber, preiswert } from '../lib/format'
+import { feldwert, parseNumber, preiswert, zahlmeldung } from '../lib/format'
 import { OBERFLAECHE } from '../lib/material'
 import {
   ABLAUF_TEXT, BASISWAHL, BEZUG_TEXT, deleteRegel, getPreiseinstellung, getPreiseinstellungAenderungen, getRegelAenderungen, getRegeln, gruppentext, MINDERMENGE_TEXT, PREISBASIS, regelstand, regelwert, RUNDUNG_TEXT,
@@ -124,7 +124,7 @@ function Einstellungskarte({ pflegen, mindestwert }: { pflegen: boolean; mindest
   const sichern = async () => {
     if (!e || laeuft) return
     const betrag = pauschale.trim() ? parseNumber(pauschale) : null
-    if (mitPauschale && (betrag === null || Number.isNaN(betrag))) { mitFehlerfokus(() => setFehler({ mindermengenpauschale: 'Bitte einen Betrag angeben.' })); return }
+    if (mitPauschale && (betrag === null || Number.isNaN(betrag))) { mitFehlerfokus(() => setFehler({ mindermengenpauschale: zahlmeldung(pauschale, 'Bitte einen Betrag angeben.') })); return }
     setLaeuft(true)
     try {
       uebernimm(await updatePreiseinstellung({ ...e, mindermengenpauschale: mitPauschale ? betrag : null }))
@@ -193,7 +193,7 @@ function Regeldialog({ r, onFertig, onAbbruch }: { r: Zuschlagsregel | null; onF
     const falsch: Record<string, string> = {}
     const zahl = (name: 'wert' | 'dickeVon' | 'dickeBis') => {
       const n = f[name].trim() ? parseNumber(f[name]) : null
-      if (n !== null && Number.isNaN(n)) falsch[name] = 'Bitte eine Zahl angeben.'
+      if (n !== null && Number.isNaN(n)) falsch[name] = zahlmeldung(f[name], 'Bitte eine Zahl angeben.')
       return n
     }
     const [wert, von, bis] = [zahl('wert'), zahl('dickeVon'), zahl('dickeBis')]

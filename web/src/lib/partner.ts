@@ -2,7 +2,7 @@
 // Felder ohne Feldrecht (Kontakte, Konditionen) fehlen in der Antwort.
 import { anfrage, type Aenderung } from './api'
 import { formatDate } from './datum'
-import { formatNumber, parseNumber } from './format'
+import { formatNumber, parseNumber, zahlmeldung } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
 import { zahlText } from './material'
 
@@ -291,7 +291,7 @@ export function partnerformularZuEingabe(f: PartnerFormular, version: number): {
   const lies = (text: string, feld: string, meldung: string): number | null => {
     if (!text.trim()) return null
     const n = parseNumber(text)
-    if (Number.isNaN(n)) fehler[feld] = meldung
+    if (Number.isNaN(n)) fehler[feld] = zahlmeldung(text, meldung)
     return n
   }
   const { rollen, betreuerId, sprache, steuerfall, ...rest } = f

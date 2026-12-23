@@ -57,7 +57,7 @@ const CHARGENSPALTEN = [{ kopf: 'Charge', mono: true }, { kopf: 'Artikel' }, { k
 const MASSFORMEN = new Set(['Platte', 'Blech', 'StangeRund', 'StangeVierkant', 'StangeSechskant', 'Flach', 'Rohr', 'RohrRechteck', 'Profil'])
 
 /** Charge anlegen (MSC1, optional aus einer Eltern-Charge), ändern (MSC2) oder anzeigen (MSC3). Strg+S sichert, Esc verwirft nach Rückfrage, F3 zur Liste. */
-export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: string | null; nurAnzeigen?: boolean; eltern?: string; onOpen: (r: Route) => void }) {
+export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: string | null; nurAnzeigen?: boolean; eltern?: string; onOpen: (r: Route, angelegt?: boolean) => void }) {
   const darf = useDarf()
   const neu = nummer === null
   const nurLesen = Boolean(nurAnzeigen) || !darf(neu ? 'material.charge.anlegen' : 'material.charge.aendern')
@@ -147,7 +147,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
       setFeldfehler({})
       setBefund(null)
       setMeldung({ tone: 'positive', title: `Charge ${x.nummer} ${c ? 'gesichert' : 'angelegt'}.`, text: `${kgText(x.masseKg)} · Rezyklatanteil ${prozentText(x.rezyklatAnteilProzent)}.` })
-      if (!c) onOpen({ page: 'charge', nummer: x.nummer })
+      if (!c) onOpen({ page: 'charge', nummer: x.nummer }, true)
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         setMeldung({ tone: 'negative', title: 'Nicht gesichert: Konflikt.', text: e.message, neuLaden: true })

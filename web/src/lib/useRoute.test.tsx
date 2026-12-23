@@ -2,6 +2,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { hrefFor, type Route } from './router'
 import { useUngesichert, verwirfUngesichertes } from './ungesichert'
 import { useRoute } from './useRoute'
 
@@ -10,10 +11,10 @@ afterEach(() => { cleanup(); verwirfUngesichertes(); window.location.hash = '' }
 /** Router mit einer Seite, deren „ungesichert“ der Test steuert. */
 function seite() {
   return renderHook(() => {
-    const [route, navigate, frage, vorVerlassen] = useRoute()
+    const [route, navigate, frage, vorVerlassen, folge] = useRoute()
     const [geaendert, setGeaendert] = useState(false)
     useUngesichert(geaendert)
-    return { route, navigate, frage, vorVerlassen, setGeaendert }
+    return { route, navigate, frage, vorVerlassen, folge, setGeaendert }
   })
 }
 
@@ -54,6 +55,65 @@ describe('useRoute', () => {
       window.dispatchEvent(new HashChangeEvent('hashchange'))
     })
     expect(result.current[0].page).toBe('launchpad')
+  })
+})
+
+describe('Seite neu aufbauen (Anlegen öffnet immer leer)', () => {
+  const ANLEGEN: Route[] = [
+    { page: 'kalkulation' }, { page: 'anfrage-anlegen' }, { page: 'arbeitsplatz-anlegen' }, { page: 'werkstoff-anlegen' }, { page: 'artikel-anlegen' }, { page: 'charge-anlegen' },
+    { page: 'betriebsmittel-anlegen' }, { page: 'schema-anlegen' }, { page: 'preisliste-anlegen' }, { page: 'angebot-anlegen' }, { page: 'partner-anlegen' },
+    { page: 'benutzer-detail', id: 'neu' }, { page: 'rolle', id: 'neu' },
+  ]
+  const folge = (r: { current: ReturnType<typeof useRoute> }) => r.current[4]
+
+  it.each(ANLEGEN.map((r) => [hrefFor(r), r] as const))('%s: bei jedem Aufruf neu, auch bei derselben Adresse', async (href, r) => {
+    const { result } = renderHook(() => useRoute())
+    act(() => result.current[1](r))
+    const erste = folge(result)
+    // Das nachlaufende hashchange desselben Aufrufs baut nicht noch einmal auf (Eingaben gingen verloren).
+    await act(async () => { await new Promise((f) => setTimeout(f, 20)) })
+    expect([window.location.hash, folge(result)]).toEqual([href, erste])
+    act(() => result.current[1](r))
+    expect(folge(result)).toBe(erste + 1)
+  })
+
+  it('nach dem Anlegen bleibt die Seite stehen; erneutes Anlegen, Zurück und ein anderer Satz bauen neu auf', async () => {
+    const { result } = renderHook(() => useRoute())
+    act(() => result.current[1]({ page: 'anfrage-anlegen' }))
+    const maske = folge(result)
+    act(() => result.current[1]({ page: 'anfrage', nummer: 1 }, true))
+    expect(folge(result)).toBe(maske)
+    act(() => result.current[1]({ page: 'anfrage-anlegen' }))
+    expect(folge(result)).toBe(maske + 1)
+    await act(async () => { await new Promise((f) => setTimeout(f, 20)) })
+    act(() => window.history.back())
+    await vi.waitFor(() => expect(result.current[0]).toEqual({ page: 'anfrage', nummer: 1 }))
+    expect(folge(result)).toBe(maske + 2)
+    act(() => window.history.back())
+    await vi.waitFor(() => expect(result.current[0]).toEqual({ page: 'anfrage-anlegen' }))
+    expect(folge(result)).toBe(maske + 3)
+    act(() => result.current[1]({ page: 'anfrage', nummer: 2 }))
+    expect(folge(result)).toBe(maske + 4)
+  })
+
+  it('andere Version desselben Satzes und dieselbe Liste bauen nicht neu auf', () => {
+    window.location.hash = '#/kalkulationen/12'
+    const { result } = renderHook(() => useRoute())
+    act(() => result.current[1]({ page: 'kalkulation-bearbeiten', nummer: 12, version: 1 }))
+    expect(folge(result)).toBe(0)
+  })
+
+  it('ungesicherte Eingaben: erneutes Anlegen fragt, „bleiben“ behält sie', () => {
+    window.location.hash = '#/anfrage-anlegen'
+    const { result } = seite()
+    act(() => result.current.setGeaendert(true))
+    act(() => result.current.navigate({ page: 'anfrage-anlegen' }))
+    expect([result.current.frage === null, result.current.folge]).toEqual([false, 0])
+    act(() => result.current.frage?.bleiben())
+    expect([result.current.frage, result.current.folge]).toEqual([null, 0])
+    act(() => result.current.navigate({ page: 'anfrage-anlegen' }))
+    act(() => result.current.frage?.verlassen())
+    expect(result.current.folge).toBe(1)
   })
 })
 

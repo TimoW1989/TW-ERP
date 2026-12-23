@@ -1,7 +1,7 @@
 // Kalkulationsschema als Daten (KS01–KS03): Texte der Bausteine, Formularzeilen wie eingegeben, Umwandlung in die
 // Schemazeilen des Servers und Prüfmeldungen je Feld. Die fachliche Prüfung (Zyklen, Kostenarten, Rollen) macht der Server.
 import type { Festbetragsbezug, Kostenart, Schemafehler, Schemarolle, Schemastatus, Schemazeilenvorgabe, Zeilentyp } from './api'
-import { formatNumber, parseNumber } from './format'
+import { formatNumber, parseNumber, zahlmeldung } from './format'
 
 export const ZEILENTYP_TEXT: Readonly<Record<Zeilentyp, string>> = {
   Kostenart: 'Kostenart',
@@ -176,7 +176,7 @@ export function zeilenZuVorgaben(zeilen: readonly SchemaZeileFormular[]): { zeil
       const schluessel = feldSchluessel(i, fest ? 'betragEuro' : 'satzProzent')
       wert = z.satz.trim() ? parseNumber(z.satz) : 0
       if (Number.isNaN(wert)) {
-        fehler[schluessel] = `Zeile ${z.nummer || i + 1}: ${fest ? 'Betrag' : 'Satz'} ist keine Zahl.`
+        fehler[schluessel] = `Zeile ${z.nummer || i + 1}: ${zahlmeldung(z.satz, `${fest ? 'Betrag' : 'Satz'} ist keine Zahl.`)}`
         wert = 0
       }
     }

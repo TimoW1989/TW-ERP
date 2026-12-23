@@ -50,6 +50,13 @@ describe('Preismatrix', () => {
     expect(stand[1]).toMatchObject({ mindestpreis: '50', staffel: [{ preis: '6,80' }, { ab: '100', preis: '6,20' }] })
     expect(screen.getByText('2 Stufen, mind. 50')).toBeTruthy()
   })
+  it('nennt eingefügte Werte, die mehrdeutig oder keine deutsche Zahl sind, und lässt sie stehen', () => {
+    render(<Probe start={START} />)
+    const ziel = feld('PE1000 REIN, 20–30 mm')
+    fireEvent(ziel, createEvent.paste(ziel, { clipboardData: { getData: () => '1.250\n0.016' } }))
+    expect(stand.map((z) => z.staffel[0]?.preis)).toEqual(['7,40', '1.250', '0.016'])
+    expect(screen.getByText(/„1\.250“ zählt als 1250, nicht als 1,250\. „0\.016“: Bitte Komma verwenden: 0,016\./)).toBeTruthy()
+  })
   it('fügt einen Block ein und nennt, was nicht passte', () => {
     render(<Probe start={START} />)
     const ziel = feld('PE1000 REIN, 20–30 mm')

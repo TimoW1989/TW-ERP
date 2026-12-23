@@ -59,7 +59,7 @@ export function Kalkulationskopf({ form, aendern, fehler, details, nurLesen, tei
     ),
     losgroesse: (
       <Field id="losgroesse" label="Losgröße" unit="Stk" number required error={fehler.losgroesse}>
-        <input id="losgroesse" className="tw-input tw-input-end" inputMode="numeric" aria-required="true" {...text('losgroesse')} {...fieldAria('losgroesse', fehler.losgroesse)} />
+        <input id="losgroesse" className="tw-input tw-input-end" inputMode="numeric" data-gruppiert aria-required="true" {...text('losgroesse')} {...fieldAria('losgroesse', fehler.losgroesse)} />
       </Field>
     ),
     staffel: (
@@ -94,7 +94,7 @@ export function Kalkulationskopf({ form, aendern, fehler, details, nurLesen, tei
     ),
     einstellteile: (
       <Field id="ka-einstellteile" label="Einstellteile je Los" unit="Stk" number hint="zum Einfahren, nicht verkauft" error={fehler.einstellteile}>
-        <input id="ka-einstellteile" className="tw-input tw-input-end" inputMode="numeric" {...text('einstellteile')} {...fieldAria('ka-einstellteile', fehler.einstellteile, 'hint')} />
+        <input id="ka-einstellteile" className="tw-input tw-input-end" inputMode="numeric" data-gruppiert {...text('einstellteile')} {...fieldAria('ka-einstellteile', fehler.einstellteile, 'hint')} />
       </Field>
     ),
     ausschuss: (

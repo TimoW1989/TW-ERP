@@ -630,3 +630,18 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Jedes ausgelieferte Paket Dritter hat seinen Lizenzhinweis; ein neues ohne Hinweis ist rot | `tools/lizenzen.test.mjs`, fertiges Paket: `freigabe.ps1`, `release.yml` |
 
 Ohne native Teile oder Schutz (möglich unter Linux) überspringen sich `LeseprozessTests` und `e2e/zeichnungen.spec.ts` mit Grund; unter Windows nie.
+
+## Release 2026.12.23: Fehler einer Testrunde zum ersten Arbeitstag
+
+| Kriterium | Test |
+| --- | --- |
+| Jede Anlegen-Transaktion öffnet leer: vom geöffneten Satz, mit und ohne `/n`, noch einmal auf derselben Seite, mit „Zurück“; Ungesichertes nur nach Rückfrage verloren | `e2e/anlegen.spec.ts`, `useRoute.test.tsx` |
+| Punkt nur in echten Tausendergruppen, sonst Meldung mit dem Vorschlag in Kommaschreibweise; Eingabe bleibt, gesichert wird nichts | `format.test.ts` (Eigenschaftstests), `e2e/zahlen.spec.ts` |
+| Nach dem Verlassen steht die Zahl gruppiert da; bloßes Durchlaufen ändert nichts; Nummern bleiben | `zahlenfeld.test.tsx`, `e2e/zahlen.spec.ts` |
+| Teileliste, Mindestauftragswert, Maße aus der Bezeichnung: dieselbe Regel; mehrdeutiges Gewicht wird mit beiden Lesarten genannt | `AnfrageTests` (mit FsCheck), `MindestwertTests`, `FolgenTests` |
+| Einfügen in die Preismatrix nennt mehrdeutige und ungültige Werte | `preismatrix.test.ts`, `Preismatrix.test.tsx` |
+| Kopie eines Ähnlichteils: Werkstoff und Maße der Position gehen vor, der Preis gehört zum richtigen Material (von Hand gerechnet), Unpassendes steht als zu prüfen da | `MaterialanpassungTests`, `SchnellkalkulationDatenbankTests`, `e2e/schnellkalkulation.spec.ts` „Kopie nimmt …“ |
+| Abweichender Werkstoff: Freigabe warnt und verlangt einen Grund, er steht in den Änderungen | wie oben |
+| VK33: Vorgabe „kein Rezyklat“ (Kunde oder Lieferadresse) warnt und nennt die Neuware; ohne Vorgabe unverändert | `PreiseDatenbankTests` „Kunde_ohne_Rezyklat…“, `e2e/preise.spec.ts` |
+| Gleiche Kundenreferenz beim selben Kunden: Hinweis mit Link, keine Sperre; Schreibweise und Leerzeichen egal | `AnfrageDatenbankTests` „Gleiche_Kundenreferenz…“, `e2e/anlegen.spec.ts` |
+| „Entgraten“ einzeilig bei 1024 bis 1707 px neben der Zeichnung | `e2e/schnellkalkulation.spec.ts` „kein Überlauf …“ |

@@ -190,3 +190,6 @@ internal static class AnfrageLeser
         return csv.Bytes();
     }
 }
+
+/// <summary>Vorhandene Anfrage mit derselben Kundenreferenz.</summary>
+public sealed record Referenztreffer(int Nummer, string Kundenreferenz, DateOnly Eingang, Anfragestatus Status);

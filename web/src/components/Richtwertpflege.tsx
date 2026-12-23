@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ApiError, getRichtwerte, updateRichtwert, type RichtwertAusgabe, type Richtwerttabelle, fehlertext } from '../lib/api'
-import { formatNumber, parseNumber } from '../lib/format'
+import { formatNumber, parseNumber, zahlmeldung } from '../lib/format'
 import { formularstand, useUngesichert } from '../lib/ungesichert'
 import { MessageStrip } from './MessageStrip'
 import { StatusBadge } from './StatusBadge'
@@ -40,7 +40,7 @@ export function Richtwertpflege({ technologie, tabelle, aendern, stand }: {
     if (!bearbeiten) return
     const werte = Object.fromEntries(tabelle.spalten.map((s) => { const t = bearbeiten.werte[s.name] ?? ''; return [s.name, t.trim() ? parseNumber(t) : null] }))
     if (Object.values(werte).some((w) => w !== null && Number.isNaN(w))) {
-      setMeldung({ ok: false, text: 'Nur Zahlen eintragen, z. B. 0,25.' })
+      setMeldung({ ok: false, text: zahlmeldung(Object.values(bearbeiten.werte).find((t) => t.trim() && Number.isNaN(parseNumber(t))), 'Nur Zahlen eintragen, z. B. 0,25.') })
       return
     }
     try {

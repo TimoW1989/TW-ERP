@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { hrefFor, parseHash, startRoute, type Route } from './router'
+import { hrefFor, istAnlegen, naechsteSeite, parseHash, startRoute, type Route, type Seitenstand } from './router'
 import { hatUngesichertes, verwirfUngesichertes } from './ungesichert'
 
 /** Startroute; ?t=KA03 wird zu #/kalkulationen umgeschrieben (Zurück-Taste und Lesezeichen bleiben sauber). */
@@ -45,9 +45,13 @@ export function verfolgeVerlauf(): void {
  * Aktuelle Route aus location.hash; navigate() setzt den Hash. Vor jedem Seitenwechsel mit ungesicherten Änderungen
  * (lib/ungesichert) steht die Rückfrage, auch bei Links und Zurück/Vorwärts im Browser; der dritte Wert zeigt sie an.
  * `vorVerlassen(aktion)` stellt dieselbe Frage vor anderen Aktionen (Abmelden, Mandant wechseln).
+ * Der letzte Wert zählt die Seitenaufrufe (naechsteSeite): App baut die Seite mit jedem neu auf. `navigate(r, true)` ruft nur die Seite, die den
+ * Satz eben angelegt hat; sie bleibt stehen.
  */
-export function useRoute(): [Route, (r: Route) => void, Verlassenfrage | null, (aktion: () => void) => void] {
-  const [route, setRoute] = useState<Route>(anfang)
+export function useRoute(): [Route, (r: Route, angelegt?: boolean) => void, Verlassenfrage | null, (aktion: () => void) => void, number] {
+  const [{ route, folge }, setSeite] = useState<Seitenstand>(() => ({ route: anfang(), folge: 0 }))
+  /** Adresse der gezeigten Seite: Das hashchange zu navigate kommt nach und ist kein weiterer Aufruf. */
+  const gezeigt = useRef<string | null>(null)
   /** Gewünschte Aktion; geprüft erst nach dem Rendern, wenn die Seite ihren Stand (z. B. „gerade gesichert“) gemeldet hat. */
   const [wunsch, setWunsch] = useState<{ aktion: () => void } | null>(null)
   const [frage, setFrage] = useState<{ aktion: () => void } | null>(null)
@@ -85,7 +89,10 @@ export function useRoute(): [Route, (r: Route) => void, Verlassenfrage | null, (
         return
       }
       merke()
-      setRoute(parseHash(window.location.hash))
+      const adresse = window.location.hash
+      if (adresse === gezeigt.current) return
+      gezeigt.current = adresse
+      setSeite((alt) => naechsteSeite(alt, parseHash(adresse)))
     }
     // Tab schließen, neu laden, fremde Adresse: Rückfrage des Browsers (Text legt der Browser fest).
     const onUnload = (e: BeforeUnloadEvent) => { if (hatUngesichertes()) e.preventDefault() }
@@ -97,15 +104,18 @@ export function useRoute(): [Route, (r: Route) => void, Verlassenfrage | null, (
     }
   }, [])
 
-  const navigate = useCallback((r: Route) => {
+  const navigate = useCallback((r: Route, angelegt = false) => {
     const href = hrefFor(r)
-    if (window.location.hash === href) setRoute(r)
-    else vorVerlassen(() => { window.location.hash = href; setRoute(r) })
+    const zeige = () => setSeite((alt) => naechsteSeite(alt, r, angelegt))
+    if (window.location.hash !== href) vorVerlassen(() => { window.location.hash = href; gezeigt.current = window.location.hash; zeige() })
+    // Anlegen noch einmal aufgerufen: leer von vorn, nach der Rückfrage zu ungesicherten Eingaben.
+    else if (istAnlegen(r)) vorVerlassen(zeige)
+    else zeige()
   }, [vorVerlassen])
 
   const verlassenfrage: Verlassenfrage | null = frage && {
     verlassen: () => { setFrage(null); verwirfUngesichertes(); frage.aktion() },
     bleiben: () => setFrage(null),
   }
-  return [route, navigate, verlassenfrage, vorVerlassen]
+  return [route, navigate, verlassenfrage, vorVerlassen, folge]
 }

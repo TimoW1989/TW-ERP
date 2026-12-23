@@ -1,7 +1,7 @@
 // Verkaufspreise (VK11–VK13, VK33, OVK1): Typen, Aufrufe und reine Formularfunktionen. Welcher Preis gilt, entscheidet nur der Server.
 import { anfrage, type Aenderung } from './api'
 import { isoDate } from './datum'
-import { feldwert, formatNumber, parseNumber, preiswert } from './format'
+import { feldwert, formatNumber, parseNumber, preiswert, zahlmeldung } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
 import type { Artikel } from './material'
 
@@ -121,7 +121,7 @@ export interface Preisliste extends Omit<PreislisteZeile, 'zeilen'> {
   version: number
 }
 
-export type Preishinweisart = 'KundenblattAbgelaufen' | 'StandardGuenstiger' | 'Waehrung' | 'Rundung' | 'KundeErsetzt' | 'Mindestpreis' | 'Zwischenstaerke' | 'AbtragGross' | 'Plattenformat' | 'ZuschlagFehlt'
+export type Preishinweisart = 'KundenblattAbgelaufen' | 'StandardGuenstiger' | 'Waehrung' | 'Rundung' | 'KundeErsetzt' | 'Mindestpreis' | 'Zwischenstaerke' | 'AbtragGross' | 'Plattenformat' | 'ZuschlagFehlt' | 'RezyklatVorgabe'
 export interface Preishinweis { art: Preishinweisart; text: string; warnung: boolean }
 export interface Preisherkunft { quelle: string; liste: string; version: number; zeile: number; text: string }
 export interface Preisangabe { betrag: number; ungerundet: number; preismenge: number; einheit: string; waehrung: string; positionswert: number; gewichtKg: number | null; herkunft: Preisherkunft; mindestpreis: number | null }
@@ -297,7 +297,7 @@ export function formularZuEingabe(f: PreislisteFormular, version: number): { ein
   const zahl = (wert: string, feld: string): number | null => {
     if (!wert.trim()) return null
     const n = parseNumber(wert)
-    if (Number.isNaN(n)) fehler[feld] = `„${wert.trim()}“ ist keine Zahl.`
+    if (Number.isNaN(n)) fehler[feld] = zahlmeldung(wert, `„${wert.trim()}“ ist keine Zahl.`)
     return Number.isNaN(n) ? null : n
   }
   const zeilennummern = f.zeilen.flatMap((z, i) => (istLeer(z) ? [] : [i]))

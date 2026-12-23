@@ -102,6 +102,7 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/kalkulation/anfragen/{nummer:int}/staffel"] = "eine Zeile je Position einer Anfrage, höchstens 500",
         ["/api/kalkulation/anfragen/{nummer:int}/staffel.csv"] = "eine Zeile je Position einer Anfrage, höchstens 500",
         ["/api/kalkulation/anfragen/vorgaben"] = EinObjekt,
+        ["/api/kalkulation/anfragen/gleiche-referenz"] = "höchstens drei Treffer, die neuesten zuerst",
         ["/api/kalkulation/anfragen/zustaendige"] = "Benutzer des Mandanten: " + KleinerStamm,
         ["/api/kalkulation/anfragen/{id:guid}/aenderungen"] = Protokoll,
         ["/api/kalkulation/anfragen/{id:guid}/positionen/{position:guid}/aenderungen"] = Protokoll,

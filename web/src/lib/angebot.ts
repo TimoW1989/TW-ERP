@@ -1,7 +1,7 @@
 // Angebote (VA21–VA23): Typen, Aufrufe und reine Formularfunktionen. Preise, Nachlass und Summe rechnet nur der Server; die Seite schickt den
 // Stand des Formulars an „rechnen“ und zeigt die Antwort. So kann keine zweite Rechnung abweichen.
 import { anfrage, type Aenderung } from './api'
-import { feldwert, formatNumber, parseNumber, preiswert } from './format'
+import { feldwert, formatNumber, parseNumber, preiswert, zahlmeldung } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
 
 const A = '/api/angebot/angebote'
@@ -294,7 +294,7 @@ export function formularZuEingabe(f: AngebotFormular, version: number): { eingab
   const zahl = (wert: string | null, feld: string): number | null => {
     if (!wert?.trim()) return null
     const n = parseNumber(wert)
-    if (Number.isNaN(n)) fehler[feld] = `„${wert.trim()}“ ist keine Zahl.`
+    if (Number.isNaN(n)) fehler[feld] = zahlmeldung(wert, `„${wert.trim()}“ ist keine Zahl.`)
     return Number.isNaN(n) ? null : n
   }
   const plaetze = f.positionen.flatMap((p, i) => (unberuehrt(p) ? [] : [i]))

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ApiError, fehlertext, type SchemaAuswahl } from '../../lib/api'
-import { fuehreSammelaenderungAus, mengenAus, schemaAus, zeigeSammelaenderung, type Anfragemappe, type Position, type Sammelaenderung, type Sammelpreis, type Sammelvorschau } from '../../lib/anfragen'
+import { fuehreSammelaenderungAus, ganz, mengenAus, schemaAus, zeigeSammelaenderung, type Anfragemappe, type Position, type Sammelaenderung, type Sammelpreis, type Sammelvorschau } from '../../lib/anfragen'
 import { useDarf } from '../../lib/berechtigungen'
 import { mitFehlerfokus } from '../../lib/fokus'
 import { formatNumber } from '../../lib/format'
@@ -36,7 +36,7 @@ export function Sammeldialog({ mappe, positionen, schemata, onFertig, onAbbruch 
   const sende = async () => {
     if (laeuft) return
     const staffel = mengenAus(f.staffel)
-    const haupt = f.hauptmenge.trim() ? Number(f.hauptmenge.trim().replace(/\./g, '')) : null
+    const haupt = f.hauptmenge.trim() ? ganz(f.hauptmenge) ?? 0 : null
     const offen: Record<string, string> = {}
     if (staffel === null) offen.staffelmengen = 'Nur ganze Zahlen, z. B. 10 50 200.'
     if (haupt !== null && !(Number.isInteger(haupt) && haupt > 0)) offen.hauptmenge = 'Eine ganze Zahl größer 0.'
@@ -64,7 +64,7 @@ export function Sammeldialog({ mappe, positionen, schemata, onFertig, onAbbruch 
             <input id="sa-staffel" className="tw-input" data-startfokus autoComplete="off" value={f.staffel} onChange={(e) => setze({ staffel: e.target.value })} {...fieldAria('sa-staffel', fehler.staffelmengen, 'hint')} />
           </Field>
           <Field id="sa-hauptmenge" label="Hauptmenge" unit="Stk" number error={fehler.hauptmenge} hint={`Anfrage: ${formatNumber(mappe.vorgabe.hauptmenge, 0)}`}>
-            <input id="sa-hauptmenge" className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" value={f.hauptmenge} onChange={(e) => setze({ hauptmenge: e.target.value })} {...fieldAria('sa-hauptmenge', fehler.hauptmenge, 'hint')} />
+            <input id="sa-hauptmenge" className="tw-input tw-input-end" inputMode="numeric" data-gruppiert autoComplete="off" value={f.hauptmenge} onChange={(e) => setze({ hauptmenge: e.target.value })} {...fieldAria('sa-hauptmenge', fehler.hauptmenge, 'hint')} />
           </Field>
           {darfSchema ? (
             <Field id="sa-schema" label="Kalkulationsschema" error={fehler.kalkulationsschema}>

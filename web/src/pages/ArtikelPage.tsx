@@ -20,7 +20,7 @@ import { useArtikelZu } from '../lib/auswahlsuche'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate, formatTag } from '../lib/datum'
 import { getMitgebracht, haeltAn, mitGrund, nimmMit, vergleicheMitgebracht, type Mitgebracht } from '../lib/dubletten'
-import { parseNumber } from '../lib/format'
+import { parseNumber, zahlmeldung } from '../lib/format'
 import {
   anzeigeEinheit,
   artikelformularAus,
@@ -620,7 +620,7 @@ function Proberechner({ basis, tabelle, stamm, artikel, vorschlagVon, vorschlagN
     const pm = parseNumber(preismenge)
     if (!Number.isFinite(w) || (p !== null && (!Number.isFinite(p) || !Number.isFinite(pm)))) {
       setErgebnis(null)
-      setFehler('Menge und Preis als Zahl eingeben, z. B. 2 oder 3,20.')
+      setFehler([wert, preis, preismenge].reduce((m, t) => zahlmeldung(t, m), 'Menge und Preis als Zahl eingeben, z. B. 2 oder 3,20.'))
       return
     }
     try {

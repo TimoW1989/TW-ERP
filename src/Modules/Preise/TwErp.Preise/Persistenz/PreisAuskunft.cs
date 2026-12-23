@@ -62,6 +62,10 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
         {
             return Kein(ohneKunde);
         }
+        if (kunde is not null && await RezyklatAsync(basis.Artikel, kunde.Nummer, anfrage.Stichtag, artikelstamm, ct) is { } rezyklat)
+        {
+            basis = basis with { Hinweise = [rezyklat, .. basis.Hinweise] };
+        }
         var ergebnis = await FindenAsync(anfrage, basis, kunde, ct);
         if (ergebnis is not { Preis: { } preis, Position: { } position })
         {
@@ -139,6 +143,42 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
             return (null, "Ohne das Modul Partner gibt es keine Kundenpreise.");
         }
         return await kundenstamm.LesenAsync(gefragt, ct) is { } kunde ? (kunde, null) : (null, $"Den Kunden {gefragt} gibt es nicht.");
+    }
+
+    /// <summary>
+    /// Passt die Ware zur Rezyklatvorgabe des Kunden? Die Vorgabe wählt und beurteilt das Modul Partner (Leitplanke F11), hier entsteht nur der Hinweis. null, wenn nichts zu beachten ist.
+    /// </summary>
+    private async Task<Preishinweis?> RezyklatAsync(Preisartikel ware, string kunde, DateOnly stichtag, IArtikelAuskunft artikelstamm, CancellationToken ct)
+    {
+        if (ware.Nummer.Length == 0)
+        {
+            // Nur die Dicke der Platte ist vorgegeben: Ob sie Neuware ist, weiß niemand.
+            return dienste.GetService<IKundenAuskunft>() is { } kunden && (await kunden.VorgabenAsync(new Kundenbezug(kunde, Stichtag: stichtag), ct)).FirstOrDefault(v => v.Art == Vorgabeart.Rezyklat) is { Wert: "Gesperrt" } v
+                && await WerkstoffAsync(ware.Werkstoff!, ct) is { Art: "Kunststoff" }
+                    ? new(Preishinweisart.RezyklatVorgabe, $"Vorgabe {v.Herkunft}: {v.WertText}. Ob die Platte Neuware ist, steht nicht fest; vor dem Angebot klären.", true)
+                    : null;
+        }
+        if (dienste.GetService<IKundenRezyklatpruefung>() is not { } pruefung)
+        {
+            return null;
+        }
+        var befund = await pruefung.PruefeArtikelAsync(new Kundenbezug(kunde, Artikel: ware.Nummer, Stichtag: stichtag), ct);
+        var grund = befund is { Zulaessig: false, Vorgabe: { } vorgabe } ? $"Vorgabe {vorgabe.Herkunft}: {vorgabe.WertText}. Artikel {ware.Nummer} enthält aber Rezyklat."
+            : befund is { Zulaessig: true, AnteilProzent: > 0, Hinweis: { } adresse } ? $"Artikel {ware.Nummer} enthält Rezyklat. {adresse}"
+            : null;
+        return grund is null ? null : new(Preishinweisart.RezyklatVorgabe, $"{grund} {await NeuwareAsync(ware, artikelstamm, ct)}", true);
+    }
+
+    private static async Task<string> NeuwareAsync(Preisartikel ware, IArtikelAuskunft artikelstamm, CancellationToken ct)
+    {
+        if (ware is not { Werkstoff: { } werkstoff, DickeMm: { } dicke })
+        {
+            return "Passende Neuware im Artikelstamm suchen.";
+        }
+        var platten = await artikelstamm.PlattenAsync(werkstoff, ct);
+        return Zuschnittregeln.Ersatz(platten.Select(AlsPlatte), dicke, ware.Oberflaeche == Zuschnittregeln.Pressblank, ware.Farbe) is { } p
+            ? $"Passende Neuware: {p.Nummer} {platten.First(a => a.Nummer == p.Nummer).Bezeichnung}."
+            : $"Im Artikelstamm gibt es keine Neuware aus {werkstoff} ab {Preistext.Menge(dicke, "MM")}.";
     }
 
     private async Task<IReadOnlyList<Zuschlagsregel>> RegelnAsync(List<string> kunden, CancellationToken ct) =>

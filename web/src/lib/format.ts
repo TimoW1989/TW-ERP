@@ -34,13 +34,29 @@ export function formatQuantity(value: number, unit = 'Stk'): string {
 }
 
 /**
- * Liest eine Zahl im deutschen Format: "1.234,56" → 1234.56, "50" → 50, "-3,5" → -3.5.
- * Tausenderpunkte sind nur in Dreiergruppen erlaubt. Ungültige Eingaben liefern NaN.
+ * Liest eine Zahl im deutschen Format: "1.234,56" → 1234.56, "50" → 50, "-3,5" → -3.5. Die eine Regel für alle Zahlenfelder:
+ * Ein Punkt (oder Leerzeichen) zählt nur als Tausendertrenner, also 1 bis 3 Ziffern, die erste nicht 0, dann Gruppen zu genau drei.
+ * Alles andere ("0.016", "2.5") ist NaN und wird abgewiesen, nie umgedeutet; die Meldung am Feld macht `zahlmeldung`.
  */
 export function parseNumber(text: string): number {
-  const s = text.replace(/[\s\u00A0\u202F]/g, '')
-  if (!/^-?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?$/.test(s)) return Number.NaN
-  return Number(s.replace(/\./g, '').replace(',', '.'))
+  const s = text.trim()
+  if (!/^-?(?:[1-9]\d{0,2}(?:\.\d{3})+|[1-9]\d{0,2}(?:[ \u00A0\u202F]\d{3})+|\d+)(?:,\d+)?$/.test(s)) return Number.NaN
+  return Number(s.replace(/[.\s]/g, '').replace(',', '.'))
+}
+
+/** Meldung zu einem Text, den `parseNumber` abweist: Bei einem Dezimalpunkt steht da, wie es richtig heißt, sonst `sonst`. */
+export function zahlmeldung(text: string | null | undefined, sonst: string): string {
+  const s = (text ?? '').trim()
+  if (!Number.isNaN(parseNumber(s))) return sonst
+  const komma = /^-?\d+\.\d+$/.test(s) ? s.replace('.', ',') : /^-?\d{1,3}(?:,\d{3})+\.\d+$/.test(s) ? gruppiert(s.replace(/,/g, '').replace('.', ',')) : null
+  return komma === null ? sonst : `Bitte Komma verwenden: ${komma}.`
+}
+
+/** Dieselbe Zahl mit Tausenderpunkten („1500“ → „1.500“), Nachkommastellen wie getippt; was keine Zahl ist, bleibt stehen. */
+export function gruppiert(text: string): string {
+  if (Number.isNaN(parseNumber(text))) return text
+  const [ganz = '', nach] = text.trim().replace(/[.\s]/g, '').split(',')
+  return ganz.replace(/^(-?)0+(?=\d)/, '$1').replace(/\B(?=(?:\d{3})+$)/g, '.') + (nach === undefined ? '' : `,${nach}`)
 }
 
 /**

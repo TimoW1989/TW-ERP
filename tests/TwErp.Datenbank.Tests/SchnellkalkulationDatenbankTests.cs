@@ -309,10 +309,13 @@ public sealed class SchnellkalkulationDatenbankTests(DatenbankFixture db) : ICla
 
     private static object Drehen(decimal te = 1m) => new { nummer = "0010", bezeichnung = "Drehen", arbeitsplatz = "2101", ruestzeitMin = 30, stueckzeitMin = te, maschinensatzEuro = 0 };
 
+    /// <summary>Ohne Arbeitsplatz: die Liste seiner Verwendungen prüft ein anderer Test.</summary>
+    private static object Fraesen() => new { nummer = "0010", bezeichnung = "Fräsen", ruestzeitMin = 30, stueckzeitMin = 2m, maschinensatzEuro = 60 };
+
     private static Task<JsonNode> Kalkuliere(HttpClient c, JsonNode mappe, int nr, decimal te = 1m, object[]? material = null)
     {
         var p = Pos(mappe, nr);
-        return Post(c, $"{K}?anfrageposition={T(p, "id")}", Auftrag(null, 50, new { artikel = T(p, "artikel"), index = T(p, "index") }, T(p, "bezeichnung"), Mengen, [Drehen(te)], material), HttpStatusCode.Created);
+        return Post(c, $"{K}?anfrageposition={T(p, "id")}", Auftrag(null, 50, new { artikel = T(p, "artikel"), index = T(p, "index") }, T(p, "bezeichnung"), Mengen, [material is null ? Drehen(te) : Fraesen()], material), HttpStatusCode.Created);
     }
 
     [DatenbankFact]
@@ -339,6 +342,56 @@ public sealed class SchnellkalkulationDatenbankTests(DatenbankFixture db) : ICla
         var kopie = await Get(c, $"{K}/{T(bester, "id")}/kopie");
         Assert.Equal(2m, D(Liste(kopie["auftrag"]!["arbeitsgaenge"])[0], "stueckzeitMin"));
         Assert.Empty(Liste(await Post(c, K + "/aehnlich", new { artikel = (string?)null })));
+    }
+
+    /// <summary>
+    /// Welle 42CrMo4 Ø50 × 140 aus der Kalkulation einer Welle C45 Ø60 × 183: Werkstoff, Maße und Richtpreis gehören danach zur Position. Von Hand:
+    /// π/4 × 5² cm² × 14 cm = 274,889 cm³ × 7,85 g/cm³ = 2,157 88 kg × 1,90 €/kg = 4,099 97 € je Stück, für 50 Stück 204,998 70 €
+    /// (die fremden Angaben hätten 4,061 75 kg × 1,35 €/kg = 5,483 36 € ergeben).
+    /// </summary>
+    [DatenbankFact]
+    public async Task Kopie_in_eine_Position_mit_eigenen_Angaben_nimmt_deren_Werkstoff_und_Masse()
+    {
+        using var c = await Kalkulator();
+        await Put(c, K + "/richtpreise/1.7225", new { preisEuro = 1.90m, stand = (string?)null, version = 0 });
+        var m = await Mappe(c, "Kopie GmbH",
+            new { zeichnungsnummer = "KO-1", index = "A", bezeichnung = "Welle abgesetzt Ø58 × 180", werkstoff = "C45", verfahren = "drehteil" },
+            new { zeichnungsnummer = "KO-2", index = "A", bezeichnung = "Welle Ø50 × 140", werkstoff = "42CrMo4+QT", verfahren = "drehteil" });
+        object[] fremd = [new { bezeichnung = "Vergütungsstahl", art = "Zuschnitt", werkstoff = "1.0503", form = "StangeRund", mass1 = 60, laenge = 183, dichteGcm3 = 7.85m, einheit = "KG", preisEuro = 1.35m, preisherkunft = "Richtpreis" }];
+        var vorlage = await Kalkuliere(c, m, 1, 2m, fremd);
+        var ziel = Pos(m, 2);
+
+        var kopie = await Get(c, $"{K}/{T(vorlage, "id")}/kopie?anfrageposition={T(ziel, "id")}");
+        var material = Assert.Single(Liste(kopie["auftrag"]!["materialpositionen"]));
+        Assert.Equal(("1.7225", "StangeRund", 50m, 140m, 1.90m), (T(material, "werkstoff"), T(material, "form"), D(material, "mass1"), D(material, "laenge"), D(material, "preisEuro")));
+        var pruefen = string.Join(" ", Liste(kopie["pruefen"]).Select(h => h.ToString()));
+        Assert.Contains("42CrMo4", pruefen, StringComparison.Ordinal);
+        Assert.Contains("Aufmaß", pruefen, StringComparison.Ordinal);
+
+        var k = await Post(c, $"{K}?anfrageposition={T(ziel, "id")}", Auftrag(null, 50, new { artikel = T(ziel, "artikel"), index = "A" }, "Welle", null, [Fraesen()], [material]), HttpStatusCode.Created);
+        var bedarf = Assert.Single(Liste(k["ergebnis"]!["material"]));
+        Assert.Equal(204.999m, decimal.Round(D(bedarf, "kostenJeLos"), 3));
+        Assert.Empty(Liste(k["fassung"]!["freigabewarnungen"]));
+        await Post(c, $"{K}/{T(k, "id")}/freigeben", new { version = I(k, "version") });
+
+        // Ohne Ziel bleibt die Kopie, wie sie war.
+        Assert.Equal("1.0503", T(Liste((await Get(c, $"{K}/{T(vorlage, "id")}/kopie"))["auftrag"]!["materialpositionen"])[0], "werkstoff"));
+    }
+
+    [DatenbankFact]
+    public async Task Freigabe_mit_anderem_Werkstoff_als_die_Position_verlangt_einen_Grund()
+    {
+        using var c = await Kalkulator();
+        var m = await Mappe(c, "Freigabe GmbH", new { zeichnungsnummer = "FW-1", index = "A", bezeichnung = "Welle Ø50 × 140", werkstoff = "42CrMo4", verfahren = "drehteil" });
+        object[] fremd = [new { bezeichnung = "Vergütungsstahl", art = "Zuschnitt", werkstoff = "1.0503", form = "StangeRund", mass1 = 60, laenge = 183, dichteGcm3 = 7.85m, einheit = "KG", preisEuro = 1.35m }];
+        var k = await Kalkuliere(c, m, 1, 1m, fremd);
+        var warnung = Assert.Single(Liste(k["fassung"]!["freigabewarnungen"])).ToString();
+        Assert.Contains("1.0503", warnung, StringComparison.Ordinal);
+        Assert.Contains("42CrMo4", warnung, StringComparison.Ordinal);
+        var pfad = $"{K}/{T(k, "id")}/freigeben";
+        Assert.NotNull((await Post(c, pfad, new { version = I(k, "version") }, HttpStatusCode.BadRequest))["errors"]!["grund"]);
+        await Post(c, pfad, new { version = I(k, "version"), grund = "Kunde hat C45 freigegeben" });
+        Assert.Contains("Kunde hat C45 freigegeben", (await Get(c, $"{K}/{T(k, "id")}/aenderungen")).ToJsonString(System.Text.Json.JsonSerializerOptions.Web), StringComparison.Ordinal);
     }
 
     // ---------- Anfragemappe: Zeiten und Sammeländerung ----------

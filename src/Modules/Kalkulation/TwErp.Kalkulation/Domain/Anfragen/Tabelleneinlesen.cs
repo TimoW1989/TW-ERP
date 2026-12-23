@@ -332,7 +332,7 @@ public static partial class Tabelleneinlesen
     [GeneratedRegex(@"^(ca\.? ?)?\d+([.,]\d+)? ?(kg|g)$|^\d+[.,]\d+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Gewichtsform();
 
-    [GeneratedRegex(@"^\d{1,3}(\.\d{3})*$|^\d+$|^\d+( ?/ ?\d+)+$|^\d+ ?(stk|st|stück|pcs)\.?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[1-9]\d{0,2}(\.\d{3})+$|^\d+$|^\d+( ?/ ?\d+)+$|^\d+ ?(stk|st|stück|pcs)\.?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Mengenform();
 
     /// <summary>Ohne Überschriften: Bedeutung aus dem Inhalt; Vorgabe der Reihenfolge ist Zeichnung, Index, Bezeichnung, Werkstoff.</summary>

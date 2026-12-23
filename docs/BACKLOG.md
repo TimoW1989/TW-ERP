@@ -410,6 +410,21 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Testrunde „erster Arbeitstag“ (23.12.), Vertrieb, Kalkulator, Leitung. Fünf Fehler behoben (siehe Erledigt, v2026.12.23). Offen:
+  - **Wichtig, Welle 7:** Ändert der Vertrieb die Mengen einer Anfrage, erreicht das den Kalkulator nicht. Er braucht eine Aufgabe, und die neuen Mengen gehören in seine Kalkulation.
+  - Übersicht für die Leitung: offen, überfällig, diese Woche fällig.
+  - Preisverlauf je Position; Nachlass je Position im Angebot.
+  - Hilfe im Programm; Belegnummern im Befehlsfeld öffnen den Beleg; ein sichtbarer Knopf „Anlegen“ in KA21.
+  - Werkstoffwarnung bei der Freigabe: Sie greift nur, wenn Position oder Artikel auf einen Werkstoff im Stamm führen; ein Text, den der Stamm nicht kennt, wird nicht verglichen.
+- Angebote aus Kundensicht (23.12., fünf PDF geprüft): rechnerisch richtig, aber keines ohne Rückfrage bestellbar. Offen, nach Schwere:
+  - Textbausteine je Sprache; eine fehlende Übersetzung hält das Ausgeben an.
+  - Zahlung, Skonto, Lieferbedingung, Verpackung und Nettohinweis immer drucken; Fehlendes vorher melden. Lieferzeit je Position oder einmal für alle.
+  - Alternativen und Staffeln als Wahl kennzeichnen; Einmalkosten als „einmalig, zu Position x“.
+  - Bezug auf Anfragenummer, Datum und Teilenummer des Kunden.
+  - Zuschnitt mit Stückzahl, Stückpreis und Toleranzen; Werkstoffzustand, Oberfläche und eindeutige Maße.
+  - Ansprechpartner mit Durchwahl und E-Mail; Schlusstext bei der Summe halten.
+  - PDF mit Sprachkennung, Strukturtags und Links; englische Fachbegriffe, Incoterm und BIC.
+  - Folgebelege: Bestellposition des Kunden, bestätigter Termin, geliefert und offen mit Charge, Leistungsdatum, Skonto als Datum.
 - Praxisrunde Welle 6 (23.12.), Administrator, Vertrieb, Kalkulator, AV: Telefon und zweite Bank in OX02 gepflegt; Anfrage mit zwei Teilen (C45, PE 1000) bis zum Angebots-PDF mit Staffel, Nachlass und Einmalkosten;
   die Platte 30000001 mit denselben Angaben noch einmal angelegt (hält an, verlangt einen Grund). Bildschirm und PDF gleich, Preise mit eigener Rechnung geprüft. Für den Vertrieb stand kein Kostenwert in Angebot, PDF,
   Protokoll, Kalkulation, Staffel oder Fehlermeldungen; dieselbe Suche findet die Werte beim Kalkulator.
@@ -422,8 +437,8 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   Gleich behoben: Wer in OBB8 tippte, bevor der Betrag geladen war, verlor die Eingabe. Nach der Freigabe einer neuen Preisliste stand noch „wirkt erst nach der Freigabe“ daneben. Die Freigabe eines schon
   abgelaufenen Zeitraums sagt das jetzt vorher. In der Baugruppe übernahm Tab nach einer getippten Nummer manchmal eine andere, neuere Kalkulation mit denselben Ziffern in der Bezeichnung.
   Der Demo-Reset ließ den Standard-Mindestauftragswert verstellt.
-  Offen: Die AV darf jede Kalkulation in Arbeit ändern und sieht Kosten und Preislisten (siehe „Meister“: Rechte der Rolle überdenken); am Kunden sieht sie den Mindestauftragswert zu Recht nicht. Ein T-Code, der auf
-  die schon offene Seite führt, lädt sie nicht neu. Der Beleg im Rahmen von OVT1 war im Testbrowser nicht zu sehen (eigenes Fenster geht), in Edge schon.
+  Offen: Die AV darf jede Kalkulation in Arbeit ändern und sieht Kosten und Preislisten (siehe „Meister“: Rechte der Rolle überdenken); am Kunden sieht sie den Mindestauftragswert zu Recht nicht.
+  Der Beleg im Rahmen von OVT1 war im Testbrowser nicht zu sehen (eigenes Fenster geht), in Edge schon.
 - Praxisrunde Welle 4 (23.12.), Vertrieb, Kalkulator, AV, Administrator: Anfrage nur aus sechs PDF, auf zwei Personen aufgeteilt, alle Teile in der Schnellkalkulation, Freitextkunden zugeordnet,
   Staffelübersicht exportiert. Läuft durch; Preise mit eigener Rechnung geprüft (Mindestpreis, Staffelgrenze genau bei 100 kg, m², zwei Lieferanten an einem Teil), alle gleich.
   Eingaben: Erfassen 27 Tasten und 2 Klicks für alle sechs, 4,5 Tasten je Teil (zuerst 34 bis 57); Aufteilen 18 Tasten; Kalkulieren 3 bis 5 Felder je Teil (zuerst 12 bis 24), mit Befehlen und Klicks 7,3 Eingaben.
@@ -849,6 +864,12 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-23 Fehler aus einer Testrunde zum ersten Arbeitstag; Release v2026.12.23. (1) KA21 und alle anderen Anlegen-Transaktionen öffnen immer leer, auch von einem geöffneten Satz und auf derselben
+  Seite; vorher überschrieb Strg+S die zuletzt angelegte Anfrage. Damit lädt ein T-Code auch die schon offene Seite neu. (2) Der Punkt zählt in jedem Zahlenfeld, beim Einfügen und in der Teileliste nur noch
+  als Tausendertrenner in echten Gruppen; „0.016“ wird am Feld gemeldet statt als 16 gelesen. (3) Die Kopie eines Ähnlichteils nimmt Werkstoff und Maße der eigenen Position; ein abweichender Werkstoff
+  verlangt bei der Freigabe einen Grund. (4) VK33 warnt, wenn der Kunde kein Rezyklat will, und nennt die Neuware. (5) KA21 zeigt Anfragen mit gleicher Kundenreferenz. „Entgraten“ steht in KA22 bei
+  1366 px in einer Zeile.
+- 2026-12-23 Wackler `listen.spec` „MM03: Suche und Filter“: Fehler im Test. Er las die Zeilen nach „Zurück“, bevor die neu geladene Liste da war; jetzt wartet er darauf.
 - 2026-12-23 Welle 6: Firmendaten, `preise` Paket 2, Verträge V, `angebot` Paket 1, Artikeldubletten; Release v2026.12.22.
 - 2026-12-23 Auswahllisten verloren, was vor dem Laden der Werte getippt wurde (Ursache des Umwegs in den Oberflächentests von VK33): Der Text bleibt jetzt stehen und wird zugeordnet, sobald die Werte da sind.
 - 2026-12-23 Wackler `aufgaben-startseite-light`: Gleich fällige Aufgaben standen in der Reihenfolge ihrer zufälligen Kennung. Jetzt entscheiden Aufgabe und Objekt.

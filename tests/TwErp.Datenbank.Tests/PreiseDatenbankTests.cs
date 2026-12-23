@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -121,6 +122,40 @@ public sealed class PreiseDatenbankTests(DatenbankFixture db, ITestOutputHelper 
 
     private static async Task<List<string>> Uebersicht(HttpClient c, string filter) =>
         [.. (await Get(c, $"{L}?groesse=200&{filter}")).Zeilen().Select(z => $"{z!["versionsnummer"]} {z["stand"]}")];
+
+    /// <summary>Demokunde 100001 hat „kein Rezyklat“, 100003 keine Vorgabe. Gewarnt wird, gesperrt nicht; der Preis bleibt derselbe.</summary>
+    [DatenbankFact]
+    public async Task Kunde_ohne_Rezyklat_bekommt_eine_Warnung_und_die_passende_Neuware()
+    {
+        using var vertrieb = Vertrieb();
+        async Task<List<string>> Warnungen(string? kunde, object frage, bool mitPreis = true)
+        {
+            var inhalt = JsonSerializer.SerializeToNode(frage)!;
+            inhalt["kunde"] = kunde;
+            var e = await Post(vertrieb, Auskunft, inhalt);
+            Assert.True(!mitPreis || e["preis"] is not null, e.ToJsonString());
+            return [.. e["hinweise"]!.AsArray().Where(h => h!["art"]!.ToString() == "RezyklatVorgabe").Select(h => { Assert.True(h!["warnung"]!.GetValue<bool>()); return h["text"]!.ToString(); })];
+        }
+        object Artikel(string nummer, string einheit = "KG") => new { artikel = nummer, menge = 10m, einheit };
+        object Zuschnitt(string werkstoff, string sorte, decimal? platte = null) =>
+            new { menge = 2m, zuschnitt = new { werkstoff, sorte, laengeMm = 500m, breiteMm = 300m, staerkeMm = 20m, oberflaeche = "Gehobelt", ausgangsdickeMm = platte } };
+
+        var text = Assert.Single(await Warnungen("100001", Artikel("30000003"), mitPreis: false));
+        Assert.Contains("kein Rezyklat", text, StringComparison.Ordinal);
+        Assert.Contains("30000001", text, StringComparison.Ordinal);
+        Assert.Contains("30000001", Assert.Single(await Warnungen("100001", Artikel("40000001", "STK"), mitPreis: false)), StringComparison.Ordinal);
+        Assert.Contains("keine Neuware", Assert.Single(await Warnungen("100001", Zuschnitt("PE500", "Schwarz-Bunt"))), StringComparison.Ordinal);
+        // Platte nur als Dicke vorgegeben: Was sie ist, weiß niemand.
+        Assert.Contains("steht nicht fest", Assert.Single(await Warnungen("100001", Zuschnitt("PE1000", "REIN", 25m), mitPreis: false)), StringComparison.Ordinal);
+
+        Assert.Empty(await Warnungen("100001", Artikel("30000001")));
+        // 100002 nimmt nur an einer Lieferadresse kein Rezyklat: Das wird gesagt, weil die Auskunft die Adresse nicht kennt.
+        Assert.Contains("Lager Nord", Assert.Single(await Warnungen("100002", Artikel("30000003"), mitPreis: false)), StringComparison.Ordinal);
+        Assert.Empty(await Warnungen("100002", Artikel("30000001")));
+        Assert.Empty(await Warnungen("100003", Artikel("30000003"), mitPreis: false));
+        Assert.Empty(await Warnungen(null, Artikel("30000003"), mitPreis: false));
+        Assert.Empty(await Warnungen("100003", Zuschnitt("PE500", "Schwarz-Bunt")));
+    }
 
     [DatenbankFact]
     public async Task Eingaben_werden_am_Feld_gemeldet()

@@ -18,7 +18,7 @@ import {
   type Energiepreis,
 } from '../lib/betriebsmittel'
 import { formatDate, isoDate } from '../lib/datum'
-import { parseNumber } from '../lib/format'
+import { parseNumber, zahlmeldung } from '../lib/format'
 import { zahlText } from '../lib/material'
 import { hrefFor } from '../lib/router'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
@@ -71,8 +71,8 @@ export function EnergiepreisePage() {
     const menge = parseNumber(form.preismenge)
     const fehler: Record<string, string> = {}
     if (!form.gueltigAb) fehler.gueltigAb = 'Das Datum „gültig ab“ fehlt.'
-    if (!Number.isFinite(betrag)) fehler.energiepreisEuro = 'Der Preis ist keine Zahl, z. B. 0,24.'
-    if (!Number.isFinite(menge)) fehler.preismenge = 'Die Preismenge ist keine Zahl, z. B. 1.'
+    if (!Number.isFinite(betrag)) fehler.energiepreisEuro = zahlmeldung(form.energiepreisEuro, 'Der Preis ist keine Zahl, z. B. 0,24.')
+    if (!Number.isFinite(menge)) fehler.preismenge = zahlmeldung(form.preismenge, 'Die Preismenge ist keine Zahl, z. B. 1.')
     if (Object.keys(fehler).length > 0) {
       mitFehlerfokus(() => setFeldfehler(fehler))
       setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: Object.values(fehler).join(' ') })

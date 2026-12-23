@@ -2,7 +2,7 @@
 // wie eingegeben (leer = Standard des Elementtyps). Umwandlung in den Detailauftrag für Rechnen und Speichern. Welche
 // Kopffelder und Elemente es gibt, steht in der Beschreibung der Technologie; hier ist nichts technologiespezifisch.
 import type { Aufspannung, Detailauftrag, Detailkopf, Detailzeiten, Elementeingabe, Elementtypinfo, Gliederung, Richtwertzeile, Schnittwert, Technologiebeschreibung } from './api'
-import { formatNumber, parseNumber } from './format'
+import { formatNumber, parseNumber, zahlmeldung } from './format'
 import type { Detailvorgabe } from './materialFormular'
 
 export interface ElementZeile { key: number; typ: string; bezeichnung: string; werkzeug: string; werte: Record<string, string> }
@@ -68,7 +68,7 @@ function zahlleser(fehler: Detailfehler) {
     if (!text.trim()) return null
     const n = parseNumber(text)
     if (Number.isNaN(n)) {
-      fehler[schluessel] = `${name}: keine Zahl.`
+      fehler[schluessel] = `${name}: ${zahlmeldung(text, 'keine Zahl.')}`
       return null
     }
     return n

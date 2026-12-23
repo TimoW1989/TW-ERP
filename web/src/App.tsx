@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { setTheme as setUi5Theme } from '@ui5/webcomponents-base/dist/config/Theme.js'
 import { ShellBar } from '@ui5/webcomponents-react'
 import { ApiError, beiAbmeldung, getIch, getSystem, type Ich, type SystemInfo, fehlertext } from './lib/api'
@@ -84,7 +84,7 @@ import { RollenlistePage, RollePage } from './pages/RollenPage'
 type Sitzung = { zustand: 'laden' } | { zustand: 'abgemeldet' } | { zustand: 'angemeldet'; ich: Ich }
 
 export function App({ initialTheme }: { initialTheme: Theme }) {
-  const [route, navigate, verlassenfrage, vorVerlassen] = useRoute()
+  const [route, navigate, verlassenfrage, vorVerlassen, folge] = useRoute()
   const [theme, setTheme] = useState<Theme>(initialTheme)
   const [system, setSystem] = useState<SystemInfo | null>(null)
   const [systemError, setSystemError] = useState<string | null>(null)
@@ -162,7 +162,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
   const ich = sitzung.zustand === 'angemeldet' ? sitzung.ich : null
   const adresse = hrefFor(route)
   // Update: das erste Feld gehört zu den Einstellungen am Rand, nicht zur Aufgabe der Seite.
-  useStartfokus(adresse, ich !== null && route.page !== 'launchpad' && route.page !== 'update')
+  useStartfokus(`${adresse} ${folge}`, ich !== null && route.page !== 'launchpad' && route.page !== 'update')
   const vorigeAdresse = useRef(adresse)
   useEffect(() => {
     if (vorigeAdresse.current === adresse) return
@@ -284,7 +284,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
                 <>
                   <Pfadanzeige route={route} />
                   {seitenmeldung ? <div className="tw-seitenmeldung"><MessageStrip tone="positive" title={seitenmeldung.titel} onClose={schliesseSeitenmeldung}>{seitenmeldung.text}</MessageStrip></div> : null}
-                  <div className="tw-seite">{seite(route, navigate, system, ich ?? zuletzt, angemeldet)}</div>
+                  <div className="tw-seite"><Fragment key={folge}>{seite(route, navigate, system, ich ?? zuletzt, angemeldet)}</Fragment></div>
                 </>
               )}
           </main>
@@ -315,7 +315,7 @@ function Benutzermenue({ ich, onPasswort, onMandant, onAbmelden }: { ich: Ich; o
   )
 }
 
-function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | null, ich: Ich, angemeldet: (ich: Ich) => void) {
+function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, system: SystemInfo | null, ich: Ich, angemeldet: (ich: Ich) => void) {
   // Direktaufruf ohne Recht (Lesezeichen, Link): Seite mit fehlendem Schlüssel statt leerer Seite und 403-Meldungen.
   const noetig = berechtigungFuer(route)
   if (noetig && !darf(ich, noetig)) return <KeineBerechtigungPage tcode={tcodeFuer(route)} schluessel={noetig} />

@@ -570,3 +570,19 @@ export function tcodeFuer(route: Route): string | null {
   if (route.page === 'schema' || route.page === 'schemata') return route.nurAnzeigen ? 'KS03' : 'KS02'
   return TCODE_JE_SEITE[route.page] ?? Object.entries(TCODES).find(([, r]) => r.page === route.page)?.[0] ?? null
 }
+
+/** Seite zum Anlegen: Sie öffnet immer leer (bzw. mit ihrer Vorlage), nie mit dem eben angelegten Satz. */
+export const istAnlegen = (r: Route): boolean => r.page === 'kalkulation' || r.page.endsWith('-anlegen') || ('id' in r && r.id === 'neu')
+
+/** Satz, den eine Seite zeigt; Listen und der Verwendungsnachweis (ein Suchfeld) wechseln ihren Inhalt selbst. */
+const satz = (r: Route): string => `${r.page}/${'nummer' in r && r.page !== 'verwendung' ? r.nummer : 'id' in r ? r.id : ''}`
+
+/** Aktuelle Seite; mit jeder neuen `folge` baut App sie neu auf, Meldungen und Eingaben der vorigen bleiben nicht stehen. */
+export interface Seitenstand { route: Route; folge: number }
+
+/**
+ * Nächste Seite. Stehen bleibt sie nur beim selben Satz (z. B. andere Version) und direkt nach dem Anlegen (`angelegt`): Dort wechselt allein die
+ * Adresse, Meldung und noch laufende Ablagen bleiben. Jeder andere Aufruf baut neu auf, das Anlegen auch bei derselben Adresse.
+ */
+export const naechsteSeite = (alt: Seitenstand, route: Route, angelegt = false): Seitenstand =>
+  ({ route, folge: angelegt || (!istAnlegen(route) && satz(route) === satz(alt.route)) ? alt.folge : alt.folge + 1 })

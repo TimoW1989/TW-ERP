@@ -1,5 +1,6 @@
 // Vorartikel (MM05): Teile aus Anfragen erfassen, zum Auftrag freigeben, archivieren. Doppelte erkennt der Server
 // (Kunde + Zeichnungsnummer in beliebiger Schreibweise).
+import { parseNumber } from './format'
 import { anfrage } from './api'
 import { listenUrl, type Listenseite } from './listenseite'
 import type { Artikel, Werkstoffvorschlag } from './material'
@@ -129,7 +130,8 @@ export const vorartikelEingabe = (f: VorartikelFormular): VorartikelEingabe => (
 export const gewichtAus = (text: string): number | null | undefined => {
   const t = text.trim().replace(/\s*kg$/i, '')
   if (!t) return null
-  return /^\d{1,3}(\.\d{3})*(,\d+)?$|^\d+(,\d+)?$/.test(t) ? Number(t.replace(/\./g, '').replace(',', '.')) : undefined
+  const n = parseNumber(t)
+  return n >= 0 ? n : undefined
 }
 
 /** Formular zum Berichtigen, vorbelegt mit dem Stand der Zeile. */

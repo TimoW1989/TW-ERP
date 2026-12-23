@@ -10,14 +10,17 @@ export const VERSIONSSTATUS: Readonly<Record<Versionsstatus, string>> = { InArbe
 export const VERSIONSTON = { InArbeit: 'information', Freigegeben: 'positive', Abgeloest: 'neutral', Verworfen: 'negative' } as const
 
 /** `teile`: Unterteile in Arbeit mit freigeben, genau wie die Vorschau sie nannte; alles oder nichts. */
-export const gibFrei = (id: string, version: number, teile?: readonly Freigabezeile[]) =>
-  anfrage<GespeicherteKalkulation>('POST', `${KA}/${id}/freigeben`, { version, ...(teile ? { teile: teile.map(({ nummer, versionsnummer, version: v }) => ({ nummer, versionsnummer, version: v })) } : {}) })
-export interface Freigabezeile { nummer: number; versionsnummer: number; version: number; bezeichnung: string; artikel: string | null; index: string | null; loest: number | null; hindernisse: Readonly<Record<string, string>> }
-export interface Freigabevorschau { teile: Freigabezeile[]; hindernisse: Readonly<Record<string, string>> }
+export const gibFrei = (id: string, version: number, teile?: readonly Freigabezeile[], grund?: string) =>
+  anfrage<GespeicherteKalkulation>('POST', `${KA}/${id}/freigeben`, { version, ...(grund ? { grund } : {}), ...(teile ? { teile: teile.map(({ nummer, versionsnummer, version: v }) => ({ nummer, versionsnummer, version: v })) } : {}) })
+export interface Freigabezeile { nummer: number; versionsnummer: number; version: number; bezeichnung: string; artikel: string | null; index: string | null; loest: number | null; hindernisse: Readonly<Record<string, string>>; warnungen: string[] }
+export interface Freigabevorschau { teile: Freigabezeile[]; hindernisse: Readonly<Record<string, string>>; warnungen: string[] }
 export const getFreigabevorschau = (id: string) => anfrage<Freigabevorschau>('GET', `${KA}/${id}/freigabevorschau`)
 /** Was der gemeinsamen Freigabe entgegensteht, je Teil ein Satz; leer = alles auf einmal freigebbar. */
 export const vorschauHindernisse = (v: Freigabevorschau): string[] =>
   [...v.teile.flatMap((t) => { const h = Object.values(t.hindernisse); return h.length > 0 ? [`${t.nummer}/${t.versionsnummer} ${t.bezeichnung}: ${h.join(' ')}`] : [] }), ...Object.values(v.hindernisse)]
+/** Warnungen der Kalkulation und ihrer mit freigegebenen Teile; steht eine da, verlangt die Freigabe einen Grund. */
+export const freigabewarnungen = (eigene: readonly string[], teile: readonly Freigabezeile[] = []): string[] =>
+  [...eigene, ...teile.flatMap((t) => t.warnungen.map((w) => `${t.nummer}/${t.versionsnummer} ${t.bezeichnung}: ${w}`))]
 export const freigabetext = (t: Freigabezeile) =>
   `${t.nummer}/${t.versionsnummer} ${t.bezeichnung}, Artikel ${t.artikel ?? '–'} Index ${t.index ?? '–'}${t.loest === null ? '' : `, löst Version ${t.loest} ab`}`
 export const verwirf = (id: string, version: number, grund: string) => anfrage<GespeicherteKalkulation>('POST', `${KA}/${id}/verwerfen`, { version, grund })

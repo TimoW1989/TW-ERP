@@ -62,6 +62,8 @@ public class FolgenTests
     [InlineData("Halteplatte 200x80x15", new[] { 200.0, 80, 15 })]
     [InlineData("Welle Ø40×120 C45", new[] { 40.0, 120 })]
     [InlineData("Bolzen Ø 12,5", new[] { 12.5 })]
+    [InlineData("Platte 2.000 × 1.000 × 20", new[] { 2000.0, 1000, 20 })]
+    [InlineData("Scheibe Ø12.5 × 0.125", new[] { 12.5, 0.125 })]
     [InlineData("Halter 3", new double[0])]
     [InlineData("Lagerbolzen", new double[0])]
     [InlineData(null, new double[0])]

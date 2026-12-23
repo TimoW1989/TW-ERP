@@ -6,7 +6,7 @@ import { Richtwertpflege } from '../components/Richtwertpflege'
 import { StatusBadge } from '../components/StatusBadge'
 import { ApiError, getDetailStamm, getDetailTechnologien, getSchnittwerte, uebernehmeRichtwerte, updateSchnittwert, type SchnittwertZeile, type Technologiebeschreibung, type Werkstoffgruppe, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
-import { formatNumber, parseNumber } from '../lib/format'
+import { formatNumber, parseNumber, zahlmeldung } from '../lib/format'
 import { formularstand, useUngesichert } from '../lib/ungesichert'
 
 type Spalte = 'vcMMin' | 'fMmU' | 'apMm' | 'fzMm' | 'zaehne' | 'aeProzent'
@@ -92,7 +92,7 @@ export function SchnittwertePage() {
     const zahl = (t: string) => (t.trim() ? parseNumber(t) : null)
     const werte = Object.fromEntries(SPALTEN.map((s) => [s.feld, zahl(bearbeiten.werte[s.feld])])) as Record<Spalte, number | null>
     if (Object.values(werte).some((v) => v !== null && Number.isNaN(v))) {
-      setMeldung({ ok: false, text: 'Nur Zahlen eintragen, z. B. 0,25.' })
+      setMeldung({ ok: false, text: zahlmeldung(Object.values(bearbeiten.werte).find((t) => t.trim() && Number.isNaN(parseNumber(t))), 'Nur Zahlen eintragen, z. B. 0,25.') })
       return
     }
     try {

@@ -97,6 +97,9 @@ public class TabelleneinlesenTests
     [InlineData("1,234.5 kg", 1234.5)]
     [InlineData("ca. 150 g", 0.15)]
     [InlineData("2 t", 2000.0)]
+    [InlineData("0.016 kg", 0.016)]
+    [InlineData("0.125", 0.125)]
+    [InlineData("1.234.567 g", 1234.567)]
     [InlineData("-", null)]
     public void Gewicht_in_deutscher_und_englischer_Schreibweise(string text, double? kg) =>
         Assert.Equal((decimal?)kg, Lies(new("1", "A", "x", Gewicht: text)).GewichtKg);
@@ -106,7 +109,36 @@ public class TabelleneinlesenTests
     {
         var r = Positionsleser.Lesen(new("1", "A", "x", Gewicht: "1.250 kg"), Heute);
         Assert.Equal(1.25m, r.Angabe.GewichtKg);
-        Assert.Contains("1,25 kg", Assert.Single(r.Hinweise), StringComparison.Ordinal);
+        var hinweis = Assert.Single(r.Hinweise);
+        Assert.Contains("mehrdeutig", hinweis, StringComparison.Ordinal);
+        Assert.Contains("1,25 kg", hinweis, StringComparison.Ordinal);
+        Assert.Contains("1.250 kg", hinweis, StringComparison.Ordinal);
+    }
+
+    /// <summary>Punkte und Leerzeichen, die keine Tausender trennen, werden gemeldet statt überlesen (0.125 Stück sind nicht 125).</summary>
+    [Theory]
+    [InlineData("0.016.500 kg", null)]
+    [InlineData("12.34.567", null)]
+    [InlineData("1.23,4", null)]
+    [InlineData("1 5 kg", null)]
+    [InlineData(null, "0.125")]
+    [InlineData(null, "0.500")]
+    [InlineData(null, "012.345")]
+    [InlineData(null, "2.5")]
+    public void Falsch_gruppierte_Zahlen_sind_Fehler(string? gewicht, string? menge)
+    {
+        var r = Positionsleser.Lesen(new("1", "A", "x", Gewicht: gewicht, Menge: menge), Heute);
+        Assert.Equal([gewicht is null ? "menge" : "gewicht"], r.Fehler.Keys);
+    }
+
+    /// <summary>Gruppen beliebiger Länge: Als Menge zählt der Punkt genau dann, wenn er Tausender trennt.</summary>
+    [FsCheck.Xunit.Property]
+    public bool Punkt_in_der_Menge_nur_als_Tausendertrenner(ushort erste, bool null0, ushort zweite, byte stellen)
+    {
+        var (a, b) = ((null0 ? "0" : "") + (erste % 2000), (zweite % 1000).ToString(System.Globalization.CultureInfo.InvariantCulture).PadLeft((stellen % 4) + 1, '0'));
+        var echt = a.Length <= 3 && a[0] != '0' && b.Length == 3;
+        var r = Positionsleser.Lesen(new("1", "A", "x", Menge: $"{a}.{b}"), Heute);
+        return echt ? r.Angabe.Menge == int.Parse(a + b, System.Globalization.CultureInfo.InvariantCulture) : r.Angabe.Menge is null && r.Fehler.ContainsKey("menge");
     }
 
     [Theory]
@@ -114,6 +146,7 @@ public class TabelleneinlesenTests
     [InlineData("1.000 Stk", 1000, null)]
     [InlineData("1 000", 1000, null)]
     [InlineData("50,00", 50, null)]
+    [InlineData("1.000,00", 1000, null)]
     [InlineData("50 200 500", null, "50 200 500")]
     [InlineData("200/50 / 10", null, "10 50 200")]
     [InlineData("10; 50 Stück", null, "10 50")]

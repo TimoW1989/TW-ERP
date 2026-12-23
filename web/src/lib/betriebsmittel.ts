@@ -4,7 +4,7 @@
 
 import { listenUrl } from './listenseite'
 import { anfrage, type Aenderung } from './api'
-import { parseNumber } from './format'
+import { parseNumber, zahlmeldung } from './format'
 import { zahlText } from './material'
 import { sucher } from './suche'
 
@@ -203,10 +203,10 @@ export function betriebsmittelformularZuEingabe(f: BetriebsmittelFormular, versi
   const kunde = f.eigentum === 'Kunde'
   if (kunde && !f.kunde.trim()) fehler.kunde = 'Bei Kundeneigentum den Kunden angeben.'
   const standmenge = zahl(f.standmengeWert)
-  if (standmenge === undefined) fehler.standmengeWert = 'Die Standmenge ist keine Zahl, z. B. 250.000.'
+  if (standmenge === undefined) fehler.standmengeWert = zahlmeldung(f.standmengeWert, 'Die Standmenge ist keine Zahl, z. B. 250.000.')
   else if (standmenge !== null && !f.standmengeEinheit) fehler.standmengeEinheit = 'Die Einheit der Standmenge wählen.'
   const wert = zahl(f.anschaffungswertEuro)
-  if (wert === undefined) fehler.anschaffungswertEuro = 'Der Anschaffungswert ist keine Zahl, z. B. 1.450,00.'
+  if (wert === undefined) fehler.anschaffungswertEuro = zahlmeldung(f.anschaffungswertEuro, 'Der Anschaffungswert ist keine Zahl, z. B. 1.450,00.')
   if (f.faelligAm && !/^\d{4}-\d{2}-\d{2}$/.test(f.faelligAm)) fehler.faelligAm = 'Das Datum ist ungültig.'
   return {
     eingabe: {
@@ -263,7 +263,7 @@ export function energiezeilenZuEingabe(zeilen: readonly EnergiebedarfZeile[]): {
   const bedarf = zeilen.map((r, i) => {
     const feld = (name: keyof EnergiebedarfZeile, pflicht: boolean) => {
       const n = zahl(r[name])
-      if (n === undefined || (pflicht && n === null)) fehler[`energiebedarf[${i}].${name}`] = `Zeile ${i + 1}: ${pflicht ? 'Anschlussleistung als Zahl angeben' : 'keine Zahl'}.`
+      if (n === undefined || (pflicht && n === null)) fehler[`energiebedarf[${i}].${name}`] = `Zeile ${i + 1}: ${zahlmeldung(r[name], pflicht ? 'Anschlussleistung als Zahl angeben.' : 'keine Zahl.')}`
       return n ?? null
     }
     return {

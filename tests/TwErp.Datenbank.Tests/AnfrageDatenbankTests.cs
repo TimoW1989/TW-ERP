@@ -467,6 +467,29 @@ public sealed class AnfrageDatenbankTests(DatenbankFixture db) : IClassFixture<D
     }
 
     [DatenbankFact]
+    public async Task Gleiche_Kundenreferenz_beim_selben_Kunden_wird_gefunden_nicht_gesperrt()
+    {
+        using var c = db.Client();
+        async Task<JsonNode> Mit(string kunde, string? partner, string? referenz) =>
+            (await Post(c, N, new { kopf = new { kunde, partner, kundenreferenz = referenz, preiseinheit = 1 }, zeilen = Array.Empty<object>() }, HttpStatusCode.Created))["anfrage"]!;
+        async Task<List<int>> Gleiche(string kunde, string? partner, string referenz, JsonNode? ausser = null) =>
+            [.. (await Get(c, $"{N}/gleiche-referenz?kunde={Uri.EscapeDataString(kunde)}&partner={partner}&referenz={Uri.EscapeDataString(referenz)}{(ausser is null ? "" : $"&ausser={ausser["id"]}")}")).AsArray().Select(a => I(a!, "nummer"))];
+
+        var erste = await Mit("Referenz Beispiel GmbH", null, "REF 2026-0815");
+        var stamm = await Mit("Beispielkunde", "100002", "REF 2026-0815");
+        await Mit("Referenz Beispiel GmbH", null, null);
+
+        Assert.Equal([I(erste, "nummer")], await Gleiche("referenz beispiel gmbh ", null, " ref2026-0815"));
+        Assert.Equal([I(stamm, "nummer")], await Gleiche("anders geschrieben", "100002", "Ref 2026 - 0815"));
+        Assert.Empty(await Gleiche("Referenz Beispiel GmbH", null, "REF 2026-0815", erste));
+        Assert.Empty(await Gleiche("Referenz Beispiel GmbH", null, "REF 2026-081"));
+        Assert.Empty(await Gleiche("Referenz Beispiel GmbH", null, "  "));
+        // Hinweis, keine Sperre: Dieselbe Referenz lässt sich noch einmal anlegen; die neueste steht vorn.
+        var zweite = await Mit("Referenz Beispiel GmbH", null, "ref 2026-0815");
+        Assert.Equal([I(zweite, "nummer"), I(erste, "nummer")], await Gleiche("Referenz Beispiel GmbH", null, "REF 2026-0815"));
+    }
+
+    [DatenbankFact]
     public async Task Kunde_aus_dem_Partnerstamm_mit_Vorgaben_der_letzten_Anfrage()
     {
         using var vertrieb = await Vertrieb();

@@ -2,7 +2,7 @@
 // Typen und Aufrufe der API sowie die reinen Formularfunktionen; gerechnet wird nur auf dem Server.
 
 import { anfrage, type Aenderung } from './api'
-import { formatNumber, parseNumber } from './format'
+import { formatNumber, parseNumber, zahlmeldung } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
 import { normalisiere } from './suche'
 
@@ -409,7 +409,7 @@ export const werkstoffformularAusVorlage = (w: Werkstoff): WerkstoffFormular => 
 export function werkstoffformularZuEingabe(f: WerkstoffFormular, gesperrt: boolean, version: number): { eingabe: WerkstoffEingabe; fehler: WerkstoffFeldfehler } {
   const fehler: WerkstoffFeldfehler = {}
   const dichte = zahl(f.dichteGcm3)
-  if (dichte === undefined) fehler.dichteGcm3 = 'Dichte als Zahl eingeben, z. B. 2,81.'
+  if (dichte === undefined) fehler.dichteGcm3 = zahlmeldung(f.dichteGcm3, 'Dichte als Zahl eingeben, z. B. 2,81.')
   return {
     eingabe: {
       nummer: f.nummer.trim(), bezeichnung: f.bezeichnung.trim(), kurzname: leer(f.kurzname), art: leer(f.art), dichteGcm3: dichte ?? null,
@@ -538,24 +538,24 @@ export function artikelformularZuEingabe(f: ArtikelFormular, form: Form | undefi
   const mass = (feld: Massfeldname): number | null => {
     if (!felder.has(feld)) return null
     const n = zahl(f[feld])
-    if (n === undefined) fehler[feld] = 'Maß in mm als Zahl eingeben, z. B. 20 oder 60,3.'
+    if (n === undefined) fehler[feld] = zahlmeldung(f[feld], 'Maß in mm als Zahl eingeben, z. B. 20 oder 60,3.')
     return n ?? null
   }
   const dichte = zahl(f.dichteGcm3)
-  if (dichte === undefined) fehler.dichteGcm3 = 'Dichte als Zahl eingeben, z. B. 0,95.'
+  if (dichte === undefined) fehler.dichteGcm3 = zahlmeldung(f.dichteGcm3, 'Dichte als Zahl eingeben, z. B. 0,95.')
   const endstaerke = zahl(f.endstaerke)
-  if (endstaerke === undefined) fehler.endstaerke = 'Endstärke in mm als Zahl eingeben, z. B. 23.'
+  if (endstaerke === undefined) fehler.endstaerke = zahlmeldung(f.endstaerke, 'Endstärke in mm als Zahl eingeben, z. B. 23.')
   const toleranz = zahl(f.dickentoleranzMm)
-  if (toleranz === undefined) fehler.dickentoleranzMm = 'Dickentoleranz in mm als Zahl eingeben, z. B. 0,3.'
+  if (toleranz === undefined) fehler.dickentoleranzMm = zahlmeldung(f.dickentoleranzMm, 'Dickentoleranz in mm als Zahl eingeben, z. B. 0,3.')
   const stueckgewicht = zahl(f.stueckgewichtKg)
-  if (stueckgewicht === undefined) fehler.stueckgewichtKg = 'Stückgewicht in kg als Zahl eingeben, z. B. 0,35.'
+  if (stueckgewicht === undefined) fehler.stueckgewichtKg = zahlmeldung(f.stueckgewichtKg, 'Stückgewicht in kg als Zahl eingeben, z. B. 0,35.')
   const einheiten: BrueckeEingabe[] = []
   f.einheiten.forEach((b, i) => {
     if (!b.einheit && !b.zaehler.trim() && !b.nenner.trim()) return
     const z = zahl(b.zaehler)
     const n = zahl(b.nenner)
     if (z === undefined || n === undefined || z === null || n === null) {
-      fehler[`einheiten[${i}]`] = UMRECHNUNG_UNLESBAR
+      fehler[`einheiten[${i}]`] = zahlmeldung(b.zaehler, zahlmeldung(b.nenner, UMRECHNUNG_UNLESBAR))
       return
     }
     einheiten.push({ einheit: b.einheit, zaehler: z, nenner: n })

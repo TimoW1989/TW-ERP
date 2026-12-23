@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -8,6 +9,7 @@ using TwErp.Kalkulation.Contracts;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Persistenz.Anfragen;
 using TwErp.Kalkulation.Persistenz.Baugruppen;
+using TwErp.Kernel.Data;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
 
@@ -19,7 +21,8 @@ public sealed record Versionszeile(
     DateTimeOffset? FreigegebenAm, string? FreigegebenVon, string? Index, int Preiseinheit, IReadOnlyList<Staffelstufe> Staffel);
 
 /// <summary>Versionsstand der Kalkulation; <paramref name="Freigabehindernisse"/> (Feld → Klartext) nur in Arbeit, leer = freigebbar.</summary>
-public sealed record Versionsangaben(int Versionsnummer, Versionsstatus Status, IReadOnlyDictionary<string, string> Freigabehindernisse, IReadOnlyList<Versionszeile> Versionen);
+/// <param name="Freigabewarnungen">Steht der Freigabe nicht entgegen, verlangt aber einen Grund (abweichender Werkstoff); nur in Arbeit.</param>
+public sealed record Versionsangaben(int Versionsnummer, Versionsstatus Status, IReadOnlyDictionary<string, string> Freigabehindernisse, IReadOnlyList<Versionszeile> Versionen, IReadOnlyList<string> Freigabewarnungen);
 
 /// <summary>Artikel des Teils, wie er heute im Stamm steht.</summary>
 /// <param name="Indexstatus">Status des kalkulierten Index; null = am Artikel nicht (mehr) vorhanden.</param>
@@ -35,7 +38,7 @@ public sealed record Teilhinweis(string Artikel, string Bezeichnung, string Arti
 public sealed record Materialabgleich(int Position, decimal? RichtpreisEuro, DateOnly? Richtpreisstand, bool Abweichung, bool Alt);
 
 /// <summary>
-/// Freigeben, verwerfen, neue Version: gelesene Zeilenversion und Grund. Nur für die neue Version: <paramref name="Index"/> = angefragter Index,
+/// Freigeben, verwerfen, neue Version: gelesene Zeilenversion und Grund (beim Freigeben nur bei Warnungen Pflicht). Nur für die neue Version: <paramref name="Index"/> = angefragter Index,
 /// <paramref name="Heute"/> = mit heutigen Sätzen und Richtpreisen statt denen von damals, <paramref name="Anfrageposition"/> = Position, die sie bekommt (mit deren Mengen).
 /// </summary>
 /// <param name="Teile">Nur beim Freigeben: Unterteile in Arbeit, die mit freigegeben werden, genau wie die Vorschau sie gezeigt hat; null = nur diese Kalkulation.</param>
@@ -47,11 +50,12 @@ public sealed record Teilfreigabe(int Nummer, int Versionsnummer, int Version);
 /// <summary>Zeile der Vorschau „Teile mit freigeben“.</summary>
 /// <param name="Loest">Bisher freigegebene Version, die dadurch abgelöst wird.</param>
 /// <param name="Hindernisse">Was der einzelnen Freigabe entgegensteht (Feld → Klartext); offene Unterteile, die selbst in der Vorschau stehen, zählen nicht.</param>
-public sealed record Freigabezeile(int Nummer, int Versionsnummer, int Version, string Bezeichnung, string? Artikel, string? Index, int? Loest, IReadOnlyDictionary<string, string> Hindernisse);
+public sealed record Freigabezeile(int Nummer, int Versionsnummer, int Version, string Bezeichnung, string? Artikel, string? Index, int? Loest, IReadOnlyDictionary<string, string> Hindernisse, IReadOnlyList<string> Warnungen);
 
 /// <summary>Freigabe einer Baugruppe samt Teilen: jedes Teil vor der Baugruppe, in der es steckt. Freigeben lässt sich nur alles zusammen.</summary>
 /// <param name="Hindernisse">An der Baugruppe selbst.</param>
-public sealed record Freigabevorschau(IReadOnlyList<Freigabezeile> Teile, IReadOnlyDictionary<string, string> Hindernisse);
+/// <param name="Warnungen">An der Baugruppe selbst; mit Warnungen, auch an einem Teil, verlangt die Freigabe einen Grund.</param>
+public sealed record Freigabevorschau(IReadOnlyList<Freigabezeile> Teile, IReadOnlyDictionary<string, string> Hindernisse, IReadOnlyList<string> Warnungen);
 
 /// <summary>Versionen einer Kalkulation: freigeben, verwerfen, neue Version (Konzept 3.1).</summary>
 internal static class VersionEndpunkte
@@ -92,11 +96,21 @@ internal static class VersionEndpunkte
         {
             return Ungueltig(hindernisse, "Freigabe nicht möglich");
         }
+        // Warnungen sperren nicht; wer trotzdem freigibt, nennt den Grund, und der steht im Protokoll.
+        var warnungen = stand.Teile.Select(t => (t.Nummer, t.Warnungen)).Append((eintrag!.Nummer, stand.Warnungen)).Where(w => w.Item2.Count > 0).ToDictionary(w => w.Item1, w => string.Join(" ", w.Item2));
+        if (warnungen.Count > 0 && Versionsregeln.Grundfehler(e.Grund) is { } grundfehler)
+        {
+            return Ungueltig(new() { ["grund"] = $"{string.Join(" ", warnungen.Values)} {grundfehler}" }, "Freigabe nur mit Grund");
+        }
         var jetzt = DateTimeOffset.UtcNow;
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         try
         {
             // Geprüft ist vorher; ändert sich dazwischen etwas, passt eine Zeilenversion nicht mehr und nichts wird freigegeben.
+            foreach (var t in teile.Append(eintrag!).Where(t => warnungen.ContainsKey(t.Nummer)))
+            {
+                Aenderungsprotokoll.Hinweis(db, "Kalkulation", t.Nummer.ToString(CultureInfo.InvariantCulture), $"Version {t.Versionsnummer} freigegeben trotz Warnung. {warnungen[t.Nummer]} Grund: {e.Grund!.Trim()}");
+            }
             foreach (var t in teile)
             {
                 await FreigebenAsync(db, t, t.Version, jetzt, dienste, ct);
@@ -149,9 +163,9 @@ internal static class VersionEndpunkte
         foreach (var t in teile)
         {
             zeilen.Add(new(t.Nummer, t.Versionsnummer, t.Version, t.Bezeichnung, t.Artikel, t.Zeichnungsindex, bisher.TryGetValue(t.Nummer, out var v) ? v : null,
-                await HindernisseAsync(t, t.LeseSchnappschuss(), dienste, ct, mit)));
+                await HindernisseAsync(t, t.LeseSchnappschuss(), dienste, ct, mit), await Teilwerkstoff.WarnungenAsync(t, dienste, ct)));
         }
-        return new(zeilen, await HindernisseAsync(baugruppe, baugruppe.LeseSchnappschuss(), dienste, ct, mit));
+        return new(zeilen, await HindernisseAsync(baugruppe, baugruppe.LeseSchnappschuss(), dienste, ct, mit), await Teilwerkstoff.WarnungenAsync(baugruppe, dienste, ct));
     }
 
     /// <summary>Unterteile in Arbeit aller Ebenen, jedes einmal und vor der Baugruppe, in der es steckt. Unter einem freigegebenen Teil ist nichts mehr offen.</summary>
@@ -343,7 +357,8 @@ internal static class VersionEndpunkte
                 var s = x.LeseSchnappschuss();
                 return new Versionszeile(x.Id, x.Versionsnummer, x.Status, x.Aenderungsgrund, x.Verwerfungsgrund, x.GeaendertAm, x.FreigegebenAm, x.FreigegebenVon, x.Zeichnungsindex, x.Preiseinheit,
                     s is null ? [] : s.Staffel ?? [new Staffelstufe(s.Losgroesse, s.HerstellkostenJeStueck * s.Losgroesse, 0m, s.Preiseinheit, s.PreisJePreiseinheit, s.Positionswert, s.VerkaufspreisJeStueck * s.Losgroesse)]);
-            })]);
+            })],
+            k.Status == Versionsstatus.InArbeit ? await Teilwerkstoff.WarnungenAsync(k, dienste, ct) : []);
     }
 
     internal static async Task<Teilhinweis?> TeilhinweisAsync(Teilbezug? teil, IServiceProvider dienste, CancellationToken ct)

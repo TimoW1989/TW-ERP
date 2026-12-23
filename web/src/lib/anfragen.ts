@@ -3,7 +3,7 @@
 import type { BadgeTone } from '../components/StatusBadge'
 import { anfrage as sende, type Aenderung, type Schemabezug, type Versionsstatus } from './api'
 import { formatDate, isoDate, parseIsoDate } from './datum'
-import { formatNumber } from './format'
+import { formatNumber, parseNumber } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
 import type { AehnlicherArtikel } from './vorartikel'
 
@@ -183,6 +183,10 @@ export const anfragenUrl = (f: Anfragefilter): string => listenUrl(N, { ...f, nu
 export const getAnfragen = (f: Anfragefilter, signal?: AbortSignal) => sende<Anfrageliste>('GET', anfragenUrl(f), undefined, signal)
 export const getAnfrage = (nummer: number, signal?: AbortSignal) => sende<Anfragemappe>('GET', `${N}/${nummer}`, undefined, signal)
 export const getAnfragevorgaben = (kunde: string, signal?: AbortSignal) => sende<Anfragevorgaben>('GET', `${N}/vorgaben${kunde ? `?kunde=${encodeURIComponent(kunde)}` : ''}`, undefined, signal)
+/** Anfrage desselben Kunden mit derselben Kundenreferenz; Schreibweise und Leerzeichen zählen nicht. */
+export interface Referenztreffer { nummer: number; kundenreferenz: string; eingang: string; status: Anfragestatus }
+export const getGleicheReferenz = (e: { kunde: string; partner: string | null; referenz: string; ausser: string | null }, signal?: AbortSignal) =>
+  sende<Referenztreffer[]>('GET', listenUrl(`${N}/gleiche-referenz`, { kunde: e.kunde || undefined, partner: e.partner ?? undefined, referenz: e.referenz, ausser: e.ausser ?? undefined }), undefined, signal)
 export const getZustaendige = (signal?: AbortSignal) => sende<Zustaendiger[]>('GET', `${N}/zustaendige`, undefined, signal)
 export const liesTabelle = (text: string, zuordnung?: readonly Anfragespalte[], mitKopf?: boolean, signal?: AbortSignal) => sende<Tabelle>('POST', `${N}/einlesen`, { text, zuordnung: zuordnung ?? null, mitKopf: mitKopf ?? null }, signal)
 export const pruefeZeilen = (anfrage: string | null, kunde: string, partner: string | null, zeilen: readonly Positionszeile[], signal?: AbortSignal) => sende<Listenpruefung>('POST', `${N}/pruefen`, { anfrage, kunde, partner, zeilen }, signal)
@@ -271,7 +275,8 @@ export const kopfAus = (a: Anfragemappe): Kopfformular => ({
   bemerkung: a.bemerkung ?? '', staffel: a.vorgabe.staffelmengen.join(' '), hauptmenge: String(a.vorgabe.hauptmenge), preiseinheit: a.vorgabe.preiseinheit, schema: schemaWert(a.vorgabe.kalkulationsschema),
 })
 
-const ganz = (text: string): number | null => (/^\d[\d.]*$/.test(text.trim()) ? Number(text.trim().replace(/\./g, '')) : null)
+/** Ganze Menge ab 0 nach der gemeinsamen Zahlenregel; null = keine. */
+export const ganz = (text: string): number | null => { const n = parseNumber(text); return Number.isInteger(n) && n >= 0 ? n : null }
 
 /** „10 50 200“, auch mit Schrägstrich, Komma oder Semikolon; null = unlesbar. */
 export function mengenAus(text: string): number[] | null {

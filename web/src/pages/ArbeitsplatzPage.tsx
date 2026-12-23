@@ -80,7 +80,7 @@ const vorgabeFelder: { feld: (typeof vorgabefelder)[number]; label: string; unit
   { feld: 'kalibrierfaktor', label: 'Kalibrierfaktor th', hint: 'th · Faktor (Ist/Soll aus der Nachkalkulation); leer = 1,0' },
 ]
 
-export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string | null; vorlage?: string; onOpen: (r: Route) => void }) {
+export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string | null; vorlage?: string; onOpen: (r: Route, angelegt?: boolean) => void }) {
   const darf = useDarf()
   // Ohne saetze.sehen fehlen Kostenstelle und Sätze; ohne Schreibrecht ist das Formular nur lesbar.
   const saetze = darf('ressourcen.saetze.sehen')
@@ -220,7 +220,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
         setEnergiefehler({})
         setFeldfehler({})
         setMeldung({ tone: 'positive', title: `Arbeitsplatz ${neu.nummer} ${ap ? erfolg : 'angelegt'}.`, text: `Kapazität ${formatHours(neu.kapazitaetStundenJeWoche)} h je Woche.` })
-        if (!ap) onOpen({ page: 'arbeitsplatz', nummer: neu.nummer })
+        if (!ap) onOpen({ page: 'arbeitsplatz', nummer: neu.nummer }, true)
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) {
           setMeldung({ tone: 'negative', title: 'Nicht gesichert: Konflikt.', text: e.message, neuLaden: true })
@@ -404,7 +404,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
             <Card title="Kapazität" id="card-kap">
               <div className="tw-form-grid">
                 <Field {...f('plaetze')} label="Plätze" unit="Stk" number required hint="Gleichartige Plätze, die parallel arbeiten">
-                  <input id="ap-plaetze" className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" value={form.plaetze} onChange={setze('plaetze')} {...fieldAria('ap-plaetze', feldfehler.plaetze, 'hint')} />
+                  <input id="ap-plaetze" className="tw-input tw-input-end" inputMode="numeric" data-gruppiert autoComplete="off" value={form.plaetze} onChange={setze('plaetze')} {...fieldAria('ap-plaetze', feldfehler.plaetze, 'hint')} />
                 </Field>
                 <Field {...f('nutzungsgradProzent')} label="Nutzungsgrad" unit="%" number required hint="Produktiver Anteil der Schichtzeit, 1 bis 100">
                   <input id="ap-nutzungsgradProzent" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.nutzungsgradProzent} onChange={setze('nutzungsgradProzent')} {...fieldAria('ap-nutzungsgradProzent', feldfehler.nutzungsgradProzent, 'hint')} />
@@ -422,7 +422,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
             <Card title="Maschinendaten" id="card-maschine">
               <div className="tw-form-grid">
                 <Field {...f('drehzahlMax')} label="Höchstdrehzahl n max" unit="1/min" number hint="Begrenzt die Drehzahl in der Detailkalkulation; leer = keine Grenze">
-                  <input id="ap-drehzahlMax" className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" value={form.drehzahlMax} onChange={setze('drehzahlMax')} {...fieldAria('ap-drehzahlMax', feldfehler.drehzahlMax, 'hint')} />
+                  <input id="ap-drehzahlMax" className="tw-input tw-input-end" inputMode="numeric" data-gruppiert autoComplete="off" value={form.drehzahlMax} onChange={setze('drehzahlMax')} {...fieldAria('ap-drehzahlMax', feldfehler.drehzahlMax, 'hint')} />
                 </Field>
                 <Field {...f('antriebsleistungKw')} label="Antriebsleistung" unit="kW" number hint="Warnung, wenn die Schnittleistung darüber liegt">
                   <input id="ap-antriebsleistungKw" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.antriebsleistungKw} onChange={setze('antriebsleistungKw')} {...fieldAria('ap-antriebsleistungKw', feldfehler.antriebsleistungKw, 'hint')} />
@@ -438,7 +438,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
               <div className="tw-form-grid">
                 {arbeitsraumFelder.map(({ feld, label, unit, hint }) => (
                   <Field key={feld} {...f(feld)} label={label} unit={unit} number hint={hint}>
-                    <input id={`ap-${feld}`} className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" value={form[feld]} onChange={setze(feld)} {...fieldAria(`ap-${feld}`, feldfehler[feld], hint)} />
+                    <input id={`ap-${feld}`} className="tw-input tw-input-end" inputMode="numeric" data-gruppiert autoComplete="off" value={form[feld]} onChange={setze(feld)} {...fieldAria(`ap-${feld}`, feldfehler[feld], hint)} />
                   </Field>
                 ))}
               </div>

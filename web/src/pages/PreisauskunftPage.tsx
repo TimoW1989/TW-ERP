@@ -9,7 +9,7 @@ import { Preisherkunft } from '../components/preise/Preisherkunft'
 import { fehlertext } from '../lib/api'
 import { sucheArtikelMitVorartikeln, useArtikelZu } from '../lib/auswahlsuche'
 import { isoDate } from '../lib/datum'
-import { feldwert, parseNumber } from '../lib/format'
+import { feldwert, parseNumber, zahlmeldung } from '../lib/format'
 import { getArtikelStamm, getWerkstoffe, KANTENAUSFUEHRUNG, OBERFLAECHE, type ArtikelStamm, type Werkstoff } from '../lib/material'
 import { einheitenZu, fragePreis, geldText, jeText, type Preisergebnis, type Preisfrage } from '../lib/preise'
 
@@ -41,13 +41,13 @@ export function PreisauskunftPage() {
   const index = f.index ?? artikel?.zeichnungsindex ?? ''
   const menge = parseNumber(f.menge)
   const preismenge = f.preismenge.trim() ? parseNumber(f.preismenge) : null
-  const mengenfehler = f.menge.trim() && !(menge > 0 && (!nachMass || Number.isInteger(menge))) ? (nachMass ? 'Eine ganze Zahl größer als 0.' : 'Eine Zahl größer als 0.') : null
+  const mengenfehler = f.menge.trim() && !(menge > 0 && (!nachMass || Number.isInteger(menge))) ? zahlmeldung(f.menge, nachMass ? 'Eine ganze Zahl größer als 0.' : 'Eine Zahl größer als 0.') : null
   /** Zahl größer 0, sonst null; `falsch` nur, wenn etwas dasteht. */
-  const mass = (t: string, ganz = false) => { const n = parseNumber(t); const gut = n > 0 && (!ganz || Number.isInteger(n)); return { wert: t.trim() && gut ? n : null, falsch: t.trim() && !gut ? (ganz ? 'Eine ganze Zahl größer als 0.' : 'Eine Zahl größer als 0.') : null } }
+  const mass = (t: string, ganz = false) => { const n = parseNumber(t); const gut = n > 0 && (!ganz || Number.isInteger(n)); return { wert: t.trim() && gut ? n : null, falsch: t.trim() && !gut ? zahlmeldung(t, ganz ? 'Eine ganze Zahl größer als 0.' : 'Eine Zahl größer als 0.') : null } }
   const [laenge, breite, staerke, dicke, teile, toleranz] = [mass(z.laenge), mass(z.breite), mass(z.staerke), mass(z.dicke), mass(z.teile, true), mass(z.toleranz)]
   const zufein = staerke.wert !== null && dicke.wert !== null && staerke.wert > dicke.wert ? 'Dünner als die gewünschte Stärke.' : null
   const zugrob = toleranz.wert !== null && toleranz.wert >= (staerke.wert ?? dicke.wert ?? Infinity) ? 'Kleiner als die Dicke angeben.' : null
-  const jeFehler = preismenge !== null && !(preismenge > 0) ? 'Eine Zahl größer als 0.' : null
+  const jeFehler = preismenge !== null && !(preismenge > 0) ? zahlmeldung(f.preismenge, 'Eine Zahl größer als 0.') : null
   const gemeinsam = { kunde: f.kunde || null, menge, einheit, stichtag: f.stichtag, preismenge }
   const zuschnitt = laenge.wert !== null && breite.wert !== null && (staerke.wert ?? dicke.wert) !== null && z.werkstoff && ![staerke, dicke, teile, toleranz].some((x) => x.falsch) && !zufein && !zugrob
     ? { laengeMm: laenge.wert, breiteMm: breite.wert, staerkeMm: staerke.wert, ausgangsdickeMm: dicke.wert, teileJeZuschnitt: teile.wert ?? 1, werkstoff: z.werkstoff, sorte: z.sorte || null, farbe: z.farbe || null, oberflaeche: z.oberflaeche || null, dickentoleranzMm: toleranz.wert, kante: z.kante || null } : null
@@ -170,6 +170,7 @@ export function PreisauskunftPage() {
               {!frage ? <p className="tw-muted">{nachMass ? 'Werkstoff, Maße und Menge angeben, der Preis erscheint von selbst.' : 'Artikel und Menge angeben, der Preis erscheint von selbst.'}</p> : null}
               {gezeigt?.fehler ? <MessageStrip tone="negative" title="Keine Auskunft.">{gezeigt.fehler}</MessageStrip> : null}
               {gezeigt?.ergebnis?.keinPreis ? <MessageStrip tone="warning" title="Kein Preis.">{gezeigt.ergebnis.keinPreis}</MessageStrip> : null}
+              {gezeigt?.ergebnis?.hinweise.filter((h) => h.art === 'RezyklatVorgabe').map((h) => <MessageStrip key={h.text} tone="warning" title="Vorgabe des Kunden zum Rezyklat.">{h.text}</MessageStrip>)}
               {p ? (
                 <>
                   <p className="tw-vk-preis"><strong>{geldText(p.betrag, p.waehrung)}</strong> je {gezeigt?.ergebnis?.zuschnitt && p.preismenge === 1 ? 'Zuschnitt' : p.preismenge === 1 ? einheitText(p.einheit) : jeText(p.preismenge, p.einheit)}</p>

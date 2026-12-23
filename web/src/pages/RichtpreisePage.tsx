@@ -4,7 +4,7 @@ import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate } from '../lib/datum'
-import { formatNumber, parseNumber, preiswert } from '../lib/format'
+import { formatNumber, parseNumber, preiswert, zahlmeldung } from '../lib/format'
 import { getRichtpreisAenderungen, getRichtpreise, setzeRichtpreis, type Richtpreiszeile } from '../lib/kalkulationsteil'
 import { feldInZeile, fokussiere, zeilenrichtung } from '../lib/tabellentasten'
 import { useUngesichert } from '../lib/ungesichert'
@@ -50,7 +50,7 @@ export function RichtpreisePage() {
     for (const z of zeilen.filter((x) => eingaben[x.werkstoff])) {
       const { preis, stand } = wert(z)
       const n = preis.trim() ? parseNumber(preis) : null
-      if (n !== null && Number.isNaN(n)) { offen[z.werkstoff] = 'Keine Zahl.'; continue }
+      if (n !== null && Number.isNaN(n)) { offen[z.werkstoff] = zahlmeldung(preis, 'Keine Zahl.'); continue }
       try {
         // Neuer Preis ohne neuen Stand: der Server setzt heute.
         const neu = await setzeRichtpreis(z.werkstoff, n, stand && stand !== z.stand ? stand : n === z.richtpreisEuro ? z.stand : null, z.version)

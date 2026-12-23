@@ -41,7 +41,7 @@ describe('Arbeitsgangfolge', () => {
 describe('Kopie eines Ähnlichteils', () => {
   it('Zeiten aus dem Detail des anderen Teils zählen als geschätzt, das Detail kommt zum Anpassen mit', () => {
     const detail = { technologie: 'drehen' } as never
-    const kopie = { nummer: 7, versionsnummer: 1, bezeichnung: 'x', abweichungen: [], auftrag: { bezeichnung: 'x', losgroesse: 1, materialHinweis: null, einmalkosten: [], arbeitsgaenge: [{ nummer: '0010', bezeichnung: 'Drehen', ruestzeitMin: 1, stueckzeitMin: 2, detail }, { nummer: '0020', bezeichnung: 'Entgraten', ruestzeitMin: 0, stueckzeitMin: 1 }] } }
+    const kopie = { nummer: 7, versionsnummer: 1, bezeichnung: 'x', abweichungen: [], pruefen: [], auftrag: { bezeichnung: 'x', losgroesse: 1, materialHinweis: null, einmalkosten: [], arbeitsgaenge: [{ nummer: '0010', bezeichnung: 'Drehen', ruestzeitMin: 1, stueckzeitMin: 2, detail }, { nummer: '0020', bezeichnung: 'Entgraten', ruestzeitMin: 0, stueckzeitMin: 1 }] } }
     expect(ohneKey(zeilenAusKopie(kopie)).map((x) => [x.te, x.detail !== null, x.zeitenUebersteuert])).toEqual([['2', true, true], ['1', false, false]])
   })
 })

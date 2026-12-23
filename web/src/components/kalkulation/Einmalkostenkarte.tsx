@@ -53,7 +53,7 @@ export function Einmalkostenkarte({ zeilen, aendern, verrechnung, separat, feldf
                   </td>
                   <td>
                     {z.verrechnung === 'Amortisation' ? (
-                      <input className="tw-input-cell tw-input-short tw-input-end" inputMode="numeric" aria-label={`Amortisationsmenge Einmalkosten Zeile ${i + 1}`} placeholder="Stk" value={z.amortisation} aria-invalid={f('amortisation')} onChange={(e) => aendereEk(z.key, (x) => ({ ...x, amortisation: e.target.value }))} />
+                      <input className="tw-input-cell tw-input-short tw-input-end" inputMode="numeric" data-gruppiert aria-label={`Amortisationsmenge Einmalkosten Zeile ${i + 1}`} placeholder="Stk" value={z.amortisation} aria-invalid={f('amortisation')} onChange={(e) => aendereEk(z.key, (x) => ({ ...x, amortisation: e.target.value }))} />
                     ) : z.verrechnung === 'Umlegen' ? (
                       <label className="tw-check">
                         <input type="checkbox" checked={z.jeLos} onChange={(e) => aendereEk(z.key, (x) => ({ ...x, jeLos: e.target.checked }))} />

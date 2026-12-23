@@ -14,7 +14,8 @@ export function Preisherkunft({ ergebnis }: { ergebnis: Preisergebnis }) {
           <a className="tw-link" href={hrefFor({ page: 'preisliste', nummer: h.liste, version: h.version, nurAnzeigen: true })}>{h.text}</a>
         </p>
       ) : null}
-      {ergebnis.hinweise.map((x) => <MessageStrip key={`${x.art} ${x.text}`} tone={x.warnung ? 'warning' : 'information'} title={x.warnung ? 'Bitte beachten.' : 'Hinweis.'}>{x.text}</MessageStrip>)}
+      {/* Die Rezyklatwarnung steht schon über dem Preis. */}
+      {ergebnis.hinweise.filter((x) => x.art !== 'RezyklatVorgabe').map((x) => <MessageStrip key={`${x.art} ${x.text}`} tone={x.warnung ? 'warning' : 'information'} title={x.warnung ? 'Bitte beachten.' : 'Hinweis.'}>{x.text}</MessageStrip>)}
       {ergebnis.rechenweg.length > 0 ? (
         <details className="tw-calc-weg">
           <summary>Rechenweg</summary>

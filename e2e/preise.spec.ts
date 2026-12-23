@@ -257,6 +257,20 @@ test.describe('als Vertrieb', () => {
     await expect(page.getByRole('button', { name: 'Zuschlag hinzufügen' })).toHaveCount(0)
   })
 
+  test('VK33: Kunde ohne Rezyklat sieht Warnung und passende Neuware über dem Preis, ein anderer Kunde nicht', async ({ page }) => {
+    await page.goto('/#/preisauskunft')
+    await waehleKunde(page, '100001')
+    await frage(page, '30000002', '10')
+    const warnung = page.getByText(/enthält aber Rezyklat/)
+    await expect(warnung).toHaveCount(1)
+    await expect(preis(page)).toBeVisible()
+    await frage(page, '30000001', '10')
+    await expect(preis(page)).toHaveText(/^6,50\s€$/)
+    await expect(warnung).toHaveCount(0)
+    await frage(page, '30000003', '10')
+    await expect(warnung).toContainText('Passende Neuware: 30000001')
+  })
+
   test('VK33: 34 Stück kosten weniger als 33, ein Klick übernimmt die Menge', async ({ page }) => {
     await page.goto('/#/preisauskunft')
     await page.getByRole('button', { name: 'Zuschnitt nach Maß' }).click()

@@ -23,7 +23,8 @@ public sealed record Aehnlichteil(
     decimal? PreisJePreiseinheit, DateTimeOffset Stand, int AlterTage, int Punkte, IReadOnlyList<string> Gruende, int? Position);
 
 /// <summary>Kopie einer Kalkulation mit heutigen Sätzen und Preisen und den Abweichungen in Klartext.</summary>
-public sealed record Aehnlichkopie(int Nummer, int Versionsnummer, string Bezeichnung, IReadOnlyList<string> Abweichungen, Kalkulationsauftrag Auftrag);
+/// <param name="Pruefen">Was am Material nicht vom Zielteil stammt oder sich nicht übertragen ließ; leer ohne Ziel.</param>
+public sealed record Aehnlichkopie(int Nummer, int Versionsnummer, string Bezeichnung, IReadOnlyList<string> Abweichungen, Kalkulationsauftrag Auftrag, IReadOnlyList<string> Pruefen);
 
 /// <summary>Ähnlichteile zum Kopieren: feste Regeln mit Begründung, keine automatische Übernahme (Leitplanke F16, Stufe „vorschlagen“).</summary>
 internal static class AehnlichEndpunkte
@@ -94,13 +95,28 @@ internal static class AehnlichEndpunkte
     /// <summary>Verfahren eines Teils ohne Vorlage aus seiner Bezeichnung; „sonstig“ sagt nichts und zählt nicht.</summary>
     private static string? Verfahren(string? bezeichnung) => Verfahrensvorschlag.AusBezeichnung(bezeichnung) is { } v && v != Verfahrensvorschlag.Sonstig ? v : null;
 
-    private static async Task<IResult> Kopie(Guid id, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
+    /// <summary>Mit <paramref name="anfrageposition"/> oder <paramref name="artikel"/> gehört das Material danach zu diesem Teil (<see cref="Materialanpassung"/>).</summary>
+    private static async Task<IResult> Kopie(Guid id, Guid? anfrageposition, string? artikel, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
     {
         if (await KalkulationEndpunkte.Laden(db, id, ct) is not { } k)
         {
             return KalkulationEndpunkte.NichtGefunden(id);
         }
         var (auftrag, abweichungen) = await TeilEndpunkte.AufHeuteAsync(k.ZuAuftrag(), null, db, dienste, ct);
-        return Results.Ok(new Aehnlichkopie(k.Nummer, k.Versionsnummer, k.Bezeichnung, abweichungen, auftrag));
+        var position = anfrageposition is { } p ? await db.Anfragepositionen.AsNoTracking().FirstOrDefaultAsync(x => x.Id == p, ct) : null;
+        var info = (await Materialstamm.ArtikelAsync(dienste, [Materialstamm.Leer(position?.Artikel) ?? Materialstamm.Leer(artikel)], ct)).Values.FirstOrDefault();
+        IReadOnlyList<string> pruefen = [];
+        if ((position is not null || info is not null) && auftrag.Materialpositionen is { Count: > 0 } kopiert)
+        {
+            var ziel = await Teilwerkstoff.ZielAsync(position?.Werkstoff, info, dienste, ct);
+            (var material, pruefen) = Materialanpassung.Anpassen(kopiert, ziel, Materialstamm.Leer(position?.Bezeichnung) ?? info?.Bezeichnung);
+            // Rechnet nur das Gewicht nach; fehlen noch Maße, bleibt es leer.
+            (auftrag, _) = await Materialstamm.ErgaenzenAsync(auftrag with { Materialpositionen = material }, null, sichern: false, dienste, ct);
+            if (ziel is not null && kopiert.Select(m => m.Werkstoff).OfType<string>().ToList() is { Count: > 0 } alte && (ziel.Nummer is null || !alte.Contains(ziel.Nummer)))
+            {
+                abweichungen.Add($"Zeiten und Schnittwerte gelten für den Werkstoff {string.Join(", ", alte.Distinct())}, nicht für {ziel.Klartext}.");
+            }
+        }
+        return Results.Ok(new Aehnlichkopie(k.Nummer, k.Versionsnummer, k.Bezeichnung, abweichungen, auftrag, pruefen));
     }
 }

@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import type { Werkstoff } from '../../lib/material'
 import { OBERFLAECHE } from '../../lib/material'
 import { BASISWAHL, dickeText, PREISBASIS, type Feldfehler, type Preisbasis, type ZeileFormular } from '../../lib/preise'
-import { aendereReihe, aendereSpalte, ausZwischenablage, matrixrahmen, reihenschluessel, setzeBlock, setzeZelle, spaltenschluessel, zelle, type Matrixrahmen, type Matrixreihe, type Matrixspalte } from '../../lib/preismatrix'
+import { aendereReihe, aendereSpalte, ausZwischenablage, matrixrahmen, mehrdeutige, reihenschluessel, setzeBlock, setzeZelle, spaltenschluessel, zelle, type Matrixrahmen, type Matrixreihe, type Matrixspalte } from '../../lib/preismatrix'
 import { feldInZeile, fokussiere, zeilenrichtung } from '../../lib/tabellentasten'
-import { parseNumber } from '../../lib/format'
+import { parseNumber, zahlmeldung } from '../../lib/format'
 import { Auswahlliste } from '../Auswahlliste'
 import { Staffeleingabe } from './Staffeleingabe'
 
@@ -145,7 +145,13 @@ export function Preismatrix({ zeilen, fehler, waehrung, basis, werkstoffe, onAen
     const { ausserhalb } = setzeBlock(zeilen, rahmen, i, j, block)
     merke({})
     onAendern((alt) => setzeBlock(alt, rahmen, i, j, block).zeilen)
-    setHinweis(ausserhalb > 0 ? `${ausserhalb} ${ausserhalb === 1 ? 'Wert passte' : 'Werte passten'} nicht in die Matrix; zuerst Materialien und Dicken anlegen.` : null)
+    const [unklar] = mehrdeutige(block)
+    const falsch = block.flat().find((t) => t && Number.isNaN(parseNumber(t)))
+    setHinweis([
+      ausserhalb > 0 ? `${ausserhalb} ${ausserhalb === 1 ? 'Wert passte' : 'Werte passten'} nicht in die Matrix; zuerst Materialien und Dicken anlegen.` : null,
+      unklar ? `Bitte prüfen: „${unklar}“ zählt als ${unklar.replace('.', '')}, nicht als ${unklar.replace('.', ',')}.` : null,
+      falsch ? `„${falsch}“: ${zahlmeldung(falsch, 'keine Zahl.')}` : null,
+    ].filter(Boolean).join(' ') || null)
   }
   const oeffne = (r: Matrixreihe, s: Matrixspalte) => setOffen({ r: reihenschluessel(r), s: spaltenschluessel(s) })
 

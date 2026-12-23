@@ -3,7 +3,7 @@ import { ApiError, fehlertext, type SchemaAuswahl } from '../../lib/api'
 import { getPositionsaenderungen, mengenAus, schemaAus, schemaWert, updatePosition, type Anfragemappe, type Eigenangabe, type Grund, type Position } from '../../lib/anfragen'
 import { formatDate } from '../../lib/datum'
 import { mitFehlerfokus } from '../../lib/fokus'
-import { formatNumber } from '../../lib/format'
+import { formatNumber, parseNumber, zahlmeldung } from '../../lib/format'
 import { Aenderungen } from '../Aenderungen'
 import { Auswahlliste } from '../Auswahlliste'
 import { Dialog } from '../Dialog'
@@ -121,7 +121,7 @@ export function Textdialog({ titel, text, aktion, feld, hinweis, kurz = false, o
   )
 }
 
-const zahl = (t: string): number | null => (/^\d[\d.]*(,\d+)?$/.test(t.trim()) ? Number(t.trim().replace(/\./g, '').replace(',', '.')) : null)
+const zahl = (t: string): number | null => { const n = parseNumber(t); return n >= 0 ? n : null }
 
 /** Angaben der Position, eigene Mengen und Termine, Änderungsprotokoll. */
 export function Positionsdialog({ mappe, position: p, schemata, preiseinheiten, nurLesen, onFertig, onAbbruch }: {
@@ -147,7 +147,7 @@ export function Positionsdialog({ mappe, position: p, schemata, preiseinheiten, 
     if (staffel === null) fehler.staffelmengen = 'Nur ganze Zahlen, z. B. 10 50 200.'
     const [haupt, gewicht, lieferzeit] = [f.hauptmenge, f.gewicht, f.lieferzeit].map((t) => (t.trim() ? zahl(t) : undefined))
     if (haupt === null || (haupt !== undefined && !Number.isInteger(haupt))) fehler.hauptmenge = 'Eine ganze Zahl.'
-    if (gewicht === null) fehler.gewichtKg = 'Eine Zahl, z. B. 1,41.'
+    if (gewicht === null) fehler.gewichtKg = zahlmeldung(f.gewicht, 'Eine Zahl, z. B. 1,41.')
     if (lieferzeit === null || (lieferzeit !== undefined && !Number.isInteger(lieferzeit))) fehler.lieferzeitAt = 'Ganze Arbeitstage.'
     if (Object.keys(fehler).length > 0) return fehler
     const eigen: Eigenangabe = { staffelmengen: staffel?.length ? staffel : null, hauptmenge: haupt ?? null, preiseinheit: f.preiseinheit ? Number(f.preiseinheit) : null, kalkulationsschema: schemaAus(f.schema) }
