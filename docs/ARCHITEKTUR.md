@@ -58,7 +58,7 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 | Vorgang | `IAufgabenquelle`, `IObjektbezugAufloeser` (Erweiterungspunkte) | Material, Ressourcen | welche Aufgaben offen sein sollen; Bezeichnung, Link und Rechte am Objekt |
 | Material, Ressourcen | `IAufgabenanstoss` | Vorgang | nach dem Sichern den Abgleich ihrer Automatik anstoßen |
 | Partner | `IRezyklatPruefung`, `IChargenAuskunft`, `IArtikelAuskunft` | Material | wirksame Kundenvorgabe „kein Rezyklat“ an Charge und Artikel prüfen; Artikel einer Vorgabe |
-| Partner (Löschen, BP09) | `IPartnerbezug` (Erweiterungspunkt im Kern) | Material, Ressourcen, Kalkulation | Partner in Belegen verwendet → 409; Kundennamen melden, zuordnen, zurücknehmen, Konflikte nennen |
+| Partner (Löschen, BP09) | `IPartnerbezug` (Erweiterungspunkt im Kern) | Material, Ressourcen, Kalkulation | Partner in Belegen verwendet → 409; Kunden- und Lieferantennamen melden, zuordnen, zurücknehmen, Konflikte nennen |
 | Material, Ressourcen, Kalkulation | `IPartnerverzeichnis` (Erweiterungspunkt im Kern, höchstens eine Implementierung) | Partner | Partnernummer am Beleg prüfen, Kurzname dazu; Regel in `Partnerangabe` |
 | – (noch kein weiterer Nutzer; Angebot, Auftrag, Versand, Einkauf) | `IKundenAuskunft`, `ILieferantenAuskunft`, `IKundenRezyklatpruefung` | Partner | Beleg vorbelegen, Sperren und Vorgaben beachten |
 | Kalkulation (Anfragemappe) | `IAufgaben` | Vorgang | Aufgabe zu einem Objekt idempotent anlegen, erledigen, kommentieren (Antwort auf eine Rückfrage), offene lesen |

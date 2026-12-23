@@ -50,7 +50,7 @@ export const ersetzeArtikel = (id: string, durch: string, version: number) => an
 
 /** „14 Artikel, 3 Betriebsmittel“ */
 export const fundstellenText = (f: readonly Fundstelle[]): string => f.map((x) => `${x.anzahl} ${x.anzahl === 1 ? x.objektart : (MEHRZAHL[x.objektart] ?? x.objektart)}`).join(', ')
-const MEHRZAHL: Readonly<Record<string, string>> = { Kalkulation: 'Kalkulationen', Anfrage: 'Anfragen' }
+const MEHRZAHL: Readonly<Record<string, string>> = { Kalkulation: 'Kalkulationen', Anfrage: 'Anfragen', Fremdarbeitsgang: 'Fremdarbeitsgänge', Fremdleistungspreis: 'Fremdleistungspreise' }
 
 export const LAUFSTATUS: Readonly<Record<Lauf['status'], string>> = { Laeuft: 'läuft', Ausgefuehrt: 'ausgeführt', Zurueckgenommen: 'zurückgenommen', Unvollstaendig: 'nur zum Teil zurückgenommen' }
 

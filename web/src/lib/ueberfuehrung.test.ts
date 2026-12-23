@@ -21,8 +21,8 @@ describe('Zuordnungsliste', () => {
   it('schickt nichts, was nicht mehr in der Liste steht', () => expect(zuordnungenAus(LISTE, { 'Kunde\nWeg': '100001' })).toEqual([]))
 
   it('nennt Fundstellen in Ein- und Mehrzahl', () => expect(fundstellenText([
-    { objektart: 'Artikel', anzahl: 14, beispiele: [] }, { objektart: 'Kalkulation', anzahl: 1, beispiele: [] }, { objektart: 'Anfrage', anzahl: 2, beispiele: [] },
-  ])).toBe('14 Artikel, 1 Kalkulation, 2 Anfragen'))
+    { objektart: 'Artikel', anzahl: 14, beispiele: [] }, { objektart: 'Kalkulation', anzahl: 1, beispiele: [] }, { objektart: 'Anfrage', anzahl: 2, beispiele: [] }, { objektart: 'Fremdarbeitsgang', anzahl: 2, beispiele: [] },
+  ])).toBe('14 Artikel, 1 Kalkulation, 2 Anfragen, 2 Fremdarbeitsgänge'))
 })
 
 const zeile = (nr: number, befund: Importzeile['befund']): Importzeile => ({ zeile: nr, befund, name: 'x', ort: null, rollen: ['Kunde'], aktiv: false, grund: null, partner: null, meldungen: [], hinweise: [] })

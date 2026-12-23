@@ -278,17 +278,25 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        **Stand 23.12.:** 6 Zeichnungen als PDF: 14 Tasten und ein Ziehen für die ganze Anfrage; als Scan 168 Tasten und 8 Klicks (vorher 34 bis 57 Tasten je Teil).
        Offen: echte Zeichnungen messen (30 bis 50, siehe ENTWICKLUNG „Zeichnungen auslesen“), bevor sich jemand auf die Vorbelegung verlässt; STEP mit Maßen, Volumen und Gewicht (Geometriekern
        über 50 MB, eigene Entscheidung); TIFF, DXF, PNG mit Transparenz, Blätter über A3 in voller Auflösung; Auswertung der Abschlussgründe; E-Mail-Postfach erst mit `integration`.
-   11. **KA12 Preise für Fremdleistungen** (aus Kalkulation Paket 4 vorgezogen) → **A3 Schnellkalkulation**.
+   11. ~~**KA12 Preise für Fremdleistungen**~~ (aus Kalkulation Paket 4 vorgezogen) und ~~**A3 Schnellkalkulation**~~ (umgesetzt 23.12., Konzept [Anfragebearbeitung](konzepte/anfragebearbeitung.md)).
+       **Stand 23.12.:** KA12 mit Arten, Suchbegriffen und Preisen je Lieferant (je Stück, kg, m² oder pauschal, Staffel, Mindestpreis, Transport, Gültigkeit); der Fremdarbeitsgang nimmt den günstigsten
+       gültigen und begründet ihn, die Oberfläche der Zeichnung schlägt die Art vor. Positionsliste, Kalkulation und Zeichnung nebeneinander, KA14 Arbeitsgangfolgen (F7), Ähnlichteile mit Gründen,
+       geschätzt/gerechnet, Sammeländerung mit Vorschau, Zuweisen mit der Tastatur. Sechs Teile vom Dateieingang bis zu 18 Preisen: 125 Tasten und 8 Klicks (siehe „Aus der Nutzung“).
+       Demopreise und Folgen sind erfunden. Offen: Säge in den Demodaten, Folgen beginnen deshalb ohne Zuschnitt.
    11a. ~~**`partner` Pakete 1 und 2**~~ (vorgezogen, umgesetzt 22.12., [Konzept](konzepte/partner.md)): BP01, BP02, BP03, OBB8.
        **Stand 22.12.:** ein Satz je Firma mit Rollen, Nummer ab 100000, Interessent aus einem Namen, „fehlt noch“, Wechsel zum Kunden; Adressen, Ansprechpartner (anonymisierbar),
        Steuerangaben mit Prüfziffer, Sperren mit Wirkung, Dublettenhinweis, Dokumente. Kundenvorgaben mit Geltung und Herkunft; „kein Rezyklat“ wirkt sofort in der Prüfung an Charge und
        Artikel. Drei Automatiken in SM36. Artikel, Vorartikel, Kalkulation und Betriebsmittel schlagen den Kundennamen aus dem Stamm vor, gespeichert wird weiter Text.
        Interessent nach einem Telefonat: 3 Felder, 1 Klick. Mit 5.000 Partnern Liste, Suche und Dublettenhinweis unter 50 ms (Median).
-       Offen: Paket 3 (Zuordnung der Freitexte, Partnernummer in Artikel und Kalkulation, Löschschutz über `IPartnerbezug`), 4 (Kundenblatt), 5 (Lieferanten); „chargenpflichtig“ für alle
-       Artikel eines Kunden erst mit Paket 3; Treffer über Ansprechpartner oder E-Mail nennt die Liste nicht als Grund; die freie Probe `/api/material/rezyklat/pruefung` gibt es weiter,
+       Offen: Paket 4 (Kundenblatt), 5 (Komfort); „chargenpflichtig“ für alle Artikel eines Kunden; Treffer über Ansprechpartner oder E-Mail nennt die Liste nicht als Grund; die freie Probe `/api/material/rezyklat/pruefung` gibt es weiter,
        Belege müssen den Vertrag des Partners nutzen. Anonymisieren erreicht keine Sicherungen, abgelegten Dokumente und Protokolle anderer Module; Fristen und Rechtsgrundlage vor echten
        Daten fachkundig prüfen.
-   12. **Kalkulation Paket 4** (Baugruppen, Kostenbausteine) → `partner` Paket 3 (Freitexte zuordnen, Kunde am Artikel) → `preise` (Standard-/Kundenmaterialpreise, Preisblätter, Mindermenge; mit 8) → Ausbau `vorgang` →
+   11b. ~~**`partner` Paket 3 Überführung**~~ (umgesetzt 23.12., [Konzept](konzepte/partner.md) Abschnitt 5): BP09 und BP08.
+       **Stand 23.12.:** BP09 sammelt Kunden aus Artikeln, Betriebsmitteln, Kalkulationen und Anfragen und Lieferanten aus Fremdarbeitsgängen und KA12, schlägt Partner mit Grund vor, zeigt eine Vorschau
+       und nimmt Läufe zurück. Zwei Artikel für ein Teil klärt ein Mensch. Neue Erfassungen tragen die Partnernummer, auch die Teile einer Anfrage; Sperre und „kein Rezyklat“ stehen am Beleg.
+       BP08 liest Partner aus CSV mit Vorschau, Dublettenprüfung und gemerkter Spaltenzuordnung. Verwendete Kunden und Lieferanten lassen sich nicht löschen.
+       Offen: Eigentümer an Chargen (Feld fehlt im Modell); die zugeordnete Nummer eines Lieferanten zeigt die Kalkulation am Arbeitsgang nicht an.
+   12. **Kalkulation Paket 4** (Baugruppen, Kostenbausteine) → `partner` Paket 4 (Kundenblatt, eigene Welle) → `preise` (Standard-/Kundenmaterialpreise, Preisblätter, Mindermenge; mit 8) → Ausbau `vorgang` →
        `angebot` (Zuschnitte durch den Vertrieb) → `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` →
        `plantafel` CNC → `versand` → `faktura`; **A4** Anbindungen der Anfrage jeweils mit dem Modul.
    Nach jedem Paket eine Testrunde in wechselnder Rolle (Kalkulator, AV, Vertrieb, Meister, Lager/Einkauf,
@@ -371,14 +379,19 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Praxisrunde Welle 4 (23.12.), Vertrieb, Kalkulator, AV, Administrator: Anfrage nur aus sechs PDF, auf zwei Personen aufgeteilt, alle Teile in der Schnellkalkulation, Freitextkunden zugeordnet,
+  Staffelübersicht exportiert. Läuft durch; Preise mit eigener Rechnung geprüft (Mindestpreis, Staffelgrenze genau bei 100 kg, m², zwei Lieferanten an einem Teil), alle gleich.
+  Eingaben: Erfassen 27 Tasten und 2 Klicks für alle sechs, 4,5 Tasten je Teil (zuerst 34 bis 57); Aufteilen 18 Tasten; Kalkulieren 3 bis 5 Felder je Teil (zuerst 12 bis 24), mit Befehlen und Klicks 7,3 Eingaben.
+  Die Zeiten waren vorgegeben: Gezählt ist das Eintippen, nicht das Schätzen. Zuordnen: 1 Taste, 4 Klicks für 20 Objekte.
+  Gleich behoben: Strg+S in MM05 tat während des Auslesens nichts; jetzt sagt die Seite, worauf sie wartet, und legt danach an. Fundstellen in BP09 ohne Mehrzahl.
+  Offen: Strg+Enter an einer Position mit offener Rückfrage meldet „kalkuliert“, sie bleibt aber zu Recht in „Rückfrage“. „Hinzufügen“ der Oberfläche und das Feld m² brauchen die Maus oder viele Tabs.
 - Praxisrunde Welle 3 (23.12.), Vertrieb, Kalkulator, AV: zwei Anfragen nur aus Dateien (6 PDF, dieselben 6 als Scan), Index einer Zeichnung offen bestätigt, Kalkulieren auf zwei Personen aufgeteilt,
   ein Teil nicht machbar, Staffelübersicht exportiert. Läuft durch, Preise nachgerechnet, der Vertrieb sieht keine Kosten.
   Eingaben je Position (bisher 34 bis 57 Tasten): PDF 2,5, Scan 29,3. Falsch vorbelegt: 0 von 32 Werten (PDF) und 0 von 15 (Scan). Von drei der sechs Scans (96 bis 144 dpi) wurde nichts gelesen;
   dort wird getippt, das Blatt steht daneben. Aufteilen: 11 Tasten, 11 Klicks.
   Gleich behoben: Im fertigen Paket las das Programm gar nichts (Abhängigkeitsliste fehlte, siehe ENTWICKLUNG); „EN AW-6082“ kam als „ENAW-6082“; nach dem Anlegen mit zugeordneter Mail fragte die
   Seite nach ungesicherten Änderungen; nennt der Dateiname eine andere Position als die Zeichnung, ist das jetzt markiert.
-  Offen: Beim Kalkulieren einer Position ist die Zeichnung nicht zu sehen, nur über „Artikel öffnen“ (mit A3). MM05 schlägt das Verfahren nicht aus der Bezeichnung vor, die Anfrage schon.
-  Mehrere Positionen auszuwählen und zuzuweisen geht nur mit der Maus.
+  Mit A3 behoben: Zeichnung neben der Kalkulation, Zuweisen mit der Tastatur. Offen: MM05 schlägt das Verfahren nicht aus der Bezeichnung vor, die Anfrage schon.
   SM36 zeigt beim Auslesen immer „0 angenommen“: Die Vorschläge stehen nur bis zum Übernehmen auf der Seite und werden nicht gezählt.
 - Übernehmen einer Teileliste: Vorartikel und Positionen liegen in zwei Modulen. Bricht der Server genau dazwischen ab, bleiben Vorartikel ohne Position; erneutes Übernehmen findet sie wieder.
 - Lizenzhinweise (23.12.): `THIRD-PARTY-NOTICES.txt` enthält die Texte zu allem, was Host, Betriebswerkzeug, Auslesen und Oberfläche ausliefern; keine Lizenz steht der öffentlichen Auslieferung entgegen.
@@ -390,8 +403,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   Gleich behoben: Nach „Kalkulieren“ und Sichern galt die Kalkulation als „nicht gesichert“, und beim Verlassen kam eine Rückfrage. Tab übernahm beim Kundennamen den ersten Teiltreffer
   statt des getippten Namens. Unerwartete Fehler kamen auf Englisch, fehlende Datenbankverbindungen als 500.
   Mit A2 behoben: MM05 nennt zur bekannten Zeichnung den vorhandenen Preis; „Dieses Teil ist schon kalkuliert“ bietet „Neue Version von …“ an; eine Sperre des Kunden steht an der Anfrage.
-  Offen: Der Kundenvorschlag selbst zeigt eine Auftragssperre nicht an (kommt mit Paket 3). Wird ein Pflichtfeld nach „Nicht gesichert“ aus dem Artikel nachgefüllt, bleibt seine Fehlermeldung bis zum nächsten Sichern stehen.
-  Preisfelder in KA13 und an der Materialposition zeigen „1,1“ statt „1,10“.
+  Mit `partner` Paket 3 und KA12 behoben: Die Sperre steht unter dem gewählten Kunden, Preisfelder zeigen „1,10“. Offen: Wird ein Pflichtfeld nach „Nicht gesichert“ aus dem Artikel nachgefüllt, bleibt seine Fehlermeldung bis zum nächsten Sichern stehen.
 - Praxisrunde Welle 1 (22.12.), Vertrieb und AV: Anfrage mit drei Zeichnungen in MM05 erfasst (50000007 bis 50000009), Zeichnung in MM05 angesehen, Halteplatte als Frästeil mit
   Detail kalkuliert (te 3,54 min, 18,32 € bei 50 Stk), Lieferantenangebot an der Kalkulation abgelegt, Gewicht ergänzt, Aufgabe nach gut zwei Sekunden im Zähler, daraus freigegeben,
   Aufgabe erledigt sich. Der Vertrieb sieht Preis und Zeichnung, das Angebot nicht. Gleich behoben: Wer in KA01 den Arbeitsplatz eintippte, bevor die Liste geladen war, bekam weder
@@ -456,12 +468,25 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   je Staffelzeile bzw. je Angebotsposition (Paket 3/Angebot). Der PE-Vorschlag kommt nur unter 1 € – bei 3,13 € je
   Stück kostete PE 1 auf 500 Stk 1,49 € Rundung im Positionswert; Vorschlag besser nach Rundungsanteil. Umgelegte
   Programmierung belastet Staffel 1 voll (80 € auf ein Stück) – Hinweis in der Staffel oder Vorschlag „amortisieren“.
-  Lieferant am Fremdarbeitsgang nur Freitext (bis `partner`). Gleich behoben: Staffel zeigte die Herstellkosten der
+  Gleich behoben: Staffel zeigte die Herstellkosten der
   ganzen Staffelmenge statt je Stück; eine unvollständige Fremdzeile ließ die Live-Rechnung stumm (jetzt „Noch nicht
   rechenbar: …“).
 
 ## Annahmen
 
+- KA12 und A3 (23.12.):
+  - Staffel: „ab Menge“ gilt einschließlich und für die ganze Menge des Loses. Dass eine größere Menge billiger wäre, sagt das System nicht.
+  - Ein Lieferant je Kalkulation, gewählt bei der Losgröße; ist er bei anderen Mengen nicht der günstigste, steht das dabei.
+  - Fehlte beim Vorschlag Gewicht oder Fläche, wird er wiederholt, sobald die Angabe da ist. Eine vollständige oder eigene Wahl ändert sich nie von selbst.
+  - Zeiten aus einem Ähnlichteil zählen als geschätzt. Material kommt nur mit, wenn noch keines dasteht.
+  - Sammeländerung: höchstens 200 Positionen; freigegebene und fremde bleiben stehen und werden genannt. „Nicht nötig“ zur Oberfläche gilt je Browser.
+  - Die Kachel KA14 sieht, wer Folgen pflegt; ansehen darf sie jeder, der Kalkulationen sieht.
+- 11b Überführung (23.12.):
+  - Einlesen (BP08) und Zuordnen (BP09) hat ab Werk nur der Administrator; beides ist in PFCG zuweisbar. Klären eines Konflikts verlangt `material.artikel.aendern`.
+  - Bestandskunden legt der Import als Interessent an; „vollständige gleich aktiv anlegen“ ist ein bewusster Haken. Gleich ist dieselbe Buchungsnummer oder derselbe Name am selben Ort, alles Ähnliche ein Prüffall.
+  - Die Rücknahme hebt nur die Zuordnung auf; ein beim Klären gesperrter Artikel bleibt gesperrt.
+  - Ist der Partner einer Anfrage inzwischen als Stammsatz gesperrt, lassen sich keine weiteren Teile übernehmen; die Meldung nennt den Grund.
+  - Strg+S in MM05 während des Auslesens: angelegt wird danach von selbst, außer ein vorbelegter Wert ist unsicher oder jemand schreibt weiter.
 - A2 Anfragemappe (23.12.):
   - Rechte `kalkulation.anfrage.sehen` und `.aendern` (Konzept: anzeigen, pflegen); Vertrieb, Kalkulator und Arbeitsvorbereitung haben beide. „offen“ ist als Indexwert reserviert.
   - Die Kalkulation entsteht beim ersten Sichern der Position. Der Kunde steht fest, sobald Teile erfasst sind: Er gehört zum Schlüssel der Vorartikel.
@@ -488,7 +513,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   - Eine falsche Prüfziffer der USt-IdNr. wird abgelehnt (DE, AT, BE, DK, FI, IT, LU, PL; sonst nur der Aufbau).
   - Der Ablauf einer befristeten Sperre löst kein Ereignis aus. Eine Liefersperre erlaubt den Auftrag mit Warnung.
   - Aktive Partner werden nie gelöscht, auch ohne Belege. Anonymisieren gibt es erst an inaktiven Ansprechpartnern. Mindestrestlaufzeit („Kann“) ist nicht im Katalog.
-  - Bis Paket 3 schlagen die Kundenfelder den **Kurznamen** vor: So heißen die Kunden in den vorhandenen Artikeln; der volle Firmenname ergäbe zur selben Zeichnung einen zweiten Artikel.
+  - Die Kundenfelder schlagen den **Kurznamen** vor: So heißen die Kunden in den vorhandenen Artikeln; der volle Firmenname ergäbe zur selben Zeichnung einen zweiten Artikel.
 - Datenbankverbindungen (23.12.): Endpunkte mit zwei Verbindungen bekommen höchstens ein Drittel des Pools und warten bis zu 10 s, danach 503. Schreibende Anfragen wiederholt die
   Oberfläche nie selbst, auch wenn nichts gesichert wurde.
 - 5b Fräsen (22.12.):
@@ -746,6 +771,9 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-23 Welle 4: 2e.11 KA12 und A3 Schnellkalkulation, `partner` Paket 3 (2e.11b); Release v2026.12.20.
+- 2026-12-23 Wackler `dokumente.spec` „Teil samt Zeichnung in einem Zug“: Fehler in der Oberfläche. Strg+S wurde während des Auslesens still verschluckt; beim ersten Auslesen nach dem Start dauert das länger.
+- 2026-12-23 Änderungsprotokoll verglich je Sichern alle Sätze miteinander (quadratisch). Abhängige Zeilen findet es jetzt über den Schlüssel.
 - 2026-12-23 Wackler `anmeldung.spec` „Ablauf der Sitzung“: Fehler in der Oberfläche. Lief beim Anmelden noch eine Anfrage der abgelaufenen Sitzung, kam deren 401 nach der Anmeldung an und warf den
   Benutzer gleich wieder hinaus. Solche Anfragen laufen jetzt mit der neuen Sitzung noch einmal (`api.test.ts`).
 - 2026-12-23 Rot `vorartikel.spec` „Anfrage erfassen“: Fehler im Test. Er suchte den neuen Artikel auf der ersten Listenseite; dort fehlte er, sobald über 100 Artikel dalagen. Die Anfragetests ließen

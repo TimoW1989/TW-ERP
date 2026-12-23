@@ -32,9 +32,9 @@ public sealed class PartnerHostTests(OhneDatenbankFactory factory) : IClassFixtu
     [InlineData("POST", "/api/partner/zuordnung", "x - - - - -")]
     [InlineData("GET", "/api/partner/zuordnung/laeufe", "x - - - - -")]
     [InlineData("POST", $"/api/partner/zuordnung/laeufe/{Id}/zuruecknehmen", "x - - - - -")]
-    [InlineData("POST", "/api/partner/import/vorschau", "x - - x - -")]
-    [InlineData("POST", "/api/partner/import", "x - - x - -")]
-    [InlineData("GET", "/api/partner/import/laeufe", "x - - x - -")]
+    [InlineData("POST", "/api/partner/import/vorschau", "x - - - - -")]
+    [InlineData("POST", "/api/partner/import", "x - - - - -")]
+    [InlineData("GET", "/api/partner/import/laeufe", "x - - - - -")]
     [InlineData("PUT", "/api/kalkulation/partnerbezug/1", "x x x - - -")]
     [InlineData("GET", "/api/kalkulation/partnerbezug?nummern=1", "x x x x - x")]
     [InlineData("POST", $"/api/material/artikel/{Id}/ersetzen", "x x x - - -")]
@@ -71,7 +71,7 @@ public sealed class PartnerHostTests(OhneDatenbankFactory factory) : IClassFixtu
     [Fact]
     public async Task Importvorlage_ist_eine_CSV_Datei_ohne_Personen_und_ohne_Datenbank()
     {
-        using var client = factory.Als(Systemrollen.Vertrieb);
+        using var client = factory.Als(Systemrollen.Administrator);
         using var antwort = await client.GetAsync(U("/api/partner/import/vorlage"));
         Assert.Equal(("text/csv", "Partner-Vorlage.csv"), (antwort.Content.Headers.ContentType!.MediaType, antwort.Content.Headers.ContentDisposition!.FileName));
         var bytes = await antwort.Content.ReadAsByteArrayAsync();

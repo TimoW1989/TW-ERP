@@ -863,7 +863,7 @@ Projekten dieselbe Datei). Programm, Bibliotheken und Sprachdaten landen mit dem
 Entscheidungen: [Konzept Geschäftspartner](konzepte/partner.md). Ein Satz je Firma; Rollen (Kunde, Lieferant, Fremdbearbeiter, Spediteur) kommen dazu, die Nummer bleibt.
 Kopf und Rollen sichern gemeinsam mit der Version des Partners. Adressen, Ansprechpartner, Sperren und Vorgaben haben eigene Versionen und sichern sofort; die Antwort ist immer der ganze Partner.
 
-**Kunde an einem Beleg:** Text und Partnernummer nebeneinander (`Kunde`, `Partner`). `<Kundenname onChange={(e, partner) => …} />` schlägt Kurznamen vor und liefert die Nummer dazu, Freitext bleibt; darunter zeigt
+**Kunde an einem Beleg:** Text und Partnernummer nebeneinander (`Kunde`, `Partner`). `<Kundenname onChange={(e, partner) => …} />` (für Lieferanten mit `rolle`) schlägt Kurznamen vor und liefert die Nummer dazu, Freitext bleibt; darunter zeigt
 `<Partnermarke nummer text artikel />` Nummer, Sperre und „kein Rezyklat“. Im Server prüft jede Erfassung mit `Partnerangabe.PruefenAsync` (Kern): `partner` fehlt = bleibt bei gleichem Text, leer = nur Text, Nummer = muss
 es geben und wählbar sein, der Text wird ihr Kurzname. Eine unveränderte Nummer bleibt samt altem Text, auch wenn der Partner inzwischen gesperrt ist.
 
@@ -874,7 +874,7 @@ allein ist keine Wahl. Suche am Server, Schnellanlage ohne Seitenwechsel, Name z
 **Rezyklat für einen Kunden** immer über `IKundenRezyklatpruefung`, nie selbst einen `Abnehmer` bauen: nur so gilt überall dieselbe Regel (Artikel vor Lieferadresse vor Kunde).
 
 **Partner in eigenen Daten:** `IPartnerbezug` (Kern, `Objekte/Partnerbezug.cs`) implementieren; dann schützt `VerwendungAsync` vor dem Löschen, und BP09 ordnet zu. Sätze mit `IPartnertraeger` (`Kernel.Data`) erben Zuordnen und
-Zurücknehmen von `Partnerzuordnungen`. Die Kalkulation führt die Nummer in einer eigenen Tabelle (`kalkulation.partnerzuordnung`, je Nummer und Kundenname), damit freigegebene Versionen unberührt bleiben.
+Zurücknehmen von `Partnerzuordnungen`. Die Kalkulation führt die Nummer in einer eigenen Tabelle (`kalkulation.partnerzuordnung`, je Nummer und Name; Kunden und Lieferanten von Fremdarbeitsgängen), damit freigegebene Versionen unberührt bleiben.
 
 **Kunde + Zeichnung:** Mit Partnernummer ist sie der Schlüssel, sonst der Name (zwei eindeutige Teilindizes); gesperrte Artikel mit „Ersetzt durch“ zählen nicht. Gesucht wird immer über `Partnerbezug.FindeAsync` (Material), nie
 über `KundeSchluessel` allein. Nennt eine Anfrage nur den Namen, trägt der neue Vorartikel die Nummer, wenn dieser Name schon eindeutig zugeordnet oder genau ein Kurzname ist (Automatik `material.kunde.zuordnen`).
@@ -904,7 +904,7 @@ Sicherungen und in abgelegten Dokumenten bleiben sie stehen.
 | POST | `/api/partner/zuordnung/vorschau`, `/api/partner/zuordnung` | `{ zeilen[{ text, bezug, partner }] }`; Vorschau nennt je Zeile Fundstellen und `konflikte`; Ausführen ordnet zu, was ohne Konflikt ist, der Rest steht in `offen` |
 | GET, POST | `/api/partner/zuordnung/laeufe[/{id}/zuruecknehmen]` | die letzten 50 Läufe; Zurücknehmen mit `version`, spätere Handänderungen bleiben |
 | POST | `/api/material/artikel/{id}/ersetzen` | `{ durch, grund?, version }`: sperrt diesen Artikel und verweist auf den gültigen mit derselben Zeichnung; Recht `material.artikel.aendern` |
-| GET | `/api/partner/import/stamm`, `…/vorlage`, `…/laeufe` | Felder und Zeichensätze, leere CSV-Vorlage (ohne Datenbank), die letzten 20 Importe; Recht `partner.import.ausfuehren` |
+| GET | `/api/partner/import/stamm`, `…/vorlage`, `…/laeufe` | Felder und Zeichensätze, leere CSV-Vorlage (ohne Datenbank), die letzten 20 Importe; Recht `partner.import.ausfuehren`, ab Werk nur Administrator |
 | POST | `/api/partner/import/vorschau`, `/api/partner/import` | `{ dateiname, inhalt (Base64), zeichensatz?, mitKopf?, spalten?, rolle, aktivWennVollstaendig, anlegen[], alleAnlegen, fehlerAuslassen, erwartet? }`; höchstens 10 MB und 10.000 Zeilen; ganz oder gar nicht, weicht `erwartet` ab 409 |
 | GET, PUT | `/api/kalkulation/partnerbezug?nummern=`, `/api/kalkulation/partnerbezug/{nummer}` | Partner zum Kunden der neuesten Version; PUT `{ partner }` nach dem Sichern, ohne Angabe aus Anfrage oder Artikel |
 | GET, POST, PUT, DELETE | `/api/partner/bedingungen[/{id}]`, `…/aenderungen` | Zahlungs- und Lieferbedingungen (OBB8), je Art eine Vorgabe |
@@ -1011,6 +1011,14 @@ Erfahrungen aus Welle 3:
 - **Das fertige Paket prüfen, nicht nur den Build.** Alle Tests waren grün, und trotzdem las das veröffentlichte Programm keine Zeichnung. Was als eigenes Programm mitgeliefert wird, läuft in `freigabe.ps1`
   einmal aus dem Paket, schreibgeschützt.
 - **Pakete der Welle erst zusammen bauen, dann anbinden:** Der Baustein kam mit Vertrag und Messung, die Oberfläche danach in einem Zug; am Baustein selbst war dafür nur das Seitenbild neu.
+
+Erfahrungen aus Welle 4:
+
+- **Zwei Migrationen im selben Schema:** Migration und Modellabbild des zweiten Zweigs verwerfen, das Abbild des ersten zurückholen, `migrations add` mit demselben Namen. So bleibt je Paket eine Migration,
+  und eine Änderung, die erst an der Naht auffällt, kommt gleich mit hinein. Geht nur, solange nichts ausgeliefert ist.
+- **Zwei Fassungen desselben Bausteins** (hier `Kundenname`): eine Schnittstelle wählen und alle Aufrufer umstellen, nicht beide nebeneinander behalten.
+- **Ein Lauf je Port und Präfix, auch im selben Zweig:** Eine Testrunde neben laufenden E2E-Tests beendete deren Host und änderte ihre Daten; der Lauf war wertlos. Erst das Ende abwarten.
+- **Wackler sind oft echte Fehler:** Der eine dieser Welle war eine verschluckte Taste.
 
 ### Mehrere Arbeitskopien
 

@@ -508,6 +508,9 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Gleichzeitig zuordnen, ersetzen, erfassen: ein Lauf gewinnt, ein Artikel je Teil; scheitert ein Modul, ist nichts geändert | `UeberfuehrungDatenbankTests` „Gleichzeitig…“, „Scheitert_ein_Modul…“ |
 | Vorschläge mit Grund, eindeutig nur ohne ebenso guten zweiten; nichts ist vorgewählt | `ZuordnungsregelTests` (FsCheck), `ueberfuehrung.test.ts`, `Ueberfuehrung.test.tsx` |
 | Neue Erfassungen tragen die Nummer, Freitext bleibt möglich; Sperre und Rezyklatvorgabe stehen am Beleg | `UeberfuehrungDatenbankTests` „Neue_Erfassungen…“, `Kundenname.test.tsx`, `e2e/ueberfuehrung.spec.ts` |
+| Lieferanten aus KA12 und an Fremdarbeitsgängen: eigener Bezug neben dem Kunden, freigegebene Kalkulation unverändert, Löschschutz, Rücknahme lässt Handänderungen | `UeberfuehrungDatenbankTests` „Lieferanten_von_Fremdleistungen…“ |
+| Zwei Kunden mit gleichem Kurznamen: Vorschau und Übernahme einer Teileliste folgen der Partnernummer der Anfrage | `UeberfuehrungDatenbankTests` „Teileliste_nimmt_den_Partner…“ |
+| Strg+S in MM05 während des Auslesens: sagt, worauf es wartet, legt danach an; Unsicheres und Weiterschreiben halten an | `VorartikelPage.test.tsx`, `e2e/dokumente.spec.ts` |
 | Beliebige Dateien werfen nie; Zeichensätze, Trennzeichen, Anführungszeichen, Grenzen; geschrieben und gelesen ist gleich | `DateileserTests` (FsCheck) |
 | Deutsche Schreibweisen (Land, PLZ ohne Null, gerundete Telefonnummern); Personen nie von selbst, nie gemerkt | `ImportleserTests`, `UeberfuehrungDatenbankTests` „Import_ganz_oder_gar_nicht…“ |
 | Import ganz oder gar nicht, zweiter Lauf ohne Doppel, 5.000 Zeilen, drei gleichzeitige Läufe legen einmal an, voller Nummernkreis | `ImportdublettenTests` (FsCheck), `UeberfuehrungDatenbankTests` „Import_…“ |

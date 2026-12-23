@@ -134,7 +134,7 @@ Für Lieferanten dieselbe Seite mit anderen Abschnitten (Bestellungen, Fremdauft
 | `partner.vorgabe.aendern` | Kundenvorgaben | x | – | – | x | – | – |
 | `partner.sperre.setzen` | Sperren setzen und aufheben | x | – | – | – | – | – |
 | `partner.zuordnung.ausfuehren` | Zuordnungsliste, Zusammenführen | x | – | – | – | – | – |
-| `partner.import.ausfuehren` | Partner aus einer Datei einlesen (`BP08`) | x | – | – | x | – | – |
+| `partner.import.ausfuehren` | Partner aus einer Datei einlesen (`BP08`) | x | – | – | – | – | – |
 
 Feldbündel laufen über den vorhandenen Feldfilter (Felder fehlen im JSON, generischer Test). Verkaufs- und Einkaufskonditionen werden getrennt, sobald
 `einkauf` eine eigene Rolle bringt. Änderungen stehen im Änderungsprotokoll; Kontaktdaten dort nur mit dem Feldrecht (sonst gezählt).
