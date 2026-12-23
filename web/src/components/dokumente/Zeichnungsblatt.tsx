@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { groesseText } from '../../lib/dokumente'
 import { hinweisangaben, istStep, seiteUrl, type Fundstelle, type Zeichnungsdatei } from '../../lib/zeichnungen'
 
@@ -20,8 +20,26 @@ export function useBlattzoom(anfang: number) {
   }
 }
 
-/** Bild einer Seite, verschiebbar, mit Rahmen an der Fundstelle. Das Bild rechnet der Server, der Browser bekommt die fremde Datei nicht. */
-export function Blattbild({ url, name, seite, zoom, stelle, feld = null, onFehlt }: { url: string; name: string; seite: number; zoom: number; stelle: Fundstelle | null; feld?: string | null; onFehlt: () => void }) {
+/**
+ * Bild vom Server. Ein aus der Seite genommenes `<img>` lädt im Browser weiter; ist die Datei inzwischen weggelassen oder umgezogen, endet das mit
+ * 404. Deshalb bricht das Entfernen den Abruf ab. `adresse` null: nichts abrufen.
+ */
+function Serverbild({ adresse, alt, onDa, onFehlt }: { adresse: string | null; alt: string; onDa: () => void; onFehlt: () => void }) {
+  const bild = useRef<HTMLImageElement>(null)
+  useLayoutEffect(() => {
+    const b = bild.current
+    if (!b || adresse === null) return
+    b.src = adresse
+    return () => b.removeAttribute('src')
+  }, [adresse])
+  return <img ref={bild} alt={alt} onLoad={onDa} onError={onFehlt} />
+}
+
+/**
+ * Bild einer Seite, verschiebbar, mit Rahmen an der Fundstelle. Das Bild rechnet der Server, der Browser bekommt die fremde Datei nicht.
+ * `ruht`: Die Datei zieht gerade um; ein schon geladenes Bild bleibt stehen, ein fehlendes wird erst danach geholt.
+ */
+export function Blattbild({ url, name, seite, zoom, stelle, feld = null, ruht = false, onFehlt }: { url: string; name: string; seite: number; zoom: number; stelle: Fundstelle | null; feld?: string | null; ruht?: boolean; onFehlt: () => void }) {
   const [da, setDa] = useState<string | null>(null)
   const flaeche = useRef<HTMLDivElement>(null)
   // Ohne Fundstelle zeigt der Ausschnitt die Ecke, in der das Schriftfeld fast immer steht.
@@ -37,7 +55,7 @@ export function Blattbild({ url, name, seite, zoom, stelle, feld = null, onFehlt
     // Mit den Pfeiltasten verschiebbar, deshalb erreichbar.
     <div ref={flaeche} className="tw-blatt-flaeche" tabIndex={0} role="group" aria-label={`Zeichnung ${name}`}>
       <div className="tw-blatt-seite" style={{ '--zoom': `${zoom * 100}%` } as CSSProperties}>
-        <img key={url} src={url} alt={`Zeichnung ${name}, Seite ${seite}`} onLoad={() => setDa(url)} onError={onFehlt} />
+        <Serverbild key={url} adresse={ruht && !geladen ? null : url} alt={`Zeichnung ${name}, Seite ${seite}`} onDa={() => setDa(url)} onFehlt={onFehlt} />
         {stelle && geladen ? <span className="tw-blatt-rahmen" data-testid="fundstelle" title={feld ?? undefined} style={{ '--x': `${stelle.x * 100}%`, '--y': `${stelle.y * 100}%`, '--b': `${stelle.breite * 100}%`, '--h': `${stelle.hoehe * 100}%` } as CSSProperties} /> : null}
       </div>
     </div>
@@ -48,7 +66,7 @@ export function Blattbild({ url, name, seite, zoom, stelle, feld = null, onFehlt
  * Seite einer Zeichnung mit Rahmen an der Fundstelle. Mit jeder neuen Fundstelle rückt der Ausschnitt nach; „Ganzes Blatt“ und die Vergrößerung bleiben
  * gemerkt, solange die Fläche steht.
  */
-export function Zeichnungsblatt({ datei, stelle, feld }: { datei: Zeichnungsdatei; stelle: Fundstelle | null; /** Name des Felds, zu dem der Rahmen gehört. */ feld: string | null }) {
+export function Zeichnungsblatt({ datei, stelle, feld, ruht }: { datei: Zeichnungsdatei; stelle: Fundstelle | null; /** Name des Felds, zu dem der Rahmen gehört. */ feld: string | null; /** Die Datei wird gerade an ihr Teil gelegt. */ ruht: boolean }) {
   const { zoom, knoepfe } = useBlattzoom(NAH)
   const [fehlt, setFehlt] = useState<string | null>(null)
   const name = datei.datei.name
@@ -63,7 +81,7 @@ export function Zeichnungsblatt({ datei, stelle, feld }: { datei: Zeichnungsdate
         {url ? knoepfe('Schriftfeld') : null}
       </figcaption>
       {datei.meldung ? <p className="tw-an-zusatz tw-an-warnung">{datei.meldung}</p> : null}
-      {url && fehlt !== url ? <Blattbild url={url} name={name} seite={seite} zoom={zoom} stelle={stelle} feld={feld} onFehlt={() => setFehlt(url)} />
+      {url && fehlt !== url ? <Blattbild url={url} name={name} seite={seite} zoom={zoom} stelle={stelle} feld={feld} ruht={ruht} onFehlt={() => setFehlt(url)} />
         : <p className="tw-blatt-leer tw-muted">{istStep(name) ? 'Zum 3D-Modell gibt es hier kein Bild.' : 'Zu dieser Datei gibt es kein Bild. Sie wird trotzdem abgelegt.'}</p>}
       {hinweise.length ? <p className="tw-caption">{hinweise.join(' · ')}</p> : null}
     </figure>

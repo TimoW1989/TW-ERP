@@ -10,6 +10,7 @@ export default defineConfig({
     include: ['web/src/**/*.test.{ts,tsx}', 'tools/**/*.test.mjs'],
     // Standard Node; Tests mit DOM setzen oben `// @vitest-environment jsdom`.
     environment: 'node',
+    setupFiles: ['tools/vitest-einrichtung.mjs'],
     maxWorkers: '50%',
     coverage: {
       provider: 'v8',

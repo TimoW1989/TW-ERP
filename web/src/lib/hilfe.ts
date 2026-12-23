@@ -246,7 +246,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     schritte: ['Die Artikelvorlage wählen.', 'Je Angabe einstellen, ob sie auf dem Beleg steht; die Reihenfolge lässt sich ändern.', 'Das Muster zeigt, wie die Zeilen gedruckt aussehen.', 'Darunter stehen die Toleranzen, die ohne andere Vereinbarung gelten; sie haben einen eigenen Knopf zum Sichern.', 'Sichern. Ausgegebene Belege bleiben, wie sie sind.'],
     tasten: [SICHERN],
     verwandt: ['OVT1', 'VA22'],
-    suche: ['was steht im Angebot', 'Werkstoff im Beleg', 'Angaben im Angebot', 'Angaben auf dem Lieferschein', 'Toleranz', 'Dickentoleranz', 'DIN ISO 2768'],
+    suche: ['was steht im Angebot', 'Pflichtangaben auf dem Beleg', 'Werkstoff im Beleg', 'Angaben im Angebot', 'Angaben auf dem Lieferschein', 'Toleranz', 'Dickentoleranz', 'DIN ISO 2768'],
   },
   OVK1: {
     titel: 'Preisregeln und Zuschläge',

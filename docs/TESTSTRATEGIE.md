@@ -573,7 +573,9 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Entwurf, Freigabe, neue Version, Rückzug; freigegeben unveränderlich; gleichzeitige Zugriffe; Löschschutz für Kunde, Artikel und Werkstoff; Mandanten getrennt | `PreiseDatenbankTests` |
 | Blätter unter einer ersetzten Kundennummer gelten für den Nachfolger; sein eigenes Blatt geht vor | `PreiseDatenbankTests` |
 | Rechte je Rolle; Preise im Protokoll nur mit Recht | `PreiseHostTests`, `PreiseDatenbankTests` |
-| Migration zurück und vor; Auskunft bei 200 Listen und 50.000 Zeilen unter 50 ms (Median) | `PreiseDatenbankTests` |
+| Migration zurück und vor | `PreiseDatenbankTests` |
+| Auskunft bei 200 Listen und 50.000 Zeilen: höchstens 22 Befehle und 900 gelesene Seiten, mit alter und frischer Statistik; 50 Blätter kosten höchstens das 8-fache einer Auskunft ohne Kunden im selben Lauf | `PreiseDatenbankTests` „Auskunft_bleibt…“, `PreisePflegeDatenbankTests` „Volle_Listen…“ |
+| Abfragen bleiben übersetzt, auch wenn der Host zweitausend andere kennt | `PreiseDatenbankTests` „Abfragen_bleiben…“ |
 | Zuschnitt: Platte und Zwischenstärke wählen, Gewicht vor dem Hobeln, ganze Zuschnitte, Rundungsstufe, Mindestpreis; Beispiele 1, 2, 6, 8 und 15 | `ZuschnittTests`, `PreiseDatenbankTests` „Zuschnitt_…“ |
 | Zuschnitt für den Beleg: Material, Endmaß, Oberfläche, Kanten; gehobelt oder pressblank wird gefragt, nie geraten; Zwischenstärke immer gehobelt | `ZuschnittTests`, `PreiseDatenbankTests`, `PreisauskunftPage.test.tsx`, `e2e/preise.spec.ts` |
 | Belegzeilen: Beispiele 10 bis 14, 180 € bei 250 € → 70 €, genau 250 €, eigener Wert, 0; feste Reihenfolge, Mindestauftragswert hängt nie an Zuschlägen | `BelegrechnungTests`, `BelegregelnEigenschaftsTests` (FsCheck) |
@@ -595,7 +597,8 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Übernahme aus KA13: Altwerte gelten bis zur Bestätigung, Vorschau weicht ab → 409, Rücknahme; alle Demokalkulationen mit Staffeln vorher und nachher gleich | `EinsatzpreiseDatenbankTests` „Uebernahme_aendert_keine…“, `e2e/materialpreise.spec.ts` |
 | Materialpreis ohne Kostenrecht: nicht in Auskunft, Listen, Suche, Aufgaben, Protokoll, Fehlern, Rechenergebnis | `EinsatzpreiseDatenbankTests` „Ohne_Kostenrecht…“, `e2e/materialpreise.spec.ts` |
 | `IPreisvereinbarung`: alle oder keine, zweiter Aufruf legt nichts an, Recht des Benutzers | `PreisePflegeDatenbankTests` „Vertrag_legt…“ |
-| Migration vom Stand 2026.12.23 mit Daten; 200 Listen mit 50.000 Zeilen | `PreisePflegeDatenbankTests` „Migration_von…“, „Volle_Listen…“ |
+| Migration vom Stand 2026.12.23 mit Daten | `PreisePflegeDatenbankTests` „Migration_von…“ |
+| Preisrunde über 200 Listen mit 50.000 Zeilen: höchstens 80 Befehle, je Liste höchstens doppelt so lange wie bei 20 Listen im selben Lauf | `PreisePflegeDatenbankTests` „Volle_Listen…“ |
 
 ## Angebote (`angebot`, Paket V, 1 und 2)
 
@@ -708,3 +711,15 @@ Ohne native Teile oder Schutz (möglich unter Linux) überspringen sich `Lesepro
 | VK33: Vorgabe „kein Regenerat“ (Kunde oder Lieferadresse) warnt und nennt die Neuware; ohne Vorgabe unverändert | `PreiseDatenbankTests` „Kunde_ohne_Rezyklat…“, `e2e/preise.spec.ts` |
 | Gleiche Kundenreferenz beim selben Kunden: Hinweis mit Link, keine Sperre; Schreibweise und Leerzeichen egal | `AnfrageDatenbankTests` „Gleiche_Kundenreferenz…“, `e2e/anlegen.spec.ts` |
 | „Entgraten“ einzeilig bei 1024 bis 1707 px neben der Zeichnung | `e2e/schnellkalkulation.spec.ts` „kein Überlauf …“ |
+
+## Zuverlässige Tests (Welle 7, `docs/welle7-stabil.md`)
+
+Regeln: Leistung wird an Befehlen, gelesenen Seiten und Zeilen geprüft (`Abfragemesser`), Zeit nur im Verhältnis zu einer Bezugsmessung im selben Lauf (`Zeitvergleich`). Eine Frist, die nur das Warten
+auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein. Jede neue Grenze wird einmal mit absichtlicher Verschlechterung rot gesehen.
+
+| Kriterium | Test |
+| --- | --- |
+| Leseprozess endet mit der Frist, nicht erst mit der Rechenzeitgrenze des Betriebssystems | `LeseprozessTests` „Nach_der_Frist…“ |
+| Vier gleichzeitige Demo-Rücksetzungen gelingen; eine begonnene läuft zu Ende, die nächste wartet | `DatenbankTests` „Gleichzeitige_Demo…“, „Eine_begonnene_Demo…“ |
+| Datei weggelassen oder übernommen, bevor das Vorschaubild da ist: kein Abruf ins Leere, keine falsche Meldung | `Zeichnungsblatt.test.tsx`, `e2e/anfragen.spec.ts` „Weggelassen und übernommen…“ |
+| Sperre und gezielter Testlauf: unbekanntes Projekt, belegt, verwaist, Abbruch | `tools/sperre.test.mjs` |

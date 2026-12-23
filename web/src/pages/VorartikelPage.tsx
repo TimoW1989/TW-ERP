@@ -597,7 +597,7 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
           {halt ? <span role="alert" className="tw-an-warnung">{halt}</span> : null}
         </div>
       </form>
-      {blatt ? <div className="tw-an-blatt"><Zeichnungsblatt key={blatt.id} datei={blatt} stelle={stelle?.fundstelle ?? null} feld={null} /></div> : null}
+      {blatt ? <div className="tw-an-blatt"><Zeichnungsblatt key={blatt.id} datei={blatt} stelle={stelle?.fundstelle ?? null} feld={null} ruht={sichert} /></div> : null}
       </div>
     </Card>
   )

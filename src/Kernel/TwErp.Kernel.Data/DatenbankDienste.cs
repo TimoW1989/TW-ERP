@@ -1,6 +1,7 @@
 using TwErp.Kernel.Betrieb;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -27,11 +28,13 @@ public static partial class DatenbankDienste
         services.AddHttpContextAccessor();
         services.AddSingleton(sp => UmgebungOptionen.Lesen(sp.GetRequiredService<IConfiguration>()));
         services.AddSingleton(sp => LeseOptionen(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IHostEnvironment>()));
+        services.AddSingleton<Uebersetzungsspeicher>();
         services.AddScoped<MandantKontext>();
         services.AddScoped<IMandantKontext>(sp => sp.GetRequiredService<MandantKontext>());
         services.AddScoped<Systemlauf>();
         services.AddModulDbContext<KernDbContext>();
         services.AddScoped<IMandantVerzeichnis, MandantVerzeichnis>();
+        services.AddSingleton<Demoreihe>();
         services.AddScoped<DemoMandant>();
         // Eigene Zähleinheiten (CUNI): Auskunft für Module, Demodaten vor denen der Module.
         services.AddScoped<IZaehleinheiten, ZaehleinheitVerzeichnis>();
@@ -66,6 +69,8 @@ public static partial class DatenbankDienste
             {
                 o.UseNpgsql();
             }
+            // Ein eigener Speicher je Host heißt ein eigener Dienstsatz in EF; mehrere Hosts in einem Prozess gibt es nur in Tests, dort ist das gewollt.
+            o.UseMemoryCache(sp.GetRequiredService<Uebersetzungsspeicher>()).ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning));
         });
         services.AddScoped<IModulDatenbank, ModulDatenbank<TContext>>();
         services.AddScoped<IAenderungsleser, Aenderungsleser<TContext>>();
