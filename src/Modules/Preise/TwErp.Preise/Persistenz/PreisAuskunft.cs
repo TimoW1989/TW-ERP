@@ -45,8 +45,8 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
             {
                 return Kein($"Den Kunden {gefragt} gibt es nicht.");
             }
-            // Blätter des ersetzten Satzes gelten weiter, bis sie jemand unter dem neuen erneuert.
-            kunden = [.. new[] { kunde.Nummer, gefragt }.Distinct()];
+            // Blätter eines ersetzten Satzes gelten weiter, bis sie jemand unter dem neuen erneuert; gleich, nach welcher Nummer gefragt wird.
+            kunden = [kunde.Nummer, .. kunde.FruehereNummern];
         }
 
         var koepfe = await db.Preislisten.AsNoTracking()
@@ -60,11 +60,13 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
                 || (z.Werkstoff == werkstoff && z.Form == form && (z.DickeVon == null || z.DickeVon <= dicke) && (z.DickeBis == null || z.DickeBis >= dicke)))).ToListAsync(ct))
             .ToLookup(z => z.ListeId);
         var einstellung = await EinstellungEndpunkte.LesenAsync(db, ct);
-        var ergebnis = Preisfindung.Finde(new(anfrage.Stichtag, anfrage.Menge, artikel, anfrage.Preismenge, kunde?.Waehrung), [.. koepfe.Select(l => l.ZuDomain(zeilen[l.Id]))],
+        var ergebnis = Preisfindung.Finde(new(anfrage.Stichtag, anfrage.Menge, artikel, anfrage.Preismenge, kunde?.Waehrung, kunde?.Nummer), [.. koepfe.Select(l => l.ZuDomain(zeilen[l.Id]))],
             einstellung.AbgelaufenesKundenblatt);
-        return kunde?.ErsetztFuer is { } alt
-            ? ergebnis with { Hinweise = [new(Preishinweisart.KundeErsetzt, $"Kunde {alt} ist durch {kunde.Nummer} {kunde.Kurzname} ersetzt.", false), .. ergebnis.Hinweise] }
-            : ergebnis;
+        var text = kunde?.ErsetztFuer is { } alt ? $"Kunde {alt} ist durch {kunde.Nummer} {kunde.Kurzname} ersetzt."
+            : ergebnis.Preis is { Herkunft: var h } && koepfe.Find(l => l.Nummer == h.Liste && l.Versionsnummer == h.Version) is { Kunde: { } blattkunde } blatt && blattkunde != kunde?.Nummer
+                ? $"Kundenblatt {blatt.Kennung} steht noch unter der ersetzten Nummer {blattkunde}."
+                : null;
+        return text is null ? ergebnis : ergebnis with { Hinweise = [new(Preishinweisart.KundeErsetzt, text, false), .. ergebnis.Hinweise] };
     }
 
     /// <summary>

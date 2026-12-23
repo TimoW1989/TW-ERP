@@ -24,6 +24,12 @@ function Inhalt({ frage, antworte }: OffeneFrage) {
   return (
     <Dialog id="rueckfrage" titel={frage.titel} text={frage.text} onAbbruch={() => antworte(null)}>
       <form className="tw-form" noValidate onSubmit={(e) => { e.preventDefault(); ausfuehren() }}>
+        {frage.liste ? (
+          <div className="tw-frage-liste" role="group" aria-label={frage.liste.titel} tabIndex={0}>
+            <p className="tw-label">{frage.liste.titel}</p>
+            <ul>{frage.liste.zeilen.map((z) => <li key={z}>{z}</li>)}</ul>
+          </div>
+        ) : null}
         {frage.feld ? (
           <Field id="rueckfrage-feld" label={frage.feld} required error={fehler} hint={frage.hinweis}>
             <input id="rueckfrage-feld" className="tw-input" value={text} maxLength={frage.maxLength ?? 200} autoComplete="off" data-startfokus aria-required="true"

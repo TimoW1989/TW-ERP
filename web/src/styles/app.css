@@ -790,6 +790,9 @@ fieldset.tw-nur-lesen .tw-wachsend > textarea { border-color: var(--line); }
 .tw-frage-formular { width: 640px; max-width: calc(100vw - 48px); }
 .tw-frage[open] { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5); }
 .tw-frage-titel { font-size: var(--text-title-m-size); line-height: var(--text-title-m-line); font-weight: var(--text-title-m-weight); }
+.tw-frage-liste { max-height: 240px; overflow: auto; }
+.tw-frage-liste p { margin: 0; }
+.tw-frage-liste ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); overflow-wrap: anywhere; }
 .tw-frage-aktionen { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
 .tw-detail { width: calc(100vw - 48px); max-width: 1680px; height: calc(100vh - 48px); max-height: none; display: flex; flex-direction: column; overflow: hidden; }
 .tw-detail:not([open]) { display: none; }

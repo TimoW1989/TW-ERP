@@ -242,6 +242,51 @@ public sealed class PreiseDatenbankTests(DatenbankFixture db, ITestOutputHelper 
     }
 
     [DatenbankFact]
+    public async Task Werkstoff_einer_Preisgruppe_laesst_sich_nicht_loeschen()
+    {
+        await db.MandantAnlegenAsync("794");
+        using var admin = db.Client("794");
+        var w = await Post(admin, "/api/material/werkstoffe", new { nummer = "PE1000", bezeichnung = "PE1000", art = "Kunststoff", dichteGcm3 = 0.93m }, HttpStatusCode.Created);
+        var l = await Post(admin, L, Liste(null, Heute, null, Gruppe(1, 5, 7m)), HttpStatusCode.Created);
+        var nein = await Lies(await admin.DeleteAsync(U($"/api/material/werkstoffe/{w["id"]}?version={V(w)}")), HttpStatusCode.Conflict);
+        Assert.Contains($"Preisliste {l["nummer"]}", nein["detail"]!.ToString(), StringComparison.Ordinal);
+        await Lies(await admin.DeleteAsync(U($"{Pfad(l)}?version=1")), HttpStatusCode.NoContent);
+        await Lies(await admin.DeleteAsync(U($"/api/material/werkstoffe/{w["id"]}?version={V(w)}")), HttpStatusCode.NoContent);
+    }
+
+    [DatenbankFact]
+    public async Task Blaetter_einer_ersetzten_Kundennummer_gelten_auch_fuer_die_neue()
+    {
+        await db.MandantAnlegenAsync("795");
+        using var admin = db.Client("795");
+        await MaterialAsync(admin);
+        var artikel = await PlatteAsync(admin);
+        async Task<JsonNode> Kunde(string name) => await Post(admin, "/api/partner", new { name }, HttpStatusCode.Created);
+        async Task Ersetze(JsonNode alt, string neu) =>
+            await Post(admin, $"/api/partner/{alt["id"]}/sperren", new { art = "Stammsatzsperre", sperrgrund = "Doppelt", sperrtext = "Doppelt angelegt", ersetztDurch = neu });
+        var (a, b, neu) = (await Kunde("Beispiel Alt GmbH"), await Kunde("Beispiel Mitte GmbH"), await Kunde("Beispiel Neu GmbH"));
+        var nummer = neu["nummer"]!.ToString();
+        await Freigegeben(admin, Liste(null, Heute.AddDays(-50), null, Gruppe(1, 100, 7m)));
+        // Das alte Blatt beginnt später als das eigene des neuen Kunden, geht ihm aber nicht vor.
+        var alt = await Freigegeben(admin, Liste(a["nummer"]!.ToString(), Heute.AddDays(-5), null, Gruppe(1, 100, 6m)));
+        await Ersetze(a, b["nummer"]!.ToString());
+        await Ersetze(b, nummer);
+        async Task<JsonNode> Frage(string kunde) => await Post(admin, Auskunft, new { artikel, kunde, menge = 1m, einheit = "KG" });
+
+        var e = await Frage(nummer);
+        Assert.Equal(6m, Betrag(e));
+        Assert.Contains($"unter der ersetzten Nummer {a["nummer"]}", e["hinweise"]![0]!["text"]!.ToString(), StringComparison.Ordinal);
+        Assert.Equal(6m, Betrag(await Frage(a["nummer"]!.ToString())));
+        foreach (var filter in new[] { $"kunde={nummer}", $"suche={nummer}", $"suche={b["nummer"]}" })
+        {
+            Assert.Equal([alt["nummer"]!.ToString()], (await Get(admin, $"{L}?{filter}")).Zeilen().Select(z => z!["nummer"]!.ToString()));
+        }
+
+        await Freigegeben(admin, Liste(nummer, Heute.AddDays(-20), null, Gruppe(1, 100, 6.5m)));
+        Assert.Equal([6.5m, 6.5m, 6.5m], [Betrag(await Frage(nummer)), Betrag(await Frage(b["nummer"]!.ToString())), Betrag(await Frage(a["nummer"]!.ToString()))]);
+    }
+
+    [DatenbankFact]
     public async Task Mandanten_sehen_nur_eigene_Listen()
     {
         await db.MandantAnlegenAsync("793");

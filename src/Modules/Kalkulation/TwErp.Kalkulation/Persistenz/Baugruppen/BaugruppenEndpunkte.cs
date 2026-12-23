@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -29,9 +30,20 @@ internal static class BaugruppenEndpunkte
     {
         List<int> gesperrt = baugruppe is { } b ? [.. await Unterteilbestand.DarueberAsync(db, b, ct)] : [];
         var alle = db.Kalkulationen.AsNoTracking().Where(k => (k.Status == Versionsstatus.InArbeit || k.Status == Versionsstatus.Freigegeben) && k.Regelwerk == Rechenkern.Regelwerk && !gesperrt.Contains(k.Nummer));
-        return Results.Ok(await Suchtext.Woerter(suche).Aggregate(alle, (q, wort) => q.Where(Suchfilter.InSpalte<KalkulationEintrag>(wort, k => k.Suche)))
-            .OrderByDescending(k => k.Nummer).ThenByDescending(k => k.Status == Versionsstatus.Freigegeben).Take(Hoechstens)
+        // Die getippte Nummer steht zuerst: Tab übernimmt den ersten Treffer, und unter den neuesten 50 mit „10“ irgendwo im Text wäre Kalkulation 10 oft nicht dabei.
+        var (nummer, version) = Kennung(suche);
+        return Results.Ok(await Suchtext.Woerter(nummer > 0 ? nummer.ToString(CultureInfo.InvariantCulture) : suche).Aggregate(alle, (q, wort) => q.Where(Suchfilter.InSpalte<KalkulationEintrag>(wort, k => k.Suche)))
+            .OrderByDescending(k => k.Nummer == nummer).ThenByDescending(k => k.Nummer).ThenByDescending(k => k.Versionsnummer == version).ThenByDescending(k => k.Status == Versionsstatus.Freigegeben).Take(Hoechstens)
             .Select(k => new Unterteilauswahl(k.Nummer, k.Versionsnummer, k.Status, k.Bezeichnung, k.Artikel, k.Zeichnungsindex, k.Zeichnungsnummer, k.Kunde, k.Losgroesse, k.HerstellkostenJeStueck)).ToListAsync(ct));
+    }
+
+    /// <summary>„12“ oder „12/2“; 0, was fehlt.</summary>
+    private static (int Nummer, int Version) Kennung(string? suche)
+    {
+        var teile = (suche ?? "").Trim().Split('/');
+        return teile.Length <= 2 && int.TryParse(teile[0], NumberStyles.None, CultureInfo.InvariantCulture, out var nummer)
+            ? (nummer, teile.Length == 2 && int.TryParse(teile[1], NumberStyles.None, CultureInfo.InvariantCulture, out var version) ? version : 0)
+            : (0, 0);
     }
 
     private static async Task<IResult> Stand(int nummer, int version, KalkulationDbContext db, CancellationToken ct)

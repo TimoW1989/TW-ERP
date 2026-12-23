@@ -97,13 +97,14 @@ public sealed record MindestauftragswertInfo(decimal BetragEuro, Mindestwertherk
 /// <param name="Sprache">Belegsprache (ISO 639-1), gepflegt oder aus dem Land.</param>
 /// <param name="Steuerfall">Gepflegt oder abgeleitet; null, solange er sich nicht ableiten lässt.</param>
 /// <param name="Rechnungsadresse">Eigene Rechnungsadresse, sonst die Hauptadresse; null, wenn beide fehlen.</param>
+/// <param name="FruehereNummern">Nummern, die dieser Satz ersetzt, auch über mehrere Stufen. Belege und Preisblätter können sie noch tragen.</param>
 public sealed record KundeInfo(string Nummer, string? ErsetztFuer, string Name, string? Name2, string Kurzname, Rollenstatus Status, IReadOnlyList<Sperrart> Sperren,
     string Land, string Sprache, string Waehrung, AdresseInfo? Rechnungsadresse, AdresseInfo? Lieferadresse,
     [property: Feldrecht(PartnerFeldrechte.KonditionenSehen)] ZahlungsbedingungInfo? Zahlungsbedingung,
     [property: Feldrecht(PartnerFeldrechte.KonditionenSehen)] LieferbedingungInfo? Lieferbedingung,
     [property: Feldrecht(PartnerFeldrechte.KonditionenSehen)] string? Steuerfall,
     [property: Feldrecht(PartnerFeldrechte.KonditionenSehen)] string? UstIdNr,
-    [property: Feldrecht(PartnerFeldrechte.KonditionenSehen)] MindestauftragswertInfo Mindestauftragswert);
+    [property: Feldrecht(PartnerFeldrechte.KonditionenSehen)] MindestauftragswertInfo Mindestauftragswert, IReadOnlyList<string> FruehereNummern);
 
 /// <summary>Lieferant, Fremdbearbeiter oder Spediteur.</summary>
 /// <param name="Rollen">Seine Rollen ohne „Kunde“.</param>

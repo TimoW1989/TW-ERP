@@ -229,9 +229,11 @@ internal static class Unterteilbestand
     }
 
     /// <summary>Warum die Unterteile eine Freigabe verhindern, oder null: Jedes muss freigegeben sein (auch inzwischen abgelöst) und so rechnen wie seine Kalkulation.</summary>
-    public static string? Freigabehindernis(IReadOnlyList<Unterteil>? teile, IReadOnlyList<Unterteilabgleich> abgleich)
+    /// <param name="mitfreigegeben">Teile in Arbeit, die in demselben Schritt freigegeben werden.</param>
+    public static string? Freigabehindernis(IReadOnlyList<Unterteil>? teile, IReadOnlyList<Unterteilabgleich> abgleich, IReadOnlySet<(int Nummer, int Versionsnummer)>? mitfreigegeben = null)
     {
-        var offen = abgleich.Where(a => a.Geaendert || a.Status is not (Versionsstatus.Freigegeben or Versionsstatus.Abgeloest))
+        var offen = abgleich.Where(a => a.Geaendert || !(a.Status is Versionsstatus.Freigegeben or Versionsstatus.Abgeloest
+                || (a.Status == Versionsstatus.InArbeit && mitfreigegeben?.Contains((a.Nummer, a.Versionsnummer)) == true)))
             .Select(a => $"{teile![a.Position].Name()} ({(a.Geaendert ? "geändert" : a.Status is { } s ? Versionsregeln.Text(s) : "gelöscht")})").ToList();
         return offen.Count == 0 ? null : $"Erst die Unterteile freigeben und ihren Stand übernehmen: {string.Join(", ", offen)}.";
     }

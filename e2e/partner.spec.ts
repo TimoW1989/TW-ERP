@@ -23,6 +23,75 @@ async function loesche(request: APIRequestContext, nummer: string) {
   if (p) await request.delete(`${P}/${p.id}`)
 }
 
+// Nacheinander: Der zweite Test ändert den Standard, den der erste erwartet.
+test.describe('Mindestauftragswert', () => {
+  test.describe.configure({ mode: 'default' })
+  test.describe('als Vertrieb', () => {
+    test.use({ rolle: 'vertrieb' })
+    test('mit dem Standard gefüllt, eigener Wert bleibt, Zurücksetzen folgt wieder dem Standard', async ({ page, request }) => {
+      const { nummer } = await neu(request, { name: `Mindest ${eigen()} GmbH` })
+      try {
+        await page.goto(`/#/partner/${nummer}`)
+        const kunde = page.getByRole('region', { name: 'Kunde', exact: true })
+        const feld = kunde.getByLabel('Mindestauftragswert (netto)')
+        await expect(feld).toHaveValue('250,00')
+        await expect(kunde.getByText('Standard', { exact: true })).toBeVisible()
+        await feld.fill('180')
+        await page.keyboard.press('Control+s')
+        await expect(page.getByText(`Partner ${nummer} gesichert.`)).toBeVisible()
+        await page.reload()
+        await expect(feld).toHaveValue('180,00')
+        await expect(kunde.getByText('eigener Wert · Standard 250,00 €')).toBeVisible()
+        await expect(page.getByRole('table', { name: 'Änderungen' })).toContainText('Mindestauftragswert')
+        await kunde.getByRole('button', { name: 'Auf Standard zurücksetzen' }).click()
+        await expect(feld).toHaveValue('250,00')
+        await page.keyboard.press('Control+s')
+        await expect(page.getByText(`Partner ${nummer} gesichert.`)).toBeVisible()
+        // Den Standard selbst sieht der Vertrieb, ändern kann ihn nur der Administrator.
+        await page.goto('/#/bedingungen')
+        await expect(page.getByText(/Standard für Kunden: 250,00\s€ netto/)).toBeVisible()
+        await expect(page.getByRole('button', { name: 'Standard sichern' })).toHaveCount(0)
+      } finally {
+        await loesche(request, nummer)
+      }
+    })
+  })
+
+  test('OBB8: Administrator ändert den Standard, Kunden ohne eigenen Wert folgen sofort, der eigene Wert bleibt', async ({ page, request }) => {
+    const [ohne, mit] = [await neu(request, { name: `Mindest ${eigen()} GmbH` }), await neu(request, { name: `Mindest ${eigen()} GmbH` })]
+    const feld = page.getByLabel('Standard für Kunden (netto)')
+    const kundenfeld = page.getByRole('region', { name: 'Kunde', exact: true }).getByLabel('Mindestauftragswert (netto)')
+    try {
+      await page.goto(`/#/partner/${mit.nummer}`)
+      await kundenfeld.fill('250')
+      await page.keyboard.press('Control+s')
+      await expect(page.getByText(`Partner ${mit.nummer} gesichert.`)).toBeVisible()
+      await page.goto('/#/bedingungen')
+      await expect(feld).toHaveValue('250,00')
+      const sichern = page.getByRole('button', { name: 'Standard sichern' })
+      await expect(sichern).toBeDisabled()
+      await feld.fill('abc')
+      await sichern.click()
+      await expect(feld).toBeFocused()
+      await expect(feld).toHaveAttribute('aria-invalid', 'true')
+      await feld.fill('300,5')
+      await page.keyboard.press('Enter')
+      await expect(page.getByText('Standard gesichert.')).toBeVisible()
+      await expect(feld).toHaveValue('300,50')
+      await page.getByRole('button', { name: 'Änderungen Mindestauftragswert' }).click()
+      await expect(page.getByRole('table', { name: 'Änderungen' })).toContainText('300,5')
+      for (const [p, wert] of [[ohne, '300,50'], [mit, '250,00']] as const) {
+        await page.goto(`/#/partner/${p.nummer}`)
+        await expect(kundenfeld).toHaveValue(wert)
+      }
+    } finally {
+      const e = (await (await request.get(`${P}/einstellung`)).json()) as { version: number }
+      await request.put(`${P}/einstellung`, { data: { mindestauftragswertEuro: 250, version: e.version } })
+      for (const p of [ohne, mit]) await loesche(request, p.nummer)
+    }
+  })
+})
+
 test.describe('als Vertrieb', () => {
   test.use({ rolle: 'vertrieb' })
 
@@ -95,34 +164,6 @@ test.describe('als Vertrieb', () => {
     await expect(page.getByText(`Partner ${nummer} gesichert.`)).toBeVisible()
     await expect(page.locator('.tw-objhead-sub')).toContainText('Interessent · Lieferant (angefragt)')
     await expect(page).toHaveURL(new RegExp(`${nummer}$`))
-  })
-
-  test('Mindestauftragswert: mit dem Standard gefüllt, eigener Wert bleibt, Zurücksetzen folgt wieder dem Standard', async ({ page, request }) => {
-    const { nummer } = await neu(request, { name: `Mindest ${eigen()} GmbH` })
-    try {
-      await page.goto(`/#/partner/${nummer}`)
-      const kunde = page.getByRole('region', { name: 'Kunde', exact: true })
-      const feld = kunde.getByLabel('Mindestauftragswert (netto)')
-      await expect(feld).toHaveValue('250,00')
-      await expect(kunde.getByText('Standard', { exact: true })).toBeVisible()
-      await feld.fill('180')
-      await page.keyboard.press('Control+s')
-      await expect(page.getByText(`Partner ${nummer} gesichert.`)).toBeVisible()
-      await page.reload()
-      await expect(feld).toHaveValue('180,00')
-      await expect(kunde.getByText('eigener Wert · Standard 250,00 €')).toBeVisible()
-      await expect(page.getByRole('table', { name: 'Änderungen' })).toContainText('Mindestauftragswert')
-      await kunde.getByRole('button', { name: 'Auf Standard zurücksetzen' }).click()
-      await expect(feld).toHaveValue('250,00')
-      await page.keyboard.press('Control+s')
-      await expect(page.getByText(`Partner ${nummer} gesichert.`)).toBeVisible()
-      // Den Standard selbst sieht der Vertrieb, ändern kann ihn nur der Administrator.
-      await page.goto('/#/bedingungen')
-      await expect(page.getByText(/Standard für Kunden: 250,00\s€ netto/)).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Standard sichern' })).toHaveCount(0)
-    } finally {
-      await loesche(request, nummer)
-    }
   })
 
   test('Liste: Umlaute, Person und Rolle; Enter öffnet den einzigen Treffer', async ({ page }) => {

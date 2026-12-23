@@ -53,7 +53,8 @@ internal sealed class PartnerAuskunft(PartnerDbContext db) : IKundenAuskunft, IL
         return new(p.Nummer, p.Nummer == nummer ? null : nummer, p.Name, p.Name2, p.Kurzname, Enum.Parse<Rollenstatus>(rolle.Status), await SperrenAsync(p.Id, ct),
             p.Land, Laender.Sprache(p.Sprache, p.Land), p.Waehrung, Info(Vorbelegt(adressen, Adressart.Rechnung)), Info(Vorbelegt(adressen, Adressart.Liefer)),
             await ZahlungAsync(rolle.Zahlungsbedingung, ct), await LieferungAsync(rolle.Lieferbedingung, ct), WirksamerSteuerfall(p)?.ToString(), p.UstIdNr,
-            new(Mindestwert.Wirksam(rolle.MindestauftragswertEuro, await EinstellungEndpunkte.StandardAsync(db, ct)), rolle.MindestauftragswertEuro is null ? Mindestwertherkunft.Standard : Mindestwertherkunft.Kunde));
+            new(Mindestwert.Wirksam(rolle.MindestauftragswertEuro, await EinstellungEndpunkte.StandardAsync(db, ct)), rolle.MindestauftragswertEuro is null ? Mindestwertherkunft.Standard : Mindestwertherkunft.Kunde),
+            await FruehereNummernAsync(p.Nummer, ct));
     }
 
     async Task<LieferantInfo?> ILieferantenAuskunft.LesenAsync(string nummer, CancellationToken ct)
@@ -132,6 +133,21 @@ internal sealed class PartnerAuskunft(PartnerDbContext db) : IKundenAuskunft, IL
             nummer = p.ErsetztDurch;
         }
         return null;
+    }
+
+    /// <summary>Alle Nummern, deren Satz (auch über andere) durch diesen ersetzt ist.</summary>
+    private async Task<IReadOnlyList<string>> FruehereNummernAsync(string nummer, CancellationToken ct)
+    {
+        List<string> gefunden = [];
+        List<string> offen = [nummer];
+        for (var stufe = 0; offen.Count > 0 && stufe < MaxErsetzungen; stufe++)
+        {
+            var ziele = offen;
+            offen = [.. (await db.Partner.AsNoTracking().Where(p => p.ErsetztDurch != null && ziele.Contains(p.ErsetztDurch)).OrderBy(p => p.Nummer).Select(p => p.Nummer).ToListAsync(ct))
+                .Where(n => n != nummer && !gefunden.Contains(n))];
+            gefunden.AddRange(offen);
+        }
+        return gefunden;
     }
 
     public static Steuerfall? WirksamerSteuerfall(PartnerEintrag p) =>

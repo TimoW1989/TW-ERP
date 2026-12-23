@@ -80,6 +80,8 @@ import {
 } from '../lib/kalkulationFormular'
 import {
   findTeil,
+  freigabetext,
+  getFreigabevorschau,
   gewichtsabweichung,
   getMaterialauswahl,
   getWiederholteil,
@@ -88,6 +90,8 @@ import {
   VERSIONSSTATUS,
   VERSIONSTON,
   verwirf,
+  vorschauHindernisse,
+  type Freigabezeile,
   type Materialauswahl,
   type Teilauswahl,
   type Wiederholteil,
@@ -528,7 +532,22 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
     // Ungesicherte Eingaben gehören zum freigegebenen Stand: erst sichern, dann mit dem gesicherten Preis fragen.
     const stand = geaendert ? await sichern() : gespeichert
     if (!stand) return
-    const hindernisse = Object.values(stand.fassung.freigabehindernisse)
+    // Fehlt nur die Freigabe von Teilen, zeigt die Vorschau, was zusammen freigegeben würde.
+    const felder = Object.keys(stand.fassung.freigabehindernisse)
+    let teile: Freigabezeile[] | undefined
+    let hindernisse = Object.values(stand.fassung.freigabehindernisse)
+    if (felder.length === 1 && felder[0] === 'unterteile') {
+      setSichert(true)
+      try {
+        const v = await getFreigabevorschau(stand.id)
+        if (v.teile.length > 0) { teile = v.teile; hindernisse = vorschauHindernisse(v) }
+      } catch (e) {
+        setMeldung({ tone: 'negative', title: 'Nicht freigegeben.', text: fehlertext(e) })
+        return
+      } finally {
+        setSichert(false)
+      }
+    }
     if (hindernisse.length > 0) {
       setMeldung({ tone: 'negative', title: 'Noch nicht freigebbar.', text: hindernisse.join(' ') })
       return
@@ -537,12 +556,13 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
     const andere = stand.fassung.versionen.find((v) => v.status === 'Freigegeben')
     const zeiten = zeitenText(zaehleZeiten(formularAusAuftrag(stand.auftrag).arbeitsgaenge))
     if (!(await bestaetige({
-      titel: `Kalkulation ${kennung} freigeben?`,
+      titel: teile ? `Kalkulation ${kennung} und ${teile.length === 1 ? '1 Teil' : `${teile.length} Teile`} freigeben?` : `Kalkulation ${kennung} freigeben?`,
+      liste: teile ? { titel: 'Diese Teile werden mit freigegeben:', zeilen: teile.map(freigabetext) } : undefined,
       text: `${formatCurrency(stand.ergebnis.preisJePreiseinheit)} je ${peText(stand.ergebnis.preiseinheit)} bei ${formatNumber(stand.auftrag.losgroesse, 0)} Stk${zeiten ? `, ${zeiten}` : ''}. Danach ist die Version unveränderlich und der Vertrieb wird benachrichtigt.${andere ? ` Version ${andere.versionsnummer} gilt dann als abgelöst.` : ''}`,
-      aktion: 'Freigeben',
+      aktion: teile ? 'Alle freigeben' : 'Freigeben',
       ton: 'normal',
     }))) return
-    await versionsaktion('freigegeben', async () => zeige(await gibFrei(stand.id, stand.version), `Kalkulation ${kennung} freigegeben.`, 'Änderungen gehen ab jetzt über eine neue Version.'))
+    await versionsaktion('freigegeben', async () => zeige(await gibFrei(stand.id, stand.version, teile), `Kalkulation ${kennung}${teile ? ` und ${teile.length === 1 ? '1 Teil' : `${teile.length} Teile`}` : ''} freigegeben.`, 'Änderungen gehen ab jetzt über eine neue Version.'))
   }
   const legeVersionAn = async () => {
     if (!gespeichert) return

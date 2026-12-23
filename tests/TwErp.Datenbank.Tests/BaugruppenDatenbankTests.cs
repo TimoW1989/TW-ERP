@@ -106,6 +106,89 @@ public sealed class BaugruppenDatenbankTests(DatenbankFixture db) : IClassFixtur
     }
 
     [DatenbankFact]
+    public async Task Teile_mit_freigeben_gibt_alle_Ebenen_zusammen_frei_oder_nichts()
+    {
+        using var c = db.Factory.Als(Systemrollen.Kalkulator);
+        // Gestell → Rahmen → Rippe, und Rippe noch einmal direkt im Gestell; dazu ein Blech ohne Artikel.
+        var rippe = await Post(c, K, Rippe(teil: await Artikel(c, "TF-1")), HttpStatusCode.Created);
+        var blech = await Post(c, K, Rippe(), HttpStatusCode.Created);
+        var rahmen = await Post(c, K, Baugruppe("Rahmen", [V(rippe, 2)], await Artikel(c, "TF-2")), HttpStatusCode.Created);
+        var gestellteil = await Artikel(c, "TF-3");
+        var gestell = await Post(c, K, Baugruppe("Gestell", [V(rahmen), V(rippe), V(blech)], gestellteil), HttpStatusCode.Created);
+        async Task<List<string>> Status(params JsonNode[] alle)
+        {
+            List<string> s = [];
+            foreach (var k in alle)
+            {
+                s.Add((await Get(c, $"{K}/{k["id"]}"))["fassung"]!["status"]!.ToString());
+            }
+            return s;
+        }
+        static object Teile(JsonNode v) => v["teile"]!.AsArray().Select(t => new { nummer = Nummer(t!), versionsnummer = t!["versionsnummer"]!.GetValue<int>(), version = Version(t) }).ToList();
+
+        // Vorschau: Rippe einmal und vor dem Rahmen; am Blech steht, was fehlt. Freigeben ändert dann gar nichts.
+        var v = await Get(c, $"{K}/{gestell["id"]}/freigabevorschau");
+        Assert.Equal([Nummer(rippe), Nummer(rahmen), Nummer(blech)], v["teile"]!.AsArray().Select(t => Nummer(t!)));
+        Assert.Empty(v["hindernisse"]!.AsObject());
+        Assert.Equal([0, 0, 1], v["teile"]!.AsArray().Select(t => t!["hindernisse"]!.AsObject().Count));
+        var nein = await Post(c, $"{K}/{gestell["id"]}/freigeben", new { version = Version(gestell), teile = Teile(v) }, HttpStatusCode.BadRequest);
+        Assert.Contains($"{Nummer(blech)}/1 Rippe: Der Artikel fehlt", nein["errors"]!["unterteile"]![0]!.ToString(), StringComparison.Ordinal);
+        Assert.All(await Status(rippe, rahmen, blech, gestell), s => Assert.Equal("InArbeit", s));
+
+        // Ohne das Blech; nach der Vorschau ändert jemand die Rippe: 409, wieder ändert sich nichts.
+        gestell = await Put(c, gestell, Baugruppe("Gestell", [V(rahmen), V(rippe)], gestellteil));
+        v = await Get(c, $"{K}/{gestell["id"]}/freigabevorschau");
+        rippe = await Put(c, rippe, rippe["auftrag"]!);
+        await Post(c, $"{K}/{gestell["id"]}/freigeben", new { version = Version(gestell), teile = Teile(v) }, HttpStatusCode.Conflict);
+        Assert.All(await Status(rippe, rahmen, gestell), s => Assert.Equal("InArbeit", s));
+
+        // Ohne Liste bleibt es bei der einzelnen Freigabe mit ihrem Hindernis; der Vertrieb darf weder sehen noch freigeben.
+        await Post(c, $"{K}/{gestell["id"]}/freigeben", new { version = Version(gestell) }, HttpStatusCode.BadRequest);
+        using (var vertrieb = db.Factory.Als(Systemrollen.Vertrieb))
+        {
+            await Get(vertrieb, $"{K}/{gestell["id"]}/freigabevorschau", HttpStatusCode.Forbidden);
+        }
+
+        v = await Get(c, $"{K}/{gestell["id"]}/freigabevorschau");
+        gestell = await Post(c, $"{K}/{gestell["id"]}/freigeben", new { version = Version(gestell), teile = Teile(v) });
+        Assert.All(await Status(rippe, rahmen, gestell), s => Assert.Equal("Freigegeben", s));
+        Assert.All(gestell["auftrag"]!["unterteile"]!.AsArray(), u => Assert.Equal("Freigegeben", u!["status"]!.ToString()));
+        Assert.All(gestell["unterteilabgleich"]!.AsArray(), a => Assert.False(a!["geaendert"]!.GetValue<bool>()));
+        Assert.Equal(3, await db.ZaehleAsync($"select count(*) from {{p}}kalkulation.ausgang where art = 'kalkulation.kalkulation.freigegeben' and (daten->>'nummer')::int in ({Nummer(rippe)}, {Nummer(rahmen)}, {Nummer(gestell)})"));
+    }
+
+    [DatenbankFact]
+    public async Task Auswahl_nennt_die_getippte_Nummer_zuerst()
+    {
+        // Tab übernimmt den ersten Treffer. Neuere Kalkulationen mit derselben Ziffernfolge in der Bezeichnung dürfen ihn nicht verdrängen, auch nicht 60 davon.
+        using var c = db.Factory.Als(Systemrollen.Kalkulator);
+        var gesucht = await Post(c, K, Rippe(), HttpStatusCode.Created);
+        var nummer = Nummer(gesucht);
+        for (var i = 0; i < 60; i++)
+        {
+            await Post(c, K, Rippe() with { Bezeichnung = $"Blech {nummer} x {i}" }, HttpStatusCode.Created);
+        }
+        foreach (var suche in new[] { $"{nummer}", $"{nummer}/1" })
+        {
+            Assert.Equal(nummer, Nummer((await Get(c, $"{K}/unterteile?suche={Uri.EscapeDataString(suche)}"))[0]!));
+        }
+    }
+
+    [DatenbankFact]
+    public async Task Geaendertes_Teil_verhindert_die_gemeinsame_Freigabe()
+    {
+        using var c = db.Factory.Als(Systemrollen.Kalkulator);
+        var teil = await Artikel(c, "TF-4");
+        var rippe = await Post(c, K, Rippe(teil: teil), HttpStatusCode.Created);
+        var bg = await Post(c, K, Baugruppe("Halter", [V(rippe)], await Artikel(c, "TF-5")), HttpStatusCode.Created);
+        rippe = await Put(c, rippe, Rippe(5m, teil));
+        var v = await Get(c, $"{K}/{bg["id"]}/freigabevorschau");
+        Assert.Contains("geändert", v["hindernisse"]!["unterteile"]!.ToString(), StringComparison.Ordinal);
+        await Post(c, $"{K}/{bg["id"]}/freigeben", new { version = Version(bg), teile = new[] { new { nummer = Nummer(rippe), versionsnummer = 1, version = Version(rippe) } } }, HttpStatusCode.BadRequest);
+        Assert.Equal("InArbeit", (await Get(c, $"{K}/{rippe["id"]}"))["fassung"]!["status"]!.ToString());
+    }
+
+    [DatenbankFact]
     public async Task Eine_veraltete_Kopie_des_Browsers_wird_nicht_gesichert()
     {
         using var c = db.Factory.Als(Systemrollen.Kalkulator);

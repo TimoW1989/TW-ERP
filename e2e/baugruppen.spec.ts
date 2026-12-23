@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { anfrageLoeschen, anfragePerApi, aktion, leseMappe } from './anfrage-ansichten'
-import { bestaetige, expect, KA, mitDatenbank, OHNE_DB, test, testnummer } from './fixtures'
+import { artikelLoeschen, bestaetige, expect, KA, mitDatenbank, OHNE_DB, test, testnummer, vorartikelPerApi } from './fixtures'
 
 // Kalkulation Paket 4: Baugruppe aus kalkulierten Teilen, neuer Stand auf Knopfdruck, Kostenbaustein, Tastaturwege. Zahlen von Hand gerechnet
 // (Schema STANDARD: MGK 8, FLGK 10, VwGK 9, VtGK 6, Gewinn 12, Skonto 2 %; HK × 1,15 × 1,12 / 0,98 = HK × 1,3142857).
@@ -43,8 +43,11 @@ test.describe('als Kalkulator', () => {
       await page.getByRole('button', { name: 'Teil hinzufügen', exact: true }).click()
       await page.keyboard.type(String(rippe.nummer))
       await expect(teile(page).getByRole('link', { name: `Rippe ${k}` })).toBeVisible()
+      // Tab übernimmt den ersten Vorschlag: Das ist die getippte Nummer, auch wenn neuere Kalkulationen dieselben Ziffern enthalten.
+      await expect(page.getByRole('option').first()).toContainText(`Rippe ${k}`)
       await page.keyboard.press('Tab')
       await expect(page.getByRole('textbox', { name: 'Menge je Baugruppe, Teil 2' })).toBeFocused()
+      await expect(page.getByRole('combobox', { name: 'Kalkulation, Teil 2' })).toHaveValue(`${rippe.nummer}/1`)
       await page.keyboard.type('2')
       await page.getByRole('button', { name: 'Gewicht der Teile übernehmen: 2 kg' }).click()
       await page.getByRole('textbox', { name: 'Bezeichnung 0010' }).fill('Schweißen')
@@ -83,6 +86,41 @@ test.describe('als Kalkulator', () => {
       await expect(page.getByText('Nicht gelöscht.')).toBeVisible()
     } finally {
       await loesche(request, [gestell, rippe.id, platte.id])
+    }
+  })
+
+  test('Teile mit freigeben: Vorschau nennt alle Teile, erst mit Artikel an jedem geht alles zusammen', async ({ page, request }, info) => {
+    const k = testnummer(info)
+    const artikel: string[] = []
+    const mitArtikel = async (n: string) => { const a = await vorartikelPerApi(request, `${k}-${n}`); artikel.push(a); return { teil: { artikel: a, index: 'A' } } }
+    const teilA = await mitArtikel('1')
+    const rippe = await kalkulation(request, `Rippe ${k}`, { materialeinzelkostenJeStueck: 2, arbeitsgaenge: [ag('Lasern', 10, 1)], ...teilA })
+    const platte = await kalkulation(request, `Platte ${k}`, { materialeinzelkostenJeStueck: 4, arbeitsgaenge: [ag('Lasern', 10, 2)] })
+    const verweis = (x: Gesichert, menge: number) => ({ nummer: x.nummer, versionsnummer: 1, menge })
+    const gestell = await kalkulation(request, `Gestell ${k}`, { materialeinzelkostenJeStueck: 0, arbeitsgaenge: [ag('Schweißen', 20, 6)], unterteile: [verweis(rippe, 2), verweis(platte, 1)], ...(await mitArtikel('2')) })
+    try {
+      await page.goto(`/#/kalkulationen/${gestell.nummer}`)
+      const freigeben = page.getByRole('button', { name: 'Freigeben', exact: true })
+      await freigeben.click()
+      await expect(page.getByText('Noch nicht freigebbar.')).toBeVisible()
+      await expect(page.getByText(new RegExp(`${platte.nummer}/1 Platte ${k}: Der Artikel fehlt`))).toBeVisible()
+
+      expect((await request.put(`${KA}/${platte.id}`, { data: { version: platte.version, auftrag: { ...platte.auftrag, ...(await mitArtikel('3')) } } })).status()).toBe(200)
+      await page.reload()
+      await page.getByRole('button', { name: 'Neuen Stand übernehmen' }).click()
+      await freigeben.click()
+      const frage = page.getByRole('alertdialog', { name: `Kalkulation ${gestell.nummer}/1 und 2 Teile freigeben?` })
+      await expect(frage.getByRole('listitem')).toHaveText([new RegExp(`^${rippe.nummer}/1 Rippe ${k}, Artikel ${artikel[0]} Index A$`), new RegExp(`^${platte.nummer}/1 Platte ${k}, Artikel`)])
+      await page.keyboard.press('Escape')
+      await expect(frage).toBeHidden()
+      expect((await lies(request, rippe.id)).fassung.status).toBe('InArbeit')
+      await freigeben.click()
+      await bestaetige(page, /2 Teile freigeben\?$/, 'Alle freigeben')
+      await expect(page.getByText(`Kalkulation ${gestell.nummer}/1 und 2 Teile freigegeben.`)).toBeVisible()
+      for (const x of [rippe, platte, gestell]) expect((await lies(request, x.id)).fassung.status).toBe('Freigegeben')
+    } finally {
+      await loesche(request, [gestell.id, rippe.id, platte.id])
+      for (const a of artikel) await artikelLoeschen(request, a)
     }
   })
 

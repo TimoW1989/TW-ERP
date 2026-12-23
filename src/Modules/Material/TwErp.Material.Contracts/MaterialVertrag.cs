@@ -111,6 +111,17 @@ public interface IArtikelverwendung
     Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> RechnendeBelegeAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default);
 }
 
+/// <summary>
+/// Erweiterungspunkt „Wird der Werkstoff noch gebraucht?“ (Leitplanke F13): Module, die Werkstoffnummern ohne Artikel führen (Preisgruppen), melden sie.
+/// Material fragt alle Implementierungen vor dem Löschen.
+/// </summary>
+[Erweiterungspunkt]
+public interface IWerkstoffverwendung
+{
+    /// <summary>Verwendungen in Klartext (z. B. „Preisliste 500000“), auch nicht mehr gültige; leer = keine. Jede verhindert das Löschen.</summary>
+    Task<IReadOnlyList<string>> VerwendungAsync(string werkstoff, CancellationToken ct = default);
+}
+
 /// <summary>Offener Vorgang eines anderen Moduls zu einem Zeichnungsindex.</summary>
 /// <param name="Beleg">Klartext ohne Preise, z. B. „Kalkulation 12/2“.</param>
 /// <param name="Index">Index, mit dem der Vorgang arbeitet.</param>

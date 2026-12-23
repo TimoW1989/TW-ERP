@@ -6,7 +6,8 @@ namespace TwErp.Preise.Domain;
 /// <summary>Position, zu der ein Preis gesucht wird.</summary>
 /// <param name="Preismenge">null = wie in der Liste, wenn sie dieselbe Einheit hat, sonst 1.</param>
 /// <param name="Kundenwaehrung">Währung des Kunden; null ohne Kunde.</param>
-public sealed record Preisfall(DateOnly Stichtag, Menge Menge, Preisartikel Artikel, decimal? Preismenge = null, string? Kundenwaehrung = null);
+/// <param name="Kunde">Wirksame Nummer des Kunden: Seine Blätter gehen denen vor, die noch eine ersetzte Nummer tragen.</param>
+public sealed record Preisfall(DateOnly Stichtag, Menge Menge, Preisartikel Artikel, decimal? Preismenge = null, string? Kundenwaehrung = null, string? Kunde = null);
 
 /// <summary>
 /// Preisfindung (Konzept Preise, Abschnitt 4) als reine Funktion: gleiche Listen, gleiche Frage, gleiches Ergebnis. Der höhere Rang gewinnt immer; je Rang
@@ -38,7 +39,7 @@ public static class Preisfindung
         {
             return Kein("Die Preismenge muss größer als 0 und höchstens 1.000.000 sein.");
         }
-        var wirksam = Wirksame(blaetter, fall.Stichtag);
+        var wirksam = Wirksame(blaetter, fall.Stichtag, fall.Kunde);
         var gueltig = wirksam.Where(b => !Abgelaufen(b, fall.Stichtag)).ToList();
         var standard = Suche(fall.Artikel, gueltig.Where(b => b.Kunde is null), abgelaufen: false);
         var treffer = Suche(fall.Artikel, gueltig.Where(b => b.Kunde is not null), abgelaufen: false);
@@ -101,9 +102,9 @@ public static class Preisfindung
     /// Je Listennummer die Version, die am Stichtag wirkt: die höchste, deren Gültigkeit begonnen hat. Eine neue Version löst die alte ganz ab, auch wenn sie
     /// selbst schon wieder abgelaufen ist; zurückgezogene stehen nicht in <paramref name="blaetter"/>, dann wirkt wieder die davor.
     /// </summary>
-    internal static List<Preisblatt> Wirksame(IEnumerable<Preisblatt> blaetter, DateOnly stichtag) =>
+    internal static List<Preisblatt> Wirksame(IEnumerable<Preisblatt> blaetter, DateOnly stichtag, string? kunde = null) =>
         [.. blaetter.Where(b => b.GueltigAb <= stichtag).GroupBy(b => b.Nummer, StringComparer.Ordinal).Select(g => g.MaxBy(b => b.Version)!)
-            .OrderByDescending(b => b.GueltigAb).ThenByDescending(b => b.Nummer, StringComparer.Ordinal)];
+            .OrderByDescending(b => kunde is not null && b.Kunde == kunde).ThenByDescending(b => b.GueltigAb).ThenByDescending(b => b.Nummer, StringComparer.Ordinal)];
 
     private static bool Abgelaufen(Preisblatt b, DateOnly stichtag) => b.GueltigBis < stichtag;
 

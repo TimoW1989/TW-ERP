@@ -38,13 +38,27 @@ public sealed record Materialabgleich(int Position, decimal? RichtpreisEuro, Dat
 /// Freigeben, verwerfen, neue Version: gelesene Zeilenversion und Grund. Nur für die neue Version: <paramref name="Index"/> = angefragter Index,
 /// <paramref name="Heute"/> = mit heutigen Sätzen und Richtpreisen statt denen von damals, <paramref name="Anfrageposition"/> = Position, die sie bekommt (mit deren Mengen).
 /// </summary>
-public sealed record Versionsaktion(int Version, string? Grund = null, string? Index = null, bool Heute = false, Guid? Anfrageposition = null);
+/// <param name="Teile">Nur beim Freigeben: Unterteile in Arbeit, die mit freigegeben werden, genau wie die Vorschau sie gezeigt hat; null = nur diese Kalkulation.</param>
+public sealed record Versionsaktion(int Version, string? Grund = null, string? Index = null, bool Heute = false, Guid? Anfrageposition = null, IReadOnlyList<Teilfreigabe>? Teile = null);
+
+/// <summary>Unterteil, das mit freigegeben wird; <paramref name="Version"/> = gelesene Zeilenversion.</summary>
+public sealed record Teilfreigabe(int Nummer, int Versionsnummer, int Version);
+
+/// <summary>Zeile der Vorschau „Teile mit freigeben“.</summary>
+/// <param name="Loest">Bisher freigegebene Version, die dadurch abgelöst wird.</param>
+/// <param name="Hindernisse">Was der einzelnen Freigabe entgegensteht (Feld → Klartext); offene Unterteile, die selbst in der Vorschau stehen, zählen nicht.</param>
+public sealed record Freigabezeile(int Nummer, int Versionsnummer, int Version, string Bezeichnung, string? Artikel, string? Index, int? Loest, IReadOnlyDictionary<string, string> Hindernisse);
+
+/// <summary>Freigabe einer Baugruppe samt Teilen: jedes Teil vor der Baugruppe, in der es steckt. Freigeben lässt sich nur alles zusammen.</summary>
+/// <param name="Hindernisse">An der Baugruppe selbst.</param>
+public sealed record Freigabevorschau(IReadOnlyList<Freigabezeile> Teile, IReadOnlyDictionary<string, string> Hindernisse);
 
 /// <summary>Versionen einer Kalkulation: freigeben, verwerfen, neue Version (Konzept 3.1).</summary>
 internal static class VersionEndpunkte
 {
     public static void MapVersionen(this RouteGroupBuilder api)
     {
+        api.MapGet("/{id:guid}/freigabevorschau", Vorschau).Berechtigung(KalkulationBerechtigungen.Freigeben);
         api.MapPost("/{id:guid}/freigeben", Freigeben).Berechtigung(KalkulationBerechtigungen.Freigeben);
         api.MapPost("/{id:guid}/verwerfen", Verwerfen).Berechtigung(KalkulationBerechtigungen.Freigeben);
         api.MapPost("/{id:guid}/neue-version", NeueVersion).Berechtigung(KalkulationBerechtigungen.Aendern);
@@ -63,7 +77,17 @@ internal static class VersionEndpunkte
         {
             return problem;
         }
-        var hindernisse = await HindernisseAsync(eintrag!, eintrag!.LeseSchnappschuss(), dienste, ct);
+        List<KalkulationEintrag> teile = e!.Teile is null ? [] : await OffeneTeileAsync(db, eintrag!, ct);
+        if (e.Teile is { } gezeigt && !gezeigt.ToHashSet().SetEquals(teile.Select(t => new Teilfreigabe(t.Nummer, t.Versionsnummer, t.Version))))
+        {
+            return Results.Problem(title: "Die Teile haben sich geändert", detail: "Seit der Vorschau hat jemand ein Teil geändert oder freigegeben. Die Freigabe noch einmal aufrufen.", statusCode: StatusCodes.Status409Conflict);
+        }
+        var stand = await VorschauAsync(db, eintrag!, teile, dienste, ct);
+        var hindernisse = stand.Hindernisse.ToDictionary();
+        if (stand.Teile.Where(t => t.Hindernisse.Count > 0).Select(t => $"{t.Nummer}/{t.Versionsnummer} {t.Bezeichnung}: {string.Join(" ", t.Hindernisse.Values)}").ToList() is { Count: > 0 } offen)
+        {
+            hindernisse["unterteile"] = string.Join(" ", offen);
+        }
         if (hindernisse.Count > 0)
         {
             return Ungueltig(hindernisse, "Freigabe nicht möglich");
@@ -72,32 +96,84 @@ internal static class VersionEndpunkte
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         try
         {
-            // Zuerst die bisherige ablösen: je Kalkulation ist höchstens eine Version freigegeben (eindeutiger Index).
-            foreach (var bisherige in await db.Kalkulationen.Where(k => k.Nummer == eintrag.Nummer && k.Status == Versionsstatus.Freigegeben).ToListAsync(ct))
+            // Geprüft ist vorher; ändert sich dazwischen etwas, passt eine Zeilenversion nicht mehr und nichts wird freigegeben.
+            foreach (var t in teile)
             {
-                bisherige.Status = Versionsstatus.Abgeloest;
-                bisherige.Version++;
+                await FreigebenAsync(db, t, t.Version, jetzt, dienste, ct);
             }
-            await db.SaveChangesAsync(ct);
-            eintrag.Status = Versionsstatus.Freigegeben;
-            // Als Arbeitsstand übernommene Teile sind inzwischen unverändert freigegeben, sonst gäbe es ein Hindernis.
-            foreach (var u in eintrag.Unterteile.Where(u => u.Teilstatus == Versionsstatus.InArbeit))
-            {
-                u.Teilstatus = Versionsstatus.Freigegeben;
-            }
-            eintrag.FreigegebenAm = jetzt;
-            eintrag.FreigegebenVon = KalkulationEndpunkte.Benutzer(dienste);
-            Weiter(db, eintrag, e!.Version, jetzt);
-            await Kalkulationsbezug.NachziehenAsync(db, eintrag.Nummer, [Versionsstatus.Freigegeben], ct);
-            db.Veroeffentlichen(new KalkulationFreigegeben(eintrag.Nummer, eintrag.Versionsnummer, eintrag.Artikel!, eintrag.Zeichnungsindex!, eintrag.Kunde));
-            await db.SaveChangesAsync(ct);
+            await FreigebenAsync(db, eintrag!, e.Version, jetzt, dienste, ct);
             await transaktion.CommitAsync(ct);
         }
         catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException || ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             return KalkulationEndpunkte.Konflikt(null);
         }
-        return Results.Ok(await KalkulationEndpunkte.Detail(eintrag, dienste, ct));
+        return Results.Ok(await KalkulationEndpunkte.Detail(eintrag!, dienste, ct));
+    }
+
+    /// <summary>Statuswechsel einer geprüften Version, in der Transaktion des Aufrufers.</summary>
+    private static async Task FreigebenAsync(KalkulationDbContext db, KalkulationEintrag eintrag, int gelesen, DateTimeOffset jetzt, IServiceProvider dienste, CancellationToken ct)
+    {
+        // Zuerst die bisherige ablösen: je Kalkulation ist höchstens eine Version freigegeben (eindeutiger Index).
+        foreach (var bisherige in await db.Kalkulationen.Where(k => k.Nummer == eintrag.Nummer && k.Status == Versionsstatus.Freigegeben).ToListAsync(ct))
+        {
+            bisherige.Status = Versionsstatus.Abgeloest;
+            bisherige.Version++;
+        }
+        await db.SaveChangesAsync(ct);
+        eintrag.Status = Versionsstatus.Freigegeben;
+        // Als Arbeitsstand übernommene Teile sind inzwischen unverändert freigegeben, sonst gäbe es ein Hindernis.
+        foreach (var u in eintrag.Unterteile.Where(u => u.Teilstatus == Versionsstatus.InArbeit))
+        {
+            u.Teilstatus = Versionsstatus.Freigegeben;
+        }
+        eintrag.FreigegebenAm = jetzt;
+        eintrag.FreigegebenVon = KalkulationEndpunkte.Benutzer(dienste);
+        Weiter(db, eintrag, gelesen, jetzt);
+        await Kalkulationsbezug.NachziehenAsync(db, eintrag.Nummer, [Versionsstatus.Freigegeben], ct);
+        db.Veroeffentlichen(new KalkulationFreigegeben(eintrag.Nummer, eintrag.Versionsnummer, eintrag.Artikel!, eintrag.Zeichnungsindex!, eintrag.Kunde));
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static async Task<IResult> Vorschau(Guid id, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct) =>
+        await KalkulationEndpunkte.Laden(db, id, ct) is { } k
+            ? Results.Ok(await VorschauAsync(db, k, await OffeneTeileAsync(db, k, ct), dienste, ct))
+            : KalkulationEndpunkte.NichtGefunden(id);
+
+    private static async Task<Freigabevorschau> VorschauAsync(KalkulationDbContext db, KalkulationEintrag baugruppe, List<KalkulationEintrag> teile, IServiceProvider dienste, CancellationToken ct)
+    {
+        var mit = teile.Select(t => (t.Nummer, t.Versionsnummer)).ToHashSet();
+        var nummern = teile.ConvertAll(t => t.Nummer);
+        var bisher = await db.Kalkulationen.AsNoTracking().Where(k => nummern.Contains(k.Nummer) && k.Status == Versionsstatus.Freigegeben).ToDictionaryAsync(k => k.Nummer, k => k.Versionsnummer, ct);
+        List<Freigabezeile> zeilen = [];
+        foreach (var t in teile)
+        {
+            zeilen.Add(new(t.Nummer, t.Versionsnummer, t.Version, t.Bezeichnung, t.Artikel, t.Zeichnungsindex, bisher.TryGetValue(t.Nummer, out var v) ? v : null,
+                await HindernisseAsync(t, t.LeseSchnappschuss(), dienste, ct, mit)));
+        }
+        return new(zeilen, await HindernisseAsync(baugruppe, baugruppe.LeseSchnappschuss(), dienste, ct, mit));
+    }
+
+    /// <summary>Unterteile in Arbeit aller Ebenen, jedes einmal und vor der Baugruppe, in der es steckt. Unter einem freigegebenen Teil ist nichts mehr offen.</summary>
+    private static async Task<List<KalkulationEintrag>> OffeneTeileAsync(KalkulationDbContext db, KalkulationEintrag baugruppe, CancellationToken ct)
+    {
+        List<KalkulationEintrag> gefunden = [];
+        HashSet<(int, int)> gesehen = [(baugruppe.Nummer, baugruppe.Versionsnummer)];
+        await Ebene(baugruppe);
+        return gefunden;
+
+        async Task Ebene(KalkulationEintrag k)
+        {
+            foreach (var u in k.Unterteile.OrderBy(u => u.Position).ToList())
+            {
+                if (gesehen.Add((u.Teilnummer, u.Teilversion))
+                    && await db.Kalkulationen.MitZeilen().FirstOrDefaultAsync(x => x.Nummer == u.Teilnummer && x.Versionsnummer == u.Teilversion && x.Status == Versionsstatus.InArbeit, ct) is { } t)
+                {
+                    await Ebene(t);
+                    gefunden.Add(t);
+                }
+            }
+        }
     }
 
     private static async Task<IResult> Verwerfen(Guid id, Versionsaktion? e, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
@@ -241,7 +317,8 @@ internal static class VersionEndpunkte
         eintrag.GeaendertAm = jetzt;
     }
 
-    private static async Task<Dictionary<string, string>> HindernisseAsync(KalkulationEintrag k, Schnappschuss? stand, IServiceProvider dienste, CancellationToken ct)
+    private static async Task<Dictionary<string, string>> HindernisseAsync(KalkulationEintrag k, Schnappschuss? stand, IServiceProvider dienste, CancellationToken ct,
+        IReadOnlySet<(int Nummer, int Versionsnummer)>? mitfreigegeben = null)
     {
         var mitStamm = dienste.GetService<IArtikelAuskunft>() is not null;
         var info = (await Materialstamm.ArtikelAsync(dienste, [k.Artikel], ct)).Values.FirstOrDefault();
@@ -249,7 +326,7 @@ internal static class VersionEndpunkte
         var hindernisse = Versionsregeln.Freigabehindernisse(k.Stand, teil, mitStamm, info is not null,
             info?.Indizes?.FirstOrDefault(i => string.Equals(i.Index, k.Zeichnungsindex, StringComparison.OrdinalIgnoreCase))?.Status, stand is { Regelwerk: Rechenkern.Regelwerk, Staffel.Count: > 0 });
         var auftrag = k.ZuAuftrag();
-        if (Unterteilbestand.Freigabehindernis(auftrag.Unterteile, await Unterteilbestand.AbgleichenAsync(dienste.GetRequiredService<KalkulationDbContext>(), auftrag, ct)) is { } teile)
+        if (Unterteilbestand.Freigabehindernis(auftrag.Unterteile, await Unterteilbestand.AbgleichenAsync(dienste.GetRequiredService<KalkulationDbContext>(), auftrag, ct), mitfreigegeben) is { } teile)
         {
             hindernisse["unterteile"] = teile;
         }

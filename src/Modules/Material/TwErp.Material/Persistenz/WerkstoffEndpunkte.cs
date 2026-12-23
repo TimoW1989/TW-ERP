@@ -164,7 +164,7 @@ internal static class WerkstoffEndpunkte
             ?? Results.Ok(await AusgabeAsync(db, w, ct));
     }
 
-    private static async Task<IResult> Loeschen(Guid id, int? version, MaterialDbContext db, CancellationToken ct)
+    private static async Task<IResult> Loeschen(Guid id, int? version, MaterialDbContext db, IEnumerable<IWerkstoffverwendung> verwendung, CancellationToken ct)
     {
         var w = await db.Werkstoffe.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (w is null)
@@ -180,6 +180,15 @@ internal static class WerkstoffEndpunkte
         {
             return Antworten.InVerwendung(Was,
                 $"Werkstoff {w.Nummer} hängt noch an {artikel.Count} Artikel{(artikel.Count == 1 ? "" : "n")} ({string.Join(", ", artikel.Take(5))}{(artikel.Count > 5 ? " …" : "")}). Stattdessen sperren.");
+        }
+        List<string> belege = [];
+        foreach (var modul in verwendung)
+        {
+            belege.AddRange(await modul.VerwendungAsync(w.Nummer, ct));
+        }
+        if (belege.Count > 0)
+        {
+            return Antworten.InVerwendung(Was, $"Werkstoff {w.Nummer} wird noch gebraucht: {string.Join(", ", belege.Take(5))}{(belege.Count > 5 ? " …" : "")}. Stattdessen sperren.");
         }
         db.Werkstoffe.Remove(w);
         return await Antworten.SichernAsync(db, Was, "nummer", "", ct) ?? Results.NoContent();

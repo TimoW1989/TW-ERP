@@ -41,3 +41,10 @@ internal sealed class Artikelverwendung(PreiseDbContext db) : IArtikelverwendung
 
     public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> RechnendeBelegeAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default) => Task.FromResult(Keine);
 }
+
+/// <summary>Werkstoffe der Preisgruppen, auch aus Versionen, die nicht mehr gelten: Eine alte Liste muss lesbar und als neue Version kopierbar bleiben.</summary>
+internal sealed class Werkstoffverwendung(PreiseDbContext db) : IWerkstoffverwendung
+{
+    public async Task<IReadOnlyList<string>> VerwendungAsync(string werkstoff, CancellationToken ct = default) =>
+        [.. (await db.Preislisten.AsNoTracking().Where(l => l.Zeilen.Any(z => z.Werkstoff == werkstoff)).Select(l => l.Nummer).Distinct().Order().ToListAsync(ct)).Select(n => $"Preisliste {n}")];
+}

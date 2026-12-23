@@ -56,7 +56,7 @@ internal static class ListenEndpunkte
     /// Versionen seitenweise. Ohne <paramref name="stand"/> nur, womit man arbeitet: Entwürfe, gültige, künftige und abgelaufene; Abgelöstes und Zurückgezogenes
     /// auf Wunsch.
     /// </summary>
-    private static async Task<IResult> Suchen([AsParameters] Listenanfrage anfrage, Listenstand? stand, bool? standard, string? kunde, PreiseDbContext db, CancellationToken ct)
+    private static async Task<IResult> Suchen([AsParameters] Listenanfrage anfrage, Listenstand? stand, bool? standard, string? kunde, PreiseDbContext db, IServiceProvider dienste, CancellationToken ct)
     {
         var heute = Heute();
         var alle = db.Preislisten.AsNoTracking();
@@ -79,10 +79,18 @@ internal static class ListenEndpunkte
         }
         if (Listenregeln.Leer(kunde) is { } k)
         {
-            abfrage = abfrage.Where(l => l.Kunde == k);
+            var kunden = await KundennummernAsync(k, dienste, ct);
+            abfrage = abfrage.Where(l => l.Kunde != null && kunden.Contains(l.Kunde));
         }
         foreach (var wort in Suchtext.Woerter(anfrage.Suche))
         {
+            // Eine Partnernummer findet auch Blätter unter den Nummern, die sie ersetzt.
+            if (wort.Length >= 6 && wort.All(char.IsAsciiDigit) && await KundennummernAsync(wort, dienste, ct) is { Count: > 1 } gruppe)
+            {
+                var treffer = db.Preislisten.Where(Suchfilter.InSpalte<PreislisteEintrag>(wort, l => l.Suche)).Select(l => l.Id);
+                abfrage = abfrage.Where(l => treffer.Contains(l.Id) || (l.Kunde != null && gruppe.Contains(l.Kunde)));
+                continue;
+            }
             abfrage = abfrage.Where(Suchfilter.InSpalte<PreislisteEintrag>(wort, l => l.Suche));
         }
         var seite = await abfrage.SeiteAsync(alle, anfrage, Sortierung, q => q.Select(l => new { Kopf = l, Zeilen = l.Zeilen.Count }), ct);
@@ -91,6 +99,10 @@ internal static class ListenEndpunkte
         return Results.Ok(seite.Mit<PreislisteZeile>([.. seite.Zeilen.Select(z => new PreislisteZeile(z.Kopf.Id, z.Kopf.Nummer, z.Kopf.Versionsnummer, z.Kopf.Bezeichnung, z.Kopf.Kunde, z.Kopf.Kundenname, z.Kopf.Waehrung,
             z.Kopf.GueltigAb, z.Kopf.GueltigBis, Listenregeln.Stand(z.Kopf.Status, z.Kopf.GueltigAb, z.Kopf.GueltigBis, weg.Contains(z.Kopf.Id), heute), z.Zeilen, z.Kopf.GeaendertAm))]));
     }
+
+    /// <summary>Die Nummer selbst, ihr Nachfolger und alle Nummern, die er ersetzt.</summary>
+    private static async Task<IReadOnlyList<string>> KundennummernAsync(string nummer, IServiceProvider dienste, CancellationToken ct) =>
+        dienste.GetService<IKundenAuskunft>() is { } stamm && await stamm.LesenAsync(nummer, ct) is { } k ? [.. k.FruehereNummern.Append(k.Nummer).Append(nummer).Distinct()] : [nummer];
 
     /// <summary>Genannte Version, sonst die neueste, die nicht zurückgezogen ist.</summary>
     private static async Task<IResult> NachNummer(string nummer, int? version, PreiseDbContext db, IServiceProvider dienste, CancellationToken ct) =>
