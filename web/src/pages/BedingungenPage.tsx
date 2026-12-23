@@ -8,9 +8,9 @@ import { StatusBadge } from '../components/StatusBadge'
 import { ApiError, anfrage, fehlertext, type Aenderung } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { mitFehlerfokus } from '../lib/fokus'
-import { formatNumber, parseNumber } from '../lib/format'
+import { formatCurrency, formatNumber, parseNumber } from '../lib/format'
 import { zahlText } from '../lib/material'
-import { deleteBedingung, getBedingungen, sichereBedingung, type Bedingung, type Feldfehler } from '../lib/partner'
+import { betrag, BETRAG_FEHLER, deleteBedingung, getBedingungen, getPartnereinstellung, sichereBedingung, updatePartnereinstellung, type Bedingung, type Feldfehler, type Partnereinstellung } from '../lib/partner'
 import { bestaetige } from '../lib/rueckfrage'
 
 const ART: Readonly<Record<Bedingung['art'], string>> = { Zahlung: 'Zahlungsbedingungen', Lieferung: 'Lieferbedingungen' }
@@ -47,7 +47,7 @@ export function BedingungenPage() {
       <header className="tw-objhead">
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Zahlungs- und Lieferbedingungen</h1>
-          <p className="tw-objhead-sub">Neue Kunden bekommen die Vorgabe von selbst; am Partner lässt sie sich ändern</p>
+          <p className="tw-objhead-sub">Vorgaben für Kunden, dazu der Mindestauftragswert; am Partner lässt sich beides ändern</p>
         </div>
       </header>
       <div className="tw-listbody">
@@ -81,10 +81,60 @@ export function BedingungenPage() {
             </Card>
           )
         })}
+        <Mindestwertkarte pflegen={pflegen} />
         {verlauf ? <Aenderungen laden={ladeVerlauf} stand={`${verlauf.id}-${stand}`} /> : null}
       </div>
       {offen ? <Bedingungsdialog {...offen} onAbbruch={() => setOffen(null)} onFertig={(b) => { setOffen(null); setMeldung({ tone: 'positive', title: `Bedingung ${b.schluessel} gesichert.`, text: b.bezeichnung }); setStand((s) => s + 1) }} /> : null}
     </div>
+  )
+}
+
+const ladeEinstellungsverlauf = (signal: AbortSignal) => anfrage<Aenderung[]>('GET', '/api/partner/einstellung/aenderungen', undefined, signal)
+
+/** Standard für den Mindestauftragswert; Kunden ohne eigenen Wert folgen ihm sofort. */
+function Mindestwertkarte({ pflegen }: { pflegen: boolean }) {
+  const [e, setE] = useState<Partnereinstellung | null>(null)
+  const [text, setText] = useState('')
+  const [fehler, setFehler] = useState<string | null>(null)
+  const [meldung, setMeldung] = useState<{ tone: Tone; title: string; text: string } | null>(null)
+  const [verlauf, setVerlauf] = useState(false)
+  useEffect(() => {
+    const ctrl = new AbortController()
+    getPartnereinstellung(ctrl.signal).then((x) => { setE(x); setText(betrag(x.mindestauftragswertEuro)) }, (x: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Mindestauftragswert nicht geladen.', text: fehlertext(x) }) })
+    return () => ctrl.abort()
+  }, [])
+  const sichern = async () => {
+    if (!e) return
+    const n = parseNumber(text)
+    if (!text.trim() || Number.isNaN(n)) { mitFehlerfokus(() => setFehler(BETRAG_FEHLER)); return }
+    try {
+      const x = await updatePartnereinstellung({ mindestauftragswertEuro: n, version: e.version })
+      setE(x)
+      setText(betrag(x.mindestauftragswertEuro))
+      setFehler(null)
+      setMeldung({ tone: 'positive', title: 'Standard gesichert.', text: 'Er gilt für alle Kunden ohne eigenen Wert.' })
+    } catch (x) {
+      const feld = x instanceof ApiError ? x.fields.mindestauftragswertEuro : undefined
+      if (feld) mitFehlerfokus(() => setFehler(feld))
+      else setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: fehlertext(x) })
+    }
+  }
+  const hint = '0 = kein Mindestauftragswert. Gilt für alle Kunden ohne eigenen Wert'
+  return (
+    <>
+      <Card title="Mindestauftragswert" id="card-bd-mindest" actions={<button type="button" className="tw-btn tw-btn-transparent" aria-label="Änderungen Mindestauftragswert" aria-pressed={verlauf} onClick={() => setVerlauf(!verlauf)}>Änderungen</button>}>
+        {meldung ? <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
+        {pflegen ? (
+          <form className="tw-form-row tw-bd-mindest" noValidate onSubmit={(x) => { x.preventDefault(); void sichern() }}>
+            <Field id="bd-mindest" label="Standard für Kunden (netto)" unit="€" number error={fehler} hint={hint}>
+              <input id="bd-mindest" className="tw-input tw-input-end" inputMode="decimal" maxLength={15} autoComplete="off" value={text} onChange={(x) => { setText(x.target.value); setFehler(null) }} {...fieldAria('bd-mindest', fehler, hint)} />
+            </Field>
+            <button type="submit" className="tw-btn" disabled={!e || text === betrag(e.mindestauftragswertEuro)}>Standard sichern</button>
+          </form>
+        ) : <p>{e ? `Standard für Kunden: ${formatCurrency(e.mindestauftragswertEuro)} netto` : null}</p>}
+      </Card>
+      {verlauf ? <Aenderungen laden={ladeEinstellungsverlauf} stand={`einstellung-${e?.version ?? 0}`} /> : null}
+    </>
   )
 }
 

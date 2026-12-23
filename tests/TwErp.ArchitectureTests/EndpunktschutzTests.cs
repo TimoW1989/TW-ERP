@@ -209,6 +209,7 @@ public class BerechtigungskatalogTests
             "material.artikel.sehen", "material.artikel.anlegen", "material.artikel.aendern", "material.artikel.loeschen", "material.vorartikel.anlegen",
             "material.charge.sehen", "material.charge.anlegen", "material.zeugnis.sehen", "material.rezyklat.pruefen",
             "partner.stamm.sehen", "partner.ansprechpartner.sehen", "partner.konditionen.sehen",
+            "preise.liste.sehen",
             "vorgang.aufgabe.sehen", "vorgang.aufgabe.bearbeiten", "system.mengeneinheit.sehen", "system.mengeneinheit.aendern"] },
         { Systemrollen.Arbeitsvorbereitung, [
             "dms.dokument.sehen", "dms.dokument.ablegen", "dms.dokument.entfernen",
@@ -226,8 +227,9 @@ public class BerechtigungskatalogTests
             "material.charge.sehen", "material.charge.anlegen", "material.charge.aendern", "material.charge.loeschen",
             "material.zeugnis.sehen", "material.zeugnis.aendern", "material.rezyklat.pruefen",
             "partner.stamm.sehen", "partner.ansprechpartner.sehen",
+            "preise.liste.sehen",
             "vorgang.aufgabe.sehen", "vorgang.aufgabe.bearbeiten", "system.mengeneinheit.sehen", "system.mengeneinheit.aendern"] },
-        { Systemrollen.Vertrieb, ["partner.stamm.sehen", "partner.stamm.anlegen", "partner.stamm.aendern", "partner.ansprechpartner.sehen", "partner.konditionen.sehen", "partner.vorgabe.aendern", "dms.dokument.sehen", "dms.dokument.ablegen", "vorgang.aufgabe.sehen", "vorgang.aufgabe.bearbeiten", "kalkulation.anfrage.sehen", "kalkulation.anfrage.aendern", "kalkulation.kalkulation.sehen", "material.vorartikel.anlegen", "material.werkstoff.sehen", "material.artikel.sehen", "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen", "system.mengeneinheit.sehen"] },
+        { Systemrollen.Vertrieb, ["partner.stamm.sehen", "partner.stamm.anlegen", "partner.stamm.aendern", "partner.ansprechpartner.sehen", "partner.konditionen.sehen", "partner.vorgabe.aendern", "preise.liste.sehen", "preise.liste.aendern", "dms.dokument.sehen", "dms.dokument.ablegen", "vorgang.aufgabe.sehen", "vorgang.aufgabe.bearbeiten", "kalkulation.anfrage.sehen", "kalkulation.anfrage.aendern", "kalkulation.kalkulation.sehen", "material.vorartikel.anlegen", "material.werkstoff.sehen", "material.artikel.sehen", "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen", "system.mengeneinheit.sehen"] },
         { Systemrollen.Werker, ["partner.stamm.sehen", "dms.dokument.sehen", "ressourcen.arbeitsplatz.sehen", "ressourcen.kalender.sehen", "ressourcen.betriebsmittel.sehen", "material.werkstoff.sehen", "material.artikel.sehen",
             "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen"] },
         { Systemrollen.NurLesen, [

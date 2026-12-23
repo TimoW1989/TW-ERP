@@ -22,6 +22,7 @@
     <ProjectReference Include="..\..\Modules\Ressourcen\TwErp.Ressourcen\TwErp.Ressourcen.csproj" />
     <ProjectReference Include="..\..\Modules\Material\TwErp.Material\TwErp.Material.csproj" />
     <ProjectReference Include="..\..\Modules\Partner\TwErp.Partner\TwErp.Partner.csproj" />
+    <ProjectReference Include="..\..\Modules\Preise\TwErp.Preise\TwErp.Preise.csproj" />
     <ProjectReference Include="..\..\Modules\Vorgang\TwErp.Vorgang\TwErp.Vorgang.csproj" />
   </ItemGroup>
 

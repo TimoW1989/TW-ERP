@@ -100,6 +100,7 @@ internal sealed class PartnerDemodaten(PartnerDbContext db, INummernkreise numme
                 Regelspediteur = r.Regelspediteur,
                 UnsereKundennummer = r.UnsereNummer,
                 MindestbestellwertEuro = r.Mindestbestellwert,
+                MindestauftragswertEuro = r.Mindestauftragswert,
                 RegelLieferzeitTage = r.LieferzeitTage,
                 Verfahren = r.Verfahren,
             });

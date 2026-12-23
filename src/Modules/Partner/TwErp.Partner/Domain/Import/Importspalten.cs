@@ -25,6 +25,7 @@ internal enum Importfeld
     Ansprechpartner,
     AnsprechpartnerTelefon,
     AnsprechpartnerEMail,
+    Mindestauftragswert,
 }
 
 /// <param name="Hilfe">Was in der Spalte steht, für die Seite und die Vorlage.</param>
@@ -55,6 +56,7 @@ internal static class Importspalten
         new(Importfeld.Kreditorennummer, "Kreditorennummer", "bisherige Lieferantennummer, eindeutig"),
         new(Importfeld.Zahlungsbedingung, "Zahlungsbedingung", "Schlüssel aus OBB8"),
         new(Importfeld.Lieferbedingung, "Lieferbedingung", "Schlüssel aus OBB8"),
+        new(Importfeld.Mindestauftragswert, "Mindestauftragswert", "nur Kunden, netto in €; leer = Standard, 0 = keiner"),
         new(Importfeld.Rolle, "Rolle", "Kunde, Lieferant, Fremdbearbeiter, Spediteur; mehrere mit Komma"),
         new(Importfeld.Bemerkung, "Bemerkung", ""),
         new(Importfeld.Ansprechpartner, "Ansprechpartner", "Name der Person", Person: true),
@@ -83,6 +85,7 @@ internal static class Importspalten
         (Importfeld.Kreditorennummer, ["kreditorennummer", "kreditornummer", "kreditorennr", "kreditornr", "kreditor", "lieferantennummer", "lieferantennr", "liefnr"]),
         (Importfeld.Zahlungsbedingung, ["zahlungsbedingung", "zahlungsbedingungen", "zahlungsziel"]),
         (Importfeld.Lieferbedingung, ["lieferbedingung", "lieferbedingungen", "incoterm", "incoterms"]),
+        (Importfeld.Mindestauftragswert, ["mindestauftragswert", "mindestauftragswertnetto", "mindestauftrag"]),
         (Importfeld.Rolle, ["rolle", "rollen", "partnerart", "partnertyp"]),
         (Importfeld.Bemerkung, ["bemerkung", "bemerkungen", "notiz", "notizen", "kommentar"]),
     }.SelectMany(g => g.Namen, (g, name) => (g.Feld, Name: name)).ToDictionary(x => x.Name, x => x.Feld, StringComparer.Ordinal);

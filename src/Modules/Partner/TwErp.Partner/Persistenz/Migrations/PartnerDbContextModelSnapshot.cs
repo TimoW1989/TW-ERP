@@ -533,6 +533,43 @@ namespace TwErp.Partner.Persistenz.Migrations
                     b.ToTable("bedingung", "partner");
                 });
 
+            modelBuilder.Entity("TwErp.Partner.Persistenz.EinstellungEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<decimal>("MindestauftragswertEuro")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("mindestauftragswert_euro");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_einstellung");
+
+                    b.HasIndex("MandantNummer")
+                        .IsUnique()
+                        .HasDatabaseName("ix_einstellung_mandant_nummer");
+
+                    b.ToTable("einstellung", "partner");
+                });
+
             modelBuilder.Entity("TwErp.Partner.Persistenz.ImportlaufEintrag", b =>
                 {
                     b.Property<Guid>("Id")
@@ -859,6 +896,11 @@ namespace TwErp.Partner.Persistenz.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)")
                         .HasColumnName("lieferbedingung");
+
+                    b.Property<decimal?>("MindestauftragswertEuro")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("mindestauftragswert_euro");
 
                     b.Property<decimal?>("MindestbestellwertEuro")
                         .HasPrecision(12, 2)

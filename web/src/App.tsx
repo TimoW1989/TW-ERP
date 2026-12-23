@@ -33,6 +33,9 @@ import { KalkulationenPage } from './pages/KalkulationenPage'
 import { KapazitaetsuebersichtPage } from './pages/KapazitaetsuebersichtPage'
 import { KalkulationPage } from './pages/KalkulationPage'
 import { SchnittwertePage } from './pages/SchnittwertePage'
+import { PreisauskunftPage } from './pages/PreisauskunftPage'
+import { PreislistePage } from './pages/PreislistePage'
+import { PreislistenPage } from './pages/PreislistenPage'
 import { RichtpreisePage } from './pages/RichtpreisePage'
 import { FremdleistungenPage } from './pages/FremdleistungenPage'
 import { ArbeitsgangfolgenPage } from './pages/ArbeitsgangfolgenPage'
@@ -366,6 +369,10 @@ function seite(route: Route, navigate: (r: Route) => void, system: SystemInfo | 
     case 'betriebsmittel-anlegen': return <BetriebsmittelPage key="bm" nummer={null} vorlage={route.vorlage} onOpen={navigate} />
     case 'energiepreise': return <EnergiepreisePage />
     case 'verwendung': return <VerwendungsnachweisPage nummer={route.nummer} onOpen={navigate} />
+    case 'preislisten': return <PreislistenPage key={route.nurAnzeigen ? 'vk13' : 'vk12'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'preisliste': return <PreislistePage key={`${route.nummer}/${route.version ?? ''}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} version={route.version} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'preisliste-anlegen': return <PreislistePage key="neu" onOpen={navigate} />
+    case 'preisauskunft': return <PreisauskunftPage />
     case 'partnerliste': return <PartnerlistePage key={route.nurAnzeigen ? 'bp03' : 'bp02'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'partner': return <PartnerPage key={`${route.nummer}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'partner-anlegen': return <PartnerAnlegenPage onOpen={navigate} />

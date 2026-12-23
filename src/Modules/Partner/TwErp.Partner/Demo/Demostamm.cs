@@ -4,7 +4,7 @@ using TwErp.Partner.Domain;
 namespace TwErp.Partner.Demo;
 
 internal sealed record Demorolle(Partnerrolle Rolle, Rollenstatus Status, string? Zahlung = null, string? Lieferung = null, string? Versandart = null, string? Regelspediteur = null, string? UnsereNummer = null,
-    decimal? Mindestbestellwert = null, int? LieferzeitTage = null, string? Verfahren = null);
+    decimal? Mindestbestellwert = null, int? LieferzeitTage = null, string? Verfahren = null, decimal? Mindestauftragswert = null);
 
 internal sealed record Demoadresse(Adressart Art, string? Bezeichnung, string Strasse, string Plz, string Ort, string Land = "DE", string? Anlieferzeiten = null, string? Fahrerhinweis = null, string? RechnungsEMail = null);
 
@@ -76,7 +76,7 @@ internal static class Demostamm
             ],
         },
         new("100002", "Demokunde 10002 GmbH & Co. KG", "Demokunde 10002",
-            [new(Partnerrolle.Kunde, Rollenstatus.Aktiv, "N30", "EXW", "Abholung")],
+            [new(Partnerrolle.Kunde, Rollenstatus.Aktiv, "N30", "EXW", "Abholung", Mindestauftragswert: 150m)],
             [new(Adressart.Haupt, null, "Beispielallee 7", "00003", "Demoheim"), new(Adressart.Liefer, "Lager Nord", "Hafenstraße 9", "00004", "Musterhafen")],
             [new("Kim Muster", "Einkauf,Disposition", "+49 000 10002-0", "kim.muster@kunde2.example.com", "Angebot,Auftragsbestaetigung,Rechnung")])
         {

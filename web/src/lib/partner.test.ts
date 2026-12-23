@@ -47,6 +47,18 @@ describe('Partner: Formular', () => {
     expect(Object.keys(falsch).sort()).toEqual(['name', 'rollen[1].mindestbestellwertEuro', 'rollen[1].regelLieferzeitTage'])
   })
 
+  it('Mindestauftragswert nur am Kunden; leer folgt dem Standard, 0 ist ein eigener Wert', () => {
+    const wert = (rolle: 'Kunde' | 'Lieferant', text: string) => {
+      const { eingabe, fehler } = partnerformularZuEingabe({ ...leeresPartnerformular(), name: 'Muster', rollen: [{ ...leereRolle(rolle), mindestauftragswertEuro: text }] }, 1)
+      return [(eingabe.rollen as { mindestauftragswertEuro: number | null }[])[0]?.mindestauftragswertEuro, Object.keys(fehler)]
+    }
+    expect(wert('Kunde', '')).toEqual([null, []])
+    expect(wert('Kunde', '0')).toEqual([0, []])
+    expect(wert('Kunde', '1.250,50')).toEqual([1250.5, []])
+    expect(wert('Kunde', 'viel')).toEqual([NaN, ['rollen[0].mindestauftragswertEuro']])
+    expect(wert('Lieferant', '99')).toEqual([null, []])
+  })
+
   it('Adresse der Liste ohne leere Filter', () => {
     expect(partnerUrl({ suche: ' mü ', rolle: 'Kunde', status: '', gesperrte: false, seite: 1 })).toBe('/api/partner?suche=m%C3%BC&rolle=Kunde')
     expect(partnerUrl({ nummern: ['100001', '100002'], gesperrte: true })).toBe('/api/partner?nummern=100001&nummern=100002&gesperrte=true')

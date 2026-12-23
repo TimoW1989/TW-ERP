@@ -6,6 +6,7 @@ import { formatNumber } from './format'
 import { BASIS_TEXT, ZEITBEZUG_TEXT } from './kalkulationFormular'
 import { VERSIONSSTATUS } from './kalkulationsteil'
 import { ARTIKELSTATUS, KANTENAUSFUEHRUNG, OBERFLAECHE } from './material'
+import { ABLAUF_TEXT, staffelAusJson } from './preise'
 import { BEZUG_TEXT, KOSTENART_TEXT, ROLLE_TEXT, STATUS_TEXT, ZEILENTYP_TEXT } from './schema'
 
 const ZEIT = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Berlin' })
@@ -139,6 +140,7 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   Dublettengrund: f('Grund für zweiten Satz'),
   Regelspediteur: f('Regelspediteur'),
   MindestbestellwertEuro: f('Mindestbestellwert', '€'),
+  MindestauftragswertEuro: f('Mindestauftragswert', '€'),
   RegelLieferzeitTage: f('Regel-Lieferzeit', 'AT'),
   NichtMehrVerwenden: f('nicht mehr verwenden'),
   Empfaenger: f('Empfänger'),
@@ -150,6 +152,16 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   Sperrtext: f('Text zur Sperre'),
   AufgehobenAm: f('Aufgehoben am'),
   Aufhebungsgrund: f('Grund der Aufhebung'),
+  // Preislisten
+  Rueckzugsgrund: f('Grund des Rückzugs'),
+  ArtikelIndex: f('Index'),
+  DickeVon: f('Dicke von', 'mm'),
+  DickeBis: f('Dicke bis', 'mm'),
+  Preismenge: f('Preis je'),
+  Staffel: f('Preis'),
+  AbgelaufenesKundenblatt: f('Abgelaufenes Kundenblatt', undefined, ABLAUF_TEXT),
+  FreigabeDurchAndere: f('Freigabe durch zweite Person'),
+  Basisvorgabe: f('Vorgabe Preiseinheit'),
   // Artikel, Nummernkreis
   Vorlage: f('Vorlage'),
   Altnummer: f('Altnummer'),
@@ -265,6 +277,7 @@ export function protokollwert(a: AenderungFeld, seite: 'alt' | 'neu', namen: Pro
   if (wert === null || wert === '') return '–'
   const info = FELDER[a.feld] ?? FELDER[eigenschaft]
   if (info?.werte) return wert.split(',').map((w) => info.werte?.[w.trim()] ?? w.trim()).join(', ')
+  if (eigenschaft === 'Staffel') return staffelAusJson(wert) ?? wert
   if (eigenschaft === 'Basis') return BASIS_TEXT[wert as keyof typeof BASIS_TEXT] ?? wert.split(',').join(' + ')
   if (/^\d{4}-\d{2}-\d{2}$/.test(wert)) return formatDate(wert)
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:/.test(wert)) return zeitpunkt(wert)

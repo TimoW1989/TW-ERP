@@ -347,7 +347,7 @@ for (const [rolle, spalten, kachel] of [['kalkulator', KOSTENSPALTEN, 1], ['av',
         await expect(agTabelle(page).getByText('Lieferzeit 5 AT')).toBeVisible()
       }
       await page.goto('/#/')
-      await expect(page.getByRole('heading', { level: 2, name: 'Kalkulation' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 2, name: 'Kalkulation und Preise' })).toBeVisible()
       await expect(page.getByRole('button', { name: /^Kalkulationsschemata/ })).toHaveCount(kachel)
     })
   })

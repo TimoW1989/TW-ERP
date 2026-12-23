@@ -15,8 +15,10 @@ namespace TwErp.Partner.Persistenz;
 internal sealed record PartnerAnlage(string? Name, IReadOnlyList<Partnerrolle>? Rollen = null, string? Name2 = null, string? Land = null, string? Strasse = null, string? Plz = null, string? Ort = null,
     string? Telefon = null, string? EMail = null, string? Ansprechpartner = null, string? UstIdNr = null, string? Dublettengrund = null);
 
+/// <param name="MindestauftragswertEuro">Nur Kunde; null = Standard des Mandanten, 0 = keiner.</param>
 internal sealed record RolleEingabe(Partnerrolle Rolle, string? Zahlungsbedingung = null, string? Lieferbedingung = null, string? Versandart = null, string? Regelspediteur = null,
-    string? UnsereKundennummer = null, decimal? MindestbestellwertEuro = null, int? RegelLieferzeitTage = null, IReadOnlyList<string>? Verfahren = null);
+    string? UnsereKundennummer = null, decimal? MindestbestellwertEuro = null, int? RegelLieferzeitTage = null, IReadOnlyList<string>? Verfahren = null,
+    decimal? MindestauftragswertEuro = null);
 
 /// <param name="Sprache">null = Sprache des Landes.</param>
 /// <param name="Steuerfall">null = Vorschlag aus Land und USt-IdNr.</param>
@@ -32,9 +34,10 @@ internal sealed record RolleKurz(Partnerrolle Rolle, Rollenstatus Status);
 internal sealed record PartnerZeile(Guid Id, string Nummer, string Name, string? Name2, string Kurzname, string? Plz, string? Ort, string Land, string? Telefon,
     IReadOnlyList<RolleKurz> Rollen, IReadOnlyList<Sperrart> Sperren, string? Betreuer, DateTimeOffset GeaendertAm);
 
+/// <param name="MindestauftragswertEuro">Eigener Wert des Kunden; null = es gilt der Standard (<see cref="PartnerAusgabe"/>).</param>
 /// <param name="Fehlt">Was für den Status „aktiv“ noch fehlt; leer, wenn die Rolle aktiv ist oder werden kann.</param>
 internal sealed record RolleAusgabe(Partnerrolle Rolle, Rollenstatus Status, string? Zahlungsbedingung, string? Lieferbedingung, string? Versandart, string? Regelspediteur,
-    string? UnsereKundennummer, decimal? MindestbestellwertEuro, int? RegelLieferzeitTage, IReadOnlyList<string> Verfahren, IReadOnlyList<string> Fehlt);
+    string? UnsereKundennummer, decimal? MindestbestellwertEuro, int? RegelLieferzeitTage, IReadOnlyList<string> Verfahren, decimal? MindestauftragswertEuro, IReadOnlyList<string> Fehlt);
 
 internal sealed record AdresseEingabe(Adressart? Art, string? Bezeichnung, string? Empfaenger, string? Strasse, string? Zusatz, string? Plz, string? Ort, string? Land,
     string? Anlieferzeiten = null, string? Fahrerhinweis = null, string? RechnungsEMail = null, string? ERechnungKennung = null, bool Vorgabe = false, bool NichtMehrVerwenden = false, int Version = 0);
@@ -68,16 +71,21 @@ internal sealed record VorgabeEingabe(Vorgabeart? Art, string? Wert, string? Zus
 internal sealed record VorgabeAusgabe(Guid Id, Vorgabeart Art, string ArtText, string Wert, string WertText, string? Zusatz, int? Lieferadresse, string? Artikel, Vorgabegeltung Geltung, string Herkunft,
     DateOnly GueltigAb, string? Quelle, bool Automatisch, string Pruefpunkt, string? Vorschlag, string GeaendertVon, DateTimeOffset GeaendertAm, int Version);
 
+/// <param name="MindestauftragswertStandardEuro">Gilt für Kunden ohne eigenen Wert.</param>
 internal sealed record PartnerAusgabe(Guid Id, string Nummer, string Name, string? Name2, string Kurzname, string Land, string? Sprache, string SpracheWirksam, string Waehrung, Guid? BetreuerId,
     string? Betreuer, string? Telefon, string? EMail, string? UstIdNr, string? Steuernummer, Steuerfall? Steuerfall, Steuerfall? SteuerfallWirksam, string? Debitorennummer, string? Kreditorennummer,
     string? Bemerkung, string? Dublettengrund, string? ErsetztDurch, IReadOnlyList<RolleAusgabe> Rollen, IReadOnlyList<AdresseAusgabe> Adressen, IReadOnlyList<AnsprechpartnerAusgabe> Ansprechpartner,
-    IReadOnlyList<SperreAusgabe> Sperren, IReadOnlyList<Vorhabenbefund> Wirkungen, IReadOnlyList<VorgabeAusgabe> Vorgaben, DateTimeOffset ErstelltAm, DateTimeOffset GeaendertAm, int Version);
+    IReadOnlyList<SperreAusgabe> Sperren, IReadOnlyList<Vorhabenbefund> Wirkungen, IReadOnlyList<VorgabeAusgabe> Vorgaben, decimal MindestauftragswertStandardEuro, DateTimeOffset ErstelltAm, DateTimeOffset GeaendertAm, int Version);
 
 /// <summary>Angaben für den Dublettenhinweis während der Eingabe.</summary>
 /// <param name="Ohne">Eigener Satz beim Ändern.</param>
 internal sealed record Dublettenanfrage(string? Name, string? Plz = null, string? Ort = null, string? Land = null, string? UstIdNr = null, string? EMail = null, string? Telefon = null, Guid? Ohne = null);
 
 internal sealed record Dublettentreffer(string Nummer, string Name, string? Plz, string? Ort, IReadOnlyList<RolleKurz> Rollen, bool Gesperrt, Dublettenstufe Stufe, IReadOnlyList<string> Gruende);
+
+internal sealed record EinstellungEingabe(decimal? MindestauftragswertEuro, int Version = 0);
+
+internal sealed record EinstellungAusgabe(decimal MindestauftragswertEuro, int Version);
 
 internal sealed record BedingungEingabe(string? Art, string? Schluessel, string? Bezeichnung, int? TageNetto = null, decimal? SkontoProzent = null, int? SkontoTage = null, string? Ort = null,
     string? Belegtext = null, string? BelegtextEn = null, bool Vorgabe = false, bool Gesperrt = false, int Version = 0);

@@ -37,7 +37,9 @@ Kollegen fragen, ob der Kunde Rezyklat oder ein Zeugnis verlangt; vor dem Telefo
 - **Zahlungsbedingungen:** Katalog je Mandant (Schlüssel, Tage netto, Skonto in % und Tagen, Text je Sprache); am Kunden für den Verkauf, am Lieferanten für
   den Einkauf. **Lieferbedingungen:** Katalog (Klausel + Ort, Text je Sprache), dazu Versandart und Regelspediteur (Partner mit Rolle Spediteur).
 - **Steuerangaben:** USt-IdNr., Steuernummer, Steuerfall (Inland, EU mit USt-IdNr., Drittland) als Vorschlag aus Land und USt-IdNr., änderbar mit Protokoll.
-- **Je Rolle zusätzlich:** Kunde: Mindermengenregel und Preisblatt kommen aus `preise`, nicht von hier. Lieferant: unsere Kundennummer dort,
+- **Je Rolle zusätzlich:** Kunde: **Mindestauftragswert (netto)**. Gespeichert wird nur ein abweichender Wert; ohne ihn gilt der
+  Standard des Mandanten (ab Werk 250 €, gepflegt in `OBB8`), 0 heißt keiner. `IKundenAuskunft` liefert den wirksamen Wert samt Herkunft. Wie eine Mindermenge
+  berechnet wird und das Preisblatt gehören nach `preise`. Lieferant: unsere Kundennummer dort,
   Mindestbestellwert, Regel-Lieferzeit, Nachweise mit Ablaufdatum (z. B. Zertifikat des Qualitätsmanagements; Datei im `dms`, Aufgabe vor Ablauf).
   Fremdbearbeiter: angebotene Verfahren (z. B. Verzinken, Härten, Beschichten), Regel-Durchlaufzeit; Preise bleiben in `kalkulation` (KA12) und später
   `einkauf`. Spediteur: Versandarten, Abholzeiten; Touren gehören später zu `versand`.
@@ -130,11 +132,14 @@ Für Lieferanten dieselbe Seite mit anderen Abschnitten (Bestellungen, Fremdauft
 | `partner.stamm.sehen` | Name, Nummer, Rollen, Adressen, Sprache, Sperren, Vorgaben | x | x | x | x | x | x |
 | `partner.stamm.anlegen` / `.aendern` | Stammsatz, Adressen, Ansprechpartner | x | – | – | x | – | – |
 | `partner.ansprechpartner.sehen` (Feldbündel) | Personen mit Kontaktdaten | x | x | x | x | – | – |
-| `partner.konditionen.sehen` (Feldbündel) | Zahlungs- und Lieferbedingung, Skonto, Debitoren-/Kreditorennummer, Bank | x | x | – | x | – | – |
+| `partner.konditionen.sehen` (Feldbündel) | Zahlungs- und Lieferbedingung, Skonto, Mindestauftragswert, Debitoren-/Kreditorennummer, Bank | x | x | – | x | – | – |
 | `partner.vorgabe.aendern` | Kundenvorgaben | x | – | – | x | – | – |
 | `partner.sperre.setzen` | Sperren setzen und aufheben | x | – | – | – | – | – |
 | `partner.zuordnung.ausfuehren` | Zuordnungsliste, Zusammenführen | x | – | – | – | – | – |
 | `partner.import.ausfuehren` | Partner aus einer Datei einlesen (`BP08`) | x | – | – | – | – | – |
+
+Den Mindestauftragswert am Kunden ändert, wer den Stamm ändern und Konditionen sehen darf (ab Werk Vertrieb und Administrator); den Standard ändert
+`partner.bedingung.aendern` (ab Werk Administrator). Der Import (`BP08`) nimmt ihn als Spalte an; leer heißt Standard.
 
 Feldbündel laufen über den vorhandenen Feldfilter (Felder fehlen im JSON, generischer Test). Verkaufs- und Einkaufskonditionen werden getrennt, sobald
 `einkauf` eine eigene Rolle bringt. Änderungen stehen im Änderungsprotokoll; Kontaktdaten dort nur mit dem Feldrecht (sonst gezählt).

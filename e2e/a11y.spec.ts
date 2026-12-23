@@ -6,6 +6,7 @@ import { BELEGVORLAGENANSICHTEN } from './belegvorlagen-ansichten'
 import { BAUGRUPPENANSICHTEN } from './baugruppen-ansichten'
 import { DOKUMENTANSICHTEN } from './dokumente-ansichten'
 import { PARTNERANSICHTEN } from './partner-ansichten'
+import { PREISANSICHTEN } from './preise-ansichten'
 import { UEBERFUEHRUNGSANSICHTEN } from './ueberfuehrung-ansichten'
 import { UPDATEANSICHTEN } from './update-dienst'
 
@@ -133,6 +134,7 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
   ...BAUGRUPPENANSICHTEN.map((a) => ({ name: `Baugruppen: ${a.name}`, db: true, open: a.open })),
   ...ANFRAGEANSICHTEN.map((a) => ({ name: `Anfragen: ${a.name}`, db: true, open: (p: Page, t: 'light' | 'dark') => a.open(p, t, () => eineMappe(p)) })),
   ...PARTNERANSICHTEN.map((a) => ({ name: `Partner: ${a.titel}`, db: true, open: a.open })),
+  ...PREISANSICHTEN.map((a) => ({ name: `Preise: ${a.titel}`, db: true, open: a.open })),
   ...UEBERFUEHRUNGSANSICHTEN.map((a) => ({ name: `Überführung: ${a.titel}`, db: true, open: a.open })),
   ...BELEGVORLAGENANSICHTEN.map((a) => ({ name: `Belegvorlagen: ${a.titel}`, db: true, open: a.open })),
   ...DOKUMENTANSICHTEN.map((a) => ({ name: `Dokumente: ${a.titel}`, db: true, open: a.open })),

@@ -190,7 +190,7 @@ export function PartnerPage({ nummer, nurAnzeigen, onOpen }: { nummer: string; n
                 <fieldset className={nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain'} disabled={nurLesen}>
                   {fehler.rollen ? <p className="tw-msg tw-msg-error" role="alert">{fehler.rollen}</p> : null}
                   {form.rollen.map((r, i) => (
-                    <Rollenkarte key={r.rolle} index={i} form={r} rolle={p.rollen.find((x) => x.rolle === r.rolle)} stamm={stamm} bedingungen={bedingungen} fehler={fehler} ungesichert={geaendert} nurLesen={nurLesen}
+                    <Rollenkarte key={r.rolle} index={i} form={r} rolle={p.rollen.find((x) => x.rolle === r.rolle)} stamm={stamm} bedingungen={bedingungen} mindestwertStandard={p.mindestauftragswertStandardEuro} fehler={fehler} ungesichert={geaendert} nurLesen={nurLesen}
                       onAendern={(teil) => aendereRolle(r.rolle, teil)} onEntfernen={() => setForm((f) => ({ ...f, rollen: f.rollen.filter((x) => x.rolle !== r.rolle) }))} onAktivieren={() => void aktiviere(r.rolle)} />
                   ))}
                   <Card title="Firma" id="card-bp-firma">

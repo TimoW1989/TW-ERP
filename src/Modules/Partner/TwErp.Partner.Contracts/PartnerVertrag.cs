@@ -8,7 +8,7 @@ public static class PartnerFeldrechte
     /// <summary>Personen mit Kontaktdaten.</summary>
     public const string AnsprechpartnerSehen = "partner.ansprechpartner.sehen";
 
-    /// <summary>Zahlungs- und Lieferbedingung, Buchungsnummern, Steuerangaben, Mindestbestellwert, Sperrgründe.</summary>
+    /// <summary>Zahlungs- und Lieferbedingung, Buchungsnummern, Steuerangaben, Mindestbestell- und Mindestauftragswert, Sperrgründe.</summary>
     public const string KonditionenSehen = "partner.konditionen.sehen";
 }
 
@@ -78,6 +78,19 @@ public sealed record ZahlungsbedingungInfo(string Schluessel, string Bezeichnung
 /// <summary>Lieferbedingung aus dem Katalog des Mandanten.</summary>
 public sealed record LieferbedingungInfo(string Schluessel, string Bezeichnung, string? Ort);
 
+public enum Mindestwertherkunft
+{
+    /// <summary>Standard des Mandanten.</summary>
+    Standard,
+
+    /// <summary>Eigener Wert am Kunden.</summary>
+    Kunde,
+}
+
+/// <summary>Wirksamer Mindestauftragswert. Was ein Beleg darunter tut (auffüllen), rechnet das Modul preise.</summary>
+/// <param name="BetragEuro">Netto; 0 = kein Mindestauftragswert.</param>
+public sealed record MindestauftragswertInfo(decimal BetragEuro, Mindestwertherkunft Herkunft);
+
 /// <summary>Kunde aus Sicht der Belegmodule: alles, was ein Beleg vorbelegt.</summary>
 /// <param name="Nummer">Wirksame Partnernummer; weicht von der gefragten ab, wenn der Satz durch einen anderen ersetzt ist.</param>
 /// <param name="ErsetztFuer">Gefragte Nummer, wenn sie ersetzt ist, sonst null.</param>
@@ -89,7 +102,8 @@ public sealed record KundeInfo(string Nummer, string? ErsetztFuer, string Name, 
     [property: Feldrecht(PartnerFeldrechte.KonditionenSehen)] ZahlungsbedingungInfo? Zahlungsbedingung,
     [property: Feldrecht(PartnerFeldrechte.KonditionenSehen)] LieferbedingungInfo? Lieferbedingung,
     [property: Feldrecht(PartnerFeldrechte.KonditionenSehen)] string? Steuerfall,
-    [property: Feldrecht(PartnerFeldrechte.KonditionenSehen)] string? UstIdNr);
+    [property: Feldrecht(PartnerFeldrechte.KonditionenSehen)] string? UstIdNr,
+    [property: Feldrecht(PartnerFeldrechte.KonditionenSehen)] MindestauftragswertInfo Mindestauftragswert);
 
 /// <summary>Lieferant, Fremdbearbeiter oder Spediteur.</summary>
 /// <param name="Rollen">Seine Rollen ohne „Kunde“.</param>

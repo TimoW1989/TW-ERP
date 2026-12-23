@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { useDarf } from '../../lib/berechtigungen'
-import { statusText, type Bedingung, type Feldfehler, type Partnerstamm, type Rolle, type RolleFormular } from '../../lib/partner'
+import { betrag, statusText, type Bedingung, type Feldfehler, type Partnerstamm, type Rolle, type RolleFormular } from '../../lib/partner'
+import { parseNumber } from '../../lib/format'
 import { hrefFor } from '../../lib/router'
 import { Auswahlliste } from '../Auswahlliste'
 import { Card } from '../Card'
@@ -7,14 +9,31 @@ import { Field, fieldAria } from '../Field'
 import { StatusBadge } from '../StatusBadge'
 import { Partnerwahl } from './Partnerwahl'
 
+/** Mindestauftragswert: zeigt ohne eigenen Wert den Standard. Tippen macht daraus einen eigenen, Leeren oder der Knopf führt zurück. */
+function Mindestwertfeld({ id, wert, standard, fehler, nurLesen, onAendern }: { id: string; wert: string; standard: number | undefined; fehler: string | undefined; nurLesen: boolean; onAendern: (wert: string) => void }) {
+  // Beim Tippen darf das Feld kurz leer sein; erst beim Verlassen steht dann wieder der Standard da.
+  const [leer, setLeer] = useState(false)
+  const eigener = wert.trim() !== ''
+  const hint = `${eigener ? 'eigener Wert' : 'Standard'}${parseNumber(wert) === 0 || (!eigener && standard === 0) ? ' · kein Mindestauftragswert' : eigener ? ` · Standard ${betrag(standard)} €` : ''}`
+  return (
+    <Field id={id} label="Mindestauftragswert (netto)" unit="€" number error={fehler} hint={hint}
+      extra={eigener && !nurLesen ? <button type="button" className="tw-link tw-caption" onClick={() => { setLeer(false); onAendern('') }}>Auf Standard zurücksetzen</button> : undefined}>
+      <input id={id} className="tw-input tw-input-end" inputMode="decimal" maxLength={15} autoComplete="off" value={eigener || leer ? wert : betrag(standard)}
+        onChange={(e) => { setLeer(e.target.value.trim() === ''); onAendern(e.target.value) }} onBlur={() => setLeer(false)} {...fieldAria(id, fehler, 'h')} />
+    </Field>
+  )
+}
+
 /** Eine Rolle des Partners: Status mit „fehlt noch“, Bedingungen und Angaben, die nur zu ihr gehören. */
-export function Rollenkarte({ index, form, rolle, stamm, bedingungen, fehler, ungesichert, nurLesen, onAendern, onEntfernen, onAktivieren }: {
+export function Rollenkarte({ index, form, rolle, stamm, bedingungen, mindestwertStandard, fehler, ungesichert, nurLesen, onAendern, onEntfernen, onAktivieren }: {
   index: number
   form: RolleFormular
   /** Gesicherter Stand; undefined = gerade hinzugefügt. */
   rolle: Rolle | undefined
   stamm: Partnerstamm | null
   bedingungen: readonly Bedingung[]
+  /** Mindestauftragswert für Kunden ohne eigenen Wert; fehlt ohne das Feldrecht Konditionen. */
+  mindestwertStandard: number | undefined
   fehler: Feldfehler
   /** Offene Eingaben: aktivieren erst nach dem Sichern. */
   ungesichert: boolean
@@ -58,6 +77,7 @@ export function Rollenkarte({ index, form, rolle, stamm, bedingungen, fehler, un
         ) : null}
         {kunde ? (
           <>
+            {konditionen ? <Mindestwertfeld id={`${id}-mindestauftragswertEuro`} wert={form.mindestauftragswertEuro} standard={mindestwertStandard} fehler={f('mindestauftragswertEuro')} nurLesen={nurLesen} onAendern={(w) => onAendern({ mindestauftragswertEuro: w })} /> : null}
             <Field id={`${id}-versandart`} label="Versandart" error={f('versandart')}>
               <Auswahlliste id={`${id}-versandart`} leer="–" value={form.versandart} onChange={(e) => onAendern({ versandart: e.target.value })} eintraege={stamm?.versandarten ?? []} {...fieldAria(`${id}-versandart`, f('versandart'))} />
             </Field>

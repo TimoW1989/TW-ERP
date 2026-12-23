@@ -1,0 +1,42 @@
+using System.Net;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Testhilfen;
+
+namespace TwErp.Host.Tests;
+
+/// <summary>Modul Preise im Host ohne Datenbank: Rechte je Rolle; wer darf, bekommt 503 statt 403.</summary>
+public sealed class PreiseHostTests(OhneDatenbankFactory factory) : IClassFixture<OhneDatenbankFactory>
+{
+    private const string Id = "00000000-0000-0000-0000-000000000000";
+
+    /// <summary>Tabelle aus Abschnitt 9 des Konzepts Preise, von Hand: A K AV V W L.</summary>
+    [Theory]
+    [InlineData("GET", "/api/preise/listen", "x x x x - -")]
+    [InlineData("GET", $"/api/preise/listen/{Id}", "x x x x - -")]
+    [InlineData("GET", "/api/preise/listen/nummer/500000", "x x x x - -")]
+    [InlineData("GET", $"/api/preise/listen/{Id}/aenderungen", "x x x x - -")]
+    [InlineData("POST", "/api/preise/listen", "x - - x - -")]
+    [InlineData("PUT", $"/api/preise/listen/{Id}", "x - - x - -")]
+    [InlineData("DELETE", $"/api/preise/listen/{Id}?version=1", "x - - x - -")]
+    [InlineData("POST", $"/api/preise/listen/{Id}/version", "x - - x - -")]
+    [InlineData("POST", $"/api/preise/listen/{Id}/freigeben", "x - - - - -")]
+    [InlineData("POST", $"/api/preise/listen/{Id}/zurueckziehen", "x - - - - -")]
+    [InlineData("POST", "/api/preise/auskunft", "x x x x - -")]
+    [InlineData("GET", "/api/preise/einstellung", "x x x x - -")]
+    [InlineData("PUT", "/api/preise/einstellung", "x - - - - -")]
+    public async Task Rechte_je_Rolle(string methode, string pfad, string erwartet)
+    {
+        var spalten = erwartet.Split(' ');
+        foreach (var (rolle, i) in Systemrollen.Alle.Select((r, i) => (r, i)))
+        {
+            using var client = factory.Als(rolle);
+            using var anfrage = new HttpRequestMessage(new HttpMethod(methode), new Uri(pfad, UriKind.Relative));
+            if (methode is "POST" or "PUT")
+            {
+                anfrage.Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+            }
+            using var antwort = await client.SendAsync(anfrage);
+            Assert.True(antwort.StatusCode == (spalten[i] == "x" ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.Forbidden), $"{rolle} {methode} {pfad}: {antwort.StatusCode}");
+        }
+    }
+}
