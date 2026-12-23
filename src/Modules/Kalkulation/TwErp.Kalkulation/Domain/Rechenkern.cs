@@ -1,4 +1,5 @@
 using System.Globalization;
+using TwErp.Kalkulation.Domain.Baugruppen;
 using TwErp.Kernel.Mengen;
 
 namespace TwErp.Kalkulation.Domain;
@@ -13,6 +14,9 @@ public static class Rechenkern
 {
     /// <summary>Version der Rechenregeln; steht in jedem Ergebnis und Schnappschuss (Regelwerk 1 = <see cref="Regelwerk1"/>).</summary>
     public const int Regelwerk = 2;
+
+    /// <summary>Kennung der Ergebniszeile mit den Unterteilen einer Baugruppe; keine Zeile des Schemas.</summary>
+    public const string UnterteileZeile = "UT";
 
     /// <summary>Zulässige Preiseinheiten in Stück (R3).</summary>
     public static IReadOnlyList<int> Preiseinheiten { get; } = [1, 10, 100, 1000];
@@ -40,12 +44,24 @@ public static class Rechenkern
     public static Kalkulationsergebnis Berechne(Kalkulationsauftrag auftrag, int menge, int fertigungslos, Kalkulationsschema? schema = null)
     {
         ArgumentNullException.ThrowIfNull(auftrag);
-        schema ??= Standardschema.Vorlage;
+        if (Baugruppenregeln.Pruefe(auftrag) is { } baum)
+        {
+            throw new ArgumentException(baum, nameof(auftrag));
+        }
+        return Knoten(auftrag, menge, fertigungslos, schema ?? Standardschema.Vorlage, wurzel: true);
+    }
+
+    /// <summary>Unterteil einer Baugruppe; der Baum ist schon geprüft.</summary>
+    internal static Kalkulationsergebnis BerechneTeil(Kalkulationsauftrag auftrag, int menge, int fertigungslos, Kalkulationsschema schema) =>
+        Knoten(auftrag, menge, fertigungslos, schema, wurzel: false);
+
+    private static Kalkulationsergebnis Knoten(Kalkulationsauftrag auftrag, int menge, int fertigungslos, Kalkulationsschema schema, bool wurzel)
+    {
         Pruefe(auftrag, menge, fertigungslos);
         var saetze = Saetze(auftrag, schema);
         try
         {
-            return Rechne(auftrag, menge, fertigungslos, schema, saetze);
+            return Rechne(auftrag, menge, fertigungslos, schema, saetze, wurzel);
         }
         catch (OverflowException)
         {
@@ -116,7 +132,7 @@ public static class Rechenkern
 
     private sealed record Kostenblock(decimal Betrag, List<string> Weg);
 
-    private static Kalkulationsergebnis Rechne(Kalkulationsauftrag a, int m, int n, Kalkulationsschema schema, IReadOnlyDictionary<string, (decimal Wert, Satzherkunft Herkunft)> saetze)
+    private static Kalkulationsergebnis Rechne(Kalkulationsauftrag a, int m, int n, Kalkulationsschema schema, IReadOnlyDictionary<string, (decimal Wert, Satzherkunft Herkunft)> saetze, bool wurzel)
     {
         var lose = Lose(m, n);
         var nF = lose.Select(l => Fertigungsmenge(l, a.Einstellteile, a.AusschussProzent)).ToList();
@@ -171,6 +187,12 @@ public static class Rechenkern
         var separatZeile = schema.Zeilen.FirstOrDefault(z => z.Typ == Zeilentyp.EinmalkostenSeparat);
         var separatSatz = separatZeile is null ? 0m : saetze[separatZeile.Nummer].Wert;
         var separat = new List<EinmalkostenAusweis>();
+        var unterteile = Unterteilrechnung.Berechne(a.Unterteile, nF);
+        hinweise.AddRange(unterteile.Hinweise);
+        if (wurzel && Baugruppenregeln.Alle(a).GroupBy(u => u.Nummer).Where(g => g.Count() > 1).Select(g => g.First().Name()).ToList() is { Count: > 0 } mehrfach)
+        {
+            hinweise.Add($"Mehrfach verbaut: {string.Join(", ", mehrfach)}. Rüsten und umgelegte Einmalkosten zählen je Verwendung.");
+        }
         foreach (var e in a.Einmalkosten)
         {
             var faktorLose = e.JeLos ? anzahlLose : 1;
@@ -196,7 +218,14 @@ public static class Rechenkern
             }
         }
 
-        var zeilen = Interpretiere(schema, saetze, kosten, new Mengenangabe(m, n, anzahlLose, summeNF), a.Preiseinheit);
+        // Einmalkosten der Unterteile weist die Baugruppe aus, mit ihrem eigenen Zuschlag statt dem des Teils.
+        foreach (var e in unterteile.Einmalkosten)
+        {
+            var zuschlag = e.BetragEuro * separatSatz / 100m;
+            separat.Add(e with { ZuschlagProzent = separatSatz, ZuschlagEuro = zuschlag, Angebotswert = Cent(e.BetragEuro + zuschlag) });
+        }
+
+        var zeilen = Interpretiere(schema, saetze, kosten, new Mengenangabe(m, n, anzahlLose, summeNF), a.Preiseinheit, unterteile.Kosten);
         decimal? Rolle(Schemarolle r) => zeilen.SingleOrDefault(z => z.Rolle == r)?.Zeile.Exakt;
         var vk = Rolle(Schemarolle.Verkaufspreis)!.Value;
         var hk = Rolle(Schemarolle.Herstellkosten)!.Value;
@@ -205,7 +234,7 @@ public static class Rechenkern
         var positionswert = Cent(preis * m / a.Preiseinheit);
         var vorschlag = PreiseinheitVorschlag(vk / m);
         int? abweichenderVorschlag = vorschlag > a.Preiseinheit ? vorschlag : null;
-        if (abweichenderVorschlag is { } v)
+        if (wurzel && abweichenderVorschlag is { } v)
         {
             hinweise.Add($"Preis unter {(v == 1000 ? "0,10" : "1,00")}\u00a0€ je Stück: Preiseinheit {v.ToString("N0", De)} Stk vorgeschlagen.");
         }
@@ -218,7 +247,8 @@ public static class Rechenkern
             Rolle(Schemarolle.Materialkosten) ?? kosten[Kostenart.Material].Betrag,
             kosten[Kostenart.Ruesten].Betrag + kosten[Kostenart.Laufen].Betrag + kosten[Kostenart.Verbrauch].Betrag,
             hk, hk / m, Rolle(Schemarolle.Selbstkosten) ?? hk, vk,
-            preis, positionswert, positionswert - vk, abweichenderVorschlag, separat, hinweise, schema.Bezeichnung, material);
+            preis, positionswert, positionswert - vk, abweichenderVorschlag, separat, hinweise, schema.Bezeichnung, material,
+            unterteile.Kosten.Count == 0 ? null : unterteile.Kosten);
     }
 
     /// <summary>Wie oft te anfällt: je Teil nF, sonst je Los aufgerundet auf ganze Zuschnitte bzw. Aufspannungen.</summary>
@@ -318,7 +348,7 @@ public static class Rechenkern
 
     /// <summary>Schema auswerten: Kostenart-Zeilen aus dem Mengengerüst, Zuschläge auf die ungerundete Basis, Summen ungerundet.</summary>
     private static List<Interpretiert> Interpretiere(Kalkulationsschema schema, IReadOnlyDictionary<string, (decimal Wert, Satzherkunft Herkunft)> saetze,
-        IReadOnlyDictionary<Kostenart, Kostenblock> kosten, Mengenangabe mengen, int pe)
+        IReadOnlyDictionary<Kostenart, Kostenblock> kosten, Mengenangabe mengen, int pe, IReadOnlyList<Unterteilkosten> unterteile)
     {
         var m = mengen.Menge;
         var werte = new Dictionary<string, decimal>(StringComparer.Ordinal);
@@ -365,6 +395,17 @@ public static class Rechenkern
                     var differenz = Cent(exakt) - z.Basis.Sum(b => Cent(werte[b]));
                     rundung = differenz == 0m ? null : differenz;
                     break;
+            }
+            if (z.Rolle == Schemarolle.Herstellkosten && unterteile.Count > 0)
+            {
+                // Unterteile gehen mit ihren Herstellkosten ein, ohne Zuschlag; jedes Schema hat genau eine Zeile dafür, deshalb brauchen sie keine eigene.
+                var summe = unterteile.Sum(u => u.Herstellkosten);
+                ergebnis.Add(new(new Schemazeile(UnterteileZeile, "Unterteile (Herstellkosten)", ZeilenArt.Position, Cent(summe), summe, summe * pe / m,
+                    Rechenweg: string.Join("; ", unterteile.Select(u => $"{u.Bezeichnung}: {Stk(u.Bedarf)} × {Eur(u.HerstellkostenJeStueck)}"))), Schemarolle.Keine));
+                exakt += summe;
+                weg = weg is null ? UnterteileZeile : $"{weg} + {UnterteileZeile}";
+                var differenz = Cent(exakt) - z.Basis.Sum(b => Cent(werte[b])) - Cent(summe);
+                rundung = z.Typ != Zeilentyp.Summe || differenz == 0m ? null : differenz;
             }
             werte[z.Nummer] = exakt;
             var art = z.Rolle == Schemarolle.Verkaufspreis ? ZeilenArt.Ergebnis : z.Zwischensumme ? ZeilenArt.Zwischensumme : ZeilenArt.Position;

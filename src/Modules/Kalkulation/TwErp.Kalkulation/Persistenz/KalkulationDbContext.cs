@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Persistenz.Anfragen;
+using TwErp.Kalkulation.Persistenz.Baugruppen;
 using TwErp.Kalkulation.Persistenz.Fremdleistungen;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Kern;
@@ -122,6 +123,7 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
             k.OwnsOne(x => x.Material, m => m.ToJson("material"));
             k.HasMany(x => x.Arbeitsgaenge).WithOne().HasForeignKey(a => a.KalkulationId).OnDelete(DeleteBehavior.Cascade);
             k.HasMany(x => x.Materialpositionen).WithOne().HasForeignKey(p => p.KalkulationId).OnDelete(DeleteBehavior.Cascade);
+            k.HasMany(x => x.Unterteile).WithOne().HasForeignKey(u => u.KalkulationId).OnDelete(DeleteBehavior.Cascade);
             k.HasMany(x => x.Einmalkosten).WithOne().HasForeignKey(f => f.KalkulationId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -152,7 +154,20 @@ internal sealed class KalkulationDbContext(DbContextOptions<KalkulationDbContext
             a.HasIndex(x => x.FremdArt);
             a.Property(x => x.Arbeitsplatz).HasMaxLength(Arbeitsplatzzuordnung.NummerMaxLaenge);
             a.Property(x => x.Detail).HasColumnType("jsonb");
+            a.Property(x => x.Baustein).HasColumnType("jsonb");
             a.Property(x => x.Zeitbezug).HasConversion<string>().HasMaxLength(20).HasDefaultValue(Zeitbezug.JeTeil).HasSentinel(Zeitbezug.JeTeil);
+        });
+
+        modelBuilder.Entity<UnterteilEintrag>(u =>
+        {
+            u.ToTable("unterteil");
+            u.HasKey(x => x.Id);
+            u.HasIndex(x => new { x.KalkulationId, x.Position }).IsUnique();
+            u.HasIndex(x => new { x.Teilnummer, x.Teilversion });
+            u.Property(x => x.Teilstatus).HasConversion<string>().HasMaxLength(20);
+            u.Property(x => x.Bezeichnung).HasMaxLength(KalkulationEintrag.BezeichnungMaxLaenge).IsRequired();
+            u.Property(x => x.Auftrag).HasColumnType("jsonb").IsRequired();
+            u.Property(x => x.Teilschema).HasColumnType("jsonb").IsRequired();
         });
 
         modelBuilder.Entity<MaterialpositionEintrag>(m =>

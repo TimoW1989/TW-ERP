@@ -1,6 +1,8 @@
 using System.Text.Json.Serialization;
+using TwErp.Kalkulation.Domain.Baugruppen;
 using TwErp.Kalkulation.Domain.Detail;
 using TwErp.Kalkulation.Domain.Fremdleistungen;
+using TwErp.Kalkulation.Domain.Kostenbausteine;
 
 namespace TwErp.Kalkulation.Domain;
 
@@ -92,6 +94,7 @@ public sealed record Teilbezug(string? Artikel = null, string? Index = null, str
 /// <param name="Fremd">Fremdarbeitsgang: Abrechnung beim Fremdbearbeiter statt eigener Sätze.</param>
 /// <param name="Zeitbezug">te je Teil, je Zuschnitt oder je Aufspannung.</param>
 /// <param name="TeileJeAufspannung">Nur bei <see cref="Domain.Zeitbezug.JeAufspannung"/>: Teile, die zusammen gespannt sind.</param>
+/// <param name="Baustein">Eingaben des Kostenbausteins, aus dem tr, te und Verbrauch übernommen sind.</param>
 public sealed record Arbeitsgang(
     string Nummer,
     string Bezeichnung,
@@ -111,7 +114,8 @@ public sealed record Arbeitsgang(
     bool ZeitenUebersteuert = false,
     Fremdbezug? Fremd = null,
     Zeitbezug Zeitbezug = Zeitbezug.JeTeil,
-    int? TeileJeAufspannung = null)
+    int? TeileJeAufspannung = null,
+    Bausteineingabe? Baustein = null)
 {
     /// <summary>Wirksamer Rüstlohnsatz: übersteuert oder der Lohnsatz.</summary>
     public decimal RuestlohnWirksam() => RuestlohnsatzEuro ?? LohnsatzEuro;
@@ -206,6 +210,7 @@ public sealed record Zuschlagssaetze(
 /// <param name="Materialpositionen">Strukturiertes Material: Zuschnitte und feste Mengen je Teil.</param>
 /// <param name="Teil">Artikel mit Index und Kunde.</param>
 /// <param name="Staffelmengen">Mengen der Staffel; die Losgröße ist die Hauptmenge und gehört immer dazu (<see cref="Staffelregeln"/>).</param>
+/// <param name="Unterteile">Teile einer Baugruppe mit eigener Kalkulation; Kaufteile sind Materialpositionen.</param>
 public sealed record Kalkulationsauftrag(
     string Bezeichnung,
     int Losgroesse,
@@ -222,4 +227,5 @@ public sealed record Kalkulationsauftrag(
     Schemabezug? Schema = null,
     IReadOnlyList<Materialposition>? Materialpositionen = null,
     Teilbezug? Teil = null,
-    IReadOnlyList<int>? Staffelmengen = null);
+    IReadOnlyList<int>? Staffelmengen = null,
+    IReadOnlyList<Unterteil>? Unterteile = null);

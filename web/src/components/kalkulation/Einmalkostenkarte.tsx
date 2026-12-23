@@ -89,7 +89,7 @@ export function Einmalkostenkarte({ zeilen, aendern, verrechnung, separat, feldf
           <tbody>
             {separat.map((e, i) => (
               <tr key={`${e.bezeichnung}-${i}`}>
-                <td>{`${ART_TEXT[e.art]}: ${e.bezeichnung}`}{details && e.betragEuro !== undefined ? <span className="tw-caption">{` · ${formatCurrency(e.betragEuro)} + ${formatNumber(e.zuschlagProzent ?? 0, 1)} %`}</span> : null}</td>
+                <td>{`${ART_TEXT[e.art]}: ${e.bezeichnung}`}{e.teil ? <span className="tw-caption">{` · zu ${e.teil}`}</span> : null}{details && e.betragEuro !== undefined ? <span className="tw-caption">{` · ${formatCurrency(e.betragEuro)} + ${formatNumber(e.zuschlagProzent ?? 0, 1)} %`}</span> : null}</td>
                 <td>{e.eigentum === 'Kunde' ? 'Kunde' : 'eigen'}</td>
                 <td className="tw-end">{formatCurrency(e.angebotswert)}</td>
               </tr>

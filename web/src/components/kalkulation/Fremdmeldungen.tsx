@@ -45,7 +45,7 @@ export function Oberflaechenhinweis({ artikel, index, oberflaeche, zeilen, onHin
   return (
     <MessageStrip tone="information" title={`Laut Zeichnung „${oberflaeche}“.`} actions={(
       <>
-        <button type="button" className="tw-btn" onClick={() => { entscheide(true); onHinzufuegen(vorschlag.art) }}>{`${vorschlag.bezeichnung} hinzufügen`}</button>
+        <button id="ka-oberflaeche-hinzu" type="button" className="tw-btn" onClick={() => { entscheide(true); onHinzufuegen(vorschlag.art) }}>{`${vorschlag.bezeichnung} hinzufügen`} <span className="tw-btn-key" aria-hidden="true">F8</span></button>
         <button type="button" className="tw-btn tw-btn-transparent" onClick={() => { entscheide(false); const neu = [...nein, kennung].slice(-200); setNein(neu); window.localStorage.setItem(NEIN, JSON.stringify(neu)) }}>Nicht nötig</button>
       </>
     )}>

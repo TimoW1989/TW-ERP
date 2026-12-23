@@ -89,7 +89,7 @@ export function Kalkulationskopf({ form, aendern, fehler, details, nurLesen, tei
     ),
     oberflaeche: (
       <Field id="ka-oberflaeche" label="Oberfläche je Stück" unit="m²" number hint="für Fremdleistung je m²" error={fehler.oberflaeche}>
-        <input id="ka-oberflaeche" className="tw-input tw-input-end" inputMode="decimal" {...text('oberflaeche')} {...fieldAria('ka-oberflaeche', fehler.oberflaeche, 'hint')} />
+        <input id="ka-oberflaeche" title="Umschalt+F8 führt hierher" className="tw-input tw-input-end" inputMode="decimal" {...text('oberflaeche')} {...fieldAria('ka-oberflaeche', fehler.oberflaeche, 'hint')} />
       </Field>
     ),
     einstellteile: (

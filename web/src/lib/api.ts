@@ -98,6 +98,8 @@ export interface EinmalkostenAusweis {
   zuschlagProzent?: number
   zuschlagEuro?: number
   angebotswert: number
+  /** Unterteil, zu dem sie gehören („12/2 Lasche“); fehlt bei den eigenen. */
+  teil?: string | null
 }
 export interface Mengenangabe { menge: number; fertigungslos: number; lose: number; fertigungsmenge: number }
 export interface Kalkulation {
@@ -129,6 +131,24 @@ export interface Kalkulation {
   hinweise: string[]
   /** Bedarf je Materialposition; fehlt in älteren Schnappschüssen. */
   material?: Materialbedarf[] | null
+  /** Unterteile einer Baugruppe in der Reihenfolge des Auftrags. */
+  unterteile?: Unterteilkosten[] | null
+}
+/** Unterteil für seinen Bedarf in dieser Staffelmenge; Kosten fehlen ohne Recht. */
+export interface Unterteilkosten {
+  nummer: number
+  versionsnummer: number
+  bezeichnung: string
+  /** Je Baugruppe. */
+  menge: number
+  bedarf: number
+  fertigungsmenge: number
+  materialkosten?: number
+  fertigungskosten?: number
+  fremdkosten?: number
+  herstellkosten?: number
+  herstellkostenJeStueck?: number
+  unterteile: Unterteilkosten[]
 }
 /** Bedarf einer Materialposition für die Staffelmenge; Kosten fehlen ohne Recht. */
 export interface Materialbedarf {
@@ -454,7 +474,10 @@ export interface AuftragArbeitsgang {
   /** te je Teil (Vorgabe), je Zuschnitt oder je Aufspannung mit so vielen Teilen. */
   zeitbezug?: Zeitbezug
   teileJeAufspannung?: number | null
+  /** Eingaben des Kostenbausteins, mit dem tr, te und Verbrauch gerechnet wurden. */
+  baustein?: Bausteineingabe | null
 }
+export interface Bausteineingabe { typ: string; werte: Record<string, number | null> }
 export type Zeitbezug = 'JeTeil' | 'JeZuschnitt' | 'JeAufspannung'
 /** Kalkuliertes Teil: Artikel mit Index oder ausdrücklich ohne Artikel. */
 export interface Teilbezug { artikel: string | null; index: string | null; zeichnungsnummer: string | null; kunde: string | null; ohneArtikel: boolean }
@@ -518,6 +541,19 @@ export interface Kalkulationsauftrag {
   teil?: Teilbezug | null
   /** Weitere Mengen neben der Losgröße. */
   staffelmengen?: number[] | null
+  unterteile?: Unterteil[] | null
+}
+/** Teil einer Baugruppe: Version seiner Kalkulation und deren Eingaben als Kopie, die der Server führt. */
+export interface Unterteil {
+  nummer: number
+  versionsnummer: number
+  menge: number
+  status: Versionsstatus
+  uebernommenAm?: string | null
+  auftrag?: Kalkulationsauftrag | null
+  /** Fehlt ohne Recht auf die Kosten; der Browser reicht es nur durch. */
+  teilschema?: unknown
+  kalkulation?: string | null
 }
 /** Arbeitsplatz zur Auswahl im Arbeitsgang: Sätze einzeln, Energie am Stichtag nur mit „Energie getrennt“. */
 export interface ArbeitsplatzAuswahl {
@@ -647,7 +683,23 @@ export interface GespeicherteKalkulation {
   teilhinweis: Teilhinweis | null
   materialabgleich: Materialabgleich[]
   fremdabgleich?: Fremdabgleich[]
+  unterteilabgleich?: Unterteilabgleich[]
+  verwendetIn?: Baugruppenverwendung[]
 }
+/** Unterteil gegen den heutigen Stand seiner Kalkulation. */
+export interface Unterteilabgleich {
+  position: number
+  nummer: number
+  versionsnummer: number
+  /** Heutiger Status der übernommenen Version; null = gelöscht. */
+  status: Versionsstatus | null
+  geaendert: boolean
+  neueVersion: number | null
+  hinweise: string[]
+  uebernehmbar: boolean
+}
+/** Baugruppe, in der diese Kalkulation als Teil steckt. */
+export interface Baugruppenverwendung { id: string; nummer: number; versionsnummer: number; status: Versionsstatus; bezeichnung: string; menge: number; teilversion: number }
 /** Vorgaben einer neuen Kalkulation: Preiseinheiten, Verrechnung je Einmalkostenart, Vorgabeschema. */
 export interface Kalkulationsvorgaben {
   preiseinheiten: number[]

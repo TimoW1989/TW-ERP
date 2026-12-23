@@ -1,4 +1,5 @@
 using TwErp.Kalkulation.Domain;
+using TwErp.Kalkulation.Domain.Baugruppen;
 using TwErp.Kalkulation.Domain.Detail;
 using TwErp.Kalkulation.Domain.Folgen;
 using TwErp.Kalkulation.Domain.Fremdleistungen;
@@ -136,6 +137,24 @@ public static class Beispielkalkulation
             Teil: OhneArtikel,
             Staffelmengen: [10, 25, 50, 100, 500]);
     }
+
+    /// <summary>Unterteile der Demobaugruppe mit ihrer Menge je Halter.</summary>
+    public static IReadOnlyList<(Kalkulationsauftrag Teil, int Menge)> Halterteile { get; } =
+    [
+        (new("Grundplatte 10 mm zum Halter", 20, 5.60m, "S235JR 10 mm, 4,1 kg inkl. Verschnitt",
+            [new("0010", "Laser TruLaser 3030", 15m, 1.2m, 110m, 35m, Arbeitsplatz: "3101"), new("0020", "Entgraten", 5m, 1m, 18m, 40m, Arbeitsplatz: "3301")], [], [], FertiggewichtKg: 3.1m, Teil: OhneArtikel), 1),
+        (new("Rippe 6 mm zum Halter", 40, 0.85m, "S235JR 6 mm, 0,6 kg inkl. Verschnitt",
+            [new("0010", "Laser TruLaser 3030", 15m, 0.45m, 110m, 35m, Arbeitsplatz: "3101"), new("0020", "Entgraten", 5m, 0.5m, 18m, 40m, Arbeitsplatz: "3301")], [], [], FertiggewichtKg: 0.45m, Teil: OhneArtikel), 2),
+    ];
+
+    /// <summary>Schweißbaugruppe aus einer Grundplatte und zwei Rippen mit eigener Kalkulation, zwei Kaufteilen, Schweißen und Fremdverzinken nach Gewicht.</summary>
+    public static Kalkulationsauftrag Halter(IReadOnlyList<Unterteil> teile) => new("Halter geschweißt, verzinkt", 20, 0m, null,
+        [
+            new("0010", "Schweißen MAG", 20m, 6m, 30m, 42m, VerbrauchJeStueckEuro: 0.35m, Arbeitsplatz: "4101"),
+            new("0020", "Verzinken galvanisch", 0m, 0m, 0m, Fremd: new Fremdbezug(Abrechnungsbasis.JeKg, 0.95m, 85m, 25m, 5)),
+        ], [], [], FertiggewichtKg: 4.1m,
+        Materialpositionen: [new("Schweißmutter M12", Materialart.Menge, MengeJeTeil: 2m, Einheit: "STK", PreisEuro: 0.18m)],
+        Teil: OhneArtikel, Staffelmengen: [10, 20, 50, 100], Unterteile: teile);
 
     /// <summary>Richtpreise des Demomandanten in €/kg (erfunden) je Werkstoffnummer des Demostamms.</summary>
     public static IReadOnlyDictionary<string, decimal> Richtpreise { get; } = new Dictionary<string, decimal>

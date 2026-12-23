@@ -1,6 +1,8 @@
 using System.Text.Json;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Fremdleistungen;
+using TwErp.Kalkulation.Domain.Kostenbausteine;
+using TwErp.Kalkulation.Persistenz.Baugruppen;
 using TwErp.Kernel.Data;
 
 namespace TwErp.Kalkulation.Persistenz;
@@ -131,6 +133,8 @@ internal sealed class KalkulationEintrag : IMandantEigen
 
     public ICollection<MaterialpositionEintrag> Materialpositionen { get; } = [];
 
+    public ICollection<UnterteilEintrag> Unterteile { get; } = [];
+
     public Versionsstand Stand => new(Versionsnummer, Status);
 
     /// <summary>„12/2“.</summary>
@@ -178,6 +182,12 @@ internal sealed class KalkulationEintrag : IMandantEigen
             Materialpositionen.Add(MaterialpositionEintrag.Aus(p, i + 1));
         }
 
+        Unterteile.Clear();
+        foreach (var (u, i) in (auftrag.Unterteile ?? []).Select((u, i) => (u, i)))
+        {
+            Unterteile.Add(UnterteilEintrag.Aus(u, i + 1));
+        }
+
         Arbeitsgaenge.Clear();
         foreach (var (ag, i) in auftrag.Arbeitsgaenge.Select((ag, i) => (ag, i)))
         {
@@ -199,6 +209,7 @@ internal sealed class KalkulationEintrag : IMandantEigen
                 SatzUebersteuert = ag.SatzUebersteuert,
                 SatzUngeteilt = ag.SatzUngeteilt,
                 Detail = DetailJson.Schreiben(ag.Detail),
+                Baustein = ag.Fremd is null && ag.Baustein is { } b ? JsonSerializer.Serialize(b, DetailJson.Optionen) : null,
                 ZeitenUebersteuert = ag.Detail is not null && ag.ZeitenUebersteuert,
                 FremdBasis = ag.Fremd?.Basis,
                 FremdPreisEuro = ag.Fremd?.PreisEuro ?? 0m,
@@ -251,7 +262,8 @@ internal sealed class KalkulationEintrag : IMandantEigen
         new Schemabezug(SchemaKennung, SchemaVersion),
         [.. Materialpositionen.OrderBy(p => p.Position).Select(p => p.ZuDomain())],
         new Teilbezug(Artikel, Zeichnungsindex, Zeichnungsnummer, Kunde, OhneArtikel),
-        [.. Staffelmengen.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(m => int.Parse(m, System.Globalization.CultureInfo.InvariantCulture))]);
+        [.. Staffelmengen.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(m => int.Parse(m, System.Globalization.CultureInfo.InvariantCulture))],
+        [.. Unterteile.OrderBy(u => u.Position).Select(u => u.ZuDomain())]);
 
     /// <summary>Gespeicherter Schnappschuss oder null.</summary>
     public Schnappschuss? LeseSchnappschuss() =>
@@ -358,6 +370,10 @@ internal sealed class ArbeitsgangEintrag
     [OhneWert]
     public string? Detail { get; set; }
 
+    /// <summary>Eingaben des Kostenbausteins (jsonb), aus dem tr, te und Verbrauch stammen.</summary>
+    [Feldberechtigung(KalkulationBerechtigungen.Details), OhneWert]
+    public string? Baustein { get; set; }
+
     /// <summary>tr/te nach der Übernahme aus dem Detail von Hand geändert.</summary>
     public bool ZeitenUebersteuert { get; set; }
 
@@ -372,7 +388,7 @@ internal sealed class ArbeitsgangEintrag
         DetailJson.Lesen(Detail), ZeitenUebersteuert,
         FremdBasis is { } basis ? new Fremdbezug(basis, FremdPreisEuro, FremdMindestpreisEuro, FremdTransportEuro, FremdLieferzeitAt, FremdLieferant, FremdLieferantennummer, FremdArt, FremdPreisquelle, FremdPreisstand,
             FremdStaffel is null ? null : JsonSerializer.Deserialize<List<Preisstufe>>(FremdStaffel, DetailJson.Optionen)) : null,
-        Zeitbezug, TeileJeAufspannung);
+        Zeitbezug, TeileJeAufspannung, Baustein is null ? null : JsonSerializer.Deserialize<Bausteineingabe>(Baustein, DetailJson.Optionen));
 }
 
 /// <summary>Materialposition einer Kalkulation (Tabelle <c>kalkulation.materialposition</c>), Felder wie <see cref="Materialposition"/>.</summary>

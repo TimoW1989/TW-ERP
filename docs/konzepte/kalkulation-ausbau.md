@@ -542,6 +542,17 @@ Menge je Elternteil verdoppelt den variablen Anteil des Teilbaums; flacher Baum 
 gleichwertiger Knoten ändert die Summe nicht; Pulvermenge linear in Fläche und Schichtdicke, umgekehrt proportional
 zum Wirkungsgrad.
 
+**Stand 23.12.2026: umgesetzt.** Abweichungen und Festlegungen bei der Umsetzung:
+
+- **Ein Teil ist eine eigene Kalkulation.** Statt der Tabelle `knoten` hält `unterteil` je Baugruppe den übernommenen Stand (Eingaben und Schema) eines Teils mit
+  Nummer, Version und Menge. Tiefere Ebenen stecken im übernommenen Stand. Geändert wird ein Teil nur in seiner Kalkulation.
+- **Zuschläge:** Teile gehen mit ihren Herstellkosten ein (Zeile „Unterteile (Herstellkosten)“ vor den Herstellkosten der Baugruppe, in jedem Schema). Material- und
+  Fremdleistungszuschlag rechnet das Teil, Verwaltung, Vertrieb, Gewinn und Skonto nur die oberste Baugruppe. Kaufteile sind Materialpositionen.
+- **Mengen:** Bedarf = Fertigungsmenge der Baugruppe einschließlich Mehrmenge × Menge; darauf kommt die Mehrmenge des Teils. Gerüstet wird je Los einmal je Teil.
+- **Stand:** Ein neuer Stand des Teils wird gemeldet und auf Knopfdruck übernommen. Freigeben verlangt freigegebene, unveränderte Teile.
+- **Grenzen:** 8 Ebenen, 200 Teile im Baum, Menge 1 bis 10 000; Kreise schließen Auswahl, Rechenkern und Sichern aus.
+- **Kostenbausteine** liefern tr, te und Verbrauch eines Arbeitsgangs. Arbeitsgangfolgen (KA14) bleiben, wie sie sind.
+
 ### Paket 5a – Grundlage je Technologie und Drehen (umgesetzt 22.12.2026)
 
 Inhalt und Abnahme nach [Detailkalkulation je Technologie](detailkalkulation-technologien.md), Abschnitte 2, 4 und 5:

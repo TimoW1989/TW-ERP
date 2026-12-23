@@ -1305,3 +1305,16 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-bv-raster legend { padding: 0; margin-bottom: var(--space-2); }
 .tw-bv-raster summary { margin-bottom: var(--space-2); }
 .tw-table td.tw-bv-text { min-width: 280px; padding-block: var(--space-1); white-space: pre-line; overflow-wrap: anywhere; }
+
+/* Teile einer Baugruppe, Kostenbaustein */
+.tw-ut-tabelle { min-width: 620px; }
+.tw-ut-status { width: 112px; }
+.tw-ut-menge { width: 104px; }
+.tw-ut-kosten { width: 96px; }
+.tw-ut-tabelle td.tw-ut-name { padding-top: calc(var(--space-1) + 4px); }
+.tw-ut-baum { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
+.tw-kb-gruppe { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-3) var(--space-4); align-items: start; margin: 0; padding: 0; border: 0; min-width: 0; }
+.tw-kb-gruppe > legend { padding: 0 0 var(--space-1); }
+.tw-kb-gruppe > .tw-check { align-self: center; }
+.tw-kb-ergebnis { min-height: 128px; }
+.tw-kb-ergebnis > ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }

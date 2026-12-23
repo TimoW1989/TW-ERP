@@ -1,3 +1,5 @@
+using TwErp.Kalkulation.Domain.Baugruppen;
+
 namespace TwErp.Kalkulation.Domain;
 
 public enum ZeilenArt
@@ -64,6 +66,7 @@ public sealed record Arbeitsgangkosten(
 /// <param name="ZuschlagProzent">Satz der Schemazeile „Einmalkosten separat“ (sensibel).</param>
 /// <param name="ZuschlagEuro">Zuschlag in € (sensibel).</param>
 /// <param name="Angebotswert">Kosten + Zuschlag, auf Cent gerundet; sichtbar auch ohne Feldrecht.</param>
+/// <param name="Teil">Unterteil, dessen Kalkulation die Position enthält; null = Baugruppe selbst.</param>
 public sealed record EinmalkostenAusweis(
     Einmalkostenart Art,
     string Bezeichnung,
@@ -71,7 +74,8 @@ public sealed record EinmalkostenAusweis(
     decimal BetragEuro,
     decimal ZuschlagProzent,
     decimal ZuschlagEuro,
-    decimal Angebotswert);
+    decimal Angebotswert,
+    string? Teil = null);
 
 /// <summary>Mengengerüst einer Staffelmenge (Konzept 3.2).</summary>
 /// <param name="Menge">Verkaufte Stück m.</param>
@@ -96,6 +100,7 @@ public sealed record Mengenangabe(int Menge, int Fertigungslos, int Lose, int Fe
 /// <param name="Hinweise">Hinweise ohne Beträge (Mindestpreis, Amortisation, Preiseinheit).</param>
 /// <param name="SchemaBezeichnung">Bezeichnung des verwendeten Schemas.</param>
 /// <param name="Material">Bedarf und Kosten je Materialposition; null in Schnappschüssen aus der Zeit davor.</param>
+/// <param name="Unterteile">Kosten je Unterteil einer Baugruppe, in den Herstellkosten enthalten; null ohne Unterteile.</param>
 public sealed record Kalkulationsergebnis(
     int Regelwerk,
     string Bezeichnung,
@@ -118,7 +123,8 @@ public sealed record Kalkulationsergebnis(
     IReadOnlyList<EinmalkostenAusweis> EinmalkostenSeparat,
     IReadOnlyList<string> Hinweise,
     string? SchemaBezeichnung = null,
-    IReadOnlyList<Materialbedarf>? Material = null)
+    IReadOnlyList<Materialbedarf>? Material = null,
+    IReadOnlyList<Unterteilkosten>? Unterteile = null)
 {
     /// <summary>Summe der Angebotswerte separat ausgewiesener Einmalkosten.</summary>
     public decimal EinmalkostenSeparatSumme => EinmalkostenSeparat.Sum(e => e.Angebotswert);

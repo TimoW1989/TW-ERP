@@ -1,6 +1,6 @@
 import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import type { Detailauftrag, Detailergebnis, Kalkulationsauftrag } from './api'
+import type { Detailauftrag, Detailergebnis, Kalkulationsauftrag, Unterteil } from './api'
 import {
   abweichendeNebenwerte,
   agHinweis,
@@ -15,6 +15,7 @@ import {
   laufsatz,
   leereAgZeile,
   leereEkZeile,
+  leereUtZeile,
   leererFremdarbeitsgang,
   leeresKalkulationsFormular,
   setzeEinmalkostenart,
@@ -23,6 +24,7 @@ import {
   detailPasstNicht,
   parseStaffel,
   setzeZeit,
+  uebernimmBaustein,
   uebernimmDetail,
   setzeSatz,
   stammAus,
@@ -165,9 +167,38 @@ describe('Einmalkosten', () => {
   })
 })
 
+describe('Baugruppe und Kostenbaustein', () => {
+  const rippe: Unterteil = { nummer: 12, versionsnummer: 2, menge: 2, status: 'Freigegeben', uebernommenAm: '2026-12-23T06:00:00+00:00', auftrag: { ...beispiel, bezeichnung: 'Rippe' }, teilschema: { kennung: 'STANDARD' }, kalkulation: 'k-12' }
+  it('Unterteile und Baustein überstehen die Rundreise unverändert; geändert wird nur die Menge', () => {
+    const auftrag = { ...beispiel, unterteile: [rippe], arbeitsgaenge: [{ ...beispiel.arbeitsgaenge[0]!, baustein: { typ: 'pulverbeschichtung', werte: { oberflaecheM2: 0.12, taktMin: 4 } } }] }
+    const f = formularAusAuftrag(auftrag)
+    expect(f.unterteile[0]).toMatchObject({ nummer: '12/2', menge: '2' })
+    expect(formularZuAuftrag(f).auftrag).toEqual(auftrag)
+    expect(formularZuAuftrag({ ...f, unterteile: f.unterteile.map((z) => ({ ...z, menge: '4' })) }).auftrag?.unterteile).toEqual([{ ...rippe, menge: 4 }])
+  })
+  it('Teil ohne Kalkulation, Menge 0 und gebrochene Menge sind Feldfehler', () => {
+    const f = formularAusAuftrag({ ...beispiel, unterteile: [rippe] })
+    const mit = (menge: string) => formularZuAuftrag({ ...f, unterteile: [{ ...f.unterteile[0]!, menge }, leereUtZeile()] })
+    expect(Object.values(mit('0').fehler)).toEqual(['Teil 1: Menge je Baugruppe muss größer 0 sein.', 'Teil 2: Kalkulation wählen.'])
+    expect(Object.values(mit('1,5').fehler)[0]).toBe('Teil 1: Menge je Baugruppe muss eine ganze Zahl sein.')
+  })
+  it('Kostenbaustein setzt Zeiten und Verbrauch; das Detail gilt danach als übersteuert, ein neues Detail löst ihn ab', () => {
+    const z = uebernimmBaustein({ ...leereAgZeile(), zeitbezug: 'JeAufspannung', jeAufspannung: '4' }, { typ: 'pulverbeschichtung', werte: { taktMin: 4 } }, { trMin: 20, teMin: 0.6667, verbrauchJeStueckEuro: 0.156 })
+    expect(z).toMatchObject({ tr: '20', te: '0,6667', verbrauch: '0,156', zeitbezug: 'JeTeil', jeAufspannung: '', baustein: { typ: 'pulverbeschichtung' } })
+    expect(abweichendeNebenwerte(z, { art: 'keiner' })).toContain('mit Kostenbaustein')
+  })
+  it('Lieferantennummer steht hinter dem Namen, nur bei Bezug zum Stamm', () => {
+    const z = leererFremdarbeitsgang('0020')
+    const mit = (lieferant: string, lieferantennummer: string | null) => abweichendeNebenwerte({ ...z, fremd: { ...z.fremd!, lieferant, lieferantennummer } }, { art: 'keiner' })
+    expect(mit('Demo Galvanik', '70001')).toContain('Lieferant Demo Galvanik (70001)')
+    expect(mit('Demo Galvanik', null)).toContain('Lieferant Demo Galvanik')
+    expect(mit('Demo Galvanik (70001)', '70001')).toContain('Lieferant Demo Galvanik (70001)')
+  })
+})
+
 describe('Formular und Auftrag', () => {
   it('Rundreise Auftrag → Formular → Auftrag (eigener und Fremdarbeitsgang, Einmalkosten, Kopf)', () => {
-    expect(formularZuAuftrag(formularAusAuftrag(beispiel)).auftrag).toEqual(beispiel)
+    expect(formularZuAuftrag(formularAusAuftrag({ ...beispiel, unterteile: [] })).auftrag).toEqual({ ...beispiel, unterteile: [] })
   })
   it('leeres Formular nennt die Pflichtfelder', () => {
     const { auftrag, fehler } = formularZuAuftrag(leeresKalkulationsFormular())

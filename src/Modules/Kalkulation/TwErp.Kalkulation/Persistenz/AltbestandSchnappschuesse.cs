@@ -10,6 +10,8 @@ using TwErp.Kernel.Data;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
 
+using TwErp.Kalkulation.Persistenz.Baugruppen;
+
 namespace TwErp.Kalkulation.Persistenz;
 
 /// <summary>
@@ -77,7 +79,7 @@ internal sealed partial class AltbestandSchnappschuesse(
             var db = scope.ServiceProvider.GetRequiredService<KalkulationDbContext>();
             await Schemabestand.SicherstellenAsync(db, ct);
             var schemata = await Schemabestand.AlleAsync(db, ct);
-            var offen = await db.Kalkulationen.Include(k => k.Arbeitsgaenge).Include(k => k.Einmalkosten).Include(k => k.Materialpositionen).AsSplitQuery()
+            var offen = await db.Kalkulationen.MitZeilen()
                 .Where(k => k.Schnappschuss == null)
                 .ToListAsync(ct);
             foreach (var k in offen)

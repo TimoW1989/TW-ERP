@@ -156,7 +156,9 @@ test.describe('Kalkulator', () => {
     // Verweis „Richtpreise“, dann Material.
     await tippe('Tab', 'Tab')
     await expect(page.getByRole('button', { name: 'Material hinzufügen' })).toBeFocused()
-    // Arbeitsgangfolge, Nummer, Arbeitsplatz.
+    // Teil einer Baugruppe hinzufügen, Arbeitsgangfolge, Nummer, Arbeitsplatz.
+    await tippe('Tab')
+    await expect(page.getByRole('button', { name: 'Teil hinzufügen', exact: true })).toBeFocused()
     await tippe('Tab')
     await expect(page.getByRole('combobox', { name: 'Arbeitsgangfolge' })).toBeFocused()
     await tippe('Tab', 'Tab', '2201')

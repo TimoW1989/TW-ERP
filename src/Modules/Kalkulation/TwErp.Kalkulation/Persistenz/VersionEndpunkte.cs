@@ -7,6 +7,7 @@ using Npgsql;
 using TwErp.Kalkulation.Contracts;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Persistenz.Anfragen;
+using TwErp.Kalkulation.Persistenz.Baugruppen;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
 
@@ -79,6 +80,11 @@ internal static class VersionEndpunkte
             }
             await db.SaveChangesAsync(ct);
             eintrag.Status = Versionsstatus.Freigegeben;
+            // Als Arbeitsstand übernommene Teile sind inzwischen unverändert freigegeben, sonst gäbe es ein Hindernis.
+            foreach (var u in eintrag.Unterteile.Where(u => u.Teilstatus == Versionsstatus.InArbeit))
+            {
+                u.Teilstatus = Versionsstatus.Freigegeben;
+            }
             eintrag.FreigegebenAm = jetzt;
             eintrag.FreigegebenVon = KalkulationEndpunkte.Benutzer(dienste);
             Weiter(db, eintrag, e!.Version, jetzt);
@@ -185,15 +191,28 @@ internal static class VersionEndpunkte
         {
             return Schemabestand.Problem($"Mit heutigen Werten nicht rechenbar: {ex.Message.Split(" (Parameter")[0]}");
         }
+        var ich = position is null ? default : await Kalkulationsbezug.IchAsync(dienste, ct);
+        await using var transaktion = await db.Database.BeginTransactionAsync(ct);
+        if (auftrag.Unterteile is { Count: > 0 } teile)
+        {
+            // Eine ältere Version kann ein Teil enthalten, in dem diese Kalkulation inzwischen selbst steckt.
+            await Unterteilbestand.SperreAsync(db, ct);
+            var ueber = await Unterteilbestand.DarueberAsync(db, vorlage.Nummer, ct);
+            if (teile.FirstOrDefault(u => ueber.Contains(u.Nummer)) is { } kreis)
+            {
+                return Schemabestand.Problem($"Kreis: Unterteil {kreis.Name()} enthält diese Baugruppe inzwischen selbst.");
+            }
+        }
         db.Kalkulationen.Add(neu);
         if (position is not null)
         {
-            Kalkulationsbezug.Anhaengen(db, position, neu.Nummer, await Kalkulationsbezug.IchAsync(dienste, ct));
+            Kalkulationsbezug.Anhaengen(db, position, neu.Nummer, ich);
         }
         await Kalkulationsbezug.NachziehenAsync(db, neu.Nummer, [.. alle.Select(k => k.Status), Versionsstatus.InArbeit], ct);
         try
         {
             await db.SaveChangesAsync(ct);
+            await transaktion.CommitAsync(ct);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -227,8 +246,14 @@ internal static class VersionEndpunkte
         var mitStamm = dienste.GetService<IArtikelAuskunft>() is not null;
         var info = (await Materialstamm.ArtikelAsync(dienste, [k.Artikel], ct)).Values.FirstOrDefault();
         var teil = new Teilbezug(k.Artikel, k.Zeichnungsindex, OhneArtikel: k.OhneArtikel);
-        return Versionsregeln.Freigabehindernisse(k.Stand, teil, mitStamm, info is not null,
+        var hindernisse = Versionsregeln.Freigabehindernisse(k.Stand, teil, mitStamm, info is not null,
             info?.Indizes?.FirstOrDefault(i => string.Equals(i.Index, k.Zeichnungsindex, StringComparison.OrdinalIgnoreCase))?.Status, stand is { Regelwerk: Rechenkern.Regelwerk, Staffel.Count: > 0 });
+        var auftrag = k.ZuAuftrag();
+        if (Unterteilbestand.Freigabehindernis(auftrag.Unterteile, await Unterteilbestand.AbgleichenAsync(dienste.GetRequiredService<KalkulationDbContext>(), auftrag, ct)) is { } teile)
+        {
+            hindernisse["unterteile"] = teile;
+        }
+        return hindernisse;
     }
 
     internal static async Task<Versionsangaben> AngabenAsync(KalkulationEintrag k, Schnappschuss? stand, IServiceProvider dienste, CancellationToken ct)
