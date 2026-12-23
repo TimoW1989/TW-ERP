@@ -134,7 +134,7 @@ public sealed class PdfTests(ITestOutputHelper ausgabe)
         }
     }
 
-    /// <summary>Großzügige Grenze: hält nur einen groben Rückschritt auf; die gemessenen Werte stehen in docs/welle5-druck.md.</summary>
+    /// <summary>Großzügige Grenze: hält nur einen groben Rückschritt auf; die gemessenen Werte stehen in docs/ENTWICKLUNG.md „Belegdruck“.</summary>
     [Fact]
     public async Task Zweihundert_Positionen_auch_zehnmal_zugleich()
     {

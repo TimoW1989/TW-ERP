@@ -492,6 +492,16 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Migration vom Stand v2026.12.19: vorhandene Fremdarbeitsgänge unverändert, zurück und wieder vor | `FremdleistungMigrationDatenbankTests` |
 | Kein Überlauf und lesbare Bezeichnung bei 1024, 1280 und 1707 px mit Zeichnung; axe und Bilder hell/dunkel | `e2e/schnellkalkulation.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/anfragen.visual.ts` |
 
+## Kalkulation Paket 4: Baugruppen und Kostenbausteine
+
+| Kriterium | Test |
+|---|---|
+| Ein- und zweistufige Baugruppe, Ausschuss, Einmalkosten, Kaufteil, Fremdstaffel genau an der Grenze von Hand gerechnet; Summe = Teile plus eigene Kosten | Domänentests in `TwErp.Kalkulation.Tests` (mit FsCheck) |
+| Übernommener Stand bleibt, bis jemand den neuen übernimmt; gleichzeitige Änderung → 409; Kreise und zu tiefe Bäume abgewiesen; verwendete Teile nicht löschbar | `BaugruppenDatenbankTests`, `e2e/baugruppen.spec.ts` |
+| Teile mit freigeben: Vorschau von unten nach oben, ganz oder gar nicht, Hindernis eines Teils verhindert alles, veraltete Vorschau → 409 | `BaugruppenDatenbankTests`, `kalkulationsteil.test.ts`, `e2e/baugruppen.spec.ts` |
+| Die getippte Nummer steht in der Auswahl vorn, auch bei vielen neueren Kalkulationen mit denselben Ziffern | `BaugruppenDatenbankTests` „Auswahl_nennt…“ |
+| Kalkulationen aus v2026.12.20 rechnen nach dem Update gleich | `FremdleistungMigrationDatenbankTests` |
+
 ## Geschäftspartner (`partner`, Pakete 1 und 2)
 
 | Kriterium | Test |
@@ -540,7 +550,8 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Rechenbeispiele 2 bis 7 und 9 des Konzepts mit Rechenweg im Kommentar | `PreisfindungTests` |
 | Höherer Rang gewinnt immer; Reihenfolge egal; Stufe ab ihrer Grenze; außerhalb der Gültigkeit kein Preis; kein Treffer nie 0; Rundung | `PreisfindungEigenschaftsTests` (FsCheck), `GeldrundungTests` |
 | Liste prüfen: doppelte Zeilen, Dickenbereiche getrennt oder ineinander, Staffel ab 0 | `ListenregelnTests` |
-| Entwurf, Freigabe, neue Version, Rückzug; freigegeben unveränderlich; gleichzeitige Zugriffe; Löschschutz; Mandanten getrennt | `PreiseDatenbankTests` |
+| Entwurf, Freigabe, neue Version, Rückzug; freigegeben unveränderlich; gleichzeitige Zugriffe; Löschschutz für Kunde, Artikel und Werkstoff; Mandanten getrennt | `PreiseDatenbankTests` |
+| Blätter unter einer ersetzten Kundennummer gelten für den Nachfolger; sein eigenes Blatt geht vor | `PreiseDatenbankTests` |
 | Rechte je Rolle; Preise im Protokoll nur mit Recht | `PreiseHostTests`, `PreiseDatenbankTests` |
 | Migration zurück und vor; Auskunft bei 200 Listen und 50.000 Zeilen unter 50 ms (Median) | `PreiseDatenbankTests` |
 | Bedienung mit Tastatur, Konflikt, Rollen; axe und Bilder hell/dunkel, auch 1280 px | `preise.test.ts`, `e2e/preise.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/preise.visual.ts` (Ansichten in `e2e/preise-ansichten.ts`) |

@@ -295,9 +295,25 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        **Stand 23.12.:** BP09 sammelt Kunden aus Artikeln, Betriebsmitteln, Kalkulationen und Anfragen und Lieferanten aus Fremdarbeitsgängen und KA12, schlägt Partner mit Grund vor, zeigt eine Vorschau
        und nimmt Läufe zurück. Zwei Artikel für ein Teil klärt ein Mensch. Neue Erfassungen tragen die Partnernummer, auch die Teile einer Anfrage; Sperre und „kein Rezyklat“ stehen am Beleg.
        BP08 liest Partner aus CSV mit Vorschau, Dublettenprüfung und gemerkter Spaltenzuordnung. Verwendete Kunden und Lieferanten lassen sich nicht löschen.
-       Offen: Eigentümer an Chargen (Feld fehlt im Modell); die zugeordnete Nummer eines Lieferanten zeigt die Kalkulation am Arbeitsgang nicht an.
-   12. **Kalkulation Paket 4** (Baugruppen, Kostenbausteine) → `partner` Paket 4 (Kundenblatt, eigene Welle) → `preise` (Standard-/Kundenmaterialpreise, Preisblätter, Mindermenge; mit 8) → Ausbau `vorgang` →
-       `angebot` (Zuschnitte durch den Vertrieb) → `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` →
+       Offen: Eigentümer an Chargen (Feld fehlt im Modell). Die Lieferantennummer steht seit Kalkulation Paket 4 am Arbeitsgang.
+   12. ~~**Kalkulation Paket 4**~~, ~~**`preise` Paket 1**~~ und ~~**Belegdienst**~~ (umgesetzt 23.12., Konzepte [Kalkulation Ausbau](konzepte/kalkulation-ausbau.md), [Preise](konzepte/preise.md), [Angebot](konzepte/angebot.md) Paket D):
+       **Stand Kalkulation Paket 4:** Baugruppen aus eigenen Kalkulationen mit übernommenem Stand, bis 8 Ebenen und 200 Teile; neuer Stand auf Knopfdruck; „Verwendet in Baugruppen“; Teile mit freigeben (Vorschau,
+       ganz oder gar nicht); Kaufteil mit einem Knopf; Kostenbaustein Pulverbeschichtung. Gehäuse aus fünf Teilen: 62 Felder, 22 Klicks, 21 Tasten.
+       Offen: **Teile direkt in der Baugruppe anlegen** (Bezeichnung, Material, ein Arbeitsgang; spart die meisten Wege, heute ist jedes Teil vorher eine gesicherte Kalkulation); Fertiggewicht steht unter
+       „Weitere Angaben“ und kostet je Teil einen Klick; ein Halt mehr im Tab-Weg der KA01; kein gemeinsames Los für dasselbe Teil an mehreren Stellen im Baum; weitere Kostenbausteine.
+       **Stand `preise` Paket 1:** VK11, VK12, VK13, VK33 mit Versionen, Staffeln, Freigabe, Rückzug und Rechenweg; Mindestauftragswert am Kunden mit Standard in OBB8. Blätter einer ersetzten Kundennummer gelten für
+       den Nachfolger; Werkstoffe in Preisgruppen lassen sich nicht löschen.
+       Offen: Der Hinweis auf eine andere Liste desselben Kunden im selben Zeitraum sieht Blätter der ersetzten Nummer nicht; eine Sorte ist nicht geschützt, wenn nur eine Preisgruppe sie nennt; Werkstoffe in
+       Materialpositionen und Richtpreisen der Kalkulation ebenso schützen (`IWerkstoffverwendung`).
+       **Stand Belegdienst:** Modul `druck`, OVT1 mit Briefkopf, Logo, Textbausteinen und Muster-Beleg; ausgegebene Belege unveränderlich im `dms`. Offen: unter Linux nur gebaut und in der CI getestet, nicht
+       bedient; kein PDF/A und keine Auszeichnung für Vorleseprogramme; Bilddaten eines JPEG prüft erst der Betrachter.
+   **Nächste Wellen** (Paketschnitt in [Angebot](konzepte/angebot.md) 13 und [Preise](konzepte/preise.md) 12):
+   13. **Welle 6:** zuerst Verträge V (`IAnfragemappe`, `KalkulationInfo`, Ansprechpartner und Belegtexte in `IKundenAuskunft`), dann gleichzeitig **`angebot` Paket 1** (Angebot aus der Anfrage bis zum PDF) und
+       **`preise` Paket 2** (Zuschnitt nach Maß, Matrix, Auffüllen auf den Mindestauftragswert, Zuschläge, `OVK1`).
+   14. **Welle 7:** `angebot` 2 (Zuschnitt und Lagerartikel) mit `preise` 3 (Vereinbarung und Pflege).
+   15. **Welle 8:** `angebot` 3 (Freigabe, Nachfassen, Absage, Annahme) mit `partner` Paket 4 (Kundenblatt).
+   16. **Welle 9:** `angebot` 4 (Komfort) mit `preise` 4 (Einsatzmaterial, ändert `kalkulation`); Teile direkt in der Baugruppe anlegen, wenn `kalkulation` ohnehin offen ist, sonst früher als eigenes kleines Paket.
+   17. Danach Ausbau `vorgang` → `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` →
        `plantafel` CNC → `versand` → `faktura`; **A4** Anbindungen der Anfrage jeweils mit dem Modul.
    Nach jedem Paket eine Testrunde in wechselnder Rolle (Kalkulator, AV, Vertrieb, Meister, Lager/Einkauf,
    Administrator). Ausbau/Komfort laut docs/ARCHITEKTUR.md.
@@ -379,12 +395,19 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Praxisrunde Welle 5 (23.12.), Administrator, Vertrieb, Kalkulator, AV: Briefkopf und Standard-Mindestauftragswert geändert, Kundenblatt mit abgelaufenem Zeitraum freigegeben; eigener Mindestauftragswert am
+  Kunden, Preis eines Zuschnitts gesucht; zweistufige Baugruppe mit Ausschuss und Verzinken kalkuliert. Läuft durch, alle Beträge mit eigener Rechnung geprüft und gleich.
+  Gleich behoben: Wer in OBB8 tippte, bevor der Betrag geladen war, verlor die Eingabe. Nach der Freigabe einer neuen Preisliste stand noch „wirkt erst nach der Freigabe“ daneben. Die Freigabe eines schon
+  abgelaufenen Zeitraums sagt das jetzt vorher. In der Baugruppe übernahm Tab nach einer getippten Nummer manchmal eine andere, neuere Kalkulation mit denselben Ziffern in der Bezeichnung.
+  Der Demo-Reset ließ den Standard-Mindestauftragswert verstellt.
+  Offen: Die AV darf jede Kalkulation in Arbeit ändern und sieht Kosten und Preislisten (siehe „Meister“: Rechte der Rolle überdenken); am Kunden sieht sie den Mindestauftragswert zu Recht nicht. Ein T-Code, der auf
+  die schon offene Seite führt, lädt sie nicht neu. Der Beleg im Rahmen von OVT1 war im Testbrowser nicht zu sehen (eigenes Fenster geht), in Edge schon.
 - Praxisrunde Welle 4 (23.12.), Vertrieb, Kalkulator, AV, Administrator: Anfrage nur aus sechs PDF, auf zwei Personen aufgeteilt, alle Teile in der Schnellkalkulation, Freitextkunden zugeordnet,
   Staffelübersicht exportiert. Läuft durch; Preise mit eigener Rechnung geprüft (Mindestpreis, Staffelgrenze genau bei 100 kg, m², zwei Lieferanten an einem Teil), alle gleich.
   Eingaben: Erfassen 27 Tasten und 2 Klicks für alle sechs, 4,5 Tasten je Teil (zuerst 34 bis 57); Aufteilen 18 Tasten; Kalkulieren 3 bis 5 Felder je Teil (zuerst 12 bis 24), mit Befehlen und Klicks 7,3 Eingaben.
   Die Zeiten waren vorgegeben: Gezählt ist das Eintippen, nicht das Schätzen. Zuordnen: 1 Taste, 4 Klicks für 20 Objekte.
   Gleich behoben: Strg+S in MM05 tat während des Auslesens nichts; jetzt sagt die Seite, worauf sie wartet, und legt danach an. Fundstellen in BP09 ohne Mehrzahl.
-  Offen: Strg+Enter an einer Position mit offener Rückfrage meldet „kalkuliert“, sie bleibt aber zu Recht in „Rückfrage“. „Hinzufügen“ der Oberfläche und das Feld m² brauchen die Maus oder viele Tabs.
+  Mit Kalkulation Paket 4 behoben: Strg+Enter nennt die offene Rückfrage; F8 fügt die Oberfläche hinzu, Umschalt+F8 führt ins m²-Feld.
 - Praxisrunde Welle 3 (23.12.), Vertrieb, Kalkulator, AV: zwei Anfragen nur aus Dateien (6 PDF, dieselben 6 als Scan), Index einer Zeichnung offen bestätigt, Kalkulieren auf zwei Personen aufgeteilt,
   ein Teil nicht machbar, Staffelübersicht exportiert. Läuft durch, Preise nachgerechnet, der Vertrieb sieht keine Kosten.
   Eingaben je Position (bisher 34 bis 57 Tasten): PDF 2,5, Scan 29,3. Falsch vorbelegt: 0 von 32 Werten (PDF) und 0 von 15 (Scan). Von drei der sechs Scans (96 bis 144 dpi) wurde nichts gelesen;
@@ -474,6 +497,22 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Annahmen
 
+- Angebote (23.12.): Alle fünf Fragen im [Konzept](konzepte/angebot.md) 14 sind nach Empfehlung entschieden. Noch nicht gebaut.
+- `preise` Paket 1 und Mindestauftragswert (23.12.):
+  - Es gilt die höchste freigegebene Version mit „gültig ab“ bis zum Stichtag. Ist sie abgelaufen, lebt eine ältere nicht wieder auf; nach einem Rückzug gilt die vorige wieder.
+  - Listen gleichen Rangs: spätere Gültigkeit vor höherer Nummer; was der einen fehlt, liefert die nächste. Ein eigenes Blatt des Kunden geht immer vor dem seiner ersetzten Nummer, auch wenn dieses später beginnt.
+  - Dickengrenzen zählen beidseitig mit, der engste Bereich gewinnt. Ein gehobelter Zuschnitt wird mit dem Gewicht der Platte vor dem Hobeln berechnet. Fremde Währung wird gemeldet, nicht umgerechnet.
+  - Mindestauftragswert immer in Euro. Ein eigener Wert von genau 250 € bleibt ein eigener und folgt dem Standard nicht. Auffüllen und Belegzeile kommen mit `preise` Paket 2.
+  - Den Stichtag übergibt der Aufrufer; dass der Bestelleingang zählt, setzt später `auftrag` um. `kalkulation` rundet bis `preise` Paket 4 selbst.
+- Kalkulation Paket 4 (23.12.):
+  - Teile gehen mit Herstellkosten ein, ohne Materialzuschlag; Verwaltung, Vertrieb, Gewinn und Skonto rechnet nur die oberste Baugruppe. Kaufteile sind Materialpositionen.
+  - Rüsten zählt je Teil und Los der Baugruppe einmal, steckt ein Teil an mehreren Stellen, je Stelle. Separate Einmalkosten zählen je Teil einmal.
+  - Teile mit freigeben: dieselben Rechte und Prüfungen wie einzeln; jedes Teil braucht Artikel und Index. Teile, die schon freigegeben sind, bleiben unberührt.
+  - Ein verwendetes Teil lässt sich verwerfen, nicht löschen. Zeiten aus einem Kostenbaustein gelten als geschätzt.
+- Belegdienst (23.12.):
+  - Briefkopf und Texte pflegt ab Werk nur der Administrator (`druck.vorlage.aendern`). Ein neuer Mandant beginnt mit leerem Briefkopf.
+  - Je Belegversion ein eigener Dateiname; derselbe Name mit anderem Inhalt wird abgelehnt. Der Text eines Kunden geht vor dem allgemeinen. Das Logo wird sofort gesichert, der übrige Briefkopf mit Strg+S.
+  - **Fachkundig prüfen, vor dem ersten echten Beleg:** Pflichtangaben, Wortlaut der Texte, Aufbewahrungsfristen und ob die Ablage dafür genügt. OVT1 weist darauf hin.
 - KA12 und A3 (23.12.):
   - Staffel: „ab Menge“ gilt einschließlich und für die ganze Menge des Loses. Dass eine größere Menge billiger wäre, sagt das System nicht.
   - Ein Lieferant je Kalkulation, gewählt bei der Losgröße; ist er bei anderen Mengen nicht der günstigste, steht das dabei.
@@ -771,6 +810,8 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-23 Welle 5: Kalkulation Paket 4, `preise` Paket 1 mit Mindestauftragswert, Belegdienst (2e.12); Release v2026.12.21.
+- 2026-12-23 Wackler `baugruppen.spec` „Baugruppe mit der Tastatur anlegen“: Fehler im Programm. Die Auswahl zeigte bei einer getippten Nummer die neuesten Treffer zuerst, Tab nahm dann die falsche Kalkulation.
 - 2026-12-23 Welle 4: 2e.11 KA12 und A3 Schnellkalkulation, `partner` Paket 3 (2e.11b); Release v2026.12.20.
 - 2026-12-23 Wackler `dokumente.spec` „Teil samt Zeichnung in einem Zug“: Fehler in der Oberfläche. Strg+S wurde während des Auslesens still verschluckt; beim ersten Auslesen nach dem Start dauert das länger.
 - 2026-12-23 Änderungsprotokoll verglich je Sichern alle Sätze miteinander (quadratisch). Abhängige Zeilen findet es jetzt über den Schlüssel.

@@ -550,6 +550,8 @@ zum Wirkungsgrad.
   Fremdleistungszuschlag rechnet das Teil, Verwaltung, Vertrieb, Gewinn und Skonto nur die oberste Baugruppe. Kaufteile sind Materialpositionen.
 - **Mengen:** Bedarf = Fertigungsmenge der Baugruppe einschließlich Mehrmenge × Menge; darauf kommt die Mehrmenge des Teils. Gerüstet wird je Los einmal je Teil.
 - **Stand:** Ein neuer Stand des Teils wird gemeldet und auf Knopfdruck übernommen. Freigeben verlangt freigegebene, unveränderte Teile.
+- **Teile mit freigeben:** „Freigeben“ an der Baugruppe nennt vorher alle Teile, die noch in Arbeit sind, und gibt sie mit frei: von unten nach oben, ganz oder gar nicht. Es gelten
+  dieselben Regeln und Rechte wie bei der Freigabe jedes einzelnen Teils. Weicht der Stand inzwischen von der Vorschau ab, passiert nichts.
 - **Grenzen:** 8 Ebenen, 200 Teile im Baum, Menge 1 bis 10 000; Kreise schließen Auswahl, Rechenkern und Sichern aus.
 - **Kostenbausteine** liefern tr, te und Verbrauch eines Arbeitsgangs. Arbeitsgangfolgen (KA14) bleiben, wie sie sind.
 

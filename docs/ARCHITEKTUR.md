@@ -66,8 +66,8 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 | Material, Ressourcen, Kalkulation | `IPartnerverzeichnis` (Erweiterungspunkt im Kern, höchstens eine Implementierung) | Partner | Partnernummer am Beleg prüfen, Kurzname dazu; Regel in `Partnerangabe` |
 | – (noch kein weiterer Nutzer; Angebot, Auftrag, Versand, Einkauf) | `IKundenAuskunft`, `ILieferantenAuskunft`, `IKundenRezyklatpruefung` | Partner | Beleg vorbelegen, Sperren und Vorgaben beachten |
 | Preise | `IArtikelAuskunft` (mit Sorte, Farbe, Nenndicke), `IWerkstoffAuskunft`, `IHalbzeugrechner` | Material | Artikel einer Preisgruppe zuordnen, Gewicht je Einheit |
-| Partner, Material (Löschen) | `IPartnerbezug`, `IArtikelverwendung` | Preise | Kunde oder Artikel steht in einer Preisliste → 409 |
-| Preise | `IKundenAuskunft` | Partner | Kunde eines Preisblatts, Nachfolger ersetzter Sätze |
+| Partner, Material (Löschen) | `IPartnerbezug`, `IArtikelverwendung`, `IWerkstoffverwendung` (Erweiterungspunkte) | Preise | Kunde, Artikel oder Werkstoff (Preisgruppe) steht in einer Preisliste → 409 |
+| Preise | `IKundenAuskunft` | Partner | Kunde eines Preisblatts, Nachfolger ersetzter Sätze und deren frühere Nummern |
 | – (noch kein Nutzer; Angebot, Auftrag) | `IPreisAuskunft` | Preise | Preis zu Kunde, Artikel, Menge und Stichtag |
 | Kalkulation (Anfragemappe) | `IAufgaben` | Vorgang | Aufgabe zu einem Objekt idempotent anlegen, erledigen, kommentieren (Antwort auf eine Rückfrage), offene lesen |
 | – (noch kein Nutzer) | `IVorschlaege` | Kern | Vorschlag speichern, annehmen, ändern, ablehnen |

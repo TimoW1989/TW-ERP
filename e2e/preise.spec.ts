@@ -71,6 +71,7 @@ test('VK11 bis VK33: Kundenblatt anlegen, freigeben, neue Version nachziehen, be
     await page.getByRole('button', { name: 'Freigeben' }).click()
     await bestaetige(page, `Preisliste ${nummer}/1 freigeben?`, 'Freigeben')
     await expect(page.getByText(`Preisliste ${nummer}/1 freigegeben.`)).toBeVisible()
+    await expect(page.getByText(/^Preisliste 5\d{5} angelegt\.$/)).toHaveCount(0)
     await expect(page.getByLabel('Preis, Zeile 1')).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Neue Version' }).click()
@@ -90,6 +91,20 @@ test('VK11 bis VK33: Kundenblatt anlegen, freigeben, neue Version nachziehen, be
     await page.getByLabel('Stichtag').fill(inTagen(30))
     await expect(preis(page)).toHaveText(/^6,60\s€$/)
     await expect(page.getByText('Kundenpreis', { exact: true })).toBeVisible()
+  } finally {
+    await raeumeWeg(request, k.nummer)
+  }
+})
+
+test('VK12: Freigeben eines schon abgelaufenen Zeitraums weist darauf hin', async ({ page, request }) => {
+  const k = await kunde(request)
+  try {
+    const res = await request.post(L, { data: { bezeichnung: 'E2E', kunde: k.nummer, gueltigAb: inTagen(-60), gueltigBis: inTagen(-1), zeilen: [{ artikel: '40000001', basis: 'STK', staffel: [{ abMenge: 0, preis: 5 }] }] } })
+    const { nummer } = (await res.json()) as { nummer: string }
+    await page.goto(`/#/preislisten/${nummer}`)
+    await page.getByRole('button', { name: 'Freigeben' }).click()
+    await expect(page.getByRole('alertdialog')).toContainText('Der Zeitraum ist schon vorbei: Heute gilt sie nicht.')
+    await page.keyboard.press('Escape')
   } finally {
     await raeumeWeg(request, k.nummer)
   }

@@ -1,6 +1,6 @@
 # Konzept Angebot (`angebot`)
 
-Stand 23.12.2026. Entwurf, Fragen in Abschnitt 14 offen. Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `angebot`, Schicht 4), Leitplanken B7, B14,
+Stand 23.12.2026. Fragen in Abschnitt 14 entschieden, Paket D (Belegdienst) gebaut. Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `angebot`, Schicht 4), Leitplanken B7, B14,
 F1, F2, F5, F6, F11, F14, F16, T2, T4, T12, Q5, Backlog 2e.12 und „Aus der Nutzung“ (Ausgabe der Staffelpreise, Preiseinheit je Staffelzeile), Konzepte
 [Anfragebearbeitung](anfragebearbeitung.md), [Kalkulation Ausbau](kalkulation-ausbau.md), [Partner](partner.md), [Preise](preise.md), [Dokumente](dokumente.md),
 [Automatisierung](automatisierung.md) (Zeilen 3, 4, 5), [Vorgangskommunikation](vorgangskommunikation.md).
@@ -100,7 +100,7 @@ Ziel für die Testrunde: Anfrage mit sechs kalkulierten Teilen und drei Staffeln
 - **Summe:** Hat jede zählende Position genau eine Mengenzeile, zeigt der Beleg Nettosumme, Zuschlagszeilen und – je nach Einstellung – Steuer und Endbetrag. Hat
   eine Position mehrere Mengenzeilen, entfällt die Summe („Staffelangebot“); Mindestauftragswert und Zuschläge stehen dann als Text aus den Regeln und werden beim
   Auftrag gerechnet.
-- **Gültigkeit:** gültig bis = Angebotsdatum + Vorgabe (ab Werk 30 Tage, Frage 2), änderbar. Läuft ein verwendetes Preisblatt früher ab, warnt die Seite. Nach
+- **Gültigkeit:** gültig bis = Angebotsdatum + Vorgabe (ab Werk 30 Tage, entschieden), änderbar. Läuft ein verwendetes Preisblatt früher ab, warnt die Seite. Nach
   Ablauf setzt das System den Status „Abgelaufen“ (selbsttätig, protokolliert, per „Verlängern“ als neue Version umkehrbar). Annahme nach Ablauf geht mit Warnung
   und Grund.
 - **Neue Kalkulationsversion oder neuer Index:** Der Entwurf zeigt „neuere Version 3 verfügbar, Preis 18,32 → 18,90“ und übernimmt per Knopf. Versendete Angebote
@@ -110,7 +110,7 @@ Ziel für die Testrunde: Anfrage mit sechs kalkulierten Teilen und drei Staffeln
 
 Geprüft wird auf dem Server beim Ausgeben. Die Regeln sind Daten je Mandant, die Arten ein fester Katalog:
 
-| Regel | Vorgabe (Frage 1) |
+| Regel | Vorgabe (entschieden 23.12.2026) |
 |---|---|
 | Angebotswert über Grenze (bei Staffeln zählt je Position die größte Mengenzeile) | 10.000 € |
 | Nachlass gegenüber Kalkulations- oder Listenpreis über Grenze | 5 % |
@@ -135,7 +135,7 @@ Die Prüfung läuft nur über `IKundenAuskunft.PruefeAsync`; `angebot` wertet ke
 
 ## 8 Texte und PDF-Beleg
 
-- **Belegdienst (Paket D, neues Plattformmodul `druck`):** Das Zielmodell sieht für Druck einen gemeinsamen Dienst vor; gebaut ist nichts. `IBelegdruck` nimmt ein
+- **Belegdienst (Paket D, neues Plattformmodul `druck`):** Gebaut am 23.12.2026 (PdfPig, siehe [ENTWICKLUNG](../ENTWICKLUNG.md#belegdruck)). `IBelegdruck` nimmt ein
   neutrales Belegmodell (Absender, Anschrift, Bezug, Kopftext, Positionstabelle mit Unterzeilen, Summenblock, Fußtext, Seitenfuß) und liefert ein PDF. Layout,
   Briefkopf mit Logo und Seitenfuß je Mandant; Sprache Deutsch und Englisch. Die Erzeugung läuft lokal ohne fremden Dienst (T15) mit einer Bibliothek, deren Lizenz
   zum Projekt passt (Auswahl im Paket, Eintrag in den Lizenzhinweisen). Auftragsbestätigung, Lieferschein und Rechnung nutzen später denselben Dienst.
@@ -249,6 +249,8 @@ Eingaben, Konflikt (B9), Tastatur, a11y und Visual in Hell und Dunkel. Testrunde
 | **3 Steuerung** | Freigaberegeln, Nachfassen und `VA25`, Ablauf, Absage mit Grund, Annahme mit Bestellangaben, Ereignisse, Mappe folgt dem Angebot, Preisvereinbarung, `IAngebotAuskunft` | `angebot`, `kalkulation` (Abonnent) | D, mit `partner` Kundenblatt |
 | **4 Komfort** | Abschnitt im Kundenblatt, Wiederholteil, Neubewertung nach Preisänderung, Indexänderung (F6), Auswertung der Absagen, „E-Mail vorbereiten“, englischer Beleg | `angebot` | E, mit `preise` 4 |
 
+**Stand 23.12.2026:** D und `preise` 1 sind gebaut (v2026.12.21). V rückt in die nächste Welle und kommt dort zuerst, danach Paket 1 gleichzeitig mit `preise` 2.
+
 Reihenfolge: Welle A (D, V, `preise` 1) → B → C → D → E. Paket 1 ist ohne `preise` lauffähig; der kürzeste Weg zu einem ersten Angebot ist D + V + 1.
 
 **Widersprüche und Lücken im Bestand**
@@ -258,7 +260,7 @@ Reihenfolge: Welle A (D, V, `preise` 1) → B → C → D → E. Paket 1 ist ohn
 2. `IAnfragemappe` und das Ereignis `AnfragemappeKalkuliert` stehen im Zielmodell, fehlen im Code. `KalkulationInfo` nennt den Kunden nur als Text und kein „gültig
    bis“, das Kalkulation Ausbau 6.2 ankündigt.
 3. Die Mappe kennt kein „gewonnen“; mit `angebot` kommt es über das Ereignis dazu.
-4. Druck ist im Zielmodell ein „gemeinsamer Dienst“ ohne Modul und ohne Platz in der Reihenfolge; hier als Plattformmodul `druck` vorgeschlagen.
+4. Druck ist im Zielmodell ein „gemeinsamer Dienst“ ohne Modul und ohne Platz in der Reihenfolge; gebaut als Plattformmodul `druck`.
 5. Das Feld `ImAngebotAusweisen` der Schemazeilen wird bisher nicht ausgewertet; Paket 1 nutzt es nur für separat ausgewiesene Einmalkosten und lässt den Rest unberührt.
 6. F1 verlangt den Weg ohne Medienbruch; der Versand per Mailprogramm ist bis `integration` eine bewusste, benannte Lücke.
 
@@ -277,16 +279,20 @@ Reihenfolge: Welle A (D, V, `preise` 1) → B → C → D → E. Paket 1 ist ohn
 
 ## 14 Fragen an den Nutzer
 
-1. **Ab welchen Grenzen braucht ein Angebot eine Freigabe, und wer gibt frei?** *Empfehlung: Angebotswert über 10.000 € oder Nachlass über 5 %, außerdem jeder Preis
+Alle fünf **entschieden am 23.12.2026** wie empfohlen; die Begründungen bleiben als Beleg stehen.
+
+1. **Ab welchen Grenzen braucht ein Angebot eine Freigabe, und wer gibt frei?** **Entschieden am 23.12.2026: über 10.000 € Angebotswert, über 5 % Nachlass oder unter der Preisgrenze;
+   frei gibt der Administrator, mit Vier-Augen.** *Empfehlung: Angebotswert über 10.000 € oder Nachlass über 5 %, außerdem jeder Preis
    unter der Preisgrenze; Freigabe zunächst durch den Administrator, später eine Rolle Vertriebsleitung, Vier-Augen eingeschaltet.* Ohne Grenzen geht jeder Preis ohne
    zweite Prüfung hinaus; mit zu engen Grenzen wartet der Vertrieb bei jedem Angebot. Die Werte sind später ohne Programmänderung verstellbar.
-2. **Wie lange gilt ein Angebot in der Regel?** *Empfehlung: 30 Tage, je Angebot änderbar, Hinweis, wenn ein Preisblatt früher abläuft.* Kürzer schützt bei
+2. **Wie lange gilt ein Angebot in der Regel?** **Entschieden am 23.12.2026: 30 Tage, je Angebot änderbar.** *Empfehlung: 30 Tage, je Angebot änderbar, Hinweis, wenn ein Preisblatt früher abläuft.* Kürzer schützt bei
    schwankenden Materialpreisen besser, erzeugt aber mehr Verlängerungen; länger bindet an alte Preise (die rechtliche Bindung selbst ist fachkundig zu prüfen).
-3. **Wann und wie oft wird nachgefasst?** *Empfehlung: 7 Arbeitstage nach Versand beim Betreuer des Kunden, ein zweites Mal 3 Arbeitstage vor Ablauf.* Ohne feste
+3. **Wann und wie oft wird nachgefasst?** **Entschieden am 23.12.2026: 7 Arbeitstage nach Versand, ein zweites Mal 3 Arbeitstage vor Ablauf.**
+   *Empfehlung: 7 Arbeitstage nach Versand beim Betreuer des Kunden, ein zweites Mal 3 Arbeitstage vor Ablauf.* Ohne feste
    Frist bleibt Nachfassen Zufall; engere Fristen füllen die Aufgabenliste und werden weggeklickt.
-4. **Darf der Vertrieb den kalkulierten Preis selbst ändern?** *Empfehlung: ja, mit Nachlass in % oder Preis, sichtbarer Abweichung und Freigabe ab der Grenze aus
+4. **Darf der Vertrieb den kalkulierten Preis selbst ändern?** **Entschieden am 23.12.2026: ja, die Abweichung ist sichtbar und ab der Grenze freizugeben.** *Empfehlung: ja, mit Nachlass in % oder Preis, sichtbarer Abweichung und Freigabe ab der Grenze aus
    Frage 1.* Der Vertrieb bleibt verhandlungsfähig, und jede Abweichung ist belegt. Wenn nein, braucht jede Preisänderung eine neue Kalkulationsversion durch den
    Kalkulator – sauberer, aber langsamer und mit mehr Versionen.
-5. **Zeigt ein Angebot Umsatzsteuer und Endbetrag oder nur Nettopreise?** *Empfehlung: nur netto mit dem Hinweistext zur Steuer, Endbetrag als Schalter je Mandant.*
+5. **Zeigt ein Angebot Umsatzsteuer und Endbetrag oder nur Nettopreise?** **Entschieden am 23.12.2026: nur netto mit Hinweis zur Steuer.** *Empfehlung: nur netto mit dem Hinweistext zur Steuer, Endbetrag als Schalter je Mandant.*
    Das ist bei Staffelangeboten ohnehin die einzige klare Form. Mit Endbetrag muss der Steuerfall je Kunde vor dem ersten Angebot stimmen (fachkundig zu prüfen),
    und Staffelangebote bleiben trotzdem ohne Summe.

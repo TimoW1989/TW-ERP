@@ -8,7 +8,7 @@ import { Partnerwahl } from '../components/partner/Partnerwahl'
 import { Preiszeilen, Preiszeilenansicht } from '../components/preise/Preiszeilen'
 import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
-import { formatDate, formatTag } from '../lib/datum'
+import { formatDate, formatTag, isoDate } from '../lib/datum'
 import { mitFehlerfokus } from '../lib/fokus'
 import {
   createPreisliste, deletePreisliste, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, getPreiseinstellung, getPreisliste, getPreislisteAenderungen, gibFrei, leereListe, neueVersion, STAND, updatePreisliste, zieheZurueck,
@@ -16,7 +16,7 @@ import {
 } from '../lib/preise'
 import { hrefFor, type Route } from '../lib/router'
 import { bestaetige, frageText } from '../lib/rueckfrage'
-import { meldeNachWechsel } from '../lib/seitenmeldung'
+import { meldeNachWechsel, schliesseSeitenmeldung } from '../lib/seitenmeldung'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
@@ -80,6 +80,8 @@ export function PreislistePage({ nummer, version, nurAnzeigen, onOpen }: { numme
   const uebernimm = (x: Preisliste, titel: string, text: string) => {
     setL(x)
     laden(formularAus(x))
+    // „angelegt, wirkt erst nach der Freigabe“ stimmt jetzt nicht mehr.
+    schliesseSeitenmeldung()
     setMeldung({ tone: 'positive', title: titel, text })
   }
   /** Eine Aktion zur Zeit; ein zweiter Klick wartet nicht, er zählt nicht. */
@@ -104,7 +106,8 @@ export function PreislistePage({ nummer, version, nurAnzeigen, onOpen }: { numme
     if (!x) return
     if (x !== l) { setL(x); laden(formularAus(x)) }
     const vorige = x.versionen.find((v) => v.versionsnummer < x.versionsnummer && (v.stand === 'Gueltig' || v.stand === 'Kuenftig'))
-    if (!(await bestaetige({ titel: `Preisliste ${x.nummer}/${x.versionsnummer} freigeben?`, text: `Sie gilt ab ${formatDate(x.gueltigAb)}${x.gueltigBis ? ` bis ${formatDate(x.gueltigBis)}` : ''}${vorige ? ` und löst dann Version ${vorige.versionsnummer} ab` : ''}. Danach lässt sie sich nicht mehr ändern.`, aktion: 'Freigeben', ton: 'normal' }))) return
+    const vorbei = x.gueltigBis !== null && x.gueltigBis < isoDate(new Date()) ? 'Der Zeitraum ist schon vorbei: Heute gilt sie nicht. ' : ''
+    if (!(await bestaetige({ titel: `Preisliste ${x.nummer}/${x.versionsnummer} freigeben?`, text: `${vorbei}Sie gilt ab ${formatDate(x.gueltigAb)}${x.gueltigBis ? ` bis ${formatDate(x.gueltigBis)}` : ''}${vorige ? ` und löst dann Version ${vorige.versionsnummer} ab` : ''}. Danach lässt sie sich nicht mehr ändern.`, aktion: 'Freigeben', ton: 'normal' }))) return
     try {
       const frei = await gibFrei(x)
       uebernimm(frei, `Preisliste ${frei.nummer}/${frei.versionsnummer} freigegeben.`, `Gültig ab ${formatDate(frei.gueltigAb)}.`)

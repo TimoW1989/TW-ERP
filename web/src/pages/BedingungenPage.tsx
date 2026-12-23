@@ -94,13 +94,15 @@ const ladeEinstellungsverlauf = (signal: AbortSignal) => anfrage<Aenderung[]>('G
 /** Standard für den Mindestauftragswert; Kunden ohne eigenen Wert folgen ihm sofort. */
 function Mindestwertkarte({ pflegen }: { pflegen: boolean }) {
   const [e, setE] = useState<Partnereinstellung | null>(null)
-  const [text, setText] = useState('')
+  /** Eingabe; null = gesicherter Wert. So überschreibt das Laden nichts, was schon getippt ist. */
+  const [eingabe, setEingabe] = useState<string | null>(null)
+  const text = eingabe ?? (e ? betrag(e.mindestauftragswertEuro) : '')
   const [fehler, setFehler] = useState<string | null>(null)
   const [meldung, setMeldung] = useState<{ tone: Tone; title: string; text: string } | null>(null)
   const [verlauf, setVerlauf] = useState(false)
   useEffect(() => {
     const ctrl = new AbortController()
-    getPartnereinstellung(ctrl.signal).then((x) => { setE(x); setText(betrag(x.mindestauftragswertEuro)) }, (x: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Mindestauftragswert nicht geladen.', text: fehlertext(x) }) })
+    getPartnereinstellung(ctrl.signal).then(setE, (x: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Mindestauftragswert nicht geladen.', text: fehlertext(x) }) })
     return () => ctrl.abort()
   }, [])
   const sichern = async () => {
@@ -110,7 +112,7 @@ function Mindestwertkarte({ pflegen }: { pflegen: boolean }) {
     try {
       const x = await updatePartnereinstellung({ mindestauftragswertEuro: n, version: e.version })
       setE(x)
-      setText(betrag(x.mindestauftragswertEuro))
+      setEingabe(null)
       setFehler(null)
       setMeldung({ tone: 'positive', title: 'Standard gesichert.', text: 'Er gilt für alle Kunden ohne eigenen Wert.' })
     } catch (x) {
@@ -127,7 +129,7 @@ function Mindestwertkarte({ pflegen }: { pflegen: boolean }) {
         {pflegen ? (
           <form className="tw-form-row tw-bd-mindest" noValidate onSubmit={(x) => { x.preventDefault(); void sichern() }}>
             <Field id="bd-mindest" label="Standard für Kunden (netto)" unit="€" number error={fehler} hint={hint}>
-              <input id="bd-mindest" className="tw-input tw-input-end" inputMode="decimal" maxLength={15} autoComplete="off" value={text} onChange={(x) => { setText(x.target.value); setFehler(null) }} {...fieldAria('bd-mindest', fehler, hint)} />
+              <input id="bd-mindest" className="tw-input tw-input-end" inputMode="decimal" maxLength={15} autoComplete="off" value={text} onChange={(x) => { setEingabe(x.target.value); setFehler(null) }} {...fieldAria('bd-mindest', fehler, hint)} />
             </Field>
             <button type="submit" className="tw-btn" disabled={!e || text === betrag(e.mindestauftragswertEuro)}>Standard sichern</button>
           </form>

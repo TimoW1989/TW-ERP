@@ -1,6 +1,6 @@
 # Konzept Verkaufspreise (`preise`)
 
-Stand 23.12.2026. Fragen in Abschnitt 13 entschieden, Paket 1 gebaut ([Stand und Annahmen](../welle5-preise.md)). Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `preise`, Schicht 2), Leitplanken B5, B6, B7,
+Stand 23.12.2026. Fragen in Abschnitt 13 entschieden, Paket 1 gebaut (Annahmen im [Backlog](../BACKLOG.md#annahmen)). Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `preise`, Schicht 2), Leitplanken B5, B6, B7,
 B14, F7, F8, F9, F15, F16, T2, T12, Q5, Backlog 2e.12, Konzepte [Partner](partner.md), [Kalkulation Ausbau](kalkulation-ausbau.md) (6.2, 6.3),
 [Platten](plattenbearbeitung.md), [Artikelanlage](artikelanlage.md), [Automatisierung](automatisierung.md) (Zeilen 4, 16), [Angebot](angebot.md).
 
@@ -62,7 +62,7 @@ freigegebener Listen überschneiden; dann gewinnt die mit dem späteren Gültig-
 | `preise` bietet | K `IPreisvereinbarung` | Vereinbarung vorschlagen und anlegen (Aufrufer `angebot`, später `auftrag`) |
 | `preise` bietet | Ereignis `preise.liste.gueltig` | Liste freigegeben oder Gültigkeit beginnt; `angebot` schlägt daraufhin vor, offene Entwürfe neu zu bewerten |
 | `preise` nutzt | `material`: `IArtikelAuskunft`, `IHalbzeugrechner`, `IWerkstoffAuskunft` | Artikel, Preisgruppe, Dichte, Gewicht aus Maß (F9; keine eigene Formel) |
-| `preise` nutzt | `partner`: `IKundenAuskunft` | Kunde prüfen, Währung, `ersetzt_durch` auflösen |
+| `preise` nutzt | `partner`: `IKundenAuskunft` | Kunde prüfen, Währung, `ersetzt_durch` auflösen; Blätter unter der ersetzten Nummer gelten für den Nachfolger weiter |
 | `preise` nutzt optional | `dms`, `vorgang` | Original des Preisblatts; Aufgabe vor Ablauf |
 | `preise` implementiert | `IPartnerbezug`, `IArtikelverwendung`, `IDokumentobjekt`, `IObjektbezugAufloeser`, `IPartnerblattAbschnitt`, `IAufgabenquelle` | Löschschutz, Dokumente, Kundenblatt „Preise“, Aufgaben |
 | Kern (neu, Paket 1) | `Geldrundung` neben `Preis` | Cent kaufmännisch und Rundungsstufe; `kalkulation` stellt in einem späteren Paket darauf um |

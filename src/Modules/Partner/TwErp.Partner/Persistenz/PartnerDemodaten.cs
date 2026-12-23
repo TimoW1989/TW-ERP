@@ -172,6 +172,7 @@ internal sealed class PartnerDemodaten(PartnerDbContext db, INummernkreise numme
         await db.Importzuordnungen.IgnoreQueryFilters().Where(i => i.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Partner.IgnoreQueryFilters().Where(p => p.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Bedingungen.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Einstellungen.IgnoreQueryFilters().Where(e => e.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         db.ChangeTracker.Clear();
         await AnlegenAsync(mandant, ct);
         await transaktion.CommitAsync(ct);

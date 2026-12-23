@@ -669,8 +669,9 @@ fieldset.tw-nur-lesen ::placeholder { color: transparent; -webkit-text-fill-colo
 .tw-ag-zeit { width: 72px; }
 .tw-ag-herkunft { width: 88px; }
 td.tw-ag-herkunft .tw-badge { padding-inline: var(--space-1); }
-.tw-ag-lieferant { flex: 0 1 260px; }
-.tw-ag-lieferant > .tw-auswahl { flex: 1 1 auto; }
+.tw-ag-lieferant { flex: 0 1 auto; }
+/* Eigene Breite: Die Partnernummer daneben darf den Namen nicht abschneiden. */
+.tw-ag-lieferant > .tw-auswahl { flex: 0 0 205px; width: 205px; }
 .tw-ag-satz { width: 92px; }
 .tw-ag-laufsatz { width: 80px; }
 .tw-ag-kosten { width: 76px; }

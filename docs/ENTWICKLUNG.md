@@ -388,6 +388,8 @@ dotnet ef migrations add <Name> --project src/Modules/Material/TwErp.Material --
 dotnet ef migrations add <Name> --project src/Modules/Dms/TwErp.Dms --startup-project src/Modules/Dms/TwErp.Dms --context DmsDbContext --output-dir Persistenz/Migrations
 # Partner (Schema partner)
 dotnet ef migrations add <Name> --project src/Modules/Partner/TwErp.Partner --startup-project src/Modules/Partner/TwErp.Partner --context PartnerDbContext --output-dir Persistenz/Migrations
+# Belegdruck (Schema druck)
+dotnet ef migrations add <Name> --project src/Modules/Druck/TwErp.Druck --startup-project src/Modules/Druck/TwErp.Druck --context DruckDbContext --output-dir Persistenz/Migrations
 # Preise (Schema preise)
 dotnet ef migrations add <Name> --project src/Modules/Preise/TwErp.Preise --startup-project src/Modules/Preise/TwErp.Preise --context PreiseDbContext --output-dir Persistenz/Migrations
 ```
@@ -474,7 +476,8 @@ Invoke-RestMethod -Method Post http://localhost:5080/api/system/demo/zuruecksetz
 
 | Methode | Pfad | Antwort |
 |---|---|---|
-| POST | `/api/kalkulation/{id}/freigeben` | `{ version }` → Version freigegeben, die bisher freigegebene abgelöst, Ereignis `kalkulation.kalkulation.freigegeben`; Hindernisse (Artikel, Index, Altbestand) → 400 am Feld (`kalkulation.kalkulation.freigeben`) |
+| GET | `/api/kalkulation/{id}/freigabevorschau` | was „Freigeben“ einschließt: die Kalkulation und ihre noch offenen Teile von unten nach oben, je Zeile mit Hindernissen (`kalkulation.kalkulation.freigeben`) |
+| POST | `/api/kalkulation/{id}/freigeben` | `{ version, teile? }` → Version freigegeben, die bisher freigegebene abgelöst, Ereignis `kalkulation.kalkulation.freigegeben`; Hindernisse (Artikel, Index, Altbestand) → 400 am Feld. `teile` (Id und Version aus der Vorschau) gibt noch offene Teile einer Baugruppe im selben Zug mit frei; weicht der Stand ab → 409 (`kalkulation.kalkulation.freigeben`) |
 | POST | `/api/kalkulation/{id}/verwerfen` | `{ version, grund }`; nur in Arbeit (`kalkulation.kalkulation.freigeben`) |
 | POST | `/api/kalkulation/{id}/neue-version` | `{ version, grund }` → 201, Kopie aller Eingaben mit ihrem Stand; schon eine in Arbeit → 409 (`kalkulation.kalkulation.aendern`) |
 | GET | `/api/kalkulation/teile?suche=` \| `?nummer=` | Artikel als Teil oder Einsatzmaterial: Indizes, Werkstoff, Zerspanungsgruppe, Dichte, Stückgewicht, Form, Maße, Zahl der Kalkulationen |
@@ -868,9 +871,25 @@ ergibt `Vorhanden`.
 | GET | `/muster?sprache=De\|En&umfang=Kurz\|Lang\|Staffel` | PDF mit erfundenen Positionen, auf jeder Seite als Muster gekennzeichnet; wird nicht abgelegt |
 
 - **Gleiche Daten, gleiche Datei:** kein Erstellzeitpunkt im PDF, die Kennung ist aus dem Inhalt gerechnet. Das gilt bei gleicher Programmfassung; ein abgelegter Beleg wird deshalb nie neu erzeugt.
+- **Bibliothek:** PdfPig 0.1.16 (Apache-2.0), rein verwaltet, ohne Folgepakete; Umbruch, Übertrag und Kopf macht das Modul selbst. Geprüft am 23.12.2026: PDFsharp/MigraDoc ist seit 6.5.0 AGPL-3.0 oder
+  kommerziell, SkiaSharp bringt große native Bibliotheken mit, QuestPDF nennt eine eigene Lizenz (Text nicht gelesen).
+- **Gemessen** (Entwicklungsrechner, Release): 200 Positionen auf 14 Seiten in 135 ms einschließlich Zurücklesen, zehn solche Belege gleichzeitig in 543 ms bei 36 MB Spitze.
 - **Schriften:** `Schriften/*.ttf` stammen aus `@fontsource/ibm-plex-sans` (`node tools/belegschriften.mjs`, Test prüft die Gleichheit). Zeichen, die sie nicht haben, werden „?“ und als Hinweis gemeldet;
   in OVT1 lehnt der Server sie gleich ab.
 - **Ansehen:** `TWERP_BELEGPROBEN=<Ordner>` vor `dotnet test tests/TwErp.Druck.Tests` schreibt Proben als PDF. Nach Änderungen am Layout jede Seite ansehen.
+
+### Verkaufspreise (`preise`)
+
+Andere Module fragen über `IPreisAuskunft.PreisAsync`; das Ergebnis trägt Preis, Herkunft, Hinweise und Rechenweg oder den Grund, warum es keinen gibt. Regeln im [Konzept](konzepte/preise.md).
+
+| Methode | Pfad unter `/api/preise` | Antwort |
+|---|---|---|
+| GET | `/listen?suche=&kunde=` | seitenweise; Kundenfilter und Nummernsuche finden auch Blätter unter einer ersetzten Kundennummer (`preise.liste.sehen`) |
+| GET, POST, PUT, DELETE | `/listen[/{id}]`, `/listen/nummer/{nummer}`, `…/aenderungen` | Entwurf anlegen, ändern, löschen; Freigegebenes ist unveränderlich (`preise.liste.aendern`) |
+| POST | `/listen/{id}/version` | neue Version als Entwurf |
+| POST | `/listen/{id}/freigeben`, `…/zurueckziehen` | `{ version, grund? }` (`preise.liste.freigeben`) |
+| POST | `/auskunft` | `{ artikel, index?, kunde?, menge, einheit, stichtag?, preismenge? }` → Preis mit Rechenweg |
+| GET, PUT | `/einstellung` | Verhalten bei abgelaufenem Kundenblatt, Freigabe durch eine zweite Person, Vorgabe der Basis (Ändern: `preise.regel.aendern`) |
 
 ### Lizenzhinweise
 
@@ -1042,6 +1061,16 @@ Erfahrungen aus Welle 4:
 - **Zwei Fassungen desselben Bausteins** (hier `Kundenname`): eine Schnittstelle wählen und alle Aufrufer umstellen, nicht beide nebeneinander behalten.
 - **Ein Lauf je Port und Präfix, auch im selben Zweig:** Eine Testrunde neben laufenden E2E-Tests beendete deren Host und änderte ihre Daten; der Lauf war wertlos. Erst das Ende abwarten.
 - **Wackler sind oft echte Fehler:** Der eine dieser Welle war eine verschluckte Taste.
+
+Erfahrungen aus Welle 5:
+
+- **Zurücksetzen mit verstellten Einstellungen prüfen:** Der Demo-Reset ließ eine neue Tabelle aus, und kein Test merkte es, weil sie ab Werk leer ist. Vor dem Zurücksetzen in jedem neuen Modul etwas ändern,
+  danach mit einer leeren Datenbank vergleichen, Zeilen und Werte.
+- **Funde der Zweige beim Zusammenführen lösen:** „Der andere Vertrag bietet das nicht“ gilt nur im Zweig. Nach dem Merge gehören beide Seiten demselben, der es zusammenbringt.
+- **Startzeit nur im Vergleich messen:** alten und neuen Stand abwechselnd auf demselben Rechner. Ein gedrosselter Prozessor machte aus 4,6 s zeitweise 13 s, beim alten Stand genauso.
+- **Der erste Treffer einer Suche ist eine Zusage:** Tab übernimmt ihn. Wer eine Nummer tippt, muss sie vor allem anderen bekommen, auch wenn neuere Sätze dieselben Ziffern enthalten.
+- **Bildvorlagen gegen die letzte Version vergleichen, nicht nur ansehen:** Alt und neu nebeneinander zeigte, dass ein neuer Zusatz den Lieferantennamen auf „Demo …“ gekürzt hatte; einzeln betrachtet fiel es nicht auf.
+- **Das erste Zurücksetzen nach dem Start** dauert auf einem langsamen Rechner rund 10 s, danach 2–4 s. `e2e/global-setup.ts` macht es deshalb einmal vorab mit eigener Frist.
 
 ### Mehrere Arbeitskopien
 

@@ -36,6 +36,14 @@ describe('Standard des Mindestauftragswerts (OBB8)', () => {
     expect(gesendet).toEqual([{ mindestauftragswertEuro: 300, version: 4 }])
     expect(feld.value).toBe('300,00')
   })
+  it('behält, was vor der Antwort des Servers getippt ist', async () => {
+    render(mitRechten([...SEHEN, 'partner.bedingung.aendern'], <BedingungenPage />))
+    const feld = screen.getByRole<HTMLInputElement>('textbox', { name: 'Standard für Kunden (netto)' })
+    fireEvent.change(feld, { target: { value: '300' } })
+    const sichern = screen.getByRole<HTMLButtonElement>('button', { name: 'Standard sichern' })
+    await waitFor(() => expect(sichern.disabled).toBe(false))
+    expect(feld.value).toBe('300')
+  })
   it('sendet weder Leeres noch Unsinn', async () => {
     const { feld, sichern } = await zeige()
     for (const value of ['', 'viel']) {

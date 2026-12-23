@@ -26,7 +26,7 @@
     <PackageVersion Include="System.ServiceProcess.ServiceController" Version="10.0.16" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
-    <!-- Belege als PDF schreiben (Modul druck); Apache-2.0, rein verwaltet, Auswahl: docs/welle5-druck.md. -->
+    <!-- Belege als PDF schreiben (Modul druck); Apache-2.0, rein verwaltet, Auswahl: docs/ENTWICKLUNG.md „Belegdruck“. -->
     <PackageVersion Include="PdfPig" Version="0.1.16" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.4" />

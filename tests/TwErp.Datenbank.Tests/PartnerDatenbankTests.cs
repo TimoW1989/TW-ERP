@@ -628,7 +628,9 @@ public sealed class PartnerDatenbankTests(DatenbankFixture db) : IClassFixture<D
         var erste = await Suche(admin, "", "&gesperrte=true");
         Assert.Equal(Enumerable.Range(100001, 8).Select(n => $"{n}"), erste.Order(StringComparer.Ordinal));
         Assert.Equal("100009", S(await Neu(admin, new { name = "Muster Danach" }), "nummer"));
+        await Lies(await admin.PutAsJsonAsync(U("/api/partner/einstellung"), new { mindestauftragswertEuro = 333, version = 0 }), HttpStatusCode.OK);
         await Lies(await admin.PostAsync(U("/api/system/demo/zuruecksetzen"), null), HttpStatusCode.OK);
         Assert.Equal(erste, await Suche(admin, "", "&gesperrte=true"));
+        Assert.Equal(250m, (await Get(admin, "/api/partner/einstellung")).GetProperty("mindestauftragswertEuro").GetDecimal());
     }
 }
