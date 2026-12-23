@@ -103,7 +103,8 @@ public sealed record Artikelwerte(
     string? Basiseinheit, string? Lagereinheit, string? Einkaufseinheit, string? Verkaufseinheit, IReadOnlyList<Bruecke> Manuell,
     string? Farbe = null, string? Sorte = null, bool Zeichnungsteil = false, string? Zeichnungsnummer = null, string? Zeichnungsindex = null,
     Rezyklatart? Rezyklat = null, decimal? Endstaerke = null, decimal? StueckgewichtKg = null, string? Kunde = null, string? KundenSachnummer = null,
-    decimal? DickentoleranzMm = null, string? HerstellerTeilenummer = null, string? Hersteller = null);
+    decimal? DickentoleranzMm = null, string? HerstellerTeilenummer = null, string? Hersteller = null,
+    string? Zustand = null, string? Ausfuehrung = null, string? Beschichtung = null, string? Farbton = null, string? Norm = null);
 
 /// <summary>Umrechnung des Artikels: alle Brücken (manuelle zuerst), davon berechnet, und die Bezugsmassen mit Rechenweg.</summary>
 public sealed record Artikelumrechnungsergebnis(Artikelumrechnung Umrechnung, IReadOnlyList<Bruecke> Berechnet, IReadOnlyList<Bezugsmasse> Bezug, decimal DichteGcm3);
@@ -117,7 +118,11 @@ public static class Artikelregeln
     public const int TextMaxLaenge = 40;
     public const int HerstellerMaxLaenge = 80;
     public const int DublettengrundMaxLaenge = 200;
-
+    public const int ZustandMaxLaenge = 20;
+    public const int AusfuehrungMaxLaenge = 60;
+    public const int BeschichtungMaxLaenge = 60;
+    public const int FarbtonMaxLaenge = 30;
+    public const int NormMaxLaenge = 40;
 
     /// <summary>
     /// Chargenpflicht als Vorschlag: Rohstoffe und Eigenhalbzeuge ja, Halbzeuge und Fertigteile aus Kunststoff ja, aus Metall
@@ -155,6 +160,11 @@ public static class Artikelregeln
         Werkstoffregeln.Text(fehler, "kundenSachnummer", "Die Kunden-Sachnummer", w.KundenSachnummer, Vorartikelregeln.SachnummerMaxLaenge, pflicht: false);
         Werkstoffregeln.Text(fehler, "herstellerTeilenummer", "Die Hersteller-Teilenummer", w.HerstellerTeilenummer, TextMaxLaenge, pflicht: false);
         Werkstoffregeln.Text(fehler, "hersteller", "Der Hersteller", w.Hersteller, HerstellerMaxLaenge, pflicht: false);
+        Werkstoffregeln.Text(fehler, "zustand", "Der Werkstoffzustand", w.Zustand, ZustandMaxLaenge, pflicht: false);
+        Werkstoffregeln.Text(fehler, "ausfuehrung", "Die Ausführung", w.Ausfuehrung, AusfuehrungMaxLaenge, pflicht: false);
+        Werkstoffregeln.Text(fehler, "beschichtung", "Die Beschichtung", w.Beschichtung, BeschichtungMaxLaenge, pflicht: false);
+        Werkstoffregeln.Text(fehler, "farbton", "Der Farbton", w.Farbton, FarbtonMaxLaenge, pflicht: false);
+        Werkstoffregeln.Text(fehler, "norm", "Die Norm", w.Norm, NormMaxLaenge, pflicht: false);
         if (!string.IsNullOrWhiteSpace(w.Zeichnungsnummer) && Vorartikelregeln.Zeichnungsschluessel(w.Zeichnungsnummer) is null)
         {
             fehler["zeichnungsnummer"] = "Die Zeichnungsnummer braucht mindestens einen Buchstaben oder eine Ziffer.";

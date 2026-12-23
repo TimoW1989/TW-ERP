@@ -43,6 +43,7 @@ internal static class Belegfuss
             [.. spalten.Where(s => s.Length > 0)],
             logo)
         {
+            Adressen = [.. new[] { f.EMail, f.Internet }.OfType<string>()],
             Fusszeilen = [.. new[] { regel.MitKomplementaerin ? Komplementaerin(f, beleg.Sprache) : null, de ? f.Agb : f.AgbEn ?? f.Agb, zusatz }.OfType<string>()],
         };
     }

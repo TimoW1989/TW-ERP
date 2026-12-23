@@ -47,6 +47,7 @@ const SEITEN: [hash: string, pfad: RegExp][] = [
   ['charge-anzeigen/26-000006', /^StartseiteMaterialCharge anzeigen MSC326-000006$/],
   ['charge-anlegen', /^StartseiteMaterialCharge anlegen MSC1$/],
   ['verwendung/26-000003', /^StartseiteMaterialVerwendungsnachweis MB5626-000003$/],
+  ['belegangaben', /^StartseiteMaterialBelegangaben OMB1$/],
   ['partner', /^StartseitePartnerPartner ändern BP02$/],
   ['partner-anzeigen/100001', /^StartseitePartnerPartner anzeigen BP03100001$/],
   ['partner-anlegen', /^StartseitePartnerPartner anlegen BP01$/],

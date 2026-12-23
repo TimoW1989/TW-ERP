@@ -1,91 +1,113 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Angebot.Domain;
-using TwErp.Kalkulation.Contracts;
 using TwErp.Material.Contracts;
 
 namespace TwErp.Angebot.Persistenz;
 
-/// <param name="Zeilen">Zeilen unter der Bezeichnung, höchstens drei: was es ist, welcher Stand, Gewicht.</param>
-/// <param name="Fehlend">Was fehlt, z. B. „Werkstoff“; steht nur in der Oberfläche, nie im Beleg.</param>
-internal sealed record Positionsangaben(IReadOnlyList<string> Zeilen, IReadOnlyList<string> Fehlend);
-
-/// <summary>
-/// Angaben zum Artikel an der Belegposition. Die einzige Stelle, die entscheidet, was gespeichert wird, was im Beleg steht und was fehlt. Der gleichnamige
-/// Vertrag des Moduls Material mit Katalog je Artikelart und Belegart (docs/konzepte/belegangaben.md) ersetzt sie. Kosten, Lieferanten, Fremdbearbeiter und
-/// Einsatzgewicht kommen hier nie vor.
-/// </summary>
-internal interface IPositionsangaben
+/// <summary>Stand der Angaben beim Ausgeben. Folgebelege übernehmen ihn, statt den Artikel noch einmal zu fragen.</summary>
+internal sealed record GespeicherteAngaben(IReadOnlyList<string> Zeilen, IReadOnlyList<Artikelangabe> Angaben, string? Katalogstand)
 {
-    /// <summary>Schreibt den heutigen Stand aus Anfrage und Artikelstamm an die Position; spätere Änderungen dort ändern das Angebot nicht.</summary>
-    Task UebernehmenAsync(PositionEintrag p, Mappenposition quelle, CancellationToken ct);
+    private static readonly JsonSerializerOptions Format = new(JsonSerializerDefaults.Web);
 
-    /// <summary>Aus den gespeicherten Werten. Einmalkosten, Textpositionen und freien Leistungen ohne Zeichnung fehlt nichts.</summary>
-    Positionsangaben Angaben(PositionEintrag p);
+    public string AlsJson() => JsonSerializer.Serialize(this, Format);
+
+    public static GespeicherteAngaben? Aus(string? json) => json is null ? null : JsonSerializer.Deserialize<GespeicherteAngaben>(json, Format);
 }
 
-/// <summary>Zeichnungsteile und Baugruppen aus der Kalkulation.</summary>
-internal sealed class Zeichnungsteilangaben(IServiceProvider dienste) : IPositionsangaben
+/// <summary>Angaben einer Position für Beleg und Bildschirm.</summary>
+/// <param name="Unuebersetzt">Freie Texte, die auf dem englischen Beleg deutsch blieben.</param>
+internal sealed record Positionsstand(GespeicherteAngaben Angaben, IReadOnlyList<FehlendePositionsangabe> Fehlend, IReadOnlyList<string> Unuebersetzt, IReadOnlyList<Angabenabweichung> Abweichungen)
 {
-    /// <summary>Artikelart des Stamms; ihr Werkstoff steht an den Einzelteilen.</summary>
-    public const string Baugruppe = "Baugruppe";
+    public static Positionsstand Leer { get; } = Nur([]);
 
-    public async Task UebernehmenAsync(PositionEintrag p, Mappenposition quelle, CancellationToken ct)
+    public static Positionsstand Nur(IReadOnlyList<string> zeilen) => new(new(zeilen, [], null), [], [], []);
+}
+
+/// <summary>
+/// Fragt das Modul Material, was unter der Bezeichnung steht und was fehlt (docs/konzepte/belegangaben.md). Welche Angabe Pflicht ist, entscheidet nur der Katalog
+/// dort; die Position ergänzt, was am Einzelfall hängt. Kosten, Lieferanten und Fremdbearbeiter kennt der Vertrag nicht.
+/// </summary>
+internal sealed partial class Angebotsangaben(IServiceProvider dienste)
+{
+    /// <summary>Freie Position mit Zeichnung: ein Teil nach Zeichnung, über dessen Fertigung hier niemand etwas weiß.</summary>
+    private const string FreiesTeil = "fertigteil-sonstig";
+
+    private static readonly (string Angabe, string Feld)[] Uebersteuerbar = [("werkstoff", "werkstoff"), ("beschichtung", "oberflaeche"), ("plattenoberflaeche", "oberflaeche"), ("gewicht", "gewichtKg")];
+
+    /// <summary>Je Position der heutige Stand; für eine ausgegebene Version der gespeicherte.</summary>
+    public async Task<IReadOnlyDictionary<Guid, Positionsstand>> LesenAsync(AngebotEintrag a, CancellationToken ct)
     {
-        var artikel = dienste.GetService<IArtikelAuskunft>() is { } stamm && await stamm.LesenAsync([quelle.Artikel], ct) is [var gefunden, ..] ? gefunden : null;
-        var werkstoff = artikel?.Werkstoff is { } nummer && dienste.GetService<IWerkstoffAuskunft>() is { } werkstoffe
-            && await werkstoffe.LesenAsync([nummer], ct) is [var treffer, ..] ? treffer : null;
-        p.Artikelart = artikel?.Art;
-        p.Werkstoff = Kurz(Werkstofftext(quelle.Werkstoff ?? artikel?.LautZeichnung?.Werkstoff, werkstoff?.Nummer ?? artikel?.Werkstoff, werkstoff?.Bezeichnung));
-        p.Oberflaeche = Kurz(Angebotsregeln.Leer(quelle.Oberflaeche ?? artikel?.LautZeichnung?.Oberflaeche ?? artikel?.Oberflaeche));
-        p.GewichtKg = quelle.GewichtKg ?? artikel?.LautZeichnung?.GewichtKg;
+        if (a.Status != Angebotsstatus.Entwurf)
+        {
+            return a.Positionen.ToDictionary(p => p.Id, p => GespeicherteAngaben.Aus(p.Angaben) is { } damals ? new(damals, [], [], []) : OhneStamm(p, a.Englisch));
+        }
+        var stand = a.Positionen.ToDictionary(p => p.Id, p => p.Art == Angebotspositionsart.Einmalkosten ? Positionsstand.Leer : OhneStamm(p, a.Englisch));
+        var teile = a.Geordnet.Where(p => p.Art == Angebotspositionsart.Kalkulation || (p.Art == Angebotspositionsart.Frei && p.Zeichnungsnummer is not null)).ToList();
+        if (teile.Count == 0 || dienste.GetService<IPositionsangaben>() is not { } material)
+        {
+            return stand;
+        }
+        // Die zweite Hälfte fragt dasselbe ohne die Werte der Position: So zeigt der Entwurf, wo er vom Artikel abweicht.
+        var eigene = teile.Where(p => p.Artikel is not null && (p.Werkstoff is not null || p.Oberflaeche is not null || p.GewichtKg is not null)).ToList();
+        var ergebnis = await material.AngabenAsync([.. teile.Select(p => Anfrage(a, p, mitEigenen: true)), .. eigene.Select(p => Anfrage(a, p, mitEigenen: false))], ct);
+        for (var i = 0; i < teile.Count; i++)
+        {
+            var e = ergebnis[i];
+            var j = eigene.IndexOf(teile[i]);
+            stand[teile[i].Id] = new(new(e.Zeilen, e.Angaben, e.Katalogstand), e.Fehlend, e.Unuebersetzt, j < 0 ? [] : Abweichungen(teile[i], e, ergebnis[teile.Count + j]));
+        }
+        return stand;
     }
 
-    public Positionsangaben Angaben(PositionEintrag p) => p.Art == Angebotspositionsart.Einmalkosten ? new([], []) : new(Zeilen(p), Fehlend(p));
+    private static Positionsanfrage Anfrage(AngebotEintrag a, PositionEintrag p, bool mitEigenen)
+    {
+        var zeilen = a.Zeilen(p);
+        var einheit = zeilen.Count > 0 ? zeilen[0].Einheit : null;
+        return new(Belegzweck.Angebot, p.Artikel, p.ArtikelIndex)
+        {
+            Englisch = a.Englisch,
+            Vorlage = p.Artikel is null ? FreiesTeil : null,
+            Bezeichnung = Titel(a, p),
+            Partner = a.Partner,
+            Menge = zeilen is [var eine] ? eine.Menge : null,
+            Einheit = einheit,
+            Preiseinheit = einheit,
+            WerkstoffText = mitEigenen ? p.Werkstoff : null,
+            OberflaecheText = mitEigenen ? p.Oberflaeche : null,
+            GewichtKg = mitEigenen ? p.GewichtKg : null,
+            Zeichnungsnummer = p.Zeichnungsnummer,
+            KundenSachnummer = p.KundenSachnummer,
+        };
+    }
 
-    /// <summary>Ohne Zeichnungsnummer entfällt die Angabe samt Index; die Artikelnummer ist keine Zeichnung.</summary>
-    private static List<string> Zeilen(PositionEintrag p) => [.. new[]
+    public static string Titel(AngebotEintrag a, PositionEintrag p) => a.Englisch ? p.BezeichnungEn ?? p.Bezeichnung : p.Bezeichnung;
+
+    private static List<Angabenabweichung> Abweichungen(PositionEintrag p, Positionsangaben mit, Positionsangaben ohne)
+    {
+        static string? Text(Positionsangaben a, string kennung) => a.Angaben.FirstOrDefault(x => x.Kennung == kennung)?.Text;
+        bool Gesetzt(string feld) => feld switch { "werkstoff" => p.Werkstoff is not null, "oberflaeche" => p.Oberflaeche is not null, _ => p.GewichtKg is not null };
+        // Weiß der Artikel nichts, ist die Angabe an der Position keine Abweichung, sondern die einzige Quelle.
+        return [.. Uebersteuerbar.Where(u => Gesetzt(u.Feld)).Select(u => (u.Feld, Hier: Text(mit, u.Angabe), Dort: Text(ohne, u.Angabe)))
+            .Where(x => x.Hier is not null && x.Dort is not null && x.Hier != x.Dort).Select(x => new Angabenabweichung(x.Feld, x.Hier!, x.Dort!))];
+    }
+
+    /// <summary>Leistungen ohne Zeichnung, Belege aus der Zeit vor dem Katalog und der Betrieb ohne das Modul Material: was an der Position steht.</summary>
+    private static Positionsstand OhneStamm(PositionEintrag p, bool en) => Positionsstand.Nur([.. new[]
     {
         Verbinde(p.Werkstoff, p.Oberflaeche),
-        Verbinde(p.Zeichnungsnummer is { } zeichnung ? $"Zeichnung {zeichnung}{(p.ArtikelIndex is { } index ? $", Index {index}" : "")}" : null, p.KundenSachnummer is { } s ? $"Ihre Sachnummer {s}" : null),
-        p.GewichtKg is { } kg ? $"{Angebotstext.Zahl(kg)}\u00a0kg/Stk" : null,
-    }.OfType<string>()];
-
-    private static List<string> Fehlend(PositionEintrag p) => p.Art == Angebotspositionsart.Kalkulation || (p.Art == Angebotspositionsart.Frei && p.Zeichnungsnummer is not null)
-        ? [.. new[] { p.Zeichnungsnummer is null ? "Zeichnungsnummer" : null, p.Werkstoff is null && p.Artikelart != Baugruppe ? "Werkstoff" : null, p.Oberflaeche is null ? "Oberfläche" : null }.OfType<string>()]
-        : [];
-
-    /// <summary>
-    /// Kurzname und Nummer, z. B. „C45 (1.0503)“. Es gilt, was auf der Zeichnung steht: Die Nummer kommt nur dazu, wenn der Text genau diesen Werkstoff nennt
-    /// („42CrMo4+QT“, aber nicht „C45E“ zu C45). Ohne Zeichnungsangabe gilt der Stamm.
-    /// </summary>
-    internal static string? Werkstofftext(string? zeichnung, string? nummer, string? name)
-    {
-        var text = Angebotsregeln.Leer(zeichnung);
-        if (text is null)
-        {
-            return name is null || name == nummer ? nummer : $"{name} ({nummer})";
-        }
-        if (nummer is null || name is null || (Nennt(text, nummer) && Nennt(text, name)))
-        {
-            return text;
-        }
-        return Nennt(text, name) ? $"{text} ({nummer})" : string.Equals(text, nummer, StringComparison.OrdinalIgnoreCase) ? $"{name} ({nummer})" : text;
-    }
-
-    /// <summary>Als eigenes Wort, nicht als Teil eines längeren Kurznamens.</summary>
-    private static bool Nennt(string text, string wort)
-    {
-        for (var i = text.IndexOf(wort, StringComparison.OrdinalIgnoreCase); i >= 0; i = text.IndexOf(wort, i + 1, StringComparison.OrdinalIgnoreCase))
-        {
-            if ((i == 0 || !char.IsLetterOrDigit(text[i - 1])) && (i + wort.Length == text.Length || !char.IsLetterOrDigit(text[i + wort.Length])))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
+        Verbinde(p.Zeichnungsnummer is { } z ? $"{(en ? "Drawing" : "Zeichnung")} {z}{(p.ArtikelIndex is { } i ? $", {(en ? "revision" : "Index")} {i}" : "")}" : null,
+            p.KundenSachnummer is { } s ? $"{(en ? "Your part no." : "Ihre Sachnummer")} {s}" : null),
+        p.GewichtKg is { } kg ? $"{(en ? kg.ToString("#,##0.######", CultureInfo.InvariantCulture) : Angebotstext.Zahl(kg))}\u00a0kg/{(en ? "pc" : "Stk")}" : null,
+    }.OfType<string>()]);
 
     private static string? Verbinde(params string?[] teile) => teile.OfType<string>().ToList() is { Count: > 0 } l ? string.Join(" · ", l) : null;
 
-    private static string? Kurz(string? text) => Angebotsdienst.Kurz(text, Angebotsregeln.AngabeMaxLaenge);
+    /// <summary>Bis v2026.12.23 stand der Bezug von Einmalkosten nur im Text; eine neue Version löst ihn in den Verweis auf.</summary>
+    public static int? AlterBezug(string? text) => text is not null && Bezugstext().Match(text) is { Success: true } m ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : null;
+
+    [GeneratedRegex(@"^Einmalkosten zu Position ([0-9]{1,5})\z", RegexOptions.CultureInvariant)]
+    private static partial Regex Bezugstext();
 }

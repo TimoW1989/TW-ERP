@@ -18,12 +18,13 @@ internal sealed record MengenzeileEingabe(Guid? Id = null, decimal? Menge = null
 /// <param name="Id">Vorhandene Position; neue sind frei oder Text, kalkulierte kommen aus der Anfrage. Die Reihenfolge der Eingabe ist die des Belegs.</param>
 internal sealed record PositionEingabe(Guid? Id = null, Angebotspositionsart? Art = null, int? Nummer = null, string? Bezeichnung = null, string? Text = null, string? Zeichnungsnummer = null,
     string? Index = null, string? KundenSachnummer = null, int? LieferzeitAt = null, string? Preisgrund = null, IReadOnlyList<MengenzeileEingabe>? Mengen = null, string? Werkstoff = null, string? Oberflaeche = null,
-    decimal? GewichtKg = null);
+    decimal? GewichtKg = null, string? BezeichnungEn = null, bool Beistellung = false, Werkzeugeigentum? Eigentum = null);
 
 /// <param name="Kopftext">null = Vorgabetext; er folgt dann den Angaben im Kopf.</param>
 /// <param name="Version">Die zuletzt gelesene (sonst 409).</param>
 internal sealed record AngebotEingabe(int Version = 0, string? Kundenreferenz = null, DateOnly? Angebotsdatum = null, DateOnly? GueltigBis = null, string? Anschrift = null, string? Ansprechpartner = null,
-    string? AnsprechpartnerEMail = null, string? Zahlungsbedingung = null, string? Lieferbedingung = null, string? Kopftext = null, string? Fusstext = null, IReadOnlyList<PositionEingabe>? Positionen = null);
+    string? AnsprechpartnerEMail = null, string? Zahlungsbedingung = null, string? Lieferbedingung = null, string? Kopftext = null, string? Fusstext = null, IReadOnlyList<PositionEingabe>? Positionen = null,
+    string? Sprache = null, DateOnly? Anfragedatum = null);
 
 internal sealed record Versionseingabe(int Version, string? Grund = null);
 
@@ -45,9 +46,16 @@ internal sealed record MengenzeileAusgabe(Guid Id, decimal Menge, string Einheit
 /// <param name="Text">„neuere Version 3 verfügbar, Preis 18,32 → 18,90“.</param>
 internal sealed record NeuereKalkulation(int Version, string Text);
 
+/// <summary>Angabe an der Position, die vom Artikel abweicht. Leeren des Felds übernimmt den Artikel.</summary>
+/// <param name="Feld">werkstoff, oberflaeche oder gewichtKg.</param>
+internal sealed record Angabenabweichung(string Feld, string Angebot, string Stamm);
+
+/// <param name="Bezug">Einmalkosten: Position, für die sie anfallen.</param>
+/// <param name="Belegzeilen">Zeilen unter der Bezeichnung, wie sie im Beleg stehen, ohne den eigenen Text.</param>
 internal sealed record PositionAusgabe(Guid Id, int Nummer, Angebotspositionsart Art, int? Anfrageposition, string? Artikel, string? Index, string? Zeichnungsnummer, string? KundenSachnummer, string Bezeichnung,
     string? Text, int? LieferzeitAt, int? Kalkulation, int? Kalkulationsversion, string? Preisgrund, IReadOnlyList<MengenzeileAusgabe> Mengen, NeuereKalkulation? Neuer, IReadOnlyList<string> Hinweise,
-    string? Werkstoff, string? Oberflaeche, decimal? GewichtKg);
+    string? Werkstoff, string? Oberflaeche, decimal? GewichtKg, string? BezeichnungEn, bool Beistellung, Werkzeugeigentum? Eigentum, Guid? Bezug, IReadOnlyList<string> Belegzeilen,
+    IReadOnlyList<Angabenabweichung> Abweichungen);
 
 internal enum Hinweisart
 {
@@ -58,7 +66,8 @@ internal enum Hinweisart
 }
 
 /// <param name="Anfrageposition">Freigegebene Position der Anfrage, die im Angebot fehlt und sich übernehmen lässt.</param>
-internal sealed record Hinweis(Hinweisart Art, string Text, int? Anfrageposition = null);
+/// <param name="Sprungziel">Wo es sich nachtragen lässt (<c>#/…</c>).</param>
+internal sealed record Hinweis(Hinweisart Art, string Text, int? Anfrageposition = null, string? Sprungziel = null);
 
 /// <param name="Groesste">Größter Nachlass in %, null = keiner.</param>
 /// <param name="Aufschlaege">Zeilen über dem kalkulierten Preis.</param>
@@ -85,7 +94,8 @@ internal sealed record AngebotAusgabe(Guid Id, string Nummer, int Versionsnummer
     IReadOnlyList<PositionAusgabe> Positionen, Angebotssumme Summe, decimal? Steuersatz, Preisabweichung Abweichung, Freigabestand Freigabe, IReadOnlyList<Hinweis> Hinweise, Belegverweis? Beleg, bool Belegfaehig,
     string? AusgegebenVon, DateTimeOffset? AusgegebenAm, Versandweg? Versandweg,
     [property: Feldrecht(PartnerFeldrechte.AnsprechpartnerSehen)] string? Versandempfaenger,
-    string? VersendetVon, DateTimeOffset? VersendetAm, string? Aenderungsgrund, string? Verwerfungsgrund, IReadOnlyList<VersionKurz> Versionen, string ErstelltVon, DateTimeOffset GeaendertAm, int Version);
+    string? VersendetVon, DateTimeOffset? VersendetAm, string? Aenderungsgrund, string? Verwerfungsgrund, IReadOnlyList<VersionKurz> Versionen, string ErstelltVon, DateTimeOffset GeaendertAm, int Version,
+    DateOnly? Anfragedatum, string? BetreuerTelefon, string? BetreuerEMail);
 
 internal sealed record EinstellungAusgabe(int GueltigkeitTage, bool EndbetragAusweisen, decimal Steuersatz, decimal FreigabeAbWert, decimal FreigabeAbNachlass, int Version);
 

@@ -11,7 +11,7 @@ import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import {
   abweichungen, angebotsbezug, angebotskennung, ANGEBOTSSTATUS, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, getAngebot, getAngebotAenderungen, getAngebotsstamm, gibAus, holeAnfrageposition, holeKundendaten,
-  holeNeueKalkulation, meldeVersand, neueAngebotsversion, rechne, updateAngebot, VERSANDWEG, verwirfAngebot, vorschauUrl, type Angebot, type AngebotFormular, type Angebotsstamm, type Feldfehler, type Versandweg,
+  holeNeueKalkulation, meldeVersand, neueAngebotsversion, rechne, updateAngebot, VERSANDWEG, verwirfAngebot, vorschauUrl, type Angebot, type AngebotFormular, type Angebotsstamm, type Belegsprache, type Feldfehler, type Versandweg,
 } from '../lib/angebot'
 import { ApiError, fehlertext, type FehlendeAngabe } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
@@ -26,9 +26,10 @@ import { meldeNachWechsel, schliesseSeitenmeldung } from '../lib/seitenmeldung'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean; pdf?: string; fehlend?: readonly FehlendeAngabe[] }
-type Kopffeld = 'kundenreferenz' | 'angebotsdatum' | 'gueltigBis' | 'ansprechpartner' | 'ansprechpartnerEMail' | 'zahlungsbedingung' | 'lieferbedingung'
-const LEER: AngebotFormular = { kundenreferenz: '', angebotsdatum: '', gueltigBis: '', anschrift: '', ansprechpartner: '', ansprechpartnerEMail: '', zahlungsbedingung: '', lieferbedingung: '', kopftext: null, fusstext: null, positionen: [] }
+type Kopffeld = 'kundenreferenz' | 'anfragedatum' | 'angebotsdatum' | 'gueltigBis' | 'ansprechpartner' | 'ansprechpartnerEMail' | 'zahlungsbedingung' | 'lieferbedingung'
+const LEER: AngebotFormular = { sprache: 'de', anfragedatum: '', kundenreferenz: '', angebotsdatum: '', gueltigBis: '', anschrift: '', ansprechpartner: '', ansprechpartnerEMail: '', zahlungsbedingung: '', lieferbedingung: '', kopftext: null, fusstext: null, positionen: [] }
 const KEINE: readonly number[] = []
+const SPRACHEN = [{ wert: 'de', text: 'Deutsch' }, { wert: 'en', text: 'Englisch' }]
 const RECHENPAUSE_MS = 250
 const TON = { Fehlt: 'negative', Warnung: 'warning', Information: 'information' } as const
 const TITEL = { Fehlt: 'Fehlt noch', Warnung: 'Prüfen', Information: 'Hinweis' } as const
@@ -138,7 +139,7 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
     const x = await sichere()
     if (!x) return
     const fehlt = x.hinweise.filter((h) => h.art === 'Fehlt')
-    if (fehlt.length > 0) { setMeldung({ tone: 'negative', title: 'Angebot noch nicht vollständig.', text: fehlt.map((h) => h.text).join(' ') }); return }
+    if (fehlt.length > 0) { setMeldung({ tone: 'negative', title: 'Angebot noch nicht vollständig.', text: fehlt.map((h) => h.text).join(' '), fehlend: fehlt.map((h) => ({ text: h.text, sprungziel: h.sprungziel ?? null })) }); return }
     const pruefen = [...x.freigabe.gruende.map((g) => `${g}: bitte vorher absprechen`), ...x.hinweise.filter((h) => h.art === 'Warnung').map((h) => h.text)]
     if (!(await bestaetige({ titel: `Angebot ${angebotskennung(x)} ausgeben?`, text: `${x.belegfaehig ? 'Das PDF wird erzeugt und bei den Dokumenten abgelegt. ' : ''}Danach ist diese Version unveränderlich.`, aktion: 'Ausgeben', ton: 'normal', ...(pruefen.length > 0 ? { liste: { titel: 'Vorher prüfen', zeilen: pruefen } } : {}) }))) return
     try {
@@ -261,22 +262,26 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
             {nurLesen ? null : (
               <Card title="Kopf" id="card-va-kopf">
                 <div className="tw-form-grid tw-va-kopf">
-                  {feld('kundenreferenz', 'Referenz des Kunden', { max: 100 })}
+                  {feld('kundenreferenz', 'Anfragenummer des Kunden', { max: 100 })}
+                  {feld('anfragedatum', 'Anfrage vom', { type: 'date' })}
                   {feld('angebotsdatum', 'Angebotsdatum', { type: 'date', required: true })}
                   {feld('gueltigBis', 'Gültig bis', { type: 'date', required: true })}
                   {person ? feld('ansprechpartner', 'Zu Händen', { max: 100 }) : null}
+                  <Field id="va-sprache" label="Sprache des Belegs" error={fehler.sprache}>
+                    <Auswahlliste id="va-sprache" value={form.sprache} eintraege={SPRACHEN} onChange={(e) => setze({ sprache: e.target.value as Belegsprache })} />
+                  </Field>
                 </div>
               </Card>
             )}
             <Card title="Positionen" id="card-va-positionen">
-              <Angebotspositionen positionen={form.positionen} stand={zeige} gesendet={gerechnet?.gesendet ?? KEINE} stamm={stamm} fehler={fehler} waehrung={a.waehrung} nurLesen={nurLesen} preise={preise} rechnet={rechnet}
+              <Angebotspositionen positionen={form.positionen} stand={zeige} gesendet={gerechnet?.gesendet ?? KEINE} stamm={stamm} fehler={fehler} waehrung={a.waehrung} nurLesen={nurLesen} englisch={form.sprache === 'en'} preise={preise} rechnet={rechnet}
                 onAendern={(f) => { setForm((alt) => ({ ...alt, positionen: f(alt.positionen) })); setFehler((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('positionen')))) }}
                 onNeueKalkulation={(p) => void fuehreAus('Nicht übernommen.', () => 'Neue Kalkulation übernommen; Nachlässe gelten weiter.', (x) => holeNeueKalkulation(x, p))} />
             </Card>
             <Card title="Anschrift, Bedingungen und Texte" id="card-va-texte" actions={nurLesen || !(a.partner ?? a.anfrage) ? undefined : <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void fuehreAus('Kundendaten nicht übernommen.', () => 'Anschrift, Ansprechpartner und Bedingungen aus dem Kundenstamm übernommen.', holeKundendaten)}>Kundendaten neu übernehmen</button>}>
               {nurLesen ? (
                 <dl className="tw-va-angaben">
-                  {([['Anschrift', a.anschrift], ['Zu Händen', a.ansprechpartner], ['Referenz des Kunden', a.kundenreferenz], ['Angebotsdatum', formatDate(a.angebotsdatum)], ['Zahlung', a.zahlungsbedingung], ['Lieferung', a.lieferbedingung], ['Text vor den Positionen', a.kopftext], ['Text nach den Positionen', a.fusstext]] as const)
+                  {([['Anschrift', a.anschrift], ['Zu Händen', a.ansprechpartner], ['Anfragenummer des Kunden', a.kundenreferenz], ['Anfrage vom', a.anfragedatum && formatDate(a.anfragedatum)], ['Sprache des Belegs', a.sprache === 'de' ? 'Deutsch' : 'Englisch'], ['Ansprechpartner bei uns', [a.betreuer, a.betreuerTelefon, a.betreuerEMail].filter(Boolean).join(' · ')], ['Angebotsdatum', formatDate(a.angebotsdatum)], ['Zahlung', a.zahlungsbedingung], ['Lieferung', a.lieferbedingung], ['Text vor den Positionen', a.kopftext], ['Text nach den Positionen', a.fusstext]] as const)
                     .map(([label, wert]) => (wert ? <div key={label}><dt className="tw-label">{label}</dt><dd data-tag={label === 'Angebotsdatum' || undefined}>{wert}</dd></div> : null))}
                 </dl>
               ) : (
@@ -316,7 +321,7 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
                   {zeige.hinweise.map((h) => (
                     <li key={h.text} className="tw-va-punkt">
                       <StatusBadge tone={TON[h.art]}>{TITEL[h.art]}</StatusBadge>
-                      <span>{h.text}{h.anfrageposition !== null && !nurLesen ? <> <button type="button" className="tw-link" onClick={() => void fuehreAus('Nicht übernommen.', () => `Position ${h.anfrageposition ?? ''} der Anfrage übernommen.`, (x) => holeAnfrageposition(x, h.anfrageposition ?? 0))}>Übernehmen</button></> : null}</span>
+                      <span>{h.sprungziel?.startsWith('#/') ? <a className="tw-link" href={h.sprungziel}>{h.text}</a> : h.text}{h.anfrageposition !== null && !nurLesen ? <> <button type="button" className="tw-link" onClick={() => void fuehreAus('Nicht übernommen.', () => `Position ${h.anfrageposition ?? ''} der Anfrage übernommen.`, (x) => holeAnfrageposition(x, h.anfrageposition ?? 0))}>Übernehmen</button></> : null}</span>
                     </li>
                   ))}
                 </ul>

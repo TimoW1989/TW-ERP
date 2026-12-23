@@ -95,12 +95,12 @@ test.describe('zwei Bearbeiter', () => {
 
       const a = (await (await request.get(`${VA}/nummer/${nummer}`)).json()) as { id: string; version: number }
       await request.post(`${VA}/${a.id}/kundendaten`, { data: { version: a.version } })
-      await page.getByLabel('Referenz des Kunden').fill('geändert')
+      await page.getByLabel('Anfragenummer des Kunden').fill('geändert')
       await page.keyboard.press('Control+s')
       await expect(page.getByText('Nicht gesichert.')).toBeVisible()
-      await expect(page.getByLabel('Referenz des Kunden')).toHaveValue('geändert')
+      await expect(page.getByLabel('Anfragenummer des Kunden')).toHaveValue('geändert')
       await page.getByRole('button', { name: 'Neu laden' }).click()
-      await expect(page.getByLabel('Referenz des Kunden')).not.toHaveValue('geändert')
+      await expect(page.getByLabel('Anfragenummer des Kunden')).not.toHaveValue('geändert')
     } finally {
       await raeumeAngeboteWeg(request, m.nummer)
       await anfrageLoeschen(request, m.nummer)

@@ -1314,6 +1314,13 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-bv-muster .tw-card-body { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--space-3); }
 .tw-bv-muster .tw-card-body > p { margin: 0; }
 .tw-bv-rahmen { flex: 1 1 auto; width: 100%; min-height: 560px; border: 1px solid var(--line); background: var(--surface-alt); }
+/* Belegangaben (OMB1): Stufen je Angabe und Belegart, daneben die Vorschau */
+.tw-ob-raster { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--space-4); align-items: start; }
+@media (max-width: 1500px) { .tw-ob-raster { grid-template-columns: minmax(0, 1fr); } }
+.tw-ob-tabelle { min-width: 900px; }
+.tw-ob-geaendert { box-shadow: inset 3px 0 0 var(--warning); }
+.tw-ob-muster { margin: var(--space-3) 0 0; }
+.tw-ob-muster p { margin: 0; }
 .tw-bv-raster .tw-frage-formular { width: auto; max-width: none; }
 .tw-bv-raster legend { padding: 0; margin-bottom: var(--space-2); }
 .tw-bv-raster summary { margin-bottom: var(--space-2); }
@@ -1420,6 +1427,8 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-va-fehlliste { margin: 0; padding-left: var(--space-4); }
 .tw-va-body textarea.tw-input { height: auto; padding: var(--space-1) var(--space-2); resize: vertical; }
 .tw-va-body .tw-control:has(textarea) { height: auto; }
+.tw-va-mehr > .tw-va-haken { align-self: end; }
+.tw-va-belegzeilen { margin: 0 0 var(--space-1); }
 .tw-va-text { grid-column: span 2; grid-row: span 2; }
 .tw-va-hinweis { margin: 0 0 var(--space-1); color: var(--warning); }
 .tw-va-abweichung { color: var(--warning); }

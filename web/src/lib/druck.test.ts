@@ -31,7 +31,7 @@ describe('Belegvorlagen', () => {
   })
 
   it('weist ein unpassendes Logo vor dem Übertragen ab', () => {
-    const stamm = { belegarten: [], rechtsformen: [], funktionen: [], platzhalter: [], logo: { maxBytes: 1024 * 1024, maxKante: 2000 } }
+    const stamm = { belegarten: [], rechtsformen: [], funktionen: [], platzhalter: [], saetze: [], logo: { maxBytes: 1024 * 1024, maxKante: 2000 } }
     expect(logoVorpruefung({ name: 'logo.svg', size: 10 }, stamm)).toContain('PNG- oder JPEG')
     expect(logoVorpruefung({ name: 'logo.png', size: 0 }, stamm)).toContain('leer')
     expect(logoVorpruefung({ name: 'logo.JPG', size: 1024 * 1024 + 1 }, stamm)).toContain('1 MB')

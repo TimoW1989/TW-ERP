@@ -12,7 +12,7 @@ import {
   alsFormular, deleteLogo, deleteTextbaustein, DRUCKFELDER, getBriefkopf, getBriefkopfAenderungen, getDruckstamm, getTextbausteinAenderungen, getTextbausteine, logoUrl, logoVorpruefung, musterUrl, PLATZ, sichereTextbaustein, SPRACHE,
   UMFANG, updateBriefkopf, updateLogo, type Belegsprache, type Briefkopf, type Briefkopfformular, type Druckstamm, type Musterumfang, type Textbaustein, type Textplatz,
 } from '../lib/druck'
-import { mitFehlerfokus } from '../lib/fokus'
+import { fokussiereFeld, mitFehlerfokus } from '../lib/fokus'
 import { bestaetige } from '../lib/rueckfrage'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
 
@@ -123,6 +123,14 @@ export function BelegvorlagenPage() {
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
   }, [])
+  // Sprungziel aus einer Fehlermeldung (`?feld=`): einmal, sobald der Briefkopf da ist.
+  const ziel = useRef(new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('feld'))
+  const bereit = kopf !== null
+  useEffect(() => {
+    if (!bereit || !ziel.current) return
+    fokussiereFeld(`bv-${ziel.current}`)
+    ziel.current = null
+  }, [bereit])
   const vId = verlauf?.id
   const ladeVerlauf = useCallback((signal: AbortSignal) => (vId ? getTextbausteinAenderungen(vId, signal) : getBriefkopfAenderungen(signal)), [vId])
 
@@ -174,7 +182,7 @@ export function BelegvorlagenPage() {
               </div>
               <div className="tw-form-grid">
                 {mehrzeilig('zusatz', 'Zusatz im Seitenfuß', form.zusatz, 5, 1300, (w) => setze({ zusatz: w }, 'zusatz'), 'Steht unter den Angaben aus den Firmendaten')}
-                {mehrzeilig('zusatzEn', 'Zusatz für englische Belege', form.zusatzEn, 5, 1300, (w) => setze({ zusatzEn: w }, 'zusatzEn'), 'Leer: der deutsche')}
+                {mehrzeilig('zusatzEn', 'Zusatz für englische Belege', form.zusatzEn, 5, 1300, (w) => setze({ zusatzEn: w }, 'zusatzEn'), 'Nötig, sobald es einen deutschen gibt: Ohne Übersetzung gibt es keinen endgültigen englischen Beleg')}
               </div>
             </div>
           </Card>
@@ -254,7 +262,10 @@ function Textdialog({ t, stamm, onFertig, onAbbruch }: { t: Textbaustein | null;
       setSichert(false)
     }
   }
-  const platzhalter = (stamm?.platzhalter ?? []).map((p) => `{${p}}`)
+  const satz = stamm?.saetze.find((s) => s.platz === f.platz)
+  const platzhalter = satz ? [] : (stamm?.platzhalter ?? []).map((p) => `{${p}}`)
+  const werk = satz ? (f.sprache === 'De' ? satz.de : satz.en) : null
+  const texthinweis = satz ? (werk ? `Ohne Baustein steht dort: „${werk}“` : 'Ohne Baustein fehlt der Satz im Beleg') : platzhalter.length > 0 ? `Platzhalter: ${platzhalter.join(' ')}` : undefined
   return (
     <Dialog id="textbaustein" formular titel={t ? `${t.kennung} ändern` : 'Textbaustein hinzufügen'} onAbbruch={onAbbruch}>
       <form className="tw-form" noValidate onSubmit={(e) => { e.preventDefault(); void sichern() }}>
@@ -270,10 +281,10 @@ function Textdialog({ t, stamm, onFertig, onAbbruch }: { t: Textbaustein | null;
             <input id="tb-bezeichnung" className="tw-input" maxLength={100} autoComplete="off" value={f.bezeichnung} data-startfokus={t ? true : undefined} aria-required="true" onChange={(e) => setze({ bezeichnung: e.target.value })} {...fieldAria('tb-bezeichnung', fehler.bezeichnung)} />
           </Field>
           <Field id="tb-platz" label="Stelle im Beleg" required error={fehler.platz}>
-            <Auswahlliste id="tb-platz" value={f.platz} onChange={(e) => setze({ platz: e.target.value as Textplatz })} eintraege={PLAETZE} />
+            <Auswahlliste id="tb-platz" value={f.platz} onChange={(e) => { const platz = e.target.value as Textplatz; setze({ platz, ...(stamm?.saetze.some((s) => s.platz === platz) ? { vorgabe: true } : {}) }) }} eintraege={PLAETZE} />
           </Field>
-          <Field id="tb-text" label="Text" required wide error={fehler.text} hint={platzhalter.length > 0 ? `Platzhalter: ${platzhalter.join(' ')}` : undefined}>
-            <textarea id="tb-text" className="tw-input" rows={7} maxLength={4000} value={f.text} aria-required="true" onChange={(e) => setze({ text: e.target.value })} {...fieldAria('tb-text', fehler.text, platzhalter.length > 0 ? 'x' : null)} />
+          <Field id="tb-text" label="Text" required wide error={fehler.text} hint={texthinweis}>
+            <textarea id="tb-text" className="tw-input" rows={satz ? 3 : 7} maxLength={satz ? 500 : 4000} value={f.text} aria-required="true" onChange={(e) => setze({ text: e.target.value })} {...fieldAria('tb-text', fehler.text, texthinweis)} />
           </Field>
           <Partnerwahl id="tb-partner" label="Nur für Kunde" rolle="Kunde" anlegen={false} value={f.partner} error={fehler.partner} hint="Leer: für alle" onChange={(n) => setze({ partner: n })} />
         </div>

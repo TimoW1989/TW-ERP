@@ -13,7 +13,13 @@ namespace TwErp.Kernel.Data.Benutzer;
 /// <summary>Demobenutzer des Mandanten 900 (je mitgelieferte Rolle einer). Passwörter gelten nur für die Demo.</summary>
 public static class Demobenutzer
 {
-    public sealed record Eintrag(string Anmeldename, string Name, string Rolle, string Passwort);
+    public sealed record Eintrag(string Anmeldename, string Name, string Rolle, string Passwort)
+    {
+        /// <summary>Erfunden, für den Ansprechpartner auf Demobelegen.</summary>
+        public string EMail => Anmeldename[(Anmeldename.IndexOf('.', StringComparison.Ordinal) + 1)..] + "@demofirma.example";
+    }
+
+    public const string Telefon = "000 000000-12";
 
     public static IReadOnlyList<Eintrag> Alle { get; } =
     [
@@ -239,7 +245,7 @@ internal sealed class BenutzerDemodaten(BenutzerDbContext db, UserManager<Benutz
             var eintrag = await benutzer.FindByNameAsync(d.Anmeldename);
             if (eintrag is null)
             {
-                eintrag = new BenutzerEintrag { Id = Guid.NewGuid(), UserName = d.Anmeldename, Name = d.Name, Demo = true, StandardMandant = Mandant.DemoNummer };
+                eintrag = new BenutzerEintrag { Id = Guid.NewGuid(), UserName = d.Anmeldename, Name = d.Name, Telefon = Demobenutzer.Telefon, Email = d.EMail, Demo = true, StandardMandant = Mandant.DemoNummer };
                 var ergebnis = await benutzer.CreateAsync(eintrag, d.Passwort);
                 if (!ergebnis.Succeeded)
                 {
@@ -255,6 +261,7 @@ internal sealed class BenutzerDemodaten(BenutzerDbContext db, UserManager<Benutz
                 eintrag.Aktiv = true;
                 eintrag.Demo = true;
                 eintrag.Name = d.Name;
+                (eintrag.Telefon, eintrag.Email) = (Demobenutzer.Telefon, d.EMail);
                 eintrag.PasswortWechselNoetig = false;
                 eintrag.StandardMandant = Mandant.DemoNummer;
                 eintrag.LockoutEnd = null;

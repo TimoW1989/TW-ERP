@@ -18,6 +18,9 @@ public sealed class BenutzerEintrag : IdentityUser<Guid>
 {
     public string Name { get; set; } = "";
 
+    /// <summary>Durchwahl; steht mit der E-Mail auf den Belegen der Person.</summary>
+    public string? Telefon { get; set; }
+
     public bool Aktiv { get; set; } = true;
 
     /// <summary>Installationsweite Rechte: Rollen definieren, Mandanten zuordnen, alle Benutzer verwalten.</summary>
@@ -182,6 +185,7 @@ public sealed class BenutzerDbContext(DbContextOptions<BenutzerDbContext> option
             b.Property(x => x.NormalizedUserName).HasColumnName("anmeldename_normalisiert").HasMaxLength(100).IsRequired();
             b.HasIndex(x => x.NormalizedUserName).IsUnique();
             b.Property(x => x.Email).HasMaxLength(256);
+            b.Property(x => x.Telefon).HasMaxLength(40);
             b.Property(x => x.PasswordHash).HasColumnName("passwort_hash");
             b.Property(x => x.SecurityStamp).HasColumnName("sicherheitsstempel");
             b.Property(x => x.ConcurrencyStamp).HasColumnName("aenderungsstempel").IsConcurrencyToken();

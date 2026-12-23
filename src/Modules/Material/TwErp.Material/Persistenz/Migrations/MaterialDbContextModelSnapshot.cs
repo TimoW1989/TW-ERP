@@ -251,6 +251,11 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("art");
 
+                    b.Property<string>("Ausfuehrung")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("ausfuehrung");
+
                     b.Property<string>("Ausgangsartikel")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
@@ -265,6 +270,11 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasMaxLength(8)
                         .HasColumnType("character varying(8)")
                         .HasColumnName("basiseinheit");
+
+                    b.Property<string>("Beschichtung")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("beschichtung");
 
                     b.Property<string>("Bezeichnung")
                         .IsRequired()
@@ -343,6 +353,11 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("farbe");
 
+                    b.Property<string>("Farbton")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("farbton");
+
                     b.Property<string>("Form")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -361,6 +376,11 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasPrecision(14, 6)
                         .HasColumnType("numeric(14,6)")
                         .HasColumnName("gewicht_zeichnung_kg");
+
+                    b.Property<string>("Glanzgrad")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("glanzgrad");
 
                     b.Property<string>("Hersteller")
                         .HasMaxLength(80)
@@ -423,6 +443,11 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasPrecision(12, 3)
                         .HasColumnType("numeric(12,3)")
                         .HasColumnName("mass3");
+
+                    b.Property<string>("Norm")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("norm");
 
                     b.Property<string>("Nummer")
                         .IsRequired()
@@ -527,6 +552,11 @@ namespace TwErp.Material.Persistenz.Migrations
                     b.Property<bool>("Zeichnungsteil")
                         .HasColumnType("boolean")
                         .HasColumnName("zeichnungsteil");
+
+                    b.Property<string>("Zustand")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("zustand");
 
                     b.HasKey("Id")
                         .HasName("pk_artikel");
@@ -655,6 +685,113 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasDatabaseName("ix_artikel_index_artikel_id_index");
 
                     b.ToTable("artikel_index", "material");
+                });
+
+            modelBuilder.Entity("TwErp.Material.Persistenz.BelegangabeEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Angabe")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("angabe");
+
+                    b.Property<string>("Angebot")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("angebot");
+
+                    b.Property<string>("Auftragsbestaetigung")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("auftragsbestaetigung");
+
+                    b.Property<Guid>("BelegvorlageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("belegvorlage_id");
+
+                    b.Property<string>("Bestellung")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("bestellung");
+
+                    b.Property<string>("Lieferantenanfrage")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("lieferantenanfrage");
+
+                    b.Property<string>("Lieferschein")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("lieferschein");
+
+                    b.Property<string>("Rechnung")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("rechnung");
+
+                    b.Property<int>("Reihenfolge")
+                        .HasColumnType("integer")
+                        .HasColumnName("reihenfolge");
+
+                    b.HasKey("Id")
+                        .HasName("pk_belegangabe");
+
+                    b.HasIndex("BelegvorlageId", "Angabe")
+                        .IsUnique()
+                        .HasDatabaseName("ix_belegangabe_belegvorlage_id_angabe");
+
+                    b.ToTable("belegangabe", "material");
+                });
+
+            modelBuilder.Entity("TwErp.Material.Persistenz.BelegvorlageEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<string>("Vorlage")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("vorlage");
+
+                    b.HasKey("Id")
+                        .HasName("pk_belegvorlage");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_belegvorlage_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "Vorlage")
+                        .IsUnique()
+                        .HasDatabaseName("ix_belegvorlage_mandant_nummer_vorlage");
+
+                    b.ToTable("belegvorlage", "material");
                 });
 
             modelBuilder.Entity("TwErp.Material.Persistenz.ChargeEintrag", b =>
@@ -1305,6 +1442,16 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasConstraintName("fk_artikel_index_artikel_artikel_id");
                 });
 
+            modelBuilder.Entity("TwErp.Material.Persistenz.BelegangabeEintrag", b =>
+                {
+                    b.HasOne("TwErp.Material.Persistenz.BelegvorlageEintrag", null)
+                        .WithMany("Angaben")
+                        .HasForeignKey("BelegvorlageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_belegangabe_belegvorlage_belegvorlage_id");
+                });
+
             modelBuilder.Entity("TwErp.Material.Persistenz.ChargeEintrag", b =>
                 {
                     b.HasOne("TwErp.Material.Persistenz.ArtikelEintrag", null)
@@ -1398,6 +1545,11 @@ namespace TwErp.Material.Persistenz.Migrations
                     b.Navigation("Einheiten");
 
                     b.Navigation("Indizes");
+                });
+
+            modelBuilder.Entity("TwErp.Material.Persistenz.BelegvorlageEintrag", b =>
+                {
+                    b.Navigation("Angaben");
                 });
 
             modelBuilder.Entity("TwErp.Material.Persistenz.ChargeEintrag", b =>

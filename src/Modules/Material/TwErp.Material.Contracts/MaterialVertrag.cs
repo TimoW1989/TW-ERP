@@ -8,7 +8,8 @@ namespace TwErp.Material.Contracts;
 /// <param name="Art">Stahl, Edelstahl, Aluminium, Buntmetall, Guss, Kunststoff, Sonstiges.</param>
 /// <param name="DichteGcm3">Dichte in g/cm³.</param>
 /// <param name="Zerspanungsgruppe">Kennung der Schnittwerttabelle (P1 … KT) oder null.</param>
-public sealed record WerkstoffInfo(string Nummer, string Bezeichnung, string Art, decimal DichteGcm3, string? Zerspanungsgruppe, bool Gesperrt);
+public sealed record WerkstoffInfo(string Nummer, string Bezeichnung, string Art, decimal DichteGcm3, string? Zerspanungsgruppe, bool Gesperrt,
+    string? Kurzname = null, string? Norm = null, string? Werkstoffnummer = null);
 
 /// <summary>Artikel als Träger von Einheit, Werkstoff, Form und Rezyklat-Merkmal (keine Preise, Bestände, Lieferanten).</summary>
 /// <param name="Werkstoff">Werkstoffnummer oder null (Hilfsstoffe).</param>
@@ -32,6 +33,8 @@ public sealed record WerkstoffInfo(string Nummer, string Bezeichnung, string Art
 /// <param name="NenndickeMm">Nur Platte und Blech, sonst null. Beim gehobelten Zuschnitt die Dicke der Platte, nicht <paramref name="EndstaerkeMm"/>.</param>
 /// <param name="DickentoleranzMm">Standardzuschnitt: zulässige Abweichung nach oben und unten; null = nicht festgelegt.</param>
 /// <param name="Kantenausfuehrung">Standardzuschnitt: Saegerau, Gefast oder Gehobelt; null = nicht festgelegt.</param>
+/// <param name="Ausfuehrung">Stange, Rohr, Profil, Handelsware; beim Blech die Oberfläche.</param>
+/// <param name="Beschichtung">Zeichnungsteil; null = wie auf der Zeichnung (<paramref name="LautZeichnung"/>).</param>
 public sealed record ArtikelInfo(string Nummer, string Bezeichnung, string Art, string? Werkstoff, string Form,
     decimal DichteGcm3, string Rezyklat, bool Chargenpflichtig, Artikelumrechnung Umrechnung,
     string Lagereinheit, string? Einkaufseinheit, string? Verkaufseinheit, bool Gesperrt,
@@ -39,7 +42,8 @@ public sealed record ArtikelInfo(string Nummer, string Bezeichnung, string Art, 
     string Status = "Freigegeben", string? Vorlage = null, string? Kunde = null, string? KundenSachnummer = null, string? Ausgangsartikel = null,
     decimal? EndstaerkeMm = null, string? Oberflaeche = null, string? ErsetztDurch = null, Artikelmasse? Masse = null, IReadOnlyList<Artikelindexstand>? Indizes = null,
     Zeichnungsangaben? LautZeichnung = null, string? Partner = null, string? Sorte = null, string? Farbe = null, decimal? NenndickeMm = null,
-    decimal? DickentoleranzMm = null, string? Kantenausfuehrung = null);
+    decimal? DickentoleranzMm = null, string? Kantenausfuehrung = null,
+    string? Zustand = null, string? Ausfuehrung = null, string? Beschichtung = null, string? Farbton = null, string? Glanzgrad = null, string? Norm = null, string? Hersteller = null);
 
 /// <summary>Was auf der Zeichnung steht, unabhängig davon, was im Stamm zugeordnet ist.</summary>
 /// <param name="GewichtKg">Vergleichswert zum gerechneten Gewicht.</param>

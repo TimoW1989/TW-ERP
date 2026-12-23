@@ -37,7 +37,8 @@ public sealed record ArtikelEingabe(
     string? Vorlage = null, Oberflaeche? Oberflaeche = null, string? Ausgangsartikel = null, decimal? Endstaerke = null, decimal? StueckgewichtKg = null,
     string? Kunde = null, string? KundenSachnummer = null, string? ErsetztDurch = null,
     decimal? DickentoleranzMm = null, Kantenausfuehrung? Kantenausfuehrung = null, string? HerstellerTeilenummer = null,
-    string? Sperrgrund = null, string? Partner = null, string? Hersteller = null, string? Dublettengrund = null, IReadOnlyList<string>? DublettenGesehen = null);
+    string? Sperrgrund = null, string? Partner = null, string? Hersteller = null, string? Dublettengrund = null, IReadOnlyList<string>? DublettenGesehen = null,
+    string? Zustand = null, string? Ausfuehrung = null, string? Beschichtung = null, string? Farbton = null, Glanzgrad? Glanzgrad = null, string? Norm = null);
 
 /// <summary>Brücke mit Klartext: 1 Einheit = <c>EinsInBasis</c> Basiseinheit, 1 Basis = <c>BasisInEinheit</c> Einheit.</summary>
 public sealed record EinheitAusgabe(string Einheit, string Anzeige, decimal Zaehler, decimal Nenner, string Herkunft, decimal EinsInBasis, decimal BasisInEinheit, string? Rechenweg);
@@ -53,7 +54,8 @@ public sealed record ArtikelAusgabe(
     string Status, int Ziffer, string ArtBezeichnung, string? Vorlage, string? VorlageBezeichnung, string? Altnummer,
     string? Oberflaeche, string? Ausgangsartikel, decimal? Endstaerke, decimal? StueckgewichtKg, string? Kunde, string? KundenSachnummer, string? ErsetztDurch,
     bool Lagergefuehrt, decimal? DickentoleranzMm, string? Kantenausfuehrung, string? HerstellerTeilenummer, string? Sperrgrund, string? WerkstoffText,
-    string? OberflaecheText = null, decimal? GewichtZeichnungKg = null, string? Partner = null, string? Hersteller = null, string? Dublettengrund = null);
+    string? OberflaecheText = null, decimal? GewichtZeichnungKg = null, string? Partner = null, string? Hersteller = null, string? Dublettengrund = null,
+    string? Zustand = null, string? Ausfuehrung = null, string? Beschichtung = null, string? Farbton = null, string? Glanzgrad = null, string? Norm = null, Zeichnungsvorschlag? LautZeichnung = null);
 
 /// <summary>Seite der Artikelliste mit den Zählern neben den Filtern.</summary>
 public sealed record Artikelliste : Listenseite<ArtikelAusgabe>
@@ -537,6 +539,12 @@ internal static class ArtikelEndpunkte
         a.Kantenausfuehrung = e.Kantenausfuehrung?.ToString();
         a.HerstellerTeilenummer = WerkstoffEndpunkte.Leer(e.HerstellerTeilenummer);
         a.Hersteller = WerkstoffEndpunkte.Leer(e.Hersteller);
+        a.Zustand = WerkstoffEndpunkte.Leer(e.Zustand);
+        a.Ausfuehrung = WerkstoffEndpunkte.Leer(e.Ausfuehrung);
+        a.Beschichtung = WerkstoffEndpunkte.Leer(e.Beschichtung);
+        a.Farbton = WerkstoffEndpunkte.Leer(e.Farbton);
+        a.Glanzgrad = e.Glanzgrad?.ToString();
+        a.Norm = WerkstoffEndpunkte.Leer(e.Norm);
         a.Oberflaeche = form == Halbzeugform.Platte ? e.Oberflaeche?.ToString() : null;
         (a.AusgangsartikelId, a.Ausgangsartikel) = (platte?.Id, platte?.Nummer);
         a.ErsetztDurch = WerkstoffEndpunkte.Leer(e.ErsetztDurch);
@@ -652,7 +660,9 @@ internal static class ArtikelEndpunkte
             w?.Kurzname, w?.Werkstoffnummer,
             a.Status, art.Ziffer, art.Bezeichnung, a.Vorlage, Artikelvorlagen.Finde(a.Vorlage)?.Bezeichnung, a.Altnummer == a.Nummer ? null : a.Altnummer,
             a.Oberflaeche, a.Ausgangsartikel, a.Endstaerke, a.StueckgewichtKg, a.Kunde, a.KundenSachnummer, a.ErsetztDurch, Artikelarten.Lagergefuehrt(art.Art),
-            a.DickentoleranzMm, a.Kantenausfuehrung, a.HerstellerTeilenummer, a.Sperrgrund, a.WerkstoffText, a.OberflaecheText, a.GewichtZeichnungKg, a.Partner, a.Hersteller, a.Dublettengrund);
+            a.DickentoleranzMm, a.Kantenausfuehrung, a.HerstellerTeilenummer, a.Sperrgrund, a.WerkstoffText, a.OberflaecheText, a.GewichtZeichnungKg, a.Partner, a.Hersteller, a.Dublettengrund,
+            a.Zustand, a.Ausfuehrung, a.Beschichtung, a.Farbton, a.Glanzgrad, a.Norm,
+            a.WerkstoffText is null && a.OberflaecheText is null ? null : Zeichnungstext.Lesen(w?.Art == nameof(Werkstoffart.Kunststoff) ? null : a.WerkstoffText, w is null ? [] : Werkstoffangabe.Namen(w), a.OberflaecheText));
     }
 
     /// <summary>Maße kurz für Listen: „Ø 40“, „20 × 3050 × 1250“, „Ø 60 × 5“.</summary>

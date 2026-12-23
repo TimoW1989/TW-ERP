@@ -41,6 +41,13 @@ public enum Versandweg
     Persoenlich,
 }
 
+/// <summary>Wem ein bezahltes Werkzeug oder eine Vorrichtung gehört; ohne Angabe sagt das Angebot nichts dazu.</summary>
+public enum Werkzeugeigentum
+{
+    Kunde,
+    Lieferant,
+}
+
 /// <summary>Grenzen, Statusfolge und Klartexte des Angebots.</summary>
 public static class Angebotsregeln
 {
@@ -51,6 +58,7 @@ public static class Angebotsregeln
 
     public const int NummerMaxLaenge = 20;
     public const int NameMaxLaenge = 100;
+    public const int TelefonMaxLaenge = 40;
     public const int KundeMaxLaenge = 100;
     public const int ReferenzMaxLaenge = 100;
     public const int BezeichnungMaxLaenge = 200;
@@ -82,6 +90,14 @@ public static class Angebotsregeln
 
     /// <summary>Positionen zählen in Zehnerschritten, damit eine dazwischen passt.</summary>
     public const int Schritt = 10;
+
+    /// <summary>Sprachen, in denen es Belege gibt. Wer weder Deutsch noch Englisch als Belegsprache hat, bekommt den englischen.</summary>
+    public static IReadOnlyList<string> Sprachen { get; } = ["de", "en"];
+
+    public static string Belegsprache(string? kunde) => kunde is null or "de" ? "de" : "en";
+
+    /// <summary>Text einer Position, die wir nicht anbieten.</summary>
+    public static string Absage(bool englisch) => englisch ? "We do not quote this item." : "Diese Position bieten wir nicht an.";
 
     /// <summary>Letzter Tag der Gültigkeit: 12.01. + 30 Tage = 11.02.</summary>
     public static DateOnly GueltigBis(DateOnly angebotsdatum, int tage) => angebotsdatum.AddDays(tage);
@@ -130,5 +146,5 @@ public static class Angebotstext
 
     public static string Prozent(decimal wert) => Math.Round(wert, 1, MidpointRounding.AwayFromZero).ToString("0.#", De) + "\u00a0%";
 
-    public static string Tag(DateOnly tag) => tag.ToString("dd.MM.yyyy", De);
+    public static string Tag(DateOnly tag, bool englisch = false) => englisch ? tag.ToString("d MMM yyyy", CultureInfo.InvariantCulture) : tag.ToString("dd.MM.yyyy", De);
 }

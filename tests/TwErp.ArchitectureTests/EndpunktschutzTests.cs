@@ -225,7 +225,7 @@ public class BerechtigungskatalogTests
             "material.artikel.sehen", "material.artikel.anlegen", "material.artikel.aendern", "material.artikel.loeschen", "material.index.freigeben",
             "material.vorartikel.anlegen", "material.artikel.freigeben", "material.artikel.archivieren", "material.dublette.pruefen",
             "material.charge.sehen", "material.charge.anlegen", "material.charge.aendern", "material.charge.loeschen",
-            "material.zeugnis.sehen", "material.zeugnis.aendern", "material.rezyklat.pruefen",
+            "material.zeugnis.sehen", "material.zeugnis.aendern", "material.rezyklat.pruefen", "material.belegangabe.aendern",
             "partner.stamm.sehen", "partner.ansprechpartner.sehen",
             "preise.liste.sehen", "angebot.angebot.sehen",
             "vorgang.aufgabe.sehen", "vorgang.aufgabe.bearbeiten", "system.mengeneinheit.sehen", "system.mengeneinheit.aendern"] },

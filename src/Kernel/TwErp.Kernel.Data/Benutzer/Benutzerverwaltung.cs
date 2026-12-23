@@ -28,7 +28,8 @@ public sealed record BenutzerAntwort(
     DateTimeOffset? LetzteAnmeldung,
     string? StandardMandant,
     IReadOnlyList<MandantZuordnung> Mandanten,
-    int Version);
+    int Version,
+    string? Telefon);
 
 public sealed record MandantRollenEingabe(string? Nummer, IReadOnlyList<Guid>? Rollen);
 
@@ -42,7 +43,8 @@ public sealed record BenutzerEingabe(
     bool Systemverwalter = false,
     string? StandardMandant = null,
     IReadOnlyList<MandantRollenEingabe>? Mandanten = null,
-    int Version = 0);
+    int Version = 0,
+    string? Telefon = null);
 
 public sealed record PasswortSetzen(string? Passwort);
 
@@ -149,6 +151,7 @@ public sealed class Benutzerverwaltung(
             UserName = e.Anmeldename!.Trim(),
             Name = e.Name!.Trim(),
             Email = Leer(e.Email),
+            Telefon = Leer(e.Telefon),
             Aktiv = e.Aktiv,
             Systemverwalter = e.Systemverwalter,
             PasswortWechselNoetig = true,
@@ -203,6 +206,7 @@ public sealed class Benutzerverwaltung(
         }
         eintrag.Name = e.Name!.Trim();
         eintrag.Email = Leer(e.Email);
+        eintrag.Telefon = Leer(e.Telefon);
         eintrag.Aktiv = e.Aktiv;
         eintrag.Systemverwalter = e.Systemverwalter;
         eintrag.StandardMandant = StandardMandant(e.StandardMandant, soll);
@@ -467,6 +471,10 @@ public sealed class Benutzerverwaltung(
         {
             fehler["name"] = "Name angeben.";
         }
+        if (Leer(e.Telefon)?.Length > 40)
+        {
+            fehler["telefon"] = "Höchstens 40 Zeichen.";
+        }
         if (neu && string.IsNullOrEmpty(e.Startpasswort))
         {
             fehler["startpasswort"] = "Startpasswort angeben; der Benutzer ändert es bei der ersten Anmeldung.";
@@ -588,7 +596,7 @@ public sealed class Benutzerverwaltung(
         b.PasswortWechselNoetig, b.LetzteAnmeldung, b.StandardMandant,
         [.. b.Mandanten.OrderBy(m => m.MandantNummer, StringComparer.Ordinal).Select(m => new MandantZuordnung(m.MandantNummer,
             [.. b.Rollen.Where(r => r.MandantNummer == m.MandantNummer).Select(r => new RolleKurz(r.RolleId, r.Rolle?.Name ?? "")).OrderBy(r => r.Name, StringComparer.CurrentCulture)]))],
-        b.Version);
+        b.Version, b.Telefon);
 
     private async Task EreignisAsync(string art, BenutzerEintrag b, CancellationToken ct)
     {

@@ -21,6 +21,8 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
 
     public DbSet<EinstellungEintrag> Einstellungen => Set<EinstellungEintrag>();
 
+    public DbSet<BelegvorlageEintrag> Belegvorlagen => Set<BelegvorlageEintrag>();
+
     public DbSet<ChargeEintrag> Chargen => Set<ChargeEintrag>();
 
     public DbSet<ChargenbezugEintrag> Chargenbezuege => Set<ChargenbezugEintrag>();
@@ -106,6 +108,12 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
             a.Property(x => x.Kantenausfuehrung).HasMaxLength(12);
             a.Property(x => x.HerstellerTeilenummer).HasMaxLength(Artikelregeln.TextMaxLaenge);
             a.Property(x => x.Hersteller).HasMaxLength(Artikelregeln.HerstellerMaxLaenge);
+            a.Property(x => x.Zustand).HasMaxLength(Artikelregeln.ZustandMaxLaenge);
+            a.Property(x => x.Ausfuehrung).HasMaxLength(Artikelregeln.AusfuehrungMaxLaenge);
+            a.Property(x => x.Beschichtung).HasMaxLength(Artikelregeln.BeschichtungMaxLaenge);
+            a.Property(x => x.Farbton).HasMaxLength(Artikelregeln.FarbtonMaxLaenge);
+            a.Property(x => x.Glanzgrad).HasMaxLength(20);
+            a.Property(x => x.Norm).HasMaxLength(Artikelregeln.NormMaxLaenge);
             a.Property(x => x.Dublettengrund).HasMaxLength(Dublettensuche.GrundspalteMaxLaenge);
             a.Property(x => x.Dublettenabdruck).HasMaxLength(32).IsRequired();
             // Mögliche Dubletten zu einem Artikel: teilen mindestens einen Schlüssel. Ohne fastupdate: Dessen Warteliste läse jede Suche ganz.
@@ -190,6 +198,30 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
             d.HasOne<ArtikelEintrag>().WithMany().HasForeignKey(x => x.ArtikelB).OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<BelegvorlageEintrag>(b =>
+        {
+            b.ToTable("belegvorlage");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.MandantNummer, x.Vorlage }).IsUnique();
+            b.Property(x => x.Vorlage).HasMaxLength(20).IsRequired();
+            b.Property(x => x.Version).IsConcurrencyToken();
+            b.HasMany(x => x.Angaben).WithOne().HasForeignKey(x => x.BelegvorlageId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<BelegangabeEintrag>(b =>
+        {
+            b.ToTable("belegangabe");
+            b.HasKey(x => x.Id);
+            // Schlüssel vergibt die Anwendung: Neue Zeilen an einer geladenen Vorlage sind sonst für EF geänderte.
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.HasIndex(x => new { x.BelegvorlageId, x.Angabe }).IsUnique();
+            b.Property(x => x.Angabe).HasMaxLength(30).IsRequired();
+            b.Property(x => x.Lieferantenanfrage).HasConversion<string>().HasMaxLength(12);
+            b.Property(x => x.Bestellung).HasConversion<string>().HasMaxLength(12);
+            b.Property(x => x.Angebot).HasConversion<string>().HasMaxLength(12);
+            b.Property(x => x.Auftragsbestaetigung).HasConversion<string>().HasMaxLength(12);
+            b.Property(x => x.Lieferschein).HasConversion<string>().HasMaxLength(12);
+            b.Property(x => x.Rechnung).HasConversion<string>().HasMaxLength(12);
+        });
         modelBuilder.Entity<EinstellungEintrag>(e =>
         {
             e.ToTable("einstellung");

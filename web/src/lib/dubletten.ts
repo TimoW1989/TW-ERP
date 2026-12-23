@@ -73,9 +73,10 @@ type Feld = (typeof WERTFELDER)[number] | 'hersteller' | 'bezeichnung' | 'mass1'
 const NAMEN: Readonly<Record<Feld, string>> = {
   bezeichnung: 'Bezeichnung', werkstoff: 'Werkstoff', sorte: 'Sorte', farbe: 'Farbe', mass1: 'Maß 1', mass2: 'Maß 2', mass3: 'Maß 3', laenge: 'Länge', breite: 'Breite', dichteGcm3: 'Dichte', ausgangsartikel: 'Ausgangsplatte', endstaerke: 'Endstärke', dickentoleranzMm: 'Dickentoleranz',
   hersteller: 'Hersteller', herstellerTeilenummer: 'Hersteller-Teilenummer', zeichnungsnummer: 'Zeichnungsnummer', kunde: 'Kunde', kundenSachnummer: 'Kunden-Sachnummer', stueckgewichtKg: 'Stückgewicht',
+  zustand: 'Zustand', ausfuehrung: 'Ausführung', beschichtung: 'Beschichtung', farbton: 'Farbton', glanzgrad: 'Glanzgrad', norm: 'Norm',
 }
 /** Was den vorhandenen Artikel ergänzen darf, ohne ihn zu einem anderen zu machen. */
-const ERGAENZBAR: readonly Feld[] = ['hersteller', 'herstellerTeilenummer', 'kundenSachnummer', 'stueckgewichtKg', 'dichteGcm3', 'dickentoleranzMm']
+const ERGAENZBAR: readonly Feld[] = ['norm', 'beschichtung', 'farbton', 'glanzgrad', 'hersteller', 'herstellerTeilenummer', 'kundenSachnummer', 'stueckgewichtKg', 'dichteGcm3', 'dickentoleranzMm']
 const gleich = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
 /** Vergleich der mitgebrachten Eingaben mit dem Artikel: was dort leer ist und ergänzt werden darf, was anders lautet und welcher Index fehlt. */

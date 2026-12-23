@@ -292,7 +292,7 @@ public sealed class DruckDatenbankTests(DatenbankFixture db) : IClassFixture<Dat
         await using var host = db.Factory.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.RemoveAll<IDokumentobjekt>().AddScoped<IDokumentobjekt, Testangebot>()));
         using var c = host.Als(Systemrollen.Administrator);
         var objekt = new Objektbezug("angebot", "Angebot", "A-1001");
-        var beleg = new Beleg(Belegart.Angebot, "A-1001", new(2026, 3, 5)) { Anschrift = ["Kunde GmbH"], Positionen = [new("10", "Halterung", [], [])] };
+        var beleg = new Beleg(Belegart.Angebot, "A-1001", new(2026, 3, 5)) { Anschrift = ["Kunde GmbH"], Positionen = [new("10", "Halterung", [], [])], Konditionen = new() { Zahlung = "30 Tage netto", Lieferung = "FCA Musterstadt, einschließlich Verpackung" } };
 
         async Task<Druckergebnis> Drucken(Beleg b)
         {

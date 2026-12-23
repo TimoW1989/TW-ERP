@@ -56,10 +56,13 @@ public sealed class AufbauTests
     [Fact]
     public void Staffelangebot_hat_weder_Summe_noch_Uebertrag()
     {
-        var beleg = Belege.Angebot([.. Enumerable.Range(1, 60).Select(i => Belege.Position(i, "Teil", Belege.Zeile(10, 2), Belege.Zeile(100, 1.5m, lieferzeit: "2 Wochen")))], summe: false);
+        var beleg = Belege.Angebot([.. Enumerable.Range(1, 60).Select(i => Belege.Position(i, "Teil", Belege.Zeile(10, 2), Belege.Zeile(100, 1.5m)) with { Lieferzeit = new(i) })], summe: false);
         var texte = Belege.Anordnen(beleg).Seiten.SelectMany(Belege.Texte).ToList();
         Assert.DoesNotContain("Übertrag", texte);
-        Assert.Equal(60, texte.Count(t => t == "Lieferzeit: 2 Wochen"));
+        Assert.Equal(60, texte.Count(t => t.StartsWith("Lieferzeit: ", StringComparison.Ordinal) && t.EndsWith(" ab Auftragsbestätigung", StringComparison.Ordinal)));
+        Assert.Equal(60, texte.Count(t => t == "Mengen zur Wahl"));
+        Assert.Contains(texte, t => t.StartsWith("Keine Gesamtsumme, weil", StringComparison.Ordinal));
+        Assert.Contains(texte, t => t.Contains("nächstkleineren angebotenen Menge", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -78,8 +81,12 @@ public sealed class AufbauTests
         var beleg = Belege.Angebot([Belege.Position(10, "A", Belege.Zeile(1, 100)), Belege.Position(20, "B", Belege.Zeile(1, 90)) with { Art = Positionsart.Alternative, AlternativeZu = "10" }, Belege.Position(30, "C", Belege.Zeile(1, 5)) with { Art = Positionsart.Optional }]);
         Assert.Empty(Belegpruefung.Pruefe(beleg));
         var texte = string.Join(' ', Belege.Texte(Belege.Anordnen(beleg).Seiten[0]));
-        Assert.Contains("Alternative zu Position 10, nicht", texte, StringComparison.Ordinal);
-        Assert.Contains("Optional, nicht in der Summe", texte, StringComparison.Ordinal);
+        Assert.Contains("20 Alternative zu Pos. 10 1\u00A0Stk", texte, StringComparison.Ordinal);
+        Assert.True(texte.IndexOf("Alternative zu Pos. 10", StringComparison.Ordinal) < texte.IndexOf(" B ", StringComparison.Ordinal));
+        Assert.Contains("(90,00\u00A0€)", texte, StringComparison.Ordinal);
+        Assert.Contains("(5,00\u00A0€)", texte, StringComparison.Ordinal);
+        Assert.Contains("Auf Wunsch", texte, StringComparison.Ordinal);
+        Assert.Contains("nicht in der Summe", texte, StringComparison.Ordinal);
         Assert.Contains("112,50\u00A0€", texte, StringComparison.Ordinal);
     }
 
@@ -130,7 +137,7 @@ public sealed class AufbauTests
         var zufall = new Random(saat);
         string Text(int woerter) => string.Join(' ', Enumerable.Range(0, woerter).Select(_ => new string((char)('a' + zufall.Next(26)), zufall.Next(1, 30)))) + (text ?? "").Replace('\n', ' ');
         var beleg = Belege.Angebot([.. Enumerable.Range(1, (positionen % 70) + 1).Select(i => new Belegposition($"{i}", "P" + Text(zufall.Next(1, zufall.Next(10) == 0 ? 300 : 20)),
-            [.. Enumerable.Range(0, zufall.Next(4)).Select(_ => Text(zufall.Next(1, 9)))], [.. Enumerable.Range(0, zufall.Next(2)).Select(_ => Belege.Zeile(zufall.Next(1, 99999), zufall.Next(1, 9999999) / 100m, 100, lieferzeit: zufall.Next(2) == 0 ? "3 Wochen" : null))]))])
+            [.. Enumerable.Range(0, zufall.Next(4)).Select(_ => Text(zufall.Next(1, 9)))], [.. Enumerable.Range(0, zufall.Next(2)).Select(_ => Belege.Zeile(zufall.Next(1, 99999), zufall.Next(1, 9999999) / 100m, 100))]) { Lieferzeit = zufall.Next(2) == 0 ? new(zufall.Next(99), Lieferbeginn.Materialeingang) : null })])
         with
         {
             Kopftext = string.Join('\n', Enumerable.Range(0, kopfzeilen % 90).Select(_ => Text(zufall.Next(0, 25)))),

@@ -35,6 +35,9 @@ internal sealed class AngebotDbContext(DbContextOptions<AngebotDbContext> option
             a.HasIndex(x => new { x.MandantNummer, x.Status, x.GueltigBis });
             a.Ignore(x => x.Kennung);
             a.Ignore(x => x.Geordnet);
+            a.Ignore(x => x.Englisch);
+            a.Property(x => x.BetreuerTelefon).HasMaxLength(Angebotsregeln.TelefonMaxLaenge);
+            a.Property(x => x.BetreuerEMail).HasMaxLength(256);
             a.Property(x => x.Nummer).HasMaxLength(Angebotsregeln.NummerMaxLaenge).IsRequired();
             a.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             a.Property(x => x.Partner).HasMaxLength(Angebotsregeln.NummerMaxLaenge);
@@ -85,6 +88,9 @@ internal sealed class AngebotDbContext(DbContextOptions<AngebotDbContext> option
             p.Property(x => x.Zeichnungsnummer).HasMaxLength(Angebotsregeln.SchluesselMaxLaenge);
             p.Property(x => x.KundenSachnummer).HasMaxLength(Angebotsregeln.SchluesselMaxLaenge);
             p.Property(x => x.Bezeichnung).HasMaxLength(Angebotsregeln.BezeichnungMaxLaenge).IsRequired();
+            p.Property(x => x.BezeichnungEn).HasMaxLength(Angebotsregeln.BezeichnungMaxLaenge);
+            p.Property(x => x.Angaben).HasColumnType("jsonb");
+            p.Property(x => x.Eigentum).HasConversion<string>().HasMaxLength(20);
             p.Property(x => x.Artikelart).HasMaxLength(Angebotsregeln.SchluesselMaxLaenge);
             p.Property(x => x.Werkstoff).HasMaxLength(Angebotsregeln.AngabeMaxLaenge);
             p.Property(x => x.Oberflaeche).HasMaxLength(Angebotsregeln.AngabeMaxLaenge);

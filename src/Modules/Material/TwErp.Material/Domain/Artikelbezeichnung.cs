@@ -37,7 +37,7 @@ public static class Artikelbezeichnung
         {
             Artikelart.Rohstoff => werkstoff is null && Text(a.Farbe) is null ? null : [Rohstoffwort(a), werkstoff, zusatz],
             Artikelart.Standardzuschnitt => werkstoff is not null && (a.Endstaerke ?? m.Mass1) is { } dicke && m is { Laenge: { } l, Breite: { } b }
-                ? ["Zuschnitt", werkstoff, zusatz, $"{Z(dicke)} × {Z(l)} × {Z(b)}", Pressblank(a)]
+                ? ["Zuschnitt", werkstoff, zusatz, $"{Z(l)} × {Z(b)} × {Z(dicke)}", Pressblank(a)]
                 : null,
             Artikelart.Halbzeug or Artikelart.Eigenhalbzeug when werkstoff is not null => Halbzeugteile(a, werkstoff, zusatz),
             _ => null,

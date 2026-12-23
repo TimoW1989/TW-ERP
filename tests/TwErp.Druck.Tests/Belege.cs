@@ -12,8 +12,8 @@ internal static class Belege
 
     public static Briefkopf Kopf { get; } = new("Testfirma GmbH", "Testfirma · Weg 1 · 12345 Ort", "Zeile unter dem Namen", ["Testfirma GmbH\nWeg 1", "Telefon 1", "Bank"], null);
 
-    public static Mengenzeile Zeile(decimal menge, decimal preis, decimal preismenge = 1, string einheit = "STK", string? lieferzeit = null) =>
-        new(new(menge, einheit), new(preis, preismenge, einheit), decimal.Round(menge * preis / preismenge, 2, MidpointRounding.AwayFromZero), lieferzeit);
+    public static Mengenzeile Zeile(decimal menge, decimal preis, decimal preismenge = 1, string einheit = "STK") =>
+        new(new(menge, einheit), new(preis, preismenge, einheit), decimal.Round(menge * preis / preismenge, 2, MidpointRounding.AwayFromZero));
 
     public static Belegposition Position(int nummer, string bezeichnung, params Mengenzeile[] mengen) => new($"{nummer}", bezeichnung, [], mengen);
 
@@ -24,13 +24,14 @@ internal static class Belege
         {
             Anschrift = ["Kunde GmbH", "Straße 5", "54321 Ort"],
             Positionen = positionen,
+            Konditionen = new() { Zahlung = "Vorkasse", Lieferung = "Frei Haus einschließlich Verpackung" },
             Summe = summe ? [new("Summe der Positionen", netto, Summenart.Positionen), new("Fracht", 12.5m), new("Nettosumme", netto + 12.5m, Summenart.Ergebnis)] : [],
         };
     }
 
     public static Beleg Viele(int anzahl) => Angebot([.. Enumerable.Range(1, anzahl).Select(i => Position(i * 10, $"Teil {i} mit einer Bezeichnung, die über mehr als eine Zeile läuft", Zeile(i, 3.17m)) with { Unterzeilen = [$"Zeichnung Z-{i:0000}, Index A"] })]);
 
-    public static (IReadOnlyList<IReadOnlyList<Element>> Seiten, string Titel, IReadOnlyList<string> Hinweise) Anordnen(Beleg b, Briefkopf? kopf = null, bool demo = false) => Belegaufbau.Anordnen(b, kopf ?? Kopf, OhneEinheiten, demo);
+    public static (IReadOnlyList<IReadOnlyList<Element>> Seiten, string Titel, IReadOnlyList<string> Hinweise) Anordnen(Beleg b, Briefkopf? kopf = null, bool demo = false) => Belegaufbau.Anordnen(b, kopf ?? Kopf, OhneEinheiten, demo, Konditionenregel.Erzeugen(b, []).Zusatz);
 
     public static Absender Absender { get; } = new(
         new()
@@ -44,6 +45,7 @@ internal static class Belege
             Registernummer = "HRB 1",
             Vertretung = [new("Alex", "Beispiel", Funktion.Geschaeftsfuehrung)],
             Agb = "Es gelten unsere AGB.",
+            AgbEn = "Our terms apply.",
         }, [], new(Kopfzeilen: "Zeile unter dem Namen"), null);
 
     public static byte[] Pdf(Beleg b, Absender? absender = null, bool demo = false)

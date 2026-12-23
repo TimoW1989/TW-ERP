@@ -6,7 +6,11 @@ namespace TwErp.Angebot.Demo;
 internal sealed record Demomenge(decimal Menge, int Preiseinheit, decimal Preis);
 
 internal sealed record Demoposition(string Bezeichnung, string? Zeichnung, string? Index, string? Sachnummer, string? Text, int? LieferzeitAt, IReadOnlyList<Demomenge> Mengen,
-    string? Werkstoff = null, string? Oberflaeche = null, decimal? GewichtKg = null);
+    string? Werkstoff = null, string? Oberflaeche = null, decimal? GewichtKg = null)
+{
+    /// <summary>Einmalkosten: laufende Nummer der Position, für die sie anfallen.</summary>
+    public int? Zu { get; init; }
+}
 
 internal sealed record Demoangebot(string Nummer, string Referenz, IReadOnlyList<Demoposition> Positionen);
 
@@ -24,7 +28,7 @@ internal static class Demostamm
         [
             new("Distanzbuchse", "DEMO-1001", "B", "K-10-1001", null, 15, [new(50, 1, 18.32m)], "C45 (1.0503)", "brüniert", 0.15m),
             new("Halteplatte", "DEMO-1002", "A", "K-10-1002", "Freimaßtoleranzen nach Zeichnung.", 15, [new(500, 100, 313.27m)], "EN AW-6082 (3.2315)", "natur, entgratet", 0.064m),
-            new("Vorrichtung zum Bohren", null, null, null, "Einmalkosten zu Position 20", null, [new(1, 1, 450.00m)]),
+            new("Vorrichtung zum Bohren", null, null, null, null, null, [new(1, 1, 450.00m)]) { Zu = 20 },
         ]),
         new("2000002", "Demo-Anfrage 4712",
         [

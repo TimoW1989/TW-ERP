@@ -18,7 +18,7 @@ internal sealed class WerkstoffAuskunft(MaterialDbContext db) : IWerkstoffAuskun
     public async Task<WerkstoffInfo?> AusTextAsync(string text, CancellationToken ct = default) =>
         Werkstofftext.Vorschlagen(text, await db.Werkstoffe.AsNoTracking().OrderBy(w => w.Nummer).ToListAsync(ct), Werkstoffangabe.Namen) is [var w, ..] ? Info(w) : null;
 
-    private static WerkstoffInfo Info(WerkstoffEintrag w) => new(w.Nummer, w.Bezeichnung, w.Art, w.DichteGcm3, w.Zerspanungsgruppe, w.Gesperrt);
+    private static WerkstoffInfo Info(WerkstoffEintrag w) => new(w.Nummer, w.Bezeichnung, w.Art, w.DichteGcm3, w.Zerspanungsgruppe, w.Gesperrt, w.Kurzname, w.Norm, w.Werkstoffnummer);
 }
 
 /// <summary>Vertrag <see cref="IArtikelAuskunft"/> für andere Module (später Materialposition der Kalkulation, BL 8).</summary>
@@ -68,7 +68,8 @@ internal sealed class ArtikelAuskunft(MaterialDbContext db) : IArtikelAuskunft
                 new Artikelmasse(a.Mass1, a.Mass2, a.Mass3, a.Laenge, a.Breite),
                 [.. a.Indizes.OrderByDescending(i => i.ErstelltAm).ThenByDescending(i => i.Index, StringComparer.Ordinal).Select(i => new Artikelindexstand(i.Index, i.Status.ToString()))],
                 new Zeichnungsangaben(a.WerkstoffText, a.OberflaecheText, a.GewichtZeichnungKg), a.Partner,
-                a.Sorte, a.Farbe, a.Form is nameof(Halbzeugform.Platte) or nameof(Halbzeugform.Blech) ? a.Mass1 : null, a.DickentoleranzMm, a.Kantenausfuehrung);
+                a.Sorte, a.Farbe, a.Form is nameof(Halbzeugform.Platte) or nameof(Halbzeugform.Blech) ? a.Mass1 : null, a.DickentoleranzMm, a.Kantenausfuehrung,
+                a.Zustand, a.Ausfuehrung, a.Beschichtung, a.Farbton, a.Glanzgrad, a.Norm, a.Hersteller);
         })];
     }
 }

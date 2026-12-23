@@ -39,7 +39,7 @@ internal static class Dublettensuche
             Enum.Parse<Rezyklatart>(a.Rezyklat), a.Oberflaeche is null ? null : Enum.Parse<Oberflaeche>(a.Oberflaeche), a.Endstaerke,
             form == Halbzeugform.Profil && a.Einheiten.FirstOrDefault(x => x.Einheit == "M") is { Zaehler: > 0 } m ? decimal.Round(m.Nenner / m.Zaehler, 6) : null,
             a.DickentoleranzMm, a.Kantenausfuehrung is null ? null : Enum.Parse<Kantenausfuehrung>(a.Kantenausfuehrung), a.Hersteller, a.HerstellerTeilenummer, a.Zeichnungsnummer, a.Partner, a.KundeSchluessel,
-            [.. a.Indizes.Select(i => i.Index)]);
+            [.. a.Indizes.Select(i => i.Index)], a.Zustand, a.Ausfuehrung);
     }
 
     /// <summary>Merkmale einer noch nicht gesicherten Eingabe, auch wenn Felder fehlen.</summary>
@@ -50,7 +50,7 @@ internal static class Dublettensuche
             e.Rezyklat ?? Rezyklatart.Neuware, form == Halbzeugform.Platte ? e.Oberflaeche : null, e.Endstaerke,
             form == Halbzeugform.Profil && e.Einheiten?.FirstOrDefault(b => Einheiten.Finde(b.Einheit)?.Kennung == "M") is { Zaehler: > 0 } m ? decimal.Round(m.Nenner / m.Zaehler, 6) : null,
             e.DickentoleranzMm, e.Kantenausfuehrung, e.Hersteller, e.HerstellerTeilenummer, e.Zeichnungsnummer, WerkstoffEndpunkte.Leer(e.Partner), Vorartikelregeln.Kundenschluessel(e.Kunde),
-            WerkstoffEndpunkte.Leer(e.Zeichnungsindex) is { } index ? [index] : null);
+            WerkstoffEndpunkte.Leer(e.Zeichnungsindex) is { } index ? [index] : null, e.Zustand, e.Ausfuehrung);
     }
 
     private static IReadOnlyList<string>? Namen(WerkstoffEintrag? w) =>

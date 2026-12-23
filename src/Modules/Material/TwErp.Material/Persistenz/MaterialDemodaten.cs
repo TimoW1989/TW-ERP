@@ -212,7 +212,28 @@ internal sealed partial class MaterialDemodaten(MaterialDbContext db, IZaehleinh
             a.WerkstoffText = Demostamm.Werkstofftexte.GetValueOrDefault(a.Nummer);
             await db.SaveChangesAsync(ct);
         }
+        await BelegfelderAsync(mandant, ct);
         await ChargenAsync(mandant, ct);
+    }
+
+    /// <summary>Demoartikel aus der Zeit vor den Belegangaben bekommen ihre Werte nachgetragen, solange sie niemand geändert hat.</summary>
+    private async Task BelegfelderAsync(string mandant, CancellationToken ct)
+    {
+        var nummern = Demostamm.Artikel.Select(e => e.Nummer).ToList();
+        var artikel = await db.Artikel.IgnoreQueryFilters()
+            .Where(a => a.MandantNummer == mandant && nummern.Contains(a.Nummer) && a.Version == 1 && a.Zustand == null && a.Ausfuehrung == null && a.Beschichtung == null && a.Glanzgrad == null && a.Norm == null)
+            .ToListAsync(ct);
+        foreach (var a in artikel)
+        {
+            var e = Demostamm.Artikel.First(x => x.Nummer == a.Nummer);
+            (a.Zustand, a.Ausfuehrung, a.Beschichtung, a.Farbton, a.Glanzgrad, a.Norm) = (e.Zustand, e.Ausfuehrung, e.Beschichtung, e.Farbton, e.Glanzgrad?.ToString(), e.Norm);
+            if (a.Vorlage == Belegkatalog.Zuschnittvorlage)
+            {
+                // Bis v2026.12.23 stand die Dicke vorn.
+                a.Bezeichnung = e.Bezeichnung!;
+            }
+        }
+        await db.SaveChangesAsync(ct);
     }
 
     private async Task<ArtikelEintrag> ArtikelAnlegenAsync(ArtikelEingabe e, Func<string, bool> zaehleinheitBekannt, bool vorartikel, bool indexFrei, DateTimeOffset zeit, CancellationToken ct)
@@ -293,6 +314,7 @@ internal sealed partial class MaterialDemodaten(MaterialDbContext db, IZaehleinh
         await db.Chargen.IgnoreQueryFilters().Where(c => c.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Artikel.IgnoreQueryFilters().Where(a => a.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Einstellungen.IgnoreQueryFilters().Where(e => e.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Belegvorlagen.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Werkstoffe.IgnoreQueryFilters().Where(w => w.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         db.ChangeTracker.Clear();
         await AnlegenAsync(mandant, ct);

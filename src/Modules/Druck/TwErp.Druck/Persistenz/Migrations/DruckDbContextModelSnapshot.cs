@@ -431,8 +431,8 @@ namespace TwErp.Druck.Persistenz.Migrations
 
                     b.Property<string>("Platz")
                         .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("character varying(10)")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
                         .HasColumnName("platz");
 
                     b.Property<string>("Sprache")

@@ -51,7 +51,13 @@ public sealed record Beleg(Belegart Art, string Nummer, DateOnly Datum)
     /// <summary>Empfänger, eine Angabe je Zeile, höchstens acht.</summary>
     public IReadOnlyList<string> Anschrift { get; init; } = [];
 
-    /// <summary>Angaben neben der Anschrift (Kundenreferenz, Ansprechpartner, gültig bis …) in der Sprache des Belegs; Nummer und Datum stehen von selbst da.</summary>
+    /// <summary>Partnernummer des Empfängers; wählt seine Textbausteine und wird nicht gedruckt.</summary>
+    public string? Partner { get; init; }
+
+    /// <summary>Unsere Person zum Beleg; Nummer und Adresse sind im PDF anklickbar.</summary>
+    public Belegkontakt? Kontakt { get; init; }
+
+    /// <summary>Angaben neben der Anschrift (Kundenreferenz, gültig bis …) in der Sprache des Belegs; Nummer, Datum und Kontakt stehen von selbst da.</summary>
     public IReadOnlyList<Belegangabe> Bezug { get; init; } = [];
 
     /// <summary>Text vor den Positionen; Zeilenumbrüche bleiben.</summary>
@@ -62,7 +68,16 @@ public sealed record Beleg(Belegart Art, string Nummer, DateOnly Datum)
     /// <summary>Summenblock; leer beim Staffelangebot. Nur mit Summe gibt es Überträge.</summary>
     public IReadOnlyList<Summenzeile> Summe { get; init; } = [];
 
-    /// <summary>Text nach den Positionen (Bedingungen, Schlussformel); Zeilenumbrüche bleiben.</summary>
+    /// <summary>
+    /// Bedingungen unter der Summe. Angebot, Auftragsbestätigung und Bestellung nennen immer Zahlung, Lieferung und Verpackung, die Rechnung die Zahlung; ohne sie
+    /// gibt es keinen endgültigen Beleg.
+    /// </summary>
+    public Konditionen Konditionen { get; init; } = new();
+
+    /// <summary>Was der Aufrufer am Beleg als Ganzem vermisst, z. B. die Übersetzung einer Bedingung; bis dahin gibt es keinen endgültigen Beleg.</summary>
+    public IReadOnlyList<FehlendeAngabe> Fehlend { get; init; } = [];
+
+    /// <summary>Text nach den Konditionen (Schlussformel); Zeilenumbrüche bleiben.</summary>
     public string? Fusstext { get; init; }
 
     /// <summary>
@@ -82,8 +97,8 @@ public enum Positionsart
     Optional,
 }
 
-/// <summary>Position; ohne Mengenzeilen eine Textposition.</summary>
-/// <param name="Unterzeilen">Artikel, Zeichnungsnummer und Index, Maße, Gewicht … je Zeile eine Angabe.</param>
+/// <summary>Position; ohne Mengenzeilen eine Textposition. Mehrere Mengenzeilen sind Wahlmengen: Der Beleg sagt es dazu und nennt die Regel für Zwischenmengen.</summary>
+/// <param name="Unterzeilen">Was der Artikel nennt, fertig in der Sprache des Belegs: Werkstoff, Maße, Zeichnung … je Zeile eine Angabe oder mehrere mit „ · “.</param>
 public sealed record Belegposition(string Nummer, string Bezeichnung, IReadOnlyList<string> Unterzeilen, IReadOnlyList<Mengenzeile> Mengen)
 {
     public Positionsart Art { get; init; }
@@ -91,42 +106,73 @@ public sealed record Belegposition(string Nummer, string Bezeichnung, IReadOnlyL
     /// <summary>Nummer der Position, zu der diese die Alternative ist.</summary>
     public string? AlternativeZu { get; init; }
 
+    /// <summary>null = nicht angegeben. Haben alle Positionen dieselbe, steht sie einmal bei den Konditionen.</summary>
+    public Lieferzeit? Lieferzeit { get; init; }
+
+    /// <summary>Gesetzt bei einmaligen Kosten (Werkzeug, Vorrichtung): Der Beleg zeigt sie nicht wie ein Lieferteil.</summary>
+    public Einmalkosten? Einmalig { get; init; }
+
     /// <summary>
-    /// Nur bei Zuschnitten, dort immer: Der Belegdienst druckt die Angaben in fester Reihenfolge vor den Unterzeilen. Fehlt Material oder
-    /// Oberfläche, gibt es keinen endgültigen Beleg.
+    /// Angaben, ohne die der Empfänger nicht weiß, was er bekommt (Werkstoff, Zeichnung mit Index, Stückzahl eines Zuschnitts …), mit der Positionsnummer im Text.
+    /// Welche nötig sind, weiß der Aufrufer; solange eine fehlt, gibt es keinen endgültigen Beleg.
     /// </summary>
-    public Zuschnitt? Zuschnitt { get; init; }
-}
-
-/// <summary>Was ein Zuschnitt auf jedem Beleg nennt; Endmaße in mm. Texte fertig in der Sprache des Belegs, höchstens 200 Zeichen.</summary>
-/// <param name="DickeMm">Dicke, die der Kunde bekommt: bei einer Zwischenstärke die Endstärke, nicht die Nenndicke der Platte.</param>
-public sealed record Zuschnitt(decimal LaengeMm, decimal BreiteMm, decimal DickeMm)
-{
-    /// <summary>Werkstoff mit Sorte und Farbe, dazu Neuware oder Rezyklat, z. B. „PE 1000 schwarz (Rezyklat)“.</summary>
-    public string? Material { get; init; }
-
-    /// <summary>„beidseitig gehobelt“ oder „pressblank“; bei Blech die Ausführung.</summary>
-    public string? Oberflaeche { get; init; }
-
-    /// <summary>„sägerau“, „gefast“ oder „gehobelt“.</summary>
-    public string? Kanten { get; init; }
-
-    /// <summary>± mm.</summary>
-    public decimal? DickentoleranzMm { get; init; }
-
-    /// <summary>Fläche je Stück; mit der Stückzahl ergibt sie die Menge in m².</summary>
-    public decimal? FlaecheM2 { get; init; }
-
-    /// <summary>Liefergewicht je Stück.</summary>
-    public decimal? GewichtKg { get; init; }
+    public IReadOnlyList<FehlendeAngabe> Fehlend { get; init; } = [];
 }
 
 /// <summary>Menge mit Preis je Preiseinheit und Positionswert (auf zwei Stellen gerundet vom Aufrufer); mehrere Zeilen sind Staffeln.</summary>
-public sealed record Mengenzeile(Menge Menge, Preis Preis, decimal Wert, string? Lieferzeit = null)
+public sealed record Mengenzeile(Menge Menge, Preis Preis, decimal Wert)
 {
-    /// <summary>Stückzahl eines Zuschnitts, dessen Menge nicht in Stück zählt; steht unter der Menge („10 Stk × 0,96 m²“).</summary>
+    /// <summary>
+    /// Stückzahl, wenn die Menge nicht in Stück zählt (Zuschnitt mit Preis je m²). Der Beleg zeigt dann Stückzahl und Stückpreis groß, Menge und Preis je
+    /// Preiseinheit klein darunter.
+    /// </summary>
     public decimal? Stueck { get; init; }
+
+    /// <summary>Menge je Stück in der Einheit der Menge; mit der Stückzahl ergibt sie die Menge.</summary>
+    public decimal? JeStueck { get; init; }
 }
+
+/// <summary>Unsere Person zum Beleg.</summary>
+/// <param name="Telefon">Durchwahl.</param>
+public sealed record Belegkontakt(string Name, string? Telefon = null, string? EMail = null);
+
+/// <summary>Texte fertig in der Sprache des Belegs; was fehlt, meldet der Belegdienst.</summary>
+public sealed record Konditionen
+{
+    /// <summary>Zahlungsbedingung mit Skonto. Nennt sie Tage, aber nicht deren Beginn, ergänzt der Beleg „ab Rechnungsdatum“.</summary>
+    public string? Zahlung { get; init; }
+
+    public string? Lieferung { get; init; }
+
+    /// <summary>Leer: der Textbaustein „Verpackung“, wenn die Lieferbedingung nichts dazu sagt.</summary>
+    public string? Verpackung { get; init; }
+
+    /// <summary>Der Beleg weist keine Umsatzsteuer aus und sagt, dass sie dazukommt.</summary>
+    public bool Nettopreise { get; init; } = true;
+}
+
+public enum Lieferbeginn
+{
+    /// <summary>Entschieden 23.12.2026: Die Lieferzeit zählt ab der Auftragsbestätigung …</summary>
+    Auftragsbestaetigung,
+
+    /// <summary>… bei beigestelltem Material ab dessen Eingang.</summary>
+    Materialeingang,
+}
+
+/// <param name="Arbeitstage">0 = ab Lager.</param>
+public sealed record Lieferzeit(int Arbeitstage, Lieferbeginn Ab = Lieferbeginn.Auftragsbestaetigung);
+
+/// <summary>Wem ein bezahltes Werkzeug gehört.</summary>
+public enum Eigentum
+{
+    Kunde,
+    Lieferant,
+}
+
+/// <param name="ZuPosition">Nummer der Position, für die sie anfallen.</param>
+/// <param name="Eigentum">null = der Beleg sagt nichts dazu.</param>
+public sealed record Einmalkosten(string? ZuPosition = null, Eigentum? Eigentum = null);
 
 public enum Summenart
 {
@@ -169,4 +215,10 @@ public sealed record Druckergebnis(byte[]? Pdf, string? Pruefsumme, int Seiten, 
 public interface IBelegdruck
 {
     Task<Druckergebnis> ErzeugenAsync(Beleg beleg, CancellationToken ct = default);
+
+    /// <summary>
+    /// Was dem endgültigen Beleg im Weg steht, ohne ein PDF zu schreiben: <see cref="Druckergebnis.Fehler"/>, <see cref="Druckergebnis.Fehlend"/> und Hinweise, gleich in
+    /// welchem Zustand der Beleg ist. So erfährt es der Bearbeiter vor dem Ausgeben.
+    /// </summary>
+    Task<Druckergebnis> PruefeAsync(Beleg beleg, CancellationToken ct = default);
 }

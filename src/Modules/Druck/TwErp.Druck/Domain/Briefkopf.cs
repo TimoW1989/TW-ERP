@@ -11,6 +11,9 @@ internal sealed record Briefkopf(string Firma, string? Absenderzeile, string? Ko
 {
     /// <summary>Absätze über die ganze Breite unter den Spalten.</summary>
     public IReadOnlyList<string> Fusszeilen { get; init; } = [];
+
+    /// <summary>Texte im Seitenfuß, die im PDF anklickbar sind: E-Mail und Internetadresse aus den Firmendaten.</summary>
+    public IReadOnlyList<string> Adressen { get; init; } = [];
 }
 
 /// <summary>Grenzen der Pflege (OVT1, OX02); darüber passt der Briefkopf nicht mehr auf die Seite.</summary>

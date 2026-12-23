@@ -8,6 +8,7 @@ import {
   MASSFELDER,
   mengeText,
   mitVorlage,
+  GLANZGRAD,
   OBERFLAECHE,
   werkstoffeZu,
   WERTFELDER,
@@ -72,6 +73,7 @@ export const vorlagenZu = (liste: Artikelvorlagen | null, art: string): Artikelv
 
 const NAMEN: Readonly<Record<string, string>> = {
   werkstoff: 'Werkstoff', sorte: 'Sorte', farbe: 'Farbe', laenge: 'Länge', breite: 'Breite', dichteGcm3: 'Dichte am Artikel', ausgangsartikel: 'Ausgangsplatte', endstaerke: 'Endstärke',
+  zustand: 'Zustand', ausfuehrung: 'Ausführung', beschichtung: 'Beschichtung', farbton: 'Farbton', glanzgrad: 'Glanzgrad', norm: 'Norm',
   dickentoleranzMm: 'Dickentoleranz', hersteller: 'Hersteller', herstellerTeilenummer: 'Hersteller-Teilenummer', zeichnungsnummer: 'Zeichnungsnummer', kunde: 'Kunde', kundenSachnummer: 'Kunden-Sachnummer', stueckgewichtKg: 'Stückgewicht',
 }
 
@@ -169,6 +171,10 @@ export function angaben(f: ArtikelFormular, v: Artikelvorlage | undefined, stamm
     { name: 'Dickentoleranz', wert: mit(f.dickentoleranzMm, 'mm', '± ') },
     { name: 'Kanten', wert: KANTENAUSFUEHRUNG[f.kantenausfuehrung] ?? '' },
     { name: 'Oberfläche', wert: OBERFLAECHE[f.oberflaeche] ?? '' },
+    { name: 'Zustand', wert: f.zustand.trim() },
+    { name: 'Ausführung', wert: f.ausfuehrung.trim() },
+    { name: 'Norm', wert: f.norm.trim() },
+    { name: 'Beschichtung', wert: [f.beschichtung.trim(), f.farbton.trim(), GLANZGRAD[f.glanzgrad]].filter(Boolean).join(', ') },
     { name: 'Metergewicht', wert: mit(metergewicht(f), 'kg/m') },
     { name: 'Dichte am Artikel', wert: mit(f.dichteGcm3, 'g/cm³') },
     { name: 'Zeichnungsnummer', wert: f.zeichnungsnummer.trim(), mono: true },

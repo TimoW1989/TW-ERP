@@ -58,6 +58,7 @@ const GRUPPEN: Gruppe[] = [
       { title: 'Artikel', sub: 'Suchen, ändern, Umrechnung prüfen', tcode: 'MM03', route: { page: 'artikelliste' } },
       { title: 'Vorartikel', sub: 'Teile aus Anfragen erfassen und freigeben', tcode: 'MM05', route: { page: 'vorartikel' } },
       { title: 'Mögliche Dubletten', sub: 'Gleiche Artikel ersetzen oder unterscheiden', tcode: 'MM07', route: { page: 'dubletten' } },
+      { title: 'Belegangaben', sub: 'Was Angebot und Lieferschein zum Artikel nennen', tcode: 'OMB1', route: { page: 'belegangaben' } },
       // Verwendungsnachweis (MB56) über die Chargenliste und den T-Code.
       { title: 'Chargen', sub: 'Rezyklatanteil, Zeugnisse, Verwendungsnachweis', tcode: 'MSC3', route: { page: 'chargen', nurAnzeigen: true } },
       { title: 'Werkstoffe', sub: 'Dichte und Zerspanungsgruppe', tcode: 'MW02', route: { page: 'werkstoffe' } },

@@ -341,6 +341,11 @@ namespace TwErp.Kernel.Data.Benutzer.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("systemverwalter");
 
+                    b.Property<string>("Telefon")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("telefon");
+
                     b.Property<string>("UserName")
                         .IsRequired()
                         .HasMaxLength(100)

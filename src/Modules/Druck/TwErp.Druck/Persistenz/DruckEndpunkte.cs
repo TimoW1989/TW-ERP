@@ -54,6 +54,8 @@ internal static class DruckEndpunkte
         }),
         Funktionen = Enum.GetValues<Funktion>().Select(f => new { Wert = f, Text = f.Text() }),
         Platzhalter = Platzhalter.Alle,
+        // Was der Beleg ohne eigenen Textbaustein sagt; null = nichts, der Betrieb muss es hinterlegen.
+        Saetze = Belegsaetze.Alle.Select(s => new { s.Platz, s.De, s.En }),
         Logo = new { Logoleser.MaxBytes, Logoleser.MaxKante },
     };
 

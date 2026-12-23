@@ -18,6 +18,8 @@ internal sealed class DruckDemodaten(DruckDbContext db) : IDemodaten
         ("ANG-FUSS", Textplatz.Fuss, Belegsprache.De, "Schluss Angebot (Beispiel)", $"Das Angebot ist gültig bis {{{Platzhalter.GueltigBis}}}.\nIhr Ansprechpartner: {{{Platzhalter.Ansprechpartner}}}\n\n{Pruefen}", true),
         ("ANG-FUSS", Textplatz.Fuss, Belegsprache.En, "Schluss Angebot englisch (Beispiel)", $"This quotation is valid until {{{Platzhalter.GueltigBis}}}.\nYour contact: {{{Platzhalter.Ansprechpartner}}}\n\n{PruefenEn}", true),
         ("ANG-FREIMASS", Textplatz.Position, Belegsprache.De, "Freimaßtoleranz (Beispiel)", "Freimaßtoleranzen nach Zeichnung.", false),
+        ("ANG-VERPACKUNG", Textplatz.Verpackung, Belegsprache.De, "Verpackung (Beispiel)", "Einwegverpackung ist im Preis enthalten.", true),
+        ("ANG-VERPACKUNG", Textplatz.Verpackung, Belegsprache.En, "Verpackung englisch (Beispiel)", "Disposable packaging is included in the price.", true),
     ];
 
     /// <summary>„Freibleibend“ widersprach „gültig bis“; unveränderte Demotexte bis v2026.12.21 bekommen den neuen Wortlaut.</summary>

@@ -52,19 +52,30 @@ internal sealed class AngebotEintrag : IMandantEigen, IVersioniert
 
     public string? Kundenreferenz { get; set; }
 
+    /// <summary>Datum der Anfrage beim Kunden; vorbelegt mit dem Eingang der Mappe.</summary>
+    public DateOnly? Anfragedatum { get; set; }
+
     [NichtProtokolliert]
     public Guid? BetreuerId { get; set; }
 
     public string? Betreuer { get; set; }
+
+    /// <summary>Durchwahl und E-Mail aus dem Benutzerstamm; im Entwurf bei jedem Sichern und Ausgeben aktuell.</summary>
+    [NichtProtokolliert]
+    public string? BetreuerTelefon { get; set; }
+
+    [NichtProtokolliert]
+    public string? BetreuerEMail { get; set; }
 
     public DateOnly Angebotsdatum { get; set; }
 
     [AuchBeimAnlegen]
     public DateOnly GueltigBis { get; set; }
 
-    /// <summary>Belegsprache des Kunden (ISO 639-1). Gedruckt wird bis Paket 4 deutsch.</summary>
-    [NichtProtokolliert]
+    /// <summary>Sprache des Belegs, <c>de</c> oder <c>en</c>; vorbelegt aus dem Kundenstamm.</summary>
     public string Sprache { get; set; } = "de";
+
+    public bool Englisch => Sprache != "de";
 
     public string Waehrung { get; set; } = "EUR";
 
@@ -216,14 +227,31 @@ internal sealed class PositionEintrag
     [NichtProtokolliert]
     public string? Artikelart { get; set; }
 
-    /// <summary>Kurzname und Nummer, Stand beim Übernehmen (<see cref="IPositionsangaben"/>).</summary>
+    /// <summary>Titel auf dem englischen Beleg.</summary>
+    public string? BezeichnungEn { get; set; }
+
+    /// <summary>Laut Anfrage oder von Hand; geht dem Artikel vor. null = es gilt der Artikel.</summary>
     public string? Werkstoff { get; set; }
 
-    /// <summary>Laut Zeichnung, Stand beim Übernehmen.</summary>
+    /// <summary>Wie <see cref="Werkstoff"/>.</summary>
     public string? Oberflaeche { get; set; }
 
-    /// <summary>Je Stück laut Zeichnung, Stand beim Übernehmen.</summary>
+    /// <summary>Je Stück; wie <see cref="Werkstoff"/>.</summary>
     public decimal? GewichtKg { get; set; }
+
+    /// <summary>Angaben zum Artikel, wie sie beim Ausgeben gedruckt wurden (<see cref="GespeicherteAngaben"/>); null im Entwurf und bei Belegen aus der Zeit davor.</summary>
+    [NichtProtokolliert]
+    public string? Angaben { get; set; }
+
+    /// <summary>Der Kunde stellt Material bei: Die Lieferzeit zählt ab dessen Eingang statt ab der Auftragsbestätigung.</summary>
+    public bool Beistellung { get; set; }
+
+    /// <summary>Einmalkosten: die Position, für die sie anfallen.</summary>
+    [NichtProtokolliert]
+    public Guid? BezugId { get; set; }
+
+    /// <summary>Einmalkosten: wem das Bezahlte gehört.</summary>
+    public Werkzeugeigentum? Eigentum { get; set; }
 
     public string? Text { get; set; }
 

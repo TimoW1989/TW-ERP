@@ -15,7 +15,7 @@ namespace TwErp.Angebot.Persistenz;
 /// Füllt ein Angebot aus Mappe, Kalkulation und Kundenstamm, übernimmt Eingaben und stellt die Ausgabe zusammen. Fremde Verträge löst er optional auf (T4);
 /// Kalkulation und Mappe liest er nur, wenn der angemeldete Benutzer sie sehen darf.
 /// </summary>
-internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider dienste, IBerechtigungen rechte, IAktuellerBenutzer benutzer, IPositionsangaben angaben)
+internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider dienste, IBerechtigungen rechte, IAktuellerBenutzer benutzer, Angebotsangaben angaben)
 {
     /// <summary>Ab diesem Alter der Materialpreise weist der Entwurf darauf hin (derselbe Richtwert wie in der Kalkulation).</summary>
     public const int PreisstandAltTage = 90;
@@ -54,11 +54,73 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         var k = partner is not null && Kunden is { } kunden ? await kunden.LesenAsync(partner, ct) : null;
         var person = k?.Ansprechpartner.FirstOrDefault(p => p.VorgabeAngebot);
         (a.Partner, a.Kunde) = (k?.Nummer ?? partner, Kurz(k?.Kurzname ?? name, Angebotsregeln.KundeMaxLaenge)!);
-        (a.Sprache, a.Waehrung, a.Steuerfall) = (k?.Sprache ?? "de", k?.Waehrung ?? "EUR", k?.Steuerfall);
+        (a.Sprache, a.Waehrung, a.Steuerfall) = (Angebotsregeln.Belegsprache(k?.Sprache), k?.Waehrung ?? "EUR", k?.Steuerfall);
         (a.Ansprechpartner, a.AnsprechpartnerEMail) = (Kurz(person?.Name, Angebotsregeln.NameMaxLaenge), Kurz(person?.EMail, Angebotsregeln.EmpfaengerMaxLaenge));
-        a.Zahlungsbedingung = Kurz(k?.Zahlungsbedingung is { } z ? z.Belegtext ?? z.Bezeichnung : null, Angebotsregeln.BedingungMaxLaenge);
-        a.Lieferbedingung = Kurz(k?.Lieferbedingung is { } l ? l.Belegtext ?? l.Bezeichnung : null, Angebotsregeln.BedingungMaxLaenge);
+        var (zahlung, lieferung) = Bedingungen(k);
+        (a.Zahlungsbedingung, a.Lieferbedingung) = (zahlung.In(a.Englisch), lieferung.In(a.Englisch));
         a.Anschrift = Anschrift(k);
+    }
+
+    /// <summary>Wortlaut einer Bedingung im Kundenstamm; ohne englischen steht der deutsche da und hält das Ausgeben auf.</summary>
+    private sealed record Bedingung(string? De, string? En)
+    {
+        public string? In(bool englisch) => englisch ? En ?? De : De;
+    }
+
+    private static (Bedingung Zahlung, Bedingung Lieferung) Bedingungen(KundeInfo? k)
+    {
+        static string? T(string? text) => Kurz(Angebotsregeln.Leer(text), Angebotsregeln.BedingungMaxLaenge);
+        return (new(T(k?.Zahlungsbedingung?.Belegtext ?? k?.Zahlungsbedingung?.Bezeichnung), T(k?.Zahlungsbedingung?.BelegtextEn)),
+            new(T(k?.Lieferbedingung?.Belegtext ?? k?.Lieferbedingung?.Bezeichnung), T(k?.Lieferbedingung?.BelegtextEn)));
+    }
+
+    /// <summary>Bedingungen, die auf dem englischen Beleg wörtlich deutsch aus dem Kundenstamm stehen. Ein von Hand geschriebener Text gilt als übersetzt.</summary>
+    public async Task<IReadOnlyList<string>> DeutscheBedingungenAsync(AngebotEintrag a, CancellationToken ct)
+    {
+        if (!a.Englisch || a.Partner is not { } partner || Kunden is not { } kunden || await kunden.LesenAsync(partner, ct) is not { } k)
+        {
+            return [];
+        }
+        var (zahlung, lieferung) = Bedingungen(k);
+        static bool Deutsch(string? text, Bedingung b) => text is not null && text == b.De && text != b.En;
+        return [.. new[] { Deutsch(a.Zahlungsbedingung, zahlung) ? "Zahlungsbedingung" : null, Deutsch(a.Lieferbedingung, lieferung) ? "Lieferbedingung" : null }.OfType<string>()];
+    }
+
+    /// <summary>Wechselt die Sprache des Entwurfs. Was wörtlich aus dem Kundenstamm kam, wechselt mit; eigene Texte bleiben.</summary>
+    private async Task SpracheAsync(AngebotEintrag a, string sprache, CancellationToken ct)
+    {
+        if (a.Sprache == sprache)
+        {
+            return;
+        }
+        var vorher = a.Englisch;
+        a.Sprache = sprache;
+        foreach (var p in a.Positionen.Where(p => p.Text == Angebotsregeln.Absage(vorher)))
+        {
+            p.Text = Angebotsregeln.Absage(a.Englisch);
+        }
+        if (a.Partner is { } partner && Kunden is { } kunden)
+        {
+            var (zahlung, lieferung) = Bedingungen(await kunden.LesenAsync(partner, ct));
+            a.Zahlungsbedingung = a.Zahlungsbedingung == zahlung.In(vorher) ? zahlung.In(a.Englisch) : a.Zahlungsbedingung;
+            a.Lieferbedingung = a.Lieferbedingung == lieferung.In(vorher) ? lieferung.In(a.Englisch) : a.Lieferbedingung;
+        }
+    }
+
+    /// <summary>Name, Durchwahl und E-Mail des Bearbeiters aus dem Benutzerstamm; wer dort fehlt, bleibt wie gespeichert.</summary>
+    public async Task KontaktAsync(AngebotEintrag a, CancellationToken ct)
+    {
+        if (a.BetreuerId is { } id && dienste.GetService<IBenutzerverzeichnis>() is { } verzeichnis && (await verzeichnis.PersonenAsync(ct)).FirstOrDefault(p => p.Id == id) is { } person)
+        {
+            (a.BetreuerTelefon, a.BetreuerEMail) = (Angebotsregeln.Leer(person.Telefon), Angebotsregeln.Leer(person.EMail));
+        }
+    }
+
+    /// <summary>Beleg des heutigen Stands; für das Ausgeben mit den Angaben, die danach an den Positionen gespeichert werden.</summary>
+    public async Task<(Beleg Beleg, IReadOnlyDictionary<Guid, Positionsstand> Stand)> BelegAsync(AngebotEintrag a, Belegzustand zustand, CancellationToken ct)
+    {
+        var stand = await angaben.LesenAsync(a, ct);
+        return (Angebotsbeleg.Erzeugen(a, zustand, stand, await DeutscheBedingungenAsync(a, ct)), stand);
     }
 
     /// <summary>Anschrift aus der Rechnungsadresse; leer, solange Straße und Ort fehlen, damit kein halber Empfänger im Beleg steht.</summary>
@@ -101,8 +163,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         {
             // Der Grund bleibt intern; ob und wie der Kunde ihn erfährt, entscheidet der Vertrieb im Positionstext.
             var absage = Anfuegen(a, Teil(p, Angebotspositionsart.Text));
-            absage.Text = "Diese Position bieten wir nicht an.";
-            await angaben.UebernehmenAsync(absage, p, ct);
+            absage.Text = Angebotsregeln.Absage(a.Englisch);
             return true;
         }
         if (!Mappenstand.Anbietbar(p) || await KalkulationAsync(p.Kalkulation!.Value, p.FreigegebeneVersion, ct) is not { } k)
@@ -111,7 +172,6 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         }
         var position = Anfuegen(a, Teil(p, Angebotspositionsart.Kalkulation));
         (position.Kalkulation, position.Kalkulationsversion, position.LieferzeitAt) = (k.Nummer, k.Version, p.LieferzeitAt ?? k.LieferzeitAt);
-        await angaben.UebernehmenAsync(position, p, ct);
         var zeilen = p.Mengen.Take(Angebotsregeln.MengenzeilenMax).Select(menge => (JeEinheit: JeEinheit(k, menge), Menge: (decimal)menge)).ToList();
         var preiseinheit = Preisrechnung.Preiseinheit(zeilen);
         foreach (var (je, menge) in zeilen)
@@ -134,6 +194,10 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         Zeichnungsnummer = Angebotsregeln.Leer(p.Zeichnungsnummer),
         KundenSachnummer = p.KundenSachnummer,
         Bezeichnung = p.Bezeichnung,
+        // Nur was in der Anfrage laut Zeichnung steht; alles Übrige weiß der Artikel.
+        Werkstoff = Kurz(Angebotsregeln.Leer(p.Werkstoff), Angebotsregeln.AngabeMaxLaenge),
+        Oberflaeche = Kurz(Angebotsregeln.Leer(p.Oberflaeche), Angebotsregeln.AngabeMaxLaenge),
+        GewichtKg = p.GewichtKg,
     };
 
     private static void Einmalkosten(AngebotEintrag a, PositionEintrag teil, KalkulationInfo k, KalkulierteEinmalkosten e)
@@ -145,7 +209,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             Artikel = teil.Artikel,
             ArtikelIndex = teil.ArtikelIndex,
             Bezeichnung = Kurz(e.Bezeichnung, Angebotsregeln.BezeichnungMaxLaenge)!,
-            Text = $"Einmalkosten zu Position {teil.Nummer}",
+            BezugId = teil.Id,
             Kalkulation = k.Nummer,
             Kalkulationsversion = k.Version,
         });
@@ -192,7 +256,8 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             // Ein neuer Index kann Werkstoff und Oberfläche ändern: Die Angaben gelten nur für ihre Zeichnung.
             if (p.Art == Angebotspositionsart.Kalkulation && mappe?.Positionen.FirstOrDefault(m => m.Position == p.Anfrageposition && string.Equals(m.Index, k.Index, StringComparison.OrdinalIgnoreCase)) is { } quelle)
             {
-                await angaben.UebernehmenAsync(p, quelle, ct);
+                var neu = Teil(quelle, p.Art);
+                (p.Werkstoff, p.Oberflaeche, p.GewichtKg) = (neu.Werkstoff, neu.Oberflaeche, neu.GewichtKg);
             }
         }
         return true;
@@ -214,7 +279,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         var texte = dienste.GetService<IBelegtexte>();
         var werte = new Belegtextwerte(a.Betreuer, a.Kundenreferenz, a.GueltigBis);
         async Task<string?> Vorgabe(Textplatz platz) => texte is null ? null
-            : (await texte.PassendeAsync(Belegart.Angebot, platz, Belegsprache.De, a.Partner, werte, ct)).FirstOrDefault(t => t.Vorgabe)?.Text;
+            : (await texte.PassendeAsync(Belegart.Angebot, platz, a.Englisch ? Belegsprache.En : Belegsprache.De, a.Partner, werte, ct)).FirstOrDefault(t => t.Vorgabe)?.Text;
         if (!a.KopftextEigen)
         {
             a.Kopftext = await Vorgabe(Textplatz.Kopf);
@@ -237,6 +302,18 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         var fehler = new Dictionary<string, string>();
         await KopfAsync(a, e, fehler, ct);
         var preisgeaendert = await PositionenAsync(a, e.Positionen ?? [], fehler, ct);
+        if (e.Sprache is { } sprache)
+        {
+            if (Angebotsregeln.Sprachen.Contains(sprache))
+            {
+                await SpracheAsync(a, sprache, ct);
+            }
+            else
+            {
+                fehler["sprache"] = "Belege gibt es auf Deutsch und Englisch.";
+            }
+        }
+        await KontaktAsync(a, ct);
         await TexteAsync(a, ct);
         a.Steuersatz = Steuersatz(await EinstellungAsync(ct), a.Steuerfall);
         a.Summieren();
@@ -255,6 +332,11 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             return t;
         }
         a.Kundenreferenz = Text("kundenreferenz", e.Kundenreferenz, Angebotsregeln.ReferenzMaxLaenge);
+        if (e.Anfragedatum > e.Angebotsdatum)
+        {
+            fehler["anfragedatum"] = "Die Anfrage liegt nach dem Angebotsdatum.";
+        }
+        a.Anfragedatum = e.Anfragedatum;
         if (e.Angebotsdatum is not { } datum)
         {
             fehler["angebotsdatum"] = "Das Angebotsdatum fehlt.";
@@ -341,6 +423,10 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         {
             a.Positionen.Remove(weg);
         }
+        foreach (var p in a.Positionen.Where(p => p.BezugId is { } bezug && alt.ContainsKey(bezug)))
+        {
+            p.BezugId = null;
+        }
         return geaendert;
     }
 
@@ -360,6 +446,9 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         {
             fehler[$"{feld}.bezeichnung"] = "Die Bezeichnung fehlt.";
         }
+        p.BezeichnungEn = Text("bezeichnungEn", e.BezeichnungEn, Angebotsregeln.BezeichnungMaxLaenge);
+        p.Beistellung = e.Beistellung && p.Art is Angebotspositionsart.Kalkulation or Angebotspositionsart.Frei;
+        p.Eigentum = p.Art == Angebotspositionsart.Einmalkosten ? e.Eigentum : null;
         p.Text = Text("text", e.Text, Angebotsregeln.PositionstextMaxLaenge);
         if (p.Text?.Split('\n').Length > Angebotsregeln.PositionstextMaxZeilen)
         {
@@ -493,13 +582,15 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         var einheiten = (await AuswahlAsync(ct)).ToDictionary(e => e.Wert, e => e.Text, StringComparer.Ordinal);
         var artikel = entwurf && dienste.GetService<IArtikelAuskunft>() is { } stamm
             ? (await stamm.LesenAsync([.. a.Positionen.Select(p => p.Artikel).OfType<string>().Distinct()], ct)).ToDictionary(x => x.Nummer) : [];
+        var (beleg, stand) = await BelegAsync(a, entwurf ? Belegzustand.Entwurf : Belegzustand.Endgueltig, ct);
         List<PositionAusgabe> positionen = [];
         foreach (var p in a.Geordnet)
         {
             var zeilen = a.Zeilen(p);
             var neuer = entwurf ? await NeuerAsync(p, zeilen, ct) : null;
             positionen.Add(new(p.Id, p.Nummer, p.Art, p.Anfrageposition, p.Artikel, p.ArtikelIndex, p.Zeichnungsnummer, p.KundenSachnummer, p.Bezeichnung, p.Text, p.LieferzeitAt, p.Kalkulation, p.Kalkulationsversion, p.Preisgrund,
-                [.. zeilen.Select(z => Zeile(z, p, einheiten))], neuer, entwurf ? await PositionshinweiseAsync(p, artikel, ct) : [], p.Werkstoff, p.Oberflaeche, p.GewichtKg));
+                [.. zeilen.Select(z => Zeile(z, p, einheiten))], neuer, entwurf ? await PositionshinweiseAsync(p, artikel, ct) : [], p.Werkstoff, p.Oberflaeche, p.GewichtKg,
+                p.BezeichnungEn, p.Beistellung, p.Eigentum, p.BezugId, stand[p.Id].Angaben.Zeilen, stand[p.Id].Abweichungen));
         }
         var abweichungen = a.Mengenzeilen.Select(z => z.Preis is { } preis ? Preisrechnung.Abweichung(z.Ausgangspreis, preis) : null).OfType<decimal>().ToList();
         var groesste = abweichungen.Where(x => x > 0).Select(x => (decimal?)x).Max();
@@ -510,8 +601,9 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             a.AnsprechpartnerEMail, a.Zahlungsbedingung, a.Lieferbedingung, a.Kopftext, a.KopftextEigen, a.Fusstext, a.FusstextEigen, positionen,
             new(a.Netto, positionen.Exists(p => p.Mengen.Count > 1), a.Angebotswert, a.Steuer, a.Endbetrag), a.Steuersatz,
             new(abweichungen.Count(x => x > 0), groesste is { } g ? Math.Round(g, 2, MidpointRounding.AwayFromZero) : null, abweichungen.Count(x => x < 0), a.Mengenzeilen.Count(z => z is { Ausgangspreis: null, Preis: not null })),
-            new(gruende, Sperrt: false), entwurf ? await HinweiseAsync(a, ct) : [], a.Dokument is { } d ? new(d, a.Dokumentversion ?? 1, a.Pruefsumme, a.Demobeleg) : null,
-            Belegfaehig, a.AusgegebenVon, a.AusgegebenAm, a.Versandweg, a.Versandempfaenger, a.VersendetVon, a.VersendetAm, a.Aenderungsgrund, a.Verwerfungsgrund, versionen, a.ErstelltVon, a.GeaendertAm, a.Version);
+            new(gruende, Sperrt: false), entwurf ? await HinweiseAsync(a, beleg, stand, ct) : [], a.Dokument is { } d ? new(d, a.Dokumentversion ?? 1, a.Pruefsumme, a.Demobeleg) : null,
+            Belegfaehig, a.AusgegebenVon, a.AusgegebenAm, a.Versandweg, a.Versandempfaenger, a.VersendetVon, a.VersendetAm, a.Aenderungsgrund, a.Verwerfungsgrund, versionen, a.ErstelltVon, a.GeaendertAm, a.Version,
+            a.Anfragedatum, a.BetreuerTelefon, a.BetreuerEMail);
     }
 
     public bool Belegfaehig => dienste.GetService<IBelegdruck>() is not null && dienste.GetService<Dms.Contracts.IDokumentablage>() is not null;
@@ -559,9 +651,11 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
     }
 
     /// <summary>Was vor dem Ausgeben zu sehen sein muss: Fehlendes zuerst, dann Warnungen.</summary>
-    private async Task<IReadOnlyList<Hinweis>> HinweiseAsync(AngebotEintrag a, CancellationToken ct)
+    private async Task<IReadOnlyList<Hinweis>> HinweiseAsync(AngebotEintrag a, Beleg beleg, IReadOnlyDictionary<Guid, Positionsstand> stand, CancellationToken ct)
     {
-        List<Hinweis> l = [.. Fehlendes(a, Heute()).Select(t => new Hinweis(Hinweisart.Fehlt, t))];
+        var pruefung = Belegfaehig && a.Mengenzeilen.Count > 0 && a.Anschrift.Length > 0 ? await dienste.GetRequiredService<IBelegdruck>().PruefeAsync(beleg, ct) : null;
+        List<Hinweis> l = [.. Fehlendes(a, Heute()).Select(t => new Hinweis(Hinweisart.Fehlt, t)),
+            .. pruefung is null ? [] : Belegausgabe.Aus(pruefung).Fehlend.Select(f => new Hinweis(Hinweisart.Fehlt, f.Text, Sprungziel: f.Sprungziel))];
         if (a.Partner is null)
         {
             l.Add(new(Hinweisart.Warnung, $"„{a.Kunde}“ ist keinem Kunden im Stamm zugeordnet. Unter BP09 zuordnen lassen und hier „Kundendaten neu übernehmen“, oder die Anschrift eingeben."));
@@ -578,18 +672,20 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
                 l.Add(new(Hinweisart.Warnung, $"Vorgabe des Kunden zum Rezyklat: {rezyklat.WertText}. Betrifft Position {string.Join(", ", kunststoff)}."));
             }
         }
-        List<string> offen = [.. new[] { a.Ansprechpartner is null ? "Ansprechpartner" : null, a.Zahlungsbedingung is null ? "Zahlungsbedingung" : null, a.Lieferbedingung is null ? "Lieferbedingung" : null }.OfType<string>()];
+        l.AddRange((pruefung?.Hinweise ?? []).Select(h => new Hinweis(Hinweisart.Information, h)));
+        List<string> offen = [.. new[] { a.Ansprechpartner is null ? "Ansprechpartner beim Kunden" : null, a.Kundenreferenz is null ? "Anfragenummer des Kunden" : null }.OfType<string>()];
         if (offen.Count > 0)
         {
             l.Add(new(Hinweisart.Information, $"Fehlt im Beleg: {string.Join(", ", offen)}."));
         }
-        foreach (var g in a.Geordnet.SelectMany(p => angaben.Angaben(p).Fehlend.Select(was => (Was: was, p.Nummer))).GroupBy(x => x.Was, x => x.Nummer))
+        var ohneBezug = a.Geordnet.Where(p => p is { Art: Angebotspositionsart.Einmalkosten, Eigentum: null }).Select(p => p.Nummer).ToList();
+        if (ohneBezug.Count > 0)
         {
-            l.Add(new(Hinweisart.Warnung, $"{g.Key} fehlt im Beleg bei Position {string.Join(", ", g)}."));
+            l.Add(new(Hinweisart.Information, $"Position {string.Join(", ", ohneBezug)}: Der Beleg sagt nicht, wem das Bezahlte gehört."));
         }
-        if (a.Sprache != "de")
+        if (a.Englisch && a.Geordnet.SelectMany(p => stand[p.Id].Unuebersetzt.Select(t => $"„{t}“ in Position {p.Nummer}")).ToList() is { Count: > 0 } deutsch)
         {
-            l.Add(new(Hinweisart.Information, $"Der Kunde hat die Belegsprache „{a.Sprache}“; das PDF ist vorerst deutsch."));
+            l.Add(new(Hinweisart.Warnung, $"Steht vermutlich deutsch im englischen Beleg: {string.Join(", ", deutsch)}. An der Position englisch eintragen."));
         }
         if (a.Anfrage is { } nummer && await MappeAsync(nummer, ct) is { } mappe)
         {

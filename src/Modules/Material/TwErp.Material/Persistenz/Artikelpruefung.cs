@@ -46,7 +46,8 @@ internal static class Artikelpruefung
         [.. a.Einheiten.Where(e => e.Herkunft == nameof(Einheitherkunft.Manuell) && !IstStueckbruecke(a, e.Einheit)).Select(e => new EinheitEingabe(e.Einheit, e.Zaehler, e.Nenner))],
         a.Gesperrt, a.Version, a.Zeichnungsteil, a.Zeichnungsnummer, a.Zeichnungsindex, a.Vorlage,
         a.Oberflaeche is null ? null : Enum.Parse<Oberflaeche>(a.Oberflaeche), a.Ausgangsartikel, a.Endstaerke, a.StueckgewichtKg, a.Kunde, a.KundenSachnummer, a.ErsetztDurch,
-        a.DickentoleranzMm, a.Kantenausfuehrung is null ? null : Enum.Parse<Kantenausfuehrung>(a.Kantenausfuehrung), a.HerstellerTeilenummer, a.Sperrgrund, a.Partner ?? "", a.Hersteller);
+        a.DickentoleranzMm, a.Kantenausfuehrung is null ? null : Enum.Parse<Kantenausfuehrung>(a.Kantenausfuehrung), a.HerstellerTeilenummer, a.Sperrgrund, a.Partner ?? "", a.Hersteller,
+        Zustand: a.Zustand, Ausfuehrung: a.Ausfuehrung, Beschichtung: a.Beschichtung, Farbton: a.Farbton, Glanzgrad: a.Glanzgrad is null ? null : Enum.Parse<Glanzgrad>(a.Glanzgrad), Norm: a.Norm);
 
     /// <summary>Diese Umrechnung von Hand entsteht aus dem Stückgewicht und wird nicht noch einmal eingegeben.</summary>
     private static bool IstStueckbruecke(ArtikelEintrag a, string einheit) => a.StueckgewichtKg is not null && einheit == (a.Basiseinheit == "STK" ? "KG" : "STK");
@@ -55,7 +56,8 @@ internal static class Artikelpruefung
         e.Form, Masse(e), Leer(e.Werkstoff) is not null, kunststoff, Leer(e.Sorte), Leer(e.Farbe), e.DichteGcm3 is not null, Leer(e.Ausgangsartikel), e.Endstaerke, e.Oberflaeche,
         Leer(e.Zeichnungsnummer), Leer(e.Kunde), Leer(e.KundenSachnummer), e.StueckgewichtKg, e.Rezyklat, e.Chargenpflichtig,
         (e.Einheiten ?? []).Any(b => Einheiten.Finde(b.Einheit)?.Dimension == Dimension.Laenge), Leer(e.Einkaufseinheit),
-        e.DickentoleranzMm, e.Kantenausfuehrung, Leer(e.HerstellerTeilenummer), Leer(e.Hersteller));
+        e.DickentoleranzMm, e.Kantenausfuehrung, Leer(e.HerstellerTeilenummer), Leer(e.Hersteller),
+        Leer(e.Zustand), Leer(e.Ausfuehrung), Leer(e.Beschichtung), Leer(e.Farbton), e.Glanzgrad, Leer(e.Norm));
 
     /// <summary>
     /// Alle Regeln: Art und Vorlage (nach dem Anlegen bzw. der Freigabe fest), Feldregeln der Vorlage, Platte des Zuschnitts,
@@ -129,7 +131,8 @@ internal static class Artikelpruefung
         var (regelfehler, ergebnis) = Artikelregeln.Pruefe(
             new Artikelwerte(e.Nummer, e.Bezeichnung, art, e.Form, e.Form is { } f ? Halbzeuggeometrie.Normieren(f, Masse(e)) : Masse(e), e.DichteGcm3, werkstoff?.DichteGcm3,
                 e.Basiseinheit, e.Lagereinheit, e.Einkaufseinheit, e.Verkaufseinheit, manuell, e.Farbe, e.Sorte, e.Zeichnungsteil, e.Zeichnungsnummer, e.Zeichnungsindex, e.Rezyklat,
-                e.Endstaerke, e.StueckgewichtKg, e.Kunde, e.KundenSachnummer, e.DickentoleranzMm, e.HerstellerTeilenummer, e.Hersteller),
+                e.Endstaerke, e.StueckgewichtKg, e.Kunde, e.KundenSachnummer, e.DickentoleranzMm, e.HerstellerTeilenummer, e.Hersteller,
+                e.Zustand, e.Ausfuehrung, e.Beschichtung, e.Farbton, e.Norm),
             zaehleinheitBekannt);
         if (stand is not null)
         {

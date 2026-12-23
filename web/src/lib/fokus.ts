@@ -67,3 +67,10 @@ export function mitFehlerfokus(setze: () => void) {
   const felder = [...document.querySelectorAll<HTMLElement>('main:not([hidden]) [aria-invalid="true"]')]
   felder.find(bereit)?.focus()
 }
+
+/** Sprung aus einer Prüfliste oder über `?feld=` in ein Feld; ohne das Feld geschieht nichts. */
+export function fokussiereFeld(id: string): void {
+  const ziel = document.getElementById(id)
+  ziel?.scrollIntoView({ block: 'center' })
+  ziel?.focus({ preventScroll: true })
+}

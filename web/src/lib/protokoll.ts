@@ -6,7 +6,7 @@ import { formatDate } from './datum'
 import { formatNumber } from './format'
 import { BASIS_TEXT, ZEITBEZUG_TEXT } from './kalkulationFormular'
 import { VERSIONSSTATUS } from './kalkulationsteil'
-import { ARTIKELSTATUS, KANTENAUSFUEHRUNG, OBERFLAECHE } from './material'
+import { ARTIKELSTATUS, GLANZGRAD, KANTENAUSFUEHRUNG, OBERFLAECHE } from './material'
 import { ABLAUF_TEXT, BEZUG_TEXT as ZUSCHLAGSBEZUG_TEXT, MINDERMENGE_TEXT, RUNDUNG_TEXT, staffelAusJson } from './preise'
 import { BEZUG_TEXT, KOSTENART_TEXT, ROLLE_TEXT, STATUS_TEXT, ZEILENTYP_TEXT } from './schema'
 
@@ -200,6 +200,12 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   StueckgewichtKg: f('Stückgewicht', 'kg'),
   Endstaerke: f('Endstärke', 'mm'),
   Oberflaeche: f('Oberfläche', undefined, OBERFLAECHE),
+  Zustand: f('Zustand'),
+  Ausfuehrung: f('Ausführung'),
+  Beschichtung: f('Beschichtung'),
+  Farbton: f('Farbton'),
+  Glanzgrad: f('Glanzgrad', undefined, GLANZGRAD),
+  Norm: f('Norm'),
   Ausgangsartikel: f('Ausgangsartikel (Platte)'),
   DickentoleranzMm: f('Dickentoleranz ±', 'mm'),
   Kantenausfuehrung: f('Kantenausführung', undefined, KANTENAUSFUEHRUNG),

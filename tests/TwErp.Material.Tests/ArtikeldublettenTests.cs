@@ -139,6 +139,17 @@ public class ArtikeldublettenTests(ITestOutputHelper ausgabe)
     ];
 
     /// <summary>Misst Treffer und Fehlalarme; die Zahlen stehen im Backlog.</summary>
+    /// <summary>Gleiches Maß, andere Ausführung oder anderer Zustand sind zwei Artikel; ein leeres Feld widerspricht nicht.</summary>
+    [Fact]
+    public void Ausfuehrung_und_Zustand_unterscheiden_Halbzeuge()
+    {
+        var gezogen = Rund(40) with { Ausfuehrung = "gezogen h9", Zustand = "+C" };
+        Assert.Null(Artikeldubletten.Vergleiche(gezogen, Rund(40) with { Ausfuehrung = "geschält h9" }));
+        Assert.Null(Artikeldubletten.Vergleiche(gezogen, Rund(40) with { Zustand = "+N" }));
+        Assert.Equal(Sicher, Artikeldubletten.Vergleiche(gezogen, Rund(40))?.Stufe);
+        Assert.NotEqual(Artikeldubletten.Abdruck(gezogen), Artikeldubletten.Abdruck(Rund(40)));
+    }
+
     [Fact]
     public void Beispielliste_Treffer_und_Fehlalarme()
     {

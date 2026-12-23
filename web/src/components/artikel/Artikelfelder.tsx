@@ -7,6 +7,7 @@ import {
   einheitenauswahl,
   feldregel,
   istRein,
+  GLANZGRAD,
   KANTENAUSFUEHRUNG,
   OBERFLAECHE,
   UMRECHNUNG_UNLESBAR,
@@ -50,6 +51,7 @@ export interface Feldkontext {
 export type Feldname = 'form' | 'werkstoff' | 'sorte' | 'farbe' | 'masse' | 'ausgangsartikel' | 'endstaerke' | 'dickentoleranzMm' | 'kantenausfuehrung' | 'oberflaeche' | 'metergewicht' | 'dichteGcm3'
   | 'zeichnungsnummer' | 'zeichnungsindex' | 'kunde' | 'kundenSachnummer' | 'stueckgewichtKg' | 'gebinde' | 'hersteller' | 'herstellerTeilenummer'
   | 'basiseinheit' | 'lagereinheit' | 'einkaufseinheit' | 'verkaufseinheit' | 'chargenpflichtig'
+  | 'zustand' | 'ausfuehrung' | 'beschichtung' | 'farbton' | 'glanzgrad' | 'norm'
 
 const WERKSTOFFSPALTEN = [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Art', gedaempft: true }, { kopf: 'Dichte', ende: true }]
 const PLATTENSPALTEN = [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Maße', gedaempft: true }]
@@ -87,6 +89,17 @@ export function Artikelfeld({ name, k }: { name: Feldname; k: Feldkontext }) {
     </Field>
   )
   const mm = { unit: 'mm', zahl: true } as const
+  /** Text für den Beleg; steht er auf der Zeichnung und das Feld ist leer, übernimmt ihn ein Klick. */
+  const belegfeld = (feld: 'zustand' | 'ausfuehrung' | 'beschichtung' | 'farbton' | 'norm', label: string, max: number, hint: string): ReactNode => (zeigt(feld) && vorlage ? (
+    <Field id={`mm-${feld}`} label={label} error={fehler[feld]} hint={hint} extra={lautZeichnung(feld)}>
+      <input id={`mm-${feld}`} className="tw-input" autoComplete="off" maxLength={max} value={form[feld]} onChange={aendert(feld)} {...fieldAria(`mm-${feld}`, fehler[feld], hint)} />
+    </Field>
+  ) : null)
+  const lautZeichnung = (feld: 'zustand' | 'ausfuehrung' | 'beschichtung' | 'farbton' | 'norm' | 'glanzgrad'): ReactNode => {
+    const v = k.artikel?.lautZeichnung
+    const wert = v && feld in v ? v[feld as keyof typeof v] : null
+    return wert && !form[feld] ? <button type="button" className="tw-link tw-va-vorgabe" onClick={() => setze(feld, wert)}>Laut Zeichnung: {feld === 'glanzgrad' ? GLANZGRAD[wert] ?? wert : wert} übernehmen</button> : null
+  }
 
   switch (name) {
     case 'form': {
@@ -194,6 +207,17 @@ export function Artikelfeld({ name, k }: { name: Feldname; k: Feldkontext }) {
           <Auswahlliste id="mm-oberflaeche" value={form.oberflaeche || 'Gehobelt'} onChange={aendert('oberflaeche')} eintraege={(k.vorlagen?.oberflaechen ?? []).map((x) => ({ wert: x, text: OBERFLAECHE[x] ?? x }))} {...fieldAria('mm-oberflaeche', fehler.oberflaeche, 'hint')} />
         </Field>
       )
+    case 'zustand': return belegfeld('zustand', 'Werkstoffzustand', 20, 'z. B. +QT, T6')
+    case 'ausfuehrung': return belegfeld('ausfuehrung', 'Ausführung', 60, 'z. B. blank gezogen h9')
+    case 'norm': return belegfeld('norm', 'Norm', 40, 'Maß- oder Produktnorm')
+    case 'beschichtung': return belegfeld('beschichtung', 'Beschichtung', 60, 'z. B. verzinkt, brüniert; „ohne“, wenn keine')
+    case 'farbton': return belegfeld('farbton', 'Farbton der Beschichtung', 30, 'z. B. RAL 7016')
+    case 'glanzgrad':
+      return zeigt('glanzgrad') && vorlage ? (
+        <Field id="mm-glanzgrad" label="Glanzgrad" error={fehler.glanzgrad} extra={lautZeichnung('glanzgrad')}>
+          <Auswahlliste id="mm-glanzgrad" value={form.glanzgrad} onChange={aendert('glanzgrad')} leer="keine Angabe" eintraege={(k.vorlagen?.glanzgrade ?? []).map((x) => ({ wert: x.wert, text: x.text }))} {...fieldAria('mm-glanzgrad', fehler.glanzgrad)} />
+        </Field>
+      ) : null
     case 'metergewicht': {
       if (form.form !== 'Profil' || form.basiseinheit !== 'KG') return null
       const zeile = form.einheiten.findIndex((b) => b.einheit === 'M')

@@ -6,14 +6,21 @@ import { berechtigungFuer, hrefFor, parseHash, routeForTcode, type Route } from 
 const NBSP = '\u00A0'
 const zeile = (teil: Partial<Mengenzeile>): Mengenzeile => ({ id: 'z1', menge: 50, einheit: 'STK', einheitText: 'Stk', preiseinheit: 1, ausgangspreis: 18.32, nachlass: null, preis: 18.32, stueckpreis: 18.32, wert: 916, abweichung: null, hinweis: null, ...teil })
 export const angebot = (mengen: Mengenzeile[]): Angebot => ({
-  id: 'a1', nummer: '2000001', versionsnummer: 1, status: 'Entwurf', partner: '100001', kunde: 'Demokunde', anfrage: 1000001, kundenreferenz: null, betreuer: null, angebotsdatum: '2027-01-12', gueltigBis: '2027-02-11', sprache: 'de', waehrung: 'EUR',
+  id: 'a1', nummer: '2000001', versionsnummer: 1, status: 'Entwurf', partner: '100001', kunde: 'Demokunde', anfrage: 1000001, kundenreferenz: null, betreuer: null, angebotsdatum: '2027-01-12', gueltigBis: '2027-02-11', sprache: 'de', anfragedatum: '2027-01-08', betreuerTelefon: null, betreuerEMail: null, waehrung: 'EUR',
   anschrift: 'Demokunde\nOrt', kopftext: 'Vorgabe', kopftextEigen: false, fusstext: 'Eigen', fusstextEigen: true,
-  positionen: [{ id: 'p1', nummer: 10, art: 'Kalkulation', anfrageposition: 1, artikel: 'Z-1', index: 'B', zeichnungsnummer: 'Z-1', kundenSachnummer: null, bezeichnung: 'Buchse', text: null, lieferzeitAt: 15, kalkulation: 7, kalkulationsversion: 1, preisgrund: null, mengen, neuer: null, hinweise: [], werkstoff: 'C45 (1.0503)', oberflaeche: null, gewichtKg: 0.15 }],
+  positionen: [{ id: 'p1', nummer: 10, art: 'Kalkulation', anfrageposition: 1, artikel: 'Z-1', index: 'B', zeichnungsnummer: 'Z-1', kundenSachnummer: null, bezeichnung: 'Buchse', text: null, lieferzeitAt: 15, kalkulation: 7, kalkulationsversion: 1, preisgrund: null, mengen, neuer: null, hinweise: [], werkstoff: 'C45 (1.0503)', oberflaeche: null, gewichtKg: 0.15, bezeichnungEn: null, beistellung: false, eigentum: null, bezug: null, belegzeilen: [], abweichungen: [] }],
   summe: { netto: 916, staffel: false, angebotswert: 916, steuer: null, endbetrag: null }, steuersatz: null, abweichung: { nachlaesse: 0, groesste: null, aufschlaege: 0, ohneKalkulation: 0 }, freigabe: { gruende: [], sperrt: false }, hinweise: [], beleg: null,
   belegfaehig: true, ausgegebenVon: null, ausgegebenAm: null, versandweg: null, versendetVon: null, versendetAm: null, aenderungsgrund: null, verwerfungsgrund: null, versionen: [], erstelltVon: 'x', geaendertAm: '2027-01-12T08:00:00Z', version: 3,
 })
 
 describe('Formular', () => {
+  it('schickt Sprache, Anfragedatum, Beistellung und Eigentum zurück, wie sie kamen', () => {
+    const f = formularAus(angebot([zeile({})]))
+    const p = f.positionen[0]
+    if (!p) throw new Error('Position fehlt')
+    const { eingabe } = formularZuEingabe({ ...f, sprache: 'en', positionen: [{ ...p, bezeichnungEn: ' Bushing ', beistellung: true }] }, 3)
+    expect(eingabe).toMatchObject({ sprache: 'en', anfragedatum: '2027-01-08', positionen: [{ bezeichnungEn: 'Bushing', beistellung: true, eigentum: null }] })
+  })
   it('schickt einen kalkulierten Preis nicht als Eingabe zurück, einen von Hand schon', () => {
     const { eingabe, fehler } = formularZuEingabe(formularAus(angebot([zeile({}), zeile({ id: 'z2', menge: 200, preis: 15 }), zeile({ id: 'z3', menge: 500, nachlass: 3, preis: 17.77 })])), 3)
     expect(fehler).toEqual({})

@@ -130,7 +130,7 @@ export interface Artikelvorlage {
   vorartikel: boolean
   felder: Readonly<Record<string, Feldregel>>
 }
-export interface Artikelvorlagen { arten: Artikelart[]; vorlagen: Artikelvorlage[]; oberflaechen: string[]; kantenausfuehrungen: string[] }
+export interface Artikelvorlagen { arten: Artikelart[]; vorlagen: Artikelvorlage[]; oberflaechen: string[]; kantenausfuehrungen: string[]; glanzgrade?: { wert: string; text: string }[] }
 export type Artikelstatus = 'Vorartikel' | 'Freigegeben' | 'Archiviert'
 /** Voraussichtliche Nummer; vergeben wird erst beim Sichern. `nummer` null = Nummernkreis voll. */
 export interface Nummernvorschau { nummer: string | null; frei: number | null; warnung: boolean }
@@ -153,6 +153,12 @@ export interface Artikel {
   dickentoleranzMm: number | null
   kantenausfuehrung: string | null
   hersteller?: string | null
+  zustand?: string | null
+  ausfuehrung?: string | null
+  beschichtung?: string | null
+  farbton?: string | null
+  glanzgrad?: string | null
+  norm?: string | null
   herstellerTeilenummer: string | null
   stueckgewichtKg: number | null
   kunde: string | null
@@ -195,6 +201,8 @@ export interface Artikel {
   werkstoffText: string | null
   /** Angaben der Zeichnung; Vergleichswerte. */
   oberflaecheText?: string | null
+  /** Vorschläge für die Felder darüber aus den Texten der Zeichnung; übernommen wird nur mit einem Klick. */
+  lautZeichnung?: { zustand: string | null; beschichtung: string | null; farbton: string | null; glanzgrad: string | null } | null
   gewichtZeichnungKg?: number | null
   version: number
   geaendertAm: string
@@ -230,6 +238,12 @@ export interface ArtikelEingabe {
   dickentoleranzMm: number | null
   kantenausfuehrung: string | null
   hersteller?: string | null
+  zustand?: string | null
+  ausfuehrung?: string | null
+  beschichtung?: string | null
+  farbton?: string | null
+  glanzgrad?: string | null
+  norm?: string | null
   herstellerTeilenummer: string | null
   stueckgewichtKg: number | null
   kunde: string | null
@@ -431,6 +445,12 @@ export interface ArtikelFormular {
   dickentoleranzMm: string
   kantenausfuehrung: string
   hersteller: string
+  zustand: string
+  ausfuehrung: string
+  beschichtung: string
+  farbton: string
+  glanzgrad: string
+  norm: string
   herstellerTeilenummer: string
   stueckgewichtKg: string
   kunde: string
@@ -469,7 +489,7 @@ export type ArtikelFeldfehler = Partial<Record<string, string>>
 export const MASSFELDER: readonly Massfeldname[] = ['mass1', 'mass2', 'mass3', 'laenge', 'breite']
 
 export const leeresArtikelformular = (): ArtikelFormular => ({
-  vorlage: '', oberflaeche: '', ausgangsartikel: '', endstaerke: '', dickentoleranzMm: '', kantenausfuehrung: '', hersteller: '', herstellerTeilenummer: '', stueckgewichtKg: '', kunde: '', partner: '', kundenSachnummer: '', ersetztDurch: '',
+  vorlage: '', oberflaeche: '', ausgangsartikel: '', endstaerke: '', dickentoleranzMm: '', kantenausfuehrung: '', hersteller: '', herstellerTeilenummer: '', zustand: '', ausfuehrung: '', beschichtung: '', farbton: '', glanzgrad: '', norm: '', stueckgewichtKg: '', kunde: '', partner: '', kundenSachnummer: '', ersetztDurch: '',
   bezeichnung: '', art: '', werkstoff: '', form: '', mass1: '', mass2: '', mass3: '', laenge: '', breite: '', dichteGcm3: '',
   farbe: '', sorte: '', rezyklat: '', chargenpflicht: '', basiseinheit: 'KG', lagereinheit: 'KG', einkaufseinheit: '', verkaufseinheit: '', einheiten: [],
   zeichnungsteil: false, zeichnungsnummer: '', zeichnungsindex: '',
@@ -479,6 +499,7 @@ export function artikelformularAus(a: Artikel): ArtikelFormular {
   return {
     vorlage: a.vorlage ?? '', oberflaeche: a.oberflaeche ?? '', ausgangsartikel: a.ausgangsartikel ?? '', endstaerke: zahlText(a.endstaerke, 3),
     dickentoleranzMm: zahlText(a.dickentoleranzMm, 3), kantenausfuehrung: a.kantenausfuehrung ?? '', hersteller: a.hersteller ?? '', herstellerTeilenummer: a.herstellerTeilenummer ?? '',
+    zustand: a.zustand ?? '', ausfuehrung: a.ausfuehrung ?? '', beschichtung: a.beschichtung ?? '', farbton: a.farbton ?? '', glanzgrad: a.glanzgrad ?? '', norm: a.norm ?? '',
     stueckgewichtKg: zahlText(a.stueckgewichtKg, 9), kunde: a.kunde ?? '', partner: a.partner ?? '', kundenSachnummer: a.kundenSachnummer ?? '', ersetztDurch: a.ersetztDurch ?? '',
     bezeichnung: a.bezeichnung, art: a.art, werkstoff: a.werkstoff ?? '', form: a.form,
     mass1: zahlText(a.mass1, 3), mass2: zahlText(a.mass2, 3), mass3: zahlText(a.mass3, 3), laenge: zahlText(a.laenge, 3), breite: zahlText(a.breite, 3),
@@ -499,8 +520,10 @@ export const feldregel = (v: Artikelvorlage | undefined, feld: string): Feldrege
 export const zeigtFeld = (v: Artikelvorlage | undefined, feld: string): boolean => !['Entfaellt', 'Fest'].includes(feldregel(v, feld))
 
 type Wertfeld = 'werkstoff' | 'sorte' | 'farbe' | 'laenge' | 'breite' | 'dichteGcm3' | 'ausgangsartikel' | 'endstaerke' | 'dickentoleranzMm' | 'hersteller' | 'herstellerTeilenummer'
+  | 'zustand' | 'ausfuehrung' | 'beschichtung' | 'farbton' | 'glanzgrad' | 'norm'
   | 'zeichnungsnummer' | 'kunde' | 'kundenSachnummer' | 'stueckgewichtKg'
 export const WERTFELDER: readonly Wertfeld[] = ['werkstoff', 'sorte', 'farbe', 'laenge', 'breite', 'dichteGcm3', 'ausgangsartikel', 'endstaerke', 'dickentoleranzMm', 'hersteller', 'herstellerTeilenummer',
+  'zustand', 'ausfuehrung', 'beschichtung', 'farbton', 'glanzgrad', 'norm',
   'zeichnungsnummer', 'kunde', 'kundenSachnummer', 'stueckgewichtKg']
 
 /**
@@ -564,6 +587,7 @@ export function artikelformularZuEingabe(f: ArtikelFormular, form: Form | undefi
     eingabe: {
       vorlage: leer(f.vorlage), oberflaeche: leer(f.oberflaeche), ausgangsartikel: leer(f.ausgangsartikel), endstaerke: endstaerke ?? null, stueckgewichtKg: stueckgewicht ?? null,
       dickentoleranzMm: toleranz ?? null, kantenausfuehrung: leer(f.kantenausfuehrung), hersteller: leer(f.hersteller), herstellerTeilenummer: leer(f.herstellerTeilenummer),
+      zustand: leer(f.zustand), ausfuehrung: leer(f.ausfuehrung), beschichtung: leer(f.beschichtung), farbton: leer(f.farbton), glanzgrad: leer(f.glanzgrad), norm: leer(f.norm),
       kunde: leer(f.kunde), partner: f.partner, kundenSachnummer: leer(f.kundenSachnummer), ersetztDurch: leer(f.ersetztDurch),
       bezeichnung: f.bezeichnung.trim(), art: leer(f.art), werkstoff: leer(f.werkstoff), form: leer(f.form),
       mass1: mass('mass1'), mass2: mass('mass2'), mass3: mass('mass3'), laenge: mass('laenge'), breite: mass('breite'), dichteGcm3: dichte ?? null,
@@ -577,6 +601,7 @@ export function artikelformularZuEingabe(f: ArtikelFormular, form: Form | undefi
 }
 
 export const OBERFLAECHE: Readonly<Record<string, string>> = { Gehobelt: 'gehobelt', Pressblank: 'pressblank (ungehobelt)' }
+export const GLANZGRAD: Readonly<Record<string, string>> = { Matt: 'matt', Seidenmatt: 'seidenmatt', Seidenglaenzend: 'seidenglänzend', Glaenzend: 'glänzend', Hochglaenzend: 'hochglänzend' }
 export const KANTENAUSFUEHRUNG: Readonly<Record<string, string>> = { Saegerau: 'sägerau', Gefast: 'gefast', Gehobelt: 'gehobelt' }
 export const ARTIKELSTATUS: Readonly<Record<Artikelstatus, string>> = { Vorartikel: 'Vorartikel', Freigegeben: 'freigegeben', Archiviert: 'archiviert' }
 

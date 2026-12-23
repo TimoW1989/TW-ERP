@@ -100,6 +100,8 @@ export interface Benutzer {
   anmeldename: string
   name: string
   email: string | null
+  /** Durchwahl; steht mit der E-Mail auf Belegen. */
+  telefon: string | null
   aktiv: boolean
   gesperrt: boolean
   gesperrtBis: string | null
@@ -115,6 +117,7 @@ export interface BenutzerEingabe {
   anmeldename?: string
   name: string
   email: string | null
+  telefon: string | null
   startpasswort?: string
   aktiv: boolean
   systemverwalter: boolean

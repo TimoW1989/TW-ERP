@@ -1,4 +1,5 @@
 using TwErp.Kernel.Data;
+using TwErp.Material.Contracts;
 
 namespace TwErp.Material.Persistenz;
 
@@ -141,6 +142,23 @@ internal sealed class ArtikelEintrag : IMandantEigen, IVersioniert, IPartnertrae
 
     /// <summary>Wer <see cref="HerstellerTeilenummer"/> vergeben hat; leer = unbekannt.</summary>
     public string? Hersteller { get; set; }
+
+    /// <summary>Werkstoffzustand, z. B. „+QT“ oder „T6“. Leer gilt, was der Text der Zeichnung nennt.</summary>
+    public string? Zustand { get; set; }
+
+    /// <summary>Ausführung von Stange, Rohr, Profil und Handelsware; beim Blech die Oberfläche („kaltgewalzt 2B“).</summary>
+    public string? Ausfuehrung { get; set; }
+
+    /// <summary>Beschichtung des Teils; leer gilt die Oberfläche laut Zeichnung (<see cref="OberflaecheText"/>).</summary>
+    public string? Beschichtung { get; set; }
+
+    public string? Farbton { get; set; }
+
+    /// <summary><see cref="Domain.Glanzgrad"/> als Text.</summary>
+    public string? Glanzgrad { get; set; }
+
+    /// <summary>Produktnorm; bei Handelsware mit der Festigkeitsklasse („ISO 4762, 8.8“).</summary>
+    public string? Norm { get; set; }
 
     /// <summary>Warum es den Artikel trotz einer sicheren Dublette gibt („Trotz 70000001: …“).</summary>
     [AuchBeimAnlegen]
@@ -323,6 +341,61 @@ internal sealed class EinstellungEintrag : IMandantEigen
     public DateTimeOffset GeaendertAm { get; set; }
 
     public int Version { get; set; }
+}
+
+/// <summary>
+/// Tabelle <c>material.belegvorlage</c>: Belegangaben einer Vorlage, die der Mandant anders haben will als die Vorgabe im Code. Ohne Zeile und ohne Angaben
+/// gilt die Vorgabe; die Zeile bleibt nach dem Zurücksetzen stehen, damit die Version weiterzählt.
+/// </summary>
+[Protokolliert("Belegangaben", Schluessel = nameof(Vorlage))]
+internal sealed class BelegvorlageEintrag : IMandantEigen, IVersioniert
+{
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    /// <summary>Kennung der <see cref="Domain.Artikelvorlage"/>.</summary>
+    public string Vorlage { get; set; } = "";
+
+    public DateTimeOffset GeaendertAm { get; set; }
+
+    public int Version { get; set; }
+
+    public ICollection<BelegangabeEintrag> Angaben { get; init; } = [];
+}
+
+/// <summary>Tabelle <c>material.belegangabe</c>: Stufen einer Angabe je Belegart und ihre Stelle im Druck.</summary>
+[ProtokollTeil("Angabe", Bezeichner = nameof(Angabe))]
+internal sealed class BelegangabeEintrag
+{
+    public Guid Id { get; set; }
+
+    public Guid BelegvorlageId { get; set; }
+
+    public string Angabe { get; set; } = "";
+
+    public int Reihenfolge { get; set; }
+
+    public Angabenstufe Lieferantenanfrage { get; set; }
+
+    public Angabenstufe Bestellung { get; set; }
+
+    public Angabenstufe Angebot { get; set; }
+
+    public Angabenstufe Auftragsbestaetigung { get; set; }
+
+    public Angabenstufe Lieferschein { get; set; }
+
+    public Angabenstufe Rechnung { get; set; }
+
+    public Domain.Belegregel Regel() => new(Angabe, [Lieferantenanfrage, Bestellung, Angebot, Auftragsbestaetigung, Lieferschein, Rechnung]);
+
+    public void Setzen(Domain.Belegregel regel, int reihenfolge)
+    {
+        (Angabe, Reihenfolge) = (regel.Angabe, reihenfolge);
+        (Lieferantenanfrage, Bestellung, Angebot, Auftragsbestaetigung, Lieferschein, Rechnung) =
+            (regel.Stufen[0], regel.Stufen[1], regel.Stufen[2], regel.Stufen[3], regel.Stufen[4], regel.Stufen[5]);
+    }
 }
 
 /// <summary>Tabelle <c>material.artikel_index</c>: Stand einer Zeichnung; mehrere freigegeben, genau einer aktuell.</summary>

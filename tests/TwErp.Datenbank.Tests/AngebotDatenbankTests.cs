@@ -26,8 +26,11 @@ public sealed class AngebotDatenbankTests(DatenbankFixture db) : IClassFixture<D
     private const string P = "/api/partner";
 
     private static readonly int[] Mengen = [10, 50, 200];
-    private static readonly string[] ImBeleg = ["C45", "0,15", "brüniert", "AG-1", "34,16", "170,80", "132,00", "302,80"];
+    private static readonly string[] ImBeleg = ["C45", "brüniert", "AG-1", "34,16", "170,80", "132,00", "302,80"];
     private static readonly string[] NichtImBeleg = ["35,22", "120,00", "Vermerk", "Kalkulation", "Zuschlag"];
+
+    private static readonly string[] ImEnglischen = ["Spacer bushing", "one-off, for item 15", "Your enquiry", "revision A"];
+    private static readonly string[] NichtImEnglischen = ["Distanzbuchse", "Einmalkosten", "Zeichnung", "brüniert"];
 
     private static Uri U(string pfad) => new(pfad, UriKind.Relative);
 
@@ -187,16 +190,19 @@ public sealed class AngebotDatenbankTests(DatenbankFixture db) : IClassFixture<D
         await Post(vertrieb, Pfad(a) + "/anfrageposition", new { version = I(a, "version"), position = 3 }, HttpStatusCode.Conflict);
     }
 
-    /// <summary>Angaben zum Artikel sind der Stand beim Übernehmen: Was sich an der Anfrage ändert, ändert das Angebot nicht. Fehlendes warnt und sperrt nicht.</summary>
+    /// <summary>
+    /// Was laut Anfrage gilt, steht an der Position und geht dem Artikel vor; ohne eigenen Wert gilt der Artikel. Fehlt eine Pflichtangabe, geht das Angebot nicht hinaus. Nach dem
+    /// Ausgeben ändert nichts mehr den Beleg.
+    /// </summary>
     [DatenbankFact]
-    public async Task Werkstoff_Oberflaeche_und_Gewicht_stehen_als_Stand_von_damals_am_Angebot()
+    public async Task Angaben_kommen_von_Position_und_Artikel_Fehlendes_haelt_das_Ausgeben_an()
     {
         var (a, anfrage, _) = await Fertig("BA");
         using var vertrieb = await Vertrieb();
         var p = Liste(a, "positionen")[0];
         Assert.StartsWith("C45", T(p, "werkstoff"), StringComparison.Ordinal);
         Assert.Equal(("brüniert", 0.15m), (T(p, "oberflaeche"), D(p, "gewichtKg")));
-        Assert.DoesNotContain(Hinweise(a), h => h.Contains("fehlt im Beleg bei", StringComparison.Ordinal));
+        Assert.DoesNotContain(Hinweise(a), h => h.StartsWith("Fehlt", StringComparison.Ordinal));
         // Kunde 100001 nimmt kein Rezyklat; bei C45 ist das ohne Bedeutung, bei Kunststoff nicht.
         Assert.DoesNotContain(Hinweise(a), h => h.Contains("Rezyklat", StringComparison.Ordinal));
         var kunststoff = Eingabe(a);
@@ -211,11 +217,71 @@ public sealed class AngebotDatenbankTests(DatenbankFixture db) : IClassFixture<D
         var e = Eingabe(a);
         (Liste(e, "positionen")[0]["werkstoff"], Liste(e, "positionen")[0]["oberflaeche"]) = (null, " ");
         a = await Put(vertrieb, Pfad(a), e);
-        Assert.Contains("Warnung: Werkstoff fehlt im Beleg bei Position 10.", Hinweise(a));
-        Assert.Contains("Warnung: Oberfläche fehlt im Beleg bei Position 10.", Hinweise(a));
-        await Post(vertrieb, Pfad(a) + "/ausgeben", new { version = I(a, "version") });
+        // Der Artikel nennt den Werkstoff und die Oberfläche seiner Zeichnung.
+        Assert.StartsWith("C45", Liste(a, "positionen")[0]["belegzeilen"]![0]!.ToString(), StringComparison.Ordinal);
+        Assert.Empty(Liste(Liste(a, "positionen")[0], "abweichungen"));
+
+        // Ein freies Teil nach Zeichnung ohne Werkstoff: gemeldet vor dem Ausgeben und beim Ausgeben, die Vorschau bleibt.
+        e = Eingabe(a);
+        e["positionen"]!.AsArray().Add(new JsonObject { ["art"] = "Frei", ["bezeichnung"] = "Bolzen", ["zeichnungsnummer"] = "FREI-1", ["index"] = "A", ["preisgrund"] = "Schätzung", ["mengen"] = new JsonArray(new JsonObject { ["menge"] = 5m, ["einheit"] = "STK", ["preis"] = 2m }) });
+        a = await Put(vertrieb, Pfad(a), e);
+        Assert.Contains(Hinweise(a), h => h.StartsWith("Fehlt: ", StringComparison.Ordinal) && h.Contains("Werkstoff in Position 30", StringComparison.Ordinal));
+        var haelt = await Post(vertrieb, Pfad(a) + "/ausgeben", new { version = I(a, "version") }, HttpStatusCode.BadRequest);
+        Assert.Contains("Werkstoff in Position 30", haelt.ToJsonString(), StringComparison.Ordinal);
+        using (var vorschau = await vertrieb.GetAsync(U(Pfad(a) + "/vorschau")))
+        {
+            Assert.Equal(HttpStatusCode.OK, vorschau.StatusCode);
+        }
+        e = Eingabe(a);
+        Liste(e, "positionen")[2]["werkstoff"] = "S355";
+        a = await Put(vertrieb, Pfad(a), e);
+        var frei = await Post(vertrieb, Pfad(a) + "/ausgeben", new { version = I(a, "version") });
+
+        // Der Artikel bekommt danach eine Beschichtung: Die ausgegebene Version bleibt, die neue zeigt sie.
+        await db.AusfuehrenAsync($"update \"{{p}}material\".artikel set beschichtung = 'vernickelt' where nummer = '{T(Liste(a, "positionen")[0], "artikel")}'");
+        Assert.Equal(frei["positionen"]!.ToJsonString(), (await Get(vertrieb, Pfad(a)))["positionen"]!.ToJsonString());
         var neu = await Post(vertrieb, Pfad(a) + "/version", new { version = I(await Get(vertrieb, Pfad(a)), "version"), grund = "Werkstoff ergänzt" }, HttpStatusCode.Created);
         Assert.Equal(0.15m, D(Liste(neu, "positionen")[0], "gewichtKg"));
+        Assert.Contains("vernickelt", Liste(neu, "positionen")[0]["belegzeilen"]![0]!.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>Kunde 100007 bekommt englische Belege: Bedingungen kommen in seiner Sprache, eine deutsche Bezeichnung hält das Ausgeben an, der Wechsel nimmt nur mit, was aus dem Stamm kam.</summary>
+    [DatenbankFact]
+    public async Task Englisches_Angebot_braucht_englische_Bezeichnungen_und_merkt_sich_den_Bezug_der_Einmalkosten()
+    {
+        var (a, _, _) = await Fertig("EN", "100007");
+        using var vertrieb = await Vertrieb();
+        Assert.Equal("en", T(a, "sprache"));
+        Assert.Contains("days", T(a, "zahlungsbedingung"), StringComparison.Ordinal);
+        Assert.Equal(DateOnly.FromDateTime(DateTime.Now).ToString("yyyy-MM-dd", null), T(a, "anfragedatum"));
+        Assert.Equal(("000 000000-12", "vertrieb@demofirma.example"), (T(a, "betreuerTelefon"), T(a, "betreuerEMail")));
+        Assert.Contains(Hinweise(a), h => h.StartsWith("Fehlt: ", StringComparison.Ordinal) && h.Contains("englische Bezeichnung in Position 10", StringComparison.Ordinal));
+        await Post(vertrieb, Pfad(a) + "/ausgeben", new { version = I(a, "version") }, HttpStatusCode.BadRequest);
+
+        var e = Eingabe(a);
+        e["sprache"] = "de";
+        e["lieferbedingung"] = "Eigener Text, einschließlich Verpackung";
+        var deutsch = await Post(vertrieb, Pfad(a) + "/rechnen", e);
+        Assert.Equal(("Eigener Text, einschließlich Verpackung", "de"), (T(deutsch, "lieferbedingung"), T(deutsch, "sprache")));
+        Assert.Contains("Tage", T(deutsch, "zahlungsbedingung"), StringComparison.Ordinal);
+
+        // Position 10 wird 15: Die Einmalkosten nennen im Beleg die neue Nummer.
+        e = Eingabe(a);
+        (Liste(e, "positionen")[0]["bezeichnungEn"], Liste(e, "positionen")[1]["bezeichnungEn"], Liste(e, "positionen")[1]["eigentum"]) = ("Spacer bushing", "Form turning tool", "Kunde");
+        Liste(e, "positionen")[0]["nummer"] = 15;
+        a = await Put(vertrieb, Pfad(a), e);
+        Assert.Equal(T(Liste(a, "positionen")[0], "id"), T(Liste(a, "positionen")[1], "bezug"));
+        Assert.DoesNotContain(Hinweise(a), h => h.StartsWith("Fehlt", StringComparison.Ordinal));
+        var frei = await Post(vertrieb, Pfad(a) + "/ausgeben", new { version = I(a, "version") });
+        using (var pdf = PdfDocument.Open(await vertrieb.GetByteArrayAsync(U($"/api/dms/dokumente/{T(frei["beleg"], "dokument")}/versionen/1/inhalt"))))
+        {
+            var text = string.Join(' ', pdf.GetPages().SelectMany(s => s.GetWords()).Select(w => w.Text));
+            Assert.All(ImEnglischen, x => Assert.Contains(x, text, StringComparison.Ordinal));
+            Assert.All(NichtImEnglischen, x => Assert.DoesNotContain(x, text, StringComparison.Ordinal));
+        }
+        var neu = await Post(vertrieb, Pfad(a) + "/version", new { version = I(frei, "version") }, HttpStatusCode.Created);
+        Assert.Equal(T(Liste(neu, "positionen")[0], "id"), T(Liste(neu, "positionen")[1], "bezug"));
+        Assert.Equal(("Spacer bushing", "Kunde"), (T(Liste(neu, "positionen")[0], "bezeichnungEn"), T(Liste(neu, "positionen")[1], "eigentum")));
     }
 
     [DatenbankFact]

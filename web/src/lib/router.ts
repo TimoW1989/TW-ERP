@@ -17,7 +17,7 @@
 //   #/update → Update der Installation (SPAM, nur Systemverwalter),
 //   #/einheiten → Mengeneinheiten (CUNI), #/werkstoffe[/<nr>] → Werkstoffe (MW02), #/werkstoff-anlegen[/<vorlage>] (MW01),
 //   #/artikel[/<nr>] → Artikel (MM02), #/artikel-anzeigen/<nr> (MM03), #/artikel-anlegen[/<vorlage|art|ziffer|nr>] (MM01),
-//   #/vorartikel[/<nr>] → Arbeitsliste der Vorartikel bzw. einen geführt freigeben (MM05), #/dubletten → mögliche Dubletten (MM07), #/nummernkreise → Bereiche der Nummernkreise (SNRO),
+//   #/vorartikel[/<nr>] → Arbeitsliste der Vorartikel bzw. einen geführt freigeben (MM05), #/dubletten → mögliche Dubletten (MM07), #/belegangaben → was Belege je Artikelvorlage nennen (OMB1), #/nummernkreise → Bereiche der Nummernkreise (SNRO),
 //   #/chargen[/<nr>|/artikel/<nr>] → Chargen (MSC2), auch zu einem Artikel, #/charge-anzeigen/<nr> (MSC3), #/charge-anlegen[/<eltern>] (MSC1),
 //   #/verwendung[/<nr>] → Verwendungsnachweis rückwärts und vorwärts (MB56),
 //   #/betriebsmittel[/<nr>] → Betriebsmittel (CF02), #/betriebsmittel-anzeigen[/<nr>] (CF03), #/betriebsmittel-anlegen[/<vorlage>] (CF01),
@@ -76,6 +76,7 @@ export type Route =
   | { page: 'artikel-anlegen'; vorlage?: string }
   | { page: 'vorartikel' }
   | { page: 'dubletten' }
+  | { page: 'belegangaben' }
   | { page: 'vorartikel-freigeben'; nummer: string }
   | { page: 'nummernkreise' }
   /** `artikel`: nur die Chargen dieses Artikels (Suche vorbelegt). */
@@ -143,6 +144,7 @@ const FEST: Record<string, Route> = {
   '/artikel-anlegen': { page: 'artikel-anlegen' },
   '/vorartikel': { page: 'vorartikel' },
   '/dubletten': { page: 'dubletten' },
+  '/belegangaben': { page: 'belegangaben' },
   '/nummernkreise': { page: 'nummernkreise' },
   '/chargen': { page: 'chargen' },
   '/charge-anzeigen': { page: 'chargen', nurAnzeigen: true },
@@ -207,6 +209,7 @@ export const TCODES: Readonly<Record<string, Route>> = {
   MM03: { page: 'artikelliste' },
   MM05: { page: 'vorartikel' },
   MM07: { page: 'dubletten' },
+  OMB1: { page: 'belegangaben' },
   MSC1: { page: 'charge-anlegen' },
   MSC2: { page: 'chargen' },
   MSC3: { page: 'chargen', nurAnzeigen: true },
@@ -242,7 +245,8 @@ export function parseHash(hash: string): Route {
   const fest = FEST[path.toLowerCase()]
   if (fest) return fest
   const t = /^\/t\/([^/]+)(?:\/([^/]+))?$/i.exec(path)
-  if (t?.[1]) return routeForTcode([t[1], t[2]].filter(Boolean).map((x) => decodeURIComponent(x ?? '')).join(' ')) ?? { page: 'launchpad' }
+  // „?artikel=“ nennt den Satz in Sprungzielen vom Server, neben „feld“.
+  if (t?.[1]) return routeForTcode([t[1], t[2] ?? new URLSearchParams(hash.split('?')[1] ?? '').get('artikel') ?? undefined].filter(Boolean).map((x) => decodeURIComponent(x ?? '')).join(' ')) ?? { page: 'launchpad' }
   const k = /^\/kalkulationen\/(\d+)(?:\/(\d+))?$/.exec(path)
   if (k?.[1]) return { page: 'kalkulation-bearbeiten', nummer: Number(k[1]), ...(k[2] ? { version: Number(k[2]) } : {}) }
   const an = /^\/(anfragen|anfragen-anzeigen)\/(\d+)(?:\/(\d+|staffel))?$/i.exec(path)
@@ -359,6 +363,7 @@ export function hrefFor(route: Route): string {
     case 'artikel-anlegen': return route.vorlage ? `#/artikel-anlegen/${encodeURIComponent(route.vorlage)}` : '#/artikel-anlegen'
     case 'vorartikel': return '#/vorartikel'
     case 'dubletten': return '#/dubletten'
+    case 'belegangaben': return '#/belegangaben'
     case 'vorartikel-freigeben': return `#/vorartikel/${encodeURIComponent(route.nummer)}`
     case 'nummernkreise': return '#/nummernkreise'
     case 'chargen': return `#/${route.nurAnzeigen ? 'charge-anzeigen' : 'chargen'}${route.artikel ? `/artikel/${encodeURIComponent(route.artikel)}` : ''}`
@@ -506,6 +511,7 @@ export function berechtigungFuer(route: Route): string | null {
     case 'werkstoff': return 'material.werkstoff.sehen'
     case 'werkstoff-anlegen': return 'material.werkstoff.anlegen'
     case 'artikelliste':
+    case 'belegangaben':
     case 'artikel': return 'material.artikel.sehen'
     case 'artikel-anlegen': return 'material.artikel.anlegen'
     case 'vorartikel': return 'material.vorartikel.anlegen'

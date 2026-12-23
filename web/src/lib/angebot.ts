@@ -70,12 +70,26 @@ export interface Angebotsposition {
   mengen: Mengenzeile[]
   neuer: { version: number; text: string } | null
   hinweise: string[]
-  /** Angaben für den Beleg, Stand beim Übernehmen aus der Anfrage. */
+  /** Angaben laut Anfrage oder von Hand; leer gilt der Artikel. */
   werkstoff: string | null
   oberflaeche: string | null
   gewichtKg: number | null
+  bezeichnungEn: string | null
+  /** Der Kunde stellt Material bei; die Lieferzeit zählt dann ab dessen Eingang. */
+  beistellung: boolean
+  eigentum: Werkzeugeigentum | null
+  /** Einmalkosten: Id der Position, für die sie anfallen. */
+  bezug: string | null
+  /** Zeilen unter der Bezeichnung, wie sie im Beleg stehen, ohne den eigenen Text. */
+  belegzeilen: string[]
+  abweichungen: Angabenabweichung[]
 }
-export interface Angebotshinweis { art: 'Fehlt' | 'Warnung' | 'Information'; text: string; anfrageposition: number | null }
+export type Werkzeugeigentum = 'Kunde' | 'Lieferant'
+export const EIGENTUM: Readonly<Record<Werkzeugeigentum, string>> = { Kunde: 'gehört dem Kunden', Lieferant: 'bleibt bei uns' }
+/** Angabe an der Position, die vom Artikel abweicht; das Leeren des Felds übernimmt den Artikel. */
+export interface Angabenabweichung { feld: 'werkstoff' | 'oberflaeche' | 'gewichtKg'; angebot: string; stamm: string }
+export type Belegsprache = 'de' | 'en'
+export interface Angebotshinweis { art: 'Fehlt' | 'Warnung' | 'Information'; text: string; anfrageposition: number | null; sprungziel?: string | null }
 export interface Angebotsversion {
   id: string
   versionsnummer: number
@@ -100,7 +114,10 @@ export interface Angebot {
   betreuer: string | null
   angebotsdatum: string
   gueltigBis: string
-  sprache: string
+  sprache: Belegsprache
+  anfragedatum: string | null
+  betreuerTelefon: string | null
+  betreuerEMail: string | null
   waehrung: string
   anschrift: string
   /** Fehlt ohne partner.ansprechpartner.sehen. */
@@ -205,9 +222,14 @@ export interface PositionFormular {
   werkstoff: string
   oberflaeche: string
   gewichtKg: string
+  bezeichnungEn: string
+  beistellung: boolean
+  eigentum: Werkzeugeigentum | ''
   mengen: ZeileFormular[]
 }
 export interface AngebotFormular {
+  sprache: Belegsprache
+  anfragedatum: string
   kundenreferenz: string
   angebotsdatum: string
   gueltigBis: string
@@ -223,6 +245,8 @@ export interface AngebotFormular {
 }
 export interface AngebotEingabe {
   version: number
+  sprache: Belegsprache
+  anfragedatum: string | null
   kundenreferenz: string | null
   angebotsdatum: string | null
   gueltigBis: string | null
@@ -256,7 +280,7 @@ export const MENGENZEILEN_MAX = 10
 let naechster = 1
 export const neueMenge = (einheit = 'STK', menge = ''): ZeileFormular => ({ key: naechster++, id: null, menge, einheit, preiseinheit: '', nachlass: '', preis: null })
 export const neuePosition = (art: 'Frei' | 'Text'): PositionFormular => ({
-  key: naechster++, id: null, art, nummer: null, bezeichnung: '', zeichnungsnummer: '', index: '', kundenSachnummer: '', text: '', lieferzeitAt: '', preisgrund: '', werkstoff: '', oberflaeche: '', gewichtKg: '', mengen: art === 'Frei' ? [neueMenge('STK', '1')] : [],
+  key: naechster++, id: null, art, nummer: null, bezeichnung: '', zeichnungsnummer: '', index: '', kundenSachnummer: '', text: '', lieferzeitAt: '', preisgrund: '', werkstoff: '', oberflaeche: '', gewichtKg: '', bezeichnungEn: '', beistellung: false, eigentum: '', mengen: art === 'Frei' ? [neueMenge('STK', '1')] : [],
 })
 
 /**
@@ -276,17 +300,19 @@ export function mitPreiseinheit(p: PositionFormular, neu: string, alt: (z: Zeile
 const vonHand = (z: Mengenzeile) => z.nachlass === null && z.preis !== null && z.preis !== z.ausgangspreis
 
 export const formularAus = (a: Angebot): AngebotFormular => ({
+  sprache: a.sprache, anfragedatum: a.anfragedatum ?? '',
   kundenreferenz: a.kundenreferenz ?? '', angebotsdatum: a.angebotsdatum, gueltigBis: a.gueltigBis, anschrift: a.anschrift, ansprechpartner: a.ansprechpartner ?? '', ansprechpartnerEMail: a.ansprechpartnerEMail ?? '',
   zahlungsbedingung: a.zahlungsbedingung ?? '', lieferbedingung: a.lieferbedingung ?? '', kopftext: a.kopftextEigen ? (a.kopftext ?? '') : null, fusstext: a.fusstextEigen ? (a.fusstext ?? '') : null,
   positionen: a.positionen.map((p) => ({
     key: naechster++, id: p.id, art: p.art, nummer: p.nummer, bezeichnung: p.bezeichnung, zeichnungsnummer: p.zeichnungsnummer ?? '', index: p.index ?? '', kundenSachnummer: p.kundenSachnummer ?? '', text: p.text ?? '',
     lieferzeitAt: feldwert(p.lieferzeitAt), preisgrund: p.preisgrund ?? '', werkstoff: p.werkstoff ?? '', oberflaeche: p.oberflaeche ?? '', gewichtKg: feldwert(p.gewichtKg),
+    bezeichnungEn: p.bezeichnungEn ?? '', beistellung: p.beistellung, eigentum: p.eigentum ?? '',
     mengen: p.mengen.map((z) => ({ key: naechster++, id: z.id, menge: feldwert(z.menge), einheit: z.einheit, preiseinheit: String(z.preiseinheit), nachlass: feldwert(z.nachlass), preis: vonHand(z) ? preiswert(z.preis) : null })),
   })),
 })
 
 const text = (t: string) => t.trim() || null
-const unberuehrt = (p: PositionFormular) => p.id === null && [p.bezeichnung, p.zeichnungsnummer, p.index, p.kundenSachnummer, p.text, p.lieferzeitAt, p.preisgrund, p.werkstoff, p.oberflaeche, p.gewichtKg, ...p.mengen.map((z) => z.preis ?? '')].every((t) => !t.trim())
+const unberuehrt = (p: PositionFormular) => p.id === null && [p.bezeichnung, p.zeichnungsnummer, p.index, p.kundenSachnummer, p.text, p.lieferzeitAt, p.preisgrund, p.werkstoff, p.oberflaeche, p.gewichtKg, p.bezeichnungEn, ...p.mengen.map((z) => z.preis ?? '')].every((t) => !t.trim())
 
 /** Eingabe für den Server; hier fällt nur auf, was keine Zahl ist. `plaetze` ordnet die gesendeten Positionen denen des Formulars zu (unberührte neue fehlen). */
 export function formularZuEingabe(f: AngebotFormular, version: number): { eingabe: AngebotEingabe; fehler: Feldfehler; plaetze: number[] } {
@@ -304,6 +330,7 @@ export function formularZuEingabe(f: AngebotFormular, version: number): { eingab
     return {
       id: p.id, art: p.art, nummer: p.nummer, bezeichnung: p.bezeichnung.trim(), zeichnungsnummer: text(p.zeichnungsnummer), index: text(p.index), kundenSachnummer: text(p.kundenSachnummer), text: text(p.text),
       lieferzeitAt: zahl(p.lieferzeitAt, `${o}.lieferzeitAt`), preisgrund: text(p.preisgrund), werkstoff: text(p.werkstoff), oberflaeche: text(p.oberflaeche), gewichtKg: zahl(p.gewichtKg, `${o}.gewichtKg`),
+      bezeichnungEn: text(p.bezeichnungEn), beistellung: p.beistellung, eigentum: p.eigentum || null,
       mengen: p.mengen.map((z, j) => ({
         id: z.id, menge: zahl(z.menge, `${o}.mengen[${j}].menge`), einheit: z.einheit, preiseinheit: z.preiseinheit ? Number(z.preiseinheit) : null,
         preis: zahl(z.preis, `${o}.mengen[${j}].preis`), nachlass: zahl(z.nachlass, `${o}.mengen[${j}].nachlass`),
@@ -312,7 +339,7 @@ export function formularZuEingabe(f: AngebotFormular, version: number): { eingab
   })
   return {
     eingabe: {
-      version, kundenreferenz: text(f.kundenreferenz), angebotsdatum: text(f.angebotsdatum), gueltigBis: text(f.gueltigBis), anschrift: f.anschrift, ansprechpartner: text(f.ansprechpartner), ansprechpartnerEMail: text(f.ansprechpartnerEMail),
+      version, sprache: f.sprache, anfragedatum: text(f.anfragedatum), kundenreferenz: text(f.kundenreferenz), angebotsdatum: text(f.angebotsdatum), gueltigBis: text(f.gueltigBis), anschrift: f.anschrift, ansprechpartner: text(f.ansprechpartner), ansprechpartnerEMail: text(f.ansprechpartnerEMail),
       zahlungsbedingung: text(f.zahlungsbedingung), lieferbedingung: text(f.lieferbedingung), kopftext: f.kopftext, fusstext: f.fusstext, positionen,
     },
     fehler, plaetze,

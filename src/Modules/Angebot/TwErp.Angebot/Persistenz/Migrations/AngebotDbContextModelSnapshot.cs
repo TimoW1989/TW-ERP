@@ -39,6 +39,10 @@ namespace TwErp.Angebot.Persistenz.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("anfrage");
 
+                    b.Property<DateOnly?>("Anfragedatum")
+                        .HasColumnType("date")
+                        .HasColumnName("anfragedatum");
+
                     b.Property<DateOnly>("Angebotsdatum")
                         .HasColumnType("date")
                         .HasColumnName("angebotsdatum");
@@ -78,9 +82,19 @@ namespace TwErp.Angebot.Persistenz.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("betreuer");
 
+                    b.Property<string>("BetreuerEMail")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("betreuer_e_mail");
+
                     b.Property<Guid?>("BetreuerId")
                         .HasColumnType("uuid")
                         .HasColumnName("betreuer_id");
+
+                    b.Property<string>("BetreuerTelefon")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("betreuer_telefon");
 
                     b.Property<bool>("Demobeleg")
                         .HasColumnType("boolean")
@@ -423,6 +437,10 @@ namespace TwErp.Angebot.Persistenz.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("anfrageposition");
 
+                    b.Property<string>("Angaben")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("angaben");
+
                     b.Property<Guid>("AngebotId")
                         .HasColumnType("uuid")
                         .HasColumnName("angebot_id");
@@ -448,11 +466,29 @@ namespace TwErp.Angebot.Persistenz.Migrations
                         .HasColumnType("character varying(60)")
                         .HasColumnName("artikelart");
 
+                    b.Property<bool>("Beistellung")
+                        .HasColumnType("boolean")
+                        .HasColumnName("beistellung");
+
                     b.Property<string>("Bezeichnung")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("bezeichnung");
+
+                    b.Property<string>("BezeichnungEn")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("bezeichnung_en");
+
+                    b.Property<Guid?>("BezugId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bezug_id");
+
+                    b.Property<string>("Eigentum")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("eigentum");
 
                     b.Property<decimal?>("GewichtKg")
                         .HasPrecision(14, 6)

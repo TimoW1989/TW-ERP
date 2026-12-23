@@ -13,7 +13,7 @@ import {
   alsFirmenformular, deleteBank, DRUCKFELDER, getBankaenderungen, getBanken, getDruckstamm, getFirma, getFirmaAenderungen, getPruefliste, ibanLesbar, musterUrl, updateFirma,
   type Bankverbindung, type Druckstamm, type Firma, type Firmenfeld, type Komplfeld, type Pruefpunkt, type Pruefung,
 } from '../lib/druck'
-import { mitFehlerfokus } from '../lib/fokus'
+import { fokussiereFeld, mitFehlerfokus } from '../lib/fokus'
 import { protokollzeilen, wer, zeitpunkt } from '../lib/protokoll'
 import { bestaetige } from '../lib/rueckfrage'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
@@ -26,7 +26,7 @@ const gruppen: { titel: string; felder: { feld: Firmenfeld; label: string; max: 
   { titel: 'Anschrift und Kontakt', felder: [{ feld: 'strasse', label: 'Straße und Hausnummer', max: 100 }, { feld: 'plz', label: 'Postleitzahl', max: 5 }, { feld: 'ort', label: 'Ort', max: 60 }, { feld: 'telefon', label: 'Telefon', max: 40 }, { feld: 'eMail', label: 'E-Mail', max: 100 }, { feld: 'internet', label: 'Internet', max: 100 }] },
   { titel: 'Sitz und Register', felder: [{ feld: 'sitz', label: 'Sitz', max: 60 }, { feld: 'registergericht', label: 'Registergericht', max: 80 }, { feld: 'registernummer', label: 'Registernummer', max: 40 }, { feld: 'aufsichtsrat', label: 'Vorsitz des Aufsichtsrats', max: 100, hint: 'Vor- und Zuname; leer, wenn es keinen gibt' }] },
   { titel: 'Steuer', felder: [{ feld: 'ustIdNr', label: 'USt-IdNr.', max: 20, hint: 'Aufbau und Prüfziffer werden geprüft' }, { feld: 'steuernummer', label: 'Steuernummer', max: 20, hint: 'Steht nur ohne USt-IdNr. auf dem Beleg' }, { feld: 'wirtschaftsIdNr', label: 'Wirtschafts-IdNr.', max: 20, hint: 'Wahlweise' }] },
-  { titel: 'Allgemeine Geschäftsbedingungen', felder: [{ feld: 'agb', label: 'Satz mit dem Verweis auf die AGB', max: 300 }, { feld: 'agbEn', label: 'Verweis auf die AGB, englisch', max: 300, hint: 'Leer: der deutsche' }] },
+  { titel: 'Allgemeine Geschäftsbedingungen', felder: [{ feld: 'agb', label: 'Satz mit dem Verweis auf die AGB', max: 300 }, { feld: 'agbEn', label: 'Verweis auf die AGB, englisch', max: 300, hint: 'Nötig, sobald es den deutschen gibt: Ohne Übersetzung gibt es keinen endgültigen englischen Beleg' }] },
 ]
 const KOMPL: { feld: Komplfeld; label: string; max: number }[] = [
   { feld: 'firma', label: 'Firma der Komplementärin', max: 100 }, { feld: 'sitz', label: 'Sitz der Komplementärin', max: 60 }, { feld: 'registergericht', label: 'Registergericht der Komplementärin', max: 80 },
@@ -35,11 +35,7 @@ const KOMPL: { feld: Komplfeld; label: string; max: number }[] = [
 const komplname = (f: Komplfeld) => `kompl${f.charAt(0).toUpperCase()}${f.slice(1)}`
 
 /** Sprung aus der Prüfliste oder über `?feld=`. */
-function springeZu(feld: string) {
-  const ziel = document.getElementById(`fd-${feld}`)
-  ziel?.scrollIntoView({ block: 'center' })
-  ziel?.focus({ preventScroll: true })
-}
+const springeZu = (feld: string) => fokussiereFeld(`fd-${feld}`)
 
 /**
  * Firmendaten je Mandant (OX02): Pflichtangaben nach Rechtsform, Bankverbindungen und die Prüfliste je Belegart. Alles beginnt leer, das

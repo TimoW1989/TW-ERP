@@ -70,6 +70,7 @@ import { ArtikelPage } from './pages/ArtikelPage'
 import { NummernkreisePage } from './pages/NummernkreisePage'
 import { VorartikelPage } from './pages/VorartikelPage'
 import { BedingungenPage } from './pages/BedingungenPage'
+import { BelegangabenPage } from './pages/BelegangabenPage'
 import { BelegvorlagenPage } from './pages/BelegvorlagenPage'
 import { FirmendatenPage } from './pages/FirmendatenPage'
 import { PartnerAnlegenPage } from './pages/PartnerAnlegenPage'
@@ -365,6 +366,7 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'vorartikel-freigeben': return <ArtikelAnlegenPage key={route.page} route={route} onOpen={navigate} />
     case 'vorartikel': return <VorartikelPage onOpen={navigate} />
     case 'dubletten': return <DublettenPage />
+    case 'belegangaben': return <BelegangabenPage />
     case 'aufgaben': return <AufgabenPage onOpen={navigate} />
     case 'automatiken': return <AutomatikenPage />
     case 'nummernkreise': return <NummernkreisePage />

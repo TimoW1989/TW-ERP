@@ -9,6 +9,9 @@ internal static class Textregeln
     public const int BezeichnungMaxLaenge = 100;
     public const int TextMaxLaenge = 4000;
 
+    /// <summary>Feste Sätze (<see cref="Belegsaetze"/>) stehen in einer Zeile des Belegs.</summary>
+    public const int SatzMaxLaenge = 500;
+
     /// <summary>Feldfehler; leer = zulässig.</summary>
     public static Dictionary<string, string> Pruefe(string? kennung, string? bezeichnung, string? text, Textplatz platz, bool vorgabe)
     {
@@ -29,9 +32,13 @@ internal static class Textregeln
         {
             fehler["text"] = meldung;
         }
+        else if (Belegsaetze.Finde(platz) is not null && (t.Length > SatzMaxLaenge || t.Contains('\n') || t.Contains('{')))
+        {
+            fehler["text"] = $"An dieser Stelle steht ein Satz ohne Zeilenumbruch und Platzhalter mit höchstens {SatzMaxLaenge} Zeichen.";
+        }
         if (vorgabe && platz == Textplatz.Position)
         {
-            fehler["vorgabe"] = "Ein Positionstext wird im Beleg gewählt, eine Vorgabe gibt es nur für Kopf und Fuß.";
+            fehler["vorgabe"] = "Ein Positionstext wird im Beleg gewählt, eine Vorgabe gibt es dafür nicht.";
         }
         return fehler;
     }

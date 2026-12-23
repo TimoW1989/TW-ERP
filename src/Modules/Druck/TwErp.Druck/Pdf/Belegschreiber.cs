@@ -1,8 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
+using TwErp.Druck.Contracts;
 using TwErp.Druck.Domain;
 using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.Graphics.Operations.SpecialGraphicsState;
+using UglyToad.PdfPig.Tokens;
 using UglyToad.PdfPig.Writer;
 
 namespace TwErp.Druck.Pdf;
@@ -15,9 +17,10 @@ internal static class Belegschreiber
 
     private const double Mitte = 0.7071067811865476;
 
-    public static byte[] Schreiben(IReadOnlyList<IReadOnlyList<Element>> seiten, string titel, Logo? logo, bool demo)
+    public static byte[] Schreiben(IReadOnlyList<IReadOnlyList<Element>> seiten, string titel, Logo? logo, bool demo, Belegsprache sprache = Belegsprache.De)
     {
-        using var pdf = new PdfDocumentBuilder();
+        using var ziel = new MemoryStream();
+        using var pdf = new PdfDocumentBuilder(ziel, false, PdfWriterType.Default, 1.7, new Sprachschreiber(sprache == Belegsprache.De ? "de-DE" : "en-GB"));
         pdf.DocumentInformation.Title = titel;
         pdf.DocumentInformation.Producer = "TW-ERP";
         if (demo)
@@ -41,6 +44,9 @@ internal static class Belegschreiber
                         break;
                     case Linie l:
                         seite.DrawLine(new(R(l.X1), R(Belegaufbau.Seitenhoehe - l.Y1)), new(R(l.X2), R(Belegaufbau.Seitenhoehe - l.Y2)), l.Staerke);
+                        break;
+                    case Verweis v:
+                        seite.AddLink(v.Ziel, new PdfRectangle(R(v.X), R(Belegaufbau.Seitenhoehe - v.Y - v.Hoehe), R(v.X + v.Breite), R(Belegaufbau.Seitenhoehe - v.Y)));
                         break;
                     case Logobild b when logo is not null:
                         var platz = new PdfRectangle(R(b.X), R(Belegaufbau.Seitenhoehe - b.Y - b.Hoehe), R(b.X + b.Breite), R(Belegaufbau.Seitenhoehe - b.Y));
@@ -66,6 +72,33 @@ internal static class Belegschreiber
             }
         }
         return KennungAusInhalt(pdf.Build());
+    }
+
+    /// <summary>
+    /// Trägt die Sprache in den Katalog ein, damit Vorleseprogramme richtig sprechen, und zeigt den Titel statt des Dateinamens. Die Bibliothek kennt beides nicht
+    /// als Eigenschaft; Strukturmarken (getaggtes PDF) kann sie nicht schreiben.
+    /// </summary>
+    private sealed class Sprachschreiber(string sprache) : ITokenWriter
+    {
+        private readonly TokenWriter _innen = new();
+
+        public bool WritingPageContents { get => _innen.WritingPageContents; set => _innen.WritingPageContents = value; }
+
+        public void WriteToken(IToken token, Stream outputStream) => _innen.WriteToken(Ergaenzt(token), outputStream);
+
+        public void WriteObject(long objectNumber, int generation, byte[] data, Stream outputStream) => _innen.WriteObject(objectNumber, generation, data, outputStream);
+
+        public void WriteCrossReferenceTable(IReadOnlyDictionary<IndirectReference, long> objectOffsets, IndirectReference catalogToken, Stream outputStream, IndirectReference? documentInformationReference, long? startPosition = null) =>
+            _innen.WriteCrossReferenceTable(objectOffsets, catalogToken, outputStream, documentInformationReference, startPosition);
+
+        private IToken Ergaenzt(IToken token) => token is ObjectToken o ? new ObjectToken(o.Position, o.Number, Ergaenzt(o.Data))
+            : token is DictionaryToken d && d.Data.TryGetValue("Type", out var art) && art is NameToken { Data: "Catalog" }
+            ? new DictionaryToken(new Dictionary<NameToken, IToken>(d.Data.ToDictionary(e => NameToken.Create(e.Key), e => e.Value))
+            {
+                [NameToken.Create("Lang")] = new StringToken(sprache),
+                [NameToken.Create("ViewerPreferences")] = new DictionaryToken(new Dictionary<NameToken, IToken> { [NameToken.Create("DisplayDocTitle")] = BooleanToken.True }),
+            })
+            : token;
     }
 
     private static void Farbe(PdfPageBuilder seite, byte grau) => seite.SetTextAndFillColor(grau, grau, grau);

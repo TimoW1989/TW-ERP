@@ -43,7 +43,7 @@ public sealed class AngebotModule : IModule
     {
         services.AddModulDbContext<AngebotDbContext>();
         services.AddScoped<Angebotsdienst>();
-        services.AddScoped<IPositionsangaben, Zeichnungsteilangaben>();
+        services.AddScoped<Angebotsangaben>();
         services.AddScoped<IDemodaten, AngebotDemodaten>();
         services.AddScoped<INummernkreisBestand, Angebotsnummernbestand>();
         services.AddScoped<IDokumentobjekt, AngebotDokumente>();

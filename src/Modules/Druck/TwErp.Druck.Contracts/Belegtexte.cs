@@ -6,6 +6,30 @@ public enum Textplatz
     Kopf,
     Fuss,
     Position,
+
+    // Feste Sätze bei den Konditionen und Positionen. Ohne Baustein gilt der Satz ab Werk; nur die Verpackung hat keinen.
+
+    /// <summary>Hinweis auf Nettopreise.</summary>
+    Nettohinweis,
+
+    /// <summary>Beginn der Zahlungs- und Skontofrist.</summary>
+    Zahlungsfrist,
+    Verpackung,
+
+    /// <summary>Preis für Mengen zwischen den angebotenen Staffeln.</summary>
+    Zwischenmengen,
+
+    /// <summary>„ab Auftragsbestätigung“.</summary>
+    Lieferbeginn,
+
+    /// <summary>„ab Eingang des beigestellten Materials“.</summary>
+    Materialeingang,
+
+    /// <summary>Bezahltes Werkzeug gehört dem Kunden.</summary>
+    EigentumKunde,
+
+    /// <summary>Bezahltes Werkzeug bleibt beim Lieferanten.</summary>
+    EigentumLieferant,
 }
 
 /// <summary>Werte für die Platzhalter; der Katalog ist fest. Eine Zeile mit fehlendem Wert entfällt.</summary>

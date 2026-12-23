@@ -100,13 +100,13 @@ export function BenutzerlistePage({ onOpen }: { onOpen: (r: Route) => void }) {
   )
 }
 
-interface Formular { anmeldename: string; name: string; email: string; startpasswort: string; aktiv: boolean; systemverwalter: boolean; standardMandant: string; rollen: Record<string, string[]> }
+interface Formular { anmeldename: string; name: string; email: string; telefon: string; startpasswort: string; aktiv: boolean; systemverwalter: boolean; standardMandant: string; rollen: Record<string, string[]> }
 
-const LEER: Formular = { anmeldename: '', name: '', email: '', startpasswort: '', aktiv: true, systemverwalter: false, standardMandant: '', rollen: {} }
+const LEER: Formular = { anmeldename: '', name: '', email: '', telefon: '', startpasswort: '', aktiv: true, systemverwalter: false, standardMandant: '', rollen: {} }
 
 function ausBenutzer(b: Benutzer): Formular {
   return {
-    anmeldename: b.anmeldename, name: b.name, email: b.email ?? '', startpasswort: '', aktiv: b.aktiv, systemverwalter: b.systemverwalter,
+    anmeldename: b.anmeldename, name: b.name, email: b.email ?? '', telefon: b.telefon ?? '', startpasswort: '', aktiv: b.aktiv, systemverwalter: b.systemverwalter,
     standardMandant: b.standardMandant ?? '', rollen: Object.fromEntries(b.mandanten.map((m) => [m.nummer, m.rollen.map((r) => r.id)])),
   }
 }
@@ -117,6 +117,7 @@ export function benutzerEingabe(f: Formular, version: number, neu: boolean): Ben
     anmeldename: neu ? f.anmeldename.trim() : undefined,
     name: f.name.trim(),
     email: f.email.trim() || null,
+    telefon: f.telefon.trim() || null,
     startpasswort: neu ? f.startpasswort : undefined,
     aktiv: f.aktiv,
     systemverwalter: f.systemverwalter,
@@ -256,6 +257,9 @@ export function BenutzerPage({ id, onOpen }: { id: string; onOpen: (r: Route) =>
             </Field>
             <Field id="su01-name" label="Name" required error={feldFehler('name')}>
               <input id="su01-name" className="tw-input" value={form.name} readOnly={!schreiben} autoComplete="off" onChange={(e) => setze('name', e.target.value)} {...fieldAria('su01-name', feldFehler('name'))} />
+            </Field>
+            <Field id="su01-telefon" label="Durchwahl" error={feldFehler('telefon')} hint="Steht mit der E-Mail auf Angeboten">
+              <input id="su01-telefon" className="tw-input" type="tel" maxLength={40} value={form.telefon} readOnly={!schreiben} autoComplete="off" onChange={(e) => setze('telefon', e.target.value)} {...fieldAria('su01-telefon', feldFehler('telefon'), 'hint')} />
             </Field>
             <Field id="su01-email" label="E-Mail" error={feldFehler('email')}>
               <input id="su01-email" className="tw-input" type="email" value={form.email} readOnly={!schreiben} autoComplete="off" onChange={(e) => setze('email', e.target.value)} {...fieldAria('su01-email', feldFehler('email'))} />

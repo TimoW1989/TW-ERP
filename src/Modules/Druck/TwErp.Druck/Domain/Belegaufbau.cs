@@ -1,4 +1,5 @@
 using TwErp.Druck.Contracts;
+using TwErp.Kernel.Mengen;
 
 namespace TwErp.Druck.Domain;
 
@@ -10,6 +11,9 @@ internal sealed record Textelement(double X, double Y, double Groesse, string Te
 internal sealed record Linie(double X1, double Y1, double X2, double Y2, double Staerke) : Element;
 
 internal sealed record Logobild(double X, double Y, double Breite, double Hoehe) : Element;
+
+/// <summary>Anklickbare Fläche über einem Text; nur für geprüfte Adressen (<see cref="Verweise"/>).</summary>
+internal sealed record Verweis(double X, double Y, double Breite, double Hoehe, string Ziel) : Element;
 
 /// <summary>Großer heller Schriftzug schräg über die Seite, unter allem anderen.</summary>
 internal sealed record Aufdruck(string Text) : Element;
@@ -45,6 +49,7 @@ internal sealed class Belegaufbau
 
     private readonly Beleg _beleg;
     private readonly Briefkopf _kopf;
+    private readonly Belegzusatz _zusatz;
     private readonly IReadOnlyDictionary<string, string> _einheiten;
     private readonly List<string> _unbekannt = [];
     private readonly List<string> _hinweise = [];
@@ -58,8 +63,9 @@ internal sealed class Belegaufbau
     private double _y;
     private decimal _laufend;
 
-    private Belegaufbau(Beleg beleg, Briefkopf kopf, IReadOnlyDictionary<string, string> zaehleinheiten, bool demo)
+    private Belegaufbau(Beleg beleg, Briefkopf kopf, IReadOnlyDictionary<string, string> zaehleinheiten, bool demo, Belegzusatz zusatz)
     {
+        _zusatz = zusatz;
         _beleg = beleg;
         _kopf = kopf;
         _einheiten = zaehleinheiten;
@@ -113,22 +119,13 @@ internal sealed class Belegaufbau
     /// <summary>Unterkante für Positionen; mit Summe bleibt Platz für den Übertrag.</summary>
     private double TabelleUnten => _unten - (MitSumme ? Zeile + 4 : 0);
 
-    public static (IReadOnlyList<IReadOnlyList<Element>> Seiten, string Titel, IReadOnlyList<string> Hinweise) Anordnen(Beleg beleg, Briefkopf kopf, IReadOnlyDictionary<string, string> zaehleinheiten, bool demo)
+    public static (IReadOnlyList<IReadOnlyList<Element>> Seiten, string Titel, IReadOnlyList<string> Hinweise) Anordnen(Beleg beleg, Briefkopf kopf, IReadOnlyDictionary<string, string> zaehleinheiten, bool demo, Belegzusatz? zusatz = null)
     {
-        var a = new Belegaufbau(beleg, kopf, zaehleinheiten, demo);
+        var a = new Belegaufbau(beleg, kopf, zaehleinheiten, demo, zusatz ?? Belegzusatz.Leer);
         a.ErsteSeite();
         a.Absaetze(beleg.Kopftext);
         a.Positionen();
-        foreach (var p in beleg.Pflichtangaben.Where(p => p.Art == Belegpflicht.Steuerausweis))
-        {
-            a._y += 6;
-            a.Absaetze(p.Wert);
-        }
-        if (Briefkopfregeln.Leer(beleg.Fusstext) is { } fusstext)
-        {
-            a._y += 12;
-            a.Absaetze(fusstext);
-        }
+        a.Schluss();
         a.Seitenfuss();
         if (a._unbekannt.Count > 0)
         {
@@ -241,7 +238,7 @@ internal sealed class Belegaufbau
         }
 
         const double bezug = 125 * Mm;
-        const double wert = bezug + 78;
+        const double wert = bezug + 70;
         var yb = 50 * Mm;
         IEnumerable<Belegangabe> angaben =
         [
@@ -249,11 +246,15 @@ internal sealed class Belegaufbau
             new(T("Datum", "Date"), Belegsatz.Datum(_beleg.Datum, _beleg.Sprache)),
             .. _beleg.Pflichtangaben.Where(p => p.Art != Belegpflicht.Steuerausweis).Select(p => new Belegangabe(Pflichtname(p.Art), p.Wert)),
             .. _beleg.Bezug,
+            .. Kontaktzeilen(),
         ];
         foreach (var a in angaben)
         {
             var bezeichnung = Belegsatz.Umbrechen(Einzeilig(a.Bezeichnung), Schrift.Normal, 8, wert - bezug - 4);
-            var werte = Belegsatz.Umbrechen(Einzeilig(a.Wert), Schrift.Normal, 9, Rechts - wert);
+            // Eine Adresse bleibt ganz, solange sie lesbar bleibt; erst darunter bricht sie um.
+            var adresse = Verweise.Ziel(a.Wert, _beleg.Kontakt);
+            var groesse = adresse is null ? 9 : Math.Clamp(9 * (Rechts - wert) / Schrift.Normal.Breite(Einzeilig(a.Wert), 9), 7, 9);
+            var werte = Belegsatz.Umbrechen(Einzeilig(a.Wert), Schrift.Normal, groesse, Rechts - wert + 0.01);
             for (var i = 0; i < Math.Max(bezeichnung.Count, werte.Count); i++)
             {
                 if (i < bezeichnung.Count)
@@ -262,7 +263,12 @@ internal sealed class Belegaufbau
                 }
                 if (i < werte.Count)
                 {
-                    Seite.Add(new Textelement(wert, yb, 9, werte[i]));
+                    Seite.Add(new Textelement(wert, yb, groesse, werte[i]));
+                    // Umbrochene Adressen zeigen mit jeder Zeile auf das ganze Ziel.
+                    if (adresse is not null)
+                    {
+                        Klickbar(wert, yb, groesse, werte[i], adresse);
+                    }
                 }
                 yb += 11.5;
             }
@@ -276,6 +282,26 @@ internal sealed class Belegaufbau
         }
         _y += 8;
     }
+
+    private IEnumerable<Belegangabe> Kontaktzeilen()
+    {
+        if (_beleg.Kontakt is not { } k)
+        {
+            yield break;
+        }
+        yield return new(T("Ansprechpartner", "Contact"), k.Name);
+        if (Briefkopfregeln.Leer(k.Telefon) is { } telefon)
+        {
+            yield return new(T("Durchwahl", "Direct dial"), telefon);
+        }
+        if (Briefkopfregeln.Leer(k.EMail) is { } mail)
+        {
+            yield return new(T("E-Mail", "E-mail"), mail);
+        }
+    }
+
+    private void Klickbar(double x, double grundlinie, double groesse, string text, string ziel) =>
+        Seite.Add(new Verweis(x, grundlinie - groesse, Schrift.Normal.Breite(text, groesse), groesse * 1.25, ziel));
 
     private void Folgeseite()
     {
@@ -320,17 +346,36 @@ internal sealed class Belegaufbau
         }
     }
 
+    /// <summary>Rechte Seite einer Tabellenzeile: Menge, Preis und Betrag in ihren Spalten oder ein Satz über alle drei.</summary>
+    private sealed record Rechtszeile(string? Menge = null, string? Preis = null, string? Betrag = null, string? Satz = null, bool Klein = false);
+
     /// <summary>Eine Zeile der Positionstabelle: links Text, rechts Menge, Preis und Wert.</summary>
-    private sealed record Tabellenzeile(string? Nummer, Textelement? Links, Mengenzeile? Menge, string? Stueck, string? Lieferzeit);
+    private sealed record Tabellenzeile(string? Nummer, Textelement? Links, Rechtszeile? Rechts, decimal Zaehlt);
 
     private void Positionen()
     {
         _y += 8;
         var erste = true;
-        foreach (var p in _beleg.Positionen)
+        var gesetzt = _beleg.Positionen.Select(p => (Position: p, Zeilen: Zeilen(p))).ToList();
+        var schluss = Schlusshoehe();
+        for (var n = 0; n < gesetzt.Count; n++)
         {
-            var zeilen = Zeilen(p);
-            var zaehlt = p.Art == Positionsart.Normal;
+            var (p, zeilen) = gesetzt[n];
+            if (!erste && Gruppenanfang(p))
+            {
+                // Hauptposition und ihre Alternativen bleiben zusammen, die letzte Gruppe möglichst auch mit der Summe und dem Schluss.
+                var ende = n + 1;
+                while (ende < gesetzt.Count && !Gruppenanfang(gesetzt[ende].Position))
+                {
+                    ende++;
+                }
+                var hoehe = gesetzt.Skip(n).Take(ende - n).Sum(g => Hoehe(g.Zeilen));
+                var mitSchluss = ende == gesetzt.Count ? hoehe + schluss : 0;
+                if ((ende - n > 1 && hoehe <= Tabellenplatz && _y + hoehe > TabelleUnten) || (mitSchluss <= Tabellenplatz && _y + mitSchluss > _unten))
+                {
+                    SeitenwechselInTabelle();
+                }
+            }
             for (var i = 0; i < zeilen.Count;)
             {
                 var kopf = erste ? 20 : 0;
@@ -369,14 +414,53 @@ internal sealed class Belegaufbau
                 {
                     _y += Zeile;
                     Zeichne(z);
-                    _laufend += zaehlt ? z.Menge?.Wert ?? 0 : 0;
+                    _laufend += z.Zaehlt;
                 }
                 i += jetzt;
                 _y += 2;
             }
             Seite.Add(new Linie(Links, _y, Rechts, _y, 0.2));
         }
+        if (_y + schluss > _unten && schluss <= Tabellenplatz)
+        {
+            // Summe, Konditionen und Schlusstext stehen zusammen; über der Summe steht dann der Übertrag.
+            if (MitSumme)
+            {
+                SeitenwechselInTabelle();
+            }
+            else
+            {
+                Folgeseite();
+            }
+        }
         Summenblock();
+    }
+
+    /// <summary>Platz für Positionen auf einer Folgeseite unter Tabellenkopf und Übertrag.</summary>
+    private double Tabellenplatz => TabelleUnten - 60 - Zeile - 2 - (MitSumme ? Zeile + 4 : 0);
+
+    private static double Hoehe(List<Tabellenzeile> zeilen) => (zeilen.Count * Zeile) + 6;
+
+    /// <summary>Eine Alternative gehört zur Position davor, wenn sie sich auf deren Gruppe bezieht.</summary>
+    private bool Gruppenanfang(Belegposition p)
+    {
+        if (p.Art != Positionsart.Alternative)
+        {
+            return true;
+        }
+        for (var i = _beleg.Positionen.ToList().IndexOf(p) - 1; i >= 0; i--)
+        {
+            var davor = _beleg.Positionen[i];
+            if (davor.Nummer == p.AlternativeZu)
+            {
+                return false;
+            }
+            if (davor.Art != Positionsart.Alternative)
+            {
+                return true;
+            }
+        }
+        return true;
     }
 
     private List<Tabellenzeile> Zeilen(Belegposition p)
@@ -387,68 +471,79 @@ internal sealed class Belegaufbau
         void Text(string text, double groesse, bool fett = false, bool grau = false) =>
             links.AddRange(Belegsatz.Umbrechen(text, fett ? Schrift.Fett : Schrift.Normal, groesse, breite).Select(z => new Textelement(Links + Textspalte, 0, groesse, z, fett, grau)));
 
-        Text(Rein(p.Bezeichnung).Trim(), 9, fett: true);
-        var zusatz = MitSumme ? T(", nicht in der Summe", ", not included in the total") : "";
+        // Vor dem Titel: Wer nur die fetten Zeilen liest, darf eine Alternative nicht für eine weitere Lieferung halten.
         if (p.Art == Positionsart.Alternative)
         {
-            Text(T("Alternative zu Position ", "Alternative to item ") + Einzeilig(p.AlternativeZu) + zusatz, 8.5);
+            Text(T("Alternative zu Pos. ", "Alternative to item ") + Einzeilig(p.AlternativeZu), 8.5, fett: true);
         }
         else if (p.Art == Positionsart.Optional)
         {
-            Text("Optional" + zusatz, 8.5);
+            Text(T("Auf Wunsch", "Optional"), 8.5, fett: true);
         }
-        foreach (var angabe in p.Zuschnitt is { } zuschnitt ? Zuschnittzeilen(zuschnitt) : [])
+        Text(Rein(p.Bezeichnung).Trim(), 9, fett: true);
+        if (p.Mengen.Count > 1)
         {
-            Text(angabe, 8.5);
+            Text(T("Mengen zur Wahl", "Choose one quantity"), 8.5);
+        }
+        if (p.Einmalig is { } einmalig)
+        {
+            Text(T("einmalig", "one-off") + (einmalig.ZuPosition is { } zu ? T(", zu Pos. ", ", for item ") + Einzeilig(zu) : ""), 8.5);
+            if (_zusatz.Eigentum.GetValueOrDefault(p.Nummer) is { } eigentum)
+            {
+                Text(Rein(eigentum), 8.5, grau: true);
+            }
         }
         foreach (var u in p.Unterzeilen.Select(Rein).Where(u => u.Trim().Length > 0))
         {
             Text(u.Trim(), 8.5, grau: true);
         }
 
-        List<(Mengenzeile? Menge, string? Stueck, string? Lieferzeit)> rechts = [];
+        List<(Rechtszeile Zeile, decimal Zaehlt)> rechts = [];
+        var zaehlt = p.Art == Positionsart.Normal;
         foreach (var m in p.Mengen)
         {
-            rechts.Add((m, null, null));
-            if (m.Stueck is { } stueck && !Pruefliste.InStueck(m))
+            var betrag = Belegsatz.Geld(m.Wert, _beleg.Waehrung, _beleg.Sprache);
+            rechts.Add((Hauptzeile(p, m) with { Betrag = zaehlt ? betrag : $"({betrag})" }, zaehlt ? m.Wert : 0));
+            if (m.Stueck is not null && !Pruefliste.InStueck(m))
             {
-                rechts.Add((null, Stueckzahl(stueck) + (p.Zuschnitt?.FlaecheM2 is { } f && m.Menge.Einheit == "M2" ? $" × {Belegsatz.Zahl(f, 0, 6, _beleg.Sprache)}\u00A0m²" : ""), null));
+                rechts.Add((new(Mengentext(m.Menge), Preistext(m.Preis), Klein: true), 0));
             }
-            if (Einzeilig(m.Lieferzeit) is { Length: > 0 } lieferzeit)
-            {
-                rechts.Add((null, null, $"{T("Lieferzeit", "Lead time")}: {lieferzeit}"));
-            }
+        }
+        if (!zaehlt && MitSumme && p.Mengen.Count > 0)
+        {
+            rechts.Add((new(Satz: T("nicht in der Summe", "not included in the total"), Klein: true), 0));
+        }
+        if (_zusatz.Lieferzeiten.GetValueOrDefault(p.Nummer) is { } lieferzeit)
+        {
+            rechts.AddRange(Belegsatz.Umbrechen($"{T("Lieferzeit", "Lead time")}: {Einzeilig(lieferzeit)}", Schrift.Normal, 8, Satzfeld).Select(z => (new Rechtszeile(Satz: z, Klein: true), 0m)));
         }
         return [.. Enumerable.Range(0, Math.Max(links.Count, rechts.Count)).Select(i => new Tabellenzeile(
             i == 0 ? Einzeilig(p.Nummer) : null,
             i < links.Count ? links[i] : null,
-            i < rechts.Count ? rechts[i].Menge : null,
-            i < rechts.Count ? rechts[i].Stueck : null,
-            i < rechts.Count ? rechts[i].Lieferzeit : null))];
+            i < rechts.Count ? rechts[i].Zeile : null,
+            i < rechts.Count ? rechts[i].Zaehlt : 0))];
     }
 
-    private string Stueckzahl(decimal wert) => Einzeilig(Belegsatz.Menge(new(wert, "STK"), _einheiten, _beleg.Sprache));
+    private const double Satzfeld = Satzbreite - Textspalte - Textbreite - Spaltenluft;
 
-    /// <summary>Material, Maße, Oberfläche, Kanten, Werte je Stück; Maße ohne Tausendertrennung wie im Artikelstamm.</summary>
-    private IEnumerable<string> Zuschnittzeilen(Zuschnitt z)
+    private Rechtszeile Hauptzeile(Belegposition p, Mengenzeile m)
     {
-        string Mass(decimal mm) => Belegsatz.Zahl(mm, 0, 3, _beleg.Sprache, gruppen: false);
-        string?[] zeilen =
-        [
-            Angabe(T("Material", "Material"), z.Material),
-            $"{T("Maße", "Size")}: {Mass(z.LaengeMm)}\u00A0×\u00A0{Mass(z.BreiteMm)}\u00A0×\u00A0{Mass(z.DickeMm)}\u00A0mm" + (z.DickentoleranzMm is { } t ? $", {T("Dicke", "thickness")}\u00A0±\u00A0{Mass(t)}\u00A0mm" : ""),
-            Angabe(T("Oberfläche", "Surface"), z.Oberflaeche),
-            Angabe(T("Kanten", "Edges"), z.Kanten),
-            Angabe(T("Je Stück", "Per piece"), string.Join(", ", new[]
-            {
-                z.FlaecheM2 is { } f ? Belegsatz.Zahl(f, 0, 6, _beleg.Sprache) + "\u00A0m²" : null,
-                z.GewichtKg is { } g ? Belegsatz.Zahl(g, 0, 3, _beleg.Sprache) + "\u00A0kg" : null,
-            }.OfType<string>())),
-        ];
-        return zeilen.OfType<string>();
+        if (p.Einmalig is not null && m.Menge.Wert == 1)
+        {
+            return new(T("einmalig", "one-off"));
+        }
+        if (m.Stueck is not { } stueck || Pruefliste.InStueck(m))
+        {
+            return new(Mengentext(m.Menge), Preistext(m.Preis));
+        }
+        // Bindend ist der Preis je m² darunter; ein gerundeter Stückpreis sagt es dazu.
+        var je = decimal.Round(m.Wert / stueck, 2, MidpointRounding.AwayFromZero);
+        return new(Mengentext(new(stueck, "STK")), (je * stueck == m.Wert ? "" : T("rund ", "approx. ")) + Preistext(new(je, 1, "STK")));
     }
 
-    private string? Angabe(string bezeichnung, string? wert) => Einzeilig(wert) is { Length: > 0 } text ? $"{bezeichnung}: {text}" : null;
+    private string Mengentext(Menge m) => Einzeilig(Belegsatz.Menge(m, _einheiten, _beleg.Sprache));
+
+    private string Preistext(Preis p) => Einzeilig($"{Belegsatz.Geld(p.Betrag, _beleg.Waehrung, _beleg.Sprache, 6)} {Belegsatz.JePreiseinheit(p, _einheiten, _beleg.Sprache)}");
 
     private void Zeichne(Tabellenzeile z)
     {
@@ -461,20 +556,26 @@ internal sealed class Belegaufbau
         {
             Seite.Add(text with { Y = y });
         }
-        if (z.Menge is { } m)
+        if (z.Rechts is not { } r)
         {
-            Rechtsbuendig(Links + MengeRechts, y, 9, MengeRechts - Textspalte - Textbreite - Spaltenluft, Einzeilig(Belegsatz.Menge(m.Menge, _einheiten, _beleg.Sprache)));
-            Rechtsbuendig(Links + PreisRechts, y, 9, PreisRechts - MengeRechts - Spaltenluft,
-                Einzeilig($"{Belegsatz.Geld(m.Preis.Betrag, _beleg.Waehrung, _beleg.Sprache, 6)} {Belegsatz.JePreiseinheit(m.Preis, _einheiten, _beleg.Sprache)}"));
-            Betrag(y, m.Wert);
+            return;
         }
-        if (z.Stueck is { } stueck)
+        var groesse = r.Klein ? 8 : 9;
+        if (r.Menge is { } menge)
         {
-            Rechtsbuendig(Links + MengeRechts, y, 8, MengeRechts - Textspalte - Textbreite - Spaltenluft, stueck, grau: true);
+            Rechtsbuendig(Links + MengeRechts, y, groesse, MengeRechts - Textspalte - Textbreite - Spaltenluft, menge, grau: r.Klein);
         }
-        if (z.Lieferzeit is { } lieferzeit)
+        if (r.Preis is { } preis)
         {
-            Rechtsbuendig(Rechts, y, 8, Satzbreite - Textspalte - Textbreite - Spaltenluft, lieferzeit, grau: true);
+            Rechtsbuendig(Links + PreisRechts, y, groesse, PreisRechts - MengeRechts - Spaltenluft, preis, grau: r.Klein);
+        }
+        if (r.Betrag is { } betrag)
+        {
+            Rechtsbuendig(Rechts, y, groesse, Satzbreite - PreisRechts - Spaltenluft, betrag);
+        }
+        if (r.Satz is { } satz)
+        {
+            Rechtsbuendig(Rechts, y, groesse, Satzfeld, satz, grau: r.Klein);
         }
     }
 
@@ -514,15 +615,28 @@ internal sealed class Belegaufbau
         _y += 2;
     }
 
+    private const double Summentext = 200;
+
+    private List<(decimal Betrag, bool Fett, List<string> Text)> Summenzeilen() => [.. _beleg.Summe.Select(z => (z.Betrag, z.Art == Summenart.Ergebnis,
+        Belegsatz.Umbrechen(Einzeilig(z.Bezeichnung), z.Art == Summenart.Ergebnis ? Schrift.Fett : Schrift.Normal, 9, Summentext)))];
+
+    /// <summary>Ohne Summe sagt der Beleg, warum: Der Empfänger wählt erst die Mengen.</summary>
+    private List<string> Summengrund() => MitSumme || !Konditionenregel.Staffel(_beleg) ? []
+        : Belegsatz.Umbrechen(T("Keine Gesamtsumme, weil Sie die Mengen noch wählen. Jeder Betrag gilt für die Menge in seiner Zeile.", "No total because the quantities are still to be chosen. Each amount applies to the quantity on its line."), Schrift.Normal, 9, Satzbreite);
+
     private void Summenblock()
     {
+        foreach (var z in Summengrund())
+        {
+            NeueSeiteOhnePlatz(Zeile + 4);
+            _y += Zeile + 2;
+            Seite.Add(new Textelement(Links, _y - 1, 9, z));
+        }
         if (!MitSumme)
         {
             return;
         }
-        const double breite = 200;
-        var zeilen = _beleg.Summe.Select(z => (z.Betrag, Fett: z.Art == Summenart.Ergebnis,
-            Text: Belegsatz.Umbrechen(Einzeilig(z.Bezeichnung), z.Art == Summenart.Ergebnis ? Schrift.Fett : Schrift.Normal, 9, breite))).ToList();
+        var zeilen = Summenzeilen();
         if (_y + 6 + zeilen.Sum(z => (z.Text.Count * Zeile) + 4) > _unten)
         {
             SeitenwechselInTabelle();
@@ -532,19 +646,80 @@ internal sealed class Belegaufbau
         {
             if (fett)
             {
-                Seite.Add(new Linie(Links + PreisRechts - breite, _y + 1, Rechts, _y + 1, 0.6));
+                Seite.Add(new Linie(Links + PreisRechts - Summentext, _y + 1, Rechts, _y + 1, 0.6));
             }
             _y += 2;
             foreach (var (t, i) in text.Select((t, i) => (t, i)))
             {
                 _y += Zeile;
-                Seite.Add(new Textelement(Links + PreisRechts - breite, _y - 3, 9, t, fett));
+                Seite.Add(new Textelement(Links + PreisRechts - Summentext, _y - 3, 9, t, fett));
                 if (i == text.Count - 1)
                 {
                     Betrag(_y - 3, betrag, fett);
                 }
             }
             _y += 2;
+        }
+    }
+
+    // ---- Schluss: Steuerausweis, Konditionen, Schlusstext ----
+
+    private const double Konditionsspalte = 88;
+
+    private List<(string Bezeichnung, List<string> Text)> Konditionszeilen() =>
+        [.. _zusatz.Zeilen.Select(z => (Einzeilig(z.Bezeichnung), Belegsatz.Umbrechen(Rein(z.Wert), Schrift.Normal, 9, Satzbreite - Konditionsspalte)))];
+
+    private IEnumerable<string> Steuerausweis => _beleg.Pflichtangaben.Where(p => p.Art == Belegpflicht.Steuerausweis).Select(p => p.Wert);
+
+    private static double Absatzhoehe(string text) => Belegsatz.Umbrechen(text, Schrift.Normal, 9.5, Satzbreite).Count * Absatzzeile;
+
+    /// <summary>Höhe von der Summe bis zum letzten Wort; danach richtet sich, ob alles zusammen auf eine Seite passt.</summary>
+    private double Schlusshoehe()
+    {
+        var summe = MitSumme ? 6 + Summenzeilen().Sum(z => (z.Text.Count * Zeile) + 4) : Summengrund().Count * (Zeile + 2);
+        var konditionen = Konditionszeilen();
+        return summe + Steuerausweis.Sum(t => 6 + Absatzhoehe(Rein(t))) + (konditionen.Count == 0 ? 0 : 12 + konditionen.Sum(k => (k.Text.Count * Zeile) + 1))
+            + (Briefkopfregeln.Leer(_beleg.Fusstext) is { } t ? 12 + Absatzhoehe(Rein(t)) : 0);
+    }
+
+    private void NeueSeiteOhnePlatz(double hoehe)
+    {
+        if (_y + hoehe > _unten)
+        {
+            Folgeseite();
+        }
+    }
+
+    private void Schluss()
+    {
+        foreach (var t in Steuerausweis)
+        {
+            _y += 6;
+            Absaetze(t);
+        }
+        var konditionen = Konditionszeilen();
+        if (konditionen.Count > 0)
+        {
+            _y += 12;
+            foreach (var (bezeichnung, text) in konditionen)
+            {
+                for (var i = 0; i < text.Count; i++)
+                {
+                    NeueSeiteOhnePlatz(i == 0 ? Zeile * Math.Min(2, text.Count) : Zeile);
+                    _y += Zeile;
+                    if (i == 0)
+                    {
+                        Seite.Add(new Textelement(Links, _y - 3, 9, bezeichnung, Fett: true));
+                    }
+                    Seite.Add(new Textelement(Links + Konditionsspalte, _y - 3, 9, text[i]));
+                }
+                _y += 1;
+            }
+        }
+        if (Briefkopfregeln.Leer(_beleg.Fusstext) is { } fusstext)
+        {
+            _y += 12;
+            Absaetze(fusstext);
         }
     }
 
@@ -562,7 +737,15 @@ internal sealed class Belegaufbau
             seite.Add(new Linie(Links, _fussOben - 4, Rechts, _fussOben - 4, 0.4));
             foreach (var (x, zeilen) in _fuss)
             {
-                seite.AddRange(zeilen.Select((z, i) => new Textelement(x, _fussOben + 4 + (i * Fusszeile), 7, z, Grau: true)));
+                foreach (var (z, i) in zeilen.Select((z, i) => (z, i)))
+                {
+                    var y = _fussOben + 4 + (i * Fusszeile);
+                    seite.Add(new Textelement(x, y, 7, z, Grau: true));
+                    if (_kopf.Adressen.Contains(z) && Verweise.Ziel(z) is { } ziel)
+                    {
+                        seite.Add(new Verweis(x, y - 7, Schrift.Normal.Breite(z, 7), 9, ziel));
+                    }
+                }
             }
             var ab = Seitenhoehe - 22 - (Fusszeile * _fusszeilen.Count);
             seite.AddRange(_fusszeilen.Select((z, i) => new Textelement(Links, ab + (i * Fusszeile), 7, z, Grau: true)));

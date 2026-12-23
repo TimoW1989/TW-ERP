@@ -105,8 +105,14 @@ public interface IAktuellerBenutzer
 /// <summary>Rolle mit ihren wirksamen Schlüsseln.</summary>
 public sealed record Rolleninfo(string Name, IReadOnlySet<string> Schluessel);
 
-/// <summary>Aktiver Benutzer des Mandanten mit seinen Rollen (nur Name, keine Anmeldedaten).</summary>
-public sealed record Personeninfo(Guid Id, string Name, IReadOnlyList<string> Rollen);
+/// <summary>Aktiver Benutzer des Mandanten mit seinen Rollen (keine Anmeldedaten).</summary>
+public sealed record Personeninfo(Guid Id, string Name, IReadOnlyList<string> Rollen)
+{
+    /// <summary>Durchwahl für Belege.</summary>
+    public string? Telefon { get; init; }
+
+    public string? EMail { get; init; }
+}
 
 /// <summary>Rollen und Personen des aktiven Mandanten, damit Module Zuständige wählen können, ohne die Benutzerverwaltung zu kennen.</summary>
 public interface IBenutzerverzeichnis

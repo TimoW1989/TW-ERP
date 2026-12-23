@@ -142,6 +142,7 @@ internal static class AngebotEndpunkte
             Status = Angebotsstatus.Entwurf,
             Anfrage = mappe.Nummer,
             Kundenreferenz = mappe.Kundenreferenz,
+            Anfragedatum = mappe.Eingang <= heute ? mappe.Eingang : null,
             BetreuerId = mappe.VertriebId ?? benutzer.Id,
             Betreuer = Angebotsdienst.Kurz(mappe.Vertrieb, Angebotsregeln.NameMaxLaenge) ?? await dienst.PersonennameAsync(ct),
             Angebotsdatum = heute,
@@ -152,6 +153,7 @@ internal static class AngebotEndpunkte
             Version = 1,
         };
         await dienst.KundendatenAsync(a, mappe.Partner, mappe.Kunde, ct);
+        await dienst.KontaktAsync(a, ct);
         await dienst.PositionenAusMappeAsync(a, mappe, ct);
         await dienst.TexteAsync(a, ct);
         a.Steuersatz = Angebotsdienst.Steuersatz(einstellung, a.Steuerfall);
@@ -307,11 +309,14 @@ internal static class AngebotEndpunkte
             Kunde = vorlage.Kunde,
             Anfrage = vorlage.Anfrage,
             Kundenreferenz = vorlage.Kundenreferenz,
+            Anfragedatum = vorlage.Anfragedatum,
             BetreuerId = vorlage.BetreuerId ?? benutzer.Id,
             Betreuer = vorlage.Betreuer,
+            BetreuerTelefon = vorlage.BetreuerTelefon,
+            BetreuerEMail = vorlage.BetreuerEMail,
             Angebotsdatum = heute,
             GueltigBis = Angebotsregeln.GueltigBis(heute, einstellung.GueltigkeitTage),
-            Sprache = vorlage.Sprache,
+            Sprache = Angebotsregeln.Belegsprache(vorlage.Sprache),
             Waehrung = vorlage.Waehrung,
             Anschrift = vorlage.Anschrift,
             Ansprechpartner = vorlage.Ansprechpartner,
@@ -330,11 +335,13 @@ internal static class AngebotEndpunkte
             GeaendertAm = jetzt,
             Version = 1,
         };
+        var ids = vorlage.Positionen.ToDictionary(p => p.Id, _ => Guid.CreateVersion7());
         foreach (var p in vorlage.Geordnet)
         {
+            var alterBezug = p.Art == Angebotspositionsart.Einmalkosten && Angebotsangaben.AlterBezug(p.Text) is { } n ? vorlage.Positionen.FirstOrDefault(x => x.Nummer == n) : null;
             var kopie = new PositionEintrag
             {
-                Id = Guid.CreateVersion7(),
+                Id = ids[p.Id],
                 AngebotId = neu.Id,
                 Nummer = p.Nummer,
                 Art = p.Art,
@@ -348,7 +355,11 @@ internal static class AngebotEndpunkte
                 Werkstoff = p.Werkstoff,
                 Oberflaeche = p.Oberflaeche,
                 GewichtKg = p.GewichtKg,
-                Text = p.Text,
+                Text = alterBezug is null ? p.Text : null,
+                BezeichnungEn = p.BezeichnungEn,
+                Beistellung = p.Beistellung,
+                BezugId = (alterBezug?.Id ?? p.BezugId) is { } bezug ? ids[bezug] : null,
+                Eigentum = p.Eigentum,
                 LieferzeitAt = p.LieferzeitAt,
                 Kalkulation = p.Kalkulation,
                 Kalkulationsversion = p.Kalkulationsversion,
@@ -374,6 +385,7 @@ internal static class AngebotEndpunkte
                 });
             }
         }
+        await dienst.KontaktAsync(neu, ct);
         await dienst.TexteAsync(neu, ct);
         neu.Summieren();
         db.Angebote.Add(neu);
@@ -411,7 +423,7 @@ internal static class AngebotEndpunkte
     // ---- Beleg ----
 
     /// <summary>PDF des gesicherten Entwurfs mit Aufdruck; wird nie abgelegt. Eine ausgegebene Version hat ihr PDF bei den Dokumenten und wird nicht neu erzeugt.</summary>
-    private static async Task<IResult> Vorschau(Guid id, AngebotDbContext db, IServiceProvider dienste, CancellationToken ct)
+    private static async Task<IResult> Vorschau(Guid id, AngebotDbContext db, Angebotsdienst dienst, IServiceProvider dienste, CancellationToken ct)
     {
         if (await db.Angebote.AsNoTracking().Include(x => x.Positionen).Include(x => x.Mengenzeilen).AsSplitQuery().FirstOrDefaultAsync(x => x.Id == id, ct) is not { } a)
         {
@@ -425,7 +437,8 @@ internal static class AngebotEndpunkte
         {
             return Antworten.InVerwendung(Was, "Der Belegdruck ist nicht installiert.", "hat keine Vorschau");
         }
-        var beleg = Angebotsbeleg.Erzeugen(a, Belegzustand.Entwurf, dienste.GetRequiredService<IPositionsangaben>());
+        await dienst.KontaktAsync(a, ct);
+        var (beleg, _) = await dienst.BelegAsync(a, Belegzustand.Entwurf, ct);
         var ergebnis = Belegausgabe.Aus(await druck.ErzeugenAsync(beleg, ct));
         return ergebnis.Pdf is { } pdf ? new Belegantwort(pdf, ergebnis.Dateiname) : KeinBeleg(ergebnis);
     }
@@ -454,15 +467,22 @@ internal static class AngebotEndpunkte
         {
             return Antworten.InVerwendung(Was, befund.Meldung ?? "Der Kunde ist gesperrt.", "lässt sich nicht ausgeben");
         }
+        await dienst.KontaktAsync(a, ct);
+        var (beleg, stand) = await dienst.BelegAsync(a, Belegzustand.Endgueltig, ct);
         Belegausgabe? druck = null;
         if (dienst.Belegfaehig)
         {
-            var beleg = Angebotsbeleg.Erzeugen(a, Belegzustand.Endgueltig, dienste.GetRequiredService<IPositionsangaben>());
             druck = Belegausgabe.Aus(await dienste.GetRequiredService<IBelegdruck>().ErzeugenAsync(beleg, ct));
             if (druck.Pdf is null)
             {
                 return KeinBeleg(druck);
             }
+        }
+
+        // Der Stand von damals: Was sich am Artikel oder an den Regeln später ändert, ändert dieses Angebot nicht mehr.
+        foreach (var p in a.Positionen)
+        {
+            p.Angaben = stand[p.Id].Angaben.AlsJson();
         }
 
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);

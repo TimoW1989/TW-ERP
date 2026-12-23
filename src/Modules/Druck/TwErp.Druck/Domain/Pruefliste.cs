@@ -39,7 +39,7 @@ internal static class Pruefliste
     public const string Tcode = "OX02";
 
     /// <summary>So viele Lücken genügen, um den Fehler zu finden.</summary>
-    private const int MaxZuschnitte = 20;
+    private const int MaxLuecken = 40;
 
     private static readonly Belegart[] Abrechnung = [Belegart.Rechnung, Belegart.Gutschrift];
 
@@ -79,16 +79,18 @@ internal static class Pruefliste
 
     public static FehlendeAngabe AlsFehlend(Pruefpunkt p, Rechtsformregel regel) => new(p.Text(regel), p.Grundlage(regel), p.Feld is { } feld ? $"#/t/{Tcode}?feld={feld}" : null);
 
-    /// <summary>
-    /// Material, Oberfläche und Stückzahl je Zuschnitt; mit Positionsnummer und deshalb kein Punkt der Liste, die die Firmendaten zeigen.
-    /// Keine gesetzliche Pflicht: Ohne sie weiß der Empfänger nicht, was er bekommt.
-    /// </summary>
-    public static IReadOnlyList<FehlendeAngabe> OffeneZuschnitte(Beleg b) => [.. b.Positionen.Where(p => p.Zuschnitt is not null).SelectMany(p => new[]
-        {
-            (Fehlt: string.IsNullOrWhiteSpace(p.Zuschnitt!.Material), Name: "Material"),
-            (Fehlt: string.IsNullOrWhiteSpace(p.Zuschnitt.Oberflaeche), Name: "Oberfläche"),
-            (Fehlt: p.Mengen.Any(m => m.Stueck is null && !InStueck(m)), Name: "Stückzahl"),
-        }.Where(a => a.Fehlt).Select(a => new FehlendeAngabe($"{a.Name} des Zuschnitts in Position {p.Nummer}", "Zuschnitt eindeutig beschreiben", null))).Take(MaxZuschnitte)];
+    /// <summary>Was laut Aufrufer am Beleg und an den Positionen fehlt; kein Punkt der Liste, die die Firmendaten zeigen.</summary>
+    public static IReadOnlyList<FehlendeAngabe> OffenePositionen(Beleg b) => [.. b.Fehlend, .. b.Positionen.SelectMany(p => p.Fehlend).Take(MaxLuecken)];
+
+    /// <summary>Pflege der fehlenden Angabe als Transaktionscode, wenn das Sprungziel einen nennt.</summary>
+    public static string? Pflege(FehlendeAngabe a) => a.Sprungziel is { } ziel && ziel.StartsWith("#/t/", StringComparison.Ordinal) ? ziel[4..].Split('?')[0] : null;
+
+    /// <summary>Ein englischer Beleg druckt sonst den deutschen Satz.</summary>
+    public static IReadOnlyList<FehlendeAngabe> OhneUebersetzung(Beleg b, Firmendaten firma, Vorlage vorlage) => b.Sprache == Belegsprache.De ? [] :
+    [
+        .. firma.Agb is not null && firma.AgbEn is null ? [new FehlendeAngabe("englischer Verweis auf die AGB", "Beleg in einer Sprache", $"#/t/{Tcode}?feld=agbEn")] : Array.Empty<FehlendeAngabe>(),
+        .. vorlage.Zusatz is not null && vorlage.ZusatzEn is null ? [new FehlendeAngabe("englischer Zusatz im Seitenfuß", "Beleg in einer Sprache", $"#/t/{Belegsaetze.Tcode}?feld=zusatzEn")] : Array.Empty<FehlendeAngabe>(),
+    ];
 
     public static bool InStueck(Mengenzeile m) => string.Equals(m.Menge.Einheit, "STK", StringComparison.OrdinalIgnoreCase);
 

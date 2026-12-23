@@ -121,22 +121,31 @@ public sealed class PdfTests(ITestOutputHelper ausgabe)
 
     /// <summary>Mit <c>TWERP_BELEGPROBEN=&lt;Ordner&gt;</c> liegen die Proben danach dort zum Ansehen.</summary>
     [Theory]
-    [InlineData("muster-kurz", 1)]
-    [InlineData("muster-kurz-en", 1)]
-    [InlineData("muster-lang", 8)]
+    [InlineData("muster-kurz", 2)]
+    [InlineData("muster-kurz-en", 2)]
+    [InlineData("muster-lang", 9)]
     [InlineData("muster-staffel", 1)]
-    [InlineData("ohne-logo", 1)]
+    [InlineData("ohne-logo", 2)]
     [InlineData("sonderzeichen", 3)]
-    [InlineData("entwurf", 1)]
-    [InlineData("demobeleg", 1)]
+    [InlineData("entwurf", 2)]
+    [InlineData("demobeleg", 2)]
+    [InlineData("zuschnitt-alternative", 2)]
     public void Proben(string name, int seiten)
     {
         var demo = new Absender(DruckDemodaten.Demofirma, [DruckDemodaten.Demobank], new(Kopfzeilen: "Alle Angaben auf diesem Briefkopf sind Beispiele.", Zusatz: "Beispielangaben. Pflichtangaben vor dem ersten echten Beleg fachkundig prüfen."), DruckDemodaten.Demologo());
         const string kopftext = "Vielen Dank für Ihre Anfrage MUSTER-4711.\nWir bieten Ihnen an:";
         const string fusstext = "Das Angebot ist gültig bis 14.02.2026.\nIhr Ansprechpartner: Alex Beispiel\n\nBeispieltext, vor der Verwendung fachkundig prüfen.";
-        Beleg Muster(Musterumfang u, Belegsprache s = Belegsprache.De) => Musterbeleg.Erzeugen(u, s, kopftext, fusstext);
+        Beleg Muster(Musterumfang u, Belegsprache s = Belegsprache.De) => s == Belegsprache.De ? Musterbeleg.Erzeugen(u, s, kopftext, fusstext)
+            : Musterbeleg.Erzeugen(u, s, "Thank you for your enquiry MUSTER-4711.\nWe are pleased to offer:", "This offer is valid until 14 Feb 2026.\n\nSample text, have it reviewed before use.");
+        // Hauptposition 60 passte noch auf Seite 1, ihre Alternative 70 nicht mehr: Beide stehen auf Seite 2. Summe: 5 × 916,00 + 811,20 = 5.391,20 €, mit 25,00 € Fracht 5.416,20 €.
+        Beleg Umbruch(Beleg b) => b with
+        {
+            Positionen = [.. Enumerable.Range(1, 5).Select(i => b.Positionen[0] with { Nummer = $"{i * 10}" }), b.Positionen[1] with { Nummer = "60" }, b.Positionen[2] with { Nummer = "70", AlternativeZu = "60" }],
+            Summe = [b.Summe[0] with { Betrag = 5391.20m }, b.Summe[1], b.Summe[2] with { Betrag = 5416.20m }],
+        };
         var (beleg, kopf) = name switch
         {
+            "zuschnitt-alternative" => (Umbruch(Muster(Musterumfang.Kurz)), demo),
             "muster-kurz" => (Muster(Musterumfang.Kurz), demo),
             "muster-kurz-en" => (Muster(Musterumfang.Kurz, Belegsprache.En), demo),
             "muster-lang" => (Muster(Musterumfang.Lang), demo),
@@ -145,7 +154,7 @@ public sealed class PdfTests(ITestOutputHelper ausgabe)
             "demobeleg" => (Muster(Musterumfang.Kurz) with { Zustand = Belegzustand.Endgueltig, Nummer = "A-1001" }, demo),
             "ohne-logo" => (Muster(Musterumfang.Kurz) with { Zustand = Belegzustand.Endgueltig }, demo with { Logo = null }),
             _ => (Belege.Angebot([
-                Belege.Position(10, Sonderfall, Belege.Zeile(12.5m, 1234.567891m, 1, "M2", "nach Absprache, spätestens Kalenderwoche 14")) with { Unterzeilen = ["Zeichnung ÄÖÜ-4711/ß, Index B", "⌀ 12 ≤ 13, 漢字 und 😀 werden ersetzt"] },
+                Belege.Position(10, Sonderfall, Belege.Zeile(12.5m, 1234.567891m, 1, "M2")) with { Unterzeilen = ["Zeichnung ÄÖÜ-4711/ß, Index B", "⌀ 12 ≤ 13, 漢字 und 😀 werden ersetzt"] },
                 Belege.Position(20, new string('W', 200) + " " + string.Join(' ', Enumerable.Repeat("Donaudampfschifffahrtsgesellschaftskapitän", 6)), Belege.Zeile(99999.999m, 98765.43m, 1000, "KG")),
                 Belege.Position(30, "Textposition über die ganze Breite: Łódź, Dvořák, Ω, Київ. " + string.Concat(Enumerable.Repeat("Freimaßtoleranzen nach Zeichnung, Kanten gebrochen. ", 12))),
                 Belege.Position(40, string.Join(' ', Enumerable.Range(1, 170).Select(i => $"Langtext{i}")), Belege.Zeile(1, 999999999.99m)),
@@ -154,8 +163,8 @@ public sealed class PdfTests(ITestOutputHelper ausgabe)
         };
         var e = Belegdruck.Erzeugen(beleg, kopf, Belege.OhneEinheiten, name == "demobeleg");
         Assert.True(e.Pdf is not null, string.Join(" ", e.Fehler));
-        Assert.Equal(seiten, e.Seiten);
         Belege.Ansehen(name, e.Pdf);
+        Assert.Equal(seiten, e.Seiten);
     }
 
     /// <summary>Großzügige Grenze: hält nur einen groben Rückschritt auf; die gemessenen Werte stehen in docs/ENTWICKLUNG.md „Belegdruck“.</summary>

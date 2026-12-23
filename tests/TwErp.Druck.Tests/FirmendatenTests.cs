@@ -35,6 +35,7 @@ public sealed class FirmendatenTests
             Komplementaerin = mitKompl ? new("Beispielwerk Verwaltungs-GmbH", "Musterstadt", "Amtsgericht Musterstadt", "HRB 0001") : new(),
             UstIdNr = "DE000000003",
             Agb = "Es gelten unsere AGB (Beispiel): www.beispielwerk.example/agb",
+            AgbEn = "Es gelten unsere AGB (Beispiel): www.beispielwerk.example/agb",
         };
     }
 
@@ -169,42 +170,6 @@ public sealed class FirmendatenTests
         Assert.Contains("doppelt", Assert.Single(Belegpruefung.Pruefe(b with { Pflichtangaben = [.. b.Pflichtangaben, .. b.Pflichtangaben] })), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void Zuschnitt_nennt_Material_Masse_Oberflaeche_Kanten_und_Stueckzahl()
-    {
-        foreach (var (sprache, erwartet) in new (Belegsprache, string[])[]
-        {
-            (Belegsprache.De, ["Material: PE 1000 schwarz (Rezyklat)", "Maße: 1200 × 800 × 20 mm, Dicke ± 0,2 mm", "Oberfläche: beidseitig gehobelt", "Kanten: sägerau", "Je Stück: 0,96 m², 17,856 kg", "9,6 m²", "10 Stk × 0,96 m²", "Oberfläche: pressblank"]),
-            (Belegsprache.En, ["Size: 1200 × 800 × 20 mm, thickness ± 0.2 mm", "Surface: planed on both sides", "Edges: as sawn", "Per piece: 0.96 m², 17.856 kg", "10 pcs × 0.96 m²", "Surface: as pressed, not planed"]),
-        })
-        {
-            var text = string.Join(' ', Belege.Texte(Belege.Anordnen(Musterbeleg.Erzeugen(Musterumfang.Kurz, sprache, null, null)).Seiten[0])).Replace('\u00A0', ' ');
-            Assert.All(erwartet, e => Assert.Contains(e, text, StringComparison.Ordinal));
-        }
-    }
-
-    [Fact]
-    public void Zuschnitt_ohne_Material_Oberflaeche_oder_Stueckzahl_gibt_keinen_endgueltigen_Beleg()
-    {
-        static Druckergebnis Erzeugen(Beleg b) => Belegdruck.Erzeugen(b, Belege.Absender, Belege.OhneEinheiten, false);
-        Beleg Mit(Zuschnitt z, decimal? stueck = 10) => Belege.Angebot([Belege.Position(20, "Zuschnitt", Belege.Zeile(9.6m, 84.5m, 1, "M2") with { Stueck = stueck }) with { Zuschnitt = z }]);
-        var voll = new Zuschnitt(1200, 800, 20) { Material = "PE 1000 natur REIN", Oberflaeche = "pressblank", Kanten = "sägerau", FlaecheM2 = 0.96m };
-        Assert.Empty(Erzeugen(Mit(voll)).Fehler);
-
-        var ohne = Erzeugen(Mit(voll with { Material = " ", Oberflaeche = null }, null));
-        Assert.Null(ohne.Pdf);
-        Assert.Equal(["Material des Zuschnitts in Position 20", "Oberfläche des Zuschnitts in Position 20", "Stückzahl des Zuschnitts in Position 20"], ohne.Fehlend.Select(f => f.Bezeichnung));
-        Assert.NotNull(Erzeugen(Mit(voll with { Material = null }) with { Zustand = Belegzustand.Entwurf }).Pdf);
-
-        var ohneKanten = Erzeugen(Mit(voll with { Kanten = null }));
-        Assert.NotNull(ohneKanten.Pdf);
-        Assert.Contains(ohneKanten.Hinweise, h => h.Contains("Kanten", StringComparison.Ordinal));
-        Assert.Contains("Stückzahl mal Fläche", Assert.Single(Erzeugen(Mit(voll, 9)).Fehler), StringComparison.Ordinal);
-        Assert.Contains("Länge", Assert.Single(Erzeugen(Mit(voll with { DickeMm = 0 })).Fehler), StringComparison.Ordinal);
-        // In Stück verkauft steht die Stückzahl schon in der Menge.
-        Assert.Empty(Erzeugen(Belege.Angebot([Belege.Position(20, "Zuschnitt", Belege.Zeile(10, 81.12m)) with { Zuschnitt = voll }])).Fehler);
-    }
-
     // ---- Bankverbindungen ----
 
     private static Bank Bank(int nummer, string waehrung = "EUR", bool standard = false, bool nennen = false, DateOnly? ab = null, DateOnly? bis = null, params Belegart[] arten) =>
@@ -258,7 +223,7 @@ public sealed class FirmendatenTests
         foreach (var sprache in Enum.GetValues<Belegsprache>())
         {
             var beleg = Musterbeleg.Erzeugen(Musterumfang.Kurz, sprache, null, null) with { Zustand = Belegzustand.Endgueltig, Nummer = "A-1001" };
-            var absender = new Absender(f, [DruckDemodaten.Demobank], new(Zusatz: "Freier Zusatz"), DruckDemodaten.Demologo());
+            var absender = new Absender(f, [DruckDemodaten.Demobank], new(Zusatz: "Freier Zusatz", ZusatzEn: "Freier Zusatz"), DruckDemodaten.Demologo());
             var kopf = Belegfuss.Briefkopf(f, absender.Banken, absender.Vorlage, null, beleg);
             var fuss = string.Join('\n', kopf.Fuss.Concat(kopf.Fusszeilen));
             string?[] erwartet = [f.Firma, f.Strasse, f.Ort, f.Telefon, f.EMail, f.Internet, f.Sitz, f.Registergericht, f.Registernummer, f.Aufsichtsrat, .. f.Vertretung.Select(v => v.Name),

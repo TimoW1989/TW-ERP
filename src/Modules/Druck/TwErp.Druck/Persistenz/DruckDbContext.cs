@@ -92,7 +92,7 @@ internal sealed class DruckDbContext(DbContextOptions<DruckDbContext> options, D
             t.HasIndex(x => new { x.MandantNummer, x.Belegart, x.Platz, x.Sprache, x.Partner }).IsUnique().AreNullsDistinct(false).HasFilter("vorgabe").HasDatabaseName(IndexVorgabe);
             t.Property(x => x.Kennung).HasMaxLength(Textregeln.KennungMaxLaenge).IsRequired();
             t.Property(x => x.Belegart).HasConversion<string>().HasMaxLength(30);
-            t.Property(x => x.Platz).HasConversion<string>().HasMaxLength(10);
+            t.Property(x => x.Platz).HasConversion<string>().HasMaxLength(20);
             t.Property(x => x.Sprache).HasConversion<string>().HasMaxLength(2);
             t.Property(x => x.Bezeichnung).HasMaxLength(Textregeln.BezeichnungMaxLaenge).IsRequired();
             t.Property(x => x.Text).HasMaxLength(Textregeln.TextMaxLaenge).IsRequired();

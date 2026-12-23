@@ -31,8 +31,8 @@ public class ArtikelbezeichnungTests
         Assert.Equal("Blech S235JR 3 mm, Tafel 3000 × 1500", V("blech", Halbzeugform.Blech, new(3m, null, null, 3000m, 1500m), "S235JR", Werkstoffart.Stahl));
         Assert.Equal("Profil PE 1000 schwarz (Rezyklat), 3000 mm", V("extrusionsprofil", Halbzeugform.Profil, new(Laenge: 3000m), "PE 1000", Werkstoffart.Kunststoff, "schwarz", "Schwarz", Rezyklatart.Rezyklat));
         Assert.Equal("Profil PP-H, 6000 mm", V("profil", Halbzeugform.Profil, new(Laenge: 6000m), "PP-H", Werkstoffart.Kunststoff));
-        Assert.Equal("Zuschnitt PE 1000 schwarz (Rezyklat) 20 × 500 × 300", V("zuschnitt", Halbzeugform.Platte, new(20m, null, null, 500m, 300m), "PE 1000", Werkstoffart.Kunststoff, "schwarz", "Schwarz", Rezyklatart.Rezyklat));
-        Assert.Equal("Zuschnitt PE 1000 natur REIN 18 × 400 × 400", V("zuschnitt", Halbzeugform.Platte, new(20m, null, null, 400m, 400m), "PE 1000", Werkstoffart.Kunststoff, "natur", "REIN", endstaerke: 18m));
+        Assert.Equal("Zuschnitt PE 1000 schwarz (Rezyklat) 500 × 300 × 20", V("zuschnitt", Halbzeugform.Platte, new(20m, null, null, 500m, 300m), "PE 1000", Werkstoffart.Kunststoff, "schwarz", "Schwarz", Rezyklatart.Rezyklat));
+        Assert.Equal("Zuschnitt PE 1000 natur REIN 400 × 400 × 18", V("zuschnitt", Halbzeugform.Platte, new(20m, null, null, 400m, 400m), "PE 1000", Werkstoffart.Kunststoff, "natur", "REIN", endstaerke: 18m));
     }
 
     [Fact]

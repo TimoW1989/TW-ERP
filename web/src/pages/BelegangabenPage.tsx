@@ -1,0 +1,178 @@
+import { useCallback, useEffect, useEffectEvent, useState } from 'react'
+import { Aenderungen } from '../components/Aenderungen'
+import { Auswahlliste } from '../components/Auswahlliste'
+import { Card } from '../components/Card'
+import { Field } from '../components/Field'
+import { MessageStrip, type Tone } from '../components/MessageStrip'
+import { StatusBadge } from '../components/StatusBadge'
+import { ApiError, fehlertext } from '../lib/api'
+import {
+  BELEGANGABENFELDER, BELEGZWECK, getBelegangaben, getBelegangabenAenderungen, getBelegmuster, getBelegvorlagen, mitStufe, resetBelegangaben, STUFE, updateBelegangaben, verschiebe, WAEHLBAR,
+  type Belegangabenvorlage, type Belegmuster, type Belegregel, type Belegvorlagenliste, type Stufe,
+} from '../lib/belegangaben'
+import { useDarf } from '../lib/berechtigungen'
+import { bestaetige } from '../lib/rueckfrage'
+import { useFormular, useUngesichert } from '../lib/ungesichert'
+
+const VORSCHAUPAUSE_MS = 250
+const SPRACHEN = [{ wert: 'de', text: 'Deutsch' }, { wert: 'en', text: 'Englisch' }]
+
+/**
+ * Belegangaben (OMB1): was Angebot, Bestellung, Lieferschein und Rechnung zu einem Artikel nennen und ohne welche Angabe es keinen endgültigen Beleg gibt.
+ * Die Vorgabe kommt mit dem Programm; gespeichert wird nur, wovon der Mandant abweicht. Das Muster rechnet der Server, auch mit ungesicherten Stufen.
+ */
+export function BelegangabenPage() {
+  const aendern = useDarf()('material.belegangabe.aendern')
+  const [liste, setListe] = useState<Belegvorlagenliste | null>(null)
+  const [vorlage, setVorlage] = useState('')
+  const [v, setV] = useState<Belegangabenvorlage | null>(null)
+  const { form: regeln, setForm: setRegeln, laden, geaendert } = useFormular<Belegregel[]>(() => [])
+  useUngesichert(geaendert)
+  const [meldung, setMeldung] = useState<{ tone: Tone; title: string; text: string } | null>(null)
+  const [laeuft, setLaeuft] = useState(false)
+  const [stand, setStand] = useState(0)
+
+  const zeige = useCallback((x: Belegangabenvorlage) => { setV(x); laden(x.regeln) }, [laden])
+  useEffect(() => {
+    const ctrl = new AbortController()
+    getBelegvorlagen(ctrl.signal).then(
+      (l) => { setListe(l); setVorlage((alt) => alt || (l.vorlagen.find((x) => x.vorlage === 'zuschnitt') ?? l.vorlagen[0])?.vorlage || '') },
+      (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Belegangaben nicht geladen.', text: fehlertext(e) }) },
+    )
+    return () => ctrl.abort()
+  }, [stand])
+  useEffect(() => {
+    if (!vorlage) return
+    const ctrl = new AbortController()
+    getBelegangaben(vorlage, ctrl.signal).then(zeige, (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Vorlage nicht geladen.', text: fehlertext(e) }) })
+    return () => ctrl.abort()
+  }, [vorlage, zeige])
+
+  const waehle = async (neu: string) => {
+    if (neu === vorlage) return
+    if (geaendert && !(await bestaetige({ titel: 'Änderungen verwerfen?', text: `Die Stufen von „${v?.bezeichnung ?? vorlage}“ sind nicht gesichert.`, aktion: 'Verwerfen' }))) return
+    setMeldung(null)
+    setVorlage(neu)
+  }
+  const ausfuehren = async (tu: (x: Belegangabenvorlage) => Promise<Belegangabenvorlage>, titel: string) => {
+    if (!v || laeuft) return
+    setLaeuft(true)
+    try {
+      zeige(await tu(v))
+      setStand((s) => s + 1)
+      setMeldung({ tone: 'positive', title: titel, text: 'Gilt für jeden Beleg ab jetzt; ausgegebene Belege bleiben, wie sie sind.' })
+    } catch (e) {
+      setMeldung({ tone: 'negative', title: e instanceof ApiError && e.status === 409 ? 'Nicht gesichert: Konflikt.' : 'Nicht gesichert.', text: e instanceof ApiError && Object.keys(e.fields).length > 0 ? Object.values(e.fields).join(' ') : fehlertext(e) })
+    } finally {
+      setLaeuft(false)
+    }
+  }
+  const sichern = () => { if (aendern && geaendert) void ausfuehren((x) => updateBelegangaben(x, regeln), `Belegangaben „${v?.bezeichnung ?? ''}“ gesichert.`) }
+  const zuruecksetzen = async () => {
+    if (v && (await bestaetige({ titel: `„${v.bezeichnung}“ auf die Vorgabe zurücksetzen?`, text: 'Alle eigenen Stufen und Reihenfolgen dieser Vorlage entfallen.', aktion: 'Zurücksetzen' }))) void ausfuehren(resetBelegangaben, `„${v.bezeichnung}“ folgt wieder der Vorgabe.`)
+  }
+  const onTaste = useEffectEvent((e: KeyboardEvent) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !document.querySelector('dialog[open]')) { e.preventDefault(); sichern() }
+  })
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => onTaste(e)
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [])
+  const ladeVerlauf = useCallback((signal: AbortSignal) => (vorlage ? getBelegangabenAenderungen(vorlage, signal) : Promise.resolve([])), [vorlage])
+  const belegarten = liste?.belegarten ?? []
+
+  return (
+    <div className="tw-listpage">
+      <header className="tw-objhead">
+        <div className="tw-objhead-main">
+          <h1 className="tw-objhead-title">Belegangaben</h1>
+          <p className="tw-objhead-sub">Was ein Beleg zu einem Artikel nennt, je Artikelvorlage und Belegart; Fehlendes meldet das Programm vor dem Ausgeben</p>
+        </div>
+        {aendern ? (
+          <div className="tw-objhead-actions">
+            <button type="button" className="tw-btn tw-btn-emphasized" disabled={!geaendert || laeuft} onClick={sichern}>Sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button>
+            <button type="button" className="tw-btn" disabled={!v?.angepasst || laeuft} onClick={() => void zuruecksetzen()}>Auf Vorgabe zurücksetzen</button>
+          </div>
+        ) : null}
+      </header>
+      <div className="tw-listbody">
+        {meldung ? <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
+        <div className="tw-form-row">
+          <Field id="ob-vorlage" label="Artikelvorlage">
+            <Auswahlliste id="ob-vorlage" value={vorlage} filter onChange={(e) => void waehle(e.target.value)} eintraege={(liste?.vorlagen ?? []).map((x) => ({ wert: x.vorlage, text: `${x.bezeichnung}${x.angepasst ? ' (angepasst)' : ''}` }))} />
+          </Field>
+          {v?.angepasst ? <StatusBadge tone="information">angepasst</StatusBadge> : null}
+          {geaendert ? <StatusBadge tone="warning">nicht gesichert</StatusBadge> : null}
+        </div>
+        <div className="tw-ob-raster">
+          <Card title={v?.bezeichnung ?? 'Angaben'} id="card-ob-regeln">
+            <div className="tw-tabelle-region">
+              <table className="tw-table tw-ob-tabelle" aria-labelledby="card-ob-regeln">
+                <thead><tr><th scope="col">Angabe</th><th scope="col">Zeile</th>{belegarten.map((b) => <th scope="col" key={b}>{BELEGZWECK[b] ?? b}</th>)}{aendern ? <th scope="col"><span className="tw-visually-hidden">Reihenfolge</span></th> : null}</tr></thead>
+                <tbody>
+                  {regeln.map((r) => (
+                    <tr key={r.angabe}>
+                      <th scope="row" className="tw-cell-wrap">{r.beschriftung}{r.stufen.includes('Bedingt') ? <span className="tw-caption tw-va-herkunft">bedingt: {r.bedingung}</span> : null}</th>
+                      <td>{r.zeile}</td>
+                      {r.stufen.map((s, i) => {
+                        const art = belegarten[i] ?? ''
+                        const abweichend = s !== r.vorgabe[i]
+                        return (
+                          <td key={art} className={abweichend ? 'tw-ob-geaendert' : undefined} title={abweichend ? `Vorgabe: ${STUFE[r.vorgabe[i] ?? 'Entfaellt']}` : undefined}>
+                            {!aendern || r.fest[i] ? <span className={s === 'Entfaellt' || s === 'Intern' ? 'tw-muted' : undefined}>{STUFE[s]}{r.fest[i] && s === 'Pflicht' ? ' (fest)' : ''}</span> : (
+                              <Auswahlliste zelle value={s} aria-label={`${r.beschriftung}, ${BELEGZWECK[art] ?? art}`} eintraege={WAEHLBAR.map((x) => ({ wert: x, text: STUFE[x] }))} onChange={(e) => setRegeln((alt) => mitStufe(alt, r.angabe, i, e.target.value as Stufe))} />
+                            )}
+                          </td>
+                        )
+                      })}
+                      {aendern ? (
+                        <td className="tw-nowrap tw-end">
+                          <button type="button" className="tw-btn tw-btn-transparent" aria-label={`${r.beschriftung} weiter vorn`} onClick={() => setRegeln((alt) => verschiebe(alt, r.angabe, -1))}>↑</button>
+                          <button type="button" className="tw-btn tw-btn-transparent" aria-label={`${r.beschriftung} weiter hinten`} onClick={() => setRegeln((alt) => verschiebe(alt, r.angabe, 1))}>↓</button>
+                        </td>
+                      ) : null}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="tw-caption">Pflicht: Ohne die Angabe gibt es keinen endgültigen Beleg. Bedingt: Pflicht nur, wenn die Bedingung zutrifft. Wenn da: wird gedruckt, fehlt aber still.</p>
+          </Card>
+          {v ? <Muster vorlage={v.vorlage} regeln={regeln} belegarten={belegarten} /> : null}
+        </div>
+        <Aenderungen laden={ladeVerlauf} stand={`${vorlage}-${stand}`} namen={BELEGANGABENFELDER} />
+      </div>
+    </div>
+  )
+}
+
+/** So stünde die Position im Beleg; mit erfundenen Werten und den Stufen am Bildschirm. */
+function Muster({ vorlage, regeln, belegarten }: { vorlage: string; regeln: Belegregel[]; belegarten: readonly string[] }) {
+  const [zweck, setZweck] = useState('Angebot')
+  const [sprache, setSprache] = useState('de')
+  const [muster, setMuster] = useState<Belegmuster | null>(null)
+  const [fehler, setFehler] = useState<string | null>(null)
+  useEffect(() => {
+    if (regeln.length === 0) return
+    const ctrl = new AbortController()
+    const uhr = setTimeout(() => {
+      getBelegmuster(vorlage, regeln, zweck, sprache === 'en', ctrl.signal).then((m) => { setMuster(m); setFehler(null) }, (e: unknown) => { if (!ctrl.signal.aborted) setFehler(fehlertext(e)) })
+    }, VORSCHAUPAUSE_MS)
+    return () => { clearTimeout(uhr); ctrl.abort() }
+  }, [vorlage, regeln, zweck, sprache])
+  return (
+    <Card title="So steht es im Beleg" id="card-ob-muster">
+      <div className="tw-form-row">
+        <Field id="ob-zweck" label="Belegart"><Auswahlliste id="ob-zweck" value={zweck} onChange={(e) => setZweck(e.target.value)} eintraege={belegarten.map((b) => ({ wert: b, text: BELEGZWECK[b] ?? b }))} /></Field>
+        <Field id="ob-sprache" label="Sprache"><Auswahlliste id="ob-sprache" value={sprache} onChange={(e) => setSprache(e.target.value)} eintraege={SPRACHEN} /></Field>
+      </div>
+      {fehler ? <p className="tw-msg tw-msg-error" role="alert">{fehler}</p> : null}
+      <div className="tw-ob-muster" aria-live="polite" lang={sprache}>
+        <p><strong>{muster?.bezeichnung}</strong></p>
+        {muster?.zeilen.map((z) => <p key={z}>{z}</p>)}
+      </div>
+      <p className="tw-caption">Mit erfundenen Werten.</p>
+    </Card>
+  )
+}

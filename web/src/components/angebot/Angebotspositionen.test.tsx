@@ -10,7 +10,7 @@ afterEach(cleanup)
 const zeile = (teil: Partial<Mengenzeile>): Mengenzeile => ({ id: 'z1', menge: 50, einheit: 'STK', einheitText: 'Stk', preiseinheit: 1, ausgangspreis: 18.32, nachlass: null, preis: 18.32, stueckpreis: 18.32, wert: 916, abweichung: null, hinweis: null, ...teil })
 const stand = {
   summe: { netto: 916 }, positionen: [
-    { id: 'p1', nummer: 10, art: 'Kalkulation', artikel: 'Z-1', index: 'B', zeichnungsnummer: 'Z-1', kundenSachnummer: null, bezeichnung: 'Buchse', text: null, lieferzeitAt: 15, kalkulation: 7, kalkulationsversion: 1, preisgrund: null, neuer: { version: 2, text: 'neuere Version 2 verfügbar, Preis 18,32 → 19,00' }, hinweise: [], werkstoff: 'C45 (1.0503)', oberflaeche: null, gewichtKg: 0.15,
+    { id: 'p1', nummer: 10, art: 'Kalkulation', artikel: 'Z-1', index: 'B', zeichnungsnummer: 'Z-1', kundenSachnummer: null, bezeichnung: 'Buchse', text: null, lieferzeitAt: 15, kalkulation: 7, kalkulationsversion: 1, preisgrund: null, neuer: { version: 2, text: 'neuere Version 2 verfügbar, Preis 18,32 → 19,00' }, hinweise: [], werkstoff: 'C45 (1.0503)', oberflaeche: null, gewichtKg: 0.15, bezeichnungEn: null, beistellung: false, eigentum: null, bezug: null, belegzeilen: ['C45 (1.0503)'], abweichungen: [{ feld: 'werkstoff', angebot: 'C45 (1.0503)', stamm: '42CrMo4' }],
       mengen: [zeile({}), zeile({ id: 'z2', menge: 200, preis: 15, abweichung: 18.12, wert: 3000 })] },
   ],
 } as unknown as Angebot
@@ -28,6 +28,14 @@ function Rahmen({ nurLesen = false, preise = true, onNeu = vi.fn(), sieh }: { nu
 const wert = (label: string) => screen.getByLabelText<HTMLInputElement>(label).value
 
 describe('Angebotspositionen', () => {
+  it('nennt die Abweichung vom Artikel; Übernehmen leert das Feld', () => {
+    let letzte: PositionFormular[] = []
+    render(<Rahmen sieh={(p) => { letzte = p }} />)
+    expect(screen.getByText(/Werkstoff weicht vom Artikel ab: hier „C45 \(1\.0503\)“, am Artikel „42CrMo4“/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Werkstoff vom Artikel übernehmen, Position 10' }))
+    expect(letzte[0]?.werkstoff).toBe('')
+  })
+
   it('trennt Nachlass und Preis von Hand: das eine löscht das andere', () => {
     let letzte: PositionFormular[] = []
     render(<Rahmen sieh={(p) => { letzte = p }} />)

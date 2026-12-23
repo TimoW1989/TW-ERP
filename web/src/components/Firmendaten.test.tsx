@@ -10,7 +10,7 @@ const gesendet: { methode: string; pfad: string; koerper: unknown }[] = []
 const RECHTE = ['druck.vorlage.aendern', 'druck.bankverbindung.aendern']
 const form = (wert: string, mehr: object) => ({ wert, text: wert, grundlage: '§', hinweis: null, register: 'HRB', mitKomplementaerin: false, funktionen: ['Geschaeftsfuehrung'], pflichtfelder: ['firma', 'sitz', 'vertretung'], ...mehr })
 const stamm = {
-  belegarten: [{ wert: 'Angebot', text: 'Angebot' }, { wert: 'Rechnung', text: 'Rechnung' }], platzhalter: [], logo: { maxBytes: 1, maxKante: 1 },
+  belegarten: [{ wert: 'Angebot', text: 'Angebot' }, { wert: 'Rechnung', text: 'Rechnung' }], platzhalter: [], saetze: [], logo: { maxBytes: 1, maxKante: 1 },
   rechtsformen: [form('GmbH', {}), form('GmbHCoKG', { mitKomplementaerin: true, pflichtfelder: ['firma', 'sitz', 'komplFirma', 'komplVertretung'] }), form('EK', { funktionen: ['Inhaber'], pflichtfelder: ['firma', 'sitz'] })],
   funktionen: [{ wert: 'Geschaeftsfuehrung', text: 'Geschäftsführung' }, { wert: 'Inhaber', text: 'Inhaberschaft' }],
 }

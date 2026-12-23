@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Aenderungen } from '../components/Aenderungen'
 import { Artikelartkarte } from '../components/artikel/Artikelartkarte'
@@ -57,13 +57,13 @@ import {
 } from '../lib/material'
 import { hrefFor, type Route } from '../lib/router'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
-import { mitFehlerfokus } from '../lib/fokus'
+import { fokussiereFeld, mitFehlerfokus } from '../lib/fokus'
 import { bestaetige, frageText } from '../lib/rueckfrage'
 import { meldeNachWechsel } from '../lib/seitenmeldung'
 import { archiviereVorartikel, nehmeArtikelWiederAuf } from '../lib/vorartikel'
 
 /** Felder je Karte; welche es gibt, sagt die Vorlage des Artikels. Sorte und Farbe stehen beim Werkstoff, das Gewicht oben bei den Maßen. */
-const MATERIALFELDER: readonly Feldname[] = ['ausgangsartikel', 'form', 'werkstoff', 'sorte', 'farbe', 'masse', 'endstaerke', 'dickentoleranzMm', 'kantenausfuehrung', 'oberflaeche', 'metergewicht', 'stueckgewichtKg', 'dichteGcm3']
+const MATERIALFELDER: readonly Feldname[] = ['ausgangsartikel', 'form', 'werkstoff', 'sorte', 'farbe', 'masse', 'endstaerke', 'dickentoleranzMm', 'kantenausfuehrung', 'oberflaeche', 'zustand', 'ausfuehrung', 'norm', 'beschichtung', 'farbton', 'glanzgrad', 'metergewicht', 'stueckgewichtKg', 'dichteGcm3']
 const ZEICHNUNGSFELDER: readonly Feldname[] = ['zeichnungsnummer', 'zeichnungsindex', 'kunde', 'kundenSachnummer']
 const EINHEITENFELDER: readonly Feldname[] = ['basiseinheit', 'lagereinheit', 'einkaufseinheit', 'verkaufseinheit']
 
@@ -115,6 +115,15 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
     if (werkstoffSehen) getWerkstoffe('', ctrl.signal).then(setWerkstoffe, fehlt)
     return () => ctrl.abort()
   }, [werkstoffSehen])
+
+  // Sprungziel aus dem Angebot (`?feld=`): einmal, sobald Artikel und Vorlagen da sind.
+  const ziel = useRef(new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('feld'))
+  const bereit = a !== null && vorlagen !== null && stamm !== null
+  useEffect(() => {
+    if (!bereit || !ziel.current) return
+    fokussiereFeld(`mm-${ziel.current}`)
+    ziel.current = null
+  }, [bereit])
 
   useEffect(() => {
     if (nummer === geladen) return
@@ -338,7 +347,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
           <form className="tw-form" aria-label="Artikel" onSubmit={(e) => { e.preventDefault(); void sichern(a?.gesperrt ?? false, 'gesichert') }}>
             <fieldset className={nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain'} disabled={nurLesen || laedt}>
               {a ? <Artikelartkarte vorlagen={vorlagen} form={form} setForm={(aendern) => { setForm(aendern); setFeldfehler({}) }} fehler={feldfehler} artikel={a} /> : null}
-              {zuschnitt || zeigt('form') || zeigt('werkstoff') ? (
+              {zuschnitt || zeigt('form') || zeigt('werkstoff') || zeigt('beschichtung') ? (
                 <Card title={zuschnitt ? 'Zuschnitt' : zeigt('form') ? 'Halbzeug' : 'Material'} id="card-mm-halbzeug">
                   <div className="tw-form-grid">
                     {MATERIALFELDER.map((name) => <Artikelfeld key={name} name={name} k={k} />)}

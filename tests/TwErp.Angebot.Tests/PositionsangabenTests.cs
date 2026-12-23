@@ -1,116 +1,112 @@
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Angebot.Domain;
 using TwErp.Angebot.Persistenz;
-using TwErp.Kalkulation.Contracts;
-using TwErp.Kernel.Mengen;
 using TwErp.Material.Contracts;
 
 namespace TwErp.Angebot.Tests;
 
-/// <summary>Angaben zum Artikel an der Position: was übernommen wird, was im Beleg steht und was als fehlend gemeldet wird.</summary>
+/// <summary>Was das Angebot das Modul Material fragt, was es davon speichert und wo es ohne auskommt. Die Regeln selbst prüft TwErp.Material.Tests.</summary>
 public class PositionsangabenTests
 {
-    private static readonly Artikelumrechnung Stueck = null!;
-
-    private sealed class Stamm(params ArtikelInfo[] artikel) : IArtikelAuskunft, IWerkstoffAuskunft
+    /// <summary>Antwortet mit dem Werkstofftext der Position, sonst dem des Artikels.</summary>
+    private sealed class Material(string? werkstoffAmArtikel) : IPositionsangaben
     {
-        private static readonly WerkstoffInfo[] Werkstoffe = [new("1.0503", "C45", "Stahl", 7.85m, "P2", false), new("1.7225", "42CrMo4", "Stahl", 7.85m, "P3", false)];
+        public List<Positionsanfrage> Anfragen { get; } = [];
 
-        public Task<IReadOnlyList<ArtikelInfo>> LesenAsync(IReadOnlyCollection<string> nummern, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ArtikelInfo>>([.. artikel.Where(a => nummern.Contains(a.Nummer))]);
-
-        public Task<IReadOnlyList<ArtikelInfo>> SucheAsync(string text, int max, bool mitVorartikeln = false, CancellationToken ct = default) => throw new NotSupportedException();
-
-        public Task<IReadOnlyList<ArtikelInfo>> PlattenAsync(string werkstoff, CancellationToken ct = default) => throw new NotSupportedException();
-
-        public Task<IReadOnlyList<WerkstoffInfo>> AlleAsync(CancellationToken ct = default) => throw new NotSupportedException();
-
-        public Task<WerkstoffInfo?> AusTextAsync(string text, CancellationToken ct = default) => throw new NotSupportedException();
-
-        Task<IReadOnlyList<WerkstoffInfo>> IWerkstoffAuskunft.LesenAsync(IReadOnlyCollection<string> nummern, CancellationToken ct) => Task.FromResult<IReadOnlyList<WerkstoffInfo>>([.. Werkstoffe.Where(w => nummern.Contains(w.Nummer))]);
+        public Task<IReadOnlyList<Positionsangaben>> AngabenAsync(IReadOnlyList<Positionsanfrage> anfragen, CancellationToken ct = default)
+        {
+            Anfragen.AddRange(anfragen);
+            return Task.FromResult<IReadOnlyList<Positionsangaben>>([.. anfragen.Select(a => (a.WerkstoffText ?? werkstoffAmArtikel) is { } w
+                ? new Positionsangaben([new("werkstoff", "Werkstoff", w, Angabenstufe.Pflicht, 1)], [w], [], [], "1/0")
+                : new Positionsangaben([], [], [new("werkstoff", "Werkstoff", "#/t/MM02?artikel=Z-1&feld=werkstoff", "Z-1")], [], "1/0"))]);
+        }
     }
 
-    private static Zeichnungsteilangaben Angaben(params ArtikelInfo[] artikel)
+    private static Angebotsangaben Dienst(IPositionsangaben? material) =>
+        new((material is null ? new ServiceCollection() : new ServiceCollection().AddSingleton(material)).BuildServiceProvider());
+
+    private static (AngebotEintrag A, PositionEintrag P) Angebot(Angebotspositionsart art = Angebotspositionsart.Kalkulation, string? werkstoff = null)
     {
-        var stamm = new Stamm(artikel);
-        return new(new ServiceCollection().AddSingleton<IArtikelAuskunft>(stamm).AddSingleton<IWerkstoffAuskunft>(stamm).BuildServiceProvider());
-    }
-
-    private static ArtikelInfo Artikel(string? werkstoff, string art = "Fertigteil", Zeichnungsangaben? zeichnung = null) =>
-        new("Z-1", "Buchse", art, werkstoff, "Teil", 0m, "Neuware", false, Stueck, "STK", null, null, false, Zeichnungsteil: true, LautZeichnung: zeichnung);
-
-    private static Mappenposition Quelle(string? werkstoff, string? oberflaeche = null, decimal? kg = null) =>
-        new(1, "Z-1", "B", false, "Z-1", "Buchse", "K-9", werkstoff, [50], 50, null, 15, Mappenpositionsstatus.Freigegeben, 77, 1, null) { Oberflaeche = oberflaeche, GewichtKg = kg };
-
-    private static PositionEintrag Position(Angebotspositionsart art = Angebotspositionsart.Kalkulation) => new() { Art = art, Artikel = "Z-1", ArtikelIndex = "B", Zeichnungsnummer = "Z-1", KundenSachnummer = "K-9", Bezeichnung = "Buchse" };
-
-    [Fact]
-    public async Task Vollstaendige_Angaben_stehen_in_drei_Zeilen()
-    {
-        var (angaben, p) = (Angaben(Artikel("1.0503")), Position());
-        await angaben.UebernehmenAsync(p, Quelle("C45", "brüniert", 0.15m), default);
-        Assert.Equal(["C45 (1.0503) · brüniert", "Zeichnung Z-1, Index B · Ihre Sachnummer K-9", "0,15\u00a0kg/Stk"], angaben.Angaben(p).Zeilen);
-        Assert.Empty(angaben.Angaben(p).Fehlend);
+        var a = new AngebotEintrag { Id = Guid.NewGuid(), Partner = "100001" };
+        var p = new PositionEintrag { Id = Guid.NewGuid(), Nummer = 10, Art = art, Artikel = "Z-1", ArtikelIndex = "B", Zeichnungsnummer = "Z-1", KundenSachnummer = "K-9", Bezeichnung = "Buchse", Werkstoff = werkstoff };
+        a.Positionen.Add(p);
+        a.Mengenzeilen.Add(new() { Id = Guid.NewGuid(), PositionId = p.Id, Menge = 50 });
+        return (a, p);
     }
 
     [Fact]
-    public async Task Ohne_Angabe_in_der_Anfrage_gilt_die_Zeichnung_am_Artikel()
+    public async Task Fragt_mit_Artikel_Index_und_Kunde_des_Angebots()
     {
-        var (angaben, p) = (Angaben(Artikel(null, zeichnung: new("PA6", "natur", 0.02m))), Position());
-        await angaben.UebernehmenAsync(p, Quelle(null), default);
-        Assert.Equal(("PA6", "natur", 0.02m), (p.Werkstoff, p.Oberflaeche, p.GewichtKg));
+        var material = new Material("C45 (1.0503)");
+        var (a, p) = Angebot();
+        a.Sprache = "en";
+        var stand = (await Dienst(material).LesenAsync(a, default))[p.Id];
+        var anfrage = Assert.Single(material.Anfragen);
+        Assert.Equal((Belegzweck.Angebot, "Z-1", "B", "100001", true, "STK", 50m), (anfrage.Zweck, anfrage.Artikel, anfrage.Index, anfrage.Partner, anfrage.Englisch, anfrage.Preiseinheit, anfrage.Menge));
+        Assert.Equal(["C45 (1.0503)"], stand.Angaben.Zeilen);
+        Assert.Empty(stand.Abweichungen);
     }
 
     [Fact]
-    public async Task Fehlendes_wird_gemeldet_und_steht_nicht_im_Beleg()
+    public async Task Abweichung_vom_Artikel_wird_gezeigt_Leeren_uebernimmt_ihn()
     {
-        var (angaben, p) = (Angaben(Artikel(null)), Position());
-        await angaben.UebernehmenAsync(p, Quelle(null), default);
-        Assert.Equal(["Werkstoff", "Oberfläche"], angaben.Angaben(p).Fehlend);
-        Assert.Equal(["Zeichnung Z-1, Index B · Ihre Sachnummer K-9"], angaben.Angaben(p).Zeilen);
+        var (a, p) = Angebot(werkstoff: "42CrMo4");
+        var stand = (await Dienst(new Material("C45")).LesenAsync(a, default))[p.Id];
+        Assert.Equal(["42CrMo4"], stand.Angaben.Zeilen);
+        Assert.Equal(new Angabenabweichung("werkstoff", "42CrMo4", "C45"), Assert.Single(stand.Abweichungen));
+        p.Werkstoff = null;
+        Assert.Equal(["C45"], (await Dienst(new Material("C45")).LesenAsync(a, default))[p.Id].Angaben.Zeilen);
+        // Weiß der Artikel nichts, weicht nichts ab.
+        p.Werkstoff = "42CrMo4";
+        Assert.Empty((await Dienst(new Material(null)).LesenAsync(a, default))[p.Id].Abweichungen);
     }
 
     [Fact]
-    public async Task Baugruppe_braucht_keinen_Werkstoff()
+    public async Task Ausgegebene_Version_zeigt_den_Stand_von_damals()
     {
-        var (angaben, p) = (Angaben(Artikel(null, Zeichnungsteilangaben.Baugruppe)), Position());
-        await angaben.UebernehmenAsync(p, Quelle(null, "lackiert", 1.0824m), default);
-        Assert.Empty(angaben.Angaben(p).Fehlend);
-        Assert.Equal(["lackiert", "Zeichnung Z-1, Index B · Ihre Sachnummer K-9", "1,0824\u00a0kg/Stk"], angaben.Angaben(p).Zeilen);
-    }
-
-    [Fact]
-    public void Einmalkosten_Text_und_freie_Leistung_ohne_Zeichnung_fehlt_nichts()
-    {
-        var angaben = Angaben();
-        Assert.Empty(angaben.Angaben(Position(Angebotspositionsart.Einmalkosten)).Zeilen);
-        Assert.Empty(angaben.Angaben(Position(Angebotspositionsart.Einmalkosten)).Fehlend);
-        Assert.Empty(angaben.Angaben(Position(Angebotspositionsart.Text)).Fehlend);
-        Assert.Empty(angaben.Angaben(new PositionEintrag { Art = Angebotspositionsart.Frei, Bezeichnung = "Prüfprotokoll" }).Fehlend);
-        Assert.Equal(["Werkstoff", "Oberfläche"], angaben.Angaben(new PositionEintrag { Art = Angebotspositionsart.Frei, Bezeichnung = "Platte", Zeichnungsnummer = "Z-2" }).Fehlend);
-    }
-
-    /// <summary>Früher stand dann „Zeichnung“ mit der Artikelnummer im Beleg.</summary>
-    [Fact]
-    public void Ohne_Zeichnungsnummer_steht_nie_die_Artikelnummer_als_Zeichnung()
-    {
-        var p = Position();
-        (p.Zeichnungsnummer, p.Werkstoff, p.Oberflaeche) = (null, "C45 (1.0503)", "blank");
-        var a = Angaben().Angaben(p);
-        Assert.Equal(["C45 (1.0503) · blank", "Ihre Sachnummer K-9"], a.Zeilen);
-        Assert.Equal(["Zeichnungsnummer"], a.Fehlend);
+        var (a, p) = Angebot();
+        p.Angaben = (await Dienst(new Material("C45")).LesenAsync(a, default))[p.Id].Angaben.AlsJson();
+        a.Status = Angebotsstatus.Freigegeben;
+        var material = new Material("inzwischen anders");
+        var stand = (await Dienst(material).LesenAsync(a, default))[p.Id];
+        Assert.Equal(["C45"], stand.Angaben.Zeilen);
+        Assert.Equal(("werkstoff", "C45", "1/0"), (stand.Angaben.Angaben[0].Kennung, stand.Angaben.Angaben[0].Text, stand.Angaben.Katalogstand));
+        Assert.Empty(material.Anfragen);
+        // Vor dem Katalog ausgegeben: die Werte der Position, wie sie damals im Beleg standen.
+        (p.Angaben, p.Werkstoff, p.Oberflaeche, p.GewichtKg) = (null, "C45 (1.0503)", "brüniert", 0.15m);
+        Assert.Equal(["C45 (1.0503) · brüniert", "Zeichnung Z-1, Index B · Ihre Sachnummer K-9", "0,15\u00a0kg/Stk"], (await Dienst(material).LesenAsync(a, default))[p.Id].Angaben.Zeilen);
     }
 
     [Theory]
-    [InlineData("C45", "1.0503", "C45", "C45 (1.0503)")]
-    [InlineData("42CrMo4+QT", "1.7225", "42CrMo4", "42CrMo4+QT (1.7225)")]
-    [InlineData("C45 (1.0503)", "1.0503", "C45", "C45 (1.0503)")]
-    [InlineData("1.0503", "1.0503", "C45", "C45 (1.0503)")]
-    [InlineData("C45E", "1.0503", "C45", "C45E")] // anderer Werkstoff (1.1191): die Nummer wäre falsch
-    [InlineData("Baustahl", "1.0503", "C45", "Baustahl")]
-    [InlineData(" ", "1.0503", "C45", "C45 (1.0503)")]
-    [InlineData(null, "REIN", "REIN", "REIN")]
-    [InlineData("PA6", null, null, "PA6")]
-    [InlineData(null, null, null, null)]
-    public void Werkstoff_mit_Kurzname_und_Nummer_nur_wenn_beide_denselben_meinen(string? zeichnung, string? nummer, string? name, string? erwartet) =>
-        Assert.Equal(erwartet, Zeichnungsteilangaben.Werkstofftext(zeichnung, nummer, name));
+    [InlineData(Angebotspositionsart.Einmalkosten, "Z-1", false)]
+    [InlineData(Angebotspositionsart.Text, "Z-1", false)]
+    [InlineData(Angebotspositionsart.Frei, null, false)]
+    [InlineData(Angebotspositionsart.Frei, "Z-1", true)]
+    [InlineData(Angebotspositionsart.Kalkulation, null, true)]
+    public async Task Nur_Teile_brauchen_Angaben(Angebotspositionsart art, string? zeichnung, bool gefragt)
+    {
+        var (a, p) = Angebot(art);
+        (p.Zeichnungsnummer, p.Artikel) = (zeichnung, art == Angebotspositionsart.Frei ? null : "Z-1");
+        var material = new Material(null);
+        var stand = (await Dienst(material).LesenAsync(a, default))[p.Id];
+        Assert.Equal((gefragt, gefragt), (material.Anfragen.Count == 1, stand.Fehlend.Count == 1));
+        Assert.Equal(art == Angebotspositionsart.Frei && gefragt ? "fertigteil-sonstig" : null, material.Anfragen.FirstOrDefault()?.Vorlage);
+        Assert.True(art != Angebotspositionsart.Einmalkosten || stand.Angaben.Zeilen.Count == 0);
+    }
+
+    [Fact]
+    public async Task Ohne_das_Modul_Material_steht_im_Beleg_was_an_der_Position_steht()
+    {
+        var (a, p) = Angebot(werkstoff: "C45");
+        a.Sprache = "en";
+        var stand = (await Dienst(null).LesenAsync(a, default))[p.Id];
+        Assert.Equal(["C45", "Drawing Z-1, revision B · Your part no. K-9"], stand.Angaben.Zeilen);
+        Assert.Empty(stand.Fehlend);
+    }
+
+    [Theory]
+    [InlineData("Einmalkosten zu Position 20", 20)]
+    [InlineData("Einmalkosten zu Position 20, nach Aufwand", null)]
+    [InlineData(null, null)]
+    public void Alter_Bezug_der_Einmalkosten(string? text, int? position) => Assert.Equal(position, Angebotsangaben.AlterBezug(text));
 }

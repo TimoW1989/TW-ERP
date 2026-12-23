@@ -61,7 +61,8 @@ public class ArtikelartenTests
     private static Vorlagenwerte Leer(Halbzeugform? form = null) =>
         new(form, new Masse(), false, false, null, null, false, null, null, null, null, null, null, null, null, null, false, null);
 
-    private static Vorlagenwerte Voll() => new(null, new Masse(1m, 1m, 1m, 1m, 1m), true, false, "S", "F", true, "30000001", 1m, Oberflaeche.Gehobelt, "Z", "K", "S", 1m, Rezyklatart.Rezyklat, true, true, "KG", 0.5m, Kantenausfuehrung.Gefast, "H-1", "Muster GmbH");
+    private static Vorlagenwerte Voll() => new(null, new Masse(1m, 1m, 1m, 1m, 1m), true, false, "S", "F", true, "30000001", 1m, Oberflaeche.Gehobelt, "Z", "K", "S", 1m, Rezyklatart.Rezyklat, true, true, "KG", 0.5m, Kantenausfuehrung.Gefast, "H-1", "Muster GmbH",
+        "+QT", "gezogen h9", "eloxiert", "RAL 7016", Glanzgrad.Matt, "EN 10278");
 
     /// <summary>Jede Zelle der Tabelle: Pflicht meldet das leere Feld, Entfällt das gefüllte, alle übrigen melden nichts.</summary>
     [Fact]

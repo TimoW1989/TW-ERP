@@ -25,7 +25,7 @@ beforeEach(() => {
       if (pfad.endsWith('/textbausteine')) return Promise.resolve(antwort({ title: 'Textbaustein ungültig', detail: 'Falsch.', errors: { text: ['Unbekannter Platzhalter {Preis}.'] } }, 400))
       return Promise.resolve(antwort({ ...kopf, version: 4 }))
     }
-    if (pfad.endsWith('/druck/stamm')) return Promise.resolve(antwort({ belegarten: [{ wert: 'Angebot', text: 'Angebot' }], platzhalter: ['GueltigBis'], logo: { maxBytes: 1048576, maxKante: 2000 } }))
+    if (pfad.endsWith('/druck/stamm')) return Promise.resolve(antwort({ belegarten: [{ wert: 'Angebot', text: 'Angebot' }], platzhalter: ['GueltigBis'], saetze: [{ platz: 'Zahlungsfrist', de: 'Zahlungsfristen zählen ab Rechnungsdatum.', en: 'x' }, { platz: 'Verpackung', de: null, en: null }], logo: { maxBytes: 1048576, maxKante: 2000 } }))
     if (pfad.endsWith('/briefkopf')) return Promise.resolve(antwort(kopf))
     if (pfad.endsWith('/textbausteine')) return Promise.resolve(antwort([text]))
     if (pfad.endsWith('/dms/stamm')) return Promise.resolve(antwort({ maxMegabyte: 50, endungen: ['.pdf'] }))

@@ -24,7 +24,8 @@ public sealed record Artikelmerkmale(
     Artikelart Art, string? Vorlage, string Bezeichnung, Halbzeugform Form, Masse Masse, string? Werkstoff = null, IReadOnlyList<string>? Werkstoffnamen = null,
     string? Sorte = null, string? Farbe = null, Rezyklatart Rezyklat = Rezyklatart.Neuware, Oberflaeche? Oberflaeche = null, decimal? Endstaerke = null,
     decimal? KgJeMeter = null, decimal? DickentoleranzMm = null, Kantenausfuehrung? Kante = null, string? Hersteller = null, string? HerstellerTeilenummer = null,
-    string? Zeichnungsnummer = null, string? Partner = null, string? Kunde = null, IReadOnlyList<string>? Indizes = null);
+    string? Zeichnungsnummer = null, string? Partner = null, string? Kunde = null, IReadOnlyList<string>? Indizes = null,
+    string? Zustand = null, string? Ausfuehrung = null);
 
 /// <summary>Ergebnis eines Vergleichs mit Begründung.</summary>
 /// <param name="NeuerIndex">Dieselbe Zeichnung in einem anderen Stand: Der Artikel bekommt einen neuen Index.</param>
@@ -96,7 +97,8 @@ public static class Artikeldubletten
         }
         var (x, y) = (Halbzeuggeometrie.Normieren(a.Form, a.Masse), Halbzeuggeometrie.Normieren(b.Form, b.Masse));
         if (a.Form != b.Form || a.Werkstoff != b.Werkstoff || !StehtImNamen(a.Sorte, b.Sorte) || !StehtImNamen(a.Farbe, b.Farbe) || a.Rezyklat != b.Rezyklat || a.Oberflaeche != b.Oberflaeche
-            || a.Endstaerke != b.Endstaerke || (a.Form == Halbzeugform.Profil && a.KgJeMeter != b.KgJeMeter) || Sortiert(a.Form, x) != Sortiert(b.Form, y))
+            || a.Endstaerke != b.Endstaerke || (a.Form == Halbzeugform.Profil && a.KgJeMeter != b.KgJeMeter) || Sortiert(a.Form, x) != Sortiert(b.Form, y)
+            || Anders(S(a.Zustand), S(b.Zustand)) || Anders(S(a.Ausfuehrung), S(b.Ausfuehrung)))
         {
             return null;
         }
@@ -258,6 +260,11 @@ public static class Artikeldubletten
             m.Oberflaeche?.ToString(), Zahl(m.Endstaerke), Zahl(m.KgJeMeter), Zahl(m.DickentoleranzMm), m.Kante?.ToString(), Namensvergleich.Hersteller(m.Hersteller),
             Namensvergleich.Teilenummer(m.HerstellerTeilenummer), Vorartikelregeln.Zeichnungsschluessel(m.Zeichnungsnummer), Namensvergleich.Teilenummer(m.Zeichnungsnummer), m.Kunde,
         ];
+        // Später dazugekommene Merkmale nur mit Wert: Der Abdruck bisheriger Artikel und damit „Kein Duplikat“ bleibt gültig.
+        if (S(m.Zustand).Length + S(m.Ausfuehrung).Length > 0)
+        {
+            werte = [.. werte, S(m.Zustand), S(m.Ausfuehrung)];
+        }
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\u001F', werte))))[..32];
     }
 
@@ -323,7 +330,7 @@ public static class Artikeldubletten
             return false;
         }
         return a.Form != b.Form || a.Rezyklat != b.Rezyklat || Verschieden(a.Endstaerke, b.Endstaerke) || Verschieden(a.KgJeMeter, b.KgJeMeter) || (a.Oberflaeche is not null && b.Oberflaeche is not null && a.Oberflaeche != b.Oberflaeche)
-            || AndereAusfuehrung(a, b) || !MassePassen(a, b);
+            || Anders(S(a.Zustand), S(b.Zustand)) || Anders(S(a.Ausfuehrung), S(b.Ausfuehrung)) || AndereAusfuehrung(a, b) || !MassePassen(a, b);
 
         static bool Verschieden(decimal? x, decimal? y) => x is not null && y is not null && x != y;
     }

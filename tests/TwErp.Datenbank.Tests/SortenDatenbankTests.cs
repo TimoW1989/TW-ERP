@@ -264,7 +264,7 @@ public sealed class SortenDatenbankTests(DatenbankFixture db) : IClassFixture<Da
         using var client = db.Client();
         var zuschnitt = new JsonObject { ["vorlage"] = "zuschnitt", ["ausgangsartikel"] = "30000003", ["laenge"] = 410m, ["breite"] = 210m, ["dickentoleranzMm"] = 0.3m, ["kantenausfuehrung"] = "Gefast" };
         var z = await Senden(client.PostAsJsonAsync(U(A), zuschnitt), HttpStatusCode.Created);
-        Assert.Equal(("Zuschnitt PE 1000 schwarz (Rezyklat) 20 × 410 × 210", "Gefast", 0.3m), (T(z, "bezeichnung"), T(z, "kantenausfuehrung"), z.GetProperty("dickentoleranzMm").GetDecimal()));
+        Assert.Equal(("Zuschnitt PE 1000 schwarz (Rezyklat) 410 × 210 × 20", "Gefast", 0.3m), (T(z, "bezeichnung"), T(z, "kantenausfuehrung"), z.GetProperty("dickentoleranzMm").GetDecimal()));
         zuschnitt["dickentoleranzMm"] = 20m;
         Assert.Contains("dickentoleranzMm", (await Fehler(client.PostAsJsonAsync(U(A), zuschnitt))).Keys);
         var platte = Platte("REIN", "natur", 31m);

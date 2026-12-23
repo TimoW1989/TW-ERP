@@ -32,9 +32,12 @@ internal static class Belegpruefung
         Wenn(b.Bezug.Count > 12 || b.Bezug.Any(a => a.Bezeichnung.Length > 60 || ZuLang(a.Wert)), "Mehr als 12 Bezugsangaben oder eine zu lange Angabe.");
         Wenn(b.Pflichtangaben.Any(p => ZuLang(p.Wert)) || b.Pflichtangaben.Select(p => p.Art).Distinct().Count() != b.Pflichtangaben.Count, $"Eine Pflichtangabe kommt doppelt vor oder hat mehr als {MaxZeile} Zeichen.");
         Wenn(b.Kopftext?.Length > MaxText || b.Fusstext?.Length > MaxText, $"Kopf- und Fußtext haben höchstens {MaxText} Zeichen.");
+        Wenn(new[] { b.Konditionen.Zahlung, b.Konditionen.Lieferung, b.Konditionen.Verpackung }.Any(t => t?.Length > MaxText), $"Eine Bedingung hat mehr als {MaxText} Zeichen.");
+        Wenn(b.Kontakt is { } k && new[] { k.Name, k.Telefon, k.EMail }.OfType<string>().Any(ZuLang), "Eine Angabe zum Ansprechpartner ist zu lang.");
         Wenn(b.Positionen.Count == 0, "Der Beleg hat keine Position.");
         Wenn(b.Positionen.Count > MaxPositionen, $"Der Beleg hat mehr als {MaxPositionen} Positionen.");
         Wenn(b.Positionen.Select(p => p.Nummer).Distinct(StringComparer.Ordinal).Count() != b.Positionen.Count, "Eine Positionsnummer kommt doppelt vor.");
+        var nummern = b.Positionen.Select(p => p.Nummer).ToHashSet(StringComparer.Ordinal);
         foreach (var p in b.Positionen.Take(MaxPositionen))
         {
             var pos = $"Position {p.Nummer}: ";
@@ -43,17 +46,13 @@ internal static class Belegpruefung
             Wenn(p.Unterzeilen.Count > MaxListe || p.Unterzeilen.Any(u => u.Length > MaxText), pos + "Zu viele oder zu lange Unterzeilen.");
             Wenn(p.Mengen.Count > MaxListe, pos + $"Mehr als {MaxListe} Mengenzeilen.");
             Wenn(p.Art == Positionsart.Alternative && string.IsNullOrWhiteSpace(p.AlternativeZu), pos + "Zur Alternative fehlt die Position.");
-            if (p.Zuschnitt is { } z)
-            {
-                Wenn(z.LaengeMm <= 0 || z.BreiteMm <= 0 || z.DickeMm <= 0, pos + "Länge, Breite und Dicke des Zuschnitts sind nicht größer als 0.");
-                Wenn(z.DickentoleranzMm <= 0 || z.FlaecheM2 <= 0 || z.GewichtKg <= 0, pos + "Dickentoleranz, Fläche und Gewicht des Zuschnitts sind größer als 0 oder leer.");
-                Wenn(new[] { z.Material, z.Oberflaeche, z.Kanten }.OfType<string>().Any(ZuLang), pos + "Eine Angabe zum Zuschnitt ist zu lang.");
-            }
+            Wenn(new[] { p.AlternativeZu, p.Einmalig?.ZuPosition }.OfType<string>().Any(n => n == p.Nummer || !nummern.Contains(n)), pos + "Die Position, auf die sie sich bezieht, gibt es nicht.");
+            Wenn(p.Lieferzeit?.Arbeitstage is < 0 or > 9999, pos + "Die Lieferzeit ist ungültig.");
+            Wenn(p.Fehlend.Count > MaxListe || p.Fehlend.Any(a => ZuLang(a.Bezeichnung)), pos + "Zu viele oder zu lange fehlende Angaben.");
             foreach (var m in p.Mengen)
             {
                 Wenn(m.Stueck <= 0, pos + "Die Stückzahl ist nicht größer als 0.");
-                Wenn(m.Menge.Einheit == "M2" && m.Stueck * p.Zuschnitt?.FlaecheM2 is { } flaeche && Math.Abs(flaeche - m.Menge.Wert) > 0.01m, pos + "Die Menge ist nicht Stückzahl mal Fläche je Stück.");
-                Wenn(m.Lieferzeit is { } l && ZuLang(l), pos + "Die Lieferzeit ist zu lang.");
+                Wenn(m.Stueck * m.JeStueck is { } gesamt && Math.Abs(gesamt - m.Menge.Wert) > 0.01m, pos + "Die Menge ist nicht Stückzahl mal Menge je Stück.");
                 Wenn(m.Menge.Wert <= 0, pos + "Die Menge ist nicht größer als 0.");
                 Wenn(m.Preis.Preismenge <= 0, pos + "Die Preismenge ist nicht größer als 0.");
                 Wenn(!Cent(m.Wert), pos + "Der Positionswert ist nicht auf zwei Stellen gerundet.");

@@ -14,7 +14,10 @@ namespace TwErp.Angebot.Tests;
 public class BelegTests
 {
     private static readonly DateOnly Tag = new(2027, 1, 12);
-    private static readonly Zeichnungsteilangaben Angaben = new(new ServiceCollection().BuildServiceProvider());
+
+    /// <summary>Ohne das Modul Material: Die Zeilen kommen aus der Position.</summary>
+    private static Beleg Erzeugen(AngebotEintrag a, Belegzustand zustand, IReadOnlyList<string>? deutsch = null) =>
+        Angebotsbeleg.Erzeugen(a, zustand, new Angebotsangaben(new ServiceCollection().BuildServiceProvider()).LesenAsync(a, default).GetAwaiter().GetResult(), deutsch);
 
     private static AngebotEintrag Angebot() => new()
     {
@@ -59,15 +62,16 @@ public class BelegTests
 
         // 17,77 × 50 = 888,50; + 316,20 + 450,00 = 1.654,70.
         Assert.Equal(1654.70m, a.Netto);
-        var beleg = Angebotsbeleg.Erzeugen(a, Belegzustand.Endgueltig, Angaben);
+        var beleg = Erzeugen(a, Belegzustand.Endgueltig);
         var summe = Assert.Single(beleg.Summe);
         Assert.Equal((1654.70m, Summenart.Positionen), (summe.Betrag, summe.Art));
         Assert.Equal(1654.70m, beleg.Positionen.SelectMany(x => x.Mengen).Sum(m => m.Wert));
-        Assert.Equal(new Mengenzeile(new(50, "STK"), new(17.77m, 1, "STK"), 888.50m, "15 Arbeitstage"), beleg.Positionen[0].Mengen[0]);
+        Assert.Equal(new Mengenzeile(new(50, "STK"), new(17.77m, 1, "STK"), 888.50m), beleg.Positionen[0].Mengen[0]);
+        Assert.Equal(new Lieferzeit(15), beleg.Positionen[0].Lieferzeit);
         Assert.Equal(["Zeichnung Z-1, Index B · Ihre Sachnummer K-9"], beleg.Positionen[0].Unterzeilen);
         Assert.Equal((2, "2000007", "EUR"), (beleg.Version, beleg.Nummer, beleg.Waehrung));
         Assert.Contains(new Belegangabe("Gültig bis", "11.02.2027"), beleg.Bezug);
-        Assert.StartsWith(Angebotsbeleg.Nettohinweis, beleg.Fusstext, StringComparison.Ordinal);
+        Assert.Equal(("30 Tage netto", true, "Mit freundlichen Grüßen"), (beleg.Konditionen.Zahlung, beleg.Konditionen.Nettopreise, beleg.Fusstext));
 
         // Weder Ausgangspreis und Nachlass noch Herkunft und Grund stehen im Beleg.
         var alles = System.Text.Json.JsonSerializer.Serialize(beleg);
@@ -81,16 +85,74 @@ public class BelegTests
         Position(a, 10, Angebotspositionsart.Kalkulation, (50, 1, 18.32m, null, null), (200, 1, 15.50m, null, null));
         a.Steuersatz = 19m;
         a.Summieren();
-        Assert.Empty(Angebotsbeleg.Erzeugen(a, Belegzustand.Endgueltig, Angaben).Summe);
+        Assert.Empty(Erzeugen(a, Belegzustand.Endgueltig).Summe);
 
         var b = Angebot();
         Position(b, 10, Angebotspositionsart.Frei, (1, 1, null, null, 1654.70m));
         b.Steuersatz = 19m;
         b.Summieren();
-        var beleg = Angebotsbeleg.Erzeugen(b, Belegzustand.Endgueltig, Angaben);
+        var beleg = Erzeugen(b, Belegzustand.Endgueltig);
         Assert.Equal([1654.70m, 314.39m, 1969.09m], beleg.Summe.Select(s => s.Betrag));
-        Assert.DoesNotContain(Angebotsbeleg.Nettohinweis, beleg.Fusstext, StringComparison.Ordinal);
+        Assert.False(beleg.Konditionen.Nettopreise);
     }
+
+    [Fact]
+    public void Bezug_auf_die_Anfrage_des_Kunden_mit_Datum_und_Ansprechpartner_mit_Durchwahl()
+    {
+        var a = Angebot();
+        (a.Anfragedatum, a.BetreuerTelefon, a.BetreuerEMail) = (new(2027, 1, 8), "030 123-45", "v@firma.example");
+        var beleg = Erzeugen(a, Belegzustand.Entwurf);
+        Assert.Equal(new Belegangabe("Ihre Anfrage", "4711 vom 08.01.2027"), beleg.Bezug[0]);
+        Assert.Equal(new Belegkontakt("Demo Vertrieb", "030 123-45", "v@firma.example"), beleg.Kontakt);
+        a.Sprache = "en";
+        Assert.Equal([new("Your enquiry", "4711 of 8 Jan 2027"), new("Valid until", "11 Feb 2027")], Erzeugen(a, Belegzustand.Entwurf).Bezug.Take(2));
+        (a.Kundenreferenz, a.Anfragedatum) = (null, null);
+        Assert.DoesNotContain(Erzeugen(a, Belegzustand.Entwurf).Bezug, b => b.Bezeichnung == "Your enquiry");
+    }
+
+    [Fact]
+    public void Einmalkosten_nennen_ihre_Position_auch_nach_dem_Umnummerieren()
+    {
+        var a = Angebot();
+        var teil = Position(a, 10, Angebotspositionsart.Kalkulation, (50, 1, 2m, null, null));
+        var kosten = Position(a, 20, Angebotspositionsart.Einmalkosten, (1, 1, 450m, null, null));
+        kosten.BezugId = teil.Id;
+        Assert.Equal(new Einmalkosten("10"), Erzeugen(a, Belegzustand.Entwurf).Positionen[1].Einmalig);
+        (teil.Nummer, kosten.Eigentum) = (15, Werkzeugeigentum.Lieferant);
+        Assert.Equal(new Einmalkosten("15", Eigentum.Lieferant), Erzeugen(a, Belegzustand.Entwurf).Positionen[1].Einmalig);
+        Assert.Null(Erzeugen(a, Belegzustand.Entwurf).Positionen[0].Einmalig);
+    }
+
+    [Fact]
+    public void Beistellung_verschiebt_den_Beginn_der_Lieferzeit()
+    {
+        var a = Angebot();
+        var p = Position(a, 10, Angebotspositionsart.Kalkulation, (50, 1, 2m, null, null));
+        (p.LieferzeitAt, p.Beistellung) = (15, true);
+        Assert.Equal(new Lieferzeit(15, Lieferbeginn.Materialeingang), Erzeugen(a, Belegzustand.Entwurf).Positionen[0].Lieferzeit);
+    }
+
+    [Fact]
+    public void Englischer_Beleg_meldet_jede_deutsche_Bezeichnung_und_Bedingung()
+    {
+        var a = Angebot();
+        a.Sprache = "en";
+        Position(a, 10, Angebotspositionsart.Kalkulation, (50, 1, 2m, null, null)).BezeichnungEn = "Bushing";
+        Position(a, 20, Angebotspositionsart.Frei, (1, 1, null, null, 5m));
+        a.Summieren();
+        var beleg = Erzeugen(a, Belegzustand.Endgueltig, ["Zahlungsbedingung"]);
+        Assert.Equal(("Bushing", "Teil 20", "Net total"), (beleg.Positionen[0].Bezeichnung, beleg.Positionen[1].Bezeichnung, beleg.Summe[0].Bezeichnung));
+        Assert.Equal("englischer Text der Zahlungsbedingung", Assert.Single(beleg.Fehlend).Bezeichnung);
+        Assert.Empty(beleg.Positionen[0].Fehlend);
+        Assert.Equal("englische Bezeichnung in Position 20", Assert.Single(beleg.Positionen[1].Fehlend).Bezeichnung);
+    }
+
+    [Theory]
+    [InlineData(null, "de")]
+    [InlineData("de", "de")]
+    [InlineData("en", "en")]
+    [InlineData("da", "en")]
+    public void Belegsprache_aus_dem_Kundenstamm(string? kunde, string beleg) => Assert.Equal(beleg, Angebotsregeln.Belegsprache(kunde));
 
     [Fact]
     public void Entwurf_zeigt_offene_Preise_und_nennt_was_fehlt()
@@ -98,7 +160,7 @@ public class BelegTests
         var a = Angebot();
         Position(a, 10, Angebotspositionsart.Kalkulation, (50, 1, 18.32m, null, null), (75, 1, null, null, null));
         a.Summieren();
-        var p = Angebotsbeleg.Erzeugen(a, Belegzustand.Entwurf, Angaben).Positionen[0];
+        var p = Erzeugen(a, Belegzustand.Entwurf).Positionen[0];
         Assert.Single(p.Mengen);
         Assert.Equal(["75 Stk: Preis offen"], p.Unterzeilen);
         Assert.StartsWith("Preis fehlt bei Position 10.", Assert.Single(Angebotsdienst.Fehlendes(a, Tag)), StringComparison.Ordinal);

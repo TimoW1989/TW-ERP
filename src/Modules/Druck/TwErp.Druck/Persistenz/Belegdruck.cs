@@ -13,13 +13,20 @@ namespace TwErp.Druck.Persistenz;
 /// <summary>Was der Beleg vom Mandanten braucht.</summary>
 internal sealed record Absender(Firmendaten Firma, IReadOnlyList<Bank> Banken, Vorlage Vorlage, Logo? Logo)
 {
+    /// <summary>Vorgabetexte der Belegart in beiden Sprachen.</summary>
+    public IReadOnlyList<Vorgabetext> Saetze { get; init; } = [];
+
     public static Absender Leer { get; } = new(Firmendaten.Leer, [], new(), null);
 }
 
 /// <summary>Beleg mit den Firmendaten des angemeldeten Mandanten; Rechnen und Schreiben ohne offene Verbindung.</summary>
 internal sealed class Belegdruck(DruckDbContext db, IZaehleinheiten zaehleinheiten, UmgebungOptionen umgebung, IMandantKontext mandant, IMandantVerzeichnis mandanten) : IBelegdruck
 {
-    public async Task<Druckergebnis> ErzeugenAsync(Beleg beleg, CancellationToken ct = default)
+    public Task<Druckergebnis> ErzeugenAsync(Beleg beleg, CancellationToken ct = default) => LadeAsync(beleg, nurPruefen: false, ct);
+
+    public Task<Druckergebnis> PruefeAsync(Beleg beleg, CancellationToken ct = default) => LadeAsync(beleg, nurPruefen: true, ct);
+
+    private async Task<Druckergebnis> LadeAsync(Beleg beleg, bool nurPruefen, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(beleg);
         var firma = await db.Firmen.AsNoTracking().Include(f => f.Vertretung).FirstOrDefaultAsync(ct);
@@ -27,21 +34,24 @@ internal sealed class Belegdruck(DruckDbContext db, IZaehleinheiten zaehleinheit
         var kopf = await db.Briefkoepfe.AsNoTracking().FirstOrDefaultAsync(ct);
         var logo = await db.Logos.AsNoTracking().FirstOrDefaultAsync(ct);
         var einheiten = (await zaehleinheiten.AlleAsync(ct)).ToDictionary(z => z.Kennung, z => z.Bezeichnung, StringComparer.OrdinalIgnoreCase);
+        var saetze = await db.Textbausteine.AsNoTracking().Where(t => t.Vorgabe && t.Belegart == beleg.Art && (t.Partner == null || t.Partner == beleg.Partner))
+            .Select(t => new Vorgabetext(t.Platz, t.Sprache, t.Partner, t.Text)).ToListAsync(ct);
         var demo = Demobeleg.Gilt(umgebung, await mandanten.FindeAsync(mandant.Nummer, ct));
-        return Erzeugen(beleg, new(firma?.Daten() ?? Firmendaten.Leer, banken.ConvertAll(b => b.Daten()), kopf?.Vorlage() ?? new(), logo?.Logo()), einheiten, demo);
+        return Erzeugen(beleg, new(firma?.Daten() ?? Firmendaten.Leer, banken.ConvertAll(b => b.Daten()), kopf?.Vorlage() ?? new(), logo?.Logo()) { Saetze = saetze }, einheiten, demo, nurPruefen);
     }
 
     /// <summary>Fehlen Pflichtangaben, gibt es keinen endgültigen Beleg; Entwurf und Muster gehen weiter und melden sie als Hinweis.</summary>
-    internal static Druckergebnis Erzeugen(Beleg beleg, Absender absender, IReadOnlyDictionary<string, string> zaehleinheiten, bool demo)
+    internal static Druckergebnis Erzeugen(Beleg beleg, Absender absender, IReadOnlyDictionary<string, string> zaehleinheiten, bool demo, bool nurPruefen = false)
     {
         var fehler = Belegpruefung.Pruefe(beleg);
         var stoff = new Pruefstoff(absender.Firma, absender.Banken.Any(b => b.Gilt(beleg.Datum)), beleg);
         var offen = Pruefliste.Offen(beleg.Art, stoff);
-        IReadOnlyList<FehlendeAngabe> fehlend = [.. offen.Where(p => p.Stufe == Pruefstufe.Pflicht).Select(p => Pruefliste.AlsFehlend(p, stoff.Regel)), .. Pruefliste.OffeneZuschnitte(beleg)];
-        IReadOnlyList<string> luecken = [.. fehlend.Select(f => $"Es fehlt: {f.Bezeichnung} ({f.Grundlage}){(f.Sprungziel is null ? "" : $", Pflege unter {Pruefliste.Tcode}")}.")];
+        var (zusatz, ohneText, nachfragen) = Konditionenregel.Erzeugen(beleg, absender.Saetze);
+        IReadOnlyList<FehlendeAngabe> fehlend = [.. offen.Where(p => p.Stufe == Pruefstufe.Pflicht).Select(p => Pruefliste.AlsFehlend(p, stoff.Regel)), .. ohneText, .. Pruefliste.OhneUebersetzung(beleg, absender.Firma, absender.Vorlage), .. Pruefliste.OffenePositionen(beleg)];
+        IReadOnlyList<string> luecken = [.. fehlend.Select(f => $"Es fehlt: {f.Bezeichnung} ({f.Grundlage}){(Pruefliste.Pflege(f) is { } tcode ? $", Pflege unter {tcode}" : "")}.")];
         IReadOnlyList<string> empfehlungen = [.. offen.Where(p => p.Stufe == Pruefstufe.Hinweis).Select(p => $"Nicht angegeben: {p.Text(stoff.Regel)} ({p.Grundlage(stoff.Regel)})."),
-            .. beleg.Positionen.Where(p => p.Zuschnitt is { } z && string.IsNullOrWhiteSpace(z.Kanten)).Take(1).Select(p => $"Nicht angegeben: Kanten des Zuschnitts in Position {p.Nummer}.")];
-        if (beleg.Zustand == Belegzustand.Endgueltig)
+            .. nachfragen];
+        if (nurPruefen || beleg.Zustand == Belegzustand.Endgueltig)
         {
             fehler = [.. fehler, .. luecken];
         }
@@ -49,13 +59,13 @@ internal sealed class Belegdruck(DruckDbContext db, IZaehleinheiten zaehleinheit
         {
             empfehlungen = [.. luecken, .. empfehlungen];
         }
-        if (fehler.Count > 0)
+        if (nurPruefen || fehler.Count > 0)
         {
             return new(null, null, 0, empfehlungen, fehler) { Demobeleg = demo, Fehlend = fehlend };
         }
         var kopf = Belegfuss.Briefkopf(absender.Firma, absender.Banken, absender.Vorlage, absender.Logo, beleg);
-        var (seiten, titel, hinweise) = Belegaufbau.Anordnen(beleg, kopf, zaehleinheiten, demo);
-        var pdf = Belegschreiber.Schreiben(seiten, titel, kopf.Logo, demo);
+        var (seiten, titel, hinweise) = Belegaufbau.Anordnen(beleg, kopf, zaehleinheiten, demo, zusatz);
+        var pdf = Belegschreiber.Schreiben(seiten, titel, kopf.Logo, demo, beleg.Sprache);
         return new(pdf, Convert.ToHexStringLower(SHA256.HashData(pdf)), seiten.Count, [.. hinweise, .. empfehlungen], []) { Demobeleg = demo, Dateiname = Demobeleg.Dateiname(beleg, demo), Fehlend = fehlend };
     }
 }

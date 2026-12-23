@@ -293,7 +293,7 @@ Artikel; ältere Protokollzeilen behalten die alte Nummer und sind über `altnum
 | 100016 | 50000002 | Achse C45 Ø 38 × 120 | Fertigteil / `drehteil` |
 
 Neu in den Demodaten, damit jede Gruppe belegt ist: 30000004 Extrusionsprofil, 40000001 Standardzuschnitt
-PE 1000 schwarz 20 × 500 × 300 (aus 30000003), 50000003 Spritzgussteil, 60000001 Baugruppe (aus 50000001 und 50000002),
+PE 1000 schwarz 500 × 300 × 20 (aus 30000003), 50000003 Spritzgussteil, 60000001 Baugruppe (aus 50000001 und 50000002),
 70000001 Handelsware, 80000001 Kühlschmierstoff, 90000001 Fremdleistung Verzinken. Die Zeichnungsnummer `Z-100011`
 wird zu einer von der Artikelnummer unabhängigen Nummer (z. B. `Z-2041-07`), damit E6 in der Demo sichtbar ist.
 
