@@ -21,6 +21,7 @@ public sealed class AngebotHostTests(OhneDatenbankFactory factory) : IClassFixtu
     [InlineData("POST", A, "x - - x - -")]
     [InlineData("PUT", $"{A}/{Id}", "x - - x - -")]
     [InlineData("POST", $"{A}/{Id}/rechnen", "x - - x - -")]
+    [InlineData("POST", $"{A}/{Id}/preise", "x - - x - -")]
     [InlineData("POST", $"{A}/{Id}/kundendaten", "x - - x - -")]
     [InlineData("POST", $"{A}/{Id}/anfrageposition", "x - - x - -")]
     [InlineData("POST", $"{A}/{Id}/positionen/{Id}/neue-kalkulation", "x - - x - -")]

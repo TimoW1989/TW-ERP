@@ -21,7 +21,7 @@ namespace TwErp.Datenbank.Tests;
 /// Sperren, neuere Kalkulation, Löschschutz, Mandanten, Migration. Dazu die Verträge <see cref="IAnfragemappe"/>, <see cref="IKalkulationAuskunft"/> und
 /// <see cref="IKundenAuskunft"/> (Paket V).
 /// </summary>
-public sealed class AngebotDatenbankTests(DatenbankFixture db) : IClassFixture<DatenbankFixture>
+public sealed partial class AngebotDatenbankTests(DatenbankFixture db) : IClassFixture<DatenbankFixture>
 {
     private const string K = "/api/kalkulation";
     private const string N = K + "/anfragen";
@@ -29,8 +29,8 @@ public sealed class AngebotDatenbankTests(DatenbankFixture db) : IClassFixture<D
     private const string P = "/api/partner";
 
     private static readonly int[] Mengen = [10, 50, 200];
-    private static readonly string[] ImBeleg = ["C45", "brüniert", "AG-1", "34,16", "170,80", "132,00", "302,80"];
-    private static readonly string[] NichtImBeleg = ["35,22", "120,00", "Vermerk", "Kalkulation", "Zuschlag"];
+    private static readonly string[] ImBeleg = ["C45", "brüniert", "AG-1", "34,16", "170,80", "132,00", "302,80", "79,20", "382,00"];
+    private static readonly string[] NichtImBeleg = ["35,22", "120,00", "Vermerk", "Kalkulation", "Gemeinkosten"];
 
     private static readonly string[] ImEnglischen = ["Spacer bushing", "one-off, for item 15", "Your enquiry", "revision A"];
     private static readonly string[] NichtImEnglischen = ["Distanzbuchse", "Einmalkosten", "Zeichnung", "brüniert"];
@@ -420,7 +420,9 @@ public sealed class AngebotDatenbankTests(DatenbankFixture db) : IClassFixture<D
         texte.Add((await Put(vertrieb, Pfad(a), Mit(e, x => x["version"] = I(a, "version")), HttpStatusCode.BadRequest)).ToJsonString());
         texte.Add((await Get(vertrieb, Pfad(a) + "/aenderungen")).ToJsonString());
         texte.Add((await Get(vertrieb, $"{V}?anfrage={I(mappe, "nummer")}")).ToJsonString());
-        foreach (var text in texte)
+        // „Zuschlag“ heißt hier nur, was auch der Kunde im Angebot liest.
+        string[] offen = ["Mindermengenzuschlag", "\"zuschlaege\"", "\"zuschlagVerdeckt\""];
+        foreach (var text in texte.Select(t => offen.Aggregate(t, (rest, wort) => rest.Replace(wort, "", StringComparison.Ordinal))))
         {
             foreach (var verboten in new[] { "herstell", "selbstkosten", "zuschlag", "preisgrenze", "materialkosten", "maschinensatz", "lohnsatz", "gewinn", "grundpreis", "schnappschuss" })
             {
@@ -456,7 +458,7 @@ public sealed class AngebotDatenbankTests(DatenbankFixture db) : IClassFixture<D
         {
             Assert.Equal((HttpStatusCode.OK, "application/pdf"), (vorschau.StatusCode, vorschau.Content.Headers.ContentType?.MediaType));
         }
-        // Eine Menge statt der Staffel, 3 % Nachlass: 5 × 34,16 = 170,80; dazu 132,00: 302,80 €.
+        // Eine Menge statt der Staffel, 3 % Nachlass: 5 × 34,16 = 170,80; dazu 132,00: 302,80 €. Die Ware liegt 79,20 unter dem Mindestauftragswert 250,00: 382,00 €.
         var e = Eingabe(a);
         var mengen = Liste(e, "positionen")[0]["mengen"]!.AsArray();
         mengen.RemoveAt(2);
@@ -464,7 +466,7 @@ public sealed class AngebotDatenbankTests(DatenbankFixture db) : IClassFixture<D
         mengen[0]!["nachlass"] = 3m;
         Liste(e, "positionen")[0]["preisgrund"] = "interner Vermerk";
         a = await Put(vertrieb, Pfad(a), e);
-        Assert.Equal(302.80m, D(a["summe"]!, "netto"));
+        Assert.Equal((302.80m, 382.00m), (D(a, "positionssumme"), D(a["summe"]!, "netto")));
         // Zwei Klicks gleichzeitig: ein PDF, eine Ausgabe.
         var antworten = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => vertrieb.PostAsJsonAsync(U(Pfad(a) + "/ausgeben"), new { version = I(a, "version") })));
         Assert.Single(antworten, r => r.StatusCode == HttpStatusCode.OK);
@@ -701,6 +703,7 @@ public sealed class AngebotDatenbankTests(DatenbankFixture db) : IClassFixture<D
             angebote.Add(await Post(c, V, new { anfrage = I(mappe, "nummer") }, HttpStatusCode.Created));
         }
         var typ = AppDomain.CurrentDomain.GetAssemblies().Single(x => x.GetName().Name == "TwErp.Angebot").GetType("TwErp.Angebot.Persistenz.AngebotDbContext", throwOnError: true)!;
+        var summen = angebote.ConvertAll(a => a["summe"]!.ToJsonString());
         await using (var scope = Systemkontext.Beginnen(host.Services, "900", "Test"))
         {
             var wanderer = ((DbContext)scope.ServiceProvider.GetRequiredService(typ)).GetService<IMigrator>();
@@ -714,6 +717,10 @@ public sealed class AngebotDatenbankTests(DatenbankFixture db) : IClassFixture<D
         Assert.Equal((T(Liste(entwurf, "positionen")[0], "id"), null, "de"), (T(Liste(entwurf, "positionen")[1], "bezug"), T(Liste(entwurf, "positionen")[1], "text"), T(entwurf, "sprache")));
         var versendet = await Get(c, Pfad(angebote[1]));
         Assert.Equal((null, "Einmalkosten zu Position 10", "de"), (T(Liste(versendet, "positionen")[1], "bezug"), T(Liste(versendet, "positionen")[1], "text"), T(versendet, "sprache")));
+        // Zuschläge und Zählweise kamen erst danach: Die Summen bleiben, der Entwurf weist auf den Mindestauftragswert hin.
+        Assert.Equal(summen, new[] { entwurf, versendet }.Select(a => a["summe"]!.ToJsonString()));
+        Assert.All(new[] { entwurf, versendet }, a => Assert.All(Liste(a, "positionen"), p => Assert.Equal("Normal", T(p, "zaehlweise"))));
+        Assert.Equal((0, 0, 1), (Liste(versendet, "zuschlaege").Count, Liste(versendet, "hinweise").Count, Liste(entwurf, "hinweise").Count(h => h["preiseNeu"]!.GetValue<bool>())));
     }
 
     [DatenbankFact]

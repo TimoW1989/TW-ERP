@@ -1,0 +1,307 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Testhilfen;
+using UglyToad.PdfPig;
+
+namespace TwErp.Datenbank.Tests;
+
+/// <summary>
+/// Angebot (Paket 2) gegen PostgreSQL: ohne Anfrage, Zuschnitt und Lagerartikel aus der Preisauskunft, Zuschläge und Mindestauftragswert, Alternativen, Mengenhinweis, Rezyklatvorgabe,
+/// Nachkalkulation und Fristen. Alle Beträge sind mit den Demopreisen von Hand gerechnet: PE 1000 REIN 20 mm 6,80 €/kg, ab 100 kg 6,20; Kunde 100001 6,50; PE 500 3,60 und 0,15 €/kg Teuerung.
+/// </summary>
+public sealed partial class AngebotDatenbankTests
+{
+    /// <summary>1000 × 625 × 20 mm sind 12,5 dm³: PE 1000 mit 0,93 g/cm³ 11,625 kg, PE 500 mit 0,95 g/cm³ 11,875 kg.</summary>
+    private static JsonObject Zuschnitt(int[] mengen, string sorte = "REIN", string werkstoff = "PE1000", string? oberflaeche = "Gehobelt", int laenge = 1000, int breite = 625) => new()
+    {
+        ["art"] = "Zuschnitt",
+        ["werkstoff"] = werkstoff,
+        ["sorte"] = sorte,
+        ["oberflaeche"] = oberflaeche,
+        ["laengeMm"] = laenge,
+        ["breiteMm"] = breite,
+        ["staerkeMm"] = 20,
+        ["mengen"] = Stueck(mengen),
+    };
+
+    private static JsonArray Stueck(params int[] mengen) => [.. mengen.Select(m => (JsonNode)new JsonObject { ["menge"] = m })];
+
+    private static Task<JsonNode> Telefon(HttpClient c, string? partner, params JsonObject[] positionen) =>
+        Post(c, V, new { partner, kunde = partner is null ? "Anrufer GmbH" : null, positionen }, HttpStatusCode.Created);
+
+    private static readonly System.Globalization.CultureInfo Deutsch = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+
+    private static decimal? Netto(JsonNode a) => a["summe"]!["netto"]?.GetValue<decimal>();
+
+    private static List<string> Zuschlaege(JsonNode a) => [.. Liste(a, "zuschlaege").Select(z => $"{T(z, "ort")}: {T(z, "text")}{(z["betrag"] is { } b ? $" = {b.GetValue<decimal>().ToString("0.00", Deutsch)}" : "")}".Replace('\u00a0', ' '))];
+
+    private static JsonNode Zeile(JsonNode a, int position = 0, int zeile = 0) => Liste(Liste(a, "positionen")[position], "mengen")[zeile];
+
+    private static async Task<string> Pdftext(HttpClient c, JsonNode a)
+    {
+        using var pdf = PdfDocument.Open(await c.GetByteArrayAsync(U(Pfad(a) + "/vorschau")));
+        return string.Join(' ', pdf.GetPages().SelectMany(s => s.GetWords()).Select(w => w.Text)).Replace('\u00a0', ' ');
+    }
+
+    [DatenbankFact]
+    public async Task Zuschnitt_am_Telefon_mit_Auffuellen_Toleranz_und_demselben_Betrag_im_PDF()
+    {
+        using var vertrieb = await Vertrieb();
+        await Post(vertrieb, V, new { }, HttpStatusCode.BadRequest);
+        await Post(vertrieb, V, new { partner = "199999" }, HttpStatusCode.BadRequest);
+        var p = Zuschnitt([1]);
+        (p["masstoleranzMm"], p["kante"]) = (2, "Gefast");
+        var a = await Telefon(vertrieb, "100002", p);
+
+        // 11,625 kg × 6,80 = 79,05; Mindestauftragswert dieses Kunden 150,00: 70,95 dazu.
+        Assert.Equal((79.05m, 150.00m, 150.00m), (D(Zeile(a), "wert"), Netto(a)!.Value, D(a["summe"]!, "angebotswert")));
+        Assert.Equal(["Summe: Mindermengenzuschlag (Mindestauftragswert 150,00 €) = 70,95"], Zuschlaege(a));
+        Assert.Equal(("Demo Vertrieb", null, "30000001", "Zuschnitt aus Platte"), (T(a, "betreuer"), a["anfrage"], T(Liste(a, "positionen")[0], "artikel"), T(Liste(a, "positionen")[0], "bezeichnung")));
+        Assert.StartsWith("Preisliste 500000/1", T(Zeile(a), "herkunft"), StringComparison.Ordinal);
+        Assert.Contains("1000 × 625 (± 2) × 20 mm", string.Join('|', Liste(Liste(a, "positionen")[0], "belegzeilen")), StringComparison.Ordinal);
+
+        // 4 Stück: 316,20, kein Zuschlag mehr. Nachlass 3 %: 79,05 × 0,97 = 76,6785 → 76,68 × 4 = 306,72.
+        var e = Eingabe(a);
+        Liste(e, "positionen")[0]["mengen"]![0]!["menge"] = 4;
+        a = await Put(vertrieb, Pfad(a), e);
+        Assert.Equal((316.20m, 0), (Netto(a)!.Value, Zuschlaege(a).Count));
+        e = Eingabe(a);
+        Liste(e, "positionen")[0]["mengen"]![0]!["nachlass"] = 3;
+        Assert.Equal(306.72m, Netto(await Post(vertrieb, Pfad(a) + "/rechnen", e)));
+
+        // Zurück auf 1 Stück: Was am Bildschirm steht, steht im PDF, und Ausgeben friert es ein.
+        Liste(e, "positionen")[0]["mengen"]![0]!["menge"] = 1;
+        Liste(e, "positionen")[0]["mengen"]![0]!["nachlass"] = null;
+        a = await Put(vertrieb, Pfad(a), e);
+        var text = await Pdftext(vertrieb, a);
+        Assert.All(["79,05 €", "70,95 €", "150,00 €", "Summe der Positionen", "Mindermengenzuschlag", "(± 2)", "Neuware", "Kanten gefast"], x => Assert.Contains(x, text, StringComparison.Ordinal));
+        Assert.DoesNotContain("500000", text, StringComparison.Ordinal);
+        a = await Post(vertrieb, Pfad(a) + "/ausgeben", new { version = I(a, "version") });
+        Assert.Equal(150.00m, Netto(a));
+        var v2 = await Post(vertrieb, Pfad(a) + "/version", new { version = I(a, "version") }, HttpStatusCode.Created);
+        Assert.Equal((150.00m, "30000001", 2m, 79.05m), (Netto(v2)!.Value, T(Liste(v2, "positionen")[0], "artikel"), D(Liste(v2, "positionen")[0], "masstoleranzMm"), D(Zeile(v2), "preis")));
+    }
+
+    [DatenbankFact]
+    public async Task Teuerung_Staffel_Artikel_und_Kunde_ohne_Stammsatz()
+    {
+        using var vertrieb = await Vertrieb();
+        // PE 500: 11,875 kg × 3,60 = 42,75; 10 Stk 427,50; 118,75 kg × 0,15 = 17,8125 → 17,81; netto 445,31.
+        var a = await Telefon(vertrieb, "100002", Zuschnitt([10], "Schwarz-Bunt", "PE500", null));
+        Assert.Equal((427.50m, 445.31m), (D(a, "positionssumme"), Netto(a)!.Value));
+        Assert.Equal(["Summe: Materialteuerungszuschlag 0,15 € je kg zu Position 10 = 17,81"], Zuschlaege(a));
+
+        // Staffel 1 und 10 Stk: 79,05 und (116,25 kg ab 100 kg) 11,625 × 6,20 = 72,075 → 72,08 × 10 = 720,80. Keine Summe, die Regel steht als Satz da.
+        a = await Telefon(vertrieb, "100002", Zuschnitt([1, 10]));
+        Assert.Equal([79.05m, 720.80m], Liste(Liste(a, "positionen")[0], "mengen").Select(z => D(z, "wert")));
+        Assert.Equal((null, 720.80m), (Netto(a), D(a["summe"]!, "angebotswert")));
+        Assert.Equal("Text: Mindestauftragswert 150,00 € netto: Liegt der Warenwert darunter, berechnen wir die Differenz als Mindermengenzuschlag.", Assert.Single(Zuschlaege(a)));
+        Assert.Contains("Mindestauftragswert 150,00 € netto", await Pdftext(vertrieb, a), StringComparison.Ordinal);
+
+        // Lagerartikel: 10 × 14,50 = 145,00; 500 Stk zu 11,80 je 100 = 59,00; Summe 204,00.
+        a = await Telefon(vertrieb, "100002", new() { ["art"] = "Artikel", ["artikel"] = "40000001", ["mengen"] = Stueck(10) }, new() { ["art"] = "Artikel", ["artikel"] = "70000001", ["mengen"] = Stueck(500) });
+        Assert.Equal([(14.50m, 1, 145.00m), (11.80m, 100, 59.00m)], Liste(a, "positionen").Select(p => Liste(p, "mengen")[0]).Select(z => (D(z, "preis"), I(z, "preiseinheit"), D(z, "wert"))));
+        Assert.Equal(204.00m, Netto(a));
+
+        // Ohne Stammsatz gilt der Standardpreis und kein Mindestauftragswert. Mit dem Kunden 100001 gelten seine Preise: 11,625 × 6,50 = 75,5625 → 75,56; auf 250,00 fehlen 174,44.
+        a = await Telefon(vertrieb, null, Zuschnitt([1]));
+        Assert.Equal((79.05m, "Anrufer GmbH", null), (Netto(a)!.Value, T(a, "kunde"), a["partner"]));
+        a = await Post(vertrieb, Pfad(a) + "/kundendaten", new { version = I(a, "version"), partner = "100001" });
+        Assert.Equal(("100001", 75.56m, 250.00m), (T(a, "partner"), D(Zeile(a), "wert"), Netto(a)!.Value));
+        Assert.Equal("Summe: Mindermengenzuschlag (Mindestauftragswert 250,00 €) = 174,44", Assert.Single(Zuschlaege(a)));
+    }
+
+    [DatenbankFact]
+    public async Task Zeichnungsteil_mit_Zuschnitt_und_Alternative_zaehlt_die_Alternative_nicht()
+    {
+        var (a, _, _) = await Fertig("ZA");
+        using var vertrieb = await Vertrieb();
+        var e = Eingabe(a);
+        var positionen = e["positionen"]!.AsArray();
+        // Teil: nur 50 Stk mit 3 %: 34,16 × 5 = 170,80; Werkzeug 132,00.
+        positionen[0]!["mengen"]!.AsArray().RemoveAt(2);
+        positionen[0]!["mengen"]!.AsArray().RemoveAt(0);
+        positionen[0]!["mengen"]![0]!["nachlass"] = 3;
+        // Zuschnitt 4 × 75,56 = 302,24; als Alternative dazu pressblank zum selben Preis.
+        positionen.Add(Zuschnitt([4]));
+        var alternative = Zuschnitt([4], oberflaeche: "Pressblank");
+        (alternative["zaehlweise"], alternative["zu"]) = ("Alternative", 2);
+        positionen.Add(alternative);
+        a = await Put(vertrieb, Pfad(a), e);
+        // 170,80 + 132,00 + 302,24 = 605,04.
+        Assert.Equal((605.04m, 605.04m), (Netto(a)!.Value, D(a["summe"]!, "angebotswert")));
+        var p = Liste(a, "positionen");
+        Assert.Equal((T(p[2], "id"), "Alternative", false, "30000005"), (T(p[3], "bezug"), T(p[3], "zaehlweise"), p[3]["zaehlt"]!.GetValue<bool>(), T(p[3], "artikel")));
+        var text = await Pdftext(vertrieb, a);
+        Assert.All(["Alternative zu Pos. 30", "605,04 €", "(302,24 €)", "nicht in der Summe", "pressblank"], x => Assert.Contains(x, text, StringComparison.Ordinal));
+
+        // Ohne oder mit falscher Hauptposition gibt es keine Alternative.
+        foreach (var zu in new int?[] { null, 1, 3, 9 })
+        {
+            e = Eingabe(a);
+            e["positionen"]![3]!["zu"] = zu;
+            Assert.NotNull((await Put(vertrieb, Pfad(a), e, HttpStatusCode.BadRequest))["errors"]!["positionen[3].zaehlweise"]);
+        }
+        // Auf Wunsch geht auch ohne Hauptposition.
+        e["positionen"]![3]!["zaehlweise"] = "Optional";
+        e["positionen"]![3]!["zu"] = null;
+        a = await Put(vertrieb, Pfad(a), e);
+        Assert.Equal((605.04m, null), (Netto(a)!.Value, Liste(a, "positionen")[3]["bezug"]));
+        a = await Post(vertrieb, Pfad(a) + "/ausgeben", new { version = I(a, "version") });
+        var v2 = await Post(vertrieb, Pfad(a) + "/version", new { version = I(a, "version") }, HttpStatusCode.Created);
+        Assert.Equal((605.04m, "Optional"), (Netto(v2)!.Value, T(Liste(v2, "positionen")[3], "zaehlweise")));
+    }
+
+    [DatenbankFact]
+    public async Task Mengenhinweis_nur_fuer_den_Vertrieb_nie_im_Beleg_und_mit_Nachlass()
+    {
+        using var vertrieb = await Vertrieb();
+        // 500 × 300 × 20: 2,79 kg. 35 Stk = 97,65 kg zu 18,97 = 663,95; 36 Stk = 100,44 kg zu 17,30 = 622,80: 41,15 weniger.
+        var a = await Telefon(vertrieb, "100002", Zuschnitt([35], laenge: 500, breite: 300));
+        Assert.Equal((663.95m, 36m), (D(Zeile(a), "wert"), D(Zeile(a)["vorschlag"]!, "menge")));
+        Assert.Equal("36 statt 35 Stk kosten insgesamt 41,15 EUR weniger.", T(Zeile(a)["vorschlag"], "text"));
+        // Mit 5 %: 18,02 × 35 = 630,70; 16,44 × 36 = 591,84: 38,86 weniger. Bei einem Preis von Hand weiß es niemand.
+        var e = Eingabe(a);
+        Liste(e, "positionen")[0]["mengen"]![0]!["nachlass"] = 5;
+        var gerechnet = await Post(vertrieb, Pfad(a) + "/rechnen", e);
+        Assert.Contains("38,86", T(Zeile(gerechnet)["vorschlag"], "text"), StringComparison.Ordinal);
+        (Liste(e, "positionen")[0]["mengen"]![0]!["nachlass"], Liste(e, "positionen")[0]["mengen"]![0]!["preis"]) = (null, 18m);
+        Assert.Null(Zeile(await Post(vertrieb, Pfad(a) + "/rechnen", e))["vorschlag"]);
+
+        var text = await Pdftext(vertrieb, a);
+        Assert.All(["41,15", "weniger", "36 statt"], x => Assert.DoesNotContain(x, text, StringComparison.Ordinal));
+        // Der Kalkulator ändert keine Angebote, ohne Recht auf Preislisten fehlt auch die Herkunft.
+        using var kalkulator = await Kalkulator();
+        Assert.Null(Zeile(await Get(kalkulator, Pfad(a)))["vorschlag"]);
+        using var ohne = db.Factory.MitBerechtigungen("angebot.angebot.sehen", "angebot.angebot.aendern", "angebot.preis.aendern");
+        var blind = await Get(ohne, Pfad(a));
+        Assert.Equal((null, null, 663.95m), (Zeile(blind)["vorschlag"], Zeile(blind)["herkunft"], D(Zeile(blind), "wert")));
+        // Und wer sie nicht sehen darf, bekommt über das Angebot keinen neuen Listenpreis; der vorhandene bleibt.
+        e = Eingabe(blind);
+        Assert.Equal(663.95m, D(Zeile(await Post(ohne, Pfad(a) + "/rechnen", e)), "wert"));
+        Liste(e, "positionen")[0]["mengen"]![0]!["menge"] = 36;
+        Assert.Null(Zeile(await Post(ohne, Pfad(a) + "/rechnen", e))["preis"]);
+        // Übernommen: 622,80.
+        e = Eingabe(a);
+        Liste(e, "positionen")[0]["mengen"]![0]!["menge"] = 36;
+        a = await Put(vertrieb, Pfad(a), e);
+        Assert.Equal((622.80m, null), (Netto(a)!.Value, Zeile(a)["vorschlag"]));
+    }
+
+    [DatenbankFact]
+    public async Task Mindestauftragswert_sieht_nur_wer_Konditionen_sehen_darf()
+    {
+        using var vertrieb = await Vertrieb();
+        var a = await Telefon(vertrieb, "100002", Zuschnitt([1]));
+        using var ohne = db.Factory.MitBerechtigungen("angebot.angebot.sehen", "preise.liste.sehen");
+        var blind = await Get(ohne, Pfad(a));
+        Assert.Equal((0, true, 150.00m), (Zuschlaege(blind).Count, blind["zuschlagVerdeckt"]!.GetValue<bool>(), Netto(blind)!.Value));
+        Assert.False(a["zuschlagVerdeckt"]!.GetValue<bool>());
+    }
+
+    [DatenbankFact]
+    public async Task Rezyklat_warnt_den_Kunden_der_keines_will_und_sperrt_nicht()
+    {
+        using var vertrieb = await Vertrieb();
+        var a = await Telefon(vertrieb, "100001", Zuschnitt([10], "Schwarz", oberflaeche: null), Zuschnitt([4]), new() { ["art"] = "Artikel", ["artikel"] = "30000002", ["mengen"] = Stueck(20) });
+        var warnungen = Hinweise(a).Where(h => h.Contains("Rezyklat", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, warnungen.Count);
+        Assert.StartsWith("Warnung: Position 10: Vorgabe", warnungen[0], StringComparison.Ordinal);
+        Assert.Contains("Neuware", warnungen[0], StringComparison.Ordinal);
+        Assert.StartsWith("Warnung: Position 30: Vorgabe", warnungen[1], StringComparison.Ordinal);
+        Assert.DoesNotContain(Hinweise(await Telefon(vertrieb, "100002", Zuschnitt([10], "Schwarz", oberflaeche: null))), h => h.Contains("Vorgabe", StringComparison.Ordinal));
+        // Vorgegebene Dicke ohne Platte: Ob es Neuware ist, muss jemand sagen, sonst gibt es keinen Beleg.
+        var dick = Zuschnitt([4]);
+        dick["ausgangsdickeMm"] = 25;
+        a = await Telefon(vertrieb, "100001", dick);
+        Assert.Contains(Hinweise(a), h => h.StartsWith("Fehlt:", StringComparison.Ordinal) && h.Contains("Neuware oder Rezyklat", StringComparison.Ordinal));
+        Assert.Contains(Hinweise(a), h => h.StartsWith("Warnung: Position 10: Vorgabe", StringComparison.Ordinal));
+    }
+
+    [DatenbankFact]
+    public async Task Preis_bleibt_stehen_bis_ihn_jemand_neu_holt()
+    {
+        using var vertrieb = await Vertrieb();
+        var a = await Telefon(vertrieb, "100002", Zuschnitt([4]));
+        // Als wäre der Preis gestern zu 70,00 geholt worden.
+        await db.AusfuehrenAsync($$"""
+            update {p}angebot.mengenzeile set grundpreis = 70, ausgangspreis = 70, preis = 70, wert = 280, preisstand = jsonb_set(preisstand, '{stichtag}', '"2026-01-02"') where angebot_id = '{{T(a, "id")}}'
+            """);
+        await db.AusfuehrenAsync($"update {{p}}angebot.angebot set netto = 280 where id = '{T(a, "id")}'");
+        a = await Get(vertrieb, Pfad(a));
+        Assert.Contains(Liste(a, "hinweise"), h => h["preiseNeu"]!.GetValue<bool>() && T(h, "text")!.EndsWith("gilt für 4 Stk 79,05 statt 70,00.", StringComparison.Ordinal));
+        a = await Put(vertrieb, Pfad(a), Eingabe(a));
+        Assert.Equal(280.00m, Netto(a));
+        a = await Post(vertrieb, Pfad(a) + "/preise", new { version = I(a, "version") });
+        Assert.Equal((316.20m, 0), (Netto(a)!.Value, Liste(a, "hinweise").Count(h => h["preiseNeu"]!.GetValue<bool>())));
+    }
+
+    [DatenbankFact]
+    public async Task Neue_Mengen_der_Anfrage_kommen_mit_einer_neuen_Version_und_behalten_den_Nachlass()
+    {
+        var (a, mappe, k) = await Fertig("NM");
+        using var vertrieb = await Vertrieb();
+        using var kalkulator = await Kalkulator();
+        var e = Eingabe(a);
+        foreach (var z in Liste(Liste(e, "positionen")[0], "mengen"))
+        {
+            z["nachlass"] = 10;
+        }
+        a = await Put(vertrieb, Pfad(a), e);
+        a = await Post(vertrieb, Pfad(a) + "/ausgeben", new { version = I(a, "version") });
+
+        // Der Kunde will 80 und 200 statt 10, 50 und 200.
+        mappe = await Mappe(vertrieb, mappe);
+        int[] neu = [80, 200];
+        await Put(vertrieb, $"{N}/{T(mappe, "id")}", new { version = I(mappe, "version"), kopf = new { kunde = T(mappe, "kunde"), partner = "100001", kundenreferenz = T(mappe, "kundenreferenz"), staffelmengen = neu, hauptmenge = 80 } });
+        a = await Get(vertrieb, Pfad(a));
+        Assert.Equal("In der Anfrage geändert, noch nicht nachkalkuliert: Mengen 10 / 50 / 200 Stk → 80 / 200 Stk.", T(Liste(a, "positionen")[0], "nachkalkulation"));
+
+        var v2 = await Post(kalkulator, $"{K}/{T(k, "id")}/neue-version", new { version = I(k, "version"), grund = "Neue Mengen" }, HttpStatusCode.Created);
+        var auftrag = v2["auftrag"]!.DeepClone();
+        auftrag["staffelmengen"] = new JsonArray(80, 200);
+        v2 = await Put(kalkulator, $"{K}/{T(v2, "id")}", new { version = I(v2, "version"), auftrag });
+        await Freigeben(kalkulator, v2);
+
+        // Das ausgegebene Angebot bleibt, meldet aber die neue Fassung.
+        a = await Get(vertrieb, Pfad(a));
+        Assert.Equal(("Freigegeben", 1), (T(a, "status"), I(Liste(a, "positionen")[0], "kalkulationsversion")));
+        Assert.StartsWith("neuere Version 2 verfügbar", T(Liste(a, "positionen")[0]["neuer"], "text"), StringComparison.Ordinal);
+        var b = await Post(vertrieb, Pfad(a) + "/version", new { version = I(a, "version"), grund = "Neue Mengen", neueKalkulation = true }, HttpStatusCode.Created);
+        var zeilen = Liste(Liste(b, "positionen")[0], "mengen");
+        // 80 Stk: (86,40 + 30 + 80) × 1,15 × 1,12 ÷ 0,98 = 258,1257 €, je 10 32,27; 200 Stk: 586,1714, je 10 29,31. − 10 %: 29,043 → 29,04 und 26,379 → 26,38. × 8 = 232,32; × 20 = 527,60.
+        Assert.Equal([(80m, 232.32m), (200m, 527.60m)], zeilen.Select(z => (D(z, "menge"), D(z, "wert"))));
+        Assert.All(zeilen, z => Assert.Equal(10m, D(z, "nachlass")));
+        Assert.All(Liste(b, "positionen"), p => Assert.Equal((2, null, null), (I(p, "kalkulationsversion"), p["neuer"], p["nachkalkulation"])));
+        Assert.Equal(1, I(Liste(await Get(vertrieb, Pfad(a)), "positionen")[0], "kalkulationsversion"));
+    }
+
+    [DatenbankFact]
+    public async Task Fristen_zaehlen_in_der_Leitungsuebersicht_was_die_Liste_zeigt()
+    {
+        await db.MandantAnlegenAsync("953");
+        using var admin = db.Factory.Als(Systemrollen.Administrator, "953");
+        var heute = DateOnly.FromDateTime(DateTime.Now);
+        async Task Neu(string status, int tage, string? betreuer)
+        {
+            var a = await Post(admin, V, new { kunde = "Frist GmbH" }, HttpStatusCode.Created);
+            var bei = betreuer is null ? "null" : $"'{betreuer}'";
+            await db.AusfuehrenAsync($"update {{p}}angebot.angebot set status = '{status}', gueltig_bis = '{heute.AddDays(tage):yyyy-MM-dd}', betreuer = {bei} where id = '{T(a, "id")}'");
+        }
+        await Neu("Versendet", -3, "Vera Vertrieb");
+        await Neu("Freigegeben", 0, "Vera Vertrieb");
+        await Neu("Versendet", -1, null);
+        await Neu("Entwurf", -1, "Vera Vertrieb");
+        await Neu("Abgeloest", -1, "Vera Vertrieb");
+        await Neu("Versendet", 30, "Vera Vertrieb");
+        var zeile = (await Get(admin, "/api/vorgang/leitung"))["zeilen"]!.AsArray().Single(z => T(z, "bezeichnung") == "Angebote")!;
+        Assert.Equal("VA22", T(zeile, "transaktion"));
+        Assert.Equal(["-: 1/0/0", "Vera Vertrieb: 1/1/1"], Liste(zeile, "bei").Select(b => $"{T(b, "bei") ?? "-"}: {b["ueberfaellig"]}/{b["heute"]}/{b["woche"]}").Order(StringComparer.Ordinal));
+        foreach (var (bei, faellig, anzahl) in new[] { ("-", "Ueberfaellig", 1), ("Vera Vertrieb", "Ueberfaellig", 1), ("Vera Vertrieb", "Heute", 1), ("Vera Vertrieb", "Woche", 1) })
+        {
+            Assert.Equal((bei, faellig, anzahl), (bei, faellig, I(await Get(admin, $"{V}?faellig={faellig}&bei={Uri.EscapeDataString(bei)}"), "treffer")));
+        }
+    }
+}

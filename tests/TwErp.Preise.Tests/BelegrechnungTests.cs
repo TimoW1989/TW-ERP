@@ -48,6 +48,19 @@ public class BelegrechnungTests
     private static decimal? Zahl(string? text) => text is null ? null : decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
 
     [Fact]
+    public void Saetze_gelten_auch_ohne_Betrag_und_nennen_den_Mindestauftragswert()
+    {
+        // Ein Beleg ohne feste Menge braucht die Regeln als Satz, nicht als Zeile; 250,01 löst nichts aus und nennt den Wert trotzdem.
+        var e = Rechne(new(250m), [Regel(Zuschlagsart.Materialteuerung, Zuschlagsbezug.JeKg, 0.15m)], new Belegposition(1, 250.01m, 100m, Rein));
+        Zeilen(e, (Zuschlagsart.Materialteuerung, 15m, 1));
+        var satz = Assert.Single(e.Saetze);
+        Assert.Equal((Zuschlagsart.Materialteuerung, Zuschlagsbezug.JeKg, 0.15m, 1), (satz.Art, satz.Bezug, satz.Wert, satz.Position));
+        Assert.Equal((250m, null), (e.Mindestauftragswert!.BetragEuro, e.Mindestauftragswert.PauschaleEuro));
+        Assert.Equal((250m, 10m), (Rechne(new(250m, Art: Mindermengenart.Pauschale, PauschaleEuro: 10m), null, new Belegposition(1, 1m)).Mindestauftragswert is { } m ? (m.BetragEuro, m.PauschaleEuro) : default));
+        Assert.Null(Rechne(Keiner, null, new Belegposition(1, 1m)).Mindestauftragswert);
+    }
+
+    [Fact]
     public void Mehrere_Positionen_zaehlen_zusammen()
     {
         // 100 + 80 = 180 → 70. Ein leerer Beleg wird nicht aufgefüllt.
