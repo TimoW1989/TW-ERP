@@ -212,6 +212,20 @@ describe('API Ressourcen: Feiertage, Schichtmodell ändern, Kapazitätsübersich
     await getIch().catch(() => undefined)
     expect(hoerer).toHaveBeenCalledTimes(1)
   })
+  it('ein 401 von vor der Anmeldung beendet die neue Sitzung nicht, die Anfrage läuft noch einmal', async () => {
+    const hoerer = vi.fn()
+    const weg = beiAbmeldung(hoerer)
+    let alte: (r: Response) => void = () => undefined
+    const { anmelden } = await import('./benutzer')
+    mockFetch((url) => (url.includes('/anmeldung') ? Promise.resolve(json({})) : new Promise((f) => { alte = f })))
+    const unterwegs = getSystem()
+    await anmelden('a', 'b')
+    mockFetch(async () => json({ produkt: 'neu' }))
+    alte(json({ title: 'Nicht angemeldet' }, 401))
+    await expect(unterwegs).resolves.toMatchObject({ produkt: 'neu' })
+    expect(hoerer).not.toHaveBeenCalled()
+    weg()
+  })
   it('403 liefert die Meldung des Servers ohne Abmeldung', async () => {
     const hoerer = vi.fn()
     const weg = beiAbmeldung(hoerer)

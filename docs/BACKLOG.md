@@ -745,6 +745,10 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-23 Wackler `anmeldung.spec` „Ablauf der Sitzung“: Fehler in der Oberfläche. Lief beim Anmelden noch eine Anfrage der abgelaufenen Sitzung, kam deren 401 nach der Anmeldung an und warf den
+  Benutzer gleich wieder hinaus. Solche Anfragen laufen jetzt mit der neuen Sitzung noch einmal (`api.test.ts`).
+- 2026-12-23 Rot `vorartikel.spec` „Anfrage erfassen“: Fehler im Test. Er suchte den neuen Artikel auf der ersten Listenseite; dort fehlte er, sobald über 100 Artikel dalagen. Die Anfragetests ließen
+  ihre Teile liegen, weil der Vertrieb sie nicht löschen darf. Jetzt räumt der Administrator auf, und der Test sucht nach seiner Kennung.
 - 2026-12-23 Welle 3: 10 A2 Anfragemappe und A5 Zeichnungen auslesen; Release v2026.12.19.
 - 2026-12-23 Welle 2: 8 Kalkulation Paket 3, 11a `partner` Pakete 1 und 2; Release v2026.12.18.
 - 2026-12-23 `53300` („keine freien Verbindungen“) und der einmalige HTTP 500 einer Kalkulationsseite: der Auslöser war die Testumgebung (gemessen: ein Lauf der Datenbanktests 64, ein

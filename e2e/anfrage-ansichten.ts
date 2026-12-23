@@ -1,4 +1,6 @@
-import type { APIRequestContext, Page } from '@playwright/test'
+import { request as neueAnfrage, type APIRequestContext, type Page } from '@playwright/test'
+import { BASE_URL } from '../playwright.shared'
+import { authDatei } from './anmeldung-zustand'
 import { artikelLoeschen, expect, KA, listenzeilen } from './fixtures'
 import { BLAETTER, mitFesterLesung } from './zeichnungsdateien'
 
@@ -44,6 +46,13 @@ export async function kalkuliere(request: APIRequestContext, m: Mappe, nr: numbe
   return k.nummer
 }
 
+/** Vorartikel löschen darf der Vertrieb nicht: Mit seinen Rechten blieben sie still liegen und füllten die Listen der anderen Tests. */
+async function teileLoeschen(artikel: readonly string[]) {
+  const admin = await neueAnfrage.newContext({ baseURL: BASE_URL, storageState: authDatei('admin'), extraHTTPHeaders: { 'X-TW-Anfrage': '1' } })
+  for (const a of artikel) await artikelLoeschen(admin, a)
+  await admin.dispose()
+}
+
 /** Wegräumen, soweit es geht: Freigegebenes bleibt als Nachweis. */
 export async function anfrageLoeschen(request: APIRequestContext, nummer: number) {
   const antwort = await request.get(`${AN}/${nummer}`)
@@ -54,13 +63,13 @@ export async function anfrageLoeschen(request: APIRequestContext, nummer: number
     const neu = pos(await leseMappe(request, nummer), p.position)
     if (neu.status === 'NichtMachbar') await aktion(request, m, 'Oeffnen', p.position)
     await request.post(`${AN}/${m.id}/positionen/aktion`, { data: { aktion: 'Entfernen', positionen: [{ id: neu.id, version: pos(await leseMappe(request, nummer), p.position).version }] } })
-    await artikelLoeschen(request, p.artikel)
   }
+  await teileLoeschen(m.positionen.map((p) => p.artikel))
   if ((await request.delete(`${AN}/${m.id}`)).ok()) return
   // Mit freigegebener Kalkulation bleibt die Mappe: abschließen, dann lassen sich die Teile archivieren und füllen keine Listen.
   const rest = await leseMappe(request, nummer)
   await request.post(`${AN}/${m.id}/abschluss`, { data: { version: rest.version, status: 'Angeboten' } })
-  for (const p of rest.positionen) await artikelLoeschen(request, p.artikel)
+  await teileLoeschen(rest.positionen.map((p) => p.artikel))
 }
 
 /** Mappe mit jedem Stand: freigegeben, kalkuliert, Rückfrage mit Text, Index offen, nicht machbar. */

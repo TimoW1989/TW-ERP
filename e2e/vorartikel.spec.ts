@@ -53,6 +53,10 @@ test.describe('Vorartikel als Vertrieb', () => {
 
       await page.goto('/#/artikel')
       await expect(page.getByRole('link', { name: '50000001', exact: true })).toBeVisible()
+      // Über die Suche: Mit den Vorartikeln anderer Tests hat die Liste mehr als eine Seite, und neue Nummern stehen hinten.
+      await page.goto(`/#/artikel?suche=${kennung}`)
+      await expect(page.locator('#mm-suche')).toHaveValue(kennung)
+      await expect(page.getByText(/^0 von \d+ Artikeln/)).toBeVisible()
       await expect(page.getByRole('link', { name: erster, exact: true })).toHaveCount(0)
       await waehle(page.locator('#mm-auswahl'), 'MitVorartikeln')
       await expect(page.getByRole('link', { name: erster, exact: true })).toBeVisible()

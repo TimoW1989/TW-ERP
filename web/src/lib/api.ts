@@ -35,7 +35,8 @@ export interface Ich {
 }
 
 export const CSRF_KOPF = 'X-TW-Anfrage'
-const OHNE_ABMELDEMELDUNG = ['/api/system/anmeldung', '/api/system/einrichtung']
+const ANMELDUNG = '/api/system/anmeldung'
+const OHNE_ABMELDEMELDUNG = [ANMELDUNG, '/api/system/einrichtung']
 const abmeldeHoerer = new Set<() => void>()
 /** Wird gerufen, sobald der Server eine Anfrage mit 401 abweist (Sitzung abgelaufen oder beendet). */
 export function beiAbmeldung(hoerer: () => void): () => void {
@@ -178,8 +179,12 @@ const warte = (ms: number, signal?: AbortSignal) => new Promise<void>((weiter, a
   else signal?.addEventListener('abort', ende, { once: true })
 })
 
+/** Zählt gelungene Anmeldungen: Eine Anfrage von davor, deren 401 erst danach eintrifft, sagt nichts über die neue Sitzung. */
+let anmeldestand = 0
+
 async function request<T>(method: string, url: string, body?: unknown, signal?: AbortSignal, versuch = 0): Promise<T> {
   let res: Response
+  const vorher = anmeldestand
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (method !== 'GET') headers[CSRF_KOPF] = '1'
@@ -196,6 +201,8 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
       return request<T>(method, url, body, signal, versuch + 1)
     }
   }
+  // Der Server hat sie ungeprüft abgewiesen, nichts ist geschehen: mit der neuen Sitzung noch einmal.
+  if (res.status === 401 && vorher !== anmeldestand) return request<T>(method, url, body, signal, versuch)
   if (!res.ok) {
     let message = `Anfrage fehlgeschlagen (Status ${res.status}).`
     const fields: Record<string, string> = {}
@@ -217,6 +224,7 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
     if (res.status === 401 && !OHNE_ABMELDEMELDUNG.includes(url)) for (const h of [...abmeldeHoerer]) h()
     throw new ApiError(res.status, message, fields, aktuelleVersion)
   }
+  if (method === 'POST' && url === ANMELDUNG) anmeldestand++
   if (method !== 'GET') for (const h of [...schreibHoerer]) h()
   let inhalt: string
   try {
