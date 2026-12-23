@@ -496,7 +496,8 @@ export function teilfehler(t: TeilFormular): Feldfehler {
  */
 export function uebernimmTeil(f: KalkulationsFormular, t: Teilauswahl, vorher: Teilauswahl | null): KalkulationsFormular {
   const frei = (wert: string, alt: string | undefined) => !wert.trim() || wert === alt
-  const gewicht = feldwert(t.stueckgewichtKg)
+  // Solange der Stamm kein Stückgewicht hat, ist das der Zeichnung der beste Wert.
+  const gewicht = feldwert(t.stueckgewichtKg ?? t.lautZeichnung?.gewichtKg)
   const behaelt = f.teil.artikel === t.nummer && t.indizes.some((i) => i.index === f.teil.index)
   return {
     ...f,
@@ -508,7 +509,7 @@ export function uebernimmTeil(f: KalkulationsFormular, t: Teilauswahl, vorher: T
       ohneArtikel: false,
     },
     bezeichnung: frei(f.bezeichnung, vorher?.bezeichnung) ? t.bezeichnung : f.bezeichnung,
-    fertiggewicht: gewicht && frei(f.fertiggewicht, vorher ? feldwert(vorher.stueckgewichtKg) : undefined) ? gewicht : f.fertiggewicht,
+    fertiggewicht: gewicht && frei(f.fertiggewicht, vorher ? feldwert(vorher.stueckgewichtKg ?? vorher.lautZeichnung?.gewichtKg) : undefined) ? gewicht : f.fertiggewicht,
   }
 }
 

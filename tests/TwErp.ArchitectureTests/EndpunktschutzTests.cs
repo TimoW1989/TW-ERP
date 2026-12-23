@@ -197,6 +197,7 @@ public class BerechtigungskatalogTests
     {
         { Systemrollen.Kalkulator, [
             "dms.dokument.sehen", "dms.dokument.ablegen", "dms.dokument.entfernen",
+            "kalkulation.anfrage.sehen", "kalkulation.anfrage.aendern",
             "kalkulation.kalkulation.sehen", "kalkulation.kalkulation.anlegen", "kalkulation.kalkulation.aendern", "kalkulation.kalkulation.loeschen",
             "kalkulation.kalkulation.freigeben", "kalkulation.preisgrenze.sehen", "kalkulation.richtpreis.sehen", "kalkulation.richtpreis.aendern",
             "kalkulation.details.sehen", "kalkulation.zuschlaege.aendern", "kalkulation.schnittwerte.sehen", "kalkulation.schnittwerte.aendern", "kalkulation.vorlagen.sehen",
@@ -209,6 +210,7 @@ public class BerechtigungskatalogTests
             "vorgang.aufgabe.sehen", "vorgang.aufgabe.bearbeiten", "system.mengeneinheit.sehen", "system.mengeneinheit.aendern"] },
         { Systemrollen.Arbeitsvorbereitung, [
             "dms.dokument.sehen", "dms.dokument.ablegen", "dms.dokument.entfernen",
+            "kalkulation.anfrage.sehen", "kalkulation.anfrage.aendern",
             "kalkulation.kalkulation.sehen", "kalkulation.kalkulation.anlegen", "kalkulation.kalkulation.aendern", "kalkulation.details.sehen",
             "kalkulation.preisgrenze.sehen", "kalkulation.richtpreis.sehen",
             "kalkulation.schnittwerte.sehen", "kalkulation.schnittwerte.aendern", "kalkulation.vorlagen.sehen",
@@ -223,13 +225,13 @@ public class BerechtigungskatalogTests
             "material.zeugnis.sehen", "material.zeugnis.aendern", "material.rezyklat.pruefen",
             "partner.stamm.sehen", "partner.ansprechpartner.sehen",
             "vorgang.aufgabe.sehen", "vorgang.aufgabe.bearbeiten", "system.mengeneinheit.sehen", "system.mengeneinheit.aendern"] },
-        { Systemrollen.Vertrieb, ["partner.stamm.sehen", "partner.stamm.anlegen", "partner.stamm.aendern", "partner.ansprechpartner.sehen", "partner.konditionen.sehen", "partner.vorgabe.aendern", "dms.dokument.sehen", "dms.dokument.ablegen", "vorgang.aufgabe.sehen", "vorgang.aufgabe.bearbeiten", "kalkulation.kalkulation.sehen", "material.vorartikel.anlegen", "material.werkstoff.sehen", "material.artikel.sehen", "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen", "system.mengeneinheit.sehen"] },
+        { Systemrollen.Vertrieb, ["partner.stamm.sehen", "partner.stamm.anlegen", "partner.stamm.aendern", "partner.ansprechpartner.sehen", "partner.konditionen.sehen", "partner.vorgabe.aendern", "dms.dokument.sehen", "dms.dokument.ablegen", "vorgang.aufgabe.sehen", "vorgang.aufgabe.bearbeiten", "kalkulation.anfrage.sehen", "kalkulation.anfrage.aendern", "kalkulation.kalkulation.sehen", "material.vorartikel.anlegen", "material.werkstoff.sehen", "material.artikel.sehen", "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen", "system.mengeneinheit.sehen"] },
         { Systemrollen.Werker, ["partner.stamm.sehen", "dms.dokument.sehen", "ressourcen.arbeitsplatz.sehen", "ressourcen.kalender.sehen", "ressourcen.betriebsmittel.sehen", "material.werkstoff.sehen", "material.artikel.sehen",
             "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen"] },
         { Systemrollen.NurLesen, [
             "partner.stamm.sehen",
             "dms.dokument.sehen",
-            "kalkulation.kalkulation.sehen", "kalkulation.schnittwerte.sehen", "kalkulation.vorlagen.sehen", "kalkulation.schema.sehen",
+            "kalkulation.anfrage.sehen", "kalkulation.kalkulation.sehen", "kalkulation.schnittwerte.sehen", "kalkulation.vorlagen.sehen", "kalkulation.schema.sehen",
             "ressourcen.arbeitsplatz.sehen", "ressourcen.stammdaten.sehen", "ressourcen.kalender.sehen", "ressourcen.betriebsmittel.sehen",
             "material.werkstoff.sehen", "material.artikel.sehen", "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen", "system.mengeneinheit.sehen"] },
     };

@@ -1,0 +1,135 @@
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { Grunddialog } from '../components/anfrage/Positionsdialoge'
+import { Positionsleiste } from '../components/anfrage/Positionsleiste'
+import { MessageStrip } from '../components/MessageStrip'
+import { ApiError, fehlertext } from '../lib/api'
+import { getAnfrage, getAnfragevorgaben, istFremd, naechsteOffene, positionsaktion, type Anfragemappe, type Anfragevorgaben, type Positionsaktion } from '../lib/anfragen'
+import { useIch } from '../lib/berechtigungen'
+import type { Route } from '../lib/router'
+import { meldeNachWechsel } from '../lib/seitenmeldung'
+import { KalkulationPage, type Positionsbezug } from './KalkulationPage'
+
+/**
+ * Kalkulation zu einer Position (KA22 1000001/3): dieselbe Seite wie KA01/KA02, vorbelegt mit Teil und Mengen der Anfrage, darüber der Stand der Position.
+ * Strg+Enter sichert, kennzeichnet als kalkuliert und öffnet die nächste offene; Alt+↑/↓ blättert, F3 führt zur Anfrage.
+ */
+export function AnfragepositionPage({ nummer, position: nr, onOpen }: { nummer: number; position: number; onOpen: (r: Route) => void }) {
+  const ich = useIch()?.benutzer.id
+  const [mappe, setMappe] = useState<Anfragemappe | null>(null)
+  const [vorgaben, setVorgaben] = useState<Anfragevorgaben | null>(null)
+  const [fehler, setFehler] = useState<string | null>(null)
+  const [dialog, setDialog] = useState<'Rueckfrage' | 'NichtMachbar' | null>(null)
+  const [laeuft, setLaeuft] = useState(false)
+
+  const lade = useCallback((signal?: AbortSignal) => getAnfrage(nummer, signal).then((a) => { setMappe(a); setFehler(null); return a }, (e: unknown) => { if (!signal?.aborted) setFehler(fehlertext(e)); return null }), [nummer])
+  useEffect(() => {
+    const ctrl = new AbortController()
+    void lade(ctrl.signal)
+    getAnfragevorgaben('', ctrl.signal).then(setVorgaben, () => undefined)
+    return () => ctrl.abort()
+  }, [lade])
+
+  const p = mappe?.positionen.find((x) => x.position === nr) ?? null
+  const fremd = p !== null && istFremd(p, ich)
+  const gesperrt = !mappe || !p ? null
+    : mappe.status !== 'Offen' ? `Anfrage ${mappe.nummer} ist abgeschlossen.`
+    : fremd ? `Diese Position bearbeitet ${p.bearbeiter ?? 'jemand anderes'}. Mit „Übernehmen“ wird sie Ihre.`
+    : p.status === 'NichtMachbar' ? 'Die Position ist als nicht machbar gekennzeichnet; zum Ändern erst wieder öffnen.' : null
+
+  /** Befehl zur Position; bei einem Konflikt zeigt die Meldung den neuen Stand gleich mit. */
+  const fuehreAus = async (aktion: Positionsaktion): Promise<Anfragemappe | null> => {
+    if (!mappe || !p || laeuft) return null
+    setLaeuft(true)
+    try {
+      const neu = await positionsaktion(mappe.id, aktion, [p])
+      setMappe(neu)
+      setFehler(null)
+      return neu
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) await lade()
+      setFehler(fehlertext(e))
+      return null
+    } finally {
+      setLaeuft(false)
+    }
+  }
+  const weiter = (a: Anfragemappe, titel: string) => {
+    const naechste = naechsteOffene(a.positionen, ich, nr)
+    meldeNachWechsel(titel, naechste ? '' : 'Keine weitere Position ist für Sie offen.')
+    onOpen(naechste ? { page: 'anfrage-position', nummer, position: naechste.position } : { page: 'anfrage', nummer })
+  }
+  const fertig = async () => {
+    // Die Mappe kennt die gerade gesicherte Kalkulation noch nicht: erst den Stand holen, dann kennzeichnen.
+    const stand = await lade()
+    const q = stand?.positionen.find((x) => x.position === nr)
+    if (!stand || !q) return
+    if (q.kalkulation === null || q.status === 'Freigegeben' || q.status === 'Kalkuliert' || istFremd(q, ich) || stand.status !== 'Offen') { weiter(stand, `Position ${nr} gesichert.`); return }
+    try {
+      weiter(await positionsaktion(stand.id, 'Kalkuliert', [q]), `Position ${nr} kalkuliert.`)
+    } catch (e) {
+      setFehler(fehlertext(e))
+    }
+  }
+  const blaettere = (richtung: 1 | -1) => {
+    const i = mappe?.positionen.findIndex((x) => x.position === nr) ?? -1
+    const ziel = i < 0 ? undefined : mappe?.positionen[i + richtung]
+    if (ziel) onOpen({ page: 'anfrage-position', nummer, position: ziel.position })
+  }
+  const onTaste = useEffectEvent((e: KeyboardEvent) => {
+    if (!e.altKey || e.ctrlKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || document.querySelector('dialog[open]')) return
+    e.preventDefault()
+    // Auswahllisten öffnen sich sonst mit derselben Taste.
+    e.stopPropagation()
+    blaettere(e.key === 'ArrowDown' ? 1 : -1)
+  })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => onTaste(e)
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
+
+  /** Die Kalkulationsseite führt sonst zur Liste bzw. wechselt nach dem Anlegen ihre Adresse; hier bleibt man bei der Anfrage. */
+  const oeffne = useMemo(() => (r: Route) => { if (r.page === 'kalkulationen') onOpen({ page: 'anfrage', nummer }); else onOpen(r) }, [nummer, onOpen])
+
+  if (!mappe || !p) {
+    return (
+      <div className="tw-listpage"><div className="tw-listbody">
+        {fehler ? <MessageStrip tone="negative" title="Position nicht geladen.">{fehler}</MessageStrip>
+          : mappe ? <MessageStrip tone="negative" title={`Position ${nr} gibt es in Anfrage ${nummer} nicht.`} actions={<button type="button" className="tw-btn" onClick={() => onOpen({ page: 'anfrage', nummer })}>Zur Anfrage</button>}>Sie wurde inzwischen entfernt, oder die Nummer stimmt nicht.</MessageStrip>
+          : <p className="tw-muted">Position wird geladen …</p>}
+      </div></div>
+    )
+  }
+  const bezug: Positionsbezug = {
+    id: p.id,
+    teil: { artikel: p.artikel, index: p.index, kunde: mappe.kunde, zeichnungsnummer: p.zeichnungsnummer },
+    bezeichnung: p.bezeichnung,
+    staffelmengen: p.vorgabe.staffelmengen,
+    hauptmenge: p.vorgabe.hauptmenge,
+    preiseinheit: p.vorgabe.preiseinheit,
+    schema: p.vorgabe.kalkulationsschema,
+    gesperrt,
+    onGesichert: () => void lade(),
+    onFertig: () => void fertig(),
+    leiste: (
+      <>
+        <Positionsleiste mappe={mappe} position={p} fremd={fremd} sperre={laeuft || mappe.status !== 'Offen'} onBlaettern={blaettere} onUebernehmen={() => void fuehreAus('Uebernehmen')} onGesehen={() => void fuehreAus('Gesehen')}
+          onOeffnen={() => void fuehreAus('Oeffnen')} onRueckfrage={() => setDialog('Rueckfrage')} onNichtMachbar={() => setDialog('NichtMachbar')} />
+        {fehler ? <MessageStrip tone="negative" title="Nicht ausgeführt." onClose={() => setFehler(null)}>{fehler}</MessageStrip> : null}
+      </>
+    ),
+  }
+  return (
+    <>
+      <KalkulationPage key={p.id} nummer={p.kalkulation} position={bezug} onOpen={oeffne} />
+      {dialog === 'Rueckfrage' ? (
+        <Grunddialog titel={`Rückfrage zu Position ${p.position}`} text="Der Vertrieb bekommt sie als Aufgabe. Kalkulieren können Sie weiter." aktion="Rückfrage stellen" feld="Frage" gruende={(vorgaben?.rueckfragegruende ?? []).filter((g) => g.kennung !== 'IndexOffen')}
+          onSichern={(grund, text) => positionsaktion(mappe.id, 'Rueckfrage', [p], { grund, text })} onFertig={(a) => { setMappe(a); setDialog(null) }} onAbbruch={() => setDialog(null)} />
+      ) : null}
+      {dialog === 'NichtMachbar' ? (
+        <Grunddialog titel={`Position ${p.position} ist nicht machbar`} text="Sie erscheint in der Staffelübersicht mit diesem Grund; der Vorartikel bleibt." aktion="Nicht machbar" negativ gruende={vorgaben?.ablehnungsgruende ?? []}
+          onSichern={(grund, text) => positionsaktion(mappe.id, 'NichtMachbar', [p], { grund, text })} onFertig={(a) => { setMappe(a); setDialog(null); weiter(a, `Position ${p.position} ist als nicht machbar gekennzeichnet.`) }} onAbbruch={() => setDialog(null)} />
+      ) : null}
+    </>
+  )
+}

@@ -58,6 +58,12 @@ public interface IAufgaben
     /// <summary>Erledigt die offenen Aufgaben zum Objekt, ohne Anlass alle dieses Typs. Ergebnis: Zahl der erledigten.</summary>
     Task<int> ErledigenAsync(string typ, string schluessel, string? anlass, string grund, CancellationToken ct = default);
 
+    /// <summary>
+    /// Hängt eine Notiz des angemeldeten Benutzers an die offenen Aufgaben des Typs zum Objekt, z. B. die Antwort auf eine Rückfrage. Ohne
+    /// offene Aufgabe geschieht nichts. Ergebnis: Zahl der Aufgaben.
+    /// </summary>
+    Task<int> KommentierenAsync(string typ, string schluessel, string text, CancellationToken ct = default);
+
     /// <summary>Offene Aufgaben zu den Objekten, z. B. für einen Hinweis auf deren Seite.</summary>
     Task<IReadOnlyList<Aufgabeninfo>> OffeneAsync(string typ, IReadOnlyCollection<string> schluessel, CancellationToken ct = default);
 }
@@ -66,7 +72,8 @@ public interface IAufgaben
 /// <param name="Schluessel">Fachlicher Schlüssel des Objekts.</param>
 /// <param name="Anlass">Wie bei <see cref="Aufgabenauftrag"/>.</param>
 /// <param name="FristTag">Fester Kalendertag statt der Arbeitsstunden des Typs.</param>
-public sealed record Aufgabensoll(string Schluessel, string Anlass, string Text, DateOnly? FristTag = null);
+/// <param name="Person">Zuständige Person beim Anlegen; gibt es sie im Mandanten nicht (mehr), liegt die Aufgabe bei der Rolle.</param>
+public sealed record Aufgabensoll(string Schluessel, string Anlass, string Text, DateOnly? FristTag = null, Guid? Person = null);
 
 /// <summary>
 /// Automatik, die Aufgaben aus dem Zustand der eigenen Daten ableitet: Das Modul sagt, welche Aufgaben jetzt offen sein sollen, der

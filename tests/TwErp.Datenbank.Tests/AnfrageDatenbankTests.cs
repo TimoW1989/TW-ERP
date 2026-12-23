@@ -1,0 +1,484 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
+using TwErp.Kernel.Data.Ereignisse;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Testhilfen;
+using TwErp.Vorgang;
+
+namespace TwErp.Datenbank.Tests;
+
+/// <summary>
+/// Anfragemappe (Paket A2) gegen PostgreSQL: Teileliste ganz oder gar nicht, doppelt und gleichzeitig übernommen, Index nachreichen, zwei Bearbeiter,
+/// Rechte je Rolle, Staffelübersicht und Export, Aufgaben je Anlass, Abschluss, „neue Version“.
+/// </summary>
+public sealed class AnfrageDatenbankTests(DatenbankFixture db) : IClassFixture<DatenbankFixture>
+{
+    private const string K = "/api/kalkulation";
+    private const string N = K + "/anfragen";
+    private const string A = "/api/material/artikel";
+
+    private static readonly int[] Mengen = [10, 50, 200];
+    private static readonly int[] Fuenf = [5, 25];
+    private static readonly int[] Drei = [3, 30];
+    private static readonly int[] Eine = [25];
+
+    private static Uri U(string pfad) => new(pfad, UriKind.Relative);
+
+    private static async Task<JsonNode> Lies(HttpResponseMessage antwort, HttpStatusCode erwartet)
+    {
+        var text = await antwort.Content.ReadAsStringAsync();
+        Assert.True(antwort.StatusCode == erwartet, $"{antwort.RequestMessage!.Method} {antwort.RequestMessage.RequestUri}: {antwort.StatusCode} {text}");
+        antwort.Dispose();
+        return text.Length == 0 ? new JsonObject() : JsonNode.Parse(text)!;
+    }
+
+    private static async Task<JsonNode> Get(HttpClient c, string pfad, HttpStatusCode erwartet = HttpStatusCode.OK) => await Lies(await c.GetAsync(U(pfad)), erwartet);
+
+    private static async Task<JsonNode> Post(HttpClient c, string pfad, object inhalt, HttpStatusCode erwartet = HttpStatusCode.OK) => await Lies(await c.PostAsJsonAsync(U(pfad), inhalt), erwartet);
+
+    private static async Task<JsonNode> Put(HttpClient c, string pfad, object inhalt, HttpStatusCode erwartet = HttpStatusCode.OK) => await Lies(await c.PutAsJsonAsync(U(pfad), inhalt), erwartet);
+
+    private static string? T(JsonNode? n, string feld) => n?[feld]?.ToString();
+
+    private static int I(JsonNode n, string feld) => n[feld]!.GetValue<int>();
+
+    private static List<JsonNode> Positionen(JsonNode mappe) => [.. mappe["positionen"]!.AsArray().Select(p => p!)];
+
+    private static JsonNode Pos(JsonNode mappe, int nummer) => Positionen(mappe).Single(p => I(p, "position") == nummer);
+
+    private static object Zeile(string zeichnung, string? index = "A", string bezeichnung = "Distanzbuchse", string? werkstoff = "C45", string? menge = null, string? gewicht = null) =>
+        new { zeichnungsnummer = zeichnung, index, bezeichnung, werkstoff, menge, gewicht };
+
+    private static async Task<JsonNode> Neu(HttpClient c, string kunde, params object[] zeilen) =>
+        (await Post(c, N, new { kopf = new { kunde, staffelmengen = Mengen, hauptmenge = 50 }, zeilen }, HttpStatusCode.Created))["anfrage"]!;
+
+    private static Task<JsonNode> Mappe(HttpClient c, JsonNode mappe) => Get(c, $"{N}/{I(mappe, "nummer")}");
+
+    private static Task<JsonNode> Aktion(HttpClient c, JsonNode mappe, string aktion, int position, object? mehr = null, HttpStatusCode erwartet = HttpStatusCode.OK)
+    {
+        var p = Pos(mappe, position);
+        var e = mehr is null ? [] : JsonSerializer.SerializeToNode(mehr)!.AsObject();
+        e["aktion"] = aktion;
+        e["positionen"] = new JsonArray(new JsonObject { ["id"] = T(p, "id"), ["version"] = I(p, "version") });
+        return Post(c, $"{N}/{T(mappe, "id")}/positionen/aktion", e, erwartet);
+    }
+
+    private async Task<HttpClient> Angemeldet(string name, string passwort)
+    {
+        var client = db.Anonym();
+        using var antwort = await client.PostAsJsonAsync(U("/api/system/anmeldung"), new { anmeldename = name, passwort });
+        Assert.True(antwort.IsSuccessStatusCode, $"{name}: {antwort.StatusCode} {await antwort.Content.ReadAsStringAsync()}");
+        return client;
+    }
+
+    private Task<HttpClient> Vertrieb() => Angemeldet("demo.vertrieb", "Demo-Vertrieb-900!");
+
+    private Task<HttpClient> Kalkulator() => Angemeldet("demo.kalkulator", "Demo-Kalkulator-900!");
+
+    private Task<HttpClient> Av() => Angemeldet("demo.av", "Demo-AV-900-Plan!");
+
+    /// <summary>Kalkulation zur Position mit den Vorgaben der Anfrage: 1 min je Stück zu 60 €/h, dazu ein Werkzeug als separate Einmalkosten.</summary>
+    private static async Task<JsonNode> Kalkulieren(HttpClient c, JsonNode mappe, int position, decimal minuten = 1m, HttpStatusCode erwartet = HttpStatusCode.Created)
+    {
+        var p = Pos(mappe, position);
+        var v = p["vorgabe"]!;
+        return await Post(c, $"{K}?anfrageposition={T(p, "id")}", new
+        {
+            bezeichnung = T(p, "bezeichnung"),
+            losgroesse = I(v, "hauptmenge"),
+            materialeinzelkostenJeStueck = 1m,
+            arbeitsgaenge = new[] { new { nummer = "0010", bezeichnung = "Drehen", ruestzeitMin = 30m, stueckzeitMin = minuten, maschinensatzEuro = 30m, lohnsatzEuro = 30m } },
+            einmalkosten = new[] { new { art = "Werkzeug", bezeichnung = "=Formdrehmeißel", betragEuro = 120m, verrechnung = "Separat" } },
+            saetze = Array.Empty<object>(),
+            preiseinheit = I(v, "preiseinheit"),
+            teil = new { artikel = T(p, "artikel"), index = T(p, "index") },
+            staffelmengen = v["staffelmengen"],
+        }, erwartet);
+    }
+
+    private static Task<JsonNode> Freigeben(HttpClient c, JsonNode k, HttpStatusCode erwartet = HttpStatusCode.OK) => Post(c, $"{K}/{T(k, "id")}/freigeben", new { version = I(k, "version") }, erwartet);
+
+    private async Task WaechterAsync() => await db.Factory.Services.GetRequiredService<Fristenwaechter>().LaufAsync(abgleichen: true);
+
+    private static async Task<List<string>> Aufgaben(HttpClient c, JsonNode mappe) =>
+        [.. (await Get(c, $"/api/vorgang/aufgaben?sicht=Gruppe&nummern={I(mappe, "nummer")}"))["zeilen"]!.AsArray().Select(a => T(a, "typ")!)];
+
+    [DatenbankFact]
+    public async Task Liste_uebernehmen_legt_Vorartikel_an_und_beim_zweiten_Mal_nichts()
+    {
+        using var vertrieb = await Vertrieb();
+        var zeilen = new[] { Zeile("LU-1", "B", gewicht: "0,150 kg"), Zeile("LU-2", null, "Flansch", "1.4301"), Zeile("LU-3", "A", "Halteplatte", "EN AW-6082 T6", menge: "20/100") };
+        var pruefung = await Post(vertrieb, $"{N}/pruefen", new { kunde = "Liste GmbH", zeilen });
+        Assert.Equal((3, 0, 0), (I(pruefung, "neu"), I(pruefung, "uebersprungen"), I(pruefung, "fehler")));
+
+        var a = await Neu(vertrieb, "Liste GmbH", zeilen);
+        Assert.True(I(a, "nummer") >= 1_000_001);
+        Assert.Equal(["Offen", "Rueckfrage", "Offen"], Positionen(a).Select(p => T(p, "status")));
+        Assert.Equal(("offen", true, "IndexOffen"), (T(Pos(a, 2), "index"), Pos(a, 2)["indexOffen"]!.GetValue<bool>(), T(Pos(a, 2)["rueckfrage"], "grund")));
+        Assert.Equal("drehteil fraesteil", $"{T(Pos(a, 1), "verfahren")} {T(Pos(a, 3), "verfahren")}");
+        // Staffel der Anfrage gilt, wo die Zeile keine eigene bringt.
+        Assert.Equal("[10,50,200] [20,100]", $"{Pos(a, 1)["vorgabe"]!["staffelmengen"]!.ToJsonString()} {Pos(a, 3)["vorgabe"]!["staffelmengen"]!.ToJsonString()}");
+        Assert.Null(Pos(a, 1)["eigen"]);
+
+        // Angaben der Zeichnung stehen am Vorartikel, das Stückgewicht bleibt offen.
+        var artikel = (await Get(vertrieb, $"{A}?nummern={T(Pos(a, 1), "artikel")}&auswahl=Alle"))["zeilen"]!.AsArray().Single()!;
+        Assert.Equal((0.15m, null, "Vorartikel"), (artikel["gewichtZeichnungKg"]!.GetValue<decimal>(), T(artikel, "stueckgewichtKg"), T(artikel, "status")));
+
+        var nochmal = await Post(vertrieb, $"{N}/{T(a, "id")}/positionen", new { zeilen = new[] { Zeile("lu 1", "b"), Zeile("LU-2", "?"), Zeile("LU.3") } });
+        Assert.Equal((0, 3), (I(nochmal, "angelegt"), I(nochmal, "uebersprungen")));
+        Assert.Equal(3, Positionen(nochmal["anfrage"]!).Count);
+    }
+
+    [DatenbankFact]
+    public async Task Eine_fehlerhafte_Zeile_und_nichts_ist_uebernommen()
+    {
+        using var vertrieb = await Vertrieb();
+        var vorher = await db.ZaehleAsync("select count(*) from {p}material.artikel");
+        var fehler = await Post(vertrieb, N, new { kopf = new { kunde = "Halb GmbH" }, zeilen = new[] { Zeile("HB-1"), Zeile("HB-2", bezeichnung: ""), Zeile("1,2E+07", gewicht: "schwer") } }, HttpStatusCode.BadRequest);
+
+        Assert.Equal(["zeilen[1].bezeichnung", "zeilen[2].gewicht", "zeilen[2].zeichnungsnummer"], fehler["errors"]!.AsObject().Select(e => e.Key).Order());
+        Assert.Equal(vorher, await db.ZaehleAsync("select count(*) from {p}material.artikel"));
+        Assert.Equal(0, await db.ZaehleAsync("select count(*) from {p}kalkulation.anfrage where kunde = 'Halb GmbH'"));
+        // Abgelehntes erst im Modul Material (zu langer Kunde fällt schon am Kopf auf).
+        Assert.Contains("kunde", (await Post(vertrieb, N, new { kopf = new { kunde = new string('x', 81) } }, HttpStatusCode.BadRequest))["errors"]!.AsObject().Select(e => e.Key));
+    }
+
+    [DatenbankFact]
+    public async Task Gleichzeitig_doppelt_uebernommen_ergibt_jede_Position_einmal()
+    {
+        using var vertrieb = await Vertrieb();
+        var a = await Neu(vertrieb, "Parallel GmbH");
+        var zeilen = Enumerable.Range(1, 12).Select(i => Zeile($"PAR-{i}")).ToArray();
+        var antworten = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Post(vertrieb, $"{N}/{T(a, "id")}/positionen", new { zeilen })));
+
+        Assert.Equal(12, antworten.Sum(x => I(x, "angelegt")));
+        var positionen = Positionen(await Mappe(vertrieb, a));
+        Assert.Equal(Enumerable.Range(1, 12), positionen.Select(p => I(p, "position")));
+        Assert.Equal(12, positionen.Select(p => T(p, "artikel")).Distinct().Count());
+        Assert.Equal(12, await db.ZaehleAsync("select count(*) from {p}material.artikel where kunde = 'Parallel GmbH'"));
+    }
+
+    [DatenbankFact]
+    public async Task Zweihundert_Zeilen_gehen_in_einem_Zug()
+    {
+        using var vertrieb = await Vertrieb();
+        var zeilen = Enumerable.Range(1, 200).Select(i => Zeile($"VIEL-{i:000}", "A", $"Welle {i}")).ToArray();
+        var uhr = Stopwatch.StartNew();
+        await Post(vertrieb, $"{N}/pruefen", new { kunde = "Viel GmbH", zeilen });
+        var pruefen = uhr.ElapsedMilliseconds;
+        uhr.Restart();
+        var a = await Neu(vertrieb, "Viel GmbH", zeilen);
+        Assert.Equal(200, Positionen(a).Count);
+        Assert.True(pruefen < 2_000 && uhr.ElapsedMilliseconds < 15_000, $"Prüfen {pruefen} ms, Übernehmen {uhr.ElapsedMilliseconds} ms");
+    }
+
+    [DatenbankFact]
+    public async Task Index_offen_laesst_sich_kalkulieren_aber_erst_mit_Index_freigeben()
+    {
+        using var vertrieb = await Vertrieb();
+        using var kalkulator = await Kalkulator();
+        var a = await Neu(vertrieb, "Offen GmbH", Zeile("IO-1", null));
+        var k = await Kalkulieren(kalkulator, a, 1);
+        Assert.Contains("offen", T(k["fassung"]!["freigabehindernisse"], "index"), StringComparison.Ordinal);
+        await Freigeben(kalkulator, k, HttpStatusCode.BadRequest);
+        a = await Aktion(kalkulator, await Mappe(kalkulator, a), "Kalkuliert", 1);
+        Assert.Equal("Rueckfrage", T(Pos(a, 1), "status"));
+
+        // Freitext beantwortet diese Rückfrage nicht: Es fehlt der Index selbst.
+        await Aktion(vertrieb, a, "Antwort", 1, new { text = "Index B" }, HttpStatusCode.Conflict);
+        var p = Pos(a, 1);
+        Assert.Contains("index", (await Post(vertrieb, $"{N}/{T(a, "id")}/positionen/{T(p, "id")}/index", new { index = "?offen?langer" }, HttpStatusCode.BadRequest))["errors"]!.AsObject().Select(e => e.Key));
+        a = await Post(vertrieb, $"{N}/{T(a, "id")}/positionen/{T(p, "id")}/index", new { index = "b" });
+        Assert.Equal(("b", "Kalkuliert", "Index b", true), (T(Pos(a, 1), "index"), T(Pos(a, 1), "status"), T(Pos(a, 1)["rueckfrage"], "antwort"), Pos(a, 1)["rueckfrage"]!["antwortNeu"]!.GetValue<bool>()));
+
+        // Eine Indexzeile am Artikel, nicht zwei; die Kalkulation trägt den Index und ist freigebbar.
+        var artikel = (await Get(vertrieb, $"{A}?nummern={T(p, "artikel")}&auswahl=Alle"))["zeilen"]!.AsArray().Single()!;
+        Assert.Equal(["b"], artikel["indizes"]!.AsArray().Select(i => T(i, "index")));
+        k = await Get(kalkulator, $"{K}/{T(k, "id")}");
+        Assert.Equal("b", T(k["auftrag"]!["teil"], "index"));
+        await Freigeben(kalkulator, k);
+        Assert.Equal("Freigegeben", T(Pos(await Mappe(vertrieb, a), 1), "status"));
+    }
+
+    [DatenbankFact]
+    public async Task Index_aus_MM05_zieht_ueber_das_Ereignis_nach_und_wirkt_nur_einmal()
+    {
+        using var vertrieb = await Vertrieb();
+        var a = await Neu(vertrieb, "Ereignis GmbH", Zeile("EV-1", null));
+        var nummer = T(Pos(a, 1), "artikel");
+        var artikel = (await Get(vertrieb, $"{A}?nummern={nummer}&auswahl=Alle"))["zeilen"]!.AsArray().Single()!;
+        // „Index offen“ gibt niemand frei.
+        using var av = db.Factory.Als(Systemrollen.Arbeitsvorbereitung);
+        await Post(av, $"{A}/{T(artikel, "id")}/indizes/{T(artikel["indizes"]![0], "id")}/freigeben", new { version = I(artikel, "version") }, HttpStatusCode.BadRequest);
+
+        await Post(vertrieb, $"/api/material/vorartikel/{T(artikel, "id")}/index", new { index = "C" });
+        await Post(vertrieb, $"/api/material/vorartikel/{T(artikel, "id")}/index", new { index = "C" });
+        Assert.Equal("offen", T(Pos(await Mappe(vertrieb, a), 1), "index"));
+        await db.Factory.Services.GetRequiredService<Ereigniszusteller>().ZustellenAsync();
+        await db.Factory.Services.GetRequiredService<Ereigniszusteller>().ZustellenAsync();
+        var p = Pos(await Mappe(vertrieb, a), 1);
+        Assert.Equal(("C", "Offen", 2), (T(p, "index"), T(p, "status"), I(p, "version")));
+
+        // Dieselbe Liste ohne Index danach noch einmal: nichts Neues.
+        Assert.Equal(1, I(await Post(vertrieb, $"{N}/{T(a, "id")}/positionen", new { zeilen = new[] { Zeile("EV-1", null) } }), "uebersprungen"));
+    }
+
+    [DatenbankFact]
+    public async Task Liste_mit_Index_reicht_den_offenen_Index_nach()
+    {
+        using var vertrieb = await Vertrieb();
+        var a = await Neu(vertrieb, "Nachtrag GmbH", Zeile("NT-1", null), Zeile("NT-2"));
+        var r = await Post(vertrieb, $"{N}/{T(a, "id")}/positionen", new { zeilen = new[] { Zeile("NT-1", "D"), Zeile("NT-2") } });
+        Assert.Equal((0, 1, 1), (I(r, "angelegt"), I(r, "nachgereicht"), I(r, "uebersprungen")));
+        Assert.Equal(["D", "A"], Positionen(r["anfrage"]!).Select(p => T(p, "index")));
+        Assert.Equal("Offen", T(Pos(r["anfrage"]!, 1), "status"));
+    }
+
+    [DatenbankFact]
+    public async Task Zwei_Bearbeiter_ueberschreiben_sich_nicht()
+    {
+        using var vertrieb = await Vertrieb();
+        using var kalkulator = await Kalkulator();
+        using var av = await Av();
+        var a = await Neu(vertrieb, "Zwei GmbH", Zeile("ZW-1"), Zeile("ZW-2"));
+        var k = await Kalkulieren(av, a, 1);
+        a = await Mappe(kalkulator, a);
+        Assert.Equal(("Demo Ar", "InArbeit"), (T(Pos(a, 1), "bearbeiter")?[..7], T(Pos(a, 1), "status")));
+
+        // Fremd: weder Kalkulation noch Stand lassen sich ändern, bis die Position übernommen ist.
+        var aenderung = new { version = I(k, "version"), auftrag = k["auftrag"] };
+        Assert.Contains("übernehmen", T(await Put(kalkulator, $"{K}/{T(k, "id")}", aenderung, HttpStatusCode.Conflict), "detail"), StringComparison.Ordinal);
+        await Aktion(kalkulator, a, "Kalkuliert", 1, null, HttpStatusCode.Conflict);
+        var uebernommen = await Aktion(kalkulator, a, "Uebernehmen", 1);
+        await Put(kalkulator, $"{K}/{T(k, "id")}", aenderung);
+        // Jetzt ist es für die AV fremd; ihr veralteter Stand der Position führt zur Meldung statt zum Überschreiben.
+        await Put(av, $"{K}/{T(k, "id")}", new { version = 2, auftrag = k["auftrag"] }, HttpStatusCode.Conflict);
+        await Aktion(av, a, "Uebernehmen", 1, null, HttpStatusCode.Conflict);
+
+        // Position 2 stört das nicht, auch der Kopf hat seine eigene Version.
+        await Aktion(av, uebernommen, "Uebernehmen", 2);
+        await Put(vertrieb, $"{N}/{T(a, "id")}", new { version = I(a, "version"), kopf = new { kunde = "Zwei GmbH", kundenreferenz = "RFQ-1", staffelmengen = Eine, hauptmenge = 25 } });
+        await Put(vertrieb, $"{N}/{T(a, "id")}", new { version = I(a, "version"), kopf = new { kunde = "Zwei GmbH" } }, HttpStatusCode.Conflict);
+        Assert.Contains("Zwei GmbH", (await Put(vertrieb, $"{N}/{T(a, "id")}", new { version = 2, kopf = new { kunde = "Andere GmbH" } }, HttpStatusCode.BadRequest))["errors"]!["kunde"]!.ToJsonString(), StringComparison.Ordinal);
+
+        // Zwei legen gleichzeitig die Kalkulation derselben Position an: eine gewinnt, die andere bekommt 409.
+        a = await Mappe(av, a);
+        var beide = await Task.WhenAll(Kalkulationsversuch(av, a, 2), Kalkulationsversuch(av, a, 2));
+        Assert.Equal([HttpStatusCode.Created, HttpStatusCode.Conflict], beide.Order());
+    }
+
+    private static async Task<HttpStatusCode> Kalkulationsversuch(HttpClient c, JsonNode mappe, int position)
+    {
+        var p = Pos(mappe, position);
+        using var antwort = await c.PostAsJsonAsync(U($"{K}?anfrageposition={T(p, "id")}"), new
+        {
+            bezeichnung = "Teil",
+            losgroesse = 10,
+            materialeinzelkostenJeStueck = 1m,
+            arbeitsgaenge = Array.Empty<object>(),
+            einmalkosten = Array.Empty<object>(),
+            saetze = Array.Empty<object>(),
+            teil = new { artikel = T(p, "artikel"), index = T(p, "index") },
+        });
+        return antwort.StatusCode;
+    }
+
+    [DatenbankFact]
+    public async Task Staffeluebersicht_und_Export_zeigen_Preise_aber_nie_Kosten()
+    {
+        using var vertrieb = await Vertrieb();
+        using var kalkulator = await Kalkulator();
+        var a = await Neu(vertrieb, "Export GmbH", Zeile("EX-1", bezeichnung: "=HYPERLINK(\"x\")"), Zeile("EX-2"), Zeile("EX-3", menge: "500"));
+        var k = await Kalkulieren(kalkulator, a, 1);
+        await Freigeben(kalkulator, k);
+        a = await Aktion(kalkulator, await Mappe(kalkulator, a), "NichtMachbar", 2, new { grund = "Verfahren", text = "Verzahnen" });
+
+        var u = await Get(vertrieb, $"{N}/{I(a, "nummer")}/staffel");
+        Assert.Equal("[10,50,200,500]", u["mengen"]!.ToJsonString());
+        var zeilen = u["zeilen"]!.AsArray();
+        // Dieselben Preise wie in der freigegebenen Kalkulation.
+        var staffel = (await Get(kalkulator, $"{K}/{T(k, "id")}"))["schnappschuss"]!["staffel"]!.AsArray();
+        Assert.Equal(staffel.Select(s => (I(s!, "losgroesse"), T(s, "preisJePreiseinheit"))), zeilen[0]!["preise"]!.AsArray().Select(s => (I(s!, "menge"), T(s, "preisJePreiseinheit"))));
+        Assert.Equal(("Verfahren nicht im Haus: Verzahnen", "noch nicht kalkuliert"), (T(zeilen[1], "hinweis"), T(zeilen[2], "hinweis")));
+        Assert.Single(zeilen[0]!["einmalkosten"]!.AsArray());
+
+        foreach (var client in new[] { vertrieb, kalkulator })
+        {
+            using var antwort = await client.GetAsync(U($"{N}/{I(a, "nummer")}/staffel.csv"));
+            Assert.Equal("text/csv", antwort.Content.Headers.ContentType!.MediaType);
+            var csv = Encoding.UTF8.GetString(await antwort.Content.ReadAsByteArrayAsync());
+            Assert.Contains("\"'=HYPERLINK(\"\"x\"\")\"", csv, StringComparison.Ordinal);
+            Assert.Contains("'=Formdrehmeißel", csv, StringComparison.Ordinal);
+            Assert.DoesNotContain("erstell", csv, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("selbstkosten", csv, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(4, csv.TrimEnd().Split("\r\n").Length);
+        }
+        foreach (var pfad in new[] { $"{N}/{I(a, "nummer")}", $"{N}/{I(a, "nummer")}/staffel", $"{K}/bekannt?artikel={T(Pos(a, 1), "artikel")}" })
+        {
+            var text = (await Get(vertrieb, pfad)).ToJsonString();
+            Assert.Contains("preisJePreiseinheit", text, StringComparison.Ordinal);
+            Assert.DoesNotMatch("herstellkosten|selbstkosten|satzEuro|preisgrenze|betragEuro", text);
+        }
+    }
+
+    [DatenbankFact]
+    public async Task Rechte_je_Rolle()
+    {
+        using var vertrieb = db.Factory.Als(Systemrollen.Vertrieb);
+        using var lesen = db.Factory.Als(Systemrollen.NurLesen);
+        using var werker = db.Factory.Als(Systemrollen.Werker);
+        using var ohneVorartikel = db.Factory.MitBerechtigungen("kalkulation.anfrage.sehen", "kalkulation.anfrage.aendern", "kalkulation.kalkulation.sehen");
+        var a = await Neu(vertrieb, "Rechte GmbH", Zeile("RE-1"));
+
+        // Der Vertrieb pflegt die Anfrage, der Stand gehört der Kalkulation.
+        foreach (var aktion in new[] { "Uebernehmen", "Kalkuliert", "NichtMachbar", "Rueckfrage", "KalkulationVerwenden", "Oeffnen" })
+        {
+            Assert.Equal("kalkulation.kalkulation.aendern", T(await Aktion(vertrieb, a, aktion, 1, null, HttpStatusCode.Forbidden), "berechtigung"));
+        }
+        await Aktion(vertrieb, a, "Zuweisen", 1);
+        await Get(lesen, $"{N}/{I(a, "nummer")}");
+        await Aktion(lesen, await Mappe(lesen, a), "Zuweisen", 1, null, HttpStatusCode.Forbidden);
+        await Post(lesen, N, new { kopf = new { kunde = "x" } }, HttpStatusCode.Forbidden);
+        await Get(werker, N, HttpStatusCode.Forbidden);
+        Assert.Equal("material.vorartikel.anlegen", T(await Post(ohneVorartikel, $"{N}/{T(a, "id")}/positionen", new { zeilen = new[] { Zeile("RE-2") } }, HttpStatusCode.Forbidden), "berechtigung"));
+        // Ein anderer Mandant sieht nichts davon.
+        await db.MandantAnlegenAsync("801");
+        using var fremd = db.Client("801");
+        await Get(fremd, $"{N}/{I(a, "nummer")}", HttpStatusCode.NotFound);
+    }
+
+    [DatenbankFact]
+    public async Task Aufgaben_eine_je_Anfrage_und_Anlass_statt_einer_je_Position()
+    {
+        using var vertrieb = await Vertrieb();
+        using var kalkulator = await Kalkulator();
+        var a = await Neu(vertrieb, "Aufgaben GmbH", Zeile("AU-1", null), Zeile("AU-2"), Zeile("AU-3"));
+        a = await Aktion(kalkulator, a, "Rueckfrage", 2, new { grund = "Mass", text = "Maß 40 ohne Toleranz" });
+        await WaechterAsync();
+        Assert.Equal(["kalkulation.anfrage.rueckfrage"], await Aufgaben(vertrieb, a));
+        var aufgabe = (await Get(vertrieb, $"/api/vorgang/aufgaben?sicht=Gruppe&nummern={I(a, "nummer")}"))["zeilen"]![0]!;
+        Assert.Contains("Maß 40 ohne Toleranz", T(aufgabe, "text"), StringComparison.Ordinal);
+        Assert.Equal($"KA22 {I(a, "nummer")}", T(aufgabe, "transaktion"));
+
+        // Antwort steht am Vorgang; danach ist die Kalkulation dran, ebenfalls mit einer Aufgabe.
+        a = await Aktion(vertrieb, a, "Antwort", 2, new { text = "±0,1" });
+        Assert.Contains("±0,1", (await Get(vertrieb, $"/api/vorgang/aufgaben/{T(aufgabe, "id")}"))["verlauf"]!.ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }), StringComparison.Ordinal);
+        a = await Post(vertrieb, $"{N}/{T(a, "id")}/positionen/{T(Pos(a, 1), "id")}/index", new { index = "A" });
+        await WaechterAsync();
+        Assert.Empty(await Aufgaben(vertrieb, a));
+        Assert.Equal(["kalkulation.anfrage.antwort"], await Aufgaben(kalkulator, a));
+
+        // Drei Freigaben: keine einzelne Aufgabe „Preis weitergeben“, sondern eine, wenn alles entschieden ist.
+        foreach (var nr in new[] { 1, 2, 3 })
+        {
+            await Freigeben(kalkulator, await Kalkulieren(kalkulator, a, nr));
+            await WaechterAsync();
+            Assert.Equal(nr < 3 ? [] : ["kalkulation.anfrage.fertig"], await Aufgaben(vertrieb, a));
+        }
+        Assert.Equal(0, await db.ZaehleAsync("select count(*) from {p}vorgang.aufgabe a join {p}kalkulation.anfrageposition p on a.objektschluessel = p.kalkulation::text where a.typ = 'kalkulation.kalkulation.freigegeben'"));
+
+        // Abgeschlossen: Aufgabe weg, die einzelnen Freigaben kommen auch dann nicht nach.
+        a = await Mappe(vertrieb, a);
+        await Post(vertrieb, $"{N}/{T(a, "id")}/abschluss", new { version = I(a, "version"), status = "Angeboten" });
+        await WaechterAsync();
+        Assert.Empty(await Aufgaben(vertrieb, a));
+        Assert.Equal(0, await db.ZaehleAsync("select count(*) from {p}vorgang.aufgabe where typ = 'kalkulation.kalkulation.freigegeben' and text like '%Aufgaben GmbH%'"));
+    }
+
+    [DatenbankFact]
+    public async Task Nahende_Frist_meldet_nur_was_noch_offen_ist_und_laesst_sich_abschalten()
+    {
+        using var vertrieb = await Vertrieb();
+        using var kalkulator = await Kalkulator();
+        using var admin = db.Client();
+        var heute = DateOnly.FromDateTime(DateTime.Today);
+        var a = (await Post(vertrieb, N, new { kopf = new { kunde = "Frist GmbH", angebotsfrist = heute, eingang = heute }, zeilen = new[] { Zeile("FR-1") } }, HttpStatusCode.Created))["anfrage"]!;
+        var weit = (await Post(vertrieb, N, new { kopf = new { kunde = "Frist GmbH", angebotsfrist = heute.AddDays(60) }, zeilen = new[] { Zeile("FR-2") } }, HttpStatusCode.Created))["anfrage"]!;
+        await WaechterAsync();
+        Assert.Equal(["kalkulation.anfrage.frist"], await Aufgaben(kalkulator, a));
+        Assert.Empty(await Aufgaben(kalkulator, weit));
+
+        var automatik = (await Get(admin, "/api/system/automatiken")).AsArray().Single(x => T(x, "kennung") == "kalkulation.anfrage.frist")!;
+        await Put(admin, "/api/system/automatiken/kalkulation.anfrage.frist", new { aktiv = false, version = I(automatik, "version") });
+        await WaechterAsync();
+        Assert.Empty(await Aufgaben(kalkulator, a));
+    }
+
+    [DatenbankFact]
+    public async Task Bekannte_Zeichnung_nennt_die_letzte_Kalkulation_und_bekommt_eine_neue_Version()
+    {
+        using var vertrieb = await Vertrieb();
+        using var kalkulator = await Kalkulator();
+        var erste = await Neu(vertrieb, "Wieder GmbH", Zeile("WI-1"));
+        var k = await Kalkulieren(kalkulator, erste, 1);
+        await Freigeben(kalkulator, k);
+        var preis = T(k["ergebnis"], "preisJePreiseinheit");
+
+        // Gleicher Index: verwenden, ohne neu zu rechnen.
+        var pruefung = (await Post(vertrieb, $"{N}/pruefen", new { kunde = "wieder gmbh", zeilen = new[] { new { zeichnungsnummer = "wi 1", index = "A" } } }))["zeilen"]![0]!;
+        Assert.Equal(("Neu", "Distanzbuchse", I(k, "nummer"), "A", preis), (T(pruefung, "befund"), T(pruefung, "bezeichnung"), I(pruefung["bekannt"]!, "nummer"), T(pruefung["bekannt"], "index"), T(pruefung["bekannt"], "preisJePreiseinheit")));
+        var zweite = await Neu(vertrieb, "Wieder GmbH", Zeile("WI-1"));
+        zweite = await Aktion(kalkulator, zweite, "KalkulationVerwenden", 1, new { kalkulation = I(k, "nummer") });
+        Assert.Equal(("Freigegeben", preis), (T(Pos(zweite, 1), "status"), T(Pos(zweite, 1)["preis"], "preisJePreiseinheit")));
+
+        // Neuer Index: die alte passt nicht, eine neue Version derselben Nummer mit den Mengen der Anfrage schon.
+        var dritte = (await Post(vertrieb, N, new { kopf = new { kunde = "Wieder GmbH", staffelmengen = Fuenf, hauptmenge = 25 }, zeilen = new[] { Zeile("WI-1", "B") } }, HttpStatusCode.Created))["anfrage"]!;
+        await Aktion(kalkulator, dritte, "KalkulationVerwenden", 1, new { kalkulation = I(k, "nummer") }, HttpStatusCode.Conflict);
+        var neu = await Post(kalkulator, $"{K}/{T(k, "id")}/neue-version", new { version = I(k, "version") + 1, grund = "Anfrage, Index B", index = "B", heute = true, anfrageposition = T(Pos(dritte, 1), "id") }, HttpStatusCode.Created);
+        Assert.Equal((I(k, "nummer"), 2, "B", 25, "[5,25]"), (I(neu, "nummer"), I(neu["fassung"]!, "versionsnummer"), T(neu["auftrag"]!["teil"], "index"), I(neu["auftrag"]!, "losgroesse"), neu["schnappschuss"]!["staffel"]!.AsArray().Select(s => I(s!, "losgroesse")).ToArray() is [5, 25] ? "[5,25]" : "?"));
+        dritte = await Mappe(kalkulator, dritte);
+        Assert.Equal(("InArbeit", I(k, "nummer")), (T(Pos(dritte, 1), "status"), I(Pos(dritte, 1), "kalkulation")));
+
+        // Verworfen: die Position ist wieder offen, die der zweiten Anfrage bleibt bei der freigegebenen Version.
+        await Post(kalkulator, $"{K}/{T(neu, "id")}/verwerfen", new { version = I(neu, "version"), grund = "Test" });
+        Assert.Equal("Freigegeben", T(Pos(await Mappe(kalkulator, zweite), 1), "status"));
+    }
+
+    [DatenbankFact]
+    public async Task Abschluss_mit_Grund_schuetzt_die_Anfrage_und_laesst_die_Vorartikel_stehen()
+    {
+        using var vertrieb = await Vertrieb();
+        var a = await Neu(vertrieb, "Ende GmbH", Zeile("EN-1"));
+        var pfad = $"{N}/{T(a, "id")}/abschluss";
+        Assert.Contains("status", (await Post(vertrieb, pfad, new { version = 1, status = "Angeboten" }, HttpStatusCode.BadRequest))["errors"]!.AsObject().Select(e => e.Key));
+        Assert.Contains("grund", (await Post(vertrieb, pfad, new { version = 1, status = "Abgelehnt" }, HttpStatusCode.BadRequest))["errors"]!.AsObject().Select(e => e.Key));
+        var zu = await Post(vertrieb, pfad, new { version = 1, status = "Abgelehnt", grund = "Kapazitaet", text = "Halle voll" });
+        Assert.Equal(("Abgelehnt", "Kapazitaet", "Halle voll"), (T(zu, "status"), T(zu, "abschlussgrund"), T(zu, "abschlusstext")));
+        await Post(vertrieb, $"{N}/{T(a, "id")}/positionen", new { zeilen = new[] { Zeile("EN-2") } }, HttpStatusCode.Conflict);
+        await Aktion(vertrieb, a, "Zuweisen", 1, null, HttpStatusCode.Conflict);
+        using var loeschen = await vertrieb.DeleteAsync(U($"{N}/{T(a, "id")}"));
+        Assert.Equal(HttpStatusCode.Conflict, loeschen.StatusCode);
+        Assert.Equal(1, await db.ZaehleAsync("select count(*) from {p}material.artikel where kunde = 'Ende GmbH' and status = 'Vorartikel'"));
+        Assert.Equal("Offen", T(await Post(vertrieb, pfad, new { version = 2, status = "Offen" }), "status"));
+
+        // Der Erfasser berichtigt seinen Vorartikel weiter, solange niemand kalkuliert; löschen lässt er sich nicht mehr.
+        var nummer = T(Pos(a, 1), "artikel");
+        var artikel = (await Get(vertrieb, $"{A}?nummern={nummer}&auswahl=Alle"))["zeilen"]!.AsArray().Single()!;
+        await Put(vertrieb, $"/api/material/vorartikel/{T(artikel, "id")}", new { version = I(artikel, "version"), zeichnungsnummer = "EN-1a" });
+        Assert.Equal("EN-1a", T(Pos(await Mappe(vertrieb, a), 1), "zeichnungsnummer"));
+        using var av = db.Factory.Als(Systemrollen.Arbeitsvorbereitung);
+        using var artikelLoeschen = await av.DeleteAsync(U($"{A}/{T(artikel, "id")}"));
+        Assert.Contains($"Anfrage {I(a, "nummer")}/1", await artikelLoeschen.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [DatenbankFact]
+    public async Task Kunde_aus_dem_Partnerstamm_mit_Vorgaben_der_letzten_Anfrage()
+    {
+        using var vertrieb = await Vertrieb();
+        var partner = (await Get(vertrieb, "/api/partner?rolle=Kunde&groesse=1"))["zeilen"]![0]!;
+        var (nummer, kurz) = (T(partner, "nummer")!, T(partner, "kurzname")!);
+        var a = (await Post(vertrieb, N, new { kopf = new { kunde = "egal", partner = nummer, staffelmengen = Drei, hauptmenge = 30, preiseinheit = 10 } }, HttpStatusCode.Created))["anfrage"]!;
+        Assert.Equal((nummer, kurz), (T(a, "partner"), T(a, "kunde")));
+        var v = await Get(vertrieb, $"{N}/vorgaben?kunde={Uri.EscapeDataString(kurz)}");
+        Assert.Equal(("[3,30]", 30, 10, I(a, "nummer")), (v["vorgabe"]!["staffelmengen"]!.ToJsonString(), I(v["vorgabe"]!, "hauptmenge"), I(v["vorgabe"]!, "preiseinheit"), I(v, "aus")));
+        Assert.Contains("kunde", (await Post(vertrieb, N, new { kopf = new { kunde = "x", partner = "999999" } }, HttpStatusCode.BadRequest))["errors"]!.AsObject().Select(e => e.Key));
+        Assert.Contains((await Get(vertrieb, $"{N}/zustaendige")).AsArray(), p => T(p, "name") == "Demo Kalkulator" && p!["kalkulation"]!.GetValue<bool>());
+        using var weg = await vertrieb.DeleteAsync(U($"{N}/{T(a, "id")}?version=1"));
+        Assert.Equal(HttpStatusCode.NoContent, weg.StatusCode);
+    }
+}

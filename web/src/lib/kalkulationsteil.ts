@@ -11,7 +11,9 @@ export const VERSIONSTON = { InArbeit: 'information', Freigegeben: 'positive', A
 
 export const gibFrei = (id: string, version: number) => anfrage<GespeicherteKalkulation>('POST', `${KA}/${id}/freigeben`, { version })
 export const verwirf = (id: string, version: number, grund: string) => anfrage<GespeicherteKalkulation>('POST', `${KA}/${id}/verwerfen`, { version, grund })
-export const neueVersion = (id: string, version: number, grund: string) => anfrage<GespeicherteKalkulation>('POST', `${KA}/${id}/neue-version`, { version, grund })
+/** `heute`: mit heutigen Sätzen und Richtpreisen; `anfrageposition`: für diese Position, mit den Mengen der Anfrage. */
+export const neueVersion = (id: string, version: number, grund: string, mehr: { index?: string; heute?: boolean; anfrageposition?: string } = {}) =>
+  anfrage<GespeicherteKalkulation>('POST', `${KA}/${id}/neue-version`, { version, grund, ...mehr })
 
 // ---------- Teil und Material ----------
 
@@ -39,6 +41,8 @@ export interface Teilauswahl {
   lagereinheit: string
   /** So viele Kalkulationen gibt es zu diesem Teil. */
   kalkulationen: number
+  /** Was auf der Zeichnung steht; Vergleichswerte. */
+  lautZeichnung?: { werkstoff: string | null; oberflaeche: string | null; gewichtKg: number | null } | null
 }
 export interface Werkstoffauswahl { nummer: string; bezeichnung: string; dichteGcm3: number; zerspanungsgruppe: string | null; richtpreisEuro?: number | null; richtpreisstand: string | null }
 export type Massfeld = 'mass1' | 'mass2' | 'mass3' | 'laenge' | 'breite'
@@ -79,6 +83,17 @@ export const getWiederholteil = async (artikel: string, index: string, signal?: 
 
 /** „heute“, „seit 1 Tag“, „100 Tage alt“, ab zwei Jahren in Jahren. */
 export const alterText = (tage: number) => (tage <= 0 ? 'von heute' : tage === 1 ? '1 Tag alt' : tage < 730 ? `${formatNumber(tage, 0)} Tage alt` : `${formatNumber(Math.floor(tage / 365), 0)} Jahre alt`)
+
+/**
+ * Abweichung des Gewichts von dem auf der Zeichnung: das Fertiggewicht ab 5 %, oder ein Zuschnitt, der leichter ist als das fertige Teil.
+ * Beides ist meist ein Zahlendreher oder die falsche Dichte; null = nichts auffällig.
+ */
+export function gewichtsabweichung(zeichnungKg: number | null | undefined, fertigKg: number | null, einsatzJeStueckKg: number | null): string | null {
+  if (!zeichnungKg) return null
+  const kg = (n: number) => `${formatNumber(n, 3)} kg`
+  if (fertigKg && Math.abs(fertigKg - zeichnungKg) / zeichnungKg > 0.05) return `Fertiggewicht ${kg(fertigKg)} weicht um ${formatNumber((Math.abs(fertigKg - zeichnungKg) / zeichnungKg) * 100, 0)} % vom Gewicht laut Zeichnung (${kg(zeichnungKg)}) ab.`
+  return einsatzJeStueckKg && einsatzJeStueckKg < zeichnungKg * 0.98 ? `Material je Stück ${kg(einsatzJeStueckKg)} ist leichter als das Teil laut Zeichnung (${kg(zeichnungKg)}).` : null
+}
 
 // ---------- Richtpreise (KA13) ----------
 

@@ -4,13 +4,21 @@ import { alterText, VERSIONSSTATUS, type Wiederholteil } from '../../lib/kalkula
 import { hrefFor } from '../../lib/router'
 import { Card } from '../Card'
 
-/** Bekanntes Teil: letzte Kalkulation mit Alter, Preisen damals und heute und allem, was sich geändert hat; Übernahme mit einem Knopf. */
-export function Wiederholteilkarte({ teil: w, onUebernehmen, onVerwerfen }: { teil: Wiederholteil; onUebernehmen: () => void; onVerwerfen: () => void }) {
+/** Bekanntes Teil: letzte Kalkulation mit Alter, Preisen damals und heute und allem, was sich geändert hat; als neue Version oder neue Nummer. */
+export function Wiederholteilkarte({ teil: w, onUebernehmen, onNeueVersion, onVerwerfen }: {
+  teil: Wiederholteil
+  /** Werte in eine neue Kalkulationsnummer übernehmen. */
+  onUebernehmen: () => void
+  /** Neue Version der vorhandenen Kalkulation; geht nicht, solange eine in Arbeit ist. */
+  onNeueVersion: () => void
+  onVerwerfen: () => void
+}) {
   const je = w.preiseinheit === 1 ? 'Stk' : `${formatNumber(w.preiseinheit, 0)} Stk`
   return (
     <Card title="Dieses Teil ist schon kalkuliert" id="card-wiederholteil" className="tw-wiederholteil" actions={(
       <span className="tw-form-row">
-        <button type="button" className="tw-btn tw-btn-emphasized" onClick={onUebernehmen}>Mit heutigen Werten übernehmen</button>
+        {w.status === 'InArbeit' ? null : <button type="button" className="tw-btn tw-btn-emphasized" onClick={onNeueVersion}>{`Neue Version von ${w.nummer}`}</button>}
+        <button type="button" className={w.status === 'InArbeit' ? 'tw-btn tw-btn-emphasized' : 'tw-btn'} title="Werte in eine neue Kalkulationsnummer übernehmen" onClick={onUebernehmen}>Mit heutigen Werten übernehmen</button>
         <button type="button" className="tw-btn tw-btn-transparent" onClick={onVerwerfen}>Neu kalkulieren</button>
       </span>
     )}>

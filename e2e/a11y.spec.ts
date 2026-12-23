@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { demoKalkulation, demoWelle, expect, mitDatenbank, neuesFraesdetail, openAbweichung, OHNE_DB, openArbeitsplaetze, openArbeitsplatz, openKalkulation, openKalkulationBearbeiten, openKalkulationen, openDetail, openLaunchpad, openAnmeldung, ANONYM, DEV_MIT_PARTNER, test, waehle, waehleVorlage, bisAngaben, waehleWerkstoff, weiter, KA_ALTE_ZUERST, listenzeilen, vorartikelPerApi, waehleMenue } from './fixtures'
+import { anfrageLoeschen, ANFRAGEANSICHTEN, bunteAnfrage, type Mappe } from './anfrage-ansichten'
 import { DOKUMENTANSICHTEN } from './dokumente-ansichten'
 import { PARTNERANSICHTEN } from './partner-ansichten'
 import { UPDATEANSICHTEN } from './update-dienst'
@@ -9,6 +10,12 @@ import { UPDATEANSICHTEN } from './update-dienst'
 // Verstöße der Schwere critical/serious lassen den Test scheitern; moderate/minor stehen nur im Bericht.
 // Ausnahmen nur mit Begründung eintragen.
 const KNOWN_EXCEPTIONS: Record<string, string> = {}
+
+/** Eine Mappe je Worker; Freigegebenes lässt sich nicht löschen, deshalb nicht je Ansicht eine. */
+let mappe: Promise<Mappe> | undefined
+const eineMappe = (p: Page) => (mappe ??= bunteAnfrage(p.request, `AX${Date.now().toString(36)}${process.pid}`))
+
+test.afterAll(async ({ request }) => { if (mappe) await anfrageLoeschen(request, (await mappe).nummer) })
 
 /** Teil mit freigegebener Version 1 und Version 2 in Arbeit. */
 async function freigegebeneKalkulation(p: Page, t: 'light' | 'dark'): Promise<{ nummer: string; kalkulation: number }> {
@@ -120,6 +127,7 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
   { name: 'Arbeitsplatz 3101 Energie', db: true, open: async (p, t) => { await openArbeitsplatz(p, '3101', t); await expect(p.getByLabel('Rechenweg Energiekosten')).toContainText('Strom') } },
   { name: 'Gruppen und Schichtmodelle', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/schichtmodelle'); await expect(p.getByRole('cell', { name: '2-Schicht Mo–Fr', exact: true })).toBeVisible() } },
   { name: 'Automatiken und Vorgaben für Aufgaben (SM36)', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/automatiken'); await expect(p.getByRole('textbox', { name: 'Frist Artikel freigeben' })).toHaveValue('16') } },
+  ...ANFRAGEANSICHTEN.map((a) => ({ name: `Anfragen: ${a.name}`, db: true, open: (p: Page, t: 'light' | 'dark') => a.open(p, t, () => eineMappe(p)) })),
   ...PARTNERANSICHTEN.map((a) => ({ name: `Partner: ${a.titel}`, db: true, open: a.open })),
   ...DOKUMENTANSICHTEN.map((a) => ({ name: `Dokumente: ${a.titel}`, db: true, open: a.open })),
   ...UPDATEANSICHTEN.map((a) => ({ name: `Update (SPAM): ${a.titel}`, db: true, open: a.open })),

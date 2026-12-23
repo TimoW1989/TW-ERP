@@ -74,6 +74,12 @@ public interface IDokumentablage
     /// angelegten Objekt mit demselben Schlüssel wieder auf (z. B. Index B gelöscht und neu angelegt).
     /// </summary>
     Task ObjektGeloeschtAsync(Objektbezug objekt, string grund, CancellationToken ct = default);
+
+    /// <summary>
+    /// Das besitzende Modul hat den Schlüssel des Objekts geändert (z. B. Index nachgereicht): seine Dokumente ziehen mit allen Versionen um.
+    /// Idempotent. Gibt es am Ziel schon ein Dokument gleichen Namens, bekommt das umgezogene einen Zusatz; nichts wird überschrieben.
+    /// </summary>
+    Task UmhaengenAsync(Objektbezug von, Objektbezug nach, CancellationToken ct = default);
 }
 
 /// <summary>Was der angemeldete Benutzer mit dem Objekt und seinen Dokumenten darf.</summary>

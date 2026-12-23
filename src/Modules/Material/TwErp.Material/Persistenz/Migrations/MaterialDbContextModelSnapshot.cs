@@ -333,6 +333,11 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("gesperrt");
 
+                    b.Property<decimal?>("GewichtZeichnungKg")
+                        .HasPrecision(14, 6)
+                        .HasColumnType("numeric(14,6)")
+                        .HasColumnName("gewicht_zeichnung_kg");
+
                     b.Property<string>("HerstellerTeilenummer")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
@@ -400,6 +405,11 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasMaxLength(12)
                         .HasColumnType("character varying(12)")
                         .HasColumnName("oberflaeche");
+
+                    b.Property<string>("OberflaecheText")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("oberflaeche_text");
 
                     b.Property<string>("Rezyklat")
                         .IsRequired()

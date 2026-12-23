@@ -10,7 +10,7 @@ const VERTRIEB = ['material.artikel.sehen', 'material.werkstoff.sehen', 'materia
 const AV = [...VERTRIEB, 'material.artikel.aendern', 'material.artikel.freigeben', 'material.artikel.archivieren', 'material.index.freigeben']
 const zeile = (x: Partial<Vorartikelzeile>): Vorartikelzeile => ({
   id: 'v1', nummer: '50000007', bezeichnung: 'Flansch', kunde: 'Kunde A', zeichnungsnummer: 'FL-1', index: 'A', indexId: 'i1', aktuellerIndex: null, indexstatus: 'InArbeit', weitereIndizes: 0, vorlage: 'drehteil', vorlageBezeichnung: 'Drehteil',
-  werkstoff: null, werkstoffNummer: null, werkstoffText: '42CrMo4+QT', kundenSachnummer: null, gesperrt: false, sperrgrund: null, berichtigbar: true, fehlend: ['Werkstoff'], zuletztAm: '2026-12-22T08:00:00Z', version: 1, ...x,
+  werkstoff: null, werkstoffNummer: null, werkstoffText: '42CrMo4+QT', oberflaecheText: null, gewichtZeichnungKg: null, kundenSachnummer: null, gesperrt: false, sperrgrund: null, berichtigbar: true, fehlend: ['Werkstoff'], zuletztAm: '2026-12-22T08:00:00Z', version: 1, ...x,
 })
 const antwort = (x: Partial<VorartikelAntwort>): VorartikelAntwort => ({
   befund: 'Gefunden', artikel: '50000007', index: 'A', status: 'Vorartikel', hinweise: [], id: 'v1', version: 1, gesperrt: false, sperrgrund: null, berichtigbar: true, abweichungen: [], werkstoffvorschlaege: [], ...x,

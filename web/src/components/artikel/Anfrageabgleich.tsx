@@ -60,7 +60,7 @@ export function Anfrageabgleich({ antwort, onGeaendert }: { antwort: VorartikelA
                     <td className="tw-cell-wrap">{a.vorhanden ?? <span className="tw-muted">noch leer</span>}</td>
                     <td className="tw-cell-wrap">{a.neu}</td>
                     <td className="tw-end">
-                      {uebernehmbar(a) ? <button type="button" className="tw-btn" disabled={arbeitet} aria-label={`${ABWEICHUNG[a.feld]} ${a.neu} übernehmen`} onClick={() => void uebernehme({ [a.feld]: a.wert }, a.feld)}>Übernehmen</button> : null}
+                      {uebernehmbar(a) ? <button type="button" className="tw-btn" disabled={arbeitet} aria-label={`${ABWEICHUNG[a.feld]} ${a.neu} übernehmen`} onClick={() => void uebernehme(a.feld === 'gewicht' ? { gewichtKg: Number(a.wert) } : { [a.feld]: a.wert }, a.feld)}>Übernehmen</button> : null}
                     </td>
                   </tr>
                 ))}

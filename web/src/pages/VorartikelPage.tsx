@@ -9,6 +9,7 @@ import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '..
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { ApiError, fehlertext } from '../lib/api'
+import { bekanntText, getBekannte, type BekannteKalkulation } from '../lib/anfragen'
 import { useDarf } from '../lib/berechtigungen'
 import { formatTag } from '../lib/datum'
 import { bilanzText, getDokumentstamm, groesseText, indexbezug, legeAlle, vorpruefung, type Dokumentstamm } from '../lib/dokumente'
@@ -16,21 +17,26 @@ import { mitFehlerfokus } from '../lib/fokus'
 import { useListe, useListenzustand } from '../lib/listen'
 import { getArtikelvorlagen, getWerkstoffe, indexAktion, INDEXSTATUS, type Artikelvorlage, type Werkstoff } from '../lib/material'
 import { hrefFor, type Route } from '../lib/router'
-import { bestaetige } from '../lib/rueckfrage'
+import { bestaetige, frageText } from '../lib/rueckfrage'
 import { hatUngesichertes, useFormular, useUngesichert } from '../lib/ungesichert'
 import {
   archiviereVorartikel,
   befundText,
   createVorartikel,
+  gewichtAus,
+  getBekannteZeichnung,
+  istIndexOffen,
   leeresVorartikelformular,
   naechsterVorartikel,
   nehmeArtikelWiederAuf,
+  reicheIndexAmArtikelNach,
   updateArchivfrist,
   updateVorartikel,
   vorartikelBerichtigung,
   vorartikelEingabe,
   vorartikelformularAus,
   vorartikelUrl,
+  type BekannteZeichnung,
   type VorartikelAntwort,
   type VorartikelFormular,
   type Vorartikelansicht,
@@ -38,7 +44,7 @@ import {
   type Vorartikelzeile,
 } from '../lib/vorartikel'
 
-interface Meldung { tone: Tone; title: string; text: string; artikel?: string; antwort?: VorartikelAntwort }
+interface Meldung { tone: Tone; title: string; text: string; artikel?: string; antwort?: VorartikelAntwort; /** Letzte Kalkulation des erfassten Teils. */ bekannt?: BekannteKalkulation }
 const WERKSTOFFSPALTEN = [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Art', gedaempft: true }]
 
 /**
@@ -104,6 +110,15 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
     return { tone: 'positive', title: `Artikel ${a.nummer} wieder aufgenommen.`, text: 'Er steht wieder unter den offenen Vorartikeln.', artikel: a.nummer }
   })
 
+  const reicheNach = async (z: Vorartikelzeile) => {
+    const index = await frageText({ titel: `Index zu Artikel ${z.nummer} nachreichen`, text: `${z.zeichnungsnummer ?? ''} ${z.bezeichnung}: Er ersetzt „offen“, auch in Anfragen und Kalkulationen.`, aktion: 'Index eintragen', ton: 'normal', feld: 'Index', hinweis: 'z. B. B oder 02', maxLength: 10 })
+    if (index === null) return
+    void ausfuehren(async () => {
+      const a = await reicheIndexAmArtikelNach(z.id, index)
+      return { tone: 'positive', title: `Index ${index} an Artikel ${a.nummer} nachgereicht.`, text: 'Anfragen und Kalkulationen in Arbeit übernehmen ihn in wenigen Sekunden.', artikel: a.nummer }
+    })
+  }
+
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
     if (e.key === 'Insert' && !erfassen) {
       e.preventDefault()
@@ -128,7 +143,8 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
   const indexFreigeben = indexAnsicht && darf('material.index.freigeben')
   // Wer Artikel ändern darf, berichtigt im Artikel selbst; der Knopf ist für den Vertrieb und seine eigenen Teile.
   const berichtigen = ansicht === 'Offen' && !darf('material.artikel.aendern') && zeilen.some((z) => z.berichtigbar)
-  const mitAktion = (archivieren && ansicht === 'Archiviert') || indexFreigeben || berichtigen
+  const indexFehlt = (ansicht === 'Offen' || indexAnsicht) && zeilen.some((z) => istIndexOffen(z.index))
+  const mitAktion = (archivieren && ansicht === 'Archiviert') || indexFreigeben || berichtigen || indexFehlt
   const spalten = 9 + (waehlbar ? 1 : 0) + (mitAktion ? 1 : 0)
   const gemeldet = meldung?.artikel ? zeilen.find((z) => z.nummer === meldung.artikel && z.berichtigbar) : undefined
   return (
@@ -153,6 +169,7 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
               </>
             ) : undefined}>
             {meldung.text}
+            {meldung.bekannt ? <> {bekanntText(meldung.bekannt, meldung.antwort?.index)}. <a className="tw-link" href={hrefFor({ page: 'kalkulation-bearbeiten', nummer: meldung.bekannt.nummer })}>Kalkulation ansehen</a></> : null}
           </MessageStrip>
         ) : null}
         {meldung?.antwort ? <Anfrageabgleich key={`${meldung.antwort.id}-${meldung.antwort.version}-${meldung.antwort.befund}`} antwort={meldung.antwort} onGeaendert={() => setStand((s) => s + 1)} /> : null}
@@ -229,7 +246,7 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
                     <td className="tw-mono"><a className="tw-link" href={hrefFor(oeffne(z))} onClick={(e) => e.stopPropagation()}>{z.nummer}</a></td>
                     <td className="tw-cell-wrap">{z.kunde ?? '–'}</td>
                     <td className="tw-mono">{z.zeichnungsnummer ?? '–'}</td>
-                    <td>{z.index ? <><span className="tw-mono">{z.index}</span>{z.indexstatus ? <span className="tw-muted">{` ${INDEXSTATUS[z.indexstatus]}`}</span> : null}{z.weitereIndizes ? <span className="tw-muted">{` (+${z.weitereIndizes})`}</span> : null}</> : '–'}</td>
+                    <td>{z.index ? <>{istIndexOffen(z.index) ? <StatusBadge tone="warning">Index offen</StatusBadge> : <span className="tw-mono">{z.index}</span>}{z.indexstatus && !istIndexOffen(z.index) ? <span className="tw-muted">{` ${INDEXSTATUS[z.indexstatus]}`}</span> : null}{z.weitereIndizes ? <span className="tw-muted">{` (+${z.weitereIndizes})`}</span> : null}</> : '–'}</td>
                     <td className="tw-cell-wrap">{z.bezeichnung}</td>
                     <td>{z.vorlageBezeichnung ?? '–'}</td>
                     <td className="tw-cell-wrap">{z.werkstoff ?? (z.werkstoffText ? <>{z.werkstoffText}<span className="tw-muted"> laut Zeichnung</span></> : '–')}</td>
@@ -242,7 +259,8 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
                     </td>
                     {mitAktion ? (
                       <td className="tw-end" onClick={(e) => e.stopPropagation()}>
-                        {indexFreigeben ? <button type="button" className="tw-btn" disabled={arbeitet} aria-label={`Index ${z.index ?? ''} freigeben, Artikel ${z.nummer}`} onClick={() => void gebeIndexFrei(z)}>{`Index ${z.index ?? ''} freigeben`}</button>
+                        {istIndexOffen(z.index) && ansicht !== 'Archiviert' ? <button type="button" className="tw-btn" disabled={arbeitet} aria-label={`Index nachreichen, Artikel ${z.nummer}`} onClick={() => void reicheNach(z)}>Index nachreichen</button> : null}
+                        {indexFreigeben && istIndexOffen(z.index) ? null : indexFreigeben ? <button type="button" className="tw-btn" disabled={arbeitet} aria-label={`Index ${z.index ?? ''} freigeben, Artikel ${z.nummer}`} onClick={() => void gebeIndexFrei(z)}>{`Index ${z.index ?? ''} freigeben`}</button>
                           : ansicht === 'Archiviert' ? <button type="button" className="tw-btn tw-btn-transparent" disabled={arbeitet} aria-label={`Artikel ${z.nummer} wieder aufnehmen`} onClick={() => nehmeAuf(z)}>Wieder aufnehmen</button>
                           : z.berichtigbar ? <button type="button" className="tw-btn tw-btn-transparent" disabled={arbeitet} aria-label={`Vorartikel ${z.nummer} berichtigen`} onClick={() => void berichtige(z)}>Berichtigen</button> : null}
                       </td>
@@ -297,6 +315,27 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
   useUngesichert(ungesichert)
   const [fehler, setFehler] = useState<Record<string, string>>({})
   const [sichert, setSichert] = useState(false)
+  /** Artikel zu Kunde und Zeichnung, sobald beide dastehen, mit seiner letzten Kalkulation. */
+  const [bekannt, setBekannt] = useState<{ fuer: string; zeichnung: BekannteZeichnung; kalkulation: BekannteKalkulation | null } | null>(null)
+  const kalkulationSehen = darf('kalkulation.kalkulation.sehen')
+  const gesucht = vorartikel === null && form.kunde.trim() && form.zeichnungsnummer.trim() ? `${form.kunde.trim()}\n${form.zeichnungsnummer.trim()}` : null
+  useEffect(() => {
+    if (gesucht === null) return
+    const ctrl = new AbortController()
+    const t = window.setTimeout(() => {
+      const [kunde = '', nummer = ''] = gesucht.split('\n')
+      getBekannteZeichnung(kunde, nummer, ctrl.signal).then(async (zeichnung) => {
+        if (!zeichnung) { setBekannt(null); return }
+        const kalkulation = kalkulationSehen ? ((await getBekannte([zeichnung.artikel], ctrl.signal).catch(() => []))[0] ?? null) : null
+        if (ctrl.signal.aborted) return
+        setBekannt({ fuer: gesucht, zeichnung, kalkulation })
+        // Was der Artikel weiß, fragt das Formular nicht noch einmal (B14); eingetragene Werte bleiben.
+        setForm((f) => ({ ...f, bezeichnung: f.bezeichnung.trim() ? f.bezeichnung : zeichnung.bezeichnung, vorlage: zeichnung.vorlage && !f.bezeichnung.trim() ? zeichnung.vorlage : f.vorlage || (zeichnung.vorlage ?? '') }))
+      }, () => undefined)
+    }, 300)
+    return () => { window.clearTimeout(t); ctrl.abort() }
+  }, [gesucht, kalkulationSehen, setForm])
+  const treffer = bekannt?.fuer === gesucht ? bekannt : null
 
   useEffect(() => {
     const ctrl = new AbortController()
@@ -316,6 +355,7 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
   const titel = vorartikel ? `Vorartikel ${vorartikel.nummer} berichtigen` : 'Vorartikel erfassen'
   const anlegen = async () => {
     if (sichert) return
+    if (gewichtAus(form.gewichtKg) === undefined) { mitFehlerfokus(() => setFehler({ gewichtKg: 'Eine Zahl in kg, z. B. 1,41.' })); return }
     const berichtigung = vorartikel ? vorartikelBerichtigung(vorher, form, vorartikel.version) : null
     if (vorartikel && !berichtigung) { onSchliessen(); return }
     setSichert(true)
@@ -326,7 +366,8 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
       // Der Artikel steht schon: scheitert eine Datei, sagt die Meldung welche, und sie lässt sich am Artikel nachreichen.
       const abgelegt = dateien.length ? bilanzText(await legeAlle(indexbezug(r.artikel, r.index), dateien, { stamm: dokumentstamm })) : null
       const dateienOk = abgelegt?.tone === 'positive' || abgelegt?.tone === 'information'
-      onMeldung({ ...b, ...(abgelegt ? { tone: dateienOk ? b.tone : 'warning', text: `${b.text} ${abgelegt.title} ${abgelegt.text}`.trim() } : {}), artikel: r.artikel, antwort: r })
+      const letzte = kalkulationSehen && !vorartikel && r.befund !== 'Angelegt' ? (await getBekannte([r.artikel]).catch(() => []))[0] : undefined
+      onMeldung({ ...b, bekannt: letzte, ...(abgelegt ? { tone: dateienOk ? b.tone : 'warning', text: `${b.text} ${abgelegt.title} ${abgelegt.text}`.trim() } : {}), artikel: r.artikel, antwort: r })
       if (vorartikel) { laden(form); onSchliessen(); return }
       laden(naechsterVorartikel(form))
       setDateien([])
@@ -368,6 +409,15 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
 
   return (
     <Card title={titel} id="card-va-neu">
+      {treffer ? (
+        <MessageStrip tone={treffer.zeichnung.gesperrt ? 'warning' : 'information'} title={`Zeichnung schon bekannt: Artikel ${treffer.zeichnung.artikel} ${treffer.zeichnung.bezeichnung}.`} actions={treffer.kalkulation ? <a className="tw-btn" href={hrefFor({ page: 'kalkulation-bearbeiten', nummer: treffer.kalkulation.nummer })}>Kalkulation ansehen</a> : undefined}>
+          {[
+            treffer.zeichnung.gesperrt ? `Gesperrt${treffer.zeichnung.sperrgrund ? `: ${treffer.zeichnung.sperrgrund.replace(/\.$/, '')}` : ''}.` : null,
+            `Index ${treffer.zeichnung.indizes.map((i) => `${i.index} ${INDEXSTATUS[i.status as keyof typeof INDEXSTATUS] ?? ''}`.trim()).join(', ') || '–'}.`,
+            treffer.kalkulation ? `${bekanntText(treffer.kalkulation, form.index.trim() || undefined)}.` : null,
+          ].filter(Boolean).join(' ')}
+        </MessageStrip>
+      ) : null}
       <form className="tw-form-grid tw-form-grid-4" aria-label={titel} onSubmit={(e) => { e.preventDefault(); void anlegen() }}>
         <Field id="ve-kunde" label="Kunde" required error={fehler.kunde} hint="Gleicher Kunde und gleiche Zeichnung ergeben denselben Artikel">
           <Kundenname {...feld('kunde', 'hint')} maxLength={80} aria-required="true" bekannt={kunden} />
@@ -375,7 +425,7 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
         <Field id="ve-zeichnungsnummer" label="Zeichnungsnummer" required error={fehler.zeichnungsnummer}>
           <input className="tw-input tw-mono" maxLength={40} autoComplete="off" aria-required="true" {...feld('zeichnungsnummer')} />
         </Field>
-        <Field id="ve-index" label="Index" required={!vorartikel} error={fehler.index} hint={vorartikel ? 'Ein anderer Stand ist ein neuer Index' : 'z. B. A oder 02'}>
+        <Field id="ve-index" label="Index" required={!vorartikel} error={fehler.index} hint={vorartikel ? 'Ein anderer Stand ist ein neuer Index' : 'z. B. A oder 02; fehlt er auf der Zeichnung: offen'}>
           <input className="tw-input tw-mono" maxLength={10} readOnly={vorartikel !== null} autoComplete="off" aria-required="true" {...feld('index', 'hint')} />
         </Field>
         <Field id="ve-vorlage" label="Verfahren" required error={fehler.vorlage} hint="Bis zur Freigabe änderbar">
@@ -392,6 +442,12 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
         </Field>
         <Field id="ve-kundenSachnummer" label="Kunden-Sachnummer" error={fehler.kundenSachnummer}>
           <input className="tw-input tw-mono" maxLength={40} autoComplete="off" {...feld('kundenSachnummer')} />
+        </Field>
+        <Field id="ve-oberflaeche" label="Oberfläche" error={fehler.oberflaeche} hint="Wie auf der Zeichnung">
+          <input className="tw-input" maxLength={100} autoComplete="off" {...feld('oberflaeche', 'hint')} />
+        </Field>
+        <Field id="ve-gewichtKg" label="Gewicht laut Zeichnung" unit="kg" error={fehler.gewichtKg}>
+          <input className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" {...feld('gewichtKg')} />
         </Field>
         {darfAblegen ? (
           <div className="tw-field-wide">

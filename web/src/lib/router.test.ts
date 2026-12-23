@@ -43,6 +43,30 @@ describe('routeForTcode', () => {
   })
 })
 
+describe('Anfragen', () => {
+  it.each([
+    ['#/anfragen', { page: 'anfragen' }, 'KA22'],
+    ['#/anfragen-anzeigen', { page: 'anfragen', nurAnzeigen: true }, 'KA23'],
+    ['#/anfragen/1000001', { page: 'anfrage', nummer: 1000001 }, 'KA22'],
+    ['#/anfragen-anzeigen/1000001', { page: 'anfrage', nummer: 1000001, nurAnzeigen: true }, 'KA23'],
+    ['#/anfragen/1000001/3', { page: 'anfrage-position', nummer: 1000001, position: 3 }, 'KA22'],
+    ['#/anfragen/1000001/staffel', { page: 'anfrage-staffel', nummer: 1000001 }, 'KA23'],
+    ['#/anfrage-anlegen', { page: 'anfrage-anlegen' }, 'KA21'],
+  ] as const)('%s', (hash, route, tcode) => {
+    expect(parseHash(hash)).toEqual(route)
+    expect(hrefFor(route)).toBe(hash)
+    expect(tcodeFuer(route)).toBe(tcode)
+  })
+  it('T-Codes mit Nummer und Position; die Position verlangt das Kalkulieren', () => {
+    expect(routeForTcode('/nKA22 1000001')).toEqual({ page: 'anfrage', nummer: 1000001 })
+    expect(routeForTcode('ka22 1000001/3')).toEqual({ page: 'anfrage-position', nummer: 1000001, position: 3 })
+    expect(routeForTcode('KA23 1000001')).toEqual({ page: 'anfrage', nummer: 1000001, nurAnzeigen: true })
+    expect(routeForTcode('KA21')).toEqual({ page: 'anfrage-anlegen' })
+    expect(berechtigungFuer({ page: 'anfrage', nummer: 1 })).toBe('kalkulation.anfrage.sehen')
+    expect(berechtigungFuer({ page: 'anfrage-position', nummer: 1, position: 1 })).toBe('kalkulation.kalkulation.aendern')
+  })
+})
+
 describe('Arbeitsplätze', () => {
   it.each([
     ['#/arbeitsplaetze', { page: 'arbeitsplaetze' }],

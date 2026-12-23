@@ -1,0 +1,105 @@
+import { useState } from 'react'
+import type { SchemaAuswahl } from '../../lib/api'
+import type { Kopfformular, Zustaendiger } from '../../lib/anfragen'
+import { formatNumber } from '../../lib/format'
+import { Auswahlliste } from '../Auswahlliste'
+import { Card } from '../Card'
+import { Field, fieldAria } from '../Field'
+import { Kundenname } from '../partner/Kundenname'
+
+const KOPFFELDER = ['kunde', 'kundenreferenz', 'eingang', 'angebotsfrist', 'wunschtermin', 'vertriebId', 'kalkulatorId', 'bemerkung'] as const
+
+/** Kopf der Anfrage und die Vorgaben, die für alle Positionen gelten, solange dort nichts anderes steht. */
+export function Kopfkarte({ form, aendern, onKunde, fehler, personen, preiseinheiten, schemata, kundeFest, nurLesen, hinweis, zugeklappt }: {
+  form: Kopfformular
+  aendern: (teil: Partial<Kopfformular>) => void
+  /** Kunde fertig eingetragen (Feld verlassen): Vorgaben seiner letzten Anfrage holen. */
+  onKunde: () => void
+  fehler: Readonly<Record<string, string>>
+  personen: readonly Zustaendiger[]
+  preiseinheiten: readonly number[]
+  schemata: readonly SchemaAuswahl[]
+  /** Mit Positionen steht der Kunde fest: Er gehört zum Schlüssel jedes Vorartikels. */
+  kundeFest: boolean
+  nurLesen: boolean
+  /** Herkunft der Vorbelegung, z. B. „Mengen wie in Anfrage 1000012“. */
+  hinweis: string | null
+  /** Kopfdaten einklappen: Sie stehen schon unter der Überschrift, die Positionen sind wichtiger. */
+  zugeklappt: boolean
+}) {
+  const [auf, setAuf] = useState(false)
+  const offen = !zugeklappt || auf || KOPFFELDER.some((k) => fehler[k])
+
+  const text = (feld: 'kundenreferenz' | 'bemerkung' | 'staffel' | 'hauptmenge' | 'eingang' | 'angebotsfrist' | 'wunschtermin', schluessel: string = feld, hint?: string) => ({
+    id: `an-${feld}`, value: form[feld], onChange: (e: { target: { value: string } }) => aendern({ [feld]: e.target.value }), ...fieldAria(`an-${feld}`, fehler[schluessel], hint),
+  })
+  const wahl = (feld: 'vertriebId' | 'kalkulatorId', art: 'vertrieb' | 'kalkulation', name: string) => (
+    <Field id={`an-${feld}`} label={name} error={fehler[feld]}>
+      <Auswahlliste id={`an-${feld}`} filter leer="Niemand" value={form[feld]} onChange={(e) => aendern({ [feld]: e.target.value })} keineTreffer="Niemand mit diesem Namen."
+        eintraege={personen.filter((p) => p[art] || p.id === form[feld]).map((p) => ({ wert: p.id, text: p.name }))} />
+    </Field>
+  )
+  const schemaTexte = schemata.map((s) => ({ wert: `${s.kennung}/${s.schemaVersion}`, text: `${s.kennung} ${s.schemaVersion} – ${s.bezeichnung}` }))
+  return (
+    <>
+      <Card title="Anfrage" id="card-an-kopf" className={offen ? undefined : 'tw-an-zu'} actions={zugeklappt ? <button type="button" className="tw-btn tw-btn-transparent" aria-expanded={offen} onClick={() => setAuf(!offen)}>{offen ? 'Kopfdaten zuklappen' : `Kopfdaten ${nurLesen ? 'ansehen' : 'bearbeiten'}`}</button> : undefined}>
+        {offen ? (
+        <fieldset className={nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain'} disabled={nurLesen}>
+          <div className="tw-form-grid tw-form-grid-4">
+            <div className="tw-field-span-2">
+              <Field id="an-kunde" label="Kunde" required error={fehler.kunde} hint={kundeFest ? 'Steht fest, sobald Teile erfasst sind' : form.partner ? `Partner ${form.partner}` : null}>
+                {kundeFest
+                  ? <input id="an-kunde" className="tw-input" readOnly value={form.kunde} {...fieldAria('an-kunde', fehler.kunde, 'x')} />
+                  : (
+                    <div className="tw-an-kunde" onBlur={onKunde}>
+                      <Kundenname id="an-kunde" maxLength={80} value={form.kunde} onChange={(e) => aendern({ kunde: e.target.value, partner: null })} onPartner={(partner) => aendern({ partner })} aria-required="true"
+                        {...fieldAria('an-kunde', fehler.kunde, form.partner)} />
+                    </div>
+                  )}
+              </Field>
+            </div>
+            <Field id="an-kundenreferenz" label="Kundenreferenz" error={fehler.kundenreferenz}>
+              <input className="tw-input" maxLength={100} autoComplete="off" {...text('kundenreferenz')} />
+            </Field>
+            <Field id="an-eingang" label="Eingang" error={fehler.eingang}>
+              <input className="tw-input" type="date" {...text('eingang')} />
+            </Field>
+            <Field id="an-angebotsfrist" label="Angebot bis" error={fehler.angebotsfrist}>
+              <input className="tw-input" type="date" {...text('angebotsfrist')} />
+            </Field>
+            <Field id="an-wunschtermin" label="Wunschtermin" error={fehler.wunschtermin}>
+              <input className="tw-input" type="date" {...text('wunschtermin')} />
+            </Field>
+            {wahl('vertriebId', 'vertrieb', 'Vertrieb')}
+            {wahl('kalkulatorId', 'kalkulation', 'Kalkulation')}
+            <div className="tw-field-wide">
+              <Field id="an-bemerkung" label="Bemerkung" error={fehler.bemerkung}>
+                <input className="tw-input" maxLength={1000} autoComplete="off" {...text('bemerkung')} />
+              </Field>
+            </div>
+          </div>
+        </fieldset>
+        ) : null}
+      </Card>
+      <Card title="Für alle Positionen" id="card-an-vorgaben" actions={<span className="tw-caption">{hinweis ?? 'gilt als Vorgabe; je Position übersteuerbar'}</span>}>
+        <fieldset className={nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain'} disabled={nurLesen}>
+          <div className="tw-form-grid tw-form-grid-4">
+            <Field id="an-staffel" label="Staffelmengen" unit="Stk" error={fehler.staffelmengen}>
+              <input className="tw-input" autoComplete="off" placeholder="z. B. 10 50 200" {...text('staffel', 'staffelmengen')} />
+            </Field>
+            <Field id="an-hauptmenge" label="Hauptmenge" unit="Stk" error={fehler.hauptmenge}>
+              <input className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" placeholder="kleinste" {...text('hauptmenge')} />
+            </Field>
+            <Field id="an-preiseinheit" label="Preiseinheit" unit="Stk" error={fehler.preiseinheit}>
+              <Auswahlliste id="an-preiseinheit" value={String(form.preiseinheit)} onChange={(e) => aendern({ preiseinheit: Number(e.target.value) })} eintraege={preiseinheiten.map((n) => ({ wert: String(n), text: formatNumber(n, 0) }))} />
+            </Field>
+            <Field id="an-schema" label="Kalkulationsschema" error={fehler.kalkulationsschema}>
+              <Auswahlliste id="an-schema" leer="Vorgabe" value={form.schema} onChange={(e) => aendern({ schema: e.target.value })}
+                eintraege={form.schema && !schemaTexte.some((s) => s.wert === form.schema) ? [...schemaTexte, { wert: form.schema, text: form.schema.replace('/', ' ') }] : schemaTexte} />
+            </Field>
+          </div>
+        </fieldset>
+      </Card>
+    </>
+  )
+}

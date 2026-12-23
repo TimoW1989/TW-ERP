@@ -25,6 +25,22 @@ const f = (text: string, einheit?: string, werte?: Readonly<Record<string, strin
 
 /** Fachliche Bezeichnung und Einheit je Eigenschaft (Kalkulation, Kalkulationsschema, Arbeitsplatz), wie sie im Formular heißt. */
 const FELDER: Readonly<Record<string, Feldtext>> = {
+  // Anfrage und Position
+  Kundenreferenz: f('Kundenreferenz'),
+  Angebotsfrist: f('Angebotsfrist'),
+  Wunschtermin: f('Wunschtermin'),
+  Hauptmenge: f('Hauptmenge', 'Stk'),
+  LieferzeitAt: f('Lieferzeit', 'Arbeitstage'),
+  GewichtKg: f('Gewicht laut Zeichnung', 'kg'),
+  GewichtZeichnungKg: f('Gewicht laut Zeichnung', 'kg'),
+  OberflaecheText: f('Oberfläche laut Zeichnung'),
+  RueckfrageOffen: f('Rückfrage offen'),
+  Rueckfragegrund: f('Grund der Rückfrage'),
+  Rueckfrage: f('Rückfrage'),
+  Abschlussgrund: f('Grund des Abschlusses'),
+  Abschlusstext: f('Erläuterung'),
+  Ablehnungsgrund: f('Grund „nicht machbar“'),
+  Ablehnungstext: f('Erläuterung „nicht machbar“'),
   // Kalkulation
   Losgroesse: f('Losgröße', 'Stk'),
   Preiseinheit: f('Preiseinheit', 'Stk'),
@@ -57,7 +73,7 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   Preisherkunft: f('Preis aus', undefined, { Manuell: 'Eingabe von Hand' }),
   Preisstand: f('Preisstand'),
   Beigestellt: f('beigestellt'),
-  Stand: f('Stand'),
+  Stand: f('Stand', undefined, { Offen: 'offen', InArbeit: 'in Arbeit', Kalkuliert: 'kalkuliert', Freigegeben: 'freigegeben', NichtMachbar: 'nicht machbar' }),
   // Arbeitsgang
   RuestzeitMin: f('Rüstzeit tr', 'min'),
   StueckzeitMin: f('Stückzeit te', 'min'),

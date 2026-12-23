@@ -1,4 +1,5 @@
 using System.Text;
+using TwErp.Material.Contracts;
 
 namespace TwErp.Material.Domain;
 
@@ -18,6 +19,10 @@ public static class Vorartikelregeln
 {
     public const int KundeMaxLaenge = 80;
     public const int SachnummerMaxLaenge = 40;
+    public const int OberflaecheMaxLaenge = 100;
+
+    /// <summary>Größtes Gewicht laut Zeichnung in kg; darüber ist es ein Tippfehler oder eine falsche Einheit.</summary>
+    public const decimal GewichtMaxKg = 100_000m;
 
     /// <summary>Vorgabe der Frist für den Archivvorschlag, je Mandant änderbar.</summary>
     public const int ArchivfristMonate = 24;
@@ -84,8 +89,14 @@ public static class Vorartikelregeln
         {
             if (!indizes.Any(i => i.Status == Indexstatus.Freigegeben))
             {
-                fehlt["index"] = indizes.Count == 0 ? "Der Zeichnungsindex fehlt." : "Kein Zeichnungsindex ist freigegeben.";
+                fehlt["index"] = indizes.Count == 0 ? "Der Zeichnungsindex fehlt."
+                    : indizes.All(i => Zeichnungsindex.IstOffen(i.Index)) ? Indexregeln.OffenMeldung
+                    : "Kein Zeichnungsindex ist freigegeben.";
             }
+        }
+        else if (Zeichnungsindex.IstOffen(bestellterIndex))
+        {
+            fehlt["index"] = Indexregeln.OffenMeldung;
         }
         else if (indizes.FirstOrDefault(i => string.Equals(i.Index, bestellterIndex.Trim(), StringComparison.OrdinalIgnoreCase)) is not { } zeile)
         {
@@ -97,6 +108,9 @@ public static class Vorartikelregeln
         }
         return fehlt;
     }
+
+    public static string? Gewichtsfehler(decimal? kg) =>
+        kg is <= 0 or > GewichtMaxKg ? $"Das Gewicht laut Zeichnung liegt zwischen 0 und {GewichtMaxKg:#,##0} kg." : null;
 
     /// <summary>
     /// Wer den Vorartikel erfasst hat, darf ihn berichtigen, solange er weder freigegeben noch gesperrt ist; wer Artikel ändern

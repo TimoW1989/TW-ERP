@@ -10,6 +10,7 @@ using TwErp.Ressourcen.Contracts;
 using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Detail;
+using TwErp.Kalkulation.Persistenz.Anfragen;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Listen;
 using TwErp.Kernel.Data.Suche;
@@ -140,6 +141,7 @@ internal static class KalkulationEndpunkte
         gespeichert.MapVersionen();
         gespeichert.MapTeile();
         gespeichert.MapRichtpreise();
+        gespeichert.MapAnfragen();
         // Änderungen am Einzelsatz: wer die Kalkulation sehen darf; Sätze/Zuschläge nur mit details.sehen.
         gespeichert.MapGet("/{id:guid}/aenderungen", Aenderungen).Berechtigung(KalkulationBerechtigungen.Sehen);
         // Staffel einer gesicherten Kalkulation: auch ohne Sätze im Browser (Vertrieb); Herstellkosten filtert der Feldfilter.
@@ -259,7 +261,8 @@ internal static class KalkulationEndpunkte
         return eintrag is null ? NichtGefunden(id) : Results.Ok(await Detail(eintrag, dienste, ct));
     }
 
-    private static async Task<IResult> Anlegen(Kalkulationsauftrag auftrag, KalkulationDbContext db, IServiceProvider dienste, Detailtechnologien technologien, CancellationToken ct)
+    /// <param name="anfrageposition">Position einer Anfrage, zu der die Kalkulation entsteht; beide werden zusammen gesichert.</param>
+    private static async Task<IResult> Anlegen(Kalkulationsauftrag auftrag, Guid? anfrageposition, KalkulationDbContext db, IServiceProvider dienste, Detailtechnologien technologien, CancellationToken ct)
     {
         var (schema, schemafehler) = await Schemabestand.FuerSichernAsync(db, auftrag?.Schema, null, ct);
         if (schemafehler is not null)
@@ -290,6 +293,13 @@ internal static class KalkulationEndpunkte
             return problem;
         }
 
+        if (anfrageposition is { } vorab && (await Kalkulationsbezug.FuerNeueAsync(db, vorab, vorbereitet!.Teil?.Artikel, dienste, ct)).Problem is { } unpassend)
+        {
+            return unpassend;
+        }
+
+        var ich = anfrageposition is null ? default : await Kalkulationsbezug.IchAsync(dienste, ct);
+
         // Laufende Nummer je Mandant aus dem Nummernkreis; der eindeutige Index bleibt als Sicherung (z. B. Kreis zurückgesetzt).
         var nummern = dienste.GetRequiredService<INummernkreise>();
         for (var versuch = 1; ; versuch++)
@@ -299,10 +309,27 @@ internal static class KalkulationEndpunkte
             var eintrag = new KalkulationEintrag { Id = Guid.CreateVersion7(), Nummer = naechste, ErstelltAm = jetzt, GeaendertAm = jetzt, Version = 1 };
             eintrag.Sichern(vorbereitet!, schema!, jetzt, Benutzer(dienste));
             db.Kalkulationen.Add(eintrag);
+            if (anfrageposition is { } id)
+            {
+                var (position, inzwischen) = await Kalkulationsbezug.FuerNeueAsync(db, id, vorbereitet!.Teil?.Artikel, dienste, ct);
+                if (inzwischen is not null)
+                {
+                    return inzwischen;
+                }
+                if (position!.Kalkulation is { } vorhanden)
+                {
+                    return AnfrageAntworten.Gesperrt($"Position {position.Position} hat inzwischen Kalkulation {vorhanden}. Bitte neu laden.");
+                }
+                Kalkulationsbezug.Anhaengen(db, position, naechste, ich);
+            }
             try
             {
                 await db.SaveChangesAsync(ct);
                 return Results.Created($"/api/kalkulation/{eintrag.Id}", await Detail(eintrag, dienste, ct));
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return AnfrageAntworten.Konflikt("Die Anfrageposition");
             }
             catch (DbUpdateException ex) when (versuch < 5 && ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
             {
@@ -339,6 +366,11 @@ internal static class KalkulationEndpunkte
         if (Versionsregeln.Aenderungshindernis(eintrag.Stand) is { } fest)
         {
             return VersionEndpunkte.Unveraenderlich(fest);
+        }
+        // Position einer Anfrage, die ein anderer bearbeitet: erst übernehmen, nie still überschreiben.
+        if (await Kalkulationsbezug.BeimSichernAsync(db, eintrag.Nummer, dienste, ct) is { } fremd)
+        {
+            return fremd;
         }
         // Ohne Angabe bleibt die Kalkulation auf ihrer Schemaversion (auch wenn sie inzwischen abgelöst ist).
         var bisher = new Schemabezug(eintrag.SchemaKennung, eintrag.SchemaVersion);
@@ -426,7 +458,9 @@ internal static class KalkulationEndpunkte
         {
             return VersionEndpunkte.Unveraenderlich(fest);
         }
-        var letzte = !await db.Kalkulationen.AnyAsync(k => k.Nummer == eintrag.Nummer && k.Id != id, ct);
+        var uebrige = await db.Kalkulationen.Where(k => k.Nummer == eintrag.Nummer && k.Id != id).Select(k => k.Status).ToListAsync(ct);
+        var letzte = uebrige.Count == 0;
+        await Kalkulationsbezug.NachziehenAsync(db, eintrag.Nummer, uebrige, ct);
 
         db.Kalkulationen.Remove(eintrag);
         try

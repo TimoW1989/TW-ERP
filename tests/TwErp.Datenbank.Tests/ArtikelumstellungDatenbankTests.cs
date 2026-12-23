@@ -76,6 +76,12 @@ public sealed class ArtikelumstellungDatenbankTests(DatenbankFixture db) : IClas
         return (dienste.BuildServiceProvider(), kontext);
     }
 
+    private static async Task<int> NachAsync(IServiceProvider dienste, Type kontext, string migration)
+    {
+        await using var scope = dienste.CreateAsyncScope();
+        return ((DbContext)scope.ServiceProvider.GetRequiredService(kontext)).Database.GetMigrations().Count(m => string.CompareOrdinal(m, migration) > 0);
+    }
+
     private static async Task WandernAsync(ServiceProvider dienste, Type kontext, string ziel)
     {
         await using var scope = dienste.CreateAsyncScope();
@@ -243,7 +249,8 @@ public sealed class ArtikelumstellungDatenbankTests(DatenbankFixture db) : IClas
             Assert.Equal(1, await Zaehle(q, """select count(*) from "{q}material".artikel where nummer = '10000004' and art = 'Hilfsstoff'"""));
             Assert.Equal(artikel, await Zaehle(q, """select count(*) from "{q}material".artikel"""));
             await WandernAsync(dienste, typeof(KernDbContext), VorBereich);
-            Assert.Equal(8, (await dienste.MigrierenAsync(markeSetzen: false)).Angewendet);
+            // Aus den Migrationen gezählt statt von Hand: sonst ändert jede neue Migration diese Zahl.
+            Assert.Equal(await NachAsync(dienste, material, VorArtikelarten) + await NachAsync(dienste, typeof(KernDbContext), VorBereich), (await dienste.MigrierenAsync(markeSetzen: false)).Angewendet);
         }
         Assert.Equal(1, await Zaehle(q, """select count(*) from "{q}material".artikel where nummer = '10000004' and art = 'Rohstoff' and vorlage = 'pulverlack'"""));
     }

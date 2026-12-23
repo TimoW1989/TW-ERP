@@ -145,6 +145,8 @@ internal sealed class KalkulationDemodaten(KalkulationDbContext db, INummernkrei
     {
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         // Kindzeilen löscht die Datenbank (ON DELETE CASCADE).
+        // Positionen gehen mit ihrer Anfrage.
+        await db.Anfragen.IgnoreQueryFilters().Where(a => a.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Kalkulationen.IgnoreQueryFilters().Where(k => k.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Schnittwerte.IgnoreQueryFilters().Where(s => s.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Richtwerte.IgnoreQueryFilters().Where(r => r.MandantNummer == mandant).ExecuteDeleteAsync(ct);

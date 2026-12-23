@@ -27,6 +27,8 @@ export interface Vorartikelzeile {
   werkstoffNummer: string | null
   /** Werkstoff wie auf der Zeichnung. */
   werkstoffText: string | null
+  oberflaecheText: string | null
+  gewichtZeichnungKg: number | null
   kundenSachnummer: string | null
   gesperrt: boolean
   sperrgrund: string | null
@@ -54,11 +56,14 @@ export interface VorartikelEingabe {
   vorlage: string
   werkstoff: string | null
   kundenSachnummer: string | null
+  oberflaeche: string | null
+  /** Laut Zeichnung. */
+  gewichtKg: number | null
 }
 /** Berichtigung: nur genannte Felder ändern sich. `werkstoffNummer` ordnet zu und lässt den Text der Zeichnung stehen. */
-export type VorartikelBerichtigung = { version: number } & Partial<Record<Exclude<keyof VorartikelEingabe, 'index'> | 'werkstoffNummer', string>>
+export type VorartikelBerichtigung = { version: number; gewichtKg?: number } & Partial<Record<Exclude<keyof VorartikelEingabe, 'index' | 'gewichtKg'> | 'werkstoffNummer', string>>
 export type Vorartikelbefund = 'Angelegt' | 'Gefunden' | 'IndexErgaenzt' | 'Reaktiviert' | 'Berichtigt'
-export type Abweichungsfeld = 'werkstoff' | 'vorlage' | 'kundenSachnummer' | 'bezeichnung'
+export type Abweichungsfeld = 'werkstoff' | 'vorlage' | 'kundenSachnummer' | 'bezeichnung' | 'oberflaeche' | 'gewicht'
 /** Angabe der Anfrage, die vom gefundenen Artikel abweicht; am Artikel hat sich dadurch nichts geändert. */
 export interface Vorartikelabweichung { feld: Abweichungsfeld; vorhanden: string | null; neu: string; wert: string; uebernehmbar: boolean }
 export interface VorartikelAntwort {
@@ -83,6 +88,15 @@ export const vorartikelUrl = (suche: string, ansicht: Vorartikelansicht, sortier
   listenUrl(`${MAT}/vorartikel`, { ansicht, suche, sortierung, seite: seite > 1 ? seite : undefined })
 export const createVorartikel = (e: VorartikelEingabe) => anfrage<VorartikelAntwort>('POST', `${MAT}/vorartikel`, e)
 export const updateVorartikel = (id: string, e: VorartikelBerichtigung) => anfrage<VorartikelAntwort>('PUT', `${MAT}/vorartikel/${id}`, e)
+/** Schon vorhandener Artikel zu Kunde und Zeichnung, bevor etwas erfasst ist; null = neue Zeichnung. */
+export interface BekannteZeichnung { artikel: string; bezeichnung: string; status: string; gesperrt: boolean; sperrgrund: string | null; vorlage: string | null; werkstoff: string | null; indizes: { index: string; status: string }[] }
+export const getBekannteZeichnung = async (kunde: string, zeichnungsnummer: string, signal?: AbortSignal): Promise<BekannteZeichnung | null> =>
+  (await anfrage<BekannteZeichnung | undefined>('GET', `${MAT}/vorartikel/bekannt?kunde=${encodeURIComponent(kunde)}&zeichnungsnummer=${encodeURIComponent(zeichnungsnummer)}`, undefined, signal)) ?? null
+/** Kennzeichen am Artikel, wenn auf der Zeichnung kein Index steht (Vertrag des Moduls Material). */
+export const INDEX_OFFEN = 'offen'
+export const istIndexOffen = (index: string | null | undefined): boolean => index?.trim().toLowerCase() === INDEX_OFFEN
+/** Der Kunde hat den Index genannt: Er ersetzt „Index offen“, auch in Anfragen und Kalkulationen. */
+export const reicheIndexAmArtikelNach = (id: string, index: string) => anfrage<Artikel>('POST', `${MAT}/vorartikel/${id}/index`, { index })
 export const archiviereVorartikel = (zeilen: readonly Pick<Vorartikelzeile, 'id' | 'version'>[]) =>
   anfrage<Archivergebnis>('POST', `${MAT}/vorartikel/archivieren`, { artikel: zeilen.map((z) => ({ id: z.id, version: z.version })) })
 export const updateArchivfrist = (archivfristMonate: number, version: number) => anfrage<void>('PUT', `${MAT}/vorartikel/einstellung`, { archivfristMonate, version })
@@ -92,30 +106,38 @@ export const gebeArtikelFrei = (id: string, version: number, index: string | nul
   anfrage<Artikel>('POST', `${MAT}/artikel/${id}/freigeben`, { version, index, indexFreigeben: index !== null })
 export const nehmeArtikelWiederAuf = (id: string, version: number) => anfrage<Artikel>('POST', `${MAT}/artikel/${id}/wiederaufnehmen`, { version })
 
-export interface VorartikelFormular { kunde: string; zeichnungsnummer: string; index: string; bezeichnung: string; vorlage: string; werkstoff: string; kundenSachnummer: string }
-export const leeresVorartikelformular = (): VorartikelFormular => ({ kunde: '', zeichnungsnummer: '', index: '', bezeichnung: '', vorlage: '', werkstoff: '', kundenSachnummer: '' })
+export interface VorartikelFormular { kunde: string; zeichnungsnummer: string; index: string; bezeichnung: string; vorlage: string; werkstoff: string; kundenSachnummer: string; oberflaeche: string; gewichtKg: string }
+export const leeresVorartikelformular = (): VorartikelFormular => ({ kunde: '', zeichnungsnummer: '', index: '', bezeichnung: '', vorlage: '', werkstoff: '', kundenSachnummer: '', oberflaeche: '', gewichtKg: '' })
 
 /** Nach dem Anlegen geht es mit dem nächsten Teil derselben Anfrage weiter: Kunde und Verfahren bleiben stehen. */
 export const naechsterVorartikel = (f: VorartikelFormular): VorartikelFormular => ({ ...leeresVorartikelformular(), kunde: f.kunde, vorlage: f.vorlage })
 
 export const vorartikelEingabe = (f: VorartikelFormular): VorartikelEingabe => ({
   kunde: f.kunde.trim(), zeichnungsnummer: f.zeichnungsnummer.trim(), index: f.index.trim(), bezeichnung: f.bezeichnung.trim(), vorlage: f.vorlage,
-  werkstoff: f.werkstoff.trim() || null, kundenSachnummer: f.kundenSachnummer.trim() || null,
+  werkstoff: f.werkstoff.trim() || null, kundenSachnummer: f.kundenSachnummer.trim() || null, oberflaeche: f.oberflaeche.trim() || null, gewichtKg: gewichtAus(f.gewichtKg) ?? null,
 })
+
+/** „1,41“ → 1.41; undefined = keine Zahl, null = leer. */
+export const gewichtAus = (text: string): number | null | undefined => {
+  const t = text.trim().replace(/\s*kg$/i, '')
+  if (!t) return null
+  return /^\d{1,3}(\.\d{3})*(,\d+)?$|^\d+(,\d+)?$/.test(t) ? Number(t.replace(/\./g, '').replace(',', '.')) : undefined
+}
 
 /** Formular zum Berichtigen, vorbelegt mit dem Stand der Zeile. */
 export const vorartikelformularAus = (z: Vorartikelzeile): VorartikelFormular => ({
   kunde: z.kunde ?? '', zeichnungsnummer: z.zeichnungsnummer ?? '', index: z.index ?? '', bezeichnung: z.bezeichnung, vorlage: z.vorlage ?? '',
-  werkstoff: z.werkstoffText ?? z.werkstoffNummer ?? '', kundenSachnummer: z.kundenSachnummer ?? '',
+  werkstoff: z.werkstoffText ?? z.werkstoffNummer ?? '', kundenSachnummer: z.kundenSachnummer ?? '', oberflaeche: z.oberflaecheText ?? '', gewichtKg: z.gewichtZeichnungKg === null ? '' : z.gewichtZeichnungKg.toLocaleString('de-DE', { maximumFractionDigits: 6 }),
 })
 
 /** Nur was sich geändert hat; null = nichts. Der Index gehört nicht dazu, ein anderer Stand ist ein neuer Index. */
 export function vorartikelBerichtigung(vorher: VorartikelFormular, f: VorartikelFormular, version: number): VorartikelBerichtigung | null {
-  const felder = (['kunde', 'zeichnungsnummer', 'bezeichnung', 'vorlage', 'werkstoff', 'kundenSachnummer'] as const).filter((k) => f[k].trim() !== vorher[k].trim())
-  return felder.length ? { version, ...Object.fromEntries(felder.map((k) => [k, f[k].trim()])) } : null
+  const felder = (['kunde', 'zeichnungsnummer', 'bezeichnung', 'vorlage', 'werkstoff', 'kundenSachnummer', 'oberflaeche'] as const).filter((k) => f[k].trim() !== vorher[k].trim())
+  const gewicht = f.gewichtKg.trim() !== vorher.gewichtKg.trim() ? gewichtAus(f.gewichtKg) : null
+  return felder.length || gewicht ? { version, ...Object.fromEntries(felder.map((k) => [k, f[k].trim()])), ...(gewicht ? { gewichtKg: gewicht } : {}) } : null
 }
 
-export const ABWEICHUNG: Readonly<Record<Abweichungsfeld, string>> = { werkstoff: 'Werkstoff', vorlage: 'Verfahren', kundenSachnummer: 'Kunden-Sachnummer', bezeichnung: 'Bezeichnung' }
+export const ABWEICHUNG: Readonly<Record<Abweichungsfeld, string>> = { werkstoff: 'Werkstoff', vorlage: 'Verfahren', kundenSachnummer: 'Kunden-Sachnummer', bezeichnung: 'Bezeichnung', oberflaeche: 'Oberfläche', gewicht: 'Gewicht laut Zeichnung' }
 
 /** Was beim Anlegen geschah, als Titel und Text einer Meldung. Ein Fund ist kein Fehler, muss aber auffallen; eine Sperre steht vorn. */
 export function befundText(a: VorartikelAntwort): { tone: 'positive' | 'information' | 'warning'; title: string; text: string } {
@@ -126,7 +148,7 @@ export function befundText(a: VorartikelAntwort): { tone: 'positive' | 'informat
 function ohneSperre(a: VorartikelAntwort): { tone: 'positive' | 'information'; title: string; text: string } {
   const mit = (text: string) => [text, ...a.hinweise].filter(Boolean).join(' ')
   switch (a.befund) {
-    case 'Angelegt': return { tone: 'positive', title: `Vorartikel ${a.artikel} angelegt.`, text: mit(`Index ${a.index} ist in Arbeit.`) }
+    case 'Angelegt': return { tone: 'positive', title: `Vorartikel ${a.artikel} angelegt.`, text: mit(istIndexOffen(a.index) ? 'Der Index ist offen; kalkulieren geht, freigeben erst mit dem nachgereichten Index.' : `Index ${a.index} ist in Arbeit.`) }
     case 'IndexErgaenzt': return { tone: 'information', title: `Zeichnung schon bekannt: Artikel ${a.artikel}.`, text: mit(`Index ${a.index} ist als neuer Index ergänzt, kein zweiter Artikel.${a.status === 'Freigegeben' ? ' Die Arbeitsvorbereitung findet ihn unter „Index offen“.' : ''}`) }
     case 'Reaktiviert': return { tone: 'information', title: `Artikel ${a.artikel} aus dem Archiv geholt.`, text: mit(`Er ist wieder Vorartikel, Index ${a.index}.`) }
     case 'Berichtigt': return { tone: 'positive', title: `Vorartikel ${a.artikel} berichtigt.`, text: mit('') }

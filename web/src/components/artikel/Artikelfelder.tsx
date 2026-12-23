@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { gebinde, metergewicht, mitGebinde, mitMetergewicht } from '../../lib/artikelanlage'
 import { suchePlatten } from '../../lib/auswahlsuche'
+import { formatNumber } from '../../lib/format'
 import {
   anzeigeEinheit,
   einheitenauswahl,
@@ -242,7 +243,7 @@ export function Artikelfeld({ name, k }: { name: Feldname; k: Feldkontext }) {
       return zeigt('kundenSachnummer') ? eingabe('kundenSachnummer', 'Kunden-Sachnummer', { mono: true, max: 40, hint: 'Nummer des Teils beim Kunden' }) : null
     case 'stueckgewichtKg':
       return zeigt('stueckgewichtKg') && ['STK', 'KG'].includes(form.basiseinheit)
-        ? eingabe('stueckgewichtKg', 'Stückgewicht', { unit: 'kg', zahl: true, pflicht: k.artikel?.status === 'Vorartikel', hint: 'Fertiggewicht; ergibt die Umrechnung Stk ↔ kg' }) : null
+        ? eingabe('stueckgewichtKg', 'Stückgewicht', { unit: 'kg', zahl: true, pflicht: k.artikel?.status === 'Vorartikel', hint: `${k.artikel?.gewichtZeichnungKg ? `Laut Zeichnung: ${formatNumber(k.artikel.gewichtZeichnungKg, 3)} kg · ` : ''}Fertiggewicht; ergibt die Umrechnung Stk ↔ kg` }) : null
     case 'gebinde': {
       const g = gebinde(form, stamm)
       const meldung = g.index >= 0 ? lesbar(fehler[`einheiten[${g.index}]`], 'Inhalt als Zahl eingeben, z. B. 25.') : undefined

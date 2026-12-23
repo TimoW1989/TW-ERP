@@ -12,7 +12,9 @@ using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Detail;
 using TwErp.Kalkulation.Persistenz;
+using TwErp.Kalkulation.Persistenz.Anfragen;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Ereignisse;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Objekte;
@@ -29,16 +31,17 @@ public sealed class KalkulationModule : IModule
 
     /// <summary>
     /// Vorgaben-Schicht; nutzt optional <c>ressourcen</c> (Arbeitsplätze und Sätze), <c>material</c> (Artikel mit Index, Werkstoff,
-    /// Zuschnittgewicht), <c>dms</c> (Dokumente) und <c>vorgang</c> (Aufgabe nach der Freigabe).
+    /// Zuschnittgewicht, Vorartikel), <c>partner</c> (Kunde der Anfrage), <c>dms</c> (Dokumente) und <c>vorgang</c> (Aufgaben).
     /// </summary>
     public ModuleManifest Manifest { get; } = new(Kennung, "Kalkulation", "0.1.0", [], KalkulationBerechtigungen.Alle, KalkulationBerechtigungen.Rollen)
     {
         Schicht = Schicht.Vorgaben,
-        Nutzt = ["dms", "material", "ressourcen", "vorgang"],
+        Nutzt = ["dms", "material", "partner", "ressourcen", "vorgang"],
         Veroeffentlicht = [typeof(KalkulationFreigegeben)],
-        Vorgangstypen = [Kalkulationsaufgaben.Vorgangstyp],
-        Automatiken = [Kalkulationsaufgaben.Definition],
-        Nummernkreise = [new(KalkulationNummernbestand.Kreis, "Kalkulationen", "{N}")],
+        Abonniert = [typeof(ArtikelindexNachgereicht)],
+        Vorgangstypen = [Kalkulationsaufgaben.Vorgangstyp, .. Anfrageaufgabe.Typen],
+        Automatiken = [Kalkulationsaufgaben.Definition, .. Anfrageaufgabe.Definitionen],
+        Nummernkreise = [new(KalkulationNummernbestand.Kreis, "Kalkulationen", "{N}"), AnfrageNummernbestand.Definition],
         Transaktionscodes =
         [
             new("KA01", "Kalkulation anlegen", KalkulationBerechtigungen.Anlegen),
@@ -46,6 +49,9 @@ public sealed class KalkulationModule : IModule
             new("KA03", "Kalkulation anzeigen", KalkulationBerechtigungen.Sehen),
             new("KA11", "Schnittwerte", KalkulationBerechtigungen.SchnittwerteSehen),
             new("KA13", "Richtpreise Material", KalkulationBerechtigungen.RichtpreisSehen),
+            new("KA21", "Anfrage anlegen", KalkulationBerechtigungen.AnfrageAendern),
+            new("KA22", "Anfrage bearbeiten", KalkulationBerechtigungen.AnfrageSehen),
+            new("KA23", "Anfrage anzeigen", KalkulationBerechtigungen.AnfrageSehen),
             new("KS01", "Kalkulationsschema anlegen", KalkulationBerechtigungen.SchemaAendern),
             new("KS02", "Kalkulationsschema ändern", KalkulationBerechtigungen.SchemaSehen),
             new("KS03", "Kalkulationsschema anzeigen", KalkulationBerechtigungen.SchemaSehen),
@@ -69,6 +75,15 @@ public sealed class KalkulationModule : IModule
         services.AddScoped<IKalkulationAuskunft, KalkulationAuskunft>();
         services.AddScoped<IAufgabenquelle, Kalkulationsaufgaben>();
         services.AddScoped<IObjektbezugAufloeser, Kalkulationsaufloeser>();
+
+        // Anfragemappe: eigener Nummernkreis, Dokumente, Aufgaben je Anlass, nachgereichter Index.
+        services.AddScoped<INummernkreisBestand, AnfrageNummernbestand>();
+        services.AddScoped<IDokumentobjekt, AnfrageDokumente>();
+        services.AddScoped<IAufgabenquelle, Rueckfrageaufgabe>();
+        services.AddScoped<IAufgabenquelle, Antwortaufgabe>();
+        services.AddScoped<IAufgabenquelle, Fristaufgabe>();
+        services.AddScoped<IAufgabenquelle, Fertigaufgabe>();
+        services.AddScoped<IEreignisbehandler<ArtikelindexNachgereicht>, IndexNachgereichtBehandler>();
 
         // Detailkalkulation: ein Baustein je Technologie (IDetailtechnologie) mit Kopffeldern, Elementen, Regeln und Tabellen.
         // Weitere (Fräsen, Sägen …) registrieren hier oder in einem eigenen Modul; Detailtechnologien sammelt alle.
@@ -171,6 +186,12 @@ public static class KalkulationBerechtigungen
     public const string SchemaSehen = "kalkulation.schema.sehen";
     public const string SchemaAendern = "kalkulation.schema.aendern";
 
+    /// <summary>Anfragen mit Positionen, Stand und Preisen sehen.</summary>
+    public const string AnfrageSehen = "kalkulation.anfrage.sehen";
+
+    /// <summary>Anfragen und Positionen erfassen, zuweisen, Rückfragen beantworten, abschließen. Stand und Kalkulation brauchen <see cref="Aendern"/>.</summary>
+    public const string AnfrageAendern = "kalkulation.anfrage.aendern";
+
     private const string Kalkulationen = "Kalkulationen";
 
     /// <summary>
@@ -195,6 +216,8 @@ public static class KalkulationBerechtigungen
     public static IReadOnlyList<Berechtigung> Alle { get; } =
     [
         new(Sehen, "Kalkulationen anzeigen und rechnen", Kalkulationen),
+        new(AnfrageSehen, "Anfragen anzeigen", "Anfragen", Voraussetzt: [Sehen]),
+        new(AnfrageAendern, "Anfragen anlegen, Positionen erfassen, zuweisen, antworten, abschließen", "Anfragen", Voraussetzt: [AnfrageSehen]),
         new(Anlegen, "Kalkulationen anlegen", Kalkulationen, Voraussetzt: [Sehen, Details]),
         new(Aendern, "Kalkulationen ändern (auch Detailkalkulation)", Kalkulationen, Voraussetzt: [Sehen, Details]),
         new(ZuschlaegeAendern, "Zuschläge und Gewinn ändern", Kalkulationen, Voraussetzt: [Sehen, Details]),
@@ -214,10 +237,10 @@ public static class KalkulationBerechtigungen
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
     {
-        [Systemrollen.Kalkulator] = [Sehen, Anlegen, Aendern, Loeschen, Freigeben, Details, Preisgrenze, RichtpreisSehen, RichtpreisAendern, ZuschlaegeAendern, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen, VorlagenAendern, SchemaSehen, SchemaAendern],
+        [Systemrollen.Kalkulator] = [Sehen, AnfrageSehen, AnfrageAendern, Anlegen, Aendern, Loeschen, Freigeben, Details, Preisgrenze, RichtpreisSehen, RichtpreisAendern, ZuschlaegeAendern, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen, VorlagenAendern, SchemaSehen, SchemaAendern],
         // Zeiten, Arbeitsgänge und Detail pflegen mit Sicht auf Kosten und Preise; Zuschläge, Freigabe, Löschen, Richtpreise und Schema beim Kalkulator.
-        [Systemrollen.Arbeitsvorbereitung] = [Sehen, Anlegen, Aendern, Details, Preisgrenze, RichtpreisSehen, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen],
-        [Systemrollen.Vertrieb] = [Sehen],
-        [Systemrollen.NurLesen] = [Sehen, SchnittwerteSehen, VorlagenSehen, SchemaSehen],
+        [Systemrollen.Arbeitsvorbereitung] = [Sehen, AnfrageSehen, AnfrageAendern, Anlegen, Aendern, Details, Preisgrenze, RichtpreisSehen, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen],
+        [Systemrollen.Vertrieb] = [Sehen, AnfrageSehen, AnfrageAendern],
+        [Systemrollen.NurLesen] = [Sehen, AnfrageSehen, SchnittwerteSehen, VorlagenSehen, SchemaSehen],
     };
 }

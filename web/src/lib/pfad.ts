@@ -8,6 +8,7 @@ export interface Pfadteil { text: string; tcode?: string; ziel?: Route }
 /** Ohne Änderungsrecht zeigt die Seite nur an: dann steht der Anzeige-Code im Pfad (MM03 statt MM02). */
 const ANZEIGE: Readonly<Record<string, { code: string; recht: string }>> = {
   KA02: { code: 'KA03', recht: 'kalkulation.kalkulation.aendern' },
+  KA22: { code: 'KA23', recht: 'kalkulation.anfrage.aendern' },
   KS02: { code: 'KS03', recht: 'kalkulation.schema.aendern' },
   MM02: { code: 'MM03', recht: 'material.artikel.aendern' },
   MSC2: { code: 'MSC3', recht: 'material.charge.aendern' },
@@ -26,6 +27,9 @@ export function seitencode(route: Route, darf: (recht: string) => boolean): stri
 function objekttext(route: Route, name: string | null): string | null {
   switch (route.page) {
     case 'kalkulation-bearbeiten': return `Nr. ${route.nummer}${route.version ? `/${route.version}` : ''}`
+    case 'anfrage': return String(route.nummer)
+    case 'anfrage-position': return `${route.nummer}, Position ${route.position}`
+    case 'anfrage-staffel': return `${route.nummer}, Staffelübersicht`
     case 'arbeitsplatz':
     case 'artikel':
     case 'vorartikel-freigeben':

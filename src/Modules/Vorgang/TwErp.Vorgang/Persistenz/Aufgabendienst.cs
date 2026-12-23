@@ -77,6 +77,23 @@ internal sealed class Aufgabendienst(VorgangDbContext db, Vorgangsvorgaben vorga
         }
     }
 
+    public async Task<int> KommentierenAsync(string typ, string schluessel, string text, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        for (var versuch = 1; ; versuch++)
+        {
+            var offene = await Offene().Where(a => a.Typ == typ && a.Objektschluessel == schluessel).ToListAsync(ct);
+            foreach (var a in offene)
+            {
+                Kommentieren(a, text.Trim()[..Math.Min(text.Trim().Length, Aufgabenregeln.KommentarMaxLaenge)]);
+            }
+            if (await SichernAsync(letzter: versuch == 5, ct))
+            {
+                return offene.Count;
+            }
+        }
+    }
+
     public async Task<IReadOnlyList<Aufgabeninfo>> OffeneAsync(string typ, IReadOnlyCollection<string> schluessel, CancellationToken ct = default) =>
         [.. (await Offene().AsNoTracking().Where(a => a.Typ == typ && schluessel.Contains(a.Objektschluessel)).OrderBy(a => a.Frist).ToListAsync(ct))
             .Select(a => new Aufgabeninfo(a.Id, a.Typ, a.Objektschluessel, a.Anlass, a.Text, a.Status, a.Rolle, a.Zustaendig, a.Frist))];
@@ -105,12 +122,17 @@ internal sealed class Aufgabendienst(VorgangDbContext db, Vorgangsvorgaben vorga
             return new();
         }
         var typ = await vorgaben.TypAsync(quelle.Typ, ct);
+        var personen = plan.Anlegen.Any(s => s.Person is not null) ? (await verzeichnis.PersonenAsync(ct)).ToDictionary(p => p.Id) : [];
         foreach (var block in plan.Anlegen.Chunk(Block))
         {
             foreach (var s in block)
             {
                 Pruefe(s.Schluessel, s.Anlass, s.Text);
-                await NeuAsync(typ, s.Schluessel, s.Anlass, s.Text, quelle.Automatik, typ.FristStunden, s.FristTag, ct);
+                var a = await NeuAsync(typ, s.Schluessel, s.Anlass, s.Text, quelle.Automatik, typ.FristStunden, s.FristTag, ct);
+                if (s.Person is { } person && personen.TryGetValue(person, out var p))
+                {
+                    (a.ZustaendigId, a.Zustaendig) = (p.Id, p.Name);
+                }
             }
             await BlockSichernAsync(ct);
         }

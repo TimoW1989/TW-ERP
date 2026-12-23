@@ -2,6 +2,7 @@
 // Objekte, keine Bezeichnungen: die holt die Startseite bei jedem Anzeigen vom Server. Damit bleiben nach dem Abmelden keine
 // Inhalte zurück, und gelöschte oder nicht mehr erlaubte Objekte verschwinden von selbst (der Server kennt oder zeigt sie nicht).
 import { getArbeitsplaetze, getKalkulationen, type Ich } from './api'
+import { getAnfragen } from './anfragen'
 import { getBetriebsmittelliste } from './betriebsmittel'
 import { darf } from './benutzer'
 import { getChargen } from './chargen'
@@ -10,14 +11,14 @@ import { getPartnerliste } from './partner'
 import { seitencode } from './pfad'
 import { berechtigungFuer, type Route } from './router'
 
-type Art = 'kalkulation-bearbeiten' | 'arbeitsplatz' | 'artikel' | 'werkstoff' | 'charge' | 'betriebsmittel' | 'partner'
+type Art = 'anfrage' | 'kalkulation-bearbeiten' | 'arbeitsplatz' | 'artikel' | 'werkstoff' | 'charge' | 'betriebsmittel' | 'partner'
 export interface Verweis { art: Art; nummer: string }
 export interface ZuletztEintrag { verweis: Verweis; route: Route; tcode: string; text: string }
 
 export const HOECHSTENS = 6
 /** Mehr merken als anzeigen: gelöschte Objekte sollen keine Lücke lassen. */
 const GEMERKT = 12
-const ARTEN: readonly Art[] = ['kalkulation-bearbeiten', 'arbeitsplatz', 'artikel', 'werkstoff', 'charge', 'betriebsmittel', 'partner']
+const ARTEN: readonly Art[] = ['anfrage', 'kalkulation-bearbeiten', 'arbeitsplatz', 'artikel', 'werkstoff', 'charge', 'betriebsmittel', 'partner']
 const schluessel = (ich: Ich) => `tw-erp.zuletzt.${ich.benutzer.id}.${ich.mandant.nummer}`
 
 type Speicher = Pick<Storage, 'getItem' | 'setItem'>
@@ -44,10 +45,11 @@ export function merke(speicher: Speicher, ich: Ich, route: Route): void {
   }
 }
 
-const routeZu = (v: Verweis): Route => (v.art === 'kalkulation-bearbeiten' ? { page: v.art, nummer: Number(v.nummer) } : { page: v.art, nummer: v.nummer })
+const routeZu = (v: Verweis): Route => (v.art === 'kalkulation-bearbeiten' || v.art === 'anfrage' ? { page: v.art, nummer: Number(v.nummer) } : { page: v.art, nummer: v.nummer })
 
 /** Nur die gemerkten Nummern, nie ganze Listen: Bezeichnungen zu höchstens zwölf Objekten je Art. */
 const namen: Readonly<Record<Art, (nummern: string[], s: AbortSignal) => Promise<{ nummer: string | number; text: string }[]>>> = {
+  anfrage: async (nummern, s) => (await getAnfragen({ nummern }, s)).zeilen.map((a) => ({ nummer: a.nummer, text: a.kunde })),
   'kalkulation-bearbeiten': async (nummern, s) => (await getKalkulationen({ nummern }, s)).zeilen.map((k) => ({ nummer: k.nummer, text: k.bezeichnung })),
   arbeitsplatz: async (nummern, s) => (await getArbeitsplaetze(s, nummern)).map((a) => ({ nummer: a.nummer, text: a.bezeichnung })),
   artikel: async (nummern, s) => (await getArtikelliste({ nummern }, s)).zeilen.map((a) => ({ nummer: a.nummer, text: a.bezeichnung })),

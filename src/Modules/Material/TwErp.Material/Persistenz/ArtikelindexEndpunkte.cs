@@ -75,7 +75,7 @@ internal static class ArtikelindexEndpunkte
         return a;
     }
 
-    private static async Task<IResult> Anlegen(Guid id, IndexEingabe e, MaterialDbContext db, CancellationToken ct)
+    private static async Task<IResult> Anlegen(Guid id, IndexEingabe e, MaterialDbContext db, HttpContext http, CancellationToken ct)
     {
         var a = await LadenAsync(db, id, ct);
         if (a is null)
@@ -100,6 +100,17 @@ internal static class ArtikelindexEndpunkte
             return Antworten.Ungueltig(Was, fehler);
         }
         var jetzt = DateTimeOffset.UtcNow;
+        if (!Zeichnungsindex.IstOffen(e.Index) && a.Indizes.Any(i => Zeichnungsindex.IstOffen(i.Index)))
+        {
+            // Fehlte der Index bisher, ist das der nachgereichte: Er ersetzt das Kennzeichen, eine zweite Zeile entsteht nicht.
+            Vorartikeldienst.IndexErsetzen(db, a, e.Index!.Trim(), e.Aenderungsgrund!.Trim(), WerkstoffEndpunkte.Leer(e.Aenderungsnotiz), e.GueltigAb);
+            var ergebnis = await SichernAsync(db, a, e.Version, jetzt, ct);
+            if (ergebnis is IStatusCodeHttpResult { StatusCode: StatusCodes.Status200OK })
+            {
+                await ArtikelindexDokumente.NachgereichtAsync(http.RequestServices, a.Nummer, e.Index!.Trim(), ct);
+            }
+            return ergebnis;
+        }
         a.Indizes.Add(new ArtikelIndexEintrag
         {
             Index = e.Index!.Trim(),
@@ -188,7 +199,7 @@ internal static class ArtikelindexEndpunkte
     internal static void MitArtikelFreigeben(MaterialDbContext db, ArtikelEintrag a, string? index)
     {
         Markieren(a);
-        var z = a.Indizes.Where(i => i.Status == Indexstatus.InArbeit && (string.IsNullOrWhiteSpace(index) || string.Equals(i.Index, index.Trim(), StringComparison.OrdinalIgnoreCase)))
+        var z = a.Indizes.Where(i => i.Status == Indexstatus.InArbeit && !Zeichnungsindex.IstOffen(i.Index) && (string.IsNullOrWhiteSpace(index) || string.Equals(i.Index, index.Trim(), StringComparison.OrdinalIgnoreCase)))
             .OrderByDescending(i => i.ErstelltAm).ThenByDescending(i => i.Index, StringComparer.Ordinal).FirstOrDefault();
         if (z is null)
         {

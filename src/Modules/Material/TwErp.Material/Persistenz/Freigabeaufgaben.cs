@@ -3,6 +3,7 @@ using TwErp.Kernel.Automatik;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Material.Contracts;
 using TwErp.Material.Domain;
 using TwErp.Vorgang.Contracts;
 
@@ -51,7 +52,7 @@ internal sealed class Freigabeaufgaben(MaterialDbContext db, TimeProvider zeit) 
         foreach (var a in vorartikel)
         {
             var fehlt = VorartikelEndpunkte.Fehlend(a, a.WerkstoffId is { } id ? werkstoffe.GetValueOrDefault(id) : null);
-            var offen = a.Indizes.Where(i => i.Status == Indexstatus.InArbeit).OrderByDescending(i => i.ErstelltAm).ThenByDescending(i => i.Index, StringComparer.Ordinal).FirstOrDefault();
+            var offen = a.Indizes.Where(i => i.Status == Indexstatus.InArbeit && !Zeichnungsindex.IstOffen(i.Index)).OrderByDescending(i => i.ErstelltAm).ThenByDescending(i => i.Index, StringComparer.Ordinal).FirstOrDefault();
             if (fehlt.Count == 0)
             {
                 soll.Add(new(a.Nummer, "freigabe", "Alle Angaben sind da und der Index ist frei. Der Vorartikel wartet auf die Freigabe zum Auftrag."));
@@ -63,7 +64,7 @@ internal sealed class Freigabeaufgaben(MaterialDbContext db, TimeProvider zeit) 
         }
 
         var indizes = await artikel.Where(a => a.Status == nameof(Artikelstatus.Freigegeben))
-            .SelectMany(a => a.Indizes.Where(i => i.Status == Indexstatus.InArbeit), (a, i) => new { a.Nummer, a.Zeichnungsindex, i.Index }).ToListAsync(ct);
+            .SelectMany(a => a.Indizes.Where(i => i.Status == Indexstatus.InArbeit && i.Index != Zeichnungsindex.Offen), (a, i) => new { a.Nummer, a.Zeichnungsindex, i.Index }).ToListAsync(ct);
         soll.AddRange(indizes.Select(i => new Aufgabensoll(i.Nummer, $"index:{i.Index}",
             $"Index {i.Index} ist in Arbeit.{(i.Zeichnungsindex is { } aktuell ? $" Bis zur Freigabe gilt Index {aktuell}." : "")}")));
         return soll;

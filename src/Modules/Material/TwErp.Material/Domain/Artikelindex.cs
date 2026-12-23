@@ -1,3 +1,5 @@
+using TwErp.Material.Contracts;
+
 namespace TwErp.Material.Domain;
 
 /// <summary>
@@ -30,6 +32,9 @@ public static class Indexregeln
     public const int IndexMaxLaenge = 10;
     public const int GrundMaxLaenge = 200;
     public const int NotizMaxLaenge = 2000;
+
+    /// <summary>Warum sich „Index offen“ nicht freigeben lässt.</summary>
+    public const string OffenMeldung = "Der Index ist offen: Er fehlt auf der Zeichnung. Erst nachreichen, dann freigeben.";
 
     /// <summary>Neuer Index „in Arbeit“: Kennung frei je Artikel (Groß-/Kleinschreibung egal), Änderungsgrund Pflicht.</summary>
     public static Dictionary<string, string> PruefeNeu(string? index, string? grund, string? notiz, IEnumerable<string> vorhandene)
@@ -72,6 +77,10 @@ public static class Indexregeln
     {
         ArgumentNullException.ThrowIfNull(alle);
         ArgumentNullException.ThrowIfNull(ziel);
+        if (Zeichnungsindex.IstOffen(ziel.Index))
+        {
+            return OffenMeldung;
+        }
         switch (ziel.Status)
         {
             case Indexstatus.Freigegeben:

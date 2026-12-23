@@ -492,3 +492,18 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Keine Verbindung frei oder vom Server abgelehnt (`53300`, `57P03`): 503 in Klartext mit `Retry-After`, nichts gesichert; andere Datenbankfehler nicht | `VerbindungenDatenbankTests` |
 | Unerwarteter Fehler: deutsche Meldung mit Kennung, kein SQL, keine Klassennamen | `VerbindungenDatenbankTests` „Unerwarteter_Fehler…“ |
 | Oberfläche wiederholt lesende Anfragen bei Überlast zweimal, schreibende nie | `api.test.ts` |
+
+## Anfragemappe (Paket A2)
+
+| Kriterium | Test |
+| --- | --- |
+| Einfügen: Trennzeichen, Überschriften, deutsche Zahlen, Anführungszeichen; Spalten erkannt und änderbar | `AnfrageTests` (mit FsCheck), `e2e/anfragen.spec.ts` |
+| Übernehmen ganz oder gar nicht, zweimal und gleichzeitig ohne Dublette, 200 Zeilen in einem Zug | `AnfrageDatenbankTests`, `Listenvorschau.test.tsx`, `e2e/anfragen.spec.ts` (40 Zeilen) |
+| „Index offen“: kalkulierbar, nicht freigebbar; nachgereichter Index ersetzt ihn überall, Dokumente ziehen mit | `AnfrageDatenbankTests`, `e2e/anfragen.spec.ts` (Mappe, MM05) |
+| Zwei Bearbeiter: fremde Position nur lesend bis zum Übernehmen, danach 409 beim anderen | `AnfrageDatenbankTests`, `e2e/anfragen.spec.ts` |
+| Export ohne Kosten, keine Formeln aus Kundentext; Rechte je Rolle | `AnfrageTests`, `AnfrageDatenbankTests` „Staffeluebersicht_und_Export…“, „Rechte_je_Rolle“ |
+| Eine Aufgabe je Anfrage und Anlass, abschaltbar | `AnfrageDatenbankTests` „Aufgaben_eine_je…“, „Nahende_Frist…“ |
+| Datei → Position nach Nummer im Namen; Mehrdeutiges und kurze Nummern nie still | `anfragen.test.ts` (mit fast-check), `e2e/anfragen.spec.ts` |
+| Bekannte Zeichnung: Preis und Alter in Mappe und MM05, neue Version statt neuer Nummer | `AnfrageDatenbankTests`, `e2e/anfragen.spec.ts` |
+| Weg mit Tasten: Strg+V, Strg+Enter, F8, Alt+↑/↓, F3 | `e2e/anfragen.spec.ts` |
+| Kein Überlauf bei 1024, 1280 und 1707 px; axe und Bilder hell/dunkel | `e2e/anfragen.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/anfragen.visual.ts` (Ansichten in `e2e/anfrage-ansichten.ts`) |

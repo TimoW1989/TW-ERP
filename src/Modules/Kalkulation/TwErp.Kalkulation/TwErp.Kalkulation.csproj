@@ -12,7 +12,9 @@
     <ProjectReference Include="..\TwErp.Kalkulation.Contracts\TwErp.Kalkulation.Contracts.csproj" />
     <!-- Artikel, Werkstoff und Zuschnittgewicht; Verwendungsnachweise für Artikel und Index. -->
     <ProjectReference Include="..\..\Material\TwErp.Material.Contracts\TwErp.Material.Contracts.csproj" />
-    <!-- Aufgabe an den Vertrieb nach der Freigabe. -->
+    <!-- Kunde der Anfrage aus dem Partnerstamm und seine Sperren. -->
+    <ProjectReference Include="..\..\Partner\TwErp.Partner.Contracts\TwErp.Partner.Contracts.csproj" />
+    <!-- Aufgaben an den Vertrieb nach der Freigabe und zu Anfragen. -->
     <ProjectReference Include="..\..\Vorgang\TwErp.Vorgang.Contracts\TwErp.Vorgang.Contracts.csproj" />
   </ItemGroup>
 

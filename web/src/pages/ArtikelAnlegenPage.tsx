@@ -64,7 +64,11 @@ import { merke } from '../lib/zuletzt'
 type Anlageroute = Extract<Route, { page: 'artikel-anlegen' | 'vorartikel-freigeben' }>
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean; zurueck?: ArtikelFormular }
 /** In der Führung folgt Neuware/Rezyklat immer der Sorte, auch am schon gesicherten Vorartikel. */
-const vorartikelformular = (a: Artikel): ArtikelFormular => ({ ...artikelformularAus(a), rezyklat: '' })
+const vorartikelformular = (a: Artikel): ArtikelFormular => {
+  const f = artikelformularAus(a)
+  // Das Gewicht steht auf der Zeichnung: vorbelegen, freigegeben wird es mit dem Artikel.
+  return { ...f, rezyklat: '', stueckgewichtKg: f.stueckgewichtKg || (a.gewichtZeichnungKg ? a.gewichtZeichnungKg.toLocaleString('de-DE', { maximumFractionDigits: 6, useGrouping: false }) : '') }
+}
 const ERSTES_FELD = 'input:not([readonly]):not([type="checkbox"]), button[role="combobox"], [data-vorlage][aria-pressed="true"], #aa-werkstoff-aendern'
 
 /**
