@@ -127,8 +127,13 @@ internal sealed class DmsDbContext(DbContextOptions<DmsDbContext> options, Daten
 
     public DbSet<DateiblockEintrag> Bloecke => Set<DateiblockEintrag>();
 
+    public DbSet<SchriftfeldvorlageEintrag> Schriftfeldvorlagen => Set<SchriftfeldvorlageEintrag>();
+
+    public DbSet<SchriftfeldbestaetigungEintrag> Schriftfeldbestaetigungen => Set<SchriftfeldbestaetigungEintrag>();
+
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {
+        modelBuilder.MitSchriftfeldvorlagen();
         modelBuilder.Entity<DateiEintrag>(d =>
         {
             d.ToTable("datei");
@@ -193,6 +198,8 @@ internal sealed class DmsDemodaten(DmsDbContext db) : IDemodaten
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         await db.Dokumente.IgnoreQueryFilters().Where(d => d.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Dateien.IgnoreQueryFilters().Where(d => d.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Schriftfeldvorlagen.IgnoreQueryFilters().Where(v => v.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Schriftfeldbestaetigungen.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         db.ChangeTracker.Clear();
         await transaktion.CommitAsync(ct);
     }

@@ -3,9 +3,11 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using TwErp.Dms.Auslesen;
 using TwErp.Dms.Contracts;
 using TwErp.Dms.Domain;
 using TwErp.Dms.Persistenz;
+using TwErp.Kernel.Automatik;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Persistenz;
@@ -25,6 +27,7 @@ public sealed class DmsModule : IModule
     public ModuleManifest Manifest { get; } = new(Kennung, "Dokumente", "0.1.0", [], DmsBerechtigungen.Alle, DmsBerechtigungen.Rollen)
     {
         Schicht = Schicht.Plattform,
+        Automatiken = [DmsAutomatiken.Auslesen],
     };
 
     public void RegisterServices(IServiceCollection services, IConfiguration configuration)
@@ -36,6 +39,11 @@ public sealed class DmsModule : IModule
         services.AddScoped<IDokumente, Dokumentauskunft>();
         services.AddScoped<Dokumentablage>();
         services.AddScoped<IDokumentablage>(sp => sp.GetRequiredService<Dokumentablage>());
+        services.AddSingleton(sp => Ausleseoptionen.Lesen(sp.GetRequiredService<IConfiguration>()));
+        services.AddSingleton<ILeseprozess, Leseprozess>();
+        services.AddSingleton<Lesespeicher>();
+        services.AddScoped<Schriftfeldvorlagen>();
+        services.AddScoped<IZeichnungsauslesung, Zeichnungsauslesung>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -45,6 +53,14 @@ public sealed class DmsModule : IModule
         api.MapGet("/stamm", (DmsOptionen optionen) => Results.Ok(new { optionen.MaxMegabyte, Dateitypen.Endungen, Arten = Enum.GetNames<Dokumentart>() })).Berechtigung(DmsBerechtigungen.Sehen);
         api.MapGroup("").ErfordertDatenbankUndMandant().MapDokumente();
     }
+}
+
+/// <summary>Automatiken des Moduls, je Mandant abschaltbar (SM36).</summary>
+internal static class DmsAutomatiken
+{
+    public static AutomatikDefinition Auslesen { get; } = new("dms.zeichnung.auslesen", "Zeichnungen auslesen",
+        "Liest Zeichnungsnummer, Index, Benennung, Werkstoff und weitere Angaben aus PDF, Scan und STEP und schlägt sie vor. Übernommen wird nur, was jemand bestätigt; aus Bestätigungen merkt sich das System die Lage des Schriftfelds je Kunde.",
+        Automatikstufe.Vorschlagen);
 }
 
 /// <summary>Berechtigungen des Moduls. Sie wirken immer nur zusammen mit dem Recht am Objekt, an dem das Dokument hängt.</summary>

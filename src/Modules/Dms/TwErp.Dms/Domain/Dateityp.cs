@@ -14,6 +14,7 @@ internal static class Dateitypen
     public const string Pdf = "application/pdf";
     public const string Png = "image/png";
     public const string Jpeg = "image/jpeg";
+    public const string Step = "model/step";
 
     /// <summary>So viele Bytes am Anfang genügen jeder Prüfung.</summary>
     public const int Pruefbereich = 4096;
@@ -28,8 +29,8 @@ internal static class Dateitypen
         [".jpeg"] = (new(Jpeg, Ansicht: true), IstJpeg),
         [".tif"] = (new("image/tiff"), IstTiff),
         [".tiff"] = (new("image/tiff"), IstTiff),
-        [".step"] = (new("model/step"), IstStep),
-        [".stp"] = (new("model/step"), IstStep),
+        [".step"] = (new(Step), IstStep),
+        [".stp"] = (new(Step), IstStep),
         [".dxf"] = (new("image/vnd.dxf"), a => a.StartsWith("AutoCAD Binary DXF"u8) || (IstText(a) && a.IndexOf("SECTION"u8) >= 0)),
         [".dwg"] = (new("image/vnd.dwg"), a => a.StartsWith("AC10"u8)),
         [".eml"] = (new("message/rfc822"), IstMail),

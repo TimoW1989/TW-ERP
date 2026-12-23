@@ -73,8 +73,13 @@ jobs:
               test "$("$out/TwErp.Host" --version)" = "$VERSION"
               # Der Betriebsdienst übernimmt neue Programmkopien nur, wenn sie genau diese Version melden.
               test "$("$out/twerp-betrieb" version)" = "$VERSION"
+              # Leseprozess: Bibliotheken, Sprachdaten und Schutz (Landlock, seccomp) laufen auf Linux.
+              "$out/twerp-auslesen" selbsttest
             fi
+            # Der Leseprozess liegt samt nativen Bibliotheken und Sprachdaten im Paket.
+            for datei in deu.traineddata eng.traineddata; do test -s "$out/auslesen/$datei"; done
             if [ "$rid" = win-x64 ]; then
+              test -s "$out/twerp-auslesen.exe" && test -s "$out/auslesen/pdfium.dll" && test -s "$out/auslesen/tesseract.exe"
               (cd "$out" && zip -qr "../../release/TW-ERP-$VERSION-$rid.zip" .)
             else
               tar -C "$out" -czf "artifacts/release/TW-ERP-$VERSION-$rid.tar.gz" .

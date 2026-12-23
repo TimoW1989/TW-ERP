@@ -1,0 +1,24 @@
+TW-ERP, Leseprozess twerp-auslesen: mitgelieferte Programme und Daten Dritter in diesem Ordner
+
+PDFium (pdfium.dll bzw. libpdfium.so)
+  Copyright The PDFium Authors, Foxit Software Inc. Lizenz: BSD-3-Clause und Apache License 2.0.
+  Enthält FreeType, libjpeg-turbo, OpenJPEG, libpng, zlib, ICU, Little CMS, AGG und abseil-cpp unter deren Lizenzen.
+  Quelltext und Lizenztexte: https://pdfium.googlesource.com/pdfium/ ; gebaut von https://github.com/bblanchon/pdfium-binaries (Apache-2.0)
+
+Tesseract OCR (tesseract.exe bzw. tesseract)
+  Copyright Google Inc. und die Tesseract-Autoren, siehe TESSERACT-AUTOREN.txt. Lizenz: Apache License 2.0.
+  Enthält Leptonica (BSD-2-Clause, Copyright Leptonica), libtiff, libpng, libjpeg-turbo, giflib, libwebp, OpenJPEG und zlib unter deren Lizenzen.
+  Quelltext: https://github.com/tesseract-ocr/tesseract ; gebaut von https://github.com/cyanfish/naps2-tesseract (Apache-2.0)
+
+Sprachdaten deu.traineddata und eng.traineddata (tessdata_fast)
+  Lizenz: Apache License 2.0. Quelle: https://github.com/tesseract-ocr/tessdata_fast
+
+BSD-Lizenz (PDFium, Leptonica): Weitergabe und Verwendung in Quell- und Binärform, mit oder ohne Änderung, sind erlaubt, wenn der
+Copyrightvermerk, diese Bedingungen und der folgende Haftungsausschluss mitgegeben werden. Die Namen der Rechteinhaber dürfen nicht ohne
+schriftliche Erlaubnis zur Werbung für abgeleitete Produkte benutzt werden.
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES ARISING IN ANY WAY OUT OF THE USE OF
+THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Der Text der Apache License 2.0 steht in LICENSE-Apache-2.0.txt.

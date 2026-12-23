@@ -17,6 +17,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Der Leseprozess wird als Programm gestartet, nicht aufgerufen. -->
+    <ProjectReference Include="..\..\src\Auslesen\TwErp.Auslesen\TwErp.Auslesen.csproj" />
     <ProjectReference Include="..\..\src\Modules\Dms\TwErp.Dms\TwErp.Dms.csproj" />
   </ItemGroup>
 

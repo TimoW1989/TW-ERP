@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Leseprozess twerp-auslesen (docs/welle3-auslesen.md): öffnet nicht vertrauenswürdige Dateien getrennt vom Host, ohne Netz und ohne
+       Schreibzugriff. Liegt im Programmordner neben TwErp.Host; der Host startet ihn je Datei neu. Kennt kein anderes TW-ERP-Projekt. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>twerp-auslesen</AssemblyName>
+    <RootNamespace>TwErp.Auslesen</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <AuslesenZiel Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</AuslesenZiel>
+    <AuslesenZiel Condition="'$(AuslesenZiel)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">win-x64</AuslesenZiel>
+    <AuslesenZiel Condition="'$(AuslesenZiel)' == ''">linux-x64</AuslesenZiel>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\Modules\Dms\TwErp.Dms\Domain\Auslesen\Rohformat.cs" Link="Rohformat.cs" />
+  </ItemGroup>
+
+  <!-- Native Programme und Sprachdaten kommen aus NuGet, aber nur die der Zielplattform; keine verwaltete Bibliothek wird referenziert. -->
+  <ItemGroup>
+    <PackageReference Include="bblanchon.PDFium.Win32" ExcludeAssets="all" PrivateAssets="all" GeneratePathProperty="true" />
+    <PackageReference Include="bblanchon.PDFium.Linux" ExcludeAssets="all" PrivateAssets="all" GeneratePathProperty="true" />
+    <PackageReference Include="NAPS2.Tesseract.Binaries" ExcludeAssets="all" PrivateAssets="all" GeneratePathProperty="true" />
+    <!-- Nur Daten: PackageDownload holt sie ohne die Programmbibliothek, von der diese Pakete abhängen. -->
+    <PackageDownload Include="TesseractOCR.Languages.German" Version="[$(SprachdatenVersion)]" />
+    <PackageDownload Include="TesseractOCR.Languages.English" Version="[$(SprachdatenVersion)]" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(AuslesenZiel)' == 'win-x64'">
+    <Content Include="$(PkgBblanchon_PDFium_Win32)\runtimes\win-x64\native\pdfium.dll" Link="auslesen\pdfium.dll" />
+    <Content Include="$(PkgNAPS2_Tesseract_Binaries)\contentFiles\_win64\tesseract.exe" Link="auslesen\tesseract.exe" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(AuslesenZiel)' == 'linux-x64'">
+    <Content Include="$(PkgBblanchon_PDFium_Linux)\runtimes\linux-x64\native\libpdfium.so" Link="auslesen\libpdfium.so" />
+    <Content Include="$(PkgNAPS2_Tesseract_Binaries)\contentFiles\_linux\tesseract" Link="auslesen\tesseract" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="$(NuGetPackageRoot)tesseractocr.languages.german\$(SprachdatenVersion)\tessdata\deu.traineddata" Link="auslesen\deu.traineddata" />
+    <Content Include="$(NuGetPackageRoot)tesseractocr.languages.english\$(SprachdatenVersion)\tessdata\eng.traineddata" Link="auslesen\eng.traineddata" />
+    <Content Include="DRITTANBIETER.txt" Link="auslesen\DRITTANBIETER.txt" />
+    <Content Include="$(PkgNAPS2_Tesseract_Binaries)\LICENSE" Link="auslesen\LICENSE-Apache-2.0.txt" />
+    <Content Include="$(PkgNAPS2_Tesseract_Binaries)\tesseract-authors.txt" Link="auslesen\TESSERACT-AUTOREN.txt" />
+    <Content Update="@(Content)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- NuGet entpackt ohne verlässliche Dateirechte; das Kopieren übernimmt sie, deshalb hier an der Quelle setzen. -->
+  <Target Name="TexterkennungAusfuehrbar" BeforeTargets="PrepareForBuild" Condition="'$(AuslesenZiel)' == 'linux-x64' and !$([MSBuild]::IsOSPlatform('Windows'))">
+    <Exec Command="chmod +x &quot;$(PkgNAPS2_Tesseract_Binaries)/contentFiles/_linux/tesseract&quot;" />
+  </Target>
+
+</Project>
