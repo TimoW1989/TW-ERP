@@ -60,8 +60,9 @@ internal sealed record RegelAusgabe(Guid Id, Zuschlagsart Art, Zuschlagsbezug Be
     string? Oberflaeche, decimal? DickeVon, decimal? DickeBis, DateOnly GueltigAb, DateOnly? GueltigBis, bool ImBeleg, string? Belegtext, string? Bemerkung, DateTimeOffset GeaendertAm, int Version);
 
 internal sealed record EinstellungEingabe(Ablaufverhalten? AbgelaufenesKundenblatt = null, bool? FreigabeDurchAndere = null, string? Basisvorgabe = null, Rundungsstufe? Rundung = null,
-    Mindermengenart? Mindermenge = null, decimal? Mindermengenpauschale = null, int Version = 0);
+    Mindermengenart? Mindermenge = null, decimal? Mindermengenpauschale = null, int? VorwarnzeitTage = null, int Version = 0);
 
+/// <param name="VorwarnzeitTage">So viele Tage vor dem Ende eines Preisblatts entsteht die Aufgabe.</param>
 /// <param name="Version">0, solange die Vorgaben ab Werk gelten.</param>
 internal sealed record EinstellungAusgabe(Ablaufverhalten AbgelaufenesKundenblatt, bool FreigabeDurchAndere, string Basisvorgabe, Rundungsstufe Rundung, Mindermengenart Mindermenge,
-    decimal? Mindermengenpauschale, int Version);
+    decimal? Mindermengenpauschale, int VorwarnzeitTage, int Version);

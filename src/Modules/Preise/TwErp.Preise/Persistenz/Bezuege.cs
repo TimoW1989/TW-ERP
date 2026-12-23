@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using TwErp.Dms.Contracts;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Objekte;
+using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
 using TwErp.Preise.Domain;
 
@@ -15,7 +17,9 @@ internal sealed class Partnerbezug(PreiseDbContext db) : IPartnerbezug
         Partnerzuordnungen.Verwendung([.. (await db.Preislisten.AsNoTracking().Where(l => l.Kunde != null && partnernummern.Contains(l.Kunde)).GroupBy(l => l.Kunde!)
             .Select(g => new { g.Key, Anzahl = g.Select(l => l.Nummer).Distinct().Count() }).ToListAsync(ct)).Select(g => (g.Key, g.Anzahl, "Preisliste", "Preislisten")),
             .. (await db.Regeln.AsNoTracking().Where(r => r.Kunde != null && partnernummern.Contains(r.Kunde)).GroupBy(r => r.Kunde!).Select(g => new { g.Key, Anzahl = g.Count() }).ToListAsync(ct))
-                .Select(g => (g.Key, g.Anzahl, "Zuschlagsregel", "Zuschlagsregeln"))]);
+                .Select(g => (g.Key, g.Anzahl, "Zuschlagsregel", "Zuschlagsregeln")),
+            .. (await db.Vereinbarungen.AsNoTracking().Where(v => partnernummern.Contains(v.Kunde)).GroupBy(v => v.Kunde).Select(g => new { g.Key, Anzahl = g.Count() }).ToListAsync(ct))
+                .Select(g => (g.Key, g.Anzahl, "Preisvereinbarung", "Preisvereinbarungen"))]);
 
     public Task<IReadOnlyList<Partnerfreitext>> FreitexteAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Partnerfreitext>>([]);
 
@@ -36,13 +40,35 @@ internal sealed class Artikelverwendung(PreiseDbContext db) : IArtikelverwendung
 
     public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> VerwendungAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default) => Task.FromResult(Keine);
 
-    public async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> BelegeAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default) =>
-        artikelnummern.Count == 0 ? Keine
-            : (await db.Preislisten.AsNoTracking().SelectMany(l => l.Zeilen.Where(z => z.Artikel != null && artikelnummern.Contains(z.Artikel)), (l, z) => new { Artikel = z.Artikel!, l.Nummer }).Distinct().ToListAsync(ct))
-                .GroupBy(x => x.Artikel, StringComparer.Ordinal)
-                .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)[.. g.Select(x => x.Nummer).Order(StringComparer.Ordinal).Select(n => $"Preisliste {n}")], StringComparer.Ordinal);
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> BelegeAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default)
+    {
+        if (artikelnummern.Count == 0)
+        {
+            return Keine;
+        }
+        var listen = await db.Preislisten.AsNoTracking().SelectMany(l => l.Zeilen.Where(z => z.Artikel != null && artikelnummern.Contains(z.Artikel)), (l, z) => new { Artikel = z.Artikel!, l.Nummer }).Distinct().ToListAsync(ct);
+        var vereinbarungen = await db.Vereinbarungen.AsNoTracking().Where(v => artikelnummern.Contains(v.Artikel)).Select(v => new { v.Artikel, v.Nummer }).ToListAsync(ct);
+        return listen.Select(x => (x.Artikel, Text: $"Preisliste {x.Nummer}")).Concat(vereinbarungen.Select(x => (x.Artikel, Text: $"Preisvereinbarung {x.Nummer}")))
+            .GroupBy(x => x.Artikel, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)[.. g.Select(x => x.Text).Order(StringComparer.Ordinal)], StringComparer.Ordinal);
+    }
 
     public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> RechnendeBelegeAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default) => Task.FromResult(Keine);
+}
+
+/// <summary>Preisliste, an der Dokumente hängen: das eingelesene Original, das unterschriebene Blatt. Schlüssel ist die Nummer ohne Version.</summary>
+internal sealed class PreislisteDokumente(PreiseDbContext db, IBerechtigungen rechte) : IDokumentobjekt
+{
+    public const string Art = Preisblattaufgaben.Objektart;
+
+    public string Modul => PreiseModule.Kennung;
+
+    public string Objektart => Art;
+
+    public async Task<Dokumentobjektinfo?> FindeAsync(string schluessel, CancellationToken ct = default) =>
+        await db.Preislisten.AnyAsync(l => l.Nummer == schluessel, ct)
+            ? new(schluessel, $"Preisliste {schluessel}", await rechte.HatAsync(PreiseBerechtigungen.ListeSehen, ct), await rechte.HatAsync(PreiseBerechtigungen.ListeAendern, ct))
+            : null;
 }
 
 /// <summary>Werkstoffe der Preisgruppen und Zuschlagsregeln, auch aus Versionen, die nicht mehr gelten: Eine alte Liste muss lesbar und als neue Version kopierbar bleiben.</summary>

@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test'
-import { zuschnitt } from './preise-ansichten'
+import { BEISPIELDATEI, zuschnitt } from './preise-ansichten'
 import { bestaetige, expect, mitDatenbank, OHNE_DB, tcodeFeld, test, waehle } from './fixtures'
 
 // Verkaufspreise (VK11–VK13, VK33). Jeder Test legt einen eigenen Kunden an; so ändert kein Kundenblatt die Preise anderer Tests. Freigegebenes lässt
@@ -18,7 +18,7 @@ async function kunde(request: APIRequestContext) {
   expect(res.status(), await res.text()).toBe(201)
   return (await res.json()) as { nummer: string; kurzname: string }
 }
-/** Entwürfe löschen, Freigegebenes zurückziehen. */
+/** Entwürfe löschen, Freigegebenes und Vereinbartes zurückziehen. */
 async function raeumeWeg(request: APIRequestContext, kundennummer: string) {
   const { zeilen } = (await (await request.get(`${L}?kunde=${kundennummer}`)).json()) as { zeilen: { id: string; stand: string }[] }
   for (const z of zeilen) {
@@ -26,6 +26,8 @@ async function raeumeWeg(request: APIRequestContext, kundennummer: string) {
     if (z.stand === 'Entwurf') await request.delete(`${L}/${z.id}?version=${version}`)
     else await request.post(`${L}/${z.id}/zurueckziehen`, { data: { version, grund: 'Testende' } })
   }
+  const vereinbart = (await (await request.get(`/api/preise/vereinbarungen?kunde=${kundennummer}`)).json()) as { zeilen: { id: string; version: number }[] }
+  for (const v of vereinbart.zeilen) await request.post(`/api/preise/vereinbarungen/${v.id}/beenden`, { data: { version: v.version, grund: 'Testende' } })
 }
 async function waehleKunde(page: Page, nummer: string) {
   await page.getByLabel('Kunde').fill(nummer)
@@ -179,6 +181,55 @@ test('VK12: Freigeben eines schon abgelaufenen Zeitraums weist darauf hin', asyn
   }
 })
 
+test('VK15: zwei Listen um 4 % anheben, Vorschau, zurücknehmen, noch einmal, freigeben', async ({ page, request }) => {
+  const k = await kunde(request)
+  try {
+    const nummern: string[] = []
+    for (const preis of [6.8, 6.2]) {
+      const res = await request.post(L, { data: { bezeichnung: `Runde ${preis}`, kunde: k.nummer, gueltigAb: inTagen(-10), zeilen: [{ werkstoff: 'PE1000', sorte: 'REIN', form: 'Platte', dickeVon: 20, dickeBis: 30, basis: 'KG', staffel: [{ abMenge: 0, preis }] }] } })
+      const l = (await res.json()) as { id: string; nummer: string; version: number }
+      expect((await request.post(`${L}/${l.id}/freigeben`, { data: { version: l.version } })).status()).toBe(200)
+      nummern.push(l.nummer)
+    }
+    await page.goto('/#/')
+    await tcodeFeld(page).fill('VK15')
+    await tcodeFeld(page).press('Enter')
+    await page.getByRole('searchbox', { name: 'Suchen' }).fill(k.nummer)
+    const vorschau = async () => {
+      await page.getByRole('checkbox', { name: 'Alle angezeigten wählen' }).check()
+      await page.getByLabel('Wert').fill('4')
+      await page.getByLabel('Gültig ab').fill(inTagen(5))
+      await page.getByLabel('Wert').press('Enter')
+      // 6,80 × 1,04 = 7,072 → 7,07.
+      await page.getByRole('button', { name: new RegExp(`^${nummern[0]}/1`) }).click()
+      const zeile = page.getByRole('table', { name: `Preise alt und neu, ${nummern[0]}` }).getByRole('row').nth(1)
+      await expect(zeile).toContainText('6,80')
+      await expect(zeile).toContainText('7,07')
+    }
+    await vorschau()
+    // Ein geänderter Wert braucht eine neue Vorschau.
+    await page.getByLabel('Wert').fill('5')
+    await expect(page.getByRole('button', { name: '2 Entwürfe anlegen' })).toHaveCount(0)
+    await vorschau()
+    await page.getByRole('button', { name: '2 Entwürfe anlegen' }).click()
+    await expect(page.getByText('2 Entwürfe angelegt.')).toBeVisible()
+    await expect(page.getByText('Entwurf 2 ist offen, erst freigeben oder löschen')).toHaveCount(2)
+    await page.getByRole('button', { name: /^Zurücknehmen/ }).first().click()
+    await bestaetige(page, '2 Entwürfe löschen?', 'Zurücknehmen')
+    await expect(page.getByText('Sammeländerung zurückgenommen.')).toBeVisible()
+    await vorschau()
+    await page.getByRole('button', { name: '2 Entwürfe anlegen' }).click()
+    await page.getByRole('button', { name: /^Freigeben/ }).first().click()
+    await bestaetige(page, '2 Entwürfe freigeben?', 'Freigeben')
+    await expect(page.getByText('2 Listen freigegeben.')).toBeVisible()
+    const preisAm = async (tag: string) => ((await (await request.post('/api/preise/auskunft', { data: { artikel: '30000001', kunde: k.nummer, menge: 1, einheit: 'KG', stichtag: tag } })).json()) as { preis: { betrag: number } }).preis.betrag
+    // Bei gleichem Beginn gewinnt die jüngere Liste: 6,20 × 1,04 = 6,448 → 6,45.
+    expect([await preisAm(inTagen(4)), await preisAm(inTagen(5))]).toEqual([6.2, 6.45])
+  } finally {
+    await raeumeWeg(request, k.nummer)
+  }
+})
+
 test.describe('mit abgelehnter Eingabe', () => {
   test.use({ expectedConsoleErrors: [/400|409/] })
 
@@ -211,6 +262,76 @@ test.describe('mit abgelehnter Eingabe', () => {
 
 test.describe('als Vertrieb', () => {
   test.use({ rolle: 'vertrieb' })
+
+  test('VK19: Preis aus einer Bestellung vereinbaren, in der Auskunft finden, am Kunden sehen, beenden', async ({ page, request }) => {
+    const k = await kunde(request)
+    try {
+      await page.goto('/#/')
+      await tcodeFeld(page).fill('VK19')
+      await tcodeFeld(page).press('Enter')
+      await page.getByRole('button', { name: 'Vereinbarung anlegen' }).click()
+      const d = page.getByRole('dialog')
+      await d.getByLabel('Kunde').fill(k.nummer)
+      await page.getByRole('option', { name: new RegExp(k.nummer) }).click()
+      await d.getByLabel('Artikel').fill('30000001')
+      await page.keyboard.press('Tab')
+      await waehle(d.getByLabel('Einheit'), 'KG')
+      await d.getByLabel('Preis Stufe 1').fill('6,10')
+      await d.getByLabel('Nummer').fill('4711')
+      // Beginn in der Vergangenheit wird vor dem Anlegen genannt.
+      await d.getByLabel('Gültig ab').fill(inTagen(-3))
+      await d.getByRole('button', { name: 'Anlegen' }).click()
+      await expect(page.getByRole('alertdialog')).toContainText('auch für Bestellungen, die seitdem eingegangen sind')
+      await bestaetige(page, 'Trotzdem anlegen?', 'Anlegen')
+      await expect(page.getByText(/^Vereinbarung V-\d{6} angelegt\.$/)).toBeVisible()
+
+      await page.goto('/#/preisauskunft')
+      await waehleKunde(page, k.nummer)
+      await frage(page, '30000001', '10')
+      await expect(preis(page)).toHaveText(/^6,10\s€$/)
+      await expect(page.getByText('Vereinbarter Preis', { exact: true }).first()).toBeVisible()
+      await page.getByRole('link', { name: /^Vereinbarung V-\d{6} aus Bestellung 4711/ }).click()
+      await expect(page.getByRole('heading', { name: /^Vereinbarter Preis V-/ })).toBeVisible()
+
+      await page.goto(`/#/partner-anzeigen/${k.nummer}`)
+      await expect(page.getByRole('region', { name: 'Preise' })).toContainText('Bestellung 4711')
+      await page.goto('/#/partner-anzeigen/100003')
+      await expect(page.getByRole('region', { name: 'Preise' })).not.toContainText('4711')
+
+      await page.goto(`/#/partner-anzeigen/${k.nummer}`)
+      await page.getByRole('region', { name: 'Preise' }).getByRole('link', { name: /^30000001/ }).click()
+      await page.getByRole('button', { name: 'Beenden' }).click()
+      await page.getByRole('dialog').getByLabel('Grund').fill('Neue Preisrunde')
+      await page.getByRole('dialog').getByRole('button', { name: 'Beenden' }).click()
+      await expect(page.getByText(/^V-\d{6} endet am /)).toBeVisible()
+    } finally {
+      await raeumeWeg(request, k.nummer)
+    }
+  })
+
+  test('CSV einlesen: Punkt klären, Fehlerzeile auslassen, Entwurf mit Original; Preise ändern darf der Vertrieb nicht', async ({ page, request }) => {
+    const k = await kunde(request)
+    try {
+      await page.goto('/#/preislisten')
+      await expect(page.getByRole('button', { name: 'Preise ändern' })).toHaveCount(0)
+      await page.getByRole('button', { name: 'Aus CSV einlesen' }).click()
+      await page.getByTestId('ve-datei').setInputFiles({ name: 'preise.csv', mimeType: 'text/csv', buffer: Buffer.from(BEISPIELDATEI) })
+      const anlegen = page.getByRole('button', { name: /^Entwurf mit/ })
+      await expect(anlegen).toBeDisabled()
+      await page.getByRole('radio', { name: /^Tausenderpunkt/ }).check()
+      await page.getByRole('checkbox', { name: 'Zeile mit Fehler auslassen' }).check()
+      await waehleKunde(page, k.nummer)
+      await expect(page.getByText('ab 1.250 kg')).toBeVisible()
+      await anlegen.click()
+      await expect(page.getByText(/^Entwurf 5\d{5}\/1 mit 2 Zeilen angelegt\.$/)).toBeVisible()
+      await expect(page.getByText('preise.csv')).toBeVisible()
+
+      await page.goto('/#/preise-aendern')
+      await expect(page.getByText('preise.liste.freigeben')).toBeVisible()
+    } finally {
+      await raeumeWeg(request, k.nummer)
+    }
+  })
 
   test('VK33: fünf Zuschnitte nacheinander, darunter eine Zwischenstärke; Regeln nur zum Lesen', async ({ page }) => {
     await page.goto('/#/preisauskunft')

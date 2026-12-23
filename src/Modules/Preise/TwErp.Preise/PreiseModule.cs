@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using TwErp.Dms.Contracts;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Nummern;
@@ -13,6 +14,7 @@ using TwErp.Material.Contracts;
 using TwErp.Preise.Contracts;
 using TwErp.Preise.Domain;
 using TwErp.Preise.Persistenz;
+using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Preise;
 
@@ -28,13 +30,19 @@ public sealed class PreiseModule : IModule
     public ModuleManifest Manifest { get; } = new(Kennung, "Preise", "0.1.0", [], PreiseBerechtigungen.Alle, PreiseBerechtigungen.Rollen)
     {
         Schicht = Schicht.Stammdaten,
-        Nutzt = ["material", "partner"],
-        Nummernkreise = [new(Listenregeln.Nummernkreis, "Preislisten", Listenregeln.Nummernformat, Listenregeln.NummerVon, Listenregeln.NummerBis)],
+        Nutzt = ["material", "partner", "dms", "vorgang"],
+        Nummernkreise = [new(Listenregeln.Nummernkreis, "Preislisten", Listenregeln.Nummernformat, Listenregeln.NummerVon, Listenregeln.NummerBis),
+            new(Vereinbarungsregeln.Nummernkreis, "Preisvereinbarungen", Vereinbarungsregeln.Nummernformat, Vereinbarungsregeln.NummerVon, Vereinbarungsregeln.NummerBis)],
+        Veroeffentlicht = [typeof(PreislisteGueltig)],
+        Vorgangstypen = [Preisblattaufgaben.Vorgangstyp],
+        Automatiken = [Preisblattaufgaben.Definition],
         Transaktionscodes =
         [
             new("VK11", "Preisliste anlegen", PreiseBerechtigungen.ListeAendern),
             new("VK12", "Preisliste ändern", PreiseBerechtigungen.ListeSehen),
             new("VK13", "Preisliste anzeigen", PreiseBerechtigungen.ListeSehen),
+            new("VK15", "Preise gemeinsam ändern", PreiseBerechtigungen.ListeFreigeben),
+            new("VK19", "Vereinbarte Preise", PreiseBerechtigungen.ListeSehen),
             new("VK33", "Preisauskunft", PreiseBerechtigungen.ListeSehen),
             new("OVK1", "Preisregeln und Zuschläge", PreiseBerechtigungen.ListeSehen),
         ],
@@ -45,6 +53,10 @@ public sealed class PreiseModule : IModule
         services.AddModulDbContext<PreiseDbContext>();
         services.AddScoped<IDemodaten, PreiseDemodaten>();
         services.AddScoped<IPreisAuskunft, PreisAuskunft>();
+        services.AddScoped<IPreisvereinbarung, Vereinbarungsdienst>();
+        services.AddScoped<IAufgabenquelle, Preisblattaufgaben>();
+        services.AddScoped<IObjektbezugAufloeser, Preislistenaufloeser>();
+        services.AddScoped<IDokumentobjekt, PreislisteDokumente>();
         services.AddScoped<INummernkreisBestand, Listennummernbestand>();
         services.AddScoped<IPartnerbezug, Partnerbezug>();
         services.AddScoped<IArtikelverwendung, Artikelverwendung>();
@@ -55,6 +67,10 @@ public sealed class PreiseModule : IModule
     {
         var gespeichert = endpoints.MapGroup("/api/preise").WithTags("Preise").MapGroup("").ErfordertDatenbankUndMandant();
         gespeichert.MapListen();
+        gespeichert.MapEinlesen();
+        gespeichert.MapSammelaenderung();
+        gespeichert.MapVereinbarungen();
+        gespeichert.MapKundenpreise();
         gespeichert.MapAuskunft();
         gespeichert.MapRegeln();
         gespeichert.MapEinstellung();
@@ -70,6 +86,7 @@ public static class PreiseBerechtigungen
     /// <summary>Freigeben und zurückziehen; ab Werk nur der Administrator, bis es eine Vertriebsleitung gibt. In PFCG zuweisbar.</summary>
     public const string ListeFreigeben = "preise.liste.freigeben";
     public const string RegelAendern = "preise.regel.aendern";
+    public const string VereinbarungAendern = PreiseRechte.VereinbarungAendern;
 
     private const string Gruppe = "Verkaufspreise";
 
@@ -77,7 +94,8 @@ public static class PreiseBerechtigungen
     [
         new(ListeSehen, "Preislisten und Preisauskunft sehen", Gruppe),
         new(ListeAendern, "Preislisten anlegen, Entwürfe ändern und löschen", Gruppe, Voraussetzt: [ListeSehen]),
-        new(ListeFreigeben, "Preislisten freigeben und zurückziehen", Gruppe, Voraussetzt: [ListeSehen]),
+        new(ListeFreigeben, "Preislisten freigeben, zurückziehen und gemeinsam ändern", Gruppe, Voraussetzt: [ListeSehen]),
+        new(VereinbarungAendern, "Preisvereinbarungen anlegen und beenden", Gruppe, Voraussetzt: [ListeSehen]),
         new(RegelAendern, "Preisregeln und Zuschläge ändern", Gruppe, Voraussetzt: [ListeSehen]),
     ];
 
@@ -85,6 +103,6 @@ public static class PreiseBerechtigungen
     {
         [Systemrollen.Kalkulator] = [ListeSehen],
         [Systemrollen.Arbeitsvorbereitung] = [ListeSehen],
-        [Systemrollen.Vertrieb] = [ListeSehen, ListeAendern],
+        [Systemrollen.Vertrieb] = [ListeSehen, ListeAendern, VereinbarungAendern],
     };
 }

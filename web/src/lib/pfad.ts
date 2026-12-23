@@ -33,6 +33,7 @@ function objekttext(route: Route, name: string | null): string | null {
     case 'anfrage-position': return `${route.nummer}, Position ${route.position}`
     case 'anfrage-staffel': return `${route.nummer}, Staffelübersicht`
     case 'angebot':
+    case 'preisliste-druck':
     case 'preisliste': return `${route.nummer}${route.version ? `/${route.version}` : ''}`
     case 'arbeitsplatz':
     case 'artikel':
@@ -40,6 +41,7 @@ function objekttext(route: Route, name: string | null): string | null {
     case 'werkstoff':
     case 'charge':
     case 'partner':
+    case 'vereinbarung':
     case 'betriebsmittel': return route.nummer
     case 'verwendung': return route.nummer ?? null
     case 'arbeitsplatz-anlegen': return 'Anlegen'

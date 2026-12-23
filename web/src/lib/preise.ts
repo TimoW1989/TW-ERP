@@ -32,6 +32,8 @@ export interface Preiseinstellung {
   abgelaufenesKundenblatt: Ablaufverhalten
   freigabeDurchAndere: boolean
   basisvorgabe: Preisbasis
+  /** So viele Tage vor dem Ende eines Kundenblatts entsteht die Aufgabe. */
+  vorwarnzeitTage: number
   rundung: Rundungsstufe
   mindermenge: Mindermengenart
   mindermengenpauschale: number | null
@@ -121,7 +123,7 @@ export interface Preisliste extends Omit<PreislisteZeile, 'zeilen'> {
   version: number
 }
 
-export type Preishinweisart = 'KundenblattAbgelaufen' | 'StandardGuenstiger' | 'Waehrung' | 'Rundung' | 'KundeErsetzt' | 'Mindestpreis' | 'Zwischenstaerke' | 'AbtragGross' | 'Plattenformat' | 'ZuschlagFehlt' | 'RezyklatVorgabe'
+export type Preishinweisart = 'KundenblattAbgelaufen' | 'StandardGuenstiger' | 'Waehrung' | 'Rundung' | 'KundeErsetzt' | 'Mindestpreis' | 'Zwischenstaerke' | 'AbtragGross' | 'Plattenformat' | 'ZuschlagFehlt' | 'RezyklatVorgabe' | 'VereinbarungGiltNicht'
 export interface Preishinweis { art: Preishinweisart; text: string; warnung: boolean }
 export interface Preisherkunft { quelle: string; liste: string; version: number; zeile: number; text: string }
 export interface Preisangabe { betrag: number; ungerundet: number; preismenge: number; einheit: string; waehrung: string; positionswert: number; gewichtKg: number | null; herkunft: Preisherkunft; mindestpreis: number | null }

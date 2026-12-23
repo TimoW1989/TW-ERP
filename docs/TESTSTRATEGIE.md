@@ -550,7 +550,7 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/ueberfuehrung.visual.ts` (Ansichten in `e2e/ueberfuehrung-ansichten.ts`) |
 | Kundenname als Text mit Vorschlägen aus dem Stamm (Artikel, Vorartikel, Kalkulation, Betriebsmittel); Teiltreffer ersetzen nie den getippten Namen; ohne Recht oder Antwort gewöhnliches Feld | `Kundenname.test.tsx`, `e2e/zusammenspiel.spec.ts` |
 
-## Verkaufspreise (`preise`, Pakete 1 und 2)
+## Verkaufspreise (`preise`, Pakete 1 bis 3)
 
 | Kriterium | Test |
 |---|---|
@@ -568,6 +568,18 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Matrix: Zeilen und Zellen sind dieselben Daten, Pfeile, F2, Einfügen aus einem Tabellenprogramm | `preismatrix.test.ts`, `Preismatrix.test.tsx`, `e2e/preise.spec.ts` |
 | Migration vom Stand von Paket 1 mit Daten: Listen bleiben, Vorgaben Cent und Auffüllen | `PreiseDatenbankTests` „Migration_vom_vorigen_Stand…“ |
 | Bedienung mit Tastatur, Konflikt, Rollen; axe und Bilder hell/dunkel, auch 1280 px | `preise.test.ts`, `PreisauskunftPage.test.tsx`, `PreisregelnPage.test.tsx`, `e2e/preise.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/preise.visual.ts` (Ansichten in `e2e/preise-ansichten.ts`) |
+
+### Vereinbarung und Pflege (Paket 3)
+
+| Kriterium | Test |
+|---|---|
+| Rang Vereinbarung → Kundenblatt → Standard, auch wenn sie teurer ist; Grenztage einschließlich; Überschneidung; anderer Index, andere Menge; keine zweite Rundung | `VereinbarungTests` (von Hand und FsCheck), `PreisePflegeDatenbankTests` „Vereinbarung_gilt_vor…“ |
+| Sammeländerung: Rundung von Hand, nichts rückwirkend, alles oder nichts, zurücknehmbar bis zur Freigabe | `SammelaenderungTests`, `PreisePflegeDatenbankTests` „Sammelaenderung…“, „Entwurf_einer…“, `e2e/preise.spec.ts` „VK15 …“ |
+| CSV: „1.250“ hält an, Fehler je Zeile, Spalten gemerkt, Original im dms | `PreisdateiTests` (von Hand und FsCheck), `PreisePflegeDatenbankTests` „Einlesen…“, `e2e/preise.spec.ts` „CSV einlesen …“ |
+| Kundenpreis ohne Recht oder beim falschen Kunden: nicht in Antwort, Suche, Aufgabe, Protokoll, Löschschutz | `PreisePflegeDatenbankTests` „Ohne_Recht…“, `PreiseHostTests` (Rollen), `e2e/preise.spec.ts` „VK19 …“ |
+| Ablauf meldet eine Aufgabe, eine Folgeversion erledigt sie | `PreisePflegeDatenbankTests` „Ablaufende…“ |
+| `IPreisvereinbarung`: alle oder keine, zweiter Aufruf legt nichts an, Recht des Benutzers | `PreisePflegeDatenbankTests` „Vertrag_legt…“ |
+| Migration vom Stand 2026.12.23 mit Daten; 200 Listen mit 50.000 Zeilen | `PreisePflegeDatenbankTests` „Migration_von…“, „Volle_Listen…“ |
 
 ## Angebote (`angebot`, Paket V und 1)
 

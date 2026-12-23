@@ -119,8 +119,9 @@ test.describe('als Vertrieb', () => {
   test.use({ rolle: 'vertrieb' })
   test('sieht die Aufgaben der Arbeitsvorbereitung nicht, „Alle Rollen“ steht nicht zur Wahl', async ({ page, request }) => {
     await page.goto('/#/aufgaben')
-    // Freigegebene Kalkulationen anderer Tests melden sich beim Vertrieb; Aufgaben der AV nie.
-    await expect(page.getByText(/Nichts zu tun\.|Preis weitergeben/).first()).toBeVisible()
+    // Das abgelaufene Kundenblatt der Demodaten meldet sich beim Vertrieb, ohne einen Preis zu nennen; Aufgaben der AV nie.
+    await expect(page.getByText(/500002 Kundenpreise Vorjahr/).first()).toBeVisible()
+    await expect(page.getByRole('main').getByText('€')).toHaveCount(0)
     await expect(page.getByText('Artikel freigeben')).toHaveCount(0)
     await page.getByLabel('Zuständig').click()
     await expect(page.getByRole('option')).toHaveCount(2)

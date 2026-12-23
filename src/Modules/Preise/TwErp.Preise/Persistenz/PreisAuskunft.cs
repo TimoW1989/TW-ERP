@@ -103,6 +103,17 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
         return fehlt is null ? ergebnis : ergebnis with { Hinweise = [new(Preishinweisart.ZuschlagFehlt, $"{fehlt} Mindestauftragswert und Zuschläge des Kunden fehlen.", true), .. ergebnis.Hinweise] };
     }
 
+    public async Task<IReadOnlyList<KundenlisteInfo>> ListenZuKundeAsync(string kunde, CancellationToken ct = default)
+    {
+        var (info, _) = await KundeAsync(kunde, ct);
+        var kunden = Nummern(info);
+        var heute = ListenEndpunkte.Heute();
+        var alle = await db.Preislisten.AsNoTracking().Where(l => l.Preisart == Preisart.Verkauf && l.Status == Listenstatus.Freigegeben && l.Kunde != null && kunden.Contains(l.Kunde)).ToListAsync(ct);
+        return [.. alle.Where(l => !alle.Exists(n => n.Nummer == l.Nummer && n.Versionsnummer > l.Versionsnummer && n.GueltigAb <= heute))
+            .OrderByDescending(l => l.GueltigAb).ThenByDescending(l => l.Nummer, StringComparer.Ordinal)
+            .Select(l => new KundenlisteInfo(l.Nummer, l.Versionsnummer, l.Bezeichnung, l.GueltigAb, l.GueltigBis, Listenregeln.Stand(l.Status, l.GueltigAb, l.GueltigBis, false, heute).ToString()))];
+    }
+
     private async Task<Preisergebnis> FindenAsync(Preisanfrage anfrage, Preisfallbasis basis, KundeInfo? kunde, CancellationToken ct)
     {
         var artikel = basis.Artikel;
@@ -118,9 +129,12 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
         var zeilen = (await db.Zeilen.AsNoTracking().Where(z => ids.Contains(z.ListeId) && (z.Artikel == nummer
                 || (z.Werkstoff == werkstoff && z.Form == form && (z.DickeVon == null || z.DickeVon <= dicke) && (z.DickeBis == null || z.DickeBis >= dicke)))).ToListAsync(ct))
             .ToLookup(z => z.ListeId);
+        // Nur die eigenen: Ohne Kunden ist die Liste leer, und niemand sieht die Vereinbarung eines anderen.
+        var vereinbart = nummer.Length == 0 || kunden.Count == 0 || anfrage.Preisart != Preisart.Verkauf ? []
+            : await db.Vereinbarungen.AsNoTracking().Where(v => kunden.Contains(v.Kunde) && v.Artikel == nummer && !v.Zurueckgezogen && v.GueltigAb <= anfrage.Stichtag).ToListAsync(ct);
         var einstellung = await EinstellungEndpunkte.LesenAsync(db, ct);
         var teuerung = artikel.Material is { } material ? Zuschlagsregeln.Finde(await RegelnAsync(kunden, ct), Zuschlagsart.Materialteuerung, kunden, material, anfrage.Stichtag) : null;
-        var ergebnis = Preisfindung.Finde(new(anfrage.Stichtag, basis.Menge, artikel, anfrage.Preismenge, kunde?.Waehrung, kunde?.Nummer), [.. koepfe.Select(l => l.ZuDomain(zeilen[l.Id]))],
+        var ergebnis = Preisfindung.Finde(new(anfrage.Stichtag, basis.Menge, artikel, anfrage.Preismenge, kunde?.Waehrung, kunde?.Nummer), [.. koepfe.Select(l => l.ZuDomain(zeilen[l.Id])), .. vereinbart.Select(v => v.ZuDomain())],
             einstellung.AbgelaufenesKundenblatt, einstellung.Rundung, teuerung);
         var text = kunde?.ErsetztFuer is { } alt ? $"Kunde {alt} ist durch {kunde.Nummer} {kunde.Kurzname} ersetzt."
             : ergebnis.Preis is { Herkunft: var h } && koepfe.Find(l => l.Nummer == h.Liste && l.Versionsnummer == h.Version) is { Kunde: { } blattkunde } blatt && blattkunde != kunde?.Nummer

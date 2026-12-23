@@ -917,9 +917,20 @@ Andere Module fragen über `IPreisAuskunft.PreisAsync`; das Ergebnis trägt Prei
 | POST | `/listen/{id}/version` | neue Version als Entwurf |
 | POST | `/listen/{id}/freigeben`, `…/zurueckziehen` | `{ version, grund? }` (`preise.liste.freigeben`) |
 | POST | `/auskunft` | `{ artikel, index?, kunde?, menge, einheit, stichtag?, preismenge?, zuschnitt? }` → Preis mit Rechenweg; `zuschnitt` = `{ laengeMm, breiteMm, staerkeMm?, ausgangsdickeMm?, teileJeZuschnitt?, werkstoff?, sorte?, farbe?, oberflaeche?, dickentoleranzMm?, kante? }` statt oder zu `artikel`; `ware` beschreibt den Zuschnitt für den Beleg; `beleg` zeigt Zuschläge und Mindermenge, als wäre es ein eigener Auftrag |
-| GET, PUT | `/einstellung`, `/einstellung/aenderungen` | Verhalten bei abgelaufenem Kundenblatt, Freigabe durch eine zweite Person, Vorgabe der Basis, Rundungsstufe, Mindermenge (Ändern: `preise.regel.aendern`) |
+| GET, POST | `/vereinbarungen?suche=&kunde=`, `/vereinbarungen/pruefen`, `/{id}/beenden`, `/{id}/aenderungen` | VK19; `pruefen` schreibt nichts (Anlegen, Beenden: `preise.vereinbarung.aendern`) |
+| GET, POST | `/sammelaenderung/auswahl`, `/vorschau[/{nummer}]`, ``, `/laeufe`, `/{id}/zuruecknehmen`, `/{id}/freigeben` | VK15, alles nur mit `preise.liste.freigeben` |
+| POST | `/listen/einlesen/vorschau`, `/listen/einlesen` | CSV prüfen (Fehler je Zeile) und als Entwurf anlegen, das Original liegt im `dms` (`preise.liste.aendern`) |
+| GET | `/kunden/{nummer}` | Preisabschnitt am Kunden: Blätter, Vereinbarungen (`preise.liste.sehen`) |
+| GET, PUT | `/einstellung`, `/einstellung/aenderungen` | Verhalten bei abgelaufenem Kundenblatt, Freigabe durch eine zweite Person, Vorgabe der Basis, Rundungsstufe, Mindermenge, Vorwarnzeit vor dem Ablauf (Ändern: `preise.regel.aendern`) |
 | GET, POST, PUT, DELETE | `/regeln[/{id}]`, `/regeln/{id}/aenderungen` | Zuschläge je Kunde und Preisgruppe (Ändern: `preise.regel.aendern`) |
 
+- **Rang:** Vereinbarung (Kunde, Artikel, Index) → Kundenblatt → Standard. Eine Vereinbarung geht auch vor, wenn sie höher ist, und wird nicht mehr gerundet; unter ihrer kleinsten Menge gilt sie nicht.
+  Bei Überschneidung gilt der spätere Beginn, dann die höhere Nummer. Verglichen wird der Tag des Bestelleingangs, Anfang und Ende einschließlich.
+- **Preis aus einem Beleg festhalten:** `IPreisvereinbarung.VorschlagenAsync` zeigt je Position das Ergebnis, `AnlegenAsync` legt alle oder keine an (eigene Transaktion, idempotent je Belegart, Nummer, Version
+  und Position). Es gilt das Recht `preise.vereinbarung.aendern` des angemeldeten Benutzers; `ZuAsync` prüft kein Recht, das tut der Aufrufer.
+- **Sammeländerung:** Die Vorschau schreibt nichts. Ausführen legt je Liste eine neue Version als Entwurf an, zurücknehmen geht, bis eine davon freigegeben ist. Beginn frühestens heute, auch noch bei der Freigabe.
+- **CSV:** Mehrdeutige Zahlen („1.250“) hält der Server an, bis der Benutzer sagt, was der Punkt bedeutet; nie still umdeuten. Die Spaltenzuordnung merkt sich das System je Kopfzeile.
+- **Neue Antwort mit Kundenpreis:** immer hinter `preise.liste.sehen`; Preise gehören nicht in Aufgabentexte, Suchtreffer, Ereignisse oder Fehlermeldungen anderer Module.
 - **Belege:** Je Position `PreisAsync`, dann `Preisergebnis.Position` mit eigener `Nr` an `BelegregelnAsync`; die Zeilen kommen fertig gerundet zurück. Bei einem Nachlass den `Positionswert` vorher ändern.
   Der Mindestauftragswert kommt vom Kunden; wer `partner.konditionen.sehen` nicht hat, darf die Zeile „Mindermengenzuschlag“ nicht sehen (der Aufrufer filtert).
 - **Zuschnitt auf dem Beleg:** `Preisergebnis.Ware` nennt Material, Endmaß, Oberfläche und Kanten; `null` heißt „nicht festgelegt“ und wird nicht ersetzt.
