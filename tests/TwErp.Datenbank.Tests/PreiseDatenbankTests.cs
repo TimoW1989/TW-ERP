@@ -421,7 +421,12 @@ public sealed class PreiseDatenbankTests(DatenbankFixture db, ITestOutputHelper 
         e = await Post(av, Auskunft, new { zuschnitt = bunt, menge = 2, kunde = "100002" });
         Assert.Equal([("Materialteuerung", 2.85m)], Zeilen(e));
         Assert.Equal(71.25m, Zahl(e["beleg"]!["summe"]));
-        Assert.DoesNotContain("150", e["beleg"]!.ToJsonString(), StringComparison.Ordinal);
+        // Der Satz 0,15 € je kg steht schon in der Zeile; sonst darf nichts auf die 150 € hinweisen.
+        Assert.Equal([("Materialteuerung", 0.15m)], e["beleg"]!["saetze"]!.AsArray().Select(x => (x!["art"]!.GetValue<string>(), Zahl(x["wert"]))));
+        Assert.Null(e["beleg"]!["mindestauftragswert"]);
+        var ohneSaetze = e["beleg"]!.DeepClone().AsObject();
+        ohneSaetze.Remove("saetze");
+        Assert.DoesNotContain("150", ohneSaetze.ToJsonString(), StringComparison.Ordinal);
 
         // Interner Hinweis: 33 Stk zu 2,976 kg = 667,92 €, 34 Stk erreichen 100 kg und kosten 627,30 €. Bei 4 Teilen je Zuschnitt braucht es 34 Zuschnitte ab 133 Teilen.
         static List<(decimal, decimal, decimal)> Vorteile(JsonNode e) => [.. e["beleg"]!["mengenvorteile"]!.AsArray().Select(v => (Zahl(v!["menge"]), Zahl(v["gesamtpreis"]), Zahl(v["ersparnis"])))];

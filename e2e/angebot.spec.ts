@@ -10,7 +10,11 @@ test.beforeEach(async ({ request }) => {
 
 const kennung = () => `VA${Date.now().toString(36).toUpperCase()}`
 const summe = (page: Page) => page.locator('.tw-vk-preis strong')
-const nummerAus = (page: Page) => /angebote\/(\d{7})/.exec(page.url())?.[1] ?? ''
+/** Die Meldung kann vor dem Wechsel der Adresse stehen; deshalb erst auf die Adresse warten. */
+const nummerAus = async (page: Page) => {
+  await page.waitForURL(/angebote\/\d{7}/)
+  return /angebote\/(\d{7})/.exec(page.url())?.[1] ?? ''
+}
 /** Summe der Positionen vor Zuschlägen; ohne Zuschlag steht nur die Summe da. */
 const ware = async (page: Page) => {
   const zeile = page.locator('.tw-va-zuschlaege > div').filter({ hasText: 'Summe der Positionen' }).locator('dd')
@@ -28,7 +32,7 @@ test('KA22 → VA22: ein Klick zum Angebot, Nachlass, Ausgeben, PDF; danach unve
     await page.goto(`/#/anfragen/${m.nummer}`)
     await page.getByRole('button', { name: 'Angebot anlegen' }).click()
     await expect(page.getByText(/^Angebot 2\d{6} angelegt\.$/)).toBeVisible()
-    const nummer = nummerAus(page)
+    const nummer = await nummerAus(page)
     // Zwei Teile und die Einmalkosten des ersten. Der Bildschirm zeigt die Summe des Servers; sie ist die Summe der Zeilen.
     await expect(page.getByLabel(/^Bezeichnung, Position/)).toHaveCount(3)
     const vorher = await ware(page)
@@ -84,7 +88,7 @@ test.describe('zwei Bearbeiter', () => {
       await page.locator('#va-anfrage').fill(String(m.nummer))
       await page.getByRole('button', { name: `Angebot anlegen zu Anfrage ${m.nummer}` }).click()
       await expect(page.getByText(/^Angebot 2\d{6} angelegt\.$/)).toBeVisible()
-      const nummer = nummerAus(page)
+      const nummer = await nummerAus(page)
 
       await page.getByLabel('Bezeichnung, Position 20').focus()
       await page.keyboard.press('Insert')

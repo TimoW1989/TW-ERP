@@ -781,30 +781,30 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
     private static bool PreisUebernehmen(PositionEintrag p, MengenzeileEintrag z, MengenzeileEingabe e, string feld, string zf, Dictionary<Guid, (decimal? Preis, decimal? Ausgang, int Preiseinheit)> vorher,
         Dictionary<string, string> fehler)
     {
-            if (!Preisrechnung.Preiseinheiten.Contains(z.Preiseinheit))
-            {
-                fehler[$"{zf}.preiseinheit"] = "1, 10, 100 oder 1.000.";
-                return false;
-            }
-            if (e.Nachlass is { } nachlass && (nachlass is <= -1000m or > 100m || decimal.Round(nachlass, 4) != nachlass || z.Grundpreis is null))
-            {
-                fehler[$"{zf}.nachlass"] = z.Grundpreis is null ? "Ohne kalkulierten Preis oder Listenpreis gibt es keinen Nachlass; bitte den Preis eingeben." : "Höchstens 100 % mit vier Nachkommastellen.";
-                return false;
-            }
-            if (e.Preis is { } preis && (preis is < 0 or > Angebotsregeln.PreisMax || decimal.Round(preis, 2) != preis))
-            {
-                fehler[$"{zf}.preis"] = preis < 0 ? "Der Preis ist kleiner als 0." : preis > Angebotsregeln.PreisMax ? "Der Preis ist zu groß." : "Der Preis hat höchstens zwei Nachkommastellen; für kleinere Preise die Preiseinheit wechseln.";
-                return false;
-            }
-            z.Nachlass = e.Nachlass is 0m ? null : e.Nachlass;
-            z.Rechnen(e.Preis);
-            if (z is { Ausgangspreis: null, Preis: not null } && p.Preisgrund is null)
-            {
-                fehler[$"{feld}.preisgrund"] = "Woher kommt der Preis? Bitte kurz angeben.";
-            }
-            // Ein kalkulierter Preis in anderer Preiseinheit oder Menge ist keine Preisänderung; ein Preis von Hand oder ein Nachlass schon.
-            var unveraendert = vorher.TryGetValue(z.Id, out var war) && war.Preis == z.Preis && war.Ausgang == z.Ausgangspreis && war.Preiseinheit == z.Preiseinheit;
-            return !unveraendert && z.Preis != z.Ausgangspreis;
+        if (!Preisrechnung.Preiseinheiten.Contains(z.Preiseinheit))
+        {
+            fehler[$"{zf}.preiseinheit"] = "1, 10, 100 oder 1.000.";
+            return false;
+        }
+        if (e.Nachlass is { } nachlass && (nachlass is <= -1000m or > 100m || decimal.Round(nachlass, 4) != nachlass || z.Grundpreis is null))
+        {
+            fehler[$"{zf}.nachlass"] = z.Grundpreis is null ? "Ohne kalkulierten Preis oder Listenpreis gibt es keinen Nachlass; bitte den Preis eingeben." : "Höchstens 100 % mit vier Nachkommastellen.";
+            return false;
+        }
+        if (e.Preis is { } preis && (preis is < 0 or > Angebotsregeln.PreisMax || decimal.Round(preis, 2) != preis))
+        {
+            fehler[$"{zf}.preis"] = preis < 0 ? "Der Preis ist kleiner als 0." : preis > Angebotsregeln.PreisMax ? "Der Preis ist zu groß." : "Der Preis hat höchstens zwei Nachkommastellen; für kleinere Preise die Preiseinheit wechseln.";
+            return false;
+        }
+        z.Nachlass = e.Nachlass is 0m ? null : e.Nachlass;
+        z.Rechnen(e.Preis);
+        if (z is { Ausgangspreis: null, Preis: not null } && p.Preisgrund is null)
+        {
+            fehler[$"{feld}.preisgrund"] = "Woher kommt der Preis? Bitte kurz angeben.";
+        }
+        // Ein kalkulierter Preis in anderer Preiseinheit oder Menge ist keine Preisänderung; ein Preis von Hand oder ein Nachlass schon.
+        var unveraendert = vorher.TryGetValue(z.Id, out var war) && war.Preis == z.Preis && war.Ausgang == z.Ausgangspreis && war.Preiseinheit == z.Preiseinheit;
+        return !unveraendert && z.Preis != z.Ausgangspreis;
     }
 
     /// <summary>Kennung → Nachkommastellen: feste Einheiten und die Zähleinheiten des Mandanten.</summary>

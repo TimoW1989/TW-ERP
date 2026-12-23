@@ -67,8 +67,9 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
   }, [nurLesen])
 
   // Jede Änderung rechnet der Server mit derselben Regel wie beim Sichern; angezeigt wird immer nur seine Antwort.
+  // Beim Sichern ruht das Rechnen: Es käme sonst mit der eben abgelösten Version an (409).
   useEffect(() => {
-    if (!a || nurLesen || !geaendert) return
+    if (!a || nurLesen || !geaendert || laeuft) return
     const ctrl = new AbortController()
     const uhr = setTimeout(() => {
       const { eingabe, fehler: hier, plaetze } = formularZuEingabe(form, a.version, true)
@@ -79,7 +80,7 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
       })
     }, RECHENPAUSE_MS)
     return () => { clearTimeout(uhr); ctrl.abort() }
-  }, [a, form, geaendert, nurLesen])
+  }, [a, form, geaendert, nurLesen, laeuft])
   const gerechnet = geaendert && !nurLesen ? vorschau : null
   const zeige = gerechnet?.antwort ?? a
   const rechnet = geaendert && !nurLesen && vorschau?.form !== form

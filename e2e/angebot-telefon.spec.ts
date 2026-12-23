@@ -10,7 +10,11 @@ test.beforeEach(async ({ request }) => {
 })
 
 const summe = (page: Page) => page.locator('.tw-vk-preis strong')
-const nummerAus = (page: Page) => /angebote\/(\d{7})/.exec(page.url())?.[1] ?? ''
+/** Die Meldung kann vor dem Wechsel der Adresse stehen; deshalb erst auf die Adresse warten. */
+const nummerAus = async (page: Page) => {
+  await page.waitForURL(/angebote\/\d{7}/)
+  return /angebote\/(\d{7})/.exec(page.url())?.[1] ?? ''
+}
 const zuschlag = (page: Page, text: string) => page.locator('.tw-va-zuschlaege > div').filter({ hasText: text }).locator('dd')
 
 async function verwirf(request: APIRequestContext, nummer: string) {
@@ -47,7 +51,7 @@ test('VK33 → VA22: Zuschnitt am Telefon in acht Eingaben und vier Klicks bis z
     await fuelle('Menge', '1')
     await klick('Ins Angebot')
     await expect(page.getByText(/^Angebot 2\d{6} angelegt\.$/)).toBeVisible()
-    nummer = nummerAus(page)
+    nummer = await nummerAus(page)
     // 1,0 × 0,625 × 0,02 m × 930 kg/m³ = 11,625 kg × 6,80 = 79,05; auf 150,00 fehlen 70,95.
     await expect(summe(page)).toHaveText(/^150,00\s€$/)
     await expect(zuschlag(page, 'Summe der Positionen')).toHaveText('79,05')
@@ -73,7 +77,7 @@ test('VK33: ohne Kunden fragt der Knopf nur nach dem Namen; VA22 ordnet den Stam
     await page.getByRole('alertdialog').getByLabel('Kunde').fill('Anrufer GmbH')
     await page.keyboard.press('Enter')
     await expect(page.getByRole('heading', { name: /Anrufer GmbH$/ })).toBeVisible()
-    nummer = nummerAus(page)
+    nummer = await nummerAus(page)
     await expect(summe(page)).toHaveText(/^145,00\s€$/)
     await page.getByLabel('Kunde zuordnen').fill('100002')
     await page.getByRole('option', { name: /100002/ }).click()
@@ -92,7 +96,7 @@ test('VA21 → VA22: ohne Anfrage, Mengenhinweis mit einem Klick, ein Nachlass f
     await page.getByRole('option', { name: /100002/ }).click()
     await page.getByRole('button', { name: 'Ohne Anfrage anlegen' }).click()
     await expect(page.getByText(/^Angebot 2\d{6} angelegt\.$/)).toBeVisible()
-    nummer = nummerAus(page)
+    nummer = await nummerAus(page)
     await page.getByRole('button', { name: 'Zuschnitt', exact: true }).click()
     const neu = 'neue Position 1'
     await expect(page.getByLabel(`Menge, ${neu}`)).toBeFocused()
@@ -121,6 +125,13 @@ test('VA21 → VA22: ohne Anfrage, Mengenhinweis mit einem Klick, ein Nachlass f
     await expect(page.locator('.tw-va-zeilen')).toContainText('1.183,68')
     await page.getByLabel(`Nachlass in Prozent, ${neu}, Menge 2`).fill('10')
     await expect(page.getByLabel(`Nachlass in Prozent für alle Mengen, ${neu}`)).toHaveValue('')
+    // Sofort sichern, die Antwort kommt spät: Währenddessen darf nichts mit der alten Version gerechnet werden (sonst 409 in der Konsole).
+    await page.route(`**${VA}/*`, async (route) => {
+      if (route.request().method() !== 'PUT') return route.fallback()
+      const antwort = await route.fetch()
+      await new Promise((r) => setTimeout(r, 1500))
+      await route.fulfill({ response: antwort })
+    })
     await page.keyboard.press('Control+s')
     await expect(page.getByText(`Entwurf ${nummer}/1 gesichert.`)).toBeVisible()
     await expect(page.getByLabel('Nachlass in Prozent, Position 10, Menge 2')).toHaveValue('10')
@@ -133,7 +144,8 @@ test('VA22: Zeichnungsteil, Zuschnitt und Alternative; Bildschirm, Server und PD
     await page.goto(`/#/anfragen/${m.nummer}`)
     await page.getByRole('button', { name: 'Angebot anlegen' }).click()
     await expect(page.getByText(/^Angebot 2\d{6} angelegt\.$/)).toBeVisible()
-    const nummer = nummerAus(page)
+    const nummer = await nummerAus(page)
+    await expect(page.getByLabel(/^Bezeichnung, Position/)).toHaveCount(2)
     const teil = (await page.locator('.tw-va-zeilen td:nth-child(9) strong').allTextContents()).reduce((s, x) => s + euro(x), 0)
 
     await page.getByRole('button', { name: 'Zuschnitt', exact: true }).click()

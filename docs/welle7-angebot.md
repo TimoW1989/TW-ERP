@@ -49,6 +49,7 @@ Eine Migration `Zuschnitt` (Spalten an `position`, `preisstand` an `mengenzeile`
 
 - `OMB1` hatte keinen Hilfetext; beim Zusammenführen von Belegangaben und Leitungsübersicht war `npm test` deshalb rot. Ergänzt.
 - Werte des Mindestauftragswerts wirken jetzt auch auf Angebote aus Zeichnungsteilen: Ein kleines Teileangebot wird aufgefüllt. Vor dem Ausgeben eines alten Entwurfs nennt ein Hinweis die Änderung.
+- Sichern direkt nach einer Eingabe rechnete noch einmal mit der eben abgelösten Version (409 in der Konsole, ohne Folge für die Werte). Beim Sichern ruht das Rechnen jetzt.
 
 ## Nicht gebaut
 
