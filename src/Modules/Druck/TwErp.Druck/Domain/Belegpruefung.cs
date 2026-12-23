@@ -28,9 +28,9 @@ internal static class Belegpruefung
         Wenn(string.IsNullOrWhiteSpace(b.Nummer) || b.Nummer.Length > 40, "Die Belegnummer fehlt oder hat mehr als 40 Zeichen.");
         Wenn(b.Version is < 1 or > 9999, "Die Version des Belegs ist ungültig.");
         Wenn(b.Waehrung is not { Length: 3 } || !b.Waehrung.All(char.IsAsciiLetterUpper), "Die Währung ist keine dreistellige ISO-Kennung.");
-        Wenn(b.Anschrift.All(string.IsNullOrWhiteSpace) && b.Zustand == Belegzustand.Endgueltig, "Die Anschrift des Empfängers fehlt.");
         Wenn(b.Anschrift.Count > MaxAnschrift || b.Anschrift.Any(ZuLang), $"Die Anschrift hat mehr als {MaxAnschrift} Zeilen oder eine Zeile über {MaxZeile} Zeichen.");
         Wenn(b.Bezug.Count > 12 || b.Bezug.Any(a => a.Bezeichnung.Length > 60 || ZuLang(a.Wert)), "Mehr als 12 Bezugsangaben oder eine zu lange Angabe.");
+        Wenn(b.Pflichtangaben.Any(p => ZuLang(p.Wert)) || b.Pflichtangaben.Select(p => p.Art).Distinct().Count() != b.Pflichtangaben.Count, $"Eine Pflichtangabe kommt doppelt vor oder hat mehr als {MaxZeile} Zeichen.");
         Wenn(b.Kopftext?.Length > MaxText || b.Fusstext?.Length > MaxText, $"Kopf- und Fußtext haben höchstens {MaxText} Zeichen.");
         Wenn(b.Positionen.Count == 0, "Der Beleg hat keine Position.");
         Wenn(b.Positionen.Count > MaxPositionen, $"Der Beleg hat mehr als {MaxPositionen} Positionen.");
@@ -43,8 +43,16 @@ internal static class Belegpruefung
             Wenn(p.Unterzeilen.Count > MaxListe || p.Unterzeilen.Any(u => u.Length > MaxText), pos + "Zu viele oder zu lange Unterzeilen.");
             Wenn(p.Mengen.Count > MaxListe, pos + $"Mehr als {MaxListe} Mengenzeilen.");
             Wenn(p.Art == Positionsart.Alternative && string.IsNullOrWhiteSpace(p.AlternativeZu), pos + "Zur Alternative fehlt die Position.");
+            if (p.Zuschnitt is { } z)
+            {
+                Wenn(z.LaengeMm <= 0 || z.BreiteMm <= 0 || z.DickeMm <= 0, pos + "Länge, Breite und Dicke des Zuschnitts sind nicht größer als 0.");
+                Wenn(z.DickentoleranzMm <= 0 || z.FlaecheM2 <= 0 || z.GewichtKg <= 0, pos + "Dickentoleranz, Fläche und Gewicht des Zuschnitts sind größer als 0 oder leer.");
+                Wenn(new[] { z.Material, z.Oberflaeche, z.Kanten }.OfType<string>().Any(ZuLang), pos + "Eine Angabe zum Zuschnitt ist zu lang.");
+            }
             foreach (var m in p.Mengen)
             {
+                Wenn(m.Stueck <= 0, pos + "Die Stückzahl ist nicht größer als 0.");
+                Wenn(m.Menge.Einheit == "M2" && m.Stueck * p.Zuschnitt?.FlaecheM2 is { } flaeche && Math.Abs(flaeche - m.Menge.Wert) > 0.01m, pos + "Die Menge ist nicht Stückzahl mal Fläche je Stück.");
                 Wenn(m.Lieferzeit is { } l && ZuLang(l), pos + "Die Lieferzeit ist zu lang.");
                 Wenn(m.Menge.Wert <= 0, pos + "Die Menge ist nicht größer als 0.");
                 Wenn(m.Preis.Preismenge <= 0, pos + "Die Preismenge ist nicht größer als 0.");

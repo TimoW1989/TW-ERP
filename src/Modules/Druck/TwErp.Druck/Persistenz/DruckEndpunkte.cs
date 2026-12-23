@@ -41,6 +41,18 @@ internal static class DruckEndpunkte
     public static object Stamm() => new
     {
         Belegarten = Enum.GetValues<Belegart>().Select(a => new { Wert = a.ToString(), Text = Belegaufbau.Art(a, Belegsprache.De) }),
+        Rechtsformen = Rechtsformregel.Alle.Select(r => new
+        {
+            Wert = r.Form,
+            r.Text,
+            r.Grundlage,
+            r.Hinweis,
+            r.Register,
+            r.MitKomplementaerin,
+            r.Funktionen,
+            Pflichtfelder = Pruefliste.Punkte.Where(p => p is { Stufe: Pruefstufe.Pflicht, Belegarten: null, Feld: not null } && p.Rechtsformen?.Invoke(r) != false).Select(p => p.Feld).Distinct(),
+        }),
+        Funktionen = Enum.GetValues<Funktion>().Select(f => new { Wert = f, Text = f.Text() }),
         Platzhalter = Platzhalter.Alle,
         Logo = new { Logoleser.MaxBytes, Logoleser.MaxKante },
     };
@@ -52,7 +64,7 @@ internal static class DruckEndpunkte
     {
         var b = await db.Briefkoepfe.AsNoTracking().FirstOrDefaultAsync(ct);
         var logo = await db.Logos.AsNoTracking().Select(l => new LogoAusgabe(l.Dateiname, l.Breite, l.Hoehe, l.Pruefsumme, l.Version)).FirstOrDefaultAsync(ct);
-        return new(b?.Firma ?? "", b?.Absenderzeile, b?.Kopfzeilen, b?.Fuss ?? new string?[Briefkopfregeln.Fussspalten], b?.FussEn ?? new string?[Briefkopfregeln.Fussspalten], logo, b?.Version ?? 0);
+        return new(b?.Absenderzeile, b?.Kopfzeilen, b?.Zusatz, b?.ZusatzEn, b?.ZusatzPruefen ?? false, logo, b?.Version ?? 0);
     }
 
     private static async Task<IResult> BriefkopfSichern(BriefkopfEingabe e, DruckDbContext db, CancellationToken ct)
@@ -77,19 +89,14 @@ internal static class DruckEndpunkte
         {
             Antworten.NaechsteVersion(db, b, e.Version);
         }
-        b.Firma = e.Firma!.Trim();
         b.Absenderzeile = Briefkopfregeln.Leer(e.Absenderzeile);
         b.Kopfzeilen = Briefkopfregeln.Leer(e.Kopfzeilen);
-        (b.Fuss1, b.Fuss2, b.Fuss3, b.Fuss4) = Spalten(e.Fuss);
-        (b.FussEn1, b.FussEn2, b.FussEn3, b.FussEn4) = Spalten(e.FussEn);
+        b.Zusatz = Briefkopfregeln.Leer(e.Zusatz);
+        b.ZusatzEn = Briefkopfregeln.Leer(e.ZusatzEn);
+        // Der Hinweis entsteht nur bei der Übernahme alter Freitexte; hier lässt er sich nur erledigen.
+        b.ZusatzPruefen = b.ZusatzPruefen && e.ZusatzPruefen;
         b.GeaendertAm = jetzt;
         return await SichernAsync(db, WasKopf, ct) ?? Results.Ok(await BriefkopfAsync(db, ct));
-    }
-
-    private static (string?, string?, string?, string?) Spalten(IReadOnlyList<string?>? s)
-    {
-        string? Spalte(int i) => Briefkopfregeln.Leer(s?.ElementAtOrDefault(i));
-        return (Spalte(0), Spalte(1), Spalte(2), Spalte(3));
     }
 
     private static Dictionary<string, string> Pruefe(BriefkopfEingabe e)
@@ -102,26 +109,15 @@ internal static class DruckEndpunkte
                 fehler[name] = meldung;
             }
         }
-        Feld("firma", Briefkopfregeln.Leer(e.Firma) is null ? "Der Name der Firma fehlt." : Briefkopfregeln.Pruefe(e.Firma, Briefkopfregeln.FirmaMaxLaenge, 1));
         Feld("absenderzeile", Briefkopfregeln.Pruefe(e.Absenderzeile, Briefkopfregeln.AbsenderMaxLaenge, 1));
         Feld("kopfzeilen", Briefkopfregeln.Pruefe(e.Kopfzeilen, Briefkopfregeln.KopfMaxLaenge, Briefkopfregeln.KopfMaxZeilen));
-        foreach (var (name, spalten) in new[] { ("fuss", e.Fuss), ("fussEn", e.FussEn) })
-        {
-            if (spalten?.Count > Briefkopfregeln.Fussspalten)
-            {
-                fehler[name] = $"Höchstens {Briefkopfregeln.Fussspalten} Spalten.";
-                continue;
-            }
-            for (var i = 0; i < (spalten?.Count ?? 0); i++)
-            {
-                Feld($"{name}{i + 1}", Briefkopfregeln.Pruefe(spalten![i], Briefkopfregeln.FussMaxLaenge, Briefkopfregeln.FussMaxZeilen));
-            }
-        }
+        Feld("zusatz", Briefkopfregeln.Pruefe(e.Zusatz, Briefkopfregeln.ZusatzMaxLaenge, Briefkopfregeln.ZusatzMaxZeilen));
+        Feld("zusatzEn", Briefkopfregeln.Pruefe(e.ZusatzEn, Briefkopfregeln.ZusatzMaxLaenge, Briefkopfregeln.ZusatzMaxZeilen));
         return fehler;
     }
 
     /// <summary>Zwei legen gleichzeitig den ersten Satz an: der zweite bekommt den üblichen Konflikt.</summary>
-    private static async Task<IResult?> SichernAsync(DruckDbContext db, string was, CancellationToken ct)
+    public static async Task<IResult?> SichernAsync(DruckDbContext db, string was, CancellationToken ct)
     {
         try
         {
@@ -329,14 +325,19 @@ internal static class DruckEndpunkte
 
     // ---- Muster ----
 
-    /// <summary>Muster mit dem gesicherten Briefkopf und den Vorgabetexten; wird nie abgelegt.</summary>
-    private static async Task<IResult> Muster(Belegsprache? sprache, Musterumfang? umfang, IBelegdruck druck, IBelegtexte texte, CancellationToken ct)
+    /// <summary>Muster mit den gesicherten Firmendaten und den Vorgabetexten; wird nie abgelegt.</summary>
+    private static async Task<IResult> Muster(Belegsprache? sprache, Musterumfang? umfang, Belegart? belegart, IBelegdruck druck, IBelegtexte texte, CancellationToken ct)
     {
         var s = sprache ?? Belegsprache.De;
-        async Task<string?> Vorgabe(Textplatz platz) => (await texte.PassendeAsync(Belegart.Angebot, platz, s, null, Musterbeleg.Werte, ct)).FirstOrDefault(t => t.Vorgabe)?.Text;
-        var ergebnis = await druck.ErzeugenAsync(Musterbeleg.Erzeugen(umfang ?? Musterumfang.Kurz, s, await Vorgabe(Textplatz.Kopf), await Vorgabe(Textplatz.Fuss)), ct);
+        var art = belegart ?? Belegart.Angebot;
+        if (!Enum.IsDefined(art) || !Enum.IsDefined(s) || umfang is { } u && !Enum.IsDefined(u))
+        {
+            return Antworten.Ungueltig("Muster", new Dictionary<string, string> { ["belegart"] = "Belegart, Sprache oder Umfang gibt es nicht." });
+        }
+        async Task<string?> Vorgabe(Textplatz platz) => (await texte.PassendeAsync(art, platz, s, null, Musterbeleg.Werte, ct)).FirstOrDefault(t => t.Vorgabe)?.Text;
+        var ergebnis = await druck.ErzeugenAsync(Musterbeleg.Erzeugen(umfang ?? Musterumfang.Kurz, s, await Vorgabe(Textplatz.Kopf), await Vorgabe(Textplatz.Fuss), art), ct);
         return ergebnis.Pdf is { } pdf
-            ? new Dateiantwort(pdf, "application/pdf", "Muster.pdf")
+            ? new Dateiantwort(pdf, "application/pdf", ergebnis.Dateiname!)
             : Results.Problem(title: "Muster nicht möglich", detail: string.Join(" ", ergebnis.Fehler), statusCode: StatusCodes.Status400BadRequest);
     }
 }
@@ -360,9 +361,10 @@ internal sealed class Dateiantwort(byte[] inhalt, string inhaltstyp, string date
     }
 }
 
-internal sealed record BriefkopfEingabe(string? Firma, string? Absenderzeile, string? Kopfzeilen, IReadOnlyList<string?>? Fuss, IReadOnlyList<string?>? FussEn, int Version);
+internal sealed record BriefkopfEingabe(string? Absenderzeile, string? Kopfzeilen, string? Zusatz, string? ZusatzEn, bool ZusatzPruefen, int Version);
 
-internal sealed record BriefkopfAusgabe(string Firma, string? Absenderzeile, string? Kopfzeilen, IReadOnlyList<string?> Fuss, IReadOnlyList<string?> FussEn, LogoAusgabe? Logo, int Version);
+/// <param name="ZusatzPruefen">Der Zusatz stammt aus dem früheren freien Seitenfuß und wurde noch nicht geprüft.</param>
+internal sealed record BriefkopfAusgabe(string? Absenderzeile, string? Kopfzeilen, string? Zusatz, string? ZusatzEn, bool ZusatzPruefen, LogoAusgabe? Logo, int Version);
 
 internal sealed record LogoAusgabe(string Dateiname, int Breite, int Hoehe, string Pruefsumme, int Version);
 

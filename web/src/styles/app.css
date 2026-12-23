@@ -1310,6 +1310,20 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-bv-raster summary { margin-bottom: var(--space-2); }
 .tw-table td.tw-bv-text { min-width: 280px; padding-block: var(--space-1); white-space: pre-line; overflow-wrap: anywhere; }
 
+/* ---------- Firmendaten (OX02) ---------- */
+.tw-fd-form { display: flex; flex-direction: column; gap: var(--space-5); }
+.tw-fd-form legend { padding: 0; margin-bottom: var(--space-2); }
+.tw-fd-form .tw-fieldset { gap: var(--space-3); min-width: 0; }
+.tw-fd-person { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--space-3); align-items: start; }
+.tw-fd-person > .tw-btn { margin-top: calc(var(--text-caption-line) + var(--space-1)); }
+.tw-fd-liste { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.tw-fd-liste li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+.tw-fd-liste li > span:first-child { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.tw-fd-seite { display: flex; flex-direction: column; gap: var(--space-3); }
+.tw-fd-seite p { margin: 0; }
+.tw-fd-belegarten { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-1) var(--space-3); }
+@media (max-width: 700px) { .tw-fd-person { grid-template-columns: minmax(0, 1fr); } .tw-fd-person > .tw-btn { margin-top: 0; justify-self: start; } }
+
 /* Teile einer Baugruppe, Kostenbaustein */
 .tw-ut-tabelle { min-width: 620px; }
 .tw-ut-status { width: 112px; }

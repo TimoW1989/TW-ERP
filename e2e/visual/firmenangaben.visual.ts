@@ -1,0 +1,19 @@
+import { expect, mitDatenbank, OHNE_DB, test } from '../fixtures'
+import { FIRMENDATENANSICHTEN } from '../firmenangaben-ansichten'
+
+// Visuelle Regression Firmendaten (OX02) in Hell und Dunkel; vorher Demomandant zurücksetzen. Die Belege selbst prüfen die Tests des Moduls.
+test.beforeAll(async ({ request }) => {
+  if (await mitDatenbank(request)) expect((await request.post('/api/system/demo/zuruecksetzen')).status()).toBe(200)
+})
+
+for (const theme of ['light', 'dark'] as const) {
+  for (const a of FIRMENDATENANSICHTEN) {
+    test(`Firmendaten ${a.name} ${theme}`, async ({ page, request }) => {
+      test.skip(!(await mitDatenbank(request)), OHNE_DB)
+      await a.open(page, theme)
+      await page.waitForLoadState('networkidle')
+      await page.evaluate(() => document.fonts.ready)
+      await expect(page).toHaveScreenshot(`firmenangaben-${a.name}-${theme}.png`)
+    })
+  }
+}

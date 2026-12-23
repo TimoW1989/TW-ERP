@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Druck.Contracts;
+using TwErp.Druck.Domain;
 using TwErp.Druck.Persistenz;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Modules;
@@ -14,7 +15,7 @@ using TwErp.Kernel.Sicherheit;
 namespace TwErp.Druck;
 
 /// <summary>
-/// Belegdienst (docs/konzepte/angebot.md, Abschnitt 8): macht aus einem neutralen Beleg ein PDF mit dem Briefkopf des Mandanten und hält die
+/// Belegdienst (docs/konzepte/angebot.md, Abschnitt 8): macht aus einem neutralen Beleg ein PDF mit den Firmendaten des Mandanten und hält die
 /// Textbausteine. Plattformmodul: Es kennt weder Fachmodule noch die Ablage der Dokumente.
 /// </summary>
 public sealed class DruckModule : IModule
@@ -25,7 +26,7 @@ public sealed class DruckModule : IModule
     public ModuleManifest Manifest { get; } = new(Kennung, "Belegdruck", "0.1.0", [], DruckBerechtigungen.Alle, new Dictionary<string, IReadOnlyList<string>>())
     {
         Schicht = Schicht.Plattform,
-        Transaktionscodes = [new("OVT1", "Briefkopf und Textbausteine", DruckBerechtigungen.VorlageAendern)],
+        Transaktionscodes = [new(Pruefliste.Tcode, "Firmendaten", DruckBerechtigungen.VorlageAendern), new("OVT1", "Briefkopf und Textbausteine", DruckBerechtigungen.VorlageAendern)],
     };
 
     public void RegisterServices(IServiceCollection services, IConfiguration configuration)
@@ -42,6 +43,7 @@ public sealed class DruckModule : IModule
         var api = endpoints.MapGroup("/api/druck").WithTags("Belegdruck");
         api.MapGet("/stamm", () => Results.Ok(DruckEndpunkte.Stamm())).Berechtigung(DruckBerechtigungen.VorlageAendern);
         api.MapGroup("").ErfordertDatenbankUndMandant().MapDruck();
+        api.MapGroup("").ErfordertDatenbankUndMandant().MapFirmendaten();
     }
 }
 
@@ -50,8 +52,12 @@ public static class DruckBerechtigungen
 {
     public const string VorlageAendern = "druck.vorlage.aendern";
 
+    /// <summary>Eine falsche IBAN lenkt Zahlungen um, deshalb ein eigenes Recht.</summary>
+    public const string BankverbindungAendern = "druck.bankverbindung.aendern";
+
     public static IReadOnlyList<Berechtigung> Alle { get; } =
     [
-        new(VorlageAendern, "Briefkopf und Textbausteine der Belege pflegen (OVT1)", "Belege"),
+        new(VorlageAendern, "Firmendaten, Briefkopf und Textbausteine der Belege pflegen (OX02, OVT1)", "Belege"),
+        new(BankverbindungAendern, "Eigene Bankverbindungen ändern (OX02)", "Belege", Voraussetzt: [VorlageAendern]),
     ];
 }

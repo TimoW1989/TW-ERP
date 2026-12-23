@@ -69,6 +69,7 @@ const SYSTEM: Kachel[] = [
   { title: 'Rollen', sub: 'Berechtigungen bündeln', tcode: 'PFCG', route: { page: 'rollen' } },
   { title: 'Mandanten', sub: 'Mandanten anlegen, umbenennen, sperren', tcode: 'SCC4', route: { page: 'mandanten' } },
   { title: 'Nummernkreise', sub: 'Bereiche und freie Nummern', tcode: 'SNRO', route: { page: 'nummernkreise' } },
+  { title: 'Firmendaten', sub: 'Pflichtangaben und Bankverbindungen der Belege', tcode: 'OX02', route: { page: 'firmendaten' } },
   { title: 'Belegvorlagen', sub: 'Briefkopf, Logo und Textbausteine', tcode: 'OVT1', route: { page: 'belegvorlagen' } },
   { title: 'Automatiken', sub: 'Was das System selbst tut; Fristen und Eskalation', tcode: 'SM36', route: { page: 'automatiken' } },
   { title: 'Eigenes Profil', sub: 'Passwort ändern', tcode: 'SU3', route: { page: 'passwort' } },

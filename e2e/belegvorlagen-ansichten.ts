@@ -6,7 +6,7 @@ const oeffne = async (p: Page, t: 'light' | 'dark') => {
   // Wie viele Änderungen es schon gibt, hängt von anderen Tests ab.
   await p.route('**/api/druck/briefkopf/aenderungen', (r) => r.fulfill({ json: [] }))
   await p.goto('/#/belegvorlagen')
-  await expect(p.locator('#bv-firma')).not.toHaveValue('')
+  await expect(p.locator('#bv-zusatz')).not.toHaveValue('')
   await expect(p.getByRole('cell', { name: 'ANG-FREIMASS', exact: true })).toBeVisible()
   await expect(p.getByRole('img', { name: 'Logo Demologo.png' })).toBeVisible()
 }

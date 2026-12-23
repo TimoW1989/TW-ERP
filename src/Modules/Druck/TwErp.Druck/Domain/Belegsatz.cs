@@ -128,9 +128,9 @@ internal static class Belegsatz
         : d.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
 
     /// <summary>Zahl mit Tausendertrennung; Nachkommastellen über <paramref name="mindestens"/> hinaus nur, wenn sie zählen.</summary>
-    public static string Zahl(decimal wert, int mindestens, int hoechstens, Belegsprache sprache)
+    public static string Zahl(decimal wert, int mindestens, int hoechstens, Belegsprache sprache, bool gruppen = true)
     {
-        var text = wert.ToString("#,##0." + new string('0', mindestens) + new string('#', hoechstens - mindestens), CultureInfo.InvariantCulture);
+        var text = wert.ToString((gruppen ? "#,##0." : "0.") + new string('0', mindestens) + new string('#', hoechstens - mindestens), CultureInfo.InvariantCulture);
         return sprache == Belegsprache.En ? text : text.Replace(',', '\0').Replace('.', ',').Replace('\0', '.');
     }
 

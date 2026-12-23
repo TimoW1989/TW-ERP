@@ -11,6 +11,8 @@ using TwErp.Kernel.Data.Benutzer;
 using TwErp.Kernel.Data.Betrieb;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Persistenz;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Testhilfen;
 
 namespace TwErp.Datenbank.Tests;
 
@@ -117,6 +119,34 @@ public sealed class UmgebungsmarkeDatenbankTests(DatenbankFixture db) : IClassFi
         }
         Assert.Equal(0, await db.ZaehleAsync($"select count(*) from \"{praefix}kern\".mandant"));
         Assert.Equal(0, await db.ZaehleAsync($"select count(*) from \"{praefix}benutzer\".benutzer"));
+    }
+
+    /// <summary>Echt ist ein Beleg nur in der eingerichteten Prod-Installation und dort nicht im Demomandanten.</summary>
+    [DatenbankFact]
+    public async Task Nur_Prod_ohne_Demomandant_druckt_echte_Belege()
+    {
+        foreach (var kennung in new[] { "prod", "dev" })
+        {
+            var praefix = db.Praefix + (kennung == "prod" ? "bp_" : "bd_");
+            await using (var dienste = Dienste(praefix, kennung))
+            {
+                await dienste.MigrierenAsync(markeSetzen: true);
+            }
+            await using var host = db.NeuerHost(new() { ["Datenbank:SchemaPraefix"] = praefix, ["Umgebung:Kennung"] = kennung });
+            host.CreateClient().Dispose();
+            await db.AusfuehrenAsync($"insert into \"{praefix}kern\".mandant (nummer, name, ist_demo, gesperrt) values ('100', 'Betrieb', false, false), ('950', 'Vorführung', true, false)");
+            foreach (var mandant in new[] { "100", "950" })
+            {
+                using var client = host.Als(Systemrollen.Administrator, mandant);
+                foreach (var art in Enum.GetNames<TwErp.Druck.Contracts.Belegart>())
+                {
+                    using var antwort = await client.GetAsync(new Uri($"/api/druck/muster?belegart={art}", UriKind.Relative));
+                    Assert.True(antwort.IsSuccessStatusCode, $"{kennung} {mandant} {art}: {antwort.StatusCode}");
+                    var echt = kennung == "prod" && mandant == "100";
+                    Assert.Equal((echt ? "" : "DEMOBELEG_") + $"{art}_MUSTER-1_Muster.pdf", antwort.Content.Headers.ContentDisposition!.FileName!.Trim('"'));
+                }
+            }
+        }
     }
 
     [DatenbankFact]

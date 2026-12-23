@@ -9,11 +9,17 @@ using TwErp.Kernel.Tenancy;
 
 namespace TwErp.Druck.Persistenz;
 
-/// <summary>Briefkopf, Logo und Textbausteine im Schema <c>druck</c>, je Mandant gefiltert.</summary>
+/// <summary>Firmendaten, Bankverbindungen, Briefkopf, Logo und Textbausteine im Schema <c>druck</c>, je Mandant gefiltert.</summary>
 internal sealed class DruckDbContext(DbContextOptions<DruckDbContext> options, DatenbankOptionen datenbank, IMandantKontext mandant)
     : ModulDbContext(options, datenbank, mandant, DruckModule.Kennung)
 {
     public const string IndexVorgabe = "ix_textbaustein_vorgabe";
+
+    public const string IndexStandardbank = "ix_bankverbindung_standard";
+
+    public DbSet<FirmaEintrag> Firmen => Set<FirmaEintrag>();
+
+    public DbSet<BankEintrag> Banken => Set<BankEintrag>();
 
     public DbSet<BriefkopfEintrag> Briefkoepfe => Set<BriefkopfEintrag>();
 
@@ -23,20 +29,50 @@ internal sealed class DruckDbContext(DbContextOptions<DruckDbContext> options, D
 
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<FirmaEintrag>(f =>
+        {
+            f.ToTable("firma");
+            f.HasKey(x => x.Id);
+            f.HasIndex(x => x.MandantNummer).IsUnique();
+            f.Property(x => x.Rechtsform).HasConversion<string>().HasMaxLength(20);
+            foreach (var (spalte, laenge) in Firmenregeln.Laengen)
+            {
+                f.Property(spalte).HasMaxLength(laenge);
+            }
+            f.HasMany(x => x.Vertretung).WithOne().HasForeignKey(v => v.FirmaId).OnDelete(DeleteBehavior.Cascade);
+            f.Property(x => x.Version).IsConcurrencyToken();
+        });
+        modelBuilder.Entity<VertretungEintrag>(v =>
+        {
+            v.ToTable("vertretung");
+            v.HasKey(x => x.Id);
+            v.Property(x => x.Vorname).HasMaxLength(Firmenregeln.NameMaxLaenge).IsRequired();
+            v.Property(x => x.Nachname).HasMaxLength(Firmenregeln.NameMaxLaenge).IsRequired();
+            v.Property(x => x.Funktion).HasConversion<string>().HasMaxLength(30);
+        });
+        modelBuilder.Entity<BankEintrag>(b =>
+        {
+            b.ToTable("bankverbindung");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => x.MandantNummer).IsUnique().HasFilter("standard").HasDatabaseName(IndexStandardbank);
+            b.HasIndex(x => new { x.MandantNummer, x.Iban, x.Waehrung }).IsUnique();
+            b.Property(x => x.Iban).HasMaxLength(34).IsRequired();
+            b.Property(x => x.Bic).HasMaxLength(11);
+            b.Property(x => x.Bank).HasMaxLength(Bankregeln.NameMaxLaenge).IsRequired();
+            b.Property(x => x.Inhaber).HasMaxLength(Bankregeln.NameMaxLaenge);
+            b.Property(x => x.Waehrung).HasMaxLength(3).IsRequired();
+            b.Property(x => x.Belegarten).HasMaxLength(200);
+            b.Property(x => x.Version).IsConcurrencyToken();
+        });
         modelBuilder.Entity<BriefkopfEintrag>(b =>
         {
             b.ToTable("briefkopf");
             b.HasKey(x => x.Id);
             b.HasIndex(x => x.MandantNummer).IsUnique();
-            b.Property(x => x.Firma).HasMaxLength(Briefkopfregeln.FirmaMaxLaenge).IsRequired();
             b.Property(x => x.Absenderzeile).HasMaxLength(Briefkopfregeln.AbsenderMaxLaenge);
             b.Property(x => x.Kopfzeilen).HasMaxLength(Briefkopfregeln.KopfMaxLaenge);
-            foreach (var spalte in new[] { nameof(BriefkopfEintrag.Fuss1), nameof(BriefkopfEintrag.Fuss2), nameof(BriefkopfEintrag.Fuss3), nameof(BriefkopfEintrag.Fuss4), nameof(BriefkopfEintrag.FussEn1), nameof(BriefkopfEintrag.FussEn2), nameof(BriefkopfEintrag.FussEn3), nameof(BriefkopfEintrag.FussEn4) })
-            {
-                b.Property(spalte).HasMaxLength(Briefkopfregeln.FussMaxLaenge);
-            }
-            b.Ignore(x => x.Fuss);
-            b.Ignore(x => x.FussEn);
+            b.Property(x => x.Zusatz).HasMaxLength(Briefkopfregeln.ZusatzMaxLaenge);
+            b.Property(x => x.ZusatzEn).HasMaxLength(Briefkopfregeln.ZusatzMaxLaenge);
             b.Property(x => x.Version).IsConcurrencyToken();
         });
         modelBuilder.Entity<LogoEintrag>(l =>

@@ -15,11 +15,17 @@ internal static class Belegschreiber
 
     private const double Mitte = 0.7071067811865476;
 
-    public static byte[] Schreiben(IReadOnlyList<IReadOnlyList<Element>> seiten, string titel, Logo? logo)
+    public static byte[] Schreiben(IReadOnlyList<IReadOnlyList<Element>> seiten, string titel, Logo? logo, bool demo)
     {
         using var pdf = new PdfDocumentBuilder();
         pdf.DocumentInformation.Title = titel;
         pdf.DocumentInformation.Producer = "TW-ERP";
+        if (demo)
+        {
+            pdf.DocumentInformation.Title = $"{Demobeleg.Wort} – {titel}";
+            pdf.DocumentInformation.Subject = $"{Demobeleg.Wort} – kein gültiger Beleg";
+            pdf.DocumentInformation.Keywords = Demobeleg.Wort;
+        }
         var schriften = new Teilschriften(pdf);
         PdfPageBuilder.AddedImage? bild = null;
         foreach (var elemente in seiten)
