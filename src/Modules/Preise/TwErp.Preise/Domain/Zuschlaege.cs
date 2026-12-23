@@ -3,20 +3,6 @@ using TwErp.Preise.Contracts;
 
 namespace TwErp.Preise.Domain;
 
-/// <summary>Worauf sich der Wert einer Zuschlagsregel bezieht.</summary>
-public enum Zuschlagsbezug
-{
-    /// <summary>€ je kg.</summary>
-    JeKg,
-    Prozent,
-
-    /// <summary>€ je Zuschnitt.</summary>
-    JeStueck,
-
-    /// <summary>€ einmal je Position.</summary>
-    JePosition,
-}
-
 /// <summary>Preisgruppe, für die ein Zuschlag gilt. Anders als in einer Preisliste heißt leer überall „alle“, auch bei Sorte und Form.</summary>
 public sealed record Geltungsbereich(string Werkstoff, string? Sorte = null, string? Form = null, string? Farbe = null, string? Oberflaeche = null, decimal? DickeVon = null, decimal? DickeBis = null);
 

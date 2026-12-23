@@ -381,7 +381,7 @@ internal static class AuskunftEndpunkte
                 IReadOnlyList<Zuschlagszeile> offen = [.. beleg.Zeilen.Where(b => b.Art != Zuschlagsart.Mindermenge)];
                 beleg = new(offen, beleg.Warenwert, beleg.Warenwert + offen.Sum(b => b.Betrag),
                     [.. beleg.Hinweise, new(Preishinweisart.ZuschlagFehlt, "Ohne das Recht, Konditionen zu sehen, fehlt hier der Mindestauftragswert des Kunden.", true)])
-                { Mengenvorteile = beleg.Mengenvorteile };
+                { Mengenvorteile = beleg.Mengenvorteile, Saetze = beleg.Saetze };
             }
         }
         return Results.Ok(new Auskunftsausgabe(ergebnis.Preis, ergebnis.KeinPreis, ergebnis.Hinweise, ergebnis.Rechenweg, ergebnis.Zuschnitt, beleg, ergebnis.Ware));

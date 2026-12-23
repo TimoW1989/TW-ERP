@@ -38,6 +38,29 @@ public sealed class KonditionenTests
         }
     }
 
+    [Fact]
+    public void Bezug_und_Angaben_des_Zuschnitts_brechen_nicht_um()
+    {
+        var b = Musterbeleg.Erzeugen(Musterumfang.Kurz, Belegsprache.De, null, null) with { Bezug = [new("Ihre Anfrage", "ANF-2027-00123 vom 12.01.2027")] };
+        var text = string.Join('\n', PdfTests.Seiten(Erzeugen(b).Pdf!));
+        Assert.All(["ANF-2027-00123 vom 12.01.2027", "Zeichnung Z-1001, Index B · Ihre Sachnummer 88-1001", "0,96 m²/Stk · 17,86 kg/Stk, gesamt 178,56 kg", "Lieferzeit"], t => Assert.Contains(t, text, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Werkzeug_einer_Alternative_optionale_Position_und_Zuschlaege_als_Text()
+    {
+        var b = Musterbeleg.Erzeugen(Musterumfang.Kurz, Belegsprache.De, null, null);
+        b = b with
+        {
+            Positionen = [.. b.Positionen, b.Positionen[3] with { Nummer = "50", Art = Positionsart.Optional, Einmalig = new("30") }, b.Positionen[0] with { Nummer = "60", Art = Positionsart.Optional, AlternativeZu = "10" }],
+            Konditionen = b.Konditionen with { Zuschlaege = ["Energiezuschlag: 2,5 % auf den Warenwert.", "Mindestauftragswert 250,00 € netto."] },
+        };
+        var ergebnis = Erzeugen(b);
+        Assert.Empty(ergebnis.Fehler);
+        var text = string.Join('\n', PdfTests.Seiten(ergebnis.Pdf!));
+        Assert.All(["Nur mit Pos. 30", "Auf Wunsch, zu Pos. 10", "Zuschläge", "Energiezuschlag: 2,5 % auf den Warenwert.", "Mindestauftragswert 250,00 € netto."], t => Assert.Contains(t, text, StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("14 Tage 2 % Skonto, 30 Tage netto", "14 Tage 2 % Skonto, 30 Tage netto. Fristen laufen ab Rechnungsdatum.")]
     [InlineData("Zahlbar innerhalb von 30 Tagen.", "Zahlbar innerhalb von 30 Tagen. Fristen laufen ab Rechnungsdatum.")]

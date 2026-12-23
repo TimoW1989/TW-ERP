@@ -7,6 +7,7 @@ using TwErp.Angebot.Domain;
 using TwErp.Angebot.Persistenz;
 using TwErp.Dms.Contracts;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Nummern;
@@ -18,8 +19,8 @@ using TwErp.Material.Contracts;
 namespace TwErp.Angebot;
 
 /// <summary>
-/// Angebote: aus der Anfragemappe mit freigegebenen Kalkulationen, mit Staffeln, Nachlass, Versionen und PDF. Gerechnet werden nur Nachlass, Positionswert und
-/// Summe; Kosten kennt das Modul nicht.
+/// Angebote: aus der Anfragemappe mit freigegebenen Kalkulationen oder aus der Preisauskunft (Zuschnitt, Lagerartikel), mit Staffeln, Nachlass, Versionen und PDF.
+/// Gerechnet werden nur Nachlass, Positionswert und Summe; Kosten kennt das Modul nicht.
 /// </summary>
 public sealed class AngebotModule : IModule
 {
@@ -29,7 +30,7 @@ public sealed class AngebotModule : IModule
     public ModuleManifest Manifest { get; } = new(Kennung, "Angebot", "0.1.0", [], AngebotBerechtigungen.Alle, AngebotBerechtigungen.Rollen)
     {
         Schicht = Schicht.Abwicklung,
-        Nutzt = ["dms", "druck", "kalkulation", "material", "partner"],
+        Nutzt = ["dms", "druck", "kalkulation", "material", "partner", "preise"],
         Nummernkreise = [new(Angebotsregeln.Nummernkreis, "Angebote", Angebotsregeln.Nummernformat, Angebotsregeln.NummerVon, Angebotsregeln.NummerBis)],
         Transaktionscodes =
         [
@@ -44,6 +45,8 @@ public sealed class AngebotModule : IModule
         services.AddModulDbContext<AngebotDbContext>();
         services.AddScoped<Angebotsdienst>();
         services.AddScoped<Angebotsangaben>();
+        services.AddScoped<Angebotspreise>();
+        services.AddScoped<IFristenuebersicht, Angebotsfristen>();
         services.AddScoped<IDemodaten, AngebotDemodaten>();
         services.AddScoped<INummernkreisBestand, Angebotsnummernbestand>();
         services.AddScoped<IDokumentobjekt, AngebotDokumente>();
@@ -76,7 +79,7 @@ public static class AngebotBerechtigungen
     public static IReadOnlyList<Berechtigung> Alle { get; } =
     [
         new(Sehen, "Angebote mit Preisen sehen, auch ihre PDF", Gruppe),
-        new(Anlegen, "Angebot aus einer Anfrage anlegen", Gruppe, Voraussetzt: [Sehen]),
+        new(Anlegen, "Angebot anlegen, aus einer Anfrage oder ohne", Gruppe, Voraussetzt: [Sehen]),
         new(Aendern, "Entwürfe ändern und verwerfen, neue Version anlegen", Gruppe, Voraussetzt: [Sehen]),
         new(PreisAendern, "Nachlass und Preis von Hand, freie Positionen", Gruppe, Voraussetzt: [Sehen, Aendern]),
         new(Ausgeben, "Angebot ausgeben (PDF erzeugen) und als versendet melden", Gruppe, Voraussetzt: [Sehen]),

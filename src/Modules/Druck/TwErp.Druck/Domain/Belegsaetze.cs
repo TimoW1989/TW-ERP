@@ -133,6 +133,7 @@ internal static class Konditionenregel
 
         Zeile(T("Lieferzeit", "Lead time"), einmal ? Dauer(liefernd[0].Lieferzeit!) : lieferzeiten.Count > 0 ? T("siehe Positionen", "see items") : null);
         Zeile(T("Zwischenmengen", "Other quantities"), voll && Staffel(b) ? saetze.Text(Textplatz.Zwischenmengen) : null);
+        Zeile(T("Zuschläge", "Surcharges"), string.Join('\n', k.Zuschlaege));
         Zeile(T("Zahlung", "Payment"), Briefkopfregeln.Leer(k.Zahlung) is not { } zahlung ? null : MitFrist(zahlung, saetze));
         Zeile(T("Lieferung", "Delivery"), k.Lieferung);
         var verpackung = Briefkopfregeln.Leer(k.Verpackung) ?? (voll && !NenntVerpackung(k.Lieferung) ? saetze.Text(Textplatz.Verpackung) : null);

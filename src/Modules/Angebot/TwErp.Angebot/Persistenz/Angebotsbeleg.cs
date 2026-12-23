@@ -28,7 +28,7 @@ internal static class Angebotsbeleg
         Kopftext = a.Kopftext,
         Positionen = [.. a.Geordnet.Select(p => Position(a, p, angaben.GetValueOrDefault(p.Id) ?? Positionsstand.Leer))],
         Summe = [.. Summe(a)],
-        Konditionen = new() { Zahlung = a.Zahlungsbedingung, Lieferung = a.Lieferbedingung, Nettopreise = a.Endbetrag is null },
+        Konditionen = new() { Zahlung = a.Zahlungsbedingung, Lieferung = a.Lieferbedingung, Nettopreise = a.Endbetrag is null, Zuschlaege = [.. a.Zuschlagsliste.Where(z => z.Ort == Zuschlagsort.Text).Select(z => a.Englisch ? z.TextEn : z.Text)] },
         Fusstext = a.Fusstext,
         Fehlend = [.. (deutsch ?? []).Select(b => new FehlendeAngabe($"englischer Text der {b}", Einsprachig, null))],
     };
@@ -65,7 +65,9 @@ internal static class Angebotsbeleg
         {
             zeilen.AddRange(text.Split('\n').Where(z => z.Trim().Length > 0));
         }
+        zeilen.AddRange(a.Zuschlagsliste.Where(z => z.Ort == Zuschlagsort.Position && z.Position == p.Nummer).Select(z => a.Englisch ? z.TextEn : z.Text));
         var mengen = a.Zeilen(p);
+        var (zaehlt, zu) = a.Zaehlt(p);
         // Nur im Entwurf möglich: Ausgeben lässt sich ein Angebot erst mit allen Preisen.
         zeilen.AddRange(mengen.Where(z => z.Preis is null).Select(z => $"{Angebotstext.Zahl(z.Menge)} {Einheiten.Anzeige(z.Einheit)}: {(a.Englisch ? "price open" : "Preis offen")}"));
         List<FehlendeAngabe> fehlend = [.. stand.Fehlend.Select(f => new FehlendeAngabe($"{f.Klartext} in Position {nummer}", "Belegangaben", f.Sprungziel))];
@@ -81,6 +83,13 @@ internal static class Angebotsbeleg
                 : new(a.Positionen.FirstOrDefault(x => x.Id == p.BezugId)?.Nummer.ToString(CultureInfo.InvariantCulture),
                     p.Eigentum switch { Werkzeugeigentum.Kunde => Eigentum.Kunde, Werkzeugeigentum.Lieferant => Eigentum.Lieferant, _ => null }),
             Fehlend = fehlend,
+            Art = zaehlt switch
+            {
+                Zaehlweise.Normal => Positionsart.Normal,
+                Zaehlweise.Alternative when p.Art != Angebotspositionsart.Einmalkosten => Positionsart.Alternative,
+                _ => Positionsart.Optional,
+            },
+            AlternativeZu = p.Art == Angebotspositionsart.Einmalkosten ? null : zu?.Nummer.ToString(CultureInfo.InvariantCulture),
         };
     }
 
@@ -90,7 +99,16 @@ internal static class Angebotsbeleg
         {
             yield break;
         }
-        yield return new(a.Englisch ? "Net total" : "Summe netto", netto, Summenart.Positionen);
+        var zuschlaege = a.Zuschlagsliste.Where(z => z is { Ort: Zuschlagsort.Summe, Betrag: not null }).ToList();
+        if (zuschlaege.Count > 0)
+        {
+            yield return new(a.Englisch ? "Total of items" : "Summe der Positionen", netto - zuschlaege.Sum(z => z.Betrag!.Value), Summenart.Positionen);
+            foreach (var z in zuschlaege)
+            {
+                yield return new(a.Englisch ? z.TextEn : z.Text, z.Betrag!.Value);
+            }
+        }
+        yield return new(a.Englisch ? "Net total" : "Summe netto", netto, zuschlaege.Count > 0 ? Summenart.Ergebnis : Summenart.Positionen);
         if (a is { Steuer: { } steuer, Steuersatz: { } satz, Endbetrag: { } endbetrag })
         {
             yield return new($"{(a.Englisch ? "VAT" : "Umsatzsteuer")} {(a.Englisch ? satz.ToString("0.##", CultureInfo.InvariantCulture) : Angebotstext.Zahl(satz))}\u00a0%", steuer);

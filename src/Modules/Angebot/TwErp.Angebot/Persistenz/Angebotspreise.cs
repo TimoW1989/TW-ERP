@@ -1,0 +1,164 @@
+using Microsoft.Extensions.DependencyInjection;
+using TwErp.Angebot.Domain;
+using TwErp.Kernel.Mengen;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Preise.Contracts;
+
+namespace TwErp.Angebot.Persistenz;
+
+/// <summary>Zuschläge und interne Hinweise zum heutigen Stand der Positionen.</summary>
+/// <param name="Hinweise">Was sich nicht rechnen ließ.</param>
+/// <param name="Vorteile">Je Mengenzeile die kleinste größere Menge, mit der das Angebot weniger kostet; nie im Beleg.</param>
+internal sealed record Belegstand(IReadOnlyList<Angebotszuschlag> Zuschlaege, IReadOnlyList<string> Hinweise, IReadOnlyDictionary<Guid, Mengenvorteil> Vorteile);
+
+/// <summary>
+/// Holt Preise für Zuschnitte und Lagerartikel und die Belegregeln aus dem Modul Preise. Der Browser schickt nie einen Listenpreis: Was hier nicht aus der Auskunft kommt, gilt als Preis von Hand.
+/// </summary>
+internal sealed class Angebotspreise(IServiceProvider dienste, IBerechtigungen rechte)
+{
+    private const string OhneRecht = "Für Listenpreise fehlt Ihnen das Recht, Preislisten zu sehen.";
+
+    private IPreisAuskunft? Auskunft => dienste.GetService<IPreisAuskunft>();
+
+    public static bool HatListenpreis(PositionEintrag p) => p.Art is Angebotspositionsart.Zuschnitt or Angebotspositionsart.Artikel;
+
+    /// <summary>Alles, wonach sich der Preis einer Position richtet; ändert es sich, gilt der bisherige nicht mehr.</summary>
+    public static (string? Artikel, Zuschnittanfrage? Zuschnitt) Frage(PositionEintrag p) => p.Art == Angebotspositionsart.Zuschnitt
+        // Mit Werkstoff sucht die Auskunft die Platte selbst; ohne ihn hat der Benutzer sie vorgegeben.
+        ? (p.Werkstoff is null ? p.Artikel : null, new(p.LaengeMm ?? 0m, p.BreiteMm ?? 0m, p.StaerkeMm, p.AusgangsdickeMm, 1, p.Werkstoff, p.Sorte, p.Farbe, p.Oberflaeche, p.DickentoleranzMm, p.Kante))
+        : (p.Artikel, null);
+
+    /// <summary>Fragt den Preis dieser Mengenzeilen neu und trägt Grundpreis, Preiseinheit und Stand ein.</summary>
+    /// <param name="preiseinheit">null = wie in der Liste; dann gilt die der ersten Antwort für alle Zeilen.</param>
+    public async Task<int> HolenAsync(AngebotEintrag a, PositionEintrag p, IReadOnlyList<MengenzeileEintrag> zeilen, int? preiseinheit, CancellationToken ct)
+    {
+        var darf = await rechte.HatAsync(PreiseRechte.ListeSehen, ct);
+        var (artikel, zuschnitt) = Frage(p);
+        foreach (var z in zeilen)
+        {
+            var e = Auskunft is { } auskunft ? await FrageAsync(auskunft, z, preiseinheit) : null;
+            if (e?.Preis is { } erster && preiseinheit is null)
+            {
+                preiseinheit = erster.Preismenge is 1m or 10m or 100m or 1000m ? (int)erster.Preismenge : 1;
+                e = erster.Preismenge == preiseinheit ? e : await FrageAsync(Auskunft!, z, preiseinheit);
+            }
+            z.Preiseinheit = preiseinheit ?? 1;
+            if (zuschnitt is not null && p.Werkstoff is not null)
+            {
+                p.Artikel = e?.Zuschnitt?.Platte;
+            }
+            var stand = e is null ? Preisstand.Kein(a.Angebotsdatum, "Das Modul Preise ist nicht installiert.") : darf ? Stand(a, e) : Preisstand.Kein(a.Angebotsdatum, OhneRecht);
+            z.Grundpreis = stand.KeinPreis is not null ? null : JeEinheit(e!.Preis!, z);
+            z.Preisstand = stand.AlsJson();
+        }
+        return preiseinheit ?? 1;
+
+        Task<Preisergebnis> FrageAsync(IPreisAuskunft auskunft, MengenzeileEintrag z, int? je) =>
+            auskunft.PreisAsync(new(a.Angebotsdatum, new Menge(z.Menge, z.Einheit), artikel, a.Partner, zuschnitt is null ? p.ArtikelIndex : null, je, Zuschnitt: zuschnitt), ct);
+    }
+
+    private static Preisstand Stand(AngebotEintrag a, Preisergebnis e)
+    {
+        var rezyklat = e.Hinweise.FirstOrDefault(h => h.Art == Preishinweisart.RezyklatVorgabe)?.Text;
+        IReadOnlyList<string> hinweise = [.. e.Hinweise.Where(h => h.Warnung && h.Art is not (Preishinweisart.RezyklatVorgabe or Preishinweisart.Rundung)).Select(h => h.Text)];
+        var grund = e.Preis is null ? e.KeinPreis ?? "Es gibt keinen Preis."
+            : e.Preis.Waehrung != a.Waehrung ? $"Der Preis steht in {e.Preis.Waehrung}, das Angebot in {a.Waehrung}; umgerechnet wird nicht." : null;
+        return new(a.Angebotsdatum, grund is null ? e.Preis!.Herkunft.Text : null, grund is null ? e.Preis!.Herkunft.GueltigBis : null, grund is null ? e.Preis!.Mindestpreis : null, e.Position, grund, hinweise, rezyklat);
+    }
+
+    private static decimal JeEinheit(Preisangabe preis, MengenzeileEintrag z) =>
+        (preis.Mindestpreis is { } mindest ? Preisrechnung.FuerMindestpreis(mindest, z.Menge, z.Preiseinheit) : preis.Betrag) / z.Preiseinheit;
+
+    /// <summary>Preise aller Zuschnitte und Artikel zum Angebotsdatum neu; Nachlässe in % und Preise von Hand bleiben.</summary>
+    public async Task AlleHolenAsync(AngebotEintrag a, CancellationToken ct)
+    {
+        foreach (var p in a.Geordnet.Where(HatListenpreis))
+        {
+            var zeilen = a.Zeilen(p);
+            if (zeilen.Count == 0)
+            {
+                continue;
+            }
+            var vonHand = zeilen.ToDictionary(z => z.Id, z => z is { Nachlass: null } && z.Preis != z.Ausgangspreis ? z.Preis : null);
+            await HolenAsync(a, p, zeilen, zeilen[0].Preiseinheit, ct);
+            foreach (var z in zeilen)
+            {
+                z.Nachlass = z.Grundpreis is null ? null : z.Nachlass;
+                z.Rechnen(vonHand[z.Id]);
+            }
+        }
+    }
+
+    /// <summary>Was die Preisauskunft zum Angebotsdatum heute anders sagt als der gespeicherte Stand; null = nichts oder nicht zu sehen.</summary>
+    public async Task<string?> AenderungAsync(AngebotEintrag a, PositionEintrag p, MengenzeileEintrag z, CancellationToken ct)
+    {
+        if (Auskunft is not { } auskunft || Preisstand.Aus(z.Preisstand) is not { } stand || stand.Stichtag == a.Angebotsdatum || !await rechte.HatAsync(PreiseRechte.ListeSehen, ct))
+        {
+            return null;
+        }
+        var (artikel, zuschnitt) = Frage(p);
+        var e = await auskunft.PreisAsync(new(a.Angebotsdatum, new Menge(z.Menge, z.Einheit), artikel, a.Partner, zuschnitt is null ? p.ArtikelIndex : null, z.Preiseinheit, Zuschnitt: zuschnitt), ct);
+        var neu = Stand(a, e) is { KeinPreis: null } ? Preisrechnung.Ausgang(JeEinheit(e.Preis!, z), z.Preiseinheit) : (decimal?)null;
+        return neu == z.Ausgangspreis ? null
+            : $"Preis vom {Angebotstext.Tag(stand.Stichtag)}; am {Angebotstext.Tag(a.Angebotsdatum)} gilt für {Angebotstext.Zahl(z.Menge)} {Einheiten.Anzeige(z.Einheit)} {(neu is { } n ? Angebotstext.Betrag(n) : "keiner")} statt {(z.Ausgangspreis is { } alt ? Angebotstext.Betrag(alt) : "keiner")}.";
+    }
+
+    /// <summary>Zuschläge und Mindermenge zum Angebot, wie sie heute gelten; gerechnet wird im Modul Preise.</summary>
+    /// <param name="mitVorteilen">Auch die internen Mengenhinweise.</param>
+    public async Task<Belegstand> BelegstandAsync(AngebotEintrag a, bool mitVorteilen, CancellationToken ct)
+    {
+        List<Angebotszuschlag> zuschlaege = [];
+        List<string> hinweise = [];
+        Dictionary<Guid, Mengenvorteil> vorteile = [];
+        if (Auskunft is not { } auskunft)
+        {
+            return new(zuschlaege, hinweise, vorteile);
+        }
+        Task<Belegregeln> RegelnAsync(IEnumerable<(PositionEintrag P, MengenzeileEintrag Z)> ware) =>
+            auskunft.BelegregelnAsync(new(a.Angebotsdatum, [.. ware.Select(w => Belegposition(w.P, w.Z))], a.Partner, a.Waehrung), ct);
+
+        var waren = a.Geordnet.Where(p => p.Art is not (Angebotspositionsart.Text or Angebotspositionsart.Einmalkosten)).Select(p => (P: p, Zeilen: a.Zeilen(p), a.Zaehlt(p).Weise)).Where(w => w.Zeilen.Count > 0).ToList();
+        var zaehlend = waren.Where(w => w.Weise == Zaehlweise.Normal).ToList();
+        var staffel = a.Positionen.Any(p => a.Zaehlt(p).Weise == Zaehlweise.Normal && a.Zeilen(p).Count > 1);
+        if (zaehlend.Count > 0 && zaehlend.TrueForAll(w => w.Zeilen.All(z => z.Wert is not null)))
+        {
+            // Bei einer Staffel stehen die Sätze fest, die Beträge erst mit der Bestellung.
+            var regeln = await RegelnAsync(zaehlend.Select(w => (w.P, w.Zeilen.MinBy(z => z.Wert)!)));
+            zuschlaege.AddRange(staffel ? Angebotszuschlaege.Saetze(regeln, regeln.Warenwert) : Angebotszuschlaege.Zeilen(regeln));
+            hinweise.AddRange(regeln.Hinweise.Select(h => h.Text));
+            if (mitVorteilen && !staffel)
+            {
+                foreach (var v in regeln.Mengenvorteile)
+                {
+                    vorteile[zaehlend.First(w => w.P.Nummer == v.Position).Zeilen[0].Id] = v;
+                }
+            }
+        }
+        foreach (var w in waren.Where(w => w.Weise != Zaehlweise.Normal && w.Zeilen.All(z => z.Wert is not null)))
+        {
+            var regeln = await RegelnAsync([(w.P, w.Zeilen[0])]);
+            zuschlaege.AddRange(Angebotszuschlaege.AnPositionen(w.Zeilen.Count > 1 ? regeln with { Zeilen = [] } : regeln));
+        }
+        if (mitVorteilen)
+        {
+            // Wahlmengen und Alternativen stehen je für sich.
+            foreach (var (p, z) in waren.Where(w => staffel || w.Weise != Zaehlweise.Normal).SelectMany(w => w.Zeilen.Where(z => z.Wert is not null).Select(z => (w.P, z))))
+            {
+                if (Belegposition(p, z).Groessere.Count > 0 && (await RegelnAsync([(p, z)])).Mengenvorteile is [var v, ..] && a.Zeilen(p).All(x => x.Menge != v.Menge))
+                {
+                    vorteile[z.Id] = v;
+                }
+            }
+        }
+        return new(zuschlaege, [.. hinweise.Distinct()], vorteile);
+    }
+
+    private static Belegposition Belegposition(PositionEintrag p, MengenzeileEintrag z)
+    {
+        var wert = z.Wert ?? 0m;
+        // Ein kalkuliertes oder freies Teil hat keinen Materialpreis; sein Gewicht zählt nur für Zuschläge je kg auf den ganzen Beleg.
+        return Preisstand.Aus(z.Preisstand)?.Position is not { } ware
+            ? new(p.Nummer, wert, p.GewichtKg is { } kg && z.Einheit == "STK" ? kg * z.Menge : null)
+            : ware with { Nr = p.Nummer, Positionswert = wert, Groessere = z is { Nachlass: null } && z.Preis != z.Ausgangspreis ? [] : [.. Mengenhinweis.Umrechnen(ware.Groessere, wert, z.Preiseinheit, z.Nachlass).Select(g => g with { Position = p.Nummer })] };
+    }
+}

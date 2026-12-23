@@ -16,7 +16,7 @@ public sealed class PdfTests(ITestOutputHelper ausgabe)
     /// <summary>Was einen Betrachter etwas tun oder laden ließe, dazu der Zeitstempel.</summary>
     private static readonly string[] Unerwuenscht = ["/JavaScript", "/JS", "/URI", "/OpenAction", "/Launch", "/EmbeddedFile", "/Annots", "/CreationDate"];
 
-    private static List<string> Seiten(byte[] pdf)
+    internal static List<string> Seiten(byte[] pdf)
     {
         using var d = PdfDocument.Open(pdf);
         return [.. d.GetPages().Select(s => string.Join('\n', s.Letters.GroupBy(l => Math.Round(l.StartBaseLine.Y, 1)).OrderByDescending(g => g.Key).Select(g => string.Concat(g.OrderBy(l => l.StartBaseLine.X).Select(l => l.Value)))).Replace('\u00A0', ' '))];
@@ -122,8 +122,8 @@ public sealed class PdfTests(ITestOutputHelper ausgabe)
     /// <summary>Mit <c>TWERP_BELEGPROBEN=&lt;Ordner&gt;</c> liegen die Proben danach dort zum Ansehen.</summary>
     [Theory]
     [InlineData("muster-kurz", 2)]
-    [InlineData("muster-kurz-en", 2)]
-    [InlineData("muster-lang", 9)]
+    [InlineData("muster-kurz-en", 1)]
+    [InlineData("muster-lang", 7)]
     [InlineData("muster-staffel", 1)]
     [InlineData("ohne-logo", 2)]
     [InlineData("sonderzeichen", 3)]

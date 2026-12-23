@@ -209,7 +209,38 @@ public sealed record Belegregeln(IReadOnlyList<Zuschlagszeile> Zeilen, decimal W
     /// Vorteil auf, fehlt sie.
     /// </summary>
     public IReadOnlyList<Mengenvorteil> Mengenvorteile { get; init; } = [];
+
+    /// <summary>
+    /// Die Regeln hinter den Zeilen, ohne Bezug auf eine Menge: Ein Staffelangebot hat keine Summe und nennt sie als Text. Auch Regeln, deren Betrag sich nicht rechnen ließ.
+    /// </summary>
+    public IReadOnlyList<Zuschlagssatz> Saetze { get; init; } = [];
+
+    /// <summary>Gilt für diesen Beleg, auch wenn der Warenwert darüber liegt; null = keiner oder ohne Kunde. Sichtbar nur wie die Zeile „Mindermengenzuschlag“.</summary>
+    public Mindestauftragssatz? Mindestauftragswert { get; init; }
 }
+
+/// <summary>Worauf sich ein Zuschlag bezieht.</summary>
+public enum Zuschlagsbezug
+{
+    /// <summary>€ je kg.</summary>
+    JeKg,
+    Prozent,
+
+    /// <summary>€ je Zuschnitt.</summary>
+    JeStueck,
+
+    /// <summary>€ einmal je Position.</summary>
+    JePosition,
+}
+
+/// <summary>Angewandte Zuschlagsregel.</summary>
+/// <param name="Wert">In € oder %, größer als 0.</param>
+/// <param name="Position">Position, für die sie gilt; null = ganzer Beleg.</param>
+public sealed record Zuschlagssatz(Zuschlagsart Art, string Bezeichnung, Zuschlagsbezug Bezug, decimal Wert, int? Position);
+
+/// <param name="BetragEuro">Netto, größer als 0.</param>
+/// <param name="PauschaleEuro">Fester Zuschlag unter dem Betrag; null = es wird aufgefüllt.</param>
+public sealed record Mindestauftragssatz(decimal BetragEuro, decimal? PauschaleEuro);
 
 /// <summary>
 /// Verkaufspreise des aktiven Mandanten. Rechte prüft der Aufrufer (<see cref="PreiseRechte.ListeSehen"/>).

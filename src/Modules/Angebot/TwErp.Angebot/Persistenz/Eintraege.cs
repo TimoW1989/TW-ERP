@@ -122,6 +122,10 @@ internal sealed class AngebotEintrag : IMandantEigen, IVersioniert
     [NichtProtokolliert]
     public decimal Angebotswert { get; set; }
 
+    /// <summary>Zuschläge und Auffüllen auf den Mindestauftragswert (Liste von <see cref="Angebotszuschlag"/>); null = keine. Der Betrag steckt im Netto.</summary>
+    [NichtProtokolliert]
+    public string? Zuschlaege { get; set; }
+
     [NichtProtokolliert]
     public decimal? Steuer { get; set; }
 
@@ -187,10 +191,20 @@ internal sealed class AngebotEintrag : IMandantEigen, IVersioniert
 
     public IReadOnlyList<MengenzeileEintrag> Zeilen(PositionEintrag p) => [.. Mengenzeilen.Where(m => m.PositionId == p.Id).OrderBy(m => m.Menge)];
 
-    /// <summary>Summen neu rechnen; der Schnappschuss folgt immer den Zeilen.</summary>
+    /// <summary>Einmalkosten zählen wie die Position, für die sie anfallen: Ohne die Alternative gibt es auch ihr Werkzeug nicht.</summary>
+    public (Zaehlweise Weise, PositionEintrag? Zu) Zaehlt(PositionEintrag p)
+    {
+        var bezug = p.BezugId is { } id ? Positionen.FirstOrDefault(x => x.Id == id) : null;
+        return p.Art != Angebotspositionsart.Einmalkosten ? (p.Zaehlweise, p.Zaehlweise == Zaehlweise.Normal ? null : bezug)
+            : bezug is null || bezug.Art == Angebotspositionsart.Einmalkosten ? (Zaehlweise.Normal, null) : Zaehlt(bezug);
+    }
+
+    public IReadOnlyList<Angebotszuschlag> Zuschlagsliste => Angebotsjson.Lies<List<Angebotszuschlag>>(Zuschlaege) ?? [];
+
+    /// <summary>Summen neu rechnen; der Schnappschuss folgt immer den Zeilen und den gespeicherten Zuschlägen.</summary>
     public void Summieren()
     {
-        var s = Summenregel.Berechne(Positionen.Select(p => new Wertposition([.. Zeilen(p).Select(z => z.Wert)])), Steuersatz);
+        var s = Summenregel.Berechne(Positionen.Select(p => new Wertposition([.. Zeilen(p).Select(z => z.Wert)], Zaehlt(p).Weise)), Steuersatz, Zuschlagsliste.Sum(z => z.Betrag ?? 0m));
         (Netto, Angebotswert, Steuer, Endbetrag) = (s.Netto, s.Angebotswert, s.Steuer, s.Endbetrag);
     }
 }
@@ -208,10 +222,14 @@ internal sealed class PositionEintrag
 
     public Angebotspositionsart Art { get; set; }
 
+    /// <summary>Alternative und optionale Positionen stehen im Beleg, zählen aber nicht in die Summe.</summary>
+    public Zaehlweise Zaehlweise { get; set; }
+
     /// <summary>Position der Anfragemappe, aus der sie stammt.</summary>
     [NichtProtokolliert]
     public int? Anfrageposition { get; set; }
 
+    /// <summary>Beim Zuschnitt die Platte, aus der er entsteht; null, wenn sie nicht im Stamm steht.</summary>
     public string? Artikel { get; set; }
 
     /// <summary>Immer zusammen mit dem Artikel (F5).</summary>
@@ -230,11 +248,37 @@ internal sealed class PositionEintrag
     /// <summary>Titel auf dem englischen Beleg.</summary>
     public string? BezeichnungEn { get; set; }
 
-    /// <summary>Laut Anfrage oder von Hand; geht dem Artikel vor. null = es gilt der Artikel.</summary>
+    /// <summary>Laut Anfrage oder von Hand; geht dem Artikel vor. null = es gilt der Artikel. Beim Zuschnitt die Nummer des gewünschten Werkstoffs.</summary>
     public string? Werkstoff { get; set; }
 
-    /// <summary>Wie <see cref="Werkstoff"/>.</summary>
+    /// <summary>Wie <see cref="Werkstoff"/>; beim Zuschnitt „Gehobelt“, „Pressblank“ oder null = ergibt sich.</summary>
     public string? Oberflaeche { get; set; }
+
+    /// <summary>Nur beim Zuschnitt, wie alle Felder bis <see cref="Kante"/>.</summary>
+    public string? Sorte { get; set; }
+
+    public string? Farbe { get; set; }
+
+    /// <summary>„Neuware“ oder „Rezyklat“; nur nötig, wenn die Platte nicht im Stamm steht.</summary>
+    public string? Rezyklat { get; set; }
+
+    public decimal? LaengeMm { get; set; }
+
+    public decimal? BreiteMm { get; set; }
+
+    /// <summary>Endmaß nach dem Hobeln.</summary>
+    public decimal? StaerkeMm { get; set; }
+
+    /// <summary>Dicke der Platte, wenn sie vorgegeben ist.</summary>
+    public decimal? AusgangsdickeMm { get; set; }
+
+    /// <summary>± in mm; null = nicht vereinbart, der Beleg nennt dann keine.</summary>
+    public decimal? DickentoleranzMm { get; set; }
+
+    /// <summary>± in mm für Länge und Breite; wie <see cref="DickentoleranzMm"/>.</summary>
+    public decimal? MasstoleranzMm { get; set; }
+
+    public string? Kante { get; set; }
 
     /// <summary>Je Stück; wie <see cref="Werkstoff"/>.</summary>
     public decimal? GewichtKg { get; set; }
@@ -246,7 +290,7 @@ internal sealed class PositionEintrag
     /// <summary>Der Kunde stellt Material bei: Die Lieferzeit zählt ab dessen Eingang statt ab der Auftragsbestätigung.</summary>
     public bool Beistellung { get; set; }
 
-    /// <summary>Einmalkosten: die Position, für die sie anfallen.</summary>
+    /// <summary>Einmalkosten: die Position, für die sie anfallen. Alternative und optionale Position: die Hauptposition.</summary>
     [NichtProtokolliert]
     public Guid? BezugId { get; set; }
 
@@ -291,11 +335,15 @@ internal sealed class MengenzeileEintrag
 
     public int Preiseinheit { get; set; } = 1;
 
-    /// <summary>Kalkulierter Preis je Einheit, ungerundet; null ohne Kalkulation zu dieser Menge.</summary>
+    /// <summary>Kalkulierter Preis je Einheit, ungerundet, oder Preis der Preisauskunft je Einheit; null, wenn es keinen gibt.</summary>
     [NichtProtokolliert]
     public decimal? Grundpreis { get; set; }
 
-    /// <summary>Kalkulierter Preis je Preiseinheit auf Cent; daran misst sich die Abweichung.</summary>
+    /// <summary>Stand der Preisauskunft (<see cref="Persistenz.Preisstand"/>) bei Zuschnitt und Lagerartikel, sonst null.</summary>
+    [NichtProtokolliert]
+    public string? Preisstand { get; set; }
+
+    /// <summary>Kalkulierter Preis oder Listenpreis je Preiseinheit auf Cent; daran misst sich die Abweichung.</summary>
     [AuchBeimAnlegen]
     public decimal? Ausgangspreis { get; set; }
 

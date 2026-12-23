@@ -29,6 +29,12 @@ public enum Angebotspositionsart
     /// <summary>Freie Position: Preis von Hand mit Grund.</summary>
     Frei,
 
+    /// <summary>Zuschnitt nach Maß: eine Position auf dem Plattenartikel, Preis aus der Preisauskunft.</summary>
+    Zuschnitt,
+
+    /// <summary>Lagerartikel mit Preis aus der Preisauskunft.</summary>
+    Artikel,
+
     /// <summary>Nur Text, ohne Menge und Preis.</summary>
     Text,
 }
@@ -69,6 +75,9 @@ public static class Angebotsregeln
     public const int SchluesselMaxLaenge = 60;
 
     /// <summary>Werkstoff und Oberfläche an der Position; Platz für die 100 Zeichen der Anfrage und die Werkstoffnummer.</summary>
+    /// <summary>Länge, Breite und Dicke eines Zuschnitts in mm.</summary>
+    public const decimal MassMax = 100_000m;
+
     public const int AngabeMaxLaenge = 120;
     public const decimal GewichtMax = 999_999m;
     public const int AnschriftZeilenMax = 8;

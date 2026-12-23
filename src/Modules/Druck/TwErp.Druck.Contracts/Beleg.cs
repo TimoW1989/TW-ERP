@@ -103,7 +103,7 @@ public sealed record Belegposition(string Nummer, string Bezeichnung, IReadOnlyL
 {
     public Positionsart Art { get; init; }
 
-    /// <summary>Nummer der Position, zu der diese die Alternative ist.</summary>
+    /// <summary>Nummer der Position, zu der diese die Alternative ist; bei optionalen Positionen freiwillig.</summary>
     public string? AlternativeZu { get; init; }
 
     /// <summary>null = nicht angegeben. Haben alle Positionen dieselbe, steht sie einmal bei den Konditionen.</summary>
@@ -143,6 +143,9 @@ public sealed record Konditionen
     public string? Zahlung { get; init; }
 
     public string? Lieferung { get; init; }
+
+    /// <summary>Zuschläge, deren Betrag erst mit der bestellten Menge feststeht, je ein Satz; stehen die Beträge fest, gehören sie in den Summenblock.</summary>
+    public IReadOnlyList<string> Zuschlaege { get; init; } = [];
 
     /// <summary>Leer: der Textbaustein „Verpackung“, wenn die Lieferbedingung nichts dazu sagt.</summary>
     public string? Verpackung { get; init; }

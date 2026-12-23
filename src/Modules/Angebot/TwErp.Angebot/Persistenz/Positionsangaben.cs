@@ -10,6 +10,7 @@ namespace TwErp.Angebot.Persistenz;
 /// <summary>Stand der Angaben beim Ausgeben. Folgebelege übernehmen ihn, statt den Artikel noch einmal zu fragen.</summary>
 internal sealed record GespeicherteAngaben(IReadOnlyList<string> Zeilen, IReadOnlyList<Artikelangabe> Angaben, string? Katalogstand)
 {
+    // Ohne Namen für Aufzählungen: So stehen die Angaben schon in ausgegebenen Angeboten.
     private static readonly JsonSerializerOptions Format = new(JsonSerializerDefaults.Web);
 
     public string AlsJson() => JsonSerializer.Serialize(this, Format);
@@ -45,19 +46,19 @@ internal sealed partial class Angebotsangaben(IServiceProvider dienste)
             return a.Positionen.ToDictionary(p => p.Id, p => GespeicherteAngaben.Aus(p.Angaben) is { } damals ? new(damals, [], [], []) : OhneStamm(p, a.Englisch));
         }
         var stand = a.Positionen.ToDictionary(p => p.Id, p => p.Art == Angebotspositionsart.Einmalkosten ? Positionsstand.Leer : OhneStamm(p, a.Englisch));
-        var teile = a.Geordnet.Where(p => p.Art == Angebotspositionsart.Kalkulation || (p.Art == Angebotspositionsart.Frei && p.Zeichnungsnummer is not null)).ToList();
+        var teile = a.Geordnet.Where(p => p.Art is Angebotspositionsart.Kalkulation or Angebotspositionsart.Zuschnitt or Angebotspositionsart.Artikel || (p.Art == Angebotspositionsart.Frei && p.Zeichnungsnummer is not null)).ToList();
         if (teile.Count == 0 || dienste.GetService<IPositionsangaben>() is not { } material)
         {
             return stand;
         }
         // Die zweite Hälfte fragt dasselbe ohne die Werte der Position: So zeigt der Entwurf, wo er vom Artikel abweicht.
-        var eigene = teile.Where(p => p.Artikel is not null && (p.Werkstoff is not null || p.Oberflaeche is not null || p.GewichtKg is not null)).ToList();
+        var eigene = teile.Where(p => p.Art != Angebotspositionsart.Zuschnitt && p.Artikel is not null && (p.Werkstoff is not null || p.Oberflaeche is not null || p.GewichtKg is not null)).ToList();
         var ergebnis = await material.AngabenAsync([.. teile.Select(p => Anfrage(a, p, mitEigenen: true)), .. eigene.Select(p => Anfrage(a, p, mitEigenen: false))], ct);
         for (var i = 0; i < teile.Count; i++)
         {
             var e = ergebnis[i];
             var j = eigene.IndexOf(teile[i]);
-            stand[teile[i].Id] = new(new(e.Zeilen, e.Angaben, e.Katalogstand), e.Fehlend, e.Unuebersetzt, j < 0 ? [] : Abweichungen(teile[i], e, ergebnis[teile.Count + j]));
+            stand[teile[i].Id] = new(new(e.Zeilen, e.Angaben, e.Katalogstand), [.. e.Fehlend, .. RezyklatOffen(teile[i])], e.Unuebersetzt, j < 0 ? [] : Abweichungen(teile[i], e, ergebnis[teile.Count + j]));
         }
         return stand;
     }
@@ -66,6 +67,22 @@ internal sealed partial class Angebotsangaben(IServiceProvider dienste)
     {
         var zeilen = a.Zeilen(p);
         var einheit = zeilen.Count > 0 ? zeilen[0].Einheit : null;
+        if (p.Art == Angebotspositionsart.Zuschnitt)
+        {
+            return new(Belegzweck.Angebot, p.Artikel)
+            {
+                Englisch = a.Englisch,
+                Vorlage = p.Artikel is null ? "zuschnitt" : null,
+                Bezeichnung = Titel(a, p),
+                Partner = a.Partner,
+                Menge = zeilen is [var stueck] ? stueck.Menge : null,
+                Einheit = einheit,
+                Preiseinheit = einheit,
+                Zuschnitt = p is { LaengeMm: { } laenge, BreiteMm: { } breite } ? new(laenge, breite, p.StaerkeMm ?? p.AusgangsdickeMm, p.Kante, p.DickentoleranzMm, p.MasstoleranzMm) : null,
+                Material = p is { Artikel: null, Werkstoff: { } werkstoff } ? new(werkstoff, p.Sorte, p.Farbe, p.Rezyklat ?? "Neuware", p.StaerkeMm < p.AusgangsdickeMm ? "Gehobelt" : p.Oberflaeche) : null,
+                KundenSachnummer = p.KundenSachnummer,
+            };
+        }
         return new(Belegzweck.Angebot, p.Artikel, p.ArtikelIndex)
         {
             Englisch = a.Englisch,
@@ -82,6 +99,10 @@ internal sealed partial class Angebotsangaben(IServiceProvider dienste)
             KundenSachnummer = p.KundenSachnummer,
         };
     }
+
+    /// <summary>Ohne Plattenartikel weiß niemand, ob es Neuware ist; der Beleg darf es nicht behaupten.</summary>
+    private static IEnumerable<FehlendePositionsangabe> RezyklatOffen(PositionEintrag p) => p is { Art: Angebotspositionsart.Zuschnitt, Artikel: null, Rezyklat: null }
+        ? [new("rezyklat", "Neuware oder Rezyklat", null, null)] : [];
 
     public static string Titel(AngebotEintrag a, PositionEintrag p) => a.Englisch ? p.BezeichnungEn ?? p.Bezeichnung : p.Bezeichnung;
 

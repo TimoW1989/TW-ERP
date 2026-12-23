@@ -81,7 +81,7 @@ public class BelegangabenTests
     [InlineData("pulverlack", Belegzweck.Bestellung, "Farbton RAL 7016 · seidenglänzend · Typ PL-7016-SG", "Gebinde: 3 Karton zu 20 kg · Art.-Nr. 10000004")]
     [InlineData("stange", Belegzweck.Bestellung, "C45 (1.0503) +C · EN 10278 · gezogen h9", "Länge 6.000 mm", "9,86 kg/m, gesamt 591,88 kg · Abnahmeprüfzeugnis 3.1 · Art.-Nr. 20000001")]
     [InlineData("blech", Belegzweck.Bestellung, "1.4301 · kaltgewalzt 2B, einseitig foliert", "3000 × 1500 × 3 mm", "106,65 kg/Stk, gesamt 533,25 kg · Art.-Nr. 20000004")]
-    [InlineData("pressplatte", Belegzweck.Angebot, "PE 1000 natur · Neuware · beidseitig gehobelt", "2000 × 1000 × 20 mm ± 0,5", "2,00 m²/Stk, gesamt 10,00 m² · 37,20 kg/Stk, gesamt 186,00 kg · Art.-Nr. 30000005")]
+    [InlineData("pressplatte", Belegzweck.Angebot, "PE 1000 natur · Neuware · beidseitig gehobelt", "2000 × 1000 × 20 mm ± 0,5", "2,00 m²/Stk · 37,20 kg/Stk, gesamt 186,00 kg · Art.-Nr. 30000005")]
     [InlineData("extrusionsprofil", Belegzweck.Auftragsbestaetigung, "PE 1000 natur · Neuware", "Zeichnung P-118, Index C · Länge 3.000 mm · Ihre Bestellung 4500012345, Pos. 20", "0,42 kg/m, gesamt 252,00 kg · Art.-Nr. 30000004")]
     [InlineData("zuschnitt", Belegzweck.Lieferschein, "PE 1000 natur · Neuware · beidseitig gehobelt", "500 × 300 × 23 mm ± 0,3 · Kanten gefast · Ihre Sachnummer 88-1204 · Ihre Bestellung 4500012345, Pos. 20",
         "0,15 m²/Stk, gesamt 6,00 m² · 3,21 kg/Stk, gesamt 128,34 kg · Charge 26-000398 · Art.-Nr. 40000002")]
@@ -194,7 +194,7 @@ public class BelegangabenTests
         var a = Muster("zuschnitt", Belegzweck.Angebot, artikel: x => x with { Nummer = "30000003", Farbe = "schwarz", Sorte = "Schwarz", Rezyklat = Rezyklatart.Rezyklat, KundenSachnummer = null },
             position: p => p with { Menge = 9.6m, Einheit = "M2", Stueckzahl = 10m, Preiseinheit = "M2", Zuschnitt = new(1200m, 800m, 20m, DickentoleranzMm: 0.5m, MasstoleranzMm: 2m) });
         Assert.Equal(["PE 1000 schwarz · Rezyklat · beidseitig gehobelt", "1200 × 800 (± 2) × 20 mm ± 0,5 · Kanten gefast",
-            "0,96 m²/Stk, gesamt 9,60 m² · 17,86 kg/Stk, gesamt 178,56 kg · aus Platte 30000003"], a.Zeilen);
+            "0,96 m²/Stk · 17,86 kg/Stk, gesamt 178,56 kg · aus Platte 30000003"], a.Zeilen);
         Assert.Equal("10 Stk", a.Angaben.Single(x => x.Kennung == "stueckzahl").Text);
         Assert.Contains(Muster("zuschnitt", Belegzweck.Angebot, position: p => p with { Menge = 9.6m, Einheit = "M2" }).Fehlend, f => f.Kennung == "stueckzahl" && f.Sprungziel is null);
     }

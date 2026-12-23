@@ -2,11 +2,15 @@ using TwErp.Kernel.Mengen;
 
 namespace TwErp.Angebot.Domain;
 
-/// <summary>Ob eine Position in die Summe zählt. Erfassen lassen sich Alternativen und optionale Positionen mit Paket 2; die Regel gilt schon.</summary>
+/// <summary>Ob eine Position in die Summe zählt.</summary>
 public enum Zaehlweise
 {
     Normal,
+
+    /// <summary>Statt der Hauptposition; zählt nicht.</summary>
     Alternative,
+
+    /// <summary>Auf Wunsch zusätzlich; zählt nicht.</summary>
     Optional,
 }
 
@@ -15,9 +19,9 @@ public enum Zaehlweise
 public sealed record Wertposition(IReadOnlyList<decimal?> Werte, Zaehlweise Zaehlweise = Zaehlweise.Normal);
 
 /// <summary>Summen eines Angebots.</summary>
-/// <param name="Netto">Summe der zählenden Positionen; null bei Staffeln, fehlenden Preisen oder ohne Position mit Preis.</param>
+/// <param name="Netto">Zählende Positionen und Zuschläge; null bei Staffeln, fehlenden Preisen oder ohne Position mit Preis.</param>
 /// <param name="Staffel">Eine zählende Position hat mehrere Mengenzeilen: Der Beleg zeigt keine Summe.</param>
-/// <param name="Angebotswert">Je zählender Position die größte Mengenzeile; Maß für die Freigabegrenze.</param>
+/// <param name="Angebotswert">Je zählender Position die größte Mengenzeile, dazu die Zuschläge; Maß für die Freigabegrenze.</param>
 /// <param name="Steuer">Umsatzsteuer, wenn der Endbetrag ausgewiesen wird; sonst null.</param>
 /// <param name="Endbetrag">Netto + Steuer; sonst null.</param>
 public sealed record Angebotssumme(decimal? Netto, bool Staffel, decimal Angebotswert, decimal? Steuer, decimal? Endbetrag);
@@ -25,7 +29,8 @@ public sealed record Angebotssumme(decimal? Netto, bool Staffel, decimal Angebot
 public static class Summenregel
 {
     /// <param name="steuersatz">In %; null = nur Nettopreise.</param>
-    public static Angebotssumme Berechne(IEnumerable<Wertposition> positionen, decimal? steuersatz = null)
+    /// <param name="zuschlaege">Summe der Zuschlagszeilen; zählt nur, wenn es eine Summe gibt.</param>
+    public static Angebotssumme Berechne(IEnumerable<Wertposition> positionen, decimal? steuersatz = null, decimal zuschlaege = 0m)
     {
         ArgumentNullException.ThrowIfNull(positionen);
         var zaehlend = positionen.Where(p => p.Zaehlweise == Zaehlweise.Normal && p.Werte.Count > 0).ToList();
@@ -35,9 +40,9 @@ public static class Summenregel
         {
             return new(null, staffel, angebotswert, null, null);
         }
-        var netto = zaehlend.Sum(p => p.Werte[0]!.Value);
+        var netto = zaehlend.Sum(p => p.Werte[0]!.Value) + zuschlaege;
         var steuer = steuersatz is { } s ? Geldrundung.Cent(netto * s / 100m) : (decimal?)null;
-        return new(netto, false, angebotswert, steuer, netto + steuer);
+        return new(netto, false, angebotswert + zuschlaege, steuer, netto + steuer);
     }
 }
 

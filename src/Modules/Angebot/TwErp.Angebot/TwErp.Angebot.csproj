@@ -11,6 +11,8 @@
     <ProjectReference Include="..\..\Partner\TwErp.Partner.Contracts\TwErp.Partner.Contracts.csproj" />
     <!-- Geltender Zeichnungsindex; Löschschutz der Artikel. -->
     <ProjectReference Include="..\..\Material\TwErp.Material.Contracts\TwErp.Material.Contracts.csproj" />
+    <!-- Preise von Zuschnitten und Artikeln, Zuschläge und Mindestauftragswert. -->
+    <ProjectReference Include="..\..\Preise\TwErp.Preise.Contracts\TwErp.Preise.Contracts.csproj" />
     <!-- PDF erzeugen, Textbausteine; Ablage des ausgegebenen Belegs. -->
     <ProjectReference Include="..\..\Druck\TwErp.Druck.Contracts\TwErp.Druck.Contracts.csproj" />
     <ProjectReference Include="..\..\Dms\TwErp.Dms.Contracts\TwErp.Dms.Contracts.csproj" />

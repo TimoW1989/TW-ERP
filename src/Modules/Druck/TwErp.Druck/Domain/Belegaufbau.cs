@@ -32,12 +32,14 @@ internal sealed class Belegaufbau
     private const double Rechts = Seitenbreite - (20 * Mm);
     private const double Satzbreite = Rechts - Links;
 
-    // Spalten der Positionen, gemessen ab dem linken Rand; Menge, Preis und Wert stehen rechtsbündig.
+    // Spalten der Positionen, gemessen ab dem linken Rand; Menge, Preis und Wert stehen rechtsbündig. Sie sind so breit, wie der Inhalt es braucht,
+    // höchstens aber so breit wie hier; was übrig bleibt, bekommt die Bezeichnung.
     private const double Textspalte = 34;
-    private const double Textbreite = 190;
-    private const double MengeRechts = 290;
-    private const double PreisRechts = 398;
+    private const double MengeBreite = 62;
+    private const double PreisBreite = 104;
+    private const double BetragBreite = 66;
     private const double Spaltenluft = 4;
+    private const double Spaltenabstand = 9;
 
     private const double Zeile = 12;
     private const double Absatzzeile = 12.5;
@@ -60,6 +62,9 @@ internal sealed class Belegaufbau
     private readonly double _fussOben;
     private readonly double _unten;
     private readonly string _titel;
+    private readonly double _textbreite;
+    private readonly double _mengeRechts;
+    private readonly double _preisRechts;
     private double _y;
     private decimal _laufend;
 
@@ -75,6 +80,7 @@ internal sealed class Belegaufbau
         var spaltenzeilen = _fuss.Select(f => f.Zeilen.Count).DefaultIfEmpty(0).Max();
         _fussOben = Seitenhoehe - 26 - (Fusszeile * (spaltenzeilen + _fusszeilen.Count)) - (_fusszeilen.Count > 0 ? Fussluft : 0);
         _unten = _fussOben - 24;
+        (_mengeRechts, _preisRechts, _textbreite) = Tabellenspalten();
         _titel = $"{Art(beleg.Art, beleg.Sprache)} {Rein(beleg.Nummer)}{(beleg.Version > 1 ? $" – Version {beleg.Version}" : "")}";
     }
 
@@ -109,6 +115,26 @@ internal sealed class Belegaufbau
         }
         return spalten;
     }
+
+    /// <summary>Lange Beträge, Stückzahlen und Preise bestimmen den Platz rechts; die Lieferzeit soll in eine Zeile passen, darf der Bezeichnung aber nichts Nötiges nehmen.</summary>
+    private (double MengeRechts, double PreisRechts, double Text) Tabellenspalten()
+    {
+        double Breite(IEnumerable<string?> texte, double hoechstens, string kopf) =>
+            Math.Min(hoechstens, texte.OfType<string>().Select(t => Schrift.Normal.Breite(t, 9)).Append(Schrift.Fett.Breite(kopf, 8)).Max() + 1);
+        var zeilen = _beleg.Positionen.SelectMany(p => p.Mengen.Select(m => (Zeile: Hauptzeile(p, m), Mengenzeile: m))).ToList();
+        var menge = Breite(zeilen.SelectMany(z => new[] { z.Zeile.Menge, Mengentext(z.Mengenzeile.Menge) }), MengeBreite, T("Menge", "Quantity"));
+        var preis = Breite(zeilen.SelectMany(z => new[] { z.Zeile.Preis, z.Mengenzeile.Stueck is null ? null : Preistext(z.Mengenzeile.Preis) }), PreisBreite, T("Preis", "Price"));
+        var betrag = Breite([.. zeilen.Select(z => $"({Belegsatz.Geld(z.Mengenzeile.Wert, _beleg.Waehrung, _beleg.Sprache)})"), .. _beleg.Summe.Select(s => Belegsatz.Geld(s.Betrag, _beleg.Waehrung, _beleg.Sprache) + " ")],
+            BetragBreite, T("Betrag", "Amount"));
+        var preisRechts = Satzbreite - betrag - Spaltenabstand;
+        var mengeRechts = preisRechts - preis - Spaltenabstand;
+        var frei = mengeRechts - menge - Spaltenabstand - Textspalte;
+        var satz = _zusatz.Lieferzeiten.Values.Select(l => Schrift.Normal.Breite(Lieferzeittext(l), 8) + 1).DefaultIfEmpty(0).Max();
+        var mindestens = Satzbreite - Textspalte - MengeBreite - PreisBreite - BetragBreite - (3 * Spaltenluft);
+        return (mengeRechts, preisRechts, Math.Max(Math.Min(frei, Satzbreite - Textspalte - Spaltenluft - satz), Math.Min(frei, mindestens)));
+    }
+
+    private string Lieferzeittext(string dauer) => $"{T("Lieferzeit", "Lead time")}: {Einzeilig(dauer)}";
 
     private bool Deutsch => _beleg.Sprache == Belegsprache.De;
 
@@ -237,8 +263,8 @@ internal sealed class Belegaufbau
             Seite.Add(new Textelement(Links, ya - 2.5, Math.Min(10, hoeheJe * 0.88), z));
         }
 
-        const double bezug = 125 * Mm;
-        const double wert = bezug + 70;
+        const double bezug = 119 * Mm;
+        const double wert = bezug + 66;
         var yb = 50 * Mm;
         IEnumerable<Belegangabe> angaben =
         [
@@ -251,9 +277,9 @@ internal sealed class Belegaufbau
         foreach (var a in angaben)
         {
             var bezeichnung = Belegsatz.Umbrechen(Einzeilig(a.Bezeichnung), Schrift.Normal, 8, wert - bezug - 4);
-            // Eine Adresse bleibt ganz, solange sie lesbar bleibt; erst darunter bricht sie um.
+            // Eine Angabe bleibt in einer Zeile, solange sie lesbar bleibt; erst darunter bricht sie um.
             var adresse = Verweise.Ziel(a.Wert, _beleg.Kontakt);
-            var groesse = adresse is null ? 9 : Math.Clamp(9 * (Rechts - wert) / Schrift.Normal.Breite(Einzeilig(a.Wert), 9), 7, 9);
+            var groesse = Math.Clamp(9 * (Rechts - wert) / Schrift.Normal.Breite(Einzeilig(a.Wert), 9), 7, 9);
             var werte = Belegsatz.Umbrechen(Einzeilig(a.Wert), Schrift.Normal, groesse, Rechts - wert + 0.01);
             for (var i = 0; i < Math.Max(bezeichnung.Count, werte.Count); i++)
             {
@@ -466,7 +492,7 @@ internal sealed class Belegaufbau
     private List<Tabellenzeile> Zeilen(Belegposition p)
     {
         // Eine Textposition nutzt die ganze Breite.
-        var breite = p.Mengen.Count > 0 ? Textbreite : Satzbreite - Textspalte;
+        var breite = p.Mengen.Count > 0 ? _textbreite : Satzbreite - Textspalte;
         List<Textelement> links = [];
         void Text(string text, double groesse, bool fett = false, bool grau = false) =>
             links.AddRange(Belegsatz.Umbrechen(text, fett ? Schrift.Fett : Schrift.Normal, groesse, breite).Select(z => new Textelement(Links + Textspalte, 0, groesse, z, fett, grau)));
@@ -478,7 +504,9 @@ internal sealed class Belegaufbau
         }
         else if (p.Art == Positionsart.Optional)
         {
-            Text(T("Auf Wunsch", "Optional"), 8.5, fett: true);
+            // Das Werkzeug einer Alternative kauft der Kunde nur mit ihr.
+            Text(p.Einmalig?.ZuPosition is { } nur ? T("Nur mit Pos. ", "Only with item ") + Einzeilig(nur)
+                : T("Auf Wunsch", "Optional") + (Briefkopfregeln.Leer(p.AlternativeZu) is { } haupt ? T(", zu Pos. ", ", for item ") + Einzeilig(haupt) : ""), 8.5, fett: true);
         }
         Text(Rein(p.Bezeichnung).Trim(), 9, fett: true);
         if (p.Mengen.Count > 1)
@@ -515,7 +543,7 @@ internal sealed class Belegaufbau
         }
         if (_zusatz.Lieferzeiten.GetValueOrDefault(p.Nummer) is { } lieferzeit)
         {
-            rechts.AddRange(Belegsatz.Umbrechen($"{T("Lieferzeit", "Lead time")}: {Einzeilig(lieferzeit)}", Schrift.Normal, 8, Satzfeld).Select(z => (new Rechtszeile(Satz: z, Klein: true), 0m)));
+            rechts.AddRange(Belegsatz.Umbrechen(Lieferzeittext(lieferzeit), Schrift.Normal, 8, Satzfeld).Select(z => (new Rechtszeile(Satz: z, Klein: true), 0m)));
         }
         return [.. Enumerable.Range(0, Math.Max(links.Count, rechts.Count)).Select(i => new Tabellenzeile(
             i == 0 ? Einzeilig(p.Nummer) : null,
@@ -524,7 +552,7 @@ internal sealed class Belegaufbau
             i < rechts.Count ? rechts[i].Zaehlt : 0))];
     }
 
-    private const double Satzfeld = Satzbreite - Textspalte - Textbreite - Spaltenluft;
+    private double Satzfeld => Satzbreite - Textspalte - _textbreite - Spaltenluft;
 
     private Rechtszeile Hauptzeile(Belegposition p, Mengenzeile m)
     {
@@ -563,15 +591,15 @@ internal sealed class Belegaufbau
         var groesse = r.Klein ? 8 : 9;
         if (r.Menge is { } menge)
         {
-            Rechtsbuendig(Links + MengeRechts, y, groesse, MengeRechts - Textspalte - Textbreite - Spaltenluft, menge, grau: r.Klein);
+            Rechtsbuendig(Links + _mengeRechts, y, groesse, _mengeRechts - Textspalte - _textbreite - Spaltenluft, menge, grau: r.Klein);
         }
         if (r.Preis is { } preis)
         {
-            Rechtsbuendig(Links + PreisRechts, y, groesse, PreisRechts - MengeRechts - Spaltenluft, preis, grau: r.Klein);
+            Rechtsbuendig(Links + _preisRechts, y, groesse, _preisRechts - _mengeRechts - Spaltenluft, preis, grau: r.Klein);
         }
         if (r.Betrag is { } betrag)
         {
-            Rechtsbuendig(Rechts, y, groesse, Satzbreite - PreisRechts - Spaltenluft, betrag);
+            Rechtsbuendig(Rechts, y, groesse, Satzbreite - _preisRechts - Spaltenluft, betrag);
         }
         if (r.Satz is { } satz)
         {
@@ -580,7 +608,7 @@ internal sealed class Belegaufbau
     }
 
     private void Betrag(double y, decimal wert, bool fett = false) =>
-        Rechtsbuendig(Rechts, y, 9, Satzbreite - PreisRechts - Spaltenluft, Belegsatz.Geld(wert, _beleg.Waehrung, _beleg.Sprache), fett);
+        Rechtsbuendig(Rechts, y, 9, Satzbreite - _preisRechts - Spaltenluft, Belegsatz.Geld(wert, _beleg.Waehrung, _beleg.Sprache), fett);
 
     private void Tabellenkopf()
     {
@@ -588,8 +616,8 @@ internal sealed class Belegaufbau
         var y = _y - 3;
         Seite.Add(new Textelement(Links, y, 8, T("Pos.", "Item"), Fett: true));
         Seite.Add(new Textelement(Links + Textspalte, y, 8, T("Bezeichnung", "Description"), Fett: true));
-        Rechtsbuendig(Links + MengeRechts, y, 8, 60, T("Menge", "Quantity"), fett: true);
-        Rechtsbuendig(Links + PreisRechts, y, 8, 100, T("Preis", "Price"), fett: true);
+        Rechtsbuendig(Links + _mengeRechts, y, 8, 60, T("Menge", "Quantity"), fett: true);
+        Rechtsbuendig(Links + _preisRechts, y, 8, 100, T("Preis", "Price"), fett: true);
         Rechtsbuendig(Rechts, y, 8, 60, T("Betrag", "Amount"), fett: true);
         _y += 2;
         Seite.Add(new Linie(Links, _y, Rechts, _y, 0.8));
@@ -610,12 +638,12 @@ internal sealed class Belegaufbau
             return;
         }
         _y += Zeile + 2;
-        Rechtsbuendig(Links + PreisRechts, _y - 3, 9, 200, T("Übertrag", "Carried forward"));
+        Rechtsbuendig(Links + _preisRechts, _y - 3, 9, 200, T("Übertrag", "Carried forward"));
         Betrag(_y - 3, _laufend);
         _y += 2;
     }
 
-    private const double Summentext = 200;
+    private const double Summentext = 270;
 
     private List<(decimal Betrag, bool Fett, List<string> Text)> Summenzeilen() => [.. _beleg.Summe.Select(z => (z.Betrag, z.Art == Summenart.Ergebnis,
         Belegsatz.Umbrechen(Einzeilig(z.Bezeichnung), z.Art == Summenart.Ergebnis ? Schrift.Fett : Schrift.Normal, 9, Summentext)))];
@@ -646,13 +674,13 @@ internal sealed class Belegaufbau
         {
             if (fett)
             {
-                Seite.Add(new Linie(Links + PreisRechts - Summentext, _y + 1, Rechts, _y + 1, 0.6));
+                Seite.Add(new Linie(Links + _preisRechts - Summentext, _y + 1, Rechts, _y + 1, 0.6));
             }
             _y += 2;
             foreach (var (t, i) in text.Select((t, i) => (t, i)))
             {
                 _y += Zeile;
-                Seite.Add(new Textelement(Links + PreisRechts - Summentext, _y - 3, 9, t, fett));
+                Seite.Add(new Textelement(Links + _preisRechts - Summentext, _y - 3, 9, t, fett));
                 if (i == text.Count - 1)
                 {
                     Betrag(_y - 3, betrag, fett);

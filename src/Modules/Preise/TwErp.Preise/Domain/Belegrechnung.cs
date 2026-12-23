@@ -34,7 +34,9 @@ public static class Belegrechnung
         ArgumentNullException.ThrowIfNull(regeln);
         ArgumentNullException.ThrowIfNull(mindermenge);
         var zeilen = new List<Zuschlagszeile>();
+        var saetze = new List<Zuschlagssatz>();
         var fehlt = new List<string>();
+        void Satz(Zuschlagsregel r, int? position) => saetze.Add(new(r.Art, r.Bezeichnung, r.Bezug, r.Wert, position));
         void Zeile(Zuschlagsregel r, string rechnung, decimal betrag, int? position)
         {
             if (Geldrundung.Cent(betrag) is > 0 and var b)
@@ -62,6 +64,7 @@ public static class Belegrechnung
             // Kalkulierte Teile haben kein Material: Ihr Preis ist kein Materialpreis.
             if (p.Material is not null && Zuschlagsregeln.Finde(regeln, Zuschlagsart.Materialteuerung, kunden, p.Material, beleg.Stichtag) is { ImBeleg: true, Wert: > 0 } mt && InEuro(mt))
             {
+                Satz(mt, p.Nr);
                 if (mt.Bezug == Zuschlagsbezug.Prozent)
                 {
                     Zeile(mt, $"{Preistext.Geld(p.Positionswert, beleg.Waehrung)} × {Preistext.Zahl(mt.Wert)} %", p.Positionswert * mt.Wert / 100m, p.Nr);
@@ -83,6 +86,7 @@ public static class Belegrechnung
             {
                 if ((art == Zuschlagsart.Zuschnittpauschale || p.Gehobelt) && Zuschlagsregeln.Finde(regeln, art, kunden, p.Material, beleg.Stichtag) is { Wert: > 0 } r && InEuro(r))
                 {
+                    Satz(r, p.Nr);
                     if (r.Bezug == Zuschlagsbezug.JePosition)
                     {
                         Zeile(r, "je Position", r.Wert, p.Nr);
@@ -98,6 +102,7 @@ public static class Belegrechnung
         var warenwert = beleg.Positionen.Sum(p => Geldrundung.Cent(p.Positionswert));
         if (Zuschlagsregeln.Finde(regeln, Zuschlagsart.Energie, kunden, null, beleg.Stichtag) is { Wert: > 0 } e && beleg.Positionen.Count > 0 && InEuro(e))
         {
+            Satz(e, null);
             if (e.Bezug == Zuschlagsbezug.Prozent)
             {
                 Zeile(e, $"{Preistext.Geld(warenwert, beleg.Waehrung)} Warenwert × {Preistext.Zahl(e.Wert)} %", warenwert * e.Wert / 100m, null);
@@ -140,6 +145,9 @@ public static class Belegrechnung
         return new(zeilen, warenwert, warenwert + zeilen.Sum(z => z.Betrag), [.. fehlt.Select(t => new Preishinweis(Preishinweisart.ZuschlagFehlt, t, true))])
         {
             Mengenvorteile = [.. beleg.Positionen.Select(Vorteil).OfType<Mengenvorteil>()],
+            Saetze = saetze,
+            Mindestauftragswert = mindermenge.MindestwertEuro is > 0 and var betrag && beleg.Waehrung == Euro && (mindermenge.Art == Mindermengenart.Auffuellen || mindermenge.PauschaleEuro > 0)
+                ? new(betrag, mindermenge.Art == Mindermengenart.Pauschale ? mindermenge.PauschaleEuro : null) : null,
         };
 
         // Den ganzen Beleg mit der größeren Menge noch einmal rechnen: Auffüllen oder Zuschläge je kg können den Vorteil aufheben.

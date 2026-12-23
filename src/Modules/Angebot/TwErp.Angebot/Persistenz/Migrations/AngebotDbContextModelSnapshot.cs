@@ -270,6 +270,10 @@ namespace TwErp.Angebot.Persistenz.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("zahlungsbedingung");
 
+                    b.Property<string>("Zuschlaege")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("zuschlaege");
+
                     b.HasKey("Id")
                         .HasName("pk_angebot");
 
@@ -410,6 +414,10 @@ namespace TwErp.Angebot.Persistenz.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("preiseinheit");
 
+                    b.Property<string>("Preisstand")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("preisstand");
+
                     b.Property<decimal?>("Wert")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
@@ -466,6 +474,11 @@ namespace TwErp.Angebot.Persistenz.Migrations
                         .HasColumnType("character varying(60)")
                         .HasColumnName("artikelart");
 
+                    b.Property<decimal?>("AusgangsdickeMm")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("ausgangsdicke_mm");
+
                     b.Property<bool>("Beistellung")
                         .HasColumnType("boolean")
                         .HasColumnName("beistellung");
@@ -485,10 +498,25 @@ namespace TwErp.Angebot.Persistenz.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("bezug_id");
 
+                    b.Property<decimal?>("BreiteMm")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("breite_mm");
+
+                    b.Property<decimal?>("DickentoleranzMm")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("dickentoleranz_mm");
+
                     b.Property<string>("Eigentum")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("eigentum");
+
+                    b.Property<string>("Farbe")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("farbe");
 
                     b.Property<decimal?>("GewichtKg")
                         .HasPrecision(14, 6)
@@ -503,14 +531,29 @@ namespace TwErp.Angebot.Persistenz.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("kalkulationsversion");
 
+                    b.Property<string>("Kante")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kante");
+
                     b.Property<string>("KundenSachnummer")
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)")
                         .HasColumnName("kunden_sachnummer");
 
+                    b.Property<decimal?>("LaengeMm")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("laenge_mm");
+
                     b.Property<int?>("LieferzeitAt")
                         .HasColumnType("integer")
                         .HasColumnName("lieferzeit_at");
+
+                    b.Property<decimal?>("MasstoleranzMm")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("masstoleranz_mm");
 
                     b.Property<int>("Nummer")
                         .HasColumnType("integer")
@@ -526,6 +569,21 @@ namespace TwErp.Angebot.Persistenz.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("preisgrund");
 
+                    b.Property<string>("Rezyklat")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("rezyklat");
+
+                    b.Property<string>("Sorte")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("sorte");
+
+                    b.Property<decimal?>("StaerkeMm")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("staerke_mm");
+
                     b.Property<string>("Text")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)")
@@ -535,6 +593,14 @@ namespace TwErp.Angebot.Persistenz.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)")
                         .HasColumnName("werkstoff");
+
+                    b.Property<string>("Zaehlweise")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Normal")
+                        .HasColumnName("zaehlweise");
 
                     b.Property<string>("Zeichnungsnummer")
                         .HasMaxLength(60)

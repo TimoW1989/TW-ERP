@@ -36,6 +36,8 @@ internal sealed class AngebotDbContext(DbContextOptions<AngebotDbContext> option
             a.Ignore(x => x.Kennung);
             a.Ignore(x => x.Geordnet);
             a.Ignore(x => x.Englisch);
+            a.Ignore(x => x.Zuschlagsliste);
+            a.Property(x => x.Zuschlaege).HasColumnType("jsonb");
             a.Property(x => x.BetreuerTelefon).HasMaxLength(Angebotsregeln.TelefonMaxLaenge);
             a.Property(x => x.BetreuerEMail).HasMaxLength(256);
             a.Property(x => x.Nummer).HasMaxLength(Angebotsregeln.NummerMaxLaenge).IsRequired();
@@ -95,6 +97,17 @@ internal sealed class AngebotDbContext(DbContextOptions<AngebotDbContext> option
             p.Property(x => x.Werkstoff).HasMaxLength(Angebotsregeln.AngabeMaxLaenge);
             p.Property(x => x.Oberflaeche).HasMaxLength(Angebotsregeln.AngabeMaxLaenge);
             p.Property(x => x.GewichtKg).HasPrecision(14, 6);
+            p.Property(x => x.Zaehlweise).HasConversion<string>().HasMaxLength(20).HasDefaultValue(Zaehlweise.Normal).HasSentinel(Zaehlweise.Normal);
+            p.Property(x => x.Sorte).HasMaxLength(Angebotsregeln.SchluesselMaxLaenge);
+            p.Property(x => x.Farbe).HasMaxLength(Angebotsregeln.SchluesselMaxLaenge);
+            p.Property(x => x.Rezyklat).HasMaxLength(20);
+            p.Property(x => x.Kante).HasMaxLength(20);
+            p.Property(x => x.LaengeMm).HasPrecision(12, 3);
+            p.Property(x => x.BreiteMm).HasPrecision(12, 3);
+            p.Property(x => x.StaerkeMm).HasPrecision(12, 3);
+            p.Property(x => x.AusgangsdickeMm).HasPrecision(12, 3);
+            p.Property(x => x.DickentoleranzMm).HasPrecision(12, 3);
+            p.Property(x => x.MasstoleranzMm).HasPrecision(12, 3);
             p.Property(x => x.Text).HasMaxLength(Angebotsregeln.PositionstextMaxLaenge);
             p.Property(x => x.Preisgrund).HasMaxLength(Angebotsregeln.GrundMaxLaenge);
         });
@@ -112,6 +125,7 @@ internal sealed class AngebotDbContext(DbContextOptions<AngebotDbContext> option
             m.Property(x => x.Einheit).HasMaxLength(8).IsRequired();
             // Ohne Grenze: Der ungerundete Preis soll beim Wechsel der Preiseinheit genau derselbe sein.
             m.Property(x => x.Grundpreis).HasColumnType("numeric");
+            m.Property(x => x.Preisstand).HasColumnType("jsonb");
             m.Property(x => x.Ausgangspreis).HasPrecision(18, 2);
             m.Property(x => x.Nachlass).HasPrecision(7, 4);
             m.Property(x => x.Preis).HasPrecision(18, 2);

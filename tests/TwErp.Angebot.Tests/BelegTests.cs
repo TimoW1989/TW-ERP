@@ -79,6 +79,45 @@ public class BelegTests
     }
 
     [Fact]
+    public void Alternative_mit_Werkzeug_und_optionale_Position_zaehlen_nicht()
+    {
+        var a = Angebot();
+        var haupt = Position(a, 10, Angebotspositionsart.Kalkulation, (50, 1, 18.32m, 3m, null));
+        var alternative = Position(a, 20, Angebotspositionsart.Kalkulation, (50, 1, 18.50m, null, null));
+        (alternative.Zaehlweise, alternative.BezugId) = (Zaehlweise.Alternative, haupt.Id);
+        Position(a, 30, Angebotspositionsart.Einmalkosten, (1, 1, 200m, null, null)).BezugId = alternative.Id;
+        Position(a, 40, Angebotspositionsart.Einmalkosten, (1, 1, 450m, null, null)).BezugId = haupt.Id;
+        // Auch eine Staffel auf Wunsch nimmt dem Angebot nicht die Summe.
+        Position(a, 50, Angebotspositionsart.Frei, (1, 1, null, null, 80m), (2, 1, null, null, 70m)).Zaehlweise = Zaehlweise.Optional;
+        a.Summieren();
+
+        // 17,77 × 50 = 888,50; + 450,00 = 1.338,50. Alternative 925,00, ihr Werkzeug 200,00 und der Wunsch zählen nicht.
+        Assert.Equal((1338.50m, 1338.50m), (a.Netto!.Value, a.Angebotswert));
+        var p = Erzeugen(a, Belegzustand.Endgueltig).Positionen;
+        Assert.Equal([Positionsart.Normal, Positionsart.Alternative, Positionsart.Optional, Positionsart.Normal, Positionsart.Optional], p.Select(x => x.Art));
+        Assert.Equal([null, "10", null, null, null], p.Select(x => x.AlternativeZu));
+        Assert.Equal((new Einmalkosten("20"), new Einmalkosten("10")), (p[2].Einmalig, p[3].Einmalig));
+    }
+
+    [Fact]
+    public void Zuschlaege_stehen_im_Summenblock_an_der_Position_oder_bei_den_Bedingungen()
+    {
+        var a = Angebot();
+        Position(a, 10, Angebotspositionsart.Zuschnitt, (1, 1, 79.05m, null, null));
+        a.Zuschlaege = Angebotsjson.Schreibe<IReadOnlyList<Angebotszuschlag>>([new(Zuschlagsort.Summe, "Energie", "Energy", 1.98m), new(Zuschlagsort.Summe, "Mindermenge", "Small order", 70.95m, Mindermenge: true),
+            new(Zuschlagsort.Position, "zuzüglich X", "plus X", Position: 10), new(Zuschlagsort.Text, "Satz.", "Sentence.")]);
+        a.Summieren();
+        // 79,05 + 1,98 + 70,95 = 151,98.
+        Assert.Equal(151.98m, a.Netto);
+        var beleg = Erzeugen(a, Belegzustand.Endgueltig);
+        Assert.Equal([new("Summe der Positionen", 79.05m, Summenart.Positionen), new("Energie", 1.98m), new("Mindermenge", 70.95m), new("Summe netto", 151.98m, Summenart.Ergebnis)], beleg.Summe);
+        Assert.Contains("zuzüglich X", beleg.Positionen[0].Unterzeilen);
+        Assert.Equal(["Satz."], beleg.Konditionen.Zuschlaege);
+        a.Sprache = "en";
+        Assert.Equal(["Total of items", "Energy", "Small order", "Net total"], Erzeugen(a, Belegzustand.Entwurf).Summe.Select(s => s.Bezeichnung));
+    }
+
+    [Fact]
     public void Staffel_ohne_Summe_und_Endbetrag_ohne_Nettohinweis()
     {
         var a = Angebot();
