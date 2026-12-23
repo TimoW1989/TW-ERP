@@ -1,0 +1,284 @@
+using System.Text;
+using Microsoft.Extensions.Logging.Abstractions;
+using TwErp.Dms.Auslesen;
+using TwErp.Dms.Contracts;
+using TwErp.Dms.Domain.Auslesen;
+
+namespace TwErp.Dms.Tests;
+
+/// <summary>
+/// Der echte Leseprozess mit echten Dateien: liest richtig, läuft eingesperrt, und keine Datei bringt den Host aus dem Tritt. Nacheinander,
+/// damit die Zeitgrenzen etwas aussagen.
+/// </summary>
+[Collection(nameof(LeseprozessTests))]
+[CollectionDefinition(nameof(LeseprozessTests), DisableParallelization = true)]
+public sealed class LeseprozessTests : IDisposable
+{
+    private readonly Leseprozess _prozess = Neu();
+
+    private static Leseprozess Neu(int sekunden = 60, int megabyte = 1024, int seiten = 5) => new(new(sekunden, megabyte, seiten, 2), NullLogger<Leseprozess>.Instance);
+
+    public void Dispose() => _prozess.Dispose();
+
+    private static Dictionary<Zeichnungsfeld, Feldergebnis> Felder(Leseergebnis lesung, string name = "scan_0001.pdf")
+    {
+        Assert.Equal((Leseabbruch.Keiner, Rohbefund.Gelesen), (lesung.Abbruch, lesung.Dokument?.Befund));
+        return Schriftfeldleser.Auswerten(lesung.Dokument!, name, [], lesung.Nachlesungen).Felder.ToDictionary(f => f.Feld);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(270)]
+    public async Task Zeichnung_mit_Text_wird_in_jeder_Lage_gelesen(int drehung)
+    {
+        var felder = Felder(await _prozess.LesenAsync(Testblatt.Zeichnung(auf: new() { Drehung = drehung }).Pdf(), "pdf", Erkennungsart.Auto));
+
+        Assert.Equal(["MA-4711-01", "B", "Führungsbuchse", "C45 (1.0503)", "0,150 kg", "brüniert", "ISO 2768-mK", "1:2"], felder.Values.Select(f => f.Vorschlag?.Wert));
+        Assert.All(felder.Values, f => Assert.Equal((Verlaesslichkeit.Sicher, Angabenherkunft.Text), (f.Vorschlag!.Verlaesslichkeit, f.Vorschlag.Herkunft)));
+
+        // Die Fundstelle liegt auf der angezeigten Seite: Nummer bei x 169 bis 200, y 197 bis 201 mm des ungedrehten Blatts.
+        var (x, y) = ((169 + 12) / 297.0, 199 / 210.0);
+        var (ax, ay) = drehung switch { 90 => (1 - y, x), 180 => (1 - x, 1 - y), 270 => (y, 1 - x), _ => (x, y) };
+        var stelle = felder[Zeichnungsfeld.Zeichnungsnummer].Vorschlag!.Fundstelle!;
+        Assert.True(stelle.X < ax && stelle.X + stelle.Breite > ax && stelle.Y < ay && stelle.Y + stelle.Hoehe > ay, $"{drehung}: {ax:F3} {ay:F3} nicht in {stelle}");
+    }
+
+    [Fact]
+    public async Task Bild_ohne_Text_geht_durch_die_Texterkennung_und_gilt_nie_als_sicher()
+    {
+        var pdf = Testblatt.Zeichnung().Pdf();
+        var lesung = await _prozess.LesenAsync(pdf, "pdf", Erkennungsart.Immer);
+        var felder = Felder(lesung);
+
+        Assert.Equal(Textquelle.Texterkennung, lesung.Dokument!.Seiten[0].Quelle);
+        Assert.Equal(("MA-4711-01", Angabenherkunft.Texterkennung), (felder[Zeichnungsfeld.Zeichnungsnummer].Vorschlag!.Wert, felder[Zeichnungsfeld.Zeichnungsnummer].Vorschlag!.Herkunft));
+        Assert.Equal("Führungsbuchse", felder[Zeichnungsfeld.Benennung].Vorschlag!.Wert);
+        Assert.DoesNotContain(felder.Values, f => f.Vorschlag?.Verlaesslichkeit == Verlaesslichkeit.Sicher);
+        // Zwei Quellen sind sich einig: Nummer und Index stehen auch im Dateinamen.
+        var mitName = Felder(lesung, "MA-4711-01_RevB.pdf");
+        Assert.Equal(Verlaesslichkeit.Sicher, mitName[Zeichnungsfeld.Zeichnungsnummer].Vorschlag!.Verlaesslichkeit);
+    }
+
+    [Fact]
+    public async Task Unsichtbare_Textebene_eines_Scanners_gilt_als_Texterkennung()
+    {
+        var lesung = await _prozess.LesenAsync(Testblatt.Zeichnung(auf: new() { Unsichtbar = true }).Pdf(), "pdf", Erkennungsart.Auto);
+
+        Assert.Equal(Textquelle.Texterkennung, lesung.Dokument!.Seiten[0].Quelle);
+        Assert.DoesNotContain(Felder(lesung).Values, f => f.Vorschlag?.Verlaesslichkeit == Verlaesslichkeit.Sicher);
+    }
+
+    [Fact]
+    public async Task Step_liefert_Namen_und_Einheit_aber_keine_Masse()
+    {
+        const string step = """
+            ISO-10303-21;
+            HEADER;
+            FILE_DESCRIPTION(('Halter; Entwurf'),'2;1');
+            FILE_NAME('10023456_B.stp','2026-12-01T10:00:00',('Muster'),(''),'','','');
+            FILE_SCHEMA(('AP214_AUTOMOTIVE_DESIGN'));
+            ENDSEC;
+            DATA;
+            #1=( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );
+            #2=PRODUCT('10023456','F\X2\00FC\X0\hrung ''lang''','',(#3));
+            ENDSEC;
+            END-ISO-10303-21;
+            """;
+        var lesung = await _prozess.LesenAsync(Encoding.ASCII.GetBytes(step), "step", Erkennungsart.Auto);
+
+        var kopf = lesung.Dokument!.Step!;
+        Assert.Equal(("mm", "10023456_B.stp", "AP214_AUTOMOTIVE_DESIGN"), (kopf.Einheit, kopf.Dateiname, kopf.Schema));
+        Assert.Equal(["10023456", "Führung 'lang'"], kopf.Produkte);
+        var ergebnis = Stepregeln.Auswerten(kopf, "10023456_B.stp");
+        Assert.Equal(("10023456", Verlaesslichkeit.Wahrscheinlich), (ergebnis.Felder[0].Vorschlag!.Wert, ergebnis.Felder[0].Vorschlag!.Verlaesslichkeit));
+        Assert.Null(ergebnis.GewichtKg);
+
+        // Zoll ist über Millimeter erklärt; beides steht dann in der Datei.
+        var zoll = step.Replace("#2=", "#5=( CONVERSION_BASED_UNIT('INCH',#6) LENGTH_UNIT() NAMED_UNIT(#7) );\n#2=", StringComparison.Ordinal);
+        Assert.Equal("inch", (await _prozess.LesenAsync(Encoding.ASCII.GetBytes(zoll), "step", Erkennungsart.Auto)).Dokument!.Step!.Einheit);
+    }
+
+    // --- Schutz ---
+
+    [Fact]
+    public void Eingesperrter_Prozess_hat_kein_Netz_liest_keine_fremde_Datei_und_schreibt_nirgends()
+    {
+        var ordner = Directory.CreateTempSubdirectory("twerp-schutz").FullName;
+        try
+        {
+            var geheim = Path.Combine(ordner, "geheim.json");
+            File.WriteAllText(geheim, "x");
+            Assert.Equal("nichts", Probe(geheim, ordner));
+            if (OperatingSystem.IsWindows())
+            {
+                // Auch was alle Benutzer lesen dürfen, bleibt dem Leseprozess nach dem Anlauf verschlossen.
+                Assert.Equal("nichts", Probe(Path.Combine(Environment.SystemDirectory, "drivers", "etc", "hosts"), ordner));
+            }
+            Assert.Equal([geheim], Directory.GetFiles(ordner));
+        }
+        finally
+        {
+            Directory.Delete(ordner, recursive: true);
+        }
+    }
+
+    private static string Probe(string datei, string ordner)
+    {
+        var programm = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "twerp-auslesen.exe" : "twerp-auslesen");
+        using var p = GeschuetzterProzess.Starten(programm, ["schutzprobe", datei, ordner], new(TimeSpan.FromSeconds(30), 512));
+        using var aus = new StreamReader(p.Ausgabe);
+        var text = aus.ReadToEnd();
+        Assert.Equal(0, p.Endwert(TimeSpan.FromSeconds(5)));
+        return text;
+    }
+
+    [Fact]
+    public async Task Ohne_Schutz_gestartet_liest_das_Programm_nichts()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return; // unter Linux richtet der Prozess den Schutz selbst ein
+        }
+        var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "twerp-auslesen.exe"), "lesen --typ pdf --seiten 1 --erkennung auto")
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        using var prozess = System.Diagnostics.Process.Start(start)!;
+        Assert.Empty(await prozess.StandardOutput.ReadToEndAsync());
+        await prozess.WaitForExitAsync();
+        Assert.Equal(77, prozess.ExitCode);
+    }
+
+    // --- Kaputte und bösartige Dateien ---
+
+    public static TheoryData<string> Kaputt => ["leer", "nur Kopf", "Müll", "abgeschnitten", "Seite fehlt", "falscher Strom"];
+
+    [Theory]
+    [MemberData(nameof(Kaputt))]
+    public async Task Kaputte_Dateien_enden_mit_einem_Befund(string art)
+    {
+        var gut = Testblatt.Zeichnung().Pdf();
+        var datei = art switch
+        {
+            "leer" => [],
+            "nur Kopf" => "%PDF-1.7\n"u8.ToArray(),
+            "Müll" => [.. "%PDF-1.7\n"u8, .. Zufall(200_000)],
+            "abgeschnitten" => gut[..(gut.Length / 3)],
+            "Seite fehlt" => Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(gut).Replace("/Kids [3 0 R]", "/Kids [9 0 R]", StringComparison.Ordinal)),
+            _ => Testblatt.Pdf(Zufall(50_000)),
+        };
+        var lesung = await _prozess.LesenAsync(datei, "pdf", Erkennungsart.Auto);
+
+        Assert.True(lesung is { Abbruch: Leseabbruch.Keiner, Dokument: not null } or { Abbruch: Leseabbruch.Fehlgeschlagen }, lesung.ToString());
+        Assert.False(lesung.Dokument is { } d && d.Seiten.Any(s => s.Woerter.Any(w => w.T.Contains("4711", StringComparison.Ordinal))));
+    }
+
+    private static byte[] Zufall(int laenge)
+    {
+        var bytes = new byte[laenge];
+        new Random(4711).NextBytes(bytes);
+        return bytes;
+    }
+
+    [Fact]
+    public async Task Packbombe_im_Seiteninhalt_sprengt_nur_den_Leseprozess()
+    {
+        // 2 GB Leerzeichen aus rund 2 MB Datei.
+        var block = new byte[1024 * 1024];
+        Array.Fill(block, (byte)' ');
+        var bombe = Testblatt.Pdf(Encoding.ASCII.GetBytes("/X Do"), ressourcen: "/XObject << /X 6 0 R >>", objekte: Testblatt.Strom("/Type /XObject /Subtype /Form /BBox [0 0 100 100]", z =>
+        {
+            for (var i = 0; i < 2048; i++)
+            {
+                z.Write(block);
+            }
+        }));
+        await HaeltStand(bombe, megabyte: 512);
+    }
+
+    [Fact]
+    public async Task Riesiges_Bild_sprengt_nur_den_Leseprozess()
+    {
+        await HaeltStand(RiesigesBild(), megabyte: 512);
+    }
+
+    [Fact]
+    public async Task Nach_der_Frist_ist_der_Leseprozess_beendet()
+    {
+        using var prozess = Neu(sekunden: 1);
+        var uhr = System.Diagnostics.Stopwatch.StartNew();
+
+        Assert.Equal(Leseabbruch.ZuLange, (await prozess.LesenAsync(RiesigesBild(), "pdf", Erkennungsart.Auto)).Abbruch);
+        Assert.True(uhr.Elapsed < TimeSpan.FromSeconds(6), $"dauerte {uhr.Elapsed}");
+    }
+
+    /// <summary>60.000 x 60.000 Bildpunkte in Farbe, entpackt über 10 GB; ein Drittel davon ist wirklich da und kostet Sekunden.</summary>
+    private static byte[] RiesigesBild()
+    {
+        var zeile = new byte[60_000 * 3];
+        return Testblatt.Pdf(Encoding.ASCII.GetBytes("842 0 0 595 0 0 cm /X Do"), ressourcen: "/XObject << /X 6 0 R >>",
+            objekte: Testblatt.Strom("/Type /XObject /Subtype /Image /Width 60000 /Height 60000 /ColorSpace /DeviceRGB /BitsPerComponent 8", z =>
+            {
+                for (var i = 0; i < 20_000; i++)
+                {
+                    z.Write(zeile);
+                }
+            }));
+    }
+
+    [Fact]
+    public async Task Verschachtelte_Formulare_halten_nichts_auf()
+    {
+        // Jede Ebene ruft die nächste zwanzigmal auf: 20 hoch 9 Aufrufe.
+        var ebenen = Enumerable.Range(0, 9).Select(i => Testblatt.Strom(
+            $"/Type /XObject /Subtype /Form /BBox [0 0 842 595] /Resources << /XObject << /X {7 + i} 0 R >> /Font << /F 5 0 R >> >>",
+            Encoding.ASCII.GetBytes(i == 8 ? "0 0 m 800 500 l S" : string.Concat(Enumerable.Repeat("/X Do ", 20))))).ToArray();
+        await HaeltStand(Testblatt.Pdf(Encoding.ASCII.GetBytes("/X Do"), ressourcen: "/XObject << /X 6 0 R >>", objekte: ebenen), sekunden: 5);
+    }
+
+    [Fact]
+    public async Task Unsinnige_Blattgroesse_und_Seitenzahl()
+    {
+        var gross = await _prozess.LesenAsync(Testblatt.Pdf("BT /F 12 Tf 10 10 Td (Text) Tj ET"u8.ToArray(), 1e7, 1e7), "pdf", Erkennungsart.Auto);
+        Assert.True(gross.Dokument is null || gross.Dokument.Seiten.All(s => s.Woerter.Count == 0));
+
+        // Dieselbe Seite tausendmal; gelesen werden höchstens die erlaubten.
+        var viele = Encoding.Latin1.GetString(Testblatt.Zeichnung().Pdf()).Replace("/Kids [3 0 R] /Count 1", $"/Kids [{string.Join(' ', Enumerable.Repeat("3 0 R", 1000))}] /Count 1000", StringComparison.Ordinal);
+        var lesung = await _prozess.LesenAsync(Encoding.Latin1.GetBytes(viele), "pdf", Erkennungsart.Auto);
+        Assert.True(lesung.Dokument is null || lesung.Dokument.Seiten.Count <= 5);
+    }
+
+    /// <summary>Endet in begrenzter Zeit mit einem Abbruch oder Befund, der Host bleibt klein und liest danach weiter.</summary>
+    private static async Task HaeltStand(byte[] datei, int megabyte = 1024, int sekunden = 20)
+    {
+        using var prozess = Neu(sekunden, megabyte);
+        var vorher = GC.GetTotalMemory(forceFullCollection: true);
+        var uhr = System.Diagnostics.Stopwatch.StartNew();
+        var lesung = await prozess.LesenAsync(datei, "pdf", Erkennungsart.Auto);
+
+        Assert.NotEqual(Leseabbruch.NichtVerfuegbar, lesung.Abbruch);
+        Assert.True(uhr.Elapsed < TimeSpan.FromSeconds(sekunden + 10), $"dauerte {uhr.Elapsed}");
+        Assert.True(GC.GetTotalMemory(forceFullCollection: true) - vorher < 200L * 1024 * 1024, "Der Host hält Speicher der Bombe.");
+        Assert.Equal("MA-4711-01", Felder(await prozess.LesenAsync(Testblatt.Zeichnung().Pdf(), "pdf", Erkennungsart.Auto))[Zeichnungsfeld.Zeichnungsnummer].Vorschlag!.Wert);
+    }
+
+    [Fact]
+    public async Task Frist_und_Abbruch_durch_den_Aufrufer_beenden_den_Prozess()
+    {
+        using var abbruch = new CancellationTokenSource(TimeSpan.FromMilliseconds(150));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _prozess.LesenAsync(Testblatt.Zeichnung().Pdf(), "pdf", Erkennungsart.Immer, abbruch.Token));
+        Assert.Equal(Leseabbruch.Keiner, (await _prozess.LesenAsync(Testblatt.Zeichnung().Pdf(), "pdf", Erkennungsart.Auto)).Abbruch);
+    }
+
+    [Fact]
+    public async Task Fehlendes_Programm_heisst_nicht_verfuegbar()
+    {
+        using var ohne = new Leseprozess(new(10, 512, 1, 1), NullLogger<Leseprozess>.Instance) { Ordner = Path.GetTempPath() };
+        Assert.Equal(Leseabbruch.NichtVerfuegbar, (await ohne.LesenAsync([], "pdf", Erkennungsart.Auto)).Abbruch);
+    }
+}

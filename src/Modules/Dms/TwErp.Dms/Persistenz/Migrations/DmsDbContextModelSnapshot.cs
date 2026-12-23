@@ -239,6 +239,111 @@ namespace TwErp.Dms.Persistenz.Migrations
                     b.ToTable("dokumentversion", "dms");
                 });
 
+            modelBuilder.Entity("TwErp.Dms.Persistenz.SchriftfeldbestaetigungEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("Am")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("am");
+
+                    b.Property<Guid>("DokumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("dokument_id");
+
+                    b.Property<string>("Kunde")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("kunde");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_schriftfeldbestaetigung");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_schriftfeldbestaetigung_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "Kunde", "DokumentId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ix_schriftfeldbestaetigung_mandant_nummer_kunde_dokument_id_ve~");
+
+                    b.ToTable("schriftfeldbestaetigung", "dms");
+                });
+
+            modelBuilder.Entity("TwErp.Dms.Persistenz.SchriftfeldvorlageEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Bestaetigt")
+                        .HasColumnType("integer")
+                        .HasColumnName("bestaetigt");
+
+                    b.Property<string>("Ecke")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("ecke");
+
+                    b.Property<string>("Feld")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("feld");
+
+                    b.Property<string>("Kunde")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("kunde");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<decimal>("X")
+                        .HasPrecision(7, 1)
+                        .HasColumnType("numeric(7,1)")
+                        .HasColumnName("x");
+
+                    b.Property<decimal>("Y")
+                        .HasPrecision(7, 1)
+                        .HasColumnType("numeric(7,1)")
+                        .HasColumnName("y");
+
+                    b.Property<DateTimeOffset>("ZuletztAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("zuletzt_am");
+
+                    b.HasKey("Id")
+                        .HasName("pk_schriftfeldvorlage");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_schriftfeldvorlage_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "Kunde")
+                        .HasDatabaseName("ix_schriftfeldvorlage_mandant_nummer_kunde");
+
+                    b.ToTable("schriftfeldvorlage", "dms");
+                });
+
             modelBuilder.Entity("TwErp.Kernel.Data.Aenderung", b =>
                 {
                     b.Property<Guid>("Id")
