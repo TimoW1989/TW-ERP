@@ -54,11 +54,11 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
       await r.fulfill({ json: { ...ich, benutzer: { ...ich.benutzer, systemverwalter: true }, berechtigungen: [...new Set([...ich.berechtigungen, 'system.demo.zuruecksetzen'])] } })
     })
     await p.route('**/api/system/mandantenverwaltung', (r) => r.fulfill({ json: [{ nummer: '900', name: 'Demo', istDemo: true, gesperrt: false }] }))
-    await p.route('**/api/system/demo/zusatz', (r) => r.fulfill({ json: [{ kennung: 'lagerplatten', bezeichnung: 'Lagerplatten', beschreibung: '272 gehobelte Platten.' }] }))
-    await p.route('**/api/system/demo/zusatz/lagerplatten', (r) => r.fulfill({ json: { angelegt: 270, vorhanden: 2, hinweise: [] } }))
+    await p.route('**/api/system/demo/zusatz', (r) => r.fulfill({ json: [{ kennung: 'lagerplatten', bezeichnung: 'Lagerplatten', beschreibung: '377 gehobelte Platten.' }] }))
+    await p.route('**/api/system/demo/zusatz/lagerplatten', (r) => r.fulfill({ json: { angelegt: 375, vorhanden: 2, hinweise: [] } }))
     await p.goto('/#/mandanten')
     await p.getByRole('button', { name: 'Lagerplatten anlegen' }).click()
-    await expect(p.getByText('Lagerplatten: 270 angelegt, 2 schon vorhanden.')).toBeVisible()
+    await expect(p.getByText('Lagerplatten: 375 angelegt, 2 schon vorhanden.')).toBeVisible()
   } },
   { name: 'Kalkulationen', db: true, open: openKalkulationen },
   { name: 'Kalkulation bearbeiten', db: true, open: async (p, t) => openKalkulationBearbeiten(p, await demoKalkulation(p.request), t) },

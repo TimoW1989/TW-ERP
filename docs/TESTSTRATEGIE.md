@@ -628,8 +628,8 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 
 | Kriterium | Test |
 |---|---|
-| 272 Platten; vorhandene gleichwertige zählen und bleiben unverändert, ein zweiter Lauf legt nichts an, auch bei zwei Klicks zugleich | `LagerplattenDatenbankTests` |
-| Nummer, Bezeichnung, Einordnung, Chargenpflicht nach den Regeln von MM01; Gewicht an vier Platten von Hand gerechnet | `LagerplattenDatenbankTests` |
+| 377 Platten samt Sonderwerkstoffen; vorhandene gleichwertige zählen und bleiben unverändert, ein zweiter Lauf legt nichts an, auch bei zwei Klicks zugleich | `LagerplattenDatenbankTests` |
+| Nummer, Bezeichnung, Einordnung, Chargenpflicht nach den Regeln von MM01; Gewicht an sechs Platten von Hand gerechnet | `LagerplattenDatenbankTests` |
 | Eigene Dichte, Farben und Sperren im Werkstoffstamm bleiben; was dadurch nicht geht, steht in der Rückmeldung | `LagerplattenDatenbankTests` |
 | Nur im Demomandanten, nie in Prod, nur mit dem Recht zum Zurücksetzen | `LagerplattenDatenbankTests`, `SicherheitHostTests` |
 | Karte in SCC4: Rückmeldung, Fehler, ohne Angebot keine Karte; axe Hell und Dunkel | `Demozusatz.test.tsx`, `e2e/a11y.spec.ts` |

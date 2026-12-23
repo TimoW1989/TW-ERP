@@ -16,7 +16,7 @@ internal sealed class LagerplattenDemozusatz(MaterialDbContext db, IZaehleinheit
 
     public string Bezeichnung => "Lagerplatten";
 
-    public string Beschreibung => $"{Lagerplatten.Artikel.Count} gehobelte Platten aus PE 1000, PE 500 und gemischtem PE in 2050 × 1020 und 3050 × 1250 mm.";
+    public string Beschreibung => $"{Lagerplatten.Artikel.Count} gehobelte Platten in 2050 × 1020 und 3050 × 1250 mm: PE 1000, PE 500, PE 9000, PP-H und gemischtes PE, auch antistatisch, leitfähig und andere Sonderwerkstoffe.";
 
     public async Task<Demozusatzergebnis> AnlegenAsync(string mandant, CancellationToken ct = default)
     {
@@ -60,7 +60,7 @@ internal sealed class LagerplattenDemozusatz(MaterialDbContext db, IZaehleinheit
     /// <summary>Ergänzt fehlende Werkstoffe, Sorten und Farben; was im Stamm steht (Kennzeichen, Sperre, Dichte, eigene Farben), bleibt.</summary>
     private async Task WerkstoffeAsync(string mandant, DateTimeOffset jetzt, CancellationToken ct)
     {
-        var stamm = Demostamm.Werkstoffe.Append(Lagerplatten.Mischwerkstoff).ToDictionary(w => w.Nummer!);
+        var stamm = Demostamm.Werkstoffe.Concat(Lagerplatten.Werkstoffe).ToDictionary(w => w.Nummer!);
         var vorhanden = await db.Werkstoffe.Include(w => w.Sorten).ToDictionaryAsync(w => w.Nummer, ct);
         foreach (var (nummer, sorten) in Lagerplatten.Sorten)
         {

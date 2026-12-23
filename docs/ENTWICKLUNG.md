@@ -453,7 +453,7 @@ Invoke-RestMethod -Method Post http://localhost:5080/api/system/demo/zuruecksetz
 Demokennzeichen und nie bei `Umgebung:Kennung = prod` (leere Liste bzw. 403). Pakete laufen weder beim Start noch beim Zurücksetzen mit.
 
 Ein Modul liefert ein Paket über `IDemozusatz` (Kernel). Es ergänzt nur, ist mehrfach aufrufbar und zählt Vorhandenes. Bisher: `lagerplatten`
-(Material, `Demo/Lagerplatten.cs`): 272 gehobelte Platten aus PE 1000, PE 500 und gemischtem PE.
+(Material, `Demo/Lagerplatten.cs`): 377 gehobelte Platten samt Sonderwerkstoffen.
 
 ### API gespeicherte Kalkulationen
 

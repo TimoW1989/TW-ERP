@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Demozusatz } from './Demozusatz'
 
 const json = (inhalt: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(inhalt), { status, headers: { 'Content-Type': 'application/json' } }))
-const PAKET = { kennung: 'lagerplatten', bezeichnung: 'Lagerplatten', beschreibung: '272 Platten' }
+const PAKET = { kennung: 'lagerplatten', bezeichnung: 'Lagerplatten', beschreibung: '377 Platten' }
 
 /** Server mit einem Paket; jede Anlage liefert die nächste Antwort. */
 function server(pakete: unknown[], ...antworten: [number, unknown][]) {
@@ -20,14 +20,14 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('Testdaten ergänzen (SCC4)', () => {
   it('legt an und nennt, wie viele neu und wie viele schon da waren', async () => {
-    const fetch = server([PAKET], [200, { angelegt: 270, vorhanden: 2, hinweise: [] }], [200, { angelegt: 0, vorhanden: 272, hinweise: [] }])
+    const fetch = server([PAKET], [200, { angelegt: 375, vorhanden: 2, hinweise: [] }], [200, { angelegt: 0, vorhanden: 377, hinweise: [] }])
     render(<Demozusatz />)
     const knopf = await screen.findByRole('button', { name: 'Lagerplatten anlegen' })
     fireEvent.click(knopf)
-    expect(await screen.findByText('Lagerplatten: 270 angelegt, 2 schon vorhanden.')).toBeTruthy()
+    expect(await screen.findByText('Lagerplatten: 375 angelegt, 2 schon vorhanden.')).toBeTruthy()
     expect(fetch).toHaveBeenCalledWith('/api/system/demo/zusatz/lagerplatten', expect.objectContaining({ method: 'POST' }))
     fireEvent.click(knopf)
-    expect(await screen.findByText('Lagerplatten: Alle 272 waren schon vorhanden.')).toBeTruthy()
+    expect(await screen.findByText('Lagerplatten: Alle 377 waren schon vorhanden.')).toBeTruthy()
   })
 
   it('zeigt, was nicht ging', async () => {

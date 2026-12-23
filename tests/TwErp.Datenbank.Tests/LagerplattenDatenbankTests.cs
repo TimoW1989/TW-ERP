@@ -17,7 +17,7 @@ public sealed class LagerplattenDatenbankTests(DatenbankFixture db) : IClassFixt
     private const string Paket = "/api/system/demo/zusatz";
     private const string A = "/api/material/artikel";
     private const string W = "/api/material/werkstoffe";
-    private const int Alle = 272;
+    private const int Alle = 377;
 
     private static Uri U(string pfad) => new(pfad, UriKind.Relative);
 
@@ -59,7 +59,7 @@ public sealed class LagerplattenDatenbankTests(DatenbankFixture db) : IClassFixt
     }
 
     [DatenbankFact]
-    public async Task Im_Demomandanten_ergaenzt_das_Paket_270_Platten_und_beim_zweiten_Mal_keine()
+    public async Task Im_Demomandanten_ergaenzt_das_Paket_375_Platten_und_beim_zweiten_Mal_keine()
     {
         using var client = db.Client();
         var vorher = await Platten(client);
@@ -81,10 +81,10 @@ public sealed class LagerplattenDatenbankTests(DatenbankFixture db) : IClassFixt
             Assert.Matches("^3[0-9]{7}$", T(p, "nummer")!);
             Assert.Equal(("Eigenhalbzeug", "pressplatte", "Platte", "Gehobelt", "Freigegeben", true),
                 (T(p, "art"), T(p, "vorlage"), T(p, "form"), T(p, "oberflaeche"), T(p, "status"), p.GetProperty("chargenpflichtig").GetBoolean()));
-            Assert.StartsWith("Platte PE ", T(p, "bezeichnung"), StringComparison.Ordinal);
+            Assert.StartsWith("Platte P", T(p, "bezeichnung"), StringComparison.Ordinal);
         });
         // Anzahl je Werkstoff, von Hand aus der Liste gezählt; zwei PE-1000-Platten gab es schon.
-        Assert.Equal([("PE-GEMISCHT", 24), ("PE1000", 165), ("PE500", 81)],
+        Assert.Equal([("PE-GEMISCHT", 24), ("PE1000", 179), ("PE500", 102), ("PE9000", 56), ("PP-H", 14)],
             neue.GroupBy(p => T(p, "werkstoff")!).Select(g => (g.Key, g.Count())).OrderBy(g => g.Key, StringComparer.Ordinal));
 
         Assert.Equal((0, Alle), await Anlegen(client) is var zweiter ? (zweiter.Angelegt, zweiter.Vorhanden) : default);
@@ -96,7 +96,8 @@ public sealed class LagerplattenDatenbankTests(DatenbankFixture db) : IClassFixt
     /// PE 1000 natur 2,05 m × 1,02 m × 0,010 m = 0,02091 m³ × 930 kg/m³ = 19,4463 kg;
     /// PE 500 natur 3,05 × 1,25 × 0,050 = 0,190625 m³ × 950 = 181,09375 kg;
     /// gemischt 2,05 × 1,02 × 0,020 = 0,04182 m³ × 940 (Annahme) = 39,3108 kg;
-    /// PE 1000 leitfähig 2,05 × 1,02 × 0,008 = 0,016728 m³ × 930 = 15,55704 kg.
+    /// PE 1000 leitfähig 2,05 × 1,02 × 0,008 = 0,016728 m³ × 930 (Annahme) = 15,55704 kg;
+    /// PE 1000 schwarz-bunt 0,04182 m³ × 950 = 39,729 kg; PP-H grau 2,05 × 1,02 × 0,015 = 0,031365 m³ × 920 = 28,8558 kg (eigene Dichte der Sorte).
     /// </summary>
     [DatenbankFact]
     public async Task Bezeichnung_Einordnung_und_Gewicht_folgen_den_vorhandenen_Regeln()
@@ -110,7 +111,9 @@ public sealed class LagerplattenDatenbankTests(DatenbankFixture db) : IClassFixt
             ("Platte PE 1000 natur REIN 10 mm, 2050 × 1020", "Neuware", 19.4463m),
             ("Platte PE 500 natur REIN 50 mm, 3050 × 1250", "Neuware", 181.09375m),
             ("Platte PE 1000/PE 500 gemischt Confetti-Bunt (Rezyklat) 20 mm, 2050 × 1020", "Rezyklat", 39.3108m),
-            ("Platte PE 1000 schwarz REIN elektrisch leitfähig 8 mm, 2050 × 1020", "Neuware", 15.55704m),
+            ("Platte PE 1000 schwarz REIN elektrisch leitfähig (EL) 8 mm, 2050 × 1020", "Neuware", 15.55704m),
+            ("Platte PE 1000 Schwarz-Bunt (Rezyklat) 20 mm, 2050 × 1020", "Rezyklat", 39.729m),
+            ("Platte PP-H grau REIN 15 mm, 2050 × 1020", "Neuware", 28.8558m),
         })
         {
             var p = Assert.Single(platten, x => T(x, "bezeichnung") == bezeichnung);
@@ -119,6 +122,11 @@ public sealed class LagerplattenDatenbankTests(DatenbankFixture db) : IClassFixt
         }
         Assert.Contains(platten, p => T(p, "bezeichnung") == "Platte PE 500 blau REIN 60 mm, 3050 × 1250");
         Assert.Contains(platten, p => T(p, "bezeichnung") == "Platte PE 1000 grün (Rezyklat) 80 mm, 3050 × 1250");
+        // Antistatisch und leitfähig bleiben zwei Sorten; PE 9000 findet man auch unter dem anderen Namen.
+        Assert.Equal(["REIN antistatisch (AST)", "REIN elektrisch leitfähig (EL)", "REIN gleitoptimiert mit Öl"],
+            platten.Where(p => T(p, "werkstoff") == "PE9000" && T(p, "farbe") == "schwarz").Select(p => T(p, "sorte")!).Distinct().Order(StringComparer.Ordinal));
+        Assert.Equal(56, (await Lies(client.GetAsync(U($"{A}?suche=PE%208000&groesse=200")))).Zeilen().Count());
+        Assert.Equal(7, (await Lies(client.GetAsync(U($"{A}?suche=pe8000%20antistatisch&groesse=200")))).Zeilen().Count());
         Assert.Contains("angenommen", T((await Lies(client.GetAsync(U(W)))).EnumerateArray().Single(w => T(w, "nummer") == "PE-GEMISCHT"), "bezeichnung"), StringComparison.Ordinal);
     }
 
@@ -157,8 +165,8 @@ public sealed class LagerplattenDatenbankTests(DatenbankFixture db) : IClassFixt
 
         var (angelegt, vorhanden, hinweise) = await Anlegen(client);
 
-        // 81 Platten aus PE 500 fallen weg, die übrigen 191 sind da oder kommen dazu.
-        Assert.Equal((189, 2), (angelegt, vorhanden));
+        // 81 Platten aus PE 500 REIN fallen weg, die übrigen 296 sind da oder kommen dazu.
+        Assert.Equal((294, 2), (angelegt, vorhanden));
         Assert.Equal(4, hinweise.Count);
         Assert.All(hinweise, h => Assert.Contains("gesperrt", h, StringComparison.Ordinal));
         Assert.Single(await Platten(client), p => T(p, "bezeichnung") == "Meine Platte");
