@@ -6,7 +6,7 @@ namespace TwErp.Kernel.Suche;
 /// <summary>
 /// Gemeinsame Suchlogik aller Listen: die Eingabe zerfällt in Wörter, jedes Wort muss in irgendeinem Feld vorkommen (UND).
 /// Groß-/Kleinschreibung, Durchmesserzeichen, Leerzeichen, <c>×</c> gegen <c>x</c> und Dezimalkomma gegen -punkt sind
-/// egal: „rundstahl 40“, „Ø40“ und „Ø 40 rund“ finden „Rundstahl Ø 40 C45“. Dieselben Regeln im Browser:
+/// egal, Regenerat und Rezyklat dasselbe (<see cref="Fachbegriffe"/>): „rundstahl 40“, „Ø40“ und „Ø 40 rund“ finden „Rundstahl Ø 40 C45“. Dieselben Regeln im Browser:
 /// <c>web/src/lib/suche.ts</c>; beide prüfen <c>tests/suchfaelle.json</c>. Datenbank: <c>Suchfilter</c> (Kernel.Data).
 /// </summary>
 public static partial class Suchtext
@@ -49,7 +49,7 @@ public static partial class Suchtext
         ArgumentNullException.ThrowIfNull(woerter);
         ArgumentNullException.ThrowIfNull(felder);
         var norm = felder.Select(Normalisieren).ToList();
-        return woerter.All(w => norm.Any(f => f.Contains(w, StringComparison.Ordinal)));
+        return woerter.All(w => Fachbegriffe.Suchformen(w).Any(form => norm.Any(f => f.Contains(form, StringComparison.Ordinal))));
     }
 
     /// <summary>Sind zwei Bezeichnungen in Vergleichsform gleich („PE 1000“ = „pe1000“)?</summary>

@@ -28,7 +28,6 @@ import {
   prozentText,
   pruefeRezyklat,
   restText,
-  REZYKLAT,
   updateCharge,
   updateZeugnis,
   vorschauCharge,
@@ -44,6 +43,7 @@ import {
   type Rezyklatbefund,
 } from '../lib/chargen'
 import { formatDate, formatTag, isoDate } from '../lib/datum'
+import { einordnungText } from '../lib/einordnung'
 import { einheitenauswahl, getArtikelStamm, mengeText, type ArtikelStamm } from '../lib/material'
 import { hrefFor, type Route } from '../lib/router'
 import { formularstand, useFormular, useUngesichert } from '../lib/ungesichert'
@@ -146,7 +146,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
       laden(chargenformularAus(x))
       setFeldfehler({})
       setBefund(null)
-      setMeldung({ tone: 'positive', title: `Charge ${x.nummer} ${c ? 'gesichert' : 'angelegt'}.`, text: `${kgText(x.masseKg)} · Rezyklatanteil ${prozentText(x.rezyklatAnteilProzent)}.` })
+      setMeldung({ tone: 'positive', title: `Charge ${x.nummer} ${c ? 'gesichert' : 'angelegt'}.`, text: `${kgText(x.masseKg)} · Regeneratanteil ${prozentText(x.rezyklatAnteilProzent)}.` })
       if (!c) onOpen({ page: 'charge', nummer: x.nummer }, true)
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
@@ -271,7 +271,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
           <Figure label="Menge" value={c ? mengeText(c.menge) : '–'} unit={c?.einheitAnzeige} />
           <Figure label="Masse" value={c ? mengeText(c.masseKg, 3) : '–'} unit={c ? 'kg' : undefined} />
           <Figure label="Nicht verwendet" value={c ? mengeText(c.nichtVerwendeteMenge, 3) : '–'} unit={c?.einheitAnzeige} />
-          <Figure label="Rezyklatanteil" value={c ? mengeText(c.rezyklatAnteilProzent, 2) : '–'} unit={c ? '%' : undefined} emphasized />
+          <Figure label="Regeneratanteil" value={c ? mengeText(c.rezyklatAnteilProzent, 2) : '–'} unit={c ? '%' : undefined} emphasized />
         </div>
       </header>
 
@@ -303,7 +303,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
                   <Field {...f('nummer')} label="Chargennummer" hint={neu ? 'Leer = nächste freie Nummer (JJ-NNNNNN). Später nicht änderbar.' : 'Nicht änderbar.'}>
                     <input id="msc-nummer" className="tw-input tw-mono" value={form.nummer} readOnly={!neu} maxLength={20} autoComplete="off" onChange={setze('nummer')} {...fieldAria('msc-nummer', feldfehler.nummer, 'hint')} />
                   </Field>
-                  <Field {...f('artikel')} label="Artikel" required hint={artikel ? `${artikel.bezeichnung} · ${REZYKLAT[artikel.rezyklat] ?? artikel.rezyklat}` : 'Nur chargenpflichtige Artikel'}>
+                  <Field {...f('artikel')} label="Artikel" required hint={artikel ? `${artikel.bezeichnung} · ${einordnungText(artikel.rezyklat)}` : 'Nur chargenpflichtige Artikel'}>
                     <Auswahlliste id="msc-artikel" className="tw-auswahl-mono" freitext value={form.artikel} maxLength={20} aria-required="true" onChange={setze('artikel')} keineTreffer="Kein chargenpflichtiger Artikel gefunden."
                       spalten={ARTIKELSPALTEN} lade={sucheChargenartikel} {...fieldAria('msc-artikel', feldfehler.artikel, 'hint')} />
                   </Field>
@@ -373,7 +373,7 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
                     <Field {...f('schmelze')} label="Schmelze" hint="Metall, aus dem Zeugnis">
                       <input id="msc-schmelze" className="tw-input tw-mono" value={form.schmelze} maxLength={40} autoComplete="off" onChange={setze('schmelze')} {...fieldAria('msc-schmelze', feldfehler.schmelze, 'hint')} />
                     </Field>
-                    <Field {...f('rezyklatAnteilProzent')} label="Rezyklatanteil laut Lieferant" unit="%" number hint="Leer = nach Kennzeichen des Artikels (Neuware 0 %, Rezyklat 100 %)">
+                    <Field {...f('rezyklatAnteilProzent')} label="Regeneratanteil laut Lieferant" unit="%" number hint="Leer = nach Kennzeichen des Artikels (Neuware 0 %, Regenerat 100 %)">
                       <input id="msc-rezyklatAnteilProzent" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.rezyklatAnteilProzent} onChange={setze('rezyklatAnteilProzent')} {...fieldAria('msc-rezyklatAnteilProzent', feldfehler.rezyklatAnteilProzent, 'hint')} />
                     </Field>
                   </div>
@@ -459,13 +459,13 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
 
         <div className="tw-col-side">
           {c ? (
-            <Card title="Rezyklatanteil" id="card-msc-rezyklat"
-              actions={<button type="button" className="tw-btn tw-btn-transparent" onClick={() => void pruefen()}>Für Abnehmer ohne Rezyklat prüfen</button>}>
-              <p className="tw-caption tw-card-note">Artikel: {REZYKLAT[c.artikelRezyklat] ?? c.artikelRezyklat}{c.artikelSorte ? ` · Sorte ${c.artikelSorte}` : ''}</p>
+            <Card title="Regeneratanteil" id="card-msc-rezyklat"
+              actions={<button type="button" className="tw-btn tw-btn-transparent" onClick={() => void pruefen()}>Für Abnehmer ohne Regenerat prüfen</button>}>
+              <p className="tw-caption tw-card-note">Artikel: {einordnungText(c.artikelRezyklat)}{c.artikelSorte ? ` · Sorte ${c.artikelSorte}` : ''}</p>
               {c.rezyklatweg.zeilen.length > 0 ? (
                 <table className="tw-table">
-                  <caption className="tw-visually-hidden">Rechenweg des Rezyklatanteils</caption>
-                  <thead><tr><th scope="col">Eltern</th><th scope="col" className="tw-end">Masse</th><th scope="col" className="tw-end">Anteil</th><th scope="col" className="tw-end">Rezyklat</th></tr></thead>
+                  <caption className="tw-visually-hidden">Rechenweg des Regeneratanteils</caption>
+                  <thead><tr><th scope="col">Eltern</th><th scope="col" className="tw-end">Masse</th><th scope="col" className="tw-end">Anteil</th><th scope="col" className="tw-end">Regenerat</th></tr></thead>
                   <tbody>
                     {c.rezyklatweg.zeilen.map((z) => (
                       <tr key={z.charge}>
@@ -479,10 +479,10 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
                   </tbody>
                 </table>
               ) : null}
-              <p className="tw-caption tw-rechenweg tw-card-note" aria-label="Rechenweg Rezyklatanteil">{c.rezyklatweg.text}</p>
+              <p className="tw-caption tw-rechenweg tw-card-note" aria-label="Rechenweg Regeneratanteil">{c.rezyklatweg.text}</p>
               {darf('partner.stamm.sehen') && darf('material.rezyklat.pruefen') ? <div className="tw-card-note"><Kundenpruefung charge={c.nummer} /></div> : null}
               {befund ? (
-                <div className="tw-card-note"><MessageStrip tone={befund.zulaessig ? 'positive' : 'negative'} title={befund.zulaessig ? 'Zulässig ohne Rezyklat.' : 'Gesperrt für Abnehmer ohne Rezyklat.'} onClose={() => setBefund(null)}>
+                <div className="tw-card-note"><MessageStrip tone={befund.zulaessig ? 'positive' : 'negative'} title={befund.zulaessig ? 'Zulässig ohne Regenerat.' : 'Gesperrt für Abnehmer ohne Regenerat.'} onClose={() => setBefund(null)}>
                   {befund.begruendung}
                 </MessageStrip></div>
               ) : null}
@@ -509,7 +509,7 @@ function Bezugstabelle({ id, titel, bezuege, hinweis, nurAnzeigen }: { id: strin
     <Card title={titel} id={id}>
       <table className="tw-table">
         <caption className="tw-visually-hidden">{titel}</caption>
-        <thead><tr><th scope="col">Charge</th><th scope="col">Artikel</th><th scope="col">Stufe</th><th scope="col">Art</th><th scope="col" className="tw-end">Bezug</th><th scope="col" className="tw-end">Masse</th><th scope="col" className="tw-end">Rezyklat</th></tr></thead>
+        <thead><tr><th scope="col">Charge</th><th scope="col">Artikel</th><th scope="col">Stufe</th><th scope="col">Art</th><th scope="col" className="tw-end">Bezug</th><th scope="col" className="tw-end">Masse</th><th scope="col" className="tw-end">Regenerat</th></tr></thead>
         <tbody>
           {bezuege.map((b) => (
             <tr key={`${b.charge.id}-${b.art}`}>

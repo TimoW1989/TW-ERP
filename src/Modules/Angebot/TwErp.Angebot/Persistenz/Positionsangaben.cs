@@ -102,7 +102,7 @@ internal sealed partial class Angebotsangaben(IServiceProvider dienste)
 
     /// <summary>Ohne Plattenartikel weiß niemand, ob es Neuware ist; der Beleg darf es nicht behaupten.</summary>
     private static IEnumerable<FehlendePositionsangabe> RezyklatOffen(PositionEintrag p) => p is { Art: Angebotspositionsart.Zuschnitt, Artikel: null, Rezyklat: null }
-        ? [new("rezyklat", "Neuware oder Rezyklat", null, null)] : [];
+        ? [new("rezyklat", "Neuware oder Regenerat", null, null)] : [];
 
     /// <summary>Kennung in <see cref="FehlendePositionsangabe"/>: Die Toleranz weicht ab, und niemand hat die Platte bestimmt.</summary>
     public const string Ausgangsdicke = "ausgangsdicke";

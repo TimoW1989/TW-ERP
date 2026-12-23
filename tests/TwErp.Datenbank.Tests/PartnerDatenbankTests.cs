@@ -475,14 +475,14 @@ public sealed class PartnerDatenbankTests(DatenbankFixture db) : IClassFixture<D
         async Task<JsonElement> Pruefe(string kunde, JsonElement charge, string mehr = "") => await Get(vertrieb, $"{P}/rezyklat/pruefung?kunde={kunde}&charge={S(charge, "nummer")}{mehr}");
         static bool Ja(JsonElement befund) => befund.GetProperty("zulaessig").GetBoolean();
 
-        var p = await Neu(vertrieb, new { name = "Muster Rezyklat GmbH", ort = "00001 Musterstadt" });
+        var p = await Neu(vertrieb, new { name = "Muster Regenerat GmbH", ort = "00001 Musterstadt" });
         var (id, nummer) = (Id(p), S(p, "nummer"));
         Assert.True(Ja(await Pruefe(nummer, mit)));
 
         await Post(vertrieb, $"{P}/{id}/vorgaben", new { art = "Rezyklat", wert = "Gesperrt" });
         var befund = await Pruefe(nummer, mit);
         Assert.False(Ja(befund));
-        Assert.Contains($"{nummer} Muster Rezyklat", S(befund, "begruendung"), StringComparison.Ordinal);
+        Assert.Contains($"{nummer} Muster Regenerat", S(befund, "begruendung"), StringComparison.Ordinal);
         Assert.Equal("vom Kunden", S(befund.GetProperty("vorgabe"), "herkunft"));
         Assert.True(Ja(await Pruefe(nummer, rein)));
         Assert.False(Ja(await Get(vertrieb, $"{P}/rezyklat/pruefung?kunde={nummer}&artikel=30000003")));

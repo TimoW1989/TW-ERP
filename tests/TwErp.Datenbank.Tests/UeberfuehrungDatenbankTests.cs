@@ -357,7 +357,7 @@ public sealed class UeberfuehrungDatenbankTests(DatenbankFixture db) : IClassFix
         var hinweise = (await Get(c, $"{P}/hinweise?nummer={muster}&artikel={T(zumTeil, "nummer")}"))["meldungen"]!.AsArray();
         Assert.Equal(2, hinweise.Count(h => h!["warnung"]!.GetValue<bool>()));
         Assert.Contains("Auftragssperre", T(hinweise[0], "text"), StringComparison.Ordinal);
-        Assert.StartsWith("Der Kunde nimmt kein Rezyklat (vom Kunden): ", T(hinweise[1], "text"), StringComparison.Ordinal);
+        Assert.StartsWith("Der Kunde nimmt kein Regenerat (vom Kunden): ", T(hinweise[1], "text"), StringComparison.Ordinal);
         // Ein Metallteil enthält nie Rezyklat: Der Hinweis entfällt, die Sperre bleibt.
         await Post(c, "/api/material/werkstoffe", new { nummer = "C45-U", bezeichnung = "C45 Überführung", art = "Stahl", dichteGcm3 = 7.85m }, HttpStatusCode.Created);
         await db.AusfuehrenAsync($"update \"{{p}}material\".artikel set werkstoff_id = (select id from \"{{p}}material\".werkstoff where nummer = 'C45-U' and mandant_nummer = '975') where nummer = '{T(zumTeil, "nummer")}' and mandant_nummer = '975'");

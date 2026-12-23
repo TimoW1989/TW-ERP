@@ -58,6 +58,7 @@ public sealed class MaterialModule : IModule
     {
         services.AddModulDbContext<MaterialDbContext>();
         services.AddScoped<IDemodaten, MaterialDemodaten>();
+        services.AddScoped<IDemozusatz, LagerplattenDemozusatz>();
         services.AddScoped<IWerkstoffAuskunft, WerkstoffAuskunft>();
         services.AddScoped<IArtikelAuskunft, ArtikelAuskunft>();
         services.AddScoped<IPositionsangaben, Positionsangabendienst>();
@@ -215,13 +216,13 @@ public static class MaterialBerechtigungen
         new(IndexFreigeben, "Zeichnungsindex freigeben, aktuell setzen, sperren", Artikel, Voraussetzt: [ArtikelSehen]),
         new(DublettePruefen, "Mögliche Dubletten prüfen: durch einen anderen Artikel ersetzen oder „kein Duplikat“ (MM07)", Artikel, Voraussetzt: [ArtikelAendern]),
         new(BelegangabeAendern, "Belegangaben je Vorlage und Belegart festlegen (OMB1)", Artikel, Voraussetzt: [ArtikelSehen]),
-        new(ChargeSehen, "Chargen, Rezyklatanteil und Verwendungsnachweis anzeigen", Chargen, Voraussetzt: [ArtikelSehen], AmTerminal: true),
+        new(ChargeSehen, "Chargen, Regeneratanteil und Verwendungsnachweis anzeigen", Chargen, Voraussetzt: [ArtikelSehen], AmTerminal: true),
         new(ChargeAnlegen, "Chargen anlegen", Chargen, Voraussetzt: [ChargeSehen]),
         new(ChargeAendern, "Chargen ändern, sperren und freigeben", Chargen, Voraussetzt: [ChargeSehen]),
         new(ChargeLoeschen, "Chargen löschen (nur ohne Kind-Chargen)", Chargen, Voraussetzt: [ChargeSehen]),
         new(ZeugnisSehen, "Zeugnisse anzeigen", Chargen, Voraussetzt: [ChargeSehen], AmTerminal: true),
         new(ZeugnisAendern, "Zeugnisse anlegen, zuordnen, ändern, löschen", Chargen, Voraussetzt: [ZeugnisSehen]),
-        new(RezyklatPruefen, "Rezyklatsperre prüfen", Chargen, Voraussetzt: [ChargeSehen], AmTerminal: true),
+        new(RezyklatPruefen, "Regeneratsperre prüfen", Chargen, Voraussetzt: [ChargeSehen], AmTerminal: true),
     ];
 
     private static readonly IReadOnlyList<string> Pflegen = [WerkstoffSehen, WerkstoffAnlegen, WerkstoffAendern, WerkstoffLoeschen, ArtikelSehen, ArtikelAnlegen, ArtikelAendern, ArtikelLoeschen];

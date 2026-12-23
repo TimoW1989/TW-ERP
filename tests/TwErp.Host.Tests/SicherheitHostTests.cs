@@ -130,6 +130,8 @@ public sealed partial class SicherheitHostTests(OhneDatenbankFactory factory) : 
     [InlineData("GET", "/api/system/benutzer", "x - - - - -")]
     [InlineData("POST", "/api/system/rollen", "x - - - - -")]
     [InlineData("POST", "/api/system/demo/zuruecksetzen", "x - - - - -")]
+    [InlineData("GET", "/api/system/demo/zusatz", "x - - - - -")]
+    [InlineData("POST", "/api/system/demo/zusatz/lagerplatten", "x - - - - -")]
     public async Task Stichproben_der_Rollentabelle(string methode, string pfad, string erwartet)
     {
         var erlaubt = erwartet.Split(' ');

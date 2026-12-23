@@ -34,8 +34,8 @@ internal static class Vorgaben
 
     public static IReadOnlyList<Vorgabedefinition> Katalog { get; } =
     [
-        new(Vorgabeart.Rezyklat, "Rezyklat", Vorgabeeingabe.Wahl, [new(RezyklatGesperrt, "kein Rezyklat"), new(RezyklatErlaubt, "Rezyklat erlaubt")],
-            true, "Rezyklatprüfung der Charge; später auch Reservierung, Zuschnitt, Kommissionierung und Lieferschein"),
+        new(Vorgabeart.Rezyklat, "Regenerat", Vorgabeeingabe.Wahl, [new(RezyklatGesperrt, "kein Regenerat"), new(RezyklatErlaubt, "Regenerat erlaubt")],
+            true, "Regeneratprüfung der Charge; später auch Reservierung, Zuschnitt, Kommissionierung und Lieferschein"),
         new(Vorgabeart.Zeugnis, "Werkstoffzeugnis", Vorgabeeingabe.Wahl,
             [
                 new("Keins", "kein Zeugnis"), new("W21Lieferung", "2.1 je Lieferung"), new("W22Lieferung", "2.2 je Lieferung"), new("A31Lieferung", "3.1 je Lieferung"),

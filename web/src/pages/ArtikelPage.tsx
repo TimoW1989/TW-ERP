@@ -20,6 +20,7 @@ import { useArtikelZu } from '../lib/auswahlsuche'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate, formatTag } from '../lib/datum'
 import { getMitgebracht, haeltAn, mitGrund, nimmMit, vergleicheMitgebracht, type Mitgebracht } from '../lib/dubletten'
+import { einordnungText } from '../lib/einordnung'
 import { parseNumber, zahlmeldung } from '../lib/format'
 import {
   anzeigeEinheit,
@@ -371,8 +372,8 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
                     </Field>
                   ) : null}
                   {zeigt('rezyklat') ? (
-                    <Field {...f('rezyklat')} label="Neuware / Rezyklat" hint={nurLesen ? null : 'Laut Sortenstamm; fehlt die Sorte dort, ist nur REIN Neuware'}>
-                      <Auswahlliste id="mm-rezyklat" value={form.rezyklat} onChange={(e) => setze('rezyklat', e.target.value)} eintraege={(stamm?.rezyklat ?? []).map((x) => ({ wert: x, text: x }))} {...fieldAria('mm-rezyklat', feldfehler.rezyklat, nurLesen ? null : 'hint')} />
+                    <Field {...f('rezyklat')} label="Neuware / Regenerat" hint={nurLesen ? null : 'Laut Sortenstamm; fehlt die Sorte dort, ist nur REIN Neuware'}>
+                      <Auswahlliste id="mm-rezyklat" value={form.rezyklat} onChange={(e) => setze('rezyklat', e.target.value)} eintraege={(stamm?.rezyklat ?? []).map((x) => ({ wert: x, text: einordnungText(x) }))} {...fieldAria('mm-rezyklat', feldfehler.rezyklat, nurLesen ? null : 'hint')} />
                     </Field>
                   ) : null}
                   <Artikelfeld name="chargenpflichtig" k={k} />

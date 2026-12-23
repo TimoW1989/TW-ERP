@@ -209,7 +209,7 @@ export function PreisauskunftPage({ onOpen }: { onOpen: (r: Route) => void }) {
               {!frage ? <p className="tw-muted">{nachMass ? 'Werkstoff, Maße und Menge angeben, der Preis erscheint von selbst.' : 'Artikel und Menge angeben, der Preis erscheint von selbst.'}</p> : null}
               {gezeigt?.fehler ? <MessageStrip tone="negative" title="Keine Auskunft.">{gezeigt.fehler}</MessageStrip> : null}
               {gezeigt?.ergebnis?.keinPreis ? <MessageStrip tone="warning" title="Kein Preis.">{gezeigt.ergebnis.keinPreis}</MessageStrip> : null}
-              {gezeigt?.ergebnis?.hinweise.filter((h) => h.art === 'RezyklatVorgabe').map((h) => <MessageStrip key={h.text} tone="warning" title="Vorgabe des Kunden zum Rezyklat.">{h.text}</MessageStrip>)}
+              {gezeigt?.ergebnis?.hinweise.filter((h) => h.art === 'RezyklatVorgabe').map((h) => <MessageStrip key={h.text} tone="warning" title="Vorgabe des Kunden zum Regenerat.">{h.text}</MessageStrip>)}
               {aktuell && wahl ? (
                 <Dickenwahl offen={dicke.wert === null} waehrung={p?.waehrung ?? 'EUR'} je="je Zuschnitt" onWaehlen={(d) => setzeZ({ dicke: feldwert(d), staerke: z.staerke || z.dicke })}
                   dicken={wahl.split('|').map(Number).map((d) => ({ dickeMm: d, gewaehlt: dicke.wert === d, preis: dickenpreise?.frage === schluessel ? (dickenpreise.dicken.find((x) => x.dickeMm === d)?.preis ?? null) : null }))} />

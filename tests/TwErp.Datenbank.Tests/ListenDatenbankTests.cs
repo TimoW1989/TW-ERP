@@ -207,8 +207,8 @@ public sealed class ListenDatenbankTests(DatenbankFixture db) : IClassFixture<Da
             var trifft = true;
             foreach (var wort in Suchtext.Woerter(f.Suche))
             {
-                await using var suchen = new NpgsqlCommand("select suche like @m from faelle", verbindung);
-                suchen.Parameters.AddWithValue("m", Suchtext.Muster(wort));
+                await using var suchen = new NpgsqlCommand("select suche like any(@m) from faelle", verbindung);
+                suchen.Parameters.AddWithValue("m", Fachbegriffe.Suchformen(wort).Select(Suchtext.Muster).ToArray());
                 trifft &= (bool)(await suchen.ExecuteScalarAsync())!;
             }
             Assert.True(f.Trifft == trifft, $"{f.Suche} in {string.Join("|", f.Felder)}");

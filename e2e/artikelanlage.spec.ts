@@ -52,10 +52,10 @@ test.describe('Jede Artikelart bis zur Nummer', () => {
       bezeichnung: /^Rundstahl Ø 41,5 C45$/, gewicht: '10,6183', gesichert: { vorlage: 'stange', chargenpflichtig: false, einkaufseinheit: 'KG' },
     },
     {
-      ziffer: '3', name: 'Eigenhalbzeug: Pressplatte Rezyklat', bis: (p) => bisAngaben(p, 'Eigenhalbzeug', 'pressplatte', 'PE 1000', 'Schwarz'),
+      ziffer: '3', name: 'Eigenhalbzeug: Pressplatte Regenerat', bis: (p) => bisAngaben(p, 'Eigenhalbzeug', 'pressplatte', 'PE 1000', 'Schwarz'),
       angaben: async (p) => { await p.locator('#mm-mass1').fill('20'); await p.locator('#mm-laenge').fill('2000'); await p.locator('#mm-breite').fill('1000') },
       // 2000 × 1000 × 20 mm = 40 000 cm³ × 0,93 = 37,2 kg
-      bezeichnung: /^Platte PE 1000 schwarz \(Rezyklat\) 20 mm, 2000 × 1000$/, gewicht: '37,2', gesichert: { vorlage: 'pressplatte', rezyklat: 'Rezyklat', chargenpflichtig: true },
+      bezeichnung: /^Platte PE 1000 schwarz \(Regenerat\) 20 mm, 2000 × 1000$/, gewicht: '37,2', gesichert: { vorlage: 'pressplatte', rezyklat: 'Rezyklat', chargenpflichtig: true },
     },
     {
       ziffer: '4', name: 'Standardzuschnitt: von der Platte', bis: (p) => bisAngaben(p, 'Standardzuschnitt', 'zuschnitt'),
@@ -66,7 +66,7 @@ test.describe('Jede Artikelart bis zur Nummer', () => {
         await p.locator('#mm-dickentoleranzMm').fill('0,3')
         await waehle(p.locator('#mm-kantenausfuehrung'), 'Gefast')
       },
-      bezeichnung: /^Zuschnitt PE 1000 schwarz \(Rezyklat\) 505 × 305 × 20$/, gewicht: '2,8649', gesichert: { vorlage: 'zuschnitt', rezyklat: 'Rezyklat', kantenausfuehrung: 'Gefast' },
+      bezeichnung: /^Zuschnitt PE 1000 schwarz \(Regenerat\) 505 × 305 × 20$/, gewicht: '2,8649', gesichert: { vorlage: 'zuschnitt', rezyklat: 'Rezyklat', kantenausfuehrung: 'Gefast' },
     },
     {
       ziffer: '5', name: 'Fertigteil: Drehteil mit Zeichnung', bis: (p) => bisAngaben(p, 'Fertigteil', 'drehteil', 'C45'),
@@ -176,7 +176,7 @@ test.describe('Jede Artikelart bis zur Nummer', () => {
       await weiter(page, 'Zusammenfassung')
       await page.keyboard.press('Control+Enter')
       nummer = await angelegt(page, '3')
-      await expect(page.getByRole('heading', { level: 1 })).toContainText('Platte PE 500 Confetti-Bunt (Rezyklat) 33 mm, 2100 × 1050')
+      await expect(page.getByRole('heading', { level: 1 })).toContainText('Platte PE 500 Confetti-Bunt (Regenerat) 33 mm, 2100 × 1050')
       // Enter auf dem vorgewählten Knopf beginnt den nächsten gleicher Art.
       await page.keyboard.press('Enter')
       await expect(schritt(page)).toContainText('Werkstoff')
@@ -317,9 +317,9 @@ test.describe('Sortenstamm', () => {
     try {
       await page.goto('/#/artikel-anlegen/granulat')
       await waehleWerkstoff(page, nr)
-      await expect(page.getByText('REIN heißt Neuware ohne Rezyklatanteil.')).toBeVisible()
+      await expect(page.getByText('REIN heißt Neuware ohne Regeneratanteil.')).toBeVisible()
       await page.locator('#mm-sorte').fill('Schwarz')
-      await expect(page.locator('#aa-rezyklat')).toHaveValue('Rezyklat')
+      await expect(page.locator('#aa-rezyklat')).toHaveValue('Regenerat')
       await page.locator('#mm-sorte').fill('REIN')
       await expect(page.locator('#mm-sorte-msg')).toHaveText('Neuware nach dem Namen; noch nicht im Sortenstamm')
       await expect(page.locator('#aa-rezyklat')).toHaveValue('Neuware')
@@ -347,15 +347,15 @@ test.describe('Sortenstamm', () => {
     }
   })
 
-  test('unbekannte Sorte ist Rezyklat, bis MW02 sie als Neuware kennzeichnet', async ({ page, request }, info) => {
+  test('unbekannte Sorte ist Regenerat, bis MW02 sie als Neuware kennzeichnet', async ({ page, request }, info) => {
     const sorte = `S ${testnummer(info)}`
     const werkstoff = async () => ((await (await request.get(`${MAT}/werkstoffe?nummer=PET`)).json()) as { id: string; sorten: { bezeichnung: string }[] }[])[0]
     try {
       await page.goto('/#/artikel-anlegen/platte-zukauf')
       await waehleWerkstoff(page, 'PET')
       await page.locator('#mm-sorte').fill(sorte)
-      await expect(page.locator('#mm-sorte-msg')).toContainText('Neu für PET: zählt als Rezyklat')
-      await expect(page.locator('#aa-rezyklat')).toHaveValue('Rezyklat')
+      await expect(page.locator('#mm-sorte-msg')).toContainText('Neu für PET: zählt als Regenerat')
+      await expect(page.locator('#aa-rezyklat')).toHaveValue('Regenerat')
 
       await page.goto('/#/werkstoffe/PET')
       await page.getByRole('button', { name: 'Verlassen ohne Sichern' }).click()

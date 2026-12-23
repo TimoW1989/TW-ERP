@@ -1,3 +1,4 @@
+using TwErp.Kernel.Suche;
 using TwErp.Preise.Contracts;
 
 namespace TwErp.Preise.Domain;
@@ -157,7 +158,7 @@ public static class Zuschnittregeln
         string?[] teile =
         [
             string.Join(' ', new[] { w.Werkstoff, w.Sorte, w.Farbe }.OfType<string>()),
-            w.Rezyklat,
+            Fachbegriffe.Anzeige(w.Rezyklat),
             $"{Preistext.Zahl(w.LaengeMm)} × {Preistext.Zahl(w.BreiteMm)}{norm} × {Preistext.Zahl(w.StaerkeMm)}{toleranz} mm",
             w.Oberflaeche is { } o ? Wort(o) : null,
             w.Kante is { } k ? $"Kanten {Kanten.GetValueOrDefault(k, k)}" : null,

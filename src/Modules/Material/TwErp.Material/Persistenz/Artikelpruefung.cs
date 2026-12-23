@@ -384,7 +384,7 @@ internal static class Artikelpruefung
             if (e.Rezyklat == Rezyklatart.Neuware && vorhanden.Rezyklat != nameof(Rezyklatart.Neuware)
                 && await db.Chargen.Where(c => c.ArtikelId == vorhanden.Id && c.RezyklatAnteilProzent > 0m).Select(c => c.Nummer).FirstOrDefaultAsync(ct) is { } mitRezyklat)
             {
-                fehler.TryAdd("rezyklat", $"Charge {mitRezyklat} enthält Rezyklat; der Artikel kann nicht Neuware werden.");
+                fehler.TryAdd("rezyklat", $"Charge {mitRezyklat} enthält Regenerat; der Artikel kann nicht Neuware werden.");
             }
         }
         // Standardzuschnitte tragen eine Kopie dieser Werte: sie dürfen sich an der Platte nicht still ändern.

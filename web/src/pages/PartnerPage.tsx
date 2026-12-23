@@ -161,7 +161,7 @@ export function PartnerPage({ nummer, nurAnzeigen, onOpen }: { nummer: string; n
           <div className="tw-objhead-titlerow">
             <h1 className="tw-objhead-title">{p ? `${p.nummer} ${p.name}` : `Partner ${nummer}`}</h1>
             {p?.sperren.filter((s) => s.wirksam).map((s) => <StatusBadge key={s.id} tone="negative">{SPERRE[s.art]}</StatusBadge>)}
-            {p?.vorgaben.some((v) => v.art === 'Rezyklat' && v.geltung === 'Kunde' && v.wert === 'Gesperrt') ? <StatusBadge tone="warning">kein Rezyklat</StatusBadge> : null}
+            {p?.vorgaben.some((v) => v.art === 'Rezyklat' && v.geltung === 'Kunde' && v.wert === 'Gesperrt') ? <StatusBadge tone="warning">kein Regenerat</StatusBadge> : null}
           </div>
           <p className="tw-objhead-sub">
             {nurLesen ? 'Partner anzeigen' : 'Partner ändern'} <span className="tw-mono">{nurLesen ? 'BP03' : 'BP02'}</span>

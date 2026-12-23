@@ -40,7 +40,7 @@ o = KI möglich, aber nicht nötig, **x** = ohne KI/OCR nicht sinnvoll.
 | 6 | Fristenwächter: Abgabefrist, offene Rückfrage, Prüfmittel, Wartung, Nachweise | alle | Listen nebenher | S (Aufgabe); Sperre P | Datum am Objekt, Betriebskalender | `vorgang`-Kern; Quellen A2, `ressourcen`, `instandhaltung`, `qualitaet` | hoch: ersetzt Nebenlisten | klein bis mittel | falsche Stammfristen | – |
 | 7 | Arbeitsvorrat je Person und Rolle | alle | Zuruf, Mail | S | Vorgänge, Fristen, „fehlt“-Listen | `vorgang`-Kern | hoch: eine Liste statt Suchen | mittel | – | – |
 | 8 | Auftrag aus Bestellung mit Abweichungsprüfung (Preis, Menge, Termin, Index) | Vertrieb | Zeile für Zeile vergleichen | P | Bestellung gegen Angebot | `auftrag`; 2e.12 | hoch: teure Fehlerquelle | mittel | Bestelltext frei; Auslesen getrennt (19) | o |
-| 9 | Kundendaten vorbelegen (Konditionen, Adressen, Ansprechpartner, Zeugnispflicht, Rezyklat-Sperre) | Vertrieb | je Beleg neu | V | Kundenstamm | `partner`; 2e.12 | hoch | klein | gering | – |
+| 9 | Kundendaten vorbelegen (Konditionen, Adressen, Ansprechpartner, Zeugnispflicht, Regenerat-Sperre) | Vertrieb | je Beleg neu | V | Kundenstamm | `partner`; 2e.12 | hoch | klein | gering | – |
 | 10 | Arbeitsplan aus freigegebener Kalkulation | AV | abschreiben | V | Arbeitsgänge, Zeiten | `technik`; 2e.12 | hoch | mittel | Kalkulation gröber als Plan | – |
 | 11 | Statusauskunft: Auftrag mit Fortschritt, Fremdbearbeitung, Versand auf einer Seite | Vertrieb | Meister fragen | S (Anzeige); Meldung an Kunden P | Rückmeldungen, Bestellungen, Lieferung | `auftrag`, `fertigung`, `monitor` | hoch: entlastet zwei Rollen | mittel | Status nur so gut wie die Rückmeldung | – |
 | 12 | Fertigungsauftrag, Laufkarte, Reservierung bei Auftragsfreigabe | AV | drei Erfassungen | P | Auftrag, Arbeitsplan | `fertigung`, `lager` | hoch | mittel | Losgröße; bestätigen | – |
@@ -72,7 +72,7 @@ o = KI möglich, aber nicht nötig, **x** = ohne KI/OCR nicht sinnvoll.
 1. **Bindendes nach außen** (Angebot, Auftragsbestätigung, Bestellung, Rechnung, Terminzusage): Das System bereitet vor,
    ein Mensch gibt ab (F16). Grund: Haftung und Kundenbeziehung.
 2. **Preisentscheidung und Nachlass:** Rechenkern rechnet, Mensch entscheidet. Kein selbsttätiger Preis unter der Preisgrenze.
-3. **Freigaben:** Artikel, Zeichnungsindex, Kalkulation, Erstmuster, Sonderfreigabe, Rezyklat-Ausnahme, Prüfentscheid.
+3. **Freigaben:** Artikel, Zeichnungsindex, Kalkulation, Erstmuster, Sonderfreigabe, Regenerat-Ausnahme, Prüfentscheid.
 4. **Reklamationsantwort und Verzugsmeldung an den Kunden:** höchstens Entwurf. Der Ton gehört dem Vertrieb.
 5. **Richtwerte selbsttätig ändern:** nur Vorschlag mit Fallzahl und Streuung; bei dünner Datenlage kein Vorschlag.
 6. **Feinplanung ohne belastbare Rückmeldungen:** Solange Ist-Daten fehlen, nur grobe Lieferzeit; sonst entsteht Scheingenauigkeit.

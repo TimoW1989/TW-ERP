@@ -240,8 +240,8 @@ public static class Belegangaben
             "rezyklat" => a.Rezyklat switch
             {
                 Rezyklatart.Neuware => en ? "virgin grade" : "Neuware",
-                Rezyklatart.Rezyklat => en ? "recycled material" : "Rezyklat",
-                _ => en ? "regrind, 100 % recycled" : "Mahlgut, 100 % Rezyklat",
+                Rezyklatart.Rezyklat => en ? "recycled material" : "Regenerat",
+                _ => en ? "regrind, 100 % recycled" : "Mahlgut, 100 % Regenerat",
             },
             "glanzgrad" => a.Glanzgrad is { } g ? Belegworte.Glanzgrad(g, en) : null,
             "plattenoberflaeche" => a.Form == Halbzeugform.Blech ? T(a.Ausfuehrung) : a.Oberflaeche switch
@@ -302,7 +302,7 @@ public static class Belegangaben
             }
             var zusatz = Farbe();
             var ganz = zusatz is null && text is not null ? text : string.Join(' ', new[] { name, zusatz }.OfType<string>());
-            return (a.Rezyklat == Rezyklatart.Neuware || regeln.Any(r => r.Angabe == "rezyklat") ? ganz : $"{ganz} ({(en ? "recycled" : "Rezyklat")})", null);
+            return (a.Rezyklat == Rezyklatart.Neuware || regeln.Any(r => r.Angabe == "rezyklat") ? ganz : $"{ganz} ({(en ? "recycled" : "Regenerat")})", null);
         }
 
         /// <summary>Edelstahl und Aluminium heißen schon nach ihrer Nummer.</summary>

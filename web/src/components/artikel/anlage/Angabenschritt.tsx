@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { bildetBezeichnung } from '../../../lib/artikelanlage'
+import { einordnungText } from '../../../lib/einordnung'
 import { feldregel, INDEXSTATUS, type ArtikelIndex } from '../../../lib/material'
 import { Auswahlliste } from '../../Auswahlliste'
 import { Card } from '../../Card'
@@ -36,7 +37,7 @@ export function Angabenschritt({ k, indexwahl }: { k: Feldkontext; indexwahl: In
       ) : null}
       {platte ? (
         <MessageStrip tone="information" title="Von der Platte übernommen:">
-          {[platte.werkstoffKurzname ?? platte.werkstoffBezeichnung, platte.sorte && `Sorte ${platte.sorte}`, platte.farbe && `Farbe ${platte.farbe}`, platte.masskurz, platte.rezyklat].filter(Boolean).join(' · ')}
+          {[platte.werkstoffKurzname ?? platte.werkstoffBezeichnung, platte.sorte && `Sorte ${platte.sorte}`, platte.farbe && `Farbe ${platte.farbe}`, platte.masskurz, einordnungText(platte.rezyklat)].filter(Boolean).join(' · ')}
         </MessageStrip>
       ) : null}
       <Card title="Bezeichnung und Einheiten" id="card-aa-grund">

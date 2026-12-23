@@ -74,7 +74,7 @@ export function VerwendungsnachweisPage({ nummer, onOpen }: { nummer?: string; o
           <h1 className="tw-objhead-title">Verwendungsnachweis{charge ? ` ${charge.nummer}` : ''}</h1>
           <p className="tw-objhead-sub">
             Chargen rückwärts und vorwärts verfolgen <span className="tw-mono">MB56</span>
-            {charge ? ` · ${charge.artikel} ${charge.artikelBezeichnung} · ${charge.stufeText} · ${kgText(charge.masseKg)} · Rezyklat ${prozentText(charge.rezyklatAnteilProzent)}` : null}
+            {charge ? ` · ${charge.artikel} ${charge.artikelBezeichnung} · ${charge.stufeText} · ${kgText(charge.masseKg)} · Regenerat ${prozentText(charge.rezyklatAnteilProzent)}` : null}
           </p>
           <form className="tw-form-row" role="search" aria-label="Charge suchen" onSubmit={(e) => { e.preventDefault(); verfolge(eingabe) }}>
             <Field id="mb56-charge" label="Charge">
@@ -110,11 +110,11 @@ function Baum({ titel, id, v, ziel, leer }: { titel: string; id: string; v: Verw
         {v?.abgeschnitten ? <div className="tw-card-note"><MessageStrip tone="warning" title="Abgeschnitten.">Mehr als 50 Ebenen; tiefere Chargen über die letzte Charge weiterverfolgen.</MessageStrip></div> : null}
         {v && v.gesperrte.length > 0 ? <div className="tw-card-note"><MessageStrip tone="warning" title="Gesperrte Chargen im Baum.">{v.gesperrte.join(', ')}</MessageStrip></div> : null}
         {v && v.richtung === 'rueckwaerts' && v.rezyklatQuellen.length > 0 ? (
-          <p className="tw-caption tw-card-note">Rezyklatquellen: <span className="tw-mono">{v.rezyklatQuellen.join(', ')}</span></p>
+          <p className="tw-caption tw-card-note">Regeneratquellen: <span className="tw-mono">{v.rezyklatQuellen.join(', ')}</span></p>
         ) : null}
         <table className="tw-table" aria-label={titel}>
           <thead>
-            <tr><th scope="col">Charge</th><th scope="col">Artikel</th><th scope="col">Stufe</th><th scope="col" className="tw-end">Bezugsmenge</th><th scope="col" className="tw-end">Bezug kg</th><th scope="col" className="tw-end">Rezyklat</th></tr>
+            <tr><th scope="col">Charge</th><th scope="col">Artikel</th><th scope="col">Stufe</th><th scope="col" className="tw-end">Bezugsmenge</th><th scope="col" className="tw-end">Bezug kg</th><th scope="col" className="tw-end">Regenerat</th></tr>
           </thead>
           <tbody>
             {v?.knoten.map((k) => {
@@ -126,7 +126,7 @@ function Baum({ titel, id, v, ziel, leer }: { titel: string; id: string; v: Verw
                     <span className="tw-visually-hidden">Ebene {k.ebene}: </span>
                     <a className="tw-link" href={hrefFor(ziel(k.charge.nummer))}>{k.charge.nummer}</a>
                     {k.charge.status === 'Gesperrt' ? <> <StatusBadge tone="warning">Gesperrt</StatusBadge></> : null}
-                    {quelle ? <> <StatusBadge tone="information">Rezyklatquelle</StatusBadge></> : null}
+                    {quelle ? <> <StatusBadge tone="information">Regeneratquelle</StatusBadge></> : null}
                   </th>
                   <td className="tw-cell-wrap"><span className="tw-mono">{k.charge.artikel}</span> · {k.charge.artikelBezeichnung}</td>
                   <td>{k.charge.stufeText}</td>

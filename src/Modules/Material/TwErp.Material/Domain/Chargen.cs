@@ -101,15 +101,15 @@ public static class Rezyklatrechnung
         {
             if (mahlgut)
             {
-                return Ergebnis.Schlecht<Rezyklatweg>("Mahlgut zählt immer als 100 % Rezyklat; das Feld leer lassen.");
+                return Ergebnis.Schlecht<Rezyklatweg>("Mahlgut zählt immer als 100 % Regenerat; das Feld leer lassen.");
             }
             if (eltern.Count > 0)
             {
-                return Ergebnis.Schlecht<Rezyklatweg>("Der Rezyklatanteil wird aus den Eltern-Chargen berechnet; das Feld leer lassen.");
+                return Ergebnis.Schlecht<Rezyklatweg>("Der Regeneratanteil wird aus den Eltern-Chargen berechnet; das Feld leer lassen.");
             }
             if (e is < 0m or > 100m)
             {
-                return Ergebnis.Schlecht<Rezyklatweg>("Der Rezyklatanteil muss zwischen 0 und 100 % liegen.");
+                return Ergebnis.Schlecht<Rezyklatweg>("Der Regeneratanteil muss zwischen 0 und 100 % liegen.");
             }
         }
         if (eltern.Any(x => x.MasseKg <= 0m))
@@ -128,15 +128,15 @@ public static class Rezyklatrechnung
         if (mahlgut)
         {
             weg = new("Mahlgut", zeilen, summe, summe, 100m,
-                "Mahlgut und direkt zurückgeführter Anguss zählen immer als 100 % Rezyklat, auch wenn die Eltern Neuware waren.");
+                "Mahlgut und direkt zurückgeführter Anguss zählen immer als 100 % Regenerat, auch wenn die Eltern Neuware waren.");
         }
         else if (eltern.Count == 0)
         {
             weg = eingabe is { } wert
                 ? new("Eingabe", [], 0m, 0m, wert, $"Zugang ohne Eltern-Charge: Anteil laut Eingabe {Chargentexte.Z(wert)} %.")
                 : artikel == Rezyklatart.Rezyklat
-                    ? new("Kennzeichen", [], 0m, 0m, 100m, "Artikel mit Kennzeichen Rezyklat ohne Angabe des Anteils: 100 % angenommen.")
-                    : new("Neuware", [], 0m, 0m, 0m, "Neuware ohne Eltern-Charge: 0 % Rezyklat.");
+                    ? new("Kennzeichen", [], 0m, 0m, 100m, "Artikel mit Kennzeichen Regenerat ohne Angabe des Anteils: 100 % angenommen.")
+                    : new("Neuware", [], 0m, 0m, 0m, "Neuware ohne Eltern-Charge: 0 % Regenerat.");
         }
         else
         {
@@ -145,13 +145,13 @@ public static class Rezyklatrechnung
             var anteil = Math.Clamp(rezyklat * 100m / summe, eltern.Min(x => x.AnteilProzent), eltern.Max(x => x.AnteilProzent));
             var glieder = string.Join(" + ", zeilen.Select(z => $"{Chargentexte.Z(z.MasseKg)} kg × {Chargentexte.Z(z.AnteilProzent)} %"));
             weg = new("Gewichtet", zeilen, summe, rezyklat, anteil,
-                $"Σ(m · a) ÷ Σ m = ({glieder}) ÷ {Chargentexte.Z(summe)} kg = {Chargentexte.Z(rezyklat)} kg Rezyklat ÷ {Chargentexte.Z(summe)} kg = {Chargentexte.Z(anteil)} %");
+                $"Σ(m · a) ÷ Σ m = ({glieder}) ÷ {Chargentexte.Z(summe)} kg = {Chargentexte.Z(rezyklat)} kg Regenerat ÷ {Chargentexte.Z(summe)} kg = {Chargentexte.Z(anteil)} %");
         }
         if (artikel == Rezyklatart.Neuware && weg.AnteilProzent > 0m)
         {
             var quellen = zeilen.Where(z => z.AnteilProzent > 0m).Select(z => z.Charge).ToList();
             return Ergebnis.Schlecht<Rezyklatweg>(
-                $"Der Artikel ist Neuware (Sorte REIN) und nimmt keine Charge mit Rezyklat an: {Chargentexte.Z(weg.AnteilProzent)} %"
+                $"Der Artikel ist Neuware (Sorte REIN) und nimmt keine Charge mit Regenerat an: {Chargentexte.Z(weg.AnteilProzent)} %"
                 + (quellen.Count > 0 ? $" aus {string.Join(", ", quellen)}." : "."));
         }
         return Ergebnis.Gut(weg);
@@ -181,16 +181,16 @@ public static class Rezyklatregel
         var anteil = Chargentexte.Z(charge.AnteilProzent, 2);
         if (abnehmer.Vorgabe == Rezyklatvorgabe.Keine)
         {
-            return new(true, charge.AnteilProzent, $"Keine Vorgabe für {abnehmer.Bezeichnung}: Charge {charge.Charge} mit {anteil} % Rezyklat zulässig.", ursachen);
+            return new(true, charge.AnteilProzent, $"Keine Vorgabe für {abnehmer.Bezeichnung}: Charge {charge.Charge} mit {anteil} % Regenerat zulässig.", ursachen);
         }
         if (!rezyklat)
         {
-            return new(true, 0m, $"Zulässig für {abnehmer.Bezeichnung}: Charge {charge.Charge} ist Neuware (0 % Rezyklat, kein Vorfahre mit Rezyklat).", []);
+            return new(true, 0m, $"Zulässig für {abnehmer.Bezeichnung}: Charge {charge.Charge} ist Neuware (0 % Regenerat, kein Vorfahre mit Regenerat).", []);
         }
         var aus = ursachen.Where(u => u != charge.Charge).ToList();
         return new(false, charge.AnteilProzent,
-            $"Gesperrt für {abnehmer.Bezeichnung} (kein Rezyklat): Charge {charge.Charge} enthält {anteil} % Rezyklat"
-            + (aus.Count > 0 ? $" aus {string.Join(", ", aus)}." : charge.Artikel != Rezyklatart.Neuware ? " (Artikel mit Kennzeichen Rezyklat)." : "."),
+            $"Gesperrt für {abnehmer.Bezeichnung} (kein Regenerat): Charge {charge.Charge} enthält {anteil} % Regenerat"
+            + (aus.Count > 0 ? $" aus {string.Join(", ", aus)}." : charge.Artikel != Rezyklatart.Neuware ? " (Artikel mit Kennzeichen Regenerat)." : "."),
             ursachen);
     }
 
@@ -199,12 +199,12 @@ public static class Rezyklatregel
         ArgumentNullException.ThrowIfNull(abnehmer);
         if (kennzeichen == Rezyklatart.Neuware)
         {
-            return new(true, 0m, $"Zulässig für {abnehmer.Bezeichnung}: Artikel {artikel} ist Neuware (REIN) und nimmt nur Chargen mit 0 % Rezyklat an.", []);
+            return new(true, 0m, $"Zulässig für {abnehmer.Bezeichnung}: Artikel {artikel} ist Neuware (REIN) und nimmt nur Chargen mit 0 % Regenerat an.", []);
         }
-        var text = kennzeichen == Rezyklatart.Mahlgut ? "Mahlgut (100 % Rezyklat)" : "Rezyklat";
+        var text = kennzeichen == Rezyklatart.Mahlgut ? "Mahlgut (100 % Regenerat)" : "Regenerat";
         return abnehmer.Vorgabe == Rezyklatvorgabe.Keine
             ? new(true, 100m, $"Keine Vorgabe für {abnehmer.Bezeichnung}: Artikel {artikel} ({text}) zulässig.", [artikel])
-            : new(false, 100m, $"Gesperrt für {abnehmer.Bezeichnung} (kein Rezyklat): Artikel {artikel} trägt das Kennzeichen {text}.", [artikel]);
+            : new(false, 100m, $"Gesperrt für {abnehmer.Bezeichnung} (kein Regenerat): Artikel {artikel} trägt das Kennzeichen {text}.", [artikel]);
     }
 
     private static bool Quelle(Rezyklatknoten k) =>

@@ -133,10 +133,10 @@ export function Artikelfeld({ name, k }: { name: Feldname; k: Feldkontext }) {
       const s = sorteVon(w, form.sorte)
       const kunststoff = w?.art === 'Kunststoff'
       const hint = !kunststoff ? null
-        : s ? (s.neuware ? 'Neuware laut Sortenstamm' : 'Rezyklat laut Sortenstamm')
+        : s ? (s.neuware ? 'Neuware laut Sortenstamm' : 'Regenerat laut Sortenstamm')
           : istRein(form.sorte) ? 'Neuware nach dem Namen; noch nicht im Sortenstamm'
-          : form.sorte.trim() ? `Neu für ${w.kurzname ?? w.bezeichnung}: zählt als Rezyklat. Neuware kennzeichnet man am Werkstoff (MW02).`
-            : istPflicht(k, 'sorte') ? 'Bestimmt, ob der Artikel Neuware oder Rezyklat ist' : 'Ohne Sorte gilt der Artikel als Neuware'
+          : form.sorte.trim() ? `Neu für ${w.kurzname ?? w.bezeichnung}: zählt als Regenerat. Neuware kennzeichnet man am Werkstoff (MW02).`
+            : istPflicht(k, 'sorte') ? 'Bestimmt, ob der Artikel Neuware oder Regenerat ist' : 'Ohne Sorte gilt der Artikel als Neuware'
       const waehle = (e: { target: { value: string } }) => {
         const neu = sorteVon(w, e.target.value)
         setze('sorte', e.target.value)
@@ -149,7 +149,7 @@ export function Artikelfeld({ name, k }: { name: Feldname; k: Feldkontext }) {
         <Field id="mm-sorte" label="Sorte" required={istPflicht(k, 'sorte')} error={fehler.sorte} hint={hint}>
           <Auswahlliste id="mm-sorte" freitext value={form.sorte} maxLength={40} aria-required={istPflicht(k, 'sorte') || undefined} onChange={waehle} spalten={SORTENSPALTEN}
             keineTreffer={w?.sorten.length ? 'Keine Sorte im Stamm heißt so.' : 'Zu diesem Werkstoff gibt es noch keine Sorten.'}
-            eintraege={w?.sorten.filter((x) => !x.gesperrt).map((x) => ({ wert: x.bezeichnung, text: x.bezeichnung, zellen: [x.bezeichnung, x.neuware ? 'Neuware' : 'Rezyklat', x.farben.join(', ')] })) ?? []} {...fieldAria('mm-sorte', fehler.sorte, hint)} />
+            eintraege={w?.sorten.filter((x) => !x.gesperrt).map((x) => ({ wert: x.bezeichnung, text: x.bezeichnung, zellen: [x.bezeichnung, x.neuware ? 'Neuware' : 'Regenerat', x.farben.join(', ')] })) ?? []} {...fieldAria('mm-sorte', fehler.sorte, hint)} />
         </Field>
       )
     }

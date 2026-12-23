@@ -62,11 +62,11 @@ Rohstoffe stehen fast nur auf Anfrage und Bestellung; werden sie verkauft, gelte
 |---|---|---|---|---|---|---|---|---|
 | Granulat, Masterbatch, Eigenmischung | Werkstoff (Kurzname) mit Sorte | P | P | P | P | P | P | „PE“ allein ist nicht bestellbar |
 | | Farbe | P | P | P | P | P | S | gleiche Sorte gibt es in mehreren Farben |
-| | Neuware, Rezyklat oder Regranulat | P | P | P | P | P | P | Rezyklatfreiheit muss belegbar sein (F10) |
+| | Neuware, Regenerat oder Regranulat | P | P | P | P | P | P | Regeneratfreiheit muss belegbar sein (F10) |
 | | Typ des Herstellers (Hersteller-Teilenummer) | S | P\* | I | I | I | I | wenn gepflegt; gleicher Werkstoff verarbeitet sich je Typ anders |
 | | Gebinde (Sack, Oktabin, Big Bag mit Füllmenge) | S | P | S | S | P | – | bestimmt Entladen und Lagerplatz |
 | Mahlgut | Werkstoff, Sorte und Farbe | P | P | P | P | P | P | wie Granulat |
-| | Kennzeichen „Mahlgut, 100 % Rezyklat“ | P | P | P | P | P | P | F10; nie als Neuware auszugeben |
+| | Kennzeichen „Mahlgut, 100 % Regenerat“ | P | P | P | P | P | P | F10; nie als Neuware auszugeben |
 | | Körnung | S | S | S | S | S | – | nur wenn der Abnehmer sie braucht |
 | | Herkunft der Reste (Eltern-Chargen) | – | – | I | I | I | I | Betriebsinternum |
 | | Gebinde | S | P | S | S | P | – | wie Granulat |
@@ -94,13 +94,13 @@ Eigenhalbzeug wird nicht bestellt; LA und BE gelten dort für den seltenen Zukau
 | | Ausführung der Oberfläche (z. B. kaltgewalzt, verzinkt, geschliffen, foliert) | P | P | P | P | P | S | bei Edelstahl und beschichtetem Blech preis- und sichtbestimmend |
 | | Gewicht je Tafel und gesamt | S | S | S | S | P | P\* | wie Stange |
 | Platte zugekauft, Pressplatte | Werkstoff mit Sorte und Farbe | P | P | P | P | P | P | |
-| | Neuware oder Rezyklat | P | P | P | P | P | P | F10, F11 |
+| | Neuware oder Regenerat | P | P | P | P | P | P | F10, F11 |
 | | Oberfläche: beidseitig gehobelt oder pressblank | P | P | P | P | P | P | eigener Artikel, eigener Preis, andere Dickentoleranz |
 | | Nenndicke und Format | P | P | P | P | P | P | |
 | | Dickentoleranz | S | S | S | S | S | – | Vorgabe je Oberfläche und Dickenbereich |
 | | Fläche (m²) und Gewicht je Platte und gesamt | – | S | S | S | P | P\* | Verkauf nach m² oder kg; Gewicht aus Maß und Dichte (F9) |
 | | Rohdicke, Pressprogramm, Pressformat | I | I | I | I | I | I | Fertigungsdaten |
-| Extrusionsprofil | Werkstoff mit Sorte und Farbe, Neuware oder Rezyklat | – | – | P | P | P | P | wie Platte |
+| Extrusionsprofil | Werkstoff mit Sorte und Farbe, Neuware oder Regenerat | – | – | P | P | P | P | wie Platte |
 | | Profilzeichnung mit Index | – | – | P\* | P\* | P\* | P\* | wenn es eine Zeichnung gibt (F5) |
 | | Länge mit Toleranz | – | – | P | P | P | S | |
 | | Metergewicht und Gesamtgewicht | – | – | S | S | P | P\* | wie Stange |
@@ -109,7 +109,7 @@ Eigenhalbzeug wird nicht bestellt; LA und BE gelten dort für den seltenen Zukau
 
 | Angabe | LA | BE | AN | AB | LS | RE | Grund |
 |---|---|---|---|---|---|---|---|
-| Material: Werkstoff, Sorte, Farbe, Neuware oder Rezyklat | P | P | P | P | P | P | entschieden 23.12.2026 |
+| Material: Werkstoff, Sorte, Farbe, Neuware oder Regenerat | P | P | P | P | P | P | entschieden 23.12.2026 |
 | Oberfläche: beidseitig gehobelt oder pressblank; bei Blech die Ausführung | P | P | P | P | P | P | entschieden 23.12.2026 |
 | Stückzahl | P | P | P | P | P | P | auch wenn die Menge in m² oder kg zählt |
 | Maße Länge × Breite × Dicke; Dicke ist die **Endstärke** | P | P | P | P | P | P | der Kunde bekommt die Endstärke, nicht die Nenndicke |
@@ -136,7 +136,7 @@ LA und BE gelten für die Fremdfertigung des ganzen Teils; ein einzelner Fremdar
 | Blechteil | Blechdicke | S | S | S | S | – | – | Plausibilität gegen die Zeichnung |
 | | Sichtseite, Folie, Schliffrichtung | S | P\* | S | S | – | – | wenn gepflegt |
 | Spritzgussteil | Farbe | P | P | P | P | P | S | gleiches Werkzeug, mehrere Farben |
-| | Neuware oder Rezyklatanteil | P | P | P | P | P | S | F10, F11 |
+| | Neuware oder Regeneratanteil | P | P | P | P | P | S | F10, F11 |
 | | Verpackungseinheit (Stück je Karton) | – | S | S | S | P\* | – | wenn gepflegt; der Kunde zählt Kartons |
 | | Werkzeugnummer | I | I | S | S | I | – | nur an der Werkzeugposition (3.7); Kavitäten und Zyklus bleiben intern |
 | Montagebaugruppe | Lieferumfang | – | – | – | – | – | – | laut Zeichnung und Stückliste; Einzelteile werden nicht aufgezählt |
@@ -187,7 +187,7 @@ LA und BE gelten für die Fremdfertigung des ganzen Teils; ein einzelner Fremdar
 | Hersteller-Teilenummer | **Feld** | Artikel; meint heute „Hersteller oder Lieferant“ zugleich |
 | Stückgewicht, Gewicht aus Maß und Dichte | **Feld** bzw. gerechnet | Artikel, `IHalbzeugrechner` |
 | Gebinde | **als Umrechnung** | Brücke der Einkaufs- oder Lagereinheit (1 Sack = 25 kg); kein eigener Text |
-| Charge, Schmelze, Rezyklatanteil, Haltbarkeit, Maße der Charge | **Feld** | `material.charge` |
+| Charge, Schmelze, Regeneratanteil, Haltbarkeit, Maße der Charge | **Feld** | `material.charge` |
 | Zeugnis (Art, Nummer, Aussteller) | **Feld** | an der Charge, mit Vorfahren |
 | Zustand des Werkstoffs (+QT, T6) | **nur aus Text** | wird aus dem Werkstofftext der Zeichnung erkannt, aber nicht gespeichert |
 | Ausführung von Stange und Blech, Glanzgrad, Bindemittel, Körnung, Norm und Festigkeitsklasse der Handelsware, Hersteller | **nur in der Bezeichnung** | Freitext, nicht prüfbar, nicht übersetzbar |
@@ -224,8 +224,8 @@ Lieferant (gehört zur Bezugsquelle im Einkauf, nicht an den Artikel), Ursprungs
 | Hängt an | Angaben |
 |---|---|
 | **Position** (Angebot, Auftrag, Bestellung) | Maße und Endstärke des Zuschnitts nach Maß, Kanten und Toleranz im Einzelfall, Fixlänge, Bestellnummer und -position des Kunden, Bezugsteil und Umfang der Dienstleistung, abweichende Zeugnisanforderung, beigestellte Teile, Stückzahl neben der Menge |
-| **Charge** (kommt mit der Lieferung) | Chargennummer mit Teilmenge, Zeugnis, Schmelze, tatsächlicher Rezyklatanteil, tatsächliche Maße und Gewicht, Seriennummern |
-| **Kunde** (`partner`) | Rezyklat-Vorgabe, geforderte Zeugnisart als Regel, Belegsprache |
+| **Charge** (kommt mit der Lieferung) | Chargennummer mit Teilmenge, Zeugnis, Schmelze, tatsächlicher Regeneratanteil, tatsächliche Maße und Gewicht, Seriennummern |
+| **Kunde** (`partner`) | Regenerat-Vorgabe, geforderte Zeugnisart als Regel, Belegsprache |
 | **Beleg** | Ausfuhr ja/nein (aus dem Steuerfall), daraus die Pflicht für Ursprung und Warennummer |
 
 ## 5 Mechanik
@@ -268,7 +268,7 @@ Leere Zeilen entfallen. Angaben, die schon in derselben Position stehen, werden 
 eine Zeile nicht in die Breite, bricht der Belegdienst um; gekürzt wird nie. Mehr als vier Chargen stehen als „Chargen siehe Anlage“ mit einer Chargenliste am Ende des
 Lieferscheins. Freier Positionstext bleibt möglich und steht danach; er zählt nicht zu den drei Zeilen.
 
-**Sprache.** Beschriftungen und feste Werte (gehobelt, pressblank, sägerau, Neuware, Rezyklat, Glanzgrade, Formen) sind im Katalog deutsch und englisch hinterlegt. Zahlen
+**Sprache.** Beschriftungen und feste Werte (gehobelt, pressblank, sägerau, Neuware, Regenerat, Glanzgrade, Formen) sind im Katalog deutsch und englisch hinterlegt. Zahlen
 folgen der Belegsprache. Freie Texte (Bezeichnung, Ausführung, Beschichtung) bleiben, wie sie gepflegt sind; eine englische Bezeichnung am Artikel kommt in Paket 2.
 
 **Was nie in einen Beleg gelangt.** Der Vertrag hat keine Felder für Kosten, Einkaufspreise, Zeiten oder Lieferanten; eine Angabe kann also nicht versehentlich dorthin
@@ -418,7 +418,7 @@ dem Rechenweg im Kommentar.
 
 Richtigkeit ohne Rechnung:
 
-- **Neuware** steht nur da, wenn der Artikel Neuware ist und, auf dem Lieferschein, jede gelieferte Charge 0 % Rezyklat hat. Sonst nennt der Beleg Rezyklat (F10, F11).
+- **Neuware** steht nur da, wenn der Artikel Neuware ist und, auf dem Lieferschein, jede gelieferte Charge 0 % Regenerat hat. Sonst nennt der Beleg Regenerat (F10, F11).
 - **Dicke ist immer die Endstärke**; die Ausgangsdicke erscheint nie.
 - **Index ist der des Vorgangs** (F5), nicht der aktuelle des Artikels.
 - **Werkstoffname** kommt aus einer Regel (Edelstahl und Aluminium über die Nummer, Kunststoff über den Kurznamen, sonst Bezeichnung), nicht aus der Bezeichnung des Artikels.

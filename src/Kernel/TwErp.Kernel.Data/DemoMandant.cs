@@ -17,9 +17,38 @@ public enum DemoErgebnis
     KeinDemomandant,
 }
 
-/// <summary>Legt den Demomandanten 900 samt Demodaten aller Module an und setzt Demomandanten zurück.</summary>
-public sealed class DemoMandant(KernDbContext kern, MandantKontext kontext, IEnumerable<IDemodaten> module, Protokollschalter protokoll)
+/// <summary>Legt den Demomandanten 900 samt Demodaten aller Module an, ergänzt Zusatzpakete und setzt Demomandanten zurück.</summary>
+public sealed class DemoMandant(KernDbContext kern, MandantKontext kontext, IEnumerable<IDemodaten> module, IEnumerable<IDemozusatz> zusaetze, UmgebungOptionen umgebung, Protokollschalter protokoll)
 {
+    /// <summary>Zusatzpakete für diesen Mandanten; leer außerhalb des Demomandanten und immer in Prod.</summary>
+    public async Task<IReadOnlyList<IDemozusatz>> ZusaetzeAsync(string nummer, CancellationToken ct = default) =>
+        umgebung.Kennung != UmgebungOptionen.Prod && await kern.Mandanten.AnyAsync(m => m.Nummer == nummer && m.IstDemo, ct) ? [.. zusaetze] : [];
+
+    /// <summary>Ergänzt ein Zusatzpaket; null, wenn es das für diesen Mandanten nicht gibt.</summary>
+    public async Task<Demozusatzergebnis?> ZusatzAnlegenAsync(string nummer, string kennung, CancellationToken ct = default)
+    {
+        if ((await ZusaetzeAsync(nummer, ct)).FirstOrDefault(z => z.Kennung == kennung) is not { } zusatz)
+        {
+            return null;
+        }
+        kontext.Setze(nummer);
+        // Wie beim Zurücksetzen: eine Zeile im Protokoll statt einer je Artikel.
+        var vorher = protokoll.Aus;
+        protokoll.Aus = true;
+        Demozusatzergebnis ergebnis;
+        try
+        {
+            ergebnis = await zusatz.AnlegenAsync(nummer, ct);
+        }
+        finally
+        {
+            protokoll.Aus = vorher;
+        }
+        Aenderungsprotokoll.Hinweis(kern, "Mandant", nummer, $"Testdaten „{zusatz.Bezeichnung}“ ergänzt: {ergebnis.Angelegt} angelegt, {ergebnis.Vorhanden} schon vorhanden");
+        await kern.SaveChangesAsync(ct);
+        return ergebnis;
+    }
+
     /// <summary>Idempotent: fehlender Mandant und fehlende Demodaten werden angelegt, Vorhandenes bleibt.</summary>
     public async Task AnlegenAsync(CancellationToken ct = default)
     {

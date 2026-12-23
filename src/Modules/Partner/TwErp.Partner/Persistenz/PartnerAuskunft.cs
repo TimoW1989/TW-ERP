@@ -225,13 +225,13 @@ internal sealed class KundenRezyklatpruefung(PartnerAuskunft auskunft, IRezyklat
         }
         if (material is null)
         {
-            return Nein("Das Modul Material ist nicht installiert; der Rezyklatanteil lässt sich nicht prüfen.");
+            return Nein("Das Modul Material ist nicht installiert; der Regeneratanteil lässt sich nicht prüfen.");
         }
         var (wirksam, strenger) = await auskunft.VorgabenAsync(p.Id, bezug, ct);
         var vorgabe = wirksam.FirstOrDefault(v => v.Art == Vorgabeart.Rezyklat);
         var gesperrt = vorgabe?.Wert == Vorgaben.RezyklatGesperrt;
         var befund = await pruefe(material, new Abnehmer(p.Nummer, $"{p.Nummer} {p.Kurzname}", gesperrt ? Rezyklatvorgabe.KeinRezyklat : Rezyklatvorgabe.Keine));
         return new(p.Nummer, befund.Zulaessig, befund.AnteilProzent, befund.Begruendung, befund.Ursachen, vorgabe,
-            strenger.Count == 0 ? null : $"Kein Rezyklat gilt {string.Join(", ", strenger)}. Vor der Lieferung mit der Lieferadresse prüfen.");
+            strenger.Count == 0 ? null : $"Kein Regenerat gilt {string.Join(", ", strenger)}. Vor der Lieferung mit der Lieferadresse prüfen.");
     }
 }

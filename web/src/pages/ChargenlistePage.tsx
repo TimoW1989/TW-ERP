@@ -36,7 +36,7 @@ export function ChargenlistePage({ nurAnzeigen, artikel, onOpen }: { nurAnzeigen
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Chargen</h1>
           <p className="tw-objhead-sub">
-            Herkunft, Masse und Rezyklatanteil
+            Herkunft, Masse und Regeneratanteil
           </p>
         </div>
         <div className="tw-objhead-actions">
@@ -77,7 +77,7 @@ export function ChargenlistePage({ nurAnzeigen, artikel, onOpen }: { nurAnzeigen
                 <th scope="col" className="tw-end">Menge</th>
                 <Sortierkopf feld="masseKg" className="tw-end" sortierung={sortierung} onSortiere={sortiere}>Masse</Sortierkopf>
                 <th scope="col" className="tw-end" title="Entstehung minus Verwendung in Folgechargen; kein Lagerbestand">Nicht verwendet</th>
-                <Sortierkopf feld="rezyklatAnteilProzent" className="tw-end" sortierung={sortierung} onSortiere={sortiere}>Rezyklat</Sortierkopf>
+                <Sortierkopf feld="rezyklatAnteilProzent" className="tw-end" sortierung={sortierung} onSortiere={sortiere}>Regenerat</Sortierkopf>
                 <Sortierkopf feld="entstandenAm" sortierung={sortierung} onSortiere={sortiere}>Entstanden</Sortierkopf>
                 <th scope="col">Status</th>
               </tr>

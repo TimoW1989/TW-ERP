@@ -355,11 +355,11 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   },
   MSC2: {
     titel: 'Chargen ändern',
-    wozu: 'Angaben, Zeugnisse und Rezyklatanteil einer Charge pflegen oder sie sperren.',
+    wozu: 'Angaben, Zeugnisse und Regeneratanteil einer Charge pflegen oder sie sperren.',
     schritte: ['Die Charge suchen und öffnen.', 'Angaben ändern und sichern.', '„Zeugnis hinzufügen“ legt das Prüfzeugnis dazu.', '„Folgecharge anlegen“, wenn daraus etwas Neues entsteht.'],
     tasten: [SICHERN, ZUR_LISTE],
     verwandt: ['MSC3', 'MSC1', 'MB56'],
-    suche: ['Zeugnis ablegen', 'Charge sperren', 'Werkszeugnis', 'Rezyklatanteil'],
+    suche: ['Zeugnis ablegen', 'Charge sperren', 'Werkszeugnis', 'Regeneratanteil'],
   },
   MSC3: {
     titel: 'Chargen anzeigen',
@@ -508,9 +508,9 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   SCC4: {
     titel: 'Mandanten',
     wozu: 'Getrennte Datenbestände verwalten, z. B. eine Firma und einen Demo-Bestand zum Üben.',
-    schritte: ['Unter „Mandant anlegen“ Nummer und Namen eintragen.', 'Danach Benutzern den Mandanten zuordnen (SU01).', '„Umbenennen“ oder „Sperren“ stehen an der Zeile.'],
+    schritte: ['Unter „Mandant anlegen“ Nummer und Namen eintragen.', 'Danach Benutzern den Mandanten zuordnen (SU01).', '„Umbenennen“ oder „Sperren“ stehen an der Zeile.', 'Im Demo-Mandanten: „Lagerplatten anlegen“ unter „Testdaten ergänzen“ füllt den Artikelstamm mit üblichen Platten.'],
     verwandt: ['SU01', 'OX02'],
-    suche: ['zweite Firma', 'Demo', 'Testdaten', 'Firma anlegen'],
+    suche: ['zweite Firma', 'Demo', 'Testdaten', 'Firma anlegen', 'Testartikel'],
   },
   SNRO: {
     titel: 'Nummernkreise',

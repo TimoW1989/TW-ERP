@@ -58,3 +58,24 @@ public interface IDemodaten
     /// <summary>Löscht alle Daten des Mandanten in diesem Modul und legt die Demodaten neu an.</summary>
     Task ZuruecksetzenAsync(string mandant, CancellationToken ct = default);
 }
+
+/// <summary>Was ein Zusatzpaket getan hat.</summary>
+/// <param name="Vorhanden">Gab es schon gleichwertig; unverändert gelassen.</param>
+/// <param name="Hinweise">Was sich nicht anlegen ließ, mit Grund.</param>
+public sealed record Demozusatzergebnis(int Angelegt, int Vorhanden, IReadOnlyList<string> Hinweise);
+
+/// <summary>
+/// Zusätzliche Testdaten, die der Benutzer im Demomandanten selbst auslöst (Mandanten, SCC4). Kommen nie von allein: weder beim Start noch
+/// beim Zurücksetzen. Nur ergänzen, nie löschen oder ändern, was der Benutzer angelegt hat; mehrfach aufrufbar ohne Doppel.
+/// </summary>
+[Erweiterungspunkt]
+public interface IDemozusatz
+{
+    string Kennung { get; }
+
+    string Bezeichnung { get; }
+
+    string Beschreibung { get; }
+
+    Task<Demozusatzergebnis> AnlegenAsync(string mandant, CancellationToken ct = default);
+}

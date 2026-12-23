@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { angaben, bildetBezeichnung, gewicht, hatWerkstoffschritt, knapp, type Angabe, type Schritt } from '../../../lib/artikelanlage'
+import { einordnungText } from '../../../lib/einordnung'
 import { anzeigeEinheit, feldregel, mengeText, zahlText, type Artikelart, type Nummernvorschau } from '../../../lib/material'
 import { Card } from '../../Card'
 import { StatusBadge } from '../../StatusBadge'
@@ -39,7 +40,7 @@ function werkstoffzeilen({ k }: Anlagestand): Zeile[] {
   return [
     w ? ['Werkstoff', `${w.nummer} · ${w.bezeichnung}`] : platte ? ['Werkstoff', `${platte.werkstoff ?? '–'}, von Platte ${platte.nummer}`] : null,
     sorte.some(Boolean) && ['Sorte / Farbe', sorte.map((x) => x || '–').join(' / ')],
-    einordnung && ['Neuware / Rezyklat', <StatusBadge key="r" tone={einordnung === 'Neuware' ? 'positive' : 'warning'}>{einordnung}</StatusBadge>],
+    einordnung && ['Neuware / Regenerat', <StatusBadge key="r" tone={einordnung === 'Neuware' ? 'positive' : 'warning'}>{einordnungText(einordnung)}</StatusBadge>],
     k.vorschau && k.vorschau.dichteWirksam > 0 && ['Dichte', `${zahlText(k.vorschau.dichteWirksam)} g/cm³ (${k.form.dichteGcm3.trim() ? 'Artikel' : 'Werkstoff'})`],
     w?.zerspanungsgruppe && ['Zerspanungsgruppe', `${w.zerspanungsgruppe} · ${w.zerspanungsgruppeBezeichnung ?? ''}`],
   ]

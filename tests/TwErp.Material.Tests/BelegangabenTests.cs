@@ -77,7 +77,7 @@ public class BelegangabenTests
     /// <summary>Vergleichstexte aus Abschnitt 6.</summary>
     [Theory]
     [InlineData("granulat", Belegzweck.Bestellung, "PE 1000 natur · Neuware · Typ G-1000-N", "Gebinde: 40 Sack zu 25 kg · Werkszeugnis 2.2 · Art.-Nr. 10000001")]
-    [InlineData("mahlgut", Belegzweck.Lieferschein, "PE 1000 Schwarz-Bunt · Mahlgut, 100 % Rezyklat", "Ihre Bestellung 4500012345, Pos. 20", "Gebinde: 2 Big Bag zu 400 kg · Charge 26-000412 · Art.-Nr. 10000003")]
+    [InlineData("mahlgut", Belegzweck.Lieferschein, "PE 1000 Schwarz-Bunt · Mahlgut, 100 % Regenerat", "Ihre Bestellung 4500012345, Pos. 20", "Gebinde: 2 Big Bag zu 400 kg · Charge 26-000412 · Art.-Nr. 10000003")]
     [InlineData("pulverlack", Belegzweck.Bestellung, "Farbton RAL 7016 · seidenglänzend · Typ PL-7016-SG", "Gebinde: 3 Karton zu 20 kg · Art.-Nr. 10000004")]
     [InlineData("stange", Belegzweck.Bestellung, "C45 (1.0503) +C · EN 10278 · gezogen h9", "Länge 6.000 mm", "9,86 kg/m, gesamt 591,88 kg · Abnahmeprüfzeugnis 3.1 · Art.-Nr. 20000001")]
     [InlineData("blech", Belegzweck.Bestellung, "1.4301 · kaltgewalzt 2B, einseitig foliert", "3000 × 1500 × 3 mm", "106,65 kg/Stk, gesamt 533,25 kg · Art.-Nr. 20000004")]
@@ -193,7 +193,7 @@ public class BelegangabenTests
     {
         var a = Muster("zuschnitt", Belegzweck.Angebot, artikel: x => x with { Nummer = "30000003", Farbe = "schwarz", Sorte = "Schwarz", Rezyklat = Rezyklatart.Rezyklat, KundenSachnummer = null },
             position: p => p with { Menge = 9.6m, Einheit = "M2", Stueckzahl = 10m, Preiseinheit = "M2", Zuschnitt = new(1200m, 800m, 20m, Dickentoleranz: new(0.5m, 0.5m), MasstoleranzMm: 2m) });
-        Assert.Equal(["PE 1000 schwarz · Rezyklat · beidseitig gehobelt", "1200 × 800 (± 2) × 20 mm ± 0,5 · Kanten gefast",
+        Assert.Equal(["PE 1000 schwarz · Regenerat · beidseitig gehobelt", "1200 × 800 (± 2) × 20 mm ± 0,5 · Kanten gefast",
             "0,96 m²/Stk · 17,86 kg/Stk, gesamt 178,56 kg · aus Platte 30000003"], a.Zeilen);
         Assert.Equal("10 Stk", a.Angaben.Single(x => x.Kennung == "stueckzahl").Text);
         Assert.Contains(Muster("zuschnitt", Belegzweck.Angebot, position: p => p with { Menge = 9.6m, Einheit = "M2" }).Fehlend, f => f.Kennung == "stueckzahl" && f.Sprungziel is null);

@@ -56,6 +56,7 @@ public static partial class Namensvergleich
     /// Wörter eines Namens: Maßgruppen („6 x 20 mm“ → <c>6x20</c>) und Kürzel mit Zahl („M 6“ → <c>m6</c>) bleiben zusammen, sonst wäre
     /// „M6 DIN 8“ dasselbe wie „M8 DIN 6“.
     /// </summary>
+    /// <remarks>„Regenerat“ zählt als „Rezyklat“: So gelten gespeicherte Schlüssel und „Kein Duplikat“ aus der Zeit davor weiter.</remarks>
     /// <param name="bindestrichVerbindet">„Zylinder-Schraube“ als ein Wort statt als zwei.</param>
     public static IReadOnlyList<string> Woerter(string? name, bool bindestrichVerbindet = false)
     {
@@ -68,7 +69,7 @@ public static partial class Namensvergleich
         {
             text = Wortbindestrich().Replace(text, "");
         }
-        var teile = Teil().Matches(text).Select(m => m.Value).Where(t => !Fuellwoerter.Contains(t)).ToList();
+        var teile = Teil().Matches(text).Select(m => m.Value.Replace("regenerat", "rezyklat", StringComparison.Ordinal)).Where(t => !Fuellwoerter.Contains(t)).ToList();
         var worte = new List<string>(teile.Count);
         foreach (var t in teile)
         {

@@ -120,7 +120,7 @@ public class ArtikeldublettenTests(ITestOutputHelper ausgabe)
         new("Wanddicke", M(Halbzeug, "Rohr 60x3", Halbzeugform.Rohr, S235, 60, 3), M(Halbzeug, "Rohr 60x4", Halbzeugform.Rohr, S235, 60, 4), null),
         new("Profile, anderes Gewicht", M(Halbzeug, "Winkel 50x5", Halbzeugform.Profil, S235) with { KgJeMeter = 3.77m }, M(Halbzeug, "Winkel 50x6", Halbzeugform.Profil, S235) with { KgJeMeter = 4.47m }, null),
         new("Zuschnitt, andere Kante", Zuschnitt(20, 400, 300), Zuschnitt(20, 400, 300, Kantenausfuehrung.Gefast), null),
-        new("Neuware und Rezyklat", Granulat("Typ A", "natur"), Granulat("Typ A", "natur") with { Rezyklat = Rezyklatart.Mahlgut }, null),
+        new("Neuware und Regenerat", Granulat("Typ A", "natur"), Granulat("Typ A", "natur") with { Rezyklat = Rezyklatart.Mahlgut }, null),
         new("Blattnummern", Teil("4711-01", "K", "Halter"), Teil("4711-02", "K", "Halter"), null),
         new("Blatt und Hauptzeichnung", Teil("4711-07", "K", "Halter"), Teil("4711", "K", "Gestell", "A"), null),
         new("Links und rechts", Teil("4711L", "K", "Halter links"), Teil("4711R", "K", "Halter rechts"), null),
@@ -140,6 +140,11 @@ public class ArtikeldublettenTests(ITestOutputHelper ausgabe)
 
     /// <summary>Misst Treffer und Fehlalarme; die Zahlen stehen im Backlog.</summary>
     /// <summary>Gleiches Maß, andere Ausführung oder anderer Zustand sind zwei Artikel; ein leeres Feld widerspricht nicht.</summary>
+    /// <summary>Schlüssel und Abdruck aus der Zeit vor der Umbenennung gelten weiter, auch „Kein Duplikat“.</summary>
+    [Fact]
+    public void Regenerat_und_Rezyklat_sind_im_Namen_dasselbe_Wort() =>
+        Assert.Equal(Namensvergleich.Schluessel("Platte PE 1000 (rezyklat) 20 mm"), Namensvergleich.Schluessel("Platte PE 1000 (Regenerat) 20 mm"));
+
     [Fact]
     public void Ausfuehrung_und_Zustand_unterscheiden_Halbzeuge()
     {

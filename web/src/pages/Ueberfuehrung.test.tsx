@@ -112,14 +112,14 @@ describe('Partner einlesen (BP08)', () => {
 })
 
 describe('Partnermarke am Kundenfeld', () => {
-  it('nennt Nummer, Sperre und Rezyklat; ohne Nummer nur Text, ohne Recht nichts', async () => {
-    antworten = () => [200, { nummer: '100001', name: 'Muster GmbH', kurzname: 'Muster', meldungen: [{ art: 'Sperre', warnung: true, text: 'Auftragssperre.' }, { art: 'Rezyklat', warnung: false, text: 'Kein Rezyklat.' }] }]
+  it('nennt Nummer, Sperre und Regenerat; ohne Nummer nur Text, ohne Recht nichts', async () => {
+    antworten = () => [200, { nummer: '100001', name: 'Muster GmbH', kurzname: 'Muster', meldungen: [{ art: 'Sperre', warnung: true, text: 'Auftragssperre.' }, { art: 'Rezyklat', warnung: false, text: 'Kein Regenerat.' }] }]
     const { rerender, container } = render(mitRechten(['partner.stamm.sehen'], <Partnermarke nummer="100001" text="Muster" artikel="50000001" />))
     await screen.findByText('Auftragssperre.')
     expect(gesendet[0]!.url).toBe('/api/partner/hinweise?nummer=100001&artikel=50000001')
     rerender(mitRechten(['partner.stamm.sehen'], <Partnermarke nummer="100001" text="Muster" artikel="50000001" ohneSperre />))
     await waitFor(() => expect(screen.queryByText('Auftragssperre.')).toBeNull())
-    expect(screen.getByText('Kein Rezyklat.')).toBeTruthy()
+    expect(screen.getByText('Kein Regenerat.')).toBeTruthy()
     rerender(mitRechten(['partner.stamm.sehen'], <Partnermarke nummer="" text="Muster" />))
     expect(container.textContent).toBe('Nur Text, keinem Partner zugeordnet')
     rerender(mitRechten([], <Partnermarke nummer="100001" text="Muster" />))

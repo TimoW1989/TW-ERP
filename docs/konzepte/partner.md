@@ -15,10 +15,10 @@ Ein Stammsatz je Firma, mit dem alle Belege arbeiten. Heute gibt es keinen Kunde
 | Bestand und Charge (`material`) | `eigentuemer` (Text) | wie oben |
 | Kalkulationskopf und Anfragemappe (`kalkulation`, Paket 3 und A2) | Kunde (Text) | „alles zu diesem Kunden“ nur über Textsuche |
 | Fremdarbeitsgang, Fremdleistungspreis (`kalkulation`) | Lieferant (Text) | kein Bezug zum Einkauf |
-| Rezyklatprüfung (`material`) | `IRezyklatPruefung` erwartet einen `Abnehmer` mit Vorgabe vom Aufrufer | Regel ist fertig, die Vorgabe hat keinen Speicherort |
+| Regeneratprüfung (`material`) | `IRezyklatPruefung` erwartet einen `Abnehmer` mit Vorgabe vom Aufrufer | Regel ist fertig, die Vorgabe hat keinen Speicherort |
 
 **Handgriffe, die entfallen (B14):** Kunde in jedem Beleg neu tippen; Adresse, Ansprechpartner und Bedingungen aus alten Belegen heraussuchen; beim
-Kollegen fragen, ob der Kunde Rezyklat oder ein Zeugnis verlangt; vor dem Telefonat fünf Listen öffnen; Interessent später noch einmal als Kunde anlegen.
+Kollegen fragen, ob der Kunde Regenerat oder ein Zeugnis verlangt; vor dem Telefonat fünf Listen öffnen; Interessent später noch einmal als Kunde anlegen.
 
 ## 2 Geschäftspartner und Rollen
 
@@ -53,7 +53,7 @@ Eine Vorgabe ist eine Zeile mit Art, Wert, Geltung, Gültig-ab, Grund/Quelle (z.
 
 | Vorgabe | Wert | Wirkt in | Zeitpunkt | Stufe (F16) |
 |---|---|---|---|---|
-| Rezyklat gesperrt | ja/nein (Grenze 0 %, F11) | `material` über `IRezyklatPruefung`; Aufrufer `angebot`, `auftrag`, `lager`, `fertigung`, `versand` | Position erfassen (Hinweis), Reservierung, Zuschnitt, Kommissionierung, Lieferschein (Sperre; Ausnahme nur mit `material.rezyklat.freigeben` und Grund) | Sperre, nicht abschaltbar |
+| Regenerat gesperrt | ja/nein (Grenze 0 %, F11) | `material` über `IRezyklatPruefung`; Aufrufer `angebot`, `auftrag`, `lager`, `fertigung`, `versand` | Position erfassen (Hinweis), Reservierung, Zuschnitt, Kommissionierung, Lieferschein (Sperre; Ausnahme nur mit `material.rezyklat.freigeben` und Grund) | Sperre, nicht abschaltbar |
 | Zeugnispflicht | Art (z. B. 3.1), je Lieferung oder je Charge | `material` (Vorschlag „chargenpflichtig“ am Artikel dieses Kunden, F12), `einkauf` (Zeugnis mitbestellen), `versand` (Zeugnis liegt bei, sonst Warnung) | Artikelanlage, Bestellung, Lieferschein | vorschlagen, am Lieferschein Warnung |
 | Verpackung und Kennzeichnung | Katalogwert + Text (Ladungsträger, Höchstgewicht, Etiketteninhalt) | `kalkulation` (Hinweis, Kostenbaustein vorschlagen), `versand` (Packanweisung, Etikett) | Kalkulation, Kommissionierung | vorbelegen |
 | Über-/Unterlieferung, Teillieferung | % je Richtung, ja/nein | `auftrag`, `fertigung` (Losgröße), `versand` | Auftragsposition, Rückmeldung, Lieferung bilden | vorbelegen, Warnung |
@@ -160,10 +160,10 @@ Kontaktdaten gehen an keine KI und keinen fremden Dienst (S12).
 
 | Modul | bekommt von `partner` | liefert an `partner` |
 |---|---|---|
-| `material` | nichts direkt (Richtung: `partner` nutzt `material`). Die Oberfläche wählt den Kunden über die Partnerwahl; `partner` baut den `Abnehmer` für die Rezyklatprüfung | Fundstellen über `IPartnerbezug`; Artikel je Kunde für das Kundenblatt |
-| `kalkulation` | Kunde im Kopf und in der Anfragemappe als Nummer; Vorgaben als Hinweis (Rezyklat, Zeugnis, Verpackung); Fremdbearbeiter am Fremdarbeitsgang und in KA12; Vorschlag des Schemas je Kunde | Abschnitte „Anfragen“, „Kalkulationen“; `IPartnerbezug` |
+| `material` | nichts direkt (Richtung: `partner` nutzt `material`). Die Oberfläche wählt den Kunden über die Partnerwahl; `partner` baut den `Abnehmer` für die Regeneratprüfung | Fundstellen über `IPartnerbezug`; Artikel je Kunde für das Kundenblatt |
+| `kalkulation` | Kunde im Kopf und in der Anfragemappe als Nummer; Vorgaben als Hinweis (Regenerat, Zeugnis, Verpackung); Fremdbearbeiter am Fremdarbeitsgang und in KA12; Vorschlag des Schemas je Kunde | Abschnitte „Anfragen“, „Kalkulationen“; `IPartnerbezug` |
 | `preise` | Kunde als Schlüssel für Kundenpreise und Preisblätter, Währung, Sprache | Abschnitt „Preise“; Sperre macht Preise nicht ungültig |
-| `angebot` | Adresse, Ansprechpartner „Vorgabe für Angebot“, Bedingungen, Sprache, Steuerfall vorbelegt; Auftragssperre als Warnung; Rezyklat-Hinweis je Position | Abschnitt „Angebote“; Wechsel Interessent → aktiv vorschlagen |
+| `angebot` | Adresse, Ansprechpartner „Vorgabe für Angebot“, Bedingungen, Sprache, Steuerfall vorbelegt; Auftragssperre als Warnung; Regenerat-Hinweis je Position | Abschnitt „Angebote“; Wechsel Interessent → aktiv vorschlagen |
 | `einkauf` | Lieferant und Fremdbearbeiter, Bedingungen, Bestellsperre, Regel-Lieferzeit, Zeugnispflicht des Kunden für die Bestellung | Abschnitt „Bestellungen“, Termintreue |
 
 ## 9 Automatiken, ehrlich nach Nutzen
@@ -186,7 +186,7 @@ V = vorbelegen, P = vorschlagen und bestätigen, S = selbsttätig. Jede ist je M
 | Paket | Inhalt | Voraussetzung | Tests |
 |---|---|---|---|
 | **1 Kern** (klein) | Partner mit Rollen und Status, Nummernkreis, Adressen, Ansprechpartner, Kataloge Zahlungs-/Lieferbedingung, Steuerangaben mit lokaler Prüfung, Sperren (speichern, Auskunft, Ereignis), Dublettenhinweis, Suche, Partnerwahl, `BP01`/`BP02`/`BP03`, Rechte und Feldbündel, `IKundenAuskunft`/`ILieferantenAuskunft` in Grundform, erfundene Demodaten | keine; berührt kein anderes Modul | Datenbanktests (Nummer unveränderlich, 409 bei Verwendung, Mandantentrennung), Eigenschaftstests der Normalisierung (idempotent, Schreibweisen fallen zusammen) und der USt-Prüfziffer, generischer Feldfiltertest, E2E Anlegen/Dublette/Sperre je Rolle, Kontrast, Visual |
-| **2 Vorgaben** | Vorgaben mit Geltung und Herkunft, `Abnehmer` für die Rezyklatprüfung, `VorgabeGeaendert`, Vorschlag „chargenpflichtig“ | Paket 1 | Eigenschaftstest „engere Geltung gewinnt“; Rezyklat: gesperrter Kunde + Charge mit Anteil > 0 → unzulässig, auch über Lieferadresse und Artikel |
+| **2 Vorgaben** | Vorgaben mit Geltung und Herkunft, `Abnehmer` für die Regeneratprüfung, `VorgabeGeaendert`, Vorschlag „chargenpflichtig“ | Paket 1 | Eigenschaftstest „engere Geltung gewinnt“; Regenerat: gesperrter Kunde + Charge mit Anteil > 0 → unzulässig, auch über Lieferadresse und Artikel |
 | **3 Überführung** | `IPartnerbezug`, Zuordnungsliste `BP09` mit Vorschau, Konflikten, Rücknahme; Felder in `material`, `ressourcen`, `kalkulation` auf Nummer + Alttext; Import aus CSV | Paket 1; Kalkulation Paket 3 und A2 zusammengeführt | Lauf und Rücknahme ergeben den Ausgangsstand; Konfliktzeile wird nicht ausgeführt; nicht Zugeordnetes bleibt unverändert; Migrationstest mit Demostamm |
 | **4 Kundenblatt** | `BP05`, `IPartnerblattAbschnitt`, Abschnitte aus `partner`, `dms`, `vorgang`, `material`, `ressourcen`, `kalkulation` | Paket 3 | Abschnitt fehlt ohne Recht des Moduls; Preise nur mit Feldrecht; Ladezeit mit 5.000 Partnern und 50.000 Artikeln |
 | **5 Komfort** | Zusammenführen, Auskunft und Anonymisieren für Ansprechpartner, Online-Prüfung USt-IdNr., E-Mail-Domäne, Signatur, Nachweise der Lieferanten | Paket 4, `integration` | je Automatik: abgeschaltet = keine Wirkung, kein Außenzugriff ohne Schalter |
@@ -202,7 +202,7 @@ Kopf weiter als Text, am besten mit demselben normalisierten Schlüssel wie am A
 | Der Stamm wächst zum Formular mit 60 Feldern, der Vertrieb pflegt ihn nicht | Pflicht ist nur der Name; alles Weitere über „fehlt noch“ erst, wenn ein Beleg es braucht; Rollenfelder nur bei vorhandener Rolle sichtbar |
 | Überführung erzeugt Artikel-Dubletten oder ordnet falsch zu | Vorschau mit Konflikten, je Zeile eine menschliche Entscheidung, Alttext bleibt, Rücknahme |
 | Vorgaben ohne Wirkung wiegen in falscher Sicherheit | fester Katalog mit Prüfpunkt; Kennzeichnung „wirkt noch nicht automatisch“, bis das Zielmodul prüft |
-| Rezyklat-Sperre wird über einen Weg umgangen (andere Lieferadresse, Kundenartikel) | Geltung in einer Funktion, Eigenschaftstest über alle Kombinationen; Prüfung an allen vier Punkten aus F11 |
+| Regenerat-Sperre wird über einen Weg umgangen (andere Lieferadresse, Kundenartikel) | Geltung in einer Funktion, Eigenschaftstest über alle Kombinationen; Prüfung an allen vier Punkten aus F11 |
 | Personenbezogene Daten ohne geklärte Fristen | Abschnitt 7 vor dem Echtbetrieb prüfen; Demodaten erfunden (S6) |
 | Zu scharfe Dublettenprüfung blockiert (Konzern mit mehreren Werken) | Hinweis statt Verbot; nur gleiche USt-IdNr. verlangt einen Grund |
 

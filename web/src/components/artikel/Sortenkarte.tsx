@@ -39,7 +39,7 @@ export function Sortenkarte({ sorten, setSorten, fehler, nurLesen }: { sorten: r
                   <td>
                     <label className="tw-check">
                       <input type="checkbox" checked={s.neuware} aria-label={`${name} ist Neuware`} aria-invalid={fehler[`sorten[${i}].neuware`] ? true : undefined} onChange={(e) => setze(s.key, { neuware: e.target.checked, nachName: false })} />
-                      {s.neuware ? 'Neuware' : 'Rezyklat'}
+                      {s.neuware ? 'Neuware' : 'Regenerat'}
                     </label>
                   </td>
                   <td><input className="tw-input tw-input-cell" aria-label={`${name} Farben`} value={s.farben} autoComplete="off" placeholder="natur; schwarz" aria-invalid={fehler[`sorten[${i}].farben`] ? true : undefined} onChange={(e) => setze(s.key, { farben: e.target.value })} /></td>
@@ -60,7 +60,7 @@ export function Sortenkarte({ sorten, setSorten, fehler, nurLesen }: { sorten: r
       <div className="tw-card-section tw-card-section-end">
         {meldungen.map(([k, v]) => <p key={k} className="tw-msg tw-msg-error" role="alert">{v}</p>)}
         <div className="tw-form">
-          <p className="tw-caption">Angehakt ist Neuware, alles andere Rezyklat; bei „REIN“ ist der Haken vorbelegt. Mehrere Farben mit Semikolon trennen.</p>
+          <p className="tw-caption">Angehakt ist Neuware, alles andere Regenerat; bei „REIN“ ist der Haken vorbelegt. Mehrere Farben mit Semikolon trennen.</p>
           {nurLesen ? null : <div className="tw-form-row"><button type="button" className="tw-btn" onClick={hinzu}>Sorte hinzufügen</button></div>}
         </div>
       </div>

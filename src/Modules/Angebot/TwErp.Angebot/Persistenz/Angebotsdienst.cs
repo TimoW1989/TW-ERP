@@ -969,7 +969,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             if (await kunden.VorgabenAsync(new Kundenbezug(a.Partner), ct) is var vorgaben && vorgaben.FirstOrDefault(v => v.Art == Vorgabeart.Rezyklat) is { } rezyklat
                 && await KunststoffAsync(a, ct) is { Count: > 0 } kunststoff)
             {
-                l.Add(new(Hinweisart.Warnung, $"Vorgabe des Kunden zum Rezyklat: {rezyklat.WertText}. Betrifft Position {string.Join(", ", kunststoff)}."));
+                l.Add(new(Hinweisart.Warnung, $"Vorgabe des Kunden zum Regenerat: {rezyklat.WertText}. Betrifft Position {string.Join(", ", kunststoff)}."));
             }
         }
         l.AddRange((await RezyklatAsync(a, ct)).Select(t => new Hinweis(Hinweisart.Warnung, t)));

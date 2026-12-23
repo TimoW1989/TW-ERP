@@ -3,6 +3,7 @@ import {
   abweichungText, alternativeZu, EIGENTUM, gemeinsamerNachlass, gerechnetePosition, gerechneteZeile, hauptpositionen, MENGENZEILEN_MAX, mitNachlass, mitPreiseinheit, mitZaehlweise, neuePosition, neuerZuschnitt, unfertig, weitereMenge, ZAEHLWEISE,
   type Angebot, type Angebotsstamm, type Feldfehler, type NeueArt, type PositionFormular, type Werkzeugeigentum, type Zaehlweise, type ZeileFormular,
 } from '../../lib/angebot'
+import { einordnungText } from '../../lib/einordnung'
 import { feldwert, formatNumber, preiswert } from '../../lib/format'
 import { KANTENAUSFUEHRUNG, OBERFLAECHE } from '../../lib/material'
 import { hrefFor } from '../../lib/router'
@@ -289,7 +290,7 @@ function Angabenliste({ p }: { p: PositionFormular }) {
   const mm = (t: string) => (t ? `${t} mm` : '')
   const angaben = [
     ['Werkstoff', p.werkstoff], ['Sorte', p.sorte], ['Farbe', p.farbe], ['Länge × Breite', p.laengeMm && p.breiteMm ? `${p.laengeMm} × ${p.breiteMm} mm` : ''], ['Dicke', mm(p.staerkeMm)], ['Dicke der Platte', mm(p.ausgangsdickeMm)],
-    ['Oberfläche', OBERFLAECHE[p.oberflaeche] ?? p.oberflaeche], ['Kanten', KANTENAUSFUEHRUNG[p.kante] ?? p.kante], ['Länge, Breite ±', mm(p.masstoleranzMm)], ['Dickentoleranz', mm(p.dickentoleranzMm)], ['Neuware oder Rezyklat', p.rezyklat],
+    ['Oberfläche', OBERFLAECHE[p.oberflaeche] ?? p.oberflaeche], ['Kanten', KANTENAUSFUEHRUNG[p.kante] ?? p.kante], ['Länge, Breite ±', mm(p.masstoleranzMm)], ['Dickentoleranz', mm(p.dickentoleranzMm)], ['Neuware oder Regenerat', einordnungText(p.rezyklat)],
   ] as const
   return <>{angaben.map(([label, wert]) => (wert ? <span key={label} className="tw-label">{label}<span className="tw-va-fest">{wert}</span></span> : null))}</>
 }

@@ -28,6 +28,12 @@ export function darf(ich: (Pick<Ich, 'berechtigungen'> & { benutzer?: { systemve
 
 // ---------- Mandanten (SCC4, nur Systemverwalter) und Anmeldeprotokoll ----------
 
+export interface Demozusatz { kennung: string; bezeichnung: string; beschreibung: string }
+export interface Demozusatzergebnis { angelegt: number; vorhanden: number; hinweise: string[] }
+/** Zusätzliche Testdaten des angemeldeten Mandanten; leer außerhalb des Demomandanten und in Prod. */
+export const getDemozusaetze = (signal?: AbortSignal) => anfrage<Demozusatz[]>('GET', `${S}/demo/zusatz`, undefined, signal)
+export const demozusatzAnlegen = (kennung: string) => anfrage<Demozusatzergebnis>('POST', `${S}/demo/zusatz/${encodeURIComponent(kennung)}`)
+
 export const getMandantenverwaltung = (signal?: AbortSignal) => anfrage<MandantInfo[]>('GET', `${S}/mandantenverwaltung`, undefined, signal)
 export const mandantAnlegen = (m: { nummer: string; name: string }) => anfrage<MandantInfo>('POST', `${S}/mandantenverwaltung`, m)
 export const mandantAendern = (nummer: string, m: { name: string; gesperrt: boolean }) =>

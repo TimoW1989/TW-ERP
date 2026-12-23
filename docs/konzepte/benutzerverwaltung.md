@@ -78,9 +78,9 @@ A = Administrator, K = Kalkulator, AV = Arbeitsvorbereitung, V = Vertrieb, W = W
 | `material.dublette.pruefen` | Mögliche Dubletten (MM07): ersetzen und sperren, „kein Duplikat“ | x | | x | | | |
 | `material.belegangabe.aendern` | Belegangaben (OMB1): Stufe und Reihenfolge je Vorlage und Belegart | x | | x | | | |
 | `material.index.freigeben` | Zeichnungsindex freigeben, als aktuell setzen, sperren (Anlegen/Löschen „in Arbeit“: `material.artikel.aendern`) | x | | x | | | |
-| `material.charge.sehen` / `.anlegen` / `.aendern` / `.loeschen` (`sehen`: AmTerminal) | Chargen, Rezyklatanteil, Verwendungsnachweis / anlegen / ändern, sperren / löschen ohne Kinder (Paket B1) | x | sehen, anlegen | x | sehen | sehen | sehen |
+| `material.charge.sehen` / `.anlegen` / `.aendern` / `.loeschen` (`sehen`: AmTerminal) | Chargen, Regeneratanteil, Verwendungsnachweis / anlegen / ändern, sperren / löschen ohne Kinder (Paket B1) | x | sehen, anlegen | x | sehen | sehen | sehen |
 | `material.zeugnis.sehen` / `.aendern` (`sehen`: AmTerminal) | Zeugnisse (2.1 … 3.2) lesen / anlegen, zuordnen, löschen | x | x / – | x | x / – | x / – | x / – |
-| `material.rezyklat.pruefen` (AmTerminal) | Rezyklatsperre prüfen (Charge oder Artikel gegen Abnehmer ohne Rezyklat) | x | x | x | x | x | x |
+| `material.rezyklat.pruefen` (AmTerminal) | Regeneratsperre prüfen (Charge oder Artikel gegen Abnehmer ohne Regenerat) | x | x | x | x | x | x |
 | `system.mengeneinheit.sehen` / `.aendern` | CUNI: feste Einheiten, eigene Zähleinheiten | x | x | x | x / – |  | x / – |
 | `system.nummernkreis.sehen` / `.aendern` | SNRO: Bereiche und Warnschwellen der Nummernkreise | x |  |  |  |  |  |
 | `system.update.ausfuehren` | SPAM: Updates prüfen, starten, abbrechen; wirkt nur zusammen mit dem Kennzeichen Systemverwalter | x |  |  |  |  |  |

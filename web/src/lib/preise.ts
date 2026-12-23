@@ -145,7 +145,7 @@ export interface Zuschnittware {
 }
 /** Was an der Ware noch offen ist, in der Reihenfolge des Belegs. */
 export const offeneAngaben = (w: Zuschnittware): string[] =>
-  [w.sorte ? null : 'Sorte', w.farbe ? null : 'Farbe', w.rezyklat ? null : 'Neuware oder Rezyklat', w.dickentoleranzMm === null && w.dickentoleranzMinusMm == null ? 'Dickentoleranz' : null, w.kante ? null : 'Kanten'].filter((x) => x !== null)
+  [w.sorte ? null : 'Sorte', w.farbe ? null : 'Farbe', w.rezyklat ? null : 'Neuware oder Regenerat', w.dickentoleranzMm === null && w.dickentoleranzMinusMm == null ? 'Dickentoleranz' : null, w.kante ? null : 'Kanten'].filter((x) => x !== null)
 /** Größere Menge, die insgesamt weniger kostet als die gefragte; Beträge vor Zuschlägen und Mindestauftragswert. */
 export interface Mengenvorteil { position: number; menge: number; einheit: string; gesamtpreis: number; ersparnis: number; waehrung: string }
 export interface Zuschnittangabe {

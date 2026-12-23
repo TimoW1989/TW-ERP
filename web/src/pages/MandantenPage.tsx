@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Card } from '../components/Card'
+import { Demozusatz } from '../components/Demozusatz'
 import { Field, fieldAria } from '../components/Field'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { ApiError, getIch, type Ich, type MandantInfo, fehlertext } from '../lib/api'
-import { getMandantenverwaltung, mandantAendern, mandantAnlegen } from '../lib/benutzer'
+import { darf, getMandantenverwaltung, mandantAendern, mandantAnlegen } from '../lib/benutzer'
 import { useUngesichert } from '../lib/ungesichert'
 import { mitFehlerfokus } from '../lib/fokus'
 
@@ -131,6 +132,7 @@ export function MandantenPage({ ich, onGeaendert }: { ich: Ich; onGeaendert: (ic
             </table>
             <p className="tw-card-note tw-caption">Gesperrte Mandanten lassen keine Anmeldung zu; ihre Daten bleiben erhalten. Den angemeldeten Mandanten kann man nicht sperren.</p>
           </Card>
+          {ich.mandant.istDemo && darf(ich, 'system.demo.zuruecksetzen') ? <Demozusatz key={ich.mandant.nummer} /> : null}
         </div>
         <div className="tw-col-side">
           <Card title="Mandant anlegen" id="card-mandant-neu">

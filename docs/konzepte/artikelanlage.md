@@ -23,7 +23,7 @@ Umgesetzt sind N1 und N2 bis auf die geführte Anlage (N3). Abweichungen vom Tex
 - **Bezeichnung:** entsteht auf dem Server (`Artikelbezeichnung`); Name des Werkstoffs je Art (Edelstahl, Aluminium: Nummer; Kunststoff:
   Kurzname; sonst Bezeichnung), Farbe und Sorte ohne Doppelung. Ohne eigene Bezeichnung sichert der Server den Vorschlag.
 - **Sorten (3.3):** Teil des Werkstoffs (MW01/MW02) mit Einordnung und üblichen Farben statt einer Liste je Mandant. Das Kennzeichen
-  im Stamm gilt; steht eine Sorte dort nicht, ist REIN als eigenes Wort Neuware und alles andere Rezyklat. Artikel behalten Sorte und Kennzeichen als eigenen Wert.
+  im Stamm gilt; steht eine Sorte dort nicht, ist REIN als eigenes Wort Neuware und alles andere Regenerat. Artikel behalten Sorte und Kennzeichen als eigenen Wert.
 - **Dubletten in zwei Stufen**: Ein sicherer Treffer (gleiche Merkmale und Maße, gleiche
   Hersteller-Teilenummer, gleiche Zeichnung) hält das Anlegen an: vorhandenen verwenden, die Eingaben gehen mit, oder mit Grund einen
   eigenen anlegen. Ein wahrscheinlicher (andere Schreibweise, vertauschte Länge und Breite, Index in der Zeichnungsnummer) warnt nur.
@@ -45,7 +45,7 @@ zugekaufte und eigene Halbzeuge, Zuschnitte, Zeichnungsteile, Baugruppen und Han
 | E6 | **Kunden-Sachnummer** und **Zeichnungsnummer + Index** sind eigene Felder, nie Teil der Artikelnummer. |
 | E7 | Kreise sind **je Mandant pflegbar**, mit **Warnung vor Überlauf**. |
 | E8 | Die **Demo-Artikel werden umnummeriert**. |
-| E9 | **Geführte Anlage:** zuerst Artikelart, dann Werkstoff (daraus Dichte, Gewicht, Chargenpflicht, Rezyklat-Einordnung, später Preise), dann nur die zur Art passenden Felder, Abschluss mit Zusammenfassung. |
+| E9 | **Geführte Anlage:** zuerst Artikelart, dann Werkstoff (daraus Dichte, Gewicht, Chargenpflicht, Regenerat-Einordnung, später Preise), dann nur die zur Art passenden Felder, Abschluss mit Zusammenfassung. |
 
 Nicht Teil dieses Konzepts: Preise, Bestände, Dispodaten, Stückliste (kommen mit `preise`, `lager`, `technik`).
 
@@ -98,7 +98,7 @@ Kalkulation.
 | `vorlage` | Kennung der Vorlage | Pflicht bei Neuanlage, fest; Bestand: aus Art und Form abgeleitet |
 | `kunden_sachnummer` | Nummer des Teils beim Kunden | Kann, Text bis 40 Zeichen, Suchfeld; siehe Frage 1 |
 | `altnummer` | Nummer aus dem Vorsystem bzw. vor der Umnummerierung | nur lesend, Suchfeld; gesetzt durch Import und Migration |
-| `ausgangsartikel` | Artikelnummer der Platte, aus der ein Standardzuschnitt gesägt wird | Pflicht bei Art 4; Artikel muss Art 2 oder 3 mit Form Platte/Blech sein; Werkstoff, Farbe, Sorte, Rezyklat und Dicke werden übernommen und sind am Zuschnitt nicht änderbar |
+| `ausgangsartikel` | Artikelnummer der Platte, aus der ein Standardzuschnitt gesägt wird | Pflicht bei Art 4; Artikel muss Art 2 oder 3 mit Form Platte/Blech sein; Werkstoff, Farbe, Sorte, Regenerat und Dicke werden übernommen und sind am Zuschnitt nicht änderbar |
 | `stueckgewicht_kg` | Fertiggewicht je Stück | Kann bei Art 5–7; erzeugt die Brücke Stk ↔ kg (Herkunft „Manuell“) |
 | `zeichnungsnummer`, Indizes | unverändert (F3, F4) | Zeichnungsteil = Art 5 oder 6 mit Zeichnung; der Schalter `zeichnungsteil` bleibt |
 
@@ -183,10 +183,10 @@ schreibgeschützt. Klickbarer Entwurf liegt außerhalb des Repos (Hauptsitzung).
 | Schritt | Inhalt | Ergebnis |
 |---|---|---|
 | 1 Art | Neun Kacheln mit Gruppenziffer, Kurzbeschreibung, Beispielen; danach Vorlage (Chips). Tastatur: Ziffer 1–9 wählt die Art. | Art, Vorlage; Anzeige „Nummer wird vergeben: 3xxxxxxx“, voraussichtliche nächste Nummer, freie Nummern |
-| 2 Werkstoff | Suche im Werkstoffstamm (Nummer, Kurzname, Bezeichnung), gefiltert nach Vorlage (Pressplatte: nur Kunststoffe). Bei Kunststoff zusätzlich Sorte und Farbe. Entfällt bei Art 9; Kann bei 6, 7, 8. | Werkstoff; abgeleitet: Dichte, Zerspanungsgruppe, Chargenpflicht-Vorschlag, Rezyklat-Einordnung |
+| 2 Werkstoff | Suche im Werkstoffstamm (Nummer, Kurzname, Bezeichnung), gefiltert nach Vorlage (Pressplatte: nur Kunststoffe). Bei Kunststoff zusätzlich Sorte und Farbe. Entfällt bei Art 9; Kann bei 6, 7, 8. | Werkstoff; abgeleitet: Dichte, Zerspanungsgruppe, Chargenpflicht-Vorschlag, Regenerat-Einordnung |
 | 3 Merkmale | Nur die Felder der Vorlage: Form und Maße, Zeichnung und Index, Kunden-Sachnummer, Ausgangsartikel, Gebinde. Gewicht und Brücken rechnen live mit Rechenweg (B5). | Maße, Zeichnungsdaten, Bezeichnungsvorschlag |
-| 4 Einheiten und Kennzeichen | Basis-, Lager-, Einkaufs-, Verkaufseinheit (vorbelegt aus Vorlage), Chargenpflicht, Rezyklat-Kennzeichen, Bezeichnung (Vorschlag, änderbar). | vollständiger Artikel |
-| 5 Zusammenfassung | Alle Angaben in Gruppen, berechnete Werte mit Herkunft, Hinweise (z. B. „Sorte Schwarz ⇒ Rezyklat“). „Artikel anlegen“ zieht die Nummer und sichert. | Artikel mit Nummer; Folgeaktionen: „weiteren gleicher Art“, „Artikel öffnen“, „Zeichnung ablegen“ (mit `dms`) |
+| 4 Einheiten und Kennzeichen | Basis-, Lager-, Einkaufs-, Verkaufseinheit (vorbelegt aus Vorlage), Chargenpflicht, Regenerat-Kennzeichen, Bezeichnung (Vorschlag, änderbar). | vollständiger Artikel |
+| 5 Zusammenfassung | Alle Angaben in Gruppen, berechnete Werte mit Herkunft, Hinweise (z. B. „Sorte Schwarz ⇒ Regenerat“). „Artikel anlegen“ zieht die Nummer und sichert. | Artikel mit Nummer; Folgeaktionen: „weiteren gleicher Art“, „Artikel öffnen“, „Zeichnung ablegen“ (mit `dms`) |
 
 Regeln der Führung:
 
@@ -212,7 +212,7 @@ P = Pflicht, K = Kann, V = vom System vorbelegt oder berechnet (änderbar, wenn 
 | Vorlage | P | P | P | V | P | P | V | P | P |
 | Werkstoff | P ¹ | P | P | V fest | P | K | K | K | – |
 | Sorte, Farbe | P ² | K | P ² | V fest | K | – | K | – | – |
-| Rezyklat-Kennzeichen | V | V | V | V fest | V | – | – | – | – |
+| Regenerat-Kennzeichen | V | V | V | V fest | V | – | – | – | – |
 | Form | V | P | V | V fest | – | – | – | – | – |
 | Maße der Form | – | P | P ³ | L, B: P | – | – | – | – | – |
 | Eigene Dichte | K | K | K | – | – | – | – | – | – |
@@ -230,7 +230,7 @@ P = Pflicht, K = Kann, V = vom System vorbelegt oder berechnet (änderbar, wenn 
 | Bezeichnung | V | V | V | V | P | P | P | P | P |
 
 ¹ Pulverlack und Masterbatch ohne Werkstoff zulässig (Trägermaterial als Kann). ² bei Kunststoff; Sorte bestimmt
-das Rezyklat-Kennzeichen. ³ Pressplatte: Dicke, Länge, Breite; Extrusionsprofil: Länge und Metergewicht oder
+das Regenerat-Kennzeichen. ³ Pressplatte: Dicke, Länge, Breite; Extrusionsprofil: Länge und Metergewicht oder
 Querschnittsfläche. ⁴ Profilzeichnung des Extrusionsprofils. ⁵ Fertigteil und Baugruppe sind Zeichnungsteile; der
 erste Index wird wie heute angelegt (Status „in Arbeit“ oder mit Recht `material.index.freigeben` freigegeben).
 Ausnahme Vorlage `fertigteil-sonstig`: Zeichnung Kann. ⁶ Dienstleistung hat nur Basis- und Verkaufseinheit.
@@ -243,13 +243,13 @@ Ausnahme Vorlage `fertigteil-sonstig`: Zeichnung Kann. ⁶ Dienstleistung hat nu
 | Dichte | Werkstoffdichte, übersteuerbar je Artikel (Rezeptur, Mahlgut) | „0,93 g/cm³ (Werkstoff PE 1000)“ bzw. „(Artikel)“ |
 | Gewicht und Brücken | `Halbzeuggeometrie` aus Form, Maßen, Dichte: kg/Stk, kg/m, kg/m², m²/Stk | Rechenweg, z. B. `2000 × 1000 × 20 mm = 40 000 cm³ × 0,93 = 37,2 kg` |
 | Chargenpflicht | Vorschlag: Kunststoff ja, Rohstoffe ja, Metall nein; Schalter bleibt frei | „Vorschlag aus Werkstoffart“ |
-| Rezyklat-Einordnung | Sorte REIN ⇒ Neuware; jede andere Sorte (Schwarz, Grün, Schwarz-Bunt, Confetti-Bunt) ⇒ Rezyklat; Vorlage `mahlgut` ⇒ Mahlgut. Widerspruch REIN + Rezyklat bleibt Fehler. | Marke „Rezyklat“ an der Artikelkarte, Hinweis auf die Sperrregel (F11) |
+| Regenerat-Einordnung | Sorte REIN ⇒ Neuware; jede andere Sorte (Schwarz, Grün, Schwarz-Bunt, Confetti-Bunt) ⇒ Regenerat; Vorlage `mahlgut` ⇒ Mahlgut. Widerspruch REIN + Regenerat bleibt Fehler. | Marke „Regenerat“ an der Artikelkarte, Hinweis auf die Sperrregel (F11) |
 | Zerspanungsgruppe | aus dem Werkstoff; die Kalkulation übernimmt sie als Vorschlag in die Detailkalkulation | Infozeile |
 | Bezeichnungsvorschlag | Baustein je Vorlage, z. B. `Platte {Kurzname} {Farbe} ({Rezyklat}) {Dicke} mm, {L} × {B}`; `Rundstahl Ø {d} {Kurzname}` | Feld Bezeichnung, änderbar |
 | Preisgruppe (später) | Werkstoff + Sorte + Form bilden den Schlüssel für kg-Preise und die Preisart „Bearbeitung“ in `preise` | noch nicht sichtbar |
 
 Die Sortenliste je Werkstoff ist heute Freitext. Für die Führung wird sie zur Auswahlliste mit Kennzeichen
-(`material.sorte`: Kennung, Bezeichnung, Rezyklat ja/nein, je Mandant pflegbar, Demodaten: REIN, Schwarz, Grün,
+(`material.sorte`: Kennung, Bezeichnung, Regenerat ja/nein, je Mandant pflegbar, Demodaten: REIN, Schwarz, Grün,
 Schwarz-Bunt, Confetti-Bunt); freie Eingabe bleibt mit Hinweis möglich. `Artikelregeln.IstRein` wird durch das
 Kennzeichen der Sorte ersetzt.
 
@@ -286,7 +286,7 @@ Artikel; ältere Protokollzeilen behalten die alte Nummer und sind über `altnum
 | 100004 | 20000004 | Blech S235JR 3 mm, Tafel 3000 × 1500 | Halbzeug / `blech` |
 | 100005 | 30000001 | Platte PE 1000 natur REIN 20 mm, 3050 × 1250 | Eigenhalbzeug / `pressplatte` |
 | 100006 | 30000002 | Platte PE 500 schwarz-bunt 20 mm (erhält Format 2000 × 1000) | Eigenhalbzeug / `pressplatte` |
-| 100013 | 30000003 | Platte PE 1000 schwarz (Rezyklat) 20 mm, 3050 × 1250 | Eigenhalbzeug / `pressplatte` |
+| 100013 | 30000003 | Platte PE 1000 schwarz (Regenerat) 20 mm, 3050 × 1250 | Eigenhalbzeug / `pressplatte` |
 | 100014 | entfällt | Träger „Zuschnitt PE 1000 schwarz 20 mm“ – Chargen wandern auf 30000003 | – |
 | 100015 | entfällt | Träger „Zuschnitt PE 1000 REIN 20 mm“ – Chargen wandern auf 30000001 | – |
 | 100011 | 50000001 | Lagerbuchse POM-C Ø 40/25 × 30 | Fertigteil / `drehteil` |
@@ -309,7 +309,7 @@ laufen durch die Datenmigration. Tests, E2E und Visual-Referenzen mit `1000xx` w
 | `system` | T-Code SNRO, zwei Rechte, Endpunkte `/api/system/nummernkreise` |
 | Artikelindex | unverändert; Pflicht für Art 5 und 6 statt über den Schalter allein; erster Index entsteht in Schritt 3 |
 | Charge | Chargen mit eigenen Maßen auf dem Plattenartikel (2.3); Chargenpflicht-Vorschlag aus Art und Werkstoff; `ChargenpflichtStandard` nennt `Rohstoff` statt `Hilfsstoff` |
-| Rezyklat-Prüfung | Kennzeichen aus der Sorte statt aus dem Wort „REIN“; Standardzuschnitt erbt das Kennzeichen der Platte; `IRezyklatPruefung` unverändert |
+| Regenerat-Prüfung | Kennzeichen aus der Sorte statt aus dem Wort „REIN“; Standardzuschnitt erbt das Kennzeichen der Platte; `IRezyklatPruefung` unverändert |
 | `preise` (geplant) | Preisgruppe aus Werkstoff + Sorte + Form; Standardzuschnitt mit eigenem Preis, Zuschnitt nach Maß über m²/kg-Preis der Platte; Dienstleistung ohne Material |
 | `angebot` / `auftrag` (geplant) | Zuschnittposition = Plattenartikel + L × B + Menge (E4); Kunden-Sachnummer auf Belegen; Artikelanlage bei Auftragsübernahme (Entscheidung Kalkulation Nr. 5) ruft die geführte Anlage mit vorbelegter Zeichnung auf |
 | `kalkulation` | Materialposition liest Art, Vorlage, Dichte, Zerspanungsgruppe; Vorlage schlägt die Technologie vor (`drehteil` → Drehen); Baugruppe als Wurzel des Kalkulationsbaums |
@@ -330,7 +330,7 @@ FsCheck: für beliebige gültige Bereiche liegt jede vergebene Nummer im Bereich
 Bestandsmeldung, Vergabe im Anlege-Endpunkt, Recht `material.artikelnummer.vorgeben`, Migration, Demodaten.
 Tests: je Art liegt die vergebene Nummer im Kreis der Art (Datenbanktest über alle neun); Anlage mit `nummer` ohne
 Recht → 400, mit Recht → übernommen und Kreis nachgezogen; Art nach Anlage nicht änderbar; Regeln je Vorlage
-(Tabelle 3.2 als datengetriebener Test: jede Zelle P/–); Standardzuschnitt erbt Werkstoff, Sorte, Rezyklat und lehnt
+(Tabelle 3.2 als datengetriebener Test: jede Zelle P/–); Standardzuschnitt erbt Werkstoff, Sorte, Regenerat und lehnt
 fremde Ausgangsartikel ab; Migrationstest mit Altbestand (Teil → Fertigteil, Hilfsstoff Granulat → Rohstoff,
 `altnummer` gesetzt, Chargen hängen noch am Artikel); Architekturtest: kein Standardrollen-Vorschlag enthält das
 Importrecht; `BerechtigungskatalogTests` (Recht wird benutzt).
@@ -338,7 +338,7 @@ Importrecht; `BerechtigungskatalogTests` (Recht wird benutzt).
 **Paket N3 – Geführte Anlage (Oberfläche).** MM01 als Führung nach dem Entwurf, Artikelkarte, Vorlagen-Endpunkt,
 MM02/MM03 art-abhängig, Artikelliste mit Art-Filter.
 Tests: Vitest für Schrittlogik (Feldliste je Vorlage, Verwerfen bei Artwechsel, Bezeichnungsvorschlag,
-Rezyklat-Ableitung); E2E je Rolle: Durchlauf „Pressplatte PE 1000 schwarz 2000 × 1000 × 20“ (Gewicht 37,2 kg,
+Regenerat-Ableitung); E2E je Rolle: Durchlauf „Pressplatte PE 1000 schwarz 2000 × 1000 × 20“ (Gewicht 37,2 kg,
 Nummer beginnt mit 3) und „Drehteil mit Zeichnung, Index, Kunden-Sachnummer“ (Nummer beginnt mit 5, Index
 angelegt), Abbruch verbraucht keine Nummer, Tastatur (Ziffer, Strg+Enter, Esc), Validierung am Feld, ohne Recht
 keine Kachel; a11y; Visual hell/dunkel je Schritt; B13 (1707 × 960 ohne Seitenscrollen).
