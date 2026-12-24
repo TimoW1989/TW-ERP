@@ -47,10 +47,12 @@ public sealed partial class DemoMandant(KernDbContext kern, MandantKontext konte
         // Wie beim Zurücksetzen: eine Zeile im Protokoll statt einer je Artikel.
         var vorher = protokoll.Aus;
         Demozusatzergebnis ergebnis;
-        // Nicht neben einer Rücksetzung oder einem zweiten Klick: Beide legten dieselben Schlüssel an.
+        // Nicht neben einer Rücksetzung oder einem zweiten Klick: Beide legten dieselben Schlüssel an. Erst anstellen, dann einen Platz im
+        // Vorrat belegen wie beim Zurücksetzen: Wartende Klicks nähmen ihn sonst dem weg, auf den sie warten.
         await reihe.Platz.WaitAsync(ct);
         try
         {
+            using var platz = await vorrat.BelegenAsync(ct);
             protokoll.Aus = true;
             ergebnis = await zusatz.AnlegenAsync(nummer, ct);
         }
@@ -60,7 +62,8 @@ public sealed partial class DemoMandant(KernDbContext kern, MandantKontext konte
             reihe.Platz.Release();
         }
         Aenderungsprotokoll.Hinweis(kern, "Mandant", nummer, $"Testdaten „{zusatz.Bezeichnung}“ ergänzt: {ergebnis.Angelegt} angelegt, {ergebnis.Vorhanden} schon vorhanden");
-        await kern.SaveChangesAsync(ct);
+        // Die Artikel stehen schon in der Datenbank, also auch die Protokollzeile, selbst wenn der Aufrufer jetzt aufgibt.
+        await kern.SaveChangesAsync(CancellationToken.None);
         return ergebnis;
     }
 

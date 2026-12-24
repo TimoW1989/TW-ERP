@@ -38,7 +38,7 @@ export function Demozusatz() {
   return (
     <Card title="Testdaten ergänzen" id="card-demozusatz">
       {meldung ? <MessageStrip tone={meldung.tone} title={meldung.titel} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
-      <table className="tw-table" aria-labelledby="card-demozusatz">
+      <table className="tw-table tw-demozusatz" aria-labelledby="card-demozusatz">
         <thead>
           <tr><th scope="col">Paket</th><th scope="col">Inhalt</th><th scope="col"><span className="tw-visually-hidden">Aktionen</span></th></tr>
         </thead>
@@ -46,7 +46,7 @@ export function Demozusatz() {
           {pakete.map((p) => (
             <tr key={p.kennung}>
               <td>{p.bezeichnung}</td>
-              <td>{p.beschreibung}</td>
+              <td className="tw-cell-wrap">{p.beschreibung}</td>
               <td className="tw-end"><button type="button" className="tw-btn" disabled={laeuft} onClick={() => void anlegen(p)}>{laeuft ? 'Wird angelegt …' : `${p.bezeichnung} anlegen`}</button></td>
             </tr>
           ))}

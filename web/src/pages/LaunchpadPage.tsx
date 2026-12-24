@@ -86,8 +86,12 @@ const SYSTEM: Kachel[] = [
 
 /** Kacheln, die der Benutzer öffnen darf; Gruppen ohne erlaubte Kachel entfallen. */
 export function erlaubteGruppen(ich: Ich | null): Gruppe[] {
+  // Mit „Mandanten“ und „Update“ wären es beim Systemverwalter zehn Kacheln unter „System“, also eine Reihe mehr, und die Startseite scrollte.
+  // Sein Profil steht im Benutzermenü, die Module sind auf der Seite „Update“ verlinkt.
+  const mitUpdate = darf(ich, 'system.update.ausfuehren')
   const erlaubt = (k: Kachel) => {
     const noetig = berechtigungFuer(k.route)
+    if (mitUpdate && (k.route.page === 'passwort' || k.route.page === 'module')) return false
     if (k.route.page === 'passwort') return ich?.art !== 'gast'
     // Die Seite steht jedem offen (Version für Rückfragen), die Kachel nur der Systemverwaltung.
     if (k.route.page === 'module') return darf(ich, 'system.benutzer.sehen')

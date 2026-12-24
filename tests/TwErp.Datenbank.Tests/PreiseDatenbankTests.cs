@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -347,7 +348,9 @@ public sealed class PreiseDatenbankTests(DatenbankFixture db, ITestOutputHelper 
         var katalog = db.Factory.Services.GetRequiredService<Berechtigungskatalog>();
         using var ohne = db.Factory.MitBerechtigungen([.. katalog.Alle.Select(b => b.Schluessel).Where(s => !s.StartsWith("preise.", StringComparison.Ordinal))]);
         ohne.DefaultRequestHeaders.Add(TestAnmeldung.MandantKopf, "900");
-        Assert.DoesNotContain("471", (await Get(ohne, pfad)).ToJsonString().Replace(l["nummer"]!.ToString(), "", StringComparison.Ordinal), StringComparison.Ordinal);
+        // Zeitpunkte und Kennungen enthalten zufällig auch einmal „471“ (…:23.984712); geprüft wird alles andere.
+        var rest = Regex.Replace((await Get(ohne, pfad)).ToJsonString(), @"\d{4}-\d\d-\d\dT[\d:.]+|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "");
+        Assert.DoesNotContain("471", rest.Replace(l["nummer"]!.ToString(), "", StringComparison.Ordinal), StringComparison.Ordinal);
     }
 
     [DatenbankFact]

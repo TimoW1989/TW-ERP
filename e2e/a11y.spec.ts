@@ -48,14 +48,13 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
   { name: 'Kalkulation', open: openKalkulation },
   { name: 'Kalkulation anlegen (leer)', open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/kalkulation'); await expect(p.getByRole('heading', { level: 1, name: 'Kalkulation anlegen' })).toBeVisible() } },
   { name: 'Mandanten mit Testdaten (SCC4)', db: true, open: async (p, t) => {
-    // Systemverwalter nur für die Anzeige; Mandantenliste und Ergebnis kommen aus dem Test.
+    // Systemverwalter nur für die Anzeige; Mandantenliste und Ergebnis kommen aus dem Test, das Paket mit seinem langen Text vom Host.
     await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t)
     await p.route('**/api/system/ich', async (r) => {
       const ich = (await (await r.fetch()).json()) as { benutzer: object; berechtigungen: string[] }
       await r.fulfill({ json: { ...ich, benutzer: { ...ich.benutzer, systemverwalter: true }, berechtigungen: [...new Set([...ich.berechtigungen, 'system.demo.zuruecksetzen'])] } })
     })
     await p.route('**/api/system/mandantenverwaltung', (r) => r.fulfill({ json: [{ nummer: '900', name: 'Demo', istDemo: true, gesperrt: false }] }))
-    await p.route('**/api/system/demo/zusatz', (r) => r.fulfill({ json: [{ kennung: 'lagerplatten', bezeichnung: 'Lagerplatten', beschreibung: '377 gehobelte Platten.' }] }))
     await p.route('**/api/system/demo/zusatz/lagerplatten', (r) => r.fulfill({ json: { angelegt: 375, vorhanden: 2, hinweise: [] } }))
     await p.goto('/#/mandanten')
     await p.getByRole('button', { name: 'Lagerplatten anlegen' }).click()

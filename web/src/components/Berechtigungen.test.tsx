@@ -47,6 +47,10 @@ describe('Launchpad nach Berechtigung', () => {
     expect(codes(['system.update.ausfuehren'], false)).not.toContain('SPAM')
     expect(codes([], true)).not.toContain('SPAM')
     expect(codes(['system.update.ausfuehren'], true)).toContain('SPAM')
+    // Höchstens acht unter „System“: eine Reihe bei 1707 px.
+    const system = ['system.benutzer.sehen', 'system.rolle.sehen', 'system.nummernkreis.sehen', 'system.update.ausfuehren', 'druck.vorlage.sehen', 'druck.firma.sehen', 'vorgang.automatik.sehen']
+    expect(codes(system, true).filter((c) => ['SU3', 'SM01'].includes(c))).toEqual([])
+    expect(codes(system, false)).toEqual(expect.arrayContaining(['SU3', 'SM01']))
   })
 
   it('zeigt keine Kachel ohne Recht', () => {

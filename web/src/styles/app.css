@@ -471,7 +471,8 @@ button.tw-link { background: none; border: 0; padding: 0; font: inherit; font-we
 .tw-table-list td:nth-child(2) { width: 100%; }
 .tw-row-link { cursor: pointer; }
 .tw-row-link:hover td { background: var(--accent-soft); }
-.tw-cell-wrap, :is(.tw-ag-tabelle, .tw-ks-tabelle, .tw-protokoll) td.tw-cell-wrap { white-space: normal; }
+.tw-cell-wrap, :is(.tw-ag-tabelle, .tw-ks-tabelle, .tw-protokoll, .tw-demozusatz) td.tw-cell-wrap { white-space: normal; }
+.tw-demozusatz td.tw-cell-wrap { padding-block: var(--space-1); }
 /* Listen: nur die Bezeichnung bricht um, damit die Tabelle auch bei 1280 px passt. */
 .tw-table-list td.tw-cell-wrap:nth-child(2) { white-space: normal; }
 /* Sortierbarer Spaltenkopf: Knopf in der Optik des Kopfs, Pfeil nur an der sortierten Spalte und beim Zeigen (Platz ist reserviert). */

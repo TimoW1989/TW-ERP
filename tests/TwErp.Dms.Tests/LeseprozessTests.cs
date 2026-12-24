@@ -243,45 +243,81 @@ public sealed class LeseprozessTests : IDisposable
     public async Task Nach_der_Frist_ist_der_Leseprozess_beendet()
     {
         var datei = Riesig.Value;
-        var (ganz, ohneFrist) = await BisProzessendeAsync(datei, sekunden: 120);
-        var (abbruch, mitFrist) = await BisProzessendeAsync(datei, sekunden: 1);
+        var (ganz, ohneFrist, _) = await BisProzessendeAsync(datei, sekunden: 120);
+        var (abbruch, mitFrist, frist) = await BisProzessendeAsync(datei, sekunden: 1);
 
         Assert.Equal((Leseabbruch.Keiner, Leseabbruch.ZuLange), (ganz, abbruch));
         Assert.True(ohneFrist > TimeSpan.FromSeconds(2), $"Die Datei ist zu schnell gelesen, um die Frist zu prüfen: {ohneFrist}");
         // Erlaubt ist ein Bruchteil der Lesezeit über die Frist hinaus. Die Rechenzeitgrenze des Betriebssystems ist nur das Netz darunter und griffe erst nach der doppelten Frist.
-        var ueberzogen = mitFrist - TimeSpan.FromSeconds(1);
+        // Gezählt ab dem Augenblick, in dem eine gleiche Uhr daneben abläuft: Unter Volllast kommt jeder Zeitgeber zu spät, das ist nicht der Leseprozess.
+        var ueberzogen = mitFrist - frist!.Value;
         Assert.True(ueberzogen < 0.15 * ohneFrist, $"Beendet erst {ueberzogen} nach der Frist; ohne Frist dauert das Lesen {ohneFrist}");
     }
 
-    /// <summary>Dauer vom Aufruf, bis kein Leseprozess dieses Testlaufs mehr da ist.</summary>
-    private static async Task<(Leseabbruch Abbruch, TimeSpan Dauer)> BisProzessendeAsync(byte[] datei, int sekunden)
+    /// <summary>
+    /// Dauer vom Aufruf bis zum Ende des Leseprozesses und Ablauf einer gleich langen Uhr daneben. Das Ende meldet der Prozess selbst an einen eigenen
+    /// Thread; die Prozessliste abzufragen dauert auf einem beschäftigten Rechner lange und zählte sonst mit.
+    /// </summary>
+    private static async Task<(Leseabbruch Abbruch, TimeSpan Dauer, TimeSpan? Frist)> BisProzessendeAsync(byte[] datei, int sekunden)
     {
         using var prozess = Neu(sekunden);
         var uhr = System.Diagnostics.Stopwatch.StartNew();
-        var abbruch = (await prozess.LesenAsync(datei, "pdf", Erkennungsart.Auto)).Abbruch;
-        while (Leseprozesse() > 0)
+        TimeSpan? abgelaufen = null;
+        var ende = TimeSpan.Zero;
+        using var frist = new CancellationTokenSource();
+        using var stempel = frist.Token.Register(() => abgelaufen = uhr.Elapsed);
+        using var fertig = new CancellationTokenSource();
+        var waechter = new Thread(() =>
         {
+            List<System.Diagnostics.Process> laufend;
+            while ((laufend = Leseprozesse()).Count == 0 && !fertig.IsCancellationRequested)
+            {
+                Thread.Sleep(5);
+            }
+            foreach (var p in laufend)
+            {
+                using (p)
+                {
+                    p.WaitForExit();
+                    ende = uhr.Elapsed;
+                }
+            }
+        });
+        waechter.IsBackground = true;
+        waechter.Start();
+        frist.CancelAfter(TimeSpan.FromSeconds(sekunden));
+        var abbruch = (await prozess.LesenAsync(datei, "pdf", Erkennungsart.Auto)).Abbruch;
+        await fertig.CancelAsync();
+        Assert.True(waechter.Join(TimeSpan.FromMinutes(3)), "Der Leseprozess endet nicht.");
+        Assert.True(ende > TimeSpan.Zero, "Der Leseprozess war nicht zu sehen.");
+        // Ein zweiter, den der Wächter nicht kannte, zählt mit.
+        while (Leseprozesse() is { Count: > 0 } rest)
+        {
+            rest.ForEach(p => p.Dispose());
             Assert.True(uhr.Elapsed < TimeSpan.FromMinutes(3), "Der Leseprozess endet nicht.");
             await Task.Delay(20);
+            ende = uhr.Elapsed;
         }
-        return (abbruch, uhr.Elapsed);
+        return (abbruch, ende, abgelaufen);
     }
 
     /// <summary>Nur die aus dem eigenen Programmordner: Eine andere Arbeitskopie liest womöglich gerade auch.</summary>
-    private static int Leseprozesse() => System.Diagnostics.Process.GetProcessesByName("twerp-auslesen").Count(p =>
+    private static List<System.Diagnostics.Process> Leseprozesse() => [.. System.Diagnostics.Process.GetProcessesByName("twerp-auslesen").Where(p =>
     {
-        using (p)
+        try
         {
-            try
+            if (p.MainModule?.FileName.StartsWith(AppContext.BaseDirectory, StringComparison.OrdinalIgnoreCase) == true)
             {
-                return p.MainModule?.FileName.StartsWith(AppContext.BaseDirectory, StringComparison.OrdinalIgnoreCase) == true;
-            }
-            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
-            {
-                return false; // endet gerade
+                return true;
             }
         }
-    });
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // endet gerade
+        }
+        p.Dispose();
+        return false;
+    })];
 
     /// <summary>60.000 x 60.000 Bildpunkte in Farbe, entpackt über 10 GB; die Hälfte davon ist wirklich da und kostet Sekunden.</summary>
     private static readonly Lazy<byte[]> Riesig = new(() =>

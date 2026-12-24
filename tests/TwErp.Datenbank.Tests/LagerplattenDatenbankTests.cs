@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
@@ -66,7 +67,9 @@ public sealed class LagerplattenDatenbankTests(DatenbankFixture db) : IClassFixt
         Assert.Equal("lagerplatten", T(Assert.Single((await Lies(client.GetAsync(U(Paket)))).EnumerateArray()), "kennung"));
 
         // PE 1000 natur und PE 1000 schwarz aus Regenerat, je 20 mm in 3050 × 1250, sind schon Demoartikel (30000001, 30000003).
+        var uhr = Stopwatch.StartNew();
         var (angelegt, vorhanden, hinweise) = await Anlegen(client);
+        var erster = uhr.Elapsed;
         Assert.Empty(hinweise);
         Assert.Equal((Alle - 2, 2), (angelegt, vorhanden));
 
@@ -87,7 +90,10 @@ public sealed class LagerplattenDatenbankTests(DatenbankFixture db) : IClassFixt
         Assert.Equal([("PE-GEMISCHT", 24), ("PE1000", 179), ("PE500", 102), ("PE9000", 56), ("PP-H", 14)],
             neue.GroupBy(p => T(p, "werkstoff")!).Select(g => (g.Key, g.Count())).OrderBy(g => g.Key, StringComparer.Ordinal));
 
+        uhr.Restart();
         Assert.Equal((0, Alle), await Anlegen(client) is var zweiter ? (zweiter.Angelegt, zweiter.Vorhanden) : default);
+        // Er legt nichts an und darf nicht länger brauchen als der erste; jede Platte mit jeder verglichen, waren es 10 bis 19 s statt 1,5.
+        Assert.True(uhr.Elapsed < erster, $"Der zweite Klick dauerte {uhr.Elapsed.TotalSeconds:N1} s, der erste {erster.TotalSeconds:N1} s.");
         Assert.Equal(platten.Count, (await Platten(client)).Count);
     }
 

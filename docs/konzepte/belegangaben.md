@@ -1,6 +1,6 @@
 # Konzept Belegangaben: Was eine Position über ihren Artikel sagt
 
-Stand 23.12.2026. Entschieden (Abschnitt 9); Paket B1 ist gebaut ([Stand](../welle7-belegangaben.md)). Grundlage: [Artikelanlage](artikelanlage.md) (Arten 1–9, Vorlagen, Tabelle 3.2),
+Stand 23.12.2026. Entschieden (Abschnitt 9); Paket B1 ist gebaut (v2026.12.24), Offenes im [Backlog](../BACKLOG.md). Grundlage: [Artikelanlage](artikelanlage.md) (Arten 1–9, Vorlagen, Tabelle 3.2),
 [Platten](plattenbearbeitung.md), [Angebot](angebot.md) Abschnitt 8, [Preise](preise.md), [Dokumente](dokumente.md), Leitplanken B7, B14, F3, F5, F7–F12, F15, T2–T5, T12,
 S5, S10, Q5. Geprüft gegen den Code: `material` (Artikel, Werkstoff, Index, Charge, Vorlagen), `druck` (Belegmodell mit Prüfliste) und `angebot` (Position).
 

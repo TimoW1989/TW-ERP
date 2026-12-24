@@ -122,6 +122,13 @@ export function PreisauskunftPage({ onOpen }: { onOpen: (r: Route) => void }) {
       </Field>
     )
   }
+  /** Bei mehreren Farben meist nötig für den Preis: dann steht das Feld gleich neben der Sorte. */
+  const farbfeld = (
+    <Field id="pa-farbe" label="Farbe">
+      <Auswahlliste id="pa-farbe" leer="ohne Angabe" value={z.farbe} disabled={farben.length === 0} onChange={(e) => setzeZ({ farbe: e.target.value })} eintraege={farben.map((x) => ({ wert: x, text: x }))} />
+    </Field>
+  )
+
   return (
     <div className="tw-objpage">
       <header className="tw-objhead">
@@ -152,6 +159,7 @@ export function PreisauskunftPage({ onOpen }: { onOpen: (r: Route) => void }) {
                     <Field id="pa-sorte" label="Sorte">
                       <Auswahlliste id="pa-sorte" leer="ohne Angabe" value={z.sorte} disabled={!werkstoff} onChange={(e) => setzeZ({ sorte: e.target.value, farbe: '' })} eintraege={sorten.map((s) => ({ wert: s.bezeichnung, text: s.bezeichnung }))} />
                     </Field>
+                    {farben.length > 1 ? farbfeld : null}
                     {massfeld('laenge', 'Länge', 'mm', laenge, { required: true })}
                     {massfeld('breite', 'Breite', 'mm', breite, { required: true })}
                     {massfeld('staerke', 'Stärke', 'mm', staerke, { required: true, hint: 'Zwischenstärken werden gehobelt' })}
@@ -194,9 +202,7 @@ export function PreisauskunftPage({ onOpen }: { onOpen: (r: Route) => void }) {
                     </Field>
                     {massfeld('dicke', 'Dicke der Platte', 'mm', dicke, { hint: 'leer = nächste passende Platte', fehler: zufein })}
                     {massfeld('teile', 'Teile je Zuschnitt', 'Stk', teile, { hint: 'leer = 1' })}
-                    <Field id="pa-farbe" label="Farbe">
-                      <Auswahlliste id="pa-farbe" leer="ohne Angabe" value={z.farbe} disabled={farben.length === 0} onChange={(e) => setzeZ({ farbe: e.target.value })} eintraege={farben.map((x) => ({ wert: x, text: x }))} />
-                    </Field>
+                    {farben.length > 1 ? null : farbfeld}
                   </div>
                 </details>
               ) : null}
