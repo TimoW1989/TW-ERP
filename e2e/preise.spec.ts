@@ -205,8 +205,7 @@ test('VK15: zwei Listen um 4 % anheben, Vorschau, zurücknehmen, noch einmal, fr
       await page.getByLabel('Wert').fill('4')
       await page.getByLabel('Gültig ab').fill(inTagen(5))
       await page.getByLabel('Wert').press('Enter')
-      // 6,80 × 1,04 = 7,072 → 7,07.
-      await page.getByRole('button', { name: new RegExp(`^${nummern[0]}/1`) }).click()
+      // Beide Listen stehen gleich aufgeklappt da. 6,80 × 1,04 = 7,072 → 7,07.
       const zeile = page.getByRole('table', { name: `Preise alt und neu, ${nummern[0]}` }).getByRole('row').nth(1)
       await expect(zeile).toContainText('6,80')
       await expect(zeile).toContainText('7,07')
