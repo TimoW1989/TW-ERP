@@ -79,7 +79,7 @@ export function AngebotAnlegenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                     <td className="tw-end"><button type="button" className="tw-btn" disabled={laeuft || a.fertig === 0} title={a.fertig === 0 ? 'Noch keine Position kalkuliert' : undefined} aria-label={`Angebot anlegen zu Anfrage ${a.nummer}`} onClick={() => void lege(a)}>Angebot anlegen</button></td>
                   </tr>
                 ))}
-                {liste && zeilen.length === 0 ? <KeineTreffer spalten={6} leer={liste.gesamt === 0} leerText="Noch keine Anfrage." text="Keine offene Anfrage passt zur Suche." onZuruecksetzen={() => zuruecksetzen()} /> : null}
+                {liste && zeilen.length === 0 ? <KeineTreffer spalten={6} leer={liste.gesamt === 0 || !filter.suche.trim()} leerText={liste.gesamt === 0 ? 'Noch keine Anfrage. Ohne Anfrage geht es oben mit dem Kunden.' : 'Keine offene Anfrage. Ohne Anfrage geht es oben mit dem Kunden.'} text="Keine offene Anfrage passt zur Suche." onZuruecksetzen={() => zuruecksetzen()} /> : null}
               </tbody>
             </table>
           </div>

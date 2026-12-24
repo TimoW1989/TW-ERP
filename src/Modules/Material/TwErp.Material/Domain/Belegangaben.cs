@@ -15,6 +15,9 @@ public sealed record Belegartikel(string? Nummer, string? Vorlage)
 {
     public Werkstoffart? Werkstoffart { get; init; }
 
+    /// <summary>Zuletzt angelegter Index in Arbeit, solange kein Index freigegeben ist; sonst null. Dann fehlt keine Angabe, sondern die Freigabe.</summary>
+    public string? IndexInArbeit { get; init; }
+
     public string? Werkstoffname { get; init; }
 
     public string? Werkstoffnummer { get; init; }
@@ -180,6 +183,10 @@ public static class Belegangaben
 
     private static FehlendePositionsangabe Fehlt(Belegangabe angabe, string? grund, Belegartikel a)
     {
+        if (angabe.Kennung == "zeichnung" && a.IndexInArbeit is { } index)
+        {
+            return new(angabe.Kennung, $"{angabe.Beschriftung} (Index {index} ist in Arbeit, die Arbeitsvorbereitung muss ihn freigeben)", null, a.Nummer);
+        }
         // Material und Oberfläche eines Standardzuschnitts pflegt man an seiner Platte.
         var anPlatte = angabe.Kennung is "werkstoff" or "farbe" or "rezyklat" or "plattenoberflaeche" ? a.Ausgangsartikel : null;
         var artikel = angabe.Quelle is Angabenquelle.Artikel or Angabenquelle.Gerechnet ? anPlatte ?? a.Nummer : null;

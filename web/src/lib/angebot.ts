@@ -51,10 +51,12 @@ export interface AngebotZeile {
   freigabe: Freigabestatus
   letzteNotiz: string | null
   letzteNotizAm: string | null
+  /** Nach einer Teilabsage: was noch zu bestellen ist, ohne Zuschläge; sonst null. */
+  offenerWert: number | null
 }
 export type Freigabestatus = 'Keine' | 'Angefordert' | 'Erteilt' | 'Abgelehnt'
 export interface Freigabestand {
-  /** Ohne Recht auf die Preisgrenze steht dazu nur „Preisabweichung“ da. */
+  /** Ohne Recht auf die Preisgrenze steht dazu höchstens „Preisabweichung“ da, beim Rechnen nichts. */
   gruende: string[]
   sperrt: boolean
   status: Freigabestatus
@@ -68,6 +70,8 @@ export interface Freigabestand {
   text: string | null
   darfEntscheiden: boolean
   hindernis: string | null
+  /** Beim Rechnen: Ob ein Preis unter dem kalkulierten eine Freigabe braucht, zeigt sich erst beim Sichern. */
+  erstBeimSichern: boolean
 }
 export type Nachfassansicht = 'Offen' | 'Faellig' | 'NichtVersendet' | 'Abgelaufen' | 'Freigabe'
 export const NACHFASSANSICHT: Readonly<Record<Nachfassansicht, string>> = { Offen: 'alle offenen', Faellig: 'jetzt fällig', NichtVersendet: 'nicht als versendet gemeldet', Abgelaufen: 'abgelaufen', Freigabe: 'warten auf Freigabe' }
@@ -266,6 +270,8 @@ export interface Angebot {
   nachfassenAm: string | null
   nachfassungen: { zeit: string; von: string; text: string }[]
   abschluss: Abschluss | null
+  /** Nach einer Teilabsage: was noch zu bestellen ist, ohne Zuschläge; sonst null. Die Summe bleibt, wie sie im Beleg steht. */
+  offenerWert: number | null
   hinweise: Angebotshinweis[]
   beleg: { dokument: string; version: number; pruefsumme: string | null; demobeleg: boolean } | null
   belegfaehig: boolean
@@ -312,12 +318,14 @@ export const fordereFreigabe = (a: Satz, bitte: string) => aktion(a, 'freigabe/a
 export const entscheideFreigabe = (a: Satz, freigeben: boolean, grund: string | null) => aktion(a, 'freigabe/entscheiden', { freigeben, grund })
 export const meldeNachgefasst = (a: Satz, text: string, wieder: string | null) => aktion(a, 'nachfassen', { text, wieder })
 export const getAbsagegruende = (signal?: AbortSignal) => get<Absagegrund[]>('/api/angebot/absagegruende', signal)
-/** `sperre`: warum es gar nicht geht, z. B. weil eine andere Version bestellt ist. */
-export const getAnnahmewarnungen = (a: Satz, signal?: AbortSignal) => get<{ warnungen: Annahmewarnung[]; sperre?: string | null }>(`${A}/${a.id}/annahme`, signal)
+/** `sperre`: warum es gar nicht geht, z. B. weil eine andere Version bestellt ist. `hinweise` brauchen weder Haken noch Grund. */
+export const getAnnahmewarnungen = (a: Satz, bestelldatum: string, signal?: AbortSignal) => get<{ warnungen: Annahmewarnung[]; hinweise?: string[]; sperre?: string | null }>(`${A}/${a.id}/annahme?bestelldatum=${bestelldatum}`, signal)
 export const pruefeAnnahme = (a: Satz, positionen: Annahme['positionen'], signal?: AbortSignal) => anfrage<Annahmevorschau>('POST', `${A}/${a.id}/annahme/pruefen`, { positionen }, signal)
 export const nimmAn = (a: Satz, e: Annahme) => aktion(a, 'annahme', e)
 /** `positionen` null = das ganze Angebot. */
 export const sagAb = (a: Satz, grund: string, text: string, positionen: readonly number[] | null) => aktion(a, 'absage', { grund: grund || null, text, positionen })
+/** Eine einzelne Absage war ein Irrtum; das Angebot muss noch offen sein. */
+export const nimmAbsageZurueck = (a: Satz, position: number) => aktion(a, 'absage/zuruecknehmen', { position })
 export const oeffneWieder = (a: Satz, grund: string) => aktion(a, 'oeffnen', { grund })
 export const getVereinbarungsvorschlag = (a: Satz, signal?: AbortSignal) => get<Vereinbarungsvorschlag>(`${A}/${a.id}/vereinbarung`, signal)
 export const legeVereinbarungenAn = (a: Satz, positionen: readonly number[], gueltigBis: string | null, verdraengt: readonly string[]) => anfrage<Vereinbarungsvorschlag>('POST', `${A}/${a.id}/vereinbarung`, { positionen, gueltigBis, verdraengt })
@@ -397,6 +405,8 @@ export interface PositionFormular extends Zuschnittformular {
   /** Schlüssel der Hauptposition im Formular. */
   haupt: number | null
   mengen: ZeileFormular[]
+  /** Neue Position: Fingerabdruck beim Anlegen, damit jede Eingabe auffällt; sonst leer. */
+  ausgang: string
 }
 export interface AngebotFormular {
   sprache: Belegsprache
@@ -462,8 +472,11 @@ const MASSE = ['laengeMm', 'breiteMm', 'staerkeMm', 'ausgangsdickeMm', 'masstole
 const MATERIAL = ['sorte', 'farbe', 'rezyklat', 'kante'] as const
 const OHNE_MASSE: Zuschnittformular = { sorte: '', farbe: '', rezyklat: '', kante: '', laengeMm: '', breiteMm: '', staerkeMm: '', ausgangsdickeMm: '', dickentoleranzMm: '', masstoleranzMm: '' }
 export type NeueArt = 'Frei' | 'Text' | 'Zuschnitt' | 'Artikel'
-export const neuePosition = (art: NeueArt): PositionFormular => ({
-  ...OHNE_MASSE, artikel: '', zaehlweise: 'Normal', haupt: null,
+/** Inhalt ohne die Schlüssel des Programms. Neue Felder zählen von selbst mit. */
+const abdruck = (p: PositionFormular): string => JSON.stringify(p, (feld, wert: unknown) => (['key', 'id', 'nummer', 'ausgang'].includes(feld) ? undefined : typeof wert === 'string' ? wert.trim() : wert))
+const alsNeu = (p: PositionFormular): PositionFormular => ({ ...p, ausgang: abdruck(p) })
+export const neuePosition = (art: NeueArt): PositionFormular => alsNeu({
+  ausgang: '', ...OHNE_MASSE, artikel: '', zaehlweise: 'Normal', haupt: null,
   key: naechster++, id: null, art, nummer: null, bezeichnung: '', zeichnungsnummer: '', index: '', kundenSachnummer: '', text: '', lieferzeitAt: '', preisgrund: '', werkstoff: '', oberflaeche: '', gewichtKg: '', bezeichnungEn: '', beistellung: false, eigentum: '', mengen: art === 'Text' ? [] : [neueMenge('STK', '1')],
 })
 /** Neuer Zuschnitt aus derselben Platte wie der vorige: Am Telefon folgen meist weitere Maße. Toleranzen, Kanten und andere Sonderwünsche gelten nur dort, wo der Kunde sie genannt hat. */
@@ -471,7 +484,7 @@ export function neuerZuschnitt(voriger: PositionFormular | undefined): PositionF
   const neu = neuePosition('Zuschnitt')
   if (!voriger) return neu
   const { werkstoff, sorte, farbe, staerkeMm, oberflaeche } = voriger
-  return { ...neu, werkstoff, sorte, farbe, staerkeMm, oberflaeche }
+  return alsNeu({ ...neu, werkstoff, sorte, farbe, staerkeMm, oberflaeche })
 }
 /** Andere Oberfläche: Eine vereinbarte Dickentoleranz galt für die alte und fällt weg. Ohne Angabe ist ein Zuschnitt gehobelt. */
 export function mitOberflaeche(p: PositionFormular, oberflaeche: string): { teil: Partial<PositionFormular>; verworfen: string | null } {
@@ -525,7 +538,7 @@ export function formularAus(a: Angebot): AngebotFormular {
   kundenreferenz: a.kundenreferenz ?? '', angebotsdatum: a.angebotsdatum, gueltigBis: a.gueltigBis, anschrift: a.anschrift, ansprechpartner: a.ansprechpartner ?? '', ansprechpartnerEMail: a.ansprechpartnerEMail ?? '',
   zahlungsbedingung: a.zahlungsbedingung ?? '', lieferbedingung: a.lieferbedingung ?? '', kopftext: a.kopftextEigen ? (a.kopftext ?? '') : null, fusstext: a.fusstextEigen ? (a.fusstext ?? '') : null,
   positionen: a.positionen.map((p) => ({
-    key: schluessel.get(p.id) ?? 0, artikel: '', zaehlweise: p.zaehlweise, haupt: p.zaehlweise === 'Normal' ? null : (schluessel.get(p.bezug ?? '') ?? null),
+    ausgang: '', key: schluessel.get(p.id) ?? 0, artikel: '', zaehlweise: p.zaehlweise, haupt: p.zaehlweise === 'Normal' ? null : (schluessel.get(p.bezug ?? '') ?? null),
     ...OHNE_MASSE, ...Object.fromEntries([...MASSE.map((m) => [m, feldwert(p[m])]), ...MATERIAL.map((m) => [m, p[m] ?? ''])]), dickentoleranzMm: ((t) => (t ? toleranzText(t) : ''))(ausFeldern(p.dickentoleranzMm, p.dickentoleranzMinusMm)),
     id: p.id, art: p.art, nummer: p.nummer, bezeichnung: p.bezeichnung, zeichnungsnummer: p.zeichnungsnummer ?? '', index: p.index ?? '', kundenSachnummer: p.kundenSachnummer ?? '', text: p.text ?? '',
     lieferzeitAt: feldwert(p.lieferzeitAt), preisgrund: p.preisgrund ?? '', werkstoff: p.werkstoff ?? '', oberflaeche: p.oberflaeche ?? '', gewichtKg: feldwert(p.gewichtKg),
@@ -536,8 +549,8 @@ export function formularAus(a: Angebot): AngebotFormular {
 }
 
 const text = (t: string) => t.trim() || null
-/** Neue Position ohne eigene Eingabe; beim Zuschnitt ist das Material vom vorigen übernommen und zählt nicht. */
-const unberuehrt = (p: PositionFormular) => p.id === null && [p.bezeichnung, p.zeichnungsnummer, p.index, p.kundenSachnummer, p.text, p.lieferzeitAt, p.preisgrund, p.gewichtKg, p.bezeichnungEn, p.artikel, p.laengeMm, p.breiteMm, ...(p.art === 'Zuschnitt' ? [] : [p.werkstoff, p.oberflaeche]), ...p.mengen.map((z) => z.preis ?? '')].every((t) => !t.trim())
+/** Neue Position ohne jede Eingabe: Sie steht noch da, wie sie angelegt wurde; vom vorigen Zuschnitt übernommenes Material zählt nicht als Eingabe. */
+const unberuehrt = (p: PositionFormular) => p.id === null && abdruck(p) === p.ausgang
 /** Neuer Zuschnitt oder Artikel, dem noch eine Pflichtangabe fehlt: Beim Tippen wird er nicht gerechnet und nicht bemängelt. */
 export const unfertig = (p: PositionFormular): boolean =>
   p.id === null && ((p.art === 'Zuschnitt' && ![p.werkstoff, p.laengeMm, p.breiteMm, p.staerkeMm || p.ausgangsdickeMm].every((t) => t.trim())) || (p.art === 'Artikel' && !p.artikel.trim()) || ((p.art === 'Zuschnitt' || p.art === 'Artikel') && p.mengen.some((z) => !z.menge.trim())))

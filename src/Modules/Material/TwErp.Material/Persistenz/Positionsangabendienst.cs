@@ -38,7 +38,7 @@ internal sealed class Positionsangabendienst(MaterialDbContext db, IZaehleinheit
             : (Belegkatalog.Wirksam(vorlage, [.. (eigene?.Angaben ?? []).OrderBy(a => a.Reihenfolge).Select(a => a.Regel())]), $"{Belegkatalog.Stand}/{eigene?.Version ?? 0}");
 
     private async Task<Dictionary<string, ArtikelEintrag>> ArtikelAsync(List<string> nummern, CancellationToken ct) =>
-        nummern.Count == 0 ? [] : await db.Artikel.AsNoTracking().Include(a => a.Einheiten).Where(a => nummern.Contains(a.Nummer)).ToDictionaryAsync(a => a.Nummer, ct);
+        nummern.Count == 0 ? [] : await db.Artikel.AsNoTracking().Include(a => a.Einheiten).Include(a => a.Indizes).Where(a => nummern.Contains(a.Nummer)).ToDictionaryAsync(a => a.Nummer, ct);
 
     private static Belegartikel Belegartikel(ArtikelEintrag a, ArtikelEintrag? platte, string? vorlage, List<WerkstoffEintrag> werkstoffe, Dictionary<string, string> einheiten)
     {
@@ -46,6 +46,8 @@ internal sealed class Positionsangabendienst(MaterialDbContext db, IZaehleinheit
         var umrechnung = ArtikelEndpunkte.Umrechnung(a);
         return MitWerkstoff(new Belegartikel(a.Nummer, vorlage)
         {
+            IndexInArbeit = a.Indizes.Any(i => i.Status == Indexstatus.Freigegeben) ? null
+                : a.Indizes.Where(i => i.Status == Indexstatus.InArbeit && !Zeichnungsindex.IstOffen(i.Index)).OrderByDescending(i => i.ErstelltAm).Select(i => i.Index).FirstOrDefault(),
             WerkstoffText = a.WerkstoffText,
             OberflaecheText = a.OberflaecheText,
             Zustand = platte?.Zustand ?? a.Zustand,

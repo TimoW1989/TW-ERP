@@ -132,7 +132,7 @@ internal static class Konditionenregel
             hinweise.Add($"Nicht angegeben: Lieferzeit in Position {string.Join(", ", ohne.Take(10))}{(ohne.Count > 10 ? " …" : "")}.");
         }
 
-        Zeile(T("Lieferzeit", "Lead time"), einmal ? Dauer(liefernd[0].Lieferzeit!) : lieferzeiten.Count > 0 ? T("siehe Positionen", "see items") : null);
+        Zeile(T("Lieferzeit", "Lead time"), einmal ? Dauer(liefernd[0].Lieferzeit!) : lieferzeiten.Count > 0 && liefernd.All(p => p.Lieferzeit is not null) ? T("siehe Positionen", "see items") : null);
         Zeile(T("Zwischenmengen", "Other quantities"), voll && Staffel(b) ? saetze.Text(Textplatz.Zwischenmengen) : null);
         Zeile(T("Zuschläge", "Surcharges"), string.Join('\n', k.Zuschlaege));
         Zeile(T("Zahlung", "Payment"), Briefkopfregeln.Leer(k.Zahlung) is not { } zahlung ? null : MitFrist(zahlung, saetze));

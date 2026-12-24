@@ -22,7 +22,7 @@ beforeEach(() => {
     if (url.endsWith('/dubletten')) return json([{ nummer: '100002', name: 'Demokunde 10002 GmbH', plz: null, ort: null, rollen: [{ rolle: 'Kunde', status: 'Aktiv' }], gesperrt: false, stufe: 'Moeglich', gruende: ['ähnlicher Name'] }])
     if (method === 'POST') return json({ ...partner('100009', 'Muster Neu'), adressen: [] }, 201)
     const q = new URL(url, 'http://x').searchParams
-    const zeilen = BESTAND.filter((p) => (q.getAll('nummern').length ? q.getAll('nummern').includes(p.nummer) : p.name.toLowerCase().includes((q.get('suche') ?? '').toLowerCase())))
+    const zeilen = BESTAND.filter((p) => (q.getAll('nummern').length ? q.getAll('nummern').includes(p.nummer) : `${p.nummer} ${p.name}`.toLowerCase().includes((q.get('suche') ?? '').toLowerCase())))
     return json({ zeilen, treffer: zeilen.length, gesamt: 2, seite: 1, groesse: 20 })
   }))
 })
@@ -62,6 +62,19 @@ describe('Partnerwahl', () => {
     expect(onWahl).toHaveBeenLastCalledWith('100001')
   })
 
+  it.each([[50, '100001'], [300, 'Demokunde 10001'], [1000, '100001'], [1000, 'demokunde 10001 gmbh']])('Antwort nach %i ms: „%s“ und gleich Tab wählt den Partner trotzdem', async (ms, eingabe) => {
+    const sofort = fetch
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => { await new Promise((r) => { setTimeout(r, ms) }); return sofort(url, init) }))
+    const { onWahl, feld } = zeige()
+    act(() => feld.focus())
+    fireEvent.change(feld, { target: { value: eingabe } })
+    fireEvent.keyDown(feld, { key: 'Tab' })
+    fireEvent.blur(feld)
+    expect(await screen.findByText('Wird gesucht …')).toBeTruthy()
+    await waitFor(() => expect(onWahl.mock.calls).toEqual([['100001']]), { timeout: 3000 })
+    expect(feld.value).toBe('100001 Demokunde 10001')
+  })
+
   it('zeigt zu einer gespeicherten Nummer den Namen', async () => {
     const { feld } = zeige('100001')
     await waitFor(() => expect(feld.value).toBe('100001 Demokunde 10001'))
@@ -77,13 +90,13 @@ describe('Partnerwahl', () => {
       await screen.findByRole('option', { name: /100001/, hidden: true })
       fireEvent.change(feld, { target: { value: 'Unbekannt' } })
       fireEvent.keyDown(feld, { key: 's', ctrlKey: true })
+      expect((await screen.findByRole('alert')).textContent).toContain('„Unbekannt“ ist kein gewählter Partner')
       expect(sichern).not.toHaveBeenCalled()
-      expect(screen.getByRole('alert').textContent).toContain('„Unbekannt“ ist kein gewählter Partner')
       expect(feld.value).toBe('Unbekannt')
       fireEvent.change(feld, { target: { value: '100001 ' } })
       fireEvent.keyDown(feld, { key: 's', ctrlKey: true })
+      await waitFor(() => expect(sichern).toHaveBeenCalledOnce())
       expect(onWahl).toHaveBeenLastCalledWith('100001')
-      expect(sichern).toHaveBeenCalledOnce()
     } finally { window.removeEventListener('keydown', taste) }
   })
 

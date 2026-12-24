@@ -2,7 +2,7 @@ import { Fragment, useCallback, useContext, useEffect, useEffectEvent, useId, us
 import { flushSync } from 'react-dom'
 import { formatNumber } from '../lib/format'
 import { TIPPPAUSE_MS as SUCHPAUSE_MS } from '../lib/listen'
-import { Feldmeldung, useOffeneEingabe } from '../lib/offeneEingabe'
+import { Feldmeldung, useOffeneEingabe, wiederholer } from '../lib/offeneEingabe'
 import { normalisiere, sucher } from '../lib/suche'
 import { Klappe, zeigeZeile } from './Klappe'
 
@@ -37,6 +37,10 @@ interface Eigenschaften {
   lade?: (eingabe: string, signal: AbortSignal) => Promise<Auswahltreffer>
   /** Eintrag übernommen (Klick, Enter); ohne passenden Eintrag mit dem getippten Text. Für Felder, die sofort etwas öffnen. */
   onUebernommen?: (wert: string) => void
+  /** Mit `lade`: true, solange zum getippten Text noch keine Antwort da ist, auch nach dem Verlassen des Felds. Muss stabil sein. */
+  onSucht?: (laeuft: boolean) => void
+  /** Mit `lade`: Der getippte Text ist genau dieser Eintrag; er steht schon so im Feld, `onChange` meldet ihn deshalb nicht. */
+  onGefunden?: (wert: string) => void
   spalten?: readonly Auswahlspalte[]
   /** Leere Auswahl als erster Eintrag, z. B. „Alle Formen“. */
   leer?: string
@@ -81,6 +85,24 @@ const gleich = (a: string, b: string) => normalisiere(a) === normalisiere(b)
 const KEINE: readonly Auswahleintrag[] = []
 /** So lange gehören nacheinander getippte Zeichen beim Springen zusammen. */
 export const TIPPPAUSE_MS = 700
+/** So lange wartet eine angehaltene Hauptaktion auf Treffer oder Einträge. */
+export const WARTE_HOECHSTENS_MS = 5000
+
+type Taste = 'Enter' | 'Tab' | null
+
+/**
+ * Eintrag zu einem Text, mit dem das Feld verlassen wurde. Ungesehen gilt nur, was eindeutig ist: die ganze Nummer, der ganze Name oder nach Tab der
+ * einzige Treffer; Enter hat den ersten Treffer verlangt.
+ */
+function eindeutig(r: Auswahltreffer, eingabe: string, taste: Taste, nurVorschlag: boolean): Auswahleintrag | undefined {
+  const text = eingabe.trim()
+  const waehlbar = r.eintraege.filter((e) => !e.gesperrt)
+  const nummer = waehlbar.find((e) => gleich(e.wert, text))
+  if (nummer || nurVorschlag || !text) return nummer
+  if (taste === 'Enter') return waehlbar[0]
+  const namen = r.treffer > r.eintraege.length ? [] : waehlbar.filter((e) => [e.text, e.suche, e.zellen?.[1]].some((x) => x && gleich(x, text)))
+  return namen.length === 1 ? namen[0] : taste === 'Tab' && r.treffer === 1 ? waehlbar[0] : undefined
+}
 
 /**
  * Eigene Auswahlliste statt select/datalist (ARIA-Combobox): gleiche Farben wie die Seite in Hell und Dunkel, mehrspaltig,
@@ -88,8 +110,9 @@ export const TIPPPAUSE_MS = 700
  * schließt nur die Liste (nicht den Dialog dahinter). Ein gesperrtes fieldset sperrt sie wie jedes andere Feld.
  * Text, der zu keinem Eintrag gehört, bleibt mit einer Meldung am Feld stehen und hält das Sichern an; Esc verwirft ihn.
  * Wer tippt, bevor die Einträge geladen sind, verliert nichts: Der Text bleibt stehen und wird zugeordnet, sobald sie da sind.
+ * Dasselbe gilt für die Suche am Server: Sie läuft nach dem Verlassen zu Ende, und Sichern wartet auf sie.
  */
-export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onUebernommen, spalten, leer, filter = false, freitext = false, nurVorschlag = false, wirktSofort = false, placeholder, keineTreffer = 'Kein Treffer.', disabled, maxLength, zelle, className, ...aria }: Eigenschaften) {
+export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onUebernommen, onSucht, onGefunden, spalten, leer, filter = false, freitext = false, nurVorschlag = false, wirktSofort = false, placeholder, keineTreffer = 'Kein Treffer.', disabled, maxLength, zelle, className, ...aria }: Eigenschaften) {
   const listenId = useId()
   const rahmen = useRef<HTMLSpanElement>(null)
   const liste = useRef<HTMLDivElement>(null)
@@ -105,12 +128,15 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
   const [geladen, setGeladen] = useState<(Auswahltreffer & { eingabe: string }) | null>(null)
   /** Enter vor der Antwort: der erste Treffer wird übernommen, sobald sie da ist. */
   const enter = useRef(false)
-  const gefragt = lade && offen ? (eingabe ?? '').trim() : null
+  /** Text, mit dem das Feld vor der Antwort des Servers verlassen wurde. */
+  const [nachlauf, setNachlauf] = useState<{ text: string; value: string; taste: Taste } | null>(null)
+  const gefragt = !lade ? null : offen ? (eingabe ?? '').trim() : (nachlauf?.text.trim() ?? null)
   const sucht = gefragt !== null && geladen?.eingabe !== gefragt
+  const suchtText = sucht && Boolean(gefragt)
   const sichtbar = useMemo(() => (lade ? (geladen?.eintraege ?? KEINE) : eingabe === null ? alle : filtereEintraege(alle, eingabe)), [lade, geladen, alle, eingabe])
   const gewaehlt = alle.find((e) => e.wert === value)
   /** Text, mit dem das Feld verlassen wurde, als noch keine Einträge da waren; `taste` wie beim Übernehmen von Hand. */
-  const [wartet, setWartet] = useState<{ text: string; value: string; taste: 'Enter' | 'Tab' | null } | null>(null)
+  const [wartet, setWartet] = useState<{ text: string; value: string; taste: Taste } | null>(null)
   /** Verlassen mit Text, der zu keinem Eintrag gehört; gilt, solange das Feld nicht anders belegt wird. */
   const [unklar, setUnklar] = useState<{ text: string; value: string } | null>(null)
   const unklarerText = unklar?.value === value ? unklar.text : undefined
@@ -122,7 +148,7 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
   /** Vollständig getippter Wert oder Text. */
   const genannt = (text: string) => alle.find((e) => !e.gesperrt && (gleich(e.wert, text) || gleich(e.text, text)))
   /** Eintrag zu einem Text, mit dem das Feld verlassen wurde, bevor die Einträge da waren. */
-  const zugeordnet = (w: { text: string; taste: 'Enter' | 'Tab' | null }) => {
+  const zugeordnet = (w: { text: string; taste: Taste }) => {
     const treffer = filtereEintraege(alle, w.text)
     return genannt(w.text) ?? (w.taste ? treffer[vorwahl(treffer, w.text)] : undefined)
   }
@@ -143,6 +169,7 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
     if (rahmen.current?.querySelector('.tw-auswahl-feld')?.matches(':disabled')) return
     setEingabe(null)
     setUnklar(null)
+    setNachlauf(null)
     if (lade) { setGeladen(null); setAktiv(-1); setOffen(true); return }
     const i = alle.findIndex((e) => (freitext ? gleich(e.wert, value) : e.wert === value))
     setAktiv(i >= 0 ? i : freitext ? -1 : naechsterEintrag(alle, 0, 1))
@@ -157,8 +184,17 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
     if (e.wert !== value) onChange({ target: { value: e.wert } })
     if (!weiter) onUebernommen?.(e.wert)
   }
+  const finde = (e: Auswahleintrag | undefined) => {
+    if (!e) return
+    if (e.wert !== value) onChange({ target: { value: e.wert } })
+    else onGefunden?.(e.wert)
+  }
   /** Feld ohne Übernahme verlassen: Vollständig Getipptes gilt, anderer Text bleibt mit Meldung stehen; false = es war nichts offen. */
-  const verlasse = (weiter = true): boolean => {
+  const verlasse = (weiter = true, taste: Taste = null): boolean => {
+    if (lade && eingabe?.trim()) {
+      if (sucht) setNachlauf({ text: eingabe, value, taste: enter.current ? 'Enter' : taste })
+      else if (geladen) finde(eindeutig(geladen, eingabe, null, nurVorschlag))
+    }
     if (freitext || eingabe === null) { schliesse(); return false }
     const genau = genannt(eingabe)
     if (genau) { uebernimm(genau, weiter); return false }
@@ -168,12 +204,46 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
     return offenerText
   }
   /** Noch keine Einträge: den Text behalten statt ihn zu verwerfen. */
-  const merke = (taste: 'Enter' | 'Tab' | null) => {
+  const merke = (taste: Taste) => {
     if (freitext || !ungeladen || !eingabe?.trim()) return false
     setWartet({ text: eingabe, value, taste })
     schliesse()
     return true
   }
+  /** Hauptaktion, die auf Treffer oder Einträge wartet; sie wird nachgeholt, wenn die Seite den Wert kennt. */
+  const aktion = useRef<(() => void) | null>(null)
+  const [haelt, setHaelt] = useState(false)
+  const zuordnung = wartet?.value === value && !ungeladen ? zugeordnet(wartet) : undefined
+  const wartetNoch = lade ? suchtText : wartet?.value === value && (ungeladen || (zuordnung !== undefined && zuordnung.wert !== value))
+  useEffect(() => {
+    if (!haelt || wartetNoch) return
+    // Erst nach den Effekten der Seite: Ihre Tasten sichern sonst noch den alten Stand.
+    const t = window.setTimeout(() => { const a = aktion.current; aktion.current = null; setHaelt(false); a?.() }, 0)
+    return () => window.clearTimeout(t)
+  }, [haelt, wartetNoch])
+  const halteAn = (e: Event) => { aktion.current = wiederholer(e); setHaelt(true); return 'wartet' as const }
+  const verwirfAktion = () => { aktion.current = null; setHaelt(false) }
+  /** Das Ende kommt zusammen mit dem Ergebnis an: Die Seite soll nie „fertig“ sehen, ohne es zu kennen. */
+  const gemeldet = useRef(false)
+  const meldeSuche = useCallback((laeuft: boolean) => {
+    if (gemeldet.current === laeuft) return
+    gemeldet.current = laeuft
+    onSucht?.(laeuft)
+  }, [onSucht])
+  const gibAuf = useEffectEvent(() => {
+    if (wartet) { verwirfAktion(); setWartet(null); setUnklar({ text: wartet.text, value }) }
+    else { setNachlauf(null); meldeSuche(false) }
+  })
+  useEffect(() => {
+    if (!haelt) return
+    const t = window.setTimeout(() => gibAuf(), WARTE_HOECHSTENS_MS)
+    return () => window.clearTimeout(t)
+  }, [haelt])
+  useEffect(() => {
+    if (!suchtText) return
+    meldeSuche(true)
+    return () => meldeSuche(false)
+  }, [suchtText, meldeSuche])
   const nachgeladen = useEffectEvent(() => {
     // Inzwischen anders belegt (Satz geladen, Formular geleert): Das gilt.
     if (!wartet || value !== wartet.value) return
@@ -185,6 +255,16 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
   useEffect(() => { if (!ungeladen) nachgeladen() }, [ungeladen])
   const angekommen = useEffectEvent((text: string, r: Auswahltreffer) => {
     setGeladen({ ...r, eingabe: text })
+    if (text) meldeSuche(false)
+    if (nachlauf) {
+      setNachlauf(null)
+      // Inzwischen anders belegt: Das gilt.
+      if (value !== nachlauf.value) return
+      const e = eindeutig(r, nachlauf.text, nachlauf.taste, nurVorschlag)
+      finde(e)
+      if (nachlauf.taste === 'Enter') onUebernommen?.(e?.wert ?? text)
+      return
+    }
     const genau = r.eintraege.findIndex((e) => !e.gesperrt && gleich(e.wert, text || value))
     const wahl = genau >= 0 ? genau : text && !nurVorschlag ? naechsterEintrag(r.eintraege, 0, 1) : -1
     setAktiv(wahl)
@@ -205,6 +285,8 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
     setEingabe(text)
     setWartet(null)
     setUnklar(null)
+    setNachlauf(null)
+    verwirfAktion()
     enter.current = false
     if (lade) {
       setAktiv(-1)
@@ -216,6 +298,9 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
     setOffen(true)
     if (freitext) onChange({ target: { value: text } })
   }
+  /** Steht die leere Auswahl im Feld (z. B. „ohne“), ersetzt Tippen sie, auch wenn sie nicht markiert ist. */
+  const ohneLeertext = (text: string) => (freitext || eingabe !== null || !leer || anzeige !== leer || text === leer ? text
+    : text.startsWith(leer) ? text.slice(leer.length) : text.endsWith(leer) ? text.slice(0, -leer.length) : text)
   /** Ohne Eingabefeld: Anfangsbuchstaben springen zum Eintrag wie in einer gewöhnlichen Auswahl. */
   const springe = (zeichen: string, zeit: number) => {
     const text = (zeit - tippen.current.zeit < TIPPPAUSE_MS ? tippen.current.text : '') + zeichen
@@ -255,7 +340,7 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
         else if (sichtbar[aktiv]) uebernimm(sichtbar[aktiv])
         else if (!verlasse()) onUebernommen?.(value)
         break
-      case 'Tab': if (merke('Tab')) break; if (!sucht && sichtbar[aktiv]) uebernimm(sichtbar[aktiv], true); else verlasse(); break
+      case 'Tab': if (merke('Tab')) break; if (!sucht && sichtbar[aktiv]) uebernimm(sichtbar[aktiv], true); else verlasse(true, 'Tab'); break
       case ' ': if (!mitEingabe) { halt(); uebernimm(sichtbar[aktiv]) } break
       default: if (!mitEingabe && e.key.length === 1) { halt(); springe(e.key, e.timeStamp) }
     }
@@ -273,9 +358,10 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
     melde(meldung)
     return () => melde(null)
   }, [meldung, melde])
-  useOffeneEingabe(rahmen, !freitext && !wirktSofort && (Boolean(eingabe?.trim()) || unklarerText !== undefined || wartender !== undefined), () => {
+  useOffeneEingabe(rahmen, !wirktSofort && (freitext ? suchtText : Boolean(eingabe?.trim()) || unklarerText !== undefined || wartender !== undefined), (e) => {
+    if (freitext) { if (offen) verlasse(); return halteAn(e) }
     if (unklarerText !== undefined) return true
-    if (wartender !== undefined) { setWartet(null); setUnklar({ text: wartender, value }); return true }
+    if (wartender !== undefined || merke(null)) return halteAn(e)
     // Vollständig getippt und gleich Strg+S: Die Seite soll den Wert schon kennen, wenn sie sichert.
     return flushSync(() => verlasse())
   })
@@ -317,7 +403,7 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
           placeholder={placeholder ?? (freitext ? undefined : leer)} value={anzeige}
           onFocus={(e) => { if (!freitext) e.target.select() }}
           onClick={() => { if (!offen) oeffne() }}
-          onChange={(e) => tippe(e.target.value)} />
+          onChange={(e) => tippe(ohneLeertext(e.target.value))} />
       ) : (
         <button {...combobox} type="button" className="tw-auswahl-feld"
           onClick={() => { if (offen) schliesse(); else oeffne() }}
@@ -336,7 +422,7 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
           else { feld.focus(); oeffne() }
         }} />
       {offen ? (
-        <Klappe anker={rahmen} onSchliessen={schliesse} className={`tw-klappe-sp${spalten?.length ?? 1}`}>
+        <Klappe anker={rahmen} onSchliessen={onBlur} className={`tw-klappe-sp${spalten?.length ?? 1}`}>
           {spalten ? <div className="tw-klappe-kopf" aria-hidden="true">{spalten.map((s) => <span key={s.kopf} className={s.ende ? 'tw-end' : undefined}>{s.kopf}</span>)}</div> : null}
           {sichtbar.length > 0 ? (
             // mousedown nimmt dem Feld sonst den Fokus, und die Liste schlösse vor dem Klick.

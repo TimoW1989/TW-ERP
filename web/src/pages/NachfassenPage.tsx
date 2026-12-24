@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Nachfassdialog } from '../components/angebot/Abschlussdialoge'
+import { Angebotswert } from '../components/angebot/Angebotswert'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
@@ -9,7 +10,6 @@ import { fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate, formatTag } from '../lib/datum'
 import { useListe, useListenzustand, type Listenseite } from '../lib/listen'
-import { geldText } from '../lib/preise'
 import { hrefFor, type Route } from '../lib/router'
 
 const ANSICHTEN = (Object.keys(NACHFASSANSICHT) as Nachfassansicht[]).map((wert) => ({ wert, text: NACHFASSANSICHT[wert] }))
@@ -73,7 +73,7 @@ export function NachfassenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                   <tr key={a.id} className="tw-row-link" onClick={() => onOpen(oeffne(a))}>
                     <td className="tw-mono"><a className="tw-link" href={hrefFor(oeffne(a))} onClick={(e) => e.stopPropagation()}>{angebotskennung(a)}</a></td>
                     <td className="tw-cell-wrap">{a.kunde}</td>
-                    <td className="tw-end tw-nowrap">{`${a.netto === null ? 'bis ' : ''}${geldText(a.angebotswert, a.waehrung)}`}</td>
+                    <td className="tw-end tw-nowrap"><Angebotswert a={a} /></td>
                     <td className="tw-nowrap" data-tag>{a.nachfassenAm ? formatDate(a.nachfassenAm) : '–'}{a.faellig ? <> <StatusBadge tone="warning">fällig</StatusBadge></> : null}{a.freigabe === 'Angefordert' && a.status === 'Entwurf' ? <> <StatusBadge tone="information">wartet auf Freigabe</StatusBadge></> : null}</td>
                     <td className="tw-nowrap" data-tag>{a.versendetAm ? formatTag(a.versendetAm) : a.status === 'Freigegeben' ? <StatusBadge tone="warning">nicht gemeldet</StatusBadge> : '–'}</td>
                     <td className="tw-nowrap" data-tag>{formatDate(a.gueltigBis)}{a.abgelaufen ? <> <StatusBadge tone="negative">abgelaufen</StatusBadge></> : null}</td>

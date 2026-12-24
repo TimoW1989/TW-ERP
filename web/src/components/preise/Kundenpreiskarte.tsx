@@ -41,7 +41,7 @@ export function Kundenpreiskarte({ nummer }: { nummer: string }) {
               <li key={v.nummer}>
                 <a className="tw-link" href={hrefFor({ page: 'vereinbarung', nummer: v.nummer })}>{v.artikel}{v.index ? `/${v.index}` : ''} {v.artikelBezeichnung ?? ''}</a>
                 <Staffeltabelle staffel={v.stufen} basis={v.einheit} preismenge={v.preismenge} waehrung={v.waehrung} />
-                <span className="tw-caption">{v.beleg}, ab {formatDate(v.gueltigAb)}{bis(v.gueltigBis)}</span>
+                <span className="tw-caption">{v.beleg}, ab {formatDate(v.gueltigAb)}{bis(v.gueltigBis)}{v.abgeloestDurch ? `, abgelöst durch ${v.abgeloestDurch}` : ''}</span>
               </li>
             ))}
           </ul>

@@ -19,7 +19,7 @@ type Kurz = Pick<PartnerZeile, 'nummer' | 'kurzname'>
  * immer die Partnernummer oder leer; getippter Text allein ist noch keine Wahl. Gesperrte Stammsätze fehlen. Gibt es die Firma nicht, legt
  * „… als Interessent anlegen“ sie ohne Seitenwechsel an.
  */
-export function Partnerwahl({ id, label, value, onChange, rolle, hint, error, required, disabled, anlegen = true, onText }: {
+export function Partnerwahl({ id, label, value, onChange, rolle, hint, error, required, disabled, anlegen = true, onText, onSucht }: {
   id: string
   label: string
   /** Partnernummer oder leer. */
@@ -34,12 +34,16 @@ export function Partnerwahl({ id, label, value, onChange, rolle, hint, error, re
   anlegen?: boolean
   /** Der Name allein genügt auch: meldet, was getippt, aber nicht gewählt ist. */
   onText?: (text: string) => void
+  /** true, solange zum getippten Text noch keine Antwort da ist: So lange steht nicht fest, welcher Partner gemeint ist. Muss stabil sein. */
+  onSucht?: (laeuft: boolean) => void
 }) {
   const darf = useDarf()
   const treffer = useRef(new Map<string, PartnerZeile>())
   const [gewaehlt, setGewaehlt] = useState<Kurz | null>(null)
   const [text, setText] = useState('')
   const [neu, setNeu] = useState<string | null>(null)
+  const [sucht, setSucht] = useState(false)
+  const meldeSuche = useCallback((laeuft: boolean) => { setSucht(laeuft); onSucht?.(laeuft) }, [onSucht])
   const bekannt = gewaehlt?.nummer === value ? gewaehlt : null
 
   // Wert von außen (geladener Beleg): Namen dazu holen.
@@ -53,7 +57,7 @@ export function Partnerwahl({ id, label, value, onChange, rolle, hint, error, re
   const lade = useCallback(async (suche: string, signal: AbortSignal): Promise<Auswahltreffer> => {
     const l = await getPartnerliste({ suche, rolle, groesse: HOECHSTENS }, signal)
     treffer.current = new Map(l.zeilen.map((p) => [p.nummer, p]))
-    return { eintraege: l.zeilen.map((p) => ({ wert: p.nummer, text: p.nummer, zellen: [p.nummer, p.name, ortText(p), rollenText(p.rollen)] })), treffer: l.treffer }
+    return { eintraege: l.zeilen.map((p) => ({ wert: p.nummer, text: p.nummer, suche: p.kurzname, zellen: [p.nummer, p.name, ortText(p), rollenText(p.rollen)] })), treffer: l.treffer }
   }, [rolle])
 
   const waehle = (p: Kurz) => { setGewaehlt(p); setText(''); onText?.(''); onChange(p.nummer) }
@@ -70,14 +74,14 @@ export function Partnerwahl({ id, label, value, onChange, rolle, hint, error, re
   const offen = !value && text.trim() !== ''
   const rahmen = useRef<HTMLSpanElement>(null)
   const [angehalten, setAngehalten] = useState<string | null>(null)
-  useOffeneEingabe(rahmen, offen && !onText, () => {
+  useOffeneEingabe(rahmen, offen && !onText && !sucht, () => {
     const p = treffer.current.get(text.trim())
     if (p) { flushSync(() => waehle(p)); return false }
     setAngehalten(text)
     return true
   })
   const falsch = error ?? (offen && angehalten === text ? `„${text.trim()}“ ist kein gewählter Partner: aus der Liste wählen oder das Feld leeren.` : undefined)
-  const meldung = falsch ?? (offen ? (onText ? `Ohne Stammsatz, nur der Name „${text.trim()}“.` : 'Noch kein Partner gewählt.') : hint)
+  const meldung = falsch ?? (offen ? sucht ? 'Wird gesucht …' : (onText ? `Ohne Stammsatz, nur der Name „${text.trim()}“.` : 'Noch kein Partner gewählt.') : hint)
 
   return (
     <>
@@ -87,7 +91,7 @@ export function Partnerwahl({ id, label, value, onChange, rolle, hint, error, re
         ) : undefined}>
         {/* Anklicken markiert die bisherige Wahl: Tippen ersetzt sie, statt sich daran zu hängen. */}
         <span ref={rahmen} className="tw-auswahl" onFocusCapture={(e) => { if (e.target instanceof HTMLInputElement) e.target.select() }} onBlurCapture={() => { if (offen) uebernimm(text) }}>
-          <Auswahlliste id={id} freitext lade={lade} value={anzeige} onChange={(e) => tippe(e.target.value)} onUebernommen={uebernimm} spalten={SPALTEN} disabled={disabled} maxLength={80} placeholder="Nummer, Name oder Ort"
+          <Auswahlliste id={id} freitext lade={lade} value={anzeige} onChange={(e) => tippe(e.target.value)} onUebernommen={uebernimm} onGefunden={uebernimm} onSucht={meldeSuche} spalten={SPALTEN} disabled={disabled} maxLength={80} placeholder="Nummer, Name oder Ort"
             keineTreffer="Kein Partner gefunden." {...fieldAria(id, falsch, meldung)} />
         </span>
       </Field>

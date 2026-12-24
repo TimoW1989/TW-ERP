@@ -105,7 +105,7 @@ export function MaterialpreisePage() {
                           <td className="tw-cell-wrap">{z.bezeichnung ?? 'nicht mehr im Stamm'}</td>
                           <td className="tw-end tw-nowrap">{`${geldText(z.preis, 'EUR')} je ${jeText(z.preismenge, z.einheit)}`}</td>
                           <td>{formatDate(z.gueltigAb)}</td>
-                          <td>{z.gueltigBis ? formatDate(z.gueltigBis) : 'offen'}</td>
+                          <td>{z.giltBis ? formatDate(z.giltBis) : 'offen'}{z.giltBis !== z.gueltigBis ? <span className="tw-caption tw-va-offenwert">dann neuer Preis</span> : null}</td>
                           <td className="tw-nowrap"><StatusBadge tone={STAND[z.stand].tone}>{STAND[z.stand].text}</StatusBadge></td>
                           <td className="tw-cell-wrap">{z.bemerkung ?? ''}</td>
                           <td>

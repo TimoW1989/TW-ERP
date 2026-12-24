@@ -154,7 +154,8 @@ internal sealed class Angebotspreise(IServiceProvider dienste, IBerechtigungen r
                 continue;
             }
             var vonHand = zeilen.ToDictionary(z => z.Id, z => z is { Nachlass: null } && z.Preis != z.Ausgangspreis ? z.Preis : null);
-            await HolenAsync(a, p, zeilen, zeilen[0].Preiseinheit, ct);
+            // Ohne Preis bisher gibt es keine Preiseinheit zu bewahren: Es gilt die der Liste oder Vereinbarung, sonst würde 35,22 je 10 zu 3,52 je Stück.
+            await HolenAsync(a, p, zeilen, zeilen.All(z => z.Preis is null) ? null : zeilen[0].Preiseinheit, ct);
             foreach (var z in zeilen)
             {
                 z.Nachlass = z.Grundpreis is null ? null : z.Nachlass;

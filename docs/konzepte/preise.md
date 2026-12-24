@@ -91,6 +91,8 @@ Regeln:
 2. **Abgelaufenes Kundenblatt** (Vorschlag, Frage 2): Es gilt der Standardpreis, mit Warnung „Kundenblatt 4711/2 seit 30.06.2027 abgelaufen“ und einer Aufgabe an
    den Betreuer. Still wird nie zurückgefallen.
 3. **Staffel:** maßgeblich ist die Menge der Position in der Einheit der Basis (bei kg-Preisen das Gewicht der ganzen Position). „Ab“ heißt größer oder gleich.
+   **Index in Arbeit:** Ist der vereinbarte Index noch nicht freigegeben, sagt die Auskunft das und wer es löst (Arbeitsvorbereitung). Danach holt „Preise neu holen“ im Angebot Index und Preis.
+   **Abgelöst:** Gilt heute eine neuere Vereinbarung für denselben Kunden, Artikel und Index, heißt die ältere in `VK19` „abgelöst durch …“. Gilt die neuere erst ab einer größeren Menge, gelten beide.
 4. **Zuschnitt:** Gewicht aus `IHalbzeugrechner` mit der **Ausgangsdicke**; die Endstärke ändert den Preis nicht (bestätigt, Konzept Platten). Eine Hobelpauschale
    ist eine eigene Regel und ab Werk aus.
 5. **Preissprung:** Kostet eine größere Menge insgesamt weniger, nennt die Auskunft die kleinste solche Menge mit Gesamtpreis und Ersparnis. Der Hinweis ist nur für den Vertrieb, steht nie auf

@@ -33,6 +33,7 @@ export function PreisauskunftPage({ absender, onOpen }: { absender?: string; onO
   const darf = useDarf()
   const [plan, setPlan] = useState<Planaufruf | null>(null)
   const [name, setName] = useState('')
+  const [kundeSucht, setKundeSucht] = useState(false)
   const [anlage, setAnlage] = useState<{ laeuft: boolean; fehler: string | null }>({ laeuft: false, fehler: null })
   const [f, setF] = useState(() => ({ kunde: '', artikel: '', index: null as string | null, menge: '1', einheit: '', stichtag: isoDate(new Date()), preismenge: '' }))
   const [nachMass, setNachMass] = useState(false)
@@ -70,7 +71,8 @@ export function PreisauskunftPage({ absender, onOpen }: { absender?: string; onO
   const zuschnitt = laenge.wert !== null && breite.wert !== null && (staerke.wert ?? dicke.wert) !== null && z.werkstoff && ![staerke, dicke, teile, toleranz].some((x) => x.falsch) && !zufein && !zugrob
     ? { laengeMm: laenge.wert, breiteMm: breite.wert, staerkeMm: staerke.wert, ausgangsdickeMm: dicke.wert, teileJeZuschnitt: teile.wert ?? 1, werkstoff: z.werkstoff, sorte: z.sorte || null, farbe: z.farbe || null, oberflaeche: z.oberflaeche || null, ...alsFelder(wunsch), kante: z.kante || null, rezyklat: z.rezyklat || null } : null
   const bereit = menge > 0 && !mengenfehler && !jeFehler && Boolean(f.stichtag)
-  const frage: Preisfrage | null = !bereit ? null
+  // Solange der getippte Kunde gesucht wird, steht nicht fest, wessen Preis gefragt ist.
+  const frage: Preisfrage | null = !bereit || kundeSucht ? null
     : nachMass ? (zuschnitt ? { ...gemeinsam, artikel: null, index: null, zuschnitt } : null)
       : artikel && einheit ? { ...gemeinsam, artikel: artikel.nummer, index: index || null } : null
   const schluessel = frage ? JSON.stringify(frage) : ''
@@ -102,7 +104,8 @@ export function PreisauskunftPage({ absender, onOpen }: { absender?: string; onO
   }, [schluessel, wahl])
 
   const einheitText = (k: string) => stamm?.einheiten.feste.find((e) => e.kennung === k)?.anzeige ?? k
-  const gezeigt = schluessel ? antwort : null
+  // Den alten Stand bis zur neuen Antwort zeigen, aber nie den Preis eines anderen Kunden.
+  const gezeigt = schluessel && antwort && (JSON.parse(antwort.frage) as Preisfrage).kunde === gemeinsam.kunde ? antwort : null
   const aktuell = gezeigt?.frage === schluessel
   const p = gezeigt?.ergebnis?.preis
   /** Alles, was hier steht, wird ein Angebot ohne Anfrage; nur der Name fehlt vielleicht noch. */
@@ -154,7 +157,7 @@ export function PreisauskunftPage({ absender, onOpen }: { absender?: string; onO
               </span>
             )}>
               <div className="tw-form-grid">
-                <Partnerwahl id="pa-kunde" label="Kunde" rolle="Kunde" anlegen={false} value={f.kunde} onChange={(kunde) => setze({ kunde })} onText={setName} hint="leer = Standardpreis" />
+                <Partnerwahl id="pa-kunde" label="Kunde" rolle="Kunde" anlegen={false} value={f.kunde} onChange={(kunde) => setze({ kunde })} onText={setName} onSucht={setKundeSucht} hint="leer = Standardpreis" />
                 {nachMass ? (
                   <>
                     <Field id="pa-werkstoff" label="Werkstoff" required>
@@ -222,7 +225,8 @@ export function PreisauskunftPage({ absender, onOpen }: { absender?: string; onO
         <div className="tw-col-side">
           <Card title="Preis" id="card-vk-preis">
             <div className="tw-vk-ergebnis" aria-live="polite" aria-busy={Boolean(schluessel) && !aktuell}>
-              {!frage ? <p className="tw-muted">{nachMass ? 'Werkstoff, Maße und Menge angeben, der Preis erscheint von selbst.' : 'Artikel und Menge angeben, der Preis erscheint von selbst.'}</p> : null}
+              {kundeSucht ? <p className="tw-muted">Kunde wird gesucht …</p> : !frage ? <p className="tw-muted">{nachMass ? 'Werkstoff, Maße und Menge angeben, der Preis erscheint von selbst.' : 'Artikel und Menge angeben, der Preis erscheint von selbst.'}</p> : null}
+              {frage && !f.kunde && name ? <MessageStrip tone="warning" title="Standardpreis ohne Kunde.">{`„${name}“ ist kein gewählter Kunde. Seine Preise gelten erst, wenn er aus der Liste gewählt ist.`}</MessageStrip> : null}
               {gezeigt?.fehler ? <MessageStrip tone="negative" title="Keine Auskunft.">{gezeigt.fehler}</MessageStrip> : null}
               {gezeigt?.ergebnis?.keinPreis ? <MessageStrip tone="warning" title="Kein Preis.">{gezeigt.ergebnis.keinPreis}</MessageStrip> : null}
               {aktuell && gezeigt.ergebnis?.vorschlag ? <Plattenvorschlag v={gezeigt.ergebnis.vorschlag} onUebernehmen={() => setzeZ({ sorte: gezeigt.ergebnis?.vorschlag?.sorte ?? '', farbe: gezeigt.ergebnis?.vorschlag?.farbe ?? '' })} /> : null}

@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { Angebotswert } from '../components/angebot/Angebotswert'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Beifilter, Faelligfilter } from '../components/Faelligfilter'
 import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
@@ -9,7 +10,6 @@ import { useDarf } from '../lib/berechtigungen'
 import { formatDate, formatTag, isoDate } from '../lib/datum'
 import { faelligwert } from '../lib/leitung'
 import { useListe, useListenzustand, type Listenseite } from '../lib/listen'
-import { geldText } from '../lib/preise'
 import { hrefFor, type Route } from '../lib/router'
 
 const STATUS = (Object.keys(ANGEBOTSSTATUS) as Angebotsstatus[]).map((s) => ({ wert: s, text: ANGEBOTSSTATUS[s].text }))
@@ -74,7 +74,7 @@ export function AngebotePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; o
                     <td className="tw-mono">{a.anfrage ?? '–'}</td>
                     <td className="tw-nowrap"><StatusBadge tone={ANGEBOTSSTATUS[a.status].tone}>{ANGEBOTSSTATUS[a.status].text}</StatusBadge></td>
                     <td data-tag>{formatDate(a.gueltigBis)}{a.gueltigBis < heute && (a.status === 'Freigegeben' || a.status === 'Versendet') ? ' (vorbei)' : ''}</td>
-                    <td className="tw-end tw-nowrap">{`${a.netto === null ? 'bis ' : ''}${geldText(a.angebotswert, a.waehrung)}`}</td>
+                    <td className="tw-end tw-nowrap"><Angebotswert a={a} /></td>
                     <td className="tw-cell-wrap">{a.betreuer ?? '–'}</td>
                     <td className="tw-end" data-geaendert>{formatTag(a.geaendertAm)}</td>
                   </tr>

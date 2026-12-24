@@ -24,9 +24,10 @@ internal sealed record VereinbarungEingabe(string? Kunde = null, string? Artikel
 /// <param name="LetzterTag">Letzter Tag, an dem sie gilt, frühestens heute; null zieht sie ganz zurück.</param>
 internal sealed record Beendeneingabe(int Version, DateOnly? LetzterTag = null, string? Grund = null);
 
+/// <param name="AbgeloestDurch">Nummer der neueren Vereinbarung, nach der der Kunde heute zahlt.</param>
 /// <param name="Transaktion">Öffnet den Herkunftsbeleg, z. B. „VA23 2000001“; null, wenn ihn niemand auflöst oder der Benutzer ihn nicht sehen darf.</param>
 internal sealed record VereinbarungZeile(Guid Id, string Nummer, string Kunde, string Kundenname, string Artikel, string? Index, string? ArtikelBezeichnung, string Waehrung, string Einheit, decimal Preismenge,
-    IReadOnlyList<Staffelstufe> Stufen, DateOnly GueltigAb, DateOnly? GueltigBis, Listenstand Stand, string Beleg, Objektbezug? Objekt, string? Transaktion, string? Bemerkung, string? Endegrund, string ErstelltVon,
+    IReadOnlyList<Staffelstufe> Stufen, DateOnly GueltigAb, DateOnly? GueltigBis, Listenstand Stand, string? AbgeloestDurch, string Beleg, Objektbezug? Objekt, string? Transaktion, string? Bemerkung, string? Endegrund, string ErstelltVon,
     DateTimeOffset GeaendertAm, int Version);
 
 /// <summary>Preise am Kunden (Partnerseite): seine Blätter und die Vereinbarungen, die gelten oder noch kommen.</summary>
@@ -56,7 +57,7 @@ internal static class VereinbarungEndpunkte
             var kunden = await ListenEndpunkte.KundennummernAsync(nummer, dienste, ct);
             var gelten = db.Vereinbarungen.AsNoTracking().Where(v => kunden.Contains(v.Kunde) && !v.Zurueckgezogen && (v.GueltigBis == null || v.GueltigBis >= heute));
             var erste = await gelten.OrderByDescending(v => v.GueltigAb).ThenByDescending(v => v.Nummer).Take(AmKunden).ToListAsync(ct);
-            return Results.Ok(new Kundenpreise(await auskunft.ListenZuKundeAsync(nummer, ct), await ZeilenAsync(erste, dienste, ct), await gelten.CountAsync(ct)));
+            return Results.Ok(new Kundenpreise(await auskunft.ListenZuKundeAsync(nummer, ct), await ZeilenAsync(db, erste, dienste, ct), await gelten.CountAsync(ct)));
         }).Berechtigung(PreiseBerechtigungen.ListeSehen);
 
     private static readonly Listensortierung<VereinbarungEintrag> Sortierung = new Listensortierung<VereinbarungEintrag>("-gueltigAb", v => v.Id)
@@ -72,12 +73,14 @@ internal static class VereinbarungEndpunkte
         var heute = ListenEndpunkte.Heute();
         var alle = db.Vereinbarungen.AsNoTracking();
         var nummern = anfrage.NurNummern;
+        var abgeloest = nummern.Count == 0 && stand is Listenstand.Gueltig or Listenstand.Abgeloest ? [.. (await AbgeloesteAsync(db, null, ct)).Keys] : Array.Empty<Guid>();
         var abfrage = nummern.Count > 0 ? alle.Where(v => nummern.Contains(v.Nummer)) : stand switch
         {
             Listenstand.Zurueckgezogen => alle.Where(v => v.Zurueckgezogen),
             Listenstand.Abgelaufen => alle.Where(v => !v.Zurueckgezogen && v.GueltigBis < heute),
             Listenstand.Kuenftig => alle.Where(v => !v.Zurueckgezogen && v.GueltigAb > heute),
-            Listenstand.Gueltig => alle.Where(v => !v.Zurueckgezogen && v.GueltigAb <= heute && (v.GueltigBis == null || v.GueltigBis >= heute)),
+            Listenstand.Gueltig => alle.Where(v => !v.Zurueckgezogen && v.GueltigAb <= heute && (v.GueltigBis == null || v.GueltigBis >= heute) && !abgeloest.Contains(v.Id)),
+            Listenstand.Abgeloest => alle.Where(v => abgeloest.Contains(v.Id)),
             _ => alle.Where(v => !v.Zurueckgezogen && (v.GueltigBis == null || v.GueltigBis >= heute)),
         };
         if (Listenregeln.Leer(kunde) is { } k)
@@ -94,10 +97,35 @@ internal static class VereinbarungEndpunkte
             abfrage = abfrage.Where(Suchfilter.InSpalte<VereinbarungEintrag>(wort, v => v.Suche));
         }
         var seite = await abfrage.SeiteAsync(alle, anfrage, Sortierung, q => q, ct);
-        return Results.Ok(seite.Mit<VereinbarungZeile>(await ZeilenAsync(seite.Zeilen, dienste, ct)));
+        return Results.Ok(seite.Mit<VereinbarungZeile>(await ZeilenAsync(db, seite.Zeilen, dienste, ct)));
     }
 
-    private static async Task<IReadOnlyList<VereinbarungZeile>> ZeilenAsync(IReadOnlyList<VereinbarungEintrag> satz, IServiceProvider dienste, CancellationToken ct)
+    /// <summary>
+    /// Vereinbarungen, die heute gälten, wenn es keine neuere für denselben Kunden, Artikel und Index gäbe, mit deren Nummer. Dieselbe Reihenfolge wie in der Preisfindung;
+    /// gilt die neuere erst ab einer größeren Menge, gelten beide.
+    /// </summary>
+    /// <param name="nur">Nur diese; null = alle des Mandanten.</param>
+    private static async Task<Dictionary<Guid, string>> AbgeloesteAsync(PreiseDbContext db, IReadOnlyCollection<Guid>? nur, CancellationToken ct)
+    {
+        var heute = ListenEndpunkte.Heute();
+        var gelten = db.Vereinbarungen.AsNoTracking().Where(v => !v.Zurueckgezogen && v.GueltigAb <= heute && (v.GueltigBis == null || v.GueltigBis >= heute));
+        var satz = await gelten.Where(v => gelten.Any(n => n.Id != v.Id && n.Kunde == v.Kunde && n.Artikel == v.Artikel && n.ArtikelIndex == v.ArtikelIndex && (nur == null || nur.Contains(n.Id) || nur.Contains(v.Id)))).ToListAsync(ct);
+        var ergebnis = new Dictionary<Guid, string>();
+        foreach (var g in satz.GroupBy(v => (v.Kunde, v.Artikel, v.ArtikelIndex)))
+        {
+            var folge = g.OrderByDescending(v => v.GueltigAb).ThenByDescending(v => v.Nummer, StringComparer.Ordinal).ToList();
+            for (var i = 1; i < folge.Count; i++)
+            {
+                if (folge.Take(i).FirstOrDefault(n => n.Stufen[0].AbMenge == 0 || (n.Basis == folge[i].Basis && n.Stufen[0].AbMenge <= folge[i].Stufen[0].AbMenge)) is { } neuere)
+                {
+                    ergebnis[folge[i].Id] = neuere.Nummer;
+                }
+            }
+        }
+        return ergebnis;
+    }
+
+    private static async Task<IReadOnlyList<VereinbarungZeile>> ZeilenAsync(PreiseDbContext db, IReadOnlyList<VereinbarungEintrag> satz, IServiceProvider dienste, CancellationToken ct)
     {
         var heute = ListenEndpunkte.Heute();
         var artikel = satz.Select(v => v.Artikel).Distinct().ToList();
@@ -113,8 +141,9 @@ internal static class VereinbarungEndpunkte
                 }
             }
         }
+        var abgeloest = satz.Count == 0 ? [] : await AbgeloesteAsync(db, [.. satz.Select(v => v.Id)], ct);
         return [.. satz.Select(v => new VereinbarungZeile(v.Id, v.Nummer, v.Kunde, v.Kundenname, v.Artikel, v.ArtikelIndex, namen.GetValueOrDefault(v.Artikel), v.Waehrung, v.Basis, v.Preismenge, v.Stufen, v.GueltigAb, v.GueltigBis,
-            Listenregeln.Stand(v.Zurueckgezogen ? Listenstatus.Zurueckgezogen : Listenstatus.Freigegeben, v.GueltigAb, v.GueltigBis, false, heute), v.Beleg,
+            Listenregeln.Stand(v.Zurueckgezogen ? Listenstatus.Zurueckgezogen : Listenstatus.Freigegeben, v.GueltigAb, v.GueltigBis, abgeloest.ContainsKey(v.Id), heute), abgeloest.GetValueOrDefault(v.Id), v.Beleg,
             v.Objektmodul is null ? null : new Objektbezug(v.Objektmodul, v.Objektart!, v.Objektschluessel!),
             v.Objektmodul is null ? null : anzeigen.GetValueOrDefault((v.Objektmodul, v.Objektart!, v.Objektschluessel!))?.Transaktion, v.Bemerkung, v.Endegrund, v.ErstelltVon, v.GeaendertAm, v.Version))];
     }
@@ -182,7 +211,7 @@ internal static class VereinbarungEndpunkte
             v.Zurueckgezogen = true;
         }
         Antworten.NaechsteVersion(db, v, e.Version);
-        return await Antworten.SichernAsync(db, Was, ct) ?? Results.Ok((await ZeilenAsync([v], dienste, ct))[0]);
+        return await Antworten.SichernAsync(db, Was, ct) ?? Results.Ok((await ZeilenAsync(db, [v], dienste, ct))[0]);
     }
 
     private static async Task<IResult> Aenderungen(Guid id, PreiseDbContext db, IBerechtigungen rechte, CancellationToken ct) =>

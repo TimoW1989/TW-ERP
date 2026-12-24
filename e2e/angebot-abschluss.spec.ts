@@ -125,6 +125,12 @@ test('VA22: eine Position absagen, dann alles; die Anfrage ist verloren; wieder 
     await expect(dialog.getByRole('checkbox')).toHaveCount(2)
     await dialog.getByRole('button', { name: 'Positionen absagen' }).click()
     await expect(page.getByText('Absage festgehalten; der Rest des Angebots bleibt offen.')).toBeVisible()
+    // Die Summe bleibt, daneben steht der offene Rest; ein Klick hebt die Absage auf.
+    const summe = page.getByRole('region', { name: 'Summe' })
+    await expect(summe.getByText(/^Noch offen .* ohne die abgesagte Position \d+/)).toBeVisible()
+    await page.getByRole('button', { name: /^Absage zu Position \d+ zurücknehmen/ }).click()
+    await expect(page.getByText(/^Position \d+ ist wieder offen/)).toBeVisible()
+    await expect(summe.getByText(/^Noch offen/)).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Absage …' }).click()
     await waehle(dialog.getByLabel(/Warum bestellt der Kunde nicht/), 'Sonstiges')

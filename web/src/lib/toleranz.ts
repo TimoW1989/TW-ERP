@@ -13,9 +13,9 @@ export const TOLERANZ_HINWEIS = 'Zum Beispiel 0,3 oder -0/+0,5.'
 /** „± 0,3“, sonst „−0/+4“. */
 export const toleranzText = (t: Dickentoleranz): string => (t.minusMm === t.plusMm ? `± ${feldwert(t.plusMm)}` : `−${feldwert(t.minusMm)}/+${feldwert(t.plusMm)}`)
 
-/** null, wenn der Text keine Toleranz ist (oder beide Seiten 0 sind). */
+/** null, wenn der Text keine Toleranz ist (oder beide Seiten 0 sind). Eine 0 braucht neben der anderen Seite kein Vorzeichen: „0/+0,2“. */
 export function liesToleranz(text: string): Dickentoleranz | null {
-  const t = text.replace(/[−–]/g, '-').replace(/\s|mm$/g, '').replace(/^(?:±|\+\/-|\+-)/, '')
+  const t = text.replace(/[−–]/g, '-').replace(/\s|mm$/g, '').replace(/^(?:±|\+\/-|\+-)/, '').replace(/^0+(?:,0+)?\/([+-])/, (_, v: string) => `${v === '+' ? '-' : '+'}0/${v}`).replace(/^([+-])([\d,.]+)\/0+(?:,0+)?$/, (_, v: string, wert: string) => `${v}${wert}/${v === '+' ? '-' : '+'}0`)
   const zwei = /^-([\d,.]+)[/]?\+([\d,.]+)$/.exec(t) ?? /^\+([\d,.]+)[/]?-([\d,.]+)$/.exec(t)
   const [minusMm, plusMm] = zwei ? (t.startsWith('-') ? [parseNumber(zwei[1] ?? ''), parseNumber(zwei[2] ?? '')] : [parseNumber(zwei[2] ?? ''), parseNumber(zwei[1] ?? '')]) : [parseNumber(t), parseNumber(t)]
   return minusMm >= 0 && plusMm >= 0 && minusMm + plusMm > 0 ? { minusMm, plusMm } : null

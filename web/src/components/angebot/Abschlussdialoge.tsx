@@ -13,8 +13,9 @@ import { mitFehlerfokus } from '../../lib/fokus'
 import { feldwert, formatNumber, parseNumber, zahlmeldung } from '../../lib/format'
 import { geldText, jeText } from '../../lib/preise'
 import { hrefFor } from '../../lib/router'
+import { nachAblauf } from './texte'
 
-type Satz = Pick<Angebot, 'id' | 'version' | 'nummer' | 'versionsnummer'>
+type Satz = Pick<Angebot, 'id' | 'version' | 'nummer' | 'versionsnummer' | 'gueltigBis'>
 interface Ende { onAbbruch: () => void; onFertig: (x: Angebot) => void }
 
 /** Senden mit Feldfehlern und Meldung; ein zweiter Klick zählt nicht. */
@@ -77,7 +78,18 @@ export function Nachfassdialog({ a, onAbbruch, onFertig }: { a: Satz } & Ende) {
       <Field id="va-wieder" label="Wieder nachfassen am" error={fehler.wieder} hint="Leer: erst wieder kurz vor dem Ablauf">
         <input id="va-wieder" className="tw-input" type="date" value={wieder} onChange={(e) => setWieder(e.target.value)} {...fieldAria('va-wieder', fehler.wieder, 'h')} />
       </Field>
+      {wieder > a.gueltigBis ? <MessageStrip tone="warning" title="Zu spät?">{`Der Termin liegt ${nachAblauf(a)}.`}</MessageStrip> : null}
     </Rahmen>
+  )
+}
+
+/** Neben einem Häkchen, ohne das es nicht weitergeht. */
+function Pflichthaken({ id, text, an, falsch, onAendern }: { id: string; text: string; an: boolean; falsch: boolean; onAendern: (an: boolean) => void }) {
+  return (
+    <div>
+      <label className="tw-check"><input id={id} type="checkbox" checked={an} {...fieldAria(id, falsch ? HAKEN_FEHLT : undefined)} onChange={(e) => onAendern(e.target.checked)} />{text}</label>
+      {falsch ? <p id={`${id}-msg`} className="tw-msg tw-msg-error" role="alert">{HAKEN_FEHLT}</p> : null}
+    </div>
   )
 }
 
@@ -102,6 +114,9 @@ function Grundfelder({ id, label, grund, text, fehler, feld, textfeld, onGrund, 
   )
 }
 
+/** „20 Zuschnitt aus Platte, 200 × 50 × 20 mm, PE1000“. */
+const positionstext = (p: Angebot['positionen'][number]) => [`${p.nummer} ${p.bezeichnung}`, massUndMaterial(p)].filter(Boolean).join(', ')
+
 /** Absage des ganzen Angebots oder nur einzelner Positionen. */
 export function Absagedialog({ a, onAbbruch, onFertig }: { a: Angebot } & Ende) {
   const wahl = a.positionen.filter((p) => p.art !== 'Text' && !p.antwort && !folgtTeil(a, p))
@@ -118,7 +133,7 @@ export function Absagedialog({ a, onAbbruch, onFertig }: { a: Angebot } & Ende) 
       {wahl.length > 1 ? (
         <fieldset className="tw-va-wahl">
           <legend className="tw-label">Abgesagte Positionen</legend>
-          {wahl.map((p) => <label key={p.id} className="tw-check"><input type="checkbox" checked={positionen.includes(p.nummer)} onChange={(e) => setPositionen((x) => (e.target.checked ? [...x, p.nummer] : x.filter((n) => n !== p.nummer)))} />{`${p.nummer} ${p.bezeichnung}`}</label>)}
+          {wahl.map((p) => <label key={p.id} className="tw-check"><input type="checkbox" checked={positionen.includes(p.nummer)} onChange={(e) => setPositionen((x) => (e.target.checked ? [...x, p.nummer] : x.filter((n) => n !== p.nummer)))} />{positionstext(p)}</label>)}
           {fehler.positionen ? <p className="tw-msg tw-msg-error" role="alert">{fehler.positionen}</p> : null}
         </fieldset>
       ) : null}
@@ -129,6 +144,9 @@ export function Absagedialog({ a, onAbbruch, onFertig }: { a: Angebot } & Ende) 
 /** So lange nach der letzten Eingabe wird gerechnet. */
 const PAUSE_MS = 300
 const SPERRE = 'sperre'
+const HAKEN_FEHLT = 'Bitte hier bestätigen.'
+/** Halb getippte Jahreszahlen sind kein Bestelldatum. */
+const DATUM = /^[2-9]\d{3}-\d\d-\d\d$/
 /** „Position 10: …“; Hinweise zur ganzen Bestellung ohne Vorsatz. */
 const warntext = (w: Annahmewarnung) => (w.position === null ? w.text : mitPosition(w.position, w.text))
 
@@ -142,14 +160,21 @@ export function Annahmedialog({ a, onAbbruch, onFertig }: { a: Angebot } & Ende)
   const [mengen, setMengen] = useState<Readonly<Record<number, string>>>(() => Object.fromEntries(wahl.filter((p) => p.zaehlweise === 'Normal' && !p.antwort).map((p) => [p.nummer, p.mengen.length === 1 ? feldwert(p.mengen[0]?.menge ?? null) : ''])))
   const [f, setF] = useState({ bestellnummer: '', bestelldatum: isoDate(new Date()), telefonisch: false, besteller: a.ansprechpartner ?? '', restgrund: '', resttext: '', entscheidung: '' })
   const [warnungen, setWarnungen] = useState<Annahmewarnung[]>([])
+  const [hinweise, setHinweise] = useState<string[]>([])
   /** Warum es gar nicht geht: eine andere Version ist schon bestellt. */
   const [sperre, setSperre] = useState<string | null>(null)
   const { fehler, setFehler, meldung, laeuft, sende } = useSenden()
+  // Ob das Angebot abgelaufen ist und welcher Preis galt, hängt am Tag der Bestellung, nicht am Tag der Erfassung.
   useEffect(() => {
+    if (!DATUM.test(f.bestelldatum)) return
     const ctrl = new AbortController()
-    getAnnahmewarnungen(a, ctrl.signal).then((x) => { setWarnungen(x.warnungen); setSperre(x.sperre ?? null) }, () => undefined)
+    getAnnahmewarnungen(a, f.bestelldatum, ctrl.signal).then((x) => {
+      setWarnungen((alt) => [...x.warnungen, ...alt.filter((w) => w.schluessel.startsWith('bestellnummer:') && !x.warnungen.some((n) => n.schluessel === w.schluessel))])
+      setHinweise(x.hinweise ?? [])
+      setSperre(x.sperre ?? null)
+    }, () => undefined)
     return () => ctrl.abort()
-  }, [a])
+  }, [a, f.bestelldatum])
   const [vorschau, setVorschau] = useState<{ frage: string; v: Annahmevorschau } | null>(null)
   /** Bestätigter Preis für eine andere Menge als angeboten; ein anderer Preis gilt nicht als bestätigt. */
   const [bestaetigt, setBestaetigt] = useState('')
@@ -180,6 +205,9 @@ export function Annahmedialog({ a, onAbbruch, onFertig }: { a: Angebot } & Ende)
   const pruefen = zeigt.filter((w) => w.nurBestaetigen)
   const pruefschluessel = pruefen.map((w) => w.schluessel).join(' ')
   const begruenden = zeigt.length > pruefen.length
+  /** Der Server nennt nur „entscheidung“; die Meldung gehört dorthin, wo etwas fehlt. */
+  const [ohneHaken, ohneTeilhaken] = [Boolean(fehler.entscheidung) && pruefen.length > 0 && geprueft !== pruefschluessel, Boolean(fehler.entscheidung) && teile.length > 0 && bestaetigt !== teilschluessel]
+  const ohneGrund = (ohneHaken || ohneTeilhaken) && f.entscheidung.trim() ? undefined : fehler.entscheidung
   const gewaehlt = (p: Angebot['positionen'][number]) => p.nummer in mengen || wahl.some((x) => x.zaehlweise === 'Alternative' && x.bezug === p.id && x.nummer in mengen)
   const rest = wahl.some((p) => p.zaehlweise === 'Normal' && p.antwort?.antwort !== 'Abgesagt' && !gewaehlt(p))
   const senden = () => {
@@ -204,7 +232,7 @@ export function Annahmedialog({ a, onAbbruch, onFertig }: { a: Angebot } & Ende)
       {pruefen.length > 0 ? (
         <>
           <MessageStrip tone="warning" title="Bitte prüfen.">{pruefen.map(warntext).join(' ')}</MessageStrip>
-          <label className="tw-check"><input type="checkbox" checked={geprueft === pruefschluessel} onChange={(e) => { setGeprueft(e.target.checked ? pruefschluessel : ''); setFehler({}) }} />Geprüft, trotzdem bestellen</label>
+          <Pflichthaken id="va-geprueft" text="Geprüft, trotzdem bestellen" an={geprueft === pruefschluessel} falsch={ohneHaken} onAendern={(an) => { setGeprueft(an ? pruefschluessel : ''); setFehler({}) }} />
         </>
       ) : null}
       <div className="tw-form-grid tw-va-texte">
@@ -215,6 +243,7 @@ export function Annahmedialog({ a, onAbbruch, onFertig }: { a: Angebot } & Ende)
           <input id="va-bestelldatum" className="tw-input" type="date" aria-required="true" value={f.bestelldatum} onChange={(e) => setze({ bestelldatum: e.target.value })} {...fieldAria('va-bestelldatum', fehler.bestelldatum)} />
         </Field>
       </div>
+      {hinweise.length > 0 ? <MessageStrip tone="information" title="Zur Kenntnis.">{hinweise.join(' ')}</MessageStrip> : null}
       <label className="tw-check"><input type="checkbox" checked={f.telefonisch} onChange={(e) => setze({ telefonisch: e.target.checked })} />Am Telefon bestellt</label>
       {f.telefonisch ? (
         <Field id="va-besteller" label="Bestellt von" required error={fehler.besteller}>
@@ -251,6 +280,18 @@ export function Annahmedialog({ a, onAbbruch, onFertig }: { a: Angebot } & Ende)
             </div>
           )
         })}
+        {v?.positionen.filter((z) => !wahl.some((p) => p.nummer === z.position)).map((z) => {
+          const p = a.positionen.find((x) => x.nummer === z.position)
+          const teil = a.positionen.find((x) => x.id === p?.bezug)?.nummer
+          return (
+            <div key={z.position} className="tw-va-bestellzeile">
+              <div>
+                <p>{`${z.position} ${p?.bezeichnung ?? ''}`}</p>
+                <p className="tw-caption">{`Einmalkosten${teil ? ` zu Position ${teil}` : ''}: ${zeilentext(z, a.waehrung)}`}</p>
+              </div>
+            </div>
+          )
+        })}
         {fehler.positionen ? <p className="tw-msg tw-msg-error" role="alert">{fehler.positionen}</p> : null}
         {v && v.positionen.length > 0 ? <p role="status"><strong>{`Bestellwert ${geldText(v.wert, a.waehrung)}`}</strong>{v.zuschlaege.map((z) => ` + ${z.text}${z.betrag === null ? '' : ` ${geldText(z.betrag, a.waehrung)}`}`).join('')}</p> : null}
       </fieldset>
@@ -258,14 +299,14 @@ export function Annahmedialog({ a, onAbbruch, onFertig }: { a: Angebot } & Ende)
       {teile.length > 0 ? (
         <>
           <MessageStrip tone="warning" title="Andere Menge als angeboten">{teile.map(warntext).join(' ')}</MessageStrip>
-          <label className="tw-check"><input type="checkbox" checked={bestaetigt === teilschluessel} onChange={(e) => { setBestaetigt(e.target.checked ? teilschluessel : ''); setFehler({}) }} />Der Kunde bestellt zu diesem Preis</label>
+          <Pflichthaken id="va-teilpreis" text="Der Kunde bestellt zu diesem Preis" an={bestaetigt === teilschluessel} falsch={ohneTeilhaken} onAendern={(an) => { setBestaetigt(an ? teilschluessel : ''); setFehler({}) }} />
         </>
       ) : null}
-      {fehler.entscheidung && !begruenden ? <p className="tw-msg tw-msg-error" role="alert">{fehler.entscheidung}</p> : null}
+      {fehler.entscheidung && !begruenden && !ohneHaken && !ohneTeilhaken ? <p className="tw-msg tw-msg-error" role="alert">{fehler.entscheidung}</p> : null}
       {rest ? <Grundfelder id="va-rest" label="Warum bestellt der Kunde den Rest nicht?" grund={f.restgrund} text={f.resttext} fehler={fehler} feld="restgrund" textfeld="resttext" onGrund={(restgrund) => setze({ restgrund })} onText={(resttext) => setze({ resttext })} /> : null}
       {begruenden ? (
-        <Field id="va-entscheidung" label={gesperrt ? (geaendert.length > 0 ? 'Warum trotzdem annehmen?' : 'Warum trotz der Sperre annehmen?') : 'Warum trotzdem zu diesen Preisen?'} required error={fehler.entscheidung} wide>
-          <input id="va-entscheidung" className="tw-input" maxLength={200} autoComplete="off" aria-required="true" value={f.entscheidung} onChange={(e) => setze({ entscheidung: e.target.value })} {...fieldAria('va-entscheidung', fehler.entscheidung)} />
+        <Field id="va-entscheidung" label={gesperrt ? (geaendert.length > 0 ? 'Warum trotzdem annehmen?' : 'Warum trotz der Sperre annehmen?') : 'Warum trotzdem zu diesen Preisen?'} required error={ohneGrund} wide>
+          <input id="va-entscheidung" className="tw-input" maxLength={200} autoComplete="off" aria-required="true" value={f.entscheidung} onChange={(e) => setze({ entscheidung: e.target.value })} {...fieldAria('va-entscheidung', ohneGrund)} />
         </Field>
       ) : null}
     </Rahmen>

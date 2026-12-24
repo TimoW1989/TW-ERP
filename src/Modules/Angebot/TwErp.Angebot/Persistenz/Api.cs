@@ -48,9 +48,10 @@ internal sealed record AnfragepositionEingabe(int Version, int? Position = null)
 internal sealed record VersandEingabe(int Version, Versandweg? Weg = null, string? Empfaenger = null);
 
 /// <summary>Zeile der Liste (VA22, VA23): eine Version.</summary>
+/// <param name="OffenerWert">Nach einer Teilabsage: was noch zu bestellen ist, ohne Zuschläge; sonst null.</param>
 internal sealed record AngebotZeile(Guid Id, string Nummer, int Versionsnummer, string Kunde, string? Partner, int? Anfrage, string? Kundenreferenz, Angebotsstatus Status, DateOnly Angebotsdatum, DateOnly GueltigBis,
     decimal? Netto, decimal Angebotswert, string Waehrung, string? Betreuer, DateTimeOffset GeaendertAm, DateTimeOffset? VersendetAm, DateOnly? NachfassenAm, bool Abgelaufen, bool Faellig, Freigabestatus Freigabe,
-    string? LetzteNotiz, DateTimeOffset? LetzteNotizAm);
+    string? LetzteNotiz, DateTimeOffset? LetzteNotizAm, decimal? OffenerWert = null);
 
 /// <summary>Nur intern: Eine größere Menge kostet insgesamt weniger. Steht nie im Beleg.</summary>
 /// <param name="Text">„34 statt 33 Stk kosten insgesamt 12,40 € weniger.“</param>
@@ -128,6 +129,13 @@ internal sealed record Annahmevorschau(IReadOnlyList<Bestellzeile> Positionen, d
 /// <param name="Positionen">null = das ganze Angebot.</param>
 internal sealed record AbsageEingabe(int Version, string? Grund = null, string? Text = null, IReadOnlyList<int>? Positionen = null);
 
+/// <summary>Eine einzelne Absage war ein Irrtum.</summary>
+internal sealed record RuecknahmeEingabe(int Version, int? Position = null);
+
+/// <param name="Hinweise">Nur zur Kenntnis; sie brauchen weder Haken noch Grund.</param>
+/// <param name="Sperre">Warum diese Version gar nicht bestellbar ist.</param>
+internal sealed record Annahmevorbereitung(IReadOnlyList<Annahmewarnung> Warnungen, IReadOnlyList<string> Hinweise, string? Sperre);
+
 internal sealed record VereinbarungsstufeAusgabe(decimal AbMenge, decimal Preis);
 
 /// <param name="Vereinbarung">Nummer, sobald es sie gibt.</param>
@@ -177,13 +185,14 @@ internal sealed record Zuschlagausgabe(Zuschlagsort Ort, string Text, decimal? B
 /// <param name="OhneKalkulation">Zeilen mit Preis von Hand, zu denen es keinen kalkulierten gibt.</param>
 internal sealed record Preisabweichung(int Nachlaesse, decimal? Groesste, int Aufschlaege, int OhneKalkulation);
 
-/// <param name="Gruende">Überschrittene Grenzen. Ohne das Feldrecht steht zur Preisgrenze nur „Preisabweichung“ da.</param>
+/// <param name="Gruende">Überschrittene Grenzen. Ohne das Feldrecht steht zur Preisgrenze höchstens „Preisabweichung“ da, beim Rechnen nichts.</param>
 /// <param name="Sperrt">Ausgeben geht erst nach der Freigabe.</param>
 /// <param name="Geaendert">Was seit der Freigabe schlechter geworden ist; sie gilt dann nicht mehr.</param>
 /// <param name="DarfEntscheiden">Dieser Benutzer kann jetzt freigeben oder ablehnen.</param>
 /// <param name="Hindernis">Warum er es trotz des Rechts nicht kann.</param>
+/// <param name="ErstBeimSichern">Ein Preis liegt unter dem kalkulierten; ob er eine Freigabe braucht, zeigt sich beim Sichern.</param>
 internal sealed record Freigabeausgabe(IReadOnlyList<string> Gruende, bool Sperrt, Freigabestatus Status, IReadOnlyList<string> Geaendert, string? AngefordertVon, DateTimeOffset? AngefordertAm, string? Bitte, string? EntschiedenVon,
-    DateTimeOffset? EntschiedenAm, string? Text, bool DarfEntscheiden, string? Hindernis);
+    DateTimeOffset? EntschiedenAm, string? Text, bool DarfEntscheiden, string? Hindernis, bool ErstBeimSichern = false);
 
 /// <param name="Grund">Pflicht beim Ablehnen.</param>
 internal sealed record Freigabeentscheidung(int Version, bool? Freigeben = null, string? Grund = null);
@@ -195,6 +204,7 @@ internal sealed record Belegverweis(Guid Dokument, int Version, string? Pruefsum
 
 /// <param name="Positionssumme">Zählende Positionen ohne Zuschläge; null ohne Summe.</param>
 /// <param name="ZuschlagVerdeckt">Im Netto steckt ein Mindermengenzuschlag, den dieser Benutzer nicht sehen darf.</param>
+/// <param name="OffenerWert">Nach einer Teilabsage: was noch zu bestellen ist, ohne Zuschläge. Die Summe bleibt, wie sie im Beleg steht.</param>
 /// <param name="Belegfaehig">Belegdienst und Dokumentablage sind installiert: Ausgeben erzeugt ein PDF.</param>
 internal sealed record AngebotAusgabe(Guid Id, string Nummer, int Versionsnummer, Angebotsstatus Status, string? Partner, string Kunde, int? Anfrage, string? Kundenreferenz, string? Betreuer,
     DateOnly Angebotsdatum, DateOnly GueltigBis, string Sprache, string Waehrung, string Anschrift,
@@ -208,7 +218,7 @@ internal sealed record AngebotAusgabe(Guid Id, string Nummer, int Versionsnummer
     [property: Feldrecht(PartnerFeldrechte.AnsprechpartnerSehen)] string? Versandempfaenger,
     string? VersendetVon, DateTimeOffset? VersendetAm, string? Aenderungsgrund, string? Verwerfungsgrund, IReadOnlyList<VersionKurz> Versionen, string ErstelltVon, DateTimeOffset GeaendertAm, int Version,
     DateOnly? Anfragedatum, string? BetreuerTelefon, string? BetreuerEMail, decimal? Positionssumme, IReadOnlyList<Zuschlagausgabe> Zuschlaege, bool ZuschlagVerdeckt,
-    bool Abgelaufen, DateOnly? NachfassenAm, IReadOnlyList<NachfassungAusgabe> Nachfassungen, Abschlussausgabe? Abschluss);
+    bool Abgelaufen, DateOnly? NachfassenAm, IReadOnlyList<NachfassungAusgabe> Nachfassungen, Abschlussausgabe? Abschluss, decimal? OffenerWert);
 
 /// <param name="FreigabeAbFreiemPreis">null = nicht prüfen.</param>
 internal sealed record EinstellungAusgabe(int GueltigkeitTage, bool EndbetragAusweisen, decimal Steuersatz, decimal FreigabeAbWert, decimal FreigabeAbNachlass, int Version, decimal? FreigabeAbFreiemPreis, int FreigabeAbTagen, bool VierAugen, int NachfassenNachVersand,

@@ -31,7 +31,7 @@ export function VereinbarungPage({ nummer }: { nummer: string }) {
   const ladeAenderungen = useCallback((signal: AbortSignal) => getVereinbarungAenderungen(id, signal), [id])
   const ziel = v ? belegziel(v) : null
   const recht = ziel ? berechtigungFuer(ziel) : null
-  const offen = v?.stand === 'Gueltig' || v?.stand === 'Kuenftig'
+  const offen = v?.stand === 'Gueltig' || v?.stand === 'Abgeloest' || v?.stand === 'Kuenftig'
   return (
     <div className="tw-objpage">
       <header className="tw-objhead">
@@ -50,6 +50,7 @@ export function VereinbarungPage({ nummer }: { nummer: string }) {
       <div className="tw-objbody tw-vk-body">
         <div className="tw-col-main">
           {meldung ? <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
+          {v?.abgeloestDurch ? <MessageStrip tone="information" title="Abgelöst.">Der Kunde zahlt nach <a className="tw-link" href={hrefFor({ page: 'vereinbarung', nummer: v.abgeloestDurch })}>{v.abgeloestDurch}</a>. Endet sie vorher, gilt wieder diese.</MessageStrip> : null}
           {v?.endegrund ? <MessageStrip tone="warning" title={v.stand === 'Zurueckgezogen' ? 'Zurückgezogen.' : 'Vorzeitig beendet.'}>{v.endegrund}</MessageStrip> : null}
           {v ? (
             <Card title="Vereinbarung" id="card-vb">

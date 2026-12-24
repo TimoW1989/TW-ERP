@@ -35,6 +35,57 @@ public class FreigabeTests
     public void Nachlass_um_fuenf_Prozent(string preis, bool noetig) =>
         Assert.Equal(noetig, Arten(Fall(Zeile(Zahl(preis)))).Contains(Freigabeart.Nachlass));
 
+    /// <summary>
+    /// Die Grenze ist der Preis, den „5 %“ ergibt, auf Cent: 21,94 × 0,95 = 20,843 → 20,84; 0,10 × 0,95 = 0,095 → 0,10; 0,05 × 0,95 = 0,0475 → 0,05; 1,37 × 0,95 = 1,3015 → 1,30;
+    /// 1.234,56 × 0,95 = 1.172,832 → 1.172,83. Ein Cent darunter braucht die Freigabe.
+    /// </summary>
+    [Theory]
+    [InlineData("21.94", "20.84")]
+    [InlineData("0.10", "0.10")]
+    [InlineData("0.05", "0.05")]
+    [InlineData("1.37", "1.30")]
+    [InlineData("1234.56", "1172.83")]
+    public void Genau_fuenf_Prozent_auf_Cent_gerundet_sind_frei(string ausgang, string frei)
+    {
+        decimal a = Zahl(ausgang), p = Zahl(frei);
+        Assert.Equal(p, Preisrechnung.MitNachlass(a, 5m));
+        Assert.Empty(Arten(Fall(Zeile(p, a))));
+        Assert.Equal([Freigabeart.Nachlass], Arten(Fall(Zeile(p - 0.01m, a))));
+        // Auch nachträglich: Ein neuer Vergleichspreis, zu dem der alte Preis genau 5 % Nachlass ist, stört eine Freigabe nicht.
+        Assert.Empty(Freigaberegel.Verschlechtert(Fall(Zeile(p, p)), Fall(Zeile(p, a)), Freigabegrenzen.AbWerk));
+        Assert.Single(Freigaberegel.Verschlechtert(Fall(Zeile(p - 0.01m, p - 0.01m)), Fall(Zeile(p - 0.01m, a)), Freigabegrenzen.AbWerk));
+    }
+
+    [Fact]
+    public void In_der_Staffel_zaehlt_jede_Stufe_fuer_sich()
+    {
+        // 21,94 → 20,84 frei und 19,99 × 0,95 = 18,9905 → 18,99 frei; 18,98 nicht: (19,99 − 18,98) ÷ 19,99 = 5,05 %, gerundet „5,1 %“.
+        Assert.Empty(Arten(Fall(Zeile(20.84m, 21.94m, menge: 1), Zeile(18.99m, 19.99m, menge: 50))));
+        var g = Assert.Single(Freigaberegel.Gruende(Fall(Zeile(20.84m, 21.94m, menge: 1), Zeile(18.98m, 19.99m, menge: 50)), Freigabegrenzen.AbWerk));
+        Assert.Equal("Nachlass 5,1\u00a0% über 5\u00a0%", g.Text);
+    }
+
+    [Fact]
+    public void Ohne_Recht_auf_die_Preisgrenze_steht_sie_nur_allein_und_ohne_Einzelheit_da()
+    {
+        var beide = Freigaberegel.Gruende(Fall(Zeile(79m, 100m, 80m)), Freigabegrenzen.AbWerk);
+        Assert.Equal([Freigabeart.Nachlass, Freigabeart.Preisgrenze], beide.Select(g => g.Art));
+        // Freigegeben werden muss ohnehin: Dass auch die Preisgrenze unterschritten ist, wäre eine Auskunft über sie.
+        Assert.Equal(["Nachlass 21\u00a0% über 5\u00a0%"], Freigaberegel.Neutral(beide));
+        Assert.Equal(["Preisabweichung"], Freigaberegel.Neutral(Freigaberegel.Gruende(Fall(Zeile(79m, 79m, 80m)), Freigabegrenzen.AbWerk)));
+    }
+
+    /// <summary>Beim Tippen darf der Stand nicht von der Preisgrenze abhängen, sonst findet sie, wer oft genug probiert.</summary>
+    [Property(MaxTest = 1000)]
+    public Property Ohne_Preisgrenze_geprueft_haengt_nichts_an_ihr() => Prop.ForAll(Preise, x =>
+    {
+        decimal ausgang = x.Ausgang / 100m, preis = x.Preis / 100m, neu = x.Neu / 100m, grenze = x.Grenze / 100m;
+        Freigabefall Mit(decimal p, decimal? g) => Fall(Zeile(p, ausgang, g, unbekannt: g is null)).OhnePreisgrenze();
+        return Mit(preis, grenze).Zeilen.SequenceEqual(Mit(preis, null).Zeilen)
+            && Freigaberegel.Gruende(Mit(preis, grenze), Freigabegrenzen.AbWerk).All(g => g.Art != Freigabeart.Preisgrenze)
+            && Freigaberegel.Verschlechtert(Mit(preis, grenze), Mit(neu, grenze), Freigabegrenzen.AbWerk).SequenceEqual(Freigaberegel.Verschlechtert(Mit(preis, 1m), Mit(neu, 2m), Freigabegrenzen.AbWerk));
+    });
+
     [Fact]
     public void Siebzehn_statt_18_32_sind_7_2_Prozent()
     {
@@ -88,6 +139,21 @@ public class FreigabeTests
     }
 
     [Fact]
+    public void Offener_Wert_nach_einer_Teilabsage()
+    {
+        Guid a = Guid.CreateVersion7(), b = Guid.CreateVersion7(), w = Guid.CreateVersion7(), k = Guid.CreateVersion7(), k2 = Guid.CreateVersion7(), c = Guid.CreateVersion7();
+        Wertgruppe[] satz = [new(a, 4000m, Zaehlweise.Normal, false, null), new(k, 198m, Zaehlweise.Normal, true, a), new(b, 3000m, Zaehlweise.Alternative, false, a), new(k2, 50m, Zaehlweise.Alternative, true, b), new(w, 600m, Zaehlweise.Optional, false, null), new(c, 718.20m, Zaehlweise.Normal, false, null)];
+        decimal Offen(params Guid[] ab) => Summenregel.OffenerWert(satz, ab.ToHashSet());
+        // 4.000 + 198 Werkzeug + 718,20 = 4.916,20; die Wunschposition (600) zählt nie mit.
+        Assert.Equal(4916.20m, Offen());
+        Assert.Equal(4198m, Offen(c));
+        // Hauptposition abgesagt: Ihr Werkzeug fällt mit weg, offen ist noch die Alternative mit ihrem: 3.000 + 50 + 718,20 = 3.768,20.
+        Assert.Equal(3768.20m, Offen(a));
+        Assert.Equal(718.20m, Offen(a, b));
+        Assert.Equal(0m, Offen(a, b, c));
+    }
+
+    [Fact]
     public void Freigabe_faellt_nur_wenn_etwas_schlechter_wird()
     {
         var frei = Fall(Zeile(90m, 100m, 80m));
@@ -126,7 +192,7 @@ public class FreigabeTests
     {
         decimal ausgang = x.Ausgang / 100m, preis = x.Preis / 100m, grenze = x.Grenze / 100m;
         var gruende = Freigaberegel.Gruende(Fall(Zeile(preis, ausgang, grenze)), Freigabegrenzen.AbWerk);
-        return gruende.Count > 0 == (preis > 10_000m || preis < ausgang * 0.95m || preis < grenze)
+        return gruende.Count > 0 == (preis > 10_000m || preis < Math.Round(ausgang * 0.95m, 2, MidpointRounding.AwayFromZero) || preis < grenze)
             && gruende.Where(g => g.Art == Freigabeart.Preisgrenze).All(g => g.Text == Freigaberegel.Preisabweichung);
     });
 

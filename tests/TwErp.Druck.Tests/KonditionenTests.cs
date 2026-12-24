@@ -97,7 +97,9 @@ public sealed class KonditionenTests
 
         var verschieden = Belege.Angebot([a, b with { Lieferzeit = new(1, Lieferbeginn.Materialeingang) }, Belege.Position(40, "C", Belege.Zeile(1, 1)) with { Lieferzeit = new(0) }, Belege.Position(50, "D", Belege.Zeile(1, 1))]);
         var (zusatz, _, hinweise) = Konditionenregel.Erzeugen(verschieden, []);
-        Assert.Equal("siehe Positionen", zusatz.Zeilen[0].Wert);
+        // Position 50 nennt keine: „siehe Positionen“ schickte den Kunden dorthin, wo nichts steht.
+        Assert.False(Zeilen(verschieden).ContainsKey("Lieferzeit"));
+        Assert.Equal("siehe Positionen", Zeilen(verschieden with { Positionen = [.. verschieden.Positionen.SkipLast(1)] })["Lieferzeit"]);
         Assert.Equal(["15 Arbeitstage ab Auftragsbestätigung", "1 Arbeitstag ab Eingang des beigestellten Materials", "ab Lager"], zusatz.Lieferzeiten.Values);
         Assert.Contains("Nicht angegeben: Lieferzeit in Position 50.", hinweise);
         // Ein Hinweis, kein Halt: Der Vertrieb darf bewusst ohne Lieferzeit anbieten.

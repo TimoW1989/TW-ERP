@@ -87,12 +87,16 @@ internal static class AngebotEndpunkte
         {
             abfrage = abfrage.Where(Suchfilter.InSpalte<AngebotEintrag>(wort, a => a.Suche));
         }
-        return Results.Ok(await abfrage.SeiteAsync(alle, anfragen, Sortierung, q => q.Select(a => new AngebotZeile(a.Id, a.Nummer, a.Versionsnummer, a.Kunde, a.Partner, a.Anfrage, a.Kundenreferenz, a.Status, a.Angebotsdatum,
+        var seite = await abfrage.SeiteAsync(alle, anfragen, Sortierung, q => q.Select(a => new AngebotZeile(a.Id, a.Nummer, a.Versionsnummer, a.Kunde, a.Partner, a.Anfrage, a.Kundenreferenz, a.Status, a.Angebotsdatum,
             a.GueltigBis, a.Netto, a.Angebotswert, a.Waehrung, a.Betreuer, a.GeaendertAm,
             a.VersendetAm, a.Status == Angebotsstatus.Versendet ? a.NachfassenAm ?? (a.Nachfassungen.Any(n => n.Tag >= a.ErinnernAb) ? null : a.ErinnernAb) : null,
             (a.Status == Angebotsstatus.Freigegeben || a.Status == Angebotsstatus.Versendet) && a.GueltigBis < heute,
             a.Status == Angebotsstatus.Versendet && (a.NachfassenAm <= heute || (a.ErinnernAb <= heute && !a.Nachfassungen.Any(n => n.Tag >= a.ErinnernAb))), a.Freigabe,
-            a.Nachfassungen.OrderByDescending(n => n.Zeit).Select(n => n.Text).FirstOrDefault(), a.Nachfassungen.Max(n => (DateTimeOffset?)n.Zeit))), ct));
+            a.Nachfassungen.OrderByDescending(n => n.Zeit).Select(n => n.Text).FirstOrDefault(), a.Nachfassungen.Max(n => (DateTimeOffset?)n.Zeit), null)), ct);
+        var ids = seite.Zeilen.Select(z => z.Id).ToList();
+        var offen = (await db.Angebote.AsNoTracking().Include(a => a.Positionen).Include(a => a.Mengenzeilen).AsSplitQuery().Where(a => ids.Contains(a.Id) && a.Positionen.Any(p => p.Antwort == Positionsantwort.Abgesagt)).ToListAsync(ct))
+            .ToDictionary(a => a.Id, a => a.OffenerWert());
+        return Results.Ok(offen.Count == 0 ? seite : seite.Mit<AngebotZeile>([.. seite.Zeilen.Select(z => z with { OffenerWert = offen.GetValueOrDefault(z.Id) })]));
     }
 
     private static IQueryable<AngebotEintrag> Ansicht(IQueryable<AngebotEintrag> abfrage, Nachfassfilter ansicht, DateOnly heute) => ansicht switch
@@ -267,7 +271,7 @@ internal static class AngebotEndpunkte
     private static async Task<IResult> Rechnen(Guid id, AngebotEingabe e, AngebotDbContext db, Angebotsdienst dienst, IServiceProvider dienste, CancellationToken ct)
     {
         var a = await db.Angebote.AsNoTracking().Include(x => x.Positionen).Include(x => x.Mengenzeilen).AsSplitQuery().FirstOrDefaultAsync(x => x.Id == id, ct);
-        return Unveraenderlich(a, id, e.Version) ?? Eingabefehler(await dienst.UebernehmenAsync(a!, e, ct), dienste) ?? Results.Ok(await dienst.AusgabeAsync(a!, ct));
+        return Unveraenderlich(a, id, e.Version) ?? Eingabefehler(await dienst.UebernehmenAsync(a!, e, ct), dienste) ?? Results.Ok(await dienst.AusgabeAsync(a!, ct, vorschau: true));
     }
 
     private static IResult? Eingabefehler((Dictionary<string, string> Fehler, bool PreisOhneRecht) ergebnis, IServiceProvider dienste) =>
@@ -578,8 +582,13 @@ internal static class AngebotEndpunkte
         var (gruende, schlechter, sperrt) = await freigabe.PruefeAsync(a!, await dienst.EinstellungAsync(ct), ct);
         if (sperrt)
         {
-            return Results.Problem(title: "Freigabe nötig", detail: $"{string.Join("; ", gruende.Select(g => g.Text))}.{(schlechter.Count > 0 ? $" Die bisherige Freigabe gilt nicht mehr: {string.Join("; ", schlechter)}." : "")} Eine zweite Person muss das Angebot freigeben.",
-                statusCode: StatusCodes.Status409Conflict, extensions: new Dictionary<string, object?> { ["freigabe"] = a!.Freigabe });
+            var text = string.Join("; ", Freigaberegel.Neutral(gruende));
+            // Nur der Versuch wird vermerkt, das Angebot bleibt, wie es ist.
+            db.ChangeTracker.Clear();
+            Aenderungsprotokoll.Hinweis(db, Was, a!.Kennung, $"Ausgeben abgelehnt, Freigabe nötig: {text}.");
+            await db.SaveChangesAsync(ct);
+            return Results.Problem(title: "Freigabe nötig", detail: $"{text}.{(schlechter.Count > 0 ? $" Die bisherige Freigabe gilt nicht mehr: {string.Join("; ", schlechter)}." : "")} Eine zweite Person muss das Angebot freigeben.",
+                statusCode: StatusCodes.Status409Conflict, extensions: new Dictionary<string, object?> { ["freigabe"] = a.Freigabe });
         }
         Vorhabenbefund? befund = null;
         if (a!.Partner is { } partner && dienste.GetService<IKundenAuskunft>() is { } kunden && (befund = await kunden.PruefeAsync(partner, Vorhaben.Angebot, ct)).Zulaessigkeit == Zulaessigkeit.Gesperrt)

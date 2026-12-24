@@ -161,8 +161,11 @@ public static class Preisfindung
         }
         else if (eigene.Where(b => b.Zeilen[0].Index != fall.Artikel.Index && !Abgelaufen(b, fall.Stichtag)).ToList() is [var andere, ..])
         {
-            hinweise.Add(new(Preishinweisart.VereinbarungGiltNicht,
-                $"{andere.Name} gilt {(andere.Zeilen[0].Index is { } i ? $"für Index {i}" : "ohne Index")}, gefragt ist {(fall.Artikel.Index is { } g ? $"Index {g}" : "der Artikel ohne Index")}.", true));
+            var index = andere.Zeilen[0].Index;
+            var offen = index is not null && fall.Artikel.InArbeit.Contains(index);
+            var gefragt = fall.Artikel.Index is { } g ? $", gefragt ist Index {g}" : offen ? "" : ", gefragt ist der Artikel ohne Index";
+            hinweise.Add(new(Preishinweisart.VereinbarungGiltNicht, $"{andere.Name} gilt {(index is null ? "ohne Index" : $"für Index {index}")}{gefragt}."
+                + (offen ? $" Index {index} ist noch nicht freigegeben. Die Arbeitsvorbereitung muss ihn freigeben, dann gilt der vereinbarte Preis." : ""), true));
         }
         return null;
     }

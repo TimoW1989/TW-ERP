@@ -178,6 +178,31 @@ public sealed class PreisePflegeDatenbankTests(DatenbankFixture db, ITestOutputH
         Assert.Contains("Tippfehler", (await Get(vertrieb, $"{Vb}/{zeile["id"]}/aenderungen")).ToJsonString(), StringComparison.Ordinal);
     }
 
+    /// <summary>VK19: Zahlt der Kunde heute nach der neueren, heißt die ältere nicht mehr „gültig“. Endet die neuere, gilt wieder die ältere.</summary>
+    [DatenbankFact]
+    public async Task Abgeloeste_Vereinbarung_heisst_nicht_gueltig()
+    {
+        using var vertrieb = db.Factory.Als(Systemrollen.Vertrieb);
+        var kunde = await KundeAsync();
+        async Task<string> Neu(decimal preis, int ab, decimal abMenge = 0m) => T((await Post(vertrieb, Vb, Vereinbarung(kunde, "30000001", preis, ab: ab, abMenge: abMenge), HttpStatusCode.Created))["vereinbarung"], "nummer");
+        async Task<Dictionary<string, JsonNode>> Liste(string mehr = "") => (await Get(vertrieb, $"{Vb}?kunde={kunde}{mehr}")).Zeilen().ToDictionary(z => T(z, "nummer"), z => z!);
+        var alt = await Neu(6.10m, -10);
+        // Die neue gilt erst ab 100 kg: Darunter zahlt der Kunde weiter 6,10, also gelten beide.
+        var gross = await Neu(5.90m, -5, 100m);
+        Assert.Equal(["Gueltig", "Gueltig"], (await Liste()).Values.Select(z => T(z, "stand")));
+        var neu = await Neu(6m, -2);
+        var kuenftig = await Neu(5.80m, 5);
+        Assert.Equal((6m, "Vereinbarung"), await PreisAsync(vertrieb, kunde));
+        var l = await Liste();
+        Assert.Equal(["Abgeloest", "Abgeloest", "Gueltig", "Kuenftig"], new[] { alt, gross, neu, kuenftig }.Select(n => T(l[n], "stand")));
+        Assert.Equal([neu, neu, "", ""], new[] { alt, gross, neu, kuenftig }.Select(n => T(l[n], "abgeloestDurch")));
+        Assert.Equal([neu], (await Liste("&stand=Gueltig")).Keys);
+        Assert.Equal([gross, alt], (await Liste("&stand=Abgeloest")).Keys);
+        await Post(vertrieb, $"{Vb}/{l[neu]["id"]}/beenden", new { version = 1, grund = "Irrtum" });
+        Assert.Equal((6.10m, "Vereinbarung"), await PreisAsync(vertrieb, kunde));
+        Assert.Equal("Gueltig", T((await Liste())[alt], "stand"));
+    }
+
     [DatenbankFact]
     public async Task Eingaben_werden_am_Feld_gemeldet_und_Zeichnungsteile_brauchen_einen_Index()
     {
