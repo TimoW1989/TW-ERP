@@ -73,7 +73,7 @@ export function Schemaergebnis({ ergebnis: e, fehler, stand, vergleichen, platzh
           <CalcSchema rows={e.schema} preiseinheit={e.preiseinheit} genau={genau} />
           <p className="tw-card-note tw-caption">
             {`Belegwert ${formatCurrency(e.preisJePreiseinheit)} je ${peText(e.preiseinheit)} · Positionswert ${formatCurrency(e.positionswert)}`}
-            {e.rundungPreiseinheit !== 0 ? ` · Rundung durch Preiseinheit ${formatCurrency(e.rundungPreiseinheit)}` : ''}
+            {e.rundungPreiseinheit ? ` · Rundung durch Preiseinheit ${formatCurrency(e.rundungPreiseinheit)}` : ''}
           </p>
           {stand ? (
             <p className="tw-card-note tw-caption" aria-label="Gesicherter Stand">
@@ -101,7 +101,7 @@ export function Staffelergebnis({ staffel, losgroesse, preiseinheit, details, an
   preiseinheit: number
   details: boolean
   /** Nur Anzeige: Mengen zum Ansehen (ungesichert); null beim Bearbeiten. */
-  ansicht: { text: string; onText: (text: string) => void } | null
+  ansicht: { text: string; onText: (text: string) => void; fehler: string | null } | null
 }) {
   // Preisgrenze nur für den, der sie sehen darf, aber keine Kosten sieht (sonst steht die Herstellkostenspalte da).
   const grenze = !details && staffel.some((s) => s.preisgrenze != null)
@@ -134,8 +134,8 @@ export function Staffelergebnis({ staffel, losgroesse, preiseinheit, details, an
       </table>
       {ansicht ? (
         <div className="tw-card-note">
-          <Field id="ka-mengen" label="Andere Mengen ansehen" unit="Stk" hint="mit Leerzeichen getrennt; wird nicht gesichert">
-            <input id="ka-mengen" className="tw-input" autoComplete="off" value={ansicht.text} onChange={(e) => ansicht.onText(e.target.value)} {...fieldAria('ka-mengen', null, 'hint')} />
+          <Field id="ka-mengen" label="Andere Mengen ansehen" unit="Stk" error={ansicht.fehler} hint="mit Leerzeichen getrennt; wird nicht gesichert">
+            <input id="ka-mengen" className="tw-input" autoComplete="off" value={ansicht.text} onChange={(e) => ansicht.onText(e.target.value)} {...fieldAria('ka-mengen', ansicht.fehler, 'hint')} />
           </Field>
         </div>
       ) : null}

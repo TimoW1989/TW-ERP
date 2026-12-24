@@ -160,7 +160,8 @@ internal static class SchemaEndpunkte
         g.MapGet("", Liste).Berechtigung(KalkulationBerechtigungen.SchemaSehen);
         g.MapGet("/{id:guid}", Lesen).Berechtigung(KalkulationBerechtigungen.SchemaSehen);
         g.MapGet("/{id:guid}/aenderungen", Aenderungen).Berechtigung(KalkulationBerechtigungen.SchemaSehen);
-        g.MapPost("/probe", Probe).Berechtigung(KalkulationBerechtigungen.SchemaSehen);
+        // Nennt Preise zu frei wählbaren Zeilen: nur mit Sicht auf die Kosten.
+        g.MapPost("/probe", Probe).Berechtigung(KalkulationBerechtigungen.SchemaSehen).Berechtigung(KalkulationBerechtigungen.Details);
         g.MapPost("", Anlegen).Berechtigung(KalkulationBerechtigungen.SchemaAendern);
         g.MapPut("/{id:guid}", Aendern).Berechtigung(KalkulationBerechtigungen.SchemaAendern);
         g.MapDelete("/{id:guid}", Loeschen).Berechtigung(KalkulationBerechtigungen.SchemaAendern);

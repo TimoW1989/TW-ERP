@@ -110,7 +110,7 @@ public sealed partial class SicherheitHostTests(OhneDatenbankFactory factory) : 
     /// <summary>Stichproben aus Tabelle 2.3 von Hand: A K AV V W L, x = erlaubt.</summary>
     [Theory]
     [InlineData("GET", "/api/kalkulation/beispiel", "x x x x - x")]
-    [InlineData("POST", "/api/kalkulation/berechnen", "x x x x - x")]
+    [InlineData("POST", "/api/kalkulation/berechnen", "x x x - - -")]
     [InlineData("GET", "/api/kalkulation", "x x x x - x")]
     [InlineData("POST", "/api/kalkulation", "x x x - - -")]
     [InlineData("PUT", "/api/kalkulation/00000000-0000-0000-0000-000000000000", "x x x - - -")]

@@ -372,8 +372,9 @@ Link aus KA02.
 
 Ohne Feldrecht bleiben sichtbar: Kopf, Artikel und Index, Zeiten, Fertigungsfolge, Preis je Preiseinheit und
 Positionswert je Staffel, separat ausgewiesene Einmalkosten (als Angebotswert), Lieferzeit der Fremdarbeitsgänge.
-Sätze aus `ressourcen` behalten ihr Feldrecht `ressourcen.saetze.sehen` über die Vertragsgrenze. Schreiben setzt wie
-heute `details.sehen` voraus; der Server rechnet für Benutzer ohne Feldrecht aus den gespeicherten Werten.
+Sätze aus `ressourcen` behalten ihr Feldrecht `ressourcen.saetze.sehen` über die Vertragsgrenze. Schreiben und
+Rechnen mit freien Eingaben setzen `details.sehen` voraus; für Benutzer ohne Feldrecht rechnet der Server nur aus den
+gespeicherten Werten und nur im Bereich der gesicherten Mengen ([Benutzerverwaltung 3.2](benutzerverwaltung.md)).
 
 ### 6.3 Abgrenzung
 

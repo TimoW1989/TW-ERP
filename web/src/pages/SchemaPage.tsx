@@ -97,19 +97,21 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
   }, [id, vorlage, uebernehmen])
 
   const neu = id === null
+  const satzSichtbar = darf('kalkulation.details.sehen')
   const bearbeitbar = darfAendern && !nurAnzeigen && (neu || schema?.status === 'Entwurf')
   const freigeben = useUngesichert(bearbeitbar && !laedt && stand !== null && formularstand([kennung, bezeichnung, zeilen]) !== stand)
   const umgewandelt = useMemo(() => zeilenZuVorgaben(zeilen), [zeilen])
 
   // Probe: fachliche Prüfung und Rechnung mit dem Beispielteil, sobald sich etwas ändert.
+  // Sie nennt Preise und braucht deshalb die Sicht auf Kosten.
   useEffect(() => {
-    if (laedt || Object.keys(umgewandelt.fehler).length > 0) return
+    if (!satzSichtbar || laedt || Object.keys(umgewandelt.fehler).length > 0) return
     const ctrl = new AbortController()
     const timer = window.setTimeout(() => {
       probeSchema({ kennung: kennung || 'NEU', bezeichnung, zeilen: umgewandelt.zeilen }, ctrl.signal).then(setProbe, () => undefined)
     }, DEBOUNCE_MS)
     return () => { window.clearTimeout(timer); ctrl.abort() }
-  }, [laedt, kennung, bezeichnung, umgewandelt])
+  }, [satzSichtbar, laedt, kennung, bezeichnung, umgewandelt])
 
   const je = useMemo(() => ({ ...fehlerJeFeld(probe?.fehler ?? []), ...serverfehler, ...umgewandelt.fehler }), [probe, serverfehler, umgewandelt])
 
@@ -173,7 +175,6 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
   const tcode = neu ? 'KS01' : bearbeitbar || (darfAendern && !nurAnzeigen) ? 'KS02' : 'KS03'
   useObjektname(schema ? `${schema.kennung} ${schema.schemaVersion}` : null)
   const namen = useMemo(() => protokollnamen({ zeilen: umgewandelt.zeilen }), [umgewandelt])
-  const satzSichtbar = darf('kalkulation.details.sehen')
 
   return (
     <div className="tw-objpage tw-objpage-schema">
@@ -241,7 +242,7 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
         </div>
 
         <div className="tw-col-side">
-          <Card title="Prüfung" id="card-ks-pruefung">
+          {satzSichtbar ? <Card title="Prüfung" id="card-ks-pruefung">
             {probe === null ? <p className="tw-muted">{laedt ? 'Schema wird geladen …' : 'Wird geprüft …'}</p> : probe.fehler.length === 0 && Object.keys(umgewandelt.fehler).length === 0 ? (
               <MessageStrip tone="positive" title="Schema ist gültig.">Keine Zyklen, jede Kostenart genau einmal, Herstellkosten und Verkaufspreis eindeutig.</MessageStrip>
             ) : (
@@ -249,7 +250,7 @@ export function SchemaPage({ id, vorlage, nurAnzeigen, onOpen }: { id: string | 
                 {[...probe.fehler.map((x) => x.meldung), ...Object.values(umgewandelt.fehler)].map((m) => <li key={m}>{m}</li>)}
               </ul>
             )}
-          </Card>
+          </Card> : null}
           {satzSichtbar ? (
             <Card title="Probe mit Beispielteil" id="card-ks-probe">
               {probe?.ergebnis ? (

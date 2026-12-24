@@ -119,12 +119,12 @@ export interface Kalkulation {
   herstellkostenJeStueck?: number
   selbstkosten?: number
   /** Verkaufspreis der Staffelmenge, ungerundet. */
-  verkaufspreisExakt: number
+  verkaufspreisExakt?: number
   /** Belegwert: Preis je Preiseinheit auf Cent. */
   preisJePreiseinheit: number
   /** Positionswert = Preis je PE × Menge / PE auf Cent. */
   positionswert: number
-  rundungPreiseinheit: number
+  rundungPreiseinheit?: number
   preiseinheitVorschlag: number | null
   einmalkostenSeparat: EinmalkostenAusweis[]
   einmalkostenSeparatSumme: number
@@ -172,7 +172,7 @@ export interface Staffelpreis {
   preiseinheit: number
   preisJePreiseinheit: number
   positionswert: number
-  verkaufspreisExakt: number
+  verkaufspreisExakt?: number
   /** Selbstkosten je Preiseinheit; nur mit kalkulation.preisgrenze.sehen. */
   preisgrenze?: number | null
 }
@@ -628,7 +628,7 @@ export interface KalkulationUebersicht {
   bezeichnung: string
   losgroesse: number
   herstellkostenJeStueck?: number
-  verkaufspreisJeStueck: number
+  verkaufspreisJeStueck?: number
   preiseinheit: number
   preisJePreiseinheit: number
   positionswert: number
@@ -700,7 +700,7 @@ export interface Schnappschuss {
   preiseinheit: number
   schema?: SchemaZeile[]
   herstellkostenJeStueck?: number
-  verkaufspreisJeStueck: number
+  verkaufspreisJeStueck?: number
   preisJePreiseinheit: number
   positionswert: number
   ergebnis?: Kalkulation | null

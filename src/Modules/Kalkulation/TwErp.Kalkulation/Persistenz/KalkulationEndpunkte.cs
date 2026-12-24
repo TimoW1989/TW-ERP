@@ -157,7 +157,7 @@ internal static class KalkulationEndpunkte
         gespeichert.MapAnfragen();
         // Änderungen am Einzelsatz: wer die Kalkulation sehen darf; Sätze/Zuschläge nur mit details.sehen.
         gespeichert.MapGet("/{id:guid}/aenderungen", Aenderungen).Berechtigung(KalkulationBerechtigungen.Sehen);
-        // Staffel einer gesicherten Kalkulation: auch ohne Sätze im Browser (Vertrieb); Herstellkosten filtert der Feldfilter.
+        // Staffel einer gesicherten Kalkulation: auch ohne Sätze im Browser (Vertrieb), dann nur im Bereich ihrer Mengen; Kosten filtert der Feldfilter.
         gespeichert.MapGet("/{id:guid}/staffel", Staffel).Berechtigung(KalkulationBerechtigungen.Sehen);
     }
 
@@ -571,7 +571,7 @@ internal static class KalkulationEndpunkte
         return Results.NoContent();
     }
 
-    private static async Task<IResult> Staffel(Guid id, [FromQuery] int[] losgroessen, KalkulationDbContext db, CancellationToken ct)
+    private static async Task<IResult> Staffel(Guid id, [FromQuery] int[] losgroessen, KalkulationDbContext db, IBerechtigungen rechte, CancellationToken ct)
     {
         var eintrag = await Laden(db, id, ct);
         if (eintrag is null)
@@ -581,6 +581,10 @@ internal static class KalkulationEndpunkte
         try
         {
             var auftrag = eintrag.ZuAuftrag();
+            if (!await rechte.HatAsync(KalkulationBerechtigungen.Details, ct) && Staffelregeln.PruefeAnsicht(auftrag.Losgroesse, auftrag.Staffelmengen, losgroessen) is { } grund)
+            {
+                return Results.Problem(title: "Menge nicht verfügbar", detail: grund, statusCode: StatusCodes.Status400BadRequest);
+            }
             var schema = await Schemabestand.LadenAsync(db, auftrag.Schema!, ct);
             return Results.Ok(Kalkulationsrechnung.Staffel(auftrag, losgroessen, schema?.ZuSchema()));
         }

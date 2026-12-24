@@ -160,8 +160,8 @@ public sealed class KalkulationAltbestandDatenbankTests(DatenbankFixture db) : I
         // Vertrieb sieht den Belegwert des Schnappschusses, nicht dessen Schema und Herstellkosten.
         using var vertrieb = neustart.Als(Systemrollen.Vertrieb, "900");
         var gefiltert = (await Json(await vertrieb.GetAsync(U($"/api/kalkulation/{id}")))).GetProperty("schnappschuss");
-        Assert.False(gefiltert.TryGetProperty("schema", out _) || gefiltert.TryGetProperty("herstellkostenJeStueck", out _));
-        Assert.Equal(202.36m, gefiltert.GetProperty("verkaufspreisJeStueck").GetDecimal());
+        Assert.False(gefiltert.TryGetProperty("schema", out _) || gefiltert.TryGetProperty("herstellkostenJeStueck", out _) || gefiltert.TryGetProperty("verkaufspreisJeStueck", out _));
+        Assert.Equal(202.36m, gefiltert.GetProperty("preisJePreiseinheit").GetDecimal());
 
         // Migration M5: alle Kalkulationen auf STANDARD 1, Mandanten mit Standardschema, Zuschläge = Vorgaben → keine Übersteuerung.
         Assert.Equal(anzahl, await Zaehle(q, """select count(*) from "{q}kalkulation".kalkulation where schema_kennung = 'STANDARD' and schema_version = 1 and saetze = '[]'::jsonb"""));

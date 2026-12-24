@@ -116,7 +116,7 @@ public sealed class KalkulationVersionenDatenbankTests(DatenbankFixture db) : IC
         await Get(vertrieb, $"{K}/richtpreise", HttpStatusCode.Forbidden);
         await Get(vertrieb, "/api/preise/einsatz", HttpStatusCode.Forbidden);
         // Der Vertrieb kann den Materialpreis auch nicht über eine Proberechnung erfragen.
-        await Post(vertrieb, $"{K}/berechnen", Gleitleiste(artikel), HttpStatusCode.BadRequest);
+        await Post(vertrieb, $"{K}/berechnen", Gleitleiste(artikel), HttpStatusCode.Forbidden);
         await Post(vertrieb, $"{K}/materialpreise", new { positionen = Gleitleiste(artikel).Materialpositionen }, HttpStatusCode.Forbidden);
     }
 

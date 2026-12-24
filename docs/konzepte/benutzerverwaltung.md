@@ -54,16 +54,16 @@ A = Administrator, K = Kalkulator, AV = Arbeitsvorbereitung, V = Vertrieb, W = W
 
 | Schlüssel | Deckt ab | A | K | AV | V | W | L |
 |---|---|---|---|---|---|---|---|
-| `kalkulation.kalkulation.sehen` | Liste, Lesen, `/berechnen`, `/staffel`, `/beispiel*`, `/detail/stamm`, `/detail/elementtypen`, `/detail/berechnen`, Detail lesen, `/arbeitsplaetze` | x | x | x | x |  | x |
+| `kalkulation.kalkulation.sehen` | Liste, Lesen, `/{id}/staffel` (ohne `details.sehen` nur im Bereich der gesicherten Mengen, 3.2), `/beispiel*`, `/detail/stamm`, `/detail/elementtypen`, `/detail/berechnen`, Detail lesen, `/arbeitsplaetze` | x | x | x | x |  | x |
 | `kalkulation.kalkulation.anlegen` / `.aendern` | POST / PUT (auch Detail speichern); setzen `sehen` und `details.sehen` voraus | x | x | x |  |  |  |
 | `kalkulation.kalkulation.loeschen` | DELETE; setzt `sehen` und `details.sehen` voraus | x | x |  |  |  |  |
 | `kalkulation.zuschlaege.aendern` | Zuschläge und Gewinn: abweichende Sätze je Schemazeile, Schemawechsel einer gesicherten Kalkulation; prüfen POST/PUT selbst je nach Inhalt (sonst 403, nichts gesichert); setzt `sehen` und `details.sehen` voraus | x | x |  |  |  |  |
-| `kalkulation.details.sehen` (Feld) | Stundensätze, Zuschlagssätze, Gewinn, Schemazeilen, Material-/Fertigungs-/Herstell-/Selbstkosten, Kosten je Arbeitsgang, Freitext „Material (Rechenweg)“, Dokumente an der Kalkulation | x | x | x |  |  |  |
+| `kalkulation.details.sehen` (Feld) | Rechnen mit freien Eingaben (`/berechnen`, `/staffel`, `/schemata/probe`), ungerundete Preise, Stundensätze, Zuschlagssätze, Gewinn, Schemazeilen, Material-/Fertigungs-/Herstell-/Selbstkosten, Kosten je Arbeitsgang, Freitext „Material (Rechenweg)“, Dokumente an der Kalkulation | x | x | x |  |  |  |
 | `dms.dokument.sehen` / `.ablegen` / `.entfernen` (`sehen`: AmTerminal) | Dokumente, immer zusammen mit dem Recht am Objekt: am Zeichnungsindex das Artikelrecht, an der Kalkulation `kalkulation.details.sehen` | x | x | x | x / x / – | sehen | sehen |
 | `vorgang.aufgabe.sehen` / `.bearbeiten` | Meine Aufgaben (SBWP) / annehmen, weitergeben, zurückstellen, erledigen | x | x | x | x |  |  |
 | `kalkulation.schnittwerte.sehen` / `.aendern` | Schnittwerte lesen / ändern, Richtwerte übernehmen | x | x | x / x |  |  | x / – |
 | `kalkulation.vorlagen.sehen` / `.aendern` | Bausteinbibliothek lesen / anlegen, löschen | x | x | x / – |  |  | x / – |
-| `kalkulation.schema.sehen` / `.aendern` | Kalkulationsschemata lesen, Proberechnung (KS02/KS03) / anlegen, Entwurf ändern, aktivieren, neue Version, Vorgabe (KS01); `.aendern` setzt `details.sehen` voraus | x | x |  |  |  | x / – |
+| `kalkulation.schema.sehen` / `.aendern` | Kalkulationsschemata lesen, mit `details.sehen` auch Proberechnung (KS02/KS03) / anlegen, Entwurf ändern, aktivieren, neue Version, Vorgabe (KS01); `.aendern` setzt `details.sehen` voraus | x | x |  |  |  | x / – |
 | `kalkulation.verschnitt.rechnen` | Verschnittplan (KA31): Lagerplatten eines Werkstoffs lesen, rechnen, drucken; ohne Preise und Sätze | x | x | x | x |  |  |
 | `ressourcen.arbeitsplatz.sehen` | Liste, Lesen, Kapazität (AmTerminal) | x | x | x |  | x | x |
 | `ressourcen.arbeitsplatz.anlegen` / `.aendern` / `.loeschen` | POST / PUT / DELETE | x |  | x |  |  |  |
@@ -221,6 +221,17 @@ anonymen Endpunkte ist im Test fest hinterlegt (Abschnitt 6).
   genannten JSON-Eigenschaften in jeder Tiefe aus Antworten unter `/api/<modul>` entfernt. Zu `details.sehen` zählen
   auch die Kosteneingaben (Materialeinzelkosten, Sondereinzelkosten, Fremdleistungspreis, Stammsatz im Abgleich) und seit
   R1 der Freitext „Material (Rechenweg)“, auch in älteren Zeilen des Änderungsprotokolls (Migration).
+
+- **Kein Rückschluss (24.12.2026):** Ein gefiltertes Feld nützt nichts, wenn sich sein Wert aus einer anderen Antwort ausrechnen
+  lässt. Preise zu frei gewählten Kosten oder Schemazeilen gibt es deshalb nur mit `details.sehen`. Wer es nicht hat, bekommt
+  Preise nur zu gesicherten Kalkulationen, immer auf Cent gerundet; `verkaufspreisExakt`, `verkaufspreisJeStueck` und
+  `rundungPreiseinheit` sind Kostenfelder. Ein neuer Endpunkt der Kalkulation, der ohne Sicht auf Kosten Eingaben annimmt, muss in
+  `RueckschlussHostTests` eingetragen werden, sonst scheitert der Test.
+- **Was bleibt:** Wer Preise für mehrere Mengen sieht, kann abschätzen, welcher Teil je Los und welcher je Stück anfällt. Das ist mit
+  Staffelpreisen untrennbar verbunden und steht auch in jedem Angebot. Es verrät weder Sätze noch Zuschläge noch Herstellkosten, denn
+  beide Teile enthalten sie schon. Andere Mengen einer gesicherten Kalkulation braucht der Vertrieb im Gespräch mit dem Kunden; ohne `details.sehen` sind
+  es höchstens zehn auf einmal, vom Zehntel der kleinsten bis zum Zehnfachen der größten gesicherten Menge. Außerhalb passen
+  Rohteil, Rüsten und Einkauf ohnehin nicht mehr, dann rechnet der Kalkulator.
 
 ### 3.3 Oberfläche
 

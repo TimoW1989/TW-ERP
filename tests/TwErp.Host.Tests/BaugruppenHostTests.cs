@@ -57,7 +57,7 @@ public sealed class BaugruppenHostTests(OhneDatenbankFactory factory) : IClassFi
     }
 
     [Fact]
-    public async Task Baugruppe_rechnet_live_und_verbirgt_die_Kosten_der_Teile_ohne_Recht()
+    public async Task Baugruppe_rechnet_live_nur_mit_Sicht_auf_Kosten()
     {
         using var c = factory.Als(Systemrollen.Kalkulator);
         var (status, text) = await Post(c, $"{K}/berechnen", Gestell());
@@ -67,9 +67,7 @@ public sealed class BaugruppenHostTests(OhneDatenbankFactory factory) : IClassFi
         Assert.Equal((20, 136.40m), (teil.GetProperty("bedarf").GetInt32(), Math.Round(teil.GetProperty("herstellkosten").GetDecimal(), 4)));
 
         using var lesen = factory.Als(Systemrollen.NurLesen);
-        var ohne = JsonDocument.Parse((await Post(lesen, $"{K}/berechnen", Gestell())).Text).RootElement.GetProperty("unterteile")[0];
-        Assert.Equal(20, ohne.GetProperty("bedarf").GetInt32());
-        Assert.DoesNotContain(ohne.EnumerateObject(), p => p.Name.Contains("kosten", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(lesen, $"{K}/berechnen", Gestell())).Status);
     }
 
     [Fact]

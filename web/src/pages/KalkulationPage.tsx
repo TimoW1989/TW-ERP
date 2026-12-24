@@ -182,6 +182,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, a
   const [rechenfehler, setRechenfehler] = useState<string | null>(null)
   /** Nur Anzeige: andere Mengen ansehen, ohne sie zu sichern; null = die gesicherte Staffel. */
   const [ansichtText, setAnsichtText] = useState<string | null>(null)
+  const [ansichtFehler, setAnsichtFehler] = useState<string | null>(null)
   const [staffel, setStaffel] = useState<Staffelpreis[] | null>(null)
   const [sichert, setSichert] = useState(false)
   /** Zahl der Dokumente für den Sprung im Kopf; null, solange unbekannt oder ohne Recht. */
@@ -475,8 +476,13 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, a
   useEffect(() => {
     if (!nurLesen || !gespeichertId || staffelLose.length === 0 || ausSchnappschuss) return
     const ctrl = new AbortController()
-    getKalkulationStaffel(gespeichertId, staffelLose, ctrl.signal).then(setStaffel, () => undefined)
-    return () => ctrl.abort()
+    const timer = window.setTimeout(() => {
+      getKalkulationStaffel(gespeichertId, staffelLose, ctrl.signal).then(setStaffel, (e: unknown) => { if (!ctrl.signal.aborted) setAnsichtFehler(fehlertext(e)) })
+    }, DEBOUNCE_MS)
+    return () => {
+      window.clearTimeout(timer)
+      ctrl.abort()
+    }
   }, [nurLesen, gespeichertId, staffelLose, ausSchnappschuss])
   const ladeAenderungen = useCallback((signal: AbortSignal) => getKalkulationAenderungen(gespeichertId ?? '', signal), [gespeichertId])
 
@@ -1069,7 +1075,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, a
             losgroesse={aktuell?.losgroesse ?? null}
             preiseinheit={pe}
             details={details}
-            ansicht={nurLesen ? { text: ansichtText ?? staffelLose.join(' '), onText: setAnsichtText } : null}
+            ansicht={nurLesen ? { text: ansichtText ?? staffelLose.join(' '), fehler: ansichtFehler, onText: (text) => { setAnsichtFehler(null); setAnsichtText(text) } } : null}
           />
           {gespeichert && (gespeichert.fassung.versionen.length > 1 || status !== 'InArbeit') ? <Versionskarte nummer={gespeichert.nummer} fassung={gespeichert.fassung} /> : null}
           {gespeichert?.verwendetIn && gespeichert.verwendetIn.length > 0 ? <Verwendungskarte verwendung={gespeichert.verwendetIn} /> : null}

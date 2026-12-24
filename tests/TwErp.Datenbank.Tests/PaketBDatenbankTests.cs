@@ -111,11 +111,9 @@ public sealed class PaketBDatenbankTests(DatenbankFixture db) : IClassFixture<Da
         Assert.Null(k["auftrag"]!["arbeitsgaenge"]![0]!["lohnsatzEuro"]);
         Assert.NotNull(k["ergebnis"]!["positionswert"]);
 
-        // Auch die Rechen-Endpunkte (POST) filtern; der Kalkulator sieht alles.
+        // Freie Kosten rechnen nur mit Sicht auf die Kosten (RueckschlussHostTests).
         var auftrag = await (await db.Client().GetAsync(U("/api/kalkulation/beispiel/auftrag"))).Content.ReadFromJsonAsync<JsonNode>();
-        var gerechnet = await Json(await vertrieb.PostAsJsonAsync(U("/api/kalkulation/berechnen"), auftrag));
-        Assert.NotNull(gerechnet["preisJePreiseinheit"]);
-        Assert.Null(gerechnet["selbstkosten"]);
+        Assert.Equal(HttpStatusCode.Forbidden, (await vertrieb.PostAsJsonAsync(U("/api/kalkulation/berechnen"), auftrag)).StatusCode);
         using var kalkulator = db.Factory.Als(Systemrollen.Kalkulator);
         Assert.NotNull((await Json(await kalkulator.PostAsJsonAsync(U("/api/kalkulation/berechnen"), auftrag)))["selbstkosten"]);
 

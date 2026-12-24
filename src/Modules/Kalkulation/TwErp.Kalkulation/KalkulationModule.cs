@@ -115,16 +115,17 @@ public sealed class KalkulationModule : IModule
         var api = endpoints.MapGroup("/api/kalkulation").WithTags("Kalkulation");
 
         // Sätze, Zuschläge, Gewinn und Kosten entfernt der Feldfilter ohne details.sehen (KalkulationBerechtigungen.Details).
+        // Preise zu freien Eingaben gibt es nur mit Sicht auf die Kosten; wer sie nicht sieht, fragt die gesicherte Kalkulation (/{id}/staffel).
         // Das Schema kommt aus dem Auftrag (Kennung, Version) bzw. der Vorgabe des Mandanten; ohne Datenbank STANDARD 1.
         api.MapPost("/berechnen", async (Kalkulationsauftrag auftrag, HttpContext http, CancellationToken ct) =>
             await MitSchema(http, auftrag, Kalkulationsrechnung.Berechne, ct))
-            .Berechtigung(KalkulationBerechtigungen.Sehen);
+            .Berechtigung(KalkulationBerechtigungen.Sehen).Berechtigung(KalkulationBerechtigungen.Details);
 
         // Losgrößen kommen aus der Abfrage (?losgroessen=1&losgroessen=10), der Auftrag aus dem Body;
         // zwei Body-Parameter kann Minimal API nicht binden.
         api.MapPost("/staffel", async (Kalkulationsauftrag auftrag, [FromQuery] int[] losgroessen, HttpContext http, CancellationToken ct) =>
             await MitSchema(http, auftrag, (a, schema) => Kalkulationsrechnung.Staffel(a, losgroessen, schema), ct))
-            .Berechtigung(KalkulationBerechtigungen.Sehen);
+            .Berechtigung(KalkulationBerechtigungen.Sehen).Berechtigung(KalkulationBerechtigungen.Details);
 
         // Rechenhilfe: Oberfläche des Teils aus seinen Maßen.
         api.MapPost("/oberflaeche", (Teilmasse masse) => Results.Ok(Oberflaechenrechnung.Berechne(masse))).Berechtigung(KalkulationBerechtigungen.Sehen);
@@ -225,7 +226,7 @@ public static class KalkulationBerechtigungen
 
     /// <summary>
     /// JSON-Felder, die nur mit <see cref="Details"/> ausgegeben werden (Feldfilter, in jeder Tiefe). Sichtbar bleiben
-    /// Belegwerte: Preis je Preiseinheit, Positionswert, Verkaufspreis, Angebotswert separater Einmalkosten.
+    /// Belegwerte: Preis je Preiseinheit, Positionswert, Angebotswert separater Einmalkosten. Ungerundete Verkaufspreise zählen zu den Kosten.
     /// </summary>
     public static IReadOnlyList<string> DetailFelder { get; } =
     [
@@ -242,11 +243,13 @@ public static class KalkulationBerechtigungen
         "materialHinweis",
         // Altwerte (KA13).
         "richtpreisEuro",
+        // Ungerundet, dazu die Rundung als Umweg zum selben Wert.
+        "verkaufspreisExakt", "verkaufspreisJeStueck", "rundungPreiseinheit",
     ];
 
     public static IReadOnlyList<Berechtigung> Alle { get; } =
     [
-        new(Sehen, "Kalkulationen anzeigen und rechnen", Kalkulationen),
+        new(Sehen, "Kalkulationen anzeigen", Kalkulationen),
         new(AnfrageSehen, "Anfragen anzeigen", "Anfragen", Voraussetzt: [Sehen]),
         new(AnfrageAendern, "Anfragen anlegen, Positionen erfassen, zuweisen, antworten, abschließen", "Anfragen", Voraussetzt: [AnfrageSehen]),
         new(Anlegen, "Kalkulationen anlegen", Kalkulationen, Voraussetzt: [Sehen, Details]),

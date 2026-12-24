@@ -97,6 +97,13 @@ In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtur
 | Schichtmodell aus einfacher Eingabe (gleiche Schichten an gewählten Tagen) | `kalender.test.ts` („Schichten“) |
 | Barrierefreiheit Hell/Dunkel, Aussehen | `e2e/a11y.spec.ts`, `e2e/visual/arbeitsplaetze.visual.ts` |
 
+## Akzeptanzkriterien Kosten ohne Rückschluss (Welle 11)
+
+| Kriterium | Test |
+| --- | --- |
+| Rolle × rechnender Endpunkt; Rechnen mit freien Kosten oder freiem Schema nur mit `details.sehen`; jeder Endpunkt, der ohne dieses Recht Eingaben annimmt, ist einzeln entschieden | `RueckschlussHostTests` |
+| Ohne `details.sehen` kein Betrag mit mehr als zwei Nachkommastellen in Kalkulation, Liste, Protokoll, Anfrage und Staffel; andere Mengen nur im Bereich der gesicherten | `RueckschlussDatenbankTests`, `e2e/berechtigungen.spec.ts` |
+
 ## Akzeptanzkriterien Betriebsmittel und Energie (Kern-Datenmodell Paket B2)
 
 | Kriterium | Test |

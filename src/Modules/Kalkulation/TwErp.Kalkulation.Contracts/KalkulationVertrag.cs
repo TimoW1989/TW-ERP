@@ -34,6 +34,7 @@ public sealed record KalkulierteStaffel(
     [property: Feldrecht(KalkulationFeldrechte.Preisgrenze)] decimal? Preisgrenze)
 {
     /// <summary>Verkaufspreis der ganzen Staffelmenge, ungerundet: Grundlage für einen Beleg mit anderer Preiseinheit, ohne einen gerundeten Preis noch einmal zu runden.</summary>
+    [Feldrecht(KalkulationFeldrechte.Details)]
     public decimal VerkaufspreisUngerundet { get; init; }
 }
 
