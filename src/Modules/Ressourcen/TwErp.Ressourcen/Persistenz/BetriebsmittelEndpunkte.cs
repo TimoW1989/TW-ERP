@@ -180,6 +180,8 @@ internal static class BetriebsmittelEndpunkte
             Standort = T(e.Standort),
             StandmengeEinheit = e.StandmengeWert is null ? null : Einheiten.Finde(e.StandmengeEinheit)?.Kennung ?? T(e.StandmengeEinheit),
             Bemerkung = T(e.Bemerkung),
+            FormatLaengeMm = e.Art == nameof(Betriebsmittelart.Pressform) ? e.FormatLaengeMm : null,
+            FormatBreiteMm = e.Art == nameof(Betriebsmittelart.Pressform) ? e.FormatBreiteMm : null,
         };
     }
 
@@ -193,7 +195,7 @@ internal static class BetriebsmittelEndpunkte
     private static async Task<IResult?> PruefeAsync(RessourcenDbContext db, BetriebsmittelEingabe e, BetriebsmittelEintrag? vorhanden, string? kunde, CancellationToken ct)
     {
         var fehler = Betriebsmittelregeln.Pruefe(new Betriebsmittelwerte(e.Nummer, e.Bezeichnung, e.Art, e.Status, e.Eigentum, e.Kunde, e.Kundenkennzeichnung,
-            e.Standort, e.FaelligAm, e.StandmengeWert, e.StandmengeEinheit, e.AnschaffungswertEuro, e.Bemerkung));
+            e.Standort, e.FaelligAm, e.StandmengeWert, e.StandmengeEinheit, e.AnschaffungswertEuro, e.Bemerkung, e.FormatLaengeMm, e.FormatBreiteMm));
         if (kunde is not null)
         {
             fehler["kunde"] = kunde;
@@ -209,6 +211,10 @@ internal static class BetriebsmittelEndpunkte
         if (e.Arbeitsplatz is { } platz && !await db.Arbeitsplaetze.AnyAsync(a => a.Nummer == platz, ct))
         {
             fehler["arbeitsplatz"] = $"Den Arbeitsplatz {platz} gibt es für diesen Mandanten nicht.";
+        }
+        else if (e.Arbeitsplatz is { } presse && e.Art == nameof(Betriebsmittelart.Pressform) && !(await Pressenstamm.PressenAsync(db, ct)).Any(p => p.Nummer == presse))
+        {
+            fehler["arbeitsplatz"] = $"Eine Pressform gehört zu einer Presse. Der Arbeitsplatz {presse} hat die Technologie Plattenpressen nicht.";
         }
         return fehler.Count > 0 ? Antworten.Ungueltig(Was, fehler) : null;
     }
@@ -232,6 +238,8 @@ internal static class BetriebsmittelEndpunkte
         b.StandmengeEinheit = e.StandmengeEinheit;
         b.AnschaffungswertEuro = e.AnschaffungswertEuro;
         b.Bemerkung = e.Bemerkung;
+        b.FormatLaengeMm = e.FormatLaengeMm;
+        b.FormatBreiteMm = e.FormatBreiteMm;
         b.GeaendertAm = jetzt;
     }
 
@@ -245,7 +253,7 @@ internal static class BetriebsmittelEndpunkte
         var frist = Betriebsmittelregeln.Frist(b.FaelligAm, heute);
         return new BetriebsmittelInfo(b.Nummer, b.Bezeichnung, art, status, Enum.Parse<Eigentum>(b.Eigentum), b.Kunde, b.Kundenkennzeichnung,
             b.ArbeitsplatzNummer, b.Standort, b.FaelligAm, frist, Betriebsmittelregeln.Einsetzbar(art, status, frist),
-            b.StandmengeWert is { } w ? new Menge(w, b.StandmengeEinheit!) : null);
+            b.StandmengeWert is { } w ? new Menge(w, b.StandmengeEinheit!) : null, b.FormatLaengeMm, b.FormatBreiteMm);
     }
 
     private static BetriebsmittelAusgabe Ausgabe(BetriebsmittelEintrag b, IReadOnlyDictionary<string, string> plaetze)
@@ -255,7 +263,7 @@ internal static class BetriebsmittelEndpunkte
             b.Eigentum, b.Kunde, b.Kundenkennzeichnung, b.ArbeitsplatzNummer,
             b.ArbeitsplatzNummer is { } p ? plaetze.GetValueOrDefault(p) : null,
             b.Standort, b.FaelligAm, i.Frist.ToString(), i.Einsetzbar, b.StandmengeWert, b.StandmengeEinheit,
-            b.StandmengeEinheit is { } e ? Einheiten.Anzeige(e) : null, b.AnschaffungswertEuro, b.Bemerkung, b.Version, b.GeaendertAm, b.Partner);
+            b.StandmengeEinheit is { } e ? Einheiten.Anzeige(e) : null, b.AnschaffungswertEuro, b.Bemerkung, b.Version, b.GeaendertAm, b.Partner, b.FormatLaengeMm, b.FormatBreiteMm);
     }
 }
 

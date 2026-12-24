@@ -76,6 +76,7 @@ import { VerwendungsnachweisPage } from './pages/VerwendungsnachweisPage'
 import { BetriebsmittellistePage } from './pages/BetriebsmittellistePage'
 import { BetriebsmittelPage } from './pages/BetriebsmittelPage'
 import { EnergiepreisePage } from './pages/EnergiepreisePage'
+import { PresszeitenPage } from './pages/PresszeitenPage'
 import { ArtikellistePage } from './pages/ArtikellistePage'
 import { ArtikelAnlegenPage } from './pages/ArtikelAnlegenPage'
 import { ArtikelPage } from './pages/ArtikelPage'
@@ -444,6 +445,7 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'betriebsmittel': return <BetriebsmittelPage key={route.nurAnzeigen ? 'bm-anzeigen' : 'bm'} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'betriebsmittel-anlegen': return <BetriebsmittelPage key="bm" nummer={null} vorlage={route.vorlage} onOpen={navigate} />
     case 'energiepreise': return <EnergiepreisePage />
+    case 'presszeiten': return <PresszeitenPage />
     case 'verwendung': return <VerwendungsnachweisPage nummer={route.nummer} onOpen={navigate} />
     case 'preislisten': return <PreislistenPage key={route.nurAnzeigen ? 'vk13' : 'vk12'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'preisliste': return <PreislistePage key={`${route.nummer}/${route.version ?? ''}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} version={route.version} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />

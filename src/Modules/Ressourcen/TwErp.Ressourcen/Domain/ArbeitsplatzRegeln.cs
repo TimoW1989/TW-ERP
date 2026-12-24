@@ -32,7 +32,10 @@ public sealed record Arbeitsplatzwerte(
     int? SaegeTeilMinMm = null,
     int? SaegeSchnittstufen = null,
     int? SaegePlattenmasseKg = null,
-    decimal? HobelSpanMm = null);
+    decimal? HobelSpanMm = null,
+    int? PressEtagen = null,
+    decimal? PressDickeVonMm = null,
+    decimal? PressDickeBisMm = null);
 
 /// <summary>Formale Regeln für Arbeitsplätze und Arbeitsplatzgruppen. Meldungen nennen das Feld und was zu tun ist.</summary>
 public static partial class ArbeitsplatzRegeln
@@ -54,6 +57,8 @@ public static partial class ArbeitsplatzRegeln
     public const int MaxArbeitsraumMm = 50_000;
     public const int MaxSchnittstufen = 5;
     public const decimal MaxHobelSpanMm = 20m;
+    public const int MaxPressEtagen = 50;
+    public const decimal MaxPressDickeMm = 1_000m;
 
     /// <summary>Prüft die Werte; Schlüssel sind die JSON-Feldnamen (camelCase), leer = gültig.</summary>
     public static Dictionary<string, string> Pruefe(Arbeitsplatzwerte w)
@@ -160,6 +165,22 @@ public static partial class ArbeitsplatzRegeln
         Vorgabe("kalibrierfaktor", w.Kalibrierfaktor, MinKalibrierfaktor, MaxKalibrierfaktor, 2, "Der Kalibrierfaktor muss zwischen 0,5 und 2,0 liegen (zwei Nachkommastellen) oder leer bleiben (= 1,0).");
 
         Vorgabe("hobelSpanMm", w.HobelSpanMm, 0.1m, MaxHobelSpanMm, 1, "Der größte Span je Durchgang muss zwischen 0,1 und 20 mm liegen (eine Nachkommastelle) oder leer bleiben.");
+
+        // Presse: Der Dickenbereich gilt für die Rohdicke und wirkt nur vollständig, eine halbe Angabe ließe sich nicht prüfen.
+        if (w.PressEtagen is < 1 or > MaxPressEtagen)
+        {
+            fehler["pressEtagen"] = $"Die Etagen müssen zwischen 1 und {MaxPressEtagen} liegen (oder leer bleiben).";
+        }
+        Vorgabe("pressDickeVonMm", w.PressDickeVonMm, 0.1m, MaxPressDickeMm, 1, "Die dünnste Rohplatte muss zwischen 0,1 und 1.000 mm liegen (eine Nachkommastelle) oder leer bleiben.");
+        Vorgabe("pressDickeBisMm", w.PressDickeBisMm, 0.1m, MaxPressDickeMm, 1, "Die dickste Rohplatte muss zwischen 0,1 und 1.000 mm liegen (eine Nachkommastelle) oder leer bleiben.");
+        if (w.PressDickeVonMm is null != w.PressDickeBisMm is null)
+        {
+            fehler.TryAdd(w.PressDickeVonMm is null ? "pressDickeVonMm" : "pressDickeBisMm", "Zum Dickenbereich gehören beide Werte, von und bis.");
+        }
+        else if (w.PressDickeVonMm > w.PressDickeBisMm)
+        {
+            fehler.TryAdd("pressDickeBisMm", "Die dickste Rohplatte darf nicht dünner sein als die dünnste.");
+        }
 
         return fehler;
     }

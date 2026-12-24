@@ -57,6 +57,16 @@ public class BetriebsmittelregelnTests
     }
 
     [Fact]
+    public void Pressform_braucht_ihr_Format_andere_Arten_nicht()
+    {
+        var form = Gut() with { Art = "Pressform" };
+        Assert.Equal(["formatBreiteMm", "formatLaengeMm"], Betriebsmittelregeln.Pruefe(form).Keys.Order(StringComparer.Ordinal));
+        Assert.Empty(Betriebsmittelregeln.Pruefe(form with { FormatLaengeMm = 12_250, FormatBreiteMm = 2_080 }));
+        Assert.Equal(["formatBreiteMm", "formatLaengeMm"], Betriebsmittelregeln.Pruefe(form with { FormatLaengeMm = 50_001, FormatBreiteMm = 99 }).Keys.Order(StringComparer.Ordinal));
+        Assert.Empty(Betriebsmittelregeln.Pruefe(Gut() with { Art = "Form" }));
+    }
+
+    [Fact]
     public void Standmenge_braucht_eine_Einheit_und_einen_positiven_Wert()
     {
         Assert.Contains("standmengeEinheit", Betriebsmittelregeln.Pruefe(Gut() with { StandmengeWert = 10m }).Keys);

@@ -11,9 +11,12 @@ using TwErp.Ressourcen.Contracts;
 namespace TwErp.Kalkulation.Persistenz;
 
 /// <summary>Auswahl für den Kopf des Verschnittplans.</summary>
-public sealed record Verschnittstamm(Zuschnittvorgaben Vorgaben, IReadOnlyList<Verschnittwerkstoff> Werkstoffe, IReadOnlyList<Saegeangabe> Saegen);
+public sealed record Verschnittstamm(Zuschnittvorgaben Vorgaben, IReadOnlyList<Verschnittwerkstoff> Werkstoffe, IReadOnlyList<Saegeangabe> Saegen, IReadOnlyList<Pressformat> Pressformate);
 
 public sealed record Verschnittwerkstoff(string Nummer, string Bezeichnung);
+
+/// <summary>Format einer verfügbaren Pressform auf einer nicht gesperrten Presse; ohne Dickenbereich fehlt die Angabe an der Presse.</summary>
+public sealed record Pressformat(string Form, string Bezeichnung, int LaengeMm, int BreiteMm, string Presse, decimal? DickeVonMm, decimal? DickeBisMm);
 
 /// <summary>Verschnittplan (KA31) unter <c>/api/kalkulation/verschnitt</c>: liest Stammdaten, rechnet, speichert nichts.</summary>
 internal static class VerschnittEndpunkte
@@ -40,7 +43,8 @@ internal static class VerschnittEndpunkte
         return Results.Ok(new Verschnittstamm(
             await vorgaben.LesenAsync(ct),
             [.. (await werkstoffe.AlleAsync(ct)).Where(w => w.Art == Kunststoff && !w.Gesperrt).Select(w => new Verschnittwerkstoff(w.Nummer, w.Bezeichnung))],
-            await SaegenAsync(dienste, ct)));
+            await SaegenAsync(dienste, ct),
+            await PressformateAsync(dienste, ct)));
     }
 
     private static async Task<IResult> Platten(string? werkstoff, IServiceProvider dienste, CancellationToken ct) =>
@@ -91,6 +95,21 @@ internal static class VerschnittEndpunkte
     private static async Task<IReadOnlyList<Saegeangabe>> SaegenAsync(IServiceProvider dienste, CancellationToken ct) =>
         [.. (await MitTechnologieAsync(dienste, "saegen", ct)).Select(p => new Saegeangabe(p.Nummer, p.Bezeichnung, p.Saege?.SchnitthoeheMm, p.Saege?.PlattenmasseKg,
             new Verschnittgrenzen(p.Saege?.SchnittlaengeMm, p.Saege?.AnschlagMm, p.Saege?.TeilMinMm, p.Saege?.Schnittstufen), p.Saege is not null))];
+
+    /// <summary>Pressformate, die sich gerade pressen lassen, das größte zuerst.</summary>
+    private static async Task<IReadOnlyList<Pressformat>> PressformateAsync(IServiceProvider dienste, CancellationToken ct)
+    {
+        if (dienste.GetService<IBetriebsmittelAuskunft>() is not { } betriebsmittel)
+        {
+            return [];
+        }
+        var pressen = (await MitTechnologieAsync(dienste, "plattenpressen", ct)).ToDictionary(p => p.Nummer);
+        return [.. (await betriebsmittel.AlleAsync(Betriebsmittelart.Pressform, ct))
+            .Where(f => f is { Einsetzbar: true, Arbeitsplatz: not null, FormatLaengeMm: not null, FormatBreiteMm: not null } && pressen.ContainsKey(f.Arbeitsplatz))
+            .Select(f => new Pressformat(f.Nummer, f.Bezeichnung, f.FormatLaengeMm!.Value, f.FormatBreiteMm!.Value, pressen[f.Arbeitsplatz!].Bezeichnung,
+                pressen[f.Arbeitsplatz!].Presse?.DickeVonMm, pressen[f.Arbeitsplatz!].Presse?.DickeBisMm))
+            .OrderByDescending(f => (long)f.LaengeMm * f.BreiteMm).ThenBy(f => f.Form, StringComparer.Ordinal)];
+    }
 
     /// <summary>Größter Span der Hobelmaschine; bei mehreren der kleinste, damit die Zahl der Durchgänge auf jeder reicht.</summary>
     private static async Task<decimal?> HobelspanAsync(IServiceProvider dienste, CancellationToken ct) =>

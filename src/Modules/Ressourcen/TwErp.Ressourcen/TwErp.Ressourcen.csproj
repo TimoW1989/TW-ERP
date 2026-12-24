@@ -7,6 +7,8 @@
     <ProjectReference Include="..\TwErp.Ressourcen.Contracts\TwErp.Ressourcen.Contracts.csproj" />
     <!-- Aufgaben aus Automatiken (IAufgabenquelle, IAufgabenanstoss); wirkt nur, wenn das Modul Vorgang installiert ist. -->
     <ProjectReference Include="..\..\Vorgang\TwErp.Vorgang.Contracts\TwErp.Vorgang.Contracts.csproj" />
+    <!-- Werkstoffe und Hobelzugabe für Presszeiten (OP4P); wirkt nur, wenn das Modul Material installiert ist. -->
+    <ProjectReference Include="..\..\Material\TwErp.Material.Contracts\TwErp.Material.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

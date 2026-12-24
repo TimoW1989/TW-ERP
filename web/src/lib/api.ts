@@ -336,6 +336,10 @@ export interface ArbeitsplatzEingabe {
   saegeSchnittstufen?: number | null
   saegePlattenmasseKg?: number | null
   hobelSpanMm?: number | null
+  /** Plattenpresse: Platten je Zyklus und Bereich der Rohdicke, beide Grenzen einschließlich. */
+  pressEtagen?: number | null
+  pressDickeVonMm?: number | null
+  pressDickeBisMm?: number | null
   /** Vorgaben für die Detailkalkulation; leer = Standard (zv 10 %, 30 min, 5 min, 2 s, Faktor 1). */
   verteilzeitProzent?: number | null
   grundruestzeitMin?: number | null

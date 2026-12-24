@@ -27,6 +27,7 @@ const SEITEN: { name: string; hash: string; feld: (p: Page) => ReturnType<Page['
   { name: 'Folgecharge (MSC1)', hash: '/#/charge-anlegen/26-000013', feld: (p) => p.locator('#msc-menge'), vorher: (p) => expect(p.getByLabel('Eltern-Charge 1', { exact: true })).toHaveValue('26-000013') },
   { name: 'Betriebsmittel (CF02)', hash: '/#/betriebsmittel/BM-00001', feld: (p) => p.locator('#cf-bezeichnung'), geladen: /./ },
   { name: 'Energiepreise (OP4E)', hash: '/#/energiepreise', feld: (p) => p.locator('#op4e-energiepreisEuro') },
+  { name: 'Presszeiten (OP4P)', hash: '/#/presszeiten', feld: (p) => p.locator('#op4p-heizenMin') },
   { name: 'Mengeneinheiten (CUNI)', hash: '/#/einheiten', feld: (p) => p.getByRole('textbox', { name: 'Kennung' }) },
   { name: 'Schichtmodelle (OP4A)', hash: '/#/schichtmodelle', feld: (p) => p.locator('#e-name'), geladen: /1-Schicht/, vorher: (p) => p.getByRole('button', { name: 'Schichtmodell 1-Schicht bearbeiten' }).click() },
   { name: 'Betriebskalender (SCAL)', hash: '/#/betriebskalender', feld: (p) => p.locator('#kal-bezeichnung'), geladen: /Betriebsurlaub/ },

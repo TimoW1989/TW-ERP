@@ -217,6 +217,7 @@ internal sealed class RessourcenDemodaten(RessourcenDbContext db, INummernkreise
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         await db.Betriebsmittel.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Energiepreise.IgnoreQueryFilters().Where(e => e.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Presszeiten.IgnoreQueryFilters().Where(z => z.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         // Arbeitsplätze zuerst: sie verweisen auf Gruppen und Schichtmodelle (ON DELETE RESTRICT).
         await db.Arbeitsplaetze.IgnoreQueryFilters().Where(a => a.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Gruppen.IgnoreQueryFilters().Where(g => g.MandantNummer == mandant).ExecuteDeleteAsync(ct);

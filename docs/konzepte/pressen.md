@@ -14,6 +14,8 @@ Rechenformel gibt es die Pflegetabelle **„Presszeiten“**: Heizen, Halten und
 dazu Vorbereitungs- und Entnahmezeit. Die Zyklusformel in Abschnitt 4 und das Paket P2 in seiner alten Form entfallen; Gewicht, Besäumen
 und Maße bleiben.
 
+**Gebaut (24.12.2026):** P1 ohne Rand, Rahmenhöhe, Formen je Etage, Presskraft und Temperatur, dazu die Presszeiten aus P2 ohne Zeitvorschlag im Arbeitsgang; Stand in [welle8-pressen.md](../welle8-pressen.md).
+
 Welche Pressen und Formen der Betrieb haben wird, ist offen. Alle Formate, Dicken, Zeiten und Zugaben sind **pflegbare Angaben**;
 Zahlen in diesem Dokument sind Beispielwerte oder ausdrücklich als Annahme gekennzeichnet.
 
@@ -114,7 +116,7 @@ Längen in mm, Massen in kg, Dichte ρ in g/cm³, Zeiten in min. `Li`, `Bi` Inne
 | Fertige Platte | `Ln × Bn × dn × ρ ÷ 1.000.000`; Probe: Einsatz = fertige Platte + Besäumabfall + Späne |
 | Platten je Pressgang | `Etagen × Formen je Etage`, höchstens die Zahl vorhandener Formen |
 | Pressgänge | `aufrunden(Platten ÷ Platten je Pressgang)`; freie Plätze im letzten Gang werden ausgewiesen |
-| Zyklus | `Vorbereitung + Heizen + Halten + Kühlen + Entnahme`, alle Zeiten in min aus der Tabelle „Presszeiten“ (Material, Dicke von–bis, wahlweise Presse); keine Formel über die Dicke. Leer ausgeliefert |
+| Zyklus | `Heizen + Halten + Kühlen + Entnahme`; die nächste Form wird nebenher vorbereitet, die Vorbereitung zählt nur, wenn sie länger dauert (gebaut in P1), alle Zeiten in min aus der Tabelle „Presszeiten“ (Material, Dicke von–bis, wahlweise Presse); keine Formel über die Dicke. Leer ausgeliefert |
 | Belegung der Presse je Platte | `tZ ÷ Platten je Pressgang`; der Zyklus ist Maschinenzeit ohne Person, Personenzeit nur Füllen und Entformen |
 | Abkühlzeit vor dem Hobeln | Wartezeit je Werkstoff und Dicke (Vorgabe), belegt keine Maschine, verlängert den Termin |
 | Flächenpressung | `p = Presskraft ÷ (Li × Bi × Formen je Etage)`; verlangt das Pressprogramm mehr, ist die Kombination unzulässig |

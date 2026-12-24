@@ -18,7 +18,9 @@ public sealed record Betriebsmittelwerte(
     decimal? StandmengeWert,
     string? StandmengeEinheit,
     decimal? AnschaffungswertEuro,
-    string? Bemerkung);
+    string? Bemerkung,
+    int? FormatLaengeMm = null,
+    int? FormatBreiteMm = null);
 
 /// <summary>
 /// Regeln für Betriebsmittel (Kern-Datenmodell Paket B2): Feldprüfung, Fristzustand und Einsetzbarkeit. Prüf- und
@@ -37,6 +39,8 @@ public static partial class Betriebsmittelregeln
     public const int KennzeichnungMaxLaenge = 40;
     public const int StandortMaxLaenge = 80;
     public const int BemerkungMaxLaenge = 500;
+    public const int MinFormatMm = 100;
+    public const int MaxFormatMm = 50_000;
     public const decimal MaxAnschaffungswertEuro = 99_999_999.99m;
 
     /// <summary>„Bald fällig“ ab so vielen Tagen vor der Frist (einschließlich des Fristtags).</summary>
@@ -99,7 +103,17 @@ public static partial class Betriebsmittelregeln
         }
         if (!Gueltig<Betriebsmittelart>(w.Art))
         {
-            fehler["art"] = "Die Art wählen: Werkzeug, Vorrichtung, Form, Prüfmittel oder Sonstiges.";
+            fehler["art"] = "Die Art wählen: Werkzeug, Vorrichtung, Form, Pressform, Prüfmittel oder Sonstiges.";
+        }
+        else if (w.Art == nameof(Betriebsmittelart.Pressform))
+        {
+            foreach (var (feld, mass, name) in new[] { ("formatLaengeMm", w.FormatLaengeMm, "Länge"), ("formatBreiteMm", w.FormatBreiteMm, "Breite") })
+            {
+                if (mass is not (>= MinFormatMm and <= MaxFormatMm))
+                {
+                    fehler[feld] = $"Die {name} des Pressformats fehlt oder liegt nicht zwischen 100 und 50.000 mm.";
+                }
+            }
         }
         if (!Gueltig<Betriebsmittelstatus>(w.Status))
         {

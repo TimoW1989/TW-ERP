@@ -21,7 +21,7 @@
 //   #/chargen[/<nr>|/artikel/<nr>] → Chargen (MSC2), auch zu einem Artikel, #/charge-anzeigen/<nr> (MSC3), #/charge-anlegen[/<eltern>] (MSC1),
 //   #/verwendung[/<nr>] → Verwendungsnachweis rückwärts und vorwärts (MB56),
 //   #/betriebsmittel[/<nr>] → Betriebsmittel (CF02), #/betriebsmittel-anzeigen[/<nr>] (CF03), #/betriebsmittel-anlegen[/<vorlage>] (CF01),
-//   #/energiepreise → Energiepreise je Energieart (OP4E),
+//   #/energiepreise → Energiepreise je Energieart (OP4E), #/presszeiten → Presszeiten und „Welche Presse kann das?“ (OP4P),
 //   #/preislisten[/<nr>[/<version>]] → Preislisten (VK12), #/preislisten-anzeigen[/<nr>[/<version>]] (VK13), #/preisliste-anlegen (VK11), #/preisauskunft (VK33), #/preisregeln (OVK1),
 //   #/preisliste-einlesen[/<nr>] → aus CSV, neu oder als neue Version, #/preislisten-druck/<nr>/<version> → Druckansicht, #/preise-aendern → Sammeländerung (VK15),
 //   #/vereinbarungen[/<nr>] → vereinbarte Preise (VK19), #/materialpreise → Einkaufspreise des Materials (VK16),
@@ -94,6 +94,7 @@ export type Route =
   | { page: 'betriebsmittel'; nummer: string; nurAnzeigen?: boolean }
   | { page: 'betriebsmittel-anlegen'; vorlage?: string }
   | { page: 'energiepreise' }
+  | { page: 'presszeiten' }
   | { page: 'preislisten'; nurAnzeigen?: boolean }
   /** Ohne Version die neueste, die nicht zurückgezogen ist. */
   | { page: 'preisliste'; nummer: string; version?: number; nurAnzeigen?: boolean }
@@ -171,6 +172,7 @@ const FEST: Record<string, Route> = {
   '/betriebsmittel-anzeigen': { page: 'betriebsmittelliste', nurAnzeigen: true },
   '/betriebsmittel-anlegen': { page: 'betriebsmittel-anlegen' },
   '/energiepreise': { page: 'energiepreise' },
+  '/presszeiten': { page: 'presszeiten' },
   '/preislisten': { page: 'preislisten' },
   '/preislisten-anzeigen': { page: 'preislisten', nurAnzeigen: true },
   '/preisliste-anlegen': { page: 'preisliste-anlegen' },
@@ -242,6 +244,7 @@ export const TCODES: Readonly<Record<string, Route>> = {
   CF02: { page: 'betriebsmittelliste' },
   CF03: { page: 'betriebsmittelliste', nurAnzeigen: true },
   OP4E: { page: 'energiepreise' },
+  OP4P: { page: 'presszeiten' },
   VK11: { page: 'preisliste-anlegen' },
   VK12: { page: 'preislisten' },
   VK13: { page: 'preislisten', nurAnzeigen: true },
@@ -410,6 +413,7 @@ export function hrefFor(route: Route): string {
     case 'betriebsmittel': return `#/${route.nurAnzeigen ? 'betriebsmittel-anzeigen' : 'betriebsmittel'}/${encodeURIComponent(route.nummer)}`
     case 'betriebsmittel-anlegen': return route.vorlage ? `#/betriebsmittel-anlegen/${encodeURIComponent(route.vorlage)}` : '#/betriebsmittel-anlegen'
     case 'energiepreise': return '#/energiepreise'
+    case 'presszeiten': return '#/presszeiten'
     case 'preislisten': return route.nurAnzeigen ? '#/preislisten-anzeigen' : '#/preislisten'
     case 'preisliste': return `#/${route.nurAnzeigen ? 'preislisten-anzeigen' : 'preislisten'}/${encodeURIComponent(route.nummer)}${route.version ? `/${route.version}` : ''}`
     case 'preisliste-anlegen': return '#/preisliste-anlegen'
@@ -574,6 +578,7 @@ export function berechtigungFuer(route: Route): string | null {
     case 'betriebsmittel': return 'ressourcen.betriebsmittel.sehen'
     case 'betriebsmittel-anlegen': return 'ressourcen.betriebsmittel.anlegen'
     case 'energiepreise': return 'ressourcen.stammdaten.sehen'
+    case 'presszeiten': return 'ressourcen.arbeitsplatz.sehen'
     case 'preislisten':
     case 'preisliste':
     case 'preisliste-druck':

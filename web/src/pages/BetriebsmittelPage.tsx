@@ -262,6 +262,16 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
                   <Field {...f('status')} label="Status" required hint="Gesperrt, in Wartung oder extern: nicht einsetzbar">
                     <Auswahlliste id="cf-status" value={form.status} aria-required="true" onChange={setze('status')} eintraege={stamm?.status ?? []} {...fieldAria('cf-status', feldfehler.status, 'hint')} />
                   </Field>
+                  {form.art === 'Pressform' ? (
+                    <>
+                      <Field {...f('formatLaengeMm')} label="Format Länge" unit="mm" number required hint="Innenmaß der Form">
+                        <input id="cf-formatLaengeMm" className="tw-input tw-input-end" inputMode="numeric" data-gruppiert autoComplete="off" aria-required="true" value={form.formatLaengeMm} onChange={setze('formatLaengeMm')} {...fieldAria('cf-formatLaengeMm', feldfehler.formatLaengeMm, 'hint')} />
+                      </Field>
+                      <Field {...f('formatBreiteMm')} label="Format Breite" unit="mm" number required hint="Innenmaß der Form">
+                        <input id="cf-formatBreiteMm" className="tw-input tw-input-end" inputMode="numeric" data-gruppiert autoComplete="off" aria-required="true" value={form.formatBreiteMm} onChange={setze('formatBreiteMm')} {...fieldAria('cf-formatBreiteMm', feldfehler.formatBreiteMm, 'hint')} />
+                      </Field>
+                    </>
+                  ) : null}
                 </div>
               </Card>
               <Card title="Eigentum" id="card-cf-eigentum">
@@ -288,7 +298,7 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
               </Card>
               <Card title="Ort und Fristen" id="card-cf-ort">
                 <div className="tw-form-grid">
-                  <Field {...f('arbeitsplatz')} label="Arbeitsplatz" hint={platz ? platz.bezeichnung : 'Optional: fest zugeordnet'}>
+                  <Field {...f('arbeitsplatz')} label="Arbeitsplatz" hint={platz ? platz.bezeichnung : form.art === 'Pressform' ? 'Presse, auf der die Form läuft; ohne sie zählt das Format nicht' : 'Optional: fest zugeordnet'}>
                     <Auswahlliste id="cf-arbeitsplatz" filter leer="Keiner" keineTreffer="Kein Arbeitsplatz gefunden." value={form.arbeitsplatz} onChange={setze('arbeitsplatz')}
                       spalten={PLATZSPALTEN} eintraege={plaetze.map((p) => ({ wert: p.nummer, text: `${p.nummer} · ${p.bezeichnung}`, zellen: [p.nummer, p.bezeichnung, p.gruppeBezeichnung] }))} {...fieldAria('cf-arbeitsplatz', feldfehler.arbeitsplatz, 'hint')} />
                   </Field>

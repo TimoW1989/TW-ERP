@@ -32,6 +32,10 @@ export interface ArbeitsplatzFormular {
   saegeSchnittstufen: string
   saegePlattenmasseKg: string
   hobelSpanMm: string
+  /** Plattenpresse: Etagen und Bereich der Rohdicke; leer = nicht gepflegt. */
+  pressEtagen: string
+  pressDickeVonMm: string
+  pressDickeBisMm: string
   /** Vorgaben für die Detailkalkulation; leer = Standard. */
   verteilzeitProzent: string
   grundruestzeitMin: string
@@ -51,9 +55,9 @@ export const vorgabefelder = ['verteilzeitProzent', 'grundruestzeitMin', 'ruestz
 export const arbeitsraumfelder = ['vorschubMaxMmMin', 'verfahrwegXMm', 'verfahrwegYMm', 'verfahrwegZMm', 'vakuumLaengeMm', 'vakuumBreiteMm'] as const
 /** Grenzen der Plattensäge (ganze Zahlen), gleiche Namen in Formular und API. */
 export const saegefelder = ['saegeSchnittlaengeMm', 'saegeSchnitthoeheMm', 'saegeAnschlagMm', 'saegeTeilMinMm', 'saegeSchnittstufen', 'saegePlattenmasseKg'] as const
-type Arbeitsraumfeld = (typeof arbeitsraumfelder)[number] | (typeof saegefelder)[number]
+type Arbeitsraumfeld = (typeof arbeitsraumfelder)[number] | (typeof saegefelder)[number] | 'pressEtagen'
 /** Alle Felder für ganze Zahlen, die leer bleiben dürfen. */
-const ganzeFelder: readonly Arbeitsraumfeld[] = [...arbeitsraumfelder, ...saegefelder]
+const ganzeFelder: readonly Arbeitsraumfeld[] = [...arbeitsraumfelder, ...saegefelder, 'pressEtagen']
 const ARBEITSRAUM_NAME: Readonly<Record<Arbeitsraumfeld, string>> = {
   vorschubMaxMmMin: 'Der größte Vorschub',
   verfahrwegXMm: 'Der Verfahrweg X',
@@ -67,6 +71,7 @@ const ARBEITSRAUM_NAME: Readonly<Record<Arbeitsraumfeld, string>> = {
   saegeTeilMinMm: 'Das schmalste Teil',
   saegeSchnittstufen: 'Die Zahl der Schnittstufen',
   saegePlattenmasseKg: 'Die schwerste Platte',
+  pressEtagen: 'Die Zahl der Etagen',
 }
 type Vorgabefeld = (typeof vorgabefelder)[number]
 
@@ -103,6 +108,9 @@ export function leeresFormular(schichtmodellId = ''): ArbeitsplatzFormular {
     saegeSchnittstufen: '',
     saegePlattenmasseKg: '',
     hobelSpanMm: '',
+    pressEtagen: '',
+    pressDickeVonMm: '',
+    pressDickeBisMm: '',
     verteilzeitProzent: '',
     grundruestzeitMin: '',
     ruestzeitJeWerkzeugMin: '',
@@ -132,6 +140,8 @@ export function formularAus(a: Arbeitsplatz): ArbeitsplatzFormular {
     ...(Object.fromEntries(vorgabefelder.map((k) => [k, optional(a[k])])) as Record<Vorgabefeld, string>),
     ...(Object.fromEntries(ganzeFelder.map((k) => [k, a[k] === null || a[k] === undefined ? '' : formatNumber(a[k], 0)])) as Record<Arbeitsraumfeld, string>),
     hobelSpanMm: optional(a.hobelSpanMm),
+    pressDickeVonMm: optional(a.pressDickeVonMm),
+    pressDickeBisMm: optional(a.pressDickeBisMm),
     energieGetrennt: a.energieGetrennt ?? false,
     technologien: a.technologienAusGruppe ? [] : a.technologien,
   }
@@ -188,6 +198,8 @@ export function formularZuEingabe(f: ArbeitsplatzFormular, gesperrt: boolean, ve
     kalibrierfaktor: zahl(f.kalibrierfaktor, 'Der Kalibrierfaktor', fehler, 'kalibrierfaktor'),
     ...raum,
     hobelSpanMm: zahl(f.hobelSpanMm, 'Der größte Span', fehler, 'hobelSpanMm'),
+    pressDickeVonMm: zahl(f.pressDickeVonMm, 'Die dünnste Rohplatte', fehler, 'pressDickeVonMm'),
+    pressDickeBisMm: zahl(f.pressDickeBisMm, 'Die dickste Rohplatte', fehler, 'pressDickeBisMm'),
     energieGetrennt: f.energieGetrennt,
     technologien: f.technologien,
     gesperrt,

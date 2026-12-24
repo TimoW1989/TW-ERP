@@ -51,7 +51,7 @@ const GRUPPEN: Gruppe[] = [
       { title: 'Betriebskalender', sub: 'Feiertage und Betriebsurlaub', tcode: 'SCAL', route: { page: 'betriebskalender' } },
       { title: 'Gruppen und Schichtmodelle', sub: 'Grundlage der Kapazität', tcode: 'OP4A', route: { page: 'schichtmodelle' } },
       { title: 'Kapazitätsübersicht', sub: 'Stunden je Gruppe und Kalenderwoche', tcode: 'CM01', route: { page: 'kapazitaet' } },
-      // Energiepreise (OP4E) über den T-Code und die Links in CR02; Anlegen (CF01) aus der Liste.
+      // Energiepreise (OP4E) und Presszeiten (OP4P) über den T-Code und die Links in CR02; Anlegen (CF01) aus der Liste.
       { title: 'Betriebsmittel', sub: 'Werkzeuge, Formen, Prüfmittel und Fristen', tcode: 'CF03', route: { page: 'betriebsmittelliste', nurAnzeigen: true } },
     ],
   },

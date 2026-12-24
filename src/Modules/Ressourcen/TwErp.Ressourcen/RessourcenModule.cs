@@ -13,6 +13,7 @@ using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Material.Contracts;
 using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Ressourcen;
@@ -36,7 +37,7 @@ public sealed class RessourcenModule : IModule
     {
         Schicht = Kernel.Modules.Schicht.Stammdaten,
         FruehereKennungen = [FruehereKennung],
-        Nutzt = ["vorgang"],
+        Nutzt = ["material", "vorgang"],
         Vorgangstypen = [Pruefaufgaben.Vorgangstyp],
         Automatiken = [Pruefaufgaben.Definition],
         Nummernkreise = [new(Betriebsmittelregeln.Nummernkreis, "Betriebsmittel", Betriebsmittelregeln.Nummernformat)],
@@ -51,6 +52,7 @@ public sealed class RessourcenModule : IModule
             new("CF02", "Betriebsmittel ändern", RessourcenBerechtigungen.BetriebsmittelSehen),
             new("CF03", "Betriebsmittel anzeigen", RessourcenBerechtigungen.BetriebsmittelSehen),
             new("OP4E", "Energiepreise", RessourcenBerechtigungen.StammdatenSehen),
+            new("OP4P", "Presszeiten", RessourcenBerechtigungen.ArbeitsplatzSehen),
         ],
     };
 
@@ -68,6 +70,8 @@ public sealed class RessourcenModule : IModule
         services.AddScoped<IObjektbezugAufloeser, Objektaufloeser>();
         services.AddScoped<IAufgabenquelle, Pruefaufgaben>();
         services.AddScoped<IPartnerbezug, Partnerbezug>();
+        services.AddScoped<IWerkstoffverwendung, Presszeitverwendung>();
+        services.AddScoped<IDemozusatz, PressenDemozusatz>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -91,6 +95,7 @@ public sealed class RessourcenModule : IModule
         gespeichert.MapKapazitaet();
         gespeichert.MapBetriebsmittel();
         gespeichert.MapEnergie();
+        gespeichert.MapPresszeiten();
     }
 }
 
@@ -110,6 +115,8 @@ public static class RessourcenBerechtigungen
     public const string BetriebsmittelAnlegen = "ressourcen.betriebsmittel.anlegen";
     public const string BetriebsmittelAendern = "ressourcen.betriebsmittel.aendern";
     public const string BetriebsmittelLoeschen = "ressourcen.betriebsmittel.loeschen";
+
+    public const string PresszeitAendern = "ressourcen.presszeit.aendern";
 
     private const string Arbeitsplaetze = "Arbeitsplätze";
     private const string Betriebsmittel = "Betriebsmittel";
@@ -139,6 +146,7 @@ public static class RessourcenBerechtigungen
         new(BetriebsmittelAnlegen, "Betriebsmittel anlegen", Betriebsmittel, Voraussetzt: [BetriebsmittelSehen]),
         new(BetriebsmittelAendern, "Betriebsmittel ändern", Betriebsmittel, Voraussetzt: [BetriebsmittelSehen]),
         new(BetriebsmittelLoeschen, "Betriebsmittel löschen", Betriebsmittel, Voraussetzt: [BetriebsmittelSehen]),
+        new(PresszeitAendern, "Presszeiten pflegen", "Presszeiten", Voraussetzt: [ArbeitsplatzSehen]),
     ];
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
@@ -147,7 +155,7 @@ public static class RessourcenBerechtigungen
         [Systemrollen.Arbeitsvorbereitung] =
         [
             ArbeitsplatzSehen, ArbeitsplatzAnlegen, ArbeitsplatzAendern, ArbeitsplatzLoeschen, SaetzeSehen, StammdatenSehen, StammdatenAendern, KalenderSehen, KalenderAendern,
-            BetriebsmittelSehen, BetriebsmittelAnlegen, BetriebsmittelAendern, BetriebsmittelLoeschen,
+            BetriebsmittelSehen, BetriebsmittelAnlegen, BetriebsmittelAendern, BetriebsmittelLoeschen, PresszeitAendern,
         ],
         [Systemrollen.Werker] = [ArbeitsplatzSehen, KalenderSehen, BetriebsmittelSehen],
         [Systemrollen.NurLesen] = [ArbeitsplatzSehen, StammdatenSehen, KalenderSehen, BetriebsmittelSehen],

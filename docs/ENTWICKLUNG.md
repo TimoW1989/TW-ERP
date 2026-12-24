@@ -868,6 +868,23 @@ Verträge `IChargenAuskunft`, `IRezyklatPruefung` (Abnehmer als record mit `Rezy
 
 Grenzen der Säge und Span beim Hobeln stehen am Arbeitsplatz (CR02, Karten „Plattensäge“ und „Hobeln“, nur bei dieser Technologie); leer = nicht geprüft.
 
+### Pressen (`CR02`, `CF01`, `OP4P`)
+
+[Konzept](konzepte/pressen.md), [Stand](welle8-pressen.md). Alles liegt in `ressourcen`:
+
+- **Presse** = Arbeitsplatz mit Technologie `plattenpressen`; Etagen und Bereich der Rohdicke in CR02. „Über 100 mm nur auf der 4 × 2“ steht in diesem Bereich, nicht im Programm.
+- **Pressform** = Betriebsmittel der Art `Pressform` mit Format L × B; ihr Arbeitsplatz ist die Presse, auf der sie läuft.
+- **Presszeiten** (`OP4P`): feste Minuten je Werkstoff und Rohdicke von–bis, wahlweise für eine Presse. Die Zeile für eine Presse geht vor. Regeln in `Domain/Presszeiten.cs`, Wahl der Presse in `Domain/Pressenwahl.cs`.
+- Zyklus = Heizen + Halten + Kühlen + Entnahme, mindestens aber die Vorbereitung, die nebenher läuft. Je Platte = Zyklus ÷ Etagen.
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| GET | `/api/ressourcen/presszeiten`, `…/{id}/aenderungen` | Zeilen mit Zyklus und Zeit je Platte, Lücken, Pressen, Werkstoffe (`ressourcen.arbeitsplatz.sehen`) |
+| GET | `/api/ressourcen/presszeiten/auskunft?werkstoff=&dicke=&gehobelt=&laenge=&breite=` | Rohdicke und je Presse Eignung, Gründe, Formen, Zyklus |
+| POST, PUT, DELETE | `/api/ressourcen/presszeiten[/{id}]` | Pflege (`ressourcen.presszeit.aendern`); Überschneidung 400 am Feld, veralteter Stand 409 |
+
+Beispielpressen mit Formen und Zeiten legt im Demomandanten das Zusatzpaket „Pressen“ an (SCC4, „Testdaten ergänzen“).
+
 ### Modul Dokumente (`dms`)
 
 Entscheidungen (Speicherort, Sicherheit, Annahmen): [Konzept Dokumente](konzepte/dokumente.md). Dokumente hängen an einem `Objektbezug(Modul, Objektart, Schluessel)`; `dms` kennt kein Fachmodul.

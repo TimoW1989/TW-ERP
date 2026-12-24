@@ -40,6 +40,7 @@ internal sealed class ArbeitsplatzAuskunft(RessourcenDbContext db) : IArbeitspla
             (a.SaegeSchnittlaengeMm ?? a.SaegeSchnitthoeheMm ?? a.SaegeAnschlagMm ?? a.SaegeTeilMinMm ?? a.SaegeSchnittstufen ?? a.SaegePlattenmasseKg) is null
                 ? null
                 : new Saegedaten(a.SaegeSchnittlaengeMm, a.SaegeSchnitthoeheMm, a.SaegeAnschlagMm, a.SaegeTeilMinMm, a.SaegeSchnittstufen, a.SaegePlattenmasseKg),
-            a.HobelSpanMm);
+            a.HobelSpanMm,
+            a.PressEtagen is null && a.PressDickeVonMm is null && a.PressDickeBisMm is null ? null : new Pressdaten(a.PressEtagen, a.PressDickeVonMm, a.PressDickeBisMm));
     }
 }

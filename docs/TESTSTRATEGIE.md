@@ -413,6 +413,17 @@ Dienstkonten `NT SERVICE\TwErp-*`, `initdb` auf dem abgesicherten Ordner. Einmal
 | Startseite mit Kachel VA25 ohne Scrollen bei 1707×960 | `e2e/leitung.spec.ts`, `e2e/app.spec.ts` |
 | VA22: × ganz sichtbar bei 1280 px, auch mit Rollbalken | `e2e/angebot.spec.ts` |
 
+## Pressen (`ressourcen`, Paket P1)
+
+| Kriterium | Test |
+| --- | --- |
+| Rohdicke, Zyklus und Zeit je Platte von Hand gerechnet; Grenze genau 100 und 100,1 mm; Überschneidung, Lücken, Vorrang der Presse; Gründe je Presse | `PressenTests` |
+| Angaben am Arbeitsplatz und Format der Pressform | `StammdatenRegelnTests`, `BetriebsmittelregelnTests` |
+| Pflege, Konflikt, Protokoll, Rechte, Sperren beim Löschen, Demopaket, Formate in KA31 | `PressenDatenbankTests` |
+| Formular, Sätze, Warnung bei Pressformat und Plattendicke | `pressen.test.ts` |
+| Ablauf CR02, CF01, OP4P, KA31; Werker nur lesend | `e2e/pressen.spec.ts` |
+| axe und Bilder hell/dunkel (vorgegebene Daten) | `e2e/a11y.spec.ts`, `e2e/visual/pressen.visual.ts` |
+
 ## Dokumente (`dms`-Minimum)
 
 | Kriterium | Test |

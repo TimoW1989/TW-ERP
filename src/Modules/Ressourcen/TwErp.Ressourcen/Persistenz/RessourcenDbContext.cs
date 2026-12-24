@@ -28,6 +28,8 @@ internal sealed class RessourcenDbContext(DbContextOptions<RessourcenDbContext> 
 
     public DbSet<EnergiepreisEintrag> Energiepreise => Set<EnergiepreisEintrag>();
 
+    public DbSet<PresszeitEintrag> Presszeiten => Set<PresszeitEintrag>();
+
     /// <summary>Geänderte Betriebsmittel melden, damit ihre Prüfaufgabe gleich folgt; gerechnet wird im Hintergrund.</summary>
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
@@ -94,6 +96,8 @@ internal sealed class RessourcenDbContext(DbContextOptions<RessourcenDbContext> 
             a.Property(x => x.NebenzeitJeSchnittS).HasPrecision(4, 1);
             a.Property(x => x.Kalibrierfaktor).HasPrecision(4, 2);
             a.Property(x => x.HobelSpanMm).HasPrecision(4, 1);
+            a.Property(x => x.PressDickeVonMm).HasPrecision(5, 1);
+            a.Property(x => x.PressDickeBisMm).HasPrecision(5, 1);
             a.Property(x => x.Version).IsConcurrencyToken();
             a.OwnsMany(x => x.Energiebedarf, d =>
             {
@@ -150,6 +154,25 @@ internal sealed class RessourcenDbContext(DbContextOptions<RessourcenDbContext> 
             e.Property(x => x.Preismenge).HasPrecision(12, 3);
             e.Property(x => x.Preiseinheit).HasMaxLength(8).IsRequired();
             e.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<PresszeitEintrag>(z =>
+        {
+            z.ToTable("presszeit");
+            z.HasKey(x => x.Id);
+            // Überlappungen verhindert die Pflege unter einer Sperre je Mandant; der Index fängt denselben Beginn auch ohne sie ab.
+            z.HasIndex(x => new { x.MandantNummer, x.Werkstoff, x.Presse, x.DickeVonMm }).IsUnique().AreNullsDistinct(false);
+            z.Property(x => x.Werkstoff).HasMaxLength(Domain.Presszeitregeln.WerkstoffMaxLaenge).IsRequired();
+            z.Property(x => x.Presse).HasMaxLength(Domain.ArbeitsplatzRegeln.NummerMaxLaenge);
+            z.Property(x => x.DickeVonMm).HasPrecision(5, 1);
+            z.Property(x => x.DickeBisMm).HasPrecision(5, 1);
+            z.Property(x => x.VorbereitungMin).HasPrecision(5, 1);
+            z.Property(x => x.HeizenMin).HasPrecision(5, 1);
+            z.Property(x => x.HaltenMin).HasPrecision(5, 1);
+            z.Property(x => x.KuehlenMin).HasPrecision(5, 1);
+            z.Property(x => x.EntnahmeMin).HasPrecision(5, 1);
+            z.Property(x => x.Bemerkung).HasMaxLength(Domain.Presszeitregeln.BemerkungMaxLaenge);
+            z.Property(x => x.Version).IsConcurrencyToken();
         });
     }
 }

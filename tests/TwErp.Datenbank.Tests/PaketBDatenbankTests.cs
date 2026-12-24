@@ -52,6 +52,11 @@ public sealed class PaketBDatenbankTests(DatenbankFixture db) : IClassFixture<Da
         using var admin = db.Client();
         var mittel = (await admin.GetFromJsonAsync<JsonArray>(U("/api/ressourcen/betriebsmittel")))![0]!["id"]!.GetValue<Guid>();
         var preis = (await admin.GetFromJsonAsync<JsonArray>(U("/api/ressourcen/energiepreise")))![0]!["id"]!.GetValue<Guid>();
+        using (var presszeit = await admin.PostAsJsonAsync(U("/api/ressourcen/presszeiten"), new { werkstoff = "PE1000", dickeVonMm = 10, dickeBisMm = 20, vorbereitungMin = 1, heizenMin = 1, haltenMin = 1, kuehlenMin = 1, entnahmeMin = 1 }))
+        {
+            Assert.Equal(HttpStatusCode.Created, presszeit.StatusCode);
+        }
+        var zeit = (await admin.GetFromJsonAsync<JsonNode>(U("/api/ressourcen/presszeiten")))!["zeilen"]![0]!["id"]!.GetValue<Guid>();
         var partner = (await admin.GetFromJsonAsync<JsonNode>(U("/api/partner?nummern=100001")))!.Zeilen()[0]!["id"]!.GetValue<Guid>();
         var katalog = db.Factory.Services.GetRequiredService<Berechtigungskatalog>();
         var routen = db.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
@@ -71,6 +76,7 @@ public sealed class PaketBDatenbankTests(DatenbankFixture db) : IClassFixture<Da
                     var pfad = route
                         .Replace("/betriebsmittel/{id:guid}", $"/betriebsmittel/{mittel}", StringComparison.Ordinal)
                         .Replace("/energiepreise/{id:guid}", $"/energiepreise/{preis}", StringComparison.Ordinal)
+                        .Replace("/presszeiten/{id:guid}", $"/presszeiten/{zeit}", StringComparison.Ordinal)
                         .Replace("/arbeitsplaetze/{id:guid}", $"/arbeitsplaetze/{arbeitsplatz}", StringComparison.Ordinal)
                         .Replace("/schichtmodelle/{id:guid}", $"/schichtmodelle/{modell}", StringComparison.Ordinal)
                         .Replace("/api/partner/{id:guid}", $"/api/partner/{partner}", StringComparison.Ordinal)
