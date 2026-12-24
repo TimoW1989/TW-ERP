@@ -61,8 +61,10 @@ export interface Teilauswahl {
   lautZeichnung?: { werkstoff: string | null; oberflaeche: string | null; gewichtKg: number | null } | null
   /** Vorlage des Artikels, z. B. „drehteil“. */
   verfahren?: string | null
+  sorte?: string | null
+  farbe?: string | null
 }
-export interface Werkstoffauswahl { nummer: string; bezeichnung: string; dichteGcm3: number; zerspanungsgruppe: string | null }
+export interface Werkstoffauswahl { nummer: string; bezeichnung: string; dichteGcm3: number; zerspanungsgruppe: string | null; /** Dafür gibt es den Verschnittplan (KA31). */ kunststoff?: boolean }
 export type Massfeld = 'mass1' | 'mass2' | 'mass3' | 'laenge' | 'breite'
 export interface Zuschnittform { form: string; bezeichnung: string; masse: { feld: Massfeld; bezeichnung: string }[] }
 export interface Materialauswahl { werkstoffe: Werkstoffauswahl[]; formen: Zuschnittform[] }

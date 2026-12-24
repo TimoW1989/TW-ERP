@@ -18,7 +18,7 @@ Stand 24.12.2026. Maßgeblich sind die Konzepte [Verschnittplan](konzepte/versch
 
 ## Nicht gebaut
 
-- Übernahme nach Angebot und Kalkulation (V2), Sammelplan über Aufträge (V3), Lager und Reste aus dem Bestand (V4), Aufkleber (V5), Pressen-Stammdaten.
+- Sammelplan über Aufträge (V3), Lager und Reste aus dem Bestand (V4), Aufkleber (V5), Pressen-Stammdaten.
 - Mehrere Platten im Paket sägen, Klemmrand, kleinste Auflage, Rest und Lagerplatte in einem Plan.
 - Keine Kachel auf der Startseite (sie würde dadurch scrollen); Aufruf über den T-Code oder die Suche.
-- Keine Säge in den Demodaten.
+- Übernahme nach Angebot und Kalkulation und die Beispielsäge kamen mit V2: [Verschnittplan, Übernahme](welle8-verschnitt2.md).

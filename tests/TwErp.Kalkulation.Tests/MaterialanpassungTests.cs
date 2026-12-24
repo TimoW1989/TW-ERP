@@ -30,6 +30,19 @@ public class MaterialanpassungTests
         Assert.Contains("50 × 140 ist das Maß des Teils ohne Aufmaß", pruefen, StringComparison.Ordinal);
     }
 
+    /// <summary>Anderes Material oder andere Maße: Der Verschnittplan des anderen Teils gilt nicht mehr, sein Prozentsatz bleibt als Wert von Hand.</summary>
+    [Fact]
+    public void Verschnittplan_des_anderen_Teils_gilt_nicht_mehr()
+    {
+        var geplant = Welle() with { VerschnittProzent = 2.65m, Verschnittnachweis = "Verschnittplan 24.12.2026", Verschnittmenge = 12 };
+        foreach (var (ziel, bezeichnung) in new[] { (Legiert, "Welle Ø60 × 183"), (Gleich, "Welle Ø50 × 140"), (Gleich, "Welle") })
+        {
+            var m = Eins(geplant, ziel, bezeichnung).Material;
+            Assert.Equal((null, null, 2.65m), (m.Verschnittnachweis, m.Verschnittmenge, m.VerschnittProzent));
+        }
+        Assert.Equal(geplant, Eins(geplant, Gleich, "Welle Ø60 × 183").Material);
+    }
+
     [Fact]
     public void Ohne_Richtpreis_bleibt_der_Preis_offen_statt_fremd()
     {

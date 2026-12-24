@@ -91,7 +91,7 @@ public static class Zuschnittplanung
                 : rechner.Rechnen(Auftrag(teile, k, fuge), ct);
             var mitAnderer = e.Hindernis is null && andere is { } f ? rechner.Rechnen(Auftrag(teile, k, f), ct) : null;
             return new Zuschnittweg($"{Zahl(k.Laenge)} × {Zahl(k.Breite)}", k.VonHand, k.Laenge, k.Breite, k.Rand, k.Anzahl, k.Artikel, false, e,
-                Prozent(e.Flaechen.Teile, e.Flaechen.Einsatz), Prozent(e.Flaechen.Abfall, e.Flaechen.Teile), masse,
+                Prozent(e.Flaechen.Teile, e.Flaechen.Einsatz), Prozent(e.Flaechen.Abfall, e.Flaechen.Teile), Prozent(e.Flaechen.Abfall, e.Flaechen.Teile, 2), masse,
                 e.Hindernis is null ? [.. Meldungen(e, mitAnderer, fuge, andere, k, kandidaten)] : []);
         }).ToList();
         var geordnet = wege.Select((w, i) => (w, i)).OrderBy(x => Rang(x.w, x.i)).Select(x => x.w).ToList();
@@ -370,7 +370,7 @@ public static class Zuschnittplanung
         return liste;
     }
 
-    private static decimal Prozent(decimal teil, decimal ganzes) => ganzes == 0m ? 0m : decimal.Round(teil / ganzes * 100m, 1, MidpointRounding.AwayFromZero);
+    private static decimal Prozent(decimal teil, decimal ganzes, int stellen = 1) => ganzes == 0m ? 0m : decimal.Round(teil / ganzes * 100m, stellen, MidpointRounding.AwayFromZero);
 
     private static string Zahl(decimal wert) => wert.ToString("#,##0.##", Deutsch);
 }

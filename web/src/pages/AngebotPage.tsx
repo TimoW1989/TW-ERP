@@ -12,6 +12,7 @@ import { Fehlliste } from '../components/angebot/Fehlliste'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { Partnerwahl } from '../components/partner/Partnerwahl'
 import { StatusBadge } from '../components/StatusBadge'
+import { Verschnittebene } from '../components/verschnitt/Verschnittebene'
 import {
   abweichungen, angebotsbezug, angebotskennung, ANGEBOTSSTATUS, entscheideFreigabe, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, getAngebot, getAngebotAenderungen, getAngebotsstamm, gibAus, holeAnfrageposition, holeKundendaten, holePreise,
   holeNeueKalkulation, meldeVersand, neueAngebotsversion, oeffneWieder, rechne, updateAngebot, VERSANDWEG, verwirfAngebot, vorschauUrl, type Angebot, type AngebotFormular, type Angebotsstamm, type Belegsprache, type Feldfehler, type Versandweg,
@@ -22,6 +23,7 @@ import { formatDate, formatTag } from '../lib/datum'
 import { inhaltUrl } from '../lib/dokumente'
 import { mitFehlerfokus } from '../lib/fokus'
 import { feldwert, formatNumber } from '../lib/format'
+import { blaetterAusAngebot, type Planaufruf } from '../lib/planaufruf'
 import { geldText } from '../lib/preise'
 import { hrefFor, type Route } from '../lib/router'
 import { bestaetige, frageText } from '../lib/rueckfrage'
@@ -39,7 +41,7 @@ const TITEL = { Fehlt: 'Fehlt noch', Warnung: 'Prüfen', Information: 'Hinweis' 
 const pdfUrl = (a: Angebot) => (a.beleg ? inhaltUrl(a.beleg.dokument, a.beleg.version, true) : undefined)
 
 /** Angebot ändern (VA22) und anzeigen (VA23). Nur ein Entwurf ist änderbar; ab der Ausgabe geht es über eine neue Version weiter. */
-export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: string; version?: number; nurAnzeigen?: boolean; onOpen: (r: Route) => void }) {
+export function AngebotPage({ nummer, version, nurAnzeigen, absender, onOpen }: { nummer: string; version?: number; nurAnzeigen?: boolean; absender?: string; onOpen: (r: Route) => void }) {
   const darf = useDarf()
   const aendern = darf('angebot.angebot.aendern')
   const ausgeben = darf('angebot.angebot.ausgeben') && !nurAnzeigen
@@ -54,6 +56,8 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
   const [laeuft, setLaeuft] = useState(false)
   const [dialog, setDialog] = useState<'versand' | 'freigabe' | 'nachfassen' | 'annahme' | 'absage' | 'vereinbarung' | null>(null)
   const [stand, setStand] = useState(0)
+  /** Offener Verschnittplan zu den Zuschnitten; das Angebot bleibt darunter, wie es ist. */
+  const [plan, setPlan] = useState<Planaufruf | null>(null)
 
   const uebernimm = useCallback((x: Angebot) => { setA(x); laden(formularAus(x)); setVorschau(null); setFehler({}) }, [laden])
   useEffect(() => {
@@ -208,7 +212,7 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
 
   const liste: Route = { page: 'angebote', ...(nurAnzeigen ? { nurAnzeigen } : {}) }
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
-    if (e.defaultPrevented || dialog) return
+    if (e.defaultPrevented || dialog || plan) return
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void sichern() }
     else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void gebeAus() }
     else if (e.key === 'F3') { e.preventDefault(); onOpen(liste) }
@@ -255,8 +259,10 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
   const bestellt = a?.status === 'Angenommen' || a?.status === 'TeilweiseAngenommen'
   const entscheidet = Boolean(a?.freigabe.darfEntscheiden) && !geaendert && !nurAnzeigen
   const zuAbbruch = () => setDialog(null)
+  const planblaetter = darf('kalkulation.verschnitt.rechnen') ? blaetterAusAngebot(form.positionen) : []
 
   return (
+    <Verschnittebene aufruf={plan} absender={absender} onZurueck={() => setPlan(null)}>
     <div className="tw-objpage">
       <header className="tw-objhead">
         <div className="tw-objhead-main">
@@ -321,7 +327,9 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
                 </div>
               </Card>
             )}
-            <Card title="Positionen" id="card-va-positionen">
+            <Card title="Positionen" id="card-va-positionen" actions={planblaetter.length > 0 ? (
+              <button type="button" className="tw-btn" title="Welche Platte passt, und wie wird sie gesägt? Ändert keinen Preis." onClick={() => setPlan({ herkunft: `Zuschnitte aus Angebot ${angebotskennung(a)}`, zurueck: 'Zurück zum Angebot', blaetter: planblaetter })}>Verschnittplan zeigen</button>
+            ) : undefined}>
               <Angebotspositionen positionen={form.positionen} stand={zeige} gesendet={gerechnet?.gesendet ?? KEINE} stamm={stamm} fehler={fehler} waehrung={a.waehrung} nurLesen={nurLesen} englisch={form.sprache === 'en'} preise={preise} rechnet={rechnet}
                 onAendern={(f) => { setForm((alt) => ({ ...alt, positionen: f(alt.positionen) })); setFehler((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('positionen')))) }}
                 onNeueKalkulation={(p) => void fuehreAus('Nicht übernommen.', () => 'Neue Kalkulation übernommen; Nachlässe gelten weiter.', (x) => holeNeueKalkulation(x, p))} />
@@ -410,6 +418,7 @@ export function AngebotPage({ nummer, version, nurAnzeigen, onOpen }: { nummer: 
       {dialog === 'absage' && a ? <Absagedialog a={a} onAbbruch={zuAbbruch} onFertig={fertig((x) => (x.status === 'Abgesagt' ? `Angebot ${angebotskennung(x)} ist abgesagt.` : 'Absage festgehalten; der Rest des Angebots bleibt offen.'))} /> : null}
       {dialog === 'vereinbarung' && a ? <Vereinbarungsdialog a={a} onAbbruch={zuAbbruch} onFertig={(nummern) => { setDialog(null); setMeldung({ tone: 'positive', title: nummern.length === 1 ? 'Preis vereinbart.' : `${nummern.length} Preise vereinbart.`, text: `${nummern.join(', ')} in VK19.` }) }} /> : null}
     </div>
+    </Verschnittebene>
   )
 }
 

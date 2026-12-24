@@ -18,7 +18,7 @@ const ZEICHNUNG = 'tw-erp.zeichnung-daneben'
  * Wunsch die Zeichnung. Strg+Enter sichert, kennzeichnet als kalkuliert und öffnet die nächste eigene; Alt+↑/↓ blättert, F9 zeigt die Zeichnung, F3 führt zur
  * Anfrage. Liste und Zeichnung bleiben beim Blättern stehen.
  */
-export function AnfragepositionPage({ nummer, position: nr, onOpen }: { nummer: number; position: number; onOpen: (r: Route) => void }) {
+export function AnfragepositionPage({ nummer, position: nr, absender, onOpen }: { absender?: string; nummer: number; position: number; onOpen: (r: Route) => void }) {
   const ich = useIch()?.benutzer.id
   const mitDokumenten = useDarf()('dms.dokument.sehen')
   const [mappe, setMappe] = useState<Anfragemappe | null>(null)
@@ -97,6 +97,8 @@ export function AnfragepositionPage({ nummer, position: nr, onOpen }: { nummer: 
     if (ziel) onOpen({ page: 'anfrage-position', nummer, position: ziel.position })
   }
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
+    // Der Verschnittplan liegt über der Kalkulation: dort nicht weiterblättern.
+    if (document.querySelector('.tw-durchgang[hidden]') && e.key !== 'F9') return
     if (e.key === 'F9' && mitDokumenten && !document.querySelector('dialog[open]')) { e.preventDefault(); zeigeZeichnung(!zeichnung); return }
     if (!e.altKey || e.ctrlKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || document.querySelector('dialog[open]')) return
     e.preventDefault()
@@ -149,7 +151,7 @@ export function AnfragepositionPage({ nummer, position: nr, onOpen }: { nummer: 
     <>
       <div className={mitDokumenten && zeichnung ? 'tw-schnell tw-schnell-blatt' : 'tw-schnell'}>
         <Positionsliste mappe={mappe} position={p.position} ich={ich} />
-        <KalkulationPage key={p.id} nummer={p.kalkulation} position={bezug} onOpen={oeffne} />
+        <KalkulationPage key={p.id} nummer={p.kalkulation} position={bezug} absender={absender} onOpen={oeffne} />
         {mitDokumenten && zeichnung ? <Zeichnungsansicht artikel={p.artikel} index={p.index} onSchliessen={() => zeigeZeichnung(false)} /> : null}
       </div>
       {dialog === 'Rueckfrage' ? (

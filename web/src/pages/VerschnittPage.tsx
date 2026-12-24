@@ -1,17 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { Plandarstellung } from '../components/verschnitt/Plandarstellung'
+import { legeOhneAnfrageAn } from '../lib/angebotAnlegen'
 import { ApiError, fehlertext } from '../lib/api'
+import { useDarf } from '../lib/berechtigungen'
 import { formatDate, isoDate } from '../lib/datum'
 import { useHellDrucken } from '../lib/druckhell'
 import { feldwert, formatNumber, formatPercent } from '../lib/format'
+import { positionenAusPlan, type Planaufruf } from '../lib/planaufruf'
+import type { Route } from '../lib/router'
+import { frageText } from '../lib/rueckfrage'
 import {
-  anforderungAus, berechneVerschnitt, formatAusPresse, FUGENHERKUNFT, getPlatten, getVerschnittstamm, gueteText, hobeltext, jePlatteText, leereZeile, leeresFormat, leeresFormular, masstext, meldungenZuordnen,
-  naechsterSchluessel, pressformatHinweise, pressformatText, type Formatformular, type Nutzung, type Plattenangebot, type Verschnittstamm, type Zeilenformular, type Zuschnittanforderung, type Zuschnittplan, type Zuschnittweg,
+  anforderungAus, berechneVerschnitt, formatAusPresse, FUGENHERKUNFT, getPlatten, getVerschnittstamm, gueteText, hobeltext, jePlatteText, leereZeile, leeresFormat, leeresFormular, masstext, meldungenZuordnen, naechsterSchluessel, pressformatHinweise, pressformatText, uebernahmeAus,
+  type Formatformular, type Nutzung, type Plattenangebot, type Verschnittstamm, type Zeilenformular, type Zuschnittanforderung, type Zuschnittplan, type Zuschnittweg, type Verschnittformular,
 } from '../lib/verschnitt'
 
 /** So lange nach der letzten Eingabe wird gerechnet. */
@@ -21,10 +26,18 @@ const FORMATE_HOECHSTENS = 10
 
 /**
  * Verschnittplan (KA31): Zuschnitte oder Fertigteile eingeben, die Lagerformate werden von selbst verglichen, der beste Plan ist gezeichnet. Speichert nichts und
- * nennt keine Preise: Der Kilopreis enthält den Verschnitt schon.
+ * nennt keine Preise: Der Kilopreis enthält den Verschnitt schon. Mit `aufruf` liegt sie über einer anderen Seite (Verschnittebene): vorbelegt, bei mehreren Platten mit
+ * einem Blatt je Platte, und mit dem Weg zurück.
  */
-export function VerschnittPage({ absender }: { absender: string }) {
-  const [f, setF] = useState(leeresFormular)
+export function VerschnittPage({ absender, aufruf, onZurueck, onOpen }: { absender: string; aufruf?: Planaufruf; onZurueck?: () => void; onOpen?: (r: Route) => void }) {
+  const darf = useDarf()
+  const [blaetter, setBlaetter] = useState<readonly Verschnittformular[]>(() => aufruf?.blaetter.map((b) => b.formular) ?? [leeresFormular()])
+  const [blatt, setBlatt] = useState(0)
+  const f = blaetter[blatt] ?? leeresFormular()
+  const setF = (neu: (alt: Verschnittformular) => Verschnittformular) => setBlaetter((alle) => alle.map((x, i) => (i === blatt ? neu(x) : x)))
+  /** Läuft gerade eine Übernahme, und woran ist die letzte gescheitert? */
+  const [uebergabe, setUebergabe] = useState<{ laeuft: boolean; fehler: string | null }>({ laeuft: false, fehler: null })
+  const titel = useRef<HTMLHeadingElement>(null)
   const [stamm, setStamm] = useState<Verschnittstamm | null>(null)
   const [stammfehler, setStammfehler] = useState<string | null>(null)
   const [platten, setPlatten] = useState<{ werkstoff: string; liste: Plattenangebot[] } | null>(null)
@@ -38,9 +51,20 @@ export function VerschnittPage({ absender }: { absender: string }) {
     getVerschnittstamm(ctrl.signal).then((s) => {
       setStamm(s)
       const einzige = s.saegen.length === 1 ? s.saegen[0]?.nummer : undefined
-      setF((alt) => ({ ...alt, saege: alt.saege || (einzige ?? ''), zeilen: alt.zeilen.map((z) => ({ ...z, drehen: s.vorgaben.drehen })) }))
+      setBlaetter((alle) => alle.map((alt) => ({ ...alt, saege: alt.saege || (einzige ?? ''), zeilen: alt.zeilen.map((z) => ({ ...z, drehen: s.vorgaben.drehen })) })))
     }, (e: unknown) => { if (!ctrl.signal.aborted) setStammfehler(fehlertext(e)) })
     return () => ctrl.abort()
+  }, [])
+  // Aus einer anderen Seite: ins erste leere Feld, sonst auf die Überschrift, damit Tastatur und Vorleseprogramm hier weitermachen.
+  useEffect(() => {
+    const erstes = aufruf?.blaetter[0]?.formular
+    if (!erstes) return
+    const z = erstes.zeilen[0]
+    const leer = !erstes.dicke ? 'vs-dicke' : !z?.laenge ? `vs-l-${z?.key}` : !z.breite ? `vs-b-${z.key}` : !z.menge ? `vs-m-${z.key}` : null
+    const ziel = leer ? document.getElementById(leer) : titel.current
+    ziel?.focus({ preventScroll: true })
+    ziel?.closest('main')?.scrollTo?.({ top: 0 })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nur beim Öffnen
   }, [])
   useEffect(() => {
     if (!f.werkstoff) return
@@ -68,6 +92,23 @@ export function VerschnittPage({ absender }: { absender: string }) {
   const fehler: Record<string, string> = { ...(aktuell ? meldungenZuordnen(antwort.felder, stellen) : {}), ...eigene }
   const weg = plan?.wege.find((w) => wegschluessel(w) === gewaehlt) ?? plan?.wege[0] ?? null
   const fertigteil = f.nutzung === 'Fertigteil'
+  const fremd = stamm !== null && f.werkstoff !== '' && !stamm.werkstoffe.some((w) => w.nummer === f.werkstoff)
+  const uebernahme = aufruf?.uebernehmen && anfrage && aktuell && plan && weg ? uebernahmeAus(anfrage, plan, weg, formatDate(isoDate(new Date()))) : null
+  const uebernimm = async () => {
+    if (!aufruf?.uebernehmen || !uebernahme || 'grund' in uebernahme || uebergabe.laeuft) return
+    setUebergabe({ laeuft: true, fehler: null })
+    try { await aufruf.uebernehmen(uebernahme) } catch (e) { setUebergabe({ laeuft: false, fehler: fehlertext(e) }) }
+  }
+  /** Eigenständig: die eingegebenen Zuschnitte als Angebot. Den Preis sucht die Preisfindung, der Plan nennt keinen. */
+  const insAngebot = async () => {
+    if (!anfrage?.werkstoff || !onOpen || uebergabe.laeuft) return
+    const kunde = await frageText({ titel: 'Angebot für wen?', text: 'Der Name genügt; ein Stammsatz lässt sich im Angebot zuordnen.', aktion: 'Angebot anlegen', ton: 'normal', feld: 'Kunde', maxLength: 200 })
+    if (kunde === null) return
+    setUebergabe({ laeuft: true, fehler: null })
+    try {
+      onOpen(await legeOhneAnfrageAn({ partner: null, kunde, positionen: positionenAusPlan(anfrage, aktuell ? plan : null, aktuell ? weg : null) }, 'Zuschnitte aus dem Verschnittplan, Preise wie sonst; prüfen und ausgeben.'))
+    } catch (e) { setUebergabe({ laeuft: false, fehler: e instanceof ApiError && Object.keys(e.fields).length > 0 ? Object.values(e.fields).join(' ') : fehlertext(e) }) }
+  }
   const lager = platten?.werkstoff === f.werkstoff ? platten.liste : []
   const eindeutig = (werte: (string | null)[]) => [...new Set(werte.filter((x): x is string => Boolean(x)))].sort((a, b) => a.localeCompare(b, 'de'))
   const passend = lager.filter((p) => (!f.sorte || p.sorte === f.sorte) && (!f.farbe || p.farbe === f.farbe))
@@ -99,11 +140,15 @@ export function VerschnittPage({ absender }: { absender: string }) {
     <div className="tw-objpage">
       <header className="tw-objhead">
         <div className="tw-objhead-main">
-          <h1 className="tw-objhead-title">Verschnittplan</h1>
-          <p className="tw-objhead-sub">Welche Platte passt am besten, und wie wird sie gesägt? <span className="tw-mono">KA31</span></p>
+          <h1 ref={titel} tabIndex={aufruf ? -1 : undefined} className="tw-objhead-title">Verschnittplan</h1>
+          <p className="tw-objhead-sub">{aufruf ? aufruf.herkunft : 'Welche Platte passt am besten, und wie wird sie gesägt?'} <span className="tw-mono">KA31</span></p>
+          {uebernahme ? <p className="tw-objhead-sub" role="status">{'grund' in uebernahme ? uebernahme.grund : `Übernommen werden Rohmaß ${masstext(uebernahme.laengeMm, uebernahme.breiteMm)} × ${feldwert(uebernahme.plattendickeMm)} mm${uebernahme.endstaerkeMm === null ? '' : `, Endstärke ${feldwert(uebernahme.endstaerkeMm)} mm`}, ${uebernahme.teileJeZuschnitt === 1 ? 'ein Teil' : `${uebernahme.teileJeZuschnitt} Teile`} je Zuschnitt und ${feldwert(uebernahme.verschnittProzent)} % Verschnitt.`}</p> : null}
         </div>
         <div className="tw-objhead-actions">
+          {aufruf?.uebernehmen ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={!uebernahme || 'grund' in uebernahme || uebergabe.laeuft} onClick={() => void uebernimm()}>Übernehmen</button> : null}
+          {!aufruf && onOpen && !fertigteil && f.werkstoff && darf('angebot.angebot.anlegen') ? <button type="button" className="tw-btn" disabled={!anfrage || !aktuell || uebergabe.laeuft} onClick={() => void insAngebot()}>Ins Angebot</button> : null}
           <button type="button" className="tw-btn" disabled={!aktuell || !weg || weg.ergebnis.hindernis !== null} onClick={() => setDruck(true)}>Druckansicht</button>
+          {aufruf && onZurueck ? <button type="button" className="tw-btn tw-btn-transparent" onClick={onZurueck}>{aufruf.zurueck} <span className="tw-btn-key" aria-hidden="true">F3</span></button> : null}
         </div>
       </header>
       <div className="tw-objbody tw-objbody-full">
@@ -115,6 +160,14 @@ export function VerschnittPage({ absender }: { absender: string }) {
             </span>
           )}>
             <div className="tw-vs-inhalt">
+            {uebergabe.fehler ? <MessageStrip tone="negative" title={aufruf ? 'Nicht übernommen.' : 'Angebot nicht angelegt.'}>{uebergabe.fehler}</MessageStrip> : null}
+            {aufruf && aufruf.blaetter.length > 1 ? (
+              <span className="tw-vk-ansicht" role="group" aria-label="Platte">
+                {aufruf.blaetter.map((b, i) => <button key={i} type="button" className="tw-btn" aria-pressed={i === blatt} onClick={() => { setBlatt(i); setGewaehlt(null) }}>{b.name}</button>)}
+              </span>
+            ) : null}
+            {aufruf?.blaetter[blatt]?.hinweise.map((h) => <p key={h} className="tw-caption">{h}</p>)}
+            {fremd ? <MessageStrip tone="warning" title={`Kein Verschnittplan für ${f.werkstoff}.`}>Geplant werden bisher nur Platten aus Kunststoff.</MessageStrip> : null}
             {stammfehler ? <MessageStrip tone="negative" title="Auswahl nicht geladen.">{stammfehler}</MessageStrip> : null}
             <div className="tw-form-grid tw-form-grid-4">
               <Field id="vs-werkstoff" label="Werkstoff" error={fehler.werkstoff} hint="leer = nur Formate von Hand">
@@ -199,7 +252,7 @@ export function VerschnittPage({ absender }: { absender: string }) {
           {!frage ? <p className="tw-muted">Werkstoff, Endstärke, Maße und Menge eingeben; der Plan erscheint von selbst.</p> : null}
           {frage && !gezeigt ? <p className="tw-muted">Wird gerechnet …</p> : null}
           {aktuell && gezeigt?.fehler ? <MessageStrip tone="negative" title="Kein Plan.">{Object.values(gezeigt.felder).join(' ') || gezeigt.fehler}</MessageStrip> : null}
-          {plan ? <Vergleich plan={plan} weg={weg} fertigteil={fertigteil} onWaehlen={(w) => setGewaehlt(wegschluessel(w))} /> : null}
+          {plan ? <Vergleich plan={plan} weg={weg} fertigteil={fertigteil} uebernahme={Boolean(aufruf?.uebernehmen)} onWaehlen={(w) => setGewaehlt(wegschluessel(w))} /> : null}
           {plan && weg && weg.ergebnis.hindernis === null ? (
             <Card title={`Plan ${weg.name} mm`} id="card-vs-plan">
               <div className="tw-vs-inhalt">
@@ -219,7 +272,7 @@ const wegschluessel = (w: Zuschnittweg) => `${w.vonHand}|${w.name}|${w.besaeumra
 const vorgabetext = (n: number | null | undefined) => (n == null ? 'keine Vorgabe in OMB2' : `leer = ${feldwert(n)} mm`)
 const rohtext = (z: Zuschnittplan['zuschnitte'][number]) => `Zeile ${z.zeile}: ${masstext(z.laengeMm, z.breiteMm)} mm, ${formatNumber(z.stueck, 0)} Stück${z.anordnung ? ` mit je ${z.anordnung} Teilen` : ''}${z.ueberzaehlig > 0 ? `, ${z.ueberzaehlig === 1 ? 'ein Teil' : `${z.ueberzaehlig} Teile`} über` : ''}`
 
-function Vergleich({ plan, weg, fertigteil, onWaehlen }: { plan: Zuschnittplan; weg: Zuschnittweg | null; fertigteil: boolean; onWaehlen: (w: Zuschnittweg) => void }) {
+function Vergleich({ plan, weg, fertigteil, uebernahme, onWaehlen }: { plan: Zuschnittplan; weg: Zuschnittweg | null; fertigteil: boolean; uebernahme: boolean; onWaehlen: (w: Zuschnittweg) => void }) {
   const hobeln = hobeltext(plan)
   return (
     <Card title="Formate im Vergleich" id="card-vs-vergleich">
@@ -251,7 +304,7 @@ function Vergleich({ plan, weg, fertigteil, onWaehlen }: { plan: Zuschnittplan; 
           </tbody>
         </table>
       </div>
-      <p className="tw-caption">Empfohlen ist der kleinste Abfall. Am Preis ändert der Plan nichts: Der Kilopreis enthält den Verschnitt schon.</p>
+      <p className="tw-caption">Empfohlen ist der kleinste Abfall. {uebernahme ? 'Beim Übernehmen geht der Abfall als Verschnitt in die Kalkulation; verwertbare Reste zählen nicht dazu.' : 'Am Preis ändert der Plan nichts: Der Kilopreis enthält den Verschnitt schon.'}</p>
       </div>
     </Card>
   )

@@ -30,6 +30,7 @@ export const SCHLUESSEL = {
   'web/src/components/angebot/Zuschnittfelder.tsx': 1,
   'web/src/components/artikel/Artikelfelder.tsx': 1,
   'web/src/components/partner/Vorgabenkarte.tsx': 3,
+  'web/src/lib/planaufruf.ts': 1,
   'web/src/lib/ueberfuehrung.ts': 1,
   'web/src/pages/PartnerPage.tsx': 1,
 }

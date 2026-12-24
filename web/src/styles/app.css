@@ -1230,7 +1230,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 
 /* ---------- Schnellkalkulation (KA22, eine Position): Liste, Kalkulation, Zeichnung nebeneinander ---------- */
 .tw-schnell { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; min-height: 100%; }
-.tw-schnell > .tw-objpage { min-width: 0; }
+.tw-schnell > .tw-objpage, .tw-schnell > .tw-durchgang > .tw-objpage { min-width: 0; }
 .tw-schnell-blatt { grid-template-columns: 220px minmax(0, 1fr) minmax(320px, 26%); }
 .tw-pos, .tw-zeichnung { box-sizing: border-box; background: var(--surface); display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-2); }
 .tw-pos { border-right: 1px solid var(--line); }
@@ -1504,7 +1504,6 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-va-angaben + .tw-list-plain { margin-top: var(--space-3); }
 .tw-va-stufen { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
 .tw-va-bestellzeile { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3); align-items: start; }
-.tw-vk-angebot { align-self: flex-start; }
 .tw-va-vorgabe { align-self: flex-start; }
 .tw-va-summe { display: flex; flex-direction: column; gap: var(--space-2); }
 .tw-va-summe p { margin: 0; }
@@ -1536,6 +1535,9 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-bd-mindest > .tw-btn { margin-top: calc(var(--text-label-line) + var(--space-1)); }
 
 /* Verschnittplan (KA31): Zeichnung maßstäblich, Teile, Reste und Abfall auch ohne Farbe zu unterscheiden */
+/* Seite unter dem Verschnittplan: ohne eigene Box, geladen und verborgen, solange er offen ist. */
+.tw-durchgang { display: contents; }
+.tw-durchgang[hidden] { display: none; }
 .tw-vs-inhalt { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-3); }
 .tw-vs-inhalt > :is(p, h3), .tw-vs-inhalt h3 { margin: 0; }
 .tw-vs-inhalt > :is(.tw-btn, .tw-check) { align-self: flex-start; }

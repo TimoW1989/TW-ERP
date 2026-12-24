@@ -401,6 +401,10 @@ Dienstkonten `NT SERVICE\TwErp-*`, `initdb` auf dem abgesicherten Ordner. Einmal
 | Plattendicke, Hobeln, Fuge, Rohmaß, Vergleich, Ausschluss mit Grund, Meldungen | `ZuschnittplanungTests` |
 | Vorgaben je Mandant, Konflikt, Protokoll; Lagerformate, Säge aus CR02; Rechte | `VerschnittDatenbankTests` |
 | Formular und Sätze; Ablauf als Vertrieb, Fertigteil, OMB2 | `verschnitt.test.ts`, `zuschnittvorgaben.test.ts`, `e2e/verschnitt.spec.ts` |
+| V2: Verschnitt für die Kalkulation ohne verwertbaren Rest (2,65 % und 5,50 % von Hand) | `ZuschnittplanungTests` |
+| V2: Materialeinsatz vor und nach der Übernahme (37,816218 → 35,28940707 kg), Herkunft gesichert und gelöscht, Beispielsäge begrenzt den Plan, Antwort ohne Preisfelder | `VerschnittDatenbankTests` |
+| V2: Blätter je Platte, Staffel, Alternativen; Satz ersetzt statt ergänzt, Preis von Hand bleibt, Herkunft endet bei Änderung | `planaufruf.test.ts`, `materialFormular.test.ts`, `MaterialanpassungTests` |
+| V2: Angebot, Preisauskunft und Kalkulation → KA31 und zurück (Angebotssumme gleich, Ungesichertes bleibt), KA31 → Angebot | `e2e/verschnitt-uebernahme.spec.ts` |
 | axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/verschnitt.visual.ts` |
 
 ## Abrundung Welle 8

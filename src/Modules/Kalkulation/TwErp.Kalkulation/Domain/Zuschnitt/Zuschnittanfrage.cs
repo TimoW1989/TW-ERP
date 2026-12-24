@@ -73,9 +73,12 @@ public sealed record Hobelangabe(decimal ZugabeMm, decimal JeSeiteMm, int Durchg
 /// <param name="VonHand">Format von Hand, sonst Lagerplatte.</param>
 /// <param name="Artikel">Lagerplatten in diesem Format.</param>
 /// <param name="AbfallProzent">Abfall im Verhältnis zur Fläche der Zuschnitte, auf eine Stelle.</param>
+/// <param name="VerschnittProzent">
+/// Dasselbe Verhältnis auf zwei Stellen, für die Kalkulation: Zuschnitte × (1 + dieser Satz) = Zuschnitte plus Abfallanteil. Verwertbare Reste zählen nicht dazu.
+/// </param>
 /// <param name="Meldungen">Andere Fuge, passt nur ganz genau, Lagerplatte im Rest.</param>
 public sealed record Zuschnittweg(string Name, bool VonHand, decimal LaengeMm, decimal BreiteMm, decimal BesaeumrandMm, int? Anzahl, IReadOnlyList<Plattenangebot> Artikel, bool Empfohlen,
-    Verschnittergebnis Ergebnis, decimal AusbeuteProzent, decimal AbfallProzent, decimal? PlattenmasseKg, IReadOnlyList<string> Meldungen);
+    Verschnittergebnis Ergebnis, decimal AusbeuteProzent, decimal AbfallProzent, decimal VerschnittProzent, decimal? PlattenmasseKg, IReadOnlyList<string> Meldungen);
 
 public sealed record Zuschnittplan(decimal PlattendickeMm, string Dickenwahl, Hobelangabe? Hobeln, decimal FugeMm, Fugenherkunft Fugenherkunft, IReadOnlyList<Rohzuschnitt> Zuschnitte,
     IReadOnlyList<Zuschnittweg> Wege, IReadOnlyList<string> Hinweise);

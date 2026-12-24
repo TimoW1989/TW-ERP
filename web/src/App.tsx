@@ -387,14 +387,14 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
   if (noetig && !darf(ich, noetig)) return <KeineBerechtigungPage tcode={tcodeFuer(route)} schluessel={noetig} />
   switch (route.page) {
     // Anlegen (KA01) und Bearbeiten (KA02) sind dieselbe Seite: nach dem Anlegen wechselt nur die Adresse.
-    case 'kalkulation': return <KalkulationPage key="kalkulation" nummer={null} vorlage={route.vorlage} artikel={route.artikel} onOpen={navigate} />
-    case 'kalkulation-bearbeiten': return <KalkulationPage key="kalkulation" nummer={route.nummer} version={route.version} onOpen={navigate} />
+    case 'kalkulation': return <KalkulationPage key="kalkulation" absender={ich.mandant.name} nummer={null} vorlage={route.vorlage} artikel={route.artikel} onOpen={navigate} />
+    case 'kalkulation-bearbeiten': return <KalkulationPage key="kalkulation" absender={ich.mandant.name} nummer={route.nummer} version={route.version} onOpen={navigate} />
     case 'kalkulationen': return <KalkulationenPage onOpen={navigate} />
     case 'anfragen': return <AnfragenPage key={route.nurAnzeigen ? 'ka23' : 'ka22'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     // Anlegen und Bearbeiten sind dieselbe Seite; nach dem Anlegen wechselt nur die Adresse.
     case 'anfrage': return <AnfragePage key={route.nurAnzeigen ? 'anfrage-anzeigen' : 'anfrage'} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'anfrage-anlegen': return <AnfragePage key="anfrage" nummer={null} onOpen={navigate} />
-    case 'anfrage-position': return <AnfragepositionPage key={`${route.nummer}-${route.position}`} nummer={route.nummer} position={route.position} onOpen={navigate} />
+    case 'anfrage-position': return <AnfragepositionPage key={`${route.nummer}-${route.position}`} absender={ich.mandant.name} nummer={route.nummer} position={route.position} onOpen={navigate} />
     case 'anfrage-staffel': return <StaffeluebersichtPage key={route.nummer} nummer={route.nummer} onOpen={navigate} />
     case 'arbeitsplaetze': return <ArbeitsplaetzePage onOpen={navigate} />
     // Anlegen und Ändern sind dieselbe Seite: nach dem Anlegen wechselt nur die Adresse, Meldung und Formular bleiben.
@@ -434,7 +434,7 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'dubletten': return <DublettenPage />
     case 'belegangaben': return <BelegangabenPage />
     case 'zuschnittvorgaben': return <ZuschnittvorgabenPage />
-    case 'verschnittplan': return <VerschnittPage absender={ich.mandant.name} />
+    case 'verschnittplan': return <VerschnittPage absender={ich.mandant.name} onOpen={navigate} />
     case 'aufgaben': return <AufgabenPage onOpen={navigate} />
     case 'automatiken': return <AutomatikenPage />
     case 'nummernkreise': return <NummernkreisePage />
@@ -455,10 +455,10 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'preise-aendern': return <PreiseAendernPage />
     case 'vereinbarungen': return <VereinbarungenPage onOpen={navigate} />
     case 'vereinbarung': return <VereinbarungPage key={route.nummer} nummer={route.nummer} />
-    case 'preisauskunft': return <PreisauskunftPage onOpen={navigate} />
+    case 'preisauskunft': return <PreisauskunftPage absender={ich.mandant.name} onOpen={navigate} />
     case 'preisregeln': return <PreisregelnPage onOpen={navigate} />
     case 'angebote': return <AngebotePage key={route.nurAnzeigen ? 'va23' : 'va22'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
-    case 'angebot': return <AngebotPage key={`${route.nummer}/${route.version ?? ''}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} version={route.version} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'angebot': return <AngebotPage key={`${route.nummer}/${route.version ?? ''}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} version={route.version} nurAnzeigen={route.nurAnzeigen} absender={ich.mandant.name} onOpen={navigate} />
     case 'angebote-nachfassen': return <NachfassenPage onOpen={navigate} />
     case 'angebote-einstellen': return <AngebotseinstellungPage onOpen={navigate} />
     case 'angebot-anlegen': return <AngebotAnlegenPage onOpen={navigate} />

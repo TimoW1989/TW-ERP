@@ -103,6 +103,7 @@ internal static class Materialstamm
         var zuschnitt = p.Art == Materialart.Zuschnitt;
         // Maße aus dem Artikel nur zusammen mit der Form: sonst mischten sich Ø und Dicke.
         var ausArtikel = zuschnitt && Leer(p.Form) is null && info is { Form: not ("Teil" or "Granulat" or "Pulver" or "Profil") };
+        var nachweis = zuschnitt ? Leer(p.Verschnittnachweis) : null;
         var neu = p with
         {
             Artikel = Leer(p.Artikel),
@@ -121,6 +122,8 @@ internal static class Materialstamm
             MengeJeTeil = zuschnitt ? 1m : p.MengeJeTeil,
             DichteGcm3 = p.DichteGcm3 is > 0 ? p.DichteGcm3 : info?.DichteGcm3 is > 0 ? info.DichteGcm3 : werkstoff?.DichteGcm3,
             Einheit = Leer(p.Einheit)?.ToUpperInvariant() ?? "KG",
+            Verschnittnachweis = nachweis?[..Math.Min(nachweis.Length, Materialposition.VerschnittnachweisMaxLaenge)],
+            Verschnittmenge = nachweis is not null && p.Verschnittmenge is > 0 ? p.Verschnittmenge : null,
         };
         if (neu.Beigestellt)
         {

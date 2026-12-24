@@ -454,6 +454,12 @@ internal sealed class MaterialpositionEintrag
     [NichtProtokolliert]
     public DateOnly? Preisstichtag { get; set; }
 
+    /// <summary>Tag und Format des Verschnittplans, aus dem Rohmaß und Verschnitt stammen; null = von Hand.</summary>
+    public string? Verschnittnachweis { get; set; }
+
+    [NichtProtokolliert]
+    public int? Verschnittmenge { get; set; }
+
     public static MaterialpositionEintrag Aus(Materialposition p, int position) => new()
     {
         Position = position,
@@ -481,10 +487,13 @@ internal sealed class MaterialpositionEintrag
         Gewichtsweg = p.Gewichtsweg,
         Preisnachweis = p.Preisnachweis,
         Preisstichtag = p.Preisstichtag,
+        Verschnittnachweis = p.Verschnittnachweis,
+        Verschnittmenge = p.Verschnittmenge,
     };
 
     public Materialposition ZuDomain() => new(Bezeichnung, Art, Artikel, Werkstoff, Form, Mass1, Mass2, Mass3, Laenge, Breite, Endstaerke, DichteGcm3,
-        TeileJeZuschnitt, MengeJeTeil, VerschnittProzent, Einheit, PreisEuro, Preisherkunft, Preisstand, Beigestellt, KgJeZuschnitt, Gewichtsweg, Preisnachweis, Preisstichtag);
+        TeileJeZuschnitt, MengeJeTeil, VerschnittProzent, Einheit, PreisEuro, Preisherkunft, Preisstand, Beigestellt, KgJeZuschnitt, Gewichtsweg, Preisnachweis, Preisstichtag,
+        Verschnittnachweis, Verschnittmenge);
 }
 
 /// <summary>

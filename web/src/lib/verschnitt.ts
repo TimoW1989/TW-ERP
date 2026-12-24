@@ -25,7 +25,10 @@ export interface Verschnittergebnis {
 }
 export interface Zuschnittweg {
   name: string; vonHand: boolean; laengeMm: number; breiteMm: number; besaeumrandMm: number; anzahl: number | null; artikel: Plattenangebot[]; empfohlen: boolean
-  ergebnis: Verschnittergebnis; ausbeuteProzent: number; abfallProzent: number; plattenmasseKg: number | null; meldungen: string[]
+  ergebnis: Verschnittergebnis; ausbeuteProzent: number; abfallProzent: number
+  /** Abfall ÷ Fläche der Zuschnitte auf zwei Stellen; verwertbare Reste zählen nicht. So geht er in die Kalkulation. */
+  verschnittProzent: number
+  plattenmasseKg: number | null; meldungen: string[]
 }
 export interface Rohzuschnitt { zeile: number; laengeMm: number; breiteMm: number; stueck: number; drehen: boolean; anordnung: string | null; ueberzaehlig: number }
 export interface Zuschnittplan {
@@ -168,4 +171,35 @@ export function teilegruppen(p: Plattenplan): { zeile: string; anzahl: number }[
   const zahl = new Map<string, number>()
   for (const t of p.teile) zahl.set(t.kennung, (zahl.get(t.kennung) ?? 0) + 1)
   return [...zahl].map(([zeile, anzahl]) => ({ zeile, anzahl })).sort((a, b) => Number(a.zeile) - Number(b.zeile))
+}
+
+// ---------- Übernahme in die Kalkulation ----------
+
+/** Was der Plan der Kalkulation eines Fertigteils sagt. */
+export interface Planuebernahme {
+  werkstoff: string | null
+  laengeMm: number; breiteMm: number; plattendickeMm: number
+  /** Nur, wenn die Platte dicker ist und gehobelt wird. */
+  endstaerkeMm: number | null
+  teileJeZuschnitt: number
+  verschnittProzent: number
+  /** Teile, für die der Plan gilt. */
+  menge: number
+  /** Lagerplatten dieses Formats. */
+  artikel: readonly Plattenangebot[]
+  nachweis: string
+}
+/** Übernahme aus dem gewählten Weg oder der Grund, warum es (noch) nicht geht. */
+export function uebernahmeAus(a: Zuschnittanforderung, plan: Zuschnittplan, weg: Zuschnittweg, tag: string): Planuebernahme | { grund: string } {
+  const [zeile, roh, ergebnis] = [a.zeilen[0], plan.zuschnitte[0], weg.ergebnis]
+  if (a.nutzung !== 'Fertigteil') return { grund: 'Übernehmen geht nur mit „Fertigteile“.' }
+  if (!zeile || !roh || a.zeilen.length > 1) return { grund: 'Übernehmen geht mit genau einem Fertigteil; die anderen Zeilen entfernen.' }
+  if (ergebnis.hindernis !== null) return { grund: ergebnis.hindernis }
+  if (ergebnis.fehlmenge > 0) return { grund: 'Die vorhandenen Platten reichen nicht für alle Zuschnitte.' }
+  return {
+    werkstoff: a.werkstoff, laengeMm: roh.laengeMm, breiteMm: roh.breiteMm, plattendickeMm: plan.plattendickeMm,
+    endstaerkeMm: a.dickeMm !== null && a.dickeMm < plan.plattendickeMm ? a.dickeMm : null,
+    teileJeZuschnitt: zeile.teileJeZuschnitt ?? 1, verschnittProzent: weg.verschnittProzent, menge: zeile.menge ?? 0, artikel: weg.artikel,
+    nachweis: `Verschnittplan ${tag}: ${roh.stueck === 1 ? 'ein Zuschnitt' : `${formatNumber(roh.stueck, 0)} Zuschnitte`} aus ${ergebnis.platten === 1 ? 'einer Platte' : `${formatNumber(ergebnis.platten, 0)} Platten`} ${weg.name} mm`,
+  }
 }

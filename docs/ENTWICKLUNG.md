@@ -459,7 +459,7 @@ Mehrere Rücksetzungen laufen nacheinander, jede antwortet mit 200. Eine begonne
 `hinweise` (dieselbe Berechtigung wie das Zurücksetzen). Oberfläche: Mandanten (SCC4), Karte „Testdaten ergänzen“. Nur für Mandanten mit
 Demokennzeichen und nie bei `Umgebung:Kennung = prod` (leere Liste bzw. 403). Pakete laufen weder beim Start noch beim Zurücksetzen mit.
 
-Ein Modul liefert ein Paket über `IDemozusatz` (Kernel). Es ergänzt nur, ist mehrfach aufrufbar und zählt Vorhandenes. Bisher: `lagerplatten`
+Ein Modul liefert ein Paket über `IDemozusatz` (Kernel). Es ergänzt nur, ist mehrfach aufrufbar und zählt Vorhandenes. Bisher: `saege-hobel` (Ressourcen) und `lagerplatten`
 (Material, `Demo/Lagerplatten.cs`): 377 gehobelte Platten samt Sonderwerkstoffen. Pakete und Rücksetzungen laufen im Host nacheinander; einen Platz im `Verbindungsvorrat`
 belegt ein Paket erst, wenn es an der Reihe ist.
 
@@ -865,6 +865,14 @@ Verträge `IChargenAuskunft`, `IRezyklatPruefung` (Abnehmer als record mit `Rezy
 | GET | `/api/kalkulation/verschnitt/stamm`, `…/platten?werkstoff=` | Vorgaben, Kunststoffe und Sägen; Lagerplatten eines Werkstoffs (`kalkulation.verschnitt.rechnen`) |
 | POST | `/api/kalkulation/verschnitt/berechnen` | Bedarf → Wege mit Plan; 400 mit Meldung je Feld (`zeilen[0].laengeMm`). Höchstens zwei Rechnungen zugleich |
 | GET, PUT | `/api/material/zuschnittvorgaben`, `…/aenderungen` | OMB2 (`material.zuschnittvorgabe.aendern`); ohne eigene Zeile gelten die Werte aus `Zuschnittregeln.Auslieferung` |
+
+**Übernahme (V2, [Stand](welle8-verschnitt2.md)).** `Verschnittebene` legt KA31 über die aufrufende Seite; diese bleibt geladen und verborgen (`.tw-durchgang[hidden]`), damit
+ungesicherte Eingaben, Fokus und Stelle erhalten bleiben. Neue Aufrufer bauen einen `Planaufruf` (`lib/planaufruf.ts`, je Platte ein Blatt) und lassen ihre eigenen Tasten ruhen,
+solange er offen ist. Angebot und Preisauskunft bekommen nichts zurück. Die Kalkulation bekommt eine `Planuebernahme`; `uebernimmPlan` (`lib/materialFormular.ts`) setzt Rohmaß,
+Plattendicke, Endstärke, Teile je Zuschnitt und `verschnittProzent` (Abfall ÷ Zuschnitte, ohne verwertbare Reste). Der Satz **ersetzt** den von Hand. Herkunft steht in
+`Materialposition.Verschnittnachweis` und `Verschnittmenge`; `ohneAltenPlan` löscht sie bei jeder Änderung von Hand, `Materialanpassung` beim Übertragen auf ein anderes Teil.
+
+Demodaten: Zusatzpaket `saege-hobel` (SCC4) legt Plattensäge `6101` und Hobelmaschine `6201` an, als Beispiel benannt; nicht im Demostamm, damit Kapazitäten und Bildvorlagen gleich bleiben.
 
 Grenzen der Säge und Span beim Hobeln stehen am Arbeitsplatz (CR02, Karten „Plattensäge“ und „Hobeln“, nur bei dieser Technologie); leer = nicht geprüft.
 

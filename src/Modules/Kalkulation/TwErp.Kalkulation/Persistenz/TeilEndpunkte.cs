@@ -26,10 +26,11 @@ public sealed record Teilauswahl(
     string Nummer, string Bezeichnung, string Status, bool Zeichnungsteil, string? Zeichnungsnummer, string? Kunde,
     IReadOnlyList<Artikelindexstand> Indizes, string? IndexVorschlag, string? Werkstoff, string? Werkstoffbezeichnung, string? Zerspanungsgruppe,
     decimal DichteGcm3, decimal? StueckgewichtKg, string Form, Artikelmasse? Masse, string? Oberflaeche, string Lagereinheit, int Kalkulationen,
-    Zeichnungsangaben? LautZeichnung = null, string? Verfahren = null);
+    Zeichnungsangaben? LautZeichnung = null, string? Verfahren = null, string? Sorte = null, string? Farbe = null);
 
 /// <summary>Werkstoff zur Auswahl mit Dichte; den Preis liefert <c>/materialpreise</c> zur ganzen Position.</summary>
-public sealed record Werkstoffauswahl(string Nummer, string Bezeichnung, decimal DichteGcm3, string? Zerspanungsgruppe);
+/// <param name="Kunststoff">Nur dafür gibt es den Verschnittplan (KA31).</param>
+public sealed record Werkstoffauswahl(string Nummer, string Bezeichnung, decimal DichteGcm3, string? Zerspanungsgruppe, bool Kunststoff);
 
 /// <summary>Frage nach den heutigen Preisen von Materialpositionen, wie sie im Formular stehen.</summary>
 /// <param name="EigeneEinheit">Den Preis in der Einheit, in der er gepflegt ist: beim Wählen des Materials.</param>
@@ -82,7 +83,7 @@ internal static class TeilEndpunkte
             var kg = Umrechner.Umrechnen(new Menge(1m, "STK"), "KG", a.Umrechnung);
             return new Teilauswahl(a.Nummer, a.Bezeichnung, a.Status, a.Zeichnungsteil, a.Zeichnungsnummer, a.Kunde, a.Indizes ?? [],
                 a.AktuellerIndex ?? a.Indizes?.FirstOrDefault(i => i.Status != "Gesperrt")?.Index, a.Werkstoff, w?.Bezeichnung, w?.Zerspanungsgruppe,
-                a.DichteGcm3, kg.Ok ? kg.Wert.Wert : null, a.Form, a.Masse, a.Oberflaeche, a.Lagereinheit, kalkuliert.GetValueOrDefault(a.Nummer), a.LautZeichnung, a.Vorlage);
+                a.DichteGcm3, kg.Ok ? kg.Wert.Wert : null, a.Form, a.Masse, a.Oberflaeche, a.Lagereinheit, kalkuliert.GetValueOrDefault(a.Nummer), a.LautZeichnung, a.Vorlage, a.Sorte, a.Farbe);
         }).ToList());
     }
 
@@ -90,7 +91,7 @@ internal static class TeilEndpunkte
     {
         var werkstoffe = dienste.GetService<IWerkstoffAuskunft>() is { } auskunft ? (await auskunft.AlleAsync(ct)).Where(w => !w.Gesperrt).ToList() : [];
         return Results.Ok(new Materialauswahl(
-            [.. werkstoffe.Select(w => new Werkstoffauswahl(w.Nummer, w.Bezeichnung, w.DichteGcm3, w.Zerspanungsgruppe))],
+            [.. werkstoffe.Select(w => new Werkstoffauswahl(w.Nummer, w.Bezeichnung, w.DichteGcm3, w.Zerspanungsgruppe, w.Art == VerschnittEndpunkte.Kunststoff))],
             dienste.GetService<IHalbzeugrechner>()?.Formen ?? []));
     }
 

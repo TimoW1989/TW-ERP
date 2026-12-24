@@ -71,6 +71,7 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   TeileJeZuschnitt: f('Teile je Zuschnitt', 'Stk'),
   MengeJeTeil: f('Menge je Teil'),
   VerschnittProzent: f('Verschnitt', '%'),
+  Verschnittnachweis: f('Rohmaß aus Verschnittplan'),
   KgJeZuschnitt: f('Gewicht je Zuschnitt', 'kg'),
   PreisEuro: f('Preis', '€'),
   Preisherkunft: f('Preis aus', undefined, { Manuell: 'Eingabe von Hand' }),

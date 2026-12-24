@@ -102,7 +102,7 @@ public sealed class LagerplattenDatenbankTests(DatenbankFixture db) : IClassFixt
     {
         using var client = db.Client();
         var vorher = await Platten(client);
-        Assert.Equal("lagerplatten", T(Assert.Single((await Lies(client.GetAsync(U(Paket)))).EnumerateArray()), "kennung"));
+        Assert.Contains("lagerplatten", (await Lies(client.GetAsync(U(Paket)))).EnumerateArray().Select(z => T(z, "kennung")));
 
         // PE 1000 natur und PE 1000 schwarz aus Regenerat, je 20 mm in 3050 × 1250, sind schon Demoartikel (30000001, 30000003).
         var uhr = Stopwatch.StartNew();
