@@ -4,6 +4,9 @@ import type { Aenderung } from '../lib/api'
 import { protokollzeilen, wer, zeitpunkt, type Protokollnamen, type Protokollzeile } from '../lib/protokoll'
 import { Card } from './Card'
 
+/** So viele Einträge stehen sofort da; bei einer Anfrage mit vielen Positionen sind es sonst Hunderte. */
+const ZUERST = 50
+
 /**
  * Abschnitt „Änderungen“ am Einzelsatz (KA02, CR02): wer hat wann was geändert, alt → neu.
  * Felder ohne Feldberechtigung liefert der Server nicht; ihre Zahl steht als Hinweis darunter. `namen` ergänzt Bezeichnungen, die nur
@@ -12,6 +15,7 @@ import { Card } from './Card'
 export function Aenderungen({ laden, stand, namen }: { laden: (signal: AbortSignal) => Promise<Aenderung[]>; stand: string; namen?: Protokollnamen }) {
   const [zeilen, setZeilen] = useState<Aenderung[] | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
+  const [alle, setAlle] = useState(false)
 
   useEffect(() => {
     const ctrl = new AbortController()
@@ -42,7 +46,7 @@ export function Aenderungen({ laden, stand, namen }: { laden: (signal: AbortSign
             </tr>
           </thead>
           <tbody>
-            {zeilen.flatMap((z) => {
+            {(alle ? zeilen : zeilen.slice(0, ZUERST)).flatMap((z) => {
               const felder: (Protokollzeile | null)[] = z.felder.flatMap((f) => protokollzeilen(f, namen))
               return (felder.length > 0 ? felder : [null]).map((f, i) => (
                 <tr key={`${z.id}-${i}`}>
@@ -58,6 +62,7 @@ export function Aenderungen({ laden, stand, namen }: { laden: (signal: AbortSign
           </tbody>
         </table>
       ) : null}
+      {zeilen && zeilen.length > ZUERST && !alle ? <p className="tw-card-note"><button type="button" className="tw-link" onClick={() => setAlle(true)}>{`Alle ${zeilen.length} Einträge zeigen`}</button></p> : null}
       {verborgen > 0 ? (
         <p className="tw-card-note tw-caption">{`${verborgen} Feldänderung${verborgen === 1 ? '' : 'en'} ohne Berechtigung ausgeblendet.`}</p>
       ) : null}

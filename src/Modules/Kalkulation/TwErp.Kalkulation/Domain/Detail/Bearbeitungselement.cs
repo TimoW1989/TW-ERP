@@ -125,7 +125,15 @@ public sealed partial class Elementrechnung
 
     public void Warnung(string text, string? parameter = null) => _meldungen.Add(new Meldung(Schwere.Warnung, text, Position, parameter));
 
-    public void Fehler(string text, string? parameter = null) => _meldungen.Add(new Meldung(Schwere.Fehler, text, Position, parameter));
+    /// <summary>Fehler am Feld; derselbe Fehler steht nur einmal da, auch wenn Rechnung und Werkzeugvorschlag das Feld lesen.</summary>
+    public void Fehler(string text, string? parameter = null)
+    {
+        var meldung = new Meldung(Schwere.Fehler, text, Position, parameter);
+        if (!_meldungen.Contains(meldung))
+        {
+            _meldungen.Add(meldung);
+        }
+    }
 
     /// <summary>
     /// Schnittwerte aus der Tabelle (Werkstoffgruppe und Schneidstoff aus dem Kopf); mit

@@ -12,6 +12,11 @@ internal static class Bohrvorschub
             return ein;
         }
         var f10 = w.F ?? 0.1m;
+        if (d <= 0m)
+        {
+            // Ø fehlt (schon gemeldet): kein Folgefehler am Feld „f“, das leer bleiben darf.
+            return f10;
+        }
         var f = Math.Round(f10 * (decimal)Math.Sqrt((double)(d / 10m)), 3, MidpointRounding.AwayFromZero);
         r.Schritt($"f = f₁₀ · √(d / 10) = {Z(f10)} · √({Z(d)} / 10) = {Z(f)} mm");
         return f;
@@ -59,7 +64,7 @@ public sealed class Bohren(bool zentrisch, bool durchTeil = false) : IBearbeitun
         var zuschlag = durch ? lz : lz / 2m;
         var weg = t + spitze + zuschlag;
         r.Schritt($"Weg = Tiefe + 0,3 · d + {(durch ? "Anlauf + Überlauf" : "Anlauf")} = {Z(t)} + {Z(spitze)} + {Z(zuschlag)} = {Z(weg)} mm");
-        if (t > 5m * d)
+        if (d > 0m && t > 5m * d)
         {
             r.Warnung($"Bohrtiefe über 5 × d ({Z(t / d, 1)} × d): Tiefbohren mit Entspanen prüfen.", "tiefe");
         }

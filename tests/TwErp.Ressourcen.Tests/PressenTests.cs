@@ -66,6 +66,27 @@ public class PressenTests
     }
 
     [Fact]
+    public void Pressblank_zu_duenn_erklaert_warum_die_Toleranz_nicht_hilft()
+    {
+        const string zuDuenn = "Zu dünn: Rohdicke 8 mm, die Presse beginnt bei 10 mm.";
+        string Grund(decimal roh, decimal? bis) => Assert.Single(Assert.Single(Pressenwahl.Waehle(new(roh, null, null, bis), [Lang], [FormLang], [])).Gruende);
+        Assert.Equal(zuDuenn + " Eine Platte mit 10 mm läge zwar noch in der Toleranz bis 12 mm, geprüft wird aber die bestellte Dicke: Dafür 10 mm eingeben.", Grund(8m, 12m));
+        // Gehobelt oder auch mit Toleranz zu dünn: kein Zusatz.
+        Assert.Equal(zuDuenn, Grund(8m, null));
+        Assert.Equal("Zu dünn: Rohdicke 5,9 mm, die Presse beginnt bei 10 mm.", Grund(5.9m, 9.9m));
+    }
+
+    [Fact]
+    public void Geeignete_nach_Zeit_je_Platte_die_Nummer_nur_bei_Gleichstand()
+    {
+        Presse P(string nummer, int? etagen) => Lang with { Nummer = nummer, Etagen = etagen };
+        // 81 min je Zyklus: „2“ 27, „1“ 40,5, „4“ 40,5; „0“ ohne Etagen, also ohne Zeit; „00“ gesperrt.
+        var pressen = new[] { P("00", 5) with { Gesperrt = true }, P("0", null), P("4", 2), P("1", 2), P("2", 3) };
+        var formen = pressen.Select(p => FormLang with { Nummer = $"F{p.Nummer}", Presse = p.Nummer }).ToList();
+        Assert.Equal(["2", "1", "4", "0", "00"], Pressenwahl.Waehle(new(20m, null, null), pressen, formen, [Alle]).Select(u => u.Presse.Nummer));
+    }
+
+    [Fact]
     public void Format_passt_auch_gedreht_sonst_steht_die_groesste_Form_im_Grund()
     {
         Assert.All(Waehle(20m, 2_080m, 4_100m), u => Assert.True(u.Geeignet));

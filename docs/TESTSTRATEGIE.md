@@ -778,3 +778,16 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Vier gleichzeitige Demo-Rücksetzungen gelingen; eine begonnene läuft zu Ende, die nächste wartet | `DatenbankTests` „Gleichzeitige_Demo…“, „Eine_begonnene_Demo…“ |
 | Datei weggelassen oder übernommen, bevor das Vorschaubild da ist: kein Abruf ins Leere, keine falsche Meldung | `Zeichnungsblatt.test.tsx`, `e2e/anfragen.spec.ts` „Weggelassen und übernommen…“ |
 | Sperre und gezielter Testlauf: unbekanntes Projekt, belegt, verwaist, Abbruch | `tools/sperre.test.mjs` |
+
+## Funde nach v2026.12.25 (Welle 9)
+
+| Kriterium | Test |
+| --- | --- |
+| Lange Preisliste und langer Verschnittplan stehen vollständig im Druck: jede Zeile ungeteilt, Kopf auf jeder Seite, keine leere Seite | `e2e/druck.spec.ts` |
+| Leeres oder 0 eingetragenes Maß bricht keine Detailrechnung ab | `ElementeLeerUndNullTests` |
+| Preismenge steht am Preis, auch bei der Eingabe | `Preismatrix.test.tsx` |
+| Verlauf der Anfrage zeigt Rückfrage, Antwort, Index, Bearbeiter und Kalkulation der Positionen, ohne Kosten | `AnfrageDatenbankTests` „Aenderungen_der_Anfrage…“, `Aenderungen.test.tsx` |
+| Nicht zugeordneter Text hält das Sichern an und bleibt mit Meldung stehen | `Auswahlliste.test.tsx` „Text, der zu keinem Eintrag gehört“, `Partnerwahl.test.tsx` |
+| Gleicher Preis mit anderer Schreibweise ist keine Änderung | `PreisePflegeDatenbankTests` „Neue_Version_der_Demoliste…“ |
+| Meldungen beim Einlesen nennen die Zeile der Datei | `ListenregelnTests`, `PreisePflegeDatenbankTests` „Einlesen_nennt…“ |
+| Geeignete Pressen nach Zeit je Platte, Grund „zu dünn“ mit Toleranz | `PressenTests` |

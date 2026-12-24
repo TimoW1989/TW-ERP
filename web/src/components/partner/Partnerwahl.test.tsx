@@ -67,6 +67,26 @@ describe('Partnerwahl', () => {
     await waitFor(() => expect(feld.value).toBe('100001 Demokunde 10001'))
   })
 
+  it('Strg+S mit getipptem, nicht gewähltem Namen hält an und meldet es am Feld; eine ganz getippte Nummer gilt', async () => {
+    const { onWahl, feld } = zeige()
+    const sichern = vi.fn()
+    const taste = (e: KeyboardEvent) => { if (e.ctrlKey && e.key === 's') sichern() }
+    window.addEventListener('keydown', taste)
+    try {
+      fireEvent.click(feld)
+      await screen.findByRole('option', { name: /100001/, hidden: true })
+      fireEvent.change(feld, { target: { value: 'Unbekannt' } })
+      fireEvent.keyDown(feld, { key: 's', ctrlKey: true })
+      expect(sichern).not.toHaveBeenCalled()
+      expect(screen.getByRole('alert').textContent).toContain('„Unbekannt“ ist kein gewählter Partner')
+      expect(feld.value).toBe('Unbekannt')
+      fireEvent.change(feld, { target: { value: '100001 ' } })
+      fireEvent.keyDown(feld, { key: 's', ctrlKey: true })
+      expect(onWahl).toHaveBeenLastCalledWith('100001')
+      expect(sichern).toHaveBeenCalledOnce()
+    } finally { window.removeEventListener('keydown', taste) }
+  })
+
   it('getippter Text ist keine Wahl; die Schnellanlage übernimmt den Namen und wählt den neuen Partner', async () => {
     const { onWahl, feld } = zeige()
     fireEvent.click(feld)

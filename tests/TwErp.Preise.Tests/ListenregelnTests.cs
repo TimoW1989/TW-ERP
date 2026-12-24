@@ -19,6 +19,16 @@ public class ListenregelnTests
         Assert.Equal(["bezeichnung", "gueltigAb", "waehrung"], Listenregeln.Pruefe(new(null, "Euro", null, null, null), []).Keys.Order());
 
     [Fact]
+    public void Meldungen_nennen_die_Zeile_die_der_Benutzer_sieht()
+    {
+        Blattzeile[] zeilen = [Gruppe(20, 30), Artikel("1"), Gruppe(30, 40), Artikel("1")];
+        static string[] Texte(Dictionary<string, string> f) => [f["zeilen[2].dickeVon"], f["zeilen[3].artikel"]];
+        Assert.Equal(["Der Dickenbereich überschneidet sich mit der Zeile 1. Beide Grenzen zählen mit.", "Artikel 1 steht schon in der Zeile 2."], Texte(Listenregeln.Pruefe(Kopf, zeilen)));
+        // Aus einer Datei: Überschrift in Zeile 1, erste Staffel über zwei Zeilen.
+        Assert.Equal(["Der Dickenbereich überschneidet sich mit der Zeile 2. Beide Grenzen zählen mit.", "Artikel 1 steht schon in der Zeile 4."], Texte(Listenregeln.Pruefe(Kopf, zeilen, [2, 4, 5, 6])));
+    }
+
+    [Fact]
     public void Ende_vor_Beginn() => Assert.Contains("gueltigBis", Listenregeln.Pruefe(Kopf with { GueltigBis = new(2026, 12, 31) }, []).Keys);
 
     [Theory]

@@ -199,6 +199,10 @@ const zeichen = (waehrung: string) => (waehrung === 'EUR' ? '€' : waehrung)
 export const geldText = (betrag: number, waehrung: string): string => `${preiswert(betrag)}${NBSP}${zeichen(waehrung)}`
 /** „kg“, bei anderer Preismenge „100 Stk“. */
 export const jeText = (preismenge: number, einheit: string): string => `${preismenge === 1 ? '' : `${feldwert(preismenge)}${NBSP}`}${PREISBASIS[einheit as Preisbasis] ?? einheit}`
+/** Wie `jeText` für die Eingabe; solange die Preismenge keine Zahl ist, steht nur die Einheit da. */
+export const jeEingabe = (preismenge: string, basis: Preisbasis): string => { const n = parseNumber(preismenge); return jeText(n > 0 ? n : 1, basis) }
+/** Auswahl der Einheit mit der Preismenge davor: Neben „12,50“ steht „100 Stk“, nicht „Stk“. */
+export const basiswahl = (preismenge: string) => BASISWAHL.map((b) => ({ wert: b.wert, text: jeEingabe(preismenge, b.wert) }))
 export const dickeText = (von: number | null, bis: number | null): string =>
   von === null && bis === null ? 'alle Dicken' : von === null ? `bis ${feldwert(bis)}${NBSP}mm` : bis === null ? `ab ${feldwert(von)}${NBSP}mm` : von === bis ? `${feldwert(von)}${NBSP}mm` : `${feldwert(von)}–${feldwert(bis)}${NBSP}mm`
 

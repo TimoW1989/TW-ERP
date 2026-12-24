@@ -1440,10 +1440,14 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vk-ungueltig { display: inline-block; margin: 0; padding: var(--space-1) var(--space-3); border: 2px solid currentcolor; font-weight: 600; }
 @media print {
   .tw-shellzeile, .tw-shell-linie, .tw-strip-shell, .tw-pfad, .tw-seitenmeldung, .tw-nicht-drucken { display: none; }
-  .tw-vk-druckseite { padding: 0; }
+  /* Am Bildschirm scrollt .tw-main in fester Höhe; auf Papier endete der Druck sonst still nach der ersten Bildschirmhöhe. */
+  html, body, #root, .tw-app, .tw-main { display: block; height: auto; min-height: 0; overflow: visible; }
+  .tw-vk-druckseite { display: block; padding: 0; }
   .tw-vk-blatt { max-width: none; margin: 0; padding: 0; }
-  .tw-vk-blatt tr { break-inside: avoid; }
+  .tw-vk-blatt .tw-tabelle-region { overflow: visible; }
+  .tw-vk-blatt tr, .tw-vk-blatt footer, .tw-vs-skizze { break-inside: avoid; }
   .tw-vk-blatt thead { display: table-header-group; }
+  .tw-vk-blatt :is(h1, h2, h3) { break-after: avoid; }
 }
 .tw-vk-staffel { list-style: none; margin: 0; padding: 0; }
 .tw-vk-staffel li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--space-2); white-space: nowrap; }
@@ -1559,5 +1563,4 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vs-roh { margin: 0; padding-left: var(--space-4); }
 .tw-vs-eingabe { max-width: 880px; }
 .tw-vs-eingabe td { min-width: 104px; }
-.tw-vs-blatt .tw-vs-plan { break-inside: avoid; }
 @media print { .tw-vs-skizze { print-color-adjust: exact; max-height: 110mm; } }

@@ -6,6 +6,7 @@ import { formatDate, isoDate, parseIsoDate } from './datum'
 import { formatNumber, parseNumber } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
 import type { AehnlicherArtikel } from './vorartikel'
+import type { Protokollnamen } from './protokoll'
 
 const N = '/api/kalkulation/anfragen'
 
@@ -309,7 +310,14 @@ export const schliesseAb = (a: Pick<Anfragemappe, 'id' | 'version'>, status: Anf
   sende<Anfragemappe>('POST', `${N}/${a.id}/abschluss`, { version: a.version, status, grund, text })
 export const getStaffeluebersicht = (nummer: number, signal?: AbortSignal) => sende<Staffeluebersicht>('GET', `${N}/${nummer}/staffel`, undefined, signal)
 export const staffelCsvUrl = (nummer: number) => `${N}/${nummer}/staffel.csv`
-export const getAnfrageAenderungen = (id: string, signal?: AbortSignal) => sende<Aenderung[]>('GET', `${N}/${id}/aenderungen`, undefined, signal)
+/** Verlauf der Anfrage samt ihren Positionen; „1000001/3“ steht als „Position 3“ davor. */
+export const getAnfrageAenderungen = async (id: string, signal?: AbortSignal): Promise<Aenderung[]> =>
+  (await sende<Aenderung[]>('GET', `${N}/${id}/aenderungen`, undefined, signal)).map((a) => (a.objektart === 'Anfrageposition' ? { ...a, teil: `Position ${a.objektschluessel.split('/')[1] ?? ''}` } : a))
+/** Gründe im Protokoll im Klartext statt als Kennung. */
+export const anfrageprotokoll = (v: Pick<Anfragevorgaben, 'rueckfragegruende' | 'ablehnungsgruende' | 'abschlussgruende'> | null): Protokollnamen => {
+  const texte = (gruende: readonly Grund[] | undefined) => Object.fromEntries((gruende ?? []).map((g) => [g.kennung, g.text]))
+  return { werte: { Rueckfragegrund: texte(v?.rueckfragegruende), Ablehnungsgrund: texte(v?.ablehnungsgruende), Abschlussgrund: texte(v?.abschlussgruende) } }
+}
 export const getPositionsaenderungen = (id: string, position: string, signal?: AbortSignal) => sende<Aenderung[]>('GET', `${N}/${id}/positionen/${position}/aenderungen`, undefined, signal)
 /** Letzte Kalkulation je Artikel („schon kalkuliert“); Artikel ohne Kalkulation fehlen. */
 export const getBekannte = (artikel: readonly string[], signal?: AbortSignal) => sende<BekannteKalkulation[]>('GET', listenUrl('/api/kalkulation/bekannt', { artikel }), undefined, signal)

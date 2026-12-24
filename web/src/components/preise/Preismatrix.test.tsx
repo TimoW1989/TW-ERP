@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react'
 import { useEffect, useState } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { neueStufe, neueZeile, type Feldfehler, type ZeileFormular } from '../../lib/preise'
-import { Preismatrix } from './Preismatrix'
+import { Preismatrix, Preismatrixansicht } from './Preismatrix'
+import { Preiszeilen } from './Preiszeilen'
 
 afterEach(cleanup)
 const zeile = (sorte: string, von: string, bis: string, preis: string): ZeileFormular => ({ ...neueZeile('gruppe', 'KG'), id: `${sorte}${von}`, werkstoff: 'PE1000', sorte, dickeVon: von, dickeBis: bis, staffel: [neueStufe('0', preis)] })
@@ -81,5 +82,26 @@ describe('Preismatrix', () => {
     render(<Probe start={START} fehler={{ 'zeilen[1].staffel': 'Der Preis fehlt.' }} />)
     expect(feld('PE1000 REIN, 20–30 mm').getAttribute('aria-invalid')).toBe('true')
     expect(screen.getByRole('alert').textContent).toMatch(/^PE1000 REIN, 20–30.mm: Der Preis fehlt\.$/)
+  })
+})
+
+describe('Preismenge steht am Preis', () => {
+  const je100 = START.map((z) => ({ ...z, preismenge: '100' }))
+  const wahl = (name: string) => { const x = screen.getByRole('combobox', { name }); return (x instanceof HTMLInputElement ? x.value : x.textContent).replaceAll('\u00A0', ' ') }
+  it('in der Matrix, bearbeitet und gelesen', () => {
+    render(<Probe start={je100} />)
+    expect(wahl('Preis je, PE1000 REIN')).toBe('100 kg')
+    cleanup()
+    render(<Preismatrixansicht zeilen={je100} waehrung="EUR" />)
+    expect(screen.getAllByText(/^100\skg$/)).toHaveLength(2)
+  })
+  it('in der Tabelle, auch bei zugeklappter Zeile und in der Staffel', () => {
+    vi.stubGlobal('fetch', () => new Promise(() => undefined))
+    const artikel: ZeileFormular = { ...neueZeile('artikel', 'STK'), artikel: '70000001', artikelBezeichnung: 'Distanzstück', preismenge: '100', staffel: [neueStufe('0', '12,50')] }
+    render(<Preiszeilen zeilen={[artikel]} fehler={{}} waehrung="EUR" basis="KG" onAendern={() => undefined} />)
+    expect(wahl('Preis je, Zeile 1')).toBe('100 Stk')
+    fireEvent.click(screen.getByRole('button', { name: 'Mehr Angaben, Zeile 1' }))
+    expect(screen.getByRole('group', { name: 'Staffel, Zeile 1' }).textContent.replaceAll('\u00A0', ' ')).toContain('Staffel je 100 Stk')
+    vi.unstubAllGlobals()
   })
 })
