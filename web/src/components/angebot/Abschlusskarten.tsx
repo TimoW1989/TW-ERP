@@ -5,7 +5,7 @@ import { type Angebot } from '../../lib/angebot'
 import { formatDate, formatTag } from '../../lib/datum'
 import { inhaltUrl } from '../../lib/dokumente'
 import { formatNumber } from '../../lib/format'
-import { geldText } from '../../lib/preise'
+import { geldText, jeText } from '../../lib/preise'
 import { hrefFor } from '../../lib/router'
 
 /** Warum eine zweite Person freigeben muss, und wie weit das ist. `ungesichert`: Der Stand gilt der Vorschau, entschieden ist nichts. */
@@ -60,7 +60,7 @@ export function Antwortkarte({ a, onVereinbaren }: { a: Angebot; onVereinbaren?:
           <li key={p.id} className="tw-va-punkt">
             <StatusBadge tone={p.antwort.antwort === 'Bestellt' ? 'positive' : 'neutral'}>{p.antwort.antwort === 'Bestellt' ? 'bestellt' : 'abgesagt'}</StatusBadge>
             <span>{`Position ${p.nummer}: `}{p.antwort.antwort === 'Bestellt'
-              ? `${formatNumber(p.antwort.menge ?? 0, 6).replace(/,?0+$/, '')} ${p.mengen[0]?.einheitText ?? ''} zu ${formatNumber(p.antwort.preis ?? 0)}${(p.antwort.preiseinheit ?? 1) === 1 ? '' : ` je ${p.antwort.preiseinheit ?? 1}`}`
+              ? `${formatNumber(p.antwort.menge ?? 0, 6).replace(/,?0+$/, '')} ${p.mengen[0]?.einheitText ?? ''} zu ${formatNumber(p.antwort.preis ?? 0)}${(p.antwort.preiseinheit ?? 1) === 1 ? '' : ` je ${jeText(p.antwort.preiseinheit ?? 1, p.mengen[0]?.einheitText ?? '')}`}`
               : [p.antwort.grund, p.antwort.text].filter(Boolean).join(': ')}</span>
           </li>
         ) : null)}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Werkstoff } from '../../lib/material'
 import { OBERFLAECHE } from '../../lib/material'
-import { BASISWAHL, dickeText, PREISBASIS, type Feldfehler, type Preisbasis, type ZeileFormular } from '../../lib/preise'
+import { basiswahl, dickeText, jeEingabe, PREISBASIS, type Feldfehler, type Preisbasis, type ZeileFormular } from '../../lib/preise'
 import { aendereReihe, aendereSpalte, ausZwischenablage, matrixrahmen, mehrdeutige, reihenschluessel, setzeBlock, setzeZelle, spaltenschluessel, zelle, type Matrixrahmen, type Matrixreihe, type Matrixspalte } from '../../lib/preismatrix'
 import { feldInZeile, fokussiere, zeilenrichtung } from '../../lib/tabellentasten'
 import { parseNumber, zahlmeldung } from '../../lib/format'
@@ -11,7 +11,7 @@ import { Staffeleingabe } from './Staffeleingabe'
 const zahl = (t: string) => (t.trim() ? parseNumber(t) : null)
 const spaltentext = (s: Matrixspalte) => dickeText(zahl(s.von), zahl(s.bis))
 const reihentext = (r: Matrixreihe) => [r.werkstoff, r.sorte, r.farbe, r.oberflaeche ? (OBERFLAECHE[r.oberflaeche] ?? r.oberflaeche) : null].filter(Boolean).join(' ')
-const zusatz = (r: Matrixreihe) => [r.form === 'Platte' ? null : r.form, r.farbe, r.oberflaeche ? (OBERFLAECHE[r.oberflaeche] ?? r.oberflaeche) : null, r.preismenge.trim() && r.preismenge.trim() !== '1' ? `je ${r.preismenge} ${PREISBASIS[r.basis]}` : null].filter(Boolean).join(' · ')
+const zusatz = (r: Matrixreihe) => [r.form === 'Platte' ? null : r.form, r.farbe, r.oberflaeche ? (OBERFLAECHE[r.oberflaeche] ?? r.oberflaeche) : null].filter(Boolean).join(' · ')
 
 /** Preisgruppen als Matrix zum Lesen; Artikelpreise zeigt die Seite darunter als Tabelle. */
 export function Preismatrixansicht({ zeilen, waehrung }: { zeilen: readonly ZeileFormular[]; waehrung: string }) {
@@ -25,7 +25,7 @@ export function Preismatrixansicht({ zeilen, waehrung }: { zeilen: readonly Zeil
           {reihen.map((r) => (
             <tr key={reihenschluessel(r)}>
               <th scope="row">{r.werkstoff} {r.sorte}{zusatz(r) ? <span className="tw-caption">{zusatz(r)}</span> : null}</th>
-              <td>{PREISBASIS[r.basis]}</td>
+              <td className="tw-nowrap">{jeEingabe(r.preismenge, r.basis)}</td>
               {spalten.map((s) => {
                 const z = zelle(zeilen, r, s)
                 return (
@@ -187,7 +187,7 @@ export function Preismatrix({ zeilen, fehler, waehrung, basis, werkstoffe, onAen
                   <tr key={rk} data-zeile={rk}>
                     <th scope="row">{r.werkstoff}{zusatz(r) ? <span className="tw-caption">{zusatz(r)}</span> : null}</th>
                     <td><Auswahlliste zelle leer="ohne" eintraege={sortenZu(r)} value={r.sorte} aria-label={`Sorte, ${reihentext(r)}`} onChange={(e) => setzeReihe(r, { sorte: e.target.value, farbe: '' })} /></td>
-                    <td><Auswahlliste zelle eintraege={BASISWAHL} value={r.basis} aria-label={`Preis je, ${reihentext(r)}`} onChange={(e) => setzeReihe(r, { basis: e.target.value as Preisbasis })} /></td>
+                    <td><Auswahlliste zelle eintraege={basiswahl(r.preismenge)} value={r.basis} aria-label={`Preis je, ${reihentext(r)}`} onChange={(e) => setzeReihe(r, { basis: e.target.value as Preisbasis })} /></td>
                     {spalten.map((s, j) => {
                       const z = zelle(zeilen, r, s)
                       const mehr = z ? [z.staffel.length > 1 ? `${z.staffel.length} Stufen` : null, z.mindestpreis.trim() ? `mind. ${z.mindestpreis}` : null].filter(Boolean).join(', ') : ''

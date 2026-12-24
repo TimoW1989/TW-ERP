@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { sucheArtikelMitVorartikeln, useArtikelZu } from '../../lib/auswahlsuche'
 import { feldwert } from '../../lib/format'
 import { getArtikelStamm, getWerkstoffe, OBERFLAECHE, type Form, type Werkstoff } from '../../lib/material'
-import { BASISWAHL, dickeText, geldText, neueStufe, neueZeile, PREISBASIS, type Feldfehler, type Preisbasis, type Preiszeile, type ZeileFormular } from '../../lib/preise'
+import { basiswahl, dickeText, geldText, neueStufe, neueZeile, PREISBASIS, type Feldfehler, type Preisbasis, type Preiszeile, type ZeileFormular } from '../../lib/preise'
 import { feldInZeile, fokussiere, zeilenrichtung } from '../../lib/tabellentasten'
 import { Auswahlliste } from '../Auswahlliste'
 import { Preiseingabe, Staffeleingabe } from './Staffeleingabe'
@@ -158,7 +158,7 @@ export function Preiszeilen({ zeilen, fehler, waehrung, basis, onAendern }: {
                       </>
                     )}
                     <td>{erste ? <Preiseingabe z={z} stufe={erste} label={`Preis, Zeile ${nr}`} spalte="preis" fehler={Boolean(f('staffel'))} onAendern={(teil) => setze(z.key, teil)} /> : null}</td>
-                    <td><Auswahlliste zelle eintraege={BASISWAHL} value={z.basis} data-spalte="basis" aria-label={`Preis je, Zeile ${nr}`} aria-invalid={f('basis') ? true : undefined} onChange={(e) => setze(z.key, { basis: e.target.value as Preisbasis })} /></td>
+                    <td><Auswahlliste zelle eintraege={basiswahl(z.preismenge)} value={z.basis} data-spalte="basis" aria-label={`Preis je, Zeile ${nr}`} aria-invalid={f('basis') ? true : undefined} onChange={(e) => setze(z.key, { basis: e.target.value as Preisbasis })} /></td>
                     <td className="tw-nowrap">
                       {z.staffel.length > 1
                         ? <button type="button" className="tw-link" aria-expanded={auf} aria-label={`${z.staffel.length} Stufen, Zeile ${nr}`} onClick={() => klappe(z.key, !offen.has(z.key))}>{z.staffel.length} Stufen</button>

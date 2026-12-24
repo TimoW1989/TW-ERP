@@ -4,7 +4,7 @@ import { sucheArtikelMitVorartikeln, useArtikelZu } from '../../lib/auswahlsuche
 import { isoDate } from '../../lib/datum'
 import { mitFehlerfokus } from '../../lib/fokus'
 import { parseNumber, zahlmeldung } from '../../lib/format'
-import { BASISWAHL, neueStufe, PREISBASIS, STUFEN_MAX, type Feldfehler, type Preisbasis, type StufeFormular } from '../../lib/preise'
+import { BASISWAHL, jeEingabe, neueStufe, PREISBASIS, STUFEN_MAX, type Feldfehler, type Preisbasis, type StufeFormular } from '../../lib/preise'
 import { createVereinbarung, pruefeVereinbarung, stufenAus, type VereinbarungEingabe } from '../../lib/preispflege'
 import { bestaetige } from '../../lib/rueckfrage'
 import { Auswahlliste } from '../Auswahlliste'
@@ -87,7 +87,7 @@ export function Vereinbarungsdialog({ kunde, onFertig, onAbbruch }: { kunde: str
           {text('preismenge', 'Preis je', { max: 8, hint: PREISBASIS[einheit] })}
         </div>
         <div role="group" aria-label="Preise">
-          <p className="tw-label">Preis, je Stufe für die ganze Menge</p>
+          <p className="tw-label">Preis{jeEingabe(f.preismenge, einheit) === PREISBASIS[einheit] ? '' : ` je ${jeEingabe(f.preismenge, einheit)}`}, je Stufe für die ganze Menge</p>
           <div className="tw-fl-staffel">
             {stufen.map((s, n) => (
               <div key={s.key} className="tw-form-row">

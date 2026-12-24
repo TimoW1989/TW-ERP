@@ -9,7 +9,7 @@ import { Dialog } from '../Dialog'
 import { Field, fieldAria } from '../Field'
 import { MessageStrip } from '../MessageStrip'
 
-const preis = (p: Sammelpreis | null) => (p ? `${formatNumber(p.preisJePreiseinheit)} €${p.preiseinheit > 1 ? ` je ${formatNumber(p.preiseinheit, 0)}` : ''} bei ${formatNumber(p.menge, 0)}` : '–')
+const preis = (p: Sammelpreis | null) => (p ? `${formatNumber(p.preisJePreiseinheit)} €${p.preiseinheit > 1 ? ` je ${formatNumber(p.preiseinheit, 0)} Stk` : ''} bei ${formatNumber(p.menge, 0)}` : '–')
 
 /**
  * Staffel, Schema oder Preisstand für mehrere Positionen: erst die Vorschau mit altem und neuem Preis, dann genau das ausführen. Ändert inzwischen jemand eine der

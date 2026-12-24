@@ -123,10 +123,10 @@ export function Positionstabelle({ anfrage, positionen, verfahren, ich, kalkulie
                 {p.preis ? (
                   <>
                     <span className={p.preis.vorlaeufig ? 'tw-muted' : undefined} title={p.preis.vorlaeufig ? 'Noch nicht freigegeben' : undefined}>{formatCurrency(p.preis.preisJePreiseinheit)}</span>
-                    <span className="tw-an-zusatz">{`${p.preis.preiseinheit > 1 ? `je ${formatNumber(p.preis.preiseinheit, 0)} ` : ''}bei ${formatNumber(p.preis.menge, 0)} Stk`}</span>
+                    <span className="tw-an-zusatz">{`${p.preis.preiseinheit > 1 ? `je ${formatNumber(p.preis.preiseinheit, 0)} Stk ` : ''}bei ${formatNumber(p.preis.menge, 0)} Stk`}</span>
                   </>
                 ) : bisher ? null : '–'}
-                {bisher ? <span className="tw-an-zusatz">{`gültig bis zur neuen Fassung: ${formatCurrency(bisher.preisJePreiseinheit)}${bisher.preiseinheit > 1 ? ` je ${formatNumber(bisher.preiseinheit, 0)}` : ''} bei ${formatNumber(bisher.menge, 0)} Stk`}</span> : null}
+                {bisher ? <span className="tw-an-zusatz">{`gültig bis zur neuen Fassung: ${formatCurrency(bisher.preisJePreiseinheit)}${bisher.preiseinheit > 1 ? ` je ${formatNumber(bisher.preiseinheit, 0)} Stk` : ''} bei ${formatNumber(bisher.menge, 0)} Stk`}</span> : null}
               </td>
               {gesperrt ? null : (
                 <td className="tw-end" onClick={(e) => e.stopPropagation()}>

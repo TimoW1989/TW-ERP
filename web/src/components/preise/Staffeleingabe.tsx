@@ -1,4 +1,4 @@
-import { neueStufe, PREISBASIS, STUFEN_MAX, type StufeFormular, type ZeileFormular } from '../../lib/preise'
+import { jeEingabe, neueStufe, PREISBASIS, STUFEN_MAX, type StufeFormular, type ZeileFormular } from '../../lib/preise'
 
 /** Preis einer Stufe. */
 export function Preiseingabe({ z, stufe, label, spalte, fehler, onAendern }: { z: ZeileFormular; stufe: StufeFormular; label: string; spalte: string; fehler: boolean; onAendern: (teil: Partial<ZeileFormular>) => void }) {
@@ -10,9 +10,10 @@ export function Preiseingabe({ z, stufe, label, spalte, fehler, onAendern }: { z
 
 /** Stufen einer Zeile, in Tabelle und Matrix gleich. `ort` macht die Beschriftungen eindeutig, z. B. „Zeile 3“; `onNeu` bekommt die neue Stufe, damit der Fokus dorthin kann. */
 export function Staffeleingabe({ z, ort, fehler, onAendern, onNeu }: { z: ZeileFormular; ort: string; fehler: boolean; onAendern: (teil: Partial<ZeileFormular>) => void; onNeu: (s: StufeFormular) => void }) {
+  const je = jeEingabe(z.preismenge, z.basis)
   return (
     <div role="group" aria-label={`Staffel, ${ort}`}>
-      <p className="tw-label">Staffel, der Preis gilt für die ganze Menge</p>
+      <p className="tw-label">Staffel{je === PREISBASIS[z.basis] ? '' : ` je ${je}`}, der Preis gilt für die ganze Menge</p>
       <div className="tw-fl-staffel">
         {z.staffel.map((s, n) => (
           <div key={s.key} className="tw-form-row">

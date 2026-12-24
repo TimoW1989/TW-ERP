@@ -11,7 +11,7 @@ import { ApiError, fehlertext } from '../../lib/api'
 import { formatDate, isoDate } from '../../lib/datum'
 import { mitFehlerfokus } from '../../lib/fokus'
 import { feldwert, formatNumber, parseNumber, zahlmeldung } from '../../lib/format'
-import { geldText } from '../../lib/preise'
+import { geldText, jeText } from '../../lib/preise'
 import { hrefFor } from '../../lib/router'
 
 type Satz = Pick<Angebot, 'id' | 'version' | 'nummer' | 'versionsnummer'>
@@ -132,7 +132,7 @@ const SPERRE = 'sperre'
 
 /** „6 Stk zu 79,05 € = 474,30 €“. */
 const zeilentext = (z: Bestellzeile, waehrung: string) =>
-  `${feldwert(z.menge)} ${z.einheitText} zu ${geldText(z.preis, waehrung)}${z.preiseinheit === 1 ? '' : ` je ${z.preiseinheit}`} = ${geldText(z.wert, waehrung)}`
+  `${feldwert(z.menge)} ${z.einheitText} zu ${geldText(z.preis, waehrung)}${z.preiseinheit === 1 ? '' : ` je ${jeText(z.preiseinheit, z.einheitText)}`} = ${geldText(z.wert, waehrung)}`
 
 /** Bestellung des Kunden: was, wie viel, mit welcher Nummer. Warnungen stehen gleich da und verlangen einen Grund. */
 export function Annahmedialog({ a, onAbbruch, onFertig }: { a: Angebot } & Ende) {
@@ -228,7 +228,7 @@ export function Annahmedialog({ a, onAbbruch, onFertig }: { a: Angebot } & Ende)
               </div>
               {an ? (
                 <Field id={id} label={`Menge, Position ${p.nummer}`} number unit={p.mengen[0]?.einheitText} error={f1}
-                  extra={p.mengen.length > 1 ? <span className="tw-va-stufen">{p.mengen.map((m) => <button key={m.id} type="button" className="tw-link" onClick={() => setzeMenge(feldwert(m.menge))}>{`${feldwert(m.menge)} zu ${m.preis === null ? '–' : formatNumber(m.preis)}${m.preiseinheit === 1 ? '' : ` je ${m.preiseinheit}`}`}</button>)}</span> : null}>
+                  extra={p.mengen.length > 1 ? <span className="tw-va-stufen">{p.mengen.map((m) => <button key={m.id} type="button" className="tw-link" onClick={() => setzeMenge(feldwert(m.menge))}>{`${feldwert(m.menge)} zu ${m.preis === null ? '–' : formatNumber(m.preis)}${m.preiseinheit === 1 ? '' : ` je ${jeText(m.preiseinheit, m.einheitText)}`}`}</button>)}</span> : null}>
                   <input id={id} className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" readOnly={p.art === 'Einmalkosten'} value={mengen[p.nummer] ?? ''} onChange={(e) => setzeMenge(e.target.value)} {...fieldAria(id, f1)} />
                 </Field>
               ) : null}
@@ -276,7 +276,7 @@ export function Vereinbarungsdialog({ a, onAbbruch, onFertig }: { a: Angebot; on
         {v?.zeilen.map((z) => (
           <div key={z.position}>
             <label className="tw-check"><input type="checkbox" disabled={z.befund !== 'Moeglich'} checked={positionen.includes(z.position)} onChange={(e) => setPositionen((x) => (e.target.checked ? [...x, z.position] : x.filter((n) => n !== z.position)))} />{`${z.position} ${z.bezeichnung}, Artikel ${z.artikel}${z.index ? ` Index ${z.index}` : ''}`}</label>
-            <p className="tw-caption">{z.stufen.map((s) => `ab ${feldwert(s.abMenge)}: ${formatNumber(s.preis)}`).join(', ')}{z.preismenge === 1 ? '' : ` je ${feldwert(z.preismenge)}`}</p>
+            <p className="tw-caption">{z.stufen.map((s) => `ab ${feldwert(s.abMenge)}: ${formatNumber(s.preis)}`).join(', ')}{z.preismenge === 1 ? '' : ` je ${jeText(z.preismenge, z.einheit)}`}</p>
             {z.vereinbarung ? <p className="tw-caption">Schon vereinbart: <a className="tw-link" href={hrefFor({ page: 'vereinbarung', nummer: z.vereinbarung })}>{z.vereinbarung}</a></p> : null}
             {[...z.fehler, ...z.hinweise].map((t) => <p key={t} className="tw-va-hinweis">{t}</p>)}
           </div>
