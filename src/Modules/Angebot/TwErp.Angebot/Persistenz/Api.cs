@@ -1,3 +1,4 @@
+using TwErp.Angebot.Contracts;
 using TwErp.Angebot.Domain;
 using TwErp.Kalkulation.Contracts;
 using TwErp.Kernel.Sicherheit;
@@ -81,12 +82,14 @@ internal sealed record Dickenpreis(decimal DickeMm, decimal? Preis, int Preisein
 /// <param name="Zaehlt">Ob sie in die Summe zählt; Einmalkosten zählen wie ihre Position.</param>
 /// <param name="Nachkalkulation">Was sich in der Anfrage nach der Kalkulation geändert hat und wie weit die Nachkalkulation ist.</param>
 /// <param name="Dickenvorgabe">Dickentoleranz, die ohne eigene gilt; null, wenn die Ware keine hat.</param>
+/// <param name="Plattenvorschlag">Platte, die „Neuware“ oder „Regenerat“ erfüllt, wenn Sorte oder Platte dem widersprechen.</param>
 /// <param name="Belegzeilen">Zeilen unter der Bezeichnung, wie sie im Beleg stehen, ohne den eigenen Text.</param>
 internal sealed record PositionAusgabe(Guid Id, int Nummer, Angebotspositionsart Art, int? Anfrageposition, string? Artikel, string? Index, string? Zeichnungsnummer, string? KundenSachnummer, string Bezeichnung,
     string? Text, int? LieferzeitAt, int? Kalkulation, int? Kalkulationsversion, string? Preisgrund, IReadOnlyList<MengenzeileAusgabe> Mengen, NeuereKalkulation? Neuer, IReadOnlyList<string> Hinweise,
     string? Werkstoff, string? Oberflaeche, decimal? GewichtKg, string? BezeichnungEn, bool Beistellung, Werkzeugeigentum? Eigentum, Guid? Bezug, IReadOnlyList<string> Belegzeilen,
     IReadOnlyList<Angabenabweichung> Abweichungen, Zaehlweise Zaehlweise, bool Zaehlt, string? Nachkalkulation, string? Sorte, string? Farbe, string? Rezyklat, decimal? LaengeMm, decimal? BreiteMm, decimal? StaerkeMm,
-    decimal? AusgangsdickeMm, decimal? DickentoleranzMm, decimal? MasstoleranzMm, string? Kante, decimal? DickentoleranzMinusMm, Dickenwahl? Dickenwahl, Positionsabschluss? Antwort, Material.Contracts.Dickentoleranz? Dickenvorgabe);
+    decimal? AusgangsdickeMm, decimal? DickentoleranzMm, decimal? MasstoleranzMm, string? Kante, decimal? DickentoleranzMinusMm, Dickenwahl? Dickenwahl, Positionsabschluss? Antwort, Material.Contracts.Dickentoleranz? Dickenvorgabe,
+    Preise.Contracts.Plattenvorschlag? Plattenvorschlag);
 
 /// <summary>Was der Kunde zur Position gesagt hat.</summary>
 /// <param name="Preis">Preis der erreichten Mengenzeile.</param>
@@ -109,6 +112,18 @@ internal sealed record BestellpositionEingabe(int? Position = null, decimal? Men
 /// <param name="Entscheidung">Warum trotz der Warnungen angenommen wird.</param>
 internal sealed record AnnahmeEingabe(int Version, string? Bestellnummer = null, DateOnly? Bestelldatum = null, bool Telefonisch = false, string? Besteller = null, IReadOnlyList<BestellpositionEingabe>? Positionen = null,
     string? Restgrund = null, string? Resttext = null, string? Entscheidung = null, IReadOnlyList<string>? GeseheneWarnungen = null);
+
+internal sealed record Annahmepruefung(IReadOnlyList<BestellpositionEingabe>? Positionen = null);
+
+/// <param name="Preis">Je <paramref name="Preiseinheit"/>.</param>
+internal sealed record Bestellzeile(int Position, decimal Menge, string EinheitText, decimal Preis, int Preiseinheit, decimal Wert, string? Hinweis);
+
+internal sealed record Bestellzuschlag(string Text, decimal? Betrag);
+
+/// <param name="Wert">Summe der Positionen ohne Zuschläge.</param>
+/// <param name="Mindermenge">Der Warenwert liegt unter dem Mindestauftragswert; den Betrag nennt der Satz nur mit dem Recht darauf.</param>
+/// <param name="Fehler">Je Positionsnummer, 0 = zur ganzen Bestellung.</param>
+internal sealed record Annahmevorschau(IReadOnlyList<Bestellzeile> Positionen, decimal Wert, IReadOnlyList<Bestellzuschlag> Zuschlaege, string? Mindermenge, IReadOnlyList<Annahmewarnung> Warnungen, IReadOnlyDictionary<int, string> Fehler);
 
 /// <param name="Positionen">null = das ganze Angebot.</param>
 internal sealed record AbsageEingabe(int Version, string? Grund = null, string? Text = null, IReadOnlyList<int>? Positionen = null);

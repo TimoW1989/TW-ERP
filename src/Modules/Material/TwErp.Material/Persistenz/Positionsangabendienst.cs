@@ -88,7 +88,7 @@ internal sealed class Positionsangabendienst(MaterialDbContext db, IZaehleinheit
         {
             Sorte = m.Sorte,
             Farbe = m.Farbe,
-            Rezyklat = Enum.TryParse<Rezyklatart>(m.Rezyklat, out var r) ? r : Rezyklatart.Neuware,
+            Rezyklat = Enum.TryParse<Rezyklatart>(m.Rezyklat, out var r) ? r : null,
             Oberflaeche = oberflaeche,
             Ausfuehrung = m.Ausfuehrung,
             Form = w?.Art == nameof(Werkstoffart.Kunststoff) ? Halbzeugform.Platte : Halbzeugform.Blech,

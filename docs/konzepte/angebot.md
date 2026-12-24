@@ -134,6 +134,13 @@ mit Text zurückgeben. Vier-Augen-Schalter: Freigeber ist nicht der Bearbeiter. 
 
 Die Prüfung läuft nur über `IKundenAuskunft.PruefeAsync`; `angebot` wertet keine Sperrfelder selbst aus.
 
+**Andere Menge bestellt (24.12.2026):** Bestellt der Kunde von einem Zuschnitt oder einer Platte eine Menge, die nicht angeboten ist, ermittelt der Server den Listenpreis für diese Menge: dieselbe
+Platte, Preise vom Angebotsdatum, derselbe Nachlass in Prozent. Weicht er ab, muss der Vertrieb den Preis bestätigen. Der Bestellwert unter dem Mindestauftragswert steht dabei. Fertigteile werden
+weiter nachkalkuliert.
+
+**Wer gibt frei (24.12.2026):** Wer mitgearbeitet oder die Freigabe angefordert hat, bekommt die Aufgabe nicht. Bleibt niemand übrig, sagt die Meldung: zweiten Freigeber in SU01 anlegen oder in OVA2
+das Vier-Augen-Prinzip abschalten.
+
 ## 8 Texte und PDF-Beleg
 
 - **Belegdienst (Paket D, neues Plattformmodul `druck`):** Gebaut am 23.12.2026 (PdfPig, siehe [ENTWICKLUNG](../ENTWICKLUNG.md#belegdruck)). `IBelegdruck` nimmt ein

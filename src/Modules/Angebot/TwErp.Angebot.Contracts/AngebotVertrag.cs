@@ -27,7 +27,7 @@ public sealed record AngebotAbgesagt(string Nummer, int Version, int? Anfrage, s
 public sealed record AngebotGeoeffnet(string Nummer, int Version, int? Anfrage, string? Kunde) : IEreignis;
 
 /// <summary>Bestellte Position.</summary>
-/// <param name="Menge">Darf fehlen, wenn nur eine Menge angeboten ist. Zwischen zwei Staffeln gilt der Preis der erreichten, unter der kleinsten gibt es keinen.</param>
+/// <param name="Menge">Darf fehlen, wenn nur eine Menge angeboten ist. Zwischen zwei Staffeln gilt der Preis der erreichten; unter der kleinsten nur bei Zuschnitten und Artikeln einer aus der Preisliste, sonst keiner.</param>
 public sealed record Annahmeposition(int Position, decimal? Menge = null);
 
 /// <summary>Bestellung des Kunden zu einer Version des Angebots.</summary>
@@ -82,7 +82,8 @@ public enum Annahmeausgang
 
 /// <param name="Schluessel">Bleibt gleich, solange der Anlass derselbe ist.</param>
 /// <param name="Position">null = zum ganzen Angebot.</param>
-public sealed record Annahmewarnung(string Schluessel, string Text, int? Position = null);
+/// <param name="NurBestaetigen">Gesehen genügt, eine Begründung braucht es nicht: ein anderer Preis, den der Kunde kennen muss.</param>
+public sealed record Annahmewarnung(string Schluessel, string Text, int? Position = null, bool NurBestaetigen = false);
 
 /// <summary>Bestellte Position mit dem Preis, der für sie gilt.</summary>
 /// <param name="Artikel">Beim Zuschnitt die Platte.</param>

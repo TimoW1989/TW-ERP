@@ -85,6 +85,74 @@ public sealed partial class AngebotDatenbankTests
     }
 
     /// <summary>
+    /// 10 Stück sind 116,25 kg, ab 100 kg 6,20 €/kg: 11,625 × 6,20 = 72,075 → 72,08, zusammen 720,80. 6 Stück sind 69,75 kg zu 6,80 €/kg: 79,05, zusammen 474,30.
+    /// Ein Stück kostet 79,05; dem Kunden 100002 fehlen 70,95 am Mindestauftragswert von 150,00.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Weniger_Zuschnitte_als_angeboten_gelten_zum_Listenpreis_mit_Bestaetigung()
+    {
+        using var vertrieb = await Vertrieb();
+        var a = await Telefon(vertrieb, "100002", Zuschnitt([10]));
+        Assert.Equal((72.08m, 720.80m), (D(Zeile(a), "preis"), D(Zeile(a), "wert")));
+        a = await Ausgeben(vertrieb, a);
+        Task<JsonNode> Pruefe(decimal menge) => Post(vertrieb, Pfad(a) + "/annahme/pruefen", new { positionen = new[] { new { position = 10, menge } } });
+        object Bestellung(string? grund, params string[] gesehen) => new { version = I(a, "version"), bestellnummer = "T-6", bestelldatum = Heute(), positionen = new[] { new { position = 10, menge = 6 } }, geseheneWarnungen = gesehen, entscheidung = grund };
+
+        var ganz = await Pruefe(10);
+        Assert.Equal((720.80m, 0, null), (D(ganz, "wert"), Liste(ganz, "warnungen").Count, T(ganz, "mindermenge")));
+        var eins = await Pruefe(1);
+        Assert.Equal("Der Warenwert 79,05 € liegt unter dem Mindestauftragswert 150,00 € des Kunden. Dazu kommen 70,95 € Mindermengenzuschlag.", T(eins, "mindermenge")!.Replace('\u00a0', ' '));
+        var sechs = await Pruefe(6);
+        Assert.Equal((474.30m, 79.05m, null), (D(sechs, "wert"), D(Liste(sechs, "positionen").Single(), "preis"), T(sechs, "mindermenge")));
+        var warnung = Assert.Single(Liste(sechs, "warnungen"));
+        Assert.Equal(("6 statt 10 Stk: Der Preis ist 79,05 € statt 72,08 € je Stk.", true), (T(warnung, "text")!.Replace('\u00a0', ' '), warnung["nurBestaetigen"]!.GetValue<bool>()));
+
+        // Der Demokunde hat eine Auftragssperre: Die verlangt einen Grund, der Preis nur die Bestätigung (docs/konzepte/angebot.md, Abschnitt 7).
+        var teil = T(warnung, "schluessel")!;
+        var offen = await Post(vertrieb, Pfad(a) + "/annahme", Bestellung("Rücksprache", "sperre"), HttpStatusCode.BadRequest);
+        Assert.Equal(["sperre", teil], Liste(offen, "warnungen").Select(w => T(w, "schluessel")));
+        await Post(vertrieb, Pfad(a) + "/annahme", Bestellung(null, "sperre", teil), HttpStatusCode.BadRequest);
+        a = await Post(vertrieb, Pfad(a) + "/annahme", Bestellung("Rücksprache", "sperre", teil));
+        Assert.Equal(("Angenommen", 474.30m, 79.05m, 6m), (T(a, "status"), D(a["abschluss"]!, "wert"), D(Liste(a, "positionen")[0]["antwort"]!, "preis"), D(Liste(a, "positionen")[0]["antwort"]!, "menge")));
+        // Das Angebot selbst bleibt, wie es beim Kunden liegt; wieder geöffnet, ist der Preis für 6 Stück weg.
+        Assert.Equal((720.80m, 1), (D(Zeile(a), "wert"), Liste(Liste(a, "positionen")[0], "mengen").Count));
+        a = await Post(vertrieb, Pfad(a) + "/oeffnen", new { version = I(a, "version"), grund = "Test" });
+        await Post(vertrieb, Pfad(a) + "/annahme", Bestellung("Rücksprache", "sperre"), HttpStatusCode.BadRequest);
+
+        // Ohne Sperre genügt die Bestätigung.
+        a = await Telefon(vertrieb, null, Zuschnitt([10]));
+        var mitAnschrift = Eingabe(a);
+        (mitAnschrift["anschrift"], mitAnschrift["zahlungsbedingung"], mitAnschrift["lieferbedingung"]) = ("Beispielweg 1\n12345 Musterstadt", "30 Tage netto", "ab Werk");
+        a = await Ausgeben(vertrieb, await Put(vertrieb, Pfad(a), mitAnschrift));
+        await Post(vertrieb, Pfad(a) + "/annahme", Bestellung(null), HttpStatusCode.BadRequest);
+        a = await Post(vertrieb, Pfad(a) + "/annahme", Bestellung(null, teil));
+        Assert.Equal((474.30m, null), (D(a["abschluss"]!, "wert"), T(a["abschluss"], "entscheidung")));
+        Assert.Contains((await Get(vertrieb, Pfad(a) + "/aenderungen")).AsArray(), x => Liste(x!, "felder").Any(f => T(f, "neu")?.Contains("mit bestätigtem Preis", StringComparison.Ordinal) == true));
+    }
+
+    /// <summary>72,08 € mit 6 % sind 67,7552 → 67,76 €; zurückgerechnet wären es 5,99 %.</summary>
+    [DatenbankFact]
+    public async Task Meldungen_nennen_den_Grund_und_den_eingegebenen_Nachlass()
+    {
+        using var vertrieb = await Vertrieb();
+        var p = Zuschnitt([10]);
+        p["mengen"]![0]!["nachlass"] = 6;
+        var a = await Telefon(vertrieb, "100002", p);
+        if (D(Zeile(a), "preis") != 67.76m)
+        {
+            var e = Eingabe(a);
+            Liste(e, "positionen")[0]["mengen"]![0]!["nachlass"] = 6;
+            a = await Put(vertrieb, Pfad(a), e);
+        }
+        Assert.Equal((67.76m, 6m), (D(Zeile(a), "preis"), D(a["abweichung"]!, "groesste")));
+
+        a = await Telefon(vertrieb, "100002", Zuschnitt([1], oberflaeche: null));
+        var fehlt = string.Join('|', Hinweise(a).Where(h => h.StartsWith("Fehlt", StringComparison.Ordinal)));
+        Assert.Contains("Oberfläche", fehlt, StringComparison.Ordinal);
+        Assert.DoesNotContain("nachkalkulieren", fehlt, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// 1000 × 625 mm: aus 20 mm 11,625 kg × 6,80 = 79,05 €, aus 25 mm 10 × 6,25 × 0,25 dm = 15,625 dm³ × 0,93 = 14,53125 kg × 6,80 = 98,8125 → 98,81 €. Kunde 100002 ergänzt auf 150,00 €.
     /// </summary>
     [DatenbankFact]
@@ -342,6 +410,47 @@ public sealed partial class AngebotDatenbankTests
         a = await Telefon(vertrieb, "100001", dick);
         Assert.Contains(Hinweise(a), h => h.StartsWith("Fehlt:", StringComparison.Ordinal) && h.Contains("Neuware oder Regenerat", StringComparison.Ordinal));
         Assert.Contains(Hinweise(a), h => h.StartsWith("Warnung: Position 10: Vorgabe", StringComparison.Ordinal));
+    }
+
+    /// <summary>„Neuware“ ist bindend: Aus der Sorte Schwarz (Regenerat) gibt es dafür keine Platte, also keinen Preis und keinen Beleg, auch nicht mit einem Preis von Hand.</summary>
+    [DatenbankFact]
+    public async Task Verlangte_Neuware_nimmt_nie_Regenerat_und_bietet_die_passende_Platte_an()
+    {
+        using var vertrieb = await Vertrieb();
+        var schwarz = Zuschnitt([4], "Schwarz");
+        schwarz["rezyklat"] = "Neuware";
+        var a = await Telefon(vertrieb, "100002", schwarz);
+        var p = Liste(a, "positionen")[0];
+        Assert.Equal((null, null), (Zeile(a)["preis"], p["artikel"]));
+        Assert.Contains(Hinweise(a), h => h == "Fehlt: Preis fehlt bei Position 10: Die Sorte Schwarz ist Regenerat, verlangt ist Neuware.");
+        Assert.DoesNotContain("Regenerat ·", string.Join('|', Liste(p, "belegzeilen")), StringComparison.Ordinal);
+        var v = p["plattenvorschlag"]!;
+        Assert.Equal(("30000001", "REIN", "Neuware"), (T(v, "platte"), T(v, "sorte"), T(v, "rezyklat")));
+
+        // Ein Preis von Hand hebt den Widerspruch nicht auf.
+        var e = Eingabe(a);
+        (Liste(e, "positionen")[0]["mengen"]![0]!["preis"], Liste(e, "positionen")[0]["preisgrund"]) = (50, "Telefon");
+        a = await Put(vertrieb, Pfad(a), e);
+        Assert.Contains("Neuware (verlangt, die Sorte Schwarz ist Regenerat)", (await Post(vertrieb, Pfad(a) + "/ausgeben", new { version = I(a, "version") }, HttpStatusCode.BadRequest)).ToString(), StringComparison.Ordinal);
+
+        // Der Vorschlag trägt: 11,625 kg × 6,80 = 79,05; × 4 = 316,20.
+        e = Eingabe(a);
+        (Liste(e, "positionen")[0]["sorte"], Liste(e, "positionen")[0]["farbe"], Liste(e, "positionen")[0]["mengen"]![0]!["preis"]) = (T(v, "sorte"), T(v, "farbe"), null);
+        a = await Put(vertrieb, Pfad(a), e);
+        Assert.Equal((316.20m, "30000001", null), (Netto(a)!.Value, T(Liste(a, "positionen")[0], "artikel"), Liste(a, "positionen")[0]["plattenvorschlag"]));
+        await Post(vertrieb, Pfad(a) + "/ausgeben", new { version = I(a, "version") });
+
+        // Umgekehrt genauso; ohne Vorgabe bleibt alles wie bisher.
+        var rein = Zuschnitt([4]);
+        rein["rezyklat"] = "Rezyklat";
+        a = await Telefon(vertrieb, "100002", rein);
+        Assert.Equal((null, "30000003"), (Zeile(a)["preis"], T(Liste(a, "positionen")[0]["plattenvorschlag"], "platte")));
+        Assert.Equal("30000003", T(Liste(await Telefon(vertrieb, "100002", Zuschnitt([4], "Schwarz")), "positionen")[0], "artikel"));
+
+        // Aus der Zeit davor: Neuware verlangt, Regeneratplatte mit Preis gespeichert. Ausgeben lässt sich das nicht mehr.
+        a = await Telefon(vertrieb, "100002", Zuschnitt([4], "Schwarz"));
+        await db.AusfuehrenAsync($"update {{p}}angebot.position set rezyklat = 'Neuware' where angebot_id = '{T(a, "id")}'");
+        Assert.Contains("Neuware (verlangt, die Platte 30000003 ist Regenerat)", (await Post(vertrieb, Pfad(a) + "/ausgeben", new { version = I(a, "version") }, HttpStatusCode.BadRequest)).ToString(), StringComparison.Ordinal);
     }
 
     [DatenbankFact]

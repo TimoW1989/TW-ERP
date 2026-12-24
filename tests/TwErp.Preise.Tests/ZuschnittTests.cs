@@ -1,3 +1,6 @@
+using FsCheck;
+using FsCheck.Fluent;
+using FsCheck.Xunit;
 using TwErp.Kernel.Mengen;
 using TwErp.Preise.Contracts;
 using TwErp.Preise.Domain;
@@ -54,6 +57,48 @@ public class ZuschnittTests
         Assert.Equal("3", Zuschnittregeln.Waehle([Platte("2", 20m), Platte("3", 25m)], z with { AusgangsdickeMm = 25m })?.Nummer);
         Assert.Null(Zuschnittregeln.Waehle([Platte("2", 20m)], z with { AusgangsdickeMm = 25m }));
     }
+
+    [Fact]
+    public void Verlangte_Neuware_ist_bindend_und_der_Vorschlag_nimmt_die_schwarze_Platte_aus_REIN()
+    {
+        // Lager wie in der Vorführung: Regenerat schwarz, Neuware natur, Neuware schwarz und eine Sorte mit Zusatz.
+        Platte regenerat = Platte("30000003", 20m, "schwarz", neuware: false) with { Sorte = "Schwarz" };
+        Platte[] lager = [Platte("30000001", 20m) with { Sorte = "REIN" }, regenerat, Platte("30000020", 20m, "schwarz") with { Sorte = "REIN EL" }, Platte("30000039", 20m, "schwarz", laenge: 2050m, breite: 1020m) with { Sorte = "REIN" }];
+        var z = Mass with { Sorte = "Schwarz", StaerkeMm = 20m, Rezyklat = "Neuware" };
+        Assert.Null(Zuschnittregeln.Waehle([regenerat], z));
+        Assert.Equal("30000003", Zuschnittregeln.Waehle([regenerat], z with { Rezyklat = null })?.Nummer);
+        Assert.Null(Zuschnittregeln.Waehle([Platte("1", 20m)], z with { Rezyklat = "Rezyklat" }));
+        Assert.Equal("30000039", Zuschnittregeln.Alternative(lager, z, "schwarz")?.Nummer);
+        // 2.100 mm passen nicht auf 2.050 × 1.020: dann die andere schwarze Neuware. Eine verlangte Farbe wird nie getauscht.
+        Assert.Equal("30000020", Zuschnittregeln.Alternative(lager, z with { LaengeMm = 2100m }, "schwarz")?.Nummer);
+        Assert.Null(Zuschnittregeln.Alternative(lager, z with { Farbe = "blau" }, "schwarz"));
+        Assert.Null(Zuschnittregeln.Alternative([regenerat], z, "schwarz"));
+
+        // Eine vorgegebene Platte, die etwas anderem Verlangten widerspricht.
+        Assert.Equal("Die Platte 30000003 ist Regenerat, verlangt ist Neuware.", Zuschnittregeln.Widerspruch(regenerat, "PE1000", z));
+        Assert.Equal("Die Platte 30000003 ist Schwarz, verlangt ist REIN.", Zuschnittregeln.Widerspruch(regenerat, "PE1000", z with { Sorte = "REIN" }));
+        Assert.Equal("Die Platte 30000003 ist schwarz, verlangt ist blau.", Zuschnittregeln.Widerspruch(regenerat, "PE1000", z with { Farbe = "blau" }));
+        Assert.Equal("Die Platte 30000003 ist PE500, verlangt ist PE1000.", Zuschnittregeln.Widerspruch(regenerat, "PE500", z));
+        Assert.Null(Zuschnittregeln.Widerspruch(regenerat, "PE1000", z with { Rezyklat = "Rezyklat", Farbe = "Schwarz" }));
+        Assert.Null(Zuschnittregeln.Widerspruch(regenerat, "PE1000", new(1m, 1m)));
+        Assert.Contains("rezyklat", Zuschnittregeln.Pruefe(z with { Rezyklat = "Mahlgut" }, false).Keys);
+    }
+
+    [Property]
+    public Property Eine_ausdruecklich_verlangte_Angabe_wird_nie_uebergangen() => Prop.ForAll(
+        (from platten in (from d in Gen.Choose(1, 4)
+                          from f in Gen.Elements("natur", "schwarz")
+                          from neu in ArbMap.Default.GeneratorFor<bool>()
+                          from press in ArbMap.Default.GeneratorFor<bool>()
+                          from nr in Gen.Choose(1, 99)
+                          select Platte($"{nr}", d * 10m, f, press, neu) with { Sorte = neu ? "REIN" : "Schwarz" }).ArrayOf()
+         from verlangt in Gen.Elements("Neuware", "Rezyklat")
+         from farbe in Gen.Elements<string?>(null, "natur", "schwarz")
+         from oberflaeche in Gen.Elements<string?>(null, "Gehobelt", "Pressblank")
+         from staerke in Gen.Choose(1, 40)
+         select (platten, z: Mass with { StaerkeMm = staerke, Farbe = farbe, Oberflaeche = oberflaeche, Rezyklat = verlangt })).ToArbitrary(), x =>
+        new[] { Zuschnittregeln.Waehle(x.platten, x.z), Zuschnittregeln.Alternative(x.platten, x.z, "schwarz") }.OfType<Platte>().All(p =>
+            p.Neuware == (x.z.Rezyklat == "Neuware") && (x.z.Farbe is null || p.Farbe == x.z.Farbe) && p.Pressblank == (x.z.Oberflaeche == "Pressblank") && p.DickeMm >= x.z.StaerkeMm));
 
     [Theory]
     [InlineData(50, 4, 13, 2)] // Konzept Platten: 50 ÷ 4 = 12,5 → 13; 13 × 4 = 52, 2 frei.

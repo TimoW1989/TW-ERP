@@ -39,7 +39,7 @@ internal sealed record PreislisteAusgabe(Guid Id, string Nummer, int Versionsnum
 
 /// <summary>Zuschnitt nach Maß; <see cref="Zuschnittanfrage"/> mit fehlbaren Feldern.</summary>
 internal sealed record Zuschnitteingabe(decimal? LaengeMm = null, decimal? BreiteMm = null, decimal? StaerkeMm = null, decimal? AusgangsdickeMm = null, int? TeileJeZuschnitt = null, string? Werkstoff = null,
-    string? Sorte = null, string? Farbe = null, string? Oberflaeche = null, decimal? DickentoleranzMm = null, string? Kante = null, decimal? DickentoleranzMinusMm = null);
+    string? Sorte = null, string? Farbe = null, string? Oberflaeche = null, decimal? DickentoleranzMm = null, string? Kante = null, decimal? DickentoleranzMinusMm = null, string? Rezyklat = null);
 
 /// <param name="Stichtag">Ohne Angabe heute.</param>
 /// <param name="Zuschnitt">Dann ist <paramref name="Artikel"/> die Platte oder leer.</param>
@@ -48,8 +48,9 @@ internal sealed record Auskunftseingabe(string? Artikel = null, string? Index = 
 
 /// <summary>Preis und, was dazukäme, wenn diese Position ein Auftrag für sich wäre.</summary>
 /// <param name="Beleg">null ohne Preis.</param>
+/// <param name="Vorschlag">Platte, die eine unerfüllte Vorgabe „Neuware“ oder „Regenerat“ erfüllt.</param>
 internal sealed record Auskunftsausgabe(Preisangabe? Preis, string? KeinPreis, IReadOnlyList<Preishinweis> Hinweise, IReadOnlyList<Preisschritt> Rechenweg, Zuschnittangabe? Zuschnitt, Belegregeln? Beleg,
-    Zuschnittware? Ware);
+    Zuschnittware? Ware, Plattenvorschlag? Vorschlag);
 
 /// <summary>Zuschlagsregel. Ohne <paramref name="Werkstoff"/> gilt sie für jedes Material, ohne <paramref name="Kunde"/> für alle Kunden.</summary>
 internal sealed record RegelEingabe(Zuschlagsart? Art = null, Zuschlagsbezug? Bezug = null, decimal? Wert = null, string? Kunde = null, string? Werkstoff = null, string? Sorte = null, string? Form = null,

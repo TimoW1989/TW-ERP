@@ -10,9 +10,10 @@ namespace TwErp.Preise.Contracts;
 /// <param name="Einheit">Preis je dieser Einheit (KG, M, M2, STK …); null = in der Einheit, in der er gepflegt ist.</param>
 /// <param name="DickeMm">Ausgangsdicke bei Platte und Blech.</param>
 /// <param name="Umrechnung">Basiseinheit und Brücken, wenn die gefragte Einheit von der gepflegten abweicht. Beim Zuschnitt ist ein Stück ein Zuschnitt.</param>
-/// <param name="Zuschnitt">Das Material wird zugeschnitten: Ein Preis je Stück des Artikels gilt dann nicht, bei Platte und Blech auch keiner je Meter.</param>
+/// <param name="Zuschnitt">Das Material wird zugeschnitten: Ein Preis je Stück des Artikels meint dann die ganze Platte oder Stange, bei Platte und Blech einer je Meter die volle Breite.</param>
+/// <param name="Artikeleinheiten">Einheiten des Artikels selbst (1 Stk = 38,8926 kg). Damit gilt ein Preis der ganzen Platte auch für den Zuschnitt, über kg oder m²; ohne sie nicht.</param>
 public sealed record Einsatzanfrage(string? Artikel, string? Werkstoff, string? Sorte = null, string? Form = null, decimal? DickeMm = null, string? Einheit = null, Artikelumrechnung? Umrechnung = null,
-    bool Zuschnitt = false);
+    bool Zuschnitt = false, Artikelumrechnung? Artikeleinheiten = null);
 
 /// <summary>Gefundener Einkaufspreis eines Materials. Kein Verkaufspreis, und nie für Benutzer ohne Kostenrecht.</summary>
 /// <param name="Betrag">Je 1 <paramref name="Einheit"/>, größer als 0, höchstens sechs Nachkommastellen; Geld wird erst im Beleg gerundet.</param>

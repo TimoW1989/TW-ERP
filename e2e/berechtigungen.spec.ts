@@ -19,8 +19,11 @@ test.describe('Vertrieb', () => {
 
     await tcodeFeld(page).fill('KA01')
     await tcodeFeld(page).press('Enter')
-    await expect(page.locator('#tcode-error')).toContainText('Keine Berechtigung für KA01')
+    await expect(page.locator('#tcode-error')).toHaveText('Keine Berechtigung für KA01. Der Administrator Ihres Mandanten kann eine passende Rolle zuordnen.')
     await expect(page).toHaveURL(/#\/$/)
+    // Die Meldung gehört zu dieser Seite.
+    await page.goto('/#/aufgaben')
+    await expect(page.locator('#tcode-error')).toHaveCount(0)
 
     await page.goto('/#/kalkulation')
     await expect(page.getByRole('heading', { name: 'Keine Berechtigung' })).toBeVisible()

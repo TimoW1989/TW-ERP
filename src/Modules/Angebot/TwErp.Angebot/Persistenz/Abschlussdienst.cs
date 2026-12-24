@@ -6,9 +6,11 @@ using TwErp.Angebot.Domain;
 using TwErp.Kalkulation.Contracts;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Kalender;
+using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
 using TwErp.Partner.Contracts;
+using TwErp.Preise.Contracts;
 
 namespace TwErp.Angebot.Persistenz;
 
@@ -71,7 +73,60 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
 
     internal static List<Angebotsposten> Posten(AngebotEintrag a) =>
         [.. a.Geordnet.Where(p => p.Art != Angebotspositionsart.Text).Select(p => new Angebotsposten(p.Id, p.Nummer, p.Art == Angebotspositionsart.Einmalkosten, p.Zaehlweise, p.BezugId,
-            [.. a.Zeilen(p).Where(z => z.Preis is not null).Select(z => new Annahmestufe(z.Menge, z.Einheit, z.Preis!.Value, z.Preiseinheit))]))];
+            [.. a.Zeilen(p).Where(z => z.Preis is not null).SelectMany(z => new[] { z.LiesTeilmenge() is { } t ? new Annahmestufe(t.Menge, t.Einheit, t.Preis, t.Preiseinheit) : null, new Annahmestufe(z.Menge, z.Einheit, z.Preis!.Value, z.Preiseinheit) }).OfType<Annahmestufe>()]))];
+
+    /// <summary>
+    /// Ordnet die Bestellung dem Angebot zu. Für weniger als angeboten fragt sie bei Zuschnitten und Lagerartikeln die Preisliste; ein Fertigteil muss nachkalkuliert werden.
+    /// </summary>
+    private async Task<(Annahmebefund Befund, Dictionary<Guid, Teilmenge> Teile, List<Annahmewarnung> Warnungen)> ZuordnenAsync(AngebotEintrag a, IReadOnlyList<Annahmeposition> positionen, CancellationToken ct)
+    {
+        var posten = Posten(a);
+        Dictionary<Guid, Teilmenge> teile = [];
+        Dictionary<int, string> gruende = [];
+        List<Annahmewarnung> warnungen = [];
+        foreach (var w in Angebotsregeln.Offen(a.Status) ? positionen.DistinctBy(w => w.Position) : [])
+        {
+            if (a.Positionen.FirstOrDefault(p => p.Nummer == w.Position && Angebotspreise.HatListenpreis(p)) is not { } p || a.Zeilen(p).Where(z => z.Preis is not null).MinBy(z => z.Menge) is not { } z || w.Menge is not > 0m || w.Menge >= z.Menge)
+            {
+                continue;
+            }
+            var einheit = Einheiten.Anzeige(z.Einheit);
+            var menge = Angebotstext.Zahl(w.Menge.Value);
+            var (teil, grund) = await preise.TeilmengeAsync(a, p, z, w.Menge.Value, ct);
+            if (teil is null)
+            {
+                gruende[w.Position] = $"Angeboten sind {Angebotstext.Zahl(z.Menge)} {einheit}. Für {menge} {einheit} gibt es keinen Preis: {grund}";
+                continue;
+            }
+            teile[p.Id] = teil;
+            var i = posten.FindIndex(x => x.Id == p.Id);
+            posten[i] = posten[i] with { Stufen = [new(teil.Menge, teil.Einheit, teil.Preis, teil.Preiseinheit), .. posten[i].Stufen] };
+            if (teil.Preis != z.Preis)
+            {
+                var je = teil.Preiseinheit == 1 ? $"je {einheit}" : $"je {teil.Preiseinheit} {einheit}";
+                warnungen.Add(new(string.Create(CultureInfo.InvariantCulture, $"teilmenge:{p.Nummer}:{teil.Menge:0.######}:{teil.Preis}"),
+                    $"{menge} statt {Angebotstext.Zahl(z.Menge)} {einheit}: Der Preis ist {Angebotstext.Betrag(teil.Preis)}\u00a0€ statt {Angebotstext.Betrag(z.Preis!.Value)}\u00a0€ {je}{(teil.Mindestpreis is { } mindest ? $", denn es gilt der Mindestpreis {Angebotstext.Betrag(mindest)}\u00a0€ je Position" : "")}.", p.Nummer, NurBestaetigen: true));
+            }
+        }
+        var befund = Abschlussregeln.Annahme(posten, [.. positionen.Select(w => new Bestellwunsch(w.Position, w.Menge))]);
+        return (gruende.Count == 0 ? befund : befund with { Fehler = befund.Fehler.ToDictionary(f => f.Key, f => gruende.GetValueOrDefault(f.Key, f.Value)) }, teile, warnungen);
+    }
+
+    /// <summary>Was die Bestellung kostet, bevor sie jemand bestätigt: Preis je Position, Zuschläge, Mindestauftragswert.</summary>
+    public async Task<Annahmevorschau> VorschauAsync(AngebotEintrag a, IReadOnlyList<Annahmeposition> positionen, CancellationToken ct)
+    {
+        var (befund, _, warnungen) = await ZuordnenAsync(a, positionen, ct);
+        // Nur mit allen Mengen; sonst stünde ein Mindermengenzuschlag da, der sich mit der nächsten Eingabe erledigt.
+        var regeln = befund.Fehler.Count == 0 ? await preise.BestellregelnAsync(a, befund.Bestellt, ct) : null;
+        var mindestwert = await rechte.HatAsync(PartnerFeldrechte.KonditionenSehen, ct);
+        var mindermenge = regeln?.Zeilen.FirstOrDefault(z => z.Art == Zuschlagsart.Mindermenge);
+        return new([.. befund.Bestellt.Select(b => new Bestellzeile(b.Nummer, b.Menge, Einheiten.Anzeige(b.Stufe.Einheit), b.Stufe.Preis, b.Stufe.Preiseinheit, b.Wert, b.Hinweis))], befund.Wert,
+            regeln is null ? [] : [.. Angebotszuschlaege.Zeilen(regeln).Where(z => !z.Mindermenge).Select(z => new Bestellzuschlag(z.Text, z.Betrag))],
+            mindermenge is null ? null
+                : mindestwert && regeln!.Mindestauftragswert is { } m ? $"Der Warenwert {Angebotstext.Betrag(regeln.Warenwert)}\u00a0€ liegt unter dem Mindestauftragswert {Angebotstext.Betrag(m.BetragEuro)}\u00a0€ des Kunden. Dazu kommen {Angebotstext.Betrag(mindermenge.Betrag)}\u00a0€ Mindermengenzuschlag."
+                : "Der Warenwert liegt unter dem Mindestauftragswert des Kunden. Dazu kommt ein Mindermengenzuschlag.",
+            warnungen, befund.Fehler);
+    }
 
     /// <summary>Was sich seit dem Angebot geändert hat; je Warnung entscheidet ein Mensch mit Grund.</summary>
     public async Task<List<Annahmewarnung>> WarnungenAsync(AngebotEintrag a, CancellationToken ct)
@@ -133,7 +188,7 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
     {
         var nummer = Angebotsregeln.Leer(auftrag.Bestellnummer);
         var besteller = Angebotsregeln.Leer(auftrag.Besteller);
-        var befund = Abschlussregeln.Annahme(Posten(a), [.. auftrag.Positionen.Select(p => new Bestellwunsch(p.Position, p.Menge))]);
+        var (befund, teile, teilwarnungen) = await ZuordnenAsync(a, auftrag.Positionen, ct);
         if (a.Status is Angebotsstatus.Angenommen or Angebotsstatus.TeilweiseAngenommen)
         {
             var dieselbe = Abschlussregeln.Bestellschluessel(nummer) == Abschlussregeln.Bestellschluessel(a.Bestellnummer) && (nummer is not null || (besteller == a.Besteller && auftrag.Bestelldatum == a.Bestelldatum))
@@ -152,11 +207,12 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
         }
         var bestellt = befund.Bestellt.ToDictionary(b => b.Id);
         var nummern = befund.Bestellt.Select(b => (int?)b.Nummer).ToHashSet();
-        var warnungen = (await WarnungenAsync(a, ct)).Where(w => w.Position is null || nummern.Contains(w.Position)).ToList();
+        var warnungen = (await WarnungenAsync(a, ct)).Concat(teilwarnungen).Where(w => w.Position is null || nummern.Contains(w.Position)).ToList();
+        var begruenden = warnungen.Exists(w => !w.NurBestaetigen);
         var entscheidung = Angebotsregeln.Leer(auftrag.Entscheidung);
-        if (warnungen.Count > 0 && (entscheidung is null || warnungen.Exists(w => !auftrag.GeseheneWarnungen.Contains(w.Schluessel))))
+        if (warnungen.Count > 0 && ((begruenden && entscheidung is null) || warnungen.Exists(w => !auftrag.GeseheneWarnungen.Contains(w.Schluessel))))
         {
-            return new(Annahmeausgang.EntscheidungNoetig, "Bitte die Warnungen prüfen und sagen, warum die Bestellung trotzdem angenommen wird.", new Dictionary<string, string>(), warnungen, [], false);
+            return new(Annahmeausgang.EntscheidungNoetig, begruenden ? "Bitte die Warnungen prüfen und sagen, warum die Bestellung trotzdem angenommen wird." : "Bitte den Preis für die kleinere Menge bestätigen.", new Dictionary<string, string>(), warnungen, [], false);
         }
 
         foreach (var p in a.Positionen)
@@ -164,6 +220,10 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
             if (bestellt.TryGetValue(p.Id, out var b))
             {
                 (p.Antwort, p.BestellteMenge, p.BestellteStufe, p.Absagegrund, p.Absagetext) = (Positionsantwort.Bestellt, b.Menge, b.Stufe.Menge, null, null);
+                if (teile.GetValueOrDefault(p.Id) is { } teil && a.Zeilen(p).Where(z => z.Preis is not null).MinBy(z => z.Menge) is { } z)
+                {
+                    z.Preisstand = ((Preisstand.Aus(z.Preisstand) ?? Preisstand.Kein(a.Angebotsdatum, "")) with { Teilmenge = teil }).AlsJson();
+                }
             }
             else if (befund.NichtBestellt.Contains(p.Id) && p.Antwort != Positionsantwort.Abgesagt)
             {
@@ -171,11 +231,11 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
             }
         }
         (a.Status, a.Bestellart, a.Bestellnummer, a.Bestelldatum, a.Besteller) = (befund.Vollstaendig ? Angebotsstatus.Angenommen : Angebotsstatus.TeilweiseAngenommen, auftrag.Telefonisch ? Bestellart.Telefonisch : Bestellart.Schriftlich, nummer, auftrag.Bestelldatum, besteller);
-        (a.Bestelldokument, a.Bestelldokumentversion, a.Entscheidung, a.NachfassenAm) = (auftrag.Dokument, auftrag.Dokument is null ? null : auftrag.Dokumentversion ?? 1, warnungen.Count > 0 ? entscheidung : null, null);
+        (a.Bestelldokument, a.Bestelldokumentversion, a.Entscheidung, a.NachfassenAm) = (auftrag.Dokument, auftrag.Dokument is null ? null : auftrag.Dokumentversion ?? 1, begruenden ? entscheidung : null, null);
         (a.AbgeschlossenVon, a.AbgeschlossenAm) = (dienst.Benutzername, DateTimeOffset.UtcNow);
         if (warnungen.Count > 0)
         {
-            Aenderungsprotokoll.Hinweis(db, Was, a.Kennung, $"Angenommen trotz Warnung. {string.Join(" ", warnungen.Select(w => w.Position is { } nr ? $"Position {nr}: {w.Text}" : w.Text))} Grund: {entscheidung}");
+            Aenderungsprotokoll.Hinweis(db, Was, a.Kennung, $"{(begruenden ? "Angenommen trotz Warnung." : "Angenommen mit bestätigtem Preis.")} {string.Join(" ", warnungen.Select(w => w.Position is { } nr ? $"Position {nr}: {w.Text}" : w.Text))}{(begruenden ? $" Grund: {entscheidung}" : "")}");
         }
         db.Veroeffentlichen(new AngebotAngenommen(a.Nummer, a.Versionsnummer, a.Anfrage, a.Partner, !befund.Vollstaendig, Teile(a, p => bestellt.ContainsKey(p.Id))));
         if (!await SichernAsync(a, gelesen, ct))
@@ -232,10 +292,11 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
     }
 
     private static List<AngenommenePosition> Angenommen(AngebotEintrag a) =>
-        [.. a.Geordnet.Where(p => p.Antwort == Positionsantwort.Bestellt).Select(p => (P: p, Z: a.Zeilen(p).First(z => z.Menge == p.BestellteStufe)))
-            .Select(x => new AngenommenePosition(x.P.Nummer, x.P.Bezeichnung, x.P.Artikel, x.P.ArtikelIndex, x.P.BestellteMenge!.Value, x.Z.Einheit, x.Z.Preis!.Value, x.Z.Preiseinheit,
-                Preisrechnung.Positionswert(x.Z.Preis!.Value, x.P.BestellteMenge.Value, x.Z.Preiseinheit), x.Z.Menge, x.P.LieferzeitAt, x.P.Kalkulation, x.P.Kalkulationsversion,
-                x.Z.Menge == x.P.BestellteMenge ? null : $"Angeboten waren {Angebotstext.Zahl(x.Z.Menge)}; es gilt der Preis dieser Stufe."))];
+        [.. a.Geordnet.Where(p => p.Antwort == Positionsantwort.Bestellt).Select(p => (P: p, Z: a.Zeilen(p).First(z => z.Menge == p.BestellteStufe || z.LiesTeilmenge()?.Menge == p.BestellteStufe)))
+            .Select(x => (x.P, x.Z, Preis: x.Z.Bestellpreis(x.P.BestellteStufe)))
+            .Select(x => new AngenommenePosition(x.P.Nummer, x.P.Bezeichnung, x.P.Artikel, x.P.ArtikelIndex, x.P.BestellteMenge!.Value, x.Z.Einheit, x.Preis!.Value, x.Z.Preiseinheit,
+                Preisrechnung.Positionswert(x.Preis!.Value, x.P.BestellteMenge.Value, x.Z.Preiseinheit), x.Z.Menge, x.P.LieferzeitAt, x.P.Kalkulation, x.P.Kalkulationsversion,
+                x.Z.Menge == x.P.BestellteMenge ? null : x.Z.Menge > x.P.BestellteMenge ? $"Angeboten waren {Angebotstext.Zahl(x.Z.Menge)}; für die kleinere Menge gilt der Preis der Preisliste." : $"Angeboten waren {Angebotstext.Zahl(x.Z.Menge)}; es gilt der Preis dieser Stufe."))];
 
     // ---- Absage ----
 
@@ -270,6 +331,10 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
         foreach (var p in a.Positionen)
         {
             p.Zuruecksetzen();
+        }
+        foreach (var z in a.Mengenzeilen.Where(z => z.LiesTeilmenge() is not null))
+        {
+            z.Preisstand = (Preisstand.Aus(z.Preisstand)! with { Teilmenge = null }).AlsJson();
         }
         (a.Status, a.Bestellart, a.Bestellnummer, a.Bestelldatum, a.Besteller) = (a.VersendetAm is null ? Angebotsstatus.Freigegeben : Angebotsstatus.Versendet, null, null, null, null);
         (a.Bestelldokument, a.Bestelldokumentversion, a.Absagegrund, a.Absagetext, a.Entscheidung, a.AbgeschlossenVon, a.AbgeschlossenAm) = (null, null, null, null, null, null, null);

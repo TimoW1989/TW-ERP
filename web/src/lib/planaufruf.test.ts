@@ -36,7 +36,7 @@ describe('Verschnittplan aus dem Angebot', () => {
 })
 
 describe('Verschnittplan aus der Preisauskunft und zurück ins Angebot', () => {
-  const frage = { laengeMm: 505, breiteMm: 305.5, staerkeMm: 20, ausgangsdickeMm: null, teileJeZuschnitt: 4, werkstoff: 'PE1000', sorte: null, farbe: null, oberflaeche: null, dickentoleranzMm: null, dickentoleranzMinusMm: null, kante: null }
+  const frage = { laengeMm: 505, breiteMm: 305.5, staerkeMm: 20, ausgangsdickeMm: null, teileJeZuschnitt: 4, werkstoff: 'PE1000', sorte: null, farbe: null, oberflaeche: null, dickentoleranzMm: null, dickentoleranzMinusMm: null, kante: null, rezyklat: null }
   it('rechnet Teile in ganze Zuschnitte um: 50 ÷ 4 = 12,5, also 13', () => {
     const [b] = blaetterAusPreisfrage(frage, 50)
     expect(b).toMatchObject({ formular: { dicke: '20', zeilen: [{ laenge: '505', breite: '305,5', menge: '13' }] }, hinweise: ['50 Teile, je Zuschnitt 4: 13 Zuschnitte.'] })

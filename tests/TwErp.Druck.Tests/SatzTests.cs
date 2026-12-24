@@ -81,6 +81,7 @@ public sealed class SatzTests
         var (text, fehlend) = Platzhalter.Fuellen("Anfrage {Kundenreferenz}\nKontakt {Ansprechpartner}\nbis {GueltigBis}", new("{GueltigBis}", " ", new(2026, 3, 5)), Belegsprache.De);
         Assert.Equal("Kontakt {GueltigBis}\nbis 05.03.2026", text);
         Assert.Equal([Platzhalter.Kundenreferenz], fehlend);
+        Assert.Equal("Ihre Anfrage Telefon 24.12.\nund Telefon 24.12. dazu", Platzhalter.Fuellen("Ihre Anfrage {Kundenreferenz}.\nund {Kundenreferenz} dazu", new(null, "Telefon 24.12.", null), Belegsprache.De).Text);
         Assert.Null(Platzhalter.Pruefe("Nur { offen und {Kundenreferenz}"));
         Assert.Contains("{Preis}", Platzhalter.Pruefe("Preis {Preis}"), StringComparison.Ordinal);
     }

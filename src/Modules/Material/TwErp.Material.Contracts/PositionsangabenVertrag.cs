@@ -44,8 +44,9 @@ public sealed record Positionscharge(string Nummer, decimal Menge);
 
 /// <summary>
 /// Material ohne Artikel, z. B. ein Zuschnitt aus einer Preisgruppe. <paramref name="Werkstoff"/> ist die Nummer im Stamm; die übrigen Werte heißen wie am Artikel.
+/// <paramref name="Rezyklat"/> null = nicht bekannt; der Beleg behauptet dann nichts.
 /// </summary>
-public sealed record Positionsmaterial(string Werkstoff, string? Sorte = null, string? Farbe = null, string Rezyklat = "Neuware", string? Oberflaeche = null, string? Ausfuehrung = null);
+public sealed record Positionsmaterial(string Werkstoff, string? Sorte = null, string? Farbe = null, string? Rezyklat = null, string? Oberflaeche = null, string? Ausfuehrung = null);
 
 /// <summary>
 /// Position eines Belegs, zu der Angaben gebraucht werden. Der Artikel liefert, was er weiß; die übrigen Werte hängen am Einzelfall und gehen vor. Ohne Artikel

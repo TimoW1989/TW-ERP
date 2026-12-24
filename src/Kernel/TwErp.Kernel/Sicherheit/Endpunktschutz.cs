@@ -108,6 +108,9 @@ public sealed record Rolleninfo(string Name, IReadOnlySet<string> Schluessel);
 /// <summary>Aktiver Benutzer des Mandanten mit seinen Rollen (keine Anmeldedaten).</summary>
 public sealed record Personeninfo(Guid Id, string Name, IReadOnlyList<string> Rollen)
 {
+    /// <summary>Womit Protokolle die Person nennen (<see cref="IAktuellerBenutzer.Name"/>).</summary>
+    public string Anmeldename { get; init; } = "";
+
     /// <summary>Durchwahl für Belege.</summary>
     public string? Telefon { get; init; }
 

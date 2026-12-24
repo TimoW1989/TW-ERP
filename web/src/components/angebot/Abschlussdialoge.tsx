@@ -4,13 +4,14 @@ import { Dialog } from '../Dialog'
 import { Field, fieldAria } from '../Field'
 import { MessageStrip } from '../MessageStrip'
 import {
-  angebotskennung, bestellbar, folgtTeil, fordereFreigabe, getAbsagegruende, getAnnahmewarnungen, getVereinbarungsvorschlag, legeVereinbarungenAn, meldeNachgefasst, nimmAn, sagAb,
-  type Absagegrund, type Angebot, type Annahmewarnung, type Feldfehler, type Vereinbarungsvorschlag,
+  angebotskennung, bestellbar, folgtTeil, fordereFreigabe, getAbsagegruende, getAnnahmewarnungen, getVereinbarungsvorschlag, legeVereinbarungenAn, massUndMaterial, meldeNachgefasst, nimmAn, pruefeAnnahme, sagAb,
+  type Absagegrund, type Angebot, type Annahmevorschau, type Annahmewarnung, type Bestellzeile, type Feldfehler, type Vereinbarungsvorschlag,
 } from '../../lib/angebot'
 import { ApiError, fehlertext } from '../../lib/api'
 import { formatDate, isoDate } from '../../lib/datum'
 import { mitFehlerfokus } from '../../lib/fokus'
 import { feldwert, formatNumber, parseNumber, zahlmeldung } from '../../lib/format'
+import { geldText } from '../../lib/preise'
 import { hrefFor } from '../../lib/router'
 
 type Satz = Pick<Angebot, 'id' | 'version' | 'nummer' | 'versionsnummer'>
@@ -125,6 +126,14 @@ export function Absagedialog({ a, onAbbruch, onFertig }: { a: Angebot } & Ende) 
   )
 }
 
+/** So lange nach der letzten Eingabe wird gerechnet. */
+const PAUSE_MS = 300
+const SPERRE = 'sperre'
+
+/** „6 Stk zu 79,05 € = 474,30 €“. */
+const zeilentext = (z: Bestellzeile, waehrung: string) =>
+  `${feldwert(z.menge)} ${z.einheitText} zu ${geldText(z.preis, waehrung)}${z.preiseinheit === 1 ? '' : ` je ${z.preiseinheit}`} = ${geldText(z.wert, waehrung)}`
+
 /** Bestellung des Kunden: was, wie viel, mit welcher Nummer. Warnungen stehen gleich da und verlangen einen Grund. */
 export function Annahmedialog({ a, onAbbruch, onFertig }: { a: Angebot } & Ende) {
   const wahl = bestellbar(a)
@@ -137,6 +146,20 @@ export function Annahmedialog({ a, onAbbruch, onFertig }: { a: Angebot } & Ende)
     getAnnahmewarnungen(a, ctrl.signal).then(setWarnungen, () => undefined)
     return () => ctrl.abort()
   }, [a])
+  const [vorschau, setVorschau] = useState<{ frage: string; v: Annahmevorschau } | null>(null)
+  /** Bestätigter Preis für weniger als angeboten; ein anderer Preis gilt nicht als bestätigt. */
+  const [bestaetigt, setBestaetigt] = useState('')
+  const eingabe = Object.entries(mengen).map(([nummer, text]) => ({ position: Number(nummer), menge: text.trim() ? parseNumber(text) : null }))
+  const frage = eingabe.length > 0 && eingabe.every((p) => p.menge === null || p.menge > 0) ? JSON.stringify(eingabe) : ''
+  useEffect(() => {
+    if (!frage) return
+    const ctrl = new AbortController()
+    const uhr = window.setTimeout(() => { pruefeAnnahme(a, JSON.parse(frage) as typeof eingabe, ctrl.signal).then((v) => { if (!ctrl.signal.aborted) setVorschau({ frage, v }) }, () => undefined) }, PAUSE_MS)
+    return () => { window.clearTimeout(uhr); ctrl.abort() }
+  }, [a, frage])
+  const v = frage && vorschau?.frage === frage ? vorschau.v : null
+  const teile = v?.warnungen ?? []
+  const teilschluessel = teile.map((w) => w.schluessel).join(' ')
   const setze = (teil: Partial<typeof f>) => setF((x) => ({ ...x, ...teil }))
   const waehle = (nummer: number, an: boolean) => setMengen((m) => {
     const p = wahl.find((x) => x.nummer === nummer)
@@ -147,6 +170,8 @@ export function Annahmedialog({ a, onAbbruch, onFertig }: { a: Angebot } & Ende)
     return { ...Object.fromEntries(Object.entries(m).filter(([k]) => !andere.includes(Number(k)))), [nummer]: p.mengen.length === 1 ? feldwert(p.mengen[0]?.menge ?? null) : '' }
   })
   const zeigt = warnungen.filter((w) => w.position === null || w.position in mengen)
+  const gesperrt = zeigt.find((w) => w.schluessel === SPERRE)
+  const geaendert = zeigt.filter((w) => w.schluessel !== SPERRE)
   const gewaehlt = (p: Angebot['positionen'][number]) => p.nummer in mengen || wahl.some((x) => x.zaehlweise === 'Alternative' && x.bezug === p.id && x.nummer in mengen)
   const rest = wahl.some((p) => p.zaehlweise === 'Normal' && p.antwort?.antwort !== 'Abgesagt' && !gewaehlt(p))
   const senden = () => {
@@ -159,12 +184,13 @@ export function Annahmedialog({ a, onAbbruch, onFertig }: { a: Angebot } & Ende)
     if (Object.keys(falsch).length > 0) { mitFehlerfokus(() => setFehler(falsch)); return }
     void sende(async () => onFertig(await nimmAn(a, {
       bestellnummer: f.bestellnummer.trim() || null, bestelldatum: f.bestelldatum || null, telefonisch: f.telefonisch, besteller: f.telefonisch ? f.besteller.trim() || null : null, positionen,
-      restgrund: rest ? f.restgrund || null : null, resttext: rest ? f.resttext.trim() || null : null, entscheidung: f.entscheidung.trim() || null, geseheneWarnungen: zeigt.map((w) => w.schluessel),
+      restgrund: rest ? f.restgrund || null : null, resttext: rest ? f.resttext.trim() || null : null, entscheidung: f.entscheidung.trim() || null, geseheneWarnungen: [...zeigt, ...(teilschluessel && bestaetigt === teilschluessel ? teile : [])].map((w) => w.schluessel),
     })), (e) => { if (e.fields.entscheidung) getAnnahmewarnungen(a).then(setWarnungen, () => undefined) })
   }
   return (
     <Rahmen id="va-annahme" titel={`Bestellung zu Angebot ${angebotskennung(a)}`} meldung={meldung} aktion="Bestellt" laeuft={laeuft} onAbbruch={onAbbruch} onSenden={senden}>
-      {zeigt.length > 0 ? <MessageStrip tone="warning" title="Seit dem Angebot hat sich etwas geändert.">{zeigt.map((w) => `${w.position === null ? '' : `Position ${w.position}: `}${w.text}`).join(' ')}</MessageStrip> : null}
+      {gesperrt ? <MessageStrip tone="warning" title="Der Kunde ist gesperrt.">{`${gesperrt.text} Die Bestellung lässt sich mit Grund festhalten; einen Auftrag gibt es erst, wenn die Sperre aufgehoben ist.`}</MessageStrip> : null}
+      {geaendert.length > 0 ? <MessageStrip tone="warning" title="Seit dem Angebot hat sich etwas geändert.">{geaendert.map((w) => `${w.position === null ? '' : `Position ${w.position}: `}${w.text}`).join(' ')}</MessageStrip> : null}
       <div className="tw-form-grid tw-va-texte">
         <Field id="va-bestellnummer" label="Bestellnummer des Kunden" required={!f.telefonisch} error={fehler.bestellnummer}>
           <input id="va-bestellnummer" className="tw-input" maxLength={100} autoComplete="off" data-startfokus aria-required={!f.telefonisch} value={f.bestellnummer} onChange={(e) => setze({ bestellnummer: e.target.value })} {...fieldAria('va-bestellnummer', fehler.bestellnummer)} />
@@ -185,10 +211,21 @@ export function Annahmedialog({ a, onAbbruch, onFertig }: { a: Angebot } & Ende)
           const id = `va-menge-${p.nummer}`
           const f1 = fehler[`position.${p.nummer}`]
           const an = p.nummer in mengen
+          const einzige = p.mengen.length === 1 ? p.mengen[0] : undefined
+          const text = mengen[p.nummer]?.trim() ?? ''
+          // Bis der Server gerechnet hat, gilt der angebotene Preis zur angebotenen Menge.
+          const wie = p.mengen.find((m) => feldwert(m.menge) === text) ?? (an ? undefined : einzige)
+          const zeile = v?.positionen.find((z) => z.position === p.nummer) ?? (wie?.preis != null && wie.wert != null ? { ...wie, position: p.nummer, preis: wie.preis, wert: wie.wert, hinweis: null } : null)
+          const masse = massUndMaterial(p)
           const setzeMenge = (wert: string) => { setMengen((m) => ({ ...m, [p.nummer]: wert })); setFehler((x) => Object.fromEntries(Object.entries(x).filter(([k]) => k !== `position.${p.nummer}`))) }
           return (
             <div key={p.id} className="tw-va-bestellzeile">
-              <label className="tw-check"><input type="checkbox" checked={an} onChange={(e) => waehle(p.nummer, e.target.checked)} /><span>{`${p.nummer} ${p.bezeichnung}`}{p.zaehlweise === 'Normal' ? '' : p.zaehlweise === 'Alternative' ? ' (Alternative)' : ' (auf Wunsch)'}</span></label>
+              <div>
+                <label className="tw-check"><input type="checkbox" checked={an} onChange={(e) => waehle(p.nummer, e.target.checked)} /><span>{`${p.nummer} ${p.bezeichnung}`}{p.zaehlweise === 'Normal' ? '' : p.zaehlweise === 'Alternative' ? ' (Alternative)' : ' (auf Wunsch)'}</span></label>
+                {masse ? <p className="tw-caption">{masse}</p> : null}
+                {zeile ? <p className="tw-caption">{zeilentext(zeile, a.waehrung)}</p> : null}
+                {zeile?.hinweis ? <p className="tw-caption">{zeile.hinweis}</p> : null}
+              </div>
               {an ? (
                 <Field id={id} label={`Menge, Position ${p.nummer}`} number unit={p.mengen[0]?.einheitText} error={f1}
                   extra={p.mengen.length > 1 ? <span className="tw-va-stufen">{p.mengen.map((m) => <button key={m.id} type="button" className="tw-link" onClick={() => setzeMenge(feldwert(m.menge))}>{`${feldwert(m.menge)} zu ${m.preis === null ? '–' : formatNumber(m.preis)}${m.preiseinheit === 1 ? '' : ` je ${m.preiseinheit}`}`}</button>)}</span> : null}>
@@ -199,10 +236,19 @@ export function Annahmedialog({ a, onAbbruch, onFertig }: { a: Angebot } & Ende)
           )
         })}
         {fehler.positionen ? <p className="tw-msg tw-msg-error" role="alert">{fehler.positionen}</p> : null}
+        {v && v.positionen.length > 0 ? <p role="status"><strong>{`Bestellwert ${geldText(v.wert, a.waehrung)}`}</strong>{v.zuschlaege.map((z) => ` + ${z.text}${z.betrag === null ? '' : ` ${geldText(z.betrag, a.waehrung)}`}`).join('')}</p> : null}
       </fieldset>
+      {v?.mindermenge ? <MessageStrip tone="information" title="Unter dem Mindestauftragswert.">{v.mindermenge}</MessageStrip> : null}
+      {teile.length > 0 ? (
+        <>
+          <MessageStrip tone="warning" title="Weniger als angeboten: Der Preis ändert sich.">{teile.map((w) => `Position ${w.position}: ${w.text}`).join(' ')}</MessageStrip>
+          <label className="tw-check"><input type="checkbox" checked={bestaetigt === teilschluessel} onChange={(e) => { setBestaetigt(e.target.checked ? teilschluessel : ''); setFehler({}) }} />Der Kunde bestellt zu diesem Preis</label>
+          {fehler.entscheidung && zeigt.length === 0 ? <p className="tw-msg tw-msg-error" role="alert">{fehler.entscheidung}</p> : null}
+        </>
+      ) : null}
       {rest ? <Grundfelder id="va-rest" label="Warum bestellt der Kunde den Rest nicht?" grund={f.restgrund} text={f.resttext} fehler={fehler} feld="restgrund" textfeld="resttext" onGrund={(restgrund) => setze({ restgrund })} onText={(resttext) => setze({ resttext })} /> : null}
       {zeigt.length > 0 ? (
-        <Field id="va-entscheidung" label="Warum trotzdem zu diesen Preisen?" required error={fehler.entscheidung} wide>
+        <Field id="va-entscheidung" label={gesperrt ? (geaendert.length > 0 ? 'Warum trotzdem annehmen?' : 'Warum trotz der Sperre annehmen?') : 'Warum trotzdem zu diesen Preisen?'} required error={fehler.entscheidung} wide>
           <input id="va-entscheidung" className="tw-input" maxLength={200} autoComplete="off" aria-required="true" value={f.entscheidung} onChange={(e) => setze({ entscheidung: e.target.value })} {...fieldAria('va-entscheidung', fehler.entscheidung)} />
         </Field>
       ) : null}

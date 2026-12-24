@@ -67,7 +67,10 @@ internal sealed class Freigabedienst(IServiceProvider dienste, IBerechtigungen r
         }
         var offen = a is { Status: Angebotsstatus.Entwurf, Freigabe: Freigabestatus.Angefordert };
         var darf = offen && await rechte.HatAsync(AngebotBerechtigungen.Freigeben, ct);
-        var hindernis = darf && Mitgearbeitet(a, einstellung) ? NichtSelbst : null;
+        var selbst = Mitgearbeitet(a, einstellung);
+        var niemand = offen && (selbst || !darf) && einstellung.VierAugen && dienste.GetService<IBenutzerverzeichnis>() is { } verzeichnis
+            && (await Freigeber.LesenAsync(verzeichnis, ct)).All(p => Freigaberegel.Mitgearbeitet(p.Anmeldename, a.Bearbeiter, a.FreigabeAngefordertVon));
+        var hindernis = niemand ? Freigeber.Niemand : darf && selbst ? NichtSelbst : null;
         return new(texte, sperrt, a.Freigabe, geaendert, a.FreigabeAngefordertVon, a.FreigabeAngefordertAm, a.FreigabeBitte, a.FreigabeVon, a.FreigabeAm, a.FreigabeText, darf && hindernis is null, hindernis);
     }
 
@@ -124,7 +127,7 @@ internal sealed class Freigabedienst(IServiceProvider dienste, IBerechtigungen r
         }
     }
 
-    public bool Mitgearbeitet(AngebotEintrag a, EinstellungEintrag einstellung) => einstellung.VierAugen && (a.Bearbeiter.Contains(benutzer.Name) || a.FreigabeAngefordertVon == benutzer.Name);
+    public bool Mitgearbeitet(AngebotEintrag a, EinstellungEintrag einstellung) => einstellung.VierAugen && Freigaberegel.Mitgearbeitet(benutzer.Name, a.Bearbeiter, a.FreigabeAngefordertVon);
 }
 
 /// <summary>Freigabe durch eine zweite Person unter <c>/api/angebot/angebote/{id}/freigabe</c>.</summary>

@@ -76,6 +76,8 @@ export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, ro
   const formen = auswahl?.formen ?? []
   const je = (einheit: string) => `€/${EINHEIT_TEXT[einheit] ?? einheit}`
   const veraltet = zeilen.flatMap((z) => { const p = preise[z.key]; return preisWeichtAb(z, p) ? [{ z, p }] : [] })
+  // Steht da, solange es gilt, nicht nur im Augenblick des Einsetzens.
+  const allgemeiner = details ? zeilen.flatMap((z) => { const p = preise[z.key]; return z.herkunft !== 'Manuell' && !z.beigestellt && p?.hinweis ? [{ z, hinweis: p.hinweis }] : [] }) : []
   const ohne = zeilen.flatMap((z) => { const p = preise[z.key]; return z.herkunft !== 'Manuell' && p?.meldung ? [{ z, meldung: p.meldung }] : [] })
 
   useLayoutEffect(() => {
@@ -138,6 +140,9 @@ export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, ro
         )}>
           {veraltet.map(({ z, p }) => `${z.bezeichnung}: ${z.preis} → ${preiswert(p.preisEuro)} ${je(p.einheit)}`).join('; ')}
         </MessageStrip>
+      ) : null}
+      {allgemeiner.length > 0 ? (
+        <MessageStrip tone="warning" title="Der genauere Materialpreis gilt hier nicht.">{allgemeiner.map(({ z, hinweis }) => `${z.bezeichnung}: ${hinweis}`).join(' ')}</MessageStrip>
       ) : null}
       {ohne.length > 0 ? (
         <MessageStrip tone="warning" title="Kein gültiger Materialpreis.">
@@ -304,7 +309,6 @@ function Zeile({ z, nr, formen, bedarf: b, heute, details, nurLesen, spalten, of
               z.plan ? `Rohmaß und Verschnitt aus ${z.plan}` : null,
               z.beigestellt ? 'beigestellt' : details && z.herkunft !== 'Manuell' ? preisquelle(z) : details && z.stand ? `Preis von Hand vom ${formatDate(z.stand)}` : null,
             ].filter(Boolean).join(' · ') || (zuschnitt ? 'Artikel oder Werkstoff wählen, dann das Zuschnittmaß.' : z.bezeichnung.trim() ? '' : 'Artikel wählen oder Bezeichnung eintragen, dann Menge und Preis.')}
-            {details && z.folgt && heute?.hinweis ? ` · ${heute.hinweis}` : null}
             {!nurLesen && z.plan && z.planmenge !== null && losmenge !== null && losmenge !== z.planmenge ? <strong>{` · Der Plan galt für ${formatNumber(z.planmenge, 0)} Teile, jetzt sind es ${formatNumber(losmenge, 0)}: Rohmaß neu finden.`}</strong> : null}
             {' '}
             {onRohmass ? <><button type="button" className="tw-link" title="Verschnittplan: welche Platte, welches Rohmaß, wie viel Verschnitt" onClick={onRohmass}>Rohmaß finden<span className="tw-visually-hidden">{` für Material ${nr}`}</span></button>{' · '}</> : null}

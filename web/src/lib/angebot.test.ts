@@ -108,8 +108,8 @@ describe('Zuschnitt, Alternativen und Nachlass', () => {
     expect([gemeinsamerNachlass(anders), weitereMenge(anders).nachlass]).toEqual([null, ''])
   })
   it('übernimmt aus der Preisauskunft alles; bei mehreren Teilen zählt der Zuschnitt', () => {
-    const frage = { artikel: null, index: null, kunde: '100001', menge: 10, einheit: 'STK', stichtag: '2027-01-12', preismenge: null, zuschnitt: { laengeMm: 1000, breiteMm: 625, staerkeMm: 20, ausgangsdickeMm: null, teileJeZuschnitt: 1, werkstoff: 'PE1000', sorte: 'REIN', farbe: 'natur', oberflaeche: 'Gehobelt', dickentoleranzMm: 0.2, dickentoleranzMinusMm: null, kante: 'Gefast' } }
-    expect(positionAus(frage, 10)).toMatchObject({ art: 'Zuschnitt', farbe: 'natur', dickentoleranzMm: 0.2, dickentoleranzMinusMm: null, kante: 'Gefast', text: null, mengen: [{ menge: 10, preiseinheit: null }] })
+    const frage = { artikel: null, index: null, kunde: '100001', menge: 10, einheit: 'STK', stichtag: '2027-01-12', preismenge: null, zuschnitt: { laengeMm: 1000, breiteMm: 625, staerkeMm: 20, ausgangsdickeMm: null, teileJeZuschnitt: 1, werkstoff: 'PE1000', sorte: 'REIN', farbe: 'natur', oberflaeche: 'Gehobelt', dickentoleranzMm: 0.2, dickentoleranzMinusMm: null, kante: 'Gefast', rezyklat: 'Neuware' } }
+    expect(positionAus(frage, 10)).toMatchObject({ art: 'Zuschnitt', farbe: 'natur', rezyklat: 'Neuware', dickentoleranzMm: 0.2, dickentoleranzMinusMm: null, kante: 'Gefast', text: null, mengen: [{ menge: 10, preiseinheit: null }] })
     expect(positionAus({ ...frage, zuschnitt: { ...frage.zuschnitt, teileJeZuschnitt: 4 } }, 3)).toMatchObject({ text: 'Je Zuschnitt 4 Teile', mengen: [{ menge: 3 }] })
     expect(positionAus({ ...frage, artikel: '70000001', zuschnitt: undefined, preismenge: 100 }, null)).toEqual({ art: 'Artikel', artikel: '70000001', mengen: [{ id: null, menge: 10, einheit: 'STK', preiseinheit: 100, preis: null, nachlass: null }] })
   })

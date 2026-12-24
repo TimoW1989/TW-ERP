@@ -5,7 +5,7 @@ namespace TwErp.Preise.Domain;
 
 /// <summary>Platte des Artikelstamms, aus der ein Zuschnitt entstehen kann.</summary>
 /// <param name="LaengeMm">Format der Platte; null = nicht festgelegt.</param>
-public sealed record Platte(string Nummer, decimal DickeMm, string? Farbe, bool Pressblank, bool Neuware, decimal? LaengeMm, decimal? BreiteMm);
+public sealed record Platte(string Nummer, decimal DickeMm, string? Farbe, bool Pressblank, bool Neuware, decimal? LaengeMm, decimal? BreiteMm, string? Sorte = null);
 
 /// <summary>Zuschnitt nach Maß (Konzept Platten, Abschnitte 2, 3 und 7): Eingaben prüfen, die Ausgangsplatte wählen, ganze Zuschnitte zählen.</summary>
 public static class Zuschnittregeln
@@ -19,6 +19,9 @@ public static class Zuschnittregeln
 
     public const string Pressblank = "Pressblank";
     public const string Gehobelt = "Gehobelt";
+
+    public const string Neuware = "Neuware";
+    public const string Rezyklat = "Rezyklat";
 
     private static readonly Dictionary<string, string> Kanten = new() { ["Saegerau"] = "sägerau", ["Gefast"] = "gefast", ["Gehobelt"] = "gehobelt" };
 
@@ -53,6 +56,10 @@ public static class Zuschnittregeln
         if (Listenregeln.Leer(z.Kante) is { } kante && !Kanten.ContainsKey(kante))
         {
             fehler["kante"] = "Bitte aus der Liste wählen.";
+        }
+        if (Listenregeln.Leer(z.Rezyklat) is not (null or Neuware or Rezyklat))
+        {
+            fehler["rezyklat"] = "Neuware oder Regenerat wählen.";
         }
         var (plus, minus) = (z.DickentoleranzMm, z.DickentoleranzMinusMm);
         if ((plus ?? minus) is not null && (plus < 0 || minus < 0 || (plus ?? 0m) + (minus ?? 0m) == 0 || Math.Max(plus ?? 0m, minus ?? 0m) >= (z.StaerkeMm ?? z.AusgangsdickeMm ?? MassMax)))
@@ -103,20 +110,58 @@ public static class Zuschnittregeln
     {
         ArgumentNullException.ThrowIfNull(platten);
         ArgumentNullException.ThrowIfNull(z);
-        var pressblank = Listenregeln.Leer(z.Oberflaeche) == Pressblank;
-        var farbe = Listenregeln.Leer(z.Farbe);
-        return platten
-            .Where(p => p.Pressblank == pressblank && (farbe is null || Listenregeln.Gleich(p.Farbe, farbe))
-                && (z.AusgangsdickeMm is { } fest ? p.DickeMm == fest : pressblank ? p.DickeMm == z.StaerkeMm : p.DickeMm >= z.StaerkeMm))
+        return platten.Where(p => Geeignet(p, z))
             .OrderBy(p => p.DickeMm).ThenByDescending(p => Passt(p, z)).ThenByDescending(p => p.Neuware).ThenBy(p => p.Nummer, StringComparer.Ordinal).FirstOrDefault();
     }
+
+    /// <summary>Erfüllt die Platte, was jemand ausdrücklich verlangt hat? Ohne Vorgabe jede.</summary>
+    public static bool Erfuellt(Platte p, string? rezyklat)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        return Listenregeln.Leer(rezyklat) is not { } verlangt || p.Neuware == (verlangt == Neuware);
+    }
+
+    private static bool Geeignet(Platte p, Zuschnittanfrage z)
+    {
+        var pressblank = Listenregeln.Leer(z.Oberflaeche) == Pressblank;
+        return p.Pressblank == pressblank && Erfuellt(p, z.Rezyklat) && (Listenregeln.Leer(z.Farbe) is not { } farbe || Listenregeln.Gleich(p.Farbe, farbe))
+            && (z.AusgangsdickeMm is { } fest ? p.DickeMm == fest : pressblank ? p.DickeMm == z.StaerkeMm : p.DickeMm >= z.StaerkeMm);
+    }
+
+    /// <summary>
+    /// Vorschlag, wenn Sorte oder Platte der Vorgabe „Neuware“ oder „Regenerat“ widersprechen: die dünnste Platte jeder Sorte, die alles Übrige erfüllt und auf die der Zuschnitt passt; bei gleicher
+    /// Dicke zuerst die bisherige Farbe, dann die schlichteste Sorte (kürzester Name: REIN vor REIN mit Zusatz), dann die niedrigste Nummer.
+    /// </summary>
+    /// <param name="platten">Alle Platten des Werkstoffs.</param>
+    /// <param name="bisherigeFarbe">Farbe der Platte, die ohne die Vorgabe gälte.</param>
+    public static Platte? Alternative(IEnumerable<Platte> platten, Zuschnittanfrage z, string? bisherigeFarbe) =>
+        platten.Where(p => Geeignet(p, z) && Passt(p, z)).OrderBy(p => p.DickeMm).ThenByDescending(p => Listenregeln.Gleich(p.Farbe, bisherigeFarbe)).ThenBy(p => p.Sorte?.Length ?? int.MaxValue)
+            .ThenBy(p => p.Nummer, StringComparer.Ordinal).FirstOrDefault();
+
+    /// <summary>Widerspricht eine vorgegebene Platte dem, was sonst ausdrücklich verlangt ist? Meldung oder null.</summary>
+    public static string? Widerspruch(Platte p, string? werkstoff, Zuschnittanfrage z)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        ArgumentNullException.ThrowIfNull(z);
+        (string Ist, string? Soll)[] vergleich =
+        [
+            (werkstoff ?? "ohne Werkstoff", Listenregeln.Gleich(werkstoff, z.Werkstoff) ? null : Listenregeln.Leer(z.Werkstoff)),
+            (p.Sorte ?? "ohne Sorte", Listenregeln.Gleich(p.Sorte, z.Sorte) ? null : Listenregeln.Leer(z.Sorte)),
+            (p.Farbe ?? "ohne Farbe", Listenregeln.Gleich(p.Farbe, z.Farbe) ? null : Listenregeln.Leer(z.Farbe)),
+            (Einordnung(p.Neuware), Erfuellt(p, z.Rezyklat) ? null : Fachbegriffe.Anzeige(Listenregeln.Leer(z.Rezyklat))),
+        ];
+        return vergleich.FirstOrDefault(v => v.Soll is not null) is { Soll: { } soll, Ist: var ist } ? $"Die Platte {p.Nummer} ist {ist}, verlangt ist {soll}." : null;
+    }
+
+    public static string Einordnung(bool neuware) => Fachbegriffe.Anzeige(neuware ? Neuware : Rezyklat)!;
 
     /// <summary>
     /// Neuware statt Rezyklat: dieselbe Dicke, sonst die nächstdickere, die sich hobeln lässt; bei gleicher Dicke zuerst dieselbe Oberfläche, dann dieselbe Farbe. null, wenn es keine gibt.
     /// </summary>
-    public static Platte? Ersatz(IEnumerable<Platte> platten, decimal dickeMm, bool pressblank, string? farbe) =>
-        platten.Where(p => p.Neuware && (p.DickeMm == dickeMm || (p.DickeMm > dickeMm && !p.Pressblank)))
-            .OrderBy(p => p.DickeMm).ThenByDescending(p => p.Pressblank == pressblank).ThenByDescending(p => Listenregeln.Gleich(p.Farbe, farbe)).ThenBy(p => p.Nummer, StringComparer.Ordinal).FirstOrDefault();
+    /// <param name="zuschnitt">Dann muss er auf die Platte passen.</param>
+    public static Platte? Ersatz(IEnumerable<Platte> platten, decimal dickeMm, bool pressblank, string? farbe, Zuschnittanfrage? zuschnitt = null) =>
+        platten.Where(p => p.Neuware && (zuschnitt is null || Passt(p, zuschnitt)) && (p.DickeMm == dickeMm || (p.DickeMm > dickeMm && !p.Pressblank)))
+            .OrderBy(p => p.DickeMm).ThenByDescending(p => p.Pressblank == pressblank).ThenByDescending(p => Listenregeln.Gleich(p.Farbe, farbe)).ThenBy(p => p.Sorte?.Length ?? int.MaxValue).ThenBy(p => p.Nummer, StringComparer.Ordinal).FirstOrDefault();
 
     /// <summary>
     /// Muss nach der Oberfläche gefragt werden? Ja, sobald eine pressblanke Platte genau in der gewünschten Dicke infrage kommt: Sie ist ein eigener Artikel mit eigenem Preis, und nur der Kunde

@@ -189,6 +189,8 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
     vorigeAdresse.current = adresse
     verwirfRueckfrage()
     seiteGewechselt()
+    // Die Meldung galt dem Aufruf von der vorigen Seite aus.
+    setTcodeError(null)
   }, [adresse])
   useEffect(() => {
     if (ich) merke(window.localStorage, ich, route)
@@ -197,7 +199,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
   const oeffne = (r: Route, eingabe: string) => {
     const noetig = berechtigungFuer(r)
     if (noetig && ich && !darf(ich, noetig)) {
-      setTcodeError(`Keine Berechtigung für ${tcodeFuer(r) ?? eingabe.toUpperCase()} (fehlt: ${noetig}).`)
+      setTcodeError(`Keine Berechtigung für ${tcodeFuer(r) ?? eingabe.toUpperCase()}. Der Administrator Ihres Mandanten kann eine passende Rolle zuordnen.`)
       return
     }
     setTcodeError(null)

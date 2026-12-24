@@ -76,8 +76,10 @@ public enum Preishinweisart
 /// <param name="DickentoleranzMm">Zulässige Abweichung der Dicke nach oben, ohne <paramref name="DickentoleranzMinusMm"/> auch nach unten; null = Vorgabe der Oberfläche.</param>
 /// <param name="Kante">„Saegerau“, „Gefast“ oder „Gehobelt“; null = nicht vereinbart.</param>
 /// <param name="DickentoleranzMinusMm">Andere Abweichung nach unten, ohne Vorzeichen.</param>
+/// <param name="Rezyklat">„Neuware“ oder „Rezyklat“, wenn es jemand ausdrücklich verlangt; null = wie die Platte. Bindend: Gibt es keine solche Platte, gibt es keinen Preis, sondern den Grund und, wenn möglich,
+/// eine andere Platte (<see cref="Preisergebnis.Vorschlag"/>).</param>
 public sealed record Zuschnittanfrage(decimal LaengeMm, decimal BreiteMm, decimal? StaerkeMm = null, decimal? AusgangsdickeMm = null, int TeileJeZuschnitt = 1, string? Werkstoff = null, string? Sorte = null,
-    string? Farbe = null, string? Oberflaeche = null, decimal? DickentoleranzMm = null, string? Kante = null, decimal? DickentoleranzMinusMm = null);
+    string? Farbe = null, string? Oberflaeche = null, decimal? DickentoleranzMm = null, string? Kante = null, decimal? DickentoleranzMinusMm = null, string? Rezyklat = null);
 
 /// <summary>Frage nach dem Verkaufspreis einer Position.</summary>
 /// <param name="Stichtag">Tag, der den Preis bestimmt; den legt der Beleg fest (Angebotsdatum, Bestelleingang). Die Auskunft liest keine Uhr.</param>
@@ -155,7 +157,15 @@ public sealed record Preisschritt(string Bezeichnung, string Rechnung, string Er
 /// <param name="Ware">Material, Endmaß und Oberfläche für die Belegposition; bei Zuschnitten nach Maß und Standardzuschnitten.</param>
 /// <param name="Position">Was <see cref="IPreisAuskunft.BelegregelnAsync"/> über diese Position wissen muss; der Beleg setzt Nummer und, nach einem Nachlass, den Wert.</param>
 public sealed record Preisergebnis(Preisangabe? Preis, string? KeinPreis, IReadOnlyList<Preishinweis> Hinweise, IReadOnlyList<Preisschritt> Rechenweg, Zuschnittangabe? Zuschnitt = null,
-    Belegposition? Position = null, Zuschnittware? Ware = null);
+    Belegposition? Position = null, Zuschnittware? Ware = null)
+{
+    /// <summary>Platte, die eine unerfüllbare Vorgabe (Neuware oder Regenerat) erfüllt; mit ihren Werten gefragt, gibt es einen Preis. Nur ohne Preis.</summary>
+    public Plattenvorschlag? Vorschlag { get; init; }
+}
+
+/// <summary>Andere Platte desselben Werkstoffs, auf die der Zuschnitt passt. Gewählt wird sie erst, wenn der Benutzer sie übernimmt.</summary>
+/// <param name="Rezyklat">„Neuware“ oder „Rezyklat“.</param>
+public sealed record Plattenvorschlag(string Platte, string Bezeichnung, decimal DickeMm, string? Sorte, string? Farbe, string? Rezyklat);
 
 /// <summary>Material einer Position, nach dem Zuschläge je Preisgruppe gelten.</summary>
 /// <param name="DickeMm">Dicke der Platte vor dem Hobeln.</param>

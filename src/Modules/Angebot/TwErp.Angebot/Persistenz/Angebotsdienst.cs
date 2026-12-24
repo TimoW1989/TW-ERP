@@ -878,12 +878,14 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
                 [.. zeilen.Select(z => Zeile(z, p, einheiten, darfPreise, regeln?.Vorteile.GetValueOrDefault(z.Id)))], neuer, entwurf ? await PositionshinweiseAsync(a, p, artikel, ct) : [], p.Werkstoff, p.Oberflaeche, p.GewichtKg,
                 p.BezeichnungEn, p.Beistellung, p.Eigentum, p.BezugId, stand[p.Id].Angaben.Zeilen, stand[p.Id].Abweichungen,
                 p.Zaehlweise, a.Zaehlt(p).Weise == Zaehlweise.Normal, Nachkalkulation(p, neuer, mappe), p.Sorte, p.Farbe, p.Rezyklat, p.LaengeMm, p.BreiteMm, p.StaerkeMm, p.AusgangsdickeMm, p.DickentoleranzMm, p.MasstoleranzMm, p.Kante,
-                p.DickentoleranzMinusMm, entwurf ? await preise.DickenwahlAsync(a, p, stand[p.Id].Fehlend.Any(f => f.Kennung == Angebotsangaben.Ausgangsdicke), darfPreise, ct) : null, Antwort(p, zeilen), stand[p.Id].Dickenvorgabe));
+                p.DickentoleranzMinusMm, entwurf ? await preise.DickenwahlAsync(a, p, stand[p.Id].Fehlend.Any(f => f.Kennung == Angebotsangaben.Ausgangsdicke), darfPreise, ct) : null, Antwort(p, zeilen), stand[p.Id].Dickenvorgabe,
+                entwurf ? zeilen.Select(z => Preisstand.Aus(z.Preisstand)?.Vorschlag).FirstOrDefault(v => v is not null) : null));
         }
         // Den Mindestauftragswert schützt das Modul Partner; die Zeile würde ihn verraten.
         var mindestwert = await rechte.HatAsync(PartnerFeldrechte.KonditionenSehen, ct);
         var zuschlaege = a.Zuschlagsliste.Where(z => mindestwert || !z.Mindermenge);
-        var abweichungen = a.Mengenzeilen.Select(z => z.Preis is { } preis ? Preisrechnung.Abweichung(z.Ausgangspreis, preis) : null).OfType<decimal>().ToList();
+        // Der eingegebene Nachlass, nicht der aus dem gerundeten Preis zurückgerechnete: Neben „6 %“ stünde sonst „größter 5,99 %“.
+        var abweichungen = a.Mengenzeilen.Select(z => z.Preis is { } preis ? z.Nachlass ?? Preisrechnung.Abweichung(z.Ausgangspreis, preis) : null).OfType<decimal>().ToList();
         var groesste = abweichungen.Where(x => x > 0).Select(x => (decimal?)x).Max();
         var versionen = await db.Angebote.AsNoTracking().Where(v => v.Nummer == a.Nummer).OrderByDescending(v => v.Versionsnummer)
             .Select(v => new VersionKurz(v.Id, v.Versionsnummer, v.Status, v.Angebotsdatum, v.Netto, v.Angebotswert, v.AusgegebenVon, v.AusgegebenAm, v.VersendetAm, v.Aenderungsgrund)).ToListAsync(ct);
@@ -905,8 +907,9 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         {
             return null;
         }
-        var stufe = zeilen.FirstOrDefault(z => z.Menge == p.BestellteStufe);
-        return new(antwort, p.BestellteMenge, stufe?.Preis, stufe?.Preiseinheit, stufe?.Preis is { } preis && p.BestellteMenge is { } menge ? Preisrechnung.Positionswert(preis, menge, stufe.Preiseinheit) : null,
+        var stufe = p.BestellteStufe is null ? null : zeilen.FirstOrDefault(z => z.Menge == p.BestellteStufe || z.LiesTeilmenge()?.Menge == p.BestellteStufe);
+        var ja = stufe?.Bestellpreis(p.BestellteStufe);
+        return new(antwort, p.BestellteMenge, ja, stufe?.Preiseinheit, ja is { } preis && p.BestellteMenge is { } menge ? Preisrechnung.Positionswert(preis, menge, stufe!.Preiseinheit) : null,
             p.Absagegrund is { } g ? Abschlussregeln.Grundtext(g) : null, p.Absagetext);
     }
 
@@ -1138,7 +1141,11 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         {
             l.Add("Das Angebot hat keine Position mit Preis.");
         }
-        var ohne = a.Geordnet.Where(p => a.Zeilen(p).Any(z => z.Preis is null)).Select(p => p.Nummer.ToString(CultureInfo.InvariantCulture)).ToList();
+        var offen = a.Geordnet.Select(p => (p.Nummer, Zeilen: a.Zeilen(p).Where(z => z.Preis is null).ToList())).Where(x => x.Zeilen.Count > 0)
+            .Select(x => (x.Nummer, Grund: x.Zeilen.Select(z => Preisstand.Aus(z.Preisstand)?.KeinPreis).FirstOrDefault(g => g is not null))).ToList();
+        // Die Preisauskunft sagt, was fehlt; nachkalkulieren hilft bei einem Zuschnitt nicht.
+        l.AddRange(offen.Where(x => x.Grund is not null).Select(x => $"Preis fehlt bei Position {x.Nummer}: {x.Grund}"));
+        var ohne = offen.Where(x => x.Grund is null).Select(x => x.Nummer.ToString(CultureInfo.InvariantCulture)).ToList();
         if (ohne.Count > 0)
         {
             l.Add($"Preis fehlt bei Position {string.Join(", ", ohne)}. Menge entfernen, nachkalkulieren lassen oder den Preis eingeben.");

@@ -28,7 +28,7 @@ internal static class Angebotsaufgaben
 }
 
 /// <summary>Automatik „Angebote zur Freigabe vorlegen“: Aufgabe für die Freigeber, solange die Freigabe angefordert ist. Freigegeben wird nie selbsttätig.</summary>
-internal sealed class Freigabeaufgabe(AngebotDbContext db) : IAufgabenquelle
+internal sealed class Freigabeaufgabe(AngebotDbContext db, IBenutzerverzeichnis verzeichnis) : IAufgabenquelle
 {
     public static AutomatikDefinition Definition { get; } = new("angebot.freigabe.melden", "Angebote zur Freigabe vorlegen",
         "Legt den Freigebern eine Aufgabe an, wenn jemand die Freigabe eines Angebots anfordert, und meldet die Entscheidung zurück. Entschieden wird immer von einem Menschen.",
@@ -45,18 +45,49 @@ internal sealed class Freigabeaufgabe(AngebotDbContext db) : IAufgabenquelle
 
     public string Typ => Vorgangstyp.Kennung;
 
-    public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default) =>
-        [.. (await db.Angebote.AsNoTracking().Nur(schluessel).Where(a => a.Status == Angebotsstatus.Entwurf && a.Freigabe == Freigabestatus.Angefordert)
-            .Select(a => new { a.Nummer, a.Versionsnummer, a.Kunde, a.FreigabeAngefordertVon, a.FreigabeAngefordertAm }).ToListAsync(ct))
-            .Select(a => new Aufgabensoll(Angebotsregeln.Kennung(a.Nummer, a.Versionsnummer), string.Create(CultureInfo.InvariantCulture, $"freigabe:{a.FreigabeAngefordertAm?.ToUnixTimeMilliseconds()}"),
-                $"{a.FreigabeAngefordertVon} bittet um die Freigabe des Angebots für {a.Kunde}. Die Gründe stehen am Angebot."))
-            .Where(s => Angebotsaufgaben.Gefragt(schluessel, s.Schluessel))];
+    /// <summary>
+    /// Die Aufgabe liegt bei der Rolle. Darf jemand daraus wegen der Vier Augen nicht entscheiden, geht sie stattdessen einzeln an die übrigen Freigeber; gibt es keinen,
+    /// entsteht keine, und das Angebot sagt, was zu tun ist (<see cref="Freigeber.Niemand"/>).
+    /// </summary>
+    public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default)
+    {
+        var offene = (await db.Angebote.AsNoTracking().Nur(schluessel).Where(a => a.Status == Angebotsstatus.Entwurf && a.Freigabe == Freigabestatus.Angefordert)
+            .Select(a => new { a.Nummer, a.Versionsnummer, a.Kunde, a.Bearbeiter, a.FreigabeAngefordertVon, a.FreigabeAngefordertAm }).ToListAsync(ct))
+            .Where(a => Angebotsaufgaben.Gefragt(schluessel, Angebotsregeln.Kennung(a.Nummer, a.Versionsnummer))).ToList();
+        if (offene.Count == 0)
+        {
+            return [];
+        }
+        var vierAugen = (await db.Einstellungen.AsNoTracking().FirstOrDefaultAsync(ct) ?? new()).VierAugen;
+        var freigeber = await Freigeber.LesenAsync(verzeichnis, ct);
+        var soll = new List<Aufgabensoll>();
+        foreach (var a in offene)
+        {
+            var anlass = string.Create(CultureInfo.InvariantCulture, $"freigabe:{a.FreigabeAngefordertAm?.ToUnixTimeMilliseconds()}");
+            var s = new Aufgabensoll(Angebotsregeln.Kennung(a.Nummer, a.Versionsnummer), anlass, $"{a.FreigabeAngefordertVon} bittet um die Freigabe des Angebots für {a.Kunde}. Die Gründe stehen am Angebot.");
+            var frei = freigeber.Where(p => !(vierAugen && Freigaberegel.Mitgearbeitet(p.Anmeldename, a.Bearbeiter, a.FreigabeAngefordertVon))).ToList();
+            soll.AddRange(frei.Count == freigeber.Count ? [s] : frei.Select(p => s with { Anlass = $"{anlass}:{p.Id:N}", Person = p.Id }));
+        }
+        return soll;
+    }
 }
 
-/// <summary>Zweite Aufgabe derselben Automatik: Wer gefragt hat, erfährt die Entscheidung und macht weiter.</summary>
-internal sealed class Freigaberueckmeldung(AngebotDbContext db) : IAufgabenquelle
+/// <summary>Wer im Mandanten Angebote freigeben darf.</summary>
+internal static class Freigeber
 {
-    public static Vorgangstyp Vorgangstyp { get; } = new("angebot.freigabe.entschieden", "Angebot weiterbearbeiten", Angebotsaufgaben.Objektart, AngebotBerechtigungen.Ausgeben, Systemrollen.Vertrieb)
+    public const string Niemand = "Außer den Beteiligten darf niemand freigeben. In SU01 einem weiteren Benutzer das Recht zum Freigeben von Angeboten geben oder in OVA2 „Wer am Angebot mitgearbeitet hat, gibt es nicht frei“ abschalten.";
+
+    public static async Task<IReadOnlyList<Personeninfo>> LesenAsync(IBenutzerverzeichnis verzeichnis, CancellationToken ct)
+    {
+        var rollen = (await verzeichnis.RollenAsync(ct)).Where(r => r.Schluessel.Contains(AngebotBerechtigungen.Freigeben)).Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
+        return [.. (await verzeichnis.PersonenAsync(ct)).Where(p => p.Rollen.Any(rollen.Contains))];
+    }
+}
+
+/// <summary>Zweite Aufgabe derselben Automatik: Freigegeben, wer gefragt hat, gibt das Angebot aus.</summary>
+internal sealed class Freigabeerteilung(AngebotDbContext db) : IAufgabenquelle
+{
+    public static Vorgangstyp Vorgangstyp { get; } = new("angebot.freigabe.erteilt", "Freigegebenes Angebot ausgeben", Angebotsaufgaben.Objektart, AngebotBerechtigungen.Ausgeben, Systemrollen.Vertrieb)
     {
         FristStunden = 8,
         EskalationStunden = 0,
@@ -67,8 +98,27 @@ internal sealed class Freigaberueckmeldung(AngebotDbContext db) : IAufgabenquell
 
     public string Typ => Vorgangstyp.Kennung;
 
-    public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default) =>
-        [.. (await db.Angebote.AsNoTracking().Nur(schluessel).Where(a => a.Status == Angebotsstatus.Entwurf && (a.Freigabe == Freigabestatus.Erteilt || a.Freigabe == Freigabestatus.Abgelehnt))
+    public Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default) => Freigaberueckmeldung.EntschiedenAsync(db, Freigabestatus.Erteilt, schluessel, ct);
+}
+
+/// <summary>Dritte Aufgabe derselben Automatik: Zurückgegeben, wer gefragt hat, überarbeitet das Angebot.</summary>
+internal sealed class Freigaberueckmeldung(AngebotDbContext db) : IAufgabenquelle
+{
+    public static Vorgangstyp Vorgangstyp { get; } = new("angebot.freigabe.entschieden", "Zurückgegebenes Angebot überarbeiten", Angebotsaufgaben.Objektart, AngebotBerechtigungen.Ausgeben, Systemrollen.Vertrieb)
+    {
+        FristStunden = 8,
+        EskalationStunden = 0,
+        ErledigtSichSobald = "das Angebot ausgegeben, verworfen oder neu vorgelegt ist",
+    };
+
+    public string Automatik => Freigabeaufgabe.Definition.Kennung;
+
+    public string Typ => Vorgangstyp.Kennung;
+
+    public Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default) => EntschiedenAsync(db, Freigabestatus.Abgelehnt, schluessel, ct);
+
+    internal static async Task<IReadOnlyList<Aufgabensoll>> EntschiedenAsync(AngebotDbContext db, Freigabestatus entscheidung, IReadOnlyCollection<string>? schluessel, CancellationToken ct) =>
+        [.. (await db.Angebote.AsNoTracking().Nur(schluessel).Where(a => a.Status == Angebotsstatus.Entwurf && a.Freigabe == entscheidung)
             .Select(a => new { a.Nummer, a.Versionsnummer, a.Kunde, a.Freigabe, a.FreigabeText, a.FreigabeAm, a.FreigabeAngefordertVonId }).ToListAsync(ct))
             .Select(a => new Aufgabensoll(Angebotsregeln.Kennung(a.Nummer, a.Versionsnummer), string.Create(CultureInfo.InvariantCulture, $"entschieden:{a.FreigabeAm?.ToUnixTimeMilliseconds()}"),
                 a.Freigabe == Freigabestatus.Erteilt ? $"Das Angebot für {a.Kunde} ist freigegeben und lässt sich ausgeben." : $"Das Angebot für {a.Kunde} kam zurück: {a.FreigabeText}", Person: a.FreigabeAngefordertVonId))

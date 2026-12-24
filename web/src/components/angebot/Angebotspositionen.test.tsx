@@ -48,6 +48,19 @@ describe('Angebotspositionen', () => {
     expect(screen.queryByLabelText('Dickentoleranz (mm), Position 10')).toBeNull()
   })
 
+  it('verlangt der Kunde Neuware und die Sorte ist Regenerat, übernimmt ein Klick Sorte und Farbe der passenden Platte', () => {
+    let letzte: PositionFormular[] = []
+    const vorschlag = { platte: '30000039', bezeichnung: 'Platte PE 1000 schwarz 20 mm', dickeMm: 20, sorte: 'REIN', farbe: 'schwarz', rezyklat: 'Neuware' }
+    const von = { ...stand, positionen: stand.positionen.map((p) => ({ ...p, art: 'Zuschnitt', werkstoff: 'PE1000', sorte: 'Schwarz', rezyklat: 'Neuware', plattenvorschlag: vorschlag })) } as unknown as Angebot
+    const { unmount } = render(<Rahmen von={von} start={von} sieh={(p) => { letzte = p }} />)
+    expect(screen.getByText(/Passende Platte: Neuware REIN schwarz 20 mm \(30000039/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Platte 30000039 übernehmen, Position 10' }))
+    expect(letzte[0]).toMatchObject({ sorte: 'REIN', farbe: 'schwarz', rezyklat: 'Neuware' })
+    unmount()
+    render(<Rahmen von={von} start={von} nurLesen />)
+    expect(screen.queryByRole('button', { name: /30000039/ })).toBeNull()
+  })
+
   it('trennt Nachlass und Preis von Hand: das eine löscht das andere', () => {
     let letzte: PositionFormular[] = []
     render(<Rahmen sieh={(p) => { letzte = p }} />)
