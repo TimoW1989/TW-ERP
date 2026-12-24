@@ -25,7 +25,14 @@ public sealed record Arbeitsplatzwerte(
     int? VerfahrwegYMm = null,
     int? VerfahrwegZMm = null,
     int? VakuumLaengeMm = null,
-    int? VakuumBreiteMm = null);
+    int? VakuumBreiteMm = null,
+    int? SaegeSchnittlaengeMm = null,
+    int? SaegeSchnitthoeheMm = null,
+    int? SaegeAnschlagMm = null,
+    int? SaegeTeilMinMm = null,
+    int? SaegeSchnittstufen = null,
+    int? SaegePlattenmasseKg = null,
+    decimal? HobelSpanMm = null);
 
 /// <summary>Formale Regeln für Arbeitsplätze und Arbeitsplatzgruppen. Meldungen nennen das Feld und was zu tun ist.</summary>
 public static partial class ArbeitsplatzRegeln
@@ -45,6 +52,8 @@ public static partial class ArbeitsplatzRegeln
     public const decimal MaxKalibrierfaktor = 2m;
     public const int MaxVorschubMmMin = 200_000;
     public const int MaxArbeitsraumMm = 50_000;
+    public const int MaxSchnittstufen = 5;
+    public const decimal MaxHobelSpanMm = 20m;
 
     /// <summary>Prüft die Werte; Schlüssel sind die JSON-Feldnamen (camelCase), leer = gültig.</summary>
     public static Dictionary<string, string> Pruefe(Arbeitsplatzwerte w)
@@ -115,6 +124,26 @@ public static partial class ArbeitsplatzRegeln
             }
         }
 
+        // Säge und Hobel: Grenzen für den Verschnittplan (KA31), leer = nicht geprüft.
+        foreach (var (feld, wert, name, max, einheit) in new[]
+        {
+            ("saegeSchnittlaengeMm", w.SaegeSchnittlaengeMm, "Der längste Schnitt", MaxArbeitsraumMm, "mm"),
+            ("saegeSchnitthoeheMm", w.SaegeSchnitthoeheMm, "Die dickste Platte", 1_000, "mm"),
+            ("saegeAnschlagMm", w.SaegeAnschlagMm, "Das größte Anschlagmaß", MaxArbeitsraumMm, "mm"),
+            ("saegeTeilMinMm", w.SaegeTeilMinMm, "Das schmalste Teil", 10_000, "mm"),
+            ("saegePlattenmasseKg", w.SaegePlattenmasseKg, "Die schwerste Platte", 50_000, "kg"),
+        })
+        {
+            if (wert < 1 || wert > max)
+            {
+                fehler[feld] = $"{name} muss zwischen 1 und {max.ToString("#,##0", System.Globalization.CultureInfo.GetCultureInfo("de-DE"))} {einheit} liegen (oder leer bleiben).";
+            }
+        }
+        if (w.SaegeSchnittstufen is < 1 or > MaxSchnittstufen)
+        {
+            fehler["saegeSchnittstufen"] = "Die Schnittstufen müssen zwischen 1 und 5 liegen (oder leer bleiben).";
+        }
+
         // Vorgaben für die Detailkalkulation (leer = Standard der Kalkulation); der Kalkulator kann sie im Detail übersteuern.
         void Vorgabe(string feld, decimal? wert, decimal min, decimal max, int stellen, string text)
         {
@@ -129,6 +158,8 @@ public static partial class ArbeitsplatzRegeln
         Vorgabe("werkstueckwechselS", w.WerkstueckwechselS, 0m, MaxWerkstueckwechselS, 1, "Der Werkstückwechsel muss zwischen 0 und 3.600 s liegen (eine Nachkommastelle) oder leer bleiben.");
         Vorgabe("nebenzeitJeSchnittS", w.NebenzeitJeSchnittS, 0m, MaxNebenzeitJeSchnittS, 1, "Die Zeit je Schnitt muss zwischen 0 und 60 s liegen (eine Nachkommastelle) oder leer bleiben.");
         Vorgabe("kalibrierfaktor", w.Kalibrierfaktor, MinKalibrierfaktor, MaxKalibrierfaktor, 2, "Der Kalibrierfaktor muss zwischen 0,5 und 2,0 liegen (zwei Nachkommastellen) oder leer bleiben (= 1,0).");
+
+        Vorgabe("hobelSpanMm", w.HobelSpanMm, 0.1m, MaxHobelSpanMm, 1, "Der größte Span je Durchgang muss zwischen 0,1 und 20 mm liegen (eine Nachkommastelle) oder leer bleiben.");
 
         return fehler;
     }

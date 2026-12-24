@@ -178,6 +178,13 @@ internal static class ArbeitsplatzEndpunkte
         a.VerfahrwegZMm = e.VerfahrwegZMm;
         a.VakuumLaengeMm = e.VakuumLaengeMm;
         a.VakuumBreiteMm = e.VakuumBreiteMm;
+        a.SaegeSchnittlaengeMm = e.SaegeSchnittlaengeMm;
+        a.SaegeSchnitthoeheMm = e.SaegeSchnitthoeheMm;
+        a.SaegeAnschlagMm = e.SaegeAnschlagMm;
+        a.SaegeTeilMinMm = e.SaegeTeilMinMm;
+        a.SaegeSchnittstufen = e.SaegeSchnittstufen;
+        a.SaegePlattenmasseKg = e.SaegePlattenmasseKg;
+        a.HobelSpanMm = e.HobelSpanMm;
         a.VerteilzeitProzent = e.VerteilzeitProzent;
         a.GrundruestzeitMin = e.GrundruestzeitMin;
         a.RuestzeitJeWerkzeugMin = e.RuestzeitJeWerkzeugMin;
@@ -207,7 +214,8 @@ internal static class ArbeitsplatzEndpunkte
     {
         var fehler = ArbeitsplatzRegeln.Pruefe(new Arbeitsplatzwerte(e.Nummer, e.Bezeichnung, e.Kostenstelle?.Trim(), e.MaschinenstundensatzEuro, e.LohnstundensatzEuro, e.Plaetze, e.NutzungsgradProzent, e.DrehzahlMax, e.AntriebsleistungKw, e.WerkzeugwechselS,
             e.VerteilzeitProzent, e.GrundruestzeitMin, e.RuestzeitJeWerkzeugMin, e.WerkstueckwechselS, e.NebenzeitJeSchnittS, e.Kalibrierfaktor,
-            e.VorschubMaxMmMin, e.VerfahrwegXMm, e.VerfahrwegYMm, e.VerfahrwegZMm, e.VakuumLaengeMm, e.VakuumBreiteMm));
+            e.VorschubMaxMmMin, e.VerfahrwegXMm, e.VerfahrwegYMm, e.VerfahrwegZMm, e.VakuumLaengeMm, e.VakuumBreiteMm,
+            e.SaegeSchnittlaengeMm, e.SaegeSchnitthoeheMm, e.SaegeAnschlagMm, e.SaegeTeilMinMm, e.SaegeSchnittstufen, e.SaegePlattenmasseKg, e.HobelSpanMm));
         foreach (var (feld, meldung) in Energierechnung.Pruefe(e.Energiebedarf))
         {
             fehler[feld] = meldung;
@@ -268,7 +276,8 @@ internal static class ArbeitsplatzEndpunkte
                 a.VerteilzeitProzent, a.GrundruestzeitMin, a.RuestzeitJeWerkzeugMin, a.WerkstueckwechselS, a.NebenzeitJeSchnittS, a.Kalibrierfaktor,
                 [.. a.Energiebedarf.Select(Energierechnung.ZuAngabe)], a.EnergieGetrennt,
                 Technologiezuordnung.Wirksam(a.Technologien, g.Technologie), string.IsNullOrEmpty(a.Technologien),
-                a.VorschubMaxMmMin, a.VerfahrwegXMm, a.VerfahrwegYMm, a.VerfahrwegZMm, a.VakuumLaengeMm, a.VakuumBreiteMm);
+                a.VorschubMaxMmMin, a.VerfahrwegXMm, a.VerfahrwegYMm, a.VerfahrwegZMm, a.VakuumLaengeMm, a.VakuumBreiteMm,
+                a.SaegeSchnittlaengeMm, a.SaegeSchnitthoeheMm, a.SaegeAnschlagMm, a.SaegeTeilMinMm, a.SaegeSchnittstufen, a.SaegePlattenmasseKg, a.HobelSpanMm);
         }
     }
 }

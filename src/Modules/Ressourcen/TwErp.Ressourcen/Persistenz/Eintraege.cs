@@ -115,6 +115,27 @@ internal sealed class ArbeitsplatzEintrag : IMandantEigen, IVersioniert
 
     public int? VakuumBreiteMm { get; set; }
 
+    /// <summary>Grenzen der Plattensäge für den Verschnittplan (leer = nicht geprüft): längster Schnitt in mm.</summary>
+    public int? SaegeSchnittlaengeMm { get; set; }
+
+    /// <summary>Dickste Platte in mm.</summary>
+    public int? SaegeSchnitthoeheMm { get; set; }
+
+    /// <summary>Größtes Maß am Anschlag in mm.</summary>
+    public int? SaegeAnschlagMm { get; set; }
+
+    /// <summary>Schmalstes Teil in mm.</summary>
+    public int? SaegeTeilMinMm { get; set; }
+
+    /// <summary>Schnittstufen: wie oft die Schnittrichtung wechselt, plus eins.</summary>
+    public int? SaegeSchnittstufen { get; set; }
+
+    /// <summary>Schwerste Platte in kg.</summary>
+    public int? SaegePlattenmasseKg { get; set; }
+
+    /// <summary>Hobel: größter Span je Durchgang und Seite in mm.</summary>
+    public decimal? HobelSpanMm { get; set; }
+
     /// <summary>Vorgaben für die Detailkalkulation (leer = Standard): Verteilzeitzuschlag zv in %.</summary>
     public decimal? VerteilzeitProzent { get; set; }
 

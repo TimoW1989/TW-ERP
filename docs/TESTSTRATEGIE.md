@@ -391,6 +391,18 @@ Dienstkonten `NT SERVICE\TwErp-*`, `initdb` auf dem abgesicherten Ordner. Einmal
 | Pflegeseite OMB1 mit Muster, Rolle ohne Recht; Fehlliste, Nachtragen, Ausgeben | `belegangaben.test.ts`, `e2e/belegangaben.spec.ts` |
 | axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/belegvorlagen.visual.ts` (Ansichten in `e2e/belegangaben-ansichten.ts`) |
 
+## Verschnittplan (`material`, `kalkulation`, Paket V1)
+
+| Kriterium | Test |
+| --- | --- |
+| Von Hand gerechnete Sollwerte (Konzept Abschnitt 6 und Auftrag: 12, 20/22, 76/78, 50/36), Grenzen der Säge, Feldmeldungen | `VerschnittTests` |
+| Zufallsaufträge: jeder Plan wird mit einem unabhängigen Prüfer (`Verschnittpruefung`) Schnitt für Schnitt nachgesägt; keine Überlappung, alles in der Platte, Flächenbilanz; Gegenprobe mit einfacher Vollsuche; Reihenfolge und Wiederholung ändern nichts | `VerschnittEigenschaftsTests` |
+| Laufzeit üblicher und ungünstiger Aufgaben, tiefe Verschachtelung ohne Stapelüberlauf, Abbruch | `VerschnittEigenschaftsTests` |
+| Plattendicke, Hobeln, Fuge, Rohmaß, Vergleich, Ausschluss mit Grund, Meldungen | `ZuschnittplanungTests` |
+| Vorgaben je Mandant, Konflikt, Protokoll; Lagerformate, Säge aus CR02; Rechte | `VerschnittDatenbankTests` |
+| Formular und Sätze; Ablauf als Vertrieb, Fertigteil, OMB2 | `verschnitt.test.ts`, `zuschnittvorgaben.test.ts`, `e2e/verschnitt.spec.ts` |
+| axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/verschnitt.visual.ts` |
+
 ## Dokumente (`dms`-Minimum)
 
 | Kriterium | Test |

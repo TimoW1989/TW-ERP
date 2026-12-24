@@ -58,6 +58,7 @@ public sealed class KalkulationModule : IModule
             new("KA21", "Anfrage anlegen", KalkulationBerechtigungen.AnfrageAendern),
             new("KA22", "Anfrage bearbeiten", KalkulationBerechtigungen.AnfrageSehen),
             new("KA23", "Anfrage anzeigen", KalkulationBerechtigungen.AnfrageSehen),
+            new("KA31", "Verschnittplan", KalkulationBerechtigungen.VerschnittRechnen),
             new("KS01", "Kalkulationsschema anlegen", KalkulationBerechtigungen.SchemaAendern),
             new("KS02", "Kalkulationsschema ändern", KalkulationBerechtigungen.SchemaSehen),
             new("KS03", "Kalkulationsschema anzeigen", KalkulationBerechtigungen.SchemaSehen),
@@ -146,6 +147,7 @@ public sealed class KalkulationModule : IModule
         // Detailkalkulation: /detail/technologien, /detail/berechnen, Detail je Arbeitsgang, Schnitt- und Richtwerte, Bausteinbibliothek.
         api.MapDetailkalkulation();
         api.MapKostenbausteine();
+        api.MapVerschnitt();
 
         // Kalkulationsschema als Daten (KS01–KS03): /schemata, /schemata/auswahl, /schemata/probe.
         api.MapSchemata();
@@ -210,6 +212,9 @@ public static class KalkulationBerechtigungen
     public const string SchemaSehen = "kalkulation.schema.sehen";
     public const string SchemaAendern = "kalkulation.schema.aendern";
 
+    /// <summary>Verschnittplan rechnen und drucken (KA31); er nennt weder Preise noch Sätze.</summary>
+    public const string VerschnittRechnen = "kalkulation.verschnitt.rechnen";
+
     /// <summary>Anfragen mit Positionen, Stand und Preisen sehen.</summary>
     public const string AnfrageSehen = KalkulationRechte.AnfrageSehen;
 
@@ -260,16 +265,17 @@ public static class KalkulationBerechtigungen
         new(SchnittwerteAendern, "Schnittwerte ändern, Richtwerte übernehmen", "Schnittwerte", Voraussetzt: [SchnittwerteSehen]),
         new(VorlagenSehen, "Bausteinbibliothek anzeigen", "Bausteine"),
         new(VorlagenAendern, "Bausteine anlegen und löschen", "Bausteine", Voraussetzt: [VorlagenSehen]),
+        new(VerschnittRechnen, "Verschnittplan für Zuschnitte und Rohmaße rechnen (KA31)", "Verschnittplan"),
         new(SchemaSehen, "Kalkulationsschemata anzeigen", "Kalkulationsschema"),
         new(SchemaAendern, "Kalkulationsschemata anlegen, ändern und aktivieren", "Kalkulationsschema", Voraussetzt: [SchemaSehen, Details]),
     ];
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
     {
-        [Systemrollen.Kalkulator] = [Sehen, AnfrageSehen, AnfrageAendern, Anlegen, Aendern, Loeschen, Freigeben, Details, Preisgrenze, RichtpreisSehen, RichtpreisAendern, FremdleistungSehen, FremdleistungAendern, FolgeAendern, ZuschlaegeAendern, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen, VorlagenAendern, SchemaSehen, SchemaAendern],
+        [Systemrollen.Kalkulator] = [Sehen, AnfrageSehen, AnfrageAendern, Anlegen, Aendern, Loeschen, Freigeben, Details, Preisgrenze, RichtpreisSehen, RichtpreisAendern, FremdleistungSehen, FremdleistungAendern, FolgeAendern, ZuschlaegeAendern, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen, VorlagenAendern, VerschnittRechnen, SchemaSehen, SchemaAendern],
         // Zeiten, Arbeitsgänge und Detail pflegen mit Sicht auf Kosten und Preise; Zuschläge, Freigabe, Löschen, Richtpreise und Schema beim Kalkulator.
-        [Systemrollen.Arbeitsvorbereitung] = [Sehen, AnfrageSehen, AnfrageAendern, Anlegen, Aendern, Details, Preisgrenze, RichtpreisSehen, FremdleistungSehen, FolgeAendern, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen],
-        [Systemrollen.Vertrieb] = [Sehen, AnfrageSehen, AnfrageAendern],
+        [Systemrollen.Arbeitsvorbereitung] = [Sehen, AnfrageSehen, AnfrageAendern, Anlegen, Aendern, Details, Preisgrenze, RichtpreisSehen, FremdleistungSehen, FolgeAendern, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen, VerschnittRechnen],
+        [Systemrollen.Vertrieb] = [Sehen, AnfrageSehen, AnfrageAendern, VerschnittRechnen],
         [Systemrollen.NurLesen] = [Sehen, AnfrageSehen, SchnittwerteSehen, VorlagenSehen, SchemaSehen],
     };
 }

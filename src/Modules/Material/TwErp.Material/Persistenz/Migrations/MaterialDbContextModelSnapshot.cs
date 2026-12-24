@@ -1432,6 +1432,85 @@ namespace TwErp.Material.Persistenz.Migrations
                     b.ToTable("zeugnis", "material");
                 });
 
+            modelBuilder.Entity("TwErp.Material.Persistenz.ZuschnittvorgabeEintrag", b =>
+                {
+                    b.Property<string>("MandantNummer")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<decimal?>("AufmassMm")
+                        .HasPrecision(6, 1)
+                        .HasColumnType("numeric(6,1)")
+                        .HasColumnName("aufmass_mm");
+
+                    b.Property<decimal>("BesaeumrandMm")
+                        .HasPrecision(6, 1)
+                        .HasColumnType("numeric(6,1)")
+                        .HasColumnName("besaeumrand_mm");
+
+                    b.Property<bool>("Drehen")
+                        .HasColumnType("boolean")
+                        .HasColumnName("drehen");
+
+                    b.Property<decimal?>("FesteFugeMm")
+                        .HasPrecision(6, 1)
+                        .HasColumnType("numeric(6,1)")
+                        .HasColumnName("feste_fuge_mm");
+
+                    b.Property<decimal>("FugeDickMm")
+                        .HasPrecision(6, 1)
+                        .HasColumnType("numeric(6,1)")
+                        .HasColumnName("fuge_dick_mm");
+
+                    b.Property<decimal>("FugeGrenzdickeMm")
+                        .HasPrecision(6, 1)
+                        .HasColumnType("numeric(6,1)")
+                        .HasColumnName("fuge_grenzdicke_mm");
+
+                    b.Property<decimal>("FugeMm")
+                        .HasPrecision(6, 1)
+                        .HasColumnType("numeric(6,1)")
+                        .HasColumnName("fuge_mm");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<decimal>("HobelzugabeMm")
+                        .HasPrecision(6, 1)
+                        .HasColumnType("numeric(6,1)")
+                        .HasColumnName("hobelzugabe_mm");
+
+                    b.Property<decimal>("RestKurzMm")
+                        .HasPrecision(6, 1)
+                        .HasColumnType("numeric(6,1)")
+                        .HasColumnName("rest_kurz_mm");
+
+                    b.Property<decimal>("RestLangMm")
+                        .HasPrecision(6, 1)
+                        .HasColumnType("numeric(6,1)")
+                        .HasColumnName("rest_lang_mm");
+
+                    b.Property<decimal?>("TeileabstandMm")
+                        .HasPrecision(6, 1)
+                        .HasColumnType("numeric(6,1)")
+                        .HasColumnName("teileabstand_mm");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("MandantNummer")
+                        .HasName("pk_zuschnittvorgabe");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_zuschnittvorgabe_mandant_nummer");
+
+                    b.ToTable("zuschnittvorgabe", "material");
+                });
+
             modelBuilder.Entity("TwErp.Material.Persistenz.ArtikelEinheitEintrag", b =>
                 {
                     b.HasOne("TwErp.Material.Persistenz.ArtikelEintrag", null)

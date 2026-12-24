@@ -27,6 +27,8 @@ public static class RessourcenFeldrechte
 /// <param name="Technologien">Kennungen aus <see cref="Technologie.Alle"/>, die erste ist die Haupttechnologie; eigene Liste des
 /// Arbeitsplatzes, sonst die Vorgabe der Gruppe. Leer oder null = Technologie fehlt.</param>
 /// <param name="Arbeitsraum">Größter Vorschub, Verfahrwege und Vakuumplatte (Fräsen, Bohren); null = nichts davon gepflegt.</param>
+/// <param name="Saege">Grenzen der Plattensäge; null = nichts davon gepflegt.</param>
+/// <param name="HobelSpanMm">Größter Span je Durchgang und Seite beim Hobeln in mm.</param>
 public sealed record ArbeitsplatzInfo(
     string Nummer,
     string Bezeichnung,
@@ -41,7 +43,9 @@ public sealed record ArbeitsplatzInfo(
     [property: Feldrecht(RessourcenFeldrechte.SaetzeSehen)] decimal LohnstundensatzEuro = 0m,
     bool EnergieGetrennt = false,
     IReadOnlyList<string>? Technologien = null,
-    Arbeitsraumdaten? Arbeitsraum = null);
+    Arbeitsraumdaten? Arbeitsraum = null,
+    Saegedaten? Saege = null,
+    decimal? HobelSpanMm = null);
 
 /// <summary>Arbeitsraum einer Fräs- oder Bohrmaschine; jeder Wert darf fehlen und wird dann nicht geprüft.</summary>
 /// <param name="VorschubMaxMmMin">Größte Vorschubgeschwindigkeit in mm/min.</param>
@@ -54,6 +58,21 @@ public sealed record Arbeitsraumdaten(
     int? VerfahrwegZMm,
     int? VakuumLaengeMm,
     int? VakuumBreiteMm);
+
+/// <summary>Grenzen einer Plattensäge für den Verschnittplan; jeder Wert darf fehlen und wird dann nicht geprüft.</summary>
+/// <param name="SchnittlaengeMm">Längster Schnitt in mm.</param>
+/// <param name="SchnitthoeheMm">Dickste Platte in mm.</param>
+/// <param name="AnschlagMm">Größtes Maß am Anschlag in mm.</param>
+/// <param name="TeilMinMm">Schmalstes Teil in mm.</param>
+/// <param name="Schnittstufen">Schnittstufen (Längs-, Quer-, Nachschnitt = 3).</param>
+/// <param name="PlattenmasseKg">Schwerste Platte in kg.</param>
+public sealed record Saegedaten(
+    int? SchnittlaengeMm,
+    int? SchnitthoeheMm,
+    int? AnschlagMm,
+    int? TeilMinMm,
+    int? Schnittstufen,
+    int? PlattenmasseKg);
 
 /// <summary>Zeitvorgaben eines Arbeitsplatzes für die Detailkalkulation; jeder Wert darf fehlen.</summary>
 /// <param name="VerteilzeitProzent">Verteilzeitzuschlag zv in %.</param>

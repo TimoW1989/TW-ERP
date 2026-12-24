@@ -137,6 +137,19 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     verwandt: ['KA01', 'CR01'],
     suche: ['Arbeitsplan Vorlage', 'Standardablauf', 'Ablauf speichern'],
   },
+  KA31: {
+    titel: 'Verschnittplan',
+    wozu: 'Welche Platte passt für einen Zuschnitt am besten, und wie wird sie gesägt? Für verkaufte Zuschnitte und für Rohmaße von Fertigteilen.',
+    schritte: [
+      '„Zuschnitte“ wählen, wenn die Maße so verkauft werden, „Fertigteile“, wenn noch bearbeitet wird.',
+      'Werkstoff, Endstärke, Länge, Breite und Menge eingeben. Der Plan erscheint von selbst.',
+      'Bei Fertigteilen das Aufmaß je Seite nennen; mehrere Teile je Zuschnitt sind möglich.',
+      'Im Vergleich das Format wählen; Pressplatten und Reststücke unter „Eigene Formate“ eintragen.',
+      '„Druckansicht“ zeigt den Plan mit Schnittfolge für die Säge.',
+    ],
+    verwandt: ['OMB2', 'KA01', 'VK33', 'CR02'],
+    suche: ['Verschnitt', 'Zuschnitt optimieren', 'Schachteln', 'Platte aufteilen', 'Rohmaß', 'wie viele Stück aus einer Platte', 'Schnittplan', 'Pressplatte'],
+  },
   KS01: {
     titel: 'Kalkulationsschema anlegen',
     wozu: 'Festlegen, mit welchen Zuschlägen aus den Kosten der Preis wird.',
@@ -261,6 +274,14 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     tasten: [SICHERN],
     verwandt: ['OVT1', 'VA22'],
     suche: ['was steht im Angebot', 'Pflichtangaben auf dem Beleg', 'Werkstoff im Beleg', 'Angaben im Angebot', 'Angaben auf dem Lieferschein', 'Toleranz', 'Dickentoleranz', 'DIN ISO 2768'],
+  },
+  OMB2: {
+    titel: 'Zuschnittvorgaben',
+    wozu: 'Schnittfuge, Mindestrest und Zugaben festlegen, mit denen der Verschnittplan rechnet.',
+    schritte: ['Fuge bis zur Grenzdicke und darüber eintragen, oder „Immer feste Fuge“ wählen.', 'Mindestrest eintragen: Was kleiner ist, zählt als Abfall.', 'Zugaben für Hobeln und Fertigteile eintragen; leere fragt der Verschnittplan ab.', 'Sichern. Fertige Ausdrucke bleiben, wie sie sind.'],
+    tasten: [SICHERN],
+    verwandt: ['KA31', 'CR02'],
+    suche: ['Schnittfuge', 'Sägeblatt Breite', 'Sägespalt', 'Mindestrest', 'Reststück', 'Aufmaß', 'Hobelzugabe', 'Besäumen'],
   },
   OVK1: {
     titel: 'Preisregeln und Zuschläge',

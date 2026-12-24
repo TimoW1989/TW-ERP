@@ -316,6 +316,7 @@ internal sealed partial class MaterialDemodaten(MaterialDbContext db, IZaehleinh
         await db.Chargen.IgnoreQueryFilters().Where(c => c.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Artikel.IgnoreQueryFilters().Where(a => a.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Einstellungen.IgnoreQueryFilters().Where(e => e.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Zuschnittvorgaben.IgnoreQueryFilters().Where(e => e.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Belegvorlagen.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Werkstoffe.IgnoreQueryFilters().Where(w => w.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         db.ChangeTracker.Clear();

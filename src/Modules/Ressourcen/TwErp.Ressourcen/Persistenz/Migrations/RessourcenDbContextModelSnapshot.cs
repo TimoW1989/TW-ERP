@@ -233,6 +233,11 @@ namespace TwErp.Ressourcen.Persistenz.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("gruppe_id");
 
+                    b.Property<decimal?>("HobelSpanMm")
+                        .HasPrecision(4, 1)
+                        .HasColumnType("numeric(4,1)")
+                        .HasColumnName("hobel_span_mm");
+
                     b.Property<decimal?>("Kalibrierfaktor")
                         .HasPrecision(4, 2)
                         .HasColumnType("numeric(4,2)")
@@ -284,6 +289,30 @@ namespace TwErp.Ressourcen.Persistenz.Migrations
                         .HasPrecision(5, 1)
                         .HasColumnType("numeric(5,1)")
                         .HasColumnName("ruestzeit_je_werkzeug_min");
+
+                    b.Property<int?>("SaegeAnschlagMm")
+                        .HasColumnType("integer")
+                        .HasColumnName("saege_anschlag_mm");
+
+                    b.Property<int?>("SaegePlattenmasseKg")
+                        .HasColumnType("integer")
+                        .HasColumnName("saege_plattenmasse_kg");
+
+                    b.Property<int?>("SaegeSchnitthoeheMm")
+                        .HasColumnType("integer")
+                        .HasColumnName("saege_schnitthoehe_mm");
+
+                    b.Property<int?>("SaegeSchnittlaengeMm")
+                        .HasColumnType("integer")
+                        .HasColumnName("saege_schnittlaenge_mm");
+
+                    b.Property<int?>("SaegeSchnittstufen")
+                        .HasColumnType("integer")
+                        .HasColumnName("saege_schnittstufen");
+
+                    b.Property<int?>("SaegeTeilMinMm")
+                        .HasColumnType("integer")
+                        .HasColumnName("saege_teil_min_mm");
 
                     b.Property<Guid>("SchichtmodellId")
                         .HasColumnType("uuid")

@@ -24,6 +24,14 @@ export interface ArbeitsplatzFormular {
   verfahrwegZMm: string
   vakuumLaengeMm: string
   vakuumBreiteMm: string
+  /** Grenzen der Plattensäge und größter Span beim Hobeln für den Verschnittplan (KA31); leer = keine Prüfung. */
+  saegeSchnittlaengeMm: string
+  saegeSchnitthoeheMm: string
+  saegeAnschlagMm: string
+  saegeTeilMinMm: string
+  saegeSchnittstufen: string
+  saegePlattenmasseKg: string
+  hobelSpanMm: string
   /** Vorgaben für die Detailkalkulation; leer = Standard. */
   verteilzeitProzent: string
   grundruestzeitMin: string
@@ -41,7 +49,11 @@ export interface ArbeitsplatzFormular {
 export const vorgabefelder = ['verteilzeitProzent', 'grundruestzeitMin', 'ruestzeitJeWerkzeugMin', 'werkstueckwechselS', 'nebenzeitJeSchnittS', 'kalibrierfaktor'] as const
 /** Arbeitsraumfelder (ganze Zahlen), gleiche Namen in Formular und API. */
 export const arbeitsraumfelder = ['vorschubMaxMmMin', 'verfahrwegXMm', 'verfahrwegYMm', 'verfahrwegZMm', 'vakuumLaengeMm', 'vakuumBreiteMm'] as const
-type Arbeitsraumfeld = (typeof arbeitsraumfelder)[number]
+/** Grenzen der Plattensäge (ganze Zahlen), gleiche Namen in Formular und API. */
+export const saegefelder = ['saegeSchnittlaengeMm', 'saegeSchnitthoeheMm', 'saegeAnschlagMm', 'saegeTeilMinMm', 'saegeSchnittstufen', 'saegePlattenmasseKg'] as const
+type Arbeitsraumfeld = (typeof arbeitsraumfelder)[number] | (typeof saegefelder)[number]
+/** Alle Felder für ganze Zahlen, die leer bleiben dürfen. */
+const ganzeFelder: readonly Arbeitsraumfeld[] = [...arbeitsraumfelder, ...saegefelder]
 const ARBEITSRAUM_NAME: Readonly<Record<Arbeitsraumfeld, string>> = {
   vorschubMaxMmMin: 'Der größte Vorschub',
   verfahrwegXMm: 'Der Verfahrweg X',
@@ -49,6 +61,12 @@ const ARBEITSRAUM_NAME: Readonly<Record<Arbeitsraumfeld, string>> = {
   verfahrwegZMm: 'Der Verfahrweg Z',
   vakuumLaengeMm: 'Die Länge der Vakuumplatte',
   vakuumBreiteMm: 'Die Breite der Vakuumplatte',
+  saegeSchnittlaengeMm: 'Der längste Schnitt',
+  saegeSchnitthoeheMm: 'Die dickste Platte',
+  saegeAnschlagMm: 'Das größte Anschlagmaß',
+  saegeTeilMinMm: 'Das schmalste Teil',
+  saegeSchnittstufen: 'Die Zahl der Schnittstufen',
+  saegePlattenmasseKg: 'Die schwerste Platte',
 }
 type Vorgabefeld = (typeof vorgabefelder)[number]
 
@@ -78,6 +96,13 @@ export function leeresFormular(schichtmodellId = ''): ArbeitsplatzFormular {
     verfahrwegZMm: '',
     vakuumLaengeMm: '',
     vakuumBreiteMm: '',
+    saegeSchnittlaengeMm: '',
+    saegeSchnitthoeheMm: '',
+    saegeAnschlagMm: '',
+    saegeTeilMinMm: '',
+    saegeSchnittstufen: '',
+    saegePlattenmasseKg: '',
+    hobelSpanMm: '',
     verteilzeitProzent: '',
     grundruestzeitMin: '',
     ruestzeitJeWerkzeugMin: '',
@@ -105,7 +130,8 @@ export function formularAus(a: Arbeitsplatz): ArbeitsplatzFormular {
     antriebsleistungKw: a.antriebsleistungKw === null || a.antriebsleistungKw === undefined ? '' : formatNumber(a.antriebsleistungKw, a.antriebsleistungKw % 1 === 0 ? 0 : 1),
     werkzeugwechselS: a.werkzeugwechselS === null || a.werkzeugwechselS === undefined ? '' : formatNumber(a.werkzeugwechselS, a.werkzeugwechselS % 1 === 0 ? 0 : 1),
     ...(Object.fromEntries(vorgabefelder.map((k) => [k, optional(a[k])])) as Record<Vorgabefeld, string>),
-    ...(Object.fromEntries(arbeitsraumfelder.map((k) => [k, a[k] === null || a[k] === undefined ? '' : formatNumber(a[k], 0)])) as Record<Arbeitsraumfeld, string>),
+    ...(Object.fromEntries(ganzeFelder.map((k) => [k, a[k] === null || a[k] === undefined ? '' : formatNumber(a[k], 0)])) as Record<Arbeitsraumfeld, string>),
+    hobelSpanMm: optional(a.hobelSpanMm),
     energieGetrennt: a.energieGetrennt ?? false,
     technologien: a.technologienAusGruppe ? [] : a.technologien,
   }
@@ -136,7 +162,7 @@ export function formularZuEingabe(f: ArbeitsplatzFormular, gesperrt: boolean, ve
   if (plaetze !== null && !Number.isInteger(plaetze)) fehler.plaetze = 'Die Anzahl der Plätze muss eine ganze Zahl sein.'
   const drehzahlMax = zahl(f.drehzahlMax, 'Die Höchstdrehzahl', fehler, 'drehzahlMax')
   if (drehzahlMax !== null && !Number.isInteger(drehzahlMax)) fehler.drehzahlMax = 'Die Höchstdrehzahl muss eine ganze Zahl sein.'
-  const raum = Object.fromEntries(arbeitsraumfelder.map((k) => {
+  const raum = Object.fromEntries(ganzeFelder.map((k) => {
     const n = zahl(f[k], ARBEITSRAUM_NAME[k], fehler, k)
     if (n !== null && !Number.isInteger(n)) fehler[k] = `${ARBEITSRAUM_NAME[k]} muss eine ganze Zahl sein.`
     return [k, n]
@@ -161,6 +187,7 @@ export function formularZuEingabe(f: ArbeitsplatzFormular, gesperrt: boolean, ve
     nebenzeitJeSchnittS: zahl(f.nebenzeitJeSchnittS, 'Die Zeit je Schnitt', fehler, 'nebenzeitJeSchnittS'),
     kalibrierfaktor: zahl(f.kalibrierfaktor, 'Der Kalibrierfaktor', fehler, 'kalibrierfaktor'),
     ...raum,
+    hobelSpanMm: zahl(f.hobelSpanMm, 'Der größte Span', fehler, 'hobelSpanMm'),
     energieGetrennt: f.energieGetrennt,
     technologien: f.technologien,
     gesperrt,

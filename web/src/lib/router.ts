@@ -17,7 +17,7 @@
 //   #/update → Update der Installation (SPAM, nur Systemverwalter),
 //   #/einheiten → Mengeneinheiten (CUNI), #/werkstoffe[/<nr>] → Werkstoffe (MW02), #/werkstoff-anlegen[/<vorlage>] (MW01),
 //   #/artikel[/<nr>] → Artikel (MM02), #/artikel-anzeigen/<nr> (MM03), #/artikel-anlegen[/<vorlage|art|ziffer|nr>] (MM01),
-//   #/vorartikel[/<nr>] → Arbeitsliste der Vorartikel bzw. einen geführt freigeben (MM05), #/dubletten → mögliche Dubletten (MM07), #/belegangaben → was Belege je Artikelvorlage nennen (OMB1), #/nummernkreise → Bereiche der Nummernkreise (SNRO),
+//   #/vorartikel[/<nr>] → Arbeitsliste der Vorartikel bzw. einen geführt freigeben (MM05), #/dubletten → mögliche Dubletten (MM07), #/belegangaben → was Belege je Artikelvorlage nennen (OMB1), #/zuschnittvorgaben → Schnittfuge, Mindestrest und Zugaben (OMB2), #/verschnittplan → Verschnittplan (KA31), #/nummernkreise → Bereiche der Nummernkreise (SNRO),
 //   #/chargen[/<nr>|/artikel/<nr>] → Chargen (MSC2), auch zu einem Artikel, #/charge-anzeigen/<nr> (MSC3), #/charge-anlegen[/<eltern>] (MSC1),
 //   #/verwendung[/<nr>] → Verwendungsnachweis rückwärts und vorwärts (MB56),
 //   #/betriebsmittel[/<nr>] → Betriebsmittel (CF02), #/betriebsmittel-anzeigen[/<nr>] (CF03), #/betriebsmittel-anlegen[/<vorlage>] (CF01),
@@ -81,6 +81,8 @@ export type Route =
   | { page: 'vorartikel' }
   | { page: 'dubletten' }
   | { page: 'belegangaben' }
+  | { page: 'zuschnittvorgaben' }
+  | { page: 'verschnittplan' }
   | { page: 'vorartikel-freigeben'; nummer: string }
   | { page: 'nummernkreise' }
   /** `artikel`: nur die Chargen dieses Artikels (Suche vorbelegt). */
@@ -158,6 +160,8 @@ const FEST: Record<string, Route> = {
   '/vorartikel': { page: 'vorartikel' },
   '/dubletten': { page: 'dubletten' },
   '/belegangaben': { page: 'belegangaben' },
+  '/zuschnittvorgaben': { page: 'zuschnittvorgaben' },
+  '/verschnittplan': { page: 'verschnittplan' },
   '/nummernkreise': { page: 'nummernkreise' },
   '/chargen': { page: 'chargen' },
   '/charge-anzeigen': { page: 'chargen', nurAnzeigen: true },
@@ -204,6 +208,7 @@ export const TCODES: Readonly<Record<string, Route>> = {
   KA21: { page: 'anfrage-anlegen' },
   KA22: { page: 'anfragen' },
   KA23: { page: 'anfragen', nurAnzeigen: true },
+  KA31: { page: 'verschnittplan' },
   KS01: { page: 'schema-anlegen' },
   KS02: { page: 'schemata' },
   KS03: { page: 'schemata', nurAnzeigen: true },
@@ -228,6 +233,7 @@ export const TCODES: Readonly<Record<string, Route>> = {
   MM05: { page: 'vorartikel' },
   MM07: { page: 'dubletten' },
   OMB1: { page: 'belegangaben' },
+  OMB2: { page: 'zuschnittvorgaben' },
   MSC1: { page: 'charge-anlegen' },
   MSC2: { page: 'chargen' },
   MSC3: { page: 'chargen', nurAnzeigen: true },
@@ -392,6 +398,8 @@ export function hrefFor(route: Route): string {
     case 'vorartikel': return '#/vorartikel'
     case 'dubletten': return '#/dubletten'
     case 'belegangaben': return '#/belegangaben'
+    case 'zuschnittvorgaben': return '#/zuschnittvorgaben'
+    case 'verschnittplan': return '#/verschnittplan'
     case 'vorartikel-freigeben': return `#/vorartikel/${encodeURIComponent(route.nummer)}`
     case 'nummernkreise': return '#/nummernkreise'
     case 'chargen': return `#/${route.nurAnzeigen ? 'charge-anzeigen' : 'chargen'}${route.artikel ? `/artikel/${encodeURIComponent(route.artikel)}` : ''}`
@@ -551,6 +559,8 @@ export function berechtigungFuer(route: Route): string | null {
     case 'artikelliste':
     case 'belegangaben':
     case 'artikel': return 'material.artikel.sehen'
+    case 'zuschnittvorgaben': return 'material.zuschnittvorgabe.aendern'
+    case 'verschnittplan': return 'kalkulation.verschnitt.rechnen'
     case 'artikel-anlegen': return 'material.artikel.anlegen'
     case 'vorartikel': return 'material.vorartikel.anlegen'
     case 'dubletten': return 'material.dublette.pruefen'
