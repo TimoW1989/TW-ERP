@@ -1,4 +1,4 @@
-import { ANONYM, DEV_MIT_PARTNER, euro, expect, losgroesse, openAnmeldung, openKalkulation, openLaunchpad, tcodeFeld, test, verkaufspreis, waehle } from './fixtures'
+import { ANONYM, DEV_MIT_PARTNER, euro, expect, losgroesse, mitDatenbank, OHNE_DB, openAnmeldung, openKalkulation, openLaunchpad, tcodeFeld, test, verkaufspreis, waehle } from './fixtures'
 
 test.describe('Launchpad', () => {
   test('lädt mit Mandant und DEMO-Kennzeichen', async ({ page }) => {
@@ -6,6 +6,28 @@ test.describe('Launchpad', () => {
     await expect(page.getByText('DEMO', { exact: true })).toBeVisible()
     await expect(page.locator('.tw-shellbar').getByText(/900 · Demo Lohnfertigung GmbH/)).toBeVisible()
     await expect(page.getByRole('button', { name: /Kalkulation anlegen/ })).toBeVisible()
+  })
+
+  for (const width of [1707, 1280]) test(`Mandanten (SCC4): „Lagerplatten anlegen“ liegt frei und läuft bei ${width} px`, async ({ page, request }) => {
+    test.skip(!(await mitDatenbank(request)), OHNE_DB)
+    await page.setViewportSize({ width, height: 960 })
+    // Systemverwalter nur für die Anzeige; das Paket mit seinem langen Text kommt vom Host. Angelegt wird nichts, andere Tests zählen Artikel.
+    await page.route('**/api/system/ich', async (r) => {
+      const ich = (await (await r.fetch()).json()) as { benutzer: object }
+      await r.fulfill({ json: { ...ich, benutzer: { ...ich.benutzer, systemverwalter: true } } })
+    })
+    await page.route('**/api/system/mandantenverwaltung', (r) => r.fulfill({ json: [{ nummer: '900', name: 'Demo', istDemo: true, gesperrt: false }] }))
+    let angelegt = 375
+    await page.route('**/api/system/demo/zusatz/lagerplatten', (r) => { const a = angelegt; angelegt = 0; return r.fulfill({ json: { angelegt: a, vorhanden: 377 - a, hinweise: [] } }) })
+    await page.goto('/#/mandanten')
+    // Der lange Text schob den Knopf unter die Karte daneben, dort war er nicht zu treffen.
+    const karte = page.locator('section, .tw-card').filter({ has: page.getByRole('heading', { name: 'Testdaten ergänzen' }) }).last()
+    const knopf = page.getByRole('button', { name: 'Lagerplatten anlegen' })
+    await knopf.click()
+    await expect(page.getByText('Lagerplatten: 375 angelegt, 2 schon vorhanden.')).toBeVisible()
+    await knopf.click()
+    await expect(page.getByText('Lagerplatten: Alle 377 waren schon vorhanden.')).toBeVisible()
+    expect(await karte.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
   })
 
   test('Module (SM01): installierte Module und geplante auf eigener Seite unter System', async ({ page }) => {

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using TwErp.Kernel.Data;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
 using TwErp.Material.Contracts;
@@ -48,6 +49,66 @@ public sealed class VerbindungenDatenbankTests(DatenbankFixture db) : IClassFixt
         }));
 
         Assert.All(ergebnisse, e => Assert.Equal(Vorartikelbefund.Angelegt, e.Befund));
+    }
+
+    /// <summary>Hält eine Rücksetzung an, bis der Test sie weiterlässt.</summary>
+    private sealed class Haltemodul : IDemodaten
+    {
+        public SemaphoreSlim Begonnen { get; } = new(0);
+
+        public SemaphoreSlim Weiter { get; } = new(0);
+
+        public Task AnlegenAsync(string mandant, CancellationToken ct = default) => Task.CompletedTask;
+
+        public async Task ZuruecksetzenAsync(string mandant, CancellationToken ct = default)
+        {
+            Begonnen.Release();
+            await Weiter.WaitAsync(ct);
+        }
+    }
+
+    /// <summary>
+    /// Erst anstellen, dann einen Platz im Vorrat belegen. Umgekehrt nähmen wartende Klicks der Rücksetzung vor ihnen und allen anderen
+    /// die Plätze weg, und diese endeten nach zehn Sekunden mit 503.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Klicks_auf_Testdaten_warten_hinter_einer_Ruecksetzung_ohne_Plaetze_zu_belegen()
+    {
+        var hoechstens = TimeSpan.FromMinutes(2);
+        await using var host = db.NeuerHost(new() { ["ConnectionStrings:TwErp"] = Knapp(6, 15) });
+        using var client = host.Als(Systemrollen.Administrator);
+        var paket = new Uri("/api/system/demo/zusatz/lagerplatten", UriKind.Relative);
+        var modul = new Haltemodul();
+        await using var scope = host.Services.CreateAsyncScope();
+        var zuruecksetzen = ActivatorUtilities.CreateInstance<DemoMandant>(scope.ServiceProvider, (IEnumerable<IDemodaten>)[modul]).ZuruecksetzenAsync("900");
+        Assert.True(await modul.Begonnen.WaitAsync(hoechstens));
+
+        using var aufgegeben = new CancellationTokenSource();
+        var klicks = Enumerable.Range(0, 3).Select(_ => client.PostAsync(paket, null)).ToList();
+        var abgebrochen = client.PostAsync(paket, null, aufgegeben.Token);
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2));
+            Assert.All(klicks, k => Assert.False(k.IsCompleted, "Ein Klick hat neben der Rücksetzung begonnen."));
+            // Zwei Plätze hat der Vorrat, einen braucht die Rücksetzung.
+            using var frist = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var platz = await host.Services.GetRequiredService<Verbindungsvorrat>().BelegenAsync(frist.Token);
+            await aufgegeben.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abgebrochen.WaitAsync(hoechstens));
+        }
+        finally
+        {
+            modul.Weiter.Release();
+        }
+        Assert.Equal(DemoErgebnis.Zurueckgesetzt, await zuruecksetzen.WaitAsync(hoechstens));
+
+        var angelegt = new List<int>();
+        foreach (var antwort in await Task.WhenAll(klicks).WaitAsync(hoechstens))
+        {
+            Assert.Equal(HttpStatusCode.OK, antwort.StatusCode);
+            angelegt.Add((await antwort.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("angelegt").GetInt32());
+        }
+        Assert.Equal([0, 0, 375], angelegt.Order());
     }
 
     [DatenbankFact]

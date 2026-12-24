@@ -322,11 +322,9 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        Vorschau rund 17 ms bei 50.000 Artikeln. Trefferquote auf einer Liste, die die Regel nicht kannte: 39 von 45, kein sicherer Fehlalarm (alles erfundene Beispiele).
        Offen: an echten Stammdaten und mit vielen Benutzern zugleich ungeprüft; Tippfehler, Abkürzungen und andere Wörter für dasselbe Teil findet die Regel nicht.
    **Nächste Wellen** (Paketschnitt in [Angebot](konzepte/angebot.md) 13, [Preise](konzepte/preise.md) 12 und [Belegangaben](konzepte/belegangaben.md) 8):
-   14. **Welle 7:** Belegangaben **B1**, dann **`angebot` 2** (Zuschnitt und Lagerartikel). Zuerst Vertrag und Katalog in `material` und `Belegposition` in `druck`, dann gleichzeitig Angebot und Pflegeseite. Dafür liegt
-       bereit: `IPositionsangaben` in `Positionsangaben.cs` des Angebots wird durch den Vertrag ersetzt; `Preisergebnis.Ware` beschreibt den Zuschnitt, `Belegposition.Zuschnitt` und `Mengenzeile.Stueck` nehmen ihn auf (ohne
-       `Zuschnitt` erkennt der Belegdienst eine Zuschnittposition nicht und lehnt nichts ab); `Belegregeln.Mengenvorteile` liefert den Hinweis zur größeren Menge: nur am Bildschirm, mit Nachlass umrechnen, bei Preis von
-       Hand weglassen.
-   15. **Welle 8:** `angebot` 3 (Freigabe, Nachfassen, Absage, Annahme) mit `preise` 3 (Vereinbarung und Pflege).
+   14. ~~**Welle 7**~~ (umgesetzt 23.12., Release v2026.12.24): Belegangaben B1, `angebot` 2 (Zuschnitt, Lagerartikel, Toleranzen), `preise` 3 (Vereinbarung und Pflege), Nachkalkulation, Leitungsübersicht, Nummern im
+       Befehlsfeld, Hilfe, Lagerplatten als Testdaten, Begriff „Regenerat“, zuverlässige Tests. Offenes steht unter „Aus der Nutzung“.
+   15. **Welle 8:** `angebot` 3 (Freigabe, Nachfassen, Absage, Annahme; für den vereinbarten Preis steht `IPreisvereinbarung` bereit) und das Paket Toleranzen.
    16. **Welle 9:** `angebot` 4 (Komfort) mit `partner` Paket 4 (Kundenblatt) und `preise` 4 (Einsatzmaterial, ändert `kalkulation`); Teile direkt in der Baugruppe anlegen, wenn `kalkulation` ohnehin offen ist, sonst früher als eigenes kleines Paket.
    17. Danach Ausbau `vorgang` → `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` →
        `plantafel` CNC → `versand` → `faktura`; **A4** Anbindungen der Anfrage jeweils mit dem Modul.
@@ -410,27 +408,28 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
-- Testrunde „erster Arbeitstag“ (23.12.), Vertrieb, Kalkulator, Leitung. Fünf Fehler behoben (siehe Erledigt, v2026.12.23). Offen:
-  - **Wichtig, Welle 7:** Ändert der Vertrieb die Mengen einer Anfrage, erreicht das den Kalkulator nicht. Er braucht eine Aufgabe, und die neuen Mengen gehören in seine Kalkulation.
-  - Übersicht für die Leitung: offen, überfällig, diese Woche fällig.
-  - Preisverlauf je Position; Nachlass je Position im Angebot.
-  - Hilfe im Programm; Belegnummern im Befehlsfeld öffnen den Beleg; ein sichtbarer Knopf „Anlegen“ in KA21.
-  - Werkstoffwarnung bei der Freigabe: Sie greift nur, wenn Position oder Artikel auf einen Werkstoff im Stamm führen; ein Text, den der Stamm nicht kennt, wird nicht verglichen.
-- Angebote aus Kundensicht (23.12., fünf PDF geprüft): rechnerisch richtig, aber keines ohne Rückfrage bestellbar. Offen, nach Schwere:
-  - Textbausteine je Sprache; eine fehlende Übersetzung hält das Ausgeben an.
-  - Zahlung, Skonto, Lieferbedingung, Verpackung und Nettohinweis immer drucken; Fehlendes vorher melden. Lieferzeit je Position oder einmal für alle.
-  - Alternativen und Staffeln als Wahl kennzeichnen; Einmalkosten als „einmalig, zu Position x“.
-  - Bezug auf Anfragenummer, Datum und Teilenummer des Kunden.
-  - Zuschnitt mit Stückzahl, Stückpreis und Toleranzen; Werkstoffzustand, Oberfläche und eindeutige Maße.
-  - Ansprechpartner mit Durchwahl und E-Mail; Schlusstext bei der Summe halten.
-  - PDF mit Sprachkennung, Strukturtags und Links; englische Fachbegriffe, Incoterm und BIC.
-  - Folgebelege: Bestellposition des Kunden, bestätigter Termin, geliefert und offen mit Charge, Leistungsdatum, Skonto als Datum.
+- Praxisrunde Welle 7 (23.12.), Vertrieb und Systemverwalter: zwei Telefonzuschnitte in VK33 und VA22 bis zum PDF, einer mit ± 0,1 mm und gewählter 25-mm-Platte; Lagerplatten angelegt und gesucht. Alle Beträge
+  und Gewichte von Hand gerechnet, Bildschirm und PDF gleich. Gleich behoben (siehe Erledigt, v2026.12.24). Offen:
+  - Artikelsuche: „PE 1000 schwarz 20“ findet 59 Artikel, weil „20“ auch in „2050“ und in Nummern steckt; die 20-mm-Platten stehen nicht vorn. Eine Zahl sollte zuerst die genaue Dicke treffen.
+  - VA22 bei 1280 px: Neben „Weniger“ ist das × zum Entfernen der Position abgeschnitten.
+  - Eine freie Position kann den Bezug der Einmalkosten nicht wählen, er kommt nur aus der Kalkulation.
+  - Kundenzeichnungen ohne Index halten das Angebot an (F5). „ohne“ im Feld Index hilft; ob das reicht, zeigt der Betrieb.
+- Offen aus den Paketen der Welle 7:
+  - **Toleranzen (Welle 8):** Dickentoleranz ganzer gehobelter Platten, entschieden: bis 30 mm ± 0,2, über 30 bis 120 mm ± 0,3, über 120 mm ± 0,5; der Plattenartikel hat dafür noch kein Feld. Dazu Kalkulation von
+    Fertigteilen, andere Norm oder unsymmetrisches Maß für Länge und Breite, unsymmetrische Toleranz am Artikel. Hobelzugabe: Wert unbekannt, gerechnet wird nichts.
+  - Angebot: aus VK33 in ein vorhandenes Angebot; bestimmte Platte je Zuschnitt in VA22 (die Schnittstelle kann es). Freigabe, Nachfassen, Annahme und Absage kommen mit Paket 3.
+  - Belegangaben: Aufgabe an die Stammdatenpflege, wenn jemand den Artikel nicht ändern darf; Liste „Artikel mit fehlenden Belegangaben“; Paket B2 (Lieferschein, Einkauf). Die Zeilen neben dem Logo gibt es nur in
+    einer Sprache. Strukturmarken für Vorleseprogramme kann die Bibliothek nicht erzeugen.
+  - Preise: PDF der Preisliste über den Belegdienst (braucht eine Belegart „Preisliste“); Aufgabe vor dem Ende einer einzelnen Vereinbarung; Hinweis auf lange unveränderte Standardpreise; Gleitklausel wird
+    aufbewahrt, nicht gerechnet. Ungeprüft: echte Preisblätter von Kunden, viele Benutzer zugleich, Ausdruck auf Papier. XLSX liest das System nicht.
+  - Mengen: Die Frist der Nachkalkulation (zwei Arbeitstage) ist fest. Ist die Position schon angeboten, geht der Weg erst nach „Wieder öffnen“ der Anfrage.
+  - Preisverlauf je Position (Testrunde „erster Arbeitstag“).
+  - Folgebelege (aus der Prüfung von fünf Angeboten aus Kundensicht): Bestellposition des Kunden, bestätigter Termin, geliefert und offen mit Charge, Leistungsdatum, Skonto als Datum.
 - Praxisrunde Welle 6 (23.12.), Administrator, Vertrieb, Kalkulator, AV: Telefon und zweite Bank in OX02 gepflegt; Anfrage mit zwei Teilen (C45, PE 1000) bis zum Angebots-PDF mit Staffel, Nachlass und Einmalkosten;
   die Platte 30000001 mit denselben Angaben noch einmal angelegt (hält an, verlangt einen Grund). Bildschirm und PDF gleich, Preise mit eigener Rechnung geprüft. Für den Vertrieb stand kein Kostenwert in Angebot, PDF,
   Protokoll, Kalkulation, Staffel oder Fehlermeldungen; dieselbe Suche findet die Werte beim Kalkulator.
   Offen: (1) Strg+Enter in KA21 direkt nach dem Einfügen, noch vor der Vorschau, bleibt ohne Wirkung. (2) Der Hinweis auf den vorhandenen Artikel steht in MM01 unten auf der Seite, bei 1707 × 960 erst nach dem Blättern;
-  Strg+S führt hin. (3) Text in einem Zahlenfeld der Schnittstelle ergibt im Entwicklungshost 500 statt 400 (im Betrieb nicht geprüft; die Oberfläche schickt so etwas nicht). (4) Alternativen lassen sich noch nicht
-  erfassen (Paket 2), geprüft ist nur die Rechnung.
+  Strg+S führt hin. (3) Text in einem Zahlenfeld der Schnittstelle ergibt im Entwicklungshost 500 statt 400 (im Betrieb nicht geprüft; die Oberfläche schickt so etwas nicht).
 - Umrechnungstabelle am Artikel bei 1280 px (Abnahme Welle 6): Zeilen mit umbrochenem Rechenweg stoßen ohne Abstand an die Zellränder. War schon vor Welle 6 so.
 - Praxisrunde Welle 5 (23.12.), Administrator, Vertrieb, Kalkulator, AV: Briefkopf und Standard-Mindestauftragswert geändert, Kundenblatt mit abgelaufenem Zeitraum freigegeben; eigener Mindestauftragswert am
   Kunden, Preis eines Zuschnitts gesucht; zweistufige Baugruppe mit Ausschuss und Verzinken kalkuliert. Läuft durch, alle Beträge mit eigener Rechnung geprüft und gleich.
@@ -534,6 +533,23 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Annahmen
 
+- Welle 7, Angebot und Toleranzen (23.12.):
+  - Alternativen und Wahlpositionen lösen keine Zuschläge aus und zählen wie Einmalkosten nicht zum Mindestauftragswert. Ein Staffelangebot hat keine Summe, Zuschläge stehen dann als Satz bei den Konditionen.
+  - Ein geholter Listenpreis bleibt, bis jemand Ware oder Menge ändert oder „Preise neu holen“ klickt. Ohne Stammsatz gelten Standardpreise und kein Mindestauftragswert. Gerechnet wird mit den Preisen von heute.
+  - Der Mindestauftragswert gilt auch für Angebote aus Zeichnungsteilen; vor dem Ausgeben eines alten Entwurfs nennt ein Hinweis die Änderung.
+  - Jede Dickentoleranz, die von der Vorgabe abweicht, verlangt am gehobelten Zuschnitt die Wahl der Platte, auch eine gröbere; die übliche Platte ist eine gültige Wahl. Die Wahl bleibt bei weiteren Änderungen stehen.
+  - Preisregel und Herkunft sehen nur Benutzer mit Recht auf Preislisten. Ohne Angabe druckt der Beleg „Kanten sägerau“.
+- Welle 7, Belegangaben (23.12.): Fehlende Lieferzeit, Durchwahl, E-Mail und fehlendes Eigentum sind Hinweise und halten nicht an. Zuschnitte heißen überall Länge × Breite × Dicke. Kunden mit anderer Sprache als Deutsch
+  bekommen englische Belege, vorhandene Angebote bleiben deutsch. Eine freie Position mit Zeichnungsnummer gilt als Fertigteil. Summe, Konditionen und Schlusstext bleiben bei der letzten Position. OMB1 hat keine Kachel.
+- Welle 7, Preise (23.12.): Eine Vereinbarung gilt erst ab ihrer kleinsten Menge und nur für ihren Zeichnungsindex; bei Überschneidung zählt der spätere Beginn, bei gleichem die jüngere. Vereinbaren darf der Vertrieb ohne
+  Freigabe, weil ein Beleg dahintersteht; eine Preisrunde (VK15) braucht das Freigaberecht.
+- Welle 7, Nachkalkulation (23.12.): Regeln im [Konzept](konzepte/anfragebearbeitung.md) Abschnitt 10. „Neue Preise anbieten“ entsteht auch, wenn der Kalkulator von sich aus nachgerechnet hat.
+- Welle 7, Leitungsübersicht (23.12.): Das Recht `vorgang.leitung.sehen` hat ab Werk nur der Administrator. „Diese Woche“ heißt ab morgen bis Sonntag, die drei Zahlen überschneiden sich nicht. Der Systemverwalter findet
+  „Eigenes Passwort“ im Benutzermenü und „Installierte Module“ auf der Seite Update, nicht mehr als Kachel; so passt die Startseite ohne Scrollen.
+- Welle 7, Lagerplatten (23.12.): **Dichte des gemischten Materials 0,94 g/cm³ angenommen** (Mitte zwischen PE 1000 und PE 500, das Verhältnis ist nicht bekannt), ebenso die Dichte der Platten, die in `Demo/Lagerplatten.cs`
+  mit `DichteAngenommen` gekennzeichnet sind. Neuware ist die Sorte REIN, auch farbig.
+- Welle 7, Regenerat (23.12.): Gespeicherte Schlüsselwerte, Spalten und API-Felder heißen weiter `rezyklat`. Die Migration ändert nur „(Rezyklat)“ in Artikelbezeichnungen; Belege, gesicherte Entwürfe und Kalkulationen behalten
+  ihre Bezeichnung. Das Wort in den LEITPLANKEN ändert nur der Nutzer.
 - Angebote (23.12.): Alle fünf Fragen im [Konzept](konzepte/angebot.md) 14 sind nach Empfehlung entschieden. Noch nicht gebaut.
 - `preise` Paket 1 und Mindestauftragswert (23.12.):
   - Es gilt die höchste freigegebene Version mit „gültig ab“ bis zum Stichtag. Ist sie abgelaufen, lebt eine ältere nicht wieder auf; nach einem Rückzug gilt die vorige wieder.
@@ -864,6 +880,24 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-23 Welle 7: Release v2026.12.24. Für Anwender:
+  - **Angebot am Telefon:** Zuschnitt nach Maß und Lagerartikel direkt ins Angebot, auch ohne Anfrage und ohne angelegten Kunden. Preis, Zuschläge und Mindestauftragswert kommen von selbst. Alternativen, Positionen „auf
+    Wunsch“, Nachlass je Position.
+  - **Toleranzen** stehen am Maß. Bei anderer Dickentoleranz fragt das Programm, aus welcher Platte gehobelt wird, und nennt beide Preise.
+  - **Belege** sagen mehr: Werkstoff, Ausführung, Maße, Gewicht, Lieferzeit, Zahlung, Ansprechpartner mit Durchwahl; auf Deutsch oder Englisch. Fehlt etwas Wichtiges, sagt es das Programm vor dem Ausgeben.
+  - **Geänderte Mengen** einer Anfrage kommen als Aufgabe beim Kalkulator an; er übernimmt sie mit wenigen Klicks.
+  - **Preise:** Vereinbarungen je Kunde (VK19), Preise gemeinsam ändern (VK15), Listen aus CSV einlesen, Druckansicht, Erinnerung vor dem Ablauf.
+  - **Überblick:** Die Leitung sieht auf der Startseite, was überfällig ist, heute oder diese Woche fällig wird und bei wem. Eine Belegnummer im Befehlsfeld öffnet den Beleg. F1 zeigt Hilfe zu jeder Seite.
+  - **„Regenerat“** statt „Rezyklat“; die Suche findet beides. Ausgegebene Belege bleiben, wie sie sind.
+  - **Zum Testen:** In SCC4 legt „Lagerplatten anlegen“ 377 Platten im Demo-Mandanten an.
+- 2026-12-23 Fehler der Abnahme Welle 7: (1) Der Knopf „Lagerplatten anlegen“ lag bei 1707 px unter der Nachbarkarte und war nicht zu klicken. (2) Der zweite Klick darauf brauchte 10 bis 19 s statt gut 1 s, weil jede Platte
+  mit jeder verglichen wurde. (3) Wartende Klicks darauf belegten Verbindungen, die andere Anfragen brauchen. (4) VK33 verlangte die Farbe, das Feld war aber zugeklappt; bei mehreren Farben steht es jetzt neben der Sorte.
+  (5) Die Startseite des Systemverwalters scrollte bis zu 73 px.
+- 2026-12-23 Wackler `belegangaben.spec` (409: Rechnen mit der eben abgelösten Version während des Sicherns, Fehler im Programm) und `angebot.spec` „Angebot /1“ (Fehler im Test, er las die Adresse vor dem Seitenwechsel): beide
+  behoben, danach 36 von 36 und 45 von 45 ohne Wiederholung grün.
+- 2026-12-24 Wackler `PreiseDatenbankTests` „Preise_im_Protokoll…“: Fehler im Test. Die gesuchten Ziffern „471“ eines Preises standen zufällig in den Mikrosekunden eines Zeitstempels; Zeitpunkte und Kennungen zählen nicht mehr mit.
+- 2026-12-24 Wackler `LeseprozessTests` „Nach_der_Frist…“: Fehler im Test. Unter Volllast zählte er verspätete Zeitgeber und das Abfragen der Prozessliste mit. Jetzt läuft eine gleiche Uhr daneben, und der Prozess meldet
+  sein Ende selbst; die Grenze ist unverändert.
 - 2026-12-23 Fehler aus einer Testrunde zum ersten Arbeitstag; Release v2026.12.23. (1) KA21 und alle anderen Anlegen-Transaktionen öffnen immer leer, auch von einem geöffneten Satz und auf derselben
   Seite; vorher überschrieb Strg+S die zuletzt angelegte Anfrage. Damit lädt ein T-Code auch die schon offene Seite neu. (2) Der Punkt zählt in jedem Zahlenfeld, beim Einfügen und in der Teileliste nur noch
   als Tausendertrenner in echten Gruppen; „0.016“ wird am Feld gemeldet statt als 16 gelesen. (3) Die Kopie eines Ähnlichteils nimmt Werkstoff und Maße der eigenen Position; ein abweichender Werkstoff

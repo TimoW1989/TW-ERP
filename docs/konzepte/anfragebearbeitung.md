@@ -286,3 +286,43 @@ Der Weg von der Anfrage bis zur Kalkulation wurde mit sieben Teilen durchgespiel
 8. **Staffelübersicht:** Alle Positionen mit allen Staffelpreisen auf einer Seite, Export als CSV; nicht machbare und offene
    Positionen sind ausgewiesen. Gilt bis `angebot`.
 9. **Dateien** an Position und Artikelindex über das vorgezogene `dms`-Minimum.
+
+## 10 Nachkalkulation (gebaut in Welle 7)
+
+Ändert der Vertrieb an einer kalkulierten oder freigegebenen Position Angaben, die den Preis bestimmen, erfährt es der Kalkulator, und die nächste
+Fassung rechnet damit. Die freigegebene Fassung bleibt unverändert gültig.
+
+### Weg
+
+| Wer | Was | Klicks |
+|---|---|---|
+| Vertrieb (KA22) | Angaben an der Position oder Mengen im Kopf ändern, Sichern. Das System fragt „Nachkalkulieren lassen?“ mit Bearbeiter und Frist | 1 (Enter) |
+| Kalkulator | Aufgabe „Nachkalkulieren“ öffnet die Position; oben stehen Angaben und Preise bisher und neu nebeneinander | 1 |
+| Kalkulator | Nur Mengen neu und nichts zu prüfen: „Übernehmen und freigeben …“, dann „Freigeben“ | 2 |
+| Kalkulator | Sonst: „Neue Fassung anlegen“, die genannten Punkte prüfen, „Freigeben“, bestätigen | 3 |
+| Vertrieb | Aufgabe „Neue Preise anbieten“; die Position zeigt den neuen Preis und „Neue Fassung … ist frei.“ | – |
+
+„Später“ ändert nichts: Die Position trägt dann den Hinweis „noch nicht nachkalkuliert“, der Befehl steht im Menü der Position.
+
+### Regeln
+
+- **Was zählt:** Mengen, Zeichnungsindex, Werkstoff, Oberfläche, Beistellung. Bezeichnung, Bemerkung, Termine, Gewicht und Kunden-Sachnummer lösen nichts aus, eine
+  andere Schreibweise (Leerzeichen, Groß/klein) auch nicht. Eine Menge ist nur neu, wenn es zu ihr noch keinen Preis gibt; eine weggelassene oder zur Hauptmenge
+  gewordene Menge braucht keine neue Fassung.
+- **Verglichen** wird mit der `Rechengrundlage`, die beim Kalkulieren an der Position festgehalten wird. Positionen aus der Zeit davor haben keine: Bei ihnen werden
+  zunächst nur Mengen und Index verglichen; vor der nächsten Änderung wird die Grundlage nachgetragen, danach zählt alles.
+- **Vorschlag:** der bisherige Bearbeiter, sonst der Kalkulator der Anfrage; Frist zwei Arbeitstage, höchstens die Angebotsfrist.
+- **Stand** steht an der Position (`Nachkalkulationsstand`): Angefragt → Begonnen → Freigegeben. Begonnen ist, sobald eine Fassung mit den neuen Angaben gesichert ist, auch
+  über „Neue Version“ in KA02. Wird sie verworfen, ist die Nachkalkulation wieder angefragt.
+- **Rücknahme** durch den Vertrieb nur im Stand Angefragt; sie stellt die kalkulierten Angaben wieder her. Ändert er selbst alles zurück, erledigt sich die Nachkalkulation.
+- **Neue Fassung:** Alles wird übernommen, dazu die neuen Angaben. Den Werkstoff ersetzt das System nur in einem einzelnen Zuschnitt und nur, wenn der Stamm ihn kennt; sonst steht unter
+  „Zu prüfen“, was fehlt. Eine neue Oberfläche ist immer zu prüfen, ebenso Mengen außerhalb der kalkulierten Spanne (Verfahren und Vorrichtung
+  können andere sein). War die Position nur kalkuliert und nie freigegeben, wird ihre Version geändert statt eine neue angelegt; ihr alter Preis ist danach nicht mehr zu sehen.
+- **Gleichzeitig:** Beide Rollen ändern dieselbe Zeile mit Versionsprüfung. Wer mit altem Stand kommt, bekommt 409 mit Klartext und „Neu laden“. Ändert der Vertrieb während der
+  Nachkalkulation weiter, warnt die Freigabe und verlangt einen Grund oder die nochmalige Übernahme.
+- **Kosten:** Mappe, Aufgaben und Verträge enthalten nur Preise bzw. gar keine Beträge. Der Vergleich verlangt `kalkulation.kalkulation.aendern`.
+
+### Unbekannter Werkstoff
+
+Kennt der Stamm den Werkstofftext nicht und hat auch der Artikel keinen, verlangt die Freigabe eine Bestätigung („Werkstoff der Anfrage konnte nicht geprüft werden“). Der Dialog
+führt zum Artikel; ist der Werkstoff dort zugeordnet, prüft die Freigabe wieder selbst. Die Bestätigung steht im Protokoll. Ohne Materialpositionen gibt es nichts zu vergleichen.

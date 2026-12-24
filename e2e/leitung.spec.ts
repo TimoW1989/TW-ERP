@@ -1,5 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { alsAdmin, expect, listenzeilen, mitDatenbank, OHNE_DB, openLaunchpad, tcodeFeld, test, testnummer } from './fixtures'
+import { stelleFristen } from './leitung-ansichten'
 
 // Leitungsübersicht, Belegnummern im Befehlsfeld und Hilfe (F1), in den Rollen Administrator, Arbeitsvorbereitung und Vertrieb.
 const B = '/api/ressourcen/betriebsmittel'
@@ -35,6 +36,25 @@ test.describe('Administrator', () => {
     } finally {
       await request.delete(`${B}/${m.id}`)
     }
+  })
+
+  test('Startseite passt auch beim Systemverwalter mit Fristen, eigenen Aufgaben und „Zuletzt bearbeitet“', async ({ page, request }) => {
+    // Der Demo-Administrator sieht „Mandanten“ und „Update“ nicht; hier ist er für die Anzeige Systemverwalter.
+    await page.route('**/api/system/ich', async (r) => {
+      const ich = (await (await r.fetch()).json()) as { benutzer: object; berechtigungen: string[] }
+      await r.fulfill({ json: { ...ich, benutzer: { ...ich.benutzer, systemverwalter: true }, berechtigungen: [...ich.berechtigungen, 'system.update.ausfuehren'] } })
+    })
+    await page.route('**/api/vorgang/aufgaben?*', async (r) => r.fulfill({ response: await request.get('/api/vorgang/aufgaben?sicht=Alle&groesse=3') }))
+    await stelleFristen(page)
+    await page.goto('/#/artikel/50000005')
+    await expect(page.getByRole('heading', { level: 1, name: /50000005/ })).toBeVisible()
+    await page.goto('/#/')
+    await expect(uebersicht(page).getByRole('listitem')).toHaveCount(3)
+    await expect(page.getByRole('navigation', { name: 'Meine Aufgaben' })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Zuletzt bearbeitet' }).getByRole('link', { name: /50000005/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Mandanten/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Update/ })).toBeInViewport({ ratio: 1 })
+    expect(await page.locator('main').evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
   })
 
   test('Übersicht: jede Zahl öffnet genau ihre Zeilen, „bei“ lässt sich wegnehmen', async ({ page, request }, info) => {

@@ -44,9 +44,11 @@ internal sealed class LagerplattenDemozusatz(MaterialDbContext db, IZaehleinheit
 
         var kandidaten = await Dublettensuche.KandidatenAsync(db, platten.SelectMany(p => Artikeldubletten.Suchschluessel(p.Merkmale)).ToHashSet(StringComparer.Ordinal), ct);
         var werkstoffe = await db.Werkstoffe.AsNoTracking().ToDictionaryAsync(w => w.Id, ct);
-        var vorhandene = kandidaten.Select(k => Dublettensuche.Merkmale(k, k.WerkstoffId is { } w ? werkstoffe.GetValueOrDefault(w) : null)).ToList();
+        // Nur vergleichen, was einen Schlüssel teilt; jede Platte mit jeder wären über 140.000 Vergleiche.
+        var vorhandene = kandidaten.Select(k => (k.Dublettenschluessel, Merkmale: Dublettensuche.Merkmale(k, k.WerkstoffId is { } w ? werkstoffe.GetValueOrDefault(w) : null)))
+            .SelectMany(k => k.Dublettenschluessel, (k, s) => (Schluessel: s, k.Merkmale)).ToLookup(x => x.Schluessel, x => x.Merkmale, StringComparer.Ordinal);
         // Auch ein nur wahrscheinliches Doppel (Länge und Breite vertauscht) zählt: Das Paket soll keine Dublettenliste füllen.
-        var neue = platten.Where(p => !vorhandene.Any(v => Artikeldubletten.Vergleiche(p.Merkmale, v) is not null)).Select(p => p.Artikel).ToList();
+        var neue = platten.Where(p => !Artikeldubletten.Suchschluessel(p.Merkmale).SelectMany(s => vorhandene[s]).Any(v => Artikeldubletten.Vergleiche(p.Merkmale, v) is not null)).Select(p => p.Artikel).ToList();
         foreach (var a in neue)
         {
             a.Nummer = await nummern.NaechsteAsync(Artikelart.Eigenhalbzeug, ct);

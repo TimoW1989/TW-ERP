@@ -1,6 +1,6 @@
 # Architektur TW-ERP
 
-IST-Stand 21.12.2026, abgeleitet aus dem Code (`src/`, `tests/TwErp.ArchitectureTests`). Regeln dazu:
+IST-Stand 23.12.2026, abgeleitet aus dem Code (`src/`, `tests/TwErp.ArchitectureTests`). Regeln dazu:
 [LEITPLANKEN.md](LEITPLANKEN.md) (Technik T1–T19), Einzelheiten zu Modulgrenzen und Migrationen:
 [ENTWICKLUNG.md](ENTWICKLUNG.md#modulgrenzen-und-contracts). Bei jeder Änderung an Modulen, Schemas oder Verträgen
 wird diese Karte im selben Commit nachgezogen.
@@ -62,6 +62,7 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 | Vorgang | `IBetriebskalender` (Erweiterungspunkt, höchstens eine Implementierung) | Ressourcen | Arbeitstage für Fristen; ohne Implementierung Montag bis Freitag |
 | Vorgang | `IAufgabenquelle`, `IObjektbezugAufloeser` (Erweiterungspunkte) | Material, Ressourcen | welche Aufgaben offen sein sollen; Bezeichnung, Link und Rechte am Objekt |
 | Kern (Befehlsfeld) | `INummernsuche` (Erweiterungspunkt) | Kalkulation, Material, Partner, Angebot | Belege zu einer Nummer, je Anbieter mit eigenem Leserecht |
+| Kern (Testdaten ergänzen) | `IDemozusatz` (Erweiterungspunkt) | Material | Zusatzpakete für den Demo-Mandanten auf Knopfdruck, nie in Prod |
 | Vorgang (Leitungsübersicht) | `IFristenuebersicht` (Erweiterungspunkt) | Vorgang, Kalkulation, Angebot | überfällig, heute, diese Woche und bei wem |
 | Material, Ressourcen | `IAufgabenanstoss` | Vorgang | nach dem Sichern den Abgleich ihrer Automatik anstoßen |
 | Partner | `IRezyklatPruefung`, `IChargenAuskunft`, `IArtikelAuskunft`, `IWerkstoffAuskunft` | Material | wirksame Kundenvorgabe „kein Regenerat“ an Charge und Artikel prüfen; Artikel einer Vorgabe; Hinweis nur bei Kunststoff |
@@ -214,7 +215,7 @@ Nur Namen, Einzelheiten in den Konzepten und im Backlog; Schema und Vertrag erst
 - **dms** (Minimum gebaut) – Ausbau: Dokumente am Vorgang, Volltextsuche.
 - **vorgang (Ausbau)** – Rückfragen und Entscheidungen zwischen Abteilungen, Antwort an den Absender, Abschnitt „Vorgänge“ am Objekt ([Konzept](konzepte/vorgangskommunikation.md)).
 - **partner** (Pakete 1 bis 3 gebaut) – Kundenblatt, Lieferantenbewertung ([Konzept](konzepte/partner.md)).
-- **preise** (Pakete 1 und 2 gebaut) – Vereinbarungen, Einsatzmaterial ([Konzept](konzepte/preise.md)).
+- **preise** (Pakete 1 bis 3 gebaut) – Einsatzmaterial der Kalkulation ([Konzept](konzepte/preise.md)).
 - **angebot** (Paket 1 und 2 gebaut) – Freigabegrenzen, Nachfassen, Annahme und Absage ([Konzept](konzepte/angebot.md)).
 - **auftrag** – Kundenauftrag bis Lieferschein, speichert Artikel + Index.
 - **fertigung** – Fertigungsaufträge und Rückmeldung (eigenes Modul, Zielmodell).

@@ -235,7 +235,7 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
                   <Field {...f('bezeichnung')} label="Bezeichnung" required wide>
                     <input id="mw-bezeichnung" className="tw-input" value={form.bezeichnung} maxLength={80} autoComplete="off" aria-required="true" placeholder="z. B. AlZn5,5MgCu" onChange={setze('bezeichnung')} {...fieldAria('mw-bezeichnung', feldfehler.bezeichnung)} />
                   </Field>
-                  <Field {...f('kurzname')} label="Kurzname" hint="Handelsname, z. B. Ertalyte">
+                  <Field {...f('kurzname')} label="Kurzname" hint="üblicher Name, z. B. PE 1000">
                     <input id="mw-kurzname" className="tw-input" value={form.kurzname} maxLength={40} autoComplete="off" onChange={setze('kurzname')} {...fieldAria('mw-kurzname', feldfehler.kurzname, 'hint')} />
                   </Field>
                   <Field {...f('art')} label="Art" required>

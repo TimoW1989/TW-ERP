@@ -206,7 +206,7 @@ endpunkte.MapPost("/api/system/demo/zusatz/{kennung}", async (string kennung, Ma
             title: "Testdaten nicht verfügbar",
             detail: $"Diese Testdaten gibt es im Mandanten {mandant.Nummer} nicht. Sie lassen sich nur im Demomandanten und nicht in der Produktivumgebung ergänzen.",
             statusCode: StatusCodes.Status403Forbidden))
-    .ErfordertDatenbankUndMandant().Berechtigung(Kernberechtigungen.DemoZuruecksetzen).ZweiVerbindungen();
+    .ErfordertDatenbankUndMandant().Berechtigung(Kernberechtigungen.DemoZuruecksetzen).ZweiVerbindungen(eigeneGrenze: true);
 
 endpunkte.MapBenutzerverwaltung();
 endpunkte.MapUpdate();

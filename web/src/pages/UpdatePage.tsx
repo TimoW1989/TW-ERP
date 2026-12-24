@@ -6,6 +6,7 @@ import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { Updateschritte } from '../components/Updateschritte'
 import { ApiError, fehlertext } from '../lib/api'
+import { hrefFor } from '../lib/router'
 import {
   einstellungenSichern, ERGEBNIS, getUpdateseite, hinweisAktualisieren, restzeit, updateAbbrechen, updateStarten, useJetzt, versionenPruefen, VORLAUF_MAX,
   type Updatelauf, type Updateseite, type Updateversion,
@@ -97,7 +98,7 @@ export function UpdatePage() {
       <header className="tw-objhead">
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Update</h1>
-          <p className="tw-objhead-sub"><span className="tw-mono">SPAM</span> · Neue Versionen prüfen und einspielen, nur für Systemverwalter</p>
+          <p className="tw-objhead-sub"><span className="tw-mono">SPAM</span> · Neue Versionen prüfen und einspielen, nur für Systemverwalter · <a className="tw-link" href={hrefFor({ page: 'module' })}>Installierte Module</a></p>
         </div>
       </header>
       <div className="tw-objbody">

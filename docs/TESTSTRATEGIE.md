@@ -640,10 +640,12 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 
 | Kriterium | Test |
 |---|---|
-| 377 Platten samt Sonderwerkstoffen; vorhandene gleichwertige zählen und bleiben unverändert, ein zweiter Lauf legt nichts an, auch bei zwei Klicks zugleich | `LagerplattenDatenbankTests` |
+| 377 Platten samt Sonderwerkstoffen; vorhandene gleichwertige zählen und bleiben unverändert, ein zweiter Lauf legt nichts an, auch bei zwei Klicks zugleich, und dauert nicht länger als der erste | `LagerplattenDatenbankTests` |
 | Nummer, Bezeichnung, Einordnung, Chargenpflicht nach den Regeln von MM01; Gewicht an sechs Platten von Hand gerechnet | `LagerplattenDatenbankTests` |
 | Eigene Dichte, Farben und Sperren im Werkstoffstamm bleiben; was dadurch nicht geht, steht in der Rückmeldung | `LagerplattenDatenbankTests` |
 | Nur im Demomandanten, nie in Prod, nur mit dem Recht zum Zurücksetzen | `LagerplattenDatenbankTests`, `SicherheitHostTests` |
+| Wartende Klicks belegen keinen Platz im Verbindungsvorrat; auch neben einer Rücksetzung gelingen alle | `VerbindungenDatenbankTests` „Klicks_auf_Testdaten…“ |
+| Knopf mit der Beschreibung des Hosts bei 1280 und 1707 px zu klicken | `e2e/app.spec.ts` „Mandanten (SCC4)…“ |
 | Karte in SCC4: Rückmeldung, Fehler, ohne Angebot keine Karte; axe Hell und Dunkel | `Demozusatz.test.tsx`, `e2e/a11y.spec.ts` |
 
 ## Anfragemappe (Paket A2)
@@ -705,11 +707,12 @@ Ohne native Teile oder Schutz (möglich unter Linux) überspringen sich `Lesepro
 | Einfügen in die Preismatrix nennt mehrdeutige und ungültige Werte | `preismatrix.test.ts`, `Preismatrix.test.tsx` |
 | Kopie eines Ähnlichteils: Werkstoff und Maße der Position gehen vor, der Preis gehört zum richtigen Material (von Hand gerechnet), Unpassendes steht als zu prüfen da | `MaterialanpassungTests`, `SchnellkalkulationDatenbankTests`, `e2e/schnellkalkulation.spec.ts` „Kopie nimmt …“ |
 | Abweichender Werkstoff: Freigabe warnt und verlangt einen Grund, er steht in den Änderungen | wie oben |
+| VK33: Farbe steht neben der Sorte, sobald es mehrere gibt | `PreisauskunftPage.test.tsx` |
 | VK33: Vorgabe „kein Regenerat“ (Kunde oder Lieferadresse) warnt und nennt die Neuware; ohne Vorgabe unverändert | `PreiseDatenbankTests` „Kunde_ohne_Rezyklat…“, `e2e/preise.spec.ts` |
 | Gleiche Kundenreferenz beim selben Kunden: Hinweis mit Link, keine Sperre; Schreibweise und Leerzeichen egal | `AnfrageDatenbankTests` „Gleiche_Kundenreferenz…“, `e2e/anlegen.spec.ts` |
 | „Entgraten“ einzeilig bei 1024 bis 1707 px neben der Zeichnung | `e2e/schnellkalkulation.spec.ts` „kein Überlauf …“ |
 
-## Zuverlässige Tests (Welle 7, `docs/welle7-stabil.md`)
+## Zuverlässige Tests (Welle 7)
 
 Regeln: Leistung wird an Befehlen, gelesenen Seiten und Zeilen geprüft (`Abfragemesser`), Zeit nur im Verhältnis zu einer Bezugsmessung im selben Lauf (`Zeitvergleich`). Eine Frist, die nur das Warten
 auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein. Jede neue Grenze wird einmal mit absichtlicher Verschlechterung rot gesehen.

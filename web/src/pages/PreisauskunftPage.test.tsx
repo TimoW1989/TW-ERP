@@ -30,6 +30,23 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('Zuschnitt nach Maß (VK33)', () => {
+  it('zeigt die Farbe neben der Sorte, sobald es mehrere gibt, sonst unter den weiteren Angaben', async () => {
+    const farben = WERKSTOFF.sorten[0]?.farben ?? []
+    const waehle = async () => {
+      render(mitRechten(['preise.liste.sehen'], <PreisauskunftPage onOpen={() => undefined} />))
+      fireEvent.click(screen.getByRole('button', { name: 'Zuschnitt nach Maß' }))
+      const werkstoff = screen.getByRole('combobox', { name: /^Werkstoff/ })
+      fireEvent.focus(werkstoff)
+      fireEvent.change(werkstoff, { target: { value: 'PE1000' } })
+      fireEvent.click(await screen.findByRole('option', { name: /PE1000/ }))
+      return screen.getByRole('combobox', { name: 'Farbe' })
+    }
+    expect((await waehle()).closest('details')).not.toBeNull()
+    cleanup()
+    farben.push('schwarz')
+    // Ohne Farbe gibt es dann keinen Preis; zugeklappt fand man das Feld nicht.
+    try { expect((await waehle()).closest('details')).toBeNull() } finally { farben.pop() }
+  })
   it('fragt erst mit vollständigen Maßen und übernimmt die günstigere Menge nur auf Klick', async () => {
     render(mitRechten(['preise.liste.sehen'], <PreisauskunftPage onOpen={() => undefined} />))
     fireEvent.click(screen.getByRole('button', { name: 'Zuschnitt nach Maß' }))

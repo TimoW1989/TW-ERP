@@ -460,7 +460,8 @@ Mehrere Rücksetzungen laufen nacheinander, jede antwortet mit 200. Eine begonne
 Demokennzeichen und nie bei `Umgebung:Kennung = prod` (leere Liste bzw. 403). Pakete laufen weder beim Start noch beim Zurücksetzen mit.
 
 Ein Modul liefert ein Paket über `IDemozusatz` (Kernel). Es ergänzt nur, ist mehrfach aufrufbar und zählt Vorhandenes. Bisher: `lagerplatten`
-(Material, `Demo/Lagerplatten.cs`): 377 gehobelte Platten samt Sonderwerkstoffen.
+(Material, `Demo/Lagerplatten.cs`): 377 gehobelte Platten samt Sonderwerkstoffen. Pakete und Rücksetzungen laufen im Host nacheinander; einen Platz im `Verbindungsvorrat`
+belegt ein Paket erst, wenn es an der Reihe ist.
 
 ### API gespeicherte Kalkulationen
 
@@ -569,7 +570,7 @@ löscht nur Text.
 | POST | `/{id}/positionen/aktion`, `/{id}/positionen/{pid}/index`, `/{id}/abschluss` | Übernehmen, Zuweisen, Rückfrage, Antwort, Nicht machbar …; Index nachreichen; Abschluss mit Grund |
 | PUT, DELETE | `/{id}`, `/{id}/positionen/{pid}` | Kopf bzw. Angaben der Position (je eigene Zeilenversion); Löschen nur ohne Positionen |
 | POST | `/{id}/nachkalkulation`, `/{id}/nachkalkulation/ruecknahme` | Geänderte Angaben nachkalkulieren lassen bzw. zurücknehmen |
-| GET, POST | `/{id}/positionen/{pid}/nachkalkulation`, `…/uebernehmen` | Bisher gegen neu; neue Angaben in die nächste Fassung (Regeln in `docs/welle7-mengen.md`) |
+| GET, POST | `/{id}/positionen/{pid}/nachkalkulation`, `…/uebernehmen` | Bisher gegen neu; neue Angaben in die nächste Fassung (Regeln in `docs/konzepte/anfragebearbeitung.md` Abschnitt 10) |
 
 `POST /api/kalkulation?anfrageposition=<id>` und `…/neue-version` mit `anfrageposition` verknüpfen Kalkulation und Position in einer Transaktion; bearbeitet jemand anderes die
 Position, kommt 409. `GET /api/kalkulation/bekannt?artikel=…` nennt die letzte Kalkulation je Artikel (Preis nur mit Recht).
@@ -1201,6 +1202,15 @@ Erfahrungen aus Welle 6:
   Präfix aus einem Worktree starten (wird jetzt verhindert). Reparatur ohne Verlust: sichern, Unterschied der beiden Fassungen von Hand nachziehen, Kennung anpassen, mit `pg_dump --schema-only` gegen eine frische vergleichen.
 - **Der alte Stand mit Daten entsteht am schnellsten durch seine eigenen E2E-Tests:** Release mit `git archive` auspacken, mit eigenem Präfix starten, dort alle E2E-Tests laufen lassen, dann den neuen Host auf dieselben Schemas.
 - **Ein Umweg im Test ist ein Fund:** „Der Test wartet, bis die Liste geladen ist“ beschrieb einen Fehler, den Benutzer genauso haben.
+
+Erfahrungen aus Welle 7:
+
+- **Attrappen in Tests so lang wie die Wirklichkeit:** Der axe-Test zu SCC4 benutzte eine kurze Beschreibung; mit der echten lag der Knopf unter der Nachbarkarte. Texte im Test vom Host holen und den Knopf dort drücken.
+- **Den zweiten Klick messen:** Ein Paket, das nichts mehr anzulegen hat, war langsamer als das erste Anlegen (jeder Satz mit jedem verglichen).
+- **Eine Rückfrage muss zu ihrem Feld führen:** „Die Farbe angeben“ nützt nichts, wenn das Feld zugeklappt ist. In der Testrunde Meldungen befolgen, ohne das Programm zu kennen.
+- **Leistung an Befehlen und Verhältnissen prüfen, nicht an Sekunden** (TESTSTRATEGIE „Zuverlässige Tests“). EF Core übersetzte in der Testsammlung Abfragen dauernd neu, weil sein Speicher voll war; `Uebersetzungsspeicher` hält
+  jetzt 100.000 Einheiten je Host.
+- **Begriff umbenennen:** sichtbaren Text mit einem Werkzeug ersetzen (`tools/regenerat.mjs`), gespeicherte Schlüssel lassen, nach jedem Zusammenführen noch einmal laufen lassen.
 
 ### Mehrere Arbeitskopien
 
