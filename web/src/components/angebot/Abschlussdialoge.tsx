@@ -4,7 +4,7 @@ import { Dialog } from '../Dialog'
 import { Field, fieldAria } from '../Field'
 import { MessageStrip } from '../MessageStrip'
 import {
-  angebotskennung, bestellbar, fordereFreigabe, getAbsagegruende, getAnnahmewarnungen, getVereinbarungsvorschlag, legeVereinbarungenAn, meldeNachgefasst, nimmAn, sagAb,
+  angebotskennung, bestellbar, folgtTeil, fordereFreigabe, getAbsagegruende, getAnnahmewarnungen, getVereinbarungsvorschlag, legeVereinbarungenAn, meldeNachgefasst, nimmAn, sagAb,
   type Absagegrund, type Angebot, type Annahmewarnung, type Feldfehler, type Vereinbarungsvorschlag,
 } from '../../lib/angebot'
 import { ApiError, fehlertext } from '../../lib/api'
@@ -103,7 +103,7 @@ function Grundfelder({ id, label, grund, text, fehler, feld, textfeld, onGrund, 
 
 /** Absage des ganzen Angebots oder nur einzelner Positionen. */
 export function Absagedialog({ a, onAbbruch, onFertig }: { a: Angebot } & Ende) {
-  const wahl = a.positionen.filter((p) => p.art !== 'Text' && !p.antwort)
+  const wahl = a.positionen.filter((p) => p.art !== 'Text' && !p.antwort && !folgtTeil(a, p))
   const [positionen, setPositionen] = useState<number[]>(() => wahl.map((p) => p.nummer))
   const [grund, setGrund] = useState('')
   const [text, setText] = useState('')

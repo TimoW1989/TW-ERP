@@ -13,7 +13,7 @@ for (const theme of ['light', 'dark'] as const) {
       await a.open(page, theme)
       await page.waitForLoadState('networkidle')
       await page.evaluate(() => document.fonts.ready)
-      await expect(page).toHaveScreenshot(`angebot-abschluss-${a.name}-${theme}.png`, { mask: [page.locator('.tw-objhead-sub'), page.locator('input[type="date"]'), page.locator('#card-va-versionen'), page.locator('#card-aenderungen')] })
+      await expect(page).toHaveScreenshot(`angebot-abschluss-${a.name}-${theme}.png`, { mask: [page.locator('.tw-objhead-sub'), page.locator('input[type="date"]')] })
     })
   }
 }

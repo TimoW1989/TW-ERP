@@ -18,6 +18,7 @@ async function mitAngebot(page: Page, teile: number, mengen: readonly number[], 
     await page.goto(`/#/anfragen/${m.nummer}`)
     await page.getByRole('button', { name: 'Angebot anlegen' }).click()
     await page.waitForURL(/angebote\/\d{7}/)
+    await expect(page.getByRole('heading', { level: 1, name: /^Angebot \d{7}\/1/ })).toBeVisible()
     await tun(/angebote\/(\d{7})/.exec(page.url())?.[1] ?? '', m.nummer)
   } finally {
     await alsAdmin(async (r) => { await raeumeAngeboteWeg(r, m.nummer); await anfrageLoeschen(r, m.nummer) })
@@ -54,7 +55,7 @@ test('VA22: Vertrieb fordert an, Freigeber gibt zurück und dann frei, Vertrieb 
       await expect(chef.getByText(`Angebot ${nummer}/1 zurückgegeben.`)).toBeVisible()
 
       await page.reload()
-      await expect(page.getByText('Höchstens 6 %', { exact: false })).toBeVisible()
+      await expect(page.getByText(/Höchstens 6 % Grund für die Freigabe/)).toBeVisible()
       await page.getByLabel('Nachlass in Prozent, Position 10').fill('6')
       await page.keyboard.press('Control+Enter')
       await page.getByRole('dialog').getByRole('button', { name: 'Anfordern' }).click()
@@ -120,7 +121,8 @@ test('VA22: eine Position absagen, dann alles; die Anfrage ist verloren; wieder 
     await page.getByRole('button', { name: 'Absage …' }).click()
     await waehle(dialog.getByLabel(/Warum bestellt der Kunde nicht/), 'Preis')
     await dialog.getByRole('checkbox', { name: /^10 / }).uncheck()
-    await dialog.getByRole('checkbox', { name: /^20 / }).uncheck()
+    // Der Spanndorn (Einmalkosten) steht nicht zur Wahl, er gehört zu Position 10.
+    await expect(dialog.getByRole('checkbox')).toHaveCount(2)
     await dialog.getByRole('button', { name: 'Positionen absagen' }).click()
     await expect(page.getByText('Absage festgehalten; der Rest des Angebots bleibt offen.')).toBeVisible()
 

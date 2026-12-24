@@ -82,16 +82,16 @@ export function AngebotseinstellungPage({ onOpen }: { onOpen: (r: Route) => void
         {meldung ? <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)} actions={meldung.neuLaden ? <button type="button" className="tw-btn" onClick={() => { setMeldung(null); setStand((s) => s + 1) }}>Neu laden</button> : undefined}>{meldung.text}</MessageStrip> : null}
         {texte ? (
           <form className="tw-form" aria-label="Angebote einstellen" noValidate onSubmit={(e) => { e.preventDefault(); void sichern() }}>
-            <Card title="Freigabe durch eine zweite Person" id="card-ova-freigabe">
+            <Card title="Freigabe durch eine zweite Person" id="card-ova-freigabe"><div className="tw-form">
               <div className="tw-form-grid">{(['freigabeAbWert', 'freigabeAbNachlass', 'freigabeAbFreiemPreis', 'freigabeAbTagen'] as const).map(feld)}</div>
               {haken('vierAugen', 'Wer am Angebot mitgearbeitet hat, gibt es nicht frei')}
               <p className="tw-caption">Genau die Grenze ist noch frei. Unter der Preisgrenze und bei anderer Zahlungsbedingung als im Kundenstamm braucht es die Freigabe immer. Wer freigeben darf, steht in den Rollen.</p>
-            </Card>
+            </div></Card>
             <Card title="Nachfassen" id="card-ova-nachfassen"><div className="tw-form-grid">{(['nachfassenNachVersand', 'nachfassenVorAblauf'] as const).map(feld)}</div></Card>
-            <Card title="Angebot" id="card-ova-angebot">
+            <Card title="Angebot" id="card-ova-angebot"><div className="tw-form">
               <div className="tw-form-grid">{(['gueltigkeitTage', 'steuersatz'] as const).map(feld)}</div>
               {haken('endbetragAusweisen', 'Umsatzsteuer und Endbetrag im Angebot zeigen')}
-            </Card>
+            </div></Card>
             {pflegen ? <div><button type="submit" className="tw-btn tw-btn-emphasized" disabled={!geaendert || laeuft}>Einstellungen sichern</button></div> : null}
           </form>
         ) : null}

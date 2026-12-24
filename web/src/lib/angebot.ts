@@ -310,9 +310,11 @@ export const getVereinbarungsvorschlag = (a: Satz, signal?: AbortSignal) => get<
 export const legeVereinbarungenAn = (a: Satz, positionen: readonly number[], gueltigBis: string | null) => anfrage<Vereinbarungsvorschlag>('POST', `${A}/${a.id}/vereinbarung`, { positionen, gueltigBis })
 export const getAngebotseinstellung = (signal?: AbortSignal) => get<Angebotseinstellung>('/api/angebot/einstellung', signal)
 export const updateAngebotseinstellung = (e: Angebotseinstellung) => anfrage<Angebotseinstellung>('PUT', '/api/angebot/einstellung', e)
-/** Positionen, die der Kunde einzeln bestellen kann: mit Preis; Einmalkosten eines Teils kommen mit ihm. */
+/** Einmalkosten eines Teils: Sie werden mit ihm bestellt oder abgesagt, nie allein. */
+export const folgtTeil = (a: Pick<Angebot, 'positionen'>, p: Angebotsposition): boolean => p.art === 'Einmalkosten' && p.bezug !== null && a.positionen.some((x) => x.id === p.bezug)
+/** Positionen, die der Kunde einzeln bestellen kann. */
 export const bestellbar = (a: Pick<Angebot, 'positionen'>): Angebotsposition[] =>
-  a.positionen.filter((p) => p.mengen.some((m) => m.preis !== null) && !(p.art === 'Einmalkosten' && p.bezug !== null && a.positionen.some((x) => x.id === p.bezug)))
+  a.positionen.filter((p) => p.mengen.some((m) => m.preis !== null) && !folgtTeil(a, p))
 export const vorschauUrl = (a: Satz) => `${A}/${a.id}/vorschau?stand=${a.version}`
 export const getAngebotAenderungen = (id: string, signal?: AbortSignal) => get<Aenderung[]>(`${A}/${id}/aenderungen`, signal)
 export const angebotsbezug = (nummer: string) => ({ modul: 'angebot', objektart: 'Angebot', schluessel: nummer })

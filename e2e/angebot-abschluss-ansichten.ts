@@ -10,11 +10,13 @@ const oeffne = async (p: Page, t: Thema, hash: string) => {
   await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t)
   await p.goto(`/#/${hash}`)
 }
+/** Die Demodaten hängen am heutigen Tag, die Bilder nicht. */
+const FESTE_TAGE = { anfragedatum: '2027-01-08', angebotsdatum: '2027-01-12', gueltigBis: '2027-02-11', geaendertAm: '2027-01-12T08:00:00Z', fusstext: 'Das Angebot ist gültig bis 11.02.2027.' }
 const angebotAls = async (p: Page, t: Thema, aendere: (a: Json & { freigabe: Json; positionen: Position[] }) => Json) => {
   await p.route(`**${VA}/nummer/2000001*`, async (r) => {
     const antwort = await r.fetch()
-    const a = (await antwort.json()) as Json & { freigabe: Json; positionen: Position[] }
-    await r.fulfill({ response: antwort, json: { ...a, ...aendere(a) } })
+    const a = (await antwort.json()) as Json & { freigabe: Json; positionen: Position[]; versionen: Json[] }
+    await r.fulfill({ response: antwort, json: { ...a, ...FESTE_TAGE, versionen: a.versionen.map((v) => ({ ...v, angebotsdatum: '2027-01-12' })), ...aendere(a) } })
   })
   await p.route(`**${VA}/*/annahme`, (r) => r.fulfill({ json: { warnungen: [{ schluessel: 'abgelaufen', text: 'Das Angebot galt nur bis 11.02.2027.', position: null }] } }))
   await oeffne(p, t, 'angebote/2000001')

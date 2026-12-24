@@ -54,3 +54,4 @@ Eine Migration `Abschluss` im Modul Angebot, nur neue Spalten und die Tabelle `n
 - Die Preisgrenze kommt auf Cent je Preiseinheit gerundet aus der Kalkulation und wird umgerechnet; bei großen Preiseinheiten ist der Vergleich entsprechend grob.
 - Die Bestellung des Kunden als Datei kann der Vertrag annehmen, der Dialog fragt noch nicht danach.
 - `IAngebotAuskunft` kommt mit dem Auftragsmodul, Paket 4 (Auswertungen) ist nicht gebaut.
+- Elf vorhandene Bildvorlagen aus `angebot.visual.ts` weichen ab und sind bewusst nicht neu erzeugt: neuer Freigabetext und Knopf „Freigabe anfordern“ (Staffel, Anzeigen), „Regenerat“ statt „Rezyklat“ aus Welle 7 (Zuschnitt, Toleranz). Die Vorlage „Toleranz“ zeigt außerdem das Datum „gültig bis“ und hängt damit am Tag.
