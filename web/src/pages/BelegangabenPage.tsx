@@ -102,7 +102,7 @@ export function BelegangabenPage() {
         {meldung ? <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
         <div className="tw-form-row">
           <Field id="ob-vorlage" label="Artikelvorlage">
-            <Auswahlliste id="ob-vorlage" value={vorlage} filter onChange={(e) => void waehle(e.target.value)} eintraege={(liste?.vorlagen ?? []).map((x) => ({ wert: x.vorlage, text: `${x.bezeichnung}${x.angepasst ? ' (angepasst)' : ''}` }))} />
+            <Auswahlliste id="ob-vorlage" wirktSofort value={vorlage} filter onChange={(e) => void waehle(e.target.value)} eintraege={(liste?.vorlagen ?? []).map((x) => ({ wert: x.vorlage, text: `${x.bezeichnung}${x.angepasst ? ' (angepasst)' : ''}` }))} />
           </Field>
           {v?.angepasst ? <StatusBadge tone="information">angepasst</StatusBadge> : null}
           {geaendert ? <StatusBadge tone="warning">nicht gesichert</StatusBadge> : null}

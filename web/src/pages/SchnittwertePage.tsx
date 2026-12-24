@@ -151,7 +151,7 @@ export function SchnittwertePage() {
           <div className="tw-field">
             <label htmlFor="sw-gruppe" className="tw-label">Werkstoffgruppe</label>
             <div className="tw-control tw-control-select">
-              <Auswahlliste id="sw-gruppe" filter leer="alle" keineTreffer="Keine Gruppe gefunden." value={gruppe} onChange={(e) => setGruppe(e.target.value)} eintraege={gruppen.map((g) => ({ wert: g.kennung, text: g.text }))} />
+              <Auswahlliste id="sw-gruppe" wirktSofort filter leer="alle" keineTreffer="Keine Gruppe gefunden." value={gruppe} onChange={(e) => setGruppe(e.target.value)} eintraege={gruppen.map((g) => ({ wert: g.kennung, text: g.text }))} />
             </div>
           </div>
           <div className="tw-field">

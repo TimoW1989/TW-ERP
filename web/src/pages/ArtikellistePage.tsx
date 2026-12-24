@@ -85,7 +85,7 @@ export function ArtikellistePage({ onOpen }: { onOpen: (r: Route) => void }) {
           <div className="tw-field">
             <label htmlFor="mm-werkstoff" className="tw-label">Werkstoff</label>
             <div className="tw-control tw-control-select">
-              <Auswahlliste id="mm-werkstoff" value={filter.werkstoff} onChange={(e) => setze({ werkstoff: e.target.value })} filter leer="Alle Werkstoffe" keineTreffer="Kein Werkstoff gefunden."
+              <Auswahlliste id="mm-werkstoff" wirktSofort value={filter.werkstoff} onChange={(e) => setze({ werkstoff: e.target.value })} filter leer="Alle Werkstoffe" keineTreffer="Kein Werkstoff gefunden."
                 spalten={WERKSTOFFSPALTEN} eintraege={werkstoffe.map((w) => ({ wert: w.nummer, text: `${w.nummer} · ${w.bezeichnung}`, zellen: [w.nummer, w.bezeichnung, w.art], suche: w.kurzname ?? undefined }))} />
             </div>
           </div>

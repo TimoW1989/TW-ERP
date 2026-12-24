@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Auswahlliste, filtereEintraege, gruppiere, naechsterEintrag, type Auswahleintrag, type Auswahltreffer } from './Auswahlliste'
+import { Field, fieldAria } from './Field'
 import { klappenlage } from './Klappe'
 import { Menueknopf } from './Menueknopf'
 
@@ -156,8 +157,8 @@ describe('Auswahlliste mit Filter', () => {
     expect(feld()).toHaveProperty('value', 'Rohr')
   })
 
-  it('Verlassen ohne Übernahme: unvollständiger Text verfällt, vollständiger gilt', () => {
-    render(<Feld filter eintraege={FORMEN} start="P" />)
+  it('Filter, der sofort wirkt: Verlassen lässt unvollständigen Text verfallen, vollständiger gilt', () => {
+    render(<Feld filter wirktSofort eintraege={FORMEN} start="P" />)
     fireEvent.change(feld(), { target: { value: 'ro' } })
     fireEvent.blur(feld())
     expect(feld()).toHaveProperty('value', 'Platte')
@@ -287,7 +288,7 @@ describe('Tippen, bevor die Einträge geladen sind', () => {
   it.each([
     ['Tab', 'PE 10', 'PE1000'], ['Enter', 'PE 10', 'PE1000'], ['Tab', 'pe500', 'PE500'],
     // Ohne Taste verlassen gilt wie sonst nur ein vollständiger Wert.
-    [null, 'pe1000', 'PE1000'], [null, 'PE 10', ''],
+    [null, 'pe1000', 'PE1000'], [null, 'PE 10', 'PE 10'],
   ])('mit %s verlassen: „%s“ wird nachträglich zu „%s“', (taste, eingabe, erwartet) => {
     const aussen = vi.fn()
     const { rerender } = render(<Feld filter eintraege={[]} aussen={aussen} />)
@@ -298,7 +299,7 @@ describe('Tippen, bevor die Einträge geladen sind', () => {
     expect(aussen).not.toHaveBeenCalled()
     rerender(<Feld filter eintraege={STOFFE} aussen={aussen} />)
     expect(text()).toBe(erwartet)
-    expect(aussen.mock.calls).toEqual(erwartet ? [[erwartet]] : [])
+    expect(aussen.mock.calls).toEqual(erwartet === eingabe ? [] : [[erwartet]])
   })
 
   it('noch im Feld: Die Liste erscheint mit Vorwahl, Tab übernimmt sie', () => {
@@ -321,5 +322,80 @@ describe('Tippen, bevor die Einträge geladen sind', () => {
     rerender(liste('PE500', STOFFE))
     expect(text()).toBe('PE500')
     expect(aussen).not.toHaveBeenCalled()
+  })
+})
+
+describe('Text, der zu keinem Eintrag gehört', () => {
+  const PERSONEN: Auswahleintrag[] = [{ wert: 'u1', text: 'Demo Kalkulator' }, { wert: 'u2', text: 'Demo Vertrieb' }]
+  /** Formular mit Strg+S und Knopf wie eine Seite; `sichern` sieht den Wert, mit dem gesichert würde. */
+  function Seite({ sichern, wirktSofort, start = '' }: { sichern: (w: string) => void; wirktSofort?: boolean; start?: string }) {
+    const [wert, setWert] = useState(start)
+    useEffect(() => {
+      const taste = (e: KeyboardEvent) => { if (e.ctrlKey && e.key === 's') sichern(wert) }
+      window.addEventListener('keydown', taste)
+      return () => window.removeEventListener('keydown', taste)
+    })
+    return (
+      <>
+        <Field id="p" label="Feld"><Auswahlliste id="p" filter wirktSofort={wirktSofort} leer="Niemand" eintraege={PERSONEN} value={wert} onChange={(e) => setWert(e.target.value)} {...fieldAria('p')} /></Field>
+        <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => sichern(wert)}>Sichern</button>
+      </>
+    )
+  }
+  const tippe = (text: string) => { act(() => feld().focus()); fireEvent.change(feld(), { target: { value: text } }) }
+  const strgS = () => fireEvent.keyDown(feld(), { key: 's', ctrlKey: true })
+  const text = () => (feld() as HTMLInputElement).value
+
+  it('Strg+S sichert nicht, der Text bleibt mit Meldung am Feld stehen', () => {
+    const sichern = vi.fn()
+    render(<Seite sichern={sichern} />)
+    tippe('Kalkulator, Demo-Team')
+    strgS()
+    expect(sichern).not.toHaveBeenCalled()
+    expect(text()).toBe('Kalkulator, Demo-Team')
+    expect(screen.getByRole('alert').textContent).toContain('„Kalkulator, Demo-Team“ gehört zu keinem Eintrag')
+    expect(feld().getAttribute('aria-invalid')).toBe('true')
+    expect(feld().getAttribute('aria-describedby')).toBe('p-msg')
+    strgS()
+    expect(sichern).not.toHaveBeenCalled()
+    // Berichtigt: Meldung weg, das Sichern geht.
+    tippe('Demo Kalkulator')
+    expect(screen.queryByRole('alert')).toBeNull()
+    strgS()
+    expect(sichern).toHaveBeenCalledExactlyOnceWith('u1')
+  })
+
+  it('verlassen und dann der Knopf: ebenso', () => {
+    const sichern = vi.fn()
+    render(<Seite sichern={sichern} start="u2" />)
+    tippe('Dem')
+    fireEvent.blur(feld())
+    expect(text()).toBe('Dem')
+    fireEvent.click(screen.getByRole('button', { name: 'Sichern' }))
+    expect(sichern).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(feld())
+    // Geleert und verlassen: die leere Auswahl.
+    tippe('')
+    fireEvent.blur(feld())
+    expect(text()).toBe('Niemand')
+    fireEvent.click(screen.getByRole('button', { name: 'Sichern' }))
+    expect(sichern).toHaveBeenCalledExactlyOnceWith('')
+  })
+
+  it('Esc verwirft den Text ausdrücklich', () => {
+    const sichern = vi.fn()
+    render(<Seite sichern={sichern} />)
+    tippe('Unbekannt')
+    fireEvent.keyDown(feld(), { key: 'Escape' })
+    strgS()
+    expect(sichern).toHaveBeenCalledExactlyOnceWith('')
+  })
+
+  it('ein Filter, der sofort wirkt, hält nichts an', () => {
+    const sichern = vi.fn()
+    render(<Seite sichern={sichern} wirktSofort />)
+    tippe('Unbekannt')
+    strgS()
+    expect(sichern).toHaveBeenCalledOnce()
   })
 })

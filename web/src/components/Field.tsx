@@ -1,11 +1,12 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { Feldmeldung } from '../lib/offeneEingabe'
 
 /**
  * Formularfeld wie design/components/Field: Beschriftung darüber, Einheit im Feld rechts, Meldung darunter.
  * Das Steuerelement (input/select) kommt als children und braucht id={id}; aria-Attribute setzt der Aufrufer
  * über fieldAria().
  */
-export function Field({ id, label, unit, error, hint, required, number, wide, short, extra, children }: {
+export function Field({ id, label, unit, error: vonAussen, hint, required, number, wide, short, extra, children }: {
   id: string
   label: string
   unit?: string
@@ -20,6 +21,8 @@ export function Field({ id, label, unit, error, hint, required, number, wide, sh
   extra?: ReactNode
   children: ReactNode
 }) {
+  const [eigene, setEigene] = useState<string | null>(null)
+  const error = vonAussen ?? eigene
   const meldung = error ?? hint
   const cls = ['tw-field', number ? 'tw-field-number' : '', wide ? 'tw-field-wide' : '', short ? 'tw-field-short' : '', error ? 'tw-field-error' : ''].filter(Boolean).join(' ')
   return (
@@ -29,7 +32,7 @@ export function Field({ id, label, unit, error, hint, required, number, wide, sh
         {required ? <span className="tw-required" aria-hidden="true"> *</span> : null}
       </label>
       <div className="tw-control">
-        {children}
+        <Feldmeldung value={setEigene}>{children}</Feldmeldung>
         {unit ? <span className="tw-unit">{unit}</span> : null}
       </div>
       {meldung ? (

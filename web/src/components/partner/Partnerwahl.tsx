@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { ApiError, anfrage, fehlertext } from '../../lib/api'
 import { useDarf } from '../../lib/berechtigungen'
+import { useOffeneEingabe } from '../../lib/offeneEingabe'
 import { getPartnerliste, ortText, rollenText, type Partner, type Partnerrolle, type PartnerZeile } from '../../lib/partner'
 import { Auswahlliste, type Auswahltreffer } from '../Auswahlliste'
 import { Dialog } from '../Dialog'
@@ -67,18 +68,27 @@ export function Partnerwahl({ id, label, value, onChange, rolle, hint, error, re
   const uebernimm = (eingabe: string) => { const p = treffer.current.get(eingabe.trim()); if (p && p.nummer !== value) waehle(p) }
   const anzeige = value ? (bekannt ? `${bekannt.nummer} ${bekannt.kurzname}` : value) : text
   const offen = !value && text.trim() !== ''
-  const meldung = error ?? (offen ? (onText ? `Ohne Stammsatz, nur der Name „${text.trim()}“.` : 'Noch kein Partner gewählt.') : hint)
+  const rahmen = useRef<HTMLSpanElement>(null)
+  const [angehalten, setAngehalten] = useState<string | null>(null)
+  useOffeneEingabe(rahmen, offen && !onText, () => {
+    const p = treffer.current.get(text.trim())
+    if (p) { flushSync(() => waehle(p)); return false }
+    setAngehalten(text)
+    return true
+  })
+  const falsch = error ?? (offen && angehalten === text ? `„${text.trim()}“ ist kein gewählter Partner: aus der Liste wählen oder das Feld leeren.` : undefined)
+  const meldung = falsch ?? (offen ? (onText ? `Ohne Stammsatz, nur der Name „${text.trim()}“.` : 'Noch kein Partner gewählt.') : hint)
 
   return (
     <>
-      <Field id={id} label={label} error={error} hint={meldung} required={required}
+      <Field id={id} label={label} error={falsch} hint={meldung} required={required}
         extra={offen && anlegen && !disabled && darf('partner.stamm.anlegen') ? (
           <button type="button" className="tw-link" onClick={() => setNeu(text.trim())}>{`„${text.trim()}“ als ${rolle && rolle !== 'Kunde' ? rolle : 'Interessent'} anlegen`}</button>
         ) : undefined}>
         {/* Anklicken markiert die bisherige Wahl: Tippen ersetzt sie, statt sich daran zu hängen. */}
-        <span className="tw-auswahl" onFocusCapture={(e) => { if (e.target instanceof HTMLInputElement) e.target.select() }} onBlurCapture={() => { if (offen) uebernimm(text) }}>
+        <span ref={rahmen} className="tw-auswahl" onFocusCapture={(e) => { if (e.target instanceof HTMLInputElement) e.target.select() }} onBlurCapture={() => { if (offen) uebernimm(text) }}>
           <Auswahlliste id={id} freitext lade={lade} value={anzeige} onChange={(e) => tippe(e.target.value)} onUebernommen={uebernimm} spalten={SPALTEN} disabled={disabled} maxLength={80} placeholder="Nummer, Name oder Ort"
-            keineTreffer="Kein Partner gefunden." {...fieldAria(id, error, meldung)} />
+            keineTreffer="Kein Partner gefunden." {...fieldAria(id, falsch, meldung)} />
         </span>
       </Field>
       {neu !== null ? <Schnellanlage name={neu} rolle={rolle ?? 'Kunde'} onAbbruch={() => setNeu(null)} onFertig={(p) => { setNeu(null); waehle(p) }} /> : null}
