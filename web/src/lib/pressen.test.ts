@@ -25,7 +25,7 @@ describe('Presszeiten (OP4P)', () => {
     expect(lueckentext({ werkstoff: 'PE1000', presse: '5101', bezeichnung: 'Presse 12×2', bereiche: [{ vonMm: 10, bisMm: 19.9 }, { vonMm: 80.1, bisMm: 100 }] })).toBe('PE1000 auf 5101 Presse 12×2: 10 bis 19,9 mm und 80,1 bis 100 mm')
     expect(lueckentext({ werkstoff: 'PE1000', presse: null, bezeichnung: null, bereiche: [{ vonMm: 10, bisMm: 19.9 }] })).toBe('PE1000: 10 bis 19,9 mm')
     expect(rohdickentext({ rohdickeMm: 22, rohdickeBisMm: null, hobelzugabeMm: 2, pressen: [] })).toBe('Rohdicke mindestens 22 mm: Fertigdicke und 2 mm Hobelzugabe insgesamt.')
-    expect(rohdickentext({ rohdickeMm: 20, rohdickeBisMm: 24, hobelzugabeMm: null, pressen: [] })).toContain('Bis 24 mm')
+    expect(rohdickentext({ rohdickeMm: 20, rohdickeBisMm: 24, hobelzugabeMm: null, pressen: [] })).toBe('Rohdicke 20 mm, pressblank: Die gelieferte Platte darf 20 bis 24 mm dick sein (Toleranz −0/+4 mm). Geprüft wird jede Presse mit 20 mm.')
   })
   it('Auskunft: Zahlen mit Komma gehen als Punkt hinaus, leere Felder fehlen', () => {
     expect(pressenfrageAus({ ...leerePressenfrage(), werkstoff: 'PE1000', dicke: '100,1', gehobelt: true })).toEqual({ frage: 'werkstoff=PE1000&dicke=100.1&gehobelt=true', fehler: {} })

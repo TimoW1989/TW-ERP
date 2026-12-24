@@ -74,7 +74,7 @@ export function lueckentext(l: Presszeitluecke): string {
 export function rohdickentext(a: Pressenauskunft): string {
   return a.rohdickeBisMm === null
     ? `Rohdicke mindestens ${feldwert(a.rohdickeMm)} mm: Fertigdicke und ${feldwert(a.hobelzugabeMm)} mm Hobelzugabe insgesamt.`
-    : `Rohdicke ${feldwert(a.rohdickeMm)} mm, pressblank mit Toleranz −0/+4 mm: Bis ${feldwert(a.rohdickeBisMm)} mm gilt die Platte als maßhaltig.`
+    : `Rohdicke ${feldwert(a.rohdickeMm)} mm, pressblank: Die gelieferte Platte darf ${feldwert(a.rohdickeMm)} bis ${feldwert(a.rohdickeBisMm)} mm dick sein (Toleranz −0/+4 mm). Geprüft wird jede Presse mit ${feldwert(a.rohdickeMm)} mm.`
 }
 
 // ---------- Pflegeformular ----------

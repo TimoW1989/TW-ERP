@@ -178,7 +178,7 @@ internal static class PresszeitEndpunkte
         var zugabe = await HobelzugabeAsync(dienste, ct);
         var roh = Presszeitregeln.Rohdicke(dicke!.Value, gehobelt == true, zugabe);
         var zeiten = (await db.Presszeiten.AsNoTracking().Where(z => z.Werkstoff == werkstoff!.Trim()).ToListAsync(ct)).Select(Zeit).ToList();
-        var urteile = Pressenwahl.Waehle(new(roh, laenge, breite), await Pressenstamm.PressenAsync(db, ct), await Pressenstamm.FormenAsync(db, ct), zeiten);
+        var urteile = Pressenwahl.Waehle(new(roh, laenge, breite, gehobelt == true ? null : roh + Presszeitregeln.PressblankPlusMm), await Pressenstamm.PressenAsync(db, ct), await Pressenstamm.FormenAsync(db, ct), zeiten);
         return Results.Ok(new PressenauskunftAusgabe(roh, gehobelt == true ? null : roh + Presszeitregeln.PressblankPlusMm, gehobelt == true ? zugabe : null,
         [
             .. urteile.Select(u => new PressenurteilAusgabe(u.Presse.Nummer, u.Presse.Bezeichnung, u.Geeignet, u.Gruende,
