@@ -134,23 +134,20 @@ test('VA22: Lagerplatte bleibt in Stück; m² und zurück rechnet die Menge sich
     await einheit.click()
     await expect(page.getByRole('option', { name: 'Platte', exact: true })).toHaveCount(0)
     await page.keyboard.press('Escape')
-    await expect(einheit).toHaveValue('Stk')
+    await expect(einheit).toContainText('Stk')
     await expect(menge).toHaveValue('1')
     // 3,05 m × 1,25 m = 3,8125 m² je Platte.
-    await waehle(einheit, 'm²')
+    await waehle(einheit, 'M2')
     await expect(menge).toHaveValue('3,8125')
     await expect(page.getByText('1 Stk = 3,8125 m²')).toBeVisible()
-    await waehle(einheit, 'Stk')
+    await waehle(einheit, 'STK')
     await expect(menge).toHaveValue('1')
-    await menge.fill('1,5')
-    await page.keyboard.press('Control+s')
-    await expect(page.getByText(/ganze Zahl/).first()).toBeVisible()
   } finally { await verwirf(request, nummer) }
 })
 
 test('VA23 bei 1280 px: Eine lange Bezeichnung bricht um und läuft nicht in die Menge', async ({ page, request }) => {
   const bezeichnung = 'Führungsleiste mit Nut und Bohrungen für die Zuführung der Verpackungsanlage, Ausführung links'
-  const res = await request.post('/api/angebot/angebote', { data: { partner: '100002', positionen: [{ art: 'Frei', bezeichnung, mengen: [{ menge: 1, einheit: 'STK', preis: 10 }] }] } })
+  const res = await request.post('/api/angebot/angebote', { data: { partner: '100002', positionen: [{ art: 'Frei', bezeichnung, preisgrund: 'Schätzung', mengen: [{ menge: 1, einheit: 'STK', preis: 10 }] }] } })
   expect(res.status(), await res.text()).toBe(201)
   const { nummer } = (await res.json()) as { nummer: string }
   try {

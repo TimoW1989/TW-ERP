@@ -20,3 +20,8 @@ Behoben auf `welle9/funde`. Keine Migration; bereits ausgegebene Belege bleiben 
 - Eine Bestellung lässt sich immer wieder öffnen, auch wenn es eine neuere Version gibt; diese gilt dann.
 - Eine Alternative übernimmt weiter alle Angaben ihrer Hauptposition: Sie ist dieselbe Ware mit einer Änderung.
 - Im Kopffeld führt ein Suchwort ohne Treffer in die Listen Partner und Artikel, soweit der Benutzer sie öffnen darf.
+
+## Bildvorlagen, die abweichen (nicht erneuert)
+
+- `angebot-abschluss-bestellt-light`, `-dark`: „Preise vereinbaren …“ fehlt, weil die Position keinen Artikel hat.
+- `angebot-entwurf-1280`, `angebot-staffel-1280`, `angebot-zuschnitt-1280`, `angebot-toleranz-1280`, `angebot-anzeigen-1280`: Bezeichnung und Herkunft brechen um, statt in die Menge zu laufen.
