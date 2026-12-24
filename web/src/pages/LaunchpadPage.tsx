@@ -8,7 +8,7 @@ import { darf } from '../lib/benutzer'
 import { berechtigungFuer, hrefFor, type Route } from '../lib/router'
 import { ladeZuletzt, type ZuletztEintrag } from '../lib/zuletzt'
 
-interface Kachel { title: string; sub: string; tcode: string; route: Route; /** Zahl in der Fußzeile, z. B. „3 in Arbeit“; null = nichts zu zeigen. */ zaehler?: (signal: AbortSignal) => Promise<string | null> }
+interface Kachel { title: string; sub: string; tcode: string; route: Route; /** Ohne dieses Recht zeigt die Seite nur an: Dann steht das auf der Kachel. */ anzeige?: { ohne: string; title?: string; sub?: string }; /** Zahl in der Fußzeile, z. B. „3 in Arbeit“; null = nichts zu zeigen. */ zaehler?: (signal: AbortSignal) => Promise<string | null> }
 interface Gruppe { id: string; title: string; kacheln: Kachel[] }
 
 const GRUPPEN: Gruppe[] = [
@@ -19,8 +19,8 @@ const GRUPPEN: Gruppe[] = [
       { title: 'Anfrage anlegen', sub: 'Teileliste einfügen, Zeichnungen ablegen', tcode: 'KA21', route: { page: 'anfrage-anlegen' } },
       { title: 'Anfragen', sub: 'Positionen kalkulieren, Rückfragen, Staffelübersicht', tcode: 'KA22', route: { page: 'anfragen' }, zaehler: async (s) => { const n = (await getAnfragen({ groesse: 1 }, s)).offen; return n > 0 ? `${formatNumber(n, 0)} offen` : null } },
       { title: 'Kalkulation anlegen', sub: 'Zuschlagskalkulation mit Staffelpreisen', tcode: 'KA01', route: { page: 'kalkulation' } },
-      { title: 'Kalkulationen anzeigen', sub: 'Gespeicherte Kalkulationen öffnen, ändern, kopieren', tcode: 'KA03', route: { page: 'kalkulationen' }, zaehler: async (s) => { const n = (await getKalkulationen({ groesse: 1 }, s)).inArbeit; return n > 0 ? `${formatNumber(n, 0)} in Arbeit` : null } },
-      { title: 'Schnittwerte pflegen', sub: 'vc, f, ap je Werkstoffgruppe für die Detailkalkulation', tcode: 'KA11', route: { page: 'schnittwerte' } },
+      { title: 'Kalkulationen anzeigen', sub: 'Gespeicherte Kalkulationen öffnen, ändern, kopieren', anzeige: { ohne: 'kalkulation.kalkulation.aendern', sub: 'Gespeicherte Kalkulationen öffnen' }, tcode: 'KA03', route: { page: 'kalkulationen' }, zaehler: async (s) => { const n = (await getKalkulationen({ groesse: 1 }, s)).inArbeit; return n > 0 ? `${formatNumber(n, 0)} in Arbeit` : null } },
+      { title: 'Schnittwerte pflegen', sub: 'vc, f, ap je Werkstoffgruppe für die Detailkalkulation', anzeige: { ohne: 'kalkulation.schnittwerte.aendern', title: 'Schnittwerte anzeigen' }, tcode: 'KA11', route: { page: 'schnittwerte' } },
       // Materialpreise (VK16) über den T-Code und den Link an der Materialkarte der Kalkulation: Eine Kachel mehr, und die Seite scrollt.
       { title: 'Preise Fremdleistungen', sub: 'Verzinken, Eloxieren, Härten je Lieferant mit Staffel', tcode: 'KA12', route: { page: 'fremdleistungen' } },
       { title: 'Arbeitsgangfolgen', sub: 'Wiederkehrende Abläufe zum Einsetzen beim Kalkulieren', tcode: 'KA14', route: { page: 'arbeitsgangfolgen' } },
@@ -60,7 +60,7 @@ const GRUPPEN: Gruppe[] = [
     title: 'Material',
     kacheln: [
       { title: 'Artikel anlegen', sub: 'Art und Vorlage wählen, Nummer vergibt das System', tcode: 'MM01', route: { page: 'artikel-anlegen' } },
-      { title: 'Artikel', sub: 'Suchen, ändern, Umrechnung prüfen', tcode: 'MM03', route: { page: 'artikelliste' } },
+      { title: 'Artikel', sub: 'Suchen, ändern, Umrechnung prüfen', anzeige: { ohne: 'material.artikel.aendern', sub: 'Suchen, ansehen, Umrechnung prüfen' }, tcode: 'MM03', route: { page: 'artikelliste' } },
       { title: 'Vorartikel', sub: 'Teile aus Anfragen erfassen und freigeben', tcode: 'MM05', route: { page: 'vorartikel' } },
       { title: 'Mögliche Dubletten', sub: 'Gleiche Artikel ersetzen oder unterscheiden', tcode: 'MM07', route: { page: 'dubletten' } },
       // Belegangaben (OMB1) über den T-Code und den Link in OVT1.
@@ -103,7 +103,7 @@ export function erlaubteGruppen(ich: Ich | null): Gruppe[] {
     return noetig === null || darf(ich, noetig)
   }
   return [...GRUPPEN, { id: 'grp-sys', title: 'System', kacheln: SYSTEM }]
-    .map((g) => ({ ...g, kacheln: g.kacheln.filter(erlaubt) }))
+    .map((g) => ({ ...g, kacheln: g.kacheln.filter(erlaubt).map((k) => (k.anzeige && !darf(ich, k.anzeige.ohne) ? { ...k, ...k.anzeige } : k)) }))
     .filter((g) => g.kacheln.length > 0)
 }
 

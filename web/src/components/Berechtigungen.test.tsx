@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Aenderung } from '../lib/api'
 import { KeineBerechtigungPage } from '../pages/KeineBerechtigungPage'
 import { erlaubteGruppen, LaunchpadPage } from '../pages/LaunchpadPage'
+import { ohneRolle } from '../pages/BenutzerPage'
+import { UnbekannteSeitePage } from '../pages/UnbekannteSeitePage'
 import { testIch } from '../testdaten/ich'
 import { Aenderungen } from './Aenderungen'
 
@@ -67,6 +69,27 @@ describe('Keine Berechtigung', () => {
     expect(screen.getByRole('heading', { name: 'Keine Berechtigung' })).toBeTruthy()
     expect(screen.getByRole('alert').textContent).toContain('kalkulation.kalkulation.anlegen')
     expect(screen.getByText('KA01')).toBeTruthy()
+  })
+})
+
+describe('Nur Anzeige und unbekannte Adresse', () => {
+  it('Kacheln versprechen ohne Änderungsrecht kein Pflegen und Ändern', () => {
+    const kacheln = (rechte: string[]) => erlaubteGruppen(testIch(rechte)).flatMap((g) => g.kacheln).map((k) => `${k.title}: ${k.sub}`)
+    const sehen = ['kalkulation.kalkulation.sehen', 'kalkulation.schnittwerte.sehen', 'material.artikel.sehen']
+    expect(kacheln(sehen).filter((t) => /pflegen|ändern/i.test(t) && !t.startsWith('Eigenes Profil'))).toEqual([])
+    expect(kacheln([...sehen, 'kalkulation.schnittwerte.aendern']).some((t) => t.startsWith('Schnittwerte pflegen'))).toBe(true)
+  })
+
+  it('unbekannte Adresse nennt sich und führt zur Startseite', () => {
+    render(<UnbekannteSeitePage adresse="/gibtsnicht" />)
+    expect(screen.getByRole('heading', { name: 'Seite nicht gefunden' })).toBeTruthy()
+    expect(screen.getByText('#/gibtsnicht')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Zur Startseite' }).getAttribute('href')).toBe('#/')
+  })
+
+  it('SU01 nennt Mandanten ohne Rolle', () => {
+    expect(ohneRolle({ 200: [], 900: ['r1'], 100: [] })).toEqual(['100', '200'])
+    expect(ohneRolle({ 900: ['r1'] })).toEqual([])
   })
 })
 

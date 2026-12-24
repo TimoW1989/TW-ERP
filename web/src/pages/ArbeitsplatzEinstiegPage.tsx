@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
+import { useDarf } from '../lib/berechtigungen'
 import type { Route } from '../lib/router'
 
-/** Einstieg „Arbeitsplatz ändern“ (CR02) wie in klassischen ERP-Oberflächen: Nummer eingeben, Enter öffnet den Arbeitsplatz. */
+/** Einstieg „Arbeitsplatz ändern“ (CR02; ohne Änderungsrecht „anzeigen“) wie in klassischen ERP-Oberflächen: Nummer eingeben, Enter öffnet den Arbeitsplatz. */
 export function ArbeitsplatzEinstiegPage({ onOpen }: { onOpen: (r: Route) => void }) {
+  const aendern = useDarf()('ressourcen.arbeitsplatz.aendern')
   const [nummer, setNummer] = useState('')
   const [fehler, setFehler] = useState<string | null>(null)
 
@@ -21,7 +23,7 @@ export function ArbeitsplatzEinstiegPage({ onOpen }: { onOpen: (r: Route) => voi
     <div className="tw-objpage">
       <header className="tw-objhead">
         <div className="tw-objhead-main">
-          <h1 className="tw-objhead-title">Arbeitsplatz ändern: Einstieg</h1>
+          <h1 className="tw-objhead-title">{aendern ? 'Arbeitsplatz ändern: Einstieg' : 'Arbeitsplatz anzeigen: Einstieg'}</h1>
           <p className="tw-objhead-sub">
             <span className="tw-mono">CR02</span> · Tipp: „/nCR02 3101“ öffnet den Arbeitsplatz direkt
           </p>

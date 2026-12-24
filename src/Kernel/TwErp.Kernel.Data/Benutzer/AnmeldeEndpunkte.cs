@@ -57,6 +57,7 @@ public sealed class Anmeldedienst(
     AnmeldeOptionen optionen,
     BenutzerStart start,
     BerechtigungsCache cache,
+    Sitzungsaenderungen sitzungen,
     TimeProvider zeit)
 {
     private BenutzerEintrag? _eigener;
@@ -240,6 +241,8 @@ public sealed class Anmeldedienst(
             return Results.Problem(title: "Eingerichtet, aber kein Mandant", detail: "Der Systemverwalter ist angelegt; es gibt noch keinen Mandanten zum Anmelden.", statusCode: StatusCodes.Status409Conflict);
         }
         var jetzt = zeit.GetUtcNow();
+        // Die Einrichtung meldet gleich an: Sonst stünde in SU01 „nie angemeldet“.
+        await db.Benutzer.Where(b => b.Id == eintrag.Id).ExecuteUpdateAsync(s => s.SetProperty(b => b.LetzteAnmeldung, jetzt), ct);
         await SitzungAusstellenAsync(eintrag, ziel, jetzt);
         return Results.Ok(await IchAsync(ct));
     }
@@ -263,7 +266,8 @@ public sealed class Anmeldedienst(
         eintrag.Version++;
         await benutzer.UpdateAsync(eintrag);
         cache.Leeren();
-        // Neuer Stempel: andere Sitzungen enden spätestens bei der nächsten Prüfung, diese wird neu ausgestellt.
+        // Neuer Stempel: andere Sitzungen enden mit ihrer nächsten Anfrage, diese wird neu ausgestellt.
+        sitzungen.Melde(eintrag.Id);
         await SitzungAusstellenAsync(eintrag, http.User.FindFirst(TwClaims.Mandant)?.Value ?? "", Sitzung.Beginn(http.User) ?? zeit.GetUtcNow());
         await EreignisAsync("Passwort geändert", eintrag.UserName ?? "", eintrag.Id, null, true, ct);
         return Results.Ok(await IchAsync(ct));

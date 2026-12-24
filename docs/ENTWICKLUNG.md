@@ -365,7 +365,7 @@ keinen Superuser. Unter Linux liegt sie im Paket `postgresql-18` bzw. `postgresq
 | Schlüssel | Standard | Wirkung |
 |---|---|---|
 | `Anmeldung:AnmeldungenJeMinute` | `10` | Anmeldeversuche je IP und Minute (`0` = aus, E2E) |
-| `Anmeldung:StempelPruefungSekunden` | `300` | so oft prüft die Sitzung Sperre/Deaktivierung/Passwortwechsel |
+| `Anmeldung:StempelPruefungSekunden` | `300` | so oft prüft die Sitzung den Sicherheitsstempel in der Datenbank; Deaktivieren und Passwortwechsel wirken unabhängig davon sofort |
 | `Anmeldung:HashIterationen` | Identity-Standard | PBKDF2-Iterationen (Tests: 1000) |
 | `Anmeldung:OhneDatenbank` | `Gast` in Development | ohne Datenbank: `Gast` oder `Gesperrt` |
 | `Anmeldung:Einrichtungsdatei` | `einrichtung.txt` neben der exe | Ablage des Einrichtungscodes |

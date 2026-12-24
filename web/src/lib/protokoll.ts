@@ -369,6 +369,7 @@ export function feldname(feld: string, namen: Protokollnamen = {}): string {
 }
 
 const ZAHL = /^-?\d+(\.\d+)?$/
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const zahl = (wert: string) => formatNumber(Number(wert), 10).replace(/,?0+$/, '')
 
 /** Wert einer Feldänderung: Zahlen mit Komma und Einheit, Kennwörter im Klartext, ohne Wert (Details, Passwort) „geändert“, leer „–“. */
@@ -387,7 +388,8 @@ export function protokollwert(a: AenderungFeld, seite: 'alt' | 'neu', namen: Pro
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:/.test(wert)) return zeitpunkt(wert)
   if (ZAHL.test(wert) && info?.einheit === '€') return `${preiswert(Number(wert))}\u00A0€`
   if (ZAHL.test(wert)) return info?.einheit ? `${zahl(wert)}\u00A0${info.einheit}` : wert.replace('.', ',')
-  return namen.ids?.[wert] ?? wert
+  // Eine interne ID sagt niemandem etwas: Eintrag gelöscht oder für diesen Benutzer nicht lesbar.
+  return namen.ids?.[wert] ?? (UUID.test(wert) ? 'ohne Namen' : wert)
 }
 
 export interface Protokollzeile { feld: string; alt: string; neu: string }

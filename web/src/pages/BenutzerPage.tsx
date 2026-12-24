@@ -86,7 +86,7 @@ export function BenutzerlistePage({ onOpen }: { onOpen: (r: Route) => void }) {
                   <tr key={b.id} className="tw-row-link">
                     <td><a className="tw-link tw-mono" href={hrefFor({ page: 'benutzer-detail', id: b.id })}>{b.anmeldename}</a></td>
                     <td>{b.name}{b.systemverwalter ? <span className="tw-caption"> · Systemverwalter</span> : null}</td>
-                    <td>{b.mandanten.map((m) => `${m.nummer}: ${m.rollen.map((r) => r.name).join(', ') || '–'}`).join(' · ') || '–'}</td>
+                    <td>{b.mandanten.map((m) => `${m.nummer}: ${m.rollen.map((r) => r.name).join(', ') || 'keine Rolle'}`).join(' · ') || '–'}</td>
                     <td><StatusBadge tone={st.ton}>{st.text}</StatusBadge></td>
                     <td>{zeit(b.letzteAnmeldung)}</td>
                   </tr>
@@ -110,6 +110,9 @@ function ausBenutzer(b: Benutzer): Formular {
     standardMandant: b.standardMandant ?? '', rollen: Object.fromEntries(b.mandanten.map((m) => [m.nummer, m.rollen.map((r) => r.id)])),
   }
 }
+
+/** Zugeordnete Mandanten ohne Rolle: Dort meldet sich der Benutzer an und darf nichts. */
+export const ohneRolle = (rollen: Record<string, readonly unknown[]>): string[] => Object.keys(rollen).filter((n) => rollen[n]?.length === 0).sort()
 
 /** Eingabe für den Server: nur Mandanten, die man sieht; ein Mandant ohne Rolle bleibt zugeordnet. */
 export function benutzerEingabe(f: Formular, version: number, neu: boolean): BenutzerEingabe {
@@ -226,6 +229,7 @@ export function BenutzerPage({ id, onOpen }: { id: string; onOpen: (r: Route) =>
 
   useObjektname(benutzer?.anmeldename)
   const st = benutzer ? benutzerStatus(benutzer) : null
+  const rollenlos = ohneRolle(form.rollen)
   const feldFehler = (k: string) => felder[k] || null
 
   return (
@@ -306,6 +310,13 @@ export function BenutzerPage({ id, onOpen }: { id: string; onOpen: (r: Route) =>
               ) : null}
             </fieldset>
           ))}
+          {(neu || benutzer) && form.aktiv && (rollenlos.length > 0 || Object.keys(form.rollen).length === 0) ? (
+            <MessageStrip tone="warning" title="Ohne Rolle keine Rechte.">
+              {rollenlos.length > 0
+                ? `Im Mandanten ${rollenlos.join(', ')} ist keine Rolle gewählt: Der Benutzer kann sich anmelden, sieht dort aber nichts.`
+                : 'Kein Mandant ist zugeordnet: Der Benutzer kann sich nicht anmelden.'}
+            </MessageStrip>
+          ) : null}
           {feldFehler('mandanten') ? <p className="tw-msg tw-msg-error" role="alert">{feldFehler('mandanten')}</p> : null}
         </Card>
         {!neu && benutzer && darf('system.benutzer.aendern') ? (

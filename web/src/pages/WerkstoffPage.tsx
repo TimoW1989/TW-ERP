@@ -189,7 +189,7 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
             {w ? (w.gesperrt ? <StatusBadge tone="warning">Gesperrt</StatusBadge> : <StatusBadge tone="positive">Aktiv</StatusBadge>) : neu ? <StatusBadge tone="information">Neu</StatusBadge> : null}
           </div>
           <p className="tw-objhead-sub">
-            {neu ? 'Werkstoff anlegen' : 'Werkstoff ändern'} <span className="tw-mono">{neu ? 'MW01' : 'MW02'}</span>
+            {neu ? 'Werkstoff anlegen' : nurLesen ? 'Werkstoff anzeigen' : 'Werkstoff ändern'} <span className="tw-mono">{neu ? 'MW01' : 'MW02'}</span>
             {w ? ` · ${w.art} · Version ${w.version} · geändert ${formatTag(w.geaendertAm)}` : null}
           </p>
           <div className="tw-objhead-actions tw-objhead-actions-start">

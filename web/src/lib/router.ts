@@ -36,6 +36,8 @@
 
 export type Route =
   | { page: 'launchpad' }
+  /** Adresse, zu der es keine Seite gibt (Tippfehler, altes Lesezeichen). */
+  | { page: 'unbekannt'; adresse: string }
   /** `artikel`: das Teil ist schon gewählt (aus dem Artikel, „KA01 50000007“). */
   | { page: 'kalkulation'; vorlage?: string; artikel?: string }
   | { page: 'kalkulationen' }
@@ -271,6 +273,8 @@ export const TCODES: Readonly<Record<string, Route>> = {
   EX: { page: 'abmelden' },
 }
 
+const unbekannt = (adresse: string): Route => ({ page: 'unbekannt', adresse })
+
 export function parseHash(hash: string): Route {
   // Hinter „?“ stehen Suche, Filter und Seite einer Liste (lib/listen); die Seite selbst bestimmt nur der Pfad.
   const path = hash.replace(/^#/, '').replace(/\?.*$/, '').replace(/\/+$/, '')
@@ -278,7 +282,7 @@ export function parseHash(hash: string): Route {
   if (fest) return fest
   const t = /^\/t\/([^/]+)(?:\/([^/]+))?$/i.exec(path)
   // „?artikel=“ nennt den Satz in Sprungzielen vom Server, neben „feld“.
-  if (t?.[1]) return routeForTcode([t[1], t[2] ?? new URLSearchParams(hash.split('?')[1] ?? '').get('artikel') ?? undefined].filter(Boolean).map((x) => decodeURIComponent(x ?? '')).join(' ')) ?? { page: 'launchpad' }
+  if (t?.[1]) return routeForTcode([t[1], t[2] ?? new URLSearchParams(hash.split('?')[1] ?? '').get('artikel') ?? undefined].filter(Boolean).map((x) => decodeURIComponent(x ?? '')).join(' ')) ?? unbekannt(path)
   const k = /^\/kalkulationen\/(\d+)(?:\/(\d+))?$/.exec(path)
   if (k?.[1]) return { page: 'kalkulation-bearbeiten', nummer: Number(k[1]), ...(k[2] ? { version: Number(k[2]) } : {}) }
   const an = /^\/(anfragen|anfragen-anzeigen)\/(\d+)(?:\/(\d+|staffel))?$/i.exec(path)
@@ -354,12 +358,14 @@ export function parseHash(hash: string): Route {
   if (va?.[1] && va[2]) return { page: 'angebot', nummer: decodeURIComponent(va[2]), ...(va[3] ? { version: Number(va[3]) } : {}), ...(va[1].toLowerCase() === 'angebote-anzeigen' ? { nurAnzeigen: true } : {}) }
   const bp = /^\/(partner|partner-anzeigen)\/([^/]+)$/i.exec(path)
   if (bp?.[1] && bp[2]) return { page: 'partner', nummer: decodeURIComponent(bp[2]), ...(bp[1].toLowerCase() === 'partner-anzeigen' ? { nurAnzeigen: true } : {}) }
-  return { page: 'launchpad' }
+  // Sprungmarken (#…) und leere Adressen sind die Startseite; alles andere sagt, dass es die Seite nicht gibt.
+  return path.startsWith('/') ? unbekannt(path) : { page: 'launchpad' }
 }
 
 export function hrefFor(route: Route): string {
   switch (route.page) {
     case 'launchpad': return '#/'
+    case 'unbekannt': return `#${route.adresse}`
     case 'kalkulation': return route.artikel ? `#/kalkulation/artikel/${encodeURIComponent(route.artikel)}` : route.vorlage === 'beispiel' ? '#/kalkulation/beispiel' : route.vorlage ? `#/kalkulation/vorlage/${route.vorlage}` : '#/kalkulation'
     case 'kalkulationen': return '#/kalkulationen'
     case 'kalkulation-bearbeiten': return `#/kalkulationen/${route.nummer}${route.version ? `/${route.version}` : ''}`
@@ -524,6 +530,7 @@ export function startRoute(search: string, hash: string): { route: Route; umschr
 export function berechtigungFuer(route: Route): string | null {
   switch (route.page) {
     case 'launchpad':
+    case 'unbekannt':
     case 'passwort':
     case 'module':
     case 'abmelden': return null

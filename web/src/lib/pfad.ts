@@ -18,6 +18,9 @@ const ANZEIGE: Readonly<Record<string, { code: string; recht: string }>> = {
   CF02: { code: 'CF03', recht: 'ressourcen.betriebsmittel.aendern' },
 }
 
+/** „… ändern“ ohne eigenen Anzeige-Code: ohne das Recht heißt derselbe Code im Pfad „… anzeigen“. */
+const NUR_AENDERN: Readonly<Record<string, string>> = { CR02: 'ressourcen.arbeitsplatz.aendern', MW02: 'material.werkstoff.aendern' }
+
 /** Transaktionscode einer Seite für den angemeldeten Benutzer. */
 export function seitencode(route: Route, darf: (recht: string) => boolean): string | null {
   const code = tcodeFuer(route)
@@ -54,7 +57,7 @@ function objekttext(route: Route, name: string | null): string | null {
 
 /** Teile der Pfadanzeige; leer auf der Startseite. Der letzte Teil ist die aktuelle Seite (ohne Ziel). */
 export function pfad(route: Route, transaktionen: readonly TransaktionInfo[], darf: (recht: string) => boolean, name: string | null = null): Pfadteil[] {
-  if (route.page === 'launchpad' || route.page === 'abmelden') return []
+  if (route.page === 'launchpad' || route.page === 'unbekannt' || route.page === 'abmelden') return []
   const teile: Pfadteil[] = [{ text: 'Startseite', ziel: { page: 'launchpad' } }]
   const code = seitencode(route, darf)
   const t = transaktionen.find((x) => x.code === code)
@@ -62,7 +65,8 @@ export function pfad(route: Route, transaktionen: readonly TransaktionInfo[], da
   if (t) {
     teile.push({ text: t.bereich })
     const liste = TCODES[t.code]
-    teile.push({ text: t.bezeichnung, tcode: t.code, ziel: objekt ? liste : undefined })
+    const recht = NUR_AENDERN[t.code]
+    teile.push({ text: recht && !darf(recht) ? t.bezeichnung.replace('ändern', 'anzeigen') : t.bezeichnung, tcode: t.code, ziel: objekt ? liste : undefined })
   }
   if (objekt) teile.push({ text: objekt })
   return teile

@@ -9,8 +9,9 @@ describe('parseHash', () => {
     ['#/kalkulation', 'kalkulation'],
     ['#/kalkulation/', 'kalkulation'],
     ['#/Kalkulation', 'kalkulation'],
-    ['#/unbekannt', 'launchpad'],
-    ['#/kalkulationenx', 'launchpad'],
+    ['#/unbekannt', 'unbekannt'],
+    ['#/kalkulationenx', 'unbekannt'],
+    ['#inhalt', 'launchpad'],
   ])('%s → %s', (hash, page) => {
     expect(parseHash(hash).page).toBe(page)
   })
@@ -110,7 +111,7 @@ describe('Kalkulation: Routen, Transaktionscodes und Links', () => {
     ['#/t/KA03', { page: 'kalkulationen' }],
     ['#/t/ka02/7', { page: 'kalkulation-bearbeiten', nummer: 7 }],
     ['#/t/CR02%203101', { page: 'arbeitsplatz', nummer: '3101' }],
-    ['#/t/XX99', { page: 'launchpad' }],
+    ['#/t/XX99', { page: 'unbekannt', adresse: '/t/XX99' }],
   ] as const)('%s', (hash, route) => {
     expect(parseHash(hash)).toEqual(route)
   })

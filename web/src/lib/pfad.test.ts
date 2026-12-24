@@ -36,6 +36,9 @@ describe('Pfadanzeige', () => {
     expect(seitencode({ page: 'artikelliste' }, () => false)).toBe('MM03')
     expect(seitencode({ page: 'kalkulation-bearbeiten', nummer: 1 }, () => false)).toBe('KA03')
     expect(seitencode({ page: 'arbeitsplatz', nummer: '1' }, () => false)).toBe('CR02')
+    // CR02 hat keinen eigenen Anzeige-Code: Derselbe Code heißt dann „anzeigen“.
+    expect(text({ page: 'arbeitsplatz', nummer: '2101' }, () => false)).toBe('Startseite › Ressourcen › Arbeitsplatz anzeigen CR02 › 2101')
+    expect(text({ page: 'arbeitsplatz', nummer: '2101' })).toBe('Startseite › Ressourcen › Arbeitsplatz ändern CR02 › 2101')
   })
 
   it('Ziele: Startseite und Liste, nicht Bereich und aktuelle Seite; Startseite selbst ohne Pfad', () => {

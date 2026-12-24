@@ -62,6 +62,7 @@ import { LaunchpadPage } from './pages/LaunchpadPage'
 import { AnmeldungPage } from './pages/AnmeldungPage'
 import { BenutzerlistePage, BenutzerPage } from './pages/BenutzerPage'
 import { KeineBerechtigungPage } from './pages/KeineBerechtigungPage'
+import { UnbekannteSeitePage } from './pages/UnbekannteSeitePage'
 import { MandantenPage } from './pages/MandantenPage'
 import { ModulePage } from './pages/ModulePage'
 import { DublettenPage } from './pages/DublettenPage'
@@ -482,6 +483,7 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'bedingungen': return <BedingungenPage />
     case 'belegvorlagen': return <BelegvorlagenPage />
     case 'firmendaten': return <FirmendatenPage />
+    case 'unbekannt': return <UnbekannteSeitePage adresse={route.adresse} />
     case 'abmelden':
     case 'launchpad': return <LaunchpadPage ich={ich} onOpen={navigate} />
   }

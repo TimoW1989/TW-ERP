@@ -276,7 +276,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
   const auswahl = einheitenauswahl(stamm, [form.basiseinheit, form.lagereinheit, form.einkaufseinheit, form.verkaufseinheit, ...form.einheiten.map((b) => b.einheit)])
   const aId = a?.id
   const ladeAenderungen = useCallback((signal: AbortSignal) => getArtikelAenderungen(aId ?? '', signal), [aId])
-  const tcode = nurAnzeigen ? 'MM03' : 'MM02'
+  const tcode = nurAnzeigen || !darfAendern ? 'MM03' : 'MM02'
   const titel = a ? `${a.nummer} ${a.bezeichnung}` : `Artikel ${nummer}`
   const neuerIndex = a && mitgebracht?.zu === a.nummer ? (vergleicheMitgebracht(mitgebracht.form, artikelformularAus(a), a.indizes.map((i) => i.index)).index ?? '') : ''
   const lagerzeile = tabelle.find((z) => z.einheit === form.lagereinheit)
@@ -292,7 +292,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
             {a?.zeichnungsindex ? <StatusBadge tone="neutral">{`Index ${indexText(a)}`}</StatusBadge> : null}
           </div>
           <p className="tw-objhead-sub">
-            {nurAnzeigen ? 'Artikel anzeigen' : 'Artikel ändern'} <span className="tw-mono">{tcode}</span>
+            {tcode === 'MM03' ? 'Artikel anzeigen' : 'Artikel ändern'} <span className="tw-mono">{tcode}</span>
             {a ? ` · ${a.vorlageBezeichnung ?? a.formBezeichnung}${a.masskurz ? ` ${a.masskurz}` : ''} · Version ${a.version} · geändert ${formatTag(a.geaendertAm)}` : null}
           </p>
           <div className="tw-objhead-actions tw-objhead-actions-start">

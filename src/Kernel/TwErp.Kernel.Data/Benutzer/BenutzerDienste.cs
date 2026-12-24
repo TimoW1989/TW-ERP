@@ -93,6 +93,7 @@ public static class BenutzerDienste
         services.AddScoped<Benutzerverwaltung>();
         services.AddScoped<Mandantenverwaltung>();
         services.AddSingleton<BerechtigungsCache>();
+        services.AddSingleton<Sitzungsaenderungen>();
         services.AddScoped<IBerechtigungen, Berechtigungen>();
         services.AddScoped<IBenutzerverzeichnis, Benutzerverzeichnis>();
         services.AddEndpunktschutz();
@@ -234,7 +235,7 @@ public static class Sitzung
     private static DateTimeOffset? Zeit(ClaimsPrincipal principal, string claim) =>
         long.TryParse(principal.FindFirst(claim)?.Value, CultureInfo.InvariantCulture, out var s) ? DateTimeOffset.FromUnixTimeSeconds(s) : null;
 
-    /// <summary>Cookie-Ereignis: Höchstdauer 12 h ab Anmeldung, Stempel und Aktiv-Kennzeichen spätestens alle 5 min.</summary>
+    /// <summary>Cookie-Ereignis: Höchstdauer 12 h ab Anmeldung, Stempel und Aktiv-Kennzeichen spätestens alle 5 min, nach einer Änderung am Konto sofort.</summary>
     public static async Task PruefeAsync(CookieValidatePrincipalContext kontext)
     {
         ArgumentNullException.ThrowIfNull(kontext);
@@ -252,12 +253,13 @@ public static class Sitzung
             await AblehnenAsync(kontext);
             return;
         }
-        if (Zeit(principal, TwClaims.Geprueft) is { } geprueft && jetzt - geprueft < optionen.StempelPruefung)
+        var id = principal.FindFirst(TwClaims.Benutzer)?.Value;
+        if (Zeit(principal, TwClaims.Geprueft) is { } geprueft && jetzt - geprueft < optionen.StempelPruefung && !dienste.GetRequiredService<Sitzungsaenderungen>().NeuPruefen(id, geprueft))
         {
             return;
         }
 
-        var benutzer = await dienste.GetRequiredService<UserManager<BenutzerEintrag>>().FindByIdAsync(principal.FindFirst(TwClaims.Benutzer)?.Value ?? "");
+        var benutzer = await dienste.GetRequiredService<UserManager<BenutzerEintrag>>().FindByIdAsync(id ?? "");
         if (benutzer is null || !benutzer.Aktiv || benutzer.SecurityStamp != principal.FindFirst(TwClaims.Stempel)?.Value)
         {
             await AblehnenAsync(kontext);

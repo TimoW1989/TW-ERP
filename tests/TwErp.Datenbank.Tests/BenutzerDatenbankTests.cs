@@ -2,8 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using TwErp.Kernel.Data.Benutzer;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Testhilfen;
 
 namespace TwErp.Datenbank.Tests;
 
@@ -371,6 +373,62 @@ public sealed class BenutzerDatenbankTests(DatenbankFixture db) : IClassFixture<
         Assert.Equal(HttpStatusCode.Unauthorized, (await AnmeldungAsync(db.Anonym(), name, Startpasswort)).StatusCode);
     }
 
+    private sealed class Uhr : TimeProvider
+    {
+        public TimeSpan Vor { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + Vor;
+    }
+
+    /// <summary>Mit dem üblichen Prüfabstand von 5 min (die anderen Tests prüfen bei jeder Anfrage): Eine Änderung am Konto wirkt trotzdem sofort.</summary>
+    [DatenbankFact]
+    public async Task Deaktivieren_und_neues_Startpasswort_beenden_Sitzungen_sofort_und_endgueltig()
+    {
+        var uhr = new Uhr();
+        await using var basis = db.NeuerHost(new() { ["Anmeldung:StempelPruefungSekunden"] = "300" });
+        await using var host = basis.WithWebHostBuilder(h => h.ConfigureServices(s => s.AddSingleton<TimeProvider>(uhr)));
+        using var admin = host.Als(Systemrollen.Administrator);
+        var rollen = await RollenAsync();
+        async Task<HttpClient> Sitzung(string name, string passwort)
+        {
+            var c = host.CreateClient();
+            c.DefaultRequestHeaders.Add(BenutzerDienste.CsrfKopf, "1");
+            using var antwort = await AnmeldungAsync(c, name, passwort);
+            Assert.True(antwort.StatusCode == HttpStatusCode.OK, await antwort.Content.ReadAsStringAsync());
+            // Die Anmeldung liegt nach dem Start und vor der Änderung: Allein der Prüfabstand ließe die Sitzung weiterlaufen.
+            uhr.Vor += TimeSpan.FromSeconds(20);
+            Assert.Equal(HttpStatusCode.OK, (await c.GetAsync(U("/api/system/ich"))).StatusCode);
+            return c;
+        }
+        async Task<int> Aktiv(JsonElement b, int version, bool aktiv)
+        {
+            using var antwort = await admin.PutAsJsonAsync(U($"/api/system/benutzer/{b.GetProperty("id").GetGuid()}"), new
+            { name = "Sitzung", aktiv, mandanten = new[] { new { nummer = "900", rollen = new[] { rollen[Systemrollen.Vertrieb] } } }, version });
+            Assert.True(antwort.StatusCode == HttpStatusCode.OK, await antwort.Content.ReadAsStringAsync());
+            return (await Json(antwort)).GetProperty("version").GetInt32();
+        }
+
+        host.Services.GetRequiredService<Sitzungsaenderungen>();
+        uhr.Vor += TimeSpan.FromSeconds(20);
+
+        // Deaktiviert und gleich wieder aktiv, ohne Anfrage dazwischen: Die alte Sitzung bleibt trotzdem beendet, eine neue Anmeldung geht.
+        var (kurz, start) = (Name("kurz"), Name("start"));
+        var a = await BenutzerAsync(kurz, Systemrollen.Vertrieb);
+        using var alt = await Sitzung(kurz, Startpasswort);
+        await Aktiv(a, await Aktiv(a, a.GetProperty("version").GetInt32(), false), true);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await alt.GetAsync(U("/api/system/ich"))).StatusCode);
+        using var neu = await Sitzung(kurz, Startpasswort);
+
+        // Neues Startpasswort: bestehende Sitzungen enden mit der nächsten Anfrage.
+        var b = await BenutzerAsync(start, Systemrollen.Vertrieb);
+        using var vorher = await Sitzung(start, Startpasswort);
+        using (var gesetzt = await admin.PostAsJsonAsync(U($"/api/system/benutzer/{b.GetProperty("id").GetGuid()}/passwort"), new { passwort = "Neues-Startwort-2027" }))
+        {
+            Assert.Equal(HttpStatusCode.OK, gesetzt.StatusCode);
+        }
+        Assert.Equal(HttpStatusCode.Unauthorized, (await vorher.GetAsync(U("/api/system/ich"))).StatusCode);
+    }
+
     [DatenbankFact]
     public async Task Letzter_Administrator_und_letzter_Systemverwalter_sind_geschuetzt()
     {
@@ -633,7 +691,9 @@ public sealed class EinrichtungDatenbankTests(DatenbankFixture db) : IClassFixtu
             Assert.Contains(ich.RootElement.GetProperty("berechtigungen").EnumerateArray(), b => b.GetString() == "system.demo.zuruecksetzen");
         }
         Assert.False(File.Exists(db.Einrichtungsdatei));
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(U("/api/system/benutzer"))).StatusCode);
+        var benutzer = await client.GetFromJsonAsync<JsonElement>(U("/api/system/benutzer"));
+        // Die Einrichtung meldet an: SU01 zeigt das als letzte Anmeldung.
+        Assert.Equal(JsonValueKind.String, benutzer.EnumerateArray().Single(b => b.GetProperty("anmeldename").GetString() == "chef").GetProperty("letzteAnmeldung").ValueKind);
         using (var nochmal = await db.Anonym().PostAsJsonAsync(U("/api/system/einrichtung"), new { code, anmeldename = "chef2", name = "Chef", passwort = "Erste-Einrichtung-2027" }))
         {
             Assert.Equal(HttpStatusCode.Conflict, nochmal.StatusCode);

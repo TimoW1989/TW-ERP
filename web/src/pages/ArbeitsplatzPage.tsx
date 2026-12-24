@@ -106,12 +106,14 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
   const saetze = darf('ressourcen.saetze.sehen')
   const nurLesen = !darf(nummer !== null ? 'ressourcen.arbeitsplatz.aendern' : 'ressourcen.arbeitsplatz.anlegen')
   const darfAnlegen = darf('ressourcen.arbeitsplatz.anlegen')
+  // Die Listen braucht nur, wer auswählt. Ohne das Recht darauf genügen die Namen, die am Arbeitsplatz stehen.
+  const stammdaten = darf('ressourcen.stammdaten.sehen')
   const [ap, setAp] = useState<Arbeitsplatz | null>(null)
   const { form, setForm, laden, vorbelegen, geaendert } = useFormular<ArbeitsplatzFormular>(() => leeresFormular())
   const [feldfehler, setFeldfehler] = useState<Feldfehler>({})
   const [meldung, setMeldung] = useState<Meldung | null>(null)
-  const [gruppen, setGruppen] = useState<Arbeitsplatzgruppe[]>([])
-  const [modelle, setModelle] = useState<Schichtmodell[]>([])
+  const [gruppenliste, setGruppen] = useState<Arbeitsplatzgruppe[]>([])
+  const [modellliste, setModelle] = useState<Schichtmodell[]>([])
   const [technologien, setTechnologien] = useState<Technologie[]>([])
   const [kapazitaet, setKapazitaet] = useState<{ schluessel: string; daten: Kapazitaet } | null>(null)
   const { form: energie, setForm: setEnergie, laden: ladeEnergie, geaendert: energieGeaendert } = useFormular<EnergiebedarfZeile[]>(() => [])
@@ -142,7 +144,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
 
   useEffect(() => {
     const ctrl = new AbortController()
-    Promise.all([getGruppen(ctrl.signal), getSchichtmodelle(ctrl.signal), getTechnologien(ctrl.signal)]).then(
+    Promise.all([stammdaten ? getGruppen(ctrl.signal) : [], stammdaten ? getSchichtmodelle(ctrl.signal) : [], getTechnologien(ctrl.signal)]).then(
       ([g, m, t]) => {
         setGruppen(g)
         setTechnologien(t)
@@ -154,7 +156,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
       },
     )
     return () => ctrl.abort()
-  }, [vorbelegen])
+  }, [stammdaten, vorbelegen])
 
   // Arbeitsplatz laden (Ändern) bzw. Vorlage übernehmen (Anlegen). Nach dem Anlegen wechselt nur die Adresse.
   useEffect(() => {
@@ -289,6 +291,8 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
   const apId = ap?.id
   const ladeAenderungen = useCallback((signal: AbortSignal) => getArbeitsplatzAenderungen(apId ?? '', signal), [apId])
   const satz = gesamtsatz(form)
+  const gruppen = useMemo(() => (stammdaten || !ap ? gruppenliste : [{ id: ap.gruppeId, nummer: ap.gruppeNummer, bezeichnung: ap.gruppeBezeichnung, technologie: ap.technologienAusGruppe ? (ap.technologien[0] ?? null) : null }]), [stammdaten, ap, gruppenliste])
+  const modelle = useMemo(() => (stammdaten || !ap ? modellliste : [{ id: ap.schichtmodellId, name: ap.schichtmodellName, schichten: null }]), [stammdaten, ap, modellliste])
   const gruppentechnologie = gruppen.find((g) => g.id === form.gruppeId)?.technologie ?? null
   const haupttechnologie = form.technologien[0] ?? ''
   const wirksam = form.technologien.length > 0 ? form.technologien : gruppentechnologie ? [gruppentechnologie] : []
@@ -311,7 +315,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
             {ap ? <ArbeitsplatzStatus gesperrt={ap.gesperrt} /> : neu ? <StatusBadge tone="information">Neu</StatusBadge> : null}
           </div>
           <p className="tw-objhead-sub">
-            {neu ? 'Arbeitsplatz anlegen' : 'Arbeitsplatz ändern'} <span className="tw-mono">{neu ? 'CR01' : 'CR02'}</span>
+            {neu ? 'Arbeitsplatz anlegen' : nurLesen ? 'Arbeitsplatz anzeigen' : 'Arbeitsplatz ändern'} <span className="tw-mono">{neu ? 'CR01' : 'CR02'}</span>
             {ap ? ` · Gruppe ${ap.gruppeBezeichnung} · Version ${ap.version} · geändert ${formatTag(ap.geaendertAm)}` : null}
           </p>
           <div className="tw-objhead-actions tw-objhead-actions-start">
@@ -429,14 +433,16 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
                 <Field {...f('nutzungsgradProzent')} label="Nutzungsgrad" unit="%" number required hint="Produktiver Anteil der Schichtzeit, 1 bis 100">
                   <input id="ap-nutzungsgradProzent" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.nutzungsgradProzent} onChange={setze('nutzungsgradProzent')} {...fieldAria('ap-nutzungsgradProzent', feldfehler.nutzungsgradProzent, 'hint')} />
                 </Field>
-                <Field {...f('schichtmodellId')} label="Schichtmodell" required wide hint={modell ? describeSchichtmodell(modell) : null}>
+                <Field {...f('schichtmodellId')} label="Schichtmodell" required wide hint={modell?.schichten ? describeSchichtmodell(modell) : null}>
                   <Auswahlliste id="ap-schichtmodellId" value={form.schichtmodellId} aria-required="true" onChange={setze('schichtmodellId')} placeholder="Schichtmodell wählen …"
-                    eintraege={modelle.map((m) => ({ wert: m.id, text: m.name }))} {...fieldAria('ap-schichtmodellId', feldfehler.schichtmodellId, modell ? 'hint' : null)} />
+                    eintraege={modelle.map((m) => ({ wert: m.id, text: m.name }))} {...fieldAria('ap-schichtmodellId', feldfehler.schichtmodellId, modell?.schichten ? 'hint' : null)} />
                 </Field>
               </div>
-              <p className="tw-caption tw-card-note">
-                Fehlt eine Gruppe oder ein Schichtmodell? <a className="tw-link" href={hrefFor({ page: 'schichtmodelle' })}>Gruppen und Schichtmodelle pflegen (OP4A)</a>
-              </p>
+              {stammdaten ? (
+                <p className="tw-caption tw-card-note">
+                  Fehlt eine Gruppe oder ein Schichtmodell? <a className="tw-link" href={hrefFor({ page: 'schichtmodelle' })}>Gruppen und Schichtmodelle pflegen (OP4A)</a>
+                </p>
+              ) : null}
             </Card>
 
             <Card title="Maschinendaten" id="card-maschine">

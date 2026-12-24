@@ -77,6 +77,7 @@ public sealed class Benutzerverwaltung(
     IMandantKontext aktiv,
     Berechtigungskatalog katalog,
     BerechtigungsCache cache,
+    Sitzungsaenderungen sitzungen,
     TimeProvider zeit)
 {
     private const string Was = "Benutzer";
@@ -202,7 +203,7 @@ public sealed class Benutzerverwaltung(
 
         if (eintrag.Aktiv && !e.Aktiv)
         {
-            eintrag.SecurityStamp = Guid.NewGuid().ToString("N"); // laufende Sitzungen enden bei der nächsten Stempelprüfung
+            eintrag.SecurityStamp = Guid.NewGuid().ToString("N"); // beendet laufende Sitzungen endgültig, auch wenn das Konto gleich wieder aktiv wird
         }
         eintrag.Name = e.Name!.Trim();
         eintrag.Email = Leer(e.Email);
@@ -226,6 +227,7 @@ public sealed class Benutzerverwaltung(
         eintrag.Version++;
         var ergebnis = await benutzer.UpdateAsync(eintrag);
         cache.Leeren();
+        sitzungen.Melde(id);
         if (!ergebnis.Succeeded)
         {
             return ergebnis.Errors.Any(x => x.Code == nameof(IdentityErrorDescriber.ConcurrencyFailure))
@@ -260,6 +262,7 @@ public sealed class Benutzerverwaltung(
         }
         await benutzer.DeleteAsync(eintrag);
         cache.Leeren();
+        sitzungen.Melde(id);
         return Results.NoContent();
     }
 
@@ -290,6 +293,7 @@ public sealed class Benutzerverwaltung(
         await benutzer.UpdateAsync(eintrag);
         await EreignisAsync("Passwort gesetzt", eintrag, ct);
         cache.Leeren();
+        sitzungen.Melde(id);
         return Results.Ok(Antwort(eintrag));
     }
 
