@@ -6,42 +6,50 @@ import type { Zuschnittvorgaben } from './zuschnittvorgaben'
 export type Nutzung = 'Zuschnitt' | 'Fertigteil'
 
 /** Format einer verfügbaren Pressform; der Dickenbereich der Presse gilt für die Plattendicke und fehlt, solange er nicht gepflegt ist. */
-export interface Pressformat { form: string; bezeichnung: string; laengeMm: number; breiteMm: number; presse: string; dickeVonMm: number | null; dickeBisMm: number | null }
-export interface Saege { nummer: string; bezeichnung: string; gepflegt: boolean }
+export interface Pressformat { form: string; bezeichnung: string; laengeMm: number; breiteMm: number; presse: string; dickeVonMm: number | null; dickeBisMm: number | null; besaeumrandMm: number }
+export interface Saege { nummer: string; bezeichnung: string; gepflegt: boolean; grenzen?: { klemmrandMm: number | null } }
 export interface Verschnittstamm { vorgaben: Zuschnittvorgaben; werkstoffe: { nummer: string; bezeichnung: string }[]; saegen: Saege[]; pressformate: Pressformat[] }
-export interface Plattenangebot { artikel: string; bezeichnung: string; sorte: string | null; farbe: string | null; oberflaeche: string | null; dickeMm: number; laengeMm: number; breiteMm: number }
+export interface Plattenangebot { artikel: string; bezeichnung: string; sorte: string | null; farbe: string | null; oberflaeche: string | null; dickeMm: number; laengeMm: number; breiteMm: number; einordnung?: string | null }
 
-export interface Planteil { nr: number; kennung: string; x: number; y: number; laenge: number; breite: number; gedreht: boolean }
+export interface Planteil { nr: number; kennung: string; x: number; y: number; laenge: number; breite: number; gedreht: boolean; lager: boolean }
 export interface Planrest { nr: number; x: number; y: number; laenge: number; breite: number; verwertbar: boolean }
-export interface Planschnitt { nr: number; stufe: number; art: 'Besaeumen' | 'Quer' | 'Laengs'; stueck: string; anschlagMm: number; laengeMm: number; ergebnis: string; x: number; y: number }
-interface Flaechen { einsatz: number; teile: number; reste: number; abfall: number; fugen: number }
+export interface Planschnitt { nr: number; stufe: number; art: 'Besaeumen' | 'Quer' | 'Laengs'; stueck: string; anschlagMm: number; laengeMm: number; ergebnis: string; x: number; y: number; haltMm: number; klemmseite: Klemmseite; hinten: string | null }
+export type Klemmseite = 'Rechts' | 'Unten' | 'Links' | 'Oben'
+/** Fläche unter dem Spanner: bei Querschnitten am rechten, bei Längsschnitten am unteren Ende des Stücks. */
+export interface Planklemmung { stufe: number; stueck: string; art: 'Quer' | 'Laengs'; x: number; y: number; laenge: number; breite: number }
+/** mm²; Teile + Lager + Reste + Abfall = Einsatz, der Rand steckt im Abfall. */
+export interface Flaechen { einsatz: number; teile: number; lager: number; reste: number; abfall: number; fugen: number; rand: number }
 export interface Plattenplan {
   name: string; anzahl: number; teile: Planteil[]; reste: Planrest[]; schnitte: Planschnitt[]; flaechen: Flaechen
-  schnittstufen: number; anschlagwechsel: number; luftLaengeMm: number; luftBreiteMm: number
+  schnittstufen: number; anschlagwechsel: number; luftLaengeMm: number; luftBreiteMm: number; klemmungen: Planklemmung[]
 }
 export interface Verschnittergebnis {
   hindernis: string | null; plaene: Plattenplan[]; platten: number; mindestplatten: number; bestmoeglich: boolean; fehlmenge: number; schnitte: number; flaechen: Flaechen
-  jePlatte: { hoechstens: number; gerade: number; gedreht: number; bewiesen: boolean } | null
+  jePlatte: { hoechstens: number; gerade: number; gedreht: number; bewiesen: boolean; ohneSpanner: number | null } | null
 }
 export interface Zuschnittweg {
   name: string; vonHand: boolean; laengeMm: number; breiteMm: number; besaeumrandMm: number; anzahl: number | null; artikel: Plattenangebot[]; empfohlen: boolean
   ergebnis: Verschnittergebnis; ausbeuteProzent: number; abfallProzent: number
-  /** Abfall ÷ Fläche der Zuschnitte auf zwei Stellen; verwertbare Reste zählen nicht. So geht er in die Kalkulation. */
+  /** Abfall ÷ Fläche der Zuschnitte und Lagerplatten auf zwei Stellen: jede trägt ihren Teil; verwertbare Reste zählen nicht. So geht er in die Kalkulation. */
   verschnittProzent: number
-  plattenmasseKg: number | null; meldungen: string[]
+  plattenmasseKg: number | null; meldungen: string[]; pressplatte: boolean; lagerProzent: number; lager: Lagerzugang[]
 }
+/** Aus dem freien Platz der Pressplatten fürs Lager mitgefertigt. */
+export interface Lagerzugang { artikel: string; bezeichnung: string; laengeMm: number; breiteMm: number; dickeMm: number; anzahl: number; kg: number | null }
 export interface Rohzuschnitt { zeile: number; laengeMm: number; breiteMm: number; stueck: number; drehen: boolean; anordnung: string | null; ueberzaehlig: number }
 export interface Zuschnittplan {
   plattendickeMm: number; dickenwahl: string; hobeln: { zugabeMm: number; jeSeiteMm: number; durchgaengeJeSeite: number; spanMm: number; spanRichtwert: boolean } | null
   fugeMm: number; fugenherkunft: 'Staffel' | 'FesteFuge' | 'VonHand'; zuschnitte: Rohzuschnitt[]; wege: Zuschnittweg[]; hinweise: string[]
+  klemmrand: { mm: number; herkunft: 'Saege' | 'Vorgabe' | 'VonHand'; vorgabeMm: number }; lagerformate: Plattenangebot[]
 }
 
 export interface Zuschnittanforderung {
   nutzung: Nutzung; werkstoff: string | null; sorte: string | null; farbe: string | null; dickeMm: number | null
   zeilen: { laengeMm: number | null; breiteMm: number | null; menge: number | null; drehen: boolean; teileJeZuschnitt: number | null }[]
   hobeln: boolean; plattendickeMm: number | null; fugeMm: number | null; saege: string | null
-  formate: { laengeMm: number | null; breiteMm: number | null; besaeumrandMm: number | null; anzahl: number | null }[]
-  aufmassMm: number | null; teileabstandMm: number | null
+  formate: { laengeMm: number | null; breiteMm: number | null; besaeumrandMm: number | null; anzahl: number | null; pressplatte: boolean }[]
+  aufmassMm: number | null; teileabstandMm: number | null; einordnung: string | null; klemmrandMm: number | null
+  auffuellen: boolean; lagergrenzen: { artikel: string; hoechstens: number | null }[]
 }
 
 const V = '/api/kalkulation/verschnitt'
@@ -50,18 +58,21 @@ export const getPlatten = (werkstoff: string, signal?: AbortSignal) => anfrage<P
 export const berechneVerschnitt = (a: Zuschnittanforderung, signal?: AbortSignal) => anfrage<Zuschnittplan>('POST', `${V}/berechnen`, a, signal)
 
 export interface Zeilenformular { key: number; laenge: string; breite: string; menge: string; teile: string; drehen: boolean }
-export interface Formatformular { key: number; laenge: string; breite: string; rand: string; anzahl: string }
+export interface Formatformular { key: number; laenge: string; breite: string; rand: string; anzahl: string; pressplatte: boolean }
+/** Abweichung je Lagerplatte beim Auffüllen; was hier fehlt, ist ohne Grenze dabei. */
+export interface Lagerwahl { an: boolean; hoechstens: string }
 export interface Verschnittformular {
   nutzung: Nutzung; werkstoff: string; sorte: string; farbe: string; dicke: string; hobeln: boolean; plattendicke: string; fuge: string; saege: string
   aufmass: string; abstand: string; zeilen: Zeilenformular[]; formate: Formatformular[]
+  einordnung: string; klemmrand: string; auffuellen: boolean; lagerwahl: Readonly<Record<string, Lagerwahl>>
 }
 
 /** Schlüssel für neue Zeilen; nur innerhalb der Seite eindeutig. */
 export const naechsterSchluessel = (zeilen: readonly { key: number }[]) => Math.max(0, ...zeilen.map((z) => z.key)) + 1
 export const leereZeile = (key: number, drehen = true): Zeilenformular => ({ key, laenge: '', breite: '', menge: '', teile: '', drehen })
-export const leeresFormat = (key: number): Formatformular => ({ key, laenge: '', breite: '', rand: '', anzahl: '' })
-/** Zeile „Eigene Formate“ aus einer Pressform. */
-export const formatAusPresse = (key: number, p: Pressformat): Formatformular => ({ ...leeresFormat(key), laenge: feldwert(p.laengeMm), breite: feldwert(p.breiteMm) })
+export const leeresFormat = (key: number): Formatformular => ({ key, laenge: '', breite: '', rand: '', anzahl: '', pressplatte: false })
+/** Zeile „Eigene Formate“ aus einer Pressform, mit ihrem Besäumrand. */
+export const formatAusPresse = (key: number, p: Pressformat): Formatformular => ({ ...leeresFormat(key), laenge: feldwert(p.laengeMm), breite: feldwert(p.breiteMm), rand: feldwert(p.besaeumrandMm), pressplatte: true })
 export const pressformatText = (p: Pressformat) => `${masstext(p.laengeMm, p.breiteMm)} mm · ${p.presse}${p.dickeVonMm === null || p.dickeBisMm === null ? '' : `, ${feldwert(p.dickeVonMm)} bis ${feldwert(p.dickeBisMm)} mm dick`}`
 
 /** Formate, die nur auf Pressen passen, die diese Plattendicke nicht können: „12250 × 2080 mm: Die Presse … geht nur von 10 bis 100 mm.“ */
@@ -74,6 +85,7 @@ export function pressformatHinweise(formate: readonly Formatformular[], pressfor
 }
 export const leeresFormular = (): Verschnittformular => ({
   nutzung: 'Zuschnitt', werkstoff: '', sorte: '', farbe: '', dicke: '', hobeln: false, plattendicke: '', fuge: '', saege: '', aufmass: '', abstand: '', zeilen: [leereZeile(1)], formate: [],
+  einordnung: '', klemmrand: '', auffuellen: true, lagerwahl: {},
 })
 
 /**
@@ -108,10 +120,16 @@ export function anforderungAus(f: Verschnittformular, vorgaben?: Pick<Zuschnittv
     saege: f.saege || null,
     formate: formate.map(({ z, i }) => ({
       laengeMm: zahl(z.laenge, `formate[${i}].laengeMm`, true), breiteMm: zahl(z.breite, `formate[${i}].breiteMm`, true),
-      besaeumrandMm: zahl(z.rand, `formate[${i}].besaeumrandMm`), anzahl: zahl(z.anzahl, `formate[${i}].anzahl`, false, true),
+      besaeumrandMm: zahl(z.rand, `formate[${i}].besaeumrandMm`), anzahl: zahl(z.anzahl, `formate[${i}].anzahl`, false, true), pressplatte: z.pressplatte,
     })),
     aufmassMm: fertigteil ? zahl(f.aufmass, 'aufmassMm') : null,
     teileabstandMm: fertigteil ? zahl(f.abstand, 'teileabstandMm') : null,
+    einordnung: f.einordnung || null,
+    klemmrandMm: zahl(f.klemmrand, 'klemmrandMm'),
+    // Nur Pressplatten werden aufgefüllt; ohne sie bleibt die Anfrage gleich und wird nicht neu gerechnet.
+    auffuellen: f.auffuellen && formate.some(({ z }) => z.pressplatte),
+    lagergrenzen: !f.auffuellen || !formate.some(({ z }) => z.pressplatte) ? [] : Object.entries(f.lagerwahl)
+      .map(([artikel, w]) => ({ artikel, hoechstens: w.an ? zahl(w.hoechstens, `lagergrenzen.${artikel}`, false, true) : 0 })).filter((g) => g.hoechstens !== null),
   }
   if (zeilen.length === 0 || (!f.werkstoff && formate.length === 0)) fehlt = true
   // Ohne Vorgabe in OMB2 fehlen diese Angaben erst, wenn sonst alles dasteht; vorher wäre die Meldung nur im Weg.
@@ -175,10 +193,48 @@ export function restgruppen(p: Plattenplan): { mass: string; anzahl: number; ver
   return [...gruppen.values()].sort((a, b) => Number(b.verwertbar) - Number(a.verwertbar) || b.flaeche - a.flaeche).map(({ mass, anzahl, verwertbar }) => ({ mass, anzahl, verwertbar }))
 }
 
+/** „nutzbar 6.110 × 2.050 mm (Besäumrand 15 mm je Seite)“; null ohne Besäumen. */
+export const nutzbarText = (w: Pick<Zuschnittweg, 'laengeMm' | 'breiteMm' | 'besaeumrandMm'>) => (w.besaeumrandMm > 0 ? `nutzbar ${masstext(w.laengeMm - 2 * w.besaeumrandMm, w.breiteMm - 2 * w.besaeumrandMm)} mm (Besäumrand ${feldwert(w.besaeumrandMm)} mm je Seite)` : null)
+
+export const KLEMMHERKUNFT: Readonly<Record<Zuschnittplan['klemmrand']['herkunft'], string>> = { Saege: 'von der Säge', Vorgabe: 'Vorgabe aus OMB2', VonHand: 'von Hand' }
+const KLEMMSEITE: Readonly<Record<Klemmseite, string>> = { Rechts: 'rechts', Unten: 'unten', Links: 'links', Oben: 'oben' }
+export const spannerText = (s: Planschnitt) => `${feldwert(s.haltMm)} ${KLEMMSEITE[s.klemmseite]}`
+const quer = (k: Klemmseite) => k === 'Rechts' || k === 'Links'
+/** Was vor diesem Schnitt mit dem Stück geschieht: Der Spanner greift immer am Ende, also zeigt die Klemmseite, ob gedreht oder gewendet wird. */
+export function vorherText(s: Planschnitt, davor: Planschnitt | undefined): string {
+  if (!davor || davor.klemmseite === s.klemmseite) return ''
+  return quer(davor.klemmseite) === quer(s.klemmseite) ? 'wenden' : 'um 90° drehen'
+}
+export const ergibtText = (s: Planschnitt) => (s.hinten ? `${s.ergebnis} und ${s.hinten}` : s.ergebnis)
+
+/** Je Schnittstufe ein Satz, wo der Spanner greift: „Stufe 1: rechts“. */
+export function klemmstufen(p: Plattenplan): string[] {
+  const stufen = new Map(p.klemmungen.map((k) => [k.stufe, k.art === 'Quer' ? 'rechts' : 'unten']))
+  return [...stufen].sort(([a], [b]) => a - b).map(([stufe, seite]) => `Stufe ${stufe}: ${seite}`)
+}
+
+/** Wohin die eingesetzte Fläche geht; Lagerplatten sind kein Verschnitt. */
+export function flaechenzeilen(f: Flaechen): { name: string; mm2: number }[] {
+  return [
+    { name: 'Zuschnitte', mm2: f.teile }, { name: 'Lagerplatten', mm2: f.lager }, { name: 'Rest, verwertbar', mm2: f.reste }, { name: 'Abfall ohne Besäumrand', mm2: f.abfall - f.rand }, { name: 'Besäumrand', mm2: f.rand },
+  ]
+}
+
+/** Lagerplatten je Artikel auf dieser Platte. */
+export function lagergruppen(p: Plattenplan): { artikel: string; anzahl: number; mass: string }[] {
+  const gruppen = new Map<string, { artikel: string; anzahl: number; mass: string }>()
+  for (const t of p.teile.filter((x) => x.lager)) {
+    const g = gruppen.get(t.kennung)
+    if (g) g.anzahl++
+    else gruppen.set(t.kennung, { artikel: t.kennung, anzahl: 1, mass: masstext(Math.max(t.laenge, t.breite), Math.min(t.laenge, t.breite)) })
+  }
+  return [...gruppen.values()]
+}
+
 /** Teile je Eingabezeile auf dieser Platte. */
 export function teilegruppen(p: Plattenplan): { zeile: string; anzahl: number }[] {
   const zahl = new Map<string, number>()
-  for (const t of p.teile) zahl.set(t.kennung, (zahl.get(t.kennung) ?? 0) + 1)
+  for (const t of p.teile.filter((x) => !x.lager)) zahl.set(t.kennung, (zahl.get(t.kennung) ?? 0) + 1)
   return [...zahl].map(([zeile, anzahl]) => ({ zeile, anzahl })).sort((a, b) => Number(a.zeile) - Number(b.zeile))
 }
 
@@ -209,6 +265,6 @@ export function uebernahmeAus(a: Zuschnittanforderung, plan: Zuschnittplan, weg:
     werkstoff: a.werkstoff, laengeMm: roh.laengeMm, breiteMm: roh.breiteMm, plattendickeMm: plan.plattendickeMm,
     endstaerkeMm: a.dickeMm !== null && a.dickeMm < plan.plattendickeMm ? a.dickeMm : null,
     teileJeZuschnitt: zeile.teileJeZuschnitt ?? 1, verschnittProzent: weg.verschnittProzent, menge: zeile.menge ?? 0, artikel: weg.artikel,
-    nachweis: `Verschnittplan ${tag}: ${roh.stueck === 1 ? 'ein Zuschnitt' : `${formatNumber(roh.stueck, 0)} Zuschnitte`} aus ${ergebnis.platten === 1 ? 'einer Platte' : `${formatNumber(ergebnis.platten, 0)} Platten`} ${weg.name} mm`,
+    nachweis: `Verschnittplan ${tag}: ${roh.stueck === 1 ? 'ein Zuschnitt' : `${formatNumber(roh.stueck, 0)} Zuschnitte`} aus ${ergebnis.platten === 1 ? 'einer Platte' : `${formatNumber(ergebnis.platten, 0)} Platten`} ${weg.name} mm${weg.lager.length > 0 ? `, dazu ${formatNumber(weg.lager.reduce((n, l) => n + l.anzahl, 0), 0)} Lagerplatten fürs Lager; Abfall nach Fläche geteilt` : ''}`,
   }
 }

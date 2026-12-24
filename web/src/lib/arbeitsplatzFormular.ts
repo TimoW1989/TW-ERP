@@ -31,6 +31,7 @@ export interface ArbeitsplatzFormular {
   saegeTeilMinMm: string
   saegeSchnittstufen: string
   saegePlattenmasseKg: string
+  saegeKlemmrandMm: string
   hobelSpanMm: string
   /** Plattenpresse: Etagen und Bereich der Rohdicke; leer = nicht gepflegt. */
   pressEtagen: string
@@ -54,7 +55,7 @@ export const vorgabefelder = ['verteilzeitProzent', 'grundruestzeitMin', 'ruestz
 /** Arbeitsraumfelder (ganze Zahlen), gleiche Namen in Formular und API. */
 export const arbeitsraumfelder = ['vorschubMaxMmMin', 'verfahrwegXMm', 'verfahrwegYMm', 'verfahrwegZMm', 'vakuumLaengeMm', 'vakuumBreiteMm'] as const
 /** Grenzen der Plattensäge (ganze Zahlen), gleiche Namen in Formular und API. */
-export const saegefelder = ['saegeSchnittlaengeMm', 'saegeSchnitthoeheMm', 'saegeAnschlagMm', 'saegeTeilMinMm', 'saegeSchnittstufen', 'saegePlattenmasseKg'] as const
+export const saegefelder = ['saegeSchnittlaengeMm', 'saegeSchnitthoeheMm', 'saegeAnschlagMm', 'saegeTeilMinMm', 'saegeSchnittstufen', 'saegePlattenmasseKg', 'saegeKlemmrandMm'] as const
 type Arbeitsraumfeld = (typeof arbeitsraumfelder)[number] | (typeof saegefelder)[number] | 'pressEtagen'
 /** Alle Felder für ganze Zahlen, die leer bleiben dürfen. */
 const ganzeFelder: readonly Arbeitsraumfeld[] = [...arbeitsraumfelder, ...saegefelder, 'pressEtagen']
@@ -71,6 +72,7 @@ const ARBEITSRAUM_NAME: Readonly<Record<Arbeitsraumfeld, string>> = {
   saegeTeilMinMm: 'Das schmalste Teil',
   saegeSchnittstufen: 'Die Zahl der Schnittstufen',
   saegePlattenmasseKg: 'Die schwerste Platte',
+  saegeKlemmrandMm: 'Der Klemmrand',
   pressEtagen: 'Die Zahl der Etagen',
 }
 type Vorgabefeld = (typeof vorgabefelder)[number]
@@ -107,6 +109,7 @@ export function leeresFormular(schichtmodellId = ''): ArbeitsplatzFormular {
     saegeTeilMinMm: '',
     saegeSchnittstufen: '',
     saegePlattenmasseKg: '',
+    saegeKlemmrandMm: '',
     hobelSpanMm: '',
     pressEtagen: '',
     pressDickeVonMm: '',

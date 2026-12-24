@@ -6,13 +6,13 @@ import { mitRechten } from '../testdaten/ich'
 import { VerschnittPage } from './VerschnittPage'
 
 const json = (inhalt: unknown) => Promise.resolve(new Response(JSON.stringify(inhalt), { headers: { 'Content-Type': 'application/json' } }))
-const FLAECHEN = { einsatz: 1000, teile: 900, reste: 50, abfall: 50, fugen: 0 }
+const FLAECHEN = { einsatz: 1000, teile: 900, lager: 0, reste: 50, abfall: 50, fugen: 0, rand: 0 }
 const weg = (name: string, ...oberflaechen: string[]) => ({
-  name, vonHand: false, laengeMm: 2050, breiteMm: 1020, besaeumrandMm: 0, anzahl: null, empfohlen: name === '2.050 × 1.020', ausbeuteProzent: 90, abfallProzent: 5, verschnittProzent: 5.5, plattenmasseKg: null, meldungen: [],
+  name, vonHand: false, laengeMm: 2050, breiteMm: 1020, besaeumrandMm: 0, anzahl: null, empfohlen: name === '2.050 × 1.020', ausbeuteProzent: 90, abfallProzent: 5, verschnittProzent: 5.5, plattenmasseKg: null, meldungen: [], pressplatte: false, lagerProzent: 0, lager: [],
   artikel: oberflaechen.map((oberflaeche, i) => ({ artikel: `2000000${i}`, bezeichnung: 'Platte', sorte: 'REIN', farbe: 'natur', oberflaeche, dickeMm: 20, laengeMm: 2050, breiteMm: 1020 })),
   ergebnis: { hindernis: null, plaene: [], platten: 1, mindestplatten: 1, bestmoeglich: true, fehlmenge: 0, schnitte: 4, flaechen: FLAECHEN, jePlatte: null },
 })
-const PLAN = { plattendickeMm: 20, dickenwahl: 'Platte in Endstärke', hobeln: null, fugeMm: 4, fugenherkunft: 'Staffel', zuschnitte: [], hinweise: [], wege: [weg('2.050 × 1.020', 'Pressblank', 'Gehobelt'), weg('3.050 × 1.250', 'Pressblank')] }
+const PLAN = { plattendickeMm: 20, dickenwahl: 'Platte in Endstärke', hobeln: null, fugeMm: 4, fugenherkunft: 'Staffel', zuschnitte: [], hinweise: [], klemmrand: { mm: 150, herkunft: 'Vorgabe', vorgabeMm: 150 }, lagerformate: [], wege: [weg('2.050 × 1.020', 'Pressblank', 'Gehobelt'), weg('3.050 × 1.250', 'Pressblank')] }
 let angelegt: { positionen: { oberflaeche: string | null }[] }[] = []
 
 beforeAll(() => {

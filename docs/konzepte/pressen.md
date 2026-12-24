@@ -14,7 +14,9 @@ Rechenformel gibt es die Pflegetabelle **„Presszeiten“**: Heizen, Halten und
 dazu Vorbereitungs- und Entnahmezeit. Die Zyklusformel in Abschnitt 4 und das Paket P2 in seiner alten Form entfallen; Gewicht, Besäumen
 und Maße bleiben.
 
-**Gebaut (24.12.2026):** P1 ohne Rand, Rahmenhöhe, Formen je Etage, Presskraft und Temperatur, dazu die Presszeiten aus P2 ohne Zeitvorschlag im Arbeitsgang (v2026.12.25); Annahmen und Offenes im [Backlog](../BACKLOG.md).
+**Gebaut (24.12.2026):** P1 ohne Rahmenhöhe, Formen je Etage, Presskraft und Temperatur, dazu die Presszeiten aus P2 ohne Zeitvorschlag im Arbeitsgang (v2026.12.25); Annahmen und Offenes im [Backlog](../BACKLOG.md).
+Dazu der Besäumrand je Seite an der Pressform (leer = Vorgabe aus `OMB2`, Auslieferung 15 mm als Annahme) und das Auffüllen mit Lagerplatten in KA31
+([Verschnittplan](verschnittplan.md), Abschnitt 2.7). Die Beispielformen messen 12250, 6140 und 4140 × 2080 mm vor dem Besäumen.
 
 Welche Pressen und Formen der Betrieb haben wird, ist offen. Alle Formate, Dicken, Zeiten und Zugaben sind **pflegbare Angaben**;
 Zahlen in diesem Dokument sind Beispielwerte oder ausdrücklich als Annahme gekennzeichnet.
@@ -67,8 +69,8 @@ System prüft beim Pressauftrag, dass es in eine Form passt, kopiert das Format 
 „Pressung“ hängt an ihm und trägt das Rohmaß (bestehende Regel: Chargenmaß geht vor Artikelformat). Lagerplatten anderer Formate,
 Zuschnitte und Reste entstehen als Kind-Chargen durch Teilung.
 
-**Marktübliche Größenordnungen** als Auswahlhilfe und für Demodaten, keine Vorgabe (ungefähre Maße in mm): Pressformate 4100 × 2080,
-5100 × 2080, 6100 × 2080, 6100 × 2540, 8200 × 2080, 9250 × 2540, 12250 × 2080; daraus übliche Großformate 4080 × 2080, 3050 × 2080,
+**Marktübliche Größenordnungen** als Auswahlhilfe und für Demodaten, keine Vorgabe (ungefähre Maße in mm): Pressformate 4140 × 2080,
+5100 × 2080, 6140 × 2080, 6100 × 2540, 8200 × 2080, 9250 × 2540, 12250 × 2080; daraus übliche Großformate 4080 × 2080, 3050 × 2080,
 2540 × 1520, 2080 × 2030, 2080 × 1520 und Standardformate wie 3050 × 1250, 3050 × 1020, 2540 × 1210, 2540 × 1010, 2050 × 1020,
 2030 × 1250.
 
@@ -177,12 +179,18 @@ Beide Wege stehen im Verschnittplan nebeneinander. Vorgeschlagen wird nach Regel
 | Gesichtspunkt | Regel (Empfehlung) |
 |---|---|
 | Menge | Pressplatte vorschlagen, wenn der Bedarf mindestens den eingestellten Anteil der nutzbaren Pressplatte füllt (Vorgabe in %) oder der Bestand an Lagerplatten nicht reicht |
-| Rest | Der Rest der Pressplatte wird zuerst in **Lagerformate** geteilt (Zugang als Lagerplatte), danach in Reststücke; nur was unter dem Mindestmaß liegt, wird Mahlgut |
+| Rest | Der Rest der Pressplatte wird zuerst in **Lagerformate** geteilt (gebaut in KA31; Zugang als Lagerplatte später), danach in Reststücke; nur was unter dem Mindestmaß liegt, wird Mahlgut |
 | Lager gegen Auftrag | Lagerplatte: sofort verfügbar. Pressen auf Auftrag: Lieferzeit = Wartezeit der Presse + Zyklus + Abkühlen + Hobeln + Sägen; bis zur Plantafel eine Vorgabe in Arbeitstagen je Presse, im Vergleich sichtbar |
 | Dicke | Pressen auf Auftrag kann die Rohdicke auf die Endstärke abstimmen, braucht aber einen Plattenartikel in dieser Nenndicke; Zwischenstärken bleiben sonst Hobeln aus der nächstdickeren Platte |
 | Hobeln | Ganze Platte vor dem Sägen hobeln, wenn sie durch den Hobel passt und überwiegend gebraucht wird (ein Durchlauf statt vieler); sonst sägen und Zuschnitte hobeln, damit Rest und Lagerplatten ihre Ausgangsdicke behalten (Regel aus dem Konzept Platten) |
 | Säge | Große Platte: mehr Stück je Platte und weniger Plattenwechsel, aber nur zulässig innerhalb der Grenzen der Säge; sonst erst teilen (Querschnitt) oder Format ausschließen |
 | Preis | Der Weg ändert den Angebotspreis nicht von selbst (Kilopreis nach Ausgangsdicke); der Unterschied im Materialeinsatz steht intern im Vergleich |
+
+**Lagerplatten aus der Pressung (später, nur Konzept).** Der Pressauftrag trägt neben den Kundenpositionen die **Einlagerungsaufträge** aus dem freigegebenen Plan. Mit der
+Freigabe sind diese Platten „in Fertigung“ und damit erwarteter Zugang mit Termin: Wartezeit der Presse + Zyklus + Abkühlen + Hobeln + Sägen. Eingebucht wird erst nach dem
+Sägen, je gutes Stück mit Kind-Charge der Pressung. Fällt die Pressung aus oder wird die Charge gesperrt, verschwindet der erwartete Zugang bzw. die Platten gehen gesperrt ins
+Lager. Eine Pressung nur fürs Lager entsteht nie aus dem Auffüllen, sondern aus einem eigenen Pressauftrag gegen den Wunschbestand. Ablauf, Sonderfälle und Verträge:
+[Verschnittplan](verschnittplan.md), Abschnitt 8.
 
 ## 8 Pakete
 

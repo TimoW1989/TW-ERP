@@ -6,7 +6,7 @@ const Z: Presszeit = {
   id: 'a', werkstoff: 'PE1000', werkstoffBezeichnung: 'PE', presse: null, presseBezeichnung: null, dickeVonMm: 10, dickeBisMm: 50.5, vorbereitungMin: 15, heizenMin: 22, haltenMin: 11,
   kuehlenMin: 33, entnahmeMin: 15, zyklusMin: 81, vorbereitungBestimmt: false, jePlatte: [], bemerkung: null, version: 3, geaendertAm: '2026-12-24T08:00:00Z',
 }
-const GROSS: Pressformat = { form: 'BM-1', bezeichnung: 'Form 12×2', laengeMm: 12250, breiteMm: 2080, presse: 'Presse 12×2', dickeVonMm: 10, dickeBisMm: 100 }
+const GROSS: Pressformat = { form: 'BM-1', bezeichnung: 'Form 12×2', laengeMm: 12250, breiteMm: 2080, presse: 'Presse 12×2', dickeVonMm: 10, dickeBisMm: 100, besaeumrandMm: 15 }
 
 describe('Presszeiten (OP4P)', () => {
   it('Formular und Eingabe passen zusammen', () => {

@@ -81,7 +81,9 @@ export function ZuschnittvorgabenPage() {
             <div className="tw-vs-inhalt"><div className="tw-form-grid">
               {feld('restKurzMm', 'Mindestrest, kurze Seite')}
               {feld('restLangMm', 'Mindestrest, lange Seite', 'Kleinere Reste zählen als Abfall')}
-              {feld('besaeumrandMm', 'Besäumrand je Seite', '0 = die Platten haben saubere Kanten')}
+              {feld('besaeumrandMm', 'Besäumrand Lagerplatten', 'Je Seite; 0 = die Platten haben saubere Kanten')}
+              {feld('pressrandMm', 'Besäumrand Pressplatten', 'Je Seite; gilt, solange an der Pressform nichts steht')}
+              {feld('klemmrandMm', 'Klemmrand der Säge', 'Platz für den Spanner bei jedem Schnitt; gilt ohne Säge oder wenn an ihr nichts steht (CR02)')}
             </div>
             <label className="tw-check"><input type="checkbox" checked={form.drehen} onChange={(e) => setForm((alt) => ({ ...alt, drehen: e.target.checked }))} />Zuschnitte dürfen gedreht werden</label></div>
           </Card>

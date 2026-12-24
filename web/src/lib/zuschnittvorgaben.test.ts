@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { vorgabenAus, vorgabenformular, type Zuschnittvorgaben } from './zuschnittvorgaben'
 
-const V: Zuschnittvorgaben = { fugeMm: 5, fugeGrenzdickeMm: 100, fugeDickMm: 7, festeFugeMm: null, restKurzMm: 150, restLangMm: 500, besaeumrandMm: 0, hobelzugabeMm: 2, aufmassMm: null, teileabstandMm: null, drehen: true }
+const V: Zuschnittvorgaben = { fugeMm: 5, fugeGrenzdickeMm: 100, fugeDickMm: 7, festeFugeMm: null, restKurzMm: 150, restLangMm: 500, besaeumrandMm: 0, pressrandMm: 15, klemmrandMm: 150, hobelzugabeMm: 2, aufmassMm: null, teileabstandMm: null, drehen: true }
 
 it('OMB2: Formular hin und zurück, null bleibt leer und 0 bleibt 0', () => {
   const f = vorgabenformular(V)

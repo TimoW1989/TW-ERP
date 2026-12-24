@@ -143,12 +143,14 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     schritte: [
       '„Zuschnitte“ (so verkauft) oder „Fertigteile“ (mit Aufmaß je Seite) wählen, dann Werkstoff, Maße und Menge eingeben.',
       'Ohne Abtippen: „Verschnittplan zeigen“ im Angebot und in der Preisauskunft, „Rohmaß finden“ in der Kalkulation.',
-      'Im Vergleich das Format wählen; Pressplatten und Reststücke unter „Eigene Formate“ eintragen.',
+      'Pressplatten und Reststücke unter „Eigene Formate“ eintragen. Freier Platz auf der Pressplatte wird mit Lagerplatten gefüllt; Formate lassen sich abwählen oder begrenzen.',
+      'Säge wählen: Ihr Klemmrand (Platz für den Spanner) begrenzt, wie schmal der letzte Streifen sein darf.',
+      'Im Vergleich das Format wählen.',
       '„Übernehmen“ ersetzt Rohmaß und Verschnitt in der Kalkulation; „Ins Angebot“ legt ein neues Angebot an.',
       '„Druckansicht“ zeigt den Plan mit Schnittfolge für die Säge.',
     ],
     verwandt: ['OMB2', 'KA01', 'VA22', 'VK33', 'CR02'],
-    suche: ['Verschnitt', 'Zuschnitt optimieren', 'Schachteln', 'Platte aufteilen', 'Rohmaß', 'wie viele Stück aus einer Platte', 'Schnittplan', 'Pressplatte'],
+    suche: ['Verschnitt', 'Zuschnitt optimieren', 'Schachteln', 'Platte aufteilen', 'Rohmaß', 'wie viele Stück aus einer Platte', 'Schnittplan', 'Pressplatte', 'Spanner', 'Klemmrand', 'Lagerplatten mitfertigen', 'Besäumen'],
   },
   KS01: {
     titel: 'Kalkulationsschema anlegen',
@@ -278,10 +280,10 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   OMB2: {
     titel: 'Zuschnittvorgaben',
     wozu: 'Schnittfuge, Mindestrest und Zugaben festlegen, mit denen der Verschnittplan rechnet.',
-    schritte: ['Fuge bis zur Grenzdicke und darüber eintragen, oder „Immer feste Fuge“ wählen.', 'Mindestrest eintragen: Was kleiner ist, zählt als Abfall.', 'Zugaben für Hobeln und Fertigteile eintragen; leere fragt der Verschnittplan ab.', 'Sichern. Fertige Ausdrucke bleiben, wie sie sind.'],
+    schritte: ['Fuge bis zur Grenzdicke und darüber eintragen, oder „Immer feste Fuge“ wählen.', 'Mindestrest eintragen: Was kleiner ist, zählt als Abfall.', 'Besäumrand für Pressplatten und Klemmrand der Säge eintragen; Pressform (CF02) und Säge (CR02) gehen vor.', 'Zugaben für Hobeln und Fertigteile eintragen; leere fragt der Verschnittplan ab.', 'Sichern. Fertige Ausdrucke bleiben, wie sie sind.'],
     tasten: [SICHERN],
     verwandt: ['KA31', 'CR02'],
-    suche: ['Schnittfuge', 'Sägeblatt Breite', 'Sägespalt', 'Mindestrest', 'Reststück', 'Aufmaß', 'Hobelzugabe', 'Besäumen'],
+    suche: ['Schnittfuge', 'Sägeblatt Breite', 'Sägespalt', 'Mindestrest', 'Reststück', 'Aufmaß', 'Hobelzugabe', 'Besäumen', 'Pressrand', 'Klemmrand', 'Spanner'],
   },
   OVK1: {
     titel: 'Preisregeln und Zuschläge',

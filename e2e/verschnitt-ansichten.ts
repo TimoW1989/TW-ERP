@@ -19,7 +19,7 @@ export async function zeile(p: Page, nr: number, laenge: string, breite: string,
 }
 export async function eigenesFormat(p: Page, nr: number, laenge: string, breite: string, anzahl = '') {
   const knopf = p.getByRole('button', { name: 'Format hinzufügen' })
-  if (!(await knopf.isVisible())) await p.getByText('Eigenes Format, Säge, Fuge, Plattendicke').click()
+  if (!(await knopf.isVisible())) await p.getByText('Pressplatte, eigenes Format, Säge, Fuge, Plattendicke').click()
   await knopf.click()
   for (const [feld, wert] of [['Länge', laenge], ['Breite', breite], ['Anzahl', anzahl]] as const) await p.getByLabel(`${feld}, Format ${nr}`, { exact: true }).fill(wert)
 }
@@ -60,6 +60,27 @@ export async function rohmassFinden(p: Page) {
   await eigenesFormat(p, 1, '2050', '1020')
   await p.getByRole('button', { name: 'Plan zeigen: 2.050 × 1.020' }).click()
 }
+/** Sorte und Farbe der gehobelten 20-mm-Lagerplatten PE1000, damit klar ist, womit aufgefüllt werden darf. */
+export async function lagerplattenwahl(p: Page) {
+  const platten = (await (await p.request.get('/api/kalkulation/verschnitt/platten?werkstoff=PE1000')).json()) as { dickeMm: number; oberflaeche: string | null; sorte: string | null; farbe: string | null; einordnung: string | null }[]
+  const wahl = platten.find((x) => x.dickeMm === 20 && x.oberflaeche === 'Gehobelt')
+  if (wahl?.sorte) await waehle(p.locator('#vs-sorte'), wahl.sorte)
+  if (wahl?.farbe) await waehle(p.locator('#vs-farbe'), wahl.farbe)
+  if (wahl?.einordnung && (await p.locator('#vs-einordnung').count()) > 0) await waehle(p.locator('#vs-einordnung'), wahl.einordnung)
+}
+const pressplatte = async (p: Page, t: Thema) => {
+  await oeffneVerschnittplan(p, t)
+  await waehle(p.locator('#vs-werkstoff'), 'PE1000')
+  await p.locator('#vs-dicke').fill('20')
+  await p.getByRole('checkbox', { name: 'Beide Seiten hobeln' }).check()
+  await lagerplattenwahl(p)
+  await zeile(p, 1, '1000', '500', '3')
+  await eigenesFormat(p, 1, '6140', '2080')
+  await p.getByLabel('Pressplatte, Format 1').check()
+  await p.getByRole('button', { name: 'Plan zeigen: 6.140 × 2.080' }).click()
+  await expect(p.getByRole('table', { name: 'Fürs Lager mitgefertigt' })).toBeVisible()
+  await expect(p.locator('[aria-busy="true"]')).toHaveCount(0)
+}
 const ausAngebot = async (p: Page, t: Thema) => {
   await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t)
   await p.goto('/#/angebote/2000001')
@@ -88,6 +109,17 @@ export const VERSCHNITTANSICHTEN: { name: string; titel: string; open: (p: Page,
     await mitPlan(p, t)
     await p.getByRole('button', { name: 'Druckansicht' }).click()
     await expect(p.getByRole('article')).toContainText('Schnittfolge')
+  } },
+  { name: 'pressplatte', titel: 'Pressplatte mit Lagerplatten aufgefüllt (KA31)', open: pressplatte },
+  { name: 'pressplatte-zeichnung', titel: 'Pressplatte, Zeichnung mit Spanner und Lagerplatten (KA31)', open: async (p, t) => {
+    await pressplatte(p, t)
+    await p.getByText(/^Schnittfolge: \d+ Schnitte je Platte$/).first().click()
+    await p.getByRole('img', { name: /^Platte A/ }).evaluate((e) => e.scrollIntoView({ block: 'start' }))
+  } },
+  { name: 'pressplatte-druck', titel: 'Pressplatte, Druckansicht (KA31)', open: async (p, t) => {
+    await pressplatte(p, t)
+    await p.getByRole('button', { name: 'Druckansicht' }).click()
+    await expect(p.getByRole('article')).toContainText('Fürs Lager mitgefertigt')
   } },
   { name: 'fertigteil', titel: 'Rohmaß für Fertigteile, fehlendes Aufmaß (KA31)', open: async (p, t) => {
     await mitPlan(p, t)

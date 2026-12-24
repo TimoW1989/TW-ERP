@@ -47,16 +47,17 @@ describe('Verschnittplan aus der Preisauskunft und zurück ins Angebot', () => {
     const weg = (...o: string[]) => ({ artikel: o.map((x) => ({ oberflaeche: x })) }) as unknown as Zuschnittweg
     const ohne = { hobeln: null } as unknown as Zuschnittplan
     expect([[ohne, null], [ohne, weg()], [ohne, weg('Pressblank')], [ohne, weg('Pressblank', 'Gehobelt')], [{ hobeln: {} } as Zuschnittplan, weg('Pressblank')]].map(([p, w]) => oberflaechenvorschlag(p as Zuschnittplan, w as Zuschnittweg).wert)).toEqual(['', '', '', 'Gehobelt', 'Gehobelt'])
-    expect(a && positionenAusPlan(a, 'Gehobelt')).toEqual([{ oberflaeche: 'Gehobelt', art: 'Zuschnitt', werkstoff: 'PE1000', sorte: 'REIN', farbe: null, laengeMm: 505, breiteMm: 305, staerkeMm: 20, ausgangsdickeMm: null, mengen: [{ id: null, menge: 12, einheit: 'STK', preiseinheit: null, preis: null, nachlass: null }] }])
+    expect(a && positionenAusPlan(a, 'Gehobelt')).toEqual([{ oberflaeche: 'Gehobelt', art: 'Zuschnitt', werkstoff: 'PE1000', sorte: 'REIN', farbe: null, rezyklat: null, laengeMm: 505, breiteMm: 305, staerkeMm: 20, ausgangsdickeMm: null, mengen: [{ id: null, menge: 12, einheit: 'STK', preiseinheit: null, preis: null, nachlass: null }] }])
   })
 })
 
 describe('Übernahme in die Kalkulation', () => {
   const a = { nutzung: 'Fertigteil', werkstoff: 'PE1000', dickeMm: 18, zeilen: [{ laengeMm: 495, breiteMm: 295, menge: 12, drehen: true, teileJeZuschnitt: null }] } as unknown as Zuschnittanforderung
   const plan = { plattendickeMm: 20, zuschnitte: [{ zeile: 1, laengeMm: 505, breiteMm: 305, stueck: 12 }] } as unknown as Zuschnittplan
-  const weg = { name: '2.050 × 1.020', artikel: [], verschnittProzent: 2.65, ergebnis: { hindernis: null, fehlmenge: 0, platten: 1 } } as unknown as Zuschnittweg
+  const weg = { name: '2.050 × 1.020', artikel: [], verschnittProzent: 2.65, lager: [], ergebnis: { hindernis: null, fehlmenge: 0, platten: 1 } } as unknown as Zuschnittweg
   it('nennt Rohmaß, Endstärke, Verschnitt und Herkunft', () => {
     expect(uebernahmeAus(a, plan, weg, '24.12.2026')).toEqual({ werkstoff: 'PE1000', laengeMm: 505, breiteMm: 305, plattendickeMm: 20, endstaerkeMm: 18, teileJeZuschnitt: 1, verschnittProzent: 2.65, menge: 12, artikel: [], nachweis: 'Verschnittplan 24.12.2026: 12 Zuschnitte aus einer Platte 2.050 × 1.020 mm' })
+    expect(uebernahmeAus(a, plan, { ...weg, lager: [{ anzahl: 2 }, { anzahl: 1 }] } as Zuschnittweg, 'x')).toMatchObject({ nachweis: 'Verschnittplan x: 12 Zuschnitte aus einer Platte 2.050 × 1.020 mm, dazu 3 Lagerplatten fürs Lager; Abfall nach Fläche geteilt' })
     expect(uebernahmeAus({ ...a, dickeMm: 20 }, plan, weg, '')).toMatchObject({ endstaerkeMm: null })
   })
   it('sagt, warum es nicht geht', () => {

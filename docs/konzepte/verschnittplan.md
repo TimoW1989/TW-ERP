@@ -28,6 +28,11 @@ Dicke; **Schnittfuge vorläufig 5 mm bis einschließlich 100 mm Dicke, darüber 
 - **Mindestrest** 150 × 500 mm. **Der Kilopreis enthält den Verschnitt schon:** Der Plan ändert keinen Preis, und kein Preis hängt an
   einer erhofften Sammelplatte.
 - Sägen, Hobeln und Plattenpressen bekommen **keine Detailkalkulation**, nur einfache Zeitwerte an der Maschine.
+- **Pressplatten werden besäumt**, weil der Pressrand unsauber ist (Abschnitt 2.1).
+- **Der Spanner braucht bei jedem Schnitt Platz:** kleine Säge etwa 120 mm, große 150 mm. Das gehaltene Stück darf ein gutes Teil sein
+  (Abschnitt 2.3).
+- **Freier Platz auf der Pressplatte wird mit Lagerplatten gefüllt**, z. B. 2050 × 1020 oder 3050 × 1250, die fürs Lager mitgefertigt
+  werden (Abschnitte 2.7 und 8).
 
 **Was nicht feststeht**, ist eine **pflegbare Vorgabe**, nie ein fester Wert im Programm: Besäumrand, Aufmaß, Grenzen von Säge und Hobel,
 Pressformate. Fehlt eine Vorgabe, nennt das System das fehlende Feld und fragt im Rechner danach.
@@ -56,14 +61,14 @@ Stufen der Automatik (F16): Im Angebot wird **vorbelegt** (Hinweis ohne Wirkung 
 |---|---|---|
 | Schnitte | Nur **durchgehende Schnitte** von Kante zu Kante. Jeder Plan ist ein Schnittbaum: ein Schnitt teilt ein Rechteck in zwei | Entspricht der Plattensäge; die Schnittfolge ergibt sich daraus |
 | Schnittfuge | Abschnitt 2.2. Rechenregel: Auf der Strecke `S` liegen `n = abrunden((S + f) / (t + f))` Teile der Kantenlänge `t` bei Fuge `f`. Zwischen Teil und Restmaterial liegt immer eine Fuge, an der Plattenkante keine. Ein Streifen schmaler als die Fuge verschwindet im Schnitt | Die Fuge ist kein fester Wert (Inhaber) |
-| Besäumen | Rand je Seite: Lagerplatte und Reststück laut Vorgabe (kann 0 sein), Pressplatte laut Pressform. Geplant wird auf dem besäumten Maß; die Besäumschnitte sind die ersten Schnitte im Plan | Pressrand ist nie Ware; bei besäumten Lagerplatten kostet ein Pflichtrand nur Ausbeute |
+| Besäumen | Rand je Seite: Lagerplatte und Reststück laut Vorgabe (0), Pressplatte laut Pressform (`CF01`/`CF02`), sonst laut `OMB2` (Auslieferung 15 mm, Annahme). Im Plan änderbar, 0 schaltet ab. Geplant wird auf dem besäumten Maß; die Besäumschnitte sind die ersten im Plan. Ist die Platte länger als der längste Schnitt der Säge, werden zuerst die kurzen Seiten besäumt, dann wird quer geteilt und je Streifen besäumt | Pressrand ist nie Ware; bei besäumten Lagerplatten kostet ein Pflichtrand nur Ausbeute |
 | Drehen | Erlaubt (Vorgabe), je Position abschaltbar | Gemischte Ausrichtung bringt deutlich mehr Stück (Abschnitt 6); dass keine Richtung zu beachten ist, ist eine Annahme |
 | Maße | Geplant wird das Nennmaß. Toleranz Länge/Breite nach DIN ISO 2768-m (über 120 bis 400 mm ±0,5; über 400 bis 1000 ±0,8; über 1000 bis 2000 ±1,2; über 2000 bis 4000 ±2 mm) oder die der Position. Kante „gehobelt“ oder „gefast“ und engere Toleranzen bekommen eine **Kantenzugabe** je Seite (Vorgabe); geplant wird dann das Sägemaß | Die Toleranz ändert nicht die Aufteilung, nur das Sägemaß |
 | Menge | Über mehrere Platten; gleiche Aufteilungen werden zu „3 × Plan A“ zusammengefasst | Gleiche Pläne schneidet die Säge mit einer Einstellung, bei Paketschnitt gestapelt |
 | Mischung | Alle Teile gleicher Sorte, Farbe, Regenerat-Einordnung, Oberfläche und Ausgangsdicke in einem Plan (Abschnitt 2.5 für mehrere Aufträge) | Kleine Teile füllen die Lücken der großen |
 | Dicke | Nötige Ausgangsdicke `≥ Endstärke + Mindestzugabe insgesamt` (Vorgabe 2 mm), sobald gehobelt werden muss (Zwischenstärke, Toleranz enger als die der Platte). Passt die Lagerplatte in Nenndicke zur Toleranz, wird nicht gehobelt. Vorgeschlagen wird die dünnste passende Dicke, zuerst mit Bestand | Preisbasis bleibt die Ausgangsdicke (bestätigt, Konzept Platten) |
 | Formate | Kandidaten: Reststücke, jedes Lagerformat des Plattenartikels, jede zulässige Pressplatte. Eine Pressplatte ist nur zulässig, wenn Presse und Form die **Rohdicke** `= Nenndicke + Aufmaß` können ([Pressen](pressen.md), Abschnitt 5). Ausgeschlossene Formate stehen im Vergleich mit Grund | Dicke Platten gehen nur auf bestimmte Pressen (Inhaber) |
-| Reste zuerst | Reihenfolge der Ausgangsstücke: passende Reststücke (kleinstes zuerst), dann angebrochene, dann ganze Platten. Ein Rest wird nur genommen, wenn er danach nicht in mehrere nicht verwertbare Stücke zerfällt | Der Bestand an Resten sinkt, statt zu wachsen |
+| Reste zuerst | **Gebaut in KA31:** Ein eigenes Reststück (Format mit begrenzter Anzahl, keine Pressplatte), das den Bedarf allein deckt, wird vor jeder neuen Platte empfohlen; die neue Platte bleibt im Vergleich. **Später mit `lager`**, Reihenfolge der Ausgangsstücke: passende Reststücke (kleinstes zuerst), dann angebrochene, dann ganze Platten. Ein Rest wird nur genommen, wenn er danach nicht in mehrere nicht verwertbare Stücke zerfällt | Der Bestand an Resten sinkt, statt zu wachsen |
 | Regenerat | Nur Platten und Reste, deren Charge für jeden Kunden auf der Platte zulässig ist (F11) | Die Sperre gilt auch beim Zuschnitt |
 
 ### 2.2 Schnittfuge
@@ -85,21 +90,39 @@ Stufen der Automatik (F16): Im Angebot wird **vorbelegt** (Hinweis ohne Wirkung 
 ### 2.3 Ausführbar an der Säge
 
 Die Grenzen der Anlage sind pflegbare Angaben am Arbeitsplatz Säge. Welche Säge es wird, ist offen; jede Angabe darf fehlen
-und wird dann nicht geprüft, das steht als Hinweis am Plan („Grenzen der Säge nicht gepflegt“).
+und wird dann nicht geprüft, das steht als Hinweis am Plan („Grenzen der Säge nicht gepflegt“). Ausnahme ist der Klemmrand: Er gilt immer.
 
 | Angabe an der Säge | Wirkung im Plan |
 |---|---|
 | größte Schnittlänge, Auflage L × B | Platte muss aufliegen; ist sie länger als die größte Schnittlänge, sind die ersten Schnitte Querschnitte |
 | größte Schnitthöhe | begrenzt Dicke und Pakethöhe |
 | kleinster Streifen, kleinstes Teil | schmalere Streifen und Teile werden nicht geplant; ein zu schmaler Reststreifen wird einem Nachbarschnitt zugeschlagen |
-| Anschlagbereich (kleinstes und größtes Anschlagmaß), Klemmrand | Schnittmaße außerhalb sind unzulässig; am Klemmrand liegt kein Teil |
+| Anschlagbereich (kleinstes und größtes Anschlagmaß) | Schnittmaße außerhalb sind unzulässig |
+| Klemmrand | Das Stück im Spanner ist bei jedem Schnitt mindestens so breit; es darf ein gutes Teil sein (unten) |
 | Schnittstufen (Längsschnitt, Querschnitt, Nachschnitt) = Zahl der Drehungen | begrenzt die Tiefe des Schnittbaums; Vorgabe ist eine Zahl, z. B. 2 oder 3 |
 | Paketschnitt: größte Pakethöhe | gleiche Pläne werden zu Paketen aus `abrunden(Pakethöhe ÷ Dicke)` Platten gestapelt; zählt als ein Schnitt |
 | Handhabungsgewicht | Platten, Streifen und Teile darüber bekommen den Hinweis „Hebehilfe“; über der Grenze der Anlage ist das Format unzulässig |
 | Fugenstaffel | Abschnitt 2.2 |
 
+**Klemmrand (Platz für den Spanner).** Bei jedem Schnitt hält der Spanner das Ende des Stücks, das vom Blatt am weitesten weg ist. Was dort nach
+dem Schnitt übrig bleibt, muss mindestens so breit sein wie der Klemmrand.
+
+- Das gehaltene Stück darf ein **Zuschnitt, eine Lagerplatte oder ein Rest** sein (bestätigt). Müsste der Klemmrand leer bleiben, gingen aus 12.250 mm
+  nie 4 × 3050 (12.215 mm, 35 frei); das ist gängige Praxis.
+- Er gilt für **jeden Plan und jeden Schnitt**: Besäumen, jede Schnittstufe, nach jedem Drehen, auch bei Lagerplatten und Reststücken. Das zweite Ende
+  wird nach dem Wenden besäumt.
+- Ein schmaler Rest am Ende wird **zuerst** abgetrennt; dann hält der Spanner die guten Teile.
+- **Wert:** von der Säge (`CR02`), sonst die Vorgabe aus `OMB2` (Auslieferung 150 mm) mit Hinweis. Im Plan lässt er sich bewusst ändern; Vorgabe und
+  Abweichung stehen dann auf Plan und Druck. Ein stilles Abschalten gibt es nicht.
+- **Folge:** Nur Teile, die in Schnittrichtung schmaler sind als der Klemmrand, können weniger werden. Beispiel: Streifen 1000 mm, Teile 100 mm, Fuge 5:
+  ohne Spanner 9 Stück (60 mm frei), mit 120 mm nur 8, im Spanner bleiben 160 mm. KA31 nennt bei nur einem Maß beide Zahlen.
+- 505 × 305 und 200 × 200 bleiben mit 120 und 150 mm gleich (12, 22 und 50 Stück): Jedes Teil ist breiter als der Klemmrand.
+- Zeichnung, Druck und Schnittfolge zeigen je Schnittstufe die Klemmseite; die Schnittfolge sagt, wann gedreht und gewendet wird.
+
+Die Regel steht im Code an einer Stelle (`Suchrahmen`, `Material/Domain/Verschnitt/Schnittbaum.cs`).
+
 **Ein nicht sägbarer Plan erscheint nie als gültig.** Der Rechenkern erzeugt nur Schnittbäume innerhalb der Grenzen. Gibt es keinen,
-steht im Vergleich der Grund („Platte 6100 mm länger als die Auflage 4200 mm“). Übersteuert jemand eine Grenze von Hand, wird der Plan
+steht im Vergleich der Grund („Platte 6140 mm länger als die Auflage 4200 mm“). Übersteuert jemand eine Grenze von Hand, wird der Plan
 neu geprüft. „Hobeln → Sägen“ ist nur wählbar, wenn die Platte durch den Hobel passt (Arbeitsbreite, Dickenbereich).
 
 ### 2.4 Bewertung
@@ -159,6 +182,35 @@ Nummer, Position, Kunde, Termin); der Rechner `KA31` setzt sie auf „ohne Beleg
   Restbewertung müssten trotzdem selbst gebaut werden) oder freie Packverfahren ohne durchgehende Schnitte. Ein Dienst im Netz scheidet
   aus (T15). Reicht die Güte bei stark gemischten Plänen später nicht, passt hinter denselben Vertrag ein stärkeres Verfahren.
 
+### 2.7 Pressplatte mit Lagerplatten auffüllen
+
+Reichen die Zuschnitte nicht, um die Pressplatte zu füllen, werden Lagerplatten mitgeschnitten.
+
+- **Nur bei Pressplatten**, dort vorbelegt an; bei Lagerplatten und Reststücken als Ausgang nicht angeboten.
+- **Zuschnitte gehen vor:** Zuerst wird die kleinste gefundene Zahl Pressplatten für die Zuschnitte geplant. Dann wird je Platte der freie Platz gefüllt;
+  dabei dürfen die Zuschnitte auf der Platte umziehen, aber keiner fällt weg und **keine Pressplatte kommt dazu**.
+- **Ziel** ist die größte Fläche an Lagerplatten, dann der größere verwertbare Rest. Das Ergebnis ist gut, aber nicht bewiesen bestmöglich.
+- **Welche Formate:** Artikel mit gleichem Werkstoff, gleicher Sorte, Farbe, Einordnung (Neuware/Regenerat) und fertiger Dicke. Wird gehobelt, zählen
+  gehobelte Platten in Endstärke, sonst pressblanke. Ist Sorte, Farbe oder Einordnung nicht eindeutig, wird nicht geraten, sondern gefragt.
+- Je Format abwählbar und in der Höchstzahl begrenzbar; höchstens 20 Formate.
+- Die Empfehlung unter den Wegen zählt Lagerplatten **nicht** mit: Sonst gewönne immer die größte Pressplatte.
+- Lagerplatten sind **kein Verschnitt**. Zeichnung (Punktmuster, kräftiger Rand, „Lager …“), Liste „Fürs Lager mitgefertigt“ und Flächentabelle trennen
+  Zuschnitte, Lagerplatten, Rest, Abfall und Besäumrand.
+
+**Besäumrand und Pressformat** (Fuge 5, gerade Reihen; die Beispielformen sind 12250, 6140 und 4140 × 2080):
+
+| Pressformat | Rand je Seite | 2050 × 1020 | 3050 × 1250 | Rechnung |
+|---|---|---|---|---|
+| 12250 × 2080 | 15 | 10 | 4 | 4 × 3050 + 3 × 5 = 12.215 ≤ 12.220 |
+| 6140 × 2080 | 15 | 4 | 2 | 2 × 3050 + 5 = 6.105 ≤ 6.110; 2 × 1020 + 5 = 2.045 ≤ 2.050 |
+| 4140 × 2080 | 15 | 4 | 1 | 2 × 2050 + 5 = 4.105 ≤ 4.110 |
+| 6100 × 2080 | 15 | 4 | 1 | 6.105 > 6.070 |
+| 4100 × 2080 | 15 | 2 | 1 | 4.105 > 4.070 |
+
+In allen drei Formen sind 35 mm frei: Höchstens **17,5 mm** Rand je Seite gehen, bei 18 mm fällt eine Platte je Reihe weg. KA31 sagt, wenn ein bis zu 5 mm
+schmalerer Rand mehr Lagerplatten ergäbe. Mit Drehen gehen bei 15 mm noch mehr, weil 2050 genau in 2080 − 30 passt (12250: 11, 6140: 5); der Plan warnt
+dann „Passt nur ganz genau“.
+
 ## 3 Preis und Kalkulation ohne doppelten Verschnitt
 
 Zuschnittpreis = Gewicht des Zuschnitts in Ausgangsdicke × Kilopreis. Es gilt:
@@ -174,11 +226,15 @@ Zuschnittpreis = Gewicht des Zuschnitts in Ausgangsdicke × Kilopreis. Es gilt:
 5. **Kalkulation von Fertigteilen:** Die Materialposition kennt „Verschnitt %“ von Hand. „Aus Plan“ ersetzt diesen Wert (Herkunft
    sichtbar: von Hand oder Plan), addiert sich nie dazu. Einsatz je Los = Zuschnitte + Abfallanteil; der verwertbare Rest zählt nicht
    zum Einsatz.
+   **Mit Lagerplatten (gebaut):** Der Abfall einer Pressplatte wird nach Fläche zwischen Zuschnitten und Lagerplatten geteilt:
+   `Verschnitt % = Abfall ÷ (Zuschnitte + Lagerplatten)`. So trägt jede ihren Teil, und das Auffüllen macht das Teil nie teurer. Beispiel: 6140 × 2080,
+   15 mm Rand, ein Teil 3050 × 1250 und eine Lagerplatte 3050 × 1250: Einsatz 12.771.200 mm²; Rand 245.700 + Fugen 51.000 = Abfall 296.700; davon die Hälfte
+   148.350 ÷ 3.812.500 = **3,89 %** (ungeteilt 7,78 %). „Ins Angebot“ übernimmt nur die Zuschnitte. Bereits übernommene Werte bleiben stehen.
 6. **Hinweis im Angebot**, nur am Bildschirm, nur mit dem Recht, den Verkaufspreis zu sehen, **nie auf dem Kundenbeleg**:
    - „Platte 2050 × 1020 fasst 12 Stück. Bei 10 Stück sind 2 Plätze frei.“
    - „Ab 13 Stück wird eine zweite Platte angefangen; Rest dann 1.740 × 1.020 mm.“
    - „20 Stück gehen auf eine Platte 3050 × 1250 (fasst 22).“
-   - „Aus Pressplatte 6100 × 2080: 76 Stück je Platte“ mit der Schwelle aus [Pressen](pressen.md), Abschnitt 7.
+   - „Aus Pressplatte 6140 × 2080: 76 Stück je Platte“ mit der Schwelle aus [Pressen](pressen.md), Abschnitt 7.
    Die Menge ändert nur der Benutzer. Der Hinweis steht neben dem vorhandenen Mengenhinweis aus `preise` und nutzt dieselbe Marke.
 
 ## 4 Daten, Module, Verträge, Rechte, Ansichten
@@ -188,10 +244,10 @@ Zuschnittpreis = Gewicht des Zuschnitts in Ausgangsdicke × Kilopreis. Es gilt:
 | Angabe | Führt | Pflege | Stand |
 |---|---|---|---|
 | Lagerformat L × B, Nenndicke, Oberfläche, Sorte, Farbe, Regenerat-Einordnung | `material`, Plattenartikel | `MM01`/`MM02` | vorhanden |
-| Fugenstaffel, feste Fuge, Mindestrest, Hobelzugabe insgesamt, Aufmaß je Seite und Abstand bei Fertigteilen, Besäumrand Lagerplatte, Drehen als Vorgabe; später Zeitfenster für Sammelplatten | `material`, **Zuschnittvorgaben** je Mandant | `OMB2` | V1 |
-| Grenzen aus Abschnitt 2.3 | `ressourcen`, Arbeitsplatz Säge | `CR02` | V1: Schnittlänge, Schnitthöhe, Anschlagmaß, kleinstes Teil, Schnittstufen, Plattengewicht |
+| Fugenstaffel, feste Fuge, Mindestrest, Hobelzugabe insgesamt, Aufmaß je Seite und Abstand bei Fertigteilen, Besäumrand Lagerplatte und Pressplatte, Klemmrand, Drehen als Vorgabe; später Zeitfenster für Sammelplatten | `material`, **Zuschnittvorgaben** je Mandant | `OMB2` | V1 |
+| Grenzen aus Abschnitt 2.3 | `ressourcen`, Arbeitsplatz Säge | `CR02` | V1: Schnittlänge, Schnitthöhe, Anschlagmaß, kleinstes Teil, Schnittstufen, Plattengewicht, Klemmrand |
 | Größter Span je Durchgang; später Arbeitsbreite, Mindestlänge, Dickenbereich | `ressourcen`, Arbeitsplatz Hobel | `CR02` | V1: Span je Durchgang |
-| Pressformat, Besäumrand, zulässige Rohdicke | `ressourcen`, Pressform und Presse | [Pressen](pressen.md) | Lücke |
+| Pressformat, Besäumrand, zulässige Rohdicke | `ressourcen`, Pressform und Presse | [Pressen](pressen.md) | vorhanden |
 | Reststück mit Maßen; Bestand und Reservierung | `material` (Charge); `lager` | Rückmeldung | Charge vorhanden, `lager` geplant |
 | Ergebnis des Plans an der Position (Weg, Format, Fuge, Stück je Platte, Kennzahlen) als Stand von damals (B7) | `angebot` bzw. `auftrag`, Zuschnittangaben | – | Lücke |
 | Freigegebener Schnittplan: Platten, Teile mit Herkunft, Schnittfolge, Rückmeldung | `fertigung` (Sägeauftrag) | AV | geplantes Modul |
@@ -233,7 +289,7 @@ Vergleich der Wege, eine Zeile je Weg, der empfohlene markiert, die Fuge im Kopf
 | Rest 1.120 × 1.020 | 1 | 6 | … | … | … | … | deckt 6 von 30 |
 | Lagerplatte 2050 × 1020 | 3 | 12 | … | … | … | … | weniger geht nicht |
 | Lagerplatte 3050 × 1250 | 2 | 22 | … | … | … | … | |
-| Pressplatte 6100 × 2080 | 1 | 76 | … | … | … | … | Pressen auf Auftrag; Rest als Lagerplatten |
+| Pressplatte 6140 × 2080 | 1 | 76 | … | … | … | … | Pressen auf Auftrag; Rest als Lagerplatten |
 | Pressplatte 12 × 2 m | – | – | – | – | – | – | ausgeschlossen: Rohdicke über dem Bereich der Presse |
 
 Skizze: maßstäbliche Zeichnung je Platte (SVG, Design-Tokens, hell und dunkel), Teile mit Positionsnummer und Maß, Reste schraffiert mit
@@ -323,6 +379,46 @@ sein; Teile mehrerer Kunden auf einer Platte und Aufkleber werden eingeplant.
 **Offen, bis die Maschinen feststehen:**
 
 1. Grenzen der Säge. Ohne gepflegte Säge plant das System mit höchstens drei Schnittstufen und sagt, dass die Grenzen fehlen.
-2. Besäumen von Lagerplatten und Reststücken: Vorgabe 0 mm, je Format überschreibbar.
+2. Besäumen: Lagerplatten und Reststücke 0 mm; Pressplatten 15 mm je Seite (Annahme), je Pressform und je Plan änderbar.
 3. Aufmaß je Seite für Fertigteile: keine Vorgabe ausgeliefert, der Rechner fragt danach.
 4. Drehen ist erlaubt und je Zeile abschaltbar; dass keine Richtung zu beachten ist, bleibt eine Annahme.
+
+## 8 Später: Lagerplatten aus der Pressplatte einlagern (nur Konzept)
+
+Heute speichert KA31 nichts; die Liste „Fürs Lager mitgefertigt“ wird von Hand weitergegeben. Mit `auftrag`, `lager` und `fertigung` wird daraus:
+
+1. **Plan freigeben (AV).** Der Plan bekommt Nummer und Version. Je Kundenposition entsteht ein Fertigungsauftrag mit Bezug auf den Auftrag, je Lagerartikel ein
+   **Einlagerungsauftrag** (Fertigungsauftrag ohne Kunde, Ziel Lager). Alle hängen am selben Pressauftrag und an derselben Pressplatte.
+2. **In Fertigung = erwarteter Zugang.** Der Einlagerungsauftrag meldet Artikel, Menge und Termin an `lager`. Bestand, Angebot und Disposition zeigen „Bestand 4, in Fertigung 6,
+   erwartet 14.01.“. Er zählt **nie als verfügbarer Bestand** und lässt sich nicht als vorhanden reservieren; eine Zusage darauf nennt den Termin und bleibt vorläufig.
+3. **Einbuchen.** Die Rückmeldung der Säge bucht je gutes Stück den Zugang mit Kind-Charge der Pressung (Maße, Zeugnis, Einordnung) und Lagerplatz. Um dieselbe Menge
+   sinkt der erwartete Zugang.
+
+| Fall | Regel |
+|---|---|
+| Teilmenge | Eingebucht wird, was gemeldet ist; der Rest bleibt erwartet, bis der Auftrag fertig gemeldet oder die Restmenge gestrichen wird |
+| Ausschuss | mindert den erwarteten Zugang, wird Mahlgut und löst **keine** Nachfertigung aus; eine zusätzliche Pressplatte nur fürs Lager gibt es nicht |
+| Ausschuss am Kundenteil | Die AV darf eine noch nicht gesägte Lagerplatte dafür opfern; die Planversion wechselt, der erwartete Zugang sinkt |
+| Storno des Kundenauftrags | vor dem Pressen: neu planen, Einlagerungsaufträge des Plans fallen mit weg. Nach dem Pressen: Der frei gewordene Platz wird neu gefüllt |
+| Storno einer Einlagerung | nur vor dem Sägen; der erwartete Zugang verschwindet, die Fläche wird Rest |
+| Termin verschiebt sich | Der erwartete Zugang zieht mit; vorläufige Zusagen darauf werden gemeldet |
+
+**Wunschbestand.** Je Lagerartikel führt `lager` Mindest- und Wunschbestand. Aufgefüllt wird zuerst, was am weitesten unter dem Wunschbestand liegt: `Bedarf = Wunschbestand −
+Bestand − erwarteter Zugang`. Er wird zur Höchstzahl je Format in KA31 (`lagergrenzen`); ohne Wunschbestand gilt keine Grenze. Von Hand bleibt alles änderbar.
+
+**Kosten.** Lagerplatten gehen mit Material nach Fläche (Abschnitt 3 Nr. 5) und ihrem Anteil an Press- und Sägezeit ins Lager; der Kundenauftrag trägt sie nicht.
+
+**Verträge, die das braucht** (geprüft gegen [Architektur](../ARCHITEKTUR.md), Modulkatalog; bitte beim Bau von `lager` und `fertigung` vorsehen):
+
+| Modul | Vertrag | Ergänzung |
+|---|---|---|
+| `lager` | `ILagerbuchung` | erwarteten Zugang anlegen, ändern, streichen (Quelle als Objektbezug, Artikel, Menge, Termin); Zugang mit Charge gegen ihn buchen |
+| `lager` | `IBestandAuskunft` | erwartete Zugänge getrennt vom Bestand, dazu Wunschbestand je Artikel |
+| `fertigung` | `IFertigungsauftragAuskunft` | Auftrag ohne Kundenbezug mit Ziel Lager; mehrere Aufträge an einem Plan |
+| `fertigung` | `IRueckmeldung`, `ILosergaenzung` | eine Rückmeldung je Platte verteilt gute Stück und Ausschuss auf Kunden- und Einlagerungsaufträge |
+| `material` | `IChargen` | Teilung der Pressung in Lagerplatte, Zuschnitt und Rest (im Modell vorgesehen) |
+| `plantafel` | `ITerminAuskunft` | Termin des erwarteten Zugangs; `fertigung` gibt ihn an `lager` weiter |
+| `kalkulation` | `IZuschnittplanung` | liest Bestand und Wunschbestand für die Höchstzahlen, optional (T4) |
+
+`einkauf` hat denselben Bedarf (bestellte Ware ist auch ein erwarteter Zugang). Der Vertrag soll deshalb Quelle und Termin kennen, nicht nur Fertigungsaufträge.
+Neues Ereignis: `ErwarteterZugangGeaendert` (`lager`), damit Angebot und Disposition nachziehen.

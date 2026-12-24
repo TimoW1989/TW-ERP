@@ -1548,6 +1548,9 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vs-platte { fill: var(--surface-alt); stroke: var(--ink-muted); stroke-width: 2; }
 .tw-vs-schraffur { stroke: var(--control-line); stroke-width: 1.5; }
 .tw-vs-teil rect { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+.tw-vs-lager rect { fill: var(--surface); stroke: var(--ink); stroke-width: 3; }
+.tw-vs-punkt { fill: var(--ink-muted); }
+.tw-vs-spanner { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 9 5; }
 .tw-vs-rest rect { fill: var(--positive-soft); stroke: var(--positive); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .tw-vs-plan { margin-top: var(--space-4); }
 .tw-vs-plan > details { margin-top: var(--space-3); }

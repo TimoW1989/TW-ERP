@@ -870,19 +870,25 @@ Verträge `IChargenAuskunft`, `IRezyklatPruefung` (Abnehmer als record mit `Rezy
 ungesicherte Eingaben, Fokus und Stelle erhalten bleiben. Neue Aufrufer bauen einen `Planaufruf` (`lib/planaufruf.ts`, je Platte ein Blatt) und lassen ihre eigenen Tasten ruhen,
 solange er offen ist. Angebot und Preisauskunft bekommen nichts zurück. „Ins Angebot“ schlägt die Oberfläche nur vor (`oberflaechenvorschlag`): Sie ändert den Preis und steht deshalb
 änderbar in der Rückfrage (`frageTextMitAuswahl`). Die Kalkulation bekommt eine `Planuebernahme`; `uebernimmPlan` (`lib/materialFormular.ts`) setzt Rohmaß,
-Plattendicke, Endstärke, Teile je Zuschnitt und `verschnittProzent` (Abfall ÷ Zuschnitte, ohne verwertbare Reste). Der Satz **ersetzt** den von Hand. Herkunft steht in
+Plattendicke, Endstärke, Teile je Zuschnitt und `verschnittProzent` (Abfall ÷ (Zuschnitte + Lagerplatten), ohne verwertbare Reste). Der Satz **ersetzt** den von Hand. Herkunft steht in
 `Materialposition.Verschnittnachweis` und `Verschnittmenge`; `ohneAltenPlan` löscht sie bei jeder Änderung von Hand, `Materialanpassung` beim Übertragen auf ein anderes Teil.
 
-Demodaten: Zusatzpaket `saege-hobel` (SCC4) legt Plattensäge `6101` und Hobelmaschine `6201` an, als Beispiel benannt; nicht im Demostamm, damit Kapazitäten und Bildvorlagen gleich bleiben.
+Demodaten: Zusatzpaket `saege-hobel` (SCC4) legt die Plattensägen `6101` (klein, Klemmrand 120 mm) und `6102` (groß, 150 mm) und die Hobelmaschine `6201` an, als Beispiel benannt; nicht im Demostamm, damit Kapazitäten und Bildvorlagen gleich bleiben.
 
 Grenzen der Säge und Span beim Hobeln stehen am Arbeitsplatz (CR02, Karten „Plattensäge“ und „Hobeln“, nur bei dieser Technologie); leer = nicht geprüft.
+
+**Klemmrand** (Platz für den Spanner): gilt bei jedem Schnitt; das gehaltene Stück darf ein gutes Teil sein. Reihenfolge: Eingabe im Plan, Säge (CR02), Vorgabe aus OMB2 (150 mm).
+Bedeutung an einer Stelle: `Suchrahmen` in `Schnittbaum.cs`. Mit `Planschnitt.Klemmseite` und `HaltMm` sagt die Schnittfolge, wo geklemmt, gedreht und gewendet wird.
+
+**Pressplatte** (`formate[].pressplatte`): Besäumrand von der Pressform, sonst `pressrandMm` aus OMB2; 0 schaltet ab. Mit `auffuellen` füllt `Lagerfuellung` den freien Platz mit
+Lagerplatten aus dem Artikelstamm (`lagergrenzen` je Artikel, 0 = abgewählt), nie mit einer zusätzlichen Pressplatte. Lagerplatten tragen im Plan `lager = true` und zählen nicht als Verschnitt.
 
 ### Pressen (`CR02`, `CF01`, `OP4P`)
 
 [Konzept](konzepte/pressen.md). Alles liegt in `ressourcen`:
 
 - **Presse** = Arbeitsplatz mit Technologie `plattenpressen`; Etagen und Bereich der Rohdicke in CR02. „Über 100 mm nur auf der 4 × 2“ steht in diesem Bereich, nicht im Programm.
-- **Pressform** = Betriebsmittel der Art `Pressform` mit Format L × B; ihr Arbeitsplatz ist die Presse, auf der sie läuft.
+- **Pressform** = Betriebsmittel der Art `Pressform` mit Format L × B vor dem Besäumen und Besäumrand je Seite (leer = OMB2); ihr Arbeitsplatz ist die Presse, auf der sie läuft.
 - **Presszeiten** (`OP4P`): feste Minuten je Werkstoff und Rohdicke von–bis, wahlweise für eine Presse. Die Zeile für eine Presse geht vor. Regeln in `Domain/Presszeiten.cs`, Wahl der Presse in `Domain/Pressenwahl.cs`.
 - Zyklus = Heizen + Halten + Kühlen + Entnahme, mindestens aber die Vorbereitung, die nebenher läuft. Je Platte = Zyklus ÷ Etagen.
 

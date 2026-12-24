@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { VA } from './angebot-ansichten'
 import { zuschnitt } from './preise-ansichten'
 import { expect, mitDatenbank, OHNE_DB, test, waehle } from './fixtures'
-import { plattenkalkulation, rohmassFinden, zeile } from './verschnitt-ansichten'
+import { eigenesFormat, lagerplattenwahl, plattenkalkulation, rohmassFinden, zeile } from './verschnitt-ansichten'
 
 // Verschnittplan (KA31) aus Angebot, Preisauskunft und Kalkulation, ohne Abtippen. Beträge von Hand: PE1000 0,93 g/cm³, REIN 20 mm 6,80 €/kg (Demopreis).
 test.beforeEach(async ({ request }) => { test.skip(!(await mitDatenbank(request)), OHNE_DB) })
@@ -130,22 +130,53 @@ test('KA01 → KA31 → KA01: zwei Klicks, Rohmaß und Verschnitt mit Herkunft, 
 test('Pressformat und Übernahme zusammen: Format der Pressform wählen, Warnung zur Dicke, Rohmaß geht in die Kalkulation', async ({ page }) => {
   await page.route('**/api/kalkulation/verschnitt/stamm', async (r) => {
     const stamm = (await (await r.fetch()).json()) as object
-    const form = (nr: string, laengeMm: number, dickeVonMm: number) => ({ form: nr, bezeichnung: nr, laengeMm, breiteMm: 2080, presse: `Presse ${nr}`, dickeVonMm, dickeBisMm: 200 })
-    await r.fulfill({ json: { ...stamm, pressformate: [form('P1', 4100, 10), form('P2', 6100, 30)] } })
+    const form = (nr: string, laengeMm: number, dickeVonMm: number) => ({ form: nr, bezeichnung: nr, laengeMm, breiteMm: 2080, presse: `Presse ${nr}`, dickeVonMm, dickeBisMm: 200, besaeumrandMm: 15 })
+    await r.fulfill({ json: { ...stamm, pressformate: [form('P1', 4140, 10), form('P2', 6140, 30)] } })
   })
   await plattenkalkulation(page)
   await page.getByRole('button', { name: 'Rohmaß finden für Material 1' }).click()
   await page.locator('#vs-aufmass').fill('5')
-  await page.getByText('Eigenes Format, Säge, Fuge, Plattendicke').click()
+  await page.getByText('Pressplatte, eigenes Format, Säge, Fuge, Plattendicke').click()
   await waehle(page.locator('#vs-pressformat'), 'P2')
   await expect(page.getByText('Zu diesem Format passt die Dicke nicht.')).toBeVisible()
   await waehle(page.locator('#vs-pressformat'), 'P1')
   await page.getByRole('button', { name: 'Format 1 entfernen' }).click()
   await expect(page.getByText('Zu diesem Format passt die Dicke nicht.')).toBeHidden()
-  await page.getByRole('button', { name: 'Plan zeigen: 4.100 × 2.080' }).click()
+  await page.getByRole('button', { name: 'Plan zeigen: 4.140 × 2.080' }).click()
   await page.getByRole('button', { name: 'Übernehmen' }).click()
   await expect(page.getByText('Rohmaß aus dem Verschnittplan übernommen.')).toBeVisible()
-  await expect(page.getByLabel('Bedarf, Material 1', { exact: true })).toContainText('12 Zuschnitte aus einer Platte 4.100 × 2.080 mm')
+  await expect(page.getByLabel('Bedarf, Material 1', { exact: true })).toContainText('12 Zuschnitte aus einer Platte 4.140 × 2.080 mm')
+})
+
+test('Pressformat → Zuschnitte → mit Lagerplatten auffüllen → drucken → übernehmen', async ({ page }) => {
+  await plattenkalkulation(page)
+  await page.getByRole('button', { name: 'Rohmaß finden für Material 1' }).click()
+  await page.locator('#vs-aufmass').fill('5')
+  // Aufgefüllt wird mit gehobelten 20-mm-Lagerplatten, gepresst in 22 mm.
+  await page.locator('#vs-dicke').fill('20')
+  await lagerplattenwahl(page)
+  await eigenesFormat(page, 1, '6140', '2080')
+  await page.locator('#vs-plattendicke').fill('22')
+  await page.getByLabel('Pressplatte, Format 1').check()
+  await expect(page.getByLabel('Mit Lagerplatten auffüllen')).toBeChecked()
+  await page.getByRole('button', { name: 'Plan zeigen: 6.140 × 2.080' }).click()
+  // 6.140 − 2 × 15 und 2.080 − 2 × 15.
+  await expect(page.getByText('Rohmaß 6.140 × 2.080 mm, nutzbar 6.110 × 2.050 mm (Besäumrand 15 mm je Seite).')).toBeVisible()
+  const lager = page.getByRole('table', { name: 'Fürs Lager mitgefertigt' })
+  await expect(lager.getByRole('row').nth(1)).toContainText(/kg|\d/)
+  await expect(page.getByRole('table', { name: 'Fläche, eine Pressplatte' }).getByRole('row', { name: /^Lagerplatten/ })).not.toContainText(' 0,000')
+
+  await page.getByRole('button', { name: 'Druckansicht' }).click()
+  const blatt = page.getByRole('article')
+  await expect(blatt).toContainText('Säge: keine gewählt')
+  await expect(blatt).toContainText('Klemmrand 150 mm (Vorgabe aus OMB2)')
+  await expect(blatt.getByRole('table', { name: 'Fürs Lager mitgefertigt' })).toBeVisible()
+  await expect(blatt.getByRole('columnheader', { name: 'Im Spanner mm' }).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Zurück zur Eingabe' }).click()
+
+  await page.getByRole('button', { name: 'Übernehmen' }).click()
+  const bedarf = page.getByLabel('Bedarf, Material 1', { exact: true })
+  await expect(bedarf).toContainText(/12 Zuschnitte aus einer Platte 6\.140 × 2\.080 mm, dazu \d+ Lagerplatten? fürs Lager/)
 })
 
 test('Übernommenes sichern, von Hand ändern: Die Herkunft fällt weg', async ({ page, request }) => {

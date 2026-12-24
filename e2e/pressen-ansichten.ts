@@ -20,7 +20,7 @@ const STAMM = {
 const zuDick = (p: (typeof PRESSEN)[number]) => ({ presse: p.nummer, bezeichnung: p.bezeichnung, geeignet: false, gruende: ['Zu dick: Rohdicke 122 mm, die Presse geht bis 100 mm.'], formen: [], etagen: p.etagen, zyklusMin: null, jePlatteMin: null, vorbereitungMin: null, zeitGiltFuerAlle: false, bemerkung: null })
 const AUSKUNFT = {
   rohdickeMm: 122, rohdickeBisMm: null, hobelzugabeMm: 2,
-  pressen: [zuDick(PRESSEN[0]!), zuDick(PRESSEN[1]!), { presse: '5301', bezeichnung: PRESSEN[2]!.bezeichnung, geeignet: true, gruende: [], formen: [{ nummer: 'BM-00012', bezeichnung: 'Pressform 4 × 2 (Beispiel)', laengeMm: 4100, breiteMm: 2080 }], etagen: 1, zyklusMin: 210, jePlatteMin: 210, vorbereitungMin: 10, zeitGiltFuerAlle: false, bemerkung: 'Beispiel, kein Richtwert' }],
+  pressen: [zuDick(PRESSEN[0]!), zuDick(PRESSEN[1]!), { presse: '5301', bezeichnung: PRESSEN[2]!.bezeichnung, geeignet: true, gruende: [], formen: [{ nummer: 'BM-00012', bezeichnung: 'Pressform 4 × 2 (Beispiel)', laengeMm: 4140, breiteMm: 2080 }], etagen: 1, zyklusMin: 210, jePlatteMin: 210, vorbereitungMin: 10, zeitGiltFuerAlle: false, bemerkung: 'Beispiel, kein Richtwert' }],
 }
 
 export const oeffnePresszeiten = async (p: Page, t: Thema = 'light') => {

@@ -335,6 +335,7 @@ export interface ArbeitsplatzEingabe {
   saegeTeilMinMm?: number | null
   saegeSchnittstufen?: number | null
   saegePlattenmasseKg?: number | null
+  saegeKlemmrandMm?: number | null
   hobelSpanMm?: number | null
   /** Plattenpresse: Platten je Zyklus und Bereich der Rohdicke, beide Grenzen einschließlich. */
   pressEtagen?: number | null

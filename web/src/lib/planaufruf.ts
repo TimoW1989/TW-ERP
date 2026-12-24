@@ -37,7 +37,7 @@ function blaetterAus(zuschnitte: readonly Zuschnitt[]): Planblatt[] {
       return {
         name: [z.werkstoff, z.sorte, z.farbe, z.rezyklat === 'Rezyklat' ? 'Regenerat' : z.rezyklat, z.oberflaeche ? (OBERFLAECHE[z.oberflaeche] ?? z.oberflaeche) : '', `${z.dicke} mm`, z.platte ? `aus ${z.platte} mm` : '', teile.length > 1 ? `Teil ${i + 1}` : ''].filter(Boolean).join(' '),
         formular: {
-          ...leeresFormular(), werkstoff: z.werkstoff, sorte: z.sorte, farbe: z.farbe, dicke: z.dicke,
+          ...leeresFormular(), werkstoff: z.werkstoff, sorte: z.sorte, farbe: z.farbe, einordnung: z.rezyklat, dicke: z.dicke,
           // Pressblank bestellt heißt: nicht hobeln, also die Platte genau in dieser Dicke.
           plattendicke: z.platte || (z.oberflaeche === 'Pressblank' ? z.dicke : ''), hobeln: Boolean(z.platte),
           zeilen: zeilen.map((x, n) => ({ ...leereZeile(n + 1), laenge: x.laenge, breite: x.breite, menge: feldwert(x.menge) })),
@@ -98,6 +98,6 @@ export function oberflaechenvorschlag(plan: Zuschnittplan | null, weg: Zuschnitt
 
 /** Zuschnitte des Plans als Positionen eines neuen Angebots. Preise nennt keine Zeile: Die Preisfindung sucht sie wie bei jeder Eingabe von Hand. */
 export const positionenAusPlan = (a: Zuschnittanforderung, oberflaeche: string | null): Partial<PositionEingabe>[] => a.zeilen.map((z) => ({
-  oberflaeche, art: 'Zuschnitt', werkstoff: a.werkstoff, sorte: a.sorte, farbe: a.farbe, laengeMm: z.laengeMm, breiteMm: z.breiteMm, staerkeMm: a.dickeMm, ausgangsdickeMm: a.plattendickeMm,
+  oberflaeche, art: 'Zuschnitt', werkstoff: a.werkstoff, sorte: a.sorte, farbe: a.farbe, rezyklat: a.einordnung, laengeMm: z.laengeMm, breiteMm: z.breiteMm, staerkeMm: a.dickeMm, ausgangsdickeMm: a.plattendickeMm,
   mengen: [{ id: null, menge: z.menge, einheit: 'STK', preiseinheit: null, preis: null, nachlass: null }],
 }))

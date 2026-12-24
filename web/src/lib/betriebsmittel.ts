@@ -57,6 +57,8 @@ export interface Betriebsmittel {
   /** Nur Pressform: Innenmaß in mm. */
   formatLaengeMm?: number | null
   formatBreiteMm?: number | null
+  /** Nur Pressform: Pressrand je Seite; null = Vorgabe aus OMB2. */
+  besaeumrandMm?: number | null
   bemerkung: string | null
   version: number
   geaendertAm: string
@@ -80,6 +82,7 @@ export interface BetriebsmittelEingabe {
   anschaffungswertEuro: number | null
   formatLaengeMm: number | null
   formatBreiteMm: number | null
+  besaeumrandMm: number | null
   bemerkung: string | null
   version: number
 }
@@ -168,13 +171,14 @@ export interface BetriebsmittelFormular {
   anschaffungswertEuro: string
   formatLaengeMm: string
   formatBreiteMm: string
+  besaeumrandMm: string
   bemerkung: string
 }
 export type BetriebsmittelFeldfehler = Partial<Record<string, string>>
 
 export const leeresBetriebsmittelformular = (): BetriebsmittelFormular => ({
   nummer: '', bezeichnung: '', art: 'Werkzeug', status: 'Verfuegbar', eigentum: 'Eigen', kunde: '', partner: '', kundenkennzeichnung: '',
-  arbeitsplatz: '', standort: '', faelligAm: '', standmengeWert: '', standmengeEinheit: '', anschaffungswertEuro: '', formatLaengeMm: '', formatBreiteMm: '', bemerkung: '',
+  arbeitsplatz: '', standort: '', faelligAm: '', standmengeWert: '', standmengeEinheit: '', anschaffungswertEuro: '', formatLaengeMm: '', formatBreiteMm: '', besaeumrandMm: '', bemerkung: '',
 })
 
 const t = (s: string | null | undefined) => s ?? ''
@@ -186,7 +190,7 @@ export function betriebsmittelformularAus(b: Betriebsmittel): BetriebsmittelForm
     kundenkennzeichnung: t(b.kundenkennzeichnung), arbeitsplatz: t(b.arbeitsplatz), standort: t(b.standort), faelligAm: t(b.faelligAm),
     standmengeWert: z(b.standmengeWert), standmengeEinheit: t(b.standmengeEinheit),
     anschaffungswertEuro: b.anschaffungswertEuro === undefined || b.anschaffungswertEuro === null ? '' : zahlText(b.anschaffungswertEuro, 2),
-    formatLaengeMm: feldwert(b.formatLaengeMm), formatBreiteMm: feldwert(b.formatBreiteMm), bemerkung: t(b.bemerkung),
+    formatLaengeMm: feldwert(b.formatLaengeMm), formatBreiteMm: feldwert(b.formatBreiteMm), besaeumrandMm: feldwert(b.besaeumrandMm), bemerkung: t(b.bemerkung),
   }
 }
 
@@ -217,11 +221,13 @@ export function betriebsmittelformularZuEingabe(f: BetriebsmittelFormular, versi
   const pressform = f.art === 'Pressform'
   const format = (feld: 'formatLaengeMm' | 'formatBreiteMm') => {
     const n = pressform ? zahl(f[feld]) : null
-    if (n === undefined || (n !== null && !Number.isInteger(n))) fehler[feld] = zahlmeldung(f[feld], 'Eine ganze Zahl in mm, z. B. 6.100.')
+    if (n === undefined || (n !== null && !Number.isInteger(n))) fehler[feld] = zahlmeldung(f[feld], 'Eine ganze Zahl in mm, z. B. 6.140.')
     return n ?? null
   }
   const formatLaengeMm = format('formatLaengeMm')
   const formatBreiteMm = format('formatBreiteMm')
+  const rand = pressform ? zahl(f.besaeumrandMm) : null
+  if (rand === undefined) fehler.besaeumrandMm = zahlmeldung(f.besaeumrandMm, 'Der Besäumrand ist keine Zahl, z. B. 15.')
   if (f.faelligAm && !/^\d{4}-\d{2}-\d{2}$/.test(f.faelligAm)) fehler.faelligAm = 'Das Datum ist ungültig.'
   return {
     eingabe: {
@@ -241,6 +247,7 @@ export function betriebsmittelformularZuEingabe(f: BetriebsmittelFormular, versi
       anschaffungswertEuro: wert ?? null,
       formatLaengeMm,
       formatBreiteMm,
+      besaeumrandMm: rand ?? null,
       bemerkung: leer(f.bemerkung),
       version,
     },

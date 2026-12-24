@@ -78,6 +78,7 @@ const saegeFelder: { feld: (typeof saegefelder)[number]; label: string; unit?: s
   { feld: 'saegeSchnitthoeheMm', label: 'Dickste Platte', unit: 'mm' },
   { feld: 'saegeAnschlagMm', label: 'Größtes Anschlagmaß', unit: 'mm' },
   { feld: 'saegeTeilMinMm', label: 'Schmalstes Teil', unit: 'mm' },
+  { feld: 'saegeKlemmrandMm', label: 'Klemmrand', unit: 'mm', hint: 'Platz für den Spanner bei jedem Schnitt; leer = Vorgabe aus OMB2' },
   { feld: 'saegePlattenmasseKg', label: 'Schwerste Platte', unit: 'kg' },
   { feld: 'saegeSchnittstufen', label: 'Schnittstufen', hint: '3 = längs, quer, Nachschnitt; leer = 3' },
 ]

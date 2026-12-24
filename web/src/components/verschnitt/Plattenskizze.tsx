@@ -1,18 +1,33 @@
-// Maßstäbliche Zeichnung einer Platte: Zuschnitte mit Zeilennummer und Maß, verwertbare Reste, Abfall. Was darin steht, steht auch in den Tabellen daneben;
-// Zuschnitt, Rest und Abfall unterscheiden sich zusätzlich in Rand und Schraffur, nicht nur in der Farbe.
+// Maßstäbliche Zeichnung einer Platte: Zuschnitte mit Zeilennummer und Maß, Lagerplatten, verwertbare Reste, Abfall und wo der Spanner greift. Was darin steht, steht auch in den Tabellen daneben;
+// Zuschnitt, Lagerplatte, Rest, Abfall und Spanner unterscheiden sich zusätzlich in Rand und Schraffur, nicht nur in der Farbe.
 import { useId } from 'react'
 import { feldwert } from '../../lib/format'
-import { masstext, type Plattenplan } from '../../lib/verschnitt'
+import { masstext, type Planklemmung, type Plattenplan } from '../../lib/verschnitt'
 
 const BREITE = 1000
 const HOEHE = 520
 const RAND = 34
 
+/** Gestrichelte Grenze der Klemmfläche mit Strichen zum Ende des Stücks. */
+function spannerlinie(k: Planklemmung, m: number): string {
+  const [x, y, b, t] = [k.x * m, k.y * m, k.laenge * m, k.breite * m]
+  const quer = k.art === 'Quer'
+  const lang = quer ? t : b
+  const zahl = Math.max(1, Math.round(lang / 60))
+  const tiefe = Math.min(12, quer ? b : t)
+  const striche = Array.from({ length: zahl }, (_, i) => {
+    const s = ((i + 0.5) * lang) / zahl
+    return quer ? `M${x} ${y + s}h${tiefe}` : `M${x + s} ${y}v${tiefe}`
+  })
+  return `${quer ? `M${x} ${y}v${t}` : `M${x} ${y}h${b}`}${striche.join('')}`
+}
+
 export function Plattenskizze({ plan, laenge, breite }: { plan: Plattenplan; laenge: number; breite: number }) {
   const id = useId()
   const m = Math.min(BREITE / laenge, HOEHE / breite)
   const [w, h] = [laenge * m, breite * m]
-  const titel = `Platte ${plan.name}, ${masstext(laenge, breite)} mm: ${plan.teile.length} Zuschnitte, ${plan.reste.filter((r) => r.verwertbar).length} verwertbare Reste`
+  const lager = plan.teile.filter((t) => t.lager).length
+  const titel = `Platte ${plan.name}, ${masstext(laenge, breite)} mm: ${plan.teile.filter((t) => !t.lager).length} Zuschnitte, ${lager > 0 ? `${lager} ${lager === 1 ? 'Lagerplatte' : 'Lagerplatten'}, ` : ''}${plan.reste.filter((r) => r.verwertbar).length} verwertbare Reste`
   /** Schrift so groß wie möglich; was nicht hineinpasst, bleibt weg und steht in der Tabelle. */
   const text = (s: string, x: number, y: number, b: number, t: number) => {
     const hoch = t > b
@@ -23,7 +38,8 @@ export function Plattenskizze({ plan, laenge, breite }: { plan: Plattenplan; lae
   }
   return (
     <svg className="tw-vs-skizze" viewBox={`0 0 ${w + RAND + 2} ${h + RAND + 2}`} role="img" aria-label={titel}>
-      <defs><pattern id={`${id}-abfall`} width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line className="tw-vs-schraffur" x1="0" y1="0" x2="0" y2="10" /></pattern></defs>
+      <defs><pattern id={`${id}-abfall`} width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line className="tw-vs-schraffur" x1="0" y1="0" x2="0" y2="10" /></pattern>
+        <pattern id={`${id}-lager`} width="12" height="12" patternUnits="userSpaceOnUse"><circle className="tw-vs-punkt" cx="6" cy="6" r="1.4" /></pattern></defs>
       <g transform={`translate(${RAND} ${RAND})`}>
         <rect className="tw-vs-platte" width={w} height={h} />
         <rect fill={`url(#${id}-abfall)`} width={w} height={h} />
@@ -31,9 +47,15 @@ export function Plattenskizze({ plan, laenge, breite }: { plan: Plattenplan; lae
           <g key={`r${r.nr}`} className="tw-vs-rest"><rect x={r.x * m} y={r.y * m} width={r.laenge * m} height={r.breite * m} />{text(`Rest ${masstext(r.laenge, r.breite)}`, r.x * m, r.y * m, r.laenge * m, r.breite * m)}</g>
         ))}
         {plan.teile.map((t) => (
-          <g key={t.nr} className="tw-vs-teil"><rect x={t.x * m} y={t.y * m} width={t.laenge * m} height={t.breite * m} />
-            {text(`${t.kennung}: ${masstext(t.laenge, t.breite)}`, t.x * m, t.y * m, t.laenge * m, t.breite * m) ?? text(t.kennung, t.x * m, t.y * m, t.laenge * m, t.breite * m)}</g>
+          <g key={t.nr} className={t.lager ? 'tw-vs-lager' : 'tw-vs-teil'}><rect x={t.x * m} y={t.y * m} width={t.laenge * m} height={t.breite * m} />
+            {t.lager ? <rect style={{ fill: `url(#${id}-lager)` }} x={t.x * m} y={t.y * m} width={t.laenge * m} height={t.breite * m} /> : null}</g>
         ))}
+        {/* Was der Spanner hält, reicht vom Ende des Stücks bis zur gestrichelten Linie; die kurzen Striche zeigen zur Klemmseite. */}
+        {plan.klemmungen.map((k) => <path key={`${k.stufe}-${k.x}-${k.y}`} className="tw-vs-spanner" data-stufe={k.stufe} d={spannerlinie(k, m)} />)}
+        {plan.teile.map((t) => {
+          const schreibe = (s: string) => text(s, t.x * m, t.y * m, t.laenge * m, t.breite * m)
+          return <g key={`t${t.nr}`}>{t.lager ? schreibe(`Lager ${masstext(t.laenge, t.breite)}`) ?? schreibe('Lager') : schreibe(`${t.kennung}: ${masstext(t.laenge, t.breite)}`) ?? schreibe(t.kennung)}</g>
+        })}
       </g>
       <text className="tw-vs-mass" x={RAND + w / 2} y={20} fontSize={20} textAnchor="middle">{feldwert(laenge)}</text>
       <text className="tw-vs-mass" x={20} y={RAND + h / 2} fontSize={20} textAnchor="middle" transform={`rotate(-90 20 ${RAND + h / 2})`}>{feldwert(breite)}</text>

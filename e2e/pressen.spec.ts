@@ -88,7 +88,7 @@ test('CR02 zeigt Etagen, Dicke und Pressform; CF01 legt eine zweite Form an, KA3
   await openArbeitsplatz(page, '5301')
   await expect(page.locator('#ap-pressEtagen')).toHaveValue('1')
   await expect(page.locator('#ap-pressDickeBisMm')).toHaveValue('200')
-  await expect(page.getByRole('link', { name: /Pressform 4 × 2 \(Beispiel\), 4\.100 × 2\.080 mm/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Pressform 4 × 2 \(Beispiel\), 4\.140 × 2\.080 mm/ })).toBeVisible()
   // Die Karte „Presse“ gibt es nur mit einer Presse, also nicht in a11y.spec.
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([])
 
@@ -104,12 +104,14 @@ test('CR02 zeigt Etagen, Dicke und Pressform; CF01 legt eine zweite Form an, KA3
   await expect(page.locator('#cf-formatLaengeMm')).toHaveValue('3.100')
 
   await oeffneVerschnittplan(page)
-  await page.getByText('Eigenes Format, Säge, Fuge, Plattendicke').click()
+  await page.getByText('Pressplatte, eigenes Format, Säge, Fuge, Plattendicke').click()
   await page.locator('#vs-pressformat').click()
   await expect(page.getByRole('option', { name: /^3\.100 × 1\.050 mm/ })).toBeVisible()
   await page.getByRole('option', { name: /^12\.250 × 2\.080 mm/ }).click()
   await expect(page.getByLabel('Länge, Format 1', { exact: true })).toHaveValue('12.250')
   await expect(page.getByLabel('Breite, Format 1', { exact: true })).toHaveValue('2.080')
+  await expect(page.getByLabel('Besäumrand, Format 1')).toHaveValue('15')
+  await expect(page.getByLabel('Pressplatte, Format 1')).toBeChecked()
   await page.locator('#vs-dicke').fill('120')
   await page.getByLabel('Länge, Zeile 1', { exact: true }).fill('505')
   await page.getByLabel('Breite, Zeile 1', { exact: true }).fill('305')

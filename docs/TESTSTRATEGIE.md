@@ -401,6 +401,11 @@ Dienstkonten `NT SERVICE\TwErp-*`, `initdb` auf dem abgesicherten Ordner. Einmal
 | Plattendicke, Hobeln, Fuge, Rohmaß, Vergleich, Ausschluss mit Grund, Meldungen | `ZuschnittplanungTests` |
 | Vorgaben je Mandant, Konflikt, Protokoll; Lagerformate, Säge aus CR02; Rechte | `VerschnittDatenbankTests` |
 | Formular und Sätze; Ablauf als Vertrieb, Fertigteil, OMB2 | `verschnitt.test.ts`, `zuschnittvorgaben.test.ts`, `e2e/verschnitt.spec.ts` |
+| Besäumen: Sollwerte 12250, 6140, 4140, 6100, 4100 × 2080 mit 15 mm; 17,5 mm geht, 18 mm verliert eine Platte je Reihe; Fuge 7 | `VerschnittTests`, `ZuschnittplanungTests` |
+| Klemmrand: genau 120 und 119,9 mm; 9 → 8 Stück bei 100-mm-Teilen; 12, 22 und 50 Stück bleiben mit 120 und 150 mm; Herkunft Säge, OMB2, von Hand | `VerschnittTests`, `ZuschnittplanungTests`, `VerschnittDatenbankTests` |
+| Auffüllen: Zuschnitte nie weniger, Pressplatten nie mehr, Höchstzahl je Format, Flächenbilanz mit Lagerplatten und Rand; geteilter Abfall 3,89 % von Hand | `VerschnittEigenschaftsTests`, `ZuschnittplanungTests`, `VerschnittDatenbankTests` |
+| Schnittfolge lückenlos: Jedes „Von“ wurde vorher erzeugt, die Klemmseite stimmt, im Spanner bleibt genug | `Verschnittpruefung` (in allen Verschnitttests) |
+| Pressformat → Zuschnitte → auffüllen → drucken → übernehmen | `e2e/verschnitt-uebernahme.spec.ts` |
 | V2: Verschnitt für die Kalkulation ohne verwertbaren Rest (2,65 % und 5,50 % von Hand) | `ZuschnittplanungTests` |
 | V2: Materialeinsatz vor und nach der Übernahme (37,816218 → 35,28940707 kg), Herkunft gesichert und gelöscht, Beispielsäge begrenzt den Plan, Antwort ohne Preisfelder | `VerschnittDatenbankTests` |
 | V2: Blätter je Platte, Staffel, Alternativen; Satz ersetzt statt ergänzt, Preis von Hand bleibt, Herkunft endet bei Änderung | `planaufruf.test.ts`, `materialFormular.test.ts`, `MaterialanpassungTests` |

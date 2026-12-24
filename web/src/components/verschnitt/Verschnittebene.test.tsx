@@ -11,12 +11,12 @@ beforeAll(() => {
   HTMLDialogElement.prototype.close = function () { this.open = false }
 })
 const weg = (name: string, laengeMm: number, breiteMm: number, einsatz: number, abfall: number, empfohlen: boolean) => ({
-  name, vonHand: false, laengeMm, breiteMm, besaeumrandMm: 0, anzahl: null, artikel: [], empfohlen, ausbeuteProzent: 90, abfallProzent: 1, verschnittProzent: 1, plattenmasseKg: null, meldungen: [],
-  ergebnis: { hindernis: null, plaene: [], platten: 1, mindestplatten: 1, bestmoeglich: true, fehlmenge: 0, schnitte: 4, flaechen: { einsatz, teile: 1, reste: 0, abfall, fugen: 0 }, jePlatte: null },
+  name, vonHand: false, laengeMm, breiteMm, besaeumrandMm: 0, anzahl: null, artikel: [], empfohlen, ausbeuteProzent: 90, abfallProzent: 1, verschnittProzent: 1, plattenmasseKg: null, meldungen: [], pressplatte: false, lagerProzent: 0, lager: [],
+  ergebnis: { hindernis: null, plaene: [], platten: 1, mindestplatten: 1, bestmoeglich: true, fehlmenge: 0, schnitte: 4, flaechen: { einsatz, teile: 1, lager: 0, reste: 0, abfall, fugen: 0, rand: 0 }, jePlatte: null },
 })
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => Promise.resolve(new Response(JSON.stringify(
-    init?.method === 'POST' ? { plattendickeMm: 20, dickenwahl: 'Endstärke', hobeln: null, fugeMm: 4, fugenherkunft: 'Vorgabe', zuschnitte: [], hinweise: [], wege: [weg('2.050 × 1.020', 2050, 1020, 2_091_000, 48_093, true), weg('4.100 × 1.250', 4100, 1250, 5_125_000, 71_750, false)] }
+    init?.method === 'POST' ? { plattendickeMm: 20, dickenwahl: 'Endstärke', hobeln: null, fugeMm: 4, fugenherkunft: 'Vorgabe', zuschnitte: [], hinweise: [], klemmrand: { mm: 150, herkunft: 'Vorgabe', vorgabeMm: 150 }, lagerformate: [], wege: [weg('2.050 × 1.020', 2050, 1020, 2_091_000, 48_093, true), weg('4.100 × 1.250', 4100, 1250, 5_125_000, 71_750, false)] }
       : url.includes('platten') ? [] : { vorgaben: { aufmassMm: null, teileabstandMm: null, drehen: true }, werkstoffe: [], saegen: [{ nummer: '1', bezeichnung: 'Säge', gepflegt: true }], pressformate: [] }),
   { status: 200, headers: { 'Content-Type': 'application/json' } }))))
 })

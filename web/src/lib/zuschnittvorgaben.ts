@@ -11,7 +11,11 @@ export interface Zuschnittvorgaben {
   festeFugeMm: number | null
   restKurzMm: number
   restLangMm: number
+  /** Lagerplatten; Pressplatten haben pressrandMm. */
   besaeumrandMm: number
+  pressrandMm: number
+  /** Platz für den Spanner, solange die Säge nichts nennt. */
+  klemmrandMm: number
   hobelzugabeMm: number
   aufmassMm: number | null
   teileabstandMm: number | null
@@ -27,12 +31,12 @@ export const getZuschnittvorgabenAenderungen = (signal?: AbortSignal) => anfrage
 export type Vorgabenfeld = Exclude<keyof Zuschnittvorgaben, 'drehen'>
 export type Vorgabenformular = Record<Vorgabenfeld, string> & { fest: boolean; drehen: boolean }
 
-export const VORGABENFELDER: readonly Vorgabenfeld[] = ['fugeMm', 'fugeGrenzdickeMm', 'fugeDickMm', 'festeFugeMm', 'restKurzMm', 'restLangMm', 'besaeumrandMm', 'hobelzugabeMm', 'aufmassMm', 'teileabstandMm']
+export const VORGABENFELDER: readonly Vorgabenfeld[] = ['fugeMm', 'fugeGrenzdickeMm', 'fugeDickMm', 'festeFugeMm', 'restKurzMm', 'restLangMm', 'besaeumrandMm', 'pressrandMm', 'klemmrandMm', 'hobelzugabeMm', 'aufmassMm', 'teileabstandMm']
 
 /** Feldnamen im Änderungsprotokoll. */
 export const VORGABENNAMEN: Protokollnamen = { felder: {
   FugeMm: 'Fuge', FugeGrenzdickeMm: 'Grenzdicke', FugeDickMm: 'Fuge darüber', FesteFugeMm: 'Feste Fuge', RestKurzMm: 'Mindestrest kurze Seite', RestLangMm: 'Mindestrest lange Seite',
-  BesaeumrandMm: 'Besäumrand', HobelzugabeMm: 'Hobelzugabe', AufmassMm: 'Aufmaß je Seite', TeileabstandMm: 'Abstand der Teile', Drehen: 'Drehen erlaubt',
+  BesaeumrandMm: 'Besäumrand Lagerplatten', PressrandMm: 'Besäumrand Pressplatten', KlemmrandMm: 'Klemmrand', HobelzugabeMm: 'Hobelzugabe', AufmassMm: 'Aufmaß je Seite', TeileabstandMm: 'Abstand der Teile', Drehen: 'Drehen erlaubt',
 } }
 
 export function vorgabenformular(v: Zuschnittvorgaben): Vorgabenformular {

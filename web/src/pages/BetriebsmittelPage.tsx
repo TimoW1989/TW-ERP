@@ -264,11 +264,14 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
                   </Field>
                   {form.art === 'Pressform' ? (
                     <>
-                      <Field {...f('formatLaengeMm')} label="Format Länge" unit="mm" number required hint="Innenmaß der Form">
+                      <Field {...f('formatLaengeMm')} label="Format Länge" unit="mm" number required hint="Innenmaß der Form, vor dem Besäumen">
                         <input id="cf-formatLaengeMm" className="tw-input tw-input-end" inputMode="numeric" data-gruppiert autoComplete="off" aria-required="true" value={form.formatLaengeMm} onChange={setze('formatLaengeMm')} {...fieldAria('cf-formatLaengeMm', feldfehler.formatLaengeMm, 'hint')} />
                       </Field>
                       <Field {...f('formatBreiteMm')} label="Format Breite" unit="mm" number required hint="Innenmaß der Form">
                         <input id="cf-formatBreiteMm" className="tw-input tw-input-end" inputMode="numeric" data-gruppiert autoComplete="off" aria-required="true" value={form.formatBreiteMm} onChange={setze('formatBreiteMm')} {...fieldAria('cf-formatBreiteMm', feldfehler.formatBreiteMm, 'hint')} />
+                      </Field>
+                      <Field {...f('besaeumrandMm')} label="Besäumrand je Seite" unit="mm" number hint="Pressrand, der abgesägt wird; leer = Vorgabe aus OMB2, 0 = nicht besäumen">
+                        <input id="cf-besaeumrandMm" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.besaeumrandMm} onChange={setze('besaeumrandMm')} {...fieldAria('cf-besaeumrandMm', feldfehler.besaeumrandMm, 'hint')} />
                       </Field>
                     </>
                   ) : null}
