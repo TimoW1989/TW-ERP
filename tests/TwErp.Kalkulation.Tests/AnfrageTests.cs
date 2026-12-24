@@ -248,13 +248,41 @@ public class TabelleneinlesenTests
     [InlineData('.')]
     public void Eine_Million_gleicher_Zeichen_bleibt_schnell(char z)
     {
-        var uhr = Stopwatch.StartNew();
-        var t = Tabelleneinlesen.Lesen(new string(z, Tabelleneinlesen.MaxZeichen + 10));
-        foreach (var zeile in t.Zeilen)
+        WaechstMitDerMenge(Tabelleneinlesen.MaxZeichen + 10, n =>
         {
-            Positionsleser.Lesen(zeile, Heute);
+            var t = Tabelleneinlesen.Lesen(new string(z, n));
+            foreach (var zeile in t.Zeilen)
+            {
+                Positionsleser.Lesen(zeile, Heute);
+            }
+        });
+    }
+
+    /// <summary>
+    /// Vergleicht mit einem Achtel der Menge im selben Lauf statt mit festen Sekunden: Eine Mustersuche, die sich festläuft, braucht für das Achtfache
+    /// das Vierundsechzigfache, eine gesunde etwa das Achtfache. Wie schnell der Rechner ist und ob die Abdeckung mitgemessen wird, ist so gleichgültig.
+    /// </summary>
+    private static void WaechstMitDerMenge(int menge, Action<int> arbeit)
+    {
+        TimeSpan Dauer(int n)
+        {
+            var uhr = Stopwatch.StartNew();
+            arbeit(n);
+            return uhr.Elapsed;
         }
-        Assert.True(uhr.ElapsedMilliseconds < 5000, $"{uhr.ElapsedMilliseconds} ms");
+
+        arbeit(menge / 8);
+        var klein = Enumerable.Range(0, 3).Min(_ => Dauer(menge / 8));
+        var ganz = TimeSpan.MaxValue;
+        // Ein einzelner Aussetzer des Rechners zählt nicht; wächst die Zeit wirklich zu stark, sind alle drei Läufe zu lang.
+        for (var i = 0; i < 3 && ganz > Grenze(klein); i++)
+        {
+            ganz = Min(ganz, Dauer(menge));
+        }
+        Assert.True(ganz <= Grenze(klein), $"{menge} Zeichen: {ganz.TotalMilliseconds:0} ms, ein Achtel davon: {klein.TotalMilliseconds:0} ms");
+
+        static TimeSpan Grenze(TimeSpan klein) => (24 * klein) + TimeSpan.FromMilliseconds(250);
+        static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
     }
 
     [Property(MaxTest = 2000)]

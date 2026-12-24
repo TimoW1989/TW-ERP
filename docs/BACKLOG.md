@@ -327,7 +327,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        (Presse, Pressform, Presszeiten OP4P), Toleranz ganzer Platten, Suche nach Maß, Preisliste als PDF. Offenes steht unter „Aus der Nutzung“.
    16. ~~**Welle 9**~~ (umgesetzt 24.12., Release v2026.12.26): KA31 mit Besäumrand, Klemmrand und Lagerplatten aus der Pressplatte; vollständige Druckansichten; Korrekturen aus den Testrunden von Vertrieb und AV.
        Offenes steht unter „Aus der Nutzung“.
-   17. ~~**Welle 10**~~ (umgesetzt 24.12., Release v2026.12.27, nur Korrekturen): Verschnittplan an der Säge, Funde der Testrunde im Vertrieb. Offenes steht unter „Aus der Nutzung“.
+   17. ~~**Welle 10**~~ (umgesetzt 24.12., Release v2026.12.28, nur Korrekturen): Verschnittplan an der Säge, Funde der Testrunde im Vertrieb. Offenes steht unter „Aus der Nutzung“.
    18. **Welle 11:** zuerst Angebot kopieren und Folgeangebot mit den offenen Positionen; dann `angebot` 4 (Komfort) mit `partner` Paket 4 (Kundenblatt); Freigabe vereinbarter Preise (VK19, [Preise](konzepte/preise.md) 12a); Teile direkt in der Baugruppe anlegen, wenn `kalkulation` ohnehin offen ist, sonst früher als eigenes kleines Paket.
    19. Danach Ausbau `vorgang` → `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` →
        `plantafel` CNC → `versand` → `faktura`; **A4** Anbindungen der Anfrage jeweils mit dem Modul.
@@ -928,7 +928,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
-- 2026-12-24 Welle 10: Release v2026.12.27, nur Korrekturen. Für Anwender:
+- 2026-12-24 Welle 10: Release v2026.12.28, nur Korrekturen (v2026.12.27 ist nicht als Paket erschienen: Zwei Tests hingen vom Tempo des Baurechners ab). Für Anwender:
   - **Bitte prüfen:** Verschnittpläne für Pressplatten aus v2026.12.26 konnten Schnitte enthalten, die länger sind, als die Säge kann. Rufen Sie solche Pläne in KA31 neu auf und drucken Sie das Blatt neu. Die Stückzahlen
     haben sich in unseren Beispielen nicht geändert.
   - **Verschnittplan (KA31):** Kein Schnitt ist mehr länger als die gewählte Säge. Lange Platten werden zuerst quer geteilt, dann wird jedes Stück besäumt. Der Anschlag misst immer das Stück, das abfällt, auch beim Besäumen:

@@ -326,7 +326,8 @@ public sealed class LeseprozessTests : IDisposable
         return Testblatt.Pdf(Encoding.ASCII.GetBytes("842 0 0 595 0 0 cm /X Do"), ressourcen: "/XObject << /X 6 0 R >>",
             objekte: Testblatt.Strom("/Type /XObject /Subtype /Image /Width 60000 /Height 60000 /ColorSpace /DeviceRGB /BitsPerComponent 8", z =>
             {
-                for (var i = 0; i < 30_000; i++)
+                // Auf den schnellsten Rechnern waren 30 000 Zeilen in weniger als der doppelten Frist gelesen.
+                for (var i = 0; i < 50_000; i++)
                 {
                     z.Write(zeile);
                 }
