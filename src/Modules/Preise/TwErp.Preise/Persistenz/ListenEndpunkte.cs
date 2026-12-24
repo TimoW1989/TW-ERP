@@ -427,10 +427,10 @@ internal static class ListenEndpunkte
     /// Zeilen in Domänenform mit allen Fehlern. Artikel und Werkstoffe müssen im Stamm stehen, außer sie standen schon in der Liste (<paramref name="bisher"/>).
     /// </summary>
     internal static async Task<(IReadOnlyList<(Guid? Id, Blattzeile Zeile, string? Bemerkung)> Zeilen, Dictionary<string, string> Fehler)> PruefeAsync(
-        Listenkopf kopf, IReadOnlyList<PreiszeileEingabe>? eingabe, ICollection<PreiszeileEintrag> bisher, IServiceProvider dienste, CancellationToken ct)
+        Listenkopf kopf, IReadOnlyList<PreiszeileEingabe>? eingabe, ICollection<PreiszeileEintrag> bisher, IServiceProvider dienste, CancellationToken ct, IReadOnlyList<int>? zeilennummern = null)
     {
         var zeilen = (eingabe ?? []).Select((e, i) => (e.Id, Zeile: Zeile(e, i + 1), Bemerkung: Listenregeln.Leer(e.Bemerkung))).ToList();
-        var fehler = Listenregeln.Pruefe(kopf, zeilen.ConvertAll(z => z.Zeile));
+        var fehler = Listenregeln.Pruefe(kopf, zeilen.ConvertAll(z => z.Zeile), zeilennummern);
         if (zeilen.Count > Listenregeln.ZeilenMax)
         {
             return (zeilen, fehler);

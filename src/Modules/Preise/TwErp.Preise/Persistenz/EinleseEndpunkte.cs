@@ -77,7 +77,7 @@ internal static class EinleseEndpunkte
         }
         IReadOnlyList<PreiszeileEingabe> eingabe = [.. preise.Select(p => new PreiszeileEingabe(null, p.Zeile.Artikel, p.Zeile.Index, p.Zeile.Gruppe?.Werkstoff, p.Zeile.Gruppe?.Sorte, p.Zeile.Gruppe?.Form, p.Zeile.Gruppe?.Farbe,
             p.Zeile.Gruppe?.Oberflaeche, p.Zeile.Gruppe?.DickeVon, p.Zeile.Gruppe?.DickeBis, p.Zeile.Basis, p.Zeile.Preismenge, p.Zeile.Staffel, p.Bemerkung, p.Zeile.Mindestpreis))];
-        var (_, regelfehler) = await ListenEndpunkte.PruefeAsync(new("Datei", "EUR", ListenEndpunkte.Heute(), null, null), eingabe, [], dienste, ct);
+        var (_, regelfehler) = await ListenEndpunkte.PruefeAsync(new("Datei", "EUR", ListenEndpunkte.Heute(), null, null), eingabe, [], dienste, ct, [.. preise.Select(p => p.Dateizeilen[0])]);
         var ausgabe = new List<Einlesezeile>();
         var gut = new List<PreiszeileEingabe>();
         for (var i = 0; i < preise.Count; i++)

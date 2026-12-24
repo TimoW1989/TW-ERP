@@ -77,7 +77,8 @@ public static class Listenregeln
     /// <summary>6,80 und 6,8 sind derselbe Preis und sollen gleich gespeichert sein.</summary>
     public static decimal Kurz(decimal wert) => wert / 1.0000000000000000000000000000m;
 
-    public static Dictionary<string, string> Pruefe(Listenkopf kopf, IReadOnlyList<Blattzeile> zeilen)
+    /// <param name="zeilennummern">Nummer je Zeile, wie sie der Benutzer sieht (Zeile der eingelesenen Datei); null = Position in der Liste.</param>
+    public static Dictionary<string, string> Pruefe(Listenkopf kopf, IReadOnlyList<Blattzeile> zeilen, IReadOnlyList<int>? zeilennummern = null)
     {
         ArgumentNullException.ThrowIfNull(kopf);
         ArgumentNullException.ThrowIfNull(zeilen);
@@ -115,7 +116,7 @@ public static class Listenregeln
         {
             Pruefe(zeilen[i], $"zeilen[{i}]", fehler);
         }
-        Eindeutig(zeilen, fehler);
+        Eindeutig(zeilen, i => zeilennummern?[i] ?? i + 1, fehler);
         return fehler;
     }
 
@@ -225,14 +226,14 @@ public static class Listenregeln
     /// Zu jedem Artikel darf höchstens eine Zeile gleich gut passen: Artikel und Index nur einmal; bei gleicher Preisgruppe liegen zwei Dickenbereiche
     /// getrennt oder einer ganz im anderen (dann gewinnt der engere).
     /// </summary>
-    private static void Eindeutig(IReadOnlyList<Blattzeile> zeilen, Dictionary<string, string> fehler)
+    private static void Eindeutig(IReadOnlyList<Blattzeile> zeilen, Func<int, int> nummerZu, Dictionary<string, string> fehler)
     {
         var artikel = new Dictionary<(string, string?), int>();
         for (var i = 0; i < zeilen.Count; i++)
         {
             if (zeilen[i].Artikel is { } nummer && !artikel.TryAdd((nummer, zeilen[i].Index), i))
             {
-                fehler.TryAdd($"zeilen[{i}].artikel", $"Artikel {nummer}{(zeilen[i].Index is { } x ? $" Index {x}" : "")} steht schon in der Zeile {artikel[(nummer, zeilen[i].Index)] + 1}.");
+                fehler.TryAdd($"zeilen[{i}].artikel", $"Artikel {nummer}{(zeilen[i].Index is { } x ? $" Index {x}" : "")} steht schon in der Zeile {nummerZu(artikel[(nummer, zeilen[i].Index)])}.");
             }
         }
         foreach (var gruppe in zeilen.Select((z, i) => (z.Gruppe, i)).Where(x => x.Gruppe is not null)
@@ -243,7 +244,7 @@ public static class Listenregeln
             {
                 if (liste.Take(j).FirstOrDefault(v => Unklar(v.Gruppe!, liste[j].Gruppe!)) is { Gruppe: not null } vorher)
                 {
-                    fehler.TryAdd($"zeilen[{liste[j].i}].dickeVon", $"Der Dickenbereich überschneidet sich mit der Zeile {vorher.i + 1}. Beide Grenzen zählen mit.");
+                    fehler.TryAdd($"zeilen[{liste[j].i}].dickeVon", $"Der Dickenbereich überschneidet sich mit der Zeile {nummerZu(vorher.i)}. Beide Grenzen zählen mit.");
                 }
             }
         }

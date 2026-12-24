@@ -354,6 +354,33 @@ public sealed class PreisePflegeDatenbankTests(DatenbankFixture db, ITestOutputH
         new { dateiname = name, inhalt = Convert.ToBase64String(Encoding.UTF8.GetBytes(text)), punkt, kunde, nummer, fehlerAuslassen = auslassen, spalten, bezeichnung = "Aus Datei", gueltigAb = Heute, gueltigBis = Heute.AddDays(300) };
 
     [DatenbankFact]
+    public async Task Neue_Version_der_Demoliste_protokolliert_nur_geaenderte_Preise()
+    {
+        using var admin = db.Client();
+        var demo = await Get(admin, $"{L}/nummer/500001");
+        var v2 = await Post(admin, $"{L}/{demo["id"]}/version", new { version = demo["version"]!.GetValue<int>() }, HttpStatusCode.Created);
+        async Task<List<string>> Felder() => [.. (await Get(admin, $"{L}/{v2["id"]}/aenderungen")).AsArray().Where(z => T(z, "aktion") == "Geändert").SelectMany(z => z!["felder"]!.AsArray()).Select(f => $"{f!["feld"]}: {f["alt"]} → {f["neu"]}")];
+        v2["bemerkung"] = "Nur die Bemerkung";
+        v2 = await Lies(await admin.PutAsJsonAsync(new Uri($"{L}/{v2["id"]}", UriKind.Relative), v2), HttpStatusCode.OK);
+        // Die Demoliste speichert 6,50, das Sichern 6,5: derselbe Preis.
+        Assert.StartsWith("Bemerkung: ", Assert.Single(await Felder()), StringComparison.Ordinal);
+        v2["zeilen"]![0]!["staffel"]![0]!["preis"] = 6.55m;
+        await Lies(await admin.PutAsJsonAsync(new Uri($"{L}/{v2["id"]}", UriKind.Relative), v2), HttpStatusCode.OK);
+        Assert.Contains(await Felder(), f => f.Contains("Staffel", StringComparison.Ordinal) && f.Contains("6.55", StringComparison.Ordinal));
+    }
+
+    [DatenbankFact]
+    public async Task Einlesen_nennt_ueberall_die_Zeile_der_Datei()
+    {
+        using var admin = db.Client();
+        const string datei = "Werkstoff;Sorte;Dicke von;Dicke bis;Ab Menge;Preis;Einheit\nPE1000;REIN;20;30;0;6,80;kg\nPE1000;REIN;20;30;100;6,20;kg\nPE1000;REIN;40;50;0;7,10;kg\nPE1000;REIN;45;60;0;7,30;kg\n";
+        var v = await Post(admin, L + "/einlesen/vorschau", new { dateiname = "zeilen.csv", inhalt = Convert.ToBase64String(Encoding.UTF8.GetBytes(datei)) });
+        var falsch = Assert.Single(v["zeilen"]!.AsArray(), z => z!["meldungen"]!.AsArray().Count > 0)!;
+        Assert.Equal("[5]", falsch["dateizeilen"]!.ToJsonString());
+        Assert.Equal("Der Dickenbereich überschneidet sich mit der Zeile 4. Beide Grenzen zählen mit.", falsch["meldungen"]![0]!.ToString());
+    }
+
+    [DatenbankFact]
     public async Task Einlesen_markiert_mehrdeutige_Zahlen_merkt_die_Spalten_und_legt_das_Original_ab()
     {
         using var vertrieb = db.Factory.Als(Systemrollen.Vertrieb);
