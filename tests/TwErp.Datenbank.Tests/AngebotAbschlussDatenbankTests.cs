@@ -179,6 +179,21 @@ public sealed partial class AngebotDatenbankTests
         }
     }
 
+    /// <summary>
+    /// Mit 5 % erlaubtem Nachlass brauchen 60,00 (10,1 %) und 58,39 (12,6 %) beide die Freigabe, nur 58,39 liegt unter der Preisgrenze 58,40. Stünde „Freigabe nötig“ nur dort im Protokoll, wäre die Grenze verraten.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Das_Protokoll_unterscheidet_nicht_zwischen_Nachlass_ueber_und_unter_der_Preisgrenze()
+    {
+        var (a, _, _) = await Fertig("PU");
+        using var vertrieb = await Vertrieb();
+        async Task<int> Vermerkt() => (await Get(vertrieb, Pfad(a) + "/aenderungen")).ToJsonString().Split("Freigabe n\\u00F6tig").Length - 1;
+        a = await Preis(vertrieb, a, 60m);
+        Assert.Equal(1, await Vermerkt());
+        a = await Preis(vertrieb, a, 58.39m);
+        Assert.Equal(2, await Vermerkt());
+    }
+
     [DatenbankFact]
     public async Task Wer_mitgearbeitet_hat_gibt_nicht_frei_auch_nicht_der_Administrator()
     {

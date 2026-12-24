@@ -129,7 +129,8 @@ selbsttätig freigegeben oder versendet (F16).
 - Beim Tippen (`/rechnen`) prüft der Server für alle ohne das Recht so, als gäbe es sie nicht. Liegt ein Preis unter dem kalkulierten, steht nur da, dass sich die nötige Freigabe beim Sichern
   zeigt; der Satz hängt nicht an der Grenze. Die eigene Nachlassgrenze erscheint sofort.
 - Am gesicherten Stand, beim Ausgeben und beim Anfordern heißt der Grund „Preisabweichung“, ohne Position und Betrag, und nur, wenn es keinen anderen gibt. Mit einem anderen Grund bleibt er weg.
-- Jeder Versuch steht im Änderungsprotokoll: gesicherte Preise ohnehin, dazu „Freigabe nötig: …“ und „Ausgeben abgelehnt, Freigabe nötig: …“.
+- Jeder Versuch steht im Änderungsprotokoll: gesicherte Preise ohnehin, dazu „Freigabe nötig: …“ und „Ausgeben abgelehnt, Freigabe nötig: …“. „Freigabe nötig“ steht bei jedem gesperrten Stand mit
+  geändertem Preis da, gleich aus welchem Grund; nur unter der Preisgrenze verriete der Eintrag sie.
 - Wer freigeben darf, sieht alle Gründe; die Grenze in Euro nur mit dem Feldrecht.
 - Geprüft und ohne Bezug zur Preisgrenze: Preisauskunft (`VK33`), Bestellung, Preisvereinbarung, Aufgaben und der Verschnittplan (`KA31`). Sie steht nur in der Kalkulation und in
   `Freigabedienst`.

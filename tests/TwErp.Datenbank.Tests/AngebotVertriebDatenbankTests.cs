@@ -5,7 +5,7 @@ using TwErp.Testhilfen;
 
 namespace TwErp.Datenbank.Tests;
 
-/// <summary>Funde der Testrunde zu v2026.12.26 (docs/welle10-vertrieb.md).</summary>
+/// <summary>Funde der Testrunde zu v2026.12.26.</summary>
 public sealed partial class AngebotDatenbankTests
 {
     /// <summary>Bestellt am letzten Tag der Frist, erfasst erst einen Tag später: Das ist rechtzeitig und braucht keinen Grund.</summary>

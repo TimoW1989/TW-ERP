@@ -327,8 +327,9 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        (Presse, Pressform, Presszeiten OP4P), Toleranz ganzer Platten, Suche nach Maß, Preisliste als PDF. Offenes steht unter „Aus der Nutzung“.
    16. ~~**Welle 9**~~ (umgesetzt 24.12., Release v2026.12.26): KA31 mit Besäumrand, Klemmrand und Lagerplatten aus der Pressplatte; vollständige Druckansichten; Korrekturen aus den Testrunden von Vertrieb und AV.
        Offenes steht unter „Aus der Nutzung“.
-   17. **Welle 10:** `angebot` 4 (Komfort) mit `partner` Paket 4 (Kundenblatt); Freigabe vereinbarter Preise (VK19, [Preise](konzepte/preise.md) 12a); Teile direkt in der Baugruppe anlegen, wenn `kalkulation` ohnehin offen ist, sonst früher als eigenes kleines Paket.
-   18. Danach Ausbau `vorgang` → `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` →
+   17. ~~**Welle 10**~~ (umgesetzt 24.12., Release v2026.12.27, nur Korrekturen): Verschnittplan an der Säge, Funde der Testrunde im Vertrieb. Offenes steht unter „Aus der Nutzung“.
+   18. **Welle 11:** zuerst Angebot kopieren und Folgeangebot mit den offenen Positionen; dann `angebot` 4 (Komfort) mit `partner` Paket 4 (Kundenblatt); Freigabe vereinbarter Preise (VK19, [Preise](konzepte/preise.md) 12a); Teile direkt in der Baugruppe anlegen, wenn `kalkulation` ohnehin offen ist, sonst früher als eigenes kleines Paket.
+   19. Danach Ausbau `vorgang` → `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` →
        `plantafel` CNC → `versand` → `faktura`; **A4** Anbindungen der Anfrage jeweils mit dem Modul.
    Nach jedem Paket eine Testrunde in wechselnder Rolle (Kalkulator, AV, Vertrieb, Meister, Lager/Einkauf,
    Administrator). Ausbau/Komfort laut docs/ARCHITEKTUR.md.
@@ -410,6 +411,10 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Offen aus den Paketen der Welle 10 (24.12.):
+  - **Angebot kopieren, Folgeangebot mit den offenen Positionen** (nächster Schritt): Nach einer Teilabsage oder Teilbestellung muss der Vertrieb den Rest heute von Hand neu erfassen.
+  - Verschnittpläne, die schon in einer Kalkulation stehen, bleiben unverändert. War ein Schnitt darin länger als die Säge kann, zeigt erst ein neuer Plan die richtige Schnittfolge; Rohmaß und Stückzahl gelten weiter.
+  - Kopffeld: „/n ka31“ mit Leerzeichen wird nicht erkannt, „/nKA31“ und „KA31“ schon. Der Platzhalter „/n …“ legt das Leerzeichen nahe.
 - Offen aus den Paketen der Welle 9 (24.12.):
   - **KA31:** Die Stückzahl mit und ohne Spanner steht nur bei einem einzigen Maß da, sonst nur der Hinweis. Einlagerungsaufträge und erwarteter Zugang der mitgefertigten Lagerplatten sind Konzept
     ([Verschnittplan](konzepte/verschnittplan.md) Abschnitt 8) und brauchen `lager` und `fertigung`.
@@ -562,7 +567,8 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 - Welle 8, Angebot (24.12.):
   - Freigabe nötig bei Wert über 10.000 €, Nachlass über 5 %, freiem Preis ohne Vergleich über 500 € je Mengenzeile, Gültigkeit über 90 Tage, anderer Zahlungsbedingung und immer unter der Preisgrenze; genau an der
     Grenze ist frei. Es zählt der höchste mögliche Wert mit Alternativen und Wunschpositionen. Bis auf Preisgrenze und Zahlungsbedingung einstellbar in OVA2; im Demomandanten ist die Grenze für freie Preise aus.
-  - Ab Werk gibt nur der Administrator frei, Vier-Augen gilt auch für ihn (abschaltbar). Jeder niedrigere Preis und jeder neue Grund hebt die Freigabe auf, ein höherer Preis nicht; eine neue Version beginnt ohne.
+  - Ab Werk gibt nur der Administrator frei, Vier-Augen gilt auch für ihn (abschaltbar). Jeder niedrigere Preis und jeder neue Grund hebt die Freigabe auf. Ein höherer Preis hebt sie nicht auf, solange der
+    Angebotswert höchstens 10.000 € beträgt oder nicht über den freigegebenen Wert steigt; darüber verfällt sie. Eine neue Version beginnt ohne.
   - Nachfassen 7 Arbeitstage nach dem Versand und 3 vor dem Ablauf. „Abgelaufen“ ist nur eine Anzeige. Zwischen zwei Staffeln gilt der Preis der erreichten Stufe. Einmalkosten folgen ihrem Teil. Dieselbe Bestellung ein
     zweites Mal ändert nichts. Die Migration rechnet Termine offener Angebote in Kalendertagen (9 und 5), weil SQL den Betriebskalender nicht kennt.
   - Eine Auftragssperre hält die Bestellannahme nicht an, verlangt aber einen Grund; gesperrt ist erst der Auftrag. „Kein Regenerat“ am Kunden bleibt eine Warnung; gesperrt wird, was an der Position selbst verlangt ist.
@@ -922,6 +928,20 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-24 Welle 10: Release v2026.12.27, nur Korrekturen. Für Anwender:
+  - **Bitte prüfen:** Verschnittpläne für Pressplatten aus v2026.12.26 konnten Schnitte enthalten, die länger sind, als die Säge kann. Rufen Sie solche Pläne in KA31 neu auf und drucken Sie das Blatt neu. Die Stückzahlen
+    haben sich in unseren Beispielen nicht geändert.
+  - **Verschnittplan (KA31):** Kein Schnitt ist mehr länger als die gewählte Säge. Lange Platten werden zuerst quer geteilt, dann wird jedes Stück besäumt. Der Anschlag misst immer das Stück, das abfällt, auch beim Besäumen:
+    10 mm am Anschlag und 5 mm Fuge ergeben 15 mm Rand. Jede Zeile nennt das Stück mit seinen Maßen. Alle Warnungen stehen jetzt auch auf dem gedruckten Blatt.
+  - **Kunde schnell eintippen:** Wer in VK33 die Kundennummer tippt und gleich weitergeht, bekommt sicher den Preis dieses Kunden. Gilt der Standardpreis, sagt das Programm es deutlich.
+  - **Angebot:** Angefangene Zeilen gehen nicht mehr still verloren; beim Ausgeben steht da, was fehlt. Sagt der Kunde nur einen Teil ab, sehen Sie Angebotssumme und noch offenen Wert. Eine einzelne Absage lässt sich
+    zurücknehmen.
+  - **Bestellung:** Es zählt der Tag der Bestellung, nicht der Tag, an dem Sie sie erfassen. Einmalkosten stehen als eigene Zeile, damit der Bestellwert nachzurechnen ist. Fehlt ein Häkchen, steht die Meldung direkt daneben.
+  - **Freigabe:** Ob ein Preis unter dem kalkulierten eine Freigabe braucht, zeigt sich beim Sichern, nicht schon beim Tippen.
+  - **Kleineres:** KA01 erkennt Werkstoffe wie C45 oder S235JR beim Verlassen des Feldes. Das Feld oben findet auch Arbeitsplätze und Betriebsmittel. Eine Stückzahl wie 2,5 wird mit einer klaren Meldung abgelehnt; Mengen in
+    kg und m² dürfen weiter Kommastellen haben.
+- 2026-12-24 Fehler der Abnahme Welle 10: Brauchte ein Angebot schon aus einem anderen Grund eine Freigabe, stand „Freigabe nötig“ nur dann im Protokoll, wenn auch die Preisgrenze unterschritten war. So ließ sie sich
+  ablesen. Jetzt steht der Eintrag bei jedem gesperrten Stand mit geändertem Preis.
 - 2026-12-24 Welle 9: Release v2026.12.26. Für Anwender:
   - **Bitte selbst eintragen:** Vorhandene Pressformen und Sägen ändert das Update nicht. Tragen Sie in CF02 das Rohmaß und den Besäumrand Ihrer Pressformen ein und in CR02 den Klemmrand jeder Säge. Bis dahin rechnet der
     Verschnittplan mit 15 mm Besäumrand und 150 mm Klemmrand; beide Vorgaben stehen in OMB2.

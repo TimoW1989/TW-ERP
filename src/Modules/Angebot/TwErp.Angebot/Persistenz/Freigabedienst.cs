@@ -114,9 +114,9 @@ internal sealed class Freigabedienst(IServiceProvider dienste, IBerechtigungen r
         }
         Bearbeitet(a);
         var (gruende, schlechter, sperrt) = await PruefeAsync(a, einstellung, ct);
-        if (sperrt && gruende.Any(g => g.Art == Freigabeart.Preisgrenze) && db.ChangeTracker.Entries<MengenzeileEintrag>().Any(z => z.State == EntityState.Added || z.Property(x => x.Preis).IsModified))
+        if (sperrt && db.ChangeTracker.Entries<MengenzeileEintrag>().Any(z => z.State == EntityState.Added || z.Property(x => x.Preis).IsModified))
         {
-            // Wer die Grenze durch Probieren sucht, hinterlässt hier jeden Versuch.
+            // Wer die Grenze durch Probieren sucht, hinterlässt hier jeden Versuch. Auch aus anderen Gründen: Stünde der Eintrag nur unter der Preisgrenze da, verriete er sie.
             Aenderungsprotokoll.Hinweis(db, AngebotEintrag.Art, a.Kennung, $"Freigabe nötig: {string.Join("; ", Freigaberegel.Neutral(gruende))}.");
         }
         if (a.Freigabe is Freigabestatus.Keine or Freigabestatus.Abgelehnt)
