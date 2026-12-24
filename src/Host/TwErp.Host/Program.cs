@@ -85,6 +85,9 @@ builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = c =>
         c.ProblemDetails.Detail = $"Der Server konnte die Anfrage nicht ausführen. Bitte noch einmal versuchen; bleibt es dabei, dem Systemverwalter diese Kennung nennen: {System.Diagnostics.Activity.Current?.TraceId.ToString() ?? c.HttpContext.TraceIdentifier}";
     }
 });
+// Unlesbare Eingaben beantwortet Eingabefehler, in jeder Umgebung gleich.
+builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
+builder.Services.AddExceptionHandler<Eingabefehler>();
 builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 

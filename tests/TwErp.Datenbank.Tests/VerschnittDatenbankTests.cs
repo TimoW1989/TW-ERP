@@ -263,6 +263,19 @@ public sealed class VerschnittDatenbankTests(DatenbankFixture db) : IClassFixtur
     }
 
     [DatenbankFact]
+    public async Task Unlesbare_Eingabe_ist_ein_Feldfehler_und_kein_Serverfehler()
+    {
+        using var client = db.Client();
+        foreach (var (feld, wert, meldung) in new[] { ("menge", "2.5", "Hier gehört eine ganze Zahl hin."), ("laengeMm", "\"lang\"", "Hier gehört eine Zahl hin.") })
+        {
+            using var inhalt = new StringContent($"{{\"nutzung\":\"Zuschnitt\",\"dickeMm\":20,\"zeilen\":[{{\"{feld}\":{wert}}}]}}", System.Text.Encoding.UTF8, "application/json");
+            using var antwort = await client.PostAsync(new Uri(V + "/berechnen", UriKind.Relative), inhalt);
+            Assert.Equal(HttpStatusCode.BadRequest, antwort.StatusCode);
+            Assert.Equal(meldung, JsonNode.Parse(await antwort.Content.ReadAsStringAsync())!["errors"]![$"zeilen[0].{feld}"]![0]!.ToString());
+        }
+    }
+
+    [DatenbankFact]
     public async Task Rechte_gelten_am_Server()
     {
         using var rechner = db.Factory.MitBerechtigungen(NurRechnen);
