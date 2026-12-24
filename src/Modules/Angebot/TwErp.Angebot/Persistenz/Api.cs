@@ -80,12 +80,13 @@ internal sealed record Dickenpreis(decimal DickeMm, decimal? Preis, int Preisein
 /// <param name="Bezug">Einmalkosten: Position, für die sie anfallen. Alternative und optionale Position: die Hauptposition.</param>
 /// <param name="Zaehlt">Ob sie in die Summe zählt; Einmalkosten zählen wie ihre Position.</param>
 /// <param name="Nachkalkulation">Was sich in der Anfrage nach der Kalkulation geändert hat und wie weit die Nachkalkulation ist.</param>
+/// <param name="Dickenvorgabe">Dickentoleranz, die ohne eigene gilt; null, wenn die Ware keine hat.</param>
 /// <param name="Belegzeilen">Zeilen unter der Bezeichnung, wie sie im Beleg stehen, ohne den eigenen Text.</param>
 internal sealed record PositionAusgabe(Guid Id, int Nummer, Angebotspositionsart Art, int? Anfrageposition, string? Artikel, string? Index, string? Zeichnungsnummer, string? KundenSachnummer, string Bezeichnung,
     string? Text, int? LieferzeitAt, int? Kalkulation, int? Kalkulationsversion, string? Preisgrund, IReadOnlyList<MengenzeileAusgabe> Mengen, NeuereKalkulation? Neuer, IReadOnlyList<string> Hinweise,
     string? Werkstoff, string? Oberflaeche, decimal? GewichtKg, string? BezeichnungEn, bool Beistellung, Werkzeugeigentum? Eigentum, Guid? Bezug, IReadOnlyList<string> Belegzeilen,
     IReadOnlyList<Angabenabweichung> Abweichungen, Zaehlweise Zaehlweise, bool Zaehlt, string? Nachkalkulation, string? Sorte, string? Farbe, string? Rezyklat, decimal? LaengeMm, decimal? BreiteMm, decimal? StaerkeMm,
-    decimal? AusgangsdickeMm, decimal? DickentoleranzMm, decimal? MasstoleranzMm, string? Kante, decimal? DickentoleranzMinusMm, Dickenwahl? Dickenwahl, Positionsabschluss? Antwort);
+    decimal? AusgangsdickeMm, decimal? DickentoleranzMm, decimal? MasstoleranzMm, string? Kante, decimal? DickentoleranzMinusMm, Dickenwahl? Dickenwahl, Positionsabschluss? Antwort, Material.Contracts.Dickentoleranz? Dickenvorgabe);
 
 /// <summary>Was der Kunde zur Position gesagt hat.</summary>
 /// <param name="Preis">Preis der erreichten Mengenzeile.</param>

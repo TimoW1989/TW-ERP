@@ -22,6 +22,9 @@ internal sealed record GespeicherteAngaben(IReadOnlyList<string> Zeilen, IReadOn
 /// <param name="Unuebersetzt">Freie Texte, die auf dem englischen Beleg deutsch blieben.</param>
 internal sealed record Positionsstand(GespeicherteAngaben Angaben, IReadOnlyList<FehlendePositionsangabe> Fehlend, IReadOnlyList<string> Unuebersetzt, IReadOnlyList<Angabenabweichung> Abweichungen)
 {
+    /// <summary>Dickentoleranz ohne Vereinbarung an der Position; null, wenn es für diese Ware keine gibt.</summary>
+    public Dickentoleranz? Dickenvorgabe { get; init; }
+
     public static Positionsstand Leer { get; } = Nur([]);
 
     public static Positionsstand Nur(IReadOnlyList<string> zeilen) => new(new(zeilen, [], null), [], [], []);
@@ -58,7 +61,7 @@ internal sealed partial class Angebotsangaben(IServiceProvider dienste)
         {
             var e = ergebnis[i];
             var j = eigene.IndexOf(teile[i]);
-            stand[teile[i].Id] = new(new(e.Zeilen, e.Angaben, e.Katalogstand), [.. e.Fehlend, .. RezyklatOffen(teile[i]), .. await DickeOffenAsync(teile[i], ct)], e.Unuebersetzt, j < 0 ? [] : Abweichungen(teile[i], e, ergebnis[teile.Count + j]));
+            stand[teile[i].Id] = new(new(e.Zeilen, e.Angaben, e.Katalogstand), [.. e.Fehlend, .. RezyklatOffen(teile[i]), .. await DickeOffenAsync(teile[i], ct)], e.Unuebersetzt, j < 0 ? [] : Abweichungen(teile[i], e, ergebnis[teile.Count + j])) { Dickenvorgabe = e.Dickenvorgabe };
         }
         return stand;
     }
@@ -95,6 +98,7 @@ internal sealed partial class Angebotsangaben(IServiceProvider dienste)
             WerkstoffText = mitEigenen ? p.Werkstoff : null,
             OberflaecheText = mitEigenen ? p.Oberflaeche : null,
             GewichtKg = mitEigenen ? p.GewichtKg : null,
+            Dickentoleranz = Dickentoleranz.Aus(p.DickentoleranzMm, p.DickentoleranzMinusMm),
             Zeichnungsnummer = p.Zeichnungsnummer,
             KundenSachnummer = p.KundenSachnummer,
         };

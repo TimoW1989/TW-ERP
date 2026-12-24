@@ -81,7 +81,7 @@ public class BelegangabenTests
     [InlineData("pulverlack", Belegzweck.Bestellung, "Farbton RAL 7016 · seidenglänzend · Typ PL-7016-SG", "Gebinde: 3 Karton zu 20 kg · Art.-Nr. 10000004")]
     [InlineData("stange", Belegzweck.Bestellung, "C45 (1.0503) +C · EN 10278 · gezogen h9", "Länge 6.000 mm", "9,86 kg/m, gesamt 591,88 kg · Abnahmeprüfzeugnis 3.1 · Art.-Nr. 20000001")]
     [InlineData("blech", Belegzweck.Bestellung, "1.4301 · kaltgewalzt 2B, einseitig foliert", "3000 × 1500 × 3 mm", "106,65 kg/Stk, gesamt 533,25 kg · Art.-Nr. 20000004")]
-    [InlineData("pressplatte", Belegzweck.Angebot, "PE 1000 natur · Neuware · beidseitig gehobelt", "2000 × 1000 × 20 mm ± 0,5", "2,00 m²/Stk · 37,20 kg/Stk, gesamt 186,00 kg · Art.-Nr. 30000005")]
+    [InlineData("pressplatte", Belegzweck.Angebot, "PE 1000 natur · Neuware · beidseitig gehobelt", "2000 × 1000 × 20 mm", "2,00 m²/Stk · 37,20 kg/Stk, gesamt 186,00 kg · Art.-Nr. 30000005")]
     [InlineData("extrusionsprofil", Belegzweck.Auftragsbestaetigung, "PE 1000 natur · Neuware", "Zeichnung P-118, Index C · Länge 3.000 mm · Ihre Bestellung 4500012345, Pos. 20", "0,42 kg/m, gesamt 252,00 kg · Art.-Nr. 30000004")]
     [InlineData("zuschnitt", Belegzweck.Lieferschein, "PE 1000 natur · Neuware · beidseitig gehobelt", "500 × 300 × 23 mm ± 0,3 · Kanten gefast · Ihre Sachnummer 88-1204 · Ihre Bestellung 4500012345, Pos. 20",
         "0,15 m²/Stk, gesamt 6,00 m² · 3,21 kg/Stk, gesamt 128,34 kg · Charge 26-000398 · Art.-Nr. 40000002")]
@@ -214,6 +214,44 @@ public class BelegangabenTests
         Assert.EndsWith("mm −0/+0.5", Mass("zuschnitt", Oberflaeche.Gehobelt, z with { Dickentoleranz = new(0m, 0.5m) }, englisch: true), StringComparison.Ordinal);
         Assert.Equal("500 × 300 (DIN ISO 2768-f) × 25 mm ± 0,1", Mass("zuschnitt", Oberflaeche.Gehobelt, z, vorgaben: new(new(0.1m, 0.1m), new(0m, 4m), "DIN ISO 2768-f")));
         Assert.Equal("2000 × 1000 × 20 mm −0/+4", Mass("pressplatte", Oberflaeche.Pressblank, null));
+    }
+
+    /// <summary>Entschieden: bis 30 mm ± 0,2, über 30 bis 120 mm ± 0,3, darüber ± 0,5. Zuschnitte und pressblanke Platten folgen weiter ihrer Oberfläche.</summary>
+    [Theory]
+    [InlineData(20, "± 0,2")]
+    [InlineData(30, "± 0,2")]
+    [InlineData(30.1, "± 0,3")]
+    [InlineData(120, "± 0,3")]
+    [InlineData(120.1, "± 0,5")]
+    public void Ganze_gehobelte_Platten_haben_ihre_Toleranz_nach_der_Dicke(double dicke, string erwartet)
+    {
+        static (string? Text, Dickentoleranz? Vorgabe) Toleranz(decimal mm, Oberflaeche oberflaeche, string vorlage = "pressplatte", Positionszuschnitt? z = null, Dickentoleranz? vereinbart = null, Toleranzvorgaben? vorgaben = null, decimal? endstaerke = null)
+        {
+            var a = Muster(vorlage, Belegzweck.Angebot, false, p => p with { Zuschnitt = z, Dickentoleranz = vereinbart },
+                a => a with { DickentoleranzMm = null, Oberflaeche = oberflaeche, Endstaerke = endstaerke, Masse = a.Masse with { Mass1 = mm }, Toleranzvorgaben = vorgaben ?? Toleranzvorgaben.Auslieferung });
+            return (a.Angaben.SingleOrDefault(x => x.Kennung == "dickentoleranz")?.Text, a.Dickenvorgabe);
+        }
+        var mm = (decimal)dicke;
+        Assert.Equal(erwartet, Toleranz(mm, Oberflaeche.Gehobelt).Text);
+        Assert.Equal("−0/+4", Toleranz(mm, Oberflaeche.Pressblank).Text);
+        Assert.Equal("± 0,2", Toleranz(mm, Oberflaeche.Gehobelt, z: new(500m, 300m, mm)).Text);
+        Assert.Equal("± 0,2", Toleranz(mm, Oberflaeche.Gehobelt, "zuschnitt").Text);
+        // An der Position vereinbart: Der Beleg nennt sie, die Vorgabe bleibt daneben sichtbar.
+        var eigene = Toleranz(mm, Oberflaeche.Gehobelt, vereinbart: new(0m, 1m));
+        Assert.Equal(("−0/+1", erwartet), (eigene.Text, Toleranzvorgaben.Text(eigene.Vorgabe!, false)));
+        // Eigene Grenzen des Mandanten.
+        Assert.Equal("± 0,5", Toleranz(mm, Oberflaeche.Gehobelt, vorgaben: Toleranzvorgaben.Auslieferung with { Platte = Plattentoleranzen.Auslieferung with { DuennBisMm = 5m, MittelBisMm = 10m } }).Text);
+    }
+
+    [Fact]
+    public void Stufen_der_Plattentoleranz_werden_geprueft()
+    {
+        var gut = Plattentoleranzen.Auslieferung;
+        Assert.Empty(gut.Pruefe());
+        Assert.Equal(["mittelBisMm"], (gut with { MittelBisMm = 30m }).Pruefe().Keys);
+        Assert.Equal(["duennBisMm"], (gut with { DuennBisMm = 0m }).Pruefe().Keys);
+        Assert.Equal(["mittelBisMm"], (gut with { MittelBisMm = 1000.1m }).Pruefe().Keys);
+        Assert.Equal(["duenn", "dick"], (gut with { Duenn = new(0m, 0m), Dick = null! }).Pruefe().Keys);
     }
 
     [Fact]

@@ -5,7 +5,9 @@ import { feldwert, parseNumber } from './format'
 
 /** Ohne Vorzeichen in mm: −0/+4 ist { minusMm: 0, plusMm: 4 }. */
 export interface Dickentoleranz { minusMm: number; plusMm: number }
-export interface Toleranzvorgaben { gehobelt: Dickentoleranz; pressblank: Dickentoleranz; laengeBreite: string; version: number }
+/** Ganze gehobelte Platten nach ihrer Dicke; jede Grenze zählt noch zur dünneren Stufe. */
+export interface Plattentoleranzen { duenn: Dickentoleranz; mittel: Dickentoleranz; dick: Dickentoleranz; duennBisMm: number; mittelBisMm: number }
+export interface Toleranzvorgaben { gehobelt: Dickentoleranz; pressblank: Dickentoleranz; laengeBreite: string; version: number; platte: Plattentoleranzen }
 
 export const TOLERANZ_HINWEIS = 'Zum Beispiel 0,3 oder -0/+0,5.'
 /** „± 0,3“, sonst „−0/+4“. */

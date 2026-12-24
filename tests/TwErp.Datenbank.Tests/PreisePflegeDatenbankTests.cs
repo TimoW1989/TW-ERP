@@ -89,6 +89,55 @@ public sealed class PreisePflegeDatenbankTests(DatenbankFixture db, ITestOutputH
         return c;
     }
 
+    /// <summary>Preisliste als PDF: dieselben Regeln wie beim Angebot, je Stand mit oder ohne Aufdruck, nichts Internes, und nur mit Recht.</summary>
+    [DatenbankFact]
+    public async Task Preisliste_als_PDF_fuer_den_Kunden()
+    {
+        using var admin = db.Client();
+        async Task<string> Pdf(JsonNode l)
+        {
+            using var antwort = await admin.GetAsync(new Uri($"{L}/{l["id"]}/pdf", UriKind.Relative));
+            Assert.True(antwort.StatusCode == HttpStatusCode.OK, await antwort.Content.ReadAsStringAsync());
+            Assert.Equal(("application/pdf", "nosniff", true), (antwort.Content.Headers.ContentType!.MediaType, antwort.Headers.GetValues("X-Content-Type-Options").Single(), antwort.Headers.CacheControl!.NoStore));
+            using var pdf = UglyToad.PdfPig.PdfDocument.Open(await antwort.Content.ReadAsByteArrayAsync());
+            return string.Join(' ', pdf.GetPages().SelectMany(s => s.GetWords()).Select(w => w.Text)).Replace('\u00a0', ' ');
+        }
+        var name = $"Beispiel Preisblatt {Guid.NewGuid():N}"[..36];
+        var partner = await Post(admin, "/api/partner", new { name, trotzdem = true }, HttpStatusCode.Created);
+        await Post(admin, $"/api/partner/{partner["id"]}/adressen", new { art = "Haupt", strasse = "Musterweg 1", ort = "00001 Musterstadt" });
+        var kunde = T(partner, "nummer");
+        var l = await Post(admin, L, new
+        {
+            bezeichnung = "Preisblatt Platten",
+            kunde,
+            gueltigAb = Heute,
+            gueltigBis = Heute.AddDays(30),
+            bemerkung = "Nur intern: Marge knapp",
+            zeilen = new object[]
+            {
+                new { werkstoff = "PE1000", sorte = "REIN", form = "Platte", dickeVon = 10, dickeBis = 60, basis = "KG", mindestpreis = 25m, staffel = new[] { new { abMenge = 0m, preis = 6.50m }, new { abMenge = 100m, preis = 5.95m } } },
+                new { artikel = "40000001", basis = "STK", staffel = new[] { new { abMenge = 0m, preis = 14.50m } } },
+            },
+        }, HttpStatusCode.Created);
+        var text = await Pdf(l);
+        Assert.All(["DEMOBELEG", "Preisliste", $"{T(l, "nummer")}", name, "Musterstadt", "Preisblatt Platten", "10 bis 60 mm dick", "6,50 €", "ab 100 kg", "5,95 €", "14,50 €", "mindestens 25,00 €", "zuzüglich Umsatzsteuer", Heute.AddDays(30).ToString("dd.MM.yyyy", null)],
+            x => Assert.Contains(x, text, StringComparison.Ordinal));
+        Assert.DoesNotContain("Marge", text, StringComparison.Ordinal);
+        l = await Post(admin, $"{L}/{l["id"]}/freigeben", new { version = V(l) });
+        Assert.Contains("DEMOBELEG", await Pdf(l), StringComparison.Ordinal);
+
+        // Ohne Anschrift kein endgültiger Beleg; die Antwort sagt, was fehlt.
+        var ohne = await ListeAsync(admin, await KundeAsync(), Heute, null, true, Gruppe(20, 30, 6.50m));
+        Assert.Contains("Anschrift", (await Get(admin, $"{L}/{ohne["id"]}/pdf", HttpStatusCode.BadRequest)).ToString(), StringComparison.Ordinal);
+
+        // Was nicht mehr gilt, geht nicht mehr hinaus.
+        l = await Post(admin, $"{L}/{l["id"]}/zurueckziehen", new { version = V(l), grund = "Testende" });
+        Assert.Contains("zurückgezogen", T(await Get(admin, $"{L}/{l["id"]}/pdf", HttpStatusCode.Conflict), "detail"), StringComparison.Ordinal);
+        await Get(admin, $"{L}/{Guid.NewGuid()}/pdf", HttpStatusCode.NotFound);
+        using var ohneRecht = Mit(db, r => r != "preise.liste.sehen");
+        await Get(ohneRecht, $"{L}/{l["id"]}/pdf", HttpStatusCode.Forbidden);
+    }
+
     [DatenbankFact]
     public async Task Vereinbarung_gilt_vor_dem_Kundenblatt_und_laesst_sich_beenden()
     {

@@ -211,7 +211,7 @@ Sparsam: fünf Felder in Paket 1, alle Kann, vorbelegt, je Vorlage nur dort sich
 Ohne neues Feld gelöst:
 
 - **Maße, Toleranzen, Rauheit von Zeichnungsteilen:** „laut Zeichnung“, kein Feld (Abschnitt 3.5).
-- **Toleranzen (entschieden 23.12.2026):** Dicke gehobelt ± 0,2 mm, pressblank −0/+4 mm; Länge und Breite von Zuschnitten nach DIN ISO 2768-m. Vorgabe des Mandanten in OMB1, an der Position übersteuerbar.
+- **Toleranzen (entschieden 23.12.2026):** Dicke gehobelt ± 0,2 mm, pressblank −0/+4 mm; Länge und Breite von Zuschnitten nach DIN ISO 2768-m. Ganze gehobelte Platten nach Dicke: bis 30 mm ± 0,2, über 30 bis 120 mm ± 0,3, darüber ± 0,5 mm. Vorgabe des Mandanten in OMB1, an der Position übersteuerbar.
 - **Gebinde:** Text aus der vorhandenen Umrechnung („40 Sack zu 25 kg“); die Einheit „Sack“ ist das Gebinde.
 - **Körnung, Bindemittel, Sichtseite:** bleiben in der Bezeichnung oder im Positionstext, bis jemand danach sucht oder prüft.
 - **Vertrag:** `WerkstoffInfo` liefert zusätzlich Kurzname, Norm und Werkstoffnummer; `ArtikelInfo` die fünf neuen Felder. Beides am Ende, ohne Bruch.

@@ -232,6 +232,14 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
             e.Property(x => x.GehobeltPlusMm).HasPrecision(8, 3);
             e.Property(x => x.PressblankMinusMm).HasPrecision(8, 3);
             e.Property(x => x.PressblankPlusMm).HasPrecision(8, 3);
+            e.Property(x => x.PlatteDuennBisMm).HasPrecision(8, 3);
+            e.Property(x => x.PlatteDuennMinusMm).HasPrecision(8, 3);
+            e.Property(x => x.PlatteDuennPlusMm).HasPrecision(8, 3);
+            e.Property(x => x.PlatteMittelBisMm).HasPrecision(8, 3);
+            e.Property(x => x.PlatteMittelMinusMm).HasPrecision(8, 3);
+            e.Property(x => x.PlatteMittelPlusMm).HasPrecision(8, 3);
+            e.Property(x => x.PlatteDickMinusMm).HasPrecision(8, 3);
+            e.Property(x => x.PlatteDickPlusMm).HasPrecision(8, 3);
             e.Property(x => x.LaengeBreiteNorm).HasMaxLength(Toleranzvorgaben.NormMaxLaenge);
             e.Property(x => x.Version).IsConcurrencyToken();
         });

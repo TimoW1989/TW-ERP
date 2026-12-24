@@ -235,10 +235,10 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   VK13: {
     titel: 'Preislisten anzeigen',
     wozu: 'Nachsehen, welche Preise für wen und ab wann gelten.',
-    schritte: ['Nach Liste oder Kunde suchen.', 'Die Preisliste öffnen; „Tabelle“ und „Matrix“ zeigen dieselben Preise.', 'Der Preis des Kunden geht immer vor dem Standardpreis.'],
+    schritte: ['Nach Liste oder Kunde suchen.', 'Die Preisliste öffnen; „Tabelle“ und „Matrix“ zeigen dieselben Preise.', '„PDF“ öffnet die Liste mit unserem Briefkopf, zum Verschicken an den Kunden.', 'Der Preis des Kunden geht immer vor dem Standardpreis.'],
     tasten: [ZUR_LISTE, BLAETTERN],
     verwandt: ['VK33', 'VK12'],
-    suche: ['Preisliste ansehen', 'welcher Preis gilt', 'Listenpreis'],
+    suche: ['Preisliste ansehen', 'welcher Preis gilt', 'Listenpreis', 'Preisliste als PDF', 'Preisliste verschicken'],
   },
   VK15: {
     titel: 'Preise gemeinsam ändern',
@@ -270,7 +270,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   OMB1: {
     titel: 'Belegangaben',
     wozu: 'Festlegen, was Angebote und andere Belege zu einem Artikel nennen.',
-    schritte: ['Die Artikelvorlage wählen.', 'Je Angabe einstellen, ob sie auf dem Beleg steht; die Reihenfolge lässt sich ändern.', 'Das Muster zeigt, wie die Zeilen gedruckt aussehen.', 'Darunter stehen die Toleranzen, die ohne andere Vereinbarung gelten; sie haben einen eigenen Knopf zum Sichern.', 'Sichern. Ausgegebene Belege bleiben, wie sie sind.'],
+    schritte: ['Die Artikelvorlage wählen.', 'Je Angabe einstellen, ob sie auf dem Beleg steht; die Reihenfolge lässt sich ändern.', 'Das Muster zeigt, wie die Zeilen gedruckt aussehen.', 'Darunter: die Toleranzen, wenn nichts anderes vereinbart ist, bei ganzen Platten je nach Dicke. Sie haben einen eigenen Knopf.', 'Sichern. Ausgegebene Belege bleiben, wie sie sind.'],
     tasten: [SICHERN],
     verwandt: ['OVT1', 'VA22'],
     suche: ['was steht im Angebot', 'Pflichtangaben auf dem Beleg', 'Werkstoff im Beleg', 'Angaben im Angebot', 'Angaben auf dem Lieferschein', 'Toleranz', 'Dickentoleranz', 'DIN ISO 2768'],
@@ -357,7 +357,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   MM03: {
     titel: 'Artikel',
     wozu: 'Artikel nachschlagen: Bezeichnung, Maße, Werkstoff und Zeichnung.',
-    schritte: ['Nach Nummer, Bezeichnung oder Maß suchen, z. B. „rund 40 c45“.', 'Den Artikel öffnen.', 'Der „Proberechner“ rechnet Stück, Meter und Kilogramm um.'],
+    schritte: ['Nach Nummer, Bezeichnung oder Maß suchen, z. B. „rund 40 c45“. Bei „pe 1000 schwarz 20“ stehen die 20 mm dicken Platten oben.', 'Den Artikel öffnen.', 'Der „Proberechner“ rechnet Stück, Meter und Kilogramm um.'],
     tasten: [ZUR_LISTE, BLAETTERN],
     verwandt: ['MM02', 'MM01', 'VK33', 'MSC3'],
     suche: ['Artikel suchen', 'Materialnummer', 'Gewicht berechnen', 'Kilo in Meter', 'Zeichnung ansehen'],

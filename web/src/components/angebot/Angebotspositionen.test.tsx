@@ -15,8 +15,8 @@ const stand = {
   ],
 } as unknown as Angebot
 
-function Rahmen({ von = stand, nurLesen = false, preise = true, onNeu = vi.fn(), sieh }: { von?: Angebot; nurLesen?: boolean; preise?: boolean; onNeu?: (p: string) => void; sieh?: (p: PositionFormular[]) => void }) {
-  const [positionen, setPositionen] = useState(() => formularAus(stand).positionen)
+function Rahmen({ von = stand, start = stand, nurLesen = false, preise = true, onNeu = vi.fn(), sieh }: { von?: Angebot; start?: Angebot; nurLesen?: boolean; preise?: boolean; onNeu?: (p: string) => void; sieh?: (p: PositionFormular[]) => void }) {
+  const [positionen, setPositionen] = useState(() => formularAus(start).positionen)
   sieh?.(positionen)
   return (
     <>
@@ -34,6 +34,18 @@ describe('Angebotspositionen', () => {
     expect(screen.getByText(/Werkstoff weicht vom Artikel ab: hier „C45 \(1\.0503\)“, am Artikel „42CrMo4“/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Werkstoff vom Artikel übernehmen, Position 10' }))
     expect(letzte[0]?.werkstoff).toBe('')
+  })
+
+  it('Dickentoleranz am Lagerartikel nur bei Platten, die Vorgabe steht als Hinweis da', () => {
+    const platte = { ...stand, positionen: stand.positionen.map((p) => ({ ...p, art: 'Artikel', dickenvorgabe: { minusMm: 0.3, plusMm: 0.3 } })) } as unknown as Angebot
+    const { unmount } = render(<Rahmen von={platte} start={platte} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Mehr Angaben, Position 10' }))
+    expect(screen.getByLabelText<HTMLInputElement>('Dickentoleranz (mm), Position 10').placeholder).toBe('± 0,3')
+    unmount()
+    const andere = { ...platte, positionen: platte.positionen.map((p) => ({ ...p, dickenvorgabe: null })) }
+    render(<Rahmen von={andere} start={andere} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Mehr Angaben, Position 10' }))
+    expect(screen.queryByLabelText('Dickentoleranz (mm), Position 10')).toBeNull()
   })
 
   it('trennt Nachlass und Preis von Hand: das eine löscht das andere', () => {

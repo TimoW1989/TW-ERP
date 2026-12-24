@@ -7,6 +7,7 @@ import { einordnungText } from '../../lib/einordnung'
 import { feldwert, formatNumber, preiswert } from '../../lib/format'
 import { KANTENAUSFUEHRUNG, OBERFLAECHE } from '../../lib/material'
 import { hrefFor } from '../../lib/router'
+import { TOLERANZ_HINWEIS, toleranzText } from '../../lib/toleranz'
 import { feldInZeile, fokussiere, zeilenrichtung } from '../../lib/tabellentasten'
 import { Auswahlliste } from '../Auswahlliste'
 import { Dickenwahl } from '../preise/Dickenwahl'
@@ -102,10 +103,11 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
               const gerechnet = p.mengen.map((z) => gerechneteZeile(stand, gesendet, p, z.menge))
               const brauchtGrund = p.mengen.some((z, j) => z.preis !== null && (gerechnet[j]?.ausgangspreis ?? null) === null)
               const zuschnitt = p.art === 'Zuschnitt'
+              const dickenvorgabe = gesichert?.dickenvorgabe ? toleranzText(gesichert.dickenvorgabe) : undefined
               const auf = offen.has(p.key) || IM_MEHR.some((feld) => f(feld)) || (p.id === null && (p.art === 'Frei' || zuschnitt)) || (brauchtGrund && !gesichert?.preisgrund) || (englisch && !nurLesen && !gesichert?.bezeichnungEn)
-              const angabe = (feld: 'zeichnungsnummer' | 'index' | 'kundenSachnummer' | 'lieferzeitAt' | 'preisgrund' | 'werkstoff' | 'oberflaeche' | 'gewichtKg' | 'bezeichnungEn', label: string, max: number, mehr: { hinweis?: string; fest?: boolean } = {}): ReactNode => (
+              const angabe = (feld: 'zeichnungsnummer' | 'index' | 'kundenSachnummer' | 'lieferzeitAt' | 'preisgrund' | 'werkstoff' | 'oberflaeche' | 'gewichtKg' | 'bezeichnungEn' | 'dickentoleranzMm', label: string, max: number, mehr: { hinweis?: string; fest?: boolean; lesend?: string } = {}): ReactNode => (
                 <label className="tw-label">{label}
-                  {nurLesen || mehr.fest ? <span className="tw-va-fest">{p[feld] || '–'}</span> : (
+                  {nurLesen || mehr.fest ? <span className="tw-va-fest">{p[feld] || mehr.lesend || '–'}</span> : (
                     <input className="tw-input-cell" autoComplete="off" maxLength={max} inputMode={feld === 'lieferzeitAt' ? 'numeric' : feld === 'gewichtKg' ? 'decimal' : undefined} aria-label={`${label}, ${name}`} placeholder={mehr.hinweis} aria-invalid={f(feld) ? true : undefined} value={p[feld]}
                       onChange={(e) => setze(p.key, { [feld]: e.target.value })} />
                   )}
@@ -224,6 +226,7 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
                           {p.art === 'Einmalkosten' || zuschnitt ? null : angabe('werkstoff', 'Werkstoff', 120, vomArtikel)}
                           {p.art === 'Einmalkosten' || zuschnitt ? null : angabe('oberflaeche', 'Oberfläche laut Zeichnung', 120, vomArtikel)}
                           {p.art === 'Einmalkosten' || zuschnitt ? null : angabe('gewichtKg', 'Gewicht je Stück (kg)', 12, vomArtikel)}
+                          {p.art === 'Artikel' && (gesichert?.dickenvorgabe || p.dickentoleranzMm) ? angabe('dickentoleranzMm', 'Dickentoleranz (mm)', 16, { hinweis: dickenvorgabe ?? TOLERANZ_HINWEIS, lesend: dickenvorgabe }) : null}
                           {p.art === 'Text' || p.art === 'Einmalkosten' ? null : <Zaehlwahl p={p} name={name} alle={positionen} nurLesen={nurLesen} falsch={f('zaehlweise') ? true : undefined} onAendern={(tu) => wandle(p.key, tu)} />}
                           {p.art !== 'Text' && (brauchtGrund || p.preisgrund || p.art === 'Frei') ? angabe('preisgrund', 'Preis kommt aus (nur intern)', 200, { hinweis: 'z. B. Schätzung, altes Angebot' }) : null}
                           {!nurLesen && p.art !== 'Text' && p.art !== 'Einmalkosten' && p.mengen.length < MENGENZEILEN_MAX ? <button type="button" className="tw-btn" onClick={() => neueZeile(p)}>Menge hinzufügen</button> : null}

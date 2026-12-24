@@ -403,6 +403,16 @@ Dienstkonten `NT SERVICE\TwErp-*`, `initdb` auf dem abgesicherten Ordner. Einmal
 | Formular und Sätze; Ablauf als Vertrieb, Fertigteil, OMB2 | `verschnitt.test.ts`, `zuschnittvorgaben.test.ts`, `e2e/verschnitt.spec.ts` |
 | axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/verschnitt.visual.ts` |
 
+## Abrundung Welle 8
+
+| Kriterium | Test |
+| --- | --- |
+| Artikelsuche mit Maß: genau diese Dicke oder dieses Format zuerst, gleiche Treffer wie nach Nummer, Seiten ohne Lücken, eigene Sortierung geht vor; „PE 1000“ und „PA 6“ sind keine Dicke | `SuchmasseTests`, `LagerplattenDatenbankTests` „Suche_mit_Mass…“, `e2e/suche.spec.ts` |
+| Toleranz ganzer gehobelter Platten an den Grenzen 30, 30,1, 120, 120,1 mm; pressblank und Zuschnitt unverändert; je Position änderbar, im PDF, in der neuen Version; Recht, Konflikt, verdrehte Grenzen | `BelegangabenTests`, `AngebotDatenbankTests` „Ganze_gehobelte_Platte…“, `BelegangabenPage.test.tsx`, `Angebotspositionen.test.tsx`, `e2e/angebot-telefon.spec.ts` |
+| Preisliste als PDF: Mengenstufen statt Beträge, Demobeleg, Anschrift, nichts Internes, nicht mehr nach Ablauf oder Rückzug, Recht | `AufbauTests`, `PreisePflegeDatenbankTests` „Preisliste_als_PDF…“, `e2e/preise.spec.ts` |
+| Startseite mit Kachel VA25 ohne Scrollen bei 1707×960 | `e2e/leitung.spec.ts`, `e2e/app.spec.ts` |
+| VA22: × ganz sichtbar bei 1280 px, auch mit Rollbalken | `e2e/angebot.spec.ts` |
+
 ## Dokumente (`dms`-Minimum)
 
 | Kriterium | Test |

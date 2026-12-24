@@ -133,7 +133,7 @@ public static class Belegangaben
                 fehlend.Add(Fehlt(angabe, grund, a));
             }
         }
-        return new(angaben, Zeilen(angaben, p.Bezeichnung), fehlend, [.. quelle.Unuebersetzt.Distinct(StringComparer.Ordinal)], katalogstand);
+        return new(angaben, Zeilen(angaben, p.Bezeichnung), fehlend, [.. quelle.Unuebersetzt.Distinct(StringComparer.Ordinal)], katalogstand) { Dickenvorgabe = quelle.OhneVereinbarung };
     }
 
     /// <summary>
@@ -201,7 +201,13 @@ public static class Belegangaben
         private Toleranzvorgaben? Vorgaben => a.Form == Halbzeugform.Platte && Kunststoff ? a.Toleranzvorgaben : null;
 
         /// <summary>Was dünner ist als seine Platte, ist gehobelt, gleich was an der Platte steht.</summary>
-        private Dickentoleranz? Dickenvorgabe => Vorgaben is { } v && (Dicke < a.Masse.Mass1 ? Domain.Oberflaeche.Gehobelt : a.Oberflaeche) is { } o ? v.Dicke(o) : null;
+        private Dickentoleranz? Dickenvorgabe => Vorgaben is not { } v || (Dicke < a.Masse.Mass1 ? Domain.Oberflaeche.Gehobelt : a.Oberflaeche) is not { } o ? null
+            : o == Domain.Oberflaeche.Gehobelt && GanzePlatte ? (Dicke is { } d ? v.Platte.Zu(d) : null) : v.Dicke(o);
+
+        private bool GanzePlatte => z is null && a.Vorlage != Belegkatalog.Zuschnittvorlage;
+
+        /// <summary>Was gilt, wenn die Position keine eigene Dickentoleranz nennt.</summary>
+        public Dickentoleranz? OhneVereinbarung => Dickentoleranz.Aus(a.DickentoleranzMm, null) ?? Dickenvorgabe;
 
         private decimal? Laenge => z?.LaengeMm ?? a.Masse.Laenge;
 
@@ -258,7 +264,7 @@ public static class Belegangaben
             "zeichnung" => Zeichnung(),
             "form" => Form(),
             "masse" => Masse(),
-            "dickentoleranz" => (z?.Dickentoleranz ?? Dickentoleranz.Aus(a.DickentoleranzMm, null) ?? Dickenvorgabe) is { } t ? Toleranzvorgaben.Text(t, en) : null,
+            "dickentoleranz" => (z?.Dickentoleranz ?? p.Dickentoleranz ?? OhneVereinbarung) is { } t ? Toleranzvorgaben.Text(t, en) : null,
             "laenge" => Laenge is { } l ? $"{(en ? "Length" : "Länge")} {Belegworte.Zahl(l, en, "#,##0.###")} mm" : null,
             "kanten" => Kanten(),
             "stueckzahl" => Stueckzahl is { } n ? $"{Belegworte.Zahl(n, en, "#,##0.###")} {Stk}" : p.Einheit is "STK" ? Stk : null,

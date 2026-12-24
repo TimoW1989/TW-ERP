@@ -37,8 +37,11 @@ public static partial class Suchtext
     }
 
     /// <summary>Suchwörter in Vergleichsform, ohne leere und doppelte; „40 × 40“ bleibt ein Wort, „rund, c45“ sind zwei.</summary>
-    public static IReadOnlyList<string> Woerter(string? eingabe) =>
-        [.. Trenner().Split(Mass().Replace(eingabe ?? "", "x")).Select(Normalisieren).Where(w => w.Length > 0).Distinct(StringComparer.Ordinal)];
+    public static IReadOnlyList<string> Woerter(string? eingabe) => [.. Zerlegt(eingabe).Distinct(StringComparer.Ordinal)];
+
+    /// <summary>Wie <see cref="Woerter"/>, aber doppelte bleiben: In „PA 6 6“ ist die zweite 6 die Dicke.</summary>
+    public static IEnumerable<string> Zerlegt(string? eingabe) =>
+        Trenner().Split(Mass().Replace(eingabe ?? "", "x")).Select(Normalisieren).Where(w => w.Length > 0);
 
     /// <summary>Kommt jedes Wort der Eingabe in mindestens einem Feld vor? Eine leere Eingabe trifft alles.</summary>
     public static bool Trifft(string? eingabe, params string?[] felder) => TrifftWoerter(Woerter(eingabe), felder);

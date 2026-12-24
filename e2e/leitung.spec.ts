@@ -31,6 +31,7 @@ test.describe('Administrator', () => {
       await openLaunchpad(page)
       await expect(uebersicht(page).getByRole('link', { name: /^Aufgaben, Arbeitsvorbereitung/ })).toBeVisible()
       await expect(page.getByRole('navigation', { name: 'Meine Aufgaben' })).toBeVisible()
+      await expect(page.getByRole('button', { name: /^Angebote nachfassen/ })).toBeVisible()
       await expect(page.getByRole('button', { name: /^Module/ })).toBeInViewport({ ratio: 1 })
       expect(await page.locator('main').evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
     } finally {

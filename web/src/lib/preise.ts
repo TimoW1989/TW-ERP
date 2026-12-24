@@ -6,6 +6,8 @@ import { listenUrl, type Listenseite } from './listenseite'
 import type { Artikel } from './material'
 
 const L = '/api/preise/listen'
+/** PDF für den Kunden, zur Ansicht im Browser. */
+export const preislistePdf = (id: string) => `${L}/${id}/pdf`
 const get = <T,>(url: string, signal?: AbortSignal) => anfrage<T>('GET', url, undefined, signal)
 
 export type Listenstand = 'Entwurf' | 'Kuenftig' | 'Gueltig' | 'Abgelaufen' | 'Abgeloest' | 'Zurueckgezogen'

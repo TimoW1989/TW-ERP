@@ -59,6 +59,44 @@ public sealed class LagerplattenDatenbankTests(DatenbankFixture db) : IClassFixt
         return db.Client(mandant);
     }
 
+    /// <summary>„PE 1000 schwarz 20“: Alles wird gefunden wie bisher, die 20 mm dicken stehen vorn; wer selbst sortiert, bekommt seine Reihenfolge.</summary>
+    [DatenbankFact]
+    public async Task Suche_mit_Mass_stellt_genau_dieses_Mass_nach_vorn()
+    {
+        using var client = await Demo("918");
+        await Anlegen(client);
+        async Task<List<JsonElement>> Suche(string text, string zusatz = "") => [.. (await Lies(client.GetAsync(U($"{A}?groesse=200&suche={Uri.EscapeDataString(text)}{zusatz}")))).Zeilen()];
+        static decimal? Mass(JsonElement e, string feld) => e.GetProperty(feld).ValueKind == JsonValueKind.Null ? null : e.GetProperty(feld).GetDecimal();
+        static bool Vorn(List<JsonElement> l, Func<JsonElement, bool> passt) => l.Exists(e => passt(e)) && l.Exists(e => !passt(e)) && l.TakeWhile(passt).Count() == l.Count(passt);
+        static bool Dicke20(JsonElement e) => Mass(e, "mass1") == 20;
+
+        var ohneMass = (await Suche("PE 1000 schwarz")).ConvertAll(e => T(e, "nummer"));
+        Assert.Equal(ohneMass.Order(StringComparer.Ordinal), ohneMass);
+        var nachNummer = await Suche("PE 1000 schwarz 20", "&sortierung=nummer");
+        Assert.False(Vorn(nachNummer, Dicke20));
+        foreach (var text in new[] { "PE 1000 schwarz 20", "PE1000 schwarz 20" })
+        {
+            var treffer = await Suche(text);
+            Assert.True(Vorn(treffer, Dicke20), text);
+            Assert.Equal(nachNummer.Select(e => T(e, "nummer")).Order(StringComparer.Ordinal), treffer.Select(e => T(e, "nummer")).Order(StringComparer.Ordinal));
+        }
+        foreach (var text in new[] { "PE 1000 schwarz 20 mm", "20mm" })
+        {
+            Assert.True(Dicke20((await Suche(text))[0]), text);
+        }
+        Assert.True(Mass((await Suche("2050x1020"))[0], "laenge") == 2050 && Mass((await Suche("2050x1020"))[0], "breite") == 1020);
+
+        // Über Seiten hinweg fehlt nichts und nichts steht doppelt da.
+        List<string?> seiten = [];
+        for (var seite = 1; seiten.Count < nachNummer.Count; seite++)
+        {
+            var zeilen = (await Lies(client.GetAsync(U($"{A}?groesse=20&seite={seite}&suche=PE%201000%20schwarz%2020")))).Zeilen().Select(e => T(e, "nummer")).ToList();
+            Assert.NotEmpty(zeilen);
+            seiten.AddRange(zeilen);
+        }
+        Assert.Equal((await Suche("PE 1000 schwarz 20")).Select(e => T(e, "nummer")), seiten);
+    }
+
     [DatenbankFact]
     public async Task Im_Demomandanten_ergaenzt_das_Paket_375_Platten_und_beim_zweiten_Mal_keine()
     {

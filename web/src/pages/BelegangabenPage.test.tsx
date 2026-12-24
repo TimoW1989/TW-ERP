@@ -5,7 +5,7 @@ import { mitRechten } from '../testdaten/ich'
 import { BelegangabenPage } from './BelegangabenPage'
 
 const json = (inhalt: unknown) => Promise.resolve(new Response(JSON.stringify(inhalt), { headers: { 'Content-Type': 'application/json' } }))
-const VORGABEN = { gehobelt: { minusMm: 0.2, plusMm: 0.2 }, pressblank: { minusMm: 0, plusMm: 4 }, laengeBreite: 'DIN ISO 2768-m', version: 3 }
+const VORGABEN = { gehobelt: { minusMm: 0.2, plusMm: 0.2 }, pressblank: { minusMm: 0, plusMm: 4 }, platte: { duenn: { minusMm: 0.2, plusMm: 0.2 }, mittel: { minusMm: 0.3, plusMm: 0.3 }, dick: { minusMm: 0.5, plusMm: 0.5 }, duennBisMm: 30, mittelBisMm: 120 }, laengeBreite: 'DIN ISO 2768-m', version: 3 }
 let gesendet: unknown[] = []
 const zeige = (rechte: string[]) => {
   gesendet = []
@@ -34,6 +34,7 @@ it('OMB1: Toleranzen haben einen eigenen Knopf und gehen in beide Richtungen get
 
 it('OMB1: ohne Recht nur zum Lesen', async () => {
   zeige([])
-  expect((await screen.findByDisplayValue<HTMLInputElement>('± 0,2')).readOnly).toBe(true)
+  const felder = await screen.findAllByDisplayValue<HTMLInputElement>(/^± 0,[235]$/)
+  expect(felder.map((f) => [f.value, f.readOnly])).toEqual([['± 0,2', true], ['± 0,2', true], ['± 0,3', true], ['± 0,5', true]])
   expect(screen.queryByRole('button', { name: 'Toleranzen sichern' })).toBeNull()
 })

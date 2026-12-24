@@ -347,6 +347,23 @@ internal sealed class EinstellungEintrag : IMandantEigen
 
     public decimal? PressblankPlusMm { get; set; }
 
+    /// <summary>Ganze gehobelte Platten nach ihrer Dicke; alle Werte null = Auslieferung (<see cref="Domain.Plattentoleranzen"/>).</summary>
+    public decimal? PlatteDuennBisMm { get; set; }
+
+    public decimal? PlatteDuennMinusMm { get; set; }
+
+    public decimal? PlatteDuennPlusMm { get; set; }
+
+    public decimal? PlatteMittelBisMm { get; set; }
+
+    public decimal? PlatteMittelMinusMm { get; set; }
+
+    public decimal? PlatteMittelPlusMm { get; set; }
+
+    public decimal? PlatteDickMinusMm { get; set; }
+
+    public decimal? PlatteDickPlusMm { get; set; }
+
     /// <summary>Norm für Länge und Breite von Zuschnitten; null = Auslieferung.</summary>
     public string? LaengeBreiteNorm { get; set; }
 

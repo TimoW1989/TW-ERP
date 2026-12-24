@@ -146,7 +146,7 @@ internal static class ArtikelEndpunkte
     /// <summary>
     /// Artikel seitenweise (<see cref="Listenanfrage"/>). Suche in Nummer, Altnummer, Bezeichnung, Sorte, Farbe, Zeichnungsnummer, Kunde,
     /// Kunden-Sachnummer, Hersteller-Teilenummer und Werkstoff (Wörter einzeln); Filter Werkstoff, Form, Art (je auch mehrere), Vorlage,
-    /// gesperrt und chargenpflichtig. Ohne <paramref name="auswahl"/> nur freigegebene Artikel; mit <paramref name="nummer"/> bzw. genannten
+    /// gesperrt und chargenpflichtig. Nennt die Suche ein Maß, stehen ohne gewählte Sortierung Artikel mit genau diesem Maß vorn. Ohne <paramref name="auswahl"/> nur freigegebene Artikel; mit <paramref name="nummer"/> bzw. genannten
     /// Nummern genau diese in jedem Status. „Gesamt“ zählt den gewählten Status ohne Suche und Filter.
     /// </summary>
     private static async Task<IResult> Liste([AsParameters] Listenanfrage anfrage, string? nummer, string? werkstoff, Halbzeugform[]? form, Artikelart[]? art, string? vorlage,
@@ -189,10 +189,23 @@ internal static class ArtikelEndpunkte
         {
             abfrage = abfrage.Where(a => a.Gesperrt == g);
         }
-        var seite = await abfrage.SeiteAsync(alle, anfrage, Sortierung, q => q.Include(a => a.Einheiten).Include(a => a.Indizes), ct);
+        var seite = await abfrage.SeiteAsync(alle, anfrage, Sortierung, q => q.Include(a => a.Einheiten).Include(a => a.Indizes), ct,
+            Suchmasse.Lies(anfrage.Suche, werkstoffe.Values.SelectMany(w => new[] { w.Nummer, w.Kurzname, w.Bezeichnung })) is { Leer: false } masse ? q => NachMass(q, masse) : null);
         return Results.Ok(new Artikelliste(seite.Mit<ArtikelAusgabe>([.. seite.Zeilen.Select(a => Ausgabe(a, werkstoffe))]),
             nummern.Count > 0 ? 0 : await alle.CountAsync(a => a.Gesperrt, ct),
             auswahl == Artikelauswahl.MitVorartikeln ? await abfrage.CountAsync(a => a.Status == nameof(Artikelstatus.Vorartikel), ct) : 0));
+    }
+
+    /// <summary>Genaue Dicke (bei Stangen der Durchmesser) zuerst, darin das genaue Format, dann nach Nummer.</summary>
+    private static IOrderedQueryable<ArtikelEintrag> NachMass(IQueryable<ArtikelEintrag> abfrage, Suchmasse masse)
+    {
+        var dicken = masse.Dicken.ToList();
+        var geordnet = abfrage.OrderByDescending(a => dicken.Contains(a.Endstaerke ?? a.Mass1 ?? 0m));
+        foreach (var (laenge, breite) in masse.Formate)
+        {
+            geordnet = geordnet.ThenByDescending(a => (a.Laenge == laenge && a.Breite == breite) || (a.Laenge == breite && a.Breite == laenge));
+        }
+        return geordnet.ThenBy(a => a.Nummer);
     }
 
     /// <summary>Filter nach Status; Vorartikel und archivierte Artikel erscheinen nur auf Wunsch.</summary>

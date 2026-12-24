@@ -77,6 +77,9 @@ public sealed record Positionsanfrage(Belegzweck Zweck, string? Artikel = null, 
 
     public Positionszuschnitt? Zuschnitt { get; init; }
 
+    /// <summary>Vereinbarte Dickentoleranz einer ganzen Platte; beim Zuschnitt steht sie in <see cref="Zuschnitt"/>. null = nichts Eigenes vereinbart.</summary>
+    public Dickentoleranz? Dickentoleranz { get; init; }
+
     public Positionsmaterial? Material { get; init; }
 
     /// <summary>Werkstoff, Oberfläche und Gewicht laut Zeichnung oder Anfrage; gehen den Texten am Artikel vor.</summary>
@@ -123,7 +126,11 @@ public sealed record FehlendePositionsangabe(string Kennung, string Klartext, st
 /// <param name="Unuebersetzt">Freie Texte, die auf einem englischen Beleg deutsch blieben.</param>
 /// <param name="Katalogstand">Stand der Regeln, nach denen die Angaben entstanden sind.</param>
 public sealed record Positionsangaben(IReadOnlyList<Artikelangabe> Angaben, IReadOnlyList<string> Zeilen, IReadOnlyList<FehlendePositionsangabe> Fehlend,
-    IReadOnlyList<string> Unuebersetzt, string Katalogstand);
+    IReadOnlyList<string> Unuebersetzt, string Katalogstand)
+{
+    /// <summary>Dickentoleranz, die ohne Vereinbarung an der Position gilt; null, wenn es für diese Ware keine gibt.</summary>
+    public Dickentoleranz? Dickenvorgabe { get; init; }
+}
 
 /// <summary>Die eine Stelle, die sagt, was eine Belegposition über ihren Artikel nennt und was dafür noch fehlt (Konzept Belegangaben).</summary>
 public interface IPositionsangaben

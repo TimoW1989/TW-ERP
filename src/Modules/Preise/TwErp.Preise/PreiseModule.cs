@@ -30,7 +30,7 @@ public sealed class PreiseModule : IModule
     public ModuleManifest Manifest { get; } = new(Kennung, "Preise", "0.1.0", [], PreiseBerechtigungen.Alle, PreiseBerechtigungen.Rollen)
     {
         Schicht = Schicht.Stammdaten,
-        Nutzt = ["material", "partner", "dms", "vorgang"],
+        Nutzt = ["material", "partner", "dms", "druck", "vorgang"],
         Nummernkreise = [new(Listenregeln.Nummernkreis, "Preislisten", Listenregeln.Nummernformat, Listenregeln.NummerVon, Listenregeln.NummerBis),
             new(Vereinbarungsregeln.Nummernkreis, "Preisvereinbarungen", Vereinbarungsregeln.Nummernformat, Vereinbarungsregeln.NummerVon, Vereinbarungsregeln.NummerBis)],
         Veroeffentlicht = [typeof(PreislisteGueltig)],

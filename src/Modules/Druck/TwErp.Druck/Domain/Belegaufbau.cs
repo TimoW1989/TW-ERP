@@ -124,6 +124,13 @@ internal sealed class Belegaufbau
         var zeilen = _beleg.Positionen.SelectMany(p => p.Mengen.Select(m => (Zeile: Hauptzeile(p, m), Mengenzeile: m))).ToList();
         var menge = Breite(zeilen.SelectMany(z => new[] { z.Zeile.Menge, Mengentext(z.Mengenzeile.Menge) }), MengeBreite, T("Menge", "Quantity"));
         var preis = Breite(zeilen.SelectMany(z => new[] { z.Zeile.Preis, z.Mengenzeile.Stueck is null ? null : Preistext(z.Mengenzeile.Preis) }), PreisBreite, T("Preis", "Price"));
+        if (Preisblatt)
+        {
+            var stufen = _beleg.Positionen.SelectMany(p => p.Preisstufen).ToList();
+            var ab = Breite(stufen.Select(Abtext), MengeBreite + 20, T("Menge", "Quantity"));
+            var rechts = Satzbreite - Breite(stufen.Select(s => Preistext(s.Preis)), PreisBreite, T("Preis", "Price")) - Spaltenabstand;
+            return (rechts, Satzbreite, rechts - ab - Spaltenabstand - Textspalte);
+        }
         var betrag = Breite([.. zeilen.Select(z => $"({Belegsatz.Geld(z.Mengenzeile.Wert, _beleg.Waehrung, _beleg.Sprache)})"), .. _beleg.Summe.Select(s => Belegsatz.Geld(s.Betrag, _beleg.Waehrung, _beleg.Sprache) + " ")],
             BetragBreite, T("Betrag", "Amount"));
         var preisRechts = Satzbreite - betrag - Spaltenabstand;
@@ -137,6 +144,9 @@ internal sealed class Belegaufbau
     private string Lieferzeittext(string dauer) => $"{T("Lieferzeit", "Lead time")}: {Einzeilig(dauer)}";
 
     private bool Deutsch => _beleg.Sprache == Belegsprache.De;
+
+    /// <summary>Preisliste: Preise ab einer Menge, keine Beträge.</summary>
+    private bool Preisblatt => _beleg.Positionen.Any(p => p.Preisstufen.Count > 0);
 
     private bool MitSumme => _beleg.Summe.Count > 0;
 
@@ -172,6 +182,7 @@ internal sealed class Belegaufbau
         (Belegart.Lieferantenanfrage, Belegsprache.De) => "Anfrage",
         (Belegart.Lieferantenanfrage, _) => "Request for quotation",
         (Belegart.Mahnung, Belegsprache.En) => "Payment reminder",
+        (Belegart.Preisliste, Belegsprache.En) => "Price list",
         _ => art.ToString(),
     };
 
@@ -492,7 +503,7 @@ internal sealed class Belegaufbau
     private List<Tabellenzeile> Zeilen(Belegposition p)
     {
         // Eine Textposition nutzt die ganze Breite.
-        var breite = p.Mengen.Count > 0 ? _textbreite : Satzbreite - Textspalte;
+        var breite = p.Mengen.Count + p.Preisstufen.Count > 0 ? _textbreite : Satzbreite - Textspalte;
         List<Textelement> links = [];
         void Text(string text, double groesse, bool fett = false, bool grau = false) =>
             links.AddRange(Belegsatz.Umbrechen(text, fett ? Schrift.Fett : Schrift.Normal, groesse, breite).Select(z => new Textelement(Links + Textspalte, 0, groesse, z, fett, grau)));
@@ -537,6 +548,7 @@ internal sealed class Belegaufbau
                 rechts.Add((new(Mengentext(m.Menge), Preistext(m.Preis), Klein: true), 0));
             }
         }
+        rechts.AddRange(p.Preisstufen.Select(s => (new Rechtszeile(Abtext(s), Preistext(s.Preis)), 0m)));
         if (!zaehlt && MitSumme && p.Mengen.Count > 0)
         {
             rechts.Add((new(Satz: T("nicht in der Summe", "not included in the total"), Klein: true), 0));
@@ -568,6 +580,8 @@ internal sealed class Belegaufbau
         var je = decimal.Round(m.Wert / stueck, 2, MidpointRounding.AwayFromZero);
         return new(Mengentext(new(stueck, "STK")), (je * stueck == m.Wert ? "" : T("rund ", "approx. ")) + Preistext(new(je, 1, "STK")));
     }
+
+    private string Abtext(Preisstufe s) => s.Ab.Wert == 0 ? "" : $"{T("ab", "from")} {Mengentext(s.Ab)}";
 
     private string Mengentext(Menge m) => Einzeilig(Belegsatz.Menge(m, _einheiten, _beleg.Sprache));
 
@@ -618,7 +632,10 @@ internal sealed class Belegaufbau
         Seite.Add(new Textelement(Links + Textspalte, y, 8, T("Bezeichnung", "Description"), Fett: true));
         Rechtsbuendig(Links + _mengeRechts, y, 8, 60, T("Menge", "Quantity"), fett: true);
         Rechtsbuendig(Links + _preisRechts, y, 8, 100, T("Preis", "Price"), fett: true);
-        Rechtsbuendig(Rechts, y, 8, 60, T("Betrag", "Amount"), fett: true);
+        if (!Preisblatt)
+        {
+            Rechtsbuendig(Rechts, y, 8, 60, T("Betrag", "Amount"), fett: true);
+        }
         _y += 2;
         Seite.Add(new Linie(Links, _y, Rechts, _y, 0.8));
     }

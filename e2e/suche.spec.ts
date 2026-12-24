@@ -26,6 +26,16 @@ for (const l of LISTEN) {
   })
 }
 
+test('MM03: ein Maß in der Suche stellt genau diese Dicke nach vorn, bis jemand selbst sortiert', async ({ page, request }) => {
+  test.skip(!(await mitDatenbank(request)), OHNE_DB)
+  await page.goto('/#/artikel')
+  await suche(page, '20 mm')
+  await expect(page.locator('tbody tr').first()).toContainText('20')
+  const erste = await page.locator('tbody a').first().textContent()
+  const { zeilen } = (await (await request.get(`/api/material/artikel?nummer=${erste}`)).json()) as { zeilen: { mass1: number }[] }
+  expect(zeilen[0]?.mass1).toBe(20)
+})
+
 test('KA03: Wörter einzeln und Nummer', async ({ page, request }) => {
   test.skip(!(await mitDatenbank(request)), OHNE_DB)
   await page.goto('/#/kalkulationen')

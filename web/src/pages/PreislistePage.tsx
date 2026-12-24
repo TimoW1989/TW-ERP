@@ -14,7 +14,7 @@ import { formatDate, formatTag, isoDate } from '../lib/datum'
 import { preislistenbezug } from '../lib/dokumente'
 import { mitFehlerfokus } from '../lib/fokus'
 import {
-  createPreisliste, deletePreisliste, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, getPreiseinstellung, getPreisliste, getPreislisteAenderungen, gibFrei, istLeer, leereListe, neueVersion, STAND, updatePreisliste, zieheZurueck,
+  createPreisliste, deletePreisliste, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, getPreiseinstellung, getPreisliste, getPreislisteAenderungen, gibFrei, istLeer, leereListe, neueVersion, preislistePdf, STAND, updatePreisliste, zieheZurueck,
   type Feldfehler, type Preisbasis, type Preisliste, type PreislisteFormular, type ZeileFormular,
 } from '../lib/preise'
 import { hrefFor, type Route } from '../lib/router'
@@ -23,6 +23,8 @@ import { meldeNachWechsel, schliesseSeitenmeldung } from '../lib/seitenmeldung'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean }
+/** Was nicht mehr gilt, gibt es nicht mehr als PDF für den Kunden. */
+const MIT_PDF: ReadonlySet<Preisliste['stand']> = new Set<Preisliste['stand']>(['Entwurf', 'Kuenftig', 'Gueltig'])
 type Kopffeld = 'bezeichnung' | 'waehrung' | 'gueltigAb' | 'gueltigBis' | 'bemerkung'
 
 /** Preisliste anlegen (VK11, ohne `nummer`), ändern (VK12) und anzeigen (VK13). Nur Entwürfe sind änderbar; alles andere geht über eine neue Version. */
@@ -199,6 +201,7 @@ export function PreislistePage({ nummer, version, nurAnzeigen, onOpen }: { numme
             {lebend && darf('preise.liste.freigeben') && !nurAnzeigen ? <button type="button" className="tw-btn tw-btn-negative" disabled={laeuft} onClick={() => void zurueckziehen()}>Zurückziehen</button> : null}
             {l && !nurLesen ? <button type="button" className="tw-btn tw-btn-negative" disabled={laeuft} onClick={() => void loesche()}>Löschen</button> : null}
             {lebend && aendern && !nurAnzeigen && !offenerEntwurf ? <a className="tw-btn" href={hrefFor({ page: 'preisliste-einlesen', nummer: l.nummer })}>Neue Version aus CSV</a> : null}
+            {l && MIT_PDF.has(l.stand) && !geaendert ? <a className="tw-btn" href={preislistePdf(l.id)} target="_blank" rel="noreferrer">PDF</a> : null}
             {l && l.stand !== 'Zurueckgezogen' && !geaendert ? <a className="tw-btn" href={hrefFor({ page: 'preisliste-druck', nummer: l.nummer, version: l.versionsnummer })}>Druckansicht</a> : null}
             {neu ? <a className="tw-btn" href={hrefFor({ page: 'preisliste-einlesen' })}>Aus CSV einlesen</a> : null}
             <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen(liste)}>Zur Liste <span className="tw-btn-key" aria-hidden="true">F3</span></button>

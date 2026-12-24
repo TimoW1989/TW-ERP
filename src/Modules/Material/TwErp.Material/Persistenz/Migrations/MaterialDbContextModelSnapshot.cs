@@ -1183,6 +1183,46 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("laenge_breite_norm");
 
+                    b.Property<decimal?>("PlatteDickMinusMm")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("numeric(8,3)")
+                        .HasColumnName("platte_dick_minus_mm");
+
+                    b.Property<decimal?>("PlatteDickPlusMm")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("numeric(8,3)")
+                        .HasColumnName("platte_dick_plus_mm");
+
+                    b.Property<decimal?>("PlatteDuennBisMm")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("numeric(8,3)")
+                        .HasColumnName("platte_duenn_bis_mm");
+
+                    b.Property<decimal?>("PlatteDuennMinusMm")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("numeric(8,3)")
+                        .HasColumnName("platte_duenn_minus_mm");
+
+                    b.Property<decimal?>("PlatteDuennPlusMm")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("numeric(8,3)")
+                        .HasColumnName("platte_duenn_plus_mm");
+
+                    b.Property<decimal?>("PlatteMittelBisMm")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("numeric(8,3)")
+                        .HasColumnName("platte_mittel_bis_mm");
+
+                    b.Property<decimal?>("PlatteMittelMinusMm")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("numeric(8,3)")
+                        .HasColumnName("platte_mittel_minus_mm");
+
+                    b.Property<decimal?>("PlatteMittelPlusMm")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("numeric(8,3)")
+                        .HasColumnName("platte_mittel_plus_mm");
+
                     b.Property<decimal?>("PressblankMinusMm")
                         .HasPrecision(8, 3)
                         .HasColumnType("numeric(8,3)")

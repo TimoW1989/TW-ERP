@@ -12,6 +12,7 @@ import {
 } from '../lib/belegangaben'
 import { useDarf } from '../lib/berechtigungen'
 import { bestaetige } from '../lib/rueckfrage'
+import { feldwert, parseNumber } from '../lib/format'
 import { liesToleranz, TOLERANZ_HINWEIS, getToleranzen, toleranzText, updateToleranzen, type Toleranzvorgaben } from '../lib/toleranz'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
 
@@ -149,25 +150,32 @@ export function BelegangabenPage() {
   )
 }
 
+const GRENZE_HINWEIS = 'Millimeter über 0, höchstens 1.000.'
+const LEER = { gehobelt: '', pressblank: '', laengeBreite: '', duenn: '', mittel: '', dick: '', duennBisMm: '', mittelBisMm: '' }
+const grenze = (text: string): number | null => { const n = parseNumber(text); return n > 0 && n <= 1000 ? n : null }
 /** Toleranzen, die ohne andere Vereinbarung gelten; an der Position lässt sich jede ändern. */
 function Toleranzen({ aendern, onGesichert }: { aendern: boolean; onGesichert: () => void }) {
   const [vorgaben, setVorgaben] = useState<Toleranzvorgaben | null>(null)
-  const { form, setForm, laden, geaendert } = useFormular(() => ({ gehobelt: '', pressblank: '', laengeBreite: '' }))
+  const { form, setForm, laden, geaendert } = useFormular(() => LEER)
   useUngesichert(geaendert)
   const [meldung, setMeldung] = useState<{ tone: Tone; title: string; text: string } | null>(null)
   const [laeuft, setLaeuft] = useState(false)
-  const zeige = useCallback((x: Toleranzvorgaben) => { setVorgaben(x); laden({ gehobelt: toleranzText(x.gehobelt), pressblank: toleranzText(x.pressblank), laengeBreite: x.laengeBreite }) }, [laden])
+  const zeige = useCallback((x: Toleranzvorgaben) => { setVorgaben(x); laden({ gehobelt: toleranzText(x.gehobelt), pressblank: toleranzText(x.pressblank), laengeBreite: x.laengeBreite,
+    duenn: toleranzText(x.platte.duenn), mittel: toleranzText(x.platte.mittel), dick: toleranzText(x.platte.dick), duennBisMm: feldwert(x.platte.duennBisMm), mittelBisMm: feldwert(x.platte.mittelBisMm) }) }, [laden])
   useEffect(() => {
     const ctrl = new AbortController()
     getToleranzen(ctrl.signal).then(zeige, (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Toleranzen nicht geladen.', text: fehlertext(e) }) })
     return () => ctrl.abort()
   }, [zeige])
   const [gehobelt, pressblank] = [liesToleranz(form.gehobelt), liesToleranz(form.pressblank)]
+  const [duenn, mittel, dick] = [liesToleranz(form.duenn), liesToleranz(form.mittel), liesToleranz(form.dick)]
+  const [duennBisMm, mittelBisMm] = [grenze(form.duennBisMm), grenze(form.mittelBisMm)]
+  const platte = duenn && mittel && dick && duennBisMm && mittelBisMm && mittelBisMm > duennBisMm ? { duenn, mittel, dick, duennBisMm, mittelBisMm } : null
   const sichern = async () => {
-    if (!vorgaben || !gehobelt || !pressblank || !form.laengeBreite.trim() || laeuft) return
+    if (!vorgaben || !gehobelt || !pressblank || !platte || !form.laengeBreite.trim() || laeuft) return
     setLaeuft(true)
     try {
-      zeige(await updateToleranzen({ gehobelt, pressblank, laengeBreite: form.laengeBreite.trim(), version: vorgaben.version }))
+      zeige(await updateToleranzen({ gehobelt, pressblank, laengeBreite: form.laengeBreite.trim(), version: vorgaben.version, platte }))
       setMeldung({ tone: 'positive', title: 'Toleranzen gesichert.', text: 'Sie gelten für Angebote ab jetzt; ausgegebene bleiben, wie sie sind.' })
       onGesichert()
     } catch (e) {
@@ -180,12 +188,20 @@ function Toleranzen({ aendern, onGesichert }: { aendern: boolean; onGesichert: (
     </Field>
   )
   return (
-    <Card title="Toleranzen ohne andere Vereinbarung" id="card-ob-toleranz" actions={aendern ? <button type="button" className="tw-btn" disabled={!geaendert || laeuft || !gehobelt || !pressblank || !form.laengeBreite.trim()} onClick={() => void sichern()}>Toleranzen sichern</button> : undefined}>
+    <Card title="Toleranzen ohne andere Vereinbarung" id="card-ob-toleranz" actions={aendern ? <button type="button" className="tw-btn" disabled={!geaendert || laeuft || !gehobelt || !pressblank || !platte || !form.laengeBreite.trim()} onClick={() => void sichern()}>Toleranzen sichern</button> : undefined}>
       {meldung ? <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
       <div className="tw-form-grid">
-        {feld('gehobelt', 'Dicke, gehobelt', gehobelt ? null : TOLERANZ_HINWEIS, 'mm')}
+        {feld('gehobelt', 'Dicke, gehobelter Zuschnitt', gehobelt ? null : TOLERANZ_HINWEIS, 'mm')}
         {feld('pressblank', 'Dicke, pressblank', pressblank ? null : TOLERANZ_HINWEIS, 'mm')}
         {feld('laengeBreite', 'Länge und Breite von Zuschnitten nach', form.laengeBreite.trim() ? null : 'Eine Norm angeben.')}
+      </div>
+      <h3 className="tw-detail-section" id="ob-tol-platte">Dicke ganzer gehobelter Platten</h3>
+      <div className="tw-form-grid" role="group" aria-labelledby="ob-tol-platte">
+        {feld('duennBisMm', 'Erste Stufe bis einschließlich', duennBisMm ? null : GRENZE_HINWEIS, 'mm')}
+        {feld('mittelBisMm', 'Zweite Stufe bis einschließlich', !mittelBisMm ? GRENZE_HINWEIS : duennBisMm && mittelBisMm <= duennBisMm ? 'Muss über der ersten Stufe liegen.' : null, 'mm')}
+        {feld('duenn', `Toleranz bis ${form.duennBisMm || '…'} mm`, duenn ? null : TOLERANZ_HINWEIS, 'mm')}
+        {feld('mittel', `Toleranz über ${form.duennBisMm || '…'} bis ${form.mittelBisMm || '…'} mm`, mittel ? null : TOLERANZ_HINWEIS, 'mm')}
+        {feld('dick', `Toleranz über ${form.mittelBisMm || '…'} mm`, dick ? null : TOLERANZ_HINWEIS, 'mm')}
       </div>
       <p className="tw-caption">Für Kunststoffplatten und Zuschnitte daraus. Im Angebot lässt sich jede Position anders vereinbaren.</p>
     </Card>

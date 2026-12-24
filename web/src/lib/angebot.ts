@@ -3,7 +3,7 @@
 import { anfrage, type Aenderung } from './api'
 import { feldwert, formatNumber, parseNumber, preiswert, zahlmeldung } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
-import { alsFelder, ausFeldern, liesToleranz, TOLERANZ_HINWEIS, toleranzText } from './toleranz'
+import { alsFelder, ausFeldern, liesToleranz, TOLERANZ_HINWEIS, toleranzText, type Dickentoleranz } from './toleranz'
 
 const A = '/api/angebot/angebote'
 const get = <T,>(url: string, signal?: AbortSignal) => anfrage<T>('GET', url, undefined, signal)
@@ -156,6 +156,8 @@ interface Untertoleranz { dickentoleranzMinusMm?: number | null }
 export interface Angebotsposition extends Zuschnittmasse, Untertoleranz {
   /** Andere Dickentoleranz als die Vorgabe: infrage kommende Platten mit ihrem Grundpreis; `offen` hält das Ausgeben an. */
   dickenwahl?: { offen: boolean; dicken: { dickeMm: number; preis: number | null; preiseinheit: number; gewaehlt: boolean }[] } | null
+  /** Dickentoleranz, die ohne eigene gilt; fehlt, wenn die Ware keine hat. */
+  dickenvorgabe?: Dickentoleranz | null
   id: string
   nummer: number
   art: Positionsart

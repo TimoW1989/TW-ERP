@@ -10,6 +10,8 @@
     <ProjectReference Include="..\..\Partner\TwErp.Partner.Contracts\TwErp.Partner.Contracts.csproj" />
     <!-- Original des Preisblatts; ohne dms wird es nicht abgelegt. -->
     <ProjectReference Include="..\..\Dms\TwErp.Dms.Contracts\TwErp.Dms.Contracts.csproj" />
+    <!-- PDF der Preisliste; ohne druck bleibt die Druckansicht. -->
+    <ProjectReference Include="..\..\Druck\TwErp.Druck.Contracts\TwErp.Druck.Contracts.csproj" />
     <!-- Aufgabe vor Ablauf eines Preisblatts; ohne vorgang entfällt sie. -->
     <ProjectReference Include="..\..\Vorgang\TwErp.Vorgang.Contracts\TwErp.Vorgang.Contracts.csproj" />
     <ProjectReference Include="..\TwErp.Preise.Contracts\TwErp.Preise.Contracts.csproj" />

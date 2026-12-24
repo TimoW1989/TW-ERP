@@ -146,8 +146,15 @@ for (const breite of [1280, 1707]) {
     await expect(feld).toBeVisible()
     // Das × zum Entfernen steht ganz in der Tabelle, neben „Weniger“ wie neben „Mehr“.
     await page.getByRole('button', { name: 'Mehr Angaben, Position 10' }).click()
-    const [region, kreuz] = [await page.locator('.tw-va-region').boundingBox(), await page.getByRole('button', { name: 'Position 10 entfernen' }).boundingBox()]
-    expect((kreuz?.x ?? 1e9) + (kreuz?.width ?? 0)).toBeLessThanOrEqual((region?.x ?? 0) + (region?.width ?? 0))
+    const rand = async () => {
+      const [region, kreuz] = [await page.locator('.tw-va-region').boundingBox(), await page.getByRole('button', { name: 'Position 10 entfernen' }).boundingBox()]
+      return (region?.x ?? 0) + (region?.width ?? 0) - (kreuz?.x ?? 1e9) - (kreuz?.width ?? 0)
+    }
+    // 4 px für den Fokusrahmen; der Testbrowser blendet Rollbalken aus, am Arbeitsplatz nehmen sie 17 px.
+    expect(await rand()).toBeGreaterThanOrEqual(4)
+    await page.locator('.tw-main').evaluate((e) => { e.style.paddingRight = '17px' })
+    expect(await rand()).toBeGreaterThanOrEqual(4)
+    await page.locator('.tw-main').evaluate((e) => { e.style.paddingRight = '' })
     expect((await feld.boundingBox())?.width).toBeGreaterThanOrEqual(200)
     expect(await page.evaluate(() => { const m = document.querySelector('.tw-main') ?? document.documentElement; return m.scrollWidth - m.clientWidth })).toBeLessThanOrEqual(0)
   })

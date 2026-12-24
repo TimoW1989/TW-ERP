@@ -31,6 +31,7 @@ const GRUPPEN: Gruppe[] = [
       { title: 'Vereinbarte Preise', sub: 'Preise je Kunde und Artikel aus Angebot oder Bestellung', tcode: 'VK19', route: { page: 'vereinbarungen' } },
       { title: 'Preise ändern', sub: 'Viele Listen um Prozent oder Betrag, mit Vorschau', tcode: 'VK15', route: { page: 'preise-aendern' } },
       { title: 'Angebote', sub: 'Aus Anfragen anlegen, Staffel und Nachlass, PDF', tcode: 'VA22', route: { page: 'angebote' } },
+      { title: 'Angebote nachfassen', sub: 'Offene Angebote, die eine Antwort brauchen', tcode: 'VA25', route: { page: 'angebote-nachfassen' } },
     ],
   },
   {
@@ -97,6 +98,8 @@ export function erlaubteGruppen(ich: Ich | null): Gruppe[] {
     if (k.route.page === 'module') return darf(ich, 'system.benutzer.sehen')
     // Ansehen darf die Folgen, wer kalkulieren sieht; die Kachel ist für die, die sie pflegen.
     if (k.route.page === 'arbeitsgangfolgen') return darf(ich, 'kalkulation.arbeitsgangfolge.aendern')
+    // Ansehen darf die offenen Angebote, wer Angebote sieht; die Kachel ist für die, die nachfassen.
+    if (k.route.page === 'angebote-nachfassen') return darf(ich, 'angebot.angebot.aendern')
     return noetig === null || darf(ich, noetig)
   }
   return [...GRUPPEN, { id: 'grp-sys', title: 'System', kacheln: SYSTEM }]

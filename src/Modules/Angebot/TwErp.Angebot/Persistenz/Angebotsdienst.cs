@@ -486,6 +486,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             letzte = p.Nummer = nummer;
             var frage = Angebotspreise.Frage(p);
             Angaben(p, e, feld, fehler);
+            await PlattentoleranzAsync(p, e, feld, fehler, ct);
             geaendert |= await MengenAsync(a, p, e.Mengen ?? [], feld, einheiten, altezeilen, vorher, frage != Angebotspreise.Frage(p), fehler, ct);
             stellen[i] = p;
         }
@@ -611,6 +612,37 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
     private const string ZuschnittDe = "Zuschnitt aus Platte";
     private const string ZuschnittEn = "Cut-to-size sheet";
 
+    private static void Toleranz(PositionEintrag p, PositionEingabe e, decimal? dicke, string feld, Dictionary<string, string> fehler)
+    {
+        (p.DickentoleranzMm, p.DickentoleranzMinusMm) = (e.DickentoleranzMm, e.DickentoleranzMinusMm);
+        if (Dickentoleranz.Aus(e.DickentoleranzMm, e.DickentoleranzMinusMm) is { } toleranz
+            && (new[] { toleranz.PlusMm, toleranz.MinusMm }.Any(t => t < 0 || t >= (dicke ?? Angebotsregeln.MassMax) || decimal.Round(t, 3) != t) || toleranz.PlusMm + toleranz.MinusMm == 0))
+        {
+            fehler[$"{feld}.dickentoleranzMm"] = "Die Dickentoleranz muss größer als 0 mm und kleiner als die Dicke sein.";
+        }
+    }
+
+    /// <summary>Eine ganze Platte trägt eine vereinbarte Dickentoleranz wie ein Zuschnitt; andere Ware hat keine.</summary>
+    private async Task PlattentoleranzAsync(PositionEintrag p, PositionEingabe e, string feld, Dictionary<string, string> fehler, CancellationToken ct)
+    {
+        if (p.Art == Angebotspositionsart.Zuschnitt)
+        {
+            return;
+        }
+        if (p.Art != Angebotspositionsart.Artikel || Dickentoleranz.Aus(e.DickentoleranzMm, e.DickentoleranzMinusMm) is null)
+        {
+            (p.DickentoleranzMm, p.DickentoleranzMinusMm) = (null, null);
+            return;
+        }
+        var artikel = p.Artikel is { } nummer && dienste.GetService<IArtikelAuskunft>() is { } stamm ? await stamm.LesenAsync([nummer], ct) is [var gefunden, ..] ? gefunden : null : null;
+        if (artikel?.Form != "Platte")
+        {
+            fehler[$"{feld}.dickentoleranzMm"] = "Eine Dickentoleranz gibt es nur bei Platten.";
+            return;
+        }
+        Toleranz(p, e, artikel.EndstaerkeMm ?? artikel.NenndickeMm, feld, fehler);
+    }
+
     private static void Zuschnitt(PositionEintrag p, PositionEingabe e, string feld, Dictionary<string, string> fehler)
     {
         decimal? Mass(string name, decimal? wert, string? fehlt = null, bool nullErlaubt = false)
@@ -637,15 +669,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         (p.LaengeMm, p.BreiteMm) = (Mass("laengeMm", e.LaengeMm, "Die Länge fehlt."), Mass("breiteMm", e.BreiteMm, "Die Breite fehlt."));
         (p.StaerkeMm, p.AusgangsdickeMm) = (Mass("staerkeMm", e.StaerkeMm), Mass("ausgangsdickeMm", e.AusgangsdickeMm));
         p.MasstoleranzMm = Mass("masstoleranzMm", e.MasstoleranzMm, nullErlaubt: true);
-        (p.DickentoleranzMm, p.DickentoleranzMinusMm) = (e.DickentoleranzMm, e.DickentoleranzMinusMm);
-        if (Dickentoleranz.Aus(e.DickentoleranzMm, e.DickentoleranzMinusMm) is { } toleranz)
-        {
-            var dicke = p.StaerkeMm ?? p.AusgangsdickeMm ?? Angebotsregeln.MassMax;
-            if (new[] { toleranz.PlusMm, toleranz.MinusMm }.Any(t => t < 0 || t >= dicke || decimal.Round(t, 3) != t) || toleranz.PlusMm + toleranz.MinusMm == 0)
-            {
-                fehler[$"{feld}.dickentoleranzMm"] = "Die Dickentoleranz muss größer als 0 mm und kleiner als die Dicke sein.";
-            }
-        }
+        Toleranz(p, e, p.StaerkeMm ?? p.AusgangsdickeMm, feld, fehler);
         p.Kante = Schluessel("kante", e.Kante, "Saegerau", "Gefast", "Gehobelt");
         p.Oberflaeche = Schluessel("oberflaeche", e.Oberflaeche, "Gehobelt", "Pressblank");
         p.Rezyklat = Schluessel("rezyklat", e.Rezyklat, "Neuware", "Rezyklat");
@@ -854,7 +878,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
                 [.. zeilen.Select(z => Zeile(z, p, einheiten, darfPreise, regeln?.Vorteile.GetValueOrDefault(z.Id)))], neuer, entwurf ? await PositionshinweiseAsync(a, p, artikel, ct) : [], p.Werkstoff, p.Oberflaeche, p.GewichtKg,
                 p.BezeichnungEn, p.Beistellung, p.Eigentum, p.BezugId, stand[p.Id].Angaben.Zeilen, stand[p.Id].Abweichungen,
                 p.Zaehlweise, a.Zaehlt(p).Weise == Zaehlweise.Normal, Nachkalkulation(p, neuer, mappe), p.Sorte, p.Farbe, p.Rezyklat, p.LaengeMm, p.BreiteMm, p.StaerkeMm, p.AusgangsdickeMm, p.DickentoleranzMm, p.MasstoleranzMm, p.Kante,
-                p.DickentoleranzMinusMm, entwurf ? await preise.DickenwahlAsync(a, p, stand[p.Id].Fehlend.Any(f => f.Kennung == Angebotsangaben.Ausgangsdicke), darfPreise, ct) : null, Antwort(p, zeilen)));
+                p.DickentoleranzMinusMm, entwurf ? await preise.DickenwahlAsync(a, p, stand[p.Id].Fehlend.Any(f => f.Kennung == Angebotsangaben.Ausgangsdicke), darfPreise, ct) : null, Antwort(p, zeilen), stand[p.Id].Dickenvorgabe));
         }
         // Den Mindestauftragswert schützt das Modul Partner; die Zeile würde ihn verraten.
         var mindestwert = await rechte.HatAsync(PartnerFeldrechte.KonditionenSehen, ct);

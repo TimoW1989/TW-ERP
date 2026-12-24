@@ -26,13 +26,21 @@ internal sealed class Toleranzdienst(MaterialDbContext db) : IToleranzvorgaben
     internal static Toleranzvorgaben Wirksam(EinstellungEintrag? e) => new(
         Dickentoleranz.Aus(e?.GehobeltPlusMm, e?.GehobeltMinusMm) ?? Toleranzvorgaben.Auslieferung.Gehobelt,
         Dickentoleranz.Aus(e?.PressblankPlusMm, e?.PressblankMinusMm) ?? Toleranzvorgaben.Auslieferung.Pressblank,
-        e?.LaengeBreiteNorm ?? Toleranzvorgaben.Auslieferung.LaengeBreite);
+        e?.LaengeBreiteNorm ?? Toleranzvorgaben.Auslieferung.LaengeBreite)
+    { Platte = Platte(e) };
+
+    private static Plattentoleranzen Platte(EinstellungEintrag? e)
+    {
+        var a = Plattentoleranzen.Auslieferung;
+        return new(Dickentoleranz.Aus(e?.PlatteDuennPlusMm, e?.PlatteDuennMinusMm) ?? a.Duenn, Dickentoleranz.Aus(e?.PlatteMittelPlusMm, e?.PlatteMittelMinusMm) ?? a.Mittel,
+            Dickentoleranz.Aus(e?.PlatteDickPlusMm, e?.PlatteDickMinusMm) ?? a.Dick, e?.PlatteDuennBisMm ?? a.DuennBisMm, e?.PlatteMittelBisMm ?? a.MittelBisMm);
+    }
 }
 
 /// <summary>Was fehlt, folgt wieder der Auslieferung.</summary>
-internal sealed record ToleranzEingabe(Dickentoleranz? Gehobelt = null, Dickentoleranz? Pressblank = null, string? LaengeBreite = null, int Version = 0);
+internal sealed record ToleranzEingabe(Dickentoleranz? Gehobelt = null, Dickentoleranz? Pressblank = null, string? LaengeBreite = null, int Version = 0, Plattentoleranzen? Platte = null);
 
-internal sealed record ToleranzAusgabe(Dickentoleranz Gehobelt, Dickentoleranz Pressblank, string LaengeBreite, int Version);
+internal sealed record ToleranzAusgabe(Dickentoleranz Gehobelt, Dickentoleranz Pressblank, string LaengeBreite, int Version, Plattentoleranzen Platte);
 
 /// <summary>Pflege in OMB1 unter <c>/api/material/toleranzen</c>.</summary>
 internal static class ToleranzEndpunkte
@@ -56,6 +64,10 @@ internal static class ToleranzEndpunkte
                 fehler[feld] = meldung;
             }
         }
+        foreach (var (feld, meldung) in e.Platte?.Pruefe() ?? new Dictionary<string, string>())
+        {
+            fehler[$"platte.{feld}"] = meldung;
+        }
         var norm = string.IsNullOrWhiteSpace(e.LaengeBreite) ? null : e.LaengeBreite.Trim();
         if (norm?.Length > Toleranzvorgaben.NormMaxLaenge)
         {
@@ -77,6 +89,10 @@ internal static class ToleranzEndpunkte
         }
         (zeile.GehobeltMinusMm, zeile.GehobeltPlusMm) = (e.Gehobelt?.MinusMm, e.Gehobelt?.PlusMm);
         (zeile.PressblankMinusMm, zeile.PressblankPlusMm) = (e.Pressblank?.MinusMm, e.Pressblank?.PlusMm);
+        (zeile.PlatteDuennBisMm, zeile.PlatteMittelBisMm) = (e.Platte?.DuennBisMm, e.Platte?.MittelBisMm);
+        (zeile.PlatteDuennMinusMm, zeile.PlatteDuennPlusMm) = (e.Platte?.Duenn.MinusMm, e.Platte?.Duenn.PlusMm);
+        (zeile.PlatteMittelMinusMm, zeile.PlatteMittelPlusMm) = (e.Platte?.Mittel.MinusMm, e.Platte?.Mittel.PlusMm);
+        (zeile.PlatteDickMinusMm, zeile.PlatteDickPlusMm) = (e.Platte?.Dick.MinusMm, e.Platte?.Dick.PlusMm);
         zeile.LaengeBreiteNorm = norm;
         zeile.GeaendertAm = DateTimeOffset.UtcNow;
         zeile.Version = e.Version + 1;
@@ -86,6 +102,6 @@ internal static class ToleranzEndpunkte
     private static ToleranzAusgabe Ausgabe(EinstellungEintrag? e)
     {
         var w = Toleranzdienst.Wirksam(e);
-        return new(w.Gehobelt, w.Pressblank, w.LaengeBreite, e?.Version ?? 0);
+        return new(w.Gehobelt, w.Pressblank, w.LaengeBreite, e?.Version ?? 0, w.Platte);
     }
 }

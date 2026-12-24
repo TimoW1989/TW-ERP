@@ -248,6 +248,23 @@ Verkaufs herauskommen. Kundenbezogene Einsatzpreise fehlen noch.
 | Zuschläge und Klauseln ohne wirksame Vereinbarung | ab Werk aus; Text und Ausweis fachkundig prüfen, bevor echte Belege hinausgehen |
 | Preisblatt mit Farbe, Oberfläche und Dicke wird zur unpflegbaren Matrix | Farbe und Oberfläche sind optional; ohne Zeile gilt die allgemeinere |
 
+## 12a Freigabe vereinbarter Preise (entschieden 24.12.2026, noch nicht gebaut)
+
+**Entscheidung des Inhabers:** Liegt ein vereinbarter Preis (`VK19`) mehr als 5 % unter dem Standardpreis, braucht er die Freigabe des Administrators. Genau 5 % ist frei.
+
+**Warum nicht der Freigabeweg des Angebots:** Er hängt am Angebot selbst (Status, Bearbeiter, gemerkter Stand im Schema `angebot`), und `preise` darf dieses Modul nicht kennen.
+Vereinbarungen haben heute keinen Zwischenstand: Mit dem Anlegen gelten sie sofort.
+
+So soll es werden:
+
+- **Prüfung je Staffelstufe:** Verglichen wird mit dem Standardpreis derselben Menge am ersten Geltungstag. Eine Stufe über der Grenze genügt. Beispiel: Standard 6,80 €/kg, Grenze 6,46 €; 6,46 ist frei, 6,45 braucht die Freigabe.
+- **Kein Standardpreis:** keine Prüfung, aber ein Hinweis. Die Grenze steht in `OVK1`, Vorgabe 5 %.
+- **Neuer Stand „wartet auf Freigabe“:** Die Preisfindung übergeht solche Vereinbarungen, bis zur Freigabe gilt der bisherige Preis. Bestehende Vereinbarungen zählen als freigegeben.
+- **Ablauf:** Aufgabe an alle mit dem Recht `preise.liste.freigeben` (ab Werk nur Administrator), in `VK19` „Freigeben“ oder „Zurückgeben …“ mit Grund. Niemand gibt die eigene Vereinbarung frei, wenn Vier-Augen eingeschaltet ist.
+- **Aus einem angenommenen Angebot:** Der Vorschlag nach der Bestellung geht denselben Weg. **Offen:** Reicht dort die Freigabe des Angebots? *Empfehlung: ja, solange der Preis derselbe ist*, sonst entscheidet der Administrator zweimal über dasselbe.
+
+Umfang: eine additive Migration in `preise`, eine Aufgabenquelle, Preisfindung, `VK19` und `OVK1`.
+
 ## 13 Fragen an den Nutzer
 
 Alle fünf **entschieden am 23.12.2026** wie empfohlen; die Begründungen bleiben als Beleg stehen.

@@ -49,6 +49,8 @@ internal static class Belegpruefung
             Wenn(new[] { p.AlternativeZu, p.Einmalig?.ZuPosition }.OfType<string>().Any(n => n == p.Nummer || !nummern.Contains(n)), pos + "Die Position, auf die sie sich bezieht, gibt es nicht.");
             Wenn(p.Lieferzeit?.Arbeitstage is < 0 or > 9999, pos + "Die Lieferzeit ist ungültig.");
             Wenn(p.Fehlend.Count > MaxListe || p.Fehlend.Any(a => ZuLang(a.Bezeichnung)), pos + "Zu viele oder zu lange fehlende Angaben.");
+            Wenn(p.Preisstufen.Count > MaxListe || (p.Preisstufen.Count > 0 && (p.Mengen.Count > 0 || b.Summe.Count > 0)), pos + $"Mehr als {MaxListe} Preisstufen, oder daneben Mengen oder eine Summe.");
+            Wenn(p.Preisstufen.Any(s => s.Ab.Wert < 0 || s.Preis.Betrag < 0 || s.Preis.Preismenge <= 0), pos + "Eine Preisstufe ist ungültig.");
             foreach (var m in p.Mengen)
             {
                 Wenn(m.Stueck <= 0, pos + "Die Stückzahl ist nicht größer als 0.");

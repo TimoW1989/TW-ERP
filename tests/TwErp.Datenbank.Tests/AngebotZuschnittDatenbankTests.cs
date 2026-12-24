@@ -156,6 +156,58 @@ public sealed partial class AngebotDatenbankTests
         Assert.Equal((0.2m, 4m, "DIN ISO 2768-m"), (D(neu["gehobelt"]!, "plusMm"), D(neu["pressblank"]!, "plusMm"), T(neu, "laengeBreite")));
     }
 
+    /// <summary>Ganze gehobelte Platten: die Toleranz richtet sich nach der Dicke, je Position lässt sie sich ändern, und gedruckt wird, was gilt.</summary>
+    [DatenbankFact]
+    public async Task Ganze_gehobelte_Platte_nennt_die_Toleranz_ihrer_Dicke()
+    {
+        const string Vorgaben = "/api/material/toleranzen";
+        using var admin = db.Client();
+        using var vertrieb = await Vertrieb();
+        static string Zeilen(JsonNode x, int i) => string.Join('|', Liste(Liste(x, "positionen")[i], "belegzeilen"));
+        async Task<JsonObject> Platte(decimal dicke, string oberflaeche)
+        {
+            var p = await Post(admin, "/api/material/artikel", new { vorlage = "pressplatte", bezeichnung = $"Staffelplatte {oberflaeche} {dicke.ToString(Deutsch)} mm", werkstoff = "PE1000", sorte = "REIN", farbe = "blau", oberflaeche, mass1 = dicke, laenge = 1990, breite = 990, basiseinheit = "KG", lagereinheit = "STK" }, HttpStatusCode.Created);
+            return new() { ["art"] = "Artikel", ["artikel"] = T(p, "nummer"), ["mengen"] = Stueck(1) };
+        }
+        // Alle ohne eigenen Preis je Stück: Es geht um die Angaben, nicht um Beträge.
+        var a = await Telefon(vertrieb, "100002", await Platte(30, "Gehobelt"), await Platte(30.1m, "Gehobelt"), await Platte(120, "Gehobelt"), await Platte(120.1m, "Gehobelt"), await Platte(30, "Pressblank"));
+        string[] erwartet = ["30 mm ± 0,2", "30,1 mm ± 0,3", "120 mm ± 0,3", "120,1 mm ± 0,5", "30 mm −0/+4"];
+        Assert.All(erwartet.Index(), x => Assert.Contains(x.Item, Zeilen(a, x.Index), StringComparison.Ordinal));
+        Assert.Equal((0.3m, 0.3m), (D(Liste(a, "positionen")[2]["dickenvorgabe"]!, "minusMm"), D(Liste(a, "positionen")[2]["dickenvorgabe"]!, "plusMm")));
+
+        // Eine Position anders vereinbart; die Vorgabe bleibt daneben sichtbar, und die neue Version nimmt den Wert mit.
+        var e = Eingabe(a);
+        (Liste(e, "positionen")[2]["dickentoleranzMm"], Liste(e, "positionen")[2]["dickentoleranzMinusMm"]) = (1, 0);
+        a = await Put(vertrieb, Pfad(a), e);
+        Assert.Contains("120 mm −0/+1", Zeilen(a, 2), StringComparison.Ordinal);
+        Assert.Equal(0.3m, D(Liste(a, "positionen")[2]["dickenvorgabe"]!, "plusMm"));
+        var text = await Pdftext(vertrieb, a);
+        Assert.All(["± 0,2", "± 0,5", "−0/+1", "−0/+4"], x => Assert.Contains(x, text, StringComparison.Ordinal));
+
+        // Andere Artikel haben keine Dickentoleranz.
+        var b = await Telefon(vertrieb, "100002", new JsonObject { ["art"] = "Artikel", ["artikel"] = "70000001", ["mengen"] = Stueck(10) });
+        e = Eingabe(b);
+        Liste(e, "positionen")[0]["dickentoleranzMm"] = 0.2m;
+        Assert.Contains("nur bei Platten", (await Put(vertrieb, Pfad(b), e, HttpStatusCode.BadRequest)).ToString(), StringComparison.Ordinal);
+
+        // OMB1: Grenzen und Werte pflegt, wer es darf; eine verdrehte Grenze nennt ihr Feld.
+        static object Staffel(int duennBis, decimal mittel) => new { duenn = new { minusMm = 0.2m, plusMm = 0.2m }, mittel = new { minusMm = mittel, plusMm = mittel }, dick = new { minusMm = 0.5m, plusMm = 0.5m }, duennBisMm = duennBis, mittelBisMm = 120 };
+        var alt = await Get(admin, Vorgaben);
+        await Put(vertrieb, Vorgaben, new { platte = Staffel(30, 0.4m), version = I(alt, "version") }, HttpStatusCode.Forbidden);
+        Assert.NotNull((await Put(admin, Vorgaben, new { platte = Staffel(120, 0.4m), version = I(alt, "version") }, HttpStatusCode.BadRequest))["errors"]!["platte.mittelBisMm"]);
+        var neu = await Put(admin, Vorgaben, new { platte = Staffel(29, 0.4m), version = I(alt, "version") });
+        try
+        {
+            await Put(admin, Vorgaben, new { platte = Staffel(29, 0.4m), version = I(alt, "version") }, HttpStatusCode.Conflict);
+            Assert.Contains("30 mm ± 0,4", Zeilen(await Get(vertrieb, Pfad(a)), 0), StringComparison.Ordinal);
+        }
+        finally
+        {
+            neu = await Put(admin, Vorgaben, new { version = I(neu, "version") });
+        }
+        Assert.Equal((30m, 120m, 0.3m), (D(neu["platte"]!, "duennBisMm"), D(neu["platte"]!, "mittelBisMm"), D(neu["platte"]!["mittel"]!, "plusMm")));
+    }
+
     [DatenbankFact]
     public async Task Teuerung_Staffel_Artikel_und_Kunde_ohne_Stammsatz()
     {

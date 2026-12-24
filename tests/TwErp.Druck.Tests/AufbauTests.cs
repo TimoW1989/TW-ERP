@@ -101,6 +101,22 @@ public sealed class AufbauTests
         Assert.All(seiten, s => Assert.Equal(aufdruck is not null, Belege.Texte(s).Exists(t => t.Contains("kein gültiger Beleg", StringComparison.Ordinal))));
     }
 
+    /// <summary>Preisliste: Preise ab einer Menge, keine Beträge und keine Summe; jede Stufe steht auf ihrer eigenen Zeile.</summary>
+    [Fact]
+    public void Preisliste_nennt_Mengenstufen_statt_Betraegen()
+    {
+        static Preisstufe Stufe(decimal ab, decimal preis) => new(new(ab, "KG"), new(preis, 1, "KG"));
+        var liste = Belege.Angebot([Belege.Position(1, "Platte") with { Preisstufen = [Stufe(0, 6.5m), Stufe(100, 5.95m)] }], summe: false) with { Art = Belegart.Preisliste };
+        var (seiten, titel, _) = Belege.Anordnen(liste);
+        var texte = seiten.SelectMany(Belege.Texte).Select(t => t.Replace('\u00a0', ' ')).ToList();
+        Assert.StartsWith("Preisliste", titel, StringComparison.Ordinal);
+        Assert.Single(texte, t => t.StartsWith("ab ", StringComparison.Ordinal) && t.Contains("100", StringComparison.Ordinal));
+        Assert.Contains(texte, t => t.Contains("6,50", StringComparison.Ordinal));
+        Assert.Contains(texte, t => t.Contains("5,95", StringComparison.Ordinal));
+        Assert.DoesNotContain(texte, t => t is "Betrag" || t.StartsWith("ab 0", StringComparison.Ordinal));
+        Assert.Contains(Belegpruefung.Pruefe(liste with { Positionen = [liste.Positionen[0] with { Mengen = [Belege.Zeile(1, 1m)] }] }), f => f.Contains("Preisstufen", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Englischer_Beleg_ist_durchgehend_englisch()
     {

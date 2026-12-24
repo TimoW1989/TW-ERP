@@ -28,8 +28,9 @@ export function ArtikellistePage({ onOpen }: { onOpen: (r: Route) => void }) {
   const [stammfehler, setStammfehler] = useState<string | null>(null)
   const [arten, setArten] = useState<Artikelart[]>([])
   const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '', art: '', form: '', werkstoff: '', auswahl: 'Freigegeben', gesperrte: '' }, 'nummer')
+  // Ohne eigene Sortierung ordnet der Server nach Nummer und stellt bei einem Maß in der Suche genau dieses Maß nach vorn.
   const { liste, aktuell, fehler: listenfehler } = useListe<Artikelliste>(artikelUrl({
-    suche: filter.suche, art: filter.art, form: filter.form, werkstoff: filter.werkstoff, auswahl: filter.auswahl as Artikelauswahl, gesperrt: filter.gesperrte ? undefined : false, sortierung, seite,
+    suche: filter.suche, art: filter.art, form: filter.form, werkstoff: filter.werkstoff, auswahl: filter.auswahl as Artikelauswahl, gesperrt: filter.gesperrte ? undefined : false, sortierung: sortierung === 'nummer' ? undefined : sortierung, seite,
   }), blaettere)
   const fehler = listenfehler ?? stammfehler
 

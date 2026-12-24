@@ -101,6 +101,25 @@ test('VK33 → VA22: andere Dickentoleranz verlangt die Wahl der Platte, beide P
   } finally { await verwirf(request, nummer) }
 })
 
+test('VA22: Dickentoleranz einer ganzen Platte ändern, der Beleg nennt sie', async ({ page, request }) => {
+  const res = await request.post('/api/angebot/angebote', { data: { partner: '100002', positionen: [{ art: 'Artikel', artikel: '30000001', mengen: [{ menge: 1 }] }] } })
+  expect(res.status(), await res.text()).toBe(201)
+  const { nummer } = (await res.json()) as { nummer: string }
+  try {
+    await page.goto(`/#/angebote/${nummer}`)
+    await page.getByRole('button', { name: 'Mehr Angaben, Position 10' }).click()
+    const feld = page.getByLabel('Dickentoleranz (mm), Position 10')
+    await expect(feld).toHaveAttribute('placeholder', /^(± 0,2|−0\/\+4)$/)
+    await feld.fill('-0/+1')
+    await expect(page.locator('.tw-va-zeilen')).toContainText('mm −0/+1')
+    await page.keyboard.press('Control+s')
+    await expect(page.getByText(`Entwurf ${nummer}/1 gesichert.`)).toBeVisible()
+    await page.reload()
+    await page.getByRole('button', { name: 'Mehr Angaben, Position 10' }).click()
+    await expect(feld).toHaveValue('−0/+1')
+  } finally { await verwirf(request, nummer) }
+})
+
 test('VK33: ohne Kunden fragt der Knopf nur nach dem Namen; VA22 ordnet den Stammsatz zu und holt dessen Preise', async ({ page, request }) => {
   let nummer = ''
   try {

@@ -69,8 +69,13 @@ test('VK11 bis VK33: Kundenblatt anlegen, freigeben, neue Version nachziehen, be
     await expect(page.getByLabel('Preis, Zeile 1')).toHaveValue('6,50')
     await expect(page.getByLabel('Preis, Zeile 2')).toHaveCount(0)
 
+    // Als PDF gibt es, was gesichert ist; hier im Demomandanten als Demobeleg.
+    const pdf = await request.get((await page.getByRole('link', { name: 'PDF', exact: true }).getAttribute('href')) ?? '')
+    expect([pdf.status(), pdf.headers()['content-type'], pdf.headers()['content-disposition']]).toEqual([200, 'application/pdf', expect.stringContaining('DEMOBELEG_Preisliste')])
+
     // Freigeben sichert offene Eingaben mit.
     await page.getByLabel('Preis, Zeile 1').fill('6,40')
+    await expect(page.getByRole('link', { name: 'PDF', exact: true })).toHaveCount(0)
     await page.getByRole('button', { name: 'Freigeben' }).click()
     await bestaetige(page, `Preisliste ${nummer}/1 freigeben?`, 'Freigeben')
     await expect(page.getByText(`Preisliste ${nummer}/1 freigegeben.`)).toBeVisible()

@@ -31,6 +31,7 @@ internal static class ListenEndpunkte
         listen.MapPost("", Anlegen).Berechtigung(PreiseBerechtigungen.ListeAendern);
         listen.MapGet("/nummer/{nummer}", NachNummer).Berechtigung(PreiseBerechtigungen.ListeSehen);
         listen.MapGet("/{id:guid}", LesenAsync).Berechtigung(PreiseBerechtigungen.ListeSehen);
+        listen.MapGet("/{id:guid}/pdf", PreislistePdf.Erzeugen).Berechtigung(PreiseBerechtigungen.ListeSehen);
         listen.MapPut("/{id:guid}", Aendern).Berechtigung(PreiseBerechtigungen.ListeAendern);
         listen.MapDelete("/{id:guid}", Loeschen).Berechtigung(PreiseBerechtigungen.ListeAendern);
         listen.MapPost("/{id:guid}/version", NeueVersion).Berechtigung(PreiseBerechtigungen.ListeAendern);
@@ -50,7 +51,7 @@ internal static class ListenEndpunkte
         .Mit("geaendertAm", l => l.GeaendertAm);
 
     /// <summary>Freigegebene Versionen, die eine neuere schon abgelöst hat (<see cref="Preisfindung.Wirksame"/> als Abfrage).</summary>
-    private static IQueryable<PreislisteEintrag> Abgeloeste(PreiseDbContext db, IQueryable<PreislisteEintrag> abfrage, DateOnly heute) =>
+    internal static IQueryable<PreislisteEintrag> Abgeloeste(PreiseDbContext db, IQueryable<PreislisteEintrag> abfrage, DateOnly heute) =>
         abfrage.Where(l => l.Status == Listenstatus.Freigegeben && db.Preislisten.Any(n => n.Nummer == l.Nummer && n.Versionsnummer > l.Versionsnummer && n.Status == Listenstatus.Freigegeben && n.GueltigAb <= heute));
 
     /// <summary>

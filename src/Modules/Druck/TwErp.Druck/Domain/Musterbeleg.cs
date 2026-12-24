@@ -56,6 +56,16 @@ internal static class Musterbeleg
             })],
             _ => [halter, gehobelt, pressblank, einmal],
         };
+        if (art == Belegart.Preisliste)
+        {
+            positionen = [.. Enumerable.Range(1, umfang == Musterumfang.Lang ? LangePositionen : 2).Select(i => (i % 2 == 1 ? halter : gehobelt) with
+            {
+                Nummer = $"{i}",
+                Mengen = [],
+                Lieferzeit = null,
+                Preisstufen = i % 2 == 1 ? [Stufe(0, 18.32m, "STK"), Stufe(100, 16.90m, "STK"), Stufe(500, 14.25m, "STK")] : [Stufe(0, 84.50m, "M2")],
+            })];
+        }
         var netto = positionen.Where(p => p.Art == Positionsart.Normal).Sum(p => p.Mengen.Sum(m => m.Wert));
         return new(art, "MUSTER-1", Datum)
         {
@@ -68,7 +78,7 @@ internal static class Musterbeleg
             Bezug = art != Belegart.Angebot ? [] : [new(T("Ihre Anfrage", "Your enquiry"), T("MUSTER-4711 vom 12.01.2026", "MUSTER-4711 of 12 Jan 2026")), new(T("Gültig bis", "Valid until"), Belegsatz.Datum(Werte.GueltigBis!.Value, sprache))],
             Kopftext = kopftext,
             Positionen = positionen,
-            Summe = umfang == Musterumfang.Staffel ? [] :
+            Summe = umfang == Musterumfang.Staffel || art == Belegart.Preisliste ? [] :
             [
                 new(T("Summe der Positionen", "Total of items"), netto, Summenart.Positionen),
                 new(T("Fracht", "Freight"), 25m),
@@ -95,6 +105,8 @@ internal static class Musterbeleg
             _ => [],
         };
     }
+
+    private static Preisstufe Stufe(decimal ab, decimal preis, string einheit) => new(new(ab, einheit), new(preis, 1, einheit));
 
     private static Mengenzeile Zeile(Menge menge, decimal preis, decimal preismenge) =>
         new(menge, new(preis, preismenge, menge.Einheit), decimal.Round(preis * menge.Wert / preismenge, 2, MidpointRounding.AwayFromZero));

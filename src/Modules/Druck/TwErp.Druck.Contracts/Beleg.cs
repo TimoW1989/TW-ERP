@@ -15,6 +15,9 @@ public enum Belegart
     /// <summary>Anfrage an einen Lieferanten.</summary>
     Lieferantenanfrage,
     Mahnung,
+
+    /// <summary>Preise je Material oder Artikel ab einer Menge (<see cref="Belegposition.Preisstufen"/>); ohne Beträge und ohne Summe.</summary>
+    Preisliste,
 }
 
 public enum Belegsprache
@@ -103,6 +106,9 @@ public sealed record Belegposition(string Nummer, string Bezeichnung, IReadOnlyL
 {
     public Positionsart Art { get; init; }
 
+    /// <summary>Zeile einer Preisliste: Preis ab einer Menge, statt <see cref="Mengen"/>.</summary>
+    public IReadOnlyList<Preisstufe> Preisstufen { get; init; } = [];
+
     /// <summary>Nummer der Position, zu der diese die Alternative ist; bei optionalen Positionen freiwillig.</summary>
     public string? AlternativeZu { get; init; }
 
@@ -131,6 +137,9 @@ public sealed record Mengenzeile(Menge Menge, Preis Preis, decimal Wert)
     /// <summary>Menge je Stück in der Einheit der Menge; mit der Stückzahl ergibt sie die Menge.</summary>
     public decimal? JeStueck { get; init; }
 }
+
+/// <summary>Preis, der ab dieser Menge gilt; bei 0 gilt er für jede Menge, bis die nächste Stufe beginnt.</summary>
+public sealed record Preisstufe(Menge Ab, Preis Preis);
 
 /// <summary>Unsere Person zum Beleg.</summary>
 /// <param name="Telefon">Durchwahl.</param>

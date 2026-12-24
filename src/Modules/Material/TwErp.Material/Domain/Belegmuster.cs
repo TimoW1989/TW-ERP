@@ -104,7 +104,7 @@ public static class Belegmuster
             Mit(24m, "M")),
         "blech" => ("Blech 1.4301 3 mm", MitMassen(Metall("20000004", vorlage, Werkstoffart.Edelstahl, "1.4301", "1.4301", 7.9m) with { Ausfuehrung = "kaltgewalzt 2B, einseitig foliert" }, Halbzeugform.Blech, new(3m, Laenge: 3000m, Breite: 1500m)),
             Stk(5m)),
-        "platte-zukauf" or "pressplatte" => ("Platte PE 1000 natur REIN 20 mm", MitMassen(Pe1000("30000005", vorlage) with { Oberflaeche = Domain.Oberflaeche.Gehobelt, DickentoleranzMm = 0.5m }, Halbzeugform.Platte, new(20m, Laenge: 2000m, Breite: 1000m)),
+        "platte-zukauf" or "pressplatte" => ("Platte PE 1000 natur REIN 20 mm", MitMassen(Pe1000("30000005", vorlage) with { Oberflaeche = Domain.Oberflaeche.Gehobelt }, Halbzeugform.Platte, new(20m, Laenge: 2000m, Breite: 1000m)),
             Mit(10m, "M2", 5m)),
         "extrusionsprofil" => ("Führungsprofil PE 1000 natur", Pe1000("30000004", vorlage) with
         {

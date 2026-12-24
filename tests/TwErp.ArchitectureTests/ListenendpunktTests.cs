@@ -177,6 +177,7 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/partner/zuordnung"] = "eine Zeile je noch nicht zugeordneter Schreibweise; die Liste schrumpft bis null und wird als Ganzes bearbeitet",
         ["/api/partner/zuordnung/laeufe"] = "die letzten 50 Läufe",
         ["/api/preise/listen/{id:guid}"] = "ein Objekt mit höchstens 1.000 Zeilen",
+        ["/api/preise/listen/{id:guid}/pdf"] = "ein PDF",
         ["/api/preise/listen/nummer/{nummer}"] = "ein Objekt mit höchstens 1.000 Zeilen",
         ["/api/preise/listen/{id:guid}/aenderungen"] = Protokoll,
         ["/api/preise/kunden/{nummer}"] = "ein Kunde: seine wenigen Blätter und höchstens fünf Vereinbarungen",
