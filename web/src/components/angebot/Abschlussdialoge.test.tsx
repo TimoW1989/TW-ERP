@@ -169,6 +169,7 @@ describe('Freigabehinweis', () => {
     [{ sperrt: true, status: 'Abgelehnt' as const, entschiedenVon: 'demo.admin', text: 'Zu billig' }, 'Zurückgegeben von demo.admin.'],
     [{ sperrt: true, status: 'Erteilt' as const, geaendert: ['Position 10: niedrigerer Preis'] }, 'Die Freigabe gilt nicht mehr.'],
     [{ status: 'Erteilt' as const, entschiedenVon: 'demo.admin' }, 'Freigegeben von demo.admin.'],
+    [{ erstBeimSichern: true }, 'Preis unter dem kalkulierten: Ob eine zweite Person freigeben muss, zeigt sich beim Sichern.'],
   ])('%o', (f, titel) => {
     render(<Freigabehinweis a={mit(f)} ungesichert={false} />)
     expect(screen.getByText(titel)).toBeTruthy()

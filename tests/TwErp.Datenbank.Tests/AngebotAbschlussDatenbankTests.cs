@@ -80,7 +80,8 @@ public sealed partial class AngebotDatenbankTests
         Liste(Liste(genau, "positionen")[0], "mengen")[0]["preis"] = 58.40m;
         Assert.Equal(["Nachlass 12,5 % über 5 %"], Gruende(await Post(vertrieb, Pfad(a) + "/rechnen", genau)));
         a = await Preis(vertrieb, a, 58.39m);
-        Assert.Equal(["Nachlass 12,6 % über 5 %", "Preisabweichung"], Gruende(a));
+        // Dass auch die Preisgrenze unterschritten ist, erfährt der Vertrieb nicht: Die Freigabe ist ohnehin nötig.
+        Assert.Equal(["Nachlass 12,6 % über 5 %"], Gruende(a));
         var gesperrt = await Ausgeben(vertrieb, a, HttpStatusCode.Conflict);
         Assert.Contains("zweite Person", T(gesperrt, "detail"), StringComparison.Ordinal);
         // Auch der Administrator kommt ohne Freigabe nicht vorbei; er sieht aber die Grenze.
@@ -117,13 +118,65 @@ public sealed partial class AngebotDatenbankTests
         Assert.Empty(await Aufgaben(vertrieb, a));
 
         Assert.All(new[] { gesperrt, a, protokoll, aufgabe }, n =>
-        {
-            Assert.DoesNotContain("58.4", n.ToJsonString(), StringComparison.Ordinal);
-            Assert.DoesNotContain("58,4", n.ToJsonString(), StringComparison.Ordinal);
-        });
+            // 58,40 als Betrag; „12:26:58.49“ ist nur eine Uhrzeit.
+            Assert.DoesNotMatch(@"(?<!:)58[.,]4", n.ToJsonString()));
         // Die nächste Version fängt ohne Freigabe an.
         var v2 = await Post(vertrieb, Pfad(a) + "/version", new { version = I(a, "version") }, HttpStatusCode.Created);
         Assert.Equal(("Keine", true), (Freigabestand(v2), v2["freigabe"]!["sperrt"]!.GetValue<bool>()));
+    }
+
+    /// <summary>
+    /// Die Preisgrenze durch Probieren finden: Mit 20 % erlaubtem Nachlass entscheidet zwischen 58,40 und 58,39 nur sie. Beim Rechnen sind beide Antworten gleich; gesichert steht der Befund da,
+    /// und jeder Versuch im Protokoll.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Beim_Tippen_verraet_nichts_die_Preisgrenze_und_jeder_gesicherte_Versuch_steht_im_Protokoll()
+    {
+        var (a, _, _) = await Fertig("PG");
+        using var vertrieb = await Vertrieb();
+        using var admin = db.Client();
+        var stand = await Get(admin, E);
+        try
+        {
+            stand = await Put(admin, E, Mit(stand, x => x["freigabeAbNachlass"] = 20m));
+            async Task<string> Rechne(HttpClient c, decimal preis)
+            {
+                var e = Eingabe(await Get(c, Pfad(a)));
+                (Liste(Liste(e, "positionen")[0], "mengen")[0]["nachlass"], Liste(Liste(e, "positionen")[0], "mengen")[0]["preis"]) = (null, preis);
+                return (await Post(c, Pfad(a) + "/rechnen", e))["freigabe"]!.ToJsonString();
+            }
+            var frei = await Rechne(vertrieb, 58.40m);
+            Assert.Equal(frei, await Rechne(vertrieb, 58.39m));
+            Assert.Equal(frei, await Rechne(vertrieb, 60m));
+            Assert.Contains("\"sperrt\":false", frei, StringComparison.Ordinal);
+            Assert.Contains("\"erstBeimSichern\":true", frei, StringComparison.Ordinal);
+            // Wer sie sehen darf, sieht sie sofort.
+            Assert.Contains("58,40", await Rechne(admin, 58.39m), StringComparison.Ordinal);
+
+            async Task<int> Vermerkt(string text) => (await Get(admin, Pfad(a) + "/aenderungen")).ToJsonString().Split(text).Length - 1;
+            a = await Preis(vertrieb, a, 58.40m);
+            Assert.False(a["freigabe"]!["sperrt"]!.GetValue<bool>());
+            Assert.Equal(0, await Vermerkt("Freigabe n\\u00F6tig"));
+            a = await Preis(vertrieb, a, 58.39m);
+            Assert.Equal(["Preisabweichung"], Gruende(a));
+            Assert.Equal(1, await Vermerkt("Freigabe n\\u00F6tig"));
+            // Gesperrt und dann noch einmal gerechnet: wieder dieselbe Antwort.
+            Assert.Equal(frei, await Rechne(vertrieb, 58.39m));
+            var version = I(a, "version");
+            Assert.Contains("Preisabweichung", T(await Ausgeben(vertrieb, a, HttpStatusCode.Conflict), "detail"), StringComparison.Ordinal);
+            await Ausgeben(vertrieb, a, HttpStatusCode.Conflict);
+            Assert.Equal(2, await Vermerkt("Ausgeben abgelehnt"));
+            Assert.Equal(version, I(await Get(vertrieb, Pfad(a)), "version"));
+
+            // Freigegeben zu 58,39: Auch das Rechnen danach sagt zu jedem höheren oder gleichen Preis dasselbe.
+            a = await Entscheiden(admin, await Anfordern(vertrieb, a), true);
+            Assert.Equal(await Rechne(vertrieb, 58.40m), await Rechne(vertrieb, 58.39m));
+            Assert.DoesNotContain("reisgrenze", (await Get(vertrieb, Pfad(a) + "/aenderungen")).ToJsonString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            await Put(admin, E, Mit(stand, x => x["freigabeAbNachlass"] = 5m));
+        }
     }
 
     [DatenbankFact]

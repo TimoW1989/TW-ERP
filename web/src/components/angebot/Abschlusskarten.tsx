@@ -14,6 +14,7 @@ export function Freigabehinweis({ a, ungesichert }: { a: Angebot; ungesichert: b
   if (a.status !== 'Entwurf') return f.status === 'Erteilt' ? <p className="tw-caption">{`Freigegeben von ${f.entschiedenVon ?? '–'}${f.text ? `: ${f.text}` : ''}`}</p> : null
   const gruende = f.gruende.length > 0 ? `${f.gruende.join('; ')}.` : ''
   const bitte = f.bitte ? ` Bitte dazu: ${f.bitte}` : ''
+  if (!f.sperrt && f.erstBeimSichern) return <p className="tw-caption">Preis unter dem kalkulierten: Ob eine zweite Person freigeben muss, zeigt sich beim Sichern.</p>
   if (!f.sperrt) return f.status === 'Erteilt' ? <MessageStrip tone="positive" title={`Freigegeben von ${f.entschiedenVon ?? '–'}.`}>{f.text ?? 'Das Angebot lässt sich ausgeben.'}</MessageStrip> : null
   if (f.geaendert.length > 0) return <MessageStrip tone="warning" title="Die Freigabe gilt nicht mehr.">{`${f.geaendert.join('; ')}. ${gruende}`}</MessageStrip>
   if (f.status === 'Angefordert' && !ungesichert) return <MessageStrip tone="information" title={`Wartet auf die Freigabe, angefordert von ${f.angefordertVon ?? '–'}.`}>{`${gruende}${bitte}${f.hindernis ? ` ${f.hindernis}` : ''}`}</MessageStrip>

@@ -267,7 +267,7 @@ internal static class AngebotEndpunkte
     private static async Task<IResult> Rechnen(Guid id, AngebotEingabe e, AngebotDbContext db, Angebotsdienst dienst, IServiceProvider dienste, CancellationToken ct)
     {
         var a = await db.Angebote.AsNoTracking().Include(x => x.Positionen).Include(x => x.Mengenzeilen).AsSplitQuery().FirstOrDefaultAsync(x => x.Id == id, ct);
-        return Unveraenderlich(a, id, e.Version) ?? Eingabefehler(await dienst.UebernehmenAsync(a!, e, ct), dienste) ?? Results.Ok(await dienst.AusgabeAsync(a!, ct));
+        return Unveraenderlich(a, id, e.Version) ?? Eingabefehler(await dienst.UebernehmenAsync(a!, e, ct), dienste) ?? Results.Ok(await dienst.AusgabeAsync(a!, ct, vorschau: true));
     }
 
     private static IResult? Eingabefehler((Dictionary<string, string> Fehler, bool PreisOhneRecht) ergebnis, IServiceProvider dienste) =>
@@ -578,8 +578,13 @@ internal static class AngebotEndpunkte
         var (gruende, schlechter, sperrt) = await freigabe.PruefeAsync(a!, await dienst.EinstellungAsync(ct), ct);
         if (sperrt)
         {
-            return Results.Problem(title: "Freigabe nötig", detail: $"{string.Join("; ", gruende.Select(g => g.Text))}.{(schlechter.Count > 0 ? $" Die bisherige Freigabe gilt nicht mehr: {string.Join("; ", schlechter)}." : "")} Eine zweite Person muss das Angebot freigeben.",
-                statusCode: StatusCodes.Status409Conflict, extensions: new Dictionary<string, object?> { ["freigabe"] = a!.Freigabe });
+            var text = string.Join("; ", Freigaberegel.Neutral(gruende));
+            // Nur der Versuch wird vermerkt, das Angebot bleibt, wie es ist.
+            db.ChangeTracker.Clear();
+            Aenderungsprotokoll.Hinweis(db, Was, a!.Kennung, $"Ausgeben abgelehnt, Freigabe nötig: {text}.");
+            await db.SaveChangesAsync(ct);
+            return Results.Problem(title: "Freigabe nötig", detail: $"{text}.{(schlechter.Count > 0 ? $" Die bisherige Freigabe gilt nicht mehr: {string.Join("; ", schlechter)}." : "")} Eine zweite Person muss das Angebot freigeben.",
+                statusCode: StatusCodes.Status409Conflict, extensions: new Dictionary<string, object?> { ["freigabe"] = a.Freigabe });
         }
         Vorhabenbefund? befund = null;
         if (a!.Partner is { } partner && dienste.GetService<IKundenAuskunft>() is { } kunden && (befund = await kunden.PruefeAsync(partner, Vorhaben.Angebot, ct)).Zulaessigkeit == Zulaessigkeit.Gesperrt)

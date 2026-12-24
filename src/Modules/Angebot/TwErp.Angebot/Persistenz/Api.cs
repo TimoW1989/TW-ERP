@@ -177,13 +177,14 @@ internal sealed record Zuschlagausgabe(Zuschlagsort Ort, string Text, decimal? B
 /// <param name="OhneKalkulation">Zeilen mit Preis von Hand, zu denen es keinen kalkulierten gibt.</param>
 internal sealed record Preisabweichung(int Nachlaesse, decimal? Groesste, int Aufschlaege, int OhneKalkulation);
 
-/// <param name="Gruende">Überschrittene Grenzen. Ohne das Feldrecht steht zur Preisgrenze nur „Preisabweichung“ da.</param>
+/// <param name="Gruende">Überschrittene Grenzen. Ohne das Feldrecht steht zur Preisgrenze höchstens „Preisabweichung“ da, beim Rechnen nichts.</param>
 /// <param name="Sperrt">Ausgeben geht erst nach der Freigabe.</param>
 /// <param name="Geaendert">Was seit der Freigabe schlechter geworden ist; sie gilt dann nicht mehr.</param>
 /// <param name="DarfEntscheiden">Dieser Benutzer kann jetzt freigeben oder ablehnen.</param>
 /// <param name="Hindernis">Warum er es trotz des Rechts nicht kann.</param>
+/// <param name="ErstBeimSichern">Ein Preis liegt unter dem kalkulierten; ob er eine Freigabe braucht, zeigt sich beim Sichern.</param>
 internal sealed record Freigabeausgabe(IReadOnlyList<string> Gruende, bool Sperrt, Freigabestatus Status, IReadOnlyList<string> Geaendert, string? AngefordertVon, DateTimeOffset? AngefordertAm, string? Bitte, string? EntschiedenVon,
-    DateTimeOffset? EntschiedenAm, string? Text, bool DarfEntscheiden, string? Hindernis);
+    DateTimeOffset? EntschiedenAm, string? Text, bool DarfEntscheiden, string? Hindernis, bool ErstBeimSichern = false);
 
 /// <param name="Grund">Pflicht beim Ablehnen.</param>
 internal sealed record Freigabeentscheidung(int Version, bool? Freigeben = null, string? Grund = null);

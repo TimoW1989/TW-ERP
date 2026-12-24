@@ -10,7 +10,7 @@ export const angebot = (mengen: Mengenzeile[]): Angebot => ({
   id: 'a1', nummer: '2000001', versionsnummer: 1, status: 'Entwurf', partner: '100001', kunde: 'Demokunde', anfrage: 1000001, kundenreferenz: null, betreuer: null, angebotsdatum: '2027-01-12', gueltigBis: '2027-02-11', sprache: 'de', anfragedatum: '2027-01-08', betreuerTelefon: null, betreuerEMail: null, waehrung: 'EUR',
   anschrift: 'Demokunde\nOrt', kopftext: 'Vorgabe', kopftextEigen: false, fusstext: 'Eigen', fusstextEigen: true,
   positionen: [{ id: 'p1', nummer: 10, art: 'Kalkulation', anfrageposition: 1, artikel: 'Z-1', index: 'B', zeichnungsnummer: 'Z-1', kundenSachnummer: null, bezeichnung: 'Buchse', text: null, lieferzeitAt: 15, kalkulation: 7, kalkulationsversion: 1, preisgrund: null, mengen, neuer: null, hinweise: [], werkstoff: 'C45 (1.0503)', oberflaeche: null, gewichtKg: 0.15, bezeichnungEn: null, beistellung: false, eigentum: null, bezug: null, zaehlweise: 'Normal', zaehlt: true, nachkalkulation: null, sorte: null, farbe: null, rezyklat: null, laengeMm: null, breiteMm: null, staerkeMm: null, ausgangsdickeMm: null, dickentoleranzMm: null, masstoleranzMm: null, kante: null, belegzeilen: [], abweichungen: [] }],
-  positionssumme: 916, zuschlaege: [], zuschlagVerdeckt: false, summe: { netto: 916, staffel: false, angebotswert: 916, steuer: null, endbetrag: null }, steuersatz: null, abweichung: { nachlaesse: 0, groesste: null, aufschlaege: 0, ohneKalkulation: 0 }, freigabe: { gruende: [], sperrt: false, status: 'Keine', geaendert: [], angefordertVon: null, angefordertAm: null, bitte: null, entschiedenVon: null, entschiedenAm: null, text: null, darfEntscheiden: false, hindernis: null }, abgelaufen: false, nachfassenAm: null, nachfassungen: [], abschluss: null, hinweise: [], beleg: null,
+  positionssumme: 916, zuschlaege: [], zuschlagVerdeckt: false, summe: { netto: 916, staffel: false, angebotswert: 916, steuer: null, endbetrag: null }, steuersatz: null, abweichung: { nachlaesse: 0, groesste: null, aufschlaege: 0, ohneKalkulation: 0 }, freigabe: { gruende: [], sperrt: false, status: 'Keine', geaendert: [], angefordertVon: null, angefordertAm: null, bitte: null, entschiedenVon: null, entschiedenAm: null, text: null, darfEntscheiden: false, hindernis: null, erstBeimSichern: false }, abgelaufen: false, nachfassenAm: null, nachfassungen: [], abschluss: null, hinweise: [], beleg: null,
   belegfaehig: true, ausgegebenVon: null, ausgegebenAm: null, versandweg: null, versendetVon: null, versendetAm: null, aenderungsgrund: null, verwerfungsgrund: null, versionen: [], erstelltVon: 'x', geaendertAm: '2027-01-12T08:00:00Z', version: 3,
 })
 
@@ -85,6 +85,24 @@ describe('Zuschnitt, Alternativen und Nachlass', () => {
     const neu = neuerZuschnitt(rein)
     expect(neu).toMatchObject({ werkstoff: 'PE1000', sorte: 'REIN', staerkeMm: '20', laengeMm: '', zaehlweise: 'Normal', haupt: null })
     expect(formularZuEingabe({ ...stamm(), positionen: [neu] }, 3).eingabe.positionen).toEqual([])
+  })
+  // Alle Felder des Formulars, auch künftige: Die Liste kommt aus der neuen Position selbst.
+  const felder = Object.keys(neuePosition('Zuschnitt')).filter((k) => !['key', 'id', 'art', 'nummer', 'ausgang', 'haupt', 'mengen'].includes(k)) as (keyof PositionFormular)[]
+  it.each((['Zuschnitt', 'Artikel', 'Frei', 'Text'] as const).flatMap((art) => felder.map((feld) => [art, feld] as const)))('%s, nur „%s“ eingetragen: fällt beim Sichern nicht still weg', (art, feld) => {
+    for (const neu of [neuePosition(art), ...(art === 'Zuschnitt' ? [neuerZuschnitt(rein)] : [])]) {
+      const wert = feld === 'beistellung' ? true : feld === 'zaehlweise' ? 'Optional' : '7'
+      const f = { ...stamm(), positionen: [{ ...neu, [feld]: wert }] }
+      expect(formularZuEingabe(f, 3).eingabe.positionen).toHaveLength(1)
+      expect(formularZuEingabe({ ...f, positionen: [neu] }, 3).eingabe.positionen).toEqual([])
+    }
+  })
+  it.each([['menge', '12'], ['einheit', 'KGM'], ['preiseinheit', '100'], ['nachlass', '3'], ['preis', '5']])('nur „%s“ in der Mengenzeile: ebenso; eine weitere Menge auch', (feld, wert) => {
+    const neu = neuerZuschnitt(rein)
+    const mit = (mengen: PositionFormular['mengen']) => formularZuEingabe({ ...stamm(), positionen: [{ ...neu, mengen }] }, 3).eingabe.positionen.length
+    expect(mit(neu.mengen.map((z) => ({ ...z, [feld]: wert })))).toBe(1)
+    expect(mit([...neu.mengen, neueMenge()])).toBe(1)
+    // Getippt und wieder zurückgenommen: unberührt.
+    expect(mit(neu.mengen.map((z) => ({ ...z, menge: ' 1 ' })))).toBe(0)
   })
   it('ein weiterer Zuschnitt beginnt mit den üblichen Toleranzen, Kanten und Vorgaben; Sonderangaben der vorigen Position bleiben dort', () => {
     const neu = neuerZuschnitt({ ...rein, farbe: 'natur', oberflaeche: 'Gehobelt', dickentoleranzMm: '± 0,1', masstoleranzMm: '0,2', kante: 'Gefast', rezyklat: 'Neuware', ausgangsdickeMm: '25', kundenSachnummer: '88-1', lieferzeitAt: '3' })

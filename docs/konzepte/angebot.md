@@ -114,15 +114,29 @@ Geprüft wird auf dem Server beim Ausgeben. Die Regeln sind Daten je Mandant, di
 | Regel | Vorgabe (entschieden 23.12.2026) |
 |---|---|
 | Angebotswert über Grenze (bei Staffeln zählt je Position die größte Mengenzeile) | 10.000 € |
-| Nachlass gegenüber Kalkulations- oder Listenpreis über Grenze | 5 % |
+| Nachlass gegenüber Kalkulations- oder Listenpreis über Grenze; frei ist der Preis, den die Grenze auf Cent gerundet ergibt (21,94 − 5 % = 20,843 → 20,84) | 5 % |
 | Preis unter der Preisgrenze der Kalkulation | immer |
 | Preis von Hand ohne Quelle (freie Position) über Grenze | 500 € |
 | Zahlungsbedingung weicht vom Kundenstamm ab | immer |
 | Gültigkeit länger als Grenze | 90 Tage |
 
 Trifft keine Regel, gibt der Bearbeiter selbst aus. Sonst geht das Angebot mit den Gründen als Aufgabe an die Rolle mit `angebot.angebot.freigeben`; freigeben oder
-mit Text zurückgeben. Vier-Augen-Schalter: Freigeber ist nicht der Bearbeiter. Die Preisgrenze selbst wird dem Vertrieb nie gezeigt (Feldrecht); er sieht nur
-„Freigabe nötig: Preisabweichung“. Ein Angebot wird nie selbsttätig freigegeben oder versendet (F16).
+mit Text zurückgeben. Vier-Augen-Schalter: Freigeber ist nicht der Bearbeiter. Ein Angebot wird nie
+selbsttätig freigegeben oder versendet (F16).
+
+**Die Preisgrenze bleibt verborgen (Feldrecht `kalkulation.preisgrenze.sehen`), auch gegen Probieren:**
+
+- Beim Tippen (`/rechnen`) prüft der Server für alle ohne das Recht so, als gäbe es sie nicht. Liegt ein Preis unter dem kalkulierten, steht nur da, dass sich die nötige Freigabe beim Sichern
+  zeigt; der Satz hängt nicht an der Grenze. Die eigene Nachlassgrenze erscheint sofort.
+- Am gesicherten Stand, beim Ausgeben und beim Anfordern heißt der Grund „Preisabweichung“, ohne Position und Betrag, und nur, wenn es keinen anderen gibt. Mit einem anderen Grund bleibt er weg.
+- Jeder Versuch steht im Änderungsprotokoll: gesicherte Preise ohnehin, dazu „Freigabe nötig: …“ und „Ausgeben abgelehnt, Freigabe nötig: …“.
+- Wer freigeben darf, sieht alle Gründe; die Grenze in Euro nur mit dem Feldrecht.
+- Geprüft und ohne Bezug zur Preisgrenze: Preisauskunft (`VK33`), Bestellung, Preisvereinbarung, Aufgaben und der Verschnittplan (`KA31`). Sie steht nur in der Kalkulation und in
+  `Freigabedienst`.
+
+**Eine erteilte Freigabe** fällt, sobald etwas schlechter wird: niedrigerer Preis, neue Menge mit abweichendem Preis, anderer Kunde, längere Gültigkeit, andere Zahlungsbedingung. Ein höherer
+Preis stört sie nicht, solange der Angebotswert unter der Wertgrenze bleibt oder nicht über den freigegebenen Wert steigt. Beispiel: freigegeben zu 9.800 € wegen 7 % Nachlass, dann Preis erhöht auf
+10.200 €: Die Freigabe verfällt, denn über 10.000 € hat noch niemand entschieden.
 
 ## 7 Partnersperre (entschieden 22.12.2026)
 
@@ -288,7 +302,7 @@ Reihenfolge: Welle A (D, V, `preise` 1) → B → C → D → E. Paket 1 ist ohn
 
 | Risiko | Gegenmaßnahme |
 |---|---|
-| Vertrieb erkennt die Preisgrenze durch Probieren an der Freigabemeldung | Meldung nennt nur „Preisabweichung“; die Nachlassgrenze greift in der Regel früher; Versuche stehen im Protokoll |
+| Vertrieb erkennt die Preisgrenze durch Probieren an der Freigabemeldung | Beim Tippen hängt keine Antwort an ihr, erst am gesicherten Stand steht „Preisabweichung“; jeder Versuch steht im Protokoll (Abschnitt 6) |
 | PDF und Daten laufen auseinander | PDF nur beim Ausgeben, danach unveränderlich; Test liest das PDF gegen die Daten |
 | „Versendet“ wird vergessen oder zu Unrecht gesetzt | Liste „ausgegeben, nicht versendet“ in `VA25`; Rücknahme mit Grund, solange nicht abgeschlossen |
 | Staffelangebot ohne Summe verwirrt bei Mindermenge | Regeltext im Beleg, Rechnung am Auftrag; Beispiel in der Hilfe |

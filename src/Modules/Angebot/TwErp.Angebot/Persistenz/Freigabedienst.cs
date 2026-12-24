@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Angebot.Domain;
 using TwErp.Kalkulation.Contracts;
@@ -14,7 +15,8 @@ namespace TwErp.Angebot.Persistenz;
 
 /// <summary>
 /// Prüft am Entwurf, ob eine zweite Person freigeben muss und ob ihre Freigabe noch gilt. Die Preisgrenze liest er unabhängig vom Recht des angemeldeten Benutzers, denn sie muss auch für den Vertrieb
-/// sperren; heraus kommt sie nur für den, der sie sehen darf.
+/// sperren; heraus kommt sie nur für den, der sie sehen darf. Alle anderen erfahren von ihr erst am gesicherten Stand und ohne Einzelheit, denn jeder gesicherte Preis steht im Protokoll; beim
+/// Rechnen hängt nichts von ihr ab.
 /// </summary>
 internal sealed class Freigabedienst(IServiceProvider dienste, IBerechtigungen rechte, IAktuellerBenutzer benutzer)
 {
@@ -55,15 +57,20 @@ internal sealed class Freigabedienst(IServiceProvider dienste, IBerechtigungen r
     }
 
     /// <summary>Stand für die Ausgabe; nur ein Entwurf wird geprüft, danach steht fest, wer freigegeben hat.</summary>
-    public async Task<Freigabeausgabe> StandAsync(AngebotEintrag a, EinstellungEintrag einstellung, CancellationToken ct)
+    /// <param name="vorschau">Gerechnet, nicht gesichert.</param>
+    public async Task<Freigabeausgabe> StandAsync(AngebotEintrag a, EinstellungEintrag einstellung, bool vorschau, CancellationToken ct)
     {
         IReadOnlyList<string> texte = [], geaendert = [];
-        var sperrt = false;
+        bool sperrt = false, spaeter = false;
         if (a.Status == Angebotsstatus.Entwurf)
         {
-            (var gruende, geaendert, sperrt) = await PruefeAsync(a, einstellung, ct);
             var grenze = await rechte.HatAsync(KalkulationFeldrechte.Preisgrenze, ct);
-            texte = [.. gruende.SelectMany(g => grenze && g.Preisgrenzen.Count > 0 ? g.Preisgrenzen.Select(Preisgrenztext) : [g.Text])];
+            (var gruende, geaendert, sperrt) = await PruefeAsync(a, einstellung, ct, ohnePreisgrenze: vorschau && !grenze);
+            texte = grenze ? [.. gruende.SelectMany(g => g.Preisgrenzen.Count > 0 ? g.Preisgrenzen.Select(Preisgrenztext) : [g.Text])]
+                // Wer entscheidet, muss alle Gründe kennen, auch ohne die Grenze selbst.
+                : await rechte.HatAsync(AngebotBerechtigungen.Freigeben, ct) ? [.. gruende.Select(g => g.Text)] : Freigaberegel.Neutral(gruende);
+            // Hängt nur daran, dass ein Preis unter dem kalkulierten liegt, nicht an der Grenze.
+            spaeter = vorschau && !grenze && !sperrt && a.Positionen.Any(p => p.Art == Angebotspositionsart.Kalkulation && a.Zeilen(p).Any(z => z.Preis < z.Ausgangspreis || (z.Preis is not null && z.Ausgangspreis is null)));
         }
         var offen = a is { Status: Angebotsstatus.Entwurf, Freigabe: Freigabestatus.Angefordert };
         var darf = offen && await rechte.HatAsync(AngebotBerechtigungen.Freigeben, ct);
@@ -71,7 +78,7 @@ internal sealed class Freigabedienst(IServiceProvider dienste, IBerechtigungen r
         var niemand = offen && (selbst || !darf) && einstellung.VierAugen && dienste.GetService<IBenutzerverzeichnis>() is { } verzeichnis
             && (await Freigeber.LesenAsync(verzeichnis, ct)).All(p => Freigaberegel.Mitgearbeitet(p.Anmeldename, a.Bearbeiter, a.FreigabeAngefordertVon));
         var hindernis = niemand ? Freigeber.Niemand : darf && selbst ? NichtSelbst : null;
-        return new(texte, sperrt, a.Freigabe, geaendert, a.FreigabeAngefordertVon, a.FreigabeAngefordertAm, a.FreigabeBitte, a.FreigabeVon, a.FreigabeAm, a.FreigabeText, darf && hindernis is null, hindernis);
+        return new(texte, sperrt, a.Freigabe, geaendert, a.FreigabeAngefordertVon, a.FreigabeAngefordertAm, a.FreigabeBitte, a.FreigabeVon, a.FreigabeAm, a.FreigabeText, darf && hindernis is null, hindernis, spaeter);
     }
 
     private static string Preisgrenztext(Freigabezeile z)
@@ -82,11 +89,16 @@ internal sealed class Freigabedienst(IServiceProvider dienste, IBerechtigungen r
     }
 
     /// <summary>Gründe, was seit der Freigabe schlechter geworden ist, und ob das Ausgeben gesperrt ist.</summary>
-    public async Task<(IReadOnlyList<Freigabegrund> Gruende, IReadOnlyList<string> Verschlechtert, bool Sperrt)> PruefeAsync(AngebotEintrag a, EinstellungEintrag einstellung, CancellationToken ct)
+    /// <param name="ohnePreisgrenze">Als gäbe es sie nicht: für Antworten, die nirgends vermerkt sind.</param>
+    public async Task<(IReadOnlyList<Freigabegrund> Gruende, IReadOnlyList<string> Verschlechtert, bool Sperrt)> PruefeAsync(AngebotEintrag a, EinstellungEintrag einstellung, CancellationToken ct, bool ohnePreisgrenze = false)
     {
         var fall = await FallAsync(a, ct);
-        var gruende = Freigaberegel.Gruende(fall, einstellung.Grenzen);
         var erteilt = a.Freigabe == Freigabestatus.Erteilt ? Angebotsjson.Lies<Freigabefall>(a.Freigabestand) : null;
+        if (ohnePreisgrenze)
+        {
+            (fall, erteilt) = (fall.OhnePreisgrenze(), erteilt?.OhnePreisgrenze());
+        }
+        var gruende = Freigaberegel.Gruende(fall, einstellung.Grenzen);
         var schlechter = gruende.Count > 0 && erteilt is not null ? Freigaberegel.Verschlechtert(erteilt, fall, einstellung.Grenzen) : [];
         return (gruende, schlechter, gruende.Count > 0 && (erteilt is null || schlechter.Count > 0));
     }
@@ -101,11 +113,16 @@ internal sealed class Freigabedienst(IServiceProvider dienste, IBerechtigungen r
             return;
         }
         Bearbeitet(a);
+        var (gruende, schlechter, sperrt) = await PruefeAsync(a, einstellung, ct);
+        if (sperrt && gruende.Any(g => g.Art == Freigabeart.Preisgrenze) && db.ChangeTracker.Entries<MengenzeileEintrag>().Any(z => z.State == EntityState.Added || z.Property(x => x.Preis).IsModified))
+        {
+            // Wer die Grenze durch Probieren sucht, hinterlässt hier jeden Versuch.
+            Aenderungsprotokoll.Hinweis(db, AngebotEintrag.Art, a.Kennung, $"Freigabe nötig: {string.Join("; ", Freigaberegel.Neutral(gruende))}.");
+        }
         if (a.Freigabe is Freigabestatus.Keine or Freigabestatus.Abgelehnt)
         {
             return;
         }
-        var (gruende, schlechter, _) = await PruefeAsync(a, einstellung, ct);
         if (gruende.Count == 0 && a.Freigabe == Freigabestatus.Angefordert)
         {
             a.Freigabe = Freigabestatus.Keine;
@@ -169,7 +186,7 @@ internal static class FreigabeEndpunkte
         }
         (a.Freigabe, a.FreigabeAngefordertVon, a.FreigabeAngefordertVonId, a.FreigabeAngefordertAm, a.FreigabeBitte) = (Freigabestatus.Angefordert, dienst.Benutzername, benutzer.Id, DateTimeOffset.UtcNow, Angebotsregeln.Leer(e.Grund));
         (a.Freigabestand, a.FreigabeVon, a.FreigabeAm, a.FreigabeText) = (null, null, null, null);
-        Aenderungsprotokoll.Hinweis(db, Was, a.Kennung, $"Freigabe angefordert: {string.Join("; ", gruende.Select(g => g.Text))}.");
+        Aenderungsprotokoll.Hinweis(db, Was, a.Kennung, $"Freigabe angefordert: {string.Join("; ", Freigaberegel.Neutral(gruende))}.");
         return await FertigAsync(db, a, e.Version, dienst, ct);
     }
 

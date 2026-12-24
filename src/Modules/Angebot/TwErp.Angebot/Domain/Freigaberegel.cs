@@ -40,15 +40,22 @@ public sealed record Freigabezeile(Guid Position, int Nummer, decimal Menge, str
 {
     public decimal? Nachlass => Preisrechnung.Abweichung(Ausgangspreis, Preis);
 
+    /// <summary>Billiger als der Preis, den der erlaubte Nachlass auf Cent ergibt: 21,94 − 5 % = 20,843 → 20,84 ist frei, 20,83 nicht. Am Prozentsatz gemessen wären schon 20,84 zu viel (5,01 %).</summary>
+    public bool UeberNachlass(decimal prozent) => Ausgangspreis is { } a && Preis < Preisrechnung.MitNachlass(a, prozent);
+
     public bool UnterPreisgrenze => Preisgrenze is { } g ? Preis < g : GrenzeUnbekannt && (Ausgangspreis is null || Preis < Ausgangspreis);
 }
 
 /// <summary>Alles am Angebot, wonach sich die Freigabe richtet; beim Freigeben wird es festgehalten.</summary>
 /// <param name="Hoechstwert">Siehe <see cref="Summenregel.Hoechstwert"/>.</param>
 /// <param name="Zahlungsbedingung">Text im Beleg, wenn er vom Kundenstamm abweicht, sonst null.</param>
-public sealed record Freigabefall(decimal Angebotswert, decimal Hoechstwert, IReadOnlyList<Freigabezeile> Zeilen, int GueltigkeitTage, string? Partner, string? Zahlungsbedingung);
+public sealed record Freigabefall(decimal Angebotswert, decimal Hoechstwert, IReadOnlyList<Freigabezeile> Zeilen, int GueltigkeitTage, string? Partner, string? Zahlungsbedingung)
+{
+    /// <summary>Derselbe Fall, als gäbe es keine Preisgrenze. Danach richtet sich, was jemand ohne Recht auf sie schon beim Tippen erfährt.</summary>
+    public Freigabefall OhnePreisgrenze() => this with { Zeilen = [.. Zeilen.Select(z => z with { Preisgrenze = null, GrenzeUnbekannt = false })] };
+}
 
-/// <summary>Wann ein Angebot eine zweite Person braucht und wie lange deren Freigabe gilt. „Über der Grenze“ heißt echt größer: genau 10.000,00 € und genau 5 % sind frei.</summary>
+/// <summary>Wann ein Angebot eine zweite Person braucht und wie lange deren Freigabe gilt. „Über der Grenze“ heißt echt größer: genau 10.000,00 € und genau 5 % (auf Cent gerundet) sind frei.</summary>
 public static class Freigaberegel
 {
     /// <summary>Was jemand ohne Recht auf die Preisgrenze davon erfährt.</summary>
@@ -64,7 +71,7 @@ public static class Freigaberegel
         {
             Weil(Freigabeart.Angebotswert, $"Angebotswert {Angebotstext.Betrag(fall.Hoechstwert)}\u00a0€ über {Angebotstext.Betrag(grenzen.AngebotswertEuro)}\u00a0€{(fall.Hoechstwert > fall.Angebotswert ? " (Alternativen und Wunschpositionen mitgezählt)" : "")}");
         }
-        if (fall.Zeilen.Max(z => z.Nachlass) is { } nachlass && nachlass > grenzen.NachlassProzent)
+        if (fall.Zeilen.Where(z => z.UeberNachlass(grenzen.NachlassProzent)).Max(z => z.Nachlass) is { } nachlass)
         {
             // Knapp darüber sagt eine Nachkommastelle nichts: „5 % über 5 %“.
             var text = Angebotstext.Prozent(nachlass) == Angebotstext.Prozent(grenzen.NachlassProzent) ? "etwas mehr als " + Angebotstext.Prozent(grenzen.NachlassProzent) : Angebotstext.Prozent(nachlass) + " über " + Angebotstext.Prozent(grenzen.NachlassProzent);
@@ -87,6 +94,17 @@ public static class Freigaberegel
             Weil(Freigabeart.Zahlungsbedingung, "Zahlungsbedingung weicht vom Kundenstamm ab");
         }
         return gruende;
+    }
+
+    /// <summary>
+    /// Die Gründe für jemanden ohne Recht auf die Preisgrenze: Braucht das Angebot schon aus einem anderen Grund die Freigabe, bleibt sie unerwähnt; sonst steht „Preisabweichung“ da, ohne
+    /// Position und Betrag.
+    /// </summary>
+    public static IReadOnlyList<string> Neutral(IReadOnlyList<Freigabegrund> gruende)
+    {
+        ArgumentNullException.ThrowIfNull(gruende);
+        var andere = gruende.Where(g => g.Art != Freigabeart.Preisgrenze).Select(g => g.Text).ToList();
+        return andere.Count > 0 || gruende.Count == 0 ? andere : [Preisabweichung];
     }
 
     private static bool Frei(Freigabezeile z, Freigabegrenzen grenzen) => z.Ausgangspreis is null && z.Wert > grenzen.FreierPreisEuro;
@@ -114,7 +132,7 @@ public static class Freigaberegel
             var ort = $"Position {z.Nummer}";
             if (frei.Zeilen.FirstOrDefault(f => f.Position == z.Position && f.Menge == z.Menge && f.Einheit == z.Einheit) is not { } alt)
             {
-                if (z.UnterPreisgrenze || z.Nachlass > grenzen.NachlassProzent || Frei(z, grenzen))
+                if (z.UnterPreisgrenze || z.UeberNachlass(grenzen.NachlassProzent) || Frei(z, grenzen))
                 {
                     l.Add($"{ort}: neue Menge oder Position mit abweichendem Preis");
                 }
@@ -123,7 +141,7 @@ public static class Freigaberegel
             {
                 l.Add($"{ort}: niedrigerer Preis");
             }
-            else if ((z.Nachlass > grenzen.NachlassProzent && z.Nachlass > (alt.Nachlass ?? 0m)) || (z.UnterPreisgrenze && !(alt.UnterPreisgrenze && z.Preisgrenze * alt.Preiseinheit <= alt.Preisgrenze * z.Preiseinheit)) || (Frei(z, grenzen) && alt.Ausgangspreis is not null))
+            else if ((z.UeberNachlass(grenzen.NachlassProzent) && z.Nachlass > (alt.Nachlass ?? 0m)) || (z.UnterPreisgrenze && !(alt.UnterPreisgrenze && z.Preisgrenze * alt.Preiseinheit <= alt.Preisgrenze * z.Preiseinheit)) || (Frei(z, grenzen) && alt.Ausgangspreis is not null))
             {
                 l.Add($"{ort}: neuer Vergleichspreis");
             }

@@ -868,7 +868,8 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
 
     // ---- Ausgabe ----
 
-    public async Task<AngebotAusgabe> AusgabeAsync(AngebotEintrag a, CancellationToken ct)
+    /// <param name="vorschau">Gerechnet, nicht gesichert.</param>
+    public async Task<AngebotAusgabe> AusgabeAsync(AngebotEintrag a, CancellationToken ct, bool vorschau = false)
     {
         var einstellung = await EinstellungAsync(ct);
         var entwurf = a.Status == Angebotsstatus.Entwurf;
@@ -906,7 +907,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             a.AnsprechpartnerEMail, a.Zahlungsbedingung, a.Lieferbedingung, a.Kopftext, a.KopftextEigen, a.Fusstext, a.FusstextEigen, positionen,
             new(a.Netto, positionen.Exists(p => p is { Zaehlt: true, Mengen.Count: > 1 }), a.Angebotswert, a.Steuer, a.Endbetrag), a.Steuersatz,
             new(abweichungen.Count(x => x > 0), groesste is { } g ? Math.Round(g, 2, MidpointRounding.AwayFromZero) : null, abweichungen.Count(x => x < 0), a.Mengenzeilen.Count(z => z is { Ausgangspreis: null, Preis: not null })),
-            await freigabe.StandAsync(a, einstellung, ct), entwurf ? await HinweiseAsync(a, beleg, stand, regeln!, mappe, ct) : [], a.Dokument is { } d ? new(d, a.Dokumentversion ?? 1, a.Pruefsumme, a.Demobeleg) : null,
+            await freigabe.StandAsync(a, einstellung, vorschau, ct), entwurf ? await HinweiseAsync(a, beleg, stand, regeln!, mappe, ct) : [], a.Dokument is { } d ? new(d, a.Dokumentversion ?? 1, a.Pruefsumme, a.Demobeleg) : null,
             Belegfaehig, a.AusgegebenVon, a.AusgegebenAm, a.Versandweg, a.Versandempfaenger, a.VersendetVon, a.VersendetAm, a.Aenderungsgrund, a.Verwerfungsgrund, versionen, a.ErstelltVon, a.GeaendertAm, a.Version,
             a.Anfragedatum, a.BetreuerTelefon, a.BetreuerEMail, a.Netto - a.Zuschlagsliste.Sum(z => z.Betrag ?? 0m),
             [.. zuschlaege.Select(z => new Zuschlagausgabe(z.Ort, z.Text, z.Betrag, z.Position))], a.Zuschlagsliste.Any(z => z is { Mindermenge: true, Betrag: not null }) && !mindestwert,
