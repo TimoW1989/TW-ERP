@@ -643,6 +643,7 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Übernahme aus KA13: Altwerte gelten bis zur Bestätigung, Vorschau weicht ab → 409, Rücknahme; alle Demokalkulationen mit Staffeln vorher und nachher gleich | `EinsatzpreiseDatenbankTests` „Uebernahme_aendert_keine…“, `e2e/materialpreise.spec.ts` |
 | Materialpreis ohne Kostenrecht: nicht in Auskunft, Listen, Suche, Aufgaben, Protokoll, Fehlern, Rechenergebnis | `EinsatzpreiseDatenbankTests` „Ohne_Kostenrecht…“, `e2e/materialpreise.spec.ts` |
 | `IPreisvereinbarung`: alle oder keine, zweiter Aufruf legt nichts an, Recht des Benutzers | `PreisePflegeDatenbankTests` „Vertrag_legt…“ |
+| Abgelöste Vereinbarung heißt nicht „gültig“; alter Materialpreis nennt seinen letzten Tag; Vorschau der Preisrunde zeigt alt und neu | `PreisePflegeDatenbankTests` „Abgeloeste…“, `EinsatzpreiseDatenbankTests` „Alter_Preis…“, `Vertriebslisten.test.tsx` |
 | Migration vom Stand 2026.12.23 mit Daten | `PreisePflegeDatenbankTests` „Migration_von…“ |
 | Preisrunde über 200 Listen mit 50.000 Zeilen: höchstens 80 Befehle, je Liste höchstens doppelt so lange wie bei 20 Listen im selben Lauf | `PreisePflegeDatenbankTests` „Volle_Listen…“ |
 
@@ -672,6 +673,11 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Annahme mit Warnungen, doppelte Bestellung, Preisvereinbarung, Anfrage folgt dem Angebot, Vertrag `IAngebotAnnahme`, Migration mit Daten | `AngebotDatenbankTests` (`AngebotAbschlussDatenbankTests.cs`) |
 | Freigabeaufgabe nie an den, der sie anfordert; andere Bestellmenge zum Listenpreis mit Bestätigung; Bestellwert, Mindermenge und Kundensperre im Dialog | `AngebotDatenbankTests` „Wer_die_Freigabe…“, „Weniger_Zuschnitte…“, `Abschlussdialoge.test.tsx` |
 | Vertrieb → Freigeber → Vertrieb; Versand, Nachfassen, Bestellung, Preisvereinbarung; Absage und Wieder öffnen | `e2e/angebot-abschluss.spec.ts`, `Abschlussdialoge.test.tsx`; axe und Bilder über `e2e/angebot-abschluss-ansichten.ts` |
+| Beim Tippen hängt keine Antwort an der Preisgrenze, jeder gesicherte Versuch steht im Protokoll; genau 5 % Nachlass, auf Cent gerundet, ist frei, 1 Cent darunter nicht | `FreigabeTests`, `AngebotDatenbankTests` „Beim_Tippen_verraet_nichts…“ |
+| Jede Eingabe macht aus einer leeren Zeile eine angefangene, auch bei künftigen Feldern (Vergleich mit der Ausgangszeile) | `angebot.test.ts` |
+| Bestelldatum entscheidet über Ablauf und Preisvergleich; Zukunft abgelehnt; Einmalkosten als eigene Zeilen; Meldung am fehlenden Häkchen | `AngebotDatenbankTests` „Rechtzeitig_bestellt…“ (`AngebotVertriebDatenbankTests.cs`), `Abschlussdialoge.test.tsx` |
+| Offener Wert nach Teilabsage von Hand, in Angebot und Listen; einzelne Absage zurücknehmen mit Recht und Konflikt; Termin nach „Wieder öffnen“ | `FreigabeTests` „Offener_Wert…“, `AngebotDatenbankTests` „Teilabsage_trennt…“, „Wieder_geoeffnet…“, `Vertriebslisten.test.tsx` |
+| Vereinbarter Preis mit Index in Arbeit: Klartext mit Zuständigkeit, nach der Freigabe holt „Preise neu holen“ Index und Preis | `VereinbarungTests`, `BelegangabenTests`, `AngebotDatenbankTests` „Vereinbarter_Preis_mit…“ |
 | Weg Anfrage bis PDF, Tastatur, Konflikt, Rolle; axe und Bilder hell/dunkel, auch 1280 px | `angebot.test.ts`, `Angebotspositionen.test.tsx`, `e2e/angebot.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/angebot.visual.ts` (Ansichten in `e2e/angebot-ansichten.ts`) |
 
 ## Datenbankverbindungen und unerwartete Fehler
@@ -789,6 +795,7 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Leeres oder 0 eingetragenes Maß bricht keine Detailrechnung ab | `ElementeLeerUndNullTests` |
 | Preismenge steht am Preis, auch bei der Eingabe | `Preismatrix.test.tsx` |
 | Verlauf der Anfrage zeigt Rückfrage, Antwort, Index, Bearbeiter und Kalkulation der Positionen, ohne Kosten | `AnfrageDatenbankTests` „Aenderungen_der_Anfrage…“, `Aenderungen.test.tsx` |
+| Nummer getippt und Feld verlassen, bevor die Treffer da sind (50, 300, 1000 ms): Die Suche läuft zu Ende, Preis und Sichern warten, nach 5 s ohne Antwort steht eine Meldung da | `Auswahlliste.test.tsx`, `Partnerwahl.test.tsx`, `PreisauskunftPage.test.tsx` |
 | Nicht zugeordneter Text hält das Sichern an und bleibt mit Meldung stehen | `Auswahlliste.test.tsx` „Text, der zu keinem Eintrag gehört“, `Partnerwahl.test.tsx` |
 | Gleicher Preis mit anderer Schreibweise ist keine Änderung | `PreisePflegeDatenbankTests` „Neue_Version_der_Demoliste…“ |
 | Meldungen beim Einlesen nennen die Zeile der Datei | `ListenregelnTests`, `PreisePflegeDatenbankTests` „Einlesen_nennt…“ |

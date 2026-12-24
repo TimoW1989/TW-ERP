@@ -156,6 +156,11 @@ als angeboten. Beispiel: angeboten 4 zu 18,97 €, bestellt 400 → 17,30 €, z
 **Eine Bestellung je Angebot (24.12.2026):** Ist eine Version bestellt, nimmt keine andere eine Bestellung an; der Ausweg ist „Wieder öffnen“ an der bestellten Version. Gibt es eine neuere ausgegebene Version oder steht
 dieselbe Bestellnummer des Kunden schon an einem anderen Angebot, verlangt die Annahme eine Bestätigung.
 
+**Tag der Bestellung (24.12.2026):** Ob das Angebot noch galt und welcher Listenpreis zu vergleichen ist, entscheidet das Bestelldatum, nicht der Tag der Erfassung. Kam die Bestellung innerhalb der Frist
+und wird sie erst danach erfasst, steht im Dialog nur ein Hinweis, kein Pflichtgrund. Ein Datum in der Zukunft oder vor dem Angebotsdatum wird abgelehnt.
+
+**Einmalkosten im Bestelldialog:** Sie folgen ihrem Teil, lassen sich nicht einzeln abwählen und stehen als eigene Zeilen, damit der Bestellwert nachzurechnen ist.
+
 **Bestehende Vereinbarung (24.12.2026):** „Preise vereinbaren“ zeigt die bestehende Vereinbarung und die neuen Preise je Menge nebeneinander und warnt, wenn es für den Kunden teurer wird. Eine Position, die etwas
 verdrängt, ist nicht vorgewählt; ohne ihre Bestätigung lehnt auch der Server ab.
 
@@ -195,6 +200,9 @@ das Vier-Augen-Prinzip abschalten.
   `VA25` zeigt alle offenen Angebote mit Alter, Fälligkeit und letzter Notiz.
 - **Absage mit Grund:** Pflicht ist ein Grund aus dem Katalog (Preis, Liefertermin, Technik, anderer Anbieter, Bedarf entfallen, keine Rückmeldung, Sonstiges mit
   Text), je Angebot oder je Position; optional Text. Die Auswertung (Quote je Kunde, Grund, Technologie) folgt in Paket 4.
+- **Teilabsage:** Die Angebotssumme bleibt, wie sie im Beleg steht. Daneben steht in `VA22`, der Liste und `VA25` der noch offene Wert: die größten Mengen der nicht abgesagten Positionen, ohne
+  Zuschläge. Einmalkosten gehen mit ihrem Teil; ist die Hauptposition abgesagt, zählt die teuerste noch offene Alternative. Eine einzelne Absage lässt sich zurücknehmen, solange das Angebot offen ist.
+- **Wieder öffnen** setzt den Nachfasstermin neu, ab heute mit der Frist nach dem Versand. Liegt ein Termin nach dem Ablauf, steht das als Hinweis da; verboten ist es nicht.
 - **Annahme und Übergabe:** „Angenommen“ verlangt je Position die bestellte Mengenzeile (oder „nicht bestellt“), Bestellnummer und -datum; die Bestellung wird als
   Dokument abgelegt. Daraus folgen als Vorschläge: Preisvereinbarung in `preise`, Interessent → Kunde. Mit `auftrag` wird daraus „Auftrag anlegen“: `auftrag` liest
   über `IAngebotAuskunft` Positionen, Preise mit Herkunft und Kalkulationsversion und prüft Abweichungen der Bestellung; eine Menge zwischen zwei Staffeln bekommt den
