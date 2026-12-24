@@ -7,6 +7,7 @@ import { Partnerwahl } from '../components/partner/Partnerwahl'
 import { Dickenwahl } from '../components/preise/Dickenwahl'
 import { Belegvorschau, Mengenhinweis, Warentext, Zuschnitttext } from '../components/preise/Belegvorschau'
 import { Preisherkunft } from '../components/preise/Preisherkunft'
+import { Verschnittebene } from '../components/verschnitt/Verschnittebene'
 import { legeOhneAnfrageAn, positionAus } from '../lib/angebotAnlegen'
 import { ApiError, fehlertext } from '../lib/api'
 import { sucheArtikelMitVorartikeln, useArtikelZu } from '../lib/auswahlsuche'
@@ -14,6 +15,7 @@ import { useDarf } from '../lib/berechtigungen'
 import { formatDate, isoDate } from '../lib/datum'
 import { feldwert, parseNumber, zahlmeldung } from '../lib/format'
 import { getArtikelStamm, getWerkstoffe, KANTENAUSFUEHRUNG, OBERFLAECHE, type ArtikelStamm, type Werkstoff } from '../lib/material'
+import { blaetterAusPreisfrage, type Planaufruf } from '../lib/planaufruf'
 import { einheitenZu, fragePreis, geldText, jeText, type Preisergebnis, type Preisfrage } from '../lib/preise'
 import type { Route } from '../lib/router'
 import { frageText } from '../lib/rueckfrage'
@@ -25,8 +27,9 @@ const LEERER_ZUSCHNITT = { werkstoff: '', sorte: '', farbe: '', laenge: '', brei
 const PAUSE_MS = 250
 
 /** Preisauskunft (VK33): Kunde, Artikel oder Zuschnitt nach Maß, Menge; der Preis erscheint ohne Klick, mit Herkunft und Rechenweg. */
-export function PreisauskunftPage({ onOpen }: { onOpen: (r: Route) => void }) {
+export function PreisauskunftPage({ absender, onOpen }: { absender?: string; onOpen: (r: Route) => void }) {
   const darf = useDarf()
+  const [plan, setPlan] = useState<Planaufruf | null>(null)
   const [name, setName] = useState('')
   const [anlage, setAnlage] = useState<{ laeuft: boolean; fehler: string | null }>({ laeuft: false, fehler: null })
   const [f, setF] = useState(() => ({ kunde: '', artikel: '', index: null as string | null, menge: '1', einheit: '', stichtag: isoDate(new Date()), preismenge: '' }))
@@ -130,6 +133,7 @@ export function PreisauskunftPage({ onOpen }: { onOpen: (r: Route) => void }) {
   )
 
   return (
+    <Verschnittebene aufruf={plan} absender={absender} onZurueck={() => setPlan(null)}>
     <div className="tw-objpage">
       <header className="tw-objhead">
         <div className="tw-objhead-main">
@@ -226,7 +230,12 @@ export function PreisauskunftPage({ onOpen }: { onOpen: (r: Route) => void }) {
                   <p>Position: <strong>{geldText(p.positionswert, p.waehrung)}</strong>{p.gewichtKg === null ? '' : ` · ${feldwert(p.gewichtKg)} kg`}</p>
                 </>
               ) : null}
-              {p && aktuell && darf('angebot.angebot.anlegen') ? <button type="button" className="tw-btn tw-btn-emphasized tw-vk-angebot" disabled={anlage.laeuft} onClick={() => void insAngebot()}>Ins Angebot</button> : null}
+              {(p && aktuell && darf('angebot.angebot.anlegen')) || (frage?.zuschnitt && darf('kalkulation.verschnitt.rechnen')) ? (
+                <div className="tw-form-row">
+                  {p && aktuell && darf('angebot.angebot.anlegen') ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={anlage.laeuft} onClick={() => void insAngebot()}>Ins Angebot</button> : null}
+                  {frage?.zuschnitt && darf('kalkulation.verschnitt.rechnen') ? <button type="button" className="tw-btn" title="Welche Platte passt, und wie wird sie gesägt? Ändert keinen Preis." onClick={() => { if (frage.zuschnitt) setPlan({ herkunft: 'Zuschnitt aus der Preisauskunft', zurueck: 'Zurück zur Preisauskunft', blaetter: blaetterAusPreisfrage(frage.zuschnitt, frage.menge) }) }}>Verschnittplan zeigen</button> : null}
+                </div>
+              ) : null}
               {anlage.fehler ? <MessageStrip tone="negative" title="Angebot nicht angelegt.">{anlage.fehler}</MessageStrip> : null}
               {aktuell && gezeigt.ergebnis?.beleg?.mengenvorteile.map((v) => (
                 <Mengenhinweis key={v.position} v={v} einheit={nachMass && (teile.wert ?? 1) > 1 ? 'Teile' : einheitText(v.einheit)} onUebernehmen={() => { setze({ menge: feldwert(v.menge) }); document.getElementById('pa-menge')?.focus() }} />
@@ -240,5 +249,6 @@ export function PreisauskunftPage({ onOpen }: { onOpen: (r: Route) => void }) {
         </div>
       </div>
     </div>
+    </Verschnittebene>
   )
 }

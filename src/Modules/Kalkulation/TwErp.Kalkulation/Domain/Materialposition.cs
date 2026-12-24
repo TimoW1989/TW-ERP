@@ -50,6 +50,8 @@ public enum Preisherkunft
 /// <param name="Gewichtsweg">Rechenweg dazu.</param>
 /// <param name="Preisnachweis">Welcher Eintrag den Preis lieferte, ohne Betrag; null bei Preis von Hand.</param>
 /// <param name="Preisstichtag">Tag, für den der Preis galt.</param>
+/// <param name="Verschnittnachweis">Rohmaß und Verschnitt stammen aus dem Verschnittplan (KA31), mit Tag und Format; null = von Hand. Rechnet nicht mit.</param>
+/// <param name="Verschnittmenge">Teile je Los, für die der Plan galt; weicht die Menge später ab, sagt es die Oberfläche.</param>
 public sealed record Materialposition(
     string Bezeichnung,
     Materialart Art = Materialart.Zuschnitt,
@@ -74,8 +76,15 @@ public sealed record Materialposition(
     decimal? KgJeZuschnitt = null,
     string? Gewichtsweg = null,
     string? Preisnachweis = null,
-    DateOnly? Preisstichtag = null)
+    DateOnly? Preisstichtag = null,
+    string? Verschnittnachweis = null,
+    int? Verschnittmenge = null)
 {
+    public const int VerschnittnachweisMaxLaenge = 200;
+
+    /// <summary>Maße, Teile je Zuschnitt oder Material haben sich geändert: Der Verschnittplan gilt nicht mehr, sein Prozentsatz bleibt als Wert von Hand.</summary>
+    public Materialposition OhneVerschnittplan() => this with { Verschnittnachweis = null, Verschnittmenge = null };
+
     /// <summary>Platte oder Blech: nur sie haben Ausgangsdicke und Endstärke.</summary>
     [JsonIgnore]
     public bool IstFlach => Form is "Platte" or "Blech";

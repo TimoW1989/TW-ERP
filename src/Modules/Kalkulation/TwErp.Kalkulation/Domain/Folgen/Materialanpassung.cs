@@ -70,7 +70,7 @@ public static class Materialanpassung
         {
             pruefen.Add($"Werkstoff ist {ziel.Klartext} wie beim Teil, nicht {statt}{(p.Beigestellt ? "." : ziel.PreisEuro is { } preis ? $"; Materialpreis {preis.ToString("#,##0.00##", De)}\u00a0€/kg." : $"; ohne Materialpreis, Preis eintragen.{ziel.Preisgrund}")}");
         }
-        return p with
+        return p.OhneVerschnittplan() with
         {
             Bezeichnung = ziel.Bezeichnung ?? ziel.Angabe,
             Artikel = null,
@@ -93,7 +93,7 @@ public static class Materialanpassung
         if (masse.Count == 0)
         {
             pruefen.Add("Die Maße des Zuschnitts stammen vom anderen Teil.");
-            return p;
+            return p.OhneVerschnittplan();
         }
         var laut = string.Join(" × ", masse.Select(m => m.ToString("0.###", De)));
         var neu = Zugeordnet(p, masse, bezeichnung!.IndexOfAny(['Ø', 'ø', '⌀']) >= 0);
@@ -114,7 +114,7 @@ public static class Materialanpassung
         {
             pruefen.Add($"Einsatzmaterial {p.Artikel} gehört zu den Maßen des anderen Teils: Artikel und Preis prüfen.");
         }
-        return (neu ?? p with { Mass1 = null, Mass2 = null, Mass3 = null, Laenge = null, Breite = null }) with
+        return (neu ?? p with { Mass1 = null, Mass2 = null, Mass3 = null, Laenge = null, Breite = null }).OhneVerschnittplan() with
         {
             Artikel = null,
             Endstaerke = null,

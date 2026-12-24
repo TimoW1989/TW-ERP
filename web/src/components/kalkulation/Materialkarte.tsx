@@ -33,7 +33,7 @@ const NEBENFELDER = ['mass2', 'mass3', 'endstaerke', 'dichte', 'kg'] as const
  * oder Werkstoff bringen Form, Dicke, Dichte und Materialpreis mit; Gewicht, ganze Zuschnitte und Kosten rechnet der Server. Kennt weder
  * Seite noch Laden: Zeilen und Bedarf kommen herein, Änderungen gehen über `aendern` hinaus.
  */
-export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, rohteil, onRohteil, feldfehler, details, nurLesen, preise, materialpreise, vorgabe, zusatz, mitKaufteil = false }: {
+export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, rohteil, onRohteil, planbar, planbarNeu = false, onRohmass, losmenge = null, feldfehler, details, nurLesen, preise, materialpreise, vorgabe, zusatz, mitKaufteil = false }: {
   zeilen: readonly MatZeile[]
   aendern: (f: (zeilen: MatZeile[]) => MatZeile[]) => void
   /** Nummer eingegeben; die Seite sucht Artikel oder Werkstoff und füllt die Zeile. */
@@ -43,6 +43,14 @@ export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, ro
   /** Rohteil aus der Detailkalkulation, wenn es vom Material abweicht. */
   rohteil: Rohteilvorschlag | null
   onRohteil: () => void
+  /** Zeilen, für die der Verschnittplan (KA31) ein Rohmaß finden kann: Platte aus Kunststoff. */
+  planbar?: (z: MatZeile) => boolean
+  /** Noch kein Zuschnitt da, das Teil ist aber aus Kunststoff. */
+  planbarNeu?: boolean
+  /** „Rohmaß finden“ für die Zeile, null = für eine neue. */
+  onRohmass?: (key: number | null) => void
+  /** Teile je Los heute; weicht ein übernommener Plan davon ab, steht es an der Zeile. */
+  losmenge?: number | null
   feldfehler: Feldfehler
   details: boolean
   nurLesen: boolean
@@ -107,6 +115,7 @@ export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, ro
     else if (richtung === 1 && e.key === 'Enter') knopf.current?.focus()
   }
 
+  const rohmassknopf = planbarNeu && onRohmass ? <button type="button" className="tw-btn" title="Verschnittplan: welche Platte, welches Rohmaß, wie viel Verschnitt" onClick={() => onRohmass(null)}>Rohmaß finden</button> : null
   const summe = details ? bedarf.reduce((n, b) => n + (b.kostenJeLos ?? 0), 0) : 0
   const spalten = 7 + (details ? 3 : 0) + (nurLesen ? 0 : 1)
 
@@ -115,6 +124,7 @@ export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, ro
     return (
       <div className="tw-form-row tw-material-leer">
         <button ref={knopf} type="button" className="tw-btn" onClick={hinzu}>Material hinzufügen</button>
+        {rohmassknopf}
         {zusatz}
         <span className="tw-caption">{w ? `Zuschnitt aus ${w.bezeichnung} mit Gewicht und Materialpreis; sonst genügt der Betrag je Stück oben.` : 'Zuschnitt, Abschnitt oder Kaufteil mit Gewicht und Preis; sonst genügt der Betrag je Stück oben.'}</span>
       </div>
@@ -176,6 +186,8 @@ export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, ro
                   fehler={(f) => (feldfehler[`mat-${z.key}-${f}`] ? true : undefined)}
                   onMaterial={(t) => onMaterial(z.key, t)}
                   aendere={(f) => aendere(z.key, f)}
+                  onRohmass={!nurLesen && onRohmass && planbar?.(z) ? () => onRohmass(z.key) : undefined}
+                  losmenge={losmenge}
                   onEntfernen={() => entferne(z.key)} />
               ))}
             </tbody>
@@ -188,6 +200,7 @@ export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, ro
       {nurLesen ? null : (
         <div className="tw-card-note tw-ag-fuss">
           <button ref={knopf} type="button" className="tw-btn" onClick={hinzu}>Material hinzufügen</button>
+          {rohmassknopf}
           {mitKaufteil ? <button type="button" className="tw-btn" onClick={kaufteilHinzu}>Kaufteil hinzufügen</button> : null}
           {zusatz}
           {rohteil ? <button type="button" className="tw-btn" onClick={onRohteil}>{`Rohteil aus Detail ${rohteil.ag} übernehmen: ${rohteil.text}`}</button> : null}
@@ -215,7 +228,7 @@ function useMaterialsuche(werkstoffe: Materialauswahl['werkstoffe']) {
 const preisquelle = (z: MatZeile) =>
   [z.nachweis || (z.herkunft === 'Richtpreis' ? `Richtpreis${z.stand ? ` vom ${formatDate(z.stand)}` : ''}` : z.preis ? 'Materialpreis' : ''), z.stichtag ? `Stichtag ${formatDate(z.stichtag)}` : ''].filter(Boolean).join(', ') || null
 
-function Zeile({ z, nr, formen, bedarf: b, heute, details, nurLesen, spalten, offen, onOffen, fehler, sucheMaterial, onMaterial, aendere, onEntfernen }: {
+function Zeile({ z, nr, formen, bedarf: b, heute, details, nurLesen, spalten, offen, onOffen, fehler, sucheMaterial, onMaterial, aendere, onRohmass, losmenge, onEntfernen }: {
   z: MatZeile
   nr: number
   formen: Materialauswahl['formen']
@@ -230,6 +243,8 @@ function Zeile({ z, nr, formen, bedarf: b, heute, details, nurLesen, spalten, of
   sucheMaterial: (s: string, signal: AbortSignal) => Promise<Auswahltreffer>
   onMaterial: (nummer: string) => void
   aendere: (f: (z: MatZeile) => MatZeile) => void
+  onRohmass?: () => void
+  losmenge: number | null
   onEntfernen: () => void
 }) {
   const zuschnitt = z.art === 'Zuschnitt'
@@ -286,10 +301,13 @@ function Zeile({ z, nr, formen, bedarf: b, heute, details, nurLesen, spalten, of
               z.endstaerke.trim() && z.endstaerke !== z.masse.mass1 ? `gehobelt auf ${z.endstaerke} mm${b?.abtragMm ? ` (Abtrag ${formatNumber(b.abtragMm, 1)} mm)` : ''}` : null,
               b?.zuschnitte != null ? `${formatNumber(b.zuschnitte, 0)} ${b.zuschnitte === 1 ? 'Zuschnitt' : 'Zuschnitte'}${b.freiePlaetze ? `, ${b.freiePlaetze} Plätze frei` : ''}` : null,
               b?.einsatzKg != null ? `${formatNumber(b.einsatzKg, 3)} kg` : null,
+              z.plan ? `Rohmaß und Verschnitt aus ${z.plan}` : null,
               z.beigestellt ? 'beigestellt' : details && z.herkunft !== 'Manuell' ? preisquelle(z) : details && z.stand ? `Preis von Hand vom ${formatDate(z.stand)}` : null,
             ].filter(Boolean).join(' · ') || (zuschnitt ? 'Artikel oder Werkstoff wählen, dann das Zuschnittmaß.' : z.bezeichnung.trim() ? '' : 'Artikel wählen oder Bezeichnung eintragen, dann Menge und Preis.')}
             {details && z.folgt && heute?.hinweis ? ` · ${heute.hinweis}` : null}
+            {!nurLesen && z.plan && z.planmenge !== null && losmenge !== null && losmenge !== z.planmenge ? <strong>{` · Der Plan galt für ${formatNumber(z.planmenge, 0)} Teile, jetzt sind es ${formatNumber(losmenge, 0)}: Rohmaß neu finden.`}</strong> : null}
             {' '}
+            {onRohmass ? <><button type="button" className="tw-link" title="Verschnittplan: welche Platte, welches Rohmaß, wie viel Verschnitt" onClick={onRohmass}>Rohmaß finden<span className="tw-visually-hidden">{` für Material ${nr}`}</span></button>{' · '}</> : null}
             {!nurLesen && details && z.herkunft === 'Manuell' && !z.preis.trim() && heute?.preisEuro != null ? <><button type="button" className="tw-link" onClick={() => aendere((x) => uebernimmPreis(x, heute))}>{`${preiswert(heute.preisEuro)} €/${EINHEIT_TEXT[heute.einheit] ?? heute.einheit} übernehmen`}</button>{' '}</> : null}
             <button type="button" className="tw-link" aria-expanded={offen} onClick={() => onOffen(!offen)}>{offen ? 'weniger' : 'mehr'}<span className="tw-visually-hidden">{` Angaben zu Material ${nr}`}</span></button>
           </p>

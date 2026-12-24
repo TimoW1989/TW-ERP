@@ -18,6 +18,7 @@ import { Versionskarte } from '../components/kalkulation/Versionskarte'
 import { Wiederholteilkarte } from '../components/kalkulation/Wiederholteilkarte'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
+import { Verschnittebene } from '../components/verschnitt/Verschnittebene'
 import {
   ApiError,
   berechne,
@@ -99,8 +100,10 @@ import {
   type Wiederholteil,
 } from '../lib/kalkulationsteil'
 import { getKostenbausteine, holeUngesicherte, mitHeutigenTeilen, OBERFLAECHE, type Kostenbausteininfo } from '../lib/unterteile'
-import { ausArtikel, ausWerkstoff, detailvorgabe, rohteilAusDetail, rohteilWeichtAb, uebernimmRohteil, type MatZeile } from '../lib/materialFormular'
+import { ausArtikel, ausWerkstoff, detailvorgabe, fertigmasse, istFlach, ohneAltenPlan, planformular, plattenartikel, rohteilAusDetail, rohteilWeichtAb, uebernimmPlan, uebernimmRohteil, type MatZeile } from '../lib/materialFormular'
 import { useMaterialpreise } from '../lib/materialpreise'
+import type { Planaufruf } from '../lib/planaufruf'
+import type { Planuebernahme } from '../lib/verschnitt'
 import { Kalkulationskunde } from '../components/partner/Kalkulationskunde'
 import { useDarf } from '../lib/berechtigungen'
 import type { Nachkalkulationsvergleich } from '../lib/anfragen'
@@ -154,7 +157,7 @@ const SUCHE_MS = 150
  * Strg+S sichert, F3 führt zur Liste (KA03), F7 übernimmt die gewählte Arbeitsgangfolge, F6 öffnet die Detailkalkulation des Arbeitsgangs mit dem Fokus; Tasten der Tabelle siehe
  * Arbeitsgaenge. Die Seite hält Laden, Rechnen und Sichern, die Karten (components/kalkulation) nur Anzeige und Eingabe.
  */
-export function KalkulationPage({ nummer, version, vorlage, artikel, position, onOpen }: { nummer: number | null; version?: number; vorlage?: string; artikel?: string; position?: Positionsbezug; onOpen: (r: Route, angelegt?: boolean) => void }) {
+export function KalkulationPage({ nummer, version, vorlage, artikel, position, absender, onOpen }: { nummer: number | null; version?: number; vorlage?: string; artikel?: string; position?: Positionsbezug; absender?: string; onOpen: (r: Route, angelegt?: boolean) => void }) {
   const darf = useDarf()
   // Ohne details.sehen fehlen Sätze, Zuschläge und Kosten im JSON; ohne Schreibrecht ist das Formular nur lesbar.
   const details = darf('kalkulation.details.sehen')
@@ -412,7 +415,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
     setMeldung({ tone: 'positive', title: `Kalkulation ${w.nummer}/${w.versionsnummer} übernommen.`, text: w.abweichungen.length > 0 ? 'Sätze und Materialpreise sind auf dem heutigen Stand; die Hinweise prüfen und sichern.' : 'Nichts hat sich geändert; prüfen und sichern.' })
   }
 
-  const aendereMaterial = useCallback((f: (zeilen: MatZeile[]) => MatZeile[]) => setForm((x) => ({ ...x, material: f(x.material) })), [setForm])
+  const aendereMaterial = useCallback((f: (zeilen: MatZeile[]) => MatZeile[]) => setForm((x) => ({ ...x, material: ohneAltenPlan(x.material, f(x.material)) })), [setForm])
   // Freigegebene Versionen fragen nicht: Sie behalten ihren Preis.
   const materialpreise = useMaterialpreise(form.material, formen, details && status === 'InArbeit', aendereMaterial)
   const aendereTeile = useCallback((f: (zeilen: UtZeile[]) => UtZeile[]) => setForm((x) => ({ ...x, unterteile: f(x.unterteile) })), [setForm])
@@ -433,6 +436,9 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
       }, () => undefined)
     }, SUCHE_MS)
   }
+
+  /** Offener Verschnittplan zu einer Materialzeile (null = neue Zeile). */
+  const [plan, setPlan] = useState<{ aufruf: Planaufruf; key: number | null } | null>(null)
 
   // Live rechnen: Schema und Staffel über die Berechnungs-Endpunkte (ohne zu sichern).
   const live = useMemo(() => formularZuAuftrag(form, formen), [form, formen])
@@ -734,7 +740,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
 
   // Tastatur: Strg+S sichert, F3 zurück zur Liste, F6 Detail. Im Detaildialog gelten dessen Tasten.
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
-    if (detailZeile !== null || bausteinDialog !== null) return
+    if (detailZeile !== null || bausteinDialog !== null || plan !== null) return
     if (e.key === 'F8' && !nurLesen && !e.ctrlKey && !e.altKey && !e.metaKey && !document.querySelector('dialog[open]')) {
       e.preventDefault()
       if (e.shiftKey) zurOberflaeche()
@@ -794,6 +800,42 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
   const vorschlag = aktuell?.preiseinheitVorschlag != null && aktuell.preiseinheitVorschlag !== form.preiseinheit ? aktuell.preiseinheitVorschlag : null
   const gruppe = bekanntesTeil?.zerspanungsgruppe ?? gespeichert?.teilhinweis?.zerspanungsgruppe ?? material?.werkstoffe.find((w) => w.nummer === form.material[0]?.werkstoff)?.zerspanungsgruppe ?? null
   const rohteil = rohteilAusDetail(form.arbeitsgaenge)
+  /** Teile je Los mit Einstellteilen und Ausschuss: dafür wird geplant. */
+  const losmenge = aktuell ? Math.ceil(aktuell.mengen.fertigungsmenge / aktuell.mengen.lose) : null
+  const planbar = (werkstoff: string | null | undefined) => darf('kalkulation.verschnitt.rechnen') && Boolean(material?.werkstoffe.some((w) => w.nummer === werkstoff && w.kunststoff))
+  const findeRohmass = async (key: number | null) => {
+    const z = form.material.find((m) => m.key === key) ?? null
+    const werkstoff = z ? z.werkstoff : (bekanntesTeil?.werkstoff ?? '')
+    // Eine schon gewählte Platte gibt Sorte und Farbe vor.
+    const lager = z?.quelle === 'artikel' ? await findTeil(z.material.trim()).catch(() => null) : null
+    const masse = fertigmasse(bekanntesTeil, form.bezeichnung)
+    const stueck = losmenge ?? parseStaffel(form.losgroesse)[0] ?? null
+    const mehr = aktuell && losmenge !== null && losmenge !== aktuell.mengen.fertigungslos
+    setPlan({ key, aufruf: {
+      herkunft: `Rohmaß für ${form.bezeichnung.trim() || 'das Fertigteil'}`, zurueck: 'Zurück zur Kalkulation',
+      blaetter: [{ name: werkstoff, formular: planformular(z, werkstoff, masse, stueck, lager), hinweise: [
+        masse ? 'Fertigmaße aus Artikel oder Bezeichnung übernommen; bitte mit der Zeichnung vergleichen.' : 'Fertigmaße laut Zeichnung eintragen; das Aufmaß kommt dazu.',
+        ...(mehr ? [`Menge je Los: ${formatNumber(losmenge, 0)} Teile, ${formatNumber(aktuell.mengen.fertigungslos, 0)} und dazu Einstellteile und Ausschuss.`] : []),
+      ] }],
+    } })
+  }
+  const uebernimmRohmass = async (key: number | null, u: Planuebernahme) => {
+    const alt = form.material.find((m) => m.key === key) ?? null
+    const nr = plattenartikel(alt, u)
+    const platte = nr === null ? null : await findTeil(nr)
+    const vorher = { arbeitsgaenge: form.arbeitsgaenge, material: form.material }
+    const neu = uebernimmPlan(form.material, key, u, { artikel: platte, werkstoff: material?.werkstoffe.find((w) => w.nummer === u.werkstoff) ?? null, formen: formen ?? [] })
+    const zeile = neu.find((z) => z.plan === u.nachweis)
+    setForm((f) => ({ ...f, material: neu }))
+    setFeldfehler({})
+    setPlan(null)
+    const punkte = [
+      ...(alt && alt.verschnitt.trim() && alt.verschnitt !== zeile?.verschnitt ? [`Verschnitt ${alt.verschnitt} % ist durch ${zeile?.verschnitt ?? ''} % ersetzt${zeile?.verschnitt === '0' ? ', weil der Preis je Zuschnitt ihn schon enthält' : ''}.`] : []),
+      ...(platte === null && u.artikel.length > 1 ? ['Für dieses Format gibt es mehrere Platten: Artikel wählen, wenn der Preis von Sorte oder Farbe abhängt.'] : []),
+      ...(zeile?.herkunft === 'Manuell' && zeile.preis.trim() ? ['Der Preis ist von Hand eingetragen und unverändert.'] : []),
+    ]
+    setMeldung({ tone: 'positive', title: 'Rohmaß aus dem Verschnittplan übernommen.', text: 'Material und Kosten rechnen damit; gesichert ist es erst mit Strg+S.', punkte: punkte.length > 0 ? punkte : undefined, vorher })
+  }
   const hinweis = gespeichert?.teilhinweis
   const einsatzKg = aktuell && aktuell.material?.length ? aktuell.material.reduce((s, m) => s + (m.einsatzKg ?? 0), 0) / aktuell.losgroesse : null
   const gewichtHinweis = gewichtsabweichung(bekanntesTeil?.lautZeichnung?.gewichtKg, live.auftrag?.fertiggewichtKg ?? null, einsatzKg)
@@ -812,6 +854,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
   const namen = useMemo(() => protokollnamen(gespeichertesSchema), [gespeichertesSchema])
 
   return (
+    <Verschnittebene aufruf={plan && { ...plan.aufruf, uebernehmen: (u) => uebernimmRohmass(plan.key, u) }} absender={absender} onZurueck={() => setPlan(null)}>
     <div className="tw-objpage tw-objpage-kalk">
       <header className="tw-objhead tw-objhead-fest">
         {position ? <div className="tw-objhead-leiste">{position.leiste}</div> : null}
@@ -922,6 +965,10 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
                 auswahl={material}
                 bedarf={aktuell?.material ?? []}
                 rohteil={rohteil && rohteilWeichtAb(rohteil, form.material) ? rohteil : null}
+                planbar={(z) => istFlach(z) && z.art === 'Zuschnitt' && planbar(z.werkstoff)}
+                planbarNeu={planbar(bekanntesTeil?.werkstoff) && !form.material.some((z) => z.art === 'Zuschnitt')}
+                onRohmass={(key) => void findeRohmass(key)}
+                losmenge={losmenge}
                 onRohteil={() => { if (rohteil) aendereMaterial((alle) => uebernimmRohteil(alle, rohteil)) }}
                 feldfehler={feldfehler}
                 details={details}
@@ -957,7 +1004,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
                 feldfehler={feldfehler}
                 details={details}
                 nurLesen={nurLesen}
-                tasten={!laedt && detailZeile === null && bausteinDialog === null}
+                tasten={!laedt && detailZeile === null && bausteinDialog === null && plan === null}
                 onZeile={setFokusZeile}
                 onDetail={(key) => void oeffneDetail(key)}
                 fremdhilfe={fremdhilfe}
@@ -1072,5 +1119,6 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, o
         ) : null
       })() : null}
     </div>
+    </Verschnittebene>
   )
 }

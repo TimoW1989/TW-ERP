@@ -3,6 +3,8 @@
 import type { Detailauftrag, Materialposition, Materialpreis, Materialpreisherkunft } from './api'
 import { formatNumber, parseNumber, preiswert, zahlmeldung } from './format'
 import type { Massfeld, Teilauswahl, Werkstoffauswahl, Zuschnittform } from './kalkulationsteil'
+import type { Planuebernahme, Verschnittformular } from './verschnitt'
+import { leeresFormular } from './verschnitt'
 
 export interface MatZeile {
   key: number
@@ -32,6 +34,10 @@ export interface MatZeile {
   beigestellt: boolean
   /** Gewicht je Zuschnitt von Hand, nur ohne Form. */
   kg: string
+  /** Rohmaß, Teile je Zuschnitt und Verschnitt stammen aus diesem Verschnittplan; leer = von Hand. */
+  plan: string
+  /** Teile je Los, für die der Plan galt. */
+  planmenge: number | null
 }
 
 let naechsterKey = 1
@@ -45,7 +51,7 @@ export const MENGENEINHEITEN = [{ wert: 'STK', text: '€/Stk' }, { wert: 'KG', 
 export const EINHEIT_TEXT: Readonly<Record<string, string>> = { KG: 'kg', STK: 'Stk', M: 'm', M2: 'm²', L: 'l' }
 
 export function leereMatZeile(): MatZeile {
-  return { key: key(), art: 'Zuschnitt', material: '', quelle: null, bezeichnung: '', werkstoff: '', form: 'Platte', masse: LEERE_MASSE, endstaerke: '', dichte: '', teile: '1', menge: '1', verschnitt: '0', einheit: 'KG', preis: '', herkunft: 'Manuell', stand: '', nachweis: '', stichtag: '', folgt: null, beigestellt: false, kg: '' }
+  return { key: key(), art: 'Zuschnitt', material: '', quelle: null, bezeichnung: '', werkstoff: '', form: 'Platte', masse: LEERE_MASSE, endstaerke: '', dichte: '', teile: '1', menge: '1', verschnitt: '0', einheit: 'KG', preis: '', herkunft: 'Manuell', stand: '', nachweis: '', stichtag: '', folgt: null, beigestellt: false, kg: '', plan: '', planmenge: null }
 }
 
 export const matZeile = (p: Materialposition): MatZeile => ({
@@ -71,6 +77,8 @@ export const matZeile = (p: Materialposition): MatZeile => ({
   folgt: null,
   beigestellt: p.beigestellt,
   kg: feld(p.kgJeZuschnitt),
+  plan: p.verschnittnachweis ?? '',
+  planmenge: p.verschnittmenge ?? null,
 })
 
 /** Artikel, aus dem man zuschneidet (Platte, Stange …); alles andere geht als feste Menge je Teil ein. */
@@ -180,6 +188,8 @@ export function matZuAuftrag(z: MatZeile, nummer: number, formen: readonly Zusch
     preisstichtag: z.stichtag || null,
     beigestellt: z.beigestellt,
     kgJeZuschnitt: zuschnitt && !z.form ? zahl('kg', z.kg, 'Gewicht je Zuschnitt', z.einheit === 'KG') : null,
+    verschnittnachweis: z.plan || null,
+    verschnittmenge: z.plan ? z.planmenge : null,
   }
 }
 
@@ -242,4 +252,83 @@ export function uebernimmRohteil(material: readonly MatZeile[], r: Rohteilvorsch
         teile: r.teile,
       }
   return i < 0 ? [...material, neu] : material.map((m, j) => (j === i ? neu : m))
+}
+
+// ---------- Verschnittplan (KA31) ----------
+
+/**
+ * Wird etwas geändert, wofür der Plan gerechnet hat, gilt sein Nachweis nicht mehr; die Werte bleiben als Eingabe von Hand. Kommt
+ * ein Preis je Zuschnitt, steckt der Verschnitt schon darin: Der Satz aus dem Plan wird 0, damit er nicht doppelt zählt.
+ */
+export function ohneAltenPlan(vorher: readonly MatZeile[], nachher: MatZeile[]): MatZeile[] {
+  const stand = (z: MatZeile) => [z.art, z.material, z.form, z.masse.laenge, z.masse.breite, z.masse.mass1, z.endstaerke, z.teile, z.verschnitt].join('|')
+  return nachher.map((z) => {
+    const alt = z.plan ? vorher.find((x) => x.key === z.key) : undefined
+    if (!alt || alt.plan !== z.plan) return z
+    if (stand(alt) !== stand(z) || (alt.einheit === 'STK' && z.einheit !== 'STK')) return { ...z, plan: '', planmenge: null }
+    return alt.einheit !== 'STK' && z.einheit === 'STK' ? { ...z, verschnitt: '0' } : z
+  })
+}
+
+export interface Fertigmasse { laenge: string; breite: string; dicke: string }
+/**
+ * Fertigmaße eines flachen Teils: aus dem Artikel, sonst aus der Bezeichnung („Platte 505 × 305 × 20“, das kleinste von drei Maßen ist die Dicke). Mit Ø ist es kein
+ * flaches Teil, dann bleiben die Felder leer.
+ */
+export function fertigmasse(teil: Pick<Teilauswahl, 'masse'> | null, bezeichnung: string): Fertigmasse | null {
+  const m = teil?.masse
+  if (m?.laenge && m.breite) return { laenge: feld(m.laenge), breite: feld(m.breite), dicke: feld(m.mass1) }
+  if (/[Øø⌀]/.test(bezeichnung)) return null
+  const treffer = /(?<![\w.,])\d+(?:[.,]\d+)*(?:\s*[×xX]\s*\d+(?:[.,]\d+)*){1,2}/.exec(bezeichnung)?.[0]
+  const zahlen = (treffer?.split(/[×xX]/) ?? []).map((t) => parseNumber(t.trim())).filter((n) => n > 0).sort((a, b) => b - a)
+  const [l, b, d] = zahlen
+  return l && b ? { laenge: feld(l), breite: feld(b), dicke: feld(d) } : null
+}
+
+/** „Rohmaß finden“: Fertigteil mit allem, was die Kalkulation schon weiß. Ein Rohmaß in der Zeile ist kein Fertigmaß und wird nicht vorgeschlagen. */
+export function planformular(z: MatZeile | null, werkstoff: string, masse: Fertigmasse | null, menge: number | null, lager: Pick<Teilauswahl, 'sorte' | 'farbe'> | null): Verschnittformular {
+  const leer = leeresFormular()
+  const endstaerke = z?.endstaerke.trim() ?? ''
+  const platte = z?.masse.mass1.trim() ?? ''
+  const teile = z?.teile.trim() ?? ''
+  return {
+    ...leer, nutzung: 'Fertigteil', werkstoff, sorte: lager?.sorte ?? '', farbe: lager?.farbe ?? '',
+    dicke: endstaerke || masse?.dicke || platte,
+    // Steht nur eine Plattendicke da, wird die Platte in voller Dicke verwendet.
+    hobeln: Boolean(endstaerke || masse?.dicke) || !platte,
+    plattendicke: endstaerke ? platte : '',
+    zeilen: leer.zeilen.map((x) => ({ ...x, laenge: masse?.laenge ?? '', breite: masse?.breite ?? '', menge: menge ? feld(menge) : '', teile: teile === '1' ? '' : teile })),
+  }
+}
+
+/** Die eine Lagerplatte, aus der geschnitten wird: die schon gewählte, sonst die einzige im Format. Pressblanke Platten werden nicht gehobelt. */
+export function plattenartikel(z: MatZeile | null, u: Planuebernahme): string | null {
+  const moeglich = u.artikel.filter((a) => u.endstaerkeMm === null || a.oberflaeche !== 'Pressblank').map((a) => a.artikel)
+  return z?.quelle === 'artikel' && moeglich.includes(z.material.trim()) ? z.material.trim() : moeglich.length === 1 ? (moeglich[0] ?? null) : null
+}
+
+/**
+ * Plan in die Materialzeile (oder eine neue): Rohmaß, Plattendicke, Endstärke, Teile je Zuschnitt und Verschnitt. Der Satz aus dem Plan ersetzt den von Hand, er kommt
+ * nie dazu. Bei einem Preis je Zuschnitt ist der Verschnitt schon im Preis: 0. Ein Preis von Hand bleibt stehen.
+ */
+export function uebernimmPlan(material: readonly MatZeile[], key: number | null, u: Planuebernahme, stamm: { artikel: Teilauswahl | null; werkstoff: Werkstoffauswahl | null; formen: readonly Zuschnittform[] }): MatZeile[] {
+  const alt = material.find((m) => m.key === key)
+  const basis = alt ?? leereMatZeile()
+  const vonHand = basis.preis.trim() !== '' && basis.herkunft === 'Manuell'
+  const gleich = basis.quelle === 'artikel' ? stamm.artikel?.nummer === basis.material.trim() : basis.quelle === 'werkstoff' && !stamm.artikel && basis.werkstoff === (u.werkstoff ?? basis.werkstoff)
+  const { einheit } = basis
+  const stoff = gleich ? basis : stamm.artikel ? ausArtikel(basis, stamm.artikel, stamm.formen) : stamm.werkstoff ? ausWerkstoff(basis, stamm.werkstoff) : basis
+  const neu: MatZeile = {
+    ...stoff,
+    ...(vonHand ? { einheit } : {}),
+    art: 'Zuschnitt',
+    form: istFlach(stoff) ? stoff.form : 'Platte',
+    masse: { ...LEERE_MASSE, mass1: feld(u.plattendickeMm), laenge: feld(u.laengeMm), breite: feld(u.breiteMm) },
+    endstaerke: feld(u.endstaerkeMm),
+    teile: String(u.teileJeZuschnitt),
+    verschnitt: vonHand && einheit === 'STK' ? '0' : feld(u.verschnittProzent) || '0',
+    plan: u.nachweis,
+    planmenge: u.menge,
+  }
+  return alt ? material.map((m) => (m.key === key ? neu : m)) : [...material, neu]
 }

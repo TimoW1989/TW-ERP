@@ -58,6 +58,7 @@ public sealed class RessourcenModule : IModule
     {
         services.AddModulDbContext<RessourcenDbContext>();
         services.AddScoped<IDemodaten, RessourcenDemodaten>();
+        services.AddScoped<IDemozusatz, ZuschnittDemozusatz>();
         // Öffentlicher Vertrag für andere Module (z. B. Kalkulation): Arbeitsplätze mit Satz.
         services.AddScoped<IArbeitsplatzAuskunft, ArbeitsplatzAuskunft>();
         // Kern-Schnittstelle für Arbeitstage (Fristen, Termine) anderer Module.

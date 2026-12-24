@@ -128,6 +128,101 @@ public sealed class VerschnittDatenbankTests(DatenbankFixture db) : IClassFixtur
         await Lies(client.PostAsJsonAsync(U($"{V}/berechnen"), Bedarf("GIBTSNICHT", 20, 505, 305, 22)), HttpStatusCode.BadRequest);
     }
 
+    /// <summary>
+    /// Fertigteil 495 × 295 × 18 mm, 12 Stück, 5 mm Aufmaß je Seite: Rohmaß 505 × 305 aus der 20-mm-Platte, 0,505 × 0,305 × 20 × 0,93 = 2,864865 kg, × 12 = 34,37838 kg.
+    /// Vorher mit 10 % von Hand: 37,816218 kg × 5,00 € = 189,08109 €. Aus 2050 × 1020 mit 2,65 % Abfall: 35,28940707 kg × 5,00 € = 176,44703535 €. Beides zusammen
+    /// (12,65 %) wäre der doppelte Zuschlag.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Rohmass_und_Verschnitt_gehen_ohne_doppelten_Zuschlag_in_die_Kalkulation()
+    {
+        using var client = db.Client();
+        var bedarf = Mit(Mit(Mit(Bedarf("PE1000", 18, 495, 295, 12), "nutzung", "Fertigteil"), "aufmassMm", 5), "hobeln", true);
+        bedarf["plattendickeMm"] = 20;
+        bedarf["formate"] = new JsonArray(new JsonObject { ["laengeMm"] = 2050, ["breiteMm"] = 1020 });
+        var plan = await Lies(client.PostAsJsonAsync(U($"{V}/berechnen"), bedarf));
+        var roh = plan["zuschnitte"]![0]!;
+        var weg = plan["wege"]!.AsArray().Single(w => w!["laengeMm"]!.GetValue<decimal>() == 2050m)!;
+        Assert.Equal((505m, 305m, 12, 2.65m), (roh["laengeMm"]!.GetValue<decimal>(), roh["breiteMm"]!.GetValue<decimal>(), roh["stueck"]!.GetValue<int>(), weg["verschnittProzent"]!.GetValue<decimal>()));
+
+        var auftrag = Teil(new JsonObject
+        {
+            ["bezeichnung"] = "PE 1000",
+            ["werkstoff"] = "PE1000",
+            ["form"] = "Platte",
+            ["mass1"] = 20,
+            ["endstaerke"] = 18,
+            ["laenge"] = 505,
+            ["breite"] = 305,
+            ["verschnittProzent"] = 10,
+            ["preisEuro"] = 5,
+            ["einheit"] = "KG",
+        });
+        var vorher = await Lies(client.PostAsJsonAsync(U("/api/kalkulation/berechnen"), auftrag));
+        Assert.Equal((37.816218m, 189.08109m), Einsatz(vorher));
+        var material = auftrag["materialpositionen"]![0]!.AsObject();
+        material["verschnittProzent"] = weg["verschnittProzent"]!.DeepClone();
+        material["verschnittnachweis"] = "  Verschnittplan 24.12.2026: 12 Zuschnitte aus einer Platte 2.050 × 1.020 mm ";
+        material["verschnittmenge"] = 12;
+        Assert.Equal((35.28940707m, 176.44703535m), Einsatz(await Lies(client.PostAsJsonAsync(U("/api/kalkulation/berechnen"), auftrag))));
+
+        // Die Herkunft bleibt nach dem Sichern stehen; ohne Nachweis gibt es auch keine Planmenge.
+        var k = await Lies(client.PostAsJsonAsync(U("/api/kalkulation"), auftrag), HttpStatusCode.Created);
+        k = await Lies(client.GetAsync(U($"/api/kalkulation/{k["id"]}")));
+        var gesichert = k["auftrag"]!["materialpositionen"]![0]!;
+        Assert.Equal(("Verschnittplan 24.12.2026: 12 Zuschnitte aus einer Platte 2.050 × 1.020 mm", 12, 2.65m), (gesichert["verschnittnachweis"]!.ToString(), gesichert["verschnittmenge"]!.GetValue<int>(), gesichert["verschnittProzent"]!.GetValue<decimal>()));
+        var neu = k["auftrag"]!.DeepClone().AsObject();
+        neu["materialpositionen"]![0]!["verschnittnachweis"] = " ";
+        k = await Lies(client.PutAsJsonAsync(U($"/api/kalkulation/{k["id"]}"), new JsonObject { ["version"] = k["version"]!.DeepClone(), ["auftrag"] = neu }));
+        Assert.Equal((null, null), (k["auftrag"]!["materialpositionen"]![0]!["verschnittnachweis"], k["auftrag"]!["materialpositionen"]![0]!["verschnittmenge"]));
+    }
+
+    private static (decimal, decimal) Einsatz(JsonNode ergebnis) => (ergebnis["material"]![0]!["einsatzKg"]!.GetValue<decimal>(), ergebnis["material"]![0]!["kostenJeLos"]!.GetValue<decimal>());
+
+    private static JsonObject Teil(JsonObject material) => new()
+    {
+        ["bezeichnung"] = "Verschnitt-Test",
+        ["losgroesse"] = 12,
+        ["materialeinzelkostenJeStueck"] = 0,
+        ["arbeitsgaenge"] = new JsonArray(new JsonObject { ["nummer"] = "0010", ["bezeichnung"] = "Sägen", ["ruestzeitMin"] = 10, ["stueckzeitMin"] = 2, ["stundensatzEuro"] = 60 }),
+        ["einmalkosten"] = new JsonArray(),
+        ["saetze"] = new JsonArray(),
+        ["teil"] = new JsonObject { ["ohneArtikel"] = true },
+        ["materialpositionen"] = new JsonArray(material),
+    };
+
+    /// <summary>Paket „Säge und Hobel“: einmal angelegt, beim zweiten Mal unverändert. Die Säge schneidet bis 3.200 mm: 3050 × 1250 geht, 6100 × 2080 auch (zuerst quer, 2.080 mm), 3500 × 3300 in keiner Richtung; 2 mm Hobelzugabe sind bei 1,0 mm Span ein Durchgang je Seite.</summary>
+    [DatenbankFact]
+    public async Task Beispielsaege_und_Hobel_als_Zusatzpaket_begrenzen_den_Plan()
+    {
+        using var client = db.Client();
+        const string paket = "/api/system/demo/zusatz/saege-hobel";
+        var erst = await Lies(client.PostAsync(U(paket), null));
+        var dann = await Lies(client.PostAsync(U(paket), null));
+        Assert.Equal((2, 0, 0, 2), (erst["angelegt"]!.GetValue<int>(), erst["vorhanden"]!.GetValue<int>(), dann["angelegt"]!.GetValue<int>(), dann["vorhanden"]!.GetValue<int>()));
+        var saege = (await Lies(client.GetAsync(U($"{V}/stamm"))))["saegen"]!.AsArray().Single(s => s!["nummer"]!.ToString() == "6101")!;
+        Assert.Equal(("Plattensäge (Beispiel)", true), (saege["bezeichnung"]!.ToString(), saege["gepflegt"]!.GetValue<bool>()));
+
+        var bedarf = Mit(Mit(Bedarf(null, 18, 505, 305, 22), "saege", "6101"), "hobeln", true);
+        bedarf["formate"] = new JsonArray(new JsonObject { ["laengeMm"] = 3050, ["breiteMm"] = 1250 }, new JsonObject { ["laengeMm"] = 6100, ["breiteMm"] = 2080 }, new JsonObject { ["laengeMm"] = 3500, ["breiteMm"] = 3300 });
+        var plan = await Lies(client.PostAsJsonAsync(U($"{V}/berechnen"), bedarf));
+        Assert.Equal((1, 1.0m, false), (plan["hobeln"]!["durchgaengeJeSeite"]!.GetValue<int>(), plan["hobeln"]!["spanMm"]!.GetValue<decimal>(), plan["hobeln"]!["spanRichtwert"]!.GetValue<bool>()));
+        var wege = plan["wege"]!.AsArray().ToDictionary(w => w!["laengeMm"]!.GetValue<decimal>(), w => w!["ergebnis"]!["hindernis"]?.ToString());
+        Assert.Null(wege[3050m]);
+        Assert.Null(wege[6100m]);
+        Assert.NotNull(wege[3500m]);
+    }
+
+    /// <summary>Der Plan nennt keine Preise und Kosten, auch nicht dem, der sie sehen dürfte.</summary>
+    [DatenbankFact]
+    public async Task Antwort_des_Plans_enthaelt_kein_Feld_mit_Preis_oder_Kosten()
+    {
+        using var client = db.Client();
+        var text = (await Lies(client.PostAsJsonAsync(U($"{V}/berechnen"), Bedarf("PE1000", 20, 505, 305, 22)))).ToJsonString();
+        Assert.Contains("\"wege\"", text, StringComparison.Ordinal);
+        Assert.All(["preis", "kosten", "euro", "stundensatz"], wort => Assert.DoesNotContain(wort, text, StringComparison.OrdinalIgnoreCase));
+    }
+
     [DatenbankFact]
     public async Task Rechte_gelten_am_Server()
     {

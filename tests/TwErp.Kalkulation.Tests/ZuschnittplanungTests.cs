@@ -55,6 +55,20 @@ public sealed class ZuschnittplanungTests(ITestOutputHelper ausgabe)
         Assert.Contains(plan.Hinweise, h => h.StartsWith("Ohne Säge gerechnet", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// Verschnitt für die Kalkulation, 505 × 305 mm mit 5 mm Fuge. 12 Stück aus 2050 × 1020 = 2.091.000 mm²: Zuschnitte 12 × 154.025 = 1.848.300, verwertbarer Rest
+    /// 190 × 1020 = 193.800, also Abfall 48.900 und 48.900 / 1.848.300 = 2,6457 %. 22 Stück aus 3050 × 1250 = 3.812.500 mm²: Zuschnitte 3.388.550, Rest 190 × 1250 = 237.500,
+    /// Abfall 186.450 und 186.450 / 3.388.550 = 5,5024 %. Der Rest zählt nicht: mit ihm wären es 13,13 % und 12,51 %.
+    /// </summary>
+    [Theory]
+    [InlineData(2050, 1020, 12, 193_800, 48_900, 2.65)]
+    [InlineData(3050, 1250, 22, 237_500, 186_450, 5.50)]
+    public void Verschnitt_fuer_die_Kalkulation_ohne_verwertbaren_Rest(decimal l, decimal b, int menge, decimal rest, decimal abfall, decimal prozent)
+    {
+        var weg = Assert.Single(Plan(Frage(20m, new Zuschnittzeile(505m, 305m, menge)), Stamm([Platte(20m, l, b)])).Wege);
+        Assert.Equal((1, rest, abfall, prozent), (weg.Ergebnis.Platten, weg.Ergebnis.Flaechen.Reste, weg.Ergebnis.Flaechen.Abfall, weg.VerschnittProzent));
+    }
+
     [Fact]
     public void Andere_Fuge_meldet_weniger_Stueck_und_mehr_Platten()
     {

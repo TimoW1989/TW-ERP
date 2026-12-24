@@ -528,6 +528,10 @@ export interface Materialposition {
   /** Rechnet der Server aus Maß und Dichte. */
   kgJeZuschnitt: number | null
   gewichtsweg?: string | null
+  /** Rohmaß und Verschnitt aus dem Verschnittplan (KA31): Tag und Format; null = von Hand. */
+  verschnittnachweis?: string | null
+  /** Teile je Los, für die der Plan galt. */
+  verschnittmenge?: number | null
 }
 export interface Einmalkosten {
   art: Einmalkostenart

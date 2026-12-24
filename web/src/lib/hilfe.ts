@@ -141,13 +141,13 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     titel: 'Verschnittplan',
     wozu: 'Welche Platte passt für einen Zuschnitt am besten, und wie wird sie gesägt? Für verkaufte Zuschnitte und für Rohmaße von Fertigteilen.',
     schritte: [
-      '„Zuschnitte“ wählen, wenn die Maße so verkauft werden, „Fertigteile“, wenn noch bearbeitet wird.',
-      'Werkstoff, Endstärke, Länge, Breite und Menge eingeben. Der Plan erscheint von selbst.',
-      'Bei Fertigteilen das Aufmaß je Seite nennen; mehrere Teile je Zuschnitt sind möglich.',
+      '„Zuschnitte“ (so verkauft) oder „Fertigteile“ (mit Aufmaß je Seite) wählen, dann Werkstoff, Maße und Menge eingeben.',
+      'Ohne Abtippen: „Verschnittplan zeigen“ im Angebot und in der Preisauskunft, „Rohmaß finden“ in der Kalkulation.',
       'Im Vergleich das Format wählen; Pressplatten und Reststücke unter „Eigene Formate“ eintragen.',
+      '„Übernehmen“ ersetzt Rohmaß und Verschnitt in der Kalkulation; „Ins Angebot“ legt ein neues Angebot an.',
       '„Druckansicht“ zeigt den Plan mit Schnittfolge für die Säge.',
     ],
-    verwandt: ['OMB2', 'KA01', 'VK33', 'CR02'],
+    verwandt: ['OMB2', 'KA01', 'VA22', 'VK33', 'CR02'],
     suche: ['Verschnitt', 'Zuschnitt optimieren', 'Schachteln', 'Platte aufteilen', 'Rohmaß', 'wie viele Stück aus einer Platte', 'Schnittplan', 'Pressplatte'],
   },
   KS01: {

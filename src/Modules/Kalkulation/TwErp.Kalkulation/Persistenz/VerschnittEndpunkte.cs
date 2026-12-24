@@ -18,7 +18,7 @@ public sealed record Verschnittwerkstoff(string Nummer, string Bezeichnung);
 /// <summary>Verschnittplan (KA31) unter <c>/api/kalkulation/verschnitt</c>: liest Stammdaten, rechnet, speichert nichts.</summary>
 internal static class VerschnittEndpunkte
 {
-    private const string Kunststoff = "Kunststoff";
+    internal const string Kunststoff = "Kunststoff";
 
     /// <summary>Die Rechnung lastet Kerne aus: höchstens zwei zugleich, damit die übrigen Anwendungen flüssig bleiben.</summary>
     private static readonly SemaphoreSlim Rechenplatz = new(2);

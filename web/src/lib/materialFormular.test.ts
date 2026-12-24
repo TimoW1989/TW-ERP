@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { Detailauftrag, Materialpreis } from './api'
 import { formularAusAuftrag, formularZuAuftrag, leereAgZeile, leeresKalkulationsFormular, staffelfehler, teilfehler, uebernimmTeil, verschiebeAg } from './kalkulationFormular'
 import type { Teilauswahl, Werkstoffauswahl, Zuschnittform } from './kalkulationsteil'
-import { ausArtikel, ausWerkstoff, brauchtPreis, detailvorgabe, folgePreis, leereMatZeile, massText, matZeile, matZuAuftrag, preisWeichtAb, rohteilAusDetail, rohteilWeichtAb, setzeEinheit, setzePreis, uebernimmPreis, uebernimmRohteil, type MatZeile } from './materialFormular'
+import { ausArtikel, ausWerkstoff, brauchtPreis, detailvorgabe, fertigmasse, folgePreis, leereMatZeile, massText, matZeile, matZuAuftrag, ohneAltenPlan, planformular, plattenartikel, preisWeichtAb, rohteilAusDetail, rohteilWeichtAb, setzeEinheit, setzePreis, uebernimmPlan, uebernimmPreis, uebernimmRohteil, type MatZeile } from './materialFormular'
 import { preisfrage } from './materialpreise'
+import type { Planuebernahme } from './verschnitt'
 
 const FORMEN: Zuschnittform[] = [
   { form: 'Platte', bezeichnung: 'Platte', masse: [{ feld: 'mass1', bezeichnung: 'Dicke d' }, { feld: 'laenge', bezeichnung: 'Zuschnitt L' }, { feld: 'breite', bezeichnung: 'Zuschnitt B' }] },
@@ -165,5 +166,57 @@ describe('Teil, Staffel, Reihenfolge', () => {
     const a = formularZuAuftrag(f).auftrag
     expect(a?.arbeitsgaenge[0]).toMatchObject({ zeitbezug: 'JeAufspannung', teileJeAufspannung: 8 })
     if (a) expect(formularAusAuftrag(a).arbeitsgaenge[0]).toMatchObject({ zeitbezug: 'JeAufspannung', jeAufspannung: '8' })
+  })
+})
+
+describe('Rohmaß aus dem Verschnittplan (KA31)', () => {
+  const platte = (nummer: string, oberflaeche = 'Gehobelt') => ({ artikel: nummer, bezeichnung: 'Platte', sorte: 'REIN', farbe: 'natur', oberflaeche, dickeMm: 25, laengeMm: 3050, breiteMm: 1250 })
+  const u: Planuebernahme = { werkstoff: 'PE1000', laengeMm: 505, breiteMm: 305, plattendickeMm: 25, endstaerkeMm: 23, teileJeZuschnitt: 2, verschnittProzent: 2.65, menge: 24, artikel: [platte('30000001')], nachweis: 'Verschnittplan 24.12.2026: 12 Zuschnitte' }
+  const stamm = { artikel: null, werkstoff: PE, formen: FORMEN }
+
+  it('ersetzt den Verschnitt von Hand, statt ihn zu ergänzen, und merkt sich Herkunft und Menge', () => {
+    const alt = { ...folgePreis(ausWerkstoff(leereMatZeile(), PE), preis()), verschnitt: '10', teile: '1', masse: { mass1: '30', mass2: '', mass3: '', laenge: '520', breite: '320' } }
+    const andere = leereMatZeile()
+    const [neu, rest] = uebernimmPlan([alt, andere], alt.key, u, stamm)
+    expect(neu).toMatchObject({ key: alt.key, masse: { mass1: '25', laenge: '505', breite: '305' }, endstaerke: '23', teile: '2', verschnitt: '2,65', plan: u.nachweis, planmenge: 24, preis: '5,20' })
+    expect(rest).toBe(andere)
+    expect(neu && auftrag(neu).p).toMatchObject({ verschnittProzent: 2.65, verschnittnachweis: u.nachweis, verschnittmenge: 24 })
+    expect(neu && matZeile(auftrag(neu).p)).toMatchObject({ plan: u.nachweis, planmenge: 24 })
+  })
+  it('legt ohne Zeile eine an, mit der Platte des Formats; ihr Preis kommt aus dem Stamm', () => {
+    expect(uebernimmPlan([], null, u, { ...stamm, artikel: artikel() })).toMatchObject([{ material: '30000001', quelle: 'artikel', folgt: 'einheit', masse: { mass1: '25' }, verschnitt: '2,65' }])
+    expect(uebernimmPlan([], null, u, stamm)).toMatchObject([{ material: 'PE1000', quelle: 'werkstoff', form: 'Platte' }])
+  })
+  it('Preis je Zuschnitt enthält den Verschnitt: 0 %; der Preis von Hand und seine Einheit bleiben', () => {
+    const alt = setzeEinheit(setzePreis(ausArtikel(leereMatZeile(), artikel({ nummer: '30000009' }), FORMEN), '12,50'), 'STK')
+    expect(uebernimmPlan([alt], alt.key, u, { ...stamm, artikel: artikel() })[0]).toMatchObject({ material: '30000001', preis: '12,50', einheit: 'STK', herkunft: 'Manuell', verschnitt: '0' })
+  })
+  it('nimmt nur eine eindeutige Platte und zum Hobeln keine pressblanke', () => {
+    const beide = { ...u, artikel: [platte('30000001'), platte('30000005', 'Pressblank')] }
+    expect(plattenartikel(null, beide)).toBe('30000001')
+    expect(plattenartikel(null, { ...beide, endstaerkeMm: null })).toBeNull()
+    expect(plattenartikel(ausArtikel(leereMatZeile(), artikel({ nummer: '30000005' }), FORMEN), { ...beide, endstaerkeMm: null })).toBe('30000005')
+  })
+  it('jede Änderung von Hand am Zuschnitt beendet die Herkunft, der Preis nicht', () => {
+    const [z] = uebernimmPlan([], null, u, stamm) as [MatZeile]
+    expect(ohneAltenPlan([z], [setzePreis(z, '6')])[0]?.plan).toBe(u.nachweis)
+    expect(ohneAltenPlan([z], [setzeEinheit(z, 'M2')])[0]).toMatchObject({ plan: u.nachweis, verschnitt: '2,65' })
+    const [jeStueck] = ohneAltenPlan([z], [setzeEinheit(z, 'STK')]) as [MatZeile]
+    expect(jeStueck).toMatchObject({ plan: u.nachweis, verschnitt: '0' })
+    expect(ohneAltenPlan([jeStueck], [setzeEinheit(jeStueck, 'KG')])[0]).toMatchObject({ plan: '', verschnitt: '0' })
+    for (const teil of [{ verschnitt: '5' }, { teile: '1' }, { endstaerke: '' }, { material: 'POM-C' }, { masse: { ...z.masse, laenge: '600' } }]) expect(ohneAltenPlan([z], [{ ...z, ...teil }])[0]).toMatchObject({ plan: '', planmenge: null, ...teil })
+  })
+  it('Fertigmaße aus Artikel oder Bezeichnung, das kleinste von dreien ist die Dicke; mit Ø keine', () => {
+    const d = { mass2: null, mass3: null }
+    expect(fertigmasse({ masse: { mass1: 20, laenge: 505, breite: 305, ...d } }, 'egal 1 × 2')).toEqual({ laenge: '505', breite: '305', dicke: '20' })
+    expect(fertigmasse(null, 'Leiste 20 × 1.505 x 305,5')).toEqual({ laenge: '1.505', breite: '305,5', dicke: '20' })
+    expect(fertigmasse(null, 'Platte 505×305')).toEqual({ laenge: '505', breite: '305', dicke: '' })
+    expect([fertigmasse(null, 'Halter 3'), fertigmasse(null, 'Buchse Ø40 × 25'), fertigmasse({ masse: null }, '')]).toEqual([null, null, null])
+  })
+  it('Plan öffnet mit dem, was die Kalkulation weiß; ein Rohmaß wird nie als Fertigmaß vorgeschlagen', () => {
+    const z = { ...ausWerkstoff(leereMatZeile(), PE), masse: { mass1: '25', mass2: '', mass3: '', laenge: '520', breite: '320' }, teile: '4' }
+    expect(planformular({ ...z, endstaerke: '23' }, 'PE1000', null, 52, { sorte: 'REIN', farbe: null })).toMatchObject({ nutzung: 'Fertigteil', werkstoff: 'PE1000', sorte: 'REIN', farbe: '', dicke: '23', plattendicke: '25', hobeln: true, zeilen: [{ laenge: '', breite: '', menge: '52', teile: '4' }] })
+    expect(planformular(z, 'PE1000', null, null, null)).toMatchObject({ dicke: '25', plattendicke: '', hobeln: false, zeilen: [{ menge: '' }] })
+    expect(planformular(null, 'PE1000', { laenge: '505', breite: '305', dicke: '20' }, 12, null)).toMatchObject({ dicke: '20', hobeln: true, zeilen: [{ laenge: '505', breite: '305', menge: '12', teile: '' }] })
   })
 })

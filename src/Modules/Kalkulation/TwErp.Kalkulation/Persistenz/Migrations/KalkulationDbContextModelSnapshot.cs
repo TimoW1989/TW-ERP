@@ -1470,6 +1470,15 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasColumnType("numeric(9,4)")
                         .HasColumnName("verschnitt_prozent");
 
+                    b.Property<int?>("Verschnittmenge")
+                        .HasColumnType("integer")
+                        .HasColumnName("verschnittmenge");
+
+                    b.Property<string>("Verschnittnachweis")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("verschnittnachweis");
+
                     b.Property<string>("Werkstoff")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
