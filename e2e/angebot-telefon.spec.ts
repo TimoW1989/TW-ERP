@@ -1,4 +1,4 @@
-import type { APIRequestContext, Page } from '@playwright/test'
+import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { anfrageLoeschen } from './anfrage-ansichten'
 import { anfrageZumAnbieten, raeumeAngeboteWeg, VA } from './angebot-ansichten'
 import { zuschnitt } from './preise-ansichten'
@@ -156,6 +156,23 @@ test('VA23 bei 1280 px: Eine lange Bezeichnung bricht um und läuft nicht in die
     const zelle = page.getByRole('cell', { name: bezeichnung })
     await expect(zelle).toBeVisible()
     expect(await zelle.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
+  } finally { await verwirf(request, nummer) }
+})
+
+test('Preis je 1.000 ist bei 1280 px ganz zu lesen (VA22), die Abweichung verschwindet nicht hinter dem Nachbarfeld', async ({ page, request }) => {
+  const res = await request.post('/api/angebot/angebote', { data: { partner: '100001', positionen: [{ art: 'Artikel', artikel: '30000002', preisgrund: 'Schätzung', mengen: [{ menge: 1000, einheit: 'STK', preiseinheit: 1000, preis: 200000 }] }] } })
+  expect(res.status(), await res.text()).toBe(201)
+  const { nummer } = (await res.json()) as { nummer: string }
+  const ueberstand = (l: Locator) => l.evaluate((e) => e.scrollWidth - e.clientWidth)
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto(`/#/angebote/${nummer}`)
+    const je = page.getByRole('combobox', { name: /^Preis je, Position 10/ })
+    await expect(je).toHaveText('1.000')
+    expect(await ueberstand(je)).toBeLessThanOrEqual(0)
+    const abweichung = page.getByRole('cell').filter({ hasText: /% Aufschlag/ })
+    await expect(abweichung).toBeVisible()
+    expect(await ueberstand(abweichung)).toBeLessThanOrEqual(0)
   } finally { await verwirf(request, nummer) }
 })
 

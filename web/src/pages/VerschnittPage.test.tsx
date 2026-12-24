@@ -79,3 +79,24 @@ describe('KA31 „Ins Angebot“: Die Oberfläche ändert den Preis und wird nie
     expect(await lege(dialog)).toBeNull()
   })
 })
+
+describe('KA31: Text, der keinem Werkstoff zugeordnet ist', () => {
+  it('hält „Ins Angebot“ und „Druckansicht“ an, statt still mit dem vorigen Werkstoff weiterzugehen', async () => {
+    fireEvent.click(within(await bisZumDialog()).getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    const werkstoff = screen.getByRole('combobox', { name: /^Werkstoff/ })
+    for (const name of ['Ins Angebot', 'Druckansicht']) {
+      fireEvent.focus(werkstoff)
+      fireEvent.change(werkstoff, { target: { value: 'PE100O' } })
+      fireEvent.blur(werkstoff)
+      const knopf = screen.getByRole('button', { name })
+      expect(knopf).toHaveProperty('disabled', false)
+      fireEvent.click(knopf)
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+      expect(screen.queryByRole('article')).toBeNull()
+      expect(document.activeElement).toBe(werkstoff)
+      expect(werkstoff).toHaveProperty('value', 'PE100O')
+    }
+    expect(angelegt).toHaveLength(0)
+  })
+})

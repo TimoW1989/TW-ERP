@@ -382,6 +382,14 @@ describe('Text, der zu keinem Eintrag gehört', () => {
     expect(sichern).toHaveBeenCalledExactlyOnceWith('')
   })
 
+  it.each([['Sichern und Vorschau', false], ['Neu rechnen und sichern', false], ['Gleich anlegen Strg+Enter', false], ['Verlassen ohne Sichern', true], ['Schließen', true]])('Knopf ohne Hervorhebung „%s“: geht durch %s', (name, durch) => {
+    const klick = vi.fn()
+    render(<><Seite sichern={() => undefined} /><button type="button" className="tw-btn" onClick={klick}>{name}</button></>)
+    tippe('Unbekannt')
+    fireEvent.click(screen.getByRole('button', { name }))
+    expect(klick).toHaveBeenCalledTimes(durch ? 1 : 0)
+  })
+
   it('Esc verwirft den Text ausdrücklich', () => {
     const sichern = vi.fn()
     render(<Seite sichern={sichern} />)

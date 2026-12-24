@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
-import { expect, mitDatenbank, OHNE_DB, test } from './fixtures'
+import { expect, mitDatenbank, OHNE_DB, test, waehle } from './fixtures'
 import { pdfSeiten } from './pdftext'
-import { eigenesFormat, oeffneVerschnittplan, zeile } from './verschnitt-ansichten'
+import { eigenesFormat, lagerplattenwahl, oeffneVerschnittplan, zeile } from './verschnitt-ansichten'
 
 // Druckansichten auf Papier: Am Bildschirm scrollt der Inhalt in fester Höhe, gedruckt werden muss alles, was in der Ansicht steht.
 test.beforeEach(async ({ request }) => { test.skip(!(await mitDatenbank(request)), OHNE_DB) })
@@ -50,4 +50,41 @@ test('Verschnittplan mit langer Schnittfolge: jeder Schnitt steht im Druck, der 
   expect(await pruefeZeilen(page, seiten)).toBeGreaterThan(40)
   // Seiten, die mitten in der Schnittfolge beginnen, wiederholen deren Kopf.
   for (const s of seiten.slice(1)) expect(s).toContain('Anschlagmm')
+})
+
+test('Pressplatten mit Spanner, Lagerplatten und mehreren Aufteilungen: Flächen, Lagerliste, jede Zeichnung und jede Schnittfolge stehen vollständig im Druck', async ({ page }) => {
+  await oeffneVerschnittplan(page)
+  await waehle(page.locator('#vs-werkstoff'), 'PE1000')
+  await page.locator('#vs-dicke').fill('20')
+  await page.getByRole('checkbox', { name: 'Beide Seiten hobeln' }).check()
+  await lagerplattenwahl(page)
+  await zeile(page, 1, '1000', '500', '28')
+  await page.getByRole('button', { name: 'Zeile hinzufügen' }).click()
+  await zeile(page, 2, '410', '220', '20')
+  await eigenesFormat(page, 1, '6140', '2080')
+  await page.getByLabel('Pressplatte, Format 1').check()
+  await page.locator('#vs-klemmrand').fill('120')
+  await page.getByRole('button', { name: 'Plan zeigen: 6.140 × 2.080' }).click()
+  await expect(page.getByRole('table', { name: 'Fürs Lager mitgefertigt' })).toBeVisible()
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Druckansicht' }).click()
+  const blatt = page.getByRole('article')
+  await expect(blatt).toContainText('Fürs Lager mitgefertigt')
+  const aufteilungen = await blatt.getByRole('img', { name: /^Platte [A-Z]+,/ }).count()
+  expect(aufteilungen).toBeGreaterThan(1)
+
+  const seiten = await drucke(page)
+  const alles = seiten.join('')
+  expect(seiten.length).toBeGreaterThan(2)
+  expect(await pruefeZeilen(page, seiten)).toBeGreaterThan(40)
+  for (const t of ['Klemmrand', 'Fläche,', 'Besäumrand', 'FürsLagermitgefertigt', 'ImSpannermm', 'Spanner120mm,gestricheltgezeichnet']) expect(alles).toContain(t)
+  for (const name of await blatt.getByRole('heading', { name: /^Platte [A-Z]+: / }).allInnerTexts()) {
+    // Überschrift und Zeichnung derselben Aufteilung stehen zusammen: Die Seite nennt auch das Rohmaß am Rand der Zeichnung.
+    const seite = seiten.find((s) => s.includes(ohneLeerraum(name)))
+    expect(seite, name).toBeDefined()
+    expect(seite).toContain('6.140')
+    expect(seite).toContain('Spanner,Stufe1')
+  }
+  // Seiten, die mitten in einer Schnittfolge beginnen, wiederholen deren Kopf.
+  for (const s of seiten.filter((x) => /Streifen\d/.test(x))) expect(s).toContain('ImSpannermm')
 })

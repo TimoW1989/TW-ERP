@@ -96,6 +96,19 @@ export function oberflaechenvorschlag(plan: Zuschnittplan | null, weg: Zuschnitt
   return { wert: '', grund: 'Die Oberfläche ändert den Preis; sie lässt sich auch im Angebot wählen.' }
 }
 
+/** Zuschnitte, die nur auf eine Pressplatte oder ein eigenes Format passen: Dafür gibt es keinen Preis nach Liste, das Angebot lässt sich so nicht ausgeben. null = keine. */
+export function ohneLagerplatte(a: Zuschnittanforderung, plan: Zuschnittplan | null): string | null {
+  const platten = plan?.wege.filter((w) => !w.vonHand) ?? []
+  if (platten.length === 0) return null
+  const passt = ({ laengeMm, breiteMm }: Zuschnittanforderung['zeilen'][number]) => {
+    const [l, b] = [laengeMm ?? 0, breiteMm ?? 0]
+    return platten.some((p) => Math.max(l, b) <= Math.max(p.laengeMm, p.breiteMm) && Math.min(l, b) <= Math.min(p.laengeMm, p.breiteMm))
+  }
+  const zeilen = a.zeilen.flatMap((z, i) => (passt(z) ? [] : [i + 1]))
+  if (zeilen.length === 0) return null
+  return `${zeilen.length === 1 ? 'Zeile' : 'Zeilen'} ${zeilen.join(', ')}: größer als jede Lagerplatte dieses Plans. Im Angebot dafür eine freie Position mit eigenem Preis anlegen.`
+}
+
 /** Zuschnitte des Plans als Positionen eines neuen Angebots. Preise nennt keine Zeile: Die Preisfindung sucht sie wie bei jeder Eingabe von Hand. */
 export const positionenAusPlan = (a: Zuschnittanforderung, oberflaeche: string | null): Partial<PositionEingabe>[] => a.zeilen.map((z) => ({
   oberflaeche, art: 'Zuschnitt', werkstoff: a.werkstoff, sorte: a.sorte, farbe: a.farbe, rezyklat: a.einordnung, laengeMm: z.laengeMm, breiteMm: z.breiteMm, staerkeMm: a.dickeMm, ausgangsdickeMm: a.plattendickeMm,

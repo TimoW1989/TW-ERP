@@ -1476,7 +1476,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-va-zeilen thead :nth-child(5) { width: 84px; }
 .tw-va-zeilen thead :nth-child(6) { width: 92px; }
 .tw-va-zeilen thead :nth-child(7) { width: 100px; }
-.tw-va-zeilen thead :nth-child(8) { width: 76px; }
+.tw-va-zeilen thead :nth-child(8) { width: 88px; }
 .tw-va-zeilen thead :nth-child(9) { width: 100px; }
 .tw-va-zeilen thead :nth-child(10) { width: 116px; }
 .tw-va-zeilen[aria-busy="true"] strong { color: var(--ink-muted); }
@@ -1495,7 +1495,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 :is(.tw-va-belegzeilen, .tw-va-hinweis, .tw-va-vorschlag) { white-space: normal; }
 .tw-va-text { grid-column: span 2; grid-row: span 2; }
 .tw-va-hinweis { margin: 0 0 var(--space-1); color: var(--warning); }
-.tw-va-abweichung { color: var(--warning); }
+.tw-va-abweichung { display: block; color: var(--warning); white-space: normal; }
 .tw-va-vorschlag { margin: 0 0 var(--space-1); color: var(--ink-muted); }
 .tw-dicke-titel { margin: 0 0 var(--space-1); white-space: normal; }
 .tw-dicke-wahl { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-1); }
@@ -1531,7 +1531,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
   .tw-va-zeilen thead :nth-child(5) { width: 64px; }
   .tw-va-zeilen thead :nth-child(6) { width: 68px; }
   .tw-va-zeilen thead :nth-child(7) { width: 80px; }
-  .tw-va-zeilen thead :nth-child(8) { width: 68px; }
+  .tw-va-zeilen thead :nth-child(8) { width: 80px; }
   .tw-va-zeilen thead :nth-child(9) { width: 80px; }
   .tw-va-zeilen thead :nth-child(10) { width: 108px; }
   /* „Weniger“ und × samt Fokusrahmen passen in die Spalte; sonst schneidet der Rand der Tabelle das × an. */

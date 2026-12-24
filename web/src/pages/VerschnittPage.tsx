@@ -13,7 +13,7 @@ import { useHellDrucken } from '../lib/druckhell'
 import { feldwert, formatNumber, formatPercent } from '../lib/format'
 import { einordnungText } from '../lib/einordnung'
 import { OBERFLAECHE } from '../lib/material'
-import { oberflaechenvorschlag, positionenAusPlan, type Planaufruf } from '../lib/planaufruf'
+import { oberflaechenvorschlag, ohneLagerplatte, positionenAusPlan, type Planaufruf } from '../lib/planaufruf'
 import type { Route } from '../lib/router'
 import { frageTextMitAuswahl } from '../lib/rueckfrage'
 import {
@@ -110,7 +110,7 @@ export function VerschnittPage({ absender, aufruf, onZurueck, onGeaendert, onOpe
     if (!anfrage?.werkstoff || !onOpen || uebergabe.laeuft) return
     const vorschlag = oberflaechenvorschlag(aktuell ? plan : null, aktuell ? weg : null)
     const angaben = await frageTextMitAuswahl({
-      titel: 'Angebot für wen?', text: 'Der Name genügt; ein Stammsatz lässt sich im Angebot zuordnen.', aktion: 'Angebot anlegen', ton: 'normal', feld: 'Kunde', maxLength: 200,
+      titel: 'Angebot für wen?', text: ['Der Name genügt; ein Stammsatz lässt sich im Angebot zuordnen.', ohneLagerplatte(anfrage, aktuell ? plan : null)].filter(Boolean).join(' '), aktion: 'Angebot anlegen', ton: 'normal', feld: 'Kunde', maxLength: 200,
       auswahl: { feld: 'Oberfläche', wert: vorschlag.wert, leer: 'noch offen', eintraege: Object.entries(OBERFLAECHE).map(([wert, text]) => ({ wert, text })), hinweis: vorschlag.grund },
     })
     if (angaben === null) return
@@ -160,8 +160,8 @@ export function VerschnittPage({ absender, aufruf, onZurueck, onGeaendert, onOpe
         </div>
         <div className="tw-objhead-actions">
           {aufruf?.uebernehmen ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={!uebernahme || 'grund' in uebernahme || uebergabe.laeuft} onClick={() => void uebernimm()}>Übernehmen</button> : null}
-          {!aufruf && onOpen && !fertigteil && f.werkstoff && darf('angebot.angebot.anlegen') ? <button type="button" className="tw-btn" disabled={!anfrage || !aktuell || uebergabe.laeuft} onClick={() => void insAngebot()}>Ins Angebot</button> : null}
-          <button type="button" className="tw-btn" disabled={!aktuell || !weg || weg.ergebnis.hindernis !== null} onClick={() => setDruck(true)}>Druckansicht</button>
+          {!aufruf && onOpen && !fertigteil && f.werkstoff && darf('angebot.angebot.anlegen') ? <button type="button" className="tw-btn" data-hauptaktion disabled={!anfrage || !aktuell || uebergabe.laeuft} onClick={() => void insAngebot()}>Ins Angebot</button> : null}
+          <button type="button" className="tw-btn" data-hauptaktion disabled={!aktuell || !weg || weg.ergebnis.hindernis !== null} onClick={() => setDruck(true)}>Druckansicht</button>
           {aufruf && onZurueck ? <button type="button" className="tw-btn tw-btn-transparent" onClick={onZurueck}>{aufruf.zurueck} <span className="tw-btn-key" aria-hidden="true">F3</span></button> : null}
         </div>
       </header>

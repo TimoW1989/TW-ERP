@@ -451,3 +451,16 @@ test.describe('als Werker', () => {
     await expect(page.locator('#pa-artikel')).toHaveCount(0)
   })
 })
+
+test('VK11 bei 1280 px: „1.000 Stk“ ist in der Spalte „je“ ganz zu lesen', async ({ page, request }) => {
+  test.skip(!(await mitDatenbank(request)), OHNE_DB)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/#/preisliste-anlegen')
+  await page.getByRole('button', { name: 'Artikel hinzufügen' }).click()
+  const basis = page.getByRole('combobox', { name: 'Preis je, Zeile 1' })
+  if (!(await page.getByLabel(/^Preismenge/).isVisible())) await page.getByRole('button', { name: /^Mehr/ }).click()
+  await page.getByLabel(/^Preismenge/).fill('1000')
+  await waehle(basis, 'STK')
+  await expect(basis).toHaveText(/^1\.?000\sStk$/)
+  expect(await basis.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
+})

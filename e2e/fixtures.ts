@@ -18,7 +18,8 @@ export const test = base.extend<{ consoleGuard: void; expectedConsoleErrors: Reg
   consoleGuard: [
     async ({ page, expectedConsoleErrors }, use) => {
       const errors: string[] = []
-      page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`) })
+      // Die Meldung zu einer gescheiterten Anfrage nennt die Adresse nicht im Text; ohne sie ist ein seltener 404 nicht zu finden.
+      page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}${m.location().url ? ` (${m.location().url})` : ''}`) })
       page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
       await use()
       expect(errors.filter((e) => !expectedConsoleErrors.some((re) => re.test(e))), 'Konsolenfehler oder Seitenfehler').toEqual([])

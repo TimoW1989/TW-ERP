@@ -195,7 +195,7 @@ export function PreislistePage({ nummer, version, nurAnzeigen, onOpen }: { numme
           </p>
           <div className="tw-objhead-actions tw-objhead-actions-start">
             {nurLesen ? null : <button type="button" className="tw-btn tw-btn-emphasized" disabled={(!neu && !l) || laeuft} onClick={() => void sichern()}>Sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button>}
-            {freigabeErlaubt ? <button type="button" className="tw-btn" disabled={laeuft || l.freigabeDurchAndere} title={l.freigabeDurchAndere ? 'Freigeben muss jemand anderes, weil diese Version von dir ist.' : undefined} onClick={() => void gebeFrei()}>Freigeben</button> : null}
+            {freigabeErlaubt ? <button type="button" className="tw-btn" data-hauptaktion disabled={laeuft || l.freigabeDurchAndere} title={l.freigabeDurchAndere ? 'Freigeben muss jemand anderes, weil diese Version von dir ist.' : undefined} onClick={() => void gebeFrei()}>Freigeben</button> : null}
             {l && nurAnzeigen && aendern ? <a className="tw-btn" href={hrefFor(route(l))}>Ändern</a> : null}
             {lebend && aendern && !nurAnzeigen ? (offenerEntwurf ? <a className="tw-btn" href={hrefFor({ page: 'preisliste', nummer: l.nummer, version: offenerEntwurf.versionsnummer })}>Zum Entwurf {offenerEntwurf.versionsnummer}</a> : <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft} onClick={() => void legeVersionAn()}>Neue Version</button>) : null}
             {lebend && darf('preise.liste.freigeben') && !nurAnzeigen ? <button type="button" className="tw-btn tw-btn-negative" disabled={laeuft} onClick={() => void zurueckziehen()}>Zurückziehen</button> : null}
