@@ -8,6 +8,9 @@ public enum Betriebsmittelart
     Werkzeug,
     Vorrichtung,
     Form,
+
+    /// <summary>Form einer Plattenpresse; trägt das Format der Pressplatte.</summary>
+    Pressform,
     Pruefmittel,
     Sonstiges,
 }
@@ -49,6 +52,7 @@ public enum Fristzustand
 /// <param name="FaelligAm">Nächste Prüfung bzw. Wartung (nur Datum; Pläne kommen mit <c>instandhaltung</c>).</param>
 /// <param name="Einsetzbar">Status verfügbar und kein überfälliges Prüfmittel.</param>
 /// <param name="Standmenge">Lebensdauer bzw. Standmenge, z. B. 250 000 Stk oder 400 h; null = ohne Angabe.</param>
+/// <param name="FormatLaengeMm">Nur Pressform: Innenmaß in mm, entsprechend die Breite.</param>
 public sealed record BetriebsmittelInfo(
     string Nummer,
     string Bezeichnung,
@@ -62,7 +66,9 @@ public sealed record BetriebsmittelInfo(
     DateOnly? FaelligAm,
     Fristzustand Frist,
     bool Einsetzbar,
-    Menge? Standmenge);
+    Menge? Standmenge,
+    int? FormatLaengeMm = null,
+    int? FormatBreiteMm = null);
 
 /// <summary>
 /// Lesender Zugriff auf die Betriebsmittel des aktuellen Mandanten (Zielmodell: Plantafel belegt Arbeitsplatz und

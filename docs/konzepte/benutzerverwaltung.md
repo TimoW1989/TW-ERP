@@ -69,6 +69,7 @@ A = Administrator, K = Kalkulator, AV = Arbeitsvorbereitung, V = Vertrieb, W = W
 | `ressourcen.arbeitsplatz.anlegen` / `.aendern` / `.loeschen` | POST / PUT / DELETE | x |  | x |  |  |  |
 | `ressourcen.saetze.sehen` (Feld) | Maschinen-, Lohn-, Gesamtstundensatz, Kostenstelle, Energiepreise und Energiekosten, Anschaffungswert der Betriebsmittel | x | x | x |  |  |  |
 | `ressourcen.stammdaten.sehen` / `.aendern` | Gruppen, Schichtmodelle, Energiepreise (pflegen nur zusammen mit `saetze.sehen`) | x | x / – | x |  |  | x / – |
+| `ressourcen.presszeit.aendern` | Presszeiten (OP4P) pflegen; ansehen und Auskunft mit `ressourcen.arbeitsplatz.sehen` | x |  | x |  |  |  |
 | `ressourcen.kalender.sehen` / `.aendern` | Betriebskalender, Feiertagsvorschlag (sehen: AmTerminal) | x | x / – | x |  | x / – | x / – |
 | `ressourcen.betriebsmittel.sehen` | Betriebsmittel CF02/CF03, Liste, Änderungen (AmTerminal) | x | x | x |  | x | x |
 | `ressourcen.betriebsmittel.anlegen` / `.aendern` / `.loeschen` | CF01, PUT, DELETE | x |  | x |  |  |  |

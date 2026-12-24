@@ -5,6 +5,7 @@ import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { Figure } from '../components/Figure'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
+import { Pressformen } from '../components/Pressformen'
 import { ArbeitsplatzStatus, StatusBadge } from '../components/StatusBadge'
 import {
   ApiError,
@@ -80,6 +81,13 @@ const saegeFelder: { feld: (typeof saegefelder)[number]; label: string; unit?: s
   { feld: 'saegePlattenmasseKg', label: 'Schwerste Platte', unit: 'kg' },
   { feld: 'saegeSchnittstufen', label: 'Schnittstufen', hint: '3 = längs, quer, Nachschnitt; leer = 3' },
 ]
+
+/** Angaben der Plattenpresse (Karte „Presse“, nur Technologie Plattenpressen); das Format steht an der Pressform. */
+const PRESSFELDER = [
+  { feld: 'pressEtagen', label: 'Etagen', unit: undefined, hint: 'Platten je Presszyklus' },
+  { feld: 'pressDickeVonMm', label: 'Rohdicke von', unit: 'mm', hint: 'dünnste Platte vor dem Hobeln' },
+  { feld: 'pressDickeBisMm', label: 'Rohdicke bis', unit: 'mm', hint: 'dickste Platte, dieser Wert geht noch' },
+] as const satisfies readonly { feld: keyof ArbeitsplatzFormular; label: string; unit?: string; hint: string }[]
 
 /** Vorgaben für die Detailkalkulation (Karte „Vorgaben“); Standardwerte wie im Rechner. */
 const vorgabeFelder: { feld: (typeof vorgabefelder)[number]; label: string; unit?: string; hint: string }[] = [
@@ -470,6 +478,17 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
                   <input id="ap-hobelSpanMm" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form.hobelSpanMm} onChange={setze('hobelSpanMm')} {...fieldAria('ap-hobelSpanMm', feldfehler.hobelSpanMm, 'hint')} />
                 </Field>
               </div>
+            </Card> : null}
+            {wirksam.includes('plattenpressen') ? <Card title="Presse" id="card-presse">
+              <div className="tw-form-grid">
+                {PRESSFELDER.map(({ feld, label, unit, hint }) => (
+                  <Field key={feld} {...f(feld)} label={label} unit={unit} number hint={hint}>
+                    <input id={`ap-${feld}`} className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" value={form[feld]} onChange={setze(feld)} {...fieldAria(`ap-${feld}`, feldfehler[feld], hint)} />
+                  </Field>
+                ))}
+              </div>
+              {ap === null ? <p className="tw-caption">Nach dem Sichern der Presse ihre Pressformen zuordnen (CF01).</p> : darf('ressourcen.betriebsmittel.sehen') ? <Pressformen presse={ap.nummer} anlegen={darf('ressourcen.betriebsmittel.anlegen')} /> : null}
+              <p className="tw-caption">Zeiten je Werkstoff und Dicke: <a className="tw-link" href={hrefFor({ page: 'presszeiten' })}>Presszeiten (OP4P)</a></p>
             </Card> : null}
 
             <Card title="Energiebedarf" id="card-energie"

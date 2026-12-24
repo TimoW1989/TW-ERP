@@ -78,7 +78,7 @@ public sealed class RessourcenHostTests(OhneDatenbankFactory factory) : IClassFi
         Assert.Equal(HttpStatusCode.OK, antwort.StatusCode);
         var stamm = await Json(antwort);
 
-        Assert.Equal(["Werkzeug", "Vorrichtung", "Form", "Prüfmittel", "Sonstiges"], stamm.GetProperty("arten").EnumerateArray().Select(a => a.GetProperty("text").GetString()));
+        Assert.Equal(["Werkzeug", "Vorrichtung", "Form", "Pressform", "Prüfmittel", "Sonstiges"], stamm.GetProperty("arten").EnumerateArray().Select(a => a.GetProperty("text").GetString()));
         Assert.Contains(stamm.GetProperty("eigentum").EnumerateArray(), e => e.GetProperty("text").GetString() == "Kundeneigentum");
         Assert.Contains(stamm.GetProperty("standmengeneinheiten").EnumerateArray(), e => e.GetProperty("kennung").GetString() == "STK");
         Assert.DoesNotContain(stamm.GetProperty("standmengeneinheiten").EnumerateArray(), e => e.GetProperty("kennung").GetString() == "KW");
@@ -118,6 +118,9 @@ public sealed class RessourcenHostTests(OhneDatenbankFactory factory) : IClassFi
     [InlineData("GET", "/api/ressourcen/energiepreise")]
     [InlineData("POST", "/api/ressourcen/energiepreise")]
     [InlineData("GET", "/api/ressourcen/arbeitsplaetze/0193f000-0000-7000-8000-000000000001/energie")]
+    [InlineData("GET", "/api/ressourcen/presszeiten")]
+    [InlineData("GET", "/api/ressourcen/presszeiten/auskunft")]
+    [InlineData("POST", "/api/ressourcen/presszeiten")]
     public async Task Gespeicherte_Daten_ohne_Datenbank_liefern_503_mit_ProblemDetails(string methode, string pfad)
     {
         using var anfrage = new HttpRequestMessage(new HttpMethod(methode), U(pfad));

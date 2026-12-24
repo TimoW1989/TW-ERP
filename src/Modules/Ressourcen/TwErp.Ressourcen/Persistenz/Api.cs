@@ -67,7 +67,10 @@ public sealed record ArbeitsplatzEingabe(
     int? SaegeTeilMinMm = null,
     int? SaegeSchnittstufen = null,
     int? SaegePlattenmasseKg = null,
-    decimal? HobelSpanMm = null);
+    decimal? HobelSpanMm = null,
+    int? PressEtagen = null,
+    decimal? PressDickeVonMm = null,
+    decimal? PressDickeBisMm = null);
 
 /// <summary>Energiebedarf einer Energieart: Leistungen in <c>Einheit</c> (<c>W</c> oder <c>KW</c>); Betrieb leer = Anschlussleistung, Bereitschaft leer = 0.</summary>
 public sealed record EnergiebedarfAngabe(string? Energieart, string? Einheit, decimal? Anschlussleistung, decimal? LeistungBetrieb, decimal? LeistungBereitschaft);
@@ -120,7 +123,10 @@ public sealed record ArbeitsplatzAusgabe(
     int? SaegeTeilMinMm,
     int? SaegeSchnittstufen,
     int? SaegePlattenmasseKg,
-    decimal? HobelSpanMm);
+    decimal? HobelSpanMm,
+    int? PressEtagen,
+    decimal? PressDickeVonMm,
+    decimal? PressDickeBisMm);
 
 /// <summary>Kosten einer Energieart je Stunde mit Rechenweg und Preisstand (null = kein Preis am Stichtag).</summary>
 public sealed record EnergiekostenzeileAusgabe(string Energieart, DateOnly? Preisstand, decimal BetriebEuroJeStunde, decimal BereitschaftEuroJeStunde, string Rechenweg);
@@ -148,7 +154,9 @@ public sealed record BetriebsmittelEingabe(
     decimal? AnschaffungswertEuro = null,
     string? Bemerkung = null,
     int Version = 0,
-    string? Partner = null);
+    string? Partner = null,
+    int? FormatLaengeMm = null,
+    int? FormatBreiteMm = null);
 
 /// <param name="Partner">Partnernummer des Eigentümers; null, solange er nur als Text dasteht.</param>
 /// <param name="Frist">Fristzustand heute: Keine, InOrdnung, BaldFaellig, Ueberfaellig.</param>
@@ -177,7 +185,9 @@ public sealed record BetriebsmittelAusgabe(
     string? Bemerkung,
     int Version,
     DateTimeOffset GeaendertAm,
-    string? Partner = null);
+    string? Partner = null,
+    int? FormatLaengeMm = null,
+    int? FormatBreiteMm = null);
 
 public sealed record EnergiepreisEingabe(string? Energieart, DateOnly? GueltigAb, decimal? EnergiepreisEuro, decimal? Preismenge = 1m, string? Preiseinheit = "KWH", int Version = 0);
 

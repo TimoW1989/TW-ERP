@@ -116,6 +116,7 @@ internal static class ArbeitsplatzEndpunkte
         }
         // Im eigenen Modul: zugeordnete Betriebsmittel (Zuordnung lösen oder sperren statt löschen).
         verwendet.AddRange(await db.Betriebsmittel.Where(b => b.ArbeitsplatzNummer == a.Nummer).OrderBy(b => b.Nummer).Select(b => "Betriebsmittel " + b.Nummer).ToListAsync(ct));
+        verwendet.AddRange((await db.Presszeiten.Where(z => z.Presse == a.Nummer).Select(z => z.Werkstoff).Distinct().Order().ToListAsync(ct)).Select(w => $"Presszeiten {w} (OP4P)"));
         if (verwendet.Count > 0)
         {
             return Antworten.InVerwendung(Was, $"Arbeitsplatz {a.Nummer} wird noch verwendet ({string.Join(", ", verwendet.Take(10))}{(verwendet.Count > 10 ? " …" : "")}); sperren statt löschen.");
@@ -185,6 +186,9 @@ internal static class ArbeitsplatzEndpunkte
         a.SaegeSchnittstufen = e.SaegeSchnittstufen;
         a.SaegePlattenmasseKg = e.SaegePlattenmasseKg;
         a.HobelSpanMm = e.HobelSpanMm;
+        a.PressEtagen = e.PressEtagen;
+        a.PressDickeVonMm = e.PressDickeVonMm;
+        a.PressDickeBisMm = e.PressDickeBisMm;
         a.VerteilzeitProzent = e.VerteilzeitProzent;
         a.GrundruestzeitMin = e.GrundruestzeitMin;
         a.RuestzeitJeWerkzeugMin = e.RuestzeitJeWerkzeugMin;
@@ -215,7 +219,8 @@ internal static class ArbeitsplatzEndpunkte
         var fehler = ArbeitsplatzRegeln.Pruefe(new Arbeitsplatzwerte(e.Nummer, e.Bezeichnung, e.Kostenstelle?.Trim(), e.MaschinenstundensatzEuro, e.LohnstundensatzEuro, e.Plaetze, e.NutzungsgradProzent, e.DrehzahlMax, e.AntriebsleistungKw, e.WerkzeugwechselS,
             e.VerteilzeitProzent, e.GrundruestzeitMin, e.RuestzeitJeWerkzeugMin, e.WerkstueckwechselS, e.NebenzeitJeSchnittS, e.Kalibrierfaktor,
             e.VorschubMaxMmMin, e.VerfahrwegXMm, e.VerfahrwegYMm, e.VerfahrwegZMm, e.VakuumLaengeMm, e.VakuumBreiteMm,
-            e.SaegeSchnittlaengeMm, e.SaegeSchnitthoeheMm, e.SaegeAnschlagMm, e.SaegeTeilMinMm, e.SaegeSchnittstufen, e.SaegePlattenmasseKg, e.HobelSpanMm));
+            e.SaegeSchnittlaengeMm, e.SaegeSchnitthoeheMm, e.SaegeAnschlagMm, e.SaegeTeilMinMm, e.SaegeSchnittstufen, e.SaegePlattenmasseKg, e.HobelSpanMm,
+            e.PressEtagen, e.PressDickeVonMm, e.PressDickeBisMm));
         foreach (var (feld, meldung) in Energierechnung.Pruefe(e.Energiebedarf))
         {
             fehler[feld] = meldung;
@@ -277,7 +282,8 @@ internal static class ArbeitsplatzEndpunkte
                 [.. a.Energiebedarf.Select(Energierechnung.ZuAngabe)], a.EnergieGetrennt,
                 Technologiezuordnung.Wirksam(a.Technologien, g.Technologie), string.IsNullOrEmpty(a.Technologien),
                 a.VorschubMaxMmMin, a.VerfahrwegXMm, a.VerfahrwegYMm, a.VerfahrwegZMm, a.VakuumLaengeMm, a.VakuumBreiteMm,
-                a.SaegeSchnittlaengeMm, a.SaegeSchnitthoeheMm, a.SaegeAnschlagMm, a.SaegeTeilMinMm, a.SaegeSchnittstufen, a.SaegePlattenmasseKg, a.HobelSpanMm);
+                a.SaegeSchnittlaengeMm, a.SaegeSchnitthoeheMm, a.SaegeAnschlagMm, a.SaegeTeilMinMm, a.SaegeSchnittstufen, a.SaegePlattenmasseKg, a.HobelSpanMm,
+                a.PressEtagen, a.PressDickeVonMm, a.PressDickeBisMm);
         }
     }
 }

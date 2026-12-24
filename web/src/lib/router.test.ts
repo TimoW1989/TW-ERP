@@ -345,6 +345,7 @@ describe('Betriebsmittel (CF01–CF03) und Energiepreise (OP4E)', () => {
     ['/nCF03', { page: 'betriebsmittelliste', nurAnzeigen: true }],
     ['CF03 BM-00006', { page: 'betriebsmittel', nummer: 'BM-00006', nurAnzeigen: true }],
     ['/nOP4E', { page: 'energiepreise' }],
+    ['OP4P', { page: 'presszeiten' }],
   ])('%s', (code, route) => {
     expect(routeForTcode(code)).toEqual(route)
   })
@@ -357,6 +358,7 @@ describe('Betriebsmittel (CF01–CF03) und Energiepreise (OP4E)', () => {
     { page: 'betriebsmittel-anlegen' },
     { page: 'betriebsmittel-anlegen', vorlage: 'BM-00001' },
     { page: 'energiepreise' },
+    { page: 'presszeiten' },
   ] as const)('hrefFor und parseHash: $page', (route) => {
     expect(parseHash(hrefFor(route))).toEqual(route)
   })
@@ -370,6 +372,8 @@ describe('Betriebsmittel (CF01–CF03) und Energiepreise (OP4E)', () => {
     expect(tcodeFuer({ page: 'betriebsmittelliste', nurAnzeigen: true })).toBe('CF03')
     expect(tcodeFuer({ page: 'betriebsmittel-anlegen', vorlage: '1' })).toBe('CF01')
     expect(tcodeFuer({ page: 'energiepreise' })).toBe('OP4E')
+    expect(berechtigungFuer({ page: 'presszeiten' })).toBe('ressourcen.arbeitsplatz.sehen')
+    expect(tcodeFuer({ page: 'presszeiten' })).toBe('OP4P')
     expect(parseHash('#/t/CF03/BM-00006')).toEqual({ page: 'betriebsmittel', nummer: 'BM-00006', nurAnzeigen: true })
   })
 })

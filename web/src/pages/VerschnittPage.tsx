@@ -10,8 +10,8 @@ import { formatDate, isoDate } from '../lib/datum'
 import { useHellDrucken } from '../lib/druckhell'
 import { feldwert, formatNumber, formatPercent } from '../lib/format'
 import {
-  anforderungAus, berechneVerschnitt, FUGENHERKUNFT, getPlatten, getVerschnittstamm, gueteText, hobeltext, jePlatteText, leereZeile, leeresFormat, leeresFormular, masstext, meldungenZuordnen,
-  naechsterSchluessel, type Formatformular, type Nutzung, type Plattenangebot, type Verschnittstamm, type Zeilenformular, type Zuschnittanforderung, type Zuschnittplan, type Zuschnittweg,
+  anforderungAus, berechneVerschnitt, formatAusPresse, FUGENHERKUNFT, getPlatten, getVerschnittstamm, gueteText, hobeltext, jePlatteText, leereZeile, leeresFormat, leeresFormular, masstext, meldungenZuordnen,
+  naechsterSchluessel, pressformatHinweise, pressformatText, type Formatformular, type Nutzung, type Plattenangebot, type Verschnittstamm, type Zeilenformular, type Zuschnittanforderung, type Zuschnittplan, type Zuschnittweg,
 } from '../lib/verschnitt'
 
 /** So lange nach der letzten Eingabe wird gerechnet. */
@@ -184,7 +184,14 @@ export function VerschnittPage({ absender }: { absender: string }) {
                 </div>
               ) : null}
               <button type="button" className="tw-btn" disabled={f.formate.length >= FORMATE_HOECHSTENS} onClick={() => setze({ formate: [...f.formate, leeresFormat(naechsterSchluessel(f.formate))] })}>Format hinzufügen</button>
+              {stamm && stamm.pressformate.length > 0 ? (
+                <Field id="vs-pressformat" label="Pressformat übernehmen" hint="aus den gepflegten Pressformen; steht danach in der Tabelle">
+                  <Auswahlliste id="vs-pressformat" placeholder="wählen" value="" disabled={f.formate.length >= FORMATE_HOECHSTENS} {...fieldAria('vs-pressformat', null, 'h')} eintraege={stamm.pressformate.map((p) => ({ wert: p.form, text: pressformatText(p) }))}
+                    onChange={(e) => { const p = stamm.pressformate.find((x) => x.form === e.target.value); if (p) setze({ formate: [...f.formate, formatAusPresse(naechsterSchluessel(f.formate), p)] }) }} />
+                </Field>
+              ) : null}
             </details>
+            {plan && stamm ? pressformatHinweise(f.formate, stamm.pressformate, plan.plattendickeMm).map((h) => <MessageStrip key={h} tone="warning" title="Zu diesem Format passt die Dicke nicht.">{h}</MessageStrip>) : null}
             </div>
           </Card>
         </form>

@@ -63,13 +63,15 @@ public sealed class RessourcenUmzugDatenbankTests(DatenbankFixture db) : IClassF
         drop table "{q}fertigungsplanung".eingang;
         drop table "{q}fertigungsplanung".betriebsmittel;
         drop table "{q}fertigungsplanung".energiepreis;
+        drop table "{q}fertigungsplanung".presszeit;
         alter table "{q}fertigungsplanung".arbeitsplatz drop column energiebedarf;
         alter table "{q}fertigungsplanung".arbeitsplatz drop column energie_getrennt;
         alter table "{q}fertigungsplanung".arbeitsplatz drop column technologien;
         alter table "{q}fertigungsplanung".arbeitsplatz drop column vorschub_max_mm_min, drop column verfahrweg_x_mm, drop column verfahrweg_y_mm, drop column verfahrweg_z_mm, drop column vakuum_laenge_mm, drop column vakuum_breite_mm;
         alter table "{q}fertigungsplanung".arbeitsplatz drop column saege_schnittlaenge_mm, drop column saege_schnitthoehe_mm, drop column saege_anschlag_mm, drop column saege_teil_min_mm, drop column saege_schnittstufen, drop column saege_plattenmasse_kg, drop column hobel_span_mm;
+        alter table "{q}fertigungsplanung".arbeitsplatz drop column press_etagen, drop column press_dicke_von_mm, drop column press_dicke_bis_mm;
         alter table "{q}fertigungsplanung".arbeitsplatzgruppe drop column technologie;
-        delete from "{q}fertigungsplanung".__ef_migrations_history where "MigrationId" like '%_Ereignisbuch' or "MigrationId" like '%_Umbenennung' or "MigrationId" like '%_BetriebsmittelEnergie' or "MigrationId" like '%_EnergieGetrennt' or "MigrationId" like '%_Technologien' or "MigrationId" like '%_Arbeitsraum' or "MigrationId" like '%_Partnerzuordnung' or "MigrationId" like '%_SaegeHobel';
+        delete from "{q}fertigungsplanung".__ef_migrations_history where "MigrationId" like '%_Ereignisbuch' or "MigrationId" like '%_Umbenennung' or "MigrationId" like '%_BetriebsmittelEnergie' or "MigrationId" like '%_EnergieGetrennt' or "MigrationId" like '%_Technologien' or "MigrationId" like '%_Arbeitsraum' or "MigrationId" like '%_Partnerzuordnung' or "MigrationId" like '%_SaegeHobel' or "MigrationId" like '%_Pressen';
         update "{q}fertigungsplanung".aenderung set aenderungen = replace(aenderungen::text, '"ressourcen.', '"fertigungsplanung.')::jsonb;
         update "{q}benutzer".rolle_berechtigung set schluessel = replace(schluessel, 'ressourcen.', 'fertigungsplanung.') where schluessel like 'ressourcen.%';
         insert into "{q}benutzer".rolle (id, name, beschreibung, mitgeliefert, version) values ('0f0e0d0c-0b0a-4908-8706-050403020100', 'Planer (eigene Rolle)', 'aus v2026.12.1', false, 0);
@@ -122,9 +124,9 @@ public sealed class RessourcenUmzugDatenbankTests(DatenbankFixture db) : IClassF
             Assert.Equal(new Migrationsergebnis(0, false), await dienste.MigrierenAsync(markeSetzen: false));
         }
 
-        // Schema samt Daten, Historie (4 alte + Ereignisbuch + Umbenennung + BetriebsmittelEnergie + EnergieGetrennt + Technologien + Arbeitsraum + Partnerzuordnung + SaegeHobel) und Protokoll umgezogen.
+        // Schema samt Daten, Historie (4 alte + Ereignisbuch + Umbenennung + BetriebsmittelEnergie + EnergieGetrennt + Technologien + Arbeitsraum + Partnerzuordnung + SaegeHobel + Pressen) und Protokoll umgezogen.
         Assert.Equal(0, await Zaehle(q, "select count(*) from pg_namespace where nspname = '{q}fertigungsplanung'"));
-        Assert.Equal(12, await Zaehle(q, """select count(*) from "{q}ressourcen".__ef_migrations_history"""));
+        Assert.Equal(13, await Zaehle(q, """select count(*) from "{q}ressourcen".__ef_migrations_history"""));
         Assert.Equal(2, await Zaehle(q, "select count(*) from information_schema.tables where table_schema = '{q}ressourcen' and table_name in ('ausgang', 'eingang')"));
         Assert.Equal(plaetze, await Zaehle(q, """select count(*) from "{q}ressourcen".arbeitsplatz"""));
         Assert.Equal(eintraege, await Zaehle(q, """select count(*) from "{q}ressourcen".aenderung"""));

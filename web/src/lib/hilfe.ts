@@ -444,7 +444,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     wozu: 'Stundensätze, Schichten, Maschinendaten und Energiebedarf eines Arbeitsplatzes pflegen.',
     schritte: ['Die Nummer eintragen und „Weiter“, oder „Liste anzeigen“.', 'Die Karte mit den gesuchten Angaben ändern.', 'Sichern. Neue Kalkulationen rechnen mit dem neuen Satz.', '„Sperren“, wenn die Maschine wegfällt.'],
     tasten: [SICHERN, ZUR_LISTE],
-    verwandt: ['CR01', 'OP4A', 'OP4E', 'CM01'],
+    verwandt: ['CR01', 'OP4A', 'OP4E', 'OP4P', 'CM01'],
     suche: ['Stundensatz ändern', 'Maschinenstundensatz', 'Maschine sperren', 'Lohnsatz'],
   },
   SCAL: {
@@ -474,6 +474,13 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     schritte: ['Energieart, Preis und Beginn der Gültigkeit eintragen.', '„Sichern“.', 'Am Arbeitsplatz (CR02) steht, was die Maschine verbraucht.'],
     verwandt: ['CR02', 'CR01'],
     suche: ['Strompreis', 'Gaspreis', 'Energiekosten', 'Kilowattstunde'],
+  },
+  OP4P: {
+    titel: 'Presszeiten',
+    wozu: 'Nachsehen, welche Presse eine Platte pressen kann, und feste Zeiten je Werkstoff und Dicke pflegen.',
+    schritte: ['Oben Werkstoff, Fertigdicke und Format eintragen, dann „Pressen prüfen“. Bei jeder ungeeigneten Presse steht der Grund.', 'Unten die Zeiten je Bereich der Rohdicke eintragen und sichern. Bereiche dürfen sich nicht überschneiden.', 'Fehlt für eine Dicke eine Zeit, nennt die Seite die Lücke.'],
+    verwandt: ['CR02', 'CF01', 'KA31', 'OMB2'],
+    suche: ['Presse', 'Zykluszeit', 'Heizen', 'Kühlen', 'Rohdicke', 'Etagen', 'pressen'],
   },
   CF01: {
     titel: 'Betriebsmittel anlegen',
@@ -556,7 +563,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   SCC4: {
     titel: 'Mandanten',
     wozu: 'Getrennte Datenbestände verwalten, z. B. eine Firma und einen Demo-Bestand zum Üben.',
-    schritte: ['Unter „Mandant anlegen“ Nummer und Namen eintragen.', 'Danach Benutzern den Mandanten zuordnen (SU01).', '„Umbenennen“ oder „Sperren“ stehen an der Zeile.', 'Im Demo-Mandanten: „Lagerplatten anlegen“ unter „Testdaten ergänzen“ füllt den Artikelstamm mit üblichen Platten.'],
+    schritte: ['Unter „Mandant anlegen“ Nummer und Namen eintragen.', 'Danach Benutzern den Mandanten zuordnen (SU01).', '„Umbenennen“ oder „Sperren“ stehen an der Zeile.', 'Im Demo-Mandanten: „Testdaten ergänzen“ legt übliche Lagerplatten oder Beispielpressen mit Pressformen und Zeiten an.'],
     verwandt: ['SU01', 'OX02'],
     suche: ['zweite Firma', 'Demo', 'Testdaten', 'Firma anlegen', 'Testartikel'],
   },

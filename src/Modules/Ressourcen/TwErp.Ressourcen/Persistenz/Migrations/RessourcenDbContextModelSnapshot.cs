@@ -285,6 +285,20 @@ namespace TwErp.Ressourcen.Persistenz.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("plaetze");
 
+                    b.Property<decimal?>("PressDickeBisMm")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)")
+                        .HasColumnName("press_dicke_bis_mm");
+
+                    b.Property<decimal?>("PressDickeVonMm")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)")
+                        .HasColumnName("press_dicke_von_mm");
+
+                    b.Property<int?>("PressEtagen")
+                        .HasColumnType("integer")
+                        .HasColumnName("press_etagen");
+
                     b.Property<decimal?>("RuestzeitJeWerkzeugMin")
                         .HasPrecision(5, 1)
                         .HasColumnType("numeric(5,1)")
@@ -482,6 +496,14 @@ namespace TwErp.Ressourcen.Persistenz.Migrations
                         .HasColumnType("date")
                         .HasColumnName("faellig_am");
 
+                    b.Property<int?>("FormatBreiteMm")
+                        .HasColumnType("integer")
+                        .HasColumnName("format_breite_mm");
+
+                    b.Property<int?>("FormatLaengeMm")
+                        .HasColumnType("integer")
+                        .HasColumnName("format_laenge_mm");
+
                     b.Property<DateTimeOffset>("GeaendertAm")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("geaendert_am");
@@ -673,6 +695,98 @@ namespace TwErp.Ressourcen.Persistenz.Migrations
                         .HasDatabaseName("ix_kalendertag_mandant_nummer_datum");
 
                     b.ToTable("kalendertag", "ressourcen");
+                });
+
+            modelBuilder.Entity("TwErp.Ressourcen.Persistenz.PresszeitEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Bemerkung")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("bemerkung");
+
+                    b.Property<decimal>("DickeBisMm")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)")
+                        .HasColumnName("dicke_bis_mm");
+
+                    b.Property<decimal>("DickeVonMm")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)")
+                        .HasColumnName("dicke_von_mm");
+
+                    b.Property<decimal>("EntnahmeMin")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)")
+                        .HasColumnName("entnahme_min");
+
+                    b.Property<DateTimeOffset>("ErstelltAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("erstellt_am");
+
+                    b.Property<DateTimeOffset>("GeaendertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geaendert_am");
+
+                    b.Property<decimal>("HaltenMin")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)")
+                        .HasColumnName("halten_min");
+
+                    b.Property<decimal>("HeizenMin")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)")
+                        .HasColumnName("heizen_min");
+
+                    b.Property<decimal>("KuehlenMin")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)")
+                        .HasColumnName("kuehlen_min");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Presse")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("presse");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<decimal>("VorbereitungMin")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)")
+                        .HasColumnName("vorbereitung_min");
+
+                    b.Property<string>("Werkstoff")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("werkstoff");
+
+                    b.HasKey("Id")
+                        .HasName("pk_presszeit");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_presszeit_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "Werkstoff", "Presse", "DickeVonMm")
+                        .IsUnique()
+                        .HasDatabaseName("ix_presszeit_mandant_nummer_werkstoff_presse_dicke_von_mm");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("MandantNummer", "Werkstoff", "Presse", "DickeVonMm"), false);
+
+                    b.ToTable("presszeit", "ressourcen");
                 });
 
             modelBuilder.Entity("TwErp.Ressourcen.Persistenz.SchichtmodellEintrag", b =>

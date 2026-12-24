@@ -255,6 +255,7 @@ public sealed partial class SicherheitHostTests(OhneDatenbankFactory factory) : 
             ("/api/ressourcen/schichtmodelle", HttpStatusCode.Forbidden),
             ("/api/ressourcen/betriebsmittel/stamm", HttpStatusCode.OK),
             ("/api/ressourcen/energiepreise", HttpStatusCode.Forbidden),
+            ("/api/ressourcen/presszeiten", HttpStatusCode.ServiceUnavailable),
             ("/api/kalkulation/beispiel", HttpStatusCode.Forbidden),
             ("/api/kalkulation/detail/stamm", HttpStatusCode.Forbidden),
             ("/api/system/benutzer", HttpStatusCode.Forbidden),

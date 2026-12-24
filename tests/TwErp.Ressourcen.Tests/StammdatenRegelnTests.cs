@@ -110,6 +110,11 @@ public class ArbeitsplatzRegelnTests
         { Gueltig with { SaegePlattenmasseKg = 0 }, "saegePlattenmasseKg", "Die schwerste Platte muss zwischen 1 und 50.000 kg liegen (oder leer bleiben)." },
         { Gueltig with { SaegeSchnittstufen = 6 }, "saegeSchnittstufen", "Die Schnittstufen müssen zwischen 1 und 5 liegen (oder leer bleiben)." },
         { Gueltig with { HobelSpanMm = 1.25m }, "hobelSpanMm", "Der größte Span je Durchgang muss zwischen 0,1 und 20 mm liegen (eine Nachkommastelle) oder leer bleiben." },
+        { Gueltig with { PressEtagen = 0 }, "pressEtagen", "Die Etagen müssen zwischen 1 und 50 liegen (oder leer bleiben)." },
+        { Gueltig with { PressDickeVonMm = 10m }, "pressDickeBisMm", "Zum Dickenbereich gehören beide Werte, von und bis." },
+        { Gueltig with { PressDickeBisMm = 100m }, "pressDickeVonMm", "Zum Dickenbereich gehören beide Werte, von und bis." },
+        { Gueltig with { PressDickeVonMm = 100.1m, PressDickeBisMm = 100m }, "pressDickeBisMm", "Die dickste Rohplatte darf nicht dünner sein als die dünnste." },
+        { Gueltig with { PressDickeVonMm = 10m, PressDickeBisMm = 100.05m }, "pressDickeBisMm", "Die dickste Rohplatte muss zwischen 0,1 und 1.000 mm liegen (eine Nachkommastelle) oder leer bleiben." },
         { Gueltig with { DrehzahlMax = 0 }, "drehzahlMax", "Die Höchstdrehzahl muss zwischen 1 und 100.000 1/min liegen (oder leer bleiben)." },
         { Gueltig with { DrehzahlMax = 100_001 }, "drehzahlMax", "Die Höchstdrehzahl muss zwischen 1 und 100.000 1/min liegen (oder leer bleiben)." },
         { Gueltig with { AntriebsleistungKw = 0m }, "antriebsleistungKw", "Die Antriebsleistung muss größer 0 und höchstens 10.000 kW sein (eine Nachkommastelle) oder leer bleiben." },
@@ -145,6 +150,7 @@ public class ArbeitsplatzRegelnTests
     public void Maschinendaten_sind_optional_und_mit_Grenzwerten_gueltig()
     {
         Assert.Empty(ArbeitsplatzRegeln.Pruefe(Gueltig with { SaegeSchnittlaengeMm = 4300, SaegeSchnitthoeheMm = 120, SaegeAnschlagMm = 4300, SaegeTeilMinMm = 30, SaegeSchnittstufen = 3, SaegePlattenmasseKg = 800, HobelSpanMm = 1.0m }));
+        Assert.Empty(ArbeitsplatzRegeln.Pruefe(Gueltig with { PressEtagen = 50, PressDickeVonMm = 0.1m, PressDickeBisMm = 1_000m }));
         Assert.Empty(ArbeitsplatzRegeln.Pruefe(Gueltig with { DrehzahlMax = 4000, AntriebsleistungKw = 15.5m, WerkzeugwechselS = 0m }));
         Assert.Empty(ArbeitsplatzRegeln.Pruefe(Gueltig with { DrehzahlMax = 100_000, AntriebsleistungKw = 10_000m, WerkzeugwechselS = 600m }));
         Assert.Empty(ArbeitsplatzRegeln.Pruefe(Gueltig with { VorschubMaxMmMin = 1, VerfahrwegXMm = 1, VerfahrwegYMm = 1, VerfahrwegZMm = 1, VakuumLaengeMm = 1, VakuumBreiteMm = 1 }));

@@ -29,6 +29,7 @@ public static class RessourcenFeldrechte
 /// <param name="Arbeitsraum">Größter Vorschub, Verfahrwege und Vakuumplatte (Fräsen, Bohren); null = nichts davon gepflegt.</param>
 /// <param name="Saege">Grenzen der Plattensäge; null = nichts davon gepflegt.</param>
 /// <param name="HobelSpanMm">Größter Span je Durchgang und Seite beim Hobeln in mm.</param>
+/// <param name="Presse">Angaben der Plattenpresse; null = nichts davon gepflegt.</param>
 public sealed record ArbeitsplatzInfo(
     string Nummer,
     string Bezeichnung,
@@ -45,7 +46,8 @@ public sealed record ArbeitsplatzInfo(
     IReadOnlyList<string>? Technologien = null,
     Arbeitsraumdaten? Arbeitsraum = null,
     Saegedaten? Saege = null,
-    decimal? HobelSpanMm = null);
+    decimal? HobelSpanMm = null,
+    Pressdaten? Presse = null);
 
 /// <summary>Arbeitsraum einer Fräs- oder Bohrmaschine; jeder Wert darf fehlen und wird dann nicht geprüft.</summary>
 /// <param name="VorschubMaxMmMin">Größte Vorschubgeschwindigkeit in mm/min.</param>
@@ -73,6 +75,12 @@ public sealed record Saegedaten(
     int? TeilMinMm,
     int? Schnittstufen,
     int? PlattenmasseKg);
+
+/// <summary>Angaben einer Plattenpresse; jeder Wert darf fehlen. Das Format trägt die Pressform (<see cref="BetriebsmittelInfo"/>).</summary>
+/// <param name="Etagen">Platten je Presszyklus, eine Form je Etage.</param>
+/// <param name="DickeVonMm">Dünnste Rohplatte in mm, einschließlich.</param>
+/// <param name="DickeBisMm">Dickste Rohplatte in mm, einschließlich.</param>
+public sealed record Pressdaten(int? Etagen, decimal? DickeVonMm, decimal? DickeBisMm);
 
 /// <summary>Zeitvorgaben eines Arbeitsplatzes für die Detailkalkulation; jeder Wert darf fehlen.</summary>
 /// <param name="VerteilzeitProzent">Verteilzeitzuschlag zv in %.</param>

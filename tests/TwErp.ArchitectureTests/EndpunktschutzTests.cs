@@ -220,7 +220,7 @@ public class BerechtigungskatalogTests
             "ressourcen.arbeitsplatz.sehen", "ressourcen.arbeitsplatz.anlegen", "ressourcen.arbeitsplatz.aendern",
             "ressourcen.arbeitsplatz.loeschen", "ressourcen.saetze.sehen", "ressourcen.stammdaten.sehen",
             "ressourcen.stammdaten.aendern", "ressourcen.kalender.sehen", "ressourcen.kalender.aendern",
-            "ressourcen.betriebsmittel.sehen", "ressourcen.betriebsmittel.anlegen", "ressourcen.betriebsmittel.aendern", "ressourcen.betriebsmittel.loeschen",
+            "ressourcen.betriebsmittel.sehen", "ressourcen.betriebsmittel.anlegen", "ressourcen.betriebsmittel.aendern", "ressourcen.betriebsmittel.loeschen", "ressourcen.presszeit.aendern",
             "material.werkstoff.sehen", "material.werkstoff.anlegen", "material.werkstoff.aendern", "material.werkstoff.loeschen",
             "material.artikel.sehen", "material.artikel.anlegen", "material.artikel.aendern", "material.artikel.loeschen", "material.index.freigeben",
             "material.vorartikel.anlegen", "material.artikel.freigeben", "material.artikel.archivieren", "material.dublette.pruefen",

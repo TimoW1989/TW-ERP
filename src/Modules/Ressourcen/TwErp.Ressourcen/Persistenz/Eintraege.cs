@@ -136,6 +136,14 @@ internal sealed class ArbeitsplatzEintrag : IMandantEigen, IVersioniert
     /// <summary>Hobel: größter Span je Durchgang und Seite in mm.</summary>
     public decimal? HobelSpanMm { get; set; }
 
+    /// <summary>Plattenpresse: Platten je Presszyklus.</summary>
+    public int? PressEtagen { get; set; }
+
+    /// <summary>Dünnste und dickste Rohplatte in mm, beide einschließlich.</summary>
+    public decimal? PressDickeVonMm { get; set; }
+
+    public decimal? PressDickeBisMm { get; set; }
+
     /// <summary>Vorgaben für die Detailkalkulation (leer = Standard): Verteilzeitzuschlag zv in %.</summary>
     public decimal? VerteilzeitProzent { get; set; }
 
@@ -233,6 +241,11 @@ internal sealed class BetriebsmittelEintrag : IMandantEigen, IVersioniert, IPart
     /// <summary>Zugeordneter Arbeitsplatz (Nummer im selben Schema, nach dem Anlegen unveränderlich).</summary>
     public string? ArbeitsplatzNummer { get; set; }
 
+    /// <summary>Nur Pressform: Innenmaß in mm.</summary>
+    public int? FormatLaengeMm { get; set; }
+
+    public int? FormatBreiteMm { get; set; }
+
     public string? Standort { get; set; }
 
     /// <summary>Nächste Prüfung bzw. Wartung.</summary>
@@ -272,6 +285,43 @@ internal sealed class EnergiepreisEintrag : IMandantEigen, IVersioniert
     public decimal Preismenge { get; set; } = 1m;
 
     public string Preiseinheit { get; set; } = "KWH";
+
+    public DateTimeOffset ErstelltAm { get; set; }
+
+    public DateTimeOffset GeaendertAm { get; set; }
+
+    public int Version { get; set; }
+}
+
+/// <summary>Tabelle <c>ressourcen.presszeit</c>: feste Zeiten eines Presszyklus je Werkstoff und Rohdicke, für eine oder für alle Pressen.</summary>
+[Protokolliert("Presszeit", Schluessel = nameof(Werkstoff))]
+internal sealed class PresszeitEintrag : IMandantEigen, IVersioniert
+{
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    /// <summary>Werkstoffnummer aus dem Modul Material (fachlicher Schlüssel, kein Fremdschlüssel).</summary>
+    public string Werkstoff { get; set; } = "";
+
+    /// <summary>Arbeitsplatznummer; null = alle Pressen.</summary>
+    public string? Presse { get; set; }
+
+    public decimal DickeVonMm { get; set; }
+
+    public decimal DickeBisMm { get; set; }
+
+    public decimal VorbereitungMin { get; set; }
+
+    public decimal HeizenMin { get; set; }
+
+    public decimal HaltenMin { get; set; }
+
+    public decimal KuehlenMin { get; set; }
+
+    public decimal EntnahmeMin { get; set; }
+
+    public string? Bemerkung { get; set; }
 
     public DateTimeOffset ErstelltAm { get; set; }
 

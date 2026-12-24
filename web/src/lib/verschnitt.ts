@@ -5,8 +5,10 @@ import type { Zuschnittvorgaben } from './zuschnittvorgaben'
 
 export type Nutzung = 'Zuschnitt' | 'Fertigteil'
 
+/** Format einer verfügbaren Pressform; der Dickenbereich der Presse gilt für die Plattendicke und fehlt, solange er nicht gepflegt ist. */
+export interface Pressformat { form: string; bezeichnung: string; laengeMm: number; breiteMm: number; presse: string; dickeVonMm: number | null; dickeBisMm: number | null }
 export interface Saege { nummer: string; bezeichnung: string; gepflegt: boolean }
-export interface Verschnittstamm { vorgaben: Zuschnittvorgaben; werkstoffe: { nummer: string; bezeichnung: string }[]; saegen: Saege[] }
+export interface Verschnittstamm { vorgaben: Zuschnittvorgaben; werkstoffe: { nummer: string; bezeichnung: string }[]; saegen: Saege[]; pressformate: Pressformat[] }
 export interface Plattenangebot { artikel: string; bezeichnung: string; sorte: string | null; farbe: string | null; oberflaeche: string | null; dickeMm: number; laengeMm: number; breiteMm: number }
 
 export interface Planteil { nr: number; kennung: string; x: number; y: number; laenge: number; breite: number; gedreht: boolean }
@@ -55,6 +57,18 @@ export interface Verschnittformular {
 export const naechsterSchluessel = (zeilen: readonly { key: number }[]) => Math.max(0, ...zeilen.map((z) => z.key)) + 1
 export const leereZeile = (key: number, drehen = true): Zeilenformular => ({ key, laenge: '', breite: '', menge: '', teile: '', drehen })
 export const leeresFormat = (key: number): Formatformular => ({ key, laenge: '', breite: '', rand: '', anzahl: '' })
+/** Zeile „Eigene Formate“ aus einer Pressform. */
+export const formatAusPresse = (key: number, p: Pressformat): Formatformular => ({ ...leeresFormat(key), laenge: feldwert(p.laengeMm), breite: feldwert(p.breiteMm) })
+export const pressformatText = (p: Pressformat) => `${masstext(p.laengeMm, p.breiteMm)} mm · ${p.presse}${p.dickeVonMm === null || p.dickeBisMm === null ? '' : `, ${feldwert(p.dickeVonMm)} bis ${feldwert(p.dickeBisMm)} mm dick`}`
+
+/** Formate, die nur auf Pressen passen, die diese Plattendicke nicht können: „12250 × 2080 mm: Die Presse … geht nur von 10 bis 100 mm.“ */
+export function pressformatHinweise(formate: readonly Formatformular[], pressformate: readonly Pressformat[], plattendicke: number): string[] {
+  return [...new Set(formate.flatMap((f) => {
+    const pressen = pressformate.filter((p) => p.laengeMm === parseNumber(f.laenge) && p.breiteMm === parseNumber(f.breite))
+    const geht = (p: Pressformat) => p.dickeVonMm === null || p.dickeBisMm === null || (p.dickeVonMm <= plattendicke && plattendicke <= p.dickeBisMm)
+    return pressen.some(geht) ? [] : pressen.map((p) => `${masstext(p.laengeMm, p.breiteMm)} mm: ${p.presse} presst ${feldwert(p.dickeVonMm)} bis ${feldwert(p.dickeBisMm)} mm, dieser Plan braucht ${feldwert(plattendicke)} mm.`)
+  }))]
+}
 export const leeresFormular = (): Verschnittformular => ({
   nutzung: 'Zuschnitt', werkstoff: '', sorte: '', farbe: '', dicke: '', hobeln: false, plattendicke: '', fuge: '', saege: '', aufmass: '', abstand: '', zeilen: [leereZeile(1)], formate: [],
 })
