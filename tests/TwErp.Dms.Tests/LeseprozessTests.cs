@@ -242,12 +242,20 @@ public sealed class LeseprozessTests : IDisposable
     [LeseprozessFact]
     public async Task Nach_der_Frist_ist_der_Leseprozess_beendet()
     {
+        // Dieselbe Seite so oft, bis das Lesen auf diesem Rechner deutlich länger dauert als die Frist.
+        var seiten = 1;
         var datei = Riesig.Value;
-        var (ganz, ohneFrist, _) = await BisProzessendeAsync(datei, sekunden: 120);
-        var (abbruch, mitFrist, frist) = await BisProzessendeAsync(datei, sekunden: 1);
+        var (ganz, ohneFrist, _) = await BisProzessendeAsync(datei, sekunden: 120, seiten);
+        while (ganz == Leseabbruch.Keiner && ohneFrist < TimeSpan.FromSeconds(3) && seiten < 64)
+        {
+            seiten *= 2;
+            datei = MitSeiten(Riesig.Value, seiten);
+            (ganz, ohneFrist, _) = await BisProzessendeAsync(datei, sekunden: 120, seiten);
+        }
+        var (abbruch, mitFrist, frist) = await BisProzessendeAsync(datei, sekunden: 1, seiten);
 
         Assert.Equal((Leseabbruch.Keiner, Leseabbruch.ZuLange), (ganz, abbruch));
-        Assert.True(ohneFrist > TimeSpan.FromSeconds(2), $"Die Datei ist zu schnell gelesen, um die Frist zu prüfen: {ohneFrist}");
+        Assert.True(ohneFrist >= TimeSpan.FromSeconds(3), $"Auch {seiten} Seiten sind zu schnell gelesen, um die Frist zu prüfen: {ohneFrist}");
         // Erlaubt ist ein Bruchteil der Lesezeit über die Frist hinaus. Die Rechenzeitgrenze des Betriebssystems ist nur das Netz darunter und griffe erst nach der doppelten Frist.
         // Gezählt ab dem Augenblick, in dem eine gleiche Uhr daneben abläuft: Unter Volllast kommt jeder Zeitgeber zu spät, das ist nicht der Leseprozess.
         var ueberzogen = mitFrist - frist!.Value;
@@ -258,9 +266,9 @@ public sealed class LeseprozessTests : IDisposable
     /// Dauer vom Aufruf bis zum Ende des Leseprozesses und Ablauf einer gleich langen Uhr daneben. Das Ende meldet der Prozess selbst an einen eigenen
     /// Thread; die Prozessliste abzufragen dauert auf einem beschäftigten Rechner lange und zählte sonst mit.
     /// </summary>
-    private static async Task<(Leseabbruch Abbruch, TimeSpan Dauer, TimeSpan? Frist)> BisProzessendeAsync(byte[] datei, int sekunden)
+    private static async Task<(Leseabbruch Abbruch, TimeSpan Dauer, TimeSpan? Frist)> BisProzessendeAsync(byte[] datei, int sekunden, int seiten)
     {
-        using var prozess = Neu(sekunden);
+        using var prozess = Neu(sekunden, seiten: seiten);
         var uhr = System.Diagnostics.Stopwatch.StartNew();
         TimeSpan? abgelaufen = null;
         var ende = TimeSpan.Zero;
@@ -326,8 +334,7 @@ public sealed class LeseprozessTests : IDisposable
         return Testblatt.Pdf(Encoding.ASCII.GetBytes("842 0 0 595 0 0 cm /X Do"), ressourcen: "/XObject << /X 6 0 R >>",
             objekte: Testblatt.Strom("/Type /XObject /Subtype /Image /Width 60000 /Height 60000 /ColorSpace /DeviceRGB /BitsPerComponent 8", z =>
             {
-                // Auf den schnellsten Rechnern waren 30 000 Zeilen in weniger als der doppelten Frist gelesen.
-                for (var i = 0; i < 50_000; i++)
+                for (var i = 0; i < 30_000; i++)
                 {
                     z.Write(zeile);
                 }
@@ -351,10 +358,13 @@ public sealed class LeseprozessTests : IDisposable
         Assert.True(gross.Dokument is null || gross.Dokument.Seiten.All(s => s.Woerter.Count == 0));
 
         // Dieselbe Seite tausendmal; gelesen werden höchstens die erlaubten.
-        var viele = Encoding.Latin1.GetString(Testblatt.Zeichnung().Pdf()).Replace("/Kids [3 0 R] /Count 1", $"/Kids [{string.Join(' ', Enumerable.Repeat("3 0 R", 1000))}] /Count 1000", StringComparison.Ordinal);
-        var lesung = await _prozess.LesenAsync(Encoding.Latin1.GetBytes(viele), "pdf", Erkennungsart.Auto);
+        var lesung = await _prozess.LesenAsync(MitSeiten(Testblatt.Zeichnung().Pdf(), 1000), "pdf", Erkennungsart.Auto);
         Assert.True(lesung.Dokument is null || lesung.Dokument.Seiten.Count <= 5);
     }
+
+    /// <summary>Dieselbe Datei, ihre einzige Seite mehrfach.</summary>
+    private static byte[] MitSeiten(byte[] pdf, int anzahl) => Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(pdf).Replace(
+        "/Kids [3 0 R] /Count 1", $"/Kids [{string.Join(' ', Enumerable.Repeat("3 0 R", anzahl))}] /Count {anzahl}", StringComparison.Ordinal));
 
     /// <summary>Endet in begrenzter Zeit mit einem Abbruch oder Befund, der Host bleibt klein und liest danach weiter.</summary>
     private static async Task HaeltStand(byte[] datei, int megabyte = 1024, int sekunden = 20)

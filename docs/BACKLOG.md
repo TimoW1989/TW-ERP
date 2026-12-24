@@ -328,7 +328,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    16. ~~**Welle 9**~~ (umgesetzt 24.12., Release v2026.12.26): KA31 mit Besäumrand, Klemmrand und Lagerplatten aus der Pressplatte; vollständige Druckansichten; Korrekturen aus den Testrunden von Vertrieb und AV.
        Offenes steht unter „Aus der Nutzung“.
    17. ~~**Welle 10**~~ (umgesetzt 24.12., Release v2026.12.28, nur Korrekturen): Verschnittplan an der Säge, Funde der Testrunde im Vertrieb. Offenes steht unter „Aus der Nutzung“.
-   18. ~~**Welle 11**~~ (umgesetzt 24.12., Release v2026.12.29, nur Korrekturen): Kostensicht, Sitzungen, Maße gegen Rohteil und Material, Suche, Preislisten aus CSV. Offenes steht unter „Aus der Nutzung“.
+   18. ~~**Welle 11**~~ (umgesetzt 24.12., Release v2026.12.30, nur Korrekturen): Kostensicht, Sitzungen, Maße gegen Rohteil und Material, Suche, Preislisten aus CSV. Offenes steht unter „Aus der Nutzung“.
    19. **Welle 12:** zuerst Angebot kopieren und die offenen Positionen eines Angebots in ein neues übernehmen; dann eine freie Kalkulation (ohne Anfrage) direkt ins Angebot. Danach `angebot` 4 (Komfort) mit `partner`
        Paket 4 (Kundenblatt); Freigabe vereinbarter Preise (VK19, [Preise](konzepte/preise.md) 12a); Teile direkt in der Baugruppe anlegen, wenn `kalkulation` ohnehin offen ist, sonst früher als eigenes kleines Paket.
    20. Danach Ausbau `vorgang` → `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` →
@@ -939,7 +939,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
-- 2026-12-24 Welle 11: Release v2026.12.29, nur Korrekturen. Für Anwender:
+- 2026-12-24 Welle 11: Release v2026.12.30, nur Korrekturen (v2026.12.29 ist nicht als Paket erschienen: Ein Test hing noch vom Tempo des Baurechners ab). Für Anwender:
   - **Bitte prüfen (Administrator):** Haben Sie eigene Rollen angelegt, die Kalkulationen ansehen und frei rechnen, aber keine Kosten sehen? Zum freien Rechnen brauchen sie jetzt das Recht „Kalkulationsdetails sehen“
     (in PFCG: „Sätze, Zuschläge, Gewinn und Kosten sehen“). Die mitgelieferten Rollen sind nicht betroffen.
   - **Kosten bleiben verborgen:** Wer keine Kosten sehen darf, sieht Preise nur noch auf Cent gerundet und nur zu gesicherten Kalkulationen. Andere Mengen gehen weiter, vom Zehntel der kleinsten bis zum Zehnfachen der
