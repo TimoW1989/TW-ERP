@@ -19,6 +19,7 @@ import {
   type MatZeile,
   type Rohteilvorschlag,
 } from '../../lib/materialFormular'
+import { werkstoffeZu } from '../../lib/material'
 import { hrefFor } from '../../lib/router'
 import { feldInZeile, fokussiere, zeilenrichtung } from '../../lib/tabellentasten'
 import { Auswahlliste, type Auswahltreffer } from '../Auswahlliste'
@@ -26,6 +27,8 @@ import { Card } from '../Card'
 import { MessageStrip } from '../MessageStrip'
 
 const SPALTEN = [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Werkstoff', gedaempft: true }]
+/** So lange sucht die Seite nach dem Verlassen des Felds noch den Artikel, bevor es „gibt es nicht“ heißt. */
+const MELDEPAUSE_MS = 600
 const NEBENFELDER = ['mass2', 'mass3', 'endstaerke', 'dichte', 'kg'] as const
 
 /**
@@ -104,6 +107,21 @@ export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, ro
     knopf.current?.focus()
   }
   const sucheMaterial = useMaterialsuche(werkstoffe)
+  /** Eingabe, mit der das Feld verlassen wurde; die Meldung wartet, bis die Seite den Artikel gesucht hat. */
+  const [verlassen, setVerlassen] = useState<Readonly<Record<number, string>>>({})
+  /** Feld verlassen: Ein eindeutiger Kurzname („C45“) wird zum Werkstoff. Erst hier, sonst würde beim Tippen aus „C45“ auf dem Weg zu „C45E“ schon die Nummer. */
+  const ordneZu = (z: MatZeile) => {
+    if (z.quelle !== null || !z.material.trim()) return
+    const [w, zweiter] = werkstoffeZu(werkstoffe, z.material)
+    if (w && !zweiter) aendere(z.key, (x) => (x.quelle === null && x.material === z.material ? ausWerkstoff(x, w) : x))
+    else window.setTimeout(() => setVerlassen((x) => ({ ...x, [z.key]: z.material })), MELDEPAUSE_MS)
+  }
+  const unbekannt = (z: MatZeile): string | undefined => {
+    if (nurLesen || z.quelle !== null || !z.material.trim() || verlassen[z.key] !== z.material) return undefined
+    const mehrere = werkstoffeZu(werkstoffe, z.material)
+    return mehrere.length > 1 ? `„${z.material.trim()}“ passt zu mehreren Werkstoffen (${mehrere.map((w) => w.nummer).join(', ')}): einen davon wählen.`
+      : `„${z.material.trim()}“ ist weder Artikel noch Werkstoff: aus der Liste wählen oder das Feld leeren.`
+  }
 
   const onTaste = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.defaultPrevented || nurLesen) return
@@ -190,6 +208,8 @@ export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, ro
                   onOffen={(o) => setOffen((x) => ({ ...x, [z.key]: o }))}
                   fehler={(f) => (feldfehler[`mat-${z.key}-${f}`] ? true : undefined)}
                   onMaterial={(t) => onMaterial(z.key, t)}
+                  onVerlassen={() => ordneZu(z)}
+                  unbekannt={unbekannt(z)}
                   aendere={(f) => aendere(z.key, f)}
                   onRohmass={!nurLesen && onRohmass && planbar?.(z) ? () => onRohmass(z.key) : undefined}
                   losmenge={losmenge}
@@ -223,8 +243,11 @@ function useMaterialsuche(werkstoffe: Materialauswahl['werkstoffe']) {
   const [suche] = useState(() => async (text: string, signal: AbortSignal): Promise<Auswahltreffer> => {
     const teile = (await getTeile(text, signal)).filter((t) => !t.zeichnungsteil).slice(0, 20)
     const worte = text.toLowerCase().split(/\s+/).filter(Boolean)
-    const passend = stoffe.current.filter((w) => worte.every((x) => `${w.nummer} ${w.bezeichnung}`.toLowerCase().includes(x)))
-    return { eintraege: [...teile.map((t) => ({ wert: t.nummer, text: t.nummer, gruppe: 'Artikel', zellen: [t.nummer, t.bezeichnung, t.werkstoffbezeichnung ?? '–'] })), ...passend.map((w) => ({ wert: w.nummer, text: w.nummer, gruppe: 'Werkstoff', zellen: [w.nummer, w.bezeichnung, `${formatNumber(w.dichteGcm3)} g/cm³`] }))], treffer: teile.length + passend.length }
+    // Wer genau den Werkstoff nennt („C45“), meint ihn und nicht den ersten Artikel daraus: Er steht vorn und wird mit Enter oder Tab übernommen.
+    const genau = werkstoffeZu(stoffe.current, text)
+    const passend = stoffe.current.filter((w) => !genau.includes(w) && worte.every((x) => `${w.nummer} ${w.bezeichnung} ${w.kurzname ?? ''}`.toLowerCase().includes(x)))
+    const eintrag = (w: Materialauswahl['werkstoffe'][number]) => ({ wert: w.nummer, text: w.nummer, gruppe: 'Werkstoff', zellen: [w.nummer, w.bezeichnung, `${formatNumber(w.dichteGcm3)} g/cm³`] })
+    return { eintraege: [...genau.map(eintrag), ...teile.map((t) => ({ wert: t.nummer, text: t.nummer, gruppe: 'Artikel', zellen: [t.nummer, t.bezeichnung, t.werkstoffbezeichnung ?? '–'] })), ...passend.map(eintrag)], treffer: genau.length + teile.length + passend.length }
   })
   return suche
 }
@@ -233,7 +256,7 @@ function useMaterialsuche(werkstoffe: Materialauswahl['werkstoffe']) {
 const preisquelle = (z: MatZeile) =>
   [z.nachweis || (z.herkunft === 'Richtpreis' ? `Richtpreis${z.stand ? ` vom ${formatDate(z.stand)}` : ''}` : z.preis ? 'Materialpreis' : ''), z.stichtag ? `Stichtag ${formatDate(z.stichtag)}` : ''].filter(Boolean).join(', ') || null
 
-function Zeile({ z, nr, formen, bedarf: b, heute, details, nurLesen, spalten, offen, onOffen, fehler, sucheMaterial, onMaterial, aendere, onRohmass, losmenge, onEntfernen }: {
+function Zeile({ z, nr, formen, bedarf: b, heute, details, nurLesen, spalten, offen, onOffen, fehler, sucheMaterial, onMaterial, onVerlassen, unbekannt, aendere, onRohmass, losmenge, onEntfernen }: {
   z: MatZeile
   nr: number
   formen: Materialauswahl['formen']
@@ -247,6 +270,9 @@ function Zeile({ z, nr, formen, bedarf: b, heute, details, nurLesen, spalten, of
   fehler: (feld: string) => true | undefined
   sucheMaterial: (s: string, signal: AbortSignal) => Promise<Auswahltreffer>
   onMaterial: (nummer: string) => void
+  onVerlassen: () => void
+  /** Warum die Eingabe zu nichts gehört. */
+  unbekannt?: string
   aendere: (f: (z: MatZeile) => MatZeile) => void
   onRohmass?: () => void
   losmenge: number | null
@@ -265,9 +291,9 @@ function Zeile({ z, nr, formen, bedarf: b, heute, details, nurLesen, spalten, of
   return (
     <>
       <tr data-zeile={z.key} className="tw-row-main">
-        <td>
+        <td onBlur={onVerlassen}>
           <Auswahlliste zelle freitext className="tw-auswahl-mono" data-spalte="material" aria-label={`Artikel oder Werkstoff, Material ${nr}`} placeholder="Suche" keineTreffer="Weder Artikel noch Werkstoff gefunden." maxLength={40}
-            value={z.material} onChange={(e) => onMaterial(e.target.value)} spalten={SPALTEN} lade={sucheMaterial} aria-invalid={fehler('material')} />
+            value={z.material} onChange={(e) => onMaterial(e.target.value)} spalten={SPALTEN} lade={sucheMaterial} aria-invalid={fehler('material') ?? (unbekannt ? true : undefined)} aria-describedby={unbekannt ? `mat-${z.key}-unbekannt` : undefined} />
         </td>
         <td>
           <span className="tw-wachsend" data-text={z.bezeichnung}>
@@ -300,6 +326,7 @@ function Zeile({ z, nr, formen, bedarf: b, heute, details, nurLesen, spalten, of
       </tr>
       <tr data-zeile={z.key} className="tw-row-sub">
         <td colSpan={spalten}>
+          {unbekannt ? <p id={`mat-${z.key}-unbekannt`} role="status" className="tw-msg tw-msg-error tw-cell-wrap">{unbekannt}</p> : null}
           <p className="tw-caption tw-cell-wrap" aria-label={`Bedarf, Material ${nr}`}>
             {[
               zuschnitt && z.form ? `${formen.find((f) => f.form === z.form)?.bezeichnung ?? z.form} ${massText(z)}` : null,

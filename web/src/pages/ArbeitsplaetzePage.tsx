@@ -8,17 +8,18 @@ import { formatHours } from '../lib/datum'
 import { formatNumber } from '../lib/format'
 import { useDarf } from '../lib/berechtigungen'
 import { hrefFor, type Route } from '../lib/router'
+import { useSuchvorgabe } from '../lib/listen'
 import { sucher } from '../lib/suche'
 import { technologieText } from '../lib/technologie'
 
-/** Suche (lib/suche) über Nummer und Bezeichnung, Filter nach Gruppe; gesperrte optional ausblenden. */
+/** Suche (lib/suche) über Nummer, Bezeichnung und Gruppe, Filter nach Gruppe; gesperrte optional ausblenden. */
 export function filterArbeitsplaetze(liste: readonly Arbeitsplatz[], suche: string, gruppeId: string, gesperrteAnzeigen = true): Arbeitsplatz[] {
   const trifft = sucher(suche)
   return liste.filter(
     (a) =>
       (gesperrteAnzeigen || !a.gesperrt) &&
       (!gruppeId || a.gruppeId === gruppeId) &&
-      trifft(a.nummer, a.bezeichnung),
+      trifft(a.nummer, a.bezeichnung, a.gruppeBezeichnung),
   )
 }
 
@@ -29,7 +30,7 @@ export function ArbeitsplaetzePage({ onOpen }: { onOpen: (r: Route) => void }) {
   const [liste, setListe] = useState<Arbeitsplatz[] | null>(null)
   const [technologien, setTechnologien] = useState<Technologie[]>([])
   const [fehler, setFehler] = useState<string | null>(null)
-  const [suche, setSuche] = useState('')
+  const [suche, setSuche] = useSuchvorgabe()
   const [gruppe, setGruppe] = useState('')
   const [gesperrteAnzeigen, setGesperrteAnzeigen] = useState(false)
 

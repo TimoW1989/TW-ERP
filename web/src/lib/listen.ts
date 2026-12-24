@@ -97,6 +97,17 @@ export interface Listenstand<S> {
 
 export const letzteSeite = (l: Pick<Listenseite<unknown>, 'treffer' | 'groesse'>): number => Math.max(1, Math.ceil(l.treffer / l.groesse))
 
+/** Suchtext einer Liste, die ganz geladen ist: Ein Link mit `?suche=` (Kopffeld) gibt ihn vor, auch wenn die Liste schon offen ist. */
+export function useSuchvorgabe(): [string, (suche: string) => void] {
+  const [suche, setSuche] = useState(() => suchteil(window.location.hash))
+  useEffect(() => {
+    const onHash = () => setSuche(suchteil(window.location.hash))
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+  return [suche, setSuche]
+}
+
 const suchteil = (url: string) => new URLSearchParams(url.split('?')[1] ?? '').get('suche') ?? ''
 
 /**

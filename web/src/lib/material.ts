@@ -74,7 +74,7 @@ export const getWerkstoffStamm = (signal?: AbortSignal) => get<WerkstoffStamm>(`
  * Werkstoff zu einer Eingabe am Artikel, wie der Server beim Sichern: zuerst die Nummer, sonst Nummer, Werkstoffnummer,
  * Bezeichnung oder Kurzname in Vergleichsform („c45“ → 1.0503). Gesperrte zählen nur ohne freien Treffer; mehrere = mehrdeutig.
  */
-export function werkstoffeZu(liste: readonly Werkstoff[], eingabe: string): Werkstoff[] {
+export function werkstoffeZu<W extends { nummer: string; bezeichnung: string; kurzname?: string | null; werkstoffnummer?: string | null; gesperrt?: boolean }>(liste: readonly W[], eingabe: string): W[] {
   const genau = liste.filter((w) => w.nummer === eingabe.trim())
   if (genau.length > 0) return genau
   const s = normalisiere(eingabe)

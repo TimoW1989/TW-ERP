@@ -197,6 +197,20 @@ public sealed class LeitungDatenbankTests(DatenbankFixture db) : IClassFixture<D
     }
 
     [DatenbankFact]
+    public async Task Nummer_findet_Arbeitsplatz_und_Betriebsmittel_nur_mit_Leserecht()
+    {
+        using var admin = db.Client();
+        var form = (await Get(admin, "/api/ressourcen/betriebsmittel")).AsArray()[0]!["nummer"]!.ToString();
+        Assert.Equal("Arbeitsplatz → CR02 2101", await Treffer(admin, "2101"));
+        Assert.Equal($"Betriebsmittel → CF02 {form}", await Treffer(admin, form.ToLowerInvariant()));
+        Assert.Equal("", await Treffer(admin, form[..^1]));
+
+        using var lesen = db.Factory.MitBerechtigungen("ressourcen.betriebsmittel.sehen");
+        Assert.Equal($"Betriebsmittel → CF03 {form}", await Treffer(lesen, form));
+        Assert.Equal("", await Treffer(lesen, "2101"));
+    }
+
+    [DatenbankFact]
     public async Task Gleiche_Nummer_in_zwei_Bereichen_liefert_beide_und_bleibt_im_Mandanten()
     {
         await db.MandantAnlegenAsync("953");

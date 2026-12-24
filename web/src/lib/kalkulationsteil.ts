@@ -64,7 +64,7 @@ export interface Teilauswahl {
   sorte?: string | null
   farbe?: string | null
 }
-export interface Werkstoffauswahl { nummer: string; bezeichnung: string; dichteGcm3: number; zerspanungsgruppe: string | null; /** Dafür gibt es den Verschnittplan (KA31). */ kunststoff?: boolean }
+export interface Werkstoffauswahl { nummer: string; bezeichnung: string; kurzname?: string | null; dichteGcm3: number; zerspanungsgruppe: string | null; /** Dafür gibt es den Verschnittplan (KA31). */ kunststoff?: boolean }
 export type Massfeld = 'mass1' | 'mass2' | 'mass3' | 'laenge' | 'breite'
 export interface Zuschnittform { form: string; bezeichnung: string; masse: { feld: Massfeld; bezeichnung: string }[] }
 export interface Materialauswahl { werkstoffe: Werkstoffauswahl[]; formen: Zuschnittform[] }

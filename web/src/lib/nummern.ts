@@ -15,5 +15,20 @@ const SUCHEN: readonly { text: string; route: Route }[] = [{ text: 'Partner', ro
 export const suchwege = (eingabe: string, darf: (recht: string) => boolean): { text: string; href: string }[] =>
   !eingabe || eingabe.startsWith('/') ? [] : SUCHEN.flatMap(({ text, route }) => { const recht = berechtigungFuer(route); return recht === null || darf(recht) ? [{ text, href: listenUrl(hrefFor(route), { suche: eingabe }) }] : [] })
 
+const PFLEGE: readonly { wort: RegExp; ziele: readonly { text: string; route: Route; suche?: string }[] }[] = [
+  { wort: /^(press)?form(en)?$|^pressformate?$/, ziele: [{ text: 'Pressformen (CF02)', route: { page: 'betriebsmittelliste' }, suche: 'Pressform' }] },
+  { wort: /^(platten)?s(ä|ae)gen?$|^schnittl(ä|ae)nge$/, ziele: [{ text: 'Sägen (CR01)', route: { page: 'arbeitsplaetze' }, suche: 'säge' }] },
+  { wort: /^klemmr(and|änder)$|^klemmma(ß|ss)$|^spanner$/, ziele: [{ text: 'an der Säge (CR01)', route: { page: 'arbeitsplaetze' }, suche: 'säge' }, { text: 'Vorgabe (OMB2)', route: { page: 'zuschnittvorgaben' } }] },
+  { wort: /^(platten)?pressen?$/, ziele: [{ text: 'Pressen (CR01)', route: { page: 'arbeitsplaetze' }, suche: 'presse' }, { text: 'Presszeiten (OP4P)', route: { page: 'presszeiten' } }] },
+  { wort: /^(bes(ä|ae)um|press)rand$|^bes(ä|ae)umen$/, ziele: [{ text: 'an der Pressform (CF02)', route: { page: 'betriebsmittelliste' }, suche: 'Pressform' }, { text: 'Vorgabe (OMB2)', route: { page: 'zuschnittvorgaben' } }] },
+  { wort: /^(schnitt)?fuge$/, ziele: [{ text: 'Zuschnittvorgaben (OMB2)', route: { page: 'zuschnittvorgaben' } }] },
+]
+/** Wer einen Begriff aus dem Betrieb ins Kopffeld tippt („Klemmrand“), will ihn pflegen: die Seiten dazu, soweit der Benutzer sie öffnen darf. */
+export const pflegewege = (eingabe: string, darf: (recht: string) => boolean): { text: string; href: string }[] =>
+  (PFLEGE.find((p) => p.wort.test(eingabe.trim().toLowerCase()))?.ziele ?? []).flatMap(({ text, route, suche }) => {
+    const recht = berechtigungFuer(route)
+    return recht === null || darf(recht) ? [{ text, href: listenUrl(hrefFor(route), { suche }) }] : []
+  })
+
 export const nichtGefunden = (eingabe: string): string =>
   eingabe ? `„${eingabe}“ gibt es nicht, weder als Transaktion noch als Nummer.` : 'Bitte ein Kürzel wie KA21 oder eine Nummer eingeben.'

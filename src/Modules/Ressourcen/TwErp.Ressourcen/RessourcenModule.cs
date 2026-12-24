@@ -69,6 +69,7 @@ public sealed class RessourcenModule : IModule
         services.AddScoped<IEnergieAuskunft, EnergieAuskunft>();
         services.AddScoped<INummernkreisBestand, BetriebsmittelNummernbestand>();
         services.AddScoped<IObjektbezugAufloeser, Objektaufloeser>();
+        services.AddScoped<INummernsuche, Ressourcennummernsuche>();
         services.AddScoped<IAufgabenquelle, Pruefaufgaben>();
         services.AddScoped<IPartnerbezug, Partnerbezug>();
         services.AddScoped<IWerkstoffverwendung, Presszeitverwendung>();

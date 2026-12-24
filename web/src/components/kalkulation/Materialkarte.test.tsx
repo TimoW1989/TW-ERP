@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useState } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Materialpreis } from '../../lib/api'
 import { leereMatZeile, type MatZeile } from '../../lib/materialFormular'
 import { Materialkarte } from './Materialkarte'
+
+vi.mock('../../lib/kalkulationsteil', async (echt) => ({ ...(await echt<object>()), getTeile: () => Promise.resolve([]) }))
 
 afterEach(cleanup)
 
@@ -26,5 +29,36 @@ describe('Materialkarte', () => {
     zeige({ folgt: null, beigestellt: true })
     zeige({ folgt: null }, false)
     expect(screen.queryByText(/genauere Materialpreis/)).toBeNull()
+  })
+})
+
+describe('Kurzname eines Werkstoffs', () => {
+  const stoff = (nummer: string, bezeichnung: string, kurzname: string | null = null) => ({ nummer, bezeichnung, kurzname, dichteGcm3: 7.85, zerspanungsgruppe: 'P2' })
+  function Probe() {
+    const [zeilen, setZeilen] = useState<MatZeile[]>(() => [leereMatZeile()])
+    return <Materialkarte zeilen={zeilen} aendern={setZeilen} onMaterial={(key, t) => setZeilen((alle) => alle.map((z) => (z.key === key ? { ...z, material: t, quelle: null } : z)))}
+      auswahl={{ werkstoffe: [stoff('1.0503', 'C45', 'Vergütungsstahl'), stoff('1.0038', 'S235JR'), stoff('A', 'Doppelt'), stoff('B', 'Doppelt')], formen: [] }}
+      bedarf={[]} rohteil={null} onRohteil={() => undefined} feldfehler={{}} details nurLesen={false} preise={{}} materialpreise={false} />
+  }
+  const tippe = (text: string) => {
+    render(<Probe />)
+    const feld = screen.getByRole<HTMLInputElement>('combobox', { name: 'Artikel oder Werkstoff, Material 1' })
+    fireEvent.change(feld, { target: { value: text } })
+    expect(feld.value).toBe(text)
+    fireEvent.keyDown(feld, { key: 'Tab' })
+    fireEvent.blur(feld)
+    return feld
+  }
+  it.each([['C45', '1.0503'], ['c45', '1.0503'], ['S235JR', '1.0038']])('%s mit Tab wird %s', (text, nummer) => {
+    expect(tippe(text).value).toBe(nummer)
+    expect(screen.getByDisplayValue(nummer === '1.0503' ? 'C45' : 'S235JR')).toBeTruthy()
+  })
+  it('meldet am Feld, was es nicht gibt oder was mehrdeutig ist', async () => {
+    const feld = tippe('C99')
+    await waitFor(() => expect(screen.getByText('„C99“ ist weder Artikel noch Werkstoff: aus der Liste wählen oder das Feld leeren.')).toBeTruthy(), { timeout: 2000 })
+    expect(feld.getAttribute('aria-invalid')).toBe('true')
+    cleanup()
+    tippe('Doppelt')
+    await waitFor(() => expect(screen.getByText(/passt zu mehreren Werkstoffen \(A, B\)/)).toBeTruthy(), { timeout: 2000 })
   })
 })

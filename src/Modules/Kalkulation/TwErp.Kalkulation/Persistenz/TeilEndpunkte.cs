@@ -30,7 +30,7 @@ public sealed record Teilauswahl(
 
 /// <summary>Werkstoff zur Auswahl mit Dichte; den Preis liefert <c>/materialpreise</c> zur ganzen Position.</summary>
 /// <param name="Kunststoff">Nur dafür gibt es den Verschnittplan (KA31).</param>
-public sealed record Werkstoffauswahl(string Nummer, string Bezeichnung, decimal DichteGcm3, string? Zerspanungsgruppe, bool Kunststoff);
+public sealed record Werkstoffauswahl(string Nummer, string Bezeichnung, decimal DichteGcm3, string? Zerspanungsgruppe, bool Kunststoff, string? Kurzname = null);
 
 /// <summary>Frage nach den heutigen Preisen von Materialpositionen, wie sie im Formular stehen.</summary>
 /// <param name="EigeneEinheit">Den Preis in der Einheit, in der er gepflegt ist: beim Wählen des Materials.</param>
@@ -91,7 +91,7 @@ internal static class TeilEndpunkte
     {
         var werkstoffe = dienste.GetService<IWerkstoffAuskunft>() is { } auskunft ? (await auskunft.AlleAsync(ct)).Where(w => !w.Gesperrt).ToList() : [];
         return Results.Ok(new Materialauswahl(
-            [.. werkstoffe.Select(w => new Werkstoffauswahl(w.Nummer, w.Bezeichnung, w.DichteGcm3, w.Zerspanungsgruppe, w.Art == VerschnittEndpunkte.Kunststoff))],
+            [.. werkstoffe.Select(w => new Werkstoffauswahl(w.Nummer, w.Bezeichnung, w.DichteGcm3, w.Zerspanungsgruppe, w.Art == VerschnittEndpunkte.Kunststoff, w.Kurzname))],
             dienste.GetService<IHalbzeugrechner>()?.Formen ?? []));
     }
 

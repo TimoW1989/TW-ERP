@@ -6,7 +6,7 @@ import { umgebungsanzeige } from './lib/umgebung'
 import { abmelden, beiSitzungsaenderung, darf, mandantWechseln, sitzungGeaendert } from './lib/benutzer'
 import { BerechtigungenProvider } from './lib/berechtigungen'
 import { useStartfokus } from './lib/fokus'
-import { nichtGefunden, suchwege, sucheNummer, type Nummerntreffer } from './lib/nummern'
+import { nichtGefunden, pflegewege, suchwege, sucheNummer, type Nummerntreffer } from './lib/nummern'
 import { berechtigungFuer, hrefFor, routeForTcode, tcodeFuer, type Route } from './lib/router'
 import { verwirfRueckfrage } from './lib/rueckfrage'
 import { schliesseSeitenmeldung, seiteGewechselt, useSeitenmeldung } from './lib/seitenmeldung'
@@ -292,7 +292,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
               <input
                 className="tw-shell-input tw-shell-tcode"
                 aria-label="Transaktionscode"
-                title="Kürzel wie KA21 oder MM02, die Nummer eines Belegs oder Artikels, /n für die Startseite; dann Enter"
+                title="Kürzel wie KA21 oder MM02, die Nummer eines Belegs, Artikels, Arbeitsplatzes oder Betriebsmittels, /n für die Startseite; dann Enter"
                 placeholder="/n …"
                 value={tcode}
                 spellCheck={false}
@@ -323,6 +323,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
           {tcodeError}
           {ich && ohneTreffer !== null ? (
             <>
+              {pflegewege(ohneTreffer, (recht) => darf(ich, recht)).map((w, i) => <span key={w.text}>{i === 0 ? ' Pflegen: ' : ', '}<a className="tw-link" href={w.href} onClick={() => { setTcodeError(null); setTcode('') }}>{w.text}</a></span>)}
               {suchwege(ohneTreffer, (recht) => darf(ich, recht)).map((w, i) => <span key={w.text}>{i === 0 ? ' Suchen in: ' : ', '}<a className="tw-link" href={w.href} onClick={() => { setTcodeError(null); setTcode('') }}>{w.text}</a></span>)}
               {' '}<button type="button" className="tw-link" onClick={() => setHilfe(true)}>Hilfe (F1)</button>
             </>

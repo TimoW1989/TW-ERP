@@ -262,7 +262,7 @@ export function filterBetriebsmittel(liste: readonly Betriebsmittel[], suche: st
     (b) =>
       (!art || b.art === art) &&
       (!eigentum || b.eigentum === eigentum) &&
-      trifft(b.nummer, b.bezeichnung, b.kunde, b.kundenkennzeichnung, b.arbeitsplatz, b.arbeitsplatzBezeichnung, b.standort),
+      trifft(b.nummer, b.bezeichnung, b.art, b.kunde, b.kundenkennzeichnung, b.arbeitsplatz, b.arbeitsplatzBezeichnung, b.standort),
   )
 }
 

@@ -148,7 +148,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
       '„Übernehmen“ ersetzt Rohmaß und Verschnitt in der Kalkulation; „Ins Angebot“ legt ein neues Angebot an.',
     ],
     verwandt: ['OMB2', 'KA01', 'VA22', 'VK33', 'CR02'],
-    suche: ['Verschnitt', 'Zuschnitt optimieren', 'Schachteln', 'Platte aufteilen', 'Rohmaß', 'wie viele Stück aus einer Platte', 'Schnittplan', 'Pressplatte', 'Spanner', 'Klemmrand', 'Lagerplatten mitfertigen', 'Besäumen'],
+    suche: ['Verschnitt', 'Zuschnitt optimieren', 'Schachteln', 'Platte aufteilen', 'Rohmaß', 'wie viele Stück aus einer Platte', 'Schnittplan', 'Pressplatte', 'Lagerplatten mitfertigen', 'Besäumen'],
   },
   KS01: {
     titel: 'Kalkulationsschema anlegen',
@@ -445,7 +445,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     schritte: ['Die Nummer eintragen und „Weiter“, oder „Liste anzeigen“.', 'Die Karte mit den gesuchten Angaben ändern.', 'Sichern. Neue Kalkulationen rechnen mit dem neuen Satz.', '„Sperren“, wenn die Maschine wegfällt.'],
     tasten: [SICHERN, ZUR_LISTE],
     verwandt: ['CR01', 'OP4A', 'OP4E', 'OP4P', 'CM01'],
-    suche: ['Stundensatz ändern', 'Maschinenstundensatz', 'Maschine sperren', 'Lohnsatz'],
+    suche: ['Stundensatz ändern', 'Maschinenstundensatz', 'Maschine sperren', 'Lohnsatz', 'Säge', 'Klemmrand', 'Spanner', 'Schnittlänge', 'Presse'],
   },
   SCAL: {
     titel: 'Betriebskalender',
@@ -496,7 +496,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     schritte: ['Das Betriebsmittel suchen und öffnen.', 'Nach einer Prüfung die nächste Fälligkeit eintragen.', 'Sichern. Die Aufgabe dazu erledigt sich damit.'],
     tasten: [SICHERN, ZUR_LISTE],
     verwandt: ['CF03', 'CF01', 'SBWP'],
-    suche: ['Prüfung eintragen', 'Kalibrierung', 'Werkzeug verlagert', 'Prüffrist'],
+    suche: ['Prüfung eintragen', 'Kalibrierung', 'Werkzeug verlagert', 'Prüffrist', 'Pressform', 'Pressformat', 'Besäumrand'],
   },
   CF03: {
     titel: 'Betriebsmittel anzeigen',

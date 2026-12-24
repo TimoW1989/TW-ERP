@@ -35,6 +35,7 @@ describe('Suche in Alltagssprache', () => {
   it.each([
     ['Angebot schreiben', 'VA21'], ['Preis für Platte', 'VK33'], ['neuer Kunde', 'BP01'], ['Passwort vergessen', 'SU01'], ['was ist zu tun', 'SBWP'], ['Maschine', 'CR01'],
     ['ka21', 'KA21'], ['Wie schreibe ich ein Angebot?', 'VA21'], ['Feiertag', 'SCAL'], ['Strompreis', 'OP4E'], ['Zeugnis suchen', 'MSC3'],
+    ['Pressform', 'CF02'], ['Säge', 'CR02'], ['Klemmrand', 'CR02'], ['Presse', 'CR02'],
   ])('%s', (eingabe, code) => {
     expect(finde(eingabe)[0]).toBe(code)
   })

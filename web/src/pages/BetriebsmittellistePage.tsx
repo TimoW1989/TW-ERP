@@ -13,6 +13,7 @@ import {
   type Betriebsmittelstamm,
 } from '../lib/betriebsmittel'
 import { formatDate } from '../lib/datum'
+import { useSuchvorgabe } from '../lib/listen'
 import { hrefFor, type Route } from '../lib/router'
 
 /** Frist als Badge: überfällig negativ, bald fällig Warnung, sonst Text. */
@@ -37,7 +38,7 @@ export function BetriebsmittellistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?:
   const [liste, setListe] = useState<Betriebsmittel[] | null>(null)
   const [stamm, setStamm] = useState<Betriebsmittelstamm | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
-  const [suche, setSuche] = useState('')
+  const [suche, setSuche] = useSuchvorgabe()
   const [art, setArt] = useState('')
   const [eigentum, setEigentum] = useState('')
 
