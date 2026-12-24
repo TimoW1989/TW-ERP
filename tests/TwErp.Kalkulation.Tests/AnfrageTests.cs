@@ -37,6 +37,23 @@ public class TabelleneinlesenTests
         Assert.Equal([2, 3], t.Quellzeilen);
     }
 
+    /// <summary>Eine Zeichnungsnummer darf wie ein Baustahl beginnen; die Bezeichnung steht hier davor.</summary>
+    [Theory]
+    [InlineData("E093YR00-1", false)]
+    [InlineData("S2351234", false)]
+    [InlineData("P100-12", false)]
+    [InlineData("E295", true)]
+    [InlineData("S235JR+N", true)]
+    [InlineData("S355J2G3", true)]
+    [InlineData("S355J2 (1.0577)", true)]
+    [InlineData("H340LAD", true)]
+    [InlineData("S690QL1", true)]
+    public void Baustahl_oder_Zeichnungsnummer(string text, bool werkstoff)
+    {
+        var t = Tabelleneinlesen.Lesen($"Buchse\t{text}\tA\t1,5 kg");
+        Assert.Equal(werkstoff ? Anfragespalte.Werkstoff : Anfragespalte.Zeichnungsnummer, t.Spalten[1].Feld);
+    }
+
     [Fact]
     public void Ohne_Ueberschriften_erkennt_der_Inhalt_die_Spalten()
     {

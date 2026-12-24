@@ -10,7 +10,8 @@ const ergebnistext = (r: Demozusatzergebnis) =>
 /** Zusätzliche Testdaten im Demomandanten (SCC4). Der Server bietet sie nur dort und nie in der Produktivumgebung an; ohne Angebot fehlt die Karte. */
 export function Demozusatz() {
   const [pakete, setPakete] = useState<Paket[]>([])
-  const [laeuft, setLaeuft] = useState(false)
+  /** Kennung des Pakets, das gerade angelegt wird. */
+  const [laeuft, setLaeuft] = useState<string | null>(null)
   const [meldung, setMeldung] = useState<{ tone: 'positive' | 'warning' | 'negative'; titel: string; text: string } | null>(null)
 
   useEffect(() => {
@@ -22,7 +23,7 @@ export function Demozusatz() {
   }, [])
 
   const anlegen = async (p: Paket) => {
-    setLaeuft(true)
+    setLaeuft(p.kennung)
     setMeldung(null)
     try {
       const r = await demozusatzAnlegen(p.kennung)
@@ -30,7 +31,7 @@ export function Demozusatz() {
     } catch (e) {
       setMeldung({ tone: 'negative', titel: `${p.bezeichnung} nicht angelegt.`, text: fehlertext(e) })
     } finally {
-      setLaeuft(false)
+      setLaeuft(null)
     }
   }
 
@@ -47,7 +48,7 @@ export function Demozusatz() {
             <tr key={p.kennung}>
               <td>{p.bezeichnung}</td>
               <td className="tw-cell-wrap">{p.beschreibung}</td>
-              <td className="tw-end"><button type="button" className="tw-btn" disabled={laeuft} onClick={() => void anlegen(p)}>{laeuft ? 'Wird angelegt …' : `${p.bezeichnung} anlegen`}</button></td>
+              <td className="tw-end"><button type="button" className="tw-btn" disabled={laeuft !== null} onClick={() => void anlegen(p)}>{laeuft === p.kennung ? 'Wird angelegt …' : `${p.bezeichnung} anlegen`}</button></td>
             </tr>
           ))}
         </tbody>

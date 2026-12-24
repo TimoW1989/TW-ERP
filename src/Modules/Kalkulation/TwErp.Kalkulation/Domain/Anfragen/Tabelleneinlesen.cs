@@ -320,7 +320,7 @@ public static partial class Tabelleneinlesen
     [GeneratedRegex(@"^([A-Za-z]{1,2}|0\d|\d|[A-Za-z]\d{1,2}|\?|-|–|offen|ohne)$", RegexOptions.CultureInvariant)]
     private static partial Regex Indexform();
 
-    [GeneratedRegex(@"^(\d\.\d{4}|[SEPLHJ]\d{3}[A-Z]?|C\d{2}|\d{0,2}[A-Z][a-z]?\w*(Cr|Mn|Mo|Ni)\w*|X\d+Cr\w*|EN[ -]?(AW|AC|GJL|GJS)|Al(Mg|Cu|Zn|Si)|St ?\d{2}|(PE|POM|PA|PP|PTFE|PEEK|PVC|PC|PMMA|PET|PVDF)\b|CuZn|CuSn|Ms\d{2}|V[24]A)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(\d\.\d{4}|[SEPLHJ]\d{3}[A-Z]{0,4}\d?([A-Z]\d?)?(?!\w|-\d)|C\d{2}|\d{0,2}[A-Z][a-z]?\w*(Cr|Mn|Mo|Ni)\w*|X\d+Cr\w*|EN[ -]?(AW|AC|GJL|GJS)|Al(Mg|Cu|Zn|Si)|St ?\d{2}|(PE|POM|PA|PP|PTFE|PEEK|PVC|PC|PMMA|PET|PVDF)\b|CuZn|CuSn|Ms\d{2}|V[24]A)", RegexOptions.CultureInvariant)]
     private static partial Regex Werkstoffform();
 
     [GeneratedRegex(@"(verzink|zinc|elox|anodi|brünier|bruenier|phosphat|lackier|pulver|powder|coated|RAL ?\d{4}|vernickel|chrom|gebeizt|passivier|sandgestrahlt)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

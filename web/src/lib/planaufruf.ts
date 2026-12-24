@@ -86,11 +86,18 @@ export function blaetterAusPreisfrage(z: Zuschnittfrage, menge: number): Planbla
   }]).map((b) => (z.teileJeZuschnitt > 1 ? { ...b, hinweise: [...b.hinweise, `${feldwert(menge)} Teile, je Zuschnitt ${z.teileJeZuschnitt}: ${feldwert(zuschnitte)} Zuschnitte.`] } : b))
 }
 
-/** Gehobelt ist, was der Plan hobelt oder aus einer gehobelten Platte schneiden kann (danach sucht er die Dicke aus); sonst fragt das Angebot danach. */
-const oberflaeche = (plan: Zuschnittplan | null, weg: Zuschnittweg | null) => (plan?.hobeln || weg?.artikel.some((x) => x.oberflaeche === 'Gehobelt') ? 'Gehobelt' : null)
+/**
+ * Vorschlag für die Oberfläche der Zuschnitte: gehobelt, was der Plan hobelt oder aus einer gehobelten Platte schneiden kann (danach sucht er die Dicke aus). Sie ändert
+ * den Preis; deshalb nur ein Vorschlag mit Grund, den der Anwender vor dem Anlegen sieht und ändern kann.
+ */
+export function oberflaechenvorschlag(plan: Zuschnittplan | null, weg: Zuschnittweg | null): { wert: string; grund: string } {
+  if (plan?.hobeln) return { wert: 'Gehobelt', grund: 'Vorschlag: Der Plan hobelt beide Seiten. Die Oberfläche ändert den Preis.' }
+  if (weg?.artikel.some((x) => x.oberflaeche === 'Gehobelt')) return { wert: 'Gehobelt', grund: `Vorschlag: im Format ${weg.name} mm gibt es eine gehobelte Platte. Die Oberfläche ändert den Preis.` }
+  return { wert: '', grund: 'Die Oberfläche ändert den Preis; sie lässt sich auch im Angebot wählen.' }
+}
 
 /** Zuschnitte des Plans als Positionen eines neuen Angebots. Preise nennt keine Zeile: Die Preisfindung sucht sie wie bei jeder Eingabe von Hand. */
-export const positionenAusPlan = (a: Zuschnittanforderung, plan: Zuschnittplan | null, weg: Zuschnittweg | null): Partial<PositionEingabe>[] => a.zeilen.map((z) => ({
-  oberflaeche: oberflaeche(plan, weg), art: 'Zuschnitt', werkstoff: a.werkstoff, sorte: a.sorte, farbe: a.farbe, laengeMm: z.laengeMm, breiteMm: z.breiteMm, staerkeMm: a.dickeMm, ausgangsdickeMm: a.plattendickeMm,
+export const positionenAusPlan = (a: Zuschnittanforderung, oberflaeche: string | null): Partial<PositionEingabe>[] => a.zeilen.map((z) => ({
+  oberflaeche, art: 'Zuschnitt', werkstoff: a.werkstoff, sorte: a.sorte, farbe: a.farbe, laengeMm: z.laengeMm, breiteMm: z.breiteMm, staerkeMm: a.dickeMm, ausgangsdickeMm: a.plattendickeMm,
   mengen: [{ id: null, menge: z.menge, einheit: 'STK', preiseinheit: null, preis: null, nachlass: null }],
 }))

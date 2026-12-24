@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { neueMenge, neuePosition, type PositionFormular } from './angebot'
-import { blaetterAusAngebot, blaetterAusPreisfrage, positionenAusPlan } from './planaufruf'
+import { blaetterAusAngebot, blaetterAusPreisfrage, oberflaechenvorschlag, positionenAusPlan } from './planaufruf'
 import { anforderungAus, leeresFormular, leereZeile, uebernahmeAus, type Zuschnittanforderung, type Zuschnittplan, type Zuschnittweg } from './verschnitt'
 
 const zuschnitt = (teil: Partial<PositionFormular> = {}, ...mengen: string[]): PositionFormular => ({
@@ -46,8 +46,8 @@ describe('Verschnittplan aus der Preisauskunft und zurück ins Angebot', () => {
     const a = anforderungAus({ ...leeresFormular(), werkstoff: 'PE1000', sorte: 'REIN', dicke: '20', zeilen: [{ ...leereZeile(1), laenge: '505', breite: '305', menge: '12' }] }).anfrage
     const weg = (...o: string[]) => ({ artikel: o.map((x) => ({ oberflaeche: x })) }) as unknown as Zuschnittweg
     const ohne = { hobeln: null } as unknown as Zuschnittplan
-    expect([[ohne, null], [ohne, weg()], [ohne, weg('Pressblank')], [ohne, weg('Pressblank', 'Gehobelt')], [{ hobeln: {} } as Zuschnittplan, weg('Pressblank')]].map(([p, w]) => a && positionenAusPlan(a, p as Zuschnittplan, w as Zuschnittweg)[0]?.oberflaeche)).toEqual([null, null, null, 'Gehobelt', 'Gehobelt'])
-    expect(a && positionenAusPlan(a, ohne, weg('Gehobelt'))).toEqual([{ oberflaeche: 'Gehobelt', art: 'Zuschnitt', werkstoff: 'PE1000', sorte: 'REIN', farbe: null, laengeMm: 505, breiteMm: 305, staerkeMm: 20, ausgangsdickeMm: null, mengen: [{ id: null, menge: 12, einheit: 'STK', preiseinheit: null, preis: null, nachlass: null }] }])
+    expect([[ohne, null], [ohne, weg()], [ohne, weg('Pressblank')], [ohne, weg('Pressblank', 'Gehobelt')], [{ hobeln: {} } as Zuschnittplan, weg('Pressblank')]].map(([p, w]) => oberflaechenvorschlag(p as Zuschnittplan, w as Zuschnittweg).wert)).toEqual(['', '', '', 'Gehobelt', 'Gehobelt'])
+    expect(a && positionenAusPlan(a, 'Gehobelt')).toEqual([{ oberflaeche: 'Gehobelt', art: 'Zuschnitt', werkstoff: 'PE1000', sorte: 'REIN', farbe: null, laengeMm: 505, breiteMm: 305, staerkeMm: 20, ausgangsdickeMm: null, mengen: [{ id: null, menge: 12, einheit: 'STK', preiseinheit: null, preis: null, nachlass: null }] }])
   })
 })
 

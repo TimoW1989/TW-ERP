@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useOffeneFrage, type OffeneFrage } from '../lib/rueckfrage'
+import { Auswahlliste } from './Auswahlliste'
 import { Dialog } from './Dialog'
 import { Field, fieldAria } from './Field'
 import { MessageStrip } from './MessageStrip'
@@ -12,6 +13,7 @@ export function RueckfrageDialog() {
 
 function Inhalt({ frage, antworte }: OffeneFrage) {
   const [text, setText] = useState('')
+  const [wahl, setWahl] = useState(frage.auswahl?.wert ?? '')
   const [fehler, setFehler] = useState<string | null>(null)
   const ausfuehren = () => {
     if (frage.feld && !text.trim()) {
@@ -19,7 +21,7 @@ function Inhalt({ frage, antworte }: OffeneFrage) {
       document.getElementById('rueckfrage-feld')?.focus()
       return
     }
-    antworte(text.trim())
+    antworte(text.trim(), wahl)
   }
   const knopf = `tw-btn ${frage.ton === 'normal' ? 'tw-btn-emphasized' : 'tw-btn-negative'}`
   return (
@@ -37,6 +39,11 @@ function Inhalt({ frage, antworte }: OffeneFrage) {
           <Field id="rueckfrage-feld" label={frage.feld} required error={fehler} hint={frage.hinweis}>
             <input id="rueckfrage-feld" className="tw-input" value={text} maxLength={frage.maxLength ?? 200} autoComplete="off" data-startfokus aria-required="true"
               onChange={(e) => { setText(e.target.value); setFehler(null) }} {...fieldAria('rueckfrage-feld', fehler, frage.hinweis)} />
+          </Field>
+        ) : null}
+        {frage.auswahl ? (
+          <Field id="rueckfrage-auswahl" label={frage.auswahl.feld} hint={frage.auswahl.hinweis}>
+            <Auswahlliste id="rueckfrage-auswahl" leer={frage.auswahl.leer} value={wahl} eintraege={frage.auswahl.eintraege} onChange={(e) => setWahl(e.target.value)} {...fieldAria('rueckfrage-auswahl', null, frage.auswahl.hinweis)} />
           </Field>
         ) : null}
         <div className="tw-frage-aktionen">

@@ -68,6 +68,44 @@ public sealed class PressenDatenbankTests(DatenbankFixture db) : IClassFixture<D
     private static List<string> Geeignet(JsonNode auskunft) =>
         [.. auskunft["pressen"]!.AsArray().Where(p => p!["geeignet"]!.GetValue<bool>()).Select(p => p!["presse"]!.ToString())];
 
+    /// <summary>Alle Pakete aus SCC4 zusammen: Die Reihenfolge ist egal, ein zweiter Durchgang legt nichts an, und nach dem Zurücksetzen geht alles von vorn.</summary>
+    [DatenbankFact]
+    public async Task Alle_Zusatzpakete_nacheinander_doppelt_und_in_jeder_Reihenfolge()
+    {
+        string[] pakete = ["lagerplatten", "saege-hobel", "pressen"];
+        string[][] folgen = [pakete, [.. pakete.Reverse()]];
+        var staende = new List<(int Lagerplatten, int Saege, int Pressen, int Plaetze, int Formate)>();
+        foreach (var (folge, i) in folgen.Select((f, i) => (f, i)))
+        {
+            using var client = await Demo($"{925 + i}");
+            Assert.Equal(pakete.Order(StringComparer.Ordinal), (await Lies(client.GetAsync(U("/api/system/demo/zusatz")))).AsArray().Select(p => p!["kennung"]!.ToString()).Order(StringComparer.Ordinal));
+            for (var runde = 0; runde < 2; runde++)
+            {
+                var erste = await Anlegen(client, folge);
+                Assert.All(erste.Values, e => Assert.True(e.Angelegt > 0 && e.Hinweise == 0, $"{e}"));
+                var zweite = await Anlegen(client, folge);
+                Assert.All(zweite, e => Assert.Equal((e.Key, 0, erste[e.Key].Angelegt + erste[e.Key].Vorhanden, 0), (e.Key, e.Value.Angelegt, e.Value.Vorhanden, e.Value.Hinweise)));
+                var stamm = await Lies(client.GetAsync(U("/api/kalkulation/verschnitt/stamm")));
+                Assert.Equal("6101", Assert.Single(stamm["saegen"]!.AsArray())!["nummer"]!.ToString());
+                staende.Add((erste["lagerplatten"].Angelegt, erste["saege-hobel"].Angelegt, erste["pressen"].Angelegt, (await Lies(client.GetAsync(U(Plaetze)))).AsArray().Count, stamm["pressformate"]!.AsArray().Count));
+                await Lies(client.PostAsync(U("/api/system/demo/zuruecksetzen"), null));
+            }
+        }
+        Assert.Single(staende.Distinct());
+        Assert.Equal((2, 9, 3), (staende[0].Saege, staende[0].Pressen, staende[0].Formate));
+
+        static async Task<Dictionary<string, (int Angelegt, int Vorhanden, int Hinweise)>> Anlegen(HttpClient client, string[] folge)
+        {
+            var o = new Dictionary<string, (int, int, int)>();
+            foreach (var p in folge)
+            {
+                var e = await Lies(client.PostAsync(U($"/api/system/demo/zusatz/{p}"), null));
+                o[p] = (e["angelegt"]!.GetValue<int>(), e["vorhanden"]!.GetValue<int>(), e["hinweise"]!.AsArray().Count);
+            }
+            return o;
+        }
+    }
+
     [DatenbankFact]
     public async Task Zusatzpaket_legt_drei_Pressen_an_und_ueber_100_mm_geht_nur_die_4x2()
     {

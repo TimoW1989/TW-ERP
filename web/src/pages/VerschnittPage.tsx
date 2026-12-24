@@ -11,9 +11,10 @@ import { useDarf } from '../lib/berechtigungen'
 import { formatDate, isoDate } from '../lib/datum'
 import { useHellDrucken } from '../lib/druckhell'
 import { feldwert, formatNumber, formatPercent } from '../lib/format'
-import { positionenAusPlan, type Planaufruf } from '../lib/planaufruf'
+import { OBERFLAECHE } from '../lib/material'
+import { oberflaechenvorschlag, positionenAusPlan, type Planaufruf } from '../lib/planaufruf'
 import type { Route } from '../lib/router'
-import { frageText } from '../lib/rueckfrage'
+import { frageTextMitAuswahl } from '../lib/rueckfrage'
 import {
   anforderungAus, berechneVerschnitt, formatAusPresse, FUGENHERKUNFT, getPlatten, getVerschnittstamm, gueteText, hobeltext, jePlatteText, leereZeile, leeresFormat, leeresFormular, masstext, meldungenZuordnen, naechsterSchluessel, pressformatHinweise, pressformatText, uebernahmeAus,
   type Formatformular, type Nutzung, type Plattenangebot, type Verschnittstamm, type Zeilenformular, type Zuschnittanforderung, type Zuschnittplan, type Zuschnittweg, type Verschnittformular,
@@ -99,14 +100,18 @@ export function VerschnittPage({ absender, aufruf, onZurueck, onOpen }: { absend
     setUebergabe({ laeuft: true, fehler: null })
     try { await aufruf.uebernehmen(uebernahme) } catch (e) { setUebergabe({ laeuft: false, fehler: fehlertext(e) }) }
   }
-  /** Eigenständig: die eingegebenen Zuschnitte als Angebot. Den Preis sucht die Preisfindung, der Plan nennt keinen. */
+  /** Eigenständig: die eingegebenen Zuschnitte als Angebot. Den Preis sucht die Preisfindung, der Plan nennt keinen; die Oberfläche ändert ihn und steht deshalb im Dialog. */
   const insAngebot = async () => {
     if (!anfrage?.werkstoff || !onOpen || uebergabe.laeuft) return
-    const kunde = await frageText({ titel: 'Angebot für wen?', text: 'Der Name genügt; ein Stammsatz lässt sich im Angebot zuordnen.', aktion: 'Angebot anlegen', ton: 'normal', feld: 'Kunde', maxLength: 200 })
-    if (kunde === null) return
+    const vorschlag = oberflaechenvorschlag(aktuell ? plan : null, aktuell ? weg : null)
+    const angaben = await frageTextMitAuswahl({
+      titel: 'Angebot für wen?', text: 'Der Name genügt; ein Stammsatz lässt sich im Angebot zuordnen.', aktion: 'Angebot anlegen', ton: 'normal', feld: 'Kunde', maxLength: 200,
+      auswahl: { feld: 'Oberfläche', wert: vorschlag.wert, leer: 'noch offen', eintraege: Object.entries(OBERFLAECHE).map(([wert, text]) => ({ wert, text })), hinweis: vorschlag.grund },
+    })
+    if (angaben === null) return
     setUebergabe({ laeuft: true, fehler: null })
     try {
-      onOpen(await legeOhneAnfrageAn({ partner: null, kunde, positionen: positionenAusPlan(anfrage, aktuell ? plan : null, aktuell ? weg : null) }, 'Zuschnitte aus dem Verschnittplan, Preise wie sonst; prüfen und ausgeben.'))
+      onOpen(await legeOhneAnfrageAn({ partner: null, kunde: angaben.text, positionen: positionenAusPlan(anfrage, angaben.wahl || null) }, 'Zuschnitte aus dem Verschnittplan, Preise wie sonst; prüfen und ausgeben.'))
     } catch (e) { setUebergabe({ laeuft: false, fehler: e instanceof ApiError && Object.keys(e.fields).length > 0 ? Object.values(e.fields).join(' ') : fehlertext(e) }) }
   }
   const lager = platten?.werkstoff === f.werkstoff ? platten.liste : []

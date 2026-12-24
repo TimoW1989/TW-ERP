@@ -75,11 +75,15 @@ test.describe('Vertrieb', () => {
       await zeile(page, 1, '1000', '625', '4')
       await page.getByRole('button', { name: 'Ins Angebot' }).click()
       await page.getByRole('textbox', { name: 'Kunde' }).fill('Anrufer GmbH')
+      // Die Oberfläche ändert den Preis: Sie steht vor dem Anlegen da und lässt sich ändern.
+      await waehle(page.getByRole('alertdialog').getByRole('combobox', { name: 'Oberfläche' }), 'Gehobelt')
       await page.getByRole('button', { name: 'Angebot anlegen' }).click()
       await page.waitForURL(/angebote\/\d{7}/)
       nummer = /angebote\/(\d{7})/.exec(page.url())?.[1] ?? ''
       // 1,0 × 0,625 × 0,02 m × 930 kg/m³ = 11,625 kg × 4 = 46,5 kg × 6,80 = 316,20; der Verschnitt steckt im Kilopreis.
       await expect(page.locator('.tw-va-zeilen')).toContainText('316,20')
+      await page.getByRole('button', { name: 'Mehr Angaben, Position 10' }).click()
+      await expect(page.getByRole('combobox', { name: 'Oberfläche, Position 10' })).toContainText('gehobelt')
     } finally {
       if (nummer) {
         const a = (await (await request.get(`${VA}/nummer/${nummer}`)).json()) as { id: string; version: number }
@@ -121,6 +125,27 @@ test('KA01 → KA31 → KA01: zwei Klicks, Rohmaß und Verschnitt mit Herkunft, 
   await expect(feld('Verschnitt in Prozent')).toHaveValue('10')
   await expect(bedarf).toContainText('37,816 kg')
   await expect(bedarf).not.toContainText('Verschnittplan')
+})
+
+test('Pressformat und Übernahme zusammen: Format der Pressform wählen, Warnung zur Dicke, Rohmaß geht in die Kalkulation', async ({ page }) => {
+  await page.route('**/api/kalkulation/verschnitt/stamm', async (r) => {
+    const stamm = (await (await r.fetch()).json()) as object
+    const form = (nr: string, laengeMm: number, dickeVonMm: number) => ({ form: nr, bezeichnung: nr, laengeMm, breiteMm: 2080, presse: `Presse ${nr}`, dickeVonMm, dickeBisMm: 200 })
+    await r.fulfill({ json: { ...stamm, pressformate: [form('P1', 4100, 10), form('P2', 6100, 30)] } })
+  })
+  await plattenkalkulation(page)
+  await page.getByRole('button', { name: 'Rohmaß finden für Material 1' }).click()
+  await page.locator('#vs-aufmass').fill('5')
+  await page.getByText('Eigenes Format, Säge, Fuge, Plattendicke').click()
+  await waehle(page.locator('#vs-pressformat'), 'P2')
+  await expect(page.getByText('Zu diesem Format passt die Dicke nicht.')).toBeVisible()
+  await waehle(page.locator('#vs-pressformat'), 'P1')
+  await page.getByRole('button', { name: 'Format 1 entfernen' }).click()
+  await expect(page.getByText('Zu diesem Format passt die Dicke nicht.')).toBeHidden()
+  await page.getByRole('button', { name: 'Plan zeigen: 4.100 × 2.080' }).click()
+  await page.getByRole('button', { name: 'Übernehmen' }).click()
+  await expect(page.getByText('Rohmaß aus dem Verschnittplan übernommen.')).toBeVisible()
+  await expect(page.getByLabel('Bedarf, Material 1', { exact: true })).toContainText('12 Zuschnitte aus einer Platte 4.100 × 2.080 mm')
 })
 
 test('Übernommenes sichern, von Hand ändern: Die Herkunft fällt weg', async ({ page, request }) => {

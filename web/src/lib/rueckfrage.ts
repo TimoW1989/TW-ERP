@@ -19,17 +19,19 @@ interface Rueckfrage {
   ton?: 'negativ' | 'normal'
 }
 export interface Textfrage extends Rueckfrage { feld: string; hinweis?: string; maxLength?: number }
+/** Vorbelegte Auswahl unter dem Textfeld: So sieht der Anwender einen Vorschlag des Programms, bevor er gilt, und kann ihn ändern. */
+export interface Auswahlfrage { feld: string; wert: string; leer?: string; eintraege: readonly { wert: string; text: string }[]; hinweis?: string }
 
-export interface OffeneFrage { frage: Rueckfrage & Partial<Textfrage>; antworte: (text: string | null) => void }
+export interface OffeneFrage { frage: Rueckfrage & Partial<Textfrage> & { auswahl?: Auswahlfrage }; antworte: (text: string | null, wahl?: string) => void }
 
 let offen: OffeneFrage | null = null
 const hoerer = new Set<() => void>()
 const setze = (f: OffeneFrage | null) => { offen = f; hoerer.forEach((h) => h()) }
 
-function stelle(frage: OffeneFrage['frage']): Promise<string | null> {
+function stelle(frage: OffeneFrage['frage']): Promise<{ text: string; wahl: string } | null> {
   offen?.antworte(null)
   return new Promise((fertig) => {
-    setze({ frage, antworte: (text) => { setze(null); fertig(text) } })
+    setze({ frage, antworte: (text, wahl = '') => { setze(null); fertig(text === null ? null : { text, wahl }) } })
   })
 }
 
@@ -37,7 +39,10 @@ function stelle(frage: OffeneFrage['frage']): Promise<string | null> {
 export const bestaetige = async (frage: Rueckfrage): Promise<boolean> => (await stelle(frage)) !== null
 
 /** Pflichttext abfragen (z. B. Sperrgrund), getrimmt; null = abgebrochen. */
-export const frageText = (frage: Textfrage): Promise<string | null> => stelle(frage)
+export const frageText = async (frage: Textfrage): Promise<string | null> => (await stelle(frage))?.text ?? null
+
+/** Pflichttext und eine vorbelegte Auswahl in einem Schritt; null = abgebrochen. */
+export const frageTextMitAuswahl = (frage: Textfrage & { auswahl: Auswahlfrage }): Promise<{ text: string; wahl: string } | null> => stelle(frage)
 
 /** Offene Rückfrage verwerfen (Seitenwechsel, Sitzungsende). */
 export const verwirfRueckfrage = () => offen?.antworte(null)

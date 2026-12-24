@@ -27,6 +27,12 @@ test.describe('Launchpad', () => {
     await expect(page.getByText('Lagerplatten: 375 angelegt, 2 schon vorhanden.')).toBeVisible()
     await knopf.click()
     await expect(page.getByText('Lagerplatten: Alle 377 waren schon vorhanden.')).toBeVisible()
+    // Alle Pakete stehen untereinander, jeder Knopf ist zu treffen.
+    for (const [name, kennung] of [['Säge und Hobel', 'saege-hobel'], ['Pressen', 'pressen']] as const) {
+      await page.route(`**/api/system/demo/zusatz/${kennung}`, (r) => r.fulfill({ json: { angelegt: 2, vorhanden: 0, hinweise: [] } }))
+      await page.getByRole('button', { name: `${name} anlegen` }).click()
+      await expect(page.getByText(`${name}: 2 angelegt, 0 schon vorhanden.`)).toBeVisible()
+    }
     expect(await karte.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
   })
 

@@ -94,6 +94,15 @@ export const VERSCHNITTANSICHTEN: { name: string; titel: string; open: (p: Page,
     await p.getByRole('button', { name: 'Fertigteile' }).click()
     await expect(p.locator('#vs-aufmass-msg')).toContainText('fehlt')
   } },
+  { name: 'ins-angebot', titel: 'Verschnittplan ins Angebot, Rückfrage mit Oberfläche (KA31)', open: async (p, t) => {
+    await oeffneVerschnittplan(p, t)
+    await waehle(p.locator('#vs-werkstoff'), 'PE1000')
+    await p.locator('#vs-dicke').fill('20')
+    await zeile(p, 1, '505', '305', '14')
+    await eigenesFormat(p, 1, '2050', '1020')
+    await p.getByRole('button', { name: 'Ins Angebot' }).click()
+    await expect(p.getByRole('alertdialog').getByRole('combobox', { name: 'Oberfläche' })).toBeVisible()
+  } },
   { name: 'aus-angebot', titel: 'Verschnittplan aus dem Angebot, zwei Platten (KA31)', open: ausAngebot },
   { name: 'aus-kalkulation', titel: 'Rohmaß finden aus der Kalkulation (KA31)', open: async (p, t) => {
     await plattenkalkulation(p, t)

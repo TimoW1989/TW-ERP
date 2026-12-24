@@ -405,6 +405,7 @@ Dienstkonten `NT SERVICE\TwErp-*`, `initdb` auf dem abgesicherten Ordner. Einmal
 | V2: Materialeinsatz vor und nach der Übernahme (37,816218 → 35,28940707 kg), Herkunft gesichert und gelöscht, Beispielsäge begrenzt den Plan, Antwort ohne Preisfelder | `VerschnittDatenbankTests` |
 | V2: Blätter je Platte, Staffel, Alternativen; Satz ersetzt statt ergänzt, Preis von Hand bleibt, Herkunft endet bei Änderung | `planaufruf.test.ts`, `materialFormular.test.ts`, `MaterialanpassungTests` |
 | V2: Angebot, Preisauskunft und Kalkulation → KA31 und zurück (Angebotssumme gleich, Ungesichertes bleibt), KA31 → Angebot | `e2e/verschnitt-uebernahme.spec.ts` |
+| „Ins Angebot“ zeigt die vorgeschlagene Oberfläche mit Grund vor dem Anlegen; ändern oder offen lassen geht | `VerschnittPage.test.tsx`, `planaufruf.test.ts`, `e2e/verschnitt-uebernahme.spec.ts` |
 | axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/verschnitt.visual.ts` |
 
 ## Abrundung Welle 8
@@ -424,6 +425,7 @@ Dienstkonten `NT SERVICE\TwErp-*`, `initdb` auf dem abgesicherten Ordner. Einmal
 | Rohdicke, Zyklus und Zeit je Platte von Hand gerechnet; Grenze genau 100 und 100,1 mm; Überschneidung, Lücken, Vorrang der Presse; Gründe je Presse | `PressenTests` |
 | Angaben am Arbeitsplatz und Format der Pressform | `StammdatenRegelnTests`, `BetriebsmittelregelnTests` |
 | Pflege, Konflikt, Protokoll, Rechte, Sperren beim Löschen, Demopaket, Formate in KA31 | `PressenDatenbankTests` |
+| Alle Testdatenpakete (SCC4) nacheinander, doppelt, in beiden Reihenfolgen und nach dem Zurücksetzen; jeder Knopf ist zu treffen | `PressenDatenbankTests` „Alle_Zusatzpakete…“, `e2e/app.spec.ts` „Mandanten (SCC4)…“ |
 | Formular, Sätze, Warnung bei Pressformat und Plattendicke | `pressen.test.ts` |
 | Ablauf CR02, CF01, OP4P, KA31; Werker nur lesend | `e2e/pressen.spec.ts` |
 | axe und Bilder hell/dunkel (vorgegebene Daten) | `e2e/a11y.spec.ts`, `e2e/visual/pressen.visual.ts` |
