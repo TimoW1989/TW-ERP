@@ -185,6 +185,7 @@ internal static class ArbeitsplatzEndpunkte
         a.SaegeTeilMinMm = e.SaegeTeilMinMm;
         a.SaegeSchnittstufen = e.SaegeSchnittstufen;
         a.SaegePlattenmasseKg = e.SaegePlattenmasseKg;
+        a.SaegeKlemmrandMm = e.SaegeKlemmrandMm;
         a.HobelSpanMm = e.HobelSpanMm;
         a.PressEtagen = e.PressEtagen;
         a.PressDickeVonMm = e.PressDickeVonMm;
@@ -220,7 +221,7 @@ internal static class ArbeitsplatzEndpunkte
             e.VerteilzeitProzent, e.GrundruestzeitMin, e.RuestzeitJeWerkzeugMin, e.WerkstueckwechselS, e.NebenzeitJeSchnittS, e.Kalibrierfaktor,
             e.VorschubMaxMmMin, e.VerfahrwegXMm, e.VerfahrwegYMm, e.VerfahrwegZMm, e.VakuumLaengeMm, e.VakuumBreiteMm,
             e.SaegeSchnittlaengeMm, e.SaegeSchnitthoeheMm, e.SaegeAnschlagMm, e.SaegeTeilMinMm, e.SaegeSchnittstufen, e.SaegePlattenmasseKg, e.HobelSpanMm,
-            e.PressEtagen, e.PressDickeVonMm, e.PressDickeBisMm));
+            e.PressEtagen, e.PressDickeVonMm, e.PressDickeBisMm, e.SaegeKlemmrandMm));
         foreach (var (feld, meldung) in Energierechnung.Pruefe(e.Energiebedarf))
         {
             fehler[feld] = meldung;
@@ -283,7 +284,7 @@ internal static class ArbeitsplatzEndpunkte
                 Technologiezuordnung.Wirksam(a.Technologien, g.Technologie), string.IsNullOrEmpty(a.Technologien),
                 a.VorschubMaxMmMin, a.VerfahrwegXMm, a.VerfahrwegYMm, a.VerfahrwegZMm, a.VakuumLaengeMm, a.VakuumBreiteMm,
                 a.SaegeSchnittlaengeMm, a.SaegeSchnitthoeheMm, a.SaegeAnschlagMm, a.SaegeTeilMinMm, a.SaegeSchnittstufen, a.SaegePlattenmasseKg, a.HobelSpanMm,
-                a.PressEtagen, a.PressDickeVonMm, a.PressDickeBisMm);
+                a.PressEtagen, a.PressDickeVonMm, a.PressDickeBisMm, a.SaegeKlemmrandMm);
         }
     }
 }

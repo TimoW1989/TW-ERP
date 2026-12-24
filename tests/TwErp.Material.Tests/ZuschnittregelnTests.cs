@@ -25,6 +25,9 @@ public sealed class ZuschnittregelnTests
         Assert.Equal(["fugeGrenzdickeMm"], Zuschnittregeln.Pruefe(v with { FugeGrenzdickeMm = 0m }).Keys);
         Assert.Equal(["restLangMm"], Zuschnittregeln.Pruefe(v with { RestLangMm = 149m }).Keys);
         Assert.Equal(["besaeumrandMm"], Zuschnittregeln.Pruefe(v with { BesaeumrandMm = -1m }).Keys);
+        Assert.Equal((15m, 150m), (v.PressrandMm, v.KlemmrandMm));
+        Assert.Equal(["pressrandMm"], Zuschnittregeln.Pruefe(v with { PressrandMm = 501m }).Keys);
+        Assert.Equal(["klemmrandMm"], Zuschnittregeln.Pruefe(v with { KlemmrandMm = 0m }).Keys);
         Assert.Equal(["hobelzugabeMm"], Zuschnittregeln.Pruefe(v with { HobelzugabeMm = 101m }).Keys);
         Assert.Equal(["aufmassMm", "teileabstandMm"], Zuschnittregeln.Pruefe(v with { AufmassMm = -1m, TeileabstandMm = 201m }).Keys.Order());
     }

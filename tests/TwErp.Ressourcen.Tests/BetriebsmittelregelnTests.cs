@@ -64,6 +64,10 @@ public class BetriebsmittelregelnTests
         Assert.Empty(Betriebsmittelregeln.Pruefe(form with { FormatLaengeMm = 12_250, FormatBreiteMm = 2_080 }));
         Assert.Equal(["formatBreiteMm", "formatLaengeMm"], Betriebsmittelregeln.Pruefe(form with { FormatLaengeMm = 50_001, FormatBreiteMm = 99 }).Keys.Order(StringComparer.Ordinal));
         Assert.Empty(Betriebsmittelregeln.Pruefe(Gut() with { Art = "Form" }));
+        // Besäumrand: leer = Vorgabe, 0 = nicht besäumen; es muss etwas übrig bleiben.
+        var gross = form with { FormatLaengeMm = 6_140, FormatBreiteMm = 900 };
+        Assert.All(new decimal?[] { null, 0m, 17.5m }, r => Assert.Empty(Betriebsmittelregeln.Pruefe(gross with { BesaeumrandMm = r })));
+        Assert.All(new decimal?[] { -1m, 15.25m, 450m, 501m }, r => Assert.Equal(["besaeumrandMm"], Betriebsmittelregeln.Pruefe(gross with { BesaeumrandMm = r }).Keys));
     }
 
     [Fact]

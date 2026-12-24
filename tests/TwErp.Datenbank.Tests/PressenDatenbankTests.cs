@@ -86,13 +86,13 @@ public sealed class PressenDatenbankTests(DatenbankFixture db) : IClassFixture<D
                 var zweite = await Anlegen(client, folge);
                 Assert.All(zweite, e => Assert.Equal((e.Key, 0, erste[e.Key].Angelegt + erste[e.Key].Vorhanden, 0), (e.Key, e.Value.Angelegt, e.Value.Vorhanden, e.Value.Hinweise)));
                 var stamm = await Lies(client.GetAsync(U("/api/kalkulation/verschnitt/stamm")));
-                Assert.Equal("6101", Assert.Single(stamm["saegen"]!.AsArray())!["nummer"]!.ToString());
+                Assert.Equal(["6101", "6102"], stamm["saegen"]!.AsArray().Select(s => s!["nummer"]!.ToString()));
                 staende.Add((erste["lagerplatten"].Angelegt, erste["saege-hobel"].Angelegt, erste["pressen"].Angelegt, (await Lies(client.GetAsync(U(Plaetze)))).AsArray().Count, stamm["pressformate"]!.AsArray().Count));
                 await Lies(client.PostAsync(U("/api/system/demo/zuruecksetzen"), null));
             }
         }
         Assert.Single(staende.Distinct());
-        Assert.Equal((2, 9, 3), (staende[0].Saege, staende[0].Pressen, staende[0].Formate));
+        Assert.Equal((3, 9, 3), (staende[0].Saege, staende[0].Pressen, staende[0].Formate));
 
         static async Task<Dictionary<string, (int Angelegt, int Vorhanden, int Hinweise)>> Anlegen(HttpClient client, string[] folge)
         {
@@ -141,9 +141,13 @@ public sealed class PressenDatenbankTests(DatenbankFixture db) : IClassFixture<D
 
         // KA31 bietet die Formate an, das größte zuerst; eine Form in Wartung fällt weg.
         var formate = (await Lies(client.GetAsync(U("/api/kalkulation/verschnitt/stamm"))))["pressformate"]!.AsArray();
-        Assert.Equal([(12_250, 2_080, 100m), (6_100, 2_080, 100m), (4_100, 2_080, 200m)],
+        Assert.Equal([(12_250, 2_080, 100m), (6_140, 2_080, 100m), (4_140, 2_080, 200m)],
             formate.Select(f => (f!["laengeMm"]!.GetValue<int>(), f["breiteMm"]!.GetValue<int>(), D(f, "dickeBisMm")!.Value)));
+        // Besäumrand: an der Form gepflegt, sonst die Vorgabe aus OMB2.
+        Assert.All(formate, f => Assert.Equal(15m, D(f!, "besaeumrandMm")));
         var form = (await Lies(client.GetAsync(U($"{Mittel}?art=Pressform&arbeitsplatz=5101")))).AsArray().Single()!;
+        form = await Lies(client.PutAsJsonAsync(U($"{Mittel}/{form["id"]}"), Mit(form, "besaeumrandMm", 17.5m)));
+        Assert.Equal(17.5m, D((await Lies(client.GetAsync(U("/api/kalkulation/verschnitt/stamm"))))["pressformate"]![0]!, "besaeumrandMm"));
         await Lies(client.PutAsJsonAsync(U($"{Mittel}/{form["id"]}"), Mit(form, "status", "Wartung")));
         Assert.Equal(2, (await Lies(client.GetAsync(U("/api/kalkulation/verschnitt/stamm"))))["pressformate"]!.AsArray().Count);
         var lang = (await Auskunft(client, "dicke=20"))["pressen"]!.AsArray().Single(p => p!["presse"]!.ToString() == "5101")!;
@@ -223,7 +227,9 @@ public sealed class PressenDatenbankTests(DatenbankFixture db) : IClassFixture<D
         var angelegt = await Lies(client.PostAsJsonAsync(U(Mittel), gut), HttpStatusCode.Created);
         Assert.Equal((5100, 2080, "Pressform"), (angelegt["formatLaengeMm"]!.GetValue<int>(), angelegt["formatBreiteMm"]!.GetValue<int>(), angelegt["artText"]!.ToString()));
         // Andere Arten tragen kein Format.
+        angelegt = await Lies(client.PutAsJsonAsync(U($"{Mittel}/{angelegt["id"]}"), Mit(angelegt, "besaeumrandMm", 20)));
         var andere = await Lies(client.PutAsJsonAsync(U($"{Mittel}/{angelegt["id"]}"), Mit(angelegt, "art", "Form")));
+        Assert.Null(andere["besaeumrandMm"]);
         Assert.Null(andere["formatLaengeMm"]);
 
         var presse = (await Lies(client.GetAsync(U($"{Plaetze}?nummer=5301")))).AsArray().Single()!;

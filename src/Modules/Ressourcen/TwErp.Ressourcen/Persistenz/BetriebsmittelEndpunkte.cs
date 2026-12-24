@@ -182,6 +182,7 @@ internal static class BetriebsmittelEndpunkte
             Bemerkung = T(e.Bemerkung),
             FormatLaengeMm = e.Art == nameof(Betriebsmittelart.Pressform) ? e.FormatLaengeMm : null,
             FormatBreiteMm = e.Art == nameof(Betriebsmittelart.Pressform) ? e.FormatBreiteMm : null,
+            BesaeumrandMm = e.Art == nameof(Betriebsmittelart.Pressform) ? e.BesaeumrandMm : null,
         };
     }
 
@@ -195,7 +196,7 @@ internal static class BetriebsmittelEndpunkte
     private static async Task<IResult?> PruefeAsync(RessourcenDbContext db, BetriebsmittelEingabe e, BetriebsmittelEintrag? vorhanden, string? kunde, CancellationToken ct)
     {
         var fehler = Betriebsmittelregeln.Pruefe(new Betriebsmittelwerte(e.Nummer, e.Bezeichnung, e.Art, e.Status, e.Eigentum, e.Kunde, e.Kundenkennzeichnung,
-            e.Standort, e.FaelligAm, e.StandmengeWert, e.StandmengeEinheit, e.AnschaffungswertEuro, e.Bemerkung, e.FormatLaengeMm, e.FormatBreiteMm));
+            e.Standort, e.FaelligAm, e.StandmengeWert, e.StandmengeEinheit, e.AnschaffungswertEuro, e.Bemerkung, e.FormatLaengeMm, e.FormatBreiteMm, e.BesaeumrandMm));
         if (kunde is not null)
         {
             fehler["kunde"] = kunde;
@@ -240,6 +241,7 @@ internal static class BetriebsmittelEndpunkte
         b.Bemerkung = e.Bemerkung;
         b.FormatLaengeMm = e.FormatLaengeMm;
         b.FormatBreiteMm = e.FormatBreiteMm;
+        b.BesaeumrandMm = e.BesaeumrandMm;
         b.GeaendertAm = jetzt;
     }
 
@@ -253,7 +255,7 @@ internal static class BetriebsmittelEndpunkte
         var frist = Betriebsmittelregeln.Frist(b.FaelligAm, heute);
         return new BetriebsmittelInfo(b.Nummer, b.Bezeichnung, art, status, Enum.Parse<Eigentum>(b.Eigentum), b.Kunde, b.Kundenkennzeichnung,
             b.ArbeitsplatzNummer, b.Standort, b.FaelligAm, frist, Betriebsmittelregeln.Einsetzbar(art, status, frist),
-            b.StandmengeWert is { } w ? new Menge(w, b.StandmengeEinheit!) : null, b.FormatLaengeMm, b.FormatBreiteMm);
+            b.StandmengeWert is { } w ? new Menge(w, b.StandmengeEinheit!) : null, b.FormatLaengeMm, b.FormatBreiteMm, b.BesaeumrandMm);
     }
 
     private static BetriebsmittelAusgabe Ausgabe(BetriebsmittelEintrag b, IReadOnlyDictionary<string, string> plaetze)
@@ -263,7 +265,7 @@ internal static class BetriebsmittelEndpunkte
             b.Eigentum, b.Kunde, b.Kundenkennzeichnung, b.ArbeitsplatzNummer,
             b.ArbeitsplatzNummer is { } p ? plaetze.GetValueOrDefault(p) : null,
             b.Standort, b.FaelligAm, i.Frist.ToString(), i.Einsetzbar, b.StandmengeWert, b.StandmengeEinheit,
-            b.StandmengeEinheit is { } e ? Einheiten.Anzeige(e) : null, b.AnschaffungswertEuro, b.Bemerkung, b.Version, b.GeaendertAm, b.Partner, b.FormatLaengeMm, b.FormatBreiteMm);
+            b.StandmengeEinheit is { } e ? Einheiten.Anzeige(e) : null, b.AnschaffungswertEuro, b.Bemerkung, b.Version, b.GeaendertAm, b.Partner, b.FormatLaengeMm, b.FormatBreiteMm, b.BesaeumrandMm);
     }
 }
 

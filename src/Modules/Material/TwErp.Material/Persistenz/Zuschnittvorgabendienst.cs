@@ -16,12 +16,13 @@ internal sealed class Zuschnittvorgabendienst(MaterialDbContext db) : IZuschnitt
 
     internal static Zuschnittvorgaben Wirksam(ZuschnittvorgabeEintrag? e) => e is null
         ? Zuschnittregeln.Auslieferung
-        : new(e.FugeMm, e.FugeGrenzdickeMm, e.FugeDickMm, e.FesteFugeMm, e.RestKurzMm, e.RestLangMm, e.BesaeumrandMm, e.HobelzugabeMm, e.AufmassMm, e.TeileabstandMm, e.Drehen);
+        : new(e.FugeMm, e.FugeGrenzdickeMm, e.FugeDickMm, e.FesteFugeMm, e.RestKurzMm, e.RestLangMm, e.BesaeumrandMm, e.HobelzugabeMm, e.AufmassMm, e.TeileabstandMm, e.Drehen, e.PressrandMm, e.KlemmrandMm);
 }
 
 /// <summary>Ein fehlender Pflichtwert ist ein Fehler am Feld, kein stiller Standard.</summary>
 internal sealed record ZuschnittvorgabenEingabe(decimal? FugeMm, decimal? FugeGrenzdickeMm, decimal? FugeDickMm, decimal? FesteFugeMm, decimal? RestKurzMm, decimal? RestLangMm,
-    decimal? BesaeumrandMm, decimal? HobelzugabeMm, decimal? AufmassMm, decimal? TeileabstandMm, bool Drehen = true, int Version = 0);
+    decimal? BesaeumrandMm, decimal? HobelzugabeMm, decimal? AufmassMm, decimal? TeileabstandMm, bool Drehen = true, int Version = 0,
+    decimal? PressrandMm = null, decimal? KlemmrandMm = null);
 
 /// <param name="Auslieferung">Es gibt noch keine eigenen Werte.</param>
 internal sealed record ZuschnittvorgabenAusgabe(Zuschnittvorgaben Vorgaben, bool Auslieferung, int Version);
@@ -54,7 +55,7 @@ internal static class ZuschnittvorgabenEndpunkte
         }
         var neu = new Zuschnittvorgaben(Pflicht("fugeMm", e.FugeMm), Pflicht("fugeGrenzdickeMm", e.FugeGrenzdickeMm), Pflicht("fugeDickMm", e.FugeDickMm), e.FesteFugeMm,
             Pflicht("restKurzMm", e.RestKurzMm), Pflicht("restLangMm", e.RestLangMm), Pflicht("besaeumrandMm", e.BesaeumrandMm), Pflicht("hobelzugabeMm", e.HobelzugabeMm),
-            e.AufmassMm, e.TeileabstandMm, e.Drehen);
+            e.AufmassMm, e.TeileabstandMm, e.Drehen, Pflicht("pressrandMm", e.PressrandMm), Pflicht("klemmrandMm", e.KlemmrandMm));
         foreach (var (feld, meldung) in Zuschnittregeln.Pruefe(neu))
         {
             fehler.TryAdd(feld, meldung);
@@ -75,7 +76,7 @@ internal static class ZuschnittvorgabenEndpunkte
         }
         (zeile.FugeMm, zeile.FugeGrenzdickeMm, zeile.FugeDickMm, zeile.FesteFugeMm) = (neu.FugeMm, neu.FugeGrenzdickeMm, neu.FugeDickMm, neu.FesteFugeMm);
         (zeile.RestKurzMm, zeile.RestLangMm, zeile.BesaeumrandMm, zeile.HobelzugabeMm) = (neu.RestKurzMm, neu.RestLangMm, neu.BesaeumrandMm, neu.HobelzugabeMm);
-        (zeile.AufmassMm, zeile.TeileabstandMm, zeile.Drehen) = (neu.AufmassMm, neu.TeileabstandMm, neu.Drehen);
+        (zeile.AufmassMm, zeile.TeileabstandMm, zeile.Drehen, zeile.PressrandMm, zeile.KlemmrandMm) = (neu.AufmassMm, neu.TeileabstandMm, neu.Drehen, neu.PressrandMm, neu.KlemmrandMm);
         zeile.GeaendertAm = DateTimeOffset.UtcNow;
         zeile.Version = e.Version + 1;
         return await Antworten.SichernAsync(db, Was, "fugeMm", "Die Vorgaben wurden gleichzeitig angelegt; neu laden.", ct) ?? Results.Ok(Ausgabe(zeile));

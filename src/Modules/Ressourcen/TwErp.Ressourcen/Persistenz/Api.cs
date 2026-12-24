@@ -70,7 +70,8 @@ public sealed record ArbeitsplatzEingabe(
     decimal? HobelSpanMm = null,
     int? PressEtagen = null,
     decimal? PressDickeVonMm = null,
-    decimal? PressDickeBisMm = null);
+    decimal? PressDickeBisMm = null,
+    int? SaegeKlemmrandMm = null);
 
 /// <summary>Energiebedarf einer Energieart: Leistungen in <c>Einheit</c> (<c>W</c> oder <c>KW</c>); Betrieb leer = Anschlussleistung, Bereitschaft leer = 0.</summary>
 public sealed record EnergiebedarfAngabe(string? Energieart, string? Einheit, decimal? Anschlussleistung, decimal? LeistungBetrieb, decimal? LeistungBereitschaft);
@@ -126,7 +127,8 @@ public sealed record ArbeitsplatzAusgabe(
     decimal? HobelSpanMm,
     int? PressEtagen,
     decimal? PressDickeVonMm,
-    decimal? PressDickeBisMm);
+    decimal? PressDickeBisMm,
+    int? SaegeKlemmrandMm);
 
 /// <summary>Kosten einer Energieart je Stunde mit Rechenweg und Preisstand (null = kein Preis am Stichtag).</summary>
 public sealed record EnergiekostenzeileAusgabe(string Energieart, DateOnly? Preisstand, decimal BetriebEuroJeStunde, decimal BereitschaftEuroJeStunde, string Rechenweg);
@@ -156,7 +158,8 @@ public sealed record BetriebsmittelEingabe(
     int Version = 0,
     string? Partner = null,
     int? FormatLaengeMm = null,
-    int? FormatBreiteMm = null);
+    int? FormatBreiteMm = null,
+    decimal? BesaeumrandMm = null);
 
 /// <param name="Partner">Partnernummer des Eigentümers; null, solange er nur als Text dasteht.</param>
 /// <param name="Frist">Fristzustand heute: Keine, InOrdnung, BaldFaellig, Ueberfaellig.</param>
@@ -187,7 +190,8 @@ public sealed record BetriebsmittelAusgabe(
     DateTimeOffset GeaendertAm,
     string? Partner = null,
     int? FormatLaengeMm = null,
-    int? FormatBreiteMm = null);
+    int? FormatBreiteMm = null,
+    decimal? BesaeumrandMm = null);
 
 public sealed record EnergiepreisEingabe(string? Energieart, DateOnly? GueltigAb, decimal? EnergiepreisEuro, decimal? Preismenge = 1m, string? Preiseinheit = "KWH", int Version = 0);
 

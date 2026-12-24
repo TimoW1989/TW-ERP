@@ -138,6 +138,7 @@ internal sealed class RessourcenDbContext(DbContextOptions<RessourcenDbContext> 
             b.Property(x => x.ArbeitsplatzNummer).HasMaxLength(Domain.ArbeitsplatzRegeln.NummerMaxLaenge);
             b.Property(x => x.Standort).HasMaxLength(Domain.Betriebsmittelregeln.StandortMaxLaenge);
             b.Property(x => x.StandmengeWert).HasPrecision(14, 3);
+            b.Property(x => x.BesaeumrandMm).HasPrecision(4, 1);
             b.Property(x => x.StandmengeEinheit).HasMaxLength(8);
             b.Property(x => x.AnschaffungswertEuro).HasPrecision(10, 2);
             b.Property(x => x.Bemerkung).HasMaxLength(Domain.Betriebsmittelregeln.BemerkungMaxLaenge);

@@ -178,7 +178,7 @@ public class VerschnittTests
         var a = Auftrag(6100m, 2080m, 5m, Teil(10));
         Assert.Contains("schneidet höchstens 1.500 mm", Rechner.Rechnen(a with { Grenzen = new(SchnittlaengeMm: 1500m) }).Hindernis);
         Assert.Contains("kleinste Teil", Rechner.Rechnen(a with { Grenzen = new(TeilMinMm: 400m) }).Hindernis);
-        Assert.Contains("Besäumen", Rechner.Rechnen(a with { Grenzen = new(SchnittlaengeMm: 4200m), Platte = new(6100m, 2080m, 20m) }).Hindernis);
+        Assert.Contains("je Streifen besäumen", Rechner.Rechnen(a with { Grenzen = new(SchnittlaengeMm: 4200m, Schnittstufen: 1), Platte = new(6100m, 2080m, 20m) }).Hindernis);
         Assert.Contains("größer als die Platte", Rechner.Rechnen(Auftrag(2050m, 1020m, 5m, Teil(1, 2100m, 300m))).Hindernis);
         Assert.Contains("gedreht würde er passen", Rechner.Rechnen(Auftrag(2050m, 1020m, 5m, Teil(1, 300m, 1500m, drehen: false))).Hindernis);
         Assert.Contains("Besäumrand", Rechner.Rechnen(a with { Platte = new(6100m, 200m, 100m) }).Hindernis);
@@ -190,6 +190,152 @@ public class VerschnittTests
 
         var knapp = Rechnen(a with { Grenzen = new(AnschlagMm: 700m) }).Plaene[0];
         Assert.All(knapp.Schnitte, s => Assert.True(s.AnschlagMm <= 700m));
+    }
+
+    // ---- Pressplatten, Spanner und Lagerplatten (docs/welle9-pressplan.md) ----
+
+    private static Verschnittauftrag Pressplatte(decimal laenge, decimal rand, params Verschnittteil[] teile) =>
+        new(teile, new(laenge, 2080m, rand), 5m, 150m, 500m, new(4300m, null, null, 3, 150m));
+
+    // 15 mm Rand: 12220, 6110 und 4110 mal 2050. Gerade 12225÷2055 = 5, 6115÷2055 = 2, 4115÷2055 = 2, jeweils mal 2055÷1025 = 2; 3050 × 1250: 12225÷3055 = 4, 6115÷3055 = 2, 4115÷3055 = 1.
+    // Mit Drehen passt 2050 genau in die Breite: 12225÷1025 = 11, 6115÷1025 = 5, 4115÷1025 = 4.
+    [Theory]
+    [InlineData(12250, 15, 2050, 1020, 10, 11)]
+    [InlineData(12250, 15, 3050, 1250, 4, 4)]
+    [InlineData(6140, 15, 2050, 1020, 4, 5)]
+    [InlineData(6140, 15, 3050, 1250, 2, 2)]
+    [InlineData(4140, 15, 2050, 1020, 4, 4)]
+    [InlineData(4140, 15, 3050, 1250, 1, 1)]
+    [InlineData(6100, 15, 2050, 1020, 4, 5)]
+    [InlineData(6100, 15, 3050, 1250, 1, 1)]
+    [InlineData(4100, 15, 2050, 1020, 2, 3)]
+    // 35 mm Luft: bis 17,5 mm Rand geht es auf, bei 18 mm fällt eine Reihe weg; in der Breite auch.
+    [InlineData(12250, 17.5, 3050, 1250, 4, 4)]
+    [InlineData(12250, 18, 3050, 1250, 3, 3)]
+    [InlineData(6140, 17.5, 3050, 1250, 2, 2)]
+    [InlineData(6140, 18, 3050, 1250, 1, 1)]
+    [InlineData(4140, 17.5, 2050, 1020, 4, 4)]
+    [InlineData(4140, 18, 2050, 1020, 1, 1)]
+    public void Lagerformate_aus_Pressplatten(double laenge, double rand, int l, int b, int gerade, int hoechstens)
+    {
+        var a = Pressplatte((decimal)laenge, (decimal)rand, Teil(hoechstens, l, b));
+        var e = Rechnen(a);
+
+        Assert.Equal((gerade, hoechstens, 1), (e.JePlatte!.Gerade, e.JePlatte.Hoechstens, e.Platten));
+        Assert.Null(e.JePlatte.OhneSpanner);
+    }
+
+    /// <summary>Über 100 mm Dicke ist die Fuge 7: 2 × 2050 + 7 = 4107 von 4110, 2 × 1020 + 7 = 2047 von 2050.</summary>
+    [Fact]
+    public void Dicke_Pressplatte_mit_Fuge_7()
+    {
+        Assert.Equal(4, Rechnen(Pressplatte(4140m, 15m, Teil(4, 2050m, 1020m)) with { FugeMm = 7m }).JePlatte!.Gerade);
+    }
+
+    /// <summary>1000 × 500, Teile 100 × 500: ohne Spanner 1005÷105 = 9; mit 120 mm (1000 − 120)÷105 = 8, hinter dem letzten Schnitt bleiben 1000 − 8 × 105 = 160 mm.</summary>
+    [Fact]
+    public void Der_Spanner_kostet_ein_Teil()
+    {
+        var a = Auftrag(1000m, 500m, 5m, Teil(8, 100m, 500m, drehen: false));
+
+        Assert.Equal(new Stueckzahl(9, 9, 0, true), Rechnen(a).JePlatte);
+        var e = Rechnen(a with { Grenzen = new(KlemmrandMm: 120m) });
+        Assert.Equal((8, 8, 9), (e.JePlatte!.Hoechstens, e.JePlatte.Gerade, e.JePlatte.OhneSpanner));
+        var plan = Assert.Single(e.Plaene);
+        Assert.Equal(160m, plan.Schnitte[^1].HaltMm);
+        Assert.Equal((160m, 500m, true), (plan.Reste[0].Laenge, plan.Reste[0].Breite, plan.Reste[0].Verwertbar));
+        Assert.Equal(new Planklemmung(1, "Platte", Schnittart.Quer, 880m, 0m, 120m, 500m), Assert.Single(plan.Klemmungen));
+    }
+
+    // Zwei Streifen und eine Fuge: Der hintere muss für den Spanner reichen, er darf ein gutes Teil sein.
+    [Theory]
+    [InlineData(120, 2)]
+    [InlineData(119.9, 0)]
+    public void Genau_der_Klemmrand_reicht(double teil, int stueck)
+    {
+        var t = (decimal)teil;
+        var a = Auftrag((2m * t) + 5m, 500m, 5m, Teil(2, t, 500m, drehen: false)) with { Grenzen = new(KlemmrandMm: 120m) };
+        var e = Rechner.Rechnen(a);
+
+        Assert.Equal(stueck, e.JePlatte?.Hoechstens ?? 0);
+        if (stueck == 0)
+        {
+            Assert.Contains("Im Spanner müssen mindestens 120 mm bleiben", e.Hindernis);
+        }
+    }
+
+    /// <summary>Ein breites Teil liegt zuletzt im Spanner, der schmale Rest kommt vorn weg: 100 + 400 + 10 = 510 von 520.</summary>
+    [Fact]
+    public void Ein_grosses_Teil_liegt_zuletzt_im_Spanner()
+    {
+        var a = Auftrag(520m, 500m, 5m, Teil(1, 100m, 500m, false, "klein"), Teil(1, 400m, 500m, false, "gross")) with { Grenzen = new(KlemmrandMm: 120m) };
+        var plan = Assert.Single(Rechnen(a).Plaene);
+
+        Assert.Equal(["Rest", "Zuschnitt klein"], plan.Schnitte.Select(s => s.Ergebnis));
+        Assert.Equal(["klein", "gross"], plan.Teile.OrderBy(t => t.X).Select(t => t.Kennung));
+        Assert.Equal((400m, "Zuschnitt gross"), (plan.Schnitte[^1].HaltMm, plan.Schnitte[^1].Hinten));
+    }
+
+    /// <summary>10 × 10 passt tausendfach auf die Platte, gebraucht wird eines.</summary>
+    [Fact]
+    public void Ein_winziges_Teil_aus_einer_grossen_Platte()
+    {
+        var a = Auftrag(3050m, 1250m, 5m, Teil(1, 10m, 10m)) with { Grenzen = new(KlemmrandMm: 150m) };
+        var e = Rechnen(a);
+
+        Assert.Equal((1, 0, null), (e.Platten, e.Fehlmenge, e.JePlatte));
+        Assert.Contains("zu klein", Rechner.Rechnen(a with { Teile = [Teil(20_000, 10m, 10m)] }).Hindernis);
+    }
+
+    /// <summary>505 × 305 bleibt an beiden Sägen gleich: Jedes Teil ist breiter als der Spanner und liegt beim letzten Schnitt selbst darin.</summary>
+    [Theory]
+    [InlineData(120)]
+    [InlineData(150)]
+    public void Uebliche_Zuschnitte_bleiben_mit_Spanner_gleich(int klemmrand)
+    {
+        Verschnittgrenzen g = new(KlemmrandMm: klemmrand);
+        Assert.Equal(new Stueckzahl(12, 12, 12, true), Rechnen(Auftrag(2050m, 1020m, 5m, Teil(12)) with { Grenzen = g }).JePlatte);
+        Assert.Equal(new Stueckzahl(22, 20, 18, true), Rechnen(Auftrag(3050m, 1250m, 5m, Teil(22)) with { Grenzen = g }).JePlatte);
+        Assert.Equal(new Stueckzahl(50, 50, 50, true), Rechnen(Auftrag(2050m, 1020m, 5m, Teil(50, 200m, 200m)) with { Grenzen = g }).JePlatte);
+    }
+
+    /// <summary>Die lange Seite ist länger als jeder Schnitt: erst die kurzen Seiten, dann quer teilen, dann jeden Streifen an beiden Enden.</summary>
+    [Fact]
+    public void Lange_Pressplatte_wird_je_Streifen_besaeumt()
+    {
+        var plan = Assert.Single(Rechnen(Pressplatte(12250m, 15m, Teil(4, 3050m, 1250m))).Plaene);
+
+        Assert.All(plan.Schnitte, s => Assert.True(s.LaengeMm <= 4300m));
+        Assert.Equal(2 + (4 * 2), plan.Schnitte.Count(s => s.Art == Schnittart.Besaeumen));
+    }
+
+    /// <summary>
+    /// 6140 × 2080 mit 15 mm Rand, ein Kundenteil 3050 × 1250: daneben eine 3050 × 1250, darunter 2050 − 1255 = 795 frei, dort passt nichts mehr. Einsatz 12.771.200,
+    /// Kunde und Lager je 3.812.500, Rand 12.771.200 − 6110 × 2050 = 245.700 mm².
+    /// </summary>
+    [Fact]
+    public void Lagerplatten_fuellen_die_Pressplatte()
+    {
+        var ohne = Pressplatte(6140m, 15m, Teil(1, 3050m, 1250m, kennung: "k"));
+        var a = ohne with { Lagerplatten = [Teil(9, 3050m, 1250m, kennung: "L1")] };
+        var e = Rechnen(a);
+
+        Assert.Equal((1, 0), (e.Platten, e.Fehlmenge));
+        Assert.Equal(["k", "L1"], e.Plaene[0].Teile.OrderBy(t => t.Lager).Select(t => t.Kennung));
+        Assert.Equal((12_771_200m, 3_812_500m, 3_812_500m, 245_700m), (e.Flaechen.Einsatz, e.Flaechen.Teile, e.Flaechen.Lager, e.Flaechen.Rand));
+        Assert.Equal(Rechnen(ohne).JePlatte, e.JePlatte);
+    }
+
+    /// <summary>Die Höchstzahl gilt über alle Platten; danach bleibt der Platz als Rest.</summary>
+    [Fact]
+    public void Hoechstzahl_der_Lagerplatten_gilt_fuer_alle_Pressplatten()
+    {
+        var a = Pressplatte(6140m, 15m, Teil(3, 4000m, 1500m)) with { Lagerplatten = [Teil(2, 2050m, 1020m, kennung: "L1")] };
+        var e = Rechnen(a);
+
+        Assert.Equal(3, e.Platten);
+        Assert.Equal(2, e.Plaene.Sum(p => p.Anzahl * p.Teile.Count(t => t.Lager)));
+        Assert.Equal([1, 1, 1], e.Plaene.SelectMany(p => Enumerable.Repeat(p.Teile.Count(t => !t.Lager), p.Anzahl)));
     }
 
     [Fact]

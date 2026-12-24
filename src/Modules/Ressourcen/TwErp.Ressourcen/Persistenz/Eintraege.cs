@@ -133,6 +133,9 @@ internal sealed class ArbeitsplatzEintrag : IMandantEigen, IVersioniert
     /// <summary>Schwerste Platte in kg.</summary>
     public int? SaegePlattenmasseKg { get; set; }
 
+    /// <summary>So viel braucht der Spanner bei jedem Schnitt in mm.</summary>
+    public int? SaegeKlemmrandMm { get; set; }
+
     /// <summary>Hobel: größter Span je Durchgang und Seite in mm.</summary>
     public decimal? HobelSpanMm { get; set; }
 
@@ -245,6 +248,9 @@ internal sealed class BetriebsmittelEintrag : IMandantEigen, IVersioniert, IPart
     public int? FormatLaengeMm { get; set; }
 
     public int? FormatBreiteMm { get; set; }
+
+    /// <summary>Nur Pressform: Pressrand je Seite in mm; leer = Vorgabe in OMB2.</summary>
+    public decimal? BesaeumrandMm { get; set; }
 
     public string? Standort { get; set; }
 

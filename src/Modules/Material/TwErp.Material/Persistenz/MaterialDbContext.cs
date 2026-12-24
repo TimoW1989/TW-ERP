@@ -255,6 +255,8 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
             z.Property(x => x.RestKurzMm).HasPrecision(6, 1);
             z.Property(x => x.RestLangMm).HasPrecision(6, 1);
             z.Property(x => x.BesaeumrandMm).HasPrecision(6, 1);
+            z.Property(x => x.PressrandMm).HasPrecision(6, 1).HasDefaultValue(15m);
+            z.Property(x => x.KlemmrandMm).HasPrecision(6, 1).HasDefaultValue(150m);
             z.Property(x => x.HobelzugabeMm).HasPrecision(6, 1);
             z.Property(x => x.AufmassMm).HasPrecision(6, 1);
             z.Property(x => x.TeileabstandMm).HasPrecision(6, 1);

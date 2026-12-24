@@ -400,6 +400,12 @@ internal sealed class ZuschnittvorgabeEintrag : IMandantEigen
     [AuchBeimAnlegen]
     public decimal BesaeumrandMm { get; set; }
 
+    /// <summary>Besäumrand der Pressplatten je Seite, solange an der Pressform keiner steht.</summary>
+    public decimal PressrandMm { get; set; } = 15m;
+
+    /// <summary>Klemmrand, solange an der Säge keiner steht oder keine gewählt ist.</summary>
+    public decimal KlemmrandMm { get; set; } = 150m;
+
     [AuchBeimAnlegen]
     public decimal HobelzugabeMm { get; set; }
 

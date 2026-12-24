@@ -35,7 +35,8 @@ public sealed record Arbeitsplatzwerte(
     decimal? HobelSpanMm = null,
     int? PressEtagen = null,
     decimal? PressDickeVonMm = null,
-    decimal? PressDickeBisMm = null);
+    decimal? PressDickeBisMm = null,
+    int? SaegeKlemmrandMm = null);
 
 /// <summary>Formale Regeln für Arbeitsplätze und Arbeitsplatzgruppen. Meldungen nennen das Feld und was zu tun ist.</summary>
 public static partial class ArbeitsplatzRegeln
@@ -136,6 +137,7 @@ public static partial class ArbeitsplatzRegeln
             ("saegeSchnitthoeheMm", w.SaegeSchnitthoeheMm, "Die dickste Platte", 1_000, "mm"),
             ("saegeAnschlagMm", w.SaegeAnschlagMm, "Das größte Anschlagmaß", MaxArbeitsraumMm, "mm"),
             ("saegeTeilMinMm", w.SaegeTeilMinMm, "Das schmalste Teil", 10_000, "mm"),
+            ("saegeKlemmrandMm", w.SaegeKlemmrandMm, "Der Klemmrand", 1_000, "mm"),
             ("saegePlattenmasseKg", w.SaegePlattenmasseKg, "Die schwerste Platte", 50_000, "kg"),
         })
         {

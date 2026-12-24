@@ -7,6 +7,7 @@ namespace TwErp.Material.Domain.Verschnitt;
 public sealed class Verschnittrechner : IVerschnittrechner
 {
     public const int TeileHoechstens = 30;
+    public const int LagerformateHoechstens = 20;
     public const int MengeHoechstens = 100_000;
     public const int PlattenHoechstens = 2_000;
     /// <summary>Kleinere Teile oder mehr auf einer Platte plant niemand an der Plattensäge.</summary>
@@ -65,6 +66,24 @@ public sealed class Verschnittrechner : IVerschnittrechner
         {
             fehler["grenzen.schnittstufen"] = $"Schnittstufen: 1 bis {StufenHoechstens}.";
         }
+        if (auftrag.Grenzen?.KlemmrandMm is { } klemm)
+        {
+            Mass("grenzen.klemmrandMm", "Klemmrand", klemm, 0m, 5_000m);
+        }
+        var lager = auftrag.Lagerplatten ?? [];
+        if (lager.Count > LagerformateHoechstens)
+        {
+            fehler["lagerplatten"] = $"Höchstens {LagerformateHoechstens} Lagerformate.";
+        }
+        for (var i = 0; i < lager.Count; i++)
+        {
+            Mass($"lagerplatten[{i}].laengeMm", "Länge", lager[i].LaengeMm, TeilMindestens, MassHoechstens);
+            Mass($"lagerplatten[{i}].breiteMm", "Breite", lager[i].BreiteMm, TeilMindestens, MassHoechstens);
+            if (lager[i].Menge is < 1 or > MengeHoechstens)
+            {
+                fehler[$"lagerplatten[{i}].menge"] = "Höchstzahl: 1 bis 100.000 Stück.";
+            }
+        }
         return fehler;
     }
 
@@ -102,7 +121,8 @@ public sealed class Verschnittrechner : IVerschnittrechner
         var (rohL, rohB) = (Zehntel(platte.LaengeMm), Zehntel(platte.BreiteMm));
         var g = auftrag.Grenzen ?? new Verschnittgrenzen();
         var rahmen = new Suchrahmen(rohL - (2 * rand), rohB - (2 * rand), Zehntel(auftrag.FugeMm), Zehntel(auftrag.RestKurzMm), Zehntel(auftrag.RestLangMm),
-            Grenze(g.SchnittlaengeMm), Grenze(g.AnschlagMm), g.Schnittstufen ?? StufenVorgabe);
+            Grenze(g.SchnittlaengeMm), Grenze(g.AnschlagMm), g.Schnittstufen ?? StufenVorgabe, Zehntel(g.KlemmrandMm ?? 0m));
+        var roh = new Rohplatte(rohL, rohB, rand, rahmen.Schnittlaenge);
 
         // Gleiche Maße sind eine Sorte; danach zählt nur noch die Größe, nicht die Reihenfolge der Eingabe.
         var gruppen = auftrag.Teile
@@ -111,14 +131,14 @@ public sealed class Verschnittrechner : IVerschnittrechner
                 : (A: Zehntel(t.LaengeMm), B: Zehntel(t.BreiteMm), t.Drehen))
             .OrderByDescending(x => (long)x.Key.A * x.Key.B).ThenByDescending(x => x.Key.A).ThenBy(x => x.Key.Drehen)
             .ToList();
-        var sorten = gruppen.ConvertAll(x => new Teilsorte(x.Key.A, x.Key.B, x.Key.Drehen));
-        if (Hindernis(platte, rahmen, rand, g, sorten) is { } grund)
+        var sorten = gruppen.ConvertAll(x => Sorte(x.Key.A, x.Key.B, x.Key.Drehen, rahmen, roh));
+        var bedarf = gruppen.ConvertAll(x => x.Sum(t => t.Menge)).ToArray();
+        if (Hindernis(platte, rahmen, roh, g, sorten, bedarf) is { } grund)
         {
             return new Verschnittergebnis(grund, [], 0, 0, false, auftrag.Teile.Sum(t => t.Menge), 0, new(0m, 0m, 0m, 0m, 0m), null);
         }
 
-        var bedarf = gruppen.ConvertAll(x => x.Sum(t => t.Menge)).ToArray();
-        var einzeln = sorten.ConvertAll(s => Einzeln(rahmen, s, Suchschritte / (sorten.Count == 1 ? 1 : 2 * sorten.Count), ct));
+        var einzeln = sorten.Select((s, i) => Einzeln(rahmen, s, bedarf[i], Suchschritte / (sorten.Count == 1 ? 1 : 2 * sorten.Count), ct)).ToList();
         var schranke = Mindestplatten(rahmen, sorten, bedarf, einzeln);
         if (schranke > PlattenHoechstens && platte.Anzahl is null)
         {
@@ -128,14 +148,42 @@ public sealed class Verschnittrechner : IVerschnittrechner
 
         var hoechstens = platte.Anzahl ?? PlattenHoechstens;
         var plaene = sorten.Count == 1 ? EinMass(rahmen, sorten[0], bedarf[0], einzeln[0], hoechstens, ct) : Gemischt(rahmen, sorten, bedarf, hoechstens, ct);
-        return Ergebnis(plaene, gruppen.ConvertAll(x => x.ToList()), sorten, bedarf, einzeln, schranke, rahmen, rohL, rohB, rand);
+        // Lagerplatten kommen erst jetzt: Die Teile und die Zahl der Platten stehen fest und ändern sich nicht mehr.
+        var lager = (auftrag.Lagerplatten ?? [])
+            .Select(t => (Teil: t, Sorte: Sorte(Zehntel(t.LaengeMm), Zehntel(t.BreiteMm), t.Drehen, rahmen, roh)))
+            .Where(x => TeilHindernis(rahmen, roh, g, x.Sorte, 1) is null)
+            .OrderByDescending(x => x.Sorte.Flaeche).ThenByDescending(x => Math.Max(x.Sorte.A, x.Sorte.B)).ThenBy(x => x.Teil.Kennung, StringComparer.Ordinal).ToList();
+        if (lager.Count > 0)
+        {
+            plaene = new Lagerfuellung(rahmen, sorten, lager.ConvertAll(x => x.Sorte), ct).Fuellen(plaene, [.. lager.Select(x => x.Teil.Menge)]);
+        }
+        List<List<Verschnittteil>> herkunft = [.. gruppen.Select(x => x.ToList()), .. lager.Select(x => new List<Verschnittteil> { x.Teil })];
+        return Ergebnis(plaene, herkunft, sorten, bedarf, einzeln, schranke, rahmen, roh);
+    }
+
+    /// <summary>
+    /// Eine Sorte ohne die Lagen, die diese Säge nicht kann: Wird der Rand erst je Streifen besäumt, reicht ein Teil in voller Plattenbreite nur so weit wie der längste Schnitt.
+    /// </summary>
+    private static Teilsorte Sorte(int a, int b, bool drehen, Suchrahmen r, Rohplatte roh)
+    {
+        var s = new Teilsorte(a, b, drehen);
+        return roh.JeStreifen is not { } achse ? s : s with { Lagen = [.. s.Lagen.Where(l => (achse == Achse.X ? l.X : l.Y) <= r.Schnittlaenge)] };
     }
 
     /// <summary>Größte Stückzahl einer Sorte auf einer Platte, mit Plan.</summary>
-    private sealed record Einzelplan(int Stueck, Knoten Plan, bool Bewiesen);
+    /// <param name="OhneSpanner">Stückzahl ohne Klemmrand, nur wenn der Klemmrand für dieses Maß eine Rolle spielt.</param>
+    private sealed record Einzelplan(int Stueck, Knoten Plan, bool Bewiesen, int? OhneSpanner);
 
-    private static Einzelplan Einzeln(Suchrahmen rahmen, Teilsorte s, long schritte, CancellationToken ct)
+    private static Einzelplan Einzeln(Suchrahmen rahmen, Teilsorte s, int bedarf, long schritte, CancellationToken ct)
     {
+        if (ZuViele(rahmen, s))
+        {
+            // Wie viele höchstens auf die Platte gehen, lohnt die Suche nicht; gebraucht werden wenige.
+            var (wenige, davon) = new Mischsuche(rahmen, [s], [s.Flaeche], ct).Suchen([bedarf])!.Value;
+            return new(davon[0], wenige, false, null);
+        }
+        // Ist jedes Teil in beiden Richtungen so breit wie der Klemmrand, liegt immer genug im Spanner.
+        rahmen = Math.Min(s.A, s.B) >= rahmen.Klemmrand ? rahmen with { Klemmrand = 0 } : rahmen;
         var suche = new Einmasssuche(rahmen, s, schritte, ct);
         var (stueck, plan) = suche.Suchen();
         if (plan is null)
@@ -144,9 +192,18 @@ public sealed class Verschnittrechner : IVerschnittrechner
             (stueck, plan) = (verbraucht[0], ersatz);
         }
         // Ein knapper Anschlag kann eine Lage verhindern, die nur mit einem anderen Rest messbar wäre: dann nicht als bewiesen ausgeben.
-        return new(stueck, plan, stueck == rahmen.Flaechenschranke(rahmen.Laenge, rahmen.Breite, s)
-            || (!suche.Abgebrochen && rahmen.Anschlag >= Math.Max(rahmen.Laenge, rahmen.Breite)));
+        var bewiesen = !suche.Abgebrochen && rahmen.Anschlag >= Math.Max(rahmen.Laenge, rahmen.Breite);
+        int? ohneSpanner = null;
+        if (!rahmen.Frei)
+        {
+            // Mit Spanner ist die Zahl bewiesen, wenn auch ohne ihn nicht mehr geht.
+            var ohne = Einzeln(rahmen with { Klemmrand = 0 }, s, bedarf, schritte, ct);
+            (ohneSpanner, bewiesen) = (Math.Max(ohne.Stueck, stueck), ohne.Bewiesen && ohne.Stueck == stueck);
+        }
+        return new(stueck, plan, bewiesen || stueck == rahmen.Flaechenschranke(rahmen.Laenge, rahmen.Breite, s), ohneSpanner);
     }
+
+    private static bool ZuViele(Suchrahmen r, Teilsorte t) => r.Flaechenschranke(r.Laenge, r.Breite, t) > TeileJePlatteHoechstens;
 
     private static List<(Knoten Plan, int Anzahl)> EinMass(Suchrahmen rahmen, Teilsorte s, int bedarf, Einzelplan voll, int hoechstens, CancellationToken ct)
     {
@@ -220,7 +277,7 @@ public sealed class Verschnittrechner : IVerschnittrechner
     private static long Aufgerundet(long a, long b) => ((a - 1) / b) + 1;
 
     private static Verschnittergebnis Ergebnis(List<(Knoten Plan, int Anzahl)> plaene, List<List<Verschnittteil>> herkunft, List<Teilsorte> sorten, int[] bedarf,
-        List<Einzelplan> einzeln, int schranke, Suchrahmen rahmen, int rohL, int rohB, int rand)
+        List<Einzelplan> einzeln, int schranke, Suchrahmen rahmen, Rohplatte roh)
     {
         // Teile gleicher Größe bekommen ihre Herkunft in der Reihenfolge der Eingabe; Platten mit gleicher Aufteilung und Herkunft sind ein Plan.
         var kennungen = herkunft.ConvertAll(h => new Herkunftsfolge(h));
@@ -228,7 +285,7 @@ public sealed class Verschnittrechner : IVerschnittrechner
         foreach (var (plan, anzahl) in plaene)
         {
             var geordnet = Ordnen(plan, rahmen);
-            var jeSorte = new int[sorten.Count];
+            var jeSorte = new int[herkunft.Count];
             Zaehlen(geordnet, jeSorte);
             for (var offen = anzahl; offen > 0;)
             {
@@ -242,7 +299,7 @@ public sealed class Verschnittrechner : IVerschnittrechner
                     }
                 }
                 gleich = Math.Max(1, gleich);
-                fertig.Add(Plattenlayout.Zeichnen(geordnet, rahmen, rohL, rohB, rand, Name(fertig.Count), gleich, s => kennungen[s].Naechste()));
+                fertig.Add(Plattenlayout.Zeichnen(geordnet, rahmen, roh, sorten.Count, Name(fertig.Count), gleich, s => kennungen[s].Naechste()));
                 for (var i = 0; i < jeSorte.Length; i++)
                 {
                     kennungen[i].Weiter((gleich - 1) * jeSorte[i]);
@@ -251,12 +308,12 @@ public sealed class Verschnittrechner : IVerschnittrechner
             }
         }
         var platten = fertig.Sum(p => p.Anzahl);
-        var fehlt = bedarf.Sum() - fertig.Sum(p => p.Anzahl * p.Teile.Count);
-        Stueckzahl? jePlatte = sorten.Count > 1 ? null : new(einzeln[0].Stueck, Raster(rahmen, sorten[0].A, sorten[0].B),
-            sorten[0].Drehbar ? Raster(rahmen, sorten[0].B, sorten[0].A) : 0, einzeln[0].Bewiesen);
+        var fehlt = bedarf.Sum() - fertig.Sum(p => p.Anzahl * p.Teile.Count(t => !t.Lager));
+        Stueckzahl? jePlatte = sorten.Count > 1 || ZuViele(rahmen, sorten[0]) ? null : new(einzeln[0].Stueck, Raster(rahmen, sorten[0].A, sorten[0].B),
+            sorten[0].Drehbar ? Raster(rahmen, sorten[0].B, sorten[0].A) : 0, einzeln[0].Bewiesen, einzeln[0].OhneSpanner);
         decimal Summe(Func<Flaechenbilanz, decimal> feld) => fertig.Sum(p => p.Anzahl * feld(p.Flaechen));
         return new Verschnittergebnis(null, fertig, platten, schranke, fehlt == 0 && platten <= schranke, fehlt, fertig.Sum(p => p.Anzahl * p.Schnitte.Count),
-            new(Summe(f => f.Einsatz), Summe(f => f.Teile), Summe(f => f.Reste), Summe(f => f.Abfall), Summe(f => f.Fugen)), jePlatte);
+            new(Summe(f => f.Einsatz), Summe(f => f.Teile), Summe(f => f.Reste), Summe(f => f.Abfall), Summe(f => f.Fugen), Summe(f => f.Lager), Summe(f => f.Rand)), jePlatte);
     }
 
     /// <summary>Gibt die Kennungen gleich großer Teile in der Reihenfolge der Eingabe aus.</summary>
@@ -287,9 +344,14 @@ public sealed class Verschnittrechner : IVerschnittrechner
 
     private static string Name(int i) => i < 26 ? ((char)('A' + i)).ToString() : $"{(char)('A' + (i / 26) - 1)}{(char)('A' + (i % 26))}";
 
-    private static int Raster(Suchrahmen r, int a, int b) => r.Anzahl(r.Laenge, a) * r.Anzahl(r.Breite, b);
+    /// <summary>Gerade Reihen. Teile schmaler als der Klemmrand lassen am Ende so viel stehen, wie der Spanner braucht.</summary>
+    private static int Raster(Suchrahmen r, int a, int b)
+    {
+        int Reihe(int strecke, int mass) => mass >= r.Klemmrand || mass == strecke ? r.Anzahl(strecke, mass) : Math.Max(0, (strecke - r.Klemmrand) / (mass + r.Fuge));
+        return Reihe(r.Laenge, a) * Reihe(r.Breite, b);
+    }
 
-    private static void Zaehlen(Knoten k, int[] jeSorte)
+    internal static void Zaehlen(Knoten k, int[] jeSorte)
     {
         if (k is Teilknoten t)
         {
@@ -351,9 +413,9 @@ public sealed class Verschnittrechner : IVerschnittrechner
     private static int Stueck(Knoten k) => k is Kette kette ? kette.Streifen.Sum(s => Stueck(s.Inhalt)) : 1;
 
     /// <summary>Warum aus dieser Platte nichts oder nicht alles geht; ein nicht sägbarer Plan erscheint nie als gültig.</summary>
-    private static string? Hindernis(Verschnittplatte platte, Suchrahmen r, int rand, Verschnittgrenzen g, List<Teilsorte> sorten)
+    private static string? Hindernis(Verschnittplatte platte, Suchrahmen r, Rohplatte roh, Verschnittgrenzen g, List<Teilsorte> sorten, int[] bedarf)
     {
-        var (lang, kurz) = (Math.Max(platte.LaengeMm, platte.BreiteMm), Math.Min(platte.LaengeMm, platte.BreiteMm));
+        var kurz = Math.Min(platte.LaengeMm, platte.BreiteMm);
         if (r.Laenge <= 0 || r.Breite <= 0)
         {
             return "Der Besäumrand ist breiter als die Platte.";
@@ -362,29 +424,40 @@ public sealed class Verschnittrechner : IVerschnittrechner
         {
             return $"Die Platte ist {Zahl(kurz)} mm breit, die Säge schneidet höchstens {Zahl(s)} mm.";
         }
-        if (rand > 0 && g.SchnittlaengeMm is { } b && lang > b)
+        if (roh.JeStreifen is not null && r.Stufen < 2)
         {
-            return $"Besäumen der langen Seite braucht {Zahl(lang)} mm Schnittlänge, die Säge schneidet höchstens {Zahl(b)} mm.";
+            return "Die lange Seite ist zu lang für einen Schnitt. Sie lässt sich nur je Streifen besäumen, dafür braucht die Säge zwei Schnittstufen.";
         }
-        foreach (var t in sorten)
+        if (roh.Rand > 0 && Math.Min(roh.Laenge, roh.Breite) - (2 * roh.Rand) < r.Klemmrand)
         {
-            var name = $"{Zahl(Plattenlayout.Mm(t.A))} × {Zahl(Plattenlayout.Mm(t.B))}";
-            if (g.TeilMinMm is { } min && Math.Min(t.A, t.B) < Zehntel(min))
+            return $"Beim Besäumen bleiben weniger als {Zahl(Plattenlayout.Mm(r.Klemmrand))} mm im Spanner.";
+        }
+        return sorten.Select((t, i) => TeilHindernis(r, roh, g, t, bedarf[i])).FirstOrDefault(x => x is not null);
+    }
+
+    /// <summary>Warum dieses Maß nicht aus der Platte geht; null, wenn mindestens ein Stück sägbar ist.</summary>
+    private static string? TeilHindernis(Suchrahmen r, Rohplatte roh, Verschnittgrenzen g, Teilsorte t, int bedarf)
+    {
+        var name = $"{Zahl(Plattenlayout.Mm(t.A))} × {Zahl(Plattenlayout.Mm(t.B))}";
+        if (g.TeilMinMm is { } min && Math.Min(t.A, t.B) < Zehntel(min))
+        {
+            return $"Zuschnitt {name} ist schmaler als das kleinste Teil der Säge ({Zahl(min)} mm).";
+        }
+        if (!new Teilsorte(t.A, t.B, t.Drehbar).Lagen.Any(l => l.X <= r.Laenge && l.Y <= r.Breite))
+        {
+            return $"Zuschnitt {name} ist größer als die {(roh.Rand > 0 ? "besäumte " : "")}Platte{(t.Drehbar || t.A > r.Breite || t.B > r.Laenge ? "" : "; gedreht würde er passen")}.";
+        }
+        if (bedarf > TeileJePlatteHoechstens && ZuViele(r, t))
+        {
+            return $"Zuschnitt {name} ist für diese Platte zu klein: Mehr als {Zahl(TeileJePlatteHoechstens)} Teile je Platte plant der Rechner nicht.";
+        }
+        if (!t.Lagen.Any(l => l.X <= r.Laenge && l.Y <= r.Breite && Saegbar(r, l.X, l.Y)))
+        {
+            if (!r.Frei && t.Lagen.Any(l => l.X <= r.Laenge && l.Y <= r.Breite && Saegbar(r with { Klemmrand = 0 }, l.X, l.Y)))
             {
-                return $"Zuschnitt {name} ist schmaler als das kleinste Teil der Säge ({Zahl(min)} mm).";
+                return $"Zuschnitt {name} lässt sich aus dieser Platte nicht sägen: Im Spanner müssen mindestens {Zahl(Plattenlayout.Mm(r.Klemmrand))} mm bleiben.";
             }
-            if (!t.Lagen.Any(l => l.X <= r.Laenge && l.Y <= r.Breite))
-            {
-                return $"Zuschnitt {name} ist größer als die {(rand > 0 ? "besäumte " : "")}Platte{(t.Drehbar || t.A > r.Breite || t.B > r.Laenge ? "" : "; gedreht würde er passen")}.";
-            }
-            if (r.Flaechenschranke(r.Laenge, r.Breite, t) > TeileJePlatteHoechstens)
-            {
-                return $"Zuschnitt {name} ist für diese Platte zu klein: Mehr als {Zahl(TeileJePlatteHoechstens)} Teile je Platte plant der Rechner nicht.";
-            }
-            if (!t.Lagen.Any(l => Saegbar(r, l.X, l.Y)))
-            {
-                return $"Zuschnitt {name} lässt sich mit den Grenzen der Säge nicht aus dieser Platte schneiden.";
-            }
+            return $"Zuschnitt {name} lässt sich mit den Grenzen der Säge nicht aus dieser Platte schneiden.";
         }
         return null;
     }
@@ -392,7 +465,7 @@ public sealed class Verschnittrechner : IVerschnittrechner
     /// <summary>Ein einzelnes Teil in der Ecke: erst quer, dann längs oder umgekehrt.</summary>
     private static bool Saegbar(Suchrahmen r, int x, int y)
     {
-        bool Trennen(int strecke, int mass, int quer) => mass == strecke || (quer <= r.Schnittlaenge && r.Messbar(strecke, mass));
+        bool Trennen(int strecke, int mass, int quer) => mass == strecke || (quer <= r.Schnittlaenge && r.Messbar(strecke, mass) && r.Haelt(mass, strecke - mass - r.Fuge));
         var schnitte = (x == r.Laenge ? 0 : 1) + (y == r.Breite ? 0 : 1);
         return schnitte <= r.Stufen
             && ((Trennen(r.Laenge, x, r.Breite) && Trennen(r.Breite, y, x)) || (Trennen(r.Breite, y, r.Laenge) && Trennen(r.Laenge, x, y)));

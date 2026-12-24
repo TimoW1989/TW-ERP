@@ -53,6 +53,7 @@ public enum Fristzustand
 /// <param name="Einsetzbar">Status verfügbar und kein überfälliges Prüfmittel.</param>
 /// <param name="Standmenge">Lebensdauer bzw. Standmenge, z. B. 250 000 Stk oder 400 h; null = ohne Angabe.</param>
 /// <param name="FormatLaengeMm">Nur Pressform: Innenmaß in mm, entsprechend die Breite.</param>
+/// <param name="BesaeumrandMm">Nur Pressform: Pressrand je Seite, der wegfällt; null = Vorgabe in OMB2.</param>
 public sealed record BetriebsmittelInfo(
     string Nummer,
     string Bezeichnung,
@@ -68,7 +69,8 @@ public sealed record BetriebsmittelInfo(
     bool Einsetzbar,
     Menge? Standmenge,
     int? FormatLaengeMm = null,
-    int? FormatBreiteMm = null);
+    int? FormatBreiteMm = null,
+    decimal? BesaeumrandMm = null);
 
 /// <summary>
 /// Lesender Zugriff auf die Betriebsmittel des aktuellen Mandanten (Zielmodell: Plantafel belegt Arbeitsplatz und

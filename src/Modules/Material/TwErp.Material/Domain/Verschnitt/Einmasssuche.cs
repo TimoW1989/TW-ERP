@@ -14,7 +14,8 @@ internal sealed class Einmasssuche(Suchrahmen rahmen, Teilsorte teil, long schri
         public bool BesserAls(Wert b) => Stueck != b.Stueck ? Stueck > b.Stueck : Rest != b.Rest ? Rest > b.Rest : Schnitte < b.Schnitte;
     }
 
-    private readonly record struct Zustand(int W, int H, Achse Achse, int Stufen);
+    /// <param name="Frei">Ein Streifen dieser Kette reicht schon für den Klemmrand.</param>
+    private readonly record struct Zustand(int W, int H, Achse Achse, int Stufen, bool Frei);
 
     private readonly Dictionary<Zustand, (Wert Wert, int Mass)> bekannt = [];
     private readonly int[] kanten = teil.Drehbar && teil.A != teil.B ? [teil.A, teil.B] : [teil.A];
@@ -41,7 +42,7 @@ internal sealed class Einmasssuche(Suchrahmen rahmen, Teilsorte teil, long schri
         {
             foreach (var achse in new[] { Achse.X, Achse.Y })
             {
-                var z = new Zustand(rahmen.Laenge, rahmen.Breite, achse, stufen);
+                var z = new Zustand(rahmen.Laenge, rahmen.Breite, achse, stufen, rahmen.Frei);
                 var wert = Ketten(z);
                 if (Abgebrochen)
                 {
@@ -107,7 +108,7 @@ internal sealed class Einmasssuche(Suchrahmen rahmen, Teilsorte teil, long schri
             Abgebrochen = true;
             return default;
         }
-        var (w, h, achse, stufen) = z;
+        var (w, h, achse, stufen, frei) = z;
         var laenge = achse == Achse.X ? w : h;
         var quer = achse == Achse.X ? h : w;
         var bester = new Wert(0, rahmen.Restwert(w, h), 0);
@@ -124,7 +125,7 @@ internal sealed class Einmasssuche(Suchrahmen rahmen, Teilsorte teil, long schri
                 }
                 continue;
             }
-            if ((p < laenge && quer > rahmen.Schnittlaenge) || !rahmen.Messbar(laenge, p))
+            if ((p < laenge && quer > rahmen.Schnittlaenge) || !rahmen.Messbar(laenge, p) || (p < laenge && !frei && !rahmen.Haelt(p, laenge - p - rahmen.Fuge)))
             {
                 continue;
             }
@@ -145,7 +146,7 @@ internal sealed class Einmasssuche(Suchrahmen rahmen, Teilsorte teil, long schri
             }
             else if (stufen > 1)
             {
-                streifen = Ketten(new(sw, sh, Andere(achse), stufen - 1));
+                streifen = Ketten(new(sw, sh, Andere(achse), stufen - 1, rahmen.Frei));
                 if (streifen.Stueck == 0)
                 {
                     continue;
@@ -161,7 +162,7 @@ internal sealed class Einmasssuche(Suchrahmen rahmen, Teilsorte teil, long schri
                 wert += new Wert(0, 0, 1);
                 if (laenge - p - rahmen.Fuge is > 0 and var bleibt)
                 {
-                    wert += Ketten(achse == Achse.X ? new(bleibt, h, achse, stufen) : new(w, bleibt, achse, stufen));
+                    wert += Ketten(achse == Achse.X ? new(bleibt, h, achse, stufen, frei || p >= rahmen.Klemmrand) : new(w, bleibt, achse, stufen, frei || p >= rahmen.Klemmrand));
                 }
             }
             if (wert.BesserAls(bester))
@@ -181,12 +182,13 @@ internal sealed class Einmasssuche(Suchrahmen rahmen, Teilsorte teil, long schri
     private Kette Bauen(Zustand z)
     {
         var streifen = new List<(int, Knoten)>();
-        var (w, h, achse, stufen) = z;
-        while (bekannt.TryGetValue(new(w, h, achse, stufen), out var b) && b.Mass > 0)
+        var (w, h, achse, stufen, frei) = z;
+        while (bekannt.TryGetValue(new(w, h, achse, stufen, frei), out var b) && b.Mass > 0)
         {
             var p = b.Mass;
             var (sw, sh) = achse == Achse.X ? (p, h) : (w, p);
-            streifen.Add((p, IstTeil(sw, sh) as Knoten ?? Bauen(new(sw, sh, Andere(achse), stufen - 1))));
+            streifen.Add((p, IstTeil(sw, sh) as Knoten ?? Bauen(new(sw, sh, Andere(achse), stufen - 1, rahmen.Frei))));
+            frei |= p >= rahmen.Klemmrand;
             var bleibt = (achse == Achse.X ? w : h) - p - rahmen.Fuge;
             if (bleibt <= 0)
             {

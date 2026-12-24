@@ -53,6 +53,9 @@ public sealed class ZuschnittplanungTests(ITestOutputHelper ausgabe)
         Assert.Equal(2, plan.Wege.Single(w => w.LaengeMm == 2050m).Ergebnis.Platten);
         Assert.Equal(88.4m, plan.Wege.Single(w => w.LaengeMm == 2050m).AusbeuteProzent);
         Assert.Contains(plan.Hinweise, h => h.StartsWith("Ohne Säge gerechnet", StringComparison.Ordinal));
+        // Ohne Säge gilt der größere Klemmrand aus OMB2, damit der Plan auf jeder Säge geht.
+        Assert.Equal(new Klemmangabe(150m, Klemmherkunft.Vorgabe, 150m), plan.Klemmrand);
+        Assert.Contains("Keine Säge gewählt: Gerechnet ist mit der Vorgabe von 150 mm für den Spanner (OMB2).", plan.Hinweise);
     }
 
     /// <summary>
@@ -193,7 +196,7 @@ public sealed class ZuschnittplanungTests(ITestOutputHelper ausgabe)
     [Fact]
     public void Grenzen_der_Saege_schliessen_Formate_mit_Grund_aus()
     {
-        var saege = new Saegeangabe("2101", "Plattensäge", 60m, 100m, new(3200m, null, null, 3), true);
+        var saege = new Saegeangabe("2101", "Plattensäge", 60m, 100m, new(3200m, null, null, 3, 120m), true);
         var plan = Plan(Frage(20m, new Zuschnittzeile(505m, 305m, 5)), Stamm(saege: saege), new Gewicht());
 
         Assert.Contains("wiegt 241,1 kg", plan.Wege.Single(w => w.LaengeMm == 6100m).Ergebnis.Hindernis, StringComparison.Ordinal);
@@ -203,6 +206,123 @@ public sealed class ZuschnittplanungTests(ITestOutputHelper ausgabe)
         var dick = Plan(Frage(120m, new Zuschnittzeile(505m, 305m, 5)), Stamm(saege: saege));
         Assert.Equal("120 mm dick, die Säge 2101 schneidet höchstens 60 mm.", dick.Wege[0].Ergebnis.Hindernis);
         Assert.DoesNotContain(dick.Wege, w => w.Empfohlen);
+    }
+
+    // ---- Pressplatten ----
+
+    private static readonly Plattenangebot[] Presslager =
+    [
+        Platte(20m, 2050m, 1020m), Platte(20m, 3050m, 1250m), Platte(20m, 2050m, 1020m, "Pressblank") with { Artikel = "pb" },
+        Platte(22m, 2050m, 1020m, "Pressblank"),
+    ];
+
+    private static readonly Saegeangabe GrosseSaege = new("6102", "Große Säge", 200m, 2500m, new(4300m, 4300m, 30m, 3, 150m), true);
+
+    private static Zuschnittanforderung Gepresst(decimal laenge, params Zuschnittzeile[] zeilen) =>
+        Frage(20m, zeilen) with { Hobeln = true, Auffuellen = true, Formate = [new(laenge, 2080m, Pressplatte: true)] };
+
+    private static Zuschnittweg Pressweg(Zuschnittplan plan) => plan.Wege.Single(w => w.Pressplatte);
+
+    /// <summary>
+    /// 6140 × 2080, 15 mm Rand je Seite: nutzbar 6110 × 2050. Ein Zuschnitt 3050 × 1250 und daneben eine Lagerplatte 3050 × 1250, je 3.812.500 mm². Die Säge schneidet
+    /// höchstens 4300 mm, also wird erst quer geteilt: zwei Reste 3050 × 795 = 4.849.500 mm². Abfall 12.771.200 − 7.625.000 − 4.849.500 = 296.700 mm² (Rand 245.700, Fugen
+    /// 2 × 5 × 2050 + 2 × 5 × 3050 = 51.000). Nach Fläche geteilt trägt der Zuschnitt die Hälfte, 148.350 mm², und 148.350 / 3.812.500 = 3,89 %. Ohne Teilung wären es 7,78 %. Lagerplatte: 3,05 × 1,25 × 0,020 m × 950 kg/m³ = 72,4 kg.
+    /// </summary>
+    [Fact]
+    public void Lagerplatten_fuellen_auf_und_der_Kunde_traegt_nur_seinen_Abfall()
+    {
+        var plan = Plan(Gepresst(6140m, new Zuschnittzeile(3050m, 1250m, 1)) with { Lagergrenzen = [new("3002002050", 0)] }, Stamm(Presslager, GrosseSaege), new Gewicht());
+        var weg = Pressweg(plan);
+
+        Assert.Equal((22m, 15m), (plan.PlattendickeMm, weg.BesaeumrandMm));
+        Assert.Equal((12_771_200m, 3_812_500m, 3_812_500m, 4_849_500m, 296_700m),
+            (weg.Ergebnis.Flaechen.Einsatz, weg.Ergebnis.Flaechen.Teile, weg.Ergebnis.Flaechen.Lager, weg.Ergebnis.Flaechen.Reste, weg.Ergebnis.Flaechen.Abfall));
+        Assert.Equal((3.89m, 29.9m, 29.9m), (weg.VerschnittProzent, weg.AusbeuteProzent, weg.LagerProzent));
+        var zugang = Assert.Single(weg.Lager);
+        Assert.Equal(("3002003050", 1, 20m, 72.4375m), (zugang.Artikel, zugang.Anzahl, zugang.DickeMm, zugang.Kg));
+        Assert.Equal(["3002003050", "3002002050"], plan.Lagerformate.Select(p => p.Artikel));
+        Assert.Equal(new Klemmangabe(150m, Klemmherkunft.Saege, 150m), plan.Klemmrand);
+    }
+
+    [Fact]
+    public void Auffuellen_aendert_weder_Kundenteile_noch_Pressplatten_noch_Empfehlung()
+    {
+        var mit = Gepresst(4140m, new(505m, 305m, 40), new(900m, 400m, 7));
+        var (a, b) = (Plan(mit with { Auffuellen = false }, Stamm(Presslager, GrosseSaege)), Plan(mit, Stamm(Presslager, GrosseSaege)));
+
+        Assert.Equal((Pressweg(a).Ergebnis.Platten, Pressweg(a).Ergebnis.Flaechen.Teile), (Pressweg(b).Ergebnis.Platten, Pressweg(b).Ergebnis.Flaechen.Teile));
+        Assert.Empty(Pressweg(a).Lager);
+        Assert.NotEmpty(Pressweg(b).Lager);
+        Assert.Equal(a.Wege.Single(w => w.Empfohlen).Name, b.Wege.Single(w => w.Empfohlen).Name);
+        Assert.All(b.Wege.Where(w => !w.Pressplatte), w => Assert.Empty(w.Lager));
+    }
+
+    [Fact]
+    public void Hoechstzahl_und_Abwahl_je_Lagerplatte()
+    {
+        var a = Gepresst(12250m, new Zuschnittzeile(505m, 305m, 4)) with { Lagergrenzen = [new("3002003050", 0), new("3002002050", 3)] };
+
+        var zugang = Assert.Single(Pressweg(Plan(a, Stamm(Presslager, GrosseSaege))).Lager);
+        Assert.Equal(("3002002050", 3), (zugang.Artikel, zugang.Anzahl));
+        Assert.Contains("lagergrenzen.x", Fehler(a with { Lagergrenzen = [new("x", -1)] }, Stamm(Presslager)).Keys);
+    }
+
+    /// <summary>Gehobelt füllt nur gehobelte Platten in Endstärke, pressblank nur pressblanke; ist die Sorte offen, wird nicht geraten.</summary>
+    [Fact]
+    public void Nur_gleiche_Platten_fuellen_auf()
+    {
+        var pressblank = Plan(Gepresst(6140m, new Zuschnittzeile(505m, 305m, 2)) with { Hobeln = false }, Stamm(Presslager, GrosseSaege));
+        Assert.Equal("pb", Assert.Single(pressblank.Lagerformate).Artikel);
+
+        var ohnePressblank = Plan(Gepresst(6140m, new Zuschnittzeile(505m, 305m, 2)) with { Hobeln = false }, Stamm(Presslager[..2], GrosseSaege));
+        Assert.Contains(ohnePressblank.Hinweise, h => h.Contains("„Beide Seiten hobeln“ wählen", StringComparison.Ordinal));
+
+        Plattenangebot[] gemischt = [.. Presslager, Platte(20m, 2050m, 1020m, farbe: "schwarz") with { Artikel = "sw", Einordnung = "Rezyklat" }];
+        var offen = Plan(Gepresst(6140m, new Zuschnittzeile(505m, 305m, 2)), Stamm(gemischt, GrosseSaege));
+        Assert.Empty(Pressweg(offen).Lager);
+        Assert.Contains("Nicht mit Lagerplatten gefüllt: Bitte erst wählen, was gepresst wird (Farbe, Neuware oder Regenerat).", offen.Hinweise);
+        Assert.Equal("sw", Assert.Single(Plan(Gepresst(6140m, new Zuschnittzeile(505m, 305m, 2)) with { Einordnung = "Rezyklat", PlattendickeMm = 22m }, Stamm(gemischt, GrosseSaege)).Lagerformate).Artikel);
+    }
+
+    // 6140 − 2 × 3050 − 5 = 35 mm Luft: 17,5 mm je Seite gehen, 18 mm nicht.
+    [Theory]
+    [InlineData(18, "Mit 17,5 statt 18 mm Besäumrand je Seite passen 2 statt 1 Lagerplatten 3.050 × 1.250 hintereinander.")]
+    [InlineData(15, null)]
+    public void Kleinerer_Besaeumrand_bringt_eine_Platte_mehr(int rand, string? meldung)
+    {
+        var a = Gepresst(6140m, new Zuschnittzeile(505m, 305m, 2)) with { Formate = [new(6140m, 2080m, rand, null, true)] };
+
+        Assert.Equal(meldung, Pressweg(Plan(a, Stamm(Presslager[1..2], GrosseSaege))).Meldungen.SingleOrDefault(m => m.Contains("Besäumrand", StringComparison.Ordinal) && m.Contains("Lagerplatten", StringComparison.Ordinal)));
+    }
+
+    /// <summary>1000 × 500, Teile 100 × 500, Fuge 5: (1000 − 120) ÷ 105 = 8 mit der kleinen Säge, ohne Spanner 9.</summary>
+    [Fact]
+    public void Der_Spanner_wird_erklaert_und_eine_Aenderung_von_Hand_bleibt_sichtbar()
+    {
+        var klein = new Saegeangabe("6101", "Kleine Säge", null, null, new(KlemmrandMm: 120m), true);
+        var a = Frage(20m, new Zuschnittzeile(100m, 500m, 8)) with { Formate = [new(1000m, 500m)] };
+
+        var plan = Plan(a, Stamm([], klein));
+        Assert.Contains("Der Spanner braucht 120 mm: 8 Stück je Platte, ohne ihn wären es 9.", plan.Wege[0].Meldungen);
+        Assert.Contains("Teile unter 120 mm: Je Streifen bleiben mindestens 120 mm im Spanner, als größeres Teil oder als Rest.", plan.Hinweise);
+
+        var hand = Plan(a with { KlemmrandMm = 55m }, Stamm([], klein));
+        Assert.Equal(new Klemmangabe(55m, Klemmherkunft.VonHand, 120m), hand.Klemmrand);
+        Assert.Equal(9, hand.Wege[0].Ergebnis.JePlatte!.Hoechstens);
+        Assert.Contains("Klemmrand von Hand geändert: 55 statt 120 mm.", hand.Hinweise);
+        Assert.Contains("klemmrandMm", Fehler(a with { KlemmrandMm = 0m }, Stamm([], klein)).Keys);
+    }
+
+    /// <summary>Reicht das eigene Reststück, geht es vor; die neue Platte bleibt im Vergleich. Reicht es nicht, wird die Platte empfohlen.</summary>
+    [Fact]
+    public void Eigene_Reste_zuerst()
+    {
+        var a = Frage(20m, new(505m, 305m, 4), new(410m, 220m, 2)) with { Formate = [new(1500m, 900m, 0m, 1)] };
+        var plan = Plan(a, Stamm([Platte(20m, 2050m, 1020m)]));
+
+        Assert.Equal((1500m, true), (plan.Wege[0].LaengeMm, plan.Wege[0].Empfohlen));
+        Assert.Equal(2050m, plan.Wege[1].LaengeMm);
+        Assert.Equal(2050m, Plan(a with { Zeilen = [new(505m, 305m, 12)] }, Stamm([Platte(20m, 2050m, 1020m)])).Wege.Single(w => w.Empfohlen).LaengeMm);
     }
 
     /// <summary>Größte zulässige Eingabe: 30 Zeilen auf zehn Formaten, dazu die Gegenrechnung mit der anderen Fuge. Weit gesetzte Grenze, damit sie auf langsamen Rechnern hält.</summary>
@@ -218,6 +338,12 @@ public sealed class ZuschnittplanungTests(ITestOutputHelper ausgabe)
         uhr.Stop();
         ausgabe.WriteLine($"30 Zeilen, 10 Formate: {uhr.ElapsedMilliseconds} ms");
         Assert.Equal(10, plan.Wege.Count);
+        Assert.True(uhr.Elapsed < TimeSpan.FromSeconds(60), $"{uhr.Elapsed}");
+
+        uhr.Restart();
+        var gefuellt = Plan(Frage(20m, zeilen) with { Hobeln = true, Auffuellen = true, Formate = [.. formate.Select(f => f with { LaengeMm = f.LaengeMm + 4000m, Pressplatte = true })] }, Stamm(Presslager));
+        ausgabe.WriteLine($"30 Zeilen, 10 Pressplatten mit Auffüllen: {uhr.ElapsedMilliseconds} ms");
+        Assert.Contains(gefuellt.Wege, w => w.Lager.Count > 0);
         Assert.True(uhr.Elapsed < TimeSpan.FromSeconds(60), $"{uhr.Elapsed}");
 
         uhr.Restart();

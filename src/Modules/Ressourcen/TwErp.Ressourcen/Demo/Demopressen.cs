@@ -19,12 +19,12 @@ public static class Demopressen
         public string Form => $"Pressform {Kurz} (Beispiel)";
     }
 
-    /// <summary>Über 100 mm nur auf der 4 × 2: Das steht im Dickenbereich der Pressen, nicht im Programm.</summary>
+    /// <summary>Formate vor dem Besäumen: Mit 15 mm Rand je Seite gehen die üblichen Lagerformate auf. Über 100 mm nur auf der 4 × 2: Das steht im Dickenbereich der Pressen, nicht im Programm.</summary>
     public static IReadOnlyList<Demopresse> Pressen { get; } =
     [
         new("5101", "12 × 2", 2, 10m, 100m, 12_250, 2_080),
-        new("5201", "6 × 2", 2, 10m, 100m, 6_100, 2_080),
-        new("5301", "4 × 2", 1, 10m, 200m, 4_100, 2_080),
+        new("5201", "6 × 2", 2, 10m, 100m, 6_140, 2_080),
+        new("5301", "4 × 2", 1, 10m, 200m, 4_140, 2_080),
     ];
 
     public static IReadOnlyList<Presszeit> Zeiten { get; } =

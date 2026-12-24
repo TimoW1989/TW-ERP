@@ -21,7 +21,7 @@ public class VerschnittEigenschaftsTests(ITestOutputHelper ausgabe)
         select new Verschnittteil("", l / 10m, b / 10m, menge, drehen);
 
     private static readonly Gen<Verschnittplatte> Platte =
-        from format in Gen.Elements((2050m, 1020m), (3050m, 1250m), (1120m, 1020m), (4100m, 2080m), (6100m, 2080m))
+        from format in Gen.Elements((2050m, 1020m), (3050m, 1250m), (1120m, 1020m), (4140m, 2080m), (6140m, 2080m), (12_250m, 2080m))
         from rand in Gen.Elements(0m, 0m, 20m, 7.5m)
         from anzahl in Gen.Elements<int?>(null, null, 1, 3)
         select new Verschnittplatte(format.Item1, format.Item2, rand, anzahl);
@@ -31,7 +31,8 @@ public class VerschnittEigenschaftsTests(ITestOutputHelper ausgabe)
         from stufen in Gen.Choose(2, 4)
         from laenge in Gen.Elements<decimal?>(null, 4300m, 3100m)
         from anschlag in Gen.Elements<decimal?>(null, 1500m, 3000m)
-        select (Verschnittgrenzen?)new Verschnittgrenzen(laenge, anschlag, null, stufen));
+        from klemmrand in Gen.Elements<decimal?>(null, 120m, 150m)
+        select (Verschnittgrenzen?)new Verschnittgrenzen(laenge, anschlag, null, stufen, klemmrand));
 
     private static Gen<Verschnittauftrag> Auftrag(int teileHoechstens) =>
         from n in Gen.Choose(1, teileHoechstens)
@@ -61,6 +62,31 @@ public class VerschnittEigenschaftsTests(ITestOutputHelper ausgabe)
         Assert.True(e.Fehlmenge > 0 || e.Platten >= e.Mindestplatten);
         Assert.Equal(e.Platten, e.Plaene.Sum(p => p.Anzahl));
         Assert.Equal(e.Platten * a.Platte.LaengeMm * a.Platte.BreiteMm, e.Flaechen.Einsatz);
+    });
+
+    /// <summary>Lagerplatten füllen nur: gleich viele Platten, je Platte genau dieselben Teile, keine Höchstzahl überschritten.</summary>
+    [Property(MaxTest = 80)]
+    public Property Auffuellen_nimmt_keinem_Teil_den_Platz() => Prop.ForAll(Auftrag(4).ToArbitrary(), Gen.Choose(1, 30).ToArbitrary(), (a, hoechstens) =>
+    {
+        var voll = a with { Lagerplatten = [new("L1", 2050m, 1020m, hoechstens), new("L2", 3050m, 1250m, 5), new("L3", 1000m, 500m, 3)] };
+        var (ohne, mit) = (Rechner.Rechnen(a), Rechner.Rechnen(voll));
+
+        Assert.All(mit.Plaene, p => Verschnittpruefung.Pruefen(p, voll));
+        Assert.Equal((ohne.Hindernis, ohne.Platten, ohne.Fehlmenge, ohne.Mindestplatten, ohne.JePlatte), (mit.Hindernis, mit.Platten, mit.Fehlmenge, mit.Mindestplatten, mit.JePlatte));
+        Assert.Equal((ohne.Flaechen.Einsatz, ohne.Flaechen.Teile, ohne.Flaechen.Rand), (mit.Flaechen.Einsatz, mit.Flaechen.Teile, mit.Flaechen.Rand));
+        Assert.All(a.Teile, t => Assert.Equal(Zahl(ohne, t.Kennung), Zahl(mit, t.Kennung)));
+        Assert.All(voll.Lagerplatten!, t => Assert.True(Zahl(mit, t.Kennung) <= t.Menge));
+
+        static int Zahl(Verschnittergebnis e, string kennung) => e.Plaene.Sum(p => p.Anzahl * p.Teile.Count(t => t.Kennung == kennung));
+    });
+
+    /// <summary>Der Spanner nimmt höchstens Teile weg, nie kommen welche dazu.</summary>
+    [Property(MaxTest = 60)]
+    public Property Mehr_Klemmrand_nie_mehr_Teile() => Prop.ForAll(Auftrag(1).ToArbitrary(), a =>
+    {
+        int? Stueck(decimal? k) => Rechner.Rechnen(a with { Grenzen = new(KlemmrandMm: k), Platte = a.Platte with { Anzahl = null } }) is var e && e.Hindernis is not null ? 0 : e.JePlatte?.Hoechstens;
+        var (ohne, klein, gross) = (Stueck(null), Stueck(120m), Stueck(150m));
+        Assert.True(gross <= klein && klein <= ohne, $"{ohne} / {klein} / {gross}");
     });
 
     [Property(MaxTest = 60)]

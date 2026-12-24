@@ -108,6 +108,7 @@ public class ArbeitsplatzRegelnTests
         { Gueltig with { SaegeSchnittlaengeMm = 0 }, "saegeSchnittlaengeMm", "Der längste Schnitt muss zwischen 1 und 50.000 mm liegen (oder leer bleiben)." },
         { Gueltig with { SaegeSchnitthoeheMm = 1_001 }, "saegeSchnitthoeheMm", "Die dickste Platte muss zwischen 1 und 1.000 mm liegen (oder leer bleiben)." },
         { Gueltig with { SaegePlattenmasseKg = 0 }, "saegePlattenmasseKg", "Die schwerste Platte muss zwischen 1 und 50.000 kg liegen (oder leer bleiben)." },
+        { Gueltig with { SaegeKlemmrandMm = 0 }, "saegeKlemmrandMm", "Der Klemmrand muss zwischen 1 und 1.000 mm liegen (oder leer bleiben)." },
         { Gueltig with { SaegeSchnittstufen = 6 }, "saegeSchnittstufen", "Die Schnittstufen müssen zwischen 1 und 5 liegen (oder leer bleiben)." },
         { Gueltig with { HobelSpanMm = 1.25m }, "hobelSpanMm", "Der größte Span je Durchgang muss zwischen 0,1 und 20 mm liegen (eine Nachkommastelle) oder leer bleiben." },
         { Gueltig with { PressEtagen = 0 }, "pressEtagen", "Die Etagen müssen zwischen 1 und 50 liegen (oder leer bleiben)." },
@@ -149,7 +150,7 @@ public class ArbeitsplatzRegelnTests
     [Fact]
     public void Maschinendaten_sind_optional_und_mit_Grenzwerten_gueltig()
     {
-        Assert.Empty(ArbeitsplatzRegeln.Pruefe(Gueltig with { SaegeSchnittlaengeMm = 4300, SaegeSchnitthoeheMm = 120, SaegeAnschlagMm = 4300, SaegeTeilMinMm = 30, SaegeSchnittstufen = 3, SaegePlattenmasseKg = 800, HobelSpanMm = 1.0m }));
+        Assert.Empty(ArbeitsplatzRegeln.Pruefe(Gueltig with { SaegeSchnittlaengeMm = 4300, SaegeSchnitthoeheMm = 120, SaegeAnschlagMm = 4300, SaegeTeilMinMm = 30, SaegeSchnittstufen = 3, SaegePlattenmasseKg = 800, SaegeKlemmrandMm = 120, HobelSpanMm = 1.0m }));
         Assert.Empty(ArbeitsplatzRegeln.Pruefe(Gueltig with { PressEtagen = 50, PressDickeVonMm = 0.1m, PressDickeBisMm = 1_000m }));
         Assert.Empty(ArbeitsplatzRegeln.Pruefe(Gueltig with { DrehzahlMax = 4000, AntriebsleistungKw = 15.5m, WerkzeugwechselS = 0m }));
         Assert.Empty(ArbeitsplatzRegeln.Pruefe(Gueltig with { DrehzahlMax = 100_000, AntriebsleistungKw = 10_000m, WerkzeugwechselS = 600m }));

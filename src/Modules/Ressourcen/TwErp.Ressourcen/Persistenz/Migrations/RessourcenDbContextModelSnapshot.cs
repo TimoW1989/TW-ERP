@@ -308,6 +308,10 @@ namespace TwErp.Ressourcen.Persistenz.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("saege_anschlag_mm");
 
+                    b.Property<int?>("SaegeKlemmrandMm")
+                        .HasColumnType("integer")
+                        .HasColumnName("saege_klemmrand_mm");
+
                     b.Property<int?>("SaegePlattenmasseKg")
                         .HasColumnType("integer")
                         .HasColumnName("saege_plattenmasse_kg");
@@ -475,6 +479,11 @@ namespace TwErp.Ressourcen.Persistenz.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("bemerkung");
+
+                    b.Property<decimal?>("BesaeumrandMm")
+                        .HasPrecision(4, 1)
+                        .HasColumnType("numeric(4,1)")
+                        .HasColumnName("besaeumrand_mm");
 
                     b.Property<string>("Bezeichnung")
                         .IsRequired()

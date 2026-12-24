@@ -32,15 +32,15 @@ internal sealed class Mischsuche(Suchrahmen rahmen, IReadOnlyList<Teilsorte> sor
 
     private sealed record Glied(int Mass, Knoten? Teil, Achse Achse, Loesung? Inhalt, Glied? Weiter);
 
-    private readonly record struct Schluessel(int W, int H, Achse Achse, int Stufen, int[] Bedarf);
+    private readonly record struct Schluessel(int W, int H, Achse Achse, int Stufen, bool Frei, int[] Bedarf);
 
     private sealed class Schluesselvergleich : IEqualityComparer<Schluessel>
     {
-        public bool Equals(Schluessel x, Schluessel y) => x.W == y.W && x.H == y.H && x.Achse == y.Achse && x.Stufen == y.Stufen && x.Bedarf.AsSpan().SequenceEqual(y.Bedarf);
+        public bool Equals(Schluessel x, Schluessel y) => x.W == y.W && x.H == y.H && x.Achse == y.Achse && x.Stufen == y.Stufen && x.Frei == y.Frei && x.Bedarf.AsSpan().SequenceEqual(y.Bedarf);
 
         public int GetHashCode(Schluessel s)
         {
-            var hash = HashCode.Combine(s.W, s.H, s.Achse, s.Stufen);
+            var hash = HashCode.Combine(s.W, s.H, s.Achse, s.Stufen, s.Frei);
             foreach (var b in s.Bedarf)
             {
                 hash = (hash * 31) + b;
@@ -84,7 +84,7 @@ internal sealed class Mischsuche(Suchrahmen rahmen, IReadOnlyList<Teilsorte> sor
                 {
                     bekannt.Clear();
                     (auswahl, offen) = (breite, schritte);
-                    var l = Ketten(rahmen.Laenge, rahmen.Breite, a, stufen, bedarf);
+                    var l = Ketten(rahmen.Laenge, rahmen.Breite, a, stufen, rahmen.Frei, bedarf);
                     if (beste is null || (l.Wert.BesserAls(beste.Wert, prozent) && !(mitWenigerStufen is { } w && w.Vergleich(l.Wert, prozent) == 0)))
                     {
                         (beste, achse) = (l, a);
@@ -101,6 +101,28 @@ internal sealed class Mischsuche(Suchrahmen rahmen, IReadOnlyList<Teilsorte> sor
         return beste!.Streifen is null ? null : (Bauen(achse, beste), beste.Verbraucht);
     }
 
+    /// <summary>Füllt den Rest einer Kette mit weiteren Streifen in derselben Richtung.</summary>
+    /// <param name="frei">Ein Streifen der Kette reicht schon für den Klemmrand.</param>
+    public (IReadOnlyList<(int Mass, Knoten Inhalt)> Streifen, int[] Verbraucht) Fortsetzen(int w, int h, Achse achse, int stufen, bool frei, int[] bedarf)
+    {
+        Loesung? beste = null;
+        foreach (var (breite, schritte) in Runden)
+        {
+            bekannt.Clear();
+            (auswahl, offen) = (breite, schritte);
+            var l = Ketten(w, h, achse, stufen, frei, bedarf);
+            if (beste is null || l.Wert.BesserAls(beste.Wert, prozent))
+            {
+                beste = l;
+            }
+            if (offen <= 0)
+            {
+                break;
+            }
+        }
+        return (Bauen(achse, beste!).Streifen, beste!.Verbraucht);
+    }
+
     private static Kette Bauen(Achse achse, Loesung l)
     {
         var streifen = new List<(int, Knoten)>();
@@ -111,7 +133,7 @@ internal sealed class Mischsuche(Suchrahmen rahmen, IReadOnlyList<Teilsorte> sor
         return new Kette(achse, streifen);
     }
 
-    private Loesung Ketten(int w, int h, Achse achse, int stufen, int[] bedarf)
+    private Loesung Ketten(int w, int h, Achse achse, int stufen, bool frei, int[] bedarf)
     {
         // Mehr, als der Fläche nach hineinpasst, ändert nichts: So treffen sich gleiche Teilaufgaben.
         var wirksam = new int[bedarf.Length];
@@ -132,7 +154,7 @@ internal sealed class Mischsuche(Suchrahmen rahmen, IReadOnlyList<Teilsorte> sor
         {
             return bester;
         }
-        var schluessel = new Schluessel(w, h, achse, stufen, wirksam);
+        var schluessel = new Schluessel(w, h, achse, stufen, frei, wirksam);
         if (bekannt.TryGetValue(schluessel, out var fertig))
         {
             return fertig;
@@ -141,7 +163,7 @@ internal sealed class Mischsuche(Suchrahmen rahmen, IReadOnlyList<Teilsorte> sor
         var quer = achse == Achse.X ? h : w;
         var geprueft = 0;
         tiefe++;
-        foreach (var p in Breiten(laenge, quer, achse, stufen, wirksam))
+        foreach (var p in Breiten(laenge, quer, achse, stufen, frei, wirksam))
         {
             if (geprueft >= (offen > 0 ? auswahl : 1))
             {
@@ -161,7 +183,7 @@ internal sealed class Mischsuche(Suchrahmen rahmen, IReadOnlyList<Teilsorte> sor
                 wert += new Wert(0, 0, 0, 1);
                 if (laenge - p - rahmen.Fuge is > 0 and var bleibt)
                 {
-                    weiter = Ketten(achse == Achse.X ? bleibt : w, achse == Achse.X ? h : bleibt, achse, stufen, Minus(wirksam, verbraucht));
+                    weiter = Ketten(achse == Achse.X ? bleibt : w, achse == Achse.X ? h : bleibt, achse, stufen, frei || p >= rahmen.Klemmrand, Minus(wirksam, verbraucht));
                     wert += weiter.Wert;
                 }
             }
@@ -197,7 +219,7 @@ internal sealed class Mischsuche(Suchrahmen rahmen, IReadOnlyList<Teilsorte> sor
         {
             return (default, bedarf, new Glied(0, null, andere, null, null));
         }
-        var l = Ketten(w, h, andere, stufen - 1, bedarf);
+        var l = Ketten(w, h, andere, stufen - 1, rahmen.Frei, bedarf);
         return (l.Wert, l.Verbraucht, new Glied(0, null, andere, l, null));
     }
 
@@ -205,7 +227,7 @@ internal sealed class Mischsuche(Suchrahmen rahmen, IReadOnlyList<Teilsorte> sor
     /// Sinnvolle Streifenbreiten, die vielversprechendste zuerst: ein oder mehrere Teile gleicher Breite nebeneinander, bewertet danach, wie voll ein Streifen
     /// mit nur dieser Sorte würde. Bei Gleichstand geht die breitere vor, damit große Teile zuerst liegen.
     /// </summary>
-    private List<int> Breiten(int laenge, int quer, Achse achse, int stufen, int[] bedarf)
+    private List<int> Breiten(int laenge, int quer, Achse achse, int stufen, bool frei, int[] bedarf)
     {
         var guete = new Dictionary<int, long>();
         for (var i = 0; i < sorten.Count; i++)
@@ -226,7 +248,7 @@ internal sealed class Mischsuche(Suchrahmen rahmen, IReadOnlyList<Teilsorte> sor
                 for (var n = 1; n <= spalten; n++)
                 {
                     var p = (n * t) + ((n - 1) * rahmen.Fuge);
-                    var schneidbar = p == laenge || (quer <= rahmen.Schnittlaenge && rahmen.Messbar(laenge, p));
+                    var schneidbar = p == laenge || (quer <= rahmen.Schnittlaenge && rahmen.Messbar(laenge, p) && (frei || rahmen.Haelt(p, laenge - p - rahmen.Fuge)));
                     if (!schneidbar)
                     {
                         continue;

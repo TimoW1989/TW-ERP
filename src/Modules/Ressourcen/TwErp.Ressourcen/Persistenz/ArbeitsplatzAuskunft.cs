@@ -37,9 +37,9 @@ internal sealed class ArbeitsplatzAuskunft(RessourcenDbContext db) : IArbeitspla
             (a.VorschubMaxMmMin ?? a.VerfahrwegXMm ?? a.VerfahrwegYMm ?? a.VerfahrwegZMm ?? a.VakuumLaengeMm ?? a.VakuumBreiteMm) is null
                 ? null
                 : new Arbeitsraumdaten(a.VorschubMaxMmMin, a.VerfahrwegXMm, a.VerfahrwegYMm, a.VerfahrwegZMm, a.VakuumLaengeMm, a.VakuumBreiteMm),
-            (a.SaegeSchnittlaengeMm ?? a.SaegeSchnitthoeheMm ?? a.SaegeAnschlagMm ?? a.SaegeTeilMinMm ?? a.SaegeSchnittstufen ?? a.SaegePlattenmasseKg) is null
+            (a.SaegeSchnittlaengeMm ?? a.SaegeSchnitthoeheMm ?? a.SaegeAnschlagMm ?? a.SaegeTeilMinMm ?? a.SaegeSchnittstufen ?? a.SaegePlattenmasseKg ?? a.SaegeKlemmrandMm) is null
                 ? null
-                : new Saegedaten(a.SaegeSchnittlaengeMm, a.SaegeSchnitthoeheMm, a.SaegeAnschlagMm, a.SaegeTeilMinMm, a.SaegeSchnittstufen, a.SaegePlattenmasseKg),
+                : new Saegedaten(a.SaegeSchnittlaengeMm, a.SaegeSchnitthoeheMm, a.SaegeAnschlagMm, a.SaegeTeilMinMm, a.SaegeSchnittstufen, a.SaegePlattenmasseKg, a.SaegeKlemmrandMm),
             a.HobelSpanMm,
             a.PressEtagen is null && a.PressDickeVonMm is null && a.PressDickeBisMm is null ? null : new Pressdaten(a.PressEtagen, a.PressDickeVonMm, a.PressDickeBisMm));
     }

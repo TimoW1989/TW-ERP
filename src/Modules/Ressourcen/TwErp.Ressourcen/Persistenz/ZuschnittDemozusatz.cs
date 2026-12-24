@@ -5,12 +5,13 @@ using TwErp.Ressourcen.Demo;
 namespace TwErp.Ressourcen.Persistenz;
 
 /// <summary>
-/// Plattensäge und Hobelmaschine für den Verschnittplan (KA31) im Demomandanten. Ein eigenes Paket, damit die übrigen Demo-Arbeitsplätze und ihre Kapazität bleiben,
+/// Zwei Plattensägen und eine Hobelmaschine für den Verschnittplan (KA31) im Demomandanten. Ein eigenes Paket, damit die übrigen Demo-Arbeitsplätze und ihre Kapazität bleiben,
 /// wie sie sind. Nummern, die es schon gibt, bleiben unverändert.
 /// </summary>
 internal sealed class ZuschnittDemozusatz(RessourcenDbContext db) : IDemozusatz
 {
     public const string Saege = "6101";
+    public const string GrosseSaege = "6102";
     public const string Hobel = "6201";
     private const string Gruppe = "PLA";
 
@@ -18,7 +19,7 @@ internal sealed class ZuschnittDemozusatz(RessourcenDbContext db) : IDemozusatz
 
     public string Bezeichnung => "Säge und Hobel";
 
-    public string Beschreibung => "Eine Plattensäge und eine Hobelmaschine als Beispiel, mit angenommenen Grenzwerten für den Verschnittplan (KA31).";
+    public string Beschreibung => "Eine kleine und eine große Plattensäge und eine Hobelmaschine als Beispiel, mit angenommenen Grenzwerten für den Verschnittplan (KA31).";
 
     public async Task<Demozusatzergebnis> AnlegenAsync(string mandant, CancellationToken ct = default)
     {
@@ -26,7 +27,7 @@ internal sealed class ZuschnittDemozusatz(RessourcenDbContext db) : IDemozusatz
         // Zweimal geklickt: Der zweite Lauf wartet und findet dann alles vor.
         await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({string.Join('|', db.Schema, Kennung, mandant)}, 0))", ct);
         var jetzt = DateTimeOffset.UtcNow;
-        var vorhanden = await db.Arbeitsplaetze.Where(a => a.Nummer == Saege || a.Nummer == Hobel).Select(a => a.Nummer).ToListAsync(ct);
+        var vorhanden = await db.Arbeitsplaetze.Where(a => a.Nummer == Saege || a.Nummer == GrosseSaege || a.Nummer == Hobel).Select(a => a.Nummer).ToListAsync(ct);
         List<ArbeitsplatzEintrag> neue = [.. Plaetze().Where(p => !vorhanden.Contains(p.Nummer))];
         if (neue.Count > 0)
         {
@@ -61,7 +62,7 @@ internal sealed class ZuschnittDemozusatz(RessourcenDbContext db) : IDemozusatz
         return new(neue.Count, vorhanden.Count, []);
     }
 
-    /// <summary>Alle Werte sind angenommen. Die Säge nimmt beide Lagerformate (2050 × 1020, 3050 × 1250), Platten in 6 m Länge nicht.</summary>
+    /// <summary>Alle Werte sind angenommen. Die kleine Säge nimmt beide Lagerformate (2050 × 1020, 3050 × 1250), die große auch ganze Pressplatten.</summary>
     private static ArbeitsplatzEintrag[] Plaetze() =>
     [
         new()
@@ -80,6 +81,25 @@ internal sealed class ZuschnittDemozusatz(RessourcenDbContext db) : IDemozusatz
             SaegeTeilMinMm = 30,
             SaegeSchnittstufen = 3,
             SaegePlattenmasseKg = 400,
+            SaegeKlemmrandMm = 120,
+        },
+        new()
+        {
+            Nummer = GrosseSaege,
+            Bezeichnung = "Große Plattensäge (Beispiel)",
+            Kostenstelle = "6100",
+            MaschinenstundensatzEuro = 45m,
+            LohnstundensatzEuro = 38m,
+            Plaetze = 1,
+            NutzungsgradProzent = 80m,
+            Technologien = "saegen",
+            SaegeSchnittlaengeMm = 4_300,
+            SaegeSchnitthoeheMm = 200,
+            SaegeAnschlagMm = 4_300,
+            SaegeTeilMinMm = 30,
+            SaegeSchnittstufen = 3,
+            SaegePlattenmasseKg = 2_500,
+            SaegeKlemmrandMm = 150,
         },
         new()
         {

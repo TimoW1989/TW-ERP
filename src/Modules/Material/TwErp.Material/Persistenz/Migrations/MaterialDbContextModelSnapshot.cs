@@ -1522,6 +1522,20 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasColumnType("numeric(6,1)")
                         .HasColumnName("hobelzugabe_mm");
 
+                    b.Property<decimal>("KlemmrandMm")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(6, 1)
+                        .HasColumnType("numeric(6,1)")
+                        .HasDefaultValue(150m)
+                        .HasColumnName("klemmrand_mm");
+
+                    b.Property<decimal>("PressrandMm")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(6, 1)
+                        .HasColumnType("numeric(6,1)")
+                        .HasDefaultValue(15m)
+                        .HasColumnName("pressrand_mm");
+
                     b.Property<decimal>("RestKurzMm")
                         .HasPrecision(6, 1)
                         .HasColumnType("numeric(6,1)")

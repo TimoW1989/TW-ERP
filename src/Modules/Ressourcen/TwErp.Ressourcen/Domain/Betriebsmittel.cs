@@ -20,7 +20,8 @@ public sealed record Betriebsmittelwerte(
     decimal? AnschaffungswertEuro,
     string? Bemerkung,
     int? FormatLaengeMm = null,
-    int? FormatBreiteMm = null);
+    int? FormatBreiteMm = null,
+    decimal? BesaeumrandMm = null);
 
 /// <summary>
 /// Regeln für Betriebsmittel (Kern-Datenmodell Paket B2): Feldprüfung, Fristzustand und Einsetzbarkeit. Prüf- und
@@ -41,6 +42,7 @@ public static partial class Betriebsmittelregeln
     public const int BemerkungMaxLaenge = 500;
     public const int MinFormatMm = 100;
     public const int MaxFormatMm = 50_000;
+    public const decimal MaxBesaeumrandMm = 500m;
     public const decimal MaxAnschaffungswertEuro = 99_999_999.99m;
 
     /// <summary>„Bald fällig“ ab so vielen Tagen vor der Frist (einschließlich des Fristtags).</summary>
@@ -112,6 +114,17 @@ public static partial class Betriebsmittelregeln
                 if (mass is not (>= MinFormatMm and <= MaxFormatMm))
                 {
                     fehler[feld] = $"Die {name} des Pressformats fehlt oder liegt nicht zwischen 100 und 50.000 mm.";
+                }
+            }
+            if (w.BesaeumrandMm is { } rand)
+            {
+                if (rand < 0m || rand > MaxBesaeumrandMm || decimal.Round(rand, 1) != rand)
+                {
+                    fehler["besaeumrandMm"] = "Der Besäumrand muss zwischen 0 und 500 mm je Seite liegen (eine Nachkommastelle) oder leer bleiben (= Vorgabe aus OMB2).";
+                }
+                else if (2 * rand >= Math.Min(w.FormatLaengeMm ?? MaxFormatMm, w.FormatBreiteMm ?? MaxFormatMm))
+                {
+                    fehler["besaeumrandMm"] = "Der Besäumrand ist breiter als die Platte.";
                 }
             }
         }

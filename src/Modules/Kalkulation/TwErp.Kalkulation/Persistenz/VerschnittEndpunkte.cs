@@ -16,7 +16,8 @@ public sealed record Verschnittstamm(Zuschnittvorgaben Vorgaben, IReadOnlyList<V
 public sealed record Verschnittwerkstoff(string Nummer, string Bezeichnung);
 
 /// <summary>Format einer verfügbaren Pressform auf einer nicht gesperrten Presse; ohne Dickenbereich fehlt die Angabe an der Presse.</summary>
-public sealed record Pressformat(string Form, string Bezeichnung, int LaengeMm, int BreiteMm, string Presse, decimal? DickeVonMm, decimal? DickeBisMm);
+/// <param name="BesaeumrandMm">Je Seite: der Pressform, sonst die Vorgabe aus OMB2.</param>
+public sealed record Pressformat(string Form, string Bezeichnung, int LaengeMm, int BreiteMm, string Presse, decimal? DickeVonMm, decimal? DickeBisMm, decimal BesaeumrandMm);
 
 /// <summary>Verschnittplan (KA31) unter <c>/api/kalkulation/verschnitt</c>: liest Stammdaten, rechnet, speichert nichts.</summary>
 internal static class VerschnittEndpunkte
@@ -40,11 +41,12 @@ internal static class VerschnittEndpunkte
         {
             return OhneMaterial();
         }
+        var wirksam = await vorgaben.LesenAsync(ct);
         return Results.Ok(new Verschnittstamm(
-            await vorgaben.LesenAsync(ct),
+            wirksam,
             [.. (await werkstoffe.AlleAsync(ct)).Where(w => w.Art == Kunststoff && !w.Gesperrt).Select(w => new Verschnittwerkstoff(w.Nummer, w.Bezeichnung))],
             await SaegenAsync(dienste, ct),
-            await PressformateAsync(dienste, ct)));
+            await PressformateAsync(dienste, wirksam.PressrandMm, ct)));
     }
 
     private static async Task<IResult> Platten(string? werkstoff, IServiceProvider dienste, CancellationToken ct) =>
@@ -90,14 +92,14 @@ internal static class VerschnittEndpunkte
     }
 
     private static Plattenangebot? Angebot(ArtikelInfo a) => a is { NenndickeMm: { } dicke, Masse: { Laenge: { } l, Breite: { } b } }
-        ? new(a.Nummer, a.Bezeichnung, a.Sorte, a.Farbe, a.Oberflaeche, dicke, l, b) : null;
+        ? new(a.Nummer, a.Bezeichnung, a.Sorte, a.Farbe, a.Oberflaeche, dicke, l, b, a.Rezyklat) : null;
 
     private static async Task<IReadOnlyList<Saegeangabe>> SaegenAsync(IServiceProvider dienste, CancellationToken ct) =>
         [.. (await MitTechnologieAsync(dienste, "saegen", ct)).Select(p => new Saegeangabe(p.Nummer, p.Bezeichnung, p.Saege?.SchnitthoeheMm, p.Saege?.PlattenmasseKg,
-            new Verschnittgrenzen(p.Saege?.SchnittlaengeMm, p.Saege?.AnschlagMm, p.Saege?.TeilMinMm, p.Saege?.Schnittstufen), p.Saege is not null))];
+            new Verschnittgrenzen(p.Saege?.SchnittlaengeMm, p.Saege?.AnschlagMm, p.Saege?.TeilMinMm, p.Saege?.Schnittstufen, p.Saege?.KlemmrandMm), p.Saege is not null))];
 
     /// <summary>Pressformate, die sich gerade pressen lassen, das größte zuerst.</summary>
-    private static async Task<IReadOnlyList<Pressformat>> PressformateAsync(IServiceProvider dienste, CancellationToken ct)
+    private static async Task<IReadOnlyList<Pressformat>> PressformateAsync(IServiceProvider dienste, decimal rand, CancellationToken ct)
     {
         if (dienste.GetService<IBetriebsmittelAuskunft>() is not { } betriebsmittel)
         {
@@ -107,7 +109,7 @@ internal static class VerschnittEndpunkte
         return [.. (await betriebsmittel.AlleAsync(Betriebsmittelart.Pressform, ct))
             .Where(f => f is { Einsetzbar: true, Arbeitsplatz: not null, FormatLaengeMm: not null, FormatBreiteMm: not null } && pressen.ContainsKey(f.Arbeitsplatz))
             .Select(f => new Pressformat(f.Nummer, f.Bezeichnung, f.FormatLaengeMm!.Value, f.FormatBreiteMm!.Value, pressen[f.Arbeitsplatz!].Bezeichnung,
-                pressen[f.Arbeitsplatz!].Presse?.DickeVonMm, pressen[f.Arbeitsplatz!].Presse?.DickeBisMm))
+                pressen[f.Arbeitsplatz!].Presse?.DickeVonMm, pressen[f.Arbeitsplatz!].Presse?.DickeBisMm, f.BesaeumrandMm ?? rand))
             .OrderByDescending(f => (long)f.LaengeMm * f.BreiteMm).ThenBy(f => f.Form, StringComparer.Ordinal)];
     }
 

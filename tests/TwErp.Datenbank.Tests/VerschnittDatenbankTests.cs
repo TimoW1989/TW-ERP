@@ -199,9 +199,9 @@ public sealed class VerschnittDatenbankTests(DatenbankFixture db) : IClassFixtur
         const string paket = "/api/system/demo/zusatz/saege-hobel";
         var erst = await Lies(client.PostAsync(U(paket), null));
         var dann = await Lies(client.PostAsync(U(paket), null));
-        Assert.Equal((2, 0, 0, 2), (erst["angelegt"]!.GetValue<int>(), erst["vorhanden"]!.GetValue<int>(), dann["angelegt"]!.GetValue<int>(), dann["vorhanden"]!.GetValue<int>()));
+        Assert.Equal((3, 0, 0, 3), (erst["angelegt"]!.GetValue<int>(), erst["vorhanden"]!.GetValue<int>(), dann["angelegt"]!.GetValue<int>(), dann["vorhanden"]!.GetValue<int>()));
         var saege = (await Lies(client.GetAsync(U($"{V}/stamm"))))["saegen"]!.AsArray().Single(s => s!["nummer"]!.ToString() == "6101")!;
-        Assert.Equal(("Plattensäge (Beispiel)", true), (saege["bezeichnung"]!.ToString(), saege["gepflegt"]!.GetValue<bool>()));
+        Assert.Equal(("Plattensäge (Beispiel)", true, 120m), (saege["bezeichnung"]!.ToString(), saege["gepflegt"]!.GetValue<bool>(), saege["grenzen"]!["klemmrandMm"]!.GetValue<decimal>()));
 
         var bedarf = Mit(Mit(Bedarf(null, 18, 505, 305, 22), "saege", "6101"), "hobeln", true);
         bedarf["formate"] = new JsonArray(new JsonObject { ["laengeMm"] = 3050, ["breiteMm"] = 1250 }, new JsonObject { ["laengeMm"] = 6100, ["breiteMm"] = 2080 }, new JsonObject { ["laengeMm"] = 3500, ["breiteMm"] = 3300 });
@@ -211,6 +211,45 @@ public sealed class VerschnittDatenbankTests(DatenbankFixture db) : IClassFixtur
         Assert.Null(wege[3050m]);
         Assert.Null(wege[6100m]);
         Assert.NotNull(wege[3500m]);
+
+        // Klemmrand: von der Säge, sonst aus OMB2, sonst von Hand; der Plan sagt immer, woher.
+        async Task<(string, decimal, decimal)> Klemmrand(JsonObject b)
+        {
+            var k = (await Lies(client.PostAsJsonAsync(U($"{V}/berechnen"), b)))["klemmrand"]!;
+            return (k["herkunft"]!.ToString(), k["mm"]!.GetValue<decimal>(), k["vorgabeMm"]!.GetValue<decimal>());
+        }
+        Assert.Equal(("Saege", 120m, 120m), await Klemmrand(Mit(bedarf, "saege", "6101")));
+        Assert.Equal(("Saege", 150m, 150m), await Klemmrand(Mit(bedarf, "saege", "6102")));
+        Assert.Equal(("VonHand", 80m, 150m), await Klemmrand(Mit(Mit(bedarf, "saege", "6102"), "klemmrandMm", 80)));
+        Assert.Equal(("Vorgabe", 150m, 150m), await Klemmrand(Mit(Mit(bedarf, "saege", null), "klemmrandMm", null)));
+    }
+
+    /// <summary>Pressplatte 6140 × 2080, 15 mm Rand je Seite: ein Zuschnitt 505 × 305, der Rest wird mit Lagerplatten gefüllt. Der Zuschnitt braucht so oder so eine Pressplatte.</summary>
+    [DatenbankFact]
+    public async Task Pressplatte_wird_mit_Lagerplatten_aus_dem_Artikelstamm_aufgefuellt()
+    {
+        using var client = db.Client();
+        var platten = (await Lies(client.GetAsync(U($"{V}/platten?werkstoff=PE1000")))).AsArray();
+        var vorlage = platten.First(p => p!["dickeMm"]!.GetValue<decimal>() == 20m && p["laengeMm"]!.GetValue<decimal>() <= 3050m)!;
+        var bedarf = Mit(Bedarf("PE1000", 20, 505, 305, 1), "hobeln", vorlage["oberflaeche"]?.ToString() != "Pressblank");
+        foreach (var feld in new[] { "sorte", "farbe", "einordnung" })
+        {
+            bedarf[feld] = vorlage[feld]?.DeepClone();
+        }
+        bedarf["formate"] = new JsonArray(new JsonObject { ["laengeMm"] = 6140, ["breiteMm"] = 2080, ["pressplatte"] = true });
+        async Task<JsonNode> Weg(JsonObject b) => (await Lies(client.PostAsJsonAsync(U($"{V}/berechnen"), b)))["wege"]!.AsArray().Single(w => w!["pressplatte"]!.GetValue<bool>())!;
+
+        var ohne = await Weg(Mit(bedarf, "auffuellen", false));
+        Assert.Equal((15m, 0), (ohne["besaeumrandMm"]!.GetValue<decimal>(), ohne["lager"]!.AsArray().Count));
+        var mit = await Weg(Mit(bedarf, "auffuellen", true));
+        var lager = mit["lager"]!.AsArray();
+        Assert.NotEmpty(lager);
+        Assert.All(lager, l => Assert.True(l!["anzahl"]!.GetValue<int>() > 0 && l["kg"]!.GetValue<decimal>() > 0m));
+        Assert.Equal((1, ohne["ergebnis"]!["flaechen"]!["teile"]!.GetValue<decimal>()), (mit["ergebnis"]!["platten"]!.GetValue<int>(), mit["ergebnis"]!["flaechen"]!["teile"]!.GetValue<decimal>()));
+
+        var artikel = lager[0]!["artikel"]!.ToString();
+        var begrenzt = await Weg(Mit(Mit(bedarf, "auffuellen", true), "lagergrenzen", new JsonArray(new JsonObject { ["artikel"] = artikel, ["hoechstens"] = 0 })));
+        Assert.DoesNotContain(artikel, begrenzt["lager"]!.AsArray().Select(l => l!["artikel"]!.ToString()));
     }
 
     /// <summary>Der Plan nennt keine Preise und Kosten, auch nicht dem, der sie sehen dürfte.</summary>

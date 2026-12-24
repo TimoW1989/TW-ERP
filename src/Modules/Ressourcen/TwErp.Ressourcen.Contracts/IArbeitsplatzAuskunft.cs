@@ -68,13 +68,15 @@ public sealed record Arbeitsraumdaten(
 /// <param name="TeilMinMm">Schmalstes Teil in mm.</param>
 /// <param name="Schnittstufen">Schnittstufen (Längs-, Quer-, Nachschnitt = 3).</param>
 /// <param name="PlattenmasseKg">Schwerste Platte in kg.</param>
+/// <param name="KlemmrandMm">So viel braucht der Spanner bei jedem Schnitt in mm.</param>
 public sealed record Saegedaten(
     int? SchnittlaengeMm,
     int? SchnitthoeheMm,
     int? AnschlagMm,
     int? TeilMinMm,
     int? Schnittstufen,
-    int? PlattenmasseKg);
+    int? PlattenmasseKg,
+    int? KlemmrandMm = null);
 
 /// <summary>Angaben einer Plattenpresse; jeder Wert darf fehlen. Das Format trägt die Pressform (<see cref="BetriebsmittelInfo"/>).</summary>
 /// <param name="Etagen">Platten je Presszyklus, eine Form je Etage.</param>
