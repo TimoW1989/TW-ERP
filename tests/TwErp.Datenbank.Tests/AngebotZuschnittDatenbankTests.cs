@@ -127,7 +127,7 @@ public sealed partial class AngebotDatenbankTests
         await Post(vertrieb, Pfad(a) + "/annahme", Bestellung(null), HttpStatusCode.BadRequest);
         a = await Post(vertrieb, Pfad(a) + "/annahme", Bestellung(null, teil));
         Assert.Equal((474.30m, null), (D(a["abschluss"]!, "wert"), T(a["abschluss"], "entscheidung")));
-        Assert.Contains((await Get(vertrieb, Pfad(a) + "/aenderungen")).AsArray(), x => Liste(x!, "felder").Any(f => T(f, "neu")?.Contains("mit bestätigtem Preis", StringComparison.Ordinal) == true));
+        Assert.Contains((await Get(vertrieb, Pfad(a) + "/aenderungen")).AsArray(), x => Liste(x!, "felder").Any(f => T(f, "neu")?.Contains("Angenommen, bestätigt", StringComparison.Ordinal) == true));
     }
 
     /// <summary>72,08 € mit 6 % sind 67,7552 → 67,76 €; zurückgerechnet wären es 5,99 %.</summary>

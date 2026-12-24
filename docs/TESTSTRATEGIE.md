@@ -666,6 +666,8 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Verträge `IAnfragemappe`, `KalkulationInfo`, `KundeInfo` | `VertragTests`, `AngebotDatenbankTests` „Vertraege…“ |
 | Freigabegrenzen je einen Cent darunter, genau und darüber (10.000,00 €, 5 %, Preisgrenze, 500,00 €), von Hand gerechnet; Verschlechterung hebt die Freigabe auf, Verbesserung nicht | `FreigabeTests` |
 | Ausgeben gesperrt bis zur Freigabe; Vier-Augen auch für Administratoren; Preisgrenze in keiner Antwort und keinem Protokoll; Freigabe gegen gleichzeitige Änderung | `AngebotDatenbankTests` (`AngebotAbschlussDatenbankTests.cs`) |
+| Nicht lieferbar: pressblank mit engerer Toleranz (VK33 und VA22), Zuschnitt größer als die Platte, Bruchteile zählbarer Einheiten; bestellt wird nur eine Version; größere Menge zum Listenpreis; Vereinbarung verdrängt nur bestätigt | `AngebotDatenbankTests` (`AngebotFundeDatenbankTests.cs`) |
+| Neuer Zuschnitt ohne Sonderangaben des vorigen, Wechsel der Oberfläche, Einheit der Lagerplatte, Bestätigungen in der Oberfläche | `angebot.test.ts`, `Angebotspositionen.test.tsx`, `Abschlussdialoge.test.tsx`, `e2e/angebot-telefon.spec.ts` |
 | Fristen in Arbeitstagen, Staffelwahl, Absage je Position, Bestellwert, Statusfolge | `AbschlussTests` |
 | Annahme mit Warnungen, doppelte Bestellung, Preisvereinbarung, Anfrage folgt dem Angebot, Vertrag `IAngebotAnnahme`, Migration mit Daten | `AngebotDatenbankTests` (`AngebotAbschlussDatenbankTests.cs`) |
 | Freigabeaufgabe nie an den, der sie anfordert; andere Bestellmenge zum Listenpreis mit Bestätigung; Bestellwert, Mindermenge und Kundensperre im Dialog | `AngebotDatenbankTests` „Wer_die_Freigabe…“, „Weniger_Zuschnitte…“, `Abschlussdialoge.test.tsx` |

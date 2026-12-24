@@ -1,4 +1,5 @@
 using System.Globalization;
+using TwErp.Kernel.Mengen;
 
 namespace TwErp.Angebot.Domain;
 
@@ -117,6 +118,18 @@ public static class Angebotsregeln
     /// <summary>Text einer Position, die wir nicht anbieten.</summary>
     public static string Absage(bool englisch) => englisch ? "We do not quote this item." : "Diese Position bieten wir nicht an.";
 
+    /// <summary>Menge am Feld: größer als 0, nicht zu groß, Zählbares nur ganz. Gilt für Angebot und Bestellung.</summary>
+    public static string? Mengenfehler(decimal menge, string einheit) =>
+        menge <= 0 ? "Die Menge fehlt." : menge > MengeMax ? "Die Menge ist zu groß." : Einheiten.Genauigkeit(new(menge, einheit));
+
+    /// <summary>Hat die Anschrift alles für einen Brief? Name, Straße und Ort sind drei Zeilen; ohne Hausnummer und Postleitzahl fehlt etwas.</summary>
+    public static bool AnschriftVollstaendig(string anschrift)
+    {
+        ArgumentNullException.ThrowIfNull(anschrift);
+        var zeilen = anschrift.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        return zeilen.Length >= 3 && zeilen.Skip(1).Any(z => z.Any(char.IsAsciiDigit));
+    }
+
     /// <summary>Letzter Tag der Gültigkeit: 12.01. + 30 Tage = 11.02.</summary>
     public static DateOnly GueltigBis(DateOnly angebotsdatum, int tage) => angebotsdatum.AddDays(tage);
 
@@ -141,6 +154,8 @@ public static class Angebotsregeln
         // Wer bestellt oder absagt, hat das Angebot; „Versendet“ hat dann nur niemand gemeldet.
         (Angebotsstatus.Freigegeben or Angebotsstatus.Versendet, Angebotsstatus.Angenommen or Angebotsstatus.TeilweiseAngenommen or Angebotsstatus.Abgesagt) => true,
         (Angebotsstatus.Angenommen or Angebotsstatus.TeilweiseAngenommen or Angebotsstatus.Abgesagt, Angebotsstatus.Freigegeben or Angebotsstatus.Versendet) => true,
+        // Bestellung wieder geöffnet, der Kunde hat inzwischen eine neuere Version.
+        (Angebotsstatus.Angenommen or Angebotsstatus.TeilweiseAngenommen, Angebotsstatus.Abgeloest) => true,
         _ => false,
     };
 

@@ -53,7 +53,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
     public async Task KundendatenAsync(AngebotEintrag a, string? partner, string name, CancellationToken ct)
     {
         var k = partner is not null && Kunden is { } kunden ? await kunden.LesenAsync(partner, ct) : null;
-        var person = k?.Ansprechpartner.FirstOrDefault(p => p.VorgabeAngebot);
+        var person = k?.Ansprechpartner.FirstOrDefault(p => p.VorgabeAngebot) ?? (k?.Ansprechpartner is [var einziger] ? einziger : null);
         (a.Partner, a.Kunde) = (k?.Nummer ?? partner, Kurz(k?.Kurzname ?? name, Angebotsregeln.KundeMaxLaenge)!);
         (a.Sprache, a.Waehrung, a.Steuerfall) = (Angebotsregeln.Belegsprache(k?.Sprache), k?.Waehrung ?? "EUR", k?.Steuerfall);
         (a.Ansprechpartner, a.AnsprechpartnerEMail) = (Kurz(person?.Name, Angebotsregeln.NameMaxLaenge), Kurz(person?.EMail, Angebotsregeln.EmpfaengerMaxLaenge));
@@ -124,7 +124,10 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
     public async Task<(Beleg Beleg, IReadOnlyDictionary<Guid, Positionsstand> Stand)> BelegAsync(AngebotEintrag a, Belegzustand zustand, CancellationToken ct)
     {
         var stand = await angaben.LesenAsync(a, ct);
-        return (Angebotsbeleg.Erzeugen(a, zustand, stand, await DeutscheBedingungenAsync(a, ct)), stand);
+        var ersetzt = a.Versionsnummer == 1 ? null
+            : await db.Angebote.AsNoTracking().Where(v => v.Nummer == a.Nummer && v.Versionsnummer < a.Versionsnummer && v.AusgegebenAm != null).OrderByDescending(v => v.Versionsnummer)
+                .Select(v => new Vorversion(v.Versionsnummer, v.Angebotsdatum)).FirstOrDefaultAsync(ct);
+        return (Angebotsbeleg.Erzeugen(a, zustand, stand, await DeutscheBedingungenAsync(a, ct), ersetzt), stand);
     }
 
     /// <summary>Anschrift aus der Rechnungsadresse; leer, solange Straße und Ort fehlen, damit kein halber Empfänger im Beleg steht.</summary>
@@ -625,8 +628,17 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
     /// <summary>Eine ganze Platte trägt eine vereinbarte Dickentoleranz wie ein Zuschnitt; andere Ware hat keine.</summary>
     private async Task PlattentoleranzAsync(PositionEintrag p, PositionEingabe e, string feld, Dictionary<string, string> fehler, CancellationToken ct)
     {
+        var toleranzen = dienste.GetService<IToleranzvorgaben>();
+        async Task LieferbarAsync(string? oberflaeche)
+        {
+            if (toleranzen is not null && await toleranzen.NichtLieferbarAsync(Dickentoleranz.Aus(p.DickentoleranzMm, p.DickentoleranzMinusMm), oberflaeche, ct) is { } meldung)
+            {
+                fehler.TryAdd($"{feld}.dickentoleranzMm", meldung);
+            }
+        }
         if (p.Art == Angebotspositionsart.Zuschnitt)
         {
+            await LieferbarAsync(p.Oberflaeche);
             return;
         }
         if (p.Art != Angebotspositionsart.Artikel || Dickentoleranz.Aus(e.DickentoleranzMm, e.DickentoleranzMinusMm) is null)
@@ -641,6 +653,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             return;
         }
         Toleranz(p, e, artikel.EndstaerkeMm ?? artikel.NenndickeMm, feld, fehler);
+        await LieferbarAsync(artikel.Oberflaeche);
     }
 
     private static void Zuschnitt(PositionEintrag p, PositionEingabe e, string feld, Dictionary<string, string> fehler)
@@ -794,13 +807,13 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
 
     private static bool MengePasst(decimal menge, string einheit, Dictionary<string, int> einheiten, HashSet<decimal> gesehen, string zf, Dictionary<string, string> fehler)
     {
-        if (!einheiten.TryGetValue(einheit, out var stellen))
+        if (!einheiten.ContainsKey(einheit))
         {
             fehler[$"{zf}.einheit"] = "Bitte aus der Liste wählen.";
         }
-        else if (menge <= 0 || menge > Angebotsregeln.MengeMax || decimal.Round(menge, stellen) != menge)
+        else if (Angebotsregeln.Mengenfehler(menge, einheit) is { } meldung)
         {
-            fehler[$"{zf}.menge"] = menge <= 0 ? "Die Menge fehlt." : menge > Angebotsregeln.MengeMax ? "Die Menge ist zu groß." : stellen == 0 ? "Nur ganze Zahlen." : $"Höchstens {stellen} Nachkommastellen.";
+            fehler[$"{zf}.menge"] = meldung;
         }
         else if (!gesehen.Add(menge))
         {
@@ -998,7 +1011,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         hinweise.AddRange(listenpreise.SelectMany(x => x.Stand!.Hinweise).Distinct());
         if (listenpreise.Select(x => x.Stand!.GueltigBis).Where(bis => bis < a.GueltigBis).Min() is { } ende)
         {
-            hinweise.Add($"Der Listenpreis gilt nur bis {Angebotstext.Tag(ende)}, das Angebot bis {Angebotstext.Tag(a.GueltigBis)}.");
+            hinweise.Add($"Der {(listenpreise.Exists(x => x.Stand!.Vereinbart && x.Stand.GueltigBis == ende) ? "vereinbarte Preis" : "Listenpreis")} gilt nur bis {Angebotstext.Tag(ende)}, das Angebot bis {Angebotstext.Tag(a.GueltigBis)}.");
         }
         foreach (var x in listenpreise)
         {
@@ -1014,7 +1027,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
     private async Task<IReadOnlyList<Hinweis>> HinweiseAsync(AngebotEintrag a, Beleg beleg, IReadOnlyDictionary<Guid, Positionsstand> stand, Belegstand regeln, Mappeninfo? mappe, CancellationToken ct)
     {
         var pruefung = Belegfaehig && a.Mengenzeilen.Count > 0 && a.Anschrift.Length > 0 ? await dienste.GetRequiredService<IBelegdruck>().PruefeAsync(beleg, ct) : null;
-        List<Hinweis> l = [.. Fehlendes(a, Heute()).Select(t => new Hinweis(Hinweisart.Fehlt, t)),
+        List<Hinweis> l = [.. (await FehlendesAsync(a, Heute(), ct)).Select(t => new Hinweis(Hinweisart.Fehlt, t)),
             .. pruefung is null ? [] : Belegausgabe.Aus(pruefung).Fehlend.Select(f => new Hinweis(Hinweisart.Fehlt, f.Text, Sprungziel: f.Sprungziel))];
         if (a.Partner is null)
         {
@@ -1032,9 +1045,14 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
                 l.Add(new(Hinweisart.Warnung, $"Vorgabe des Kunden zum Regenerat: {rezyklat.WertText}. Betrifft Position {string.Join(", ", kunststoff)}."));
             }
         }
+        if (a.Anschrift.Length > 0 && !Angebotsregeln.AnschriftVollstaendig(a.Anschrift))
+        {
+            l.Add(new(Hinweisart.Warnung, "Die Anschrift ist unvollständig: Straße mit Hausnummer oder Ort fehlt. Beim Kunden (BP02) ergänzen und „Kundendaten neu übernehmen“, oder hier eintragen."));
+        }
         l.AddRange((await RezyklatAsync(a, ct)).Select(t => new Hinweis(Hinweisart.Warnung, t)));
         l.AddRange(regeln.Hinweise.Select(t => new Hinweis(Hinweisart.Warnung, t)));
-        if (!regeln.Zuschlaege.SequenceEqual(a.Zuschlagsliste))
+        // Der englische Wortlaut zählt nicht: Eine andere Schreibweise des Betrags ist keine Änderung.
+        if (!regeln.Zuschlaege.Select(z => z with { TextEn = "" }).SequenceEqual(a.Zuschlagsliste.Select(z => z with { TextEn = "" })))
         {
             l.Add(new(Hinweisart.Warnung, "Zuschläge oder Mindestauftragswert haben sich seit dem letzten Sichern geändert; die Summe zeigt noch den alten Stand.", PreiseNeu: true));
         }
@@ -1125,7 +1143,29 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         return nummern;
     }
 
-    /// <summary>Ohne diese Angaben gibt es keinen Beleg.</summary>
+    /// <summary>Ohne diese Angaben gibt es keinen Beleg; dazu Toleranzen, die sich so nicht herstellen lassen.</summary>
+    public async Task<List<string>> FehlendesAsync(AngebotEintrag a, DateOnly heute, CancellationToken ct)
+    {
+        var l = Fehlendes(a, heute);
+        if (dienste.GetService<IToleranzvorgaben>() is not { } toleranzen)
+        {
+            return l;
+        }
+        foreach (var p in a.Geordnet.Where(p => Angebotspreise.HatListenpreis(p) && Dickentoleranz.Aus(p.DickentoleranzMm, p.DickentoleranzMinusMm) is not null))
+        {
+            var oberflaeche = p.Oberflaeche;
+            if (oberflaeche is null && p.Artikel is { } nummer && dienste.GetService<IArtikelAuskunft>() is { } stamm)
+            {
+                oberflaeche = await stamm.LesenAsync([nummer], ct) is [var artikel, ..] ? artikel.Oberflaeche : null;
+            }
+            if (await toleranzen.NichtLieferbarAsync(Dickentoleranz.Aus(p.DickentoleranzMm, p.DickentoleranzMinusMm), oberflaeche, ct) is { } meldung)
+            {
+                l.Add($"Position {p.Nummer}: {meldung}");
+            }
+        }
+        return l;
+    }
+
     internal static List<string> Fehlendes(AngebotEintrag a, DateOnly heute)
     {
         List<string> l = [];
@@ -1143,6 +1183,8 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         }
         var offen = a.Geordnet.Select(p => (p.Nummer, Zeilen: a.Zeilen(p).Where(z => z.Preis is null).ToList())).Where(x => x.Zeilen.Count > 0)
             .Select(x => (x.Nummer, Grund: x.Zeilen.Select(z => Preisstand.Aus(z.Preisstand)?.KeinPreis).FirstOrDefault(g => g is not null))).ToList();
+        l.AddRange(a.Geordnet.Where(Angebotspreise.HatListenpreis).Select(p => (p.Nummer, Grund: a.Zeilen(p).Select(z => Preisstand.Aus(z.Preisstand)?.Unlieferbar).FirstOrDefault(g => g is not null))).Where(x => x.Grund is not null)
+            .Select(x => $"Position {x.Nummer}: {x.Grund} Maße prüfen oder eine größere Platte vorgeben. Ein eigens gepresstes Format bewusst als freie Position anbieten."));
         // Die Preisauskunft sagt, was fehlt; nachkalkulieren hilft bei einem Zuschnitt nicht.
         l.AddRange(offen.Where(x => x.Grund is not null).Select(x => $"Preis fehlt bei Position {x.Nummer}: {x.Grund}"));
         var ohne = offen.Where(x => x.Grund is null).Select(x => x.Nummer.ToString(CultureInfo.InvariantCulture)).ToList();

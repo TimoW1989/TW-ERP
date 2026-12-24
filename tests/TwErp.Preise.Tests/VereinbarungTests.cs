@@ -196,4 +196,14 @@ public class VereinbarungTests
         Assert.Equal(erwartet, Vereinbarungsregeln.Ueberschneiden(Tag(ab1), bis1 is null ? null : Tag(bis1), Tag(ab2), bis2 is null ? null : Tag(bis2)));
         Assert.Equal(erwartet, Vereinbarungsregeln.Ueberschneiden(Tag(ab2), bis2 is null ? null : Tag(bis2), Tag(ab1), bis1 is null ? null : Tag(bis1)));
     }
+
+    /// <summary>
+    /// Alt je 100 Stück: ab 100 zu 12,00, ab 500 zu 10,00. Neu je 1 Stück: ab 200 zu 0,11. Bei 200 galten 12,00 ÷ 100 = 0,12, bei 500 dagegen 10,00 ÷ 100 = 0,10: dort wird es teurer. Unter 200 bleibt die alte.
+    /// </summary>
+    [Fact]
+    public void Verdraengte_Preise_stehen_je_Menge_daneben()
+    {
+        var v = Vereinbarungsregeln.Vergleiche([new(100, 12.00m), new(500, 10.00m)], 100, [new(200, 0.11m)], 1);
+        Assert.Equal([new(200, 0.12m, 0.11m), new(500, 0.10m, 0.11m)], v);
+    }
 }

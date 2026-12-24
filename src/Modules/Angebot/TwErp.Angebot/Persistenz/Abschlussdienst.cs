@@ -76,7 +76,8 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
             [.. a.Zeilen(p).Where(z => z.Preis is not null).SelectMany(z => new[] { z.LiesTeilmenge() is { } t ? new Annahmestufe(t.Menge, t.Einheit, t.Preis, t.Preiseinheit) : null, new Annahmestufe(z.Menge, z.Einheit, z.Preis!.Value, z.Preiseinheit) }).OfType<Annahmestufe>()]))];
 
     /// <summary>
-    /// Ordnet die Bestellung dem Angebot zu. Für weniger als angeboten fragt sie bei Zuschnitten und Lagerartikeln die Preisliste; ein Fertigteil muss nachkalkuliert werden.
+    /// Ordnet die Bestellung dem Angebot zu. Für weniger als die kleinste und mehr als die größte angebotene Menge fragt sie bei Zuschnitten und Lagerartikeln die Preisliste; ein Fertigteil muss
+    /// nachkalkuliert werden. Zwischen zwei angebotenen Mengen gilt der Preis der kleineren, denn so steht es im Beleg. Wer mehr bestellt, zahlt nie mehr je Stück als angeboten.
     /// </summary>
     private async Task<(Annahmebefund Befund, Dictionary<Guid, Teilmenge> Teile, List<Annahmewarnung> Warnungen)> ZuordnenAsync(AngebotEintrag a, IReadOnlyList<Annahmeposition> positionen, CancellationToken ct)
     {
@@ -86,13 +87,25 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
         List<Annahmewarnung> warnungen = [];
         foreach (var w in Angebotsregeln.Offen(a.Status) ? positionen.DistinctBy(w => w.Position) : [])
         {
-            if (a.Positionen.FirstOrDefault(p => p.Nummer == w.Position && Angebotspreise.HatListenpreis(p)) is not { } p || a.Zeilen(p).Where(z => z.Preis is not null).MinBy(z => z.Menge) is not { } z || w.Menge is not > 0m || w.Menge >= z.Menge)
+            if (a.Positionen.FirstOrDefault(p => p.Nummer == w.Position && Angebotspreise.HatListenpreis(p)) is not { } p || w.Menge is not { } gewollt || Angebotene(a, p) is not { Count: > 0 } zeilen
+                || (gewollt >= zeilen[0].Menge && gewollt <= zeilen[^1].Menge) || Angebotsregeln.Mengenfehler(gewollt, zeilen[0].Einheit) is not null)
             {
                 continue;
             }
+            var mehr = gewollt > zeilen[^1].Menge;
+            var z = Zeile(zeilen, gewollt);
             var einheit = Einheiten.Anzeige(z.Einheit);
-            var menge = Angebotstext.Zahl(w.Menge.Value);
-            var (teil, grund) = await preise.TeilmengeAsync(a, p, z, w.Menge.Value, ct);
+            var menge = Angebotstext.Zahl(gewollt);
+            var (teil, grund) = await preise.TeilmengeAsync(a, p, z, gewollt, ct);
+            if (mehr && (teil is null || teil.Preis > z.Preis))
+            {
+                if (teil is null)
+                {
+                    warnungen.Add(new(string.Create(CultureInfo.InvariantCulture, $"teilmenge:{p.Nummer}:{gewollt:0.######}:{z.Preis}"),
+                        $"{menge} statt {Angebotstext.Zahl(z.Menge)} {einheit}: Es gilt der angebotene Preis {Angebotstext.Betrag(z.Preis!.Value)}\u00a0€. Einen Listenpreis für diese Menge gibt es nicht: {grund}", p.Nummer, NurBestaetigen: true));
+                }
+                continue;
+            }
             if (teil is null)
             {
                 gruende[w.Position] = $"Angeboten sind {Angebotstext.Zahl(z.Menge)} {einheit}. Für {menge} {einheit} gibt es keinen Preis: {grund}";
@@ -110,6 +123,32 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
         }
         var befund = Abschlussregeln.Annahme(posten, [.. positionen.Select(w => new Bestellwunsch(w.Position, w.Menge))]);
         return (gruende.Count == 0 ? befund : befund with { Fehler = befund.Fehler.ToDictionary(f => f.Key, f => gruende.GetValueOrDefault(f.Key, f.Value)) }, teile, warnungen);
+    }
+
+    private static List<MengenzeileEintrag> Angebotene(AngebotEintrag a, PositionEintrag p) => [.. a.Zeilen(p).Where(z => z.Preis is not null).OrderBy(z => z.Menge)];
+
+    /// <summary>Erreichte Mengenzeile, sonst die kleinste; an ihr steht auch der Preis der anderen Menge.</summary>
+    private static MengenzeileEintrag Zeile(List<MengenzeileEintrag> zeilen, decimal menge) => zeilen.LastOrDefault(z => z.Menge <= menge) ?? zeilen[0];
+
+    /// <summary>Grund, warum diese Version nicht bestellbar ist: Eine andere ist es schon. null = keiner.</summary>
+    public async Task<string?> SperreAsync(AngebotEintrag a, CancellationToken ct) =>
+        await db.Angebote.AsNoTracking().Where(x => x.Nummer == a.Nummer && x.Id != a.Id && (x.Status == Angebotsstatus.Angenommen || x.Status == Angebotsstatus.TeilweiseAngenommen))
+            .OrderByDescending(x => x.Versionsnummer).Select(x => new { x.Versionsnummer, x.Bestellnummer, x.Bestelldatum }).FirstOrDefaultAsync(ct) is not { } andere ? null
+            : $"Version {Angebotsregeln.Kennung(a.Nummer, andere.Versionsnummer)} ist schon bestellt, {Bestellung(andere.Bestellnummer, andere.Bestelldatum)}. Von einem Angebot gilt nur eine Version. Ist diese gemeint, dort zuerst die Bestellung wieder öffnen.";
+
+    private static string Bestellung(string? nummer, DateOnly? tag) => $"mit {(nummer is null ? "einer Bestellung am Telefon" : $"Bestellung {nummer}")} vom {(tag is { } t ? Angebotstext.Tag(t) : "–")}";
+
+    /// <summary>Dieselbe Bestellnummer desselben Kunden an einem anderen Angebot: oft doppelt erfasst, manchmal eine Bestellung zu zwei Angeboten.</summary>
+    private async Task<IEnumerable<Annahmewarnung>> DoppeltAsync(AngebotEintrag a, string? nummer, CancellationToken ct)
+    {
+        if (Abschlussregeln.Bestellschluessel(nummer) is not { } schluessel)
+        {
+            return [];
+        }
+        var andere = await db.Angebote.AsNoTracking().Where(x => x.Nummer != a.Nummer && x.Bestellnummer != null && (x.Status == Angebotsstatus.Angenommen || x.Status == Angebotsstatus.TeilweiseAngenommen)
+            && (a.Partner != null ? x.Partner == a.Partner : x.Partner == null && x.Kunde == a.Kunde)).Select(x => new { x.Nummer, x.Versionsnummer, x.Bestellnummer, x.Bestelldatum }).ToListAsync(ct);
+        return andere.Where(x => Abschlussregeln.Bestellschluessel(x.Bestellnummer) == schluessel).OrderBy(x => x.Nummer, StringComparer.Ordinal).Take(3).Select(x => (Kennung: Angebotsregeln.Kennung(x.Nummer, x.Versionsnummer), x.Bestellnummer, x.Bestelldatum))
+            .Select(x => new Annahmewarnung($"bestellnummer:{x.Kennung}", $"Angebot {x.Kennung} dieses Kunden ist schon {Bestellung(x.Bestellnummer, x.Bestelldatum)} angenommen. Ist das dieselbe Bestellung?", NurBestaetigen: true));
     }
 
     /// <summary>Was die Bestellung kostet, bevor sie jemand bestätigt: Preis je Position, Zuschläge, Mindestauftragswert.</summary>
@@ -136,6 +175,11 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
         if (Angebotsregeln.Abgelaufen(a.GueltigBis, heute))
         {
             l.Add(new("abgelaufen", $"Das Angebot galt nur bis {Angebotstext.Tag(a.GueltigBis)}."));
+        }
+        if (await db.Angebote.AsNoTracking().Where(x => x.Nummer == a.Nummer && x.Versionsnummer > a.Versionsnummer && (x.Status == Angebotsstatus.Freigegeben || x.Status == Angebotsstatus.Versendet))
+            .OrderByDescending(x => x.Versionsnummer).Select(x => new { x.Versionsnummer, x.Angebotsdatum }).FirstOrDefaultAsync(ct) is { } neuere)
+        {
+            l.Add(new(string.Create(CultureInfo.InvariantCulture, $"version:{neuere.Versionsnummer}"), $"Es gibt schon Version {neuere.Versionsnummer} vom {Angebotstext.Tag(neuere.Angebotsdatum)}. Bestellt der Kunde wirklich nach Version {a.Versionsnummer}?", NurBestaetigen: true));
         }
         if (a.Partner is { } partner && dienste.GetService<IKundenAuskunft>() is { } kunden && await kunden.PruefeAsync(partner, Vorhaben.Auftrag, ct) is { Zulaessigkeit: not Zulaessigkeit.Frei } befund)
         {
@@ -194,11 +238,15 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
             var dieselbe = Abschlussregeln.Bestellschluessel(nummer) == Abschlussregeln.Bestellschluessel(a.Bestellnummer) && (nummer is not null || (besteller == a.Besteller && auftrag.Bestelldatum == a.Bestelldatum))
                 && befund.Fehler.Count == 0 && befund.Bestellt.Select(b => (b.Id, (decimal?)b.Menge)).ToHashSet().SetEquals(a.Positionen.Where(p => p.Antwort == Positionsantwort.Bestellt).Select(p => (p.Id, p.BestellteMenge)));
             return dieselbe ? new(Annahmeausgang.Vorhanden, null, new Dictionary<string, string>(), [], Angenommen(a), a.Status == Angebotsstatus.TeilweiseAngenommen)
-                : Ohne(Annahmeausgang.NichtMoeglich, $"Angebot {a.Kennung} ist schon {Angebotsregeln.Text(a.Status)}, mit {(a.Bestellnummer is { } alt ? $"Bestellung {alt}" : "einer Bestellung am Telefon")} vom {(a.Bestelldatum is { } tag ? Angebotstext.Tag(tag) : "–")}.");
+                : Ohne(Annahmeausgang.NichtMoeglich, $"Angebot {a.Kennung} ist schon {Angebotsregeln.Text(a.Status)}, {Bestellung(a.Bestellnummer, a.Bestelldatum)}.");
         }
         if (!Angebotsregeln.Offen(a.Status))
         {
             return Ohne(Annahmeausgang.NichtMoeglich, $"Angebot {a.Kennung} ist {Angebotsregeln.Text(a.Status)}. Annehmen lässt sich nur ein ausgegebenes oder versendetes.");
+        }
+        if (await SperreAsync(a, ct) is { } sperre)
+        {
+            return Ohne(Annahmeausgang.NichtMoeglich, sperre);
         }
         var fehler = Fehler(auftrag, nummer, besteller, befund, a);
         if (fehler.Count > 0)
@@ -207,12 +255,12 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
         }
         var bestellt = befund.Bestellt.ToDictionary(b => b.Id);
         var nummern = befund.Bestellt.Select(b => (int?)b.Nummer).ToHashSet();
-        var warnungen = (await WarnungenAsync(a, ct)).Concat(teilwarnungen).Where(w => w.Position is null || nummern.Contains(w.Position)).ToList();
+        var warnungen = (await WarnungenAsync(a, ct)).Concat(await DoppeltAsync(a, nummer, ct)).Concat(teilwarnungen).Where(w => w.Position is null || nummern.Contains(w.Position)).ToList();
         var begruenden = warnungen.Exists(w => !w.NurBestaetigen);
         var entscheidung = Angebotsregeln.Leer(auftrag.Entscheidung);
         if (warnungen.Count > 0 && ((begruenden && entscheidung is null) || warnungen.Exists(w => !auftrag.GeseheneWarnungen.Contains(w.Schluessel))))
         {
-            return new(Annahmeausgang.EntscheidungNoetig, begruenden ? "Bitte die Warnungen prüfen und sagen, warum die Bestellung trotzdem angenommen wird." : "Bitte den Preis für die kleinere Menge bestätigen.", new Dictionary<string, string>(), warnungen, [], false);
+            return new(Annahmeausgang.EntscheidungNoetig, begruenden ? "Bitte die Warnungen prüfen und sagen, warum die Bestellung trotzdem angenommen wird." : "Bitte die Hinweise prüfen und bestätigen.", new Dictionary<string, string>(), warnungen, [], false);
         }
 
         foreach (var p in a.Positionen)
@@ -220,8 +268,9 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
             if (bestellt.TryGetValue(p.Id, out var b))
             {
                 (p.Antwort, p.BestellteMenge, p.BestellteStufe, p.Absagegrund, p.Absagetext) = (Positionsantwort.Bestellt, b.Menge, b.Stufe.Menge, null, null);
-                if (teile.GetValueOrDefault(p.Id) is { } teil && a.Zeilen(p).Where(z => z.Preis is not null).MinBy(z => z.Menge) is { } z)
+                if (teile.GetValueOrDefault(p.Id) is { } teil)
                 {
+                    var z = Zeile(Angebotene(a, p), teil.Menge);
                     z.Preisstand = ((Preisstand.Aus(z.Preisstand) ?? Preisstand.Kein(a.Angebotsdatum, "")) with { Teilmenge = teil }).AlsJson();
                 }
             }
@@ -235,12 +284,22 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
         (a.AbgeschlossenVon, a.AbgeschlossenAm) = (dienst.Benutzername, DateTimeOffset.UtcNow);
         if (warnungen.Count > 0)
         {
-            Aenderungsprotokoll.Hinweis(db, Was, a.Kennung, $"{(begruenden ? "Angenommen trotz Warnung." : "Angenommen mit bestätigtem Preis.")} {string.Join(" ", warnungen.Select(w => w.Position is { } nr ? $"Position {nr}: {w.Text}" : w.Text))}{(begruenden ? $" Grund: {entscheidung}" : "")}");
+            Aenderungsprotokoll.Hinweis(db, Was, a.Kennung, $"{(begruenden ? "Angenommen trotz Warnung." : "Angenommen, bestätigt:")} {string.Join(" ", warnungen.Select(w => w.Position is { } nr ? $"Position {nr}: {w.Text}" : w.Text))}{(begruenden ? $" Grund: {entscheidung}" : "")}");
         }
         db.Veroeffentlichen(new AngebotAngenommen(a.Nummer, a.Versionsnummer, a.Anfrage, a.Partner, !befund.Vollstaendig, Teile(a, p => bestellt.ContainsKey(p.Id))));
-        if (!await SichernAsync(a, gelesen, ct))
+        // Zwei Versionen gleichzeitig: Je Angebotsnummer sichert nur einer zur selben Zeit, der zweite sieht die Bestellung des ersten. Gelesen ist alles vorher, die Sperre hält nur eine Verbindung.
+        await using (var transaktion = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null)
         {
-            return Ohne(Annahmeausgang.Konflikt, "Das Angebot wurde inzwischen geändert.");
+            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({string.Join('|', db.Schema, db.MandantFuerFilter, "annahme", a.Nummer)}, 0))", ct);
+            if (await SperreAsync(a, ct) is { } inzwischen)
+            {
+                return Ohne(Annahmeausgang.NichtMoeglich, inzwischen);
+            }
+            if (!await SichernAsync(a, gelesen, ct))
+            {
+                return Ohne(Annahmeausgang.Konflikt, "Das Angebot wurde inzwischen geändert.");
+            }
+            await (transaktion?.CommitAsync(ct) ?? Task.CompletedTask);
         }
         await AnfrageMeldenAsync(a, ct);
         return new(Annahmeausgang.Angenommen, null, new Dictionary<string, string>(), warnungen, Angenommen(a), !befund.Vollstaendig);
@@ -296,7 +355,7 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
             .Select(x => (x.P, x.Z, Preis: x.Z.Bestellpreis(x.P.BestellteStufe)))
             .Select(x => new AngenommenePosition(x.P.Nummer, x.P.Bezeichnung, x.P.Artikel, x.P.ArtikelIndex, x.P.BestellteMenge!.Value, x.Z.Einheit, x.Preis!.Value, x.Z.Preiseinheit,
                 Preisrechnung.Positionswert(x.Preis!.Value, x.P.BestellteMenge.Value, x.Z.Preiseinheit), x.Z.Menge, x.P.LieferzeitAt, x.P.Kalkulation, x.P.Kalkulationsversion,
-                x.Z.Menge == x.P.BestellteMenge ? null : x.Z.Menge > x.P.BestellteMenge ? $"Angeboten waren {Angebotstext.Zahl(x.Z.Menge)}; für die kleinere Menge gilt der Preis der Preisliste." : $"Angeboten waren {Angebotstext.Zahl(x.Z.Menge)}; es gilt der Preis dieser Stufe."))];
+                x.Z.Menge == x.P.BestellteMenge ? null : x.Z.Menge != x.P.BestellteStufe ? $"Angeboten waren {Angebotstext.Zahl(x.Z.Menge)}; für die bestellte Menge gilt der Preis der Preisliste." : $"Angeboten waren {Angebotstext.Zahl(x.Z.Menge)}; es gilt der Preis dieser Stufe."))];
 
     // ---- Absage ----
 
@@ -325,7 +384,8 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
     }
 
     /// <summary>Nimmt Annahme oder Absage zurück. Was schon als Preis vereinbart ist, bleibt; dafür gibt es VK19.</summary>
-    public void Oeffnen(AngebotEintrag a, string grund)
+    /// <param name="abgeloest">Der Kunde hat inzwischen eine neuere Version; diese hier ist dann nur nicht mehr bestellt.</param>
+    public void Oeffnen(AngebotEintrag a, string grund, bool abgeloest = false)
     {
         var war = Angebotsregeln.Text(a.Status);
         foreach (var p in a.Positionen)
@@ -336,7 +396,7 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
         {
             z.Preisstand = (Preisstand.Aus(z.Preisstand)! with { Teilmenge = null }).AlsJson();
         }
-        (a.Status, a.Bestellart, a.Bestellnummer, a.Bestelldatum, a.Besteller) = (a.VersendetAm is null ? Angebotsstatus.Freigegeben : Angebotsstatus.Versendet, null, null, null, null);
+        (a.Status, a.Bestellart, a.Bestellnummer, a.Bestelldatum, a.Besteller) = (abgeloest ? Angebotsstatus.Abgeloest : a.VersendetAm is null ? Angebotsstatus.Freigegeben : Angebotsstatus.Versendet, null, null, null, null);
         (a.Bestelldokument, a.Bestelldokumentversion, a.Absagegrund, a.Absagetext, a.Entscheidung, a.AbgeschlossenVon, a.AbgeschlossenAm) = (null, null, null, null, null, null, null);
         Aenderungsprotokoll.Hinweis(db, Was, a.Kennung, $"War {war}, wieder geöffnet: {grund}");
         db.Veroeffentlichen(new AngebotGeoeffnet(a.Nummer, a.Versionsnummer, a.Anfrage, a.Partner));

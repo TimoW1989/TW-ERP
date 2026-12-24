@@ -133,8 +133,8 @@ public class PreisrechnungTests
         var erlaubt = from von in Enum.GetValues<Angebotsstatus>() from nach in Enum.GetValues<Angebotsstatus>() where Angebotsregeln.DarfWechseln(von, nach) select $"{von}>{nach}";
         // Annahme und Absage gehen auch ohne gemeldeten Versand und lassen sich zurücknehmen, untereinander aber nie.
         Assert.Equal(["Entwurf>Freigegeben", "Entwurf>Verworfen", "Freigegeben>Versendet", "Freigegeben>Abgeloest", "Freigegeben>Angenommen", "Freigegeben>TeilweiseAngenommen", "Freigegeben>Abgesagt",
-            "Versendet>Abgeloest", "Versendet>Angenommen", "Versendet>TeilweiseAngenommen", "Versendet>Abgesagt", "Angenommen>Freigegeben", "Angenommen>Versendet",
-            "TeilweiseAngenommen>Freigegeben", "TeilweiseAngenommen>Versendet", "Abgesagt>Freigegeben", "Abgesagt>Versendet"], erlaubt);
+            "Versendet>Abgeloest", "Versendet>Angenommen", "Versendet>TeilweiseAngenommen", "Versendet>Abgesagt", "Angenommen>Freigegeben", "Angenommen>Versendet", "Angenommen>Abgeloest",
+            "TeilweiseAngenommen>Freigegeben", "TeilweiseAngenommen>Versendet", "TeilweiseAngenommen>Abgeloest", "Abgesagt>Freigegeben", "Abgesagt>Versendet"], erlaubt);
         Assert.Equal([Angebotsstatus.Entwurf], Enum.GetValues<Angebotsstatus>().Where(Angebotsregeln.Aenderbar));
     }
 

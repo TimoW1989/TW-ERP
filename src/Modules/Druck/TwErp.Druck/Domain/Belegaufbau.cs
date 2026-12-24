@@ -395,6 +395,17 @@ internal sealed class Belegaufbau
         var erste = true;
         var gesetzt = _beleg.Positionen.Select(p => (Position: p, Zeilen: Zeilen(p))).ToList();
         var schluss = Schlusshoehe();
+        // Fehlen nur wenige Punkte, rückt der Schluss zusammen, statt eine fast leere Seite anzufangen.
+        void Verdichten(double davor)
+        {
+            if (!_dicht && _y + davor + schluss > _unten)
+            {
+                _dicht = true;
+                var knapp = Schlusshoehe();
+                _dicht = _y + davor + knapp <= _unten;
+                schluss = _dicht ? knapp : schluss;
+            }
+        }
         for (var n = 0; n < gesetzt.Count; n++)
         {
             var (p, zeilen) = gesetzt[n];
@@ -407,6 +418,10 @@ internal sealed class Belegaufbau
                     ende++;
                 }
                 var hoehe = gesetzt.Skip(n).Take(ende - n).Sum(g => Hoehe(g.Zeilen));
+                if (ende == gesetzt.Count)
+                {
+                    Verdichten(hoehe);
+                }
                 var mitSchluss = ende == gesetzt.Count ? hoehe + schluss : 0;
                 if ((ende - n > 1 && hoehe <= Tabellenplatz && _y + hoehe > TabelleUnten) || (mitSchluss <= Tabellenplatz && _y + mitSchluss > _unten))
                 {
@@ -458,6 +473,7 @@ internal sealed class Belegaufbau
             }
             Seite.Add(new Linie(Links, _y, Rechts, _y, 0.2));
         }
+        Verdichten(0);
         if (_y + schluss > _unten && schluss <= Tabellenplatz)
         {
             // Summe, Konditionen und Schlusstext stehen zusammen; über der Summe steht dann der Übertrag.
@@ -711,6 +727,12 @@ internal sealed class Belegaufbau
 
     private const double Konditionsspalte = 88;
 
+    private bool _dicht;
+
+    private double Schlussabstand => _dicht ? 5 : 12;
+
+    private double Konditionszeile => _dicht ? 11 : Zeile;
+
     private List<(string Bezeichnung, List<string> Text)> Konditionszeilen() =>
         [.. _zusatz.Zeilen.Select(z => (Einzeilig(z.Bezeichnung), Belegsatz.Umbrechen(Rein(z.Wert), Schrift.Normal, 9, Satzbreite - Konditionsspalte)))];
 
@@ -723,8 +745,8 @@ internal sealed class Belegaufbau
     {
         var summe = MitSumme ? 6 + Summenzeilen().Sum(z => (z.Text.Count * Zeile) + 4) : Summengrund().Count * (Zeile + 2);
         var konditionen = Konditionszeilen();
-        return summe + Steuerausweis.Sum(t => 6 + Absatzhoehe(Rein(t))) + (konditionen.Count == 0 ? 0 : 12 + konditionen.Sum(k => (k.Text.Count * Zeile) + 1))
-            + (Briefkopfregeln.Leer(_beleg.Fusstext) is { } t ? 12 + Absatzhoehe(Rein(t)) : 0);
+        return summe + Steuerausweis.Sum(t => 6 + Absatzhoehe(Rein(t))) + (konditionen.Count == 0 ? 0 : Schlussabstand + konditionen.Sum(k => (k.Text.Count * Konditionszeile) + 1))
+            + (Briefkopfregeln.Leer(_beleg.Fusstext) is { } t ? Schlussabstand + Absatzhoehe(Rein(t)) : 0);
     }
 
     private void NeueSeiteOhnePlatz(double hoehe)
@@ -745,13 +767,13 @@ internal sealed class Belegaufbau
         var konditionen = Konditionszeilen();
         if (konditionen.Count > 0)
         {
-            _y += 12;
+            _y += Schlussabstand;
             foreach (var (bezeichnung, text) in konditionen)
             {
                 for (var i = 0; i < text.Count; i++)
                 {
-                    NeueSeiteOhnePlatz(i == 0 ? Zeile * Math.Min(2, text.Count) : Zeile);
-                    _y += Zeile;
+                    NeueSeiteOhnePlatz(i == 0 ? Konditionszeile * Math.Min(2, text.Count) : Konditionszeile);
+                    _y += Konditionszeile;
                     if (i == 0)
                     {
                         Seite.Add(new Textelement(Links, _y - 3, 9, bezeichnung, Fett: true));
@@ -763,7 +785,7 @@ internal sealed class Belegaufbau
         }
         if (Briefkopfregeln.Leer(_beleg.Fusstext) is { } fusstext)
         {
-            _y += 12;
+            _y += Schlussabstand;
             Absaetze(fusstext);
         }
     }

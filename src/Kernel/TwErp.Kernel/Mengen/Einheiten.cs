@@ -101,6 +101,12 @@ public static class Einheiten
     public static decimal Runden(Menge menge) =>
         Math.Round(menge.Wert, Finde(menge.Einheit)?.Nachkommastellen ?? 0, MidpointRounding.AwayFromZero);
 
+    /// <summary>
+    /// Passt der Wert zur Einheit? Meldung am Feld oder null. Zählbares (Stück und jede Zähleinheit des Mandanten) gibt es nur ganz; die eine Regel für Angebot, Bestellung und Preisauskunft.
+    /// </summary>
+    public static string? Genauigkeit(Menge menge) => Runden(menge) == menge.Wert ? null
+        : Finde(menge.Einheit)?.Nachkommastellen is > 0 and var stellen ? $"Höchstens {stellen} Nachkommastellen." : "Nur ganze Zahlen.";
+
     /// <summary>Anzeigename (<c>m²</c>) bzw. die Kennung selbst bei Zähleinheiten.</summary>
     public static string Anzeige(string kennung) => Finde(kennung)?.Anzeige ?? kennung;
 }

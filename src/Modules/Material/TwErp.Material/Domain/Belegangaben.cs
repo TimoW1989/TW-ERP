@@ -108,6 +108,13 @@ public static class Belegangaben
             };
     }
 
+    /// <summary>„Platte PE 1000 natur REIN 20 mm“ heißt beim Kunden „Platte PE 1000 natur 20 mm“; dass es Neuware ist, steht darunter.</summary>
+    private static string? Titel(string? bezeichnung, string? sorte) => bezeichnung is null || !Sortenregeln.Gleich(sorte, Hauswort) ? bezeichnung
+        : string.Join(' ', bezeichnung.Split(' ').Where(w => w != Hauswort)) is { Length: > 0 } ohne ? ohne : bezeichnung;
+
+    /// <summary>Sortenname für Neuware, den nur der Betrieb kennt.</summary>
+    private const string Hauswort = "REIN";
+
     public static Positionsangaben Erzeugen(Positionsanfrage p, Belegartikel a, IReadOnlyList<Belegregel> regeln, string katalogstand)
     {
         ArgumentNullException.ThrowIfNull(p);
@@ -134,7 +141,7 @@ public static class Belegangaben
                 fehlend.Add(Fehlt(angabe, grund, a));
             }
         }
-        return new(angaben, Zeilen(angaben, p.Bezeichnung), fehlend, [.. quelle.Unuebersetzt.Distinct(StringComparer.Ordinal)], katalogstand) { Dickenvorgabe = quelle.OhneVereinbarung };
+        return new(angaben, Zeilen(angaben, p.Bezeichnung), fehlend, [.. quelle.Unuebersetzt.Distinct(StringComparer.Ordinal)], katalogstand) { Dickenvorgabe = quelle.OhneVereinbarung, Titel = Titel(p.Bezeichnung, a.Sorte) };
     }
 
     /// <summary>
@@ -318,10 +325,10 @@ public static class Belegangaben
 
         private string? Zustand() => Kunststoff || a.Werkstoffname is null ? null : Leer(a.Zustand) ?? Zeichnungstext.Zustand(Werkstofftextangabe, a.Werkstoffnamen);
 
-        /// <summary>Farbe und Sorte ohne Doppelung. „REIN“ ist das Hauswort für Neuware; das sagt schon die nächste Angabe.</summary>
+        /// <summary>Farbe und Sorte ohne Doppelung. Für Neuware steht kein Hauswort; das sagt schon die nächste Angabe.</summary>
         private string? Farbe()
         {
-            var (farbe, sorte) = (Leer(a.Farbe), Sortenregeln.Gleich(a.Sorte, "REIN") ? null : Leer(a.Sorte));
+            var (farbe, sorte) = (Leer(a.Farbe), Sortenregeln.Gleich(a.Sorte, Hauswort) ? null : Leer(a.Sorte));
             var doppelt = farbe is not null && sorte is not null && Sortenregeln.Schluessel(sorte).Contains(Sortenregeln.Schluessel(farbe), StringComparison.Ordinal);
             var name = farbe is null ? sorte : sorte is null || (doppelt && Sortenregeln.Gleich(sorte, farbe)) ? farbe : doppelt ? sorte : $"{farbe} {sorte}";
             return T(name);

@@ -6,7 +6,7 @@ import { umgebungsanzeige } from './lib/umgebung'
 import { abmelden, beiSitzungsaenderung, darf, mandantWechseln, sitzungGeaendert } from './lib/benutzer'
 import { BerechtigungenProvider } from './lib/berechtigungen'
 import { useStartfokus } from './lib/fokus'
-import { nichtGefunden, sucheNummer, type Nummerntreffer } from './lib/nummern'
+import { nichtGefunden, suchwege, sucheNummer, type Nummerntreffer } from './lib/nummern'
 import { berechtigungFuer, hrefFor, routeForTcode, tcodeFuer, type Route } from './lib/router'
 import { verwirfRueckfrage } from './lib/rueckfrage'
 import { schliesseSeitenmeldung, seiteGewechselt, useSeitenmeldung } from './lib/seitenmeldung'
@@ -110,6 +110,8 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
   const [zuletzt, setZuletzt] = useState<Ich | null>(null)
   const [tcode, setTcode] = useState('')
   const [tcodeError, setTcodeError] = useState<string | null>(null)
+  /** Was im Kopffeld stand und nichts war; null, solange nichts zu suchen ist. */
+  const [ohneTreffer, setOhneTreffer] = useState<string | null>(null)
   const [belegwahl, setBelegwahl] = useState<{ nummer: string; treffer: Nummerntreffer[] } | null>(null)
   const nummernsuche = useRef<AbortController | null>(null)
   const [hilfe, setHilfe] = useState(false)
@@ -219,7 +221,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
       const ziel = treffer.length === 1 && treffer[0] ? routeForTcode(treffer[0].transaktion) : null
       if (ziel) oeffne(ziel, eingabe)
       else if (treffer.length > 1) { setTcodeError(null); setBelegwahl({ nummer: eingabe, treffer }) }
-      else setTcodeError(nichtGefunden(eingabe))
+      else { setTcodeError(nichtGefunden(eingabe)); setOhneTreffer(eingabe) }
     } catch (e) {
       if (!ctrl.signal.aborted) setTcodeError(fehlertext(e))
     }
@@ -229,6 +231,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
     // Sonst landet dasselbe Enter im Startfeld der neuen Seite und schickt deren Formular leer ab.
     e.preventDefault()
     nummernsuche.current?.abort()
+    setOhneTreffer(null)
     const eingabe = tcode.trim()
     if (eingabe === '?' || eingabe.toLowerCase() === 'hilfe') {
       setTcodeError(null)
@@ -318,6 +321,12 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
       {tcodeError ? (
         <div id="tcode-error" role="alert" className="tw-strip tw-strip-negative tw-strip-shell">
           {tcodeError}
+          {ich && ohneTreffer !== null ? (
+            <>
+              {suchwege(ohneTreffer, (recht) => darf(ich, recht)).map((w, i) => <span key={w.text}>{i === 0 ? ' Suchen in: ' : ', '}<a className="tw-link" href={w.href} onClick={() => { setTcodeError(null); setTcode('') }}>{w.text}</a></span>)}
+              {' '}<button type="button" className="tw-link" onClick={() => setHilfe(true)}>Hilfe (F1)</button>
+            </>
+          ) : null}
         </div>
       ) : null}
       {systemError ? (

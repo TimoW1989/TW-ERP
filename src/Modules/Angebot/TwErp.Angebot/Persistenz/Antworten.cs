@@ -14,7 +14,7 @@ internal static class Antworten
         Results.Problem(
             title: $"{was} wurde inzwischen geändert",
             detail: aktuelleVersion is { } v
-                ? $"{was} wurde inzwischen von jemand anderem geändert (aktuelle Version {v}). Neu laden und die Änderung erneut vornehmen."
+                ? $"{was} wurde inzwischen von jemand anderem geändert . Neu laden und die Änderung erneut vornehmen."
                 : $"{was} wurde gleichzeitig geändert oder gelöscht. Neu laden und die Änderung erneut vornehmen.",
             statusCode: StatusCodes.Status409Conflict,
             extensions: new Dictionary<string, object?> { ["aktuelleVersion"] = aktuelleVersion });

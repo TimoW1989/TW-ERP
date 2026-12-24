@@ -8,6 +8,7 @@ const namen = { zeilen: { '100': { text: 'Vertriebsgemeinkosten', einheit: '%' }
 describe('Änderungsprotokoll: Bezeichnungen und Einheiten', () => {
   it.each([
     ['Losgroesse', 'Losgröße'],
+    ['Preiseinheit', 'Preis je'],
     ['Material.EinzelkostenJeStueck', 'Material je Stück'],
     ['Arbeitsgang 0010.RuestzeitMin', 'Arbeitsgang 0010 · Rüstzeit tr'],
     ['Arbeitsgang 0010.VerbrauchJeStueckEuro', 'Arbeitsgang 0010 · Verbrauch'],

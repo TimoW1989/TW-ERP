@@ -15,7 +15,7 @@ import { StatusBadge } from '../components/StatusBadge'
 import { Verschnittebene } from '../components/verschnitt/Verschnittebene'
 import {
   abweichungen, angebotsbezug, angebotskennung, ANGEBOTSSTATUS, entscheideFreigabe, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, getAngebot, getAngebotAenderungen, getAngebotsstamm, gibAus, holeAnfrageposition, holeKundendaten, holePreise,
-  holeNeueKalkulation, meldeVersand, neueAngebotsversion, oeffneWieder, rechne, updateAngebot, VERSANDWEG, verwirfAngebot, vorschauUrl, type Angebot, type AngebotFormular, type Angebotsstamm, type Belegsprache, type Feldfehler, type Versandweg,
+  holeNeueKalkulation, meldeVersand, neueAngebotsversion, oeffneWieder, rechne, updateAngebot, vereinbar, VERSANDWEG, verwirfAngebot, vorschauUrl, type Angebot, type AngebotFormular, type Angebotsstamm, type Belegsprache, type Feldfehler, type Versandweg,
 } from '../lib/angebot'
 import { ApiError, fehlertext, type FehlendeAngabe } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
@@ -380,7 +380,7 @@ export function AngebotPage({ nummer, version, nurAnzeigen, absender, onOpen }: 
               </div>
               <Freigabehinweis a={zeige} ungesichert={geaendert && !nurLesen} />
             </Card>
-            <Antwortkarte a={a} onVereinbaren={bestellt && abschliessen && a.partner && darf('preise.vereinbarung.aendern') ? () => setDialog('vereinbarung') : undefined} />
+            <Antwortkarte a={a} onVereinbaren={bestellt && abschliessen && vereinbar(a) && darf('preise.vereinbarung.aendern') ? () => setDialog('vereinbarung') : undefined} />
             <Nachfasskarte a={a} onNachfassen={beimKunden && abschliessen ? () => setDialog('nachfassen') : undefined} />
             {zeige.hinweise.length > 0 ? (
               <Card title="Vor dem Ausgeben" id="card-va-hinweise">
@@ -415,7 +415,7 @@ export function AngebotPage({ nummer, version, nurAnzeigen, absender, onOpen }: 
       ) : null}
       {dialog === 'freigabe' && a ? <Freigabedialog a={a} onAbbruch={zuAbbruch} onFertig={fertig((x) => `Freigabe für Angebot ${angebotskennung(x)} angefordert.`, (x) => x.freigabe.hindernis ?? 'Sobald jemand entschieden hat, steht eine Aufgabe auf der Startseite.')} /> : null}
       {dialog === 'nachfassen' && a ? <Nachfassdialog a={a} onAbbruch={zuAbbruch} onFertig={fertig(() => 'Notiz festgehalten.', (x) => (x.nachfassenAm ? `Nächster Termin: ${formatDate(x.nachfassenAm)}.` : ''))} /> : null}
-      {dialog === 'annahme' && a ? <Annahmedialog a={a} onAbbruch={zuAbbruch} onFertig={fertig((x) => `Bestellung zu Angebot ${angebotskennung(x)} erfasst.`, (x) => (x.partner && darf('preise.vereinbarung.aendern') ? '„Preise vereinbaren …“ schreibt die Preise für weitere Bestellungen fest.' : ''))} /> : null}
+      {dialog === 'annahme' && a ? <Annahmedialog a={a} onAbbruch={zuAbbruch} onFertig={fertig((x) => `Bestellung zu Angebot ${angebotskennung(x)} erfasst.`, (x) => (vereinbar(x) && darf('preise.vereinbarung.aendern') ? '„Preise vereinbaren …“ schreibt die Preise für weitere Bestellungen fest.' : ''))} /> : null}
       {dialog === 'absage' && a ? <Absagedialog a={a} onAbbruch={zuAbbruch} onFertig={fertig((x) => (x.status === 'Abgesagt' ? `Angebot ${angebotskennung(x)} ist abgesagt.` : 'Absage festgehalten; der Rest des Angebots bleibt offen.'))} /> : null}
       {dialog === 'vereinbarung' && a ? <Vereinbarungsdialog a={a} onAbbruch={zuAbbruch} onFertig={(nummern) => { setDialog(null); setMeldung({ tone: 'positive', title: nummern.length === 1 ? 'Preis vereinbart.' : `${nummern.length} Preise vereinbart.`, text: `${nummern.join(', ')} in VK19.` }) }} /> : null}
     </div>

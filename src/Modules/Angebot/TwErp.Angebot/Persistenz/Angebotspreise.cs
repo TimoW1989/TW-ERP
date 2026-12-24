@@ -58,10 +58,10 @@ internal sealed class Angebotspreise(IServiceProvider dienste, IBerechtigungen r
     }
 
     /// <summary>
-    /// Preis für weniger als angeboten: dieselbe Ware, derselbe Tag und derselbe Nachlass in %, nur die kleinere Menge. Ein Preis von Hand galt der angebotenen Menge; hier gilt die Preisliste.
+    /// Preis für eine Menge, die nicht angeboten war: dieselbe Ware, derselbe Tag und derselbe Nachlass in %, nur die andere Menge. Ein Preis von Hand galt der angebotenen Menge; hier gilt die Preisliste.
     /// </summary>
-    /// <param name="kleinste">Kleinste angebotene Mengenzeile.</param>
-    public async Task<(Teilmenge? Preis, string? Grund)> TeilmengeAsync(AngebotEintrag a, PositionEintrag p, MengenzeileEintrag kleinste, decimal menge, CancellationToken ct)
+    /// <param name="zeile">Angebotene Mengenzeile, an der sich Einheit, Preiseinheit und Nachlass ausrichten.</param>
+    public async Task<(Teilmenge? Preis, string? Grund)> TeilmengeAsync(AngebotEintrag a, PositionEintrag p, MengenzeileEintrag zeile, decimal menge, CancellationToken ct)
     {
         if (Auskunft is not { } auskunft)
         {
@@ -73,13 +73,13 @@ internal sealed class Angebotspreise(IServiceProvider dienste, IBerechtigungen r
         }
         // Die angebotene Platte bleibt, auch wenn die Auskunft heute eine andere fände.
         var (artikel, zuschnitt) = Frage(p);
-        var e = await auskunft.PreisAsync(new(a.Angebotsdatum, new Menge(menge, kleinste.Einheit), artikel ?? p.Artikel, a.Partner, zuschnitt is null ? p.ArtikelIndex : null, kleinste.Preiseinheit, Zuschnitt: zuschnitt), ct);
+        var e = await auskunft.PreisAsync(new(a.Angebotsdatum, new Menge(menge, zeile.Einheit), artikel ?? p.Artikel, a.Partner, zuschnitt is null ? p.ArtikelIndex : null, zeile.Preiseinheit, Zuschnitt: zuschnitt), ct);
         var stand = Stand(a, e);
         if (stand.KeinPreis is { } grund)
         {
             return (null, grund);
         }
-        var z = new MengenzeileEintrag { Menge = menge, Einheit = kleinste.Einheit, Preiseinheit = kleinste.Preiseinheit, Nachlass = kleinste.Nachlass };
+        var z = new MengenzeileEintrag { Menge = menge, Einheit = zeile.Einheit, Preiseinheit = zeile.Preiseinheit, Nachlass = zeile.Nachlass };
         z.Grundpreis = JeEinheit(e.Preis!, z);
         z.Rechnen(null);
         return (new(menge, z.Einheit, z.Preis!.Value, z.Preiseinheit, stand.Mindestpreis), null);
@@ -132,7 +132,12 @@ internal sealed class Angebotspreise(IServiceProvider dienste, IBerechtigungen r
         IReadOnlyList<string> hinweise = [.. e.Hinweise.Where(h => h.Warnung && h.Art is not (Preishinweisart.RezyklatVorgabe or Preishinweisart.Rundung or Preishinweisart.AusgangsdickePruefen)).Select(h => h.Text)];
         var grund = e.Preis is null ? e.KeinPreis ?? "Es gibt keinen Preis."
             : e.Preis.Waehrung != a.Waehrung ? $"Der Preis steht in {e.Preis.Waehrung}, das Angebot in {a.Waehrung}; umgerechnet wird nicht." : null;
-        return new(a.Angebotsdatum, grund is null ? e.Preis!.Herkunft.Text : null, grund is null ? e.Preis!.Herkunft.GueltigBis : null, grund is null ? e.Preis!.Mindestpreis : null, e.Position, grund, hinweise, rezyklat) { Vorschlag = e.Vorschlag };
+        return new(a.Angebotsdatum, grund is null ? e.Preis!.Herkunft.Text : null, grund is null ? e.Preis!.Herkunft.GueltigBis : null, grund is null ? e.Preis!.Mindestpreis : null, e.Position, grund, hinweise, rezyklat)
+        {
+            Vorschlag = e.Vorschlag,
+            Sperre = e.Hinweise.FirstOrDefault(h => h.Art == Preishinweisart.Plattenformat)?.Text,
+            Vereinbart = grund is null && e.Preis!.Herkunft.Quelle == Preisquelle.Vereinbarung,
+        };
     }
 
     private static decimal JeEinheit(Preisangabe preis, MengenzeileEintrag z) =>

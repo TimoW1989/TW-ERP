@@ -483,7 +483,7 @@ internal sealed class MengenzeileEintrag
     /// <summary>Bestellt, obwohl die Menge kleiner ist als jede angebotene.</summary>
     public Teilmenge? LiesTeilmenge() => Persistenz.Preisstand.Aus(Preisstand)?.Teilmenge;
 
-    /// <summary>Preis zur bestellten Stufe: der angebotene oder der für die kleinere Menge.</summary>
+    /// <summary>Preis zur bestellten Stufe: der angebotene oder der für die andere Menge.</summary>
     public decimal? Bestellpreis(decimal? stufe) => LiesTeilmenge() is { } t && t.Menge == stufe ? t.Preis : Preis;
 
     /// <summary>Preis vom Ausgangspreis verschieden oder ohne ihn.</summary>

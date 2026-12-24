@@ -77,7 +77,7 @@ export interface Absagegrund { schluessel: string; text: string; textPflicht: bo
 export interface Annahmewarnung { schluessel: string; text: string; position: number | null; nurBestaetigen?: boolean }
 export interface Bestellzeile { position: number; menge: number; einheitText: string; preis: number; preiseinheit: number; wert: number; hinweis: string | null }
 /** Was die eingegebene Bestellung kostet; `mindermenge` ist der Satz zum Mindestauftragswert, wenn er greift. */
-export interface Annahmevorschau { positionen: Bestellzeile[]; wert: number; zuschlaege: { text: string; betrag: number | null }[]; mindermenge: string | null; warnungen: Annahmewarnung[] }
+export interface Annahmevorschau { positionen: Bestellzeile[]; wert: number; zuschlaege: { text: string; betrag: number | null }[]; mindermenge: string | null; warnungen: Annahmewarnung[]; /** Je Positionsnummer, 0 = zur ganzen Bestellung. */ fehler?: Readonly<Record<string, string>> }
 export interface Positionsabschluss { antwort: 'Bestellt' | 'Abgesagt'; menge: number | null; preis: number | null; preiseinheit: number | null; wert: number | null; grund: string | null; text: string | null }
 export interface Abschluss {
   bestellart: 'Schriftlich' | 'Telefonisch' | null
@@ -107,8 +107,10 @@ export interface Annahme {
 export interface Vereinbarungsvorschlag {
   gueltigAb: string | null
   gueltigBis: string | null
-  zeilen: { position: number; artikel: string; index: string | null; bezeichnung: string; stufen: { abMenge: number; preis: number }[]; einheit: string; preismenge: number; befund: 'Moeglich' | 'Angelegt' | 'Vorhanden' | 'Ungueltig' | 'KeinRecht'; vereinbarung: string | null; fehler: string[]; hinweise: string[] }[]
+  zeilen: { position: number; artikel: string; index: string | null; bezeichnung: string; stufen: { abMenge: number; preis: number }[]; einheit: string; preismenge: number; befund: 'Moeglich' | 'Angelegt' | 'Vorhanden' | 'Ungueltig' | 'KeinRecht'; vereinbarung: string | null; fehler: string[]; hinweise: string[]; bestehend?: BestehendeVereinbarung[] }[]
 }
+/** Vereinbarung, vor der die neue gälte. `stufen` leer und `vergleichbar` false: andere Einheit oder Währung. */
+export interface BestehendeVereinbarung { nummer: string; aus: string; gueltigAb: string; gueltigBis: string | null; stufen: { abMenge: number; bisher: number; neu: number }[]; teurer: boolean; vergleichbar: boolean }
 export interface Angebotseinstellung {
   gueltigkeitTage: number
   endbetragAusweisen: boolean
@@ -310,14 +312,17 @@ export const fordereFreigabe = (a: Satz, bitte: string) => aktion(a, 'freigabe/a
 export const entscheideFreigabe = (a: Satz, freigeben: boolean, grund: string | null) => aktion(a, 'freigabe/entscheiden', { freigeben, grund })
 export const meldeNachgefasst = (a: Satz, text: string, wieder: string | null) => aktion(a, 'nachfassen', { text, wieder })
 export const getAbsagegruende = (signal?: AbortSignal) => get<Absagegrund[]>('/api/angebot/absagegruende', signal)
-export const getAnnahmewarnungen = async (a: Satz, signal?: AbortSignal) => (await get<{ warnungen: Annahmewarnung[] }>(`${A}/${a.id}/annahme`, signal)).warnungen
+/** `sperre`: warum es gar nicht geht, z. B. weil eine andere Version bestellt ist. */
+export const getAnnahmewarnungen = (a: Satz, signal?: AbortSignal) => get<{ warnungen: Annahmewarnung[]; sperre?: string | null }>(`${A}/${a.id}/annahme`, signal)
 export const pruefeAnnahme = (a: Satz, positionen: Annahme['positionen'], signal?: AbortSignal) => anfrage<Annahmevorschau>('POST', `${A}/${a.id}/annahme/pruefen`, { positionen }, signal)
 export const nimmAn = (a: Satz, e: Annahme) => aktion(a, 'annahme', e)
 /** `positionen` null = das ganze Angebot. */
 export const sagAb = (a: Satz, grund: string, text: string, positionen: readonly number[] | null) => aktion(a, 'absage', { grund: grund || null, text, positionen })
 export const oeffneWieder = (a: Satz, grund: string) => aktion(a, 'oeffnen', { grund })
 export const getVereinbarungsvorschlag = (a: Satz, signal?: AbortSignal) => get<Vereinbarungsvorschlag>(`${A}/${a.id}/vereinbarung`, signal)
-export const legeVereinbarungenAn = (a: Satz, positionen: readonly number[], gueltigBis: string | null) => anfrage<Vereinbarungsvorschlag>('POST', `${A}/${a.id}/vereinbarung`, { positionen, gueltigBis })
+export const legeVereinbarungenAn = (a: Satz, positionen: readonly number[], gueltigBis: string | null, verdraengt: readonly string[]) => anfrage<Vereinbarungsvorschlag>('POST', `${A}/${a.id}/vereinbarung`, { positionen, gueltigBis, verdraengt })
+/** Ob sich etwas vereinbaren lässt: bestellte Teile mit Artikel für einen Kunden im Stamm. Zuschnitte kommen aus der Preisliste (wie `Wuensche` am Server). */
+export const vereinbar = (a: Pick<Angebot, 'partner' | 'positionen'>): boolean => a.partner !== null && a.positionen.some((p) => p.antwort?.antwort === 'Bestellt' && p.artikel && (p.art === 'Kalkulation' || p.art === 'Artikel'))
 export const getAngebotseinstellung = (signal?: AbortSignal) => get<Angebotseinstellung>('/api/angebot/einstellung', signal)
 export const updateAngebotseinstellung = (e: Angebotseinstellung) => anfrage<Angebotseinstellung>('PUT', '/api/angebot/einstellung', e)
 /** Einmalkosten eines Teils: Sie werden mit ihm bestellt oder abgesagt, nie allein. */
@@ -461,12 +466,17 @@ export const neuePosition = (art: NeueArt): PositionFormular => ({
   ...OHNE_MASSE, artikel: '', zaehlweise: 'Normal', haupt: null,
   key: naechster++, id: null, art, nummer: null, bezeichnung: '', zeichnungsnummer: '', index: '', kundenSachnummer: '', text: '', lieferzeitAt: '', preisgrund: '', werkstoff: '', oberflaeche: '', gewichtKg: '', bezeichnungEn: '', beistellung: false, eigentum: '', mengen: art === 'Text' ? [] : [neueMenge('STK', '1')],
 })
-/** Neuer Zuschnitt mit dem Material des vorigen: Am Telefon folgen meist weitere Maße aus derselben Platte. */
+/** Neuer Zuschnitt aus derselben Platte wie der vorige: Am Telefon folgen meist weitere Maße. Toleranzen, Kanten und andere Sonderwünsche gelten nur dort, wo der Kunde sie genannt hat. */
 export function neuerZuschnitt(voriger: PositionFormular | undefined): PositionFormular {
   const neu = neuePosition('Zuschnitt')
   if (!voriger) return neu
-  const { werkstoff, sorte, farbe, rezyklat, staerkeMm, oberflaeche, kante, masstoleranzMm, dickentoleranzMm } = voriger
-  return { ...neu, werkstoff, sorte, farbe, rezyklat, staerkeMm, oberflaeche, kante, masstoleranzMm, dickentoleranzMm }
+  const { werkstoff, sorte, farbe, staerkeMm, oberflaeche } = voriger
+  return { ...neu, werkstoff, sorte, farbe, staerkeMm, oberflaeche }
+}
+/** Andere Oberfläche: Eine vereinbarte Dickentoleranz galt für die alte und fällt weg. Ohne Angabe ist ein Zuschnitt gehobelt. */
+export function mitOberflaeche(p: PositionFormular, oberflaeche: string): { teil: Partial<PositionFormular>; verworfen: string | null } {
+  const gewechselt = (p.oberflaeche || 'Gehobelt') !== (oberflaeche || 'Gehobelt')
+  return gewechselt && p.dickentoleranzMm.trim() ? { teil: { oberflaeche, dickentoleranzMm: '' }, verworfen: p.dickentoleranzMm.trim() } : { teil: { oberflaeche }, verworfen: null }
 }
 /** Dieselbe Ware noch einmal als Alternative zu `p`; geändert wird, was anders sein soll. Preise holt der Server neu. */
 export const alternativeZu = (p: PositionFormular): PositionFormular => ({
@@ -578,12 +588,14 @@ export const fehlerImFormular = (fields: Readonly<Record<string, string>>, plaet
   Object.fromEntries(Object.entries(fields).map(([k, v]) => [k.replace(/^positionen\[(\d+)\]/, (_, i: string) => `positionen[${plaetze[Number(i)] ?? i}]`), v]))
 
 /** Fehlertexte für die Meldung oben, höchstens drei; die Position steht mit ihrer Nummer im Angebot dabei. */
+/** „Position 20: …“; nennt der Text seine Position schon, bleibt er, wie er ist. */
+export const mitPosition = (position: number | string, text: string): string => (text.startsWith(`Position ${position} `) || text.startsWith(`Position ${position}:`) ? text : `Position ${position}: ${text}`)
 export function fehlerzusammenfassung(fehler: Feldfehler, positionen: readonly PositionFormular[]): string {
   const alle = Object.entries(fehler).flatMap(([k, v]) => {
     if (!v) return []
     const i = /^positionen\[(\d+)\]/.exec(k)?.[1]
     const p = i === undefined ? undefined : positionen[Number(i)]
-    return [p ? `Position ${p.nummer ?? (p.bezeichnung.trim() || 'neu')}: ${v}` : v]
+    return [p ? mitPosition(p.nummer ?? (p.bezeichnung.trim() || 'neu'), v) : v]
   })
   return alle.length > 3 ? `${alle.slice(0, 3).join(' ')} Und ${alle.length - 3} weitere.` : alle.join(' ')
 }

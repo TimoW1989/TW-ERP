@@ -24,6 +24,15 @@ public sealed record Toleranzvorgaben(Dickentoleranz Gehobelt, Dickentoleranz Pr
             ? "Millimeter ab 0, nicht beide 0, höchstens drei Nachkommastellen." : null;
     }
 
+    /// <summary>Hält eine Platte, wie sie aus der Presse kommt, die Toleranz ein? Nur wenn sie die Vorgabe ganz enthält. Meldung oder null.</summary>
+    public static string? Pressbar(Dickentoleranz vereinbart, Dickentoleranz vorgabe)
+    {
+        ArgumentNullException.ThrowIfNull(vereinbart);
+        ArgumentNullException.ThrowIfNull(vorgabe);
+        return vereinbart.MinusMm >= vorgabe.MinusMm && vereinbart.PlusMm >= vorgabe.PlusMm ? null
+            : $"Pressblank gibt es mit {Text(vorgabe, false)} mm. Für {Text(vereinbart, false)} mm muss die Platte gehobelt werden: Oberfläche „gehobelt“ wählen oder die Toleranz leer lassen.";
+    }
+
     /// <summary>„± 0,2“, sonst „−0/+4“.</summary>
     public static string Text(Dickentoleranz t, bool en)
     {

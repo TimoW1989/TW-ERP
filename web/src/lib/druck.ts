@@ -8,13 +8,13 @@ const D = '/api/druck'
 
 export type Textplatz = 'Kopf' | 'Fuss' | 'Position' | Satzplatz
 /** Feste Sätze im Konditionenblock und an der Position; ohne eigenen Baustein gilt der mitgelieferte Wortlaut. */
-export type Satzplatz = 'Nettohinweis' | 'Zahlungsfrist' | 'Verpackung' | 'Zwischenmengen' | 'Lieferbeginn' | 'Materialeingang' | 'EigentumKunde' | 'EigentumLieferant'
+export type Satzplatz = 'Nettohinweis' | 'Zahlungsfrist' | 'Verpackung' | 'Zwischenmengen' | 'Lieferbeginn' | 'Materialeingang' | 'EigentumKunde' | 'EigentumLieferant' | 'Bestellweg'
 export type Belegsprache = 'De' | 'En'
 export type Musterumfang = 'Kurz' | 'Lang' | 'Staffel'
 
 export const PLATZ: Readonly<Record<Textplatz, string>> = { Kopf: 'Vor den Positionen', Fuss: 'Nach den Positionen', Position: 'An einer Position',
   Nettohinweis: 'Hinweis auf Nettopreise', Zahlungsfrist: 'Beginn der Zahlungsfrist', Verpackung: 'Verpackung', Zwischenmengen: 'Preis für Zwischenmengen', Lieferbeginn: 'Beginn der Lieferzeit', Materialeingang: 'Beginn der Lieferzeit bei Beistellung',
-  EigentumKunde: 'Einmalkosten: Eigentum des Kunden', EigentumLieferant: 'Einmalkosten: Eigentum bei uns',
+  EigentumKunde: 'Einmalkosten: Eigentum des Kunden', EigentumLieferant: 'Einmalkosten: Eigentum bei uns', Bestellweg: 'Wie der Kunde bestellt',
 }
 export const SPRACHE: Readonly<Record<Belegsprache, string>> = { De: 'Deutsch', En: 'Englisch' }
 export const UMFANG: Readonly<Record<Musterumfang, string>> = { Kurz: 'Eine Seite', Lang: 'Mehrere Seiten', Staffel: 'Preisstaffel' }

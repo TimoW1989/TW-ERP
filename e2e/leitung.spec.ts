@@ -128,7 +128,7 @@ test.describe('Administrator', () => {
     await expect(page).toHaveURL(/#\/artikel$/)
     expect(gefragt).toBe(0)
     await befehl(page, '99999999')
-    await expect(page.locator('#tcode-error')).toHaveText('„99999999“ gibt es nicht, weder als Transaktion noch als Nummer.')
+    await expect(page.locator('#tcode-error')).toContainText('„99999999“ gibt es nicht, weder als Transaktion noch als Nummer.')
   })
 
   test('F1 hält Eingaben und Fokus, die Suche versteht Alltagssprache, Esc schließt nur die Hilfe', async ({ page }) => {
@@ -203,7 +203,7 @@ test.describe('Werker', () => {
     await page.goto('/#/')
     for (const nummer of [kalkulation, '99999999']) {
       await befehl(page, nummer)
-      await expect(page.locator('#tcode-error')).toHaveText(`„${nummer}“ gibt es nicht, weder als Transaktion noch als Nummer.`)
+      await expect(page.locator('#tcode-error')).toContainText(`„${nummer}“ gibt es nicht, weder als Transaktion noch als Nummer.`)
     }
   })
 })

@@ -121,14 +121,14 @@ public sealed class PdfTests(ITestOutputHelper ausgabe)
 
     /// <summary>Mit <c>TWERP_BELEGPROBEN=&lt;Ordner&gt;</c> liegen die Proben danach dort zum Ansehen.</summary>
     [Theory]
-    [InlineData("muster-kurz", 2)]
+    [InlineData("muster-kurz", 1)]
     [InlineData("muster-kurz-en", 1)]
     [InlineData("muster-lang", 7)]
     [InlineData("muster-staffel", 1)]
-    [InlineData("ohne-logo", 2)]
+    [InlineData("ohne-logo", 1)]
     [InlineData("sonderzeichen", 3)]
-    [InlineData("entwurf", 2)]
-    [InlineData("demobeleg", 2)]
+    [InlineData("entwurf", 1)]
+    [InlineData("demobeleg", 1)]
     [InlineData("zuschnitt-alternative", 2)]
     public void Proben(string name, int seiten)
     {

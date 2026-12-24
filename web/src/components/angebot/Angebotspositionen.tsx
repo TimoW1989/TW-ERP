@@ -12,7 +12,7 @@ import { feldInZeile, fokussiere, zeilenrichtung } from '../../lib/tabellentaste
 import { Auswahlliste } from '../Auswahlliste'
 import { Dickenwahl } from '../preise/Dickenwahl'
 import { Plattenvorschlag } from '../preise/Plattenvorschlag'
-import { Artikelfeld, useWerkstoffe, Zuschnittfelder } from './Zuschnittfelder'
+import { Artikelfeld, Einheitenfeld, useWerkstoffe, Zuschnittfelder } from './Zuschnittfelder'
 
 const ANGABEN = ['bezeichnung', 'mengen', 'art', 'zeichnungsnummer', 'index', 'kundenSachnummer', 'text', 'lieferzeitAt', 'preisgrund', 'werkstoff', 'oberflaeche', 'gewichtKg', 'bezeichnungEn', 'artikel', 'zaehlweise', 'sorte', 'farbe', 'rezyklat', 'laengeMm', 'breiteMm', 'staerkeMm', 'ausgangsdickeMm', 'dickentoleranzMm', 'masstoleranzMm', 'kante'] as const
 const MENGENFELDER = ['menge', 'einheit', 'preiseinheit', 'nachlass', 'preis'] as const
@@ -50,9 +50,12 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
   }, [fokus])
 
   const werkstoffe = useWerkstoffe(!nurLesen && positionen.some((p) => p.art === 'Zuschnitt'))
+  /** Je Mengenzeile, was der Wechsel der Einheit aus der Menge gemacht hat. */
+  const [umgerechnet, setUmgerechnet] = useState<Readonly<Record<number, string>>>({})
   const wandle = (key: number, tu: (alt: PositionFormular) => PositionFormular) => onAendern((alt) => alt.map((p) => (p.key === key ? tu(p) : p)))
   const setze = (key: number, teil: Partial<PositionFormular>) => wandle(key, (p) => ({ ...p, ...teil }))
-  const setzeMenge = (p: PositionFormular, key: number, teil: Partial<ZeileFormular>) => setze(p.key, { mengen: p.mengen.map((z) => (z.key === key ? { ...z, ...teil } : z)) })
+  const setzeMenge = (p: PositionFormular, key: number, teil: Partial<ZeileFormular>) => wandle(p.key, (alt) => ({ ...alt, mengen: alt.mengen.map((z) => (z.key === key ? { ...z, ...teil } : z)) }))
+  const merkeUmrechnung = (key: number, text: string | null) => setUmgerechnet((alt) => ({ ...Object.fromEntries(Object.entries(alt).filter(([k]) => Number(k) !== key)), ...(text === null ? {} : { [key]: text }) }))
   const klappe = (key: number) => setOffen((alt) => { const neu = new Set(alt); if (!neu.delete(key)) neu.add(key); return neu })
   const fuegeEin = (art: NeueArt, nach?: number) => einfuegen(art === 'Zuschnitt' ? neuerZuschnitt(positionen.findLast((p) => p.art === 'Zuschnitt')) : neuePosition(art), nach)
   const einfuegen = (neu: PositionFormular, nach?: number) => {
@@ -131,7 +134,7 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
                 <>
                   <td className="tw-end">{p.nummer ?? 'neu'}</td>
                   <td className="tw-cell-wrap">
-                    {nurLesen ? p.bezeichnung : p.art === 'Artikel' && p.id === null ? <Artikelfeld p={p} name={name} falsch={f('artikel') ? true : undefined} onAendern={(tu) => wandle(p.key, tu)} /> : (
+                    {nurLesen ? p.bezeichnung : p.art === 'Artikel' && p.id === null ? <Artikelfeld p={p} name={name} falsch={f('artikel') ? true : undefined} onAendern={(tu) => wandle(p.key, tu)} onEinheit={(t) => p.mengen.forEach((z) => merkeUmrechnung(z.key, t))} einheitText={(k) => stamm?.einheiten.find((x) => x.wert === k)?.text ?? k} /> : (
                       <input className="tw-input-cell" autoComplete="off" maxLength={200} data-spalte="bezeichnung" aria-label={`Bezeichnung, ${name}`} aria-invalid={f('bezeichnung') ? true : undefined} placeholder={zuschnitt ? 'Zuschnitt aus Platte' : undefined} value={p.bezeichnung} onChange={(e) => setze(p.key, { bezeichnung: e.target.value })} />
                     )}
                     <span className="tw-caption tw-va-herkunft">
@@ -159,8 +162,10 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
                     return (
                       <tr key={z.key} data-zeile={z.key} className={j > 0 ? 'tw-va-weitere' : undefined}>
                         {j === 0 ? kopf : <><td /><td /></>}
-                        <td className="tw-end">{fest ? z.menge : <input className="tw-input-cell tw-input-end" inputMode="decimal" autoComplete="off" data-spalte="menge" aria-label={`Menge, ${ort2}`} aria-invalid={zf('menge')} value={z.menge} onChange={(e) => setzeMenge(p, z.key, { menge: e.target.value })} />}</td>
-                        <td>{!nurLesen && (p.art === 'Frei' || p.art === 'Artikel') && stamm
+                        <td className="tw-end">{fest ? z.menge : <input className="tw-input-cell tw-input-end" inputMode="decimal" autoComplete="off" data-spalte="menge" aria-label={`Menge, ${ort2}`} aria-invalid={zf('menge')} value={z.menge} onChange={(e) => { setzeMenge(p, z.key, { menge: e.target.value }); if (z.key in umgerechnet) merkeUmrechnung(z.key, null) }} />}</td>
+                        <td>{!nurLesen && p.art === 'Artikel' && stamm
+                          ? <Einheitenfeld artikel={gesichert?.artikel ?? p.artikel} z={z} einheiten={stamm.einheiten} name={ort2} falsch={zf('einheit')} onAendern={(teil) => setzeMenge(p, z.key, teil)} onHinweis={(t) => merkeUmrechnung(z.key, t)} />
+                          : !nurLesen && p.art === 'Frei' && stamm
                           ? <Auswahlliste zelle eintraege={stamm.einheiten.map((x) => ({ wert: x.wert, text: x.text }))} value={z.einheit} data-spalte="einheit" aria-label={`Einheit, ${ort2}`} aria-invalid={zf('einheit')} onChange={(e) => setzeMenge(p, z.key, { einheit: e.target.value })} />
                           : einheit}</td>
                         <td className="tw-end">{g?.ausgangspreis == null ? '–' : formatNumber(g.ausgangspreis)}</td>
@@ -193,6 +198,7 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
                       <td colSpan={4} />
                     </tr>
                   ) : null}
+                  {p.mengen.map((z) => (umgerechnet[z.key] ? <tr key={`umgerechnet-${z.key}`}><td /><td colSpan={9}><p className="tw-va-hinweis" role="status">{umgerechnet[z.key]}</p></td></tr> : null))}
                   {preisherkunft.length > 0 ? <tr><td /><td colSpan={9}><p className="tw-caption tw-va-belegzeilen">{`Preis: ${preisherkunft.join(' | ')}`}</p></td></tr> : null}
                   {nurLesen ? null : p.mengen.map((z, j) => {
                     const v = gerechnet[j]?.vorschlag

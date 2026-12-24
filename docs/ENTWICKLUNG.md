@@ -970,7 +970,7 @@ ergibt `Vorhanden`.
   Der Belegdienst kennt keine Werkstoffe. Neue Angaben entstehen in `Belegkatalog`, die Wortlaute beider Sprachen in `Belegworte`, ein Muster je Vorlage in `Belegmuster`.
 - **Mengen in m² oder kg:** `Mengenzeile.Stueck` und `JeStueck` setzen Stückzahl und Stückpreis groß, Fläche und Preis je m² klein darunter; der Betrag kommt immer aus der Preismenge.
 - **Prüfen ohne PDF:** `IBelegdruck.PruefeAsync` nennt, was den endgültigen Beleg anhielte. Entwürfe zeigen es vor dem Klick.
-- **Feste Sätze** (`Belegsaetze`: Nettohinweis, Fristbeginn, Lieferzeit, Zwischenmengen, Eigentum …) haben eine Vorgabe in beiden Sprachen und lassen sich in OVT1 je Kunde ersetzen. Ein eigener deutscher Satz
+- **Feste Sätze** (`Belegsaetze`: Nettohinweis, Fristbeginn, Lieferzeit, Zwischenmengen, Eigentum, Bestellweg …) haben eine Vorgabe in beiden Sprachen und lassen sich in OVT1 je Kunde ersetzen. Ein eigener deutscher Satz
   ohne englische Fassung hält den englischen Beleg an.
 - **Konditionen** stehen auf jedem Beleg. Zahlungs- oder Lieferbedingung, die fehlen, halten an; fehlende Durchwahl, Lieferzeit und Eigentum sind Hinweise.
 - **Zusammen bleiben:** Alternative mit ihrer Hauptposition; Summe, Konditionen und Schlusstext mit der letzten Position. Ein kurzer Beleg kann dadurch zwei Seiten haben.

@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { formularAus, type Angebot, type Mengenzeile, type PositionFormular } from '../../lib/angebot'
+import { formularAus, neuePosition, type Angebot, type Angebotsstamm, type Mengenzeile, type PositionFormular } from '../../lib/angebot'
 import { Angebotspositionen } from './Angebotspositionen'
 
-afterEach(cleanup)
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 const zeile = (teil: Partial<Mengenzeile>): Mengenzeile => ({ id: 'z1', menge: 50, einheit: 'STK', einheitText: 'Stk', preiseinheit: 1, ausgangspreis: 18.32, nachlass: null, preis: 18.32, stueckpreis: 18.32, wert: 916, abweichung: null, hinweis: null, ...teil })
 const stand = {
@@ -15,13 +15,13 @@ const stand = {
   ],
 } as unknown as Angebot
 
-function Rahmen({ von = stand, start = stand, nurLesen = false, preise = true, onNeu = vi.fn(), sieh }: { von?: Angebot; start?: Angebot; nurLesen?: boolean; preise?: boolean; onNeu?: (p: string) => void; sieh?: (p: PositionFormular[]) => void }) {
-  const [positionen, setPositionen] = useState(() => formularAus(start).positionen)
+function Rahmen({ von = stand, start = stand, stamm = null, dazu = [], nurLesen = false, preise = true, onNeu = vi.fn(), sieh }: { von?: Angebot; start?: Angebot; stamm?: Angebotsstamm | null; dazu?: PositionFormular[]; nurLesen?: boolean; preise?: boolean; onNeu?: (p: string) => void; sieh?: (p: PositionFormular[]) => void }) {
+  const [positionen, setPositionen] = useState(() => [...formularAus(start).positionen, ...dazu])
   sieh?.(positionen)
   return (
     <>
       <h2 id="card-va-positionen">Positionen</h2>
-      <Angebotspositionen positionen={positionen} stand={von} gesendet={[]} stamm={null} fehler={{}} waehrung="EUR" nurLesen={nurLesen} preise={preise} rechnet={false} onAendern={setPositionen} onNeueKalkulation={onNeu} />
+      <Angebotspositionen positionen={positionen} stand={von} gesendet={[]} stamm={stamm} fehler={{}} waehrung="EUR" nurLesen={nurLesen} preise={preise} rechnet={false} onAendern={setPositionen} onNeueKalkulation={onNeu} />
     </>
   )
 }
@@ -123,6 +123,44 @@ describe('Angebotspositionen', () => {
     const mitVorschlag = { ...stand, positionen: stand.positionen.map((p) => ({ ...p, mengen: p.mengen.map((z) => ({ ...z, vorschlag: { menge: 60, text: 'weniger' } })) })) }
     render(<Rahmen nurLesen von={mitVorschlag} />)
     expect(screen.queryByText(/Nur intern/)).toBeNull()
+  })
+
+  describe('Lagerplatte', () => {
+    const PLATTE = { nummer: '30000001', bezeichnung: 'Platte', form: 'Platte', verkaufseinheit: 'M2', lagereinheit: 'STK', basiseinheit: 'KG', einheiten: [{ einheit: 'STK', zaehler: 1, nenner: 72 }, { einheit: 'M2', zaehler: 1, nenner: 19 }] }
+    const STAMM: Angebotsstamm = { einheiten: [['STK', 'Stk', 0], ['M2', 'm²', 3], ['KG', 'kg', 3], ['PLATTE', 'Platte', 0]].map(([wert, text, n]) => ({ wert: String(wert), text: String(text), nachkommastellen: Number(n) })), preiseinheiten: [1] }
+    const server = () => vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      const frage = init?.body ? (JSON.parse(String(init.body)) as { wert: number; von: string }) : null
+      const inhalt = url.includes('/umrechnen') && frage ? { ergebnis: { wert: frage.von === 'STK' ? frage.wert * 3.8125 : frage.wert / 3.8125, einheit: '' }, weg: [], betrag: null } : { zeilen: [PLATTE], treffer: 1, seite: 1, groesse: 20 }
+      return Promise.resolve(new Response(JSON.stringify(inhalt), { headers: { 'Content-Type': 'application/json' } }))
+    }))
+    const einheit = () => screen.getByRole('combobox', { name: 'Einheit, neue Position 2' })
+    it('bleibt nach der Artikelwahl in Stück, bietet nur umrechenbare Einheiten an und rechnet die Menge sichtbar um', async () => {
+      server()
+      let letzte: PositionFormular[] = []
+      render(<Rahmen stamm={STAMM} dazu={[neuePosition('Artikel')]} sieh={(p) => { letzte = p }} />)
+      fireEvent.change(screen.getByRole('combobox', { name: 'Artikel, neue Position 2' }), { target: { value: '30000001' } })
+      fireEvent.click(einheit())
+      await waitFor(() => expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Stk', 'm²', 'kg']))
+      expect(letzte[1]?.mengen[0]).toMatchObject({ menge: '1', einheit: 'STK' })
+      fireEvent.click(screen.getByRole('option', { name: 'm²' }))
+      await waitFor(() => expect(letzte[1]?.mengen[0]).toMatchObject({ menge: '3,8125', einheit: 'M2' }))
+      expect(screen.getByText('1 Stk = 3,8125 m²')).toBeTruthy()
+      // 2 m² sind keine ganze Platte: Die Stückzahl gibt der Anwender ein.
+      fireEvent.change(screen.getByLabelText('Menge, neue Position 2'), { target: { value: '2' } })
+      fireEvent.click(einheit())
+      fireEvent.click(screen.getByRole('option', { name: 'Stk' }))
+      await waitFor(() => expect(letzte[1]?.mengen[0]).toMatchObject({ menge: '', einheit: 'STK' }))
+      expect(screen.getByText(/2 m² sind keine ganze Zahl in Stk/)).toBeTruthy()
+    })
+  })
+
+  it('beim Wechsel auf pressblank fällt die Sondertoleranz weg und die Position sagt es', () => {
+    let letzte: PositionFormular[] = []
+    render(<Rahmen dazu={[{ ...neuePosition('Zuschnitt'), dickentoleranzMm: '± 0,1' }]} sieh={(p) => { letzte = p }} />)
+    fireEvent.click(screen.getByRole('combobox', { name: 'Oberfläche, neue Position 2' }))
+    fireEvent.click(screen.getByRole('option', { name: /^pressblank/ }))
+    expect(letzte[1]).toMatchObject({ oberflaeche: 'Pressblank', dickentoleranzMm: '' })
+    expect(screen.getByText(/Dickentoleranz ± 0,1 galt für gehobelt/)).toBeTruthy()
   })
 
   it('ohne Preisrecht keine Preisfelder, beim Anzeigen gar keine Eingabe', () => {

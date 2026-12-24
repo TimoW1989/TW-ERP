@@ -18,7 +18,7 @@ public class ZuschlagTests
         // Ein Zuschnitt 79,05; auf 150,00 fehlen 70,95; Energie 2,5 % auf 79,05 = 1,976 → 1,98. Netto 151,98; 19 % = 28,876 → 28,88; Endbetrag 180,86.
         var zeilen = Angebotszuschlaege.Zeilen(Regeln(79.05m, [new(Zuschlagsart.Energie, "Energiezuschlag", "", 1.98m, null), new(Zuschlagsart.Mindermenge, "Mindermengenzuschlag", "", 70.95m, null)], [Energie], new(150m, null))).ToList();
         Assert.Equal(["Energiezuschlag 2,5\u00a0% auf den Warenwert", "Mindermengenzuschlag (Mindestauftragswert 150,00\u00a0€)"], zeilen.Select(z => z.Text));
-        Assert.Equal(["Energy surcharge 2.5\u00a0% of the value of goods", "Small order surcharge (minimum order value €\u00a0150.00)"], zeilen.Select(z => z.TextEn));
+        Assert.Equal(["Energy surcharge 2.5\u00a0% of the value of goods", "Small order surcharge (minimum order value 150.00\u00a0€)"], zeilen.Select(z => z.TextEn));
         Assert.Equal([false, true], zeilen.Select(z => z.Mindermenge));
         Assert.Equal(new(151.98m, false, 151.98m, 28.88m, 180.86m), Summenregel.Berechne([new([79.05m])], 19m, zeilen.Sum(z => z.Betrag ?? 0m)));
     }
@@ -28,7 +28,7 @@ public class ZuschlagTests
     {
         // 4 Stk zu 11,625 kg = 46,5 kg × 0,35 = 16,275 → 16,28; 316,20 + 16,28 = 332,48.
         var zeile = Assert.Single(Angebotszuschlaege.Zeilen(Regeln(316.20m, [new(Zuschlagsart.Materialteuerung, "Materialteuerungszuschlag", "", 16.28m, 10)], [Teuerung])));
-        Assert.Equal(("Materialteuerungszuschlag 0,35\u00a0€ je kg zu Position 10", "Material price surcharge €\u00a00.35 per kg for item 10", (int?)10), (zeile.Text, zeile.TextEn, zeile.Position));
+        Assert.Equal(("Materialteuerungszuschlag 0,35\u00a0€ je kg zu Position 10", "Material price surcharge 0.35\u00a0€ per kg for item 10", (int?)10), (zeile.Text, zeile.TextEn, zeile.Position));
         Assert.Equal(332.48m, Summenregel.Berechne([new([316.20m])], zuschlaege: 16.28m).Netto);
     }
 

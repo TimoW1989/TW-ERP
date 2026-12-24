@@ -27,6 +27,7 @@ internal static class Belegsaetze
         new(Textplatz.Lieferbeginn, "Beginn der Lieferzeit", "ab Auftragsbestätigung", "from order confirmation"),
         new(Textplatz.Materialeingang, "Beginn der Lieferzeit bei Beistellung", "ab Eingang des beigestellten Materials", "from receipt of the material supplied by you"),
         new(Textplatz.EigentumKunde, "Eigentum beim Kunden", "Geht nach vollständiger Bezahlung in Ihr Eigentum über.", "Becomes your property upon full payment."),
+        new(Textplatz.Bestellweg, "So wird bestellt", "Zum Bestellen genügt eine Nachricht mit Angebotsnummer, Positionen und Mengen.", "To order, simply send us the quotation number, items and quantities."),
         new(Textplatz.EigentumLieferant, "Eigentum beim Lieferanten", "Bleibt unser Eigentum.", "Remains our property."),
     ];
 
@@ -138,6 +139,7 @@ internal static class Konditionenregel
         Zeile(T("Lieferung", "Delivery"), k.Lieferung);
         var verpackung = Briefkopfregeln.Leer(k.Verpackung) ?? (voll && !NenntVerpackung(k.Lieferung) ? saetze.Text(Textplatz.Verpackung) : null);
         Zeile(T("Verpackung", "Packaging"), verpackung);
+        Zeile(T("Bestellung", "Ordering"), b.Art == Belegart.Angebot ? saetze.Text(Textplatz.Bestellweg) : null);
         Zeile(T("Preise", "Prices"), voll && k.Nettopreise ? saetze.Text(Textplatz.Nettohinweis) : null);
 
         if ((voll || b.Art == Belegart.Rechnung) && Briefkopfregeln.Leer(k.Zahlung) is null)
