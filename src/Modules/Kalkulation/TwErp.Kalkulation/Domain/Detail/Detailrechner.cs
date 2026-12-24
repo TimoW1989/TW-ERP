@@ -345,8 +345,19 @@ public static class Detailrechner
         string? werkzeug = null;
         if (!r.HatFehler)
         {
-            zeiten = typ.Berechne(r);
-            werkzeug = string.IsNullOrWhiteSpace(eingabe.Werkzeug) ? typ.Werkzeugvorschlag(r) : eingabe.Werkzeug.Trim();
+            try
+            {
+                zeiten = typ.Berechne(r);
+                werkzeug = string.IsNullOrWhiteSpace(eingabe.Werkzeug) ? typ.Werkzeugvorschlag(r) : eingabe.Werkzeug.Trim();
+            }
+            catch (ArithmeticException)
+            {
+                // Leere Felder rechnen mit 0; dann steht die Ursache schon am Feld. Nur dieses Element fällt aus, die übrigen Zeiten bleiben.
+                if (!r.HatFehler)
+                {
+                    r.Fehler("Mit diesen Werten nicht rechenbar: Maße und Schnittwerte prüfen.");
+                }
+            }
         }
 
         // Allgemeine Anzahl (Typen ohne eigene): th, Schnitte und Nebenzeit mal Anzahl, Rüstanteil einmal je Los.

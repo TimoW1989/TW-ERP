@@ -63,6 +63,11 @@ internal static class P
             r.Schritt($"P = {Z(regel)} mm (Regelgewinde M{Z(d)})");
             return regel;
         }
+        if (d <= 0m)
+        {
+            // Nenn-Ø fehlt (schon gemeldet).
+            return 1m;
+        }
         r.Fehler($"Steigung fehlt (kein Regelgewinde zu Ø {Z(d)} mm).", "steigung");
         return 1m;
     }
