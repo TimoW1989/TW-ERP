@@ -265,7 +265,9 @@ test.describe('Vertrieb', () => {
       await expect(dialog.getByText('Einen Grund wählen.')).toBeVisible()
       await waehle(dialog.locator('#an-grund'), 'Kapazitaet')
       await dialog.getByRole('button', { name: 'Ablehnen' }).click()
-      await expect(page.getByText('Keine Kapazität', { exact: true })).toBeVisible()
+      // Der Hinweis der Seite, nicht das Feld im noch offenen Dialog und nicht die Zeile im Änderungsprotokoll.
+      await expect(page.getByRole('status').filter({ hasText: 'Abgelehnt am' })).toContainText('Keine Kapazität')
+      await expect(dialog).toHaveCount(0)
       await expect(page.locator('#an-liste')).toHaveCount(0)
       await page.getByRole('button', { name: 'Wieder öffnen' }).click()
       await expect(page.locator('#an-liste')).toBeVisible()
