@@ -93,7 +93,7 @@ export interface Aehnlichteil {
   position: number | null
 }
 export interface Aehnlichkopie { nummer: number; versionsnummer: number; bezeichnung: string; abweichungen: string[]; auftrag: Kalkulationsauftrag; /** Material: was nicht vom eigenen Teil stammt oder noch fehlt. */ pruefen: string[] }
-export interface Aehnlichkeitsanfrage { artikel: string | null; bezeichnung?: string | null; kunde?: string | null; werkstoff?: string | null; gewichtKg?: number | null; anfrageposition?: string | null }
+export interface Aehnlichkeitsanfrage { artikel: string | null; bezeichnung?: string | null; kunde?: string | null; werkstoff?: string | null; gewichtKg?: number | null; anfrageposition?: string | null; /** Geöffnete Kalkulation: kein Ähnlichteil ihrer selbst. */ kalkulation?: number | null }
 
 export const getAehnliche = (e: Aehnlichkeitsanfrage, signal?: AbortSignal) => anfrage<Aehnlichteil[]>('POST', '/api/kalkulation/aehnlich', e, signal)
 /** Mit Ziel gehört das Material der Kopie zu diesem Teil: Sein Werkstoff und seine Maße haben Vorrang. */

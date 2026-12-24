@@ -7,13 +7,13 @@ function nf(min: number, max: number): Intl.NumberFormat {
   const key = `${min}:${max}`
   let f = cache.get(key)
   if (!f) {
-    f = new Intl.NumberFormat('de-DE', { minimumFractionDigits: min, maximumFractionDigits: max })
+    f = new Intl.NumberFormat('de-DE', { minimumFractionDigits: min, maximumFractionDigits: max, signDisplay: 'negative' })
     cache.set(key, f)
   }
   return f
 }
 
-/** 1234.5 → "1.234,50" (Standard zwei Nachkommastellen). */
+/** 1234.5 → "1.234,50" (Standard zwei Nachkommastellen); was auf null rundet, steht ohne Minus. */
 export function formatNumber(value: number, digits = 2): string {
   return nf(digits, digits).format(value)
 }

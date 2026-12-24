@@ -196,13 +196,22 @@ public sealed class KalkulationVersionenDatenbankTests(DatenbankFixture db) : IC
         Assert.Equal(Kanonisch(frei["ergebnis"]!), Kanonisch(neu["ergebnis"]!));
         Assert.Contains("schon in Arbeit", T(await Post(av, $"{Pfad(k)}/neue-version", new { version = 2, grund = "noch eine" }, HttpStatusCode.Conflict), "detail"), StringComparison.Ordinal);
 
+        // Der Vergleich kennt Einmalkosten außerhalb und innerhalb des Stückpreises: Ein Wechsel erklärt dann den Preissprung.
+        var umgelegt = neu["auftrag"]!.DeepClone();
+        umgelegt["einmalkosten"]![0]!["verrechnung"] = "Umlegen";
+        neu = await Put(av, Pfad(neu), new { version = Version(neu), auftrag = umgelegt });
+        var vergleich = neu["fassung"]!["versionen"]!.AsArray().ToDictionary(v => v!["versionsnummer"]!.GetValue<int>(), v => v!);
+        Assert.Equal(("Vakuumplatte", 0), (T(vergleich[1]["separat"]![0]!, "bezeichnung"), vergleich[1]["imPreis"]!.AsArray().Count));
+        Assert.True(D(vergleich[1]["separat"]![0]!, "angebotswert") >= 200m);
+        Assert.Equal((0, "Vakuumplatte"), (vergleich[2]["separat"]!.AsArray().Count, vergleich[2]["imPreis"]![0]!.GetValue<string>()));
+
         // Liste: eine Zeile je Kalkulation mit der neuesten Version; der Vertrieb sieht, welche gilt.
         var zeile = (await Get(vertrieb, $"{K}?nummer={nummer}")).Zeilen().Single()!;
         Assert.Equal((2, "InArbeit", 1, artikel), (zeile["versionsnummer"]!.GetValue<int>(), T(zeile, "status"), zeile["freigegebeneVersion"]!.GetValue<int>(), T(zeile, "artikel")));
         Assert.Single((await Get(vertrieb, $"{K}?suche=GL-200")).Zeilen());
 
-        var geaendert = await Put(kalkulator, Pfad(neu), new { version = 1, auftrag });
-        await Post(kalkulator, $"{Pfad(neu)}/freigeben", new { version = Version(geaendert) });
+        var geaendert = await Put(kalkulator, Pfad(neu), new { version = Version(neu), auftrag });
+        geaendert = await Post(kalkulator, $"{Pfad(neu)}/freigeben", new { version = Version(geaendert) });
         var versionen = (await Get(vertrieb, Pfad(neu)))["fassung"]!["versionen"]!.AsArray();
         Assert.Equal([(2, "Freigegeben"), (1, "Abgeloest")], versionen.Select(v => (v!["versionsnummer"]!.GetValue<int>(), T(v, "status"))));
         Assert.Equal("Kunde will 60 Stück", T(versionen[0]!, "aenderungsgrund"));
@@ -222,11 +231,11 @@ public sealed class KalkulationVersionenDatenbankTests(DatenbankFixture db) : IC
         Assert.Equal([2], zuArtikel.Select(x => x.Version));
 
         // Verwerfen mit Grund; danach geht wieder eine neue Version.
-        var dritte = await Post(kalkulator, $"{Pfad(neu)}/neue-version", new { version = 3, grund = "Preisstand" }, HttpStatusCode.Created);
+        var dritte = await Post(kalkulator, $"{Pfad(neu)}/neue-version", new { version = Version(geaendert), grund = "Preisstand" }, HttpStatusCode.Created);
         await Post(av, $"{Pfad(dritte)}/verwerfen", new { version = 1, grund = "doch nicht" }, HttpStatusCode.Forbidden);
         await Post(kalkulator, $"{Pfad(dritte)}/verwerfen", new { version = 1, grund = "" }, HttpStatusCode.BadRequest);
         await Post(kalkulator, $"{Pfad(dritte)}/verwerfen", new { version = 1, grund = "doch nicht" });
-        var vierte = await Post(kalkulator, $"{Pfad(neu)}/neue-version", new { version = 3, grund = "Preisstand" }, HttpStatusCode.Created);
+        var vierte = await Post(kalkulator, $"{Pfad(neu)}/neue-version", new { version = Version(geaendert), grund = "Preisstand" }, HttpStatusCode.Created);
         Assert.Equal(4, vierte["fassung"]!["versionsnummer"]!.GetValue<int>());
         await Lies(await kalkulator.DeleteAsync(U($"{Pfad(vierte)}?version=1")), HttpStatusCode.NoContent);
         // Das Protokoll zeigt die ganze Geschichte der Nummer.

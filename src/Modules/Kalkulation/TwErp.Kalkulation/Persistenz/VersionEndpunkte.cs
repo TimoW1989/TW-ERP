@@ -16,9 +16,15 @@ using TwErp.Material.Contracts;
 namespace TwErp.Kalkulation.Persistenz;
 
 /// <summary>Zeile des Versionsvergleichs: Staffelpreise aus dem Schnappschuss der Version.</summary>
+/// <param name="Separat">Separat ausgewiesene Einmalkosten: Ohne sie sind die Stückpreise zweier Versionen nicht vergleichbar.</param>
+/// <param name="ImPreis">Bezeichnungen der Einmalkosten, die im Stückpreis stecken (umgelegt oder amortisiert).</param>
 public sealed record Versionszeile(
     Guid Id, int Versionsnummer, Versionsstatus Status, string? Aenderungsgrund, string? Verwerfungsgrund, DateTimeOffset GeaendertAm,
-    DateTimeOffset? FreigegebenAm, string? FreigegebenVon, string? Index, int Preiseinheit, IReadOnlyList<Staffelstufe> Staffel);
+    DateTimeOffset? FreigegebenAm, string? FreigegebenVon, string? Index, int Preiseinheit, IReadOnlyList<Staffelstufe> Staffel,
+    IReadOnlyList<Separatkosten> Separat, IReadOnlyList<string> ImPreis);
+
+/// <summary>Einmalkosten außerhalb des Stückpreises einer Version, mit dem Betrag, der im Angebot steht.</summary>
+public sealed record Separatkosten(string Bezeichnung, decimal Angebotswert);
 
 /// <summary>Versionsstand der Kalkulation; <paramref name="Freigabehindernisse"/> (Feld → Klartext) nur in Arbeit, leer = freigebbar.</summary>
 /// <param name="Freigabewarnungen">Steht der Freigabe nicht entgegen, verlangt aber einen Grund (abweichender Werkstoff, geänderte Anfrage); nur in Arbeit.</param>
@@ -185,7 +191,7 @@ internal static class VersionEndpunkte
     }
 
     private static async Task<IReadOnlyList<string>> WarnungenAsync(KalkulationEintrag k, IServiceProvider dienste, CancellationToken ct) =>
-        [.. await Nachkalkulationen.WarnungenAsync(k, dienste.GetRequiredService<KalkulationDbContext>(), ct), .. await Teilwerkstoff.WarnungenAsync(k, dienste, ct), .. await PreiswarnungenAsync(k, dienste, ct)];
+        [.. await Nachkalkulationen.WarnungenAsync(k, dienste.GetRequiredService<KalkulationDbContext>(), ct), .. await Teilwerkstoff.WarnungenAsync(k, dienste, ct), .. Materialpassung.Warnungen(k.ZuAuftrag()), .. await PreiswarnungenAsync(k, dienste, ct)];
 
     /// <summary>Unterteile in Arbeit aller Ebenen, jedes einmal und vor der Baugruppe, in der es steckt. Unter einem freigegebenen Teil ist nichts mehr offen.</summary>
     private static async Task<List<KalkulationEintrag>> OffeneTeileAsync(KalkulationDbContext db, KalkulationEintrag baugruppe, CancellationToken ct)
@@ -395,13 +401,15 @@ internal static class VersionEndpunkte
     internal static async Task<Versionsangaben> AngabenAsync(KalkulationEintrag k, Schnappschuss? stand, IServiceProvider dienste, CancellationToken ct)
     {
         var db = dienste.GetRequiredService<KalkulationDbContext>();
-        var alle = await db.Kalkulationen.AsNoTracking().Where(x => x.Nummer == k.Nummer).OrderByDescending(x => x.Versionsnummer).ToListAsync(ct);
+        var alle = await db.Kalkulationen.AsNoTracking().Include(x => x.Einmalkosten).Where(x => x.Nummer == k.Nummer).OrderByDescending(x => x.Versionsnummer).ToListAsync(ct);
         return new(k.Versionsnummer, k.Status, k.Status == Versionsstatus.InArbeit ? await HindernisseAsync(k, stand, dienste, ct) : new Dictionary<string, string>(),
             [.. alle.Select(x =>
             {
                 var s = x.LeseSchnappschuss();
                 return new Versionszeile(x.Id, x.Versionsnummer, x.Status, x.Aenderungsgrund, x.Verwerfungsgrund, x.GeaendertAm, x.FreigegebenAm, x.FreigegebenVon, x.Zeichnungsindex, x.Preiseinheit,
-                    s is null ? [] : s.Staffel ?? [new Staffelstufe(s.Losgroesse, s.HerstellkostenJeStueck * s.Losgroesse, 0m, s.Preiseinheit, s.PreisJePreiseinheit, s.Positionswert, s.VerkaufspreisJeStueck * s.Losgroesse)]);
+                    s is null ? [] : s.Staffel ?? [new Staffelstufe(s.Losgroesse, s.HerstellkostenJeStueck * s.Losgroesse, 0m, s.Preiseinheit, s.PreisJePreiseinheit, s.Positionswert, s.VerkaufspreisJeStueck * s.Losgroesse)],
+                    [.. (s?.Ergebnis?.EinmalkostenSeparat ?? []).Select(e => new Separatkosten(e.Bezeichnung, e.Angebotswert))],
+                    [.. x.Einmalkosten.Where(e => e.Verrechnung != Verrechnung.Separat).OrderBy(e => e.Position).Select(e => e.Bezeichnung)]);
             })],
             k.Status == Versionsstatus.InArbeit ? await WarnungenAsync(k, dienste, ct) : [], k.Status == Versionsstatus.InArbeit ? await Teilwerkstoff.HinweiseAsync(k, dienste, ct) : []);
     }

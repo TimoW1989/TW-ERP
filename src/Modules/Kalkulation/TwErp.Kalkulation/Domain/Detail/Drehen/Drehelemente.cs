@@ -124,6 +124,11 @@ public sealed class Plandrehen : IBearbeitungselement
         }
         return new(th, schnitte);
     }
+
+    public void PruefeMasse(Elementrechnung r, Rohteilgrenzen grenzen)
+    {
+        grenzen.Aussen("dAussen", weg: true);
+    }
 }
 
 /// <summary>Längsdrehen/Absatz: von Ø von auf Ø bis über die Länge; Schnittzahl aus Aufmaß und ap.</summary>
@@ -157,16 +162,18 @@ public sealed class Laengsdrehen : IBearbeitungselement
             r.Fehler("Ø bis muss kleiner als Ø von sein.", "dBis");
             return new(0m, 0);
         }
-        if (r.AusgangsdurchmesserMm is { } roh && dv > roh)
-        {
-            r.Warnung($"Ø von {Z(dv)} mm ist größer als der Ausgangs-Ø {Z(roh)} mm.", "dVon");
-        }
         var zRad = (dv - db) / 2m;
         var aS = Math.Min(r.Wert("aufmassSchlichten"), zRad);
         var weg = l + lz;
         r.Schritt($"Aufmaß radial = (Ø von − Ø bis) / 2 = ({Z(dv)} − {Z(db)}) / 2 = {Z(zRad)} mm; Weg L + lz = {Z(l)} + {Z(lz)} = {Z(weg)} mm");
         var dmSchrupp = (dv + db + 2m * aS) / 2m;
         return Drehschnitte.SchruppenUndSchlichten(r, weg, dmSchrupp, db, zRad - aS, aS, "(L + lz)");
+    }
+
+    public void PruefeMasse(Elementrechnung r, Rohteilgrenzen grenzen)
+    {
+        grenzen.Aussen("dVon", weg: true);
+        grenzen.Drehlaenge("laenge");
     }
 }
 
@@ -222,6 +229,11 @@ public sealed class Ausdrehen : IBearbeitungselement
         r.Schritt($"Aufmaß radial = (Ø fertig − Ø vorgebohrt) / 2 = ({Z(db)} − {Z(dv)}) / 2 = {Z(zRad)} mm; Weg L + lz = {Z(l)} + {Z(lz)} = {Z(weg)} mm");
         var dmSchrupp = (dv + db - 2m * aS) / 2m;
         return Drehschnitte.SchruppenUndSchlichten(r, weg, dmSchrupp, db, zRad - aS, aS, "(L + lz)");
+    }
+
+    public void PruefeMasse(Elementrechnung r, Rohteilgrenzen grenzen)
+    {
+        grenzen.Tiefe("laenge");
     }
 }
 
@@ -282,6 +294,12 @@ public sealed class Kegeldrehen : IBearbeitungselement
             schnitte++;
         }
         return new(th, schnitte);
+    }
+
+    public void PruefeMasse(Elementrechnung r, Rohteilgrenzen grenzen)
+    {
+        grenzen.Aussen("dGross", weg: true);
+        grenzen.Drehlaenge("laenge");
     }
 }
 
@@ -354,8 +372,14 @@ public sealed class Einstich : IBearbeitungselement
         var w = r.Schnittwerte("einstechen");
         var n = r.Drehzahl(w.Vc, dm);
         var th = r.Hauptzeit(t + lz, k, n, w.F ?? 0m, "(Tiefe + Anlauf)");
-        r.Leistung(w.Vc, w.F ?? 0m, s, "vc · f · Stechbreite · kc / 60 000");
+        r.Leistung(w.Vc, w.F ?? 0m, s, "vc · f · Stechbreite · kc / 60 000", stattVorschub: "schmaler stechen");
         return new(th, k);
+    }
+
+    public void PruefeMasse(Elementrechnung r, Rohteilgrenzen grenzen)
+    {
+        grenzen.Aussen("d");
+        grenzen.Drehlaenge("breite");
     }
 }
 
@@ -390,6 +414,11 @@ public sealed class Fase : IBearbeitungselement
         var n = r.Drehzahl(w.Vc, d);
         var th = r.Hauptzeit(weg, anzahl, n, w.F ?? 0m, "Weg");
         return new(th, anzahl);
+    }
+
+    public void PruefeMasse(Elementrechnung r, Rohteilgrenzen grenzen)
+    {
+        grenzen.Aussen("d");
     }
 }
 
@@ -441,6 +470,20 @@ public sealed class Gewindedrehen : IBearbeitungselement
         var th = r.Hauptzeit(l + lz, gaenge, n, p, "(Länge + Anlauf)");
         return new(th, gaenge);
     }
+
+    public void PruefeMasse(Elementrechnung r, Rohteilgrenzen grenzen)
+    {
+        if (r.Optional("innen") == 1m)
+        {
+            grenzen.Bohrung("d");
+            grenzen.Tiefe("laenge");
+        }
+        else
+        {
+            grenzen.Aussen("d");
+            grenzen.Drehlaenge("laenge");
+        }
+    }
 }
 
 /// <summary>Abstechen: Weg (Ø − Ø innen) / 2 + Anlauf am mittleren Ø.</summary>
@@ -475,5 +518,10 @@ public sealed class Abstechen : IBearbeitungselement
         r.Schritt($"Stechweg = (Ø − Ø innen) / 2 = ({Z(d)} − {Z(di)}) / 2 = {Z((d - di) / 2m)} mm, Anlauf {Z(lz)} mm");
         var w = r.Schnittwerte("abstechen");
         return new(r.PlanHauptzeit(w.Vc, w.F ?? 0m, 1, d, di, lz), 1);
+    }
+
+    public void PruefeMasse(Elementrechnung r, Rohteilgrenzen grenzen)
+    {
+        grenzen.Aussen("d", weg: true);
     }
 }

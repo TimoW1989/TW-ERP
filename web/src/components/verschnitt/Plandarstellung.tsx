@@ -32,7 +32,7 @@ export function Plandarstellung({ weg, zuschnitte, klemmrandMm, fugeMm, blatt = 
               </tbody>
             </table>
           </div>
-          {blatt ? <><h3>Schnittfolge</h3><Schnittfolge plan={p} regel={anschlagregel(fugeMm, weg.besaeumrandMm)} /></> : <details className="tw-calc-weg"><summary>Schnittfolge: {p.schnitte.length} Schnitte je Platte</summary><Schnittfolge plan={p} regel={anschlagregel(fugeMm, weg.besaeumrandMm)} /></details>}
+          {blatt ? <><h3>Schnittfolge</h3><Schnittfolge plan={p} regel={anschlagregel(fugeMm, weg.besaeumrandMm)} /></> : <details className="tw-calc-weg"><summary>Schnittfolge: {p.schnitte.length} {p.schnitte.length === 1 ? 'Schnitt' : 'Schnitte'} je Platte</summary><Schnittfolge plan={p} regel={anschlagregel(fugeMm, weg.besaeumrandMm)} /></details>}
         </section>
       ))}
     </>

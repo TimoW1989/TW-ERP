@@ -9,6 +9,8 @@ describe('formatNumber', () => {
     expect(formatNumber(1234.56)).toBe('1.234,56')
     expect(formatNumber(1251.5)).toBe('1.251,50')
     expect(formatNumber(0)).toBe('0,00')
+    // Rundet auf null: kein „−0,00“.
+    expect([formatNumber(-0.001), formatNumber(-0), formatNumber(-0.01)]).toEqual(['0,00', '0,00', '-0,01'])
     expect(formatNumber(-3.5)).toBe('-3,50')
   })
   it('Nachkommastellen wählbar', () => {

@@ -378,9 +378,9 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, a
   useEffect(() => {
     if (!aehnlichFuer) return
     const ctrl = new AbortController()
-    getAehnliche({ artikel: aehnlichFuer, werkstoff: aehnlichWerkstoff, anfrageposition: positionsId }, ctrl.signal).then((l) => { if (!ctrl.signal.aborted) setAehnliche(l) }, () => undefined)
+    getAehnliche({ artikel: aehnlichFuer, werkstoff: aehnlichWerkstoff, anfrageposition: positionsId, kalkulation: nummer }, ctrl.signal).then((l) => { if (!ctrl.signal.aborted) setAehnliche(l) }, () => undefined)
     return () => ctrl.abort()
-  }, [aehnlichFuer, aehnlichWerkstoff, positionsId])
+  }, [aehnlichFuer, aehnlichWerkstoff, positionsId, nummer])
   // KA01 mit Artikel („Kalkulieren“ am Artikel, Transaktionscode): wie eine Eingabe.
   useEffect(() => {
     if (!artikel) return

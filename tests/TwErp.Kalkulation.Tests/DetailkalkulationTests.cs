@@ -320,6 +320,21 @@ public class DetailkalkulationTests
     }
 
     [Fact]
+    public void Schnittleistung_beim_Bohren_raet_zu_weniger_Vorschub_und_nicht_zu_ap()
+    {
+        var m = new Maschinendaten(null, 0.5m, null, "Arbeitsplatz K");
+        foreach (var (element, rat) in new[] { (E("bohren-zentrisch", ("d", 30m), ("tiefe", 20m), ("vc", 80m), ("f", 0.3m)), "vorbohren"), (E("einstich", ("tiefe", 3m), ("breite", 4m), ("vc", 120m), ("f", 0.2m)), "schmaler stechen") })
+        {
+            var r = Rechne(element, m);
+            var w = Assert.Single(r.Meldungen, x => x.Text.Contains("Antriebsleistung", StringComparison.Ordinal));
+            Assert.Equal("f", w.Parameter);
+            Assert.Contains("kleineren Vorschub f wählen (etwa 0,", w.Text, StringComparison.Ordinal);
+            Assert.EndsWith($"vc senken oder {rat}.", w.Text, StringComparison.Ordinal);
+            Assert.DoesNotContain("ap ", w.Text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void Eingabe_von_vc_f_ap_ueberschreibt_die_Tabelle_mit_Herkunft()
     {
         // vc 100, f 0,2, ap 5: i = ⌈4,8 / 5⌉ = 1; n = 100 000 / (π · 35,2) = 904,3; th1 = 52 / (904,3 · 0,2) = 0,28751; Schlichten 0,15708

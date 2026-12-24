@@ -72,8 +72,14 @@ public sealed class Bohren(bool zentrisch, bool durchTeil = false) : IBearbeitun
         var f = Bohrvorschub.F(r, w, d);
         var n = r.Drehzahl(w.Vc, d);
         var th = r.Hauptzeit(weg, anzahl, n, f, "Weg");
-        r.Leistung(w.Vc, f, d, "vc · f · d · kc / 240 000", 240_000m);
+        r.Leistung(w.Vc, f, d, "vc · f · d · kc / 240 000", 240_000m, "vorbohren");
         return new(th, anzahl);
+    }
+
+    public void PruefeMasse(Elementrechnung r, Rohteilgrenzen grenzen)
+    {
+        grenzen.Bohrung("d");
+        grenzen.Tiefe("tiefe", r.Optional("d"), quer: !zentrisch);
     }
 }
 
@@ -108,6 +114,12 @@ public sealed class Senken : IBearbeitungselement
         var th = r.Hauptzeit(t + lz, anzahl, n, f, "(Tiefe + Anlauf)");
         return new(th, anzahl);
     }
+
+    public void PruefeMasse(Elementrechnung r, Rohteilgrenzen grenzen)
+    {
+        grenzen.Bohrung("d", kante: true);
+        grenzen.Tiefe("tiefe", quer: true);
+    }
 }
 
 /// <summary>Reiben: Weg = Tiefe + Anlauf/Überlauf mit Vorschub, Rückzug im Eilgang.</summary>
@@ -140,6 +152,12 @@ public sealed class Reiben : IBearbeitungselement
         var n = r.Drehzahl(w.Vc, d);
         var th = r.Hauptzeit(t + lz, anzahl, n, f, "(Tiefe + lz)");
         return new(th, anzahl);
+    }
+
+    public void PruefeMasse(Elementrechnung r, Rohteilgrenzen grenzen)
+    {
+        grenzen.Bohrung("d");
+        grenzen.Tiefe("tiefe", r.Optional("d"), quer: true);
     }
 }
 
@@ -182,6 +200,12 @@ public sealed class Gewindebohren(bool formen) : IBearbeitungselement
         var th = weg * anzahl / (n * p);
         r.Schritt($"th = 2 · (L + Anlauf) · Anzahl / (n · P) = 2 · ({Z(l)} + {Z(lz)}) · {anzahl} / ({N(n)} · {Z(p)}) = {Z(th, 3)} min (Hin- und Rücklauf)");
         return new(th, anzahl);
+    }
+
+    public void PruefeMasse(Elementrechnung r, Rohteilgrenzen grenzen)
+    {
+        grenzen.Bohrung("d");
+        grenzen.Tiefe("tiefe", r.Optional("d"), quer: true);
     }
 }
 

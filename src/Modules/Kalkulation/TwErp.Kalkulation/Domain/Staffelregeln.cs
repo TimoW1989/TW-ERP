@@ -12,7 +12,8 @@ public static class Staffelregeln
 
     /// <summary>Einwand gegen die eingegebenen Mengen oder null.</summary>
     public static string? Pruefe(int hauptmenge, IReadOnlyCollection<int>? staffel) =>
-        staffel?.Any(m => m is <= 0 or > Rechenkern.Grenzen.Menge) == true ? "Staffelmengen müssen größer 0 sein."
+        staffel?.Any(m => m <= 0) == true ? "Staffelmengen müssen größer 0 sein."
+        : staffel?.Any(m => m > Rechenkern.Grenzen.Menge) == true ? string.Create(CultureInfo.GetCultureInfo("de-DE"), $"Staffelmengen dürfen höchstens {Rechenkern.Grenzen.Menge:N0} Stück sein.")
         : Mengen(hauptmenge, staffel).Count > Hoechstens ? $"Höchstens {Hoechstens} Staffelmengen einschließlich der Losgröße."
         : null;
 

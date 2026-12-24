@@ -211,6 +211,9 @@ describe('Formular und Auftrag', () => {
   it('Losgröße und Einstellteile ganzzahlig; Zahlen deutsch', () => {
     const f = formularAusAuftrag(beispiel)
     expect(formularZuAuftrag({ ...f, losgroesse: '2,5' }).fehler.losgroesse).toBe('Losgröße muss eine ganze Zahl sein.')
+    expect(formularZuAuftrag({ ...f, losgroesse: '99999999999' }).fehler.losgroesse).toBe('Losgröße darf höchstens 10.000.000 Stück sein.')
+    expect(formularZuAuftrag({ ...f, staffel: '50 99999999999' }).fehler.staffel).toBe('Staffelmengen dürfen höchstens 10.000.000 Stück sein.')
+    expect(formularZuAuftrag({ ...f, losgroesse: '10.000.000' }).fehler.losgroesse).toBeUndefined()
     expect(formularZuAuftrag({ ...f, einstellteile: '1,5' }).fehler.einstellteile).toBe('Einstellteile muss eine ganze Zahl sein.')
     expect(formularZuAuftrag({ ...f, mek: '1.234,5' }).auftrag?.materialeinzelkostenJeStueck).toBe(1234.5)
     expect(formularZuAuftrag({ ...f, mek: 'abc' }).fehler.mek).toBe('Materialeinzelkosten: keine Zahl.')

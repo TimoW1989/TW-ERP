@@ -14,7 +14,8 @@ namespace TwErp.Kalkulation.Persistenz.Folgen;
 /// <param name="Artikel">Artikelnummer; er selbst und seine Kalkulationen sind keine Ähnlichteile, sondern Wiederholteile.</param>
 /// <param name="Werkstoff">Werkstoffnummer aus dem Material der Kalkulation.</param>
 /// <param name="Anfrageposition">Position, zu der kalkuliert wird: Teile derselben Anfrage sind so gekennzeichnet.</param>
-public sealed record Aehnlichkeitsanfrage(string? Artikel, string? Bezeichnung = null, string? Kunde = null, string? Werkstoff = null, decimal? GewichtKg = null, Guid? Anfrageposition = null);
+/// <param name="Kalkulation">Nummer der geöffneten Kalkulation; sie ist sich selbst kein Ähnlichteil, auch wenn ihr Artikel inzwischen ein anderer ist.</param>
+public sealed record Aehnlichkeitsanfrage(string? Artikel, string? Bezeichnung = null, string? Kunde = null, string? Werkstoff = null, decimal? GewichtKg = null, Guid? Anfrageposition = null, int? Kalkulation = null);
 
 /// <param name="Punkte">0 bis 100 (<see cref="Aehnlichkeit"/>); nach ihnen ist die Liste geordnet.</param>
 /// <param name="Position">Nummer der Position, wenn das Teil in derselben Anfrage steht.</param>
@@ -57,8 +58,9 @@ internal static class AehnlichEndpunkte
             return Results.Ok(Array.Empty<Aehnlichteil>());
         }
 
+        var offen = e?.Kalkulation;
         // Nur die neueste, nicht verworfene Version je Kalkulation und nur mit Arbeitsgängen: sonst gibt es nichts zu kopieren.
-        var alle = db.Kalkulationen.AsNoTracking().Where(k => k.Status != Versionsstatus.Verworfen && (k.Artikel == null || k.Artikel != nummer) && k.Arbeitsgaenge.Count > 0
+        var alle = db.Kalkulationen.AsNoTracking().Where(k => k.Status != Versionsstatus.Verworfen && (k.Artikel == null || k.Artikel != nummer) && (offen == null || k.Nummer != offen) && k.Arbeitsgaenge.Count > 0
             && !db.Kalkulationen.Any(j => j.Nummer == k.Nummer && j.Versionsnummer > k.Versionsnummer && j.Status != Versionsstatus.Verworfen));
         var nahe = await LadenAsync(alle.Where(k => (kunde != null && k.Kunde == kunde) || (werkstoff != null && k.Materialpositionen.Any(m => m.Werkstoff == werkstoff))), ct);
         var juengste = await LadenAsync(alle, ct);

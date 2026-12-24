@@ -215,7 +215,7 @@ public class MaterialpositionTests
         Assert.Contains("Höchstens 10", Staffelregeln.Pruefe(11, [.. Enumerable.Range(1, 10)]), StringComparison.Ordinal);
         Assert.Contains("größer 0", Staffelregeln.Pruefe(10, [5, 0, 20]), StringComparison.Ordinal);
         Assert.Null(Staffelregeln.Pruefe(10, [Rechenkern.Grenzen.Menge]));
-        Assert.Contains("größer 0", Staffelregeln.Pruefe(10, [5, Rechenkern.Grenzen.Menge + 1]), StringComparison.Ordinal);
+        Assert.Contains("höchstens 10.000.000 Stück", Staffelregeln.Pruefe(10, [5, Rechenkern.Grenzen.Menge + 1]), StringComparison.Ordinal);
     }
 
     // ---- Eigenschaften ----

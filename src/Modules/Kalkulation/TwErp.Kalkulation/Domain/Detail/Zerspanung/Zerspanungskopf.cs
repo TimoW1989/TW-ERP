@@ -10,6 +10,9 @@ public static class Zerspanungskopf
     public const string Schneidstoff = "schneidstoff";
     public const string Ausgangsdurchmesser = "ausgangsdurchmesserMm";
 
+    /// <summary>Länge des gespannten Rohteils beim Drehen; nur zum Prüfen der Maße.</summary>
+    public const string Rohteillaenge = "rohteillaengeMm";
+
     public static Parameterdefinition Werkstoffgruppenfeld { get; } =
         new(Werkstoffgruppe, "Werkstoffgruppe", null, Parametertyp.Auswahl, Hinweis: "bestimmt Schnittwerte und Schnittkraft", Gruppe: "Werkstoff",
             Auswahlwerte: [.. Schnittwerte.Werkstoffgruppen.Select(g => new Auswahlwert(g.Kennung, g.Bezeichnung, g.Beispiele))]);

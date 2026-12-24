@@ -863,6 +863,7 @@ fieldset.tw-nur-lesen .tw-wachsend > textarea { border-color: var(--line); }
 .tw-elist-zeit { flex: none; color: var(--ink-muted); font-size: var(--text-caption-size); }
 .tw-elist-error .tw-elist-zeit, .tw-elist-error .tw-elist-kuerzel { color: var(--negative); }
 .tw-detail-actions, .tw-detail-bausteine { display: flex; flex-direction: column; gap: var(--space-2); }
+.tw-detail-actions > .tw-btn { height: auto; min-height: var(--control-compact); white-space: normal; text-align: center; }
 .tw-detail-buttons, .tw-detail-baustein-neu { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .tw-detail-baustein-neu .tw-input { flex: 1 1 140px; min-width: 0; border: 1px solid var(--control-line); border-radius: var(--radius-sm); }
 .tw-detail-kopf .tw-auswahl-l { width: 260px; }
@@ -875,6 +876,9 @@ fieldset.tw-nur-lesen .tw-wachsend > textarea { border-color: var(--line); }
 .tw-detail-rechenweg summary { cursor: pointer; font-weight: 600; }
 .tw-detail-rechenweg ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); font-family: var(--font-mono); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
 .tw-detail-table td, .tw-detail-table th { padding: var(--space-1) var(--space-2); }
+/* Schmale Ergebnisspalte (1280 px): Lange Elementnamen brechen um, die Zeiten bleiben ganz zu sehen. */
+.tw-detail-table td:not(.tw-end) { overflow-wrap: anywhere; white-space: normal; }
+.tw-detail-table .tw-end { white-space: nowrap; }
 .tw-detail-spannrow td { background: var(--surface-alt); font-weight: 600; }
 .tw-btn-detail-on { border-color: var(--accent); color: var(--accent); }
 .tw-sketch { width: 100%; height: auto; }

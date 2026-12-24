@@ -339,6 +339,9 @@ public sealed class SchnellkalkulationDatenbankTests(DatenbankFixture db) : ICla
         Assert.DoesNotContain(treffer, t => T(t, "bezeichnung") == "Haltewinkel");
         Assert.DoesNotContain(Liste(await Post(c, K + "/aehnlich", new { artikel = T(Pos(m, 1), "artikel") })), t => I(t, "nummer") == I(erste, "nummer"));
 
+        // Die geöffnete Kalkulation ist sich selbst kein Ähnlichteil.
+        Assert.DoesNotContain(Liste(await Post(c, K + "/aehnlich", new { artikel = T(ziel, "artikel"), anfrageposition = T(ziel, "id"), kalkulation = I(erste, "nummer") })), t => I(t, "nummer") == I(erste, "nummer"));
+
         var kopie = await Get(c, $"{K}/{T(bester, "id")}/kopie");
         Assert.Equal(2m, D(Liste(kopie["auftrag"]!["arbeitsgaenge"])[0], "stueckzeitMin"));
         Assert.Empty(Liste(await Post(c, K + "/aehnlich", new { artikel = (string?)null })));

@@ -248,7 +248,8 @@ public static class Rechenkern
             kosten[Kostenart.Ruesten].Betrag + kosten[Kostenart.Laufen].Betrag + kosten[Kostenart.Verbrauch].Betrag,
             hk, hk / m, Rolle(Schemarolle.Selbstkosten) ?? hk, vk,
             preis, positionswert, positionswert - vk, abweichenderVorschlag, separat, hinweise, schema.Bezeichnung, material,
-            unterteile.Kosten.Count == 0 ? null : unterteile.Kosten);
+            unterteile.Kosten.Count == 0 ? null : unterteile.Kosten,
+            wurzel && Materialpassung.Warnungen(a) is { Count: > 0 } warnungen ? warnungen : null);
     }
 
     /// <summary>Wie oft te anfällt: je Teil nF, sonst je Los aufgerundet auf ganze Zuschnitte bzw. Aufspannungen.</summary>

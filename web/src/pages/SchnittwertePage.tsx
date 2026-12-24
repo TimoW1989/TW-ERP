@@ -4,7 +4,7 @@ import { Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
 import { Richtwertpflege } from '../components/Richtwertpflege'
 import { StatusBadge } from '../components/StatusBadge'
-import { ApiError, getDetailStamm, getDetailTechnologien, getSchnittwerte, uebernehmeRichtwerte, updateSchnittwert, type SchnittwertZeile, type Technologiebeschreibung, type Werkstoffgruppe, fehlertext } from '../lib/api'
+import { ApiError, getDetailStamm, getDetailTechnologien, getSchnittwerte, uebernehmeRichtwerte, updateSchnittwert, type Richtwertergebnis, type SchnittwertZeile, type Technologiebeschreibung, type Werkstoffgruppe, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatNumber, parseNumber, zahlmeldung } from '../lib/format'
 import { formularstand, useUngesichert } from '../lib/ungesichert'
@@ -35,6 +35,13 @@ export function gruppenAuswahl(kennungen: readonly string[], stamm: readonly Wer
   const bekannt = stamm.filter((g) => vorhanden.has(g.kennung)).map((g) => ({ kennung: g.kennung, text: `${g.kennung} – ${g.bezeichnung} (${g.beispiele})` }))
   const rest = [...vorhanden].filter((k) => !stamm.some((g) => g.kennung === k)).sort().map((k) => ({ kennung: k, text: k }))
   return [...bekannt, ...rest]
+}
+
+/** Der Knopf ergänzt alle Tabellen; die Seite zeigt eine. Darum nennt die Meldung die Schnittwerte und den Rest getrennt. */
+export function richtwertmeldung(r: Richtwertergebnis): string {
+  if (r.angelegt > 0) return `${r.angelegt} Richtwerte ergänzt; eigene Werte bleiben.`
+  const weitere = r.vorhanden - r.schnittwerte
+  return `Alle Richtwerte sind schon vorhanden (${r.schnittwerte} Zeilen${weitere > 0 ? `, dazu ${weitere} in den weiteren Tabellen` : ''}).`
 }
 
 /**
@@ -108,7 +115,7 @@ export function SchnittwertePage() {
   const richtwerte = async () => {
     try {
       const r = await uebernehmeRichtwerte()
-      setMeldung({ ok: true, text: r.angelegt === 0 ? `Alle Richtwerte sind schon vorhanden (${r.vorhanden} Zeilen).` : `${r.angelegt} Richtwerte ergänzt; eigene Werte bleiben.` })
+      setMeldung({ ok: true, text: richtwertmeldung(r) })
       setNeuLaden((n) => n + 1)
     } catch (e) {
       setMeldung({ ok: false, text: fehlertext(e) })

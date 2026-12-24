@@ -338,7 +338,7 @@ internal static class DetailEndpunkte
     {
         var (schnitt, schnittVorhanden) = await KalkulationDemodaten.SchnittwerteAsync(db, db.MandantNummer, ct);
         var (richt, richtVorhanden) = await KalkulationDemodaten.RichtwerteAsync(db, technologien, db.MandantNummer, ct);
-        return Results.Ok(new { angelegt = schnitt + richt, vorhanden = schnittVorhanden + richtVorhanden });
+        return Results.Ok(new { angelegt = schnitt + richt, vorhanden = schnittVorhanden + richtVorhanden, schnittwerte = schnitt + schnittVorhanden });
     }
 
     // ---------- Richtwerttabellen der Technologien ----------

@@ -129,6 +129,8 @@ export interface Kalkulation {
   einmalkostenSeparat: EinmalkostenAusweis[]
   einmalkostenSeparatSumme: number
   hinweise: string[]
+  /** Material passt nicht zum Rohteil der Detailkalkulation; leer oder fehlend = nichts aufgefallen. */
+  materialwarnungen?: string[] | null
   /** Bedarf je Materialposition; fehlt in älteren Schnappschüssen. */
   material?: Materialbedarf[] | null
   /** Unterteile einer Baugruppe in der Reihenfolge des Auftrags. */
@@ -662,6 +664,9 @@ export interface Versionszeile {
   index: string | null
   preiseinheit: number
   staffel: Staffelpreis[]
+  /** Einmalkosten außerhalb des Stückpreises und die Namen derer, die darin stecken. */
+  separat?: { bezeichnung: string; angebotswert: number }[]
+  imPreis?: string[]
 }
 export interface Werkstoffhinweis { text: string; angabe: string; artikel: string | null }
 export interface Versionsangaben {
@@ -1070,4 +1075,6 @@ export const createBaustein = (name: string, elemente: Elementeingabe[]) => requ
 export const deleteBaustein = (id: string) => request<void>('DELETE', `${KA}/detail/vorlagen/${id}`)
 export const getSchnittwerte = (signal?: AbortSignal) => getJson<SchnittwertZeile[]>(`${KA}/schnittwerte`, signal)
 export const updateSchnittwert = (id: string, a: SchnittwertAenderung) => request<SchnittwertZeile>('PUT', `${KA}/schnittwerte/${id}`, a)
-export const uebernehmeRichtwerte = () => request<{ angelegt: number; vorhanden: number }>('POST', `${KA}/schnittwerte/richtwerte`)
+/** `vorhanden` zählt alle Tabellen, `schnittwerte` nur die Schnittwerttabelle (Zerspanung). */
+export interface Richtwertergebnis { angelegt: number; vorhanden: number; schnittwerte: number }
+export const uebernehmeRichtwerte = () => request<Richtwertergebnis>('POST', `${KA}/schnittwerte/richtwerte`)

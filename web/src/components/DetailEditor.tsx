@@ -589,7 +589,7 @@ function ElementMaske({ position, zeile, info, ergebnis, fehler, fokusFeld, onFo
         <>
           <Meldungen liste={ergebnis.meldungen.filter((m) => !m.parameter || m.schwere === 'Warnung')} />
           <details className="tw-detail-rechenweg" open>
-            <summary>{`Rechenweg: th ${min3(ergebnis.thMin)} min, ${ergebnis.schnitte} Schnitte, tn ${min3(ergebnis.tnMin)} min${ergebnis.trAnteilMin ? `, tr-Anteil ${formatNumber(ergebnis.trAnteilMin)} min` : ''}`}</summary>
+            <summary>{`Rechenweg: th ${min3(ergebnis.thMin)} min, ${ergebnis.schnitte} ${ergebnis.schnitte === 1 ? 'Schnitt' : 'Schnitte'}, tn ${min3(ergebnis.tnMin)} min${ergebnis.trAnteilMin ? `, tr-Anteil ${formatNumber(ergebnis.trAnteilMin)} min` : ''}`}</summary>
             <ul>{ergebnis.rechenweg.map((z, i) => <li key={i}>{z}</li>)}</ul>
           </details>
         </>

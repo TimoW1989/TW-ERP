@@ -27,6 +27,11 @@ public interface IBearbeitungselement
     string? Werkzeugvorschlag(Elementrechnung r);
 
     Elementzeiten Berechne(Elementrechnung r);
+
+    /// <summary>Maße gegen das Rohteil im Kopf prüfen; läuft nach einer fehlerfreien Rechnung und ändert sie nicht.</summary>
+    void PruefeMasse(Elementrechnung r, Rohteilgrenzen grenzen)
+    {
+    }
 }
 
 /// <summary>Schnittwerte, wie ein Element sie verwendet, mit Herkunft je Wert.</summary>
@@ -204,8 +209,11 @@ public sealed partial class Elementrechnung
         return n;
     }
 
-    /// <summary>Schnittleistung Pc = vc · f · ap · kc / 60 000 in kW; Warnung über der Antriebsleistung.</summary>
-    public void Leistung(decimal vc, decimal f, decimal ap, string formel = "vc · f · ap · kc / 60 000", decimal teiler = 60_000m)
+    /// <summary>
+    /// Schnittleistung Pc = vc · f · ap · kc / 60 000 in kW; Warnung über der Antriebsleistung. <paramref name="stattVorschub"/>: Die
+    /// Eingriffsbreite liegt durch das Werkzeug fest (Bohrer, Stechmeißel), dann hilft nur weniger Vorschub, weniger vc oder dieser Rat.
+    /// </summary>
+    public void Leistung(decimal vc, decimal f, decimal ap, string formel = "vc · f · ap · kc / 60 000", decimal teiler = 60_000m, string? stattVorschub = null)
     {
         if (Detail.Schnittwerte.Gruppe(Werkstoffgruppe) is not { } g)
         {
@@ -215,6 +223,11 @@ public sealed partial class Elementrechnung
         Schritt($"Pc = {formel} = {Z(vc)} · {Z(f)} · {Z(ap)} · {N(g.KcNmm2)} / {N(teiler)} = {Z(pc, 1)} kW");
         if (Maschine.LeistungKw is { } p && pc > p)
         {
+            if (stattVorschub is not null)
+            {
+                Warnung($"Schnittleistung {Z(pc, 1)} kW über der Antriebsleistung {Z(p, 1)} kW: kleineren Vorschub f wählen (etwa {Z(Math.Floor(f * p / pc * 1000m) / 1000m)} mm), vc senken oder {stattVorschub}.", "f");
+                return;
+            }
             var apMax = ap * p / pc;
             Warnung($"Schnittleistung {Z(pc, 1)} kW über der Antriebsleistung {Z(p, 1)} kW: kleineres ap wählen (etwa {Z(apMax, 1)} mm) oder vc senken.", "ap");
         }
@@ -316,7 +329,8 @@ public sealed partial class Elementrechnung
         return th;
     }
 
-    private string Bez(string name) => _parameter.TryGetValue(name, out var p) ? p.Bezeichnung : name;
+    /// <summary>Bezeichnung eines Eingabefelds.</summary>
+    public string Bez(string name) => _parameter.TryGetValue(name, out var p) ? p.Bezeichnung : name;
 
     /// <summary>Zahl deutsch, höchstens <paramref name="stellen"/> Nachkommastellen ohne Nullen am Ende.</summary>
     public static string Z(decimal wert, int stellen = 3) =>

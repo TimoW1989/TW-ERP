@@ -1,6 +1,6 @@
 // Kalkulation: Versionen, Artikel und Material aus dem Stamm, Wiederholteil, Richtpreise (KA13).
-import { anfrage, type Aenderung, type GespeicherteKalkulation, type Kalkulationsauftrag, type Materialposition, type Materialpreis, type Versionsstatus, type Werkstoffhinweis } from './api'
-import { formatNumber } from './format'
+import { anfrage, type Aenderung, type GespeicherteKalkulation, type Kalkulationsauftrag, type Materialposition, type Materialpreis, type Versionsstatus, type Versionszeile, type Werkstoffhinweis } from './api'
+import { formatCurrency, formatNumber } from './format'
 
 const KA = '/api/kalkulation'
 
@@ -125,3 +125,21 @@ export const getRichtpreise = (signal?: AbortSignal) => anfrage<Richtpreiszeile[
 export const setzeRichtpreis = (werkstoff: string, preisEuro: number | null, stand: string | null, version: number) =>
   anfrage<Richtpreiszeile>('PUT', `${KA}/richtpreise/${encodeURIComponent(werkstoff)}`, { preisEuro, stand, version })
 export const getRichtpreisAenderungen = (werkstoff: string, signal?: AbortSignal) => anfrage<Aenderung[]>('GET', `${KA}/richtpreise/${encodeURIComponent(werkstoff)}/aenderungen`, undefined, signal)
+
+type Einmalversion = Pick<Versionszeile, 'versionsnummer' | 'separat' | 'imPreis'>
+
+/**
+ * Einmalkosten, die eine Version separat ausweist und die andere nicht (oder mit anderem Betrag): Dann sagt der Stückpreis allein nicht, was sich
+ * geändert hat. Nennt den Grund und die Beträge, die der Vergleich je Menge dazurechnet; null, wenn sich nichts verschoben hat.
+ */
+export function einmalkostenvergleich(nummer: number, davor: Einmalversion, gezeigt: Einmalversion): { text: string; davor: number; gezeigt: number } | null {
+  const summe = (v: Einmalversion) => (v.separat ?? []).reduce((s, e) => s + e.angebotswert, 0)
+  const [alt, neu] = [summe(davor), summe(gezeigt)]
+  if (alt === neu) return null
+  const kennung = (v: Einmalversion) => `${nummer}/${v.versionsnummer}`
+  const wechsel = (von: Einmalversion, nach: Einmalversion) => (nach.separat ?? []).filter((e) => von.imPreis?.includes(e.bezeichnung) && !nach.imPreis?.includes(e.bezeichnung))
+    .map((e) => `„${e.bezeichnung}“ steht in ${kennung(nach)} separat (${formatCurrency(e.angebotswert)}), in ${kennung(von)} im Stückpreis.`)
+  const saetze = [...wechsel(davor, gezeigt), ...wechsel(gezeigt, davor)]
+  if (saetze.length === 0) saetze.push(`Separate Einmalkosten: ${kennung(davor)} ${formatCurrency(alt)}, ${kennung(gezeigt)} ${formatCurrency(neu)}.`)
+  return { text: `${saetze.join(' ')} Die Änderung vergleicht die Preise einschließlich der separaten Einmalkosten.`, davor: alt, gezeigt: neu }
+}

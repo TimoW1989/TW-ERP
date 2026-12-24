@@ -101,6 +101,7 @@ public sealed record Mengenangabe(int Menge, int Fertigungslos, int Lose, int Fe
 /// <param name="SchemaBezeichnung">Bezeichnung des verwendeten Schemas.</param>
 /// <param name="Material">Bedarf und Kosten je Materialposition; null in Schnappschüssen aus der Zeit davor.</param>
 /// <param name="Unterteile">Kosten je Unterteil einer Baugruppe, in den Herstellkosten enthalten; null ohne Unterteile.</param>
+/// <param name="Materialwarnungen">Material passt nicht zum Rohteil der Detailkalkulation (<see cref="Materialpassung"/>); null, wenn nichts auffällt.</param>
 public sealed record Kalkulationsergebnis(
     int Regelwerk,
     string Bezeichnung,
@@ -124,7 +125,8 @@ public sealed record Kalkulationsergebnis(
     IReadOnlyList<string> Hinweise,
     string? SchemaBezeichnung = null,
     IReadOnlyList<Materialbedarf>? Material = null,
-    IReadOnlyList<Unterteilkosten>? Unterteile = null)
+    IReadOnlyList<Unterteilkosten>? Unterteile = null,
+    IReadOnlyList<string>? Materialwarnungen = null)
 {
     /// <summary>Summe der Angebotswerte separat ausgewiesener Einmalkosten.</summary>
     public decimal EinmalkostenSeparatSumme => EinmalkostenSeparat.Sum(e => e.Angebotswert);

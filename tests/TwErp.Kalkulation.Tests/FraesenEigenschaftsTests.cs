@@ -32,7 +32,7 @@ public class FraesenEigenschaftsTests
 
     private static Detailergebnis R(string gruppe, IReadOnlyList<Elementeingabe> elemente, Maschinendaten? m = null, decimal? teile = null, decimal? zuschnitte = null, string? spannmittel = null, decimal? wechselS = 20m) =>
         Detailrechner.Berechne(new Detailauftrag(
-            Zerspanungskopf.Neu(gruppe, "HM").MitWert("teileJeZuschnitt", teile).MitWert("zuschnitteJeAufspannung", zuschnitte).MitWert("rohteilLMm", 500m).MitWert("rohteilBMm", 300m).MitAuswahl("spannmittel", spannmittel),
+            Zerspanungskopf.Neu(gruppe, "HM").MitWert("teileJeZuschnitt", teile).MitWert("zuschnitteJeAufspannung", zuschnitte).MitWert("rohteilLMm", 1600m).MitWert("rohteilBMm", 300m).MitAuswahl("spannmittel", spannmittel),
             [new Aufspannung(null, wechselS, 0m, elemente)], Technologie: "fraesen", Regelwerk: 1), m);
 
     private static Elementergebnis E(string gruppe, string typ, Dictionary<string, decimal?> werte, Maschinendaten? m = null)

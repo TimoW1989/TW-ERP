@@ -266,7 +266,7 @@ public sealed class VerschnittDatenbankTests(DatenbankFixture db) : IClassFixtur
     public async Task Unlesbare_Eingabe_ist_ein_Feldfehler_und_kein_Serverfehler()
     {
         using var client = db.Client();
-        foreach (var (feld, wert, meldung) in new[] { ("menge", "2.5", "Hier gehört eine ganze Zahl hin."), ("laengeMm", "\"lang\"", "Hier gehört eine Zahl hin.") })
+        foreach (var (feld, wert, meldung) in new[] { ("menge", "2.5", "Hier gehört eine ganze Zahl hin, höchstens 2.147.483.647."), ("laengeMm", "\"lang\"", "Hier gehört eine Zahl hin.") })
         {
             using var inhalt = new StringContent($"{{\"nutzung\":\"Zuschnitt\",\"dickeMm\":20,\"zeilen\":[{{\"{feld}\":{wert}}}]}}", System.Text.Encoding.UTF8, "application/json");
             using var antwort = await client.PostAsync(new Uri(V + "/berechnen", UriKind.Relative), inhalt);

@@ -61,6 +61,7 @@ export function Schemaergebnis({ ergebnis: e, fehler, stand, vergleichen, platzh
   return (
     <Card title="Kalkulationsschema" id="card-schema" actions={e?.schema ? <span className="tw-caption">{`Schema ${e.schemaKennung}${e.schemaBezeichnung ? ` · ${e.schemaBezeichnung}` : ''}`}</span> : null}>
       {fehler ? <MessageStrip tone="negative" title="Nicht rechenbar.">{fehler}</MessageStrip> : null}
+      {e?.materialwarnungen?.length ? <MessageStrip tone="warning" title="Material passt nicht zur Detailkalkulation.">{e.materialwarnungen.join(' ')}</MessageStrip> : null}
       {e?.schema ? (
         <>
           <div className="tw-form-row tw-caption-inset">

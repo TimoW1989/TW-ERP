@@ -349,6 +349,10 @@ public static class Detailrechner
             {
                 zeiten = typ.Berechne(r);
                 werkzeug = string.IsNullOrWhiteSpace(eingabe.Werkzeug) ? typ.Werkzeugvorschlag(r) : eingabe.Werkzeug.Trim();
+                if (!r.HatFehler)
+                {
+                    typ.PruefeMasse(r, new Rohteilgrenzen(r, lageFrei: aufspannung > 1 || kopf.Gewaehlt(Fraestechnologie.Achsen) == Fraestechnologie.Angestellt));
+                }
             }
             catch (ArithmeticException)
             {

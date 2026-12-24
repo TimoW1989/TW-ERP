@@ -107,6 +107,12 @@ public sealed class Planfraesen : IBearbeitungselement
         }
         return r.HatFehler ? new(0m, 0) : F.JeTeil(r, r.Bahnzeit(weg, i, vf, "Weg"), i, ganz);
     }
+
+    public void PruefeMasse(Elementrechnung r, Rohteilgrenzen grenzen)
+    {
+        grenzen.Bahn("laenge", "breite");
+        grenzen.Tiefe("aufmass");
+    }
 }
 
 /// <summary>
@@ -171,6 +177,12 @@ public sealed class Schulterfraesen : IBearbeitungselement
             schnitte += umlaeufe;
         }
         return F.JeTeil(r, th, schnitte, r.Wert(F.JeZuschnittFeld) == 1m);
+    }
+
+    public void PruefeMasse(Elementrechnung r, Rohteilgrenzen grenzen)
+    {
+        grenzen.Bahn("laenge", "breite");
+        grenzen.Tiefe("tiefe");
     }
 }
 
@@ -270,6 +282,11 @@ public sealed class Konturfraesen : IBearbeitungselement
             schnitte += umlaeufe;
         }
         return F.JeTeil(r, th, schnitte, einmal);
+    }
+
+    public void PruefeMasse(Elementrechnung r, Rohteilgrenzen grenzen)
+    {
+        grenzen.Tiefe("tiefe");
     }
 }
 
@@ -373,6 +390,19 @@ public sealed class Taschenfraesen(bool rund) : IBearbeitungselement
         }
         return new(th, schnitte);
     }
+
+    public void PruefeMasse(Elementrechnung r, Rohteilgrenzen grenzen)
+    {
+        if (rund)
+        {
+            grenzen.Bohrung("d");
+        }
+        else
+        {
+            grenzen.Tasche("laenge", "breite");
+        }
+        grenzen.Tiefe("tiefe");
+    }
 }
 
 /// <summary>
@@ -458,6 +488,12 @@ public sealed class Nutfraesen : IBearbeitungselement
         }
         return new(th, schnitte);
     }
+
+    public void PruefeMasse(Elementrechnung r, Rohteilgrenzen grenzen)
+    {
+        grenzen.Bahn("laenge", "breite");
+        grenzen.Tiefe("tiefe");
+    }
 }
 
 /// <summary>Kanten fasen oder entgraten mit dem Fasenfräser: ein Umlauf mit Kantenlänge + Anlauf/Überlauf und Schlichtwerten.</summary>
@@ -498,6 +534,11 @@ public sealed class Kantenfase : IBearbeitungselement
         r.Schritt($"Weg = Kantenlänge + lz = {Z(l)} + {Z(lz)} = {Z(weg)} mm");
         var vf = r.Vorschubgeschwindigkeit(w, c, c);
         return new(r.Bahnzeit(weg, 1, vf, "Weg"), 1);
+    }
+
+    public void PruefeMasse(Elementrechnung r, Rohteilgrenzen grenzen)
+    {
+        grenzen.Tiefe("breite");
     }
 }
 

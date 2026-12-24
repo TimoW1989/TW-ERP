@@ -104,6 +104,18 @@ In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtur
 | Rolle × rechnender Endpunkt; Rechnen mit freien Kosten oder freiem Schema nur mit `details.sehen`; jeder Endpunkt, der ohne dieses Recht Eingaben annimmt, ist einzeln entschieden | `RueckschlussHostTests` |
 | Ohne `details.sehen` kein Betrag mit mehr als zwei Nachkommastellen in Kalkulation, Liste, Protokoll, Anfrage und Staffel; andere Mengen nur im Bereich der gesicherten | `RueckschlussDatenbankTests`, `e2e/berechtigungen.spec.ts` |
 
+## Akzeptanzkriterien Kalkulation und Verwaltung (Welle 11)
+
+| Kriterium | Test |
+|---|---|
+| Element größer als das Rohteil: Fehler am Feld, kein Übernehmen; Überlauf und Bearbeitung über die Kante bleiben erlaubt; Gesichertes bleibt ladbar | `RohteilgrenzenTests` |
+| Material passt nicht zum Rohteil: Warnung in KA01 und vor der Freigabe | `MaterialpassungTests`, `Ergebnis.test.tsx` |
+| Einmalkosten zwischen „umlegen“ und „separat“ gewechselt: Grund und vergleichbare Änderung | `kalkulationsteil.test.ts`, `KalkulationVersionenDatenbankTests` |
+| Deaktivieren und neues Startpasswort beenden Sitzungen mit der nächsten Anfrage, auch nach dem Reaktivieren (Prüfabstand 5 min) | `BenutzerDatenbankTests` |
+| Arbeitsplatz ohne Stammdatenrecht: Namen statt Kennungen, keine Fehlermeldung; Titel, Pfad und Kacheln „anzeigen“ | `ArbeitsplatzPage.test.tsx`, `pfad.test.ts`, `Berechtigungen.test.tsx` |
+| Unbekannte Adresse zeigt „Seite nicht gefunden“ | `router.test.ts`, `Berechtigungen.test.tsx` |
+| Detaildialog bei 1280 × 800 ohne Überlauf | `e2e/detailkalkulation.spec.ts` |
+
 ## Akzeptanzkriterien Betriebsmittel und Energie (Kern-Datenmodell Paket B2)
 
 | Kriterium | Test |

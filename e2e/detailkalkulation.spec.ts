@@ -64,6 +64,22 @@ test.describe('ohne Datenbank', () => {
     await expect(page.getByText('tr/te von Hand, nicht aus dem Detail')).toBeVisible()
   })
 
+  test('1280 × 800: Zeitspalten und Knöpfe passen in ihre Spalte', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await openKalkulation(page)
+    const dialog = await neuesDrehdetail(page, '0010')
+    await dialog.getByRole('textbox', { name: 'Werkstückwechsel je Stück' }).fill('20')
+    await dialog.getByRole('textbox', { name: 'Ausgangs-Ø' }).fill('40')
+    await waehleMenue(dialog, 'Element hinzufügen', 'laengsdrehen')
+    await dialog.getByRole('textbox', { name: 'Ø bis' }).fill('30')
+    await dialog.getByRole('textbox', { name: 'Länge' }).fill('50')
+    await expect(dialog.getByRole('columnheader', { name: 'tn min' })).toBeVisible()
+    const ueberlauf = await dialog.locator('.tw-detail-result, .tw-detail-list').evaluateAll((l) => l.map((e) => e.scrollWidth - e.clientWidth))
+    expect(ueberlauf).toEqual([0, 0])
+    const knopf = dialog.getByRole('button', { name: /^Aufspannung hinzufügen/ })
+    expect(await knopf.evaluate((e) => [e.scrollWidth <= e.clientWidth, e.scrollHeight <= e.clientHeight])).toEqual([true, true])
+  })
+
   test('Tastatur: F6 öffnet, Einfg wählt den Elementtyp, Esc bricht ohne Änderung ab', async ({ page }) => {
     await openKalkulation(page)
     await page.getByRole('combobox', { name: 'Arbeitsplatz 0020' }).fill('')

@@ -75,7 +75,7 @@ public class DetailtechnologieTests
     public void Feldschluessel_des_Drehens_sind_stabil()
     {
         var t = new Drehtechnologie();
-        Assert.Equal(["werkstoffgruppe", "schneidstoff", "ausgangsdurchmesserMm"], t.Kopffelder.Select(k => k.Name));
+        Assert.Equal(["werkstoffgruppe", "schneidstoff", "ausgangsdurchmesserMm", "rohteillaengeMm"], t.Kopffelder.Select(k => k.Name));
         Assert.Equal(["abstechen", "ausdrehen", "bohren", "bohren-zentrisch", "einstich", "fase", "gewindebohren", "gewindedrehen", "gewindeformen", "kegel", "laengsdrehen", "plandrehen", "planzeit", "reiben", "senken"],
             t.Elemente.Typen.Select(e => e.Typ).Order(StringComparer.Ordinal));
     }

@@ -22,7 +22,7 @@ import type {
   Zeitbezug,
 } from './api'
 import { formatDate } from './datum'
-import { feldwert, parseNumber, preiswert, zahlmeldung } from './format'
+import { formatNumber, feldwert, parseNumber, preiswert, zahlmeldung } from './format'
 import type { Teilauswahl, Zuschnittform } from './kalkulationsteil'
 import { matZeile, matZuAuftrag, type MatZeile } from './materialFormular'
 
@@ -455,6 +455,7 @@ export function formularZuAuftrag(f: KalkulationsFormular, formen: readonly Zusc
 
   if (!f.bezeichnung.trim()) fehler.bezeichnung = 'Bezeichnung fehlt.'
   const los = ganz('losgroesse', f.losgroesse, 'Losgröße', false)
+  if (los > MENGE_MAX) fehler.losgroesse = `Losgröße darf höchstens ${formatNumber(MENGE_MAX, 0)} Stück sein.`
   const mek = num('mek', f.mek, 'Materialeinzelkosten', true)
   const fertiggewicht = optional('fertiggewicht', f.fertiggewicht, 'Fertiggewicht')
   const oberflaeche = optional('oberflaeche', f.oberflaeche, 'Oberfläche')
@@ -597,12 +598,15 @@ export function uebernimmTeil(f: KalkulationsFormular, t: Teilauswahl, vorher: T
   }
 }
 
+/** Größte Menge des Rechenkerns (`Rechenkern.Grenzen.Menge`); mehr passt auch nicht in die Zahl, die der Server liest. */
+export const MENGE_MAX = 10_000_000
 const istMenge = (n: number) => Number.isInteger(n) && n > 0
 
 /** Höchstens zehn ganze Mengen; Meldung oder null. */
 export function staffelfehler(text: string): string | null {
   const teile = text.split(/[\s;,]+/).filter(Boolean)
   if (teile.some((t) => !istMenge(parseNumber(t)))) return 'Staffelmengen: nur ganze Zahlen, z. B. 50 200 500.'
+  if (teile.some((t) => parseNumber(t) > MENGE_MAX)) return `Staffelmengen dürfen höchstens ${formatNumber(MENGE_MAX, 0)} Stück sein.`
   return new Set(teile.map(parseNumber)).size > 10 ? 'Höchstens 10 Staffelmengen.' : null
 }
 

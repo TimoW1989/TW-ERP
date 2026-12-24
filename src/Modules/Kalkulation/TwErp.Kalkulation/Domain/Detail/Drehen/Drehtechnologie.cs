@@ -27,6 +27,7 @@ public sealed class Drehtechnologie : IDetailtechnologie
         Zerspanungskopf.Werkstoffgruppenfeld,
         Zerspanungskopf.Schneidstofffeld,
         new(Zerspanungskopf.Ausgangsdurchmesser, "Ausgangs-Ø", "mm", Min: 0.01m, Max: 5000m, Optional: true, Gruppe: "Rohteil"),
+        new(Zerspanungskopf.Rohteillaenge, "Rohteil L", "mm", Min: 0.01m, Max: 20_000m, Optional: true, Hinweis: "je Werkstück; prüft Längen und Tiefen", Gruppe: "Rohteil"),
     ];
 
     public IReadOnlyList<Zeitvorgabefeld> Zeitvorgaben => Zeitvorgabefeld.Alle;
@@ -60,6 +61,10 @@ public sealed class Drehtechnologie : IDetailtechnologie
         if (kopf.Wert(Zerspanungskopf.Ausgangsdurchmesser) is <= 0m)
         {
             m.Add(new Meldung(Schwere.Fehler, "Ausgangs-Ø muss größer 0 sein.", null, Zerspanungskopf.Ausgangsdurchmesser));
+        }
+        if (kopf.Wert(Zerspanungskopf.Rohteillaenge) is <= 0m)
+        {
+            m.Add(new Meldung(Schwere.Fehler, "Rohteil L muss größer 0 sein.", null, Zerspanungskopf.Rohteillaenge));
         }
         return m;
     }

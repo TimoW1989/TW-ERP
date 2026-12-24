@@ -56,7 +56,7 @@ public sealed class DetailHostTests(OhneDatenbankFactory factory) : IClassFixtur
         Assert.Equal((14, 12, 2), (liste["fraesen"].GetProperty("elementtypen").GetArrayLength(), liste["fraesen"].GetProperty("kopffelder").GetArrayLength(), liste["fraesen"].GetProperty("tabellen").GetArrayLength()));
         var drehen = liste["drehen"];
         var kopf = drehen.GetProperty("kopffelder").EnumerateArray().ToList();
-        Assert.Equal(["werkstoffgruppe", "schneidstoff", "ausgangsdurchmesserMm"], kopf.Select(k => k.GetProperty("name").GetString()));
+        Assert.Equal(["werkstoffgruppe", "schneidstoff", "ausgangsdurchmesserMm", "rohteillaengeMm"], kopf.Select(k => k.GetProperty("name").GetString()));
         Assert.All(kopf, k => Assert.Equal(JsonValueKind.Null, k.GetProperty("standard").ValueKind));
         Assert.Equal(("Auswahl", 13), (kopf[0].GetProperty("typ").GetString(), kopf[0].GetProperty("auswahlwerte").GetArrayLength()));
         Assert.Equal(["verteilzeitProzent", "grundruestzeitMin", "ruestzeitJeWerkzeugMin", "nebenzeitJeSchnittS"], drehen.GetProperty("zeitvorgaben").EnumerateArray().Select(z => z.GetProperty("name").GetString()));
