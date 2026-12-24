@@ -283,6 +283,9 @@ Browser-eigene Bedienelemente (`select`, `datalist`, `confirm`, `prompt`, `alert
     spalten={[{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }]}
     eintraege={plaetze.map((p) => ({ wert: p.nummer, text: `${p.nummer} · ${p.bezeichnung}`, zellen: [p.nummer, p.bezeichnung] }))} />
   ```
+  **Text, der zu keinem Eintrag gehört,** bleibt mit Meldung stehen und hält die Hauptaktion der Seite oder des Dialogs an (`lib/offeneEingabe.ts`): Strg+S, Strg+Enter, Absenden, hervorgehobener
+  Knopf, Knopf mit „sichern“ im Text. Gibt ein anderer Knopf die Eingaben weiter („Ins Angebot“, „Freigeben“), bekommt er `data-hauptaktion`. Filter, die sofort wirken, bekommen `wirktSofort`.
+- **Druckansicht** (Preisliste, Verschnittplan): `tw-vk-druckseite` und `tw-vk-blatt` verwenden und in `e2e/druck.spec.ts` mit langem Inhalt aufnehmen; `e2e/pdftext.ts` liest den Text der gedruckten Seiten.
 - **Menüknopf** (`components/Menueknopf.tsx`) für Befehle mit Auswahl („Element hinzufügen“); `steuerung` öffnet ihn per Taste.
   Beide nutzen `Klappe` (popover in der obersten Ebene): nichts wird an Karten- oder Dialogrändern abgeschnitten.
 - **Rückfrage** (`lib/rueckfrage.ts`): `if (!(await bestaetige({ titel, text, aktion: 'Löschen' }))) return`; Pflichttext mit

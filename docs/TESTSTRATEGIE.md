@@ -793,3 +793,7 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Gleicher Preis mit anderer Schreibweise ist keine Änderung | `PreisePflegeDatenbankTests` „Neue_Version_der_Demoliste…“ |
 | Meldungen beim Einlesen nennen die Zeile der Datei | `ListenregelnTests`, `PreisePflegeDatenbankTests` „Einlesen_nennt…“ |
 | Geeignete Pressen nach Zeit je Platte, Grund „zu dünn“ mit Toleranz | `PressenTests` |
+| Pressplatte mit Spanner, Lagerplatten und mehreren Aufteilungen steht vollständig im Druck: Flächen, Lagerliste, jede Zeichnung, jede Schnittfolge | `e2e/druck.spec.ts` „Pressplatten mit Spanner…“ |
+| Auch Knöpfe ohne Hervorhebung, die sichern oder Eingaben weitergeben, halten bei nicht zugeordnetem Text an; „Ins Angebot“ geht nie mit dem vorigen Werkstoff weiter | `Auswahlliste.test.tsx` „Knopf ohne Hervorhebung…“, `VerschnittPage.test.tsx` „hält „Ins Angebot“…“ |
+| Zuschnitt größer als jede Lagerplatte: „Ins Angebot“ sagt es vor dem Anlegen | `planaufruf.test.ts` „sagt vorher…“ |
+| „je 1.000“ und die Abweichung vom Listenpreis sind bei 1280 px ganz zu lesen | `e2e/angebot-telefon.spec.ts`, `e2e/preise.spec.ts` „ganz zu lesen“ |

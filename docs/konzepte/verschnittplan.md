@@ -1,6 +1,6 @@
 # Konzept Verschnittplan
 
-Stand 23.12.2026. Ergänzt [Plattenbearbeitung](plattenbearbeitung.md), [Preise](preise.md), [Angebot](angebot.md), [Auftrag](auftrag.md),
+Stand 24.12.2026. Ergänzt [Plattenbearbeitung](plattenbearbeitung.md), [Preise](preise.md), [Angebot](angebot.md), [Auftrag](auftrag.md),
 [Detailkalkulation je Technologie](detailkalkulation-technologien.md) (Sägen, Hobeln), [Artikelanlage](artikelanlage.md) und das
 [Kern-Datenmodell](kern-datenmodell.md) (Chargen, Reststück). Alles zu Pressen, Pressformen und Pressformaten steht in
 [Pressen und Pressformate](pressen.md) und wird hier nur gelesen.

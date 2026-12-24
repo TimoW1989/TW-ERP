@@ -325,8 +325,10 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        Befehlsfeld, Hilfe, Lagerplatten als Testdaten, Begriff „Regenerat“, zuverlässige Tests. Offenes steht unter „Aus der Nutzung“.
    15. ~~**Welle 8**~~ (umgesetzt 24.12., Release v2026.12.25): `angebot` 3 (Freigabe, Nachfassen, Annahme, Absage), `preise` 4 (Materialpreise VK16), Verschnittplan V1 und V2 (KA31, OMB2, Übernahme), Pressen P1
        (Presse, Pressform, Presszeiten OP4P), Toleranz ganzer Platten, Suche nach Maß, Preisliste als PDF. Offenes steht unter „Aus der Nutzung“.
-   16. **Welle 9:** `angebot` 4 (Komfort) mit `partner` Paket 4 (Kundenblatt); Freigabe vereinbarter Preise (VK19, [Preise](konzepte/preise.md) 12a); Teile direkt in der Baugruppe anlegen, wenn `kalkulation` ohnehin offen ist, sonst früher als eigenes kleines Paket.
-   17. Danach Ausbau `vorgang` → `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` →
+   16. ~~**Welle 9**~~ (umgesetzt 24.12., Release v2026.12.26): KA31 mit Besäumrand, Klemmrand und Lagerplatten aus der Pressplatte; vollständige Druckansichten; Korrekturen aus den Testrunden von Vertrieb und AV.
+       Offenes steht unter „Aus der Nutzung“.
+   17. **Welle 10:** `angebot` 4 (Komfort) mit `partner` Paket 4 (Kundenblatt); Freigabe vereinbarter Preise (VK19, [Preise](konzepte/preise.md) 12a); Teile direkt in der Baugruppe anlegen, wenn `kalkulation` ohnehin offen ist, sonst früher als eigenes kleines Paket.
+   18. Danach Ausbau `vorgang` → `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` →
        `plantafel` CNC → `versand` → `faktura`; **A4** Anbindungen der Anfrage jeweils mit dem Modul.
    Nach jedem Paket eine Testrunde in wechselnder Rolle (Kalkulator, AV, Vertrieb, Meister, Lager/Einkauf,
    Administrator). Ausbau/Komfort laut docs/ARCHITEKTUR.md.
@@ -408,10 +410,16 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Offen aus den Paketen der Welle 9 (24.12.):
+  - **KA31:** Die Stückzahl mit und ohne Spanner steht nur bei einem einzigen Maß da, sonst nur der Hinweis. Einlagerungsaufträge und erwarteter Zugang der mitgefertigten Lagerplatten sind Konzept
+    ([Verschnittplan](konzepte/verschnittplan.md) Abschnitt 8) und brauchen `lager` und `fertigung`.
+  - Ein Zuschnitt, der auf keine Lagerplatte passt, hat keinen Preis nach Liste: Er geht nur als freie Position hinaus. Eine Preisregel für eigens gepresste Formate fehlt.
+  - Zwei Bildtests von KA31 meldeten einmal einen 404 in der Konsole. In der Abnahme trat er nicht wieder auf, die Ursache ist offen. Die Meldung nennt jetzt die Adresse.
+  - VA22: Preise ab 100.000,00 € sind bei 1280 px im Feld abgeschnitten; der Wert daneben steht ganz da.
 - Offen aus den Paketen der Welle 8 (24.12.):
   - **Freigabe vereinbarter Preise (VK19)** mehr als 5 % unter dem Standardpreis: entschieden, nicht gebaut ([Preise](konzepte/preise.md) 12a). Bis dahin gelten Vereinbarungen sofort.
-  - **Pressen:** Pressauftrag, Chargen der Pressung und Planung; Zeitvorschlag im Arbeitsgang; Besäumrand, Rahmenhöhe, mehrere Formen je Etage, Presskraft, Temperatur, Schwindung.
-  - **Verschnittplan:** Sammelplan über mehrere Aufträge (V3), Lager und Reste aus dem Bestand (V4), Aufkleber (V5). Dazu mehrere Platten im Paket sägen, Klemmrand, Zugabe für gefaste Kanten, eigener Verschnitt je
+  - **Pressen:** Pressauftrag, Chargen der Pressung und Planung; Zeitvorschlag im Arbeitsgang; Rahmenhöhe, mehrere Formen je Etage, Presskraft, Temperatur, Schwindung.
+  - **Verschnittplan:** Sammelplan über mehrere Aufträge (V3), Lager und Reste aus dem Bestand (V4), Aufkleber (V5). Dazu mehrere Platten im Paket sägen, Zugabe für gefaste Kanten, eigener Verschnitt je
     Staffelmenge, Übernahme mehrerer Fertigteile, Metall.
   - Angebot: Die Bestellung des Kunden als Datei nimmt der Vertrag an, der Dialog fragt noch nicht danach. `IAngebotAuskunft` kommt mit `auftrag`, Auswertungen mit Paket 4. Die Preisgrenze ist auf Cent je Preiseinheit
     gerundet; bei großen Preiseinheiten ist der Vergleich entsprechend grob.
@@ -546,6 +554,11 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Annahmen
 
+- Welle 9, Verschnittplan (24.12.): Besäumrand 15 mm je Seite, Klemmrand ohne Angabe an der Säge 150 mm. Aufgefüllt wird nur mit Lagerplatten in fertiger Dicke: gehobelt nach dem Hobeln, sonst pressblank. Sie zählen
+  bei der Empfehlung zwischen den Formaten nicht mit. Haben mehrere Artikel dasselbe Format, gilt die kleinste Artikelnummer. Testdatenpakete ergänzen nur: Schon angelegte Formen und Sägen bleiben, wie sie sind.
+- Welle 9, Angebot (24.12.): Zwischen zwei angebotenen Mengen gilt der Preis der erreichten Stufe, der Listenpreis nur unter der kleinsten und über der größten. Mehr als angeboten wird je Stück nie teurer; ohne Listenpreis
+  bleibt der angebotene, mit Bestätigung. Je Angebotsnummer gilt eine Bestellung; sie lässt sich immer wieder öffnen, auch wenn es eine neuere Version gibt. Ein neuer Zuschnitt übernimmt Werkstoff, Sorte, Farbe, Dicke
+  und Oberfläche, aber keine Toleranz, Kanten oder Regenerat-Vorgabe; eine Alternative übernimmt alles. Eine neue Vereinbarung gilt vor einer bestehenden erst nach Bestätigung.
 - Welle 8, Angebot (24.12.):
   - Freigabe nötig bei Wert über 10.000 €, Nachlass über 5 %, freiem Preis ohne Vergleich über 500 € je Mengenzeile, Gültigkeit über 90 Tage, anderer Zahlungsbedingung und immer unter der Preisgrenze; genau an der
     Grenze ist frei. Es zählt der höchste mögliche Wert mit Alternativen und Wunschpositionen. Bis auf Preisgrenze und Zahlungsbedingung einstellbar in OVA2; im Demomandanten ist die Grenze für freie Preise aus.
@@ -909,6 +922,21 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-24 Welle 9: Release v2026.12.26. Für Anwender:
+  - **Bitte selbst eintragen:** Vorhandene Pressformen und Sägen ändert das Update nicht. Tragen Sie in CF02 das Rohmaß und den Besäumrand Ihrer Pressformen ein und in CR02 den Klemmrand jeder Säge. Bis dahin rechnet der
+    Verschnittplan mit 15 mm Besäumrand und 150 mm Klemmrand; beide Vorgaben stehen in OMB2.
+  - **Verschnittplan (KA31) für Pressplatten:** Der Plan zieht den Besäumrand ab und lässt bei jedem Schnitt Platz für den Spanner der Säge. Freier Platz wird mit Lagerplatten gefüllt. Sie zählen nicht als Verschnitt, der
+    Preis des Kunden bleibt gleich. Die Schnittfolge sagt, wann gedreht und gewendet wird.
+  - **Drucken:** Preisliste und Verschnittplan kommen vollständig aufs Papier, mit Kopfzeile auf jeder Seite. Vorher fehlte alles, was nicht auf den Bildschirm passte.
+  - **Bestellung:** Bestellt der Kunde mehr als angeboten, rechnet das Programm den Listenpreis der neuen Menge und zeigt beide Preise. Je Angebot gilt eine Bestellung; eine doppelte Bestellnummer fällt auf.
+  - **Preise vereinbaren:** Gibt es schon eine Vereinbarung, stehen alter und neuer Preis nebeneinander. Wird es für den Kunden teurer, warnt das Programm.
+  - **Angebot:** Eine Sondertoleranz wandert nicht mehr in den nächsten Zuschnitt. Lagerplatten zählen in Stück. Passt ein Zuschnitt auf keine Platte, hält das Programm vor dem Ausgeben an. Das PDF nennt die ersetzte
+    Version und sagt, wie bestellt wird.
+  - **Auswahlfelder:** Text, der zu keinem Eintrag passt, verschwindet nicht mehr still. Er bleibt stehen, und das Sichern wartet, bis er berichtigt oder mit Esc verworfen ist.
+  - **Kleineres:** Neben jedem Preis steht, wofür er gilt („je 100 Stk“). KA22 zeigt auch die Änderungen der Positionen. OP4P nennt die schnellste Presse zuerst.
+- 2026-12-24 Fehler der Abnahme Welle 9: (1) KA31 gab mit „Ins Angebot“ und „Druckansicht“ still den vorigen Werkstoff weiter, wenn im Feld nicht zugeordneter Text stand; ebenso hielten „Sichern und Vorschau“ (VA22),
+  „Neu rechnen und sichern“ und „Freigeben“ nicht an. (2) „Ins Angebot“ sagt jetzt vorher, welcher Zuschnitt auf keine Lagerplatte passt. (3) VA22 zeigte bei 1280 px „1.0…“ statt „je 1.000“, und die Abweichung vom
+  Listenpreis verschwand hinter dem Preisfeld.
 - 2026-12-24 Welle 8: Release v2026.12.25. Für Anwender:
   - **Angebote freigeben:** Über 10.000 €, bei mehr als 5 % Nachlass oder unter der Preisgrenze braucht ein Angebot eine Freigabe. Der Knopf heißt dann „Freigabe anfordern“; wer freigeben darf, bekommt eine Aufgabe. Die
     Grenzen stehen in OVA2.

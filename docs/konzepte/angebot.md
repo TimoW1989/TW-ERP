@@ -1,6 +1,6 @@
 # Konzept Angebot (`angebot`)
 
-Stand 23.12.2026. Fragen in Abschnitt 14 entschieden, Pakete D, V und 1 bis 3 gebaut (v2026.12.25), offen ist Paket 4. Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `angebot`, Schicht 4), Leitplanken B7, B14,
+Stand 24.12.2026. Fragen in Abschnitt 14 entschieden, Pakete D, V und 1 bis 3 gebaut (v2026.12.25), offen ist Paket 4. Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `angebot`, Schicht 4), Leitplanken B7, B14,
 F1, F2, F5, F6, F11, F14, F16, T2, T4, T12, Q5, Backlog 2e.12 und „Aus der Nutzung“ (Ausgabe der Staffelpreise, Preiseinheit je Staffelzeile), Konzepte
 [Anfragebearbeitung](anfragebearbeitung.md), [Kalkulation Ausbau](kalkulation-ausbau.md), [Partner](partner.md), [Preise](preise.md), [Dokumente](dokumente.md),
 [Automatisierung](automatisierung.md) (Zeilen 3, 4, 5), [Vorgangskommunikation](vorgangskommunikation.md).
