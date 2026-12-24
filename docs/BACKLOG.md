@@ -316,16 +316,16 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        **Stand `preise` Paket 2:** Zuschnitt nach Maß (VK33) mit Abtrag, Zuschlägen und Auffüllen auf den Mindestauftragswert, Matrix in VK11 bis VK13, Regeln in OVK1, Mindestpreis je Zeile, interner Hinweis „größere
        Menge kostet weniger“. Fünf Zuschnitte nacheinander: 17 Felder, 4 Klicks (gezählt vor dem Feld „Oberfläche“).
        **Stand Verträge V und `angebot` Paket 1:** Angebot aus der Anfrage bis zum PDF (VA21 bis VA23) mit Staffel, Nachlass, Einmalkosten, Versionen und Ablage im `dms`; Angaben zum Artikel an jeder Position.
-       Offen: Die Freigabegrenzen (10.000 €, 5 % Nachlass) sperren erst ab Paket 3, bis dahin nur Hinweis; Alternativen und optionale Positionen kann der Rechenkern, erfassen lassen sie sich mit Paket 2; kein Ablauf, kein Nachfassen, keine Annahme; Mappe von Hand auf „Angeboten“ setzen; Einstellungen nur über
-       die API; englischer Beleg und „E-Mail vorbereiten“ (Paket 4). Beim Kalkulieren aus der Anfrage entsteht keine Partnerzuordnung zur Kalkulation, die Nummer kommt ersatzweise aus der Anfrage.
+       Offen: „E-Mail vorbereiten“ (Paket 4). Freigabe, Nachfassen, Annahme, Absage und OVA2 kamen mit Welle 8. Beim Kalkulieren aus der Anfrage entsteht keine Partnerzuordnung zur Kalkulation, die Nummer kommt ersatzweise aus der Anfrage.
        **Stand Artikeldubletten:** MM01, MM02 und MM05 halten bei einem sicheren Treffer an (vorhandenen verwenden oder Grund angeben), Vorartikel, Teileliste und Zeichnungen warnen je Zeile, MM07 prüft den Bestand.
        Vorschau rund 17 ms bei 50.000 Artikeln. Trefferquote auf einer Liste, die die Regel nicht kannte: 39 von 45, kein sicherer Fehlalarm (alles erfundene Beispiele).
        Offen: an echten Stammdaten und mit vielen Benutzern zugleich ungeprüft; Tippfehler, Abkürzungen und andere Wörter für dasselbe Teil findet die Regel nicht.
    **Nächste Wellen** (Paketschnitt in [Angebot](konzepte/angebot.md) 13, [Preise](konzepte/preise.md) 12 und [Belegangaben](konzepte/belegangaben.md) 8):
    14. ~~**Welle 7**~~ (umgesetzt 23.12., Release v2026.12.24): Belegangaben B1, `angebot` 2 (Zuschnitt, Lagerartikel, Toleranzen), `preise` 3 (Vereinbarung und Pflege), Nachkalkulation, Leitungsübersicht, Nummern im
        Befehlsfeld, Hilfe, Lagerplatten als Testdaten, Begriff „Regenerat“, zuverlässige Tests. Offenes steht unter „Aus der Nutzung“.
-   15. **Welle 8:** `angebot` 3 (Freigabe, Nachfassen, Absage, Annahme; für den vereinbarten Preis steht `IPreisvereinbarung` bereit) und das Paket Toleranzen.
-   16. **Welle 9:** `angebot` 4 (Komfort) mit `partner` Paket 4 (Kundenblatt) und `preise` 4 (Einsatzmaterial, ändert `kalkulation`); Teile direkt in der Baugruppe anlegen, wenn `kalkulation` ohnehin offen ist, sonst früher als eigenes kleines Paket.
+   15. ~~**Welle 8**~~ (umgesetzt 24.12., Release v2026.12.25): `angebot` 3 (Freigabe, Nachfassen, Annahme, Absage), `preise` 4 (Materialpreise VK16), Verschnittplan V1 und V2 (KA31, OMB2, Übernahme), Pressen P1
+       (Presse, Pressform, Presszeiten OP4P), Toleranz ganzer Platten, Suche nach Maß, Preisliste als PDF. Offenes steht unter „Aus der Nutzung“.
+   16. **Welle 9:** `angebot` 4 (Komfort) mit `partner` Paket 4 (Kundenblatt); Freigabe vereinbarter Preise (VK19, [Preise](konzepte/preise.md) 12a); Teile direkt in der Baugruppe anlegen, wenn `kalkulation` ohnehin offen ist, sonst früher als eigenes kleines Paket.
    17. Danach Ausbau `vorgang` → `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` →
        `plantafel` CNC → `versand` → `faktura`; **A4** Anbindungen der Anfrage jeweils mit dem Modul.
    Nach jedem Paket eine Testrunde in wechselnder Rolle (Kalkulator, AV, Vertrieb, Meister, Lager/Einkauf,
@@ -408,19 +408,32 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Offen aus den Paketen der Welle 8 (24.12.):
+  - **Freigabe vereinbarter Preise (VK19)** mehr als 5 % unter dem Standardpreis: entschieden, nicht gebaut ([Preise](konzepte/preise.md) 12a). Bis dahin gelten Vereinbarungen sofort.
+  - **Pressen:** Pressauftrag, Chargen der Pressung und Planung; Zeitvorschlag im Arbeitsgang; Besäumrand, Rahmenhöhe, mehrere Formen je Etage, Presskraft, Temperatur, Schwindung.
+  - **Verschnittplan:** Sammelplan über mehrere Aufträge (V3), Lager und Reste aus dem Bestand (V4), Aufkleber (V5). Dazu mehrere Platten im Paket sägen, Klemmrand, Zugabe für gefaste Kanten, eigener Verschnitt je
+    Staffelmenge, Übernahme mehrerer Fertigteile, Metall.
+  - Angebot: Die Bestellung des Kunden als Datei nimmt der Vertrag an, der Dialog fragt noch nicht danach. `IAngebotAuskunft` kommt mit `auftrag`, Auswertungen mit Paket 4. Die Preisgrenze ist auf Cent je Preiseinheit
+    gerundet; bei großen Preiseinheiten ist der Vergleich entsprechend grob.
+  - **Nummer unserer Platte auf dem Beleg:** Im Angebot steht „aus Platte …“ nicht mehr, in Auftragsbestätigung, Lieferschein und Rechnung ist sie noch vorgesehen. Dieselbe Angabe druckt beim Standardzuschnitt dessen
+    eigene Nummer („Art.-Nr. …“), und die braucht der Kunde. Vor `auftrag` deshalb in zwei Angaben trennen: Nummer der Platte ab Werk aus, eigene Artikelnummer an. Im Angebot fehlt die eigene Nummer des
+    Standardzuschnitts bis dahin auch; in OMB1 einschaltbar. In OMB1 schon gespeicherte Einstellungen gehen der neuen Vorgabe vor.
+  - Testdaten: Es fehlt ein Demobenutzer mit der Rolle Systemverwalter.
+  - KA01: Ein umgerechneter Materialpreis mit sechs Nachkommastellen („5,600037“) ist im Feld abgeschnitten; der volle Wert steht erst beim Hineingehen da.
+  - KA31: Das zuletzt benutzte Aufmaß merkt sich der Browser, nicht der Benutzer; die Vorgabe des Mandanten steht in OMB2.
+  - Materialpreise: Preise für Material eines bestimmten Kunden, Einlesen aus CSV, Aufgabe vor dem Ablauf. Wird derselbe Richtpreis im selben Augenblick in KA13 geändert und in VK16 übernommen, kann die Änderung nur
+    in KA13 stehen.
+  - Preisliste als PDF nur auf Deutsch und ohne Ansprechpartner. KA31, OMB2, OP4P und OVA2 haben keine Kachel (die Startseite würde scrollen); Aufruf über T-Code oder Suche.
 - Praxisrunde Welle 7 (23.12.), Vertrieb und Systemverwalter: zwei Telefonzuschnitte in VK33 und VA22 bis zum PDF, einer mit ± 0,1 mm und gewählter 25-mm-Platte; Lagerplatten angelegt und gesucht. Alle Beträge
   und Gewichte von Hand gerechnet, Bildschirm und PDF gleich. Gleich behoben (siehe Erledigt, v2026.12.24). Offen:
-  - Artikelsuche: „PE 1000 schwarz 20“ findet 59 Artikel, weil „20“ auch in „2050“ und in Nummern steckt; die 20-mm-Platten stehen nicht vorn. Eine Zahl sollte zuerst die genaue Dicke treffen.
-  - VA22 bei 1280 px: Neben „Weniger“ ist das × zum Entfernen der Position abgeschnitten.
   - Eine freie Position kann den Bezug der Einmalkosten nicht wählen, er kommt nur aus der Kalkulation.
   - Kundenzeichnungen ohne Index halten das Angebot an (F5). „ohne“ im Feld Index hilft; ob das reicht, zeigt der Betrieb.
 - Offen aus den Paketen der Welle 7:
-  - **Toleranzen (Welle 8):** Dickentoleranz ganzer gehobelter Platten, entschieden: bis 30 mm ± 0,2, über 30 bis 120 mm ± 0,3, über 120 mm ± 0,5; der Plattenartikel hat dafür noch kein Feld. Dazu Kalkulation von
-    Fertigteilen, andere Norm oder unsymmetrisches Maß für Länge und Breite, unsymmetrische Toleranz am Artikel. Hobelzugabe: Wert unbekannt, gerechnet wird nichts.
-  - Angebot: aus VK33 in ein vorhandenes Angebot; bestimmte Platte je Zuschnitt in VA22 (die Schnittstelle kann es). Freigabe, Nachfassen, Annahme und Absage kommen mit Paket 3.
+  - Toleranzen: Kalkulation von Fertigteilen, andere Norm oder unsymmetrisches Maß für Länge und Breite, unsymmetrische Toleranz am Artikel. Hobelzugabe: Wert unbekannt, gerechnet wird nichts.
+  - Angebot: aus VK33 in ein vorhandenes Angebot; bestimmte Platte je Zuschnitt in VA22 (die Schnittstelle kann es).
   - Belegangaben: Aufgabe an die Stammdatenpflege, wenn jemand den Artikel nicht ändern darf; Liste „Artikel mit fehlenden Belegangaben“; Paket B2 (Lieferschein, Einkauf). Die Zeilen neben dem Logo gibt es nur in
     einer Sprache. Strukturmarken für Vorleseprogramme kann die Bibliothek nicht erzeugen.
-  - Preise: PDF der Preisliste über den Belegdienst (braucht eine Belegart „Preisliste“); Aufgabe vor dem Ende einer einzelnen Vereinbarung; Hinweis auf lange unveränderte Standardpreise; Gleitklausel wird
+  - Preise: Aufgabe vor dem Ende einer einzelnen Vereinbarung; Hinweis auf lange unveränderte Standardpreise; Gleitklausel wird
     aufbewahrt, nicht gerechnet. Ungeprüft: echte Preisblätter von Kunden, viele Benutzer zugleich, Ausdruck auf Papier. XLSX liest das System nicht.
   - Mengen: Die Frist der Nachkalkulation (zwei Arbeitstage) ist fest. Ist die Position schon angeboten, geht der Weg erst nach „Wieder öffnen“ der Anfrage.
   - Preisverlauf je Position (Testrunde „erster Arbeitstag“).
@@ -533,6 +546,22 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Annahmen
 
+- Welle 8, Angebot (24.12.):
+  - Freigabe nötig bei Wert über 10.000 €, Nachlass über 5 %, freiem Preis ohne Vergleich über 500 € je Mengenzeile, Gültigkeit über 90 Tage, anderer Zahlungsbedingung und immer unter der Preisgrenze; genau an der
+    Grenze ist frei. Es zählt der höchste mögliche Wert mit Alternativen und Wunschpositionen. Bis auf Preisgrenze und Zahlungsbedingung einstellbar in OVA2; im Demomandanten ist die Grenze für freie Preise aus.
+  - Ab Werk gibt nur der Administrator frei, Vier-Augen gilt auch für ihn (abschaltbar). Jeder niedrigere Preis und jeder neue Grund hebt die Freigabe auf, ein höherer Preis nicht; eine neue Version beginnt ohne.
+  - Nachfassen 7 Arbeitstage nach dem Versand und 3 vor dem Ablauf. „Abgelaufen“ ist nur eine Anzeige. Zwischen zwei Staffeln gilt der Preis der erreichten Stufe. Einmalkosten folgen ihrem Teil. Dieselbe Bestellung ein
+    zweites Mal ändert nichts. Die Migration rechnet Termine offener Angebote in Kalendertagen (9 und 5), weil SQL den Betriebskalender nicht kennt.
+  - Eine Auftragssperre hält die Bestellannahme nicht an, verlangt aber einen Grund; gesperrt ist erst der Auftrag. „Kein Regenerat“ am Kunden bleibt eine Warnung; gesperrt wird, was an der Position selbst verlangt ist.
+  - Bestellt der Kunde eine andere Menge, gelten dieselbe Platte, die Preise vom Angebotsdatum und derselbe Nachlass in Prozent. Ein Preis von Hand gilt nur für die angebotene Menge.
+- Welle 8, Materialpreise (24.12.): Der spätere Beginn löst den früheren ganz ab; endet er, lebt der alte nicht auf. Ist ein genauerer Preis abgelaufen, gilt der allgemeinere mit Hinweis. Umgerechnete Preise haben sechs
+  Nachkommastellen. Der Stand eines Richtpreises wird bei der Übernahme zum „gültig ab“. Selbst angelegte Rollen bekommen `preise.einsatz.sehen` nicht von allein.
+- Welle 8, Verschnittplan (24.12.): Empfohlen wird, was alles deckt, dann kleinster Abfall, kleinste Fläche, wenigste Schnitte. „Bestmöglich“ bezieht sich auf die Zahl der Platten. Pressblanke Platten zählen nicht als
+  fertige Dicke. Fertigteile werden beidseitig gehobelt, Zuschnitte nicht; beides änderbar. Der Kilopreis im Verkauf enthält den Verschnitt, deshalb ändert der Plan dort keinen Preis; in der Kalkulation ersetzt er den Satz von
+  Hand (Abfall ÷ Zuschnitte, verwertbare Reste zählen nicht).
+- Welle 8, Pressen (24.12.): Sorte und Farbe ändern die Presszeit nicht. Zyklus = Heizen + Halten + Kühlen + Entnahme, die Vorbereitung läuft nebenher. Zeit je Platte = Zyklus ÷ Etagen. Alle Demowerte sind erfunden.
+- Welle 8, Abrundung (24.12.): In der Suche zählt als Dicke die Endstärke, sonst das erste Maß; die Zahl im Werkstoffnamen nicht. Die Toleranz am Artikel geht vor der Staffel, die an der Position vor beiden. Das PDF einer
+  Preisliste wird nicht abgelegt; abgelaufene, ersetzte und zurückgezogene Listen gibt es nicht als PDF.
 - Welle 7, Angebot und Toleranzen (23.12.):
   - Alternativen und Wahlpositionen lösen keine Zuschläge aus und zählen wie Einmalkosten nicht zum Mindestauftragswert. Ein Staffelangebot hat keine Summe, Zuschläge stehen dann als Satz bei den Konditionen.
   - Ein geholter Listenpreis bleibt, bis jemand Ware oder Menge ändert oder „Preise neu holen“ klickt. Ohne Stammsatz gelten Standardpreise und kein Mindestauftragswert. Gerechnet wird mit den Preisen von heute.
@@ -880,6 +909,24 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-24 Welle 8: Release v2026.12.25. Für Anwender:
+  - **Angebote freigeben:** Über 10.000 €, bei mehr als 5 % Nachlass oder unter der Preisgrenze braucht ein Angebot eine Freigabe. Der Knopf heißt dann „Freigabe anfordern“; wer freigeben darf, bekommt eine Aufgabe. Die
+    Grenzen stehen in OVA2.
+  - **Nachfassen:** Das Programm erinnert nach dem Versand und vor dem Ablauf. VA25 zeigt alle offenen Angebote nach Termin.
+  - **Bestellung und Absage** erfassen Sie direkt im Angebot, ganz oder je Position. Bestellte Preise lassen sich gleich als Vereinbarung festhalten.
+  - **Materialpreise (VK16):** Einkaufspreise je kg, m², m oder Stück, mit Gültigkeit und Verlauf. Die bisherigen Richtpreise übernehmen Sie einmal mit Vorschau; bis dahin rechnet alles wie zuvor.
+  - **Verschnittplan (KA31):** Zuschnitte eingeben, das Programm vergleicht die Platten und zeichnet den Sägeplan. Aufruf auch aus Angebot, Preisauskunft und Kalkulation, dort mit Übernahme von Rohmaß und Verschnitt. Aus
+    dem Plan entsteht mit „Ins Angebot“ ein Angebot; die Oberfläche schlägt das Programm vor, Sie bestätigen oder ändern sie.
+  - **Pressen:** Pressen, Pressformen und Presszeiten (OP4P) pflegen. Das Programm sagt, welche Presse eine Platte kann und wie lange es dauert.
+  - **Platten:** Ganze gehobelte Platten tragen ihre Dickentoleranz im Angebot. Die Artikelsuche versteht Maße („PE 1000 schwarz 20“). Preislisten gibt es als PDF.
+  - **Neuware oder Regenerat:** Verlangen Sie Neuware, bietet das Programm nie Regenerat an. Passt keine Platte, nennt es den Grund und schlägt die passende vor; ein Klick übernimmt sie.
+  - **Andere Bestellmenge:** Bestellt der Kunde weniger als angeboten, zeigt der Dialog Preis, Bestellwert und Mindermenge für genau diese Menge.
+  - **Zum Testen:** SCC4 legt im Demo-Mandanten auch „Säge und Hobel“ und „Pressen“ an.
+- 2026-12-24 Fehler der Abnahme Welle 8: (1) „Ins Angebot“ aus KA31 setzte „gehobelt“ still, obwohl es den Preis ändert; jetzt steht die Oberfläche mit Grund änderbar in der Rückfrage. (2) Beim Anlegen eines Testdatenpakets
+  stand „Wird angelegt …“ an allen Paketen. (3) Das Tabelleneinlesen (KA21) hielt Zeichnungsnummern wie „E093YR00-1“ für Baustahl.
+- 2026-12-24 Fehler der Rollenrunde Welle 8: (1) „Neuware“ verlangt, Regenerat angeboten: Sorte, Farbe, Oberfläche und „Neuware oder Regenerat“ binden jetzt, auch bei einem Preis von Hand. (2) Ein Materialpreis je Platte
+  galt in der Kalkulation nicht; er wird jetzt auf kg umgerechnet. (3) Die Aufgabe zur Freigabe ging auch an den, der sie angefordert hatte. (4) Bestellung kleinerer Mengen ohne Preis und Bestellwert. (5) F3 verwarf
+  den Verschnittplan ohne Frage, der Vergleich nannte nur Anteile. (6) Mehrere Meldungen waren unklar oder blieben stehen.
 - 2026-12-23 Welle 7: Release v2026.12.24. Für Anwender:
   - **Angebot am Telefon:** Zuschnitt nach Maß und Lagerartikel direkt ins Angebot, auch ohne Anfrage und ohne angelegten Kunden. Preis, Zuschläge und Mindestauftragswert kommen von selbst. Alternativen, Positionen „auf
     Wunsch“, Nachlass je Position.

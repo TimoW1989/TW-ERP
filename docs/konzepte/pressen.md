@@ -14,7 +14,7 @@ Rechenformel gibt es die Pflegetabelle **„Presszeiten“**: Heizen, Halten und
 dazu Vorbereitungs- und Entnahmezeit. Die Zyklusformel in Abschnitt 4 und das Paket P2 in seiner alten Form entfallen; Gewicht, Besäumen
 und Maße bleiben.
 
-**Gebaut (24.12.2026):** P1 ohne Rand, Rahmenhöhe, Formen je Etage, Presskraft und Temperatur, dazu die Presszeiten aus P2 ohne Zeitvorschlag im Arbeitsgang; Stand in [welle8-pressen.md](../welle8-pressen.md).
+**Gebaut (24.12.2026):** P1 ohne Rand, Rahmenhöhe, Formen je Etage, Presskraft und Temperatur, dazu die Presszeiten aus P2 ohne Zeitvorschlag im Arbeitsgang (v2026.12.25); Annahmen und Offenes im [Backlog](../BACKLOG.md).
 
 Welche Pressen und Formen der Betrieb haben wird, ist offen. Alle Formate, Dicken, Zeiten und Zugaben sind **pflegbare Angaben**;
 Zahlen in diesem Dokument sind Beispielwerte oder ausdrücklich als Annahme gekennzeichnet.

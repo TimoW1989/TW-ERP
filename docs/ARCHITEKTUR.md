@@ -1,6 +1,6 @@
 # Architektur TW-ERP
 
-IST-Stand 23.12.2026, abgeleitet aus dem Code (`src/`, `tests/TwErp.ArchitectureTests`). Regeln dazu:
+IST-Stand 24.12.2026, abgeleitet aus dem Code (`src/`, `tests/TwErp.ArchitectureTests`). Regeln dazu:
 [LEITPLANKEN.md](LEITPLANKEN.md) (Technik T1–T19), Einzelheiten zu Modulgrenzen und Migrationen:
 [ENTWICKLUNG.md](ENTWICKLUNG.md#modulgrenzen-und-contracts). Bei jeder Änderung an Modulen, Schemas oder Verträgen
 wird diese Karte im selben Commit nachgezogen.
@@ -65,7 +65,7 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 | Vorgang | `IBetriebskalender` (Erweiterungspunkt, höchstens eine Implementierung) | Ressourcen | Arbeitstage für Fristen; ohne Implementierung Montag bis Freitag |
 | Vorgang | `IAufgabenquelle`, `IObjektbezugAufloeser` (Erweiterungspunkte) | Material, Ressourcen | welche Aufgaben offen sein sollen; Bezeichnung, Link und Rechte am Objekt |
 | Kern (Befehlsfeld) | `INummernsuche` (Erweiterungspunkt) | Kalkulation, Material, Partner, Angebot | Belege zu einer Nummer, je Anbieter mit eigenem Leserecht |
-| Kern (Testdaten ergänzen) | `IDemozusatz` (Erweiterungspunkt) | Material | Zusatzpakete für den Demo-Mandanten auf Knopfdruck, nie in Prod |
+| Kern (Testdaten ergänzen) | `IDemozusatz` (Erweiterungspunkt) | Material, Ressourcen | Zusatzpakete (Lagerplatten, Säge und Hobel, Pressen) für den Demo-Mandanten auf Knopfdruck, nie in Prod |
 | Vorgang (Leitungsübersicht) | `IFristenuebersicht` (Erweiterungspunkt) | Vorgang, Kalkulation, Angebot | überfällig, heute, diese Woche und bei wem |
 | Material, Ressourcen | `IAufgabenanstoss` | Vorgang | nach dem Sichern den Abgleich ihrer Automatik anstoßen |
 | Partner | `IRezyklatPruefung`, `IChargenAuskunft`, `IArtikelAuskunft`, `IWerkstoffAuskunft` | Material | wirksame Kundenvorgabe „kein Regenerat“ an Charge und Artikel prüfen; Artikel einer Vorgabe; Hinweis nur bei Kunststoff |
@@ -224,7 +224,7 @@ Nur Namen, Einzelheiten in den Konzepten und im Backlog; Schema und Vertrag erst
 - **dms** (Minimum gebaut) – Ausbau: Dokumente am Vorgang, Volltextsuche.
 - **vorgang (Ausbau)** – Rückfragen und Entscheidungen zwischen Abteilungen, Antwort an den Absender, Abschnitt „Vorgänge“ am Objekt ([Konzept](konzepte/vorgangskommunikation.md)).
 - **partner** (Pakete 1 bis 3 gebaut) – Kundenblatt, Lieferantenbewertung ([Konzept](konzepte/partner.md)).
-- **preise** (Pakete 1 bis 4 gebaut) – kundenbezogene Preise für Einsatzmaterial, Einlesen aus CSV für VK16 ([Konzept](konzepte/preise.md)).
+- **preise** (Pakete 1 bis 4 gebaut) – offen: Freigabe vereinbarter Preise (VK19), kundenbezogene Preise für Einsatzmaterial, Einlesen aus CSV für VK16 ([Konzept](konzepte/preise.md)).
 - **angebot** (Paket 1 bis 3 gebaut) – offen ist Paket 4 ([Konzept](konzepte/angebot.md)).
 - **auftrag** – Kundenauftrag bis Lieferschein, speichert Artikel + Index.
 - **fertigung** – Fertigungsaufträge und Rückmeldung (eigenes Modul, Zielmodell).
@@ -309,7 +309,7 @@ sie stehen nicht in der Spalte „Nutzt“.
 | `vorgang` | Anliegen, Fristen, Eskalation, Posteingang | Vorgang, Verlauf, Typ-Einstellungen | K `IVorgaenge`; E `IObjektbezugAufloeser` (Kern) | Kern `IBetriebskalender` | `VorgangAngelegt`, `VorgangEntschieden`, `VorgangErledigt`, `FristUeberschritten` |
 | `integration` | Schnittstellenkatalog, Übertragungsprotokoll, Import/Export, Dateiübergaben, E-Mail-Ausgang, Gerätezugänge | Schnittstelle, Übertragung, Gerätezugang | K `IUebertragung`; E `IImportformat`, `IExportformat` | – | `UebertragungFehlgeschlagen` |
 | `material` | Werkstoff, Artikel mit Index und Status (Vorartikel, freigegeben, archiviert), Dublettenprüfung je Kunde und Zeichnung, Chargenstamm mit Herkunft, Zeugnis, Regeneratregel, Änderungsdienst für Indizes | Werkstoff, Artikel, Index, Charge, Zeugnis | A `IWerkstoffAuskunft`, `IArtikelAuskunft`, `IChargenAuskunft`, `IRezyklatPruefung`; K `IChargen`, `IVorartikel`; E `IIndexverwendung` | – | `ArtikelFreigegeben`, `ArtikelindexFreigegeben`, `ArtikelindexGesperrt`, `ChargeGesperrt` |
-| `ressourcen` | Arbeitsplatz, Gruppe, Schichtmodell, Betriebskalender, Kapazitätsangebot, Betriebsmittel, Energie | Arbeitsplatz, Kalender, Betriebsmittel, Zählerjournal, Energiepreis | A `IArbeitsplatzAuskunft`, `IBetriebsmittelAuskunft`, `IKapazitaetsangebot`; K `IZaehlerbuchung`; implementiert `IBetriebskalender` | – | `BetriebsmittelWartungFaellig`, `ArbeitsplatzGesperrt` |
+| `ressourcen` | Arbeitsplatz, Gruppe, Schichtmodell, Betriebskalender, Kapazitätsangebot, Betriebsmittel, Pressformen, Presszeiten, Energie | Arbeitsplatz, Presszeit, Kalender, Betriebsmittel, Zählerjournal, Energiepreis | A `IArbeitsplatzAuskunft`, `IBetriebsmittelAuskunft`, `IKapazitaetsangebot`; K `IZaehlerbuchung`; implementiert `IBetriebskalender` | – | `BetriebsmittelWartungFaellig`, `ArbeitsplatzGesperrt` |
 | `partner` | Geschäftspartner mit Rollen (Kunde, Lieferant, Fremdbearbeiter, Spediteur), Ansprechpartner, Bedingungen, Vorgaben des Kunden | Partner, Rolle, Ansprechpartner, Vorgabe | A `IKundenAuskunft`, `ILieferantenAuskunft`, `IKundenRezyklatpruefung` | `material` | `KundeGesperrt`, `KundeEntsperrt`, `VorgabeGeaendert` |
 | `preise` | Preisfindung im Verkauf: Preislisten mit Gültigkeit, kundenbezogene Preise mit Vorrang, Mengenregeln, Rechenweg | Preisliste, Preiszeile, Regel | A `IPreisAuskunft` (Preis, Herkunft, Rechenweg) | `material`, `partner` | `PreislisteGueltig` |
 | `personal` | Mitarbeiter, Qualifikationen, Unterweisungen, importierte Zeitbuchungen | Mitarbeiter, Qualifikation, Zeitbuchung | A `IMitarbeiterAuskunft`, `IQualifikation` | `integration` | `QualifikationLaeuftAb` |
@@ -318,7 +318,7 @@ sie stehen nicht in der Spalte „Nutzt“.
 | `maschinendaten` | Eingang der Maschinenereignisse, Verdichtung zu Zustand, Stückzahl, Störung; Anbindungsstamm | Anbindung, Zustandsfenster, Zählerstand | K `IMaschinenereignisEingang`; A `IMaschinenzustand` | `ressourcen` | `MaschinenzustandGewechselt`, `StueckzahlGemeldet`, `StoerungGemeldet` |
 | `lager` | Bestand je Artikel, Index, Charge, Platz und Eigentümer; Buchung, Reservierung, Inventur, Reststücke | Bestand, Buchung, Reservierung, Platz | A `IBestandAuskunft`; K `ILagerbuchung`; implementiert `IIndexverwendung` | `material` | `BestandGeaendert`, `ReservierungFehlgeschlagen`, `MindestbestandUnterschritten` |
 | `einkauf` | Bedarf, Anfrage, Bestellung, Wareneingang, Fremdbearbeitung, Einkaufskonditionen | Bestellung, Position, Fremdauftrag, Kondition | A `IBestellAuskunft`; K `IBedarfMelden` | `material`, `partner`, `lager` | `BestellungAusgeloest`, `WareneingangGebucht`, `LieferterminVerschoben`, `FremdbearbeitungZurueck` |
-| `angebot` | Angebot mit Positionen und Versionen, Ausgabe, Nachfassen. Die Anfrage ist die Anfragemappe von `kalkulation`; eine zweite gibt es nicht, das Angebot verweist auf ihre Nummer | Angebot, Position, Version | A `IAngebotAuskunft` | `partner`, `material`, `preise`, `kalkulation` | `AngebotVersendet`, `AngebotAngenommen` |
+| `angebot` | Angebot mit Positionen und Versionen, Ausgabe, Nachfassen. Die Anfrage ist die Anfragemappe von `kalkulation`; eine zweite gibt es nicht, das Angebot verweist auf ihre Nummer | Angebot, Position, Version | K `IAngebotAnnahme` (gebaut); A `IAngebotAuskunft` (mit `auftrag`) | `partner`, `material`, `preise`, `kalkulation` | `AngebotVersendet`, `AngebotAngenommen`, `AngebotAbgesagt`, `AngebotGeoeffnet` |
 | `auftrag` | Kundenauftrag mit Artikel und Index je Position, Bestätigung, Termin, Änderung, Abschluss | Auftrag, Position, Terminhistorie | A `IAuftragAuskunft`; K `ILiefertermin` | `angebot`, `partner`, `material`, `preise`, `lager`, `technik` | `AuftragFreigegeben`, `AuftragGeaendert`, `AuftragStorniert`, `AuftragAbgeschlossen` |
 | `fertigung` | Fertigungsauftrag, Auftragsarbeitsplan, Materialeinsatz, Rückmeldung, Laufkarte mit Code | Fertigungsauftrag, Arbeitsgang, Rückmeldung | A `IFertigungsauftragAuskunft`; K `IRueckmeldung`; E `IRueckmeldemaske`, `ILosergaenzung` | `auftrag`, `technik`, `ressourcen`, `material`, `lager`, `maschinendaten` | `FertigungsauftragFreigegeben`, `ArbeitsgangGemeldet`, `AusschussGemeldet`, `FertigungsauftragFertig` |
 | `instandhaltung` | Wartungspläne, Prüffristen, Kalibrierung, Störungsbehebung, Ersatzteile | Plan, Auftrag, Fristobjekt | A `ISperrfenster` | `ressourcen`, `maschinendaten`, `lager` | `SperrfensterGeaendert`, `PruefungFaellig` |

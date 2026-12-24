@@ -235,7 +235,7 @@ Generischer Feldfiltertest für `preise.einsatz.sehen`. E2E je Seite mit Tastatu
 | **3 Vereinbarung und Pflege** | `IPreisvereinbarung`, `VK19`, Rang 1, Sammeländerung `VK15`, Einlesen aus CSV, Original im `dms`, Ablaufaufgabe, Ereignis, Abschnitt im Kundenblatt, Druckansicht | `preise` | `angebot` Paket 2 |
 | **4 Einsatzmaterial** | Preisart Einsatzmaterial, Übernahme der Richtpreise aus KA13 (Lauf mit Vorschau und Rücknahme, Altwert bleibt bis zur Bestätigung), `kalkulation` fragt `IPreisAuskunft` und fällt ohne `preise` auf Eingabe von Hand zurück (T4), `kalkulation` nutzt `Geldrundung` | `preise`, `kalkulation` | `angebot` Paket 4 |
 
-Paket 4 ist gebaut ([Welle 8](../welle8-preise.md)), abweichend vom Entwurf mit eigener Tabelle und eigenem Vertrag `IEinsatzpreisAuskunft`: Einkaufspreise können so über keine Liste, Auskunft oder Suche des
+Paket 4 ist gebaut (v2026.12.25), abweichend vom Entwurf mit eigener Tabelle und eigenem Vertrag `IEinsatzpreisAuskunft`: Einkaufspreise können so über keine Liste, Auskunft oder Suche des
 Verkaufs herauskommen. Kundenbezogene Einsatzpreise fehlen noch.
 
 **Risiken**
