@@ -18,7 +18,7 @@ const angebotAls = async (p: Page, t: Thema, aendere: (a: Json & { freigabe: Jso
     const a = (await antwort.json()) as Json & { freigabe: Json; positionen: Position[]; versionen: Json[] }
     await r.fulfill({ response: antwort, json: { ...a, ...FESTE_TAGE, versionen: a.versionen.map((v) => ({ ...v, angebotsdatum: '2027-01-12' })), ...aendere(a) } })
   })
-  await p.route(`**${VA}/*/annahme`, (r) => r.fulfill({ json: { warnungen: [{ schluessel: 'abgelaufen', text: 'Das Angebot galt nur bis 11.02.2027.', position: null }] } }))
+  await p.route((u) => u.pathname.endsWith('/annahme'), (r) => r.fulfill({ json: { warnungen: [{ schluessel: 'abgelaufen', text: 'Das Angebot galt nur bis 11.02.2027.', position: null }] } }))
   await oeffne(p, t, 'angebote/2000001')
   await expect(p.getByRole('heading', { level: 1, name: /^Angebot 2000001/ })).toBeVisible()
 }
@@ -26,7 +26,7 @@ const beimKunden = { status: 'Versendet', versandweg: 'EMail', versandempfaenger
 const gruende = ['Nachlass 7,2\u00A0% über 5\u00A0%', 'Preisabweichung']
 const zeile = (nummer: string, mehr: Json) => ({
   id: nummer, nummer, versionsnummer: 1, kunde: 'Demokunde 10002', partner: '100001', anfrage: null, kundenreferenz: null, status: 'Versendet', angebotsdatum: '2027-01-12', gueltigBis: '2027-02-11', netto: 1654.7, angebotswert: 1654.7, waehrung: 'EUR', betreuer: 'Demo Vertrieb',
-  geaendertAm: '2027-01-12T09:00:00Z', versendetAm: '2027-01-12T09:00:00Z', nachfassenAm: '2027-01-21', abgelaufen: false, faellig: false, freigabe: 'Keine', letzteNotiz: null, letzteNotizAm: null, ...mehr,
+  geaendertAm: '2027-01-12T09:00:00Z', versendetAm: '2027-01-12T09:00:00Z', nachfassenAm: '2027-01-21', abgelaufen: false, faellig: false, freigabe: 'Keine', letzteNotiz: null, letzteNotizAm: null, offenerWert: null, ...mehr,
 })
 
 export const ABSCHLUSSANSICHTEN: { name: string; titel: string; open: (p: Page, t: Thema) => Promise<void> }[] = [

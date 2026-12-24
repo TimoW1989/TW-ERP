@@ -192,17 +192,40 @@ export function PreiseAendernPage() {
   )
 }
 
-/** Je Liste eine Zeile; aufgeklappt jede Preiszeile alt und neu. Bei nur einer Liste steht das gleich da. */
-function Vorschautabelle({ auftrag, listen: satz }: { auftrag: Sammelauftrag; listen: Sammelliste[] }) {
-  const [offen, setOffen] = useState<string | null>(satz.length === 1 ? (satz[0]?.nummer ?? null) : null)
-  const [zeilen, setZeilen] = useState<{ nummer: string; zeilen: Sammelzeile[] } | null>(null)
+/** So viele Listen klappt die Vorschau von selbst auf; jede fragt einzeln nach ihren Zeilen. */
+const GLEICH_OFFEN = 5
+
+/** Alte und neue Preise einer Liste. */
+function Vorschauzeilen({ liste: l, auftrag }: { liste: Sammelliste; auftrag: Sammelauftrag }) {
+  const [zeilen, setZeilen] = useState<Sammelzeile[] | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
   useEffect(() => {
-    if (!offen) return
     const ctrl = new AbortController()
-    getSammelzeilen(offen, auftrag, ctrl.signal).then((z) => { setFehler(null); setZeilen({ nummer: offen, zeilen: z }) }, (e: unknown) => { if (!ctrl.signal.aborted) setFehler(fehlertext(e)) })
+    getSammelzeilen(l.nummer, auftrag, ctrl.signal).then(setZeilen, (e: unknown) => { if (!ctrl.signal.aborted) setFehler(fehlertext(e)) })
     return () => ctrl.abort()
-  }, [offen, auftrag])
+  }, [l.nummer, auftrag])
+  if (fehler) return <p className="tw-msg tw-msg-error" role="alert">{fehler}</p>
+  return zeilen ? (
+    <table className="tw-table" aria-label={`Preise alt und neu, ${l.nummer}`}>
+      <thead><tr><th scope="col" className="tw-end">Zeile</th><th scope="col">Material oder Artikel</th><th scope="col">Alt</th><th scope="col">Neu</th></tr></thead>
+      <tbody>
+        {zeilen.map((z) => (
+          <tr key={z.nr}>
+            <td className="tw-end">{z.nr}</td>
+            <td className="tw-cell-wrap">{z.text}</td>
+            <td><Staffeltabelle staffel={z.alt} basis={z.basis} preismenge={z.preismenge} waehrung={l.waehrung} /></td>
+            <td>{z.fehler ? <span className="tw-msg tw-msg-error">{z.fehler}</span> : z.betroffen ? <Staffeltabelle staffel={z.neu} basis={z.basis} preismenge={z.preismenge} waehrung={l.waehrung} /> : <span className="tw-muted">unverändert</span>}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  ) : null
+}
+
+/** Je Liste eine Zeile, darunter jede Preiszeile alt und neu; bei vielen Listen sind nur die ersten aufgeklappt. */
+function Vorschautabelle({ auftrag, listen: satz }: { auftrag: Sammelauftrag; listen: Sammelliste[] }) {
+  const [offen, setOffen] = useState<ReadonlySet<string>>(() => new Set(satz.filter((l) => l.version > 0).slice(0, GLEICH_OFFEN).map((l) => l.nummer)))
+  const klappe = (nummer: string) => setOffen((x) => new Set(x.has(nummer) ? [...x].filter((n) => n !== nummer) : [...x, nummer]))
   return (
     <div className="tw-tabelle-region">
       <table className="tw-table" aria-labelledby="card-sa-vorschau">
@@ -211,34 +234,13 @@ function Vorschautabelle({ auftrag, listen: satz }: { auftrag: Sammelauftrag; li
           {satz.map((l) => (
             <Fragment key={l.nummer}>
               <tr>
-                <td><button type="button" className="tw-link" aria-expanded={offen === l.nummer} disabled={l.version === 0} onClick={() => setOffen(offen === l.nummer ? null : l.nummer)}>{l.nummer}/{l.version} {l.bezeichnung}</button></td>
+                <td><button type="button" className="tw-link" aria-expanded={offen.has(l.nummer)} disabled={l.version === 0} onClick={() => klappe(l.nummer)}>{l.nummer}/{l.version} {l.bezeichnung}</button></td>
                 <td className="tw-cell-wrap">{gilt(l.kunde, l.kundenname)}</td>
                 <td>{l.gueltigBisNeu ? formatDate(l.gueltigBisNeu) : 'offen'}</td>
                 <td className="tw-end">{l.betroffen} von {l.zeilen}</td>
                 <td className="tw-cell-wrap">{l.hindernis ? <span className="tw-msg tw-msg-error">{l.hindernis}</span> : l.gleich > 0 ? `${l.gleich === 1 ? 'Ein Preis bleibt' : `${l.gleich} Preise bleiben`} durch das Runden gleich.` : '–'}</td>
               </tr>
-              {offen === l.nummer ? (
-                <tr>
-                  <td colSpan={5}>
-                    {fehler ? <p className="tw-msg tw-msg-error" role="alert">{fehler}</p> : null}
-                    {zeilen?.nummer === l.nummer ? (
-                      <table className="tw-table" aria-label={`Preise alt und neu, ${l.nummer}`}>
-                        <thead><tr><th scope="col" className="tw-end">Zeile</th><th scope="col">Material oder Artikel</th><th scope="col">Alt</th><th scope="col">Neu</th></tr></thead>
-                        <tbody>
-                          {zeilen.zeilen.map((z) => (
-                            <tr key={z.nr}>
-                              <td className="tw-end">{z.nr}</td>
-                              <td className="tw-cell-wrap">{z.text}</td>
-                              <td><Staffeltabelle staffel={z.alt} basis={z.basis} preismenge={z.preismenge} waehrung={l.waehrung} /></td>
-                              <td>{z.fehler ? <span className="tw-msg tw-msg-error">{z.fehler}</span> : z.betroffen ? <Staffeltabelle staffel={z.neu} basis={z.basis} preismenge={z.preismenge} waehrung={l.waehrung} /> : <span className="tw-muted">unverändert</span>}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    ) : null}
-                  </td>
-                </tr>
-              ) : null}
+              {offen.has(l.nummer) ? <tr><td colSpan={5}><Vorschauzeilen liste={l} auftrag={auftrag} /></td></tr> : null}
             </Fragment>
           ))}
         </tbody>

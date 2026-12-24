@@ -42,6 +42,9 @@ public sealed record Preisblatt(string Nummer, int Version, string? Kunde, strin
 public sealed record Preisartikel(string Nummer, string? Index, string? Werkstoff, string? Sorte, string Form, string? Farbe, string? Oberflaeche, decimal? DickeMm, Artikelumrechnung Umrechnung,
     bool NachMass = false)
 {
+    /// <summary>Zeichnungsindizes, die noch niemand freigegeben hat.</summary>
+    public IReadOnlyList<string> InArbeit { get; init; } = [];
+
     public Belegmaterial? Material => Werkstoff is null ? null : new(Werkstoff, Sorte, Form, Farbe, Oberflaeche, DickeMm);
 }
 

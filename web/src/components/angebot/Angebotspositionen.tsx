@@ -10,6 +10,7 @@ import { hrefFor } from '../../lib/router'
 import { TOLERANZ_HINWEIS, toleranzText } from '../../lib/toleranz'
 import { feldInZeile, fokussiere, zeilenrichtung } from '../../lib/tabellentasten'
 import { Auswahlliste } from '../Auswahlliste'
+import { StatusBadge } from '../StatusBadge'
 import { Dickenwahl } from '../preise/Dickenwahl'
 import { Plattenvorschlag } from '../preise/Plattenvorschlag'
 import { Artikelfeld, Einheitenfeld, useWerkstoffe, Zuschnittfelder } from './Zuschnittfelder'
@@ -137,6 +138,7 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
                     {nurLesen ? p.bezeichnung : p.art === 'Artikel' && p.id === null ? <Artikelfeld p={p} name={name} falsch={f('artikel') ? true : undefined} onAendern={(tu) => wandle(p.key, tu)} onEinheit={(t) => p.mengen.forEach((z) => merkeUmrechnung(z.key, t))} einheitText={(k) => stamm?.einheiten.find((x) => x.wert === k)?.text ?? k} /> : (
                       <input className="tw-input-cell" autoComplete="off" maxLength={200} data-spalte="bezeichnung" aria-label={`Bezeichnung, ${name}`} aria-invalid={f('bezeichnung') ? true : undefined} placeholder={zuschnitt ? 'Zuschnitt aus Platte' : undefined} value={p.bezeichnung} onChange={(e) => setze(p.key, { bezeichnung: e.target.value })} />
                     )}
+                    {gesichert?.antwort?.antwort === 'Abgesagt' ? <span className="tw-va-absage"><StatusBadge tone="neutral">abgesagt</StatusBadge></span> : null}
                     <span className="tw-caption tw-va-herkunft">
                       {herkunft.join(' · ')}
                       {gesichert?.kalkulation ? <>{herkunft.length > 0 ? ' · ' : ''}<a className="tw-link" href={hrefFor({ page: 'kalkulation-bearbeiten', nummer: gesichert.kalkulation, version: gesichert.kalkulationsversion ?? undefined })}>Kalkulation {gesichert.kalkulation}/{gesichert.kalkulationsversion}</a></> : null}

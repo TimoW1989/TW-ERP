@@ -1,12 +1,13 @@
 import { StatusBadge } from '../StatusBadge'
 import { Card } from '../Card'
 import { MessageStrip } from '../MessageStrip'
-import { type Angebot } from '../../lib/angebot'
+import { folgtTeil, type Angebot } from '../../lib/angebot'
 import { formatDate, formatTag } from '../../lib/datum'
 import { inhaltUrl } from '../../lib/dokumente'
 import { formatNumber } from '../../lib/format'
 import { geldText, jeText } from '../../lib/preise'
 import { hrefFor } from '../../lib/router'
+import { nachAblauf } from './texte'
 
 /** Warum eine zweite Person freigeben muss, und wie weit das ist. `ungesichert`: Der Stand gilt der Vorschau, entschieden ist nichts. */
 export function Freigabehinweis({ a, ungesichert }: { a: Angebot; ungesichert: boolean }) {
@@ -30,6 +31,7 @@ export function Nachfasskarte({ a, onNachfassen }: { a: Angebot; onNachfassen?: 
     <Card title="Nachfassen" id="card-va-nachfassen" actions={onNachfassen ? <button type="button" className="tw-btn" onClick={onNachfassen}>Nachgefasst …</button> : undefined}>
       {a.abgelaufen ? <MessageStrip tone="warning" title={`Seit ${formatDate(a.gueltigBis)} abgelaufen.`}>Zum Verlängern eine neue Version anlegen.</MessageStrip> : null}
       {offen ? <p data-tag>{a.nachfassenAm ? `Nächster Termin: ${formatDate(a.nachfassenAm)}` : a.status === 'Freigegeben' ? 'Noch nicht als versendet gemeldet.' : 'Kein Termin offen; kurz vor dem Ablauf kommt noch eine Aufgabe.'}</p> : null}
+      {offen && !a.abgelaufen && a.nachfassenAm && a.nachfassenAm > a.gueltigBis ? <p className="tw-va-hinweis">{`Der Termin liegt ${nachAblauf(a)}.`}</p> : null}
       {a.nachfassungen.length > 0 ? (
         <ul className="tw-list-plain">
           {a.nachfassungen.map((n) => <li key={n.zeit}><span>{n.text}</span> <span className="tw-caption" data-tag>{`${formatTag(n.zeit)}, ${n.von}`}</span></li>)}
@@ -40,8 +42,21 @@ export function Nachfasskarte({ a, onNachfassen }: { a: Angebot; onNachfassen?: 
   )
 }
 
+/** Nach einer Teilabsage: Die Summe steht so im Beleg, zu bestellen ist nur noch der Rest. */
+export function OffenerWert({ a }: { a: Pick<Angebot, 'offenerWert' | 'waehrung' | 'positionen'> }) {
+  if (a.offenerWert === null) return null
+  const abgesagt = a.positionen.filter((p) => p.antwort?.antwort === 'Abgesagt').map((p) => p.nummer)
+  return (
+    <>
+      <p className="tw-caption">Angebotssumme, wie ausgegeben</p>
+      <p>Noch offen <strong>{geldText(a.offenerWert, a.waehrung)}</strong>{` ohne ${abgesagt.length === 1 ? 'die abgesagte Position' : 'die abgesagten Positionen'} ${abgesagt.join(', ')} und ohne Zuschläge`}</p>
+    </>
+  )
+}
+
 /** Was der Kunde geantwortet hat: Bestellung oder Absage, je Position. */
-export function Antwortkarte({ a, onVereinbaren }: { a: Angebot; onVereinbaren?: () => void }) {
+/** `onZuruecknehmen` nur, solange das Angebot offen ist: hebt eine einzelne Absage auf. */
+export function Antwortkarte({ a, onVereinbaren, onZuruecknehmen }: { a: Angebot; onVereinbaren?: () => void; onZuruecknehmen?: (position: number) => void }) {
   const x = a.abschluss
   const positionen = a.positionen.filter((p) => p.antwort)
   if (!x && positionen.length === 0) return null
@@ -62,7 +77,8 @@ export function Antwortkarte({ a, onVereinbaren }: { a: Angebot; onVereinbaren?:
             <StatusBadge tone={p.antwort.antwort === 'Bestellt' ? 'positive' : 'neutral'}>{p.antwort.antwort === 'Bestellt' ? 'bestellt' : 'abgesagt'}</StatusBadge>
             <span>{`Position ${p.nummer}: `}{p.antwort.antwort === 'Bestellt'
               ? `${formatNumber(p.antwort.menge ?? 0, 6).replace(/,?0+$/, '')} ${p.mengen[0]?.einheitText ?? ''} zu ${formatNumber(p.antwort.preis ?? 0)}${(p.antwort.preiseinheit ?? 1) === 1 ? '' : ` je ${jeText(p.antwort.preiseinheit ?? 1, p.mengen[0]?.einheitText ?? '')}`}`
-              : [p.antwort.grund, p.antwort.text].filter(Boolean).join(': ')}</span>
+              : [p.antwort.grund, p.antwort.text].filter(Boolean).join(': ')}
+              {onZuruecknehmen && p.antwort.antwort === 'Abgesagt' && !folgtTeil(a, p) ? <> <button type="button" className="tw-link" aria-label={`Absage zu Position ${p.nummer} zurücknehmen`} onClick={() => onZuruecknehmen(p.nummer)}>Zurücknehmen</button></> : null}</span>
           </li>
         ) : null)}
       </ul>

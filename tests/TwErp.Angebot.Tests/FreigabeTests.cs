@@ -139,6 +139,21 @@ public class FreigabeTests
     }
 
     [Fact]
+    public void Offener_Wert_nach_einer_Teilabsage()
+    {
+        Guid a = Guid.CreateVersion7(), b = Guid.CreateVersion7(), w = Guid.CreateVersion7(), k = Guid.CreateVersion7(), k2 = Guid.CreateVersion7(), c = Guid.CreateVersion7();
+        Wertgruppe[] satz = [new(a, 4000m, Zaehlweise.Normal, false, null), new(k, 198m, Zaehlweise.Normal, true, a), new(b, 3000m, Zaehlweise.Alternative, false, a), new(k2, 50m, Zaehlweise.Alternative, true, b), new(w, 600m, Zaehlweise.Optional, false, null), new(c, 718.20m, Zaehlweise.Normal, false, null)];
+        decimal Offen(params Guid[] ab) => Summenregel.OffenerWert(satz, ab.ToHashSet());
+        // 4.000 + 198 Werkzeug + 718,20 = 4.916,20; die Wunschposition (600) zählt nie mit.
+        Assert.Equal(4916.20m, Offen());
+        Assert.Equal(4198m, Offen(c));
+        // Hauptposition abgesagt: Ihr Werkzeug fällt mit weg, offen ist noch die Alternative mit ihrem: 3.000 + 50 + 718,20 = 3.768,20.
+        Assert.Equal(3768.20m, Offen(a));
+        Assert.Equal(718.20m, Offen(a, b));
+        Assert.Equal(0m, Offen(a, b, c));
+    }
+
+    [Fact]
     public void Freigabe_faellt_nur_wenn_etwas_schlechter_wird()
     {
         var frei = Fall(Zeile(90m, 100m, 80m));

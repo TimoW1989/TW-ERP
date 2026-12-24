@@ -22,9 +22,10 @@ internal sealed record EinsatzpreisEingabe(string? Artikel = null, string? Werks
 
 /// <param name="Material">„PE1000, Platte, 20 bis 30 mm“ oder „Artikel 30000001“.</param>
 /// <param name="Bezeichnung">Aus dem Material- oder Artikelstamm; null, wenn es ihn dort nicht mehr gibt.</param>
+/// <param name="GiltBis">Letzter Tag, an dem er wirklich gilt: der eingetragene oder der Tag vor dem nächsten Preis; null = offen.</param>
 /// <param name="Stand">Gueltig, Kuenftig, Abgelaufen oder Abgeloest (für dasselbe Material gilt schon ein späterer Preis).</param>
 internal sealed record EinsatzpreisZeile(Guid Id, string Material, string? Bezeichnung, string? Artikel, string? Werkstoff, string? Sorte, string? Form, decimal? DickeVon, decimal? DickeBis, string Einheit,
-    decimal Preismenge, decimal Preis, DateOnly GueltigAb, DateOnly? GueltigBis, Listenstand Stand, string? Bemerkung, bool AusUebernahme, string GeaendertVon, DateTimeOffset GeaendertAm, int Version);
+    decimal Preismenge, decimal Preis, DateOnly GueltigAb, DateOnly? GueltigBis, DateOnly? GiltBis, Listenstand Stand, string? Bemerkung, bool AusUebernahme, string GeaendertVon, DateTimeOffset GeaendertAm, int Version);
 
 /// <param name="Bekannt">Der Werkstoff steht im Materialstamm; sonst wird er trotzdem übernommen, damit nichts verloren geht.</param>
 internal sealed record Uebernahmezeile(string Werkstoff, string? Bezeichnung, decimal Preis, string Einheit, DateOnly Stand, bool Bekannt);
@@ -95,14 +96,15 @@ internal static class EinsatzEndpunkte
     {
         var heute = ListenEndpunkte.Heute();
         var schluessel = satz.Select(z => z.Schluessel).Distinct().ToList();
-        var letzte = await db.Einsatzpreise.AsNoTracking().Where(z => schluessel.Contains(z.Schluessel) && z.GueltigAb <= heute).GroupBy(z => z.Schluessel)
-            .Select(g => new { g.Key, Ab = g.Max(z => z.GueltigAb) }).ToDictionaryAsync(g => g.Key, g => g.Ab, ct);
+        var beginne = (await db.Einsatzpreise.AsNoTracking().Where(z => schluessel.Contains(z.Schluessel)).Select(z => new { z.Schluessel, z.GueltigAb }).ToListAsync(ct)).ToLookup(z => z.Schluessel, z => z.GueltigAb);
+        DateOnly? Naechster(EinsatzpreisEintrag z) => beginne[z.Schluessel].Where(ab => ab > z.GueltigAb).Select(ab => (DateOnly?)ab).Min();
+        DateOnly? GiltBis(EinsatzpreisEintrag z) => Naechster(z)?.AddDays(-1) is { } davor && !(z.GueltigBis < davor) ? davor : z.GueltigBis;
         var nummern = satz.Select(z => z.Artikel).OfType<string>().Distinct().ToList();
         var artikel = nummern.Count > 0 && dienste.GetService<IArtikelAuskunft>() is { } a ? (await a.LesenAsync(nummern, ct)).ToDictionary(x => x.Nummer, x => x.Bezeichnung) : [];
         var stoffe = await StoffeAsync([.. satz.Select(z => z.Werkstoff).OfType<string>().Distinct()], dienste, ct);
         return [.. satz.Select(z => new EinsatzpreisZeile(z.Id, z.Protokollschluessel, z.Artikel is { } n ? artikel.GetValueOrDefault(n) : stoffe.GetValueOrDefault(z.Werkstoff!), z.Artikel, z.Werkstoff, z.Sorte, z.Form,
-            z.DickeVon, z.DickeBis, z.Einheit, z.Preismenge, z.Preis, z.GueltigAb, z.GueltigBis,
-            Listenregeln.Stand(Listenstatus.Freigegeben, z.GueltigAb, z.GueltigBis, letzte.TryGetValue(z.Schluessel, out var ab) && ab > z.GueltigAb, heute), z.Bemerkung, z.LaufId is not null, z.GeaendertVon, z.GeaendertAm, z.Version))];
+            z.DickeVon, z.DickeBis, z.Einheit, z.Preismenge, z.Preis, z.GueltigAb, z.GueltigBis, GiltBis(z),
+            Listenregeln.Stand(Listenstatus.Freigegeben, z.GueltigAb, z.GueltigBis, Naechster(z) <= heute, heute), z.Bemerkung, z.LaufId is not null, z.GeaendertVon, z.GeaendertAm, z.Version))];
     }
 
     private static async Task<Dictionary<string, string>> StoffeAsync(IReadOnlyCollection<string> nummern, IServiceProvider dienste, CancellationToken ct) =>

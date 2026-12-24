@@ -279,7 +279,13 @@ internal sealed class AngebotEintrag : IMandantEigen, IVersioniert
     }
 
     /// <summary>Siehe <see cref="Summenregel.Hoechstwert"/>.</summary>
-    public decimal Hoechstwert() => Summenregel.Hoechstwert([.. Positionen.Select(p => new Wertgruppe(p.Id, Zeilen(p).Max(z => z.Wert) ?? 0m, p.Zaehlweise, p.Art == Angebotspositionsart.Einmalkosten, p.BezugId))], Angebotswert - Summenregel.Berechne(Wertpositionen).Angebotswert);
+    public decimal Hoechstwert() => Summenregel.Hoechstwert(Wertgruppen, Angebotswert - Summenregel.Berechne(Wertpositionen).Angebotswert);
+
+    /// <summary>Siehe <see cref="Summenregel.OffenerWert"/>; null, solange der Kunde nichts abgesagt hat oder das Angebot nicht mehr offen ist.</summary>
+    public decimal? OffenerWert() => Angebotsregeln.Offen(Status) && Positionen.Where(p => p.Antwort == Positionsantwort.Abgesagt).Select(p => p.Id).ToHashSet() is { Count: > 0 } abgesagt
+        ? Summenregel.OffenerWert(Wertgruppen, abgesagt) : null;
+
+    private List<Wertgruppe> Wertgruppen => [.. Positionen.Select(p => new Wertgruppe(p.Id, Zeilen(p).Max(z => z.Wert) ?? 0m, p.Zaehlweise, p.Art == Angebotspositionsart.Einmalkosten, p.BezugId))];
 
     private IEnumerable<Wertposition> Wertpositionen => Positionen.Select(p => new Wertposition([.. Zeilen(p).Select(z => z.Wert)], Zaehlt(p).Weise));
 

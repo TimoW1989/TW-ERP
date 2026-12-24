@@ -44,10 +44,12 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
     public async Task VersendetAsync(AngebotEintrag a, CancellationToken ct)
     {
         var e = await dienst.EinstellungAsync(ct);
-        a.NachfassenAm = e.NachfassenNachVersand > 0 ? await ArbeitstagAsync(Angebotsdienst.Heute(), e.NachfassenNachVersand, ct) : null;
+        a.NachfassenAm = await NachfasstagAsync(e, ct);
         a.ErinnernAb = await ArbeitstagAsync(a.GueltigBis, -e.NachfassenVorAblauf, ct);
         db.Veroeffentlichen(new AngebotVersendet(a.Nummer, a.Versionsnummer, a.Anfrage, a.Partner, Teile(a, _ => true)));
     }
+
+    private async Task<DateOnly?> NachfasstagAsync(EinstellungEintrag e, CancellationToken ct) => e.NachfassenNachVersand > 0 ? await ArbeitstagAsync(Angebotsdienst.Heute(), e.NachfassenNachVersand, ct) : null;
 
     private static List<Angebotsteil> Teile(AngebotEintrag a, Func<PositionEintrag, bool> welche) =>
         [.. a.Geordnet.Where(p => p.Art != Angebotspositionsart.Text && welche(p)).Select(p => new Angebotsteil(p.Nummer, p.Artikel, p.ArtikelIndex, p.Kalkulation, p.Kalkulationsversion))];
@@ -167,12 +169,22 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
             warnungen, befund.Fehler);
     }
 
-    /// <summary>Was sich seit dem Angebot geändert hat; je Warnung entscheidet ein Mensch mit Grund.</summary>
-    public async Task<List<Annahmewarnung>> WarnungenAsync(AngebotEintrag a, CancellationToken ct)
+    /// <summary>Alles, was im Dialog steht, bevor jemand bestätigt.</summary>
+    /// <param name="bestellt">Datum der Bestellung; null oder ein unmögliches = heute.</param>
+    public async Task<Annahmevorbereitung> VorbereitenAsync(AngebotEintrag a, DateOnly? bestellt, CancellationToken ct)
     {
         var heute = Angebotsdienst.Heute();
+        var tag = bestellt is { } b && b >= a.Angebotsdatum && b <= heute ? b : heute;
+        return new(await WarnungenAsync(a, tag, ct), Angebotsregeln.Abgelaufen(a.GueltigBis, heute) && !Angebotsregeln.Abgelaufen(a.GueltigBis, tag)
+            ? [$"Das Angebot galt bis {Angebotstext.Tag(a.GueltigBis)}; die Bestellung vom {Angebotstext.Tag(tag)} kam innerhalb der Frist."] : [], await SperreAsync(a, ct));
+    }
+
+    /// <summary>Was sich zwischen Angebot und Bestellung geändert hat; je Warnung entscheidet ein Mensch mit Grund.</summary>
+    /// <param name="bestellt">Es zählt der Tag der Bestellung, nicht der, an dem sie jemand erfasst.</param>
+    private async Task<List<Annahmewarnung>> WarnungenAsync(AngebotEintrag a, DateOnly bestellt, CancellationToken ct)
+    {
         List<Annahmewarnung> l = [];
-        if (Angebotsregeln.Abgelaufen(a.GueltigBis, heute))
+        if (Angebotsregeln.Abgelaufen(a.GueltigBis, bestellt))
         {
             l.Add(new("abgelaufen", $"Das Angebot galt nur bis {Angebotstext.Tag(a.GueltigBis)}."));
         }
@@ -204,9 +216,9 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
             }
             foreach (var z in Angebotspreise.HatListenpreis(p) ? zeilen : [])
             {
-                if (await preise.AenderungAsync(a, p, z, heute, ct) is { } text)
+                if (await preise.AenderungAsync(a, p, z, bestellt, ct) is { } text)
                 {
-                    l.Add(new($"preis:{p.Nummer}:{heute:yyyyMMdd}", $"Neuer Preisstand: {text}", p.Nummer));
+                    l.Add(new($"preis:{p.Nummer}:{bestellt:yyyyMMdd}", $"Neuer Preisstand: {text}", p.Nummer));
                     break;
                 }
             }
@@ -255,7 +267,7 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
         }
         var bestellt = befund.Bestellt.ToDictionary(b => b.Id);
         var nummern = befund.Bestellt.Select(b => (int?)b.Nummer).ToHashSet();
-        var warnungen = (await WarnungenAsync(a, ct)).Concat(await DoppeltAsync(a, nummer, ct)).Concat(teilwarnungen).Where(w => w.Position is null || nummern.Contains(w.Position)).ToList();
+        var warnungen = (await WarnungenAsync(a, auftrag.Bestelldatum, ct)).Concat(await DoppeltAsync(a, nummer, ct)).Concat(teilwarnungen).Where(w => w.Position is null || nummern.Contains(w.Position)).ToList();
         var begruenden = warnungen.Exists(w => !w.NurBestaetigen);
         var entscheidung = Angebotsregeln.Leer(auftrag.Entscheidung);
         if (warnungen.Count > 0 && ((begruenden && entscheidung is null) || warnungen.Exists(w => !auftrag.GeseheneWarnungen.Contains(w.Schluessel))))
@@ -383,9 +395,22 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
         return [];
     }
 
-    /// <summary>Nimmt Annahme oder Absage zurück. Was schon als Preis vereinbart ist, bleibt; dafür gibt es VK19.</summary>
+    /// <summary>Nimmt die Absage einer Position zurück, solange das Angebot offen ist.</summary>
+    /// <returns>false = die Position ist nicht abgesagt; sonst sichert der Aufrufer.</returns>
+    public bool Zuruecknehmen(AngebotEintrag a, int nummer)
+    {
+        if (a.Positionen.FirstOrDefault(p => p.Nummer == nummer && p.Antwort == Positionsantwort.Abgesagt) is not { } p)
+        {
+            return false;
+        }
+        p.Zuruecksetzen();
+        Aenderungsprotokoll.Hinweis(db, Was, a.Kennung, $"Absage zu Position {nummer} zurückgenommen");
+        return true;
+    }
+
+    /// <summary>Nimmt Annahme oder Absage zurück. Beim Kunden läuft wieder die Frist zum Nachfassen. Was schon als Preis vereinbart ist, bleibt; dafür gibt es VK19.</summary>
     /// <param name="abgeloest">Der Kunde hat inzwischen eine neuere Version; diese hier ist dann nur nicht mehr bestellt.</param>
-    public void Oeffnen(AngebotEintrag a, string grund, bool abgeloest = false)
+    public async Task OeffnenAsync(AngebotEintrag a, string grund, bool abgeloest, CancellationToken ct)
     {
         var war = Angebotsregeln.Text(a.Status);
         foreach (var p in a.Positionen)
@@ -398,6 +423,7 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
         }
         (a.Status, a.Bestellart, a.Bestellnummer, a.Bestelldatum, a.Besteller) = (abgeloest ? Angebotsstatus.Abgeloest : a.VersendetAm is null ? Angebotsstatus.Freigegeben : Angebotsstatus.Versendet, null, null, null, null);
         (a.Bestelldokument, a.Bestelldokumentversion, a.Absagegrund, a.Absagetext, a.Entscheidung, a.AbgeschlossenVon, a.AbgeschlossenAm) = (null, null, null, null, null, null, null);
+        a.NachfassenAm = a.Status == Angebotsstatus.Versendet ? await NachfasstagAsync(await dienst.EinstellungAsync(ct), ct) : null;
         Aenderungsprotokoll.Hinweis(db, Was, a.Kennung, $"War {war}, wieder geöffnet: {grund}");
         db.Veroeffentlichen(new AngebotGeoeffnet(a.Nummer, a.Versionsnummer, a.Anfrage, a.Partner));
     }

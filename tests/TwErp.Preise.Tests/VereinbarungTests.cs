@@ -97,6 +97,17 @@ public class VereinbarungTests
         Assert.Equal(70m, Finde(49, Maerz, v, V("V-000000", new(2027, 1, 1), null, null, "STK", 1m, (0, 70m))).Preis!.Betrag);
     }
 
+    /// <summary>Der Vertrieb muss lesen können, woran es liegt und wer es löst; er selbst darf keinen Index freigeben.</summary>
+    [Fact]
+    public void Index_in_Arbeit_nennt_wer_ihn_freigibt()
+    {
+        var v = V("V-000001", new(2027, 3, 1), null, "B", "STK", 1m, (0, 72.90m));
+        string Hinweis(Preisartikel a) => Assert.Single(Preisfindung.Finde(new(Maerz, new(4, "STK"), a), [Standard, Kundenblatt, v]).Hinweise, h => h.Art == Preishinweisart.VereinbarungGiltNicht).Text;
+        Assert.Equal("Vereinbarung V-000001 aus Angebot 2000001/2 gilt für Index B. Index B ist noch nicht freigegeben. Die Arbeitsvorbereitung muss ihn freigeben, dann gilt der vereinbarte Preis.", Hinweis(Artikel() with { InArbeit = ["B"] }));
+        Assert.EndsWith("gilt für Index B, gefragt ist Index A. Index B ist noch nicht freigegeben. Die Arbeitsvorbereitung muss ihn freigeben, dann gilt der vereinbarte Preis.", Hinweis(Artikel("A") with { InArbeit = ["B"] }), StringComparison.Ordinal);
+        Assert.EndsWith("gilt für Index B, gefragt ist der Artikel ohne Index.", Hinweis(Artikel() with { InArbeit = ["C"] }), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("B", "B", true)]
     [InlineData("B", "C", false)]

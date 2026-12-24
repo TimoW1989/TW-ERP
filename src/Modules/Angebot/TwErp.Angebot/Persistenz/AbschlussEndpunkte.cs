@@ -28,6 +28,7 @@ internal static class AbschlussEndpunkte
         g.MapPost("/annahme/pruefen", Pruefen).Berechtigung(AngebotBerechtigungen.Abschliessen);
         g.MapPost("/annahme", Annehmen).Berechtigung(AngebotBerechtigungen.Abschliessen);
         g.MapPost("/absage", Absagen).Berechtigung(AngebotBerechtigungen.Abschliessen);
+        g.MapPost("/absage/zuruecknehmen", Zuruecknehmen).Berechtigung(AngebotBerechtigungen.Abschliessen);
         g.MapPost("/oeffnen", Oeffnen).Berechtigung(AngebotBerechtigungen.Abschliessen);
         g.MapGet("/vereinbarung", Vereinbarungsvorschlag).Berechtigung(AngebotBerechtigungen.Abschliessen);
         g.MapPost("/vereinbarung", Festschreiben).Berechtigung(AngebotBerechtigungen.Abschliessen);
@@ -84,8 +85,8 @@ internal static class AbschlussEndpunkte
     }
 
     /// <summary>Warnungen vor der Annahme, damit sie im Dialog stehen, bevor jemand bestätigt.</summary>
-    private static async Task<IResult> Vorbereiten(Guid id, AngebotDbContext db, Abschlussdienst dienst, CancellationToken ct) =>
-        await AngebotEndpunkte.LadeAsync(db, id, ct) is not { } a ? Antworten.NichtGefunden(Was, id) : Results.Ok(new { Warnungen = await dienst.WarnungenAsync(a, ct), Sperre = await dienst.SperreAsync(a, ct) });
+    private static async Task<IResult> Vorbereiten(Guid id, DateOnly? bestelldatum, AngebotDbContext db, Abschlussdienst dienst, CancellationToken ct) =>
+        await AngebotEndpunkte.LadeAsync(db, id, ct) is not { } a ? Antworten.NichtGefunden(Was, id) : Results.Ok(await dienst.VorbereitenAsync(a, bestelldatum, ct));
 
     /// <summary>Rechnet die eingegebenen Mengen, ohne etwas zu sichern.</summary>
     private static async Task<IResult> Pruefen(Guid id, Annahmepruefung e, AngebotDbContext db, Abschlussdienst dienst, CancellationToken ct) =>
@@ -146,6 +147,15 @@ internal static class AbschlussEndpunkte
         return await FertigAsync(db, a!, e.Version, dienst, a!.Status == Angebotsstatus.Abgesagt ? abschluss : null, ct);
     }
 
+    /// <summary>Irrtum bei einer Teilabsage: Diese Position ist wieder offen, die übrigen Absagen bleiben.</summary>
+    private static async Task<IResult> Zuruecknehmen(Guid id, RuecknahmeEingabe e, AngebotDbContext db, Angebotsdienst dienst, Abschlussdienst abschluss, CancellationToken ct)
+    {
+        var a = await AngebotEndpunkte.LadeAsync(db, id, ct);
+        return NichtOffen(a, id, e.Version, "hat keine einzelne Absage") is { } problem ? problem
+            : e.Position is not { } nummer || !abschluss.Zuruecknehmen(a!, nummer) ? Antworten.Ungueltig(Was, "position", "Diese Position ist nicht abgesagt.")
+            : await FertigAsync(db, a!, e.Version, dienst, null, ct);
+    }
+
     /// <summary>Irrtum bei Annahme oder Absage: wieder offen, mit Grund im Protokoll.</summary>
     private static async Task<IResult> Oeffnen(Guid id, Versionseingabe e, AngebotDbContext db, Angebotsdienst dienst, Abschlussdienst abschluss, CancellationToken ct)
     {
@@ -172,7 +182,7 @@ internal static class AbschlussEndpunkte
         {
             return Antworten.InVerwendung(Was, "Der Kunde hat schon eine neuere Version. Dort weiterarbeiten.", "lässt sich nicht wieder öffnen");
         }
-        abschluss.Oeffnen(a, grund, neuere.Exists(s => s != Angebotsstatus.Freigegeben));
+        await abschluss.OeffnenAsync(a, grund, neuere.Exists(s => s != Angebotsstatus.Freigegeben), ct);
         return await FertigAsync(db, a, e.Version, dienst, abschluss, ct);
     }
 

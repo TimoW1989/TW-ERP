@@ -13,7 +13,7 @@ import { vereinbarungenUrl, type Vereinbarung } from '../lib/preispflege'
 import { hrefFor, type Route } from '../lib/router'
 import { meldeNachWechsel } from '../lib/seitenmeldung'
 
-const STAENDE = (['Gueltig', 'Kuenftig', 'Abgelaufen', 'Zurueckgezogen'] as Listenstand[]).map((s) => ({ wert: s, text: STAND[s].text }))
+const STAENDE = (['Gueltig', 'Kuenftig', 'Abgelaufen', 'Abgeloest', 'Zurueckgezogen'] as Listenstand[]).map((s) => ({ wert: s, text: STAND[s].text }))
 
 /** Vereinbarte Preise finden und von Hand anlegen (VK19). Aus einem Angebot entstehen sie dort. */
 export function VereinbarungenPage({ onOpen }: { onOpen: (r: Route) => void }) {
@@ -71,7 +71,7 @@ export function VereinbarungenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                     <td><Staffeltabelle staffel={v.stufen} basis={v.einheit} preismenge={v.preismenge} waehrung={v.waehrung} /></td>
                     <td>{formatDate(v.gueltigAb)}</td>
                     <td>{v.gueltigBis ? formatDate(v.gueltigBis) : 'offen'}</td>
-                    <td className="tw-nowrap"><StatusBadge tone={STAND[v.stand].tone}>{STAND[v.stand].text}</StatusBadge></td>
+                    <td className="tw-nowrap"><StatusBadge tone={STAND[v.stand].tone}>{STAND[v.stand].text}</StatusBadge>{v.abgeloestDurch ? <span className="tw-caption tw-va-offenwert">durch {v.abgeloestDurch}</span> : null}</td>
                     <td className="tw-cell-wrap">{v.beleg}</td>
                   </tr>
                 ))}

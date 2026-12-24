@@ -4,7 +4,7 @@ import { einsatzpreisEingabe, einsatzpreiseUrl, einsatzpreisFormular, materialte
 const FORMEN = [{ form: 'Platte', bezeichnung: 'Platte' }, { form: 'StangeRund', bezeichnung: 'Rundstange' }]
 const z: Einsatzpreis = {
   id: 'a', material: 'PE1000, Platte, 15 bis 25 mm', bezeichnung: 'PE-UHMW', artikel: null, werkstoff: 'PE1000', sorte: null, form: 'Platte', dickeVon: 15, dickeBis: 25, einheit: 'M2', preismenge: 1, preis: 186.5,
-  gueltigAb: '2026-12-01', gueltigBis: '2027-03-31', stand: 'Gueltig', bemerkung: 'Rahmen', ausUebernahme: false, geaendertVon: 'x', geaendertAm: '2026-12-01T08:00:00Z', version: 3,
+  gueltigAb: '2026-12-01', gueltigBis: '2027-03-31', giltBis: '2027-03-31', stand: 'Gueltig', bemerkung: 'Rahmen', ausUebernahme: false, geaendertVon: 'x', geaendertAm: '2026-12-01T08:00:00Z', version: 3,
 }
 const heute = new Date(2026, 11, 23)
 

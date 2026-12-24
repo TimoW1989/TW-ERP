@@ -315,8 +315,24 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
     /// <summary>Listenpreise zum Angebotsdatum neu holen, Zuschläge dazu.</summary>
     public async Task PreiseNeuAsync(AngebotEintrag a, CancellationToken ct)
     {
+        foreach (var (p, index) in await NeuFreigegebenAsync(a, ct))
+        {
+            p.ArtikelIndex = index;
+        }
         await preise.AlleHolenAsync(a, ct);
         await RechnenAsync(a, ct);
+    }
+
+    /// <summary>Lagerartikel, die ohne Index ins Angebot kamen, weil noch keiner freigegeben war, und jetzt einen haben.</summary>
+    private async Task<List<(PositionEintrag Position, string Index)>> NeuFreigegebenAsync(AngebotEintrag a, CancellationToken ct)
+    {
+        var ohne = a.Geordnet.Where(p => p is { Art: Angebotspositionsart.Artikel, Artikel: not null, ArtikelIndex: null }).ToList();
+        if (ohne.Count == 0 || dienste.GetService<IArtikelAuskunft>() is not { } stamm)
+        {
+            return [];
+        }
+        var jetzt = (await stamm.LesenAsync([.. ohne.Select(p => p.Artikel!).Distinct()], ct)).ToDictionary(x => x.Nummer, x => x.AktuellerIndex, StringComparer.Ordinal);
+        return [.. ohne.Select(p => (p, jetzt.GetValueOrDefault(p.Artikel!))).Where(x => x.Item2 is not null).Select(x => (x.p, x.Item2!))];
     }
 
     // ---- Texte ----
@@ -912,7 +928,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             a.Anfragedatum, a.BetreuerTelefon, a.BetreuerEMail, a.Netto - a.Zuschlagsliste.Sum(z => z.Betrag ?? 0m),
             [.. zuschlaege.Select(z => new Zuschlagausgabe(z.Ort, z.Text, z.Betrag, z.Position))], a.Zuschlagsliste.Any(z => z is { Mindermenge: true, Betrag: not null }) && !mindestwert,
             Angebotsregeln.Offen(a.Status) && Angebotsregeln.Abgelaufen(a.GueltigBis, Heute()), a.Status == Angebotsstatus.Versendet ? a.NachfassenAm : null,
-            [.. await db.Nachfassungen.AsNoTracking().Where(n => n.AngebotId == a.Id).OrderByDescending(n => n.Zeit).Select(n => new NachfassungAusgabe(n.Zeit, n.Von, n.Text)).ToListAsync(ct)], await AbschlussAsync(a, positionen, ct));
+            [.. await db.Nachfassungen.AsNoTracking().Where(n => n.AngebotId == a.Id).OrderByDescending(n => n.Zeit).Select(n => new NachfassungAusgabe(n.Zeit, n.Von, n.Text)).ToListAsync(ct)], await AbschlussAsync(a, positionen, ct), a.OffenerWert());
     }
 
     private static Positionsabschluss? Antwort(PositionEintrag p, IReadOnlyList<MengenzeileEintrag> zeilen)
@@ -1057,6 +1073,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         {
             l.Add(new(Hinweisart.Warnung, "Zuschläge oder Mindestauftragswert haben sich seit dem letzten Sichern geändert; die Summe zeigt noch den alten Stand.", PreiseNeu: true));
         }
+        l.AddRange((await NeuFreigegebenAsync(a, ct)).Select(x => new Hinweis(Hinweisart.Warnung, $"Position {x.Position.Nummer}: Index {x.Index} ist jetzt freigegeben; „Preise neu holen“ übernimmt ihn.", PreiseNeu: true)));
         foreach (var p in a.Geordnet.Where(Angebotspreise.HatListenpreis))
         {
             foreach (var z in a.Zeilen(p))

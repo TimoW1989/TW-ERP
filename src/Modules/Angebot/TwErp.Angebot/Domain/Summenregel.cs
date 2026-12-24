@@ -47,6 +47,22 @@ public static class Summenregel
         return haupt + ohneHaupt + frei.Where(p => p.Zaehlweise == Zaehlweise.Optional).Sum(Mit) + zuschlaege;
     }
 
+    /// <summary>
+    /// Was nach einer Teilabsage noch zu bestellen ist, ohne Zuschläge; ohne Absage ist es der Angebotswert. Einmalkosten gehen mit ihrem Teil. Für eine abgesagte Hauptposition zählt die teuerste Alternative,
+    /// die der Kunde noch nehmen kann.
+    /// </summary>
+    public static decimal OffenerWert(IReadOnlyList<Wertgruppe> positionen, IReadOnlySet<Guid> abgesagt)
+    {
+        ArgumentNullException.ThrowIfNull(positionen);
+        ArgumentNullException.ThrowIfNull(abgesagt);
+        var teile = positionen.Where(p => !p.Einmalkosten).Select(p => p.Id).ToHashSet();
+        bool Folgt(Wertgruppe p) => p is { Einmalkosten: true, Bezug: { } b } && teile.Contains(b);
+        var offen = positionen.Where(p => !abgesagt.Contains(p.Id)).ToList();
+        decimal Mit(Wertgruppe p) => p.Wert + offen.Where(e => Folgt(e) && e.Bezug == p.Id).Sum(e => e.Wert);
+        return positionen.Where(p => p.Zaehlweise == Zaehlweise.Normal && !Folgt(p))
+            .Sum(p => !abgesagt.Contains(p.Id) ? Mit(p) : offen.Where(a => a.Zaehlweise == Zaehlweise.Alternative && a.Bezug == p.Id).Select(Mit).DefaultIfEmpty(0m).Max());
+    }
+
     /// <param name="steuersatz">In %; null = nur Nettopreise.</param>
     /// <param name="zuschlaege">Summe der Zuschlagszeilen; zählt nur, wenn es eine Summe gibt.</param>
     public static Angebotssumme Berechne(IEnumerable<Wertposition> positionen, decimal? steuersatz = null, decimal zuschlaege = 0m)

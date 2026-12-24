@@ -51,6 +51,8 @@ export interface AngebotZeile {
   freigabe: Freigabestatus
   letzteNotiz: string | null
   letzteNotizAm: string | null
+  /** Nach einer Teilabsage: was noch zu bestellen ist, ohne Zuschläge; sonst null. */
+  offenerWert: number | null
 }
 export type Freigabestatus = 'Keine' | 'Angefordert' | 'Erteilt' | 'Abgelehnt'
 export interface Freigabestand {
@@ -268,6 +270,8 @@ export interface Angebot {
   nachfassenAm: string | null
   nachfassungen: { zeit: string; von: string; text: string }[]
   abschluss: Abschluss | null
+  /** Nach einer Teilabsage: was noch zu bestellen ist, ohne Zuschläge; sonst null. Die Summe bleibt, wie sie im Beleg steht. */
+  offenerWert: number | null
   hinweise: Angebotshinweis[]
   beleg: { dokument: string; version: number; pruefsumme: string | null; demobeleg: boolean } | null
   belegfaehig: boolean
@@ -314,12 +318,14 @@ export const fordereFreigabe = (a: Satz, bitte: string) => aktion(a, 'freigabe/a
 export const entscheideFreigabe = (a: Satz, freigeben: boolean, grund: string | null) => aktion(a, 'freigabe/entscheiden', { freigeben, grund })
 export const meldeNachgefasst = (a: Satz, text: string, wieder: string | null) => aktion(a, 'nachfassen', { text, wieder })
 export const getAbsagegruende = (signal?: AbortSignal) => get<Absagegrund[]>('/api/angebot/absagegruende', signal)
-/** `sperre`: warum es gar nicht geht, z. B. weil eine andere Version bestellt ist. */
-export const getAnnahmewarnungen = (a: Satz, signal?: AbortSignal) => get<{ warnungen: Annahmewarnung[]; sperre?: string | null }>(`${A}/${a.id}/annahme`, signal)
+/** `sperre`: warum es gar nicht geht, z. B. weil eine andere Version bestellt ist. `hinweise` brauchen weder Haken noch Grund. */
+export const getAnnahmewarnungen = (a: Satz, bestelldatum: string, signal?: AbortSignal) => get<{ warnungen: Annahmewarnung[]; hinweise?: string[]; sperre?: string | null }>(`${A}/${a.id}/annahme?bestelldatum=${bestelldatum}`, signal)
 export const pruefeAnnahme = (a: Satz, positionen: Annahme['positionen'], signal?: AbortSignal) => anfrage<Annahmevorschau>('POST', `${A}/${a.id}/annahme/pruefen`, { positionen }, signal)
 export const nimmAn = (a: Satz, e: Annahme) => aktion(a, 'annahme', e)
 /** `positionen` null = das ganze Angebot. */
 export const sagAb = (a: Satz, grund: string, text: string, positionen: readonly number[] | null) => aktion(a, 'absage', { grund: grund || null, text, positionen })
+/** Eine einzelne Absage war ein Irrtum; das Angebot muss noch offen sein. */
+export const nimmAbsageZurueck = (a: Satz, position: number) => aktion(a, 'absage/zuruecknehmen', { position })
 export const oeffneWieder = (a: Satz, grund: string) => aktion(a, 'oeffnen', { grund })
 export const getVereinbarungsvorschlag = (a: Satz, signal?: AbortSignal) => get<Vereinbarungsvorschlag>(`${A}/${a.id}/vereinbarung`, signal)
 export const legeVereinbarungenAn = (a: Satz, positionen: readonly number[], gueltigBis: string | null, verdraengt: readonly string[]) => anfrage<Vereinbarungsvorschlag>('POST', `${A}/${a.id}/vereinbarung`, { positionen, gueltigBis, verdraengt })

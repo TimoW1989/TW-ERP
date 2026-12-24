@@ -61,6 +61,14 @@ describe('Angebotspositionen', () => {
     expect(screen.queryByRole('button', { name: /30000039/ })).toBeNull()
   })
 
+  it('kennzeichnet eine abgesagte Position', () => {
+    const von = { ...stand, positionen: stand.positionen.map((p) => ({ ...p, antwort: { antwort: 'Abgesagt' } })) } as unknown as Angebot
+    const { rerender } = render(<Rahmen von={von} start={von} nurLesen />)
+    expect(screen.getByText('abgesagt')).toBeTruthy()
+    rerender(<Rahmen nurLesen />)
+    expect(screen.queryByText('abgesagt')).toBeNull()
+  })
+
   it('trennt Nachlass und Preis von Hand: das eine löscht das andere', () => {
     let letzte: PositionFormular[] = []
     render(<Rahmen sieh={(p) => { letzte = p }} />)

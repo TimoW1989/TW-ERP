@@ -3,8 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { angebot } from '../../lib/angebot.test'
 import type { Angebot, Freigabestand, Mengenzeile } from '../../lib/angebot'
-import { Freigabehinweis } from './Abschlusskarten'
-import { Annahmedialog, Vereinbarungsdialog } from './Abschlussdialoge'
+import { Antwortkarte, Freigabehinweis, Nachfasskarte, OffenerWert } from './Abschlusskarten'
+import { Absagedialog, Annahmedialog, Nachfassdialog, Vereinbarungsdialog } from './Abschlussdialoge'
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true }
@@ -25,7 +25,7 @@ function server(warnungen: object[] = [], vorschau: object = { positionen: [], w
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
     if (url.endsWith('/annahme/pruefen')) return Promise.resolve(new Response(JSON.stringify(vorschau), { status: 200, headers: { 'Content-Type': 'application/json' } }))
     if (init?.method === 'POST') gesendet.push(JSON.parse(String(init.body)))
-    const antwort = url.endsWith('/absagegruende') ? [{ schluessel: 'Preis', text: 'Preis', textPflicht: false }] : url.endsWith('/annahme') && init?.method !== 'POST' ? { warnungen } : offen()
+    const antwort = url.endsWith('/absagegruende') ? [{ schluessel: 'Preis', text: 'Preis', textPflicht: false }] : url.includes('/annahme') && init?.method !== 'POST' ? { warnungen } : offen()
     return Promise.resolve(new Response(JSON.stringify(antwort), { status: 200, headers: { 'Content-Type': 'application/json' } }))
   }))
   return gesendet
@@ -105,7 +105,7 @@ describe('Annahmedialog, was bestellt wird', () => {
 describe('Annahmedialog, was dagegen spricht', () => {
   const json = (inhalt: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(inhalt), { status, headers: { 'Content-Type': 'application/json' } }))
   it('sperrt das Bestellen, wenn schon eine andere Version bestellt ist, und nennt den Ausweg', async () => {
-    vi.stubGlobal('fetch', vi.fn((url: string) => json(url.endsWith('/annahme') ? { warnungen: [], sperre: 'Version 1 ist schon bestellt. Dort die Bestellung wieder öffnen.' } : [])))
+    vi.stubGlobal('fetch', vi.fn((url: string) => json(url.includes('/annahme') ? { warnungen: [], sperre: 'Version 1 ist schon bestellt. Dort die Bestellung wieder öffnen.' } : [])))
     render(<Annahmedialog a={offen()} onAbbruch={() => undefined} onFertig={() => undefined} />)
     expect(await screen.findByText(/Dort die Bestellung wieder öffnen/)).toBeTruthy()
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Bestellt' }).disabled).toBe(true)
@@ -115,7 +115,7 @@ describe('Annahmedialog, was dagegen spricht', () => {
     const gesendet: { geseheneWarnungen: string[]; entscheidung: string | null }[] = []
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
       if (url.endsWith('/pruefen')) return json({ positionen: [], wert: 0, zuschlaege: [], mindermenge: null, warnungen: [], fehler: {} })
-      if (init?.method !== 'POST') return json(url.endsWith('/annahme') ? { warnungen: [], sperre: null } : [])
+      if (init?.method !== 'POST') return json(url.includes('/annahme') ? { warnungen: [], sperre: null } : [])
       const e = JSON.parse(String(init.body)) as (typeof gesendet)[number]
       gesendet.push(e)
       return e.geseheneWarnungen.includes(doppelt.schluessel) ? json(offen()) : json({ detail: 'Bitte die Hinweise prüfen und bestätigen.', errors: { entscheidung: ['Bitte die Hinweise prüfen und bestätigen.'] }, warnungen: [doppelt] }, 400)
@@ -136,6 +136,102 @@ describe('Annahmedialog, was dagegen spricht', () => {
     render(<Annahmedialog a={offen()} onAbbruch={() => undefined} onFertig={() => undefined} />)
     fireEvent.change(screen.getByLabelText(/^Menge, Position 30/), { target: { value: '1,25' } })
     expect(await screen.findByText('Nur ganze Zahlen.')).toBeTruthy()
+  })
+})
+
+describe('Annahmedialog, Bestelldatum und Häkchen', () => {
+  const fehler = { errors: { entscheidung: ['Bitte prüfen und bestätigen.'] }, warnungen: [] }
+  /** Bis zum Ablauf bestellt: nur ein Hinweis; später: Warnung. */
+  function nachDatum() {
+    const gefragt: string[] = []
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      const json = (x: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(x), { status, headers: { 'Content-Type': 'application/json' } }))
+      if (url.endsWith('/annahme/pruefen')) return json({ positionen: [], wert: 0, zuschlaege: [], mindermenge: null, warnungen: [] })
+      if (init?.method === 'POST') return json({ title: 'Prüfen', ...fehler }, 400)
+      const tag = /bestelldatum=([\d-]+)/.exec(url)?.[1] ?? ''
+      gefragt.push(tag)
+      return json(tag === '2026-12-01' ? { warnungen: [], hinweise: ['Die Bestellung kam innerhalb der Frist.'] } : { warnungen: [{ schluessel: 'abgelaufen', text: 'Das Angebot galt nur bis 05.12.2026.', position: null }], hinweise: [] })
+    }))
+    return gefragt
+  }
+  it('fragt mit dem Bestelldatum: innerhalb der Frist bestellt braucht keinen Grund, nur einen Hinweis', async () => {
+    const gefragt = nachDatum()
+    render(<Annahmedialog a={offen()} onAbbruch={() => undefined} onFertig={() => undefined} />)
+    expect(await screen.findByLabelText(/Warum trotzdem/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText(/^Bestellt am/), { target: { value: '2026-12-01' } })
+    expect(await screen.findByText(/innerhalb der Frist/)).toBeTruthy()
+    expect(screen.queryByLabelText(/Warum trotzdem/)).toBeNull()
+    expect(gefragt.at(-1)).toBe('2026-12-01')
+    const anzahl = gefragt.length
+    fireEvent.change(screen.getByLabelText(/^Bestellt am/), { target: { value: '' } })
+    expect(gefragt).toHaveLength(anzahl)
+  })
+  it('meldet das fehlende Häkchen am Häkchen, auch wenn der Grund schon dasteht', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      const json = (x: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(x), { status, headers: { 'Content-Type': 'application/json' } }))
+      const warnungen = [{ schluessel: 'abgelaufen', text: 'Das Angebot galt nur bis gestern.', position: null }, { schluessel: 'doppelt', text: 'Bestellnummer gibt es schon.', position: null, nurBestaetigen: true }]
+      if (url.endsWith('/annahme/pruefen')) return json({ positionen: [], wert: 0, zuschlaege: [], mindermenge: null, warnungen: [] })
+      return init?.method === 'POST' ? json({ title: 'Prüfen', errors: { entscheidung: ['Bitte prüfen und bestätigen.'] }, warnungen }, 400) : json({ warnungen })
+    }))
+    render(<main><Annahmedialog a={offen()} onAbbruch={() => undefined} onFertig={() => undefined} /></main>)
+    fireEvent.change(await screen.findByLabelText(/Warum trotzdem/), { target: { value: 'Kulanz' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Bestellt' }))
+    const haken = screen.getByLabelText(/Geprüft, trotzdem bestellen/)
+    await waitFor(() => expect(haken.getAttribute('aria-invalid')).toBe('true'))
+    expect(document.getElementById(haken.getAttribute('aria-describedby') ?? '')?.textContent).toContain('Bitte hier bestätigen')
+    expect(screen.getByLabelText(/Warum trotzdem/).getAttribute('aria-invalid')).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(haken))
+    fireEvent.click(haken)
+    expect(haken.getAttribute('aria-invalid')).toBeNull()
+  })
+  it('zeigt Einmalkosten im Bestellwert als eigene Zeile', async () => {
+    const a = offen()
+    const p = a.positionen[0]
+    if (!p) throw new Error('Position fehlt')
+    const satz = { ...a, positionen: [{ ...p, mengen: [zeile(50, 18.32)] }, { ...p, id: 'w', nummer: 40, bezeichnung: 'Werkzeug', art: 'Einmalkosten' as const, bezug: p.id, mengen: [zeile(1, 198)] }] }
+    server([], { positionen: [{ position: 10, menge: 50, einheitText: 'Stk', preis: 18.32, preiseinheit: 1, wert: 916, hinweis: null }, { position: 40, menge: 1, einheitText: 'Stk', preis: 198, preiseinheit: 1, wert: 198, hinweis: null }], wert: 1114, zuschlaege: [], mindermenge: null, warnungen: [] })
+    render(<Annahmedialog a={satz} onAbbruch={() => undefined} onFertig={() => undefined} />)
+    expect(await screen.findByText(/Bestellwert/)).toBeTruthy()
+    const text = document.body.textContent?.replace(/\u00a0/g, ' ') ?? ''
+    expect(text).toContain('40 Werkzeug')
+    // 916,00 + 198,00 = 1.114,00
+    expect(text).toContain('Einmalkosten zu Position 10: 1 Stk zu 198,00 € = 198,00 €')
+    expect(screen.queryByRole('checkbox', { name: /Werkzeug/ })).toBeNull()
+  })
+})
+
+describe('Absage und Nachfassen', () => {
+  const abgesagt = (): Angebot => { const a = offen(); return { ...a, offenerWert: 40, positionen: a.positionen.map((p) => (p.nummer === 10 ? { ...p, antwort: { antwort: 'Abgesagt', menge: null, preis: null, preiseinheit: null, wert: null, grund: 'Preis', text: null } } : p)) } }
+  it('nennt im Absagedialog das Maß, weil alle Zuschnitte gleich heißen', () => {
+    server()
+    const a = offen()
+    render(<Absagedialog a={{ ...a, positionen: a.positionen.map((p, i) => ({ ...p, art: 'Zuschnitt', bezeichnung: 'Zuschnitt aus Platte', werkstoff: 'PE1000', sorte: null, farbe: null, laengeMm: 100 * (i + 1), breiteMm: 50, staerkeMm: 20, ausgangsdickeMm: null })) }} onAbbruch={() => undefined} onFertig={() => undefined} />)
+    expect(screen.getByLabelText(/^20 Zuschnitt aus Platte.*200 × 50 × 20 mm, PE1000/)).toBeTruthy()
+  })
+  it('trennt in der Summe, was im Beleg steht, von dem, was noch offen ist', () => {
+    const { rerender } = render(<OffenerWert a={abgesagt()} />)
+    expect(document.body.textContent?.replace(/\u00a0/g, ' ')).toBe('Angebotssumme, wie ausgegebenNoch offen 40,00 € ohne die abgesagte Position 10 und ohne Zuschläge')
+    rerender(<OffenerWert a={{ ...abgesagt(), offenerWert: null }} />)
+    expect(document.body.textContent).toBe('')
+  })
+  it('hebt eine einzelne Absage direkt auf, solange das Angebot offen ist', () => {
+    const zurueck = vi.fn()
+    const { rerender } = render(<Antwortkarte a={abgesagt()} onZuruecknehmen={zurueck} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Absage zu Position 10 zurücknehmen' }))
+    expect(zurueck).toHaveBeenCalledWith(10)
+    rerender(<Antwortkarte a={abgesagt()} />)
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+  it('warnt, wenn der nächste Termin nach dem Ablauf liegt', () => {
+    const a = { ...offen(), gueltigBis: '2027-02-10', nachfassenAm: '2027-02-11' }
+    const { rerender } = render(<Nachfasskarte a={a} />)
+    expect(document.body.textContent).toContain('erst nach dem Ablauf am 10.02.2027')
+    rerender(<Nachfasskarte a={{ ...a, nachfassenAm: '2027-02-10' }} />)
+    expect(document.body.textContent).not.toContain('nach dem Ablauf')
+    cleanup()
+    render(<Nachfassdialog a={a} onAbbruch={() => undefined} onFertig={() => undefined} />)
+    fireEvent.change(screen.getByLabelText(/Wieder nachfassen am/), { target: { value: '2027-02-11' } })
+    expect(document.body.textContent).toContain('erst nach dem Ablauf am 10.02.2027')
   })
 })
 

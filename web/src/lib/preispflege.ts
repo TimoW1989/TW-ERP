@@ -27,6 +27,8 @@ export interface Vereinbarung {
   gueltigAb: string
   gueltigBis: string | null
   stand: Listenstand
+  /** Nach dieser neueren zahlt der Kunde heute. */
+  abgeloestDurch: string | null
   beleg: string
   objekt: Objektbezug | null
   /** z. B. „VA23 2000001“; null, wenn das Modul den Beleg nicht auflöst. */

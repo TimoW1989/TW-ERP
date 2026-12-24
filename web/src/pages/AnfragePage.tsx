@@ -146,6 +146,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   const offen = mappe === null || mappe.status === 'Offen'
   // Solange eine vorhandene Anfrage lädt, ist nichts eingebbar: Es ginge mit dem Laden verloren.
   const bearbeitbar = pflegen && offen && (nummer === null || mappe !== null)
+  const [ohneZeichnung, setOhneZeichnung] = useState(false)
   const einzelnOffen = Object.values(einzeln).some((w) => w.trim())
   const ungesichert = geaendert || vorschau !== null || dateien.length > 0 || lauf.dateien.length > 0 || einzelnOffen
   const freigeben = useUngesichert(ungesichert && bearbeitbar, nummer)
@@ -355,6 +356,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   /** Zeilen aus Einzelerfassung oder Dateinamen zu einer schon offenen Vorschau dazulegen. */
   const ergaenze = (neu: Positionszeile[]) => setVorschau((v) => ({ text: v?.text ?? '', tabelle: v?.tabelle ?? null, zeilen: [...(v?.zeilen ?? []), ...vorschauzeilen(neu)] }))
   const nimmEinzeln = () => {
+    setOhneZeichnung(!einzeln.zeichnungsnummer.trim())
     if (!einzeln.zeichnungsnummer.trim()) { document.getElementById('an-einzeln-zeichnungsnummer')?.focus(); return }
     ergaenze([einzeln])
     setEinzeln(LEERE_ZEILE)
@@ -555,7 +557,8 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   const feldEinzeln = (feld: keyof typeof LEERE_ZEILE, label: string, max: number, mono = false) => (
     <div className="tw-field">
       <label className="tw-label" htmlFor={`an-einzeln-${feld}`}>{label}</label>
-      <div className="tw-control"><input id={`an-einzeln-${feld}`} className={`tw-input${mono ? ' tw-mono' : ''}`} maxLength={max} autoComplete="off" value={einzeln[feld]} onChange={(e) => setEinzeln((alt) => ({ ...alt, [feld]: e.target.value }))} /></div>
+      <div className="tw-control"><input id={`an-einzeln-${feld}`} className={`tw-input${mono ? ' tw-mono' : ''}`} maxLength={max} autoComplete="off" value={einzeln[feld]} {...(feld === 'zeichnungsnummer' && ohneZeichnung ? { 'aria-invalid': true, 'aria-describedby': 'an-einzeln-fehlt' } : {})}
+        onChange={(e) => { setEinzeln((alt) => ({ ...alt, [feld]: e.target.value })); if (feld === 'zeichnungsnummer') setOhneZeichnung(false) }} /></div>
     </div>
   )
 
@@ -673,6 +676,8 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
                   {feldEinzeln('bezeichnung', 'Bezeichnung', 200)}
                   {feldEinzeln('werkstoff', 'Werkstoff', 200)}
                   <button type="button" className="tw-btn" onClick={nimmEinzeln}>Zur Vorschau <span className="tw-btn-key" aria-hidden="true">Enter</span></button>
+                  {ohneZeichnung ? <p id="an-einzeln-fehlt" className="tw-msg tw-msg-error" role="alert">Die Zeichnungsnummer fehlt; ohne sie kommt die Zeile nicht in die Vorschau.</p> : null}
+                  <p className="tw-msg">Zuschnitte ohne Zeichnung gehören ins Angebot: <a className="tw-link" href={hrefFor({ page: 'angebot-anlegen' })}>VA21</a></p>
                 </div>
                 {ablegen ? <Dateiannahme id="an-dateien" stamm={annahmestamm} laeuft={dateilauf} onDateien={nimmDateien} ueberall hinweis="Zeichnungen, STEP, Mails oder CSV auf die Seite ziehen; Zeichnungen werden ausgelesen" /> : null}
               </div>

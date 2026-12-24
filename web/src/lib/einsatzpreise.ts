@@ -22,6 +22,8 @@ export interface Einsatzpreis {
   preis: number
   gueltigAb: string
   gueltigBis: string | null
+  /** Letzter Tag, an dem er wirklich gilt: der eingetragene oder der Tag vor dem nächsten Preis. */
+  giltBis: string | null
   stand: Listenstand
   bemerkung: string | null
   ausUebernahme: boolean

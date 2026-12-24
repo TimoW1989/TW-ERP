@@ -308,6 +308,10 @@ public class BelegangabenTests
     {
         var a = Muster("drehteil", Belegzweck.Angebot, position: p => p with { Index = null });
         Assert.Equal("Zeichnung mit Index", Assert.Single(a.Fehlend).Klartext);
+        // Es fehlt keine Angabe, sondern eine Freigabe: kein Sprung in den Artikelstamm, den der Vertrieb nicht ändern darf.
+        var f = Assert.Single(Muster("drehteil", Belegzweck.Angebot, position: p => p with { Index = null }, artikel: x => x with { IndexInArbeit = "B" }).Fehlend);
+        Assert.Equal("Zeichnung mit Index (Index B ist in Arbeit, die Arbeitsvorbereitung muss ihn freigeben)", f.Klartext);
+        Assert.Null(f.Sprungziel);
     }
 
     [Fact]

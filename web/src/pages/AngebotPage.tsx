@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react'
 import { Aenderungen } from '../components/Aenderungen'
 import { Absagedialog, Annahmedialog, Freigabedialog, Nachfassdialog, Vereinbarungsdialog } from '../components/angebot/Abschlussdialoge'
-import { Antwortkarte, Freigabehinweis, Nachfasskarte } from '../components/angebot/Abschlusskarten'
+import { Antwortkarte, Freigabehinweis, Nachfasskarte, OffenerWert } from '../components/angebot/Abschlusskarten'
 import { Angebotspositionen } from '../components/angebot/Angebotspositionen'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
@@ -15,7 +15,7 @@ import { StatusBadge } from '../components/StatusBadge'
 import { Verschnittebene } from '../components/verschnitt/Verschnittebene'
 import {
   abweichungen, angebotsbezug, angebotskennung, ANGEBOTSSTATUS, entscheideFreigabe, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, getAngebot, getAngebotAenderungen, getAngebotsstamm, gibAus, holeAnfrageposition, holeKundendaten, holePreise,
-  holeNeueKalkulation, meldeVersand, neueAngebotsversion, oeffneWieder, rechne, updateAngebot, vereinbar, VERSANDWEG, verwirfAngebot, vorschauUrl, type Angebot, type AngebotFormular, type Angebotsstamm, type Belegsprache, type Feldfehler, type Versandweg,
+  holeNeueKalkulation, meldeVersand, neueAngebotsversion, nimmAbsageZurueck, oeffneWieder, rechne, updateAngebot, vereinbar, VERSANDWEG, verwirfAngebot, vorschauUrl, type Angebot, type AngebotFormular, type Angebotsstamm, type Belegsprache, type Feldfehler, type Versandweg,
 } from '../lib/angebot'
 import { ApiError, fehlertext, type FehlendeAngabe } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
@@ -364,6 +364,7 @@ export function AngebotPage({ nummer, version, nurAnzeigen, absender, onOpen }: 
             <Card title="Summe" id="card-va-summe">
               <div className="tw-va-summe" aria-busy={rechnet || undefined} aria-live="polite">
                 <p className="tw-vk-preis"><strong>{zeige.summe.netto === null ? '–' : `${geldText(zeige.summe.netto, a.waehrung)}`}</strong></p>
+                <OffenerWert a={a} />
                 {zeige.zuschlaege.some((z) => z.ort === 'Summe') ? (
                   <dl className="tw-va-zuschlaege">
                     {zeige.positionssumme === null ? null : <div><dt>Summe der Positionen</dt><dd>{formatNumber(zeige.positionssumme)}</dd></div>}
@@ -380,7 +381,8 @@ export function AngebotPage({ nummer, version, nurAnzeigen, absender, onOpen }: 
               </div>
               <Freigabehinweis a={zeige} ungesichert={geaendert && !nurLesen} />
             </Card>
-            <Antwortkarte a={a} onVereinbaren={bestellt && abschliessen && vereinbar(a) && darf('preise.vereinbarung.aendern') ? () => setDialog('vereinbarung') : undefined} />
+            <Antwortkarte a={a} onVereinbaren={bestellt && abschliessen && vereinbar(a) && darf('preise.vereinbarung.aendern') ? () => setDialog('vereinbarung') : undefined}
+              onZuruecknehmen={beimKunden && abschliessen ? (position) => void fuehreAus('Absage nicht zurückgenommen.', () => `Position ${position} ist wieder offen.`, (x) => nimmAbsageZurueck(x, position)) : undefined} />
             <Nachfasskarte a={a} onNachfassen={beimKunden && abschliessen ? () => setDialog('nachfassen') : undefined} />
             {zeige.hinweise.length > 0 ? (
               <Card title="Vor dem Ausgeben" id="card-va-hinweise">

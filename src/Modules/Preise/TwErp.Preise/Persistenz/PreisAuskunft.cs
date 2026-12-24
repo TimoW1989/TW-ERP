@@ -404,7 +404,7 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
             }
             umrechnung = umrechnung with { Bruecken = [new("KG", kg, 1m), .. umrechnung.Bruecken.Where(b => Einheiten.Finde(b.Einheit)?.Dimension != Dimension.Masse)] };
         }
-        return new(a.Nummer, Listenregeln.Leer(index), a.Werkstoff, a.Sorte, a.Form, a.Farbe, a.Oberflaeche, a.NenndickeMm, umrechnung);
+        return new(a.Nummer, Listenregeln.Leer(index), a.Werkstoff, a.Sorte, a.Form, a.Farbe, a.Oberflaeche, a.NenndickeMm, umrechnung) { InArbeit = [.. (a.Indizes ?? []).Where(i => i.Status == "InArbeit").Select(i => i.Index)] };
     }
 
     private static Preisergebnis Kein(string grund) => new(null, grund, [], []);

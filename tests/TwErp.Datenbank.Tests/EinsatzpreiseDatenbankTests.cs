@@ -312,6 +312,23 @@ public sealed class EinsatzpreiseDatenbankTests(DatenbankFixture db) : IClassFix
         Assert.Empty((await Get(admin, E + "?suche=FREMD")).Zeilen());
     }
 
+    /// <summary>VK16: Folgt ein neuer Preis, endet der alte am Tag davor, auch wenn er unbefristet eingetragen ist.</summary>
+    [DatenbankFact]
+    public async Task Alter_Preis_nennt_seinen_letzten_Tag_wenn_ein_neuer_folgt()
+    {
+        await NeueWeltAsync();
+        using var c = db.Factory.Als(Systemrollen.Kalkulator);
+        var w = await NeuerWerkstoffAsync();
+        await Post(c, E, new { werkstoff = w, preis = 7m }, HttpStatusCode.Created);
+        await Post(c, E, new { werkstoff = w, preis = 8m, gueltigAb = Heute.AddDays(10), gueltigBis = Heute.AddDays(12) }, HttpStatusCode.Created);
+        await Post(c, E, new { werkstoff = w, preis = 9m, gueltigAb = Heute.AddDays(20) }, HttpStatusCode.Created);
+        var zeilen = (await Get(c, $"{E}?suche={w}")).Zeilen().ToDictionary(z => z!["preis"]!.GetValue<decimal>(), z => (T(z, "gueltigBis"), T(z, "giltBis")));
+        string Tag(int n) => Heute.AddDays(n).ToString("yyyy-MM-dd", null);
+        Assert.Equal(("", Tag(9)), zeilen[7m]);
+        Assert.Equal((Tag(12), Tag(12)), zeilen[8m]);
+        Assert.Equal(("", ""), zeilen[9m]);
+    }
+
     /// <summary>Ein auffälliger Preis, den niemand ohne Kostenrecht zu sehen bekommt, auf keinem Weg.</summary>
     [DatenbankFact]
     public async Task Ohne_Kostenrecht_erscheint_der_Preis_nirgends()
