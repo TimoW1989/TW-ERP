@@ -47,6 +47,10 @@ export interface PartnerZeile {
   telefon?: string | null
   rollen: RolleKurz[]
   sperren: Sperrart[]
+  /** Grund der Stammsatzsperre; fehlt ohne Feldrecht Konditionen. */
+  sperrgrund?: string | null
+  /** Die getippte Zahl steht nur in Telefon oder Buchungsnummer. */
+  nurVorschlag?: boolean
   betreuer: string | null
   geaendertAm: string
 }
@@ -219,6 +223,9 @@ export const statusText = (s: Rollenstatus): string => (s === 'Aktiv' ? 'aktiv' 
 /** „Kunde · Lieferant (Angefragt)“: aktiv ist der Regelfall und steht nicht dabei; ein Interessent ist keiner, der „Kunde“ heißen soll. */
 export const rollenText = (rollen: readonly RolleKurz[]): string =>
   rollen.map((r) => (r.status === 'Interessent' ? 'Interessent' : r.status === 'Aktiv' ? r.rolle : `${r.rolle} (angefragt)`)).join(' · ')
+/** „gesperrt: Zahlungsverzug“; der Grund nur mit Feldrecht. null, wenn der Stammsatz nicht gesperrt ist. */
+export const sperrText = (p: { sperren: readonly Sperrart[]; sperrgrund?: string | null }): string | null =>
+  p.sperren.includes('Stammsatzsperre') ? ['gesperrt', p.sperrgrund].filter(Boolean).join(': ') : null
 export const ortText = (p: { plz: string | null; ort: string | null }): string => [p.plz, p.ort].filter(Boolean).join(' ') || '–'
 /** „Musterweg 1, 00001 Musterstadt“; im Ausland mit Länderkürzel vor der PLZ. */
 export const adresszeile = (a: Adresse): string => [a.strasse, a.zusatz, [[a.land === 'DE' ? null : a.land, a.plz].filter(Boolean).join('-'), a.ort].filter(Boolean).join(' ')].filter(Boolean).join(', ')

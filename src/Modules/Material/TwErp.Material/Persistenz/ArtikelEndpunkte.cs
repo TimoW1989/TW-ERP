@@ -190,17 +190,35 @@ internal static class ArtikelEndpunkte
             abfrage = abfrage.Where(a => a.Gesperrt == g);
         }
         var seite = await abfrage.SeiteAsync(alle, anfrage, Sortierung, q => q.Include(a => a.Einheiten).Include(a => a.Indizes), ct,
-            Suchmasse.Lies(anfrage.Suche, werkstoffe.Values.SelectMany(w => new[] { w.Nummer, w.Kurzname, w.Bezeichnung })) is { Leer: false } masse ? q => NachMass(q, masse) : null);
+            NachTreffer(anfrage.Suche, Suchmasse.Lies(anfrage.Suche, werkstoffe.Values.SelectMany(w => new[] { w.Nummer, w.Kurzname, w.Bezeichnung }))));
         return Results.Ok(new Artikelliste(seite.Mit<ArtikelAusgabe>([.. seite.Zeilen.Select(a => Ausgabe(a, werkstoffe))]),
             nummern.Count > 0 ? 0 : await alle.CountAsync(a => a.Gesperrt, ct),
             auswahl == Artikelauswahl.MitVorartikeln ? await abfrage.CountAsync(a => a.Status == nameof(Artikelstatus.Vorartikel), ct) : 0));
     }
 
-    /// <summary>Genaue Dicke (bei Stangen der Durchmesser) zuerst, darin das genaue Format, dann nach Nummer.</summary>
-    private static IOrderedQueryable<ArtikelEintrag> NachMass(IQueryable<ArtikelEintrag> abfrage, Suchmasse masse)
+    /// <summary>
+    /// Reihenfolge der Treffer: die genaue Artikelnummer schlägt alles, dann der Nummernanfang, die genaue Dicke (bei Stangen der Durchmesser), darin das
+    /// genaue Format, dann nach Nummer. Null, wenn die Eingabe weder Nummer noch Maß ist.
+    /// </summary>
+    private static Func<IQueryable<ArtikelEintrag>, IOrderedQueryable<ArtikelEintrag>>? NachTreffer(string? eingabe, Suchmasse masse)
     {
+        var nummer = eingabe?.Trim() ?? "";
+        if (!nummer.Any(char.IsAsciiDigit))
+        {
+            return null;
+        }
+        var anfang = Suchtext.Muster(nummer)[1..];
+        return q => NachMass(q.OrderByDescending(a => a.Nummer == nummer).ThenByDescending(a => EF.Functions.Like(a.Nummer, anfang, "\\")), masse);
+    }
+
+    private static IOrderedQueryable<ArtikelEintrag> NachMass(IOrderedQueryable<ArtikelEintrag> abfrage, Suchmasse masse)
+    {
+        if (masse.Leer)
+        {
+            return abfrage.ThenBy(a => a.Nummer);
+        }
         var dicken = masse.Dicken.ToList();
-        var geordnet = abfrage.OrderByDescending(a => dicken.Contains(a.Endstaerke ?? a.Mass1 ?? 0m));
+        var geordnet = abfrage.ThenByDescending(a => dicken.Contains(a.Endstaerke ?? a.Mass1 ?? 0m));
         foreach (var (laenge, breite) in masse.Formate)
         {
             geordnet = geordnet.ThenByDescending(a => (a.Laenge == laenge && a.Breite == breite) || (a.Laenge == breite && a.Breite == laenge));
@@ -228,7 +246,7 @@ internal static class ArtikelEndpunkte
     internal static Expression<Func<ArtikelEintrag, bool>> Passt(IEnumerable<WerkstoffEintrag> werkstoffe, string wort)
     {
         var treffer = werkstoffe.Where(w => Suchtext.TrifftWoerter([wort], w.Nummer, w.Werkstoffnummer, w.Bezeichnung, w.Kurzname)).Select(w => (Guid?)w.Id).ToList();
-        var eigene = Suchfilter.InSpalte<ArtikelEintrag>(wort, a => a.Suche);
+        var eigene = Suchfilter.MitKennungen<ArtikelEintrag>(wort, a => a.Suche);
         return treffer.Count == 0 ? eigene : eigene.Oder(a => treffer.Contains(a.WerkstoffId));
     }
 

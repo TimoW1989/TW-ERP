@@ -7,6 +7,8 @@ using Microsoft.Extensions.DependencyInjection;
 using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Data.Suche;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Kernel.Tenancy;
+using TwErp.Material.Contracts;
 using TwErp.Testhilfen;
 
 namespace TwErp.Datenbank.Tests;
@@ -125,5 +127,75 @@ public sealed class SucheDatenbankTests(DatenbankFixture db) : IClassFixture<Dat
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(U("/api/material/artikel"), Artikel("K-4", "C45"))).StatusCode);
         var unbekannt = (await Json(await client.PostAsJsonAsync(U("/api/material/artikel"), Artikel("K-5", "C4")))).GetProperty("errors").GetProperty("werkstoff")[0].GetString()!;
         Assert.Contains("Den Werkstoff C4 gibt es für diesen Mandanten nicht. Ähnlich: 1.0503 (C45, Vergütungsstahl)", unbekannt, StringComparison.Ordinal);
+    }
+
+    /// <summary>Welle 11: Bindestriche, Punkte und Leerzeichen in Kennungen sind egal, in Maßen nicht; die genaue Nummer steht zuerst, auch gesperrt.</summary>
+    [DatenbankFact]
+    public async Task Kennungen_mit_anderen_Trennzeichen_und_die_genaue_Nummer_zuerst()
+    {
+        using var client = db.Importeur();
+        async Task Anlegen(string nummer, string bezeichnung)
+        {
+            using var antwort = await client.PostAsJsonAsync(U("/api/material/artikel"), new { nummer, bezeichnung, vorlage = "fertigteil-sonstig", werkstoff = "PE1000", basiseinheit = "STK", lagereinheit = "STK", rezyklat = "Neuware" });
+            Assert.True(antwort.StatusCode == HttpStatusCode.Created, await antwort.Content.ReadAsStringAsync());
+        }
+        await Anlegen("TR-1", "Winkel SG-9118");
+        await Anlegen("TR-2", "Winkel SG.9118");
+        await Anlegen("TR-3", "Winkel SG 9118");
+        await Anlegen("TR-4", "Winkel SG-9119, Maß 2-5");
+        await Anlegen("TR-5", "Buchse zu 99990001");
+        await Anlegen("ZZ-99990001", "Zylinder mit gleicher Endung");
+        await Anlegen("99990001", "Zylinder");
+        foreach (var suche in new[] { "SG9118", "sg-9118", "SG 9118", "SG.9118" })
+        {
+            Assert.Equal(["TR-1", "TR-2", "TR-3"], await Treffer(client, "artikel", suche));
+        }
+        // Ein Punkt in einem Maß ist ein Komma.
+        Assert.DoesNotContain("TR-4", await Treffer(client, "artikel", "2.5"));
+
+        await db.AusfuehrenAsync("update {p}material.artikel set gesperrt = true where nummer = '99990001'; update {p}material.artikel set bezeichnung = 'Aa zu 99990001', nummer = '10-A' where nummer = 'TR-5'");
+        using var antwort = await client.GetAsync(U("/api/material/artikel?suche=99990001"));
+        Assert.Equal([("99990001", true), ("10-A", false), ("ZZ-99990001", false)], (await Json(antwort)).Zeilen().Select(z => (z.GetProperty("nummer").GetString()!, z.GetProperty("gesperrt").GetBoolean())));
+        // Auswahl der Kalkulation: Ein gesperrter Artikel ist dort nicht wählbar, dann aber auch kein anderer an seiner Stelle.
+        await using var scope = db.Factory.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<MandantKontext>().Setze("900");
+        var auskunft = scope.ServiceProvider.GetRequiredService<IArtikelAuskunft>();
+        Assert.Equal(["99990001"], (await auskunft.SucheAsync("99990001", 50)).Select(a => a.Nummer));
+        Assert.Contains("10-A", (await auskunft.SucheAsync("9999000", 50)).Select(a => a.Nummer));
+    }
+
+    /// <summary>Aufwand statt Zeit: Bei 20.000 Artikeln mit ähnlichen Kennungen liest die Suche über den Trigramm-Index nur einen Bruchteil der Tabelle.</summary>
+    [DatenbankFact]
+    public async Task Kennungssuche_liest_bei_zwanzigtausend_Artikeln_ueber_den_Index()
+    {
+        await db.AusfuehrenAsync("""
+            do $$
+            declare spalten text; werte text;
+            begin
+              select string_agg(quote_ident(column_name), ','), string_agg(case column_name when 'id' then 'gen_random_uuid()' when 'nummer' then '''LAST-'' || g'
+                when 'bezeichnung' then '''Halter SG-'' || (100000 + g)' else 'a.' || quote_ident(column_name) end, ',') into spalten, werte
+              from information_schema.columns where table_schema = '{p}material' and table_name = 'artikel' and is_generated = 'NEVER';
+              execute 'insert into {p}material.artikel(' || spalten || ') select ' || werte || ' from generate_series(1, 20000) g, {p}material.artikel a where a.nummer = ''40000001''';
+            end $$;
+            """);
+        await db.AusfuehrenAsync("vacuum analyze {p}material.artikel");
+        try
+        {
+            using var client = db.Client();
+            Assert.Equal(["LAST-15678"], await Treffer(client, "artikel", "SG115678"));
+            // Nur die Suche selbst: Den Bestand („von 20.000“) zählt jede Liste einmal über die ganze Tabelle.
+            async Task<Abfrageplan> Plan(string suche) =>
+                (await Abfragemesser.MessenAsync(db, client, c => Treffer(c, "artikel", suche))).Plaene.Where(p => p.Sql.Contains(".suche", StringComparison.Ordinal)).MaxBy(p => p.Seiten)!;
+            var tabelle = await db.ZaehleAsync("select pg_relation_size('{p}material.artikel') / 8192");
+            foreach (var suche in new[] { "SG-115678", "SG115678" })
+            {
+                var plan = await Plan(suche);
+                Assert.True(plan.Seiten * 2 < tabelle && plan.Plan.Contains("Bitmap Index Scan", StringComparison.Ordinal), $"{suche}: {plan.Seiten} von {tabelle} Seiten\n{plan.Plan}");
+            }
+        }
+        finally
+        {
+            await db.AusfuehrenAsync("delete from {p}material.artikel where nummer like 'LAST-%'");
+        }
     }
 }

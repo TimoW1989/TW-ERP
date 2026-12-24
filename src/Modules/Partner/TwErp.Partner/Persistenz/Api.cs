@@ -32,7 +32,14 @@ internal sealed record RolleKurz(Partnerrolle Rolle, Rollenstatus Status);
 /// <summary>Zeile der Partnerliste.</summary>
 /// <param name="Telefon">Zentrale, sonst der erste aktive Ansprechpartner.</param>
 internal sealed record PartnerZeile(Guid Id, string Nummer, string Name, string? Name2, string Kurzname, string? Plz, string? Ort, string Land, string? Telefon,
-    IReadOnlyList<RolleKurz> Rollen, IReadOnlyList<Sperrart> Sperren, string? Betreuer, DateTimeOffset GeaendertAm);
+    IReadOnlyList<RolleKurz> Rollen, IReadOnlyList<Sperrart> Sperren, string? Betreuer, DateTimeOffset GeaendertAm)
+{
+    /// <summary>Warum der Stammsatz gesperrt ist; null ohne Stammsatzsperre, ohne Feldrecht Konditionen fehlt das Feld.</summary>
+    public string? Sperrgrund { get; init; }
+
+    /// <summary>Die getippte Zahl steht nur in Telefon oder Buchungsnummer: anzeigen, aber nicht ungesehen übernehmen.</summary>
+    public bool NurVorschlag { get; init; }
+}
 
 /// <param name="MindestauftragswertEuro">Eigener Wert des Kunden; null = es gilt der Standard (<see cref="PartnerAusgabe"/>).</param>
 /// <param name="Fehlt">Was für den Status „aktiv“ noch fehlt; leer, wenn die Rolle aktiv ist oder werden kann.</param>

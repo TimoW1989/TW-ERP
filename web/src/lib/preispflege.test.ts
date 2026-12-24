@@ -29,7 +29,7 @@ it('Der Sprung zum Beleg nutzt die Transaktion des Servers, sonst das Angebot, s
 
 it('Einlesen geht erst ohne mehrdeutige Zahlen und mit einer Entscheidung zu Fehlerzeilen', () => {
   const zeile = { dateizeilen: [2], text: 'x', artikel: null, basis: 'KG' as const, preismenge: 1, staffel: [], mindestpreis: null, meldungen: [] }
-  const v: Einlesevorschau = { spalten: [], gemerkt: false, zeilen: [zeile, zeile], mitFehlern: 1, anzahlMehrdeutig: 1, mehrdeutig: [], hinweise: [], fehler: null }
+  const v: Einlesevorschau = { spalten: [], gemerkt: false, zeilen: [zeile, zeile], mitFehlern: 1, dateizeilenMitFehlern: 1, anzahlMehrdeutig: 1, mehrdeutig: [], hinweise: [], fehler: null }
   expect(einlesehindernis(v, true)).toContain('Punkt')
   expect(einlesehindernis({ ...v, anzahlMehrdeutig: 0 }, false)).toContain('Eine Zeile hat Fehler')
   expect(einlesehindernis({ ...v, anzahlMehrdeutig: 0 }, true)).toBeNull()

@@ -171,8 +171,9 @@ internal sealed class PartnerAuskunft(PartnerDbContext db) : IKundenAuskunft, IL
     private async Task<IReadOnlyList<Partnertreffer>> SucheAsync(string text, IReadOnlyList<Partnerrolle> rollen, int max, CancellationToken ct)
     {
         var namen = rollen.Select(r => r.ToString()).ToList();
-        var treffer = await Partnersuche.Filtern(db, PartnerEndpunkte.OhneGesperrte(db, db.Partner.AsNoTracking()), text, kontakte: false, konditionen: false)
-            .Where(p => p.Rollen.Any(r => namen.Contains(r.Rolle))).OrderBy(p => p.Name).ThenBy(p => p.Nummer).Take(Math.Clamp(max, 1, 100)).Include(p => p.Rollen).ToListAsync(ct);
+        var gefunden = Partnersuche.Filtern(db, PartnerEndpunkte.OhneGesperrte(db, db.Partner.AsNoTracking()), text, kontakte: false, konditionen: false)
+            .Where(p => p.Rollen.Any(r => namen.Contains(r.Rolle)));
+        var treffer = await (Partnersuche.NachTreffer(db, text) is { } ordne ? ordne(gefunden) : gefunden.OrderBy(p => p.Name).ThenBy(p => p.Nummer)).Take(Math.Clamp(max, 1, 100)).Include(p => p.Rollen).ToListAsync(ct);
         return [.. treffer.Select(p => new Partnertreffer(p.Nummer, p.Name, p.Plz, p.Ort, p.Rollen.ToDictionary(r => Enum.Parse<Partnerrolle>(r.Rolle), r => Enum.Parse<Rollenstatus>(r.Status))))];
     }
 

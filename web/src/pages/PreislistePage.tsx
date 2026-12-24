@@ -17,6 +17,7 @@ import {
   createPreisliste, deletePreisliste, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, getPreiseinstellung, getPreisliste, getPreislisteAenderungen, gibFrei, istLeer, leereListe, neueVersion, preislistePdf, STAND, updatePreisliste, zieheZurueck,
   type Feldfehler, type Preisbasis, type Preisliste, type PreislisteFormular, type ZeileFormular,
 } from '../lib/preise'
+import { abloesetext, freigabefolgen } from '../lib/preislistenfolgen'
 import { hrefFor, type Route } from '../lib/router'
 import { bestaetige, frageText } from '../lib/rueckfrage'
 import { meldeNachWechsel, schliesseSeitenmeldung } from '../lib/seitenmeldung'
@@ -112,9 +113,13 @@ export function PreislistePage({ nummer, version, nurAnzeigen, onOpen }: { numme
     const x = geaendert ? await sichere() : l
     if (!x) return
     if (x !== l) { setL(x); laden(formularAus(x)) }
-    const vorige = x.versionen.find((v) => v.versionsnummer < x.versionsnummer && (v.stand === 'Gueltig' || v.stand === 'Kuenftig'))
-    const vorbei = x.gueltigBis !== null && x.gueltigBis < isoDate(new Date()) ? 'Der Zeitraum ist schon vorbei: Heute gilt sie nicht. ' : ''
-    if (!(await bestaetige({ titel: `Preisliste ${x.nummer}/${x.versionsnummer} freigeben?`, text: `${vorbei}Sie gilt ab ${formatDate(x.gueltigAb)}${x.gueltigBis ? ` bis ${formatDate(x.gueltigBis)}` : ''}${vorige ? ` und löst dann Version ${vorige.versionsnummer} ab` : ''}. Danach lässt sie sich nicht mehr ändern.`, aktion: 'Freigeben', ton: 'normal' }))) return
+    const heute = isoDate(new Date())
+    const abloesung = abloesetext(x)
+    // Ohne die Einstellung nennt die Rückfrage, wo sie steht.
+    const ablauf = x.kunde === null ? null : await getPreiseinstellung().then((e) => e.abgelaufenesKundenblatt, () => null)
+    const folgen = freigabefolgen(x, ablauf, heute)
+    const vorbei = x.gueltigBis !== null && x.gueltigBis < heute ? 'Der Zeitraum ist schon vorbei: Heute gilt sie nicht. ' : ''
+    if (!(await bestaetige({ titel: `Preisliste ${x.nummer}/${x.versionsnummer} freigeben?`, text: `${vorbei}Sie gilt ab ${formatDate(x.gueltigAb)}${x.gueltigBis ? ` bis ${formatDate(x.gueltigBis)}` : ''}${abloesung ? ` und ${abloesung}` : ''}. Danach lässt sie sich nicht mehr ändern.`, aktion: 'Freigeben', ton: 'normal', ...(folgen.length > 0 ? { liste: { titel: 'Was dann gilt', zeilen: folgen } } : {}) }))) return
     try {
       const frei = await gibFrei(x)
       uebernimm(frei, `Preisliste ${frei.nummer}/${frei.versionsnummer} freigegeben.`, `Gültig ab ${formatDate(frei.gueltigAb)}.`)

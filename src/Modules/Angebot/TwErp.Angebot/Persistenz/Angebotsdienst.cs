@@ -899,13 +899,14 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         var darfPreise = await rechte.HatAsync(PreiseRechte.ListeSehen, ct);
         var mitVorteilen = entwurf && darfPreise && await rechte.HatAsync(AngebotBerechtigungen.Aendern, ct);
         var regeln = entwurf ? await preise.BelegstandAsync(a, mitVorteilen, ct) : null;
+        var gruende = entwurf ? await preise.GruendeAsync(a, ct) : null;
         List<PositionAusgabe> positionen = [];
         foreach (var p in a.Geordnet)
         {
             var zeilen = a.Zeilen(p);
             var neuer = laufend ? await NeuerAsync(p, zeilen, ct) : null;
             positionen.Add(new(p.Id, p.Nummer, p.Art, p.Anfrageposition, p.Artikel, p.ArtikelIndex, p.Zeichnungsnummer, p.KundenSachnummer, p.Bezeichnung, p.Text, p.LieferzeitAt, p.Kalkulation, p.Kalkulationsversion, p.Preisgrund,
-                [.. zeilen.Select(z => Zeile(z, p, einheiten, darfPreise, regeln?.Vorteile.GetValueOrDefault(z.Id)))], neuer, entwurf ? await PositionshinweiseAsync(a, p, artikel, ct) : [], p.Werkstoff, p.Oberflaeche, p.GewichtKg,
+                [.. zeilen.Select(z => Zeile(z, p, einheiten, darfPreise, regeln?.Vorteile.GetValueOrDefault(z.Id), gruende?.GetValueOrDefault(z.Id)))], neuer, entwurf ? await PositionshinweiseAsync(a, p, artikel, ct) : [], p.Werkstoff, p.Oberflaeche, p.GewichtKg,
                 p.BezeichnungEn, p.Beistellung, p.Eigentum, p.BezugId, stand[p.Id].Angaben.Zeilen, stand[p.Id].Abweichungen,
                 p.Zaehlweise, a.Zaehlt(p).Weise == Zaehlweise.Normal, Nachkalkulation(p, neuer, mappe), p.Sorte, p.Farbe, p.Rezyklat, p.LaengeMm, p.BreiteMm, p.StaerkeMm, p.AusgangsdickeMm, p.DickentoleranzMm, p.MasstoleranzMm, p.Kante,
                 p.DickentoleranzMinusMm, entwurf ? await preise.DickenwahlAsync(a, p, stand[p.Id].Fehlend.Any(f => f.Kennung == Angebotsangaben.Ausgangsdicke), darfPreise, ct) : null, Antwort(p, zeilen), stand[p.Id].Dickenvorgabe,
@@ -923,7 +924,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             a.AnsprechpartnerEMail, a.Zahlungsbedingung, a.Lieferbedingung, a.Kopftext, a.KopftextEigen, a.Fusstext, a.FusstextEigen, positionen,
             new(a.Netto, positionen.Exists(p => p is { Zaehlt: true, Mengen.Count: > 1 }), a.Angebotswert, a.Steuer, a.Endbetrag), a.Steuersatz,
             new(abweichungen.Count(x => x > 0), groesste is { } g ? Math.Round(g, 2, MidpointRounding.AwayFromZero) : null, abweichungen.Count(x => x < 0), a.Mengenzeilen.Count(z => z is { Ausgangspreis: null, Preis: not null })),
-            await freigabe.StandAsync(a, einstellung, vorschau, ct), entwurf ? await HinweiseAsync(a, beleg, stand, regeln!, mappe, ct) : [], a.Dokument is { } d ? new(d, a.Dokumentversion ?? 1, a.Pruefsumme, a.Demobeleg) : null,
+            await freigabe.StandAsync(a, einstellung, vorschau, ct), entwurf ? await HinweiseAsync(a, beleg, stand, regeln!, gruende!, mappe, ct) : [], a.Dokument is { } d ? new(d, a.Dokumentversion ?? 1, a.Pruefsumme, a.Demobeleg) : null,
             Belegfaehig, a.AusgegebenVon, a.AusgegebenAm, a.Versandweg, a.Versandempfaenger, a.VersendetVon, a.VersendetAm, a.Aenderungsgrund, a.Verwerfungsgrund, versionen, a.ErstelltVon, a.GeaendertAm, a.Version,
             a.Anfragedatum, a.BetreuerTelefon, a.BetreuerEMail, a.Netto - a.Zuschlagsliste.Sum(z => z.Betrag ?? 0m),
             [.. zuschlaege.Select(z => new Zuschlagausgabe(z.Ort, z.Text, z.Betrag, z.Position))], a.Zuschlagsliste.Any(z => z is { Mindermenge: true, Betrag: not null }) && !mindestwert,
@@ -978,14 +979,14 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
 
     public bool Belegfaehig => dienste.GetService<IBelegdruck>() is not null && dienste.GetService<Dms.Contracts.IDokumentablage>() is not null;
 
-    private static MengenzeileAusgabe Zeile(MengenzeileEintrag z, PositionEintrag p, Dictionary<string, string> einheiten, bool darfPreise, Mengenvorteil? vorteil)
+    private static MengenzeileAusgabe Zeile(MengenzeileEintrag z, PositionEintrag p, Dictionary<string, string> einheiten, bool darfPreise, Mengenvorteil? vorteil, string? grund)
     {
         var einheit = einheiten.GetValueOrDefault(z.Einheit, z.Einheit);
         var liste = Preisstand.Aus(z.Preisstand);
         var abweichung = z.Preis is { } preis ? Preisrechnung.Abweichung(z.Ausgangspreis, preis) : null;
         return new(z.Id, z.Menge, z.Einheit, einheiten.GetValueOrDefault(z.Einheit, z.Einheit), z.Preiseinheit, z.Ausgangspreis, z.Nachlass, z.Preis, z.Preis / z.Preiseinheit, z.Wert,
             abweichung is null or 0 ? null : Math.Round(abweichung.Value, 2, MidpointRounding.AwayFromZero),
-            z.Preis is not null ? null : liste?.KeinPreis ?? (p.Kalkulation is null ? "Der Preis fehlt." : $"{Angebotstext.Zahl(z.Menge)} {einheit} sind nicht kalkuliert."),
+            z.Preis is not null ? null : grund ?? liste?.KeinPreis ?? (p.Kalkulation is null ? "Der Preis fehlt." : $"{Angebotstext.Zahl(z.Menge)} {einheit} sind nicht kalkuliert."),
             darfPreise ? liste?.Herkunft : null,
             vorteil is null ? null : new(vorteil.Menge, $"{Angebotstext.Zahl(vorteil.Menge)} statt {Angebotstext.Zahl(z.Menge)} {einheit} kosten insgesamt {Angebotstext.Betrag(vorteil.Ersparnis)} {vorteil.Waehrung} weniger."));
     }
@@ -1041,10 +1042,10 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
     }
 
     /// <summary>Was vor dem Ausgeben zu sehen sein muss: Fehlendes zuerst, dann Warnungen.</summary>
-    private async Task<IReadOnlyList<Hinweis>> HinweiseAsync(AngebotEintrag a, Beleg beleg, IReadOnlyDictionary<Guid, Positionsstand> stand, Belegstand regeln, Mappeninfo? mappe, CancellationToken ct)
+    private async Task<IReadOnlyList<Hinweis>> HinweiseAsync(AngebotEintrag a, Beleg beleg, IReadOnlyDictionary<Guid, Positionsstand> stand, Belegstand regeln, IReadOnlyDictionary<Guid, string> gruende, Mappeninfo? mappe, CancellationToken ct)
     {
         var pruefung = Belegfaehig && a.Mengenzeilen.Count > 0 && a.Anschrift.Length > 0 ? await dienste.GetRequiredService<IBelegdruck>().PruefeAsync(beleg, ct) : null;
-        List<Hinweis> l = [.. (await FehlendesAsync(a, Heute(), ct)).Select(t => new Hinweis(Hinweisart.Fehlt, t)),
+        List<Hinweis> l = [.. (await FehlendesAsync(a, Heute(), ct, gruende)).Select(t => new Hinweis(Hinweisart.Fehlt, t)),
             .. pruefung is null ? [] : Belegausgabe.Aus(pruefung).Fehlend.Select(f => new Hinweis(Hinweisart.Fehlt, f.Text, Sprungziel: f.Sprungziel))];
         if (a.Partner is null)
         {
@@ -1162,9 +1163,9 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
     }
 
     /// <summary>Ohne diese Angaben gibt es keinen Beleg; dazu Toleranzen, die sich so nicht herstellen lassen.</summary>
-    public async Task<List<string>> FehlendesAsync(AngebotEintrag a, DateOnly heute, CancellationToken ct)
+    public async Task<List<string>> FehlendesAsync(AngebotEintrag a, DateOnly heute, CancellationToken ct, IReadOnlyDictionary<Guid, string>? gruende = null)
     {
-        var l = Fehlendes(a, heute);
+        var l = Fehlendes(a, heute, gruende ?? await preise.GruendeAsync(a, ct));
         if (dienste.GetService<IToleranzvorgaben>() is not { } toleranzen)
         {
             return l;
@@ -1184,7 +1185,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         return l;
     }
 
-    internal static List<string> Fehlendes(AngebotEintrag a, DateOnly heute)
+    internal static List<string> Fehlendes(AngebotEintrag a, DateOnly heute, IReadOnlyDictionary<Guid, string>? gruende = null)
     {
         List<string> l = [];
         if (a.Anschrift.Length == 0)
@@ -1200,7 +1201,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             l.Add("Das Angebot hat keine Position mit Preis.");
         }
         var offen = a.Geordnet.Select(p => (p.Nummer, Zeilen: a.Zeilen(p).Where(z => z.Preis is null).ToList())).Where(x => x.Zeilen.Count > 0)
-            .Select(x => (x.Nummer, Grund: x.Zeilen.Select(z => Preisstand.Aus(z.Preisstand)?.KeinPreis).FirstOrDefault(g => g is not null))).ToList();
+            .Select(x => (x.Nummer, Grund: x.Zeilen.Select(z => gruende?.GetValueOrDefault(z.Id)).FirstOrDefault(g => g is not null))).ToList();
         l.AddRange(a.Geordnet.Where(Angebotspreise.HatListenpreis).Select(p => (p.Nummer, Grund: a.Zeilen(p).Select(z => Preisstand.Aus(z.Preisstand)?.Unlieferbar).FirstOrDefault(g => g is not null))).Where(x => x.Grund is not null)
             .Select(x => $"Position {x.Nummer}: {x.Grund} Maße prüfen oder eine größere Platte vorgeben. Ein eigens gepresstes Format bewusst als freie Position anbieten."));
         // Die Preisauskunft sagt, was fehlt; nachkalkulieren hilft bei einem Zuschnitt nicht.

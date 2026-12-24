@@ -6,18 +6,19 @@ import { findArtikel, getArtikelliste, type Artikel, type Artikelfilter } from '
 
 const HOECHSTENS = 20
 
+/** Gesperrte Artikel stehen gekennzeichnet in der Liste und lassen sich nicht wählen: Wer ihre Nummer tippt, bekommt keinen anderen. */
 const sucheArtikel = (filter: Artikelfilter, zellen: (a: Artikel) => string[]) => async (suche: string, signal: AbortSignal): Promise<Auswahltreffer> => {
-  const l = await getArtikelliste({ ...filter, suche, gesperrt: false, groesse: HOECHSTENS }, signal)
-  return { eintraege: l.zeilen.map((a) => ({ wert: a.nummer, text: a.nummer, zellen: zellen(a) })), treffer: l.treffer }
+  const l = await getArtikelliste({ ...filter, suche, groesse: HOECHSTENS }, signal)
+  return { eintraege: l.zeilen.map((a) => ({ wert: a.nummer, text: a.nummer, zellen: a.gesperrt ? zellen(a).map((z, i) => (i === 1 ? `${z} (gesperrt)` : z)) : zellen(a), gesperrt: a.gesperrt })), treffer: l.treffer }
 }
 
-/** Freigegebene, nicht gesperrte Artikel mit Chargenpflicht: Nummer, Bezeichnung, Werkstoff. */
+/** Freigegebene Artikel mit Chargenpflicht: Nummer, Bezeichnung, Werkstoff. */
 export const sucheChargenartikel = sucheArtikel({ chargenpflichtig: true }, (a) => [a.nummer, a.bezeichnung, a.werkstoff ?? '–'])
 
 /** Platten und Bleche, aus denen ein Standardzuschnitt gesägt wird: Nummer, Bezeichnung, Maße. */
 export const suchePlatten = sucheArtikel({ art: ['Halbzeug', 'Eigenhalbzeug'], form: ['Platte', 'Blech'] }, (a) => [a.nummer, a.bezeichnung, a.masskurz])
 
-/** Alle nicht gesperrten Artikel samt Vorartikeln: Nummer, Bezeichnung, Zeichnung (z. B. für Kundenvorgaben). */
+/** Alle Artikel samt Vorartikeln: Nummer, Bezeichnung, Zeichnung (z. B. für Kundenvorgaben). */
 export const sucheArtikelMitVorartikeln = sucheArtikel({ auswahl: 'MitVorartikeln' }, (a) => [a.nummer, a.bezeichnung, a.zeichnungsnummer ?? '–'])
 
 /** Chargen, neueste zuerst: Nummer, Artikel, nicht verwendeter Rest. */

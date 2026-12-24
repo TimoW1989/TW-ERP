@@ -162,6 +162,20 @@ public sealed class FirmendatenTests
         }
     }
 
+    /// <summary>Welle 11: Das Umsatzsteuergesetz regelt Rechnung und Gutschrift. Eine Preisliste muss nur sagen, für wen sie gilt; ein Name genügt.</summary>
+    [Fact]
+    public void Umsatzsteuergesetz_nur_bei_Rechnung_und_Gutschrift()
+    {
+        foreach (var art in Enum.GetValues<Belegart>())
+        {
+            var gruende = Pruefliste.Fuer(art, Rechtsformregel.Zu(Rechtsform.GmbH)).Select(p => p.Grundlage(Rechtsformregel.Zu(Rechtsform.GmbH), art)).ToList();
+            Assert.Equal(art is Belegart.Rechnung or Belegart.Gutschrift, gruende.Exists(g => g.Contains("UStG", StringComparison.Ordinal)));
+        }
+        var ohne = Angebot with { Art = Belegart.Preisliste, Anschrift = [] };
+        Assert.Contains(Pruefliste.Offen(Belegart.Preisliste, new(Firmendaten.Leer, true, ohne)), p => p.Bezeichnung == "Empfänger");
+        Assert.DoesNotContain(Pruefliste.Offen(Belegart.Preisliste, new(Firmendaten.Leer, true, ohne with { Anschrift = ["Beispiel GmbH"] })), p => p.Bezeichnung.StartsWith("Empfänger", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Leere_Pflichtangabe_zaehlt_nicht_und_doppelte_wird_abgelehnt()
     {

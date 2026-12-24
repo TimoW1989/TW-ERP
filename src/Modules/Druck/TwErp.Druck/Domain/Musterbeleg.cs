@@ -33,7 +33,7 @@ internal static class Musterbeleg
         { Lieferzeit = ab };
         // Beide Oberflächen mit gleichem Maß: Zuschnitte zählen in Stück und kosten je m².
         var platten = Zeile(new(9.6m, "M2"), 84.50m, 1) with { Stueck = 10, JeStueck = 0.96m };
-        var masse = T("0,96 m²/Stk · 17,86 kg/Stk, gesamt 178,56 kg", "0.96 m²/pc · 17.86 kg/pc, total 178.56 kg");
+        var masse = T("0,96 m²/Stk · 17,856 kg/Stk, gesamt 178,56 kg", "0.96 m²/pc · 17.856 kg/pc, total 178.56 kg");
         var gehobelt = new Belegposition("20", T("Zuschnitt aus Platte", "Cut-to-size sheet"),
             [T("PE 1000 schwarz · Regenerat · beidseitig gehobelt", "PE 1000 black · recycled material · planed on both sides"), T("1200 × 800 × 20 mm ± 0,2 · Kanten sägerau", "1200 × 800 × 20 mm ± 0.2 · edges as sawn"), masse], [platten])
         { Lieferzeit = ab };

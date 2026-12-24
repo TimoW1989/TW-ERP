@@ -126,9 +126,9 @@ public sealed class PreisePflegeDatenbankTests(DatenbankFixture db, ITestOutputH
         l = await Post(admin, $"{L}/{l["id"]}/freigeben", new { version = V(l) });
         Assert.Contains("DEMOBELEG", await Pdf(l), StringComparison.Ordinal);
 
-        // Ohne Anschrift kein endgültiger Beleg; die Antwort sagt, was fehlt.
+        // Eine Preisliste ist keine Rechnung: Ohne Anschrift genügt der Name.
         var ohne = await ListeAsync(admin, await KundeAsync(), Heute, null, true, Gruppe(20, 30, 6.50m));
-        Assert.Contains("Anschrift", (await Get(admin, $"{L}/{ohne["id"]}/pdf", HttpStatusCode.BadRequest)).ToString(), StringComparison.Ordinal);
+        Assert.Contains("Beispiel Pflege", await Pdf(ohne), StringComparison.Ordinal);
 
         // Was nicht mehr gilt, geht nicht mehr hinaus.
         l = await Post(admin, $"{L}/{l["id"]}/zurueckziehen", new { version = V(l), grund = "Testende" });
@@ -403,6 +403,19 @@ public sealed class PreisePflegeDatenbankTests(DatenbankFixture db, ITestOutputH
         var falsch = Assert.Single(v["zeilen"]!.AsArray(), z => z!["meldungen"]!.AsArray().Count > 0)!;
         Assert.Equal("[5]", falsch["dateizeilen"]!.ToJsonString());
         Assert.Equal("Der Dickenbereich überschneidet sich mit der Zeile 4. Beide Grenzen zählen mit.", falsch["meldungen"]![0]!.ToString());
+    }
+
+    [DatenbankFact]
+    public async Task Einlesen_zaehlt_Dateizeilen_und_meldet_nichts_als_Folge()
+    {
+        using var admin = db.Client();
+        // 2+3 doppelt, 4 unbekannte Einheit, 5 mehrdeutig (überschnitte sich, wäre die Grenze offen), 6 gut.
+        const string datei = "Werkstoff;Sorte;Dicke von;Dicke bis;Preis;Einheit;Mindestpreis\nPE1000;REIN;20;30;6,80;kg;\nPE1000;REIN;20;30;6,20;kg;\nPE1000;REIN;31;32;6,20;Liter;\nPE1000;REIN;40;1.250;7,10;kg;\nPE1000;REIN;35;60;7,30;kg;45,00\n";
+        var v = await Post(admin, L + "/einlesen/vorschau", new { dateiname = "zeilen.csv", inhalt = Convert.ToBase64String(Encoding.UTF8.GetBytes(datei)) });
+        Assert.Equal((4, 3, 4), (v["zeilen"]!.AsArray().Count, v["mitFehlern"]!.GetValue<int>(), v["dateizeilenMitFehlern"]!.GetValue<int>()));
+        Assert.Equal([1, 1, 1, 0], v["zeilen"]!.AsArray().Select(z => z!["meldungen"]!.AsArray().Count));
+        Assert.StartsWith("Die Zeilen 2 und 3 ", v["zeilen"]![0]!["meldungen"]![0]!.ToString(), StringComparison.Ordinal);
+        Assert.Equal(("", 45m), (T(v["zeilen"]![1]!, "basis"), v["zeilen"]![3]!["mindestpreis"]!.GetValue<decimal>()));
     }
 
     [DatenbankFact]

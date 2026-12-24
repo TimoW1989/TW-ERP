@@ -2,6 +2,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { isoDate } from '../lib/datum'
+import * as seitenmeldung from '../lib/seitenmeldung'
 import { mitRechten } from '../testdaten/ich'
 import { AnfragePage } from './AnfragePage'
 import { AngebotAnlegenPage } from './AngebotAnlegenPage'
@@ -56,6 +58,21 @@ describe('Preispflege', () => {
     expect(text(reihe)).toContain('durch V-000002')
     fireEvent.click(screen.getByLabelText('Stand'))
     expect(await screen.findByRole('option', { name: 'abgelöst' })).toBeTruthy()
+  })
+  it.each([['2099-03-01', 'Sie wirkt ab 01.03.2099; bis dahin gilt der bisherige Preis.'], [isoDate(new Date()), 'Sie wirkt sofort in der Preisauskunft.']])('VK19 sagt beim Anlegen ab %s, ab wann der Preis wirkt', async (gueltigAb, meldung) => {
+    // jsdom kennt keine modalen Dialoge.
+    HTMLDialogElement.prototype.showModal = function () { this.open = true }
+    HTMLDialogElement.prototype.close = function () { this.open = false }
+    const melde = vi.spyOn(seitenmeldung, 'meldeNachWechsel').mockImplementation(nichts)
+    server((url) => (url.endsWith('/pruefen') ? { hinweise: [] } : url.includes('/vereinbarungen') && !url.includes('?') ? { hinweise: [], vereinbarung: { nummer: 'V-000009' } } : seite([])))
+    zeige(<VereinbarungenPage onOpen={nichts} />, ['preise.vereinbarung.aendern'])
+    fireEvent.click(await screen.findByRole('button', { name: 'Vereinbarung anlegen' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    fireEvent.change(dialog.getByLabelText(/^Gültig ab/), { target: { value: gueltigAb } })
+    fireEvent.change(dialog.getByLabelText(/^Nummer/), { target: { value: '4711' } })
+    fireEvent.change(dialog.getByLabelText('Preis Stufe 1'), { target: { value: '6,10' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Anlegen' }))
+    await waitFor(() => expect(melde).toHaveBeenCalledWith('Vereinbarung V-000009 angelegt.', meldung))
   })
   it('VK16 zeigt am alten Preis den letzten Tag, wenn ein neuer folgt', async () => {
     const p = { id: 'e1', material: 'PE1000', bezeichnung: 'Polyethylen', artikel: null, werkstoff: 'PE1000', sorte: null, form: null, dickeVon: null, dickeBis: null, einheit: 'KG', preismenge: 1, preis: 7, gueltigAb: '2027-01-01', gueltigBis: null, giltBis: '2027-03-31', stand: 'Gueltig', bemerkung: null, ausUebernahme: false, geaendertVon: 'x', geaendertAm: '2027-01-01T08:00:00Z', version: 1 }

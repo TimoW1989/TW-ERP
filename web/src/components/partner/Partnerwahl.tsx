@@ -3,7 +3,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { ApiError, anfrage, fehlertext } from '../../lib/api'
 import { useDarf } from '../../lib/berechtigungen'
 import { useOffeneEingabe } from '../../lib/offeneEingabe'
-import { getPartnerliste, ortText, rollenText, type Partner, type Partnerrolle, type PartnerZeile } from '../../lib/partner'
+import { getPartnerliste, ortText, rollenText, sperrText, type Partner, type Partnerrolle, type PartnerZeile } from '../../lib/partner'
 import { Auswahlliste, type Auswahltreffer } from '../Auswahlliste'
 import { Dialog } from '../Dialog'
 import { Field, fieldAria } from '../Field'
@@ -16,7 +16,7 @@ type Kurz = Pick<PartnerZeile, 'nummer' | 'kurzname'>
 
 /**
  * Partnerwahl für alle Belege: ein Feld über Nummer, Name, Ort (und mit Recht Ansprechpartner, Telefon, E-Mail), der Server sucht. Wert ist
- * immer die Partnernummer oder leer; getippter Text allein ist noch keine Wahl. Gesperrte Stammsätze fehlen. Gibt es die Firma nicht, legt
+ * immer die Partnernummer oder leer; getippter Text allein ist noch keine Wahl. Gesperrte Stammsätze stehen mit Grund da, sind aber nicht wählbar. Gibt es die Firma nicht, legt
  * „… als Interessent anlegen“ sie ohne Seitenwechsel an.
  */
 export function Partnerwahl({ id, label, value, onChange, rolle, hint, error, required, disabled, anlegen = true, onText, onSucht }: {
@@ -43,6 +43,8 @@ export function Partnerwahl({ id, label, value, onChange, rolle, hint, error, re
   const [text, setText] = useState('')
   const [neu, setNeu] = useState<string | null>(null)
   const [sucht, setSucht] = useState(false)
+  /** Der Partner zur ganz getippten Nummer, wenn er gesperrt ist. */
+  const [gesperrt, setGesperrt] = useState<PartnerZeile | null>(null)
   const meldeSuche = useCallback((laeuft: boolean) => { setSucht(laeuft); onSucht?.(laeuft) }, [onSucht])
   const bekannt = gewaehlt?.nummer === value ? gewaehlt : null
 
@@ -55,38 +57,41 @@ export function Partnerwahl({ id, label, value, onChange, rolle, hint, error, re
   }, [value, gewaehlt])
 
   const lade = useCallback(async (suche: string, signal: AbortSignal): Promise<Auswahltreffer> => {
-    const l = await getPartnerliste({ suche, rolle, groesse: HOECHSTENS }, signal)
+    const l = await getPartnerliste({ suche, rolle, gesperrte: true, groesse: HOECHSTENS }, signal)
     treffer.current = new Map(l.zeilen.map((p) => [p.nummer, p]))
-    return { eintraege: l.zeilen.map((p) => ({ wert: p.nummer, text: p.nummer, suche: p.kurzname, zellen: [p.nummer, p.name, ortText(p), rollenText(p.rollen)] })), treffer: l.treffer }
+    setGesperrt(l.zeilen.find((p) => p.nummer === suche && sperrText(p) !== null) ?? null)
+    return { eintraege: l.zeilen.map((p) => ({ wert: p.nummer, text: p.nummer, suche: p.kurzname, gesperrt: sperrText(p) !== null, vorschlag: p.nurVorschlag, zellen: [p.nummer, p.name, ortText(p), sperrText(p) ?? rollenText(p.rollen)] })), treffer: l.treffer }
   }, [rolle])
 
+  const waehlbar = (eingabe: string) => { const p = treffer.current.get(eingabe.trim()); return p && !sperrText(p) ? p : undefined }
   const waehle = (p: Kurz) => { setGewaehlt(p); setText(''); onText?.(''); onChange(p.nummer) }
   const tippe = (eingabe: string) => {
-    const p = treffer.current.get(eingabe.trim())
+    const p = waehlbar(eingabe)
     if (p) { waehle(p); return }
     setText(eingabe)
     onText?.(eingabe.trim())
     if (value) onChange('')
   }
   /** Ganz getippte Nummer: Die Auswahlliste meldet sie nicht als Änderung, weil sie schon im Feld steht. */
-  const uebernimm = (eingabe: string) => { const p = treffer.current.get(eingabe.trim()); if (p && p.nummer !== value) waehle(p) }
+  const uebernimm = (eingabe: string) => { const p = waehlbar(eingabe); if (p && p.nummer !== value) waehle(p) }
   const anzeige = value ? (bekannt ? `${bekannt.nummer} ${bekannt.kurzname}` : value) : text
   const offen = !value && text.trim() !== ''
   const rahmen = useRef<HTMLSpanElement>(null)
   const [angehalten, setAngehalten] = useState<string | null>(null)
   useOffeneEingabe(rahmen, offen && !onText && !sucht, () => {
-    const p = treffer.current.get(text.trim())
+    const p = waehlbar(text)
     if (p) { flushSync(() => waehle(p)); return false }
     setAngehalten(text)
     return true
   })
-  const falsch = error ?? (offen && angehalten === text ? `„${text.trim()}“ ist kein gewählter Partner: aus der Liste wählen oder das Feld leeren.` : undefined)
+  const istGesperrt = offen && gesperrt?.nummer === text.trim() ? gesperrt : null
+  const falsch = error ?? (istGesperrt ? `${istGesperrt.nummer} ${istGesperrt.kurzname} ist ${sperrText(istGesperrt)}.` : undefined) ?? (offen && angehalten === text ? `„${text.trim()}“ ist kein gewählter Partner: aus der Liste wählen oder das Feld leeren.` : undefined)
   const meldung = falsch ?? (offen ? sucht ? 'Wird gesucht …' : (onText ? `Ohne Stammsatz, nur der Name „${text.trim()}“.` : 'Noch kein Partner gewählt.') : hint)
 
   return (
     <>
       <Field id={id} label={label} error={falsch} hint={meldung} required={required}
-        extra={offen && anlegen && !disabled && darf('partner.stamm.anlegen') ? (
+        extra={offen && !istGesperrt && anlegen && !disabled && darf('partner.stamm.anlegen') ? (
           <button type="button" className="tw-link" onClick={() => setNeu(text.trim())}>{`„${text.trim()}“ als ${rolle && rolle !== 'Kunde' ? rolle : 'Interessent'} anlegen`}</button>
         ) : undefined}>
         {/* Anklicken markiert die bisherige Wahl: Tippen ersetzt sie, statt sich daran zu hängen. */}

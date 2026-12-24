@@ -86,6 +86,7 @@ Kundenblatt die Vorgabe als Hinweis – das wird ehrlich als „wirkt noch nicht
   (normalisiert). Treffer zeigen „gibt es schon: 10023, Rolle Lieferant – Rolle Kunde ergänzen?“. Trotzdem anlegen geht bewusst mit einem Klick, außer bei
   gleicher USt-IdNr. (dort mit Grund). **Zusammenführen:** der Verlierer wird gesperrt mit `ersetzt_durch`; Belege werden nicht umgeschrieben, die
   Auskunft löst den Verweis auf.
+- **Reihenfolge der Treffer:** genaue Nummer, Nummernanfang, Name, Ort, sonstige Felder, Telefon. Ein Treffer nur über das Telefon ist ein Vorschlag und wird nie mit Enter oder Tab übernommen. Gesperrte stehen mit Grund (Feldrecht) in der Auswahl, sind aber nicht wählbar.
 - **Suche:** ein Feld über Nummer, Name, Kurzname, Ort, PLZ, USt-IdNr., Ansprechpartner (nur mit Recht), Telefon, E-Mail-Domäne, Debitoren-/Kreditorennummer;
   tolerant gegen Groß-/Kleinschrift, Umlaute und Rechtsform; Filter Rolle, Status, Betreuer; Gesperrte nur auf Wunsch. Dieselbe Suche steckt im Baustein
   **Partnerwahl** für alle Belege (Tippen, Treffer, Eingabe; „neu als Interessent“ ohne Seitenwechsel).

@@ -61,7 +61,7 @@ internal static class PreislistePdf
         Version = l.Versionsnummer,
         Zustand = l.Status == Listenstatus.Entwurf ? Belegzustand.Entwurf : Belegzustand.Endgueltig,
         Waehrung = l.Waehrung,
-        Anschrift = l.Kunde is null ? ["An unsere Kunden"] : Anschrift(kunde),
+        Anschrift = l.Kunde is null ? ["An unsere Kunden"] : Anschrift(kunde) is { Count: > 0 } anschrift ? anschrift : [l.Kundenname ?? $"Kunde {l.Kunde}"],
         Partner = kunde?.Nummer ?? l.Kunde,
         Bezug =
         [
@@ -98,12 +98,12 @@ internal static class PreislistePdf
         ({ } v, { } b) => v == b ? $"{Preistext.Zahl(v)} mm dick" : $"{Preistext.Zahl(v)} bis {Preistext.Zahl(b)} mm dick",
     };
 
-    /// <summary>Rechnungsadresse des Kunden; leer, solange der Ort fehlt. Dann lehnt der Belegdienst den endgültigen Beleg ab.</summary>
+    /// <summary>Rechnungsadresse des Kunden; ohne Ort nur sein Name: Eine Preisliste muss sagen, für wen sie gilt, zugestellt werden muss sie nicht.</summary>
     private static IReadOnlyList<string> Anschrift(KundeInfo? k)
     {
         if (k?.Rechnungsadresse is not { } r || string.IsNullOrWhiteSpace(r.Ort))
         {
-            return [];
+            return k is null ? [] : [.. new[] { k.Name, k.Name2 }.Select(Listenregeln.Leer).OfType<string>()];
         }
         var name = Listenregeln.Leer(r.Empfaenger);
         IEnumerable<string?> zeilen = [name ?? k.Name, name is null ? k.Name2 : null, r.Strasse, r.Zusatz, $"{r.Plz} {r.Ort}", r.Land == "DE" ? null : Land(r.Land)];

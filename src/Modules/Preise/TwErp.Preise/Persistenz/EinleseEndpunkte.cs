@@ -25,13 +25,17 @@ internal sealed record Einleseauftrag(string? Dateiname = null, byte[]? Inhalt =
 internal sealed record Einlesespalte(string Kopf, Preisspalte Feld, IReadOnlyList<string> Beispiele);
 
 /// <param name="Dateizeilen">Zeilennummern in der Datei; mehrere bei einer Staffel.</param>
+/// <param name="Basis">Leer, wenn die Einheit der Datei unbekannt ist.</param>
 internal sealed record Einlesezeile(IReadOnlyList<int> Dateizeilen, string Text, string? Artikel, string Basis, decimal Preismenge, IReadOnlyList<Staffelstufe> Staffel, decimal? Mindestpreis, IReadOnlyList<string> Meldungen);
 
 /// <param name="Gemerkt">Die Zuordnung stammt von einer früheren Datei mit denselben Überschriften.</param>
+/// <param name="MitFehlern">Preise, die sich so nicht einlesen lassen.</param>
+/// <param name="DateizeilenMitFehlern">Zeilen der Datei, aus denen diese Preise bestehen; so viele fallen beim Auslassen weg.</param>
 /// <param name="Mehrdeutig">Zahlen, die zweierlei heißen können, mit beiden Lesarten; die ersten fünf.</param>
 /// <param name="Fehler">Aus dieser Datei lässt sich so nichts einlesen.</param>
-internal sealed record Einlesevorschau(IReadOnlyList<Einlesespalte> Spalten, bool Gemerkt, IReadOnlyList<Einlesezeile> Zeilen, int MitFehlern, int AnzahlMehrdeutig, IReadOnlyList<string> Mehrdeutig, IReadOnlyList<string> Hinweise, string? Fehler);
+internal sealed record Einlesevorschau(IReadOnlyList<Einlesespalte> Spalten, bool Gemerkt, IReadOnlyList<Einlesezeile> Zeilen, int MitFehlern, int DateizeilenMitFehlern, int AnzahlMehrdeutig, IReadOnlyList<string> Mehrdeutig, IReadOnlyList<string> Hinweise, string? Fehler);
 
+/// <param name="Ausgelassen">Zeilen der Datei.</param>
 /// <param name="Hinweis">Die Liste ist da, das Original ließ sich aber nicht ablegen.</param>
 internal sealed record Einleseergebnis(string Nummer, int Versionsnummer, int Zeilen, int Ausgelassen, string? Hinweis);
 
@@ -53,7 +57,7 @@ internal static class EinleseEndpunkte
         var (zeilen, dateifehler) = Tabellenleser.Lies(a.Inhalt ?? []);
         if (dateifehler is not null || zeilen.Count < 2)
         {
-            return new(new([], false, [], 0, 0, [], [], dateifehler ?? "Die Datei braucht eine Zeile mit Überschriften und mindestens eine mit Preisen."), [], null);
+            return new(new([], false, [], 0, 0, 0, [], [], dateifehler ?? "Die Datei braucht eine Zeile mit Überschriften und mindestens eine mit Preisen."), [], null);
         }
         var kopf = zeilen[0].Zellen;
         var kennung = Preisdatei.Kennung(kopf);
@@ -67,29 +71,33 @@ internal static class EinleseEndpunkte
         IReadOnlyList<Einlesespalte> anzeige = [.. kopf.Select((k, i) => new Einlesespalte(k, spalten[i], [.. zeilen.Skip(1).Select(z => i < z.Zellen.Count ? z.Zellen[i] : "").Where(t => t.Length > 0).Distinct().Take(3)]))];
         if (Preisdatei.Zuordnungsfehler(spalten) is { } zuordnung)
         {
-            return new(new(anzeige, gemerkt is not null, [], 0, 0, [], [], zuordnung), [], kennung);
+            return new(new(anzeige, gemerkt is not null, [], 0, 0, 0, [], [], zuordnung), [], kennung);
         }
         var basis = (await EinstellungEndpunkte.LesenAsync(db, ct)).Basisvorgabe;
         var (preise, meldungen) = Preisdatei.Lies([.. zeilen.Skip(1)], spalten, a.Punkt, basis);
         if (preise.Count > Listenregeln.ZeilenMax)
         {
-            return new(new(anzeige, gemerkt is not null, [], 0, 0, [], [], $"Eine Liste hat höchstens {Preistext.Zahl(Listenregeln.ZeilenMax)} Zeilen, die Datei ergibt {Preistext.Zahl(preise.Count)}."), [], kennung);
+            return new(new(anzeige, gemerkt is not null, [], 0, 0, 0, [], [], $"Eine Liste hat höchstens {Preistext.Zahl(Listenregeln.ZeilenMax)} Zeilen, die Datei ergibt {Preistext.Zahl(preise.Count)}."), [], kennung);
         }
         IReadOnlyList<PreiszeileEingabe> eingabe = [.. preise.Select(p => new PreiszeileEingabe(null, p.Zeile.Artikel, p.Zeile.Index, p.Zeile.Gruppe?.Werkstoff, p.Zeile.Gruppe?.Sorte, p.Zeile.Gruppe?.Form, p.Zeile.Gruppe?.Farbe,
             p.Zeile.Gruppe?.Oberflaeche, p.Zeile.Gruppe?.DickeVon, p.Zeile.Gruppe?.DickeBis, p.Zeile.Basis, p.Zeile.Preismenge, p.Zeile.Staffel, p.Bemerkung, p.Zeile.Mindestpreis))];
-        var (_, regelfehler) = await ListenEndpunkte.PruefeAsync(new("Datei", "EUR", ListenEndpunkte.Heute(), null, null), eingabe, [], dienste, ct, [.. preise.Select(p => p.Dateizeilen[0])]);
+        // Was schon an der Zelle steht, nicht noch einmal als Regel melden, auch nicht an den Zeilen, die sich damit vergleichen.
+        var gemeldet = meldungen.Select(m => m.Zeile).ToHashSet();
+        List<int> sauber = [.. Enumerable.Range(0, preise.Count).Where(i => !preise[i].Dateizeilen.Any(gemeldet.Contains))];
+        var (_, regelfehler) = await ListenEndpunkte.PruefeAsync(new("Datei", "EUR", ListenEndpunkte.Heute(), null, null), sauber.ConvertAll(i => eingabe[i]), [], dienste, ct, sauber.ConvertAll(i => preise[i].Dateizeilen[0]));
         var ausgabe = new List<Einlesezeile>();
         var gut = new List<PreiszeileEingabe>();
         for (var i = 0; i < preise.Count; i++)
         {
             var p = preise[i];
-            var texte = meldungen.Where(m => p.Dateizeilen.Contains(m.Zeile)).Select(m => p.Dateizeilen.Count > 1 ? $"Zeile {m.Zeile}: {m.Text}" : m.Text).ToList();
-            // Was schon an der Zelle steht, nicht noch einmal als Regel melden.
-            texte.AddRange(regelfehler.Where(f => f.Key.StartsWith($"zeilen[{i}].", StringComparison.Ordinal) && texte.Count == 0).Select(f => f.Value).ToList());
+            var texte = meldungen.Where(m => p.Dateizeilen.Contains(m.Zeile)).Select(m => p.Dateizeilen.Count > 1 && !m.NenntZeilen ? $"Zeile {m.Zeile}: {m.Text}" : m.Text).ToList();
+            if (sauber.IndexOf(i) is >= 0 and var s)
+            {
+                texte.AddRange(regelfehler.Where(f => f.Key.StartsWith($"zeilen[{s}].", StringComparison.Ordinal)).Select(f => f.Value));
+            }
             var satz = new PreiszeileEintrag();
             satz.Uebernehmen(p.Zeile, p.Bemerkung);
-            // Ein Preis mit offener Zahl erscheint nicht als 0.
-            ausgabe.Add(new(p.Dateizeilen, satz.Kurztext, p.Zeile.Artikel, p.Zeile.Basis, p.Zeile.Preismenge, [.. p.Zeile.Staffel.Where(s => s.Preis != 0m)], p.Zeile.Mindestpreis, texte));
+            ausgabe.Add(new(p.Dateizeilen, satz.Kurztext, p.Zeile.Artikel, p.Zeile.Basis, p.Zeile.Preismenge, p.Zeile.Staffel, p.Zeile.Mindestpreis, texte));
             if (texte.Count == 0)
             {
                 gut.Add(eingabe[i]);
@@ -105,7 +113,7 @@ internal static class EinleseEndpunkte
             hinweise.Add("Die Datei nennt keine Form: Zeilen mit Werkstoff gelten als Platte.");
         }
         var mehrdeutig = meldungen.Where(m => m.Mehrdeutig).ToList();
-        return new(new(anzeige, gemerkt is not null, ausgabe, ausgabe.Count(z => z.Meldungen.Count > 0), mehrdeutig.Count, [.. mehrdeutig.Take(5).Select(m => $"Zeile {m.Zeile}, {Preisdatei.Name(m.Spalte)}: {m.Text}")], hinweise, null), gut, kennung);
+        return new(new(anzeige, gemerkt is not null, ausgabe, ausgabe.Count(z => z.Meldungen.Count > 0), ausgabe.Where(z => z.Meldungen.Count > 0).Sum(z => z.Dateizeilen.Count), mehrdeutig.Count, [.. mehrdeutig.Take(5).Select(m => $"Zeile {m.Zeile}, {Preisdatei.Name(m.Spalte)}: {m.Text}")], hinweise, null), gut, kennung);
     }
 
     private static async Task<IResult> Einlesen(Einleseauftrag a, PreiseDbContext db, INummernkreise nummern, IAktuellerBenutzer benutzer, IServiceProvider dienste, CancellationToken ct)
@@ -117,7 +125,7 @@ internal static class EinleseEndpunkte
         }
         if (w.Vorschau.MitFehlern > 0 && !a.FehlerAuslassen)
         {
-            return Antworten.Ungueltig(ListenEndpunkte.Was, "datei", $"{w.Vorschau.MitFehlern} Zeilen haben Fehler. In der Datei berichtigen oder auslassen.");
+            return Antworten.Ungueltig(ListenEndpunkte.Was, "datei", $"{(w.Vorschau.DateizeilenMitFehlern == 1 ? "Eine Zeile der Datei hat" : $"{w.Vorschau.DateizeilenMitFehlern} Zeilen der Datei haben")} Fehler. In der Datei berichtigen oder auslassen.");
         }
         if (w.Gut.Count == 0)
         {
@@ -132,7 +140,7 @@ internal static class EinleseEndpunkte
         }
         var spalten = string.Join(',', w.Vorschau.Spalten.Select(s => s.Feld));
         await MerkenAsync(db, w.Kopf!, spalten, ct);
-        return Results.Created($"/api/preise/listen/{liste!.Id}", new Einleseergebnis(liste.Nummer, liste.Versionsnummer, w.Gut.Count, w.Vorschau.MitFehlern, await OriginalAsync(liste.Nummer, a, dienste, ct)));
+        return Results.Created($"/api/preise/listen/{liste!.Id}", new Einleseergebnis(liste.Nummer, liste.Versionsnummer, w.Gut.Count, w.Vorschau.DateizeilenMitFehlern, await OriginalAsync(liste.Nummer, a, dienste, ct)));
     }
 
     /// <summary>Bequemlichkeit für das nächste Mal: Misslingt es, weil jemand gleichzeitig dieselbe Kopfzeile einliest, ist nichts verloren.</summary>

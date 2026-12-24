@@ -47,6 +47,24 @@ public class SuchtextTests
     [Fact]
     public void Muster_maskiert_LIKE_Sonderzeichen() => Assert.Equal("%50\\%\\_a\\\\b%", Suchtext.Muster("50%_a\\b"));
 
+    [Theory]
+    [InlineData("sg118", "sg118|sg-118|sg.118")]
+    [InlineData("sg-118", "sg-118|sg118|sg.118")]
+    [InlineData("sg.118", "sg.118|sg118|sg-118")]
+    [InlineData("4711-220", "4711-220|4711220|4711.220")]
+    [InlineData("z2041-07", "z2041-07|z204107|z2041.07|z-204107|z-2041-07|z-2041.07|z.204107|z.2041-07|z.2041.07")]
+    [InlineData("a1b2c3", "a1b2c3|a-1-b-2-c-3|a.1.b.2.c.3")]
+    [InlineData("2.5", "2.5")] // Maße: Der Punkt ist ein Komma
+    [InlineData("10mm", "10mm")]
+    [InlineData("60.3x5", "60.3x5")]
+    [InlineData("m12x1.5", "m12x1.5")]
+    [InlineData("1.4301", "1.4301")]
+    [InlineData("c4", "c4")]
+    [InlineData("1000", "1000")]
+    [InlineData("platte", "platte")]
+    [InlineData("a(b)1*", "a(b)1*")]
+    public void Kennungen_mit_allen_Trennzeichen_Masse_unveraendert(string wort, string formen) => Assert.Equal(formen.Split('|'), Suchtext.Kennungen(wort));
+
     [Property]
     public Property Jeder_Text_findet_sich_selbst_und_jedes_weitere_Wort_schraenkt_nur_ein() =>
         Prop.ForAll(ArbMap.Default.ArbFor<NonNull<string>>(), ArbMap.Default.ArbFor<NonNull<string>>(), (a, b) =>

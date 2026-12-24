@@ -16,7 +16,12 @@ export interface Auswahleintrag {
   suche?: string
   /** Überschrift, unter der der Eintrag steht; gleiche Gruppen stehen hintereinander. */
   gruppe?: string
+  /** Zeigen, aber nicht wählbar. Wer genau diesen Eintrag tippt, bekommt keinen anderen. */
   gesperrt?: boolean
+  /** Nummer zum Wert, wenn der Wert selbst ein Name ist: ganz getippt meint sie diesen Eintrag. */
+  nummer?: string
+  /** Nur Vorschlag: gilt erst nach ↓ oder Klick, nie als erster Treffer bei Enter oder Tab. */
+  vorschlag?: boolean
 }
 
 export interface Auswahlspalte { kopf: string; ende?: boolean; mono?: boolean; gedaempft?: boolean }
@@ -82,6 +87,17 @@ export function naechsterEintrag(eintraege: readonly Auswahleintrag[], von: numb
 }
 
 const gleich = (a: string, b: string) => normalisiere(a) === normalisiere(b)
+/** Der Text ist genau die Nummer (der Wert) dieses Eintrags. */
+const genannteNummer = (e: Auswahleintrag, text: string) => gleich(e.wert, text) || (e.nummer !== undefined && gleich(e.nummer, text))
+/**
+ * Eintrag, den Enter und Tab ohne Auswahl übernehmen dürfen; -1 = keiner. Die genaue Nummer schlägt alles, auch wenn sie gesperrt ist: Dann gilt
+ * keiner, statt still ein anderer.
+ */
+function ersterTreffer(eintraege: readonly Auswahleintrag[], text: string): number {
+  const genau = eintraege.findIndex((e) => !e.gesperrt && genannteNummer(e, text))
+  if (genau >= 0 || eintraege.some((e) => genannteNummer(e, text))) return genau
+  return eintraege.findIndex((e) => !e.gesperrt && !e.vorschlag)
+}
 const KEINE: readonly Auswahleintrag[] = []
 /** So lange gehören nacheinander getippte Zeichen beim Springen zusammen. */
 export const TIPPPAUSE_MS = 700
@@ -96,9 +112,10 @@ type Taste = 'Enter' | 'Tab' | null
  */
 function eindeutig(r: Auswahltreffer, eingabe: string, taste: Taste, nurVorschlag: boolean): Auswahleintrag | undefined {
   const text = eingabe.trim()
-  const waehlbar = r.eintraege.filter((e) => !e.gesperrt)
-  const nummer = waehlbar.find((e) => gleich(e.wert, text))
+  const waehlbar = r.eintraege.filter((e) => !e.gesperrt && !e.vorschlag)
+  const nummer = r.eintraege.find((e) => !e.gesperrt && genannteNummer(e, text))
   if (nummer || nurVorschlag || !text) return nummer
+  if (r.eintraege.some((e) => genannteNummer(e, text))) return undefined
   if (taste === 'Enter') return waehlbar[0]
   const namen = r.treffer > r.eintraege.length ? [] : waehlbar.filter((e) => [e.text, e.suche, e.zellen?.[1]].some((x) => x && gleich(x, text)))
   return namen.length === 1 ? namen[0] : taste === 'Tab' && r.treffer === 1 ? waehlbar[0] : undefined
@@ -142,8 +159,8 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
   const unklarerText = unklar?.value === value ? unklar.text : undefined
   /** Vorbelegte Zeile zu einem getippten Text. */
   const vorwahl = (treffer: readonly Auswahleintrag[], text: string) => {
-    const genau = treffer.findIndex((e) => !e.gesperrt && gleich(e.wert, text))
-    return !text.trim() && freitext ? -1 : genau >= 0 ? genau : nurVorschlag ? -1 : naechsterEintrag(treffer, 0, 1)
+    const genau = treffer.findIndex((e) => !e.gesperrt && genannteNummer(e, text))
+    return !text.trim() && freitext ? -1 : genau >= 0 ? genau : nurVorschlag ? -1 : ersterTreffer(treffer, text)
   }
   /** Vollständig getippter Wert oder Text. */
   const genannt = (text: string) => alle.find((e) => !e.gesperrt && (gleich(e.wert, text) || gleich(e.text, text)))
@@ -265,8 +282,8 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
       if (nachlauf.taste === 'Enter') onUebernommen?.(e?.wert ?? text)
       return
     }
-    const genau = r.eintraege.findIndex((e) => !e.gesperrt && gleich(e.wert, text || value))
-    const wahl = genau >= 0 ? genau : text && !nurVorschlag ? naechsterEintrag(r.eintraege, 0, 1) : -1
+    const genau = r.eintraege.findIndex((e) => !e.gesperrt && genannteNummer(e, text || value))
+    const wahl = genau >= 0 ? genau : text && !nurVorschlag ? ersterTreffer(r.eintraege, text) : -1
     setAktiv(wahl)
     if (!enter.current) return
     if (r.eintraege[wahl]) uebernimm(r.eintraege[wahl])

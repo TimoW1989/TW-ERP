@@ -16,7 +16,7 @@ import { Partnerwahl } from '../partner/Partnerwahl'
 const ARTIKELSPALTEN = [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Zeichnung', gedaempft: true }]
 
 /** Preis von Hand vereinbaren, z. B. aus einer Bestellung. Was die Prüfung zu bedenken gibt (Überschneidung, Beginn in der Vergangenheit), fragt vor dem Anlegen nach. */
-export function Vereinbarungsdialog({ kunde, onFertig, onAbbruch }: { kunde: string; onFertig: (nummer: string, hinweise: string[]) => void; onAbbruch: () => void }) {
+export function Vereinbarungsdialog({ kunde, onFertig, onAbbruch }: { kunde: string; onFertig: (nummer: string, gueltigAb: string, hinweise: string[]) => void; onAbbruch: () => void }) {
   const [f, setF] = useState({ kunde, artikel: '', index: null as string | null, einheit: '' as Preisbasis | '', preismenge: '1', gueltigAb: isoDate(new Date()), gueltigBis: '', belegart: 'Bestellung', belegnummer: '', bemerkung: '' })
   const [stufen, setStufen] = useState<StufeFormular[]>(() => [neueStufe()])
   const [fehler, setFehler] = useState<Feldfehler>({})
@@ -47,7 +47,7 @@ export function Vereinbarungsdialog({ kunde, onFertig, onAbbruch }: { kunde: str
       const { hinweise } = await pruefeVereinbarung(eingabe)
       if (hinweise.length > 0 && !(await bestaetige({ titel: 'Trotzdem anlegen?', text: hinweise.join(' '), aktion: 'Anlegen', ton: 'normal' }))) { setLaeuft(false); return }
       const e = await createVereinbarung(eingabe)
-      onFertig(e.vereinbarung?.nummer ?? '', hinweise)
+      onFertig(e.vereinbarung?.nummer ?? '', f.gueltigAb, hinweise)
     } catch (e) {
       setLaeuft(false)
       const felder = e instanceof ApiError ? e.fields : {}

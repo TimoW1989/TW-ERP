@@ -164,13 +164,41 @@ internal sealed class Angebotspreise(IServiceProvider dienste, IBerechtigungen r
         }
     }
 
+    /// <summary>
+    /// Warum Mengenzeilen ohne Preis heute keinen haben. Der gespeicherte Grund ist der vom letzten Holen; seither kann eine Preisliste freigegeben sein.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, string>> GruendeAsync(AngebotEintrag a, CancellationToken ct)
+    {
+        Dictionary<Guid, string> gruende = [];
+        bool? darf = null;
+        foreach (var p in a.Geordnet.Where(HatListenpreis))
+        {
+            foreach (var z in a.Zeilen(p).Where(z => z.Preis is null))
+            {
+                if (Preisstand.Aus(z.Preisstand) is not { KeinPreis: { } damals } stand)
+                {
+                    continue;
+                }
+                if (Auskunft is not { } auskunft || !(darf ??= await rechte.HatAsync(PreiseRechte.ListeSehen, ct)))
+                {
+                    gruende[z.Id] = damals == OhneRecht ? damals : $"{damals} (Stand {Angebotstext.Tag(stand.Stichtag)})";
+                    continue;
+                }
+                var (artikel, zuschnitt) = Frage(p);
+                var e = await auskunft.PreisAsync(new(a.Angebotsdatum, new Menge(z.Menge, z.Einheit), artikel, a.Partner, zuschnitt is null ? p.ArtikelIndex : null, z.Preiseinheit, Zuschnitt: zuschnitt), ct);
+                gruende[z.Id] = Stand(a, e).KeinPreis ?? "Beim letzten Holen gab es keinen Preis, inzwischen gibt es einen; „Preise neu holen“ übernimmt ihn.";
+            }
+        }
+        return gruende;
+    }
+
     /// <summary>Was die Preisauskunft zum Angebotsdatum heute anders sagt als der gespeicherte Stand; null = nichts oder nicht zu sehen.</summary>
     public Task<string?> AenderungAsync(AngebotEintrag a, PositionEintrag p, MengenzeileEintrag z, CancellationToken ct) => AenderungAsync(a, p, z, a.Angebotsdatum, ct);
 
     /// <summary>Wie oben zu einem anderen Tag, etwa dem der Bestellung.</summary>
     public async Task<string?> AenderungAsync(AngebotEintrag a, PositionEintrag p, MengenzeileEintrag z, DateOnly tag, CancellationToken ct)
     {
-        if (Auskunft is not { } auskunft || Preisstand.Aus(z.Preisstand) is not { } stand || stand.Stichtag == tag || !await rechte.HatAsync(PreiseRechte.ListeSehen, ct))
+        if (Auskunft is not { } auskunft || Preisstand.Aus(z.Preisstand) is not { } stand || (stand.Stichtag == tag && stand.KeinPreis is null) || !await rechte.HatAsync(PreiseRechte.ListeSehen, ct))
         {
             return null;
         }
@@ -178,6 +206,8 @@ internal sealed class Angebotspreise(IServiceProvider dienste, IBerechtigungen r
         var e = await auskunft.PreisAsync(new(tag, new Menge(z.Menge, z.Einheit), artikel, a.Partner, zuschnitt is null ? p.ArtikelIndex : null, z.Preiseinheit, Zuschnitt: zuschnitt), ct);
         var neu = Stand(a, e) is { KeinPreis: null } ? Preisrechnung.Ausgang(JeEinheit(e.Preis!, z), z.Preiseinheit) : (decimal?)null;
         return neu == z.Ausgangspreis ? null
+            // Beim letzten Holen gab es keinen: Seither ist eine Liste freigegeben oder eine Vereinbarung angelegt worden.
+            : z.Ausgangspreis is null && stand.Stichtag == tag ? $"Für {Angebotstext.Zahl(z.Menge)} {Einheiten.Anzeige(z.Einheit)} gibt es inzwischen einen Preis: {Angebotstext.Betrag(neu!.Value)}{(z.Preiseinheit == 1 ? "" : $" je {z.Preiseinheit}")}. „Preise neu holen“ übernimmt ihn."
             : $"Preis vom {Angebotstext.Tag(stand.Stichtag)}; am {Angebotstext.Tag(tag)} gilt für {Angebotstext.Zahl(z.Menge)} {Einheiten.Anzeige(z.Einheit)} {(neu is { } n ? Angebotstext.Betrag(n) : "keiner")} statt {(z.Ausgangspreis is { } alt ? Angebotstext.Betrag(alt) : "keiner")}.";
     }
 

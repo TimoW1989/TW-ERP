@@ -92,14 +92,19 @@ internal static class PartnerEndpunkte
         {
             abfrage = abfrage.Where(p => p.BetreuerId == b);
         }
-        var seite = await abfrage.SeiteAsync(alle, anfrage, Sortierung, q => q.Include(p => p.Rollen), ct);
+        var seite = await abfrage.SeiteAsync(alle, anfrage, Sortierung, q => q.Include(p => p.Rollen), ct, Partnersuche.NachTreffer(db, anfrage.Suche));
         var ids = seite.Zeilen.Select(p => p.Id).ToList();
-        var sperren = (await PartnerAuskunft.WirksameSperren(db).Where(x => ids.Contains(x.PartnerId)).Select(x => new { x.PartnerId, x.Art }).ToListAsync(ct)).ToLookup(x => x.PartnerId, x => Enum.Parse<Sperrart>(x.Art));
+        var sperren = (await PartnerAuskunft.WirksameSperren(db).Where(x => ids.Contains(x.PartnerId)).OrderBy(x => x.ErstelltAm).Select(x => new { x.PartnerId, x.Art, x.Sperrgrund }).ToListAsync(ct))
+            .ToLookup(x => x.PartnerId, x => (Art: Enum.Parse<Sperrart>(x.Art), x.Sperrgrund));
         // Ohne Zentrale die Nummer des ersten aktiven Ansprechpartners: In der Liste sucht man, wen man anruft.
         var personen = (await db.Ansprechpartner.AsNoTracking().Where(a => ids.Contains(a.PartnerId) && !a.Inaktiv).OrderBy(a => a.Nummer).Select(a => new { a.PartnerId, a.Telefon, a.Mobil }).ToListAsync(ct))
             .ToLookup(a => a.PartnerId, a => a.Telefon ?? a.Mobil);
         return Results.Ok(seite.Mit<PartnerZeile>([.. seite.Zeilen.Select(p => new PartnerZeile(p.Id, p.Nummer, p.Name, p.Name2, p.Kurzname, p.Plz, p.Ort, p.Land, p.Telefon ?? personen[p.Id].FirstOrDefault(t => t is not null), Kurz(p.Rollen),
-            [.. sperren[p.Id].Order()], p.Betreuer, p.GeaendertAm))]));
+            [.. sperren[p.Id].Select(x => x.Art).Order()], p.Betreuer, p.GeaendertAm)
+        {
+            Sperrgrund = sperren[p.Id].Where(x => x.Art == Sperrart.Stammsatzsperre).Select(x => Sperrregel.Text(Enum.Parse<Sperrgrundart>(x.Sperrgrund))).FirstOrDefault(),
+            NurVorschlag = nummern.Count == 0 && Partnersuche.NurVorschlag(p, anfrage.Suche),
+        })]));
     }
 
     public static IReadOnlyList<RolleKurz> Kurz(IEnumerable<RolleEintrag> rollen) =>

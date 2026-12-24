@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useDarf } from '../../lib/berechtigungen'
-import { getPartnerliste, ortText, type Partnerrolle } from '../../lib/partner'
+import { getPartnerliste, ortText, sperrText, type Partnerrolle } from '../../lib/partner'
 import { normalisiere } from '../../lib/suche'
 import { Auswahlliste, filtereEintraege, type Auswahleintrag, type Auswahltreffer } from '../Auswahlliste'
 
@@ -57,14 +57,20 @@ export function Kundenname({ id, value, onChange, maxLength, bekannt = KEINE, ti
   const lade = useCallback(async (suche: string, signal: AbortSignal): Promise<Auswahltreffer> => {
     const eigene = filtereEintraege(bekannt.map((k) => ({ wert: k, text: k, zellen: [k, '–', '–', '–'] })), suche)
     // Der Stamm ist nur ein Vorschlag: Antwortet er nicht, bleiben die Namen der Seite.
-    const partner = stamm ? await getPartnerliste({ suche, rolle, groesse: HOECHSTENS }, signal).catch(() => null) : null
+    const partner = stamm ? await getPartnerliste({ suche, rolle, gesperrte: true, groesse: HOECHSTENS }, signal).catch(() => null) : null
     const eintraege = new Map<string, Auswahleintrag>()
-    merke(nummern.current, partner?.zeilen ?? [])
+    merke(nummern.current, partner?.zeilen.filter((p) => !sperrText(p)) ?? [])
     for (const p of partner?.zeilen ?? []) {
+      const sperre = sperrText(p)
+      if (sperre) {
+        const wert = `${p.kurzname} (${p.nummer})`
+        eintraege.set(normalisiere(wert), { wert, text: wert, nummer: p.nummer, gesperrt: true, zellen: [p.kurzname, p.name, ortText(p), `${p.nummer} ${sperre}`] })
+        continue
+      }
       const mehrere = (nummern.current.get(p.kurzname)?.size ?? 0) > 1
       const wert = mehrere ? `${p.kurzname} (${p.nummer})` : p.kurzname
       if (mehrere) nummern.current.set(wert, new Set([p.nummer]))
-      if (wert.length <= maxLength) eintraege.set(normalisiere(wert), { wert, text: wert, zellen: [p.kurzname, p.name, ortText(p), p.nummer] })
+      if (wert.length <= maxLength) eintraege.set(normalisiere(wert), { wert, text: wert, nummer: p.nummer, zellen: [p.kurzname, p.name, ortText(p), p.nummer] })
     }
     const ausStamm = eintraege.size
     if (partner) setAntworten((x) => x + 1)

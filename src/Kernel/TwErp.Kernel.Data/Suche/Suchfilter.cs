@@ -62,6 +62,10 @@ public static class Suchfilter
         return Expression.Lambda<Func<T, bool>>(treffer.Aggregate(Expression.OrElse), spalte.Parameters);
     }
 
+    /// <summary>Wie <see cref="InSpalte{T}"/>, dazu Kennungen mit anderen Bindestrichen und Punkten (<see cref="Suchtext.Kennungen"/>).</summary>
+    public static Expression<Func<T, bool>> MitKennungen<T>(string wort, Expression<Func<T, string>> spalte) =>
+        Suchtext.Kennungen(wort).Skip(1).Aggregate(InSpalte(wort, spalte), (bisher, form) => bisher.Oder(InSpalte(form, spalte)));
+
     /// <summary>Verknüpft zwei Bedingungen mit ODER (z. B. eigenes Feld oder Treffer in einer anderen Tabelle).</summary>
     public static Expression<Func<T, bool>> Oder<T>(this Expression<Func<T, bool>> links, Expression<Func<T, bool>> rechts)
     {

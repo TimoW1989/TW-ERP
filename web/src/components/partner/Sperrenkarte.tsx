@@ -41,7 +41,7 @@ export function Sperrenkarte({ partner: p, stamm, nurLesen, onPartner, onFehler 
       {wirkungstexte(p.wirkungen).length > 0 ? (
         <>
           <ul className="tw-punkte tw-card-note" aria-label="Wirkung der Sperren">{wirkungstexte(p.wirkungen).map((t) => <li key={t}>{t}</li>)}</ul>
-          <p className="tw-caption">Die Belege prüfen das, sobald es sie gibt (Angebot, Auftrag, Versand, Einkauf). Gesperrte Stammsätze sind schon heute nicht mehr wählbar.</p>
+          <p className="tw-caption">Das Angebot prüft das bereits. Auftrag, Versand und Einkauf prüfen es, sobald es sie gibt. Gesperrte Stammsätze sind in neuen Vorgängen nicht wählbar.</p>
         </>
       ) : null}
       {p.ersetztDurch ? <p className="tw-card-note">Ersetzt durch <a className="tw-link tw-mono" href={hrefFor({ page: 'partner', nummer: p.ersetztDurch })}>{p.ersetztDurch}</a></p> : null}

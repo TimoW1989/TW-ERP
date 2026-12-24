@@ -111,7 +111,14 @@ public static class Belegworte
     public static string Zahl(decimal wert, bool englisch, string format = "0.###") => wert.ToString(format, Kultur(englisch));
 
     /// <summary>Gewicht mit zwei Nachkommastellen, unter 0,1 kg mit vier, damit bei Kleinteilen etwas übrig bleibt.</summary>
-    public static string Gewicht(decimal kg, bool englisch) => kg.ToString(kg is > 0m and < 0.1m ? "0.0000" : "#,##0.00", Kultur(englisch));
+    public static string Gewicht(decimal kg, bool englisch, int stellen = 2) => kg.ToString(kg is > 0m and < 0.1m ? "0.0000" : stellen == 3 ? "#,##0.000" : "#,##0.00", Kultur(englisch));
+
+    /// <summary>Nachkommastellen einer Angabe je Stück: zwei, wenn sie mal Anzahl die gedruckte Summe ergibt, sonst drei. Wer nachrechnet, soll auf dieselbe Summe kommen.</summary>
+    public static int Stellen(decimal je, decimal? anzahl)
+    {
+        static decimal Runde(decimal wert) => decimal.Round(wert, 2, MidpointRounding.AwayFromZero);
+        return anzahl is not { } n || Runde(Runde(je) * n) == Runde(je * n) ? 2 : 3;
+    }
 
     internal static CultureInfo Kultur(bool englisch) => CultureInfo.GetCultureInfo(englisch ? "en-GB" : "de-DE");
 }

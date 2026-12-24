@@ -51,7 +51,7 @@ describe('Menge (VK33)', () => {
 describe('Kunde schneller getippt als gefunden (VK33)', () => {
   const zeige = (ms: number) => {
     const kunden: (string | null)[] = []
-    const kunde = { nummer: '100001', kurzname: 'Demokunde', name: 'Demokunde GmbH', plz: null, ort: null, land: 'DE', rollen: [] }
+    const kunde = { nummer: '100001', kurzname: 'Demokunde', name: 'Demokunde GmbH', plz: null, ort: null, land: 'DE', rollen: [], sperren: [] }
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       if (url.endsWith('/auskunft')) {
         const k = (JSON.parse(init?.body as string) as { kunde: string | null }).kunde

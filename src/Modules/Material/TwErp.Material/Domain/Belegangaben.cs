@@ -416,15 +416,16 @@ public static class Belegangaben
                 return null;
             }
             var je = l * b / 1_000_000m;
-            string M2(decimal wert) => Belegworte.Zahl(wert, en, je < 0.1m ? "#,##0.0000" : "#,##0.00") + " m²";
+            string M2(decimal wert, int stellen = 2) => Belegworte.Zahl(wert, en, je < 0.1m ? "#,##0.0000" : stellen == 3 ? "#,##0.000" : "#,##0.00") + " m²";
+            var genau = M2(je, Belegworte.Stellen(je, Stueckzahl));
             // Zählt die Position in m², steht die Gesamtfläche schon in der Mengenspalte; beim Zuschnitt mit Stückpreis genügt die Fläche je Stück.
-            return Stueckzahl is { } n && n != 1m && p.Einheit is not "M2" && (z is null || p.Preiseinheit is "M2") ? $"{M2(je)}{JeStk}, {Gesamt} {M2(n * je)}" : $"{M2(je)}{JeStk}";
+            return Stueckzahl is { } n && n != 1m && p.Einheit is not "M2" && (z is null || p.Preiseinheit is "M2") ? $"{genau}{JeStk}, {Gesamt} {M2(n * je)}" : $"{genau}{JeStk}";
         }
 
-        /// <summary>Gewicht je Stück bzw. je m und gesamt; gesamt aus dem ungerundeten Stückgewicht.</summary>
+        /// <summary>Gewicht je Stück bzw. je m und gesamt; gesamt aus dem ungerundeten Stückgewicht, dieses mit so vielen Stellen, dass es dazu passt.</summary>
         private string? Gewicht()
         {
-            string Kg(decimal wert) => Belegworte.Gewicht(wert, en) + " kg";
+            string Kg(decimal wert, decimal? anzahl = null) => Belegworte.Gewicht(wert, en, Belegworte.Stellen(wert, anzahl)) + " kg";
             if (z is not null || a.Form is not (Halbzeugform.Granulat or Halbzeugform.Pulver))
             {
                 if (z is null && p.Einheit == "M" && Je("M") is { } jeMeter)
@@ -433,7 +434,7 @@ public static class Belegangaben
                 }
                 if (JeStueck() is { } je)
                 {
-                    return Stueckzahl is { } n && n != 1m ? $"{Kg(je)}{JeStk}, {Gesamt} {Kg(n * je)}" : $"{Kg(je)}{JeStk}";
+                    return Stueckzahl is { } n && n != 1m ? $"{Kg(je, n)}{JeStk}, {Gesamt} {Kg(n * je)}" : $"{Kg(je)}{JeStk}";
                 }
                 if (z is null && Je("M") is { } meter)
                 {

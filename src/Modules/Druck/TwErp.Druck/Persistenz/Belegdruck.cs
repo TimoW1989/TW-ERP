@@ -47,9 +47,9 @@ internal sealed class Belegdruck(DruckDbContext db, IZaehleinheiten zaehleinheit
         var stoff = new Pruefstoff(absender.Firma, absender.Banken.Any(b => b.Gilt(beleg.Datum)), beleg);
         var offen = Pruefliste.Offen(beleg.Art, stoff);
         var (zusatz, ohneText, nachfragen) = Konditionenregel.Erzeugen(beleg, absender.Saetze);
-        IReadOnlyList<FehlendeAngabe> fehlend = [.. offen.Where(p => p.Stufe == Pruefstufe.Pflicht).Select(p => Pruefliste.AlsFehlend(p, stoff.Regel)), .. ohneText, .. Pruefliste.OhneUebersetzung(beleg, absender.Firma, absender.Vorlage), .. Pruefliste.OffenePositionen(beleg)];
+        IReadOnlyList<FehlendeAngabe> fehlend = [.. offen.Where(p => p.Stufe == Pruefstufe.Pflicht).Select(p => Pruefliste.AlsFehlend(p, stoff.Regel, beleg.Art)), .. ohneText, .. Pruefliste.OhneUebersetzung(beleg, absender.Firma, absender.Vorlage), .. Pruefliste.OffenePositionen(beleg)];
         IReadOnlyList<string> luecken = [.. fehlend.Select(f => $"Es fehlt: {f.Bezeichnung} ({f.Grundlage}){(Pruefliste.Pflege(f) is { } tcode ? $", Pflege unter {tcode}" : "")}.")];
-        IReadOnlyList<string> empfehlungen = [.. offen.Where(p => p.Stufe == Pruefstufe.Hinweis).Select(p => $"Nicht angegeben: {p.Text(stoff.Regel)} ({p.Grundlage(stoff.Regel)})."),
+        IReadOnlyList<string> empfehlungen = [.. offen.Where(p => p.Stufe == Pruefstufe.Hinweis).Select(p => $"Nicht angegeben: {p.Text(stoff.Regel)} ({p.Grundlage(stoff.Regel, beleg.Art)})."),
             .. nachfragen];
         if (nurPruefen || beleg.Zustand == Belegzustand.Endgueltig)
         {
