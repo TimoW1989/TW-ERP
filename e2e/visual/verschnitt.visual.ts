@@ -13,7 +13,7 @@ for (const theme of ['light', 'dark'] as const) {
       await a.open(page, theme)
       await page.waitForLoadState('networkidle')
       await page.evaluate(() => document.fonts.ready)
-      await expect(page).toHaveScreenshot(`verschnitt-${a.name}-${theme}.png`, { fullPage: true, mask: [page.locator('#card-aenderungen')] })
+      await expect(page).toHaveScreenshot(`verschnitt-${a.name}-${theme}.png`, { mask: [page.locator('#card-aenderungen'), page.getByText(/^Stand \d/)] })
     })
   }
 }

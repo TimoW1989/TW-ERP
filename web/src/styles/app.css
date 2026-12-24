@@ -1532,6 +1532,10 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-bd-mindest > .tw-btn { margin-top: calc(var(--text-label-line) + var(--space-1)); }
 
 /* Verschnittplan (KA31): Zeichnung maßstäblich, Teile, Reste und Abfall auch ohne Farbe zu unterscheiden */
+.tw-vs-inhalt { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-3); }
+.tw-vs-inhalt > :is(p, h3), .tw-vs-inhalt h3 { margin: 0; }
+.tw-vs-inhalt > :is(.tw-btn, .tw-check) { align-self: flex-start; }
+.tw-vs-inhalt details > :is(.tw-form-grid, h3, .tw-btn, .tw-tabelle-region) { margin-top: var(--space-3); }
 .tw-vs-skizze { display: block; width: 100%; max-width: 1040px; height: auto; margin: var(--space-2) 0 var(--space-3); }
 .tw-vs-skizze text { fill: var(--ink); font-family: var(--font-sans); }
 .tw-vs-skizze .tw-vs-mass { fill: var(--ink-muted); }
@@ -1540,6 +1544,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vs-teil rect { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
 .tw-vs-rest rect { fill: var(--positive-soft); stroke: var(--positive); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .tw-vs-plan { margin-top: var(--space-4); }
+.tw-vs-plan > details { margin-top: var(--space-3); }
 .tw-vs-kopf { margin: 0; font-size: var(--text-body-strong-size); line-height: var(--text-body-strong-line); font-weight: var(--text-body-strong-weight); }
 .tw-vs-roh { margin: 0; padding-left: var(--space-4); }
 .tw-vs-eingabe { max-width: 880px; }

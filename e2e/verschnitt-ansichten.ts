@@ -30,13 +30,23 @@ const mitPlan = async (p: Page, t: Thema) => {
   await zeile(p, 2, '410', '220', '9')
   await eigenesFormat(p, 1, '3050', '1250')
   await eigenesFormat(p, 2, '2050', '1020')
-  await expect(p.getByRole('button', { name: 'Plan 2.050 × 1.020 zeigen' })).toBeVisible()
+  await expect(p.getByRole('button', { name: 'Plan zeigen: 2.050 × 1.020' })).toBeVisible()
   await expect(p.locator('[aria-busy="true"]')).toHaveCount(0)
 }
 
 export const VERSCHNITTANSICHTEN: { name: string; titel: string; open: (p: Page, t: Thema) => Promise<void> }[] = [
   { name: 'leer', titel: 'Verschnittplan leer (KA31)', open: oeffneVerschnittplan },
   { name: 'plan', titel: 'Verschnittplan mit Vergleich und Zeichnung (KA31)', open: mitPlan },
+  { name: 'zeichnung', titel: 'Verschnittplan, Zeichnung und Schnittfolge (KA31)', open: async (p, t) => {
+    await mitPlan(p, t)
+    await p.getByText(/^Schnittfolge: \d+ Schnitte je Platte$/).first().click()
+    await p.getByText(/^Schnittfolge: \d+ Schnitte je Platte$/).first().scrollIntoViewIfNeeded()
+  } },
+  { name: 'druck', titel: 'Verschnittplan, Druckansicht (KA31)', open: async (p, t) => {
+    await mitPlan(p, t)
+    await p.getByRole('button', { name: 'Druckansicht' }).click()
+    await expect(p.getByRole('article')).toContainText('Schnittfolge')
+  } },
   { name: 'fertigteil', titel: 'Rohmaß für Fertigteile, fehlendes Aufmaß (KA31)', open: async (p, t) => {
     await mitPlan(p, t)
     await p.getByRole('button', { name: 'Fertigteile' }).click()

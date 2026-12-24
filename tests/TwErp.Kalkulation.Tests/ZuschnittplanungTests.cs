@@ -2,11 +2,12 @@ using TwErp.Kalkulation.Domain.Zuschnitt;
 using TwErp.Material.Contracts;
 using TwErp.Material.Domain;
 using TwErp.Material.Domain.Verschnitt;
+using Xunit.Abstractions;
 
 namespace TwErp.Kalkulation.Tests;
 
 /// <summary>Verschnittplan (KA31): Plattendicke, Fuge, Rohmaß, Vergleich der Formate und Meldungen; gerechnet mit dem echten Rechenkern.</summary>
-public sealed class ZuschnittplanungTests
+public sealed class ZuschnittplanungTests(ITestOutputHelper ausgabe)
 {
     private static readonly Zuschnittvorgaben Vorgaben = Zuschnittregeln.Auslieferung;
 
@@ -188,6 +189,27 @@ public sealed class ZuschnittplanungTests
         var dick = Plan(Frage(120m, new Zuschnittzeile(505m, 305m, 5)), Stamm(saege: saege));
         Assert.Equal("120 mm dick, die Säge 2101 schneidet höchstens 60 mm.", dick.Wege[0].Ergebnis.Hindernis);
         Assert.DoesNotContain(dick.Wege, w => w.Empfohlen);
+    }
+
+    /// <summary>Größte zulässige Eingabe: 30 Zeilen auf zehn Formaten, dazu die Gegenrechnung mit der anderen Fuge. Weit gesetzte Grenze, damit sie auf langsamen Rechnern hält.</summary>
+    [Fact]
+    public void Groesste_Eingabe_bleibt_begrenzt()
+    {
+        var zeilen = Enumerable.Range(0, 30).Select(i => new Zuschnittzeile(180m + (i * 23m), 90m + (i * 11m), 10 + i)).ToArray();
+        var formate = Enumerable.Range(0, 10).Select(i => new Handformat(2000m + (i * 450m), 1000m + (i * 110m))).ToArray();
+        var uhr = System.Diagnostics.Stopwatch.StartNew();
+
+        var plan = Plan(Frage(20m, zeilen) with { Formate = formate }, Stamm([]));
+
+        uhr.Stop();
+        ausgabe.WriteLine($"30 Zeilen, 10 Formate: {uhr.ElapsedMilliseconds} ms");
+        Assert.Equal(10, plan.Wege.Count);
+        Assert.True(uhr.Elapsed < TimeSpan.FromSeconds(60), $"{uhr.Elapsed}");
+
+        uhr.Restart();
+        var klein = Frage(20m, new Zuschnittzeile(60m, 40m, 5000, TeileJeZuschnitt: 12)) with { Nutzung = Zuschnittnutzung.Fertigteil, AufmassMm = 3m, TeileabstandMm = 8m };
+        Plan(klein);
+        ausgabe.WriteLine($"Fertigteil 60 × 40, zwölf je Zuschnitt, drei Formate: {uhr.ElapsedMilliseconds} ms");
     }
 
     [Fact]

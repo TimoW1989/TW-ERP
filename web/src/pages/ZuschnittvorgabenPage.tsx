@@ -69,28 +69,28 @@ export function ZuschnittvorgabenPage() {
         {meldung ? <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
         <form className="tw-form" aria-label="Zuschnittvorgaben" noValidate onSubmit={(e) => { e.preventDefault(); void sichern() }}>
           <Card title="Schnittfuge" id="card-zv-fuge">
-            <div className="tw-form-grid">
+            <div className="tw-vs-inhalt"><div className="tw-form-grid">
               {feld('fugeMm', 'Fuge')}
               {feld('fugeGrenzdickeMm', 'bis Plattendicke', 'einschließlich')}
               {feld('fugeDickMm', 'Fuge darüber')}
               {form.fest ? feld('festeFugeMm', 'Feste Fuge') : null}
             </div>
-            <label className="tw-check"><input type="checkbox" checked={form.fest} onChange={(e) => setForm((alt) => ({ ...alt, fest: e.target.checked }))} />Immer feste Fuge, unabhängig von der Dicke</label>
+            <label className="tw-check"><input type="checkbox" checked={form.fest} onChange={(e) => setForm((alt) => ({ ...alt, fest: e.target.checked }))} />Immer feste Fuge, unabhängig von der Dicke</label></div>
           </Card>
           <Card title="Platte und Rest" id="card-zv-platte">
-            <div className="tw-form-grid">
+            <div className="tw-vs-inhalt"><div className="tw-form-grid">
               {feld('restKurzMm', 'Mindestrest, kurze Seite')}
               {feld('restLangMm', 'Mindestrest, lange Seite', 'Kleinere Reste zählen als Abfall')}
               {feld('besaeumrandMm', 'Besäumrand je Seite', '0 = die Platten haben saubere Kanten')}
             </div>
-            <label className="tw-check"><input type="checkbox" checked={form.drehen} onChange={(e) => setForm((alt) => ({ ...alt, drehen: e.target.checked }))} />Zuschnitte dürfen gedreht werden</label>
+            <label className="tw-check"><input type="checkbox" checked={form.drehen} onChange={(e) => setForm((alt) => ({ ...alt, drehen: e.target.checked }))} />Zuschnitte dürfen gedreht werden</label></div>
           </Card>
           <Card title="Zugaben" id="card-zv-zugaben">
-            <div className="tw-form-grid">
+            <div className="tw-vs-inhalt"><div className="tw-form-grid">
               {feld('hobelzugabeMm', 'Hobeln, Mindestzugabe gesamt', 'Für beide Seiten zusammen')}
               {feld('aufmassMm', 'Aufmaß je Seite', 'Länge und Breite von Fertigteilen; leer = im Plan eingeben', false)}
               {feld('teileabstandMm', 'Abstand zwischen Teilen', 'Mehrere Fertigteile je Zuschnitt; leer = im Plan eingeben', false)}
-            </div>
+            </div></div>
           </Card>
         </form>
         <Aenderungen laden={getZuschnittvorgabenAenderungen} stand={String(stand?.version ?? 0)} namen={VORGABENNAMEN} />

@@ -25,7 +25,7 @@ test.describe('KA31 als Vertrieb', () => {
     const vergleich = page.getByRole('table', { name: 'Formate im Vergleich' })
     const reihe = vergleich.getByRole('row').filter({ hasText: '3.050 × 1.250' })
     await expect(reihe).toContainText('88,9')
-    await reihe.getByRole('button', { name: /^Plan .* zeigen$/ }).click()
+    await reihe.getByRole('button', { name: /^Plan zeigen/ }).click()
     await expect(page.getByText('Bestmöglich: Eine Platte genügt.')).toBeVisible()
     await expect(page.getByText(/Höchstens 22 Stück je Platte; alle längs 20/)).toBeVisible()
     await expect(page.getByRole('img', { name: /^Platte A, 3\.050 × 1\.250 mm: 22 Zuschnitte/ })).toBeVisible()

@@ -25,6 +25,13 @@ describe('Verschnittplan (KA31)', () => {
     expect(anforderungAus(f).anfrage).toMatchObject({ aufmassMm: null, teileabstandMm: null, zeilen: [{ teileJeZuschnitt: null }] })
     expect(anforderungAus({ ...f, nutzung: 'Fertigteil' }).anfrage).toMatchObject({ aufmassMm: 5, teileabstandMm: 10, zeilen: [{ teileJeZuschnitt: 4 }] })
   })
+  it('fragt nach Aufmaß und Abstand, wenn es keine Vorgabe gibt und sonst alles dasteht', () => {
+    const f = { ...F, nutzung: 'Fertigteil' as const, zeilen: [{ ...leereZeile(1), laenge: '10', breite: '10', menge: '1', teile: '4' }] }
+    const ohne = { aufmassMm: null, teileabstandMm: null }
+    expect(Object.keys(anforderungAus(f, ohne).fehler)).toEqual(['aufmassMm', 'teileabstandMm'])
+    expect(anforderungAus({ ...f, dicke: '' }, ohne).fehler).toEqual({})
+    expect(anforderungAus(f, { aufmassMm: 5, teileabstandMm: 0 }).anfrage).not.toBeNull()
+  })
   it('ordnet Meldungen des Servers trotz leerer Zeilen richtig zu', () => {
     const { stellen } = anforderungAus({ ...F, zeilen: [leereZeile(1), ...F.zeilen.map((z) => ({ ...z, key: 2 }))] })
     expect(meldungenZuordnen({ 'zeilen[0].menge': 'zu viel', dickeMm: 'fehlt' }, stellen)).toEqual({ 'zeilen[1].menge': 'zu viel', dickeMm: 'fehlt' })

@@ -49,7 +49,7 @@ export function VerschnittPage({ absender }: { absender: string }) {
     return () => ctrl.abort()
   }, [f.werkstoff])
 
-  const { anfrage, fehler: eigene, stellen } = anforderungAus(f)
+  const { anfrage, fehler: eigene, stellen } = anforderungAus(f, stamm?.vorgaben)
   const frage = anfrage ? JSON.stringify(anfrage) : ''
   useEffect(() => {
     if (!frage) return
@@ -114,8 +114,9 @@ export function VerschnittPage({ absender }: { absender: string }) {
               <button type="button" className="tw-btn" aria-pressed={fertigteil} onClick={() => waehleNutzung('Fertigteil')}>Fertigteile</button>
             </span>
           )}>
+            <div className="tw-vs-inhalt">
             {stammfehler ? <MessageStrip tone="negative" title="Auswahl nicht geladen.">{stammfehler}</MessageStrip> : null}
-            <div className="tw-form-grid">
+            <div className="tw-form-grid tw-form-grid-4">
               <Field id="vs-werkstoff" label="Werkstoff" error={fehler.werkstoff} hint="leer = nur Formate von Hand">
                 <Auswahlliste id="vs-werkstoff" filter leer="ohne" value={f.werkstoff} onChange={(e) => setze({ werkstoff: e.target.value, sorte: '', farbe: '' })}
                   eintraege={(stamm?.werkstoffe ?? []).map((w) => ({ wert: w.nummer, text: w.nummer, suche: w.bezeichnung }))} {...fieldAria('vs-werkstoff', fehler.werkstoff, 'h')} />
@@ -154,7 +155,7 @@ export function VerschnittPage({ absender }: { absender: string }) {
             <button type="button" className="tw-btn" disabled={f.zeilen.length >= ZEILEN_HOECHSTENS} onClick={() => setze({ zeilen: [...f.zeilen, leereZeile(naechsterSchluessel(f.zeilen), stamm?.vorgaben.drehen ?? true)] })}>Zeile hinzufügen</button>
             <details className="tw-calc-weg">
               <summary>Eigenes Format, Säge, Fuge, Plattendicke</summary>
-              <div className="tw-form-grid">
+              <div className="tw-form-grid tw-form-grid-4">
                 <Field id="vs-saege" label="Säge" error={fehler.saege} hint={stamm && stamm.saegen.length === 0 ? 'Kein Arbeitsplatz mit Technologie Sägen' : 'Ihre Grenzen stehen am Arbeitsplatz (CR02)'}>
                   <Auswahlliste id="vs-saege" leer="ohne Grenzen" value={f.saege} onChange={(e) => setze({ saege: e.target.value })} eintraege={(stamm?.saegen ?? []).map((s) => ({ wert: s.nummer, text: `${s.nummer} · ${s.bezeichnung}` }))} {...fieldAria('vs-saege', fehler.saege, 'h')} />
                 </Field>
@@ -184,6 +185,7 @@ export function VerschnittPage({ absender }: { absender: string }) {
               ) : null}
               <button type="button" className="tw-btn" disabled={f.formate.length >= FORMATE_HOECHSTENS} onClick={() => setze({ formate: [...f.formate, leeresFormat(naechsterSchluessel(f.formate))] })}>Format hinzufügen</button>
             </details>
+            </div>
           </Card>
         </form>
         <div className="tw-form" aria-live="polite" aria-busy={Boolean(frage) && !aktuell}>
@@ -193,9 +195,11 @@ export function VerschnittPage({ absender }: { absender: string }) {
           {plan ? <Vergleich plan={plan} weg={weg} fertigteil={fertigteil} onWaehlen={(w) => setGewaehlt(wegschluessel(w))} /> : null}
           {plan && weg && weg.ergebnis.hindernis === null ? (
             <Card title={`Plan ${weg.name} mm`} id="card-vs-plan">
+              <div className="tw-vs-inhalt">
               <p><strong>{gueteText(weg.ergebnis)}</strong> {jePlatteText(weg.ergebnis)}</p>
               {weg.meldungen.map((m) => <MessageStrip key={m} tone={m.startsWith('Im Rest') ? 'information' : 'warning'} title="Hinweis.">{m}</MessageStrip>)}
               <Plandarstellung weg={weg} zuschnitte={plan.zuschnitte} />
+              </div>
             </Card>
           ) : null}
         </div>
@@ -212,6 +216,7 @@ function Vergleich({ plan, weg, fertigteil, onWaehlen }: { plan: Zuschnittplan; 
   const hobeln = hobeltext(plan)
   return (
     <Card title="Formate im Vergleich" id="card-vs-vergleich">
+      <div className="tw-vs-inhalt">
       <p>Plattendicke <strong>{feldwert(plan.plattendickeMm)} mm</strong> ({plan.dickenwahl}), Schnittfuge <strong>{feldwert(plan.fugeMm)} mm</strong> ({FUGENHERKUNFT[plan.fugenherkunft]}).{hobeln ? ` ${hobeln}` : ''}</p>
       {fertigteil ? <div><h3>Rohmaße</h3><ul className="tw-vs-roh">{plan.zuschnitte.map((z) => <li key={z.zeile}>{rohtext(z)}</li>)}</ul></div> : null}
       {plan.hinweise.map((h) => <p key={h} className="tw-caption">{h}</p>)}
@@ -232,7 +237,7 @@ function Vergleich({ plan, weg, fertigteil, onWaehlen }: { plan: Zuschnittplan; 
                     <><td className="tw-end">{formatNumber(e.platten, 0)}</td><td className="tw-end">{formatPercent(w.ausbeuteProzent)}</td><td className="tw-end">{anteil(e.flaechen.reste)}</td><td className="tw-end">{anteil(e.flaechen.abfall)}</td><td className="tw-end">{formatNumber(e.schnitte, 0)}</td>
                       <td className="tw-cell-wrap">{e.fehlmenge > 0 ? `${formatNumber(e.fehlmenge, 0)} Zuschnitte fehlen` : ''}</td></>
                   ) : <><td className="tw-end">–</td><td className="tw-end">–</td><td className="tw-end">–</td><td className="tw-end">–</td><td className="tw-end">–</td><td className="tw-cell-wrap">{e.hindernis}</td></>}
-                  <td>{e.hindernis === null ? <button type="button" className="tw-btn tw-btn-transparent" aria-pressed={w === weg} aria-label={`Plan ${w.name} zeigen`} onClick={() => onWaehlen(w)}>Plan zeigen</button> : null}</td>
+                  <td>{e.hindernis === null ? <button type="button" className="tw-btn tw-btn-transparent" aria-pressed={w === weg} aria-label={`Plan zeigen: ${w.name}`} onClick={() => onWaehlen(w)}>Plan zeigen</button> : null}</td>
                 </tr>
               )
             })}
@@ -240,6 +245,7 @@ function Vergleich({ plan, weg, fertigteil, onWaehlen }: { plan: Zuschnittplan; 
         </table>
       </div>
       <p className="tw-caption">Empfohlen ist der kleinste Abfall. Am Preis ändert der Plan nichts: Der Kilopreis enthält den Verschnitt schon.</p>
+      </div>
     </Card>
   )
 }
@@ -256,7 +262,8 @@ function Blatt({ plan, weg, absender, werkstoff, endstaerke, onZurueck }: { plan
         <header>
           <p className="tw-vk-absender">{absender}</p>
           <h1 id="vs-druck-titel">Verschnittplan</h1>
-          <p>{werkstoff ? <>{werkstoff}, Endstärke {endstaerke} mm<br /></> : null}{formatNumber(weg.ergebnis.platten, 0)} × Platte {weg.name} × {feldwert(plan.plattendickeMm)} mm{weg.artikel.length === 1 ? ` (Artikel ${weg.artikel[0]?.artikel ?? ''})` : ''}<br />Schnittfuge {feldwert(plan.fugeMm)} mm{weg.besaeumrandMm > 0 ? `, Besäumrand ${feldwert(weg.besaeumrandMm)} mm` : ''}<br />Stand {formatDate(isoDate(new Date()))}</p>
+          <p>{werkstoff ? <>{werkstoff}, Endstärke {endstaerke} mm<br /></> : null}{formatNumber(weg.ergebnis.platten, 0)} × Platte {weg.name} × {feldwert(plan.plattendickeMm)} mm{weg.artikel.length === 1 ? ` (Artikel ${weg.artikel[0]?.artikel ?? ''})` : ''}<br />Schnittfuge {feldwert(plan.fugeMm)} mm{weg.besaeumrandMm > 0 ? `, Besäumrand ${feldwert(weg.besaeumrandMm)} mm` : ''}</p>
+          <p>Stand {formatDate(isoDate(new Date()))}</p>
           {weg.ergebnis.fehlmenge > 0 ? <p className="tw-vk-ungueltig">Unvollständig: {formatNumber(weg.ergebnis.fehlmenge, 0)} Zuschnitte fehlen</p> : null}
           <ul className="tw-vs-roh">{plan.zuschnitte.map((z) => <li key={z.zeile}>{rohtext(z)}</li>)}</ul>
           {hobeltext(plan) ? <p>{hobeltext(plan)}</p> : null}

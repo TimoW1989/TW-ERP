@@ -63,7 +63,7 @@ export const leeresFormular = (): Verschnittformular => ({
  * Formular → Anfrage. Feldnamen der Meldungen wie beim Server („zeilen[0].laengeMm“). Ganz leere Zeilen zählen nicht, ihre Stellen bleiben in `stellen`
  * erhalten, damit eine Meldung des Servers an die richtige Zeile kommt. `anfrage` ist null, solange etwas fehlt oder keine Zahl ist.
  */
-export function anforderungAus(f: Verschnittformular): { anfrage: Zuschnittanforderung | null; fehler: Record<string, string>; stellen: { zeilen: number[]; formate: number[] } } {
+export function anforderungAus(f: Verschnittformular, vorgaben?: Pick<Zuschnittvorgaben, 'aufmassMm' | 'teileabstandMm'>): { anfrage: Zuschnittanforderung | null; fehler: Record<string, string>; stellen: { zeilen: number[]; formate: number[] } } {
   const fehler: Record<string, string> = {}
   let fehlt = false
   const zahl = (text: string, feld: string, pflicht = false, ganz = false): number | null => {
@@ -97,6 +97,11 @@ export function anforderungAus(f: Verschnittformular): { anfrage: Zuschnittanfor
     teileabstandMm: fertigteil ? zahl(f.abstand, 'teileabstandMm') : null,
   }
   if (zeilen.length === 0 || (!f.werkstoff && formate.length === 0)) fehlt = true
+  // Ohne Vorgabe in OMB2 fehlen diese Angaben erst, wenn sonst alles dasteht; vorher wäre die Meldung nur im Weg.
+  if (fertigteil && vorgaben && !fehlt) {
+    if (!f.aufmass.trim() && vorgaben.aufmassMm === null) fehler.aufmassMm = 'Das Aufmaß je Seite fehlt; eine Vorgabe lässt sich in OMB2 hinterlegen.'
+    if (!f.abstand.trim() && vorgaben.teileabstandMm === null && anforderung.zeilen.some((z) => (z.teileJeZuschnitt ?? 1) > 1)) fehler.teileabstandMm = 'Der Abstand zwischen den Teilen fehlt (Fräser oder Sägeblatt).'
+  }
   return { anfrage: fehlt || Object.keys(fehler).length > 0 ? null : anforderung, fehler, stellen: { zeilen: zeilen.map((x) => x.i), formate: formate.map((x) => x.i) } }
 }
 
