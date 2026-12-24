@@ -10,7 +10,7 @@ export function Plandarstellung({ weg, zuschnitte, klemmrandMm, blatt = false }:
   return (
     <>
       {weg.besaeumrandMm > 0 ? <p>Rohmaß {weg.name} mm, {nutzbarText(weg)}.</p> : null}
-      {weg.pressplatte ? <Flaechen weg={weg} /> : null}
+      {weg.pressplatte ? <Flaechen weg={weg} kopf={Kopf} /> : null}
       {weg.lager.length > 0 ? <Lagerliste weg={weg} kopf={Kopf} /> : null}
       {weg.ergebnis.plaene.map((p) => (
         <section key={p.name} className="tw-vs-plan" aria-label={`Platte ${p.name}`}>
@@ -39,16 +39,20 @@ export function Plandarstellung({ weg, zuschnitte, klemmrandMm, blatt = false }:
 }
 
 /** Wohin die eingesetzte Fläche geht. */
-function Flaechen({ weg }: { weg: Zuschnittweg }) {
+function Flaechen({ weg, kopf: Kopf }: { weg: Zuschnittweg; kopf: 'h2' | 'h3' }) {
   const f = weg.ergebnis.flaechen
+  const titel = `Fläche, ${weg.ergebnis.platten === 1 ? 'eine Pressplatte' : `${formatNumber(weg.ergebnis.platten, 0)} Pressplatten`}`
   return (
-    <div className="tw-tabelle-region">
-      <table className="tw-table">
-        <caption>Fläche, {weg.ergebnis.platten === 1 ? 'eine Pressplatte' : `${formatNumber(weg.ergebnis.platten, 0)} Pressplatten`}</caption>
-        <thead><tr><th scope="col">Anteil</th><th scope="col" className="tw-end">m²</th><th scope="col" className="tw-end">Prozent</th></tr></thead>
-        <tbody>{flaechenzeilen(f).map((z) => <tr key={z.name}><th scope="row">{z.name}</th><td className="tw-end">{formatNumber(z.mm2 / 1e6, 3)}</td><td className="tw-end">{formatPercent(f.einsatz > 0 ? (z.mm2 / f.einsatz) * 100 : 0)}</td></tr>)}</tbody>
-      </table>
-    </div>
+    <section aria-label={titel}>
+      <Kopf className="tw-vs-kopf">{titel}</Kopf>
+      <div className="tw-tabelle-region">
+        <table className="tw-table">
+          <caption className="tw-visually-hidden">{titel}</caption>
+          <thead><tr><th scope="col">Anteil</th><th scope="col" className="tw-end">m²</th><th scope="col" className="tw-end">Prozent</th></tr></thead>
+          <tbody>{flaechenzeilen(f).map((z) => <tr key={z.name}><th scope="row">{z.name}</th><td className="tw-end">{formatNumber(z.mm2 / 1e6, 3)}</td><td className="tw-end">{formatPercent(f.einsatz > 0 ? (z.mm2 / f.einsatz) * 100 : 0)}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </section>
   )
 }
 

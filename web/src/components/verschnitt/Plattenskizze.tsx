@@ -36,15 +36,18 @@ export function Plattenskizze({ plan, laenge, breite }: { plan: Plattenplan; lae
     const [cx, cy] = [x + b / 2, y + t / 2]
     return <text x={cx} y={cy} fontSize={groesse} textAnchor="middle" dominantBaseline="central" transform={hoch ? `rotate(-90 ${cx} ${cy})` : undefined}>{s}</text>
   }
+  // Beschriftet wird der Spanner nur am Rand der Platte; innen sagt der Text unter der Zeichnung, welche Stufe wo geklemmt wird.
+  const rechts = plan.klemmungen.find((k) => k.art === 'Quer' && k.x + k.laenge >= 0.97 * laenge)
+  const unten = plan.klemmungen.find((k) => k.art === 'Laengs' && k.y + k.breite >= 0.97 * breite)
   return (
-    <svg className="tw-vs-skizze" viewBox={`0 0 ${w + RAND + 2} ${h + RAND + 2}`} role="img" aria-label={titel}>
+    <svg className="tw-vs-skizze" viewBox={`0 0 ${w + RAND + (rechts ? RAND : 2)} ${h + RAND + (unten ? RAND : 2)}`} role="img" aria-label={titel}>
       <defs><pattern id={`${id}-abfall`} width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line className="tw-vs-schraffur" x1="0" y1="0" x2="0" y2="10" /></pattern>
         <pattern id={`${id}-lager`} width="12" height="12" patternUnits="userSpaceOnUse"><circle className="tw-vs-punkt" cx="6" cy="6" r="1.4" /></pattern></defs>
       <g transform={`translate(${RAND} ${RAND})`}>
         <rect className="tw-vs-platte" width={w} height={h} />
         <rect fill={`url(#${id}-abfall)`} width={w} height={h} />
         {plan.reste.filter((r) => r.verwertbar).map((r) => (
-          <g key={`r${r.nr}`} className="tw-vs-rest"><rect x={r.x * m} y={r.y * m} width={r.laenge * m} height={r.breite * m} />{text(`Rest ${masstext(r.laenge, r.breite)}`, r.x * m, r.y * m, r.laenge * m, r.breite * m)}</g>
+          <g key={`r${r.nr}`} className="tw-vs-rest"><rect x={r.x * m} y={r.y * m} width={r.laenge * m} height={r.breite * m} /></g>
         ))}
         {plan.teile.map((t) => (
           <g key={t.nr} className={t.lager ? 'tw-vs-lager' : 'tw-vs-teil'}><rect x={t.x * m} y={t.y * m} width={t.laenge * m} height={t.breite * m} />
@@ -52,6 +55,7 @@ export function Plattenskizze({ plan, laenge, breite }: { plan: Plattenplan; lae
         ))}
         {/* Was der Spanner hält, reicht vom Ende des Stücks bis zur gestrichelten Linie; die kurzen Striche zeigen zur Klemmseite. */}
         {plan.klemmungen.map((k) => <path key={`${k.stufe}-${k.x}-${k.y}`} className="tw-vs-spanner" data-stufe={k.stufe} d={spannerlinie(k, m)} />)}
+        {plan.reste.filter((r) => r.verwertbar).map((r) => <g key={`rt${r.nr}`}>{text(`Rest ${masstext(r.laenge, r.breite)}`, r.x * m, r.y * m, r.laenge * m, r.breite * m)}</g>)}
         {plan.teile.map((t) => {
           const schreibe = (s: string) => text(s, t.x * m, t.y * m, t.laenge * m, t.breite * m)
           return <g key={`t${t.nr}`}>{t.lager ? schreibe(`Lager ${masstext(t.laenge, t.breite)}`) ?? schreibe('Lager') : schreibe(`${t.kennung}: ${masstext(t.laenge, t.breite)}`) ?? schreibe(t.kennung)}</g>
@@ -59,6 +63,8 @@ export function Plattenskizze({ plan, laenge, breite }: { plan: Plattenplan; lae
       </g>
       <text className="tw-vs-mass" x={RAND + w / 2} y={20} fontSize={20} textAnchor="middle">{feldwert(laenge)}</text>
       <text className="tw-vs-mass" x={20} y={RAND + h / 2} fontSize={20} textAnchor="middle" transform={`rotate(-90 20 ${RAND + h / 2})`}>{feldwert(breite)}</text>
+      {rechts ? <text className="tw-vs-mass" x={RAND + w + 20} y={RAND + h / 2} fontSize={16} textAnchor="middle" dominantBaseline="central" transform={`rotate(90 ${RAND + w + 20} ${RAND + h / 2})`}>Spanner, Stufe {rechts.stufe}</text> : null}
+      {unten ? <text className="tw-vs-mass" x={RAND + w / 2} y={RAND + h + 20} fontSize={16} textAnchor="middle" dominantBaseline="central">Spanner, Stufe {unten.stufe}</text> : null}
     </svg>
   )
 }

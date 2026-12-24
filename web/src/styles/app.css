@@ -1544,6 +1544,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vs-inhalt details > :is(.tw-form-grid, h3, .tw-btn, .tw-tabelle-region) { margin-top: var(--space-3); }
 .tw-vs-skizze { display: block; width: 100%; max-width: 1040px; height: auto; margin: var(--space-2) 0 var(--space-3); }
 .tw-vs-skizze text { fill: var(--ink); font-family: var(--font-sans); }
+.tw-vs-skizze g text { paint-order: stroke; stroke: var(--surface); stroke-width: 5; stroke-linejoin: round; }
 .tw-vs-skizze .tw-vs-mass { fill: var(--ink-muted); }
 .tw-vs-platte { fill: var(--surface-alt); stroke: var(--ink-muted); stroke-width: 2; }
 .tw-vs-schraffur { stroke: var(--control-line); stroke-width: 1.5; }
